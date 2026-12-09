@@ -95,7 +95,7 @@ const (
 // intents via callbacks.
 func CollaborationPanel(c *ui.Context, state *CollaborationState, data CollaborationData, o CollaborationOptions) ui.Element {
 	if state == nil {
-		panic("threadpanel: a retained CollaborationState is required")
+		panic("threadpanel: CollaborationPanel requires a non-nil *CollaborationState")
 	}
 	state.ensureDefaults()
 
@@ -324,7 +324,7 @@ func renderCollabHeader(c *ui.Context, state *CollaborationState, prefs *Collabo
 
 			if o.Actions != nil {
 				ui.Row(c.Key("header-actions")).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-					o.Actions(c)
+					o.Actions()
 				})
 			}
 

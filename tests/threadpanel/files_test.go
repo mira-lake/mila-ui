@@ -282,14 +282,19 @@ func TestFilesPanelHTMLPreviewSlotAndFallbackToggle(t *testing.T) {
 		Path:     "preview/report.html",
 		Revision: "r1",
 		Content:  "<h1>Hello</h1>\n",
-		RenderPreview: func(c *ui.Context) {
-			ui.Text(c, "Custom HTML Stage")
-		},
 	}
 	data := threadpanel.FilesData{Tree: sampleFilesTree(), Document: doc}
 	opts := threadpanel.FilesOptions{Width: 760, Prefs: prefs}
 
-	tt := newFilesTester(state, &data, &opts, theme.AppearanceLight, 760, 640, "en")
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		doc.RenderPreview = func() {
+			ui.Text(c, "Custom HTML Stage")
+		}
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		threadpanel.FilesPanel(c, state, data, opts)
+	}, 760, 640, ui.TesterOptions{})
+	tt.SetLocale("en")
+	tt.Frame()
 	if !prefs.PreviewMode() || !tt.HasText("Custom HTML Stage") {
 		t.Fatal("expected host HTML preview slot on initial open")
 	}

@@ -624,14 +624,14 @@ func renderDockReference(c *ui.Context, state *State, ref composercore.TrackedRe
 
 // Prefer opening above the dock when there is room for the panel, as there is
 // in a bottom-anchored composer. A composer near the top can use the room below.
-func dockPopoverPlacement(c *ui.Context, anchor ui.Element, height float32) surface.PopoverPlacement {
+func dockPopoverPlacement(c *ui.Context, anchor ui.Element, height float32) surface.Placement {
 	r := anchor.Bounds()
 	_, windowHeight := c.Size()
 	above, below := r.Y, windowHeight-r.Y-r.H
 	if above < height && below > above {
-		return surface.PopoverBelowStart
+		return surface.PlacementBelowStart
 	}
-	return surface.PopoverAboveStart
+	return surface.PlacementAboveStart
 }
 
 func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, scrollCollapsed bool) ui.Element {

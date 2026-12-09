@@ -962,3 +962,174 @@ func TestDotExitUnderLateDisabledAncestor(t *testing.T) {
 		t.Fatal("disabled dot exit continued animating")
 	}
 }
+
+func TestBadgeIconSubtleAutoAnchorAndUnknownPreset(t *testing.T) {
+	t.Run("Icon pure and with count or text", func(t *testing.T) {
+		if !badge.BadgeVisible(badge.Options{Icon: icons.Check()}) {
+			t.Fatal("BadgeVisible must be true for non-nil Icon")
+		}
+		if badge.BadgeVisible(badge.Options{Icon: icons.Check(), Invisible: true}) {
+			t.Fatal("BadgeVisible must be false when Invisible is true")
+		}
+		showIcon := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+			ui.Row(c).Fill().Padding(16).Gap(12).AlignItems(ui.Center).Children(func() {
+				c.Key("icon-only")
+				badge.Badge(c, badge.Options{
+					Icon:  icons.Check(),
+					Tone:  badge.BadgeSuccess,
+					Label: "Verified",
+				})
+				c.Key("icon-count")
+				badge.Badge(c, badge.Options{
+					Icon:  icons.Bell(),
+					Count: 7,
+					Tone:  badge.BadgeDanger,
+					Label: "7 alerts",
+				})
+				c.Key("icon-text")
+				badge.Badge(c, badge.Options{
+					Icon: icons.Star(),
+					Text: "PRO",
+					Tone: badge.BadgeBrand,
+				})
+				c.Key("icon-box")
+				badge.BadgeBox(c, badge.Options{
+					Icon:         icons.Check(),
+					Invisible:    !showIcon,
+					Tone:         badge.BadgeSuccess,
+					Label:        "Corner verified",
+					ReduceMotion: true,
+				}, func() {
+					ui.Box(c).Size(32, 32)
+				})
+			})
+		}, 360, 80)
+
+		pure, ok := tt.Access("Verified")
+		if !ok {
+			t.Fatal("pure-icon badge missing accessible Label")
+		}
+		if math.Abs(float64(pure.Bounds.W-pure.Bounds.H)) > 0.5 || math.Abs(float64(pure.Bounds.H-18)) > 0.5 {
+			t.Fatalf("pure-icon badge bounds = %+v, want 18x18 circle", pure.Bounds)
+		}
+		if pure.Description != "Verified" {
+			t.Fatalf("pure-icon badge tooltip description = %q, want Verified", pure.Description)
+		}
+		withCount, ok := tt.Access("7 alerts")
+		if !ok || !tt.HasText("7") || withCount.Bounds.W <= pure.Bounds.W {
+			t.Fatalf("icon+count badge missing or did not widen: found=%v bounds=%+v", ok, withCount.Bounds)
+		}
+		if !tt.HasText("PRO") {
+			t.Fatal("icon+text badge missing text")
+		}
+		if _, ok := tt.Access("Corner verified"); !ok {
+			t.Fatal("BadgeBox with Icon did not show indicator")
+		}
+		showIcon = false
+		tt.Frame()
+		if _, ok := tt.Access("Corner verified"); ok {
+			t.Fatal("BadgeBox with Icon did not hide when Invisible toggled")
+		}
+	})
+
+	t.Run("Subtle uses tone Surface Text Border across Light Dark OLED", func(t *testing.T) {
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+			t.Run(string(mode), func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+				tok := app.Tokens()
+				tt := ui.NewTester(func(c *ui.Context) {
+					theme.Adopt(c, app)
+					ui.Row(c).Fill().Padding(16).Gap(12).Background(tok.Surface.Canvas).Children(func() {
+						badge.Badge(c, badge.Options{
+							Text:   "BETA",
+							Tone:   badge.BadgeBrand,
+							Subtle: true,
+							Label:  "Subtle badge",
+						})
+					})
+				}, 200, 64)
+				b, ok := tt.Find("Subtle badge")
+				if !ok {
+					t.Fatal("missing subtle badge")
+				}
+				img := tt.Image()
+				wantBg := theme.Composite(tok.Accent.Brand.Surface, tok.Surface.Canvas)
+				wantBgRGBA := color.RGBA{R: wantBg.R, G: wantBg.G, B: wantBg.B, A: 255}
+				wantEdge := theme.Composite(tok.Accent.Brand.Border, wantBg)
+				wantEdgeRGBA := color.RGBA{R: wantEdge.R, G: wantEdge.G, B: wantEdge.B, A: 255}
+				within1 := func(a, b color.RGBA) bool {
+					return a.A == b.A &&
+						int(max(a.R, b.R))-int(min(a.R, b.R)) <= 1 &&
+						int(max(a.G, b.G))-int(min(a.G, b.G)) <= 1 &&
+						int(max(a.B, b.B))-int(min(a.B, b.B)) <= 1
+				}
+				topEdge := img.RGBAAt(int(b.X+b.W/2), int(b.Y))
+				innerBg := img.RGBAAt(int(b.X+b.W/2), int(b.Y)+2)
+				if !within1(topEdge, wantEdgeRGBA) {
+					t.Fatalf("%s subtle border = %v, want tone.Border %v", mode, topEdge, wantEdgeRGBA)
+				}
+				if !within1(innerBg, wantBgRGBA) {
+					t.Fatalf("%s subtle surface = %v, want tone.Surface %v", mode, innerBg, wantBgRGBA)
+				}
+				if ratio := theme.ContrastRatio(tok.Accent.Brand.Text, wantBg); ratio < theme.ContrastNormalText {
+					t.Fatalf("%s subtle text contrast = %.2f < %.1f", mode, ratio, theme.ContrastNormalText)
+				}
+			})
+		}
+	})
+
+	t.Run("BadgeAnchorAuto defaults and explicit TopEnd override on presence", func(t *testing.T) {
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+			ui.Row(c).Fill().Padding(24).Gap(32).Children(func() {
+				c.Key("count-auto")
+				badge.BadgeBox(c, badge.Options{Count: 3, Label: "CountAuto", ReduceMotion: true}, func() {
+					ui.Box(c).Size(36, 36).Label("HostA")
+				})
+				c.Key("presence-auto")
+				badge.BadgeBox(c, badge.Options{Presence: badge.PresenceOnline, Label: "PresenceAuto", ReduceMotion: true}, func() {
+					ui.Box(c).Size(36, 36).Label("HostB")
+				})
+				c.Key("presence-top")
+				badge.BadgeBox(c, badge.Options{Presence: badge.PresenceOnline, Anchor: badge.BadgeTopEnd, Label: "PresenceTop", ReduceMotion: true}, func() {
+					ui.Box(c).Size(36, 36).Label("HostC")
+				})
+			})
+		}, 320, 100)
+
+		hostA, _ := tt.Find("HostA")
+		countAuto, _ := tt.Find("CountAuto")
+		if countAuto.Y+countAuto.H/2 > hostA.Y+hostA.H/2 {
+			t.Fatalf("CountAuto placed at bottom instead of top-end: host=%+v badge=%+v", hostA, countAuto)
+		}
+		hostB, _ := tt.Find("HostB")
+		presAuto, _ := tt.Find("PresenceAuto")
+		if presAuto.Y+presAuto.H/2 < hostB.Y+hostB.H/2 {
+			t.Fatalf("PresenceAuto placed at top instead of bottom-end: host=%+v badge=%+v", hostB, presAuto)
+		}
+		hostC, _ := tt.Find("HostC")
+		presTop, _ := tt.Find("PresenceTop")
+		if presTop.Y+presTop.H/2 > hostC.Y+hostC.H/2 {
+			t.Fatalf("explicit BadgeTopEnd on presence did not stay at top-end: host=%+v badge=%+v", hostC, presTop)
+		}
+	})
+
+	t.Run("Accent badge with custom unknown preset and mode renders safely", func(t *testing.T) {
+		for i := range 20 {
+			app := theme.NewAppearance(theme.AppearanceOptions{
+				Mode:        theme.AppearanceMode(fmt.Sprintf("custom-mode-%d", i)),
+				LightPreset: theme.PresetID(fmt.Sprintf("custom-preset-%d", i)),
+				DarkPreset:  theme.PresetID(fmt.Sprintf("custom-preset-%d", i)),
+			})
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				badge.Badge(c, badge.Options{Count: i + 1, Tone: badge.BadgeAccent, ReduceMotion: true})
+			}, 80, 40)
+			if !tt.HasText(strconv.Itoa(i + 1)) {
+				t.Fatalf("custom preset %d badge missing count", i)
+			}
+		}
+	})
+}

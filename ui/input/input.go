@@ -8,16 +8,16 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// InputAppearance changes the resting face, preserving focus and error feedback.
-type InputAppearance uint8
+// Appearance changes the resting face, preserving focus and error feedback.
+type Appearance uint8
 
 const (
-	InputOutlined InputAppearance = iota
-	InputFilled
-	InputUnderlined
-	// InputBorderless removes the outer frame border, background, and frame
+	Outlined Appearance = iota
+	Filled
+	Underlined
+	// Borderless removes the outer frame border, background, and frame
 	// focus ring for search or edit fields embedded inside a framed header.
-	InputBorderless
+	Borderless
 )
 
 // Options describes one native editor and its decorative content.
@@ -26,8 +26,8 @@ const (
 type Options struct {
 	Label, Placeholder, Prefix, Suffix string
 	Icon, EndIcon                      *ui.SVG
-	Size                               button.Size
-	Appearance                         InputAppearance
+	Size                               theme.ControlSize
+	Appearance                         Appearance
 	// BorderColor customizes the enabled edge. Invalid state takes priority.
 	BorderColor                 *ui.Color
 	Disabled, ReadOnly, Invalid bool
@@ -113,7 +113,7 @@ func paintUnderlinedFocus(frame ui.Element, tok theme.Tokens, invalid bool) {
 func inputControl(c *ui.Context, value *string, o Options, before, after func()) (ui.Element, ui.Element) {
 	tok := theme.TokensOf(c)
 	compact := o.Size == button.Compact || o.Size == button.Mini
-	borderless := o.Appearance == InputBorderless
+	borderless := o.Appearance == Borderless
 	fontSize := tok.Typography.Body
 	padX := float32(12)
 	affixGap := float32(8)
@@ -139,19 +139,19 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 	}
 	filledQuiet := false
 	switch o.Appearance {
-	case InputFilled:
+	case Filled:
 		frame.Background(filledInputSurface(tok))
 		edge, filledQuiet = resolveFilledBorder(tok, edge, o.Invalid, focusWithin, o.BorderColor != nil, o.ReadOnly)
-	case InputUnderlined:
+	case Underlined:
 		frame.Background(ui.Transparent).Radius(0).BorderWidth(0, 0, theme.BorderWidthBase, 0)
-	case InputBorderless:
+	case Borderless:
 		frame.Background(ui.Transparent).Radius(0).Border(0, ui.Transparent)
 		edge = ui.Transparent
 	}
 	if o.ReadOnly && !borderless {
 		filledQuiet = false
 		edge = tok.Disabled.Border
-		if o.Appearance != InputUnderlined {
+		if o.Appearance != Underlined {
 			frame.Background(tok.Disabled.Surface)
 		} else {
 			frame.Background(ui.Transparent)
@@ -166,7 +166,7 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 		filledQuiet = false
 		if !borderless {
 			edge = tok.Disabled.Border
-			if o.Appearance != InputUnderlined {
+			if o.Appearance != Underlined {
 				frame.Background(tok.Disabled.Surface)
 			}
 		}
@@ -253,7 +253,7 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 		}
 	})
 	if focusWithin && !borderless {
-		if o.Appearance == InputUnderlined {
+		if o.Appearance == Underlined {
 			paintUnderlinedFocus(frame.ZIndex(1), tok, o.Invalid)
 		} else {
 			tok.ApplyFocusRingRadius(frame.ZIndex(1), radius, o.Invalid)

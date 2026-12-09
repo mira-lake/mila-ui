@@ -320,8 +320,8 @@ func renderFileTree(c *ui.Context, index int, d *fileTreeDemo) {
 		o.Height = 416
 	}
 	now := c.Now()
-	o.Refresh = func(ref filetree.FileRef) { d.RefreshDue = now.Add(450 * time.Millisecond) }
-	o.Activate = func(item filetree.Item, permanent bool) {
+	o.OnRefresh = func(ref filetree.FileRef) { d.RefreshDue = now.Add(450 * time.Millisecond) }
+	o.OnActivate = func(item filetree.Item, permanent bool) {
 		d.Active = item
 		mode := "preview"
 		if permanent {
@@ -337,7 +337,7 @@ func renderFileTree(c *ui.Context, index int, d *fileTreeDemo) {
 	}
 	if index == 5 || index == 8 {
 		locale := c.Locale()
-		o.Action = func(q filetree.FileTreeActionRequest) { d.apply(locale, q) }
+		o.OnAction = func(q filetree.FileTreeActionRequest) { d.apply(locale, q) }
 	}
 	filetree.FileTree(c, &d.Tree, o)
 }
@@ -365,9 +365,9 @@ func fileTreeCode(index int, d *fileTreeDemo) string {
 			callbacks += "    Read: readOriginalDirectory, // state.Apply(token, nodes, errorText)\n"
 		}
 		if index == 5 || index == 8 {
-			callbacks += "    Action: requestOriginalOperation, // state.ResolveAction(request, result)\n"
+			callbacks += "    OnAction: requestOriginalOperation, // state.ResolveAction(request, result)\n"
 		}
-		return fmt.Sprintf("// Keep this state per tree/window; populate nodes from the host.\nstate := filetree.State{Ref: source, Nodes: nodes}\n\n// In the view, under a stable key:\nfiletree.FileTree(c, &state, filetree.Options{\n    Label: \"mila-ui\", Height: %d, Multiple: %t,\n    Compact: %t, Search: %t, ReadOnly: %t,\n    Density: %s, Sort: %s,\n    FolderClick: %s,\n    HideGuides: %t, IconTint: %s,\n    HideIgnored: %t, HideDotFiles: %t,\n    Active: activeOriginalFile, AutoReveal: %t,\n    Refresh: refreshOriginalTree, Refreshing: isRefreshing,\n    Activate: activateOriginal, // item and permanent-open intent\n%s})", height, index == 1 || index == 5 || index == 8, index == 6, index == 3 || index == 7 || index == 8, d.ReadOnly, density, sort, folderClick, d.NoGuides, formatTintCodeExpr(liveTint), d.HideIgnored, d.HideDotFiles, d.FollowActive, callbacks)
+		return fmt.Sprintf("// Keep this state per tree/window; populate nodes from the host.\nstate := filetree.State{Ref: source, Nodes: nodes}\n\n// In the view, under a stable key:\nfiletree.FileTree(c, &state, filetree.Options{\n    Label: \"mila-ui\", Height: %d, Multiple: %t,\n    Compact: %t, Search: %t, ReadOnly: %t,\n    Density: %s, Sort: %s,\n    FolderClick: %s,\n    HideGuides: %t, IconTint: %s,\n    HideIgnored: %t, HideDotFiles: %t,\n    Active: activeOriginalFile, AutoReveal: %t,\n    OnRefresh: refreshOriginalTree, Refreshing: isRefreshing,\n    OnActivate: activateOriginal, // item and permanent-open intent\n%s})", height, index == 1 || index == 5 || index == 8, index == 6, index == 3 || index == 7 || index == 8, d.ReadOnly, density, sort, folderClick, d.NoGuides, formatTintCodeExpr(liveTint), d.HideIgnored, d.HideDotFiles, d.FollowActive, callbacks)
 	})
 }
 

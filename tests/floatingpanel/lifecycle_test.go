@@ -184,7 +184,7 @@ func TestPanelAnchorsToInlineStartAndEndInRTL(t *testing.T) {
 	if !ok || p.Bounds.X+p.Bounds.W != a.Bounds.X+a.Bounds.W {
 		t.Errorf("below placement should align inline-start edges in RTL: panel=%+v anchor=%+v", p.Bounds, a.Bounds)
 	}
-	placement = floatingpanel.PlacementRight
+	placement = floatingpanel.PlacementEnd
 	tt.Frame()
 	p, ok = tt.AccessByRole(ui.RoleDialog, "Editor")
 	if !ok || p.Bounds.X+p.Bounds.W > a.Bounds.X-7 {

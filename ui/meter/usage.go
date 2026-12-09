@@ -17,8 +17,9 @@ import (
 // a nonnil unknown amount remains unknown. Expanded belongs to the original
 // object/window; nil keeps the details visible.
 type ContextUsageOptions struct {
-	Expanded *bool
-	Buffer   *ContextAmount
+	Expanded     *bool
+	Buffer       *ContextAmount
+	ReduceMotion bool
 }
 
 type contextUsageLocal struct {
@@ -53,7 +54,7 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 	local := ui.Local(panel, "context-usage", func() contextUsageLocal { return contextUsageLocal{} })
 	disabled, observe := watchDisabled(c, panel)
 	defer observe()
-	reduced := motion.Reduced(c, false) || disabled || motionPaused(c, panel)
+	reduced := motion.Reduced(c, o.ReduceMotion) || disabled || motionPaused(c, panel)
 	return panel.Children(func() {
 		title := i18n.Text(c, "usageContext", nil)
 		rows, items, notices := contextUsageData(c, v, o)

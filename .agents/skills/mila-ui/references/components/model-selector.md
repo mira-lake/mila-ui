@@ -10,13 +10,13 @@ Unified AI model, provider, reasoning effort, execution speed, and permission po
 
 - Use `composer.ExecutionPicker` for a 28 DIP toolbar trigger capsule paired with an upward unified popover for provider filtering, searchable model selection, reasoning effort/speed, and permission mode.
 - Use `composer.ExecutionPanel` when embedding the same unified panel directly inside a settings pane or drawer without a trigger button.
-- Use `composer.CodexLevelRenderer` on `ExecutionModel.RenderLevel` or `ExecutionOptions.RenderLevel` to swap the default neutral `slider.BasicReasoningSlider` for the 24 DIP `slider.ReasoningSlider` capsule.
+- Use `composer.CodexLevelRenderer(c)` on `ExecutionModel.RenderLevel` or `ExecutionOptions.RenderLevel` to swap the default neutral `slider.BasicReasoningSlider` for the 24 DIP `slider.ReasoningSlider` capsule.
 - Do not use `ui/composer` or `ui/slider` alone when only a simple list of choices is needed; use `ui/picker` instead.
 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/composer` and `github.com/mira-lake/mila-ui/ui/slider`.
-- Primary calls: `composer.ExecutionPicker(c, &state, o)`, `composer.ExecutionPanel(c, &state, o, width)`, `composer.CodexLevelRenderer(c, ctx)`.
+- Primary calls: `composer.ExecutionPicker(c, &state, o)`, `composer.ExecutionPanel(c, &state, o, width)`, `composer.CodexLevelRenderer(c)`.
 - Sliders & options: `slider.BasicReasoningSlider`, `slider.ReasoningSlider`, `slider.BasicReasoningSliderOptions`, `slider.ReasoningSliderOptions`, `slider.ReasoningLevel`, `slider.ReasoningSpeedStandard`, `slider.ReasoningSpeedFast`, `slider.ReasoningSpeedUltrafast`; config `composer.ExecutionOptions`, `composer.ExecutionState`.
 - Forms: `ModelSelector-01..ModelSelector-03` (session model selector, basic reasoning bar, Codex ultra reasoning bar).
 

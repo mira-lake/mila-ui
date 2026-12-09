@@ -69,6 +69,9 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				if removable && len(ids) > 0 {
 					insetStart = 4
 				}
+				if o.FlushLeading {
+					insetStart = 0
+				}
 				if compactSingle {
 					// Summary text + gap + 2px editor slot preserves SelectMinimal's trailing inset.
 					insetEnd = 0

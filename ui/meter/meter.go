@@ -23,10 +23,10 @@ type UsageSegment struct {
 // missing observations separately from an actual zero. Segments must sum to Used;
 // independent estimates belong in ContextUsage instead. Compact hides legends.
 type UsageMeterOptions struct {
-	Label, Unit      string
-	Used, Limit      float64
-	Unknown, Compact bool
-	Segments         []UsageSegment
+	Label, Unit                    string
+	Used, Limit                    float64
+	Unknown, Compact, ReduceMotion bool
+	Segments                       []UsageSegment
 	// WarnAt defaults to 0.9; it is a fraction of Limit.
 	WarnAt float64
 	// Layout optionally places the overview and breakdown in separate regions.
@@ -163,7 +163,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 		state.reconcile(items)
 		disabled, observe := watchDisabled(c, root)
 		defer observe()
-		reduced := motion.Reduced(c, false) || disabled || motionPaused(c, root)
+		reduced := motion.Reduced(c, o.ReduceMotion) || disabled || motionPaused(c, root)
 		clearInspection := func() {
 			if o.Layout != nil && !state.hasPinned {
 				return

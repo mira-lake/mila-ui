@@ -68,11 +68,11 @@ type TitleBarOptions struct {
 	// zero, TitleBar uses the theme surface token for the active appearance.
 	Background ui.Color
 	// Leading renders optional leading controls (for example a sidebar toggle).
-	Leading func(*ui.Context)
+	Leading func()
 	// Center renders optional centered content inside the open draggable bar.
-	Center func(*ui.Context)
+	Center func()
 	// Trailing renders optional controls before right-edge Windows caption controls.
-	Trailing func(*ui.Context)
+	Trailing func()
 	// WindowControls optionally renders standard Minimize, Maximize/Restore, and
 	// Close caption buttons on the right edge when resolved chrome is ChromeWindows.
 	WindowControls *WindowControlsOptions
@@ -158,14 +158,14 @@ func TitleBar(c *ui.Context, o TitleBarOptions) ui.Element {
 				c.Key("titlebar-leading")
 				ui.Row(c).Padding(0, theme.SpaceTight, 0, theme.SpaceTight).
 					FillHeight().Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					o.Leading(c)
+					o.Leading()
 				})
 			}
 		} else if o.Leading != nil {
 			c.Key("titlebar-leading")
 			ui.Row(c).Width(railWidth).FillHeight().Shrink(0).
 				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				o.Leading(c)
+				o.Leading()
 			})
 		}
 
@@ -174,7 +174,7 @@ func TitleBar(c *ui.Context, o TitleBarOptions) ui.Element {
 			AlignItems(ui.Center).Justify(ui.Center)
 		if o.Center != nil {
 			center.Padding(0, theme.SpaceTight, 0, theme.SpaceTight).Clip().Children(func() {
-				o.Center(c)
+				o.Center()
 			})
 		}
 
@@ -183,7 +183,7 @@ func TitleBar(c *ui.Context, o TitleBarOptions) ui.Element {
 			ui.Row(c).Shrink(0).FillHeight().
 				Padding(0, theme.SpaceTight, 0, theme.SpaceTight).
 				AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-				o.Trailing(c)
+				o.Trailing()
 			})
 		}
 

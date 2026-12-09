@@ -140,8 +140,8 @@ func TestCatalogCoversEveryTokensColorField(t *testing.T) {
 			t.Errorf("theme.Catalog contains %q which is not a ui.Color field on theme.Tokens", g)
 		}
 	}
-	if len(want) != 224 {
-		t.Fatalf("expected full semantic color token inventory (224 fields), got %d", len(want))
+	if len(want) != 227 {
+		t.Fatalf("expected full semantic color token inventory (227 fields), got %d", len(want))
 	}
 }
 

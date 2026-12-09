@@ -200,7 +200,7 @@ func renderStepper(c *ui.Context, index int, d *stepperDemo) {
 	d.localize(c.Locale())
 	c.Key("sequence")
 	if index == 7 {
-		checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: stepCopy(c.Locale(), "TodoTitle"), Description: stepCopy(c.Locale(), "TodoDescription"), Items: d.checklistItems(), ShowSummary: true, ReduceMotion: d.Reduced, Action: func(id string) { d.InspectedID = id }}).Disabled(d.Disabled)
+		checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: stepCopy(c.Locale(), "TodoTitle"), Description: stepCopy(c.Locale(), "TodoDescription"), Items: d.checklistItems(), ShowSummary: true, ReduceMotion: d.Reduced, OnAction: func(id string) { d.InspectedID = id }}).Disabled(d.Disabled)
 	} else {
 		stepper.Stepper(c, stepperItems(d), stepperOptions(index, d, c.Locale()))
 	}
@@ -249,7 +249,7 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 			}
 			fmt.Fprintf(&b, "    items[i] = checklist.TaskChecklistItem{ID: step.ID, Title: step.Title, Detail: %s, State: step.State, ActionLabel: %q}\n}\n", detail, stepCopy(language, "Inspect"))
 			b.WriteString("c.Key(taskGroupWindowKey)\n")
-			fmt.Fprintf(&b, "checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: %q, Description: %q, Items: items,\n    ShowSummary: true, ReduceMotion: %t, Action: inspectOriginalTask}).Disabled(%t)\n", stepCopy(language, "TodoTitle"), stepCopy(language, "TodoDescription"), d.Reduced, d.Disabled)
+			fmt.Fprintf(&b, "checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: %q, Description: %q, Items: items,\n    ShowSummary: true, ReduceMotion: %t, OnAction: inspectOriginalTask}).Disabled(%t)\n", stepCopy(language, "TodoTitle"), stepCopy(language, "TodoDescription"), d.Reduced, d.Disabled)
 		} else {
 			style := []string{"stepper.StepperNumbers", "stepper.StepperIcons", "stepper.StepperDots"}[stepperOptions(index, d, language).Style]
 			fmt.Fprintf(&b, "stepper.Stepper(c, model.Items, stepper.Options{Label: %q, CurrentID: model.CurrentID,\n    Style: %s, Vertical: %t, LabelsBelow: %t, Disabled: %t, ReduceMotion: %t", stepCopy(language, "FlowLabel"), style, index == 3, index == 2, d.Disabled, d.Reduced)

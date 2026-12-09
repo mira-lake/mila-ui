@@ -13,7 +13,8 @@ import (
 
 // Thumbnail renders an accessible single-image trigger card that binds a live
 // ui.Handle for continuous open/close flight and opens state on activation.
-// Key before calling when rendering multiple independent triggers.
+// Key before calling when rendering multiple independent triggers. A nil state
+// renders the trigger card without opening a viewer on activation.
 func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.Element {
 	styleTokens := theme.TokensOf(c)
 	w, h := o.Width, o.Height
@@ -75,7 +76,7 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 		bg = tok.Action.SecondaryHover
 	}
 	tok.ConfigureFocusRing(btn.Background(bg).Border(1, border), false)
-	if !o.ReduceMotion && !motion.Reduced(c, false) {
+	if !motion.Reduced(c, o.ReduceMotion) {
 		btn.Transition(ui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
 	}
 

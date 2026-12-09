@@ -325,6 +325,6 @@ Model Selector** provides a dedicated standalone workbench and 4-state visual
 matrix for the Codex / OpenAI-family reasoning bar and lightweight
 mutually-exclusive `Fast` / `Ultrafast` header toggles. Attach it to Codex
 models inside `ExecutionPanel` through `ExecutionModel.RenderLevel` (for
-example `composer.CodexLevelRenderer`).
+example `composer.CodexLevelRenderer(c)`).
 
 [Implementation](../../ui/slider)

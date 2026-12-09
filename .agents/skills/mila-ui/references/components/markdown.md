@@ -28,7 +28,7 @@ Native Markdown reader and streaming prose renderer built on MyGo `ui/markdown`,
 
 - Key every `markdown.MarkdownReader` with a stable `c.Key(...)` matching the document or message identity; retain one `markdown.State` per mounted surface and never copy it after first use (`State.Native` holds caches and `State.Scroll`).
 - Keep `markdown.ImagePreviewSurface` mounted alongside its `markdown.ImagePreview` state; call `ImagePreview.Close()` when retiring the preview owner (or `ImagePreview.Invalidate(ref)` on occurrence removal) to clear the active modal state and drop stale async `ImagePreview.Apply` updates.
-- Host owns source strings, streaming append/completion (`MarkdownReaderOptions.Streaming`), link/image/custom-block callbacks on `State.Native`, and `MediaItem.Preview`/`MediaItem.Download` actions.
+- Host owns source strings, streaming append/completion (`MarkdownReaderOptions.Streaming`), link/image/custom-block callbacks on `State.Native`, and `MediaItem.Preview`/`MediaItem.OnDownload` actions.
 
 ## Key Contracts & Pitfalls
 

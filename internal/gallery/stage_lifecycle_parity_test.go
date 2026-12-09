@@ -641,14 +641,14 @@ func TestGalleryExecutionSpeedCallbacksFollowModelCapabilities(t *testing.T) {
 	var d composerExecutionSettings
 	d.reset()
 	change := ""
-	opts := d.options("en", func(field, _, _ string) { change = field })
+	opts := d.options(nil, "en", func(field, _, _ string) { change = field })
 	opts.OnSpeedChange("ultrafast")
 	opts.OnFastChange(true) // The native tier pill dispatches both callbacks.
 	if d.Speed != "ultrafast" || !d.Fast || change != "speed" {
 		t.Errorf("ultrafast selection became speed=%q fast=%t receipt=%q", d.Speed, d.Fast, change)
 	}
 	opts.OnModelChange("claude-sonnet-5-5")
-	opts = d.options("en", nil)
+	opts = d.options(nil, "en", nil)
 	opts.OnFastChange(true)
 	opts.OnSpeedChange("ultrafast")
 	if d.Speed != "" || d.Fast {

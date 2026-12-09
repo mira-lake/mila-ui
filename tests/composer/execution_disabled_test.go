@@ -24,7 +24,7 @@ func TestExecutionPanelEffectiveDisabled(t *testing.T) {
 						Disabled: disabled && source == "option",
 						Models:   []composer.ExecutionModel{{ID: "alpha", Label: "Alpha"}}, ModelID: "alpha",
 						SearchPlaceholder: "Filter models",
-						RenderLevel: func(c *ui.Context, ctx composer.ExecutionLevelContext) {
+						RenderLevel: func(ctx composer.ExecutionLevelContext) {
 							levelDisabled = ctx.Disabled
 							ui.ButtonBase(c).Size(80, 24).Label("Custom level").OnClick(func() { clicks++ })
 						},

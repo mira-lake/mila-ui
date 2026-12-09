@@ -228,6 +228,7 @@ func (p *pendingConflict) confirm(c *ui.Context, state *RecorderState, o Recorde
 // Multi-column settings rows can set RecorderOptions.HideConflictBanner and place ConflictBanner
 // as a row-level footer spanning both label and shortcut columns. Pass the recording
 // value, BindingID and Scope. The recorder supplies the current conflict lookup.
+// A nil state renders no banner.
 func ConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptions) ui.Element {
 	if state.HasConflict() {
 		p := state.pending

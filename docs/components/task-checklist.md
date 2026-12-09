@@ -26,7 +26,7 @@ func ReviewChanges(c *ui.Context, taskGroupWindowKey string, inspectOriginalTask
             {ID: "layout", Title: "Review narrow layout", State: status.StatusRunning,
                 Detail: "Check wrapping and the trailing action.", ActionLabel: "View"},
         },
-        Action: inspectOriginalTask,
+        OnAction: inspectOriginalTask,
     })
 }
 ```
@@ -38,7 +38,7 @@ func ReviewChanges(c *ui.Context, taskGroupWindowKey string, inspectOriginalTask
 order. Neither rendering nor a built-in animation changes any of those facts.
 Use stable Context identity for the whole group/window and stable item IDs;
 reordering or hiding optional copy does not select or complete another task.
-The optional `Action` receives the original item ID, not the latest selection or
+The optional `OnAction` receives the original item ID, not the latest selection or
 visual index. Capture the original group/window in the host action as needed.
 
 Action labels are caller-localized short verbs. An absent label omits the

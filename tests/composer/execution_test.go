@@ -659,27 +659,6 @@ func TestExecutionPanelFourPermissionsGridAndCustomLevelSlot(t *testing.T) {
 
 	var customRendererCalls int
 	var modelOverrideCalls int
-	models := []composer.ExecutionModel{
-		{
-			ID:               "gpt-6.2-sol",
-			Label:            "GPT-6.2 Sol",
-			SupportedEfforts: efforts,
-			SupportsFast:     true,
-		},
-		{
-			ID:               "kimi-standard",
-			Label:            "Kimi Standard",
-			SupportedEfforts: efforts,
-			RenderLevel: func(c *ui.Context, ctx composer.ExecutionLevelContext) {
-				modelOverrideCalls++
-				c.Key("kimi-night-sky")
-				ui.ButtonBase(c).Size(140, 24).Label("Kimi Night Sky Ultra").OnClick(func() {
-					ctx.OnSelect("ultra")
-				})
-			},
-		},
-	}
-
 	execState := &composer.ExecutionState{}
 	modelID := "gpt-6.2-sol"
 	effort := "high"
@@ -687,6 +666,26 @@ func TestExecutionPanelFourPermissionsGridAndCustomLevelSlot(t *testing.T) {
 
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
+		models := []composer.ExecutionModel{
+			{
+				ID:               "gpt-6.2-sol",
+				Label:            "GPT-6.2 Sol",
+				SupportedEfforts: efforts,
+				SupportsFast:     true,
+			},
+			{
+				ID:               "kimi-standard",
+				Label:            "Kimi Standard",
+				SupportedEfforts: efforts,
+				RenderLevel: func(ctx composer.ExecutionLevelContext) {
+					modelOverrideCalls++
+					c.Key("kimi-night-sky")
+					ui.ButtonBase(c).Size(140, 24).Label("Kimi Night Sky Ultra").OnClick(func() {
+						ctx.OnSelect("ultra")
+					})
+				},
+			},
+		}
 		ui.Column(c).FillWidth().Padding(16).Children(func() {
 			c.Key("panel-4perm-custom")
 			composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
@@ -698,7 +697,7 @@ func TestExecutionPanelFourPermissionsGridAndCustomLevelSlot(t *testing.T) {
 				Permissions:        perms,
 				PermissionID:       permID,
 				OnPermissionChange: func(id string) { permID = id },
-				RenderLevel: func(c *ui.Context, ctx composer.ExecutionLevelContext) {
+				RenderLevel: func(ctx composer.ExecutionLevelContext) {
 					customRendererCalls++
 					c.Key("custom-level-block")
 					ui.Row(c).Gap(6).Children(func() {
@@ -880,7 +879,7 @@ func TestExecutionPanelProviderRevealHonorsReducedMotion(t *testing.T) {
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
 					Providers: providers, ProviderID: active, Models: models, ModelID: active, ReduceMotion: local,
-					RenderLevel: func(c *ui.Context, level composer.ExecutionLevelContext) {
+					RenderLevel: func(level composer.ExecutionLevelContext) {
 						levelRendered, levelReduced = true, level.ReduceMotion
 						ui.Box(c).Height(56)
 					},
@@ -981,7 +980,7 @@ func TestExecutionPickerSpeedResolution(t *testing.T) {
 					OnFastChange:   func(bool) { callbacks++ },
 					OnEffortChange: func(string) { callbacks++ },
 					ReduceMotion:   true,
-					RenderLevel:    func(_ *ui.Context, ctx composer.ExecutionLevelContext) { level = ctx },
+					RenderLevel:    func(ctx composer.ExecutionLevelContext) { level = ctx },
 				}
 				ui.Row(c).Children(func() {
 					c.Key("speed-picker")
@@ -1094,7 +1093,7 @@ func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 				}
 			},
 			ReduceMotion: true,
-			RenderLevel: func(c *ui.Context, ctx composer.ExecutionLevelContext) {
+			RenderLevel: func(ctx composer.ExecutionLevelContext) {
 				ctxSpeed = ctx.Speed
 				val := ctx.SelectedID
 				c.Key("test-slider")
@@ -1476,7 +1475,7 @@ func TestExecutionPanelEscapeHierarchyAndCustomRenderLevelEditor(t *testing.T) {
 				OnModelChange: func(id string) { modelID = id },
 				Permissions:   perms,
 				PermissionID:  "ask",
-				RenderLevel: func(c *ui.Context, _ composer.ExecutionLevelContext) {
+				RenderLevel: func(_ composer.ExecutionLevelContext) {
 					ui.TextInputBase(c, &customBudget).Height(28).Label("Custom budget")
 				},
 			})
@@ -1876,7 +1875,6 @@ func TestExecutionPanelSwitchesBasicCodexAndAutoModels(t *testing.T) {
 			Icon:             brands.OpenAI(),
 			SupportedEfforts: codexEfforts,
 			DefaultEffort:    "high",
-			RenderLevel:      composer.CodexLevelRenderer,
 		},
 		{
 			ID:       "haiku-fast",
@@ -1892,8 +1890,10 @@ func TestExecutionPanelSwitchesBasicCodexAndAutoModels(t *testing.T) {
 	modelID := "claude-opus"
 	effort := "high"
 	tt := newComposerTester(820, 560, true, func(c *ui.Context) {
+		frameModels := slices.Clone(models)
+		frameModels[1].RenderLevel = composer.CodexLevelRenderer(c)
 		composer.ExecutionPanel(c, &state, composer.ExecutionOptions{
-			Models:             models,
+			Models:             frameModels,
 			ModelID:            modelID,
 			OnModelChange:      func(id string) { modelID = id; effort = "high" },
 			Effort:             effort,
@@ -2007,24 +2007,6 @@ func TestExecutionPanelUnifiedReasoningHeightAcrossAllRenderersWideAndNarrow(t *
 		{ID: "max", Label: "Max", ShortLabel: "max"},
 	}
 	perms := sampleExecutionPermissions()
-	models := []composer.ExecutionModel{
-		{ID: "basic", Label: "Basic Model", SupportedEfforts: efforts, DefaultEffort: "high"},
-		{ID: "codex", Label: "Codex Model", SupportedEfforts: efforts, DefaultEffort: "high", SupportsFast: true, RenderLevel: composer.CodexLevelRenderer},
-		{ID: "auto", Label: "Auto Model"},
-		{
-			ID:               "custom24",
-			Label:            "Custom 24 Model",
-			SupportedEfforts: efforts,
-			DefaultEffort:    "high",
-			RenderLevel: func(c *ui.Context, ctx composer.ExecutionLevelContext) {
-				c.Key("custom-24-btn")
-				ui.ButtonBase(c).Size(120, 24).Label("Custom 24px").OnClick(func() {
-					ctx.OnSelect("max")
-				})
-			},
-		},
-	}
-
 	for _, width := range []float32{560, 340} {
 		t.Run(fmt.Sprintf("width=%.0f", width), func(t *testing.T) {
 			execState := &composer.ExecutionState{}
@@ -2033,6 +2015,23 @@ func TestExecutionPanelUnifiedReasoningHeightAcrossAllRenderersWideAndNarrow(t *
 			permID := "ask"
 
 			tt := newComposerTester(int(width)+80, 620, true, func(c *ui.Context) {
+				models := []composer.ExecutionModel{
+					{ID: "basic", Label: "Basic Model", SupportedEfforts: efforts, DefaultEffort: "high"},
+					{ID: "codex", Label: "Codex Model", SupportedEfforts: efforts, DefaultEffort: "high", SupportsFast: true, RenderLevel: composer.CodexLevelRenderer(c)},
+					{ID: "auto", Label: "Auto Model"},
+					{
+						ID:               "custom24",
+						Label:            "Custom 24 Model",
+						SupportedEfforts: efforts,
+						DefaultEffort:    "high",
+						RenderLevel: func(ctx composer.ExecutionLevelContext) {
+							c.Key("custom-24-btn")
+							ui.ButtonBase(c).Size(120, 24).Label("Custom 24px").OnClick(func() {
+								ctx.OnSelect("max")
+							})
+						},
+					},
+				}
 				c.Key("panel-height-contract")
 				composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
 					Models:        models,

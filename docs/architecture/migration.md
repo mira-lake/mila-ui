@@ -127,4 +127,45 @@ Terrain's MyGo rectangle adaptation is internal SDK integration in `internal/uis
 | Reasoning level's `Warning` field | Remove the field from level declarations. `Ultra` identifies the highest effort treatment. |
 | Local frame-rate hints | Adopt a `motion.Policy`. Set `MaxFPS` for the foreground limit and `NoBackgroundThrottle` to opt out of the inactive-window cap. |
 
+## Pre-1.0 public API unification
+
+The following source-breaking changes unify render slot signatures, event callback prefixes, placement enums, optional count fields, motion reduction options, and concise package-scoped type/constant names.
+
+### Render slots and nil-state contracts
+
+- **Render slot callbacks drop `*ui.Context`**: All public per-frame render slots on `ui/*` option and item structs (including `composer.ExecutionLevelRenderer`) changed from `func(*ui.Context)` to `func()`, and parameterized render slots dropped their leading `*ui.Context` parameter (preserving business parameters and return values such as `searchresults.Options.Preview func(Preview) ui.Element`). Close over the current frame's `c` instead of taking it as a parameter; pass `composer.CodexLevelRenderer(c)` where a per-frame Codex level renderer is needed.
+- **Standardized nil-state panics**: Stateful components that require caller-owned state now panic immediately at entry with `"<pkg>: <Func> requires a non-nil *<Type>"` (including `threadpanel.Overview` and `threadpanel.ArtifactsPanel`). Components whose nil state intentionally renders empty (`annotation.Reader`, `annotation.Review`, `sidebar.WorkspaceSectionBar`, `sidebar.WorkspaceEmptyFilterFooter`) return a zero `ui.Element{}` without emitting an empty layout box.
+- **Explicit `ReduceMotion` and `Disabled` options**: `ReduceMotion` was added to `card.ExpandableCardOptions`, `codeblock.Options`, `filetree.Options`, `filter.Options`, `menu.Options`, `menu.ActionMenuOptions`, `meter.UsageMeterOptions`, `meter.ContextUsageOptions`, `notification.NotificationViewportOptions`, `settings.SubNavOptions`, `settings.TintRowOptions`, `speechbubble.Options`, and `speechbubble.AttachmentOptions`. `Disabled` was added to `filetree.Options`, `menu.ActionMenuOptions`, `sidebar.SessionMenuOptions`, `sidebar.WorktreeMenuOptions`, `table.PageOptions`, and `quotapool.IndicatorOptions`.
+
+### Renamed fields, types, and constants
+
+| Previous API | Replacement |
+| --- | --- |
+| Divider `Options.Action` | `divider.Options.Actions` |
+| Status `LocalFeedbackOptions.Action` | `status.LocalFeedbackOptions.OnAction` |
+| Code editor `Options.Save` | `codeeditor.Options.OnSave` |
+| Surface `PanelHeaderOptions` fields `Expand` and `Close` | `surface.PanelHeaderOptions.OnExpand`, `OnClose` |
+| Table `PageOptions` fields `Previous` and `Next` | `table.PageOptions.OnPrevious`, `OnNext` |
+| File tree `Options` fields `Open`, `OpenInTab`, `Activate`, `Action`, `Refresh` | `filetree.Options.OnOpen`, `OnOpenInTab`, `OnActivate`, `OnAction`, `OnRefresh` |
+| Checklist `TaskChecklistOptions.Action` | `checklist.TaskChecklistOptions.OnAction` |
+| Input `ActionInputOptions.Submit` | `input.ActionInputOptions.OnSubmit` |
+| Markdown `MediaItem.Download` | `markdown.MediaItem.OnDownload` |
+| Menu `ActionItem.Invoke` | `menu.ActionItem.OnInvoke` |
+| Working `MetricsOptions.Settings` | `working.MetricsOptions.OnSettings` |
+| Surface `PopoverPlacement` (`PopoverAuto`, `PopoverBelowStart`, `PopoverBelowEnd`, `PopoverAboveStart`, `PopoverAboveEnd`) | `surface.Placement` (`PlacementAuto`, `PlacementBelowStart`, `PlacementBelowEnd`, `PlacementAboveStart`, `PlacementAboveEnd`) |
+| `helptip.Placement`, `picker.SelectPlacement` (independent enums) | Type aliases for `surface.Placement` |
+| Composer `ExecutionLevelRenderer` (`func(*ui.Context, ExecutionLevelContext)`) and `CodexLevelRenderer(c, ctx)` | `composer.ExecutionLevelRenderer` (`func(ExecutionLevelContext)`) and `composer.CodexLevelRenderer(c)` |
+| Sidebar `HoverPlacement` (`HoverPlacement*`) | `hovercard.Placement` (`PlacementAuto` = `0` shifts prior numeric enum values by `+1` and defaults to `hovercard.BottomStart` in `hovercard` and `hovercard.EndStart` in `sidebar`; migrate any persisted raw integers by enum semantics rather than numeric constants) |
+| Floating panel `PlacementRight` | `floatingpanel.PlacementEnd` |
+| Notification `NotificationPlacement` | `notification.Placement` |
+| Menu `MenuPlacement` | `menu.Placement` |
+| Sidebar `WorkspaceSectionBarOptions` `AttentionCount` / `AttentionCountSet` | `AttentionCount *int` (`nil` always derives automatically, replacing `AttentionCountSet: false`; a non-nil pointer such as `new(0)` or `&n` overrides explicitly, with zero rendering `0` and negative values hidden) |
+| Sidebar `WorkspaceSectionBarOptions` `CollapsedCount` / `CollapsedCountSet` | `CollapsedCount *int` (`nil` derives automatically, replacing `CollapsedCountSet: false` with `CollapsedCount: 0`; a non-nil pointer such as `new(0)` or `&n` overrides explicitly—positive shows that count, `new(0)` renders `0`, negative hides) |
+| Tabs `TabItem`; `TabsLine`, `TabsCard`, `TabsDeck`, `TabsPlucked` | `tabs.Item`; `tabs.Line`, `Card`, `Deck`, `Plucked` |
+| Tag `TagSubtle`, `TagSolid`, `TagOutline` | `tag.Subtle`, `Solid`, `Outline` |
+| Input `InputAppearance` (`InputOutlined`, `InputFilled`, `InputUnderlined`, `InputBorderless`) | `input.Appearance` (`Outlined`, `Filled`, `Underlined`, `Borderless`) |
+| Working `WorkingActivityVariant`, `WorkingActivityOptions`, `WorkingBarOptions` | `working.ActivityVariant`, `ActivityOptions`, `BarOptions` |
+| Working `WorkingCodex`, `WorkingKimi`, `WorkingClaude`, `WorkingGemini`, `WorkingRaster`, `WorkingOrb`, `WorkingParticles`, `WorkingParticleRing` | `working.ActivityCodex`, `ActivityKimi`, `ActivityClaude`, `ActivityGemini`, `ActivityRaster`, `ActivityOrb`, `ActivityParticles`, `ActivityParticleRing` |
+| Radio card `RadioCardOption`, `RadioCardsLayout`, `RadioCardsOptions`, `RadioCardsGrid`, `RadioCardsList` | `radiocard.Option`, `Layout`, `Options`, `Grid`, `List` |
+
 See [Theming and display](theming-and-display.md) for host wiring.

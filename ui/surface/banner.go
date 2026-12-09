@@ -24,15 +24,23 @@ const (
 
 // BannerOptions configures an inline semantic callout or status banner.
 // Borderless renders a quiet icon-and-caption strip without an outer card frame
-// (useful for subtle inline hints below inputs or composers).
+// (useful for subtle inline hints below inputs or composers). Wrap allows
+// Borderless text to wrap across multiple lines instead of truncating with an
+// ellipsis. Flush removes the rounded four-sided border in favor of a square
+// edge-to-edge bar with a 1-DIP bottom hairline while keeping the semantic fill,
+// padding, and actions. HideIcon omits both the default and custom icon without
+// reserving an empty gap, preserving alert/status semantics.
 // Actions optionally renders trailing inline buttons or pickers that wrap
 // cleanly on narrow widths.
 type BannerOptions struct {
 	Tone       BannerTone
 	Icon       *ui.SVG
+	HideIcon   bool
 	Title      string
 	Message    string
 	Borderless bool
+	Wrap       bool
+	Flush      bool
 	Actions    func()
 	Role       ui.Role
 }
@@ -63,9 +71,12 @@ func resolveBannerPalette(tok theme.Tokens, tone BannerTone) (bg, border, iconIn
 func Banner(c *ui.Context, o BannerOptions) ui.Element {
 	tok := theme.TokensOf(c)
 	bg, border, iconInk, textInk, defaultIcon := resolveBannerPalette(tok, o.Tone)
-	glyph := o.Icon
-	if glyph == nil {
-		glyph = defaultIcon
+	var glyph *ui.SVG
+	if !o.HideIcon {
+		glyph = o.Icon
+		if glyph == nil {
+			glyph = defaultIcon
+		}
 	}
 
 	role := o.Role
@@ -96,8 +107,11 @@ func Banner(c *ui.Context, o BannerOptions) ui.Element {
 				text = o.Title
 			}
 			if text != "" {
-				tok.Typography.Apply(ui.Text(c, text), theme.TextCaption).
-					TextColor(captionColor).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").Tooltip(text)
+				txt := tok.Typography.Apply(ui.Text(c, text), theme.TextCaption).
+					TextColor(captionColor).MinWidth(0).Shrink(1)
+				if !o.Wrap {
+					txt.SingleLine().Ellipsis("…").Tooltip(text)
+				}
 			}
 			if o.Actions != nil {
 				o.Actions()
@@ -108,10 +122,17 @@ func Banner(c *ui.Context, o BannerOptions) ui.Element {
 	row := ui.Row(c).FillWidth().MinWidth(0).
 		AlignItems(ui.Center).Gap(theme.SpaceTight).Wrap().
 		Padding(theme.SpaceTight, theme.SpaceControl).
-		Radius(tok.Radius.Control).Background(bg).
-		Border(theme.BorderWidthBase, border).Role(role)
-	if tok.Mode == theme.AppearanceBlack && o.Tone == BannerNeutral {
-		row.Background(tok.Surface.Canvas).BorderColor(tok.Border.Control)
+		Background(bg).Role(role)
+	if o.Flush {
+		row.Radius(0).BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(tok.Border.Subtle)
+		if tok.Mode == theme.AppearanceBlack && o.Tone == BannerNeutral {
+			row.Background(tok.Surface.Canvas)
+		}
+	} else {
+		row.Radius(tok.Radius.Control).Border(theme.BorderWidthBase, border)
+		if tok.Mode == theme.AppearanceBlack && o.Tone == BannerNeutral {
+			row.Background(tok.Surface.Canvas).BorderColor(tok.Border.Control)
+		}
 	}
 
 	return row.Children(func() {

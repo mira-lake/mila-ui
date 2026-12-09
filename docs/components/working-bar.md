@@ -36,21 +36,21 @@ omit the leading decorative mark in either Minimal or standard layouts.
 ```go
 if hasObservation {
     c.Key(originalSessionAndWindow)
-    working.WorkingBar(c, working.WorkingBarOptions{
+    working.WorkingBar(c, working.BarOptions{
         Visible: true,
         Status: status,
-        Activity: working.WorkingCodex,
+        Activity: working.ActivityCodex,
         AnimateActivity: running && connected && active,
     })
 }
 ```
 
-`Activity` accepts `WorkingCodex` (the default, a moving sheen dot), `WorkingKimi`
-(continuous shaded lunar phases with procedural maria relief), `WorkingClaude` (centered warm starburst), or `WorkingGemini`
-(color-cycling dot frames), `WorkingRaster` (Mila's original five-line mark),
-`WorkingOrb` (pearl-like internal folds), `WorkingParticles` (a round point sphere), or `WorkingParticleRing` (an independent circular orbit). These are presentation choices; they do not select
+`Activity` accepts `ActivityCodex` (the default, a moving sheen dot), `ActivityKimi`
+(continuous shaded lunar phases with procedural maria relief), `ActivityClaude` (centered warm starburst), or `ActivityGemini`
+(color-cycling dot frames), `ActivityRaster` (Mila's original five-line mark),
+`ActivityOrb` (pearl-like internal folds), `ActivityParticles` (a round point sphere), or `ActivityParticleRing` (an independent circular orbit). These are presentation choices; they do not select
 a provider or infer execution. `WorkingActivity` exposes the same 28-DIP-wide
-decorative mark (28 DIP high for `WorkingOrb`, `WorkingParticles` and `WorkingParticleRing`, 20 for the other variants) for a composition with its own truthful status label.
+decorative mark (28 DIP high for `ActivityOrb`, `ActivityParticles` and `ActivityParticleRing`, 20 for the other variants) for a composition with its own truthful status label.
 
 ## Codex dot
 
@@ -67,10 +67,10 @@ shadow, particle layer or per-frame SVG generation. Paused, reduced-motion,
 unfocused and hidden markers stop requesting animation frames. The static
 pose is a filled dot with a restrained highlight.
 
-`Working-04` shows this Codex dot. `Working-05` renders `WorkingKimi` as a
+`Working-04` shows this Codex dot. `Working-05` renders `ActivityKimi` as a
 theme-aware shaded lunar sphere cycling smoothly across 64 pre-baked phase frames
 over 3.2 seconds and resting on the full moon when inactive. `Working-08` and
-`WorkingRaster` preserve the five-line variant; Claude and Gemini forms keep
+`ActivityRaster` preserve the five-line variant; Claude and Gemini forms keep
 their appearance.
 
 ## Fluid and static orb
@@ -80,10 +80,10 @@ Generic resting and resumable-pause materials remain available.
 The original Codex dot and five-line mark remain separate examples.
 
 ```go
-working.WorkingBar(c, working.WorkingBarOptions{
+working.WorkingBar(c, working.BarOptions{
     Visible: true,
     Status: "Thinking",
-    Activity: working.WorkingOrb,
+    Activity: working.ActivityOrb,
     OrbPhase: working.OrbThinking,
     AnimateActivity: running && connected,
 })
@@ -120,7 +120,7 @@ Set a truthful status label separately.
 
 ## Particle alternative
 
-`Working-10` uses `WorkingParticles`: 48 native points in a 28×28 slot. The
+`Working-10` uses `ActivityParticles`: 48 native points in a 28×28 slot. The
 sphere stays round. Silent (`OrbResting`) holds its pose; Working accelerates
 and breathes as a whole between gray and the theme accent. `ActivityIndicator-01` shows
 the same design at 144 DIP through [ParticleOrb](particle-orb.md).
@@ -179,7 +179,7 @@ loop or execution state transition. Updating a number does not restart a per-lab
 The explicit enhanced SDK applies a unified micro-hop wave to the active status
 label in every activity variant, flowing directly into three trailing dots
 separated by a comfortable 3-DIP lead space and phase-locked to the default
-`WorkingCodex` dot clock. Every wave travels at the same crisp physical speed (500ms hop, 90ms per glyph
+`ActivityCodex` dot clock. Every wave travels at the same crisp physical speed (500ms hop, 90ms per glyph
 up to 720ms word span) and then rests quietly until the shared breath restarts:
 `Working` launches every 2.2 seconds (lifting up to 1.75 DIP, 82%–100% opacity),
 while explicit `Thinking` launches on a calmer 2.85-second breathing cycle
@@ -228,7 +228,7 @@ Enhanced builds size the status slot to its natural label width (plus trailing
 dots while active) beside metrics, or fill remaining width when no metrics are
 present, letting overflowing metric groups yield whole before the status
 truncates or displaces the fixed Details action. While active, graphemes ride a fixed-speed micro-hop wave (`500ms` per hop,
-`90ms` per glyph) launched by the shared `WorkingCodex` breathing clock so the
+`90ms` per glyph) launched by the shared `ActivityCodex` breathing clock so the
 hop never slows into floaty hang-time: `Working` restarts every `2.2` seconds
 (`-1.75 DIP`, 82%–100% opacity), while explicit `ExecutionThinking` rests longer
 between waves on a `2.85`-second breathing cycle (`-1.30 DIP`, 85%–100%

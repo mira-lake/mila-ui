@@ -52,19 +52,19 @@ func CollectionNotice(c *ui.Context, s CollectionStatus) {
 
 // PageOptions describes a caller-owned page (one based). Total < 0 is unknown,
 // including when Loaded is positive. HasMore is authoritative in that case.
-// More shows a Load more action wired to Next and omits Previous.
+// More shows a Load more action wired to OnNext and omits OnPrevious.
 // Callbacks are local intents; the consumer adopts actual results separately.
 type PageOptions struct {
 	Page, PageSize, Loaded, Total int
-	HasMore, More, Busy           bool
-	Previous, Next                func()
+	HasMore, More, Busy, Disabled bool
+	OnPrevious, OnNext            func()
 }
 
 // Pagination presents explicit previous/next or load-more intentions. It never
 // infers network page size from the viewport or mutates selection/query/scroll.
 func Pagination(c *ui.Context, o PageOptions) ui.Element {
 	tok := theme.TokensOf(c)
-	return button.ActionGroup(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Busy(o.Busy).Children(func() {
+	return button.ActionGroup(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Busy(o.Busy).Disabled(o.Disabled).Children(func() {
 		statusKey := "paginationStatusTotal"
 		args := map[string]any{
 			"page":     o.Page,
@@ -89,11 +89,11 @@ func Pagination(c *ui.Context, o PageOptions) ui.Element {
 				prev := button.Button(c, i18n.Text(c, "paginationPrevious", nil), button.Options{
 					Style: button.Style{
 						Busy:     o.Busy,
-						Disabled: !o.Busy && (o.Page <= 1 || o.Previous == nil),
+						Disabled: o.Disabled || (!o.Busy && (o.Page <= 1 || o.OnPrevious == nil)),
 					},
 				})
-				if !o.Busy && o.Page > 1 && o.Previous != nil {
-					prev.OnClick(o.Previous)
+				if !o.Disabled && !o.Busy && o.Page > 1 && o.OnPrevious != nil {
+					prev.OnClick(o.OnPrevious)
 				}
 			}
 			nextKey := "paginationNext"
@@ -104,11 +104,11 @@ func Pagination(c *ui.Context, o PageOptions) ui.Element {
 			next := button.LoadingButton(c, i18n.Text(c, nextKey, nil), button.Options{
 				Style: button.Style{
 					Busy:     o.Busy,
-					Disabled: !o.Busy && (!o.HasMore || o.Next == nil),
+					Disabled: o.Disabled || (!o.Busy && (!o.HasMore || o.OnNext == nil)),
 				},
 			})
-			if !o.Busy && o.HasMore && o.Next != nil {
-				next.OnClick(o.Next)
+			if !o.Disabled && !o.Busy && o.HasMore && o.OnNext != nil {
+				next.OnClick(o.OnNext)
 			}
 		})
 	})

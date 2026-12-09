@@ -88,7 +88,7 @@ The accessible editor name comes from `Options.Label`, the native
 the name follows the current window locale. Give separate views distinct
 labels when their purpose needs to be distinguished.
 
-`Save` emits an intent from the header or scoped Ctrl+S/Cmd+S. It runs only when
+`OnSave` emits an intent from the header or scoped Ctrl+S/Cmd+S. It runs only when
 the editor is editable, modified and not `SaveDisabled`. No file is written and
 no saved baseline is changed by this component. `Modified` optionally overrides
 native `Buffer.Modified()` when the host owns a versioned baseline.
@@ -130,7 +130,7 @@ modified := doc.Dirty() // Compares the full buffer with the baseline on each ca
 codeeditor.CodeEditor(c.Key("original-file-view"), &doc.Editor, codeeditor.Options{
     Title: "main.go", Controls: true, Modified: &modified,
     SaveDisabled: doc.Feedback == status.Saving || doc.Feedback == status.SaveUnknown || doc.Conflict != nil,
-    Save: func() {
+    OnSave: func() {
         frozen, ok := doc.BeginSave()
         if !ok { return }
         hostSave(frozen, func(reply codeeditor.FileSaveReply) {

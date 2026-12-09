@@ -28,7 +28,7 @@ func TestOrchestrationNarrowPauseKeepsFirstPillAndPopoverPerItemRemove(t *testin
 				composer.Composer(c, state, composer.Options{
 					Status:       composer.StatusStreaming,
 					ReduceMotion: true,
-					TopTray: func(c *ui.Context) {
+					TopTray: func() {
 						ui.Text(c, "Working").FontSize(theme.TokensOf(c).Typography.Caption)
 					},
 					Orchestration: composer.OrchestrationOptions{

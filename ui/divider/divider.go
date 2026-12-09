@@ -56,10 +56,10 @@ type Options struct {
 	// it replaces Text. Keep interactive state and stable keys with the caller;
 	// size custom children to fit the available width.
 	Content func()
-	// Action builds a native action slot opposite Start or End content. With
+	// Actions builds a native action slot opposite Start or End content. With
 	// Center it follows the trailing rule; content centers in the remaining
 	// space. The caller owns action state, availability, sizing and execution.
-	Action func()
+	Actions func()
 	// Label optionally names the separator or content group for accessibility.
 	// Interactive children keep their own roles, names and focus behavior.
 	Label string
@@ -103,7 +103,7 @@ func Divider(c *ui.Context, o Options) ui.Element {
 	if align > End {
 		align = Center
 	}
-	populated := o.Text != "" || o.Content != nil || o.Action != nil
+	populated := o.Text != "" || o.Content != nil || o.Actions != nil
 	row := ui.Row(c).MinWidth(0).Shrink(0).AlignItems(ui.Center)
 	if !populated && o.Length > 0 {
 		row.Width(o.Length)
@@ -143,7 +143,7 @@ func Divider(c *ui.Context, o Options) ui.Element {
 	row.Children(func() {
 		action := func() {
 			c.Key("action")
-			ui.Row(c).MinWidth(0).Shrink(0).AlignItems(ui.Center).Children(o.Action)
+			ui.Row(c).MinWidth(0).Shrink(0).AlignItems(ui.Center).Children(o.Actions)
 		}
 		// Fixed gaps and padding would overflow even when the action itself fits.
 		spacing := func(key string) {
@@ -162,7 +162,7 @@ func Divider(c *ui.Context, o Options) ui.Element {
 		if variant != Single {
 			spacing("start-padding")
 		}
-		if o.Action != nil && align == End {
+		if o.Actions != nil && align == End {
 			action()
 			if variant == Single {
 				spacing("action-gap")
@@ -191,7 +191,7 @@ func Divider(c *ui.Context, o Options) ui.Element {
 			}
 			space("after", align == End)
 		}
-		if o.Action != nil && align != End {
+		if o.Actions != nil && align != End {
 			if variant == Single {
 				spacing("action-gap")
 			}

@@ -220,7 +220,7 @@ build-scoped `ui.Element` values inside the current build.
 
 Pass `Options.Completion` (`CompletionOptions`) to enable anchored completion
 popups (opening upward by default, flipping automatically below to
-`surface.PopoverBelowStart` when space above is constrained and room below is
+`surface.PlacementBelowStart` when space above is constrained and room below is
 larger, and clamping safely to zero height when no space remains) for workspace
 files (`@`), live entities such as model/channel profiles
 and sessions (`#`), skills (`$`), and leading slash commands (`/`):
@@ -569,7 +569,7 @@ func (m *Model) View(c *ui.Context) {
      Active model header paired with a replaceable Level slot
      (`ExecutionModel.RenderLevel` → `ExecutionOptions.RenderLevel` → default
      neutral `slider.BasicReasoningSlider` built from the model's supplied
-     stops; attach `composer.CodexLevelRenderer` on Codex models for the
+     stops; attach `composer.CodexLevelRenderer(c)` on Codex models for the
      24-DIP blue/Ultra capsule `slider.ReasoningSlider` with Fast/Ultrafast
      particles; all reasoning bars and the automatic-reasoning fallback card
      follow the unified `ui/slider` height contract — 24 DIP visual track,

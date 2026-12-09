@@ -226,3 +226,135 @@ func TestRepeatedNoteReplacementKeepsWindowHandlesBounded(t *testing.T) {
 		}
 	}
 }
+
+func TestNilStateConsumesPendingKeyTeardownAndAvoidsFlexGap(t *testing.T) {
+	t.Run("Reader", func(t *testing.T) {
+		d1 := document(t, "v1")
+		d2 := document(t, "v2")
+		var state annotation.State
+		state.Reset(d1)
+		if _, err := state.Add(selected("first", 0, 4), "Note on v1"); err != nil {
+			t.Fatal(err)
+		}
+		active := &state
+		var colBounds, sibBounds ui.Rect
+		var gotValid bool
+		sibMounts := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.DisableAnimations()
+			ui.Column(c).FillWidth().Gap(12).Children(func() {
+				col := ui.Column(c.Key("host-col")).FillWidth().Gap(20)
+				col.Children(func() {
+					gotEl := annotation.Reader(c.Key("reader"), active, d2, annotation.ReaderOptions{ReduceMotion: true})
+					gotValid = gotEl.Valid()
+					sib := ui.Box(c).FillWidth().Height(24)
+					ui.Local(sib, "mount-counter", func() int {
+						sibMounts++
+						return sibMounts
+					})
+					sibBounds = sib.Bounds()
+				})
+				colBounds = col.Bounds()
+				annotation.Review(c.Key("review"), &state, d2, annotation.ReviewOptions{ReduceMotion: true})
+			})
+		}, 640, 520)
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+		if sibMounts != 1 {
+			t.Fatalf("frame 1: sibMounts=%d, want 1", sibMounts)
+		}
+		// While Reader is mounted on d2, Reader owns the source-change notice so
+		// Review suppresses its own duplicate notice; switching Reader state to nil
+		// must retire unmountReader immediately, avoiding flex gap and sibling remount.
+		active = nil
+		tt.Frame()
+		tt.Frame()
+		if gotValid {
+			t.Fatal("nil Reader state returned a valid element")
+		}
+		if sibMounts != 1 {
+			t.Fatalf("nil Reader leaked pending key and remounted unkeyed sibling: mounts=%d", sibMounts)
+		}
+		if sibBounds.Y != colBounds.Y {
+			t.Fatalf("nil Reader added flex gap above sibling: sib.Y=%v col.Y=%v", sibBounds.Y, colBounds.Y)
+		}
+		if !tt.HasText("The document changed. Notes still belong to their original version.") {
+			t.Fatal("nil Reader did not immediately retire previous state via unmountReader")
+		}
+		// Restore active state and confirm sibling still did not remount.
+		active = &state
+		tt.Frame()
+		tt.Frame()
+		if sibMounts != 1 {
+			t.Fatalf("restored Reader remounted unkeyed sibling: mounts=%d", sibMounts)
+		}
+		if !gotValid {
+			t.Fatal("restored Reader returned invalid element")
+		}
+	})
+
+	t.Run("Review", func(t *testing.T) {
+		d := document(t, "v1")
+		var state annotation.State
+		state.Reset(d)
+		if _, err := state.Add(selected("first", 0, 4), "Editable comment"); err != nil {
+			t.Fatal(err)
+		}
+		active := &state
+		var colBounds, sibBounds ui.Rect
+		var gotValid bool
+		sibMounts := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.DisableAnimations()
+			col := ui.Column(c.Key("host-col")).FillWidth().Gap(20)
+			col.Children(func() {
+				gotEl := annotation.Review(c.Key("review"), active, d, annotation.ReviewOptions{ReduceMotion: true})
+				gotValid = gotEl.Valid()
+				sib := ui.Box(c).FillWidth().Height(24)
+				ui.Local(sib, "mount-counter", func() int {
+					sibMounts++
+					return sibMounts
+				})
+				sibBounds = sib.Bounds()
+			})
+			colBounds = col.Bounds()
+		}, 640, 480)
+		tt.SetLocale("en")
+		tt.Frame()
+		if err := tt.Click("Annotation 1"); err != nil {
+			t.Fatalf("click Annotation 1: %v", err)
+		}
+		tt.Frame()
+		if !tt.HasText("Done") {
+			t.Fatal("expected inline editing to be open before setting state to nil")
+		}
+
+		active = nil
+		tt.Frame()
+		tt.Frame()
+		if gotValid {
+			t.Fatal("nil Review state returned a valid element")
+		}
+		if sibMounts != 1 {
+			t.Fatalf("nil Review leaked pending key and remounted unkeyed sibling: mounts=%d", sibMounts)
+		}
+		if sibBounds.Y != colBounds.Y {
+			t.Fatalf("nil Review added flex gap above sibling: sib.Y=%v col.Y=%v", sibBounds.Y, colBounds.Y)
+		}
+
+		// Restoring state must show editing was finished when state went nil.
+		active = &state
+		tt.Frame()
+		tt.Frame()
+		if sibMounts != 1 {
+			t.Fatalf("restored Review remounted unkeyed sibling: mounts=%d", sibMounts)
+		}
+		if !gotValid {
+			t.Fatal("restored Review returned invalid element")
+		}
+		if tt.HasText("Done") {
+			t.Fatal("nil Review did not retire inline editing via finishEditing")
+		}
+	})
+}

@@ -322,7 +322,7 @@ func TestCompactSingleLineAndIndependentAction(t *testing.T) {
 	clicks, moves := 0, 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.Key("compact")
-		reorderlist.List(c, &state, []reorderlist.Item{{ID: "long", Title: "A long command title with a complete readable tooltip", Detail: "Must not be shown", Actions: func(c *ui.Context) { ui.Button(c, "Run").OnClick(func() { clicks++ }) }}, {ID: "next", Title: "Next"}}, reorderlist.Options{Compact: true, HideNumbers: true, OnReorder: func(reorderlist.Move) { moves++ }})
+		reorderlist.List(c, &state, []reorderlist.Item{{ID: "long", Title: "A long command title with a complete readable tooltip", Detail: "Must not be shown", Actions: func() { ui.Button(c, "Run").OnClick(func() { clicks++ }) }}, {ID: "next", Title: "Next"}}, reorderlist.Options{Compact: true, HideNumbers: true, OnReorder: func(reorderlist.Move) { moves++ }})
 	}, 280, 240)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -341,14 +341,21 @@ func TestCompactSingleLineAndIndependentAction(t *testing.T) {
 func TestGroupedPointerDropReversalAndNativeChildIdentity(t *testing.T) {
 	var state reorderlist.State
 	calls := 0
-	groups := []reorderlist.Group{{ID: "a", Title: "Favorites", Items: []reorderlist.Item{{ID: "x", Title: "One", Actions: func(c *ui.Context) {
-		c.Key("child")
-		b := ui.ButtonBase(c)
-		count := ui.Local(b, "value", func() int { return 0 })
-		b.Label(fmt.Sprintf("Local counter %d", *count)).Children(func() { ui.Text(c, "Value") })
-		b.OnClick(func() { *count++ })
-	}}}}, {ID: "b", Title: "Available"}}
+	groups := []reorderlist.Group{{ID: "a", Title: "Favorites", Items: []reorderlist.Item{{ID: "x", Title: "One"}}}, {ID: "b", Title: "Available"}}
 	tt := ui.NewTester(func(c *ui.Context) {
+		for gi := range groups {
+			for ii := range groups[gi].Items {
+				if groups[gi].Items[ii].ID == "x" {
+					groups[gi].Items[ii].Actions = func() {
+						c.Key("child")
+						b := ui.ButtonBase(c)
+						count := ui.Local(b, "value", func() int { return 0 })
+						b.Label(fmt.Sprintf("Local counter %d", *count)).Children(func() { ui.Text(c, "Value") })
+						b.OnClick(func() { *count++ })
+					}
+				}
+			}
+		}
 		c.Key("g")
 		reorderlist.Groups(c, &state, groups, reorderlist.GroupOptions{List: reorderlist.Options{Compact: true}, OnMove: func(m reorderlist.GroupMove) { calls++; groups = reorderlist.ApplyGroupMove(groups, m) }})
 	}, 320, 420)
@@ -402,15 +409,15 @@ func TestGroupedPointerDropReversalAndNativeChildIdentity(t *testing.T) {
 func TestInvalidGroupedItemIDLeavesBodyAndActionsUsable(t *testing.T) {
 	var state reorderlist.State
 	clicks := 0
-	groups := []reorderlist.Group{
-		{ID: "first", Title: "First group", Items: []reorderlist.Item{{
-			ID: "\x00group:first", Title: "Invalid item", Actions: func(c *ui.Context) {
-				ui.Button(c, "Open invalid item").OnClick(func() { clicks++ })
-			},
-		}}},
-		{ID: "second", Title: "Second group", Items: []reorderlist.Item{{ID: "valid", Title: "Valid item"}}},
-	}
 	tt := ui.NewTester(func(c *ui.Context) {
+		groups := []reorderlist.Group{
+			{ID: "first", Title: "First group", Items: []reorderlist.Item{{
+				ID: "\x00group:first", Title: "Invalid item", Actions: func() {
+					ui.Button(c, "Open invalid item").OnClick(func() { clicks++ })
+				},
+			}}},
+			{ID: "second", Title: "Second group", Items: []reorderlist.Item{{ID: "valid", Title: "Valid item"}}},
+		}
 		reorderlist.Groups(c, &state, groups, reorderlist.GroupOptions{
 			List:   reorderlist.Options{ReduceMotion: true},
 			OnMove: func(reorderlist.GroupMove) { t.Error("invalid identities allowed a move") },

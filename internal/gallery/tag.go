@@ -135,12 +135,12 @@ func tagCopy(language, key string, args ...map[string]any) string {
 
 func (d *tagDemo) selectedVariant() tag.Variant {
 	if d.Solid {
-		return tag.TagSolid
+		return tag.Solid
 	}
 	if d.Outline {
-		return tag.TagOutline
+		return tag.Outline
 	}
-	return tag.TagSubtle
+	return tag.Subtle
 }
 
 func (d *tagDemo) commitDraft() {
@@ -311,7 +311,7 @@ func renderTagStatus(c *ui.Context, d *tagDemo, compact bool) {
 			})
 		}
 		c.Key("subtle-row")
-		renderStatusRow(c, tag.TagSubtle, d)
+		renderStatusRow(c, tag.Subtle, d)
 		if compact {
 			return
 		}
@@ -320,14 +320,14 @@ func renderTagStatus(c *ui.Context, d *tagDemo, compact bool) {
 			ui.Box(c).Grow(1).Height(1).Background(c.Theme().Border.Alpha(.5))
 		})
 		c.Key("solid-row")
-		renderStatusRow(c, tag.TagSolid, d)
+		renderStatusRow(c, tag.Solid, d)
 		if d.ShowOutline {
 			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, tagCopy(locale, "StatusOutlineHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(muted)
 				ui.Box(c).Grow(1).Height(1).Background(c.Theme().Border.Alpha(.5))
 			})
 			c.Key("outline-row")
-			renderStatusRow(c, tag.TagOutline, d)
+			renderStatusRow(c, tag.Outline, d)
 		}
 	})
 }
@@ -391,9 +391,9 @@ func renderTagCheckable(c *ui.Context, d *tagDemo, compact bool) {
 	if compact {
 		limit = 3
 	}
-	v := tag.TagSubtle
+	v := tag.Subtle
 	if d.Solid {
-		v = tag.TagSolid
+		v = tag.Solid
 	}
 	ui.Column(c).MinWidth(0).Gap(10).Children(func() {
 		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
@@ -537,12 +537,12 @@ func renderTagAnimated(c *ui.Context, d *tagDemo, compact bool) {
 
 func tagVariantLiteral(v tag.Variant) string {
 	switch v {
-	case tag.TagSolid:
-		return "tag.TagSolid"
-	case tag.TagOutline:
-		return "tag.TagOutline"
+	case tag.Solid:
+		return "tag.Solid"
+	case tag.Outline:
+		return "tag.Outline"
 	default:
-		return "tag.TagSubtle"
+		return "tag.Subtle"
 	}
 }
 
@@ -580,9 +580,9 @@ func tagCode(index int, d *tagDemo, language string) string {
 			var b strings.Builder
 			fmt.Fprintf(&b, "tag.Tag(c, %q, tag.Options{Tone: tag.TagSuccess, Icon: icons.CircleCheck()})\n", tagCopy(language, "StatusSuccess"))
 			fmt.Fprintf(&b, "tag.Tag(c, %q, tag.Options{\n    Tone: tag.TagProcessing, Icon: icons.RefreshCw(),\n    Spin: %t, Borderless: %t, ReduceMotion: %t,\n})\n", tagCopy(language, "StatusProcessing"), d.Spin, d.Borderless, d.Reduced)
-			fmt.Fprintf(&b, "tag.Tag(c, %q, tag.Options{\n    Tone: tag.TagDanger, Variant: tag.TagSolid, Icon: icons.CircleX(),\n})", tagCopy(language, "StatusError"))
+			fmt.Fprintf(&b, "tag.Tag(c, %q, tag.Options{\n    Tone: tag.TagDanger, Variant: tag.Solid, Icon: icons.CircleX(),\n})", tagCopy(language, "StatusError"))
 			if d.ShowOutline {
-				fmt.Fprintf(&b, "\ntag.Tag(c, %q, tag.Options{\n    Tone: tag.TagWarning, Variant: tag.TagOutline, Icon: icons.CircleAlert(),\n})", tagCopy(language, "StatusWarning"))
+				fmt.Fprintf(&b, "\ntag.Tag(c, %q, tag.Options{\n    Tone: tag.TagWarning, Variant: tag.Outline, Icon: icons.CircleAlert(),\n})", tagCopy(language, "StatusWarning"))
 			}
 			return b.String()
 		case 3:
@@ -592,9 +592,9 @@ func tagCode(index int, d *tagDemo, language string) string {
 				v, d.Borderless, d.Disabled, v, d.Borderless, d.Disabled,
 			)
 		case 4:
-			v := "tag.TagSubtle"
+			v := "tag.Subtle"
 			if d.Solid {
-				v = "tag.TagSolid"
+				v = "tag.Solid"
 			}
 			return fmt.Sprintf(
 				"c.Key(\"filter-mygo\")\ntag.CheckableTag(c, &state.MyGo, \"MyGo\", tag.Options{\n    Tone: tag.TagProcessing, Variant: %s,\n    Disabled: %t, ReduceMotion: %t,\n})",

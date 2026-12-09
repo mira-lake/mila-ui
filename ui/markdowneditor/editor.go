@@ -25,7 +25,7 @@ const (
 // c.Key(...) per document or window instance.
 func MarkdownEditor(c *ui.Context, state *State, o Options) ui.Element {
 	if state == nil {
-		panic("markdowneditor: a retained State is required")
+		panic("markdowneditor: MarkdownEditor requires a non-nil *State")
 	}
 	state.ensureReady()
 	if !state.formattingInited {

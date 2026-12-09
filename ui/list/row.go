@@ -27,9 +27,9 @@ type Item struct {
 	// when non-nil, taking precedence over Icon. RowOptions.Timeline still
 	// occupies the leading gutter when true. Callbacks run synchronously and
 	// must not retain Context or elements.
-	Leading           func(*ui.Context)
+	Leading           func()
 	Disabled          bool
-	Trailing, Actions func(*ui.Context)
+	Trailing, Actions func()
 }
 
 // RowOptions configures a row's current-build composition. OnActivate handles
@@ -229,7 +229,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 			})
 		} else if item.Leading != nil {
 			ui.Row(c).Size(leadingWidth, leadingWidth).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Disabled(childDisabled).Children(func() {
-				item.Leading(c)
+				item.Leading()
 			})
 		} else if item.Icon != nil {
 			ui.Icon(c, item.Icon).Size(leadingWidth, leadingWidth).Shrink(0).TextColor(iconColor).Disabled(childDisabled).AccessHidden(true)
@@ -310,7 +310,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 			c.Key("trailing")
 			ui.Row(c).Width(width).MinWidth(0).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Disabled(childDisabled).Children(func() {
 				if item.Trailing != nil {
-					item.Trailing(c)
+					item.Trailing()
 				} else {
 					timeEl := ui.Text(c, item.Time).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(timeColor).
 						SingleLine().Ellipsis("…").MinWidth(0)
@@ -339,7 +339,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 			}
 			c.Key("actions")
 			actions := ui.Row(c).Width(width).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Disabled(childDisabled).
-				Children(func() { item.Actions(c) })
+				Children(func() { item.Actions() })
 			if o.RevealActions {
 				overlay.ApplyActionReveal(c, row, actions, overlay.ActionRevealOptions{
 					Revealed:              o.ActionsRevealed,

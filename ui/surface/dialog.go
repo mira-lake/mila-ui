@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -181,7 +182,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 				}
 				if !alert {
 					c.Key("dialog-close")
-					button.IconButton(c, i18n.Text(c, "dialogClose", nil), panelClose, button.Style{Variant: button.Quiet, Size: button.Small}).
+					button.IconButton(c, i18n.Text(c, "dialogClose", nil), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).
 						Size(closeWidth, closeSize).AlignSelf(ui.Start).Radius(tok.Radius.Control).
 						OnClick(func() { *open = false })
 				}

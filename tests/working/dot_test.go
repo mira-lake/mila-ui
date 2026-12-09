@@ -17,7 +17,7 @@ func TestCodexDotFootprintCycleAndNativeSamples(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprint(dark), func(t *testing.T) {
 			ref := working.MetricsRef{Round: "4", Window: "sample"}
-			o := working.WorkingBarOptions{Visible: true, Status: "Working", AnimateActivity: true, Activity: working.WorkingCodex,
+			o := working.BarOptions{Visible: true, Status: "Working", AnimateActivity: true, Activity: working.ActivityCodex,
 				MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{
 					{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Known: true},
 					{ID: "total", Label: "Total", Value: "24.8k Token", Known: true},
@@ -29,7 +29,7 @@ func TestCodexDotFootprintCycleAndNativeSamples(t *testing.T) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Fill().Padding(16).Children(func() {
 					ui.Row(c).FillWidth().Height(36).Padding(0, 10).AlignItems(ui.Center).Gap(7).Children(func() {
-						working.WorkingActivity(c, working.WorkingActivityOptions{Variant: o.Activity, Active: o.AnimateActivity, ReduceMotion: o.ReduceMotion})
+						working.WorkingActivity(c, working.ActivityOptions{Variant: o.Activity, Active: o.AnimateActivity, ReduceMotion: o.ReduceMotion})
 						ui.Text(c, o.Status)
 					})
 				})

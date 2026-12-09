@@ -33,6 +33,9 @@ type TreeMultiSelectOptions struct {
 // branches are excluded. Existing unknown, disabled and branch IDs are preserved
 // until explicit removal or clear. Navigation and external updates never notify.
 func TreeMultiSelect(c *ui.Context, selected *[]string, state *TreeSelectState, nodes []TreeSelectNode, o TreeMultiSelectOptions) ui.Element {
+	if state == nil {
+		panic("picker: TreeMultiSelect requires a non-nil *TreeSelectState")
+	}
 	first := ""
 	if len(*selected) > 0 {
 		first = (*selected)[0]

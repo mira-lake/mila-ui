@@ -1294,8 +1294,8 @@ func TestCollaborationThemesStaticRestAndUnmountCleanup(t *testing.T) {
 					builds++
 					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
 					threadpanel.CollaborationPanel(c, &state, staticData, threadpanel.CollaborationOptions{
-						Actions: func(hc *ui.Context) {
-							button.Button(hc.Key("extra"), "Refresh", button.Options{
+						Actions: func() {
+							button.Button(c.Key("extra"), "Refresh", button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Compact},
 							})
 						},

@@ -530,7 +530,7 @@ func renderRowIconAction(c *ui.Context, accessLabel, tooltip, detail string, ico
 
 func renderTurnChangesInlinePreview(c *ui.Context, owner ui.Element, f FileChange, o TurnChangesOptions, tok theme.Tokens, reduced bool) {
 	if o.RenderPreview != nil {
-		o.RenderPreview(c, f)
+		o.RenderPreview(f)
 	} else {
 		preview := ui.Local(owner, "readonly-diff", func() readOnlyPreview { return readOnlyPreview{} })
 		preview.sync(f.Diff)

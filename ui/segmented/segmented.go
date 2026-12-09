@@ -58,7 +58,7 @@ type segmentedMenuSlotState struct {
 // OnChange observes the updated caller-owned ID after native input.
 type Options struct {
 	Label        string
-	Size         button.Size
+	Size         theme.ControlSize
 	Block        bool
 	Vertical     bool
 	Round        bool
@@ -358,41 +358,41 @@ func segmentedTrack(c *ui.Context, o Options, wrap bool) ui.Element {
 	return track
 }
 
-func segmentedItemMetrics(tok theme.Tokens, size button.Size) (padding, fontSize float32) {
+func segmentedItemMetrics(tok theme.Tokens, size theme.ControlSize) (padding, fontSize float32) {
 	switch size {
-	case button.Mini:
+	case theme.ControlMini:
 		return 4, tok.Typography.Caption
-	case button.Compact:
+	case theme.ControlCompact:
 		return 5, tok.Typography.Caption
-	case button.Small:
+	case theme.ControlSmall:
 		return 6, tok.Typography.Caption
-	case button.Large:
+	case theme.ControlLarge:
 		return 16, tok.Typography.Body
 	default:
 		return theme.SpaceControl, tok.Typography.Body
 	}
 }
 
-func segmentedItemPadY(size button.Size) float32 {
+func segmentedItemPadY(size theme.ControlSize) float32 {
 	switch size {
-	case button.Compact:
+	case theme.ControlCompact:
 		return 2
-	case button.Mini:
+	case theme.ControlMini:
 		return 1
 	default:
 		return theme.SpaceMicro
 	}
 }
 
-func segmentedMenuTriggerWidth(size button.Size) float32 {
+func segmentedMenuTriggerWidth(size theme.ControlSize) float32 {
 	switch size {
-	case button.Mini:
+	case theme.ControlMini:
 		return 16
-	case button.Compact:
+	case theme.ControlCompact:
 		return 18
-	case button.Small:
+	case theme.ControlSmall:
 		return 20
-	case button.Large:
+	case theme.ControlLarge:
 		return 28
 	default:
 		return 24
@@ -472,7 +472,7 @@ type segmentedMinWidthItem struct {
 
 type segmentedMeasureStyle struct {
 	font     ui.Font
-	size     button.Size
+	size     theme.ControlSize
 	padding  float32
 	iconSize float32
 	iconOnly bool
@@ -481,7 +481,7 @@ type segmentedMeasureStyle struct {
 }
 
 type segmentedPlanOptions struct {
-	size     button.Size
+	size     theme.ControlSize
 	block    bool
 	vertical bool
 	round    bool

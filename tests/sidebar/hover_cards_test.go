@@ -332,3 +332,55 @@ func TestSidebarHoverCardsTooltipDelayScalingAndFloor(t *testing.T) {
 		})
 	}
 }
+
+func TestSidebarHoverCardZeroPlacementDefaultsToEndStart(t *testing.T) {
+	openBounds := func(placement hovercard.Placement) ui.Rect {
+		t.Helper()
+		var scope hovercard.Scope
+		var cardBounds ui.Rect
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(24).Children(func() {
+				c.Key("sess-row")
+				row := ui.ButtonBase(c).Width(180).Height(34).Label("Session Row").Children(func() {
+					ui.Text(c, "Session Row")
+				})
+				el := sidebar.SessionHoverCard(c, row, sidebar.SessionHoverCardOptions{
+					ID:           "sess-default-placement",
+					Scope:        &scope,
+					Placement:    placement,
+					ReduceMotion: true,
+					Program:      "Codex",
+					Title:        "Session Row",
+					Runtime:      status.RuntimeAgent,
+					Status:       status.SessionStatusOptions{Tone: status.SessionRunning},
+				})
+				if el.Valid() {
+					cardBounds = el.Bounds()
+				}
+			})
+		}, 800, 420)
+		tt.SetLocale("en")
+		row, ok := tt.AccessByRole(ui.RoleButton, "Session Row")
+		if !ok {
+			t.Fatal("missing Session Row button")
+		}
+		tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+		tt.Advance(hovercard.SlowOpenDelay + 20*time.Millisecond)
+		tt.Frame()
+		if cardBounds.W <= 0 || cardBounds.X < row.Bounds.X+row.Bounds.W {
+			t.Fatalf("expected hover card to open to the inline-end side of row=%+v, got card=%+v", row.Bounds, cardBounds)
+		}
+		return cardBounds
+	}
+
+	autoBounds := openBounds(hovercard.PlacementAuto)
+	endStartBounds := openBounds(hovercard.EndStart)
+	invalidBounds := openBounds(hovercard.Placement(99))
+	if autoBounds != endStartBounds {
+		t.Fatalf("zero PlacementAuto bounds %+v != explicit EndStart bounds %+v", autoBounds, endStartBounds)
+	}
+	if invalidBounds != endStartBounds {
+		t.Fatalf("out-of-range placement bounds %+v != explicit EndStart bounds %+v", invalidBounds, endStartBounds)
+	}
+}

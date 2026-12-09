@@ -153,7 +153,7 @@ func (d *reorderListDemo) reset(index int) {
 	d.ensure(index)
 }
 
-func (d *reorderListDemo) items(index int, language string, compact bool) []reorderlist.Item {
+func (d *reorderListDemo) items(c *ui.Context, index int, language string, compact bool) []reorderlist.Item {
 	d.ensure(index)
 	order := d.Order
 	if compact {
@@ -175,10 +175,10 @@ func (d *reorderListDemo) items(index int, language string, compact bool) []reor
 				Icon:   spec.icon(),
 			}
 			if !compact && d.GuardTop && len(items) == 0 {
-				it.Trailing = func(c *ui.Context) {
+				it.Trailing = func() {
 					tag.Tag(c, reorderListCopy(language, "GuardedBadge"), tag.Options{
 						Tone:    tag.TagBrand,
-						Variant: tag.TagSubtle,
+						Variant: tag.Subtle,
 					})
 				}
 			}
@@ -204,19 +204,19 @@ func (d *reorderListDemo) items(index int, language string, compact bool) []reor
 		if !compact {
 			shortcut := spec.shortcut
 			locked := spec.locked
-			it.Trailing = func(c *ui.Context) {
+			it.Trailing = func() {
 				if locked {
 					tag.Tag(c, reorderListCopy(language, "PinnedBadge"), tag.Options{
 						Tone:    tag.TagNeutral,
-						Variant: tag.TagOutline,
+						Variant: tag.Outline,
 					})
 				}
 				tag.Tag(c, shortcut, tag.Options{
 					Tone:    tag.TagNeutral,
-					Variant: tag.TagSubtle,
+					Variant: tag.Subtle,
 				})
 			}
-			it.Actions = func(c *ui.Context) {
+			it.Actions = func() {
 				c.Key("enable")
 				toggle.Switch(c, &d.Enabled[slot], toggle.SwitchOptions{
 					Label:        reorderListCopy(language, "ToggleAction", map[string]any{"name": title}),
@@ -258,7 +258,7 @@ func renderReorderableList(c *ui.Context, index int, d *reorderListDemo, compact
 		return
 	}
 	language := c.Locale()
-	items := d.items(index, language, compact)
+	items := d.items(c, index, language, compact)
 	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
 		frame := ui.Column(c).FillWidth().MinWidth(0)
 		if !d.Wide && !compact {
@@ -378,7 +378,7 @@ func (s *State) reorderListSections(index int) documentDetail {
 								d.State.FocusHandle(c, d.firstVisibilityID())
 								return
 							}
-							items := d.items(index, lang, false)
+							items := d.items(c, index, lang, false)
 							for _, it := range items {
 								if !it.Disabled {
 									d.State.FocusHandle(c, it.ID)
@@ -421,7 +421,7 @@ func (s *State) reorderListSections(index int) documentDetail {
 							button.Button(c, reorderListCopy(lang, "LocateLast"), button.Options{
 								Style: button.Style{Variant: button.Neutral, Size: button.Small},
 							}).OnClick(func() {
-								items := d.items(index, lang, false)
+								items := d.items(c, index, lang, false)
 								if len(items) > 0 {
 									d.State.Reveal(items[len(items)-1].ID)
 								}
@@ -496,7 +496,7 @@ func reorderListSource(index int, language string, d *reorderListDemo) string {
 		b.WriteString("type PriorityEditor struct {\n    List  reorderlist.State\n    Items []reorderlist.Item\n}\n\n")
 		b.WriteString("func (m *PriorityEditor) View(c *ui.Context) {\n")
 		b.WriteString("    if m.Items == nil {\n        m.Items = []reorderlist.Item{\n")
-		for _, it := range d.items(0, language, false) {
+		for _, it := range d.items(nil, 0, language, false) {
 			fmt.Fprintf(&b, "            {ID: %q, Title: %q, Detail: %q, Icon: icons.Sparkles()},\n", it.ID, it.Title, it.Detail)
 		}
 		b.WriteString("        }\n    }\n")
@@ -524,10 +524,10 @@ func reorderListSource(index int, language string, d *reorderListDemo) string {
 	b.WriteString("        shortcut, title, locked := cmd.Shortcut, cmd.Title, cmd.Locked\n")
 	b.WriteString("        items[i] = reorderlist.Item{\n")
 	b.WriteString("            ID: cmd.ID, Title: cmd.Title, Detail: cmd.Detail, Disabled: cmd.Locked,\n")
-	b.WriteString("            Trailing: func(c *ui.Context) {\n")
-	b.WriteString("                tag.Tag(c, shortcut, tag.Options{Tone: tag.TagNeutral, Variant: tag.TagSubtle})\n")
+	b.WriteString("            Trailing: func() {\n")
+	b.WriteString("                tag.Tag(c, shortcut, tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle})\n")
 	b.WriteString("            },\n")
-	b.WriteString("            Actions: func(c *ui.Context) {\n")
+	b.WriteString("            Actions: func() {\n")
 	b.WriteString("                c.Key(\"enable\")\n")
 	b.WriteString("                toggle.Switch(c, &cmd.Enabled, toggle.SwitchOptions{Label: title}).AlignSelf(ui.Center)\n")
 	b.WriteString("                c.Key(\"remove\")\n")

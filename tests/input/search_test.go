@@ -19,7 +19,7 @@ func TestSearchInputInlineClearAndEscape(t *testing.T) {
 			input.SearchInput(c, &query, input.SearchOptions{
 				Placeholder:  "搜索项目",
 				Size:         button.Small,
-				Appearance:   input.InputFilled,
+				Appearance:   input.Filled,
 				Pill:         true,
 				ReduceMotion: true,
 				OnClear:      func() { clears++ },
@@ -78,7 +78,7 @@ func TestSearchInputBorderlessCompactAndHideIcon(t *testing.T) {
 			input.SearchInput(c, &query, input.SearchOptions{
 				Placeholder:  "Filter items",
 				Size:         button.Compact,
-				Appearance:   input.InputBorderless,
+				Appearance:   input.Borderless,
 				HideIcon:     true,
 				ReduceMotion: true,
 				OnClear:      func() { clears++ },
@@ -119,13 +119,13 @@ func TestSearchInputHideIconShiftsEditorStart(t *testing.T) {
 			input.SearchInput(c, &withIconQuery, input.SearchOptions{
 				Placeholder: "With icon",
 				Size:        button.Compact,
-				Appearance:  input.InputBorderless,
+				Appearance:  input.Borderless,
 			})
 			c.Key("hide-icon")
 			input.SearchInput(c, &hiddenIconQuery, input.SearchOptions{
 				Placeholder: "No icon",
 				Size:        button.Compact,
-				Appearance:  input.InputBorderless,
+				Appearance:  input.Borderless,
 				HideIcon:    true,
 			})
 		})
@@ -155,13 +155,13 @@ func TestInputBorderlessOmitsOuterBorderAndFocusRingAcrossInputs(t *testing.T) {
 			c.Key("plain")
 			input.Input(c, &plain, input.Options{
 				Label:      "Plain borderless",
-				Appearance: input.InputBorderless,
+				Appearance: input.Borderless,
 				Size:       button.Compact,
 			})
 			c.Key("float")
 			input.FloatInput(c, &floatVal, input.FloatOptions{
 				Label:        "Float borderless",
-				Appearance:   input.InputBorderless,
+				Appearance:   input.Borderless,
 				Style:        input.FloatInside,
 				ReduceMotion: true,
 				Error:        "Required",
@@ -169,7 +169,7 @@ func TestInputBorderlessOmitsOuterBorderAndFocusRingAcrossInputs(t *testing.T) {
 			c.Key("num")
 			input.NumberInput(c, &numVal, input.NumberOptions{
 				Label:        "Number borderless",
-				Appearance:   input.InputBorderless,
+				Appearance:   input.Borderless,
 				Size:         button.Mini,
 				ReduceMotion: true,
 			})
@@ -246,4 +246,115 @@ func TestMiniPasswordAndNumberInputButtonsStayWithinFrame(t *testing.T) {
 	if decBtn.Bounds.H > theme.ControlHeightMini-2 || decBtn.Bounds.Y < numField.Bounds.Y-1 || decBtn.Bounds.Y+decBtn.Bounds.H > numField.Bounds.Y+numField.Bounds.H+1 {
 		t.Fatalf("Mini NumberInput stepper %+v overflows frame %+v", decBtn.Bounds, numField.Bounds)
 	}
+}
+
+func TestSearchInputDisableEscapeClearAndPreeditGuard(t *testing.T) {
+	t.Run("DisableEscapeClear lets enclosing dialog handle Escape while inline clear still works", func(t *testing.T) {
+		dialog := true
+		query := "filter"
+		clears := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.DialogBase(c, &dialog, func(_, panel ui.Element) {
+				panel.Width(260).Padding(12)
+				c.Key("search")
+				input.SearchInput(c, &query, input.SearchOptions{
+					Placeholder:        "Search overlay",
+					Size:               theme.ControlSmall,
+					DisableEscapeClear: true,
+					ReduceMotion:       true,
+					OnClear:            func() { clears++ },
+				}).AutoFocus()
+			})
+		}, 360, 160)
+
+		if !tt.Focused("Search overlay") {
+			t.Fatal("search input inside dialog did not receive focus")
+		}
+		// Inline clear button still clears and fires OnClear.
+		if err := tt.Click("清除搜索"); err != nil {
+			t.Fatalf("click inline clear with DisableEscapeClear: %v", err)
+		}
+		tt.Frame()
+		if query != "" || clears != 1 || !dialog {
+			t.Fatalf("inline clear failed: query=%q clears=%d dialog=%v", query, clears, dialog)
+		}
+
+		// Typing a new query then pressing Escape leaves query intact and lets the dialog dismiss.
+		tt.Type("keep")
+		tt.Frame()
+		if query != "keep" {
+			t.Fatalf("query = %q, want keep", query)
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if dialog || query != "keep" || clears != 1 {
+			t.Fatalf("DisableEscapeClear did not let dialog handle Escape: dialog=%v query=%q clears=%d", dialog, query, clears)
+		}
+	})
+
+	t.Run("Escape during IME preedit does not clear query", func(t *testing.T) {
+		query := "abc"
+		clears := 0
+		var tt *ui.Tester
+		var batch func()
+		markOnKey := false
+		tt = ui.NewTester(func(c *ui.Context) {
+			if send := batch; send != nil {
+				batch = nil
+				send()
+			}
+			c.Root().ObserveInput(func(ev ui.InputEvent) {
+				if markOnKey && ev.Kind == ui.InputKeyDown {
+					markOnKey = false
+					tt.Compose("ni", 2)
+				}
+			})
+			c.SetTheme(theme.Theme(false))
+			ui.Box(c).Width(260).Padding(12).Children(func() {
+				c.Key("search")
+				input.SearchInput(c, &query, input.SearchOptions{
+					Placeholder:  "Find",
+					Size:         theme.ControlSmall,
+					ReduceMotion: true,
+					OnClear:      func() { clears++ },
+				})
+			})
+		}, 320, 100)
+
+		if err := tt.Click("Find"); err != nil {
+			t.Fatalf("focus search input: %v", err)
+		}
+		tt.Frame()
+
+		// Pressing Escape while composing must not clear the committed query.
+		tt.Compose("ni", 2)
+		tt.Frame()
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if query != "abc" || clears != 0 {
+			t.Fatalf("Escape during IME preedit cleared query: query=%q clears=%d", query, clears)
+		}
+
+		// Coalesced preedit + Escape in the same batch must also not clear.
+		batch = func() {
+			tt.Compose("", 0)
+			markOnKey = true
+			tt.Key(0, ui.KeyEscape)
+		}
+		tt.Frame()
+		tt.Frame()
+		if markOnKey || query != "abc" || clears != 0 {
+			t.Fatalf("coalesced preedit Escape cleared query: delivered=%v query=%q clears=%d", !markOnKey, query, clears)
+		}
+
+		// After canceling composition, an ordinary Escape clears the query.
+		tt.Compose("", 0)
+		tt.Frame()
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if query != "" || clears != 1 {
+			t.Fatalf("ordinary Escape after preedit did not clear: query=%q clears=%d", query, clears)
+		}
+	})
 }

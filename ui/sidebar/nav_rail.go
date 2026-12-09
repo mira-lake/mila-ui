@@ -50,24 +50,24 @@ type NavRailOptions struct {
 	// TopHeader optionally renders content centered inside a fixed HeaderHeight
 	// top band with a theme-aware bottom seam border (for example a sidebar
 	// toggle in web chrome).
-	TopHeader func(*ui.Context)
+	TopHeader func()
 	// Middle optionally renders a flexible Grow(1) middle region between the
 	// primary destination items and Lower/Footer (for example a quota rail).
 	// When nil, an empty flexible spacer keeps Lower and Footer bottom-aligned.
-	Middle func(*ui.Context)
+	Middle func()
 	// LowerItems optionally declares bottom-aligned utility icon destinations
 	// directly above the bottom footer divider, styled identically to primary
 	// items with ActiveID selection and rail-level Disabled propagation.
 	LowerItems []NavRailItem
 	// Lower optionally renders custom utility actions directly above the bottom
 	// footer divider (rendered after LowerItems when both are supplied).
-	Lower func(*ui.Context)
+	Lower func()
 	// FooterItems optionally declares bottom utility icon destinations centered
 	// inside the divider-separated FooterHeight band.
 	FooterItems []NavRailItem
 	// Footer optionally renders custom bottom utility actions centered inside
 	// the FooterHeight band (rendered after FooterItems when both are supplied).
-	Footer func(*ui.Context)
+	Footer func()
 }
 
 // NavRail renders a vertical icon navigation rail with optional top header,
@@ -108,7 +108,7 @@ func NavRail(c *ui.Context, items []NavRailItem, o NavRailOptions) ui.Element {
 			ui.Box(c).FillWidth().Height(headerH).Shrink(0).Center().
 				BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seam).
 				Children(func() {
-					o.TopHeader(c)
+					o.TopHeader()
 				})
 		}
 
@@ -126,7 +126,7 @@ func NavRail(c *ui.Context, items []NavRailItem, o NavRailOptions) ui.Element {
 		mid := ui.Box(c).FillWidth().Grow(1).MinHeight(0)
 		if o.Middle != nil {
 			mid.Children(func() {
-				o.Middle(c)
+				o.Middle()
 			})
 		}
 
@@ -140,7 +140,7 @@ func NavRail(c *ui.Context, items []NavRailItem, o NavRailOptions) ui.Element {
 						renderNavRailItems(c, o.LowerItems, o.ActiveID, railDisabled, o.ReduceMotion)
 					}
 					if o.Lower != nil {
-						o.Lower(c)
+						o.Lower()
 					}
 				})
 		}
@@ -159,12 +159,12 @@ func NavRail(c *ui.Context, items []NavRailItem, o NavRailOptions) ui.Element {
 						Gap(theme.SpaceMicro).Center().Children(func() {
 						renderNavRailItems(c, o.FooterItems, o.ActiveID, railDisabled, o.ReduceMotion)
 						if o.Footer != nil {
-							o.Footer(c)
+							o.Footer()
 						}
 					})
 				} else {
 					ui.Box(c).FillWidth().Height(footerH).Shrink(0).Center().Children(func() {
-						o.Footer(c)
+						o.Footer()
 					})
 				}
 			})

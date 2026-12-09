@@ -234,9 +234,9 @@ func renderGitCommitFiles(c *ui.Context, state *GitState, commit GitCommit, o Gi
 						onOpenFile(commitSHA, filePath)
 					}
 				}
-				var actionsFn func(*ui.Context)
+				var actionsFn func()
 				if filePath != "" || canPreview {
-					actionsFn = func(c *ui.Context) {
+					actionsFn = func() {
 						ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceHairline).Children(func() {
 							if canPreview {
 								tip := panelText(c, "threadPanelGitPreviewDiff", nil)
@@ -276,10 +276,10 @@ func renderGitCommitFiles(c *ui.Context, state *GitState, commit GitCommit, o Gi
 						ID:      filePath,
 						Title:   name,
 						Context: dir,
-						Leading: func(c *ui.Context) {
+						Leading: func() {
 							palette.DrawFile(c, filePath, theme.IconSmall, theme.Tint{})
 						},
-						Trailing: func(c *ui.Context) {
+						Trailing: func() {
 							diffviewer.DiffStats(c.Key("file-stats"), diffviewer.DiffStatsOptions{
 								Added:    file.Added,
 								Deleted:  file.Deleted,

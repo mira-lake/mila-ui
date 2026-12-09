@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -26,6 +27,36 @@ var nextRailToken atomic.Uint64
 
 type railMountKey struct{}
 type railAnchorLayoutKey struct{}
+
+type railMountOwner struct {
+	state    *RailState
+	fallback *fallbackRailState
+}
+
+func retireRailOwner(owner railMountOwner) {
+	if owner.fallback != nil {
+		_ = owner.fallback.Close()
+		return
+	}
+	if owner.state != nil {
+		owner.state.Close()
+	}
+}
+
+type fallbackRailState struct {
+	state RailState
+	pool  *handlepool.Pool
+}
+
+// Close resets fallback popover state and returns its borrowed scroll handle.
+func (f *fallbackRailState) Close() error {
+	f.state.Close()
+	if f.pool != nil {
+		f.pool.Put(f.state.Scroll.Handle)
+		f.state.Scroll.Handle = ui.Handle{}
+	}
+	return nil
+}
 
 type railRefresh struct {
 	key              railSource
@@ -113,7 +144,8 @@ func (s *RailState) Dismiss() {
 // a fixed-height container. Overflowing pools scroll within that height.
 // Click a pool to open its anchored detail card, then hover over another pool
 // to switch immediately. [RailOptions.OpenOnHover] also allows opening the
-// first card by hovering.
+// first card by hovering. A nil state uses element-local fallback state scoped
+// to the mounted rail lifetime.
 func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Element {
 	tok := theme.TokensOf(c)
 	width := o.Width
@@ -142,8 +174,20 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 	root := ui.Box(c).Width(width).FillHeight().MinHeight(0).Shrink(0).
 		Role(ui.RoleGroup).Label(label)
 
+	var owner railMountOwner
 	if state == nil {
-		state = ui.Local(root, "quotapool-rail-fallback", func() RailState { return RailState{} })
+		pool := handlepool.For(c)
+		fallback := ui.Local(root, "quotapool-rail-fallback", func() fallbackRailState {
+			return fallbackRailState{pool: pool}
+		})
+		fallback.pool = pool
+		if fallback.state.Scroll.Handle == (ui.Handle{}) {
+			fallback.state.Scroll.Handle = pool.Take()
+		}
+		state = &fallback.state
+		owner = railMountOwner{fallback: fallback}
+	} else {
+		owner = railMountOwner{state: state}
 	}
 
 	local := ui.Local(root, "quotapool-rail-local", func() railLocal {
@@ -235,7 +279,7 @@ func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Eleme
 		}
 		local.owner.watch = paintutil.WatchDisabledHandle(c, &state.Scroll.Handle)
 		sc.Draw(func(_ *ui.Painter, _ ui.Rect) { local.owner.disabledAtPaint(c) })
-		mount.Bind(c, sc, railMountKey{}, state, (*RailState).Close)
+		mount.Bind(c, sc, railMountKey{}, owner, retireRailOwner)
 		if grad, ok := railFadeMask(tok, hasAbove, hasBelow); ok {
 			sc.MaskLinearGradient(grad)
 		}

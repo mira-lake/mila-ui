@@ -142,7 +142,7 @@ func renderTabSearchTrigger(c *ui.Context, local *tabsLocal, o Options, rtl bool
 			btn.Margin(0, 0, 0, 4)
 		}
 	}
-	if o.Variant != TabsDeck {
+	if o.Variant != Deck {
 		btn.FocusRingOffset(-2)
 	}
 	return btn
@@ -159,7 +159,7 @@ func renderTabSearchPopover(
 	local *tabsLocal,
 	selectedID *string,
 	activeID string,
-	items []TabItem,
+	items []Item,
 	o Options,
 	tok theme.Tokens,
 	mark ui.Color,
@@ -174,7 +174,7 @@ func renderTabSearchPopover(
 	placeholder := tabSearchPlaceholder(c, so)
 
 	panel := surface.PopoverWith(c.Key("tab-search-popover"), anchor, &local.search.open, surface.PopoverOptions{
-		Placement: surface.PopoverAuto,
+		Placement: surface.PlacementAuto,
 		Width:     tabSearchPopoverWidth,
 		MaxHeight: tabSearchPopoverMaxHeight,
 		Padding:   theme.SpaceTight,
@@ -200,7 +200,7 @@ func renderTabSearchPopover(
 		}
 
 		query := strings.ToLower(strings.TrimSpace(local.search.query))
-		openMatches := make([]TabItem, 0, len(items))
+		openMatches := make([]Item, 0, len(items))
 		openHasIcon := false
 		for _, item := range items {
 			if matchesTabSearch(query, item.Label, item.Subtitle) {
@@ -404,7 +404,7 @@ func renderTabSearchPopover(
 func renderTabSearchOpenRow(
 	c *ui.Context,
 	local *tabsLocal,
-	item TabItem,
+	item Item,
 	isActive, reserveIcon bool,
 	o Options,
 	tok theme.Tokens,

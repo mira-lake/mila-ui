@@ -33,17 +33,16 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 			// Body: Shared collapsible WorkspaceSectionBar (stable identity across collapse) + WorkspaceTree.
 			c.Key("wb-nav-projects-header")
 			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() {
+				collapsedCount := len(projects)
 				sidebar.WorkspaceSectionBar(c, &d.filter, baseProjects, sidebar.WorkspaceSectionBarOptions{
-					AttentionCount:    attnCount,
-					AttentionCountSet: true,
-					HideSearchButton:  true,
-					HideBottomBorder:  true,
-					Padding:           [4]float32{theme.SpaceMicro, theme.SpaceTight, theme.SpaceHairline, theme.SpaceTight},
-					Prefs:             &d.prefs,
-					OnPrefsChange:     d.applyPrefsChange,
-					Collapsible:       true,
-					CollapsedCount:    len(projects),
-					CollapsedCountSet: true,
+					AttentionCount:   &attnCount,
+					HideSearchButton: true,
+					HideBottomBorder: true,
+					Padding:          [4]float32{theme.SpaceMicro, theme.SpaceTight, theme.SpaceHairline, theme.SpaceTight},
+					Prefs:            &d.prefs,
+					OnPrefsChange:    d.applyPrefsChange,
+					Collapsible:      true,
+					CollapsedCount:   &collapsedCount,
 					DisplayControls: sidebar.WorkspaceDisplayControls{
 						Worktrees:       true,
 						WorktreeGuides:  true,
@@ -71,9 +70,9 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 			if d.prefs.SectionCollapsed {
 				ui.Box(c).FillWidth().Grow(1).MinHeight(0)
 			} else {
-				var footerFn func(*ui.Context)
+				var footerFn func()
 				if filtering && len(projects) == 0 {
-					footerFn = func(c *ui.Context) {
+					footerFn = func() {
 						sidebar.WorkspaceEmptyFilterFooter(c, &d.filter, sidebar.WorkspaceEmptyFilterOptions{
 							Prefs:         &d.prefs,
 							OnPrefsChange: d.applyPrefsChange,
@@ -127,7 +126,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						s.leaveProjectsManager()
 						s.closeNewSession()
 					},
-					OnProjectTail: func(c *ui.Context, project sidebar.WorkspaceProject, row ui.Element) {
+					OnProjectTail: func(project sidebar.WorkspaceProject, row ui.Element) {
 						c.Key("proj-new")
 						label := wbText(locale, "新建会话", "New session")
 						sidebar.RowAction(c, row, label, icons.MessageSquarePlus()).
@@ -136,7 +135,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 								s.openNewSession(locale, project.ID, "")
 							})
 					},
-					OnWorktreeTail: func(c *ui.Context, project sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
+					OnWorktreeTail: func(project sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
 						c.Key("wt-open")
 						openLabel := wbText(locale, "打开现场", "Open workspace")
 						sidebar.RowAction(c, row, openLabel, icons.AppWindow()).
@@ -156,7 +155,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 								s.openNewSession(locale, project.ID, wt.ID)
 							})
 					},
-					OnSessionTail: func(c *ui.Context, _ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
+					OnSessionTail: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
 						st := d.archives[sess.ID]
 						if st == nil {
 							st = new(button.UndoButtonState)
@@ -189,7 +188,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						}
 						return active
 					},
-					OnWorktreeRow: func(c *ui.Context, proj sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
+					OnWorktreeRow: func(proj sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
 						menuState := d.worktreeMenuState(wt.ID)
 						menuOpen := menuState.Open || menuState.ContextOpen
 						hoveredOrFocused := row.Hovered() || row.FocusVisible() || row.FocusWithin()
@@ -207,7 +206,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						hoverOpts := sidebar.WorktreeHoverCardOptions{
 							ID:           wt.ID,
 							Scope:        &d.hoverScope,
-							Placement:    sidebar.HoverPlacementEndStart,
+							Placement:    hovercard.EndStart,
 							OpenDelay:    hovercard.SlowOpenDelay,
 							WarmDelay:    hovercard.SlowWarmDelay,
 							Disabled:     !hoverEnabled || menuOpen,
@@ -295,7 +294,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 							Actions:     items,
 						}, row)
 					},
-					OnSessionRow: func(c *ui.Context, proj sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
+					OnSessionRow: func(proj sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
 						if sess.Exiting {
 							return
 						}
@@ -310,7 +309,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						hoverOpts := sidebar.SessionHoverCardOptions{
 							ID:             sess.ID,
 							Scope:          &d.hoverScope,
-							Placement:      sidebar.HoverPlacementEndStart,
+							Placement:      hovercard.EndStart,
 							OpenDelay:      hovercard.SlowOpenDelay,
 							WarmDelay:      hovercard.SlowWarmDelay,
 							Disabled:       !hoverEnabled || menuOpen,
@@ -372,7 +371,7 @@ func (s *State) renderSidebarArchivedRow(c *ui.Context, locale string) {
 	c.Key("wb-nav-footer")
 	sidebar.Footer(c, sidebar.FooterOptions{
 		Height: shellFooterHeight,
-		Content: func(c *ui.Context) {
+		Content: func() {
 			c.Key("wb-nav-archived")
 			sidebar.ActionRow(c, wbText(locale, "已归档", "Archived"), icons.Archive(), sidebar.ActionRowOptions{
 				Selected:  s.showArchived,
@@ -401,7 +400,7 @@ func (s *State) renderSidebarTopRow(c *ui.Context, locale string, attnCount int,
 	c.Key("wb-nav-header")
 	sidebar.Header(c, sidebar.HeaderOptions{
 		Height: shellHeaderHeight,
-		Leading: func(c *ui.Context) {
+		Leading: func() {
 			brandBtn := button.Button(c.Key("wb-brand-logo"), "MilaCode", button.Options{
 				Style: button.Style{
 					Variant:      button.Quiet,
@@ -419,7 +418,7 @@ func (s *State) renderSidebarTopRow(c *ui.Context, locale string, attnCount int,
 					OnClick(host.OnExit)
 			}
 		},
-		Trailing: func(c *ui.Context) {
+		Trailing: func() {
 			// Attention / Priority animated bell toggle with rolling numeric badge.
 			attnActive := d.prefs.AttentionOnly
 			attnLabel := wbText(locale, "待关注", "Priority")

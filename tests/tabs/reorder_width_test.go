@@ -24,7 +24,7 @@ func TestTabsDragAcrossResizedNeighbor(t *testing.T) {
 		{"shrink after lift", expandedPlanTitle, "Plan", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			items := []tabs.TabItem{
+			items := []tabs.Item{
 				{ID: "notes", Label: "Notes"}, {ID: "plan", Label: tc.before},
 				{ID: "files", Label: "Files"}, {ID: "history", Label: "History"},
 			}
@@ -32,7 +32,7 @@ func TestTabsDragAcrossResizedNeighbor(t *testing.T) {
 			var calls int
 			tt := ui.NewTester(func(c *ui.Context) {
 				tabs.Tabs(c, &selected, items, tabs.Options{
-					Variant: tabs.TabsDeck, ReduceMotion: true,
+					Variant: tabs.Deck, ReduceMotion: true,
 					OnReorder: func(id string, to int) {
 						if id != "notes" || to != 1 {
 							t.Errorf("reorder = (%q, %d), want (notes, 1)", id, to)
@@ -74,14 +74,14 @@ func TestTabsDragAcrossResizedNeighbor(t *testing.T) {
 }
 
 func TestTabsReleaseAfterNeighborShrinksAtRest(t *testing.T) {
-	items := []tabs.TabItem{
+	items := []tabs.Item{
 		{ID: "notes", Label: "Notes"}, {ID: "plan", Label: "Plan"}, {ID: "files", Label: "Files"},
 	}
 	selected := "notes"
 	requests := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		tabs.Tabs(c, &selected, items, tabs.Options{
-			Variant: tabs.TabsDeck, ReduceMotion: true,
+			Variant: tabs.Deck, ReduceMotion: true,
 			OnReorder: func(id string, to int) {
 				requests++
 				if id != "notes" || to != 1 {
@@ -128,13 +128,13 @@ func TestTabsSettleAfterPrecedingTabResizes(t *testing.T) {
 
 func tabSettlePositions(t *testing.T, end string, rtl, resize bool) [3]float32 {
 	t.Helper()
-	items := []tabs.TabItem{
+	items := []tabs.Item{
 		{ID: "plan", Label: expandedPlanTitle}, {ID: "files", Label: "Files"},
 		{ID: "notes", Label: "Notes"}, {ID: "history", Label: "History"},
 	}
 	selected, calls := "files", 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.TabsDeck, OnReorder: func(id string, to int) {
+		tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.Deck, OnReorder: func(id string, to int) {
 			calls++
 			if id != "files" || to != 2 {
 				t.Errorf("reorder = (%q, %d), want (files, 2)", id, to)
@@ -201,16 +201,16 @@ func tabSettlePositions(t *testing.T, end string, rtl, resize bool) [3]float32 {
 }
 
 func TestTabsZeroWidthAutoScrollDoesNotProduceNaN(t *testing.T) {
-	items := make([]tabs.TabItem, 10)
+	items := make([]tabs.Item, 10)
 	for i := range items {
-		items[i] = tabs.TabItem{ID: fmt.Sprintf("tab-%d", i), Label: fmt.Sprintf("Long Tab %d", i)}
+		items[i] = tabs.Item{ID: fmt.Sprintf("tab-%d", i), Label: fmt.Sprintf("Long Tab %d", i)}
 	}
 	selected := items[0].ID
 	stripW := float32(220)
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Width(stripW).Children(func() {
 			tabs.Tabs(c, &selected, items, tabs.Options{
-				Variant:      tabs.TabsDeck,
+				Variant:      tabs.Deck,
 				ReduceMotion: true,
 				OnReorder:    func(string, int) {},
 			})

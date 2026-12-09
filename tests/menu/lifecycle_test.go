@@ -75,7 +75,7 @@ func testContextHostChange(t *testing.T, change string) {
 	targetKey := "first"
 	tt := ui.NewTester(func(c *ui.Context) {
 		options := menu.ActionMenuOptions{ObjectID: "original", TriggerLabel: "Actions", CancelLabel: "Cancel", Actions: []menu.ActionItem{
-			{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", Invoke: func(string) {}},
+			{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", OnInvoke: func(string) {}},
 		}}
 		var target ui.Element
 		if targetKey != "" {
@@ -123,7 +123,7 @@ func TestActionMenuSubmenuFitsOverlappingWindow(t *testing.T) {
 		ui.Column(c).Padding(20, 115).Children(func() {
 			menu.ActionMenu(c, &state, menu.ActionMenuOptions{ObjectID: "original", TriggerLabel: "Actions", Actions: []menu.ActionItem{
 				{ID: "projects", Label: "Projects", Children: []menu.ActionItem{
-					{ID: "move", Label: "Move to another project", Invoke: func(id string) { selected = id }},
+					{ID: "move", Label: "Move to another project", OnInvoke: func(id string) { selected = id }},
 				}},
 			}}, ui.Element{})
 		})
@@ -291,7 +291,7 @@ func TestActionMenuDropsConfirmationWhenActionChanges(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			state := menu.ActionMenuState{}
 			calls := 0
-			item := menu.ActionItem{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", Invoke: func(string) { calls++ }}
+			item := menu.ActionItem{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", OnInvoke: func(string) { calls++ }}
 			actions := []menu.ActionItem{item}
 			tt := ui.NewTester(func(c *ui.Context) {
 				menu.ActionMenu(c, &state, menu.ActionMenuOptions{
@@ -309,7 +309,7 @@ func TestActionMenuDropsConfirmationWhenActionChanges(t *testing.T) {
 			case "disabled":
 				actions[0].Disabled = true
 			case "callback removed":
-				actions[0].Invoke = nil
+				actions[0].OnInvoke = nil
 			case "hold":
 				actions[0].HoldDuration = time.Second
 			case "submenu":
@@ -346,7 +346,7 @@ func TestActionMenuRetiresOriginalOpening(t *testing.T) {
 					if mounted {
 						menu.ActionMenu(c, state, menu.ActionMenuOptions{
 							ObjectID: object, TriggerLabel: "Actions", CancelLabel: "Cancel",
-							Actions: []menu.ActionItem{{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", Invoke: func(string) {}}},
+							Actions: []menu.ActionItem{{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", OnInvoke: func(string) {}}},
 						}, ui.Element{})
 					}
 				})

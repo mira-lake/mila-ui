@@ -204,7 +204,7 @@ func TestPopoverTracksTransformWithoutMovingItsLeadingEdge(t *testing.T) {
 		ui.Column(c).Fill().Padding(24).Children(func() {
 			anchor := ui.Button(c.Key("trigger"), "Trigger").Width(90).TransformOrigin(0, 0).Scale(scale, 1)
 			surface.PopoverWith(c.Key("popup"), anchor, &open, surface.PopoverOptions{
-				Placement: surface.PopoverBelowStart, MatchAnchorWidth: true,
+				Placement: surface.PlacementBelowStart, MatchAnchorWidth: true,
 			}, func() { ui.Button(c, "Action") })
 		})
 	}, 600, 400)

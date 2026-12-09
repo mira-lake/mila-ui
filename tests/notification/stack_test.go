@@ -12,7 +12,7 @@ import (
 )
 
 func TestCollapsibleStackFoldExpandGapAndDismiss(t *testing.T) {
-	for _, placement := range []notification.NotificationPlacement{
+	for _, placement := range []notification.Placement{
 		notification.NotificationTopEnd,
 		notification.NotificationBottomEnd,
 	} {
@@ -603,5 +603,76 @@ func TestCountdownDoesNotRepaintOutsideScrollClip(t *testing.T) {
 	tt.Advance(150 * time.Millisecond)
 	if paints == before {
 		t.Fatal("partially visible countdown failed to repaint")
+	}
+}
+
+func TestNotificationViewportToggleReduceMotionMidRunAndButtons(t *testing.T) {
+	var state notification.State
+	reduceMotion := false
+	sent := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		if !sent {
+			sent = true
+			state.Show(c, notification.Options{
+				ID:       "n-rm",
+				Title:    "Build finished",
+				Action:   "Inspect",
+				Duration: -1,
+			})
+		}
+		notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{
+			ReduceMotion: reduceMotion,
+		})
+	}, 640, 400)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Advance(time.Second)
+	if !tt.HasText("Build finished") {
+		t.Fatal("missing initial toast")
+	}
+
+	// Switching ReduceMotion from false to true while mounted must not trigger
+	// an exit ghost on the scroll container or card.
+	reduceMotion = true
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("toggling ReduceMotion=true mid-run scheduled unexpected toast exit animation")
+	}
+	if !tt.HasText("Build finished") {
+		t.Fatal("mounted toast disappeared after toggling ReduceMotion=true")
+	}
+
+	// Pressing the toast Action button under ReduceMotion=true must not schedule
+	// button press animation frames.
+	actBtn, ok := tt.AccessByRole(ui.RoleButton, "Inspect")
+	if !ok {
+		t.Fatal("missing toast Action button")
+	}
+	tt.Press(actBtn.Bounds.X+actBtn.Bounds.W/2, actBtn.Bounds.Y+actBtn.Bounds.H/2)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("toast Action button press animated despite NotificationViewportOptions.ReduceMotion=true")
+	}
+	// Release outside the Action button so the toast remains open for the Close check.
+	tt.Release(4, 4)
+	tt.Frame()
+
+	// Dismissing under ReduceMotion=true must also clear immediately without exit ghosts.
+	closeBtn, ok := tt.AccessByRole(ui.RoleButton, "Close notification")
+	if !ok {
+		t.Fatal("missing toast Close button")
+	}
+	tt.Press(closeBtn.Bounds.X+closeBtn.Bounds.W/2, closeBtn.Bounds.Y+closeBtn.Bounds.H/2)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("toast Close button press animated despite NotificationViewportOptions.ReduceMotion=true")
+	}
+	tt.Release(closeBtn.Bounds.X+closeBtn.Bounds.W/2, closeBtn.Bounds.Y+closeBtn.Bounds.H/2)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("dismissing toast under ReduceMotion=true scheduled exit animation")
+	}
+	if tt.HasText("Build finished") {
+		t.Fatal("dismissed toast remained visible under ReduceMotion=true")
 	}
 }

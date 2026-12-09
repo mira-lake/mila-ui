@@ -25,7 +25,7 @@ type Group struct {
 	RejectIncoming bool
 	EmptyMessage   string
 	Collapsed      bool
-	HeaderActions  func(*ui.Context)
+	HeaderActions  func()
 }
 
 // GroupMove requests moving one original item. To is its zero-based position
@@ -62,7 +62,7 @@ type groupHeaderMeta struct {
 	rejectIncoming bool
 	emptyMessage   string
 	collapsed      bool
-	headerActions  func(*ui.Context)
+	headerActions  func()
 }
 
 // Groups renders a finite vertical group sequence through the same keyed row,
@@ -74,7 +74,7 @@ type groupHeaderMeta struct {
 // share one keyed parent.
 func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Element {
 	if state == nil {
-		panic("reorderlist: a retained State is required")
+		panic("reorderlist: Groups requires a non-nil *State")
 	}
 	items, headers, fullSnap := groupRows(groups)
 	opts := o.List

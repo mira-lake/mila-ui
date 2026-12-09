@@ -120,7 +120,7 @@ type Options struct {
 	MoreIcon        *ui.SVG
 	MoreBadge       *badge.Options
 	OverflowSummary OverflowSummary
-	Size            button.Size
+	Size            theme.ControlSize
 	Align           Align
 	Chrome          bool // Chrome adds a padded frame around the toolbar.
 	Disabled        bool
@@ -186,7 +186,8 @@ func toolbarScopedKey(prefix, id string, seq int) string {
 // Toolbar renders a single-line native RoleToolbar with horizontal roving
 // focus, folding non-fitting items from the trailing end into a rich overflow
 // menu. Both inline items and overflow menu entries operate on the same
-// caller-owned state and callbacks without index-based aliasing.
+// caller-owned state and callbacks without index-based aliasing. A nil state
+// uses element-local fallback state scoped to the mounted toolbar lifetime.
 func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element {
 	tok := theme.TokensOf(c)
 	if !(o.FontSize > 0) {

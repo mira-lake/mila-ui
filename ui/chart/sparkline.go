@@ -87,7 +87,8 @@ type sparklineInputState struct {
 
 // Sparkline renders a compact trend graphic with optional rolling numeric
 // readout and point scrubbing. Caller-owned state stays detached and starts no
-// timers or background sampling jobs.
+// timers or background sampling jobs. A nil state renders in static,
+// non-interactive mode without point scrubbing state.
 func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element {
 	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
 	format := o.FormatValue

@@ -253,11 +253,11 @@ func TestSidebarRowActionsAndContextRetainOriginalID(t *testing.T) {
 		sidebar.Sidebar(c, nodes, sidebar.Options{
 			SelectedID: current,
 			OnSelect:   func(id string) { current = id },
-			Trailing: func(c *ui.Context, id string, row ui.Element) {
+			Trailing: func(id string, row ui.Element) {
 				if id == "b" {
 					menuui.ActionMenu(c, menu, menuui.ActionMenuOptions{
 						ObjectID: id, TriggerLabel: "Actions B", Title: "Another",
-						Actions: []menuui.ActionItem{{ID: "pin", Label: "Pin B", Invoke: func(original string) { last = original }}},
+						Actions: []menuui.ActionItem{{ID: "pin", Label: "Pin B", OnInvoke: func(original string) { last = original }}},
 					}, row)
 				}
 			},
@@ -315,8 +315,8 @@ func TestSidebarWidthsFooterDisabledScrollAndIdentity(t *testing.T) {
 					c.SetTheme(theme.Theme(dark))
 					sidebar.Sidebar(c, nodes, sidebar.Options{
 						Label: "Navigation", SelectedID: selected, Disabled: disabled, Scroll: &scroll,
-						Header:   func(c *ui.Context) { ui.Text(c, "Header") },
-						Footer:   func(c *ui.Context) { ui.Button(c, "Footer") },
+						Header:   func() { ui.Text(c, "Header") },
+						Footer:   func() { ui.Button(c, "Footer") },
 						OnSelect: func(id string) { selected = id },
 					}).Width(min(float32(width), 320)).Height(300)
 				}, width, 400)
@@ -405,7 +405,7 @@ func TestSidebarDisabledBranchBlocksDescendantsAndActions(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		sidebar.Sidebar(c, nodes, sidebar.Options{
 			OnSelect: func(string) { calls++ },
-			Trailing: func(c *ui.Context, id string, row ui.Element) {
+			Trailing: func(id string, row ui.Element) {
 				ui.Button(c, "Action "+id).OnClick(func() { calls++ })
 			},
 		}).Width(300).Height(300)
@@ -431,12 +431,12 @@ func TestSidebarHeaderTogglePreservesTreeFocus(t *testing.T) {
 	selected := "one"
 	showHeader, showFooter := false, false
 	tt := ui.NewTester(func(c *ui.Context) {
-		var header, footer func(*ui.Context)
+		var header, footer func()
 		if showHeader {
-			header = func(c *ui.Context) { ui.Text(c, "Workspace") }
+			header = func() { ui.Text(c, "Workspace") }
 		}
 		if showFooter {
-			footer = func(c *ui.Context) { ui.Text(c, "Account") }
+			footer = func() { ui.Text(c, "Account") }
 		}
 		sidebar.Sidebar(c, nodes, sidebar.Options{
 			Label: "Projects", SelectedID: selected, Header: header, Footer: footer,

@@ -159,6 +159,59 @@ func controlBoundaryFloor(hc bool) float64 {
 	return ContrastNonText
 }
 
+func primaryActionBorderBackdrops(mode AppearanceMode, highContrast bool, surface SurfaceTokens) (baseBg, overlayBg ui.Color, minRatio float64) {
+	baseBg = surface.Inset
+	switch mode {
+	case AppearanceDark:
+		baseBg = surface.Raised
+	case AppearanceBlack:
+		baseBg = surface.Canvas
+	}
+	overlayBg = Composite(surface.Overlay, ContrastPole(surface.Canvas))
+	minRatio = ContrastNonText
+	if highContrast {
+		minRatio = ContrastNormalText
+	}
+	return baseBg, overlayBg, minRatio
+}
+
+func primaryActionBorder(bg, baseBg, overlayBg ui.Color, minRatio float64, fallback ui.Color) ui.Color {
+	surround := baseBg
+	if ContrastRatio(bg, overlayBg) < ContrastRatio(bg, surround) {
+		surround = overlayBg
+	}
+	passes := func(c ui.Color) bool { return ContrastRatio(c, surround) >= minRatio }
+	if passes(bg) {
+		return bg
+	}
+	pole := ContrastPole(surround)
+	if !passes(pole) {
+		return pole
+	}
+	preferred := bg
+	preferred.A = 255
+	if passes(preferred) {
+		return preferred
+	}
+	end := pole
+	luminance := RelativeLuminance(surround)
+	if fallback.A == 255 && passes(fallback) &&
+		(RelativeLuminance(pole) > luminance) == (RelativeLuminance(fallback) > luminance) {
+		end = fallback
+	}
+	lo, hi := float32(0), float32(1)
+	best := end
+	for range 12 {
+		mid := (lo + hi) * .5
+		if candidate := preferred.Mix(end, mid); passes(candidate) {
+			best, hi = candidate, mid
+		} else {
+			lo = mid
+		}
+	}
+	return best
+}
+
 func fitNativePrimary(t *ui.Theme, surface SurfaceTokens, hc bool) {
 	fitSolidStates(nativeSolidStates(t), t.Dark, surface.contrastReference(t.Dark), controlBoundaryFloor(hc)).apply(t)
 }

@@ -14,9 +14,9 @@ func TestFileTreeDockedDraftIsNotAFileRow(t *testing.T) {
 	var activated []string
 	tt := ui.NewTester(func(c *ui.Context) {
 		filetree.FileTree(c, &s, filetree.Options{
-			Multiple: true,
-			Action:   func(filetree.FileTreeActionRequest) {},
-			Activate: func(item filetree.Item, _ bool) { activated = append(activated, item.ID) },
+			Multiple:   true,
+			OnAction:   func(filetree.FileTreeActionRequest) {},
+			OnActivate: func(item filetree.Item, _ bool) { activated = append(activated, item.ID) },
 		})
 	}, 500, 400)
 	target := s.Item(s.Nodes[0].Children[0])
@@ -41,7 +41,7 @@ func TestFileTreeUnknownSelectedClearsOldCursor(t *testing.T) {
 	var activated []string
 	tt := ui.NewTester(func(c *ui.Context) {
 		filetree.FileTree(c, &s, filetree.Options{
-			Activate: func(item filetree.Item, _ bool) { activated = append(activated, item.ID) },
+			OnActivate: func(item filetree.Item, _ bool) { activated = append(activated, item.ID) },
 		})
 	}, 500, 400)
 	if err := tt.Click("one.go"); err != nil {
@@ -63,7 +63,7 @@ func TestFileTreeFinishingDraftReturnsOutlineFocus(t *testing.T) {
 			var request filetree.FileTreeActionRequest
 			tt := ui.NewTester(func(c *ui.Context) {
 				filetree.FileTree(c, &s, filetree.Options{
-					Label: "Files", Action: func(q filetree.FileTreeActionRequest) { request = q },
+					Label: "Files", OnAction: func(q filetree.FileTreeActionRequest) { request = q },
 				})
 				ui.Button(c, "Outside")
 			}, 500, 400)
@@ -178,7 +178,7 @@ func TestFileTreeKeyboardMenuClosesOnTargetRemoval(t *testing.T) {
 func TestFileTreeUnrelatedWriteReceiptKeepsDraft(t *testing.T) {
 	s := outlineTestTree()
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Action: func(filetree.FileTreeActionRequest) {}})
+		filetree.FileTree(c, &s, filetree.Options{OnAction: func(filetree.FileTreeActionRequest) {}})
 	}, 500, 400)
 	one, two := s.Item(s.Nodes[0].Children[0]), s.Item(s.Nodes[0].Children[1])
 	if !s.Edit(one, filetree.FileTreeRename) {
@@ -276,7 +276,7 @@ func TestFileTreeOffscreenRenameRevealsEditor(t *testing.T) {
 		s.Nodes = append(s.Nodes, &filetree.FileNode{ID: name, Name: name, Path: "/" + name})
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Action: func(filetree.FileTreeActionRequest) {}})
+		filetree.FileTree(c, &s, filetree.Options{OnAction: func(filetree.FileTreeActionRequest) {}})
 	}, 500, 400)
 	target := s.Nodes[len(s.Nodes)-1]
 	if tt.HasText(target.Name) || !s.Edit(s.Item(target), filetree.FileTreeRename) {
@@ -346,7 +346,7 @@ func TestFileTreeRenameButtonsAcceptEnter(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				filetree.FileTree(c, &s, filetree.Options{
 					HideHeader: true,
-					Action:     func(q filetree.FileTreeActionRequest) { request = q },
+					OnAction:   func(q filetree.FileTreeActionRequest) { request = q },
 				})
 			}, 500, 400)
 			if err := tt.Click("one.go"); err != nil {

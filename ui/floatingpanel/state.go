@@ -22,9 +22,9 @@ const (
 	PlacementBelow
 	// PlacementAbove prefers above the anchor and flips below if needed.
 	PlacementAbove
-	// PlacementRight prefers the trailing side of the anchor (ideal for narrow
+	// PlacementEnd prefers the trailing side of the anchor (ideal for narrow
 	// sidebar rows), falling back to the leading side or below on tight windows.
-	PlacementRight
+	PlacementEnd
 )
 
 // BackdropStyle selects the backdrop appearance behind an open floating panel.

@@ -32,7 +32,7 @@ import (
 // All state is caller-owned via state; ChangesPanel panics if state is nil.
 func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o ChangesOptions) ui.Element {
 	if state == nil {
-		panic("threadpanel: a retained ChangesState is required")
+		panic("threadpanel: ChangesPanel requires a non-nil *ChangesState")
 	}
 	state.ensureDefaults()
 	data.Files = dedupeChangeFiles(data.Files, data.AllowStaging)

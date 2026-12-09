@@ -18,8 +18,8 @@ func (s *State) fileRefreshRef() FileRef {
 }
 
 func (v *treeView) refresh(ref FileRef) {
-	if v.o.Refresh != nil && !v.o.Refreshing && v.s.fileRefreshRef() == ref {
-		v.o.Refresh(ref)
+	if v.o.OnRefresh != nil && !v.o.Refreshing && v.s.fileRefreshRef() == ref {
+		v.o.OnRefresh(ref)
 	}
 }
 
@@ -48,7 +48,7 @@ func (v *treeView) header(c *ui.Context, label string, actions *fileTreeMenu) {
 				v.queueInput(action)
 			})
 		}
-		if o.Action != nil {
+		if o.OnAction != nil {
 			parent := m.directory(m.current())
 			if parent == (Item{}) {
 				parent = m.directory(o.Active)
@@ -57,7 +57,7 @@ func (v *treeView) header(c *ui.Context, label string, actions *fileTreeMenu) {
 			style := buttonpkg.Style{Disabled: n == nil || n.ReadOnly || o.ReadOnly || m.pending != nil}
 			create := func(action FileTreeAction) func(*treeView) {
 				return func(live *treeView) {
-					if live.o.Action != nil && !live.o.ReadOnly {
+					if live.o.OnAction != nil && !live.o.ReadOnly {
 						live.s.Edit(parent, action)
 					}
 				}
@@ -65,7 +65,7 @@ func (v *treeView) header(c *ui.Context, label string, actions *fileTreeMenu) {
 			button("new-file", "NewFile", icons.FilePlus(), style, create(FileTreeNewFile))
 			button("new-directory", "NewDirectory", icons.FolderPlus(), style, create(FileTreeNewDirectory))
 		}
-		if o.Refresh != nil {
+		if o.OnRefresh != nil {
 			button("refresh", "Refresh", icons.RefreshCw(), buttonpkg.Style{Busy: o.Refreshing}, func(live *treeView) { live.refresh(ref) })
 		}
 		active := o.Active

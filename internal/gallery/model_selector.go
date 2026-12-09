@@ -69,8 +69,8 @@ func gptExecutionSpeedModes() []composer.ExecutionSpeedMode {
 	}
 }
 
-func (d *modelSelectorSessionDemo) executionOptions(locale string) composer.ExecutionOptions {
-	opts := d.composerExecutionSettings.options(locale, func(field, label, value string) {
+func (d *modelSelectorSessionDemo) executionOptions(c *ui.Context, locale string) composer.ExecutionOptions {
+	opts := d.composerExecutionSettings.options(c, locale, func(field, label, value string) {
 		d.LastAction, d.LastDetail = field, executionChangeFeedback(locale, label, value)
 	})
 	if d.LevelSlotKey == "custom" {
@@ -79,7 +79,7 @@ func (d *modelSelectorSessionDemo) executionOptions(locale string) composer.Exec
 			custom[i].RenderLevel = nil
 		}
 		opts.Models = custom
-		opts.RenderLevel = renderDemoCustomLevelSlot(locale)
+		opts.RenderLevel = renderDemoCustomLevelSlot(c, locale)
 	}
 	opts.ShowPermissionInTrigger = d.ShowPermInTrigger
 	return opts
@@ -105,7 +105,7 @@ func (d *modelSelectorSessionDemo) feedback(locale string) string {
 func renderModelSelectorSession(c *ui.Context, d *modelSelectorSessionDemo, compactPreview bool) {
 	locale := c.Locale()
 	d.seed()
-	execOpts := d.executionOptions(locale)
+	execOpts := d.executionOptions(c, locale)
 
 	if compactPreview {
 		t := c.Theme()
@@ -166,7 +166,7 @@ composer.ExecutionPicker(c, &execState, composer.ExecutionOptions{
 	Providers:          providers,   // vertical icon rail + ★ Favorites + overflow fade
 	ProviderID:         providerID,
 	OnProviderChange:   setProvider,
-	Models:             models,      // SupportedEfforts (default: BasicReasoningSlider; Codex: RenderLevel: composer.CodexLevelRenderer)
+	Models:             models,      // SupportedEfforts (default: BasicReasoningSlider; Codex: RenderLevel: composer.CodexLevelRenderer(c))
 	ModelID:            modelID,
 	OnModelChange:      setModel,
 	OnToggleFavorite:   toggleFav,

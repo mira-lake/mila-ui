@@ -17,7 +17,7 @@ type conditionKey struct {
 	Occurrence int
 }
 
-func renderFilterChips(c *ui.Context, s *State, conditions []Condition, fields []Field, problems []*conditionIssue, l Labels, tok theme.Tokens, mutation string, narrow, effectiveDisabled, canChange, keepActionFocus bool, emit func([]Condition, string, conditionKey)) ui.Element {
+func renderFilterChips(c *ui.Context, s *State, conditions []Condition, fields []Field, problems []*conditionIssue, l Labels, tok theme.Tokens, mutation string, narrow, effectiveDisabled, canChange, keepActionFocus, reduceMotion bool, emit func([]Condition, string, conditionKey)) ui.Element {
 	var focusAction ui.Element
 	chips := ui.Row(c).Wrap().MinWidth(0).Gap(6).AlignItems(ui.Center)
 	if narrow {
@@ -60,8 +60,10 @@ func renderFilterChips(c *ui.Context, s *State, conditions []Condition, fields [
 			if !invalid {
 				tok.Shadow.Subtle.Apply(chip)
 			}
-			if !motion.Reduced(c, false) {
+			if !motion.Reduced(c, reduceMotion) {
 				chip.Transition(ui.ElementTransition{Duration: theme.DurationNormal, Position: true, Enter: &ui.Motion{Opacity: 0, Collapse: true}, Exit: &ui.Motion{Opacity: 0, Collapse: true}})
+			} else {
+				chip.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
 			}
 			if invalid {
 				chip.Background(tok.Status.Danger.Surface).BorderColor(tok.Status.Danger.Border)

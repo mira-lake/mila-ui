@@ -178,7 +178,7 @@ func (s *State) renderMarkdownEditorStage(c *ui.Context, d *markdownEditorDemo, 
 				Frameless:   true,
 				HideStatus:  d.HideStatus,
 				CodeStyle:   s.effectiveCodeStyle(),
-				Actions: func(c *ui.Context) {
+				Actions: func() {
 					tip := mdEditorCopy(locale, "PopoutAction")
 					c.Key("popout")
 					button.IconButton(c, tip, icons.ArrowUpRight(), button.Style{
@@ -270,7 +270,7 @@ func (d *markdownEditorDemo) source() string {
 			if d.HideStatus {
 				b.WriteString("    HideStatus: true,\n")
 			}
-			b.WriteString("    Actions: func(c *ui.Context) {\n")
+			b.WriteString("    Actions: func() {\n")
 			b.WriteString("        c.Key(\"popout\")\n")
 			b.WriteString("        button.IconButton(c, \"Open in window\", icons.ArrowUpRight(), button.Style{\n")
 			b.WriteString("            Variant: button.Quiet,\n")

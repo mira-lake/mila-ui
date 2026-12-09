@@ -100,19 +100,19 @@ func setup(width, height int, configure func(*fixture)) (*fixture, *ui.Tester) {
 			},
 		}
 		if f.withSlots {
-			opts.TopTray = func(c *ui.Context) {
+			opts.TopTray = func() {
 				ui.Text(c, "TopTraySlot")
 			}
-			opts.Header = func(c *ui.Context) {
+			opts.Header = func() {
 				ui.Text(c, "HeaderSlot")
 			}
-			opts.LeadingToolbar = func(c *ui.Context) {
+			opts.LeadingToolbar = func() {
 				button.Button(c, "Attach", button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}})
 			}
-			opts.TrailingToolbar = func(c *ui.Context) {
+			opts.TrailingToolbar = func() {
 				ui.Text(c, "42%")
 			}
-			opts.Footer = func(c *ui.Context) {
+			opts.Footer = func() {
 				ui.Text(c, "FooterSlot")
 			}
 		}

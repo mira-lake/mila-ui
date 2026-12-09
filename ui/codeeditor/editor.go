@@ -17,7 +17,7 @@ import (
 
 // Options configures an editing surface around a retained native
 // editor.State. The host owns the buffer, language, editing options and service
-// callbacks. Save is an intent, not a persistence receipt. Modified overrides
+// callbacks. OnSave is an intent, not a persistence receipt. Modified overrides
 // Buffer.Modified when a versioned host owns a different saved baseline. A
 // non-nil Modified is used without querying Buffer.Modified. Frameless omits
 // the outer border and corner radius for edge-to-edge embedding inside a host
@@ -30,9 +30,9 @@ type Options struct {
 	Theme                                             *editor.Theme
 	Controls, Copy, HideHeader, HideStatus, Frameless bool
 	Modified                                          *bool
-	Save                                              func()
+	OnSave                                            func()
 	SaveDisabled                                      bool
-	Actions                                           func(*ui.Context)
+	Actions                                           func()
 }
 
 type codeEditorLocal struct {
@@ -63,6 +63,9 @@ func (l *codeEditorLocal) overlayFindBar(c *ui.Context, bar ui.Element, f *edito
 // A buffer replacement followed by LineTop or SetScrollY outside a build can
 // use the native default family until the next build applies the window font.
 func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
+	if s == nil {
+		panic("codeeditor: CodeEditor requires a non-nil *editor.State")
+	}
 	if s.Buffer == nil {
 		s.Buffer = editor.NewBuffer("")
 	}
@@ -97,7 +100,7 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 	defer func() { s.Font = previousFont }()
 	s.Theme = syntax
 	modified := false
-	if !s.ReadOnly && (!o.HideStatus || (o.Save != nil && !o.SaveDisabled)) {
+	if !s.ReadOnly && (!o.HideStatus || (o.OnSave != nil && !o.SaveDisabled)) {
 		if o.Modified != nil {
 			modified = *o.Modified
 		} else {
@@ -111,16 +114,16 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 	if !(height > 0) || math.IsInf(float64(height), 1) {
 		height = 320
 	}
-	canSave := o.Save != nil && !o.SaveDisabled && !s.ReadOnly && modified
+	canSave := o.OnSave != nil && !o.SaveDisabled && !s.ReadOnly && modified
 	root.Children(func() {
 		frame := theme.WithAppearance(c.Key("frame"), &app, nil).FillWidth().MinWidth(0).Clip()
 		if !o.Frameless {
 			frame.Border(1, face.Border).Radius(theme.TokensOf(c).Radius.Card)
 		}
-		if o.Save != nil {
+		if o.OnSave != nil {
 			save := func() {
 				if canSave {
-					o.Save()
+					o.OnSave()
 				}
 			}
 			frame.OnShortcut(ui.Ctrl, ui.KeyS, save).OnShortcut(ui.Cmd, ui.KeyS, save)
@@ -177,10 +180,10 @@ func codeEditorHeader(c *ui.Context, s *editor.State, o Options, canSave bool) {
 		}
 		ui.Text(c, language).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).MinWidth(0).MaxWidth(90).SingleLine().Ellipsis("…").Clip().Tooltip(language)
 		if o.Actions != nil {
-			ui.Row(c.Key("host")).Gap(2).Shrink(0).Children(func() { o.Actions(c) })
+			ui.Row(c.Key("host")).Gap(2).Shrink(0).Children(func() { o.Actions() })
 		}
-		if o.Save != nil {
-			codechrome.QuietTool(c.Key("save"), i18n.Text(c, "codeEditorSave", nil), icons.Save()).Disabled(!canSave).OnClick(o.Save)
+		if o.OnSave != nil {
+			codechrome.QuietTool(c.Key("save"), i18n.Text(c, "codeEditorSave", nil), icons.Save()).Disabled(!canSave).OnClick(o.OnSave)
 		}
 	})
 }

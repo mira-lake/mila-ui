@@ -69,7 +69,7 @@ func (m *SessionRename) View(c *ui.Context) {
 			Title:     "Rename session",
 			Subtitle:  "Atlas Workspace",
 			Icon:      icons.Pencil(),
-			Placement: floatingpanel.PlacementRight,
+			Placement: floatingpanel.PlacementEnd,
 			Backdrop:  floatingpanel.BackdropScrim,
 		},
 		Label:       "Session name",
@@ -112,7 +112,7 @@ func (m *SessionRename) View(c *ui.Context) {
 
 ## Anchoring, scrolling, backdrop, motion, and focus
 
-- **Anchor placement and scrolling**: `PlacementAuto` prefers below the anchor and flips above when viewport space is tighter below; `PlacementRight` opens beside a sidebar row and falls back to the left or below when narrow; `PlacementAbove` anchors its bottom edge above the trigger and grows upward. Final coordinates clamp inside the window using the current layout height with a 12 DIP edge margin, and the panel body scrolls inside a `ui.Scroll` region so header and footer controls stay reachable even on short windows or after validation messages appear. Cached anchor bounds stay tied to their handle and clear whenever the active anchor changes.
+- **Anchor placement and scrolling**: `PlacementAuto` prefers below the anchor and flips above when viewport space is tighter below; `PlacementEnd` opens beside a sidebar row and falls back to the left or below when narrow; `PlacementAbove` anchors its bottom edge above the trigger and grows upward. Final coordinates clamp inside the window using the current layout height with a 12 DIP edge margin, and the panel body scrolls inside a `ui.Scroll` region so header and footer controls stay reachable even on short windows or after validation messages appear. Cached anchor bounds stay tied to their handle and clear whenever the active anchor changes.
 - **Backdrop styles**: `BackdropScrim` (default) uses a light ambient veil with zero blur readback overhead so large windows stay smooth; `BackdropNone` leaves the background clear while keeping outside-click dismissal active; `BackdropBlur` opts into a subtle static frosted backdrop blur (`glass.Blur`).
 - **Modal scope, focus return, and paint-only exit**: While open, the panel establishes a modal overlay scope with `Escape` and outside-click dismissal. The moment close begins, the modal scope releases immediately, underlying controls return to Tab and accessibility immediately, and focus returns to the anchor handle—or to `PanelOptions.FallbackFocus` / `State.Anchor()` when the anchor has disappeared without leaving a pending focus request on an unmounted handle—while the visual copy glides out inertly via paint-only `AnimatePose`. Both entrance and exit run paint-only without rebuilding the surrounding window tree.
 - **Text input keys and selection**: Single-line `TextPanel` selects all text on open and confirms on `Enter`. The editor is read-only while `Busy`. Multiline inputs default to 3–6 rows. Multiline `TextPanel` places the caret at the end on open, keeps `Enter` for newlines, and confirms on `Cmd/Ctrl+Enter`. Explicit `State.SelectDraft()` selects the entire draft in both single-line and multiline modes. Active IME composition guards both `Escape` and submit keys (`Enter` and `Cmd/Ctrl+Enter`) so candidate selection or cancellation never submits or closes the panel prematurely.

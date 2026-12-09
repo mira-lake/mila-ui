@@ -1219,7 +1219,7 @@ func TestFloatInputAppearancesModesHighContrastAndFocusRing(t *testing.T) {
 	for _, style := range []input.FloatStyle{input.FloatNotch, input.FloatInside} {
 		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 			for _, highContrast := range []bool{false, true} {
-				for _, face := range []input.InputAppearance{input.InputOutlined, input.InputFilled, input.InputUnderlined} {
+				for _, face := range []input.Appearance{input.Outlined, input.Filled, input.Underlined} {
 					t.Run(fmt.Sprintf("style=%d/%s/hc=%t/face=%d", style, mode, highContrast, face), func(t *testing.T) {
 						a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
 						tok := a.Tokens()
@@ -1238,10 +1238,10 @@ func TestFloatInputAppearancesModesHighContrastAndFocusRing(t *testing.T) {
 						}, 320, 120)
 
 						backdrop := tok.Surface.Canvas
-						if style == input.FloatInside && face == input.InputOutlined {
+						if style == input.FloatInside && face == input.Outlined {
 							backdrop = tok.Surface.Inset
 						}
-						if face == input.InputFilled {
+						if face == input.Filled {
 							backdrop = tok.Surface.Base
 						}
 						if ratio := theme.ContrastRatio(tok.Action.InlineText, backdrop); ratio < theme.ContrastNormalText {
@@ -1258,7 +1258,7 @@ func TestFloatInputAppearancesModesHighContrastAndFocusRing(t *testing.T) {
 						info, _ := tt.AccessByRole(ui.RoleTextField, "Endpoint")
 						r := info.Bounds
 						ringArea := ui.Rect{X: r.X + r.W - 24, Y: r.Y - 9, W: 10, H: 8}
-						if face == input.InputUnderlined {
+						if face == input.Underlined {
 							if inputContainsColor(tt.Image(), ringArea, tok.Focus.Ring) {
 								t.Fatalf("underlined FloatInput must not draw outer focus ring above %v", r)
 							}

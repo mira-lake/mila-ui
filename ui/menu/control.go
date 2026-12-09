@@ -96,7 +96,7 @@ func renderMenuGroupHeader(c *ui.Context, m ui.MenuParts, tok theme.Tokens, labe
 	})
 }
 
-func renderMenuInlineCheckbox(c *ui.Context, item ui.Element, tok theme.Tokens, checked, disabled bool) {
+func renderMenuInlineCheckbox(c *ui.Context, item ui.Element, tok theme.Tokens, checked, disabled, reduceMotion bool) {
 	state := ui.CheckOff
 	if checked {
 		state = ui.CheckOn
@@ -124,6 +124,7 @@ func renderMenuInlineCheckbox(c *ui.Context, item ui.Element, tok theme.Tokens, 
 		Pressed:            item.Pressed(),
 		Hovered:            item.Hovered() || item.Highlighted(),
 		Disabled:           disabled,
+		ReduceMotion:       reduceMotion,
 		UncheckedFill:      uncheckedFill,
 		UncheckedBorder:    uncheckedBorder,
 		HoverBorder:        hoverBorder,
@@ -135,14 +136,15 @@ func renderMenuInlineCheckbox(c *ui.Context, item ui.Element, tok theme.Tokens, 
 	})
 }
 
-func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, host ui.Color, on, disabled bool) {
+func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, host ui.Color, on, disabled, reduceMotion bool) {
 	choiceface.SwitchTrack(c, item, choiceface.SwitchTrackOptions{
-		Width:     menuSwitchTrackW,
-		Height:    menuSwitchTrackH,
-		ThumbSize: menuSwitchThumb,
-		On:        on,
-		Pressed:   item.Pressed(),
-		Disabled:  disabled,
+		Width:        menuSwitchTrackW,
+		Height:       menuSwitchTrackH,
+		ThumbSize:    menuSwitchThumb,
+		On:           on,
+		Pressed:      item.Pressed(),
+		Disabled:     disabled,
+		ReduceMotion: reduceMotion,
 		Colors: func(pos float32) choiceface.SwitchColors {
 			if disabled {
 				return choiceface.SwitchColors{
@@ -217,7 +219,7 @@ func renderMenuVisibilityIcon(c *ui.Context, tok theme.Tokens, visible, active, 
 // ArrowUp/ArrowDown act on the current submenu instead of leaking to the parent.
 // Escape clears a non-empty query before returning focus to the submenu panel;
 // '/' and Ctrl+F refocus the field from the panel.
-func renderSubmenuSearchBar(c *ui.Context, panel, anchor ui.Element, tok *theme.Tokens, placeholder string) (string, ui.Element) {
+func renderSubmenuSearchBar(c *ui.Context, panel, anchor ui.Element, tok *theme.Tokens, placeholder string, reduceMotion bool) (string, ui.Element) {
 	st := ui.Local(panel, submenuSearchStateKey{}, func() submenuSearchState { return submenuSearchState{} })
 	if st.anchorID != anchor.ID() {
 		*st = submenuSearchState{anchorID: anchor.ID()}
@@ -243,7 +245,7 @@ func renderSubmenuSearchBar(c *ui.Context, panel, anchor ui.Element, tok *theme.
 			c.Key("submenu-search-clear")
 			buttonpkg.Button(c, i18n.Text(c, "menuClearSearch", nil), buttonpkg.Options{
 				Icon:  icons.X(),
-				Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, IconOnly: true},
+				Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, IconOnly: true, ReduceMotion: reduceMotion},
 			}).OnClick(func() {
 				st.query = ""
 				st.releaseToPanel = false

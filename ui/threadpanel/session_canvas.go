@@ -60,9 +60,9 @@ func (s *SessionCanvasState) DismissTransient() {
 // reserving right-side clearance for a docked CompanionPane and supporting the
 // companion overlay and LeftRail slot.
 type SessionCanvasOptions struct {
-	Body              func(*ui.Context)
-	BottomDock        func(*ui.Context)
-	LeftRail          func(*ui.Context)
+	Body              func()
+	BottomDock        func()
+	LeftRail          func()
 	FullBleed         bool
 	MaxWidth          float32
 	BodyPaddingX      float32
@@ -86,7 +86,7 @@ type SessionCanvasOptions struct {
 // panics if state is nil. It performs no I/O and starts no goroutines.
 func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOptions) ui.Element {
 	if state == nil {
-		panic("threadpanel: a retained SessionCanvasState is required")
+		panic("threadpanel: SessionCanvas requires a non-nil *SessionCanvasState")
 	}
 
 	label := o.Label
@@ -232,7 +232,7 @@ func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOpti
 					Padding(0, metrics.ReserveWidth, 0, 0).
 					Children(func() {
 						if o.Body != nil {
-							o.Body(c)
+							o.Body()
 						}
 					})
 				if o.BottomDock != nil {
@@ -240,7 +240,7 @@ func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOpti
 						FillWidth().Shrink(0).MinWidth(0).
 						Padding(0, metrics.ReserveWidth, 0, 0).
 						Children(func() {
-							o.BottomDock(c)
+							o.BottomDock()
 						})
 				}
 			} else {
@@ -259,7 +259,7 @@ func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOpti
 									FillWidth().MaxWidth(maxW).MinWidth(0).
 									Children(func() {
 										if o.Body != nil {
-											o.Body(c)
+											o.Body()
 										}
 									})
 							})
@@ -273,7 +273,7 @@ func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOpti
 							ui.Column(c.Key("session-canvas-dock")).
 								FillWidth().MaxWidth(maxW).MinWidth(0).Gap(theme.SpaceTight).
 								Children(func() {
-									o.BottomDock(c)
+									o.BottomDock()
 								})
 						})
 				}
@@ -285,7 +285,7 @@ func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOpti
 				Absolute().Top(leftRailTop).Left(leftRailLeft).ZIndex(5).
 				PassThrough().
 				Children(func() {
-					o.LeftRail(c)
+					o.LeftRail()
 				})
 		}
 

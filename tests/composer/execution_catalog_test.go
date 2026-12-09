@@ -74,28 +74,43 @@ func TestExecutionCatalogUsesCurrentOwners(t *testing.T) {
 			record := func(action string) func(string) {
 				return func(id string) { actions = append(actions, action+" "+id) }
 			}
-			level := func(label string) composer.ExecutionLevelRenderer {
-				return func(c *ui.Context, ctx composer.ExecutionLevelContext) {
-					ui.ButtonBase(c).Size(100, 24).Label(label).OnClick(func() {
-						ctx.OnSelect(ctx.Levels[0].ID)
-					})
-				}
-			}
+			levelLabel := "First level"
+			panelLevelLabel := ""
 			opts := composer.ExecutionOptions{
 				Providers: []composer.ExecutionProvider{{ID: "east", Label: "East"}, {ID: "west", Label: "West"}},
 				Models: []composer.ExecutionModel{
 					{ID: "a", ProviderID: "east", Label: "Twin", Favorite: true, Meta: "8k ctx",
-						SupportedEfforts: []slider.ReasoningLevel{{ID: "low"}}, RenderLevel: level("First level")},
+						SupportedEfforts: []slider.ReasoningLevel{{ID: "low"}}},
 					{ID: "b", ProviderID: "west", Label: "TWIN", Meta: "16k context"},
 				},
 				ModelID: "a", OnModelChange: record("old model"), OnEffortChange: record("old level"),
 				OnToggleFavorite: record("old star"), ReduceMotion: true,
 			}
 			tt := newComposerTester(740, 560, false, func(c *ui.Context) {
+				frameOpts := opts
+				frameOpts.Models = slices.Clone(opts.Models)
+				for i := range frameOpts.Models {
+					if frameOpts.Models[i].ID == "a" && levelLabel != "" {
+						lbl := levelLabel
+						frameOpts.Models[i].RenderLevel = func(ctx composer.ExecutionLevelContext) {
+							ui.ButtonBase(c).Size(100, 24).Label(lbl).OnClick(func() {
+								ctx.OnSelect(ctx.Levels[0].ID)
+							})
+						}
+					}
+				}
+				if panelLevelLabel != "" {
+					lbl := panelLevelLabel
+					frameOpts.RenderLevel = func(ctx composer.ExecutionLevelContext) {
+						ui.ButtonBase(c).Size(100, 24).Label(lbl).OnClick(func() {
+							ctx.OnSelect(ctx.Levels[0].ID)
+						})
+					}
+				}
 				if entry == "picker" {
-					composer.ExecutionPicker(c, &state, opts)
+					composer.ExecutionPicker(c, &state, frameOpts)
 				} else {
-					composer.ExecutionPanel(c, &state, opts, 0)
+					composer.ExecutionPanel(c, &state, frameOpts, 0)
 				}
 			})
 			if entry == "picker" {
@@ -127,7 +142,7 @@ func TestExecutionCatalogUsesCurrentOwners(t *testing.T) {
 			slices.Reverse(opts.Models)
 			opts.Providers = slices.Clone(opts.Providers)
 			opts.Providers[1].Badge = "W2"
-			opts.Models[1].RenderLevel = level("New level")
+			levelLabel = "New level"
 			opts.Models[1].SupportedEfforts = []slider.ReasoningLevel{{ID: "high"}}
 			opts.OnEffortChange = record("level")
 			opts.OnToggleFavorite = record("star")
@@ -136,8 +151,8 @@ func TestExecutionCatalogUsesCurrentOwners(t *testing.T) {
 			describe("TWIN", "W2 · 16k")
 			click(t, tt, "New level")
 
-			opts.Models[1].RenderLevel = nil
-			opts.RenderLevel = level("Panel level")
+			levelLabel = ""
+			panelLevelLabel = "Panel level"
 			opts.Models[1].ProviderID = "west"
 			tt.Frame()
 			describe("Twin", "W2 · 8k")

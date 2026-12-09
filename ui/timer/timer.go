@@ -43,15 +43,15 @@ const (
 )
 
 // Size selects a readout height and its typography.
-type Size uint8
+type Size = theme.ControlSize
 
 const (
 	// Medium uses a 36-DIP capsule and 16-DIP figures.
-	Medium Size = iota
+	Medium Size = theme.ControlMedium
 	// Small uses a 28-DIP capsule and 14-DIP figures.
-	Small
+	Small Size = theme.ControlSmall
 	// Large uses a 44-DIP capsule and 20-DIP figures.
-	Large
+	Large Size = theme.ControlLarge
 )
 
 // Options describes one observed duration. Label names its purpose for

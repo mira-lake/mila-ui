@@ -12,17 +12,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Options styles one retained Outline. Read/Open retain the original
-// API. Activate distinguishes preview (false) from Enter/double-click (true).
-// Without Action, structural commands are unavailable, including drag/move.
+// Options styles one retained Outline. Read/OnOpen retain the original
+// API. OnActivate distinguishes preview (false) from Enter/double-click (true).
+// Without OnAction, structural commands are unavailable, including drag/move.
 type Options struct {
-	Read func(FileTreeRead)
-	Open func(FileRef)
-	// OpenInTab optionally adds an "Open in tab" entry at the top of file
+	Read   func(FileTreeRead)
+	OnOpen func(FileRef)
+	// OnOpenInTab optionally adds an "Open in tab" entry at the top of file
 	// context menus (omitted for directories) and reports the chosen item.
-	OpenInTab   func(Item)
-	Activate    func(Item, bool)
-	Action      func(FileTreeActionRequest)
+	OnOpenInTab func(Item)
+	OnActivate  func(Item, bool)
+	OnAction    func(FileTreeActionRequest)
 	OnSelection func([]Item)
 	CanMove     func([]Item, Item) bool
 	Label       string
@@ -43,14 +43,16 @@ type Options struct {
 	FillHeight bool
 	// HideHeader omits the built-in toolbar when a host supplies the heading.
 	// Row context menus, keyboard commands and Search remain available.
-	HideHeader bool
-	Multiple   bool
-	Compact    bool
-	Search     bool
-	ReadOnly   bool
+	HideHeader   bool
+	Disabled     bool
+	ReduceMotion bool
+	Multiple     bool
+	Compact      bool
+	Search       bool
+	ReadOnly     bool
 	// AllowExternalDrag permits dragging rows out of the tree to external drop
-	// targets (such as Composer) even when ReadOnly is true or Action is nil.
-	// Intra-tree moves still require Action != nil and !ReadOnly.
+	// targets (such as Composer) even when ReadOnly is true or OnAction is nil.
+	// Intra-tree moves still require OnAction != nil and !ReadOnly.
 	AllowExternalDrag bool
 	// Active is the document shown by the host, independently of selection.
 	Active     Item
@@ -63,7 +65,7 @@ type Options struct {
 	// Active row when RevealSeq advances (zero value is false). Suppressed when
 	// reduced motion, disabled state, or a hidden window applies.
 	RevealHighlight bool
-	Refresh         func(FileRef)
+	OnRefresh       func(FileRef)
 	Refreshing      bool
 	Density         FileTreeDensity
 	Sort            FileTreeSort
@@ -83,7 +85,7 @@ type Options struct {
 	// original item, synchronously during row construction. It must not retain
 	// Context or elements. TrailingWidth reserves its slot on every row; zero
 	// uses 76 DIP. Built-in status accessories remain before this slot.
-	Trailing      func(*ui.Context, Item)
+	Trailing      func(Item)
 	TrailingWidth float32
 	// HoverTrailing optionally builds row-level quick actions revealed on row
 	// hover or while the current row has outline keyboard focus (or focus inside
@@ -92,7 +94,7 @@ type Options struct {
 	// read-only indicators visible; return false (for example on directories) to
 	// leave all accessories intact. Excluded for docked rename rows, disabled
 	// trees, inline rename on the row, and active drag gestures.
-	HoverTrailing func(c *ui.Context, item Item) bool
+	HoverTrailing func(item Item) bool
 }
 
 type treeView struct {
@@ -114,13 +116,16 @@ func fileTreeText(c *ui.Context, key string) string {
 // FileTree composes a virtualized native Outline and original-object actions.
 // Retain State and use Replace/Apply/Invalidate when host snapshots change.
 func FileTree(c *ui.Context, s *State, o Options) ui.Element {
+	if s == nil {
+		panic("filetree: FileTree requires a non-nil *State")
+	}
 	m, revealedItem, didReveal := s.prepareView(o)
 	tok := theme.TokensOf(c)
-	root := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Clip().Gap(0)
+	root := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Clip().Gap(0).Disabled(o.Disabled)
 	if !o.Frameless {
 		root.Border(1, tok.Border.Base).Radius(tok.Radius.Card)
 	}
-	reduced := motion.Reduced(c, false)
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	if !o.RevealHighlight || reduced || root.IsDisabled() || c.WindowHidden() || o.RevealSeq == 0 {
 		m.clearRevealSweep()
 	} else if didReveal {

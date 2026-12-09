@@ -221,7 +221,7 @@ func (d *composerWorkingReadingList) render(c *ui.Context, label string, metrics
 		}
 		items[i] = reorderlist.Item{
 			ID: row.id, Title: title,
-			Actions: func(c *ui.Context) {
+			Actions: func() {
 				c.Key("visible")
 				toggle.Switch(c, &row.visible, toggle.SwitchOptions{Label: label + " · " + title, ReduceMotion: reduceMotion})
 			},

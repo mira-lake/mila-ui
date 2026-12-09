@@ -129,7 +129,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		// A late ancestor disable can discard the edit before that point.
 		editText := state.inputText
 		ed := input.Input(c, &editText, input.Options{
-			Size: size, Appearance: input.InputBorderless, Label: label, Placeholder: placeholder,
+			Size: size, Appearance: input.Borderless, Label: label, Placeholder: placeholder,
 			Disabled: o.Disabled, ReadOnly: o.ReadOnly, Invalid: isInvalid,
 		}).Bind(&state.inputHandle).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Label).
 			SelectionColor(tok.Selection.TextSurface).Role(ui.RoleComboBox).

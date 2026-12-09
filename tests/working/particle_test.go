@@ -45,12 +45,12 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 							status := [...]string{"Working", "Thinking", "Ready", "Paused"}[phase]
 							ui.Column(c).Fill().Padding(16).AlignItems(ui.Center).Gap(14).Children(func() {
 								if size == 28 {
-									variant := working.WorkingParticles
+									variant := working.ActivityParticles
 									if ring {
-										variant = working.WorkingParticleRing
+										variant = working.ActivityParticleRing
 									}
 									ui.Row(c).FillWidth().Height(36).Padding(0, 10).AlignItems(ui.Center).Gap(7).Children(func() {
-										working.WorkingActivity(c, working.WorkingActivityOptions{Variant: variant, OrbPhase: phase, Active: active})
+										working.WorkingActivity(c, working.ActivityOptions{Variant: variant, OrbPhase: phase, Active: active})
 										ui.Text(c, status)
 									})
 								} else {

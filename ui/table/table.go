@@ -73,7 +73,8 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 					DarkPreset:   tok.Preset,
 					HighContrast: tok.HighContrast,
 				},
-				Theme: origTheme,
+				Theme:   origTheme,
+				Overlay: tok.Surface.Overlay,
 			}
 			origApp = &scope.fallbackApp
 		}

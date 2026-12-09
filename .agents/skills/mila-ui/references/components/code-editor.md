@@ -26,7 +26,7 @@ Native editable code editor surface with find/replace, go-to-line, multi-cursor,
 - Key every `codeeditor.CodeEditor` with `c.Key(...)` per document and view; retain `*editor.State` and its `editor.Buffer` outside rendering so buffers, selection, and undo survive rebuilds.
 - For file-backed tabs, retain one `*codeeditor.FileDocument` via `codeeditor.NewFileDocument(ref)` (zero value has no native buffers and cannot adopt reads); never recreate it while rendering or retarget `FileDocument.Ref`.
 - Call `FileDocument.Close` on the owning UI thread when retiring a document tab or window to permanently invalidate read/save receipts and allow retained native buffers to be reclaimed; the host must handle unsaved/unknown-write guards before closing.
-- The host owns disk I/O, language detection, completion providers on `editor.State`, and save confirmation (`Options.Save` only emits an intent; `Ctrl/Cmd+S` calls it when writable and modified).
+- The host owns disk I/O, language detection, completion providers on `editor.State`, and save confirmation (`Options.OnSave` only emits an intent; `Ctrl/Cmd+S` calls it when writable and modified).
 
 ## Key Contracts & Pitfalls
 

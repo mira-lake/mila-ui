@@ -1,6 +1,7 @@
 package draggeom_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/mira-lake/mila-ui/internal/uishared/draggeom"
@@ -57,6 +58,32 @@ func TestNearest(t *testing.T) {
 			index, distance := draggeom.Nearest(tc.slots, tc.from, tc.position, tc.reversed, axis)
 			if index != tc.index || distance != tc.distance {
 				t.Errorf("nearest = (%d, %v), want (%d, %v)", index, distance, tc.index, tc.distance)
+			}
+		})
+	}
+}
+
+func TestClampVelocity(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		v, maxAbs float32
+		want      float32
+	}{
+		{"within", 12, 20, 12},
+		{"negative within", -12, 20, -12},
+		{"positive clamp", 21, 20, 20},
+		{"negative clamp", -21, 20, -20},
+		{"positive infinity", float32(math.Inf(1)), 20, 20},
+		{"negative infinity", float32(math.Inf(-1)), 20, -20},
+		{"nan velocity", float32(math.NaN()), 20, 0},
+		{"zero bound", 12, 0, 0},
+		{"negative bound", 12, -1, 0},
+		{"nan bound", 12, float32(math.NaN()), 0},
+		{"infinite bound", float32(math.Inf(1)), float32(math.Inf(1)), float32(math.Inf(1))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := draggeom.ClampVelocity(tc.v, tc.maxAbs); got != tc.want {
+				t.Errorf("ClampVelocity(%v, %v) = %v, want %v", tc.v, tc.maxAbs, got, tc.want)
 			}
 		})
 	}

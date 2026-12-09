@@ -2,7 +2,6 @@ package button
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,52 +21,22 @@ const (
 )
 
 // Size selects a fixed height, icon size and proportional content spacing.
-type Size int
+type Size = theme.ControlSize
 
 const (
 	// Medium is the standard 36 DIP control.
-	Medium Size = iota
+	Medium Size = theme.ControlMedium
 	// Small is the compact 28 DIP control for pointer driven dense interfaces.
-	Small
+	Small Size = theme.ControlSmall
 	// Large is the 44 DIP control for touch and spacious surfaces.
-	Large
+	Large Size = theme.ControlLarge
 	// Compact is the 24 DIP high-density control for inline chips, popovers, and row tools.
-	Compact
+	Compact Size = theme.ControlCompact
 	// Mini is the 20 DIP micro control for embedded clear buttons, pill tags, and tight utility bars.
-	Mini
+	Mini Size = theme.ControlMini
 )
 
-// Height returns the control height in DIPs.
-func (s Size) Height() float32 {
-	switch s {
-	case Mini:
-		return theme.ControlHeightMini
-	case Compact:
-		return theme.ControlHeightCompact
-	case Small:
-		return theme.ControlHeightSmall
-	case Large:
-		return theme.ControlHeightLarge
-	default:
-		return theme.ControlHeightMedium
-	}
-}
-
-// IconSize returns the associated glyph size in DIPs.
-func (s Size) IconSize() float32 {
-	switch s {
-	case Mini, Compact:
-		return theme.IconMicro
-	case Small:
-		return theme.IconSmall
-	case Large:
-		return theme.IconLarge
-	default:
-		return theme.IconDefault
-	}
-}
-
-func (s Size) spacing(t *ui.Theme) (padding, gap float32) {
+func sizeSpacing(s Size, t *ui.Theme) (padding, gap float32) {
 	switch s {
 	case Mini:
 		return t.Space(1.25), t.Space(0.75)
@@ -133,7 +102,7 @@ func StyleButton(c *ui.Context, b ui.Element, o Style) ui.Element {
 }
 
 func sizeButton(c *ui.Context, b ui.Element, o Style) {
-	padding, gap := o.Size.spacing(c.Theme())
+	padding, gap := sizeSpacing(o.Size, c.Theme())
 	b.Height(o.Size.Height()).Padding(0, padding).Gap(gap)
 	if o.IconOnly {
 		b.Width(o.Size.Height()).Padding(0)
@@ -199,9 +168,9 @@ func resolveActionFace(tok theme.Tokens, o Style, unavailable, hovered, pressed 
 	hoverEdge, pressEdge := a.SecondaryBorderHover, a.SecondaryBorderPressed
 	switch o.Variant {
 	case Primary:
-		bg, ink, edge = a.Primary, a.OnPrimary, a.Primary
+		bg, ink, edge = a.Primary, a.OnPrimary, a.PrimaryBorder
 		hover, press = a.PrimaryHover, a.PrimaryPressed
-		hoverEdge, pressEdge = hover, press
+		hoverEdge, pressEdge = a.PrimaryBorderHover, a.PrimaryBorderPressed
 	case Quiet:
 		bg, ink, edge = ui.Transparent, a.OnGhost, ui.Transparent
 		hover, press = a.GhostHover, a.GhostPressed
@@ -244,24 +213,6 @@ func resolveActionFace(tok theme.Tokens, o Style, unavailable, hovered, pressed 
 		bg, edge = press, pressEdge
 	case hovered:
 		bg, edge = hover, hoverEdge
-	}
-	if o.Variant == Primary && !unavailable {
-		surround := tok.Surface.Inset
-		switch tok.Mode {
-		case theme.AppearanceDark:
-			surround = tok.Surface.Raised
-		case theme.AppearanceBlack:
-			surround = tok.Surface.Canvas
-		}
-		overlay := theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas))
-		if theme.ContrastRatio(bg, overlay) < theme.ContrastRatio(bg, surround) {
-			surround = overlay
-		}
-		floor := theme.ContrastNonText
-		if tok.HighContrast {
-			floor = theme.ContrastNormalText
-		}
-		edge = paintutil.FitInk(bg, surround, floor, tok.Border.Strong)
 	}
 	return bg, ink, edge
 }

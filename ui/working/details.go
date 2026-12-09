@@ -96,12 +96,12 @@ func renderMetricBasisMetadata(c *ui.Context, s MetricsSnapshot, basisOpen *bool
 }
 
 func renderMetricSettingsFooter(c *ui.Context, o MetricsOptions, location string, sep ui.Color) {
-	if o.Settings == nil {
+	if o.OnSettings == nil {
 		return
 	}
 	ui.Row(c).FillWidth().Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep).Justify(ui.End).Children(func() {
 		c.Key("metrics-settings")
-		button.Button(c, i18n.Text(c, "metricsSettings", nil), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { o.Settings(o.Snapshot.Ref, location) })
+		button.Button(c, i18n.Text(c, "metricsSettings", nil), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { o.OnSettings(o.Snapshot.Ref, location) })
 	})
 }
 

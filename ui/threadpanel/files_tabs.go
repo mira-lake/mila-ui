@@ -500,7 +500,7 @@ func renderFilesTabOverflow(
 
 	popW := min(float32(300), max(float32(200), panelWidth-24))
 	surface.PopoverWith(c.Key("tabs-overflow-popover"), anchor, &state.overflowMenuOpen, surface.PopoverOptions{
-		Placement: surface.PopoverBelowStart,
+		Placement: surface.PlacementBelowStart,
 		Width:     popW,
 		Padding:   theme.SpaceMicro,
 		Gap:       theme.SpaceHairline,

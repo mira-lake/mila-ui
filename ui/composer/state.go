@@ -727,11 +727,11 @@ type Options struct {
 	MaxWidth      float32
 	MaxHeight     float32
 
-	TopTray         func(c *ui.Context)
-	Header          func(c *ui.Context)
-	LeadingToolbar  func(c *ui.Context)
-	TrailingToolbar func(c *ui.Context)
-	Footer          func(c *ui.Context)
+	TopTray         func()
+	Header          func()
+	LeadingToolbar  func()
+	TrailingToolbar func()
+	Footer          func()
 
 	OnSubmit         func(SubmitEvent)
 	OnStop           func()

@@ -448,7 +448,7 @@ func renderSessionTranscript(
 							FontSize(labelSize).FontWeight(500).TextColor(primaryInk)
 
 						c.Key("qa-options")
-						radiocard.RadioCards(c, &t.qaChoice, []radiocard.RadioCardOption{
+						radiocard.RadioCards(c, &t.qaChoice, []radiocard.Option{
 							{
 								ID:          "three-cards",
 								Label:       wbText(locale, "默认 3 张卡（执行环境 / 上下文 / 协作）", "Default 3 cards (Environment / Context / Collaboration)"),
@@ -460,9 +460,9 @@ func renderSessionTranscript(
 								Label:       wbText(locale, "保留全部 4 张卡，执行计划默认折起", "Keep all 4 cards with Execution plan folded"),
 								Description: wbText(locale, "在右侧始终露出单行进度摘要，点击即可展开完整清单。", "Always show a single-line plan summary in the companion pane that expands on click."),
 							},
-						}, radiocard.RadioCardsOptions{
+						}, radiocard.Options{
 							Label:        wbText(locale, "辅助面板默认卡片配置", "Companion default cards"),
-							Layout:       radiocard.RadioCardsList,
+							Layout:       radiocard.List,
 							Compact:      true,
 							ReduceMotion: reduced,
 							OnChange: func(_ string) {

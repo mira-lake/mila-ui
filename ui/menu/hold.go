@@ -54,7 +54,7 @@ func dangerContrastAcross(ink, darkest, brightest ui.Color, floor float64) bool 
 
 // The row remains a native menu item. KeepOpen prevents short clicks from
 // dismissing it; the focused panel retains arrows, typeahead, Tab and Escape.
-func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, tok *theme.Tokens) bool {
+func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, tok *theme.Tokens, reduceMotion bool) bool {
 	hint := i18n.Text(c, "holdHint", map[string]any{"seconds": a.HoldDuration.Seconds()})
 	if a.Reason != "" {
 		hint = a.Reason + "\n" + hint
@@ -64,7 +64,7 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, tok *them
 	fired := hold.Input(c, item, panel, active, a.HoldDuration)
 	m := ui.Local(item, "mila-menu-hold-motion", func() menuHoldMotion { return menuHoldMotion{} })
 	pace := motion.PaceOf(c, motion.CadenceInteractive)
-	reduced := motion.Reduced(c, false)
+	reduced := motion.Reduced(c, reduceMotion)
 	radius := c.Theme().Radius
 	start := hold.Start(item)
 	if start.IsZero() {

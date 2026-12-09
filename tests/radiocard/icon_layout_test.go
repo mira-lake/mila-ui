@@ -15,12 +15,12 @@ func TestRadioCardsInlineIconGivesDescriptionFullContentWidth(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().Padding(16).Children(func() {
-			radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{
+			radiocard.RadioCards(c, &selected, []radiocard.Option{
 				{ID: "iconed", Label: "Starter", Description: "Shared compute for small personal workflows.", Icon: icons.Sun()},
 				{ID: "plain", Label: "Team", Description: "Dedicated workers for collaborative workspaces."},
-			}, radiocard.RadioCardsOptions{
+			}, radiocard.Options{
 				Label:  "Plan",
-				Layout: radiocard.RadioCardsList,
+				Layout: radiocard.List,
 			})
 		})
 	}, 420, 300)

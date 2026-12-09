@@ -46,7 +46,7 @@ func TestPreviewActionBelongsToOpening(t *testing.T) {
 				var downloads []string
 				item := markdown.MediaItem{Ref: markdown.MediaRef{Message: "first"}, Name: "Chart", Picture: pic}
 				setDownload := func(version string) {
-					item.Download = func(ref markdown.MediaRef) {
+					item.OnDownload = func(ref markdown.MediaRef) {
 						downloads = append(downloads, ref.Message+"/"+version)
 					}
 				}
@@ -224,7 +224,7 @@ func TestPreviewActionsAfterHostChangeNotice(t *testing.T) {
 	var downloads []string
 	item := markdown.MediaItem{
 		Name: "Chart", Picture: ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 1024, 512))),
-		Download: func(markdown.MediaRef) { downloads = append(downloads, "original") },
+		OnDownload: func(markdown.MediaRef) { downloads = append(downloads, "original") },
 	}
 	req := p.Open(item)
 	var change func()
@@ -257,7 +257,7 @@ func TestPreviewActionsAfterHostChangeNotice(t *testing.T) {
 		}
 	}
 	activate("Download original", func() {
-		item.Download = func(markdown.MediaRef) { downloads = append(downloads, "updated") }
+		item.OnDownload = func(markdown.MediaRef) { downloads = append(downloads, "updated") }
 		apply()
 	})
 	if len(downloads) != 1 || downloads[0] != "updated" {
@@ -273,7 +273,7 @@ func TestPreviewActionsAfterHostChangeNotice(t *testing.T) {
 		t.Fatal("queued close dismissed the new opening")
 	}
 	activate("Download original", func() {
-		item.Download = nil
+		item.OnDownload = nil
 		apply()
 	})
 	if len(downloads) != 1 {
@@ -288,14 +288,14 @@ func TestPreviewApplyWithdrawsAndRestoresControls(t *testing.T) {
 			bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 1024, 512)))
 			item := markdown.MediaItem{
 				Name: "Draft", Ref: markdown.MediaRef{Position: "figure"}, Picture: bitmap,
-				Download: func(markdown.MediaRef) { t.Fatal("withdrawn download was called") },
+				OnDownload: func(markdown.MediaRef) { t.Fatal("withdrawn download was called") },
 			}
 			req := p.Open(item)
 			tt := ui.NewTester(func(c *ui.Context) { markdown.ImagePreviewSurface(c, &p) }, 900, 850)
 			tt.SetLocale("en")
 			x, y := previewButtonCenter(t, tt, label)
 			tt.Press(x, y)
-			item.Picture, item.Download = nil, nil
+			item.Picture, item.OnDownload = nil, nil
 			if !p.Apply(req, item) {
 				t.Fatal("withdrawal was rejected")
 			}
@@ -307,7 +307,7 @@ func TestPreviewApplyWithdrawsAndRestoresControls(t *testing.T) {
 			}
 			item.Name, item.Picture = "Final", bitmap
 			var refs []markdown.MediaRef
-			item.Download = func(ref markdown.MediaRef) { refs = append(refs, ref) }
+			item.OnDownload = func(ref markdown.MediaRef) { refs = append(refs, ref) }
 			if !p.Apply(req, item) {
 				t.Fatal("restored content was rejected")
 			}

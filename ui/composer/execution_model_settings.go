@@ -125,7 +125,7 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 		ui.Column(c).FillWidth().MinWidth(0).Height(slider.ReasoningBarTotalHeight).Justify(ui.Center).Children(func() {
 			if renderer != nil {
 				c.Key("exec-custom-level")
-				renderer(c, lvlCtx)
+				renderer(lvlCtx)
 			} else {
 				renderDefaultExecutionLevel(c, levelSlot, lvlCtx, levelTitle, tok)
 			}
@@ -133,35 +133,37 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 	})
 }
 
-// CodexLevelRenderer renders the Codex 24-DIP capsule slider.ReasoningSlider
-// (with Ultra blue-violet glow and independent Fast/Ultrafast particle motion)
-// for models that opt into the Codex reasoning bar through
-// ExecutionModel.RenderLevel or ExecutionOptions.RenderLevel. It keeps a stable
-// local effort binding and model-scoped key so pointer capture survives rebuilds
-// during dragging.
-func CodexLevelRenderer(c *ui.Context, ctx ExecutionLevelContext) {
-	if len(ctx.Levels) == 0 {
-		renderExecutionEffortUnsupported(c, theme.TokensOf(c))
-		return
-	}
-	label := ctx.Label
-	if label == "" {
-		label = i18n.Text(c, "composerEffortLabel", nil)
-	}
-	slot := ui.Box(c).FillWidth().MinWidth(0)
-	slot.Children(func() {
-		selected := ui.Local(slot, "effort", func() string { return "" })
-		*selected = ctx.SelectedID
-		c.Key("exec-codex-reasoning-slider-" + keyPart(ctx.Model.ID))
-		slider.ReasoningSlider(c, selected, ctx.Levels, slider.ReasoningSliderOptions{
-			Label:        label,
-			Fast:         ctx.Fast,
-			Speed:        ctx.Speed,
-			Disabled:     ctx.Disabled,
-			ReduceMotion: ctx.ReduceMotion,
-			OnChange:     ctx.OnSelect,
+// CodexLevelRenderer returns an [ExecutionLevelRenderer] bound to c that
+// renders the Codex 24-DIP capsule slider.ReasoningSlider (with Ultra
+// blue-violet glow and independent Fast/Ultrafast particle motion) for models
+// that opt into the Codex reasoning bar through ExecutionModel.RenderLevel or
+// ExecutionOptions.RenderLevel. It keeps a stable local effort binding and
+// model-scoped key so pointer capture survives rebuilds during dragging.
+func CodexLevelRenderer(c *ui.Context) ExecutionLevelRenderer {
+	return func(ctx ExecutionLevelContext) {
+		if len(ctx.Levels) == 0 {
+			renderExecutionEffortUnsupported(c, theme.TokensOf(c))
+			return
+		}
+		label := ctx.Label
+		if label == "" {
+			label = i18n.Text(c, "composerEffortLabel", nil)
+		}
+		slot := ui.Box(c).FillWidth().MinWidth(0)
+		slot.Children(func() {
+			selected := ui.Local(slot, "effort", func() string { return "" })
+			*selected = ctx.SelectedID
+			c.Key("exec-codex-reasoning-slider-" + keyPart(ctx.Model.ID))
+			slider.ReasoningSlider(c, selected, ctx.Levels, slider.ReasoningSliderOptions{
+				Label:        label,
+				Fast:         ctx.Fast,
+				Speed:        ctx.Speed,
+				Disabled:     ctx.Disabled,
+				ReduceMotion: ctx.ReduceMotion,
+				OnChange:     ctx.OnSelect,
+			})
 		})
-	})
+	}
 }
 
 func renderDefaultExecutionLevel(c *ui.Context, slot ui.Element, ctx ExecutionLevelContext, label string, tok theme.Tokens) {

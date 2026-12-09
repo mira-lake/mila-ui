@@ -100,13 +100,13 @@ func renderToolbar(c *ui.Context, state *State, tok theme.Tokens, o Options, dir
 	bar.Children(func() {
 		ui.Row(c.Key("toolbar-slot")).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 			if o.Leading != nil {
-				o.Leading(c)
+				o.Leading()
 			} else {
 				renderEditControls(c, state, o, isRich, fmtVisible, false, restoreToggleFocus)
 			}
 			renderFrontmatterTrigger(c, state, o)
 			if o.LeadingActions != nil {
-				o.LeadingActions(c)
+				o.LeadingActions()
 			}
 		})
 
@@ -127,7 +127,7 @@ func renderToolbar(c *ui.Context, state *State, tok theme.Tokens, o Options, dir
 			}
 			if o.Actions != nil {
 				ui.Row(c.Key("toolbar-host-actions")).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
-					o.Actions(c)
+					o.Actions()
 				})
 			}
 			if o.OnSave != nil && !o.AutoSave && (!o.HideSaveWhenClean || dirty) {
@@ -157,7 +157,7 @@ func renderToolbar(c *ui.Context, state *State, tok theme.Tokens, o Options, dir
 
 			if o.TrailingActions != nil {
 				ui.Row(c.Key("toolbar-trailing-actions")).Shrink(0).Gap(theme.SpaceHairline).AlignItems(ui.Center).Children(func() {
-					o.TrailingActions(c)
+					o.TrailingActions()
 				})
 			}
 		})

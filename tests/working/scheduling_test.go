@@ -12,10 +12,10 @@ import (
 )
 
 func TestWorkingMotionStopsAndResumes(t *testing.T) {
-	for variant := working.WorkingCodex; variant <= working.WorkingParticleRing; variant++ {
+	for variant := working.ActivityCodex; variant <= working.ActivityParticleRing; variant++ {
 		t.Run(fmt.Sprintf("activity-%d", variant), func(t *testing.T) {
 			checkWorkingMotion(t, func(c *ui.Context) ui.Element {
-				return working.WorkingActivity(c, working.WorkingActivityOptions{Variant: variant, Active: true})
+				return working.WorkingActivity(c, working.ActivityOptions{Variant: variant, Active: true})
 			})
 		})
 	}
@@ -31,7 +31,7 @@ func TestWorkingMotionStopsAndResumes(t *testing.T) {
 	})
 	t.Run("bar", func(t *testing.T) {
 		checkWorkingMotion(t, func(c *ui.Context) ui.Element {
-			return working.WorkingBar(c, working.WorkingBarOptions{Visible: true, Status: "Working", AnimateActivity: true})
+			return working.WorkingBar(c, working.BarOptions{Visible: true, Status: "Working", AnimateActivity: true})
 		})
 	})
 }
@@ -105,7 +105,7 @@ func checkWorkingMotion(t *testing.T, draw func(*ui.Context) ui.Element) {
 func TestWorkingBarFaceStopsDuringCrossfade(t *testing.T) {
 	for _, reason := range []string{"ancestor", "returned element", "clipped", "transparent"} {
 		t.Run(reason, func(t *testing.T) {
-			o := working.WorkingBarOptions{Visible: true, Execution: working.ExecutionWorking, HideActivity: true}
+			o := working.BarOptions{Visible: true, Execution: working.ExecutionWorking, HideActivity: true}
 			var stop bool
 			paints := 0
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -151,7 +151,7 @@ func TestPaintWakeupsRespectWindowPace(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			motion.Adopt(c, motion.Policy{MaxFPS: fps})
 			ui.Box(c).Fill().Children(func() {
-				working.WorkingActivity(c, working.WorkingActivityOptions{Variant: working.WorkingClaude, Active: true})
+				working.WorkingActivity(c, working.ActivityOptions{Variant: working.ActivityClaude, Active: true})
 			}).DrawOver(func(p *ui.Painter, _ ui.Rect) {
 				paints++
 				p.After(time.Hour)

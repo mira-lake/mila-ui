@@ -129,10 +129,10 @@ func TestHoverTrailingPointerIsolationAccessoriesAndRTL(t *testing.T) {
 			HideHeader:        true,
 			FitContent:        true,
 			AllowExternalDrag: true,
-			Action:            func(filetree.FileTreeActionRequest) { structuralActions++ },
-			Activate:          func(filetree.Item, bool) { activations++ },
-			Open:              func(filetree.FileRef) { opens++ },
-			HoverTrailing: func(c *ui.Context, item filetree.Item) bool {
+			OnAction:          func(filetree.FileTreeActionRequest) { structuralActions++ },
+			OnActivate:        func(filetree.Item, bool) { activations++ },
+			OnOpen:            func(filetree.FileRef) { opens++ },
+			HoverTrailing: func(item filetree.Item) bool {
 				if s.IsDirectory(item) {
 					return false
 				}
@@ -146,7 +146,7 @@ func TestHoverTrailingPointerIsolationAccessoriesAndRTL(t *testing.T) {
 		}
 		if withPermanentTrailing {
 			opts.TrailingWidth = 52
-			opts.Trailing = func(c *ui.Context, item filetree.Item) {
+			opts.Trailing = func(item filetree.Item) {
 				ui.Text(c, "tag-"+item.ID).SingleLine()
 			}
 		}
@@ -330,12 +330,12 @@ func TestHoverTrailingKeyboardReachability(t *testing.T) {
 			Label:      "Files",
 			HideHeader: true,
 			FitContent: true,
-			Activate: func(_ filetree.Item, permanent bool) {
+			OnActivate: func(_ filetree.Item, permanent bool) {
 				if permanent {
 					permanentActivations++
 				}
 			},
-			HoverTrailing: func(c *ui.Context, item filetree.Item) bool {
+			HoverTrailing: func(item filetree.Item) bool {
 				button.IconButton(c, "Attach "+item.ID, icons.Plus(), button.Style{
 					Variant: button.Quiet, Size: button.Mini, ReduceMotion: true,
 				}).Size(22, 22).OnClick(func() {

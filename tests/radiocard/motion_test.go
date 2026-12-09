@@ -67,13 +67,13 @@ func saveRadioMotionFrame(t *testing.T, name string, img image.Image) {
 func TestRadioCardsSharedRingTravelInterruptionResizeAndRest(t *testing.T) {
 	selected := "a"
 	reduced, hidden := false, false
-	options := []radiocard.RadioCardOption{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}, {ID: "c", Label: "Gamma", Description: "A taller option with a useful explanation."}}
+	options := []radiocard.Option{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}, {ID: "c", Label: "Gamma", Description: "A taller option with a useful explanation."}}
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().Padding(16).Children(func() {
 			c.Key("cards")
 			ui.Column(c).FillWidth().Hidden(hidden).Children(func() {
-				radiocard.RadioCards(c, &selected, options, radiocard.RadioCardsOptions{Label: "Motion", ReduceMotion: reduced})
+				radiocard.RadioCards(c, &selected, options, radiocard.Options{Label: "Motion", ReduceMotion: reduced})
 			})
 		})
 	}, 720, 350)
@@ -176,7 +176,7 @@ func TestRadioCardsRingIsScopedPerNativeGroup(t *testing.T) {
 		ui.Column(c).Fill().Padding(16).Gap(24).Children(func() {
 			for i := range 2 {
 				c.Key(i)
-				radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{{ID: "a", Label: fmt.Sprintf("Alpha %d", i)}, {ID: "b", Label: fmt.Sprintf("Beta %d", i)}}, radiocard.RadioCardsOptions{Label: fmt.Sprintf("Group %d", i)})
+				radiocard.RadioCards(c, &selected, []radiocard.Option{{ID: "a", Label: fmt.Sprintf("Alpha %d", i)}, {ID: "b", Label: fmt.Sprintf("Beta %d", i)}}, radiocard.Options{Label: fmt.Sprintf("Group %d", i)})
 			}
 		})
 	}, 600, 350)
@@ -201,10 +201,10 @@ func TestRadioCardsListRingInterpolatesUnequalHeights(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().Padding(16).Children(func() {
-			radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{
+			radiocard.RadioCards(c, &selected, []radiocard.Option{
 				{ID: "a", Label: "Short"},
 				{ID: "b", Label: "Tall", Description: "First line\nSecond line\nThird line"},
-			}, radiocard.RadioCardsOptions{Label: "List", Layout: radiocard.RadioCardsList})
+			}, radiocard.Options{Label: "List", Layout: radiocard.List})
 		})
 	}, 450, 400)
 	a, b := radioMotionBounds(t, tt, "Short"), radioMotionBounds(t, tt, "Tall")
@@ -250,10 +250,10 @@ func TestRadioCardsSettledSelectionRingMatchesCardRadius(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().Padding(16).Children(func() {
 			c.Key("cards")
-			radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{
+			radiocard.RadioCards(c, &selected, []radiocard.Option{
 				{ID: "a", Label: "Alpha", Description: "First"},
 				{ID: "b", Label: "Beta", Description: "Second"},
-			}, radiocard.RadioCardsOptions{Label: "Radius check"})
+			}, radiocard.Options{Label: "Radius check"})
 		})
 	}, 480, 200)
 	if err := tt.Click("Beta"); err != nil {

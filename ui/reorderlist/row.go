@@ -358,7 +358,7 @@ func (b *rowBuilder) buildTrailing(c *ui.Context, item Item, inlineDesktop bool)
 		tr.Opacity(.62)
 	}
 	tr.Children(func() {
-		item.Trailing(c)
+		item.Trailing()
 	})
 }
 
@@ -372,7 +372,7 @@ func (b *rowBuilder) buildActions(c *ui.Context, item Item) {
 		act.Opacity(.58)
 	}
 	act.Children(func() {
-		item.Actions(c)
+		item.Actions()
 	})
 }
 
@@ -545,7 +545,7 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 			if hdr.headerActions != nil {
 				c.Key("header-actions")
 				ui.Row(c).Shrink(0).Gap(4).AlignItems(ui.Center).Children(func() {
-					hdr.headerActions(c)
+					hdr.headerActions()
 				})
 			}
 		})
@@ -586,7 +586,7 @@ func (b *rowBuilder) buildLeading(c *ui.Context, item Item) {
 	lead := ui.Row(c).Shrink(0).AlignItems(ui.Center)
 	lead.Children(func() {
 		if item.Leading != nil {
-			item.Leading(c)
+			item.Leading()
 			return
 		}
 		iconInk := b.tok.Text.Secondary
@@ -630,7 +630,7 @@ func (b *rowBuilder) buildCopy(c *ui.Context, item Item, allowTextSelect bool, s
 	copyCol := ui.Column(c).Grow(1).MinWidth(0).Gap(3)
 	copyCol.Children(func() {
 		if item.Body != nil {
-			item.Body(c)
+			item.Body()
 			return
 		}
 		c.Key("title")

@@ -208,6 +208,12 @@ func PresetsFor(mode AppearanceMode) []PresetInfo {
 	return out
 }
 
+// DefaultAccent returns the built-in preset's resolved primary accent.
+// Unknown modes and presets use the same fallbacks as NewAppearance.
+func DefaultAccent(mode AppearanceMode, preset PresetID, highContrast bool) ui.Color {
+	return resolveSpec(mode.normalized(), preset).primaryStates(highContrast).fill
+}
+
 func resolveSpec(mode AppearanceMode, id PresetID) *paletteSpec {
 	mode = mode.normalized()
 	if mode == AppearanceBlack {

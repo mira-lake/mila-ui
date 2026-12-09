@@ -26,7 +26,7 @@ func TestParticleRingLightIsContinuousAcrossATurn(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(true))
 				if sample.bar {
-					working.WorkingBar(c, working.WorkingBarOptions{Visible: true, Activity: working.WorkingParticleRing, Execution: working.ExecutionWorking, AnimateActivity: true})
+					working.WorkingBar(c, working.BarOptions{Visible: true, Activity: working.ActivityParticleRing, Execution: working.ExecutionWorking, AnimateActivity: true})
 				} else {
 					working.ParticleRing(c, working.ParticleRingOptions{Size: float32(sample.size), Phase: working.OrbWorking, Active: true})
 				}

@@ -505,3 +505,74 @@ func TestDarkDrawerInnerEdgeSeam(t *testing.T) {
 		})
 	}
 }
+
+func TestDrawerOptionReduceMotionAndMidFlightToggle(t *testing.T) {
+	open := false
+	reduce := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("drawer")
+		surface.Drawer(c, &open, surface.DrawerOptions{
+			Title:        "Settings",
+			ReduceMotion: reduce,
+		}, nil, nil, nil)
+	}, 1000, 700)
+
+	// Explicit ReduceMotion: true opens and closes immediately without system preference.
+	open = true
+	tt.Frame()
+	panel, ok := tt.AccessByRole(ui.RoleDialog, "Settings")
+	if !ok || panel.Bounds.X != 540 || tt.FramePending() {
+		t.Fatalf("explicit ReduceMotion open did not settle immediately: found=%v bounds=%+v pending=%v", ok, panel.Bounds, tt.FramePending())
+	}
+	open = false
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Settings"); ok || tt.FramePending() {
+		t.Fatalf("explicit ReduceMotion close did not settle immediately: present=%v pending=%v", ok, tt.FramePending())
+	}
+
+	// Default motion animates; enabling ReduceMotion mid-open settles immediately.
+	reduce = false
+	open = true
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+	midOpen, ok := tt.AccessByRole(ui.RoleDialog, "Settings")
+	if !ok || midOpen.Bounds.X <= 540 || midOpen.Bounds.X >= 1000 {
+		t.Fatalf("default motion did not show intermediate open frame: found=%v bounds=%+v", ok, midOpen.Bounds)
+	}
+	reduce = true
+	tt.Frame()
+	settledOpen, ok := tt.AccessByRole(ui.RoleDialog, "Settings")
+	if !ok || settledOpen.Bounds.X != 540 || tt.FramePending() {
+		t.Fatalf("toggling ReduceMotion mid-open did not converge immediately: found=%v bounds=%+v pending=%v", ok, settledOpen.Bounds, tt.FramePending())
+	}
+
+	// Default exit animates; enabling ReduceMotion mid-close settles immediately.
+	reduce = false
+	tt.Frame()
+	open = false
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Settings"); !ok {
+		t.Fatal("default exit disappeared without animating")
+	}
+	reduce = true
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Settings"); ok || tt.FramePending() {
+		t.Fatalf("toggling ReduceMotion mid-close did not converge immediately: present=%v pending=%v", ok, tt.FramePending())
+	}
+
+	// System reduced-motion preference also converges immediately when option is false.
+	reduce = false
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	open = true
+	tt.Frame()
+	sysOpen, ok := tt.AccessByRole(ui.RoleDialog, "Settings")
+	if !ok || sysOpen.Bounds.X != 540 || tt.FramePending() {
+		t.Fatalf("system reduced motion open did not settle immediately: found=%v bounds=%+v pending=%v", ok, sysOpen.Bounds, tt.FramePending())
+	}
+	open = false
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Settings"); ok || tt.FramePending() {
+		t.Fatalf("system reduced motion close did not settle immediately: present=%v pending=%v", ok, tt.FramePending())
+	}
+}

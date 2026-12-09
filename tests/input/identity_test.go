@@ -22,7 +22,7 @@ func TestInputReturnedEditorRetainsIdentityAcrossDecorations(t *testing.T) {
 			if decorated {
 				o.Icon, o.EndIcon = icons.Search(), icons.Mail()
 				o.Prefix, o.Suffix = "$", "USD"
-				o.Appearance = input.InputFilled
+				o.Appearance = input.Filled
 			}
 			editor := input.PasswordInput(c, &value, o).Bind(&handle).OnChange(func() { changes++ })
 			id = editor.ID()
@@ -78,7 +78,7 @@ func TestInputControlsSettleWithoutIdleViewRebuilds(t *testing.T) {
 		builds++
 		ui.Column(c).Width(300).Gap(8).Children(func() {
 			c.Key("action")
-			input.ActionInput(c, &value, input.ActionInputOptions{Input: input.Options{Label: "Query"}, Action: "Find", Submit: func(string) {}})
+			input.ActionInput(c, &value, input.ActionInputOptions{Input: input.Options{Label: "Query"}, Action: "Find", OnSubmit: func(string) {}})
 			c.Key("code")
 			input.CodeInput(c, code, input.CodeInputOptions{Label: "Code"})
 			c.Key("number")
@@ -104,7 +104,7 @@ func BenchmarkInputWarmFrame(b *testing.B) {
 					case "decorated":
 						input.Input(c, &value, input.Options{Label: "Amount", Prefix: "$", Suffix: "USD", Icon: icons.Search()})
 					case "action":
-						input.ActionInput(c, &value, input.ActionInputOptions{Input: input.Options{Label: "Query"}, Action: "Find", Submit: func(string) {}})
+						input.ActionInput(c, &value, input.ActionInputOptions{Input: input.Options{Label: "Query"}, Action: "Find", OnSubmit: func(string) {}})
 					case "code":
 						input.CodeInput(c, code, input.CodeInputOptions{Label: "Code", Uppercase: true})
 					case "decimal":

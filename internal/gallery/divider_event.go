@@ -62,7 +62,7 @@ func dividerEventOptions(c *ui.Context, d *dividerDemo, inset bool) divider.Opti
 		}
 	}
 	if inset {
-		o.Action = func() { dividerEventAction(c, d, true) }
+		o.Actions = func() { dividerEventAction(c, d, true) }
 	}
 	return o
 }

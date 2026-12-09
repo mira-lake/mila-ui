@@ -119,7 +119,7 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 		width := finitePositive(o.Width, defaultWidth)
 		maxH := finitePositive(o.MaxHeight, defaultMaxHeight)
 		hovercard.HoverCard(c, btn, hovercard.Options{
-			Placement: o.Placement.toHoverCard(),
+			Placement: toHoverCard(o.Placement),
 			Width:     width,
 			MaxHeight: maxH,
 			Scope:     o.Scope,
@@ -221,7 +221,7 @@ func renderClickPopover(
 	// HelpTip instances never collide even if they reference a shared pointer.
 	c.Key(popoverIdentityKey(anchor.ID()))
 	panel := surface.PopoverWith(c, anchor, openPtr, surface.PopoverOptions{
-		Placement: o.Placement.toPopover(),
+		Placement: o.Placement,
 		Width:     wantW,
 		MaxHeight: maxH,
 		NoPadding: true,

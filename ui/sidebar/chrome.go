@@ -37,9 +37,9 @@ type HeaderOptions struct {
 	// Label optionally names the header group for assistive technology.
 	Label string
 	// Leading renders optional reading-start content (such as a brand control).
-	Leading func(*ui.Context)
+	Leading func()
 	// Trailing renders optional reading-end action controls.
-	Trailing func(*ui.Context)
+	Trailing func()
 }
 
 // Header renders a fixed-height skyline-aligned sidebar top chrome row with an
@@ -72,7 +72,7 @@ func Header(c *ui.Context, o HeaderOptions) ui.Element {
 		if o.Leading != nil {
 			c.Key("leading")
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-				o.Leading(c)
+				o.Leading()
 			})
 		}
 
@@ -84,7 +84,7 @@ func Header(c *ui.Context, o HeaderOptions) ui.Element {
 		if o.Trailing != nil {
 			c.Key("trailing")
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
-				o.Trailing(c)
+				o.Trailing()
 			})
 		}
 	})
@@ -107,7 +107,7 @@ type FooterOptions struct {
 	// Label optionally names the footer container for assistive technology.
 	Label string
 	// Content renders children inside the vertically centered footer band.
-	Content func(*ui.Context)
+	Content func()
 }
 
 // Footer renders a theme-aware top divider above a fixed-height sidebar footer
@@ -142,7 +142,7 @@ func Footer(c *ui.Context, o FooterOptions) ui.Element {
 			Padding(0, padX).AlignItems(ui.Center)
 		if o.Content != nil {
 			band.Children(func() {
-				o.Content(c)
+				o.Content()
 			})
 		}
 	})

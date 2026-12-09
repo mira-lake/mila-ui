@@ -182,7 +182,7 @@ type FileViewOptions struct {
 	// OnCopyPath optionally observes clipboard writes from the path Copy menu.
 	OnCopyPath func(value string)
 	// RenderHTML optionally renders custom HTML preview content when PreviewMode is true.
-	RenderHTML func(c *ui.Context, doc FileDocument)
+	RenderHTML func(doc FileDocument)
 }
 
 // FileView renders a single promoted workspace file tab (Markdown with a single
@@ -191,7 +191,7 @@ type FileViewOptions struct {
 // detection with FilesPanel. Supply a retained, non-nil state per open file tab.
 func FileView(c *ui.Context, state *FileViewState, doc *FileDocument, o FileViewOptions) ui.Element {
 	if state == nil {
-		panic("threadpanel: a retained FileViewState is required")
+		panic("threadpanel: FileView requires a non-nil *FileViewState")
 	}
 	tok := theme.TokensOf(c)
 	reduced := motion.Reduced(c, o.ReduceMotion)
@@ -357,7 +357,7 @@ func renderFileViewMarkdown(
 			ReduceMotion:      reduced,
 			HideSaveWhenClean: true,
 			AutoSave:          autoSaveActive,
-			Leading: func(c *ui.Context) {
+			Leading: func() {
 				idRow := ui.Row(c.Key("file-view-md-leading")).Shrink(1).MinWidth(0).AlignItems(ui.Center).
 					Gap(theme.SpaceMicro).Tooltip(docPath)
 				idRow.Children(func() {
@@ -375,7 +375,7 @@ func renderFileViewMarkdown(
 				})
 				attachFileViewPathContextMenu(c, idRow, state, o.RootPath, docPath, o.OnCopyPath)
 			},
-			TrailingActions: func(c *ui.Context) {
+			TrailingActions: func() {
 				c.Key("file-view-md-options-divider")
 				divider.Divider(c, divider.Options{
 					Orientation: ui.Vertical,
@@ -622,7 +622,7 @@ func renderFileViewStandard(
 				})
 				imageviewer.Viewer(c.Key("img-viewer"), &state.ImageViewer, imageviewer.Options{ReduceMotion: reduced})
 			case showsPreview && kind == FileKindHTML:
-				o.RenderHTML(c, *doc)
+				o.RenderHTML(*doc)
 			case showCode:
 				renderFileViewCodeEditor(c, state, prefs, doc, o, kind, bodyH, readOnly, canSave, saveCode)
 			case kind == FileKindImage:
@@ -663,7 +663,7 @@ func renderFileViewCodeEditor(
 		Height:     bodyH,
 		Style:      o.CodeStyle,
 		ColorMode:  o.ColorMode,
-		Save:       saveCode,
+		OnSave:     saveCode,
 	})
 	if state.Code.Buffer != nil && (state.Code.Buffer != state.lastCodeBuf || state.Code.Buffer.Version() != state.lastCodeVer) {
 		state.lastCodeBuf = state.Code.Buffer

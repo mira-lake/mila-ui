@@ -20,7 +20,7 @@ func TestCreateDraftChecksCurrentDirectory(t *testing.T) {
 				}
 				var requests []filetree.FileTreeActionRequest
 				tt := ui.NewTester(func(c *ui.Context) {
-					filetree.FileTree(c, &s, filetree.Options{Action: func(q filetree.FileTreeActionRequest) {
+					filetree.FileTree(c, &s, filetree.Options{OnAction: func(q filetree.FileTreeActionRequest) {
 						requests = append(requests, q)
 					}})
 				}, 500, 400)
@@ -102,7 +102,7 @@ func TestToolbarClickCannotCrossSourceReplacement(t *testing.T) {
 			swap := false
 			var refreshed []filetree.FileRef
 			tt := ui.NewTester(func(c *ui.Context) {
-				filetree.FileTree(c, &s, filetree.Options{Refresh: func(r filetree.FileRef) { refreshed = append(refreshed, r) }})
+				filetree.FileTree(c, &s, filetree.Options{OnRefresh: func(r filetree.FileRef) { refreshed = append(refreshed, r) }})
 				if swap {
 					swap = false
 					s.Ref.Session = "second"
@@ -146,7 +146,7 @@ func TestRootEscapeOnlyCancelsItsOriginalDraft(t *testing.T) {
 			replace := false
 			var request filetree.FileTreeActionRequest
 			tt := ui.NewTester(func(c *ui.Context) {
-				filetree.FileTree(c, &s, filetree.Options{Action: func(q filetree.FileTreeActionRequest) { request = q }})
+				filetree.FileTree(c, &s, filetree.Options{OnAction: func(q filetree.FileTreeActionRequest) { request = q }})
 				if replace {
 					replace = false
 					if source == "replacement" {
@@ -184,9 +184,9 @@ func TestPendingTreeGestureChecksCurrentLayout(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					route.build(c, func() {
 						filetree.FileTree(c, &s, filetree.Options{
-							Height: 240,
-							Read:   func(filetree.FileTreeRead) { reads++ },
-							Action: func(filetree.FileTreeActionRequest) { actions++ },
+							Height:   240,
+							Read:     func(filetree.FileTreeRead) { reads++ },
+							OnAction: func(filetree.FileTreeActionRequest) { actions++ },
 						})
 					})
 				}, 500, 430)
@@ -248,7 +248,7 @@ func TestOutlineCommandsCheckCurrentLayout(t *testing.T) {
 						filetree.FileTree(c, &s, filetree.Options{
 							Height:      240,
 							OnSelection: func([]filetree.Item) { selections++ },
-							Open:        func(filetree.FileRef) { opens++ },
+							OnOpen:      func(filetree.FileRef) { opens++ },
 						})
 					})
 				}, 500, 430)
@@ -351,7 +351,7 @@ func TestNameValidationUsesCurrentTarget(t *testing.T) {
 		s := outlineTestTree()
 		replace := false
 		tt := ui.NewTester(func(c *ui.Context) {
-			filetree.FileTree(c, &s, filetree.Options{Action: func(filetree.FileTreeActionRequest) { t.Fatal("submitted invalid name") }})
+			filetree.FileTree(c, &s, filetree.Options{OnAction: func(filetree.FileTreeActionRequest) { t.Fatal("submitted invalid name") }})
 			if replace {
 				replace = false
 				s.Replace(s.Nodes[1:])
@@ -379,10 +379,10 @@ func TestHoverRestartsAfterHostPermissionReturns(t *testing.T) {
 	reads := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		filetree.FileTree(c, &s, filetree.Options{
-			Action:  func(filetree.FileTreeActionRequest) {},
-			Read:    func(filetree.FileTreeRead) { reads++ },
-			CanMove: func([]filetree.Item, filetree.Item) bool { return allowed },
-			Trailing: func(_ *ui.Context, item filetree.Item) {
+			OnAction: func(filetree.FileTreeActionRequest) {},
+			Read:     func(filetree.FileTreeRead) { reads++ },
+			CanMove:  func([]filetree.Item, filetree.Item) bool { return allowed },
+			Trailing: func(item filetree.Item) {
 				// The host can revoke a move after the hovered directory has been built.
 				switch item.ID {
 				case "docs":

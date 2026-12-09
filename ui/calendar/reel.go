@@ -131,6 +131,7 @@ func (s *DateReelState) Draft() time.Time {
 // column, clicking visible entries, scrolling the wheel, typing digits/letters,
 // or choosing a quick-pick preset modifies only s.Draft(); *value is written
 // and OnConfirm is called only when Confirm is explicitly activated.
+// A nil state uses element-local fallback state scoped to the mounted wheel card.
 func DateReel(c *ui.Context, s *DateReelState, value *time.Time, o DateReelOptions) ui.Element {
 	return dateReelCard(c, s, value, o, 0, nil)
 }

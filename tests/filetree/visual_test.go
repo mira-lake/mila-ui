@@ -51,7 +51,7 @@ func TestFileTreeToolbarAndDecorationAlignment(t *testing.T) {
 					{ID: "directory", Name: "directory", Path: "/directory", Directory: true, Loaded: true, ContainsChanges: true},
 				}}
 				tt := ui.NewTester(func(c *ui.Context) {
-					filetree.FileTree(c, &s, filetree.Options{Label: "A long project name", Height: 400, Density: density, Action: func(filetree.FileTreeActionRequest) {}, Refresh: func(filetree.FileRef) {}})
+					filetree.FileTree(c, &s, filetree.Options{Label: "A long project name", Height: 400, Density: density, OnAction: func(filetree.FileTreeActionRequest) {}, OnRefresh: func(filetree.FileRef) {}})
 				}, width, 440)
 				find := func(label string) ui.Rect {
 					t.Helper()
@@ -152,7 +152,7 @@ func TestFileTreeVisualStates(t *testing.T) {
 			for _, state := range []string{"selected", "inactive", "menu", "search", "rename", "loading", "comfortable"} {
 				t.Run(fmt.Sprintf("%s/%d/%t", state, width, dark), func(t *testing.T) {
 					s := outlineTestTree()
-					o := filetree.Options{Label: "A project with a long name", Height: 400, Multiple: true, Action: func(filetree.FileTreeActionRequest) {}, Refresh: func(filetree.FileRef) {}}
+					o := filetree.Options{Label: "A project with a long name", Height: 400, Multiple: true, OnAction: func(filetree.FileTreeActionRequest) {}, OnRefresh: func(filetree.FileRef) {}}
 					s.Nodes[0].Children[0].Modified = true
 					s.Nodes[0].Children[0].Status, s.Nodes[0].Children[0].StatusLabel = "M", "changed"
 					s.Nodes[0].Children[0].StatusTone = filetree.FileTreeStatusWarning

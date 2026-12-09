@@ -28,14 +28,14 @@ Grouped dropdown menus, right-click context menus, object-scoped action menus wi
 - Key every menu trigger, row, and context menu call with `c.Key(...)`; give every `MenuGroup` and `Entry` / `ActionItem` a unique, stable `ID`.
 - Retain `*bool` open pointers (`DropdownMenu`, `ContextMenu`), `*bool` checked pointers (`Entry.Checked`), and one `menu.ActionMenuState` per object/window (`ActionMenuState.ArmedID`, `ActionMenuState.DispatchedID` reset per opening).
 - No public `Close()` method exists on `ui/menu`; dismissal and focus return to the trigger run automatically on Escape, outside click, or activation.
-- Host owns business execution (`Options.OnAction`, `ActionItem.Invoke`, `MenuGroup.OnAction`), availability (`Disabled`, `Outcome`), and real scoped shortcut handlers (`c.OnShortcut`).
+- Host owns business execution (`Options.OnAction`, `ActionItem.OnInvoke`, `MenuGroup.OnAction`), availability (`Disabled`, `Outcome`), and real scoped shortcut handlers (`c.OnShortcut`).
 
 ## Key Contracts & Pitfalls
 
 - `Entry.Checked` toggles the caller-owned `*bool` before invoking `OnAction(id)` — never toggle it a second time inside `OnAction`; non-default `MenuControl` entries keep the menu open automatically so multiple toggles can be adjusted in one pass.
 - `Entry.Selected` renders a read-only radio mark without auto-toggling; `Entry.Children` opens a native submenu without invoking parent `OnAction`.
 - `MenuShortcut` only renders the hint and attaches native accessibility metadata; the host must still register the real `c.OnShortcut` handler in the active focus scope.
-- In `ActionMenu`, setting a positive `ActionItem.HoldDuration` overrides `ConfirmLabel`; short clicks keep the menu open without firing `Invoke`, and switching openings clears armed/dispatched guards.
+- In `ActionMenu`, setting a positive `ActionItem.HoldDuration` overrides `ConfirmLabel`; short clicks keep the menu open without firing `OnInvoke`, and switching openings clears armed/dispatched guards.
 - Setting `Entry.SearchPlaceholder` mounts a live case-insensitive filter input at the top of that submenu; `Escape` clears the search query before closing the submenu.
 - `TrailingIconMode` controls decorative trailing source/vendor icons across `Options`, `ActionMenuOptions`, and `ContextMenuOptions`: `TrailingIconWatermark` (default) paints a quiet hairline watermark at rest that brightens on hover/focus, `TrailingIconHoverOnly` reveals only on hover/focus, and `TrailingIconOff` omits them; `ContextMenuOptions.Disabled` suppresses the context menu without disabling left-click or keyboard focus on the target element.
 

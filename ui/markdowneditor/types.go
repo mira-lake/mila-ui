@@ -98,16 +98,16 @@ type Options struct {
 	// the 36-DIP header row (such as a file icon, name, directory, and dirty dot).
 	// When set, Undo, Redo, and the Format toggle move into the trailing group
 	// before Actions, Save, and the mode switch.
-	Leading func(*ui.Context)
+	Leading func()
 	// LeadingActions renders optional compact controls immediately after Leading
 	// and the YAML frontmatter trigger button.
-	LeadingActions func(*ui.Context)
+	LeadingActions func()
 	// Actions renders optional host-supplied trailing toolbar controls before
 	// the Save button and mode switch.
-	Actions func(*ui.Context)
+	Actions func()
 	// TrailingActions renders optional host-supplied controls at the far trailing
 	// end of the header row after the mode switch.
-	TrailingActions func(*ui.Context)
+	TrailingActions func()
 	// CompactModeToggle forces the single-icon Rich/Source mode toggle in place
 	// of the segmented switch. When Leading is set and the measured header width
 	// is narrower than 420 DIPs, the mode toggle compacts automatically.

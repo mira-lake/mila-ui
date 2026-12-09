@@ -112,7 +112,7 @@ func (d *tabDragState) pointerX(list, viewport ui.Element) (float32, bool) {
 	return x, false
 }
 
-func resolvePostCommitDrag(d *tabDragState, items []TabItem, rtl, reduced bool) {
+func resolvePostCommitDrag(d *tabDragState, items []Item, rtl, reduced bool) {
 	d.skipNeighborPose = false
 	if d.awaitCommitID == "" {
 		return
@@ -131,7 +131,7 @@ func stepTabDrag(
 	local *tabsLocal,
 	list, viewport ui.Element,
 	elements, shells []ui.Element,
-	items []TabItem,
+	items []Item,
 	selectedID string,
 	o Options,
 	canReorder, rtl, reduced bool,
@@ -244,13 +244,13 @@ func stepTabDrag(
 	return activeIdx, targetIdx
 }
 
-func validTabDrag(slots []tabSlot, items []TabItem, from int) bool {
-	return !items[from].Disabled && slices.EqualFunc(slots, items, func(slot tabSlot, item TabItem) bool {
+func validTabDrag(slots []tabSlot, items []Item, from int) bool {
+	return !items[from].Disabled && slices.EqualFunc(slots, items, func(slot tabSlot, item Item) bool {
 		return slot.id == item.ID
 	})
 }
 
-func (d *tabDragState) trackPress(list ui.Element, elements []ui.Element, items []TabItem, from int, dx float32, held bool) {
+func (d *tabDragState) trackPress(list ui.Element, elements []ui.Element, items []Item, from int, dx float32, held bool) {
 	if d.canceled {
 		return
 	}
@@ -299,7 +299,7 @@ func applyTabPoses(
 	c *ui.Context,
 	list ui.Element,
 	elements, shells []ui.Element,
-	items []TabItem,
+	items []Item,
 	d *tabDragState,
 	activeIdx, targetIdx int,
 	slots []tabSlot,
@@ -313,7 +313,7 @@ func applyTabPoses(
 		}
 		dragOffsetX := visX - slots[activeIdx].x
 		liftY := float32(0)
-		if o.Variant == TabsDeck {
+		if o.Variant == Deck {
 			liftY = -1.5
 		}
 		shells[activeIdx].Translate(dragOffsetX, liftY).ZIndex(10)
@@ -344,7 +344,7 @@ func applyTabPoses(
 		landY := slots[activeIdx].y
 		landW := slots[activeIdx].w
 		landH := slots[activeIdx].h
-		isDeck := o.Variant == TabsDeck
+		isDeck := o.Variant == Deck
 		fill, rim := tok.Surface.Inset, tok.Border.Subtle
 		radius := tok.Radius.Control
 		list.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -458,7 +458,7 @@ func autoScrollStripOnDrag(c *ui.Context, strip *ui.ScrollState, viewport ui.Ele
 	c.After(16 * time.Millisecond)
 }
 
-func tabIndexByID(items []TabItem, id string) int {
+func tabIndexByID(items []Item, id string) int {
 	for i := range items {
 		if items[i].ID == id {
 			return i

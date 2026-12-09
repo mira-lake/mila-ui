@@ -30,7 +30,7 @@ func TestFloatingUnderlinedFocusUsesActionInkAndFocusEdge(t *testing.T) {
 						ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
 							input.FloatInput(c, &value, input.FloatOptions{
 								Label: label, Icon: icons.Folder(), Style: input.FloatInside,
-								Appearance: input.InputUnderlined, ReduceMotion: true,
+								Appearance: input.Underlined, ReduceMotion: true,
 							})
 						})
 					}, 290, 110)

@@ -17,12 +17,12 @@ func TestWorkingActivityEquivalentPhases(t *testing.T) {
 	date := js.Global().Get("Date")
 	prototype := date.Get("prototype")
 	getTime := prototype.Get("getTime")
-	start := func(t *testing.T, at time.Time, variant working.WorkingActivityVariant) *ui.Tester {
+	start := func(t *testing.T, at time.Time, variant working.ActivityVariant) *ui.Tester {
 		t.Helper()
 		prototype.Set("getTime", getTime.Call("bind", date.New(at.UnixMilli())))
 		defer prototype.Set("getTime", getTime)
 		tt := ui.NewTester(func(c *ui.Context) {
-			working.WorkingActivity(c, working.WorkingActivityOptions{Variant: variant, Active: true})
+			working.WorkingActivity(c, working.ActivityOptions{Variant: variant, Active: true})
 		}, 28, 28)
 		if !tt.Now().Equal(at) {
 			t.Fatalf("painter clock started at %v, want %v", tt.Now(), at)
@@ -30,7 +30,7 @@ func TestWorkingActivityEquivalentPhases(t *testing.T) {
 		return tt
 	}
 	// 48 seconds is a whole number of cycles for every wall-clock marker.
-	for variant := working.WorkingCodex; variant <= working.WorkingRaster; variant++ {
+	for variant := working.ActivityCodex; variant <= working.ActivityRaster; variant++ {
 		t.Run(fmt.Sprint(variant), func(t *testing.T) {
 			before := start(t, time.Unix(-1, 0), variant)
 			after := start(t, time.Unix(47, 0), variant)

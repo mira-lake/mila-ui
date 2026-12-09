@@ -416,7 +416,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		}
 		editor = input.ActionInput(c.Key("instruction"), &s.Instruction, input.ActionInputOptions{
 			Input:  input.Options{Label: label(o.Labels.Instruction, "Instruction"), Placeholder: label(o.Labels.Placeholder, "Placeholder")},
-			Action: label(o.Labels.Submit, "Submit"), Icon: icons.ArrowUp(), IconOnly: true, Submit: submit,
+			Action: label(o.Labels.Submit, "Submit"), Icon: icons.ArrowUp(), IconOnly: true, OnSubmit: submit,
 		})
 		if s.focusBar {
 			editor.Focus()

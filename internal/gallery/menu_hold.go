@@ -49,9 +49,9 @@ func renderHoldMenu(c *ui.Context, d *holdMenuDemo) {
 					}
 				}
 				menu.ActionMenu(c, &d.Rows[i], menu.ActionMenuOptions{ObjectID: id, Title: name, TriggerLabel: galleryText(language, "menuContextSessionActions", map[string]any{"name": name}), Actions: []menu.ActionItem{
-					{ID: "rename", Label: menuCopy(language, "Rename"), Invoke: invoke(menuCopy(language, "Rename"))},
-					{ID: "pin", Label: menuCopy(language, "Pin"), Invoke: invoke(menuCopy(language, "Pin"))},
-					{ID: "delete", Label: menuCopy(language, "HoldDelete"), Danger: true, Section: 2, Disabled: d.Disabled, HoldDuration: 600 * time.Millisecond, Invoke: invoke(menuCopy(language, "Delete"))},
+					{ID: "rename", Label: menuCopy(language, "Rename"), OnInvoke: invoke(menuCopy(language, "Rename"))},
+					{ID: "pin", Label: menuCopy(language, "Pin"), OnInvoke: invoke(menuCopy(language, "Pin"))},
+					{ID: "delete", Label: menuCopy(language, "HoldDelete"), Danger: true, Section: 2, Disabled: d.Disabled, HoldDuration: 600 * time.Millisecond, OnInvoke: invoke(menuCopy(language, "Delete"))},
 				}}, row)
 			})
 		}
@@ -107,11 +107,11 @@ c.Key(object.ID)
 menu.ActionMenu(c, model.Menus[object.ID], menu.ActionMenuOptions{
     ObjectID: object.ID, Title: object.Title, TriggerLabel: object.ActionsLabel,
     Actions: []menu.ActionItem{
-        {ID: "rename", Label: %q, Invoke: requestRename},
-        {ID: "pin", Label: %q, Invoke: requestPin},
+        {ID: "rename", Label: %q, OnInvoke: requestRename},
+        {ID: "pin", Label: %q, OnInvoke: requestPin},
         {ID: "delete", Label: %q, Danger: true, Section: 2,
             Disabled: %t, HoldDuration: 600 * time.Millisecond,
-            Invoke: requestDelete}, // Original object ID, confirmation intent only.
+            OnInvoke: requestDelete}, // Original object ID, confirmation intent only.
     },
 }, row)`, menuCopy(language, "Rename"), menuCopy(language, "Pin"), menuCopy(language, "HoldDelete"), d.Disabled)
 	})

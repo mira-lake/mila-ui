@@ -128,7 +128,7 @@ semantics:
   and clipped containers without top padding.
 
 `FloatOptions` supports `Style`, `Icon`, `EndIcon`, `Size`, `Appearance`
-(`InputOutlined`, `InputFilled`, `InputUnderlined`), `BorderColor`, `Disabled`,
+(`Outlined`, `Filled`, `Underlined`), `BorderColor`, `Disabled`,
 `ReadOnly`, `Invalid`, `Error`, `Help`, `Password`, `Reveal`, `MaxLength`, and
 `ReduceMotion`. Long labels truncate on a single line with an ellipsis,
 preserving leading icon and trailing button clearance in both LTR and RTL
@@ -193,11 +193,11 @@ input.ActionInput(c, &query, input.ActionInputOptions{
     Input: input.Options{Label: "Search", Prefix: "https://"},
     Action: "Search", Icon: icons.Search(), IconOnly: true,
     Variant: button.Primary, Progress: true, Busy: working,
-    Submit: startSearch, // func(string), owns the submitted snapshot and work
+    OnSubmit: startSearch, // func(string), owns the submitted snapshot and work
 })
 ```
 
-Enter and the attached shared button call the same explicit `Submit(string)`.
+Enter and the attached shared button call the same explicit `OnSubmit(string)`.
 Confirming an IME composition with Enter does not submit the action.
 A read-only draft can still be submitted through either route.
 A nil callback disables the button. Busy blocks repeat activation while preserving

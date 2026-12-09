@@ -106,11 +106,12 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 	valueText := accessiblePoolValue(c, pool, primaryVal, primaryTier, secondaryVal, secondaryTier)
 	interactive := o.Interactive || o.OnClick != nil
 
+	poolDisabled := pool.Disabled || o.Disabled
 	var root ui.Element
 	if interactive {
 		// An interactive pool makes the entire custom-painted circle the hit target.
 		root = ui.ButtonBase(c).Size(size, size).Shrink(0).Center().Radius(size / 2).
-			Label(label).Value(valueText).Disabled(pool.Disabled)
+			Label(label).Value(valueText).Disabled(poolDisabled)
 		if !root.IsDisabled() {
 			root.Cursor(ui.CursorPointer)
 		}
@@ -119,7 +120,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 		}
 	} else {
 		root = ui.Box(c).Size(size, size).Shrink(0).Center().Radius(size / 2).
-			Label(label).Value(valueText)
+			Label(label).Value(valueText).Disabled(poolDisabled)
 		if primaryTier != healthUnknown {
 			root.Role(ui.RoleMeter).Range(0, 100, primaryVal)
 		} else {
@@ -129,9 +130,9 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 
 	anim := ui.Local(root, "quotapool-anim", func() indicatorAnimState { return indicatorAnimState{} })
 	reduced := motion.Reduced(c, o.ReduceMotion)
-	disabled := pool.Disabled || root.IsDisabled()
+	disabled := poolDisabled || root.IsDisabled()
 	var owner *motionOwner
-	if !reduced && !pool.Disabled {
+	if !reduced && !poolDisabled {
 		owner = bindMotionOwner(c, root)
 		disabled = disabled || owner.disabled
 	}

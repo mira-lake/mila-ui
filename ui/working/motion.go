@@ -18,7 +18,7 @@ const (
 type workingAfterglow = workingcore.WorkingAfterglow
 
 func workingWindowMotion(c *ui.Context, reduced bool) bool {
-	return !reduced && !motion.Reduced(c, false) && c.WindowActive()
+	return !motion.Reduced(c, reduced) && c.WindowActive()
 }
 
 // Check the completed tree during paint. A caller can disable the returned

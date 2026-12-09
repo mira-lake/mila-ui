@@ -212,10 +212,10 @@ func TestCompanionPrefsOnPrefsChangeDeliversClonedSnapshots(t *testing.T) {
 	var state threadpanel.CompanionState
 	var prefs threadpanel.CompanionPrefs
 	envOpen, collabOpen := false, false
-	cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
 	var history []threadpanel.CompanionPrefs
 
 	tt := ui.NewTesterWith(func(c *ui.Context) {
+		cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		ui.Box(c.Key("host")).Fill().Children(func() {
 			c.Key("comp")

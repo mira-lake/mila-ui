@@ -38,10 +38,12 @@ type TreeSelectNode struct {
 // popup. MissingLabels supplies names for IDs temporarily absent from the tree data.
 // OnChange reports changed values from confirmation or explicit clear only.
 // Disabled, Loading and Error prevent confirmation without discarding the value.
+// ReduceMotion disables loading indicator motion in addition to system settings.
 type TreeSelectOptions struct {
 	OnChange                              func()
 	Label, Placeholder                    string
 	Clearable, Disabled, Invalid, Loading bool
+	ReduceMotion                          bool
 	Error                                 string
 	MissingLabels                         map[string]string
 }
@@ -110,13 +112,16 @@ func (s *TreeSelectState) retire(pool *handlepool.Pool) {
 // Space or a selectable row confirms. Disclosure arrows never confirm. Escape,
 // Tab away and outside presses dismiss without changing the value.
 func TreeSelect(c *ui.Context, selected *string, state *TreeSelectState, nodes []TreeSelectNode, o TreeSelectOptions) ui.Element {
+	if state == nil {
+		panic("picker: TreeSelect requires a non-nil *TreeSelectState")
+	}
 	return treeSelect(c, selected, nil, state, nodes, o, false)
 }
 
 func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *TreeSelectState, nodes []TreeSelectNode, o TreeSelectOptions, cascade bool) ui.Element {
 	options := SelectOptions{OnChange: o.OnChange, Label: o.Label, Placeholder: o.Placeholder,
 		Clearable: o.Clearable, Disabled: o.Disabled, Invalid: o.Invalid, Loading: o.Loading,
-		Error: o.Error, MissingLabels: o.MissingLabels}
+		ReduceMotion: o.ReduceMotion, Error: o.Error, MissingLabels: o.MissingLabels}
 	frame := selectFrame(c, options)
 	pool := handlepool.For(c)
 	mount.Bind(c, frame, "tree-owner", state, func(s *TreeSelectState) { s.retire(pool) })

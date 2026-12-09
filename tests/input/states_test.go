@@ -65,7 +65,7 @@ func inputContainsColor(img *image.RGBA, r ui.Rect, c ui.Color) bool {
 func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
-			for _, face := range []input.InputAppearance{input.InputOutlined, input.InputFilled, input.InputUnderlined} {
+			for _, face := range []input.Appearance{input.Outlined, input.Filled, input.Underlined} {
 				t.Run(fmt.Sprintf("%s/highContrast=%t/face=%d", mode, highContrast, face), func(t *testing.T) {
 					a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
 					tok := a.Tokens()
@@ -80,7 +80,7 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 					r := info.Bounds
 					x, y := int(r.X+r.W/2), int(r.Y)-1
 					backdrop := tok.Surface.Inset
-					if face == input.InputFilled {
+					if face == input.Filled {
 						switch mode {
 						case theme.AppearanceBlack:
 							backdrop = tok.Surface.Canvas.Mix(tok.Text.Primary, .085)
@@ -90,7 +90,7 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 							backdrop = tok.Surface.Base.Mix(tok.Text.Primary, .06)
 						}
 					}
-					if face == input.InputUnderlined {
+					if face == input.Underlined {
 						y = int(r.Y + r.H + .5)
 						backdrop = tok.Surface.Canvas
 					}
@@ -108,10 +108,10 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 						}
 					}
 					activeBoundary := tok.Border.Control
-					if face == input.InputFilled {
+					if face == input.Filled {
 						activeBoundary = tok.Border.Strong
 					}
-					if face == input.InputFilled && !highContrast {
+					if face == input.Filled && !highContrast {
 						checkBoundary(backdrop)
 					} else {
 						checkBoundary(activeBoundary)
@@ -126,7 +126,7 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 					if !tt.Focused("Draft") {
 						t.Fatal("native input did not take keyboard focus")
 					}
-					if face == input.InputUnderlined {
+					if face == input.Underlined {
 						topArea := ui.Rect{X: float32(x), Y: r.Y - 9, W: 1, H: 8}
 						if inputContainsColor(tt.Image(), topArea, tok.Focus.Ring) {
 							t.Fatalf("underlined input must not draw outer focus ring above %v", r)

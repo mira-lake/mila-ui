@@ -68,7 +68,7 @@ type floatTrailingLayout struct {
 	totalEndInset float32
 }
 
-func computeFloatTrailingLayout(size button.Size, hasEndIcon, hasReveal bool) floatTrailingLayout {
+func computeFloatTrailingLayout(size theme.ControlSize, hasEndIcon, hasReveal bool) floatTrailingLayout {
 	revealSide := size.Height() - 8
 	switch {
 	case hasEndIcon && hasReveal:
@@ -108,16 +108,16 @@ func computeFloatTrailingLayout(size button.Size, hasEndIcon, hasReveal bool) fl
 	}
 }
 
-func floatInsideMetrics(size button.Size) floatMetrics {
+func floatInsideMetrics(size theme.ControlSize) floatMetrics {
 	switch size {
-	case button.Small:
+	case theme.ControlSmall:
 		return floatMetrics{
 			height:       46,
 			editorPadTop: 18,
 			editorPadBot: 4,
 			labelOffsetY: -10.5,
 		}
-	case button.Large:
+	case theme.ControlLarge:
 		return floatMetrics{
 			height:       58,
 			editorPadTop: 22,
@@ -134,13 +134,13 @@ func floatInsideMetrics(size button.Size) floatMetrics {
 	}
 }
 
-func floatNotchOffsetY(size button.Size, appearance InputAppearance) float32 {
+func floatNotchOffsetY(size theme.ControlSize, appearance Appearance) float32 {
 	ph := size.Height()
-	if appearance == InputUnderlined {
+	if appearance == Underlined {
 		ph -= theme.BorderWidthBase
 	}
 	targetY := theme.BorderWidthBase * 0.5
-	if size == button.Small {
+	if size == theme.ControlSmall {
 		targetY = floatNotchSmallCenterY
 	}
 	return targetY - ph*0.5
@@ -167,8 +167,8 @@ type FloatOptions struct {
 	Error       string
 	Icon        *ui.SVG
 	EndIcon     *ui.SVG
-	Size        button.Size
-	Appearance  InputAppearance
+	Size        theme.ControlSize
+	Appearance  Appearance
 	Style       FloatStyle
 	// BorderColor customizes the enabled resting edge. Invalid and disabled states take priority.
 	BorderColor *ui.Color
@@ -232,7 +232,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 		labelHandle := handlepool.Local(c, frame, floatLabelHandleKey{})
 		focusWithin := !disabled && frame.FocusWithin()
 		filledQuiet := false
-		borderless := o.Appearance == InputBorderless
+		borderless := o.Appearance == Borderless
 		if borderless {
 			frameRadius = 0
 			borderV = 0
@@ -242,14 +242,14 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 				frame.Padding(0)
 			}
 		} else if notched {
-			if o.Appearance == InputUnderlined {
+			if o.Appearance == Underlined {
 				frameRadius = 0
 				borderV = theme.BorderWidthBase
 				borderH = 0
 				frame.Background(ui.Transparent).Radius(0).BorderWidth(0, 0, theme.BorderWidthBase, 0)
 			} else {
 				frame.BorderWidth(0).Padding(theme.BorderWidthBase).Radius(frameRadius)
-				if o.Appearance == InputFilled {
+				if o.Appearance == Filled {
 					frame.Background(filledInputSurface(tok))
 					edge, filledQuiet = resolveFilledBorder(tok, edge, invalid, focusWithin, o.BorderColor != nil, o.ReadOnly)
 				} else {
@@ -259,10 +259,10 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 		} else {
 			tok.ApplyControl(frame).Radius(frameRadius)
 			switch o.Appearance {
-			case InputFilled:
+			case Filled:
 				frame.Background(filledInputSurface(tok))
 				edge, filledQuiet = resolveFilledBorder(tok, edge, invalid, focusWithin, o.BorderColor != nil, o.ReadOnly)
-			case InputUnderlined:
+			case Underlined:
 				frameRadius = 0
 				borderV = theme.BorderWidthBase
 				borderH = 0
@@ -272,7 +272,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 		if o.ReadOnly && !borderless {
 			filledQuiet = false
 			edge = tok.Disabled.Border
-			if o.Appearance != InputUnderlined {
+			if o.Appearance != Underlined {
 				frame.Background(tok.Disabled.Surface)
 			} else {
 				frame.Background(ui.Transparent)
@@ -288,11 +288,11 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			ink, hint, edge = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Border
 			iconRest = tok.Disabled.Icon
 			filledQuiet = false
-			if o.Appearance != InputUnderlined && !borderless {
+			if o.Appearance != Underlined && !borderless {
 				frame.Background(tok.Disabled.Surface)
 			}
 		}
-		if !borderless && (!notched || o.Appearance == InputUnderlined) {
+		if !borderless && (!notched || o.Appearance == Underlined) {
 			frame.BorderColor(edge)
 		}
 
@@ -422,7 +422,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 					leadingIcon.TextColor(blendFloatColor(iconRest, activeIcon, focusProgress))
 				}
 
-				if o.Appearance == InputUnderlined && !disabled && !invalid && focusProgress > 0 {
+				if o.Appearance == Underlined && !disabled && !invalid && focusProgress > 0 {
 					frame.BorderColor(blendFloatColor(edge, tok.Focus.Ring, focusProgress))
 				}
 			})
@@ -506,7 +506,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			disabledWatch.Sample(c, &mount.lateDisabled)
 			if drawFilledRule {
 				drawFilledBottomRule(p, r, filledRuleColor, frameRadius)
-			} else if notched && o.Appearance != InputUnderlined && !borderless && edge.A > 0 {
+			} else if notched && o.Appearance != Underlined && !borderless && edge.A > 0 {
 				paintFloatNotchedBorder(c, p, r, edge, notchSpec, &mount.notchPath)
 			}
 		})
@@ -515,7 +515,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			frame.ZIndex(1)
 		}
 		if focusWithin && !borderless {
-			if o.Appearance == InputUnderlined {
+			if o.Appearance == Underlined {
 				paintUnderlinedFocus(frame, tok, invalid)
 			} else if notched {
 				focusStyle := resolveFloatFocusStyle(tok, invalid)

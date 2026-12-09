@@ -95,7 +95,7 @@ type MarkdownReaderOptions struct {
 	ReduceMotion bool
 	// Find enables literal visible-text search when FindAvailable reports true.
 	Find    bool
-	Actions func(*ui.Context)
+	Actions func()
 }
 
 type markdownStyleKey struct {
@@ -440,7 +440,7 @@ func markdownReaderHeader(c *ui.Context, s *State, source string, o MarkdownRead
 			ui.Spacer(c)
 		}
 		if o.Actions != nil {
-			ui.Row(c.Key("host")).Gap(4).Children(func() { o.Actions(c) })
+			ui.Row(c.Key("host")).Gap(4).Children(func() { o.Actions() })
 		}
 		if enabledFind {
 			codechrome.QuietTool(c.Key("md-find-btn-"+s.stateID()), i18n.Text(c, "markdownFind", nil), icons.Search()).Checked(s.find.session != nil).OnClick(func() {

@@ -88,8 +88,8 @@ skeleton.Group(c, "Loading report", func() {
 		"particle-ring": `working.ParticleRing(c, working.ParticleRingOptions{Size: 144, Phase: working.OrbThinking, Active: visible && !paused, ReduceMotion: reducedMotion})`,
 		"particle-orb":  `working.ParticleOrb(c, working.ParticleOrbOptions{Size: 144, Phase: working.OrbThinking, Active: visible && !paused, ReduceMotion: reducedMotion})`,
 		"descriptions":  `descriptions.Descriptions(c, descriptions.Options{Items: []descriptions.DescriptionItem{{ID: "model", Label: "Model", Value: "Sol"}}})`,
-		"working-bar":   `if hasObservation { working.WorkingBar(c, working.WorkingBarOptions{Visible: true, Status: status, Activity: working.WorkingCodex, AnimateActivity: connected && active && working}) }`,
-		"working-state": `working.WorkingBar(c, working.WorkingBarOptions{Visible: true, Execution: working.ExecutionWaiting, AnimateActivity: true})`,
+		"working-bar":   `if hasObservation { working.WorkingBar(c, working.BarOptions{Visible: true, Status: status, Activity: working.ActivityCodex, AnimateActivity: connected && active && working}) }`,
+		"working-state": `working.WorkingBar(c, working.BarOptions{Visible: true, Execution: working.ExecutionWaiting, AnimateActivity: true})`,
 		"session-status": `status.SessionProgramTag(c, program, unread)
 status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone, Unread: unread, QueuePaused: queuePaused, ReservePauseSlot: true})`,
 		"session-runtime-badges": `status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: branch})
@@ -139,7 +139,7 @@ tone := meter.ContextPercentColor(c, snapshot)`,
 		"segmented":       `segmented.Segmented(c, &model.Selected, options, segmented.Options{Label: "View"})`,
 		"checkbox-cards":  `checkboxcard.CheckboxCards(c, options, checkboxcard.Options{Label: "Notification channels"})`,
 		"toggle-group":    `button.ToggleGroup(c, items, button.ToggleGroupOptions{Label: "Text formatting", IconOnly: true})`,
-		"radio-cards":     `radiocard.RadioCards(c, &model.Selected, options, radiocard.RadioCardsOptions{Label: "Layout"})`,
+		"radio-cards":     `radiocard.RadioCards(c, &model.Selected, options, radiocard.Options{Label: "Layout"})`,
 		"appearance": `appearance.ThemePicker(c.Key("appearance"), &model.Picker, model.ThemeOpts, appearance.ThemePickerOptions{
     OnChange: func(next theme.AppearanceOptions) { model.Adopt(next) },
 })`,
@@ -210,7 +210,7 @@ sidebar.Sidebar(c, nodes, sidebar.Options{
 		"send-button":  "c.Key(\"send\")\nbutton.SendButton(c, button.SendButtonOptions{\n    Status: status,\n    Empty:  strings.TrimSpace(draft) == \"\",\n    OnSend: send,\n    OnStop: stop,\n})",
 		"calendar":     `calendar.DatePicker(c, &field, &day, calendar.DatePickerOptions{Label: "Date"})`,
 		"foundation":   "c.SetTheme(theme.Theme(dark))",
-		"surface":      "c.Key(\"notes\")\nsurface.Surface(c, &state.Open, surface.Options{\n    Label: \"Notes\", Drawer: true, Expanded: state.Expanded,\n}, func() {\n    surface.PanelHeader(c, surface.PanelHeaderOptions{\n        Title: \"Notes\", Narrow: narrow, Expanded: state.Expanded,\n        Expand: func() { state.Expanded = !state.Expanded },\n        Close: func() { state.Open = false },\n    })\n}, func() {\n    c.Key(\"draft\")\n    input.Input(c, &state.Draft, input.Options{Label: \"Note\"})\n}, func() {\n    // Explicit consumer actions. No implicit persistence or task cancellation.\n}, &state.Scroll)",
+		"surface":      "c.Key(\"notes\")\nsurface.Surface(c, &state.Open, surface.Options{\n    Label: \"Notes\", Drawer: true, Expanded: state.Expanded,\n}, func() {\n    surface.PanelHeader(c, surface.PanelHeaderOptions{\n        Title: \"Notes\", Narrow: narrow, Expanded: state.Expanded,\n        OnExpand: func() { state.Expanded = !state.Expanded },\n        OnClose: func() { state.Open = false },\n    })\n}, func() {\n    c.Key(\"draft\")\n    input.Input(c, &state.Draft, input.Options{Label: \"Note\"})\n}, func() {\n    // Explicit consumer actions. No implicit persistence or task cancellation.\n}, &state.Scroll)",
 		"file-tree":    `filetree.FileTree(c, &state, filetree.Options{Label: "Project", Height: 352})`,
 		"badge":        "badge.BadgeBox(c, badge.Options{Count: state.Unread, Max: 99, Tone: badge.BadgeAccent}, func() { ui.Icon(c, icons.Mail()).Size(20, 20) })\nbadge.PresenceAvatar(c, badge.PresenceAvatarOptions{Name: \"claude-code CLI\", Icon: icons.Terminal(), Shape: badge.AvatarTile, Presence: badge.PresenceOnline})\nbadge.Badge(c, badge.Options{Text: \"NEW\", Tone: badge.BadgeBrand})",
 		"tag":          "tag.Tag(c, \"processing\", tag.Options{Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true})\ntag.LinkTag(c, \"Docs\", \"https://example.com\", tag.LinkTagOptions{External: true})\ntag.CheckableTag(c, &state.Selected, \"MyGo\", tag.Options{})",

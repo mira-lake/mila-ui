@@ -367,3 +367,84 @@ func TestMinimalSearchReservesEditorSpaceDuringComposition(t *testing.T) {
 		}
 	}
 }
+
+func TestSelectFlushLeadingAndReduceMotion(t *testing.T) {
+	t.Run("FlushLeading removes leading inset only on SelectMinimal", func(t *testing.T) {
+		s1, s2, s3, s4 := "a", "a", "a", "a"
+		q1, q2 := "", ""
+		choices := []picker.SelectOption{{ID: "a", Label: "Alpha"}}
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+			ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
+				c.Key("min-default")
+				picker.Select(c, &s1, choices, picker.SelectOptions{Label: "MinDefault", Variant: picker.SelectMinimal})
+				c.Key("min-flush")
+				picker.Select(c, &s2, choices, picker.SelectOptions{Label: "MinFlush", Variant: picker.SelectMinimal, FlushLeading: true})
+				c.Key("pop-default")
+				picker.Select(c, &s3, choices, picker.SelectOptions{Label: "PopDefault", Variant: picker.SelectMinimal, Query: &q1, PopupSearch: true})
+				c.Key("pop-flush")
+				picker.Select(c, &s4, choices, picker.SelectOptions{Label: "PopFlush", Variant: picker.SelectMinimal, Query: &q2, PopupSearch: true, FlushLeading: true})
+			})
+		}, 300, 240)
+
+		minDef, ok1 := tt.AccessByRole(ui.RolePopUpButton, "MinDefault")
+		minFlush, ok2 := tt.AccessByRole(ui.RolePopUpButton, "MinFlush")
+		if !ok1 || !ok2 {
+			t.Fatalf("missing minimal triggers: def=%v flush=%v", ok1, ok2)
+		}
+		if minFlush.Bounds.W >= minDef.Bounds.W-4 {
+			t.Fatalf("FlushLeading did not remove leading inset on SelectMinimal: defaultW=%.1f flushW=%.1f", minDef.Bounds.W, minFlush.Bounds.W)
+		}
+		popDef, ok3 := tt.AccessByRole(ui.RolePopUpButton, "PopDefault")
+		popFlush, ok4 := tt.AccessByRole(ui.RolePopUpButton, "PopFlush")
+		if !ok3 || !ok4 {
+			t.Fatalf("missing popup-search minimal triggers: def=%v flush=%v", ok3, ok4)
+		}
+		if popFlush.Bounds.W >= popDef.Bounds.W-4 {
+			t.Fatalf("FlushLeading did not remove leading inset on PopupSearch SelectMinimal: defaultW=%.1f flushW=%.1f", popDef.Bounds.W, popFlush.Bounds.W)
+		}
+	})
+
+	t.Run("ReduceMotion stops loading spinner frames in Select and TreeSelect", func(t *testing.T) {
+		sel := ""
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+			ui.Column(c).Fill().Padding(12).Children(func() {
+				picker.Select(c.Key("sel"), &sel, nil, picker.SelectOptions{
+					Label:        "Choices",
+					Loading:      true,
+					ReduceMotion: true,
+				})
+			})
+		}, 300, 240)
+		pickerClickRole(t, tt, ui.RolePopUpButton, "Choices")
+		tt.Frame()
+		if !tt.HasText("正在读取选项…") {
+			t.Fatalf("missing loading text: %v", tt.Texts())
+		}
+		if tt.FramePending() {
+			t.Fatal("Select with ReduceMotion: true kept scheduling loading spinner frames")
+		}
+
+		treeVal := ""
+		var treeState picker.TreeSelectState
+		tt2 := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+			ui.Column(c).Fill().Padding(12).Children(func() {
+				picker.TreeSelect(c.Key("tree"), &treeVal, &treeState, nil, picker.TreeSelectOptions{
+					Label:        "Tree",
+					Loading:      true,
+					ReduceMotion: true,
+				})
+			})
+		}, 300, 240)
+		pickerClickRole(t, tt2, ui.RolePopUpButton, "Tree")
+		tt2.Frame()
+		if !tt2.HasText("正在读取选项…") {
+			t.Fatalf("missing tree loading text: %v", tt2.Texts())
+		}
+		if tt2.FramePending() {
+			t.Fatal("TreeSelect with ReduceMotion: true kept scheduling loading spinner frames")
+		}
+	})
+}

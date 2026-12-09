@@ -93,14 +93,14 @@ func workingFacePaletteFor(tok theme.Tokens, kind workingFaceKind) workingFacePa
 	return face
 }
 
-// WorkingBarOptions reserves 28 DIPs when Minimal, otherwise 32 when Docked
+// BarOptions reserves 28 DIPs when Minimal, otherwise 32 when Docked
 // or 36 by default. Visible=false keeps this space empty. Host actions belong outside
 // this slot and remain usable after stopping. Status must describe real facts;
 // disconnected/inactive consumers supply truthful stale wording and values;
 // hold readings unchanged while Disconnected, which renders them muted.
 // Activity selects decoration only. All motion uses a shared paint clock;
 // values remain caller facts. A snapshot with no metrics renders status only.
-type WorkingBarOptions struct {
+type BarOptions struct {
 	MetricsOptions
 	Visible bool
 	Status  string
@@ -116,7 +116,7 @@ type WorkingBarOptions struct {
 	// AnimateActivity permits decoration. Supplied resting/paused phases use
 	// the quiet face; this permission never advances host observations.
 	AnimateActivity bool
-	Activity        WorkingActivityVariant
+	Activity        ActivityVariant
 	ReduceMotion    bool
 	// OrbPhase affects the orb and particle variants and does not infer the host status.
 	OrbPhase WorkingOrbPhase
@@ -137,13 +137,13 @@ type WorkingBarOptions struct {
 	HideActivity bool
 	// Trailing renders optional host utility controls inside the trailing edge
 	// of the bar, sharing the same semantic surface and border transition.
-	Trailing func(*ui.Context)
+	Trailing func()
 }
 
 // WorkingBar keeps status prioritized on the leading edge, hides overflowing
 // metric groups whole without horizontal scrolling, and anchors the fixed
 // Details control at the trailing edge.
-func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
+func WorkingBar(c *ui.Context, o BarOptions) ui.Element {
 	barH := float32(36)
 	switch {
 	case o.Minimal:
@@ -165,7 +165,7 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 	})
 }
 
-func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
+func renderWorkingBar(c *ui.Context, o BarOptions) {
 	root := ui.Row(c).Fill().MinWidth(0).AlignItems(ui.Center).Gap(7)
 	open := ui.Local(root, "metrics-open", func() bool { return false })
 	face := ui.Local(root, "working-face-state", func() workingFaceTransition { return workingFaceTransition{} })
@@ -238,7 +238,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 		active := running && o.AnimateActivity
 		if !o.HideActivity {
 			c.Key("activity")
-			workingActivityInBar(c, WorkingActivityOptions{Variant: o.Activity, Active: active, ReduceMotion: o.ReduceMotion || (settling && !active), OrbPhase: phase}, displayed.codexInk, clock, wavePeriod, tok)
+			workingActivityInBar(c, ActivityOptions{Variant: o.Activity, Active: active, ReduceMotion: o.ReduceMotion || (settling && !active), OrbPhase: phase}, displayed.codexInk, clock, wavePeriod, tok)
 		}
 		c.Key("status")
 		statusMotion := animate && o.AnimateActivity && !o.Disconnected
@@ -258,7 +258,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 				ui.Spacer(c).MinWidth(4)
 				c.Key("working-trailing")
 				ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
-					o.Trailing(c)
+					o.Trailing()
 				})
 			}
 			return
@@ -324,7 +324,7 @@ func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
 			divider.Divider(c, divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 14, Decorative: true})
 			c.Key("working-trailing")
 			trailingEl := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
-				o.Trailing(c)
+				o.Trailing()
 			})
 			trailingEl.DrawOver(func(_ *ui.Painter, r ui.Rect) {
 				if r.W == fit.trailingW {

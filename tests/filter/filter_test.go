@@ -1044,3 +1044,39 @@ func TestFilterWindowHideDismissesOpenMenu(t *testing.T) {
 		})
 	}
 }
+
+func TestFilterChipToggleReduceMotionMidRunNoGhostExit(t *testing.T) {
+	var state filter.State
+	conds := []filter.Condition{{Field: "project", Operator: "eq", Values: []string{"p1"}}}
+	reduceMotion := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		filter.Editor(c, &state, conds, fields(), filter.Options{
+			ReduceMotion: reduceMotion,
+			OnChange:     func(next []filter.Condition) { conds = next },
+		})
+	}, 960, 240)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Advance(time.Second)
+
+	// Toggle ReduceMotion on while the chip stays mounted: it must override the
+	// transition with instant completion rather than leaving an exit ghost.
+	reduceMotion = true
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("toggling ReduceMotion=true mid-run scheduled unexpected chip exit animation")
+	}
+	if !tt.HasText("Atlas") {
+		t.Fatal("mounted chip disappeared after toggling ReduceMotion=true")
+	}
+
+	// Removing the chip while ReduceMotion is true must also finish immediately.
+	conds = nil
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("removing chip under ReduceMotion=true scheduled exit animation")
+	}
+	if tt.HasText("Atlas") {
+		t.Fatal("removed chip left an exit ghost under ReduceMotion=true")
+	}
+}

@@ -75,6 +75,8 @@ type Options struct {
 	// or keyboard. When nil, inline tags render as quiet read-only chips while
 	// still showing Detail tooltips on hover.
 	OnInlineTagClick func(InlineTag)
+	// ReduceMotion disables disclosure height animations in addition to system settings.
+	ReduceMotion bool
 }
 
 // Bubble renders a content-sized message with a quiet, rounded surface and an

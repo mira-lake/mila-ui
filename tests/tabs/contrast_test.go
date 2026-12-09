@@ -19,8 +19,8 @@ func TestPluckedCustomAccentHoverStrokeContrast(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				theme.Adopt(c, app)
 				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
-					tabs.Tabs(c, &selected, []tabs.TabItem{{ID: "a", Label: "Overview"}, {ID: "b", Label: "History"}},
-						tabs.Options{Variant: tabs.TabsPlucked, Accent: ui.Hex("#B88CFF")})
+					tabs.Tabs(c, &selected, []tabs.Item{{ID: "a", Label: "Overview"}, {ID: "b", Label: "History"}},
+						tabs.Options{Variant: tabs.Plucked, Accent: ui.Hex("#B88CFF")})
 				})
 			}, 320, 120)
 			tt.SetScale(3)

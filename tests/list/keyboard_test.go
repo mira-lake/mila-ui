@@ -10,12 +10,12 @@ import (
 func TestFocusedRowControlDoesNotSubmitAnotherSelectedItem(t *testing.T) {
 	var state list.State
 	var activated []string
-	items := []list.Item{{ID: "a", Title: "Alpha"}, {
-		ID: "b", Title: "Beta", Actions: func(c *ui.Context) {
-			ui.Button(c, "Other action").OnClick(func() {})
-		},
-	}}
 	tt := ui.NewTester(func(c *ui.Context) {
+		items := []list.Item{{ID: "a", Title: "Alpha"}, {
+			ID: "b", Title: "Beta", Actions: func() {
+				ui.Button(c, "Other action").OnClick(func() {})
+			},
+		}}
 		list.List(c, &state, items, list.Options{
 			SelectedID: "a", ActionsWidth: 100,
 			OnActivate: func(id string) { activated = append(activated, id) },

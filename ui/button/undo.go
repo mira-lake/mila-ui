@@ -277,7 +277,7 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 	}
 	if !style.IconOnly {
 		width := float32(0)
-		padding, gap := style.Size.spacing(c.Theme())
+		padding, gap := sizeSpacing(style.Size, c.Theme())
 		fontSize := buttonFontSize(tok, style)
 		for _, text := range labels {
 			width = max(width, buttonLabelWidth(c, text, fontSize))

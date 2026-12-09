@@ -157,10 +157,10 @@ func TestTagStatusVariantsColorsAndPaintDrivenSpin(t *testing.T) {
 				tag.Tag(c, "default", tag.Options{Tone: tag.TagNeutral, Icon: icons.Clock()})
 			})
 			ui.Row(c).Gap(8).Wrap().Children(func() {
-				for _, v := range []tag.Variant{tag.TagSolid, tag.TagOutline, tag.TagSubtle} {
+				for _, v := range []tag.Variant{tag.Solid, tag.Outline, tag.Subtle} {
 					tag.Tag(c, "brand", tag.Options{Tone: tag.TagBrand, Variant: v})
 					tag.Tag(c, "violet", tag.Options{Color: ui.Hex("#7c3aed"), Variant: v})
-					tag.Tag(c, "amber", tag.Options{Color: ui.Hex("#fde047"), Variant: v, Borderless: v == tag.TagSubtle})
+					tag.Tag(c, "amber", tag.Options{Color: ui.Hex("#fde047"), Variant: v, Borderless: v == tag.Subtle})
 				}
 			})
 			ui.Box(c).Width(110).Children(func() {
@@ -311,7 +311,7 @@ func TestCheckableTagToggleKeyboardAndDisabled(t *testing.T) {
 				changes++
 			})
 			c.Key("books")
-			tag.CheckableTag(c, &books, "Books", tag.Options{Tone: tag.TagSuccess, Variant: tag.TagSolid, Disabled: disabled})
+			tag.CheckableTag(c, &books, "Books", tag.Options{Tone: tag.TagSuccess, Variant: tag.Solid, Disabled: disabled})
 			c.Key("nil")
 			tag.CheckableTag(c, nil, "NilSafe", tag.Options{})
 			ui.Button(c, "Next")
@@ -426,7 +426,7 @@ func TestTagInkContrastAcrossAppearances(t *testing.T) {
 		{name: "Custom gray", seed: ui.Hex("#777777")},
 		{name: "Custom lime", seed: ui.Hex("#bef264").Alpha(.5)},
 	}
-	variants := []tag.Variant{tag.TagSubtle, tag.TagSolid, tag.TagOutline}
+	variants := []tag.Variant{tag.Subtle, tag.Solid, tag.Outline}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
@@ -444,7 +444,7 @@ func TestTagInkContrastAcrossAppearances(t *testing.T) {
 											Icon: glyph, Variant: variant, Tone: tc.tone, Color: tc.seed, ReduceMotion: true,
 										})
 									}
-									if mode == theme.AppearanceBlack && variant == tag.TagSubtle {
+									if mode == theme.AppearanceBlack && variant == tag.Subtle {
 										ui.Box(c).Background(tok.Surface.Pressed).Children(link)
 									} else {
 										link()
@@ -476,10 +476,10 @@ func TestTagInkContrastAcrossAppearances(t *testing.T) {
 						}
 						tt.Move(0, 0)
 						rest := assertContrast("resting")
-						if mode == theme.AppearanceBlack && variant == tag.TagSubtle && rest != (color.RGBA{A: 255}) {
+						if mode == theme.AppearanceBlack && variant == tag.Subtle && rest != (color.RGBA{A: 255}) {
 							t.Errorf("%s rest = %v, want pure black", name, rest)
 						}
-						if tc.seed.A > 0 && variant == tag.TagSolid {
+						if tc.seed.A > 0 && variant == tag.Solid {
 							want := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc}).Tokens().ToneFromSeed(tc.seed).Fill
 							if rest != (color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) {
 								t.Errorf("%s rest = %v, want custom fill %v", name, rest, want)
@@ -524,7 +524,7 @@ func TestOutlineTagInkOnRestingAndPressedParents(t *testing.T) {
 					c.SetTheme(a.Theme)
 					ui.Column(c).Fill().Padding(12).Gap(8).Background(parent).Children(func() {
 						for _, tc := range cases {
-							o := tag.Options{Variant: tag.TagOutline, Tone: tag.TagProcessing, Color: tc.seed, Icon: glyph, ReduceMotion: true}
+							o := tag.Options{Variant: tag.Outline, Tone: tag.TagProcessing, Color: tc.seed, Icon: glyph, ReduceMotion: true}
 							ui.Row(c).Gap(8).Children(func() {
 								tag.Tag(c, "Status", o).Label(tc.name + " status")
 								tag.LinkTag(c, tc.name+" link", "/status", tag.LinkTagOptions{
@@ -589,7 +589,7 @@ func TestDisabledTagInkContrast(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(skin)
 					ui.Row(c).Padding(16).Children(func() {
-						options := tag.Options{Icon: glyph, Tone: tag.TagDanger, Variant: tag.TagSolid, Disabled: true}
+						options := tag.Options{Icon: glyph, Tone: tag.TagDanger, Variant: tag.Solid, Disabled: true}
 						switch form {
 						case "static":
 							tag.Tag(c, "Repository", options).Label("Tag under test")
@@ -740,7 +740,7 @@ func TestDarkAndOLEDSolidWarningTagUsesCrispAmberWithDarkInk(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				theme.Adopt(c, app)
 				ui.Box(c).Fill().Center().Background(tok.Surface.Canvas).Children(func() {
-					tag.Tag(c, "Warning", tag.Options{Tone: tag.TagWarning, Variant: tag.TagSolid, Icon: glyph})
+					tag.Tag(c, "Warning", tag.Options{Tone: tag.TagWarning, Variant: tag.Solid, Icon: glyph})
 				})
 			}, 160, 64)
 			bounds, ok := tt.Find("Warning")
@@ -759,4 +759,117 @@ func TestDarkAndOLEDSolidWarningTagUsesCrispAmberWithDarkInk(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTagPillDotCheckableAndOutlineInkEquivalence(t *testing.T) {
+	t.Run("Pill and Dot precedence on Tag and CheckableTag", func(t *testing.T) {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+		tok := app.Tokens()
+		checked := true
+		closed := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, app)
+			ui.Column(c).Fill().Padding(16).Gap(8).Background(tok.Surface.Canvas).Children(func() {
+				c.Key("plain")
+				tag.Tag(c, "Plain", tag.Options{Tone: tag.TagSuccess}).Label("Plain tag")
+				c.Key("pill-dot")
+				tag.Tag(c, "Live", tag.Options{Tone: tag.TagSuccess, Pill: true, Dot: true, CloseLabel: "Close Live", OnClose: func() { closed++ }}).Label("Pill dot tag")
+				c.Key("icon-over-dot")
+				tag.Tag(c, "IconWins", tag.Options{Tone: tag.TagSuccess, Dot: true, Icon: icons.Check()}).Label("Icon wins tag")
+				c.Key("spin-over-dot")
+				tag.Tag(c, "SpinWins", tag.Options{Tone: tag.TagSuccess, Dot: true, Spin: true}).Label("Spin wins tag")
+				c.Key("checkable")
+				tag.CheckableTag(c, &checked, "Filter", tag.Options{Tone: tag.TagSuccess, Pill: true, Dot: true, ReduceMotion: true})
+			})
+		}, 320, 220)
+
+		pillRect, ok := tt.Find("Pill dot tag")
+		if !ok {
+			t.Fatal("missing Pill dot tag")
+		}
+		img := tt.Image()
+		canvasRGBA := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+		if corner := img.RGBAAt(int(pillRect.X), int(pillRect.Y)); corner != canvasRGBA {
+			t.Fatalf("Pill tag top-left corner = %v, want rounded-away canvas %v", corner, canvasRGBA)
+		}
+
+		markRGBA := color.RGBA{R: tok.Status.Success.Mark.R, G: tok.Status.Success.Mark.G, B: tok.Status.Success.Mark.B, A: 255}
+		foundDot := false
+		for y := int(pillRect.Y); y < int(pillRect.Y+pillRect.H); y++ {
+			for x := int(pillRect.X); x < int(pillRect.X+16); x++ {
+				if img.RGBAAt(x, y) == markRGBA {
+					foundDot = true
+					break
+				}
+			}
+		}
+		if !foundDot {
+			t.Fatalf("Pill dot tag did not render tone.Mark %v dot", markRGBA)
+		}
+
+		dotText, _ := tt.Find("Live")
+		spinText, _ := tt.Find("SpinWins")
+		spinTag, _ := tt.Find("Spin wins tag")
+		if (spinText.X - spinTag.X) >= (dotText.X - pillRect.X) {
+			t.Fatalf("Spin did not suppress Dot: spinText offset=%.1f dotText offset=%.1f", spinText.X-spinTag.X, dotText.X-pillRect.X)
+		}
+
+		if err := tt.Click("Close Live"); err != nil {
+			t.Fatalf("close pill dot tag: %v", err)
+		}
+		if closed != 1 {
+			t.Fatalf("pill dot tag close count = %d, want 1", closed)
+		}
+
+		cb, ok := tt.AccessByRole(ui.RoleCheckBox, "Filter")
+		if !ok || !cb.Checked {
+			t.Fatalf("checkable pill+dot tag initial state: found=%v checked=%v", ok, cb.Checked)
+		}
+		if err := tt.Click("Filter"); err != nil {
+			t.Fatalf("toggle checkable pill+dot tag: %v", err)
+		}
+		if checked {
+			t.Fatal("checkable pill+dot tag did not toggle off")
+		}
+	})
+
+	t.Run("Outline tag ink preserves contrast across built-in tones and disabled states", func(t *testing.T) {
+		glyph, err := ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M0 0H16V16H0Z"/></svg>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+			for _, disabled := range []bool{false, true} {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+				tok := app.Tokens()
+				tt := ui.NewTester(func(c *ui.Context) {
+					theme.Adopt(c, app)
+					ui.Row(c).Fill().Padding(12).Gap(8).Background(tok.Surface.Canvas).Children(func() {
+						for i, tone := range []tag.Tone{tag.TagNeutral, tag.TagBrand, tag.TagProcessing, tag.TagSuccess, tag.TagWarning, tag.TagDanger} {
+							c.Key(i)
+							tag.Tag(c, "A", tag.Options{
+								Tone:     tone,
+								Variant:  tag.Outline,
+								Icon:     glyph,
+								Disabled: disabled,
+							}).Label(fmt.Sprintf("outline-%d", i))
+						}
+					})
+				}, 480, 60)
+				img := tt.Image()
+				for i := range 6 {
+					b, ok := tt.Find(fmt.Sprintf("outline-%d", i))
+					if !ok {
+						t.Fatalf("mode=%s disabled=%t missing outline-%d", mode, disabled, i)
+					}
+					x, y := int(b.X), int(b.Y+b.H/2)
+					ink, fill := img.RGBAAt(x+12, y), img.RGBAAt(x+21, y)
+					ratio := theme.ContrastRatio(ui.RGB(ink.R, ink.G, ink.B), ui.RGB(fill.R, fill.G, fill.B))
+					if ratio < theme.ContrastNormalText {
+						t.Errorf("mode=%s disabled=%t tone=%d outline contrast=%.2f < %.1f (ink=%v fill=%v)", mode, disabled, i, ratio, theme.ContrastNormalText, ink, fill)
+					}
+				}
+			}
+		}
+	})
 }

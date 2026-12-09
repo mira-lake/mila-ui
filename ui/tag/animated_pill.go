@@ -16,10 +16,10 @@ func resolveSelectedPillColors(tok theme.Tokens, accent ui.Color, item AnimatedI
 		resolved := resolveTagTone(tok, accent, tone, item.Color)
 		return resolveTagColors(tok, resolved, tone, item.Color, o.Variant, false)
 	}
-	if o.Variant == TagSolid {
-		return resolveTagColors(tok, resolveTagTone(tok, accent, TagProcessing, ui.Color{}), TagProcessing, ui.Color{}, TagSolid, false)
+	if o.Variant == Solid {
+		return resolveTagColors(tok, resolveTagTone(tok, accent, TagProcessing, ui.Color{}), TagProcessing, ui.Color{}, Solid, false)
 	}
-	if o.Variant == TagOutline {
+	if o.Variant == Outline {
 		return tagFaceColors{
 			bg:      ui.Transparent,
 			fg:      outlineTagInk(tok, tok.Selection.Text, tok.Selection.SurfaceHover, tok.Selection.SurfacePressed),
@@ -83,20 +83,20 @@ func renderAnimatedSelectedPill(
 		badgeFg = tok.Disabled.Icon
 	case btn.Pressed():
 		bg = colors.pressBg
-		if o.Variant != TagOutline && bg.A > 0 && bg.A < 255 {
+		if o.Variant != Outline && bg.A > 0 && bg.A < 255 {
 			bg = theme.Composite(bg, trayBackdrop)
 		}
 		badgeBg = bg.Mix(fg, 0.16)
 		btn.Cursor(ui.CursorPointer)
 	case btn.Hovered():
 		bg = colors.hoverBg
-		if o.Variant != TagOutline && bg.A > 0 && bg.A < 255 {
+		if o.Variant != Outline && bg.A > 0 && bg.A < 255 {
 			bg = theme.Composite(bg, trayBackdrop)
 		}
 		badgeBg = bg.Mix(fg, 0.12)
 		btn.Cursor(ui.CursorPointer)
 	default:
-		if o.Variant != TagOutline && bg.A > 0 && bg.A < 255 {
+		if o.Variant != Outline && bg.A > 0 && bg.A < 255 {
 			// Composite translucent tint fills over the tray surface so sliding
 			// pills remain opaque and never bleed text during multi-line reflow.
 			bg = theme.Composite(bg, trayBackdrop)

@@ -141,9 +141,9 @@ func (s *State) renderNavRail(c *ui.Context, locale string, chrome ChromeStyle, 
 	pools := slices.Clone(s.quotaPools)
 	s.quotaRefresh.apply(c, locale, pools)
 
-	var topHeader func(*ui.Context)
+	var topHeader func()
 	if chrome == ChromeWeb {
-		topHeader = func(c *ui.Context) {
+		topHeader = func() {
 			s.renderSidebarToggleButton(c, locale, button.Small, reduced)
 		}
 	}
@@ -196,7 +196,7 @@ func (s *State) renderNavRail(c *ui.Context, locale string, chrome ChromeStyle, 
 		Background:   bg,
 		ReduceMotion: reduced,
 		TopHeader:    topHeader,
-		Middle: func(c *ui.Context) {
+		Middle: func() {
 			ui.Box(c).FillWidth().Grow(1).MinHeight(80).Children(func() {
 				c.Key("wb-rail-quotapool")
 				quotapool.Rail(c, &s.quotaRail, pools, quotapool.RailOptions{

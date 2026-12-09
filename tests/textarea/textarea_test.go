@@ -644,3 +644,74 @@ func TestTextAreaExplicitAndInheritedDisabledUseSharedDisabledFace(t *testing.T)
 		})
 	}
 }
+
+func TestTextAreaControlSmallScrollMaskAndBorderlessFillHeight(t *testing.T) {
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tok := app.Tokens()
+	smallScrollVal := strings.Repeat("Compact multiline line with ascenders and descenders\n", 15)
+	singleSmall := "one"
+	singleMed := "one"
+	borderlessVal := "x"
+	fillVal := "y"
+	var smallScroll ui.ScrollState
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
+			c.Key("med-1")
+			textarea.TextArea(c, &singleMed, textarea.Options{Label: "MediumOne", MinLines: 1, MaxLines: 1})
+			c.Key("small-1")
+			textarea.TextArea(c, &singleSmall, textarea.Options{Label: "SmallOne", Size: theme.ControlSmall, MinLines: 1, MaxLines: 1})
+			c.Key("small-scroll")
+			textarea.TextArea(c, &smallScrollVal, textarea.Options{Label: "SmallScroll", Size: theme.ControlSmall, MinLines: 2, MaxLines: 3}).TrackScroll(&smallScroll)
+			c.Key("borderless-small")
+			textarea.TextArea(c, &borderlessVal, textarea.Options{Label: "BorderlessSmall", Size: theme.ControlSmall, Borderless: true, MinLines: 1, MaxLines: 1})
+			ui.Column(c).Height(22).Children(func() {
+				c.Key("fill-small")
+				textarea.TextArea(c, &fillVal, textarea.Options{Label: "FillSmall", Size: theme.ControlSmall, FillHeight: true, MinLines: 1, MaxLines: 1})
+			})
+		})
+	}, 320, 340)
+
+	medBox, ok1 := tt.Find("MediumOne")
+	smallBox, ok2 := tt.Find("SmallOne")
+	if !ok1 || !ok2 {
+		t.Fatalf("missing Medium/Small textareas: med=%v small=%v", ok1, ok2)
+	}
+	if smallBox.H < theme.ControlHeightSmall-0.5 || smallBox.H >= medBox.H {
+		t.Fatalf("ControlSmall 1-line height = %.1f, want >= %.0f and < Medium (%.1f)", smallBox.H, theme.ControlHeightSmall, medBox.H)
+	}
+
+	borderlessBox, ok := tt.Find("BorderlessSmall")
+	if !ok {
+		t.Fatal("missing BorderlessSmall")
+	}
+	if borderlessBox.H >= theme.ControlHeightSmall {
+		t.Fatalf("Borderless+ControlSmall was forced to button height: got %.1f", borderlessBox.H)
+	}
+
+	fillBox, ok := tt.Find("FillSmall")
+	if !ok {
+		t.Fatal("missing FillSmall")
+	}
+	if fillBox.H > 22.5 {
+		t.Fatalf("FillHeight+ControlSmall was forced above parent 22px height: got %.1f", fillBox.H)
+	}
+
+	scrollBox, ok := tt.Find("SmallScroll")
+	if !ok {
+		t.Fatal("missing SmallScroll")
+	}
+	tt.Scroll(scrollBox.X+40, scrollBox.Y+20, 0, 32)
+	if smallScroll.Y <= 0 {
+		t.Fatal("SmallScroll did not scroll internally")
+	}
+	img := tt.Image()
+	wantMask := color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: 255}
+	for _, y := range []int{int(scrollBox.Y) + 2, int(scrollBox.Y+scrollBox.H) - 3} {
+		for x := int(scrollBox.X) + 12; x < int(scrollBox.X+scrollBox.W)-24; x += 8 {
+			if got := img.RGBAAt(x, y); got != wantMask {
+				t.Fatalf("ControlSmall scroll mask leaked at (%d,%d): got %v, want %v", x, y, got, wantMask)
+			}
+		}
+	}
+}

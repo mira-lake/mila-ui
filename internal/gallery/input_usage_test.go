@@ -336,7 +336,11 @@ import (
     "github.com/egoist/mygo/ui"
 )
 func TestCopiedSegmentedSamples(t *testing.T) {
-    model := struct{ Selected string }{Selected: "week"}
+    model := struct {
+        Selected string
+        MenuKind string
+        MenuOpen bool
+    }{Selected: "week", MenuKind: "agent"}
     tt := ui.NewTester(func(c *ui.Context) {
         ui.Column(c).Width(500).Children(func() {
 ` + views.String() + `

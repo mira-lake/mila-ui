@@ -105,7 +105,7 @@ func (d *terrainDemo) options(index int, c *ui.Context) terrain.ActivityTerrainO
 	}
 	o := terrain.ActivityTerrainOptions{Label: terrainCopy(c.Locale(), "ChartLabel"), Unit: unit, ShowSummary: index != 2, ReduceMotion: d.Reduced, FormatValue: terrainQuantity}
 	if index == 0 {
-		o.LeadingControls = func(c *ui.Context) { d.metricChoices(c, index) }
+		o.LeadingControls = func() { d.metricChoices(c, index) }
 	}
 	if index == 3 {
 		o.Loading = d.Status == 1

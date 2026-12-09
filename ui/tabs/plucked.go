@@ -467,7 +467,7 @@ func stepPluckedStrings(
 	local *tabsLocal,
 	stripRow ui.Element,
 	elements []ui.Element,
-	items []TabItem,
+	items []Item,
 	selectedIdx int,
 	dragFrom int,
 	o Options,
@@ -476,7 +476,7 @@ func stepPluckedStrings(
 	rtl, reduced, windowHidden bool,
 ) {
 	p := &local.plucked
-	if o.Variant != TabsPlucked || len(items) == 0 {
+	if o.Variant != Plucked || len(items) == 0 {
 		if len(p.strings) > 0 || p.hasPointer || p.hasScroll || p.wasDisabled {
 			p.reset()
 		}
@@ -632,7 +632,7 @@ func updatePluckedTab(
 	p *tabsPluckedState,
 	st *tabStringState,
 	el, stripRow ui.Element,
-	item TabItem,
+	item Item,
 	on bool,
 	fc *pluckedFrameContext,
 ) {

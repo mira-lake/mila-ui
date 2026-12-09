@@ -94,7 +94,7 @@ func TestDropdownMenuAboveClampsHeightInShortViewport(t *testing.T) {
 	for i := range items {
 		items[i] = menu.Entry{ID: fmt.Sprintf("item-%02d", i), Label: fmt.Sprintf("Command %02d", i)}
 	}
-	for _, placement := range []menu.MenuPlacement{menu.MenuAboveStart, menu.MenuAboveEnd} {
+	for _, placement := range []menu.Placement{menu.MenuAboveStart, menu.MenuAboveEnd} {
 		open := false
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(false))
@@ -229,5 +229,73 @@ func TestDropdownMenuAutoWidensForInlineDescriptionAndBadge(t *testing.T) {
 	panel := menuAccess(t, tt, ui.RoleMenu, "Models").Bounds
 	if panel.W <= 280 {
 		t.Fatalf("menu with long inline description and badge did not widen beyond 280: width=%g", panel.W)
+	}
+}
+
+func TestDropdownMenuAccountsForIconAndSubtleBadgeWidths(t *testing.T) {
+	measurePanel := func(label string, bo badge.Options) (panel, textRect, badgeRect ui.Rect, hasBadgeText bool) {
+		t.Helper()
+		open := false
+		groups := []menu.MenuGroup{{
+			ID: "items",
+			Items: []menu.Entry{{
+				ID:    "row",
+				Label: label,
+				Icon:  icons.Sparkles(),
+				Badge: &bo,
+			}},
+		}}
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(20).Children(func() {
+				menu.DropdownMenu(c, &open, groups, menu.Options{
+					Label:    "Actions",
+					OnAction: func(string) {},
+				})
+			})
+		}, 720, 320)
+		menuClick(t, tt, "Actions")
+		panel = menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
+		var ok bool
+		textRect, ok = tt.Find(label)
+		if !ok {
+			t.Fatalf("missing row label %q", label)
+		}
+		if disp := badge.BadgeDisplayText(bo); disp != "" {
+			badgeRect, ok = tt.Find(disp)
+			if !ok {
+				t.Fatalf("missing badge text %q", disp)
+			}
+			hasBadgeText = true
+			if badgeRect.X < textRect.X || badgeRect.X+badgeRect.W > textRect.X+textRect.W+0.5 || badgeRect.X+badgeRect.W > panel.X+panel.W+0.5 {
+				t.Fatalf("badge %q (%+v) overflowed row (%+v) or panel (%+v)", disp, badgeRect, textRect, panel)
+			}
+		}
+		return panel, textRect, badgeRect, hasBadgeText
+	}
+
+	const longLabel = "Extended Reasoning Pipeline Runner"
+	dotPanel, _, _, _ := measurePanel(longLabel, badge.Options{Dot: true, Tone: badge.BadgeSuccess})
+	iconOnlyPanel, _, _, _ := measurePanel(longLabel, badge.Options{Icon: icons.Check(), Tone: badge.BadgeSuccess})
+	if iconOnlyPanel.W < dotPanel.W+7 {
+		t.Fatalf("pure-icon badge panel width = %g, want >= dot panel %g + 7", iconOnlyPanel.W, dotPanel.W)
+	}
+
+	countPanel, _, _, _ := measurePanel(longLabel, badge.Options{Count: 12, Tone: badge.BadgeDanger})
+	iconCountPanel, _, _, _ := measurePanel(longLabel, badge.Options{Icon: icons.Bell(), Count: 12, Tone: badge.BadgeDanger})
+	if iconCountPanel.W < countPanel.W+10 {
+		t.Fatalf("icon+count badge panel width = %g, want >= count panel %g + 10", iconCountPanel.W, countPanel.W)
+	}
+
+	textPanel, _, _, _ := measurePanel(longLabel, badge.Options{Text: "PRO", Tone: badge.BadgeBrand})
+	iconTextPanel, _, _, _ := measurePanel(longLabel, badge.Options{Icon: icons.Star(), Text: "PRO", Tone: badge.BadgeBrand})
+	if iconTextPanel.W < textPanel.W+10 {
+		t.Fatalf("icon+text badge panel width = %g, want >= text panel %g + 10", iconTextPanel.W, textPanel.W)
+	}
+
+	solidBetaPanel, _, _, _ := measurePanel(longLabel, badge.Options{Text: "BETA", Tone: badge.BadgeAccent})
+	subtleBetaPanel, _, _, _ := measurePanel(longLabel, badge.Options{Text: "BETA", Tone: badge.BadgeAccent, Subtle: true})
+	if subtleBetaPanel.W < solidBetaPanel.W+1.5 {
+		t.Fatalf("subtle+text badge panel width = %g, want >= solid panel %g + 1.5", subtleBetaPanel.W, solidBetaPanel.W)
 	}
 }

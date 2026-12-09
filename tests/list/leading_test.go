@@ -12,29 +12,28 @@ import (
 func TestItemLeadingRendersAndTakesPrecedenceOverIcon(t *testing.T) {
 	var state list.State
 	leadingCalls := 0
-	items := []list.Item{
-		{
-			ID:    "custom",
-			Title: "Custom Leading",
-			Icon:  icons.FileText(),
-			Leading: func(c *ui.Context) {
-				leadingCalls++
-				tok := theme.TokensOf(c)
-				ui.Text(c, "M").FontSize(tok.Typography.Micro).TextColor(tok.Text.Secondary)
-			},
-		},
-		{
-			ID:    "icon-only",
-			Title: "Icon Row",
-			Icon:  icons.FileText(),
-		},
-		{
-			ID:    "plain",
-			Title: "Plain Sibling",
-		},
-	}
-
 	tt := ui.NewTester(func(c *ui.Context) {
+		items := []list.Item{
+			{
+				ID:    "custom",
+				Title: "Custom Leading",
+				Icon:  icons.FileText(),
+				Leading: func() {
+					leadingCalls++
+					tok := theme.TokensOf(c)
+					ui.Text(c, "M").FontSize(tok.Typography.Micro).TextColor(tok.Text.Secondary)
+				},
+			},
+			{
+				ID:    "icon-only",
+				Title: "Icon Row",
+				Icon:  icons.FileText(),
+			},
+			{
+				ID:    "plain",
+				Title: "Plain Sibling",
+			},
+		}
 		list.List(c, &state, items, list.Options{
 			Label:      "Files",
 			OnActivate: func(string) {},
@@ -74,21 +73,21 @@ func TestItemLeadingRendersAndTakesPrecedenceOverIcon(t *testing.T) {
 
 func TestItemLeadingReservesReadingEdgeWithoutAnyIcons(t *testing.T) {
 	var state list.State
-	items := []list.Item{
-		{
-			ID:    "badge",
-			Title: "With Leading",
-			Leading: func(c *ui.Context) {
-				tok := theme.TokensOf(c)
-				ui.Box(c).Size(6, 6).Radius(tok.Radius.Micro).Background(tok.Selection.Mark)
-			},
-		},
-		{
-			ID:    "plain",
-			Title: "Without Leading",
-		},
-	}
 	tt := ui.NewTester(func(c *ui.Context) {
+		items := []list.Item{
+			{
+				ID:    "badge",
+				Title: "With Leading",
+				Leading: func() {
+					tok := theme.TokensOf(c)
+					ui.Box(c).Size(6, 6).Radius(tok.Radius.Micro).Background(tok.Selection.Mark)
+				},
+			},
+			{
+				ID:    "plain",
+				Title: "Without Leading",
+			},
+		}
 		list.List(c, &state, items, list.Options{
 			Label:      "Mixed",
 			OnActivate: func(string) {},
@@ -109,7 +108,7 @@ func TestItemLeadingReservesReadingEdgeWithoutAnyIcons(t *testing.T) {
 }
 
 func TestItemLeadingPrecedenceVsIconPixelsAndTimeline(t *testing.T) {
-	renderRow := func(icon *ui.SVG, leading func(*ui.Context), timeline bool) *ui.Tester {
+	renderRow := func(icon *ui.SVG, leading func(), timeline bool) *ui.Tester {
 		return ui.NewTester(func(c *ui.Context) {
 			list.Row(c, list.Item{
 				ID:      "r",
@@ -120,7 +119,7 @@ func TestItemLeadingPrecedenceVsIconPixelsAndTimeline(t *testing.T) {
 		}, 240, 48)
 	}
 
-	emptyLeading := func(_ *ui.Context) {}
+	emptyLeading := func() {}
 	withBoth := renderRow(icons.FileText(), emptyLeading, false).Image()
 	withLeadingOnly := renderRow(nil, emptyLeading, false).Image()
 	if withBoth.Bounds() != withLeadingOnly.Bounds() {
@@ -139,10 +138,17 @@ func TestItemLeadingPrecedenceVsIconPixelsAndTimeline(t *testing.T) {
 
 	// Timeline keeps precedence over Leading so existing timeline rails never regress.
 	called := false
-	tlWithLeading := renderRow(icons.FileText(), func(c *ui.Context) {
-		called = true
-		ui.Text(c, "X")
-	}, true)
+	tlWithLeading := ui.NewTester(func(c *ui.Context) {
+		list.Row(c, list.Item{
+			ID:    "r",
+			Title: "Entry",
+			Icon:  icons.FileText(),
+			Leading: func() {
+				called = true
+				ui.Text(c, "X")
+			},
+		}, list.RowOptions{Timeline: true, First: true, Last: true})
+	}, 240, 48)
 	if called || tlWithLeading.HasText("X") {
 		t.Fatal("Item.Leading must not render when Timeline is true")
 	}

@@ -834,9 +834,9 @@ func renderComposerSettings(c *ui.Context, d *composerSettingsDemo, compactPrevi
 					FontFeatures("tnum").TextColor(t.TextMuted).SingleLine().Shrink(0)
 			})
 
-			var topTray func(*ui.Context)
+			var topTray func()
 			if d.StreamingKey == "streaming" {
-				topTray = func(c *ui.Context) {
+				topTray = func() {
 					d.tray.renderTopTray(c, locale, "composer-08-settings", false)
 				}
 			}

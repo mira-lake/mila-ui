@@ -20,13 +20,13 @@ func almostEqual(a, b, tol float32) bool {
 	return float32(math.Abs(float64(a-b))) <= tol
 }
 
-func sampleCompanionCards(envOpen, collabOpen *bool, onWorkerClick func(string), onOpenPanel func()) []threadpanel.CompanionCard {
+func sampleCompanionCards(c *ui.Context, envOpen, collabOpen *bool, onWorkerClick func(string), onOpenPanel func()) []threadpanel.CompanionCard {
 	return []threadpanel.CompanionCard{
 		{
 			ID:    "env",
 			Title: "Environment",
 			Icon:  icons.Monitor(),
-			Render: func(c *ui.Context) {
+			Render: func() {
 				c.Key("card-env")
 				threadpanel.EnvironmentCard(c, envOpen, threadpanel.EnvironmentCardOptions{
 					Environment: "Worktree",
@@ -41,7 +41,7 @@ func sampleCompanionCards(envOpen, collabOpen *bool, onWorkerClick func(string),
 			ID:    "collab",
 			Title: "Collaboration",
 			Icon:  icons.Users(),
-			Render: func(c *ui.Context) {
+			Render: func() {
 				c.Key("card-collab")
 				threadpanel.CompanionCollabCard(c, collabOpen, threadpanel.CompanionCollabCardOptions{
 					Workers: []threadpanel.WorkerItem{
@@ -78,11 +78,11 @@ func TestSessionCanvasFarRightScrollbarAndSynchronizedTrack(t *testing.T) {
 	var canvasH, bodyH, dockH ui.Handle
 	var canvasBounds, scrollBounds, bodyBounds, dockBounds ui.Rect
 
-	cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
 	tt := ui.NewTesterWith(func(c *ui.Context) {
+		cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		el := threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
-			Body: func(c *ui.Context) {
+			Body: func() {
 				ui.Column(c.Key("body-box")).FillWidth().Gap(theme.SpaceTight).Bind(&bodyH).Children(func() {
 					for i := range 24 {
 						ui.Text(c.Key(fmt.Sprintf("turn-%d", i)), fmt.Sprintf("Turn %d message content", i)).
@@ -90,7 +90,7 @@ func TestSessionCanvasFarRightScrollbarAndSynchronizedTrack(t *testing.T) {
 					}
 				})
 			},
-			BottomDock: func(c *ui.Context) {
+			BottomDock: func() {
 				ui.Box(c.Key("dock-box")).FillWidth().Height(64).Bind(&dockH).Children(func() {
 					ui.Text(c, "Bottom dock composer").FontSize(theme.TokensOf(c).Typography.Body)
 				})
@@ -187,25 +187,24 @@ func TestSessionCanvasFloatingCompanionHeightAndPassthrough(t *testing.T) {
 	var state threadpanel.SessionCanvasState
 	var prefs threadpanel.CompanionPrefs
 	envOpen := false
-	cards := []threadpanel.CompanionCard{
-		{
-			ID:    "env",
-			Title: "Environment",
-			Icon:  icons.Monitor(),
-			Render: func(c *ui.Context) {
-				c.Key("env-short")
-				threadpanel.EnvironmentCard(c, &envOpen, threadpanel.EnvironmentCardOptions{
-					Environment: "Local",
-					Branch:      "main",
-				})
-			},
-		},
-	}
-
 	tt := ui.NewTesterWith(func(c *ui.Context) {
+		cards := []threadpanel.CompanionCard{
+			{
+				ID:    "env",
+				Title: "Environment",
+				Icon:  icons.Monitor(),
+				Render: func() {
+					c.Key("env-short")
+					threadpanel.EnvironmentCard(c, &envOpen, threadpanel.EnvironmentCardOptions{
+						Environment: "Local",
+						Branch:      "main",
+					})
+				},
+			},
+		}
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
-			Body: func(c *ui.Context) {
+			Body: func() {
 				ui.Column(c.Key("tall-body")).FillWidth().Gap(theme.SpaceControl).Children(func() {
 					for i := range 60 {
 						ui.Text(c.Key(fmt.Sprintf("line-%d", i)), fmt.Sprintf("Transcript line %d", i)).
@@ -251,20 +250,20 @@ func TestSessionCanvasFloatingCompanionHeightAndPassthrough(t *testing.T) {
 	// Tall docked cards cap at availH - 56 instead of overflowing viewport.
 	var tallState threadpanel.SessionCanvasState
 	var tallPrefs threadpanel.CompanionPrefs
-	tallCards := []threadpanel.CompanionCard{
-		{
-			ID:    "tall",
-			Title: "Tall card",
-			Icon:  icons.Layers(),
-			Render: func(c *ui.Context) {
-				ui.Box(c.Key("tall-content")).FillWidth().Height(1200)
-			},
-		},
-	}
 	tallTT := ui.NewTesterWith(func(c *ui.Context) {
+		tallCards := []threadpanel.CompanionCard{
+			{
+				ID:    "tall",
+				Title: "Tall card",
+				Icon:  icons.Layers(),
+				Render: func() {
+					ui.Box(c.Key("tall-content")).FillWidth().Height(1200)
+				},
+			},
+		}
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		threadpanel.SessionCanvas(c.Key("tall-canvas"), &tallState, threadpanel.SessionCanvasOptions{
-			Body: func(c *ui.Context) {
+			Body: func() {
 				ui.Box(c).FillWidth().Height(200)
 			},
 			Companion: threadpanel.CompanionOptions{
@@ -291,12 +290,11 @@ func TestSessionCanvasWideNarrowBreakpointAndTransientDismissal(t *testing.T) {
 	var state threadpanel.SessionCanvasState
 	var prefs threadpanel.CompanionPrefs
 	envOpen, collabOpen := false, true
-	cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
-
 	tt := ui.NewTesterWith(func(c *ui.Context) {
+		cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
-			Body: func(c *ui.Context) {
+			Body: func() {
 				ui.Text(c, "Session content").FontSize(theme.TokensOf(c).Typography.Body)
 			},
 			Companion: threadpanel.CompanionOptions{
@@ -388,13 +386,13 @@ func TestCompanionConfigPopoverReorderToggleAndGlobalDisable(t *testing.T) {
 	var state threadpanel.SessionCanvasState
 	var prefs threadpanel.CompanionPrefs
 	envOpen, collabOpen := false, false
-	cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
 	prefsChanged := 0
 
 	tt := ui.NewTesterWith(func(c *ui.Context) {
+		cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
-			Body: func(c *ui.Context) {
+			Body: func() {
 				ui.Text(c, "Body text").FontSize(theme.TokensOf(c).Typography.Body)
 			},
 			Companion: threadpanel.CompanionOptions{
@@ -507,25 +505,24 @@ func TestSessionCanvasFullBleedMode(t *testing.T) {
 	var canvasH, terminalH ui.Handle
 	var canvasBounds, terminalBounds, scrollBounds ui.Rect
 
-	cards := []threadpanel.CompanionCard{
-		{
-			ID:    "env",
-			Title: "Environment",
-			Icon:  icons.Monitor(),
-			Render: func(c *ui.Context) {
-				c.Key("env-fb")
-				threadpanel.EnvironmentCard(c, &envOpen, threadpanel.EnvironmentCardOptions{
-					Environment: "Local",
-				})
-			},
-		},
-	}
-
 	tt := ui.NewTesterWith(func(c *ui.Context) {
+		cards := []threadpanel.CompanionCard{
+			{
+				ID:    "env",
+				Title: "Environment",
+				Icon:  icons.Monitor(),
+				Render: func() {
+					c.Key("env-fb")
+					threadpanel.EnvironmentCard(c, &envOpen, threadpanel.EnvironmentCardOptions{
+						Environment: "Local",
+					})
+				},
+			},
+		}
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
 			FullBleed: true,
-			Body: func(c *ui.Context) {
+			Body: func() {
 				ui.Box(c.Key("terminal-viewport")).Fill().Bind(&terminalH).Children(func() {
 					ui.Text(c, "Terminal PTY viewport").FontSize(theme.TokensOf(c).Typography.Body)
 				})
@@ -580,25 +577,24 @@ func TestSessionCanvasLeftRailTopLeftAndAutoHide(t *testing.T) {
 	var railH, bodyH ui.Handle
 	var railBounds, bodyBounds ui.Rect
 
-	cards := []threadpanel.CompanionCard{
-		{
-			ID:    "env",
-			Title: "Environment",
-			Icon:  icons.Monitor(),
-			Render: func(c *ui.Context) {
-				c.Key("env-rail")
-				threadpanel.EnvironmentCard(c, &envOpen, threadpanel.EnvironmentCardOptions{Environment: "Local"})
-			},
-		},
-	}
-
 	tt := ui.NewTesterWith(func(c *ui.Context) {
+		cards := []threadpanel.CompanionCard{
+			{
+				ID:    "env",
+				Title: "Environment",
+				Icon:  icons.Monitor(),
+				Render: func() {
+					c.Key("env-rail")
+					threadpanel.EnvironmentCard(c, &envOpen, threadpanel.EnvironmentCardOptions{Environment: "Local"})
+				},
+			},
+		}
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
-			LeftRail: func(c *ui.Context) {
+			LeftRail: func() {
 				ui.Box(c.Key("rail-probe")).Size(28, 120).Role(ui.RoleNavigation).Label("Turn rail").Bind(&railH)
 			},
-			Body: func(c *ui.Context) {
+			Body: func() {
 				ui.Box(c.Key("body-probe")).FillWidth().Height(400).Bind(&bodyH).Children(func() {
 					ui.Text(c, "Primary transcript").FontSize(theme.TokensOf(c).Typography.Body)
 				})
@@ -934,31 +930,30 @@ func TestCompanionStandalonePrefsDefaultHiddenAndDismissTransient(t *testing.T) 
 	var state threadpanel.CompanionState
 	var prefs threadpanel.CompanionPrefs
 	collabOpen := true
-	cards := []threadpanel.CompanionCard{
-		{
-			ID:    "collab",
-			Title: "Collaboration",
-			Icon:  icons.Users(),
-			Render: func(c *ui.Context) {
-				c.Key("settled-collab")
-				threadpanel.CompanionCollabCard(c, &collabOpen, threadpanel.CompanionCollabCardOptions{
-					TotalWorkers: 5,
-					ReduceMotion: true,
-				})
-			},
-		},
-		{
-			ID:            "plan",
-			Title:         "Execution plan",
-			Icon:          icons.ListTodo(),
-			DefaultHidden: true,
-			Render: func(c *ui.Context) {
-				ui.Text(c, "Hidden plan card body")
-			},
-		},
-	}
-
 	tt := ui.NewTesterWith(func(c *ui.Context) {
+		cards := []threadpanel.CompanionCard{
+			{
+				ID:    "collab",
+				Title: "Collaboration",
+				Icon:  icons.Users(),
+				Render: func() {
+					c.Key("settled-collab")
+					threadpanel.CompanionCollabCard(c, &collabOpen, threadpanel.CompanionCollabCardOptions{
+						TotalWorkers: 5,
+						ReduceMotion: true,
+					})
+				},
+			},
+			{
+				ID:            "plan",
+				Title:         "Execution plan",
+				Icon:          icons.ListTodo(),
+				DefaultHidden: true,
+				Render: func() {
+					ui.Text(c, "Hidden plan card body")
+				},
+			},
+		}
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		ui.Box(c.Key("host")).Fill().Children(func() {
 			c.Key("standalone-companion")
@@ -1004,17 +999,17 @@ func TestSessionCanvasExplicitWidthOverrideAndConvergence(t *testing.T) {
 		var state threadpanel.SessionCanvasState
 		var prefs threadpanel.CompanionPrefs
 		envOpen, collabOpen := false, false
-		cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
 		var canvasH, bodyH, dockH ui.Handle
 		var canvasB, bodyB, dockB ui.Rect
 
 		tt := ui.NewTesterWith(func(c *ui.Context) {
+			cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
 			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
-				Body: func(c *ui.Context) {
+				Body: func() {
 					ui.Box(c.Key("body")).FillWidth().Height(120).Bind(&bodyH)
 				},
-				BottomDock: func(c *ui.Context) {
+				BottomDock: func() {
 					ui.Box(c.Key("dock")).FillWidth().Height(48).Bind(&dockH)
 				},
 				Companion: threadpanel.CompanionOptions{
@@ -1058,17 +1053,17 @@ func TestSessionCanvasExplicitWidthOverrideAndConvergence(t *testing.T) {
 		var state threadpanel.SessionCanvasState
 		var prefs threadpanel.CompanionPrefs
 		envOpen, collabOpen := false, false
-		cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
 		var bodyH, dockH ui.Handle
 		var bodyB, dockB ui.Rect
 
 		tt := ui.NewTesterWith(func(c *ui.Context) {
+			cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
 			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
-				Body: func(c *ui.Context) {
+				Body: func() {
 					ui.Box(c.Key("body")).FillWidth().Height(120).Bind(&bodyH)
 				},
-				BottomDock: func(c *ui.Context) {
+				BottomDock: func() {
 					ui.Box(c.Key("dock")).FillWidth().Height(48).Bind(&dockH)
 				},
 				Companion: threadpanel.CompanionOptions{
@@ -1116,9 +1111,8 @@ func TestSessionCanvasExplicitWidthOverrideAndConvergence(t *testing.T) {
 				var state threadpanel.CompanionState
 				var prefs threadpanel.CompanionPrefs
 				envOpen, collabOpen := false, false
-				cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
-
 				tt := ui.NewTesterWith(func(c *ui.Context) {
+					cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
 					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 					ui.Box(c.Key("host")).Fill().Children(func() {
 						c.Key("standalone")
@@ -1150,14 +1144,13 @@ func TestSessionCanvasExplicitWidthOverrideAndConvergence(t *testing.T) {
 func TestCompanionPaneTwoInstancesIndependentOverlayKeys(t *testing.T) {
 	var leftState, rightState threadpanel.CompanionState
 	var leftPrefs, rightPrefs threadpanel.CompanionPrefs
-	leftCards := []threadpanel.CompanionCard{
-		{ID: "l-card", Title: "Left card", Icon: icons.Monitor(), Render: func(c *ui.Context) { ui.Text(c, "Left card body") }},
-	}
-	rightCards := []threadpanel.CompanionCard{
-		{ID: "r-card", Title: "Right card", Icon: icons.Users(), Render: func(c *ui.Context) { ui.Text(c, "Right card body") }},
-	}
-
 	tt := ui.NewTesterWith(func(c *ui.Context) {
+		leftCards := []threadpanel.CompanionCard{
+			{ID: "l-card", Title: "Left card", Icon: icons.Monitor(), Render: func() { ui.Text(c, "Left card body") }},
+		}
+		rightCards := []threadpanel.CompanionCard{
+			{ID: "r-card", Title: "Right card", Icon: icons.Users(), Render: func() { ui.Text(c, "Right card body") }},
+		}
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		ui.Row(c.Key("split-host")).Fill().Children(func() {
 			ui.Box(c.Key("left-pane")).Grow(1).FillHeight().Children(func() {
@@ -1240,12 +1233,12 @@ func TestCompanionPaneHiddenAndLateDisabledRetiresPopovers(t *testing.T) {
 		var state threadpanel.CompanionState
 		var prefs threadpanel.CompanionPrefs
 		envOpen, collabOpen := false, false
-		cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
 		hidden := false
 		availW := float32(900)
 		var otherBtn ui.Handle
 
 		tt := ui.NewTesterWith(func(c *ui.Context) {
+			cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
 			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			ui.Column(c.Key("root")).Fill().Children(func() {
 				ui.ButtonBase(c.Key("other-btn")).Size(80, 28).Label("Other control").Bind(&otherBtn)
@@ -1328,11 +1321,11 @@ func TestCompanionPaneHiddenAndLateDisabledRetiresPopovers(t *testing.T) {
 		var state threadpanel.CompanionState
 		var prefs threadpanel.CompanionPrefs
 		envOpen, collabOpen := false, false
-		cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
 		lateDisabled := false
 		prefsChanged := 0
 
 		tt := ui.NewTesterWith(func(c *ui.Context) {
+			cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
 			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			host := ui.Box(c.Key("pane-host")).Fill().Children(func() {
 				c.Key("companion")

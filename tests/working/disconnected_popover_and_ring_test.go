@@ -24,7 +24,7 @@ func TestWorkingBarDisconnectedReplacesStatusAndMutesReadings(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		theme.Adopt(c, app)
 		ui.Column(c).Fill().Background(app.Tokens().Surface.Canvas).Padding(16).Children(func() {
-			working.WorkingBar(c, working.WorkingBarOptions{
+			working.WorkingBar(c, working.BarOptions{
 				MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref},
 				Visible:        true,
 				Execution:      working.ExecutionThinking,
@@ -66,7 +66,7 @@ func TestWorkingDetailPopoverCapsHeightWithScroll(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		theme.Adopt(c, app)
 		ui.Column(c).Fill().Background(app.Tokens().Surface.Canvas).Padding(24).Children(func() {
-			working.WorkingBar(c, working.WorkingBarOptions{
+			working.WorkingBar(c, working.BarOptions{
 				MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref},
 				Visible:        true,
 				Execution:      working.ExecutionWorking,

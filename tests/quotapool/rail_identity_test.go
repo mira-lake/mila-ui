@@ -278,11 +278,10 @@ func TestRailCardActionsAfterProgrammaticReopen(t *testing.T) {
 			f.tt.Press(x, y)
 			// The host replaces the selection after card construction, before
 			// the button's deferred click runs.
-			f.options.RenderCardFooter = func(c *ui.Context, _ quotapool.Pool) {
+			f.options.RenderCardFooter = func(_ quotapool.Pool) {
 				f.options.RenderCardFooter = nil
 				f.pools = append(f.pools, quotapool.Pool{ID: alias, Label: "New"})
 				f.state.Open(alias)
-				c.Invalidate()
 			}
 			f.tt.Release(x, y)
 			f.tt.Advance(250 * time.Millisecond)
@@ -375,5 +374,96 @@ func TestRailProgrammaticOpenOnFirstLayout(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRailUncontrolledMountUnmountRemount(t *testing.T) {
+	pools := []quotapool.Pool{
+		{ID: "claude", Label: "Claude", Primary: 72},
+		{ID: "codex", Label: "Codex", Primary: 45},
+	}
+	mounted := true
+	useCallerState := false
+	var callerState quotapool.RailState
+	openEvents := 0
+	var registered int
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Fill().Children(func() {
+			if mounted {
+				// Intentionally unkeyed alongside a sibling box to exercise both
+				// fallback handle pool recycling and unmount retirement.
+				var st *quotapool.RailState
+				if useCallerState {
+					st = &callerState
+				}
+				quotapool.Rail(c, st, pools, quotapool.RailOptions{
+					ReduceMotion: true,
+					OnOpenChange: func(string, bool) { openEvents++ },
+				})
+			}
+			ui.Box(c).Size(24, 24)
+		})
+		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+	}, 640, 480)
+
+	// Warm up one full open/unmount cycle so the window handle pool reaches steady state.
+	var wantRefs int
+	for cycle := range 7 {
+		mounted = true
+		tt.Frame()
+		btn, ok := tt.AccessByRole(ui.RoleButton, "Claude")
+		if !ok {
+			t.Fatalf("cycle %d: missing Claude trigger", cycle)
+		}
+		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleDialog, "Claude"); !ok {
+			t.Fatalf("cycle %d: expected detail card after click", cycle)
+		}
+
+		mounted = false
+		tt.Frame()
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleDialog, "Claude"); ok {
+			t.Fatalf("cycle %d: unmounted rail left detail card open", cycle)
+		}
+		if cycle == 0 {
+			wantRefs = registered
+		} else if registered != wantRefs {
+			t.Fatalf("cycle %d: fallback rail leaked handles across unmount/remount: refs=%d want=%d", cycle, registered, wantRefs)
+		}
+	}
+	if openEvents < 7 {
+		t.Fatalf("expected at least 7 open events across cycles, got %d", openEvents)
+	}
+
+	// Switch to a caller-owned *RailState: its Scroll.Handle must remain intact
+	// and never be returned into the window handle pool on unmount.
+	useCallerState = true
+	mounted = true
+	tt.Frame()
+	callerHandle := callerState.Scroll.Handle
+	if callerHandle == (ui.Handle{}) {
+		t.Fatal("expected caller-owned RailState.Scroll.Handle to be bound")
+	}
+	refsWithCaller := registered
+
+	mounted = false
+	tt.Frame()
+	tt.Frame()
+	if callerState.Scroll.Handle != callerHandle {
+		t.Fatalf("unmounting caller-owned Rail cleared/mutated caller Scroll.Handle: got %v want %v", callerState.Scroll.Handle, callerHandle)
+	}
+
+	// Remounting an uncontrolled Rail must reuse the fallback pool handle without
+	// stealing callerState.Scroll.Handle or growing the window handle count.
+	useCallerState = false
+	mounted = true
+	tt.Frame()
+	if registered != refsWithCaller {
+		t.Fatalf("fallback rail after caller unmount changed handle count: got %d want %d", registered, refsWithCaller)
+	}
+	if callerState.Scroll.Handle != callerHandle {
+		t.Fatal("fallback rail mutated caller-owned Scroll.Handle")
 	}
 }

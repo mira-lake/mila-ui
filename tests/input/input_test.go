@@ -48,7 +48,7 @@ func TestActionInputCapturesCurrentValueAndBusyKeepsNewDraft(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(330).Children(func() {
 			c.Key("search")
-			input.ActionInput(c, &value, input.ActionInputOptions{Input: input.Options{Label: "Query", Prefix: "https://"}, Action: "Search", Icon: icons.Search(), Progress: true, Busy: busy, Submit: func(s string) { sent = append(sent, s); busy = true }})
+			input.ActionInput(c, &value, input.ActionInputOptions{Input: input.Options{Label: "Query", Prefix: "https://"}, Action: "Search", Icon: icons.Search(), Progress: true, Busy: busy, OnSubmit: func(s string) { sent = append(sent, s); busy = true }})
 		})
 	}, 390, 200)
 	if err := tt.Click("Query"); err != nil {
@@ -229,7 +229,7 @@ func TestActionInputDoesNotSubmitWhileIMEComposes(t *testing.T) {
 	calls := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(320).Children(func() {
-			input.ActionInput(c, &value, input.ActionInputOptions{Input: input.Options{Label: "IME query"}, Action: "Go", Submit: func(string) { calls++ }})
+			input.ActionInput(c, &value, input.ActionInputOptions{Input: input.Options{Label: "IME query"}, Action: "Go", OnSubmit: func(string) { calls++ }})
 		})
 	}, 390, 200)
 	if err := tt.Click("IME query"); err != nil {
@@ -307,9 +307,9 @@ func TestActionInputAncestorDisablesBeforeSubmit(t *testing.T) {
 					})
 				}
 				input.ActionInput(c, &value, input.ActionInputOptions{
-					Input:  input.Options{Label: "Request", ReadOnly: readOnly},
-					Action: "Send",
-					Submit: func(string) { submitted++ },
+					Input:    input.Options{Label: "Request", ReadOnly: readOnly},
+					Action:   "Send",
+					OnSubmit: func(string) { submitted++ },
 				})
 			})
 		}, 350, 120)

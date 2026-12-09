@@ -28,8 +28,8 @@ import (
 type NumberOptions struct {
 	Label, Min, Max, Step string
 	Prefix, Suffix        string
-	Size                  button.Size
-	Appearance            InputAppearance
+	Size                  theme.ControlSize
+	Appearance            Appearance
 	Scrub                 bool
 	ClampOnBlur           bool
 	Disabled, ReadOnly    bool
@@ -354,25 +354,25 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 	invalid := st.fault != numberFine
 	showEditor := !disabled && !o.ReadOnly && (st.editing || invalid)
 
-	borderless := o.Appearance == InputBorderless
+	borderless := o.Appearance == Borderless
 	tok.ApplyControl(frame).Radius(tok.Radius.Control)
 
 	focusWithin := !disabled && frame.FocusWithin()
 	edge := tok.Border.Control
 	filledQuiet := false
 	switch o.Appearance {
-	case InputFilled:
+	case Filled:
 		frame.Background(filledInputSurface(tok))
 		edge, filledQuiet = resolveFilledBorder(tok, edge, invalid, focusWithin, false, o.ReadOnly)
-	case InputUnderlined:
+	case Underlined:
 		frame.Background(ui.Transparent).Radius(0).BorderWidth(0, 0, theme.BorderWidthBase, 0)
-	case InputBorderless:
+	case Borderless:
 		frame.Background(ui.Transparent).Radius(0).BorderWidth(0)
 	}
 	if o.ReadOnly && !borderless {
 		filledQuiet = false
 		edge = tok.Disabled.Border
-		if o.Appearance != InputUnderlined {
+		if o.Appearance != Underlined {
 			frame.Background(tok.Disabled.Surface)
 		} else {
 			frame.Background(ui.Transparent)
@@ -385,7 +385,7 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 	if disabled {
 		ink, hint, edge = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Border
 		filledQuiet = false
-		if o.Appearance != InputUnderlined && !borderless {
+		if o.Appearance != Underlined && !borderless {
 			frame.Background(tok.Disabled.Surface)
 		}
 	}
@@ -559,7 +559,7 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 	})
 
 	if !disabled && !borderless && frame.FocusWithin() {
-		if o.Appearance == InputUnderlined {
+		if o.Appearance == Underlined {
 			paintUnderlinedFocus(frame.ZIndex(1), tok, invalid)
 		} else {
 			tok.ApplyFocusRing(frame.ZIndex(1), invalid)

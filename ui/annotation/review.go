@@ -26,6 +26,14 @@ type ReviewOptions struct {
 	OnLocate                     func(Note)
 }
 
+type reviewMountOwner struct{ state *State }
+
+func retireReviewOwner(o reviewMountOwner) {
+	if o.state != nil {
+		o.state.finishEditing()
+	}
+}
+
 // Review builds compact quotes/comments, single-note inline editing, removal
 // actions and overall feedback. Editing changes the current comment immediately;
 // Done or Escape returns to reading without rolling it back. Native editors
@@ -34,11 +42,13 @@ type ReviewOptions struct {
 // surface is hidden. A different document keeps notes readable but disables
 // source location and submission. Source text and host chat drafts never change.
 func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Element {
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
-	mount.Bind(c, root, "review", s, (*State).finishEditing)
 	if s == nil {
-		return root
+		sentinel := ui.Box(c).Absolute().Size(0, 0).Hidden(true).IgnoreInput(true).AccessHidden(true)
+		mount.Bind(c, sentinel, "review", reviewMountOwner{}, retireReviewOwner)
+		return ui.Element{}
 	}
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
+	mount.Bind(c, root, "review", reviewMountOwner{state: s}, retireReviewOwner)
 	previous := ui.Local(root, "source", func() *Document { return current })
 	changed := *previous != current && !(*previous).same(current)
 	*previous = current

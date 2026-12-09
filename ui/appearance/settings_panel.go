@@ -28,6 +28,7 @@ import (
 // When HidePreview is false, a single default-collapsed live workbench preview
 // bar sits above the sections inside settings.PinnedStage with Show/Hide and
 // (when bounded via ViewportHeight or FillHeight) Pin/Unpin controls.
+// A nil state uses element-local fallback state scoped to the mounted panel.
 func SettingsPanel(c *ui.Context, state *SettingsState, value SettingsValue, o SettingsOptions) ui.Element {
 	tok := theme.TokensOf(c)
 	text := func(key string) string { return i18n.Text(c, key, nil) }

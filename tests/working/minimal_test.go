@@ -30,17 +30,17 @@ func TestWorkingBarMinimalModeAndOptionalActivity(t *testing.T) {
 		trailingRendered = false
 		ui.Column(c).FillWidth().Children(func() {
 			c.Key("bar")
-			working.WorkingBar(c, working.WorkingBarOptions{
+			working.WorkingBar(c, working.BarOptions{
 				Visible:         visible,
 				Docked:          true,
 				Minimal:         minimal,
 				HideActivity:    hideActivity,
 				Execution:       working.ExecutionWorking,
-				Activity:        working.WorkingOrb,
+				Activity:        working.ActivityOrb,
 				AnimateActivity: true,
 				ReduceMotion:    reduceMotion,
 				MetricsOptions:  working.MetricsOptions{Snapshot: snap, Slot: ref},
-				Trailing: func(c *ui.Context) {
+				Trailing: func() {
 					trailingRendered = true
 					ui.Text(c, "Utility")
 				},

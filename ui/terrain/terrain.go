@@ -29,7 +29,7 @@ type ActivityTerrainOptions struct {
 	FormatValue                                  func(float64) string
 	OnSelect                                     func(TerrainHour)
 	// LeadingControls composes host metric choices before the view switch.
-	LeadingControls func(*ui.Context)
+	LeadingControls func()
 }
 
 type terrainMotion struct {
@@ -279,7 +279,7 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 	root.Children(func() {
 		ui.Row(c).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 			if o.LeadingControls != nil {
-				o.LeadingControls(c)
+				o.LeadingControls()
 			}
 			ui.Box(c).Grow(1)
 			c.Key("terrain-view")

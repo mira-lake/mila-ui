@@ -9,9 +9,9 @@ import (
 )
 
 func TestClosableTabCloseButtonsExposedInAccessTreeAndSteadyEmptyHeight(t *testing.T) {
-	for _, variant := range []tabs.Variant{tabs.TabsCard, tabs.TabsDeck} {
+	for _, variant := range []tabs.Variant{tabs.Card, tabs.Deck} {
 		t.Run(string(rune('0'+variant)), func(t *testing.T) {
-			items := []tabs.TabItem{
+			items := []tabs.Item{
 				{ID: "a", Label: "Alpha", Closable: true},
 				{ID: "b", Label: "Beta", Closable: true},
 			}

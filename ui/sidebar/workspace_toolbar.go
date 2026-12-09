@@ -94,13 +94,10 @@ type WorkspaceSectionBarOptions struct {
 	// while Prefs.AttentionOnly is true).
 	Title string
 	// AttentionCount optionally supplies a precomputed attention count when
-	// Prefs.AttentionOnly is true, avoiding a second scan of projects. Negative
-	// values (or zero when omitted and AttentionCountSet is false) fall back to
-	// computing [AttentionCount](projects) on demand.
-	AttentionCount int
-	// AttentionCountSet reports whether AttentionCount is already computed by
-	// the caller.
-	AttentionCountSet bool
+	// Prefs.AttentionOnly is true, avoiding a second scan of projects. Nil falls
+	// back to computing [AttentionCount](projects) on demand; non-nil uses the
+	// explicit value (0 or negative omits the numeric suffix).
+	AttentionCount *int
 	// HideSearchButton omits the inline search toggle button when an outer
 	// header row already exposes a search trigger wired to state.SearchOpen.
 	HideSearchButton bool
@@ -124,14 +121,10 @@ type WorkspaceSectionBarOptions struct {
 	// when collapsed, the trailing chevron and optional item count remain visible.
 	Collapsible bool
 	// CollapsedCount optionally overrides the quiet item count shown beside the
-	// trailing chevron while Prefs.SectionCollapsed is true. When
-	// CollapsedCountSet is false, zero defaults to len(projects) and negative
-	// values suppress the count. When CollapsedCountSet is true, non-negative
-	// values (including 0) render verbatim and negative values suppress the count.
-	CollapsedCount int
-	// CollapsedCountSet reports whether CollapsedCount was explicitly computed by
-	// the caller (for example an active filter yielding 0 visible items).
-	CollapsedCountSet bool
+	// trailing chevron while Prefs.SectionCollapsed is true. Nil derives
+	// len(projects) (omitted when 0); non-nil renders non-negative values
+	// (including 0) verbatim and suppresses the count when negative.
+	CollapsedCount *int
 	// ManageLabel optionally overrides the accessible label and tooltip for the
 	// hover-revealed management action button when OnManage is non-nil.
 	ManageLabel string
@@ -158,7 +151,8 @@ func sectionStripPassThrough(float32, float32, ui.Rect) bool { return false }
 // active-filter summary strip for a [WorkspaceTree].
 func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []WorkspaceProject, o WorkspaceSectionBarOptions) ui.Element {
 	if state == nil {
-		return ui.Box(c)
+		ui.Box(c).Absolute().Size(0, 0).Hidden(true).IgnoreInput(true).AccessHidden(true)
+		return ui.Element{}
 	}
 	prefs := o.Prefs
 	if prefs == nil {
@@ -190,8 +184,10 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 	title := strings.TrimSpace(o.Title)
 	if title == "" {
 		if prefs.AttentionOnly {
-			n := o.AttentionCount
-			if !o.AttentionCountSet {
+			var n int
+			if o.AttentionCount != nil {
+				n = *o.AttentionCount
+			} else {
 				n = AttentionCount(projects)
 			}
 			if n > 0 {
@@ -288,14 +284,13 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 
 					if collapsible {
 						collapsed := prefs.SectionCollapsed
-						count := o.CollapsedCount
+						var count int
 						showCount := false
-						if o.CollapsedCountSet {
+						if o.CollapsedCount != nil {
+							count = *o.CollapsedCount
 							showCount = count >= 0
 						} else {
-							if count == 0 {
-								count = len(projects)
-							}
+							count = len(projects)
 							showCount = count > 0
 						}
 						targetAngle := float32(0)
@@ -529,7 +524,8 @@ type WorkspaceEmptyFilterOptions struct {
 // [WorkspaceTree].
 func WorkspaceEmptyFilterFooter(c *ui.Context, state *WorkspaceFilterState, o WorkspaceEmptyFilterOptions) ui.Element {
 	if state == nil {
-		return ui.Box(c)
+		ui.Box(c).Absolute().Size(0, 0).Hidden(true).IgnoreInput(true).AccessHidden(true)
+		return ui.Element{}
 	}
 	prefs := o.Prefs
 	if prefs == nil {

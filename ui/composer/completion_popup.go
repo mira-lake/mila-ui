@@ -78,7 +78,7 @@ func renderCompletionPopup(
 		popupWidth = completionPopupMaxWidth
 	}
 
-	placement := surface.PopoverAboveStart
+	placement := surface.PlacementAboveStart
 	_, vh := c.Size()
 	anchorRect := card.Bounds()
 	clampedRoom := false
@@ -97,7 +97,7 @@ func renderCompletionPopup(
 		minAboveRoom := min(maxH, float32(completionHeaderHeight+3*completionRowEstimateHeight+12))
 		var room float32
 		if spaceAbove < minAboveRoom && spaceBelow > spaceAbove {
-			placement = surface.PopoverBelowStart
+			placement = surface.PlacementBelowStart
 			room = spaceBelow
 		} else {
 			room = spaceAbove
@@ -213,11 +213,12 @@ func renderChooserFilterInput(
 		ui.Icon(c, icons.Search()).Size(11.5, 11.5).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 		c.Key("chooser-filter-input")
 		inp := input.SearchInput(c, &state.chooserQuery, input.SearchOptions{
-			Placeholder:  placeholder,
-			HideIcon:     true,
-			Size:         button.Compact,
-			Appearance:   input.InputBorderless,
-			ReduceMotion: o.ReduceMotion,
+			Placeholder:        placeholder,
+			HideIcon:           true,
+			DisableEscapeClear: true,
+			Size:               button.Compact,
+			Appearance:         input.Borderless,
+			ReduceMotion:       o.ReduceMotion,
 		}).Bind(&state.chooserFilterInput).SelectionColor(tok.Selection.TextSurface)
 		if !state.chooserAutoFocused {
 			inp.AutoFocus()

@@ -58,10 +58,10 @@ type Item struct {
 	Detail   string
 	Icon     *ui.SVG
 	Disabled bool
-	Leading  func(*ui.Context)
-	Body     func(*ui.Context)
-	Trailing func(*ui.Context)
-	Actions  func(*ui.Context)
+	Leading  func()
+	Body     func()
+	Trailing func()
+	Actions  func()
 }
 
 // Options configures a reorderable priority list. Host state owns the
@@ -119,6 +119,9 @@ type Options struct {
 // Options.DragHandle = HandleRow extends pointer dragging across the non-action
 // row body while Trailing and Actions stay independent.
 func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
+	if state == nil {
+		panic("reorderlist: List requires a non-nil *State")
+	}
 	var cfg listConfig
 	if o.CanMove != nil {
 		cfg.allowMove = func(from, to int) bool {
@@ -173,10 +176,6 @@ func (cfg listConfig) movableAt(i int) bool {
 }
 
 func renderList(c *ui.Context, state *State, items []Item, o Options, config listConfig) ui.Element {
-	if state == nil {
-		panic("reorderlist: a retained State is required")
-	}
-
 	label := o.Label
 	if label == "" {
 		label = i18n.Text(c, "reorderListLabel", nil)

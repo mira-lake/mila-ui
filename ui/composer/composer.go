@@ -63,7 +63,8 @@ func (l *localComposer) Close() error {
 // shortcuts never invoke OnStop. In an empty streaming editor, EscapeStopSingle
 // stops on Escape and EscapeStopDouble requires two presses within 700 ms.
 // The default is off. Slot callbacks build synchronously without retaining
-// Elements.
+// Elements. A nil state uses element-local fallback state scoped to the
+// mounted composer lifetime.
 func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0)
 	if o.MaxWidth > 0 && !math.IsInf(float64(o.MaxWidth), 0) {
@@ -178,7 +179,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			if o.TopTray != nil {
 				c.Key("top-tray")
 				ui.Column(c).FillWidth().MinWidth(0).Children(func() {
-					o.TopTray(c)
+					o.TopTray()
 				})
 			}
 
@@ -207,7 +208,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				if o.Header != nil {
 					c.Key("header")
 					ui.Column(c).FillWidth().MinWidth(0).Children(func() {
-						o.Header(c)
+						o.Header()
 					})
 				}
 
@@ -320,7 +321,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			c.Key("footer")
 			ui.Row(c).FillWidth().MinWidth(0).Padding(6, footerPadX, 0, footerPadX).
 				AlignItems(ui.Center).Gap(8).Children(func() {
-				o.Footer(c)
+				o.Footer()
 			})
 		}
 	})

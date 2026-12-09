@@ -316,13 +316,13 @@ func TestWorkspaceTreeDragGuardsCancelAndInteractions(t *testing.T) {
 			OnReorderProject:  func(string, int) { reorderCount++ },
 			OnReorderWorktree: func(string, string, int) { reorderCount++ },
 			OnReorderSession:  func(string, string, string, int) { reorderCount++ },
-			OnProjectTail: func(c *ui.Context, project sidebar.WorkspaceProject, row ui.Element) {
+			OnProjectTail: func(project sidebar.WorkspaceProject, row ui.Element) {
 				c.Key("tail-new")
 				sidebar.RowAction(c, row, "New · "+project.Label, icons.Plus()).OnClick(func() {
 					tailClicks++
 				})
 			},
-			OnSessionRow: func(c *ui.Context, _ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
+			OnSessionRow: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
 				if sess.ID != "s-a1" {
 					return
 				}

@@ -361,7 +361,7 @@ type CollaborationOptions struct {
 	ReduceMotion bool
 	// Actions optionally renders extra trailing controls in the 36-DIP header
 	// before the runtime-tags and search toggle buttons.
-	Actions func(*ui.Context)
+	Actions func()
 	// OnOpen reports row activation (pointer click, Enter, or Space) for id.
 	OnOpen func(id string)
 	// OnOpenInTab optionally enables the trailing open-in-tab row action for id.

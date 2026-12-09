@@ -378,7 +378,7 @@ func renderLinkPopover(c *ui.Context, state *State, anchor ui.Element, tok theme
 		Width:     320,
 		Padding:   theme.SpaceControl,
 		Gap:       theme.SpaceTight,
-		Placement: surface.PopoverBelowStart,
+		Placement: surface.PlacementBelowStart,
 	}, func() {
 		ui.Text(c, title).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary)
 		c.Key("link-url-input")
@@ -447,7 +447,7 @@ func renderSlashPopover(c *ui.Context, state *State, anchor ui.Element, tok them
 		MaxHeight: 280,
 		Padding:   theme.SpaceMicro,
 		Gap:       theme.SpaceHairline,
-		Placement: surface.PopoverBelowStart,
+		Placement: surface.PlacementBelowStart,
 	}, func() {
 		if len(items) == 0 {
 			ui.Row(c.Key("slash-empty")).FillWidth().Padding(theme.SpaceTight, theme.SpaceControl).Children(func() {

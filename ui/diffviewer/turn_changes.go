@@ -138,7 +138,7 @@ type TurnChangesOptions struct {
 	OnOpenDiff    func(FileChange)
 	OnOpenFile    func(FileChange)
 	OnOpenAll     func()
-	RenderPreview func(*ui.Context, FileChange)
+	RenderPreview func(FileChange)
 }
 
 type turnChangesIdentitySig struct {

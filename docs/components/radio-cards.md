@@ -17,11 +17,11 @@ import (
 ```go
 // Initialize model.Selected once, outside View. Keep it per original window.
 c.Key("workspace-plan")
-radiocard.RadioCards(c, &model.Selected, []radiocard.RadioCardOption{
+radiocard.RadioCards(c, &model.Selected, []radiocard.Option{
     {ID: "local", Label: "Local", Description: "On this device", Meta: "Free"},
     {ID: "shared", Label: "Shared", Description: "For a small team", Meta: "Recommended"},
     {ID: "dedicated", Label: "Dedicated", DisabledReason: "Unavailable in this region"},
-}, radiocard.RadioCardsOptions{
+}, radiocard.Options{
     Label: "Workspace plan",
     OnChange: func(id string) { host.PlanChanged(id) },
 })
@@ -32,9 +32,9 @@ nonempty; names may repeat. The host owns current availability and selection.
 Unknown, removed and newly disabled IDs remain untouched. Empty selection stays
 empty until an explicit choice. Reordering uses original IDs as native keys.
 
-`RadioCardsGrid` is the default: a wrapping row, minimum preferred card basis
+`Grid` is the default: a wrapping row, minimum preferred card basis
 160 DIP, equal flexible cards per row, one column inside narrower parents.
-`MinCardWidth` changes that basis. `RadioCardsList` stacks full-width rows,
+`MinCardWidth` changes that basis. `List` stacks full-width rows,
 placing metadata after the text. Long labels, descriptions and metadata wrap. Set `DescriptionSize` to a DIP size when the supporting copy needs a larger reading size; the default is the caption size.
 `Disabled` applies to the group; option `Disabled` or a nonempty
 `DisabledReason` blocks that option. Essential reasons remain visibly readable.
@@ -93,7 +93,7 @@ real system observations; this composition provides explicit Light/Dark/Black
 modes only. Saving a preference and handling its receipt remain host concerns.
 
 The six `RadioCards-01` through `RadioCards-06` forms live under **Selection & Date
-→ Radio Cards**. `RadioCardsOptions.Compact` switches to tighter 8-DIP spacing,
+→ Radio Cards**. `Options.Compact` switches to tighter 8-DIP spacing,
 `10×12` card padding, single-line caption titles, and a centered 14-DIP radio
 indicator. The upgraded `AppearanceCards-01` (`appearance.ThemePicker`) lives in
 the separate [Appearance](appearance.md) module while `radiocard.AppearanceCards`

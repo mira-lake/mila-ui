@@ -15,7 +15,7 @@ func TestPreviewReplacementDismissalReturnsFocus(t *testing.T) {
 			var p markdown.ImagePreview
 			item := markdown.MediaItem{Name: "Chart", Ref: markdown.MediaRef{Position: "one"}, Picture: ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 48, 48)))}
 			calls := 0
-			item.Download = func(markdown.MediaRef) { calls++ }
+			item.OnDownload = func(markdown.MediaRef) { calls++ }
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.DisableAnimations()
 				ui.Button(c, "Previous")

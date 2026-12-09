@@ -694,3 +694,25 @@ func TestSessionDotPaintAvailability(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionUnreadTokenNativeParity(t *testing.T) {
+	sats := []status.SessionDotSaturation{
+		status.SessionDotStandard,
+		status.SessionDotSoft,
+		status.SessionDotMonochrome,
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+			tok := theme.TokensFor(app.Theme)
+			if got, want := status.SessionUnreadColorForTokens(tok), status.SessionUnreadColor(app.Theme); got != want {
+				t.Fatalf("%s hc=%t SessionUnreadColorForTokens = %v, want %v", mode, hc, got, want)
+			}
+			for _, sat := range sats {
+				if got, want := status.SessionUnreadInkForTokens(tok, sat), status.SessionUnreadInk(app.Theme, sat); got != want {
+					t.Fatalf("%s hc=%t sat=%d SessionUnreadInkForTokens = %v, want %v", mode, hc, sat, got, want)
+				}
+			}
+		}
+	}
+}

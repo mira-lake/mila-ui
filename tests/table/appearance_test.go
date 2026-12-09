@@ -374,3 +374,37 @@ func TestTableSubtleSelectionReusesStableAppearanceSlotAcrossFrames(t *testing.T
 		t.Fatalf("allocations per frame grew across repeated builds: first=%.1f later=%.1f", allocs, allocsLater)
 	}
 }
+
+func TestTableWithoutAdoptPreservesOverlayFallback(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			wantOverlay := theme.TokensFor(app.Theme).Surface.Overlay
+			var sel ui.Selection[int]
+			sel.Add(0)
+			list := ui.ListState{Selection: &sel}
+			var cellOverlay ui.Color
+			var seen bool
+			tt := ui.NewTester(func(c *ui.Context) {
+				// Intentionally set theme without theme.Adopt so Table constructs fallbackApp.
+				c.SetTheme(app.Theme)
+				ui.Column(c).Fill().Padding(12).Children(func() {
+					table.Table(c, &list, []ui.TableColumn{
+						{ID: "name", Title: "Name", Width: 180},
+					}, 1, func(row, col int) {
+						cellOverlay = theme.TokensOf(c).Surface.Overlay
+						seen = true
+						ui.Text(c, "Alpha").Height(28)
+					}, table.Options{Label: "Records", ReduceMotion: true, SubtleSelection: true}).Height(140)
+				})
+			}, 300, 200)
+			tt.Frame()
+			if !seen {
+				t.Fatal("table cell builder did not run")
+			}
+			if cellOverlay.A == 0 || cellOverlay != wantOverlay {
+				t.Fatalf("%s cell Surface.Overlay = %+v, want non-transparent %+v", mode, cellOverlay, wantOverlay)
+			}
+		})
+	}
+}

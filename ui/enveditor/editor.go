@@ -93,6 +93,9 @@ func envRowKey(id string) string {
 // synchronized, leaving unrelated selection, composition and undo intact.
 // Returned layout is valid only during this build.
 func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
+	if s == nil {
+		panic("enveditor: Editor requires a non-nil *State")
+	}
 	tok := theme.TokensOf(c)
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(tok.Radius.Card).Background(tok.Surface.Canvas).Border(1, tok.Border.Base).Disabled(o.Disabled)
 	mount.Bind(c, root, "env-owner", s, (*State).retire)

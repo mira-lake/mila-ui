@@ -20,7 +20,7 @@ import (
 type WorktreeHoverCardOptions struct {
 	ID            string
 	Scope         *hovercard.Scope
-	Placement     HoverPlacement
+	Placement     hovercard.Placement
 	Width         float32
 	OpenDelay     time.Duration
 	WarmDelay     time.Duration
@@ -51,7 +51,7 @@ func WorktreeHoverCard(c *ui.Context, anchor ui.Element, o WorktreeHoverCardOpti
 	return hovercard.HoverCard(c, anchor, hovercard.Options{
 		ID:           o.ID,
 		Scope:        o.Scope,
-		Placement:    o.Placement.toHoverCard(),
+		Placement:    resolveSidebarHoverPlacement(o.Placement),
 		Width:        width,
 		OpenDelay:    resolveSlowOpenDelay(c, o.OpenDelay),
 		WarmDelay:    resolveSlowWarmDelay(c, o.WarmDelay),

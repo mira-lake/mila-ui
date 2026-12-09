@@ -6,6 +6,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,12 +38,14 @@ const (
 // DrawerOptions configures a window-edge modal. Width defaults to 460 DIP and
 // clamps to the viewport. Below 720 DIP the panel fills the window. Title and
 // Description name the native dialog. Zero Scrim preserves the default modal
-// scrim.
+// scrim. ReduceMotion makes enter and exit transitions immediate in addition
+// to system reduced-motion preferences.
 type DrawerOptions struct {
 	Title, Description string
 	Side               DrawerSide
 	Scrim              DrawerScrim
 	Width              float32
+	ReduceMotion       bool
 }
 
 // Drawer builds a full-height panel with a title and close control, a scrolling
@@ -62,12 +66,12 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 		open    *bool
 		present bool
 	}
-	motion := ui.Local(anchor, "drawer-motion", func() drawerMotion { return drawerMotion{} })
-	if motion.open != open {
+	state := ui.Local(anchor, "drawer-motion", func() drawerMotion { return drawerMotion{} })
+	if state.open != open {
 		anchor.Jump("drawer-progress", 0)
-		motion.open, motion.present = open, false
+		state.open, state.present = open, false
 	}
-	if open == nil || !*open && !motion.present {
+	if open == nil || !*open && !state.present {
 		return ui.Element{}
 	}
 	available := modalAvailable(c, anchor)
@@ -76,13 +80,13 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 		target = 1
 	}
 	var progress float32
-	if c.WindowHidden() || !available {
+	if c.WindowHidden() || !available || motion.Reduced(c, o.ReduceMotion) {
 		progress = anchor.Jump("drawer-progress", target)
 	} else {
 		progress = anchor.Spring("drawer-progress", target, ui.SpringOptions{Duration: 300 * time.Millisecond})
 	}
-	motion.present = *open || progress > 0
-	if !available || !motion.present {
+	state.present = *open || progress > 0
+	if !available || !state.present {
 		return ui.Element{}
 	}
 	w, h := c.Size()
@@ -138,7 +142,7 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 					}
 				})
 				c.Key("drawer-close")
-				button.IconButton(c, i18n.Text(c, "drawerClose", nil), panelClose, button.Style{Variant: button.Quiet, Size: button.Small}).
+				button.IconButton(c, i18n.Text(c, "drawerClose", nil), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).
 					Width(closeWidth).OnClick(func() { *open = false })
 			})
 		})

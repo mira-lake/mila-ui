@@ -389,8 +389,8 @@ func TestCodeAppearanceConsumersSwitchCustomTheme(t *testing.T) {
 			var diff editor.DiffState
 			var custom *editor.Theme
 			var focus ui.Color
-			actions := func(c *ui.Context) { focus = c.Theme().Focus }
 			tt := ui.NewTester(func(c *ui.Context) {
+				actions := func() { focus = c.Theme().Focus }
 				c.SetTheme(parent)
 				switch name {
 				case "block":

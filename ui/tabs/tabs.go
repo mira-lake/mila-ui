@@ -15,14 +15,14 @@ import (
 type Variant uint8
 
 const (
-	// TabsLine renders an underlined strip with hover surface feedback and a static selection bar.
-	TabsLine Variant = iota
-	// TabsCard renders individually outlined top-rounded cards over the strip baseline.
-	TabsCard
-	// TabsDeck renders floating cards inside an inset rail with subtle inactive dividers.
-	TabsDeck
-	// TabsPlucked renders a transparent underline strip with width-tuned elastic string hover indicators.
-	TabsPlucked
+	// Line renders an underlined strip with hover surface feedback and a static selection bar.
+	Line Variant = iota
+	// Card renders individually outlined top-rounded cards over the strip baseline.
+	Card
+	// Deck renders floating cards inside an inset rail with subtle inactive dividers.
+	Deck
+	// Plucked renders a transparent underline strip with width-tuned elastic string hover indicators.
+	Plucked
 )
 
 // TabOverflowMode selects how the horizontal tab strip handles tabs whose
@@ -40,12 +40,12 @@ const (
 	TabOverflowCompress
 )
 
-// TabItem is a local content page with a nonempty, unique, stable ID. Attention
+// Item is a local content page with a nonempty, unique, stable ID. Attention
 // is a host-owned notice, independent of selection, also exposed as a description.
 // By default Content builds under a keyed native Hidden parent even when
 // inactive, keeping editing state and undo; set Options.MountActiveOnly to build
 // only the selected tab's Content. It must not start work or I/O merely by rendering.
-type TabItem struct {
+type Item struct {
 	ID, Label string
 	// Subtitle supplies optional secondary metadata displayed in the tab search
 	// popover and tab tooltip; it does not affect tab strip width.
@@ -53,7 +53,7 @@ type TabItem struct {
 	Icon               *ui.SVG
 	Disabled, Closable bool
 	Attention          string
-	Content            func(*ui.Context)
+	Content            func()
 }
 
 // Options configures a finite, host-owned page set. A zero Accent uses the
@@ -87,7 +87,7 @@ type Options struct {
 	FillContent bool
 	// Trailing renders optional host chrome controls at the trailing end of the
 	// strip row (vertically centered, non-shrinking).
-	Trailing     func(*ui.Context)
+	Trailing     func()
 	Disabled     bool
 	ReduceMotion bool
 	// OnSelect runs when the user explicitly activates a tab via pointer click,
@@ -127,7 +127,7 @@ type tabsLocal struct {
 // Native arrows/Home/End switch pages; Delete requests close for a focused tab;
 // when OnReorder is set, horizontal pointer drag and Alt+Shift+Left/Right emit
 // reorder intents without replacing page state or accidentally switching selection.
-func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Element {
+func Tabs(c *ui.Context, selectedID *string, items []Item, o Options) ui.Element {
 	var fallbackSelected string
 	if selectedID == nil {
 		selectedID = &fallbackSelected
@@ -213,7 +213,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 		stripRow := styleTabStrip(c, o, tok)
 		dragFrom := -1
 		showNavigation := false
-		if !compress && o.Variant != TabsDeck && len(items) > 0 {
+		if !compress && o.Variant != Deck && len(items) > 0 {
 			showNavigation = local.overflow.needsNavigation(o.OnAdd != nil, o.Compact)
 		}
 		hasLeading := o.Search != nil
@@ -245,7 +245,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 					}
 				} else {
 					scrollView.Grow(1)
-					if o.Variant != TabsDeck {
+					if o.Variant != Deck {
 						scrollView.Scrollbars(false)
 					}
 				}
@@ -258,7 +258,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 						label = i18n.Text(c, "tabsLabel", nil)
 					}
 					list := tabs.List.Label(label).Gap(theme.SpaceMicro).AlignItems(ui.Center)
-					if o.Variant == TabsDeck {
+					if o.Variant == Deck {
 						if o.Compact {
 							list.Padding(2, 0)
 						} else {
@@ -279,14 +279,14 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 
 						var dragTo int
 						dragFrom, dragTo = stepTabDrag(c, local, list, scrollView, elements, shells, items, *selectedID, o, canReorder, rtl, reduced)
-						if o.Variant == TabsDeck {
+						if o.Variant == Deck {
 							paintDeckDividers(elements, shells, items, selected, index, dragFrom, dragTo, rtl, divColor)
 						}
 					})
 					// Flush composite tab input so drag suppression can inspect index cleanly.
 					_ = list.Changed()
 				})
-				if o.Variant == TabsDeck {
+				if o.Variant == Deck {
 					radius := theme.OuterRadius(tok.Radius.Control, 2)
 					if o.Compact {
 						radius = 0
@@ -328,10 +328,10 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 					ReduceMotion: true,
 				}).Bind(local.add).OnClick(o.OnAdd)
 				addEl = addBtn
-				if o.Variant != TabsDeck {
+				if o.Variant != Deck {
 					addBtn.Margin(0, 4).FocusRingOffset(-2)
 				}
-				if o.Variant == TabsDeck {
+				if o.Variant == Deck {
 					if rtl {
 						addBtn.Margin(0, 0, 0, 4)
 					} else {
@@ -357,7 +357,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 			if hasTrailing {
 				c.Key("trailing")
 				trailingEl = ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-					o.Trailing(c)
+					o.Trailing()
 				})
 			}
 		})
@@ -518,7 +518,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o Options) ui.Elem
 	return root
 }
 
-func enabledTabIndex(items []TabItem, from int) int {
+func enabledTabIndex(items []Item, from int) int {
 	if len(items) == 0 {
 		return -1
 	}
@@ -538,12 +538,12 @@ func enabledTabIndex(items []TabItem, from int) int {
 
 func tabRowHeight(o Options) float32 {
 	switch o.Variant {
-	case TabsDeck:
+	case Deck:
 		if o.Compact {
 			return 28
 		}
 		return 34
-	case TabsPlucked:
+	case Plucked:
 		if o.Compact {
 			return 35
 		}
@@ -560,7 +560,7 @@ func tabStripMinHeight(o Options) float32 {
 	if o.Compact {
 		return 36
 	}
-	if o.Variant == TabsDeck {
+	if o.Variant == Deck {
 		return tabRowHeight(o) + 6 // 3 DIP vertical list padding on each side.
 	}
 	return tabRowHeight(o)
@@ -574,19 +574,19 @@ func styleTabStrip(c *ui.Context, o Options, tok theme.Tokens) ui.Element {
 			seam = tok.Border.Subtle
 		}
 		row.Height(36).Shrink(0).Border(theme.BorderWidthBase, seam).BorderWidth(0, 0, 1, 0)
-		if o.Variant == TabsDeck {
+		if o.Variant == Deck {
 			return row.Background(tok.Surface.Inset).Padding(0, theme.SpaceTight)
 		}
 		return row.Padding(0, theme.SpaceTight)
 	}
-	if o.Variant == TabsDeck {
+	if o.Variant == Deck {
 		return tok.ApplyInset(row).Radius(theme.OuterRadius(tok.Radius.Control, 3))
 	}
 	return row.Border(theme.BorderWidthBase, tok.Border.Subtle).BorderWidth(0, 0, 1, 0)
 }
 
 func cappedScrollTabOptions(o Options, local *tabsLocal, compress bool, count int) Options {
-	if compress || o.Variant == TabsDeck || local.overflow.width <= 0 {
+	if compress || o.Variant == Deck || local.overflow.width <= 0 {
 		return o
 	}
 	// Use a stable cap independent of arrow visibility to avoid
@@ -606,7 +606,7 @@ func cappedScrollTabOptions(o Options, local *tabsLocal, compress bool, count in
 	return o
 }
 
-func renderTabPanel(c *ui.Context, item TabItem, tabEl ui.Element, active bool, o Options, activeHandle *ui.Handle) {
+func renderTabPanel(c *ui.Context, item Item, tabEl ui.Element, active bool, o Options, activeHandle *ui.Handle) {
 	c.Key(item.ID)
 	panel := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleRegion).Label(item.Label).LabelledBy(tabEl)
 	if !o.MountActiveOnly && !active {
@@ -620,11 +620,11 @@ func renderTabPanel(c *ui.Context, item TabItem, tabEl ui.Element, active bool, 
 	}
 	tabEl.Controls(panel)
 	if item.Content != nil {
-		panel.Children(func() { item.Content(c) })
+		panel.Children(func() { item.Content() })
 	}
 }
 
-func paintDeckDividers(elements, shells []ui.Element, items []TabItem, selected, index, dragFrom, dragTo int, rtl bool, divColor ui.Color) {
+func paintDeckDividers(elements, shells []ui.Element, items []Item, selected, index, dragFrom, dragTo int, rtl bool, divColor ui.Color) {
 	for k := 0; k+1 < len(items); k++ {
 		leftIdx, rightIdx := tabAtSlot(k, dragFrom, dragTo), tabAtSlot(k+1, dragFrom, dragTo)
 		if leftIdx < 0 || rightIdx < 0 {
@@ -660,7 +660,7 @@ func renderTabItem(
 	tabs ui.TabsParts,
 	local *tabsLocal,
 	i int,
-	item TabItem,
+	item Item,
 	count int,
 	on, compress bool,
 	tabW float32,
@@ -754,7 +754,7 @@ func renderTabItem(
 		closeSize := controlSize.Height()
 		tabH := tabRowHeight(o)
 		topOffset := max(float32(0), (tabH-closeSize)/2)
-		if o.Variant == TabsPlucked {
+		if o.Variant == Plucked {
 			topOffset = max(float32(0), (tabH-4-closeSize)/2)
 		}
 		c.Key("close")
@@ -839,7 +839,7 @@ func styleTab(c *ui.Context, tab ui.Element, on, hovered, pressed, closable, sho
 	}
 
 	bottomPad := float32(0)
-	if o.Variant == TabsPlucked {
+	if o.Variant == Plucked {
 		bottomPad = 4
 	}
 	if closable && c.Direction() == ui.RightToLeft {
@@ -858,7 +858,7 @@ func applyTabSurface(tab ui.Element, o Options, tok theme.Tokens, on, hovered, p
 		if hovered || pressed {
 			tab.TextColor(tok.Text.Primary)
 		}
-		if o.Variant == TabsPlucked {
+		if o.Variant == Plucked {
 			tab.Background(ui.Transparent).BorderWidth(0)
 		} else {
 			tok.ApplyInteractive(tab, false, hovered, pressed).BorderWidth(0)
@@ -870,9 +870,9 @@ func applyTabSurface(tab ui.Element, o Options, tok theme.Tokens, on, hovered, p
 		}
 		tab.TextColor(ink).FontWeight(600)
 		switch {
-		case o.Variant == TabsPlucked:
+		case o.Variant == Plucked:
 			tab.Background(ui.Transparent).BorderWidth(0)
-		case o.Variant == TabsLine && tok.Mode == theme.AppearanceBlack:
+		case o.Variant == Line && tok.Mode == theme.AppearanceBlack:
 			switch {
 			case pressed:
 				tab.Background(tok.Surface.Pressed)
@@ -887,7 +887,7 @@ func applyTabSurface(tab ui.Element, o Options, tok theme.Tokens, on, hovered, p
 			tab.Background(tok.Selection.SurfaceHover)
 		case tok.Mode == theme.AppearanceBlack:
 			tab.Background(tok.Selection.Surface)
-		case o.Variant != TabsLine:
+		case o.Variant != Line:
 			tab.Background(tok.Surface.Raised)
 		}
 	}
@@ -899,7 +899,7 @@ func applyTabSurface(tab ui.Element, o Options, tok theme.Tokens, on, hovered, p
 func applyTabVariantChrome(tab ui.Element, o Options, tok theme.Tokens, mark ui.Color, on, hovered, pressed, disabled bool, radius, underlineInset float32) {
 	h := tabRowHeight(o)
 	switch o.Variant {
-	case TabsDeck:
+	case Deck:
 		edge := ui.Transparent
 		switch {
 		case on:
@@ -912,12 +912,12 @@ func applyTabVariantChrome(tab ui.Element, o Options, tok theme.Tokens, mark ui.
 		}
 		tab.Height(h).AlignItems(ui.Center).Radius(radius).Border(theme.BorderWidthBase, edge).FocusRingOffset(-tok.Focus.Width - 2)
 		return
-	case TabsPlucked:
+	case Plucked:
 		// Reserve clear separation between the inset focus ring and the resting
 		// string while keeping full pluck amplitude inside the scroll viewport.
 		tab.Height(h).AlignItems(ui.Center).Radius(radius, radius, 0, 0).FocusRingOffset(-tok.Focus.Width - 1)
 		return
-	case TabsCard:
+	case Card:
 		edge := tok.Border.Control
 		if disabled {
 			edge = tok.Disabled.Border
@@ -943,9 +943,9 @@ func styleDraggedTab(c *ui.Context, tab ui.Element, o Options, tok theme.Tokens,
 	radius := tok.Radius.Control
 	face, edge := tok.Surface.Raised, selectedTabEdge(tok, o.Accent)
 	switch o.Variant {
-	case TabsCard:
+	case Card:
 		tab.Radius(radius, radius, 0, 0).Background(face).Border(1, mark).BorderWidth(1, 1, 2, 1)
-	case TabsLine, TabsPlucked:
+	case Line, Plucked:
 		tab.Radius(radius).Background(face).Border(1, edge).BorderWidth(1, 1, 2, 1)
 	default:
 		tab.Radius(radius).Background(face).Border(1, edge)
@@ -988,11 +988,11 @@ func tabAtSlot(slot, from, to int) int {
 	return slot
 }
 
-func renderTabLabel(c *ui.Context, tab ui.Element, item TabItem, on, showLabel, compress, rtl bool, o Options, tok theme.Tokens, mark ui.Color) {
+func renderTabLabel(c *ui.Context, tab ui.Element, item Item, on, showLabel, compress, rtl bool, o Options, tok theme.Tokens, mark ui.Color) {
 	if !showLabel {
 		if item.Icon != nil {
 			ic := ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
-			if o.Variant == TabsDeck && on && !item.Disabled && !o.Disabled {
+			if o.Variant == Deck && on && !item.Disabled && !o.Disabled {
 				ic.TextColor(mark)
 			}
 		} else {
@@ -1027,7 +1027,7 @@ func renderTabLabel(c *ui.Context, tab ui.Element, item TabItem, on, showLabel, 
 	}
 	if item.Icon != nil {
 		ic := ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
-		if o.Variant == TabsDeck && on && !item.Disabled && !o.Disabled {
+		if o.Variant == Deck && on && !item.Disabled && !o.Disabled {
 			ic.TextColor(mark)
 		}
 	}
@@ -1038,7 +1038,7 @@ func renderTabLabel(c *ui.Context, tab ui.Element, item TabItem, on, showLabel, 
 	clipped := false
 	if item.Subtitle == "" && item.Attention == "" && tab.LayoutBounds().W > 0 {
 		weight := 500
-		if on && (o.Variant == TabsDeck || !tab.IsDisabled()) {
+		if on && (o.Variant == Deck || !tab.IsDisabled()) {
 			weight = 600
 		}
 		width, _ := c.MeasureText(0, ui.Span{Text: item.Label, Font: c.Theme().Font, Size: tabFontSize(tok, o.Compact), Weight: weight})
@@ -1058,7 +1058,7 @@ func renderTabLabel(c *ui.Context, tab ui.Element, item TabItem, on, showLabel, 
 	}
 }
 
-func tabTooltipText(item TabItem, forceLabel bool) string {
+func tabTooltipText(item Item, forceLabel bool) string {
 	if !forceLabel && item.Subtitle == "" && item.Attention == "" {
 		return ""
 	}

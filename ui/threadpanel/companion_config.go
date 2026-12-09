@@ -116,7 +116,7 @@ func renderCompanionConfigPopover(
 				ID:    cardID,
 				Title: cardTitle,
 				Icon:  cardIcon,
-				Actions: func(c *ui.Context) {
+				Actions: func() {
 					c.Key(threadPanelSafeKey("companion-cfg-sw-", cardID))
 					toggle.Switch(c, &slot.val, toggle.SwitchOptions{
 						Label:        cardTitle,

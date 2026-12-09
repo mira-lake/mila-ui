@@ -12,7 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func advanceLocatePulse(c *ui.Context, s *State, hidden bool) float32 {
+func advanceLocatePulse(c *ui.Context, s *State, hidden, reduceMotion bool) float32 {
 	if !s.pulseActive {
 		return 0
 	}
@@ -26,7 +26,7 @@ func advanceLocatePulse(c *ui.Context, s *State, hidden bool) float32 {
 		s.pulseStarted = now
 	}
 	elapsed := max(time.Duration(0), now.Sub(s.pulseStarted))
-	reduced := motion.Reduced(c, false)
+	reduced := motion.Reduced(c, reduceMotion)
 	hold := theme.DurationSlow
 	fade := 2 * theme.DurationRelease
 	peak := float32(1.0)
@@ -274,7 +274,7 @@ func updateCodeHighlights(c *ui.Context, s *State, o Options, tok theme.Tokens, 
 			shade = tok.Focus.Ring
 		}
 	}
-	pulseStrength = advanceLocatePulse(c, s, o.Collapsible && s.Collapsed)
+	pulseStrength = advanceLocatePulse(c, s, o.Collapsible && s.Collapsed, o.ReduceMotion)
 	if (len(o.Highlights) > 0 || pulseStrength > 0) && s.highlightPalette != *contrastSyntax {
 		s.highlightPalette = *contrastSyntax
 		s.highlightWash = ui.Transparent

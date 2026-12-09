@@ -15,7 +15,7 @@ func TestTabsSemanticSurfacesAndFocus(t *testing.T) {
 		name string
 		kind tabs.Variant
 	}{
-		{"line", tabs.TabsLine}, {"card", tabs.TabsCard}, {"deck", tabs.TabsDeck},
+		{"line", tabs.Line}, {"card", tabs.Card}, {"deck", tabs.Deck},
 	}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
@@ -31,7 +31,7 @@ func TestTabsSemanticSurfacesAndFocus(t *testing.T) {
 					tt := ui.NewTester(func(c *ui.Context) {
 						c.SetTheme(appearance.Theme)
 						ui.Column(c).Fill().Background(host).Padding(16).Children(func() {
-							tabs.Tabs(c, &selected, []tabs.TabItem{
+							tabs.Tabs(c, &selected, []tabs.Item{
 								{ID: "first", Label: "Overview"}, {ID: "second", Label: "History"},
 								{ID: "third", Label: "Archived", Disabled: true},
 							}, tabs.Options{Variant: variant.kind})
@@ -57,17 +57,17 @@ func TestTabsSemanticSurfacesAndFocus(t *testing.T) {
 							t.Errorf("%s pixel at (%d,%d) = %v, want %v", part, x, y, got, want)
 						}
 					}
-					if variant.kind != tabs.TabsDeck {
+					if variant.kind != tabs.Deck {
 						assertPixel("selection mark", x, int(b.Y+b.H)-1, tabPixel(tok.Selection.Mark))
 					} else {
 						// The inset rail extends beyond the tabs.
 						assertPixel("deck rail", 295, y+8, tabPixel(tok.Surface.Inset))
 					}
-					if variant.kind == tabs.TabsCard {
+					if variant.kind == tabs.Card {
 						s := second.Bounds
 						assertPixel("inactive control border", int(s.X+s.W/2), int(s.Y), tabPixel(tok.Border.Control))
 					}
-					if variant.kind != tabs.TabsLine {
+					if variant.kind != tabs.Line {
 						if mode == theme.AppearanceBlack {
 							assertPixel("OLED selection boundary", x, y, tabPixel(tok.Selection.Border))
 						} else {
@@ -75,7 +75,7 @@ func TestTabsSemanticSurfacesAndFocus(t *testing.T) {
 						}
 					}
 					if mode == theme.AppearanceBlack {
-						if variant.kind == tabs.TabsLine {
+						if variant.kind == tabs.Line {
 							assertPixel("OLED line selection face", x, y+7, tabPixel(host))
 						} else {
 							assertPixel("OLED selection face", x, y+7, tabPixel(tok.Selection.Surface))
@@ -96,7 +96,7 @@ func TestTabsSemanticSurfacesAndFocus(t *testing.T) {
 					if focusedPixels != int(tok.Focus.Width) {
 						t.Errorf("native focus ring painted %d pixels, want %v", focusedPixels, tok.Focus.Width)
 					}
-					if variant.kind != tabs.TabsDeck {
+					if variant.kind != tabs.Deck {
 						assertPixel("selection mark with keyboard focus", x, int(b.Y+b.H)-1, tabPixel(tok.Selection.Mark))
 					}
 					tt.Key(0, ui.KeyRight)

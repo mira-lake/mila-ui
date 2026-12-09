@@ -17,8 +17,10 @@ import (
 type Placement uint8
 
 const (
+	// PlacementAuto selects the default placement ([BottomStart]).
+	PlacementAuto Placement = iota
 	// BottomStart places the card below the trigger, aligned to its inline start edge.
-	BottomStart Placement = iota
+	BottomStart
 	// Bottom places the card centered below the trigger.
 	Bottom
 	// BottomEnd places the card below the trigger, aligned to its inline end edge.
@@ -445,6 +447,9 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		gap = 6
 	}
 	placement := o.Placement
+	if placement == PlacementAuto {
+		placement = BottomStart
+	}
 	_, _, _, _, sidePlaced := placementSpec(placement)
 	cardW := o.Width
 	if !(cardW > 0 && cardW <= math.MaxFloat32) {

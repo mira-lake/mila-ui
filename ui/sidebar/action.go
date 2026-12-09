@@ -30,7 +30,7 @@ type ActionRowOptions struct {
 	ShowCount bool
 	// Trailing optionally renders compact trailing content after the label.
 	// When non-nil, Trailing takes precedence over Count.
-	Trailing func(*ui.Context)
+	Trailing func()
 	// OnClick runs when the user activates the row.
 	OnClick func()
 }
@@ -94,7 +94,7 @@ func ActionRow(c *ui.Context, label string, icon *ui.SVG, o ActionRowOptions) ui
 			FontSize(tok.Typography.Label).FontWeight(500).
 			TextColor(textCol).SingleLine().Ellipsis("…").AccessHidden(true)
 		if o.Trailing != nil {
-			o.Trailing(c)
+			o.Trailing()
 		} else if showCount {
 			countCol := tok.Text.Muted
 			if unavailable {

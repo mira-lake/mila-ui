@@ -49,7 +49,7 @@ type ContextCapacityOptions struct {
 	ReserveLabel    string
 	Compact         bool
 	ReduceMotion    bool
-	Placement       surface.PopoverPlacement
+	Placement       surface.Placement
 }
 
 func contextCapacityCompaction(o ContextCapacityOptions) ContextCompaction {
@@ -64,6 +64,9 @@ func contextCapacityCompaction(o ContextCapacityOptions) ContextCompaction {
 // summary. Read runs only on activation with the exact displayed ref. A nil
 // callback disables reading independently of statistics and disclosure.
 func ContextCapacity(c *ui.Context, s *ContextCapacityState, read func(ContextRead)) ui.Element {
+	if s == nil {
+		panic("meter: ContextCapacity requires a non-nil *ContextCapacityState")
+	}
 	return ContextCapacityWith(c, s, ContextCapacityOptions{Read: read})
 }
 
@@ -262,6 +265,9 @@ func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacit
 // displayed ref; a nil callback disables reading independently of statistics
 // and disclosure.
 func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapacityOptions) ui.Element {
+	if s == nil {
+		panic("meter: ContextCapacityWith requires a non-nil *ContextCapacityState")
+	}
 	tok := theme.TokensOf(c)
 	v := s.snapshot
 	ratio, known := contextPercentRatio(v)

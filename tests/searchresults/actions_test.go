@@ -31,7 +31,7 @@ func newActionPanel(t *testing.T, width float32, rows []searchresults.Result) *a
 		searchresults.Panel(c, &p.state, searchresults.Options{
 			Width: width, ReduceMotion: true,
 			OnOpen: func(r searchresults.Result) { p.opened = append(p.opened, r) },
-			Preview: func(c *ui.Context, _ searchresults.Preview) ui.Element {
+			Preview: func(_ searchresults.Preview) ui.Element {
 				return ui.Box(c).Fill().Label("Reader").TabStop(true)
 			},
 		})

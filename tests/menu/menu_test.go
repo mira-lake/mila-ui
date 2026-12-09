@@ -173,7 +173,7 @@ func TestDropdownMenuNoHoverUsesClick(t *testing.T) {
 	}
 }
 func TestDropdownMenuPlacementAndWindowEdges(t *testing.T) {
-	for _, placement := range []menu.MenuPlacement{menu.MenuBelowStart, menu.MenuBelowEnd, menu.MenuAboveStart, menu.MenuAboveEnd, menu.MenuAfter, menu.MenuBefore} {
+	for _, placement := range []menu.Placement{menu.MenuBelowStart, menu.MenuBelowEnd, menu.MenuAboveStart, menu.MenuAboveEnd, menu.MenuAfter, menu.MenuBefore} {
 		open := false
 		tt := ui.NewTester(func(c *ui.Context) {
 			ui.Column(c).Fill().Center().Children(func() {
@@ -379,7 +379,7 @@ func TestActionMenuCancelConfirmationActionIDDoesNotCollide(t *testing.T) {
 		menu.ActionMenu(c, &state, menu.ActionMenuOptions{
 			ObjectID: "run-1", Title: "Run 1", TriggerLabel: "Run actions", CancelLabel: "Keep running",
 			Actions: []menu.ActionItem{
-				{ID: "cancel-confirmation", Label: "Cancel run", Danger: true, ConfirmLabel: "Confirm cancel run", Invoke: func(id string) { invoked = id }},
+				{ID: "cancel-confirmation", Label: "Cancel run", Danger: true, ConfirmLabel: "Confirm cancel run", OnInvoke: func(id string) { invoked = id }},
 			},
 		}, ui.Element{})
 	}, 360, 280)

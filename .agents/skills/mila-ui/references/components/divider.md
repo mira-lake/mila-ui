@@ -8,7 +8,7 @@ Quiet horizontal and vertical section breaks supporting hairline rules, double-l
 
 ## Use / Do Not Use
 
-- Use `divider.Divider` for horizontal conversation event breaks, timeline/day markers, section headers with optional labels (`Options.Text`), `Options.Content`, or `Options.Action`, and plain horizontal or vertical hairlines (`Options.Orientation`, `Options.Hairline`, `Options.Length`, `Options.Decorative`).
+- Use `divider.Divider` for horizontal conversation event breaks, timeline/day markers, section headers with optional labels (`Options.Text`), `Options.Content`, or `Options.Actions`, and plain horizontal or vertical hairlines (`Options.Orientation`, `Options.Hairline`, `Options.Length`, `Options.Decorative`).
 - Use `divider.Single` for hairline breaks, `divider.Double` for framed markers, and `divider.Filled` for quiet full-width strip headers.
 - Do not use `divider.Divider` as a clickable accordion or disclosure header; compose `ui/card` ([expandable-card.md](expandable-card.md)) or `ui/button` ([button.md](button.md)).
 
@@ -20,10 +20,10 @@ Quiet horizontal and vertical section breaks supporting hairline rules, double-l
 
 ## State, Identity & Host Ownership
 
-- Key `divider.Divider` with `c.Key(...)` when used inside dynamic lists or when `Options.Content` / `Options.Action` mount stateful children.
+- Key `divider.Divider` with `c.Key(...)` when used inside dynamic lists or when `Options.Content` / `Options.Actions` mount stateful children.
 - `ui/divider` retains no internal state and returns a build-scoped `ui.Element`.
 - No public `Close()` method exists on `ui/divider`.
-- The host owns all child state, sizing, and action callbacks inside `Options.Content` and `Options.Action`.
+- The host owns all child state, sizing, and action callbacks inside `Options.Content` and `Options.Actions`.
 
 ## Key Contracts & Pitfalls
 

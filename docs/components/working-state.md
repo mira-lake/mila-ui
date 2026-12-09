@@ -26,7 +26,7 @@ import (
 | `ExecutionReady` | There is no active execution. Before the first observation the host omits the bar. |
 
 ```go
-working.WorkingBar(c, working.WorkingBarOptions{
+working.WorkingBar(c, working.BarOptions{
     Visible: true,
     Execution: working.ExecutionWaiting,
     AnimateActivity: true,

@@ -215,7 +215,7 @@ func renderProjectConfigHeader(
 			c.Key("wb-proj-cfg-header-scope")
 			tag.Tag(c, scopeText, tag.Options{
 				Tone:         tag.TagNeutral,
-				Variant:      tag.TagSubtle,
+				Variant:      tag.Subtle,
 				ReduceMotion: reduced,
 			})
 		},
@@ -532,7 +532,7 @@ func renderProjectConfigGeneralSection(
 				c.Key("wb-proj-cfg-kind-status")
 				tag.Tag(c, wbText(locale, "Git 仓库", "Git repo"), tag.Options{
 					Tone:         tag.TagNeutral,
-					Variant:      tag.TagSubtle,
+					Variant:      tag.Subtle,
 					Icon:         icons.GitBranch(),
 					ReduceMotion: reduced,
 				})
@@ -542,7 +542,7 @@ func renderProjectConfigGeneralSection(
 				c.Key("wb-proj-cfg-kind-status")
 				tag.Tag(c, wbText(locale, "普通文件夹", "Plain folder"), tag.Options{
 					Tone:         tag.TagNeutral,
-					Variant:      tag.TagSubtle,
+					Variant:      tag.Subtle,
 					Icon:         icons.Folder(),
 					ReduceMotion: reduced,
 				})
@@ -964,7 +964,7 @@ func renderProjectConfigCarryOverSection(
 								c.Key("wb-proj-copy-shared-" + pat)
 								tag.Tag(c, pat+" · "+wbText(locale, "通用", "shared"), tag.Options{
 									Tone:         tag.TagNeutral,
-									Variant:      tag.TagSubtle,
+									Variant:      tag.Subtle,
 									ReduceMotion: reduced,
 								})
 							}
@@ -974,7 +974,7 @@ func renderProjectConfigCarryOverSection(
 							c.Key("wb-proj-copy-own-" + pattern)
 							tag.Tag(c, pattern, tag.Options{
 								Tone:         tag.TagNeutral,
-								Variant:      tag.TagOutline,
+								Variant:      tag.Outline,
 								CloseLabel:   wbText(locale, "移除复制规则 · "+pattern, "Remove copy pattern · "+pattern),
 								ReduceMotion: reduced,
 								OnClose: func() {
@@ -1001,10 +1001,10 @@ func renderProjectConfigCarryOverSection(
 						Placeholder: ".env, .env.local, config/*.local",
 						Size:        button.Small,
 					},
-					Action:  wbText(locale, "添加规则", "Add pattern"),
-					Icon:    icons.Plus(),
-					Variant: button.Neutral,
-					Submit:  addPatternFn,
+					Action:   wbText(locale, "添加规则", "Add pattern"),
+					Icon:     icons.Plus(),
+					Variant:  button.Neutral,
+					OnSubmit: addPatternFn,
 				}).Font(tok.Typography.MonoFont)
 			})
 		})

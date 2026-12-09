@@ -26,17 +26,27 @@ type ReaderOptions struct {
 	OnLocate                         func(Note)
 }
 
+type readerMountOwner struct{ state *State }
+
+func retireReaderOwner(o readerMountOwner) {
+	if o.state != nil {
+		o.state.unmountReader()
+	}
+}
+
 // Reader renders native selectable rich paragraphs, persistent range highlights
 // and numbered margin markers. Paragraph text is never decorated with extra copy
 // characters. Select with the pointer or Ctrl/Super+K after keyboard selection.
 // A changed document leaves prior notes intact, disables capture and displays a
 // source-change notice; Reset explicitly adopts a new source. Key before calling.
 func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
-	mount.Bind(c, root, "reader", s, (*State).unmountReader)
 	if s == nil {
-		return root
+		sentinel := ui.Box(c).Absolute().Size(0, 0).Hidden(true).IgnoreInput(true).AccessHidden(true)
+		mount.Bind(c, sentinel, "reader", readerMountOwner{}, retireReaderOwner)
+		return ui.Element{}
 	}
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
+	mount.Bind(c, root, "reader", readerMountOwner{state: s}, retireReaderOwner)
 	if d == nil {
 		s.unmountReader()
 		return root

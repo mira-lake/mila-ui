@@ -48,9 +48,9 @@ func executionLabel(c *ui.Context, state ExecutionState) string {
 	return i18n.Text(c, key, nil)
 }
 
-func (o WorkingBarOptions) presentation() (WorkingOrbPhase, bool) {
+func (o BarOptions) presentation() (WorkingOrbPhase, bool) {
 	phase := o.OrbPhase
-	phased := o.Activity == WorkingOrb || o.Activity == WorkingParticles || o.Activity == WorkingParticleRing
+	phased := o.Activity == ActivityOrb || o.Activity == ActivityParticles || o.Activity == ActivityParticleRing
 	active := o.AnimateActivity && (!phased || phase < OrbResting)
 	if o.Execution != ExecutionUnspecified {
 		active = o.Execution == ExecutionWorking || o.Execution == ExecutionThinking

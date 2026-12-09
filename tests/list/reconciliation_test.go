@@ -244,14 +244,16 @@ func TestCollapsedRevealReplacesHiddenIndexRequest(t *testing.T) {
 func TestReplacementCallbacksAndDisabledSlots(t *testing.T) {
 	var state list.State
 	selected, activated, acted := "a", "", ""
+	var ctx *ui.Context
 	makeItem := func(id, title string) list.Item {
 		return list.Item{ID: id, Title: title, Context: "Context " + title,
-			Actions: func(c *ui.Context) {
-				button.Button(c, "Action "+title, button.Options{}).OnClick(func() { acted = id })
+			Actions: func() {
+				button.Button(ctx, "Action "+title, button.Options{}).OnClick(func() { acted = id })
 			}}
 	}
 	items := []list.Item{makeItem("a", "Alpha"), makeItem("b", "Beta")}
 	tt := ui.NewTester(func(c *ui.Context) {
+		ctx = c
 		list.List(c, &state, items, list.Options{
 			SelectedID: selected, ActionsWidth: 100,
 			OnSelect: func(id string) { selected = id }, OnActivate: func(id string) { activated = id },

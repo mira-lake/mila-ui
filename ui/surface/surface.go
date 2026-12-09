@@ -7,21 +7,18 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // PanelHeaderOptions supplies optional actions. Nil actions render no control.
-// Expand must change the consumer's local presentation; Close only dismisses it.
+// OnExpand must change the consumer's local presentation; OnClose only dismisses it.
 type PanelHeaderOptions struct {
-	Title, Status    string
-	Narrow, Expanded bool
-	Actions          func()
-	Expand, Close    func()
+	Title, Status     string
+	Narrow, Expanded  bool
+	Actions           func()
+	OnExpand, OnClose func()
 }
-
-var panelClose = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m6 6 12 12M18 6 6 18"/></svg>`))
-var panelExpand = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>`))
-var panelRestore = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/></svg>`))
 
 // PanelHeader builds the shared 44 DIP header. Titles truncate visually; activating the title
 // opens the full text for pointer and keyboard users. Actions precede expand/close.
@@ -31,11 +28,14 @@ func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
 	return ui.Row(c).Height(44).Shrink(0).Padding(0, 12).Gap(theme.SpaceMicro).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Base).Children(func() {
 		c.Key("panel-title")
-		title := ui.ButtonBase(c).Grow(1).MinWidth(0).Height(32).Justify(ui.Start).
-			Label(i18n.Text(c, "panelFullTitle", map[string]any{"title": o.Title}))
+		title := button.Button(c, i18n.Text(c, "panelFullTitle", map[string]any{"title": o.Title}), button.Options{
+			Style: button.Style{Variant: button.Quiet, Size: button.Small},
+			Content: func() {
+				ui.Text(c, o.Title).SingleLine().MinWidth(0).FontWeight(600)
+			},
+		}).Grow(1).MinWidth(0).Height(32).Padding(0).Justify(ui.Start)
 		show := ui.Local(title, "full-title", func() bool { return false })
 		title.HasPopup(ui.PopupDialog).Expanded(*show).
-			Children(func() { ui.Text(c, o.Title).SingleLine().MinWidth(0).FontWeight(600) }).
 			OnClick(func() { *show = !*show })
 		Popover(c, title, show, func() { ui.Text(c, o.Title).Selectable() }).Role(ui.RoleDialog).Label(o.Title)
 		if o.Status != "" {
@@ -52,15 +52,15 @@ func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
 			}
 			b.OnClick(fn)
 		}
-		if o.Expand != nil {
-			message, icon := "panelExpand", panelExpand
+		if o.OnExpand != nil {
+			message, icon := "panelExpand", icons.Maximize2()
 			if o.Expanded {
-				message, icon = "panelRestore", panelRestore
+				message, icon = "panelRestore", icons.Minimize2()
 			}
-			iconAction("panel-expand", i18n.Text(c, message, nil), icon, o.Expand)
+			iconAction("panel-expand", i18n.Text(c, message, nil), icon, o.OnExpand)
 		}
-		if o.Close != nil {
-			iconAction("panel-close", i18n.Text(c, "drawerClose", nil), panelClose, o.Close)
+		if o.OnClose != nil {
+			iconAction("panel-close", i18n.Text(c, "drawerClose", nil), icons.X(), o.OnClose)
 		}
 	})
 }
@@ -232,35 +232,40 @@ func Card(c *ui.Context, kind CardKind) ui.Element {
 	return tok.Shadow.None.Apply(e)
 }
 
-// PopoverPlacement selects the preferred anchor alignment for PopoverWith.
-// The zero value is PopoverAuto.
-type PopoverPlacement uint8
+// Placement selects the preferred anchor alignment for PopoverWith.
+// The zero value is PlacementAuto.
+type Placement uint8
 
 const (
-	// PopoverAuto anchors below the trigger's leading edge and flips when needed.
-	PopoverAuto PopoverPlacement = iota
-	// PopoverBelowStart anchors below the trigger, aligned to its leading edge.
-	PopoverBelowStart
-	// PopoverBelowEnd anchors below the trigger, aligned to its trailing edge.
-	PopoverBelowEnd
-	// PopoverAboveStart anchors above the trigger, aligned to its leading edge.
-	PopoverAboveStart
-	// PopoverAboveEnd anchors above the trigger, aligned to its trailing edge.
-	PopoverAboveEnd
+	// PlacementAuto anchors below the trigger's leading edge and flips when needed.
+	PlacementAuto Placement = iota
+	// PlacementBelowStart anchors below the trigger, aligned to its leading edge.
+	PlacementBelowStart
+	// PlacementBelowEnd anchors below the trigger, aligned to its trailing edge.
+	PlacementBelowEnd
+	// PlacementAboveStart anchors above the trigger, aligned to its leading edge.
+	PlacementAboveStart
+	// PlacementAboveEnd anchors above the trigger, aligned to its trailing edge.
+	PlacementAboveEnd
 )
 
 // PopoverOptions configures placement, dimensions, spacing and surface
 // appearance for PopoverWith. Zero values use the shared Popover defaults:
 // Padding defaults to 16 DIP unless NoPadding is set, and Gap defaults to
-// theme.SpaceControl (12 DIP).
+// theme.SpaceControl (12 DIP). Width resolution follows MatchAnchorWidth >
+// Width > AutoWidth, defaulting to 340 DIP clamped to MaxWidth and viewport.
+// NoScroll skips the default outer ui.Scroll wrapper so callers with fixed
+// headers/footers and inner scrolling regions still stay within MaxHeight.
 type PopoverOptions struct {
-	Placement        PopoverPlacement
+	Placement        Placement
 	MatchAnchorWidth bool
+	AutoWidth        bool
 	Width            float32
 	MaxWidth         float32
 	MaxHeight        float32
 	Padding          float32
 	NoPadding        bool
+	NoScroll         bool
 	Gap              float32
 }
 
@@ -289,62 +294,81 @@ func PopoverWith(c *ui.Context, anchor ui.Element, open *bool, o PopoverOptions,
 	w, h := c.Size()
 	edge := popoverMargin(w, h)
 	room := popoverRoom(h, r, o.Placement, o.MaxHeight, edge)
-	width := popoverWidth(w, r, o, edge)
+	width, maxWidth, autoWidth := popoverSizing(w, r, o, edge)
 	padding := float32(popoverPadding)
 	if o.NoPadding {
 		padding = 0
 	} else if o.Padding > 0 {
 		padding = o.Padding
 	}
-	border, padV, padH := popoverInsets(width, room, padding)
+	insetWidth := width
+	if autoWidth {
+		insetWidth = maxWidth
+	}
+	border, padV, padH := popoverInsets(insetWidth, room, padding)
 	gap := theme.SpaceControl
 	if o.Gap > 0 {
 		gap = min(o.Gap, h)
 	}
 	popoverKeyStr := "surface-popover-" + strconv.FormatUint(identity.ID(), 10) + "-" + strconv.FormatUint(anchor.ID(), 10)
 	panel := ui.PopoverBase(c.Key(popoverKeyStr), anchor, open, func(panel ui.Element) {
-		stylePopover(c, panel, edge, border).Width(width).Padding(padV, padH).Gap(gap).MaxHeight(room).Clip()
+		styled := stylePopover(c, panel, edge, border)
+		if autoWidth {
+			styled.MaxWidth(maxWidth)
+		} else {
+			styled.Width(width)
+		}
+		styled.Padding(padV, padH).Gap(gap).MaxHeight(room).Clip()
 		switch o.Placement {
-		case PopoverBelowStart:
+		case PlacementBelowStart:
 			panel.AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart)
-		case PopoverBelowEnd:
+		case PlacementBelowEnd:
 			panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
-		case PopoverAboveStart:
+		case PlacementAboveStart:
 			panel.AttachTo(anchor, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, popoverAboveGap, 0)
-		case PopoverAboveEnd:
+		case PlacementAboveEnd:
 			panel.AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorBottomEnd).Margin(0, 0, popoverAboveGap, 0)
 		}
 	})
 	// Build after PopoverBase saves the opener, as with Surface.
+	if o.NoScroll {
+		if body != nil {
+			return panel.Children(body)
+		}
+		return panel
+	}
 	return panel.Children(func() {
 		ui.Scroll(c).MaxHeight(max(0, room-2*border-2*padV)).MinHeight(0).Gap(gap).Children(body)
 	})
 }
 
-func popoverRoom(h float32, r ui.Rect, placement PopoverPlacement, maxHeight, edge float32) float32 {
+func popoverRoom(h float32, r ui.Rect, placement Placement, maxHeight, edge float32) float32 {
 	gap := float32(popoverGap)
 	pref := overlay.PreferRoomier
 	switch placement {
-	case PopoverAboveStart, PopoverAboveEnd:
+	case PlacementAboveStart, PlacementAboveEnd:
 		gap = popoverAboveGap
 		pref = overlay.PreferAbove
-	case PopoverBelowStart, PopoverBelowEnd:
+	case PlacementBelowStart, PlacementBelowEnd:
 		pref = overlay.PreferBelow
 	}
 	return overlay.AnchoredVerticalRoom(h, r, pref, maxHeight, edge, gap)
 }
 
-func popoverWidth(w float32, r ui.Rect, o PopoverOptions, edge float32) float32 {
+func popoverSizing(w float32, r ui.Rect, o PopoverOptions, edge float32) (width, maxWidth float32, auto bool) {
 	avail := max(0, w-2*edge)
-	width := float32(340)
-	if o.Width > 0 {
-		width = o.Width
-	}
-	if o.MatchAnchorWidth && r.W > 0 {
-		width = r.W
-	}
+	maxW := avail
 	if o.MaxWidth > 0 {
-		width = min(width, o.MaxWidth)
+		maxW = min(maxW, o.MaxWidth)
 	}
-	return min(width, avail)
+	switch {
+	case o.MatchAnchorWidth && r.W > 0:
+		return min(r.W, maxW), maxW, false
+	case o.Width > 0:
+		return min(o.Width, maxW), maxW, false
+	case o.AutoWidth:
+		return 0, maxW, true
+	default:
+		return min(float32(340), maxW), maxW, false
+	}
 }

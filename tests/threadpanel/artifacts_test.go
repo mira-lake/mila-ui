@@ -648,12 +648,14 @@ func TestArtifactsPanelAppearancesEmptyUnsupportedAndLargeContent(t *testing.T) 
 		t.Fatal("RTL wide artifacts panel failed to render")
 	}
 
-	// Nil state must not panic.
+	// Nil state must panic with the standard contract message.
+	var panicked any
 	tt := ui.NewTester(func(c *ui.Context) {
-		el := threadpanel.ArtifactsPanel(c, nil, sampleArtifactsData(), threadpanel.ArtifactsOptions{Width: 760})
-		if el.Valid() {
-			t.Error("expected invalid element for nil state")
-		}
+		defer func() { panicked = recover() }()
+		threadpanel.ArtifactsPanel(c, nil, sampleArtifactsData(), threadpanel.ArtifactsOptions{Width: 760})
 	}, 760, 400)
 	tt.Frame()
+	if panicked != "threadpanel: ArtifactsPanel requires a non-nil *ArtifactsState" {
+		t.Fatalf("expected standard nil-state panic, got %v", panicked)
+	}
 }

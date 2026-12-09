@@ -74,7 +74,7 @@ func projectNavigationTrailingCode(language string) string {
     Position: true, Colors: true,
     Enter: &ui.Motion{}, Exit: &ui.Motion{},
 }
-buildTrailing := func(c *ui.Context, id string, row ui.Element) {
+buildTrailing := func(id string, row ui.Element) {
     if remaining := model.ArchiveReflowUntil.Sub(c.Now()); remaining > 0 && !c.Preferences().ReduceMotion {
         row.Transition(archiveTransition)
         c.After(remaining)
@@ -160,8 +160,8 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
         c.After(time.Nanosecond)
     }
     if model.RowMenus[id] == nil { model.RowMenus[id] = new(menu.ActionMenuState) }
-    actions := []menu.ActionItem{{ID: "rename", Label: RENAME_LABEL, LeadingIcon: icons.Pencil(), Invoke: func(original string) { requestOriginalObject(original, "rename") }}}
-    if !conversation { actions = append(actions, menu.ActionItem{ID: "new", Label: primary, LeadingIcon: icons.MessageSquarePlus(), Invoke: func(original string) { requestOriginalObject(original, "new") }}) }
+    actions := []menu.ActionItem{{ID: "rename", Label: RENAME_LABEL, LeadingIcon: icons.Pencil(), OnInvoke: func(original string) { requestOriginalObject(original, "rename") }}}
+    if !conversation { actions = append(actions, menu.ActionItem{ID: "new", Label: primary, LeadingIcon: icons.MessageSquarePlus(), OnInvoke: func(original string) { requestOriginalObject(original, "new") }}) }
     c.Key("object-menu")
     menu.ActionMenu(c, model.RowMenus[id], menu.ActionMenuOptions{
         ObjectID: id, Title: label, ContextOnly: true, TriggerLabel: ACTIONS_LABEL + " · " + label,

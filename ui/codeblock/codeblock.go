@@ -40,12 +40,13 @@ type Options struct {
 	// Scrolling back or selecting text pauses following. The header then
 	// offers a jump to the latest output.
 	FollowOutput      bool
+	ReduceMotion      bool
 	Height, MaxHeight float32
 	Style             CodeStyle
 	ColorMode         CodeColorMode
 	Theme             *editor.Theme
 	Highlights        []CodeLineRange
-	Actions           func(*ui.Context)
+	Actions           func()
 }
 
 // CodeBlock displays exact source through a retained, native read-only editor.
@@ -53,6 +54,9 @@ type Options struct {
 // Height is the body viewport; when zero it estimates short logical content up
 // to MaxHeight (320 by default). Wrapped extra rows scroll within that viewport.
 func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
+	if s == nil {
+		panic("codeblock: CodeBlock requires a non-nil *State")
+	}
 	changed := !s.ready || source != s.source
 	follow := o.FollowOutput && changed && s.atEnd() && !s.hasSelection()
 	prefix := ""
@@ -293,7 +297,7 @@ func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showL
 				choiceTool("numbers", i18n.Text(c, "codeBlockNumbers", nil), icons.ListOrdered(), &s.LineNumbers)
 			}
 			if o.Actions != nil {
-				ui.Row(c.Key("host")).Gap(2).Shrink(0).AlignItems(ui.Center).Children(func() { o.Actions(c) })
+				ui.Row(c.Key("host")).Gap(2).Shrink(0).AlignItems(ui.Center).Children(func() { o.Actions() })
 			}
 			if o.Copy {
 				suffix := ""

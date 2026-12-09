@@ -384,7 +384,7 @@ func metricText(c *ui.Context, text string) ui.Element {
 }
 
 // MetricsOptions binds a snapshot to its original local slot. Mismatched slots
-// display nothing. Settings sends original identity and location intent only;
+// display nothing. OnSettings sends original identity and location intent only;
 // location is "working" for WorkingBar and "round" for RoundMetrics. A nil
 // callback hides the action. Actions builds caller controls immediately.
 // Details are local to this keyed component/ref and never fetch asynchronously.
@@ -395,8 +395,8 @@ type MetricsOptions struct {
 	// DetailIDs selects and orders the readings in Details independently of
 	// IDs. Nil uses snapshot order in WorkingBar and structured sections in
 	// RoundMetrics. An empty slice keeps only the heading and available metadata.
-	DetailIDs []string
-	Scroll    *ui.ScrollState
-	Actions   func()
-	Settings  func(MetricsRef, string)
+	DetailIDs  []string
+	Scroll     *ui.ScrollState
+	Actions    func()
+	OnSettings func(MetricsRef, string)
 }

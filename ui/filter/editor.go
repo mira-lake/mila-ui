@@ -34,12 +34,12 @@ const (
 // The host accepts it synchronously. Opening, navigation, dismissal and external
 // updates never emit. Stacked forces the narrow composition; width also adapts.
 type Options struct {
-	Scope             string
-	Revision          uint64
-	Stacked, Disabled bool
-	MenuStyle         MenuStyle
-	Labels            Labels
-	OnChange          func([]Condition)
+	Scope                           string
+	Revision                        uint64
+	Stacked, Disabled, ReduceMotion bool
+	MenuStyle                       MenuStyle
+	Labels                          Labels
+	OnChange                        func([]Condition)
 }
 
 func labels(c *ui.Context, l Labels) Labels {
@@ -65,6 +65,9 @@ func localizedIssue(c *ui.Context, issue *conditionIssue) string {
 // date and multi-value conditions remain visible/removable without conversion.
 // Key before calling; keep one stable State per mounted instance.
 func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o Options) ui.Element {
+	if s == nil {
+		panic("filter: Editor requires a non-nil *State")
+	}
 	wasOpen := s.open
 	conditionsEdited, sourceChanged := s.sync(o.Scope, o.Revision, conditions)
 	sourceEpoch := s.sourceEpoch
@@ -172,7 +175,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	var add, focusAction ui.Element
 	var cascadeMenu ui.MenuParts
 	root.Children(func() {
-		focusAction = renderFilterChips(c, s, conditions, fields, problems, l, tok, mutation, narrow, effectiveDisabled, o.OnChange != nil, keepActionFocus, emit)
+		focusAction = renderFilterChips(c, s, conditions, fields, problems, l, tok, mutation, narrow, effectiveDisabled, o.OnChange != nil, keepActionFocus, o.ReduceMotion, emit)
 		actions := ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0)
 		if narrow {
 			actions.FillWidth().Justify(ui.SpaceBetween).Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline)
@@ -262,7 +265,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	}
 	if cascade {
 		if available != nil {
-			cascadingPopup(c, tok, cascadeMenu, root, narrow, conditions, fields, effectiveDisabled, o.OnChange != nil, l, func(f Field, row facetRow) {
+			cascadingPopup(c, tok, cascadeMenu, root, narrow, conditions, fields, effectiveDisabled, o.OnChange != nil, o.ReduceMotion, l, func(f Field, row facetRow) {
 				if available() {
 					chooseValue(f, row)
 				}
@@ -271,7 +274,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		return root
 	}
 
-	renderClickMenu(c, s, root, add, conditions, fields, l, narrow, effectiveDisabled, o.OnChange != nil, available, chooseValue)
+	renderClickMenu(c, s, root, add, conditions, fields, l, narrow, effectiveDisabled, o.OnChange != nil, o.ReduceMotion, available, chooseValue)
 	return root
 }
 

@@ -92,9 +92,8 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"spoiler":            {buttonBase: 1},                  // click-to-reveal masked text span
 	"status":             {rawChoice: 1},                   // status bar legend pin toggle pill
 	"stepper":            {buttonBase: 2},                  // step header and connector targets
-	"surface":            {buttonBase: 1},                  // modal/drawer header trigger surface
 	"tableofcontents":    {buttonBase: 1},                  // outline navigation item row
-	"tag":                {buttonBase: 4, rawChoice: 1},    // L1 peer package: close target, animated pill surfaces, and checkable tag
+	"tag":                {buttonBase: 3, rawChoice: 1},    // L1 peer package: close target, animated pill surfaces, and checkable tag
 	"taginput":           {buttonBase: 1, rawTextInput: 1}, // embedded tag chip-bar container and inline draft input
 	"taskcard":           {buttonBase: 2},                  // collapsible card disclosure header and rich session link (StyleButton)
 	"taskmonitor":        {buttonBase: 1},                  // multi-part live indicator trigger (StyleButton)

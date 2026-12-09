@@ -230,3 +230,47 @@ func TestBusyFaceHonorsExplicitAndInheritedDisable(t *testing.T) {
 		})
 	}
 }
+
+func TestPrimaryButtonBorderMatchesPrecomputedTokensAndSizeAlias(t *testing.T) {
+	// Verify button.Size aliases theme.ControlSize seamlessly.
+	var sz theme.ControlSize = button.Small
+	if sz != theme.ControlSmall || button.Medium != theme.ControlMedium || button.Large != theme.ControlLarge || button.Compact != theme.ControlCompact || button.Mini != theme.ControlMini {
+		t.Fatal("button.Size constants diverged from theme.ControlSize")
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
+				tok := app.Tokens()
+				tt := ui.NewTester(func(c *ui.Context) {
+					theme.Adopt(c, app)
+					ui.Box(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
+						button.Button(c, "Primary", button.Options{
+							Style: button.Style{Variant: button.Primary, Size: sz, ReduceMotion: true},
+						})
+					})
+				}, 200, 100)
+				r, ok := tt.Find("Primary")
+				if !ok {
+					t.Fatal("missing primary button")
+				}
+				topMid := func() color.RGBA {
+					return tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y))
+				}
+				toRGBA := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: 255} }
+				if got, want := topMid(), toRGBA(tok.Action.PrimaryBorder); got != want {
+					t.Fatalf("rest primary border = %v, want %v", got, want)
+				}
+				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				if got, want := topMid(), toRGBA(tok.Action.PrimaryBorderHover); got != want {
+					t.Fatalf("hover primary border = %v, want %v", got, want)
+				}
+				tt.Press(r.X+r.W/2, r.Y+r.H/2)
+				if got, want := topMid(), toRGBA(tok.Action.PrimaryBorderPressed); got != want {
+					t.Fatalf("pressed primary border = %v, want %v", got, want)
+				}
+				tt.Release(0, 0)
+			})
+		}
+	}
+}

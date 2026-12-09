@@ -1249,12 +1249,12 @@ func (s *State) renderB1WorkspaceTabs(c *ui.Context, locale string, canvasBg ui.
 		}
 	}
 
-	var trailingFn func(*ui.Context)
+	var trailingFn func()
 	activeTab, _ := findProjectedTab(projected, activeID)
 	showEnvRestore := s.hideSessionEnvFooter && !s.showArchived &&
 		activeTab != nil && activeTab.kind == b1TabSession && !activeTab.cliViewport
 	if showEnvRestore || s.layoutPrefs.ToolClosed {
-		trailingFn = func(c *ui.Context) {
+		trailingFn = func() {
 			if showEnvRestore {
 				s.renderRestoreEnvFooterButton(c, locale, reduced)
 			}
@@ -1267,20 +1267,20 @@ func (s *State) renderB1WorkspaceTabs(c *ui.Context, locale string, canvasBg ui.
 		titleBySess[sess.ID] = sess.Title
 	}
 
-	items := make([]tabs.TabItem, len(projected))
+	items := make([]tabs.Item, len(projected))
 	for i, tab := range projected {
 		captured := tab
 		tabIcon := b1KindIcon(captured.kind, captured.filePath)
 		if captured.cliViewport {
 			tabIcon = icons.Terminal()
 		}
-		items[i] = tabs.TabItem{
+		items[i] = tabs.Item{
 			ID:       captured.id,
 			Label:    captured.label,
 			Subtitle: b1ItemSubtitle(captured.kind, captured.sessionID != "", captured.label, titleBySess[captured.ownerSessionID], captured.filePath, ctx.isWorktree),
 			Icon:     tabIcon,
 			Closable: captured.closable,
-			Content: func(c *ui.Context) {
+			Content: func() {
 				s.renderB1TabContent(c, locale, ctx, captured, reduced)
 			},
 		}
@@ -1304,7 +1304,7 @@ func (s *State) renderB1WorkspaceTabs(c *ui.Context, locale string, canvasBg ui.
 		Label(wbText(locale, "主工作区", "Main Workspace")).Children(func() {
 		tabs.Tabs(c.Key("wb-b1-tabs-"+ctx.key), &selected, items, tabs.Options{
 			Label:           wbText(locale, "工作区标签页", "Workspace tabs"),
-			Variant:         tabs.TabsDeck,
+			Variant:         tabs.Deck,
 			Overflow:        tabs.TabOverflowCompress,
 			Compact:         true,
 			FillContent:     true,
@@ -1468,7 +1468,7 @@ func (s *State) renderB1FileTab(c *ui.Context, locale string, tab *b1Tab, reduce
 		OnSave: func(filePath, content string) {
 			s.c1.saveFile(filePath, content)
 		},
-		RenderHTML: func(c *ui.Context, _ threadpanel.FileDocument) {
+		RenderHTML: func(_ threadpanel.FileDocument) {
 			if rec != nil {
 				s.c1.renderSampleHTMLPreview(c, locale, rec)
 			}

@@ -56,7 +56,7 @@ func TestTaskChecklistGalleryCompositionAndIndependentSettings(t *testing.T) {
 				t.Fatal("settings reset state, used visual order, or leaked into the narrow example")
 			}
 			o := checklistOptions(d, "zh-Hans", false)
-			o.Action = func(string) {}
+			o.OnAction = func(string) {}
 			code := checklistCode(o)
 			if strings.Contains(code, "确认说明换行后") || !strings.Contains(code, `ID: "layout"`) || !strings.Contains(code, "Action: inspectOriginalTask") {
 				t.Fatal("usage does not match changed layout/action settings")

@@ -34,7 +34,7 @@ func TestPresetFamilies(t *testing.T) {
 				t.Fatalf("ambiguous palette %q", p.ID)
 			}
 			seen[fingerprint] = true
-			if len(app.Catalog()) != 224 {
+			if len(app.Catalog()) != 227 {
 				t.Fatalf("%q catalog length %d", p.ID, len(app.Catalog()))
 			}
 		}

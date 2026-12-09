@@ -12,7 +12,7 @@ func TestLargeInputBuildsOnlyViewportRows(t *testing.T) {
 	items := make([]list.Item, 100_000)
 	rowBuilds := 0
 	for i := range items {
-		items[i] = list.Item{ID: fmt.Sprint(i), Title: fmt.Sprintf("Record %d", i), Trailing: func(*ui.Context) { rowBuilds++ }}
+		items[i] = list.Item{ID: fmt.Sprint(i), Title: fmt.Sprintf("Record %d", i), Trailing: func() { rowBuilds++ }}
 	}
 	var state list.State
 	expanded := false

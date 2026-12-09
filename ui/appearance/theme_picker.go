@@ -21,6 +21,7 @@ import (
 //
 // Key independent instances with c.Key and retain state on the window model.
 // The host adopts the returned theme.AppearanceOptions inside OnChange.
+// A nil state uses element-local fallback state scoped to the mounted picker.
 func ThemePicker(c *ui.Context, state *ThemePickerState, value theme.AppearanceOptions, o ThemePickerOptions) ui.Element {
 	tok := theme.TokensOf(c)
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
@@ -42,7 +43,7 @@ func ThemePicker(c *ui.Context, state *ThemePickerState, value theme.AppearanceO
 	lightInfo := resolvePresetInfo(theme.AppearanceLight, value.LightPreset)
 	darkInfo := resolvePresetInfo(theme.AppearanceDark, value.DarkPreset)
 
-	modeOptions := []radiocard.RadioCardOption{
+	modeOptions := []radiocard.Option{
 		{
 			ID:          string(theme.AppearanceLight),
 			Label:       i18n.Text(c, "appearanceModeLight", nil),
@@ -63,12 +64,12 @@ func ThemePicker(c *ui.Context, state *ThemePickerState, value theme.AppearanceO
 	return root.Children(func() {
 		// Layer 1: 3 Mode Miniature Preview Cards.
 		modeVal := mode
-		radiocard.RadioCards(c.Key("mode-cards"), &modeVal, modeOptions, radiocard.RadioCardsOptions{
+		radiocard.RadioCards(c.Key("mode-cards"), &modeVal, modeOptions, radiocard.Options{
 			Label:        modeGroupLabel,
 			MinCardWidth: 168,
 			Disabled:     o.Disabled,
 			ReduceMotion: o.ReduceMotion,
-			Preview: func(c *ui.Context, id string) {
+			Preview: func(id string) {
 				cardMode := normalizeMode(theme.AppearanceMode(id))
 				presetID := theme.PresetMoon
 				switch cardMode {
@@ -112,22 +113,22 @@ func ThemePicker(c *ui.Context, state *ThemePickerState, value theme.AppearanceO
 				FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Secondary)
 
 			presets := theme.PresetsFor(mode)
-			presetOpts := make([]radiocard.RadioCardOption, 0, len(presets))
+			presetOpts := make([]radiocard.Option, 0, len(presets))
 			for _, info := range presets {
-				presetOpts = append(presetOpts, radiocard.RadioCardOption{
+				presetOpts = append(presetOpts, radiocard.Option{
 					ID:    presetOptionID(info.ID),
 					Label: PresetLabel(c, info),
 				})
 			}
 			activeID := activePresetID(value, mode)
 			presetVal := presetOptionID(activeID)
-			radiocard.RadioCards(c.Key("preset-cards"), &presetVal, presetOpts, radiocard.RadioCardsOptions{
+			radiocard.RadioCards(c.Key("preset-cards"), &presetVal, presetOpts, radiocard.Options{
 				Label:        presetGroupLabel,
 				Compact:      true,
 				MinCardWidth: 140,
 				Disabled:     o.Disabled,
 				ReduceMotion: o.ReduceMotion,
-				Preview: func(c *ui.Context, id string) {
+				Preview: func(id string) {
 					sw := st.swatch(value, mode, presetFromOptionID(id))
 					renderPresetSwatchTile(c, sw)
 				},

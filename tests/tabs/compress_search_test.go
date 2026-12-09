@@ -55,7 +55,7 @@ func assertNoIdleFrames(t *testing.T, tt *ui.Tester, builds *int) {
 }
 
 func TestTabOverflowCompressTwoTabsAddButtonHugsLastTab(t *testing.T) {
-	for _, variant := range []tabs.Variant{tabs.TabsLine, tabs.TabsDeck} {
+	for _, variant := range []tabs.Variant{tabs.Line, tabs.Deck} {
 		for _, compact := range []bool{false, true} {
 			for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 				name := fmt.Sprintf("variant=%d/compact=%t/dir=%v", variant, compact, dir)
@@ -65,7 +65,7 @@ func TestTabOverflowCompressTwoTabsAddButtonHugsLastTab(t *testing.T) {
 					builds := 0
 					tt := ui.NewTester(func(c *ui.Context) {
 						builds++
-						items := []tabs.TabItem{
+						items := []tabs.Item{
 							{ID: "a", Label: "Alpha", Closable: true},
 							{ID: "b", Label: "Beta", Closable: true},
 						}
@@ -80,7 +80,7 @@ func TestTabOverflowCompressTwoTabsAddButtonHugsLastTab(t *testing.T) {
 							ReduceMotion: true,
 							OnAdd:        func() {},
 							OnClose:      func(string) {},
-							Trailing: func(c *ui.Context) {
+							Trailing: func() {
 								button.IconButton(c.Key("settings"), "Strip action", icons.Settings(), button.Style{
 									Variant:      button.Quiet,
 									Size:         button.Compact,
@@ -155,10 +155,10 @@ func TestTabOverflowCompressProgressiveSheddingAndExtremeOverflow(t *testing.T) 
 	var closed []string
 	builds := 0
 
-	makeItems := func(n int) []tabs.TabItem {
-		items := make([]tabs.TabItem, n)
+	makeItems := func(n int) []tabs.Item {
+		items := make([]tabs.Item, n)
 		for i := range items {
-			item := tabs.TabItem{
+			item := tabs.Item{
 				ID:       fmt.Sprint(i),
 				Label:    fmt.Sprintf("Document %d", i),
 				Closable: true,
@@ -180,7 +180,7 @@ func TestTabOverflowCompressProgressiveSheddingAndExtremeOverflow(t *testing.T) 
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
 		tabs.Tabs(c, &selected, makeItems(count), tabs.Options{
-			Variant:      tabs.TabsDeck,
+			Variant:      tabs.Deck,
 			Overflow:     tabs.TabOverflowCompress,
 			Compact:      true,
 			ReduceMotion: true,
@@ -370,21 +370,21 @@ func TestTabOverflowCompressDynamicTrailingAndEmptyItemsSettle(t *testing.T) {
 	selected := ""
 	trailingW := float32(48)
 	showTrailing := true
-	var items []tabs.TabItem
+	var items []tabs.Item
 	restored := ""
 	builds := 0
 
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
-		var trailing func(*ui.Context)
+		var trailing func()
 		if showTrailing {
 			w := trailingW
-			trailing = func(c *ui.Context) {
+			trailing = func() {
 				ui.Box(c.Key("trail-box")).Width(w).Height(24).Role(ui.RoleGroup).Label("Trailing Slot")
 			}
 		}
 		tabs.Tabs(c, &selected, items, tabs.Options{
-			Variant:      tabs.TabsLine,
+			Variant:      tabs.Line,
 			Overflow:     tabs.TabOverflowCompress,
 			Compact:      true,
 			ReduceMotion: true,
@@ -430,9 +430,9 @@ func TestTabOverflowCompressDynamicTrailingAndEmptyItemsSettle(t *testing.T) {
 	assertNoIdleFrames(t, tt, &builds)
 
 	// Grow to 6 tabs and resize Trailing dynamically — widths adjust cleanly without oscillation.
-	items = make([]tabs.TabItem, 6)
+	items = make([]tabs.Item, 6)
 	for i := range items {
-		items[i] = tabs.TabItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Tab %d", i)}
+		items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Tab %d", i)}
 	}
 	selected = "0"
 	tt.Frame()
@@ -471,7 +471,7 @@ func TestTabOverflowCompressDynamicTrailingAndEmptyItemsSettle(t *testing.T) {
 
 func TestTabSearchPopoverFilterSelectCloseDisabledAndRecent(t *testing.T) {
 	selected := "alpha"
-	items := []tabs.TabItem{
+	items := []tabs.Item{
 		{ID: "alpha", Label: "Overview", Subtitle: "workspace/home", Icon: icons.FileText(), Closable: true},
 		{ID: "beta", Label: "API Spec", Subtitle: "docs/openapi.yaml", Closable: true},
 		{ID: "locked", Label: "System Log", Subtitle: "readonly/audit", Disabled: true, Closable: true},
@@ -746,8 +746,8 @@ func TestTabSearchShortcutScopingAndEscapeRestore(t *testing.T) {
 			button.Button(c.Key("outside"), "Outside action", button.Options{
 				Style: button.Style{ReduceMotion: true},
 			})
-			tabs.Tabs(c.Key("strip-a"), &selA, []tabs.TabItem{
-				{ID: "a1", Label: "Alpha One", Content: func(c *ui.Context) {
+			tabs.Tabs(c.Key("strip-a"), &selA, []tabs.Item{
+				{ID: "a1", Label: "Alpha One", Content: func() {
 					button.Button(c.Key("panel-action-a"), "Panel Action A", button.Options{
 						Style: button.Style{ReduceMotion: true},
 					})
@@ -762,7 +762,7 @@ func TestTabSearchShortcutScopingAndEscapeRestore(t *testing.T) {
 					ShortcutHint:   "Ctrl+Shift+A",
 				},
 			})
-			tabs.Tabs(c.Key("strip-b"), &selB, []tabs.TabItem{
+			tabs.Tabs(c.Key("strip-b"), &selB, []tabs.Item{
 				{ID: "b1", Label: "Beta One"},
 			}, tabs.Options{
 				Overflow:     tabs.TabOverflowCompress,
@@ -772,7 +772,7 @@ func TestTabSearchShortcutScopingAndEscapeRestore(t *testing.T) {
 					EnableShortcut: true,
 				},
 			})
-			tabs.Tabs(c.Key("strip-hint"), &selHintOnly, []tabs.TabItem{
+			tabs.Tabs(c.Key("strip-hint"), &selHintOnly, []tabs.Item{
 				{ID: "h1", Label: "Hint Only Tab"},
 			}, tabs.Options{
 				Overflow:     tabs.TabOverflowCompress,
@@ -884,7 +884,7 @@ func TestTabSearchShortcutScopingAndEscapeRestore(t *testing.T) {
 
 func TestTabSearchNilDisabledAndKeyboardCloseFocus(t *testing.T) {
 	selected := "one"
-	items := []tabs.TabItem{
+	items := []tabs.Item{
 		{ID: "one", Label: "One", Closable: true},
 		{ID: "two", Label: "Two", Closable: true},
 	}
@@ -948,9 +948,9 @@ func TestTabSearchNilDisabledAndKeyboardCloseFocus(t *testing.T) {
 }
 
 func TestTabSearchSelectRevealsExtremeOverflowTab(t *testing.T) {
-	items := make([]tabs.TabItem, 40)
+	items := make([]tabs.Item, 40)
 	for i := range items {
-		items[i] = tabs.TabItem{
+		items[i] = tabs.Item{
 			ID:       fmt.Sprint(i),
 			Label:    fmt.Sprintf("Sheet %d", i),
 			Subtitle: fmt.Sprintf("section-%d", i),
@@ -994,7 +994,7 @@ func TestTabSearchSelectRevealsExtremeOverflowTab(t *testing.T) {
 func TestTabSearchLeadingTriggerRTLAndChineseLocale(t *testing.T) {
 	selected := "a"
 	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, []tabs.TabItem{{ID: "a", Label: "首页"}}, tabs.Options{
+		tabs.Tabs(c, &selected, []tabs.Item{{ID: "a", Label: "首页"}}, tabs.Options{
 			Overflow:     tabs.TabOverflowCompress,
 			ReduceMotion: true,
 			Search: &tabs.TabSearchOptions{
@@ -1037,9 +1037,9 @@ func TestTabOverflowCompressDragReorderRelaxedAndCompressed(t *testing.T) {
 		{"icon-only", 18, 860},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			items := make([]tabs.TabItem, tc.count)
+			items := make([]tabs.Item, tc.count)
 			for i := range items {
-				items[i] = tabs.TabItem{
+				items[i] = tabs.Item{
 					ID:    fmt.Sprintf("t%d", i),
 					Label: fmt.Sprintf("Tab %d", i),
 					Icon:  icons.FileText(),
@@ -1050,7 +1050,7 @@ func TestTabOverflowCompressDragReorderRelaxedAndCompressed(t *testing.T) {
 			var gotTo, calls int
 			tt := ui.NewTester(func(c *ui.Context) {
 				tabs.Tabs(c, &selected, items, tabs.Options{
-					Variant:      tabs.TabsDeck,
+					Variant:      tabs.Deck,
 					Overflow:     tabs.TabOverflowCompress,
 					Compact:      true,
 					ReduceMotion: true,
@@ -1105,13 +1105,13 @@ func TestTabOverflowCompressDragReorderRelaxedAndCompressed(t *testing.T) {
 func TestTabsOnSelectAndSubtitleTooltip(t *testing.T) {
 	selected := "a"
 	var activations []string
-	items := []tabs.TabItem{
+	items := []tabs.Item{
 		{ID: "a", Label: "README.md", Subtitle: "Session A · README.md", Closable: true},
 		{ID: "b", Label: "README.md", Subtitle: "Session B · docs/README.md", Closable: true},
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		tabs.Tabs(c, &selected, items, tabs.Options{
-			Variant:      tabs.TabsDeck,
+			Variant:      tabs.Deck,
 			Overflow:     tabs.TabOverflowCompress,
 			Compact:      true,
 			ReduceMotion: true,

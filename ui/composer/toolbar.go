@@ -86,7 +86,7 @@ func buildToolbar(
 			renderPinnedActions(c, state, o, tok, palette, narrow)
 			if o.LeadingToolbar != nil {
 				c.Key("leading-slot")
-				o.LeadingToolbar(c)
+				o.LeadingToolbar()
 			}
 			if state.PlanMode && !planPinned {
 				renderPlanModePill(c, state, o, tok, palette, narrow)
@@ -98,7 +98,7 @@ func buildToolbar(
 		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(gap).Children(func() {
 			if o.TrailingToolbar != nil {
 				c.Key("trailing-slot")
-				o.TrailingToolbar(c)
+				o.TrailingToolbar()
 			}
 			if hasToolbarExecution(o.Toolbar) {
 				execOpts := o.Toolbar.Execution
@@ -156,7 +156,7 @@ func renderContextCapacity(c *ui.Context, state *State, o Options, reduced bool)
 			ReserveLabel:    o.Toolbar.Context.ReserveLabel,
 			ReduceMotion:    reduced || o.Toolbar.Context.ReduceMotion,
 			Compact:         true,
-			Placement:       surface.PopoverAboveEnd,
+			Placement:       surface.PlacementAboveEnd,
 		})
 	})
 }

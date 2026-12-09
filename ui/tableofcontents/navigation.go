@@ -40,6 +40,7 @@ type Options struct {
 // Navigation draws a compact directory whose labels and continuous lane share
 // actual native row bounds. Items and reading must describe one document revision.
 // Tab visits native buttons; arrows and Home/End move focus within this landmark.
+// A nil state uses element-local fallback state scoped to the mounted navigation.
 func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.Element {
 	active, fraction := Progress(items, r)
 	target := float32(active) + fraction

@@ -9,6 +9,15 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
+func TestContextFrameRequests(t *testing.T) {
+	motion.RequestContextFrame(nil)
+	motion.RequestLayoutFrame(nil)
+	ui.NewTester(func(c *ui.Context) {
+		motion.RequestContextFrame(c)
+		motion.RequestLayoutFrame(c)
+	}, 40, 40)
+}
+
 func TestWindowPolicyLifetime(t *testing.T) {
 	policy := motion.Policy{MaxFPS: motion.FPS120, ReduceMotion: true}
 	adopt := true

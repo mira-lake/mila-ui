@@ -97,10 +97,10 @@ func CompositionTrack(c *ui.Context, total float64, parts []CompositionPart, fal
 
 // LocalFeedbackOptions supplies a local message and optional recovery intent.
 // This is not a receipt state: use SaveFeedback or CollectionNotice for those.
-// Only a nonnil Action enables a button, and invoking it confirms no result.
+// Only a non-nil OnAction enables a button, and invoking it confirms no result.
 type LocalFeedbackOptions struct {
 	Message, Detail, ActionLabel string
-	Action                       func()
+	OnAction                     func()
 }
 
 // LocalFeedback adds inline feedback without owning or replacing adjacent UI.
@@ -114,7 +114,7 @@ func LocalFeedback(c *ui.Context, o LocalFeedbackOptions) ui.Element {
 		}
 		if o.ActionLabel != "" {
 			c.Key("recovery")
-			button.Button(c, o.ActionLabel, button.Options{}).Disabled(o.Action == nil).OnClick(o.Action)
+			button.Button(c, o.ActionLabel, button.Options{}).Disabled(o.OnAction == nil).OnClick(o.OnAction)
 		}
 	})
 }

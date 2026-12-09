@@ -33,7 +33,8 @@ func (l *localStateCloser) Close() error {
 // toolbar, grouped scrollable binding rows, inline "When" selectors, conflict banners,
 // and modal dialogs for adding custom bindings and inspecting JSON overrides.
 // Key before calling when multiple panels coexist. Retain state across frames and call
-// state.Close when retiring the panel.
+// state.Close when retiring the panel. A nil state uses element-local fallback
+// state scoped to the mounted panel lifetime.
 func Panel(c *ui.Context, state *State, data Data, o Options) ui.Element {
 	col := ui.Column(c).FillWidth().MinWidth(0).Gap(16)
 	if state == nil {

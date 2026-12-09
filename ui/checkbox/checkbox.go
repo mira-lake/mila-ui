@@ -16,64 +16,88 @@ type iconDisabledKey struct{}
 // A transparent Color uses the window accent. Custom colors become opaque;
 // the mark uses whichever of black and white has better contrast.
 // Description is associated with the checkbox, below its wrapping label.
+// ReduceMotion disables press swell and checkmark stroke animation in addition
+// to system reduced-motion preferences.
 type Options struct {
 	Label, Description string
 	Color              ui.Color
 	Disabled, Invalid  bool
 	// HideLabel keeps Label as the accessible name and renders only the mark.
 	// Visible label and description are omitted, for labelled table cells.
-	HideLabel bool
+	HideLabel    bool
+	ReduceMotion bool
 }
 
 // Checkbox edits the caller's value using native checkbox input and semantics.
 // Click the mark or label, or press Space while focused. Observe OnChange rather
 // than toggling the value again. Key before construction to retain identity.
+// A nil checked pointer renders a read-only disabled unchecked control.
 func Checkbox(c *ui.Context, checked *bool, o Options) ui.Element {
-	e := choiceinput.Checkbox(c, checked, o.Disabled).Disabled(o.Disabled).Invalid(o.Invalid)
+	disabled := o.Disabled || checked == nil
+	e := choiceinput.Checkbox(c, checked, disabled).Disabled(disabled).Invalid(o.Invalid)
 	state := ui.CheckOff
-	if *checked {
+	if checked != nil && *checked {
 		state = ui.CheckOn
 	}
+	o.Disabled = disabled
 	return checkboxFace(c, e, state, o, nil)
 }
 
 // CheckboxState is the same face over native off/on/mixed input. A mixed box
 // becomes checked when activated. Derive a group state from its children and
 // write a derived local value back from OnClick, after native input is applied.
+// A nil state pointer renders a read-only disabled unchecked control.
 func CheckboxState(c *ui.Context, state *ui.CheckState, o Options) ui.Element {
-	return checkboxFace(c, choiceinput.CheckboxState(c, state, o.Disabled).Disabled(o.Disabled).Invalid(o.Invalid), *state, o, nil)
+	disabled := o.Disabled || state == nil
+	e := choiceinput.CheckboxState(c, state, disabled).Disabled(disabled).Invalid(o.Invalid)
+	cur := ui.CheckOff
+	if state != nil {
+		cur = *state
+	}
+	o.Disabled = disabled
+	return checkboxFace(c, e, cur, o, nil)
 }
 
 // IconCheckboxOptions replaces the square mark with caller-owned read-only SVGs.
 // Supply both shapes so selection can differ in shape as well as color. A nil
 // icon falls back to the shared square/check glyph. Label names the control and
 // its tooltip; it remains a checkbox, not a toggle button or an action.
+// ReduceMotion disables press swell animation in addition to system preferences.
 type IconCheckboxOptions struct {
 	Label             string
 	Icon, CheckedIcon *ui.SVG
 	Color             ui.Color
 	Disabled          bool
+	ReduceMotion      bool
 }
 
 // IconCheckbox uses the same native checkbox behavior in a 36-DIP icon target.
+// A nil checked pointer renders a read-only disabled unchecked control.
 func IconCheckbox(c *ui.Context, checked *bool, o IconCheckboxOptions) ui.Element {
+	disabled := o.Disabled || checked == nil
+	on := checked != nil && *checked
 	glyph := o.Icon
 	state := ui.CheckOff
-	if *checked {
+	if on {
 		state = ui.CheckOn
 		glyph = o.CheckedIcon
 	}
 	if glyph == nil {
 		glyph = icons.Square()
-		if *checked {
+		if on {
 			glyph = icons.SquareCheck()
 		}
 	}
-	e := choiceinput.Checkbox(c, checked, o.Disabled).Disabled(o.Disabled)
+	e := choiceinput.Checkbox(c, checked, disabled).Disabled(disabled)
 	if o.Label != "" {
 		iconCheckboxTooltip(c, e, o.Label)
 	}
-	return checkboxFace(c, e, state, Options{Label: o.Label, Color: o.Color, Disabled: o.Disabled}, glyph)
+	return checkboxFace(c, e, state, Options{
+		Label:        o.Label,
+		Color:        o.Color,
+		Disabled:     disabled,
+		ReduceMotion: o.ReduceMotion,
+	}, glyph)
 }
 
 func iconCheckboxTooltip(c *ui.Context, anchor ui.Element, label string) {
@@ -105,7 +129,7 @@ var checkLightInk, checkDarkInk = func() (ui.Color, ui.Color) {
 }()
 
 func opaqueCheckColors(color ui.Color) (ui.Color, ui.Color) {
-	color.A = 255
+	color = theme.WithAlpha8(color, 255)
 	return color, theme.ContrastInk(color, checkLightInk, checkDarkInk)
 }
 
@@ -150,7 +174,7 @@ func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o Options, g
 				e.Background(tok.Action.GhostHover)
 			}
 			icon := ui.Icon(c, glyph).Size(theme.IconLarge, theme.IconLarge).TextColor(ink).AccessHidden(true)
-			reduced := motion.Reduced(c, false)
+			reduced := motion.Reduced(c, o.ReduceMotion)
 			lateDisabled := ui.Local(e, iconDisabledKey{}, func() bool { return false })
 			if disabled {
 				*lateDisabled = false
@@ -225,6 +249,7 @@ func checkboxSquare(c *ui.Context, e ui.Element, tok theme.Tokens, state ui.Chec
 		Hovered:            e.Hovered(),
 		Disabled:           disabled,
 		Invalid:            o.Invalid,
+		ReduceMotion:       o.ReduceMotion,
 		UncheckedFill:      uncheckedFill,
 		UncheckedBorder:    uncheckedBorder,
 		HoverBorder:        hoverBorder,

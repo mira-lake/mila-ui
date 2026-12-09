@@ -23,7 +23,7 @@ func metricStripView(scroll *ui.ScrollState, dark bool) func(*ui.Context) {
 	return func(c *ui.Context) {
 		c.SetTheme(appearance)
 		ui.Column(c).Fill().Children(func() {
-			working.WorkingBar(c, working.WorkingBarOptions{
+			working.WorkingBar(c, working.BarOptions{
 				MetricsOptions: working.MetricsOptions{
 					Snapshot: snapshot, Slot: ref, IDs: []string{"elapsed", "hit"}, Scroll: scroll,
 				},

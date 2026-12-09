@@ -31,17 +31,17 @@ func TestWorkingReadingFitAtExactWidths(t *testing.T) {
 			const narrow, wide = 230, 800
 			const status = "Waiting for observations"
 			const first, second = "耗时 9 s", "总计 21"
-			o := working.WorkingBarOptions{Visible: true, ReduceMotion: true, Status: status}
+			o := working.BarOptions{Visible: true, ReduceMotion: true, Status: status}
 			o.Snapshot.Metrics = []working.Metric{
 				{ID: "total", Label: "总计", Value: "21", Known: true},
 				{ID: "elapsed", Label: "耗时", Value: "9", Unit: "s", Known: true},
 			}
 			clicks := 0
-			o.Trailing = func(c *ui.Context) {
-				ui.Button(c, "Pin").OnClick(func() { clicks++ })
-			}
 			width := float32(narrow)
 			tt := ui.NewTester(func(c *ui.Context) {
+				o.Trailing = func() {
+					ui.Button(c, "Pin").OnClick(func() { clicks++ })
+				}
 				ui.Column(c).Width(width).Children(func() { working.WorkingBar(c, o) })
 			}, wide, 280)
 			tt.SetDirection(dir)
@@ -123,7 +123,7 @@ func TestWorkingReadingsFollowSelectionAndRound(t *testing.T) {
 			c.SetTheme(appearance)
 			slot := ref
 			slot.Window = name
-			working.WorkingBar(c, working.WorkingBarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
+			working.WorkingBar(c, working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
 				MetricsOptions: working.MetricsOptions{
 					Slot: slot, Snapshot: working.MetricsSnapshot{Ref: slot, Metrics: metrics}, IDs: ids,
 				}})
@@ -191,7 +191,7 @@ func TestWorkingReadingsWithLongSelection(t *testing.T) {
 	}
 	n := 3
 	tt := ui.NewTester(func(c *ui.Context) {
-		working.WorkingBar(c, working.WorkingBarOptions{Visible: true, ReduceMotion: true, Status: "Waiting for observations",
+		working.WorkingBar(c, working.BarOptions{Visible: true, ReduceMotion: true, Status: "Waiting for observations",
 			MetricsOptions: working.MetricsOptions{Snapshot: working.MetricsSnapshot{Metrics: metrics[:n]}, IDs: ids[:n]}})
 	}, 230, 60)
 	requireWorkingReadings(t, tt)
@@ -224,7 +224,7 @@ func BenchmarkWorkingBarMissingReadings(b *testing.B) {
 	}
 	for _, n := range []int{3, len(missing)} {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {
-			o := working.WorkingBarOptions{Visible: true, ReduceMotion: true, Status: "Ready"}
+			o := working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready"}
 			o.Snapshot.Metrics = metrics
 			o.IDs = missing[:n]
 			tt := ui.NewTester(func(c *ui.Context) { working.WorkingBar(c, o) }, 230, 60)
@@ -260,13 +260,13 @@ func TestWorkingBarNarrowCompressesDetailsBeforeTruncatingStatus(t *testing.T) {
 				measuredStatus, _ = c.MeasureText(0, ui.Span{Text: "Completed", Size: theme.TokensOf(c).Typography.Body, Weight: 500})
 				measuredDetail, _ = c.MeasureText(0, ui.Span{Text: "Details", Size: theme.TokensOf(c).Typography.Caption, Weight: 400})
 				ui.Column(c).Width(width).Children(func() {
-					working.WorkingBar(c, working.WorkingBarOptions{
+					working.WorkingBar(c, working.BarOptions{
 						Visible:         true,
 						Docked:          true,
 						Execution:       working.ExecutionCompleted,
 						AnimateActivity: false,
 						ReduceMotion:    true,
-						Trailing: func(c *ui.Context) {
+						Trailing: func() {
 							for _, item := range []struct {
 								key string
 								w   float32

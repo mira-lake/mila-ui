@@ -130,6 +130,22 @@ func PaceOf(c *ui.Context, cadence Cadence) FramePace {
 	return pace
 }
 
+// RequestContextFrame requests a frame for continuous component animation
+// sampling. It does not resolve or alter the window's frame pacing policy.
+func RequestContextFrame(c *ui.Context) {
+	if c != nil {
+		c.AnimationFrame()
+	}
+}
+
+// RequestLayoutFrame requests one frame so layout and geometry can converge.
+// Use RequestContextFrame instead for continuous animation sampling.
+func RequestLayoutFrame(c *ui.Context) {
+	if c != nil {
+		c.AnimationFrame()
+	}
+}
+
 // RequestFrame requests another paint at the resolved rate.
 func RequestFrame(p *ui.Painter, pace FramePace) {
 	if p == nil {

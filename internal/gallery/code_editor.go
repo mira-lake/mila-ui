@@ -223,7 +223,7 @@ func (d *codeEditorDemo) options(c *ui.Context, index int) codeeditor.Options {
 		o.Title, o.Label = "main.go", "main.go"
 		o.Modified = &modified
 		o.SaveDisabled = d.Document.Feedback == status.Saving || d.Document.Feedback == status.SaveUnknown || d.Document.Conflict != nil
-		o.Save = func() { d.beginSave(now) }
+		o.OnSave = func() { d.beginSave(now) }
 	}
 	if index == 11 {
 		// This scratch buffer's saved baseline stays fixed throughout its lifetime.
@@ -246,7 +246,7 @@ func renderCodeEditorWithStyle(c *ui.Context, index int, d *codeEditorDemo, glob
 	}
 	switch index {
 	case 8:
-		items := []tabs.TabItem{}
+		items := []tabs.Item{}
 		for i, id := range []string{"main", "config"} {
 			title := []string{"main.go", "config.json"}[i]
 			state := d.Views[i]
@@ -255,7 +255,7 @@ func renderCodeEditorWithStyle(c *ui.Context, index int, d *codeEditorDemo, glob
 			if modified {
 				attention = i18n.Text(c, "codeEditorModified", nil)
 			}
-			items = append(items, tabs.TabItem{ID: id, Label: title, Attention: attention, Content: func(c *ui.Context) {
+			items = append(items, tabs.Item{ID: id, Label: title, Attention: attention, Content: func() {
 				local := o
 				local.Title, local.Label = title, title
 				local.Modified = &modified
@@ -316,11 +316,11 @@ configView := editor.State{Buffer: editor.NewBuffer(configSource), SoftWrap: %t,
 mainView.Buffer.SetLanguage(editor.LanguageNamed("go"))
 configView.Buffer.SetLanguage(editor.LanguageNamed("json"))
 // In View:
-items := []tabs.TabItem{
-    {ID: "main", Label: "main.go", Content: func(c *ui.Context) {
+items := []tabs.Item{
+    {ID: "main", Label: "main.go", Content: func() {
         codeeditor.CodeEditor(c, &mainView, codeeditor.Options{Title: "main.go", Controls: true, Copy: true})
     }},
-    {ID: "config", Label: "config.json", Content: func(c *ui.Context) {
+    {ID: "config", Label: "config.json", Content: func() {
         codeeditor.CodeEditor(c, &configView, codeeditor.Options{Title: "config.json", Controls: true, Copy: true})
     }},
 }
@@ -351,7 +351,7 @@ modified := doc.Dirty() // Cache by Buffer.Version + Disk.Version for repeated b
 codeeditor.CodeEditor(c, &doc.Editor, codeeditor.Options{
     Title: "main.go", Controls: true, Modified: &modified,
     SaveDisabled: doc.Feedback == status.Saving || doc.Feedback == status.SaveUnknown || doc.Conflict != nil,
-    Save: func() {
+    OnSave: func() {
         frozen, ok := doc.BeginSave()
         if !ok { return }
         hostSave(frozen, func(reply codeeditor.FileSaveReply) {

@@ -13,30 +13,30 @@ import (
 	"time"
 )
 
-// WorkingActivityVariant selects a decorative activity presentation. It does
+// ActivityVariant selects a decorative activity presentation. It does
 // not select a provider, model or execution state.
-type WorkingActivityVariant uint8
+type ActivityVariant uint8
 
 const (
-	// WorkingCodex alternates between a solid and hollow dot with a soft internal sheen.
-	WorkingCodex WorkingActivityVariant = iota
-	WorkingKimi
-	WorkingClaude
-	WorkingGemini
-	// WorkingRaster retains Mila's original five-line activity mark.
-	WorkingRaster
-	// WorkingOrb keeps a circular silhouette around flowing pearl-like folds.
-	WorkingOrb
-	// WorkingParticles is the sparse point-cloud alternative for compact bars.
-	WorkingParticles
-	// WorkingParticleRing retains the orbit as a separate circular presentation.
-	WorkingParticleRing
+	// ActivityCodex alternates between a solid and hollow dot with a soft internal sheen.
+	ActivityCodex ActivityVariant = iota
+	ActivityKimi
+	ActivityClaude
+	ActivityGemini
+	// ActivityRaster retains Mila's original five-line activity mark.
+	ActivityRaster
+	// ActivityOrb keeps a circular silhouette around flowing pearl-like folds.
+	ActivityOrb
+	// ActivityParticles is the sparse point-cloud alternative for compact bars.
+	ActivityParticles
+	// ActivityParticleRing retains the orbit as a separate circular presentation.
+	ActivityParticleRing
 )
 
-// WorkingActivityOptions supplies animation permission, phase and visual choice.
+// ActivityOptions supplies animation permission, phase and visual choice.
 // Inactive, unfocused and reduced-animation instances retain a static marker.
-type WorkingActivityOptions struct {
-	Variant      WorkingActivityVariant
+type ActivityOptions struct {
+	Variant      ActivityVariant
 	Active       bool
 	ReduceMotion bool
 	// OrbPhase affects the orb and particle variants; Active independently gates animation.
@@ -46,7 +46,7 @@ type WorkingActivityOptions struct {
 // WorkingActivity draws a 28-DIP-wide decorative mark: 28 DIP high for the orbs
 // and 20 for the other variants. Provide an adjacent truthful status label.
 // Enabled, visible markers request paint-only updates while animating.
-func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
+func WorkingActivity(c *ui.Context, o ActivityOptions) ui.Element {
 	tok := theme.TokensOf(c)
 	return workingActivityInBar(c, o, workingActiveInk(tok), nil, workingWavePeriod, tok)
 }
@@ -55,22 +55,22 @@ func workingActiveInk(tok theme.Tokens) ui.Color {
 	return tok.Status.Info.Mark.Mix(tok.Text.Primary, .65)
 }
 
-func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.Color, clock *workingBarClock, period time.Duration, tok theme.Tokens) ui.Element {
-	if o.Variant == WorkingParticles || o.Variant == WorkingParticleRing {
+func workingActivityInBar(c *ui.Context, o ActivityOptions, codexInk ui.Color, clock *workingBarClock, period time.Duration, tok theme.Tokens) ui.Element {
+	if o.Variant == ActivityParticles || o.Variant == ActivityParticleRing {
 		opts := ParticleOrbOptions{Size: 28, Phase: o.OrbPhase, Active: o.Active, ReduceMotion: o.ReduceMotion}
-		if o.Variant == WorkingParticleRing {
+		if o.Variant == ActivityParticleRing {
 			return ParticleRing(c, opts)
 		}
 		return ParticleOrb(c, opts)
 	}
 	pace := motion.PaceOf(c, motion.CadenceAmbient)
-	if o.Variant == WorkingKimi {
+	if o.Variant == ActivityKimi {
 		pace = workingMoonPace(c)
 	}
 	allowed := workingWindowMotion(c, o.ReduceMotion)
 	light, rim := workingSpecular(tok), tok.Border.Hairline
 	root := ui.Box(c).Size(28, 20).Shrink(0).AccessHidden(true)
-	if o.Variant == WorkingOrb {
+	if o.Variant == ActivityOrb {
 		root.Height(28)
 		animation := ui.Local(root, "orb-motion", func() workingOrbMotion { return workingOrbMotion{} })
 		ink := tok.Text.Primary.Mix(tok.Surface.Base, .24)
@@ -90,7 +90,7 @@ func workingActivityInBar(c *ui.Context, o WorkingActivityOptions, codexInk ui.C
 			drawWorkingOrb(p, pace, r, ink, light, shade, rim, o.OrbPhase, o.Active && animate, animation)
 		})
 	}
-	if o.Variant == WorkingCodex {
+	if o.Variant == ActivityCodex {
 		animation := ui.Local(root, "dot-motion", func() workingDotMotion { return workingDotMotion{} })
 		return root.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !workingPaintVisible(c, p, r) {
@@ -155,13 +155,13 @@ var workingStarGlyphs = sync.OnceValue(func() [10]*ui.SVG {
 	return glyphs
 })
 
-func drawWorkingActivity(p *ui.Painter, pace motion.FramePace, r ui.Rect, variant WorkingActivityVariant, dark bool, brand ui.Color, colors [6]ui.Color, active bool) {
+func drawWorkingActivity(p *ui.Painter, pace motion.FramePace, r ui.Rect, variant ActivityVariant, dark bool, brand ui.Color, colors [6]ui.Color, active bool) {
 	mark := ui.Rect{X: r.X + (r.W-20)/2, Y: r.Y + (r.H-20)/2, W: 20, H: 20}
 	now := p.Now()
 	switch variant {
-	case WorkingKimi:
+	case ActivityKimi:
 		drawWorkingMoon(p, pace, mark, dark, active)
-	case WorkingClaude:
+	case ActivityClaude:
 		frame := 5
 		if active {
 			frame = int(paintutil.CyclePhase(now, 2*time.Second) * 10)
@@ -174,7 +174,7 @@ func drawWorkingActivity(p *ui.Painter, pace motion.FramePace, r ui.Rect, varian
 			}
 		}
 		p.Icon(workingStarGlyphs()[frame], mark, brand)
-	case WorkingGemini:
+	case ActivityGemini:
 		frames := [10]uint8{0x0b, 0x19, 0x39, 0x38, 0x3c, 0x34, 0x26, 0x27, 0x07, 0x0f}
 		frame := 0
 		ink := colors[1]

@@ -49,12 +49,12 @@ func renderPathCompletionPopover(
 		anchorGap  = float32(6)
 		minPanelH  = float32(96)
 	)
-	placement := surface.PopoverBelowStart
+	placement := surface.PlacementBelowStart
 	availH := estH
 	if anchorRect.H > 0 && winH > 0 {
 		above, below := overlay.VerticalRoom(winH, anchorRect, edgeMargin, anchorGap)
 		if below < estH && above > below {
-			placement = surface.PopoverAboveStart
+			placement = surface.PlacementAboveStart
 			availH = min(estH, above)
 		} else {
 			availH = min(estH, below)

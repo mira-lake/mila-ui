@@ -21,7 +21,7 @@ const (
 
 type floatInputCodeKey struct {
 	locale                           string
-	appearance                       input.InputAppearance
+	appearance                       input.Appearance
 	style                            input.FloatStyle
 	disabled, readOnly, invalid, red bool
 }
@@ -81,14 +81,14 @@ func floatInputCopy(locale, key string, args ...map[string]any) string {
 	return galleryText(locale, "floatInput"+key, args...)
 }
 
-func (d *floatInputDemo) resolvedAppearance() input.InputAppearance {
+func (d *floatInputDemo) resolvedAppearance() input.Appearance {
 	switch d.Appearance {
 	case "filled":
-		return input.InputFilled
+		return input.Filled
 	case "underlined":
-		return input.InputUnderlined
+		return input.Underlined
 	default:
-		return input.InputOutlined
+		return input.Outlined
 	}
 }
 
@@ -126,10 +126,10 @@ func (d *floatInputDemo) basicSource(locale string) string {
 			b.WriteString("    Style:       input.FloatInside,\n")
 		}
 		switch app {
-		case input.InputFilled:
-			b.WriteString("    Appearance:  input.InputFilled,\n")
-		case input.InputUnderlined:
-			b.WriteString("    Appearance:  input.InputUnderlined,\n")
+		case input.Filled:
+			b.WriteString("    Appearance:  input.Filled,\n")
+		case input.Underlined:
+			b.WriteString("    Appearance:  input.Underlined,\n")
 		}
 		if d.Disabled {
 			b.WriteString("    Disabled:     true,\n")

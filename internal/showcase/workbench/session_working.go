@@ -272,12 +272,12 @@ func renderSessionWorkingTray(
 	snap := w.metricsSnapshot(locale, ref, state.exec.activeModelShortLabel())
 
 	c.Key("session-working-bar")
-	working.WorkingBar(c, working.WorkingBarOptions{
+	working.WorkingBar(c, working.BarOptions{
 		Visible:         true,
 		Docked:          true,
 		ShoulderInset:   true,
 		Execution:       w.execution,
-		Activity:        working.WorkingCodex,
+		Activity:        working.ActivityCodex,
 		AnimateActivity: running,
 		ReduceMotion:    reduced,
 		MetricsOptions: working.MetricsOptions{
@@ -289,7 +289,7 @@ func renderSessionWorkingTray(
 				working.MetricIDSpeed,
 			},
 		},
-		Trailing: func(c *ui.Context) {
+		Trailing: func() {
 			if len(planItems) > 0 {
 				c.Key("wb-tray-todo")
 				checklist.TodoPopover(c, &w.todo, checklist.TodoOptions{

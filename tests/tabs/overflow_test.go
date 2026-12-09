@@ -18,9 +18,9 @@ func TestTabsOverflowPagingPreservesSelectionAndSettles(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
 				ui.Column(c).Width(hostWidth).Children(func() {
-					items := make([]tabs.TabItem, 8)
+					items := make([]tabs.Item, 8)
 					for i := range items {
-						items[i] = tabs.TabItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Document %d", i)}
+						items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Document %d", i)}
 					}
 					tabs.Tabs(c, &selected, items, tabs.Options{})
 				})
@@ -91,9 +91,9 @@ func TestTabsOverflowLongLabelsDoNotOscillate(t *testing.T) {
 		builds := 0
 		tt := ui.NewTester(func(c *ui.Context) {
 			builds++
-			items := make([]tabs.TabItem, len(labels))
+			items := make([]tabs.Item, len(labels))
 			for i, label := range labels {
-				items[i] = tabs.TabItem{ID: fmt.Sprint(i), Label: label}
+				items[i] = tabs.Item{ID: fmt.Sprint(i), Label: label}
 			}
 			tabs.Tabs(c, &selected, items, tabs.Options{})
 		}, 180, 200)
@@ -113,7 +113,7 @@ func TestTabsOverflowLongLabelsDoNotOscillate(t *testing.T) {
 func TestTabsNarrowRTLHostSelectionAndClose(t *testing.T) {
 	const width = 180
 	selected := "overview"
-	items := []tabs.TabItem{
+	items := []tabs.Item{
 		{ID: "overview", Label: "Overview"},
 		{ID: "before", Label: "Before"},
 		{ID: "plan", Label: "An intentionally long plan label", Closable: true},
@@ -122,7 +122,7 @@ func TestTabsNarrowRTLHostSelectionAndClose(t *testing.T) {
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		tabs.Tabs(c, &selected, items, tabs.Options{
-			Variant: tabs.TabsCard,
+			Variant: tabs.Card,
 			OnClose: func(id string) {
 				if id != "plan" {
 					t.Errorf("close request targeted %q", id)
@@ -153,13 +153,13 @@ func TestTabsNarrowRTLHostSelectionAndClose(t *testing.T) {
 }
 
 func TestDeckTabsRevealSelectionAfterNarrowing(t *testing.T) {
-	items := make([]tabs.TabItem, 6)
+	items := make([]tabs.Item, 6)
 	for i := range items {
-		items[i] = tabs.TabItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Workspace page %d", i)}
+		items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Workspace page %d", i)}
 	}
 	selected := items[len(items)-1].ID
 	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.TabsDeck, ReduceMotion: true})
+		tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.Deck, ReduceMotion: true})
 	}, 950, 220)
 	tt.Advance(time.Second)
 	tt.SetSize(320, 220)
@@ -176,7 +176,7 @@ func TestTabsIndependentStripsSettleAfterMount(t *testing.T) {
 			var a, b string
 			second, hidden := false, false
 			builds := 0
-			items := []tabs.TabItem{{ID: "x", Label: "Document"}}
+			items := []tabs.Item{{ID: "x", Label: "Document"}}
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
 				ui.Column(c).Fill().Scale(scale, scale).Children(func() {
@@ -203,12 +203,12 @@ func TestTabsIndependentStripsSettleAfterMount(t *testing.T) {
 }
 
 func TestDeckTabsUpdateTooltipAfterLabelGrows(t *testing.T) {
-	items := []tabs.TabItem{{ID: "doc", Label: "A"}}
+	items := []tabs.Item{{ID: "doc", Label: "A"}}
 	selected := "doc"
 	builds := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
-		tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.TabsDeck, MaxTabWidth: 160, ReduceMotion: true})
+		tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: 160, ReduceMotion: true})
 	}, 420, 180)
 	tt.Key(0, ui.KeyTab)
 	tt.Advance(time.Second)

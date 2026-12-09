@@ -17,7 +17,7 @@ import (
 // Supply recovery/resource actions before archive/delete. Command and Icon must
 // describe the real native capability; empty means a workbench-only action.
 // ConfirmLabel requires two distinct activations at the same item, never an OS
-// double-click. Invoke receives the original ObjectID, not the selected object.
+// double-click. OnInvoke receives the original ObjectID, not the selected object.
 type ActionItem struct {
 	ID, Label, Command, Reason, ConfirmLabel string
 	// HoldDuration opts a leaf action into a continuous hold instead of clicks.
@@ -28,12 +28,12 @@ type ActionItem struct {
 	// LeadingIcon receives the shared SVG highlight treatment and takes
 	// precedence over the legacy Icon content callback when both are supplied.
 	LeadingIcon  *ui.SVG
-	Icon         func(*ui.Context)
+	Icon         func()
 	Shortcut     *MenuShortcut
 	TrailingIcon *ui.SVG
 	Highlight    *MenuHighlight
 	Children     []ActionItem
-	Invoke       func(string)
+	OnInvoke     func(string)
 }
 
 func actionMenuItemKey(objectID, id string) string {
@@ -93,7 +93,9 @@ type ActionMenuOptions struct {
 	TrailingIconMode TrailingIconMode
 	// ContextOnly omits the inline ⋯ trigger button when contextTarget is valid,
 	// keeping right-click / context activation on the row without trailing chrome.
-	ContextOnly bool
+	ContextOnly  bool
+	Disabled     bool
+	ReduceMotion bool
 }
 
 // ActionMenu builds the same row-owned native menu for button and context input.
@@ -107,12 +109,12 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 	}
 
 	windowHidden := c.WindowHidden()
-	if windowHidden || s.hasObject && s.objectID != o.ObjectID {
+	if windowHidden || o.Disabled || s.hasObject && s.objectID != o.ObjectID {
 		s.close()
 	}
 	s.objectID, s.hasObject = o.ObjectID, true
 	targetID := contextTarget.ID()
-	contextEnabled := !windowHidden && !menuAnchorUnavailable(contextTarget)
+	contextEnabled := !o.Disabled && !windowHidden && !menuAnchorUnavailable(contextTarget)
 	if !contextEnabled || (s.contextTargetID != 0 && s.contextTargetID != targetID) {
 		// Context confirmation belongs to the native opener that received
 		// the original press. A different target needs its own opening.
@@ -126,9 +128,9 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 	var trigger ui.Element
 	if showTrigger {
 		m = ui.MenuBase(c, &s.Open)
-		trigger = button.StyleButton(c, m.Trigger, button.Style{Size: button.Small, Variant: button.Quiet}).Label(o.TriggerLabel)
+		trigger = button.StyleButton(c, m.Trigger, button.Style{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}).Label(o.TriggerLabel)
 		mount.Bind(c, trigger, menuMountKey{}, s, (*ActionMenuState).close)
-		if windowHidden || menuAnchorUnavailable(trigger) {
+		if windowHidden || o.Disabled || menuAnchorUnavailable(trigger) {
 			s.Open = false
 		}
 		styleBlackMenuTrigger(c, trigger, button.Quiet, m.Open())
@@ -243,8 +245,8 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 						if a.ConfirmLabel != "" || a.HoldDuration > 0 {
 							item.KeepOpen()
 						}
-						item.Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.dispatched == a.ID)
-						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, leadingSlot, prefixWidth, "", o.TrailingIconMode, &tok)
+						item.Disabled(a.Disabled || (a.OnInvoke == nil && len(a.Children) == 0) || s.dispatched == a.ID)
+						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, leadingSlot, prefixWidth, "", o.TrailingIconMode, &tok, o.ReduceMotion)
 						if len(a.Children) > 0 {
 							m.Submenu(item, func(p ui.Element) {
 								subLeadingSlot := actionMenuHasLeadingSlot(a.Children)
@@ -256,12 +258,12 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 								actions(a.Children, p, prefixWidth, subTokens)
 							})
 						} else if a.HoldDuration > 0 {
-							if holdMenuItem(c, item, panel, a, &tok) {
+							if holdMenuItem(c, item, panel, a, &tok, o.ReduceMotion) {
 								s.armed, s.dispatched = "", a.ID
 								s.Open, s.ContextOpen = false, false
 								c.After(0)
-								if a.Invoke != nil {
-									a.Invoke(o.ObjectID)
+								if a.OnInvoke != nil {
+									a.OnInvoke(o.ObjectID)
 								}
 							}
 						} else {
@@ -283,8 +285,8 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 								if a.ConfirmLabel != "" {
 									s.dispatched = a.ID
 								}
-								if a.Invoke != nil {
-									a.Invoke(o.ObjectID)
+								if a.OnInvoke != nil {
+									a.OnInvoke(o.ObjectID)
 								}
 							})
 						}
@@ -295,7 +297,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 			if s.armed != "" {
 				c.Key("am-cancel")
 				item := m.Item().KeepOpen()
-				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, rootLeadingSlot, 0, "", o.TrailingIconMode, &tok)
+				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, rootLeadingSlot, 0, "", o.TrailingIconMode, &tok, o.ReduceMotion)
 				item.OnClick(func() { s.armed = "" })
 			}
 			if o.Outcome != "" {
@@ -346,7 +348,7 @@ func hasConfirmation(actions []ActionItem, id string) bool {
 			}
 			continue
 		}
-		if action.ID == id && action.ConfirmLabel != "" && action.HoldDuration <= 0 && action.Invoke != nil {
+		if action.ID == id && action.ConfirmLabel != "" && action.HoldDuration <= 0 && action.OnInvoke != nil {
 			return true
 		}
 	}

@@ -224,7 +224,7 @@ func (d *sessionHoverCardsDemo) sessionCardOptions(locale string) sidebar.Sessio
 	return sidebar.SessionHoverCardOptions{
 		ID:           sample.id,
 		Scope:        &d.Scope,
-		Placement:    sidebar.HoverPlacementBottomStart,
+		Placement:    hovercard.BottomStart,
 		OpenDelay:    hovercard.SlowOpenDelay,
 		WarmDelay:    d.warmDelay(),
 		Disabled:     !d.Enabled,
@@ -250,7 +250,7 @@ func (d *sessionHoverCardsDemo) sessionCardOptions(locale string) sidebar.Sessio
 func (d *sessionHoverCardsDemo) worktreeCardOptions(locale string) sidebar.WorktreeHoverCardOptions {
 	_, wt := d.ensureSample(locale)
 	wt.Scope = &d.Scope
-	wt.Placement = sidebar.HoverPlacementBottomStart
+	wt.Placement = hovercard.BottomStart
 	wt.OpenDelay = hovercard.SlowOpenDelay
 	wt.WarmDelay = d.warmDelay()
 	wt.Disabled = !d.Enabled
@@ -379,7 +379,7 @@ func (s *State) projectNavigationHoverDetail() documentDetail {
 								title := navHoverCopy(locale, "Field_"+row.id)
 								items[i] = reorderlist.Item{
 									ID: row.id, Title: title,
-									Actions: func(c *ui.Context) {
+									Actions: func() {
 										c.Key("visible")
 										toggle.Switch(c, &row.visible, toggle.SwitchOptions{
 											Label:        fieldLabel + " · " + title,

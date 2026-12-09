@@ -29,9 +29,9 @@ func (h *appearanceHost) openMenu(t *testing.T, form string) *ui.Tester {
 	}
 	groups := []menu.MenuGroup{{Items: []menu.Entry{{ID: "more", Label: "More", Children: []menu.MenuGroup{{Items: children}}}}}}
 	actions := []menu.ActionItem{{ID: "more", Label: "More", Children: []menu.ActionItem{
-		{ID: "custom", Label: "Custom", Highlight: highlight, HoldDuration: time.Second, Invoke: invoke},
-		{ID: "archive", Label: "Archive", HoldDuration: time.Second, Invoke: invoke},
-		{ID: "remove", Label: "Remove", Danger: true, HoldDuration: time.Second, Invoke: invoke},
+		{ID: "custom", Label: "Custom", Highlight: highlight, HoldDuration: time.Second, OnInvoke: invoke},
+		{ID: "archive", Label: "Archive", HoldDuration: time.Second, OnInvoke: invoke},
+		{ID: "remove", Label: "Remove", Danger: true, HoldDuration: time.Second, OnInvoke: invoke},
 	}}}
 	tt := ui.NewTester(func(c *ui.Context) {
 		theme.Adopt(c, h.supplied)

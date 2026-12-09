@@ -16,7 +16,7 @@ func renderCompactReorder(c *ui.Context, index int, d *reorderListDemo, preview 
 		if slot == 0 {
 			title = reorderListCopy(lang, "LongCommand")
 		}
-		items = append(items, reorderlist.Item{ID: reorderCommandSpecs[slot].id, Title: title, Disabled: reorderCommandSpecs[slot].locked, Actions: func(c *ui.Context) {
+		items = append(items, reorderlist.Item{ID: reorderCommandSpecs[slot].id, Title: title, Disabled: reorderCommandSpecs[slot].locked, Actions: func() {
 			toggle.Switch(c, &d.Enabled[slot], toggle.SwitchOptions{Label: reorderListCopy(lang, "ToggleAction", map[string]any{"name": title}), ReduceMotion: d.ReduceMotion})
 		}})
 	}

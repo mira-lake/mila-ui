@@ -164,7 +164,7 @@ func renderProjectsManagerView(
 		}
 	}
 
-	headerActions := func(c *ui.Context) {
+	headerActions := func() {
 		c.Key("wb-proj-scope-filter")
 		segmented.Segmented(c, state.ensureFilterScope(), []segmented.SegmentOption{
 			{ID: projectFilterAll, Label: wbText(locale, "全部", "All")},
@@ -296,7 +296,7 @@ func renderProjectNameCell(c *ui.Context, tok theme.Tokens, meta projectTreeRowM
 			c.Key("node-badge")
 			tag.Tag(c, b.NodeID, tag.Options{
 				Tone:       tag.TagNeutral,
-				Variant:    tag.TagSubtle,
+				Variant:    tag.Subtle,
 				Size:       tag.TagMicro,
 				Monospace:  true,
 				Borderless: true,
@@ -339,7 +339,7 @@ func renderProjectNameCell(c *ui.Context, tok theme.Tokens, meta projectTreeRowM
 			c.Key("prefix-badge")
 			tag.Tag(c, proj.Prefix, tag.Options{
 				Tone:       tag.TagNeutral,
-				Variant:    tag.TagSubtle,
+				Variant:    tag.Subtle,
 				Size:       tag.TagMicro,
 				Monospace:  true,
 				Borderless: true,
@@ -350,7 +350,7 @@ func renderProjectNameCell(c *ui.Context, tok theme.Tokens, meta projectTreeRowM
 			c.Key("hidden-badge")
 			tag.Tag(c, wbText(locale, "已隐藏", "Hidden"), tag.Options{
 				Tone:       tag.TagNeutral,
-				Variant:    tag.TagSubtle,
+				Variant:    tag.Subtle,
 				Size:       tag.TagMicro,
 				Borderless: true,
 			})
@@ -1082,7 +1082,7 @@ func renderProjectAddInspectionStatus(
 				fmt.Sprintf("Git 仓库 · 已识别远端 (%s)", canonID),
 				fmt.Sprintf("Git repo · remote detected (%s)", canonID)), tag.Options{
 				Tone:         tag.TagSuccess,
-				Variant:      tag.TagSubtle,
+				Variant:      tag.Subtle,
 				Icon:         icons.GitBranch(),
 				ReduceMotion: reduced,
 			})
@@ -1094,7 +1094,7 @@ func renderProjectAddInspectionStatus(
 				"Git 仓库 · 尚无提交（首次提交后可建 Worktree）",
 				"Git repo · no commits yet (commit once to use Worktrees)"), tag.Options{
 				Tone:         tag.TagWarning,
-				Variant:      tag.TagSubtle,
+				Variant:      tag.Subtle,
 				Icon:         icons.TriangleAlert(),
 				ReduceMotion: reduced,
 			})
@@ -1105,7 +1105,7 @@ func renderProjectAddInspectionStatus(
 			"Git 仓库 · 仅本地（支持本地 Worktree）",
 			"Git repo · local only (local Worktrees supported)"), tag.Options{
 			Tone:         tag.TagNeutral,
-			Variant:      tag.TagSubtle,
+			Variant:      tag.Subtle,
 			Icon:         icons.GitBranch(),
 			ReduceMotion: reduced,
 		})
@@ -1113,7 +1113,7 @@ func renderProjectAddInspectionStatus(
 		c.Key("wb-proj-inspect-status")
 		tag.Tag(c, wbText(locale, "普通文件夹", "Plain folder"), tag.Options{
 			Tone:         tag.TagNeutral,
-			Variant:      tag.TagSubtle,
+			Variant:      tag.Subtle,
 			Icon:         icons.Folder(),
 			ReduceMotion: reduced,
 		})

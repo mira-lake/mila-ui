@@ -23,12 +23,12 @@ const (
 	NotificationStackCollapsible
 )
 
-// NotificationPlacement selects which trailing corner anchors the viewport.
-type NotificationPlacement uint8
+// Placement selects which trailing corner anchors the viewport.
+type Placement uint8
 
 const (
 	// NotificationTopEnd anchors notices at the top trailing corner of the window.
-	NotificationTopEnd NotificationPlacement = iota
+	NotificationTopEnd Placement = iota
 	// NotificationBottomEnd anchors notices at the bottom trailing corner of the window.
 	NotificationBottomEnd
 )
@@ -42,10 +42,11 @@ type NotificationInsets struct {
 // The zero value renders an expanded column at the top trailing corner.
 type NotificationViewportOptions struct {
 	Stack     NotificationStackMode
-	Placement NotificationPlacement
+	Placement Placement
 	// Margin adds positive physical-edge offsets to the default 16 DIP card margin.
 	// Zero and negative values add no offset; available width and height shrink accordingly.
-	Margin NotificationInsets
+	Margin       NotificationInsets
+	ReduceMotion bool
 }
 
 const (
@@ -105,6 +106,7 @@ func notificationToastActive(toast ui.Toast) bool {
 // Rebinding dismisses the previous state’s notices and clears its focus tracking.
 // Drain queued host results with State.Show before building the viewport.
 // Call once in the window's root view, outside conditional pages.
+// A nil state still renders native toasts without host-managed timers or focus tracking.
 func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationViewportOptions) ui.Element {
 	margin := NotificationInsets{Top: notificationMargin(o.Margin.Top), Right: notificationMargin(o.Margin.Right), Bottom: notificationMargin(o.Margin.Bottom), Left: notificationMargin(o.Margin.Left)}
 	bottom := o.Placement == NotificationBottomEnd
@@ -127,7 +129,7 @@ func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationView
 			if bottom {
 				scroll.Reverse()
 			}
-			reduced := motion.Reduced(c, false)
+			reduced := motion.Reduced(c, o.ReduceMotion)
 			enterY, exitY := float32(-8), float32(-6)
 			if bottom {
 				enterY, exitY = 8, 6
@@ -140,6 +142,8 @@ func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationView
 					Position: true, Duration: -1,
 					ExitDuration: overlay.ExitDuration, ExitEase: ui.EaseIn, Exit: &exit,
 				})
+			} else {
+				scroll.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
 			}
 			tok := theme.TokensOf(c)
 			renderExpandedCard := func(toast ui.Toast) {
@@ -147,7 +151,7 @@ func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationView
 				if clock != nil && !clock.active {
 					return
 				}
-				root := notificationCard(c, s, toast, clock, &tok, notificationCardFace{compact: compact})
+				root := notificationCard(c, s, toast, clock, &tok, notificationCardFace{compact: compact, reduced: reduced})
 				if !reduced {
 					root.Transition(ui.ElementTransition{
 						Position:     true,
@@ -158,6 +162,8 @@ func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationView
 						Enter:        &ui.Motion{Y: enterY, Scale: .97, Opacity: 0},
 						Exit:         &exit,
 					})
+				} else {
+					root.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
 				}
 			}
 			scroll.Children(func() {
@@ -173,7 +179,7 @@ func NotificationViewportWithOptions(c *ui.Context, s *State, o NotificationView
 			})
 		})
 	}
-	return collapsibleNotificationViewport(c, s, bottom, margin)
+	return collapsibleNotificationViewport(c, s, bottom, margin, o.ReduceMotion)
 }
 
 type stackMaterialPalette struct {
@@ -199,7 +205,7 @@ func allowStackMaterialTransition(box ui.Element, tok *theme.Tokens, now time.Ti
 	return s.changedAt != now
 }
 
-func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margin NotificationInsets) ui.Element {
+func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margin NotificationInsets, reduceMotion bool) ui.Element {
 	return ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
 		bindViewportOwner(c, viewport, s)
 		justify := ui.Start
@@ -225,7 +231,7 @@ func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margi
 		} else {
 			scroll.Padding(scrollShadowPadding)
 		}
-		reduced := motion.Reduced(c, false)
+		reduced := motion.Reduced(c, reduceMotion)
 		if bottom {
 			if reduced {
 				scroll.Transition(ui.ElementTransition{Position: true, Duration: -1})
@@ -281,6 +287,7 @@ func collapsibleNotificationViewport(c *ui.Context, s *State, bottom bool, margi
 						tucked:      tucked,
 						collapsible: true,
 						compact:     compact,
+						reduced:     reduced,
 					})
 					root.ZIndex(10-depth).Clip().TransformOrigin(.5, originY)
 					if tucked {

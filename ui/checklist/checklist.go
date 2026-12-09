@@ -17,13 +17,13 @@ type TaskChecklistItem struct {
 
 // TaskChecklistOptions composes a small finite checklist, not a task executor.
 // ShowSummary counts only explicit Done items in the supplied Items, never a
-// server total or inferred percentage. Action receives the original item ID;
-// an ActionLabel without Action renders a disabled native button.
+// server total or inferred percentage. OnAction receives the original item ID;
+// an ActionLabel without OnAction renders a disabled native button.
 type TaskChecklistOptions struct {
 	Title, Description        string
 	Items                     []TaskChecklistItem
 	ShowSummary, ReduceMotion bool
-	Action                    func(id string)
+	OnAction                  func(id string)
 }
 
 // TaskChecklist composes shared task markers, buttons and native list semantics.
@@ -38,7 +38,7 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 		title = i18n.Text(c, "checklistLabel", nil)
 	}
 	actionKey := "action"
-	if o.Action == nil {
+	if o.OnAction == nil {
 		// Retiring the enabled button's identity cancels its pending press.
 		actionKey = "disabled-action"
 	}
@@ -93,11 +93,11 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 						})
 						if item.ActionLabel != "" {
 							c.Key(actionKey)
-							button.Button(c, item.ActionLabel, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.Action == nil, ReduceMotion: o.ReduceMotion}}).
+							button.Button(c, item.ActionLabel, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.OnAction == nil, ReduceMotion: o.ReduceMotion}}).
 								Label(i18n.Text(c, "checklistAction", map[string]any{"action": item.ActionLabel, "task": item.Title})).
 								OnClick(func() {
-									if o.Action != nil {
-										o.Action(item.ID)
+									if o.OnAction != nil {
+										o.OnAction(item.ID)
 									}
 								})
 						}

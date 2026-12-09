@@ -48,7 +48,7 @@ func TestHeaderImmediateEscape(t *testing.T) {
 		c.SetTheme(theme.Theme(true))
 		ui.Button(c, "打开").OnClick(func() { open = true })
 		surface.Surface(c, &open, surface.Options{Label: "标题"}, func() {
-			surface.PanelHeader(c, surface.PanelHeaderOptions{Title: "完整的较长中文标题", Close: func() { open = false }})
+			surface.PanelHeader(c, surface.PanelHeaderOptions{Title: "完整的较长中文标题", OnClose: func() { open = false }})
 		}, func() { ui.Text(c, "正文") }, nil, &scroll)
 	}, 390, 844)
 	if err := tt.Click("打开"); err != nil {
@@ -204,7 +204,7 @@ func TestPopoverReturnsFocusAndPassesOutsidePress(t *testing.T) {
 
 func TestPanelHeaderAnnouncesTitlePopup(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
-		surface.PanelHeader(c, surface.PanelHeaderOptions{Title: "Release notes", Close: func() {}})
+		surface.PanelHeader(c, surface.PanelHeaderOptions{Title: "Release notes", OnClose: func() {}})
 	}, 260, 180)
 	tt.SetLocale("en")
 	const label = "Show full title: Release notes"
@@ -264,15 +264,15 @@ func TestSurfaceReturnsFocusFromInitialBodyFocus(t *testing.T) {
 func TestPopoverWithUpwardAndEndPlacements(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
-		placement surface.PopoverPlacement
+		placement surface.Placement
 		justify   ui.Align
 		align     ui.Align
 		wantAbove bool
 		wantEnd   bool
 	}{
-		{"above-start", surface.PopoverAboveStart, ui.Center, ui.Start, true, false},
-		{"above-end", surface.PopoverAboveEnd, ui.End, ui.End, true, true},
-		{"below-end", surface.PopoverBelowEnd, ui.Start, ui.End, false, true},
+		{"above-start", surface.PlacementAboveStart, ui.Center, ui.Start, true, false},
+		{"above-end", surface.PlacementAboveEnd, ui.End, ui.End, true, true},
+		{"below-end", surface.PlacementBelowEnd, ui.Start, ui.End, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			open := false
@@ -341,7 +341,7 @@ func TestPopoverWithMatchAnchorWidthAndClamping(t *testing.T) {
 		ui.Column(c).Fill().Padding(16).Children(func() {
 			anchor := ui.Button(c.Key("composer"), "Composer").Width(260).Height(32).OnClick(func() { open = true })
 			surface.PopoverWith(c.Key("menu"), anchor, &open, surface.PopoverOptions{
-				Placement:        surface.PopoverBelowStart,
+				Placement:        surface.PlacementBelowStart,
 				MatchAnchorWidth: true,
 				MaxWidth:         maxW,
 				NoPadding:        true,
@@ -383,7 +383,7 @@ func TestPopoverLiveAnchorBoundsTrackingWithoutIdleLoops(t *testing.T) {
 		ui.Column(c).Fill().Justify(ui.End).AlignItems(ui.Start).Padding(16).Children(func() {
 			anchor := ui.Button(c.Key("composer"), "Composer").Width(anchorW).Height(anchorH).OnClick(func() { open = true })
 			surface.PopoverWith(c.Key("suggest"), anchor, &open, surface.PopoverOptions{
-				Placement:        surface.PopoverAboveStart,
+				Placement:        surface.PlacementAboveStart,
 				MatchAnchorWidth: true,
 			}, func() {
 				for i := range 12 {
@@ -453,7 +453,7 @@ func TestPopoverWithTransformedPanelDoesNotLoop(t *testing.T) {
 		ui.Column(c).Fill().Padding(16).Children(func() {
 			anchor := ui.Button(c.Key("anchor"), "Trigger").Size(160, 32)
 			panel := surface.PopoverWith(c.Key("pop"), anchor, &open, surface.PopoverOptions{
-				Placement:        surface.PopoverBelowStart,
+				Placement:        surface.PlacementBelowStart,
 				MatchAnchorWidth: true,
 			}, func() {
 				ui.Text(c, "Transformed popover content")
@@ -741,7 +741,7 @@ func TestPopoverWithPaddingAndFlipThreshold(t *testing.T) {
 			ui.Box(c).Fill().Children(func() {
 				anchor := ui.Button(c.Key("a"), "Open").Absolute().Top(anchorY).Left(40).Size(80, 24)
 				surface.PopoverWith(c.Key("p"), anchor, &open, surface.PopoverOptions{
-					Placement: surface.PopoverBelowStart,
+					Placement: surface.PlacementBelowStart,
 					Padding:   padding,
 					MaxHeight: 240,
 				}, func() {
@@ -764,4 +764,117 @@ func TestPopoverWithPaddingAndFlipThreshold(t *testing.T) {
 	if flipped.H <= 120 || flipped.H > 182.5 {
 		t.Fatalf("below=58 flipped popover height = %g, want >120 and <=182", flipped.H)
 	}
+}
+
+func TestPopoverWithNoScrollAndAutoWidth(t *testing.T) {
+	t.Run("NoScroll keeps fixed header footer inner scroll and focus return", func(t *testing.T) {
+		open := false
+		var innerScroll ui.ScrollState
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(16).Children(func() {
+				anchor := ui.Button(c.Key("anchor"), "Open List").Size(120, 32).OnClick(func() { open = !open })
+				surface.PopoverWith(c.Key("pop"), anchor, &open, surface.PopoverOptions{
+					Placement: surface.PlacementBelowStart,
+					NoPadding: true,
+					NoScroll:  true,
+					MaxHeight: 160,
+				}, func() {
+					ui.Text(c, "Fixed Header").Height(28).Shrink(0)
+					ui.Scroll(c.Key("inner")).TrackScroll(&innerScroll).Grow(1).MinHeight(0).Children(func() {
+						for i := range 20 {
+							ui.Button(c.Key(i), fmt.Sprintf("Item %02d", i)).Height(24)
+						}
+					})
+					ui.Button(c.Key("footer"), "Fixed Footer").Height(28).Shrink(0)
+				}).Label("Structured")
+			})
+		}, 420, 320)
+
+		if err := tt.Click("Open List"); err != nil {
+			t.Fatal(err)
+		}
+		pop, ok := tt.AccessByRole(ui.RolePopup, "Structured")
+		if !ok {
+			t.Fatal("NoScroll popover missing")
+		}
+		if pop.Bounds.H > 160.5 {
+			t.Fatalf("NoScroll popover exceeded MaxHeight: %.1f", pop.Bounds.H)
+		}
+		headerBefore, ok1 := tt.Find("Fixed Header")
+		footerBefore, ok2 := tt.Find("Fixed Footer")
+		if !ok1 || !ok2 {
+			t.Fatalf("missing fixed header/footer: header=%v footer=%v", ok1, ok2)
+		}
+		tt.Scroll(pop.Bounds.X+40, pop.Bounds.Y+60, 0, 80)
+		if innerScroll.Y <= 0 {
+			t.Fatal("inner scroll region did not scroll under NoScroll")
+		}
+		headerAfter, _ := tt.Find("Fixed Header")
+		footerAfter, _ := tt.Find("Fixed Footer")
+		if headerAfter != headerBefore || footerAfter != footerBefore {
+			t.Fatalf("fixed header/footer moved during inner scroll: header %+v->%+v footer %+v->%+v", headerBefore, headerAfter, footerBefore, footerAfter)
+		}
+		tt.Key(0, ui.KeyEscape)
+		if open || !tt.Focused("Open List") {
+			t.Fatalf("NoScroll popover did not close and return focus: open=%v focused=%v", open, tt.Focused("Open List"))
+		}
+	})
+
+	t.Run("AutoWidth shrinks to content clamps narrow viewport and obeys precedence", func(t *testing.T) {
+		opts := surface.PopoverOptions{
+			Placement: surface.PlacementBelowStart,
+			AutoWidth: true,
+			NoPadding: true,
+		}
+		contentW := float32(140)
+		open := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(16).Children(func() {
+				anchor := ui.Button(c.Key("anchor"), "Anchor").Size(220, 32)
+				surface.PopoverWith(c.Key("pop"), anchor, &open, opts, func() {
+					ui.Box(c).Size(contentW, 40)
+				}).Label("AutoPop")
+			})
+		}, 480, 260)
+
+		pop, ok := tt.AccessByRole(ui.RolePopup, "AutoPop")
+		if !ok {
+			t.Fatal("AutoWidth popover missing")
+		}
+		if pop.Bounds.W < 140 || pop.Bounds.W > 160 {
+			t.Fatalf("AutoWidth did not shrink to natural content width: got %.1f, want ~142", pop.Bounds.W)
+		}
+
+		contentW = 360
+		opts.MaxWidth = 240
+		tt.Frame()
+		pop, _ = tt.AccessByRole(ui.RolePopup, "AutoPop")
+		if pop.Bounds.W > 240.5 {
+			t.Fatalf("AutoWidth exceeded MaxWidth=240: got %.1f", pop.Bounds.W)
+		}
+
+		opts.MaxWidth = 0
+		tt.SetSize(200, 260)
+		pop, _ = tt.AccessByRole(ui.RolePopup, "AutoPop")
+		if pop.Bounds.W > 176.5 {
+			t.Fatalf("AutoWidth exceeded narrow viewport budget (176): got %.1f", pop.Bounds.W)
+		}
+
+		tt.SetSize(480, 260)
+		contentW = 100
+		opts.Width = 180
+		tt.Frame()
+		pop, _ = tt.AccessByRole(ui.RolePopup, "AutoPop")
+		if math.Abs(float64(pop.Bounds.W-180)) > 1 {
+			t.Fatalf("Width did not override AutoWidth: got %.1f, want 180", pop.Bounds.W)
+		}
+		opts.MatchAnchorWidth = true
+		tt.Frame()
+		pop, _ = tt.AccessByRole(ui.RolePopup, "AutoPop")
+		if math.Abs(float64(pop.Bounds.W-220)) > 1 {
+			t.Fatalf("MatchAnchorWidth did not override Width+AutoWidth: got %.1f, want 220", pop.Bounds.W)
+		}
+	})
 }

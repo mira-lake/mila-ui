@@ -54,7 +54,7 @@ func TestActionInputObserversRunOnceWithCurrentDraft(t *testing.T) {
 			c.Key("query")
 			input.ActionInput(c, &value, input.ActionInputOptions{
 				Input: input.Options{Label: "Query"}, Action: "Find",
-				Submit: func(v string) { actions = append(actions, v) },
+				OnSubmit: func(v string) { actions = append(actions, v) },
 			}).Bind(&handle).
 				OnChange(func() { changes = append(changes, value) }).
 				OnSubmit(func() { submissions = append(submissions, value) })
@@ -91,7 +91,7 @@ func TestActionInputReadOnlyKeyboardSubmission(t *testing.T) {
 			Action: "Find", Busy: busy,
 		}
 		if hasAction {
-			o.Submit = func(v string) { sent = append(sent, v) }
+			o.OnSubmit = func(v string) { sent = append(sent, v) }
 		}
 		input.ActionInput(c, &value, o)
 	}, 340, 100)

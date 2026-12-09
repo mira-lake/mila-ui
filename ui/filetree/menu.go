@@ -52,11 +52,11 @@ func (v *treeView) contextMenu(c *ui.Context, target ui.Element, open *bool, key
 func (v *treeView) fileMenu(c *ui.Context, key Item) []menu.MenuGroup {
 	m, o := v.m, v.o
 	n := m.index[key]
-	writable := n != nil && !n.ReadOnly && !o.ReadOnly && o.Action != nil && m.pending == nil
+	writable := n != nil && !n.ReadOnly && !o.ReadOnly && o.OnAction != nil && m.pending == nil
 	parent := m.index[m.directory(key)]
-	create := parent != nil && !parent.ReadOnly && !o.ReadOnly && o.Action != nil && m.pending == nil
+	create := parent != nil && !parent.ReadOnly && !o.ReadOnly && o.OnAction != nil && m.pending == nil
 	var groups []menu.MenuGroup
-	if o.OpenInTab != nil && n != nil && !n.Directory {
+	if o.OnOpenInTab != nil && n != nil && !n.Directory {
 		groups = append(groups, menu.MenuGroup{
 			ID: "open",
 			Items: []menu.Entry{
@@ -100,8 +100,8 @@ func (v *treeView) applyMenuAction(services ui.Services, key Item, action string
 	}
 	switch action {
 	case fileTreeOpenInTabID:
-		if o.OpenInTab != nil && !s.IsDirectory(key) {
-			o.OpenInTab(key)
+		if o.OnOpenInTab != nil && !s.IsDirectory(key) {
+			o.OnOpenInTab(key)
 		}
 		return
 	case fileTreeCopyAbsID:
@@ -119,7 +119,7 @@ func (v *treeView) applyMenuAction(services ui.Services, key Item, action string
 		services.WriteClipboard(key.Ref.Path)
 		return
 	}
-	if o.ReadOnly || o.Action == nil {
+	if o.ReadOnly || o.OnAction == nil {
 		return
 	}
 	if FileTreeAction(action) != FileTreeDelete {
@@ -134,7 +134,7 @@ func (v *treeView) applyMenuAction(services ui.Services, key Item, action string
 		items = s.model().topItems(s.Selection())
 	}
 	if q, ok := s.Request(FileTreeDelete, key, items, ""); ok {
-		o.Action(q)
+		o.OnAction(q)
 	}
 }
 

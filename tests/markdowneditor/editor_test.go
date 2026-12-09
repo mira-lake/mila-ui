@@ -87,7 +87,7 @@ func TestNilStatePanicsAndZeroValueSafe(t *testing.T) {
 		if r == nil {
 			t.Fatal("expected panic on nil state")
 		}
-		if msg, ok := r.(string); !ok || msg != "markdowneditor: a retained State is required" {
+		if msg, ok := r.(string); !ok || msg != "markdowneditor: MarkdownEditor requires a non-nil *State" {
 			t.Fatalf("unexpected panic value: %#v", r)
 		}
 	}()
@@ -1014,13 +1014,18 @@ func TestSourceMarkdownCacheAndLazySlashLocaleRefresh(t *testing.T) {
 func TestMinimalToolbarCollapsedByDefault(t *testing.T) {
 	var state markdowneditor.State
 	state.SetMarkdown("# Title\n\nBody copy\n")
-	opts := markdowneditor.Options{
-		OnSave: func(string) {},
-		Actions: func(c *ui.Context) {
-			ui.Text(c, "HostAction")
-		},
-	}
-	tt := mountEditor(t, theme.AppearanceLight, &state, opts, 960, 460)
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		c.Key("test-md-editor")
+		markdowneditor.MarkdownEditor(c, &state, markdowneditor.Options{
+			OnSave: func(string) {},
+			Actions: func() {
+				ui.Text(c, "HostAction")
+			},
+		})
+	}, 960, 460, ui.TesterOptions{})
+	tt.SetLocale("en")
+	settleFrames(tt, 4)
 
 	if state.FormattingOpen() {
 		t.Fatal("expected zero-value editor to mount with FormattingOpen() == false")
@@ -1691,13 +1696,13 @@ func TestUnifiedHeaderOptionsAndSourcePrefsPreservation(t *testing.T) {
 			Frameless:         true,
 			HideSaveWhenClean: hideClean,
 			AutoSave:          autoSave,
-			Leading: func(c *ui.Context) {
+			Leading: func() {
 				ui.Text(c, "doc.md")
 			},
-			LeadingActions: func(c *ui.Context) {
+			LeadingActions: func() {
 				ui.Text(c, "LeadAct")
 			},
-			TrailingActions: func(c *ui.Context) {
+			TrailingActions: func() {
 				ui.Text(c, "TrailAct")
 			},
 			OnSave: func(string) { savedCount++ },
@@ -1739,12 +1744,17 @@ func TestUnifiedHeaderOptionsAndSourcePrefsPreservation(t *testing.T) {
 	}
 
 	// Narrow header (< 420 DIP) with Leading auto-compacts mode switch to single icon toggle.
-	ttNarrow := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{
-		Frameless: true,
-		Leading: func(c *ui.Context) {
-			ui.Text(c, "narrow.md")
-		},
-	}, 360, 420)
+	ttNarrow := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		c.Key("test-md-editor")
+		markdowneditor.MarkdownEditor(c, &state, markdowneditor.Options{
+			Frameless: true,
+			Leading: func() {
+				ui.Text(c, "narrow.md")
+			},
+		})
+	}, 360, 420, ui.TesterOptions{})
+	ttNarrow.SetLocale("en")
 	settleFrames(ttNarrow, 4)
 	if _, ok := ttNarrow.AccessByRole(ui.RoleRadio, "Rich"); ok {
 		t.Fatal("expected segmented mode switch auto-compacted below 420 DIP when Leading != nil")

@@ -153,7 +153,7 @@ func (m *SearchWorkspace) View(c *ui.Context, parentWidth float32) {
    }
    m.Results.Apply(request,searchresults.Batch{Results:hits,Complete:true})
   },
-  Preview:func(c *ui.Context,p searchresults.Preview) ui.Element {
+  Preview:func(p searchresults.Preview) ui.Element {
    if p.Active && p.Reveal!=m.Reveal { at:=p.Result.Match(); m.Reader.Select(at.Start,at.End); m.Reveal=p.Reveal }
    return codeeditor.CodeEditor(c.Key("source"),&m.Reader,codeeditor.Options{Height:p.Height-62,Title:m.Document.Title()})
   },

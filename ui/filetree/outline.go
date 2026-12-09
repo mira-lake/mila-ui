@@ -246,10 +246,10 @@ func (v *treeView) outlineCommands(c *ui.Context, out ui.Element, actions *fileT
 		}
 	})
 	out.OnShortcut(0, ui.KeyF2, func() {
-		if m.Outline.List.Focused(c) && !o.ReadOnly && o.Action != nil {
+		if m.Outline.List.Focused(c) && !o.ReadOnly && o.OnAction != nil {
 			key := m.current()
 			v.queueInput(func(live *treeView) {
-				if !live.o.ReadOnly && live.o.Action != nil {
+				if !live.o.ReadOnly && live.o.OnAction != nil {
 					live.s.Edit(key, FileTreeRename)
 				}
 			})
@@ -391,10 +391,10 @@ func (v *treeView) activate(key Item, permanent bool) {
 	if n == nil || n.Directory {
 		return
 	}
-	if o.Activate != nil {
-		o.Activate(key, permanent)
-	} else if o.Open != nil {
-		o.Open(key.Ref)
+	if o.OnActivate != nil {
+		o.OnActivate(key, permanent)
+	} else if o.OnOpen != nil {
+		o.OnOpen(key.Ref)
 	}
 }
 

@@ -38,38 +38,23 @@ const (
 
 // Placement selects the preferred anchor side and alignment for the help bubble.
 // Zero value is [PlacementAuto].
-type Placement uint8
+type Placement = surface.Placement
 
 const (
 	// PlacementAuto opens below the trigger and flips automatically when near
 	// a viewport edge.
-	PlacementAuto Placement = iota
+	PlacementAuto = surface.PlacementAuto
 	// PlacementBelowStart aligns the bubble below the trigger's leading edge.
-	PlacementBelowStart
+	PlacementBelowStart = surface.PlacementBelowStart
 	// PlacementBelowEnd aligns the bubble below the trigger's trailing edge.
-	PlacementBelowEnd
+	PlacementBelowEnd = surface.PlacementBelowEnd
 	// PlacementAboveStart aligns the bubble above the trigger's leading edge.
-	PlacementAboveStart
+	PlacementAboveStart = surface.PlacementAboveStart
 	// PlacementAboveEnd aligns the bubble above the trigger's trailing edge.
-	PlacementAboveEnd
+	PlacementAboveEnd = surface.PlacementAboveEnd
 )
 
-func (p Placement) toPopover() surface.PopoverPlacement {
-	switch p {
-	case PlacementBelowStart:
-		return surface.PopoverBelowStart
-	case PlacementBelowEnd:
-		return surface.PopoverBelowEnd
-	case PlacementAboveStart:
-		return surface.PopoverAboveStart
-	case PlacementAboveEnd:
-		return surface.PopoverAboveEnd
-	default:
-		return surface.PopoverAuto
-	}
-}
-
-func (p Placement) toHoverCard() hovercard.Placement {
+func toHoverCard(p Placement) hovercard.Placement {
 	switch p {
 	case PlacementBelowStart:
 		return hovercard.BottomStart

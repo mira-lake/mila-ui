@@ -30,7 +30,7 @@ func TestParticleSphereCallersKeepContinuousLightAndQuietState(t *testing.T) {
 				t.Fatal("actual sphere caller failed paint-only motion")
 			}
 			speed := 2.8
-			usage := "working.WorkingParticles"
+			usage := "working.ActivityParticles"
 			if index == 10 {
 				speed *= .3
 				usage = "working.ParticleOrb"

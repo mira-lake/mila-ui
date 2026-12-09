@@ -73,7 +73,6 @@ func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
 		Invisible:    o.Invisible || o.Presence == PresenceNone,
 		Size:         badgeSize,
 		Anchor:       BadgeBottomEnd,
-		AnchorSet:    true,
 		Overlap:      overlap,
 		CutoutColor:  o.CutoutColor,
 		Decorative:   true,

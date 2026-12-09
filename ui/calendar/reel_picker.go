@@ -54,6 +54,7 @@ func (s *DateReelFieldState) discardPopup() {
 // DateReelPicker renders a native popup trigger button paired with a PopoverBase
 // hosting DateReel. Opening seeds the draft from *value; Cancel, Escape, and
 // outside clicks close without mutating *value and restore focus to the trigger.
+// A nil state uses element-local fallback state scoped to the mounted picker.
 func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o DateReelPickerOptions) ui.Element {
 	tok := theme.TokensOf(c)
 	var current time.Time

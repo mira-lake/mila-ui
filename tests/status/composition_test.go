@@ -38,7 +38,7 @@ func TestLocalRecoveryNeedsCallback(t *testing.T) {
 	calls := 0
 	var action func()
 	tt := ui.NewTester(func(c *ui.Context) {
-		statusui.LocalFeedback(c, statusui.LocalFeedbackOptions{Message: "Unavailable", ActionLabel: "Retry", Action: action})
+		statusui.LocalFeedback(c, statusui.LocalFeedbackOptions{Message: "Unavailable", ActionLabel: "Retry", OnAction: action})
 	}, 390, 200)
 	_ = tt.Click("Retry")
 	if calls != 0 {

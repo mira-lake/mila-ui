@@ -134,6 +134,7 @@ type IndicatorOptions struct {
 	HidePercent  bool
 	Selected     bool
 	Interactive  bool
+	Disabled     bool
 	ReduceMotion bool
 	Label        string
 	OnClick      func()
@@ -154,7 +155,7 @@ type DetailCardOptions struct {
 	OnDisplayModeChange func(DisplayMode)
 	OnClose             func()
 	OnRefresh           func()
-	RenderFooter        func(c *ui.Context, pool Pool)
+	RenderFooter        func(pool Pool)
 }
 
 // RailOptions configures a vertical [Rail] of subscription quota pools and its
@@ -184,7 +185,7 @@ type RailOptions struct {
 	OnDisplayModeChange func(DisplayMode)
 	OnOpenChange        func(id string, pinned bool)
 	OnRefresh           func(pool Pool)
-	RenderCardFooter    func(c *ui.Context, pool Pool)
+	RenderCardFooter    func(pool Pool)
 }
 
 func isFinite(v float64) bool {

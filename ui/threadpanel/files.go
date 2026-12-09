@@ -29,7 +29,7 @@ import (
 // caller-owned via state; FilesPanel panics if state is nil.
 func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions) ui.Element {
 	if state == nil {
-		panic("threadpanel: a retained FilesState is required")
+		panic("threadpanel: FilesPanel requires a non-nil *FilesState")
 	}
 
 	tok := theme.TokensOf(c)

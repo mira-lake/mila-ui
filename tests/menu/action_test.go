@@ -29,10 +29,10 @@ func TestActionMenuConfirmationAndIdentity(t *testing.T) {
 				row.Children(func() {
 					ui.Text(c, "Same title")
 					menu.ActionMenu(c, &states[idx], menu.ActionMenuOptions{ObjectID: id, Title: "Same title", TriggerLabel: "menu " + id, CancelLabel: "Cancel", Outcome: outcome, Actions: []menu.ActionItem{
-						{ID: "pin", Label: "Pin", Invoke: func(target string) { calls = append(calls, "pin:"+target) }},
-						{ID: "nested", Label: "Tools", Section: 1, Children: []menu.ActionItem{{ID: "copy", Label: "Copy", Invoke: func(target string) { calls = append(calls, "copy:"+target) }}}},
+						{ID: "pin", Label: "Pin", OnInvoke: func(target string) { calls = append(calls, "pin:"+target) }},
+						{ID: "nested", Label: "Tools", Section: 1, Children: []menu.ActionItem{{ID: "copy", Label: "Copy", OnInvoke: func(target string) { calls = append(calls, "copy:"+target) }}}},
 						{ID: "disabled", Label: "Unavailable", Disabled: true, Reason: "No executor", Section: 1},
-						{ID: "archive", Label: "Archive", ConfirmLabel: "Confirm archive", Section: 2, Invoke: func(target string) { calls = append(calls, "archive:"+target); outcome = "Failed; original retained" }},
+						{ID: "archive", Label: "Archive", ConfirmLabel: "Confirm archive", Section: 2, OnInvoke: func(target string) { calls = append(calls, "archive:"+target); outcome = "Failed; original retained" }},
 					}}, row)
 				})
 			}
@@ -106,7 +106,7 @@ func TestActionMenuConfirmationIgnoresRepeatedActivation(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				menu.ActionMenu(c, &state, menu.ActionMenuOptions{
 					ObjectID: "original", TriggerLabel: "Actions", CancelLabel: "Cancel",
-					Actions: []menu.ActionItem{{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", Invoke: func(string) { calls++ }}},
+					Actions: []menu.ActionItem{{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", OnInvoke: func(string) { calls++ }}},
 				}, ui.Element{})
 			}, 500, 320)
 			menuClick(t, tt, "Actions")
@@ -158,12 +158,12 @@ func TestActionMenuOutOfRangeSectionsDoNotInflateCommandLayout(t *testing.T) {
 	}
 
 	base := []menu.ActionItem{
-		{ID: "run", Label: "Run", Command: "/go", Section: 0, Invoke: func(string) {}},
+		{ID: "run", Label: "Run", Command: "/go", Section: 0, OnInvoke: func(string) {}},
 	}
 	withOutOfRange := []menu.ActionItem{
-		{ID: "neg", Label: "Hidden negative section item", Command: "/very-long-negative-section-command-prefix", Section: -1, Invoke: func(string) {}},
-		{ID: "run", Label: "Run", Command: "/go", Section: 0, Invoke: func(string) {}},
-		{ID: "high", Label: "Hidden overflow section item", Command: "/very-long-overflow-section-command-prefix", Section: 4, Invoke: func(string) {}},
+		{ID: "neg", Label: "Hidden negative section item", Command: "/very-long-negative-section-command-prefix", Section: -1, OnInvoke: func(string) {}},
+		{ID: "run", Label: "Run", Command: "/go", Section: 0, OnInvoke: func(string) {}},
+		{ID: "high", Label: "Hidden overflow section item", Command: "/very-long-overflow-section-command-prefix", Section: 4, OnInvoke: func(string) {}},
 	}
 
 	baseW, baseX := measure(base)

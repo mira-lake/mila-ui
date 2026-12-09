@@ -242,7 +242,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 		if o.RenderFooter != nil {
 			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(11).Children(func() {
 				divider.Divider(c, divider.Options{Hairline: true, Decorative: true})
-				o.RenderFooter(c, pool)
+				o.RenderFooter(pool)
 			})
 		}
 	})

@@ -14,7 +14,7 @@ import (
 // Internal instance slots are independent of presentation order and component codes.
 // Slots 4 and 8 are retired; remaining slots keep their original identities.
 var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "", "working-lifecycle", "working-raster", "working-orb", "", "working-particles", "particle-orb", "working-particle-ring", "particle-ring"}
-var workingVariants = [...]string{"working.WorkingCodex", "working.WorkingKimi", "working.WorkingClaude", "working.WorkingGemini", "", "working.WorkingCodex", "working.WorkingRaster", "working.WorkingOrb", "", "working.WorkingParticles", "working.WorkingParticles", "working.WorkingParticleRing", "working.WorkingParticleRing"}
+var workingVariants = [...]string{"working.ActivityCodex", "working.ActivityKimi", "working.ActivityClaude", "working.ActivityGemini", "", "working.ActivityCodex", "working.ActivityRaster", "working.ActivityOrb", "", "working.ActivityParticles", "working.ActivityParticles", "working.ActivityParticleRing", "working.ActivityParticleRing"}
 var workingMetricIDs = []string{working.MetricIDModel, working.MetricIDThinking, working.MetricIDElapsed, working.MetricIDTotal, working.MetricIDSpeed, working.MetricIDHit, "first", working.MetricIDInput, working.MetricIDRead, working.MetricIDWrite, working.MetricIDOutput, working.MetricIDReasoning}
 var workingMetricGroupKeys = [...]string{
 	"GroupIdentity", "GroupIdentity",
@@ -68,7 +68,7 @@ func (d *workingBarDemo) key(index int, language string) workingCodeKey {
 	return workingCodeKey{Language: language, Index: index, Mode: d.Mode, Round: d.Round, Activity: d.Activity, Disconnected: d.Disconnected, Empty: d.Empty, Reduced: d.Reduced, All: d.All, Unknown: d.Unknown, Updated: d.Updated}
 }
 
-func (d *workingBarDemo) options(index int, language string) working.WorkingBarOptions {
+func (d *workingBarDemo) options(index int, language string) working.BarOptions {
 	independent := index == 10 || index == 12
 	mode := d.Mode
 
@@ -128,7 +128,7 @@ func (d *workingBarDemo) options(index int, language string) working.WorkingBarO
 	execution := []working.ExecutionState{working.ExecutionWorking, working.ExecutionThinking, working.ExecutionWaiting, working.ExecutionCompleted, working.ExecutionStopped, working.ExecutionFailed}[max(0, min(mode, 5))]
 	label := workingModeLabels[max(0, min(mode, 5))]
 	status, visible := workCopy(language, label), !d.Empty
-	variant, phase := working.WorkingActivityVariant(d.activityIndex(index)), working.OrbWorking
+	variant, phase := working.ActivityVariant(d.activityIndex(index)), working.OrbWorking
 	switch execution {
 	case working.ExecutionThinking:
 		phase = working.OrbThinking
@@ -144,7 +144,7 @@ func (d *workingBarDemo) options(index int, language string) working.WorkingBarO
 	if d.All {
 		ids = workingMetricIDs
 	}
-	return working.WorkingBarOptions{MetricsOptions: working.MetricsOptions{Snapshot: d.fixture, Slot: d.fixture.Ref, IDs: ids, Scroll: &d.Scroll}, Visible: visible, Status: status, Execution: execution, Disconnected: !independent && d.Disconnected, Activity: variant, OrbPhase: phase, AnimateActivity: true, ReduceMotion: d.Reduced}
+	return working.BarOptions{MetricsOptions: working.MetricsOptions{Snapshot: d.fixture, Slot: d.fixture.Ref, IDs: ids, Scroll: &d.Scroll}, Visible: visible, Status: status, Execution: execution, Disconnected: !independent && d.Disconnected, Activity: variant, OrbPhase: phase, AnimateActivity: true, ReduceMotion: d.Reduced}
 }
 
 var workingModeLabels = []string{"Running", "Thinking", "Waiting", "Completed", "Stopped", "Failed"}
@@ -230,7 +230,7 @@ func (d *workingBarDemo) source(index int, language string) string {
 			}
 			fmt.Fprintf(&source, "}, Terminal: %t, Outcome: %q, Source: %q, Coverage: %q, Observed: %q}\n\n", o.Snapshot.Terminal, o.Snapshot.Outcome, o.Snapshot.Source, o.Snapshot.Coverage, o.Snapshot.Observed)
 		}
-		source.WriteString("working.WorkingBar(c, working.WorkingBarOptions{\n")
+		source.WriteString("working.WorkingBar(c, working.BarOptions{\n")
 		if workingHasReadings(index) {
 			source.WriteString("    MetricsOptions: working.MetricsOptions{Snapshot: snapshot, Slot: ref, Scroll: &state.Scroll")
 			if d.All {
@@ -238,7 +238,7 @@ func (d *workingBarDemo) source(index int, language string) string {
 			}
 			source.WriteString("},\n")
 		}
-		if o.Activity >= working.WorkingOrb {
+		if o.Activity >= working.ActivityOrb {
 			fmt.Fprintf(&source, "    OrbPhase: %s,\n", []string{"working.OrbWorking", "working.OrbThinking", "working.OrbResting", "working.OrbPaused"}[int(o.OrbPhase)])
 		}
 		fmt.Fprintf(&source, "    Visible: %t, Status: %q, Execution: %s,\n    Disconnected: %t, Activity: %s,\n    AnimateActivity: %t, ReduceMotion: %t,\n})", o.Visible, o.Status, []string{"working.ExecutionUnspecified", "working.ExecutionWorking", "working.ExecutionThinking", "working.ExecutionWaiting", "working.ExecutionPaused", "working.ExecutionReady", "working.ExecutionCompleted", "working.ExecutionStopped", "working.ExecutionFailed"}[o.Execution], o.Disconnected, variant, o.AnimateActivity, d.Reduced)

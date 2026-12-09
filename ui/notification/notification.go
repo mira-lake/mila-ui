@@ -234,6 +234,7 @@ func (s *State) tick(c *ui.Context, toasts []ui.Toast, hover, extraFocus bool) b
 // NotificationViewport styles the window's one native toast viewport using the
 // default expanded top-end column. Call once in the window's root view, outside
 // conditional pages. It does not steal focus or block the rest of the window.
+// A nil state still renders native toasts without host-managed timers or focus tracking.
 func NotificationViewport(c *ui.Context, s *State) ui.Element {
 	return NotificationViewportWithOptions(c, s, NotificationViewportOptions{})
 }
@@ -258,6 +259,7 @@ type notificationCardFace struct {
 	tucked      bool
 	collapsible bool
 	compact     bool
+	reduced     bool
 }
 
 func notificationCard(c *ui.Context, s *State, toast ui.Toast, clock *notificationClock, tok *theme.Tokens, face notificationCardFace) ui.Element {
@@ -290,7 +292,7 @@ func notificationCard(c *ui.Context, s *State, toast ui.Toast, clock *notificati
 				fade = 1
 				duration = theme.DurationPress
 			}
-			if motion.Reduced(c, false) {
+			if face.reduced {
 				row.Opacity(1 - fade)
 			} else {
 				row.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: duration})
@@ -329,7 +331,7 @@ func notificationCard(c *ui.Context, s *State, toast ui.Toast, clock *notificati
 				}
 				if toast.Action != "" {
 					c.Key("action")
-					b := button.StyleButton(c, parts.ActionButton(), button.Style{Size: button.Small}).AlignSelf(ui.Start).Margin(6, 0, 0, 0).
+					b := button.StyleButton(c, parts.ActionButton(), button.Style{Size: button.Small, ReduceMotion: face.reduced}).AlignSelf(ui.Start).Margin(6, 0, 0, 0).
 						MaxWidthPercent(100).MinWidth(0).Height(28).Padding(0, 11).Radius(tok.Radius.Control).FontSize(tok.Typography.Label).FontWeight(500).Label(toast.Action)
 					tok.ConfigureFocusRing(b, false)
 					if utf8.RuneCountInString(toast.Action) > 20 {
@@ -345,7 +347,7 @@ func notificationCard(c *ui.Context, s *State, toast ui.Toast, clock *notificati
 				}
 			})
 			c.Key("close")
-			b := button.StyleButton(c, parts.CloseButton(), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
+			b := button.StyleButton(c, parts.CloseButton(), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: face.reduced}).
 				Size(closeSize, closeSize).Radius(tok.Radius.Control).Absolute().Top(closeTop).End(0).Label(i18n.Text(c, "notificationClose", nil))
 			tok.ConfigureFocusRing(b, false)
 			if !b.IsDisabled() && !b.Hovered() && !b.Pressed() && !b.Focused() {
@@ -362,7 +364,7 @@ func notificationCard(c *ui.Context, s *State, toast ui.Toast, clock *notificati
 		if hasProgress {
 			c.Key("countdown")
 			bar := ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(2.5).IgnoreInput(true).AccessHidden(true)
-			notificationCountdown(c, bar, clock, tok.Border.Hairline, colors.Mark)
+			notificationCountdown(c, bar, clock, tok.Border.Hairline, colors.Mark, face.reduced)
 		}
 	})
 	if s != nil && clock != nil && clock.controls != nil && s.focusNext == clock.id && !face.tucked {
@@ -401,11 +403,11 @@ func renderNotificationIcon(c *ui.Context, icon *ui.SVG, tone theme.Tone) {
 	})
 }
 
-func notificationCountdown(c *ui.Context, bar ui.Element, clock *notificationClock, trackColor, fillColor ui.Color) {
+func notificationCountdown(c *ui.Context, bar ui.Element, clock *notificationClock, trackColor, fillColor ui.Color, reduced bool) {
 	pace := motion.PaceOf(c, motion.CadenceAmbient)
 	left, life, at, paused := clock.left, clock.life, c.Now(), clock.paused
 	interval := time.Second / 30
-	if motion.Reduced(c, false) {
+	if reduced {
 		interval = time.Second
 	}
 	rtl := c.Direction() == ui.RightToLeft

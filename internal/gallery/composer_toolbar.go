@@ -286,21 +286,18 @@ func buildBaseExecutionModels() []composer.ExecutionModel {
 			ProviderID: "codex", Provider: "Codex", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "xhigh",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
-			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "gpt-6.2-astra", Label: "GPT-6.2 Astra", ShortLabel: "GPT-6.2 Astra",
 			ProviderID: "codex", Provider: "Codex", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
-			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "gpt-6.1-terra", Label: "GPT-6.1 Terra", ShortLabel: "GPT-6.1 Terra",
 			ProviderID: "codex", Provider: "Codex", Meta: "256k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "medium",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
-			RenderLevel: composer.CodexLevelRenderer,
 		},
 
 		// Claude (Anthropic)
@@ -331,42 +328,36 @@ func buildBaseExecutionModels() []composer.ExecutionModel {
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "256k", Icon: brands.OpenAI(),
 			SupportedEfforts: flexLevels, DefaultEffort: "medium",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
-			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-sol", Label: "GPT-6.2 Sol", ShortLabel: "GPT-6.2 Sol",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
-			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-astra", Label: "GPT-6.2 Astra", ShortLabel: "GPT-6.2 Astra",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
-			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-fast", Label: "GPT-6.2 Astra Fast", ShortLabel: "Astra Fast",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: stdLevels, DefaultEffort: "medium",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "fast", SupportsFast: true,
-			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-pro", Label: "GPT-6.2 Astra Pro", ShortLabel: "Astra Pro",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "xhigh",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
-			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-ultrafast", Label: "GPT-6.2 Astra Ultrafast", ShortLabel: "Astra UltraFast",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: stdLevels, DefaultEffort: "low",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "ultrafast", SupportsFast: true,
-			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "opencode-go/deepseek-v4.1-r1", Label: "DeepSeek V4.1 R1", ShortLabel: "DeepSeek R1",
@@ -515,7 +506,6 @@ func buildBaseExecutionModels() []composer.ExecutionModel {
 			ProviderID: "codex-work", Provider: "Codex Work", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
-			RenderLevel: composer.CodexLevelRenderer,
 		},
 
 		// Claude Team [CT]
@@ -570,8 +560,8 @@ func composerToolbarExecutionPermissions(locale string) []composer.ExecutionPerm
 
 // renderDemoCustomLevelSlot demonstrates replacing the default neutral
 // BasicReasoningSlider with a custom stepped energy-block control via RenderLevel.
-func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
-	return func(c *ui.Context, ctx composer.ExecutionLevelContext) {
+func renderDemoCustomLevelSlot(c *ui.Context, locale string) composer.ExecutionLevelRenderer {
+	return func(ctx composer.ExecutionLevelContext) {
 		t := c.Theme()
 		if len(ctx.Levels) == 0 {
 			ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(theme.TokensOf(c).Radius.Card).
@@ -706,8 +696,17 @@ func executionChangeFeedback(locale, label, value string) string {
 	return galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{"field": label, "value": value})
 }
 
-func (d *composerExecutionSettings) options(locale string, onChange func(string, string, string)) composer.ExecutionOptions {
+func (d *composerExecutionSettings) options(c *ui.Context, locale string, onChange func(string, string, string)) composer.ExecutionOptions {
 	models := composerToolbarExecutionModels(locale, d.Favorites)
+	if c != nil {
+		codex := composer.CodexLevelRenderer(c)
+		models = slices.Clone(models)
+		for i := range models {
+			if len(models[i].SupportedSpeeds) > 0 {
+				models[i].RenderLevel = codex
+			}
+		}
+	}
 	model := func(id string) composer.ExecutionModel {
 		for _, model := range models {
 			if model.ID == id {
@@ -770,8 +769,8 @@ func (d *composerExecutionSettings) options(locale string, onChange func(string,
 	}
 }
 
-func (d *composerToolbarDemo) executionOptions(locale string) composer.ExecutionOptions {
-	return d.composerExecutionSettings.options(locale, func(field, label, value string) {
+func (d *composerToolbarDemo) executionOptions(c *ui.Context, locale string) composer.ExecutionOptions {
+	return d.composerExecutionSettings.options(c, locale, func(field, label, value string) {
 		d.LastAction, d.LastDetail = field, executionChangeFeedback(locale, label, value)
 	})
 }
@@ -1025,7 +1024,7 @@ func (s *State) renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, com
 					"pinned": joined,
 				})
 			},
-			Execution: d.executionOptions(locale),
+			Execution: d.executionOptions(c, locale),
 			Context: composer.ContextOptions{
 				State:        d.Context,
 				Buffer:       &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},

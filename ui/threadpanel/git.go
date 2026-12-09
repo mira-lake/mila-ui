@@ -47,7 +47,7 @@ const (
 // emits all user intents through o's callbacks.
 func GitPanel(c *ui.Context, state *GitState, data GitData, o GitOptions) ui.Element {
 	if state == nil {
-		panic("threadpanel: a retained GitState is required")
+		panic("threadpanel: GitPanel requires a non-nil *GitState")
 	}
 	tok := theme.TokensOf(c)
 	seam := seamColor(tok)
@@ -493,7 +493,7 @@ func renderGitOverflowActionMenu(c *ui.Context, state *GitState, data GitData, m
 			Danger:       itemAction.Danger,
 			Disabled:     itemAction.Disabled,
 			LeadingIcon:  itemAction.Icon,
-			Invoke:       invoke,
+			OnInvoke:     invoke,
 		})
 	}
 	menu.ActionMenu(c.Key("more-actions"), &state.actionMenu, menu.ActionMenuOptions{
@@ -522,7 +522,7 @@ func renderGitChangesBridge(c *ui.Context, data GitData, o GitOptions) {
 					ID:    "changes",
 					Title: changesLabel,
 					Icon:  icons.FileDiff(),
-					Trailing: func(c *ui.Context) {
+					Trailing: func() {
 						ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
 							diffviewer.DiffStats(c.Key("changes-stats"), diffviewer.DiffStatsOptions{
 								Added:    data.AddedLines,
@@ -617,11 +617,11 @@ func renderGitCommits(c *ui.Context, state *GitState, data GitData, o GitOptions
 			if copyValue == "" {
 				copyValue = commit.ShortSHA
 			}
-			var actionsFn func(*ui.Context)
+			var actionsFn func()
 			if copyValue != "" {
 				hasCopy = true
 				val := copyValue
-				actionsFn = func(c *ui.Context) {
+				actionsFn = func() {
 					gitCopyButton(c.Key("copy-sha"), copySHALabel, val, reduced)
 				}
 			}
@@ -629,7 +629,7 @@ func renderGitCommits(c *ui.Context, state *GitState, data GitData, o GitOptions
 			items = append(items, list.Item{
 				ID:    itemID,
 				Title: subject,
-				Trailing: func(c *ui.Context) {
+				Trailing: func() {
 					timer.RelativeTime(c.Key("time"), timer.RelativeTimeOptions{
 						Time:  ts,
 						Now:   now,

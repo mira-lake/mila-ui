@@ -20,7 +20,7 @@ func TestTaskChecklistKeepsOriginalActionsAndExplicitCounts(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(360).Children(func() {
 			c.Key("task-group-window")
-			checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: "Review", Items: items, ShowSummary: true, ReduceMotion: true, Action: func(id string) { opened = append(opened, id) }})
+			checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: "Review", Items: items, ShowSummary: true, ReduceMotion: true, OnAction: func(id string) { opened = append(opened, id) }})
 		})
 	}, 390, 600)
 	if !tt.HasText("当前清单：1 / 3 已完成") {
@@ -61,8 +61,8 @@ func TestTaskChecklistLongTextAndActionsFitTheirContainer(t *testing.T) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Width(float32(width)).Children(func() {
 					checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: "窄容器内的任务清单", Description: "说明不会覆盖任务或操作。", ShowSummary: true, ReduceMotion: true,
-						Items:  []checklist.TaskChecklistItem{{ID: "long", Title: title, Detail: strings.Repeat("说明跟随任务正文换行。", 4), ActionLabel: "查看", State: statusui.StatusFailed}},
-						Action: func(string) {},
+						Items:    []checklist.TaskChecklistItem{{ID: "long", Title: title, Detail: strings.Repeat("说明跟随任务正文换行。", 4), ActionLabel: "查看", State: statusui.StatusFailed}},
+						OnAction: func(string) {},
 					})
 				})
 			}, width, 900)

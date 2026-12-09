@@ -27,7 +27,7 @@ const (
 // permission selection. Key the picker before calling. Panics if state is nil.
 func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) ui.Element {
 	if state == nil {
-		panic("mila: ExecutionPicker requires a non-nil *ExecutionState")
+		panic("composer: ExecutionPicker requires a non-nil *ExecutionState")
 	}
 	if len(o.Models) == 0 && len(o.Permissions) == 0 {
 		state.Close()
@@ -237,7 +237,7 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 func renderExecutionPopover(c *ui.Context, trigger ui.Element, state *ExecutionState, o ExecutionOptions, guard func() bool) {
 	placement := o.Placement
 	if placement == 0 {
-		placement = surface.PopoverAboveEnd
+		placement = surface.PlacementAboveEnd
 	}
 	hasProviders := len(o.Providers) > 0
 	defaultW := execPopoverWideWidth

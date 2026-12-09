@@ -125,9 +125,9 @@ func inputOptions(id string, d *inputExample, lang ...string) input.Options {
 	case "password-disabled":
 		o.Label, o.Password, o.Disabled = galleryText(language, "inputOptions20"), true, true
 	case "filled":
-		o.Appearance = input.InputFilled
+		o.Appearance = input.Filled
 	case "underlined":
-		o.Appearance = input.InputUnderlined
+		o.Appearance = input.Underlined
 	case "custom-edge":
 		o.Label = galleryText(language, "inputOptions21")
 	case "action-text":
@@ -345,7 +345,7 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 		if id == "action-prefix" {
 			variant = button.Neutral
 		}
-		input.ActionInput(c, &d.Value, input.ActionInputOptions{Input: o, Action: action, Icon: icon, IconOnly: iconOnly, Progress: progress, Busy: d.Busy, Variant: variant, Submit: func(value string) {
+		input.ActionInput(c, &d.Value, input.ActionInputOptions{Input: o, Action: action, Icon: icon, IconOnly: iconOnly, Progress: progress, Busy: d.Busy, Variant: variant, OnSubmit: func(value string) {
 			d.Sent = value
 			d.Last = "renderInputExample18"
 			if value == "" {

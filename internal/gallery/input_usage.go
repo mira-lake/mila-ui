@@ -25,10 +25,10 @@ func inputOptionCode(id string, d *inputExample, lang ...string) string {
 		b.WriteString("    EndIcon: icons.Mail(),\n")
 	}
 	switch o.Appearance {
-	case input.InputFilled:
-		b.WriteString("    Appearance: input.InputFilled,\n")
-	case input.InputUnderlined:
-		b.WriteString("    Appearance: input.InputUnderlined,\n")
+	case input.Filled:
+		b.WriteString("    Appearance: input.Filled,\n")
+	case input.Underlined:
+		b.WriteString("    Appearance: input.Underlined,\n")
 	}
 	if id == "custom-edge" {
 		b.WriteString("    BorderColor: &edge,\n")

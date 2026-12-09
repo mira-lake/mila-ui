@@ -47,14 +47,14 @@ func tabStripInsetH(o Options) float32 {
 	if o.Compact {
 		return 2 * theme.SpaceTight
 	}
-	if o.Variant == TabsDeck {
+	if o.Variant == Deck {
 		return 2 * theme.BorderWidthBase
 	}
 	return 0
 }
 
 func tabListInsetH(o Options) float32 {
-	if o.Variant == TabsDeck && !o.Compact {
+	if o.Variant == Deck && !o.Compact {
 		return 6
 	}
 	return 0
@@ -68,7 +68,7 @@ func tabLeadingMarginH(o Options) float32 {
 }
 
 func tabAddMarginH(o Options) float32 {
-	if o.Variant == TabsDeck {
+	if o.Variant == Deck {
 		return 4
 	}
 	return 8

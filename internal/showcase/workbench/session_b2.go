@@ -146,13 +146,13 @@ func sessionB2CompanionLabels(locale string) threadpanel.CompanionLabels {
 	}
 }
 
-func sessionB2CompanionCards(state *sessionViewState, data b2Data, locale string, reduced bool) []threadpanel.CompanionCard {
+func sessionB2CompanionCards(c *ui.Context, state *sessionViewState, data b2Data, locale string, reduced bool) []threadpanel.CompanionCard {
 	return []threadpanel.CompanionCard{
 		{
 			ID:    b2CardEnvID,
 			Title: wbText(locale, "执行环境", "Environment"),
 			Icon:  icons.Monitor(),
-			Render: func(c *ui.Context) {
+			Render: func() {
 				c.Key("b2-card-env")
 				threadpanel.EnvironmentCard(c, &state.b2.envOpen, threadpanel.EnvironmentCardOptions{
 					Environment: data.Environment,
@@ -175,7 +175,7 @@ func sessionB2CompanionCards(state *sessionViewState, data b2Data, locale string
 			ID:    b2CardContextID,
 			Title: wbText(locale, "上下文与会话统计", "Context & stats"),
 			Icon:  icons.CircleDot(),
-			Render: func(c *ui.Context) {
+			Render: func() {
 				renderB2ContextCard(c, state, locale, reduced)
 			},
 		},
@@ -183,7 +183,7 @@ func sessionB2CompanionCards(state *sessionViewState, data b2Data, locale string
 			ID:    b2CardCollabID,
 			Title: wbText(locale, "协作", "Collaboration"),
 			Icon:  icons.Users(),
-			Render: func(c *ui.Context) {
+			Render: func() {
 				activeCount := len(data.ActiveWorkers)
 				allSettled := ""
 				if data.TotalWorkers > 0 {
@@ -212,7 +212,7 @@ func sessionB2CompanionCards(state *sessionViewState, data b2Data, locale string
 			Title:         wbText(locale, "执行计划", "Execution plan"),
 			Icon:          icons.ListTodo(),
 			DefaultHidden: true,
-			Render: func(c *ui.Context) {
+			Render: func() {
 				renderB2PlanCard(c, state, data, locale, reduced)
 			},
 		},

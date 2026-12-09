@@ -17,7 +17,7 @@ func (v *treeView) nameEditor(c *ui.Context) {
 	target, action, gen := m.Edit, m.editAction, m.editGen
 	v.builtDraft = gen
 	n := m.index[target]
-	readOnly := o.ReadOnly || o.Action == nil || !m.canRequest(action, target)
+	readOnly := o.ReadOnly || o.OnAction == nil || !m.canRequest(action, target)
 	current := func() bool {
 		return v.canAct() && m.Edit == target && m.editGen == gen
 	}
@@ -28,7 +28,7 @@ func (v *treeView) nameEditor(c *ui.Context) {
 		}
 		name := m.Name
 		v.queueInput(func(live *treeView) {
-			if m.Edit != target || m.editGen != gen || live.o.ReadOnly || live.o.Action == nil {
+			if m.Edit != target || m.editGen != gen || live.o.ReadOnly || live.o.OnAction == nil {
 				return
 			}
 			if !live.s.prepare(live.o.Compact).canRequest(action, target) {
@@ -39,7 +39,7 @@ func (v *treeView) nameEditor(c *ui.Context) {
 				return
 			}
 			if q, ok := live.s.Request(action, target, []Item{target}, name); ok {
-				live.o.Action(q)
+				live.o.OnAction(q)
 			}
 		})
 	}

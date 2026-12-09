@@ -118,7 +118,7 @@ func TestFileTreeRenameStemSelectionAndSnapshotFollowing(t *testing.T) {
 	s := outlineTestTree()
 	var q filetree.FileTreeActionRequest
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Action: func(request filetree.FileTreeActionRequest) { q = request }})
+		filetree.FileTree(c, &s, filetree.Options{OnAction: func(request filetree.FileTreeActionRequest) { q = request }})
 	}, 500, 400)
 	tt.Click("one.go")
 	tt.Key(0, ui.KeyF2)
@@ -143,7 +143,7 @@ func TestFileTreeRenameStemSelectionAndSnapshotFollowing(t *testing.T) {
 func TestFileTreeHiddenAndRemovedDraftCanBeCancelled(t *testing.T) {
 	s := outlineTestTree()
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Action: func(filetree.FileTreeActionRequest) {}})
+		filetree.FileTree(c, &s, filetree.Options{OnAction: func(filetree.FileTreeActionRequest) {}})
 	}, 500, 400)
 	tt.Click("one.go")
 	tt.Key(0, ui.KeyF2)
@@ -172,7 +172,7 @@ func TestFileTreeToolbarOriginalSourceAndKeyboardMenu(t *testing.T) {
 	var refresh filetree.FileRef
 	busy := false
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Active: active, Refreshing: busy, Refresh: func(ref filetree.FileRef) { refresh = ref }})
+		filetree.FileTree(c, &s, filetree.Options{Active: active, Refreshing: busy, OnRefresh: func(ref filetree.FileRef) { refresh = ref }})
 	}, 500, 400)
 	tt.Click("one.go")
 	tt.Key(ui.Shift, ui.KeyF10)
@@ -205,7 +205,7 @@ func TestFileTreeDragHoverExpandsWithoutDuplicateRead(t *testing.T) {
 	reads := 0
 	var moved filetree.FileTreeActionRequest
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Read: func(filetree.FileTreeRead) { reads++ }, Action: func(q filetree.FileTreeActionRequest) { moved = q }})
+		filetree.FileTree(c, &s, filetree.Options{Read: func(filetree.FileTreeRead) { reads++ }, OnAction: func(q filetree.FileTreeActionRequest) { moved = q }})
 	}, 500, 400)
 	from, _ := tt.Find("one.go")
 	to, _ := tt.Find("docs")
@@ -237,7 +237,7 @@ func TestFileTreeCompactCollapseAndRevealUseDisplayedOriginal(t *testing.T) {
 	s.Nodes[0].Children = []*filetree.FileNode{inner}
 	activations := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Compact: true, Activate: func(filetree.Item, bool) { activations++ }})
+		filetree.FileTree(c, &s, filetree.Options{Compact: true, OnActivate: func(filetree.Item, bool) { activations++ }})
 	}, 500, 400)
 	tt.Click("one.go")
 	before := activations
@@ -343,7 +343,7 @@ func testFileTreeDraftUndoAfterProjectionChange(t *testing.T, change string) {
 	s := outlineTestTree()
 	var q filetree.FileTreeActionRequest
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Action: func(request filetree.FileTreeActionRequest) { q = request }})
+		filetree.FileTree(c, &s, filetree.Options{OnAction: func(request filetree.FileTreeActionRequest) { q = request }})
 	}, 500, 400)
 	tt.Click("one.go")
 	tt.Key(0, ui.KeyF2)
@@ -389,7 +389,7 @@ func TestFileTreeCompactDragHoverReadsOnceAfterSynchronousFailure(t *testing.T) 
 					t.Fatal("synchronous read receipt was rejected")
 				}
 			},
-			Action: func(filetree.FileTreeActionRequest) {},
+			OnAction: func(filetree.FileTreeActionRequest) {},
 		})
 	}, 500, 400)
 	from, fromOK := tt.Find("one.go")
@@ -421,14 +421,15 @@ func TestFileTreeFolderClickToggleAndSelectOnly(t *testing.T) {
 	opts := filetree.Options{
 		Multiple: true,
 		Read:     func(q filetree.FileTreeRead) { reads = append(reads, q) },
-		Trailing: func(c *ui.Context, item filetree.Item) {
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		o := opts
+		o.Trailing = func(item filetree.Item) {
 			if item.ID == "src" {
 				ui.Button(c.Key("info"), "Info").OnClick(func() { trailingClicks++ })
 			}
-		},
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, opts)
+		}
+		filetree.FileTree(c, &s, o)
 	}, 520, 420)
 
 	// 1. Plain click on closed folder expands it and selects it.
@@ -547,8 +548,8 @@ func TestFileTreeFolderClickReleaseIndentAndMultiSelectEnter(t *testing.T) {
 		var actions []filetree.FileTreeActionRequest
 		tt := ui.NewTester(func(c *ui.Context) {
 			filetree.FileTree(c, &s, filetree.Options{
-				Read:   func(q filetree.FileTreeRead) { reads = append(reads, q) },
-				Action: func(q filetree.FileTreeActionRequest) { actions = append(actions, q) },
+				Read:     func(q filetree.FileTreeRead) { reads = append(reads, q) },
+				OnAction: func(q filetree.FileTreeActionRequest) { actions = append(actions, q) },
 			})
 		}, 520, 420)
 
@@ -738,8 +739,8 @@ func TestFileTreeContextMenuOpenInTabFilesOnly(t *testing.T) {
 	var opened []filetree.Item
 	tt := ui.NewTester(func(c *ui.Context) {
 		filetree.FileTree(c, &s, filetree.Options{
-			ReadOnly:  true,
-			OpenInTab: func(item filetree.Item) { opened = append(opened, item) },
+			ReadOnly:    true,
+			OnOpenInTab: func(item filetree.Item) { opened = append(opened, item) },
 		})
 	}, 480, 360)
 	tt.SetLocale("en")

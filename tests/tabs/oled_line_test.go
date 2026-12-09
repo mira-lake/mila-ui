@@ -16,13 +16,13 @@ func TestTabsLineOLEDSelectedUsesCanvasWithoutGrayFill(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		theme.Adopt(c, app)
 		ui.Column(c).Fill().Padding(20).Children(func() {
-			tabs.Tabs(c, &selected, []tabs.TabItem{
+			tabs.Tabs(c, &selected, []tabs.Item{
 				{ID: "overview", Label: "Overview"},
 				{ID: "metrics", Label: "Metrics"},
 				{ID: "logs", Label: "Logs"},
 			}, tabs.Options{
 				Label:        "Workspace",
-				Variant:      tabs.TabsLine,
+				Variant:      tabs.Line,
 				ReduceMotion: true,
 			})
 		})

@@ -195,13 +195,13 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 				if index == 1 && (!strings.Contains(code, "options.OnClose = model.RequestClose") || !strings.Contains(code, "options.OnAdd = model.AddPage")) {
 					t.Fatal("source omitted dynamic host wiring")
 				}
-				if index == 2 && (!strings.Contains(code, "options.Variant = tabs.TabsDeck") || !strings.Contains(code, "options.OnReorder = model.MovePage") || !strings.Contains(code, "options.ReduceMotion = "+strconv.FormatBool(d.ReduceMotion))) {
+				if index == 2 && (!strings.Contains(code, "options.Variant = tabs.Deck") || !strings.Contains(code, "options.OnReorder = model.MovePage") || !strings.Contains(code, "options.ReduceMotion = "+strconv.FormatBool(d.ReduceMotion))) {
 					t.Fatal("draggable source omitted deck/reorder/reduce-motion wiring")
 				}
 				if index == 3 {
-					wantVariant := "options.Variant = tabs.TabsPlucked"
+					wantVariant := "options.Variant = tabs.Plucked"
 					if d.CompareLine {
-						wantVariant = "options.Variant = tabs.TabsLine"
+						wantVariant = "options.Variant = tabs.Line"
 					}
 					if !strings.Contains(code, wantVariant) || !strings.Contains(code, "options.ReduceMotion = "+strconv.FormatBool(d.ReduceMotion)) {
 						t.Fatal("plucked source omitted variant or reduce-motion wiring")
@@ -343,7 +343,7 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Tabs-04")
 	tt := ui.NewTester(s.View, 1440, 844)
-	if !strings.Contains(tabsCode(3, &s.Tabs.Forms[3], "zh-Hans"), "options.Variant = tabs.TabsPlucked") {
+	if !strings.Contains(tabsCode(3, &s.Tabs.Forms[3], "zh-Hans"), "options.Variant = tabs.Plucked") {
 		t.Fatal("Tabs-04 default code did not use TabsPlucked")
 	}
 	planPlucked, ok := tt.AccessByRole(ui.RoleTab, "计划")
@@ -357,7 +357,7 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 	if !s.Tabs.Forms[3].CompareLine {
 		t.Fatal("compare TabsLine checkbox did not toggle")
 	}
-	if !strings.Contains(tabsCode(3, &s.Tabs.Forms[3], "zh-Hans"), "options.Variant = tabs.TabsLine") {
+	if !strings.Contains(tabsCode(3, &s.Tabs.Forms[3], "zh-Hans"), "options.Variant = tabs.Line") {
 		t.Fatal("CompareLine toggle did not switch generated code to TabsLine")
 	}
 	planLine, ok := tt.AccessByRole(ui.RoleTab, "计划")

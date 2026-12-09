@@ -97,7 +97,7 @@ func renderFilesTreePane(
 		state.Tree.Selected = ""
 	}
 
-	var hoverTrailing func(*ui.Context, filetree.Item) bool
+	var hoverTrailing func(filetree.Item) bool
 	var openInTab func(filetree.Item)
 	if o.OnOpenInTab != nil {
 		onOpen := o.OnOpenInTab
@@ -106,7 +106,7 @@ func renderFilesTreePane(
 				onOpen(item.Ref.Path)
 			}
 		}
-		hoverTrailing = func(c *ui.Context, item filetree.Item) bool {
+		hoverTrailing = func(item filetree.Item) bool {
 			if item.Ref.Path == "" || state.Tree.IsDirectory(item) {
 				return false
 			}
@@ -141,9 +141,9 @@ func renderFilesTreePane(
 		RevealHighlight: o.RevealHighlight && !reduced,
 		RevealSeq:       state.appliedRevealSeq,
 		ReadOnly:        o.ReadOnly || o.OnTreeAction == nil,
-		OpenInTab:       openInTab,
+		OnOpenInTab:     openInTab,
 		HoverTrailing:   hoverTrailing,
-		Activate: func(item filetree.Item, open bool) {
+		OnActivate: func(item filetree.Item, open bool) {
 			if item.Ref.Path == "" {
 				return
 			}
@@ -169,9 +169,9 @@ func renderFilesTreePane(
 				o.OnSelectFile(target)
 			}
 		},
-		Read:    o.OnReadDir,
-		Refresh: o.OnRefresh,
-		Action:  o.OnTreeAction,
+		Read:      o.OnReadDir,
+		OnRefresh: o.OnRefresh,
+		OnAction:  o.OnTreeAction,
 	})
 }
 

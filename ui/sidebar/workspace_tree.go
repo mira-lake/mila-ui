@@ -141,8 +141,8 @@ type WorkspaceTreeOptions struct {
 	// false). Suppressed when reduced motion, disabled state, or a hidden
 	// window applies, or when RevealID is absent from the rendered projects.
 	RevealHighlight bool
-	Header          func(*ui.Context)
-	Footer          func(*ui.Context)
+	Header          func()
+	Footer          func()
 
 	// OnSelectWorktree runs when the user double-clicks a worktree row (or when
 	// caller-injected tail/menu actions open the worktree workspace). Single
@@ -161,26 +161,26 @@ type WorkspaceTreeOptions struct {
 	// OnProjectTail builds an optional quiet right-edge action revealed on
 	// project row hover or keyboard focus (for example "+ New session").
 	// Use RowAction or StyleRowAction to coordinate visibility with the row.
-	OnProjectTail func(c *ui.Context, project WorkspaceProject, row ui.Element)
+	OnProjectTail func(project WorkspaceProject, row ui.Element)
 	// OnWorktreeTail builds optional quiet right-edge actions revealed on
 	// worktree row hover or keyboard focus (for example "[Open workspace] [+]"),
 	// laid out in a right-aligned row so the rightmost primary action aligns
 	// vertically with project and session rows. Style the controls with RowAction
 	// or StyleRowAction.
-	OnWorktreeTail func(c *ui.Context, project WorkspaceProject, wt WorkspaceWorktree, row ui.Element)
+	OnWorktreeTail func(project WorkspaceProject, wt WorkspaceWorktree, row ui.Element)
 	// OnSessionTail builds an optional primary tail action (such as an archive
 	// UndoButton) that replaces the resting 28-DIP status slot on hover, focus,
 	// or while active is true. Build the action with RowAction or StyleRowAction.
 	// Flattened Git sessions retain wt; direct project sessions receive nil.
-	OnSessionTail func(c *ui.Context, project WorkspaceProject, wt *WorkspaceWorktree, sess WorkspaceSession, row ui.Element) (active bool)
+	OnSessionTail func(project WorkspaceProject, wt *WorkspaceWorktree, sess WorkspaceSession, row ui.Element) (active bool)
 
 	// OnProjectRow, OnWorktreeRow, and OnSessionRow attach caller overlays
 	// (such as context menus or slow hover cards) to the current-build row.
 	// Callbacks run as siblings inside the enclosing tree group, so callers
 	// must key created overlays by row ID (for example "menu:" + wt.ID).
-	OnProjectRow  func(c *ui.Context, project WorkspaceProject, row ui.Element)
-	OnWorktreeRow func(c *ui.Context, project WorkspaceProject, wt WorkspaceWorktree, row ui.Element)
-	OnSessionRow  func(c *ui.Context, project WorkspaceProject, wt *WorkspaceWorktree, sess WorkspaceSession, row ui.Element)
+	OnProjectRow  func(project WorkspaceProject, row ui.Element)
+	OnWorktreeRow func(project WorkspaceProject, wt WorkspaceWorktree, row ui.Element)
+	OnSessionRow  func(project WorkspaceProject, wt *WorkspaceWorktree, sess WorkspaceSession, row ui.Element)
 
 	// OnReorderProject requests moving projectID to final 0-based index toIndex
 	// within the top-level projects slice. Leaving this nil disables project
@@ -399,7 +399,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 	root.Children(func() {
 		if o.Header != nil {
 			c.Key("header")
-			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Header(c) })
+			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Header() })
 		}
 		c.Key("scroll")
 		scrollState := o.Scroll
@@ -687,7 +687,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 		})
 		if o.Footer != nil {
 			c.Key("footer")
-			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Footer(c) })
+			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Footer() })
 		}
 	})
 	for _, ev := range pendingToggles {

@@ -109,6 +109,8 @@ type WorktreeMenuOptions struct {
 	Outcome string
 	// ContextOnly omits the inline ⋯ trigger when contextTarget is valid.
 	ContextOnly bool
+	// Disabled disables both the inline trigger and the row context menu.
+	Disabled bool
 	// MaxHeight optionally caps the menu popup height in DIPs.
 	MaxHeight float32
 	// HoldDuration overrides [DefaultWorktreeRemoveHoldDuration] (600ms) for
@@ -192,14 +194,14 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 			Label:       i18n.Text(c, "worktreeMenuOpenWorkspace", nil),
 			Section:     0,
 			LeadingIcon: icons.AppWindow(),
-			Invoke:      invoke(WorktreeActionOpenWorkspace),
+			OnInvoke:    invoke(WorktreeActionOpenWorkspace),
 		},
 		menu.ActionItem{
 			ID:          string(WorktreeActionNewSession),
 			Label:       i18n.Text(c, "worktreeMenuNewSession", nil),
 			Section:     0,
 			LeadingIcon: icons.MessageSquarePlus(),
-			Invoke:      invoke(WorktreeActionNewSession),
+			OnInvoke:    invoke(WorktreeActionNewSession),
 		},
 		menu.ActionItem{
 			ID:          string(WorktreeActionViewDiff),
@@ -207,21 +209,21 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 			Command:     "git diff",
 			Section:     0,
 			LeadingIcon: icons.FileDiff(),
-			Invoke:      invoke(WorktreeActionViewDiff),
+			OnInvoke:    invoke(WorktreeActionViewDiff),
 		},
 		menu.ActionItem{
 			ID:          string(WorktreeActionOpenTerminal),
 			Label:       i18n.Text(c, "worktreeMenuOpenTerminal", nil),
 			Section:     0,
 			LeadingIcon: icons.Terminal(),
-			Invoke:      invoke(WorktreeActionOpenTerminal),
+			OnInvoke:    invoke(WorktreeActionOpenTerminal),
 		},
 		menu.ActionItem{
 			ID:          string(WorktreeActionCopyPath),
 			Label:       i18n.Text(c, "worktreeMenuCopyPath", nil),
 			Section:     0,
 			LeadingIcon: icons.Copy(),
-			Invoke:      invoke(WorktreeActionCopyPath),
+			OnInvoke:    invoke(WorktreeActionCopyPath),
 		},
 	)
 	if len(o.ExternalApps) > 0 {
@@ -236,7 +238,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 				ID:          "ext:" + appID,
 				Label:       app.Label,
 				LeadingIcon: app.Icon,
-				Invoke:      fn,
+				OnInvoke:    fn,
 			})
 		}
 		items = append(items, menu.ActionItem{
@@ -256,7 +258,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 			Command:     "git commit",
 			Section:     1,
 			LeadingIcon: icons.GitCommitHorizontal(),
-			Invoke:      invoke(WorktreeActionCommit),
+			OnInvoke:    invoke(WorktreeActionCommit),
 		})
 	}
 	if !o.Primary {
@@ -266,7 +268,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 			Command:     "git merge",
 			Section:     1,
 			LeadingIcon: icons.GitMerge(),
-			Invoke:      invoke(WorktreeActionMergeToBase),
+			OnInvoke:    invoke(WorktreeActionMergeToBase),
 		}
 		if o.DirtyFiles > 0 {
 			merge.Disabled = true
@@ -280,7 +282,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 		Command:     syncCmd,
 		Section:     1,
 		LeadingIcon: icons.RefreshCw(),
-		Invoke:      invoke(WorktreeActionSyncBase),
+		OnInvoke:    invoke(WorktreeActionSyncBase),
 	}
 	if o.DirtyFiles > 0 {
 		syncItem.Disabled = true
@@ -301,7 +303,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 					Command:     "git push -u",
 					Section:     1,
 					LeadingIcon: icons.Upload(),
-					Invoke:      invoke(WorktreeActionPublishBranch),
+					OnInvoke:    invoke(WorktreeActionPublishBranch),
 				},
 				menu.ActionItem{
 					ID:          string(WorktreeActionPullRequest),
@@ -310,7 +312,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 					Disabled:    true,
 					Reason:      i18n.Text(c, "worktreeMenuPRNoUpstreamReason", nil),
 					LeadingIcon: icons.GitPullRequest(),
-					Invoke:      invoke(WorktreeActionPullRequest),
+					OnInvoke:    invoke(WorktreeActionPullRequest),
 				},
 			)
 		} else {
@@ -321,14 +323,14 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 					Command:     "git push",
 					Section:     1,
 					LeadingIcon: icons.Upload(),
-					Invoke:      invoke(WorktreeActionPush),
+					OnInvoke:    invoke(WorktreeActionPush),
 				},
 				menu.ActionItem{
 					ID:          string(WorktreeActionPullRequest),
 					Label:       prLabel,
 					Section:     1,
 					LeadingIcon: icons.GitPullRequest(),
-					Invoke:      invoke(WorktreeActionPullRequest),
+					OnInvoke:    invoke(WorktreeActionPullRequest),
 				},
 			)
 		}
@@ -339,7 +341,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 		Label:       i18n.Text(c, "worktreeMenuAskAI", nil),
 		Section:     1,
 		LeadingIcon: icons.Sparkles(),
-		Invoke:      invoke(WorktreeActionAskAI),
+		OnInvoke:    invoke(WorktreeActionAskAI),
 	})
 
 	// Section 2: Standalone branch lifecycle & guarded hold-to-remove.
@@ -350,7 +352,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 			Command:     "git branch -m",
 			Section:     2,
 			LeadingIcon: icons.Pencil(),
-			Invoke:      invoke(WorktreeActionRenameBranch),
+			OnInvoke:    invoke(WorktreeActionRenameBranch),
 		})
 		remove := menu.ActionItem{
 			ID:           string(WorktreeActionRemove),
@@ -360,7 +362,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 			Danger:       true,
 			HoldDuration: holdDur,
 			LeadingIcon:  icons.Trash2(),
-			Invoke:       invoke(WorktreeActionRemove),
+			OnInvoke:     invoke(WorktreeActionRemove),
 		}
 		switch {
 		case o.Locked:
@@ -408,6 +410,7 @@ func WorktreeActionMenu(c *ui.Context, s *menu.ActionMenuState, o WorktreeMenuOp
 		TriggerLabel: triggerLabel,
 		Outcome:      o.Outcome,
 		ContextOnly:  o.ContextOnly,
+		Disabled:     o.Disabled,
 		MaxHeight:    o.MaxHeight,
 		Actions:      WorktreeMenuItems(c, o),
 	}, contextTarget)

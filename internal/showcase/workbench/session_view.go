@@ -239,7 +239,7 @@ func renderSessionView(c *ui.Context, state *sessionViewState, o sessionViewOpti
 	if prefs == nil {
 		prefs = &state.fallbackB2Prefs
 	}
-	cards := sessionB2CompanionCards(state, o.B2Data, locale, o.ReduceMotion)
+	cards := sessionB2CompanionCards(c, state, o.B2Data, locale, o.ReduceMotion)
 
 	entries := state.transcript.navEntries(locale)
 	if state.activeID == "" && len(entries) > 0 {
@@ -252,7 +252,7 @@ func renderSessionView(c *ui.Context, state *sessionViewState, o sessionViewOpti
 		Label:        wbText(locale, "会话画布", "Session canvas"),
 		MaxWidth:     sessionReadingMaxWidth,
 		ReduceMotion: o.ReduceMotion,
-		Body: func(c *ui.Context) {
+		Body: func() {
 			renderSessionTranscript(c, &state.transcript, locale, o.ReduceMotion, sessionTranscriptActions{
 				OnOpenChanges: o.OnOpenChanges,
 				OnOpenFile:    o.OnOpenFile,
@@ -261,11 +261,11 @@ func renderSessionView(c *ui.Context, state *sessionViewState, o sessionViewOpti
 				},
 			})
 		},
-		BottomDock: func(c *ui.Context) {
+		BottomDock: func() {
 			renderSessionComposer(c, state, o, locale)
 			renderSessionEnvFooter(c, o.EnvFooter, locale, o.ReduceMotion)
 		},
-		LeftRail: func(c *ui.Context) {
+		LeftRail: func() {
 			c.Key("session-msg-nav")
 			messagenav.Navigator(c, &state.msgNav, entries, messagenav.NavigatorOptions{
 				Options: messagenav.Options{
@@ -303,7 +303,7 @@ func renderSessionView(c *ui.Context, state *sessionViewState, o sessionViewOpti
 }
 
 func renderSessionComposer(c *ui.Context, state *sessionViewState, o sessionViewOptions, locale string) {
-	execOpts := state.exec.options(locale)
+	execOpts := state.exec.options(c, locale)
 	// Quota border always follows the currently selected model's provider rather than
 	// whichever provider tab or Favorites view the user is browsing inside the picker.
 	quotaProvider := state.exec.activeModel().ProviderID
@@ -334,7 +334,7 @@ func renderSessionComposer(c *ui.Context, state *sessionViewState, o sessionView
 		CollapseOnSubmit:   true,
 		EscapeStop:         composer.EscapeStopDouble,
 		ReduceMotion:       o.ReduceMotion,
-		TopTray: func(c *ui.Context) {
+		TopTray: func() {
 			renderSessionWorkingTray(c, state, o.B2Data.PlanItems, locale, o.ReduceMotion)
 		},
 		OnStop: func() {

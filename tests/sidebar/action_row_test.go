@@ -23,7 +23,7 @@ func TestActionRowBehaviorAndModes(t *testing.T) {
 					Selected: selected,
 					Disabled: disabled,
 					Tooltip:  "新建会话",
-					Trailing: func(c *ui.Context) {
+					Trailing: func() {
 						ui.Text(c, "Ctrl+N").SingleLine()
 					},
 					OnClick: func() {

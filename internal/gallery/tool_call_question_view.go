@@ -180,19 +180,19 @@ func renderQuestionChoices(c *ui.Context, p questionPrompt, draft *questionDraft
 	} else if p.allowWriteIn && answer.writeIn != "" && !answer.unclassified {
 		choice = writeInChoice
 	}
-	var options []radiocard.RadioCardOption
+	var options []radiocard.Option
 	descriptive := false
 	for i, opt := range p.options {
 		desc := opt.description()
-		options = append(options, radiocard.RadioCardOption{ID: optionChoice(p.optionID(i)), Label: opt.Label, Description: desc})
+		options = append(options, radiocard.Option{ID: optionChoice(p.optionID(i)), Label: opt.Label, Description: desc})
 		descriptive = descriptive || desc != ""
 	}
 	if p.allowWriteIn && len(options) > 0 {
-		options = append(options, radiocard.RadioCardOption{ID: writeInChoice, Label: galleryText(c.Locale(), "callAskFree"), Icon: icons.PencilLine()})
+		options = append(options, radiocard.Option{ID: writeInChoice, Label: galleryText(c.Locale(), "callAskFree"), Icon: icons.PencilLine()})
 	}
 	label := galleryText(c.Locale(), "callAskChoices")
 	if descriptive {
-		radiocard.RadioCards(c.Key("options"), binding, options, radiocard.RadioCardsOptions{Label: label, MinCardWidth: 184, DescriptionSize: 13, Disabled: locked})
+		radiocard.RadioCards(c.Key("options"), binding, options, radiocard.Options{Label: label, MinCardWidth: 184, DescriptionSize: 13, Disabled: locked})
 	} else if len(options) > 0 {
 		ui.RadioGroup(c.Key("options"), func() {
 			for _, option := range options {

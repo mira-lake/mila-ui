@@ -283,7 +283,7 @@ func TestEscapeDismissalAndBusyGuardsSubmit(t *testing.T) {
 
 func TestPlacementRightAndAnimatedSettle(t *testing.T) {
 	f, tt := newRenameFixture(false)
-	f.placement = floatingpanel.PlacementRight
+	f.placement = floatingpanel.PlacementEnd
 	f.reduceMotion = false
 	tt.Frame()
 

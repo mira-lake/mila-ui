@@ -24,7 +24,7 @@ const (
 // provider rail, 520 DIP without). Panics if state is nil.
 func ExecutionPanel(c *ui.Context, state *ExecutionState, o ExecutionOptions, width float32) ui.Element {
 	if state == nil {
-		panic("mila: ExecutionPanel requires a non-nil *ExecutionState")
+		panic("composer: ExecutionPanel requires a non-nil *ExecutionState")
 	}
 	panelW := width
 	if !(panelW > 0) || math.IsInf(float64(panelW), 0) {

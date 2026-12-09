@@ -25,7 +25,7 @@ func BenchmarkTaskChecklistRebuild(b *testing.B) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					ui.Column(c).Width(640).Children(func() {
 						checklist.TaskChecklist(c, checklist.TaskChecklistOptions{
-							Items: items, ShowSummary: true, ReduceMotion: true, Action: func(string) {},
+							Items: items, ShowSummary: true, ReduceMotion: true, OnAction: func(string) {},
 						})
 					})
 				}, 660, 500)

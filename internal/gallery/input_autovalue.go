@@ -23,7 +23,7 @@ var autoValueDemoSuffixes = []string{"amber-tide", "cobalt-moss", "quiet-ridge",
 type autoValueInputCodeKey struct {
 	locale                           string
 	autoVal                          string
-	appearance                       input.InputAppearance
+	appearance                       input.Appearance
 	monospace                        bool
 	disabled, readOnly, invalid, red bool
 }
@@ -72,14 +72,14 @@ func (d *autoValueInputDemo) autoValue() string {
 	return "sa-" + autoValueDemoSuffixes[idx]
 }
 
-func (d *autoValueInputDemo) resolvedAppearance() input.InputAppearance {
+func (d *autoValueInputDemo) resolvedAppearance() input.Appearance {
 	switch d.Appearance {
 	case "filled":
-		return input.InputFilled
+		return input.Filled
 	case "underlined":
-		return input.InputUnderlined
+		return input.Underlined
 	default:
-		return input.InputOutlined
+		return input.Outlined
 	}
 }
 
@@ -108,10 +108,10 @@ func (d *autoValueInputDemo) source(locale string) string {
 		fmt.Fprintf(&b, "    ResetLabel:   %q,\n", autoValueInputCopy(locale, "ResetLabel"))
 		b.WriteString("    Icon:         icons.GitBranchPlus(),\n")
 		switch app {
-		case input.InputFilled:
-			b.WriteString("    Appearance:   input.InputFilled,\n")
-		case input.InputUnderlined:
-			b.WriteString("    Appearance:   input.InputUnderlined,\n")
+		case input.Filled:
+			b.WriteString("    Appearance:   input.Filled,\n")
+		case input.Underlined:
+			b.WriteString("    Appearance:   input.Underlined,\n")
 		}
 		if d.Monospace {
 			b.WriteString("    Monospace:    true,\n")

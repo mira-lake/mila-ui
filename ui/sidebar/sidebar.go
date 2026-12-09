@@ -117,8 +117,8 @@ type Options struct {
 	// OnToggle reports user-initiated branch disclosure changes from clicks,
 	// disclosure chevrons, or tree arrow keys.
 	OnToggle       func(id string, open bool)
-	Header, Footer func(*ui.Context)
-	Trailing       func(*ui.Context, string, ui.Element)
+	Header, Footer func()
+	Trailing       func(string, ui.Element)
 }
 
 func initSidebarFocusID() string { return "" }
@@ -212,7 +212,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 	root.Children(func() {
 		if o.Header != nil {
 			c.Key("header")
-			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Header(c) })
+			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Header() })
 		}
 		var reveal *sidebarReveal
 		scrollState := o.Scroll
@@ -436,7 +436,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 							applySidebarTitleTooltip(c, row, title, n.Label, t.Font, fontSize, fontWeight)
 							renderNavigationBadges(c, n, &tok, selected, rowDisabled, black)
 							if o.Trailing != nil {
-								o.Trailing(c, n.ID, row)
+								o.Trailing(n.ID, row)
 							}
 							if collapsible && !o.HideDisclosure {
 								renderSidebarDisclosure(c, row, siblings, i, open, topSection, selectable, hovered, rowDisabled, reduced, o, tok, &chevronToggledRow)
@@ -509,7 +509,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 		}
 		if o.Footer != nil {
 			c.Key("footer")
-			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Footer(c) })
+			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Footer() })
 		}
 	})
 	for _, toggle := range pendingToggles {

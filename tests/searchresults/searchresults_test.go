@@ -174,7 +174,7 @@ func TestNativeSelectionRevealScrollAndIntents(t *testing.T) {
 	width := float32(900)
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
-		searchresults.Panel(c, &s, searchresults.Options{Width: width, OnSearch: func(r searchresults.Request) { searches++ }, OnOpen: func(r searchresults.Result) { opens++ }, Preview: func(c *ui.Context, p searchresults.Preview) ui.Element {
+		searchresults.Panel(c, &s, searchresults.Options{Width: width, OnSearch: func(r searchresults.Request) { searches++ }, OnOpen: func(r searchresults.Result) { opens++ }, Preview: func(p searchresults.Preview) ui.Element {
 			if p.Active && reveal != p.Reveal {
 				m := p.Result.Match()
 				reader.Select(m.Start, m.End)
@@ -476,7 +476,7 @@ func TestNarrowPreviewKeepsPartialSearchStatus(t *testing.T) {
 		builds++
 		searchresults.Panel(c, &s, searchresults.Options{
 			Width: 430,
-			Preview: func(c *ui.Context, p searchresults.Preview) ui.Element {
+			Preview: func(p searchresults.Preview) ui.Element {
 				return ui.Box(c).Height(p.Height).Role(ui.RoleGroup).Label("Reader").TabStop(true)
 			},
 		})
@@ -617,7 +617,7 @@ func TestNativeWidePointerAndNarrowFocusRecovery(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		searchresults.Panel(c, &s, searchresults.Options{
 			Width: width, ReduceMotion: true,
-			Preview: func(c *ui.Context, p searchresults.Preview) ui.Element {
+			Preview: func(p searchresults.Preview) ui.Element {
 				return codeeditor.CodeEditor(c.Key("source"), &reader, codeeditor.Options{Label: "preview", Height: 220})
 			},
 		})
@@ -773,7 +773,7 @@ func TestSearchResultsFileTypeIconsAndIconTint(t *testing.T) {
 				Height:       360,
 				ReduceMotion: true,
 				IconTint:     tint,
-				Preview: func(c *ui.Context, _ searchresults.Preview) ui.Element {
+				Preview: func(_ searchresults.Preview) ui.Element {
 					return ui.Box(c).FillWidth().FillHeight()
 				},
 			})

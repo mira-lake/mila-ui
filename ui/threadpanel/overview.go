@@ -56,7 +56,7 @@ const (
 // and deliverables. It performs no I/O and renders full-bleed inside its parent.
 func Overview(c *ui.Context, state *OverviewState, data OverviewData, o OverviewOptions) ui.Element {
 	if state == nil {
-		state = &OverviewState{}
+		panic("threadpanel: Overview requires a non-nil *OverviewState")
 	}
 	state.EnsureInitialized(data)
 	reduced := motion.Reduced(c, o.ReduceMotion)
@@ -750,9 +750,9 @@ func renderOverviewForks(c *ui.Context, state *OverviewState, data OverviewData,
 		if !f.UpdatedAt.IsZero() && !data.Now.IsZero() {
 			timeWidth = max(timeWidth, overviewTimestampWidth(c, f.UpdatedAt, data.Now))
 		}
-		var trailing func(*ui.Context)
+		var trailing func()
 		if !f.UpdatedAt.IsZero() && !data.Now.IsZero() {
-			trailing = func(c *ui.Context) { overviewTimestamp(c, f.UpdatedAt, data.Now) }
+			trailing = func() { overviewTimestamp(c, f.UpdatedAt, data.Now) }
 		}
 		items = append(items, list.Item{
 			ID:       f.ID,
@@ -777,16 +777,16 @@ func renderOverviewCommits(c *ui.Context, state *OverviewState, data OverviewDat
 		if subject == "" {
 			subject = shortCommitSHA(cm)
 		}
-		var trailing func(*ui.Context)
+		var trailing func()
 		if !cm.Timestamp.IsZero() && !data.Now.IsZero() {
 			timeWidth = max(timeWidth, overviewTimestampWidth(c, cm.Timestamp, data.Now))
-			trailing = func(c *ui.Context) { overviewTimestamp(c, cm.Timestamp, data.Now) }
+			trailing = func() { overviewTimestamp(c, cm.Timestamp, data.Now) }
 		}
 		items = append(items, list.Item{
 			ID:       cm.SHA,
 			Title:    subject,
 			Trailing: trailing,
-			Actions: func(c *ui.Context) {
+			Actions: func() {
 				overviewCopyButton(c, copySHALabel, cm.SHA, reduced)
 			},
 		})
@@ -942,7 +942,7 @@ func renderOverviewFiles(c *ui.Context, state *OverviewState, id string, files [
 			}
 		},
 		TrailingWidth: overviewFileTrailingWidth,
-		Trailing: func(c *ui.Context, item filetree.Item) {
+		Trailing: func(item filetree.Item) {
 			if file, ok := tree.files[item.Ref.Path]; ok {
 				ui.Row(c).AlignItems(ui.Center).PaddingEnd(overviewFileRowStatsPadEnd).Children(func() {
 					overviewFileStats(c, file.Added, file.Deleted, file.Path, true)
@@ -1135,10 +1135,10 @@ func renderOverviewArtifacts(c *ui.Context, state *OverviewState, data OverviewD
 			} else {
 				delete(state.ArtifactVersions, art.ID)
 			}
-			var trailing func(*ui.Context)
+			var trailing func()
 			if ver != "" {
 				verLabel := "v" + ver
-				trailing = func(c *ui.Context) {
+				trailing = func() {
 					toggle := func() {
 						if pop.open {
 							pop.open = false

@@ -63,7 +63,7 @@ func InputGroup(c *ui.Context, label string, segments []InputSegment) ui.Element
 }
 
 // ActionInputOptions combines an editor with one real host-owned action.
-// Busy disables repeated submission, not editing. Submit receives current text
+// Busy disables repeated submission, not editing. OnSubmit receives current text
 // at activation; it must own the actual request and subsequent outcome.
 type ActionInputOptions struct {
 	Input          Options
@@ -72,7 +72,7 @@ type ActionInputOptions struct {
 	IconOnly, Busy bool
 	Progress       bool
 	Variant        buttonpkg.Variant
-	Submit         func(string)
+	OnSubmit       func(string)
 }
 
 // ActionInput routes Enter and the attached button to the same explicit action.
@@ -80,15 +80,15 @@ type ActionInputOptions struct {
 func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element {
 	var frame ui.Element
 	submit := func() {
-		if !frame.IsDisabled() && !o.Busy && o.Submit != nil {
-			o.Submit(*value)
+		if !frame.IsDisabled() && !o.Busy && o.OnSubmit != nil {
+			o.OnSubmit(*value)
 		}
 	}
 	frame, input := inputControl(c, value, o.Input, nil, func() {
 		c.Key("action")
 		ctrlRadius := theme.TokensOf(c).Radius.Control
 		inner := theme.NestedRadius(ctrlRadius, theme.BorderWidthBase)
-		style := buttonpkg.Style{Size: o.Input.Size, Variant: o.Variant, Busy: o.Busy, Disabled: o.Input.Disabled || o.Submit == nil, IconOnly: o.IconOnly}
+		style := buttonpkg.Style{Size: o.Input.Size, Variant: o.Variant, Busy: o.Busy, Disabled: o.Input.Disabled || o.OnSubmit == nil, IconOnly: o.IconOnly}
 		button := buttonpkg.Button(c, o.Action, buttonpkg.Options{Style: style, Icon: o.Icon, Progress: o.Progress}).Height(o.Input.Size.Height()-2).
 			Radius(0, inner, inner, 0).Border(0, ui.Transparent).
 			Scale(1, 1) // Keep the joined edge fixed without freezing busy progress.
@@ -101,7 +101,7 @@ func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element 
 		}
 		button.OnClick(submit)
 	})
-	if o.Input.ReadOnly && !frame.IsDisabled() && !o.Busy && o.Submit != nil {
+	if o.Input.ReadOnly && !frame.IsDisabled() && !o.Busy && o.OnSubmit != nil {
 		// The read-only native editor leaves Enter to scoped shortcuts.
 		input.OnShortcut(0, ui.KeyEnter, submit)
 	}

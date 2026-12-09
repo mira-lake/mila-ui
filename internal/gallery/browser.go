@@ -678,7 +678,7 @@ func (s *State) browserView(c *ui.Context) {
 		if narrow {
 			c.Key("browser-navigation-surface")
 			surface.Surface(c, &b.NavigationOpen, surface.Options{Label: galleryText(c.Locale(), "shellDirectory"), Drawer: true}, func() {
-				surface.PanelHeader(c, surface.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellDirectory"), Narrow: true, Close: func() { b.NavigationOpen = false }})
+				surface.PanelHeader(c, surface.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellDirectory"), Narrow: true, OnClose: func() { b.NavigationOpen = false }})
 			}, func() {
 				s.browserSearch(c)
 				// Surface header, body padding, field, gap and panel borders.
@@ -689,7 +689,7 @@ func (s *State) browserView(c *ui.Context) {
 		if hasContents && !wide {
 			c.Key("browser-info-surface")
 			surface.Surface(c, &b.InfoOpen, surface.Options{Label: galleryText(c.Locale(), "shellContents"), Drawer: true}, func() {
-				surface.PanelHeader(c, surface.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellContents"), Narrow: narrow, Close: func() { b.InfoOpen = false }})
+				surface.PanelHeader(c, surface.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellContents"), Narrow: narrow, OnClose: func() { b.InfoOpen = false }})
 			}, func() { s.browserContents(c, outline) }, nil, &b.InfoScroll)
 		}
 		s.browserAppearanceDrawer(c, w)
@@ -717,7 +717,7 @@ func (s *State) browserSearch(c *ui.Context) ui.Element {
 		ui.Box(c.Key("editor-slot")).Grow(1).MinWidth(0).Height(button.Medium.Height() - 2).AlignItems(ui.Center).Children(func() {
 			c.Key("editor")
 			editor = input.Input(c, &s.Query, input.Options{
-				Appearance:  input.InputBorderless,
+				Appearance:  input.Borderless,
 				Size:        button.Medium,
 				Label:       galleryText(c.Locale(), "shellSearchLabel"),
 				Placeholder: galleryText(c.Locale(), "shellSearchPlaceholder"),

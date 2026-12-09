@@ -133,7 +133,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			ui.Icon(c, icons.Command()).Size(18, 18).TextColor(tok.Text.Muted).AccessHidden(true)
 			c.Key("query")
 			editor = input.Input(c, &s.Query, input.Options{
-				Appearance: input.InputBorderless, Label: title, Placeholder: text(o.Placeholder, "palettePlaceholder"),
+				Appearance: input.Borderless, Label: title, Placeholder: text(o.Placeholder, "palettePlaceholder"),
 			}).Height(40).AutoFocus().
 				Role(ui.RoleComboBox).AutoComplete(ui.AutoCompleteList).Expanded(true).Busy(o.Loading).
 				OnSubmit(func() { choose(s.active) })

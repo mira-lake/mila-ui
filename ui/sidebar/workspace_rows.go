@@ -332,7 +332,7 @@ func renderWorkspaceProjectRow(
 				tailBox.Right(theme.SpaceTight)
 			}
 			tailBox.Children(func() {
-				o.OnProjectTail(c, *proj, row)
+				o.OnProjectTail(*proj, row)
 			})
 			if dragActive {
 				tailBox.Opacity(0).IgnoreInput(true)
@@ -340,7 +340,7 @@ func renderWorkspaceProjectRow(
 		}
 	})
 	if o.OnProjectRow != nil {
-		o.OnProjectRow(c, *proj, row)
+		o.OnProjectRow(*proj, row)
 	}
 	return part, row, projDisabled, projOpen, projWasOpen, focusVisible
 }
@@ -581,7 +581,7 @@ func renderWorkspaceWorktreeRow(
 				tailRow.Right(theme.SpaceTight)
 			}
 			tailRow.Children(func() {
-				o.OnWorktreeTail(c, *proj, *wt, row)
+				o.OnWorktreeTail(*proj, *wt, row)
 			})
 			if dragActive {
 				tailRow.Opacity(0).IgnoreInput(true)
@@ -592,7 +592,7 @@ func renderWorkspaceWorktreeRow(
 		}
 	})
 	if o.OnWorktreeRow != nil {
-		o.OnWorktreeRow(c, *proj, *wt, row)
+		o.OnWorktreeRow(*proj, *wt, row)
 	}
 	return part, row, wtDisabled, hasSessions, wtOpen, wtWasOpen, selected, focusVisible
 }
@@ -981,7 +981,7 @@ func renderWorkspaceSession(
 				c.Key("session-tail")
 				tailBox := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center()
 				tailBox.Children(func() {
-					tailActive = o.OnSessionTail(c, *proj, wt, sess, row)
+					tailActive = o.OnSessionTail(*proj, wt, sess, row)
 				})
 				if (showJumpCap || dragActive) && !tailActive {
 					tailBox.Opacity(0).IgnoreInput(true)
@@ -1014,7 +1014,7 @@ func renderWorkspaceSession(
 		}
 	})
 	if o.OnSessionRow != nil {
-		o.OnSessionRow(c, *proj, wt, sess, row)
+		o.OnSessionRow(*proj, wt, sess, row)
 	}
 }
 

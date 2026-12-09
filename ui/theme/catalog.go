@@ -83,7 +83,7 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 	if tok.HighContrast {
 		floatingContrast = ContrastRequireNonText
 	}
-	specs := make([]TokenSpec, 0, 224)
+	specs := make([]TokenSpec, 0, 227)
 	specs = append(specs,
 		// Surfaces (11)
 		TokenSpec{Group: GroupSurface, Name: "Surface.Canvas", GoExpr: "tok.Surface.Canvas", Role: "Window ground", Color: tok.Surface.Canvas},
@@ -128,10 +128,13 @@ func catalogFromTokens(tok Tokens) []TokenSpec {
 		TokenSpec{Group: GroupBrand, Name: "Brand.Border", GoExpr: "tok.Brand.Border", Role: "Restrained editorial outline", Color: tok.Brand.Border, IsStroke: true},
 		TokenSpec{Group: GroupBrand, Name: "Brand.Text", GoExpr: "tok.Brand.Text", Role: "Legible editorial label ink", Color: tok.Brand.Text, Against: Composite(tok.Brand.Surface, base), AgainstName: "Brand.Surface/Base", Contrast: ContrastRequireText},
 
-		// Actions (25)
+		// Actions (28)
 		TokenSpec{Group: GroupAction, Name: "Action.Primary", GoExpr: "tok.Action.Primary", Role: "Primary task action fill", Color: tok.Action.Primary, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireNonText},
 		TokenSpec{Group: GroupAction, Name: "Action.PrimaryHover", GoExpr: "tok.Action.PrimaryHover", Role: "Primary action hover fill", Color: tok.Action.PrimaryHover},
 		TokenSpec{Group: GroupAction, Name: "Action.PrimaryPressed", GoExpr: "tok.Action.PrimaryPressed", Role: "Primary action pressed fill", Color: tok.Action.PrimaryPressed},
+		TokenSpec{Group: GroupAction, Name: "Action.PrimaryBorder", GoExpr: "tok.Action.PrimaryBorder", Role: "Primary action resting border", Color: tok.Action.PrimaryBorder, IsStroke: true},
+		TokenSpec{Group: GroupAction, Name: "Action.PrimaryBorderHover", GoExpr: "tok.Action.PrimaryBorderHover", Role: "Primary action hover border", Color: tok.Action.PrimaryBorderHover, IsStroke: true},
+		TokenSpec{Group: GroupAction, Name: "Action.PrimaryBorderPressed", GoExpr: "tok.Action.PrimaryBorderPressed", Role: "Primary action pressed border", Color: tok.Action.PrimaryBorderPressed, IsStroke: true},
 		TokenSpec{Group: GroupAction, Name: "Action.OnPrimary", GoExpr: "tok.Action.OnPrimary", Role: "Ink on primary action fill", Color: tok.Action.OnPrimary, Against: tok.Action.Primary, AgainstName: "Action.Primary", Contrast: ContrastRequireText},
 		TokenSpec{Group: GroupAction, Name: "Action.InlineText", GoExpr: "tok.Action.InlineText", Role: "Inline link and quiet action ink", Color: tok.Action.InlineText, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireText},
 		TokenSpec{Group: GroupAction, Name: "Action.InlineHover", GoExpr: "tok.Action.InlineHover", Role: "Inline link hover ink", Color: tok.Action.InlineHover, Against: base, AgainstName: "Surface.Base", Contrast: ContrastRequireText},

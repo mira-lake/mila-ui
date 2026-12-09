@@ -32,7 +32,7 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 					ActiveID:     activeID,
 					Background:   tok.Surface.Subtle,
 					ReduceMotion: true,
-					TopHeader: func(c *ui.Context) {
+					TopHeader: func() {
 						c.Key("rail-toggle")
 						button.IconButton(c, "Toggle Sidebar", icons.PanelLeft(), button.Style{
 							Variant:      button.Quiet,
@@ -40,12 +40,12 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 							ReduceMotion: true,
 						}).OnClick(func() { toggleClicks++ })
 					},
-					Middle: func(c *ui.Context) {
+					Middle: func() {
 						ui.Box(c).Fill().Center().Children(func() {
 							ui.Text(c, "M").SingleLine()
 						})
 					},
-					Lower: func(c *ui.Context) {
+					Lower: func() {
 						c.Key("rail-usage")
 						button.IconButton(c, "Usage", icons.Gauge(), button.Style{
 							Variant:      button.Quiet,
@@ -53,7 +53,7 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 							ReduceMotion: true,
 						}).OnClick(func() { usageClicks++ })
 					},
-					Footer: func(c *ui.Context) {
+					Footer: func() {
 						c.Key("rail-settings")
 						button.IconButton(c, "Settings", icons.Settings(), button.Style{
 							Variant:      button.Quiet,
@@ -67,10 +67,10 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 					c.Key("sb-header")
 					sidebar.Header(c, sidebar.HeaderOptions{
 						Label: "Sidebar Header",
-						Leading: func(c *ui.Context) {
+						Leading: func() {
 							ui.Text(c, "Workspace").SingleLine()
 						},
-						Trailing: func(c *ui.Context) {
+						Trailing: func() {
 							c.Key("hdr-search")
 							button.IconButton(c, "Search", icons.Search(), button.Style{
 								Variant:      button.Quiet,
@@ -83,7 +83,7 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 					c.Key("sb-footer")
 					sidebar.Footer(c, sidebar.FooterOptions{
 						Label: "Sidebar Footer",
-						Content: func(c *ui.Context) {
+						Content: func() {
 							c.Key("sb-archived")
 							sidebar.ActionRow(c, "Archived", icons.Archive(), sidebar.ActionRowOptions{
 								Height: 28,
@@ -192,14 +192,14 @@ func TestHeaderFooterCustomGeometryAndActionRowCount(t *testing.T) {
 			hdr := sidebar.Header(c, sidebar.HeaderOptions{
 				Height:  40,
 				NoDrag:  true,
-				Leading: func(c *ui.Context) { ui.Text(c, "Title").SingleLine() },
+				Leading: func() { ui.Text(c, "Title").SingleLine() },
 			})
 			headerRect = hdr.Bounds()
 
 			c.Key("act")
-			var trailing func(*ui.Context)
+			var trailing func()
 			if useTrailing {
-				trailing = func(c *ui.Context) { ui.Text(c, "Custom").SingleLine() }
+				trailing = func() { ui.Text(c, "Custom").SingleLine() }
 			}
 			row := sidebar.ActionRow(c, "Archived", icons.Archive(), sidebar.ActionRowOptions{
 				Count:     count,
@@ -217,7 +217,7 @@ func TestHeaderFooterCustomGeometryAndActionRowCount(t *testing.T) {
 			ftr := sidebar.Footer(c, sidebar.FooterOptions{
 				Height:         42,
 				HideTopDivider: true,
-				Content:        func(c *ui.Context) { ui.Text(c, "Bottom").SingleLine() },
+				Content:        func() { ui.Text(c, "Bottom").SingleLine() },
 			})
 			footerRect = ftr.Bounds()
 		})
@@ -345,7 +345,7 @@ func TestNavRailLegacyFooterKeepsFixedFooterHeight(t *testing.T) {
 			Width:        48,
 			FooterHeight: 36,
 			ReduceMotion: true,
-			Footer: func(c *ui.Context) {
+			Footer: func() {
 				b := ui.Box(c).FillWidth().Height(52)
 				footerChildBounds = b.LayoutBounds()
 			},

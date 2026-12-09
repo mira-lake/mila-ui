@@ -217,7 +217,7 @@ func renderFilesCodeViewer(
 		Height:     viewerH,
 		Style:      o.CodeStyle,
 		ColorMode:  o.ColorMode,
-		Save:       saveFn,
+		OnSave:     saveFn,
 	})
 
 	if state.Code.Buffer != nil && (state.Code.Buffer != state.lastCodeBuf || state.Code.Buffer.Version() != state.lastCodeVer) {
@@ -326,7 +326,7 @@ func renderFilesHTMLViewer(
 ) {
 	if doc.RenderPreview != nil {
 		ui.Column(c.Key("file-html-preview")).Fill().MinWidth(0).MinHeight(0).Clip().Children(func() {
-			doc.RenderPreview(c)
+			doc.RenderPreview()
 		})
 		return
 	}

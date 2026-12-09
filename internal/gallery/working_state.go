@@ -61,7 +61,7 @@ func renderWorkingStateItem(c *ui.Context, item workingStateRow, width float32, 
 	c.Key(item.key)
 	ref := working.MetricsRef{Round: "4", Window: "working-state-" + item.key}
 	metrics, ids := workingStateRowMetrics(c.Locale(), item)
-	opts := working.WorkingBarOptions{
+	opts := working.BarOptions{
 		Visible:         true,
 		Execution:       item.exec,
 		Disconnected:    item.disconnected,
@@ -134,7 +134,7 @@ func renderWorkingDefinitions(c *ui.Context) {
 		} {
 			c.Key(item.key)
 			ref := working.MetricsRef{Round: "thumb", Window: "working-state-thumb-" + item.key}
-			working.WorkingBar(c, working.WorkingBarOptions{
+			working.WorkingBar(c, working.BarOptions{
 				Visible:         true,
 				Execution:       item.exec,
 				AnimateActivity: true,
@@ -179,7 +179,7 @@ func (s *State) workingStateSections() documentDetail {
 	}
 	return documentDetail{
 		Stages: stages,
-		Code:   "// Supply observed Execution; WorkingBar derives face, ink and wave cadence.\nworking.WorkingBar(c, working.WorkingBarOptions{\n    Visible:         true,\n    Execution:       observedExecution,\n    AnimateActivity: true,\n})",
+		Code:   "// Supply observed Execution; WorkingBar derives face, ink and wave cadence.\nworking.WorkingBar(c, working.BarOptions{\n    Visible:         true,\n    Execution:       observedExecution,\n    AnimateActivity: true,\n})",
 	}
 }
 

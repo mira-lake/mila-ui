@@ -483,7 +483,7 @@ func (p *c1PanelsState) renderSampleHTMLPreview(c *ui.Context, locale string, re
 	})
 }
 
-func (p *c1PanelsState) filesData(locale string) threadpanel.FilesData {
+func (p *c1PanelsState) filesData(c *ui.Context, locale string) threadpanel.FilesData {
 	var doc *threadpanel.FileDocument
 	if rec := p.files[p.activeFilePath]; rec != nil {
 		d := &threadpanel.FileDocument{
@@ -501,7 +501,7 @@ func (p *c1PanelsState) filesData(locale string) threadpanel.FilesData {
 		}
 		if rec.kind == threadpanel.FileKindHTML {
 			captured := rec
-			d.RenderPreview = func(c *ui.Context) {
+			d.RenderPreview = func() {
 				p.renderSampleHTMLPreview(c, locale, captured)
 			}
 		}
@@ -2426,7 +2426,7 @@ func (s *State) renderC1Body(c *ui.Context, locale string, effectiveW float32, r
 	case c1PanelFiles:
 		ui.Column(c.Key("wb-c1-files-wrap")).Fill().MinWidth(0).MinHeight(0).Children(func() {
 			c.Key("wb-c1-files-panel")
-			threadpanel.FilesPanel(c, &s.c1.filesPanel, s.c1.filesData(locale), threadpanel.FilesOptions{
+			threadpanel.FilesPanel(c, &s.c1.filesPanel, s.c1.filesData(c, locale), threadpanel.FilesOptions{
 				Prefs:           &s.c1.filesPrefs,
 				OnPrefsChange:   func(next threadpanel.FilesPrefs) { s.c1.filesPrefs = next },
 				Width:           effectiveW,

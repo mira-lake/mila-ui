@@ -49,6 +49,7 @@ type CheckboxGroupOptions struct {
 	Items              []Item
 	Color              ui.Color
 	Disabled           bool
+	ReduceMotion       bool
 	OnChange           func()
 }
 
@@ -96,7 +97,7 @@ func checkboxGroup(c *ui.Context, o CheckboxGroupOptions) ui.Element {
 	}
 	return ui.Column(c).MinWidth(0).Gap(theme.SpaceMicro).Role(ui.RoleGroup).Label(o.Label).Children(func() {
 		c.Key("all")
-		CheckboxState(c, &state, Options{Label: o.Label, Description: o.Description, Color: o.Color, Disabled: o.Disabled || len(leaves) == 0}).OnClick(func() {
+		CheckboxState(c, &state, Options{Label: o.Label, Description: o.Description, Color: o.Color, Disabled: o.Disabled || len(leaves) == 0, ReduceMotion: o.ReduceMotion}).OnClick(func() {
 			// The native state binding is applied before this deferred action.
 			for _, v := range leaves {
 				*v = state == ui.CheckOn
@@ -116,13 +117,9 @@ func checkboxGroup(c *ui.Context, o CheckboxGroupOptions) ui.Element {
 			for _, item := range o.Items {
 				c.Key(safeCheckboxItemKey(item.ID))
 				if len(item.Children) > 0 {
-					checkboxGroup(c, CheckboxGroupOptions{Label: item.Label, Description: item.Description, Items: item.Children, Color: o.Color, Disabled: o.Disabled || item.Disabled, OnChange: o.OnChange})
+					checkboxGroup(c, CheckboxGroupOptions{Label: item.Label, Description: item.Description, Items: item.Children, Color: o.Color, Disabled: o.Disabled || item.Disabled, ReduceMotion: o.ReduceMotion, OnChange: o.OnChange})
 				} else {
-					value := item.Checked
-					if value == nil {
-						value = new(bool)
-					}
-					e := Checkbox(c, value, Options{Label: item.Label, Description: item.Description, Color: o.Color, Disabled: o.Disabled || item.Disabled || item.Checked == nil})
+					e := Checkbox(c, item.Checked, Options{Label: item.Label, Description: item.Description, Color: o.Color, Disabled: o.Disabled || item.Disabled || item.Checked == nil, ReduceMotion: o.ReduceMotion})
 					if o.OnChange != nil {
 						e.OnChange(o.OnChange)
 					}

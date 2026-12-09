@@ -139,7 +139,7 @@ func menuDemoOptions(c *ui.Context, index int, d *menuDemo) menu.Options {
 func menuDemoOptionsForLocale(language string, index int, d *menuDemo) menu.Options {
 	o := menu.Options{Label: menuCopy(language, "Trigger"), Hover: index == 2, Trigger: button.Options{Style: button.Style{Disabled: d.Disabled}}}
 	if index == 3 {
-		o.Placement = menu.MenuPlacement(max(0, slices.Index(menuPlacements, d.Placement)))
+		o.Placement = menu.Placement(max(0, slices.Index(menuPlacements, d.Placement)))
 	}
 	if index == 5 {
 		o.MaxHeight = 224

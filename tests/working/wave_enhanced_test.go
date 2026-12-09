@@ -17,7 +17,7 @@ import (
 
 func TestWorkingStatusWaveStopsAndResumes(t *testing.T) {
 	checkWorkingMotion(t, func(c *ui.Context) ui.Element {
-		return working.WorkingBar(c, working.WorkingBarOptions{
+		return working.WorkingBar(c, working.BarOptions{
 			Visible: true, Status: "Working", AnimateActivity: true, HideActivity: true,
 		})
 	})
@@ -30,7 +30,7 @@ func TestWorkingMotionGeometryAndStop(t *testing.T) {
 	var detail ui.Rect
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
-		working.WorkingBar(c, working.WorkingBarOptions{MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref}, Visible: true, Status: "工作中", AnimateActivity: active})
+		working.WorkingBar(c, working.BarOptions{MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref}, Visible: true, Status: "工作中", AnimateActivity: active})
 	}, 390, 100)
 	detail, _ = tt.Find("详情")
 	snap.Metrics[0].Value = "101"
@@ -73,7 +73,7 @@ func BenchmarkWorkingFrame13(b *testing.B) {
 				snap.Metrics = append(snap.Metrics, working.Metric{ID: id, Known: true, Label: id, Value: "12345"})
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
-				working.WorkingBar(c, working.WorkingBarOptions{MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref, IDs: ids}, Visible: true, Status: "Working", AnimateActivity: active})
+				working.WorkingBar(c, working.BarOptions{MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref, IDs: ids}, Visible: true, Status: "Working", AnimateActivity: active})
 			}, 1280, 100)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -86,19 +86,19 @@ func BenchmarkWorkingFrame13(b *testing.B) {
 }
 
 func TestWorkingAllVariantsWaveOnlyStatus(t *testing.T) {
-	for variant := working.WorkingCodex; variant <= working.WorkingParticleRing; variant++ {
+	for variant := working.ActivityCodex; variant <= working.ActivityParticleRing; variant++ {
 		for _, dark := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d-dark-%v", variant, dark), func(t *testing.T) {
 				ref := working.MetricsRef{Round: "1", Window: "wave"}
 				active, builds := true, 0
 				phase := working.OrbWorking
-				if variant < working.WorkingOrb {
+				if variant < working.ActivityOrb {
 					phase = working.OrbResting // Unused phases must not change non-orb presentations.
 				}
 				tt := ui.NewTester(func(c *ui.Context) {
 					builds++
 					c.SetTheme(theme.Theme(dark))
-					working.WorkingBar(c, working.WorkingBarOptions{Visible: true, Status: "Working", Activity: variant, OrbPhase: phase, AnimateActivity: active, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true}}}}})
+					working.WorkingBar(c, working.BarOptions{Visible: true, Status: "Working", Activity: variant, OrbPhase: phase, AnimateActivity: active, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true}}}}})
 				}, 640, 60)
 				status, ok := tt.Find("Working")
 				if !ok {
@@ -154,7 +154,7 @@ func TestWorkingAllVariantsWaveOnlyStatus(t *testing.T) {
 }
 
 func TestHiddenActivityMarkAllowsStatusHandoffAfterIdle(t *testing.T) {
-	o := working.WorkingBarOptions{Visible: true, Minimal: true, HideActivity: true, AnimateActivity: true, Execution: working.ExecutionWaiting, Status: "Waiting"}
+	o := working.BarOptions{Visible: true, Minimal: true, HideActivity: true, AnimateActivity: true, Execution: working.ExecutionWaiting, Status: "Waiting"}
 	tt := ui.NewTester(func(c *ui.Context) { working.WorkingBar(c, o) }, 240, 46)
 	tt.Advance(time.Second)
 	o.Status = "Ready"

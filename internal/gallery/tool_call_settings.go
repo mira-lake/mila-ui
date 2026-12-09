@@ -480,15 +480,17 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 						s.savePersisted()
 					},
 				}, func() {
-					radiocard.RadioCards(c.Key("card-style"), &s.cardStyle, []radiocard.RadioCardOption{
+					radiocard.RadioCards(c.Key("card-style"), &s.cardStyle, []radiocard.Option{
 						{ID: "outlined", Label: text("callStyleOutlined"), Description: text("callStyleOutlinedDesc")},
 						{ID: "quiet", Label: text("callStyleQuiet"), Description: text("callStyleQuietDesc")},
 						{ID: "soft", Label: text("callStyleSoft"), Description: text("callStyleSoftDesc")},
-					}, radiocard.RadioCardsOptions{
+					}, radiocard.Options{
 						Label:        text("callStyleCardSection"),
 						MinCardWidth: 184,
-						Preview:      renderToolCardStylePreview,
-						OnChange:     func(string) { s.savePersisted() },
+						Preview: func(id string) {
+							renderToolCardStylePreview(c, id)
+						},
+						OnChange: func(string) { s.savePersisted() },
 					})
 				})
 
@@ -501,13 +503,13 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 						s.savePersisted()
 					},
 				}, func() {
-					radiocard.RadioCards(c.Key("group-style"), &s.groupStyle, []radiocard.RadioCardOption{
+					radiocard.RadioCards(c.Key("group-style"), &s.groupStyle, []radiocard.Option{
 						{ID: "contained", Label: text("callStyleContained"), Description: text("callStyleContainedDesc")},
 						{ID: "separated", Label: text("callStyleSeparated"), Description: text("callStyleSeparatedDesc")},
-					}, radiocard.RadioCardsOptions{
+					}, radiocard.Options{
 						Label:        text("callStyleGroupSection"),
 						MinCardWidth: 240,
-						Preview: func(c *ui.Context, id string) {
+						Preview: func(id string) {
 							renderToolGroupStylePreview(c, id, s.selectedCardStyle())
 						},
 						OnChange: func(string) { s.savePersisted() },

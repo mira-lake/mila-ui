@@ -23,7 +23,7 @@ func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 					c.SetTheme(theme.Theme(dark))
 					ui.Column(c).Fill().Padding(16).Children(func() {
 						ui.Row(c).FillWidth().Height(36).Padding(0, 10).AlignItems(ui.Center).Gap(7).Children(func() {
-							working.WorkingActivity(c, working.WorkingActivityOptions{Variant: working.WorkingOrb, OrbPhase: phase, Active: true})
+							working.WorkingActivity(c, working.ActivityOptions{Variant: working.ActivityOrb, OrbPhase: phase, Active: true})
 							ui.Text(c, [...]string{"Working", "Thinking", "Ready", "Paused"}[phase])
 						})
 					})
@@ -90,11 +90,11 @@ func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 }
 
 func BenchmarkWorkingActivityPaint(b *testing.B) {
-	for _, variant := range []working.WorkingActivityVariant{working.WorkingCodex, working.WorkingOrb} {
+	for _, variant := range []working.ActivityVariant{working.ActivityCodex, working.ActivityOrb} {
 		b.Run(fmt.Sprint(variant), func(b *testing.B) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(true))
-				working.WorkingActivity(c, working.WorkingActivityOptions{Variant: variant, Active: true})
+				working.WorkingActivity(c, working.ActivityOptions{Variant: variant, Active: true})
 			}, 28, 28)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -112,9 +112,9 @@ func TestWorkingOrbPaintIsContinuousAcrossFrontFoldTurn(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
 		c.SetTheme(theme.Theme(true))
-		working.WorkingBar(c, working.WorkingBarOptions{
+		working.WorkingBar(c, working.BarOptions{
 			Visible: true, Status: "Working", Execution: working.ExecutionWorking,
-			Activity: working.WorkingOrb, AnimateActivity: true,
+			Activity: working.ActivityOrb, AnimateActivity: true,
 		})
 	}, 320, 72)
 	// The orb starts at -28 degrees and reaches 360 at 8.435 seconds.
@@ -148,15 +148,15 @@ func TestWorkingOrbPaintIsContinuousAcrossFrontFoldTurn(t *testing.T) {
 
 func TestOLEDWorkingHighlights(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	for _, variant := range []working.WorkingActivityVariant{working.WorkingOrb, working.WorkingCodex} {
+	for _, variant := range []working.ActivityVariant{working.ActivityOrb, working.ActivityCodex} {
 		tt := ui.NewTester(func(c *ui.Context) {
 			theme.Adopt(c, app)
 			ui.Box(c).Fill().Background(app.Theme.Background).Center().Children(func() {
-				working.WorkingActivity(c, working.WorkingActivityOptions{Variant: variant, ReduceMotion: true})
+				working.WorkingActivity(c, working.ActivityOptions{Variant: variant, ReduceMotion: true})
 			})
 		}, 40, 40)
 		img := tt.Image()
-		if variant == working.WorkingCodex {
+		if variant == working.ActivityCodex {
 			// Symmetric core samples isolate the upper-left sheen from the base ink.
 			lit, unlit := img.RGBAAt(18, 18), img.RGBAAt(21, 21)
 			if lit.R <= unlit.R {

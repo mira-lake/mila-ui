@@ -20,12 +20,12 @@ func AppearanceCards(c *ui.Context, selected *theme.AppearanceMode, o Appearance
 	curTok := theme.TokensOf(c)
 	highContrast := curTok.HighContrast
 	rad := curTok.Radius
-	return RadioCards(c, selected, []RadioCardOption{
+	return RadioCards(c, selected, []Option{
 		{ID: string(theme.AppearanceLight), Label: o.LightLabel},
 		{ID: string(theme.AppearanceDark), Label: o.DarkLabel},
 		{ID: string(theme.AppearanceBlack), Label: o.BlackLabel},
-	}, RadioCardsOptions{Label: o.Label, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion,
-		Preview: func(c *ui.Context, id string) { appearanceCardPreview(c, theme.AppearanceMode(id), highContrast, rad) },
+	}, Options{Label: o.Label, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion,
+		Preview: func(id string) { appearanceCardPreview(c, theme.AppearanceMode(id), highContrast, rad) },
 		OnChange: func(id string) {
 			if o.OnChange != nil {
 				o.OnChange(theme.AppearanceMode(id))

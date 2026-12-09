@@ -20,7 +20,7 @@ type RecorderOptions struct {
 	// RecordingPrompt overrides the localized active capture prompt ("Press keys…").
 	RecordingPrompt string
 	Platform        Platform
-	Size            button.Size
+	Size            theme.ControlSize
 	// Compact sizes the recorder pill to its content for right-aligned settings columns.
 	Compact bool
 	// AutoHideActions places secondary clear/reset buttons before a compact trigger and hides
@@ -105,6 +105,7 @@ func commitRecorderChange(c *ui.Context, value *Chord, state *RecorderState, o R
 
 // Recorder renders a focusable shortcut recorder control and returns its outer group element.
 // Key before calling when used inside dynamic lists. Keep value and state in caller-owned storage.
+// A nil state uses element-local fallback state scoped to the mounted recorder.
 func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptions) ui.Element {
 	current := boundChord(value)
 
@@ -153,11 +154,17 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		m.recorderBinding = binding
 		m.gen++
 	}
+	duplicateMount := false
 	if state.mount == nil {
 		state.mount = m
 	} else if state.mount != m {
-		// An accidental second mount cannot mutate the active owner's state.
+		// An accidental second mount cannot mutate the active owner's state,
+		// host chord pointer, or OnChange callback.
 		state = &RecorderState{}
+		duplicateMount = true
+		value = nil
+		o.OnChange = nil
+		outer.Disabled(true)
 	}
 
 	shown := ui.Local(outer, "mila-shortcut-visible", func() bool { return false })
@@ -192,6 +199,9 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 	}
 
 	commitChange := func(next Chord, reason ChangeReason, focusTrigger bool) {
+		if duplicateMount {
+			return
+		}
 		commitRecorderChange(c, value, state, o, next, reason, nil, focusTrigger)
 	}
 

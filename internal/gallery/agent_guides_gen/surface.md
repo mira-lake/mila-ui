@@ -18,7 +18,7 @@ Shared themed overlay, banner, and card primitives (`Surface`, `Dialog`, `AlertD
 - Import `github.com/mira-lake/mila-ui/ui/surface`.
 - Modal surfaces: `surface.Surface(c, open, o, header, body, footer, scroll...)`, `surface.Dialog(c, open, o, body, actions, scroll...)`, `surface.AlertDialog(c, open, o, body, actions, scroll...)`, `surface.Drawer(c, open, o, body, actions, scroll...)`, `surface.PanelHeader(c, o)`.
 - Popovers, banners & cards: `surface.Popover(c, anchor, open, body)`, `surface.PopoverWith(c, anchor, open, o, body)`, `surface.StylePopover(c, panel)`, `surface.Banner(c, o)`, `surface.Card(c, kind)`, `surface.InfoCard(c)`.
-- Key types & enums: `surface.Options`, `surface.DialogOptions`, `surface.DrawerOptions`, `surface.DrawerSide` (`surface.DrawerRight`, `surface.DrawerLeft`), `surface.PopoverOptions`, `surface.PopoverPlacement` (`surface.PopoverAuto`, `surface.PopoverBelowStart`, `surface.PopoverBelowEnd`, `surface.PopoverAboveStart`, `surface.PopoverAboveEnd`), `surface.PanelHeaderOptions`, `surface.BannerOptions`, `surface.BannerTone` (`surface.BannerNeutral`, `surface.BannerInfo`, `surface.BannerWarning`, `surface.BannerDanger`, `surface.BannerSuccess`), `surface.CardKind` (`surface.CardInfo`, `surface.CardMedia`, `surface.CardRequest`, `surface.CardQuestion`).
+- Key types & enums: `surface.Options`, `surface.DialogOptions`, `surface.DrawerOptions`, `surface.DrawerSide` (`surface.DrawerRight`, `surface.DrawerLeft`), `surface.PopoverOptions`, `surface.Placement` (`surface.PlacementAuto`, `surface.PlacementBelowStart`, `surface.PlacementBelowEnd`, `surface.PlacementAboveStart`, `surface.PlacementAboveEnd`), `surface.PanelHeaderOptions`, `surface.BannerOptions`, `surface.BannerTone` (`surface.BannerNeutral`, `surface.BannerInfo`, `surface.BannerWarning`, `surface.BannerDanger`, `surface.BannerSuccess`), `surface.CardKind` (`surface.CardInfo`, `surface.CardMedia`, `surface.CardRequest`, `surface.CardQuestion`).
 - Forms: no standalone Gallery form; consumed across overlays, dialogs, drawers, floating panels, and cards.
 
 ## State, Identity & Host Ownership
@@ -30,7 +30,7 @@ Shared themed overlay, banner, and card primitives (`Surface`, `Dialog`, `AlertD
 ## Key Contracts & Pitfalls
 
 - `surface.Surface` keeps one `DialogBase` construction path across window resizes; `Options.Drawer` fills the viewport below 720 DIP (wide drawers default to 460 DIP), and `Options.Expanded` fills the viewport at any width.
-- `surface.PopoverWith` sizes upward placements (`PopoverAboveStart`, `PopoverAboveEnd`) against space above the anchor when at least 80 DIP is available (otherwise the larger side) and tracks live anchor bounds without idle rebuilds.
+- `surface.PopoverWith` sizes upward placements (`PlacementAboveStart`, `PlacementAboveEnd`) against space above the anchor when at least 80 DIP is available (otherwise the larger side) and tracks live anchor bounds without idle rebuilds.
 - In `PanelHeaderOptions`, nil `Expand` or `Close` callbacks omit their buttons; `Title` is a real button that reveals its full text in a popover when truncated and shrinks before controls.
 - In OLED pure black, `CardInfo`, `CardMedia`, and `CardRequest` apply a uniform quiet 1-DIP perimeter border with zero shadow, while `CardQuestion` stays borderless; `StylePopover` applies full theme borders without shadows.
 

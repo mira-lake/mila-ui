@@ -16,7 +16,7 @@ func (v *treeView) bind(c *ui.Context, root ui.Element) {
 		m.pool = handlepool.For(c)
 		m.Outline.List.Handle = m.pool.Take()
 	}
-	if (v.o.ReadOnly || v.o.Action == nil) && m.Edit != (Item{}) {
+	if (v.o.ReadOnly || v.o.OnAction == nil) && m.Edit != (Item{}) {
 		m.clearEdit()
 		m.errorText = ""
 	}

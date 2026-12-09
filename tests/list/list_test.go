@@ -23,10 +23,10 @@ func TestSelectionActivationAndIndependentActions(t *testing.T) {
 	var state list.State
 	selected, activated, actions := "a", []string{}, 0
 	items := []list.Item{{ID: "a", Title: "Alpha", Context: "collection/alpha"}, {ID: "b", Title: "Beta", Context: "collection/beta"}, {ID: "c", Title: "Unavailable", Disabled: true}}
-	items[1].Actions = func(c *ui.Context) {
-		button.IconButton(c, "Pin Beta", icons.Pin(), button.Style{Size: button.Small}).OnClick(func() { actions++ })
-	}
 	tt := ui.NewTester(func(c *ui.Context) {
+		items[1].Actions = func() {
+			button.IconButton(c, "Pin Beta", icons.Pin(), button.Style{Size: button.Small}).OnClick(func() { actions++ })
+		}
 		list.List(c, &state, items, list.Options{Label: "Records", SelectedID: selected, OnSelect: func(id string) { selected = id }, OnActivate: func(id string) { activated = append(activated, id) }}).Width(330)
 	}, 350, 180)
 	// Click the row's context area, outside the title button.
@@ -80,11 +80,11 @@ func TestControlledSelectionAndRetainedActionFocus(t *testing.T) {
 	var state list.State
 	selected := "a"
 	items := []list.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
-	for i := range items {
-		label := "Action " + items[i].Title
-		items[i].Actions = func(c *ui.Context) { button.IconButton(c, label, icons.Pin(), button.Style{Size: button.Small}) }
-	}
 	tt := ui.NewTester(func(c *ui.Context) {
+		for i := range items {
+			label := "Action " + items[i].Title
+			items[i].Actions = func() { button.IconButton(c, label, icons.Pin(), button.Style{Size: button.Small}) }
+		}
 		list.List(c, &state, items, list.Options{Label: "Items", SelectedID: selected, OnSelect: func(id string) { selected = id }}).Width(300)
 	}, 320, 100)
 	if err := tt.Click("Action Alpha"); err != nil {
@@ -222,10 +222,11 @@ func TestLayoutThemesLongTextAndDisabled(t *testing.T) {
 				t.Run(fmt.Sprintf("%t/%d/%t", dark, width, timeline), func(t *testing.T) {
 					var state list.State
 					calls := 0
-					items := []list.Item{{ID: "long", Title: "为多语言阅读整理紧凑面板中的名称与上下文呈现方式 / Refine multilingual compact panel names", Context: "documents/very-long-collection/design/reference-notes.md", Time: "12 min", Icon: icons.FileText(), Actions: func(c *ui.Context) {
-						button.IconButton(c, "Pin record", icons.Pin(), button.Style{Size: button.Small}).OnClick(func() { calls++ })
-					}}, {ID: "last", Title: "Summary", Time: "18 min"}}
+					items := []list.Item{{ID: "long", Title: "为多语言阅读整理紧凑面板中的名称与上下文呈现方式 / Refine multilingual compact panel names", Context: "documents/very-long-collection/design/reference-notes.md", Time: "12 min", Icon: icons.FileText()}, {ID: "last", Title: "Summary", Time: "18 min"}}
 					tt := ui.NewTester(func(c *ui.Context) {
+						items[0].Actions = func() {
+							button.IconButton(c, "Pin record", icons.Pin(), button.Style{Size: button.Small}).OnClick(func() { calls++ })
+						}
 						c.SetTheme(theme.Theme(dark))
 						ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
 							list.List(c, &state, items, list.Options{Label: "History", Timeline: timeline, OnActivate: func(string) { calls++ }}).Width(float32(width))
@@ -376,8 +377,9 @@ func TestSelectionSurfaceAndNestedThemeIsolation(t *testing.T) {
 			tok := theme.TokensFor(original)
 			selected := "a"
 			scopeCorrect := true
-			items := []list.Item{{ID: "a", Title: "Alpha", Trailing: func(c *ui.Context) { scopeCorrect = scopeCorrect && c.Theme() == original; ui.Text(c, "Ready") }}, {ID: "b", Title: "Beta"}}
+			items := []list.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
 			tt := ui.NewTester(func(c *ui.Context) {
+				items[0].Trailing = func() { scopeCorrect = scopeCorrect && c.Theme() == original; ui.Text(c, "Ready") }
 				c.SetTheme(outer)
 				ui.Themed(c, original).Width(300).Children(func() {
 					list.List(c, &state, items, list.Options{Label: "Records", SelectedID: selected, OnSelect: func(id string) { selected = id }})
@@ -706,16 +708,16 @@ func TestTooltipOnEmbeddedNewlinesAndDynamicResize(t *testing.T) {
 				Context: "c1\rc2",
 				Time:    "1m\n2m",
 			}
-			if tc.withAction {
-				item.Actions = func(c *ui.Context) {
-					button.IconButton(c, "Pin", icons.Pin(), button.Style{Size: button.Small})
-				}
-			}
 			opts := list.Options{Label: "Records"}
 			if tc.onActivate {
 				opts.OnActivate = func(string) {}
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
+				if tc.withAction {
+					item.Actions = func() {
+						button.IconButton(c, "Pin", icons.Pin(), button.Style{Size: button.Small})
+					}
+				}
 				list.List(c, &state, []list.Item{item}, opts).Width(420)
 			}, 460, 100)
 

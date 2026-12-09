@@ -64,7 +64,7 @@ markdowneditor.MarkdownEditor(c, &model.Editor, markdowneditor.Options{
     Height:     340,
     Frameless:  true,
     HideStatus: true,
-    Actions: func(c *ui.Context) {
+    Actions: func() {
         c.Key("popout")
         button.IconButton(c, "Open in window", icons.ArrowUpRight(), button.Style{
             Variant: button.Quiet,

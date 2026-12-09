@@ -179,7 +179,7 @@ func TestDefaultToolPanelsFollowTheirAnchor(t *testing.T) {
 func TestDefaultDiffPanelComposition(t *testing.T) {
 	d := editor.DiffState{Old: editor.NewBuffer("old\nend"), New: editor.NewBuffer("new\nend")}
 	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Actions: func(*ui.Context) {
+		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Actions: func() {
 			// The host can restore the default renderers before the editors build.
 			d.RenderFindBar, d.RenderGoToLine = nil, nil
 		}})

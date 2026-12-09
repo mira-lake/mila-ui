@@ -236,7 +236,8 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 					DarkPreset:   tok.Preset,
 					HighContrast: tok.HighContrast,
 				},
-				Theme: origTheme,
+				Theme:   origTheme,
+				Overlay: tok.Surface.Overlay,
 			}
 			origApp = &scope.fallbackApp
 		}
@@ -351,7 +352,7 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 						tag := tagpkg.Options{Tone: tagpkg.TagProcessing, Icon: icons.LoaderCircle(), Spin: !reduced, Borderless: true}
 						if selected && !subtleCurrent {
 							tag.Color = onAccent
-							tag.Variant = tagpkg.TagOutline
+							tag.Variant = tagpkg.Outline
 						}
 						tagpkg.Tag(c, i18n.Text(c, "treeTableLoading", nil), tag)
 					case TreeTableLoadFailed:

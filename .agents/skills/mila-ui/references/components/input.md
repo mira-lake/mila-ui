@@ -18,7 +18,7 @@ Single-line text inputs, floating-label inputs, write-only password inputs, exac
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/input`.
-- Text & password calls: `input.Input`, `input.SearchInput`, `input.FloatInput`, `input.AutoValue`, `input.PasswordInput`, `input.StyleInput`, `input.StyleFace` with `input.Options`, `input.SearchOptions`, `input.FloatOptions`, `input.AutoValueOptions`, `input.FloatNotch`, `input.FloatInside`, `input.InputOutlined`, `input.InputFilled`, `input.InputUnderlined`, `input.InputBorderless`, `input.SecretEdit`, `input.SecretIntent`.
+- Text & password calls: `input.Input`, `input.SearchInput`, `input.FloatInput`, `input.AutoValue`, `input.PasswordInput`, `input.StyleInput`, `input.StyleFace` with `input.Options`, `input.SearchOptions`, `input.FloatOptions`, `input.AutoValueOptions`, `input.FloatNotch`, `input.FloatInside`, `input.Outlined`, `input.Filled`, `input.Underlined`, `input.Borderless`, `input.SecretEdit`, `input.SecretIntent`.
 - Composite & specialized calls: `input.InputGroup` (`input.InputSegment`), `input.SelectInput` (`input.SelectInputOptions`), `input.ActionInput` (`input.ActionInputOptions`), `input.NumberInput` (`input.NumberOptions`), `input.DecimalInput` (`input.DecimalInputOptions`), `input.CodeInput` (`input.NewCodeInput`, `input.CodeInputState`, `input.CodeInputOptions`), `input.SettingRow` (`input.FieldOptions`), `input.SettingsGroup`.
 - Forms: `Input-01..Input-11` (text, icon, prefix, affixes, placeholder, label/help, tooltip, password, appearance, float notch/inside, auto-value click-to-edit), `InputGroup-01..InputGroup-04` (segments, action, select+input, loading), `CodeInput-01`, `NumberInput-01`.
 
@@ -27,7 +27,7 @@ Single-line text inputs, floating-label inputs, write-only password inputs, exac
 - Key every input with `c.Key(...)`, especially across conditional siblings, `InputSegment` items (`InputSegment.ID`), and password inputs after a secret update (rotating the key discards native undo history).
 - Caller retains all `*string` values, `Options.Reveal` (`*bool`), `ui.Handle` pointers, and `*input.CodeInputState` (constructed once via `input.NewCodeInput`, checked with `CodeInputState.Complete` and `CodeInputState.Value`).
 - No public `Close()` method exists on `ui/input`; focus, IME preedit, and native undo belong to the underlying `ui.TextInputBase` lifecycle.
-- The host owns validation rules (`Options.Invalid`, `FieldOptions.Error`), submission (`ActionInputOptions.Submit`), OTP verification, and secret persistence (`input.SecretEdit.Intent`).
+- The host owns validation rules (`Options.Invalid`, `FieldOptions.Error`), submission (`ActionInputOptions.OnSubmit`), OTP verification, and secret persistence (`input.SecretEdit.Intent`).
 
 ## Key Contracts & Pitfalls
 
@@ -41,7 +41,7 @@ Single-line text inputs, floating-label inputs, write-only password inputs, exac
 
 ## Layout & Sizing
 
-- `Options.Size` and `SearchOptions.Size` align heights (`20`/`24`/`28`/`36`/`44` DIP) with `ui/button`; `InputBorderless` omits outer frame border and focus ring across `Input`, `SearchInput`, `FloatInput`, and `NumberInput` for embedded popup/header inputs; `FloatInside` uses taller contained lanes (`46`/`52`/`58` DIP) with zero top overhang for clipped containers.
+- `Options.Size` and `SearchOptions.Size` align heights (`20`/`24`/`28`/`36`/`44` DIP) with `ui/button`; `Borderless` omits outer frame border and focus ring across `Input`, `SearchInput`, `FloatInput`, and `NumberInput` for embedded popup/header inputs; `FloatInside` uses taller contained lanes (`46`/`52`/`58` DIP) with zero top overhang for clipped containers.
 - `InputSegment.Width <= 0` shares remaining row width; `FieldOptions.Stacked` or `FieldOptions.FullWidth` places the label above the control.
 
 ## Related & Next Hop

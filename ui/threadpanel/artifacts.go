@@ -55,7 +55,7 @@ var artifactFilterChoices = []artifactFilterChoice{
 // or network I/O is performed.
 func ArtifactsPanel(c *ui.Context, state *ArtifactsState, data ArtifactsData, o ArtifactsOptions) ui.Element {
 	if state == nil {
-		return ui.Element{}
+		panic("threadpanel: ArtifactsPanel requires a non-nil *ArtifactsState")
 	}
 	tok := theme.TokensOf(c)
 	reduced := motion.Reduced(c, o.ReduceMotion)
@@ -207,16 +207,16 @@ func renderArtifactsListPane(c *ui.Context, state *ArtifactsState, items []Artif
 		revPath := latestRev.Path
 		revTime := latestRev.UpdatedAt
 
-		var trailing func(*ui.Context)
+		var trailing func()
 		if multi || hasTime {
-			trailing = func(rc *ui.Context) {
-				ui.Row(rc).MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+			trailing = func() {
+				ui.Row(c).MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 					if multi {
-						renderVersionBadge(rc, verTag, reduced)
+						renderVersionBadge(c, verTag, reduced)
 					}
 					if hasTime {
-						rc.Key("reltime")
-						timer.RelativeTime(rc, timer.RelativeTimeOptions{
+						c.Key("reltime")
+						timer.RelativeTime(c, timer.RelativeTimeOptions{
 							Time:  revTime,
 							Now:   now,
 							Label: updatedLabel + ": " + itemTitle,
@@ -233,10 +233,10 @@ func renderArtifactsListPane(c *ui.Context, state *ArtifactsState, items []Artif
 			Time:     relTime,
 			Icon:     artifactKindIcon(item.Kind),
 			Trailing: trailing,
-			Actions: func(rc *ui.Context) {
-				ui.Row(rc).Gap(theme.SpaceHairline).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-					rc.Key(threadPanelSafeKey("copy-", itemID))
-					button.CopyButton(rc, copyLabel+": "+itemTitle, revPath, button.CopyButtonOptions{
+			Actions: func() {
+				ui.Row(c).Gap(theme.SpaceHairline).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+					c.Key(threadPanelSafeKey("copy-", itemID))
+					button.CopyButton(c, copyLabel+": "+itemTitle, revPath, button.CopyButtonOptions{
 						Style: button.Style{
 							Variant:      button.Quiet,
 							Size:         button.Mini,
@@ -245,8 +245,8 @@ func renderArtifactsListPane(c *ui.Context, state *ArtifactsState, items []Artif
 							ReduceMotion: reduced,
 						},
 					}).AlignSelf(ui.Center)
-					rc.Key(threadPanelSafeKey("open-", itemID))
-					button.IconButton(rc, openLabel+": "+itemTitle, icons.ArrowUpRight(), button.Style{
+					c.Key(threadPanelSafeKey("open-", itemID))
+					button.IconButton(c, openLabel+": "+itemTitle, icons.ArrowUpRight(), button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Mini,
 						Disabled:     o.OnOpenInWorkspace == nil || revPath == "",

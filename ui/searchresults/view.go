@@ -45,7 +45,7 @@ type Options struct {
 	IconTint theme.Tint
 	OnSearch func(Request)
 	OnOpen   func(Result)
-	Preview  func(*ui.Context, Preview) ui.Element
+	Preview  func(Preview) ui.Element
 }
 
 const (
@@ -72,6 +72,9 @@ type panelView struct {
 // Escape in results returns to input; Escape in preview returns to results.
 // Shortcuts are scoped to their region and do not capture other editors' keys.
 func Panel(c *ui.Context, s *State, o Options) ui.Element {
+	if s == nil {
+		panic("searchresults: Panel requires a non-nil *State")
+	}
 	t := c.Theme()
 	tok := theme.TokensOf(c)
 	text := func(key string) string { return i18n.Text(c, "searchResults"+key, nil) }
@@ -140,7 +143,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 			var query ui.Element
 			ui.Column(c.Key("query-slot")).Grow(1).MinWidth(0).Children(func() {
 				query = input.Input(c.Key("query"), &s.Query, input.Options{
-					Appearance:  input.InputBorderless,
+					Appearance:  input.Borderless,
 					Size:        button.Medium,
 					Label:       text("Query"),
 					Placeholder: text("Placeholder"),

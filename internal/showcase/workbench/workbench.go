@@ -948,7 +948,7 @@ func (s *State) renderTitleBar(c *ui.Context, locale string, chrome ChromeStyle,
 		RailWidth:      shellRailWidth,
 		Background:     bg,
 		WindowControls: winCtrls,
-		Leading: func(c *ui.Context) {
+		Leading: func() {
 			s.renderSidebarToggleButton(c, locale, button.Compact, reduced)
 		},
 	})

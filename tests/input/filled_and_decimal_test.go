@@ -18,8 +18,8 @@ func TestInputFilledDistinctFromOutlinedAcrossAppearances(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				theme.Adopt(c, app)
 				ui.Column(c).Fill().Padding(16).Gap(16).Children(func() {
-					outRect = input.Input(c, &vOut, input.Options{Label: "Outlined", Appearance: input.InputOutlined}).Bounds()
-					fillRect = input.Input(c, &vFill, input.Options{Label: "Filled", Appearance: input.InputFilled}).Bounds()
+					outRect = input.Input(c, &vOut, input.Options{Label: "Outlined", Appearance: input.Outlined}).Bounds()
+					fillRect = input.Input(c, &vFill, input.Options{Label: "Filled", Appearance: input.Filled}).Bounds()
 				})
 			}, 340, 180)
 			tt.Frame()
@@ -259,26 +259,26 @@ func TestInputFilledReadOnlyKeepsVisibleControlBorderAcrossAppearances(t *testin
 				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Gap(16).Children(func() {
 					inputRect = input.Input(c, &vInput, input.Options{
 						Label:      "ReadOnlyInput",
-						Appearance: input.InputFilled,
+						Appearance: input.Filled,
 						ReadOnly:   true,
 					}).Bounds()
 					floatNotchRect = input.FloatInput(c, &vFloatNotch, input.FloatOptions{
 						Label:        "ReadOnlyNotch",
-						Appearance:   input.InputFilled,
+						Appearance:   input.Filled,
 						Style:        input.FloatNotch,
 						ReadOnly:     true,
 						ReduceMotion: true,
 					}).Bounds()
 					floatInsideRect = input.FloatInput(c, &vFloatInside, input.FloatOptions{
 						Label:        "ReadOnlyInside",
-						Appearance:   input.InputFilled,
+						Appearance:   input.Filled,
 						Style:        input.FloatInside,
 						ReadOnly:     true,
 						ReduceMotion: true,
 					}).Bounds()
 					numberRect = input.NumberInput(c, &vNumber, input.NumberOptions{
 						Label:      "ReadOnlyNumber",
-						Appearance: input.InputFilled,
+						Appearance: input.Filled,
 						ReadOnly:   true,
 					}).Bounds()
 				})

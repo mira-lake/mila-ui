@@ -166,7 +166,7 @@ func renderSearchResultsWithStyle(c *ui.Context, d *searchResultsDemo, width flo
 			liveTint := d.TintEdit.PreviewTint(d.IconTint)
 			searchresults.Panel(c.Key("results"), &d.Search, searchresults.Options{Width: width, Height: 480, ReduceMotion: reduced, IconTint: liveTint,
 				OnSearch: func(r searchresults.Request) { d.submit(r, c.Now()) }, OnOpen: d.open,
-				Preview: func(c *ui.Context, p searchresults.Preview) ui.Element {
+				Preview: func(p searchresults.Preview) ui.Element {
 					var selectedEditor ui.Element
 					doc := p.Result.Document()
 					r := d.reader(doc)

@@ -33,6 +33,9 @@ type PieChartOptions struct {
 // PieChart composes native pie sectors, focus and legend controls.
 // Reading does not apply a filter; only click/Enter emits OnActivate.
 func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
+	if s == nil {
+		panic("chart: PieChart requires a non-nil *PieChartState")
+	}
 	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
 	if !chartFinitePositive(o.Height) {
 		o.Height = 260

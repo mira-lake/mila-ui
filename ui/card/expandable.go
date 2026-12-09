@@ -47,6 +47,8 @@ type ExpandableCardOptions struct {
 	// RevealActions keeps the header actions' layout slots but reveals them only
 	// on header hover or focus within. Leave false while an action is active.
 	RevealActions bool
+	// ReduceMotion disables width expansion transitions in addition to system settings.
+	ReduceMotion bool
 }
 
 // ExpandableCard composes a native disclosure, retained details and the shared
@@ -78,7 +80,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 	if expandableCardWidth(width) {
 		root.Width(width).MaxWidthPercent(100)
 	}
-	reduced := motion.Reduced(c, false)
+	reduced := motion.Reduced(c, o.ReduceMotion)
 	if !o.Flat && expandableCardWidth(o.Width) && expandableCardWidth(o.ExpandedWidth) && o.ExpandedWidth != o.Width {
 		if reduced {
 			root.Transition(ui.ElementTransition{Width: true, Duration: -1})

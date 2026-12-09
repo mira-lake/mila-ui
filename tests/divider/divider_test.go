@@ -194,7 +194,7 @@ func TestInsetActionMirrorsAndKeepsFocus(t *testing.T) {
 				ui.Column(c).Fill().Direction(direction).Children(func() {
 					divider.Divider(c.Key("point"), divider.Options{
 						Align: align, Inset: true, Text: label,
-						Action: func() {
+						Actions: func() {
 							ui.Button(c.Key("inspect"), "Inspect").OnClick(func() { count++ })
 						},
 					})
@@ -253,7 +253,7 @@ func TestNarrowDividerKeepsAButtonThatFitsInsideItsBounds(t *testing.T) {
 							divider.Divider(c, divider.Options{
 								Variant: variant, Align: align, Inset: true,
 								Label: "Section", Text: label,
-								Action: func() { ui.Button(c, "Use").Width(40).OnClick(func() { clicks++ }) },
+								Actions: func() { ui.Button(c, "Use").Width(40).OnClick(func() { clicks++ }) },
 							})
 						})
 					}, 160, 100)

@@ -37,7 +37,7 @@ func renderChangesJumpPopover(
 	}
 	popW := min(float32(320), max(float32(220), panelWidth-24))
 	surface.PopoverWith(c.Key("jump-popover"), anchor, &state.jumpOpen, surface.PopoverOptions{
-		Placement: surface.PopoverBelowEnd,
+		Placement: surface.PlacementBelowEnd,
 		Width:     popW,
 		Padding:   theme.SpaceTight,
 		Gap:       theme.SpaceMicro,
@@ -66,10 +66,10 @@ func renderChangesJumpPopover(
 				ID:      id,
 				Title:   name,
 				Context: dir,
-				Leading: func(c *ui.Context) {
+				Leading: func() {
 					palette.DrawFile(c, file.Path, theme.IconSmall, theme.Tint{})
 				},
-				Trailing: func(c *ui.Context) {
+				Trailing: func() {
 					renderIndexTrailing(c, file, viewed)
 				},
 			})
@@ -315,13 +315,13 @@ func renderIndexTree(
 		ReadOnly:      true,
 		Active:        activeItem,
 		TrailingWidth: changesIndexStatsSlotWidth,
-		OpenInTab:     openInTab,
-		Activate: func(item filetree.Item, _ bool) {
+		OnOpenInTab:   openInTab,
+		OnActivate: func(item filetree.Item, _ bool) {
 			if file, ok := tree.files[item.ID]; ok {
 				jumpToChangeFile(state, prefs, file, data.AllowStaging, dupPaths, o.OnSelectFile)
 			}
 		},
-		Trailing: func(c *ui.Context, item filetree.Item) {
+		Trailing: func(item filetree.Item) {
 			if file, ok := tree.files[item.ID]; ok {
 				renderIndexTrailing(c, file, state.isFileViewed(file))
 				return
@@ -367,10 +367,10 @@ func renderIndexFlatList(
 			ID:      file.Path,
 			Title:   name,
 			Context: dir,
-			Leading: func(c *ui.Context) {
+			Leading: func() {
 				palette.DrawFile(c, file.Path, theme.IconSmall, theme.Tint{})
 			},
-			Trailing: func(c *ui.Context) {
+			Trailing: func() {
 				renderIndexTrailing(c, file, viewed)
 			},
 		})

@@ -232,7 +232,7 @@ func renderDiffViewerWithStyle(c *ui.Context, i int, d *diffViewerDemo, globalSt
 			// source notice is selected; switching back retains native reading state.
 			ui.Column(c.Key("patch")).FillWidth().Hidden(d.PatchMode != "text").Children(func() {
 				o.OldTitle, o.NewTitle = "a/config.go", "b/config.go"
-				o.Actions = func(c *ui.Context) {
+				o.Actions = func() {
 					services := c.Services()
 					button.Button(c, diffCopy(c.Locale(), "CopyPatch"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Height(24).OnClick(func() { services.WriteClipboard(diffPatch) })
 				}

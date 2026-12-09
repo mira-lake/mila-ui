@@ -60,6 +60,8 @@ type SessionMenuOptions struct {
 	Outcome string
 	// ContextOnly omits the inline trigger button when contextTarget is valid.
 	ContextOnly bool
+	// Disabled disables both the inline trigger and the row context menu.
+	Disabled bool
 	// MaxHeight optionally caps the menu popup height in DIPs.
 	MaxHeight float32
 	// TrailingIconMode configures how trailing source icons appear on rows.
@@ -103,7 +105,7 @@ func SessionMenuItems(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 			Label:       i18n.Text(c, "sessionMenuOpen", nil),
 			Section:     0,
 			LeadingIcon: icons.AppWindow(),
-			Invoke:      invoke(SessionActionOpen),
+			OnInvoke:    invoke(SessionActionOpen),
 		},
 		menu.ActionItem{
 			ID:          string(SessionActionFork),
@@ -111,14 +113,14 @@ func SessionMenuItems(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 			Command:     "/fork",
 			Section:     0,
 			LeadingIcon: icons.GitFork(),
-			Invoke:      invoke(SessionActionFork),
+			OnInvoke:    invoke(SessionActionFork),
 		},
 		menu.ActionItem{
 			ID:          string(SessionActionHibernate),
 			Label:       hibLabel,
 			Section:     1,
 			LeadingIcon: hibIcon,
-			Invoke:      invoke(SessionActionHibernate),
+			OnInvoke:    invoke(SessionActionHibernate),
 		},
 		menu.ActionItem{
 			ID:          string(SessionActionMarkRead),
@@ -126,7 +128,7 @@ func SessionMenuItems(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 			Section:     1,
 			LeadingIcon: icons.Check(),
 			Disabled:    !status.SessionHasUnread(o.Tone, o.Unread),
-			Invoke:      invoke(SessionActionMarkRead),
+			OnInvoke:    invoke(SessionActionMarkRead),
 		},
 		menu.ActionItem{
 			ID:          string(SessionActionArchive),
@@ -134,7 +136,7 @@ func SessionMenuItems(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 			Command:     "/archive",
 			Section:     2,
 			LeadingIcon: icons.Archive(),
-			Invoke:      invoke(SessionActionArchive),
+			OnInvoke:    invoke(SessionActionArchive),
 		},
 		menu.ActionItem{
 			ID:           string(SessionActionDelete),
@@ -144,7 +146,7 @@ func SessionMenuItems(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 			Danger:       true,
 			HoldDuration: holdDur,
 			LeadingIcon:  icons.Trash2(),
-			Invoke:       invoke(SessionActionDelete),
+			OnInvoke:     invoke(SessionActionDelete),
 		},
 	)
 	if len(o.ExtraActions) > 0 {
@@ -177,6 +179,7 @@ func SessionActionMenu(c *ui.Context, state *menu.ActionMenuState, o SessionMenu
 		TriggerLabel:     triggerLabel,
 		Outcome:          o.Outcome,
 		ContextOnly:      o.ContextOnly,
+		Disabled:         o.Disabled,
 		MaxHeight:        o.MaxHeight,
 		TrailingIconMode: o.TrailingIconMode,
 		Actions:          SessionMenuItems(c, o),

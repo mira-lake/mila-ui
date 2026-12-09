@@ -36,62 +36,16 @@ type SessionHoverWorker struct {
 	Detail  string
 }
 
-// HoverPlacement selects the preferred anchor side and alignment for
-// [SessionHoverCard] and [WorktreeHoverCard]. Zero value is
-// [HoverPlacementEndStart], opening beside a sidebar row on its inline-end edge.
-type HoverPlacement uint8
-
-const (
-	// HoverPlacementEndStart opens on the inline-end side aligned to the trigger's top edge.
-	HoverPlacementEndStart HoverPlacement = iota
-	// HoverPlacementEnd opens vertically centered on the inline-end side.
-	HoverPlacementEnd
-	// HoverPlacementStartStart opens on the inline-start side aligned to the trigger's top edge.
-	HoverPlacementStartStart
-	// HoverPlacementStart opens vertically centered on the inline-start side.
-	HoverPlacementStart
-	// HoverPlacementBottomStart opens below the trigger aligned to its inline-start edge.
-	HoverPlacementBottomStart
-	// HoverPlacementBottom opens centered below the trigger.
-	HoverPlacementBottom
-	// HoverPlacementBottomEnd opens below the trigger aligned to its inline-end edge.
-	HoverPlacementBottomEnd
-	// HoverPlacementTopStart opens above the trigger aligned to its inline-start edge.
-	HoverPlacementTopStart
-	// HoverPlacementTop opens centered above the trigger.
-	HoverPlacementTop
-	// HoverPlacementTopEnd opens above the trigger aligned to its inline-end edge.
-	HoverPlacementTopEnd
-)
-
-func (p HoverPlacement) toHoverCard() hovercard.Placement {
-	switch p {
-	case HoverPlacementEnd:
-		return hovercard.End
-	case HoverPlacementStartStart:
-		return hovercard.StartStart
-	case HoverPlacementStart:
-		return hovercard.Start
-	case HoverPlacementBottomStart:
-		return hovercard.BottomStart
-	case HoverPlacementBottom:
-		return hovercard.Bottom
-	case HoverPlacementBottomEnd:
-		return hovercard.BottomEnd
-	case HoverPlacementTopStart:
-		return hovercard.TopStart
-	case HoverPlacementTop:
-		return hovercard.Top
-	case HoverPlacementTopEnd:
-		return hovercard.TopEnd
-	default:
+func resolveSidebarHoverPlacement(p hovercard.Placement) hovercard.Placement {
+	if p < hovercard.BottomStart || p > hovercard.Start {
 		return hovercard.EndStart
 	}
+	return p
 }
 
 // SessionHoverCardOptions configures a slow, interactive session intelligence
-// hover card anchored to a navigation row. It defaults to
-// [HoverPlacementEndStart], hovercard.SlowOpenDelay (380ms), and
+// hover card anchored to a navigation row. A zero Placement defaults to
+// [hovercard.EndStart], with hovercard.SlowOpenDelay (380ms) and
 // hovercard.SlowWarmDelay (80ms) so pointer sweeps across dense session lists
 // do not trigger accidental popups.
 //
@@ -102,7 +56,7 @@ func (p HoverPlacement) toHoverCard() hovercard.Placement {
 type SessionHoverCardOptions struct {
 	ID              string
 	Scope           *hovercard.Scope
-	Placement       HoverPlacement
+	Placement       hovercard.Placement
 	Width           float32
 	MaxHeight       float32
 	OpenDelay       time.Duration
@@ -169,7 +123,7 @@ func SessionHoverCard(c *ui.Context, anchor ui.Element, o SessionHoverCardOption
 	return hovercard.HoverCard(c, anchor, hovercard.Options{
 		ID:           o.ID,
 		Scope:        o.Scope,
-		Placement:    o.Placement.toHoverCard(),
+		Placement:    resolveSidebarHoverPlacement(o.Placement),
 		Width:        width,
 		MaxHeight:    maxHeight,
 		OpenDelay:    resolveSlowOpenDelay(c, o.OpenDelay),

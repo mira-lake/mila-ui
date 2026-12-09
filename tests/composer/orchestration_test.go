@@ -39,7 +39,7 @@ func setupOrchestration(width, height int, configure func(*orchFixture)) (*orchF
 			SendModeVisibility: composer.SendModeHidden,
 			SubmitShortcut:     composer.SubmitEnter,
 			MinLines:           3,
-			TopTray: func(c *ui.Context) {
+			TopTray: func() {
 				ui.Text(c, "Working · 12s").FontSize(11)
 			},
 			Orchestration: composer.OrchestrationOptions{
@@ -941,7 +941,7 @@ func TestQueuePresentationEndsWhenRailBecomesUnavailable(t *testing.T) {
 				ui.Column(c).Hidden(unavailable && mode == "hidden route").
 					Disabled(unavailable && mode == "disabled ancestor").Children(func() {
 					composer.Composer(c, state, composer.Options{
-						TopTray: func(c *ui.Context) { ui.Text(c, "Top tray") },
+						TopTray: func() { ui.Text(c, "Top tray") },
 						Orchestration: composer.OrchestrationOptions{
 							Enabled:        !(unavailable && (mode == "queue disabled" || mode == "filtered queue disabled")),
 							HideBatchCards: mode == "filtered queue disabled",

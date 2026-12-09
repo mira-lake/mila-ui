@@ -566,10 +566,10 @@ func ArchivedSessionsView(c *ui.Context, s *ArchivedSessionsState, entries []Arc
 		})
 	}
 
-	var headerActions func(*ui.Context)
+	var headerActions func()
 	if o.OnClose != nil {
 		closeLabel := i18n.Text(c, "archivedSessionsClose", nil)
-		headerActions = func(c *ui.Context) {
+		headerActions = func() {
 			c.Key("archived-close")
 			button.IconButton(c, closeLabel, icons.X(), button.Style{
 				Variant:      button.Quiet,

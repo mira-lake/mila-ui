@@ -45,7 +45,7 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 								Actions: []menu.ActionItem{{
 									ID: "confirm", Label: "Hold to confirm", Danger: row.danger,
 									Highlight: row.highlight, HoldDuration: time.Second,
-									Invoke: func(string) { t.Fatal("hold confirmed early") },
+									OnInvoke: func(string) { t.Fatal("hold confirmed early") },
 								}},
 							}, ui.Element{})
 						}, 400, 200)
@@ -302,7 +302,7 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 							Actions: []menu.ActionItem{{
 								ID: "confirm", Label: "Hold to confirm",
 								Highlight: &h, HoldDuration: time.Second,
-								Invoke: func(string) { t.Fatal("hold confirmed early") },
+								OnInvoke: func(string) { t.Fatal("hold confirmed early") },
 							}},
 						}, ui.Element{})
 					}, 400, 200)
@@ -420,7 +420,7 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 								Actions: []menu.ActionItem{{
 									ID: "confirm", Label: "Hold to confirm",
 									Highlight: &highlight, HoldDuration: time.Second,
-									Invoke: func(string) { t.Fatal("hold confirmed early") },
+									OnInvoke: func(string) { t.Fatal("hold confirmed early") },
 								}},
 							}, ui.Element{})
 						})
@@ -499,7 +499,7 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 									Actions: []menu.ActionItem{{
 										ID: "confirm", Label: "Hold to confirm",
 										Highlight: &highlight, HoldDuration: time.Second,
-										Invoke: func(string) { t.Fatal("hold confirmed early") },
+										OnInvoke: func(string) { t.Fatal("hold confirmed early") },
 									}},
 								}, ui.Element{})
 							})
@@ -598,7 +598,7 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 									Actions: []menu.ActionItem{{
 										ID: "confirm", Label: "Hold to confirm",
 										Highlight: &highlight, HoldDuration: time.Second,
-										Invoke: func(string) { t.Fatal("hold confirmed early") },
+										OnInvoke: func(string) { t.Fatal("hold confirmed early") },
 									}},
 								}, ui.Element{})
 							})
@@ -681,7 +681,7 @@ func TestActionMenuHoldEdgeOverTranslucentLabel(t *testing.T) {
 						Actions: []menu.ActionItem{{
 							ID: "confirm", Label: "Hold to confirm",
 							Highlight: &highlight, HoldDuration: time.Second,
-							Invoke: func(string) { t.Fatal("hold confirmed early") },
+							OnInvoke: func(string) { t.Fatal("hold confirmed early") },
 						}},
 					}, ui.Element{})
 				}, 400, 200)
@@ -755,7 +755,7 @@ func TestActionMenuHoldProgressEachRefresh(t *testing.T) {
 			Actions: []menu.ActionItem{{
 				ID: "delete", Label: "Hold delete", Danger: true,
 				HoldDuration: 600 * time.Millisecond,
-				Invoke:       func(string) { calls++ },
+				OnInvoke:     func(string) { calls++ },
 			}},
 		}, ui.Element{})
 	}, 400, 200)
@@ -796,8 +796,8 @@ func TestActionMenuHoldPointerAndKeys(t *testing.T) {
 					target.Children(func() {
 						ui.Text(c, "Session").Grow(1)
 						menu.ActionMenu(c, &state, menu.ActionMenuOptions{ObjectID: "original", Title: "Session", TriggerLabel: "Actions", Actions: []menu.ActionItem{
-							{ID: "rename", Label: "Rename", Invoke: func(id string) { calls = append(calls, "rename "+id) }},
-							{ID: "delete", Label: "Hold delete", Danger: true, Section: 2, HoldDuration: 600 * time.Millisecond, ConfirmLabel: "Must not arm", Invoke: func(id string) { calls = append(calls, id) }},
+							{ID: "rename", Label: "Rename", OnInvoke: func(id string) { calls = append(calls, "rename "+id) }},
+							{ID: "delete", Label: "Hold delete", Danger: true, Section: 2, HoldDuration: 600 * time.Millisecond, ConfirmLabel: "Must not arm", OnInvoke: func(id string) { calls = append(calls, id) }},
 						}}, target)
 					})
 				})
@@ -866,8 +866,8 @@ func TestActionMenuHoldCancellationAndOwnership(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Column(c).Fill().Padding(20).Children(func() {
 					menu.ActionMenu(c, &state, menu.ActionMenuOptions{ObjectID: objectID, TriggerLabel: "Actions", Actions: []menu.ActionItem{
-						{ID: "rename", Label: "Rename", Invoke: func(string) {}},
-						{ID: "delete", Label: "Hold delete", Danger: true, Disabled: disabled, HoldDuration: 600 * time.Millisecond, Invoke: func(id string) { calls = append(calls, id) }},
+						{ID: "rename", Label: "Rename", OnInvoke: func(string) {}},
+						{ID: "delete", Label: "Hold delete", Danger: true, Disabled: disabled, HoldDuration: 600 * time.Millisecond, OnInvoke: func(id string) { calls = append(calls, id) }},
 					}}, ui.Element{})
 				})
 			}, 600, 400)
@@ -935,7 +935,7 @@ func TestActionMenuHoldSmoothRetractOnEarlyRelease(t *testing.T) {
 					Actions: []menu.ActionItem{{
 						ID: "delete", Label: "Hold delete", Danger: true,
 						HoldDuration: 600 * time.Millisecond,
-						Invoke:       func(string) { calls++ },
+						OnInvoke:     func(string) { calls++ },
 					}},
 				}, ui.Element{})
 			}, 400, 200)
@@ -1005,7 +1005,7 @@ func TestActionMenuDefaultDangerOverTranslucentOverlay(t *testing.T) {
 									Actions: []menu.ActionItem{{
 										ID: "delete", Label: "Hold to delete", Danger: true,
 										HoldDuration: time.Second,
-										Invoke:       func(string) { t.Fatal("hold confirmed early") },
+										OnInvoke:     func(string) { t.Fatal("hold confirmed early") },
 									}},
 								}, ui.Element{})
 							})

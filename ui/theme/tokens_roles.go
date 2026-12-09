@@ -384,6 +384,10 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 		DangerFill:             status.Danger.Fill,
 		OnDangerFill:           status.Danger.OnFill,
 	}
+	baseBg, overlayBg, minRatio := primaryActionBorderBackdrops(mode, highContrast, surface)
+	action.PrimaryBorder = primaryActionBorder(action.Primary, baseBg, overlayBg, minRatio, border.Strong)
+	action.PrimaryBorderHover = primaryActionBorder(action.PrimaryHover, baseBg, overlayBg, minRatio, border.Strong)
+	action.PrimaryBorderPressed = primaryActionBorder(action.PrimaryPressed, baseBg, overlayBg, minRatio, border.Strong)
 	return action
 }
 

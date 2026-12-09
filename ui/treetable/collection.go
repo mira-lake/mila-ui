@@ -51,7 +51,7 @@ type CollectionOptions struct {
 	BatchDisabled bool
 
 	// HeaderActions optionally renders extra trailing actions in the header.
-	HeaderActions func(*ui.Context)
+	HeaderActions func()
 
 	// Tree forwards core TreeTable options. Selectable is combined with
 	// BatchMode when BatchMode is non-nil.
@@ -137,7 +137,7 @@ func CollectionView(c *ui.Context, s *State, columns []ui.TableColumn, cell func
 								Label:        o.SearchLabel,
 								Placeholder:  o.SearchPlaceholder,
 								Size:         button.Small,
-								Appearance:   input.InputFilled,
+								Appearance:   input.Filled,
 								Disabled:     disabled,
 								ReduceMotion: o.Tree.ReduceMotion,
 								OnClear:      o.OnSearchClear,
@@ -178,7 +178,7 @@ func CollectionView(c *ui.Context, s *State, columns []ui.TableColumn, cell func
 					}
 
 					if o.HeaderActions != nil {
-						o.HeaderActions(c)
+						o.HeaderActions()
 					}
 				})
 			})

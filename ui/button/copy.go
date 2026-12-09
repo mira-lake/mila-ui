@@ -60,7 +60,7 @@ func CopyButton(c *ui.Context, label, content string, o CopyButtonOptions) ui.El
 	} else {
 		b.Tooltip(shown)
 		if !style.IconOnly {
-			padding, gap := style.Size.spacing(c.Theme())
+			padding, gap := sizeSpacing(style.Size, c.Theme())
 			fontSize := buttonFontSize(theme.TokensOf(c), style)
 			width := max(buttonLabelWidth(c, label, fontSize), buttonLabelWidth(c, copied, fontSize), buttonLabelWidth(c, failed, fontSize))
 			b.MinWidth(width + style.Size.IconSize() + gap + 2*padding + 2)

@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -247,7 +246,7 @@ func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.E
 	return elem
 }
 
-func renderCompactSwitchTrack(c *ui.Context, owner ui.Element, host ui.Color, on bool, size button.Size, disabled, reduced bool) {
+func renderCompactSwitchTrack(c *ui.Context, owner ui.Element, host ui.Color, on bool, size theme.ControlSize, disabled, reduced bool) {
 	tok := theme.TokensOf(c)
 	trackW, trackH, thumbSz := inlineSwitchTrackDims(size)
 	offTrack, onTrack := tok.Surface.Inset, tok.Action.Primary

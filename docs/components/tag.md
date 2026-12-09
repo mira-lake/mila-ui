@@ -62,14 +62,14 @@ tag.Tag(c, "processing", tag.Options{
     Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true,
 })
 tag.Tag(c, "error", tag.Options{
-    Tone: tag.TagDanger, Variant: tag.TagSolid, Icon: icons.CircleX(),
+    Tone: tag.TagDanger, Variant: tag.Solid, Icon: icons.CircleX(),
 })
 ```
 
 `Tone` selects `TagNeutral`, `TagBrand`, `TagProcessing`, `TagSuccess`,
-`TagWarning` or `TagDanger`. `Variant` selects `TagSubtle` (tinted surface with
-hairline border), `TagSolid` (filled status surface with WCAG contrast ink) or
-`TagOutline` (transparent fill with semantic border). `Color` accepts an
+`TagWarning` or `TagDanger`. `Variant` selects `Subtle` (tinted surface with
+hairline border), `Solid` (filled status surface with WCAG contrast ink) or
+`Outline` (transparent fill with semantic border). `Color` accepts an
 arbitrary `ui.Color` and automatically resolves readable foreground/solid ink
 across dark and light themes. `Borderless` removes borders on subtle and solid
 pills while keeping outline borders intact.

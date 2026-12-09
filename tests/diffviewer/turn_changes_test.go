@@ -333,7 +333,7 @@ func TestTurnChangesKeyboardLayeredEscape(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		diffviewer.TurnChanges(c.Key("kbd"), &state, files, diffviewer.TurnChangesOptions{
 			ReduceMotion: true,
-			RenderPreview: func(c *ui.Context, f diffviewer.FileChange) {
+			RenderPreview: func(f diffviewer.FileChange) {
 				ui.Button(c.Key("inside"), "Inspect snippet").OnClick(func() { previewClicked = true })
 			},
 		})
@@ -816,7 +816,7 @@ func TestTurnChangesClearsIdentitiesAndRestoresExpandedFile(t *testing.T) {
 	s := diffviewer.TurnChangesState{Expanded: true, ExpandedFile: map[string]bool{"source": true}}
 	tt := ui.NewTester(func(c *ui.Context) {
 		diffviewer.TurnChanges(c, &s, files, diffviewer.TurnChangesOptions{ReduceMotion: true,
-			RenderPreview: func(c *ui.Context, f diffviewer.FileChange) { ui.Text(c, "preview "+f.Path) },
+			RenderPreview: func(f diffviewer.FileChange) { ui.Text(c, "preview "+f.Path) },
 		})
 	}, 520, 300)
 	if !tt.HasText("preview source.go") {
@@ -874,7 +874,7 @@ func TestTurnChangesDuplicateIdentityReorderAndMidPressSwap(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		diffviewer.TurnChanges(c.Key("dups"), &state, files, diffviewer.TurnChangesOptions{
 			ReduceMotion: true,
-			RenderPreview: func(c *ui.Context, f diffviewer.FileChange) {
+			RenderPreview: func(f diffviewer.FileChange) {
 				ui.Text(c, "preview:"+f.Path+"|"+f.ID)
 			},
 		})
@@ -950,7 +950,7 @@ func TestTurnChangesFocusRecoveryOnDeleteAndFold(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			diffviewer.TurnChanges(c.Key("del-focus"), &state, files, diffviewer.TurnChangesOptions{
 				ReduceMotion: true,
-				RenderPreview: func(c *ui.Context, f diffviewer.FileChange) {
+				RenderPreview: func(f diffviewer.FileChange) {
 					ui.Button(c.Key("btn"), "Inside "+f.ID)
 				},
 			})

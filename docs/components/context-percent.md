@@ -85,7 +85,7 @@ aligned with `Context-03` that closes the popover on click),
 budgets and listed in the expanded budget table), `Compact` (a 28-DIP ring-only
 icon trigger with an automatic occupancy hover tooltip for dense toolbars),
 `ReduceMotion`, and `Placement` (forwarded to `surface.PopoverWith`, such as
-`surface.PopoverAboveEnd`). The popover inherits the active `theme.Adopt` /
+`surface.PlacementAboveEnd`). The popover inherits the active `theme.Adopt` /
 `theme.WithAppearance` scope. The trigger aligns naturally
 inside centered rows and applies an active pressed surface fill while its
 popover is open.

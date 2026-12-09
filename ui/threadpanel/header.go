@@ -36,7 +36,7 @@ type PanelHeaderOptions struct {
 	// OnCollapse optionally renders a trailing PanelRight collapse icon button.
 	OnCollapse func()
 	// Trailing optionally renders custom controls before the collapse button.
-	Trailing func(*ui.Context)
+	Trailing func()
 }
 
 // PanelHeader renders a 36-DIP inspector header bar whose switchable tabs all
@@ -74,7 +74,7 @@ func PanelHeader(c *ui.Context, activeID string, tabs []PanelTab, o PanelHeaderO
 		})
 
 		if o.Trailing != nil {
-			o.Trailing(c)
+			o.Trailing()
 		}
 
 		if o.OnCollapse != nil {

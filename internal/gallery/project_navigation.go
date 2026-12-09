@@ -118,7 +118,7 @@ func (d *projectNavigationForm) render(c *ui.Context, compact bool) {
 	o.Label = sidebarFormLabel(projectNavigationFormIndex, c.Locale())
 	o.SelectedID, o.Disabled, o.OnSelect = d.Selected, d.Disabled, d.selectNode
 	o.Scroll = &d.Scroll
-	o.Trailing = func(c *ui.Context, id string, row ui.Element) {
+	o.Trailing = func(id string, row ui.Element) {
 		d.projectNavigationTrailing(c, id, row, moreBadges[id])
 	}
 	renderSidebarPane(c, nodes, o, projectNavigationFormIndex, compact)
@@ -336,9 +336,9 @@ func (d *projectNavigationForm) projectNavigationTrailing(c *ui.Context, id stri
 	if d.RowMenus[id] == nil {
 		d.RowMenus[id] = new(menu.ActionMenuState)
 	}
-	actions := []menu.ActionItem{{ID: "rename", Label: projectNavigationText(c.Locale(), "rename"), LeadingIcon: icons.Pencil(), Invoke: func(original string) { d.Last = "rename · " + original }}}
+	actions := []menu.ActionItem{{ID: "rename", Label: projectNavigationText(c.Locale(), "rename"), LeadingIcon: icons.Pencil(), OnInvoke: func(original string) { d.Last = "rename · " + original }}}
 	if !conversation {
-		actions = append(actions, menu.ActionItem{ID: "new", Label: primary, LeadingIcon: icons.MessageSquarePlus(), Invoke: func(original string) { d.Last = "new · " + original }})
+		actions = append(actions, menu.ActionItem{ID: "new", Label: primary, LeadingIcon: icons.MessageSquarePlus(), OnInvoke: func(original string) { d.Last = "new · " + original }})
 	}
 	c.Key("object-menu")
 	menu.ActionMenu(c, d.RowMenus[id], menu.ActionMenuOptions{

@@ -50,7 +50,7 @@ func (v *Activity) View(c *ui.Context) {
 The labeled gallery forms each show one section break between activity rows.
 The history action in `Divider-04` uses the existing Quiet button: its face
 becomes visible on hover/press while native input and expansion stay intact.
-For a plain structural boundary, omit `Text`, `Content` and `Action`.
+For a plain structural boundary, omit `Text`, `Content` and `Actions`.
 
 ```go
 divider.Divider(c, divider.Options{Variant: divider.Double, Label: "Section break"})
@@ -60,7 +60,7 @@ divider.Divider(c, divider.Options{Variant: divider.Double, Label: "Section brea
 
 The event form keeps a small icon, caption and optional time in `Content`.
 Place a compact quiet button in that same slot for an inline notice. Use
-`Action` to separate the button from the caption with the flexible rule.
+`Actions` to separate the button from the caption with the flexible rule.
 
 ```go
 divider.Divider(c.Key("review-point"), divider.Options{
@@ -71,7 +71,7 @@ divider.Divider(c.Key("review-point"), divider.Options{
         ui.Text(c, "Review point").MinWidth(0).SingleLine().Ellipsis("…")
         ui.Text(c, "· 10:42").Shrink(0)
     },
-    Action: func() {
+    Actions: func() {
         anchor := button.Button(c.Key("summary-action"), "View summary", button.Options{
             Style: button.Style{Size: button.Small, Variant: button.Quiet},
         }).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(400)
@@ -100,7 +100,7 @@ the caller composes it inside the action slot.
 
 `Inset` adds a 16 DIP outer hairline in the single-line Start/End forms.
 Decorative gaps and insets can compress when the row runs out of room.
-`Action` sits opposite the label: at the reading end for Start, at the reading
+`Actions` sits opposite the label: at the reading end for Start, at the reading
 start for End. Center places it after the trailing rule and centers the label
 in the remaining space. Changing alignment keeps the keyed content/action
 slots, including native focus. Action content keeps its intrinsic width;

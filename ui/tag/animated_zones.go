@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -165,33 +166,15 @@ func renderAnimatedClearButton(
 	c.Key("animated-tags-clear")
 	clearDisabled := disabled || (o.OnClear == nil && !hasRemovableSelected)
 	// The clear zone spans the animated pill body and follows its current bounds.
-	btn := ui.ButtonBase(c).Bind(&st.clearHandle).
-		MinHeight(22).Padding(0, 8).Gap(4).AlignItems(ui.Center).
-		Radius(tok.Radius.Small).Label(clearLabel).
-		Disabled(clearDisabled).DimDisabled(false).
-		Transition(clearTrans)
-	tok.ConfigureFocusRing(btn, false)
-	btnBg, btnFg := ui.Transparent, tok.Text.Secondary
-	switch {
-	case btn.IsDisabled():
-		btnFg = tok.Disabled.Text
-	case btn.Pressed():
-		btnBg, btnFg = tok.Surface.Pressed, tok.Text.Primary
-		btn.Cursor(ui.CursorPointer)
-	case btn.Hovered():
-		btnBg, btnFg = tok.Surface.Hover, tok.Text.Primary
-		btn.Cursor(ui.CursorPointer)
-	default:
-		btn.Cursor(ui.CursorPointer)
-	}
-	btn.Background(btnBg)
-	tagPressMotion(c, btn, reduced)
-	btn.Children(func() {
-		ui.Icon(c, icons.RotateCcw()).Size(animatedTagMicroIcon, animatedTagMicroIcon).
-			TextColor(btnFg).Shrink(0).AccessHidden(true)
-		ui.Text(c, clearLabel).FontSize(tok.Typography.Caption).FontWeight(500).
-			TextColor(btnFg).SingleLine().AccessHidden(true)
-	})
+	btn := button.Button(c, clearLabel, button.Options{
+		Icon: icons.RotateCcw(),
+		Style: button.Style{
+			Variant:      button.Quiet,
+			Size:         button.Compact,
+			Disabled:     clearDisabled,
+			ReduceMotion: reduced,
+		},
+	}).Bind(&st.clearHandle).Height(22).Transition(clearTrans)
 	btn.OnClick(func() {
 		if disabled {
 			return

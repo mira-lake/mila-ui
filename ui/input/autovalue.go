@@ -33,8 +33,8 @@ type AutoValueOptions struct {
 	Placeholder  string
 	ResetLabel   string
 	Icon         *ui.SVG
-	Size         button.Size
-	Appearance   InputAppearance
+	Size         theme.ControlSize
+	Appearance   Appearance
 	Monospace    bool
 	MaxLength    int
 	Disabled     bool
@@ -144,7 +144,7 @@ func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoV
 	}
 
 	compact := o.Size == button.Compact || o.Size == button.Mini
-	borderless := o.Appearance == InputBorderless
+	borderless := o.Appearance == Borderless
 	fontSize := tok.Typography.Body
 	padX := float32(12)
 	affixGap := float32(8)
@@ -170,12 +170,12 @@ func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoV
 	edge := tok.Border.Control
 	filledQuiet := false
 	switch o.Appearance {
-	case InputFilled:
+	case Filled:
 		frame.Background(filledInputSurface(tok))
 		edge, filledQuiet = resolveFilledBorder(tok, edge, o.Invalid, focusWithin, false, o.ReadOnly)
-	case InputUnderlined:
+	case Underlined:
 		frame.Background(ui.Transparent).Radius(0).BorderWidth(0, 0, theme.BorderWidthBase, 0)
-	case InputBorderless:
+	case Borderless:
 		frame.Background(ui.Transparent).Radius(0).Border(0, ui.Transparent)
 		edge = ui.Transparent
 	}
@@ -185,7 +185,7 @@ func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoV
 	if o.ReadOnly && !borderless {
 		filledQuiet = false
 		edge = tok.Disabled.Border
-		if o.Appearance != InputUnderlined {
+		if o.Appearance != Underlined {
 			frame.Background(tok.Disabled.Surface)
 		} else {
 			frame.Background(ui.Transparent)
@@ -200,7 +200,7 @@ func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoV
 		filledQuiet = false
 		if !borderless {
 			edge = tok.Disabled.Border
-			if o.Appearance != InputUnderlined {
+			if o.Appearance != Underlined {
 				frame.Background(tok.Disabled.Surface)
 			}
 		}
@@ -459,7 +459,7 @@ func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoV
 	})
 
 	if focusWithin && !borderless {
-		if o.Appearance == InputUnderlined {
+		if o.Appearance == Underlined {
 			paintUnderlinedFocus(frame.ZIndex(1), tok, o.Invalid)
 		} else {
 			tok.ApplyFocusRingRadius(frame.ZIndex(1), radius, o.Invalid)

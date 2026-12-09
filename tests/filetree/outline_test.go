@@ -24,7 +24,7 @@ func TestFileTreeOutlineKeyboardSelectionAndActivation(t *testing.T) {
 	var activations []filetree.Item
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		filetree.FileTree(c, &s, filetree.Options{Multiple: true, Activate: func(item filetree.Item, fixed bool) {
+		filetree.FileTree(c, &s, filetree.Options{Multiple: true, OnActivate: func(item filetree.Item, fixed bool) {
 			activations = append(activations, item)
 		}})
 	}, 500, 400)
@@ -71,7 +71,7 @@ func TestFileTreeActionReceiptsAndOriginalDraft(t *testing.T) {
 	s := outlineTestTree()
 	var q filetree.FileTreeActionRequest
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Action: func(request filetree.FileTreeActionRequest) { q = request }})
+		filetree.FileTree(c, &s, filetree.Options{OnAction: func(request filetree.FileTreeActionRequest) { q = request }})
 	}, 500, 400)
 	item := s.Item(s.Nodes[0].Children[0])
 	if !s.Edit(item, filetree.FileTreeRename) {
@@ -179,7 +179,7 @@ func TestFileTreeMoveRejectsCyclesNoOpsAndPermissions(t *testing.T) {
 	// Parent/descendant selection is deduplicated by the real delete action.
 	var request filetree.FileTreeActionRequest
 	options.Multiple = true
-	options.Action = func(q filetree.FileTreeActionRequest) { request = q }
+	options.OnAction = func(q filetree.FileTreeActionRequest) { request = q }
 	tt.Frame()
 	if err := tt.Click("one.go"); err != nil {
 		t.Fatal(err)
@@ -231,7 +231,7 @@ func TestFileTreeInlineRenameAndNativeDrag(t *testing.T) {
 	s := outlineTestTree()
 	var request filetree.FileTreeActionRequest
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Action: func(q filetree.FileTreeActionRequest) { request = q }})
+		filetree.FileTree(c, &s, filetree.Options{OnAction: func(q filetree.FileTreeActionRequest) { request = q }})
 	}, 500, 400)
 	tt.Click("one.go")
 	tt.Key(0, ui.KeyF2)
@@ -287,7 +287,7 @@ func TestFileTreeRenameCancelAndReadOnlyTransition(t *testing.T) {
 	s := outlineTestTree()
 	requests := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Action: func(filetree.FileTreeActionRequest) { requests++ }})
+		filetree.FileTree(c, &s, filetree.Options{OnAction: func(filetree.FileTreeActionRequest) { requests++ }})
 	}, 500, 400)
 	tt.Click("one.go")
 	tt.Key(0, ui.KeyF2)
@@ -310,7 +310,7 @@ func TestFileTreeContextActionKeepsOriginalTarget(t *testing.T) {
 	s := outlineTestTree()
 	var request filetree.FileTreeActionRequest
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Multiple: true, Action: func(q filetree.FileTreeActionRequest) { request = q }})
+		filetree.FileTree(c, &s, filetree.Options{Multiple: true, OnAction: func(q filetree.FileTreeActionRequest) { request = q }})
 	}, 500, 400)
 	tt.Click("one.go")
 	row, _ := tt.Find("two.go")

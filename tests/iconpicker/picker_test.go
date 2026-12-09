@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -27,6 +28,14 @@ func TestCatalogInventoryAndOwnership(t *testing.T) {
 		t.Fatal(c.Len())
 	}
 	entries := c.Entries()
+	entryNames := make([]string, len(entries))
+	for i, entry := range entries {
+		entryNames[i] = entry.Name
+	}
+	slices.Sort(entryNames)
+	if !slices.Equal(entryNames, icons.Names()) {
+		t.Fatal("catalog entries and canonical icon names differ")
+	}
 	entries[0].Name = "mutated"
 	if c.Entries()[0].Name == "mutated" {
 		t.Fatal("mutable snapshot")
@@ -518,7 +527,7 @@ func TestKeyboardCurrentNameAndInitialRows(t *testing.T) {
 	}
 	tt.Move(tile.Bounds.X+tile.Bounds.W/2, tile.Bounds.Y+tile.Bounds.H/2)
 	tt.Advance(700 * time.Millisecond)
-	if !tt.HasText("2,017 个图标") {
+	if !tt.HasText("2,020 个图标") {
 		t.Fatalf("missing localized count: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyDown)
@@ -888,7 +897,7 @@ func TestIconPickerOLEDHoverKeepsTileBoundsStableAndCoexistsWithFocus(t *testing
 
 	// Hovering AND keyboard-focusing the same tile paints both inside hover stroke and outer focus ring.
 	tt.Key(0, ui.KeyDown)
-	tt.Key(0, ui.KeyRight) // focuses "folders" while pointer stays hovered on it
+	tt.Key(0, ui.KeyRight)
 	img := tt.Image()
 	black := color.RGBA{0, 0, 0, 255}
 	midX := int(beforeTarget.X + beforeTarget.W/2)

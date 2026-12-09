@@ -15,24 +15,24 @@ func TestTagMicroDensityAndMonospace(t *testing.T) {
 		c.SetTheme(theme.Theme(true))
 		ui.Row(c).Fill().Padding(16).Gap(8).AlignItems(ui.Center).Children(func() {
 			c.Key("med")
-			m := tag.Tag(c, "usw1", tag.Options{Tone: tag.TagNeutral, Variant: tag.TagSubtle})
+			m := tag.Tag(c, "usw1", tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle})
 			mediumH = m.LayoutBounds().H
 			c.Key("micro")
 			s := tag.Tag(c, "usw1", tag.Options{
 				Tone:       tag.TagNeutral,
-				Variant:    tag.TagSubtle,
+				Variant:    tag.Subtle,
 				Size:       tag.TagMicro,
 				Monospace:  true,
 				Borderless: true,
 			})
 			microH = s.LayoutBounds().H
 			c.Key("check-med")
-			cm := tag.CheckableTag(c, &checkedMed, "usw1", tag.Options{Tone: tag.TagNeutral, Variant: tag.TagSubtle})
+			cm := tag.CheckableTag(c, &checkedMed, "usw1", tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle})
 			checkMedH = cm.LayoutBounds().H
 			c.Key("check-micro")
 			cs := tag.CheckableTag(c, &checkedMicro, "usw1", tag.Options{
 				Tone:       tag.TagNeutral,
-				Variant:    tag.TagSubtle,
+				Variant:    tag.Subtle,
 				Size:       tag.TagMicro,
 				Monospace:  true,
 				Borderless: true,

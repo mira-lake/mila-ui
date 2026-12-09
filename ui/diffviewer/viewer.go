@@ -37,7 +37,7 @@ type Options struct {
 	// unexpanded gap uniquely matches a hunk in New. Ambiguous or partially
 	// expanded gaps omit the hint.
 	ShowScopeContext bool
-	Actions          func(*ui.Context)
+	Actions          func()
 }
 
 type diffViewerLocal struct {
@@ -173,6 +173,9 @@ func (l *diffViewerLocal) updateStats(s *editor.DiffState, stats bool) {
 // A buffer replacement followed by LineTop or SetScrollY outside a build can
 // use the native default family until the next build applies the window font.
 func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
+	if s == nil {
+		panic("diffviewer: DiffViewer requires a non-nil *editor.DiffState")
+	}
 	if s.Old == nil {
 		s.Old = editor.NewBuffer("")
 	}
@@ -371,7 +374,7 @@ func diffViewerHeader(c *ui.Context, o Options, muted ui.Color) {
 		ui.Icon(c, icons.FileDiff()).Size(14, 14).TextColor(muted).Shrink(0).AccessHidden(true)
 		ui.Text(c, title).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(title)
 		if o.Actions != nil {
-			ui.Row(c.Key("host")).Gap(2).Children(func() { o.Actions(c) })
+			ui.Row(c.Key("host")).Gap(2).Children(func() { o.Actions() })
 		}
 	})
 	if o.OldTitle != "" || o.NewTitle != "" {

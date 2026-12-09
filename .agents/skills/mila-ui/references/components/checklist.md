@@ -25,11 +25,11 @@ Caller-owned task checklists with per-row action buttons (`TaskChecklist`) and e
 - Key `checklist.TaskChecklist` and `checklist.TodoPopover` with `c.Key(...)` and keep every `TaskChecklistItem.ID` and `TodoItem.ID` unique and stable.
 - Retain one `*checklist.TodoState` per `TodoPopover` and window (holds only popup visibility and scroll position, never tasks).
 - No public `Close()` method exists on `ui/checklist`; unmount cleanup runs automatically.
-- The host owns all task items, display order, status updates, and side effects in `TaskChecklistOptions.Action`.
+- The host owns all task items, display order, status updates, and side effects in `TaskChecklistOptions.OnAction`.
 
 ## Key Contracts & Pitfalls
 
-- `TaskChecklistOptions.ShowSummary` counts only explicit `Done` items present in `Items`, never inferred totals or server counts; an `ActionLabel` without `TaskChecklistOptions.Action` renders a disabled button.
+- `TaskChecklistOptions.ShowSummary` counts only explicit `Done` items present in `Items`, never inferred totals or server counts; an `ActionLabel` without `TaskChecklistOptions.OnAction` renders a disabled button.
 - `TodoOptions.Loading` signals that a plan update is arriving while leaving existing `Items` readable; `TodoItem.ActiveTitle` optionally overrides `TodoItem.Title` while `TodoStatus` is `checklist.TodoInProgress`.
 - Unrecognized `TodoStatus` values render an unknown state and never count toward completion; `TodoOptions.HideCount` switches `TodoPopover` to a 24x24 icon-only trigger while keeping the full count in tooltip and accessibility text.
 - `TodoPopover` prefers opening above the trigger and flips if space is tight, building zero task rows while closed; `Escape` and explicit close restore trigger focus.

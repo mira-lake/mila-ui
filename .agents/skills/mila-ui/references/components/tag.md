@@ -18,7 +18,7 @@ Compact categorization, semantic status, link, checkable filter, and dual-zone t
 - Import `github.com/mira-lake/mila-ui/ui/tag`.
 - Primary calls: `tag.Tag(c, label, o)`, `tag.LinkTag(c, label, url, o)`, `tag.CheckableTag(c, checked, label, o)`, `tag.AnimatedTags(c, selected, items, o)`.
 - Config & data: `tag.Options`, `tag.LinkTagOptions`, `tag.AnimatedTagsOptions`, `tag.AnimatedItem`.
-- Tones, variants & density: `tag.Tone` (`tag.TagNeutral`, `tag.TagBrand`, `tag.TagProcessing`, `tag.TagSuccess`, `tag.TagWarning`, `tag.TagDanger`), `tag.Variant` (`tag.TagSubtle`, `tag.TagSolid`, `tag.TagOutline`), `tag.Size` (`tag.TagMedium`, `tag.TagMicro`), and `Options.Monospace`.
+- Tones, variants & density: `tag.Tone` (`tag.TagNeutral`, `tag.TagBrand`, `tag.TagProcessing`, `tag.TagSuccess`, `tag.TagWarning`, `tag.TagDanger`), `tag.Variant` (`tag.Subtle`, `tag.Solid`, `tag.Outline`), `tag.Size` (`tag.TagMedium`, `tag.TagMicro`), and `Options.Monospace`.
 - Forms: `Tag-01..07` (basic and `LinkTag`, closable tags with prevent-default `OnClose`, status pills with `Spin`, custom `Color` and icons, `CheckableTag` filters, dynamic keyed tags with inline add, dual-zone `AnimatedTags`).
 
 ## State, Identity & Host Ownership
@@ -30,7 +30,7 @@ Compact categorization, semantic status, link, checkable filter, and dual-zone t
 
 ## Key Contracts & Pitfalls
 
-- `Options.Color` overrides `Options.Tone` and automatically resolves accessible contrast ink across light, dark, and OLED appearances; `Borderless: true` suppresses borders on `TagSubtle` and `TagSolid` while keeping `TagOutline` borders intact.
+- `Options.Color` overrides `Options.Tone` and automatically resolves accessible contrast ink across light, dark, and OLED appearances; `Borderless: true` suppresses borders on `Subtle` and `Solid` while keeping `Outline` borders intact.
 - `Options.Spin` rotates `Icon` at paint time in 24 steps per 1.2s without rebuilding the view, pausing automatically when `Disabled`, hidden, offscreen, or under `ReduceMotion`.
 - In `tag.AnimatedTags`, clicking or pressing `Enter`/`Space` moves items between zones (`Delete`/`Backspace` also remove focused selected items), while exiting tag copies stay input-inert during transitions and `OnChange` receives a cloned snapshot of selected IDs.
 - Omit `AnimatedTagsOptions.OnClear` when `ShowClear: true` to clear all unlocked (`!Disabled`) selected items automatically, or supply `OnClear` to intercept or confirm.

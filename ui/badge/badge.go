@@ -3,7 +3,6 @@ package badge
 import (
 	"strconv"
 	"strings"
-	"sync"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -28,10 +27,13 @@ const (
 
 // BadgeAnchor selects which corner of the target box BadgeBox overlays.
 // Start and End follow the current layout direction (LTR or RTL).
+// Zero (BadgeAnchorAuto) defaults to BadgeBottomEnd for presence badges and
+// BadgeTopEnd for count, text, and icon badges.
 type BadgeAnchor uint8
 
 const (
-	BadgeTopEnd BadgeAnchor = iota
+	BadgeAnchorAuto BadgeAnchor = iota
+	BadgeTopEnd
 	BadgeBottomEnd
 	BadgeTopStart
 	BadgeBottomStart
@@ -95,12 +97,17 @@ const (
 // Visibility rules:
 //   - Invisible hides the badge immediately (or scales smoothly to 0 in BadgeBox)
 //     while leaving target layout dimensions completely unchanged.
-//   - Dot renders an unadorned circular indicator, ahead of Text and Count.
-//   - Non-empty Text renders that exact short label ("NEW", "v2").
+//   - Dot renders an unadorned circular indicator, ahead of Icon, Text, and Count.
+//   - Non-empty Text renders that exact short label ("NEW", "v2"), paired with
+//     Icon when provided.
 //   - Otherwise Count > 0 (or Count == 0 && ShowZero) formats Count capped by Max
-//     (99 when Max == 0, uncapped when Max < 0).
-//   - Presence != PresenceNone supplies a dot when there is no text or count.
+//     (99 when Max == 0, uncapped when Max < 0), paired with Icon when provided.
+//   - Non-nil Icon without Text or Count renders a circular icon badge, using
+//     Label as its accessible name and tooltip.
+//   - Presence != PresenceNone supplies a dot when there is no icon, text, or count.
 //
+// Subtle switches pill badges from solid Fill/OnFill styling to quiet
+// Surface/Text/Border tokens from the resolved tone.
 // When Color.A > 0, Color seeds a solid tone in place of Tone or Presence,
 // with matched foreground ink for pills and a contrast-fitted mark for dots.
 // For BadgeBox, a zero CutoutColor uses the enclosing WithCutoutColor value
@@ -110,6 +117,8 @@ type Options struct {
 	Max          int
 	ShowZero     bool
 	Text         string
+	Icon         *ui.SVG
+	Subtle       bool
 	Dot          bool
 	Presence     BadgePresence
 	Invisible    bool
@@ -117,7 +126,6 @@ type Options struct {
 	Color        ui.Color
 	Size         Size
 	Anchor       BadgeAnchor
-	AnchorSet    bool
 	Overlap      BadgeOverlap
 	Offset       [2]float32
 	CutoutColor  ui.Color
@@ -210,7 +218,7 @@ func BadgeDisplayText(o Options) string {
 
 // BadgeVisible reports whether o currently displays a visible indicator.
 func BadgeVisible(o Options) bool {
-	return !o.Invisible && (o.Dot || o.Presence != PresenceNone || o.Text != "" || badgeHasCount(o))
+	return !o.Invisible && (o.Dot || o.Presence != PresenceNone || o.Icon != nil || o.Text != "" || badgeHasCount(o))
 }
 
 // AccessibleSummary returns the visible badge's accessible description, preferring
@@ -234,29 +242,6 @@ func AccessibleSummary(c *ui.Context, o Options) string {
 		return i18n.Text(c, "badgeUnread", nil)
 	}
 	return ""
-}
-
-type defaultAccentKey struct {
-	mode   theme.AppearanceMode
-	preset theme.PresetID
-	hc     bool
-}
-
-var defaultAccentCache sync.Map
-
-func defaultThemeAccent(tok theme.Tokens) ui.Color {
-	key := defaultAccentKey{mode: tok.Mode, preset: tok.Preset, hc: tok.HighContrast}
-	if v, ok := defaultAccentCache.Load(key); ok {
-		return v.(ui.Color)
-	}
-	accent := theme.NewAppearance(theme.AppearanceOptions{
-		Mode:         tok.Mode,
-		LightPreset:  tok.Preset,
-		DarkPreset:   tok.Preset,
-		HighContrast: tok.HighContrast,
-	}).Theme.Accent
-	defaultAccentCache.Store(key, accent)
-	return accent
 }
 
 func badgeTone(tok theme.Tokens, accent ui.Color, o Options) theme.Tone {
@@ -283,7 +268,7 @@ func badgeTone(tok theme.Tokens, accent ui.Color, o Options) theme.Tone {
 	case BadgeBrand:
 		return tok.Accent.Brand
 	case BadgeAccent:
-		if accent.A != 0 && (tok.Mode == theme.AppearanceLight || accent != defaultThemeAccent(tok)) {
+		if accent.A != 0 && (tok.Mode == theme.AppearanceLight || accent != theme.DefaultAccent(tok.Mode, tok.Preset, tok.HighContrast)) {
 			return tok.ToneFromSeed(accent)
 		}
 		return tok.Status.Info
@@ -300,7 +285,7 @@ func badgeTone(tok theme.Tokens, accent ui.Color, o Options) theme.Tone {
 
 func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text string, cutout ui.Color, ringWidth float32, corner bool) ui.Element {
 	tone := badgeTone(tok, c.Theme().Accent, o)
-	if text == "" {
+	if o.Dot || (text == "" && o.Icon == nil) {
 		dotD := float32(8)
 		if o.Size == BadgeSmall {
 			dotD = 7
@@ -357,33 +342,62 @@ func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text strin
 		return dot
 	}
 
-	bg, fg := tone.Fill, tone.OnFill
+	bg, fg, edge := tone.Fill, tone.OnFill, ui.Transparent
+	if o.Subtle {
+		bg, fg, edge = tone.Surface, tone.Text, tone.Border
+	}
 	if o.Disabled {
 		bg, fg = tok.Disabled.Surface, tok.Text.Muted
+		if o.Subtle {
+			edge = tok.Disabled.Border
+		}
 	}
 	pillH := float32(18)
 	fontSize := tok.Typography.Micro
 	padX := float32(5)
+	iconSize := float32(11)
+	iconGap := float32(3)
 	if o.Size == BadgeSmall {
 		pillH = 15
 		fontSize = max(9, tok.Typography.Micro-1)
 		padX = 4
+		iconSize = 9
+		iconGap = 2
 	}
-	if utf8.RuneCountInString(text) <= 1 {
+	hasIcon := o.Icon != nil
+	iconOnly := hasIcon && text == ""
+	if iconOnly || (!hasIcon && utf8.RuneCountInString(text) <= 1) {
 		padX = 0
 	}
 	totalH := pillH + 2*ringWidth
-	isCount := o.Text == "" && badgeHasCount(o)
-	span := ui.Span{Text: text, Font: c.Theme().Font, Size: fontSize, Weight: 600}
-	if isCount {
-		span.Features = "tnum"
+	isCount := text != "" && o.Text == "" && badgeHasCount(o)
+	hasCutout := ringWidth > 0 && cutout.A != 0
+	borderPad := float32(0)
+	if edge.A != 0 && !hasCutout {
+		borderPad = 2 * theme.BorderWidthBase
 	}
-	textWidth, _ := c.MeasureText(0, span)
+	var contentW float32
+	if text != "" {
+		span := ui.Span{Text: text, Font: c.Theme().Font, Size: fontSize, Weight: 600}
+		if isCount {
+			span.Features = "tnum"
+		}
+		textWidth, _ := c.MeasureText(0, span)
+		contentW = textWidth
+		if hasIcon {
+			contentW += iconSize + iconGap
+		}
+	} else if hasIcon {
+		contentW = iconSize
+	}
 	// Absolute corner overlays need an explicit intrinsic width, including the cutout ring.
-	width := max(totalH, textWidth+2*padX+2*ringWidth)
+	width := max(totalH, contentW+2*padX+2*ringWidth+borderPad)
 	pill := ui.Row(c).Width(width).Height(totalH).Shrink(0).
 		Padding(0, padX).Center().
 		Radius(theme.RadiusPill).Background(bg)
+	if hasIcon && text != "" {
+		pill.Gap(iconGap)
+	}
 	if isCount {
 		pill.Clip()
 		lastWidth := ui.Local(pill, "count-width", func() float32 { return width })
@@ -396,28 +410,47 @@ func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text strin
 			pill.Transition(ui.ElementTransition{Position: corner, Width: true, Animation: &overlay.NumericPillTransition})
 		}
 	}
-	if ringWidth > 0 && cutout.A != 0 {
+	if hasCutout {
 		pill.Border(ringWidth, cutout)
+		if edge.A != 0 {
+			inset := ringWidth + theme.BorderWidthBase*0.5
+			pill.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				if r.W > 2*inset && r.H > 2*inset {
+					inner := ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset}
+					p.Stroke(inner, edge, theme.RadiusPill, theme.BorderWidthBase)
+				}
+			})
+		}
+	} else if edge.A != 0 {
+		pill.Border(theme.BorderWidthBase, edge)
 	}
 	if o.Decorative {
 		pill.AccessHidden(true)
 	} else if o.Label != "" {
 		pill.Label(o.Label)
+		if iconOnly {
+			pill.Tooltip(o.Label)
+		}
 	}
 	pill.Children(func() {
-		var lbl ui.Element
-		if isCount {
-			lbl = motion.NumericText(c, text, float64(o.Count), motion.NumericOptions{
-				Tempo:        motion.NumericCompact,
-				ReduceMotion: o.ReduceMotion || o.Disabled,
-			})
-		} else {
-			lbl = ui.Text(c, text)
+		if hasIcon {
+			ui.Icon(c, o.Icon).Size(iconSize, iconSize).TextColor(fg).Shrink(0).AccessHidden(true)
 		}
-		lbl.FontSize(fontSize).FontWeight(600).LineHeight(1).
-			TextColor(fg).SingleLine().Shrink(0)
-		if o.Decorative || o.Label != "" {
-			lbl.AccessHidden(true)
+		if text != "" {
+			var lbl ui.Element
+			if isCount {
+				lbl = motion.NumericText(c, text, float64(o.Count), motion.NumericOptions{
+					Tempo:        motion.NumericCompact,
+					ReduceMotion: o.ReduceMotion || o.Disabled,
+				})
+			} else {
+				lbl = ui.Text(c, text)
+			}
+			lbl.FontSize(fontSize).FontWeight(600).LineHeight(1).
+				TextColor(fg).SingleLine().Shrink(0)
+			if o.Decorative || o.Label != "" {
+				lbl.AccessHidden(true)
+			}
 		}
 	})
 	return pill
@@ -444,6 +477,7 @@ func Badge(c *ui.Context, o Options) ui.Element {
 func StatusBadge(c *ui.Context, label string, o Options) ui.Element {
 	tok := theme.TokensOf(c)
 	dotOpts := o
+	dotOpts.Dot = true
 	dotOpts.Decorative = true
 
 	row := ui.Row(c).MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).

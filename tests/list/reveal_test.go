@@ -16,7 +16,7 @@ func TestRevealedActionsKeepRowSelectionAndKeyboardAccess(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		list.List(c, &state, []list.Item{{
 			ID: "commit", Title: "Preserve review state",
-			Actions: func(c *ui.Context) {
+			Actions: func() {
 				button.Button(c, "Copy", button.Options{}).Size(40, 24).OnClick(func() { calls++ })
 			},
 		}}, list.Options{
@@ -58,7 +58,7 @@ func TestRevealActionsDisabledRowDoesNotRevealOnHoverAndSnapsUnderReduceMotion(t
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		list.List(c, &state, []list.Item{{
 			ID: "commit", Title: "Disabled row", Disabled: itemDisabled,
-			Actions: func(c *ui.Context) {
+			Actions: func() {
 				button.Button(c, "Copy", button.Options{Style: button.Style{ReduceMotion: true}}).Size(44, 24)
 			},
 		}}, list.Options{
@@ -107,7 +107,7 @@ func TestStandaloneRowRevealBlocksDirectPressAndAllowsTabAndShiftTab(t *testing.
 			c.Key("standalone")
 			list.Row(c, list.Item{
 				ID: "item-1", Title: "Standalone item",
-				Actions: func(c *ui.Context) {
+				Actions: func() {
 					button.Button(c, "Remove", button.Options{Style: button.Style{ReduceMotion: true}}).Size(56, 24).OnClick(func() { calls++ })
 				},
 			}, list.RowOptions{RevealActions: true, ActionsWidth: 56})

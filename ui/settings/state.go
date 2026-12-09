@@ -18,6 +18,6 @@ func effectiveDisabled(c *ui.Context, root ui.Element, local bool) (bool, func(*
 	return *last, func(_ *ui.Painter, _ ui.Rect) { watch.Sample(c, last) }
 }
 
-func canAnimate(c *ui.Context, root ui.Element) bool {
-	return !motion.Reduced(c, false) && !c.WindowHidden() && c.WindowActive() && root.InView()
+func canAnimate(c *ui.Context, root ui.Element, reduceMotion bool) bool {
+	return !motion.Reduced(c, reduceMotion) && !c.WindowHidden() && c.WindowActive() && root.InView()
 }

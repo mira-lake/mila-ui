@@ -48,15 +48,15 @@ func TestTitleBarWindowsAlignmentAndInteractions(t *testing.T) {
 			bar := split.TitleBar(c, split.TitleBarOptions{
 				Chrome: split.ChromeWindows,
 				Label:  "Window title bar",
-				Leading: func(c *ui.Context) {
+				Leading: func() {
 					ui.ButtonBase(c).Size(24, 24).Label("Toggle sidebar").Bind(&leadingHandle).
 						OnClick(func() { leadingClicks++ })
 				},
-				Center: func(c *ui.Context) {
+				Center: func() {
 					ui.ButtonBase(c).Size(120, 22).Label("Command search").Bind(&centerHandle).
 						OnClick(func() { centerClicks++ })
 				},
-				Trailing: func(c *ui.Context) {
+				Trailing: func() {
 					ui.ButtonBase(c).Size(24, 24).Label("Sync status").Bind(&trailingHandle).
 						OnClick(func() { trailingClicks++ })
 				},
@@ -156,7 +156,7 @@ func TestTitleBarAlignsWithShellLayoutRail(t *testing.T) {
 				split.TitleBar(c, split.TitleBarOptions{
 					Chrome:    split.ChromeWindows,
 					RailWidth: 44,
-					Leading: func(c *ui.Context) {
+					Leading: func() {
 						ui.ButtonBase(c).Size(24, 24).Label("Sidebar").Bind(&leadingHandle)
 					},
 					WindowControls: &split.WindowControlsOptions{
@@ -199,9 +199,9 @@ func TestTitleBarMacClearanceAndNoWindowControls(t *testing.T) {
 
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		var leadingFn func(*ui.Context)
+		var leadingFn func()
 		if showLeading {
-			leadingFn = func(c *ui.Context) {
+			leadingFn = func() {
 				ui.ButtonBase(c).Size(24, 24).Label("Toggle sidebar").Bind(&leadingHandle)
 			}
 		}
@@ -209,10 +209,10 @@ func TestTitleBarMacClearanceAndNoWindowControls(t *testing.T) {
 			split.TitleBar(c, split.TitleBarOptions{
 				Chrome:  split.ChromeMac,
 				Leading: leadingFn,
-				Center: func(c *ui.Context) {
+				Center: func() {
 					ui.Box(c).Size(100, 20).Bind(&centerHandle)
 				},
-				Trailing: func(c *ui.Context) {
+				Trailing: func() {
 					ui.Box(c).Size(24, 20).Bind(&trailingHandle)
 				},
 				WindowControls: &split.WindowControlsOptions{
@@ -286,15 +286,15 @@ func TestTitleBarWebZeroFootprintAndSafe(t *testing.T) {
 			split.TitleBar(c, split.TitleBarOptions{
 				Chrome: split.ChromeWeb,
 				Label:  "Web title bar",
-				Leading: func(c *ui.Context) {
+				Leading: func() {
 					leadingCalls++
 					ui.ButtonBase(c).Size(24, 24).Label("Leading")
 				},
-				Center: func(c *ui.Context) {
+				Center: func() {
 					centerCalls++
 					ui.Text(c, "Title")
 				},
-				Trailing: func(c *ui.Context) {
+				Trailing: func() {
 					trailingCalls++
 					ui.ButtonBase(c).Size(24, 24).Label("Trailing")
 				},
@@ -426,7 +426,7 @@ func TestTitleBarZeroValueAndNonFiniteInputs(t *testing.T) {
 						Chrome:    split.ChromeWindows,
 						Height:    tc.height,
 						RailWidth: tc.railWidth,
-						Leading: func(c *ui.Context) {
+						Leading: func() {
 							ui.Box(c).Size(20, 20).Bind(&leadHandle)
 						},
 					}).Bind(&barHandle)

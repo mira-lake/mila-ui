@@ -63,6 +63,52 @@ func NestedRadius(outer, inset float32) float32 {
 	return inner
 }
 
+// ControlSize selects a fixed control height and associated icon size.
+type ControlSize int
+
+const (
+	// ControlMedium is the standard 36 DIP control.
+	ControlMedium ControlSize = iota
+	// ControlSmall is the compact 28 DIP control.
+	ControlSmall
+	// ControlLarge is the 44 DIP control for touch and spacious surfaces.
+	ControlLarge
+	// ControlCompact is the 24 DIP high-density control.
+	ControlCompact
+	// ControlMini is the 20 DIP micro control.
+	ControlMini
+)
+
+// Height returns the control height in DIPs, defaulting to ControlMedium.
+func (s ControlSize) Height() float32 {
+	switch s {
+	case ControlMini:
+		return ControlHeightMini
+	case ControlCompact:
+		return ControlHeightCompact
+	case ControlSmall:
+		return ControlHeightSmall
+	case ControlLarge:
+		return ControlHeightLarge
+	default:
+		return ControlHeightMedium
+	}
+}
+
+// IconSize returns the associated glyph size in DIPs, defaulting to ControlMedium.
+func (s ControlSize) IconSize() float32 {
+	switch s {
+	case ControlMini, ControlCompact:
+		return IconMicro
+	case ControlSmall:
+		return IconSmall
+	case ControlLarge:
+		return IconLarge
+	default:
+		return IconDefault
+	}
+}
+
 // Control height ladder shared by buttons, inputs, and toolbar items so
 // single-row controls align cleanly at every density. Note that framed
 // containers such as segmented groups add outer track padding around inner

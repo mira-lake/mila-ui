@@ -102,7 +102,7 @@ func resolvePanelLayout(winW, winH, edgeMarginX, edgeMarginY, panelW, estH float
 	var desiredTop float32
 
 	switch placement {
-	case PlacementRight:
+	case PlacementEnd:
 		rightX := anchor.X + anchor.W + panelAnchorGap
 		leftX := anchor.X - panelAnchorGap - panelW
 		fitsRight, fitsLeft := rightX+panelW <= winW-edgeMarginX, leftX >= edgeMarginX

@@ -34,6 +34,9 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 			height, insetStart, insetEnd, gap, iconSize := button.Medium.Height()-2, float32(12), float32(12), float32(6), float32(16)
 			if o.Variant == SelectMinimal {
 				height, insetStart, insetEnd, gap, iconSize = 24, 8, 6, 6, 14
+				if o.FlushLeading {
+					insetStart = 0
+				}
 				sel.Trigger.FontSize(theme.TokensOf(c).Typography.Label)
 			}
 			sel.Trigger.MinWidth(0).Grow(1).Height(height).Padding(0).PaddingStart(insetStart).PaddingEnd(insetEnd).Gap(gap).Label(o.Label).Value(label).Tooltip(label).

@@ -159,7 +159,7 @@ func renderPopupSearchHeader(c *ui.Context, st *popupSearchState, query *string,
 	searchRow.Children(func() {
 		// The popup owns Escape dismissal; the separate clear action keeps editor focus.
 		searchInput = input.Input(c.Key(st.key), query, input.Options{
-			Size: button.Small, Appearance: input.InputBorderless,
+			Size: button.Small, Appearance: input.Borderless,
 			Icon: icons.Search(), Label: placeholder, Placeholder: placeholder,
 		}).Bind(st.input).AutoFocus().FontSize(tok.Typography.Label)
 		if *query != "" {

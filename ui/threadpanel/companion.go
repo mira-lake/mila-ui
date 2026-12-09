@@ -53,7 +53,7 @@ type CompanionCard struct {
 	Title         string
 	Icon          *ui.SVG
 	DefaultHidden bool
-	Render        func(*ui.Context)
+	Render        func()
 }
 
 // CompanionPrefs stores persistent companion-pane preferences across sessions.
@@ -536,13 +536,13 @@ func ResolveCompanionMetrics(availW float32, prefs *CompanionPrefs, o CompanionO
 // Retain one CompanionState per mounted session and window; CompanionPane
 // panics if state is nil. It performs no I/O and starts no goroutines.
 func CompanionPane(c *ui.Context, state *CompanionState, o CompanionOptions) ui.Element {
+	if state == nil {
+		panic("threadpanel: CompanionPane requires a non-nil *CompanionState")
+	}
 	return renderCompanionPane(c, state, o, false)
 }
 
 func renderCompanionPane(c *ui.Context, state *CompanionState, o CompanionOptions, preNormalized bool) ui.Element {
-	if state == nil {
-		panic("threadpanel: a retained CompanionState is required")
-	}
 	prefs := o.Prefs
 	if prefs == nil {
 		prefs = &state.fallbackPrefs
@@ -866,7 +866,7 @@ func renderCompanionCards(
 		ui.Box(c.Key(threadPanelSafeKey("companion-card-", card.ID))).
 			FillWidth().MinWidth(0).
 			Children(func() {
-				cardFn(c)
+				cardFn()
 			})
 	}
 }

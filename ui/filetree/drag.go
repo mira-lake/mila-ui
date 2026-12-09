@@ -36,7 +36,7 @@ func (d *rowDragSource) current() bool {
 
 func (v *treeView) configureDrag() {
 	m := v.m
-	if !m.available || (!v.o.AllowExternalDrag && (v.o.Action == nil || v.o.ReadOnly)) {
+	if !m.available || (!v.o.AllowExternalDrag && (v.o.OnAction == nil || v.o.ReadOnly)) {
 		m.drag = nil
 		m.Outline.List.DragRows = nil
 		return
@@ -153,7 +153,7 @@ func (v *treeView) dropTarget(c *ui.Context, content ui.Element, key Item) ui.Co
 						return
 					}
 					m.clearHover()
-					if !live.o.ReadOnly && live.o.Action != nil && live.movableItems(drag, key) != nil {
+					if !live.o.ReadOnly && live.o.OnAction != nil && live.movableItems(drag, key) != nil {
 						m.Outline.Open.Add(key)
 					}
 				})
@@ -170,12 +170,12 @@ func (v *treeView) dropTarget(c *ui.Context, content ui.Element, key Item) ui.Co
 	}
 	if drag, dropped := ui.Drop[filedrag.Payload](content); dropped {
 		v.queueInput(func(live *treeView) {
-			if live.o.Action == nil || live.o.ReadOnly {
+			if live.o.OnAction == nil || live.o.ReadOnly {
 				return
 			}
 			if items := live.movableItems(drag, key); items != nil {
 				if q, ok := live.s.Request(FileTreeMove, key, items, ""); ok {
-					live.o.Action(q)
+					live.o.OnAction(q)
 				}
 			}
 		})

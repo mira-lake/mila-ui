@@ -23,9 +23,9 @@ func TestTrailingSlotUsesOriginalCompactItemAndIndependentAction(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		filetree.FileTree(c, &s, filetree.Options{
 			Label: "Changes", HideHeader: true, FitContent: true, Compact: true,
-			Activate:      func(filetree.Item, bool) { activations++ },
+			OnActivate:    func(filetree.Item, bool) { activations++ },
 			TrailingWidth: 68,
-			Trailing: func(c *ui.Context, item filetree.Item) {
+			Trailing: func(item filetree.Item) {
 				ui.Button(c, "Stats").Label("Stats "+item.ID).Size(68, 24).OnClick(func() { action = item })
 			},
 		})
@@ -89,12 +89,12 @@ func TestTrailingEnterDoesNotOpenAnotherSelectedFile(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		filetree.FileTree(c, &s, filetree.Options{
 			HideHeader: true, FitContent: true,
-			Activate: func(item filetree.Item, permanent bool) {
+			OnActivate: func(item filetree.Item, permanent bool) {
 				if permanent {
 					opened = append(opened, item.ID)
 				}
 			},
-			Trailing: func(c *ui.Context, item filetree.Item) {
+			Trailing: func(item filetree.Item) {
 				ui.Button(c, "Action "+item.ID).OnClick(func() {})
 			},
 		})
@@ -115,8 +115,8 @@ func TestTrailingFocusDoesNotRenameAnotherSelectedFile(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		filetree.FileTree(c, &s, filetree.Options{
 			HideHeader: true, FitContent: true,
-			Action: func(filetree.FileTreeActionRequest) {},
-			Trailing: func(c *ui.Context, item filetree.Item) {
+			OnAction: func(filetree.FileTreeActionRequest) {},
+			Trailing: func(item filetree.Item) {
 				ui.Button(c, "Action "+item.ID).OnClick(func() {})
 			},
 		})

@@ -377,7 +377,7 @@ func checkCompactTooltipPlacementAndActiveFill(t *testing.T, mode theme.Appearan
 				meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{
 					Read:      func(r meter.ContextRead) { reads = append(reads, r) },
 					Compact:   true,
-					Placement: surface.PopoverAboveEnd,
+					Placement: surface.PlacementAboveEnd,
 				})
 			})
 			rowBounds = row.Bounds()
@@ -465,11 +465,11 @@ func checkCompactTooltipPlacementAndActiveFill(t *testing.T, mode theme.Appearan
 func TestContextCapacityInspectionKeepsPopoverGeometry(t *testing.T) {
 	for _, tc := range []struct {
 		name, locale, trigger, label, track, caption, action string
-		placement                                            surface.PopoverPlacement
+		placement                                            surface.Placement
 		width                                                int
 	}{
-		{"below", "zh-Hans", "上下文容量 46.4%", "上下文", "上下文 · 46.4% · 464 / 1000", "工具定义 · ≈100 · 10.0%", "压缩上下文", surface.PopoverBelowStart, 390},
-		{"above", "en", "Context capacity 46.4%", "Context", "Context · 46.4% · 464 / 1000", "Tools · ≈100 · 10.0%", "Compact context", surface.PopoverAboveEnd, 270},
+		{"below", "zh-Hans", "上下文容量 46.4%", "上下文", "上下文 · 46.4% · 464 / 1000", "工具定义 · ≈100 · 10.0%", "压缩上下文", surface.PlacementBelowStart, 390},
+		{"above", "en", "Context capacity 46.4%", "Context", "Context · 46.4% · 464 / 1000", "Tools · ≈100 · 10.0%", "Compact context", surface.PlacementAboveEnd, 270},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := contextTestSnapshot()
@@ -482,12 +482,12 @@ func TestContextCapacityInspectionKeepsPopoverGeometry(t *testing.T) {
 			s := meter.NewContextCapacityState(v)
 			tt := ui.NewTester(func(c *ui.Context) {
 				column := ui.Column(c).Fill().Padding(12)
-				if tc.placement == surface.PopoverAboveEnd {
+				if tc.placement == surface.PlacementAboveEnd {
 					column.Justify(ui.End)
 				}
 				column.Children(func() {
 					meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{
-						Compact: tc.placement == surface.PopoverAboveEnd, Placement: tc.placement, OnCompact: func() {},
+						Compact: tc.placement == surface.PlacementAboveEnd, Placement: tc.placement, OnCompact: func() {},
 					})
 				})
 			}, tc.width, 430)

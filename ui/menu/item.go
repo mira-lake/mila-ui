@@ -3,6 +3,7 @@ package menu
 import (
 	"math"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -18,7 +19,7 @@ const (
 
 // menuEntryContent owns the same visible columns for dropdown and object menus.
 // legacyIcon preserves existing ObjectAction icon callbacks without retaining UI.
-func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32, searchCategory string, trailingMode TrailingIconMode, tok *theme.Tokens) {
+func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(), submenu, leadingSlot bool, prefixWidth float32, searchCategory string, trailingMode TrailingIconMode, tok *theme.Tokens, reduceMotion bool) {
 	disabled := item.IsDisabled()
 	selected := !disabled && e.Checked == nil && e.Selected != nil && *e.Selected
 	fill, cutout := styleMenuItem(c, item, *tok, selected)
@@ -132,7 +133,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 			ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).Center().TextColor(iconColor).AccessHidden(true).Children(func() {
 				switch {
 				case e.Checked != nil && e.Control == MenuControlCheckbox:
-					renderMenuInlineCheckbox(c, item, *tok, *e.Checked, disabled)
+					renderMenuInlineCheckbox(c, item, *tok, *e.Checked, disabled, reduceMotion)
 				case e.Checked != nil && e.Control == MenuControlDefault && *e.Checked:
 					menuGlyph(c, icons.Check(), theme.IconDefault, checkInk, highlighted)
 				case e.Checked != nil && e.Control == MenuControlDefault && e.Avatar == nil && e.Icon == nil:
@@ -140,7 +141,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 				case e.Icon != nil:
 					menuGlyph(c, e.Icon, theme.IconDefault, iconColor, highlighted)
 				case legacyIcon != nil:
-					legacyIcon(c)
+					legacyIcon()
 				}
 			})
 		}
@@ -236,7 +237,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(*
 			ui.Text(c, e.Shortcut.Hint).FontSize(tok.Typography.Caption).TextColor(secondary).Shrink(0).SingleLine().AccessHidden(true)
 		}
 		if e.Checked != nil && e.Control == MenuControlSwitch {
-			renderMenuInlineSwitch(c, item, *tok, cutout, *e.Checked, disabled)
+			renderMenuInlineSwitch(c, item, *tok, cutout, *e.Checked, disabled, reduceMotion)
 		} else if e.Checked != nil && e.Control == MenuControlVisibility {
 			renderMenuVisibilityIcon(c, *tok, *e.Checked, e.Active, highlighted, disabled, supportingInk)
 		} else if (e.Selected != nil && e.Checked == nil) || (e.Avatar != nil && e.Checked != nil) {
@@ -292,11 +293,41 @@ func menuBadgeWidth(c *ui.Context, o *badge.Options) float32 {
 		return 0
 	}
 	text := badge.BadgeDisplayText(*o)
-	if text == "" {
-		return 10
+	if o.Dot || (text == "" && o.Icon == nil) {
+		return 7
 	}
-	w, _ := c.MeasureText(0, ui.Span{Text: text, Font: c.Theme().Font, Size: 10, Weight: 600})
-	return max(float32(15), float32(math.Ceil(float64(w)))+8)
+	const (
+		pillH    float32 = 15
+		iconSize float32 = 9
+		iconGap  float32 = 2
+	)
+	hasIcon := o.Icon != nil
+	iconOnly := hasIcon && text == ""
+	padX := float32(4)
+	if iconOnly || (!hasIcon && utf8.RuneCountInString(text) <= 1) {
+		padX = 0
+	}
+	borderPad := float32(0)
+	if o.Subtle {
+		borderPad = 2 * theme.BorderWidthBase
+	}
+	var contentW float32
+	if text != "" {
+		tok := theme.TokensOf(c)
+		fontSize := max(float32(9), tok.Typography.Micro-1)
+		span := ui.Span{Text: text, Font: c.Theme().Font, Size: fontSize, Weight: 600}
+		if o.Text == "" && (o.Count > 0 || (o.Count == 0 && o.ShowZero)) {
+			span.Features = "tnum"
+		}
+		w, _ := c.MeasureText(0, span)
+		contentW = float32(math.Ceil(float64(w)))
+		if hasIcon {
+			contentW += iconSize + iconGap
+		}
+	} else if hasIcon {
+		contentW = iconSize
+	}
+	return max(pillH, contentW+2*padX+borderPad)
 }
 
 func menuCategoryBadgeWidth(c *ui.Context, category string) float32 {

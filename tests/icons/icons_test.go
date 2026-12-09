@@ -26,6 +26,9 @@ func TestAllIconsParseAndCache(t *testing.T) {
 	if icons.Search() == nil || icons.Plus() == nil || icons.SlidersHorizontal() == nil {
 		t.Fatal("nil typed icon accessor")
 	}
+	if icons.Ultrafast() == nil || icons.StarFilled() == nil || icons.Checkout() == nil {
+		t.Fatal("nil custom typed icon accessor")
+	}
 	if icons.ActivitySquare() != icons.SquareActivity() {
 		t.Fatal("expected alias ActivitySquare to return the same *ui.SVG as SquareActivity")
 	}

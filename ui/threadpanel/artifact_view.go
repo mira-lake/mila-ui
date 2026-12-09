@@ -46,7 +46,7 @@ type ArtifactViewOptions struct {
 // dispatching Markdown docs, code/data blocks, or summary cards.
 func ArtifactView(c *ui.Context, state *ArtifactViewState, artifact *Artifact, o ArtifactViewOptions) ui.Element {
 	if state == nil {
-		panic("threadpanel: a retained ArtifactViewState is required")
+		panic("threadpanel: ArtifactView requires a non-nil *ArtifactViewState")
 	}
 	tok := theme.TokensOf(c)
 	reduced := motion.Reduced(c, o.ReduceMotion)

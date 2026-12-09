@@ -79,6 +79,9 @@ type ActionTokens struct {
 	Primary                ui.Color
 	PrimaryHover           ui.Color
 	PrimaryPressed         ui.Color
+	PrimaryBorder          ui.Color
+	PrimaryBorderHover     ui.Color
+	PrimaryBorderPressed   ui.Color
 	OnPrimary              ui.Color
 	InlineText             ui.Color
 	InlineHover            ui.Color

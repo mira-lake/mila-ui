@@ -79,7 +79,7 @@ func (v *panelView) reader(c *ui.Context, root, list ui.Element, previewHeight f
 		ui.Column(c.Key("content")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Padding(readerPadding).Children(func() {
 			var reader ui.Element
 			if ok && o.Preview != nil {
-				reader = o.Preview(c, Preview{r, s.serial, !narrow || s.preview, max(40, previewHeight)})
+				reader = o.Preview(Preview{r, s.serial, !narrow || s.preview, max(40, previewHeight)})
 			}
 			if s.focusReader && (!narrow || s.preview) {
 				if !reader.Valid() {

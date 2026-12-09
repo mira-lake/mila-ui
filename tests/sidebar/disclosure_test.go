@@ -37,7 +37,7 @@ func TestSidebarDisabledRowActionDoesNotTrapTab(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		sidebar.Sidebar(c, []sidebar.SidebarNode{{ID: "item", Label: "Item"}}, sidebar.Options{
 			Label: "Navigation", SelectedID: "item",
-			Trailing: func(c *ui.Context, _ string, row ui.Element) {
+			Trailing: func(_ string, row ui.Element) {
 				sidebar.StyleRowAction(row, ui.Button(c, "Unavailable action").Disabled(true), false)
 			},
 		}).Width(260).Height(240)
@@ -57,7 +57,7 @@ func TestSidebarTabRevealsActionAfterPointerLeavesFocusedRow(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		sidebar.Sidebar(c, []sidebar.SidebarNode{{ID: "item", Label: "Item"}}, sidebar.Options{
 			Label: "Navigation", SelectedID: "item",
-			Trailing: func(c *ui.Context, _ string, row ui.Element) {
+			Trailing: func(_ string, row ui.Element) {
 				action := sidebar.StyleRowAction(row, ui.Button(c, "Item action"), false)
 				actionFocused = action.Focused()
 			},

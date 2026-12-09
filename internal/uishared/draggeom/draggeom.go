@@ -33,6 +33,22 @@ func Nearest[S any](slots []S, from int, position float32, reversed bool, axis f
 	return index, distance
 }
 
+// ClampVelocity limits v to [-maxAbs, maxAbs]. It returns zero for NaN input
+// or a nonpositive or NaN bound. Infinite velocities clamp to finite bounds;
+// an infinite positive bound leaves v unchanged.
+func ClampVelocity(v, maxAbs float32) float32 {
+	if math.IsNaN(float64(v)) || math.IsNaN(float64(maxAbs)) || maxAbs <= 0 {
+		return 0
+	}
+	if v > maxAbs {
+		return maxAbs
+	}
+	if v < -maxAbs {
+		return -maxAbs
+	}
+	return v
+}
+
 // NeighborShift returns the displacement of a slot crossed by a move.
 // step is the moving extent plus gap in the direction of increasing indices.
 func NeighborShift(i, from, to int, step float32) float32 {

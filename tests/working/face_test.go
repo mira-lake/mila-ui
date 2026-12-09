@@ -18,7 +18,7 @@ func TestWorkingFaceTransitionRetainsGeometryAndDetails(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		var handle ui.Handle
 		ref := working.MetricsRef{Round: "1", Window: "face"}
-		o := working.WorkingBarOptions{Visible: true, Status: "Working", AnimateActivity: true, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "42", Known: true}}}}}
+		o := working.BarOptions{Visible: true, Status: "Working", AnimateActivity: true, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "42", Known: true}}}}}
 		tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); working.WorkingBar(c, o).Bind(&handle) }, 390, 72)
 		button, ok := tt.AccessByRole(ui.RoleButton, "详情")
 		if !ok {
@@ -54,7 +54,7 @@ func TestWorkingFaceTransitionRetainsGeometryAndDetails(t *testing.T) {
 func TestWorkingStatesDistinguishFailedAndWaitingAndSoftOverflowEdges(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		renderState := func(exec working.ExecutionState, disconnected bool, status string) ([]byte, ui.Rect, [4]uint8) {
-			o := working.WorkingBarOptions{Visible: true, Execution: exec, Disconnected: disconnected, Status: status, ReduceMotion: true}
+			o := working.BarOptions{Visible: true, Execution: exec, Disconnected: disconnected, Status: status, ReduceMotion: true}
 			tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); working.WorkingBar(c, o) }, 390, 60)
 			label := status
 			if disconnected {
@@ -113,7 +113,7 @@ func TestWorkingStatesDistinguishFailedAndWaitingAndSoftOverflowEdges(t *testing
 			{ID: "speed", Label: "输出速度", Value: "≈ 42", Unit: "Token/s", Known: true},
 		},
 	}
-	o := working.WorkingBarOptions{
+	o := working.BarOptions{
 		Visible: true, Status: "Connection interrupted", Execution: working.ExecutionWorking, ReduceMotion: true,
 		MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref},
 	}
@@ -159,7 +159,7 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 
 	for _, dark := range []bool{false, true} {
 		steady := func(exec working.ExecutionState, disconnected bool) (border, dot color.RGBA) {
-			o := working.WorkingBarOptions{
+			o := working.BarOptions{
 				Visible: true, Execution: exec, Disconnected: disconnected,
 				AnimateActivity: false, ReduceMotion: true,
 			}
@@ -190,7 +190,7 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 		var fwdMidBorder, revMidBorder color.RGBA
 		var fwdMidDot, revMidDot color.RGBA
 		for _, tc := range pairs {
-			o := working.WorkingBarOptions{
+			o := working.BarOptions{
 				Visible: true, Execution: tc.fromExec, Disconnected: tc.fromDisconn,
 				AnimateActivity: false,
 			}
@@ -248,7 +248,7 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 		}
 
 		// Rapid retargeting mid-transition must stay continuous without snapping.
-		o := working.WorkingBarOptions{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: false}
+		o := working.BarOptions{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: false}
 		tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); working.WorkingBar(c, o) }, 390, 60)
 		o.Execution = working.ExecutionFailed
 		tt.Frame()
@@ -276,7 +276,7 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 
 		// Same-mode theme palette change mid-fade must also retarget continuously without snapping.
 		custom := *theme.Theme(dark)
-		oTheme := working.WorkingBarOptions{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: false}
+		oTheme := working.BarOptions{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: false}
 		ttTheme := ui.NewTester(func(c *ui.Context) {
 			tCopy := custom
 			c.SetTheme(&tCopy)
@@ -316,7 +316,7 @@ func TestWorkingMetricGroupsYieldWholeOnColdMountAndResize(t *testing.T) {
 			}
 			barWidth := float32(316)
 			status := "已完成"
-			o := working.WorkingBarOptions{
+			o := working.BarOptions{
 				Visible: true, Status: status, Execution: working.ExecutionCompleted, ReduceMotion: true,
 				MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref},
 			}
@@ -403,7 +403,7 @@ func TestWorkingNarrowHostPreservesDetailsInLTRAndRTL(t *testing.T) {
 					},
 				}
 				var scroll ui.ScrollState
-				o := working.WorkingBarOptions{
+				o := working.BarOptions{
 					Visible: true, Status: "Working on a very long status", Execution: working.ExecutionWorking,
 					AnimateActivity: true, ReduceMotion: true,
 					MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref, Scroll: &scroll},
@@ -479,7 +479,7 @@ func TestWorkingLightThemeUnitAndQualityMeetContrast(t *testing.T) {
 			{ID: "speed", Label: "速度", Value: "64", Unit: "MMMM", Quality: "MMMM", Known: true},
 		},
 	}
-	o := working.WorkingBarOptions{
+	o := working.BarOptions{
 		Visible: true, Execution: working.ExecutionCompleted, ReduceMotion: true,
 		MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref, IDs: []string{"speed"}},
 	}
@@ -513,9 +513,9 @@ func TestWorkingLightThemeUnitAndQualityMeetContrast(t *testing.T) {
 func TestWorkingGeminiActivityCenteredInSlot(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
-		working.WorkingBar(c, working.WorkingBarOptions{
+		working.WorkingBar(c, working.BarOptions{
 			Visible: true, Status: "Working", Execution: working.ExecutionWorking,
-			Activity: working.WorkingGemini, AnimateActivity: true,
+			Activity: working.ActivityGemini, AnimateActivity: true,
 		})
 	}, 240, 60)
 
@@ -580,9 +580,9 @@ func TestWorkingKimiLunarPhasesAndShading(t *testing.T) {
 			active := true
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(dark))
-				working.WorkingBar(c, working.WorkingBarOptions{
+				working.WorkingBar(c, working.BarOptions{
 					Visible: true, Status: "Working", Execution: working.ExecutionWorking,
-					Activity: working.WorkingKimi, AnimateActivity: active,
+					Activity: working.ActivityKimi, AnimateActivity: active,
 				})
 			}, 240, 60)
 
@@ -667,7 +667,7 @@ func TestWorkingVisualHierarchyAndDetailsGrouping(t *testing.T) {
 					{ID: "hit", Label: "缓存命中", Value: "85.7", Unit: "%", Known: true, Group: "质量"},
 				},
 			}
-			o := working.WorkingBarOptions{
+			o := working.BarOptions{
 				Visible: true, Status: "Working", Execution: working.ExecutionWorking,
 				AnimateActivity: true, ReduceMotion: true,
 				MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref},

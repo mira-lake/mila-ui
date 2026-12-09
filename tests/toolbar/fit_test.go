@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
@@ -161,4 +162,103 @@ func TestToolbarPinnedLabelsCompactOnlyAsNeeded(t *testing.T) {
 	tt.Frame()
 	mustAccess(t, tt, ui.RoleButton, "Undo")
 	mustAccess(t, tt, ui.RoleMenuItem, "Redo")
+}
+
+func TestToolbarFitAccountsForIconAndSubtleBadgeWidths(t *testing.T) {
+	cases := []struct {
+		name  string
+		label string
+		bo    badge.Options
+	}{
+		{
+			name:  "IconOnly",
+			label: "Verified",
+			bo:    badge.Options{Icon: icons.Check(), Tone: badge.BadgeSuccess, Label: "Verified"},
+		},
+		{
+			name:  "IconCount",
+			label: "Alerts",
+			bo:    badge.Options{Icon: icons.Bell(), Count: 12, Tone: badge.BadgeDanger},
+		},
+		{
+			name:  "IconText",
+			label: "Tier",
+			bo:    badge.Options{Icon: icons.Star(), Text: "PRO", Tone: badge.BadgeBrand},
+		},
+		{
+			name:  "SubtleText",
+			label: "Channel",
+			bo:    badge.Options{Text: "BETA", Tone: badge.BadgeAccent, Subtle: true},
+		},
+	}
+
+	measureRendered := func(t *testing.T, label string, bo badge.Options) float32 {
+		t.Helper()
+		boCopy := bo
+		groups := []toolbar.Group{{ID: "g", Items: []toolbar.Item{
+			{ID: "act", Label: label, Icon: icons.Sparkles(), ShowLabel: true, Badge: &boCopy},
+		}}}
+		tt := ui.NewTester(func(c *ui.Context) {
+			toolbar.Toolbar(c, nil, groups, toolbar.Options{Label: "Tools", Width: 500, MoreLabel: "More", ReduceMotion: true})
+		}, 560, 120)
+		return mustAccess(t, tt, ui.RoleButton, label).Bounds.W
+	}
+
+	if got, dot := measureRendered(t, "Verified", badge.Options{Icon: icons.Check(), Tone: badge.BadgeSuccess}), measureRendered(t, "Verified", badge.Options{Dot: true, Tone: badge.BadgeSuccess}); got < dot+7 {
+		t.Fatalf("pure-icon badge button width = %g, want >= dot width %g + 7", got, dot)
+	}
+	if got, plain := measureRendered(t, "Alerts", badge.Options{Icon: icons.Bell(), Count: 12, Tone: badge.BadgeDanger}), measureRendered(t, "Alerts", badge.Options{Count: 12, Tone: badge.BadgeDanger}); got < plain+10 {
+		t.Fatalf("icon+count badge button width = %g, want >= count width %g + 10", got, plain)
+	}
+	if got, plain := measureRendered(t, "Tier", badge.Options{Icon: icons.Star(), Text: "PRO", Tone: badge.BadgeBrand}), measureRendered(t, "Tier", badge.Options{Text: "PRO", Tone: badge.BadgeBrand}); got < plain+10 {
+		t.Fatalf("icon+text badge button width = %g, want >= text width %g + 10", got, plain)
+	}
+	if got, solid := measureRendered(t, "Channel", badge.Options{Text: "BETA", Tone: badge.BadgeAccent, Subtle: true}), measureRendered(t, "Channel", badge.Options{Text: "BETA", Tone: badge.BadgeAccent}); got < solid+1.5 {
+		t.Fatalf("subtle+text badge button width = %g, want >= solid width %g + 1.5", got, solid)
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bo := tc.bo
+			groups := []toolbar.Group{{ID: "g", Items: []toolbar.Item{
+				{ID: "act", Label: tc.label, Icon: icons.Sparkles(), ShowLabel: true, Badge: &bo},
+			}}}
+			width := float32(500)
+			tt := ui.NewTester(func(c *ui.Context) {
+				toolbar.Toolbar(c, nil, groups, toolbar.Options{Label: "Tools", Width: width, MoreLabel: "More", ReduceMotion: true})
+			}, 560, 180)
+
+			btn := mustAccess(t, tt, ui.RoleButton, tc.label)
+			renderedW := btn.Bounds.W
+
+			// At exact rendered width, the item stays inline without overflowing or squeezing badge text.
+			width = renderedW
+			tt.Frame()
+			inlineBtn := mustAccess(t, tt, ui.RoleButton, tc.label)
+			if inlineBtn.Bounds.X+inlineBtn.Bounds.W > width+0.5 {
+				t.Fatalf("inline button %+v overflowed toolbar width %g", inlineBtn.Bounds, width)
+			}
+			if _, more := tt.AccessByRole(ui.RoleMenuButton, "More"); more {
+				t.Fatalf("unexpected More trigger at exact fitted width %g", width)
+			}
+			if disp := badge.BadgeDisplayText(bo); disp != "" {
+				bdgRect, ok := tt.Find(disp)
+				if !ok {
+					t.Fatalf("missing inline badge text %q", disp)
+				}
+				if bdgRect.X < inlineBtn.Bounds.X || bdgRect.X+bdgRect.W > inlineBtn.Bounds.X+inlineBtn.Bounds.W+0.5 {
+					t.Fatalf("badge %q (%+v) overflowed button (%+v)", disp, bdgRect, inlineBtn.Bounds)
+				}
+			}
+
+			// Tightening the budget by 2 DIP must fold the item into More rather than overflowing.
+			width = renderedW - 2
+			tt.Frame()
+			if _, stillInline := tt.AccessByRole(ui.RoleButton, tc.label); stillInline {
+				t.Fatalf("item stayed inline and overflowed tight width %g (rendered %g)", width, renderedW)
+			}
+			mustClick(t, tt, "More")
+			mustAccess(t, tt, ui.RoleMenuItem, tc.label)
+		})
+	}
 }

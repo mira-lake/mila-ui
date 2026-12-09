@@ -139,7 +139,7 @@ type FileDocument struct {
 	Loading bool
 	// RenderPreview optionally renders a host-owned preview inside the viewer body
 	// when preview mode is active for FileKindHTML.
-	RenderPreview func(*ui.Context)
+	RenderPreview func()
 }
 
 // FilesData supplies the immutable directory tree snapshot and active file

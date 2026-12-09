@@ -15,7 +15,7 @@ import (
 func TestRadioCardsNativeSelectionIdentityAndDisabled(t *testing.T) {
 	selected := "b"
 	changes := []string{}
-	options := []radiocard.RadioCardOption{
+	options := []radiocard.Option{
 		{ID: "a", Label: "First", Description: "Long description", Icon: icons.Sun()},
 		{ID: "b", Label: "Second", Meta: "Recommended"},
 		{ID: "c", Label: "Blocked", DisabledReason: "Not available here"},
@@ -27,7 +27,7 @@ func TestRadioCardsNativeSelectionIdentityAndDisabled(t *testing.T) {
 		ui.Column(c).Fill().Padding(16).Gap(12).Children(func() {
 			ui.Button(c, "Before")
 			c.Key("cards")
-			radiocard.RadioCards(c, &selected, options, radiocard.RadioCardsOptions{Label: "Plan", Disabled: disabled, OnChange: func(id string) { changes = append(changes, id) }})
+			radiocard.RadioCards(c, &selected, options, radiocard.Options{Label: "Plan", Disabled: disabled, OnChange: func(id string) { changes = append(changes, id) }})
 			ui.Button(c, "After")
 		})
 	}, 720, 700)
@@ -113,16 +113,16 @@ func TestRadioCardsNativeSelectionIdentityAndDisabled(t *testing.T) {
 func TestRadioCardsParentWidthLongContentAndSemantics(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, width := range []int{210, 390, 780} {
-			for _, layout := range []radiocard.RadioCardsLayout{radiocard.RadioCardsGrid, radiocard.RadioCardsList} {
+			for _, layout := range []radiocard.Layout{radiocard.Grid, radiocard.List} {
 				t.Run(fmt.Sprint(dark, width, layout), func(t *testing.T) {
 					selected := "a"
 					tt := ui.NewTester(func(c *ui.Context) {
 						c.SetTheme(theme.Theme(dark))
 						ui.Column(c).Width(float32(width)).Padding(12).Children(func() {
-							radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{
+							radiocard.RadioCards(c, &selected, []radiocard.Option{
 								{ID: "a", Label: "非常长的中文选项名称需要自然换行", Description: "这是足够长的说明，用来检查实际父容器宽度与文字换行。", Meta: "附加说明可以换行"},
 								{ID: "b", Label: "Other", DisabledReason: "当前区域不可用"},
-							}, radiocard.RadioCardsOptions{Label: "Sizing", Layout: layout})
+							}, radiocard.Options{Label: "Sizing", Layout: layout})
 						})
 					}, 1000, 900)
 					first, ok := tt.AccessByRole(ui.RoleRadio, "非常长的中文选项名称需要自然换行")
@@ -208,10 +208,10 @@ func TestRadioCardsRejectsNonFiniteGeometryOptions(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(false))
 			ui.Column(c).Width(420).Padding(16).Children(func() {
-				radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{
+				radiocard.RadioCards(c, &selected, []radiocard.Option{
 					{ID: "a", Label: "Alpha", Description: "First description line"},
 					{ID: "b", Label: "Beta", Description: "Second description line"},
-				}, radiocard.RadioCardsOptions{
+				}, radiocard.Options{
 					Label:           "Choices",
 					MinCardWidth:    minWidth,
 					DescriptionSize: descSize,
@@ -256,7 +256,7 @@ func TestRadioCardsRejectsNonFiniteGeometryOptions(t *testing.T) {
 func TestQueuedReleaseAfterGroupDisabled(t *testing.T) {
 	selected, disabled, changes := "a", false, 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, radiocard.RadioCardsOptions{Disabled: disabled, OnChange: func(string) { changes++ }})
+		radiocard.RadioCards(c, &selected, []radiocard.Option{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, radiocard.Options{Disabled: disabled, OnChange: func(string) { changes++ }})
 	}, 500, 200)
 	beta, ok := tt.AccessByRole(ui.RoleRadio, "Beta")
 	if !ok {
@@ -276,7 +276,7 @@ func TestQueuedReleaseAfterAncestorDisabled(t *testing.T) {
 	selected, disabled, changes := "a", false, 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Disabled(disabled).Children(func() {
-			radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, radiocard.RadioCardsOptions{OnChange: func(string) { changes++ }})
+			radiocard.RadioCards(c, &selected, []radiocard.Option{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, radiocard.Options{OnChange: func(string) { changes++ }})
 		})
 	}, 500, 200)
 	beta, ok := tt.AccessByRole(ui.RoleRadio, "Beta")
@@ -294,7 +294,7 @@ func TestQueuedReleaseAfterAncestorDisabled(t *testing.T) {
 }
 
 func TestRadioCardsCompactMode(t *testing.T) {
-	options := []radiocard.RadioCardOption{
+	options := []radiocard.Option{
 		{ID: "moon", Label: "Moon"},
 		{ID: "slate", Label: "Paper Slate"},
 		{ID: "mist", Label: "Mist Slate"},
@@ -306,12 +306,12 @@ func TestRadioCardsCompactMode(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(false))
 			c.Key("preset-cards")
-			radiocard.RadioCards(c, &selected, options, radiocard.RadioCardsOptions{
+			radiocard.RadioCards(c, &selected, options, radiocard.Options{
 				Label:        "Theme preset",
 				Compact:      compact,
 				MinCardWidth: 140,
 				ReduceMotion: true,
-				Preview: func(c *ui.Context, _ string) {
+				Preview: func(_ string) {
 					ui.Box(c).FillWidth().Height(40)
 				},
 				OnChange: func(id string) { changes = append(changes, id) },

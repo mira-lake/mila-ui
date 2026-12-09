@@ -445,6 +445,7 @@ var allNames = []string{
 	"check",
 	"check-check",
 	"check-line",
+	"checkout",
 	"chef-hat",
 	"cherry",
 	"chess-bishop",
@@ -1819,6 +1820,7 @@ var allNames = []string{
 	"stamp",
 	"star",
 	"star-check",
+	"star-filled",
 	"star-half",
 	"star-minus",
 	"star-off",
@@ -1968,6 +1970,7 @@ var allNames = []string{
 	"tv-minimal-play",
 	"type",
 	"type-outline",
+	"ultrafast",
 	"umbrella",
 	"umbrella-off",
 	"underline",
@@ -3458,6 +3461,9 @@ func CheckCheck() *ui.SVG { return mustLoad("check-check") }
 
 // CheckLine returns the shared "check-line" glyph. Treat it as read-only.
 func CheckLine() *ui.SVG { return mustLoad("check-line") }
+
+// Checkout returns the shared "checkout" glyph (checkout and version-control navigation). Treat it as read-only.
+func Checkout() *ui.SVG { return mustLoad("checkout") }
 
 // ChefHat returns the shared "chef-hat" glyph. Treat it as read-only.
 func ChefHat() *ui.SVG { return mustLoad("chef-hat") }
@@ -7583,6 +7589,9 @@ func Star() *ui.SVG { return mustLoad("star") }
 // StarCheck returns the shared "star-check" glyph. Treat it as read-only.
 func StarCheck() *ui.SVG { return mustLoad("star-check") }
 
+// StarFilled returns the shared "star-filled" glyph (filled favorite and emphasis state). Treat it as read-only.
+func StarFilled() *ui.SVG { return mustLoad("star-filled") }
+
 // StarHalf returns the shared "star-half" glyph. Treat it as read-only.
 func StarHalf() *ui.SVG { return mustLoad("star-half") }
 
@@ -8033,6 +8042,9 @@ func Type() *ui.SVG { return mustLoad("type") }
 
 // TypeOutline returns the shared "type-outline" glyph. Treat it as read-only.
 func TypeOutline() *ui.SVG { return mustLoad("type-outline") }
+
+// Ultrafast returns the shared "ultrafast" glyph (ultrafast execution tier). Treat it as read-only.
+func Ultrafast() *ui.SVG { return mustLoad("ultrafast") }
 
 // Umbrella returns the shared "umbrella" glyph. Treat it as read-only.
 func Umbrella() *ui.SVG { return mustLoad("umbrella") }

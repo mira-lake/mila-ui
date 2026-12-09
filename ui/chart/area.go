@@ -52,6 +52,9 @@ type AreaChartOptions struct {
 // in any visible component breaks the whole stack at that point, rather than
 // silently treating an unknown component as zero.
 func AreaChart(c *ui.Context, s *AreaChartState, o AreaChartOptions) ui.Element {
+	if s == nil {
+		panic("chart: AreaChart requires a non-nil *AreaChartState")
+	}
 	if o.Mode == AreaNormalized {
 		o.Range = nil
 	}

@@ -96,13 +96,16 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 			font, chipHeight := tok.Typography.Body, float32(28)
 			if o.Variant == SelectMinimal {
 				height, insetStart, insetEnd, gap, iconSize = 24, 8, 6, 6, 14
+				if o.FlushLeading {
+					insetStart = 0
+				}
 				font, chipHeight = tok.Typography.Label, 24
 			}
 			if removable && multiple != nil {
 				vertical := float32(4)
 				if o.Variant == SelectMinimal {
 					vertical = 0
-					if len(ids) > 0 {
+					if len(ids) > 0 && !o.FlushLeading {
 						insetStart = 4
 					}
 				}

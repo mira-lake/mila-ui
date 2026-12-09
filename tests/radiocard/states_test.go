@@ -15,9 +15,9 @@ func TestRadioCardsOptionDisabledBeforeRelease(t *testing.T) {
 	selected := "a"
 	var changes []string
 	accept := false
-	options := []radiocard.RadioCardOption{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
+	options := []radiocard.Option{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
 	tt := ui.NewTester(func(c *ui.Context) {
-		radiocard.RadioCards(c, &selected, options, radiocard.RadioCardsOptions{
+		radiocard.RadioCards(c, &selected, options, radiocard.Options{
 			Label: "Plan",
 			OnChange: func(id string) {
 				if selected != id {
@@ -73,9 +73,9 @@ func TestDisabledSelectionKeepsItsMarkWithoutAnActiveAccent(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(a.Theme)
 				ui.Column(c).Fill().Padding(16).Children(func() {
-					radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{
+					radiocard.RadioCards(c, &selected, []radiocard.Option{
 						{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"},
-					}, radiocard.RadioCardsOptions{Label: "Plan", Disabled: disabled, ReduceMotion: true})
+					}, radiocard.Options{Label: "Plan", Disabled: disabled, ReduceMotion: true})
 				})
 			}, 460, 150)
 			r := radioMotionBounds(t, tt, "Alpha")
@@ -126,10 +126,10 @@ func TestRadioCardDisabledTitleOutranksSupportAndMeta(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				theme.Adopt(c, app)
 				ui.Column(c).Fill().Padding(16).Children(func() {
-					radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{
+					radiocard.RadioCards(c, &selected, []radiocard.Option{
 						{ID: "a", Label: "Desktop plan", Description: "Immediate notifications", Meta: "Included"},
 						{ID: "b", Label: "Mobile push", Description: "Deliver reminders away", Meta: "Locked", DisabledReason: "Bind mobile device"},
-					}, radiocard.RadioCardsOptions{Layout: radiocard.RadioCardsList, ReduceMotion: true})
+					}, radiocard.Options{Layout: radiocard.List, ReduceMotion: true})
 				})
 			}, 560, 260)
 			enabledCard := radioMotionBounds(t, tt, "Desktop plan")
@@ -176,10 +176,10 @@ func TestRadioCardHoverStaysQuieterThanSelected(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				theme.Adopt(c, app)
 				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
-					radiocard.RadioCards(c, &selected, []radiocard.RadioCardOption{
+					radiocard.RadioCards(c, &selected, []radiocard.Option{
 						{ID: "a", Label: "Alpha"},
 						{ID: "b", Label: "Beta"},
-					}, radiocard.RadioCardsOptions{Label: "Plan", ReduceMotion: true})
+					}, radiocard.Options{Label: "Plan", ReduceMotion: true})
 				})
 			}, 460, 150)
 

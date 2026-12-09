@@ -39,9 +39,9 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 	projects, filtering := d.Filter.FilterProjects(d.Projects, d.Prefs)
 	badgeTint := d.BadgeTintEdit.PreviewTint(d.BadgeTint)
 
-	var headerFn func(*ui.Context)
+	var headerFn func()
 	if !compact {
-		headerFn = func(c *ui.Context) {
+		headerFn = func() {
 			sidebar.WorkspaceSectionBar(c, &d.Filter, d.Projects, sidebar.WorkspaceSectionBarOptions{
 				Prefs: &d.Prefs,
 				DisplayControls: sidebar.WorkspaceDisplayControls{
@@ -65,9 +65,9 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 			})
 		}
 	}
-	var footerFn func(*ui.Context)
+	var footerFn func()
 	if !compact && filtering && len(projects) == 0 {
-		footerFn = func(c *ui.Context) {
+		footerFn = func() {
 			sidebar.WorkspaceEmptyFilterFooter(c, &d.Filter, sidebar.WorkspaceEmptyFilterOptions{
 				Prefs:        &d.Prefs,
 				ReduceMotion: d.Reduced,
@@ -112,7 +112,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 			d.markSessionRead(sID)
 			d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedSession"), sID)
 		},
-		OnProjectTail: func(c *ui.Context, project sidebar.WorkspaceProject, row ui.Element) {
+		OnProjectTail: func(project sidebar.WorkspaceProject, row ui.Element) {
 			if compact {
 				return
 			}
@@ -122,7 +122,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 				Label(label + " · " + project.Label).
 				OnClick(func() { d.createSessionInTarget(locale, project.ID, "") })
 		},
-		OnWorktreeTail: func(c *ui.Context, project sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
+		OnWorktreeTail: func(project sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
 			if compact {
 				return
 			}
@@ -140,7 +140,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 				Label(newLabel + " · " + wt.Branch).
 				OnClick(func() { d.createSessionInTarget(locale, project.ID, wt.ID) })
 		},
-		OnSessionTail: func(c *ui.Context, _ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
+		OnSessionTail: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
 			if compact {
 				return false
 			}
@@ -177,7 +177,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 			}
 			return active
 		},
-		OnWorktreeRow: func(c *ui.Context, proj sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
+		OnWorktreeRow: func(proj sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
 			if compact {
 				return
 			}
@@ -198,7 +198,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 			hoverOpts := sidebar.WorktreeHoverCardOptions{
 				ID:           wt.ID,
 				Scope:        &d.HoverScope,
-				Placement:    sidebar.HoverPlacementEndStart,
+				Placement:    hovercard.EndStart,
 				OpenDelay:    hovercard.SlowOpenDelay,
 				WarmDelay:    d.hoverWarmDelay(),
 				Disabled:     !hoverEnabled || menuOpen,
@@ -253,7 +253,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 				},
 			}, row)
 		},
-		OnSessionRow: func(c *ui.Context, proj sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
+		OnSessionRow: func(proj sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
 			if compact || sess.Exiting {
 				return
 			}
@@ -268,7 +268,7 @@ func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings fun
 			hoverOpts := sidebar.SessionHoverCardOptions{
 				ID:           sess.ID,
 				Scope:        &d.HoverScope,
-				Placement:    sidebar.HoverPlacementEndStart,
+				Placement:    hovercard.EndStart,
 				OpenDelay:    hovercard.SlowOpenDelay,
 				WarmDelay:    d.hoverWarmDelay(),
 				Disabled:     !hoverEnabled || menuOpen,

@@ -368,7 +368,7 @@ func (i *sessionItem) detailWithOpener(c *ui.Context, row *sessionRowState, open
 				if diffBody == "" && change.Type == "add" && change.Content != "" {
 					diffBody = "+++ " + path + "\n+" + strings.ReplaceAll(strings.TrimSuffix(change.Content, "\n"), "\n", "\n+")
 				}
-				opts.Actions = fileCodeBlockActions(openFile, toolCallFileTarget{
+				opts.Actions = fileCodeBlockActions(c, openFile, toolCallFileTarget{
 					Path:     path,
 					Language: fileLanguageForPath(path),
 					Source:   src,

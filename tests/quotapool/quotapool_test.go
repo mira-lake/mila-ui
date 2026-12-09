@@ -302,7 +302,7 @@ func TestDetailCardGroupsAndFallback(t *testing.T) {
 			Width:     320,
 			ShowClose: true,
 			OnClose:   func() {},
-			RenderFooter: func(c *ui.Context, p quotapool.Pool) {
+			RenderFooter: func(p quotapool.Pool) {
 				ui.Button(c, "Refresh "+p.Label).OnClick(func() { footerClicked = true })
 			},
 		})
@@ -1763,4 +1763,52 @@ func TestIndicatorDefaultVariantAndHidePercentOption(t *testing.T) {
 	if ttHidden.HasText("75%") {
 		t.Fatal("VariantCornerBadge with HidePercent=true should omit center percentage")
 	}
+}
+
+func TestIndicatorDisabledAccessibleAndBlocksInteraction(t *testing.T) {
+	t.Run("non-interactive-meter", func(t *testing.T) {
+		tt := ui.NewTester(func(c *ui.Context) {
+			quotapool.Indicator(c, quotapool.Pool{
+				ID: "claude", Label: "Claude", Primary: 64,
+			}, quotapool.IndicatorOptions{Size: 36, Disabled: true, ReduceMotion: true})
+		}, 120, 120)
+		tt.Frame()
+		meter, ok := tt.AccessByRole(ui.RoleMeter, "Claude")
+		if !ok {
+			t.Fatal("missing non-interactive RoleMeter node")
+		}
+		if !meter.Disabled {
+			t.Fatal("expected non-interactive RoleMeter to expose Disabled=true")
+		}
+	})
+
+	t.Run("interactive-blocks-pointer-and-keyboard", func(t *testing.T) {
+		clicks := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			quotapool.Indicator(c, quotapool.Pool{
+				ID: "codex", Label: "Codex", Primary: 52,
+			}, quotapool.IndicatorOptions{
+				Size:         36,
+				Interactive:  true,
+				Disabled:     true,
+				ReduceMotion: true,
+				OnClick:      func() { clicks++ },
+			})
+		}, 120, 120)
+		tt.Frame()
+		btn, ok := tt.AccessByRole(ui.RoleButton, "Codex")
+		if !ok {
+			t.Fatal("missing interactive RoleButton node")
+		}
+		if !btn.Disabled {
+			t.Fatal("expected interactive RoleButton to expose Disabled=true")
+		}
+		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.Key(0, ui.KeyEnter)
+		tt.Key(0, ui.KeySpace)
+		tt.Frame()
+		if clicks != 0 {
+			t.Fatalf("disabled interactive Indicator invoked OnClick %d times", clicks)
+		}
+	})
 }

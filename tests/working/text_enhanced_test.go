@@ -22,7 +22,7 @@ func TestWorkingTextTransitionRetainsCurrentStatusAndGeometry(t *testing.T) {
 		for _, width := range []int{390, 780} {
 			t.Run(fmt.Sprintf("dark=%v/width=%d", dark, width), func(t *testing.T) {
 				ref := working.MetricsRef{Round: "4", Window: "text"}
-				o := working.WorkingBarOptions{Visible: true, Status: "Working…", Execution: working.ExecutionWorking, AnimateActivity: true,
+				o := working.BarOptions{Visible: true, Status: "Working…", Execution: working.ExecutionWorking, AnimateActivity: true,
 					MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "24.8k", Known: true}}}}}
 				builds := 0
 				tt := ui.NewTester(func(c *ui.Context) {
@@ -70,8 +70,8 @@ func TestWorkingTextTransitionRetainsCurrentStatusAndGeometry(t *testing.T) {
 }
 
 func TestWorkingTextReplacementHandsOffInk(t *testing.T) {
-	transition := func(from, to string) (*ui.Tester, *working.WorkingBarOptions) {
-		o := &working.WorkingBarOptions{Visible: true, Status: from, Execution: working.ExecutionReady, AnimateActivity: true}
+	transition := func(from, to string) (*ui.Tester, *working.BarOptions) {
+		o := &working.BarOptions{Visible: true, Status: from, Execution: working.ExecutionReady, AnimateActivity: true}
 		tt := ui.NewTester(func(c *ui.Context) { working.WorkingBar(c, *o) }, 360, 60)
 		o.Status = to
 		tt.Frame()
@@ -115,7 +115,7 @@ func TestWorkingTextReplacementHandsOffInk(t *testing.T) {
 func TestWorkingTextReduceMotionAndInterruptionSettleImmediately(t *testing.T) {
 	for _, mode := range []string{"option", "preference", "inactive", "disconnected", "hidden"} {
 		t.Run(mode, func(t *testing.T) {
-			o := working.WorkingBarOptions{Visible: true, Status: "Working", Execution: working.ExecutionWorking, AnimateActivity: true}
+			o := working.BarOptions{Visible: true, Status: "Working", Execution: working.ExecutionWorking, AnimateActivity: true}
 			tt := ui.NewTester(func(c *ui.Context) { working.WorkingBar(c, o) }, 390, 80)
 			tt.Advance(33 * time.Millisecond)
 			o.Status = "Thinking"
@@ -147,9 +147,9 @@ func TestWorkingTextReduceMotionAndInterruptionSettleImmediately(t *testing.T) {
 
 func TestWorkingReadingsDoNotRestartStatusWave(t *testing.T) {
 	ref := working.MetricsRef{Round: "1", Window: "updates"}
-	o := working.WorkingBarOptions{Visible: true, Status: "正在工作…", Execution: working.ExecutionWorking, AnimateActivity: true,
+	o := working.BarOptions{Visible: true, Status: "正在工作…", Execution: working.ExecutionWorking, AnimateActivity: true,
 		MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "100", Known: true}}}}}
-	view := func(options *working.WorkingBarOptions) func(*ui.Context) {
+	view := func(options *working.BarOptions) func(*ui.Context) {
 		return func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, *options) }
 	}
 	unchanged := o
@@ -176,7 +176,7 @@ func TestWorkingReadingsDoNotRestartStatusWave(t *testing.T) {
 }
 
 func TestWorkingTextChangeAfterVisibleWaitStillTransitions(t *testing.T) {
-	o := working.WorkingBarOptions{Visible: true, Status: "Waiting", Execution: working.ExecutionWaiting, AnimateActivity: true}
+	o := working.BarOptions{Visible: true, Status: "Waiting", Execution: working.ExecutionWaiting, AnimateActivity: true}
 	tt := ui.NewTester(func(c *ui.Context) { working.WorkingBar(c, o) }, 390, 80)
 	tt.Advance(2 * time.Second)
 	o.Status, o.Execution = "Ready", working.ExecutionReady
@@ -194,7 +194,7 @@ func TestWorkingTextChangeAfterVisibleWaitStillTransitions(t *testing.T) {
 }
 
 func TestWorkingEmptyStatusDoesNotRetainOutgoingWord(t *testing.T) {
-	o := working.WorkingBarOptions{Visible: true, Status: "Working", AnimateActivity: true}
+	o := working.BarOptions{Visible: true, Status: "Working", AnimateActivity: true}
 	tt := ui.NewTester(func(c *ui.Context) { working.WorkingBar(c, o) }, 390, 80)
 	r, _ := tt.Find(o.Status)
 	tt.Advance(33 * time.Millisecond)
@@ -219,8 +219,8 @@ func TestWorkingOutgoingStatusRetainsSingleLineDisplay(t *testing.T) {
 		} {
 			for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 				t.Run(fmt.Sprintf("%s/dark=%v/direction=%s", item.name, dark, direction), func(t *testing.T) {
-					o := working.WorkingBarOptions{Visible: true, Status: item.text, Execution: working.ExecutionWaiting, AnimateActivity: true}
-					view := func(options *working.WorkingBarOptions) func(*ui.Context) {
+					o := working.BarOptions{Visible: true, Status: item.text, Execution: working.ExecutionWaiting, AnimateActivity: true}
+					view := func(options *working.BarOptions) func(*ui.Context) {
 						return func(c *ui.Context) {
 							c.SetTheme(theme.Theme(dark))
 							ui.Column(c).FillWidth().Direction(direction).Children(func() { working.WorkingBar(c, *options) })
@@ -255,7 +255,7 @@ func TestWorkingOutgoingStatusRetainsSingleLineDisplay(t *testing.T) {
 }
 
 func TestWorkingDecorativeDotsCycleAndStayQuietOnCompletion(t *testing.T) {
-	o := working.WorkingBarOptions{Visible: true, Status: "Working", Execution: working.ExecutionWorking, AnimateActivity: true, ReduceMotion: true}
+	o := working.BarOptions{Visible: true, Status: "Working", Execution: working.ExecutionWorking, AnimateActivity: true, ReduceMotion: true}
 	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, o) }, 390, 80)
 	node, ok := tt.AccessByRole(ui.RoleStatus, "Working")
 	if !ok {
@@ -360,7 +360,7 @@ func TestWorkingDecorativeDotsCycleAndStayQuietOnCompletion(t *testing.T) {
 }
 
 func TestWorkingActiveExitRetainsDecorativeDotsOnFirstFrame(t *testing.T) {
-	o := working.WorkingBarOptions{
+	o := working.BarOptions{
 		Visible: true, Status: "Working", Execution: working.ExecutionWorking, AnimateActivity: true,
 	}
 	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, o) }, 390, 80)
@@ -449,7 +449,7 @@ func TestWorkingActiveExitRetainsDecorativeDotsOnFirstFrame(t *testing.T) {
 
 func TestWorkingMixedScriptEmojiBaselineAndHorizontalClip(t *testing.T) {
 	// 1. Mixed-script/emoji label keeps decorative dots anchored near the word's baseline.
-	o := working.WorkingBarOptions{
+	o := working.BarOptions{
 		Visible: true, Status: "Cafe\u0301 \U0001f469\u200d\U0001f4bb", Execution: working.ExecutionWorking, AnimateActivity: true, ReduceMotion: true,
 	}
 	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, o) }, 390, 80)
@@ -509,7 +509,7 @@ func TestWorkingMixedScriptEmojiBaselineAndHorizontalClip(t *testing.T) {
 		Ref:     ref,
 		Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "42", Known: true}},
 	}
-	narrowOpts := working.WorkingBarOptions{
+	narrowOpts := working.BarOptions{
 		Visible: true, Status: "Cafe\u0301 \U0001f469\u200d\U0001f4bb working long", Execution: working.ExecutionWorking, AnimateActivity: true,
 		MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref, IDs: []string{}},
 	}
@@ -551,7 +551,7 @@ func TestWorkingMixedScriptEmojiBaselineAndHorizontalClip(t *testing.T) {
 
 	// 3. Strong RTL labels (Arabic, Hebrew) inside an LTR interface keep decorative dots adjacent on the left.
 	for _, rtlLabel := range []string{"\u062c\u0627\u0631\u064a \u0627\u0644\u0639\u0645\u0644", "\u05e2\u05d5\u05d1\u05d3"} {
-		rtlOpts := working.WorkingBarOptions{
+		rtlOpts := working.BarOptions{
 			Visible: true, Status: rtlLabel, Execution: working.ExecutionWorking, AnimateActivity: true, ReduceMotion: true,
 		}
 		rtlTT := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, rtlOpts) }, 390, 80)
@@ -631,7 +631,7 @@ func TestWorkingThinkingUsesCalmerCadenceThanWorking(t *testing.T) {
 		}
 		return sumY / sumW
 	}
-	render := func(o working.WorkingBarOptions) (*ui.Tester, ui.Rect) {
+	render := func(o working.BarOptions) (*ui.Tester, ui.Rect) {
 		tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, o) }, 390, 80)
 		node, ok := tt.AccessByRole(ui.RoleStatus, o.Status)
 		if !ok {
@@ -640,8 +640,8 @@ func TestWorkingThinkingUsesCalmerCadenceThanWorking(t *testing.T) {
 		return tt, node.Bounds
 	}
 
-	workTT, workR := render(working.WorkingBarOptions{Visible: true, Status: "Working", Execution: working.ExecutionWorking, AnimateActivity: true})
-	thinkTT, thinkR := render(working.WorkingBarOptions{Visible: true, Status: "Working", Execution: working.ExecutionThinking, AnimateActivity: true})
+	workTT, workR := render(working.BarOptions{Visible: true, Status: "Working", Execution: working.ExecutionWorking, AnimateActivity: true})
+	thinkTT, thinkR := render(working.BarOptions{Visible: true, Status: "Working", Execution: working.ExecutionThinking, AnimateActivity: true})
 
 	// 1. Gentler lift with identical hop speed: Working (-1.75 DIP) lifts higher
 	// than Thinking (-1.30 DIP), while both use fixed 500ms hop physics (lifting
@@ -691,11 +691,11 @@ func TestWorkingThinkingUsesCalmerCadenceThanWorking(t *testing.T) {
 	}
 
 	// 3. Legacy Codex callers passing OrbPhase=OrbThinking without ExecutionThinking keep Working cadence.
-	legacyBase, legacyBaseR := render(working.WorkingBarOptions{
-		Visible: true, Status: "Working", Activity: working.WorkingCodex, AnimateActivity: true,
+	legacyBase, legacyBaseR := render(working.BarOptions{
+		Visible: true, Status: "Working", Activity: working.ActivityCodex, AnimateActivity: true,
 	})
-	legacyOrb, legacyOrbR := render(working.WorkingBarOptions{
-		Visible: true, Status: "Working", Activity: working.WorkingCodex, OrbPhase: working.OrbThinking, AnimateActivity: true,
+	legacyOrb, legacyOrbR := render(working.BarOptions{
+		Visible: true, Status: "Working", Activity: working.ActivityCodex, OrbPhase: working.OrbThinking, AnimateActivity: true,
 	})
 	for range 12 {
 		legacyBase.Advance(33 * time.Millisecond)
@@ -728,7 +728,7 @@ func writeWorkingTextFrame(t *testing.T, img image.Image, path string) {
 func TestWorkingStatusWaveStopsJustOutsideClip(t *testing.T) {
 	// The status starts after the 9-DIP pad, 28-DIP marker and 7-DIP gap.
 	const statusX = 44
-	o := working.WorkingBarOptions{Visible: true, Execution: working.ExecutionWorking, Status: "Working", AnimateActivity: true}
+	o := working.BarOptions{Visible: true, Execution: working.ExecutionWorking, Status: "Working", AnimateActivity: true}
 	// Hide the marker on the opposite side of the clip so the status wave
 	// alone determines whether another frame is requested.
 	offset := -statusX + 2
@@ -777,7 +777,7 @@ func TestWorkingCodexDotPhaseLockedToStatusWave(t *testing.T) {
 		return total
 	}
 	render := func(exec working.ExecutionState) *ui.Tester {
-		o := working.WorkingBarOptions{Visible: true, Status: "Working", Execution: exec, Activity: working.WorkingCodex, AnimateActivity: true}
+		o := working.BarOptions{Visible: true, Status: "Working", Execution: exec, Activity: working.ActivityCodex, AnimateActivity: true}
 		return ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, o) }, 390, 60)
 	}
 

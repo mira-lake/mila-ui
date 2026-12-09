@@ -601,3 +601,60 @@ func TestRecorderPulseRestsWhenDotClipped(t *testing.T) {
 		t.Fatalf("clipped dot: recording=%t pending=%t", state.Recording(), tt.FramePending())
 	}
 }
+
+func TestRecorderDuplicateMountIsolatesHostValueAndCallback(t *testing.T) {
+	initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	bound := initial
+	var state shortcut.RecorderState
+	primaryChanges := 0
+	secondChanges := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Gap(8).Children(func() {
+			c.Key("first-mount")
+			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+				Label: "Primary", Platform: shortcut.PlatformStandard, Clearable: true, ReduceMotion: true,
+				OnChange: func(shortcut.ChangeDetail) { primaryChanges++ },
+			})
+			c.Key("second-mount")
+			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+				Label: "Duplicate", Platform: shortcut.PlatformStandard, Clearable: true, ReduceMotion: true,
+				OnChange: func(shortcut.ChangeDetail) { secondChanges++ },
+			})
+		})
+	}, 480, 240)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Locate the duplicate mount explicitly (never skip silently), confirm it is
+	// disabled, and verify clicking/pressing a chord does not mutate *Chord or OnChange.
+	dupBtn, ok := tt.AccessByRole(ui.RoleButton, "Duplicate: Control + K")
+	if !ok {
+		t.Fatal("missing duplicate recorder trigger")
+	}
+	if !dupBtn.Disabled {
+		t.Fatal("expected duplicate mount trigger to be disabled")
+	}
+	tt.ClickAt(dupBtn.Bounds.X+dupBtn.Bounds.W/2, dupBtn.Bounds.Y+dupBtn.Bounds.H/2)
+	tt.Key(ui.Ctrl, ui.KeyP)
+	tt.Frame()
+	if !bound.Equal(initial) || primaryChanges != 0 || secondChanges != 0 {
+		t.Fatalf("duplicate mount mutated host binding: bound=%v primary=%d second=%d", bound, primaryChanges, secondChanges)
+	}
+
+	// Operate the primary recorder and confirm primary commits once while duplicate
+	// still fires zero callbacks.
+	primBtn, ok := tt.AccessByRole(ui.RoleButton, "Primary: Control + K")
+	if !ok {
+		t.Fatal("missing primary recorder trigger")
+	}
+	if primBtn.Disabled {
+		t.Fatal("expected primary mount trigger to stay enabled")
+	}
+	tt.ClickAt(primBtn.Bounds.X+primBtn.Bounds.W/2, primBtn.Bounds.Y+primBtn.Bounds.H/2)
+	tt.Key(ui.Ctrl, ui.KeyP)
+	tt.Frame()
+	want := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+	if !bound.Equal(want) || primaryChanges != 1 || secondChanges != 0 {
+		t.Fatalf("primary commit after duplicate attempt: bound=%v (want %v) primary=%d second=%d", bound, want, primaryChanges, secondChanges)
+	}
+}

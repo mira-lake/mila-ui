@@ -640,12 +640,12 @@ func (s *State) renderNewSessionView(c *ui.Context, locale string, canvasBg ui.C
 		wtBaseOpts = s.syncLaunchBaselinesWithDrift(*proj, locale, hasDrift, driftSources)
 	}
 
-	var noticeFn func(*ui.Context)
+	var noticeFn func()
 	if hasProj {
-		noticeFn = s.buildLaunchNoticeSlotWithDrift(*proj, locale, reduced, hasDrift, driftSources)
+		noticeFn = s.buildLaunchNoticeSlotWithDrift(c, *proj, locale, reduced, hasDrift, driftSources)
 	} else if ns.launchError != "" {
 		errText := ns.launchError
-		noticeFn = func(c *ui.Context) {
+		noticeFn = func() {
 			c.Key("wb-launch-error-banner")
 			surface.Banner(c, surface.BannerOptions{
 				Tone:    surface.BannerDanger,
@@ -665,17 +665,17 @@ func (s *State) renderNewSessionView(c *ui.Context, locale string, canvasBg ui.C
 			ExitStyle:    backdrop.HexagonExitZoomFade,
 			MaxWidth:     threadpanel.LaunchCanvasDefaultMaxWidth,
 			ReduceMotion: reduced,
-			Header: func(c *ui.Context) {
+			Header: func() {
 				s.renderLaunchHeaderBar(c, locale, reduced)
 			},
-			Composer: func(c *ui.Context) {
+			Composer: func() {
 				s.renderLaunchComposer(c, locale, reduced)
 			},
-			Notice: func(c *ui.Context) {
+			Notice: func() {
 				s.renderLaunchContextBar(c, proj, hasProj, wtBaseOpts, locale, reduced)
 			},
 			Footer: noticeFn,
-			SessionView: func(c *ui.Context) {
+			SessionView: func() {
 				s.renderB1WorkspaceTabs(c, locale, canvasBg, reduced)
 			},
 			OnTransitionEnd: func() {
@@ -793,7 +793,7 @@ func (s *State) renderLaunchContextBar(c *ui.Context, proj *projectRecord, hasPr
 						c.Key("wb-launch-node-locked")
 						tag.Tag(c, lockedLabel, tag.Options{
 							Tone:         tag.TagNeutral,
-							Variant:      tag.TagSubtle,
+							Variant:      tag.Subtle,
 							Icon:         nodeHostIcon(lockedNode),
 							ReduceMotion: reduced,
 						}).Tooltip(lockedTip)
@@ -1010,7 +1010,7 @@ func (s *State) renderLaunchComposer(c *ui.Context, locale string, reduced bool)
 	}
 
 	applyExecution := func() {
-		execOpts := ns.exec.options(locale)
+		execOpts := ns.exec.options(c, locale)
 		quotaProvider := ns.exec.activeModel().ProviderID
 		if quotaProvider == "" {
 			quotaProvider = ns.exec.provider
@@ -1072,11 +1072,11 @@ func (s *State) providerRemaining(providerID string) (float64, bool) {
 	return 0, false
 }
 
-func (s *State) buildLaunchNoticeSlotWithDrift(proj projectRecord, locale string, reduced bool, hasDrift bool, sources []projectBaselineOption) func(*ui.Context) {
+func (s *State) buildLaunchNoticeSlotWithDrift(c *ui.Context, proj projectRecord, locale string, reduced bool, hasDrift bool, sources []projectBaselineOption) func() {
 	ns := &s.newSession
 	if ns.launchError != "" {
 		errText := ns.launchError
-		return func(c *ui.Context) {
+		return func() {
 			c.Key("wb-launch-error-banner")
 			surface.Banner(c, surface.BannerOptions{
 				Tone:    surface.BannerDanger,
@@ -1089,7 +1089,7 @@ func (s *State) buildLaunchNoticeSlotWithDrift(proj projectRecord, locale string
 		caption := wbText(locale,
 			"仓库尚无提交，首次提交后可建 Worktree",
 			"No commits yet; make an initial commit to use Worktrees")
-		return func(c *ui.Context) {
+		return func() {
 			c.Key("wb-launch-unborn-note")
 			surface.Banner(c, surface.BannerOptions{
 				Tone:       surface.BannerNeutral,
@@ -1118,7 +1118,7 @@ func (s *State) buildLaunchNoticeSlotWithDrift(proj projectRecord, locale string
 		}
 		capturedSources := sources
 		capturedAhead := aheadNodes
-		return func(c *ui.Context) {
+		return func() {
 			c.Key("wb-launch-drift-banner")
 			surface.Banner(c, surface.BannerOptions{
 				Tone:    surface.BannerWarning,
@@ -1178,7 +1178,7 @@ func (s *State) buildLaunchNoticeSlotWithDrift(proj projectRecord, locale string
 		caption := wbText(locale,
 			fmt.Sprintf("首次在 %s 启动时将自动拉取至 %s", ns.nodeID, destPath),
 			fmt.Sprintf("First launch on %s will auto-clone to %s", ns.nodeID, destPath))
-		return func(c *ui.Context) {
+		return func() {
 			c.Key("wb-launch-autoclone-note")
 			surface.Banner(c, surface.BannerOptions{
 				Tone:       surface.BannerNeutral,
@@ -1814,7 +1814,7 @@ func renderCLISessionViewport(c *ui.Context, state *cliSessionState, locale stri
 				c.Key("wb-cli-model")
 				tag.Tag(c, state.modelLabel, tag.Options{
 					Tone:         tag.TagNeutral,
-					Variant:      tag.TagSubtle,
+					Variant:      tag.Subtle,
 					ReduceMotion: reduced,
 				})
 			}
@@ -1823,7 +1823,7 @@ func renderCLISessionViewport(c *ui.Context, state *cliSessionState, locale stri
 				c.Key("wb-cli-node")
 				tag.Tag(c, state.node, tag.Options{
 					Tone:         tag.TagNeutral,
-					Variant:      tag.TagSubtle,
+					Variant:      tag.Subtle,
 					Icon:         nodeHostIcon(state.node),
 					ReduceMotion: reduced,
 				})
@@ -1832,7 +1832,7 @@ func renderCLISessionViewport(c *ui.Context, state *cliSessionState, locale stri
 				c.Key("wb-cli-branch")
 				tag.Tag(c, state.branch, tag.Options{
 					Tone:         tag.TagNeutral,
-					Variant:      tag.TagOutline,
+					Variant:      tag.Outline,
 					Icon:         icons.GitBranch(),
 					ReduceMotion: reduced,
 				})
@@ -1847,7 +1847,7 @@ func renderCLISessionViewport(c *ui.Context, state *cliSessionState, locale stri
 			c.Key("wb-cli-status")
 			tag.Tag(c, wbText(locale, "运行中", "Running"), tag.Options{
 				Tone:         tag.TagSuccess,
-				Variant:      tag.TagSubtle,
+				Variant:      tag.Subtle,
 				ReduceMotion: reduced,
 			})
 		})
@@ -1906,7 +1906,7 @@ func renderCLISessionViewport(c *ui.Context, state *cliSessionState, locale stri
 					Label:       wbText(locale, "终端指令", "Terminal command"),
 					Placeholder: wbText(locale, "输入终端命令并按 Enter 执行…", "Type a shell command and press Enter…"),
 					Size:        button.Small,
-					Appearance:  input.InputBorderless,
+					Appearance:  input.Borderless,
 				}).Font(tok.Typography.MonoFont).OnSubmit(runCmd)
 			})
 

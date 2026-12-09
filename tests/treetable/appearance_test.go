@@ -93,3 +93,31 @@ func TestHeaderTracksNativeDisclosureSpacing(t *testing.T) {
 		}
 	}
 }
+
+func TestTreeTableWithoutAdoptPreservesOverlayFallback(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			wantOverlay := theme.TokensFor(app.Theme).Surface.Overlay
+			s := treeState(t)
+			var cellOverlay ui.Color
+			var seen bool
+			tt := ui.NewTester(func(c *ui.Context) {
+				// Intentionally set theme without theme.Adopt so TreeTable constructs fallbackApp.
+				c.SetTheme(app.Theme)
+				treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name", Width: 240}}, func(id string, col int) {
+					cellOverlay = theme.TokensOf(c).Surface.Overlay
+					seen = true
+					ui.Text(c, "Cell "+id)
+				}, treetable.Options{Label: "Tree", ReduceMotion: true}).Fill()
+			}, 360, 240)
+			tt.Frame()
+			if !seen {
+				t.Fatal("treetable cell builder did not run")
+			}
+			if cellOverlay.A == 0 || cellOverlay != wantOverlay {
+				t.Fatalf("%s cell Surface.Overlay = %+v, want non-transparent %+v", mode, cellOverlay, wantOverlay)
+			}
+		})
+	}
+}

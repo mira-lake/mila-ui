@@ -151,7 +151,7 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 
 	c.Key("goal-popover")
 	panel := surface.PopoverWith(c, trigger, &state.Open, surface.PopoverOptions{
-		Placement: surface.PopoverAboveEnd,
+		Placement: surface.PlacementAboveEnd,
 		Width:     panelWidth,
 		MaxHeight: 380,
 		NoPadding: true,

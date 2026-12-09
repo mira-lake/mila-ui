@@ -26,7 +26,7 @@ func TestSidebarHiddenDisclosureComposesIndependentRowActions(t *testing.T) {
 					sidebar.Sidebar(c, nodes, sidebar.Options{
 						TreeGuides: true, HideDisclosure: true, SelectedID: selected, Disabled: disabled,
 						OnSelect: func(id string) { selected = id },
-						Trailing: func(c *ui.Context, id string, row ui.Element) {
+						Trailing: func(id string, row ui.Element) {
 							label, icon := "New Project", icons.Plus()
 							if id != "project" {
 								label, icon = "Archive "+id, icons.Archive()
@@ -42,7 +42,7 @@ func TestSidebarHiddenDisclosureComposesIndependentRowActions(t *testing.T) {
 							})
 							c.Key("context")
 							menu.ActionMenu(c, menus[id], menu.ActionMenuOptions{ObjectID: id, ContextOnly: true,
-								Actions: []menu.ActionItem{{ID: "rename", Label: "Rename " + id, Invoke: func(original string) { calls = append(calls, "rename:"+original) }}},
+								Actions: []menu.ActionItem{{ID: "rename", Label: "Rename " + id, OnInvoke: func(original string) { calls = append(calls, "rename:"+original) }}},
 							}, row)
 						},
 					}).Width(320).Height(310)

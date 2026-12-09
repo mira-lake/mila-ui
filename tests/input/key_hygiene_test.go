@@ -185,10 +185,10 @@ func TestReadOnlyActionInputKeepsCopyAndActiveAction(t *testing.T) {
 		theme.Adopt(c, app)
 		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(24).Children(func() {
 			el := input.ActionInput(c, &val, input.ActionInputOptions{
-				Input:   input.Options{Label: "Endpoint", ReadOnly: true},
-				Action:  "Copy",
-				Variant: button.Primary,
-				Submit:  func(v string) { submitted = v },
+				Input:    input.Options{Label: "Endpoint", ReadOnly: true},
+				Action:   "Copy",
+				Variant:  button.Primary,
+				OnSubmit: func(v string) { submitted = v },
 			})
 			fieldRect = el.Bounds()
 		})

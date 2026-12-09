@@ -221,7 +221,7 @@ func (m *threadInfoFilesModel) save(filePath, content string) {
 	m.Feedback = fmt.Sprintf("saved %s (r%d)", filePath, rec.revision)
 }
 
-func (m *threadInfoFilesModel) data(locale string) threadpanel.FilesData {
+func (m *threadInfoFilesModel) data(c *ui.Context, locale string) threadpanel.FilesData {
 	m.init()
 	var doc *threadpanel.FileDocument
 	if rec := m.files[m.ActivePath]; rec != nil {
@@ -240,7 +240,7 @@ func (m *threadInfoFilesModel) data(locale string) threadpanel.FilesData {
 		}
 		if rec.kind == threadpanel.FileKindHTML {
 			fp := rec.path
-			d.RenderPreview = func(c *ui.Context) {
+			d.RenderPreview = func() {
 				tok := theme.TokensOf(c)
 				ui.Column(c.Key("gallery-html-preview")).Fill().Center().Padding(theme.SpacePanel).
 					Background(tok.Surface.Inset).Children(func() {
@@ -281,7 +281,7 @@ func (s *State) threadInfoFilesModel() *threadInfoFilesModel {
 }
 
 func renderThreadInfoFilesPanel(c *ui.Context, m *threadInfoFilesModel, width, height float32) ui.Element {
-	data := m.data(c.Locale())
+	data := m.data(c, c.Locale())
 	tok := theme.TokensOf(c)
 	return ui.Column(c).Width(width).Height(height).MinWidth(0).
 		Background(tok.Surface.Canvas).

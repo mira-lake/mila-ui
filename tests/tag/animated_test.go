@@ -400,7 +400,7 @@ func TestOutlineRemoveInkUsesTrayBackdrop(t *testing.T) {
 	tok := theme.TokensFor(appearance)
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(appearance)
-		tag.AnimatedTags(c, &selected, sampleAnimatedItems(), tag.AnimatedTagsOptions{Variant: tag.TagOutline, ReduceMotion: true})
+		tag.AnimatedTags(c, &selected, sampleAnimatedItems(), tag.AnimatedTagsOptions{Variant: tag.Outline, ReduceMotion: true})
 	}, 480, 320)
 	tt.SetLocale("en")
 	tt.SetScale(3)

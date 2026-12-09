@@ -118,7 +118,7 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 					Multiple:          true,
 					ReadOnly:          readOnly,
 					AllowExternalDrag: true,
-					Action:            action,
+					OnAction:          action,
 				})
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {

@@ -247,7 +247,7 @@ func tabsDemoOptions(c *ui.Context, index int, d *tabsDemo) tabs.Options {
 			o.Accent = theme.TokensOf(c).Brand.Primary
 		}
 		if d.CompressOverflow {
-			o.Variant = tabs.TabsDeck
+			o.Variant = tabs.Deck
 			o.Overflow = tabs.TabOverflowCompress
 			o.Compact = true
 			o.MaxTabWidth = 200
@@ -270,20 +270,20 @@ func tabsDemoOptions(c *ui.Context, index int, d *tabsDemo) tabs.Options {
 			}
 		}
 	case 1:
-		o.Variant = tabs.TabsCard
+		o.Variant = tabs.Card
 		o.OnClose = d.close
 		o.OnAdd = d.add
 	case 2:
-		o.Variant = tabs.TabsDeck
+		o.Variant = tabs.Deck
 		o.ReduceMotion = d.ReduceMotion
 		o.OnClose = d.close
 		o.OnAdd = d.add
 		o.OnReorder = d.reorder
 	case 3:
 		if d.CompareLine {
-			o.Variant = tabs.TabsLine
+			o.Variant = tabs.Line
 		} else {
-			o.Variant = tabs.TabsPlucked
+			o.Variant = tabs.Plucked
 		}
 		o.ReduceMotion = d.ReduceMotion
 		if d.CustomAccent {
@@ -294,16 +294,16 @@ func tabsDemoOptions(c *ui.Context, index int, d *tabsDemo) tabs.Options {
 }
 
 func renderTabs(c *ui.Context, index int, d *tabsDemo, preview bool) {
-	items := make([]tabs.TabItem, len(d.Pages))
+	items := make([]tabs.Item, len(d.Pages))
 	for i, p := range d.Pages {
 		p := p
 		label := tabsPageLabel(p, c.Locale())
-		items[i] = tabs.TabItem{
+		items[i] = tabs.Item{
 			ID:       p.ID,
 			Label:    label,
 			Disabled: d.DisableLast && i == len(d.Pages)-1,
 			Closable: index == 1 || index == 2 || (index == 0 && d.CompressOverflow),
-			Content: func(c *ui.Context) {
+			Content: func() {
 				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
 					bodyKey := "Body"
 					if preview {
@@ -359,14 +359,14 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 		if index == 0 && (d.OverflowTabs || d.CompressOverflow) {
 			b.WriteString("// Supply enough pages to overflow the strip; this example uses 20.\n")
 		}
-		b.WriteString("// Retain model.Pages (stable IDs, localized labels, drafts) and SelectedID with the window.\nitems := make([]tabs.TabItem, len(model.Pages))\nfor i := range model.Pages {\n    page := &model.Pages[i]\n    items[i] = tabs.TabItem{ID: page.ID, Label: page.Label,\n")
+		b.WriteString("// Retain model.Pages (stable IDs, localized labels, drafts) and SelectedID with the window.\nitems := make([]tabs.Item, len(model.Pages))\nfor i := range model.Pages {\n    page := &model.Pages[i]\n    items[i] = tabs.Item{ID: page.ID, Label: page.Label,\n")
 		if d.DisableLast {
 			b.WriteString("        Disabled: i == len(model.Pages)-1,\n")
 		}
 		if index == 1 || index == 2 || (index == 0 && d.CompressOverflow) {
 			b.WriteString("        Closable: true,\n")
 		}
-		fmt.Fprintf(&b, "        Content: func(c *ui.Context) {\n            ui.Text(c, page.Description)\n            c.Key(\"draft\")\n            input.Input(c, &page.Draft, input.Options{Label: %q, Placeholder: %q}).FillWidth()\n        },\n    }\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
+		fmt.Fprintf(&b, "        Content: func() {\n            ui.Text(c, page.Description)\n            c.Key(\"draft\")\n            input.Input(c, &page.Draft, input.Options{Label: %q, Placeholder: %q}).FillWidth()\n        },\n    }\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
 		if index == 0 && (d.ShowIcons || d.CompressOverflow) {
 			b.WriteString("    items[i].Icon = page.Icon\n")
 		}
@@ -387,16 +387,16 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 				b.WriteString("options.Accent = theme.TokensOf(c).Brand.Primary\n")
 			}
 			if d.CompressOverflow {
-				b.WriteString("options.Variant = tabs.TabsDeck\noptions.Overflow = tabs.TabOverflowCompress\noptions.Compact = true\noptions.MaxTabWidth = 200\noptions.OnClose = model.RequestClose\noptions.OnAdd = model.AddPage\noptions.Search = &tabs.TabSearchOptions{EnableShortcut: true, ShortcutHint: \"Ctrl+Shift+A\", RecentlyClosed: model.RecentlyClosed(), OnRestoreClosed: model.RestoreClosed}\n")
+				b.WriteString("options.Variant = tabs.Deck\noptions.Overflow = tabs.TabOverflowCompress\noptions.Compact = true\noptions.MaxTabWidth = 200\noptions.OnClose = model.RequestClose\noptions.OnAdd = model.AddPage\noptions.Search = &tabs.TabSearchOptions{EnableShortcut: true, ShortcutHint: \"Ctrl+Shift+A\", RecentlyClosed: model.RecentlyClosed(), OnRestoreClosed: model.RestoreClosed}\n")
 			}
 		case 1:
-			b.WriteString("options.Variant = tabs.TabsCard\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\n")
+			b.WriteString("options.Variant = tabs.Card\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\n")
 		case 2:
-			fmt.Fprintf(&b, "options.Variant = tabs.TabsDeck\noptions.ReduceMotion = %t\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\noptions.OnReorder = model.MovePage // Host moves page ID to toIndex, keeping drafts and undo.\n", d.ReduceMotion)
+			fmt.Fprintf(&b, "options.Variant = tabs.Deck\noptions.ReduceMotion = %t\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\noptions.OnReorder = model.MovePage // Host moves page ID to toIndex, keeping drafts and undo.\n", d.ReduceMotion)
 		case 3:
-			variantName := "tabs.TabsPlucked"
+			variantName := "tabs.Plucked"
 			if d.CompareLine {
-				variantName = "tabs.TabsLine"
+				variantName = "tabs.Line"
 			}
 			fmt.Fprintf(&b, "options.Variant = %s\noptions.ReduceMotion = %t\n", variantName, d.ReduceMotion)
 			if d.CustomAccent {

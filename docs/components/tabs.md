@@ -18,11 +18,11 @@ import (
 
 ```go
 // Keep selectedID and page drafts with the original window/model.
-items := []tabs.TabItem{
-    {ID: "overview", Label: "Overview", Content: func(c *ui.Context) {
+items := []tabs.Item{
+    {ID: "overview", Label: "Overview", Content: func() {
         ui.Text(c, "Project overview")
     }},
-    {ID: "plan", Label: "Plan", Icon: icons.ListChecks(), Content: func(c *ui.Context) {
+    {ID: "plan", Label: "Plan", Icon: icons.ListChecks(), Content: func() {
         input.Input(c, &model.PlanNotes, input.Options{Label: "Plan notes"})
     }},
 }
@@ -41,12 +41,12 @@ Reordering or renaming pages does not change their original IDs or drafts.
 
 ## Shared appearance and overflow
 
-Default `TabsLine` uses a quiet bottom rule and an inset, rounded selection
+Default `Line` uses a quiet bottom rule and an inset, rounded selection
 marker. Its 38 DIP targets center icons, labels and optional close controls;
 selected labels use neutral theme ink unless a custom accent is supplied.
-`TabsCard` keeps the individual top/card outline with a subtle elevated selected
-face and the same inset marker, rather than a fully accent-colored outline. `TabsDeck` frames tabs inside an inset deck rail with subtle inactive dividers and a floating
-elevated active card. `TabsPlucked` keeps tabs transparent without hover fill blocks over the
+`Card` keeps the individual top/card outline with a subtle elevated selected
+face and the same inset marker, rather than a fully accent-colored outline. `Deck` frames tabs inside an inset deck rail with subtle inactive dividers and a floating
+elevated active card. `Plucked` keeps tabs transparent without hover fill blocks over the
 quiet bottom rule: inactive tabs remain clean at rest and reveal a secondary string-like underline
 from the pointer entry position on hover, press, or keyboard focus, bending along the entry
 direction and settling with width-tuned damped oscillation (shorter labels settle briskly; wider
@@ -55,18 +55,18 @@ selection string that also responds lightly when swept. Horizontal scrolling ben
 pointer does not trigger false motion; `ReduceMotion` switches the indicator to an immediate flat
 underline with zero animation frames, and all active rings stop scheduling frames once settled.
 `Accent` optionally changes selected text and selection marker
-together (and the selected card/deck edge, or softened hover string in `TabsPlucked`); a transparent value uses the current theme (brighter focus emphasis in
+together (and the selected card/deck edge, or softened hover string in `Plucked`); a transparent value uses the current theme (brighter focus emphasis in
 dark appearances). Supply contrasting custom colors for both appearances. A
 leading `Icon` is decorative and keeps the text label meaningful. Native focus
 rings remain independent of selection color.
 
-The strip scrolls horizontally by default (`Overflow: tabs.TabOverflowScroll`); add stays beside it. `TabsLine`, `TabsCard`, and `TabsPlucked`
+The strip scrolls horizontally by default (`Overflow: tabs.TabOverflowScroll`); add stays beside it. `Line`, `Card`, and `Plucked`
 hide the native scrollbar. Only overflowing strips show a pair of quiet paging
 arrows; both keep their places, with the unavailable direction disabled at an
 edge. A 24 DIP edge fade hints at clipped labels. Paging moves by roughly 70%
 of the visible strip without selecting a page. These buttons add no Tab stops;
 keyboard users retain native tab-list arrows/Home/End. A resize reveals the
-selected tab again; ordinary manual scrolling keeps its position. `TabsDeck`
+selected tab again; ordinary manual scrolling keeps its position. `Deck`
 retains its existing rail, scrollbar and drag presentation. The scrollable gallery
 example supplies 20 named pages so its bounded strip overflows in wide windows
 as well as narrow ones (with an interactive toggle to compare `TabOverflowCompress`
@@ -104,7 +104,7 @@ opens an anchored search popover listing open tabs and optional
 `RecentlyClosed` entries (`[]TabSearchEntry`, each carrying `ID`, `Label`,
 `Subtitle`, and `Icon`) with `OnRestoreClosed(id)`. `EnableShortcut: true` binds
 `Ctrl+Shift+A` / `Cmd+Shift+A` (displayed via optional `ShortcutHint`). Supply
-`TabItem.Subtitle` for secondary disambiguating metadata (such as owning session
+`Item.Subtitle` for secondary disambiguating metadata (such as owning session
 or file path): it matches case-insensitive search queries and appears in the
 popover row and tab tooltip without affecting horizontal tab strip width.
 
@@ -118,7 +118,7 @@ reconciliation after a tab is removed or disabled.
 ## Same-strip drag and keyboard reordering
 
 Supply `OnReorder` when the host allows reordering within the same horizontal
-tab strip (`TabsDeck`, `TabsCard`, `TabsLine`, or `TabsPlucked`):
+tab strip (`Deck`, `Card`, `Line`, or `Plucked`):
 
 ```go
 package docsexample
@@ -153,19 +153,19 @@ func (m *workspaceModel) MovePage(id string, toIndex int) {
 }
 
 func renderWorkspaceTabs(c *ui.Context, model *workspaceModel) {
-	items := make([]tabs.TabItem, len(model.Pages))
+	items := make([]tabs.Item, len(model.Pages))
 	for i := range model.Pages {
 		page := &model.Pages[i]
 		glyph := page.Icon
 		if glyph == nil {
 			glyph = icons.FileText()
 		}
-		items[i] = tabs.TabItem{
+		items[i] = tabs.Item{
 			ID:       page.ID,
 			Label:    page.Label,
 			Icon:     glyph,
 			Closable: true,
-			Content: func(c *ui.Context) {
+			Content: func() {
 				c.Key("draft")
 				input.Input(c, &page.Draft, input.Options{Label: "Notes"}).FillWidth()
 			},
@@ -174,7 +174,7 @@ func renderWorkspaceTabs(c *ui.Context, model *workspaceModel) {
 	c.Key("tabs")
 	tabs.Tabs(c, &model.SelectedID, items, tabs.Options{
 		Label:     "Workspace documents",
-		Variant:   tabs.TabsDeck,
+		Variant:   tabs.Deck,
 		OnReorder: model.MovePage,
 	})
 }
@@ -209,7 +209,7 @@ func renderWorkspaceTabs(c *ui.Context, model *workspaceModel) {
 
 ```go
 options := tabs.Options{
-    Variant: tabs.TabsCard,
+    Variant: tabs.Card,
     OnClose: func(id string) { model.RequestClose(id) },
     OnAdd:   func() { model.AddPage() },
 }
@@ -254,7 +254,7 @@ visible. Pinned MyGo has no public TabPanel role, so this wrapper uses Region.
 
 ## Host control and Agent integration
 
-`TabItem.Attention` supplies a notice independently of selection. A static dot
+`Item.Attention` supplies a notice independently of selection. A static dot
 and native description expose it. The tooltip pairs the notice with the page title. Marking a page does not select
 it, move focus,
 clear its notice or claim a task completed. The host owns acknowledgement.

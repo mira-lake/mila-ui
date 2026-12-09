@@ -148,30 +148,30 @@ type LaunchCanvasOptions struct {
 
 	// Header renders optional top launch chrome above the centered stack (for
 	// example a subtle mode selector or close control).
-	Header func(*ui.Context)
+	Header func()
 
 	// Title renders the primary launch heading above ContextBar and Composer.
-	Title func(*ui.Context)
+	Title func()
 
 	// ContextBar renders optional session context controls directly above
 	// Composer.
-	ContextBar func(*ui.Context)
+	ContextBar func()
 
 	// Composer renders the centered launch prompt slot. During the active
 	// dissolve it fades out in place with the rest of the launch surface and
 	// unmounts cleanly once faded.
-	Composer func(*ui.Context)
+	Composer func()
 
 	// Notice renders an optional subtle banner below Composer during launch.
-	Notice func(*ui.Context)
+	Notice func()
 
 	// Footer renders optional footer hints or secondary actions below Notice.
-	Footer func(*ui.Context)
+	Footer func()
 
 	// SessionView renders the active session workspace at full canvas bounds
 	// once Active is true (including any tab strip, bottom composer dock,
 	// companion pane, or full-bleed terminal viewport owned by the host).
-	SessionView func(*ui.Context)
+	SessionView func()
 
 	// OnTransitionEnd fires once after a false -> true Active transition settles
 	// (including immediately under ReduceMotion). It never fires when initially
@@ -187,7 +187,7 @@ type LaunchCanvasOptions struct {
 // LaunchCanvas performs no I/O and starts no goroutines.
 func LaunchCanvas(c *ui.Context, state *LaunchState, o LaunchCanvasOptions) ui.Element {
 	if state == nil {
-		panic("threadpanel: a retained LaunchState is required")
+		panic("threadpanel: LaunchCanvas requires a non-nil *LaunchState")
 	}
 
 	label := o.Label
@@ -328,7 +328,7 @@ func LaunchCanvas(c *ui.Context, state *LaunchState, o LaunchCanvasOptions) ui.E
 							}
 						}
 						sessionWrap.Children(func() {
-							o.SessionView(c)
+							o.SessionView()
 						})
 					}
 					if state.transitioning && outAlpha > launchAlphaCutoff {
@@ -430,12 +430,12 @@ func renderLaunchSurface(
 						Children(func() {
 							if o.Title != nil {
 								ui.Column(c.Key("launch-title")).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
-									o.Title(c)
+									o.Title()
 								})
 							}
 							if o.ContextBar != nil {
 								ui.Column(c.Key("launch-context-bar")).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
-									o.ContextBar(c)
+									o.ContextBar()
 								})
 							}
 						})
@@ -449,7 +449,7 @@ func renderLaunchSurface(
 						composerSlot := ui.Column(c.Key("launch-composer")).
 							FillWidth().MaxWidth(maxW).MinWidth(0)
 						composerSlot.Children(func() {
-							o.Composer(c)
+							o.Composer()
 						})
 						if !outgoing {
 							composerSlot.DrawOver(func(_ *ui.Painter, r ui.Rect) {
@@ -480,12 +480,12 @@ func renderLaunchSurface(
 						Children(func() {
 							if o.Notice != nil {
 								ui.Column(c.Key("launch-notice")).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
-									o.Notice(c)
+									o.Notice()
 								})
 							}
 							if o.Footer != nil {
 								ui.Column(c.Key("launch-footer")).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
-									o.Footer(c)
+									o.Footer()
 								})
 							}
 						})
@@ -496,7 +496,7 @@ func renderLaunchSurface(
 			headerWrap := ui.Box(c.Key("launch-header")).
 				Absolute().Top(0).Left(0).Right(0).ZIndex(4).PassThrough()
 			headerWrap.Children(func() {
-				o.Header(c)
+				o.Header()
 			})
 			if !outgoing {
 				headerWrap.DrawOver(func(_ *ui.Painter, r ui.Rect) {

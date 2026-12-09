@@ -46,7 +46,7 @@ type Options struct {
 // for a bounded scrolling viewport. All slots finish within the current build.
 func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 	if state == nil {
-		panic("list: a retained State is required")
+		panic("list: List requires a non-nil *State")
 	}
 	count := len(items)
 	if o.Limit > 0 && !o.Expanded {

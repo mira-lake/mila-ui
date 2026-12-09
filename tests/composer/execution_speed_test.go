@@ -12,8 +12,9 @@ import (
 )
 
 type executionSpeedHost struct {
-	opts  composer.ExecutionOptions
-	calls []string
+	opts             composer.ExecutionOptions
+	buildRenderLevel func(*ui.Context) composer.ExecutionLevelRenderer
+	calls            []string
 }
 
 func newExecutionSpeedHost(control string, fast bool) *executionSpeedHost {
@@ -62,10 +63,14 @@ func (h *executionSpeedHost) open(t *testing.T, entry string) *ui.Tester {
 	t.Helper()
 	var state composer.ExecutionState
 	tt := newComposerTester(820, 600, false, func(c *ui.Context) {
+		opts := h.opts
+		if h.buildRenderLevel != nil {
+			opts.RenderLevel = h.buildRenderLevel(c)
+		}
 		if entry == "panel" {
-			composer.ExecutionPanel(c, &state, h.opts, 0)
+			composer.ExecutionPanel(c, &state, opts, 0)
 		} else {
-			composer.ExecutionPicker(c, &state, h.opts)
+			composer.ExecutionPicker(c, &state, opts)
 		}
 	})
 	if entry == "picker" {
@@ -217,12 +222,14 @@ func TestExecutionModelChangeKeepsCustomLevelState(t *testing.T) {
 	for _, entry := range []string{"panel", "picker"} {
 		t.Run(entry, func(t *testing.T) {
 			h := newExecutionSpeedHost("tier", false)
-			h.opts.RenderLevel = func(c *ui.Context, _ composer.ExecutionLevelContext) {
-				root := ui.Column(c).FillWidth()
-				draft := ui.Local(root, "draft", func() string { return "" })
-				root.Children(func() {
-					ui.TextInputBase(c, draft).FillWidth().Height(24).Label("Budget")
-				})
+			h.buildRenderLevel = func(c *ui.Context) composer.ExecutionLevelRenderer {
+				return func(_ composer.ExecutionLevelContext) {
+					root := ui.Column(c).FillWidth()
+					draft := ui.Local(root, "draft", func() string { return "" })
+					root.Children(func() {
+						ui.TextInputBase(c, draft).FillWidth().Height(24).Label("Budget")
+					})
+				}
 			}
 			tt := h.open(t, entry)
 			click(t, tt, "Budget")

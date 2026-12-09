@@ -14,12 +14,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// MenuPlacement requests a side and alignment; native attachment still flips
+// Placement requests a side and alignment; native attachment still flips
 // and shifts the panel to keep it in the window. Start/End follow direction.
-type MenuPlacement uint8
+type Placement uint8
 
 const (
-	MenuBelowStart MenuPlacement = iota
+	MenuBelowStart Placement = iota
 	MenuBelowEnd
 	MenuAboveStart
 	MenuAboveEnd
@@ -119,9 +119,10 @@ type Options struct {
 	TriggerIdentity, HeaderIdentity *MenuIdentity
 	Footer                          []MenuFooterAction
 	Trigger                         buttonpkg.Options
-	Placement                       MenuPlacement
+	Placement                       Placement
 	Width, MaxHeight                float32
 	Hover                           bool
+	ReduceMotion                    bool
 	// TrailingIconMode configures how Entry.TrailingIcon renders at rest and on highlight.
 	TrailingIconMode TrailingIconMode
 	OnAction         func(string)
@@ -165,6 +166,7 @@ func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o Options) ui.E
 		openedByHover := hover.before(c, anchor, open, hoverEnabled, over)
 		inside := false
 		anchor.Children(func() {
+			o.Trigger.Style.ReduceMotion = o.Trigger.Style.ReduceMotion || o.ReduceMotion
 			var m ui.MenuParts
 			if o.TriggerIdentity == nil {
 				m = buttonpkg.MenuButton(c, open, o.Label, o.Trigger)
@@ -290,7 +292,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 			}
 			searchQuery := ""
 			if !root && searchPlaceholder != "" {
-				localQuery, focusTarget := renderSubmenuSearchBar(c, panel, anchor, &tok, searchPlaceholder)
+				localQuery, focusTarget := renderSubmenuSearchBar(c, panel, anchor, &tok, searchPlaceholder, o.ReduceMotion)
 				if focusTarget.Valid() {
 					autoFocusTarget = focusTarget
 				}
@@ -328,7 +330,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o Options, bu
 				if entry.KeepOpen || (entry.Checked != nil && entry.Control != MenuControlDefault) {
 					item.KeepOpen()
 				}
-				menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth, category, o.TrailingIconMode, &tok)
+				menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth, category, o.TrailingIconMode, &tok, o.ReduceMotion)
 				if len(entry.Children) > 0 {
 					if root && item.Highlighted() && !disabled {
 						rootSubmenu = true
@@ -415,7 +417,7 @@ type menuPopupTrack struct {
 	bounds ui.Rect
 }
 
-func menuPopupMaxHeight(c *ui.Context, panel, trigger ui.Element, button bool, placement MenuPlacement, requested float32) float32 {
+func menuPopupMaxHeight(c *ui.Context, panel, trigger ui.Element, button bool, placement Placement, requested float32) float32 {
 	const edge, gap float32 = 12, 4
 	w, h := c.Size()
 	maxPanel := max(0, h-2*edge)
@@ -520,7 +522,7 @@ func menuHasChildren(groups []MenuGroup) bool {
 // Equal edge anchors plus the panel width place it beside the trigger, while
 // retaining native flip-and-shift on that axis. Opposite side anchors only flip
 // in this SDK and can overflow when neither side fits, especially after resize.
-func attachMenu(panel, trigger ui.Element, width float32, placement MenuPlacement) {
+func attachMenu(panel, trigger ui.Element, width float32, placement Placement) {
 	panel.Margin(0)
 	switch placement {
 	case MenuAfter:
@@ -581,7 +583,7 @@ func menuSeparator(c *ui.Context) {
 	})
 }
 
-func menuAnchors(p MenuPlacement) (ui.Anchor, ui.Anchor) {
+func menuAnchors(p Placement) (ui.Anchor, ui.Anchor) {
 	switch p {
 	case MenuBelowEnd:
 		return ui.AnchorBottomEnd, ui.AnchorTopEnd

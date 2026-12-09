@@ -13,7 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions []Condition, fields []Field, l Labels, narrow, effectiveDisabled, canChange bool, available func() bool, chooseValue func(Field, facetRow)) {
+func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions []Condition, fields []Field, l Labels, narrow, effectiveDisabled, canChange, reduceMotion bool, available func() bool, chooseValue func(Field, facetRow)) {
 	t := c.Theme()
 	tok := theme.TokensOf(c)
 	if available != nil {
@@ -45,7 +45,7 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 				panel.AttachTo(add, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 			}
 		}
-		if !motion.Reduced(c, false) {
+		if !motion.Reduced(c, reduceMotion) {
 			panel.Transition(ui.ElementTransition{Duration: theme.DurationNormal, ExitDuration: overlay.ExitDuration, ExitEase: ui.EaseIn, Position: true, Size: true, Enter: &ui.Motion{Opacity: 0, Scale: .97}, Exit: &ui.Motion{Opacity: 0, Scale: .98}})
 		} else {
 			panel.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})

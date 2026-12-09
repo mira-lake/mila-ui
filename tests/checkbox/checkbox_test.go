@@ -397,3 +397,80 @@ func TestCheckboxWrapAndCustomColorsRetainState(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckboxNilPointersAndReduceMotionPropagation(t *testing.T) {
+	t.Run("nil pointers render safe read-only off state even with Disabled(false)", func(t *testing.T) {
+		changes := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+			ui.Column(c).Fill().Padding(16).Gap(8).Children(func() {
+				c.Key("nil-bool")
+				checkbox.Checkbox(c, nil, checkbox.Options{Label: "NilBool"}).OnChange(func() { changes++ })
+				c.Key("nil-bool-reenable")
+				checkbox.Checkbox(c, nil, checkbox.Options{Label: "NilBoolForced"}).Disabled(false).OnChange(func() { changes++ })
+				c.Key("nil-state")
+				checkbox.CheckboxState(c, nil, checkbox.Options{Label: "NilState"}).Disabled(false).OnChange(func() { changes++ })
+				c.Key("nil-icon")
+				checkbox.IconCheckbox(c, nil, checkbox.IconCheckboxOptions{Label: "NilIcon", Icon: icons.Heart(), CheckedIcon: icons.HeartFilled()}).Disabled(false).OnChange(func() { changes++ })
+			})
+		}, 280, 220)
+
+		if a := checkboxAccess(t, tt, "NilBool"); !a.Disabled || a.Checked || a.Mixed {
+			t.Fatalf("NilBool state = %+v, want disabled unchecked", a)
+		}
+		for _, name := range []string{"NilBool", "NilBoolForced", "NilState", "NilIcon"} {
+			checkboxClick(t, tt, name)
+			tt.Key(0, ui.KeySpace)
+			a := checkboxAccess(t, tt, name)
+			if a.Checked || a.Mixed {
+				t.Fatalf("%s toggled despite nil pointer: %+v", name, a)
+			}
+		}
+		if changes != 0 {
+			t.Fatalf("nil-bound checkboxes fired OnChange %d times", changes)
+		}
+	})
+
+	t.Run("ReduceMotion option snaps Checkbox IconCheckbox and nested CheckboxGroup immediately", func(t *testing.T) {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+		tok := app.Tokens()
+		leafA, leafB := false, false
+		iconOn := false
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, app)
+			ui.Column(c).Fill().Padding(16).Gap(8).Background(tok.Surface.Canvas).Children(func() {
+				c.Key("icon")
+				checkbox.IconCheckbox(c, &iconOn, checkbox.IconCheckboxOptions{
+					Label:        "Fav",
+					Icon:         icons.Heart(),
+					CheckedIcon:  icons.HeartFilled(),
+					ReduceMotion: true,
+				})
+				c.Key("group")
+				checkbox.CheckboxGroup(c, checkbox.CheckboxGroupOptions{
+					Label:        "All",
+					ReduceMotion: true,
+					Items: []checkbox.Item{
+						{ID: "a", Label: "LeafA", Checked: &leafA},
+						{ID: "branch", Label: "Branch", Children: []checkbox.Item{
+							{ID: "b", Label: "LeafB", Checked: &leafB},
+						}},
+					},
+				})
+			})
+		}, 280, 260)
+
+		checkboxClick(t, tt, "Fav")
+		if !iconOn || tt.FramePending() {
+			t.Fatalf("IconCheckbox with ReduceMotion scheduled animation: on=%v pending=%v", iconOn, tt.FramePending())
+		}
+		checkboxClick(t, tt, "LeafB")
+		if !leafB || tt.FramePending() {
+			t.Fatalf("nested CheckboxGroup leaf with ReduceMotion scheduled animation: leafB=%v pending=%v", leafB, tt.FramePending())
+		}
+		checkboxClick(t, tt, "All")
+		if !leafA || !leafB || tt.FramePending() {
+			t.Fatalf("CheckboxGroup select-all with ReduceMotion scheduled animation: a=%v b=%v pending=%v", leafA, leafB, tt.FramePending())
+		}
+	})
+}

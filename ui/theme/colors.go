@@ -272,3 +272,10 @@ var (
 	rgbFFAAAA = ui.Hex("#ffaaaa")
 	rgbFFFFFF = ui.Hex("#ffffff")
 )
+
+// WithAlpha8 returns c with its alpha channel replaced by alpha. Unlike
+// ScaleAlpha, it does not multiply the existing alpha and preserves RGB exactly.
+func WithAlpha8(c ui.Color, alpha uint8) ui.Color {
+	c.A = alpha
+	return c
+}

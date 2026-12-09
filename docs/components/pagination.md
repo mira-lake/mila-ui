@@ -3,7 +3,7 @@
 `ui/table` provides two complementary pagination controls in `ui/table/pagination.go`:
 
 - `table.PageNav` (`Pagination-01`): compact 1-based page-number navigation with previous/next arrows, a centered five-page sliding window, and a spring-animated circular current-page mark.
-- `table.Pagination` (`Pagination-02`): displays the page number, page size, loaded count and total (unknown for `Total < 0`). `More` selects Load more independently of the total. It is enabled when `HasMore` is true, `Busy` is false and `Next` is supplied; when `Busy` is true, the root sets `.Busy(true)`, renders an inline `RoleStatus` loading notice, shows progress on the `LoadingButton` next/load-more action and blocks navigation clicks.
+- `table.Pagination` (`Pagination-02`): displays the page number, page size, loaded count and total (unknown for `Total < 0`). `More` selects Load more independently of the total. It is enabled when `HasMore` is true, `Busy` is false and `OnNext` is supplied; when `Busy` is true, the root sets `.Busy(true)`, renders an inline `RoleStatus` loading notice, shows progress on the `LoadingButton` next/load-more action and blocks navigation clicks.
 
 | Form | Public API | Responsibility |
 | --- | --- | --- |
@@ -71,7 +71,7 @@ table.Pagination(c.Key("events-pager"), table.PageOptions{
 	HasMore:  hasNextCursor,
 	More:     true,
 	Busy:     loadingMore,
-	Next:     requestMoreEvents,
+	OnNext:   requestMoreEvents,
 })
 ```
 

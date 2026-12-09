@@ -209,14 +209,14 @@ func TestQuietShellInheritance(t *testing.T) {
 						ui.Column(c).Fill().Background(sub.Tokens().Surface.Canvas).Children(func() {
 							switch kind {
 							case "list":
-								list.List(c, &ls, []list.Item{{ID: "a", Title: "Source", Trailing: func(c *ui.Context) {
+								list.List(c, &ls, []list.Item{{ID: "a", Title: "Source", Trailing: func() {
 									if theme.TokensOf(c) != sub.Tokens() {
 										t.Fatal("row slot lost appearance")
 									}
 									ui.Text(c, "Info")
 								}}}, list.Options{Bordered: true})
 							case "search":
-								searchresults.Panel(c, &search, searchresults.Options{Width: 800, Height: 300, Preview: func(c *ui.Context, _ searchresults.Preview) ui.Element {
+								searchresults.Panel(c, &search, searchresults.Options{Width: 800, Height: 300, Preview: func(_ searchresults.Preview) ui.Element {
 									if theme.TokensOf(c) != sub.Tokens() {
 										t.Fatal("preview lost appearance")
 									}

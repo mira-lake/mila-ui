@@ -105,9 +105,9 @@ type ExecutionLevelContext struct {
 // ExecutionLevelRenderer builds the replaceable level control inside the
 // Session Execution Box's level slot. Leave RenderLevel nil to use the built-in
 // neutral slider.BasicReasoningSlider and automatic-reasoning fallback card, or
-// supply CodexLevelRenderer or a custom renderer on ExecutionOptions or
+// supply CodexLevelRenderer(c) or a custom renderer on ExecutionOptions or
 // individual ExecutionModels for family-specific treatments.
-type ExecutionLevelRenderer func(c *ui.Context, ctx ExecutionLevelContext)
+type ExecutionLevelRenderer func(ctx ExecutionLevelContext)
 
 // ExecutionModel describes one selectable session model inside ExecutionPicker.
 // ProviderID links the model to an ExecutionProvider in the left icon rail.
@@ -200,7 +200,7 @@ func (s *ExecutionState) Close() {
 // session selector combining an optional vertical Provider icon rail (with
 // Favorites), searchable Model selection, a pluggable Level slot (defaulting to
 // the neutral BasicReasoningSlider + speed tier or Fast toggle, with
-// CodexLevelRenderer for Codex capsule models), and an adaptive Permission
+// CodexLevelRenderer(c) for Codex capsule models), and an adaptive Permission
 // posture selector (segmented bar for <= 3 modes, 2-column tile grid for 4+
 // modes). A valid ProviderID takes precedence over ExecutionState.ActiveProvider,
 // then the selected model’s provider and the available rail defaults.
@@ -235,5 +235,5 @@ type ExecutionOptions struct {
 	CompactTrigger          bool
 	Disabled                bool
 	ReduceMotion            bool
-	Placement               surface.PopoverPlacement
+	Placement               surface.Placement
 }

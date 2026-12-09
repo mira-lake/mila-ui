@@ -39,6 +39,9 @@ type iconPickerOwner struct {
 // Escape, outside press and Tab away dismiss without adoption. Missing values
 // remain readable; candidate replacement never silently chooses another icon.
 func Picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
+	if s == nil {
+		panic("iconpicker: Picker requires a non-nil *State")
+	}
 	frame := ui.Row(c).MinWidth(0)
 	mount.Bind(c, frame, "icon-picker", s, (*State).dismiss)
 	owner := ui.Local(frame, "icon-picker-owner", func() iconPickerOwner { return iconPickerOwner{state: s, gen: 1} })

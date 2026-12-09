@@ -19,17 +19,18 @@ import (
 // tracks DefaultTintPercent (40%) and displays a localized "Default 40%"
 // readout.
 type TintRowOptions struct {
-	Title       string
-	Description string
-	Leading     func()
-	Global      bool
-	Step        float64
-	Disabled    bool
-	ResetLabel  string
-	OnChange    func()
-	OnCommit    func()
-	OnCancel    func()
-	OnReset     func()
+	Title        string
+	Description  string
+	Leading      func()
+	Global       bool
+	Step         float64
+	Disabled     bool
+	ReduceMotion bool
+	ResetLabel   string
+	OnChange     func()
+	OnCommit     func()
+	OnCancel     func()
+	OnReset      func()
 }
 
 // TintRow renders a standalone semantic color concentration setting row bound
@@ -137,10 +138,11 @@ func renderTintRow(c *ui.Context, surface SectionSurface, nested bool, edit *Sli
 	}, disabled, sampleDisabled, func() {
 		curEdit, curDraft := activeEdit, draft
 		slider.ElasticSlider(c.Key("tint-slider"), curDraft, 0, 100, slider.ElasticSliderOptions{
-			Label:    title,
-			Step:     step,
-			Slim:     true,
-			Disabled: o.Disabled,
+			Label:        title,
+			Step:         step,
+			Slim:         true,
+			Disabled:     o.Disabled,
+			ReduceMotion: o.ReduceMotion,
 			OnChange: func() {
 				if curEdit.draft != curDraft {
 					return

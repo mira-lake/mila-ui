@@ -20,7 +20,7 @@ func openNameEditor(t *testing.T, action filetree.FileTreeAction) *nameEditorFix
 	f := &nameEditorFixture{state: outlineTestTree()}
 	f.tt = ui.NewTester(func(c *ui.Context) {
 		filetree.FileTree(c, &f.state, filetree.Options{
-			Action: func(q filetree.FileTreeActionRequest) { f.requests = append(f.requests, q) },
+			OnAction: func(q filetree.FileTreeActionRequest) { f.requests = append(f.requests, q) },
 		})
 		if f.after != nil {
 			f.after(c)
@@ -137,7 +137,7 @@ func TestCreateConfirmPressCannotCrossStateSwap(t *testing.T) {
 	var names []string
 	tt := ui.NewTester(func(c *ui.Context) {
 		filetree.FileTree(c, current, filetree.Options{
-			Action: func(q filetree.FileTreeActionRequest) { names = append(names, q.Name) },
+			OnAction: func(q filetree.FileTreeActionRequest) { names = append(names, q.Name) },
 		})
 	}, 500, 400)
 	tt.SetLocale("en")

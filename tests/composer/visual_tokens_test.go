@@ -586,21 +586,24 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 
 	t.Run("execution-automatic-reasoning-default-and-codex", func(t *testing.T) {
 		for _, tc := range []struct {
-			name     string
-			renderer composer.ExecutionLevelRenderer
+			name  string
+			codex bool
 		}{
-			{"default", nil},
-			{"codex", composer.CodexLevelRenderer},
+			{"default", false},
+			{"codex", true},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				execState := &composer.ExecutionState{}
 				tt := ui.NewTester(func(c *ui.Context) {
 					theme.Adopt(c, &hc)
+					var renderer composer.ExecutionLevelRenderer
+					if tc.codex {
+						renderer = composer.CodexLevelRenderer(c)
+					}
 					ui.Column(c).Fill().Background(hcTok.Surface.Canvas).Padding(16).Children(func() {
 						composer.ExecutionPanel(c, execState, composer.ExecutionOptions{
-
 							ReduceMotion: true,
-							RenderLevel:  tc.renderer,
+							RenderLevel:  renderer,
 							Models: []composer.ExecutionModel{
 								{ID: "auto", Label: "Auto Model"},
 							},

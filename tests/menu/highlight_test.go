@@ -132,8 +132,8 @@ func TestActionMenuLeadingIconHighlightAndLegacyPrecedence(t *testing.T) {
 					ObjectID: "original", TriggerLabel: "Actions",
 					Actions: []menu.ActionItem{{
 						ID: "new", Label: "New", LeadingIcon: icons.Plus(),
-						Icon: func(c *ui.Context) { legacyCalls++; ui.Icon(c, icons.Square()) },
-						Invoke: func(id string) {
+						Icon: func() { legacyCalls++; ui.Icon(c, icons.Square()) },
+						OnInvoke: func(id string) {
 							if id != "original" {
 								t.Fatal("icon changed action ownership")
 							}

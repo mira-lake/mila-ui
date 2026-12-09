@@ -46,6 +46,9 @@ type LineChartOptions struct {
 // LineChart composes MyGo axes, line paths, plot inspection and legend buttons. The
 // caller retains state; the component performs no I/O or periodic data sampling.
 func LineChart(c *ui.Context, s *LineChartState, o LineChartOptions) ui.Element {
+	if s == nil {
+		panic("chart: LineChart requires a non-nil *LineChartState")
+	}
 	return trendChart(c, s, o, nil)
 }
 

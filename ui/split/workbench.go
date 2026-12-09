@@ -201,8 +201,7 @@ func (st *workbenchRevealState) step(c *ui.Context, root ui.Element, in revealSt
 	globalSnap := !st.initialized ||
 		in.width != st.lastWidth ||
 		in.pane != st.lastPane ||
-		in.reduceMotion ||
-		motion.Reduced(c, false) ||
+		motion.Reduced(c, in.reduceMotion) ||
 		in.forceSnap
 	navEdited := in.navPtr != st.lastNavPtr || (st.initialized && in.navFitted != st.lastNavFitted)
 	toolEdited := in.toolPtr != st.lastToolPtr || (st.initialized && in.toolFitted != st.lastToolFitted)

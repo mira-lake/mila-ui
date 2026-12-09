@@ -51,8 +51,8 @@ func newRadioCardFamily() radioCardFamily {
 }
 func radioCopy(locale, key string) string { return galleryText(locale, "radioCard"+key) }
 
-func radioOptions(index int, d *radioCardDemo, locale string) []radiocard.RadioCardOption {
-	options := []radiocard.RadioCardOption{
+func radioOptions(index int, d *radioCardDemo, locale string) []radiocard.Option {
+	options := []radiocard.Option{
 		{ID: "compact", Label: radioCopy(locale, "Compact"), Description: radioCopy(locale, "CompactDescription")},
 		{ID: "balanced", Label: radioCopy(locale, "Balanced"), Description: radioCopy(locale, "BalancedDescription")},
 		{ID: "focus", Label: radioCopy(locale, "Focus"), Description: radioCopy(locale, "FocusDescription")},
@@ -65,7 +65,7 @@ func radioOptions(index int, d *radioCardDemo, locale string) []radiocard.RadioC
 	case 1:
 		options[0].Icon, options[1].Icon, options[2].Icon = icons.List(), icons.PanelsTopLeft(), icons.PanelTop()
 	case 2, 3, 5:
-		options = []radiocard.RadioCardOption{
+		options = []radiocard.Option{
 			{ID: "compact", Label: radioCopy(locale, "Local"), Description: radioCopy(locale, "LocalDescription"), Meta: radioCopy(locale, "Free")},
 			{ID: "balanced", Label: radioCopy(locale, "Shared"), Description: radioCopy(locale, "SharedDescription"), Meta: radioCopy(locale, "Recommended")},
 			{ID: "focus", Label: radioCopy(locale, "Dedicated"), Description: radioCopy(locale, "DedicatedDescription"), Meta: radioCopy(locale, "Exclusive")},
@@ -130,12 +130,12 @@ func (s *State) renderRadioCards(c *ui.Context, index int, d *radioCardDemo, ado
 		})
 		return
 	}
-	o := radiocard.RadioCardsOptions{Label: radioCopy(c.Locale(), "GroupLabel"), Disabled: d.Disabled, ReduceMotion: d.Reduced}
+	o := radiocard.Options{Label: radioCopy(c.Locale(), "GroupLabel"), Disabled: d.Disabled, ReduceMotion: d.Reduced}
 	if index == 3 {
-		o.Layout = radiocard.RadioCardsList
+		o.Layout = radiocard.List
 	}
 	if index == 4 {
-		o.Preview = radioLayoutPreview
+		o.Preview = func(id string) { radioLayoutPreview(c, id) }
 	}
 	radiocard.RadioCards(c, &d.Selected, radioOptions(index, d, c.Locale()), o)
 }
@@ -154,7 +154,7 @@ appearance.ThemePicker(c.Key("appearance"), &model.Picker, host.Appearance.Optio
 })`, d.Disabled, d.Reduced)
 		}
 		var b strings.Builder
-		b.WriteString("// Keep model.Selected on the original window model; IDs survive reordering.\noptions := []radiocard.RadioCardOption{\n")
+		b.WriteString("// Keep model.Selected on the original window model; IDs survive reordering.\noptions := []radiocard.Option{\n")
 		for _, option := range radioOptions(index, d, locale) {
 			fmt.Fprintf(&b, "    {ID: %q, Label: %q, Description: %q, Meta: %q, DisabledReason: %q", option.ID, option.Label, option.Description, option.Meta, option.DisabledReason)
 			if option.Icon != nil {
@@ -162,10 +162,10 @@ appearance.ThemePicker(c.Key("appearance"), &model.Picker, host.Appearance.Optio
 			}
 			b.WriteString("},\n")
 		}
-		b.WriteString("}\nc.Key(\"choice\")\nradiocard.RadioCards(c, &model.Selected, options, radiocard.RadioCardsOptions{\n")
+		b.WriteString("}\nc.Key(\"choice\")\nradiocard.RadioCards(c, &model.Selected, options, radiocard.Options{\n")
 		fmt.Fprintf(&b, "    Label: %q, Disabled: %t, ReduceMotion: %t,\n", radioCopy(locale, "GroupLabel"), d.Disabled, d.Reduced)
 		if index == 3 {
-			b.WriteString("    Layout: radiocard.RadioCardsList,\n")
+			b.WriteString("    Layout: radiocard.List,\n")
 		}
 		if index == 4 {
 			b.WriteString(`    Preview: func(c *ui.Context, id string) {

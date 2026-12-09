@@ -50,25 +50,25 @@ func TestLaunchCanvasRestingSlotsCenteredAndIdle(t *testing.T) {
 				Active:   false,
 				Mode:     threadpanel.LaunchModeChat,
 				MaxWidth: 760,
-				Header: func(c *ui.Context) {
+				Header: func() {
 					ui.Text(c, "Mode Header")
 				},
-				Title: func(c *ui.Context) {
+				Title: func() {
 					ui.Text(c, "Start a new session").Bind(&titleH)
 				},
-				ContextBar: func(c *ui.Context) {
+				ContextBar: func() {
 					ui.Text(c, "main · worktree")
 				},
-				Composer: func(c *ui.Context) {
+				Composer: func() {
 					ui.TextInput(c.Key("prompt-input"), &draft).FillWidth().Height(88).Bind(&composerH)
 				},
-				Notice: func(c *ui.Context) {
+				Notice: func() {
 					ui.Text(c, "Node version notice")
 				},
-				Footer: func(c *ui.Context) {
+				Footer: func() {
 					ui.Text(c, "Press Enter to send")
 				},
-				SessionView: func(c *ui.Context) {
+				SessionView: func() {
 					ui.Text(c, "Active session body")
 				},
 			})
@@ -136,7 +136,7 @@ func TestLaunchCanvasRestingSlotsCenteredAndIdle(t *testing.T) {
 			c.Key("launch-narrow")
 			threadpanel.LaunchCanvas(c, &narrowState, threadpanel.LaunchCanvasOptions{
 				MaxWidth: 760,
-				Composer: func(c *ui.Context) {
+				Composer: func() {
 					ui.Box(c.Key("narrow-comp")).FillWidth().Height(80).Label("NarrowComposer")
 				},
 			})
@@ -182,26 +182,26 @@ func TestLaunchCanvasFullCanvasDissolveAllStylesAndModes(t *testing.T) {
 							ExitStyle:    style,
 							ExitDuration: 340 * time.Millisecond,
 							MaxWidth:     760,
-							Header: func(c *ui.Context) {
+							Header: func() {
 								ui.Text(c, "Launch Header")
 							},
-							Title: func(c *ui.Context) {
+							Title: func() {
 								ui.Text(c, "New Session")
 							},
-							ContextBar: func(c *ui.Context) {
+							ContextBar: func() {
 								ui.Text(c, "Workspace · main")
 							},
-							Composer: func(c *ui.Context) {
+							Composer: func() {
 								ui.TextInput(c.Key("launch-input"), &draft).
 									FillWidth().Height(92).Label("LaunchPrompt")
 							},
-							Notice: func(c *ui.Context) {
+							Notice: func() {
 								ui.Text(c, "Optional drift notice")
 							},
-							Footer: func(c *ui.Context) {
+							Footer: func() {
 								ui.Text(c, "Shift+Enter for newline")
 							},
-							SessionView: func(c *ui.Context) {
+							SessionView: func() {
 								ui.Column(c.Key("session-body")).Fill().Label("SessionBody").Children(func() {
 									ui.Box(c).FillWidth().Height(36).Label("SessionTabBar").Children(func() {
 										ui.Text(c, "Active Tab")
@@ -341,13 +341,13 @@ func TestLaunchCanvasMidTransitionCancelRestoresRestingState(t *testing.T) {
 				Mode:         threadpanel.LaunchModeCLI,
 				ExitStyle:    backdrop.HexagonExitZoomFade,
 				ExitDuration: 340 * time.Millisecond,
-				Title: func(c *ui.Context) {
+				Title: func() {
 					ui.Text(c, "Launch Title")
 				},
-				Composer: func(c *ui.Context) {
+				Composer: func() {
 					ui.Box(c.Key("cancel-comp")).FillWidth().Height(84).Label("CancelComposer")
 				},
-				SessionView: func(c *ui.Context) {
+				SessionView: func() {
 					ui.Box(c.Key("cancel-session")).Fill().Label("CancelSession")
 				},
 				OnTransitionEnd: func() {
@@ -392,7 +392,7 @@ func TestLaunchCanvasReduceMotionAndInitialActive(t *testing.T) {
 			threadpanel.LaunchCanvas(c.Key("init-active"), &initState, threadpanel.LaunchCanvasOptions{
 				Active: true,
 				Mode:   threadpanel.LaunchModeCLI,
-				SessionView: func(c *ui.Context) {
+				SessionView: func() {
 					ui.Box(c.Key("existing")).Fill().Label("ExistingSession")
 				},
 				OnTransitionEnd: func() {
@@ -423,13 +423,13 @@ func TestLaunchCanvasReduceMotionAndInitialActive(t *testing.T) {
 			threadpanel.LaunchCanvas(c.Key("rm-launch"), &rmState, threadpanel.LaunchCanvasOptions{
 				Active: active,
 				Mode:   threadpanel.LaunchModeChat,
-				Title: func(c *ui.Context) {
+				Title: func() {
 					ui.Text(c, "Reduced Launch")
 				},
-				Composer: func(c *ui.Context) {
+				Composer: func() {
 					ui.Box(c.Key("rm-comp")).FillWidth().Height(80).Label("RMComposer")
 				},
-				SessionView: func(c *ui.Context) {
+				SessionView: func() {
 					ui.Box(c.Key("rm-session")).Fill().Label("RMSessionBox").Children(func() {
 						ui.Text(c, "RM Session")
 					})
@@ -485,13 +485,13 @@ func TestLaunchCanvasResetCloseAndUnmountLifecycle(t *testing.T) {
 				Active:       active,
 				Mode:         threadpanel.LaunchModeChat,
 				ExitDuration: 200 * time.Millisecond,
-				Title: func(c *ui.Context) {
+				Title: func() {
 					ui.Text(c, "Fresh Launch")
 				},
-				Composer: func(c *ui.Context) {
+				Composer: func() {
 					ui.Box(c.Key("lc-comp")).FillWidth().Height(80).Label("LCComposer")
 				},
-				SessionView: func(c *ui.Context) {
+				SessionView: func() {
 					ui.Text(c, "Live Session")
 				},
 				OnTransitionEnd: func() {
@@ -593,14 +593,14 @@ func TestLaunchCanvasExitPreservesSurfaceIdentityAndDeferredNotify(t *testing.T)
 			threadpanel.LaunchCanvas(c.Key("id-check"), &state, threadpanel.LaunchCanvasOptions{
 				Active:       active,
 				ExitDuration: 240 * time.Millisecond,
-				Composer: func(c *ui.Context) {
+				Composer: func() {
 					box := ui.Box(c.Key("probe-composer")).FillWidth().Height(64)
 					localVal = ui.Local(box, "probe", func() int {
 						localInits++
 						return 42
 					})
 				},
-				SessionView: func(c *ui.Context) {
+				SessionView: func() {
 					ui.Text(c, "Session")
 				},
 				OnTransitionEnd: func() { ended++ },
@@ -646,14 +646,14 @@ func TestLaunchCanvasDynamicTallHeaderConvergesWithoutIdleFrames(t *testing.T) {
 		threadpanel.LaunchCanvas(c.Key("tall-hdr"), &state, threadpanel.LaunchCanvasOptions{
 			Active:       false,
 			ReduceMotion: true,
-			Header: func(c *ui.Context) {
+			Header: func() {
 				ui.Box(c.Key("hdr")).FillWidth().Height(headerH)
 			},
-			Title: func(c *ui.Context) {
+			Title: func() {
 				titleEl := ui.Box(c.Key("ttl")).FillWidth().Height(24).Label("LaunchTitle")
 				titleY = titleEl.LayoutBounds().Y
 			},
-			Composer: func(c *ui.Context) {
+			Composer: func() {
 				ui.Box(c.Key("cmp")).FillWidth().Height(80)
 			},
 		})

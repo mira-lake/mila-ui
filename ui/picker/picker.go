@@ -19,6 +19,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/spinner"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -97,19 +98,19 @@ const (
 
 // SelectPlacement selects the preferred side and alignment of the select popup.
 // The zero value is SelectAuto, which opens below the leading edge and flips when needed.
-type SelectPlacement uint8
+type SelectPlacement = surface.Placement
 
 const (
 	// SelectAuto opens below the trigger's leading edge and flips when space is short.
-	SelectAuto SelectPlacement = iota
+	SelectAuto = surface.PlacementAuto
 	// SelectBelowStart anchors below the trigger, aligned to its leading edge.
-	SelectBelowStart
+	SelectBelowStart = surface.PlacementBelowStart
 	// SelectBelowEnd anchors below the trigger, aligned to its trailing edge.
-	SelectBelowEnd
+	SelectBelowEnd = surface.PlacementBelowEnd
 	// SelectAboveStart anchors above the trigger, aligned to its leading edge.
-	SelectAboveStart
+	SelectAboveStart = surface.PlacementAboveStart
 	// SelectAboveEnd anchors above the trigger, aligned to its trailing edge.
-	SelectAboveEnd
+	SelectAboveEnd = surface.PlacementAboveEnd
 )
 
 // SelectOptions styles both single and multiple choice fields. Query enables
@@ -118,11 +119,14 @@ const (
 // trigger stays non-editable and hosts a compact search input inside the popup
 // header. Closing the popup clears the query. Typing is not selection and never
 // creates a new option. Clearable enables an explicit clear action.
+// FlushLeading removes the leading trigger inset when Variant is SelectMinimal.
 // MissingLabels retains host-known names of out-of-catalog IDs. Loading/Error
 // suppress candidates without changing existing selections.
+// ReduceMotion disables loading indicator motion in addition to system settings.
 type SelectOptions struct {
 	Variant                               SelectVariant
 	Placement                             SelectPlacement
+	FlushLeading                          bool
 	PopupWidth, PopupMaxHeight            float32
 	PopupSearch                           bool
 	SearchPlaceholder                     string
@@ -130,6 +134,7 @@ type SelectOptions struct {
 	Label, Placeholder                    string
 	Query                                 *string
 	Clearable, Disabled, Invalid, Loading bool
+	ReduceMotion                          bool
 	Error                                 string
 	MissingLabels                         map[string]string
 }
@@ -547,7 +552,7 @@ func selectPopupViewport(c *ui.Context, panel, frame ui.Element, o SelectOptions
 func selectStatus(c *ui.Context, o SelectOptions) bool {
 	if o.Loading {
 		ui.Row(c).Padding(8, 12).Gap(8).Role(ui.RoleStatus).Busy(true).Children(func() {
-			if motion.Reduced(c, false) {
+			if motion.Reduced(c, o.ReduceMotion) {
 				tok := theme.TokensOf(c)
 				ink, track := tok.Text.Muted, tok.Border.Hairline
 				size := float32(spinner.Small)

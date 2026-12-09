@@ -12,17 +12,17 @@ import (
 func TestMountActiveOnlyBuildsSelectedTabOnly(t *testing.T) {
 	selected := "alpha"
 	builds := map[string]int{}
-	makeItems := func() []tabs.TabItem {
-		return []tabs.TabItem{
-			{ID: "alpha", Label: "Alpha", Content: func(c *ui.Context) {
+	makeItems := func(c *ui.Context) []tabs.Item {
+		return []tabs.Item{
+			{ID: "alpha", Label: "Alpha", Content: func() {
 				builds["alpha"]++
 				ui.Text(c, "Alpha content")
 			}},
-			{ID: "beta", Label: "Beta", Content: func(c *ui.Context) {
+			{ID: "beta", Label: "Beta", Content: func() {
 				builds["beta"]++
 				ui.Text(c, "Beta content")
 			}},
-			{ID: "gamma", Label: "Gamma", Content: func(c *ui.Context) {
+			{ID: "gamma", Label: "Gamma", Content: func() {
 				builds["gamma"]++
 				ui.Text(c, "Gamma content")
 			}},
@@ -30,7 +30,7 @@ func TestMountActiveOnlyBuildsSelectedTabOnly(t *testing.T) {
 	}
 
 	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c.Key("lazy-tabs"), &selected, makeItems(), tabs.Options{
+		tabs.Tabs(c.Key("lazy-tabs"), &selected, makeItems(c), tabs.Options{
 			Label:           "Workspace tabs",
 			MountActiveOnly: true,
 		})
@@ -83,26 +83,34 @@ func TestMountActiveOnlyBuildsSelectedTabOnly(t *testing.T) {
 
 func TestCompactFillContentAndTrailingControls(t *testing.T) {
 	selected := "one"
-	items := []tabs.TabItem{
-		{ID: "one", Label: "Session 1", Content: func(c *ui.Context) {
-			ui.Column(c).Fill().Role(ui.RoleGroup).Label("Pane 1").Children(func() {
-				ui.Text(c, "Body one")
-			})
-		}},
-		{ID: "two", Label: "README.md", Closable: true, Content: func(c *ui.Context) {
-			ui.Column(c).Fill().Role(ui.RoleGroup).Label("Pane 2").Children(func() {
-				ui.Text(c, "Body two")
-			})
-		}},
+	items := []tabs.Item{
+		{ID: "one", Label: "Session 1"},
+		{ID: "two", Label: "README.md", Closable: true},
 	}
 	var closedID string
 	var addCount, trailingClicks int
 
 	tt := ui.NewTester(func(c *ui.Context) {
+		for i := range items {
+			switch items[i].ID {
+			case "one":
+				items[i].Content = func() {
+					ui.Column(c).Fill().Role(ui.RoleGroup).Label("Pane 1").Children(func() {
+						ui.Text(c, "Body one")
+					})
+				}
+			case "two":
+				items[i].Content = func() {
+					ui.Column(c).Fill().Role(ui.RoleGroup).Label("Pane 2").Children(func() {
+						ui.Text(c, "Body two")
+					})
+				}
+			}
+		}
 		ui.Column(c).Fill().Children(func() {
 			tabs.Tabs(c.Key("compact-tabs"), &selected, items, tabs.Options{
 				Label:           "Main workspace tabs",
-				Variant:         tabs.TabsDeck,
+				Variant:         tabs.Deck,
 				Compact:         true,
 				FillContent:     true,
 				MountActiveOnly: true,
@@ -116,7 +124,7 @@ func TestCompactFillContentAndTrailingControls(t *testing.T) {
 						}
 					}
 				},
-				Trailing: func(c *ui.Context) {
+				Trailing: func() {
 					button.IconButton(c.Key("expand"), "Expand right pane", icons.PanelRight(), button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Compact,

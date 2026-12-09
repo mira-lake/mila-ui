@@ -169,7 +169,7 @@ func renderCodeBlockWithStyle(c *ui.Context, index int, d *codeBlockDemo, global
 	if index == 5 {
 		services := c.Services()
 		filename := o.Title
-		o.Actions = func(c *ui.Context) {
+		o.Actions = func() {
 			button.IconButton(c, codeBlockCopy(c.Locale(), "CopyName"), icons.FileText(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().OnClick(func() { services.WriteClipboard(filename) })
 		}
 	}
@@ -202,7 +202,7 @@ func codeBlockCode(index int, d *codeBlockDemo) string {
 			extra += "    Highlights: []codeblock.CodeLineRange{{First: 4, Last: 6}, {First: 10, Last: 10}},\n"
 		}
 		if index == 5 {
-			extra += `    Actions: func(c *ui.Context) {
+			extra += `    Actions: func() {
         services := c.Services()
         button.IconButton(c, "Copy filename", icons.FileText(), button.Style{Variant: button.Quiet, Size: button.Small}).
             Size(24, 24).KeepFocus().OnClick(func() { services.WriteClipboard("greet.go") })

@@ -17,7 +17,7 @@ Anchored position-aware modal panels (`Panel`, `TextPanel`, and `Trigger`) for q
 
 - Import `github.com/mira-lake/mila-ui/ui/floatingpanel`.
 - Primary calls: `floatingpanel.Panel(c, state, o, body, footer)`, `floatingpanel.TextPanel(c, state, source, o)`, and `floatingpanel.Trigger(c, state, label, o)`.
-- Configuration & draft types: `floatingpanel.State`, `floatingpanel.PanelOptions`, `floatingpanel.TextPanelOptions`, `floatingpanel.TriggerOptions`, `floatingpanel.Source`, `floatingpanel.Change`, `floatingpanel.DraftToken`, `floatingpanel.Placement` (`floatingpanel.PlacementAuto`, `floatingpanel.PlacementBelow`, `floatingpanel.PlacementAbove`, `floatingpanel.PlacementRight`), and `floatingpanel.BackdropStyle` (`floatingpanel.BackdropScrim`, `floatingpanel.BackdropNone`, `floatingpanel.BackdropBlur`).
+- Configuration & draft types: `floatingpanel.State`, `floatingpanel.PanelOptions`, `floatingpanel.TextPanelOptions`, `floatingpanel.TriggerOptions`, `floatingpanel.Source`, `floatingpanel.Change`, `floatingpanel.DraftToken`, `floatingpanel.Placement` (`floatingpanel.PlacementAuto`, `floatingpanel.PlacementBelow`, `floatingpanel.PlacementAbove`, `floatingpanel.PlacementEnd`), and `floatingpanel.BackdropStyle` (`floatingpanel.BackdropScrim`, `floatingpanel.BackdropNone`, `floatingpanel.BackdropBlur`).
 - Forms: `FloatingPanel-01..03` (session rename `TextPanel`, quick note multiline panel, composable `Panel` form).
 
 ## State, Identity & Host Ownership

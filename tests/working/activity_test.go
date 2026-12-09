@@ -15,9 +15,9 @@ import (
 )
 
 func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
-	for variant := working.WorkingCodex; variant <= working.WorkingParticleRing; variant++ {
+	for variant := working.ActivityCodex; variant <= working.ActivityParticleRing; variant++ {
 		t.Run(fmt.Sprint(variant), func(t *testing.T) {
-			o := working.WorkingActivityOptions{Variant: variant, Active: true}
+			o := working.ActivityOptions{Variant: variant, Active: true}
 			builds, hidden := 0, false
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
@@ -25,7 +25,7 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 				ui.Column(c).Fill().Padding(8).Hidden(hidden).Children(func() { working.WorkingActivity(c, o) })
 			}, 80, 50)
 			region := ui.Rect{X: 8, Y: 8, W: 28, H: 20}
-			if variant == working.WorkingOrb || variant == working.WorkingParticles || variant == working.WorkingParticleRing {
+			if variant == working.ActivityOrb || variant == working.ActivityParticles || variant == working.ActivityParticleRing {
 				region.H = 28
 			}
 			before := encodeSubImage(t, tt.Image(), region)
@@ -68,7 +68,7 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 				if !bytes.Equal(before, after) || builds != count || tt.FramePending() {
 					t.Fatalf("%s did not settle", reason)
 				}
-				if variant == working.WorkingKimi && reason == "paused" {
+				if variant == working.ActivityKimi && reason == "paused" {
 					pixel := tt.Image().RGBAAt(22, 18)
 					if pixel.R < 210 || pixel.G < 200 || pixel.B < 170 {
 						t.Fatalf("static moon lost its light surface: %+v", pixel)
@@ -90,8 +90,8 @@ func TestActivityPrismAndStarUseAppearanceAccents(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(app.Theme)
 				ui.Row(c).Children(func() {
-					working.WorkingActivity(c.Key("star"), working.WorkingActivityOptions{Variant: working.WorkingClaude})
-					working.WorkingActivity(c.Key("prism"), working.WorkingActivityOptions{Variant: working.WorkingGemini, Active: true})
+					working.WorkingActivity(c.Key("star"), working.ActivityOptions{Variant: working.ActivityClaude})
+					working.WorkingActivity(c.Key("prism"), working.ActivityOptions{Variant: working.ActivityGemini, Active: true})
 				})
 			}, 56, 20)
 			assertInk := func(x0, x1 int, ink ui.Color) {
@@ -123,7 +123,7 @@ func TestActivityPrismAndStarUseAppearanceAccents(t *testing.T) {
 
 func TestWorkingBarDetailUpdateHideAndOriginalScope(t *testing.T) {
 	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
-	o := working.WorkingBarOptions{Visible: true, Status: "Working", AnimateActivity: true, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "999", Known: true}}}}}
+	o := working.BarOptions{Visible: true, Status: "Working", AnimateActivity: true, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "999", Known: true}}}}}
 	for _, width := range []int{240, 390, 1280} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			var bar ui.Handle
@@ -185,7 +185,7 @@ func TestWorkingDetailsCloseWhenWindowHides(t *testing.T) {
 			if round {
 				working.RoundMetrics(c, o)
 			} else {
-				working.WorkingBar(c, working.WorkingBarOptions{Visible: true, ReduceMotion: true, MetricsOptions: o})
+				working.WorkingBar(c, working.BarOptions{Visible: true, ReduceMotion: true, MetricsOptions: o})
 			}
 		}, 390, 350)
 		if err := tt.Click("详情"); err != nil {
@@ -208,7 +208,7 @@ func TestWorkingDetailsCloseWhenWindowHides(t *testing.T) {
 func TestWorkingBarHiddenRouteSkipsFaceTransition(t *testing.T) {
 	for _, hiddenByWindow := range []bool{false, true} {
 		hidden, builds := false, 0
-		o := working.WorkingBarOptions{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: true}
+		o := working.BarOptions{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: true}
 		tt := ui.NewTester(func(c *ui.Context) {
 			builds++
 			ui.Column(c).Hidden(hidden).Children(func() { working.WorkingBar(c, o) })
@@ -253,14 +253,14 @@ func encodeSubImage(t *testing.T, img image.Image, r ui.Rect) []byte {
 
 func TestWorkingClassicAndFluidMarkersStopJustOutsideClip(t *testing.T) {
 	const clipWidth = 80
-	for variant := working.WorkingCodex; variant <= working.WorkingOrb; variant++ {
+	for variant := working.ActivityCodex; variant <= working.ActivityOrb; variant++ {
 		t.Run(fmt.Sprint(variant), func(t *testing.T) {
 			offset, builds := float32(0), 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
 				c.SetTheme(theme.Theme(true))
 				ui.Box(c).Size(clipWidth, 40).Clip().Children(func() {
-					working.WorkingActivity(c, working.WorkingActivityOptions{Variant: variant, Active: true}).
+					working.WorkingActivity(c, working.ActivityOptions{Variant: variant, Active: true}).
 						Absolute().Left(offset).Top(0)
 				})
 			}, 160, 40)
@@ -299,7 +299,7 @@ func TestWorkingClassicAndFluidMarkersStopJustOutsideClip(t *testing.T) {
 			}
 			offset = 0
 			tt.Frame()
-			if variant == working.WorkingOrb && !bytes.Equal(held, tt.Image().Pix) {
+			if variant == working.ActivityOrb && !bytes.Equal(held, tt.Image().Pix) {
 				t.Fatal("the returning fluid orb changed its held pose")
 			}
 			if !moves() {

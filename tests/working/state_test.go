@@ -10,7 +10,7 @@ import (
 
 func TestWorkingExplicitStatesAndIndependentConnection(t *testing.T) {
 	ref := working.MetricsRef{Round: "4", Window: "state"}
-	o := working.WorkingBarOptions{Visible: true, AnimateActivity: true, Activity: working.WorkingParticles, Execution: working.ExecutionWorking,
+	o := working.BarOptions{Visible: true, AnimateActivity: true, Activity: working.ActivityParticles, Execution: working.ExecutionWorking,
 		MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "总计", Value: "42", Known: true}}}},
 	}
 	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, o) }, 640, 160)
@@ -55,7 +55,7 @@ func TestWorkingValuesKeepTheirAnchorsAcrossDigitChanges(t *testing.T) {
 	for _, width := range []int{390, 780} {
 		ref := working.MetricsRef{Round: "4", Window: "width"}
 		metrics := []working.Metric{{ID: "elapsed", Label: "耗时", Value: "9m 59s", Known: true}, {ID: "total", Label: "总计", Value: "9.9k", Unit: "Token", Known: true}, {ID: "speed", Label: "速度", Value: "≈ 9.9", Unit: "Token/s", Known: true}}
-		o := working.WorkingBarOptions{Visible: true, AnimateActivity: true, ReduceMotion: true, Execution: working.ExecutionWorking, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: metrics}}}
+		o := working.BarOptions{Visible: true, AnimateActivity: true, ReduceMotion: true, Execution: working.ExecutionWorking, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: metrics}}}
 		tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, o) }, width, 80)
 		detail, _ := tt.AccessByRole(ui.RoleButton, "详情")
 		expected := []string{"耗时", "总计", "速度"}
@@ -90,9 +90,9 @@ func TestWorkingBarsKeepCallerKeysAcrossRemount(t *testing.T) {
 	visible := true
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.Key("first")
-		working.WorkingBar(c, working.WorkingBarOptions{Visible: visible, Status: "First task", Execution: working.ExecutionReady})
+		working.WorkingBar(c, working.BarOptions{Visible: visible, Status: "First task", Execution: working.ExecutionReady})
 		c.Key("second")
-		working.WorkingBar(c, working.WorkingBarOptions{Visible: true, Status: "Second task", Execution: working.ExecutionReady})
+		working.WorkingBar(c, working.BarOptions{Visible: true, Status: "Second task", Execution: working.ExecutionReady})
 	}, 320, 100)
 	if !tt.HasText("First task") || !tt.HasText("Second task") {
 		t.Fatal("caller-keyed status bars did not mount independently")
@@ -113,7 +113,7 @@ func TestWorkingBarsKeepCallerKeysAcrossRemount(t *testing.T) {
 func TestWorkingDetailsCloseWhenReadingsAreRemoved(t *testing.T) {
 	ref := working.MetricsRef{Round: "4"}
 	readings := []working.Metric{{ID: "total", Label: "Total", Value: "42", Known: true}}
-	o := working.WorkingBarOptions{Visible: true, Execution: working.ExecutionReady,
+	o := working.BarOptions{Visible: true, Execution: working.ExecutionReady,
 		MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: readings}},
 	}
 	tt := ui.NewTester(func(c *ui.Context) { working.WorkingBar(c, o) }, 400, 300)

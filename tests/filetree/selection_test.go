@@ -87,7 +87,7 @@ func TestFileTreeSelectAllAndDeleteInSourceOrder(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		filetree.FileTree(c, &s, filetree.Options{
 			Multiple: true, Sort: filetree.FileTreeSortName,
-			Action: func(q filetree.FileTreeActionRequest) { request = q },
+			OnAction: func(q filetree.FileTreeActionRequest) { request = q },
 		})
 	}, 500, 400)
 	if err := tt.Click("one.go"); err != nil {

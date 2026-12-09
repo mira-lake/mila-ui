@@ -166,7 +166,7 @@ for i, step := range plan.Items {
 }
 checklist.TaskChecklist(c, checklist.TaskChecklistOptions{
     Title: "Implementation plan", Items: items, ShowSummary: true,
-    Action: inspectOriginalTask,
+    OnAction: inspectOriginalTask,
 })
 ```
 

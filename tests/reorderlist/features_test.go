@@ -123,7 +123,7 @@ func TestHandleRowDragSelectionAndActionIsolation(t *testing.T) {
 				ID:     e.id,
 				Title:  e.title,
 				Detail: e.detail,
-				Actions: func(c *ui.Context) {
+				Actions: func() {
 					button.IconButton(c, "Run "+e.id, icons.Zap(), button.Style{
 						Variant: button.Quiet,
 						Size:    button.Small,
@@ -352,7 +352,7 @@ func TestGroupsCollapseEmptyPlaceholderShowNumbersHeaderActionsAndMoveToGroup(t 
 	var moves []reorderlist.GroupMove
 
 	tt := ui.NewTester(func(c *ui.Context) {
-		groups[0].HeaderActions = func(c *ui.Context) {
+		groups[0].HeaderActions = func() {
 			button.Button(c, "Add", button.Options{
 				Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).OnClick(func() { headerActionClicks++ })
@@ -515,7 +515,7 @@ func TestHostDrivenPermutationFLIPAndCustomBody(t *testing.T) {
 			items[i] = reorderlist.Item{
 				ID:    e.id,
 				Title: title,
-				Body: func(c *ui.Context) {
+				Body: func() {
 					ui.Text(c, "Custom: "+title)
 				},
 			}
@@ -572,7 +572,7 @@ func TestHandleRowWidthSwitchDoesNotPrematurelyCommitAndDisableDoesNotResurrect(
 					ID:       e.id,
 					Title:    e.title,
 					Disabled: e.disabled,
-					Actions: func(c *ui.Context) {
+					Actions: func() {
 						ui.Text(c, "Tag")
 					},
 				}

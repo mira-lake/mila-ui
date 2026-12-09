@@ -16,7 +16,7 @@ func TestFileTreeFiniteDimensions(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				filetree.FileTree(c, &s, filetree.Options{
 					Height: value, TrailingWidth: value,
-					Trailing: func(c *ui.Context, _ filetree.Item) {
+					Trailing: func(_ filetree.Item) {
 						ui.Box(c).FillWidth().Height(4).Label("Metadata")
 					},
 				}).Label("Tree frame")
@@ -39,7 +39,7 @@ func TestFileTreeIndexChangesDuringRowConstruction(t *testing.T) {
 	remove := false
 	tt := ui.NewTester(func(c *ui.Context) {
 		filetree.FileTree(c, &s, filetree.Options{
-			Trailing: func(c *ui.Context, key filetree.Item) {
+			Trailing: func(key filetree.Item) {
 				if remove && key.ID == "src" {
 					remove = false
 					s.Replace(s.Nodes[:1])
@@ -90,7 +90,7 @@ func TestRenameWithCollapsedViewportSettlesAndResumes(t *testing.T) {
 	height, builds := float32(1), 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
-		filetree.FileTree(c, &s, filetree.Options{Height: height, Search: true, Action: func(filetree.FileTreeActionRequest) {}})
+		filetree.FileTree(c, &s, filetree.Options{Height: height, Search: true, OnAction: func(filetree.FileTreeActionRequest) {}})
 	}, 450, 400)
 	tt.SetLocale("en")
 	if !s.Edit(s.Item(s.Nodes[len(s.Nodes)-1]), filetree.FileTreeRename) {

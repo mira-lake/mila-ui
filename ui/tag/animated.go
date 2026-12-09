@@ -46,7 +46,7 @@ type AnimatedTagsOptions struct {
 	// Tone selects the default semantic tone for selected tags when an item
 	// leaves Tone and Color unset. TagNeutral uses the active selection role.
 	Tone Tone
-	// Variant selects the surface treatment for selected tags (default TagSubtle).
+	// Variant selects the surface treatment for selected tags (default Subtle).
 	Variant Variant
 	// Disabled prevents all transfers and clearing.
 	Disabled bool

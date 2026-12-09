@@ -199,7 +199,7 @@ func (d *floatingPanelDemo) ensure(locale string) {
 func floatingPanelPlacement(value string) floatingpanel.Placement {
 	switch value {
 	case "right":
-		return floatingpanel.PlacementRight
+		return floatingpanel.PlacementEnd
 	case "above":
 		return floatingpanel.PlacementAbove
 	default:
@@ -705,7 +705,7 @@ func floatingPanelCode(index int, locale string, d *floatingPanelDemo) string {
 	}
 	return d.code.get(key, func() string {
 		placement := map[string]string{
-			"auto": "PlacementAuto", "right": "PlacementRight", "above": "PlacementAbove",
+			"auto": "PlacementAuto", "right": "PlacementEnd", "above": "PlacementAbove",
 		}[d.Placement]
 		backdrop := map[string]string{
 			"blur": "BackdropBlur", "scrim": "BackdropScrim", "none": "BackdropNone",

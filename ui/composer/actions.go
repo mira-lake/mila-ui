@@ -120,7 +120,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 		panelW = min(panelW, max(float32(180), winW-24))
 	}
 	surface.PopoverWith(c.Key(state.key("plus-popover")), plusBtn, &state.plusMenuOpen, surface.PopoverOptions{
-		Placement: surface.PopoverAboveStart,
+		Placement: surface.PlacementAboveStart,
 		Width:     panelW,
 		MaxHeight: 380,
 		NoPadding: true,

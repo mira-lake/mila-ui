@@ -22,7 +22,7 @@ func TestWorkingReadingAlignmentAndDetailGutter(t *testing.T) {
 				th := theme.Theme(false)
 				th.ScrollbarWidth = 14
 				c.SetTheme(th)
-				working.WorkingBar(c, working.WorkingBarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
+				working.WorkingBar(c, working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
 					MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref}})
 			}, 640, 144)
 			tt.SetLocale("en")
@@ -77,7 +77,7 @@ func TestWorkingDetailsSelectionKeepsInlineReadings(t *testing.T) {
 	}}
 	detailIDs := []string{"total", "speed", "unavailable"}
 	tt := ui.NewTester(func(c *ui.Context) {
-		working.WorkingBar(c, working.WorkingBarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
+		working.WorkingBar(c, working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
 			MetricsOptions: working.MetricsOptions{Snapshot: snapshot, Slot: ref, IDs: []string{"elapsed"}, DetailIDs: detailIDs}})
 	}, 640, 320)
 	tt.SetLocale("en")
@@ -110,7 +110,7 @@ func TestMetricsEndSlotAndOriginalIdentity(t *testing.T) {
 	view := func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Fill().Children(func() {
-			working.RoundMetrics(c, working.MetricsOptions{Snapshot: s, Slot: slot, Settings: func(r working.MetricsRef, _ string) { called = r }})
+			working.RoundMetrics(c, working.MetricsOptions{Snapshot: s, Slot: slot, OnSettings: func(r working.MetricsRef, _ string) { called = r }})
 		})
 	}
 	tt := ui.NewTester(view, 390, 844)
@@ -165,7 +165,7 @@ func TestWorkingGeometryAndHorizontalScroll(t *testing.T) {
 			view := func(c *ui.Context) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Fill().Children(func() {
-					working.WorkingBar(c, working.WorkingBarOptions{MetricsOptions: working.MetricsOptions{Snapshot: s, Slot: ref, IDs: ids, Scroll: &scroll}, Visible: visible, Status: status}).Bind(&bar)
+					working.WorkingBar(c, working.BarOptions{MetricsOptions: working.MetricsOptions{Snapshot: s, Slot: ref, IDs: ids, Scroll: &scroll}, Visible: visible, Status: status}).Bind(&bar)
 					button.StyleButton(c, ui.Button(c, "Host"), button.Style{})
 				})
 			}

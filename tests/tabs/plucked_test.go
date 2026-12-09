@@ -27,11 +27,11 @@ func TestTabsPluckedSurfacesFocusAndNoHoverFill(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(appearance.Theme)
 					ui.Column(c).Fill().Background(host).Padding(16).Children(func() {
-						tabs.Tabs(c, &selected, []tabs.TabItem{
+						tabs.Tabs(c, &selected, []tabs.Item{
 							{ID: "first", Label: "Overview"},
 							{ID: "second", Label: "History"},
 							{ID: "third", Label: "Archived", Disabled: true},
-						}, tabs.Options{Variant: tabs.TabsPlucked})
+						}, tabs.Options{Variant: tabs.Plucked})
 					})
 				}, 400, 160)
 				// Let initial strip measurement settle and ensure initial mount is idle.
@@ -126,11 +126,11 @@ func TestTabsPluckedMotionWidthTunedUpwardAndIdleStop(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(appearance.Theme)
 		ui.Column(c).Fill().Background(host).Padding(16).Children(func() {
-			tabs.Tabs(c, &selected, []tabs.TabItem{
+			tabs.Tabs(c, &selected, []tabs.Item{
 				{ID: "bio", Label: "Bio"},
 				{ID: "go", Label: "Go"},
 				{ID: "arch", Label: "Architecture and Release Notes"},
-			}, tabs.Options{Variant: tabs.TabsPlucked})
+			}, tabs.Options{Variant: tabs.Plucked})
 		})
 	}, 640, 160)
 	tt.Advance(20 * time.Millisecond)
@@ -242,10 +242,10 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(appearance.Theme)
 			ui.Column(c).Fill().Background(host).Padding(16).Children(func() {
-				tabs.Tabs(c, &selected, []tabs.TabItem{
+				tabs.Tabs(c, &selected, []tabs.Item{
 					{ID: "a", Label: "Alpha"},
 					{ID: "b", Label: "Architecture Overview"},
-				}, tabs.Options{Variant: tabs.TabsPlucked, ReduceMotion: reduce})
+				}, tabs.Options{Variant: tabs.Plucked, ReduceMotion: reduce})
 			})
 		}, 500, 160)
 		tt.Advance(20 * time.Millisecond)
@@ -299,10 +299,10 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(appearance.Theme)
 			ui.Column(c).Fill().Background(host).Padding(16).Children(func() {
-				tabs.Tabs(c, &selected, []tabs.TabItem{
+				tabs.Tabs(c, &selected, []tabs.Item{
 					{ID: "a", Label: "Alpha"},
 					{ID: "b", Label: "Long Tab Title Here"},
-				}, tabs.Options{Variant: tabs.TabsPlucked})
+				}, tabs.Options{Variant: tabs.Plucked})
 			})
 		}, 480, 160)
 		tt.Advance(20 * time.Millisecond)
@@ -349,10 +349,10 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 						optDisabled = disabled
 					}
 					col.Children(func() {
-						tabs.Tabs(c, &selected, []tabs.TabItem{
+						tabs.Tabs(c, &selected, []tabs.Item{
 							{ID: "a", Label: "Alpha"},
 							{ID: "b", Label: "Long Tab Title"},
-						}, tabs.Options{Variant: tabs.TabsPlucked, Disabled: optDisabled})
+						}, tabs.Options{Variant: tabs.Plucked, Disabled: optDisabled})
 					})
 				}, 480, 160)
 				tt.Advance(20 * time.Millisecond)
@@ -399,13 +399,13 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 	t.Run("custom accent RTL closable and drag reorder", func(t *testing.T) {
 		accent := ui.Hex("#C84B31")
 		selected := "one"
-		pages := []tabs.TabItem{
+		pages := []tabs.Item{
 			{ID: "one", Label: "One", Closable: true},
 			{ID: "two", Label: "Two", Closable: true},
 			{ID: "three", Label: "Three", Closable: true},
 		}
 		move := func(id string, to int) {
-			from := slices.IndexFunc(pages, func(p tabs.TabItem) bool { return p.ID == id })
+			from := slices.IndexFunc(pages, func(p tabs.Item) bool { return p.ID == id })
 			if from < 0 || to < 0 || to >= len(pages) || from == to {
 				return
 			}
@@ -417,11 +417,11 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 			c.SetTheme(appearance.Theme)
 			ui.Column(c).Fill().Background(host).Padding(16).Children(func() {
 				tabs.Tabs(c, &selected, pages, tabs.Options{
-					Variant:   tabs.TabsPlucked,
+					Variant:   tabs.Plucked,
 					Accent:    accent,
 					OnReorder: move,
 					OnClose: func(id string) {
-						pages = slices.DeleteFunc(pages, func(p tabs.TabItem) bool { return p.ID == id })
+						pages = slices.DeleteFunc(pages, func(p tabs.Item) bool { return p.ID == id })
 					},
 				})
 			})
@@ -486,14 +486,14 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 
 	t.Run("scrolling under stationary pointer does not pluck", func(t *testing.T) {
 		selected := "p0"
-		items := make([]tabs.TabItem, 14)
+		items := make([]tabs.Item, 14)
 		for i := range items {
-			items[i] = tabs.TabItem{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("Section %02d", i)}
+			items[i] = tabs.Item{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("Section %02d", i)}
 		}
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(appearance.Theme)
 			ui.Column(c).Fill().Background(host).Padding(16).Children(func() {
-				tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.TabsPlucked})
+				tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.Plucked})
 			})
 		}, 480, 160)
 		tt.Advance(20 * time.Millisecond)
@@ -546,8 +546,8 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 
 	t.Run("keyboard switch touch cancel variant switch and close while ringing", func(t *testing.T) {
 		selected := "a"
-		variant := tabs.TabsPlucked
-		items := []tabs.TabItem{
+		variant := tabs.Plucked
+		items := []tabs.Item{
 			{ID: "a", Label: "Alpha", Closable: true},
 			{ID: "b", Label: "Longer Release Notes", Closable: true},
 			{ID: "c", Label: "Notes", Closable: true},
@@ -560,7 +560,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 					Variant: variant,
 					OnClose: func(id string) {
 						closedIDs = append(closedIDs, id)
-						items = slices.DeleteFunc(items, func(it tabs.TabItem) bool { return it.ID == id })
+						items = slices.DeleteFunc(items, func(it tabs.Item) bool { return it.ID == id })
 					},
 				})
 			})
@@ -617,7 +617,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		if !tt.FramePending() {
 			t.Fatal("expected active pluck before switching variant")
 		}
-		variant = tabs.TabsLine
+		variant = tabs.Line
 		tt.Frame()
 		_ = tt.Image()
 		if tt.FramePending() {
@@ -626,7 +626,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 
 		// Switching back and closing an actively ringing tab via its real close button
 		// delivers the original ID and cleans up immediately (far below 1100ms).
-		variant = tabs.TabsPlucked
+		variant = tabs.Plucked
 		tt.Frame()
 		tt.Move(cTab.Bounds.X+cTab.Bounds.W*0.4, cTab.Bounds.Y+cTab.Bounds.H*0.4)
 		tt.Advance(30 * time.Millisecond)
@@ -637,7 +637,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		if err := tt.Click("关闭Notes"); err != nil {
 			t.Fatalf("clicking real close button failed: %v", err)
 		}
-		if !slices.Equal(closedIDs, []string{"c"}) || slices.ContainsFunc(items, func(it tabs.TabItem) bool { return it.ID == "c" }) {
+		if !slices.Equal(closedIDs, []string{"c"}) || slices.ContainsFunc(items, func(it tabs.Item) bool { return it.ID == "c" }) {
 			t.Fatalf("clicking real close button did not deliver original ID c: closed=%v", closedIDs)
 		}
 		tt.Advance(40 * time.Millisecond)
@@ -651,14 +651,14 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		for _, hold := range []time.Duration{0, 140 * time.Millisecond} {
 			t.Run(fmt.Sprintf("hold=%v", hold), func(t *testing.T) {
 				selected := "p0"
-				items := make([]tabs.TabItem, 14)
+				items := make([]tabs.Item, 14)
 				for i := range items {
-					items[i] = tabs.TabItem{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("Section %02d", i)}
+					items[i] = tabs.Item{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("Section %02d", i)}
 				}
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(appearance.Theme)
 					ui.Column(c).Fill().Background(host).Padding(16).Children(func() {
-						tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.TabsPlucked})
+						tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.Plucked})
 					})
 				}, 340, 160)
 				tt.Advance(20 * time.Millisecond)
@@ -688,15 +688,15 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 	t.Run("rapid overflow tap reverse sweep disabled press and upward cross-tab entry", func(t *testing.T) {
 		selected := "p0"
 		disablePressed := false
-		items := make([]tabs.TabItem, 14)
+		items := make([]tabs.Item, 14)
 		for i := range items {
-			items[i] = tabs.TabItem{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("Section %02d", i)}
+			items[i] = tabs.Item{ID: fmt.Sprintf("p%d", i), Label: fmt.Sprintf("Section %02d", i)}
 		}
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(appearance.Theme)
 			items[2].Disabled = disablePressed
 			ui.Column(c).Fill().Background(host).Padding(16).Children(func() {
-				tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.TabsPlucked})
+				tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.Plucked})
 			})
 		}, 560, 160)
 		tt.Advance(20 * time.Millisecond)
@@ -774,10 +774,10 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(appearance.Theme)
 			ui.Column(c).Fill().Background(host).Padding(16).Children(func() {
-				tabs.Tabs(c, &selected, []tabs.TabItem{
+				tabs.Tabs(c, &selected, []tabs.Item{
 					{ID: "a", Label: "Alpha"},
 					{ID: "b", Label: "Go"},
-				}, tabs.Options{Variant: tabs.TabsPlucked})
+				}, tabs.Options{Variant: tabs.Plucked})
 			})
 		}, 420, 160)
 		tt.Advance(20 * time.Millisecond)
@@ -815,11 +815,11 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 			builds++
 			c.SetTheme(appearance.Theme)
 			ui.Column(c).Fill().Background(host).Padding(16).Children(func() {
-				tabs.Tabs(c, &selected, []tabs.TabItem{
+				tabs.Tabs(c, &selected, []tabs.Item{
 					{ID: "a", Label: "Alpha"},
 					{ID: "b", Label: "Longer Release Notes"},
 					{ID: "c", Label: "History"},
-				}, tabs.Options{Variant: tabs.TabsPlucked, ReduceMotion: reduce})
+				}, tabs.Options{Variant: tabs.Plucked, ReduceMotion: reduce})
 			})
 		}, 560, 160)
 		tt.Advance(20 * time.Millisecond)
@@ -912,11 +912,11 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 			baseBuilds++
 			c.SetTheme(appearance.Theme)
 			ui.Column(c).Fill().Background(host).Padding(16).Children(func() {
-				tabs.Tabs(c, &baseSelected, []tabs.TabItem{
+				tabs.Tabs(c, &baseSelected, []tabs.Item{
 					{ID: "a", Label: "Alpha"},
 					{ID: "b", Label: "Longer Release Notes"},
 					{ID: "c", Label: "History"},
-				}, tabs.Options{Variant: tabs.TabsLine})
+				}, tabs.Options{Variant: tabs.Line})
 			})
 		}, 560, 160)
 		baseTT.Advance(20 * time.Millisecond)

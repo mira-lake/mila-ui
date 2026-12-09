@@ -208,9 +208,13 @@ func TestRevealTracksIDMovedAfterLayout(t *testing.T) {
 	var s list.State
 	var mark ui.Handle
 	items := numberedItems(30)
-	items[25].Trailing = func(c *ui.Context) { ui.Box(c).Size(8, 8).Bind(&mark) }
 	move := false
 	tt := ui.NewTester(func(c *ui.Context) {
+		for i := range items {
+			if items[i].ID == "25" {
+				items[i].Trailing = func() { ui.Box(c).Size(8, 8).Bind(&mark) }
+			}
+		}
 		// Reorder on the first build that can observe the requested row's layout.
 		if b := mark.Bounds(c); move && b.W > 0 && b.Y >= 0 && b.Y+b.H <= 84 {
 			items[0], items[25] = items[25], items[0]

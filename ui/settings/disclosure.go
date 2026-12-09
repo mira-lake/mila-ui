@@ -4,7 +4,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,7 +19,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
 	disabled, sampleDisabled := effectiveDisabled(c, root, o.Disabled)
-	snap := disabled || motion.Reduced(c, o.ReduceMotion) || !canAnimate(c, root)
+	snap := disabled || !canAnimate(c, root, o.ReduceMotion)
 	local := ui.Local(root, "settings-disclosure", func() disclosureLocal { return disclosureLocal{} })
 	triggerHandle := handlepool.Local(c, root, "triggerHandle-handle")
 	if expanded == nil {

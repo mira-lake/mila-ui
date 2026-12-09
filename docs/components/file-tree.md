@@ -28,15 +28,15 @@ filetree.FileTree(c, &tree, filetree.Options{
     Compact: true,
     Active: activeOriginalFile, AutoReveal: true,
     Density: filetree.FileTreeDensityCompact, Sort: filetree.FileTreeSortName,
-    Refresh: requestOriginalRefresh, Refreshing: refreshPending,
-    Activate: func(item filetree.Item, permanent bool) {
+    OnRefresh: requestOriginalRefresh, Refreshing: refreshPending,
+    OnActivate: func(item filetree.Item, permanent bool) {
         // Preview on selection; Enter/double-click requests a permanent open.
     },
     Read: func(token filetree.FileTreeRead) {
         // Read token.Item.Ref.Path in the host. Return to the original window:
         // tree.Apply(token, loadedChildren, errorText)
     },
-    Action: func(request filetree.FileTreeActionRequest) {
+    OnAction: func(request filetree.FileTreeActionRequest) {
         // Keep the frozen request with this original tree/window. After a
         // confirmed operation publish its snapshot, then ResolveAction.
     },
@@ -87,7 +87,7 @@ disclosure to the arrow and keyboard `←`/`→` commands. Native
 arrows/Home/End/typeahead navigate; Enter or double-click activates files. `Multiple` enables Ctrl/Command and
 Shift selection. `OnSelection` and `Selection()` provide detached original
 items in source order. `Selected` remains the legacy single-ID cursor; use
-`Reveal(filetree.Item)` to disambiguate sources and paths. A file click or keyboard cursor change calls `Activate(item, false)` for preview. Native submission calls `Activate(item, true)` to commit or pin. Both paths use `Open` when `Activate` is absent.
+`Reveal(filetree.Item)` to disambiguate sources and paths. A file click or keyboard cursor change calls `OnActivate(item, false)` for preview. Native submission calls `OnActivate(item, true)` to commit or pin. Both paths use `OnOpen` when `OnActivate` is absent.
 Snapshot reorders keep the cursor on its original item. Removing that item
 clears the cursor without choosing a neighboring row or discarding other choices;
 an original pending operation and its name draft remain pending.
@@ -234,7 +234,7 @@ direction.
 The header offers new-file/folder actions for the selected directory or a
 file's parent, falling back to the active file's parent when nothing is chosen.
 It also offers refresh, reveal, collapse-all and the same object menu.
-`Refresh` receives the original root `FileRef` with literal `CWD`/root path;
+`OnRefresh` receives the original root `FileRef` with literal `CWD`/root path;
 the host publishes its snapshot and controls `Refreshing`. Busy refresh blocks
 the button and F5 without claiming a successful read. Refresh preserves
 expansion/selection through the normal snapshot APIs.
@@ -243,7 +243,7 @@ expansion/selection through the normal snapshot APIs.
 
 Rows have a shared context menu; the header offers the same commands for the
 keyboard cursor. Right-click does not choose a different file. When
-`Options.OpenInTab` is provided, file rows prepend an `Open in tab` entry at
+`Options.OnOpenInTab` is provided, file rows prepend an `Open in tab` entry at
 the top of the menu (omitted for directories). The `Copy`
 submenu copies the item's Absolute Path, Relative Path (formatted against
 `Options.RootPath` when provided, falling back to the literal path), or File
@@ -259,7 +259,7 @@ input keeps its keyed row identity, selection and undo history. Creation uses
 a separate stable directory draft above the tree. An unavailable target cannot submit,
 and its unsent draft can still be cancelled.
 
-`Action` receives creation, rename, deletion and movement intents. Availability
+`OnAction` receives creation, rename, deletion and movement intents. Availability
 respects component/node read-only state, missing callbacks and pending results;
 creation actions (`FileTreeNewFile` and `FileTreeNewDirectory`, including
 `State.Request` and draft confirmation rechecks) also require the target to
@@ -274,7 +274,7 @@ its explanation instead, preserving the name for correction/retry. A stale or
 modified request is rejected. For unknown outcomes leave the request pending
 and reconcile that original operation; do not manufacture a failure or resend.
 
-With `Action`, native list dragging can move original selected objects to a
+With `OnAction`, native list dragging can move original selected objects to a
 directory. Selected descendants of selected parents are removed from the
 request. The component rejects files as targets, cycles, same-parent no-ops,
 read-only objects and different sources. `CanMove` adds host restrictions; it
@@ -287,8 +287,8 @@ painted without changing row geometry.
 
 Set `AllowExternalDrag: true` to allow dragging files, multi-selections, or
 directories out of the tree to external drop targets such as
-[`Composer`](composer.md) even when `ReadOnly` is true or `Action` is nil;
-intra-tree moves still require `Action != nil && !ReadOnly`.
+[`Composer`](composer.md) even when `ReadOnly` is true or `OnAction` is nil;
+intra-tree moves still require `OnAction != nil && !ReadOnly`.
 
 `Status`/`StatusLabel`, `ReadOnly` and optional `Icon` are host-supplied facts.
 Automatic extension icons describe file types only. They infer no Git state.
@@ -344,8 +344,8 @@ func main() {
 			Content: ui.View(func(c *ui.Context) {
 				filetree.FileTree(c.Key("project"), tree, filetree.Options{
 					Label: "Project", Height: 352, Search: true,
-					Refresh: func(filetree.FileRef) { modified = !modified; publish() },
-					Activate: func(item filetree.Item, permanent bool) {
+					OnRefresh: func(filetree.FileRef) { modified = !modified; publish() },
+					OnActivate: func(item filetree.Item, permanent bool) {
 						if permanent {
 							log.Printf("Pin %s", item.Ref.Path)
 						} else {

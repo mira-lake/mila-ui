@@ -25,7 +25,7 @@ func renderVisibilityReorder(c *ui.Context, d *reorderListDemo, preview bool) {
 			group.EmptyMessage = reorderListCopy(lang, "VisibilityHiddenEmpty")
 		}
 		for ii, item := range group.Items {
-			group.Items[ii] = d.visibilityItem(lang, item.ID)
+			group.Items[ii] = d.visibilityItem(c, lang, item.ID)
 		}
 	}
 	total, hidden := 0, 0
@@ -76,7 +76,7 @@ func renderVisibilityReorder(c *ui.Context, d *reorderListDemo, preview bool) {
 	})
 }
 
-func (d *reorderListDemo) visibilityItem(language, id string) reorderlist.Item {
+func (d *reorderListDemo) visibilityItem(c *ui.Context, language, id string) reorderlist.Item {
 	slot := visibilityModelSlot(id)
 	if slot < 0 {
 		return reorderlist.Item{ID: id}
@@ -89,13 +89,13 @@ func (d *reorderListDemo) visibilityItem(language, id string) reorderlist.Item {
 		Detail: spec.slug,
 		Icon:   spec.icon(),
 	}
-	item.Trailing = func(c *ui.Context) {
+	item.Trailing = func() {
 		tag.Tag(c, reorderListCopy(language, "VisibilityMode"), tag.Options{
 			Tone:    tag.TagNeutral,
-			Variant: tag.TagSubtle,
+			Variant: tag.Subtle,
 		})
 	}
-	item.Actions = func(c *ui.Context) {
+	item.Actions = func() {
 		c.Key("visible")
 		label := reorderListCopy(language, "VisibilityShowAction", map[string]any{"name": title})
 		toggle.Switch(c, &d.Visible[slot], toggle.SwitchOptions{
@@ -229,10 +229,10 @@ func visibilityReorderSource(d *reorderListDemo, language string) string {
 	b.WriteString("        for ii := range m.Groups[gi].Items {\n")
 	b.WriteString("            item := &m.Groups[gi].Items[ii]\n")
 	b.WriteString("            model := m.Model(item.ID)\n")
-	b.WriteString("            item.Trailing = func(c *ui.Context) {\n")
-	b.WriteString("                tag.Tag(c, model.Mode, tag.Options{Tone: tag.TagNeutral, Variant: tag.TagSubtle})\n")
+	b.WriteString("            item.Trailing = func() {\n")
+	b.WriteString("                tag.Tag(c, model.Mode, tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle})\n")
 	b.WriteString("            }\n")
-	b.WriteString("            item.Actions = func(c *ui.Context) {\n")
+	b.WriteString("            item.Actions = func() {\n")
 	b.WriteString("                c.Key(\"visible\")\n")
 	b.WriteString("                label := \"Show \" + model.Name + \" in picker\"\n")
 	b.WriteString("                toggle.Switch(c, &model.Visible, toggle.SwitchOptions{Label: label}).OnChange(func() {\n")

@@ -1591,3 +1591,46 @@ func BenchmarkClosedRows(b *testing.B) {
 		tt.Frame()
 	}
 }
+
+func TestHoverCardZeroPlacementDefaultsToBottomStart(t *testing.T) {
+	openBounds := func(placement hovercard.Placement) ui.Rect {
+		t.Helper()
+		var scope hovercard.Scope
+		var cardBounds ui.Rect
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(24).Children(func() {
+				c.Key("trigger")
+				b := button.Button(c, "Inspect", button.Options{Style: button.Style{ReduceMotion: true}})
+				el := hovercard.HoverCard(c, b, hovercard.Options{
+					ID:           "default-placement",
+					Scope:        &scope,
+					Placement:    placement,
+					ReduceMotion: true,
+				}, func() {
+					ui.Text(c, "Preview body")
+				})
+				if el.Valid() {
+					cardBounds = el.Bounds()
+				}
+			})
+		}, 640, 420)
+		btn, ok := tt.AccessByRole(ui.RoleButton, "Inspect")
+		if !ok {
+			t.Fatal("missing Inspect trigger")
+		}
+		tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
+		tt.Frame()
+		if cardBounds.W <= 0 || cardBounds.Y < btn.Bounds.Y+btn.Bounds.H {
+			t.Fatalf("expected hovercard below trigger=%+v, got card=%+v", btn.Bounds, cardBounds)
+		}
+		return cardBounds
+	}
+
+	autoBounds := openBounds(hovercard.PlacementAuto)
+	bottomStartBounds := openBounds(hovercard.BottomStart)
+	if autoBounds != bottomStartBounds {
+		t.Fatalf("zero PlacementAuto bounds %+v != explicit BottomStart bounds %+v", autoBounds, bottomStartBounds)
+	}
+}

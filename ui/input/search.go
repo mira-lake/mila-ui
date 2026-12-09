@@ -3,6 +3,7 @@ package input
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -10,21 +11,25 @@ import (
 
 // SearchOptions configures a clearable search field built on Input.
 // The host owns value; SearchInput mutates *value only on typing, clear button
-// activation, or Escape while non-empty.
+// activation, or Escape while non-empty (unless DisableEscapeClear is set).
 type SearchOptions struct {
 	Label       string
 	Placeholder string
 	ClearLabel  string
-	Size        button.Size
-	Appearance  InputAppearance
+	Size        theme.ControlSize
+	Appearance  Appearance
 	// Pill rounds the field ends into a capsule radius for collection headers.
 	Pill bool
 	// HideIcon omits the leading magnifying-glass icon for compact find bars.
-	HideIcon     bool
-	Disabled     bool
-	ReadOnly     bool
-	ReduceMotion bool
-	MaxLength    int
+	HideIcon bool
+	// DisableEscapeClear disables the Escape-to-clear shortcut so an enclosing
+	// popover or dialog can handle Escape directly while keeping the inline
+	// clear button and OnClear active.
+	DisableEscapeClear bool
+	Disabled           bool
+	ReadOnly           bool
+	ReduceMotion       bool
+	MaxLength          int
 	// OnClear runs after the inline clear control or Escape resets a non-empty query.
 	OnClear func()
 }
@@ -92,11 +97,14 @@ func SearchInput(c *ui.Context, value *string, o SearchOptions) ui.Element {
 		}
 	})
 	editor = ed
-	if o.Pill && o.Appearance != InputUnderlined && o.Appearance != InputBorderless {
+	if o.Pill && o.Appearance != Underlined && o.Appearance != Borderless {
 		frame.Radius(tok.Radius.Pill)
 	}
-	if canClear {
-		editor.OnShortcut(0, ui.KeyEscape, clearQuery)
+	if canClear && !o.DisableEscapeClear {
+		keys := overlay.TrackPreedit(editor)
+		if keys.Shortcut(editor, 0, ui.KeyEscape) {
+			frame.SetChanged().OnChange(clearQuery)
+		}
 	}
 	return editor
 }

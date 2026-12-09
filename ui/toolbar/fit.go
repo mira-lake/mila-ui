@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/badge"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -117,19 +116,19 @@ func classifyItemBadges(item Item) itemBadges {
 	return out
 }
 
-func toolbarSizeSpacing(t *ui.Theme, s button.Size) (padding, gap float32) {
+func toolbarSizeSpacing(t *ui.Theme, s theme.ControlSize) (padding, gap float32) {
 	switch s {
-	case button.Small:
+	case theme.ControlSmall:
 		return t.Space(2), t.Space(1)
-	case button.Large:
+	case theme.ControlLarge:
 		return t.Space(4), t.Space(2)
 	default:
 		return t.Space(3), t.Space(1.5)
 	}
 }
 
-func inlineSwitchTrackDims(s button.Size) (w, h, thumb float32) {
-	if s == button.Small {
+func inlineSwitchTrackDims(s theme.ControlSize) (w, h, thumb float32) {
+	if s == theme.ControlSmall {
 		return 32, 18, 14
 	}
 	return 36, 20, 16
@@ -140,19 +139,41 @@ func measureSmallBadgeWidth(c *ui.Context, bo badge.Options) float32 {
 		return 0
 	}
 	text := badge.BadgeDisplayText(bo)
-	if text == "" {
+	if bo.Dot || (text == "" && bo.Icon == nil) {
 		return 7
 	}
 	const (
 		pillH    float32 = 15
-		fontSize float32 = 10
+		iconSize float32 = 9
+		iconGap  float32 = 2
 	)
+	hasIcon := bo.Icon != nil
+	iconOnly := hasIcon && text == ""
 	padX := float32(4)
-	if utf8.RuneCountInString(text) <= 1 {
+	if iconOnly || (!hasIcon && utf8.RuneCountInString(text) <= 1) {
 		padX = 0
 	}
-	tw, _ := c.MeasureText(0, ui.Span{Text: text, Font: c.Theme().Font, Size: fontSize, Weight: 600})
-	return max(pillH, float32(math.Ceil(float64(tw)))+2*padX)
+	borderPad := float32(0)
+	if bo.Subtle {
+		borderPad = 2 * theme.BorderWidthBase
+	}
+	var contentW float32
+	if text != "" {
+		tok := theme.TokensOf(c)
+		fontSize := max(float32(9), tok.Typography.Micro-1)
+		span := ui.Span{Text: text, Font: c.Theme().Font, Size: fontSize, Weight: 600}
+		if bo.Text == "" && (bo.Count > 0 || (bo.Count == 0 && bo.ShowZero)) {
+			span.Features = "tnum"
+		}
+		tw, _ := c.MeasureText(0, span)
+		contentW = float32(math.Ceil(float64(tw)))
+		if hasIcon {
+			contentW += iconSize + iconGap
+		}
+	} else if hasIcon {
+		contentW = iconSize
+	}
+	return max(pillH, contentW+2*padX+borderPad)
 }
 
 func (item Item) hasSubmenu() bool {

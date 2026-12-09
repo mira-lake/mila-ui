@@ -526,9 +526,9 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 		settings := d.WorkingSettings
 		motionReduced := compactPreview || settings.data.Reduced
 
-		var trailing func(*ui.Context)
+		var trailing func()
 		if hasUtility {
-			trailing = func(c *ui.Context) {
+			trailing = func() {
 				var overflowCmds []string
 				for _, item := range d.RailItems {
 					if item.Mode == "off" {
@@ -608,7 +608,7 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 					if d.OverflowOpen {
 						c.Key("rail-overflow-popover")
 						surface.PopoverWith(c, moreBtn, &d.OverflowOpen, surface.PopoverOptions{
-							Placement: surface.PopoverBelowEnd,
+							Placement: surface.PlacementBelowEnd,
 							Width:     152,
 							Padding:   4,
 							Gap:       4,
@@ -647,13 +647,13 @@ func (d *composerTopTray) renderTopTray(c *ui.Context, locale, session string, c
 		}
 
 		c.Key("working-bar")
-		working.WorkingBar(c, working.WorkingBarOptions{
+		working.WorkingBar(c, working.BarOptions{
 			Visible:         d.WorkingExecKey != "idle",
 			Docked:          true,
 			Minimal:         settings.mode == "minimal",
 			HideActivity:    !settings.showActivity,
 			Execution:       exec,
-			Activity:        working.WorkingActivityVariant(settings.data.activityIndex(5)),
+			Activity:        working.ActivityVariant(settings.data.activityIndex(5)),
 			AnimateActivity: isRunning,
 			ReduceMotion:    motionReduced,
 			Trailing:        trailing,
@@ -698,7 +698,7 @@ func (d *composerTopTray) renderUtilitySettings(c *ui.Context, locale string) {
 				ID:    entry.ID,
 				Title: title,
 				Icon:  icon,
-				Actions: func(c *ui.Context) {
+				Actions: func() {
 					c.Key("rail-mode-" + entry.ID)
 					opts := []picker.SelectOption{
 						{ID: "off", Label: composerRailCopy(locale, "ModeOff")},
@@ -758,7 +758,7 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 			MinLines:           minLines,
 			MaxLines:           maxLines,
 			ReduceMotion:       compactPreview,
-			TopTray: func(c *ui.Context) {
+			TopTray: func() {
 				d.renderTopTray(c, locale, "composer-06", compactPreview)
 			},
 			Completion: composer.CompletionOptions{
@@ -768,7 +768,7 @@ func renderComposerUtilityRail(c *ui.Context, d *composerUtilityRailDemo, compac
 				},
 			},
 			Toolbar: composer.ToolbarOptions{
-				Execution: d.composerExecutionSettings.options(locale, nil),
+				Execution: d.composerExecutionSettings.options(c, locale, nil),
 				Context: composer.ContextOptions{
 					State:        d.Context,
 					ReduceMotion: compactPreview,

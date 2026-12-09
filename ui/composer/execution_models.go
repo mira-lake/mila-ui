@@ -113,7 +113,7 @@ func renderExecutionSearch(c *ui.Context, state *ExecutionState, o ExecutionOpti
 			ClearLabel:   clearLabel,
 			HideIcon:     true,
 			Size:         button.Compact,
-			Appearance:   input.InputBorderless,
+			Appearance:   input.Borderless,
 			Disabled:     o.Disabled,
 			ReduceMotion: o.ReduceMotion,
 			OnClear:      collapseSearch,

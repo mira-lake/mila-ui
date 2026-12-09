@@ -253,7 +253,7 @@ continuous hold on the whole native menu row:
 ```go
 {ID: "delete", Label: "Hold to delete", Danger: true, Section: 2,
     HoldDuration: 600 * time.Millisecond,
-    Invoke: requestDeleteOriginal},
+    OnInvoke: requestDeleteOriginal},
 ```
 
 The row remains a native menu item with the shared danger highlight. Short
@@ -268,7 +268,7 @@ the view wakes once at the confirmation deadline.
 Release, leaving the row, changing its highlight, dismissal, disable, hidden
 window, or replacing the original object cancels the hold. Reopening requires
 a fresh press; partial progress never accumulates. Button and right-click
-entries have the same behavior. `Invoke` receives the original `ObjectID`,
+entries have the same behavior. `OnInvoke` receives the original `ObjectID`,
 independently of the selected row; the callback is a confirmation intent and
 runs during the threshold build. Keep I/O and collection mutation scheduling
 with the host, as for `HoldButton.OnConfirm`.

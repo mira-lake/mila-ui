@@ -277,5 +277,9 @@
     "x-octagon": "octagon-x",
     "x-square": "square-x"
   },
-  "roles": {}
+  "roles": {
+    "checkout": "checkout and version-control navigation",
+    "star-filled": "filled favorite and emphasis state",
+    "ultrafast": "ultrafast execution tier"
+  }
 }

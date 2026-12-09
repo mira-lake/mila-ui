@@ -100,9 +100,9 @@ func (e *sessionExecutionState) activeModelIcon() *ui.SVG {
 	return e.activeModel().Icon
 }
 
-func (e *sessionExecutionState) options(locale string) composer.ExecutionOptions {
+func (e *sessionExecutionState) options(c *ui.Context, locale string) composer.ExecutionOptions {
 	e.ensureSeeded()
-	models := sessionExecutionModels(e.favorites)
+	models := sessionExecutionModels(c, e.favorites)
 	findModel := func(id string) composer.ExecutionModel {
 		for _, m := range models {
 			if m.ID == id {
@@ -178,10 +178,17 @@ func buildSessionExecutionProviders() []composer.ExecutionProvider {
 	}
 }
 
-func sessionExecutionModels(favs map[string]bool) []composer.ExecutionModel {
+func sessionExecutionModels(c *ui.Context, favs map[string]bool) []composer.ExecutionModel {
 	models := slices.Clone(baseSessionExecutionModels())
+	var codex composer.ExecutionLevelRenderer
+	if c != nil {
+		codex = composer.CodexLevelRenderer(c)
+	}
 	for i := range models {
 		models[i].Favorite = favs[models[i].ID]
+		if codex != nil && models[i].ProviderID == "codex" {
+			models[i].RenderLevel = codex
+		}
 	}
 	return models
 }
@@ -231,21 +238,18 @@ func buildSessionExecutionModels() []composer.ExecutionModel {
 			ProviderID: "codex", Provider: "Codex", Meta: "1M", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "xhigh",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
-			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "gpt-6.2-astra", Label: "GPT-6.2 Astra", ShortLabel: "GPT-6.2 Astra",
 			ProviderID: "codex", Provider: "Codex", Meta: "400k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "high",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
-			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "gpt-6.1-terra", Label: "GPT-6.1 Terra", ShortLabel: "GPT-6.1 Terra",
 			ProviderID: "codex", Provider: "Codex", Meta: "256k", Icon: brands.OpenAI(),
 			SupportedEfforts: codexLevels, DefaultEffort: "medium",
 			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
-			RenderLevel: composer.CodexLevelRenderer,
 		},
 		{
 			ID: "claude-opus-5-5", Label: "Claude Opus 5.5", ShortLabel: "Opus 5.5",

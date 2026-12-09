@@ -651,7 +651,7 @@ func TestFocusedTailReplacesStatusDot(t *testing.T) {
 	projects := sampleWorkspaceProjects()
 	force, focus := false, false
 	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{ShowWorktrees: true, ReduceMotion: true, OnSessionTail: func(c *ui.Context, _ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, s sidebar.WorkspaceSession, row ui.Element) bool {
+		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{ShowWorktrees: true, ReduceMotion: true, OnSessionTail: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, s sidebar.WorkspaceSession, row ui.Element) bool {
 			if s.ID != "s-main" {
 				return false
 			}
@@ -722,13 +722,13 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 					SelectedID:    selectedID,
 					ShowWorktrees: true,
 					ReduceMotion:  true,
-					OnWorktreeTail: func(c *ui.Context, _ sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
+					OnWorktreeTail: func(_ sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
 						c.Key("wt-open")
 						sidebar.RowAction(c, row, "Open "+wt.Branch, icons.AppWindow())
 						c.Key("wt-new")
 						sidebar.RowAction(c, row, "New "+wt.Branch, icons.MessageSquarePlus())
 					},
-					OnSessionTail: func(c *ui.Context, _ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, s sidebar.WorkspaceSession, row ui.Element) bool {
+					OnSessionTail: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, s sidebar.WorkspaceSession, row ui.Element) bool {
 						c.Key("sess-arch")
 						sidebar.RowAction(c, row, "Archive "+s.Title, icons.Archive())
 						return false

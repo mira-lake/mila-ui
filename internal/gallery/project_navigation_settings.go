@@ -400,7 +400,7 @@ func renderNavHoverSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 				title := navHoverCopy(locale, "Field_"+row.id)
 				items[i] = reorderlist.Item{
 					ID: row.id, Title: title,
-					Actions: func(c *ui.Context) {
+					Actions: func() {
 						toggle.Switch(c.Key("visible"), &row.visible, toggle.SwitchOptions{
 							Label: fieldLabel + " · " + title, Disabled: !hoverEnabled, ReduceMotion: d.Reduced,
 						})

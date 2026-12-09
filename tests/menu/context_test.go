@@ -101,7 +101,7 @@ func TestActionMenuContextSwitchAndOriginalTarget(t *testing.T) {
 				row := ui.Row(c).FillWidth().Height(48).Focusable().Role(ui.RoleListItem).Label("row " + id).OnClick(func() { current = id })
 				row.Children(func() {
 					ui.Text(c, "Same title").Grow(1)
-					menu.ActionMenu(c, &states[i], menu.ActionMenuOptions{ObjectID: id, Title: "Same title", TriggerLabel: "menu " + id, CancelLabel: "Cancel", Actions: []menu.ActionItem{{ID: "delete", Label: "Delete", Danger: true, ConfirmLabel: "Confirm delete", Invoke: func(original string) { calls = append(calls, original) }}}}, row)
+					menu.ActionMenu(c, &states[i], menu.ActionMenuOptions{ObjectID: id, Title: "Same title", TriggerLabel: "menu " + id, CancelLabel: "Cancel", Actions: []menu.ActionItem{{ID: "delete", Label: "Delete", Danger: true, ConfirmLabel: "Confirm delete", OnInvoke: func(original string) { calls = append(calls, original) }}}}, row)
 				})
 			}
 		})

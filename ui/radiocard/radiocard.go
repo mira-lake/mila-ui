@@ -11,41 +11,41 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// RadioCardOption describes a finite choice. IDs must be nonempty and unique;
+// Option describes a finite choice. IDs must be nonempty and unique;
 // labels may repeat. DisabledReason also disables the option and remains visible.
-type RadioCardOption struct {
+type Option struct {
 	ID, Label, Description, Meta string
 	Icon                         *ui.SVG
 	Disabled                     bool
 	DisabledReason               string
 }
 
-// RadioCardsLayout controls the arrangement, without changing radio semantics.
-type RadioCardsLayout uint8
+// Layout controls the arrangement, without changing radio semantics.
+type Layout uint8
 
 const (
-	// RadioCardsGrid wraps cards within their actual parent width.
-	RadioCardsGrid RadioCardsLayout = iota
-	// RadioCardsList stacks full-width options with metadata after their text.
-	RadioCardsList
+	// Grid wraps cards within their actual parent width.
+	Grid Layout = iota
+	// List stacks full-width options with metadata after their text.
+	List
 )
 
-// RadioCardsOptions configures a single native radio group. Preview is optional
+// Options configures a single native radio group. Preview is optional
 // noninteractive content above each option's label; do not nest controls in it.
 // MinCardWidth defaults to 160 DIP; narrow parents can shrink to one column.
 // DescriptionSize sets the supporting text size in DIP and defaults to the caption size.
 // Compact switches to tighter 8-DIP group and card rhythm, 10×12 card padding,
 // single-line caption titles, and a vertically centered 14-DIP radio indicator.
 // OnChange runs after native input updates the caller-owned selected ID.
-type RadioCardsOptions struct {
+type Options struct {
 	Label           string
-	Layout          RadioCardsLayout
+	Layout          Layout
 	MinCardWidth    float32
 	DescriptionSize float32
 	Compact         bool
 	Disabled        bool
 	ReduceMotion    bool
-	Preview         func(c *ui.Context, id string)
+	Preview         func(id string)
 	OnChange        func(id string)
 }
 
@@ -53,7 +53,7 @@ type RadioCardsOptions struct {
 // Keep selected non-nil in the original window model and key the group before
 // calling. Unknown, removed or newly disabled values are preserved until the
 // host or an explicit user choice changes them. Rendering never selects a default.
-func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption, o RadioCardsOptions) ui.Element {
+func RadioCards[T ~string](c *ui.Context, selected *T, options []Option, o Options) ui.Element {
 	tok := theme.TokensOf(c)
 	minWidth := o.MinCardWidth
 	if !(minWidth > 0) || math.IsInf(float64(minWidth), 1) {
@@ -87,7 +87,7 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 				card.Padding(16)
 			}
 			tok.ConfigureFocusRing(card, false)
-			if o.Layout == RadioCardsList {
+			if o.Layout == List {
 				card.FillWidth()
 			} else {
 				card.Basis(minWidth).Grow(1).Shrink(1)
@@ -146,7 +146,7 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 				}
 				if o.Preview != nil {
 					c.Key("preview")
-					ui.Column(c).FillWidth().MinWidth(0).AccessHidden(true).Children(func() { o.Preview(c, option.ID) })
+					ui.Column(c).FillWidth().MinWidth(0).AccessHidden(true).Children(func() { o.Preview(option.ID) })
 				}
 				c.Key("content")
 				contentAlign := ui.Stretch
@@ -189,19 +189,19 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 								ui.Text(c, option.DisabledReason).MinWidth(0).Shrink(1).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(supportInk)
 							})
 						}
-						if option.Meta != "" && o.Layout != RadioCardsList {
+						if option.Meta != "" && o.Layout != List {
 							ui.Spacer(c)
 							ui.Text(c, option.Meta).FontSize(tok.Typography.Caption).TextColor(supportInk).Padding(4, 0, 0, 0)
 						}
 					})
-					if option.Meta != "" && o.Layout == RadioCardsList {
+					if option.Meta != "" && o.Layout == List {
 						ui.Text(c, option.Meta).MaxWidthPercent(30).FontSize(tok.Typography.Caption).TextColor(supportInk)
 					}
 				})
 			})
 		}
 	})
-	if o.Layout == RadioCardsGrid {
+	if o.Layout == Grid {
 		group.Row().Wrap().AlignItems(ui.Stretch)
 	}
 	return group

@@ -17,18 +17,18 @@ func TestComposerReplacementIsolatesEditorAndRetainsHostSlots(t *testing.T) {
 			t.Cleanup(next.Close)
 			owner := old
 			var slots [4]*int
-			slot := func(i int) func(*ui.Context) {
-				return func(c *ui.Context) {
-					el := ui.Box(c)
-					local := ui.Local(el, "host", func() int { return i + 1 })
-					if slots[i] != nil && slots[i] != local {
-						t.Fatalf("host slot %d remounted", i)
-					}
-					slots[i] = local
-				}
-			}
 			var outside string
 			tt := newComposerTester(720, 460, false, func(c *ui.Context) {
+				slot := func(i int) func() {
+					return func() {
+						el := ui.Box(c)
+						local := ui.Local(el, "host", func() int { return i + 1 })
+						if slots[i] != nil && slots[i] != local {
+							t.Fatalf("host slot %d remounted", i)
+						}
+						slots[i] = local
+					}
+				}
 				ui.TextInput(c, &outside).Label("Outside")
 				composer.Composer(c.Key("prompt"), owner, composer.Options{
 					TopTray: slot(0), Header: slot(1), LeadingToolbar: slot(2), TrailingToolbar: slot(3),

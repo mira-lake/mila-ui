@@ -129,7 +129,7 @@ func TestGripOnlyInitiationClickThresholdNeighborDisplacementAndIdleFrames(t *te
 					Title:  e.title,
 					Detail: e.detail,
 					Icon:   icons.Sparkles(),
-					Actions: func(c *ui.Context) {
+					Actions: func() {
 						button.IconButton(c, "Pin "+e.id, icons.Zap(), button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
@@ -422,7 +422,7 @@ func TestKeyboardReorderFocusRetentionStatePreservationAndBoundaries(t *testing.
 					Title:    e.title,
 					Detail:   e.detail,
 					Disabled: e.disabled,
-					Actions: func(c *ui.Context) {
+					Actions: func() {
 						input.Input(c, drafts[e.id], input.Options{
 							Label: "note " + e.id,
 						}).Width(120)
@@ -629,11 +629,11 @@ func TestEmptySingleItemBoundedEdgeAutoScrollWrapAndReduceMotion(t *testing.T) {
 					ID:     e.id,
 					Title:  e.title,
 					Detail: e.detail,
-					Trailing: func(c *ui.Context) {
+					Trailing: func() {
 						ui.Text(c, "Pinned")
 						ui.Text(c, "⌘⇧G")
 					},
-					Actions: func(c *ui.Context) {
+					Actions: func() {
 						button.IconButton(c, "Remove "+e.id, icons.X(), button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
@@ -1121,7 +1121,7 @@ func TestResponsiveAccessoriesUseUnscaledWidth(t *testing.T) {
 			scale := float32(1)
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Column(c).Width(tc.width).TransformOrigin(0, 0).Scale(scale, scale).Children(func() {
-					reorderlist.List(c, &state, []reorderlist.Item{{ID: "a", Title: "Alpha", Trailing: func(c *ui.Context) {
+					reorderlist.List(c, &state, []reorderlist.Item{{ID: "a", Title: "Alpha", Trailing: func() {
 						ui.Text(c, "Accessory")
 					}}}, reorderlist.Options{ReduceMotion: true})
 				})

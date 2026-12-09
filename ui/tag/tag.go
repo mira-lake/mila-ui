@@ -27,12 +27,12 @@ const (
 type Variant uint8
 
 const (
-	// TagSubtle pairs a soft semantic tint with a quiet matching border.
-	TagSubtle Variant = iota
-	// TagSolid fills the tag with a high-contrast semantic or custom color.
-	TagSolid
-	// TagOutline uses a transparent face with a 1-DIP semantic border.
-	TagOutline
+	// Subtle pairs a soft semantic tint with a quiet matching border.
+	Subtle Variant = iota
+	// Solid fills the tag with a high-contrast semantic or custom color.
+	Solid
+	// Outline uses a transparent face with a 1-DIP semantic border.
+	Outline
 )
 
 // Tone selects a semantic role from the active Mila appearance.
@@ -62,10 +62,15 @@ const (
 // the collection and may approve, defer or reject removal (preventing default).
 // Spin continuously rotates Icon during painting without rebuilding the view;
 // system and instance ReduceMotion keep the glyph static.
+// Pill rounds the tag into a full capsule (theme.RadiusPill).
+// Dot renders a 6x6 semantic status indicator before the label when neither
+// Spin nor Icon is set (precedence: Spin > Icon > Dot).
 type Options struct {
 	Tone         Tone
 	Variant      Variant
 	Size         Size
+	Pill         bool
+	Dot          bool
 	Monospace    bool
 	Color        ui.Color
 	Borderless   bool
@@ -125,7 +130,7 @@ func resolveTagColors(tok theme.Tokens, tone theme.Tone, toneKind Tone, custom u
 		hoverBg: tone.SurfaceHover, pressBg: tone.SurfacePressed,
 	}
 	switch variant {
-	case TagSolid:
+	case Solid:
 		if toneKind == TagWarning && custom.A == 0 && tok.Mode != theme.AppearanceLight {
 			// Dark/OLED solid warning tags use warm amber fill with dark canvas
 			// ink instead of muddy brown + white for crisp AAA legibility.
@@ -142,11 +147,11 @@ func resolveTagColors(tok theme.Tokens, tone theme.Tone, toneKind Tone, custom u
 				hoverBg: tone.FillHover, pressBg: tone.FillPressed,
 			}
 		}
-	case TagOutline:
+	case Outline:
 		colors.bg = ui.Transparent
 		colors.fg = outlineTagInk(tok, colors.fg, colors.hoverBg, colors.pressBg)
 	}
-	if borderless && variant != TagOutline {
+	if borderless && variant != Outline {
 		colors.edge = ui.Transparent
 	}
 	return colors
@@ -156,18 +161,61 @@ func outlineTagInk(tok theme.Tokens, ink ui.Color, hover, press ui.Color) ui.Col
 	// An outline tag can sit inside an interactive parent. Check its own
 	// states on the parent surfaces as well as on the resting canvas.
 	s := tok.Surface
-	backdrops := [...]ui.Color{s.Canvas, s.Base, s.Inset, s.Raised, s.Hover, s.Pressed}
-	fills := [...]ui.Color{ui.Transparent, hover, press}
-	best, bestRatio := ink, float64(0)
-	for _, candidate := range [...]ui.Color{ink, tok.Text.Secondary, tok.Text.Primary, tok.Text.OnAccent} {
-		lowest := float64(21)
-		for _, backdrop := range backdrops {
-			for _, fill := range fills {
-				lowest = min(lowest, theme.ContrastRatio(candidate, theme.Composite(fill, backdrop)))
+	rawBackdrops := [...]ui.Color{s.Canvas, s.Base, s.Inset, s.Raised, s.Hover, s.Pressed}
+	var backdrops [6]ui.Color
+	nBackdrops := 0
+	for _, b := range rawBackdrops {
+		dup := false
+		for i := range nBackdrops {
+			if backdrops[i] == b {
+				dup = true
+				break
 			}
 		}
-		if lowest >= theme.ContrastNormalText {
+		if !dup {
+			backdrops[nBackdrops] = b
+			nBackdrops++
+		}
+	}
+
+	var fills [3]ui.Color
+	fills[0] = ui.Transparent
+	nFills := 1
+	if hover != ui.Transparent {
+		fills[nFills] = hover
+		nFills++
+	}
+	if press != ui.Transparent && press != hover {
+		fills[nFills] = press
+		nFills++
+	}
+
+	candidates := [...]ui.Color{ink, tok.Text.Secondary, tok.Text.Primary, tok.Text.OnAccent}
+	for _, candidate := range candidates {
+		ok := true
+		for _, backdrop := range backdrops[:nBackdrops] {
+			for _, fill := range fills[:nFills] {
+				if theme.ContrastRatio(candidate, theme.Composite(fill, backdrop)) < theme.ContrastNormalText {
+					ok = false
+					break
+				}
+			}
+			if !ok {
+				break
+			}
+		}
+		if ok {
 			return candidate
+		}
+	}
+
+	best, bestRatio := ink, float64(0)
+	for _, candidate := range candidates {
+		lowest := float64(21)
+		for _, backdrop := range backdrops[:nBackdrops] {
+			for _, fill := range fills[:nFills] {
+				lowest = min(lowest, theme.ContrastRatio(candidate, theme.Composite(fill, backdrop)))
+			}
 		}
 		if lowest > bestRatio {
 			best, bestRatio = candidate, lowest
@@ -180,7 +228,7 @@ func disabledTagColors(tok theme.Tokens, colors tagFaceColors, variant Variant) 
 	// Disabled tags still communicate metadata. Use the readable muted text
 	// role on the disabled face and keep outline and borderless treatments.
 	colors.fg = tok.Text.Muted
-	if variant == TagOutline {
+	if variant == Outline {
 		colors.fg = outlineTagInk(tok, colors.fg, ui.Transparent, ui.Transparent)
 	} else {
 		colors.bg = tok.Disabled.Surface
@@ -246,6 +294,22 @@ func tagLeadingIcon(c *ui.Context, glyph *ui.SVG, color ui.Color, spin bool) {
 	})
 }
 
+func tagShowsDot(o Options) bool {
+	return o.Dot && o.Icon == nil && !o.Spin
+}
+
+func tagLeadingDot(c *ui.Context, color ui.Color) {
+	c.Key("tag-dot")
+	ui.Box(c).Size(6, 6).Shrink(0).Radius(theme.RadiusPill).Background(color).AccessHidden(true)
+}
+
+func tagRadius(tok theme.Tokens, pill bool) float32 {
+	if pill {
+		return theme.RadiusPill
+	}
+	return tok.Radius.Small
+}
+
 type tagMetrics struct {
 	micro      bool
 	minH       float32
@@ -265,7 +329,7 @@ func resolveTagMetrics(tok theme.Tokens, o Options, closable bool) tagMetrics {
 		fontSize:   tok.Typography.Caption,
 		fontWeight: 500,
 	}
-	if o.Icon != nil {
+	if o.Icon != nil || tagShowsDot(o) {
 		m.padStart = tagIconPad
 	}
 	if closable {
@@ -293,28 +357,44 @@ func Tag(c *ui.Context, label string, o Options) ui.Element {
 	tone := resolveTagTone(tok, c.Theme().Accent, o.Tone, o.Color)
 	colors := resolveTagColors(tok, tone, o.Tone, o.Color, o.Variant, o.Borderless)
 	m := resolveTagMetrics(tok, o, o.OnClose != nil)
+	radius := tagRadius(tok, o.Pill)
 	row := ui.Row(c).MinWidth(0).MaxWidthPercent(100).MinHeight(m.minH).
 		Padding(m.padY, m.padStart).PaddingStart(m.padStart).PaddingEnd(m.padEnd).
-		Gap(tagGap).AlignItems(ui.Center).Radius(tok.Radius.Small).Disabled(o.Disabled).DimDisabled(false)
+		Gap(tagGap).AlignItems(ui.Center).Radius(radius).Disabled(o.Disabled).DimDisabled(false)
+	if o.Pill && o.OnClose == nil {
+		row.Clip()
+	}
 	if m.micro {
 		row.Shrink(0)
 	}
 	if row.IsDisabled() {
 		colors = disabledTagColors(tok, colors, o.Variant)
 	}
+	dotColor := tone.Mark
+	if o.Variant == Solid {
+		dotColor = colors.fg
+	}
+	if row.IsDisabled() {
+		dotColor = tok.Disabled.Icon
+	}
 	row.Background(colors.bg).Border(theme.BorderWidthBase, colors.edge)
 
 	row.Children(func() {
+		hasDot := tagShowsDot(o)
 		renderLabel := func() {
 			spin := o.Spin && !row.IsDisabled() && !motion.Reduced(c, o.ReduceMotion)
-			tagLeadingIcon(c, o.Icon, colors.fg, spin)
+			if o.Icon != nil {
+				tagLeadingIcon(c, o.Icon, colors.fg, spin)
+			} else if hasDot {
+				tagLeadingDot(c, dotColor)
+			}
 			txt := ui.Text(c, label).FontSize(m.fontSize).FontWeight(m.fontWeight).LineHeight(1.33).
 				TextColor(colors.fg).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1)
 			if o.Monospace {
 				txt.Font(tok.Typography.MonoFont)
 			}
 		}
-		if o.Icon != nil && o.OnClose != nil {
+		if (o.Icon != nil || hasDot) && o.OnClose != nil {
 			// Shrink the label group first to keep the close button reachable.
 			ui.Row(c).MinWidth(0).Shrink(1).Gap(tagGap).AlignItems(ui.Center).ClipX().Children(renderLabel)
 		} else {
@@ -336,7 +416,7 @@ func Tag(c *ui.Context, label string, o Options) ui.Element {
 			}
 			// The nested target shares the tag palette and fits inside the compact row.
 			c.Key("close")
-			btn := ui.ButtonBase(c).Size(tagCloseSize, tagCloseSize).Shrink(0).Radius(theme.NestedRadius(tok.Radius.Small, 2)).
+			btn := ui.ButtonBase(c).Size(tagCloseSize, tagCloseSize).Shrink(0).Radius(theme.NestedRadius(radius, 2)).
 				Label(closeLabel).Tooltip(closeLabel).Disabled(o.Disabled)
 			tok.ConfigureFocusRing(btn, false)
 			if !btn.IsDisabled() {
@@ -443,11 +523,12 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 		activeTone = TagProcessing
 	}
 	tok := theme.TokensOf(c)
+	tone := tok.Status.Neutral
 	var colors tagFaceColors
 	if on {
-		tone := resolveTagTone(tok, c.Theme().Accent, activeTone, o.Color)
+		tone = resolveTagTone(tok, c.Theme().Accent, activeTone, o.Color)
 		colors = resolveTagColors(tok, tone, activeTone, o.Color, o.Variant, o.Borderless)
-		if tok.Mode == theme.AppearanceBlack && o.Variant == TagSubtle {
+		if tok.Mode == theme.AppearanceBlack && o.Variant == Subtle {
 			// Elevate selected OLED checkable tags above resting black pills so
 			// selected state stays clearly crisper and brighter than unselected.
 			colors.bg = tone.SurfacePressed
@@ -460,12 +541,12 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 		}
 	} else {
 		// Unchecked tags use the same quiet face regardless of solid emphasis.
-		variant := TagSubtle
-		if o.Variant == TagOutline {
-			variant = TagOutline
+		variant := Subtle
+		if o.Variant == Outline {
+			variant = Outline
 		}
-		colors = resolveTagColors(tok, tok.Status.Neutral, TagNeutral, ui.Color{}, variant, o.Borderless)
-		if tok.Mode == theme.AppearanceBlack && variant != TagOutline {
+		colors = resolveTagColors(tok, tone, TagNeutral, ui.Color{}, variant, o.Borderless)
+		if tok.Mode == theme.AppearanceBlack && variant != Outline {
 			colors.fg = tok.Text.Secondary
 			if colors.edge.A != 0 {
 				colors.edge = tok.Border.Subtle
@@ -476,9 +557,10 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 	}
 
 	m := resolveTagMetrics(tok, o, false)
+	radius := tagRadius(tok, o.Pill)
 	cb := choiceinput.Checkbox(c, checked, disabled).Label(label).Disabled(disabled).DimDisabled(false).
 		MinWidth(0).MaxWidthPercent(100).MinHeight(m.minH).
-		Gap(tagGap).AlignItems(ui.Center).Radius(tok.Radius.Small)
+		Gap(tagGap).AlignItems(ui.Center).Radius(radius)
 	if m.micro {
 		cb.Shrink(0)
 	}
@@ -496,17 +578,28 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 		bg = colors.hoverBg
 		if !on {
 			fg = tok.Text.Primary
-			if o.Variant == TagOutline {
+			if o.Variant == Outline {
 				fg = outlineTagInk(tok, fg, colors.hoverBg, colors.pressBg)
 			}
 		}
+	}
+	dotColor := tone.Mark
+	if on && o.Variant == Solid {
+		dotColor = fg
+	}
+	if cb.IsDisabled() {
+		dotColor = tok.Disabled.Icon
 	}
 	cb.Background(bg).Border(theme.BorderWidthBase, edge)
 	tagPressMotion(c, cb, o.ReduceMotion)
 
 	cb.Children(func() {
 		spin := o.Spin && on && !cb.IsDisabled() && !motion.Reduced(c, o.ReduceMotion)
-		tagLeadingIcon(c, o.Icon, fg, spin)
+		if o.Icon != nil {
+			tagLeadingIcon(c, o.Icon, fg, spin)
+		} else if tagShowsDot(o) {
+			tagLeadingDot(c, dotColor)
+		}
 		txt := ui.Text(c, label).FontSize(m.fontSize).FontWeight(m.fontWeight).LineHeight(1.33).
 			TextColor(fg).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1).AccessHidden(true)
 		if o.Monospace {

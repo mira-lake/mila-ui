@@ -229,7 +229,7 @@ func newActionCompositionTest(t *testing.T) *actionCompositionTest {
 	f.compositionTest = newCompositionTest(t, "Query", func(c *ui.Context) {
 		input.ActionInput(c, &f.value, input.ActionInputOptions{
 			Input: input.Options{Label: "Query"}, Action: "Find",
-			Submit: func(v string) { f.sent = append(f.sent, v) },
+			OnSubmit: func(v string) { f.sent = append(f.sent, v) },
 		}).OnSubmit(func() { f.notices = append(f.notices, f.value) })
 	})
 	return f
@@ -309,7 +309,7 @@ func TestActionInputCallerTextKeyLeavesCandidate(t *testing.T) {
 	f := newCompositionTest(t, "Query", func(c *ui.Context) {
 		input.ActionInput(c, &value, input.ActionInputOptions{
 			Input: input.Options{Label: "Query"}, Action: "Find",
-			Submit: func(v string) { actions = append(actions, v) },
+			OnSubmit: func(v string) { actions = append(actions, v) },
 		}).OnTextKey(func(k ui.TextKey) bool { return k.Key == ui.KeyEscape }).
 			ObserveInput(func(ui.InputEvent) {})
 	})
@@ -328,7 +328,7 @@ func TestActionInputConsumedEnterBeforeCandidate(t *testing.T) {
 	calls, keys := 0, 0
 	f := newCompositionTest(t, "Query", func(c *ui.Context) {
 		input.ActionInput(c, &value, input.ActionInputOptions{
-			Input: input.Options{Label: "Query"}, Action: "Find", Submit: func(string) { calls++ },
+			Input: input.Options{Label: "Query"}, Action: "Find", OnSubmit: func(string) { calls++ },
 		}).OnTextKey(func(k ui.TextKey) bool {
 			if k.Key == ui.KeyEnter {
 				keys++
@@ -352,7 +352,7 @@ func TestActionInputReadOnlyEnterRechecksAvailability(t *testing.T) {
 	var sent []string
 	opts := input.ActionInputOptions{
 		Input: input.Options{Label: "Query", ReadOnly: true}, Action: "Find",
-		Submit: func(v string) { sent = append(sent, v) },
+		OnSubmit: func(v string) { sent = append(sent, v) },
 	}
 	f := newCompositionTest(t, "Query", func(c *ui.Context) { input.ActionInput(c, &value, opts) })
 	enter := func() { f.Key(0, ui.KeyEnter) }

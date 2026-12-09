@@ -56,8 +56,11 @@ type Options struct {
 // color pointer discards the previous binding's draft and active input.
 // Panics if state or color is nil.
 func ColorPicker(c *ui.Context, state *State, color *ui.Color, o Options) ui.Element {
-	if state == nil || color == nil {
-		panic("mila: colorpicker requires non-nil state and color")
+	if state == nil {
+		panic("colorpicker: ColorPicker requires a non-nil *State")
+	}
+	if color == nil {
+		panic("colorpicker: ColorPicker requires a non-nil *ui.Color")
 	}
 	state.bind(color)
 

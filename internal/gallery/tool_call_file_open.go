@@ -245,11 +245,11 @@ func makeFileDiffAction(locale, path string, onOpen func()) *card.ToolCallAction
 	}
 }
 
-func fileCodeBlockActions(openFile func(toolCallFileTarget), target toolCallFileTarget) func(*ui.Context) {
+func fileCodeBlockActions(c *ui.Context, openFile func(toolCallFileTarget), target toolCallFileTarget) func() {
 	if openFile == nil {
 		return nil
 	}
-	return func(c *ui.Context) {
+	return func() {
 		locale := c.Locale()
 		if target.Source != "" {
 			label := galleryText(locale, "callOpenFile") + " · " + target.Path

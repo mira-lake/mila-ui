@@ -287,8 +287,8 @@ func TestCodeEditorSaveIntentIsScopedAndHostGated(t *testing.T) {
 	hostModified := true
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).FillWidth().Children(func() {
-			codeeditor.CodeEditor(c.Key("left"), &left, codeeditor.Options{Title: "left", Height: 100, Modified: &hostModified, SaveDisabled: blocked, Save: func() { calls[0]++ }})
-			codeeditor.CodeEditor(c.Key("right"), &right, codeeditor.Options{Title: "right", Height: 100, HideStatus: true, Save: func() { calls[1]++ }})
+			codeeditor.CodeEditor(c.Key("left"), &left, codeeditor.Options{Title: "left", Height: 100, Modified: &hostModified, SaveDisabled: blocked, OnSave: func() { calls[0]++ }})
+			codeeditor.CodeEditor(c.Key("right"), &right, codeeditor.Options{Title: "right", Height: 100, HideStatus: true, OnSave: func() { calls[1]++ }})
 		})
 	}, 600, 500)
 	focusNativeCode(t, tt, "left")

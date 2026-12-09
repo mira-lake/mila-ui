@@ -348,7 +348,7 @@ func TestConnectedSidebarFullyClippedTitleKeepsTooltip(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		sidebar.Sidebar(c, nodes, sidebar.Options{
 			TreeGuides: true,
-			Trailing: func(c *ui.Context, id string, row ui.Element) {
+			Trailing: func(id string, row ui.Element) {
 				if id == "item" {
 					row.Label(accessibleName)
 					ui.Box(c).Width(56).Shrink(0)

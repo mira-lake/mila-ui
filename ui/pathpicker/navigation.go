@@ -96,7 +96,7 @@ func renderOmnibar(
 
 			c.Key("omnibar-input")
 			ed := input.Input(c, &state.inputText, input.Options{
-				Size: button.Medium, Appearance: input.InputBorderless, Label: placeholder, Placeholder: placeholder, Disabled: o.Disabled,
+				Size: button.Medium, Appearance: input.Borderless, Label: placeholder, Placeholder: placeholder, Disabled: o.Disabled,
 			}).Bind(&state.omnibarHandle).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Label).
 				SelectionColor(tok.Selection.TextSurface).Role(ui.RoleComboBox).AutoComplete(ui.AutoCompleteList)
 			if autoFocus {

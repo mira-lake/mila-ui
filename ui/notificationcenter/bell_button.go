@@ -21,9 +21,9 @@ type bellMetrics struct {
 	badgeOffsetEnd float32
 }
 
-func bellMetricsFor(size button.Size) bellMetrics {
+func bellMetricsFor(size theme.ControlSize) bellMetrics {
 	switch size {
-	case button.Small:
+	case theme.ControlSmall:
 		return bellMetrics{
 			triggerSize:    theme.ControlHeightSmall,
 			iconSize:       theme.IconSmall,
@@ -33,7 +33,7 @@ func bellMetricsFor(size button.Size) bellMetrics {
 			badgeOffsetTop: -3,
 			badgeOffsetEnd: -4,
 		}
-	case button.Large:
+	case theme.ControlLarge:
 		return bellMetrics{
 			triggerSize:    theme.ControlHeightLarge,
 			iconSize:       theme.IconLarge,
@@ -71,10 +71,10 @@ type BellButtonOptions struct {
 	Label string
 	// Tooltip overrides the hover tooltip. Empty uses Label.
 	Tooltip string
-	// Size selects trigger and badge density. Zero (button.Medium) renders the
-	// standard 40-DIP trigger; button.Small renders a compact 28-DIP header
-	// trigger; button.Large renders a 44-DIP trigger.
-	Size button.Size
+	// Size selects trigger and badge density. Zero (theme.ControlMedium) renders the
+	// standard 40-DIP trigger; theme.ControlSmall renders a compact 28-DIP header
+	// trigger; theme.ControlLarge renders a 44-DIP trigger.
+	Size theme.ControlSize
 	// Variant selects button emphasis (button.Neutral bordered by default, or
 	// button.Quiet for compact headers and toolbars).
 	Variant button.Variant
@@ -124,7 +124,7 @@ type bellTriggerSpec struct {
 	onReset       func()
 	label         string
 	tooltip       string
-	size          button.Size
+	size          theme.ControlSize
 	variant       button.Variant
 	disabled      bool
 	reduceMotion  bool

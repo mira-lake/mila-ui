@@ -56,16 +56,16 @@ codeblock.CodeBlock(c, &w.codeState, src, codeblock.Options{
 ### Composer, WorkingBar & Context Window
 
 - **Composer (`ui/composer` + `ui/button`)**: `composer.Composer` (`Composer-01`..`08`) pairs `composer.State`, `ExecutionPicker` / `ExecutionPanel`, `GoalPopover`, prompt history, inline voice strip, and `button.SendButton` (`SendButton-01`). Retain `composer.State`, `ExecutionState`, and `GoalState` on the conversation model and call `Close()` on retire.
-- **WorkingBar (`ui/working`)**: `working.WorkingBar` and `working.RoundMetrics` (`Working-01`..`11`) render a 36-DIP (or 32-DIP `Docked: true`) execution strip above the composer driven by truthful host `ExecutionState` (`ExecutionWorking`, `ExecutionThinking`, `ExecutionWaiting`, `ExecutionPaused`, `ExecutionCompleted`, `ExecutionFailed`) and decorative `WorkingActivityVariant` (`WorkingCodex`, `WorkingKimi`, `WorkingClaude`, `WorkingGemini`, `WorkingRaster`, `WorkingOrb`, `WorkingParticles`, `WorkingParticleRing`), plus a 36-DIP round-ending metrics footer (`RoundMetrics`, `Working-11`) with leading actions, structured readings, optional `MetricTone` semantic emphasis (`MetricToneWarning`, `MetricToneDanger`, `MetricTonePositive`), and diagnostic `AlertNote` details.
+- **WorkingBar (`ui/working`)**: `working.WorkingBar` and `working.RoundMetrics` (`Working-01`..`11`) render a 36-DIP (or 32-DIP `Docked: true`) execution strip above the composer driven by truthful host `ExecutionState` (`ExecutionWorking`, `ExecutionThinking`, `ExecutionWaiting`, `ExecutionPaused`, `ExecutionCompleted`, `ExecutionFailed`) and decorative `ActivityVariant` (`ActivityCodex`, `ActivityKimi`, `ActivityClaude`, `ActivityGemini`, `ActivityRaster`, `ActivityOrb`, `ActivityParticles`, `ActivityParticleRing`), plus a 36-DIP round-ending metrics footer (`RoundMetrics`, `Working-11`) with leading actions, structured readings, optional `MetricTone` semantic emphasis (`MetricToneWarning`, `MetricToneDanger`, `MetricTonePositive`), and diagnostic `AlertNote` details.
 - **Context (`ui/meter`)**: `meter.ContextPercent`, `meter.ContextUsage`, and `meter.ContextWindow` (`Context-01`..`03`) report observed token usage and emit `OnCompact` intents without mutating host state.
 
 ```go
-working.WorkingBar(c, working.WorkingBarOptions{
+working.WorkingBar(c, working.BarOptions{
     Visible:         w.running,
     Docked:          true,
     Execution:       working.ExecutionWorking,
     AnimateActivity: true,
-    Activity:        working.WorkingOrb,
+    Activity:        working.ActivityOrb,
     Status:          "Running tests",
 })
 composer.Composer(c, &w.composerState, composer.Options{

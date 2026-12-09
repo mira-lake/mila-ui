@@ -354,13 +354,19 @@ func sessionDotColors(tok theme.Tokens, tone SessionTone, sat SessionDotSaturati
 	return base, pause
 }
 
-// SessionUnreadColor returns the theme-resolved unread indicator dot color.
-func SessionUnreadColor(t *ui.Theme) ui.Color { return theme.TokensFor(t).Accent.Green.Mark }
+// SessionUnreadColorForTokens returns the unread indicator dot color from
+// resolved theme tokens.
+func SessionUnreadColorForTokens(tok theme.Tokens) ui.Color { return tok.Accent.Green.Mark }
 
-// SessionUnreadInk returns the unread indicator ink tuned to the supplied dot
-// saturation mode so leading unread accents match [SessionStatusDot].
-func SessionUnreadInk(t *ui.Theme, sat SessionDotSaturation) ui.Color {
-	tok := theme.TokensFor(t)
+// SessionUnreadColor returns the theme-resolved unread indicator dot color.
+func SessionUnreadColor(t *ui.Theme) ui.Color {
+	return SessionUnreadColorForTokens(theme.TokensFor(t))
+}
+
+// SessionUnreadInkForTokens returns the unread indicator ink from resolved
+// theme tokens, tuned to the supplied dot saturation mode so leading unread
+// accents match [SessionStatusDot].
+func SessionUnreadInkForTokens(tok theme.Tokens, sat SessionDotSaturation) ui.Color {
 	switch sat {
 	case SessionDotSoft:
 		return tok.Status.Neutral.Mark.Mix(tok.Accent.Green.Mark, 0.50)
@@ -369,4 +375,10 @@ func SessionUnreadInk(t *ui.Theme, sat SessionDotSaturation) ui.Color {
 	default:
 		return tok.Accent.Green.Mark
 	}
+}
+
+// SessionUnreadInk returns the unread indicator ink tuned to the supplied dot
+// saturation mode so leading unread accents match [SessionStatusDot].
+func SessionUnreadInk(t *ui.Theme, sat SessionDotSaturation) ui.Color {
+	return SessionUnreadInkForTokens(theme.TokensFor(t), sat)
 }

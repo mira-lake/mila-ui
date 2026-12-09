@@ -24,6 +24,7 @@ type AttachmentOptions struct {
 	OnOpen         func()
 	Disabled       bool
 	Unavailable    bool
+	ReduceMotion   bool
 }
 
 // Attachment renders a compact attachment with a 40-DIP preview, filename and
@@ -66,7 +67,7 @@ func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
 	if tok.Mode == theme.AppearanceLight {
 		tok.Shadow.Subtle.Apply(card)
 	}
-	if !motion.Reduced(c, false) {
+	if !motion.Reduced(c, o.ReduceMotion) {
 		card.Transition(ui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
 	}
 	return card.Children(func() {

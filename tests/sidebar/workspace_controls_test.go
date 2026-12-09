@@ -381,25 +381,25 @@ func TestWorkspaceSectionBarCollapsibleAndManageHover(t *testing.T) {
 		t.Fatal("collapsed section did not display muted project count")
 	}
 
-	// Explicit CollapsedCountSet with 0 (such as an active filter with 0 matches)
+	// Explicit non-nil CollapsedCount pointing to 0 (such as an active filter with 0 matches)
 	// must display 0 rather than falling back to len(projects).
 	zeroPrefs := sidebar.WorkspacePrefs{SectionCollapsed: true}
+	zeroCount := 0
 	ttZero := ui.NewTesterWith(func(c *ui.Context) {
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		ui.Column(c).Width(280).Height(120).Children(func() {
 			sidebar.WorkspaceSectionBar(c, &st, projects, sidebar.WorkspaceSectionBarOptions{
-				HideSearchButton:  true,
-				Prefs:             &zeroPrefs,
-				Collapsible:       true,
-				CollapsedCount:    0,
-				CollapsedCountSet: true,
+				HideSearchButton: true,
+				Prefs:            &zeroPrefs,
+				Collapsible:      true,
+				CollapsedCount:   &zeroCount,
 			})
 		})
 	}, 320, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	ttZero.SetLocale("zh-Hans")
 	ttZero.Frame()
 	if !ttZero.HasText("0") || ttZero.HasText("2") {
-		t.Fatal("explicit CollapsedCountSet=true with 0 fell back to len(projects) instead of rendering 0")
+		t.Fatal("explicit CollapsedCount=&0 fell back to len(projects) instead of rendering 0")
 	}
 }
 
@@ -478,5 +478,78 @@ func TestSessionActionMenuItemsAndDispatch(t *testing.T) {
 	ttInline.Frame()
 	if _, ok := ttInline.AccessByRole(ui.RoleMenuButton, "会话操作菜单"); !ok {
 		t.Fatal("zero-value inline SessionActionMenu missing fallback accessible label 会话操作菜单")
+	}
+}
+
+func TestNilWorkspaceControlsConsumePendingKeyAndAvoidFlexGap(t *testing.T) {
+	projects := []sidebar.WorkspaceProject{{ID: "p1", Label: "Alpha"}}
+	for _, tc := range []struct {
+		name  string
+		build func(c *ui.Context, s *sidebar.WorkspaceFilterState) ui.Element
+	}{
+		{
+			name: "WorkspaceSectionBar",
+			build: func(c *ui.Context, s *sidebar.WorkspaceFilterState) ui.Element {
+				return sidebar.WorkspaceSectionBar(c, s, projects, sidebar.WorkspaceSectionBarOptions{ReduceMotion: true})
+			},
+		},
+		{
+			name: "WorkspaceEmptyFilterFooter",
+			build: func(c *ui.Context, s *sidebar.WorkspaceFilterState) ui.Element {
+				return sidebar.WorkspaceEmptyFilterFooter(c, s, sidebar.WorkspaceEmptyFilterOptions{ReduceMotion: true})
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state sidebar.WorkspaceFilterState
+			active := &state
+			var colBounds, sibBounds ui.Rect
+			var gotValid bool
+			sibMounts := 0
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				col := ui.Column(c.Key("host-col")).FillWidth().Gap(20)
+				col.Children(func() {
+					c.Key("ws-control")
+					gotEl := tc.build(c, active)
+					gotValid = gotEl.Valid()
+					sib := ui.Box(c).FillWidth().Height(24)
+					ui.Local(sib, "mount-counter", func() int {
+						sibMounts++
+						return sibMounts
+					})
+					sibBounds = sib.Bounds()
+				})
+				colBounds = col.Bounds()
+			}, 360, 240, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+			if sibMounts != 1 {
+				t.Fatalf("frame 1: sibMounts=%d, want 1", sibMounts)
+			}
+
+			active = nil
+			tt.Frame()
+			tt.Frame()
+			if gotValid {
+				t.Fatalf("nil %s returned a valid element", tc.name)
+			}
+			if sibMounts != 1 {
+				t.Fatalf("nil %s leaked pending key and remounted sibling: mounts=%d", tc.name, sibMounts)
+			}
+			if sibBounds.Y != colBounds.Y {
+				t.Fatalf("nil %s added flex gap above sibling: sib.Y=%v col.Y=%v", tc.name, sibBounds.Y, colBounds.Y)
+			}
+
+			active = &state
+			tt.Frame()
+			tt.Frame()
+			if sibMounts != 1 {
+				t.Fatalf("restored %s remounted sibling: mounts=%d", tc.name, sibMounts)
+			}
+			if !gotValid {
+				t.Fatalf("restored %s returned invalid element", tc.name)
+			}
+		})
 	}
 }

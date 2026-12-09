@@ -43,17 +43,17 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 				Types: selectDeclarations(api.Types, func(name string) bool {
 					return strings.HasSuffix(name, "Tokens") ||
 						strings.HasPrefix(name, "OLEDFrame") ||
-						hasName(name, "Tone", "Tint", "ShadowSpec", "TokenGroup", "TokenSpec", "ContrastKind", "TextRole", "TextStyle")
+						hasName(name, "Tone", "Tint", "ShadowSpec", "TokenGroup", "TokenSpec", "ContrastKind", "TextRole", "TextStyle", "ControlSize")
 				}),
 				Functions: selectDeclarations(api.Functions, func(name string) bool {
 					return strings.Contains(name, "Tokens") ||
 						strings.HasPrefix(name, "Apply") ||
 						strings.HasPrefix(name, "Paint") ||
 						strings.HasPrefix(name, "Contrast") ||
-						hasName(name, "Catalog", "Composite", "FormatHex", "TintPercent", "TintAmount", "ScaleAlpha", "RelativeLuminance", "NestedRadius", "OuterRadius", "ZoomLevels", "StepZoom")
+						hasName(name, "Catalog", "Composite", "DefaultAccent", "FormatHex", "TintPercent", "TintAmount", "ScaleAlpha", "WithAlpha8", "RelativeLuminance", "NestedRadius", "OuterRadius", "ZoomLevels", "StepZoom")
 				}),
 				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool {
-					return !hasName(d.Receiver, "Tokens", "ContrastKind", "Tint", "*Tint", "ShadowSpec", "TypographyTokens")
+					return !hasName(d.Receiver, "Tokens", "ContrastKind", "Tint", "*Tint", "ShadowSpec", "TypographyTokens", "ControlSize")
 				}),
 				Constants: selectDeclarations(api.Constants, func(name string) bool {
 					return strings.HasPrefix(name, "DefaultTint") ||
@@ -61,7 +61,7 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 						strings.HasPrefix(name, "Contrast") ||
 						strings.HasPrefix(name, "OLEDFrame") ||
 						strings.HasPrefix(name, "Space") ||
-						strings.HasPrefix(name, "ControlHeight") ||
+						strings.HasPrefix(name, "Control") ||
 						strings.HasPrefix(name, "BorderWidth") ||
 						strings.HasPrefix(name, "Duration") ||
 						strings.HasPrefix(name, "Icon") ||

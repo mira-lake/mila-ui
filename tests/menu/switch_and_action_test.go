@@ -153,10 +153,10 @@ func TestActionMenuCollapsesEmptyLeadingIconGutter(t *testing.T) {
 			{ID: "pin", Label: "Pin item"},
 			{ID: "rename", Label: "Rename item"},
 		}
-		if withIcon {
-			actions[0].Icon = func(c *ui.Context) { ui.Icon(c, icons.Pin()).Size(16, 16) }
-		}
 		tt := ui.NewTester(func(c *ui.Context) {
+			if withIcon {
+				actions[0].Icon = func() { ui.Icon(c, icons.Pin()).Size(16, 16) }
+			}
 			c.SetTheme(theme.Theme(true))
 			ui.Column(c).Fill().Padding(20).Children(func() {
 				row := ui.Row(c).Focusable().Label("Target")

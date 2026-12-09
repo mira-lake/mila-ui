@@ -27,7 +27,7 @@ func TestPublicComposition(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().Children(func() {
-			input.ActionInput(c.Key("query"), &value, input.ActionInputOptions{Input: input.Options{Label: "Query"}, Action: "Search", Busy: busy, Submit: func(s string) { submitted = s; busy = true }})
+			input.ActionInput(c.Key("query"), &value, input.ActionInputOptions{Input: input.Options{Label: "Query"}, Action: "Search", Busy: busy, OnSubmit: func(s string) { submitted = s; busy = true }})
 			a := button.Button(c.Key("anchor"), "Details", button.Options{}).OnClick(func() { open = !open })
 			surface.Popover(c.Key("popover"), a, &open, func() { input.Input(c.Key("detail"), &value, input.Options{Label: "Detail"}) })
 			table.Table(c.Key("table"), &list, columns, len(rows), func(row, col int) { ui.Text(c, rows[row]) }, table.Options{Label: "Rows", EmptyMessage: "No rows"}).Height(140)

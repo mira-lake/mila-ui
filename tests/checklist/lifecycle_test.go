@@ -20,7 +20,7 @@ func TestTaskChecklistReplacementRefreshesActionsWithoutReplacingFocus(t *testin
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(360).Children(func() {
 			c.Key("group")
-			checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Items: items, ReduceMotion: true, Action: action})
+			checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Items: items, ReduceMotion: true, OnAction: action})
 			ui.Button(c, "After")
 		})
 	}, 390, 500)
@@ -94,7 +94,7 @@ func TestTaskChecklistInheritsDisabledActions(t *testing.T) {
 					ui.Column(c).Disabled(disabled && !onChecklist).Children(func() {
 						checklist.TaskChecklist(c, checklist.TaskChecklistOptions{
 							Items:        []checklist.TaskChecklistItem{{ID: "task", Title: "Task", ActionLabel: "View"}},
-							ReduceMotion: true, Action: func(string) { calls++ },
+							ReduceMotion: true, OnAction: func(string) { calls++ },
 						}).Disabled(disabled && onChecklist)
 					})
 					ui.Button(c, "After")
@@ -140,8 +140,8 @@ func TestTaskChecklistGroupsAndWindowsKeepOriginalOwners(t *testing.T) {
 					c.Key(group)
 					checklist.TaskChecklist(c, checklist.TaskChecklistOptions{
 						Title: group, ReduceMotion: true,
-						Items:  []checklist.TaskChecklistItem{{ID: "same-task", Title: group, ActionLabel: "View"}},
-						Action: func(id string) { calls = append(calls, window+"/"+group+"/"+id) },
+						Items:    []checklist.TaskChecklistItem{{ID: "same-task", Title: group, ActionLabel: "View"}},
+						OnAction: func(id string) { calls = append(calls, window+"/"+group+"/"+id) },
 					})
 				}
 			})
@@ -178,7 +178,7 @@ func TestTaskChecklistMotionSchedulesPaintNotRepeatedBuilds(t *testing.T) {
 			c.Key("tasks")
 			checklist.TaskChecklist(c, checklist.TaskChecklistOptions{
 				Items:       []checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: state}},
-				ShowSummary: true, ReduceMotion: reduced, Action: func(string) { calls++ },
+				ShowSummary: true, ReduceMotion: reduced, OnAction: func(string) { calls++ },
 			})
 		})
 	}, 390, 400)
@@ -296,7 +296,7 @@ func TestTaskChecklistPressAcrossHostUpdates(t *testing.T) {
 				ui.Column(c).Width(360).Children(func() {
 					c.Key("tasks")
 					checklist.TaskChecklist(c, checklist.TaskChecklistOptions{
-						Items: items, ReduceMotion: true, Action: action,
+						Items: items, ReduceMotion: true, OnAction: action,
 					}).Disabled(disabled)
 					ui.Button(c, "After")
 				})

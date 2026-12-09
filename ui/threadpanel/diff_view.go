@@ -52,7 +52,7 @@ type DiffViewOptions struct {
 // DiffViewer that automatically switches between Split and Unified layouts.
 func DiffView(c *ui.Context, state *DiffViewState, file *ChangeFile, o DiffViewOptions) ui.Element {
 	if state == nil {
-		panic("threadpanel: a retained DiffViewState is required")
+		panic("threadpanel: DiffView requires a non-nil *DiffViewState")
 	}
 	tok := theme.TokensOf(c)
 

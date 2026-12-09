@@ -10,12 +10,12 @@ import (
 
 // cascadingPopup delegates hover, pointer ownership, menu dismissal and keyboard
 // levels to the native menu. Its parent stays visible while a value panel opens.
-func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.Element, narrow bool, conditions []Condition, fields []Field, disabled, editable bool, l Labels, selectValue func(Field, facetRow)) {
+func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.Element, narrow bool, conditions []Condition, fields []Field, disabled, editable, reduceMotion bool, l Labels, selectValue func(Field, facetRow)) {
 	panelRadius := tok.Radius.Panel
 	style := func(panel ui.Element, width float32) {
 		_, h := c.Size()
 		surface.StylePopover(c, panel).Width(width).MaxHeight(min(float32(320), h*.55)).Padding(filterPopoverPad).Gap(2).Radius(panelRadius).Clip().AttachEdgeMargin(12).FocusRing(false).Disabled(disabled)
-		if !motion.Reduced(c, false) {
+		if !motion.Reduced(c, reduceMotion) {
 			// Native menu panels own their keyboard and pointer hierarchy at
 			// the overlay root. Keep the entrance without an unowned exit copy.
 			panel.Transition(ui.ElementTransition{Duration: theme.DurationFast, Enter: &ui.Motion{Opacity: 0, Scale: .98}}).AttachedOrigin()

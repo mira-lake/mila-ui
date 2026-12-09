@@ -65,7 +65,7 @@ func checklistDemoCode(d *taskChecklistDemo, language string, narrow bool) strin
 	return d.code.get(key, func() string {
 		o := checklistOptions(d, language, narrow)
 		if d.Actions {
-			o.Action = func(string) {}
+			o.OnAction = func(string) {}
 		}
 		return checklistCode(o)
 	})
@@ -84,8 +84,8 @@ func checklistCode(o checklist.TaskChecklistOptions) string {
 		fmt.Fprintf(&b, "        {ID: %q, Title: %q,\n            Detail: %q, State: %s, ActionLabel: %q},\n", item.ID, item.Title, item.Detail, symbol, item.ActionLabel)
 	}
 	b.WriteString("    },\n")
-	if o.Action != nil {
-		b.WriteString("    Action: inspectOriginalTask, // receives the original item ID; does not complete it\n")
+	if o.OnAction != nil {
+		b.WriteString("    OnAction: inspectOriginalTask, // receives the original item ID; does not complete it\n")
 	}
 	b.WriteString("})")
 	return b.String()
@@ -104,7 +104,7 @@ func (s *State) taskChecklistDetail() documentDetail {
 			Title: galleryText(s.locale, titleKey),
 			Preview: func(c *ui.Context, _ float32) {
 				o := checklistOptions(d, c.Locale(), narrow)
-				o.Action = func(itemID string) { d.LastID = itemID }
+				o.OnAction = func(itemID string) { d.LastID = itemID }
 				ui.Column(c).FillWidth().MaxWidth(limit).MinWidth(0).Children(func() { checklist.TaskChecklist(c, o) })
 			},
 			Settings: func(c *ui.Context) {

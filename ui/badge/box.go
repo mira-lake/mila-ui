@@ -117,8 +117,12 @@ func BadgeBox(c *ui.Context, o Options, target func()) ui.Element {
 		}
 
 		anchor := renderOpts.Anchor
-		if renderOpts.Presence != PresenceNone && !renderOpts.AnchorSet && anchor == BadgeTopEnd {
-			anchor = BadgeBottomEnd
+		if anchor == BadgeAnchorAuto {
+			if renderOpts.Presence != PresenceNone {
+				anchor = BadgeBottomEnd
+			} else {
+				anchor = BadgeTopEnd
+			}
 		}
 		insetPct := float32(0)
 		if renderOpts.Overlap == BadgeCircular {

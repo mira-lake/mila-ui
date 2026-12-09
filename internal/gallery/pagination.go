@@ -137,13 +137,13 @@ func renderPaginationStage(c *ui.Context, d *paginationDemo, index int) {
 			HasMore:  d.HasMore,
 			More:     d.More,
 			Busy:     d.Busy,
-			Previous: func() {
+			OnPrevious: func() {
 				if d.StatusPage > 1 {
 					d.StatusPage--
 					d.HasMore = true
 				}
 			},
-			Next: func() {
+			OnNext: func() {
 				if !d.HasMore {
 					return
 				}
@@ -314,8 +314,8 @@ table.PageNav(c.Key("pager"), table.PageNavOptions{
 	HasMore:  %t,
 	More:     %t,
 	Busy:     %t,
-	Previous: onPreviousPage,
-	Next:     onNextOrLoadMore,
+	OnPrevious: onPreviousPage,
+	OnNext:     onNextOrLoadMore,
 })`, d.StatusPage, d.Loaded, total, d.HasMore, d.More, d.Busy)
 }
 

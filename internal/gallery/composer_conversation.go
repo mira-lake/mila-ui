@@ -385,9 +385,9 @@ func (s *State) composerConversationOptions(c *ui.Context, d *composerConversati
 			DisableLongPasteCollapse: d.preferences.disableLongPasteCollapse(),
 			InlineAnchors:            d.preferences.InlineAnchors,
 		},
-		TopTray: func(c *ui.Context) { d.tray.renderTopTray(c, locale, "composer-07", compact) },
+		TopTray: func() { d.tray.renderTopTray(c, locale, "composer-07", compact) },
 		Toolbar: composer.ToolbarOptions{
-			Actions: composerContextActions(locale, s.Dropzones.pick != nil), Execution: toolbar.executionOptions(locale),
+			Actions: composerContextActions(locale, s.Dropzones.pick != nil), Execution: toolbar.executionOptions(c, locale),
 			Context: composer.ContextOptions{
 				State: toolbar.Context, Compaction: toolbar.Compaction, ReduceMotion: compact,
 				Buffer:       &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},

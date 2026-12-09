@@ -238,7 +238,7 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 			MinLines:           minLines,
 			MaxLines:           maxLines,
 			DisableExpand:      compactPreview,
-			TopTray: func(c *ui.Context) {
+			TopTray: func() {
 				d.renderTopTray(c, locale, "composer-07", compactPreview)
 			},
 			Orchestration: composer.OrchestrationOptions{
@@ -289,7 +289,7 @@ func renderComposerOrchestration(c *ui.Context, d *composerOrchestrationDemo, co
 				},
 			},
 			Toolbar: composer.ToolbarOptions{
-				Execution: d.composerExecutionSettings.options(locale, nil),
+				Execution: d.composerExecutionSettings.options(c, locale, nil),
 				Context: composer.ContextOptions{
 					State:        d.Context,
 					Buffer:       &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},

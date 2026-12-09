@@ -17,7 +17,7 @@ import (
 
 func TestPaginationIntentsAndAvailability(t *testing.T) {
 	next, previous := 0, 0
-	o := table.PageOptions{Page: 1, PageSize: 5, Loaded: 5, Total: -1, HasMore: true, Next: func() { next++ }, Previous: func() { previous++ }}
+	o := table.PageOptions{Page: 1, PageSize: 5, Loaded: 5, Total: -1, HasMore: true, OnNext: func() { next++ }, OnPrevious: func() { previous++ }}
 	status := table.CollectionStatus{Count: 5, Error: "offline"}
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
@@ -116,7 +116,7 @@ func TestPaginationFooterKeepsActionsStableAcrossDigitCount(t *testing.T) {
 				ui.Column(c).Fill().Padding(24).Children(func() {
 					table.Pagination(c, table.PageOptions{
 						Page: page, PageSize: 1, Loaded: loaded, Total: 100,
-						HasMore: true, Previous: func() {}, Next: func() {},
+						HasMore: true, OnPrevious: func() {}, OnNext: func() {},
 					})
 				})
 			}, int(width), 240)
@@ -874,7 +874,7 @@ func TestPaginationBusyDistinguishesFromExhaustedDisabled(t *testing.T) {
 	o := table.PageOptions{
 		Page: 1, PageSize: 10, Loaded: 10, Total: -1,
 		HasMore: true, More: true, Busy: true,
-		Next: func() {},
+		OnNext: func() {},
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
@@ -943,7 +943,7 @@ func TestPaginationBusySteadyUnderReduceMotionAndDisabledAncestor(t *testing.T) 
 			o := table.PageOptions{
 				Page: 1, PageSize: 10, Loaded: 10, Total: -1,
 				HasMore: true, More: true, Busy: true,
-				Next: func() { nextCalls++ },
+				OnNext: func() { nextCalls++ },
 			}
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(false))

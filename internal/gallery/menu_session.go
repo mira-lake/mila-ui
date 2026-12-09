@@ -86,7 +86,7 @@ func renderSessionMenu(c *ui.Context, d *menuDemo) {
 	groups := []menu.MenuGroup{{ID: "bindings"}}
 	for _, x := range specs {
 		e := x.entry
-		actions = append(actions, menu.ActionItem{ID: e.ID, Label: e.Label, Command: e.Prefix, Section: x.section, Danger: e.Danger, HoldDuration: x.holdDuration, Shortcut: e.Shortcut, TrailingIcon: e.TrailingIcon, LeadingIcon: e.Icon, Invoke: func(objectID string) {
+		actions = append(actions, menu.ActionItem{ID: e.ID, Label: e.Label, Command: e.Prefix, Section: x.section, Danger: e.Danger, HoldDuration: x.holdDuration, Shortcut: e.Shortcut, TrailingIcon: e.TrailingIcon, LeadingIcon: e.Icon, OnInvoke: func(objectID string) {
 			if objectID == "example-session" {
 				invoke(e.ID)
 			}
@@ -127,7 +127,7 @@ func sessionMenuCode(language string, d *menuDemo) string {
 		if x.holdDuration > 0 {
 			fmt.Fprintf(&b, " HoldDuration: %d * time.Millisecond,\n", x.holdDuration/time.Millisecond)
 		}
-		fmt.Fprintf(&b, " Invoke: func(id string) { requestOriginal(id, %q) }},\n", e.ID)
+		fmt.Fprintf(&b, " OnInvoke: func(id string) { requestOriginal(id, %q) }},\n", e.ID)
 	}
 	b.WriteString("}\n")
 	if d.ShowHints {

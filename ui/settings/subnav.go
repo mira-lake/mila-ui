@@ -55,6 +55,8 @@ type SubNavOptions struct {
 	// FillHeight stretches SubNavLayout to fill its parent height so navigation
 	// stays pinned while the active panel scrolls independently.
 	FillHeight bool
+	// ReduceMotion disables tab transition animations in addition to system settings.
+	ReduceMotion bool
 	// PanelOwnsScroll lets the active panel manage its own scroll region when
 	// bounded by ViewportHeight or FillHeight instead of wrapping content in an
 	// outer scroll container. Use this when the panel mounts a self-scrolling
@@ -253,7 +255,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 				local.lastIndex = selectedIdx
 
 				if activeTab.Valid() {
-					renderSubNavActivePill(c, root, deck, activeTab, &tok, vertical, rtl, disabled)
+					renderSubNavActivePill(c, root, deck, activeTab, &tok, vertical, rtl, disabled, o.ReduceMotion)
 				}
 			}
 
@@ -336,7 +338,7 @@ func subNavRelativeBounds(tab, deck ui.Rect) ui.Rect {
 	return ui.Rect{X: tab.X - deck.X, Y: tab.Y - deck.Y, W: tab.W, H: tab.H}
 }
 
-func renderSubNavActivePill(c *ui.Context, root, deck, tab ui.Element, tok *theme.Tokens, vertical, rtl, disabled bool) {
+func renderSubNavActivePill(c *ui.Context, root, deck, tab ui.Element, tok *theme.Tokens, vertical, rtl, disabled, reduceMotion bool) {
 	anchor := handlepool.Local(c, root, "pill-anchor")
 	tab.Bind(anchor)
 	// The pill inherits the deck's transforms, so place it in layout space.
@@ -388,7 +390,7 @@ func renderSubNavActivePill(c *ui.Context, root, deck, tab ui.Element, tok *them
 	}
 
 	switch {
-	case !disabled && canAnimate(c, root) && deck.InView():
+	case !disabled && canAnimate(c, root, reduceMotion) && deck.InView():
 		pill.Transition(ui.ElementTransition{Animation: &subNavPillSpring})
 	case pill.Transitioning():
 		// Drop the running spring, then register its resting box for the next move.

@@ -84,6 +84,9 @@ func normalizeCode(text string, o CodeInputOptions) (string, bool) {
 // move between slots. Native editors retain selection/clipboard/undo per slot;
 // programmatic distribution is not advertised as one atomic cross-slot undo.
 func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element {
+	if s == nil {
+		panic("input: CodeInput requires a non-nil *CodeInputState")
+	}
 	if len(s.Cells) > len(s.handles) {
 		s.handles = append(s.handles, make([]ui.Handle, len(s.Cells)-len(s.handles))...)
 	}

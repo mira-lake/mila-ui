@@ -37,7 +37,7 @@ btn := button.Button(c, "Filter", button.Options{
 })
 btn.OnClick(func() { w.filterOpen = !w.filterOpen })
 surface.PopoverWith(c, btn, &w.filterOpen, surface.PopoverOptions{
-    Placement:  surface.PopoverBelowStart,
+    Placement:  surface.PlacementBelowStart,
     Width:      280,
 }, func() {
     // Interactive controls build synchronously here

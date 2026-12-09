@@ -80,7 +80,7 @@ func ModeButton(c *ui.Context, second *bool, first, alternate ButtonMode, style 
 		Tooltip(i18n.Text(c, "modeHint", map[string]any{"current": current.Label, "next": next.Label}))
 	// Match the actual text styling rather than estimating string length.
 	width := float32(0)
-	padding, gap := style.Size.spacing(c.Theme())
+	padding, gap := sizeSpacing(style.Size, c.Theme())
 	fontSize := buttonFontSize(theme.TokensOf(c), style)
 	for _, mode := range [2]ButtonMode{first, alternate} {
 		w, _ := c.MeasureText(0, ui.Span{Text: mode.Label, Font: c.Theme().Font, Size: fontSize, Weight: 500})

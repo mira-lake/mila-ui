@@ -109,7 +109,7 @@ func TestUnavailableTreeNameDraftLifetime(t *testing.T) {
 				requests, escapes := 0, 0
 				tt := ui.NewTester(func(c *ui.Context) {
 					route.build(c, func() {
-						filetree.FileTree(c, &s, filetree.Options{Height: 240, Action: func(filetree.FileTreeActionRequest) { requests++ }})
+						filetree.FileTree(c, &s, filetree.Options{Height: 240, OnAction: func(filetree.FileTreeActionRequest) { requests++ }})
 					})
 					c.OnWindowShortcut(0, ui.KeyEscape, func() { escapes++ })
 				}, 440, 600)
@@ -180,8 +180,8 @@ func TestUnavailableTreeRevokesDragAndHover(t *testing.T) {
 				route.build(c, func() {
 					filetree.FileTree(c, &s, filetree.Options{
 						Height: 240, AllowExternalDrag: true,
-						Read:   func(filetree.FileTreeRead) { reads++ },
-						Action: func(filetree.FileTreeActionRequest) { moves++ },
+						Read:     func(filetree.FileTreeRead) { reads++ },
+						OnAction: func(filetree.FileTreeActionRequest) { moves++ },
 					})
 				})
 				target := ui.Box(c).Size(200, 40).Label("Drop here")
@@ -244,7 +244,7 @@ func TestDragPressCannotCrossUnavailableRoute(t *testing.T) {
 			moves := 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				route.build(c, func() {
-					filetree.FileTree(c, &s, filetree.Options{Height: 240, Action: func(filetree.FileTreeActionRequest) { moves++ }})
+					filetree.FileTree(c, &s, filetree.Options{Height: 240, OnAction: func(filetree.FileTreeActionRequest) { moves++ }})
 				})
 			}, 500, 430)
 			from, ok := tt.Find("one.go")
@@ -284,7 +284,7 @@ func TestEditorVisibilityBeforeMountAndAfterSubmit(t *testing.T) {
 		var request filetree.FileTreeActionRequest
 		tt := ui.NewTester(func(c *ui.Context) {
 			route.build(c, func() {
-				filetree.FileTree(c, &s, filetree.Options{Height: 240, Action: func(q filetree.FileTreeActionRequest) { request = q }})
+				filetree.FileTree(c, &s, filetree.Options{Height: 240, OnAction: func(q filetree.FileTreeActionRequest) { request = q }})
 			})
 		}, 500, 400)
 		tt.SetLocale("en")
@@ -316,7 +316,7 @@ func TestDragPressCannotFollowReorderedRows(t *testing.T) {
 	sortMode := filetree.FileTreeSortHost
 	moves := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Sort: sortMode, Action: func(filetree.FileTreeActionRequest) { moves++ }})
+		filetree.FileTree(c, &s, filetree.Options{Sort: sortMode, OnAction: func(filetree.FileTreeActionRequest) { moves++ }})
 	}, 500, 400)
 	point := func(label string) (float32, float32) {
 		r, ok := tt.Find(label)
@@ -354,7 +354,7 @@ func TestRetainedRenameLeavesFocusWithHost(t *testing.T) {
 			outside := ""
 			tt := ui.NewTester(func(c *ui.Context) {
 				route.build(c, func() {
-					filetree.FileTree(c, &s, filetree.Options{Height: 240, Action: func(filetree.FileTreeActionRequest) {}})
+					filetree.FileTree(c, &s, filetree.Options{Height: 240, OnAction: func(filetree.FileTreeActionRequest) {}})
 				})
 				ui.TextInput(c, &outside).Label("Host field")
 			}, 500, 430)
@@ -387,7 +387,7 @@ func TestRetainedRenameEndsOnAuthorityChange(t *testing.T) {
 				outer := ui.Column(c).FillWidth()
 				outer.Children(func() {
 					route.build(c, func() {
-						filetree.FileTree(c, current, filetree.Options{Height: 240, ReadOnly: readOnly, Action: action})
+						filetree.FileTree(c, current, filetree.Options{Height: 240, ReadOnly: readOnly, OnAction: action})
 					})
 				})
 				outer.Disabled(disabled)
@@ -438,7 +438,7 @@ func TestUnshownDraftCannotTakeHostFocus(t *testing.T) {
 			outside := ""
 			tt := ui.NewTester(func(c *ui.Context) {
 				route.build(c, func() {
-					filetree.FileTree(c, &s, filetree.Options{Height: 240, Action: func(filetree.FileTreeActionRequest) {}})
+					filetree.FileTree(c, &s, filetree.Options{Height: 240, OnAction: func(filetree.FileTreeActionRequest) {}})
 				})
 				ui.TextInput(c, &outside).Label("Host field")
 			}, 500, 430)

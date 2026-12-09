@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -114,6 +116,97 @@ func TestMenuInlineControlsUseSharedSpringMotionAndRespectReduceMotion(t *testin
 			tt.ClickAt(cbBounds.X+cbBounds.W/2, cbBounds.Y+cbBounds.H/2)
 			if swOn || cbOn || tt.FramePending() {
 				t.Fatalf("mode %s reduced motion left sw=%v cb=%v pending=%v", mode, swOn, cbOn, tt.FramePending())
+			}
+		})
+	}
+}
+
+func TestDropdownMenuOptionsReduceMotionPropagatesToTriggerAndInlineControls(t *testing.T) {
+	t.Run("trigger-motion-propagation", func(t *testing.T) {
+		open := false
+		reduceMotion := false
+		angle := float32(0)
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(16).Children(func() {
+				c.Key("menu")
+				menu.DropdownMenu(c, &open, []menu.MenuGroup{{
+					ID:    "actions",
+					Items: []menu.Entry{{ID: "run", Label: "Run"}},
+				}}, menu.Options{
+					Label:        "Actions",
+					Trigger:      button.Options{Icon: icons.ChevronDown(), IconAngle: angle},
+					ReduceMotion: reduceMotion,
+				})
+			})
+		}, 240, 120)
+		tt.Frame()
+
+		// With menu.Options.ReduceMotion=false, trigger icon rotation animates.
+		angle = 180
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("expected trigger button motion when menu.Options.ReduceMotion=false")
+		}
+		tt.Advance(time.Second)
+
+		// With menu.Options.ReduceMotion=true (and OS ReduceMotion still false),
+		// Trigger.Style.ReduceMotion inherits true and snaps immediately.
+		reduceMotion = true
+		angle = 0
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("menu.Options.ReduceMotion=true did not propagate to trigger button motion")
+		}
+	})
+
+	for _, tc := range []struct {
+		name     string
+		identity *menu.MenuIdentity
+	}{
+		{name: "standard-trigger"},
+		{name: "identity-trigger", identity: &menu.MenuIdentity{Name: "Workspace", Detail: "Active"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := true
+			swOn := false
+			cbOn := false
+			reduceMotion := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(16).Children(func() {
+					c.Key("menu")
+					menu.DropdownMenu(c, &open, []menu.MenuGroup{{
+						ID: "controls",
+						Items: []menu.Entry{
+							{ID: "sw", Label: "Compact view", Checked: &swOn, Control: menu.MenuControlSwitch},
+							{ID: "cb", Label: "Include draft", Checked: &cbOn, Control: menu.MenuControlCheckbox},
+						},
+					}}, menu.Options{
+						Label:           "View",
+						TriggerIdentity: tc.identity,
+						ReduceMotion:    reduceMotion,
+					})
+				})
+			}, 360, 260)
+			tt.Frame()
+
+			swBounds := menuAccess(t, tt, ui.RoleMenuItemCheckBox, "Compact view").Bounds
+			cbBounds := menuAccess(t, tt, ui.RoleMenuItemCheckBox, "Include draft").Bounds
+
+			// With Options.ReduceMotion false, toggling inline controls animates.
+			tt.ClickAt(swBounds.X+swBounds.W/2, swBounds.Y+swBounds.H/2)
+			if !swOn || !tt.FramePending() {
+				t.Fatalf("%s: expected inline switch animation when Options.ReduceMotion=false (sw=%v pending=%v)", tc.name, swOn, tt.FramePending())
+			}
+			tt.Advance(time.Second)
+
+			// With Options.ReduceMotion true (and OS ReduceMotion still false),
+			// both inline controls snap immediately with zero pending frames.
+			reduceMotion = true
+			tt.Frame()
+			tt.ClickAt(swBounds.X+swBounds.W/2, swBounds.Y+swBounds.H/2)
+			tt.ClickAt(cbBounds.X+cbBounds.W/2, cbBounds.Y+cbBounds.H/2)
+			if swOn || !cbOn || tt.FramePending() {
+				t.Fatalf("%s: Options.ReduceMotion=true left sw=%v cb=%v pending=%v", tc.name, swOn, cbOn, tt.FramePending())
 			}
 		})
 	}

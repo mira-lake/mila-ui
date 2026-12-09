@@ -122,7 +122,7 @@ func (v *treeView) fileRow(
 					if ev.Button == 0 && (ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputPointerUp) {
 						m.dirPress, m.dirRelease = nil, nil
 					}
-				}).Children(func() { o.Trailing(c, key) })
+				}).Children(func() { o.Trailing(key) })
 		}
 	})
 	if allowHoverTrailing && recordHover != nil {
@@ -177,7 +177,7 @@ func (v *treeView) fileRow(
 	if *open {
 		ring = tok.Focus.Ring
 	}
-	if m.available && o.Action != nil && !o.ReadOnly && n.Directory {
+	if m.available && o.OnAction != nil && !o.ReadOnly && n.Directory {
 		if color := v.dropTarget(c, content, key); color.A != 0 {
 			ring = color
 		}
@@ -240,7 +240,7 @@ func (v *treeView) buildHoverTrailingOverlays(
 		hasAction := false
 		if revealed {
 			ov.Children(func() {
-				hasAction = o.HoverTrailing(c, key)
+				hasAction = o.HoverTrailing(key)
 			})
 		}
 		if hasAction {
@@ -360,7 +360,7 @@ func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode, supporting 
 		if n.Loading {
 			slot(func() {
 				label := fileTreeText(c, "Loading")
-				if motion.Reduced(c, false) {
+				if v.reduced {
 					size := float32(spinner.XSmall)
 					ui.Box(c).Size(size, size).Shrink(0).Role(ui.RoleProgress).Range(0, 1, -1).Label(label).
 						Draw(func(p *ui.Painter, r ui.Rect) {

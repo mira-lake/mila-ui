@@ -42,6 +42,9 @@ type Options struct {
 // changes overwrite the current draft, including during editing. Changing ID
 // closes editing. Returned layout is valid only during this build.
 func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
+	if s == nil {
+		panic("editabletext: Text requires a non-nil *State")
+	}
 	windowHidden := c.WindowHidden()
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4).Disabled(o.Disabled || windowHidden)
 	mount.Bind(c, root, "editable-text-state", s, (*State).retire)

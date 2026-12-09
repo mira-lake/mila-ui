@@ -148,7 +148,7 @@ func TestImagePreviewIdentityAndEvents(t *testing.T) {
 				t.Fatal("old opening accepted into new object")
 			}
 			latest := p.Request()
-			b.Download = func(ref markdown.MediaRef) { downloads = append(downloads, ref) }
+			b.OnDownload = func(ref markdown.MediaRef) { downloads = append(downloads, ref) }
 			if !p.Apply(latest, b) {
 				t.Fatal("valid original result rejected")
 			}
@@ -180,7 +180,7 @@ func TestMediaCardCallbacks(t *testing.T) {
 		ui.Column(c).Fill().Children(func() {
 			for _, item := range items {
 				item.Preview = func(ref markdown.MediaRef) { calls = append(calls, "preview"); got = append(got, ref) }
-				item.Download = func(ref markdown.MediaRef) { calls = append(calls, "download"); got = append(got, ref) }
+				item.OnDownload = func(ref markdown.MediaRef) { calls = append(calls, "download"); got = append(got, ref) }
 				c.Key(item.Ref)
 				markdown.MediaCard(c, item)
 			}
@@ -213,8 +213,8 @@ func TestMediaCardAndPreviewFollowLocale(t *testing.T) {
 	item := markdown.MediaItem{
 		Ref: markdown.MediaRef{Window: "w", Target: "image"}, Name: "tile.png",
 		Availability: markdown.MediaPartial, Detail: "Caller detail",
-		Picture:  ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 2048, 1024))),
-		Download: func(ref markdown.MediaRef) { downloaded = ref },
+		Picture:    ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 2048, 1024))),
+		OnDownload: func(ref markdown.MediaRef) { downloaded = ref },
 	}
 	item.Preview = func(markdown.MediaRef) { p.Open(item) }
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -287,7 +287,7 @@ func TestMediaAvailabilityIndependentCapabilities(t *testing.T) {
 			count := 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(false))
-				markdown.MediaCard(c, markdown.MediaItem{Name: "file.unknown", Metadata: "大小未知", Availability: markdown.MediaAvailability(i), Detail: "明确范围", Download: func(markdown.MediaRef) { count++ }})
+				markdown.MediaCard(c, markdown.MediaItem{Name: "file.unknown", Metadata: "大小未知", Availability: markdown.MediaAvailability(i), Detail: "明确范围", OnDownload: func(markdown.MediaRef) { count++ }})
 			}, 390, 400)
 			if !tt.HasText(label+" · 明确范围") || !tt.HasText("大小未知") {
 				t.Fatal("availability lost")

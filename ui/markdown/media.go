@@ -33,13 +33,13 @@ const (
 
 // MediaItem is caller-supplied metadata and already decoded content. Metadata
 // and Source are exact readable caller text; an unknown size is not zero.
-// Preview and Download are independent, explicit capabilities.
+// Preview and OnDownload are independent, explicit capabilities.
 type MediaItem struct {
 	Ref                            MediaRef
 	Name, Metadata, Source, Detail string
 	Availability                   MediaAvailability
 	Picture                        *ui.Bitmap
-	Preview, Download              func(MediaRef)
+	Preview, OnDownload            func(MediaRef)
 }
 
 func mediaStatus(c *ui.Context, item MediaItem) string {
@@ -107,9 +107,9 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 				}
 			})
 			c.Key("download")
-			button.Button(c, i18n.Text(c, "mediaDownload", nil), button.Options{Style: button.Style{Disabled: item.Download == nil}}).OnClick(func() {
-				if item.Download != nil {
-					item.Download(item.Ref)
+			button.Button(c, i18n.Text(c, "mediaDownload", nil), button.Options{Style: button.Style{Disabled: item.OnDownload == nil}}).OnClick(func() {
+				if item.OnDownload != nil {
+					item.OnDownload(item.Ref)
 				}
 			})
 		})
@@ -250,7 +250,7 @@ func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Ele
 	w, h := c.Size()
 	vw, vh := max(float32(1), min(float32(512), w-72)), max(float32(80), min(float32(280), h-420))
 	surface := surfacepkg.Surface(c, &p.open, surfacepkg.Options{Label: i18n.Text(c, "mediaImagePreview", nil)}, func() {
-		surfacepkg.PanelHeader(c, surfacepkg.PanelHeaderOptions{Title: item.Name, Close: action(p.Close)})
+		surfacepkg.PanelHeader(c, surfacepkg.PanelHeaderOptions{Title: item.Name, OnClose: action(p.Close)})
 	}, func() {
 		ui.Text(c, item.Source).FontSize(tok.Typography.Caption).Selectable()
 		ui.Text(c, item.Metadata).FontSize(tok.Typography.Caption)
@@ -316,10 +316,10 @@ func imagePreviewDialog(c *ui.Context, p *ImagePreview, actions []func()) ui.Ele
 			owner.bind(c, viewport, p, current, float32(iw)*scale, float32(ih)*scale, vh)
 		})
 	}, func() {
-		if item.Download != nil {
+		if item.OnDownload != nil {
 			c.Key("preview-download")
 			button.Button(c, i18n.Text(c, "mediaDownloadOriginal", nil), button.Options{}).OnClick(action(func() {
-				if download := p.item.Download; download != nil {
+				if download := p.item.OnDownload; download != nil {
 					download(request.Ref)
 				}
 			}))

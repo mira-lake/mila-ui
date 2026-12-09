@@ -17,8 +17,13 @@ import (
 // FillHeight grows the editor to fill remaining height inside a bounded column
 // or box and scroll internally, falling back to MinLines/MaxLines when the
 // parent height is unbounded.
+// Size selects visual density and padding for bordered editors: zero
+// (theme.ControlMedium) keeps the standard padding and line height, while
+// theme.ControlSmall uses tighter padding, a 1.4 line height, and a 28-DIP
+// minimum height unless Borderless or FillHeight is set.
 type Options struct {
 	Label, Placeholder          string
+	Size                        theme.ControlSize
 	MinLines, MaxLines          int
 	Disabled, ReadOnly, Invalid bool
 	Borderless, FillHeight      bool
@@ -46,14 +51,20 @@ func TextArea(c *ui.Context, value *string, o Options) ui.Element {
 			Background(ui.Transparent).Border(0, ui.Transparent).Radius(0).Padding(0).MinHeight(0).
 			FocusRing(false).FontSize(tok.Typography.Body).LineHeight(1.5)
 	} else {
-		const gutter, inlinePadding = 8, 12
+		gutter, inlinePadding, lineHeight, minH := float32(8), float32(12), float32(1.5), float32(0)
+		if o.Size == theme.ControlSmall {
+			gutter, inlinePadding, lineHeight = 4, 10, 1.4
+			if !o.FillHeight {
+				minH = theme.ControlHeightSmall
+			}
+		}
 		base := ui.TextAreaBase(c, value).Disabled(o.Disabled).ReadOnly(o.ReadOnly)
 		disabled := base.IsDisabled()
 		mask := tok.Surface.Inset
 		if disabled || o.ReadOnly {
 			mask = tok.Disabled.Surface
 		}
-		editor = input.StyleFace(c, base).Padding(gutter, inlinePadding).MinHeight(0).LineHeight(1.5).FocusRing(false)
+		editor = input.StyleFace(c, base).Padding(gutter, inlinePadding).MinHeight(minH).LineHeight(lineHeight).FocusRing(false)
 		if o.ReadOnly && !disabled {
 			editor.Background(tok.Disabled.Surface).BorderColor(tok.Disabled.Border)
 		}
@@ -79,7 +90,7 @@ func TextArea(c *ui.Context, value *string, o Options) ui.Element {
 			// MyGo paints scrolled text through the padding up to the border.
 			// Cover that spill while keeping its editor, edge and scrollbar.
 			width := r.W - 2*inlinePadding
-			height := min(float32(gutter), (r.H-2)/2)
+			height := min(gutter, (r.H-2)/2)
 			if width > 0 && height > 0 {
 				p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + 1, W: width, H: height}, mask, 0)
 				p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + r.H - 1 - height, W: width, H: height}, mask, 0)
