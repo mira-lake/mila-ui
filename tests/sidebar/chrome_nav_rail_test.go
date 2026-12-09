@@ -336,3 +336,27 @@ func TestNavRailAnonymousFallbackKeyDisjointFromRealIDs(t *testing.T) {
 		t.Fatalf("Real Anon0 expected Checked=true after click, got ok=%v node=%+v", ok, anonRealBtn)
 	}
 }
+
+func TestNavRailLegacyFooterKeepsFixedFooterHeight(t *testing.T) {
+	var railBounds, footerChildBounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		rail := sidebar.NavRail(c, nil, sidebar.NavRailOptions{
+			Width:        48,
+			FooterHeight: 36,
+			ReduceMotion: true,
+			Footer: func(c *ui.Context) {
+				b := ui.Box(c).FillWidth().Height(52)
+				footerChildBounds = b.LayoutBounds()
+			},
+		})
+		railBounds = rail.LayoutBounds()
+	}, 120, 320)
+	tt.Frame()
+	// Legacy Footer band keeps exact FooterHeight (36 DIP) aligned at rail bottom
+	// even when custom Footer content exceeds 36 DIP.
+	bandTop := railBounds.Y + railBounds.H - 36
+	if footerChildBounds.Y+footerChildBounds.H/2 < bandTop-1 {
+		t.Fatalf("legacy Footer band grew beyond fixed FooterHeight=36: rail=%+v child=%+v", railBounds, footerChildBounds)
+	}
+}

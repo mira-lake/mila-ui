@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/recorder"
@@ -194,10 +195,22 @@ func (s *sessionViewState) close() {
 	}
 }
 
+// sessionEnvFooterData supplies the host-resolved context rendered in the
+// subtle single-line footer strip beneath the session composer.
+type sessionEnvFooterData struct {
+	Visible           bool
+	Node              string
+	ProjectLabel      string
+	Branch            string
+	IsPrimaryWorktree bool
+	HasWorktree       bool
+	OnHide            func()
+}
+
 // sessionViewOptions configures the reusable two-zone session layout built on
 // threadpanel.SessionCanvas: a full-width scrollable transcript column with a
 // far-right scrollbar, synchronized bottom-docked composer, top-left
-// MessageNavigation-02 turn rail, and true-floating dual-mode B2 companion.
+// MessageNavigation-02 turn rail, and true-floating dual-mode companion pane.
 type sessionViewOptions struct {
 	Locale            string
 	Placeholder       string
@@ -206,6 +219,7 @@ type sessionViewOptions struct {
 	ProviderRemaining func(providerID string) (float64, bool)
 	B2Prefs           *threadpanel.CompanionPrefs
 	B2Data            b2Data
+	EnvFooter         *sessionEnvFooterData
 	OnOpenChanges     func(path string)
 	OnOpenFile        func(path string)
 }
@@ -249,6 +263,7 @@ func renderSessionView(c *ui.Context, state *sessionViewState, o sessionViewOpti
 		},
 		BottomDock: func(c *ui.Context) {
 			renderSessionComposer(c, state, o, locale)
+			renderSessionEnvFooter(c, o.EnvFooter, locale, o.ReduceMotion)
 		},
 		LeftRail: func(c *ui.Context) {
 			c.Key("session-msg-nav")
@@ -417,4 +432,32 @@ func handleSessionSubmit(c *ui.Context, state *sessionViewState, locale string, 
 	if state.files != nil {
 		state.files.Clear()
 	}
+}
+
+func renderSessionEnvFooter(c *ui.Context, data *sessionEnvFooterData, locale string, reduced bool) {
+	if data == nil || !data.Visible {
+		return
+	}
+	projIcon := icons.Folder()
+	projText := data.ProjectLabel
+	branch := ""
+	if data.HasWorktree {
+		projIcon = icons.FolderGit2()
+		if data.IsPrimaryWorktree && projText != "" {
+			projText = projText + " · " + wbText(locale, "主 Worktree", "main Worktree")
+		}
+		branch = data.Branch
+	}
+	c.Key("session-env-footer")
+	threadpanel.SessionEnvFooter(c, threadpanel.SessionEnvFooterOptions{
+		Label:        wbText(locale, "底部环境条", "Bottom environment bar"),
+		Node:         data.Node,
+		NodeIcon:     nodeHostIcon(data.Node),
+		Project:      projText,
+		ProjectIcon:  projIcon,
+		Branch:       branch,
+		HideLabel:    wbText(locale, "隐藏底部环境条", "Hide environment bar"),
+		ReduceMotion: reduced,
+		OnHide:       data.OnHide,
+	})
 }

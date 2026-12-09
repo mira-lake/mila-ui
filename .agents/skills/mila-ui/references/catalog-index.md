@@ -9,7 +9,7 @@
 | `ui/actioncluster` | Provides a floating circular trigger that expands into a compact cluster of secondary icon actions with continuous liquid metaball adhesion. | `Options`, `Cluster` | [action-cluster](components/action-cluster.md) | `ui/actioncluster/doc.go` |
 | `ui/annotation` | Provides version-bound text annotations, selectable rich paragraphs and a feedback list. | `State`, `NewDocument`, `Reader`, `Review`, `ReaderOptions`, `ReviewOptions` | [annotation](components/annotation.md) | `ui/annotation/doc.go` |
 | `ui/appearance` | Provides caller-owned theme picking and full appearance settings panels composed from Mila UI settings, choice, picker, slider, and preview primitives. | `NewSettingsState`, `ContextSummary`, `DefaultAccents`, `PresetDescription`, `SettingsOptions`, `SettingsState`, `PresetLabel`, `SettingsPanel` | [appearance](components/appearance.md) | `ui/appearance/doc.go` |
-| `ui/backdrop` | Provides restrained, interactive decorative backdrops that paint behind caller-provided content without intercepting foreground input. | `Hexagon`, `HexagonOptions` | [backdrop](components/backdrop.md) | `ui/backdrop/doc.go` |
+| `ui/backdrop` | Provides restrained, interactive decorative backdrops that paint behind caller-provided content without intercepting foreground input. | `Hexagon`, `HexagonExitStyle`, `HexagonOptions` | [backdrop](components/backdrop.md) | `ui/backdrop/doc.go` |
 | `ui/badge` | Provides numeric count badges, overflow indicators, and status dot overlays. | `Badge`, `Options`, `AccessibleSummary`, `BadgeBox`, `PresenceAvatar`, `PresenceAvatarOptions`, `PresenceText`, `StatusBadge` | [badge](components/badge.md) | `ui/badge/doc.go` |
 | `ui/breadcrumb` | Provides hierarchical path navigation trails with overflow menus and custom separators. | `Breadcrumb`, `Options` | [breadcrumb](components/breadcrumb.md) | `ui/breadcrumb/doc.go` |
 | `ui/button` | Provides native action buttons, split/dropdown triggers, send and stop actions, hold-to-confirm, slide-to-confirm and undo buttons, copy actions, pixel-field actions, action rows. | `Button`, `Options`, `Style`, `ActionGroup`, `CopyButton`, `ExpandingIconButton`, `CopyButtonOptions`, `HoldButtonOptions` | [button](components/button.md), [send-button](components/send-button.md), [toggle-group](components/toggle-group.md) | `ui/button/doc.go` |
@@ -44,7 +44,7 @@
 | `ui/icons/brands` | Provides AI model and provider brand SVG marks for nominative identification. | `ByName`, `Claude`, `Codex`, `Gemini`, `Kimi`, `Must`, `NameOf`, `Names` | [icons](components/icons.md) | `ui/icons/brands/doc.go`, `ui/icons/brands/LICENSE` |
 | `ui/imageviewer` | Provides a standard single-image zoom viewer and trigger control for MyGo interfaces. | `Options`, `State`, `Thumbnail`, `Viewer`, `ThumbnailOptions` | [image-viewer](components/image-viewer.md) | `ui/imageviewer/doc.go` |
 | `ui/inlineedit` | Composes native text selection, rewrite controls and prepared textdiff proposals. | `Options`, `State`, `View` | [inline-edit](components/inline-edit.md) | `ui/inlineedit/doc.go` |
-| `ui/input` | Provides styled text inputs, floating-label inputs, password fields, numeric inputs, verification code cells, and form field layouts. | `Input`, `Options`, `NewCodeInput`, `ActionInput`, `CodeInput`, `DecimalInput`, `ActionInputOptions`, `CodeInputOptions` | [input](components/input.md) | `ui/input/doc.go` |
+| `ui/input` | Provides styled text inputs, floating-label inputs, password fields, numeric inputs, verification code cells, and form field layouts. | `Input`, `Options`, `NewCodeInput`, `ActionInput`, `AutoValue`, `CodeInput`, `ActionInputOptions`, `AutoValueOptions` | [input](components/input.md) | `ui/input/doc.go` |
 | `ui/keybindings` | Provides a reusable, caller-owned keyboard shortcut settings panel with live search, grouped command rows, inline "When" scope selection, capture-scoped shortcut recording. | `Options`, `State`, `Panel`, `FindConflicts`, `FormatOverridesJSON`, `MatchesQuery`, `ModifiedCount` | [keybindings-settings](components/keybindings-settings.md) | `ui/keybindings/doc.go` |
 | `ui/link` | Provides keyboard-accessible inline and standalone navigation links. | `Link`, `Options`, `Navigation` | [link](components/link.md) | `ui/link/doc.go` |
 | `ui/list` | Provides compact native information lists and timeline rows. | `List`, `Options`, `State`, `Row`, `RowOptions` | [list](components/list.md) | `ui/list/doc.go` |
@@ -81,7 +81,7 @@
 | `ui/spoiler` | Provides native click-to-reveal text with grain and veil covers. | `Options`, `State`, `Text` | [spoiler](components/spoiler.md) | `ui/spoiler/doc.go` |
 | `ui/status` | Provides task status indicators, session state badges, service status history bars, save feedback, and versioned preference field state. | `State`, `Bar`, `BarLegend`, `CompositionBar`, `BarLegendOptions`, `BarOptions`, `CompositionTrack`, `DefaultBarStatuses` | [project-navigation](components/project-navigation.md), [session-status](components/session-status.md), [status-bar](components/status-bar.md), [status-indicator](components/status-indicator.md) | `ui/status/doc.go` |
 | `ui/stepper` | Provides horizontal, vertical, dot, and interactive step progress indicators. | `Stepper`, `Options`, `State`, `Style` | [stepper](components/stepper.md) | `ui/stepper/doc.go` |
-| `ui/surface` | Provides modal dialogs, anchored popovers, floating panels, and shared card surfaces. | `Surface`, `Options`, `AlertDialog`, `Card`, `Dialog`, `DialogOptions`, `DrawerOptions`, `Drawer` | [dialog](components/dialog.md), [drawer](components/drawer.md), [surface](components/surface.md) | `ui/surface/doc.go` |
+| `ui/surface` | Provides modal dialogs, anchored popovers, floating panels, and shared card surfaces. | `Surface`, `Options`, `AlertDialog`, `Banner`, `Card`, `BannerOptions`, `DialogOptions`, `Dialog` | [dialog](components/dialog.md), [drawer](components/drawer.md), [surface](components/surface.md) | `ui/surface/doc.go` |
 | `ui/table` | Provides virtualized sortable data tables with retained column visibility layouts, query toolbars, and bounded paginators. | `Table`, `Options`, `ApplyBorderlessStyle`, `ApplyStyle`, `CollectionNotice`, `PageNavOptions`, `PageOptions`, `EmptyState` | [table](components/table.md) | `ui/table/doc.go` |
 | `ui/tableofcontents` | Provides measured hierarchical document navigation. | `Options`, `State`, `Navigation`, `Progress` | [table-of-contents](components/table-of-contents.md) | `ui/tableofcontents/doc.go` |
 | `ui/tabs` | Provides horizontal, scrollable, and optionally reorderable tab bars with keyboard navigation and tab closing. | `Tabs`, `Options`, `TabSearchOptions` | [tabs](components/tabs.md) | `ui/tabs/doc.go` |
@@ -100,7 +100,7 @@
 | `ui/treetable` | Provides virtualized hierarchical tree tables with cascading selection and lazy row loading. | `TreeTable`, `Options`, `State`, `NewTreeTableState`, `CollectionView`, `CollectionOptions`, `TreeTableLoadState` | [tree-table](components/tree-table.md) | `ui/treetable/doc.go` |
 | `ui/working` | Provides animated particle orbs, fluid activity rings, and execution status bars. | `MetricStrip`, `ParticleOrb`, `ParticleRing`, `ExecutionState`, `MetricStripOptions`, `RoundMetrics`, `WorkingActivity`, `WorkingBar` | [working](components/working.md) | `ui/working/doc.go` |
 
-## Gallery showroom (539 forms, 119 modules)
+## Gallery showroom (541 forms, 119 modules)
 
 Ranges include both endpoints. Modules follow Gallery navigation order.
 
@@ -139,7 +139,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 
 | Module | Catalog codes | Topics | Guide | Gallery source |
 | --- | --- | --- | --- | --- |
-| Input | `Input-01..Input-10` | `input` | [input](components/input.md) | `internal/gallery/input_family.go`, `internal/gallery/input_float.go` |
+| Input | `Input-01..Input-11` | `input` | [input](components/input.md) | `internal/gallery/input_autovalue.go`, `internal/gallery/input_family.go`, `internal/gallery/input_float.go` |
 | Input | `TagInput-01..TagInput-02` | `tag-input` | [tag-input](components/tag-input.md) | `internal/gallery/taginput.go` |
 | Input | `EditableText-01..EditableText-02` | `editable-text` | [editable-text](components/editable-text.md) | `internal/gallery/editable_text.go` |
 | Input | `EnvEditor-01` | `env-editor` | [env-editor](components/env-editor.md) | `internal/gallery/env_editor.go` |
@@ -159,7 +159,7 @@ Ranges include both endpoints. Modules follow Gallery navigation order.
 | Checkbox Cards | `CheckboxCards-01..CheckboxCards-03` | `checkbox-cards` | [checkbox-cards](components/checkbox-cards.md) | `internal/gallery/checkbox_cards.go` |
 | Radio Cards | `RadioCards-01..RadioCards-06` | `radio-cards` | [radio-cards](components/radio-cards.md) | `internal/gallery/radio_cards.go` |
 | Switch | `Switch-01..Switch-07` | `toggle` | [toggle](components/toggle.md) | `internal/gallery/toggle.go` |
-| Segmented | `Segmented-01..Segmented-07` | `segmented` | [segmented](components/segmented.md) | `internal/gallery/segmented.go` |
+| Segmented | `Segmented-01..Segmented-08` | `segmented` | [segmented](components/segmented.md) | `internal/gallery/segmented.go` |
 | Toggle Group | `ToggleGroup-01..ToggleGroup-03` | `toggle-group` | [toggle-group](components/toggle-group.md) | `internal/gallery/toggle_group.go` |
 | Select | `Select-01..Select-13` | `picker` | [picker](components/picker.md) | `internal/gallery/metadata.go`, `internal/gallery/picker.go` |
 | Slider | `Slider-01..Slider-08` | `slider` | [slider](components/slider.md) | `internal/gallery/slider.go` |

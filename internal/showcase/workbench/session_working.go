@@ -271,84 +271,81 @@ func renderSessionWorkingTray(
 	}
 	snap := w.metricsSnapshot(locale, ref, state.exec.activeModelShortLabel())
 
-	// Top shoulder wrapper matches Composer-05: 12-DIP horizontal inset so rounded
-	// top corners seat cleanly flush above the Composer card.
-	ui.Box(c.Key("session-working-tray")).FillWidth().MinWidth(0).Padding(0, 12, 0, 12).Children(func() {
-		c.Key("session-working-bar")
-		working.WorkingBar(c, working.WorkingBarOptions{
-			Visible:         true,
-			Docked:          true,
-			Execution:       w.execution,
-			Activity:        working.WorkingCodex,
-			AnimateActivity: running,
-			ReduceMotion:    reduced,
-			MetricsOptions: working.MetricsOptions{
-				Snapshot: snap,
-				Slot:     ref,
-				IDs: []string{
-					working.MetricIDElapsed,
-					working.MetricIDTotal,
-					working.MetricIDSpeed,
+	c.Key("session-working-bar")
+	working.WorkingBar(c, working.WorkingBarOptions{
+		Visible:         true,
+		Docked:          true,
+		ShoulderInset:   true,
+		Execution:       w.execution,
+		Activity:        working.WorkingCodex,
+		AnimateActivity: running,
+		ReduceMotion:    reduced,
+		MetricsOptions: working.MetricsOptions{
+			Snapshot: snap,
+			Slot:     ref,
+			IDs: []string{
+				working.MetricIDElapsed,
+				working.MetricIDTotal,
+				working.MetricIDSpeed,
+			},
+		},
+		Trailing: func(c *ui.Context) {
+			if len(planItems) > 0 {
+				c.Key("wb-tray-todo")
+				checklist.TodoPopover(c, &w.todo, checklist.TodoOptions{
+					Title:        wbText(locale, "执行计划", "Execution plan"),
+					Items:        planItems,
+					HideCount:    true,
+					ReduceMotion: reduced || !running,
+				})
+			}
+			c.Key("wb-tray-goal")
+			composer.GoalPopover(c, &w.goal, composer.GoalOptions{
+				Status:       w.goalStatus,
+				Title:        wbText(locale, "工作台壳层与辅助面板整理", "Workbench shell & companion layout"),
+				Summary:      wbText(locale, "对齐多栏顶底栏并核对亮/暗/纯黑外观", "Align multi-pane chrome across light, dark, and OLED modes"),
+				Elapsed:      "6m 12s",
+				Rounds:       "2 / 4",
+				Usage:        "36.8k tokens",
+				BudgetRatio:  0.42,
+				ReduceMotion: reduced,
+				OnPause: func() {
+					w.goalStatus = composer.GoalPaused
 				},
-			},
-			Trailing: func(c *ui.Context) {
-				if len(planItems) > 0 {
-					c.Key("wb-tray-todo")
-					checklist.TodoPopover(c, &w.todo, checklist.TodoOptions{
-						Title:        wbText(locale, "执行计划", "Execution plan"),
-						Items:        planItems,
-						HideCount:    true,
-						ReduceMotion: reduced || !running,
-					})
-				}
-				c.Key("wb-tray-goal")
-				composer.GoalPopover(c, &w.goal, composer.GoalOptions{
-					Status:       w.goalStatus,
-					Title:        wbText(locale, "工作台壳层与辅助面板整理", "Workbench shell & companion layout"),
-					Summary:      wbText(locale, "对齐多栏顶底栏并核对亮/暗/纯黑外观", "Align multi-pane chrome across light, dark, and OLED modes"),
-					Elapsed:      "6m 12s",
-					Rounds:       "2 / 4",
-					Usage:        "36.8k tokens",
-					BudgetRatio:  0.42,
-					ReduceMotion: reduced,
-					OnPause: func() {
-						w.goalStatus = composer.GoalPaused
-					},
-					OnResume: func() {
-						w.goalStatus = composer.GoalActive
-					},
-					OnCancel: func() {
-						w.goalStatus = composer.GoalInactive
-					},
-					OnClear: func() {
-						w.goalStatus = composer.GoalInactive
-					},
-				})
-				c.Key("wb-tray-tasks")
-				taskmonitor.Popover(c, &w.tasks, taskmonitor.Options{
-					Tasks:         w.taskItems,
-					HideWhenEmpty: true,
-					ReduceMotion:  reduced,
-					OnStop: func(id string) {
-						for i := range w.taskItems {
-							if w.taskItems[i].ID == id {
-								w.taskItems[i].Status = taskmonitor.TaskCanceled
-								w.taskItems[i].CanStop = false
-								w.taskItems[i].CanDismiss = true
-							}
+				OnResume: func() {
+					w.goalStatus = composer.GoalActive
+				},
+				OnCancel: func() {
+					w.goalStatus = composer.GoalInactive
+				},
+				OnClear: func() {
+					w.goalStatus = composer.GoalInactive
+				},
+			})
+			c.Key("wb-tray-tasks")
+			taskmonitor.Popover(c, &w.tasks, taskmonitor.Options{
+				Tasks:         w.taskItems,
+				HideWhenEmpty: true,
+				ReduceMotion:  reduced,
+				OnStop: func(id string) {
+					for i := range w.taskItems {
+						if w.taskItems[i].ID == id {
+							w.taskItems[i].Status = taskmonitor.TaskCanceled
+							w.taskItems[i].CanStop = false
+							w.taskItems[i].CanDismiss = true
 						}
-					},
-					OnDismiss: func(id string) {
-						kept := w.taskItems[:0]
-						for _, t := range w.taskItems {
-							if t.ID != id {
-								kept = append(kept, t)
-							}
+					}
+				},
+				OnDismiss: func(id string) {
+					kept := w.taskItems[:0]
+					for _, t := range w.taskItems {
+						if t.ID != id {
+							kept = append(kept, t)
 						}
-						w.taskItems = kept
-					},
-				})
-			},
-		})
+					}
+					w.taskItems = kept
+				},
+			})
+		},
 	})
 }

@@ -36,7 +36,9 @@ type NavRailOptions struct {
 	// Values <= 0 default to 36 DIP.
 	HeaderHeight float32
 	// FooterHeight sets the height of the optional Footer band in DIPs.
-	// Values <= 0 default to 36 DIP.
+	// Values <= 0 default to 36 DIP. Pure custom Footer content uses a fixed
+	// FooterHeight band; when FooterItems are supplied, FooterHeight acts as a
+	// minimum height so multiple stacked footer icons never clip.
 	FooterHeight float32
 	// Background optionally paints the rail surface background. Zero alpha
 	// leaves the rail transparent so the enclosing pane fill shows through.
@@ -53,11 +55,18 @@ type NavRailOptions struct {
 	// primary destination items and Lower/Footer (for example a quota rail).
 	// When nil, an empty flexible spacer keeps Lower and Footer bottom-aligned.
 	Middle func(*ui.Context)
-	// Lower optionally renders utility actions directly above the bottom footer
-	// divider.
+	// LowerItems optionally declares bottom-aligned utility icon destinations
+	// directly above the bottom footer divider, styled identically to primary
+	// items with ActiveID selection and rail-level Disabled propagation.
+	LowerItems []NavRailItem
+	// Lower optionally renders custom utility actions directly above the bottom
+	// footer divider (rendered after LowerItems when both are supplied).
 	Lower func(*ui.Context)
-	// Footer optionally renders bottom utility actions centered inside a fixed
-	// FooterHeight band beneath a theme-aware divider aligned with [Footer].
+	// FooterItems optionally declares bottom utility icon destinations centered
+	// inside the divider-separated FooterHeight band.
+	FooterItems []NavRailItem
+	// Footer optionally renders custom bottom utility actions centered inside
+	// the FooterHeight band (rendered after FooterItems when both are supplied).
 	Footer func(*ui.Context)
 }
 
@@ -109,33 +118,7 @@ func NavRail(c *ui.Context, items []NavRailItem, o NavRailOptions) ui.Element {
 				Padding(theme.SpaceMicro, 0, theme.SpaceMicro, 0).
 				Gap(theme.SpaceMicro).AlignItems(ui.Center).
 				Children(func() {
-					for i := range items {
-						it := items[i]
-						key := "item-id-" + it.ID
-						if it.ID == "" {
-							key = "item-anon-" + strconv.Itoa(i)
-						}
-						c.Key(key)
-						itemDisabled := railDisabled || it.Disabled
-						selected := o.ActiveID != "" && it.ID == o.ActiveID
-						btn := button.IconButton(c, it.Label, it.Icon, button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Small,
-							Selected:     selected,
-							Disabled:     itemDisabled,
-							ReduceMotion: o.ReduceMotion,
-						})
-						tip := it.Tooltip
-						if tip == "" {
-							tip = it.Label
-						}
-						if tip != "" {
-							btn.Tooltip(tip)
-						}
-						if it.OnClick != nil && !itemDisabled {
-							btn.OnClick(it.OnClick)
-						}
-					}
+					renderNavRailItems(c, items, o.ActiveID, railDisabled, o.ReduceMotion)
 				})
 		}
 
@@ -147,17 +130,22 @@ func NavRail(c *ui.Context, items []NavRailItem, o NavRailOptions) ui.Element {
 			})
 		}
 
-		if o.Lower != nil {
+		if len(o.LowerItems) > 0 || o.Lower != nil {
 			c.Key("lower")
 			ui.Column(c).FillWidth().Shrink(0).
 				Padding(0, 0, theme.SpaceTight, 0).
 				Gap(theme.SpaceMicro).AlignItems(ui.Center).
 				Children(func() {
-					o.Lower(c)
+					if len(o.LowerItems) > 0 {
+						renderNavRailItems(c, o.LowerItems, o.ActiveID, railDisabled, o.ReduceMotion)
+					}
+					if o.Lower != nil {
+						o.Lower(c)
+					}
 				})
 		}
 
-		if o.Footer != nil {
+		if len(o.FooterItems) > 0 || o.Footer != nil {
 			c.Key("footer")
 			ui.Column(c).FillWidth().Shrink(0).Children(func() {
 				c.Key("divider")
@@ -166,12 +154,52 @@ func NavRail(c *ui.Context, items []NavRailItem, o NavRailOptions) ui.Element {
 					Decorative: true,
 				})
 				c.Key("band")
-				ui.Box(c).FillWidth().Height(footerH).Shrink(0).Center().Children(func() {
-					o.Footer(c)
-				})
+				if len(o.FooterItems) > 0 {
+					ui.Column(c).FillWidth().MinHeight(footerH).Shrink(0).
+						Gap(theme.SpaceMicro).Center().Children(func() {
+						renderNavRailItems(c, o.FooterItems, o.ActiveID, railDisabled, o.ReduceMotion)
+						if o.Footer != nil {
+							o.Footer(c)
+						}
+					})
+				} else {
+					ui.Box(c).FillWidth().Height(footerH).Shrink(0).Center().Children(func() {
+						o.Footer(c)
+					})
+				}
 			})
 		}
 	})
 
 	return rail
+}
+
+func renderNavRailItems(c *ui.Context, items []NavRailItem, activeID string, railDisabled, reduceMotion bool) {
+	for i := range items {
+		it := items[i]
+		key := "item-id-" + it.ID
+		if it.ID == "" {
+			key = "item-anon-" + strconv.Itoa(i)
+		}
+		c.Key(key)
+		itemDisabled := railDisabled || it.Disabled
+		selected := activeID != "" && it.ID == activeID
+		btn := button.IconButton(c, it.Label, it.Icon, button.Style{
+			Variant:      button.Quiet,
+			Size:         button.Small,
+			Selected:     selected,
+			Disabled:     itemDisabled,
+			ReduceMotion: reduceMotion,
+		})
+		tip := it.Tooltip
+		if tip == "" {
+			tip = it.Label
+		}
+		if tip != "" {
+			btn.Tooltip(tip)
+		}
+		if it.OnClick != nil && !itemDisabled {
+			btn.OnClick(it.OnClick)
+		}
+	}
 }

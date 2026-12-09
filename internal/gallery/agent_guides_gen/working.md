@@ -18,7 +18,7 @@ AI execution status bar (`working.WorkingBar`), decorative activity marks (`work
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/working`.
-- Bars & footers: `working.WorkingBar(c, o)` (`working.WorkingBarOptions`), `working.RoundMetrics(c, o)` (`working.MetricsOptions`), `working.MetricStrip(c, o)` (`working.MetricStripOptions`).
+- Bars & footers: `working.WorkingBar(c, o)` (`working.WorkingBarOptions` with `Docked` + `ShoulderInset` using `working.DockedShoulderInset`), `working.RoundMetrics(c, o)` (`working.MetricsOptions`), `working.MetricStrip(c, o)` (`working.MetricStripOptions`).
 - Activity marks: `working.WorkingActivity(c, o)` (`working.WorkingActivityOptions`), `working.ParticleOrb(c, o)` (`working.ParticleOrbOptions`), `working.ParticleRing(c, o)` (`working.ParticleRingOptions`).
 - Execution & orb enums: `working.ExecutionState` (`working.ExecutionUnspecified`, `working.ExecutionWorking`, `working.ExecutionThinking`, `working.ExecutionWaiting`, `working.ExecutionPaused`, `working.ExecutionReady`, `working.ExecutionCompleted`, `working.ExecutionStopped`, `working.ExecutionFailed`); `working.WorkingActivityVariant` (`working.WorkingCodex`, `working.WorkingKimi`, `working.WorkingClaude`, `working.WorkingGemini`, `working.WorkingRaster`, `working.WorkingOrb`, `working.WorkingParticles`, `working.WorkingParticleRing`); orb phases `working.OrbWorking`, `working.OrbThinking`, `working.OrbResting`, `working.OrbPaused`.
 - Snapshot & metric types: `working.MetricsSnapshot`, `working.MetricsRef`, `working.Metric`, `working.MetricTone` (`working.MetricToneDefault`, `working.MetricToneWarning`, `working.MetricToneDanger`, `working.MetricTonePositive`), and default ID `working.MetricIDModel`.

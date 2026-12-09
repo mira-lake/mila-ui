@@ -41,21 +41,26 @@ func Page(c *ui.Context, o PageOptions, body func()) ui.Element {
 }
 
 // PageHeaderOptions configures a settings page title bar.
+// BackLabel and OnBack add a leading breadcrumb back button and "/" separator
+// before Title for drill-down sub-pages.
 // Context displays concise static active-entity metadata beside the title (for
 // example the active account or profile). ContextSlot mounts an interactive
 // control (such as an account or environment switcher) beside the title.
 // Actions places page-level controls on the trailing edge.
 type PageHeaderOptions struct {
-	Title       string
-	Context     string
-	ContextSlot func()
-	Description string
-	Actions     func()
-	Divider     bool
+	BackLabel    string
+	OnBack       func()
+	Title        string
+	Context      string
+	ContextSlot  func()
+	Description  string
+	Actions      func()
+	Divider      bool
+	ReduceMotion bool
 }
 
-// PageHeader renders the page title, optional inline context summary,
-// description, and trailing actions.
+// PageHeader renders the page title, optional drill-down back button, inline
+// context summary, description, and trailing actions.
 func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 	tok := theme.TokensOf(c)
 	col := ui.Column(c).FillWidth().MinWidth(0).Gap(6)
@@ -68,9 +73,35 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 		ui.Row(c.Key("top")).FillWidth().MinWidth(0).MinHeight(28).Wrap().Gap(10).
 			AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			ui.Row(c.Key("identity")).Grow(1).MinWidth(0).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
+				if o.BackLabel != "" || o.OnBack != nil {
+					backText := o.BackLabel
+					if backText == "" {
+						backText = i18nui.Text(c, "floatingPanelBack", nil)
+					}
+					backIcon := icons.ChevronLeft()
+					if c.Direction() == ui.RightToLeft {
+						backIcon = icons.ChevronRight()
+					}
+					c.Key("back")
+					backBtn := button.Button(c, backText, button.Options{
+						Icon: backIcon,
+						Style: button.Style{
+							Variant:      button.Quiet,
+							Size:         button.Small,
+							ReduceMotion: o.ReduceMotion,
+						},
+					})
+					if o.OnBack != nil {
+						backBtn.OnClick(o.OnBack)
+					}
+					if o.Title != "" {
+						ui.Text(c, "/").FontSize(tok.Typography.Label).TextColor(tok.Text.Muted).
+							Shrink(0).AccessHidden(true)
+					}
+				}
 				if o.Title != "" {
 					tok.Typography.Apply(ui.Text(c, o.Title), theme.TextHeading).
-						TextColor(tok.Text.Primary)
+						TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").MinWidth(0)
 				}
 				if o.Context != "" {
 					ui.Row(c.Key("context")).Shrink(1).MinWidth(0).MaxWidthPercent(100).Padding(2, 8).Radius(theme.RadiusPill).AlignItems(ui.Center).

@@ -9,7 +9,7 @@ Single-line text inputs, floating-label inputs, write-only password inputs, exac
 
 ## Use / Do Not Use
 
-- Use `input.Input`, `input.FloatInput`, `input.PasswordInput`, `input.ActionInput`, `input.InputGroup`, and `input.SelectInput` for single-line text fields, inline actions, and composite rows.
+- Use `input.Input`, `input.FloatInput`, `input.AutoValue`, `input.PasswordInput`, `input.ActionInput`, `input.InputGroup`, and `input.SelectInput` for single-line text fields, click-to-edit auto-default fields, inline actions, and composite rows.
 - Use `input.NumberInput` for rolling digits and optional scrubbing, or `input.DecimalInput` for a compact exact-decimal editor with inline vector minus and plus buttons.
 - Use `input.CodeInput` with `input.NewCodeInput` for multi-cell OTP or verification codes.
 - Use `input.SettingRow` and `input.SettingsGroup` to attach persistent labels, help text, and error messages around fields.
@@ -18,9 +18,9 @@ Single-line text inputs, floating-label inputs, write-only password inputs, exac
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/input`.
-- Text & password calls: `input.Input`, `input.SearchInput`, `input.FloatInput`, `input.PasswordInput`, `input.StyleInput`, `input.StyleFace` with `input.Options`, `input.SearchOptions`, `input.FloatOptions`, `input.FloatNotch`, `input.FloatInside`, `input.InputOutlined`, `input.InputFilled`, `input.InputUnderlined`, `input.InputBorderless`, `input.SecretEdit`, `input.SecretIntent`.
+- Text & password calls: `input.Input`, `input.SearchInput`, `input.FloatInput`, `input.AutoValue`, `input.PasswordInput`, `input.StyleInput`, `input.StyleFace` with `input.Options`, `input.SearchOptions`, `input.FloatOptions`, `input.AutoValueOptions`, `input.FloatNotch`, `input.FloatInside`, `input.InputOutlined`, `input.InputFilled`, `input.InputUnderlined`, `input.InputBorderless`, `input.SecretEdit`, `input.SecretIntent`.
 - Composite & specialized calls: `input.InputGroup` (`input.InputSegment`), `input.SelectInput` (`input.SelectInputOptions`), `input.ActionInput` (`input.ActionInputOptions`), `input.NumberInput` (`input.NumberOptions`), `input.DecimalInput` (`input.DecimalInputOptions`), `input.CodeInput` (`input.NewCodeInput`, `input.CodeInputState`, `input.CodeInputOptions`), `input.SettingRow` (`input.FieldOptions`), `input.SettingsGroup`.
-- Forms: `Input-01..Input-10` (text, icon, prefix, affixes, placeholder, label/help, tooltip, password, appearance, float notch/inside), `InputGroup-01..InputGroup-04` (segments, action, select+input, loading), `CodeInput-01`, `NumberInput-01`.
+- Forms: `Input-01..Input-11` (text, icon, prefix, affixes, placeholder, label/help, tooltip, password, appearance, float notch/inside, auto-value click-to-edit), `InputGroup-01..InputGroup-04` (segments, action, select+input, loading), `CodeInput-01`, `NumberInput-01`.
 
 ## State, Identity & Host Ownership
 
@@ -31,7 +31,7 @@ Single-line text inputs, floating-label inputs, write-only password inputs, exac
 
 ## Key Contracts & Pitfalls
 
-- `input.Input` and `input.FloatInput` return the underlying native `ui.TextInputBase`, so `.Bind`, `.OnChange`, `.OnSubmit`, `.LabelledBy`, and `.DescribedBy` target the editor directly.
+- `input.Input` and `input.FloatInput` return the underlying native `ui.TextInputBase`, so `.Bind`, `.OnChange`, `.OnSubmit`, `.LabelledBy`, and `.DescribedBy` target the editor directly. `input.AutoValue` treats an empty bound `*string` as automatic mode, displaying `AutoValueOptions.AutoValue` with an optional `BadgeLabel` and switching in-place on click to a focused native editor seeded with `SeedText` (caret at end, no selection); untouched blur/Escape or clearing back to `SeedText` reverts `*value` to `""`, and custom values expose a trailing reset button.
 - `Options.Icon`, `Options.EndIcon`, `Options.Prefix`, and `Options.Suffix` are decorative and never prepended or appended to the bound `*string`.
 - For an external password toggle button, bind `Options.Password` to `!visible` on every build instead of using `Options.Reveal`; never prefill stored credentials into a draft.
 - `ActionInput` fires `Submit(string)` on Enter (ignoring IME composition confirm) or button click; `Busy: true` disables repeat submission while keeping text editable, and `Progress: true` draws border progress.

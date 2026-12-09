@@ -19,7 +19,7 @@ const (
 
 	// DefaultCellGap is the default spacing parameter in DIPs that widens the
 	// lattice pitch (CellSize + CellGap) and sets the shared seam width
-	// clamp(0.75 * CellGap, 1, 8).
+	// clamp(0.40 * CellGap, 1, 6).
 	DefaultCellGap float32 = 3
 	// MinCellGap is the minimum supported spacing parameter in DIPs.
 	MinCellGap float32 = 1
@@ -110,10 +110,10 @@ func ComputeMetrics(s HexSpec) HexMetrics {
 	pitchHalfWidth := pitchX * 0.5
 	pitchRadius := pitchX * invSqrt3
 	pitchY := 1.5 * pitchRadius
-	seamWidth := max(1.0, min(float64(s.CellGap)*0.75, 8.0))
+	seamWidth := max(1.0, min(float64(s.CellGap)*0.40, 6.0))
 	tileHalfWidth := max(1.0, pitchHalfWidth-seamWidth*0.5)
 	tileRadius := (tileHalfWidth * 2) * invSqrt3
-	rimWidth := max(1.8, min(float64(s.CellSize)*0.036, 3.2))
+	rimWidth := max(1.2, min(float64(s.CellSize)*0.022, 2.0))
 	return HexMetrics{
 		CellSize:       s.CellSize,
 		CellGap:        s.CellGap,

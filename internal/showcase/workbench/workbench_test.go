@@ -1,6 +1,7 @@
 package workbench_test
 
 import (
+	"bytes"
 	"image"
 	"math"
 	"reflect"
@@ -277,16 +278,19 @@ func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 		t.Fatal("choosing session from CommandPalette did not expand and reveal it in navigation sidebar")
 	}
 
-	// Clicking the project section bar's "新建会话" button inserts and reveals a new session row.
+	// Clicking the project section bar's "新建会话" button opens the honeycomb New Session launch canvas without inserting any premature empty row.
 	if err := tt.Click("新建会话"); err != nil {
 		t.Fatalf("click new session: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("新会话 #1") {
-		t.Fatal("clicking 新建会话 did not create 新会话 #1")
+	if _, ok := tt.Find("新会话输入框"); !ok {
+		t.Fatal("clicking 新建会话 did not open New Session launch canvas")
+	}
+	if tt.HasText("新会话 #1") {
+		t.Fatal("opening New Session must not insert a premature empty session row")
 	}
 
-	// Ctrl+N while AttentionOnly is active exits Priority mode so the new session stays visible.
+	// Ctrl+N while AttentionOnly is active exits Priority mode so the sidebar stays visible and opens New Session without inserting any row until submit.
 	if err := tt.Click("待关注"); err != nil {
 		t.Fatalf("re-enable attention bell: %v", err)
 	}
@@ -296,8 +300,25 @@ func TestWorkbenchShellAndNavigationInteractions(t *testing.T) {
 	}
 	tt.Key(ui.Ctrl, ui.KeyN)
 	tt.Frame()
-	if !tt.HasText("项目") || !tt.HasText("新会话 #2") {
-		t.Fatal("Ctrl+N while in Priority mode did not exit AttentionOnly and reveal 新会话 #2")
+	if _, ok := tt.Find("新会话输入框"); !tt.HasText("项目") || !ok {
+		t.Fatal("Ctrl+N while in Priority mode did not exit AttentionOnly and open New Session launch canvas")
+	}
+	if tt.HasText("新会话 #1") || tt.HasText("新会话 #2") {
+		t.Fatal("Ctrl+N must not insert a premature session row before submission")
+	}
+	if err := tt.Click("新会话输入框"); err != nil {
+		t.Fatalf("focus launch composer: %v", err)
+	}
+	tt.Type("验证新会话首轮提交")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("验证新会话首轮提交") {
+		t.Fatal("submitting from New Session launch canvas did not create the real session row")
+	}
+	if _, ok := tt.Find("新会话输入框"); ok {
+		t.Fatal("New Session launch canvas did not hand off to the active session after submit")
 	}
 
 	// Right-clicking a worktree row exposes real CopyPath clipboard action and disables unmounted-panel actions.
@@ -508,13 +529,16 @@ func TestWorkbenchArchivedEntryOpensViewAndRestoresToSidebar(t *testing.T) {
 		t.Fatal("Archived entry should start inactive")
 	}
 
-	// Open archived sessions tree table view in the main workspace.
+	// Open archived sessions tree table view as a clean full-pane surface with NO stale session tab bar above it.
 	if err := tt.Click("已归档"); err != nil {
 		t.Fatalf("click Archived row: %v", err)
 	}
 	tt.Frame()
 	if !tt.HasText("命令面板焦点回退排查") {
 		t.Fatal("archived view did not render seeded archived session")
+	}
+	if tabLists := collectAccessRoles(tt.AccessAll(), ui.RoleTabList); len(tabLists) != 0 {
+		t.Fatalf("full-pane Archived view must not mount a stale session tab bar above it, got tabLists=%v", tabLists)
 	}
 
 	// Restoring the newest archived session via UndoButton moves it right back into the workspace tree.
@@ -526,13 +550,35 @@ func TestWorkbenchArchivedEntryOpensViewAndRestoresToSidebar(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	// Closing archived view returns cleanly while the restored session stays visible in the sidebar.
+	// Closing archived view returns cleanly to the workspace tab bar while the restored session stays visible in the sidebar.
 	if err := tt.Click("关闭已归档"); err != nil {
 		t.Fatalf("click close archived view: %v", err)
 	}
 	tt.Frame()
 	if !tt.HasText("命令面板焦点回退排查") {
 		t.Fatal("restored archived session did not appear in workspace tree")
+	}
+	if tabLists := collectAccessRoles(tt.AccessAll(), ui.RoleTabList); len(tabLists) != 1 || tabLists[0] != "工作区标签页" {
+		t.Fatalf("closing full-pane Archived view did not restore workspace tab bar, got tabLists=%v", tabLists)
+	}
+
+	// Opening New Session then clicking Archived closes New Session and renders clean full-pane Archived view.
+	if err := tt.Click("新建会话"); err != nil {
+		t.Fatalf("open new session before switching to archived: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("新会话输入框"); !ok {
+		t.Fatal("expected New Session composer mounted")
+	}
+	if err := tt.Click("已归档"); err != nil {
+		t.Fatalf("switch from New Session to Archived: %v", err)
+	}
+	tt.Frame()
+	if _, stillNew := tt.Find("新会话输入框"); stillNew {
+		t.Fatal("opening Archived did not close New Session")
+	}
+	if tabLists := collectAccessRoles(tt.AccessAll(), ui.RoleTabList); len(tabLists) != 0 {
+		t.Fatalf("full-pane Archived view mounted unexpected tab list: %v", tabLists)
 	}
 }
 
@@ -1846,12 +1892,26 @@ func TestWorkbenchB1SessionTabReconciliationAndEmptyPlaceholder(t *testing.T) {
 	tt.ClickAt(newBtn.X+newBtn.W/2, newBtn.Y+newBtn.H/2)
 	tt.Frame()
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTab, "chore/sandbox"); ok {
-		t.Fatal("sess-empty placeholder tab should be removed once the first real session is created")
+	if _, ok := tt.Find("新会话输入框"); !ok {
+		t.Fatal("clicking 新建会话 · chore/sandbox did not open New Session launch canvas")
 	}
-	newTab, ok := tt.AccessByRole(ui.RoleTab, "新会话 #1")
+	if !tt.HasText("chore/sandbox") {
+		t.Fatal("New Session launch canvas did not pre-fill chore/sandbox worktree")
+	}
+	if err := tt.Click("新会话输入框"); err != nil {
+		t.Fatalf("focus launch composer for chore/sandbox: %v", err)
+	}
+	tt.Type("沙箱首个实会话")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "chore/sandbox"); ok {
+		t.Fatal("sess-empty placeholder tab should be removed once the first real session is launched")
+	}
+	newTab, ok := tt.AccessByRole(ui.RoleTab, "沙箱首个实会话")
 	if !ok || !newTab.Selected {
-		t.Fatalf("expected newly created session tab 新会话 #1 active: ok=%v selected=%v", ok, newTab.Selected)
+		t.Fatalf("expected newly launched session tab 沙箱首个实会话 active: ok=%v selected=%v", ok, newTab.Selected)
 	}
 }
 
@@ -3717,5 +3777,934 @@ func TestWorkbenchDragThenPaletteAndDrillDownStaySynced(t *testing.T) {
 	}
 	if _, ok := tt.AccessByRole(ui.RoleTree, "文件目录树"); !ok {
 		t.Fatal("wide dragged C1 FilesPanel did not mount docked file tree")
+	}
+}
+
+func clickPopUpButton(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	btn, ok := tt.AccessByRole(ui.RolePopUpButton, name)
+	if !ok {
+		t.Fatalf("missing popup button %q", name)
+	}
+	tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	tt.Frame()
+}
+
+func clickOptionMatching(t *testing.T, tt *ui.Tester, substr string) {
+	t.Helper()
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleOption && (n.Name == substr || strings.Contains(n.Name, substr)) {
+			tt.ClickAt(n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2)
+			tt.Frame()
+			return
+		}
+	}
+	t.Fatalf("missing popup option matching %q; options=%v", substr, collectAccessRoles(tt.AccessAll(), ui.RoleOption))
+}
+
+func clickEnabledButton(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleButton && n.Name == name && !n.Disabled {
+			tt.ClickAt(n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2)
+			tt.Frame()
+			return
+		}
+	}
+	t.Fatalf("missing enabled button %q", name)
+}
+
+func TestWorkbenchProjectManagementWiringAndBidirectionalSync(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// 1. Collapse right tool panel, then hover the Projects section header and click 管理项目 (OnManage).
+	if err := tt.Click("收起右侧面板"); err != nil {
+		t.Fatalf("collapse tool panel: %v", err)
+	}
+	tt.Frame()
+	projHeader, ok := tt.AccessByRole(ui.RoleButton, "项目")
+	if !ok {
+		t.Fatal("missing 项目 section header button")
+	}
+	tt.Move(projHeader.Bounds.X+16, projHeader.Bounds.Y+projHeader.Bounds.H/2)
+	tt.Frame()
+	manageBtn, ok := tt.AccessByRole(ui.RoleButton, "管理项目")
+	if !ok {
+		t.Fatal("hovering 项目 section header did not reveal 管理项目 button")
+	}
+	tt.ClickAt(manageBtn.Bounds.X+manageBtn.Bounds.W/2, manageBtn.Bounds.Y+manageBtn.Bounds.H/2)
+	tt.Frame()
+	if !tt.HasText("项目管理") || !tt.HasText("usw1 +2") || !tt.HasText("全局 · 3 节点") {
+		t.Fatalf("clicking 管理项目 did not open CollectionView Project Management view; texts=%v", tt.Texts())
+	}
+	// Expand right panel button must remain reachable on the Project Management header when tool panel is collapsed.
+	if err := tt.Click("展开右侧面板"); err != nil {
+		t.Fatalf("expand tool panel from Project Management header: %v", err)
+	}
+	tt.Frame()
+	if _, visible := tt.Find("右侧面板"); !visible {
+		t.Fatal("expand tool panel button in Project Management header did not reopen tool panel")
+	}
+
+	// 2. Close Project Management, open Create Project modal via sidebar 新建项目 (OnNewProject),
+	//    use pathpicker.PathInput to auto-fill Name, Prefix, and Git remote, then save.
+	clickEnabledButton(t, tt, "关闭")
+	if tt.HasText("项目管理") {
+		t.Fatal("closing Project Management left 项目管理 mounted")
+	}
+	if err := tt.Click("新建项目"); err != nil {
+		t.Fatalf("click sidebar 新建项目: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("创建项目") {
+		t.Fatalf("clicking sidebar 新建项目 did not open Create Project dialog; texts=%v", tt.Texts())
+	}
+	if err := tt.Click("项目目录"); err != nil {
+		t.Fatalf("focus pathpicker directory input: %v", err)
+	}
+	tt.Type("~/workspaces/orbit-cli")
+	tt.Frame()
+	if !tt.HasText("Git 仓库 · 已识别远端 (github.com/acme/orbit-cli)") {
+		t.Fatalf("pathpicker input did not detect simulated .git repo; texts=%v", tt.Texts())
+	}
+	if err := tt.Click("创建项目"); err != nil {
+		t.Fatalf("submit create project: %v", err)
+	}
+	tt.Frame()
+	if tt.HasText("创建项目") {
+		t.Fatalf("Create Project dialog did not close after valid save; texts=%v", tt.Texts())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "orbit-cli"); !ok {
+		t.Fatal("newly created project orbit-cli did not sync into left sidebar tree")
+	}
+
+	// 3. Open Project Management via Command Palette (act:manage-projects), edit orbit-cli -> orbit-core, and verify sidebar sync.
+	tt.Key(ui.Ctrl, ui.KeyK)
+	tt.Frame()
+	tt.Type("管理项目")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !tt.HasText("项目管理") || !tt.HasText("orbit-cli") {
+		t.Fatalf("Command Palette 管理项目 did not open Project Management with orbit-cli; texts=%v", tt.Texts())
+	}
+	if err := tt.Click("配置项目 · orbit-cli"); err != nil {
+		t.Fatalf("open config view for orbit-cli: %v", err)
+	}
+	tt.Frame()
+	editName, okEditName := tt.AccessByRole(ui.RoleTextField, "项目名称")
+	if !okEditName {
+		t.Fatal("missing 项目名称 text field in Project Config view")
+	}
+	tt.ClickAt(editName.Bounds.X+editName.Bounds.W/2, editName.Bounds.Y+editName.Bounds.H/2)
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("orbit-core")
+	tt.Frame()
+	if err := tt.Click("保存更改"); err != nil {
+		t.Fatalf("save edited project: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("orbit-core") {
+		t.Fatal("edited project name orbit-core did not sync to Project Management and sidebar")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "orbit-core"); !ok {
+		t.Fatal("sidebar tree did not reflect renamed project orbit-core")
+	}
+
+	hasSidebarTreeItem := func(name string) bool {
+		for _, n := range tt.AccessAll() {
+			if n.Role == ui.RoleTreeItem && n.Name == name && n.Bounds.X < 310 {
+				return true
+			}
+		}
+		return false
+	}
+
+	// 4. Undoable soft-hide orbit-core from left sidebar without losing config, then restore it from Hidden filter.
+	if err := tt.Click("在侧栏隐藏 · orbit-core"); err != nil {
+		t.Fatalf("start hide undo for orbit-core: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(2600 * time.Millisecond)
+	tt.Frame()
+	if hasSidebarTreeItem("orbit-core") {
+		t.Fatalf("soft-hidden project orbit-core remained visible in left sidebar tree; texts=%v", tt.Texts())
+	}
+	if _, ok := tt.Find("已隐藏 · orbit-core"); !ok {
+		t.Fatalf("expected UndoSucceeded receipt for orbit-core during feedback window; texts=%v", tt.Texts())
+	}
+	tt.Advance(700 * time.Millisecond)
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("已隐藏"); err != nil {
+		t.Fatalf("switch to Hidden filter: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("orbit-core") {
+		t.Fatal("soft-hidden project orbit-core missing under Hidden filter")
+	}
+	if err := tt.Click("恢复到侧栏 · orbit-core"); err != nil {
+		t.Fatalf("start restore undo for orbit-core: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(2600 * time.Millisecond)
+	tt.Frame()
+	if !hasSidebarTreeItem("orbit-core") {
+		t.Fatal("restoring hidden project orbit-core did not return it to left sidebar tree")
+	}
+	tt.Advance(700 * time.Millisecond)
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("全部"); err != nil {
+		t.Fatalf("return to All filter: %v", err)
+	}
+	tt.Frame()
+
+	// 5. Search a node ID to auto-expand studio-app and relink sfo3 path via pathpicker modal:
+	// wrong-remote directory is rejected, matching-remote mirror succeeds.
+	if err := tt.Click("搜索项目"); err != nil {
+		t.Fatalf("focus project search: %v", err)
+	}
+	tt.Type("sfo3")
+	tt.Frame()
+	if err := tt.Click("修改目录路径 · sfo3"); err != nil {
+		t.Fatalf("open relink dialog for studio-app/sfo3: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("节点目录路径"); err != nil {
+		t.Fatalf("focus relink path input: %v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("~/workspaces/render-lab")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if err := tt.Click("保存路径"); err != nil {
+		t.Fatalf("attempt wrong-remote relink path: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("该目录指向其他仓库") {
+		t.Fatalf("wrong-remote relink did not show mismatch error; texts=%v", tt.Texts())
+	}
+	if err := tt.Click("节点目录路径"); err != nil {
+		t.Fatalf("refocus relink path input: %v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("~/workspaces/studio-app-mirror")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if err := tt.Click("保存路径"); err != nil {
+		t.Fatalf("save valid relink path: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("~/workspaces/studio-app-mirror") {
+		t.Fatalf("relinked sfo3 path missing from Project Management tree; texts=%v", tt.Texts())
+	}
+	if err := tt.Click("搜索项目"); err != nil {
+		t.Fatalf("refocus project search to clear: %v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+
+	// 6. Hold-to-remove orbit-core inside Configure dialog Danger Zone -> removed from both Project Management and sidebar.
+	if err := tt.Click("配置项目 · orbit-core"); err != nil {
+		t.Fatalf("open configure dialog for orbit-core: %v", err)
+	}
+	tt.Frame()
+	remRect, ok := tt.Find("移出工作台列表")
+	if !ok {
+		t.Fatal("missing Danger Zone hold-to-remove button for orbit-core")
+	}
+	rx, ry := remRect.X+remRect.W/2, remRect.Y+remRect.H/2
+	tt.Press(rx, ry)
+	tt.Advance(650 * time.Millisecond)
+	tt.Release(rx, ry)
+	tt.Frame()
+	if tt.HasText("orbit-core") {
+		t.Fatal("hold-to-remove did not remove orbit-core from Project Management and sidebar")
+	}
+
+	// 7. Clicking any sidebar session immediately closes Project Management and reveals that session.
+	if err := tt.Click("桌面壳层与侧栏装配"); err != nil {
+		t.Fatalf("click sidebar session while Project Management open: %v", err)
+	}
+	tt.Frame()
+	if tt.HasText("项目管理") {
+		t.Fatal("clicking sidebar session did not close Project Management")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTab, "桌面壳层与侧栏装配"); !ok {
+		t.Fatal("clicking sidebar session did not return to session tab workspace")
+	}
+
+	// 8. Command Palette 新建项目 (act:new-project) opens Create Project dialog for a plain folder project.
+	tt.Key(ui.Ctrl, ui.KeyK)
+	tt.Frame()
+	tt.Type("新建项目")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !tt.HasText("创建项目") {
+		t.Fatal("Command Palette 新建项目 did not open Create Project dialog")
+	}
+	if err := tt.Click("项目目录"); err != nil {
+		t.Fatalf("focus plain folder path: %v", err)
+	}
+	tt.Type("~/notes/scratch")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if err := tt.Click("项目名称"); err != nil {
+		t.Fatalf("focus plain folder name: %v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("scratch-notes")
+	tt.Frame()
+	if err := tt.Click("创建项目"); err != nil {
+		t.Fatalf("create plain folder project: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "scratch-notes"); !ok {
+		t.Fatal("newly created plain folder project scratch-notes did not appear in sidebar")
+	}
+}
+
+func TestWorkbenchNewSessionHoneycombPreviewAndChatLaunch(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// 1. Open New Session via sidebar header button: no premature row, no WorkingBar, no Companion panel.
+	if err := tt.Click("新建会话"); err != nil {
+		t.Fatalf("open new session: %v", err)
+	}
+	tt.Frame()
+	compRest, okCompRest := tt.Find("新会话输入框")
+	if !okCompRest {
+		t.Fatal("New Session launch canvas composer missing")
+	}
+	if tt.HasText("开始新会话") {
+		t.Fatal("New Session launch canvas should omit the generic heading")
+	}
+	if tt.HasText("执行环境") || tt.HasText("实时观测") {
+		t.Fatal("New Session launch screen must not mount Companion panel or WorkingBar")
+	}
+	// Verify ContextBar pickers and Chat/CLI segmented toggle align cleanly with positive non-overlapping bounds.
+	projPop, okProj := tt.AccessByRole(ui.RolePopUpButton, "项目")
+	nodePop, okNode := tt.AccessByRole(ui.RolePopUpButton, "服务器")
+	wtPop, okWT := tt.AccessByRole(ui.RolePopUpButton, "Worktree")
+	chatRadio, okChatRadio := tt.AccessByRole(ui.RoleRadio, "对话")
+	cliRadio, okCLIRadio := tt.AccessByRole(ui.RoleRadio, "CLI")
+	if !okProj || !okNode || !okWT || !okChatRadio || !okCLIRadio {
+		t.Fatalf("missing ContextBar controls: proj=%v node=%v wt=%v chat=%v cli=%v", okProj, okNode, okWT, okChatRadio, okCLIRadio)
+	}
+	if !chatRadio.Checked || cliRadio.Checked {
+		t.Fatalf("expected 对话 selected by default: chat=%v cli=%v", chatRadio.Checked, cliRadio.Checked)
+	}
+	cliMenuBtn, okCLIMenu := tt.AccessByRole(ui.RoleMenuButton, "CLI 运行模式")
+	if !okCLIMenu || cliMenuBtn.Bounds.W <= 0 {
+		t.Fatalf("integrated CLI mode chevron menu button must always stay mounted in Chat mode: ok=%v bounds=%+v", okCLIMenu, cliMenuBtn.Bounds)
+	}
+	if math.Abs(float64((cliRadio.Bounds.X+cliRadio.Bounds.W)-cliMenuBtn.Bounds.X)) > 1 {
+		t.Fatalf("expected integrated CLI radio and chevron to join seamlessly: radio=%+v menu=%+v", cliRadio.Bounds, cliMenuBtn.Bounds)
+	}
+	if _, okOldCLIKind := tt.AccessByRole(ui.RolePopUpButton, "CLI 类型"); okOldCLIKind {
+		t.Fatal("legacy popping CLI kind dropdown must be removed in favor of permanent menu button")
+	}
+	if projPop.Bounds.W <= 0 || nodePop.Bounds.W <= 0 || wtPop.Bounds.W <= 0 || chatRadio.Bounds.W <= 0 || cliRadio.Bounds.W <= 0 {
+		t.Fatalf("zero-width ContextBar control: proj=%+v node=%+v wt=%+v chat=%+v cli=%+v", projPop.Bounds, nodePop.Bounds, wtPop.Bounds, chatRadio.Bounds, cliRadio.Bounds)
+	}
+	if projPop.Bounds.X+projPop.Bounds.W > nodePop.Bounds.X+1 ||
+		nodePop.Bounds.X+nodePop.Bounds.W > wtPop.Bounds.X+1 ||
+		wtPop.Bounds.X+wtPop.Bounds.W > chatRadio.Bounds.X+1 ||
+		chatRadio.Bounds.X+chatRadio.Bounds.W > cliRadio.Bounds.X+1 ||
+		cliRadio.Bounds.X+cliRadio.Bounds.W > cliMenuBtn.Bounds.X+1 {
+		t.Fatalf("ContextBar controls overlapped: proj=%+v node=%+v wt=%+v chat=%+v cli=%+v menu=%+v", projPop.Bounds, nodePop.Bounds, wtPop.Bounds, chatRadio.Bounds, cliRadio.Bounds, cliMenuBtn.Bounds)
+	}
+	if projPop.Bounds.Y < compRest.Y+compRest.H-1 {
+		t.Fatalf("expected launch ContextBar below composer: composer=%+v proj=%+v", compRest, projPop.Bounds)
+	}
+
+	// Cross-node drift notice appears on studio-app (usw1 +2 ahead of remote).
+	if !tt.HasText("跨节点版本差：usw1 领先远端 2 个提交") {
+		t.Fatalf("expected cross-node drift notice on studio-app; texts=%v", tt.Texts())
+	}
+
+	// 2. Temporary exit choreography switcher and preview controls are removed;
+	// New Session header remains clean with Close only.
+	if tt.HasText("预览退场") || tt.HasText("涟漪退潮") || tt.HasText("重播新建页") {
+		t.Fatalf("temporary exit choreography controls must be removed from New Session header; texts=%v", tt.Texts())
+	}
+
+	// 3. Switch project to synced docs-site on usw1 -> zero drift warning & zero auto-clone caption.
+	clickPopUpButton(t, tt, "项目")
+	clickOptionMatching(t, tt, "docs-site")
+	if tt.HasText("跨节点版本差") || tt.HasText("首次在") {
+		t.Fatalf("synced materialized docs-site on usw1 should show zero notice noise; texts=%v", tt.Texts())
+	}
+
+	// 4. Switch docs-site node to unmaterialized online node-b -> quiet single-line auto-clone caption ONLY (zero drift warning).
+	clickPopUpButton(t, tt, "服务器")
+	clickOptionMatching(t, tt, "node-b")
+	if !tt.HasText("首次在 node-b 启动时将自动拉取至 ~/workspaces/docs-site") {
+		t.Fatalf("expected subtle auto-clone caption for docs-site on node-b; texts=%v", tt.Texts())
+	}
+	if tt.HasText("跨节点版本差") {
+		t.Fatal("synced docs-site on node-b must not show drift warnings")
+	}
+
+	// 5. Switch to plain folder project 日常笔记 -> Worktree selector completely hidden, node locked to single-node chip.
+	clickPopUpButton(t, tt, "项目")
+	clickOptionMatching(t, tt, "日常笔记")
+	if _, ok := tt.AccessByRole(ui.RolePopUpButton, "Worktree"); ok {
+		t.Fatal("Worktree selector must be completely hidden for plain folder projects")
+	}
+	if _, ok := tt.AccessByRole(ui.RolePopUpButton, "服务器"); ok {
+		t.Fatal("single-node project must render a locked chip instead of a switchable node dropdown")
+	}
+	if !tt.HasText("L-PC · 单节点") {
+		t.Fatalf("missing locked single-node chip L-PC · 单节点; texts=%v", tt.Texts())
+	}
+
+	// 6. Switch back to studio-app on usw1, pick "+ 从分支新建 Worktree…", verify resting auto-value ("随机")
+	// transitions in-place to seeded "sa-" with caret at end on click, then type suffix + prompt.
+	clickPopUpButton(t, tt, "项目")
+	clickOptionMatching(t, tt, "studio-app")
+	clickPopUpButton(t, tt, "Worktree")
+	clickOptionMatching(t, tt, "+ 从分支新建 Worktree…")
+	branchBefore, okBranch := tt.AccessByRole(ui.RoleTextField, "分支名")
+	if !okBranch || !strings.HasPrefix(branchBefore.Value, "sa-") || !tt.HasText("随机") {
+		t.Fatalf("expected resting AutoValue branch field with sa-* and 随机 badge: ok=%v value=%q", okBranch, branchBefore.Value)
+	}
+	if err := tt.Click("分支名"); err != nil {
+		t.Fatalf("focus new branch name input: %v", err)
+	}
+	tt.Frame()
+	branchSeeded, _ := tt.AccessByRole(ui.RoleTextField, "分支名")
+	if branchSeeded.Value != "sa-" {
+		t.Fatalf("expected click on AutoValue branch field to seed \"sa-\", got %q", branchSeeded.Value)
+	}
+	tt.Type("launch-flow")
+	tt.Frame()
+
+	if err := tt.Click("新会话输入框"); err != nil {
+		t.Fatalf("focus launch composer: %v", err)
+	}
+	tt.Type("蜂巢新会话新建分支验证")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+
+	// Mid-transition (~120ms): incoming real workspace tab bar and single active composer are already mounted
+	// while the outgoing launch surface dissolves away inertly.
+	tt.Advance(120 * time.Millisecond)
+	tt.Frame()
+	sendCount := countButtonsNamed(tt.AccessAll(), "发送") + countButtonsNamed(tt.AccessAll(), "停止")
+	if sendCount != 1 {
+		t.Fatalf("expected exactly 1 accessible composer primary action button during dissolve transition, got %d", sendCount)
+	}
+	if midTab, ok := tt.AccessByRole(ui.RoleTab, "蜂巢新会话新建分支验证"); !ok || !midTab.Selected {
+		t.Fatalf("real workspace tab not already mounted mid-dissolve: ok=%v selected=%v", ok, midTab.Selected)
+	}
+
+	// Pre-handoff (~315ms, after 90% session vertical settle): record exact real tab & composer bounds.
+	tt.Advance(195 * time.Millisecond)
+	tt.Frame()
+	tabPre, okTabPre := tt.AccessByRole(ui.RoleTab, "蜂巢新会话新建分支验证")
+	compPre, okCompPre := tt.AccessByRole(ui.RoleTextField, "消息输入框")
+	if !okTabPre || !okCompPre {
+		t.Fatalf("missing real workspace tab or composer before handoff: tab=%v comp=%v", okTabPre, okCompPre)
+	}
+
+	// After 340ms exit completes, hands off to the exact same workspace tab strip with zero pixel jump.
+	tt.Advance(135 * time.Millisecond)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Find("新会话输入框"); ok {
+		t.Fatal("launch canvas did not hand off after transition completed")
+	}
+	if !tt.HasText("sa-launch-flow") {
+		t.Fatalf("newly created worktree sa-launch-flow missing from sidebar; texts=%v", tt.Texts())
+	}
+	tabPost, ok := tt.AccessByRole(ui.RoleTab, "蜂巢新会话新建分支验证")
+	if !ok || !tabPost.Selected {
+		t.Fatalf("launched chat session tab not active after handoff: ok=%v selected=%v", ok, tabPost.Selected)
+	}
+	compPost, okCompPost := tt.AccessByRole(ui.RoleTextField, "消息输入框")
+	if !okCompPost {
+		t.Fatal("missing active session composer after handoff")
+	}
+	if math.Abs(float64(tabPost.Bounds.X-tabPre.Bounds.X)) > 0.01 ||
+		math.Abs(float64(tabPost.Bounds.Y-tabPre.Bounds.Y)) > 0.01 ||
+		math.Abs(float64(tabPost.Bounds.W-tabPre.Bounds.W)) > 0.01 ||
+		math.Abs(float64(tabPost.Bounds.H-tabPre.Bounds.H)) > 0.01 {
+		t.Fatalf("workspace tab jumped at handoff: pre=%+v post=%+v", tabPre.Bounds, tabPost.Bounds)
+	}
+	if math.Abs(float64(compPost.Bounds.X-compPre.Bounds.X)) > 0.01 ||
+		math.Abs(float64(compPost.Bounds.Y-compPre.Bounds.Y)) > 0.01 ||
+		math.Abs(float64(compPost.Bounds.W-compPre.Bounds.W)) > 0.01 ||
+		math.Abs(float64(compPost.Bounds.H-compPre.Bounds.H)) > 0.01 {
+		t.Fatalf("session composer jumped at handoff: pre=%+v post=%+v", compPre.Bounds, compPost.Bounds)
+	}
+}
+
+func TestWorkbenchNewSessionCreateProjectAutoSelects(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	if err := tt.Click("新建会话"); err != nil {
+		t.Fatalf("open new session: %v", err)
+	}
+	tt.Frame()
+	clickPopUpButton(t, tt, "项目")
+	clickOptionMatching(t, tt, "+ 新增项目")
+	if !tt.HasText("创建项目") {
+		t.Fatal("selecting + 新增项目 in launch project picker did not open Create Project dialog")
+	}
+	if err := tt.Click("项目目录"); err != nil {
+		t.Fatalf("focus project dir: %v", err)
+	}
+	tt.Type("~/workspaces/orbit-cli")
+	tt.Frame()
+	if err := tt.Click("创建项目"); err != nil {
+		t.Fatalf("submit create project: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("新会话输入框"); !ok {
+		t.Fatal("creating project from New Session unexpectedly closed New Session")
+	}
+	projPicker, ok := tt.AccessByRole(ui.RolePopUpButton, "项目")
+	if !ok || projPicker.Value != "orbit-cli" {
+		t.Fatalf("New Session project picker did not auto-select newly created orbit-cli: ok=%v value=%q", ok, projPicker.Value)
+	}
+}
+
+func TestWorkbenchNewSessionCLIModeEmptyEnterAndFullBleedViewport(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	mode := theme.AppearanceLight
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// Open New Session from Project tail '+' on docs-site.
+	projRow, ok := tt.Find("docs-site")
+	if !ok {
+		t.Fatal("missing docs-site project row in sidebar")
+	}
+	tt.Move(projRow.X+projRow.W/2, projRow.Y+projRow.H/2)
+	tt.Frame()
+	projTail, ok := tt.Find("新建会话 · docs-site")
+	if !ok {
+		t.Fatal("missing project tail action 新建会话 · docs-site")
+	}
+	tt.ClickAt(projTail.X+projTail.W/2, projTail.Y+projTail.H/2)
+	tt.Frame()
+
+	// Verify distinct rendered pixels across Light, Dark, and Pure Black OLED on resting Honeycomb Launch Stage.
+	launchSnaps := make(map[theme.AppearanceMode][]byte, 3)
+	for _, m := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		mode = m
+		tt.Frame()
+		launchSnaps[m] = bytes.Clone(tt.Image().Pix)
+	}
+	if bytes.Equal(launchSnaps[theme.AppearanceLight], launchSnaps[theme.AppearanceDark]) ||
+		bytes.Equal(launchSnaps[theme.AppearanceDark], launchSnaps[theme.AppearanceBlack]) {
+		t.Fatal("expected distinct pixels across Light, Dark, and OLED Black on Honeycomb launch canvas")
+	}
+	mode = theme.AppearanceDark
+	tt.Frame()
+
+	// In Chat mode with empty draft, Send button starts disabled.
+	chatSend, ok := tt.AccessByRole(ui.RoleButton, "发送")
+	if !ok || !chatSend.Disabled {
+		t.Fatalf("expected disabled Send button in Chat launch mode with empty draft: ok=%v disabled=%v", ok, chatSend.Disabled)
+	}
+
+	// Switch launch mode toggle to CLI: integrated chevron menu stays at exact same X (zero layout jump) while Composer model picker remains visible.
+	chatBefore, okChatBefore := tt.AccessByRole(ui.RoleRadio, "对话")
+	cliMenuBefore, okMenuBefore := tt.AccessByRole(ui.RoleMenuButton, "CLI 运行模式")
+	cliToggle, ok := tt.AccessByRole(ui.RoleRadio, "CLI")
+	if !ok || !okChatBefore || !okMenuBefore {
+		t.Fatalf("missing [对话|CLI ▾] controls: cli=%v chat=%v menu=%v", ok, okChatBefore, okMenuBefore)
+	}
+	tt.ClickAt(cliToggle.Bounds.X+cliToggle.Bounds.W/2, cliToggle.Bounds.Y+cliToggle.Bounds.H/2)
+	tt.Frame()
+
+	chatAfter, okChatAfter := tt.AccessByRole(ui.RoleRadio, "对话")
+	cliMenuAfter, okMenuAfter := tt.AccessByRole(ui.RoleMenuButton, "CLI 运行模式")
+	if !okChatAfter || !okMenuAfter {
+		t.Fatalf("missing [对话|CLI]▾ controls after switching to CLI: chat=%v menu=%v", okChatAfter, okMenuAfter)
+	}
+	if math.Abs(float64(chatAfter.Bounds.X-chatBefore.Bounds.X)) > 0.5 ||
+		math.Abs(float64(cliMenuAfter.Bounds.X-cliMenuBefore.Bounds.X)) > 0.5 {
+		t.Fatalf("[对话|CLI]▾ jumped horizontally on toggle: chat %.1f->%.1f menu %.1f->%.1f",
+			chatBefore.Bounds.X, chatAfter.Bounds.X, cliMenuBefore.Bounds.X, cliMenuAfter.Bounds.X)
+	}
+	if !tt.HasText("GPT-6.2 Sol") {
+		t.Fatal("Agent CLI launch mode must keep composer provider/model selector visible")
+	}
+	cliSend, ok := tt.AccessByRole(ui.RoleButton, "发送")
+	if !ok || cliSend.Disabled {
+		t.Fatalf("expected enabled Send button in CLI launch mode with empty draft (AllowEmptySubmit): ok=%v disabled=%v", ok, cliSend.Disabled)
+	}
+
+	// Empty Enter in Agent CLI mode derives Codex CLI + GPT-6.2 Sol from the composer execution state.
+	if err := tt.Click("新会话输入框"); err != nil {
+		t.Fatalf("focus CLI launch composer: %v", err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+
+	if _, ok := tt.Find("新会话输入框"); ok {
+		t.Fatal("empty Enter in CLI launch mode did not transition into CLI viewport")
+	}
+	cliTab, ok := tt.AccessByRole(ui.RoleTab, "Codex CLI · usw1")
+	if !ok || !cliTab.Selected {
+		t.Fatalf("expected active CLI session tab Codex CLI · usw1: ok=%v selected=%v", ok, cliTab.Selected)
+	}
+	if !tt.HasText("MilaCode CLI · Codex CLI (codex)") || !tt.HasText("GPT-6.2 Sol") || !tt.HasText("~/workspaces/docs-site") {
+		t.Fatalf("full-bleed Agent CLI viewport missing expected banner, model metadata, or directory; texts=%v", tt.Texts())
+	}
+	if _, hasChatComposer := tt.AccessByRole(ui.RoleTextField, "消息输入框"); hasChatComposer {
+		t.Fatal("full-bleed CLI viewport must not render a bottom chat composer")
+	}
+	if tt.HasText("输入指令，或按 @ 引用文件、/ 调用命令…") {
+		t.Fatal("full-bleed CLI viewport must not render chat placeholder")
+	}
+
+	// Interactive inline terminal command input appends output cleanly.
+	if err := tt.Click("终端指令"); err != nil {
+		t.Fatalf("focus CLI terminal input: %v", err)
+	}
+	tt.Type("pwd")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !tt.HasText("$ pwd") {
+		t.Fatalf("CLI terminal input did not echo submitted command; texts=%v", tt.Texts())
+	}
+
+	// Verify CLI viewport also renders cleanly across Light, Dark, and Pure Black OLED.
+	cliSnaps := make(map[theme.AppearanceMode][]byte, 3)
+	for _, m := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		mode = m
+		tt.Frame()
+		cliSnaps[m] = bytes.Clone(tt.Image().Pix)
+	}
+	if bytes.Equal(cliSnaps[theme.AppearanceLight], cliSnaps[theme.AppearanceDark]) ||
+		bytes.Equal(cliSnaps[theme.AppearanceDark], cliSnaps[theme.AppearanceBlack]) {
+		t.Fatal("expected distinct pixels across Light, Dark, and OLED Black on full-bleed CLI viewport")
+	}
+
+	// Switch composer model to Claude Opus 5.5 in Agent CLI mode on unmaterialized Global node-b:
+	// launches Claude Code carrying Opus 5.5 metadata, materializes node-b, and echoes initial command.
+	mode = theme.AppearanceDark
+	tt.Frame()
+	if err := tt.Click("新建会话"); err != nil {
+		t.Fatalf("reopen New Session for model-driven Agent CLI launch: %v", err)
+	}
+	tt.Frame()
+	clickPopUpButton(t, tt, "项目")
+	clickOptionMatching(t, tt, "docs-site")
+	clickPopUpButton(t, tt, "服务器")
+	clickOptionMatching(t, tt, "node-b")
+	if err := tt.Click("GPT-6.2 Sol"); err != nil {
+		t.Fatalf("open composer execution picker in Agent CLI mode: %v", err)
+	}
+	tt.Frame()
+	var claudeRect ui.Rect
+	foundClaude := false
+	for _, n := range tt.AccessAll() {
+		if n.Name == "Claude" && n.Bounds.X > 100 {
+			claudeRect = n.Bounds
+			foundClaude = true
+			break
+		}
+	}
+	if !foundClaude {
+		t.Fatal("missing Claude provider button inside execution picker popover")
+	}
+	tt.ClickAt(claudeRect.X+claudeRect.W/2, claudeRect.Y+claudeRect.H/2)
+	tt.Frame()
+	clickOptionMatching(t, tt, "Claude Opus 5.5")
+	// Dismiss the execution picker popover before typing into the launch prompt.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if err := tt.Click("新会话输入框"); err != nil {
+		t.Fatalf("focus CLI composer for initial command: %v", err)
+	}
+	tt.Type("git status")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+
+	cmdTab, ok := tt.AccessByRole(ui.RoleTab, "git status")
+	if !ok || !cmdTab.Selected {
+		t.Fatalf("expected active CLI session tab titled from initial command: ok=%v selected=%v", ok, cmdTab.Selected)
+	}
+	if !tt.HasText("MilaCode CLI · Claude Code (claude)") || !tt.HasText("Opus 5.5") || !tt.HasText("$ git status") || !tt.HasText("node-b") {
+		t.Fatalf("CLI viewport missing Claude Code banner, Opus 5.5 model label, node-b badge, or echoed initial command; texts=%v", tt.Texts())
+	}
+
+	// Reopening New Session on docs-site now shows node-b as materialized (zero auto-clone caption when node-b is selected).
+	if err := tt.Click("新建会话"); err != nil {
+		t.Fatalf("reopen New Session to verify node-b materialization: %v", err)
+	}
+	tt.Frame()
+	clickPopUpButton(t, tt, "项目")
+	clickOptionMatching(t, tt, "docs-site")
+	clickPopUpButton(t, tt, "服务器")
+	clickOptionMatching(t, tt, "node-b")
+	if tt.HasText("首次在 node-b 启动时将自动拉取") {
+		t.Fatal("materialized node-b should no longer show first-launch auto-clone caption")
+	}
+
+	// Switching CLI mode via integrated chevron menu from Chat mode directly activates CLI/Shell, updates label, and keeps constant width (zero jump).
+	if err := tt.Click("对话"); err != nil {
+		t.Fatalf("switch back to Chat before testing chevron direct CLI switch: %v", err)
+	}
+	tt.Frame()
+	groupBeforeRename, _ := tt.AccessByRole(ui.RoleRadioGroup, "启动方式")
+	cliMenuTrigger, ok := tt.AccessByRole(ui.RoleMenuButton, "CLI 运行模式")
+	if !ok {
+		t.Fatal("missing integrated CLI 运行模式 menu button")
+	}
+	tt.ClickAt(cliMenuTrigger.Bounds.X+cliMenuTrigger.Bounds.W/2, cliMenuTrigger.Bounds.Y+cliMenuTrigger.Bounds.H/2)
+	tt.Frame()
+	if err := tt.Click("Shell"); err != nil {
+		t.Fatalf("select Shell from CLI mode menu: %v", err)
+	}
+	tt.Frame()
+	groupAfterRename, _ := tt.AccessByRole(ui.RoleRadioGroup, "启动方式")
+	if math.Abs(float64(groupAfterRename.Bounds.W-groupBeforeRename.Bounds.W)) > 0.5 ||
+		math.Abs(float64(groupAfterRename.Bounds.X-groupBeforeRename.Bounds.X)) > 0.5 {
+		t.Fatalf("integrated segmented drifted on label rename: before=%+v after=%+v", groupBeforeRename.Bounds, groupAfterRename.Bounds)
+	}
+	if shellRadio, ok := tt.AccessByRole(ui.RoleRadio, "Shell"); !ok || !shellRadio.Checked {
+		t.Fatalf("expected segmented CLI option to display checked Shell label: ok=%v checked=%v", ok, shellRadio.Checked)
+	}
+	if tt.HasText("Opus 5.5") || tt.HasText("GPT-6.2 Sol") {
+		t.Fatal("Plain shell CLI launch mode must hide composer model selector")
+	}
+	if err := tt.Click("新会话输入框"); err != nil {
+		t.Fatalf("focus plain shell launch composer: %v", err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+	shellTab, ok := tt.AccessByRole(ui.RoleTab, "纯终端 Shell · node-b")
+	if !ok || !shellTab.Selected {
+		t.Fatalf("expected active plain shell tab 纯终端 Shell · node-b: ok=%v selected=%v", ok, shellTab.Selected)
+	}
+	if !tt.HasText("MilaCode CLI · 纯终端 Shell (zsh)") {
+		t.Fatalf("plain shell viewport missing expected zsh banner; texts=%v", tt.Texts())
+	}
+	if tt.HasText("Opus 5.5") || tt.HasText("model:") {
+		t.Fatalf("plain shell viewport must not display AI model metadata; texts=%v", tt.Texts())
+	}
+}
+
+func TestWorkbenchSessionBottomEnvironmentFooterAndToggle(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// 1. Shown by default on the initial active primary-worktree session, aligned beneath the composer.
+	footerRect, okFooter := tt.Find("底部环境条")
+	compNode, okComp := tt.AccessByRole(ui.RoleTextField, "消息输入框")
+	if !okFooter || !okComp {
+		t.Fatalf("missing default bottom environment footer or session composer: footer=%v comp=%v", okFooter, okComp)
+	}
+	if footerRect.Y < compNode.Bounds.Y+compNode.Bounds.H-1 {
+		t.Fatalf("expected environment footer directly below composer: comp=%+v footer=%+v", compNode.Bounds, footerRect)
+	}
+	if !tt.HasText("studio-app · 主 Worktree") {
+		t.Fatalf("expected primary worktree label in bottom environment footer; texts=%v", tt.Texts())
+	}
+
+	// 2. One-click hide button hides the footer and exposes the quiet restore button in the tab bar.
+	hideBtn, ok := tt.AccessByRole(ui.RoleButton, "隐藏底部环境条")
+	if !ok {
+		t.Fatal("missing hide button in bottom environment footer")
+	}
+	tt.ClickAt(hideBtn.Bounds.X+hideBtn.Bounds.W/2, hideBtn.Bounds.Y+hideBtn.Bounds.H/2)
+	tt.Frame()
+	if _, stillShown := tt.Find("底部环境条"); stillShown {
+		t.Fatal("clicking hide button did not hide bottom environment footer")
+	}
+	restoreBtn, ok := tt.AccessByRole(ui.RoleButton, "显示底部环境条")
+	if !ok {
+		t.Fatal("expected quiet restore button in workspace tab bar after hiding environment footer")
+	}
+	tt.ClickAt(restoreBtn.Bounds.X+restoreBtn.Bounds.W/2, restoreBtn.Bounds.Y+restoreBtn.Bounds.H/2)
+	tt.Frame()
+	if _, ok := tt.Find("底部环境条"); !ok {
+		t.Fatal("clicking restore button did not show bottom environment footer again")
+	}
+
+	// 3. Command palette action toggles the environment footer off and back on.
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Frame()
+	tt.Type("底部环境条")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if _, stillShown := tt.Find("底部环境条"); stillShown {
+		t.Fatal("command palette toggle did not hide bottom environment footer")
+	}
+
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Frame()
+	tt.Type("底部环境条")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if _, ok := tt.Find("底部环境条"); !ok {
+		t.Fatal("command palette toggle did not restore bottom environment footer")
+	}
+
+	// 4. Secondary worktree session shows node + project (without primary suffix) + feature branch.
+	if err := tt.Click("异源审阅与回归检查"); err != nil {
+		t.Fatalf("select secondary worktree session: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("底部环境条"); !ok {
+		t.Fatal("secondary worktree session missing bottom environment footer")
+	}
+	if tt.HasText("主 Worktree") {
+		t.Fatal("secondary worktree session must not display primary worktree suffix")
+	}
+	if !tt.HasText("feat/nav-bar") {
+		t.Fatalf("secondary worktree session missing branch name in environment footer; texts=%v", tt.Texts())
+	}
+
+	// 5. Plain folder project session shows node + project without a git branch item.
+	if err := tt.Click("发布前核对清单"); err != nil {
+		t.Fatalf("select plain folder session: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("底部环境条"); !ok {
+		t.Fatal("plain folder session missing bottom environment footer")
+	}
+	if tt.HasText("主 Worktree") {
+		t.Fatal("plain folder session environment footer must not show primary worktree label")
+	}
+}
+
+func TestWorkbenchNewSessionHonestDriftAutoWorktreeAndUnborn(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, app)
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// 1. Open New Session on studio-app and switch node to sfo3.
+	if err := tt.Click("新建会话"); err != nil {
+		t.Fatalf("open new session: %v", err)
+	}
+	tt.Frame()
+	clickPopUpButton(t, tt, "服务器")
+	clickOptionMatching(t, tt, "sfo3")
+
+	// Drift banner honestly reports usw1 unpushed commits and offers "切换到 usw1" instead of pretending usw1 is cloneable on sfo3.
+	if !tt.HasText("usw1 领先远端 2 个提交（未推送）") {
+		t.Fatalf("missing honest unpushed drift summary on sfo3; texts=%v", tt.Texts())
+	}
+	if _, hasDishonestPicker := tt.AccessByRole(ui.RolePopUpButton, "拉取基准"); hasDishonestPicker {
+		t.Fatal("sfo3 has only 1 reachable baseline (origin/main) and must not offer another node's unpushed branch")
+	}
+	if err := tt.Click("切换到 usw1"); err != nil {
+		t.Fatalf("click inline switch button 切换到 usw1: %v", err)
+	}
+	tt.Frame()
+
+	// Now on usw1, both local ahead branch and Remote are physically reachable in 拉取基准 picker!
+	nodePop, ok := tt.AccessByRole(ui.RolePopUpButton, "服务器")
+	if !ok || nodePop.Value != "usw1" {
+		t.Fatalf("clicking 切换到 usw1 did not switch node to usw1: ok=%v value=%q", ok, nodePop.Value)
+	}
+	clickPopUpButton(t, tt, "拉取基准")
+	clickOptionMatching(t, tt, "远端 · main")
+
+	// 2. Unmaterialized Global node L-PC on docs-site defaults to launchWorktreeNew and uses Windows path style.
+	clickPopUpButton(t, tt, "项目")
+	clickOptionMatching(t, tt, "docs-site")
+	clickPopUpButton(t, tt, "服务器")
+	clickOptionMatching(t, tt, "L-PC")
+	if !tt.HasText(`首次在 L-PC 启动时将自动拉取至 C:\workspaces\docs-site`) {
+		t.Fatalf("expected Windows auto-clone path on L-PC; texts=%v", tt.Texts())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "分支名"); !ok {
+		t.Fatalf("unmaterialized Global node must default to launchWorktreeNew with inline branch input; texts=%v", tt.Texts())
+	}
+
+	// 3. Adding an unborn 0-commit repo (~/workspaces/empty-lab) disables Worktree switching and shows quiet unborn caption.
+	clickPopUpButton(t, tt, "项目")
+	clickOptionMatching(t, tt, "+ 新增项目")
+	if err := tt.Click("项目目录"); err != nil {
+		t.Fatalf("focus path for empty-lab: %v", err)
+	}
+	tt.Type("~/workspaces/empty-lab")
+	tt.Frame()
+	if err := tt.Click("创建项目"); err != nil {
+		t.Fatalf("submit empty-lab: %v", err)
+	}
+	tt.Frame()
+	wtPop, ok := tt.AccessByRole(ui.RolePopUpButton, "Worktree")
+	if !ok || !wtPop.Disabled {
+		t.Fatalf("Worktree picker must be disabled for unborn 0-commit repo: ok=%v disabled=%v", ok, wtPop.Disabled)
+	}
+	if !tt.HasText("仓库尚无提交，首次提交后可建 Worktree") {
+		t.Fatalf("missing unborn repo caption in New Session; texts=%v", tt.Texts())
 	}
 }

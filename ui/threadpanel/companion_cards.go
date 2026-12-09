@@ -7,10 +7,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -531,4 +533,73 @@ func renderCompanionKindTag(c *ui.Context, text string, tok theme.Tokens) {
 				FontSize(tok.Typography.Micro).FontWeight(500).
 				TextColor(tone.Text).SingleLine().Ellipsis("…").AccessHidden(true)
 		})
+}
+
+// CompanionPlanCardLabels supplies optional caller-localized labels for
+// CompanionPlanCard. Empty fields fall back to concise English defaults.
+type CompanionPlanCardLabels struct {
+	Title string
+	Empty string
+}
+
+func (l CompanionPlanCardLabels) resolved() CompanionPlanCardLabels {
+	if l.Title == "" {
+		l.Title = "Execution plan"
+	}
+	if l.Empty == "" {
+		l.Empty = "No active plan"
+	}
+	return l
+}
+
+// CompanionPlanCardOptions configures CompanionPlanCard inside CompanionPane.
+type CompanionPlanCardOptions struct {
+	Labels       CompanionPlanCardLabels
+	ReduceMotion bool
+}
+
+// CompanionPlanCard renders an expandable companion card summarizing a
+// session's execution plan using card.ExpandableCard, progressring.Ring, and
+// checklist.TodoList.
+func CompanionPlanCard(c *ui.Context, expanded *bool, items []checklist.TodoItem, o CompanionPlanCardOptions) ui.Element {
+	tok := theme.TokensOf(c)
+	labels := o.Labels.resolved()
+	done, active := 0, 0
+	for _, item := range items {
+		switch item.Status {
+		case checklist.TodoCompleted:
+			done++
+		case checklist.TodoInProgress:
+			active++
+		}
+	}
+	total := len(items)
+	return card.ExpandableCard(c, expanded, card.ExpandableCardOptions{
+		Title: labels.Title,
+		Leading: func() {
+			progressring.Ring(c, progressring.Options{
+				Total:      total,
+				Completed:  done,
+				InProgress: active,
+				Size:       progressring.Medium,
+				Center:     fmt.Sprint(done),
+			})
+		},
+		Summary: func() {
+			ui.Text(c, fmt.Sprintf("%d / %d", done, total)).
+				FontSize(tok.Typography.Caption).FontFeatures("tnum").SingleLine()
+		},
+	}, func() {
+		if total == 0 {
+			ui.Text(c, labels.Empty).
+				FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+			return
+		}
+		c.Key("plan-list")
+		checklist.TodoList(c, checklist.TodoOptions{
+			Title:        labels.Title,
+			Items:        items,
+			ReduceMotion: o.ReduceMotion,
+		})
+	})
 }

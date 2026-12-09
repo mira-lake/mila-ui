@@ -34,7 +34,7 @@ type CollectionOptions struct {
 	// vertical sort-column tint stripe.
 	Boxed bool
 
-	// Query optionally mounts a clearable pill SearchInput in the header.
+	// Query optionally mounts a clearable SearchInput in the header.
 	Query             *string
 	SearchPlaceholder string
 	SearchLabel       string
@@ -138,7 +138,6 @@ func CollectionView(c *ui.Context, s *State, columns []ui.TableColumn, cell func
 								Placeholder:  o.SearchPlaceholder,
 								Size:         button.Small,
 								Appearance:   input.InputFilled,
-								Pill:         true,
 								Disabled:     disabled,
 								ReduceMotion: o.Tree.ReduceMotion,
 								OnClear:      o.OnSearchClear,

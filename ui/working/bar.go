@@ -7,6 +7,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// DockedShoulderInset is the horizontal inset in DIPs used when seating a
+// docked WorkingBar cleanly inside a rounded 16-DIP composer top shoulder.
+const DockedShoulderInset float32 = 12
+
 type workingBarFitState struct {
 	barW           float32
 	trailingW      float32
@@ -119,6 +123,10 @@ type WorkingBarOptions struct {
 	// Docked renders the bar as a 32-DIP top shoulder tray with rounded top
 	// corners and no bottom border so it seats flush above a rounded composer card.
 	Docked bool
+	// ShoulderInset, when paired with Docked, applies DockedShoulderInset
+	// horizontal padding so the docked tray aligns cleanly inside a rounded
+	// composer shoulder without an extra caller wrapper box.
+	ShoulderInset bool
 	// Minimal renders a frameless single-line CLI-style status strip without
 	// background fill, border, inline metrics, Details button, or Trailing
 	// controls, while keeping a reserved one-line slot so content above never
@@ -144,6 +152,9 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 		barH = 32
 	}
 	slot := ui.Box(c).Height(barH).Shrink(0).FillWidth().MinWidth(0)
+	if o.Docked && o.ShoulderInset {
+		slot.Padding(0, DockedShoulderInset, 0, DockedShoulderInset)
+	}
 	if !o.Visible || o.Slot != o.Snapshot.Ref {
 		return slot
 	}

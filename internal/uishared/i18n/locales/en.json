@@ -1928,6 +1928,7 @@
       }
     }
   },
+  "autoValueReset": "Reset to auto",
   "pathPickerTitleDir": "Select Directory",
   "pathPickerTitleFile": "Select File",
   "pathPickerInputPlaceholderDir": "Type a path or filter folder…",

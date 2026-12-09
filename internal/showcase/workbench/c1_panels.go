@@ -2318,7 +2318,6 @@ func (s *State) renderC1Body(c *ui.Context, locale string, effectiveW float32, r
 			},
 		})
 	case c1PanelChanges:
-		tok := theme.TokensOf(c)
 		ui.Column(c.Key("wb-c1-changes-wrap")).Fill().MinWidth(0).MinHeight(0).Children(func() {
 			c.Key("wb-c1-changes-panel")
 			threadpanel.ChangesPanel(c, &s.c1.changes, s.c1.changesData(locale), threadpanel.ChangesOptions{
@@ -2382,19 +2381,13 @@ func (s *State) renderC1Body(c *ui.Context, locale string, effectiveW float32, r
 				},
 			}).Grow(1).MinHeight(0)
 			if s.c1.changesFeedback != "" {
-				ui.Row(c.Key("wb-c1-changes-feedback")).FillWidth().Height(26).Shrink(0).MinWidth(0).
-					Padding(0, theme.SpaceTight).Gap(theme.SpaceMicro).AlignItems(ui.Center).
-					Background(tok.Surface.Subtle).
-					BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(wbSeamColor(tok)).Children(func() {
-					ui.Text(c, s.c1.changesFeedback).FontSize(tok.Typography.Caption).
-						TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Role(ui.RoleStatus)
-					button.IconButton(c.Key("dismiss"), wbText(locale, "关闭提示", "Dismiss"), icons.X(), button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Mini,
-						ReduceMotion: reduced,
-					}).OnClick(func() {
+				c.Key("wb-c1-changes-feedback")
+				threadpanel.PanelFeedbackBar(c, s.c1.changesFeedback, threadpanel.PanelFeedbackBarOptions{
+					DismissLabel: wbText(locale, "关闭提示", "Dismiss"),
+					ReduceMotion: reduced,
+					OnDismiss: func() {
 						s.c1.changesFeedback = ""
-					})
+					},
 				})
 			}
 			surface.AlertDialog(c.Key("wb-c1-discard-dialog"), &s.c1.discardDialogOpen, surface.DialogOptions{
@@ -2431,37 +2424,49 @@ func (s *State) renderC1Body(c *ui.Context, locale string, effectiveW float32, r
 			}, &s.c1.discardDialogScroll)
 		})
 	case c1PanelFiles:
-		c.Key("wb-c1-files-panel")
-		threadpanel.FilesPanel(c, &s.c1.filesPanel, s.c1.filesData(locale), threadpanel.FilesOptions{
-			Prefs:           &s.c1.filesPrefs,
-			OnPrefsChange:   func(next threadpanel.FilesPrefs) { s.c1.filesPrefs = next },
-			Width:           effectiveW,
-			ReduceMotion:    reduced,
-			RevealHighlight: s.nav.prefs.RevealHighlight(),
-			RevealSeq:       s.c1.filesRevealSeq,
-			OnSelectFile: func(filePath string) {
-				s.c1.openFile(filePath)
-			},
-			OnCloseFile: func(filePath string) {
-				s.c1.closeFile(filePath)
-			},
-			OnCloseFiles: func(paths []string) {
-				s.c1.closeFiles(paths)
-			},
-			OnCopyPath: func(value string) {
-				s.c1.filesFeedback = wbText(locale,
-					fmt.Sprintf("已复制 %s", value),
-					fmt.Sprintf("Copied %s", value))
-			},
-			OnOpenInTab: func(filePath string) {
-				s.openFileInB1Tab(locale, filePath)
-			},
-			OnSave: func(filePath, content string) {
-				s.c1.saveFile(filePath, content)
-				s.c1.filesFeedback = wbText(locale,
-					fmt.Sprintf("已保存 %s", filePath),
-					fmt.Sprintf("Saved %s", filePath))
-			},
+		ui.Column(c.Key("wb-c1-files-wrap")).Fill().MinWidth(0).MinHeight(0).Children(func() {
+			c.Key("wb-c1-files-panel")
+			threadpanel.FilesPanel(c, &s.c1.filesPanel, s.c1.filesData(locale), threadpanel.FilesOptions{
+				Prefs:           &s.c1.filesPrefs,
+				OnPrefsChange:   func(next threadpanel.FilesPrefs) { s.c1.filesPrefs = next },
+				Width:           effectiveW,
+				ReduceMotion:    reduced,
+				RevealHighlight: s.nav.prefs.RevealHighlight(),
+				RevealSeq:       s.c1.filesRevealSeq,
+				OnSelectFile: func(filePath string) {
+					s.c1.openFile(filePath)
+				},
+				OnCloseFile: func(filePath string) {
+					s.c1.closeFile(filePath)
+				},
+				OnCloseFiles: func(paths []string) {
+					s.c1.closeFiles(paths)
+				},
+				OnCopyPath: func(value string) {
+					s.c1.filesFeedback = wbText(locale,
+						fmt.Sprintf("已复制 %s", value),
+						fmt.Sprintf("Copied %s", value))
+				},
+				OnOpenInTab: func(filePath string) {
+					s.openFileInB1Tab(locale, filePath)
+				},
+				OnSave: func(filePath, content string) {
+					s.c1.saveFile(filePath, content)
+					s.c1.filesFeedback = wbText(locale,
+						fmt.Sprintf("已保存 %s", filePath),
+						fmt.Sprintf("Saved %s", filePath))
+				},
+			}).Grow(1).MinHeight(0)
+			if s.c1.filesFeedback != "" {
+				c.Key("wb-c1-files-feedback")
+				threadpanel.PanelFeedbackBar(c, s.c1.filesFeedback, threadpanel.PanelFeedbackBarOptions{
+					DismissLabel: wbText(locale, "关闭提示", "Dismiss"),
+					ReduceMotion: reduced,
+					OnDismiss: func() {
+						s.c1.filesFeedback = ""
+					},
+				})
+			}
 		})
 	default:
 		s.c1.overview.Base = s.c1.baseBranch

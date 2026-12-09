@@ -18,6 +18,7 @@ Filesystem-agnostic directory and file selector (`Browser`, `PathPickerDialog`, 
 - Import `github.com/mira-lake/mila-ui/ui/pathpicker`.
 - Primary calls: `pathpicker.Browser(c, state, o)`, `pathpicker.PathPickerDialog(c, &open, state, dialogOpts)`, `pathpicker.PathInput(c, &value, state, inputOpts)`.
 - State & types: `pathpicker.NewState`, `pathpicker.State`, `pathpicker.Options`, `pathpicker.DialogOptions`, `pathpicker.InputOptions`, `pathpicker.Entry`, `pathpicker.Place`, `pathpicker.LoadRequest`, `pathpicker.DirectoryResult`, `pathpicker.CreateRequest`, `pathpicker.CreateResult`, `pathpicker.ConfirmEvent`, `pathpicker.ModeDirectory`, `pathpicker.CreateExplicit`, `pathpicker.PathStyleAuto`.
+- Path helpers: `pathpicker.NormalizePath`, `pathpicker.IsRootPath`, `pathpicker.ParentPath`, `pathpicker.BaseName`, `pathpicker.JoinPath` (style-aware POSIX/Windows path normalization and traversal matching `PathStyle`).
 - Forms: `PathPicker-01..PathPicker-02` (full directory/file browser and modal dialog; inline `PathInput` with completion popover and browse trigger).
 
 ## State, Identity & Host Ownership

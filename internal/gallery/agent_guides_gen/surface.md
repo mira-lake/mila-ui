@@ -4,7 +4,7 @@ packages: ["ui/surface"]
 
 # Surface (`ui/surface`)
 
-Shared themed overlay and card primitives (`Surface`, `Dialog`, `AlertDialog`, `Drawer`, `Popover`, `PopoverWith`, `StylePopover`, `PanelHeader`, `Card`, `InfoCard`) wrapping MyGo `DialogBase` and `PopoverBase`.
+Shared themed overlay, banner, and card primitives (`Surface`, `Dialog`, `AlertDialog`, `Drawer`, `Popover`, `PopoverWith`, `StylePopover`, `PanelHeader`, `Banner`, `Card`, `InfoCard`) wrapping MyGo `DialogBase` and `PopoverBase`.
 
 ## Use / Do Not Use
 
@@ -17,8 +17,8 @@ Shared themed overlay and card primitives (`Surface`, `Dialog`, `AlertDialog`, `
 
 - Import `github.com/mira-lake/mila-ui/ui/surface`.
 - Modal surfaces: `surface.Surface(c, open, o, header, body, footer, scroll...)`, `surface.Dialog(c, open, o, body, actions, scroll...)`, `surface.AlertDialog(c, open, o, body, actions, scroll...)`, `surface.Drawer(c, open, o, body, actions, scroll...)`, `surface.PanelHeader(c, o)`.
-- Popovers & cards: `surface.Popover(c, anchor, open, body)`, `surface.PopoverWith(c, anchor, open, o, body)`, `surface.StylePopover(c, panel)`, `surface.Card(c, kind)`, `surface.InfoCard(c)`.
-- Key types & enums: `surface.Options`, `surface.DialogOptions`, `surface.DrawerOptions`, `surface.DrawerSide` (`surface.DrawerRight`, `surface.DrawerLeft`), `surface.PopoverOptions`, `surface.PopoverPlacement` (`surface.PopoverAuto`, `surface.PopoverBelowStart`, `surface.PopoverBelowEnd`, `surface.PopoverAboveStart`, `surface.PopoverAboveEnd`), `surface.PanelHeaderOptions`, `surface.CardKind` (`surface.CardInfo`, `surface.CardMedia`, `surface.CardRequest`, `surface.CardQuestion`).
+- Popovers, banners & cards: `surface.Popover(c, anchor, open, body)`, `surface.PopoverWith(c, anchor, open, o, body)`, `surface.StylePopover(c, panel)`, `surface.Banner(c, o)`, `surface.Card(c, kind)`, `surface.InfoCard(c)`.
+- Key types & enums: `surface.Options`, `surface.DialogOptions`, `surface.DrawerOptions`, `surface.DrawerSide` (`surface.DrawerRight`, `surface.DrawerLeft`), `surface.PopoverOptions`, `surface.PopoverPlacement` (`surface.PopoverAuto`, `surface.PopoverBelowStart`, `surface.PopoverBelowEnd`, `surface.PopoverAboveStart`, `surface.PopoverAboveEnd`), `surface.PanelHeaderOptions`, `surface.BannerOptions`, `surface.BannerTone` (`surface.BannerNeutral`, `surface.BannerInfo`, `surface.BannerWarning`, `surface.BannerDanger`, `surface.BannerSuccess`), `surface.CardKind` (`surface.CardInfo`, `surface.CardMedia`, `surface.CardRequest`, `surface.CardQuestion`).
 - Forms: no standalone Gallery form; consumed across overlays, dialogs, drawers, floating panels, and cards.
 
 ## State, Identity & Host Ownership

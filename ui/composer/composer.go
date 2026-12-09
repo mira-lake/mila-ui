@@ -539,7 +539,7 @@ func submitComposerText(state *State, o Options, status Status, files *dropzone.
 		}
 		return false
 	}
-	if state.draftEmpty(text, o.HasAttachments, files) {
+	if state.draftEmpty(text, o.HasAttachments, files) && !(o.AllowEmptySubmit && status != StatusStreaming) {
 		return false
 	}
 	revision := state.draftRevision

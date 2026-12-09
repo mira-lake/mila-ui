@@ -28,6 +28,20 @@ func TestNormalizeSpecDefaultsAndClamps(t *testing.T) {
 }
 
 func TestUniformGapAcrossSixNeighbors(t *testing.T) {
+	def := ComputeMetrics(HexSpec{})
+	if math.Abs(float64(def.SeamWidth)-1.2) > 1e-4 {
+		t.Fatalf("default SeamWidth = %.4f, want 1.2000", def.SeamWidth)
+	}
+	if math.Abs(float64(def.RimWidth)-float64(DefaultCellSize)*0.022) > 1e-4 {
+		t.Fatalf("default RimWidth = %.4f, want %.4f", def.RimWidth, float64(DefaultCellSize)*0.022)
+	}
+	if low := ComputeMetrics(HexSpec{CellSize: MinCellSize, CellGap: MinCellGap}); low.SeamWidth != 1 || low.RimWidth != 1.2 {
+		t.Fatalf("min SeamWidth/RimWidth = (%.4f, %.4f), want (1.0, 1.2)", low.SeamWidth, low.RimWidth)
+	}
+	if high := ComputeMetrics(HexSpec{CellSize: MaxCellSize, CellGap: MaxCellGap}); high.SeamWidth != 6 || high.RimWidth != 2 {
+		t.Fatalf("max SeamWidth/RimWidth = (%.4f, %.4f), want (6.0, 2.0)", high.SeamWidth, high.RimWidth)
+	}
+
 	spec := NormalizeSpec(HexSpec{CellSize: 72, CellGap: 6})
 	m := ComputeMetrics(spec)
 	origin := CellID{Col: 3, Row: 2}

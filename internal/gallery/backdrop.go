@@ -22,14 +22,18 @@ type backdropCodeKey struct {
 	Gap        string
 	EdgeFade   bool
 	ReduceMode bool
+	ExitStyle  string
+	Dismissed  bool
 }
 
 type backdropDemo struct {
-	Size     string
-	Gap      string
-	EdgeFade bool
-	Reduced  bool
-	code     exampleCodeCache[backdropCodeKey]
+	Size      string
+	Gap       string
+	EdgeFade  bool
+	Reduced   bool
+	ExitStyle string
+	Dismissed bool
+	code      exampleCodeCache[backdropCodeKey]
 }
 
 type backdropFamily struct {
@@ -38,14 +42,16 @@ type backdropFamily struct {
 
 func newBackdropFamily() backdropFamily {
 	live := backdropDemo{
-		Size:     "72",
-		Gap:      "3",
-		EdgeFade: true,
+		Size:      "72",
+		Gap:       "3",
+		EdgeFade:  true,
+		ExitStyle: string(backdrop.HexagonExitRipple),
 	}
 	preview := backdropDemo{
-		Size:     "32",
-		Gap:      "2",
-		EdgeFade: true,
+		Size:      "32",
+		Gap:       "2",
+		EdgeFade:  true,
+		ExitStyle: string(backdrop.HexagonExitRipple),
 	}
 	return backdropFamily{
 		Forms:    [1]backdropDemo{live},
@@ -82,13 +88,40 @@ func backdropCellGap(gap string) float32 {
 	}
 }
 
-func backdropOptions(d *backdropDemo) backdrop.HexagonOptions {
-	return backdrop.HexagonOptions{
+func backdropExitStyle(style string) backdrop.HexagonExitStyle {
+	switch backdrop.HexagonExitStyle(style) {
+	case backdrop.HexagonExitZoomFade:
+		return backdrop.HexagonExitZoomFade
+	case backdrop.HexagonExitSweep:
+		return backdrop.HexagonExitSweep
+	default:
+		return backdrop.HexagonExitRipple
+	}
+}
+
+func backdropExitStyleConst(style string) string {
+	switch backdrop.HexagonExitStyle(style) {
+	case backdrop.HexagonExitZoomFade:
+		return "backdrop.HexagonExitZoomFade"
+	case backdrop.HexagonExitSweep:
+		return "backdrop.HexagonExitSweep"
+	default:
+		return "backdrop.HexagonExitRipple"
+	}
+}
+
+func backdropOptions(d *backdropDemo, preview bool) backdrop.HexagonOptions {
+	opts := backdrop.HexagonOptions{
 		CellSize:     backdropCellSize(d.Size),
 		CellGap:      backdropCellGap(d.Gap),
 		NoEdgeFade:   !d.EdgeFade,
 		ReduceMotion: d.Reduced,
 	}
+	if !preview {
+		opts.Dismissed = d.Dismissed
+		opts.ExitStyle = backdropExitStyle(d.ExitStyle)
+	}
+	return opts
 }
 
 func renderBackdropStage(c *ui.Context, d *backdropDemo, preview bool) {
@@ -109,7 +142,7 @@ func renderBackdropStage(c *ui.Context, d *backdropDemo, preview bool) {
 
 	frame.Children(func() {
 		c.Key("backdrop-hexagon-stage")
-		backdrop.Hexagon(c, backdropOptions(d), func() {
+		backdrop.Hexagon(c, backdropOptions(d, preview), func() {
 			if preview {
 				return
 			}
@@ -128,6 +161,9 @@ func renderBackdropPreview(c *ui.Context, d *backdropDemo) {
 
 func renderBackdropSettings(c *ui.Context, d *backdropDemo) {
 	locale := c.Locale()
+	if d.ExitStyle == "" {
+		d.ExitStyle = string(backdrop.HexagonExitRipple)
+	}
 	ui.Row(c).Wrap().Gap(theme.SpaceSection).AlignItems(ui.End).Children(func() {
 		pageTransitionLabel(c, backdropCopy(locale, "SizeLabel"), func() {
 			c.Key("backdrop-size")
@@ -145,6 +181,24 @@ func renderBackdropSettings(c *ui.Context, d *backdropDemo) {
 				{ID: "6", Label: backdropCopy(locale, "GapWide")},
 			}, segmented.Options{Label: backdropCopy(locale, "GapLabel"), Size: button.Small, ReduceMotion: d.Reduced})
 		})
+		pageTransitionLabel(c, backdropCopy(locale, "ExitLabel"), func() {
+			c.Key("backdrop-exit-style")
+			segmented.Segmented(c, &d.ExitStyle, []segmented.SegmentOption{
+				{ID: string(backdrop.HexagonExitRipple), Label: backdropCopy(locale, "ExitRipple")},
+				{ID: string(backdrop.HexagonExitZoomFade), Label: backdropCopy(locale, "ExitZoomFade")},
+				{ID: string(backdrop.HexagonExitSweep), Label: backdropCopy(locale, "ExitSweep")},
+			}, segmented.Options{Label: backdropCopy(locale, "ExitLabel"), Size: button.Small, ReduceMotion: d.Reduced})
+		})
+		c.Key("backdrop-dismiss-toggle")
+		actionLabel := backdropCopy(locale, "Dismiss")
+		if d.Dismissed {
+			actionLabel = backdropCopy(locale, "Restore")
+		}
+		button.Button(c, actionLabel, button.Options{
+			Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: d.Reduced},
+		}).OnClick(func() {
+			d.Dismissed = !d.Dismissed
+		})
 		c.Key("backdrop-edge-fade")
 		checkbox.Checkbox(c, &d.EdgeFade, checkbox.Options{Label: backdropCopy(locale, "EdgeFade")})
 		c.Key("backdrop-reduce-motion")
@@ -153,15 +207,18 @@ func renderBackdropSettings(c *ui.Context, d *backdropDemo) {
 }
 
 func (d *backdropDemo) source() string {
+	style := string(backdropExitStyle(d.ExitStyle))
 	key := backdropCodeKey{
 		Size:       d.Size,
 		Gap:        d.Gap,
 		EdgeFade:   d.EdgeFade,
 		ReduceMode: d.Reduced,
+		ExitStyle:  style,
+		Dismissed:  d.Dismissed,
 	}
 	return d.code.get(key, func() string {
 		var b strings.Builder
-		b.WriteString("// Mount backdrop.Hexagon only on empty or welcome surfaces; omit it once active content replaces the welcome view.\n")
+		b.WriteString("// Mount backdrop.Hexagon behind empty or welcome surfaces and flip Dismissed when active content takes over.\n")
 		b.WriteString("c.Key(\"welcome-backdrop\")\n")
 		b.WriteString("backdrop.Hexagon(c, backdrop.HexagonOptions{\n")
 		fmt.Fprintf(&b, "    CellSize:     %.0f,\n", backdropCellSize(d.Size))
@@ -171,6 +228,12 @@ func (d *backdropDemo) source() string {
 		}
 		if d.Reduced {
 			b.WriteString("    ReduceMotion: true,\n")
+		}
+		if d.Dismissed {
+			b.WriteString("    Dismissed:    true,\n")
+		}
+		if d.Dismissed || style != string(backdrop.HexagonExitRipple) {
+			fmt.Fprintf(&b, "    ExitStyle:    %s,\n", backdropExitStyleConst(style))
 		}
 		b.WriteString("}, func() {\n")
 		b.WriteString("    welcomeContent(c)\n")

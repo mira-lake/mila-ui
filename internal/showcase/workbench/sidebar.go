@@ -17,8 +17,9 @@ import (
 
 func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, reduced bool, host Host) {
 	d := &s.nav
-	projects, filtering := d.filter.FilterProjects(d.projects, d.prefs)
-	attnCount := sidebar.AttentionCount(d.projects)
+	baseProjects := d.visibleProjects()
+	projects, filtering := d.filter.FilterProjects(baseProjects, d.prefs)
+	attnCount := sidebar.AttentionCount(baseProjects)
 
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(bg).
 		Label(wbText(locale, "左侧栏", "Navigation Sidebar")).
@@ -32,7 +33,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 			// Body: Shared collapsible WorkspaceSectionBar (stable identity across collapse) + WorkspaceTree.
 			c.Key("wb-nav-projects-header")
 			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() {
-				sidebar.WorkspaceSectionBar(c, &d.filter, d.projects, sidebar.WorkspaceSectionBarOptions{
+				sidebar.WorkspaceSectionBar(c, &d.filter, baseProjects, sidebar.WorkspaceSectionBarOptions{
 					AttentionCount:    attnCount,
 					AttentionCountSet: true,
 					HideSearchButton:  true,
@@ -53,13 +54,14 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						RevealHighlight: true,
 					},
 					ReduceMotion: reduced,
-					OnManage:     func() {},
+					OnManage: func() {
+						s.openProjectsManager(locale)
+					},
 					OnNewProject: func() {
-						d.createProject(locale)
+						s.openNewProjectDialog(locale)
 					},
 					OnNewSession: func() {
-						s.showArchived = false
-						d.createSessionInActiveTarget(locale)
+						s.openNewSession(locale, "", "")
 					},
 					OnExpandAll:   func() { d.expandAllWorktrees() },
 					OnMarkAllRead: func() { d.markAllSessionsRead() },
@@ -104,7 +106,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 					// FilterProjects preserves project and worktree slice order;
 					// only sessions are auto-sorted under Name/Status.
 					OnReorderProject: func(projectID string, toIndex int) {
-						d.reorderProject(projectID, toIndex)
+						d.reorderVisibleProject(projects, projectID, toIndex)
 					},
 					OnReorderWorktree: func(projectID, worktreeID string, toIndex int) {
 						d.reorderWorktree(projectID, worktreeID, toIndex)
@@ -115,11 +117,15 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 					OnSelectWorktree: func(_, wtID string) {
 						d.selectID(wtID)
 						s.showArchived = false
+						s.leaveProjectsManager()
+						s.closeNewSession()
 					},
 					OnSelectSession: func(_, _, sessID string) {
 						d.selectID(sessID)
 						d.markSessionRead(sessID)
 						s.showArchived = false
+						s.leaveProjectsManager()
+						s.closeNewSession()
 					},
 					OnProjectTail: func(c *ui.Context, project sidebar.WorkspaceProject, row ui.Element) {
 						c.Key("proj-new")
@@ -127,8 +133,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						sidebar.RowAction(c, row, label, icons.MessageSquarePlus()).
 							Label(label + " · " + project.Label).
 							OnClick(func() {
-								s.showArchived = false
-								d.createSessionInTarget(locale, project.ID, "")
+								s.openNewSession(locale, project.ID, "")
 							})
 					},
 					OnWorktreeTail: func(c *ui.Context, project sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
@@ -138,6 +143,8 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 							Label(openLabel + " · " + wt.Branch).
 							OnClick(func() {
 								s.showArchived = false
+								s.leaveProjectsManager()
+								s.closeNewSession()
 								d.selectID(wt.ID)
 							})
 
@@ -146,8 +153,7 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 						sidebar.RowAction(c, row, newLabel, icons.MessageSquarePlus()).
 							Label(newLabel + " · " + wt.Branch).
 							OnClick(func() {
-								s.showArchived = false
-								d.createSessionInTarget(locale, project.ID, wt.ID)
+								s.openNewSession(locale, project.ID, wt.ID)
 							})
 					},
 					OnSessionTail: func(c *ui.Context, _ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
@@ -250,8 +256,18 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 							Locked:           meta.locked,
 							ContextOnly:      true,
 							OnAction: func(_ string, action sidebar.WorktreeMenuActionID) {
+								switch action {
+								case sidebar.WorktreeActionNewSession:
+									s.openNewSession(locale, proj.ID, origWT.ID)
+									return
+								case sidebar.WorktreeActionOpenWorkspace:
+									s.showArchived = false
+									s.leaveProjectsManager()
+									s.closeNewSession()
+								}
 								if removed, sessIDs := d.handleWorktreeAction(c, locale, proj.ID, origWT.ID, action); removed {
 									s.retireB1Worktree(origWT.ID, sessIDs)
+									s.syncRemovedWorktree(proj.ID, origWT.ID)
 								}
 							},
 						}
@@ -332,6 +348,11 @@ func (s *State) renderNavSidebar(c *ui.Context, locale string, bg ui.Color, redu
 							Unread:      sess.Status.Unread,
 							ContextOnly: true,
 							OnAction: func(_ string, action sidebar.SessionMenuActionID) {
+								if action == sidebar.SessionActionOpen {
+									s.showArchived = false
+									s.leaveProjectsManager()
+									s.closeNewSession()
+								}
 								if d.handleSessionAction(locale, proj.ID, wtID, sess, action) {
 									s.retireB1Session(sess.ID)
 								}
@@ -361,6 +382,8 @@ func (s *State) renderSidebarArchivedRow(c *ui.Context, locale string) {
 				OnClick: func() {
 					s.showArchived = !s.showArchived
 					if s.showArchived {
+						s.leaveProjectsManager()
+						s.closeNewSession()
 						s.dismissB1Transient()
 					}
 				},

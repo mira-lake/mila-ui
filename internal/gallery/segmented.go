@@ -10,11 +10,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var segmentedIDs = []string{"segmented-basic", "segmented-icons", "segmented-icon-only", "segmented-block", "segmented-sizes", "segmented-round", "segmented-vertical"}
+var segmentedIDs = []string{"segmented-basic", "segmented-icons", "segmented-icon-only", "segmented-block", "segmented-sizes", "segmented-round", "segmented-vertical", "segmented-menu"}
 
 func segmentedIndex(id string) int            { return slices.Index(segmentedIDs, id) }
 func segmentedCopy(locale, key string) string { return galleryText(locale, "segmented"+key) }
@@ -22,14 +23,17 @@ func segmentedCopy(locale, key string) string { return galleryText(locale, "segm
 type segmentedCodeKey struct {
 	Index                                        int
 	Locale                                       string
+	MenuKind                                     string
 	Disabled, BlockLast, Reversed, Reduced, Long bool
 }
 type segmentedDemo struct {
 	Selected                                     string
+	MenuKind                                     string
+	MenuOpen                                     bool
 	Disabled, BlockLast, Reversed, Reduced, Long bool
 	code                                         exampleCodeCache[segmentedCodeKey]
 }
-type segmentedFamily struct{ Forms, Modules, Previews [7]segmentedDemo }
+type segmentedFamily struct{ Forms, Modules, Previews [8]segmentedDemo }
 
 func newSegmentedFamily() segmentedFamily {
 	var f segmentedFamily
@@ -37,14 +41,55 @@ func newSegmentedFamily() segmentedFamily {
 		selected := "week"
 		if i == 1 || i == 2 || i == 6 {
 			selected = "list"
+		} else if i == 7 {
+			selected = "chat"
 		}
 		f.Forms[i].Selected = selected
 		f.Modules[i].Selected = selected
 		f.Previews[i].Selected = selected
+		if i == 7 {
+			f.Forms[i].MenuKind = "agent"
+			f.Modules[i].MenuKind = "agent"
+			f.Previews[i].MenuKind = "agent"
+		}
 	}
 	return f
 }
+func segmentedMenuLabel(kind, locale string) string {
+	switch kind {
+	case "shell":
+		return segmentedCopy(locale, "MenuShell")
+	case "container":
+		return segmentedCopy(locale, "MenuContainer")
+	default:
+		return segmentedCopy(locale, "MenuAgent")
+	}
+}
+
 func segmentedOptions(index int, d *segmentedDemo, locale string) []segmented.SegmentOption {
+	if index == 7 {
+		if d.MenuKind == "" {
+			d.MenuKind = "agent"
+		}
+		opts := []segmented.SegmentOption{
+			{ID: "chat", Label: segmentedCopy(locale, "MenuChat")},
+			{
+				ID:        "terminal",
+				Label:     segmentedMenuLabel(d.MenuKind, locale),
+				Width:     112,
+				Disabled:  d.BlockLast,
+				MenuOpen:  &d.MenuOpen,
+				MenuLabel: segmentedCopy(locale, "MenuTrigger"),
+			},
+		}
+		if d.Long {
+			opts[1].Label = segmentedCopy(locale, "MenuContainer")
+		}
+		if d.Reversed {
+			slices.Reverse(opts)
+		}
+		return opts
+	}
 	opts := []segmented.SegmentOption{
 		{ID: "day", Label: segmentedCopy(locale, "Day")},
 		{ID: "week", Label: segmentedCopy(locale, "Week")},
@@ -70,12 +115,50 @@ func segmentedSettings(index int, d *segmentedDemo, locale string) segmented.Opt
 	label := segmentedCopy(locale, "Range")
 	if index == 1 || index == 2 || index == 6 {
 		label = segmentedCopy(locale, "Group")
+	} else if index == 7 {
+		label = segmentedCopy(locale, "MenuGroup")
 	}
 	return segmented.Options{Label: label, Block: index == 3, IconOnly: index == 2, Round: index == 5, Vertical: index == 6, Disabled: d.Disabled, ReduceMotion: d.Reduced}
 }
 func renderSegmented(c *ui.Context, index int, d *segmentedDemo) {
-	options := segmentedOptions(index, d, c.Locale())
-	o := segmentedSettings(index, d, c.Locale())
+	locale := c.Locale()
+	options := segmentedOptions(index, d, locale)
+	if index == 7 {
+		menuTitle := segmentedCopy(locale, "MenuTrigger")
+		for i := range options {
+			if options[i].ID != "terminal" {
+				continue
+			}
+			options[i].RenderMenu = func(parts ui.MenuParts) {
+				parts.Popup(func(panel ui.Element) {
+					tok := theme.TokensOf(c)
+					panel.AttachTo(parts.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
+					menu.StyleMenuPanel(c, panel).Column().Gap(2).MinWidth(180).Label(menuTitle)
+					for _, kind := range []string{"agent", "shell", "container"} {
+						choiceKind := kind
+						choiceLabel := segmentedMenuLabel(choiceKind, locale)
+						c.Key("seg-menu-" + choiceKind)
+						row := parts.RadioItem(d.MenuKind == choiceKind)
+						menu.StyleMenuItem(c, row).Label(choiceLabel).Gap(theme.SpaceTight).MinHeight(32).
+							AlignItems(ui.Center).OnClick(func() {
+							d.Selected = "terminal"
+							d.MenuKind = choiceKind
+							d.MenuOpen = false
+						}).Children(func() {
+							ui.Text(c, choiceLabel).Grow(1).MinWidth(0).FontSize(tok.Typography.Label).
+								SingleLine().Ellipsis("…").AccessHidden(true)
+							ui.Box(c).Size(theme.IconSmall, theme.IconSmall).Shrink(0).Center().AccessHidden(true).Children(func() {
+								if d.MenuKind == choiceKind {
+									ui.Icon(c, icons.Check()).Size(theme.IconSmall, theme.IconSmall).TextColor(tok.Selection.Mark)
+								}
+							})
+						})
+					}
+				})
+			}
+		}
+	}
+	o := segmentedSettings(index, d, locale)
 	container := ui.Column(c).MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Center)
 	if o.Block {
 		container.FillWidth()
@@ -95,9 +178,35 @@ func renderSegmented(c *ui.Context, index int, d *segmentedDemo) {
 		}
 	})
 }
+func segmentedPageIndex(index int) int {
+	if index == 7 {
+		return 830
+	}
+	return 257 + index
+}
+
 func segmentedCode(index int, d *segmentedDemo, locale string) string {
-	key := segmentedCodeKey{index, locale, d.Disabled, d.BlockLast, d.Reversed, d.Reduced, d.Long}
+	key := segmentedCodeKey{index, locale, d.MenuKind, d.Disabled, d.BlockLast, d.Reversed, d.Reduced, d.Long}
 	return d.code.get(key, func() string {
+		if index == 7 {
+			opts := segmentedOptions(index, d, locale)
+			var b strings.Builder
+			b.WriteString("// Retain model.Selected, model.MenuKind, and model.MenuOpen on the host.\noptions := []segmented.SegmentOption{\n")
+			for _, option := range opts {
+				if option.ID == "terminal" {
+					agentLabel := segmentedMenuLabel("agent", locale)
+					shellLabel := segmentedMenuLabel("shell", locale)
+					fmt.Fprintf(&b, "    {\n        ID: %q, Label: %q, Width: 112, Disabled: %t,\n        MenuOpen: &model.MenuOpen, MenuLabel: %q,\n        RenderMenu: func(parts ui.MenuParts) {\n            parts.Popup(func(panel ui.Element) {\n                panel.AttachTo(parts.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)\n                menu.StyleMenuPanel(c, panel).Column().Gap(2).MinWidth(180)\n                for _, item := range []struct{ id, label string }{{%q, %q}, {%q, %q}} {\n                    c.Key(item.id)\n                    row := parts.RadioItem(model.MenuKind == item.id)\n                    menu.StyleMenuItem(c, row).Label(item.label).OnClick(func() {\n                        model.Selected = %q\n                        model.MenuKind = item.id\n                        model.MenuOpen = false\n                    }).Children(func() { ui.Text(c, item.label).AccessHidden(true) })\n                }\n            })\n        },\n    },\n",
+						option.ID, option.Label, option.Disabled, option.MenuLabel,
+						"agent", agentLabel, "shell", shellLabel, option.ID)
+					continue
+				}
+				fmt.Fprintf(&b, "    {ID: %q, Label: %q, Disabled: %t},\n", option.ID, option.Label, option.Disabled)
+			}
+			fmt.Fprintf(&b, "}\nc.Key(\"choice\")\nsegmented.Segmented(c, &model.Selected, options, segmented.Options{\n    Label: %q,\n    Disabled: %t, ReduceMotion: %t,\n})",
+				segmentedCopy(locale, "MenuGroup"), d.Disabled, d.Reduced)
+			return b.String()
+		}
 		var b strings.Builder
 		b.WriteString("// Retain model.Selected on the window model; initialize it outside View.\noptions := []segmented.SegmentOption{\n")
 		for _, option := range segmentedOptions(index, d, locale) {
@@ -168,7 +277,8 @@ func (s *State) segmentedSections(index int) documentDetail {
 }
 func segmentedCatalogEntry(index int) CatalogEntry {
 	name := segmentedCopy("zh-Hans", fmt.Sprintf("Title%d", index))
-	return CatalogEntry{Index: 257 + index, ID: segmentedIDs[index], Name: name, ShortName: name, Purpose: segmentedCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "分段选择器", Category: "输入与选择", Topic: "segmented", Guide: "segmented", sourceFile: "segmented.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	purposeKey := fmt.Sprintf("segmentedPurpose%d", index)
+	return CatalogEntry{Index: segmentedPageIndex(index), ID: segmentedIDs[index], Name: name, ShortName: name, Purpose: galleryText("zh-Hans", purposeKey), PurposeKey: purposeKey, NavigationGroup: "基础控件", NavigationModule: "分段选择器", Category: "输入与选择", Topic: "segmented", Guide: "segmented", sourceFile: "segmented.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.segmentedSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			s.renderDocumentDetail(c, s.segmentedSections(index), d.ContentWidth)

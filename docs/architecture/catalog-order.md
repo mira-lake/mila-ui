@@ -1,6 +1,6 @@
 # Gallery display order
 
-The inventory lists all 544 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
+The inventory lists all 546 active forms in display order across three sidebar partitions and twelve functional groups. Sidebar positions count across the full module and persist while filtering. For route formats, see [Gallery navigation](gallery.md#deep-link-routes).
 
 ## Ordered inventory
 
@@ -33,7 +33,7 @@ The inventory lists all 544 active forms in display order across three sidebar p
 
 ### 输入与编辑
 
-- **输入框**: `Input-01`, `Input-02`, `Input-03`, `Input-04`, `Input-05`, `Input-06`, `Input-07`, `Input-08`, `Input-09`, `Input-10`, `TagInput-01`, `TagInput-02`, `EditableText-01`, `EditableText-02`, `EnvEditor-01`.
+- **输入框**: `Input-01`, `Input-02`, `Input-03`, `Input-04`, `Input-05`, `Input-06`, `Input-07`, `Input-08`, `Input-09`, `Input-10`, `Input-11`, `TagInput-01`, `TagInput-02`, `EditableText-01`, `EditableText-02`, `EnvEditor-01`.
 - **多行输入框**: `TextArea-01`, `TextArea-02`.
 - **组合输入框**: `InputGroup-01`, `InputGroup-02`, `InputGroup-03`, `InputGroup-04`.
 - **验证码输入**: `CodeInput-01`.
@@ -48,7 +48,7 @@ The inventory lists all 544 active forms in display order across three sidebar p
 - **多选卡片**: `CheckboxCards-01`, `CheckboxCards-02`, `CheckboxCards-03`.
 - **单选卡片**: `RadioCards-01`, `RadioCards-02`, `RadioCards-03`, `RadioCards-04`, `RadioCards-05`, `RadioCards-06`.
 - **开关**: `Switch-01`, `Switch-02`, `Switch-03`, `Switch-04`, `Switch-05`, `Switch-06`, `Switch-07`.
-- **分段选择器**: `Segmented-01`, `Segmented-02`, `Segmented-03`, `Segmented-04`, `Segmented-05`, `Segmented-06`, `Segmented-07`.
+- **分段选择器**: `Segmented-01`, `Segmented-02`, `Segmented-03`, `Segmented-04`, `Segmented-05`, `Segmented-06`, `Segmented-07`, `Segmented-08`.
 - **切换按钮组**: `ToggleGroup-01`, `ToggleGroup-02`, `ToggleGroup-03`.
 - **选择器**: `Select-01`, `Select-02`, `Select-03`, `Select-04`, `Select-05`, `Select-06`, `Select-07`, `Select-08`, `Select-09`, `Select-10`, `Select-11`, `Select-12`, `Select-13`.
 - **滑块**: `Slider-01`, `Slider-02`, `Slider-03`, `Slider-04`, `Slider-05`, `Slider-06`, `Slider-07`, `Slider-08`.

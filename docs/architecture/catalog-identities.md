@@ -2,7 +2,7 @@
 
 The [catalog](../../internal/gallery/catalog_entries.go) registers a stable code, name, slug and native page index for each form. Open `#components/<code>` in the Gallery or pass the index to `cmd/gallery -page`. Filtering and localization leave the identity unchanged. See [navigation](gallery.md#deep-link-routes) and the [display order](catalog-order.md).
 
-All 544 active component forms use named families.
+All 546 active component forms use named families.
 
 ## Current identity index
 
@@ -547,3 +547,5 @@ All 544 active component forms use named families.
 | `MarkdownEditor-02` | Frameless Embedded Editor | `markdown-editor-frameless` | 827 | [Usage](../components/markdown-editor.md) |
 | `ThreadInfo-05` | Files Panel | `thread-info-files` | 828 | [Usage](../components/thread-info.md) |
 | `ThreadInfo-06` | Collaboration Panel | `thread-info-collaboration` | 829 | [Usage](../components/thread-info.md) |
+| `Segmented-08` | Integrated Menu Segmented | `segmented-menu` | 830 | [Usage](../components/segmented.md) |
+| `Input-11` | Auto Value Input | `input-autovalue` | 831 | [Usage](../components/input.md) |

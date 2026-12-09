@@ -106,6 +106,7 @@ type State struct {
 	SlideConfirms            slideConfirmFamily
 	InputFamily              inputFamilyDemo
 	FloatInputs              floatInputFamily
+	AutoValueInputs          autoValueInputFamily
 	Skeletons                skeletonFamily
 	StatusIndicator          statusIndicatorDemo
 	StatusBars               statusBarFamily
@@ -232,6 +233,7 @@ func New() *State {
 		Tags:            newTagFamily(),
 		SlideConfirms:   newSlideConfirmFamily(),
 		FloatInputs:     newFloatInputFamily(),
+		AutoValueInputs: newAutoValueInputFamily(),
 		CheckboxCards:   newCheckboxCardFamily(),
 		RadioCards:      newRadioCardFamily(),
 		Badges:          newBadgeFamily(),

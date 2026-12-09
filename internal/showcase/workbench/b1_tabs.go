@@ -10,7 +10,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/tabs"
@@ -74,6 +73,8 @@ type b1Tab struct {
 	artifactID     string
 
 	// Per-tab retained component states (cleaned up on close and workbench Close).
+	cliViewport  bool
+	cli          cliSessionState
 	sessionView  sessionViewState
 	fileView     threadpanel.FileViewState
 	diffView     threadpanel.DiffViewState
@@ -702,6 +703,8 @@ func (s *State) openCollabMemberInB1Tab(locale, memberID string) {
 	}
 	s.c1.init()
 	s.showArchived = false
+	s.leaveProjectsManager()
+	s.closeNewSession()
 	projected, ctx, _ := s.syncB1View(locale)
 
 	// In Worktree union view, activating a live sibling session selects its anchor tab
@@ -759,6 +762,8 @@ func (s *State) openFileInB1Tab(locale, filePath string) {
 	}
 	s.c1.init()
 	s.showArchived = false
+	s.leaveProjectsManager()
+	s.closeNewSession()
 	bk, ctx, _ := s.resolveOwnerBucket(locale)
 	if bk == nil {
 		return
@@ -787,6 +792,8 @@ func (s *State) openDiffInB1Tab(locale, filePath string) {
 	}
 	s.c1.init()
 	s.showArchived = false
+	s.leaveProjectsManager()
+	s.closeNewSession()
 	bk, ctx, _ := s.resolveOwnerBucket(locale)
 	if bk == nil {
 		return
@@ -833,6 +840,8 @@ func (s *State) openArtifactInB1Tab(locale, artifactID, filePath string) {
 	}
 	s.c1.init()
 	s.showArchived = false
+	s.leaveProjectsManager()
+	s.closeNewSession()
 	bk, ctx, _ := s.resolveOwnerBucket(locale)
 	if bk == nil {
 		return
@@ -1175,6 +1184,60 @@ func wbShortcutHint(macHint, otherHint string) string {
 
 func (s *State) renderB1Workspace(c *ui.Context, locale string, canvasBg ui.Color, reduced bool) {
 	s.c1.init()
+	if s.showProjects {
+		var trailingFn func(*ui.Context)
+		if s.layoutPrefs.ToolClosed {
+			trailingFn = func(c *ui.Context) {
+				s.renderExpandToolButton(c, locale, reduced)
+			}
+		}
+		c.Key("wb-projects-manager")
+		renderProjectsManagerView(c, &s.projectMgr, &s.projectRecords, s.nodes, locale, reduced, projectManagerActions{
+			ExternalDialog: true,
+			Trailing:       trailingFn,
+			OnClose: func() {
+				s.leaveProjectsManager()
+			},
+			OnSaved: func(rec projectRecord) {
+				s.syncSavedProject(locale, rec)
+			},
+			OnToggleHidden: func(_ string, _ bool) {
+				s.syncHiddenProjects()
+			},
+			OnRemoved: func(projectID string) {
+				s.syncRemovedProject(projectID)
+			},
+		})
+		return
+	}
+	if s.showArchived {
+		c.Key("wb-workspace-archived")
+		sidebar.ArchivedSessionsView(c, &s.archivedView, s.nav.archivedEntries(), sidebar.ArchivedSessionsOptions{
+			ReduceMotion: reduced,
+			OnRestore: func(ids []string) {
+				s.restoreArchivedSessions(locale, ids)
+			},
+			OnDelete: func(ids []string) {
+				s.nav.deleteArchivedSessions(ids)
+				for _, id := range ids {
+					s.retireB1Session(id)
+				}
+			},
+			OnClose: func() {
+				s.showArchived = false
+			},
+		}).Fill().MinWidth(0).MinHeight(0)
+		return
+	}
+	if s.newSession.open {
+		s.renderNewSessionView(c, locale, canvasBg, reduced)
+		return
+	}
+	s.renderB1WorkspaceTabs(c, locale, canvasBg, reduced)
+}
+
+func (s *State) renderB1WorkspaceTabs(c *ui.Context, locale string, canvasBg ui.Color, reduced bool) {
+	s.c1.init()
 	projected, ctx, activeID := s.syncB1View(locale)
 
 	// Close any transient session popovers or lightbox left open across tab/view switches.
@@ -1187,17 +1250,15 @@ func (s *State) renderB1Workspace(c *ui.Context, locale string, canvasBg ui.Colo
 	}
 
 	var trailingFn func(*ui.Context)
-	if s.layoutPrefs.ToolClosed {
+	activeTab, _ := findProjectedTab(projected, activeID)
+	showEnvRestore := s.hideSessionEnvFooter && !s.showArchived &&
+		activeTab != nil && activeTab.kind == b1TabSession && !activeTab.cliViewport
+	if showEnvRestore || s.layoutPrefs.ToolClosed {
 		trailingFn = func(c *ui.Context) {
-			openLabel := wbText(locale, "展开右侧面板", "Expand tool panel")
-			c.Key("wb-open-tool")
-			button.IconButton(c, openLabel, icons.PanelRight(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				ReduceMotion: reduced,
-			}).Tooltip(openLabel).OnClick(func() {
-				s.setToolClosed(false)
-			})
+			if showEnvRestore {
+				s.renderRestoreEnvFooterButton(c, locale, reduced)
+			}
+			s.renderExpandToolButton(c, locale, reduced)
 		}
 	}
 
@@ -1209,11 +1270,15 @@ func (s *State) renderB1Workspace(c *ui.Context, locale string, canvasBg ui.Colo
 	items := make([]tabs.TabItem, len(projected))
 	for i, tab := range projected {
 		captured := tab
+		tabIcon := b1KindIcon(captured.kind, captured.filePath)
+		if captured.cliViewport {
+			tabIcon = icons.Terminal()
+		}
 		items[i] = tabs.TabItem{
 			ID:       captured.id,
 			Label:    captured.label,
 			Subtitle: b1ItemSubtitle(captured.kind, captured.sessionID != "", captured.label, titleBySess[captured.ownerSessionID], captured.filePath, ctx.isWorktree),
-			Icon:     b1KindIcon(captured.kind, captured.filePath),
+			Icon:     tabIcon,
 			Closable: captured.closable,
 			Content: func(c *ui.Context) {
 				s.renderB1TabContent(c, locale, ctx, captured, reduced)
@@ -1277,26 +1342,6 @@ func (s *State) renderB1Workspace(c *ui.Context, locale string, canvasBg ui.Colo
 }
 
 func (s *State) renderB1TabContent(c *ui.Context, locale string, ctx b1ViewContext, tab *b1Tab, reduced bool) {
-	if s.showArchived {
-		c.Key("wb-workspace-archived")
-		sidebar.ArchivedSessionsView(c, &s.archivedView, s.nav.archivedEntries(), sidebar.ArchivedSessionsOptions{
-			ReduceMotion: reduced,
-			OnRestore: func(ids []string) {
-				s.nav.restoreArchivedSessions(ids)
-			},
-			OnDelete: func(ids []string) {
-				s.nav.deleteArchivedSessions(ids)
-				for _, id := range ids {
-					s.retireB1Session(id)
-				}
-			},
-			OnClose: func() {
-				s.showArchived = false
-			},
-		}).Fill().Grow(1).MinHeight(0)
-		return
-	}
-
 	switch tab.kind {
 	case b1TabFile:
 		s.renderB1FileTab(c, locale, tab, reduced)
@@ -1310,14 +1355,32 @@ func (s *State) renderB1TabContent(c *ui.Context, locale string, ctx b1ViewConte
 }
 
 func (s *State) renderB1SessionTab(c *ui.Context, locale string, ctx b1ViewContext, tab *b1Tab, reduced bool) {
+	if tab.cliViewport {
+		renderCLISessionViewport(c, &tab.cli, locale, reduced)
+		return
+	}
 	s.c1.init()
 	workspaceFiles := s.c1.filePaths()
 
 	var wtPath string
 	hasWorktree := ctx.worktreeID != ""
+	isPrimaryWorktree := false
 	if hasWorktree {
 		if m := s.nav.worktreeMeta[ctx.worktreeID]; m != nil {
 			wtPath = m.path
+		}
+		if wt := s.nav.findWorktreeByID(ctx.worktreeID); wt != nil {
+			isPrimaryWorktree = wt.Primary
+		}
+	}
+	envNode := ctx.node
+	if envNode == "" && ctx.projectID != "" {
+		if proj, ok := findProjectRecord(s.projectRecords, ctx.projectID); ok {
+			if primary, ok := proj.primaryBinding(); ok && primary.NodeID != "" {
+				envNode = primary.NodeID
+			} else if proj.PinnedNodeID != "" {
+				envNode = proj.PinnedNodeID
+			}
 		}
 	}
 	hasActiveWorkers := false
@@ -1331,7 +1394,7 @@ func (s *State) renderB1SessionTab(c *ui.Context, locale string, ctx b1ViewConte
 	b2Data := defaultSessionB2Data(locale, b2ContextMeta{
 		projectLabel:     ctx.projectLabel,
 		branch:           ctx.branch,
-		node:             ctx.node,
+		node:             envNode,
 		directory:        wtPath,
 		hasWorktree:      hasWorktree,
 		hasActiveWorkers: hasActiveWorkers,
@@ -1347,6 +1410,17 @@ func (s *State) renderB1SessionTab(c *ui.Context, locale string, ctx b1ViewConte
 		WorkspaceFiles: workspaceFiles,
 		B2Prefs:        &s.b2Prefs,
 		B2Data:         b2Data,
+		EnvFooter: &sessionEnvFooterData{
+			Visible:           !s.hideSessionEnvFooter,
+			Node:              envNode,
+			ProjectLabel:      ctx.projectLabel,
+			Branch:            ctx.branch,
+			IsPrimaryWorktree: isPrimaryWorktree,
+			HasWorktree:       hasWorktree,
+			OnHide: func() {
+				s.hideSessionEnvFooter = true
+			},
+		},
 		OnOpenChanges: func(path string) {
 			s.openChangeInC1Changes(path)
 		},

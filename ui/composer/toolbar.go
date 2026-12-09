@@ -330,6 +330,7 @@ func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, dr
 		return
 	}
 
+	canSubmitEmpty := o.AllowEmptySubmit && status != StatusStreaming
 	sendStatus := button.SendIdle
 	var labels button.SendButtonLabels
 	switch {
@@ -346,13 +347,13 @@ func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, dr
 		}
 	}
 	var onSend, onStop func()
-	if sendStatus == button.SendIdle && !preparing && !o.Disabled && !o.ReadOnly && !draftEmpty && status != StatusSubmitting && o.OnSubmit != nil {
+	if sendStatus == button.SendIdle && !preparing && !o.Disabled && !o.ReadOnly && (!draftEmpty || canSubmitEmpty) && status != StatusSubmitting && o.OnSubmit != nil {
 		onSend = submit
 	}
 	if sendStatus == button.SendStreaming && !o.Disabled && o.OnStop != nil {
 		onStop = o.OnStop
 	}
-	empty := draftEmpty && !preparing
+	empty := draftEmpty && !canSubmitEmpty && !preparing
 	// The wrapper always exists so the button keeps one identity while the
 	// queued-send cue comes and goes with the draft.
 	var btn ui.Element

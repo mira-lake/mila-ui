@@ -36,8 +36,23 @@
   "@actionSample": {
     "description": "Copy and expanding button examples; retain public API identifiers."
   },
+  "@backdropDismiss": {
+    "description": "Button label triggering the honeycomb exit animation on Backdrop-01."
+  },
   "@backdropEdgeFade": {
     "description": "Checkbox label toggling soft perimeter edge falloff."
+  },
+  "@backdropExitLabel": {
+    "description": "Segmented control label selecting the honeycomb exit choreography."
+  },
+  "@backdropExitRipple": {
+    "description": "Ripple honeycomb exit preset label."
+  },
+  "@backdropExitSweep": {
+    "description": "Top-to-bottom sweep honeycomb exit preset label."
+  },
+  "@backdropExitZoomFade": {
+    "description": "Zoom-fade honeycomb exit preset label."
   },
   "@backdropGapLabel": {
     "description": "Segmented control label for hexagon grid gap."
@@ -53,6 +68,9 @@
   },
   "@backdropReduceMotion": {
     "description": "Checkbox label toggling reduced motion on Backdrop-01."
+  },
+  "@backdropRestore": {
+    "description": "Button label restoring the dismissed honeycomb backdrop on Backdrop-01."
   },
   "@backdropSizeCompact": {
     "description": "Compact hexagon cell size preset (48 DIP)."
@@ -3821,12 +3839,28 @@
   "areaTitle4": "百分比堆叠",
   "areaUsage": "面积预览",
   "areaZero": "全部为零",
+  "autoValueInputBadge": "随机",
+  "autoValueInputFeedbackAuto": "当前为自动模式（绑定值为空，提交时使用：{value}）；点击即可原地切换为前缀编辑。",
+  "autoValueInputFeedbackCustom": "当前自定义值：{value}（点击右侧重置按钮可回到自动模式）",
+  "autoValueInputFieldLabel": "分支名",
+  "autoValueInputName": "自动值点击编辑输入",
+  "autoValueInputOptMonospace": "等宽字体",
+  "autoValueInputPurpose": "空值静置展示自动生成值与轻量角标，点击原地切换为预填前缀且不选中的原生输入框，未改动失焦自动回退。",
+  "autoValueInputReroll": "换一个随机值",
+  "autoValueInputResetLabel": "恢复随机分支名",
+  "autoValueInputUsageTitle": "自动值与点击编辑",
+  "backdropDismiss": "退场演示",
   "backdropEdgeFade": "四周渐隐",
+  "backdropExitLabel": "退场动效",
+  "backdropExitRipple": "涟漪",
+  "backdropExitSweep": "下扫",
+  "backdropExitZoomFade": "缩放淡出",
   "backdropGapLabel": "网格间距",
   "backdropGapStandard": "标准",
   "backdropGapTight": "紧",
   "backdropGapWide": "宽",
   "backdropReduceMotion": "减少动效",
+  "backdropRestore": "恢复底纹",
   "backdropSizeCompact": "紧凑",
   "backdropSizeLabel": "六边形尺寸",
   "backdropSizeSpacious": "舒展",
@@ -9277,6 +9311,12 @@
   "segmentedList": "列表",
   "segmentedLong": "需要完整显示的较长选项名称",
   "segmentedLongSetting": "较长标签",
+  "segmentedMenuAgent": "Agent CLI",
+  "segmentedMenuChat": "对话",
+  "segmentedMenuContainer": "容器交互终端环境",
+  "segmentedMenuGroup": "启动方式",
+  "segmentedMenuShell": "纯终端 Shell",
+  "segmentedMenuTrigger": "终端模式菜单",
   "segmentedMonth": "月",
   "segmentedPurpose0": "在日、周、月等短范围互斥选项间快速切换。",
   "segmentedPurpose1": "图标配文字切换列表、网格与分栏视图。",
@@ -9285,6 +9325,7 @@
   "segmentedPurpose4": "紧凑、标准与宽松三档密度共享同一当前值。",
   "segmentedPurpose5": "胶囊圆角轨道与滑动选中块，适合轻量工具栏。",
   "segmentedPurpose6": "竖向排列少量视图选项，适合窄面板，上下键切换。",
+  "segmentedPurpose7": "分段内嵌无分割线菜单箭头，固定槽位宽度切换子模式不抖动，过长名称省略并提示完整文字。",
   "segmentedRange": "时间范围",
   "segmentedReduced": "减少动效",
   "segmentedReverse": "反转选项顺序",
@@ -9295,6 +9336,7 @@
   "segmentedTitle4": "尺寸对照",
   "segmentedTitle5": "胶囊分段",
   "segmentedTitle6": "纵向分段",
+  "segmentedTitle7": "内嵌菜单分段",
   "segmentedUsage": "用法",
   "segmentedWeek": "周",
   "selectDisabled": "禁用当前示例",

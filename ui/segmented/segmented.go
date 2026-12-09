@@ -9,21 +9,47 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
-	segmentedTrackGap   float32 = 2
-	segmentedFontWeight int     = 500
+	segmentedTrackGap       float32 = 2
+	segmentedFontWeight     int     = 500
+	segmentedMenuContentGap float32 = 2
 )
 
 // SegmentOption is one exclusive choice. IDs must be nonempty and unique;
 // Label is required, including for icon-only choices.
+//
+// Width pins this segment's horizontal width in DIPs when positive on a
+// non-Block horizontal track. Overlong labels clip to a single line with an
+// ellipsis and expose the full label as a tooltip so dynamic label updates
+// never resize or shift neighboring segments.
+//
+// MenuOpen, paired with RenderMenu, embeds a borderless integrated dropdown
+// chevron inside the segment without a divider line. Clicking an unselected
+// segment body selects ID directly; clicking the chevron or an already-selected
+// segment body toggles *MenuOpen and runs RenderMenu to populate the native
+// popup menu.
 type SegmentOption struct {
 	ID, Label, Description string
 	Icon                   *ui.SVG
 	Disabled               bool
+	Width                  float32
+	MenuOpen               *bool
+	MenuLabel              string
+	RenderMenu             func(parts ui.MenuParts)
+}
+
+func (opt SegmentOption) hasMenu() bool {
+	return opt.MenuOpen != nil && opt.RenderMenu != nil
+}
+
+type segmentedMenuSlotState struct {
+	prevMenuOpen          bool
+	suppressNextRadioOpen bool
 }
 
 // Options configures a short, finite single-choice control.
@@ -87,10 +113,12 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 	padding, fontSize := segmentedItemMetrics(tok, o.Size)
 	style := segmentedMeasureStyle{
 		font:     ui.Font{Family: t.Font, Size: fontSize, Weight: segmentedFontWeight, Lang: c.Locale()},
+		size:     o.Size,
 		padding:  padding,
 		iconSize: o.Size.IconSize(),
 		iconOnly: o.IconOnly,
 		vertical: o.Vertical,
+		block:    o.Block,
 	}
 	availW := float32(0)
 	if gw := group.LayoutBounds().W; gw > 0 {
@@ -126,9 +154,14 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		choices.Children(func() {
 			for i, option := range options {
 				c.Key(option.ID)
-				item := segmentedItemGeometry(choiceinput.Radio(c, selected, T(option.ID), groupDisabled || option.Disabled), o, style, innerRadius, minWidths[i]).
+				if option.hasMenu() {
+					renderSegmentedMenuOption(c, selected, option, o, style, tok, innerRadius, minWidths[i], groupDisabled, black)
+					continue
+				}
+				pinnedW := segmentedPinnedWidth(option, o)
+				item := segmentedItemGeometry(choiceinput.Radio(c, selected, T(option.ID), groupDisabled || option.Disabled), o, style, innerRadius, minWidths[i], pinnedW).
 					Label(option.Label).Description(option.Description).Disabled(groupDisabled || option.Disabled)
-				if o.IconOnly {
+				if o.IconOnly || pinnedW > 0 {
 					item.Tooltip(option.Label)
 				}
 				tok.ConfigureFocusRing(item, false).FocusRingOffset(-3)
@@ -152,7 +185,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 				if o.OnChange != nil {
 					item.OnChange(func() { o.OnChange(string(*selected)) })
 				}
-				item.Children(func() { segmentedContent(c, option, o, style) })
+				item.Children(func() { segmentedContent(c, option, o, style, pinnedW > 0) })
 			}
 		})
 		// A noninteractive underlay gives the native matched face its target box.
@@ -163,17 +196,154 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		track.Children(func() {
 			for i, option := range options {
 				c.Key(option.ID)
-				slot := segmentedItemGeometry(ui.Box(c), o, style, innerRadius, minWidths[i]).Disabled(groupDisabled || option.Disabled)
+				pinnedW := segmentedPinnedWidth(option, o)
+				if option.hasMenu() {
+					padY := segmentedItemPadY(o.Size)
+					leadPad := segmentedMenuLeadPad(o, style, padY)
+					slot := segmentedSlotGeometry(ui.Row(c), o, style, innerRadius, minWidths[i], pinnedW).
+						AlignItems(ui.Stretch).Gap(0).Disabled(groupDisabled || option.Disabled)
+					slot.Children(func() {
+						if string(*selected) == option.ID {
+							segmentedThumb(c, owner, innerRadius, still, tok)
+						}
+						styleSegmentedMenuBody(ui.Row(c), o, padY, leadPad).Opacity(0).Children(func() {
+							segmentedContent(c, option, o, style, pinnedW > 0)
+						})
+						styleSegmentedMenuTrigger(ui.Box(c), o, style).Opacity(0)
+					})
+					continue
+				}
+				slot := segmentedItemGeometry(ui.Box(c), o, style, innerRadius, minWidths[i], pinnedW).Disabled(groupDisabled || option.Disabled)
 				slot.Children(func() {
 					if string(*selected) == option.ID {
 						segmentedThumb(c, owner, innerRadius, still, tok)
 					}
-					segmentedContent(c, option, o, style).Opacity(0)
+					segmentedContent(c, option, o, style, pinnedW > 0).Opacity(0)
 				})
 			}
 		})
 	})
 	return group
+}
+
+func renderSegmentedMenuOption[T ~string](
+	c *ui.Context,
+	selected *T,
+	option SegmentOption,
+	o Options,
+	style segmentedMeasureStyle,
+	tok theme.Tokens,
+	innerRadius, minWidth float32,
+	groupDisabled, black bool,
+) {
+	optDisabled := groupDisabled || option.Disabled
+	pinnedW := segmentedPinnedWidth(option, o)
+	padY := segmentedItemPadY(o.Size)
+	leadPad := segmentedMenuLeadPad(o, style, padY)
+	slot := segmentedSlotGeometry(ui.Row(c), o, style, innerRadius, minWidth, pinnedW).
+		AlignItems(ui.Stretch).Gap(0).Disabled(optDisabled).DimDisabled(false)
+	slotState := ui.Local(slot, "mila-seg-menu", func() segmentedMenuSlotState { return segmentedMenuSlotState{} })
+	wasSelected := string(*selected) == option.ID
+	wasMenuOpen := slotState.prevMenuOpen
+	if (optDisabled || c.WindowHidden()) && *option.MenuOpen {
+		*option.MenuOpen = false
+	}
+
+	var radio ui.Element
+	var parts ui.MenuParts
+	slot.Children(func() {
+		c.Key("choice")
+		radio = styleSegmentedMenuBody(choiceinput.Radio(c, selected, T(option.ID), optDisabled), o, padY, leadPad).
+			Radius(innerRadius).
+			Font(style.font.Family).FontSize(style.font.Size).FontWeight(style.font.Weight).
+			Label(option.Label).Description(option.Description).
+			Disabled(optDisabled).DimDisabled(false)
+		if o.IconOnly || pinnedW > 0 {
+			radio.Tooltip(option.Label)
+		}
+		tok.ConfigureFocusRing(radio, false).FocusRingOffset(-3)
+		if !optDisabled {
+			radio.Cursor(ui.CursorPointer)
+		}
+		if o.OnChange != nil {
+			radio.OnChange(func() { o.OnChange(string(*selected)) })
+		}
+		if !optDisabled && !c.WindowHidden() {
+			if wasMenuOpen && radio.Pressed() {
+				slotState.suppressNextRadioOpen = true
+			}
+			radio.OnClick(func() {
+				if slotState.suppressNextRadioOpen {
+					slotState.suppressNextRadioOpen = false
+					return
+				}
+				if wasSelected && !wasMenuOpen && !radio.Changed() {
+					*option.MenuOpen = true
+				}
+			})
+			if !radio.Pressed() && !radio.Clicked() {
+				slotState.suppressNextRadioOpen = false
+			}
+		} else {
+			slotState.suppressNextRadioOpen = false
+		}
+		radio.Children(func() { segmentedContent(c, option, o, style, pinnedW > 0) })
+
+		c.Key("menu")
+		menuLabel := option.MenuLabel
+		if menuLabel == "" {
+			menuLabel = option.Label
+		}
+		parts = button.MenuButton(c, option.MenuOpen, menuLabel, button.Options{
+			Style: button.Style{
+				Variant:      button.Quiet,
+				Size:         o.Size,
+				IconOnly:     true,
+				Disabled:     optDisabled,
+				ReduceMotion: true,
+			},
+			Icon: icons.ChevronDown(),
+		})
+		if *option.MenuOpen && (optDisabled || c.WindowHidden()) {
+			*option.MenuOpen = false
+			parts.Trigger.Expanded(false)
+		}
+		styleSegmentedMenuTrigger(parts.Trigger, o, style).
+			Background(ui.Transparent).Gradient(ui.Transparent, ui.Transparent, 0).
+			Border(0, ui.Transparent).Radius(innerRadius).DimDisabled(false)
+		tok.ConfigureFocusRing(parts.Trigger, false).FocusRingOffset(-3)
+		if !optDisabled {
+			parts.Trigger.Cursor(ui.CursorPointer)
+		}
+		option.RenderMenu(parts)
+	})
+
+	selectedNow := string(*selected) == option.ID
+	menuOpenNow := *option.MenuOpen
+	slotHovered := !optDisabled && (slot.Hovered() || radio.Hovered() || parts.Trigger.Hovered())
+	slotPressed := !optDisabled && (slot.Pressed() || radio.Pressed() || parts.Trigger.Pressed())
+
+	ink := tok.Text.Muted
+	if selectedNow || (!optDisabled && (menuOpenNow || slotPressed)) {
+		ink = tok.Text.Primary
+	}
+	if !selectedNow && !black && slotHovered && !slotPressed {
+		slot.Background(tok.Surface.Hover)
+	}
+	if !optDisabled {
+		if black && (slotHovered || slotPressed) {
+			underline := tok.Border.Strong
+			ink = tok.Text.Primary
+			slot.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + r.H - 3, W: max(0, r.W-16), H: 1}, underline, 0)
+			})
+		} else if slotPressed {
+			slot.Background(tok.Surface.Pressed)
+		}
+	}
+	radio.TextColor(ink)
+	parts.Trigger.TextColor(ink)
+	slotState.prevMenuOpen = menuOpenNow
 }
 
 func segmentedTrack(c *ui.Context, o Options, wrap bool) ui.Element {
@@ -203,50 +373,111 @@ func segmentedItemMetrics(tok theme.Tokens, size button.Size) (padding, fontSize
 	}
 }
 
-func segmentedItemGeometry(item ui.Element, o Options, style segmentedMeasureStyle, radius, minWidth float32) ui.Element {
-	padY := theme.SpaceMicro
-	switch o.Size {
+func segmentedItemPadY(size button.Size) float32 {
+	switch size {
 	case button.Compact:
-		padY = 2
+		return 2
 	case button.Mini:
-		padY = 1
+		return 1
+	default:
+		return theme.SpaceMicro
 	}
-	item.Shrink(0).MinWidth(minWidth).MaxWidthPercent(100).MinHeight(o.Size.Height()).
-		Padding(padY, style.padding).Radius(radius).Center().
+}
+
+func segmentedMenuTriggerWidth(size button.Size) float32 {
+	switch size {
+	case button.Mini:
+		return 16
+	case button.Compact:
+		return 18
+	case button.Small:
+		return 20
+	case button.Large:
+		return 28
+	default:
+		return 24
+	}
+}
+
+func segmentedMenuLeadPad(o Options, style segmentedMeasureStyle, padY float32) float32 {
+	if o.IconOnly {
+		return padY
+	}
+	return max(style.padding, 6)
+}
+
+func styleSegmentedMenuBody(el ui.Element, o Options, padY, leadPad float32) ui.Element {
+	return el.Grow(1).MinWidth(0).MinHeight(o.Size.Height()).
+		Padding(padY, 0).PaddingStart(leadPad).PaddingEnd(segmentedMenuContentGap).Center()
+}
+
+func styleSegmentedMenuTrigger(el ui.Element, o Options, style segmentedMeasureStyle) ui.Element {
+	trigW := segmentedMenuTriggerWidth(o.Size)
+	trigPadEnd := max(float32(2), style.padding-2)
+	return el.Width(trigW).Height(o.Size.Height()).Shrink(0).Padding(0, 0).PaddingEnd(trigPadEnd)
+}
+
+func segmentedPinnedWidth(option SegmentOption, o Options) float32 {
+	if option.Width > 0 && !o.Vertical && !o.Block {
+		return option.Width
+	}
+	return 0
+}
+
+func segmentedSlotGeometry(slot ui.Element, o Options, style segmentedMeasureStyle, radius, minWidth, pinnedWidth float32) ui.Element {
+	slot.Shrink(0).MaxWidthPercent(100).MinHeight(o.Size.Height()).Radius(radius).
 		Font(style.font.Family).FontSize(style.font.Size).FontWeight(style.font.Weight)
-	if o.Block && !o.Vertical {
-		item.Basis(0).Grow(1).Shrink(1)
+	if pinnedWidth > 0 {
+		slot.Width(pinnedWidth).MinWidth(0)
+	} else {
+		slot.MinWidth(minWidth)
 	}
+	if o.Block && !o.Vertical {
+		slot.Basis(0).Grow(1).Shrink(1)
+	}
+	return slot
+}
+
+func segmentedItemGeometry(item ui.Element, o Options, style segmentedMeasureStyle, radius, minWidth, pinnedWidth float32) ui.Element {
+	padY := segmentedItemPadY(o.Size)
+	segmentedSlotGeometry(item, o, style, radius, minWidth, pinnedWidth).Padding(padY, style.padding).Center()
 	if o.IconOnly {
 		item.Padding(padY)
 	}
 	return item
 }
 
-func segmentedContent(c *ui.Context, option SegmentOption, o Options, style segmentedMeasureStyle) ui.Element {
+func segmentedContent(c *ui.Context, option SegmentOption, o Options, style segmentedMeasureStyle, clip bool) ui.Element {
 	return ui.Row(c).MinWidth(0).MaxWidthPercent(100).Gap(theme.SpaceInline).Center().AccessHidden(true).Children(func() {
 		if option.Icon != nil {
 			ui.Icon(c, option.Icon).Size(style.iconSize, style.iconSize).Shrink(0)
 		}
 		if !o.IconOnly || option.Icon == nil {
-			ui.Text(c, option.Label).
+			txt := ui.Text(c, option.Label).
 				Font(style.font.Family).FontSize(style.font.Size).FontWeight(style.font.Weight).Lang(style.font.Lang).
 				MinWidth(0).Shrink(1).TextAlign(ui.Center)
+			if clip {
+				txt.SingleLine().Ellipsis("…")
+			}
 		}
 	})
 }
 
 type segmentedMinWidthItem struct {
-	label   string
-	hasIcon bool
+	label      string
+	hasIcon    bool
+	hasMenu    bool
+	fixedWidth float32
 }
 
 type segmentedMeasureStyle struct {
 	font     ui.Font
+	size     button.Size
 	padding  float32
 	iconSize float32
 	iconOnly bool
 	vertical bool
+	block    bool
 }
 
 type segmentedPlanOptions struct {
@@ -325,24 +556,46 @@ func (owner *segmentedMotionOwner) itemWordWidths(style segmentedMeasureStyle, o
 	}
 	for i, opt := range options {
 		hasIcon := opt.Icon != nil
-		if !styleChanged && i < oldLen && owner.items[i].label == opt.Label && owner.items[i].hasIcon == hasIcon {
+		hasMenu := opt.hasMenu()
+		fixedW := float32(0)
+		if opt.Width > 0 && !style.vertical && !style.block {
+			fixedW = opt.Width
+		}
+		if !styleChanged && i < oldLen &&
+			owner.items[i].label == opt.Label &&
+			owner.items[i].hasIcon == hasIcon &&
+			owner.items[i].hasMenu == hasMenu &&
+			owner.items[i].fixedWidth == fixedW {
 			continue
 		}
 		changed = true
-		owner.items[i] = segmentedMinWidthItem{label: opt.Label, hasIcon: hasIcon}
+		owner.items[i] = segmentedMinWidthItem{label: opt.Label, hasIcon: hasIcon, hasMenu: hasMenu, fixedWidth: fixedW}
 		if style.vertical {
 			owner.wordWidths[i] = 0
 			owner.naturalWidths[i] = 0
 			continue
 		}
+		if fixedW > 0 {
+			owner.wordWidths[i] = fixedW
+			owner.naturalWidths[i] = fixedW
+			continue
+		}
+		horizChrome := 2 * pad
+		if hasMenu {
+			lead := pad
+			if !style.iconOnly {
+				lead = max(pad, 6)
+			}
+			horizChrome = lead + segmentedMenuContentGap + segmentedMenuTriggerWidth(style.size)
+		}
 		if style.iconOnly && hasIcon {
 			owner.wordWidths[i] = 0
-			owner.naturalWidths[i] = style.iconSize + 2*pad
+			owner.naturalWidths[i] = style.iconSize + horizChrome
 			continue
 		}
 		if opt.Label == "" {
 			owner.wordWidths[i] = 0
-			natW := 2 * pad
+			natW := horizChrome
 			if hasIcon {
 				natW += style.iconSize + theme.SpaceInline
 			}
@@ -350,7 +603,7 @@ func (owner *segmentedMotionOwner) itemWordWidths(style segmentedMeasureStyle, o
 			continue
 		}
 		fullW, _ := ui.ShapeText(opt.Label, style.font, 0).Size()
-		natW := fullW + 2*pad
+		natW := fullW + horizChrome
 		if hasIcon {
 			natW += style.iconSize + theme.SpaceInline
 		}
@@ -360,7 +613,7 @@ func (owner *segmentedMotionOwner) itemWordWidths(style segmentedMeasureStyle, o
 			owner.wordWidths[i] = 0
 			continue
 		}
-		minW := float32(math.Ceil(float64(wordW))) + 1 + 2*pad
+		minW := float32(math.Ceil(float64(wordW))) + 1 + horizChrome
 		if hasIcon {
 			minW += style.iconSize + theme.SpaceInline
 		}

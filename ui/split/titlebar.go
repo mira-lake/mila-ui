@@ -80,7 +80,10 @@ type TitleBarOptions struct {
 	Label string
 }
 
-func defaultTitleBarBackground(tok theme.Tokens) ui.Color {
+// ChromeSurface returns the shared desktop shell chrome fill token used by
+// TitleBar, navigation rails, and left navigation sidebars across Light, Dark,
+// and Pure Black appearances.
+func ChromeSurface(tok theme.Tokens) ui.Color {
 	switch tok.Mode {
 	case theme.AppearanceBlack:
 		return tok.Surface.Canvas
@@ -89,6 +92,10 @@ func defaultTitleBarBackground(tok theme.Tokens) ui.Color {
 	default:
 		return tok.Surface.Subtle
 	}
+}
+
+func defaultTitleBarBackground(tok theme.Tokens) ui.Color {
+	return ChromeSurface(tok)
 }
 
 // TitleBar renders a full-width draggable desktop window title bar adapted to

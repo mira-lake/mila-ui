@@ -13,7 +13,7 @@ import (
 
 func TestSegmentedGalleryFormsCodeAndIsolation(t *testing.T) {
 	for i, id := range segmentedIDs {
-		e := catalogEntry(257 + i)
+		e := catalogEntry(segmentedPageIndex(i))
 		if e.ID != id || e.Legacy || e.sections == nil || navigationGroup(e) == pendingGroup {
 			t.Fatalf("incomplete registration: %+v", e)
 		}
@@ -42,11 +42,19 @@ func TestSegmentedGalleryFormsCodeAndIsolation(t *testing.T) {
 		d.Long = true
 		d.Reversed = true
 		source = segmentedCode(i, d, "zh-Hans")
-		if !strings.Contains(source, "Disabled: true, ReduceMotion: true") || !strings.Contains(source, segmentedCopy("zh-Hans", "Long")) {
+		wantLong := segmentedCopy("zh-Hans", "Long")
+		if i == 7 {
+			wantLong = segmentedCopy("zh-Hans", "MenuContainer")
+		}
+		if !strings.Contains(source, "Disabled: true, ReduceMotion: true") || !strings.Contains(source, wantLong) {
 			t.Fatal("settings not represented in usage")
 		}
+		if i == 7 && (!strings.Contains(source, "parts.RadioItem") || !strings.Contains(source, "model.MenuOpen = false")) {
+			t.Fatalf("Segmented-08 source must include selectable menu items and close action:\n%s", source)
+		}
 		opts := segmentedOptions(i, d, "zh-Hans")
-		if strings.Index(source, fmt.Sprintf("ID: %q", opts[0].ID)) > strings.Index(source, fmt.Sprintf("ID: %q", opts[2].ID)) {
+		last := len(opts) - 1
+		if strings.Index(source, fmt.Sprintf("ID: %q", opts[0].ID)) > strings.Index(source, fmt.Sprintf("ID: %q", opts[last].ID)) {
 			t.Fatal("source order stale")
 		}
 	}

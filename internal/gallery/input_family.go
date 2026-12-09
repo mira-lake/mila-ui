@@ -409,6 +409,9 @@ func selectInputPreview(id string) catalogCardRenderer {
 	if id == floatInputID {
 		return func(s *State, c *ui.Context) { renderFloatInputPreview(c, &s.FloatInputs.Preview) }
 	}
+	if id == autoValueInputID {
+		return func(s *State, c *ui.Context) { renderAutoValueInputPreview(c, &s.AutoValueInputs.Preview) }
+	}
 	specs := inputSpecs(id)
 	if len(specs) == 0 {
 		return nil

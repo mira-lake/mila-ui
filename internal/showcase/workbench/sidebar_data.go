@@ -48,11 +48,12 @@ type navState struct {
 	bots          []string
 	botsCollapsed bool
 
-	projects     []sidebar.WorkspaceProject
-	selectedID   string
-	selectGen    uint64
-	worktreeMeta map[string]*worktreeMeta
-	sessionMeta  map[string]*sessionMeta
+	projects       []sidebar.WorkspaceProject
+	hiddenProjects map[string]bool
+	selectedID     string
+	selectGen      uint64
+	worktreeMeta   map[string]*worktreeMeta
+	sessionMeta    map[string]*sessionMeta
 
 	archivedRecords []archivedSessionRecord
 	archivedCache   []sidebar.ArchivedSession
@@ -160,6 +161,8 @@ func (d *navState) close() {
 	clear(d.archived)
 	clear(d.worktreeMenus)
 	clear(d.sessionMenus)
+	clear(d.hiddenProjects)
+	d.hiddenProjects = nil
 	d.archivedRecords = nil
 	d.archivedCache = nil
 }
@@ -364,6 +367,11 @@ func initialSessionMeta(locale string) map[string]*sessionMeta {
 }
 
 func (d *navState) relabelBuiltins(locale string) {
+	prevFresh := initialProjects(d.locale)
+	prevProjLabels := make(map[string]string, len(prevFresh))
+	for _, p := range prevFresh {
+		prevProjLabels[p.ID] = p.Label
+	}
 	fresh := initialProjects(locale)
 	titles := make(map[string]string)
 	projLabels := make(map[string]string)
@@ -380,7 +388,7 @@ func (d *navState) relabelBuiltins(locale string) {
 	}
 	for pi := range d.projects {
 		p := &d.projects[pi]
-		if label, ok := projLabels[p.ID]; ok {
+		if label, ok := projLabels[p.ID]; ok && p.Label == prevProjLabels[p.ID] {
 			p.Label = label
 		}
 		for si := range p.Sessions {
@@ -555,15 +563,17 @@ func prependWorkspaceSessions(dst *[]sidebar.WorkspaceSession, batch []sidebar.W
 	*dst = next
 }
 
-func (d *navState) restoreArchivedSessions(ids []string) {
+func (d *navState) restoreArchivedSessions(ids []string) []string {
 	if len(ids) == 0 {
-		return
+		return nil
 	}
 	want := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		want[id] = true
 	}
 	batches := make(map[restoreParentKey][]sidebar.WorkspaceSession)
+	var restoredProjIDs []string
+	seenProj := make(map[string]bool)
 	lastRestored := ""
 	kept := make([]archivedSessionRecord, 0, len(d.archivedRecords))
 	for _, rec := range d.archivedRecords {
@@ -573,10 +583,14 @@ func (d *navState) restoreArchivedSessions(ids []string) {
 		}
 		key, sess := d.prepareRestoredSession(rec)
 		batches[key] = append(batches[key], sess)
+		if key.projectID != "" && !seenProj[key.projectID] {
+			seenProj[key.projectID] = true
+			restoredProjIDs = append(restoredProjIDs, key.projectID)
+		}
 		lastRestored = rec.entry.ID
 	}
 	if len(batches) == 0 {
-		return
+		return nil
 	}
 	for pi := range d.projects {
 		p := &d.projects[pi]
@@ -597,6 +611,7 @@ func (d *navState) restoreArchivedSessions(ids []string) {
 	if lastRestored != "" {
 		d.reveal(lastRestored)
 	}
+	return restoredProjIDs
 }
 
 func (d *navState) prepareRestoredSession(rec archivedSessionRecord) (restoreParentKey, sidebar.WorkspaceSession) {
@@ -751,6 +766,109 @@ func (d *navState) findWorktreeByID(wtID string) *sidebar.WorkspaceWorktree {
 		}
 	}
 	return nil
+}
+
+func (d *navState) findProjectByID(projID string) *sidebar.WorkspaceProject {
+	for pi := range d.projects {
+		if d.projects[pi].ID == projID {
+			return &d.projects[pi]
+		}
+	}
+	return nil
+}
+
+func (d *navState) setWorktreeMeta(wtID string, meta *worktreeMeta) {
+	if wtID == "" || meta == nil {
+		return
+	}
+	if d.worktreeMeta == nil {
+		d.worktreeMeta = make(map[string]*worktreeMeta)
+	}
+	d.worktreeMeta[wtID] = meta
+}
+
+func (d *navState) setSessionMeta(sessID string, meta *sessionMeta) {
+	if sessID == "" || meta == nil {
+		return
+	}
+	if d.sessionMeta == nil {
+		d.sessionMeta = make(map[string]*sessionMeta)
+	}
+	d.sessionMeta[sessID] = meta
+}
+
+func (d *navState) insertLaunchedSession(projectID, worktreeID string, sess sidebar.WorkspaceSession, selectCreated bool) bool {
+	d.clearCollapsedAndAttention()
+	p := d.findProjectByID(projectID)
+	if p == nil {
+		return false
+	}
+	p.Expanded = true
+	if worktreeID != "" {
+		wtIdx := -1
+		for wi := range p.Worktrees {
+			if p.Worktrees[wi].ID == worktreeID {
+				wtIdx = wi
+				break
+			}
+		}
+		if wtIdx < 0 {
+			return false
+		}
+		p.Worktrees[wtIdx].Expanded = true
+		p.Worktrees[wtIdx].Sessions = append([]sidebar.WorkspaceSession{sess}, p.Worktrees[wtIdx].Sessions...)
+	} else {
+		p.Sessions = append([]sidebar.WorkspaceSession{sess}, p.Sessions...)
+	}
+	if selectCreated {
+		d.selectID(sess.ID)
+	}
+	d.reveal(sess.ID)
+	return true
+}
+
+func (d *navState) removeProjectByID(projectID string) ([]string, []string) {
+	idx := -1
+	for pi := range d.projects {
+		if d.projects[pi].ID == projectID {
+			idx = pi
+			break
+		}
+	}
+	if idx < 0 {
+		return nil, nil
+	}
+	p := d.projects[idx]
+	selInside := false
+	var removedWTs []string
+	var removedSessions []string
+	for _, wt := range p.Worktrees {
+		removedWTs = append(removedWTs, wt.ID)
+		if d.selectedID == wt.ID {
+			selInside = true
+		}
+		for _, sess := range wt.Sessions {
+			removedSessions = append(removedSessions, sess.ID)
+			if d.selectedID == sess.ID {
+				selInside = true
+			}
+			d.disposeSessionState(sess.ID)
+		}
+		delete(d.worktreeMenus, wt.ID)
+		delete(d.worktreeMeta, wt.ID)
+	}
+	for _, sess := range p.Sessions {
+		removedSessions = append(removedSessions, sess.ID)
+		if d.selectedID == sess.ID {
+			selInside = true
+		}
+		d.disposeSessionState(sess.ID)
+	}
+	d.projects = slices.Delete(d.projects, idx, idx+1)
+	if selInside {
+		d.selectFallback()
+	}
+	return removedWTs, removedSessions
 }
 
 func worktreeRunningCount(wt sidebar.WorkspaceWorktree) int {
@@ -1214,6 +1332,96 @@ func moveSliceItem[T any](items []T, from, to int) bool {
 	}
 	items[to] = item
 	return true
+}
+
+func (d *navState) setHiddenProjects(records []projectRecord) {
+	hiddenCount := 0
+	for _, r := range records {
+		if r.Hidden && r.ID != "" {
+			hiddenCount++
+		}
+	}
+	if hiddenCount == 0 {
+		if len(d.hiddenProjects) > 0 {
+			d.hiddenProjects = nil
+		}
+		return
+	}
+	if len(d.hiddenProjects) == hiddenCount {
+		same := true
+		for _, r := range records {
+			if r.Hidden && r.ID != "" && !d.hiddenProjects[r.ID] {
+				same = false
+				break
+			}
+		}
+		if same {
+			return
+		}
+	}
+	hidden := make(map[string]bool, hiddenCount)
+	for _, r := range records {
+		if r.Hidden && r.ID != "" {
+			hidden[r.ID] = true
+		}
+	}
+	d.hiddenProjects = hidden
+}
+
+func (d *navState) visibleProjects() []sidebar.WorkspaceProject {
+	if len(d.hiddenProjects) == 0 {
+		return d.projects
+	}
+	out := make([]sidebar.WorkspaceProject, 0, len(d.projects))
+	for pi := range d.projects {
+		origP := &d.projects[pi]
+		if d.hiddenProjects[origP.ID] {
+			continue
+		}
+		proj := *origP
+		if proj.Open == nil {
+			proj.Open = &origP.Expanded
+		}
+		if len(origP.Worktrees) > 0 {
+			proj.Worktrees = make([]sidebar.WorkspaceWorktree, len(origP.Worktrees))
+			for wi := range origP.Worktrees {
+				origW := &origP.Worktrees[wi]
+				wt := *origW
+				if wt.Open == nil {
+					wt.Open = &origW.Expanded
+				}
+				proj.Worktrees[wi] = wt
+			}
+		}
+		out = append(out, proj)
+	}
+	return out
+}
+
+func (d *navState) reorderVisibleProject(displayed []sidebar.WorkspaceProject, projectID string, toIndex int) {
+	if len(d.hiddenProjects) == 0 {
+		d.reorderProject(projectID, toIndex)
+		return
+	}
+	if projectID == "" || toIndex < 0 || toIndex >= len(displayed) {
+		return
+	}
+	targetID := displayed[toIndex].ID
+	if targetID == "" || targetID == projectID {
+		return
+	}
+	fromIdx, toIdx := -1, -1
+	for i := range d.projects {
+		if d.projects[i].ID == projectID {
+			fromIdx = i
+		}
+		if d.projects[i].ID == targetID {
+			toIdx = i
+		}
+	}
+	if fromIdx >= 0 && toIdx >= 0 {
+		moveSliceItem(d.projects, fromIdx, toIdx)
+	}
 }
 
 func (d *navState) reorderProject(projectID string, toIndex int) {

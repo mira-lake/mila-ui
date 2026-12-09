@@ -4,14 +4,11 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/status"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
@@ -223,47 +220,13 @@ func sessionB2CompanionCards(state *sessionViewState, data b2Data, locale string
 }
 
 func renderB2PlanCard(c *ui.Context, state *sessionViewState, data b2Data, locale string, reduced bool) {
-	tok := theme.TokensOf(c)
-	captionSize := tok.Typography.Caption
-	mutedInk := tok.Text.Muted
-	done, active := 0, 0
-	for _, item := range data.PlanItems {
-		switch item.Status {
-		case checklist.TodoCompleted:
-			done++
-		case checklist.TodoInProgress:
-			active++
-		}
-	}
-	total := len(data.PlanItems)
 	c.Key("b2-card-plan")
-	card.ExpandableCard(c, &state.b2.planOpen, card.ExpandableCardOptions{
-		Title: wbText(locale, "执行计划", "Execution plan"),
-		Leading: func() {
-			progressring.Ring(c, progressring.Options{
-				Total:      total,
-				Completed:  done,
-				InProgress: active,
-				Size:       progressring.Medium,
-				Center:     fmt.Sprint(done),
-			})
+	threadpanel.CompanionPlanCard(c, &state.b2.planOpen, data.PlanItems, threadpanel.CompanionPlanCardOptions{
+		Labels: threadpanel.CompanionPlanCardLabels{
+			Title: wbText(locale, "执行计划", "Execution plan"),
+			Empty: wbText(locale, "当前会话暂无执行计划", "No active plan"),
 		},
-		Summary: func() {
-			ui.Text(c, fmt.Sprintf("%d / %d", done, total)).
-				FontSize(captionSize).FontFeatures("tnum").SingleLine()
-		},
-	}, func() {
-		if total == 0 {
-			ui.Text(c, wbText(locale, "当前会话暂无执行计划", "No active plan")).
-				FontSize(captionSize).TextColor(mutedInk)
-			return
-		}
-		c.Key("b2-plan-list")
-		checklist.TodoList(c, checklist.TodoOptions{
-			Title:        wbText(locale, "执行计划", "Execution plan"),
-			Items:        data.PlanItems,
-			ReduceMotion: reduced,
-		})
+		ReduceMotion: reduced,
 	})
 }
 

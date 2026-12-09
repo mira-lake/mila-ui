@@ -2063,6 +2063,7 @@
       }
     }
   },
+  "autoValueReset": "恢复自动值",
   "pathPickerTitleDir": "选择目录",
   "pathPickerTitleFile": "选择文件",
   "pathPickerInputPlaceholderDir": "输入路径或筛选当前目录…",

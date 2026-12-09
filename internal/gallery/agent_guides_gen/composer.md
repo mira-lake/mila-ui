@@ -34,7 +34,7 @@ Native AI message composer shell with multiline editing, four-symbol trigger com
 
 ## Key Contracts & Pitfalls
 
-- `SubmitShortcut` defaults to `composer.SubmitModEnter`; choose `composer.SubmitEnter` for chat-style Enter-to-send while keeping IME composition safe.
+- `SubmitShortcut` defaults to `composer.SubmitModEnter`; choose `composer.SubmitEnter` for chat-style Enter-to-send while keeping IME composition safe. Set `Options.AllowEmptySubmit` to let the submit shortcut and send button invoke `OnSubmit` on an empty draft outside `composer.StatusStreaming` (while streaming, empty drafts still expose Stop).
 - `CompletionOptions.Items` supports four trigger kinds: `composer.TriggerMention` (`@`), `composer.TriggerEntity` (`#`), `composer.TriggerSkill` (`$`), and `composer.TriggerCommand` (`/`). Commands with `ExecuteOnSelect: true` fire `OnCommand` immediately.
 - When `OrchestrationOptions.Enabled` is true, handle `ev.Mode == composer.SendModeSteer` in `OnSubmit` for immediate steering and enqueue normal turns via `State.EnqueueSubmissionWithPolicy`, `State.EnqueueBlock`, or `State.EnqueueBlockWithPolicy`.
 - `TopTray` renders synchronously above the card (e.g. a docked `working.WorkingBar` with trailing `GoalPopover`, todo, and task monitor popovers); keep tray closures lightweight.

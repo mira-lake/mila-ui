@@ -686,6 +686,12 @@ type Options struct {
 	Status             Status
 	HasAttachments     bool
 	SubmitShortcut     SubmitShortcut
+	// AllowEmptySubmit allows the configured submit shortcut and send button to
+	// invoke OnSubmit even when the draft has no text or attachments. The zero
+	// value (false) preserves the default behavior of blocking empty submits.
+	// When StatusStreaming is active, an empty draft still exposes Stop and keeps
+	// EscapeStop behavior unchanged.
+	AllowEmptySubmit   bool
 	SendModeVisibility SendModeVisibility
 	MinLines, MaxLines int
 	ExpandedHeight     float32

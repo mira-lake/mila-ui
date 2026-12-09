@@ -47,6 +47,16 @@ const (
 	TagDanger
 )
 
+// Size selects a tag's vertical density without changing its semantics.
+type Size uint8
+
+const (
+	// TagMedium is the standard 24-DIP tag pill.
+	TagMedium Size = iota
+	// TagMicro is a dense inline pill for table cells and compact metadata badges.
+	TagMicro
+)
+
 // Options configures a compact metadata, status, removable or checkable tag.
 // OnClose adds a trailing native remove button on Tag; the consuming host owns
 // the collection and may approve, defer or reject removal (preventing default).
@@ -55,6 +65,8 @@ const (
 type Options struct {
 	Tone         Tone
 	Variant      Variant
+	Size         Size
+	Monospace    bool
 	Color        ui.Color
 	Borderless   bool
 	Icon         *ui.SVG
@@ -234,24 +246,59 @@ func tagLeadingIcon(c *ui.Context, glyph *ui.SVG, color ui.Color, spin bool) {
 	})
 }
 
-// Tag renders a compact metadata, semantic status or host-removable pill.
-// Set c.Key before construction when rendering dynamic lists. Returned elements
-// expire after this build pass.
+type tagMetrics struct {
+	micro      bool
+	minH       float32
+	padY       float32
+	padStart   float32
+	padEnd     float32
+	fontSize   float32
+	fontWeight int
+}
+
+func resolveTagMetrics(tok theme.Tokens, o Options, closable bool) tagMetrics {
+	m := tagMetrics{
+		micro:      o.Size == TagMicro,
+		minH:       tagHeight,
+		padStart:   tagPadX,
+		padEnd:     tagPadX,
+		fontSize:   tok.Typography.Caption,
+		fontWeight: 500,
+	}
+	if o.Icon != nil {
+		m.padStart = tagIconPad
+	}
+	if closable {
+		m.padEnd = tagClosePad
+	}
+	if m.micro {
+		m.minH = 0
+		m.padY = 1
+		m.padStart = 5
+		m.padEnd = 5
+		m.fontSize = tok.Typography.Micro
+		m.fontWeight = 400
+		if closable {
+			m.padEnd = 2
+		}
+	}
+	return m
+}
+
+// Tag renders a compact metadata chip. Set OnClose to add a keyboard-accessible
+// dismiss button. Set c.Key before construction when rendering dynamic lists.
+// Returned elements expire after this build pass.
 func Tag(c *ui.Context, label string, o Options) ui.Element {
 	tok := theme.TokensOf(c)
 	tone := resolveTagTone(tok, c.Theme().Accent, o.Tone, o.Color)
 	colors := resolveTagColors(tok, tone, o.Tone, o.Color, o.Variant, o.Borderless)
-	padStart := tagPadX
-	if o.Icon != nil {
-		padStart = tagIconPad
-	}
-	padEnd := tagPadX
-	if o.OnClose != nil {
-		padEnd = tagClosePad
-	}
-	row := ui.Row(c).MinWidth(0).MaxWidthPercent(100).MinHeight(tagHeight).
-		Padding(0, tagPadX).PaddingStart(padStart).PaddingEnd(padEnd).
+	m := resolveTagMetrics(tok, o, o.OnClose != nil)
+	row := ui.Row(c).MinWidth(0).MaxWidthPercent(100).MinHeight(m.minH).
+		Padding(m.padY, m.padStart).PaddingStart(m.padStart).PaddingEnd(m.padEnd).
 		Gap(tagGap).AlignItems(ui.Center).Radius(tok.Radius.Small).Disabled(o.Disabled).DimDisabled(false)
+	if m.micro {
+		row.Shrink(0)
+	}
 	if row.IsDisabled() {
 		colors = disabledTagColors(tok, colors, o.Variant)
 	}
@@ -261,8 +308,11 @@ func Tag(c *ui.Context, label string, o Options) ui.Element {
 		renderLabel := func() {
 			spin := o.Spin && !row.IsDisabled() && !motion.Reduced(c, o.ReduceMotion)
 			tagLeadingIcon(c, o.Icon, colors.fg, spin)
-			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).LineHeight(1.33).
+			txt := ui.Text(c, label).FontSize(m.fontSize).FontWeight(m.fontWeight).LineHeight(1.33).
 				TextColor(colors.fg).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1)
+			if o.Monospace {
+				txt.Font(tok.Typography.MonoFont)
+			}
 		}
 		if o.Icon != nil && o.OnClose != nil {
 			// Shrink the label group first to keep the close button reachable.
@@ -425,16 +475,15 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 		}
 	}
 
+	m := resolveTagMetrics(tok, o, false)
 	cb := choiceinput.Checkbox(c, checked, disabled).Label(label).Disabled(disabled).DimDisabled(false).
-		MinWidth(0).MaxWidthPercent(100).MinHeight(tagHeight).
+		MinWidth(0).MaxWidthPercent(100).MinHeight(m.minH).
 		Gap(tagGap).AlignItems(ui.Center).Radius(tok.Radius.Small)
-
-	padStart := tagPadX
-	if o.Icon != nil {
-		padStart = tagIconPad
+	if m.micro {
+		cb.Shrink(0)
 	}
 	tok.ConfigureFocusRing(cb, false)
-	cb.Padding(0, tagPadX).PaddingStart(padStart)
+	cb.Padding(m.padY, m.padEnd).PaddingStart(m.padStart).PaddingEnd(m.padEnd)
 
 	bg, fg, edge := colors.bg, colors.fg, colors.edge
 	switch {
@@ -458,8 +507,11 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 	cb.Children(func() {
 		spin := o.Spin && on && !cb.IsDisabled() && !motion.Reduced(c, o.ReduceMotion)
 		tagLeadingIcon(c, o.Icon, fg, spin)
-		ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).LineHeight(1.33).
+		txt := ui.Text(c, label).FontSize(m.fontSize).FontWeight(m.fontWeight).LineHeight(1.33).
 			TextColor(fg).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1).AccessHidden(true)
+		if o.Monospace {
+			txt.Font(tok.Typography.MonoFont)
+		}
 	})
 	return cb
 }

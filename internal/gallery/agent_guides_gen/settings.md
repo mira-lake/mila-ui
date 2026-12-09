@@ -29,7 +29,7 @@ Composable settings page architecture providing reading-width pages, headers, ho
 
 ## Key Contracts & Pitfalls
 
-- `SectionOptions.Surface` defaults to `settings.SurfaceGrouped` (rounded card with 1px full-width dividers); use `settings.SurfaceFlat` for dense or embedded blocks without nested boxes.
+- `SectionOptions.Surface` defaults to `settings.SurfaceGrouped` (rounded card with 1px full-width dividers); use `settings.SurfaceFlat` for dense or embedded blocks without nested boxes. Supply `PageHeaderOptions.BackLabel` and `OnBack` on drill-down sub-pages to render a leading breadcrumb back button and `/` separator before `Title`.
 - Setting `RowOptions.Modified: true` (or `SectionOptions.ModifiedCount > 0`) reveals the quiet inline or header reset affordance when `OnReset` is non-nil (or an accent dot when `OnReset` is nil). `TintRowOptions.OnCancel` reports aborted tint drags so hosts can restore live preview appearances without committing.
 - `PinnedStage` hides its pin toggle and flows normally unless `PinnedStageOptions.ViewportHeight > 0` or `FillHeight: true` is set; pass a per-page `*ui.ScrollState` when restoring scroll across tab switches.
 - `SubNavOptions.Orientation` defaults to `settings.SubNavAuto`, switching between vertical side rail and horizontal pill strip at `SubNavOptions.VerticalBreakpoint` (default `720` DIP).

@@ -88,7 +88,7 @@ var catalogModules = []catalogModule{
 	{"操作与导航", "分页", "pagination", strings.Fields("Pagination-01 Pagination-02")},
 
 	// 基础界面 · 输入与编辑
-	{"输入与编辑", "输入框", "input", strings.Fields("Input-01 Input-02 Input-03 Input-04 Input-05 Input-06 Input-07 Input-08 Input-09 Input-10 TagInput-01 TagInput-02 EditableText-01 EditableText-02 EnvEditor-01")},
+	{"输入与编辑", "输入框", "input", strings.Fields("Input-01 Input-02 Input-03 Input-04 Input-05 Input-06 Input-07 Input-08 Input-09 Input-10 Input-11 TagInput-01 TagInput-02 EditableText-01 EditableText-02 EnvEditor-01")},
 	{"输入与编辑", "多行输入框", "text-area", strings.Fields("TextArea-01 TextArea-02")},
 	{"输入与编辑", "组合输入框", "input-group", strings.Fields("InputGroup-01 InputGroup-02 InputGroup-03 InputGroup-04")},
 	{"输入与编辑", "验证码输入", "code-input", strings.Fields("CodeInput-01")},
@@ -102,7 +102,7 @@ var catalogModules = []catalogModule{
 	{"选择与日期", "多选卡片", "checkbox-cards", strings.Fields("CheckboxCards-01 CheckboxCards-02 CheckboxCards-03")},
 	{"选择与日期", "单选卡片", "radio-cards", strings.Fields("RadioCards-01 RadioCards-02 RadioCards-03 RadioCards-04 RadioCards-05 RadioCards-06")},
 	{"选择与日期", "开关", "switch", strings.Fields("Switch-01 Switch-02 Switch-03 Switch-04 Switch-05 Switch-06 Switch-07")},
-	{"选择与日期", "分段选择器", "segmented", strings.Fields("Segmented-01 Segmented-02 Segmented-03 Segmented-04 Segmented-05 Segmented-06 Segmented-07")},
+	{"选择与日期", "分段选择器", "segmented", strings.Fields("Segmented-01 Segmented-02 Segmented-03 Segmented-04 Segmented-05 Segmented-06 Segmented-07 Segmented-08")},
 	{"选择与日期", "切换按钮组", "toggle-group", strings.Fields("ToggleGroup-01 ToggleGroup-02 ToggleGroup-03")},
 	{"选择与日期", "选择器", "select", strings.Fields("Select-01 Select-02 Select-03 Select-04 Select-05 Select-06 Select-07 Select-08 Select-09 Select-10 Select-11 Select-12 Select-13")},
 	{"选择与日期", "滑块", "slider", strings.Fields("Slider-01 Slider-02 Slider-03 Slider-04 Slider-05 Slider-06 Slider-07 Slider-08")},

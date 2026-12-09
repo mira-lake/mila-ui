@@ -6,13 +6,13 @@ Packages covered include `ui/button` ([button](components/button.md)), `ui/input
 
 - **Buttons (`ui/button`)**: `Button` (`Variant`: `Neutral`, `Primary`, `Quiet`, `Danger`; `Size`: `Small`, `Medium`, `Large`), `IconButton`, `ToggleButton`, `ModeButton`, `MenuButton`, `SplitButton`, `LoadingButton`, `CopyButton`, `HoldButton` (600 ms deliberate press), `SlideConfirm` (`Button-19`, horizontal slide-to-confirm), `UndoButton` (reversible wait window), `PixelButton`, and `SendButton` (`SendButton-01`).
 - **Text & structured fields**:
-  - `input.Input` / `FloatInput` (`FloatNotch` default 36 DIP, `FloatInside` 52 DIP) / `PasswordInput` / `ActionInput` / `DecimalInput` / `NumberInput` / `CodeInput` / `InputGroup` (`Input-01`..`10`, `CodeInput-01`, `NumberInput-01`).
+  - `input.Input` / `FloatInput` (`FloatNotch` default 36 DIP, `FloatInside` 52 DIP) / `AutoValue` / `PasswordInput` / `ActionInput` / `DecimalInput` / `NumberInput` / `CodeInput` / `InputGroup` (`Input-01`..`11`, `CodeInput-01`, `NumberInput-01`).
   - `textarea.TextArea` for multi-line plain prose (`TextArea-01`..`02`); Enter inserts newlines.
   - `editabletext.Text` (`EditableText-01`..`02`) for click/F2 in-place rename bound to host `Source{ID, Revision, Value}`.
   - `taginput.Input` (`TagInput-01`..`02`) for free tags (`Suggestions: nil`) or completion-backed tags (`Suggestions != nil`).
   - `enveditor.Editor` (`EnvEditor-01`) for `.env` / key-value pairs with stable row IDs.
 - **Single vs. multi-selection**:
-  - 2–5 short visible choices (exclusive): `segmented.Segmented` (`Segmented-01`..`07`).
+  - 2–5 short visible choices (exclusive): `segmented.Segmented` (`Segmented-01`..`08`).
   - Multi-select compact bordered strip: `button.ToggleGroup` (`ToggleGroup-01`..`03`).
   - Larger/searchable/grouped lists: `picker.Select`, `picker.MultiSelect`, `picker.SearchSelect`, `picker.TreeSelect`, `picker.TreeMultiSelect` (`Select-01`..`13`).
   - Rich option descriptions or previews: `radiocard.RadioCards` / `AppearanceCards` (`RadioCards-01`..`06`) or `checkboxcard.CheckboxCards` (`CheckboxCards-01`..`03`).

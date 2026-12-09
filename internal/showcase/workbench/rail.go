@@ -215,25 +215,25 @@ func (s *State) renderNavRail(c *ui.Context, locale string, chrome ChromeStyle, 
 				})
 			})
 		},
-		Lower: func(c *ui.Context) {
-			s.renderRailNavButton(c, railIDUsage, wbText(locale, "用量", "Usage"), icons.Gauge(), reduced, func() {
-				s.activeRailID = railIDUsage
-			})
+		LowerItems: []sidebar.NavRailItem{
+			{
+				ID:    railIDUsage,
+				Label: wbText(locale, "用量", "Usage"),
+				Icon:  icons.Gauge(),
+				OnClick: func() {
+					s.activeRailID = railIDUsage
+				},
+			},
 		},
-		Footer: func(c *ui.Context) {
-			s.renderRailNavButton(c, railIDSettings, wbText(locale, "设置", "Settings"), icons.Settings(), reduced, func() {
-				s.activeRailID = railIDSettings
-			})
+		FooterItems: []sidebar.NavRailItem{
+			{
+				ID:    railIDSettings,
+				Label: wbText(locale, "设置", "Settings"),
+				Icon:  icons.Settings(),
+				OnClick: func() {
+					s.activeRailID = railIDSettings
+				},
+			},
 		},
 	})
-}
-
-func (s *State) renderRailNavButton(c *ui.Context, id, label string, icon *ui.SVG, reduced bool, onClick func()) {
-	c.Key("wb-rail-" + id)
-	button.IconButton(c, label, icon, button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Small,
-		Selected:     s.activeRailID == id,
-		ReduceMotion: reduced,
-	}).Tooltip(label).OnClick(onClick)
 }

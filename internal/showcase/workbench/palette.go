@@ -61,6 +61,11 @@ func (s *State) buildPaletteItems(locale string) []commandpalette.Item {
 			Keywords: "new project folder workspace",
 		},
 		{
+			ID: "act:manage-projects", Label: wbText(locale, "管理项目", "Manage projects"),
+			Group: grpActions, Scope: wbScopeActions, Icon: icons.FolderGit2(),
+			Keywords: "manage projects repositories folders nodes",
+		},
+		{
 			ID: "act:toggle-attention", Label: wbText(locale, "切换待关注视图", "Toggle Priority view"),
 			Group: grpActions, Scope: wbScopeActions, Icon: icons.Bell(),
 			Keywords: "priority attention unread bell",
@@ -79,6 +84,11 @@ func (s *State) buildPaletteItems(locale string) []commandpalette.Item {
 			ID: "act:toggle-tool", Label: wbText(locale, "切换右侧面板", "Toggle right panel"),
 			Group: grpActions, Scope: wbScopeActions, Icon: icons.PanelRight(),
 			Shortcut: []string{"Ctrl", "J"}, Keywords: "panel inspector tool toggle",
+		},
+		{
+			ID: "act:toggle-env-footer", Label: wbText(locale, "显示/隐藏底部环境条", "Show/Hide bottom environment bar"),
+			Group: grpActions, Scope: wbScopeActions, Icon: icons.Terminal(),
+			Keywords: "environment footer bar status node branch hide show toggle",
 		},
 	}
 
@@ -150,11 +160,11 @@ func (s *State) handlePaletteChoice(locale, id string) {
 	switch id {
 	case "act:new-session":
 		s.setNavClosed(false)
-		s.showArchived = false
-		s.nav.createSessionInActiveTarget(locale)
+		s.openNewSession(locale, "", "")
 	case "act:new-project":
-		s.setNavClosed(false)
-		s.nav.createProject(locale)
+		s.openNewProjectDialog(locale)
+	case "act:manage-projects":
+		s.openProjectsManager(locale)
 	case "act:toggle-attention":
 		s.setNavClosed(false)
 		s.nav.prefs.AttentionOnly = !s.nav.prefs.AttentionOnly
@@ -163,21 +173,29 @@ func (s *State) handlePaletteChoice(locale, id string) {
 		}
 		s.nav.notifyPrefsChange()
 	case "act:open-archived":
+		s.leaveProjectsManager()
+		s.closeNewSession()
 		s.showArchived = true
 	case "act:toggle-nav":
 		s.setNavClosed(!s.layoutPrefs.NavigationClosed)
 	case "act:toggle-tool":
 		s.setToolClosed(!s.layoutPrefs.ToolClosed)
+	case "act:toggle-env-footer":
+		s.hideSessionEnvFooter = !s.hideSessionEnvFooter
 	default:
 		if sessID, ok := strings.CutPrefix(id, "sess:"); ok {
 			s.setNavClosed(false)
 			s.showArchived = false
+			s.leaveProjectsManager()
+			s.closeNewSession()
 			s.nav.jumpToSession(sessID)
 			return
 		}
 		if wtID, ok := strings.CutPrefix(id, "wt:"); ok {
 			s.setNavClosed(false)
 			s.showArchived = false
+			s.leaveProjectsManager()
+			s.closeNewSession()
 			s.nav.jumpToWorktree(wtID)
 		}
 	}
