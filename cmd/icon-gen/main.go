@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -74,16 +75,18 @@ func generatePackage(pkgName, dir, headerComment string, specialNames map[string
 		return nil
 	}
 
+	aliasNames := make([]string, 0, len(metadata.Aliases))
+	for name := range metadata.Aliases {
+		aliasNames = append(aliasNames, name)
+	}
+	sort.Strings(aliasNames)
+
 	var buf bytes.Buffer
 	buf.WriteString(headerComment)
 	buf.WriteString("\npackage " + pkgName + "\n\n")
-	buf.WriteString("import (\n\t\"embed\"\n\t\"slices\"\n\t\"strings\"\n\t\"sync\"\n\n\t\"github.com/egoist/mygo/ui\"\n)\n\n")
-	buf.WriteString("//go:embed svg/*.svg\nvar sources embed.FS\n\n")
+	buf.WriteString("import (\n\t\"slices\"\n\t\"strings\"\n\t\"sync\"\n\n\t\"github.com/egoist/mygo/ui\"\n)\n\n")
 	buf.WriteString("var (\n\tcacheMu sync.RWMutex\n\tcache   = make(map[string]*ui.SVG, 64)\n)\n\n")
-	buf.WriteString(`func load(name string) *ui.SVG {
-	if target, ok := aliases[name]; ok {
-		name = target
-	}
+	buf.WriteString(`func loadRaw(name, raw string) *ui.SVG {
 	cacheMu.RLock()
 	if svg, ok := cache[name]; ok {
 		cacheMu.RUnlock()
@@ -91,11 +94,7 @@ func generatePackage(pkgName, dir, headerComment string, specialNames map[string
 	}
 	cacheMu.RUnlock()
 
-	data, err := sources.ReadFile("svg/" + name + ".svg")
-	if err != nil {
-		return nil
-	}
-	svg := ui.MustParseSVG(data)
+	svg := ui.MustParseSVG([]byte(raw))
 	cacheMu.Lock()
 	if existing, ok := cache[name]; ok {
 		cacheMu.Unlock()
@@ -106,7 +105,24 @@ func generatePackage(pkgName, dir, headerComment string, specialNames map[string
 	return svg
 }
 
-func mustLoad(name string) *ui.SVG {
+func load(name string) *ui.SVG {
+	name = canonicalAlias(name)
+	cacheMu.RLock()
+	if svg, ok := cache[name]; ok {
+		cacheMu.RUnlock()
+		return svg
+	}
+	cacheMu.RUnlock()
+
+	raw, ok := lookupRaw(name)
+	if !ok {
+		return nil
+	}
+	return loadRaw(name, raw)
+}
+
+`)
+	buf.WriteString(`func mustLoad(name string) *ui.SVG {
 	svg := load(name)
 	if svg == nil {
 		panic("` + pkgName + `: missing embedded svg: " + name)
@@ -149,16 +165,17 @@ var allNames = []string{
 	for _, n := range names {
 		fmt.Fprintf(&buf, "\t%q,\n", n)
 	}
-	buf.WriteString("}\n\nvar aliases = map[string]string{\n")
-	aliasNames := make([]string, 0, len(metadata.Aliases))
-	for name := range metadata.Aliases {
-		aliasNames = append(aliasNames, name)
-	}
-	sort.Strings(aliasNames)
-	for _, name := range aliasNames {
-		fmt.Fprintf(&buf, "\t%q: %q,\n", name, metadata.Aliases[name])
-	}
 	buf.WriteString("}\n\n")
+	buf.WriteString("func canonicalAlias(name string) string {\n\tswitch name {\n")
+	for _, name := range aliasNames {
+		fmt.Fprintf(&buf, "\tcase %q:\n\t\treturn %q\n", name, metadata.Aliases[name])
+	}
+	buf.WriteString("\tdefault:\n\t\treturn name\n\t}\n}\n\n")
+	buf.WriteString("func lookupRaw(name string) (string, bool) {\n\tswitch name {\n")
+	for _, name := range names {
+		fmt.Fprintf(&buf, "\tcase %q:\n\t\treturn svg%s, true\n", name, funcName(name))
+	}
+	buf.WriteString("\tdefault:\n\t\treturn \"\", false\n\t}\n}\n\n")
 
 	glyphs := make(map[string]bool, len(names))
 	for _, n := range names {
@@ -167,12 +184,17 @@ var allNames = []string{
 			return err
 		}
 		glyphs[n] = true
+		data, err := os.ReadFile(filepath.Join(svgDir, n+".svg"))
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&buf, "const svg%s = %s\n\n", fn, strconv.Quote(string(data)))
 		if role := metadata.Roles[n]; role != "" {
 			fmt.Fprintf(&buf, "// %s returns the shared %q glyph (%s). Treat it as read-only.\n", fn, n, role)
 		} else {
 			fmt.Fprintf(&buf, "// %s returns the shared %q glyph. Treat it as read-only.\n", fn, n)
 		}
-		fmt.Fprintf(&buf, "func %s() *ui.SVG { return mustLoad(%q) }\n\n", fn, n)
+		fmt.Fprintf(&buf, "func %s() *ui.SVG { return loadRaw(%q, svg%s) }\n\n", fn, n, fn)
 	}
 	for _, name := range aliasNames {
 		fn, target := funcName(name), metadata.Aliases[name]
@@ -186,7 +208,7 @@ var allNames = []string{
 		if err := claim(fn, name); err != nil {
 			return err
 		}
-		fmt.Fprintf(&buf, "// %s is an alias for [%s]. Treat it as read-only.\nfunc %s() *ui.SVG { return mustLoad(%q) }\n\n", fn, funcName(target), fn, target)
+		fmt.Fprintf(&buf, "// %s is an alias for [%s]. Treat it as read-only.\nfunc %s() *ui.SVG { return loadRaw(%q, svg%s) }\n\n", fn, funcName(target), fn, target, funcName(target))
 	}
 
 	formatted, err := format.Source(buf.Bytes())

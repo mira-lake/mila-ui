@@ -9,15 +9,11 @@ import (
 // These filled selection derivatives reuse the pinned Lucide path resources.
 // Original paths and their license remain in svg/ and LICENSE. Shared SVGs are
 // read-only; do not alter the outline resources used by other controls.
-var filledHeart = sync.OnceValue(func() *ui.SVG { return filledSelection("heart") })
-var filledBookmark = sync.OnceValue(func() *ui.SVG { return filledSelection("bookmark") })
+var filledHeart = sync.OnceValue(func() *ui.SVG { return filledSelection(svgHeart) })
+var filledBookmark = sync.OnceValue(func() *ui.SVG { return filledSelection(svgBookmark) })
 
-func filledSelection(name string) *ui.SVG {
-	data, err := sources.ReadFile("svg/" + name + ".svg")
-	if err != nil {
-		panic(err)
-	}
-	return ui.MustParseSVG([]byte(strings.Replace(string(data), `fill="none"`, `fill="currentColor"`, 1)))
+func filledSelection(raw string) *ui.SVG {
+	return ui.MustParseSVG([]byte(strings.Replace(raw, `fill="none"`, `fill="currentColor"`, 1)))
 }
 
 // HeartFilled returns a shared filled derivative for a checked favorite.

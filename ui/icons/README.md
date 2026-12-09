@@ -1,7 +1,7 @@
 # Shared icons
 
 Full embedded vocabulary of [Lucide 1.66.0](https://www.npmjs.com/package/lucide-react/v/1.66.0)
-(2,015 primary icons plus 276 historical aliases and 2 custom status shapes).
+(2,015 primary icons plus 276 historical aliases and 5 custom shapes: 2,020 canonical embedded icons).
 The SVGs retain the 24×24 grid, 2-unit round strokes and `currentColor`.
 They are normalized static assets; no JavaScript binding or morphing engine is
 included. ISC and applicable Feather MIT notices are in [LICENSE](LICENSE).
@@ -19,6 +19,26 @@ on first use and shared read-only across the process. Use `icons.NameOf(glyph)`
 or `brands.NameOf(glyph)` to recover its canonical asset name, including when
 the caller loaded an alias. Caller-created SVGs and filled selection derivatives
 have no canonical embedded name.
+
+Typed accessors reference individual generated SVG string constants, allowing the
+Go linker to discard unused glyphs from static and WebAssembly (Wasm) binaries.
+Prefer typed functions (`icons.Plus()`, `brands.Claude()`) when minimizing bundle
+size; dynamic `ByName` and `Must` lookups retain the canonical name, alias, and
+raw SVG lookup inventory.
+
+### Canonical names and compatibility aliases
+
+- `Names()` returns a sorted copy of the 2,020 canonical kebab-case asset names
+  (without duplicate alias entries).
+- `ByName(name)` and `Must(name)` trim whitespace, fold case, and accept both
+  canonical names and the 276 historical Lucide aliases. Both resolve to the
+  same shared `*ui.SVG`, and `NameOf(glyph)` always returns the canonical name.
+- Generated Go accessors expose canonical names (for example
+  `BetweenHorizontalEnd()`, `SendHorizontal()`, `Axis3d()`, `Grid2x2()`) along
+  with compatibility aliases preserved from upstream Lucide spelling and casing
+  history (such as `BetweenHorizonalEnd()`, `SendHorizonal()`, `Axis3D()`,
+  `Grid2X2()`). Prefer the canonical function in new code; alias GoDoc comments
+  point directly to their canonical target (`is an alias for [...]`).
 
 Button labels belong to the action, not the decorative glyph. Keep color and
 rendered size with the consuming component. To add or regenerate SVG wrappers,

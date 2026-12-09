@@ -113,9 +113,7 @@ var scratchPathPool = sync.Pool{
 // name (or historical alias) and true when a dedicated motion recipe exists.
 func AnimatedByName(name string) (*Animated, bool) {
 	k := strings.TrimSpace(strings.ToLower(name))
-	if target, ok := aliases[k]; ok {
-		k = target
-	}
+	k = canonicalAlias(k)
 	anim, ok := animatedByName[k]
 	return anim, ok
 }

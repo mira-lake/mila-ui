@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -37,18 +38,19 @@ var catalogJSON []byte
 
 const otherCategoryID = "other"
 
-var canonicalNames = icons.Names()
+var canonicalNames = sync.OnceValue(icons.Names)
 
 // canonicalName returns a shared inventory string so a persistent choice or
 // highlight can outlive the catalog without retaining the caller's storage.
 func canonicalName(name string) string {
-	if i, ok := slices.BinarySearch(canonicalNames, name); ok {
-		return canonicalNames[i]
+	names := canonicalNames()
+	if i, ok := slices.BinarySearch(names, name); ok {
+		return names[i]
 	}
 	return ""
 }
 
-var embedded = func() *Catalog {
+var embedded = sync.OnceValue(func() *Catalog {
 	var entries []Entry
 	if err := json.Unmarshal(catalogJSON, &entries); err != nil {
 		panic(err)
@@ -58,11 +60,11 @@ var embedded = func() *Catalog {
 		panic(err)
 	}
 	return c
-}()
+})
 
 // DefaultCatalog returns the shared immutable Lucide 1.66.0 and custom-shape
 // catalog. It performs no network I/O or SVG parsing.
-func DefaultCatalog() *Catalog { return embedded }
+func DefaultCatalog() *Catalog { return embedded() }
 
 // NewCatalog copies and validates canonical names against the embedded inventory.
 // Duplicate names/category IDs and empty IDs are errors. Nil categories derive

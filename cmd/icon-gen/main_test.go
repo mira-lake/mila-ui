@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -23,6 +25,48 @@ func iconFixture(t *testing.T, metadata string, glyphs ...string) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+func TestGeneratePackageUsesEscapedSVGConstantsDeterministically(t *testing.T) {
+	dir := iconFixture(t, `{"aliases":{"tick":"check"}}`, "check")
+	source := "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><!-- \\ \"quoted\"\nline --><path d=\"M0 0\"/></svg>"
+	if err := os.WriteFile(filepath.Join(dir, "svg", "check.svg"), []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := generatePackage("icons", dir, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	first, err := os.ReadFile(filepath.Join(dir, "icons.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := generatePackage("icons", dir, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	second, err := os.ReadFile(filepath.Join(dir, "icons.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(first, second) {
+		t.Fatal("identical inputs produced different Go source")
+	}
+	generated := string(first)
+	for _, want := range []string{
+		"const svgCheck = " + strconv.Quote(source),
+		`func Check() *ui.SVG { return loadRaw("check", svgCheck) }`,
+		`func Tick() *ui.SVG { return loadRaw("check", svgCheck) }`,
+		"case \"check\":\n\t\treturn svgCheck, true",
+		"case \"tick\":\n\t\treturn \"check\"",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated source missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{"//go:embed", "var aliases", "var byName"} {
+		if strings.Contains(generated, unwanted) {
+			t.Errorf("generated source contains %q", unwanted)
+		}
+	}
 }
 
 func TestGeneratePackageRejectsAccessorCollisions(t *testing.T) {
@@ -55,9 +99,9 @@ func TestGeneratePackageUsesAccessorNamesForAliases(t *testing.T) {
 	}
 	source := string(generated)
 	if strings.Count(source, "func UpOrder()") != 1 ||
-		!strings.Contains(source, "func UpOrderAlt()") ||
 		!strings.Contains(source, "// UpOrderAlt is an alias for [UpOrder].") ||
-		!strings.Contains(source, `"arrow-up-01":`) {
+		!strings.Contains(source, `func UpOrderAlt() *ui.SVG { return loadRaw("arrow-up-0-1", svgUpOrder) }`) ||
+		!strings.Contains(source, "case \"arrow-up-01\":\n\t\treturn \"arrow-up-0-1\"") {
 		t.Errorf("expected canonical accessor, documented alias accessor and lookup alias")
 	}
 }

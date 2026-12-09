@@ -2,12 +2,70 @@ package icons_test
 
 import (
 	"slices"
+	"sync"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 )
 
+func TestStaticThenDynamicLookupSharesCanonicalGlyph(t *testing.T) {
+	want := icons.Check()
+	got, ok := icons.ByName("check")
+	if !ok || got != want {
+		t.Fatalf("ByName after Check = (%p, %v), want (%p, true)", got, ok, want)
+	}
+	if got := icons.Must("check"); got != want {
+		t.Fatalf("Must(check) = %p, want %p", got, want)
+	}
+	if name, ok := icons.NameOf(want); !ok || name != "check" {
+		t.Fatalf("NameOf(Check) = %q, %v, want check, true", name, ok)
+	}
+}
+
+func TestConcurrentStaticDynamicAndAliasLookupSharesGlyph(t *testing.T) {
+	const workers = 96
+	start := make(chan struct{})
+	results := make(chan *ui.SVG, workers)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for i := range workers {
+		go func() {
+			defer wg.Done()
+			<-start
+			switch i % 4 {
+			case 0:
+				results <- icons.SquareActivity()
+			case 1:
+				results <- icons.ActivitySquare()
+			case 2:
+				glyph, _ := icons.ByName("square-activity")
+				results <- glyph
+			case 3:
+				glyph, _ := icons.ByName("  ACTIVITY-SQUARE\t")
+				results <- glyph
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	var want *ui.SVG
+	for got := range results {
+		if got == nil {
+			t.Fatal("concurrent lookup returned nil")
+		}
+		if want == nil {
+			want = got
+		} else if got != want {
+			t.Fatalf("concurrent lookup returned %p, want shared pointer %p", got, want)
+		}
+	}
+}
+
+// TestAllIconsParseAndCache warms the process-wide icon cache and must remain
+// after the cold-cache tests above.
 func TestAllIconsParseAndCache(t *testing.T) {
 	names := icons.Names()
 	if len(names) < 2000 {
