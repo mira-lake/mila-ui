@@ -1,21 +1,19 @@
 package pathpicker
 
 import (
-	"fmt"
-	"hash/fnv"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func formatPlaceKey(section string, index int, path string) string {
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(path))
-	return fmt.Sprintf("place-%s-%d-%016x", section, index, h.Sum64())
+	return keyutil.HashKey("place-"+section+"-"+strconv.Itoa(index)+"-", path)
 }
 
 func hasPlaces(o Options) bool {

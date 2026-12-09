@@ -16,6 +16,9 @@ type anchorLayout struct {
 // readAnchor reads the committed anchor and reports whether the session can
 // remain open. A handle with no previously visible box can open a centered panel.
 func (s *State) readAnchor(c *ui.Context) (anchorLayout, bool) {
+	if s.activeAnchor == nil {
+		return anchorLayout{}, s.lastAnchor == (anchorLayout{})
+	}
 	target := c.Resolve(*s.activeAnchor)
 	if !target.Valid() {
 		return anchorLayout{}, s.lastAnchor == (anchorLayout{})
@@ -24,7 +27,7 @@ func (s *State) readAnchor(c *ui.Context) (anchorLayout, bool) {
 }
 
 func readLayout(c *ui.Context, target ui.Element, last anchorLayout) (anchorLayout, bool) {
-	if target.IsDisabled() {
+	if !target.Valid() || target.IsDisabled() {
 		return anchorLayout{}, false
 	}
 	w, h := c.Size()
@@ -43,14 +46,18 @@ func readLayout(c *ui.Context, target ui.Element, last anchorLayout) (anchorLayo
 	return now, outside && target.InViewMargin(0, max(0, r.X+r.W-w), max(0, r.Y+r.H-h), 0)
 }
 
-func watchPanelLayout(c *ui.Context, probe, owner ui.Element, s *State, height float32, anchor ui.Rect) {
+func watchPanelLayout(c *ui.Context, probe ui.Element, ownerHandle *ui.Handle, s *State, height float32, anchor ui.Rect) {
 	gen := s.openGeneration
 	services := c.Services()
 	probe.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 		if s.openGeneration != gen || s.anchorLost {
 			return
 		}
-		route, available := readLayout(c, owner, s.lastOwner)
+		var ownerTarget ui.Element
+		if ownerHandle != nil {
+			ownerTarget = c.Resolve(*ownerHandle)
+		}
+		route, available := readLayout(c, ownerTarget, s.lastOwner)
 		if !available {
 			s.Close()
 			suspendPanel(c, s)

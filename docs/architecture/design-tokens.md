@@ -31,9 +31,9 @@ Component styling resolves with **zero heap allocations** through [`TokensOf`](.
 tok := app.Tokens()
 ```
 
-Both live resolvers use the window's current theme fields. `TokensOf` reads High Contrast from the adopted options. Host changes to `Accent` supply the primary action seed, and changes to `Danger`, `Success`, and `Warning` supply status seeds. `ToneFromSeed` derives its contrast pairs using the standard backdrops for the selected appearance.
+Both live resolvers use the window's current theme fields. `TokensOf` reads High Contrast from the adopted options. Host changes to `Accent` supply the primary action seed, and changes to `Danger`, `Success`, and `Warning` supply status seeds. `tok.AccentSeed()` exposes that raw theme accent color before solid-action contrast fitting (falling back to `Action.Primary` for manually constructed `Tokens`), and `tok.ToneFromSeed(seed)` derives its contrast pairs using the standard backdrops for the selected appearance.
 
-The `theme.Tokens` structure organizes **224 reflection-verified color fields** plus shadows and focus geometry into 14 semantic families:
+The `theme.Tokens` structure organizes **227 reflection-verified color fields** plus shadows and focus geometry into 14 semantic families:
 
 | Family | Struct | Key Roles |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The `theme.Tokens` structure organizes **224 reflection-verified color fields** 
 | **Text** | `TextTokens` | `Primary`, `Secondary`, `Tertiary`, `Muted` (AA >= 4.5:1 on the resolved neutral resting surfaces, subject to the bounds below), `Faint` (WCAG 1.4.11 non-text >= 3:1 for quiet resting icons and low-weight chrome), `OnAccent`, `OnInverse`, `OnDestructive` |
 | **Disabled** | `DisabledTokens` | `Text`, `Icon`, `Surface`, `Border` (dedicated unavailable state; replaces ad-hoc `Text.Alpha(0.38)` and stays distinct from readable `Text.Muted`) |
 | **Brand** | `BrandTokens` | `Primary`, `Surface`, `Border`, `Text` (restrained clay identity; shares the clay palette with `Accent.Brand` while staying distinct from primary action emphasis) |
-| **Action** | `ActionTokens` | Primary (`Primary`, `PrimaryHover`, `PrimaryPressed`, `OnPrimary`), Inline (`InlineText`, `InlineHover`), Secondary (`Secondary`, `SecondaryHover`, `SecondaryPressed`, `SecondaryBorder`, `SecondaryBorderHover`, `SecondaryBorderPressed`, `OnSecondary`), Ghost (`GhostHover`, `GhostPressed`, `GhostBorderHover`, `GhostBorderPressed`, `OnGhost`), Danger (`DangerSurface`, `DangerSurfaceHover`, `DangerSurfacePressed`, `DangerBorder`, `DangerText`, `DangerFill`, `OnDangerFill`) |
+| **Action** | `ActionTokens` | Primary (`Primary`, `PrimaryHover`, `PrimaryPressed`, `PrimaryBorder`, `PrimaryBorderHover`, `PrimaryBorderPressed`, `OnPrimary`), Inline (`InlineText`, `InlineHover`), Secondary (`Secondary`, `SecondaryHover`, `SecondaryPressed`, `SecondaryBorder`, `SecondaryBorderHover`, `SecondaryBorderPressed`, `OnSecondary`), Ghost (`GhostHover`, `GhostPressed`, `GhostBorderHover`, `GhostBorderPressed`, `OnGhost`), Danger (`DangerSurface`, `DangerSurfaceHover`, `DangerSurfacePressed`, `DangerBorder`, `DangerText`, `DangerFill`, `OnDangerFill`) |
 | **Status** | `StatusTokens` | Five coordinated **10-role** `Tone` families (`Neutral`, `Info`, `Success`, `Warning`, `Danger`), each exposing quiet (`Text`, `Mark`, `Surface`, `SurfaceHover`, `SurfacePressed`, `Border`) and solid (`Fill`, `FillHover`, `FillPressed`, `OnFill`) states |
 | **Accent** | `AccentTokens` | Eight non-status categorical/role **10-role** `Tone` families (`Brand`, `Blue`, `Indigo`, `Purple`, `Teal`, `Green`, `Amber`, `Rose`); custom content seeds use `tok.ToneFromSeed(seed)` |
 | **Focus** | `FocusTokens` | `Ring`, `Halo`, `InvalidRing`, `InvalidHalo`, `Width`, `Offset` |
@@ -92,7 +92,7 @@ does. Use a coherent group of host surfaces to keep shared inks readable.
 
 ### Live Introspection (`Catalog`)
 
-[`theme.Catalog`](../../ui/theme/catalog.go) and [`theme.Appearance.Catalog`](../../ui/theme/catalog.go) enumerate all **224** semantic color tokens across 13 color groups with their Go expression, resolved `ui.Color`, comparison backdrop (`Against` / `AgainstName`), stroke flag (`IsStroke`), and WCAG requirement (`ContrastKind`). Reflection tests guarantee zero drift between `Tokens` fields and `Catalog`.
+[`theme.Catalog`](../../ui/theme/catalog.go) and [`theme.Appearance.Catalog`](../../ui/theme/catalog.go) enumerate all **227** semantic color tokens across 13 color groups with their Go expression, resolved `ui.Color`, comparison backdrop (`Against` / `AgainstName`), stroke flag (`IsStroke`), and WCAG requirement (`ContrastKind`). Reflection tests guarantee zero drift between `Tokens` fields and `Catalog`.
 
 ---
 
@@ -140,7 +140,15 @@ Use `tok.Typography.Style(role)` to inspect a resolved style or `tok.Typography.
 
 - **Spacing (9 steps)**: `SpaceHairline = 2`, `SpaceMicro = 4`, `SpaceInline = 6`, `SpaceTight = 8`, `SpaceControl = 12`, `SpaceGroup = 16`, `SpacePanel = 20`, `SpaceSection = 24`, `SpacePage = 32`.
 - **Corner Radii (6 steps + Strict Concentric Helper)**: `tok.Radius.Micro = 2`, `tok.Radius.Small = 3`, `tok.Radius.Control = 4` (`Theme.Radius = 4`), `tok.Radius.Card = 5`, `tok.Radius.Panel = 6`, `RadiusPill = 999` (shared uniformly across Moon Light, Moon Dark, and OLED Pure Black). `theme.NestedRadius(outer, inset)` computes strict concentric `max(0, outer - inset)` (preserving `RadiusPill`, returning `0` for non-finite inputs or when `outer <= inset`). Include the outer border width in `inset` (`padding + BorderWidthBase`) when the container is bordered.
-- **Control Heights (4 steps)**: `ControlHeightCompact = 24`, `ControlHeightSmall = 28`, `ControlHeightMedium = 36`, `ControlHeightLarge = 44`. Buttons and inputs use these exact heights; framed controls like `segmented` use them for inner items while adding outer track padding.
+- **Control Heights (5 steps)** and shared `theme.ControlSize` (`Height()` / `IconSize()`): buttons, inputs, and toolbar items share these exact heights; framed controls like `segmented` use them for inner items while adding outer track padding.
+
+  | `theme.ControlSize` | Height constant (DIP) | `IconSize()` (DIP) | Role |
+  | --- | --- | --- | --- |
+  | `ControlMini` | `ControlHeightMini = 20` | `IconMicro` (`12`) | Inline chip actions, embedded clear buttons, micro utility bars |
+  | `ControlCompact` | `ControlHeightCompact = 24` | `IconMicro` (`12`) | Dense inline chips, popovers, table row tools |
+  | `ControlSmall` | `ControlHeightSmall = 28` | `IconSmall` (`14`) | Compact desktop controls |
+  | `ControlMedium` (zero value default) | `ControlHeightMedium = 36` | `IconDefault` (`16`) | Standard controls |
+  | `ControlLarge` | `ControlHeightLarge = 44` | `IconLarge` (`20`) | Spacious and touch-friendly controls |
 - **Elevation Shadows (5 steps)**: `tok.Shadow.None / Subtle / Card / Floating / Modal` via `ShadowSpec.Apply(el)`. Always strips stale shadows first; zero-alpha on OLED Pure Black.
 - **Border Widths**: `BorderWidthBase = 1`, `BorderWidthStrong = 2`.
 - **Motion Durations (7 steps)**: `DurationInstant = 0`, `DurationPress = 60ms`, `DurationFast = 120ms`, `DurationNormal = 180ms`, `DurationSlow = 260ms`, `DurationSpring = 320ms`, `DurationRelease = 450ms`. Always collapse to `DurationInstant` when `ReduceMotion` is active.
@@ -168,11 +176,11 @@ Use a resolved `Tokens` value to style related elements consistently. For exampl
 
 ## 6. Governance: Extension Rules & `go/types` Semantic Token Ratchet
 
-1. **New code uses semantic tokens only**: outside `ui/theme` and third-party brand trademarks in `ui/icons/brands`, component code must not use `ui.Hex`, `ui.RGB`, `ui.RGBA`, non-empty `ui.Color{...}` literals, or static `.Alpha(...)` / `theme.ScaleAlpha(...)` derivations.
+1. **New code uses semantic tokens only**: outside `ui/theme` and third-party brand trademarks in `ui/icons/brands`, component code must not use `ui.Hex`, `ui.RGB`, `ui.RGBA`, non-empty `ui.Color{...}` literals, static `.Alpha(...)` / `theme.ScaleAlpha(...)`, or static non-endpoint `theme.WithAlpha8(..., 1..254)` derivations (exact `0` transparent and `255` opaque endpoints remain permitted alongside dynamic runtime values).
 2. **Extend `ui/theme` when no token fits**: add a named semantic field in `ui/theme/tokens.go` across all three appearances (and High Contrast), register it in `ui/theme/catalog.go`, and verify WCAG contrast in `tests/theme/tokens_test.go`.
-3. **Dynamic animation opacity stays allowed**: parameter- or state-driven `.Alpha(progress * 0.5)` remains permitted; compile-time constants (including `const`, `1-.5`, `+.5`) and constant-only branch variables are gated.
+3. **Dynamic animation opacity stays allowed**: parameter- or state-driven `.Alpha(progress * 0.5)` and dynamic `theme.WithAlpha8` remain permitted; compile-time constants (including `const`, `1-.5`, `+.5`, and `1`–`254` for `theme.WithAlpha8`) and constant-only branch variables are gated.
 4. **`go/types` Ratchet (`tests/architecture/tokens_ratchet_test.go`)**:
-   - Type-checks UI components via stdlib `go/types`, catching import aliases, dot imports, function/method values, `ui.RGB/RGBA`, non-empty `ui.Color{...}`, `theme.ScaleAlpha`, constant folding, and constant-only local branch variables. Palette data is scoped to `ui/theme`, `ui/icons/brands`, and the two file-level exemptions below.
+   - Type-checks UI components via stdlib `go/types`, catching import aliases, dot imports, function/method values, `ui.RGB/RGBA`, non-empty `ui.Color{...}`, `theme.ScaleAlpha`, static non-endpoint `theme.WithAlpha8` (`1`–`254`), constant folding, and constant-only local branch variables. Palette data is scoped to `ui/theme`, `ui/icons/brands`, and the file-level exemptions below.
    - Keys ceilings by **full package path relative to `ui/`** so subpackages cannot borrow a parent's budget.
    - Enforces **strict downward-only monotonicity**: fails on `got > limit`, fails on `got < limit` (stale ceiling must be ratcheted down immediately), and fails on stale or `{0, 0}` entries in `legacyTokenDebt`.
 
@@ -180,10 +188,16 @@ Use a resolved `Tokens` value to style related elements consistently. For exampl
 
 ## Palette boundaries
 
-`legacyTokenDebt` is empty, so every package covered by the ratchet has a
-`{0, 0}` budget. Outside `ui/theme` and third-party brand marks in
-`ui/icons/brands`, the two file-scoped palette exemptions are syntax color
-data in `ui/codeblock/syntax_themes.go` and color-space samples in
+The live `legacyTokenDebt` map in
+[`tests/architecture/tokens_ratchet_test.go`](../../tests/architecture/tokens_ratchet_test.go)
+is the single source of truth for per-package budgets: every package absent from
+it has an implicit `{0, 0}` ceiling, and currently only narrow verified
+static-alpha budgets remain—two entries in `ui/codeblock` (standalone IDE
+syntax-palette selection and scrollbar opacity in `syntax_resolve.go`) and one
+in `ui/diffviewer` (translucent OLED intraline word highlight in `gutter.go`).
+Outside `ui/theme` and third-party brand marks in `ui/icons/brands`,
+`exemptPaletteDataFiles` scopes raw palette data to
+`ui/appearance/accent_data.go`, `ui/codeblock/syntax_themes.go`, and
 `ui/colorpicker/spectrum_data.go`.
 
 ---

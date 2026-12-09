@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 const (
@@ -88,14 +89,14 @@ func panelBlurSigma(blur float32, disabled bool) float32 {
 	if disabled {
 		return 0
 	}
-	if finitePositive(blur) {
+	if uimath.FinitePositive(blur) {
 		return min(blur, panelRevealMaxBlurSigma)
 	}
 	return panelRevealDefaultBlurSigma
 }
 
 func panelScaledDuration(base time.Duration, distance float32) time.Duration {
-	d := clamp01(distance)
+	d := uimath.Clamp01(distance)
 	if d >= 0.999 {
 		return base
 	}
@@ -110,18 +111,18 @@ func panelScaledDuration(base time.Duration, distance float32) time.Duration {
 }
 
 func panelRevealEnvelope(progress float32, opening bool, maxBlur float32) (opacity, blur float32) {
-	p := clamp01(progress)
+	p := uimath.Clamp01(progress)
 	if opening {
-		opacity = clamp01(p / panelRevealOpenAlphaFull)
+		opacity = uimath.Clamp01(p / panelRevealOpenAlphaFull)
 		if maxBlur > 0 && p < panelRevealOpenBlurClear {
-			u := 1 - clamp01(p/panelRevealOpenBlurClear)
+			u := 1 - uimath.Clamp01(p/panelRevealOpenBlurClear)
 			blur = maxBlur * u * u
 		}
 		return opacity, blur
 	}
-	opacity = clamp01(p / panelRevealCloseAlphaFade)
+	opacity = uimath.Clamp01(p / panelRevealCloseAlphaFade)
 	if maxBlur > 0 && p < panelRevealCloseBlurStart {
-		u := 1 - clamp01(p/panelRevealCloseBlurStart)
+		u := 1 - uimath.Clamp01(p/panelRevealCloseBlurStart)
 		blur = maxBlur * panelRevealCloseBlurFactor * u * u
 	}
 	return opacity, blur
@@ -234,7 +235,7 @@ func (f PanelRevealFrame) SlidePercent() (dxPercent, dyPercent float32) {
 	if !f.Active && f.Open {
 		return 0, 0
 	}
-	remain := (1 - clamp01(f.Progress)) * 100
+	remain := (1 - uimath.Clamp01(f.Progress)) * 100
 	switch f.Edge {
 	case PanelEdgeLeft:
 		return -remain, 0
@@ -427,7 +428,7 @@ func (st *PanelRevealState) stepInternal(c *ui.Context, owner ui.Element, key an
 	if openChanged {
 		wasActive := st.active
 		curP := st.lastProgress
-		dist := abs32(target - curP)
+		dist := uimath.Abs32(target - curP)
 		st.lastOpen = open
 		if dist <= 1e-4 {
 			st.lastProgress = target
@@ -462,7 +463,7 @@ func (st *PanelRevealState) stepInternal(c *ui.Context, owner ui.Element, key an
 		return st.settledFrame(open, edge)
 	}
 
-	progress := clamp01(owner.AnimateTo(key, target, ui.Animation{
+	progress := uimath.Clamp01(owner.AnimateTo(key, target, ui.Animation{
 		Duration: st.animDur,
 		Ease:     panelRevealEase,
 	}))
@@ -480,10 +481,10 @@ func (st *PanelRevealState) stepInternal(c *ui.Context, owner ui.Element, key an
 	if st.reversing {
 		if st.revCaptureP {
 			st.revStartP = progress
-			st.revSpan = max(abs32(target-progress)*0.30, 0.08)
+			st.revSpan = max(uimath.Abs32(target-progress)*0.30, 0.08)
 			st.revCaptureP = false
 		}
-		blend := clamp01(abs32(progress-st.revStartP) / st.revSpan)
+		blend := uimath.Clamp01(uimath.Abs32(progress-st.revStartP) / st.revSpan)
 		opacity = st.revStartOpacity + (opacity-st.revStartOpacity)*blend
 		blur = st.revStartBlur + (blur-st.revStartBlur)*blend
 		if open && progress >= panelRevealOpenBlurClear {
@@ -624,7 +625,7 @@ func PanelReveal(c *ui.Context, open bool, o PanelRevealOptions, body func()) ui
 	modeChanged := st.hasMode && st.lastMode != mode
 	st.lastMode, st.hasMode = mode, true
 
-	explicitSize := finitePositive(o.Size)
+	explicitSize := uimath.FinitePositive(o.Size)
 	var natural ui.Element
 	targetSize := float32(0)
 	if explicitSize {

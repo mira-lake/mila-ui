@@ -57,8 +57,12 @@ to the bound value. Supply a meaningful label including units or protocol contex
 where needed. Host code explicitly assembles a business URL or amount if that is
 its intent. Placeholders appear only while empty and never imply a stored value.
 
-`input.Options` includes `Size` (the shared 28/36/44 DIP scale), `Disabled`,
+`input.Options` includes `Size` (the shared `theme.ControlSize` 20/24/28/36/44 DIP scale), `Disabled`,
 `ReadOnly`, `Invalid`, `MaxLength`, `Appearance` and optional resting `BorderColor`.
+For search fields, `input.SearchInput` (`input.SearchOptions`) uses the same
+`Size` and `Appearance` tokens and offers `DisableEscapeClear` to suppress
+Escape-to-clear so an enclosing popover or dialog can handle Escape first while
+keeping the inline clear button active.
 Read-only uses a flat face and remains selectable; disabled dims the complete
 frame once, including its decorations, and does not edit. A separate focus halo
 remains visible alongside the invalid edge. Invalid marks the native
@@ -128,7 +132,7 @@ semantics:
   and clipped containers without top padding.
 
 `FloatOptions` supports `Style`, `Icon`, `EndIcon`, `Size`, `Appearance`
-(`Outlined`, `Filled`, `Underlined`), `BorderColor`, `Disabled`,
+(`Outlined`, `Filled`, `Underlined`, `Borderless`), `BorderColor`, `Disabled`,
 `ReadOnly`, `Invalid`, `Error`, `Help`, `Password`, `Reveal`, `MaxLength`, and
 `ReduceMotion`. Long labels truncate on a single line with an ellipsis,
 preserving leading icon and trailing button clearance in both LTR and RTL

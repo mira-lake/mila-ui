@@ -20,7 +20,7 @@ type dispatchSignal struct {
 }
 
 func sentCall(c *ui.Context, state *State, o Options) ui.Element {
-	t, l := c.Theme(), defaults(c, o.Labels)
+	l := defaults(c, o.Labels)
 	tok := theme.TokensOf(c)
 	var expanded *bool
 	if state != nil {
@@ -73,7 +73,7 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 			}
 			if o.Observation.Unread {
 				ui.Box(c.Key("unread")).Size(12, 14).Shrink(0).Center().Role(ui.RoleStatus).Label(l.Unread).Tooltip(l.Unread).Children(func() {
-					ui.Box(c).Size(5, 5).Radius(theme.RadiusPill).Background(status.SessionUnreadColor(t))
+					ui.Box(c).Size(5, 5).Radius(theme.RadiusPill).Background(status.SessionUnreadColorForTokens(tok))
 				})
 			}
 		}

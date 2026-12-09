@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -37,7 +38,7 @@ func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o Change
 	state.ensureDefaults()
 	data.Files = dedupeChangeFiles(data.Files, data.AllowStaging)
 
-	_, activeScope := changesScopeList(data)
+	activeScope := changesActiveScope(data)
 	if state.hasLastScope && state.lastScope != activeScope {
 		closeQuickJump(state)
 	}
@@ -84,10 +85,11 @@ func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o Change
 	if isFinitePositive(o.Width) {
 		root.Width(o.Width)
 	} else {
+		services := c.Services()
 		root.Draw(func(_ *ui.Painter, r ui.Rect) {
 			if isFinitePositive(r.W) && math.Abs(float64(r.W-state.lastPanelW)) > 0.5 {
 				state.lastPanelW = r.W
-				c.Invalidate()
+				services.Invalidate()
 			}
 		})
 	}
@@ -161,6 +163,7 @@ func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o Change
 				Key:          "changes-index-splitter",
 				Label:        panelText(c, "threadPanelChangesSplitterLabel", nil),
 				Visible:      true,
+				Physical:     true,
 				SeamX:        seamX,
 				Sign:         sign,
 				Width:        &prefs.IndexWidth,
@@ -198,7 +201,7 @@ func closeQuickJump(state *ChangesState) {
 }
 
 func isFinitePositive(v float32) bool {
-	return v > 0 && !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
+	return uimath.FinitePositive(v)
 }
 
 func resolveChangesWidth(c *ui.Context, state *ChangesState, explicit float32) float32 {
@@ -239,21 +242,12 @@ func renderChangesTopBar(
 	reduced bool,
 ) {
 	tok := theme.TokensOf(c)
-	scopes, activeScope := changesScopeList(data)
+	activeScope := changesActiveScope(data)
 	scopeTriggerLabel := changesScopeTriggerText(c, data, activeScope)
 
-	scopeItems := make([]menu.Entry, 0, len(scopes))
-	for _, sc := range scopes {
-		sel := sc == activeScope
-		entry := menu.Entry{
-			ID:       string(sc),
-			Label:    changesScopeLabel(c, sc),
-			Selected: &sel,
-		}
-		if sc == ChangeScopeBranch && data.BaseLabel != "" {
-			entry.Value = data.BaseLabel
-		}
-		scopeItems = append(scopeItems, entry)
+	var scopeGroups []menu.MenuGroup
+	if state.scopeMenuOpen {
+		scopeGroups = buildChangesScopeMenuGroups(c, data, activeScope)
 	}
 
 	total := len(data.Files)
@@ -267,119 +261,17 @@ func renderChangesTopBar(
 		reviewedInk = tok.Status.Success.Text
 	}
 
-	isUnified := diffLayout == editor.DiffUnified
-	isSplit := diffLayout == editor.DiffSplit
 	splitDisabled := streamWidth < changesSplitMinStreamWidth
 
-	state.groupByFolderChecked = !prefs.ListMode
-	state.separateNoiseChecked = prefs.SeparateNoiseFiles()
-	idxPosLeft := prefs.EffectiveIndexPosition() == FilesTreeLeft
-	idxPosRight := !idxPosLeft
-	idxPosValue := panelText(c, "threadPanelFilesMenuPosRight", nil)
-	if idxPosLeft {
-		idxPosValue = panelText(c, "threadPanelFilesMenuPosLeft", nil)
-	}
-
-	optionGroups := []menu.MenuGroup{
-		{
-			ID:    "layout",
-			Label: panelText(c, "threadPanelChangesGroupLayout", nil),
-			Items: []menu.Entry{
-				{
-					ID:       "unified",
-					Label:    panelText(c, "threadPanelChangesUnified", nil),
-					Selected: &isUnified,
-				},
-				{
-					ID:       "split",
-					Label:    panelText(c, "threadPanelChangesSplit", nil),
-					Selected: &isSplit,
-					Disabled: splitDisabled,
-				},
-				{
-					ID:      "ignore-ws",
-					Label:   panelText(c, "threadPanelChangesIgnoreWhitespace", nil),
-					Control: menu.MenuControlSwitch,
-					Checked: &prefs.IgnoreWhitespace,
-				},
-				{
-					ID:      "wrap-lines",
-					Label:   panelText(c, "threadPanelChangesWrapLines", nil),
-					Control: menu.MenuControlSwitch,
-					Checked: &prefs.WrapLines,
-				},
-			},
-		},
-		{
-			ID:    "files",
-			Label: panelText(c, "threadPanelChangesGroupFiles", nil),
-			Items: []menu.Entry{
-				{
-					ID:      "hide-tests",
-					Label:   panelText(c, "threadPanelChangesHideTests", nil),
-					Control: menu.MenuControlSwitch,
-					Checked: &prefs.HideTests,
-				},
-				{
-					ID:      "separate-noise",
-					Label:   panelText(c, "threadPanelChangesSeparateNoise", nil),
-					Control: menu.MenuControlSwitch,
-					Checked: &state.separateNoiseChecked,
-				},
-				{
-					ID:       "expand-all",
-					Label:    panelText(c, "threadPanelChangesExpandAll", nil),
-					Disabled: len(filtered) == 0,
-				},
-				{
-					ID:       "collapse-all",
-					Label:    panelText(c, "threadPanelChangesCollapseAll", nil),
-					Disabled: len(filtered) == 0,
-				},
-			},
-		},
-		{
-			ID:    "index",
-			Label: panelText(c, "threadPanelChangesGroupIndex", nil),
-			Items: []menu.Entry{
-				{
-					ID:    "index-position",
-					Label: panelText(c, "threadPanelChangesIndexPosition", nil),
-					Value: idxPosValue,
-					Children: []menu.MenuGroup{
-						{
-							ID: "index-position-options",
-							Items: []menu.Entry{
-								{
-									ID:       "index-pos-right",
-									Label:    panelText(c, "threadPanelFilesMenuPosRight", nil),
-									Selected: &idxPosRight,
-								},
-								{
-									ID:       "index-pos-left",
-									Label:    panelText(c, "threadPanelFilesMenuPosLeft", nil),
-									Selected: &idxPosLeft,
-								},
-							},
-						},
-					},
-				},
-				{
-					ID:      "group-by-folder",
-					Label:   panelText(c, "threadPanelChangesGroupByFolder", nil),
-					Control: menu.MenuControlSwitch,
-					Checked: &state.groupByFolderChecked,
-				},
-			},
-		},
+	var optionGroups []menu.MenuGroup
+	if state.optionsMenuOpen {
+		optionGroups = buildChangesOptionMenuGroups(c, state, prefs, filtered, diffLayout, splitDisabled)
 	}
 
 	ui.Row(c.Key("top-bar")).FillWidth().Height(changesTopBarHeight).Shrink(0).MinWidth(0).
 		Padding(0, theme.SpaceTight).Gap(theme.SpaceMicro).AlignItems(ui.Center).
 		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).Children(func() {
-		menu.DropdownMenu(c.Key("scope-menu"), &state.scopeMenuOpen, []menu.MenuGroup{
-			{ID: "scopes", Items: scopeItems},
-		}, menu.Options{
+		menu.DropdownMenu(c.Key("scope-menu"), &state.scopeMenuOpen, scopeGroups, menu.Options{
 			Label: scopeTriggerLabel,
 			Trigger: button.Options{
 				EndIcon: icons.ChevronDown(),
@@ -500,6 +392,151 @@ func renderChangesTopBar(
 			}).OnClick(o.OnToggleExpand)
 		}
 	})
+}
+
+func buildChangesScopeMenuGroups(c *ui.Context, data ChangesData, activeScope ChangeScope) []menu.MenuGroup {
+	scopes, _ := changesScopeList(data)
+	scopeItems := make([]menu.Entry, 0, len(scopes))
+	for _, sc := range scopes {
+		sel := sc == activeScope
+		entry := menu.Entry{
+			ID:       string(sc),
+			Label:    changesScopeLabel(c, sc),
+			Selected: &sel,
+		}
+		if sc == ChangeScopeBranch && data.BaseLabel != "" {
+			entry.Value = data.BaseLabel
+		}
+		scopeItems = append(scopeItems, entry)
+	}
+	return []menu.MenuGroup{
+		{ID: "scopes", Items: scopeItems},
+	}
+}
+
+func buildChangesOptionMenuGroups(
+	c *ui.Context,
+	state *ChangesState,
+	prefs *ChangesPrefs,
+	filtered []ChangeFile,
+	diffLayout editor.DiffLayout,
+	splitDisabled bool,
+) []menu.MenuGroup {
+	isUnified := diffLayout == editor.DiffUnified
+	isSplit := diffLayout == editor.DiffSplit
+
+	state.groupByFolderChecked = !prefs.ListMode
+	state.separateNoiseChecked = prefs.SeparateNoiseFiles()
+	idxPosLeft := prefs.EffectiveIndexPosition() == FilesTreeLeft
+	idxPosRight := !idxPosLeft
+	idxPosValue := panelText(c, "threadPanelFilesMenuPosRight", nil)
+	if idxPosLeft {
+		idxPosValue = panelText(c, "threadPanelFilesMenuPosLeft", nil)
+	}
+
+	return []menu.MenuGroup{
+		{
+			ID:    "layout",
+			Label: panelText(c, "threadPanelChangesGroupLayout", nil),
+			Items: []menu.Entry{
+				{
+					ID:       "unified",
+					Label:    panelText(c, "threadPanelChangesUnified", nil),
+					Selected: &isUnified,
+				},
+				{
+					ID:       "split",
+					Label:    panelText(c, "threadPanelChangesSplit", nil),
+					Selected: &isSplit,
+					Disabled: splitDisabled,
+				},
+				{
+					ID:      "ignore-ws",
+					Label:   panelText(c, "threadPanelChangesIgnoreWhitespace", nil),
+					Control: menu.MenuControlSwitch,
+					Checked: &prefs.IgnoreWhitespace,
+				},
+				{
+					ID:      "wrap-lines",
+					Label:   panelText(c, "threadPanelChangesWrapLines", nil),
+					Control: menu.MenuControlSwitch,
+					Checked: &prefs.WrapLines,
+				},
+			},
+		},
+		{
+			ID:    "files",
+			Label: panelText(c, "threadPanelChangesGroupFiles", nil),
+			Items: []menu.Entry{
+				{
+					ID:      "hide-tests",
+					Label:   panelText(c, "threadPanelChangesHideTests", nil),
+					Control: menu.MenuControlSwitch,
+					Checked: &prefs.HideTests,
+				},
+				{
+					ID:      "separate-noise",
+					Label:   panelText(c, "threadPanelChangesSeparateNoise", nil),
+					Control: menu.MenuControlSwitch,
+					Checked: &state.separateNoiseChecked,
+				},
+				{
+					ID:       "expand-all",
+					Label:    panelText(c, "threadPanelChangesExpandAll", nil),
+					Disabled: len(filtered) == 0,
+				},
+				{
+					ID:       "collapse-all",
+					Label:    panelText(c, "threadPanelChangesCollapseAll", nil),
+					Disabled: len(filtered) == 0,
+				},
+			},
+		},
+		{
+			ID:    "index",
+			Label: panelText(c, "threadPanelChangesGroupIndex", nil),
+			Items: []menu.Entry{
+				{
+					ID:    "index-position",
+					Label: panelText(c, "threadPanelChangesIndexPosition", nil),
+					Value: idxPosValue,
+					Children: []menu.MenuGroup{
+						{
+							ID: "index-position-options",
+							Items: []menu.Entry{
+								{
+									ID:       "index-pos-right",
+									Label:    panelText(c, "threadPanelFilesMenuPosRight", nil),
+									Selected: &idxPosRight,
+								},
+								{
+									ID:       "index-pos-left",
+									Label:    panelText(c, "threadPanelFilesMenuPosLeft", nil),
+									Selected: &idxPosLeft,
+								},
+							},
+						},
+					},
+				},
+				{
+					ID:      "group-by-folder",
+					Label:   panelText(c, "threadPanelChangesGroupByFolder", nil),
+					Control: menu.MenuControlSwitch,
+					Checked: &state.groupByFolderChecked,
+				},
+			},
+		},
+	}
+}
+
+func changesActiveScope(data ChangesData) ChangeScope {
+	if data.Scope != "" {
+		return data.Scope
+	}
+	if len(data.ScopeOptions) > 0 {
+		return data.ScopeOptions[0]
+	}
+	return defaultChangeScopes[0]
 }
 
 func changesScopeList(data ChangesData) ([]ChangeScope, ChangeScope) {

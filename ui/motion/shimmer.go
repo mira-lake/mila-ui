@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 const (
@@ -26,7 +27,7 @@ const (
 )
 
 func shimmerSpread(opt, spanW float32) float32 {
-	if !finitePositive(opt) {
+	if !uimath.FinitePositive(opt) {
 		return min(max(spanW*0.38, 22), 56)
 	}
 	ceiling := min(max(spanW*1.25, 56), shimmerMaxSpread)
@@ -262,10 +263,10 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 		fontFamily = t.Font
 	}
 	fontSize := o.FontSize
-	if !finitePositive(fontSize) {
+	if !uimath.FinitePositive(fontSize) {
 		fontSize = t.FontSize
 	}
-	if !finitePositive(fontSize) {
+	if !uimath.FinitePositive(fontSize) {
 		fontSize = 14
 	}
 	ellipsis := o.Ellipsis
@@ -450,7 +451,7 @@ func TextShimmer(c *ui.Context, text string, o TextShimmerOptions) ui.Element {
 					continue
 				}
 				cx := bx + bw*0.5
-				dist := abs32(cx - beamX)
+				dist := uimath.Abs32(cx - beamX)
 				ink := base
 				if dist < spread {
 					w := float32(0.5 * (1 + math.Cos(math.Pi*float64(dist)/float64(spread))))

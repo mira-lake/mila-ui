@@ -95,13 +95,14 @@ func TestNoEscapingTokensCapture(t *testing.T) {
 func TestRetainedTokenFixtures(t *testing.T) {
 	f := appearanceFixture(t, `import (sdk "github.com/egoist/mygo/ui"; th "github.com/mira-lake/mila-ui/ui/theme")
  func check(e sdk.Element,tok th.Tokens,ptr *th.Tokens){
- type builder struct{tokens th.Tokens}; b:=builder{tok}
+ type builder struct{th.Tokens}; b:=builder{tok}
+ type flatStyle struct{ink sdk.Color}; style:=flatStyle{tok.Text.Primary}
  color:=tok.Text.Primary
  e.Children(func(){_=tok;e.Draw(func(*sdk.Painter,sdk.Rect){_=tok})})
  e.DrawOver(func(*sdk.Painter,sdk.Rect){_=&tok})
  e.OnClick(func(){_=b;_=b;e.Draw(func(*sdk.Painter,sdk.Rect){_=tok;_=tok})})
  e.OnChange(func(){_=ptr})
- e.OnSubmit(func(){_=color;var tok th.Tokens;_=tok})
+ e.OnSubmit(func(){_=style;_=color;var tok th.Tokens;_=tok})
  }`)
 	var names []string
 	for _, id := range retainedTokenUses(f) {

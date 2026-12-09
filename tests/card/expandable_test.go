@@ -289,3 +289,111 @@ func TestExpandableCardClicksThroughHeaderGlyphs(t *testing.T) {
 		tt.Advance(time.Second)
 	}
 }
+
+func TestExpandableCardExplicitReduceMotionInstantWithoutSystemPref(t *testing.T) {
+	for _, flat := range []bool{false, true} {
+		t.Run(fmt.Sprintf("flat=%t", flat), func(t *testing.T) {
+			open := false
+			var bounds ui.Rect
+			builds := 0
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
+				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				ui.Column(c).Width(420).Padding(8).Children(func() {
+					o := card.ExpandableCardOptions{
+						Flat:              flat,
+						LeadingDisclosure: flat,
+						Title:             "Section",
+						ReduceMotion:      true,
+					}
+					if !flat {
+						o.Width = 260
+						o.ExpandedWidth = 380
+					}
+					e := card.ExpandableCard(c, &open, o, func() {
+						ui.Text(c, "Detail line 1").Height(24)
+						ui.Text(c, "Detail line 2").Height(24)
+					})
+					bounds = e.Bounds()
+				})
+			}, 460, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
+			tt.Frame()
+			tt.Frame()
+			closedH := bounds.H
+
+			// Click to expand: must settle immediately on the click frame with
+			// zero pending disclosure/arrow animation frames.
+			if err := tt.Click("Section"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if !open {
+				t.Fatal("explicit ReduceMotion disclosure did not open on click")
+			}
+			if !tt.HasText("Detail line 1") || !tt.HasText("Detail line 2") {
+				t.Fatal("details were not immediately visible after click")
+			}
+			immediateBounds := bounds
+			immediateImg := *tt.Image()
+			immediatePixels := append([]uint8(nil), immediateImg.Pix...)
+			if immediateBounds.H <= closedH+30 {
+				t.Fatalf("expected immediate full open height > %.1f, got %.1f", closedH+30, immediateBounds.H)
+			}
+			if !flat && immediateBounds.W != 380 {
+				t.Fatalf("expected immediate expanded width 380, got %.1f", immediateBounds.W)
+			}
+			if tt.FramePending() {
+				t.Fatal("explicit ReduceMotion disclosure scheduled pending animation frames")
+			}
+			beforeAdvance := builds
+			// Intermediate step (60ms into what would be a 200ms CollapsibleBase animation)
+			// must trigger zero animation rebuilds and produce identical pixels/bounds.
+			tt.Advance(60 * time.Millisecond)
+			if builds != beforeAdvance {
+				t.Fatalf("explicit ReduceMotion triggered %d intermediate animation rebuilds", builds-beforeAdvance)
+			}
+			tt.Advance(time.Second)
+			tt.Frame()
+			if bounds != immediateBounds {
+				t.Fatalf("bounds changed after settling: immediate=%+v settled=%+v", immediateBounds, bounds)
+			}
+			settledPix := tt.Image().Pix
+			if len(settledPix) != len(immediatePixels) {
+				t.Fatalf("image size mismatch: %d vs %d", len(immediatePixels), len(settledPix))
+			}
+			for i := range settledPix {
+				if settledPix[i] != immediatePixels[i] {
+					t.Fatalf("pixel mismatch at byte %d: immediate frame differed from settled frame (arrow or height still animating)", i)
+				}
+			}
+
+			// Keyboard Space and accessibility role/expanded must remain intact.
+			disc, ok := tt.AccessByRole(ui.RoleDisclosure, "Section")
+			if !ok || !disc.Expanded {
+				t.Fatalf("expected expanded RoleDisclosure, got ok=%v expanded=%v", ok, disc.Expanded)
+			}
+			tt.Key(0, ui.KeySpace)
+			tt.Frame()
+			if open || tt.HasText("Detail line 1") {
+				t.Fatalf("Space did not immediately close disclosure: open=%v", open)
+			}
+			if tt.FramePending() {
+				t.Fatal("closing under explicit ReduceMotion scheduled pending animation frames")
+			}
+			disc, ok = tt.AccessByRole(ui.RoleDisclosure, "Section")
+			if !ok || disc.Expanded {
+				t.Fatalf("expected collapsed RoleDisclosure after Space, got ok=%v expanded=%v", ok, disc.Expanded)
+			}
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if !open || !tt.HasText("Detail line 1") {
+				t.Fatalf("Enter did not immediately reopen disclosure: open=%v", open)
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if open || !tt.Focused("Section") {
+				t.Fatalf("Escape did not close and focus disclosure: open=%v focused=%v", open, tt.Focused("Section"))
+			}
+		})
+	}
+}

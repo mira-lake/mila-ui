@@ -1,6 +1,9 @@
 package theme
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+)
 
 type scopeKey struct{}
 
@@ -24,14 +27,31 @@ type nativeSnapshot struct {
 	isNil  bool
 }
 
+type adoptedSnapshotKey struct {
+	theme              ui.Theme
+	hasEditor          bool
+	editor             editor.Theme
+	overlay            ui.Color
+	options            AppearanceOptions
+	reduceTransparency bool
+}
+
+type adoptedSnapshot struct {
+	key    adoptedSnapshotKey
+	tokens Tokens
+	ok     bool
+}
+
 type appearanceScope struct {
 	pass         ui.Handle
 	root, active appearanceBinding
 	slots        [16]appearanceSlot
 	count        int
 	overflow     []appearanceSlot
-	unadopted    [2]nativeSnapshot
-	recentNative int
+	unadopted    [4]nativeSnapshot
+	nextNative   int
+	adopted      [4]adoptedSnapshot
+	nextAdopted  int
 }
 
 func windowScope(c *ui.Context) *appearanceScope {
@@ -51,8 +71,6 @@ func (s *appearanceScope) syncPass(c *ui.Context, root ui.Element) {
 	s.count = 0
 	clear(s.overflow)
 	s.overflow = s.overflow[:0]
-	clear(s.unadopted[:])
-	s.recentNative = 0
 }
 
 func (s *appearanceScope) slot(index int) *appearanceSlot {
@@ -179,10 +197,10 @@ func TokensOf(c *ui.Context) Tokens {
 		// A child sharing its parent's theme owns the deferred binding even
 		// after the synchronous parent resumes.
 		if slot.app != a {
-			return a.contextTokens(c)
+			return s.adoptedTokens(c, a)
 		}
 		if !slot.ok {
-			slot.tok = a.contextTokens(c)
+			slot.tok = s.adoptedTokens(c, a)
 			slot.ok = true
 		}
 		return slot.tok
@@ -190,18 +208,52 @@ func TokensOf(c *ui.Context) Tokens {
 	return s.nativeTokens(t)
 }
 
+func (s *appearanceScope) adoptedTokens(c *ui.Context, a *Appearance) Tokens {
+	reduce := c.Preferences().ReduceTransparency
+	key := adoptedSnapshotKey{
+		theme:              *a.Theme,
+		overlay:            a.Overlay,
+		options:            a.Options,
+		reduceTransparency: reduce,
+	}
+	if a.Editor != nil {
+		key.hasEditor = true
+		key.editor = *a.Editor
+	}
+	for i := range s.adopted {
+		entry := &s.adopted[i]
+		if entry.ok && entry.key == key {
+			if s.nextAdopted == i {
+				s.nextAdopted = (i + 1) % len(s.adopted)
+			}
+			return entry.tokens
+		}
+	}
+	tok := a.contextTokens(c)
+	idx := s.nextAdopted
+	s.nextAdopted = (idx + 1) % len(s.adopted)
+	s.adopted[idx] = adoptedSnapshot{
+		key:    key,
+		tokens: tok,
+		ok:     true,
+	}
+	return tok
+}
+
 func (s *appearanceScope) nativeTokens(t *ui.Theme) Tokens {
 	isNil := t == nil
 	for i := range s.unadopted {
 		entry := &s.unadopted[i]
 		if entry.ok && entry.isNil == isNil && (isNil || entry.value == *t) {
-			s.recentNative = i
+			if s.nextNative == i {
+				s.nextNative = (i + 1) % len(s.unadopted)
+			}
 			return entry.tokens
 		}
 	}
-	// Replace the less recently used snapshot so alternating themes stay warm.
-	s.recentNative = 1 - s.recentNative
-	entry := &s.unadopted[s.recentNative]
+	idx := s.nextNative
+	s.nextNative = (idx + 1) % len(s.unadopted)
+	entry := &s.unadopted[idx]
 	*entry = nativeSnapshot{ok: true, isNil: isNil, tokens: TokensFor(t)}
 	if !isNil {
 		entry.value = *t

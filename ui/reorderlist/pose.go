@@ -5,6 +5,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/draggeom"
+	"github.com/mira-lake/mila-ui/internal/uishared/dragmotion"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -120,7 +122,7 @@ func applyRowPoses(
 		now := c.Now()
 		if !reduced && now.Before(d.dropGlowUntil) {
 			dropGlowIdx = itemIndexByID(items, d.dropGlowID)
-			c.After(d.dropGlowUntil.Sub(now) + time.Millisecond)
+			c.After(d.dropGlowUntil.Sub(now) + dragmotion.TimerTickPad)
 		} else {
 			d.dropGlowID = ""
 			d.dropGlowUntil = time.Time{}
@@ -307,7 +309,7 @@ func slotLandingY(slots []rowSlot, from, to int) float32 {
 func nearestLandingSlotY(slots []rowSlot, from, currentTo int, dragTop float32) int {
 	nearest, nearestDist := draggeom.Nearest(slots, from, dragTop, false, rowAxis)
 	if currentTo >= 0 && currentTo < len(slots) && currentTo != nearest {
-		curDist := abs32(dragTop - slotLandingY(slots, from, currentTo))
+		curDist := uimath.Abs32(dragTop - slotLandingY(slots, from, currentTo))
 		hysteresis := min(float32(5), slots[currentTo].h*.12)
 		if nearestDist+hysteresis >= curDist {
 			return currentTo

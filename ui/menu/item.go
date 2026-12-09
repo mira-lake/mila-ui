@@ -315,7 +315,7 @@ func menuBadgeWidth(c *ui.Context, o *badge.Options) float32 {
 	if text != "" {
 		tok := theme.TokensOf(c)
 		fontSize := max(float32(9), tok.Typography.Micro-1)
-		span := ui.Span{Text: text, Font: c.Theme().Font, Size: fontSize, Weight: 600}
+		span := ui.Span{Text: text, Font: tok.Typography.UIFont, Size: fontSize, Weight: 600}
 		if o.Text == "" && (o.Count > 0 || (o.Count == 0 && o.ShowZero)) {
 			span.Features = "tnum"
 		}
@@ -334,7 +334,8 @@ func menuCategoryBadgeWidth(c *ui.Context, category string) float32 {
 	if category == "" {
 		return 0
 	}
-	w, _ := c.MeasureText(0, ui.Span{Text: category, Font: c.Theme().Font, Size: 10, Weight: 600})
+	tok := theme.TokensOf(c)
+	w, _ := c.MeasureText(0, ui.Span{Text: category, Font: tok.Typography.UIFont, Size: 10, Weight: 600})
 	return max(float32(15), float32(math.Ceil(float64(w)))+8)
 }
 
@@ -353,7 +354,7 @@ func menuCommandMinPanelWidth(prefixWidth float32, leadingSlot bool) float32 {
 
 func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlot bool, trailingMode TrailingIconMode) float32 {
 	tok := theme.TokensOf(c)
-	label, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: c.Theme().Font, Size: tok.Typography.Body, Weight: 600})
+	label, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: tok.Typography.UIFont, Size: tok.Typography.Body, Weight: 600})
 	// Row padding, optional leading slot, panel padding/border and scrollbar allowance.
 	w := float32(20) + float32(math.Ceil(float64(label))) + 24
 	if leadingSlot || e.Avatar != nil {
@@ -367,18 +368,18 @@ func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlo
 		w += prefixWidth + menuCommandGap
 	}
 	if e.InlineDescription && e.Description != "" {
-		desc, _ := c.MeasureText(0, ui.Span{Text: "  " + e.Description, Font: c.Theme().Font, Size: tok.Typography.Body, Weight: 400})
+		desc, _ := c.MeasureText(0, ui.Span{Text: "  " + e.Description, Font: tok.Typography.UIFont, Size: tok.Typography.Body, Weight: 400})
 		w += min(float32(math.Ceil(float64(desc))), 180)
 	}
 	if bw := menuBadgeWidth(c, e.Badge); bw > 0 {
 		w += bw + menuItemGap
 	}
 	if e.Value != "" {
-		valW, _ := c.MeasureText(0, ui.Span{Text: e.Value, Font: c.Theme().Font, Size: tok.Typography.Caption})
+		valW, _ := c.MeasureText(0, ui.Span{Text: e.Value, Font: tok.Typography.UIFont, Size: tok.Typography.Caption})
 		w += float32(math.Ceil(float64(valW))) + menuItemGap
 	}
 	if e.Shortcut != nil && e.Shortcut.Hint != "" {
-		hint, _ := c.MeasureText(0, ui.Span{Text: e.Shortcut.Hint, Font: c.Theme().Font, Size: tok.Typography.Caption})
+		hint, _ := c.MeasureText(0, ui.Span{Text: e.Shortcut.Hint, Font: tok.Typography.UIFont, Size: tok.Typography.Caption})
 		w += float32(math.Ceil(float64(hint))) + menuItemGap
 	}
 	if e.Checked != nil && e.Control == MenuControlSwitch {

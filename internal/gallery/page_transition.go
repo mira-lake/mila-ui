@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/pagetransition"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -107,7 +108,7 @@ func pageTransitionPageOptions(locale string) []segmented.SegmentOption {
 
 func pageTransitionSettings(c *ui.Context, d *pageTransitionDemo) {
 	locale := c.Locale()
-	directionDisabled := d.Effect != "slide" || d.Reduced || c.Preferences().ReduceMotion
+	directionDisabled := d.Effect != "slide" || motion.Reduced(c, d.Reduced)
 	ui.Row(c).Wrap().Gap(12).AlignItems(ui.End).Children(func() {
 		pageTransitionLabel(c, pageTransitionCopy(locale, "Effect"), func() {
 			segmented.Segmented(c, &d.Effect, pageTransitionEffectOptions(locale), segmented.Options{

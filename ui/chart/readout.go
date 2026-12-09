@@ -140,8 +140,9 @@ func (r chartReadout) style(typography theme.TypographyTokens) readoutStyle {
 // measure populates per-row text widths and line heights using the active
 // readout typography so visual layout and dock-height checks share one source.
 func (r *chartReadout) measure(c *ui.Context, minWidth float32) {
-	st := r.style(theme.TokensOf(c).Typography)
-	family := c.Theme().Font
+	tok := theme.TokensOf(c)
+	st := r.style(tok.Typography)
+	family := tok.Typography.UIFont
 	lang := c.Locale()
 	titleFont := ui.Font{Family: family, Size: st.titleSize, Weight: 600, Lang: lang}
 	labelFont := ui.Font{Family: family, Size: st.fontSize, Lang: lang}

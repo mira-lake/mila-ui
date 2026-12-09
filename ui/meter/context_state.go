@@ -1,11 +1,11 @@
 package meter
 
 import (
-	"math"
 	"slices"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 // ContextRef identifies the original program, session, window incarnation and
@@ -117,7 +117,7 @@ func ContextRatio(v ContextSnapshot) (float64, bool) {
 	ratio := v.Used.Amount / v.Window.Amount
 	return ratio, contextFinite(ratio)
 }
-func contextFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+func contextFinite(v float64) bool { return uimath.IsFinite(v) }
 
 // Open reports whether the capacity popover is currently open.
 func (s *ContextCapacityState) Open() bool { return s.open }

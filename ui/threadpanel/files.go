@@ -173,10 +173,11 @@ func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions
 	if isFinitePositive(o.Width) {
 		root.Width(o.Width)
 	} else {
+		services := c.Services()
 		root.Draw(func(_ *ui.Painter, r ui.Rect) {
 			if isFinitePositive(r.W) && math.Abs(float64(r.W-state.lastPanelW)) > 0.5 {
 				state.lastPanelW = r.W
-				c.Invalidate()
+				services.Invalidate()
 			}
 		})
 	}
@@ -284,6 +285,7 @@ func FilesPanel(c *ui.Context, state *FilesState, data FilesData, o FilesOptions
 					Key:          "files-tree-splitter",
 					Label:        panelText(c, "threadPanelFilesSplitterLabel", nil),
 					Visible:      true,
+					Physical:     true,
 					SeamX:        seamX,
 					Sign:         sign,
 					Width:        &prefs.TreeWidth,

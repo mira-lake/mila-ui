@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // VisibleOverlap reports whether finite paint and clip bounds intersect with
@@ -88,6 +89,5 @@ func finite64(v float64) bool {
 // TransparentOf returns color with zero alpha while preserving its RGB channels
 // so linear and radial gradient endpoints do not interpolate through black.
 func TransparentOf(color ui.Color) ui.Color {
-	color.A = 0
-	return color
+	return theme.WithAlpha8(color, 0)
 }

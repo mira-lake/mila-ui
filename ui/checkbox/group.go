@@ -1,31 +1,10 @@
 package checkbox
 
 import (
-	"fmt"
-	"hash/fnv"
-	"strings"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func safeCheckboxItemKey(raw string) string {
-	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
-	if clean {
-		for i := 0; i < len(raw); i++ {
-			if raw[i] < 0x20 || raw[i] == 0x7f {
-				clean = false
-				break
-			}
-		}
-	}
-	if clean {
-		return "item-k-" + raw
-	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(raw))
-	return fmt.Sprintf("item-h-%016x", h.Sum64())
-}
 
 // Item is a finite choice or a group. IDs must be nonempty and unique
 // among siblings. A branch uses Children and ignores Checked; a leaf edits its
@@ -115,7 +94,7 @@ func checkboxGroup(c *ui.Context, o CheckboxGroupOptions) ui.Element {
 		}
 		choices.MinWidth(0).FillWidth().PaddingStart(30).Children(func() {
 			for _, item := range o.Items {
-				c.Key(safeCheckboxItemKey(item.ID))
+				c.Key(keyutil.SafeKey("item-", item.ID))
 				if len(item.Children) > 0 {
 					checkboxGroup(c, CheckboxGroupOptions{Label: item.Label, Description: item.Description, Items: item.Children, Color: o.Color, Disabled: o.Disabled || item.Disabled, ReduceMotion: o.ReduceMotion, OnChange: o.OnChange})
 				} else {

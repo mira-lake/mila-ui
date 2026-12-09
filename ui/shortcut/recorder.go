@@ -214,6 +214,19 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		}
 	}
 
-	renderRecorderView(c, outer, binding, m.gen, state, o, current, interactive, labelBase, placeholder, recordingPrompt, controlHeight, capSize, commitChange)
+	renderRecorderView(c, outer, recorderViewCtx{
+		binding:         binding,
+		bindingGen:      m.gen,
+		state:           state,
+		o:               o,
+		current:         current,
+		interactive:     interactive,
+		labelBase:       labelBase,
+		placeholder:     placeholder,
+		recordingPrompt: recordingPrompt,
+		controlHeight:   controlHeight,
+		capSize:         capSize,
+		commitChange:    commitChange,
+	})
 	return outer
 }

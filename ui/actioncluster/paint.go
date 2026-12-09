@@ -3,12 +3,15 @@ package actioncluster
 import (
 	"math"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/clustercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+const actionClusterPulsePeriod = 1800 * time.Millisecond
 
 var pathPool = sync.Pool{
 	New: func() any { return new(ui.Path) },
@@ -51,7 +54,7 @@ func resolvePalette(c *ui.Context, tok *theme.Tokens) clusterPalette {
 	}
 	// Guarantee an opaque fill so interior bridge seams and inner stroke halves
 	// are cleanly masked by the liquid body layer.
-	surface.A = 255
+	surface = theme.WithAlpha8(surface, 255)
 
 	badgeBg := tok.Surface.Raised
 	badgeBorder := tok.Border.Base
@@ -59,7 +62,7 @@ func resolvePalette(c *ui.Context, tok *theme.Tokens) clusterPalette {
 		badgeBg = tok.Surface.Canvas
 		badgeBorder = tok.Border.Control
 	}
-	badgeBg.A = 255
+	badgeBg = theme.WithAlpha8(badgeBg, 255)
 
 	accent := tok.ToneFromSeed(tok.Action.Primary)
 	activeFill := accent.Surface
@@ -485,6 +488,5 @@ func pulsePhaseAt(c *ui.Context, p *ui.Painter, r ui.Rect) (float32, bool) {
 	if !paintutil.PaintActive(c, r, clip) {
 		return 0, false
 	}
-	period := theme.DurationRelease * 4
-	return paintutil.CosinePulse(p.Now(), period), true
+	return paintutil.CosinePulse(p.Now(), actionClusterPulsePeriod), true
 }

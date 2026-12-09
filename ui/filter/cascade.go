@@ -8,6 +8,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const (
+	// cascadeSubmenuInset bridges the parent popover's inner padding and border.
+	cascadeSubmenuInset = filterPopoverPad + theme.BorderWidthBase
+	// cascadeSubmenuLeadGap separates the child popover from the parent card.
+	cascadeSubmenuLeadGap = cascadeSubmenuInset + theme.SpaceMicro
+)
+
 // cascadingPopup delegates hover, pointer ownership, menu dismissal and keyboard
 // levels to the native menu. Its parent stays visible while a value panel opens.
 func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.Element, narrow bool, conditions []Condition, fields []Field, disabled, editable, reduceMotion bool, l Labels, selectValue func(Field, facetRow)) {
@@ -43,9 +50,9 @@ func cascadingPopup(c *ui.Context, tok theme.Tokens, m ui.MenuParts, toolbar ui.
 				style(child, 220)
 				child.Label(f.Label)
 				// Native attachment flips when required. Bridge the parent inset
-				// (6 DIP padding + 1 DIP border) plus a 4 DIP breathing gap so the
-				// two floating cards separate cleanly without breaking horizontal entry.
-				child.AttachTo(item, ui.AnchorTopEnd, ui.AnchorTopStart).Margin(-7, 0, 0, 0).MarginStart(11)
+				// (popover padding + border) plus a breathing gap so the two
+				// floating cards separate cleanly without breaking horizontal entry.
+				child.AttachTo(item, ui.AnchorTopEnd, ui.AnchorTopStart).Margin(-cascadeSubmenuInset, 0, 0, 0).MarginStart(cascadeSubmenuLeadGap)
 				if len(f.Options) == 0 {
 					ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(tok.Typography.Label).TextColor(tok.Text.Muted).Padding(8)
 				}

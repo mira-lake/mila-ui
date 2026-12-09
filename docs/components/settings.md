@@ -142,7 +142,8 @@ page built directly on `ui/settings`.
   For semantic icon and badge color concentration, bind `sc.TintRow` directly
   to a host `*theme.Tint` (`Global: true` for workspace-wide defaults tracking
   `theme.DefaultTintPercent`, or `Global: false` for component-level rows that
-  inherit `tok.DefaultTint` until overridden and preview live via `edit.PreviewTint`).
+  inherit `tok.DefaultTint` until overridden and preview live via `edit.PreviewTint`;
+  set `TintRowOptions.ReduceMotion` to snap slider/row motion alongside system reduced motion).
 - **Unified modified & reset placement**: Untouched rows emit zero extra icons
   or chrome. Across every row type (`Row`, `StackedRow`, and `DisclosureRow`),
   modified rows paint a flush logical-start `2.5` DIP accent capsule beside the
@@ -170,8 +171,8 @@ page built directly on `ui/settings`.
   baseline divider so narrow wrapped strips stay airy without an enclosing box),
   `SubNavVertical` (full-height hairline rail with leading active accent
   capsule), and container-width `SubNavAuto` (default `720` DIP) inside a single
-  keyed container with a matched spring active pill underlay (respecting reduced
-  motion and OLED Black pure-black stroke hierarchy) so crossing the breakpoint
+  keyed container with a matched spring active pill underlay (respecting
+  `SubNavOptions.ReduceMotion`, system reduced motion, and OLED Black pure-black stroke hierarchy) so crossing the breakpoint
   preserves tab focus and panel state; nil `activeID` retains selection locally.
   When the focused tab disappears or becomes disabled, focus follows the
   displayed selection. With no enabled tabs, Tab moves on to the next control.

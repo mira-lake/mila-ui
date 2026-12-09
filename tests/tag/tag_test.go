@@ -873,3 +873,75 @@ func TestTagPillDotCheckableAndOutlineInkEquivalence(t *testing.T) {
 		}
 	})
 }
+
+func TestTagProcessingFollowsRawLiveThemeAccentSeed(t *testing.T) {
+	rawSeed := ui.Hex("#f5d742")
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			app.Theme.Accent = rawSeed
+			tok := app.Tokens()
+			if tok.AccentSeed() != rawSeed {
+				t.Fatalf("mode=%s AccentSeed = %v, want %v", mode, tok.AccentSeed(), rawSeed)
+			}
+			if mode == theme.AppearanceLight && tok.Action.Primary == rawSeed {
+				t.Fatalf("expected Light Action.Primary to be contrast-fitted away from %v", rawSeed)
+			}
+			wantTone := tok.ToneFromSeed(rawSeed)
+			wantFill := color.RGBA{R: wantTone.Fill.R, G: wantTone.Fill.G, B: wantTone.Fill.B, A: 255}
+
+			checked := true
+			selected := []string{"go"}
+			items := []tag.AnimatedItem{{ID: "go", Label: "Go"}}
+			var animRect ui.Rect
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Column(c).Fill().Padding(12).Gap(8).Background(tok.Surface.Canvas).Children(func() {
+					ui.Row(c).Gap(8).Children(func() {
+						tag.Tag(c, "Proc", tag.Options{
+							Tone:         tag.TagProcessing,
+							Variant:      tag.Solid,
+							ReduceMotion: true,
+						}).Label("ProcTag")
+						tag.LinkTag(c, "Link", "https://example.com", tag.LinkTagOptions{
+							Tone:         tag.TagProcessing,
+							Variant:      tag.Solid,
+							ReduceMotion: true,
+						}).Label("ProcLink")
+						tag.CheckableTag(c, &checked, "Check", tag.Options{
+							Tone:         tag.TagProcessing,
+							Variant:      tag.Solid,
+							ReduceMotion: true,
+						}).Label("ProcCheck")
+					})
+					tag.AnimatedTags(c, &selected, items, tag.AnimatedTagsOptions{
+						Tone:         tag.TagProcessing,
+						Variant:      tag.Solid,
+						ReduceMotion: true,
+					})
+				})
+			}, 360, 160)
+			tt.SetLocale("en")
+			tt.Frame()
+			img := tt.Image()
+			for _, label := range []string{"ProcTag", "ProcLink", "ProcCheck"} {
+				bounds, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("mode=%s missing %s", mode, label)
+				}
+				got := img.RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y)+2)
+				if got != wantFill {
+					t.Fatalf("mode=%s %s fill = %v, want ToneFromSeed(rawSeed) %v (Action.Primary=%v)", mode, label, got, wantFill, tok.Action.Primary)
+				}
+			}
+			animNode, ok := tt.AccessByRole(ui.RoleButton, "Remove Go")
+			if !ok {
+				t.Fatalf("mode=%s missing selected AnimatedTags pill", mode)
+			}
+			animRect = animNode.Bounds
+			if got := img.RGBAAt(int(animRect.X+animRect.W/2), int(animRect.Y)+2); got != wantFill {
+				t.Fatalf("mode=%s AnimatedTags selected pill fill = %v, want ToneFromSeed(rawSeed) %v (Action.Primary=%v)", mode, got, wantFill, tok.Action.Primary)
+			}
+		})
+	}
+}

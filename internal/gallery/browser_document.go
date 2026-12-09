@@ -14,6 +14,7 @@ import (
 	// Section renderers and navigation share this one ordered source.
 	"github.com/mira-lake/mila-ui/ui/link"
 	uimarkdown "github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -756,7 +757,7 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 	})
 	if heightsChanged || d.LastY != d.Scroll.Y || !stableLayout {
 		d.LastY, d.Width = d.Scroll.Y, width
-		c.AnimationFrame()
+		motion.RequestLayoutFrame(c)
 	}
 }
 

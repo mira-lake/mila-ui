@@ -1,10 +1,13 @@
 package speechbubble
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -83,7 +86,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options, inlineTags []resol
 		bounds := content.LayoutBounds()
 		services := c.Services()
 		content.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-			if r.W != bounds.W || r.H != bounds.H {
+			if math.Abs(float64(r.W-bounds.W)) > 0.5 || math.Abs(float64(r.H-bounds.H)) > 0.5 {
 				services.Invalidate()
 			}
 		})
@@ -170,55 +173,26 @@ func messageContent(c *ui.Context, expanded *bool, o Options, inlineTags []resol
 		// otherwise geometry changes would jump the height transition to its end.
 		font.Family = tok.Typography.UIFont
 		font.Size = tok.Typography.Label
+		font.Weight = 500
 		moreWidth, lessWidth := state.measureToggleLabels(font, more, less)
 		c.Key("disclosure")
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
 			c.Key("toggle")
-			radius := tok.Radius.Control
-			b := ui.ButtonBase(c).Shrink(0).MinWidth(max(moreWidth, lessWidth)+12+5+8).MinHeight(28).Padding(2, 4).Gap(5).
-				AlignItems(ui.Center).Justify(ui.Start).Label(label).Expanded(open).Bind(toggleHandle).Cursor(ui.CursorPointer)
-			tok.ConfigureFocusRing(b, false)
-			ink := tok.Text.Muted
-			var perimeter ui.Color
-			if !b.IsDisabled() {
-				if tok.Mode == theme.AppearanceBlack {
-					switch {
-					case b.Pressed():
-						ink = tok.Text.Primary
-						b.Background(tok.Surface.Base)
-						perimeter = tok.Action.GhostBorderPressed
-					case b.Hovered():
-						ink = tok.Text.Primary
-						b.Background(tok.Surface.Base)
-						perimeter = tok.Action.GhostBorderHover
-					case b.Focused():
-						ink = tok.Text.Primary
-						b.Background(tok.Surface.Base)
-						perimeter = tok.Border.Control
-					}
-				} else {
-					switch {
-					case b.Pressed():
-						ink = tok.Text.Primary
-						b.Background(tok.Action.GhostPressed)
-					case b.Hovered():
-						ink = tok.Text.Primary
-						b.Background(tok.Action.GhostHover)
-					case b.Focused():
-						ink = tok.Text.Primary
-					}
-				}
+			b := button.Button(c, label, button.Options{
+				Style: button.Style{
+					Size:         button.Small,
+					Variant:      button.Quiet,
+					ReduceMotion: o.ReduceMotion,
+				},
+				Content: func() {
+					ui.Text(c, label).Font(tok.Typography.UIFont).FontSize(tok.Typography.Label).FontWeight(500)
+					ui.Icon(c, glyph).Size(12, 12).AccessHidden(true)
+				},
+			}).MinWidth(max(moreWidth, lessWidth)+12+5+8+4).Height(28).MinHeight(28).Padding(2, 4).Gap(5).
+				Justify(ui.Start).Expanded(open).Bind(toggleHandle).OnClick(func() { *expanded = !*expanded })
+			if !b.IsDisabled() && !b.Hovered() && !b.Pressed() && !b.Focused() {
+				b.TextColor(tok.Text.Muted)
 			}
-			if perimeter.A != 0 {
-				b.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					p.Stroke(r, perimeter, radius, theme.BorderWidthBase)
-				})
-			}
-			b.Radius(radius).Children(func() {
-				ui.Text(c, label).Font(tok.Typography.UIFont).FontSize(tok.Typography.Label).TextColor(ink)
-				ui.Icon(c, glyph).Size(12, 12).TextColor(ink)
-			})
-			b.OnClick(func() { *expanded = !*expanded })
 			if o.AttachmentCount > 0 {
 				c.Key("attachment-count")
 				ui.Text(c, i18n.Text(c, "speechBubbleAttachments", map[string]any{"count": o.AttachmentCount})).

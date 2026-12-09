@@ -10,8 +10,8 @@ import (
 
 const (
 	// IconSheenSweepDuration is the active 780 ms highlight sweep traveling
-	// across an SVG icon's strokes, derived from the theme duration scale.
-	IconSheenSweepDuration = 3 * theme.DurationSlow
+	// across an SVG icon's strokes.
+	IconSheenSweepDuration = 780 * time.Millisecond
 	// IconSheenRestDuration is the calm 5 s idle pause between glint sweeps so
 	// the cue stays low-frequency and unobtrusive.
 	IconSheenRestDuration = 5 * time.Second

@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -171,10 +172,15 @@ func GoalPopover(c *ui.Context, state *GoalState, o GoalOptions) ui.Element {
 				BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Subtle).Children(func() {
 				ui.Icon(c, icons.Goal()).Size(14, 14).TextColor(accentCol).Shrink(0).AccessHidden(true)
 				ui.Text(c, goalLabel).FontSize(tok.Typography.Body).FontWeight(600).SingleLine().Shrink(0)
-				ui.Row(c).Height(20).Padding(0, 7).Radius(theme.RadiusPill).AlignItems(ui.Center).Shrink(0).
-					Background(tone.Surface).Border(1, tone.Border).Children(func() {
-					ui.Text(c, statusText).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(accentCol).SingleLine()
-				})
+				tagOpts := tag.Options{
+					Tone: tag.TagNeutral,
+					Size: tag.TagMicro,
+					Pill: true,
+				}
+				if tone != tok.Status.Neutral && tone.Mark.A != 0 {
+					tagOpts.Color = tone.Mark
+				}
+				tag.Tag(c, statusText, tagOpts).Height(20).Padding(0, 7).Background(tone.Surface).Border(1, tone.Border)
 				ui.Spacer(c).MinWidth(4)
 				c.Key("goal-close")
 				button.IconButton(c, i18n.Text(c, "composerGoalClose", nil), icons.X(), button.Style{

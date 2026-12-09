@@ -2,8 +2,15 @@ package floatingpanel
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
+
+type draftActionKey struct {
+	token      uint64
+	generation uint64
+	epoch      uint64
+}
 
 // draftActions belongs to one build. Its pending action lives on the keyed
 // editor so a replaced draft, closed session or hidden window discards it.
@@ -24,9 +31,17 @@ const (
 	submitAction
 )
 
+type actionStage uint8
+
+const (
+	actionQueued actionStage = iota
+	actionArmed
+	actionReady
+)
+
 type draftAction struct {
 	kind  actionKind
-	ready bool
+	stage actionStage
 }
 
 func (a *draftActions) current() bool {
@@ -77,38 +92,63 @@ func (a *draftActions) dispatch(c *ui.Context, probe ui.Element, available func(
 		return
 	}
 	services := c.Services()
-	if !a.pending.ready {
+	switch a.pending.stage {
+	case actionQueued:
 		// An ancestor can be hidden after TextPanel returns. Let layout commit
 		// before arming the action for delivery in the next frame.
 		probe.Draw(func(_ *ui.Painter, _ ui.Rect) {
-			if !a.pending.ready {
-				a.pending.ready = true
+			if a.pending.stage == actionQueued {
+				a.pending.stage = actionArmed
 				services.Invalidate()
 			}
 		})
-		return
+	case actionArmed:
+		// The route or anchor can disappear in the delivery frame. Verify both
+		// after layout commits, then defer host confirmation to the next build
+		// pass so callbacks never execute inside paint.
+		probe.Draw(func(_ *ui.Painter, _ ui.Rect) {
+			if a.pending.stage != actionArmed {
+				return
+			}
+			if !a.current() || !available() {
+				*a.pending = draftAction{}
+				services.Invalidate()
+				return
+			}
+			if _, ok := a.state.readAnchor(c); !ok {
+				*a.pending = draftAction{}
+				services.Invalidate()
+				return
+			}
+			a.pending.stage = actionReady
+			services.Invalidate()
+		})
+	case actionReady:
+		key := draftActionKey{
+			token:      a.state.keyToken,
+			generation: a.generation,
+			epoch:      a.epoch,
+		}
+		mount.ScheduleAction(c, key, func() {
+			if a.pending == nil || a.pending.kind == noAction || a.pending.stage != actionReady {
+				return
+			}
+			kind := a.pending.kind
+			*a.pending = draftAction{}
+			if !a.current() || !available() || a.state.anchorLost {
+				return
+			}
+			if _, ok := a.state.readAnchor(c); !ok {
+				return
+			}
+			if kind == cancelAction {
+				a.state.Close()
+			} else {
+				a.confirm(a.state.draft)
+			}
+			services.Invalidate()
+		})
 	}
-	// The route or the anchor can disappear in the delivery frame. Check
-	// both after the current frame's edits and layout have committed.
-	probe.Draw(func(_ *ui.Painter, _ ui.Rect) {
-		kind := a.pending.kind
-		if kind == noAction {
-			return
-		}
-		*a.pending = draftAction{}
-		defer services.Invalidate()
-		if !a.current() || !available() {
-			return
-		}
-		if _, ok := a.state.readAnchor(c); !ok {
-			return
-		}
-		if kind == cancelAction {
-			a.state.Close()
-		} else {
-			a.confirm(a.state.draft)
-		}
-	})
 }
 
 func (a *draftActions) confirm(value string) {

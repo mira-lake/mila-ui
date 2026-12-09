@@ -352,7 +352,7 @@ func WorkbenchLayout(c *ui.Context, o WorkbenchLayoutOptions, navigation, conver
 		toolFitted = fittedWidth(o.ToolWidth, minPane, width)
 	}
 
-	root := ui.Box(c).Direction(ui.LeftToRight).Width(width).MinWidth(0)
+	root := ui.Box(c).Width(width).MinWidth(0)
 	st := ui.Local(root, workbenchRevealKey{}, func() workbenchRevealState { return workbenchRevealState{} })
 	navRailHandle := handlepool.Local(c, root, "wb-nav-rail-focus")
 	toolRailHandle := handlepool.Local(c, root, "wb-tool-rail-focus")
@@ -376,7 +376,7 @@ func WorkbenchLayout(c *ui.Context, o WorkbenchLayoutOptions, navigation, conver
 	hideNavVisual := navFrame.Active || (anyAnim && (cur.aGap != target.aGap || cur.aw != target.aw))
 	hideToolVisual := toolFrame.Active || (anyAnim && (cur.cGap != target.cGap || cur.cw != target.cw))
 	tok := theme.TokensOf(c)
-	dividerColor := c.Theme().Border
+	dividerColor := tok.Border.Base
 	if bounds.custom {
 		dividerColor = shellSeamColor(tok)
 	}
@@ -416,13 +416,14 @@ func WorkbenchLayout(c *ui.Context, o WorkbenchLayoutOptions, navigation, conver
 		} else {
 			st.navArmed = false
 			st.toolArmed = false
+			rtl := c.Direction() == ui.RightToLeft
 			c.Key("navigation-rail")
-			navigationRail := ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(toolRoom).Bind(navRailHandle).Hidden(!showA || !target.draggable)
-			nativeDivider(c, navigationRail, "navigation-rail", false, showA && target.draggable, hideNavVisual, o.NavigationWidth, o.NavigationReset, minPane, width-toolRoom, nil)
+			navigationRail := ui.Box(c).Absolute().Top(0).Bottom(0).Start(0).End(toolRoom).Bind(navRailHandle).Hidden(!showA || !target.draggable)
+			nativeDivider(c, navigationRail, "navigation-rail", rtl, showA && target.draggable, hideNavVisual, o.NavigationWidth, o.NavigationReset, minPane, width-toolRoom, nil)
 
 			c.Key("tool-rail")
-			toolRail := ui.Box(c).Absolute().Top(0).Bottom(0).Left(left).Right(0).Direction(ui.RightToLeft).Bind(toolRailHandle).Hidden(!showC || !target.draggable)
-			nativeDivider(c, toolRail, "tool-rail", true, showC && target.draggable, hideToolVisual, o.ToolWidth, o.ToolReset, minPane, width-left, nil)
+			toolRail := ui.Box(c).Absolute().Top(0).Bottom(0).Start(left).End(0).Bind(toolRailHandle).Hidden(!showC || !target.draggable)
+			nativeDivider(c, toolRail, "tool-rail", !rtl, showC && target.draggable, hideToolVisual, o.ToolWidth, o.ToolReset, minPane, width-left, nil)
 		}
 
 		c.Key("slots")
@@ -497,9 +498,9 @@ func renderWorkbenchSidePane(c *ui.Context, key string, singlePane, all bool, sl
 		case !visible && flushing:
 			layer.Absolute().Top(0).Size(1, 1).PassThrough().IgnoreInput(true).Disabled(true).DimDisabled(false).AccessHidden(true)
 			if isLeft {
-				layer.Left(0)
+				layer.Start(0)
 			} else {
-				layer.Right(0)
+				layer.End(0)
 			}
 			layer.Draw(func(_ *ui.Painter, _ ui.Rect) {
 				frame.MarkLayerFlushed()
@@ -509,9 +510,9 @@ func renderWorkbenchSidePane(c *ui.Context, key string, singlePane, all bool, sl
 		case frame.Active && bodyWidth > 0:
 			layer.Absolute().Top(0).Bottom(0).Width(bodyWidth)
 			if isLeft {
-				layer.Right(0)
+				layer.End(0)
 			} else {
-				layer.Left(0)
+				layer.Start(0)
 			}
 			frame.ApplyContent(layer)
 		default:

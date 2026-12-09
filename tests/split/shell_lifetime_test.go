@@ -412,56 +412,72 @@ func TestShellSlotsBuildSynchronouslyWhileHiddenAndSettleWhenIdle(t *testing.T) 
 }
 
 func TestShellUsesLocalWidthAndCapsFloatingCards(t *testing.T) {
-	navigation, tool := float32(220), float32(320)
-	width, height := float32(900), float32(600)
-	cardsClosed := false
-	var conversation, cards, recovery ui.Handle
-	var b1, b2, c2 ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Box(c).Width(width+40).Height(height).Padding(0, 20).Direction(ui.RightToLeft).Children(func() {
-			c.Key("shell")
-			split.ShellLayout(c, split.ShellLayoutOptions{
-				Width: width, NavigationWidth: &navigation, ToolWidth: &tool,
-				NavigationClosed: true, ToolClosed: true, CardsClosed: cardsClosed,
-			}, split.ShellLayoutSlots{
-				Conversation: func() { ui.Box(c).Fill().Bind(&conversation) },
-				Cards:        func() { ui.Box(c).FillWidth().Height(1000).MaxHeightPercent(100).MinHeight(0).Bind(&cards) },
-				ToolSwitch:   func() { ui.Box(c).Fill().Bind(&recovery) },
-			}).FillHeight()
-		})
-		b1, b2, c2 = conversation.Bounds(c), cards.Bounds(c), recovery.Bounds(c)
-	}, 1400, 600)
-	for _, size := range [][2]float32{{900, 600}, {280, 600}, {152, 600}, {280, 100}} {
-		width, height = size[0], size[1]
-		tt.Frame()
-		tt.Frame() // Read the new committed bounds through persistent handles.
-		if b1.X != 20+52 || b1.W != width-52 || b1.Y != 38 || b1.H != height-38 {
-			t.Fatalf("shell did not use local bounded width: B1=%+v, local width=%v", b1, width)
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		name := "LTR"
+		if dir == ui.RightToLeft {
+			name = "RTL"
 		}
-		wantW, wantH := min(280, .9*b1.W, b1.W-16), min(.8*b1.H, b1.H-16)
-		for name, delta := range map[string]float32{
-			"right inset": b1.X + b1.W - b2.X - b2.W - 16,
-			"top inset":   b2.Y - b1.Y - 16,
-			"width cap":   b2.W - wantW,
-			"height cap":  b2.H - wantH,
-		} {
-			if math.Abs(float64(delta)) > .001 {
-				t.Errorf("%s: delta=%v, B1=%+v B2=%+v", name, delta, b1, b2)
+		t.Run(name, func(t *testing.T) {
+			navigation, tool := float32(220), float32(320)
+			width, height := float32(900), float32(600)
+			cardsClosed := false
+			var conversation, cards, recovery ui.Handle
+			var b1, b2, c2 ui.Rect
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Box(c).Width(width+40).Height(height).Padding(0, 20).Direction(dir).Children(func() {
+					c.Key("shell")
+					split.ShellLayout(c, split.ShellLayoutOptions{
+						Width: width, NavigationWidth: &navigation, ToolWidth: &tool,
+						NavigationClosed: true, ToolClosed: true, CardsClosed: cardsClosed,
+					}, split.ShellLayoutSlots{
+						Conversation: func() { ui.Box(c).Fill().Bind(&conversation) },
+						Cards:        func() { ui.Box(c).FillWidth().Height(1000).MaxHeightPercent(100).MinHeight(0).Bind(&cards) },
+						ToolSwitch:   func() { ui.Box(c).Fill().Bind(&recovery) },
+					}).FillHeight()
+				})
+				b1, b2, c2 = conversation.Bounds(c), cards.Bounds(c), recovery.Bounds(c)
+			}, 1400, 600)
+			for _, size := range [][2]float32{{900, 600}, {280, 600}, {152, 600}, {280, 100}} {
+				width, height = size[0], size[1]
+				tt.Frame()
+				tt.Frame() // Read the new committed bounds through persistent handles.
+				wantB1X := float32(20 + 52)
+				if dir == ui.RightToLeft {
+					wantB1X = 20
+				}
+				if b1.X != wantB1X || b1.W != width-52 || b1.Y != 38 || b1.H != height-38 {
+					t.Fatalf("shell did not use local bounded width: B1=%+v, want X=%v W=%v local width=%v", b1, wantB1X, width-52, width)
+				}
+				wantW, wantH := min(280, .9*b1.W, b1.W-16), min(.8*b1.H, b1.H-16)
+				endInset := b1.X + b1.W - b2.X - b2.W - 16
+				if dir == ui.RightToLeft {
+					endInset = b2.X - b1.X - 16
+				}
+				for metric, delta := range map[string]float32{
+					"end inset":  endInset,
+					"top inset":  b2.Y - b1.Y - 16,
+					"width cap":  b2.W - wantW,
+					"height cap": b2.H - wantH,
+				} {
+					if math.Abs(float64(delta)) > .001 {
+						t.Errorf("%s: delta=%v, B1=%+v B2=%+v", metric, delta, b1, b2)
+					}
+				}
+				if c2.Y != 0 || c2.H != 37 || c2.X < wantB1X || c2.X+c2.W > wantB1X+width-52 {
+					t.Fatalf("closed tool recovery escaped its 38 DIP header: %+v", c2)
+				}
+				before := b1
+				cardsClosed = true
+				tt.Frame()
+				tt.Frame()
+				if b1 != before {
+					t.Fatalf("floating cards occupied layout width: %+v -> %+v", before, b1)
+				}
+				cardsClosed = false
+				tt.Frame()
 			}
-		}
-		if c2.Y != 0 || c2.H != 37 || c2.X < 20+52 || c2.X+c2.W > 20+width {
-			t.Fatalf("closed tool recovery escaped its 38 DIP header: %+v", c2)
-		}
-		before := b1
-		cardsClosed = true
-		tt.Frame()
-		tt.Frame()
-		if b1 != before {
-			t.Fatalf("floating cards occupied layout width: %+v -> %+v", before, b1)
-		}
-		cardsClosed = false
-		tt.Frame()
+		})
 	}
 }
 
@@ -522,4 +538,203 @@ func TestShellCompressedRailsLeaveConversationAndIndependentDividers(t *testing.
 	if navigation != 616 || tool != 50 {
 		t.Fatalf("compressed tool drag changed wrong widths: A2=%v C1=%v", navigation, tool)
 	}
+}
+
+func TestWorkbenchAndShellRTLDividersAndDragDirection(t *testing.T) {
+	t.Run("WorkbenchLayout native dividers in RTL", func(t *testing.T) {
+		const width = float32(1000)
+		nav, tool := float32(240), float32(300)
+		var navH, convH, toolH ui.Handle
+		var navB, convB, toolB ui.Rect
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			split.WorkbenchLayout(c, split.WorkbenchLayoutOptions{
+				Width:           width,
+				NavigationWidth: &nav,
+				ToolWidth:       &tool,
+				ReduceMotion:    true,
+			}, func() {
+				ui.Box(c).Fill().Bind(&navH)
+			}, func() {
+				ui.Box(c).Fill().Bind(&convH)
+			}, func() {
+				ui.Box(c).Fill().Bind(&toolH)
+			}).FillHeight()
+			navB, convB, toolB = navH.Bounds(c), convH.Bounds(c), toolH.Bounds(c)
+		}, 1000, 600)
+		tt.SetDirection(ui.RightToLeft)
+		tt.Frame()
+		tt.Frame()
+
+		// RTL layout order: Tool (left) | Conversation (middle) | Navigation (right).
+		if !(toolB.X < convB.X && convB.X < navB.X) {
+			t.Fatalf("expected RTL pane order tool < conv < nav, got tool=%+v conv=%+v nav=%+v", toolB, convB, navB)
+		}
+
+		// Drag navigation divider left by 30 DIP -> expands right-side navigation pane.
+		var nativeSplitters []ui.AccessInfo
+		for _, info := range tt.AccessAll() {
+			if info.Role == ui.RoleSplitter {
+				nativeSplitters = append(nativeSplitters, info)
+			}
+		}
+		if len(nativeSplitters) != 2 {
+			t.Fatalf("expected 2 native splitters, got %d", len(nativeSplitters))
+		}
+		navDivX := nativeSplitters[0].Bounds.X + nativeSplitters[0].Bounds.W/2
+		toolDivX := nativeSplitters[1].Bounds.X + nativeSplitters[1].Bounds.W/2
+		navGapCenter := (convB.X + convB.W + navB.X) / 2
+		toolGapCenter := (toolB.X + toolB.W + convB.X) / 2
+		if math.Abs(float64(navDivX-navGapCenter)) > 1 {
+			t.Fatalf("RTL native nav divider X=%.1f does not align with seam center %.1f (nav=%+v conv=%+v)", navDivX, navGapCenter, navB, convB)
+		}
+		if math.Abs(float64(toolDivX-toolGapCenter)) > 1 {
+			t.Fatalf("RTL native tool divider X=%.1f does not align with seam center %.1f (tool=%+v conv=%+v)", toolDivX, toolGapCenter, toolB, convB)
+		}
+		tt.Press(navDivX, 300)
+		tt.Move(navDivX-30, 300)
+		tt.Release(navDivX-30, 300)
+		tt.Frame()
+		if nav != 270 {
+			t.Fatalf("RTL native nav drag left: nav=%v, want 270 (divX=%.1f nav=%+v tool=%+v)", nav, navDivX, navB, toolB)
+		}
+
+		// Drag tool divider right by 25 DIP -> expands left-side tool pane.
+		tt.Press(toolDivX, 300)
+		tt.Move(toolDivX+25, 300)
+		tt.Release(toolDivX+25, 300)
+		tt.Frame()
+		if tool != 325 {
+			t.Fatalf("RTL native tool drag right: tool=%v, want 325 (divX=%.1f)", tool, toolDivX)
+		}
+	})
+
+	t.Run("WorkbenchLayout bounded seamdividers in RTL", func(t *testing.T) {
+		const width = float32(1000)
+		nav, tool := float32(240), float32(300)
+		var navH, convH, toolH ui.Handle
+		var navB, convB, toolB ui.Rect
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			split.WorkbenchLayout(c, split.WorkbenchLayoutOptions{
+				Width:           width,
+				NavigationWidth: &nav,
+				ToolWidth:       &tool,
+				NavigationMin:   160,
+				NavigationMax:   360,
+				ToolMin:         200,
+				ToolMax:         420,
+				ConversationMin: 200,
+				ReduceMotion:    true,
+			}, func() {
+				ui.Box(c).Fill().Bind(&navH)
+			}, func() {
+				ui.Box(c).Fill().Bind(&convH)
+			}, func() {
+				ui.Box(c).Fill().Bind(&toolH)
+			}).FillHeight()
+			navB, convB, toolB = navH.Bounds(c), convH.Bounds(c), toolH.Bounds(c)
+		}, 1000, 600)
+		tt.SetDirection(ui.RightToLeft)
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		if !(toolB.X < convB.X && convB.X < navB.X) {
+			t.Fatalf("expected RTL bounded pane order tool < conv < nav, got tool=%+v conv=%+v nav=%+v", toolB, convB, navB)
+		}
+
+		// Verify divider hit targets sit on the RTL seams (nav divider near navB.X, tool divider near toolB.X+toolB.W).
+		var splitters []ui.AccessInfo
+		for _, info := range tt.AccessAll() {
+			if info.Role == ui.RoleSplitter {
+				splitters = append(splitters, info)
+			}
+		}
+		if len(splitters) != 2 {
+			t.Fatalf("expected 2 bounded splitters, got %d", len(splitters))
+		}
+		navDivCenter := splitters[0].Bounds.X + splitters[0].Bounds.W/2
+		toolDivCenter := splitters[1].Bounds.X + splitters[1].Bounds.W/2
+		if math.Abs(float64(navDivCenter-navB.X)) > 2 {
+			t.Fatalf("RTL nav seamdivider center=%.1f does not align with nav left edge=%.1f", navDivCenter, navB.X)
+		}
+		if math.Abs(float64(toolDivCenter-(toolB.X+toolB.W))) > 2 {
+			t.Fatalf("RTL tool seamdivider center=%.1f does not align with tool right edge=%.1f", toolDivCenter, toolB.X+toolB.W)
+		}
+
+		// Drag nav seamdivider left by 30 DIP -> expands nav from 240 to 270.
+		tt.Press(navDivCenter, 300)
+		tt.Move(navDivCenter-30, 300)
+		tt.Release(navDivCenter-30, 300)
+		tt.Frame()
+		if nav != 270 {
+			t.Fatalf("RTL bounded nav drag left: nav=%v, want 270", nav)
+		}
+
+		// Drag tool seamdivider right by 20 DIP -> expands tool from 300 to 320.
+		tt.Press(toolDivCenter, 300)
+		tt.Move(toolDivCenter+20, 300)
+		tt.Release(toolDivCenter+20, 300)
+		tt.Frame()
+		if tool != 320 {
+			t.Fatalf("RTL bounded tool drag right: tool=%v, want 320", tool)
+		}
+	})
+
+	t.Run("ShellLayout panes and seamdividers in RTL", func(t *testing.T) {
+		const width = float32(1200)
+		nav, tool := float32(220), float32(320)
+		var railH, navH, convH, toolH, headerH ui.Handle
+		var railB, navB, convB, toolB, headerB ui.Rect
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			split.ShellLayout(c, split.ShellLayoutOptions{
+				Width:           width,
+				NavigationWidth: &nav,
+				ToolWidth:       &tool,
+				ReduceMotion:    true,
+			}, split.ShellLayoutSlots{
+				NavigationRail: func() { ui.Box(c).Fill().Bind(&railH) },
+				Navigation:     func() { ui.Box(c).Fill().Bind(&navH) },
+				Conversation:   func() { ui.Box(c).Fill().Bind(&convH) },
+				Tool:           func() { ui.Box(c).Fill().Bind(&toolH) },
+				ToolSwitch:     func() { ui.Box(c).Fill().Bind(&headerH) },
+			}).FillHeight()
+			railB, navB, convB, toolB, headerB = railH.Bounds(c), navH.Bounds(c), convH.Bounds(c), toolH.Bounds(c), headerH.Bounds(c)
+		}, 1200, 640)
+		tt.SetDirection(ui.RightToLeft)
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+
+		// RTL Shell order: C1 (left) < B1 (middle) < A2 (nav) < A1 (rail on far right).
+		if !(toolB.X < convB.X && convB.X < navB.X && navB.X < railB.X) {
+			t.Fatalf("expected RTL shell order tool < conv < nav < rail, got tool=%+v conv=%+v nav=%+v rail=%+v", toolB, convB, navB, railB)
+		}
+		// C2 header aligns over B1|C1 (from toolB.X to convB.X+convB.W).
+		if math.Abs(float64(headerB.X-toolB.X)) > 1 || math.Abs(float64((headerB.X+headerB.W)-(convB.X+convB.W))) > 2 {
+			t.Fatalf("RTL C2 header=%+v does not span B1|C1 [%v..%v]", headerB, toolB.X, convB.X+convB.W)
+		}
+
+		// Drag A2|B1 seamdivider left by 40 DIP -> increases nav from 220 to 260.
+		navSeamX := navB.X - 0.5
+		tt.Press(navSeamX, 320)
+		tt.Move(navSeamX-40, 320)
+		tt.Release(navSeamX-40, 320)
+		tt.Frame()
+		if nav != 260 {
+			t.Fatalf("RTL shell nav drag left: nav=%v, want 260", nav)
+		}
+
+		// Drag B1|C1 seamdivider right by 35 DIP -> increases tool from 320 to 355.
+		toolSeamX := toolB.X + toolB.W + 0.5
+		tt.Press(toolSeamX, 320)
+		tt.Move(toolSeamX+35, 320)
+		tt.Release(toolSeamX+35, 320)
+		tt.Frame()
+		if tool != 355 {
+			t.Fatalf("RTL shell tool drag right: tool=%v, want 355", tool)
+		}
+	})
 }

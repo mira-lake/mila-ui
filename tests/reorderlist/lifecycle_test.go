@@ -337,3 +337,124 @@ func TestListUnavailableAtMoveDelivery(t *testing.T) {
 		}
 	}
 }
+
+func TestOnReorderDispatchesInBuildPhase(t *testing.T) {
+	var state reorderlist.State
+	items := []reorderlist.Item{{ID: "a", Title: "First"}, {ID: "b", Title: "Second"}}
+	inPaint := false
+	dispatched := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		root := ui.Column(c).FillWidth().Children(func() {
+			reorderlist.List(c, &state, items, reorderlist.Options{
+				ReduceMotion: true,
+				OnReorder: func(m reorderlist.Move) {
+					dispatched++
+					if inPaint {
+						t.Errorf("OnReorder dispatched during paint phase")
+					}
+					items[m.From], items[m.To] = items[m.To], items[m.From]
+				},
+			})
+		})
+		root.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+			inPaint = true
+			defer func() { inPaint = false }()
+		})
+	}, 420, 260)
+	state.FocusHandle(nil, "a")
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	if dispatched != 1 {
+		t.Fatalf("expected 1 reorder dispatch, got %d", dispatched)
+	}
+	if items[0].ID != "b" || items[1].ID != "a" {
+		t.Fatalf("items did not reorder: %+v", items)
+	}
+}
+
+func TestListLateDisableOnDeliveryFrameSuppressesWithoutReplay(t *testing.T) {
+	for _, input := range []string{"pointer", "keyboard"} {
+		for _, target := range []string{"list", "ancestor", "grouped-ancestor"} {
+			t.Run(input+"/"+target, func(t *testing.T) {
+				var state reorderlist.State
+				items := []reorderlist.Item{{ID: "a", Title: "First"}, {ID: "b", Title: "Second"}}
+				paintsAfterInput := 0
+				arm, disableDelivery := false, false
+				moves, builds := 0, 0
+				tt := ui.NewTester(func(c *ui.Context) {
+					builds++
+					route := ui.Column(c).FillWidth()
+					route.Children(func() {
+						options := reorderlist.Options{ReduceMotion: true}
+						var listEl ui.Element
+						if target == "grouped-ancestor" {
+							listEl = reorderlist.Groups(c, &state, []reorderlist.Group{{ID: "queue", Title: "Queue", Items: items}}, reorderlist.GroupOptions{
+								List: options, OnMove: func(reorderlist.GroupMove) { moves++ },
+							})
+						} else {
+							options.OnReorder = func(reorderlist.Move) { moves++ }
+							listEl = reorderlist.List(c, &state, items, options)
+						}
+						if disableDelivery && target == "list" {
+							listEl.Disabled(true)
+						}
+					})
+					if disableDelivery && target != "list" {
+						route.Disabled(true)
+					}
+					route.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+						if arm {
+							paintsAfterInput++
+							// Wait for the verification frame (2nd paint) so disableDelivery
+							// triggers strictly on the delivery frame after layout verification.
+							if paintsAfterInput == 2 {
+								arm, disableDelivery = false, true
+								c.Invalidate()
+							}
+						}
+					})
+				}, 420, 260)
+
+				x, y, _ := gripCenter(t, tt, "First", 1, 2)
+				_, end, _ := gripCenter(t, tt, "Second", 2, 2)
+				if input == "pointer" {
+					tt.Press(x, y)
+					tt.Move(x, end)
+					arm = true
+					tt.Release(x, end)
+				} else {
+					state.FocusHandle(nil, "a")
+					tt.Frame()
+					arm = true
+					tt.Key(0, ui.KeyDown)
+				}
+				if !disableDelivery {
+					t.Fatal("test did not reach delivery frame")
+				}
+				if moves != 0 || state.ActiveID() != "" {
+					t.Fatalf("late disable on delivery frame leaked move: moves=%d active=%q", moves, state.ActiveID())
+				}
+				idle := builds
+				tt.Advance(96 * time.Millisecond)
+				if builds != idle {
+					t.Fatalf("idle builds after suppressed delivery: %d", builds-idle)
+				}
+
+				// Re-enabling must never replay the suppressed commit.
+				disableDelivery = false
+				tt.Frame()
+				if moves != 0 {
+					t.Fatalf("re-enabling replayed suppressed commit: moves=%d", moves)
+				}
+
+				// A fresh move after recovery still delivers normally.
+				state.FocusHandle(nil, "a")
+				tt.Frame()
+				tt.Key(0, ui.KeyDown)
+				if moves != 1 {
+					t.Fatalf("fresh move after recovery: got %d, want 1", moves)
+				}
+			})
+		}
+	}
+}

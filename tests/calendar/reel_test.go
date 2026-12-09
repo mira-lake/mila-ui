@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -1594,6 +1595,28 @@ func TestInlineReelSettlesPendingMotionWhenUnavailable(t *testing.T) {
 			tt.Frame()
 			if !state.Draft().Equal(value) || tt.FramePending() {
 				t.Fatalf("restored reel did not show its settled target: %v", state.Draft())
+			}
+		})
+	}
+}
+
+func TestDateReelChineseLocaleVariants(t *testing.T) {
+	today := reelMoment(2026, time.November, 12, 10, 0, time.UTC)
+	value := reelMoment(2026, time.November, 20, 14, 30, time.UTC)
+	for _, locale := range []string{"zh_CN", " ZH-HANS ", "zh"} {
+		t.Run(strings.TrimSpace(locale), func(t *testing.T) {
+			var state calendar.DateReelState
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+					Today: today,
+				})
+			}, 600, 520)
+			tt.SetLocale(locale)
+			tt.Frame()
+			joined := strings.Join(tt.Texts(), "\n")
+			if !strings.Contains(joined, " · ") {
+				t.Fatalf("locale %q did not separate Chinese date and weekday with middle dot; got texts:\n%s", locale, joined)
 			}
 		})
 	}

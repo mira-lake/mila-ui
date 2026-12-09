@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -16,7 +17,8 @@ import (
 //
 // Setting *open to true opens the dialog; explicit confirmation calls
 // o.OnConfirm and closes *open, while Escape, backdrop clicks, and Cancel
-// close *open and call o.OnCancel.
+// close *open and call o.OnCancel. Passing a nil open or nil state returns an
+// empty element.
 func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) ui.Element {
 	if open == nil || state == nil {
 		return ui.Element{}
@@ -41,8 +43,8 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 	tok := theme.TokensOf(c)
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	w, h := c.Size()
-	wantW := finitePositive(o.Width, defaultDialogWidth)
-	wantH := finitePositive(o.MaxHeight, defaultDialogHeight)
+	wantW := uimath.FinitePositiveOr(o.Width, defaultDialogWidth)
+	wantH := uimath.FinitePositiveOr(o.MaxHeight, defaultDialogHeight)
 	dialogW := min(wantW, max(0, w-24))
 	dialogH := min(wantH, max(0, h-24))
 

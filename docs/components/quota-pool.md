@@ -158,6 +158,11 @@ func RenderQuotaRail(c *ui.Context, m *QuotaBarModel) {
   `AlignBottom` anchor without pushing siblings off screen.
 - Retain one `quotapool.RailState` per mounted rail/window and call
   `state.Close()` when disposing the window or hidden host to reset open popover
+  state. Passing a `nil` `*quotapool.RailState` to `quotapool.Rail` falls back
+  to element-local state so quick previews still function without panicking.
+- Setting `IndicatorOptions.Disabled` (or `Pool.Disabled`) marks the indicator
+  disabled (including non-interactive roots), suppresses clicks and hover/level
+  animations, and renders disabled tokens.
   state and clear transient hover/grace timers cleanly (calling `Close()` is
   idempotent, and the state can be reused when shown again). `Rail` binds
   `state` to the mounted element and automatically closes the popover when the

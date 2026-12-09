@@ -92,8 +92,8 @@ func renderOrchPreview(
 	tok theme.Tokens,
 	reduced bool,
 ) {
-	pv := &state.orchPreview
-	if o.Disabled || c.WindowHidden() || rail.IsDisabled() || !rail.InView() || state.orchDrag.lifted || state.orchMoreOpen {
+	pv := &state.orch.orchPreview
+	if o.Disabled || c.WindowHidden() || rail.IsDisabled() || !rail.InView() || state.orch.orchDrag.lifted || state.orch.orchMoreOpen {
 		*pv = orchPreviewState{}
 		return
 	}
@@ -123,12 +123,12 @@ func renderOrchPreview(
 			*pv = orchPreviewState{}
 			return
 		}
-		i := state.orchestration.IndexOf(pv.id)
+		i := state.orch.orchestration.IndexOf(pv.id)
 		if i < 0 {
 			*pv = orchPreviewState{}
 			return
 		}
-		blocks := state.orchestration.Blocks
+		blocks := state.orch.orchestration.Blocks
 		frame = orchPreviewFrame{block: blocks[i], turn: turnNumberAt(blocks, i)}
 		pv.hint = orchActionHint{}
 		pv.hintGrace.Reset()

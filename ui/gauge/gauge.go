@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/gaugecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	themepkg "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -205,13 +206,12 @@ func gaugeReading(o Options) (lo, hi, value float64, known bool) {
 	if lo == 0 && hi == 0 {
 		hi = 100
 	}
-	known = !o.Unknown && gaugeFinite(lo) && gaugeFinite(hi) && hi > lo && gaugeFinite(hi-lo) && gaugeFinite(o.Value)
+	known = !o.Unknown && uimath.IsFinite(lo) && uimath.IsFinite(hi) && hi > lo && uimath.IsFinite(hi-lo) && uimath.IsFinite(o.Value)
 	if !known {
 		return 0, 100, 0, false
 	}
 	return lo, hi, min(max(o.Value, lo), hi), true
 }
-func gaugeFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 func gaugeValueAtFraction(lo, hi, fraction float64) float64 {
 	// Work from the nearer bound so cancellation in a wide range cannot
 	// destroy the value at the other endpoint during a retarget.
@@ -232,7 +232,7 @@ func gaugeText(value, fraction float64, o Options) string {
 func gaugeBand(o Options, reached func(float64) bool) (Tone, string) {
 	tone, label, from := o.Tone, "", math.Inf(-1)
 	for _, b := range o.Thresholds {
-		if gaugeFinite(b.From) && b.From >= from && reached(b.From) {
+		if uimath.IsFinite(b.From) && b.From >= from && reached(b.From) {
 			tone, label, from = b.Tone, b.Label, b.From
 		}
 	}

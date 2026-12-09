@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -114,34 +115,29 @@ func renderRichBody(c *ui.Context, state *State, tok theme.Tokens, o Options) {
 
 	if info.HasLossyBlocks() && !state.lossyNoticeDismissed {
 		noticeText := i18n.Text(c, "markdownEditorLossyNotice", nil)
-		notice := ui.Row(c.Key("lossy-notice")).FillWidth().MinWidth(0).Shrink(0).
-			Padding(theme.SpaceMicro, theme.SpaceControl).Gap(theme.SpaceTight).AlignItems(ui.Center).
-			BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(tok.Border.Hairline)
-		if tok.Mode != theme.AppearanceBlack {
-			notice.Background(tok.Status.Info.Surface)
-		}
-		notice.Children(func() {
-			ui.Icon(c, icons.Info()).Size(theme.IconSmall, theme.IconSmall).
-				TextColor(tok.Status.Info.Mark).Shrink(0).AccessHidden(true)
-			ui.Text(c, noticeText).FontSize(tok.Typography.Caption).TextColor(tok.Status.Info.Text).
-				Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(noticeText)
-			c.Key("lossy-switch-source")
-			button.Button(c, i18n.Text(c, "markdownEditorSwitchToSource", nil), button.Options{
-				Style: button.Style{
-					Variant:      button.Neutral,
+		surface.Banner(c.Key("lossy-notice"), surface.BannerOptions{
+			Tone:    surface.BannerInfo,
+			Message: noticeText,
+			Flush:   true,
+			Actions: func() {
+				c.Key("lossy-switch-source")
+				button.Button(c, i18n.Text(c, "markdownEditorSwitchToSource", nil), button.Options{
+					Style: button.Style{
+						Variant:      button.Neutral,
+						Size:         button.Compact,
+						ReduceMotion: o.ReduceMotion,
+					},
+				}).OnClick(switchToSource)
+				c.Key("lossy-dismiss")
+				button.IconButton(c, i18n.Text(c, "markdownEditorDismissNotice", nil), icons.X(), button.Style{
+					Variant:      button.Quiet,
 					Size:         button.Compact,
 					ReduceMotion: o.ReduceMotion,
-				},
-			}).OnClick(switchToSource)
-			c.Key("lossy-dismiss")
-			button.IconButton(c, i18n.Text(c, "markdownEditorDismissNotice", nil), icons.X(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				ReduceMotion: o.ReduceMotion,
-			}).OnClick(func() {
-				state.lossyNoticeDismissed = true
-			})
-		})
+				}).OnClick(func() {
+					state.lossyNoticeDismissed = true
+				})
+			},
+		}).Shrink(0).Padding(theme.SpaceMicro, theme.SpaceControl)
 	}
 
 	label := o.Label
@@ -247,10 +243,11 @@ func renderRichBody(c *ui.Context, state *State, tok theme.Tokens, o Options) {
 	if !o.Frameless && tok.Mode == theme.AppearanceLight {
 		richHost.Background(tok.Surface.Raised)
 	}
+	services := c.Services()
 	richHost.Draw(func(_ *ui.Painter, r ui.Rect) {
 		if r.W > 0 && math.Abs(float64(r.W-state.lastRichHostW)) > 0.5 {
 			state.lastRichHostW = r.W
-			c.Invalidate()
+			services.Invalidate()
 		}
 	})
 	hostW := resolveRichHostWidth(c, state)

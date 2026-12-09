@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -44,7 +45,7 @@ func (s *scalarSpring) sample(now time.Time, goal, omega float64, snap bool) (fl
 		s.at = now
 		s.moving = false
 		s.initialized = true
-		return clamp01(float32(goal)), false
+		return uimath.Clamp01Finite(float32(goal)), false
 	}
 
 	if s.moving {
@@ -66,7 +67,7 @@ func (s *scalarSpring) sample(now time.Time, goal, omega float64, snap bool) (fl
 		}
 	}
 
-	return clamp01(float32(s.value)), s.moving
+	return uimath.Clamp01Finite(float32(s.value)), s.moving
 }
 
 func (s *scalarSpring) advance(dt, omega float64) {
@@ -132,7 +133,7 @@ func (s *springState) prepareBuild(now time.Time, scroll *ui.ScrollState, explic
 
 func (s *springState) samplePaint(p *ui.Painter, c *ui.Context, r ui.Rect, liveTarget float32, liveScrollable, snap, disabledNow bool, pace motion.FramePace) float32 {
 	s.pendingPaint = false
-	goal := float64(clamp01(liveTarget))
+	goal := float64(uimath.Clamp01Finite(liveTarget))
 	immediate := snap || !liveScrollable || s.forceSnap || disabledNow || !paintutil.PaintActive(c, r, p.Visible())
 	s.forceSnap = false
 

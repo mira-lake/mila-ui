@@ -1133,3 +1133,42 @@ func TestBadgeIconSubtleAutoAnchorAndUnknownPreset(t *testing.T) {
 		}
 	})
 }
+
+func TestBadgeAccentFollowsRawLiveThemeAccentSeed(t *testing.T) {
+	rawSeed := ui.Hex("#f5d742")
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			app.Theme.Accent = rawSeed
+			tok := app.Tokens()
+			if tok.AccentSeed() != rawSeed {
+				t.Fatalf("mode=%s AccentSeed = %v, want %v", mode, tok.AccentSeed(), rawSeed)
+			}
+			if mode == theme.AppearanceLight && tok.Action.Primary == rawSeed {
+				t.Fatalf("expected Light Action.Primary to be contrast-fitted away from %v", rawSeed)
+			}
+			wantTone := tok.ToneFromSeed(rawSeed)
+			wantFill := color.RGBA{R: wantTone.Fill.R, G: wantTone.Fill.G, B: wantTone.Fill.B, A: 255}
+
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Box(c).Fill().Padding(16).Center().Background(tok.Surface.Canvas).Children(func() {
+					badge.Badge(c, badge.Options{
+						Text:         "88",
+						Label:        "LiveAccentBadge",
+						Tone:         badge.BadgeAccent,
+						ReduceMotion: true,
+					})
+				})
+			}, 160, 72)
+			bounds, ok := tt.Find("LiveAccentBadge")
+			if !ok {
+				t.Fatalf("mode=%s missing LiveAccentBadge", mode)
+			}
+			got := tt.Image().RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y)+2)
+			if got != wantFill {
+				t.Fatalf("mode=%s BadgeAccent fill = %v, want ToneFromSeed(rawSeed) %v (Action.Primary=%v)", mode, got, wantFill, tok.Action.Primary)
+			}
+		})
+	}
+}

@@ -47,7 +47,7 @@ type ExpandableCardOptions struct {
 	// RevealActions keeps the header actions' layout slots but reveals them only
 	// on header hover or focus within. Leave false while an action is active.
 	RevealActions bool
-	// ReduceMotion disables width expansion transitions in addition to system settings.
+	// ReduceMotion disables disclosure and width expansion transitions in addition to system settings.
 	ReduceMotion bool
 }
 
@@ -103,8 +103,20 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			c.Key("trigger")
 			var trigger ui.Element
 			if disclosable {
-				parts := ui.CollapsibleBase(c, expanded)
-				trigger, progress = parts.Trigger, parts.Progress()
+				if reduced {
+					// Avoid starting CollapsibleBase's 200ms disclosure animation when
+					// ReduceMotion is enabled explicitly while system motion is on.
+					trigger = ui.Row(c).Focusable().Shrink(0).Role(ui.RoleDisclosure).Expanded(*expanded).
+						OnClick(func() { *expanded = !*expanded })
+					if *expanded {
+						progress = 1
+					} else {
+						progress = 0
+					}
+				} else {
+					parts := ui.CollapsibleBase(c, expanded)
+					trigger, progress = parts.Trigger, parts.Progress()
+				}
 				trigger.Bind(triggerHandle).Label(o.Title).Cursor(ui.CursorPointer)
 				tok.ConfigureFocusRing(trigger, false)
 				if !o.Flat {

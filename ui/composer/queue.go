@@ -232,11 +232,11 @@ func snapshotTurnBlock(b composercore.TurnBlock) TurnBlock {
 // OrchestrationBlocks returns an independent snapshot of every block currently
 // in the orchestration rail.
 func (s *State) OrchestrationBlocks() []TurnBlock {
-	if s == nil || s.orchestration.Len() == 0 {
+	if s == nil || s.orch.orchestration.Len() == 0 {
 		return nil
 	}
-	out := make([]TurnBlock, len(s.orchestration.Blocks))
-	for i, b := range s.orchestration.Blocks {
+	out := make([]TurnBlock, len(s.orch.orchestration.Blocks))
+	for i, b := range s.orch.orchestration.Blocks {
 		out[i] = snapshotTurnBlock(b)
 	}
 	return out
@@ -247,7 +247,7 @@ func (s *State) OrchestrationTurnCount() int {
 	if s == nil {
 		return 0
 	}
-	return s.orchestration.TurnCount()
+	return s.orch.orchestration.TurnCount()
 }
 
 // OrchestrationMessageCount returns the total number of individual messages
@@ -256,7 +256,7 @@ func (s *State) OrchestrationMessageCount() int {
 	if s == nil {
 		return 0
 	}
-	return s.orchestration.MessageCount()
+	return s.orch.orchestration.MessageCount()
 }
 
 // OrchestrationBatchCount returns the number of work batch cards in the queue.
@@ -264,5 +264,5 @@ func (s *State) OrchestrationBatchCount() int {
 	if s == nil {
 		return 0
 	}
-	return s.orchestration.BatchCount()
+	return s.orch.orchestration.BatchCount()
 }

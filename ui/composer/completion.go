@@ -1,11 +1,14 @@
 package composer
 
 import (
+	"strings"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // TriggerKind identifies one of the four symbol-triggered completion families
@@ -217,27 +220,27 @@ func hasItemsForTrigger(opts CompletionOptions, kind TriggerKind) bool {
 
 func resolveCompletionSession(state *State, o Options, selStart, selEnd int, composing, editorFocused bool) completionSession {
 	configured := completionConfigured(o.Completion)
-	if state != nil && state.rankCache.sourceValid &&
-		(!configured || o.Completion.Query != nil || (len(o.Completion.Items) == 0 && len(state.rankCache.sourceItems) > 0)) {
-		state.rankCache.clear()
+	if state != nil && state.comp.rankCache.sourceValid &&
+		(!configured || o.Completion.Query != nil || (len(o.Completion.Items) == 0 && len(state.comp.rankCache.sourceItems) > 0)) {
+		state.comp.rankCache.clear()
 	}
-	if state == nil || o.Disabled || o.ReadOnly || (composing && !state.completionOpen) || !editorFocused || !configured {
+	if state == nil || o.Disabled || o.ReadOnly || (composing && !state.comp.completionOpen) || !editorFocused || !configured {
 		if state != nil {
-			if state.chooserKind != "" && (state.completionWasOpen || o.Disabled || o.ReadOnly) {
+			if state.comp.chooserKind != "" && (state.comp.completionWasOpen || o.Disabled || o.ReadOnly) {
 				state.resetCompletionPopup()
 			}
-			state.completionOpen = false
-			state.completionWasOpen = false
+			state.comp.completionOpen = false
+			state.comp.completionWasOpen = false
 		}
 		return completionSession{}
 	}
-	if state.chooserKind != "" && (state.Text != state.chooserDraft || (state.completionWasOpen && !state.completionOpen)) {
+	if state.comp.chooserKind != "" && (state.Text != state.comp.chooserDraft || (state.comp.completionWasOpen && !state.comp.completionOpen)) {
 		state.resetCompletionPopup()
 		return completionSession{}
 	}
-	if selStart != selEnd && state.chooserKind == "" {
-		state.completionOpen = false
-		state.completionWasOpen = false
+	if selStart != selEnd && state.comp.chooserKind == "" {
+		state.comp.completionOpen = false
+		state.comp.completionWasOpen = false
 		return completionSession{}
 	}
 
@@ -250,8 +253,8 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 	}
 	var trig composercore.ActiveTrigger
 	var ok bool
-	if state.chooserKind != "" {
-		kind := toCoreTriggerKind(state.chooserKind)
+	if state.comp.chooserKind != "" {
+		kind := toCoreTriggerKind(state.comp.chooserKind)
 		byteOffset, runeOffset := len(state.Text), utf8.RuneCountInString(state.Text)
 		replaceEnd, replaceRuneEnd := byteOffset, runeOffset
 		if kind == composercore.TriggerCommand {
@@ -268,20 +271,20 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		}
 		ok = trig.Rune != 0
 	} else {
-		trig, ok = parser.ParseTriggerWithRefs(state.Text, selEnd, state.refs)
+		trig, ok = parser.ParseTriggerWithRefs(state.Text, selEnd, state.ed.refs)
 	}
 	if !ok {
-		state.completionOpen = false
-		state.completionWasOpen = false
-		state.completionDismissed = false
-		state.dismissedTrigger = triggerSignature{}
-		state.lastTrigger = triggerSignature{}
-		state.activeVariants = nil
-		state.activeCategory = ""
-		state.activeIndex = 0
-		state.activeItemKey = composercore.ItemKey{}
-		state.lastHoveredKey = composercore.ItemKey{}
-		state.scrollToActive = false
+		state.comp.completionOpen = false
+		state.comp.completionWasOpen = false
+		state.comp.completionDismissed = false
+		state.comp.dismissedTrigger = triggerSignature{}
+		state.comp.lastTrigger = triggerSignature{}
+		state.comp.activeVariants = nil
+		state.comp.activeCategory = ""
+		state.comp.activeIndex = 0
+		state.comp.activeItemKey = composercore.ItemKey{}
+		state.comp.lastHoveredKey = composercore.ItemKey{}
+		state.comp.scrollToActive = false
 		return completionSession{}
 	}
 
@@ -291,15 +294,15 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 func resolveTriggerSession(state *State, opts CompletionOptions, trig composercore.ActiveTrigger) completionSession {
 	if trig.Explicit {
 		// The chooser searches literal filter text independently of the draft.
-		trig.RawQuery, trig.Query = state.chooserQuery, state.chooserQuery
+		trig.RawQuery, trig.Query = state.comp.chooserQuery, state.comp.chooserQuery
 	}
 	pubKind := fromCoreTriggerKind(trig.Kind)
 	if !hasItemsForTrigger(opts, pubKind) {
 		if trig.Explicit {
 			state.resetCompletionPopup()
 		}
-		state.completionOpen = false
-		state.completionWasOpen = false
+		state.comp.completionOpen = false
+		state.comp.completionWasOpen = false
 		return completionSession{}
 	}
 
@@ -310,40 +313,40 @@ func resolveTriggerSession(state *State, opts CompletionOptions, trig composerco
 	}
 
 	// Detect external dismissal from PopoverBase (e.g. clicking outside).
-	if state.completionWasOpen && !state.completionOpen && sig == state.lastTrigger {
-		state.completionDismissed = true
-		state.dismissedTrigger = sig
+	if state.comp.completionWasOpen && !state.comp.completionOpen && sig == state.comp.lastTrigger {
+		state.comp.completionDismissed = true
+		state.comp.dismissedTrigger = sig
 	}
 
-	if state.completionDismissed && state.dismissedTrigger == sig {
-		state.completionOpen = false
-		state.completionWasOpen = false
+	if state.comp.completionDismissed && state.comp.dismissedTrigger == sig {
+		state.comp.completionOpen = false
+		state.comp.completionWasOpen = false
 		return completionSession{}
 	}
 
-	if sig != state.lastTrigger {
-		state.activeRowManual = false
-		prevKind := state.lastTrigger.kind
-		state.lastTrigger = sig
-		state.completionDismissed = false
-		state.dismissedTrigger = triggerSignature{}
-		state.activeVariants = nil
-		state.lastHoveredKey = composercore.ItemKey{}
-		state.scrollToActive = true
-		state.completionScroll = ui.ScrollState{}
+	if sig != state.comp.lastTrigger {
+		state.comp.activeRowManual = false
+		prevKind := state.comp.lastTrigger.kind
+		state.comp.lastTrigger = sig
+		state.comp.completionDismissed = false
+		state.comp.dismissedTrigger = triggerSignature{}
+		state.comp.activeVariants = nil
+		state.comp.lastHoveredKey = composercore.ItemKey{}
+		state.comp.scrollToActive = true
+		state.comp.completionScroll = ui.ScrollState{}
 		if prevKind != trig.Kind {
 			if !trig.Explicit {
-				state.activeCategory = ""
+				state.comp.activeCategory = ""
 			}
-			state.activeIndex = 0
-			state.activeItemKey = composercore.ItemKey{}
+			state.comp.activeIndex = 0
+			state.comp.activeItemKey = composercore.ItemKey{}
 		}
 	}
 
 	session := completionSession{open: true, buildText: state.Text, trigger: trig, sig: sig}
 	session.matchItems(state, opts, pubKind)
-	if trig.Explicit && (state.chooserKind != pubKind || state.Text != session.buildText) {
-		if state.chooserKind == pubKind && state.chooserDraft == session.buildText {
+	if trig.Explicit && (state.comp.chooserKind != pubKind || state.Text != session.buildText) {
+		if state.comp.chooserKind == pubKind && state.comp.chooserDraft == session.buildText {
 			state.resetCompletionPopup()
 		}
 		return completionSession{}
@@ -352,43 +355,213 @@ func resolveTriggerSession(state *State, opts CompletionOptions, trig composerco
 
 	// Keep activeIndex valid and anchored to activeItemKey when still present.
 	if len(matches) == 0 {
-		state.activeRowManual = false
-		state.activeIndex = 0
-		state.activeItemKey = composercore.ItemKey{}
+		state.comp.activeRowManual = false
+		state.comp.activeIndex = 0
+		state.comp.activeItemKey = composercore.ItemKey{}
 	} else {
 		found := -1
-		if state.returnFolder != "" && pubKind == TriggerMention {
+		if state.comp.returnFolder != "" && pubKind == TriggerMention {
 			for i := range matches {
 				item := matches[i].item
-				if isFolderMention(trig.Kind, item) && pathcore.EqualPath(completionPath(item), state.returnFolder, pathcore.StyleAuto) {
+				if isFolderMention(trig.Kind, item) && pathcore.EqualPath(completionPath(item), state.comp.returnFolder, pathcore.StyleAuto) {
 					found = i
-					state.activeRowManual = true
+					state.comp.activeRowManual = true
 					break
 				}
 			}
 		}
-		if found < 0 && state.activeItemKey != (composercore.ItemKey{}) {
+		if found < 0 && state.comp.activeItemKey != (composercore.ItemKey{}) {
 			for i := range matches {
-				if matches[i].rowKey == state.activeItemKey {
+				if matches[i].rowKey == state.comp.activeItemKey {
 					found = i
 					break
 				}
 			}
 		}
 		if found >= 0 {
-			state.activeIndex = found
-			state.activeItemKey = matches[found].rowKey
+			state.comp.activeIndex = found
+			state.comp.activeItemKey = matches[found].rowKey
 		} else {
-			state.activeRowManual = false
-			if state.activeIndex < 0 || state.activeIndex >= len(matches) {
-				state.activeIndex = 0
+			state.comp.activeRowManual = false
+			if state.comp.activeIndex < 0 || state.comp.activeIndex >= len(matches) {
+				state.comp.activeIndex = 0
 			}
-			state.activeItemKey = matches[state.activeIndex].rowKey
+			state.comp.activeItemKey = matches[state.comp.activeIndex].rowKey
 		}
 	}
-	state.returnFolder = ""
+	state.comp.returnFolder = ""
 
-	state.completionOpen = true
-	state.completionWasOpen = true
+	state.comp.completionOpen = true
+	state.comp.completionWasOpen = true
 	return session
+}
+
+// A provider may drop or reorder equal IDs before Composer sees its results.
+// The displayed choice and insertion token distinguish those rows. Identical
+// choices use their relative order within the returned slice.
+type queryChoice struct {
+	id, label, token, category string
+	trigger                    TriggerKind
+	occurrence                 int
+}
+
+type queryCatalog struct {
+	rows    map[queryChoice]composercore.ItemKey
+	last    composercore.ItemOccurrences
+	showing bool
+}
+
+// keys reconciles the current provider results with the previous snapshot.
+// A unique host ID keeps its key across edits. Once it has peers, its slots
+// are distinct until their rows and remembered variants both leave the catalog.
+func (q *queryCatalog) keys(items []CompletionItem, variants, cycled map[composercore.ItemKey]string) []composercore.ItemKey {
+	if len(items) == 0 && !q.showing {
+		return nil
+	}
+	q.showing = len(items) > 0
+	counts := make(map[string]int, len(items))
+	for _, item := range items {
+		counts[item.ID]++
+	}
+	if q.last == nil {
+		q.last = make(composercore.ItemOccurrences)
+	}
+	next := make(map[queryChoice]composercore.ItemKey, len(items))
+	seen := make(map[queryChoice]int)
+	usedVariants := make(map[composercore.ItemKey]bool)
+	keys := make([]composercore.ItemKey, len(items))
+	for i, item := range items {
+		row := queryChoice{id: item.ID, label: item.Label, token: item.ShortToken, category: item.Category, trigger: item.Trigger}
+		if counts[item.ID] > 1 {
+			n := seen[row]
+			seen[row] = n + 1
+			row.occurrence = n
+		}
+		key, found := q.rows[row]
+		if !found {
+			if counts[item.ID] == 1 && q.last[item.ID] == 1 {
+				key = composercore.ItemKey{ID: item.ID, Occurrence: 1}
+			} else {
+				key = q.last.Next(item.ID)
+			}
+		}
+		next[row], keys[i] = key, key
+		if variants[key] != "" || cycled[key] != "" {
+			usedVariants[key] = true
+		}
+	}
+	for key := range cycled {
+		if !usedVariants[key] {
+			delete(cycled, key)
+		}
+	}
+	for row, key := range q.rows {
+		if variants[key] != "" && !usedVariants[key] {
+			next[row] = key
+			counts[key.ID]++
+		}
+	}
+	for id := range q.last {
+		if counts[id] == 0 {
+			delete(q.last, id)
+		}
+	}
+	if len(next) == 0 {
+		*q = queryCatalog{}
+	} else {
+		q.rows = next
+	}
+	return keys
+}
+
+func normalizeCommandName(s string) string {
+	return strings.TrimPrefix(strings.TrimSpace(s), "/")
+}
+
+func commandItemName(item *CompletionItem) string {
+	if name := normalizeCommandName(item.ShortToken); name != "" {
+		return name
+	}
+	if name := normalizeCommandName(item.Label); name != "" {
+		return name
+	}
+	return normalizeCommandName(item.ID)
+}
+
+// matchCommandItem returns the selection or the first matching catalog item.
+// A command-scoped query may leave its items' trigger unspecified.
+func matchCommandItem(selected *CompletionItem, items []CompletionItem, allowUnscoped bool, matches func(string) bool) *CompletionItem {
+	if selected != nil && matches(commandItemName(selected)) {
+		return selected
+	}
+	for i := range items {
+		item := &items[i]
+		if item.Trigger != TriggerCommand && !(allowUnscoped && item.Trigger == "") {
+			continue
+		}
+		if matches(commandItemName(item)) {
+			return item
+		}
+	}
+	return nil
+}
+
+func commandHighlightLookup(items []CompletionItem, selected *CompletionItem) func(string) bool {
+	if len(items) == 0 && selected == nil {
+		return nil
+	}
+	return func(command string) bool {
+		return matchCommandItem(selected, items, false, func(name string) bool {
+			// A catalog name can itself be slash-prefixed for highlighting.
+			return strings.EqualFold(normalizeCommandName(name), command)
+		}) != nil
+	}
+}
+
+func renderLeadingCommandHint(
+	c *ui.Context,
+	state *State,
+	o Options,
+	session completionSession,
+	tok theme.Tokens,
+	palette composerPalette,
+) {
+	if session.open || state.Text == "" || !completionConfigured(o.Completion) {
+		return
+	}
+	cmd, ok := composercore.DetectLeadingCommand(state.Text)
+	if !ok {
+		state.ed.selectedCommand = nil
+		return
+	}
+	if !cmd.HasSpaceAfterCommand {
+		return
+	}
+
+	matches := func(name string) bool { return strings.EqualFold(name, cmd.Command) }
+	matched := matchCommandItem(state.ed.selectedCommand, o.Completion.Items, false, matches)
+	if matched == nil && o.Completion.Query != nil {
+		items := o.Completion.Query(TriggerCommand, cmd.Command)
+		matched = matchCommandItem(nil, items, true, matches)
+	}
+	if matched == nil || (matched.ArgHint == "" && matched.Description == "") {
+		return
+	}
+
+	c.Key("command-hint")
+	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
+		Padding(3, 8).Radius(tok.Radius.Control).Background(neutralFace(tok, tok.Surface.Hover)).
+		Children(func() {
+			ui.Icon(c, icons.Terminal()).Size(12, 12).TextColor(palette.command.Text).Shrink(0).AccessHidden(true)
+			ui.Text(c, cmd.Token).FontSize(tok.Typography.Caption).FontWeight(600).
+				TextColor(palette.command.Text).SingleLine().Shrink(0)
+			if matched.ArgHint != "" {
+				ui.Text(c, matched.ArgHint).FontSize(tok.Typography.Caption).
+					TextColor(tok.Text.Primary).SingleLine().Shrink(0)
+			}
+			if matched.Description != "" {
+				ui.Text(c, "· "+matched.Description).FontSize(tok.Typography.Caption).
+					TextColor(tok.Text.Muted).SingleLine().Shrink(1)
+			}
+		})
 }

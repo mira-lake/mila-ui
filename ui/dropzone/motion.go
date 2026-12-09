@@ -1,7 +1,6 @@
 package dropzone
 
 import (
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -46,14 +45,4 @@ func dropzoneMotion(e ui.Element, key string, target float32, animation ui.Anima
 		return e.Jump(key, target)
 	}
 	return e.AnimateTo(key, target, animation)
-}
-
-func clamp01(v float32) float32 {
-	if math.IsNaN(float64(v)) || v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
 }

@@ -2,7 +2,6 @@ package codeeditor
 
 import (
 	"math"
-	"reflect"
 	"strconv"
 	"unicode/utf8"
 
@@ -69,12 +68,6 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 	if s.Buffer == nil {
 		s.Buffer = editor.NewBuffer("")
 	}
-	if s.RenderFindBar == nil {
-		s.RenderFindBar = codeEditorFindBar
-	}
-	if s.RenderGoToLine == nil {
-		s.RenderGoToLine = codechrome.GoToLine
-	}
 	label := o.Label
 	if label == "" {
 		label = s.Label
@@ -137,25 +130,26 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 				find, replace, line = codeEditorToolbar(c, s, local, o.Copy)
 			}
 			local.hostWidth = frame.Bounds().W
-			restoreFind := false
-			origFind := s.RenderFindBar
-			if origFind != nil && reflect.ValueOf(origFind).Pointer() == defaultCodeEditorFindBarPtr {
-				if local.renderFindBar == nil {
-					local.renderFindBar = local.overlayFindBar
+			func() {
+				if s.RenderFindBar == nil {
+					if local.renderFindBar == nil {
+						local.renderFindBar = local.overlayFindBar
+					}
+					s.RenderFindBar = local.renderFindBar
+					defer func() { s.RenderFindBar = nil }()
 				}
-				restoreFind = true
-				s.RenderFindBar = local.renderFindBar
-			}
-			if o.Controls {
-				var panels codechrome.PanelParts
-				input, panels = codechrome.ViewWithPanels(c.Key("code-editor-view"), s)
-				panels.Bind(c, s, find, replace, line)
-			} else {
-				input = editor.View(c.Key("code-editor-view"), s)
-			}
-			if restoreFind {
-				s.RenderFindBar = origFind
-			}
+				if s.RenderGoToLine == nil {
+					s.RenderGoToLine = codechrome.GoToLine
+					defer func() { s.RenderGoToLine = nil }()
+				}
+				if o.Controls {
+					var panels codechrome.PanelParts
+					input, panels = codechrome.ViewWithPanels(c.Key("code-editor-view"), s)
+					panels.Bind(c, s, find, replace, line)
+				} else {
+					input = editor.View(c.Key("code-editor-view"), s)
+				}
+			}()
 			input.Label(label).FillWidth().MinWidth(0).Height(height)
 			if !o.HideStatus {
 				codeEditorStatus(c, s, local, modified)
@@ -166,19 +160,19 @@ func CodeEditor(c *ui.Context, s *editor.State, o Options) ui.Element {
 }
 
 func codeEditorHeader(c *ui.Context, s *editor.State, o Options, canSave bool) {
-	t := c.Theme()
+	tok := theme.TokensOf(c)
 	ui.Row(c.Key("header")).FillWidth().MinWidth(0).MinHeight(36).Padding(4, 8).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Icon(c, icons.FileCode()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+		ui.Icon(c, icons.FileCode()).Size(14, 14).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 		title := o.Title
 		if title == "" {
 			title = i18n.Text(c, "codeEditorContent", nil)
 		}
-		ui.Text(c, title).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(title)
+		ui.Text(c, title).FontSize(tok.Typography.Body).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(title)
 		language := i18n.Text(c, "codeBlockPlain", nil)
 		if l := s.Buffer.Language(); l != nil {
 			language = l.Name
 		}
-		ui.Text(c, language).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).MinWidth(0).MaxWidth(90).SingleLine().Ellipsis("…").Clip().Tooltip(language)
+		ui.Text(c, language).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).MinWidth(0).MaxWidth(90).SingleLine().Ellipsis("…").Clip().Tooltip(language)
 		if o.Actions != nil {
 			ui.Row(c.Key("host")).Gap(2).Shrink(0).Children(func() { o.Actions() })
 		}
@@ -229,7 +223,7 @@ func codeEditorToolbar(c *ui.Context, s *editor.State, local *codeEditorLocal, c
 }
 
 func codeEditorStatus(c *ui.Context, s *editor.State, local *codeEditorLocal, modified bool) {
-	t := c.Theme()
+	tok := theme.TokensOf(c)
 	offset, version := s.Cursor(), s.Buffer.Version()
 	if local.positionBuffer != s.Buffer || local.positionVersion != version || local.positionOffset != offset || local.positionLocale != c.Locale() {
 		pos := s.CursorPos()
@@ -246,14 +240,8 @@ func codeEditorStatus(c *ui.Context, s *editor.State, local *codeEditorLocal, mo
 		if s.ReadOnly {
 			label = i18n.Text(c, "codeEditorReadOnly", nil)
 		}
-		ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).Role(ui.RoleStatus)
+		ui.Text(c, label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 		ui.Spacer(c)
-		ui.Text(c, local.positionLabel).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).SingleLine()
+		ui.Text(c, local.positionLabel).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
 	})
-}
-
-var defaultCodeEditorFindBarPtr = reflect.ValueOf(codeEditorFindBar).Pointer()
-
-func codeEditorFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
-	codechrome.OverlayFindBar(c, bar, f, 0)
 }

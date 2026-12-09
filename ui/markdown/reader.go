@@ -111,7 +111,8 @@ type markdownStyleKey struct {
 // owns Native.Theme and installs a fence face only when CodeBlock is nil.
 // Return is the current-build native Markdown element, for markdown.Revealed,
 // source mapping and selection queries, not the surrounding frame. Keep a stable
-// key, and independent state for catalog/module/detail owners.
+// key, and independent state for catalog/module/detail owners. Passing a nil
+// state returns an empty element.
 func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOptions) ui.Element {
 	if s == nil {
 		return ui.Element{}
@@ -144,7 +145,7 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 				reduceMotion: reduced, source: source, revision: outlineRevision(source), sourceChanged: true,
 				root: s.outline.root, markers: s.outline.markers, tracking: s.outline.tracking,
 			}
-			c.AnimationFrame()
+			motion.RequestLayoutFrame(c)
 		}
 		s.outline.cursor = 0
 	} else {
@@ -291,11 +292,11 @@ func MarkdownReader(c *ui.Context, s *State, source string, o MarkdownReaderOpti
 				r := view.Bounds()
 				if o.TrackHeadings && r != s.outline.signature {
 					s.outline.signature = r
-					c.AnimationFrame()
+					motion.RequestLayoutFrame(c)
 				}
 				if o.FocusRail && (r.W != s.focusRail.signature.W || r.H != s.focusRail.signature.H) {
 					s.focusRail.signature = r
-					c.AnimationFrame()
+					motion.RequestLayoutFrame(c)
 				}
 			}
 			if s.find.returnFocus && !o.Paused && active && visible {

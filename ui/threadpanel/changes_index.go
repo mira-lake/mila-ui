@@ -179,10 +179,10 @@ func renderChangesIndexPane(
 		ui.Column(c.Key("index-content")).FillWidth().MinWidth(0).Padding(theme.SpaceMicro, 0).Children(func() {
 			if data.AllowStaging && len(staged) > 0 {
 				renderIndexGroup(c, state, prefs, data, o, "staged", panelText(c, "threadPanelChangesStaged", nil),
-					state.StagedOpen, staged, &state.stagedTree, &state.stagedList, dupPaths, palette, len(unstaged) == 0 && !hasNoise)
+					state.StagedOpen, staged, &state.stagedTree, &state.stagedList, dupPaths, palette, len(unstaged) == 0 && !hasNoise, reduced)
 				if len(unstaged) > 0 {
 					renderIndexGroup(c, state, prefs, data, o, "unstaged", panelText(c, "threadPanelChangesUnstaged", nil),
-						state.UnstagedOpen, unstaged, &state.unstagedTree, &state.unstagedList, dupPaths, palette, !hasNoise)
+						state.UnstagedOpen, unstaged, &state.unstagedTree, &state.unstagedList, dupPaths, palette, !hasNoise, reduced)
 				}
 			} else {
 				if state.stagedTree.initialized && len(state.stagedTree.snapshot) > 0 {
@@ -190,14 +190,14 @@ func renderChangesIndexPane(
 				}
 				if len(normalFiles) > 0 {
 					renderIndexCollection(c, state, prefs, data, o, "unstaged", panelText(c, "threadPanelChangesIndexLabel", nil),
-						normalFiles, &state.unstagedTree, &state.unstagedList, dupPaths, palette, false)
+						normalFiles, &state.unstagedTree, &state.unstagedList, dupPaths, palette, false, reduced)
 				}
 			}
 
 			if hasNoise {
 				noiseTitle := panelText(c, "threadPanelChangesNoiseGroup", map[string]any{"count": len(noiseFiles)})
 				renderIndexGroup(c, state, prefs, data, o, "noise", noiseTitle,
-					&state.NoiseGroupOpen, noiseFiles, &state.noiseTree, &state.noiseList, dupPaths, palette, true)
+					&state.NoiseGroupOpen, noiseFiles, &state.noiseTree, &state.noiseList, dupPaths, palette, true, reduced)
 			} else if state.noiseTree.initialized && len(state.noiseTree.snapshot) > 0 {
 				state.noiseTree.sync("noise", nil)
 			}
@@ -218,7 +218,7 @@ func renderIndexGroup(
 	listState *list.State,
 	dupPaths map[string]bool,
 	palette icons.FileTypePalette,
-	isLast bool,
+	isLast, reduced bool,
 ) {
 	tok := theme.TokensOf(c)
 	countText := strconv.Itoa(len(files))
@@ -226,6 +226,7 @@ func renderIndexGroup(
 		Title:             title,
 		Flat:              true,
 		LeadingDisclosure: true,
+		ReduceMotion:      reduced,
 		Summary: func() {
 			if groupID != "noise" {
 				ui.Text(c, countText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Muted)
@@ -233,7 +234,7 @@ func renderIndexGroup(
 		},
 	}, func() {
 		ui.Column(c).MinWidth(0).Margin(0, -theme.SpaceTight).Children(func() {
-			renderIndexCollection(c, state, prefs, data, o, groupID, title, files, tree, listState, dupPaths, palette, true)
+			renderIndexCollection(c, state, prefs, data, o, groupID, title, files, tree, listState, dupPaths, palette, true, reduced)
 		})
 	})
 	if isLast {
@@ -253,13 +254,13 @@ func renderIndexCollection(
 	listState *list.State,
 	dupPaths map[string]bool,
 	palette icons.FileTypePalette,
-	inGroup bool,
+	inGroup, reduced bool,
 ) {
 	if prefs.ListMode {
 		renderIndexFlatList(c, state, prefs, data, o, groupID, label, files, listState, dupPaths, palette, inGroup)
 		return
 	}
-	renderIndexTree(c, state, prefs, data, o, groupID, label, files, tree, dupPaths)
+	renderIndexTree(c, state, prefs, data, o, groupID, label, files, tree, dupPaths, reduced)
 }
 
 func renderIndexTrailing(c *ui.Context, file ChangeFile, viewed bool) {
@@ -283,6 +284,7 @@ func renderIndexTree(
 	files []ChangeFile,
 	tree *changesFileTree,
 	dupPaths map[string]bool,
+	reduced bool,
 ) {
 	tree.sync(groupID, files)
 	var activeItem filetree.Item
@@ -313,6 +315,7 @@ func renderIndexTree(
 		Height:        changesTreeFitMaxHeight,
 		Compact:       true,
 		ReadOnly:      true,
+		ReduceMotion:  reduced,
 		Active:        activeItem,
 		TrailingWidth: changesIndexStatsSlotWidth,
 		OnOpenInTab:   openInTab,

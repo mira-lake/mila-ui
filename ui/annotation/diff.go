@@ -4,10 +4,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type diffParagraph struct {
@@ -104,10 +102,7 @@ func renderRevisionBar(c *ui.Context, s *State, o ReaderOptions) {
 		s.diffView = "document"
 	}
 	ui.Row(c.Key("revision-bar")).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Row(c.Key("notice")).Grow(1).MinWidth(180).Gap(8).AlignItems(ui.Start).Children(func() {
-			ui.Icon(c, icons.Info()).Size(14, 14).TextColor(c.Theme().TextMuted)
-			ui.Text(c, i18n.Text(c, "annotationChanged", nil)).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Label).LineHeight(1.5).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
-		})
+		sourceChangedNotice(c.Key("notice")).Grow(1).MinWidth(180)
 		segmented.Segmented(c.Key("revision-view"), &s.diffView, []segmented.SegmentOption{
 			{ID: "document", Label: i18n.Text(c, "annotationViewNew", nil)},
 			{ID: "diff", Label: i18n.Text(c, "annotationViewDiff", nil)},

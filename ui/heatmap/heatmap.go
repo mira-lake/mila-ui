@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"strings"
 	"time"
 
 	mygoi18n "github.com/egoist/mygo/i18n"
@@ -13,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -301,6 +301,7 @@ func renderHeatmapCell(
 // single moving readout. Up/Down use the native roving focus group; Left/Right
 // move a week, Home/End reach the range endpoints, Enter/Space select a date.
 // Finite paint-only waves settle without rebuilding the view every frame.
+// Passing a nil state returns an empty element.
 func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Element {
 	if s == nil {
 		return ui.Element{}
@@ -399,12 +400,9 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 			return
 		}
 		// Only months and dates scroll. Weekday references remain beside the grid.
-		locale := c.Locale()
-		if locale == "" {
-			locale = "zh-Hans"
-		}
+		locale := i18n.ResolveLocale(c)
 		weekdaySkeleton := "EEE"
-		if strings.HasPrefix(locale, "zh") {
+		if i18n.IsChineseLocale(locale) {
 			weekdaySkeleton = "EEEEE"
 		}
 		var weekdayLabels [7]string
@@ -470,7 +468,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 			})
 		})
 		if o.ShowLegend {
-			renderHeatmapLegend(c, s, animation, colors, thresholds, cellSize, radius, o.Disabled, tok)
+			renderHeatmapLegend(c, s, animation, colors, thresholds, cellSize, radius, o.Disabled, reduced, tok)
 		}
 	})
 	return root
@@ -508,7 +506,7 @@ func renderHeatmapWeekdays(c *ui.Context, tok theme.Tokens, weekdayLabels [7]str
 			if label == "" {
 				continue
 			}
-			ui.Row(c).Absolute().Left(0).Top(float32(row) * pitch).Height(cellSize).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Absolute().Start(0).Top(float32(row) * pitch).Height(cellSize).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).NoWrap()
 			})
 		}
@@ -642,7 +640,7 @@ func (motion *heatmapMotion) renderReadout(c *ui.Context, area ui.Element, owner
 	}
 }
 
-func renderHeatmapLegend(c *ui.Context, s *ActivityHeatmapState, motion *heatmapMotion, colors [5]ui.Color, thresholds [3]float64, cellSize, radius float32, disabled bool, tok theme.Tokens) {
+func renderHeatmapLegend(c *ui.Context, s *ActivityHeatmapState, motion *heatmapMotion, colors [5]ui.Color, thresholds [3]float64, cellSize, radius float32, disabled, reduced bool, tok theme.Tokens) {
 	ui.Row(c.Key("hm-legend-" + strconv.FormatUint(motion.ownerEpoch, 10))).Wrap().Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, i18n.Text(c, "heatmapLess", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Margin(0, theme.SpaceMicro, 0, 0)
 		for level, color := range colors {
@@ -657,30 +655,28 @@ func renderHeatmapLegend(c *ui.Context, s *ActivityHeatmapState, motion *heatmap
 			}
 			on := motion.highlight == level+1
 			legendSize := min(float32(14), cellSize)
-			b := ui.ToggleBase(c, &on).Size(22, 24).AlignItems(ui.Center).Justify(ui.Center).Padding(0).Label(label).Tooltip(label).Disabled(disabled)
-			if !disabled {
-				if b.Pressed() {
-					b.Background(tok.Surface.Pressed).Radius(tok.Radius.Small)
-				} else if b.Hovered() {
-					b.Background(tok.Surface.Hover).Radius(tok.Radius.Small)
-				}
-			}
-			b.OnClick(func() {
+			b := button.ToggleButton(c, &on, label, button.Options{
+				Style: button.Style{
+					Variant:      button.Quiet,
+					Size:         button.Compact,
+					IconOnly:     true,
+					Disabled:     disabled,
+					ReduceMotion: reduced,
+				},
+				Content: func() {
+					swatch := ui.Box(c).Size(legendSize, legendSize).Radius(min(tok.Radius.Small, radius)).Background(color)
+					if tok.Mode == theme.AppearanceBlack && level == 0 {
+						swatch.Border(theme.BorderWidthBase, tok.Border.Hairline)
+					}
+				},
+			}).Width(22)
+			b.OnChange(func() {
 				if on {
 					motion.highlight = level + 1
 				} else {
 					motion.highlight = 0
 				}
 			})
-			b.Children(func() {
-				swatch := ui.Box(c).Size(legendSize, legendSize).Radius(min(tok.Radius.Small, radius)).Background(color)
-				if tok.Mode == theme.AppearanceBlack && level == 0 {
-					swatch.Border(theme.BorderWidthBase, tok.Border.Hairline)
-				}
-			})
-			if motion.highlight == level+1 {
-				b.Background(tok.Selection.Surface).Radius(tok.Radius.Small)
-			}
 		}
 		ui.Text(c, i18n.Text(c, "heatmapMore", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Margin(0, 0, 0, theme.SpaceMicro)
 	})

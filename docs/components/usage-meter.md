@@ -82,7 +82,7 @@ The headline uses native numeric ContentTransition; caption changes cross-fade.
 Keyed native width/position transitions settle changed amounts over a spring.
 Hover fades, numeric rolling and caption fades repaint without view rebuilds;
 finite layout transitions settle rather than keeping the UI active. Reduced
-motion uses the native system preference. Pin/focus presentation is local to the
+motion combines `UsageMeterOptions.ReduceMotion` with the native system preference. Pin/focus presentation is local to the
 keyed component/window; removed IDs clear stale pins. Keep explicit colors when
 reordering IDs should also preserve their color assignments.
 

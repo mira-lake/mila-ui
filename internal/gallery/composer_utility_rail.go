@@ -856,10 +856,10 @@ func (d *composerUtilityRailDemo) source() string {
 	return `// Imports: MyGo ui; Mila ui/checklist, ui/composer, ui/taskmonitor, ui/working.
 c.Key("chat-composer")
 composer.Composer(c, &m.Composer, composer.Options{
-    TopTray: func(c *ui.Context) {
+    TopTray: func() {
         bar := m.workingOptions()
         bar.Docked = true
-        bar.Trailing = func(c *ui.Context) {
+        bar.Trailing = func() {
             checklist.TodoPopover(c, &m.Todo, checklist.TodoOptions{Items: m.Todos})
             composer.GoalPopover(c, &m.Goal, composer.GoalOptions{
                 Status:   m.GoalStatus,

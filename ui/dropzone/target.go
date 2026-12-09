@@ -3,6 +3,7 @@ package dropzone
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,7 +18,7 @@ func strokePerimeterDashed(pt *ui.Painter, path *ui.Path, r ui.Rect, rad, dragGl
 		return
 	}
 
-	glow := clamp01(dragGlow)
+	glow := uimath.Clamp[float32](dragGlow, 0, 1)
 	onLen := seg * (1 + glow)
 	offLen := max(0.01, seg*(1-glow))
 	offset := seg * 0.5 * glow

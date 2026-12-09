@@ -6,8 +6,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/draggeom"
+	"github.com/mira-lake/mila-ui/internal/uishared/dragmotion"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -15,27 +18,21 @@ const (
 	workspaceDragThreshold       float32 = 6
 	workspaceDragPreLiftTravel   float32 = 2
 	workspaceDragPreLiftHold             = theme.DurationFast
-	workspaceDragDropGlowHold            = theme.DurationNormal - theme.DurationPress/2 // 150ms
-	workspaceDragTickPad                 = theme.DurationPress / 60                     // 1ms
+	workspaceDragDropGlowHold            = dragmotion.DropGlowHold
+	workspaceDragTickPad                 = dragmotion.TimerTickPad
 	workspaceDragMaxVelocity     float32 = 1800
 	workspaceDragEdgeScrollZone  float32 = 36
 	workspaceDragAutoScrollMin   float32 = 90
 	workspaceDragAutoScrollMax   float32 = 360
-	workspaceDragAutoScrollStep          = theme.DurationPress / 4
+	workspaceDragAutoScrollStep          = 15 * time.Millisecond
 	workspaceDragAutoScrollMinDT         = workspaceDragAutoScrollStep / 4
-	workspaceDragAutoScrollMaxDT         = theme.DurationFast / 3
+	workspaceDragAutoScrollMaxDT         = dragmotion.AutoScrollMaxDelta
 )
 
 var (
-	workspaceNeighborSpring = ui.Animation{
-		Spring: ui.SpringOptions{Duration: (theme.DurationNormal + theme.DurationSlow) / 2, Bounce: .03}, // 220ms
-	}
-	workspaceSettleSpring = ui.Animation{
-		Spring: ui.SpringOptions{Duration: theme.DurationNormal + theme.DurationPress/4, Bounce: .02}, // 195ms
-	}
-	workspaceDeclineSpring = ui.Animation{
-		Spring: ui.SpringOptions{Duration: theme.DurationSlow - theme.DurationPress/6, Bounce: .14}, // 250ms
-	}
+	workspaceNeighborSpring = dragmotion.NeighborSpring()
+	workspaceSettleSpring   = dragmotion.SettleSpring()
+	workspaceDeclineSpring  = dragmotion.DeclineSpring()
 )
 
 type workspaceDragScope struct {
@@ -138,7 +135,9 @@ const (
 )
 
 type workspaceDragCommit struct {
+	seq           uint64
 	phase         workspaceCommitPhase
+	scheduled     bool
 	scope         workspaceDragScope
 	id            workspaceNodeID
 	fromIndex     int
@@ -150,6 +149,8 @@ type workspaceDragCommit struct {
 	visualY       float32
 	velocity      float32
 }
+
+type workspaceDragCommitActionKey uint64
 
 func (p *workspaceDragCommit) validFor(projects []WorkspaceProject, treeDisabled bool, o WorkspaceTreeOptions) bool {
 	if p == nil || treeDisabled || o.DisableReorder || p.showWorktrees != o.ShowWorktrees || !workspaceDragCallbackActive(o, p.scope.kind) {
@@ -189,6 +190,7 @@ type workspaceDragState struct {
 	neighborPoseSeeded bool
 	lastAutoScroll     time.Time
 
+	commitSeq         uint64
 	pendingCommit     *workspaceDragCommit
 	settles           map[workspaceNodeID]workspaceSettlePose
 	returningOffsets  map[workspaceNodeID]float32
@@ -226,7 +228,7 @@ func (d *workspaceDragState) isVisualActive() bool {
 	if d.lifted && !d.canceled {
 		return true
 	}
-	return d.pendingCommit != nil && d.pendingCommit.phase != workspaceCommitDelivered
+	return d.pendingCommit != nil
 }
 
 func (d *workspaceDragState) hasMotion() bool {
@@ -261,7 +263,7 @@ func (d *workspaceDragState) setSettle(id workspaceNodeID, sp workspaceSettlePos
 }
 
 func (d *workspaceDragState) recordReturningOffset(id workspaceNodeID, offset float32) {
-	if !id.valid() || abs32(offset) <= 1 {
+	if !id.valid() || uimath.Abs32(offset) <= 1 {
 		return
 	}
 	if d.returningOffsets == nil {
@@ -311,7 +313,7 @@ func (d *workspaceDragState) startReturnHome(scope workspaceDragScope, id worksp
 	d.returningScope = scope
 	d.returningActive = true
 	d.returningPrimed = true
-	if abs32(residual) > .5 {
+	if uimath.Abs32(residual) > .5 {
 		d.setSettle(id, workspaceSettlePose{
 			residual: residual,
 			velocity: velocity,
@@ -451,7 +453,7 @@ func (f *workspaceDragFrame) isLifted(id workspaceNodeID) bool {
 	if f.state.lifted && !f.state.canceled && f.state.pressID == id {
 		return true
 	}
-	return f.state.pendingCommit != nil && f.state.pendingCommit.phase != workspaceCommitDelivered && f.state.pendingCommit.id == id
+	return f.state.pendingCommit != nil && f.state.pendingCommit.id == id
 }
 
 func (f *workspaceDragFrame) isPreLifted(id workspaceNodeID) bool {
@@ -469,7 +471,7 @@ func (f *workspaceDragFrame) isInsideLiftedCard(candidate workspaceNodeID) bool 
 	if d.lifted && !d.canceled {
 		return d.scope.containsNode(d.pressID, candidate)
 	}
-	if p := d.pendingCommit; p != nil && p.phase != workspaceCommitDelivered {
+	if p := d.pendingCommit; p != nil {
 		return p.scope.containsNode(p.id, candidate)
 	}
 	if d.preLifted && !d.canceled && d.pressID.valid() {
@@ -489,276 +491,6 @@ func workspaceDragCallbackActive(o WorkspaceTreeOptions, kind workspaceDragKind)
 	default:
 		return false
 	}
-}
-
-type workspaceSiblingList struct {
-	kind      workspaceDragKind
-	projects  []WorkspaceProject
-	worktrees []WorkspaceWorktree
-	sessions  []WorkspaceSession
-}
-
-func (l workspaceSiblingList) len() int {
-	switch l.kind {
-	case workspaceDragProject:
-		return len(l.projects)
-	case workspaceDragWorktree:
-		return len(l.worktrees)
-	case workspaceDragSession:
-		return len(l.sessions)
-	default:
-		return 0
-	}
-}
-
-func (l workspaceSiblingList) idAt(i int) string {
-	switch l.kind {
-	case workspaceDragProject:
-		return l.projects[i].ID
-	case workspaceDragWorktree:
-		return l.worktrees[i].ID
-	case workspaceDragSession:
-		return l.sessions[i].ID
-	default:
-		return ""
-	}
-}
-
-func (l workspaceSiblingList) eligibleAt(i int) bool {
-	switch l.kind {
-	case workspaceDragProject:
-		return !l.projects[i].Disabled
-	case workspaceDragWorktree:
-		return !l.worktrees[i].Disabled
-	case workspaceDragSession:
-		return workspaceSessionInteractive(false, &l.sessions[i])
-	default:
-		return false
-	}
-}
-
-// workspaceResolveSiblingList locates the exact unique, enabled, and open
-// container for scope. Ambiguous empty or duplicate container IDs fail cleanly
-// so drags never target an unaddressable host callback.
-func workspaceResolveSiblingList(
-	projects []WorkspaceProject,
-	treeDisabled, showWorktrees bool,
-	scope workspaceDragScope,
-) (workspaceSiblingList, bool) {
-	if treeDisabled {
-		return workspaceSiblingList{}, false
-	}
-	switch scope.kind {
-	case workspaceDragProject:
-		if len(projects) <= 1 {
-			return workspaceSiblingList{}, false
-		}
-		return workspaceSiblingList{kind: workspaceDragProject, projects: projects}, true
-
-	case workspaceDragWorktree:
-		if !showWorktrees || scope.projectID == "" {
-			return workspaceSiblingList{}, false
-		}
-		var proj *WorkspaceProject
-		for pi := range projects {
-			if projects[pi].ID == scope.projectID {
-				if proj != nil {
-					return workspaceSiblingList{}, false // duplicate project ID
-				}
-				proj = &projects[pi]
-			}
-		}
-		if proj == nil || proj.Disabled || !*workspaceProjectOpen(proj) || len(proj.Worktrees) <= 1 {
-			return workspaceSiblingList{}, false
-		}
-		return workspaceSiblingList{kind: workspaceDragWorktree, worktrees: proj.Worktrees}, true
-
-	case workspaceDragSession:
-		if scope.projectID == "" {
-			return workspaceSiblingList{}, false
-		}
-		var proj *WorkspaceProject
-		for pi := range projects {
-			if projects[pi].ID == scope.projectID {
-				if proj != nil {
-					return workspaceSiblingList{}, false // duplicate project ID
-				}
-				proj = &projects[pi]
-			}
-		}
-		if proj == nil || proj.Disabled || !*workspaceProjectOpen(proj) {
-			return workspaceSiblingList{}, false
-		}
-		if !scope.hasWorktree {
-			if len(proj.Worktrees) > 0 || len(proj.Sessions) <= 1 {
-				return workspaceSiblingList{}, false
-			}
-			return workspaceSiblingList{kind: workspaceDragSession, sessions: proj.Sessions}, true
-		}
-		if scope.worktreeID == "" {
-			// A worktree with an empty ID cannot be addressed safely because
-			// OnReorderSession reserves "" for direct project sessions.
-			return workspaceSiblingList{}, false
-		}
-		var wt *WorkspaceWorktree
-		for wi := range proj.Worktrees {
-			if proj.Worktrees[wi].ID == scope.worktreeID {
-				if wt != nil {
-					return workspaceSiblingList{}, false // duplicate worktree ID
-				}
-				wt = &proj.Worktrees[wi]
-			}
-		}
-		if wt == nil || wt.Disabled || len(wt.Sessions) <= 1 {
-			return workspaceSiblingList{}, false
-		}
-		if showWorktrees && !*workspaceWorktreeOpen(wt) {
-			return workspaceSiblingList{}, false
-		}
-		return workspaceSiblingList{kind: workspaceDragSession, sessions: wt.Sessions}, true
-	}
-	return workspaceSiblingList{}, false
-}
-
-// workspaceCaptureSiblingSnapshot fills dst with the current sibling IDs for
-// scope on press-start, reusing dst's backing capacity.
-func workspaceCaptureSiblingSnapshot(
-	dst []string,
-	projects []WorkspaceProject,
-	treeDisabled, showWorktrees bool,
-	scope workspaceDragScope,
-	itemID string,
-) (snapshot []string, curIdx int, eligible bool) {
-	if itemID == "" {
-		return dst[:0], -1, false
-	}
-	list, ok := workspaceResolveSiblingList(projects, treeDisabled, showWorktrees, scope)
-	if !ok {
-		return dst[:0], -1, false
-	}
-	n := list.len()
-	if cap(dst) < n {
-		dst = make([]string, n)
-	} else {
-		dst = dst[:n]
-	}
-	curIdx = -1
-	matches := 0
-	for i := 0; i < n; i++ {
-		id := list.idAt(i)
-		dst[i] = id
-		if id == itemID {
-			matches++
-			curIdx = i
-			eligible = list.eligibleAt(i)
-		}
-	}
-	if matches != 1 {
-		return dst[:0], -1, false
-	}
-	return dst, curIdx, eligible
-}
-
-// workspaceVerifySiblings checks in place (zero allocations) that scope is
-// still open/unambiguous, sibling IDs match expected element-for-element, and
-// itemID remains uniquely present and eligible.
-func workspaceVerifySiblings(
-	projects []WorkspaceProject,
-	treeDisabled, showWorktrees bool,
-	scope workspaceDragScope,
-	itemID string,
-	expected []string,
-) (curIdx int, eligible bool) {
-	if itemID == "" || len(expected) <= 1 {
-		return -1, false
-	}
-	list, ok := workspaceResolveSiblingList(projects, treeDisabled, showWorktrees, scope)
-	if !ok || list.len() != len(expected) {
-		return -1, false
-	}
-	curIdx = -1
-	matches := 0
-	for i := range expected {
-		id := list.idAt(i)
-		if id != expected[i] {
-			return -1, false
-		}
-		if id == itemID {
-			matches++
-			curIdx = i
-			eligible = list.eligibleAt(i)
-		}
-	}
-	if matches != 1 {
-		return -1, false
-	}
-	return curIdx, eligible
-}
-
-type workspacePostCommitOutcome uint8
-
-const (
-	workspacePostCommitMismatch workspacePostCommitOutcome = iota
-	workspacePostCommitDeclined
-	workspacePostCommitAccepted
-)
-
-func workspaceExpectedMovedID(snapshot []string, from, to, idx int) string {
-	if from < to {
-		switch {
-		case idx < from || idx > to:
-			return snapshot[idx]
-		case idx == to:
-			return snapshot[from]
-		default:
-			return snapshot[idx+1]
-		}
-	}
-	switch {
-	case idx < to || idx > from:
-		return snapshot[idx]
-	case idx == to:
-		return snapshot[from]
-	default:
-		return snapshot[idx-1]
-	}
-}
-
-func workspaceMatchPostCommitSiblings(
-	projects []WorkspaceProject,
-	treeDisabled, showWorktrees bool,
-	scope workspaceDragScope,
-	snapshot []string,
-	from, to int,
-) workspacePostCommitOutcome {
-	if len(snapshot) <= 1 || from < 0 || from >= len(snapshot) || to < 0 || to >= len(snapshot) || from == to {
-		return workspacePostCommitMismatch
-	}
-	list, ok := workspaceResolveSiblingList(projects, treeDisabled, showWorktrees, scope)
-	if !ok || list.len() != len(snapshot) {
-		return workspacePostCommitMismatch
-	}
-	sameOriginal := true
-	sameMoved := true
-	for i := range snapshot {
-		id := list.idAt(i)
-		if sameOriginal && id != snapshot[i] {
-			sameOriginal = false
-		}
-		if sameMoved && id != workspaceExpectedMovedID(snapshot, from, to, i) {
-			sameMoved = false
-		}
-		if !sameOriginal && !sameMoved {
-			return workspacePostCommitMismatch
-		}
-	}
-	if sameOriginal {
-		return workspacePostCommitDeclined
-	}
-	if sameMoved {
-		return workspacePostCommitAccepted
-	}
-	return workspacePostCommitMismatch
 }
 
 func workspaceAutoScrollOnDrag(c *ui.Context, scroll *ui.ScrollState, treeRoot ui.Element, d *workspaceDragState) {
@@ -810,7 +542,7 @@ func workspaceAutoScrollOnDrag(c *ui.Context, scroll *ui.ScrollState, treeRoot u
 		dt = min(workspaceDragAutoScrollMaxDT, elapsed)
 	}
 	nextY := max(float32(0), min(maxScroll, scroll.Y+speed*float32(dt.Seconds())))
-	if abs32(nextY-scroll.Y) < 0.05 {
+	if uimath.Abs32(nextY-scroll.Y) < 0.05 {
 		d.lastAutoScroll = time.Time{}
 		return
 	}
@@ -847,6 +579,7 @@ func pollWorkspaceDragRow(row ui.Element) workspaceDragSample {
 
 func reconcileWorkspaceDragCommit(
 	c *ui.Context,
+	treeEl ui.Element,
 	d *workspaceDragState,
 	projects []WorkspaceProject,
 	treeDisabled bool,
@@ -865,7 +598,52 @@ func reconcileWorkspaceDragCommit(
 		if !dragEnabled || !p.validFor(projects, treeDisabled, o) {
 			d.pendingCommit = nil
 			d.clearVisualFeedback()
+			return
 		}
+		if p.phase != workspaceCommitReady {
+			return
+		}
+		// Schedule host callback through MyGo's post-build notice-action flush
+		// inside the tree's child scope so callbacks never execute on the paint
+		// stack and MyGo's immediate second pass reconciles the updated order
+		// without a one-frame snap. In MyGo v0.10.0, runNoticeActions runs
+		// before layout and paint, so this intercepts late chained Disabled(true)
+		// on the delivery frame, whereas late chained Hidden(true) takes effect
+		// during layout and paint.
+		windowHidden := c.WindowHidden()
+		services := c.Services()
+		p.scheduled = true
+		mount.ScheduleAction(c, workspaceDragCommitActionKey(p.seq), func() {
+			if d.pendingCommit != p || p.phase != workspaceCommitReady {
+				return
+			}
+			if !treeEl.Valid() || treeEl.IsDisabled() || windowHidden || !treeEl.InView() ||
+				!p.validFor(projects, treeDisabled, o) {
+				d.pendingCommit = nil
+				d.clearVisualFeedback()
+				services.Invalidate()
+				return
+			}
+			p.phase = workspaceCommitDelivered
+			switch p.scope.kind {
+			case workspaceDragProject:
+				if o.OnReorderProject != nil {
+					o.OnReorderProject(p.id.itemID, p.toIndex)
+				}
+			case workspaceDragWorktree:
+				if o.OnReorderWorktree != nil {
+					o.OnReorderWorktree(p.scope.projectID, p.id.itemID, p.toIndex)
+				}
+			case workspaceDragSession:
+				if o.OnReorderSession != nil {
+					wtID := ""
+					if p.scope.hasWorktree {
+						wtID = p.scope.worktreeID
+					}
+					o.OnReorderSession(p.scope.projectID, wtID, p.id.itemID, p.toIndex)
+				}
+			}
+		})
 		return
 	}
 	d.pendingCommit = nil
@@ -889,7 +667,7 @@ func reconcileWorkspaceDragCommit(
 			d.returningActive = true
 			d.returningPrimed = true
 			d.settlingPrimaryID = p.id
-			if offset := p.visualY - p.slots.slotAt(p.fromIndex).y; abs32(offset) > .5 {
+			if offset := p.visualY - p.slots.slotAt(p.fromIndex).y; uimath.Abs32(offset) > .5 {
 				d.setSettle(p.id, workspaceSettlePose{
 					residual: offset,
 					primary:  true,
@@ -919,7 +697,7 @@ func reconcileWorkspaceDragCommit(
 		d.settlingPrimaryID = p.id
 
 		newPrimaryY := p.slots.landingY(p.fromIndex, p.toIndex)
-		if residual := p.visualY - newPrimaryY; abs32(residual) > .5 {
+		if residual := p.visualY - newPrimaryY; uimath.Abs32(residual) > .5 {
 			d.setSettle(p.id, workspaceSettlePose{
 				residual: residual,
 				velocity: p.velocity,
@@ -937,7 +715,7 @@ func reconcileWorkspaceDragCommit(
 				continue
 			}
 			newY := p.slots.slotAt(oldIdx).y + draggeom.NeighborShift(oldIdx, p.fromIndex, p.toIndex, step)
-			if residual := capY.y - newY; abs32(residual) > .5 {
+			if residual := capY.y - newY; uimath.Abs32(residual) > .5 {
 				d.setSettle(nodeID, workspaceSettlePose{
 					residual:  residual,
 					needBreak: true,
@@ -962,10 +740,12 @@ func observeWorkspaceDragGesture(
 	p := d.pendingCommit
 	// The window overlay observes committed layout even if an ancestor or the
 	// caller hides, clips, or disables the tree after WorkspaceTree returns.
+	// Paint only verifies target visibility and advances the commit gate; the
+	// next build dispatches host callbacks against the confirmed target.
 	ref := handlepool.Local(c, root, "workspace-drag-root")
 	root.Bind(ref)
+	services := c.Services()
 	observer := overlay.Owner(c, workspaceDragObserverKey(root.ID())).AccessHidden(true)
-	ready := p != nil && p.phase == workspaceCommitReady
 	observer.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 		target := c.Resolve(*ref)
 		if !target.Valid() || target.IsDisabled() || c.WindowHidden() || !target.InView() {
@@ -974,46 +754,33 @@ func observeWorkspaceDragGesture(
 			}
 			d.pendingCommit = nil
 			d.clearVisualFeedback()
-			c.Invalidate()
+			services.Invalidate()
 			return
 		}
-		if p == nil || d.pendingCommit != p || p.phase == workspaceCommitDelivered {
+		if p == nil || d.pendingCommit != p {
+			return
+		}
+		if p.phase == workspaceCommitReady && p.scheduled {
+			// A scheduled commit that still reaches paint undelivered was
+			// suppressed after build (for example by late Disabled(true));
+			// retire it so re-enabling later cannot fire a stale reorder.
+			d.pendingCommit = nil
+			d.clearVisualFeedback()
+			services.Invalidate()
+			return
+		}
+		if p.phase != workspaceCommitWaitLayout {
 			return
 		}
 		if !p.validFor(projects, treeDisabled, o) {
 			d.pendingCommit = nil
 			d.clearVisualFeedback()
-			c.Invalidate()
+			services.Invalidate()
 			return
 		}
-		if !ready {
-			// Paint can repeat; deliver only after one committed visible layout.
-			p.phase = workspaceCommitReady
-			c.Invalidate()
-			return
-		}
-		if d.pendingCommit == p {
-			p.phase = workspaceCommitDelivered
-			switch p.scope.kind {
-			case workspaceDragProject:
-				if o.OnReorderProject != nil {
-					o.OnReorderProject(p.id.itemID, p.toIndex)
-				}
-			case workspaceDragWorktree:
-				if o.OnReorderWorktree != nil {
-					o.OnReorderWorktree(p.scope.projectID, p.id.itemID, p.toIndex)
-				}
-			case workspaceDragSession:
-				if o.OnReorderSession != nil {
-					wtID := ""
-					if p.scope.hasWorktree {
-						wtID = p.scope.worktreeID
-					}
-					o.OnReorderSession(p.scope.projectID, wtID, p.id.itemID, p.toIndex)
-				}
-			}
-		}
-		c.Invalidate()
+		// Paint can repeat; arm delivery once committed layout confirms visibility.
+		p.phase = workspaceCommitReady
+		services.Invalidate()
 	})
 }
 
@@ -1110,176 +877,12 @@ func stepWorkspaceDrag(
 				d.finishPress()
 			}
 		} else if activeSample.held && !activeSample.sysCanceled {
-			if d.lifted && (treeRoot.Shortcut(0, ui.KeyEscape) || c.Root().Shortcut(0, ui.KeyEscape)) {
-				if d.slots.len() == len(d.siblingSnapshot) && curIdx < d.slots.len() {
-					d.startReturnHome(d.scope, d.pressID, d.dragVisualY-d.slots.slotAt(curIdx).y, 0, reduced)
-				}
-				d.toIndex = curIdx
-				d.cancelActive()
-			} else {
-				d.rawDX += activeSample.dx
-				d.rawDY += activeSample.dy
-				d.slots = workspaceComputeSlotModel(
-					&d.slotScratch, &d.overrideScratch,
-					projects, o.ShowWorktrees, d.scope, treeRoot, frame.entries, frame.virtual,
-				)
-				if !d.lifted && abs32(d.rawDY) >= workspaceDragThreshold && d.slots.len() == len(d.siblingSnapshot) {
-					_, ptrY, _ := treeRoot.PointerPosition()
-					if d.grabOffsetY <= 0 {
-						activeSlot := d.slots.slotAt(curIdx)
-						visTop := workspaceUnitVisualTop(treeRoot, units[activeEntryIdx], activeSlot.y)
-						grab := (ptrY - d.rawDY) - visTop
-						d.grabOffsetY = max(4, min(grab, activeSlot.h-4))
-					}
-					d.lift()
-				}
-				if d.lifted && d.slots.len() == len(d.siblingSnapshot) {
-					workspaceAutoScrollOnDrag(c, scrollState, treeRoot, d)
-					_, ptrY, _ := treeRoot.PointerPosition()
-					d.updateLanding(curIdx, ptrY)
-				} else if !d.lifted && !d.preLifted {
-					now := c.Now()
-					elapsed := now.Sub(d.pressAt)
-					if elapsed >= workspaceDragPreLiftHold || abs32(d.rawDY) >= workspaceDragPreLiftTravel {
-						d.preLifted = true
-					} else {
-						c.After(workspaceDragPreLiftHold - elapsed)
-					}
-				}
-			}
+			stepWorkspaceDragHeld(c, d, frame, units, treeRoot, scrollState, projects, o, activeEntryIdx, curIdx, activeSample, reduced)
 		} else {
-			priorLifted := d.lifted
-			_, _, insideWin := c.Root().PointerPosition()
-			genuineDrop := priorLifted && !d.canceled && !activeSample.sysCanceled && activeSample.ended && insideWin
-
-			releasedID := d.pressID
-			scope := d.scope
-			from := curIdx
-			to := d.toIndex
-			visY := d.dragVisualY
-			relVY := workspaceClampVelocity(activeSample.endVelY)
-			snapLen := len(d.siblingSnapshot)
-			slots := d.slots
-			if genuineDrop && slots.len() != snapLen {
-				slots = workspaceComputeSlotModel(
-					&d.slotScratch, &d.overrideScratch,
-					projects, o.ShowWorktrees, scope, treeRoot, frame.entries, frame.virtual,
-				)
-			}
-			if genuineDrop && slots.len() == snapLen {
-				_, ptrY, _ := treeRoot.PointerPosition()
-				minY, maxBottom := slots.span()
-				h := slots.slotAt(from).h
-				visY = max(minY-4, min(ptrY-d.grabOffsetY, maxBottom-h+4))
-				to = slots.nearestLanding(from, to, visY)
-			}
-
-			var commitSnap []string
-			var commitSlots workspaceSlotModel
-			var commitVisualYs map[workspaceNodeID]workspaceCapturedVisualY
-			if genuineDrop && slots.len() == snapLen && to != from && to >= 0 && to < snapLen {
-				commitSnap = slices.Clone(d.siblingSnapshot)
-				commitSlots = slots.cloneForCommit()
-				if !reduced {
-					commitVisualYs = workspaceCaptureSiblingVisualYs(treeRoot, frame, rows, units, scope, &slots)
-				}
-			}
-			fromSlotY := float32(0)
-			if slots.len() == snapLen {
-				fromSlotY = slots.slotAt(from).y
-			}
-			d.finishPress()
-
-			if len(commitSnap) > 0 {
-				d.pendingCommit = &workspaceDragCommit{
-					phase:         workspaceCommitWaitLayout,
-					scope:         scope,
-					id:            releasedID,
-					fromIndex:     from,
-					toIndex:       to,
-					snapshot:      commitSnap,
-					showWorktrees: o.ShowWorktrees,
-					slots:         commitSlots,
-					visualYs:      commitVisualYs,
-					visualY:       visY,
-					velocity:      relVY,
-				}
-			} else if genuineDrop && slots.len() == snapLen {
-				d.startReturnHome(scope, releasedID, visY-fromSlotY, relVY, reduced)
-			} else if priorLifted && slots.len() == snapLen {
-				d.startReturnHome(scope, releasedID, visY-fromSlotY, 0, reduced)
-			}
+			stepWorkspaceDragRelease(c, d, frame, rows, units, treeRoot, projects, o, curIdx, activeSample, reduced)
 		}
 	} else if pressedEntryIdx >= 0 || (!frame.collectAll && frame.pressedFound && d.pendingCommit == nil) {
-		var pressedEntry *workspaceDragEntry
-		var pressedVisualBounds ui.Rect
-		if pressedEntryIdx >= 0 {
-			pressedEntry = &frame.entries[pressedEntryIdx]
-			pressedVisualBounds = units[pressedEntryIdx].Bounds()
-		} else {
-			pressedEntry = &frame.pressedEntry
-			pressedVisualBounds = pressedEntry.unitVisualBounds
-			pressedSample = pressedEntry.sample
-		}
-		scope := workspaceDragScope{
-			kind:        pressedEntry.kind,
-			projectID:   pressedEntry.projectID,
-			worktreeID:  pressedEntry.worktreeID,
-			hasWorktree: pressedEntry.hasWorktree,
-		}
-		snap, curIdx, itemEligible := workspaceCaptureSiblingSnapshot(
-			d.siblingSnapshot, projects, treeDisabled, o.ShowWorktrees,
-			scope, pressedEntry.itemID,
-		)
-		if itemEligible && curIdx >= 0 && len(snap) > 1 {
-			d.pressID = pressedEntry.nodeID
-			d.pressAt = c.Now()
-			d.preLifted = false
-			d.scope = scope
-			d.showWorktrees = o.ShowWorktrees
-			d.virtual = frame.virtual
-			d.siblingSnapshot = snap
-			d.fromIndex = curIdx
-			d.toIndex = curIdx
-			d.rawDX = pressedSample.dx
-			d.rawDY = pressedSample.dy
-			d.lifted = false
-			d.canceled = false
-			d.suppressClickID = workspaceNodeID{}
-			d.clearSuppressNext = false
-			slotEntries := frame.entries
-			var singleEntry [1]workspaceDragEntry
-			if !frame.collectAll {
-				singleEntry[0] = *pressedEntry
-				slotEntries = singleEntry[:]
-			}
-			d.slots = workspaceComputeSlotModel(
-				&d.slotScratch, &d.overrideScratch,
-				projects, o.ShowWorktrees, scope, treeRoot, slotEntries, frame.virtual,
-			)
-			if d.slots.len() == len(snap) {
-				_, ptrY, _ := treeRoot.PointerPosition()
-				activeSlot := d.slots.slotAt(curIdx)
-				visTop := workspaceRectVisualTop(treeRoot.Bounds(), pressedVisualBounds, activeSlot.y)
-				grab := (ptrY - pressedSample.dy) - visTop
-				d.grabOffsetY = max(4, min(grab, activeSlot.h-4))
-				if abs32(d.rawDY) >= workspaceDragThreshold {
-					d.lift()
-					d.updateLanding(curIdx, ptrY)
-				} else if abs32(d.rawDY) >= workspaceDragPreLiftTravel {
-					d.preLifted = true
-				} else {
-					c.After(workspaceDragPreLiftHold)
-				}
-			}
-			if !frame.collectAll {
-				// Rebuild once so sibling poses seed immediately before lift.
-				c.Invalidate()
-			}
-		} else {
-			clear(d.siblingSnapshot)
-			d.siblingSnapshot = d.siblingSnapshot[:0]
-		}
+		startWorkspaceDragPress(c, d, frame, units, treeRoot, projects, treeDisabled, o, pressedEntryIdx, pressedSample)
 	}
 
 	nowLifted := d.lifted && !d.canceled
@@ -1306,7 +909,7 @@ func stepWorkspaceDrag(
 		targetIdx = d.toIndex
 		activeSlots = &d.slots
 		activeVisualY = d.dragVisualY
-	} else if p := d.pendingCommit; p != nil && p.phase != workspaceCommitDelivered && p.slots.len() > 1 && p.fromIndex >= 0 && p.fromIndex < p.slots.len() {
+	} else if p := d.pendingCommit; p != nil && p.slots.len() > 1 && p.fromIndex >= 0 && p.fromIndex < p.slots.len() {
 		visualActive = true
 		activeScope = p.scope
 		activeID = p.id
@@ -1320,4 +923,218 @@ func stepWorkspaceDrag(
 		c, frame, rows, units, treeRoot, tok, rtl, reduced,
 		visualActive, activeScope, activeID, activeIdx, targetIdx, activeSlots, activeVisualY,
 	)
+}
+
+func stepWorkspaceDragHeld(
+	c *ui.Context,
+	d *workspaceDragState,
+	frame *workspaceDragFrame,
+	units []ui.Element,
+	treeRoot ui.Element,
+	scrollState *ui.ScrollState,
+	projects []WorkspaceProject,
+	o WorkspaceTreeOptions,
+	activeEntryIdx, curIdx int,
+	activeSample workspaceDragSample,
+	reduced bool,
+) {
+	if d.lifted && (treeRoot.Shortcut(0, ui.KeyEscape) || c.Root().Shortcut(0, ui.KeyEscape)) {
+		if d.slots.len() == len(d.siblingSnapshot) && curIdx < d.slots.len() {
+			d.startReturnHome(d.scope, d.pressID, d.dragVisualY-d.slots.slotAt(curIdx).y, 0, reduced)
+		}
+		d.toIndex = curIdx
+		d.cancelActive()
+		return
+	}
+	d.rawDX += activeSample.dx
+	d.rawDY += activeSample.dy
+	d.slots = workspaceComputeSlotModel(
+		&d.slotScratch, &d.overrideScratch,
+		projects, o.ShowWorktrees, d.scope, treeRoot, frame.entries, frame.virtual,
+	)
+	if !d.lifted && uimath.Abs32(d.rawDY) >= workspaceDragThreshold && d.slots.len() == len(d.siblingSnapshot) {
+		_, ptrY, _ := treeRoot.PointerPosition()
+		if d.grabOffsetY <= 0 {
+			activeSlot := d.slots.slotAt(curIdx)
+			visTop := workspaceUnitVisualTop(treeRoot, units[activeEntryIdx], activeSlot.y)
+			grab := (ptrY - d.rawDY) - visTop
+			d.grabOffsetY = max(4, min(grab, activeSlot.h-4))
+		}
+		d.lift()
+	}
+	if d.lifted && d.slots.len() == len(d.siblingSnapshot) {
+		workspaceAutoScrollOnDrag(c, scrollState, treeRoot, d)
+		_, ptrY, _ := treeRoot.PointerPosition()
+		d.updateLanding(curIdx, ptrY)
+	} else if !d.lifted && !d.preLifted {
+		now := c.Now()
+		elapsed := now.Sub(d.pressAt)
+		if elapsed >= workspaceDragPreLiftHold || uimath.Abs32(d.rawDY) >= workspaceDragPreLiftTravel {
+			d.preLifted = true
+		} else {
+			c.After(workspaceDragPreLiftHold - elapsed)
+		}
+	}
+}
+
+func stepWorkspaceDragRelease(
+	c *ui.Context,
+	d *workspaceDragState,
+	frame *workspaceDragFrame,
+	rows, units []ui.Element,
+	treeRoot ui.Element,
+	projects []WorkspaceProject,
+	o WorkspaceTreeOptions,
+	curIdx int,
+	activeSample workspaceDragSample,
+	reduced bool,
+) {
+	priorLifted := d.lifted
+	_, _, insideWin := c.Root().PointerPosition()
+	genuineDrop := priorLifted && !d.canceled && !activeSample.sysCanceled && activeSample.ended && insideWin
+
+	releasedID := d.pressID
+	scope := d.scope
+	from := curIdx
+	to := d.toIndex
+	visY := d.dragVisualY
+	// Normalize non-finite release velocity before seeding settle springs:
+	// NaN settles from zero velocity, and ±Inf clamps to ±workspaceDragMaxVelocity.
+	relVY := draggeom.ClampVelocity(activeSample.endVelY, workspaceDragMaxVelocity)
+	snapLen := len(d.siblingSnapshot)
+	slots := d.slots
+	if genuineDrop && slots.len() != snapLen {
+		slots = workspaceComputeSlotModel(
+			&d.slotScratch, &d.overrideScratch,
+			projects, o.ShowWorktrees, scope, treeRoot, frame.entries, frame.virtual,
+		)
+	}
+	if genuineDrop && slots.len() == snapLen {
+		_, ptrY, _ := treeRoot.PointerPosition()
+		minY, maxBottom := slots.span()
+		h := slots.slotAt(from).h
+		visY = max(minY-4, min(ptrY-d.grabOffsetY, maxBottom-h+4))
+		to = slots.nearestLanding(from, to, visY)
+	}
+
+	var commitSnap []string
+	var commitSlots workspaceSlotModel
+	var commitVisualYs map[workspaceNodeID]workspaceCapturedVisualY
+	if genuineDrop && slots.len() == snapLen && to != from && to >= 0 && to < snapLen {
+		commitSnap = slices.Clone(d.siblingSnapshot)
+		commitSlots = slots.cloneForCommit()
+		if !reduced {
+			commitVisualYs = workspaceCaptureSiblingVisualYs(treeRoot, frame, rows, units, scope, &slots)
+		}
+	}
+	fromSlotY := float32(0)
+	if slots.len() == snapLen {
+		fromSlotY = slots.slotAt(from).y
+	}
+	d.finishPress()
+
+	if len(commitSnap) > 0 {
+		d.commitSeq++
+		d.pendingCommit = &workspaceDragCommit{
+			seq:           d.commitSeq,
+			phase:         workspaceCommitWaitLayout,
+			scope:         scope,
+			id:            releasedID,
+			fromIndex:     from,
+			toIndex:       to,
+			snapshot:      commitSnap,
+			showWorktrees: o.ShowWorktrees,
+			slots:         commitSlots,
+			visualYs:      commitVisualYs,
+			visualY:       visY,
+			velocity:      relVY,
+		}
+	} else if genuineDrop && slots.len() == snapLen {
+		d.startReturnHome(scope, releasedID, visY-fromSlotY, relVY, reduced)
+	} else if priorLifted && slots.len() == snapLen {
+		d.startReturnHome(scope, releasedID, visY-fromSlotY, 0, reduced)
+	}
+}
+
+func startWorkspaceDragPress(
+	c *ui.Context,
+	d *workspaceDragState,
+	frame *workspaceDragFrame,
+	units []ui.Element,
+	treeRoot ui.Element,
+	projects []WorkspaceProject,
+	treeDisabled bool,
+	o WorkspaceTreeOptions,
+	pressedEntryIdx int,
+	pressedSample workspaceDragSample,
+) {
+	var pressedEntry *workspaceDragEntry
+	var pressedVisualBounds ui.Rect
+	if pressedEntryIdx >= 0 {
+		pressedEntry = &frame.entries[pressedEntryIdx]
+		pressedVisualBounds = units[pressedEntryIdx].Bounds()
+	} else {
+		pressedEntry = &frame.pressedEntry
+		pressedVisualBounds = pressedEntry.unitVisualBounds
+		pressedSample = pressedEntry.sample
+	}
+	scope := workspaceDragScope{
+		kind:        pressedEntry.kind,
+		projectID:   pressedEntry.projectID,
+		worktreeID:  pressedEntry.worktreeID,
+		hasWorktree: pressedEntry.hasWorktree,
+	}
+	snap, curIdx, itemEligible := workspaceCaptureSiblingSnapshot(
+		d.siblingSnapshot, projects, treeDisabled, o.ShowWorktrees,
+		scope, pressedEntry.itemID,
+	)
+	if !itemEligible || curIdx < 0 || len(snap) <= 1 {
+		clear(d.siblingSnapshot)
+		d.siblingSnapshot = d.siblingSnapshot[:0]
+		return
+	}
+	d.pressID = pressedEntry.nodeID
+	d.pressAt = c.Now()
+	d.preLifted = false
+	d.scope = scope
+	d.showWorktrees = o.ShowWorktrees
+	d.virtual = frame.virtual
+	d.siblingSnapshot = snap
+	d.fromIndex = curIdx
+	d.toIndex = curIdx
+	d.rawDX = pressedSample.dx
+	d.rawDY = pressedSample.dy
+	d.lifted = false
+	d.canceled = false
+	d.suppressClickID = workspaceNodeID{}
+	d.clearSuppressNext = false
+	slotEntries := frame.entries
+	var singleEntry [1]workspaceDragEntry
+	if !frame.collectAll {
+		singleEntry[0] = *pressedEntry
+		slotEntries = singleEntry[:]
+	}
+	d.slots = workspaceComputeSlotModel(
+		&d.slotScratch, &d.overrideScratch,
+		projects, o.ShowWorktrees, scope, treeRoot, slotEntries, frame.virtual,
+	)
+	if d.slots.len() == len(snap) {
+		_, ptrY, _ := treeRoot.PointerPosition()
+		activeSlot := d.slots.slotAt(curIdx)
+		visTop := workspaceRectVisualTop(treeRoot.Bounds(), pressedVisualBounds, activeSlot.y)
+		grab := (ptrY - pressedSample.dy) - visTop
+		d.grabOffsetY = max(4, min(grab, activeSlot.h-4))
+		if uimath.Abs32(d.rawDY) >= workspaceDragThreshold {
+			d.lift()
+			d.updateLanding(curIdx, ptrY)
+		} else if uimath.Abs32(d.rawDY) >= workspaceDragPreLiftTravel {
+			d.preLifted = true
+		} else {
+			c.After(workspaceDragPreLiftHold)
+		}
+	}
+	if !frame.collectAll {
+		// Rebuild once so sibling poses seed immediately before lift.
+		c.Invalidate()
+	}
 }

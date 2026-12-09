@@ -1,8 +1,8 @@
 package composer
 
 import (
-	"hash/fnv"
 	"math"
+	"sort"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -13,19 +13,35 @@ import (
 )
 
 const (
-	inlinePillLineHeight  float32 = 1.5
-	inlinePillUnpaddedPad float32 = 1.0
-	inlinePillBorderWidth float32 = 1
-	inlinePillTooltipGap  float32 = 4
-	inlinePillOverscan            = 2 // paragraphs above and below the viewport
+	inlinePillLineHeight   float32 = 1.5
+	inlinePillUnpaddedPad  float32 = 1.0
+	inlinePillBorderWidth  float32 = 1
+	inlinePillTooltipGap   float32 = 4
+	inlinePillOverscan             = 2 // paragraphs/lines above and below the viewport
+	maxRetainedShapedParas         = 2 // active multi-line paragraphs retained across scroll bands
 )
 
-type inlinePillCacheKey struct {
-	text        string
-	spansDigest uint64
-	widthQ      int
-	font        ui.Font
-	direction   ui.Direction
+type inlinePillLayoutKey struct {
+	projRevision uint64
+	width        float32
+	font         ui.Font
+	direction    ui.Direction
+}
+
+type cachedParaBand struct {
+	paraIndex int
+	localMinY float32
+	localMaxY float32
+}
+
+type shapedPillParagraph struct {
+	paraIndex    int
+	firstSpan    int
+	endSpan      int
+	layout       *ui.TextLayout
+	lines        []ui.TextLine
+	spanU16Start []int
+	spanU16End   []int
 }
 
 type inlinePillRect struct {
@@ -40,10 +56,15 @@ type renderedInlinePill struct {
 }
 
 type inlinePillState struct {
-	key                     inlinePillCacheKey
+	layoutKey               inlinePillLayoutKey
 	cachedFirst, cachedLast int
+	cachedBands             []cachedParaBand
+	shapedParas             []shapedPillParagraph
 	rects                   []inlinePillRect
 	rendered                []renderedInlinePill
+	renderedLayout          inlinePillLayoutKey
+	renderedScrollY         float32
+	renderedViewH           float32
 	hoveredRef              int
 	hoveredRect             ui.Rect
 	hoverValid              bool
@@ -63,10 +84,15 @@ func (s *inlinePillState) clearHover() bool {
 }
 
 func (s *inlinePillState) reset() {
-	s.key = inlinePillCacheKey{}
+	s.layoutKey = inlinePillLayoutKey{}
 	s.cachedFirst, s.cachedLast = 0, -1
+	s.cachedBands = nil
+	s.shapedParas = nil
 	s.rects = nil
 	s.rendered = nil
+	s.renderedLayout = inlinePillLayoutKey{}
+	s.renderedScrollY = 0
+	s.renderedViewH = 0
 	s.clearHover()
 	s.suppressUntilMove = false
 }
@@ -119,77 +145,110 @@ func (s *inlinePillState) updateHover(x, y float32) bool {
 	return changed
 }
 
-func inlinePillSpansDigest(spans []composercore.ProjectedSpan) uint64 {
-	h := fnv.New64a()
-	var buf [8]byte
-	put := func(v int) {
-		u := uint64(v)
-		buf[0] = byte(u)
-		buf[1] = byte(u >> 8)
-		buf[2] = byte(u >> 16)
-		buf[3] = byte(u >> 24)
-		buf[4] = byte(u >> 32)
-		buf[5] = byte(u >> 40)
-		buf[6] = byte(u >> 48)
-		buf[7] = byte(u >> 56)
-		_, _ = h.Write(buf[:])
+func (s *inlinePillState) cachedBandsCover(visFirst, visLast int, visMinY, visMaxY float32, lines *ui.TextLines) bool {
+	if visFirst < s.cachedFirst || visLast > s.cachedLast || len(s.cachedBands) == 0 {
+		return false
 	}
-	for _, sp := range spans {
-		put(sp.PillDisplayByteStart)
-		put(sp.PillDisplayByteEnd)
-		put(sp.TokenDisplayByteStart)
-		put(sp.TokenDisplayByteEnd)
-		if sp.Padded {
-			put(1)
-		} else {
-			put(0)
+	for p := visFirst; p <= visLast; p++ {
+		idx := p - s.cachedFirst
+		if idx < 0 || idx >= len(s.cachedBands) || s.cachedBands[idx].paraIndex != p {
+			return false
 		}
-		_, _ = h.Write([]byte(sp.Kind))
-		_, _ = h.Write([]byte{0})
+		paraTop := lines.Top(p)
+		reqMinY := visMinY - paraTop
+		reqMaxY := visMaxY - paraTop
+		band := s.cachedBands[idx]
+		if reqMinY < band.localMinY || reqMaxY > band.localMaxY {
+			return false
+		}
 	}
-	return h.Sum64()
+	return true
+}
+
+func (s *inlinePillState) findShapedParagraph(paraIdx int) *shapedPillParagraph {
+	for i := range s.shapedParas {
+		if s.shapedParas[i].paraIndex == paraIdx {
+			return &s.shapedParas[i]
+		}
+	}
+	return nil
+}
+
+func (s *inlinePillState) retainShapedParagraph(sp shapedPillParagraph) {
+	for i := range s.shapedParas {
+		if s.shapedParas[i].paraIndex == sp.paraIndex {
+			s.shapedParas[i] = sp
+			return
+		}
+	}
+	if len(s.shapedParas) >= maxRetainedShapedParas {
+		copy(s.shapedParas, s.shapedParas[1:])
+		s.shapedParas[len(s.shapedParas)-1] = sp
+		return
+	}
+	s.shapedParas = append(s.shapedParas, sp)
+}
+
+func (s *inlinePillState) pruneShapedParagraphs(first, last int) {
+	n := 0
+	for i := range s.shapedParas {
+		if s.shapedParas[i].paraIndex >= first && s.shapedParas[i].paraIndex <= last {
+			s.shapedParas[n] = s.shapedParas[i]
+			n++
+		}
+	}
+	clear(s.shapedParas[n:])
+	s.shapedParas = s.shapedParas[:n]
 }
 
 func (s *inlinePillState) ensureLayout(
 	visFirst, visLast int,
+	visMinY, visMaxY float32,
+	layoutKey inlinePillLayoutKey,
 	text string,
 	spans []composercore.ProjectedSpan,
-	cw float32,
-	font ui.Font,
-	dir ui.Direction,
+	lines *ui.TextLines,
 ) []inlinePillRect {
-	if text == "" || len(spans) == 0 || cw <= 0 {
-		s.key = inlinePillCacheKey{}
+	if text == "" || len(spans) == 0 || layoutKey.width <= 0 {
+		s.layoutKey = inlinePillLayoutKey{}
 		s.cachedFirst, s.cachedLast = 0, -1
+		s.cachedBands = s.cachedBands[:0]
+		s.shapedParas = nil
 		s.rects = s.rects[:0]
 		return nil
 	}
-	key := inlinePillCacheKey{
-		text:        text,
-		spansDigest: inlinePillSpansDigest(spans),
-		widthQ:      int(math.Round(float64(cw) * 2)),
-		font:        font,
-		direction:   dir,
-	}
-	if s.key == key && visFirst >= s.cachedFirst && visLast <= s.cachedLast {
+	if s.layoutKey == layoutKey && s.cachedBandsCover(visFirst, visLast, visMinY, visMaxY, lines) {
 		return s.rects
 	}
-	s.key = key
-	s.cachedFirst = max(0, visFirst-inlinePillOverscan)
-	s.cachedLast = visLast + inlinePillOverscan
-	s.rects = computeInlinePillRects(s.rects[:0], s.cachedFirst, s.cachedLast, text, spans, cw, font, dir)
+	if s.layoutKey != layoutKey {
+		s.layoutKey = layoutKey
+		s.shapedParas = nil
+	}
+	first := max(0, visFirst-inlinePillOverscan)
+	last := visLast + inlinePillOverscan
+	s.pruneShapedParagraphs(first, last)
+	s.cachedFirst = first
+	s.cachedLast = last
+	s.cachedBands = s.cachedBands[:0]
+	s.rects = s.computeInlinePillRects(s.rects[:0], first, last, visMinY, visMaxY, text, spans, layoutKey.width, layoutKey.font, layoutKey.direction, lines)
 	return s.rects
 }
 
-func computeInlinePillRects(
+func (s *inlinePillState) computeInlinePillRects(
 	dst []inlinePillRect,
 	first, last int,
+	visMinY, visMaxY float32,
 	text string,
 	spans []composercore.ProjectedSpan,
 	cw float32,
 	font ui.Font,
 	dir ui.Direction,
+	lines *ui.TextLines,
 ) []inlinePillRect {
+	lineH := max(float32(1), font.Size*inlinePillLineHeight)
+	overscanY := float32(inlinePillOverscan) * lineH
+	blockH := overscanY
+
 	paraIdx := 0
 	paraByteStart := 0
 	spanCursor := 0
@@ -209,9 +268,48 @@ func computeInlinePillRects(
 			spanCursor++
 		}
 
-		if paraIdx >= first && firstSpan < spanCursor && paraByteEnd > paraByteStart {
-			paraText := text[paraByteStart:paraByteEnd]
-			dst = shapeParagraphPills(dst, paraIdx, paraText, paraByteStart, spans, firstSpan, spanCursor, cw, font, dir)
+		if paraIdx >= first {
+			paraTop := lines.Top(paraIdx)
+			reqMinY := visMinY - paraTop
+			reqMaxY := visMaxY - paraTop
+			minBlock := int(math.Floor(float64((reqMinY - overscanY) / blockH)))
+			maxBlock := max(minBlock+1, int(math.Ceil(float64((reqMaxY+overscanY)/blockH))))
+			bandMinY := float32(minBlock) * blockH
+			bandMaxY := float32(maxBlock) * blockH
+
+			coveredFromTop, coveredToBottom := true, true
+			if firstSpan < spanCursor && paraByteEnd > paraByteStart {
+				sp := s.findShapedParagraph(paraIdx)
+				if sp == nil || sp.firstSpan != firstSpan || sp.endSpan != spanCursor {
+					built, ok := buildShapedPillParagraph(paraIdx, text[paraByteStart:paraByteEnd], paraByteStart, spans, firstSpan, spanCursor, cw, font, dir)
+					if ok {
+						if len(built.lines) > 1 {
+							s.retainShapedParagraph(built)
+							sp = s.findShapedParagraph(paraIdx)
+						} else {
+							sp = &built
+						}
+					} else {
+						sp = nil
+					}
+				}
+				if sp != nil {
+					dst, coveredFromTop, coveredToBottom = extractParagraphPillRects(dst, sp, spans, cw, font, bandMinY, bandMaxY)
+				}
+			}
+			storedMinY := bandMinY
+			if coveredFromTop {
+				storedMinY = -math.MaxFloat32
+			}
+			storedMaxY := bandMaxY
+			if coveredToBottom {
+				storedMaxY = math.MaxFloat32
+			}
+			s.cachedBands = append(s.cachedBands, cachedParaBand{
+				paraIndex: paraIdx,
+				localMinY: storedMinY,
+				localMaxY: storedMaxY,
+			})
 		}
 
 		if relNL < 0 {
@@ -223,8 +321,7 @@ func computeInlinePillRects(
 	return dst
 }
 
-func shapeParagraphPills(
-	dst []inlinePillRect,
+func buildShapedPillParagraph(
 	paraIdx int,
 	paraText string,
 	paraByteStart int,
@@ -233,7 +330,7 @@ func shapeParagraphPills(
 	cw float32,
 	font ui.Font,
 	dir ui.Direction,
-) []inlinePillRect {
+) (shapedPillParagraph, bool) {
 	richSpans := make([]ui.Span, 0, (endSpan-firstSpan)*2+1)
 	cursor := 0
 	for si := firstSpan; si < endSpan; si++ {
@@ -260,14 +357,18 @@ func shapeParagraphPills(
 		richSpans = append(richSpans, ui.Span{Text: paraText[cursor:]})
 	}
 	if len(richSpans) == 0 {
-		return dst
+		return shapedPillParagraph{}, false
 	}
 
 	layout := ui.ShapeRichTextWith(richSpans, font, ui.TextShape{
 		Width:     cw,
 		Direction: dir,
 	})
+	shapedLines := layout.Lines()
 
+	nSpans := endSpan - firstSpan
+	uStarts := make([]int, nSpans)
+	uEnds := make([]int, nSpans)
 	u16Byte := 0
 	u16Pos := 0
 	advanceUTF16 := func(targetByte int) int {
@@ -278,20 +379,76 @@ func shapeParagraphPills(
 		}
 		return u16Pos
 	}
-
-	for si := firstSpan; si < endSpan; si++ {
-		sp := allSpans[si]
+	for i := range nSpans {
+		sp := allSpans[firstSpan+i]
 		localStart := max(0, sp.PillDisplayByteStart-paraByteStart)
 		localEnd := min(len(paraText), sp.PillDisplayByteEnd-paraByteStart)
 		if localStart >= localEnd {
+			uStarts[i], uEnds[i] = u16Pos, u16Pos
 			continue
 		}
-		uStart := advanceUTF16(localStart)
-		uEnd := advanceUTF16(localEnd)
-		if uEnd <= uStart {
+		uStarts[i] = advanceUTF16(localStart)
+		uEnds[i] = advanceUTF16(localEnd)
+	}
+	return shapedPillParagraph{
+		paraIndex:    paraIdx,
+		firstSpan:    firstSpan,
+		endSpan:      endSpan,
+		layout:       layout,
+		lines:        shapedLines,
+		spanU16Start: uStarts,
+		spanU16End:   uEnds,
+	}, true
+}
+
+func extractParagraphPillRects(
+	dst []inlinePillRect,
+	sp *shapedPillParagraph,
+	allSpans []composercore.ProjectedSpan,
+	cw float32,
+	font ui.Font,
+	localMinY, localMaxY float32,
+) ([]inlinePillRect, bool, bool) {
+	lines := sp.lines
+	if len(lines) == 0 {
+		return dst, true, true
+	}
+	firstLine := sort.Search(len(lines), func(i int) bool {
+		return lines[i].Rect.Y+lines[i].Rect.H >= localMinY
+	})
+	if firstLine >= len(lines) || lines[firstLine].Rect.Y > localMaxY {
+		return dst, firstLine == 0 && localMinY <= 0, firstLine >= len(lines)
+	}
+	visU16Start := lines[firstLine].Start
+	visU16End := lines[firstLine].End
+	lastLine := firstLine
+	for i := firstLine + 1; i < len(lines); i++ {
+		if lines[i].Rect.Y > localMaxY {
+			break
+		}
+		lastLine = i
+		visU16Start = min(visU16Start, lines[i].Start)
+		visU16End = max(visU16End, lines[i].End)
+	}
+	coveredFromTop := firstLine == 0
+	coveredToBottom := lastLine == len(lines)-1
+
+	nSpans := sp.endSpan - sp.firstSpan
+	startIdx := sort.Search(nSpans, func(i int) bool {
+		return sp.spanU16End[i] > visU16Start
+	})
+	for i := startIdx; i < nSpans; i++ {
+		uStart := sp.spanU16Start[i]
+		if uStart >= visU16End {
+			break
+		}
+		uEnd := sp.spanU16End[i]
+		if uEnd <= uStart || uEnd <= visU16Start {
 			continue
 		}
-		selRects := layout.SelectionRects(ui.TextInputRange{Start: uStart, End: uEnd})
+		si := sp.firstSpan + i
+		span := allSpans[si]
+		selRects := sp.layout.SelectionRects(ui.TextInputRange{Start: uStart, End: uEnd})
 		if len(selRects) == 0 {
 			continue
 		}
@@ -301,7 +458,7 @@ func shapeParagraphPills(
 		// without bleeding into adjacent gaps. Unpadded live-typing spans keep a
 		// tight 1-DIP outline.
 		padX := float32(0)
-		if !sp.Padded {
+		if !span.Padded {
 			padX = inlinePillUnpaddedPad
 		}
 
@@ -314,7 +471,7 @@ func shapeParagraphPills(
 			pillH := min(max(sr.H-3, font.Size*1.32), sr.H)
 			pillY := sr.Y + (sr.H-pillH)/2
 			dst = append(dst, inlinePillRect{
-				paraIndex: paraIdx,
+				paraIndex: sp.paraIndex,
 				spanIndex: si,
 				rect: ui.Rect{
 					X: x0,
@@ -325,7 +482,7 @@ func shapeParagraphPills(
 			})
 		}
 	}
-	return dst
+	return dst, coveredFromTop, coveredToBottom
 }
 
 func inlinePillColors(tone theme.Tone, dangerFill, dangerBorder, disabledFill, disabledBorder ui.Color, black, armed, hovered, disabled bool) (fill, border ui.Color) {
@@ -396,15 +553,8 @@ func attachInlinePills(
 ) {
 	spans := proj.Spans
 	if len(spans) == 0 {
-		state.inlinePills.reset()
+		state.ed.inlinePills.reset()
 		return
-	}
-
-	if len(state.refs) > 0 && !o.Disabled && !composing && !completionOpen {
-		px, py, over := editor.PointerPosition()
-		state.inlinePills.syncPointer(px, py, over, editor.Pressed())
-	} else {
-		state.inlinePills.clearHover()
 	}
 
 	textSnapshot := proj.Display
@@ -415,10 +565,30 @@ func attachInlinePills(
 		Lang:       c.Locale(),
 	}
 	dir := c.Direction()
+	projRev := state.ed.pillProjRevision
+	edBounds := editor.Bounds()
+	cwNow := edBounds.W - trailClearance
+	renderedFresh := state.ed.inlinePills.renderedLayout.projRevision == projRev &&
+		state.ed.inlinePills.renderedLayout.font == font &&
+		state.ed.inlinePills.renderedLayout.direction == dir &&
+		state.ed.inlinePills.renderedScrollY == state.ed.editorScroll.Y &&
+		(edBounds.W <= 0 || state.ed.inlinePills.renderedLayout.width == cwNow) &&
+		(edBounds.H <= 0 || state.ed.inlinePills.renderedViewH == edBounds.H)
+	if !renderedFresh {
+		state.ed.inlinePills.rendered = state.ed.inlinePills.rendered[:0]
+		state.ed.inlinePills.clearHover()
+	}
+	if renderedFresh && len(state.ed.refs) > 0 && !o.Disabled && !composing && !completionOpen {
+		px, py, over := editor.PointerPosition()
+		state.ed.inlinePills.syncPointer(px, py, over, editor.Pressed())
+	} else {
+		state.ed.inlinePills.clearHover()
+	}
+
 	disabled := o.Disabled
 	hoveredRef := -1
-	if state.inlinePills.hoverValid {
-		hoveredRef = state.inlinePills.hoveredRef
+	if state.ed.inlinePills.hoverValid {
+		hoveredRef = state.ed.inlinePills.hoveredRef
 	}
 	composePara := -1
 	if composing {
@@ -431,17 +601,27 @@ func attachInlinePills(
 	editor.Draw(func(p *ui.Painter, r ui.Rect) {
 		cw := r.W - trailClearance
 		if cw <= 0 || r.H <= 0 {
-			state.inlinePills.rendered = state.inlinePills.rendered[:0]
+			state.ed.inlinePills.rendered = state.ed.inlinePills.rendered[:0]
+			state.ed.inlinePills.renderedLayout = inlinePillLayoutKey{}
+			state.ed.inlinePills.renderedViewH = 0
 			return
 		}
 		originX := float32(0)
 		if dir == ui.RightToLeft {
 			originX = trailClearance
 		}
-		scrollY := state.editorScroll.Y
-		first, last := state.editorLines.At(scrollY), state.editorLines.At(scrollY+r.H)
-		cached := state.inlinePills.ensureLayout(first, last, textSnapshot, spans, cw, font, dir)
-		rendered := state.inlinePills.rendered[:0]
+		scrollY := state.ed.editorScroll.Y
+		visMinY := max(float32(0), scrollY)
+		visMaxY := max(visMinY, scrollY+r.H)
+		first, last := state.ed.editorLines.At(visMinY), state.ed.editorLines.At(visMaxY)
+		layoutKey := inlinePillLayoutKey{
+			projRevision: projRev,
+			width:        cw,
+			font:         font,
+			direction:    dir,
+		}
+		cached := state.ed.inlinePills.ensureLayout(first, last, visMinY, visMaxY, layoutKey, textSnapshot, spans, &state.ed.editorLines)
+		rendered := state.ed.inlinePills.rendered[:0]
 
 		p.Clip(r, 0, func() {
 			for _, item := range cached {
@@ -452,7 +632,7 @@ func attachInlinePills(
 				if composePara >= 0 && item.paraIndex == composePara && sp.PillDisplayRuneEnd > caretDisplayRune {
 					continue
 				}
-				paraTop := state.editorLines.Top(item.paraIndex)
+				paraTop := state.ed.editorLines.Top(item.paraIndex)
 				local := ui.Rect{
 					X: originX + item.rect.X,
 					Y: paraTop - scrollY + item.rect.Y,
@@ -484,7 +664,10 @@ func attachInlinePills(
 				}
 			}
 		})
-		state.inlinePills.rendered = rendered
+		state.ed.inlinePills.rendered = rendered
+		state.ed.inlinePills.renderedLayout = layoutKey
+		state.ed.inlinePills.renderedScrollY = scrollY
+		state.ed.inlinePills.renderedViewH = r.H
 	})
 
 	renderInlineRefHoverTooltip(c, editor, editorWrap, state, o, tok, composing, completionOpen)
@@ -511,15 +694,15 @@ func renderInlineRefHoverTooltip(
 	composing bool,
 	completionOpen bool,
 ) {
-	if !state.inlinePills.hoverValid || composing || completionOpen || o.Disabled || state.draftBox.previewVisible {
+	if !state.ed.inlinePills.hoverValid || composing || completionOpen || o.Disabled || state.tray.draftBox.previewVisible {
 		return
 	}
-	idx := state.inlinePills.hoveredRef
-	if idx < 0 || idx >= len(state.refs) {
-		state.inlinePills.clearHover()
+	idx := state.ed.inlinePills.hoveredRef
+	if idx < 0 || idx >= len(state.ed.refs) {
+		state.ed.inlinePills.clearHover()
 		return
 	}
-	tip := inlinePillTooltipText(state.refs[idx])
+	tip := inlinePillTooltipText(state.ed.refs[idx])
 	if tip == "" {
 		return
 	}
@@ -531,7 +714,7 @@ func renderInlineRefHoverTooltip(
 	if edBounds.W <= 0 {
 		offX, offY = 0, 3
 	}
-	anchor := state.inlinePills.hoveredRect
+	anchor := state.ed.inlinePills.hoveredRect
 	maxTipW := float32(340)
 	if wrapBounds.W > 0 {
 		maxTipW = min(maxTipW, max(float32(120), wrapBounds.W-12))

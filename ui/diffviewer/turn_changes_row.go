@@ -1,16 +1,14 @@
 package diffviewer
 
 import (
-	"fmt"
-	"hash/fnv"
 	"math"
 	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -38,24 +36,6 @@ type turnChangesRowLocal struct {
 	dirBudget       float32
 	displayDir      string
 	dirCut          bool
-}
-
-func turnChangesSafeRowKey(raw string) string {
-	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
-	if clean {
-		for i := range len(raw) {
-			if raw[i] < 0x20 || raw[i] == 0x7f {
-				clean = false
-				break
-			}
-		}
-	}
-	if clean {
-		return "tc-row-k-" + raw
-	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(raw))
-	return fmt.Sprintf("tc-row-h-%016x", h.Sum64())
 }
 
 func changeKindBadgeInfo(c *ui.Context, f FileChange, tok theme.Tokens, tint theme.Tint) (glyph, tip string, ink ui.Color, show bool) {
@@ -224,7 +204,7 @@ func renderTurnChangesRow(
 	reduced bool,
 	disabled bool,
 ) bool {
-	c.Key(turnChangesSafeRowKey(rowKey))
+	c.Key(keyutil.SafeKey("tc-row-", rowKey))
 	rowRoot := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
 	if index > 0 {
 		rowRoot.BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline)

@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -111,11 +112,17 @@ func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {
 			if hasCount {
 				accessible = fmt.Sprintf("%s %d", entry.status.Label, count)
 			}
-			pill := ui.ToggleBase(c, &pinned).
-				MinHeight(theme.ControlHeightCompact).Padding(theme.SpaceMicro, theme.SpaceTight).
-				Gap(theme.SpaceInline).AlignItems(ui.Center).
-				Radius(tok.Radius.Control).Label(accessible).Disabled(disabled).Cursor(ui.CursorPointer)
-			tok.ConfigureFocusRing(pill, false)
+			pill := button.ToggleButton(c, &pinned, accessible, button.Options{
+				Style: button.Style{
+					Variant:      button.Quiet,
+					Size:         button.Compact,
+					Disabled:     disabled,
+					ReduceMotion: o.ReduceMotion,
+				},
+				Content: func() {},
+			}).Padding(theme.SpaceMicro, theme.SpaceTight).
+				Gap(theme.SpaceInline).
+				Radius(tok.Radius.Control)
 			pill.OnClick(func() {
 				if disabled {
 					return

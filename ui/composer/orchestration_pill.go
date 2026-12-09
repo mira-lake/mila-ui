@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,8 +23,6 @@ const (
 	orchMicroBtnSize    float32 = 18
 	orchMicroBtnGap     float32 = 2
 )
-
-var orchCheckoutIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10l-5 5 5 5M4 15h10.5a5.5 5.5 0 0 0 0-11H11"/></svg>`))
 
 func formatBatchFraction(bp composercore.BatchProgress) string {
 	return fmt.Sprintf("%d/%d", bp.Completed, bp.Total)
@@ -49,7 +48,7 @@ type orchBlockAccess struct {
 
 func orchAccess(state *State, b composercore.TurnBlock) orchBlockAccess {
 	return orchBlockAccess{
-		checkedOut:  state.orchestration.IsCheckedOut(b.ID),
+		checkedOut:  state.orch.orchestration.IsCheckedOut(b.ID),
 		silentBatch: b.Kind == composercore.TurnBlockBatch && (b.Batch == nil || b.Batch.Status == composercore.BatchSilent),
 		callback:    b.Kind == composercore.TurnBlockMessage && b.Source == composercore.TurnSourceAgentCallback,
 	}
@@ -73,7 +72,7 @@ func renderOrchBlockPill(
 	settle float32,
 	replacement bool,
 ) (ui.Element, orchActionHint) {
-	d := &state.orchDrag
+	d := &state.orch.orchDrag
 	isBarrier := blk.Kind == composercore.TurnBlockBarrier
 	isBatch := blk.Kind == composercore.TurnBlockBatch
 	access := orchAccess(state, blk)
@@ -104,7 +103,7 @@ func renderOrchBlockPill(
 		AlignItems(ui.Center).Shrink(0).Role(ui.RoleGroup).Label(pillAccLabel)
 	if !o.Disabled {
 		pill.Focusable()
-		if state.orchFocusID == blk.ID {
+		if state.orch.orchFocusID == blk.ID {
 			pill.Focus()
 		}
 	}
@@ -270,7 +269,7 @@ func renderOrchBlockPill(
 					neutralAction := tok.Status.Neutral
 					neutralAction.SurfaceHover = tok.Surface.Pressed
 					neutralAction.Text = tok.Text.Primary
-					action("edit-", orchCheckoutIcon,
+					action("edit-", icons.Checkout(),
 						i18n.Text(c, "composerOrchCheckout", nil), neutralAction, func() {
 							if state.CheckoutBlock(blk.ID) && o.Orchestration.OnChange != nil {
 								o.Orchestration.OnChange()
@@ -291,10 +290,10 @@ func renderOrchBlockPill(
 							if _, ok := state.RemoveBlock(blk.ID); !ok {
 								return
 							}
-							remaining := visibleOrchBlocks(state.orchestration.Blocks, o.Orchestration.HideBatchCards)
-							if underPointer && state.orchScroll.X > 0 {
-								state.orchScrollAnchor = orchScrollAnchor{
-									offset: state.orchScroll.X, viewportWidth: state.orchScroll.Bounds(c).W,
+							remaining := visibleOrchBlocks(state.orch.orchestration.Blocks, o.Orchestration.HideBatchCards)
+							if underPointer && state.orch.orchScroll.X > 0 {
+								state.orch.orchScrollAnchor = orchScrollAnchor{
+									offset: state.orch.orchScroll.X, viewportWidth: state.orch.orchScroll.Bounds(c).W,
 								}
 							}
 							if !reduced {
@@ -302,13 +301,13 @@ func renderOrchBlockPill(
 								if blockIdx < len(remaining) {
 									motion.successor = remaining[blockIdx].ID
 								}
-								state.orchRemoval = motion
+								state.orch.orchRemoval = motion
 							}
 							if focusWithin {
 								if len(remaining) == 0 {
-									state.pendingFocusEditor = true
+									state.ed.pendingFocusEditor = true
 								} else {
-									state.orchFocusID = remaining[min(blockIdx, len(remaining)-1)].ID
+									state.orch.orchFocusID = remaining[min(blockIdx, len(remaining)-1)].ID
 								}
 							}
 							if o.Orchestration.OnChange != nil {
@@ -328,8 +327,7 @@ func renderOrchBlockPill(
 				if rtl {
 					angle = 270
 				}
-				opaque := tok.Text.Primary
-				opaque.A = 255
+				opaque := theme.WithAlpha8(tok.Text.Primary, 255)
 				content.MaskLinearGradient(ui.LinearGradient{
 					From:  opaque,
 					To:    opaque.Alpha(1 - expandT),
@@ -353,7 +351,7 @@ func bindOrchReorderKeys(c *ui.Context, pill ui.Element, state *State, o Orchest
 		}
 		pill.OnShortcut(ui.Alt, key, func() {
 			// The host can check out or update a block before shortcut delivery.
-			q := &state.orchestration
+			q := &state.orch.orchestration
 			from := q.IndexOf(id)
 			if from < 0 || !orchAccess(state, q.Blocks[from]).canReorder() {
 				return
@@ -409,19 +407,23 @@ func renderOrchPillContent(c *ui.Context, blk composercore.TurnBlock, turnIdx in
 			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(textCol).
 				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 
-			fracBg, fracInk := neutralFace(tok, tok.Surface.Base), tok.Text.Muted
-			if !silent {
-				fracBg, fracInk = neutralFace(tok, bTone.Surface), bTone.Text
+			fracBg := neutralFace(tok, tok.Surface.Base)
+			fracOpts := tag.Options{
+				Tone:       tag.TagNeutral,
+				Size:       tag.TagMicro,
+				Borderless: !(tok.Mode == theme.AppearanceBlack && !silent),
 			}
-			fracPill := ui.Row(c).Height(16).Padding(0, 4).Radius(tok.Radius.Small).Background(fracBg).
-				AlignItems(ui.Center).Justify(ui.Center).Shrink(0)
+			if !silent {
+				fracBg = neutralFace(tok, bTone.Surface)
+				if bTone.Mark.A != 0 {
+					fracOpts.Color = bTone.Mark
+				}
+			}
+			fracPill := tag.Tag(c, formatBatchFraction(batchProg), fracOpts).
+				Height(16).Padding(0, 4).Justify(ui.Center).Background(fracBg).FontFeatures("tnum")
 			if tok.Mode == theme.AppearanceBlack && !silent {
 				fracPill.Border(1, bTone.Border)
 			}
-			fracPill.Children(func() {
-				ui.Text(c, formatBatchFraction(batchProg)).
-					FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(fracInk).SingleLine()
-			})
 		case access.callback:
 			ui.Icon(c, icons.Bot()).Size(11, 11).TextColor(tok.Status.Info.Text).Shrink(0).AccessHidden(true)
 			label := blk.ShortLabel(0)
@@ -431,18 +433,19 @@ func renderOrchPillContent(c *ui.Context, blk composercore.TurnBlock, turnIdx in
 			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(textCol).
 				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
 			if len(blk.Messages) > 1 {
-				ui.Row(c).Height(16).Padding(0, 4).Radius(tok.Radius.Small).Background(neutralFace(tok, tok.Status.Info.Surface)).
-					AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-					ui.Text(c, fmt.Sprintf("+%d", len(blk.Messages))).
-						FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(tok.Status.Info.Text).SingleLine()
-				})
+				tag.Tag(c, fmt.Sprintf("+%d", len(blk.Messages)), tag.Options{
+					Tone:       tag.TagProcessing,
+					Size:       tag.TagMicro,
+					Borderless: true,
+				}).Height(16).Padding(0, 4).Justify(ui.Center).Background(neutralFace(tok, tok.Status.Info.Surface)).FontFeatures("tnum")
 			}
 		default:
 			// Neutral turn number badge
-			ui.Row(c).Size(16, 16).Radius(tok.Radius.Small).Background(tok.Surface.Subtle).
-				AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-				ui.Text(c, fmt.Sprintf("%d", turnIdx)).FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(tok.Text.Muted).SingleLine()
-			})
+			tag.Tag(c, fmt.Sprintf("%d", turnIdx), tag.Options{
+				Tone:       tag.TagNeutral,
+				Size:       tag.TagMicro,
+				Borderless: true,
+			}).Size(16, 16).Padding(0).Justify(ui.Center).Background(tok.Surface.Subtle).FontFeatures("tnum")
 
 			label := blk.ShortLabel(0)
 			if label == "" {
@@ -459,11 +462,11 @@ func renderOrchPillContent(c *ui.Context, blk composercore.TurnBlock, turnIdx in
 			}
 
 			if len(blk.Messages) > 1 {
-				ui.Row(c).Height(16).Padding(0, 4).Radius(tok.Radius.Small).Background(tok.Surface.Subtle).
-					AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-					ui.Text(c, fmt.Sprintf("+%d", len(blk.Messages))).
-						FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).TextColor(tok.Text.Muted).SingleLine()
-				})
+				tag.Tag(c, fmt.Sprintf("+%d", len(blk.Messages)), tag.Options{
+					Tone:       tag.TagNeutral,
+					Size:       tag.TagMicro,
+					Borderless: true,
+				}).Height(16).Padding(0, 4).Justify(ui.Center).Background(tok.Surface.Subtle).FontFeatures("tnum")
 			}
 		}
 	})

@@ -103,8 +103,9 @@ cross-pane reveals without clearing `Query` or triggering remote reads, advance
 `Active` row scrolls into view without overwriting `Selected` or stealing focus.
 Pair with `Options.RevealHighlight: true` to play a one-shot 520 ms soft reveal
 sweep across the revealed `Active` row (paint-only, automatically suppressed
-under reduced motion, disabled state, inactive/hidden windows, or absent/filtered
-targets).
+under `Options.ReduceMotion`, system reduced motion, `Options.Disabled` or ancestor disabled state, inactive/hidden windows, or absent/filtered
+targets). Setting `Options.Disabled` marks the entire tree root disabled,
+blocking interaction, hover quick actions, and reveal motion.
 
 `Search` exposes `Query`, matching only loaded names/paths and revealing matching
 ancestry. Filter expansion does not overwrite saved normal expansion. `Reveal`

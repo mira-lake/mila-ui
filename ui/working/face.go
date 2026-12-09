@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -45,17 +47,24 @@ func (f *workingFaceTransition) paint(c *ui.Context, root ui.Element, tok theme.
 	if f.from == f.target && sheen.A == 0 {
 		return
 	}
+	windowHidden := c.WindowHidden()
+	services := c.Services()
+	builtAt := c.Now()
+	pace := motion.PaceOf(c, motion.CadenceInteractive)
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !workingPaintVisible(c, p, r) {
+		if windowHidden || !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
 		if f.from != f.target && root.Valid() {
 			if root.IsDisabled() {
 				// Apply the final native colors once when disabled after build.
 				f.from = f.target
-				c.Invalidate()
+				services.Invalidate()
+			} else if p.Now().After(builtAt) {
+				// Rebuild once when a paint-only animation frame advances the clock.
+				services.Invalidate()
 			} else {
-				c.AnimationFrame()
+				motion.RequestFrame(p, pace)
 			}
 		}
 		if sheen.A != 0 && r.W > 20 {

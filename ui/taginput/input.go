@@ -81,13 +81,13 @@ type Options struct {
 // tag; arrows navigate tags, Escape returns to editing, Delete/Backspace removes.
 // The host may replace values and State.Draft directly, including explicit clears.
 // Tag actions locate the rendered occurrence in the host's current values.
-// Give each instance a stable Context key and its own State. Returns the frame.
+// Give each instance a stable Context key and its own State. Passing a nil
+// state or values renders a disabled read-only field. Returns the frame.
 func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element {
 	previous, next := ui.KeyLeft, ui.KeyRight
 	if c.Direction() == ui.RightToLeft {
 		previous, next = next, previous
 	}
-	t := c.Theme()
 	tok := theme.TokensOf(c)
 	disabled := o.Disabled || state == nil || values == nil
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6).Disabled(disabled)
@@ -242,143 +242,15 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		c.Key("field")
 		frame := ui.Row(c).FillWidth().MinWidth(0).MinHeight(38).Wrap().Gap(6).Padding(6).
 			AlignItems(ui.Center)
-		tok.ApplyControl(frame).Radius(t.Radius)
+		tok.ApplyControl(frame).Radius(tok.Radius.Control)
 		field = frame
 		frame.Children(func() {
 			var focusedChip ui.Handle
 			for _, value := range *values {
 				key := tagKey{value: value, occ: counts[value]}
 				counts[value]++
-				c.Key(formatTagElementKey(value, key.occ))
-				h := tagHandle(key)
-				chipID := *h
-				if h.Focused(c) {
+				if chipID, focused := renderTagChip(c, state, tok, key, value, tagHandle, o, disabled, editable, previous, next, remove, focusNeighbor); focused {
 					focusedChip = chipID
-				}
-				name := value
-				if !o.ReadOnly {
-					name = i18n.Text(c, "tagClose", map[string]any{"label": value})
-				}
-				chip := ui.ButtonBase(c).Bind(h).Label(name).
-					MinWidth(0).MaxWidthPercent(100).Height(24).Padding(0, 7).Gap(5).
-					Radius(tok.Radius.Small).Border(1, tok.Border.Control).Background(tok.Surface.Base).Disabled(disabled || o.ReadOnly).DimDisabled(false)
-				edge := tok.Border.Control
-				if state.duplicate == value {
-					edge = tok.Text.Muted
-					chip.Background(tok.Action.GhostHover)
-				}
-				if h.Focused(c) {
-					edge = tok.Focus.Ring
-				}
-				if !motion.Reduced(c, o.ReduceMotion) {
-					edge = chip.AnimateColor("edge", edge, ui.Animation{Duration: theme.DurationFast})
-				}
-				chip.BorderColor(edge)
-				closeColor := tok.Text.Muted
-				if editable {
-					chip.Cursor(ui.CursorPointer)
-					if chip.Hovered() || chip.Pressed() {
-						chip.Background(tok.Action.GhostHover)
-						if !h.Focused(c) {
-							chip.BorderColor(tok.Text.Muted)
-						}
-						closeColor = tok.Text.Primary
-					}
-					if chip.Pressed() {
-						chip.Background(tok.Action.GhostPressed)
-					}
-				}
-				var text ui.Element
-				chip.Children(func() {
-					text = ui.Text(c, value).Font(t.Font).FontSize(tok.Typography.Caption).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).AccessHidden(true)
-					if !o.ReadOnly {
-						ui.Icon(c, icons.X()).Size(12, 12).Shrink(0).TextColor(closeColor).AccessHidden(true)
-					}
-				})
-				// Compare native shaping with the committed text box, so only
-				// ellipsized values describe themselves on hover/keyboard focus.
-				if available := text.Bounds().W; available > 0 {
-					width, _ := c.MeasureText(0, ui.Span{Text: value, Font: t.Font, Size: tok.Typography.Caption, Weight: 500})
-					if width > available+.5 {
-						chip.Tooltip(value)
-					}
-				}
-				if editable {
-					chipComposing := func() bool {
-						return state.input.chipMarked && state.input.chipOwner == chipID
-					}
-					removeTag := func() { remove(key) }
-					keyRemoveTag := func() {
-						if !chipComposing() {
-							remove(key)
-						}
-					}
-					chip.OnClick(removeTag).OnShortcut(0, ui.KeyBackspace, keyRemoveTag).OnShortcut(0, ui.KeyDelete, keyRemoveTag)
-					// Only Backspace/Delete remove an armed tag by keyboard;
-					// Enter and Space must not trigger the chip's pointer removal.
-					chip.OnShortcut(0, ui.KeyEnter, func() {}).OnShortcut(0, ui.KeySpace, func() {})
-					chip.OnShortcut(0, ui.KeyEscape, func() {
-						if !chipComposing() {
-							state.editor.Focus(c)
-						}
-					})
-					chip.OnShortcut(0, previous, func() {
-						if !chipComposing() {
-							focusNeighbor(key, -1)
-						}
-					})
-					chip.OnShortcut(0, next, func() {
-						if !chipComposing() {
-							focusNeighbor(key, 1)
-						}
-					})
-					chip.ObserveInput(func(ev ui.InputEvent) {
-						if state.input.chipOwner != (ui.Handle{}) && state.input.chipOwner != chipID {
-							state.input.clearChipIME()
-						}
-						switch ev.Kind {
-						case ui.InputCompose:
-							state.input.chipMarked = ev.Text != ""
-							if state.input.chipMarked {
-								state.input.chipOwner = chipID
-								state.input.chipCandidate = awaitingText
-							}
-						case ui.InputKeyDown:
-							if state.input.chipMarked && state.input.chipOwner == chipID {
-								switch {
-								case ev.Key == ui.KeyEnter && ev.Mods == 0:
-									state.input.chipCandidate = confirmedByEnter
-								case ev.Key == ui.KeyEscape && ev.Mods == 0:
-									state.input.chipCandidate = noCandidate
-								}
-							} else {
-								state.input.chipCandidate = noCandidate
-							}
-						case ui.InputCommand:
-							if !state.input.chipMarked || state.input.chipOwner != chipID {
-								state.input.chipCandidate = noCandidate
-							}
-						}
-					})
-					chip.TextCaret(ui.Rect{W: 1, H: 24}).HandleInput(func(ev ui.InputEvent) bool {
-						switch ev.Kind {
-						case ui.InputCompose:
-							return true
-						case ui.InputText:
-							if state.input.chipOwner != (ui.Handle{}) && state.input.chipOwner != chipID {
-								state.input.clearChipIME()
-							}
-							fromPreedit := state.input.chipMarked || state.input.chipCandidate != noCandidate
-							state.input.clearChipIME()
-							if typed := singleLineText(ev.Text); typed != "" {
-								state.input.armedText += typed
-								state.input.armedFromPreedit = fromPreedit
-								state.editor.Focus(c)
-								return true
-							}
-						}
-						return false
-					})
 				}
 			}
 			if focusedChip == (ui.Handle{}) || (state.input.chipOwner != (ui.Handle{}) && state.input.chipOwner != focusedChip) {
@@ -392,57 +264,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				}
 			}
 			clear(counts)
-			c.Key(0)
-			var editor ui.Element
-			if completion {
-				cb = ui.ComboboxBase(c, &state.Draft)
-				editor = cb.Input.AutoComplete(ui.AutoCompleteList)
-			} else {
-				editor = ui.TextInputBase(c, &state.Draft)
-			}
-			editor.Bind(&state.editor).Label(o.Label).Placeholder(o.Placeholder).
-				ReadOnly(o.ReadOnly).DimDisabled(false).Invalid(o.Invalid).FocusRing(false).MinWidth(80).Grow(1).Height(24).Padding(0, 2).FontSize(tok.Typography.Body)
-			if armedText != "" {
-				end := utf8.RuneCountInString(state.Draft)
-				editor.SetTextSelection(end, end)
-				state.editor.Focus(c)
-				if completion {
-					cb.SetOpen(true)
-				} else if o.Comma && !armedFromPreedit && strings.HasSuffix(state.Draft, ",") {
-					editor.SetChanged()
-				}
-			}
-			if label.Valid() {
-				editor.LabelledBy(label)
-			}
-			composing = editor.Composing()
-			var suppressComma bool
-			if editable {
-				suppressComma = state.input.bindKeys(editor, composing, state.Draft, completion, previous, func() bool {
-					if len(*values) == 0 {
-						return false
-					}
-					tagHandle(tagAt(*values, len(*values)-1)).Focus(c)
-					return true
-				})
-			} else {
-				state.input = editorInput{}
-			}
-			editor.OnChange(func() {
-				state.duplicate = ""
-				if completion {
-					return
-				}
-				if o.Comma && !suppressComma && strings.HasSuffix(state.Draft, ",") {
-					commit(strings.TrimSuffix(state.Draft, ","), true)
-				} else if submittedQuery != nil && *submittedQuery == state.Draft && !composing {
-					commit(state.Draft, true)
-				}
-			}).OnSubmit(func() {
-				if !composing {
-					commit(state.Draft, !completion)
-				}
-			})
+			cb, composing = renderTagDraftEditor(c, state, values, tok, label, o, tagHandle, completion, editable, previous, armedText, armedFromPreedit, submittedQuery, commit)
 		})
 		if state.editor.Focused(c) && !disabled {
 			ring := tok.Focus.Ring
@@ -450,7 +272,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				ring = tok.Focus.InvalidRing
 			}
 			frame.BorderColor(ring)
-			tok.ApplyFocusRingRadius(frame, t.Radius, o.Invalid)
+			tok.ApplyFocusRingRadius(frame, tok.Radius.Control, o.Invalid)
 		}
 		if o.Invalid {
 			frame.BorderColor(tok.Focus.InvalidRing)
@@ -462,44 +284,286 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		}
 	})
 	if completion {
-		if !editable || composing {
-			cb.SetOpen(false)
-		}
-		var popupGuard func() bool
-		if cb.Open() {
-			popupGuard = overlay.WatchAnchor(c, field, nil, func() {
-				cb.SetOpen(false)
-			})
-			if popupGuard == nil && cb.Open() {
-				cb.SetOpen(false)
-			}
-		}
-		active := suggestionPopup(c, cb, field, *values, o.Suggestions, state.Draft)
-		canChoose := func() bool { return editable && !composing && (popupGuard == nil || popupGuard()) }
-		choose := func(choice string) {
-			value, valid := suggestionChoice(choice, o.Suggestions, *values, state.Draft)
-			if !valid {
-				return
-			}
-			cb.SetOpen(false)
-			commit(value, true)
-			state.editor.Focus(c)
-		}
-		if choice, chosen := cb.Chosen(); chosen && canChoose() {
-			choose(choice)
-		} else if submittedQuery != nil && cb.Open() {
-			cb.Input.OnChange(func() {
-				if cb.Open() && *submittedQuery == state.Draft && canChoose() {
-					if active == "" {
-						commit(state.Draft, false)
-						return
-					}
-					choose(active)
-				}
-			})
-		}
+		wireTagSuggestionPopup(c, state, values, cb, field, o, editable, composing, submittedQuery, commit)
 	}
 	return root
+}
+
+func renderTagChip(
+	c *ui.Context,
+	state *State,
+	tok theme.Tokens,
+	key tagKey,
+	value string,
+	tagHandle func(tagKey) *ui.Handle,
+	o Options,
+	disabled, editable bool,
+	previous, next ui.Key,
+	remove func(tagKey),
+	focusNeighbor func(tagKey, int),
+) (ui.Handle, bool) {
+	c.Key(formatTagElementKey(value, key.occ))
+	h := tagHandle(key)
+	chipID := *h
+	focused := h.Focused(c)
+	name := value
+	if !o.ReadOnly {
+		name = i18n.Text(c, "tagClose", map[string]any{"label": value})
+	}
+	chip := ui.ButtonBase(c).Bind(h).Label(name).
+		MinWidth(0).MaxWidthPercent(100).Height(24).Padding(0, 7).Gap(5).
+		Radius(tok.Radius.Small).Border(1, tok.Border.Control).Background(tok.Surface.Base).Disabled(disabled || o.ReadOnly).DimDisabled(false)
+	edge := tok.Border.Control
+	if state.duplicate == value {
+		edge = tok.Text.Muted
+		chip.Background(tok.Action.GhostHover)
+	}
+	if focused {
+		edge = tok.Focus.Ring
+	}
+	if !motion.Reduced(c, o.ReduceMotion) {
+		edge = chip.AnimateColor("edge", edge, ui.Animation{Duration: theme.DurationFast})
+	}
+	chip.BorderColor(edge)
+	closeColor := tok.Text.Muted
+	if editable {
+		chip.Cursor(ui.CursorPointer)
+		if chip.Hovered() || chip.Pressed() {
+			chip.Background(tok.Action.GhostHover)
+			if !focused {
+				chip.BorderColor(tok.Text.Muted)
+			}
+			closeColor = tok.Text.Primary
+		}
+		if chip.Pressed() {
+			chip.Background(tok.Action.GhostPressed)
+		}
+	}
+	var text ui.Element
+	chip.Children(func() {
+		text = ui.Text(c, value).Font(tok.Typography.UIFont).FontSize(tok.Typography.Caption).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).AccessHidden(true)
+		if !o.ReadOnly {
+			ui.Icon(c, icons.X()).Size(12, 12).Shrink(0).TextColor(closeColor).AccessHidden(true)
+		}
+	})
+	// Compare native shaping with the committed text box, so only
+	// ellipsized values describe themselves on hover/keyboard focus.
+	if available := text.Bounds().W; available > 0 {
+		width, _ := c.MeasureText(0, ui.Span{Text: value, Font: tok.Typography.UIFont, Size: tok.Typography.Caption, Weight: 500})
+		if width > available+.5 {
+			chip.Tooltip(value)
+		}
+	}
+	if editable {
+		bindTagChipIME(c, state, chip, chipID, key, previous, next, remove, focusNeighbor)
+	}
+	return chipID, focused
+}
+
+func bindTagChipIME(
+	c *ui.Context,
+	state *State,
+	chip ui.Element,
+	chipID ui.Handle,
+	key tagKey,
+	previous, next ui.Key,
+	remove func(tagKey),
+	focusNeighbor func(tagKey, int),
+) {
+	chipComposing := func() bool {
+		return state.input.chipMarked && state.input.chipOwner == chipID
+	}
+	removeTag := func() { remove(key) }
+	keyRemoveTag := func() {
+		if !chipComposing() {
+			remove(key)
+		}
+	}
+	chip.OnClick(removeTag).OnShortcut(0, ui.KeyBackspace, keyRemoveTag).OnShortcut(0, ui.KeyDelete, keyRemoveTag)
+	// Only Backspace/Delete remove an armed tag by keyboard;
+	// Enter and Space must not trigger the chip's pointer removal.
+	chip.OnShortcut(0, ui.KeyEnter, func() {}).OnShortcut(0, ui.KeySpace, func() {})
+	chip.OnShortcut(0, ui.KeyEscape, func() {
+		if !chipComposing() {
+			state.editor.Focus(c)
+		}
+	})
+	chip.OnShortcut(0, previous, func() {
+		if !chipComposing() {
+			focusNeighbor(key, -1)
+		}
+	})
+	chip.OnShortcut(0, next, func() {
+		if !chipComposing() {
+			focusNeighbor(key, 1)
+		}
+	})
+	chip.ObserveInput(func(ev ui.InputEvent) {
+		if state.input.chipOwner != (ui.Handle{}) && state.input.chipOwner != chipID {
+			state.input.clearChipIME()
+		}
+		switch ev.Kind {
+		case ui.InputCompose:
+			state.input.chipMarked = ev.Text != ""
+			if state.input.chipMarked {
+				state.input.chipOwner = chipID
+				state.input.chipCandidate = awaitingText
+			}
+		case ui.InputKeyDown:
+			if state.input.chipMarked && state.input.chipOwner == chipID {
+				switch {
+				case ev.Key == ui.KeyEnter && ev.Mods == 0:
+					state.input.chipCandidate = confirmedByEnter
+				case ev.Key == ui.KeyEscape && ev.Mods == 0:
+					state.input.chipCandidate = noCandidate
+				}
+			} else {
+				state.input.chipCandidate = noCandidate
+			}
+		case ui.InputCommand:
+			if !state.input.chipMarked || state.input.chipOwner != chipID {
+				state.input.chipCandidate = noCandidate
+			}
+		}
+	})
+	chip.TextCaret(ui.Rect{W: 1, H: 24}).HandleInput(func(ev ui.InputEvent) bool {
+		switch ev.Kind {
+		case ui.InputCompose:
+			return true
+		case ui.InputText:
+			if state.input.chipOwner != (ui.Handle{}) && state.input.chipOwner != chipID {
+				state.input.clearChipIME()
+			}
+			fromPreedit := state.input.chipMarked || state.input.chipCandidate != noCandidate
+			state.input.clearChipIME()
+			if typed := singleLineText(ev.Text); typed != "" {
+				state.input.armedText += typed
+				state.input.armedFromPreedit = fromPreedit
+				state.editor.Focus(c)
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func renderTagDraftEditor(
+	c *ui.Context,
+	state *State,
+	values *[]string,
+	tok theme.Tokens,
+	label ui.Element,
+	o Options,
+	tagHandle func(tagKey) *ui.Handle,
+	completion, editable bool,
+	previous ui.Key,
+	armedText string,
+	armedFromPreedit bool,
+	submittedQuery *string,
+	commit func(string, bool),
+) (ui.ComboboxParts, bool) {
+	c.Key(0)
+	var cb ui.ComboboxParts
+	var editor ui.Element
+	if completion {
+		cb = ui.ComboboxBase(c, &state.Draft)
+		editor = cb.Input.AutoComplete(ui.AutoCompleteList)
+	} else {
+		editor = ui.TextInputBase(c, &state.Draft)
+	}
+	editor.Bind(&state.editor).Label(o.Label).Placeholder(o.Placeholder).
+		ReadOnly(o.ReadOnly).DimDisabled(false).Invalid(o.Invalid).FocusRing(false).MinWidth(80).Grow(1).Height(24).Padding(0, 2).FontSize(tok.Typography.Body)
+	if armedText != "" {
+		end := utf8.RuneCountInString(state.Draft)
+		editor.SetTextSelection(end, end)
+		state.editor.Focus(c)
+		if completion {
+			cb.SetOpen(true)
+		} else if o.Comma && !armedFromPreedit && strings.HasSuffix(state.Draft, ",") {
+			editor.SetChanged()
+		}
+	}
+	if label.Valid() {
+		editor.LabelledBy(label)
+	}
+	composing := editor.Composing()
+	var suppressComma bool
+	if editable {
+		suppressComma = state.input.bindKeys(editor, composing, state.Draft, completion, previous, func() bool {
+			if len(*values) == 0 {
+				return false
+			}
+			tagHandle(tagAt(*values, len(*values)-1)).Focus(c)
+			return true
+		})
+	} else {
+		state.input = editorInput{}
+	}
+	editor.OnChange(func() {
+		state.duplicate = ""
+		if completion {
+			return
+		}
+		if o.Comma && !suppressComma && strings.HasSuffix(state.Draft, ",") {
+			commit(strings.TrimSuffix(state.Draft, ","), true)
+		} else if submittedQuery != nil && *submittedQuery == state.Draft && !composing {
+			commit(state.Draft, true)
+		}
+	}).OnSubmit(func() {
+		if !composing {
+			commit(state.Draft, !completion)
+		}
+	})
+	return cb, composing
+}
+
+func wireTagSuggestionPopup(
+	c *ui.Context,
+	state *State,
+	values *[]string,
+	cb ui.ComboboxParts,
+	field ui.Element,
+	o Options,
+	editable, composing bool,
+	submittedQuery *string,
+	commit func(string, bool),
+) {
+	if !editable || composing {
+		cb.SetOpen(false)
+	}
+	var popupGuard func() bool
+	if cb.Open() {
+		popupGuard = overlay.WatchAnchor(c, field, nil, func() {
+			cb.SetOpen(false)
+		})
+		if popupGuard == nil && cb.Open() {
+			cb.SetOpen(false)
+		}
+	}
+	active := suggestionPopup(c, cb, field, *values, o.Suggestions, state.Draft)
+	canChoose := func() bool { return editable && !composing && (popupGuard == nil || popupGuard()) }
+	choose := func(choice string) {
+		value, valid := suggestionChoice(choice, o.Suggestions, *values, state.Draft)
+		if !valid {
+			return
+		}
+		cb.SetOpen(false)
+		commit(value, true)
+		state.editor.Focus(c)
+	}
+	if choice, chosen := cb.Chosen(); chosen && canChoose() {
+		choose(choice)
+	} else if submittedQuery != nil && cb.Open() {
+		cb.Input.OnChange(func() {
+			if cb.Open() && *submittedQuery == state.Draft && canChoose() {
+				if active == "" {
+					commit(state.Draft, false)
+					return
+				}
+				choose(active)
+			}
+		})
+	}
 }
 
 // singleLineText filters control characters (including line breaks and tabs)

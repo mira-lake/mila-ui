@@ -173,6 +173,11 @@ type editorState struct {
 	pillProj             composercore.PillProjection
 	pillProjKey          pillProjCacheKey
 	pillProjValid        bool
+	pillProjRevision     uint64
+	highlightRangesRev   uint64
+	highlightRangesPal   composerPalette
+	highlightRangesValid bool
+	highlightRanges      []ui.TextRange
 	wasComposing         bool
 	lastDispCaret        int
 	pendingCut           bool
@@ -188,6 +193,11 @@ type editorState struct {
 	shortRefsSeen        bool
 	lastDisableShortRefs bool
 	shortRefSyncNeeded   bool
+	cachedMetaValid      bool
+	cachedMetaText       string
+	cachedMetaRefLen     int
+	cachedRuneLen        int
+	cachedFullTokens     bool
 	refs                 []composercore.TrackedRef
 	selectedCommand      *CompletionItem
 	pendingFocusID       string
@@ -221,32 +231,33 @@ type completionState struct {
 }
 
 type attachmentState struct {
-	onAttachmentsChange func()
-	pastedSnippets      []PastedSnippet
-	nextSnippetID       uint64
-	expandedSnippetID   string
-	internalFiles       *dropzone.State
-	internalViewer      *imageviewer.State
-	dragActive          bool
-	fileRefDragActive   bool
-	seenDropAnnounceSeq uint64
-	attachmentViewer    *imageviewer.State
-	viewerRequest       imageviewer.Request
-	viewerDraftID       string
-	viewerThumbnail     *ui.Bitmap
-	viewerFiles         *dropzone.State
-	viewerEpoch         uint64
-	attachmentAnchors   map[string]attachmentAnchor
-	knownFileIDs        map[string]struct{}
-	knownFilesSynced    bool
-	pendingFileAnchors  []pendingFileAnchor
-	pendingTextAnchors  []pendingTextAnchor
-	nextImageAnchorSeq  int
-	nextFileAnchorSeq   int
-	nextPasteAnchorSeq  int
-	draftAttachments    []QueuedAttachment
-	draftExcludedIDs    map[string]bool
-	nextDraftAttachSeq  uint64
+	onAttachmentsChange  func()
+	pastedSnippets       []PastedSnippet
+	nextSnippetID        uint64
+	expandedSnippetID    string
+	internalFiles        *dropzone.State
+	internalViewer       *imageviewer.State
+	dragActive           bool
+	fileRefDragActive    bool
+	seenDropAnnounceSeq  uint64
+	attachmentViewer     *imageviewer.State
+	viewerRequest        imageviewer.Request
+	viewerDraftID        string
+	viewerThumbnail      *ui.Bitmap
+	viewerFiles          *dropzone.State
+	viewerEpoch          uint64
+	attachmentAnchors    map[string]attachmentAnchor
+	knownFileIDs         map[string]struct{}
+	knownFilesSynced     bool
+	pendingFileAnchors   []pendingFileAnchor
+	pendingTextAnchors   []pendingTextAnchor
+	nextImageAnchorSeq   int
+	nextFileAnchorSeq    int
+	nextPasteAnchorSeq   int
+	draftAttachments     []QueuedAttachment
+	draftExcludedIDs     map[string]bool
+	nextDraftAttachSeq   uint64
+	attachmentResetEpoch uint64
 }
 
 type trayState struct {
@@ -291,11 +302,158 @@ type State struct {
 	DockCollapsed bool
 	PinnedActions []string
 
-	editorState
-	completionState
-	attachmentState
-	trayState
-	orchestrationState
+	ed   editorState
+	comp completionState
+	att  attachmentState
+	tray trayState
+	orch orchestrationState
+}
+
+func (e *editorState) retireTransient() {
+	e.inlinePills.reset()
+	e.wasComposing = false
+	e.pendingCut = false
+	e.pendingCutStart = 0
+	e.pendingCutEnd = 0
+	e.lastDispCaret = -1
+	e.pendingFocusID = ""
+	e.pendingFocusEditor = false
+}
+
+func (e *editorState) close() {
+	e.draftRevision++
+	e.editorText = ""
+	e.lastEditorText = ""
+	e.lastText = ""
+	e.pillProj = composercore.PillProjection{}
+	e.pillProjKey = pillProjCacheKey{}
+	e.pillProjValid = false
+	e.pillProjRevision++
+	e.highlightRangesRev = 0
+	e.highlightRangesPal = composerPalette{}
+	e.highlightRangesValid = false
+	e.highlightRanges = nil
+	e.refArchive = nil
+	e.hasPendingSel = false
+	e.pendingSelStart = 0
+	e.pendingSelEnd = 0
+	e.lastSelStart = 0
+	e.lastSelEnd = 0
+	e.shortRefsSeen = false
+	e.lastDisableShortRefs = false
+	e.shortRefSyncNeeded = false
+	e.cachedMetaValid = false
+	e.cachedMetaText = ""
+	e.cachedMetaRefLen = 0
+	e.cachedRuneLen = 0
+	e.cachedFullTokens = false
+	e.refs = nil
+	e.selectedCommand = nil
+	e.editorScroll = ui.ScrollState{}
+	e.inlinePills = inlinePillState{}
+}
+
+func (c *completionState) resetPopup() {
+	c.completionOpen = false
+	c.chooserKind = ""
+	c.chooserDraft = ""
+	c.chooserQuery = ""
+	c.chooserAutoFocused = false
+	c.completionWasOpen = false
+	c.completionDismissed = false
+	c.dismissedTrigger = triggerSignature{}
+	c.lastTrigger = triggerSignature{}
+	c.activeIndex = 0
+	c.activeItemKey = composercore.ItemKey{}
+	c.activeRowManual = false
+	c.returnFolder = ""
+	c.activeCategory = ""
+	c.activeVariants = nil
+	c.lastHoveredKey = composercore.ItemKey{}
+	c.scrollToActive = false
+	c.completionScroll = ui.ScrollState{}
+	c.completionViewportHeight = 0
+	c.rankCache.clear()
+}
+
+func (c *completionState) retireTransient() {
+	c.queryCatalog.keys(nil, c.lastVariants, c.activeVariants)
+	c.resetPopup()
+}
+
+func (c *completionState) close() {
+	c.lastVariants = nil
+	c.queryCatalog = queryCatalog{}
+}
+
+func (a *attachmentState) retireTransient() {
+	a.expandedSnippetID = ""
+	a.invalidateViewer()
+	a.dragActive = false
+	a.fileRefDragActive = false
+}
+
+func (a *attachmentState) close() {
+	if a.internalFiles != nil {
+		a.internalFiles.Close()
+		a.internalFiles = nil
+	}
+	if a.internalViewer != nil {
+		a.internalViewer.Close()
+		a.internalViewer = nil
+	}
+	a.pastedSnippets = nil
+	a.nextSnippetID = 0
+	a.attachmentAnchors = nil
+	a.knownFileIDs = nil
+	a.knownFilesSynced = false
+	a.pendingFileAnchors = nil
+	a.pendingTextAnchors = nil
+	a.nextImageAnchorSeq = 0
+	a.nextFileAnchorSeq = 0
+	a.nextPasteAnchorSeq = 0
+	a.draftAttachments = nil
+	a.draftExcludedIDs = nil
+	a.nextDraftAttachSeq = 0
+	a.seenDropAnnounceSeq = 0
+	a.attachmentResetEpoch++
+}
+
+func (t *trayState) retireTransient() {
+	t.sendMenuOpen = false
+	t.plusMenuOpen = false
+	t.execState.Close()
+	t.dockScopeOpen = false
+	t.lastEscapeStopAt = time.Time{}
+	t.draftBox.clearPreviewImmediate()
+}
+
+func (t *trayState) close() {
+	t.draftBox.discardStashes()
+	t.dockDefaultApplied = false
+	t.lastDefaultCollapsed = false
+	t.dockScroll = ui.ScrollState{}
+	t.draftBox = draftBoxState{}
+}
+
+func (o *orchestrationState) retireTransient() {
+	o.orchMoreOpen = false
+	o.orchSelectedIDs = nil
+	o.orchFocusID = ""
+	o.orchPreview = orchPreviewState{}
+	o.orchRemoval = orchRemovalMotion{}
+	o.orchDrag.resetActive()
+	o.orchScrollAnchor = orchScrollAnchor{}
+}
+
+func (o *orchestrationState) close() {
+	o.checkoutFileStash.discard()
+	o.checkoutPendingFile = nil
+	o.checkoutPendingText = nil
+	o.orchestration = composercore.OrchestrationQueue{}
+	o.activeFiles = nil
+	o.mountedFiles = nil
+	o.orchScroll = ui.ScrollState{}
 }
 
 // NewState allocates an initialized State ready to pass to Composer.
@@ -311,7 +469,7 @@ func (s *State) EditorScroll() ui.ScrollState {
 	if s == nil {
 		return ui.ScrollState{}
 	}
-	return s.editorScroll
+	return s.ed.editorScroll
 }
 
 // TextSelection returns the current selection or caret position as canonical
@@ -321,33 +479,33 @@ func (s *State) TextSelection() (start, end int) {
 	if s == nil {
 		return 0, 0
 	}
-	if s.hasPendingSel {
-		if s.pendingSelStart <= s.pendingSelEnd {
-			return s.pendingSelStart, s.pendingSelEnd
+	if s.ed.hasPendingSel {
+		if s.ed.pendingSelStart <= s.ed.pendingSelEnd {
+			return s.ed.pendingSelStart, s.ed.pendingSelEnd
 		}
-		return s.pendingSelEnd, s.pendingSelStart
+		return s.ed.pendingSelEnd, s.ed.pendingSelStart
 	}
-	return s.lastSelStart, s.lastSelEnd
+	return s.ed.lastSelStart, s.ed.lastSelEnd
 }
 
 // AttachmentData returns a cloned copy of the in-memory bytes stored for the
 // internally owned attachment matching id (when AttachmentOptions.Files is nil).
 // It returns nil, false when the item is missing or holds no in-memory bytes.
 func (s *State) AttachmentData(id string) ([]byte, bool) {
-	if s == nil || s.internalFiles == nil {
+	if s == nil || s.att.internalFiles == nil {
 		return nil, false
 	}
-	return s.internalFiles.ItemData(id)
+	return s.att.internalFiles.ItemData(id)
 }
 
 // FlushAttachments waits for any in-flight background preparation on internally
 // owned attachment state (when AttachmentOptions.Files is nil) and applies
 // ready batches on the calling UI thread.
 func (s *State) FlushAttachments() bool {
-	if s == nil || s.internalFiles == nil {
+	if s == nil || s.att.internalFiles == nil {
 		return false
 	}
-	return s.internalFiles.FlushAsync()
+	return s.att.internalFiles.FlushAsync()
 }
 
 // retireMount detaches live mount ownership of external attachment containers
@@ -356,41 +514,21 @@ func (s *State) retireMount() {
 	if s == nil {
 		return
 	}
-	s.activeFiles = nil
-	s.mountedFiles = nil
-	s.onAttachmentsChange = nil
-	s.editorLines = ui.TextLines{}
+	s.orch.activeFiles = nil
+	s.orch.mountedFiles = nil
+	s.att.onAttachmentsChange = nil
+	s.ed.editorLines = ui.TextLines{}
 	s.retireTransientUI()
 }
 
 // retireTransientUI releases presentation and input state while retaining the
 // draft, active checkout, and queued blocks.
 func (s *State) retireTransientUI() {
-	s.queryCatalog.keys(nil, s.lastVariants, s.activeVariants)
-	s.resetCompletionPopup()
-	s.sendMenuOpen = false
-	s.plusMenuOpen = false
-	s.execState.Close()
-	s.dockScopeOpen = false
-	s.expandedSnippetID = ""
-	s.inlinePills.reset()
-	s.wasComposing = false
-	s.pendingCut = false
-	s.lastDispCaret = -1
-	s.invalidateAttachmentViewer()
-	s.dragActive = false
-	s.fileRefDragActive = false
-	s.pendingFocusID = ""
-	s.pendingFocusEditor = false
-	s.lastEscapeStopAt = time.Time{}
-	s.orchMoreOpen = false
-	s.orchSelectedIDs = nil
-	s.orchFocusID = ""
-	s.orchPreview = orchPreviewState{}
-	s.orchRemoval = orchRemovalMotion{}
-	s.orchDrag.resetActive()
-	s.orchScrollAnchor = orchScrollAnchor{}
-	s.clearDraftPreviewImmediate()
+	s.comp.retireTransient()
+	s.tray.retireTransient()
+	s.att.retireTransient()
+	s.ed.retireTransient()
+	s.orch.retireTransient()
 }
 
 // Close permanently disposes internally owned attachment and viewer resources
@@ -403,48 +541,11 @@ func (s *State) Close() {
 		return
 	}
 	s.retireMount()
-	s.draftRevision++
-	s.discardAllFileStashes()
-	if s.internalFiles != nil {
-		s.internalFiles.Close()
-		s.internalFiles = nil
-	}
-	if s.internalViewer != nil {
-		s.internalViewer.Close()
-		s.internalViewer = nil
-	}
-	s.pastedSnippets = nil
-	s.attachmentAnchors = nil
-	s.editorText = ""
-	s.lastEditorText = ""
-	s.lastText = ""
-	s.lastVariants = nil
-	s.queryCatalog = queryCatalog{}
-	s.pillProj = composercore.PillProjection{}
-	s.pillProjKey = pillProjCacheKey{}
-	s.pillProjValid = false
-	s.refArchive = nil
-	s.knownFileIDs = nil
-	s.knownFilesSynced = false
-	s.pendingFileAnchors = nil
-	s.pendingTextAnchors = nil
-	s.checkoutPendingFile = nil
-	s.checkoutPendingText = nil
-	s.nextImageAnchorSeq = 0
-	s.nextFileAnchorSeq = 0
-	s.nextPasteAnchorSeq = 0
-	s.refs = nil
-	s.selectedCommand = nil
-	s.orchestration = composercore.OrchestrationQueue{}
-	s.activeFiles = nil
-	s.mountedFiles = nil
-	s.orchScroll = ui.ScrollState{}
-	s.draftAttachments = nil
-	s.draftExcludedIDs = nil
-	s.dockScroll = ui.ScrollState{}
-	s.editorScroll = ui.ScrollState{}
-	s.inlinePills = inlinePillState{}
-	s.draftBox = draftBoxState{}
+	s.tray.close()
+	s.orch.close()
+	s.att.close()
+	s.ed.close()
+	s.comp.close()
 }
 
 // IsActionPinned reports whether action ID id is currently present in
@@ -500,11 +601,11 @@ func composerAttachmentsPreparing(o Options, files *dropzone.State) bool {
 // PastedSnippets returns a copy of the active collapsed long-paste cards
 // currently attached to the draft.
 func (s *State) PastedSnippets() []PastedSnippet {
-	if s == nil || len(s.pastedSnippets) == 0 {
+	if s == nil || len(s.att.pastedSnippets) == 0 {
 		return nil
 	}
-	out := make([]PastedSnippet, len(s.pastedSnippets))
-	copy(out, s.pastedSnippets)
+	out := make([]PastedSnippet, len(s.att.pastedSnippets))
+	copy(out, s.att.pastedSnippets)
 	return out
 }
 
@@ -514,9 +615,9 @@ func (s *State) AddPastedSnippet(text string) PastedSnippet {
 	if s == nil || text == "" {
 		return PastedSnippet{}
 	}
-	id := s.nextAttachmentID("paste-", &s.nextSnippetID)
+	id := s.nextAttachmentID("paste-", &s.att.nextSnippetID)
 	snip := buildPastedSnippet(id, text)
-	s.pastedSnippets = append(s.pastedSnippets, snip)
+	s.att.pastedSnippets = append(s.att.pastedSnippets, snip)
 	return snip
 }
 
@@ -526,11 +627,11 @@ func (s *State) RemovePastedSnippet(id string) bool {
 	if s == nil || id == "" {
 		return false
 	}
-	for i := range s.pastedSnippets {
-		if s.pastedSnippets[i].ID == id {
-			s.pastedSnippets = slices.Delete(s.pastedSnippets, i, i+1)
-			if s.expandedSnippetID == id {
-				s.expandedSnippetID = ""
+	for i := range s.att.pastedSnippets {
+		if s.att.pastedSnippets[i].ID == id {
+			s.att.pastedSnippets = slices.Delete(s.att.pastedSnippets, i, i+1)
+			if s.att.expandedSnippetID == id {
+				s.att.expandedSnippetID = ""
 			}
 			removeAttachmentAnchorsForID(s, id)
 			return true
@@ -547,8 +648,8 @@ func (s *State) RestorePastedSnippet(id string) bool {
 		return false
 	}
 	idx := -1
-	for i := range s.pastedSnippets {
-		if s.pastedSnippets[i].ID == id {
+	for i := range s.att.pastedSnippets {
+		if s.att.pastedSnippets[i].ID == id {
 			idx = i
 			break
 		}
@@ -556,12 +657,12 @@ func (s *State) RestorePastedSnippet(id string) bool {
 	if idx < 0 {
 		return false
 	}
-	snip := s.pastedSnippets[idx]
-	s.pastedSnippets = slices.Delete(s.pastedSnippets, idx, idx+1)
-	if s.expandedSnippetID == id {
-		s.expandedSnippetID = ""
+	snip := s.att.pastedSnippets[idx]
+	s.att.pastedSnippets = slices.Delete(s.att.pastedSnippets, idx, idx+1)
+	if s.att.expandedSnippetID == id {
+		s.att.expandedSnippetID = ""
 	}
-	delete(s.attachmentAnchors, id)
+	delete(s.att.attachmentAnchors, id)
 	if editAttachmentAnchors(s, func(candidate string) bool { return candidate == id }, snip.Text) {
 		return true
 	}
@@ -582,8 +683,8 @@ func (s *State) RestorePastedSnippet(id string) bool {
 		s.Text = s.Text + sep + snip.Text
 		caretPos = utf8.RuneCountInString(s.Text)
 	}
-	s.refs = composercore.ReconcileRefsAfterEdit(oldText, s.Text, caretPos, s.refs)
-	s.lastText = s.Text
+	s.ed.refs = composercore.ReconcileRefsAfterEdit(oldText, s.Text, caretPos, s.ed.refs)
+	s.ed.lastText = s.Text
 	s.invalidateDisplaySync()
 	s.setPendingCaret(caretPos)
 	return true
@@ -593,18 +694,18 @@ func (s *State) setPendingCaret(pos int) {
 	if s == nil {
 		return
 	}
-	s.pendingSelStart = pos
-	s.pendingSelEnd = pos
-	s.hasPendingSel = true
+	s.ed.pendingSelStart = pos
+	s.ed.pendingSelEnd = pos
+	s.ed.hasPendingSel = true
 }
 
 func (s *State) setPendingSelection(start, end int) {
 	if s == nil {
 		return
 	}
-	s.pendingSelStart = start
-	s.pendingSelEnd = end
-	s.hasPendingSel = true
+	s.ed.pendingSelStart = start
+	s.ed.pendingSelEnd = end
+	s.ed.hasPendingSel = true
 }
 
 // ClearAttachments removes all collapsed pasted snippets, strips inline
@@ -612,19 +713,21 @@ func (s *State) setPendingSelection(start, end int) {
 // drop errors, and clears files (or internal attachment state when owned).
 func (s *State) ClearAttachments(files *dropzone.State) {
 	if s != nil {
+		s.invalidateAttachmentViewer()
+		s.att.attachmentResetEpoch++
 		removeAllAttachmentAnchors(s)
-		s.pastedSnippets = nil
-		s.expandedSnippetID = ""
-		s.attachmentAnchors = nil
-		s.knownFileIDs = nil
-		s.knownFilesSynced = false
-		s.pendingFileAnchors = nil
-		s.pendingTextAnchors = nil
-		s.nextImageAnchorSeq = 0
-		s.nextFileAnchorSeq = 0
-		s.nextPasteAnchorSeq = 0
-		if s.internalFiles != nil && s.internalFiles != files {
-			s.internalFiles.Clear()
+		s.att.pastedSnippets = nil
+		s.att.expandedSnippetID = ""
+		s.att.attachmentAnchors = nil
+		s.att.knownFileIDs = nil
+		s.att.knownFilesSynced = false
+		s.att.pendingFileAnchors = nil
+		s.att.pendingTextAnchors = nil
+		s.att.nextImageAnchorSeq = 0
+		s.att.nextFileAnchorSeq = 0
+		s.att.nextPasteAnchorSeq = 0
+		if s.att.internalFiles != nil && s.att.internalFiles != files {
+			s.att.internalFiles.Clear()
 		}
 	}
 	if files != nil {
@@ -636,26 +739,7 @@ func (s *State) resetCompletionPopup() {
 	if s == nil {
 		return
 	}
-	s.completionOpen = false
-	s.chooserKind = ""
-	s.chooserDraft = ""
-	s.chooserQuery = ""
-	s.chooserAutoFocused = false
-	s.completionWasOpen = false
-	s.completionDismissed = false
-	s.dismissedTrigger = triggerSignature{}
-	s.lastTrigger = triggerSignature{}
-	s.activeIndex = 0
-	s.activeItemKey = composercore.ItemKey{}
-	s.activeRowManual = false
-	s.returnFolder = ""
-	s.activeCategory = ""
-	s.activeVariants = nil
-	s.lastHoveredKey = composercore.ItemKey{}
-	s.scrollToActive = false
-	s.completionScroll = ui.ScrollState{}
-	s.completionViewportHeight = 0
-	s.rankCache.clear()
+	s.comp.resetPopup()
 }
 
 const escapeStopDoubleWindow = 700 * time.Millisecond
@@ -663,13 +747,13 @@ const escapeStopDoubleWindow = 700 * time.Millisecond
 // EscapeStopArmed reports whether a first Escape press has armed double-Escape
 // streaming cancellation within the active 700 ms confirmation window.
 func (s *State) EscapeStopArmed(now time.Time) bool {
-	if s == nil || s.lastEscapeStopAt.IsZero() {
+	if s == nil || s.tray.lastEscapeStopAt.IsZero() {
 		return false
 	}
 	if now.IsZero() {
 		now = time.Now()
 	}
-	delta := now.Sub(s.lastEscapeStopAt)
+	delta := now.Sub(s.tray.lastEscapeStopAt)
 	return delta >= 0 && delta <= escapeStopDoubleWindow
 }
 

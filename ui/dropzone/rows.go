@@ -2,14 +2,14 @@ package dropzone
 
 import (
 	"fmt"
-	"hash/fnv"
 	"math"
 	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -27,22 +27,7 @@ type rowHandles struct {
 }
 
 func dzRowKey(ownerGen uint64, itemID string) string {
-	prefix := "dz-row-" + strconv.FormatUint(ownerGen, 10) + "-"
-	if len(itemID) > 0 && len(itemID) <= 48 && !strings.ContainsAny(itemID, "\x00\r\n{}") {
-		clean := true
-		for i := range len(itemID) {
-			if itemID[i] < 0x20 || itemID[i] == 0x7f {
-				clean = false
-				break
-			}
-		}
-		if clean {
-			return prefix + "k-" + itemID
-		}
-	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(itemID))
-	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
+	return keyutil.SafeKey("dz-row-"+strconv.FormatUint(ownerGen, 10)+"-", itemID)
 }
 
 // FileIcon returns the semantic icon SVG corresponding to name and mimeType.
@@ -131,7 +116,7 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 		}
 		enterAmt := outer.AnimateTo("row-enter", target, smoothSpring)
 		if enterAmt < 0.999 {
-			outer.Opacity(clamp01(enterAmt)).Translate(0, (1-enterAmt)*-12)
+			outer.Opacity(uimath.Clamp[float32](enterAmt, 0, 1)).Translate(0, (1-enterAmt)*-12)
 		} else if rh.entered {
 			item.fresh = false
 		}

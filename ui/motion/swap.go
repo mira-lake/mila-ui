@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 const (
@@ -128,7 +129,7 @@ func swapDuration(d time.Duration) time.Duration {
 }
 
 func swapShift(s float32) float32 {
-	if finitePositive(s) {
+	if uimath.FinitePositive(s) {
 		return s
 	}
 	return textSwapDefaultShift

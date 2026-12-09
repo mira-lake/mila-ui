@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/slider"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -51,15 +52,19 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 				tone = executionSpeedTone(tok, activeSpeed.Speed, isUltra)
 			}
 			c.Key("exec-effort-badge")
-			badge := ui.Box(c).Radius(theme.RadiusPill).Background(tone.Surface).Shrink(0)
-			if tok.Mode == theme.AppearanceBlack {
-				badge.Padding(1, 7).Border(1, tone.Border)
-			} else {
-				badge.Padding(2, 8)
+			tagOpts := tag.Options{
+				Tone:       tag.TagNeutral,
+				Size:       tag.TagMicro,
+				Pill:       true,
+				Borderless: tok.Mode != theme.AppearanceBlack,
 			}
-			badge.Children(func() {
-				ui.Text(c, effortName).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tone.Text).SingleLine()
-			})
+			if tone != tok.Status.Neutral && tone.Mark.A != 0 {
+				tagOpts.Color = tone.Mark
+			}
+			badge := tag.Tag(c, effortName, tagOpts).Background(tone.Surface).Padding(1, 7)
+			if tok.Mode == theme.AppearanceBlack {
+				badge.Border(1, tone.Border)
+			}
 		}
 	})
 

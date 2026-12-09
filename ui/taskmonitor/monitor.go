@@ -2,65 +2,32 @@ package taskmonitor
 
 import (
 	"fmt"
-	"hash/fnv"
 	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/spinner"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func taskMonitorSafeToken(raw string) bool {
-	if len(raw) == 0 || len(raw) > 48 || strings.ContainsAny(raw, "\x00\r\n{}") {
-		return false
-	}
-	for i := range len(raw) {
-		if raw[i] < 0x20 || raw[i] == 0x7f {
-			return false
-		}
-	}
-	return true
-}
-
 func taskRowElementKey(key taskRowKey) string {
-	if taskMonitorSafeToken(key.id) {
-		return fmt.Sprintf("tm-row-k-%d-%s", key.occurrence, key.id)
-	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(key.id))
-	return fmt.Sprintf("tm-row-h-%d-%016x", key.occurrence, h.Sum64())
+	return keyutil.SafeKey("tm-row-"+strconv.Itoa(key.occurrence)+"-", key.id)
 }
 
 func taskActionElementKey(target taskActionTarget) string {
 	if !target.nonUnique {
-		if taskMonitorSafeToken(target.key.id) {
-			return fmt.Sprintf("tm-act-uk-%d-%s", target.key.occurrence, target.key.id)
-		}
-		h := fnv.New64a()
-		_, _ = h.Write([]byte(target.key.id))
-		return fmt.Sprintf("tm-act-uh-%d-%016x", target.key.occurrence, h.Sum64())
+		return keyutil.SafeKey("tm-act-u-"+strconv.Itoa(target.key.occurrence)+"-", target.key.id)
 	}
-	h := fnv.New64a()
 	fp := target.fingerprint
-	writePart := func(s string) {
-		_, _ = h.Write([]byte(strconv.Itoa(len(s))))
-		_, _ = h.Write([]byte{':'})
-		_, _ = h.Write([]byte(s))
-		_, _ = h.Write([]byte{0})
-	}
-	writePart(target.key.id)
-	writePart(fp.id)
-	writePart(fp.title)
-	writePart(fp.summary)
-	_, _ = fmt.Fprintf(h, "%d:%d:%t:%t:%t:%t", fp.kind, fp.status, fp.canOpen, fp.canStop, fp.canDismiss, target.ambiguous)
-	return fmt.Sprintf("tm-act-nh-%d-%016x", target.key.occurrence, h.Sum64())
+	flags := fmt.Sprintf("%d:%d:%t:%t:%t:%t", fp.kind, fp.status, fp.canOpen, fp.canStop, fp.canDismiss, target.ambiguous)
+	return keyutil.HashKey("tm-act-n-"+strconv.Itoa(target.key.occurrence)+"-", target.key.id, fp.id, fp.title, fp.summary, flags)
 }
 
 // Popover renders a compact ghost trigger button with live status and count
@@ -69,7 +36,7 @@ func taskActionElementKey(target taskActionTarget) string {
 // HideWhenEmpty is true and Tasks is empty, Popover collapses Open and emits
 // no element. Escape, outside clicks, and the close button dismiss the popup;
 // Escape and explicit close return focus to the trigger. Closed popovers
-// build no task rows.
+// build no task rows. Passing a nil state returns an empty element.
 func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 	if state == nil {
 		return ui.Element{}
@@ -83,42 +50,43 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 	title := resolveTitle(c, opts)
 	desc := triggerDescription(c, counts)
 
-	trigger := button.StyleButton(c, ui.ButtonBase(c), button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Small,
-		ReduceMotion: opts.ReduceMotion,
+	trigger := button.Button(c, title, button.Options{
+		Style: button.Style{
+			Variant:      button.Quiet,
+			Size:         button.Compact,
+			ReduceMotion: opts.ReduceMotion,
+		},
+		Content: func() {
+			// Quiet numeric badge: never spins in the trigger so the working
+			// bar remains the sole motion focal point in the top shoulder tray.
+			switch {
+			case counts.running > 0:
+				c.Key("trigger-running")
+				ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Text.Secondary).AccessHidden(true)
+				renderCountBadge(c, counts.running, tok.Status.Info.Surface, tok.Status.Info.Text, opts.ReduceMotion)
+			case counts.failed > 0:
+				c.Key("trigger-failed")
+				ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Status.Danger.Mark).AccessHidden(true)
+				renderCountBadge(c, counts.failed, tok.Status.Danger.Surface, tok.Status.Danger.Text, opts.ReduceMotion)
+			case counts.waiting > 0:
+				c.Key("trigger-waiting")
+				ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Status.Warning.Mark).AccessHidden(true)
+				renderCountBadge(c, counts.waiting, tok.Status.Warning.Surface, tok.Status.Warning.Text, opts.ReduceMotion)
+			case counts.total > 0:
+				c.Key("trigger-idle")
+				ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Text.Muted).AccessHidden(true)
+				motion.NumericText(c, fmt.Sprint(counts.total), float64(counts.total), motion.NumericOptions{
+					Tempo:        motion.NumericCompact,
+					ReduceMotion: opts.ReduceMotion,
+				}).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
+			default:
+				c.Key("trigger-empty")
+				ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Text.Tertiary).AccessHidden(true)
+			}
+		},
 	}).Bind(&state.trigger).Height(24).MinHeight(24).Padding(0, 6).Gap(4).
-		FontFeatures("tnum").Label(title).Description(desc).
+		FontFeatures("tnum").Description(desc).
 		HasPopup(ui.PopupDialog)
-
-	trigger.Children(func() {
-		// Quiet numeric badge: never spins in the trigger so WorkingBar
-		// remains the sole motion focal point in the top shoulder tray.
-		switch {
-		case counts.running > 0:
-			c.Key("trigger-running")
-			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Text.Secondary).AccessHidden(true)
-			renderCountBadge(c, counts.running, tok.Status.Info.Surface, tok.Status.Info.Text, opts.ReduceMotion)
-		case counts.failed > 0:
-			c.Key("trigger-failed")
-			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Status.Danger.Mark).AccessHidden(true)
-			renderCountBadge(c, counts.failed, tok.Status.Danger.Surface, tok.Status.Danger.Text, opts.ReduceMotion)
-		case counts.waiting > 0:
-			c.Key("trigger-waiting")
-			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Status.Warning.Mark).AccessHidden(true)
-			renderCountBadge(c, counts.waiting, tok.Status.Warning.Surface, tok.Status.Warning.Text, opts.ReduceMotion)
-		case counts.total > 0:
-			c.Key("trigger-idle")
-			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Text.Muted).AccessHidden(true)
-			motion.NumericText(c, fmt.Sprint(counts.total), float64(counts.total), motion.NumericOptions{
-				Tempo:        motion.NumericCompact,
-				ReduceMotion: opts.ReduceMotion,
-			}).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
-		default:
-			c.Key("trigger-empty")
-			ui.Icon(c, icons.Activity()).Size(12.5, 12.5).TextColor(tok.Text.Tertiary).AccessHidden(true)
-		}
-	})
 
 	trigger.OnClick(func() { state.Open = !state.Open })
 	mount.Bind(c, trigger, "taskmonitor-mount", state, (*State).Close)
@@ -128,33 +96,23 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		return trigger
 	}
 
-	w, h := c.Size()
+	_, h := c.Size()
 	bounds := trigger.Bounds()
 	const gap, edge, maxHeight float32 = 6, 12, 340
 	above := bounds.Y - edge - gap
 	below := h - bounds.Y - bounds.H - edge - gap
-	room, marginTop, marginBottom := above, float32(0), gap
-	at, self := ui.AnchorTopEnd, ui.AnchorBottomEnd
+	placement := surface.PlacementAboveEnd
 	if above < maxHeight && below > above {
-		room, marginTop, marginBottom = below, gap, 0
-		at, self = ui.AnchorBottomEnd, ui.AnchorTopEnd
+		placement = surface.PlacementBelowEnd
 	}
-	panelWidth := min(float32(368), max(float32(1), w-2*edge))
 
-	panel := ui.PopoverBase(c.Key(fmt.Sprintf("tm-pop-%d", trigger.ID())), trigger, &state.Open, func(panel ui.Element) {
-		panel.Column().Width(panelWidth).MaxHeight(max(1, min(maxHeight, room))).MinWidth(0).
-			Padding(0).Gap(0).Clip().AttachEdgeMargin(edge).Margin(marginTop, 0, marginBottom, 0).
-			AttachTo(trigger, at, self).Label(title)
-		tok.ApplyFloating(panel)
-		services := c.Services()
-		panel.Draw(func(_ *ui.Painter, _ ui.Rect) {
-			// Rebudget when native layout moves the trigger after this build.
-			r := state.trigger.Bounds(c)
-			if r.Y != bounds.Y || r.H != bounds.H {
-				services.Invalidate()
-			}
-		})
-
+	panel := surface.PopoverWith(c.Key(fmt.Sprintf("tm-pop-%d", trigger.ID())), trigger, &state.Open, surface.PopoverOptions{
+		Placement: placement,
+		Width:     368,
+		MaxHeight: maxHeight,
+		NoPadding: true,
+		NoScroll:  true,
+	}, func() {
 		// Popover header
 		ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 14).Gap(8).AlignItems(ui.Center).
 			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
@@ -200,8 +158,22 @@ func Popover(c *ui.Context, state *State, opts Options) ui.Element {
 		renderTaskFooter(c, opts, counts, true, tok, available)
 	})
 
-	if panel.Dismissed() && !trigger.PressedOutside() {
-		state.trigger.Focus(c)
+	if panel.Valid() {
+		panel.Gap(0).Label(title)
+		if placement == surface.PlacementAboveEnd {
+			panel.Margin(0, 0, gap, 0).MaxHeight(max(1, min(maxHeight, above)))
+		}
+		services := c.Services()
+		panel.Draw(func(_ *ui.Painter, _ ui.Rect) {
+			// Rebudget when native layout moves the trigger after this build.
+			r := state.trigger.Bounds(c)
+			if r.Y != bounds.Y || r.H != bounds.H {
+				services.Invalidate()
+			}
+		})
+		if panel.Dismissed() && !trigger.PressedOutside() {
+			state.trigger.Focus(c)
+		}
 	}
 	return trigger
 }

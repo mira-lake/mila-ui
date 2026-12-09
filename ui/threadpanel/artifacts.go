@@ -17,6 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
@@ -89,7 +90,7 @@ func ArtifactsPanel(c *ui.Context, state *ArtifactsState, data ArtifactsData, o 
 		}
 	}
 
-	ordered, byID := prepareArtifacts(data.Items)
+	ordered, byID := prepareArtifactsCached(state, data.Items)
 	filtered := filterArtifacts(ordered, state.KindFilter, state.Query, currentSession)
 
 	selectedItem, hasSelected := Artifact{}, false
@@ -188,12 +189,7 @@ func renderArtifactsListPane(c *ui.Context, state *ArtifactsState, items []Artif
 		relTime := ""
 		if hasTime {
 			relTime = timer.FormatRelativeTime(latestRev.UpdatedAt, now, locale)
-			w, _ := c.MeasureText(0, ui.Span{
-				Text:     relTime,
-				Font:     tok.Typography.UIFont,
-				Size:     tok.Typography.Caption,
-				Features: "tnum",
-			})
+			w := state.relTimeWidthCache.measure(c, relTime, tok.Typography.UIFont, tok.Typography.Caption, 0, "tnum")
 			maxTimeWidth = max(maxTimeWidth, float32(math.Ceil(float64(w)))+4)
 		}
 		sourceLabel := artifactSourceLabel(item, currentSession)
@@ -457,25 +453,24 @@ func renderArtifactsOlderBanner(c *ui.Context, state *ArtifactsState, item Artif
 	})
 	latestLabel := panelText(c, "threadPanelArtifactsLatest", nil)
 
-	ui.Row(c.Key("older-version-banner")).FillWidth().MinWidth(0).Shrink(0).
-		Padding(theme.SpaceInline, theme.SpaceControl).Gap(theme.SpaceTight).AlignItems(ui.Center).
-		Background(tone.Surface).BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(tone.Border).
-		Role(ui.RoleStatus).Children(func() {
-		ui.Icon(c, icons.History()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).
-			TextColor(tone.Mark).AccessHidden(true)
-		ui.Text(c, bannerText).FontSize(tok.Typography.Caption).FontWeight(500).
-			TextColor(tone.Text).MinWidth(0).Grow(1)
-		c.Key("restore-latest")
-		button.Button(c, latestLabel, button.Options{
-			Style: button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Compact,
-				ReduceMotion: reduced,
-			},
-		}).TextColor(tone.Text).Shrink(0).OnClick(func() {
-			setSelectedVersion(state, itemID, latestID, o.OnSelectVersion)
-		})
-	})
+	surface.Banner(c.Key("older-version-banner"), surface.BannerOptions{
+		Tone:    surface.BannerWarning,
+		Icon:    icons.History(),
+		Flush:   true,
+		Message: bannerText,
+		Actions: func() {
+			c.Key("restore-latest")
+			button.Button(c, latestLabel, button.Options{
+				Style: button.Style{
+					Variant:      button.Quiet,
+					Size:         button.Compact,
+					ReduceMotion: reduced,
+				},
+			}).TextColor(tone.Text).Shrink(0).OnClick(func() {
+				setSelectedVersion(state, itemID, latestID, o.OnSelectVersion)
+			})
+		},
+	}).Shrink(0).Padding(theme.SpaceInline, theme.SpaceControl).BorderColor(tone.Border)
 }
 
 func setSelectedVersion(state *ArtifactsState, artifactID, revisionID string, onSelectVersion func(artifactID, revisionID string)) {

@@ -375,7 +375,7 @@ func renderExecutionModelList(
 					}
 					starIcon := icons.Star()
 					if model.Favorite {
-						starIcon = execFilledStarIcon()
+						starIcon = icons.StarFilled()
 					}
 					starBtn := button.IconButton(c, favLabel, starIcon, button.Style{
 						Size:         button.Mini,

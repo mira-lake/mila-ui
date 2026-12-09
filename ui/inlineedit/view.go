@@ -2,7 +2,6 @@ package inlineedit
 
 import (
 	"fmt"
-	"hash/fnv"
 	"math"
 	"strconv"
 	"strings"
@@ -10,12 +9,14 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -68,19 +69,7 @@ type Options struct {
 }
 
 func inlineEditPresetKey(slot int, p Preset) string {
-	h := fnv.New64a()
-	writeField := func(s string) {
-		var buf [8]byte
-		n := uint64(len(s))
-		for i := range buf {
-			buf[i] = byte(n >> (i * 8))
-		}
-		_, _ = h.Write(buf[:])
-		_, _ = h.Write([]byte(s))
-	}
-	writeField(p.Label)
-	writeField(p.Instruction)
-	return fmt.Sprintf("ie-preset-%d-%016x", slot, h.Sum64())
+	return keyutil.HashKey("ie-preset-"+strconv.Itoa(slot)+"-", p.Label, p.Instruction)
 }
 
 func ignoreCancellation(Request) {}
@@ -374,7 +363,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 			if motion.Reduced(c, o.ReduceMotion) {
 				ui.Icon(c, icons.Sparkles()).Size(16, 16).TextColor(tok.Text.Muted)
 			} else {
-				ui.Spinner(c).Size(16, 16)
+				spinner.Spinner(c, spinner.Options{Size: spinner.Small, ReduceMotion: o.ReduceMotion}).AccessHidden(true)
 			}
 			ui.Text(c, label(o.Labels.Generating, "Generating")).Grow(1).MinWidth(0).Role(ui.RoleStatus).Busy(true)
 			stopButton := button.Button(c.Key("stop"), label(o.Labels.Stop, "Stop"), button.Options{Style: quiet, Icon: icons.Square()}).OnClick(actions.click(stopRewrite))

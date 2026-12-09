@@ -1,16 +1,15 @@
 package markdown
 
 import (
-	"fmt"
-	"hash/fnv"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -29,21 +28,7 @@ func focusRailTrackKey(key any) any {
 	if !ok {
 		return key
 	}
-	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
-	if clean {
-		for i := range len(raw) {
-			if raw[i] < 0x20 || raw[i] == 0x7f {
-				clean = false
-				break
-			}
-		}
-	}
-	if clean {
-		return "md-fr-k-" + raw
-	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(raw))
-	return fmt.Sprintf("md-fr-h-%016x", h.Sum64())
+	return keyutil.SafeKey("md-fr-", raw)
 }
 
 // FocusBlock describes the active top-level block tracked by FocusRail in
@@ -80,19 +65,8 @@ type focusRailState struct {
 	tracking      bool
 }
 
-func isFiniteFloat32(v float32) bool {
-	return v >= -math.MaxFloat32 && v <= math.MaxFloat32
-}
-
-func finiteNonNegative(v float32) float32 {
-	if !(v > 0 && v <= math.MaxFloat32) {
-		return 0
-	}
-	return v
-}
-
 func isFiniteRect(r ui.Rect) bool {
-	return isFiniteFloat32(r.X) && isFiniteFloat32(r.Y) && isFiniteFloat32(r.W) && isFiniteFloat32(r.H)
+	return uimath.IsFinite(r.X) && uimath.IsFinite(r.Y) && uimath.IsFinite(r.W) && uimath.IsFinite(r.H)
 }
 
 func (f *focusRailState) resetAnimation() {
@@ -140,7 +114,7 @@ func (f *focusRailState) beginSource(c *ui.Context, source string, active bool) 
 		f.measured = f.measured[:0]
 		f.signature = ui.Rect{}
 		if active {
-			c.AnimationFrame()
+			motion.RequestLayoutFrame(c)
 		}
 	}
 	f.cursor = 0
@@ -199,7 +173,7 @@ func (f *focusRailState) measure(c *ui.Context, root ui.Rect) bool {
 		}
 		top := mb.Y - root.Y
 		bottom := top + mb.H
-		if !isFiniteFloat32(top) || !isFiniteFloat32(bottom) || bottom <= top {
+		if !uimath.IsFinite(top) || !uimath.IsFinite(bottom) || bottom <= top {
 			continue
 		}
 		f.measured = append(f.measured, FocusBlock{
@@ -228,7 +202,7 @@ func (f *focusRailState) geometryDrifted(c *ui.Context, root ui.Rect) bool {
 		}
 		top := mb.Y - root.Y
 		bottom := top + mb.H
-		if !isFiniteFloat32(top) || !isFiniteFloat32(bottom) || bottom <= top {
+		if !uimath.IsFinite(top) || !uimath.IsFinite(bottom) || bottom <= top {
 			continue
 		}
 		if idx >= len(f.measured) || f.measured[idx].Top != top || f.measured[idx].Bottom != bottom {
@@ -304,7 +278,7 @@ func (f *focusRailState) update(c *ui.Context, root ui.Rect, scrollY, maxY, vpH 
 	if !f.animating {
 		f.animating = true
 		f.stamp = now
-		c.AnimationFrame()
+		motion.RequestContextFrame(c)
 		return
 	}
 	elapsed := now.Sub(f.stamp)
@@ -325,7 +299,7 @@ func (f *focusRailState) update(c *ui.Context, root ui.Rect, scrollY, maxY, vpH 
 		f.animBottom = goalBottom
 		f.animating = false
 	} else {
-		c.AnimationFrame()
+		motion.RequestContextFrame(c)
 	}
 }
 
@@ -333,9 +307,9 @@ func normalizeRailScroll(c *ui.Context, scroll *ui.ScrollState, boundedHeight fl
 	if !(boundedHeight > 0) {
 		return 0, 0, 0
 	}
-	maxY = finiteNonNegative(scroll.MaxY)
-	scrollY = min(finiteNonNegative(scroll.Y), maxY)
-	vpH = finiteNonNegative(scroll.Bounds(c).H)
+	maxY = uimath.FiniteNonNegative(scroll.MaxY)
+	scrollY = min(uimath.FiniteNonNegative(scroll.Y), maxY)
+	vpH = uimath.FiniteNonNegative(scroll.Bounds(c).H)
 	if vpH <= 0 {
 		vpH = boundedHeight
 	}
@@ -363,7 +337,7 @@ func (f *focusRailState) renderOverlay(c *ui.Context, rootHandle *ui.Handle, scr
 			// On official builds without AfterLayout, detect post-layout block
 			// or viewport geometry drift during paint and schedule one refresh.
 			rootRect := rootHandle.Bounds(c)
-			vpH := finiteNonNegative(scroll.Bounds(c).H)
+			vpH := uimath.FiniteNonNegative(scroll.Bounds(c).H)
 			vpDrift := boundedHeight > 0 && vpH > 0 && math.Abs(float64(vpH-f.lastVpH)) > 0.5
 			if f.geometryDrifted(c, rootRect) || vpDrift {
 				f.signature = rootRect
@@ -390,7 +364,7 @@ func (f *focusRailState) renderedRange() (top, height float32, ok bool) {
 	}
 	top = float32(f.animTop)
 	height = float32(f.animBottom - f.animTop)
-	if !(height > 0 && isFiniteFloat32(top) && isFiniteFloat32(height)) {
+	if !(height > 0 && uimath.IsFinite(top) && uimath.IsFinite(height)) {
 		return 0, 0, false
 	}
 	return top, height, true
@@ -487,12 +461,13 @@ func (sc *FocusRailScope) Track(c *ui.Context, key any, content func()) ui.Eleme
 // FocusRail renders a container with an optional leading margin rail that
 // smoothly glides and resizes to frame the active tracked block while skipping
 // untracked rows. The caller owns the outer key via c.Key(...) when placing
-// multiple FocusRail containers under the same parent.
+// multiple FocusRail containers under the same parent. Passing a nil state
+// returns an empty element.
 func FocusRail(c *ui.Context, s *FocusRailState, o FocusRailOptions, content func(sc *FocusRailScope)) ui.Element {
 	if s == nil {
 		return ui.Element{}
 	}
-	o.Height = finiteNonNegative(o.Height)
+	o.Height = uimath.FiniteNonNegative(o.Height)
 	windowHidden := c.WindowHidden()
 	reduced := motion.Reduced(c, o.ReduceMotion)
 	frame := ui.Column(c).FillWidth().MinWidth(0)
@@ -520,7 +495,7 @@ func FocusRail(c *ui.Context, s *FocusRailState, o FocusRailOptions, content fun
 			r := body.Bounds()
 			if isFiniteRect(r) && (r.W != s.rail.signature.W || r.H != s.rail.signature.H) {
 				s.rail.signature = r
-				c.AnimationFrame()
+				motion.RequestLayoutFrame(c)
 			}
 		}
 		if content != nil {

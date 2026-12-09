@@ -1,6 +1,7 @@
 package status
 
 import (
+	"math"
 	"strconv"
 	"time"
 
@@ -198,7 +199,8 @@ func (s *barTooltipState) render(
 			anchor.Left(max(width/2, min(bounds.W-width/2, anchorX)))
 			services := c.Services()
 			panel.Draw(func(_ *ui.Painter, r ui.Rect) {
-				if r.W != width {
+				observed := min(r.W, panelW)
+				if math.Abs(float64(observed-width)) > 0.5 {
 					services.Invalidate()
 				}
 			})

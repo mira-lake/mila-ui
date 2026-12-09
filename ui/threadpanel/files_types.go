@@ -12,7 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -28,7 +27,7 @@ const (
 	filesCompactSwitchW    float32 = 420
 	filesDefaultViewerH    float32 = 420
 	filesMinViewerH        float32 = 120
-	filesAutoSaveDelay             = 3 * theme.DurationSlow
+	filesAutoSaveDelay             = 780 * time.Millisecond
 	filesFilterModeAll             = "all"
 	filesFilterModeChanged         = "changed"
 )
@@ -228,6 +227,7 @@ type FilesState struct {
 	syncedRootPath     string
 	syncedTreeFilter   bool
 	syncedTreeSig      []filesTreeSig
+	syncedTreeVisited  map[*filetree.FileNode]struct{}
 	syncedChangedCount int
 	syncedPathIndex    map[string]*filetree.FileNode
 	savedExpanded      map[string]bool
@@ -245,6 +245,23 @@ type FilesState struct {
 	hasLastImageRev  bool
 	seenRevealSeq    uint64
 	appliedRevealSeq uint64
+	tabWidthCache    filesTabWidthCache
+}
+
+type filesTabTextKey struct {
+	name   string
+	bold   bool
+	italic bool
+}
+
+type filesTabWidthCache struct {
+	font       string
+	size       float32
+	locale     string
+	zoom       float32
+	textWidths map[filesTabTextKey]float32
+	widths     []float32
+	visibleIdx []int
 }
 
 // FilesOptions configures layout width, persistent preferences, read-only
@@ -317,6 +334,7 @@ type filesDocSyncKey struct {
 }
 
 type filesTreeSig struct {
+	parentIdx       int
 	id              string
 	name            string
 	path            string
@@ -356,6 +374,8 @@ func (s *FilesState) Close() {
 	s.overflowMenuOpen = false
 	s.pathMenuOpen = false
 	clear(s.tabMenuOpen)
+	clear(s.tabWidthCache.textWidths)
+	clear(s.syncedTreeVisited)
 	s.cancelAutoSave()
 }
 

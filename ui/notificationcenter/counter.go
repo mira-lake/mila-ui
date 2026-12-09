@@ -45,8 +45,9 @@ func (st *badgeMotionState) snap(count int) {
 }
 
 func measureBadgePill(c *ui.Context, count int, metrics bellMetrics) (string, float32) {
+	tok := theme.TokensOf(c)
 	display := badge.FormatBadgeCount(count, 0)
-	width, _ := c.MeasureText(0, ui.Span{Text: display, Font: c.Theme().Font, Size: theme.TokensOf(c).Typography.Micro, Weight: 600, Features: "tnum"})
+	width, _ := c.MeasureText(0, ui.Span{Text: display, Font: tok.Typography.UIFont, Size: tok.Typography.Micro, Weight: 600, Features: "tnum"})
 	return display, max(metrics.badgeMinWidth, width+metrics.badgePadX)
 }
 
@@ -182,7 +183,7 @@ func unreadBadge(c *ui.Context, owner any, triggerHandle *ui.Handle, tok *theme.
 
 	animating := st.motion.Mode != bellcore.BadgeIdle && !hardSuppressed && !deferLate
 	if animating {
-		c.AnimationFrame()
+		motion.RequestContextFrame(c)
 		watch := paintutil.WatchDisabledHandle(c, triggerHandle)
 		pill.Draw(func(p *ui.Painter, r ui.Rect) {
 			if watch.Disabled(c) || !paintutil.PaintActive(c, r, p.Visible()) {

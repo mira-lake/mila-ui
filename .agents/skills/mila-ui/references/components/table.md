@@ -38,7 +38,7 @@ Theme-styled virtualized data table (`table.Table`), column visibility projectio
 - In `table.ValueBarCell`, `Scale` is computed once per column via `table.ValueBarScale`; `Unknown: true`, nonfinite, or negative values show `UnknownText` (`"—"`) with no hairline, whereas measured `0` renders a baseline hairline and positive values keep at least a 3-DIP sliver.
 - Pass `table.Options{HideSortColumnSurface: true}` when pairing enhanced-SDK sortable tables with `ValueBarCell`; pass `ReduceMotion` independently to `table.Options`, `ValueBarOptions`, and `ValueBarEntranceOptions` (match `RowIndex` and `EntranceKey` with a non-nil `*ui.ListState` to share one table clock via `ValueBarEntranceProgress`; nil state or standalone calls fall back to a host-scoped clock).
 - `table.PageNav` clamps out-of-range `Page` into `1..PageCount` visually without mutating caller state or firing `OnPageChange`; `OnPageChange` only emits on explicit user activation of a different enabled page while not `Busy` or `Disabled`.
-- In `table.Pagination`, `More: true` replaces `Previous` with a `LoadingButton` wired to `Next` (enabled when `HasMore && !Busy && Next != nil`); `Busy: true` marks the root `.Busy(true)` with an inline `RoleStatus` hint.
+- In `table.Pagination`, `More: true` replaces `OnPrevious` with a `LoadingButton` wired to `OnNext` (enabled when `!Disabled && HasMore && !Busy && OnNext != nil`); `Busy: true` marks the root `.Busy(true)` with an inline `RoleStatus` hint.
 
 ## SDK Differences
 

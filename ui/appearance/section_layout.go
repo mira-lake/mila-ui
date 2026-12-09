@@ -218,129 +218,8 @@ func renderLayoutSection(c *ui.Context, st *SettingsState, value SettingsValue, 
 		})
 
 		// 3. Reading Font Size (ElasticSlider 12–24 DIP + explicit Follow UI reset chip).
-		tok := theme.TokensOf(c)
-		microSize := tok.Typography.Micro
-		mutedInk := tok.Text.Muted
 		baseDIP := effectiveBaseSizeDIP(opts)
-		followDIP := baseDIP + 2
-		if st.readingDragging {
-			if !sameThemeExceptReadingSize(opts, st.readingDragBase) {
-				abortReadingSizeDrag(st)
-			} else if opts.Typography.ReadingSize == st.readingLastPreview {
-				st.readingSawPreview = true
-			} else if st.readingSawPreview || opts.Typography.ReadingSize != st.readingStartOpt {
-				abortReadingSizeDrag(st)
-			}
-		}
-		if !st.readingDragging {
-			if !st.readingInit || st.lastReadingBase != tok.Typography.Body || st.lastReadingOpt != opts.Typography.ReadingSize {
-				st.readingInit = true
-				st.lastReadingBase = tok.Typography.Body
-				st.lastReadingOpt = opts.Typography.ReadingSize
-				st.readingSizeVal = float64(tok.Typography.ReadingSize)
-			}
-		}
-		gen := st.readingDragGen
-		liveReading := st.readingSizeEdit.Preview(st.readingSizeVal)
-		liveReadingDIP := int(math.Round(liveReading))
-		readingExplicit := opts.Typography.ReadingSize != 0
-		readingValueText := fmt.Sprintf("%d DIP", liveReadingDIP)
-		if !readingExplicit && !st.readingDragging {
-			readingValueText = i18n.Text(c, "appearanceReadingSizeFollowLabel", map[string]any{"size": followDIP})
-		}
-		followChipLabel := i18n.Text(c, "appearanceReadingSizeFollowChip", map[string]any{"size": followDIP})
-
-		sc.StackedRow(c.Key("reading-size"), settings.StackedRowOptions{
-			Title:       text("appearanceReadingSizeTitle"),
-			Description: text("appearanceReadingSizeDesc"),
-			Value:       readingValueText,
-			Modified:    readingExplicit,
-			OnReset: func() {
-				abortReadingSizeDrag(st)
-				emitThemeUpdate(value, o, func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = 0 })
-			},
-			HeaderTrailing: func() {
-				variant := button.Quiet
-				if !readingExplicit {
-					variant = button.Neutral
-				}
-				button.Button(c.Key("follow-ui-chip"), followChipLabel, button.Options{
-					Style: button.Style{
-						Variant:      variant,
-						Size:         button.Small,
-						Disabled:     o.Disabled || !readingExplicit,
-						ReduceMotion: true,
-					},
-				}).Height(22).Padding(0, 8).FontSize(microSize).OnClick(func() {
-					abortReadingSizeDrag(st)
-					emitThemeUpdate(value, o, func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = 0 })
-				})
-			},
-		}, func() {
-			st.readingSizeEdit.ElasticSlider(c.Key("reading-size-slider"), &st.readingSizeVal, float64(theme.ReadingSizeMin), float64(theme.ReadingSizeMax), slider.ElasticSliderOptions{
-				Label:        text("appearanceReadingSizeTitle"),
-				Step:         1,
-				Slim:         true,
-				Disabled:     o.Disabled,
-				ReduceMotion: o.ReduceMotion,
-				OnChange: func() {
-					if st.readingDragGen != gen {
-						return
-					}
-					preview := float32(math.Round(st.readingSizeEdit.Preview(st.readingSizeVal)))
-					if !st.readingDragging {
-						st.readingDragging = true
-						st.readingStartOpt = opts.Typography.ReadingSize
-						st.readingDragBase = normalizeThemeExceptReadingSize(opts)
-						st.readingLastPreview = preview
-						st.readingSawPreview = false
-						if preview != opts.Typography.ReadingSize {
-							emitThemeUpdate(value, o, func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = preview })
-						}
-						return
-					}
-					if preview != st.readingLastPreview {
-						st.readingLastPreview = preview
-						st.readingSawPreview = false
-						emitThemeUpdate(value, o, func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = preview })
-					}
-				},
-				OnCommit: func() {
-					if st.readingDragGen != gen {
-						return
-					}
-					prevEmitted := opts.Typography.ReadingSize
-					if st.readingDragging {
-						prevEmitted = st.readingLastPreview
-					}
-					st.readingDragging = false
-					st.readingSawPreview = false
-					committed := float32(math.Round(st.readingSizeVal))
-					if committed != prevEmitted {
-						emitThemeUpdate(value, o, func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = committed })
-					}
-				},
-				OnCancel: func() {
-					if st.readingDragGen != gen {
-						return
-					}
-					restore := st.readingStartOpt
-					shouldRestore := st.readingDragging && (restore != st.readingLastPreview || restore != opts.Typography.ReadingSize)
-					st.readingDragging = false
-					st.readingSawPreview = false
-					st.readingDragGen++
-					st.readingInit = false
-					if shouldRestore {
-						emitThemeUpdate(value, o, func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = restore })
-					}
-				},
-			})
-			ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "12 DIP").FontSize(microSize).FontFeatures("tnum").TextColor(mutedInk)
-				ui.Text(c, fmt.Sprintf("%d DIP", followDIP)).FontSize(microSize).FontFeatures("tnum").TextColor(mutedInk)
-				ui.Text(c, "24 DIP").FontSize(microSize).FontFeatures("tnum").TextColor(mutedInk)
-			})
-		})
+		renderReadingSizeRow(c, sc, st, value, opts, o, baseDIP, text)
 
 		// 4. Interface Font.
 		uiFontID := matchFontChoiceID(opts.Typography.UIFont, uiFonts)
@@ -498,6 +377,140 @@ func renderLayoutSection(c *ui.Context, st *SettingsState, value SettingsValue, 
 					})
 				})
 			})
+		})
+	})
+}
+
+func renderReadingSizeRow(
+	c *ui.Context,
+	sc *settings.Scope,
+	st *SettingsState,
+	value SettingsValue,
+	opts theme.AppearanceOptions,
+	o SettingsOptions,
+	baseDIP int,
+	text func(string) string,
+) {
+	tok := theme.TokensOf(c)
+	microSize := tok.Typography.Micro
+	mutedInk := tok.Text.Muted
+	followDIP := baseDIP + 2
+	if st.readingDragging {
+		if !sameThemeExceptReadingSize(opts, st.readingDragBase) {
+			abortReadingSizeDrag(st)
+		} else if opts.Typography.ReadingSize == st.readingLastPreview {
+			st.readingSawPreview = true
+		} else if st.readingSawPreview || opts.Typography.ReadingSize != st.readingStartOpt {
+			abortReadingSizeDrag(st)
+		}
+	}
+	if !st.readingDragging {
+		if !st.readingInit || st.lastReadingBase != tok.Typography.Body || st.lastReadingOpt != opts.Typography.ReadingSize {
+			st.readingInit = true
+			st.lastReadingBase = tok.Typography.Body
+			st.lastReadingOpt = opts.Typography.ReadingSize
+			st.readingSizeVal = float64(tok.Typography.ReadingSize)
+		}
+	}
+	gen := st.readingDragGen
+	liveReading := st.readingSizeEdit.Preview(st.readingSizeVal)
+	liveReadingDIP := int(math.Round(liveReading))
+	readingExplicit := opts.Typography.ReadingSize != 0
+	readingValueText := fmt.Sprintf("%d DIP", liveReadingDIP)
+	if !readingExplicit && !st.readingDragging {
+		readingValueText = i18n.Text(c, "appearanceReadingSizeFollowLabel", map[string]any{"size": followDIP})
+	}
+	followChipLabel := i18n.Text(c, "appearanceReadingSizeFollowChip", map[string]any{"size": followDIP})
+
+	sc.StackedRow(c.Key("reading-size"), settings.StackedRowOptions{
+		Title:       text("appearanceReadingSizeTitle"),
+		Description: text("appearanceReadingSizeDesc"),
+		Value:       readingValueText,
+		Modified:    readingExplicit,
+		OnReset: func() {
+			abortReadingSizeDrag(st)
+			emitThemeUpdate(value, o, func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = 0 })
+		},
+		HeaderTrailing: func() {
+			variant := button.Quiet
+			if !readingExplicit {
+				variant = button.Neutral
+			}
+			button.Button(c.Key("follow-ui-chip"), followChipLabel, button.Options{
+				Style: button.Style{
+					Variant:      variant,
+					Size:         button.Small,
+					Disabled:     o.Disabled || !readingExplicit,
+					ReduceMotion: true,
+				},
+			}).Height(22).Padding(0, 8).FontSize(microSize).OnClick(func() {
+				abortReadingSizeDrag(st)
+				emitThemeUpdate(value, o, func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = 0 })
+			})
+		},
+	}, func() {
+		st.readingSizeEdit.ElasticSlider(c.Key("reading-size-slider"), &st.readingSizeVal, float64(theme.ReadingSizeMin), float64(theme.ReadingSizeMax), slider.ElasticSliderOptions{
+			Label:        text("appearanceReadingSizeTitle"),
+			Step:         1,
+			Slim:         true,
+			Disabled:     o.Disabled,
+			ReduceMotion: o.ReduceMotion,
+			OnChange: func() {
+				if st.readingDragGen != gen {
+					return
+				}
+				preview := float32(math.Round(st.readingSizeEdit.Preview(st.readingSizeVal)))
+				if !st.readingDragging {
+					st.readingDragging = true
+					st.readingStartOpt = opts.Typography.ReadingSize
+					st.readingDragBase = normalizeThemeExceptReadingSize(opts)
+					st.readingLastPreview = preview
+					st.readingSawPreview = false
+					if preview != opts.Typography.ReadingSize {
+						emitThemeUpdate(value, o, func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = preview })
+					}
+					return
+				}
+				if preview != st.readingLastPreview {
+					st.readingLastPreview = preview
+					st.readingSawPreview = false
+					emitThemeUpdate(value, o, func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = preview })
+				}
+			},
+			OnCommit: func() {
+				if st.readingDragGen != gen {
+					return
+				}
+				prevEmitted := opts.Typography.ReadingSize
+				if st.readingDragging {
+					prevEmitted = st.readingLastPreview
+				}
+				st.readingDragging = false
+				st.readingSawPreview = false
+				committed := float32(math.Round(st.readingSizeVal))
+				if committed != prevEmitted {
+					emitThemeUpdate(value, o, func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = committed })
+				}
+			},
+			OnCancel: func() {
+				if st.readingDragGen != gen {
+					return
+				}
+				restore := st.readingStartOpt
+				shouldRestore := st.readingDragging && (restore != st.readingLastPreview || restore != opts.Typography.ReadingSize)
+				st.readingDragging = false
+				st.readingSawPreview = false
+				st.readingDragGen++
+				st.readingInit = false
+				if shouldRestore {
+					emitThemeUpdate(value, o, func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = restore })
+				}
+			},
+		})
+		ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "12 DIP").FontSize(microSize).FontFeatures("tnum").TextColor(mutedInk)
+			ui.Text(c, fmt.Sprintf("%d DIP", followDIP)).FontSize(microSize).FontFeatures("tnum").TextColor(mutedInk)
+			ui.Text(c, "24 DIP").FontSize(microSize).FontFeatures("tnum").TextColor(mutedInk)
 		})
 	})
 }

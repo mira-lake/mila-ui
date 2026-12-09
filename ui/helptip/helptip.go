@@ -1,13 +1,12 @@
 package helptip
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -64,7 +63,7 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	reduced := motion.Reduced(c, o.ReduceMotion)
 
-	size := finitePositive(o.TriggerSize, defaultTriggerSize)
+	size := uimath.FinitePositiveOr(o.TriggerSize, defaultTriggerSize)
 	label := o.Label
 	if label == "" {
 		if o.Variant == VariantInfo {
@@ -116,8 +115,8 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 		styleTrigger(tok, btn, false, disabled, highContrast)
 		btn.TextColor(triggerInk(tok, btn, false, disabled))
 
-		width := finitePositive(o.Width, defaultWidth)
-		maxH := finitePositive(o.MaxHeight, defaultMaxHeight)
+		width := uimath.FinitePositiveOr(o.Width, defaultWidth)
+		maxH := uimath.FinitePositiveOr(o.MaxHeight, defaultMaxHeight)
 		hovercard.HoverCard(c, btn, hovercard.Options{
 			Placement: toHoverCard(o.Placement),
 			Width:     width,
@@ -201,7 +200,7 @@ func renderClickPopover(
 	}
 
 	winW, _ := c.Size()
-	wantW := finitePositive(o.Width, defaultWidth)
+	wantW := uimath.FinitePositiveOr(o.Width, defaultWidth)
 	if winW > 0 {
 		wantW = min(wantW, max(minBubbleWidth, winW-24))
 	}
@@ -209,7 +208,7 @@ func renderClickPopover(
 	if o.hasFooter() {
 		fallbackMaxH = defaultFooterMaxHeight
 	}
-	maxH := finitePositive(o.MaxHeight, fallbackMaxH)
+	maxH := uimath.FinitePositiveOr(o.MaxHeight, fallbackMaxH)
 	contentMaxH := popoverContentMaxHeight(c, anchor, o.Placement, wantW, maxH)
 
 	dialogLabel := o.Title
@@ -260,13 +259,6 @@ func popoverContentMaxHeight(c *ui.Context, anchor ui.Element, placement Placeme
 	clampedW := min(width, availW)
 	border := min(float32(1), clampedW/2, room/2)
 	return max(float32(0), room-2*border)
-}
-
-func finitePositive(v, fallback float32) float32 {
-	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) || v <= 0 {
-		return fallback
-	}
-	return v
 }
 
 func neutralFace(tok theme.Tokens, face ui.Color) ui.Color {

@@ -32,6 +32,34 @@ func gridRowHeightFor(tok theme.Tokens) float32 {
 	return gridCellSize + 2*gridRingExtent(tok)
 }
 
+type iconGridStyle struct {
+	caption       float32
+	radius        float32
+	muted         ui.Color
+	headerSurface ui.Color
+	selection     theme.SelectionTokens
+	hoverBase     ui.Color
+	hoverEdge     ui.Color
+	hoverFill     ui.Color
+	focus         theme.FocusTokens
+	mode          theme.AppearanceMode
+}
+
+func resolveIconGridStyle(tok theme.Tokens) iconGridStyle {
+	return iconGridStyle{
+		caption:       tok.Typography.Caption,
+		radius:        tok.Radius.Control,
+		muted:         tok.Text.Muted,
+		headerSurface: tok.Surface.Overlay,
+		selection:     tok.Selection,
+		hoverBase:     tok.Surface.Base,
+		hoverEdge:     tok.Action.GhostBorderHover,
+		hoverFill:     tok.Action.GhostHover,
+		focus:         tok.Focus,
+		mode:          tok.Mode,
+	}
+}
+
 // groupedGrid keeps headers and icon rows in one native virtual list. A header
 // is not an icon candidate; only visible rows and native overscan build SVGs.
 func groupedGrid(c *ui.Context, s *State, value string, width float32, label string, tok theme.Tokens, confirm func(string)) {
@@ -41,7 +69,6 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 	columns := max(1, int((usable+gridCellGap)/(gridCellSize+gridCellGap)))
 	s.layout(columns)
 	cat := s.catalog
-	t := c.Theme()
 	s.list.Key = func(i int) any {
 		r := s.rows[i]
 		key := rowKey{group: cat.categories[r.group].ID, header: r.header}
@@ -52,10 +79,7 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 	}
 	s.list.Header = func(i int) bool { return s.rows[i].header }
 	var active ui.Element
-	caption, muted, headerSurface := tok.Typography.Caption, tok.Text.Muted, tok.Surface.Overlay
-	selection, selectedInk, selectedEdge := tok.Selection.Surface, tok.Selection.Text, tok.Selection.Border
-	hoverBase, hoverEdge, hoverFill := tok.Surface.Base, tok.Action.GhostBorderHover, tok.Action.GhostHover
-	focus, mode := tok.Focus, tok.Mode
+	style := resolveIconGridStyle(tok)
 	c.Key("grid")
 	list := ui.List(c, &s.list, len(s.rows), func(i int) {
 		r := s.rows[i]
@@ -66,8 +90,8 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 				label = i18n.Text(c, "iconPickerOther", nil)
 			}
 			ui.Text(c, label).Role(ui.RoleHeading).Level(3).
-				FillWidth().Height(gridHeaderHeight).Padding(5, ringInset).FontSize(caption).FontWeight(600).
-				TextColor(muted).Background(headerSurface)
+				FillWidth().Height(gridHeaderHeight).Padding(5, ringInset).FontSize(style.caption).FontWeight(600).
+				TextColor(style.muted).Background(style.headerSurface)
 			return
 		}
 		ui.Row(c).FillWidth().Height(rowHeight).Padding(0, ringInset).Gap(gridCellGap).AlignItems(ui.Center).Children(func() {
@@ -75,7 +99,7 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 				name := cat.entries[s.results[j]].Name
 				c.Key(name)
 				// The grid cell remains the full-slot hit target for the icon and highlight.
-				tile := ui.ButtonBase(c).Grow(1).Basis(0).MinWidth(0).Height(gridCellSize).Center().Radius(t.Radius).
+				tile := ui.ButtonBase(c).Grow(1).Basis(0).MinWidth(0).Height(gridCellSize).Center().Radius(style.radius).
 					TabStop(false).Label(name).AccessSelected(name == value).OnClick(func() { confirm(name) })
 				if !s.list.Focused(c) {
 					tile.Tooltip(name)
@@ -88,23 +112,22 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 				}
 				var oledHoverStroke ui.Color
 				if selected {
-					tile.Background(selection).TextColor(selectedInk).Border(1, selectedEdge)
+					tile.Background(style.selection.Surface).TextColor(style.selection.Text).Border(1, style.selection.Border)
 				} else if hovered {
-					if mode == theme.AppearanceBlack {
-						tile.Background(hoverBase)
-						oledHoverStroke = hoverEdge
+					if style.mode == theme.AppearanceBlack {
+						tile.Background(style.hoverBase)
+						oledHoverStroke = style.hoverEdge
 					} else {
-						tile.Background(hoverFill)
+						tile.Background(style.hoverFill)
 					}
 				}
 				if oledHoverStroke.A != 0 || focused {
-					radius := t.Radius
 					tile.DrawOver(func(p *ui.Painter, r ui.Rect) {
 						if oledHoverStroke.A != 0 {
-							p.Stroke(r, oledHoverStroke, radius, theme.BorderWidthBase)
+							p.Stroke(r, oledHoverStroke, style.radius, theme.BorderWidthBase)
 						}
 						if focused {
-							(theme.Tokens{Focus: focus, Mode: mode}).PaintFocusRing(p, r, radius, false)
+							(theme.Tokens{Focus: style.focus, Mode: style.mode}).PaintFocusRing(p, r, style.radius, false)
 						}
 					})
 				}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 const (
@@ -154,28 +155,28 @@ func shadeMoonSurface(px moonPixel, lx, ly, lz float64, dark bool) (float64, flo
 		earthshine := (0.118 + 0.058*px.albedo) * (0.76 + 0.24*px.nz)
 		lum := earthshine*(1-term) + math.Max(earthshine, lit)
 		// Subtle cool graphite shadow transitioning into luminous pearl-silver highlights.
-		t := clamp01(lum)
-		r := clamp01(lum * (0.945 + 0.050*t))
-		g := clamp01(lum * (0.960 + 0.038*t))
-		b := clamp01(lum * (0.992 + 0.008*t))
+		t := uimath.Clamp01(lum)
+		r := uimath.Clamp01(lum * (0.945 + 0.050*t))
+		g := uimath.Clamp01(lum * (0.960 + 0.038*t))
+		b := uimath.Clamp01(lum * (0.992 + 0.008*t))
 		return r, g, b
 	}
 
 	// Light theme: luminous silver highlands with clear mare detail, deep slate
 	// shadow hemisphere, and subtle limb shading for jewel-like edge definition.
 	limb := 0.56 + 0.44*math.Pow(px.nz, 0.44)
-	albedo := clamp01(0.08 + 0.96*px.albedo)
+	albedo := uimath.Clamp01(0.08 + 0.96*px.albedo)
 	lit := term * (0.20 + 1.12*diffuse) * limb * albedo
 	earthshine := (0.155 + 0.080*px.albedo) * (0.72 + 0.28*px.nz)
 	lum := earthshine*(1-term) + math.Max(earthshine, lit)
 	// Gentle cool-slate darkening right along the outer 12% limb keeps full moon
 	// crisp against bright white bars without an artificial outline.
 	edge := math.Pow(1-px.nz, 4.0) * 0.28
-	lum = clamp01(lum * (1 - edge))
-	t := clamp01(lum)
-	r := clamp01(lum * (0.895 + 0.095*t))
-	g := clamp01(lum * (0.928 + 0.068*t))
-	b := clamp01(lum * (0.988 + 0.012*t))
+	lum = uimath.Clamp01(lum * (1 - edge))
+	t := uimath.Clamp01(lum)
+	r := uimath.Clamp01(lum * (0.895 + 0.095*t))
+	g := uimath.Clamp01(lum * (0.928 + 0.068*t))
+	b := uimath.Clamp01(lum * (0.988 + 0.012*t))
 	return r, g, b
 }
 
@@ -216,12 +217,12 @@ func buildWorkingMoonSurface() []moonPixel {
 			cell.coverage = smoothstep(radius+0.7, radius-0.7, dist)
 			// Dark theme: soft 3px outer moonlight bloom outside the lit limb.
 			if dist >= radius-0.8 && dist <= radius+3.0 {
-				t := clamp01(1 - (dist-(radius-0.3))/3.3)
+				t := uimath.Clamp01(1 - (dist-(radius-0.3))/3.3)
 				cell.haloDark = t * t
 			}
 			// Light theme: tight 1.1px crisp silhouette definition ring (no smudge).
 			if dist >= radius-0.6 && dist <= radius+1.15 {
-				t := clamp01(1 - (dist-(radius-0.2))/1.35)
+				t := uimath.Clamp01(1 - (dist-(radius-0.2))/1.35)
 				cell.haloLight = t * t
 			}
 			if r2 < 1.04 {
@@ -346,7 +347,7 @@ func sampleLunarTerrain(u, v, nz float64) (albedo, height float64) {
 		}
 	}
 	// Gently sharpen mare borders so geography stays crisp at 18–20 DIP.
-	mareMask := smoothstep(0.08, 0.85, clamp01(mareSum))
+	mareMask := smoothstep(0.08, 0.85, uimath.Clamp01(mareSum))
 	albedo -= mareMask * 0.54
 	height -= mareMask * 0.34
 
@@ -376,7 +377,7 @@ func sampleLunarTerrain(u, v, nz float64) (albedo, height float64) {
 		}
 	}
 
-	return clamp01(albedo), clamp01(height)
+	return uimath.Clamp01(albedo), uimath.Clamp01(height)
 }
 
 func lunarFBM(x, y float64, octaves int) float64 {
@@ -416,26 +417,16 @@ func lunarHash(x, y int) float64 {
 }
 
 func smoothstep(edge0, edge1, x float64) float64 {
-	t := clamp01((x - edge0) / (edge1 - edge0))
+	t := uimath.Clamp01((x - edge0) / (edge1 - edge0))
 	return t * t * (3 - 2*t)
 }
 
-func clamp01(v float64) float64 {
-	if v < 0 {
-		return 0
-	}
-	if v > 1 {
-		return 1
-	}
-	return v
-}
-
 func premulRGBA(r, g, b, a float64) color.RGBA {
-	ca := clamp01(a)
+	ca := uimath.Clamp01(a)
 	return color.RGBA{
-		R: uint8(math.Round(clamp01(r) * ca * 255)),
-		G: uint8(math.Round(clamp01(g) * ca * 255)),
-		B: uint8(math.Round(clamp01(b) * ca * 255)),
+		R: uint8(math.Round(uimath.Clamp01(r) * ca * 255)),
+		G: uint8(math.Round(uimath.Clamp01(g) * ca * 255)),
+		B: uint8(math.Round(uimath.Clamp01(b) * ca * 255)),
 		A: uint8(math.Round(ca * 255)),
 	}
 }

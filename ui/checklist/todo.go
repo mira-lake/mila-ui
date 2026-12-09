@@ -17,7 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/status"
-
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -121,7 +121,7 @@ func TodoList(c *ui.Context, o TodoOptions) ui.Element {
 // The panel opens below the trigger when comfortable room is available and
 // flips above near the bottom edge. Escape, outside presses and the close button
 // dismiss it; explicit close and Escape return focus to the trigger. Closed
-// popups build no task rows.
+// popups build no task rows. Passing a nil state returns an empty element.
 func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 	if s == nil {
 		return ui.Element{}
@@ -138,80 +138,91 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 			summary = i18n.Text(c, "todoUpdating", nil)
 		}
 	}
-	trigger := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}).
-		Bind(&s.trigger).FontFeatures("tnum").Label(title).Description(summary).Tooltip(title + " · " + summary).HasPopup(ui.PopupDialog)
 	countVal := math.NaN()
 	if len(o.Items) > 0 {
 		countVal = float64(done)
 	}
+	triggerSize := button.Small
 	if o.HideCount {
-		trigger.Size(24, 24).MinHeight(24).Padding(0)
-	} else if len(o.Items) > 0 {
+		triggerSize = button.Compact
+	}
+	trigger := button.Button(c, title, button.Options{
+		Style: button.Style{
+			Variant:      button.Quiet,
+			Size:         triggerSize,
+			IconOnly:     o.HideCount,
+			Disabled:     o.Disabled,
+			ReduceMotion: o.ReduceMotion,
+		},
+		Content: func() {
+			ringSize := float32(18)
+			if o.HideCount {
+				ringSize = 16
+			}
+			if len(o.Items) > 0 {
+				c.Key("ring")
+				progressring.Ring(c, progressring.Options{
+					Total:        len(o.Items),
+					Completed:    done,
+					InProgress:   active,
+					Size:         ringSize,
+					ReduceMotion: o.ReduceMotion,
+				}).AccessHidden(true)
+			} else {
+				c.Key("button-icon")
+				size := button.Small.IconSize()
+				if o.HideCount {
+					size = 13
+				}
+				ui.Icon(c, icons.ListTodo()).Size(size, size).AccessHidden(true)
+			}
+			if !o.HideCount {
+				motion.NumericText(c, count, countVal, motion.NumericOptions{
+					Tempo:        motion.NumericDefault,
+					ReduceMotion: o.ReduceMotion,
+				}).SingleLine()
+			}
+		},
+	}).Bind(&s.trigger).FontFeatures("tnum").Description(summary).Tooltip(title + " · " + summary).HasPopup(ui.PopupDialog)
+	if !o.HideCount && len(o.Items) > 0 {
 		trigger.Gap(6)
 	}
-	trigger.Children(func() {
-		ringSize := float32(18)
-		if o.HideCount {
-			ringSize = 16
-		}
-		if len(o.Items) > 0 {
-			c.Key("ring")
-			progressring.Ring(c, progressring.Options{
-				Total:        len(o.Items),
-				Completed:    done,
-				InProgress:   active,
-				Size:         ringSize,
-				ReduceMotion: o.ReduceMotion,
-			}).AccessHidden(true)
-		} else {
-			c.Key("button-icon")
-			size := button.Small.IconSize()
-			if o.HideCount {
-				size = 13
-			}
-			ui.Icon(c, icons.ListTodo()).Size(size, size).AccessHidden(true)
-		}
-		if !o.HideCount {
-			motion.NumericText(c, count, countVal, motion.NumericOptions{
-				Tempo:        motion.NumericDefault,
-				ReduceMotion: o.ReduceMotion,
-			}).SingleLine()
-		}
-	})
 	trigger.OnClick(func() { s.Open = !s.Open })
 	mount.Bind(c, trigger, "todo-mount", s, func(s *TodoState) { s.Open = false })
 	available := overlay.WatchAnchor(c, trigger, &s.Open, nil)
 	trigger.Expanded(s.Open)
-	if available == nil {
-		return trigger
-	}
-	w, h := c.Size()
-	bounds := trigger.Bounds()
+	var openPtr *bool
+	var placement surface.Placement
+	var scrollMaxH float32
 	const (
 		todoMaxPanelHeight   float32 = 340
 		todoHeaderReserve    float32 = 76
 		todoPreferBelowFloor float32 = 260
 	)
-	above := max(float32(0), bounds.Y-24)
-	below := max(float32(0), h-bounds.Y-bounds.H-24)
-	openBelow := below >= todoPreferBelowFloor || below >= above
-	room := above
-	if openBelow {
-		room = below
-	}
-	panelMaxH := max(float32(1), min(todoMaxPanelHeight, room))
-	scrollMaxH := max(float32(1), panelMaxH-todoHeaderReserve)
-	panelWidth := min(float32(388), max(float32(1), w-24))
-	panel := ui.PopoverBase(c.Key("todo-popover-"+s.keyID()), trigger, &s.Open, func(panel ui.Element) {
-		panel.Column().Width(panelWidth).MaxHeight(panelMaxH).MinWidth(0).
-			Padding(0).Gap(0).AttachEdgeMargin(12).Label(title)
+	if available != nil {
+		openPtr = &s.Open
+		_, h := c.Size()
+		bounds := trigger.Bounds()
+		above := max(float32(0), bounds.Y-24)
+		below := max(float32(0), h-bounds.Y-bounds.H-24)
+		openBelow := below >= todoPreferBelowFloor || below >= above
+		room := above
+		placement = surface.PlacementAboveEnd
 		if openBelow {
-			panel.Margin(6, 0, 0, 0).AttachTo(trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
-		} else {
-			panel.Margin(0, 0, 6, 0).AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd)
+			room = below
+			placement = surface.PlacementBelowEnd
 		}
-		tok := theme.TokensOf(c)
-		theme.TokensOf(c).ApplyFloating(panel)
+		panelMaxH := max(float32(1), min(todoMaxPanelHeight, room))
+		scrollMaxH = max(float32(1), panelMaxH-todoHeaderReserve)
+	}
+	tok := theme.TokensOf(c)
+	panel := surface.PopoverWith(c.Key("todo-popover-"+s.keyID()), trigger, openPtr, surface.PopoverOptions{
+		Placement: placement,
+		Width:     388,
+		MaxHeight: todoMaxPanelHeight,
+		NoPadding: true,
+		NoScroll:  true,
+	}, func() {
 		ui.Column(c).FillWidth().Shrink(0).Padding(14, 18, 12, 18).
 			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).Children(func() {
@@ -231,9 +242,9 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 					Tempo:        motion.NumericDefault,
 					ReduceMotion: o.ReduceMotion,
 				}).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Description(summary)
-				button.IconButton(c, i18n.Text(c, "todoClose", nil), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}).Size(24, 24).
+				button.IconButton(c, i18n.Text(c, "todoClose", nil), icons.X(), button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: o.ReduceMotion}).
 					OnClick(func() {
-						if available() {
+						if available != nil && available() {
 							s.Open = false
 							s.trigger.Focus(c)
 						}
@@ -244,10 +255,13 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 			todoList(c, o, title, 9).Padding(8, 18, 18, 18)
 		})
 	})
-	// Outside presses may focus a different control. Return only focus that
-	// belonged to this popup, leaving that native outside-press behavior intact.
-	if panel.Dismissed() && !trigger.PressedOutside() {
-		s.trigger.Focus(c)
+	if panel.Valid() {
+		panel.Gap(0).Label(title)
+		// Outside presses may focus a different control. Return only focus that
+		// belonged to this popup, leaving that native outside-press behavior intact.
+		if panel.Dismissed() && !panel.PressedOutside() && !trigger.PressedOutside() {
+			s.trigger.Focus(c)
+		}
 	}
 	return trigger
 }

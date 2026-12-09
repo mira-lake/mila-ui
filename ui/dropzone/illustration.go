@@ -2,6 +2,7 @@ package dropzone
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,7 +23,7 @@ func renderPromptIllustration(
 	if open <= 0.01 {
 		return
 	}
-	slot.Height(68 * open).Opacity(clamp01(open * 1.2)).AccessHidden(true)
+	slot.Height(68 * open).Opacity(uimath.Clamp[float32](open*1.2, 0, 1)).AccessHidden(true)
 	slot.Children(func() {
 		ui.Box(c).Height(10)
 		stage := ui.Box(c).Size(76, 44)

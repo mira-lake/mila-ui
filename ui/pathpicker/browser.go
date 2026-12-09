@@ -5,17 +5,19 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Browser renders the complete interactive directory and file browser surface
 // inline inside the current layout. Retain state on the window model and key
 // before calling. Use [PathPickerDialog] to present the same browser inside a
-// native modal dialog.
+// native modal dialog. Passing a nil state returns an empty element.
 func Browser(c *ui.Context, state *State, o Options) ui.Element {
 	if state == nil {
 		return ui.Element{}
@@ -38,7 +40,7 @@ func renderBrowserSurface(
 	winW, _ := c.Size()
 	width := o.Width
 	if width > 0 {
-		width = finitePositive(width, defaultDialogWidth)
+		width = uimath.FinitePositiveOr(width, defaultDialogWidth)
 	}
 	effectiveW := winW
 	if width > 0 && (effectiveW <= 0 || width < effectiveW) {
@@ -46,7 +48,7 @@ func renderBrowserSurface(
 	}
 	narrow := effectiveW > 0 && effectiveW < narrowBreakpoint
 
-	height := finitePositive(o.Height, defaultBrowserHeight)
+	height := uimath.FinitePositiveOr(o.Height, defaultBrowserHeight)
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
 	root.Disabled(o.Disabled || c.WindowHidden() || clipped(root)).DimDisabled(false)
@@ -137,14 +139,12 @@ func renderBrowserTitleRow(
 		}
 		if o.ContextSubtitle != "" {
 			c.Key("context-subtitle")
-			ui.Row(c).Shrink(1).MinWidth(0).MinHeight(22).Padding(0, 8).AlignItems(ui.Center).
-				Radius(theme.RadiusPill).
+			tag.Tag(c, o.ContextSubtitle, tag.Options{
+				Size: tag.TagMicro,
+				Pill: true,
+			}).Shrink(1).MinHeight(22).Padding(0, 8).
 				Background(neutralFace(tok, tok.Surface.Base)).
-				Border(theme.BorderWidthBase, tok.Border.Subtle).
-				Children(func() {
-					ui.Text(c, o.ContextSubtitle).FontSize(tok.Typography.Micro).FontWeight(500).
-						TextColor(tok.Text.Secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
-				})
+				Border(theme.BorderWidthBase, tok.Border.Subtle)
 		}
 		ui.Spacer(c).MinWidth(4)
 		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {

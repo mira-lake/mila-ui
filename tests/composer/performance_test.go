@@ -25,9 +25,91 @@ func BenchmarkPastedSnippetPreview(b *testing.B) {
 }
 
 func BenchmarkDraftSlotSwitch(b *testing.B) {
+	benchmarkDraftSlotSwitchCount(b, 128)
+}
+
+func BenchmarkDraftSlotSwitchSizes(b *testing.B) {
+	for _, count := range []int{0, 16, 128, 512} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			benchmarkDraftSlotSwitchCount(b, count)
+		})
+	}
+	b.Run("LongUnicodeNoRefs", func(b *testing.B) {
+		var s composer.State
+		defer s.Close()
+		longText := strings.Repeat("长文本段落示例🚀 ", 512)
+		for slot := range 2 {
+			s.SelectDraftSlot(slot)
+			s.ReplaceDraft(longText)
+		}
+		b.ReportAllocs()
+		for b.Loop() {
+			if !s.SelectDraftSlot(1 - s.DraftSlotIndex()) {
+				b.Fatal("slot switch failed")
+			}
+		}
+	})
+	b.Run("ShortDenseRefs", func(b *testing.B) {
+		var s composer.State
+		defer s.Close()
+		const count = 256
+		text := strings.Repeat("@a ", count)
+		refs := make([]composer.Reference, count)
+		for i := range refs {
+			refs[i] = composer.Reference{ID: fmt.Sprint(i), Trigger: composer.TriggerMention, Token: "@a", RuneStart: 3 * i, RuneEnd: 3*i + 2}
+		}
+		for slot := range 2 {
+			s.SelectDraftSlot(slot)
+			s.ReplaceDraftWithReferences(text, refs)
+		}
+		b.ReportAllocs()
+		for b.Loop() {
+			if !s.SelectDraftSlot(1 - s.DraftSlotIndex()) {
+				b.Fatal("slot switch failed")
+			}
+		}
+	})
+	b.Run("WithFiles", func(b *testing.B) {
+		var s composer.State
+		files := dropzone.NewState()
+		defer func() {
+			s.Close()
+			files.Close()
+		}()
+		changes := 0
+		tt := newComposerTester(640, 360, false, func(c *ui.Context) {
+			composer.Composer(c, &s, composer.Options{
+				ReduceMotion: true,
+				Attachments: composer.AttachmentOptions{
+					Enabled: true,
+					Files:   files,
+					Dropzone: dropzone.Options{
+						OnChange: func([]dropzone.ItemSummary) { changes++ },
+					},
+				},
+			})
+		})
+		for slot := range 2 {
+			s.SelectDraftSlot(slot)
+			s.ReplaceDraft(fmt.Sprintf("slot %d with file", slot))
+			files.AddCandidates([]dropzone.Candidate{{Name: fmt.Sprintf("f-%d.txt", slot), Size: 128}})
+		}
+		tt.Frame()
+		b.ReportAllocs()
+		for b.Loop() {
+			if !s.SelectDraftSlot(1 - s.DraftSlotIndex()) {
+				b.Fatal("slot switch with files failed")
+			}
+		}
+		if changes == 0 {
+			b.Fatal("expected dropzone OnChange notifications")
+		}
+	})
+}
+
+func benchmarkDraftSlotSwitchCount(b *testing.B, count int) {
 	var s composer.State
 	defer s.Close()
-	const count = 128
 	text := strings.Repeat("@x ", count)
 	refs := make([]composer.Reference, count)
 	for i := range refs {
@@ -149,5 +231,47 @@ func BenchmarkSurvivingAttachmentAnchors(b *testing.B) {
 	}
 	if len(s.References()) != count {
 		b.Fatal("an edit beyond the anchors removed references")
+	}
+}
+
+func BenchmarkInlinePillPureScroll(b *testing.B) {
+	for _, tc := range []struct {
+		name string
+		step float32
+	}{
+		{name: "InBand", step: 12},
+		{name: "CrossBand", step: 220},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			const count = 256
+			var s composer.State
+			defer s.Close()
+			refs := make([]composer.Reference, count)
+			for i := range refs {
+				refs[i] = composer.Reference{ID: fmt.Sprint(i), Trigger: composer.TriggerMention, Token: "@x", RuneStart: i * 3, RuneEnd: i*3 + 2}
+			}
+			s.ReplaceDraftWithReferences(strings.Repeat("@x ", count), refs)
+			o := composer.Options{MaxLines: 4, ReduceMotion: true, MaxWidth: 420}
+			tt := newComposerTester(680, 500, false, func(c *ui.Context) { composer.Composer(c, &s, o) })
+			ed, ok := tt.Find("Message composer")
+			if !ok {
+				b.Fatal("missing editor")
+			}
+			cx, cy := ed.X+ed.W/2, ed.Y+ed.H/2
+			// Start near the middle so both positive and negative steps stay inside scrollable range.
+			tt.Scroll(cx, cy, 0, -s.EditorScroll().Y/2)
+			tt.Frame()
+			b.ReportAllocs()
+			dir := float32(1)
+			for b.Loop() {
+				beforeY := s.EditorScroll().Y
+				tt.Scroll(cx, cy, 0, dir*tc.step)
+				tt.Frame()
+				if s.EditorScroll().Y == beforeY {
+					b.Fatalf("scroll did not move EditorScroll().Y (remained %.1f)", beforeY)
+				}
+				dir = -dir
+			}
+		})
 	}
 }

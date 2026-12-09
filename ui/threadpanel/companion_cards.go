@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -522,17 +523,11 @@ func renderCompanionWorkerHoverCard(
 }
 
 func renderCompanionKindTag(c *ui.Context, text string, tok theme.Tokens) {
-	tone := tok.Status.Neutral
-	ui.Row(c.Key("kind")).
-		MinHeight(18).Shrink(0).MinWidth(0).MaxWidth(72).
-		Padding(0, theme.SpaceInline).AlignItems(ui.Center).Justify(ui.Center).
-		Radius(tok.Radius.Control).Background(tone.Surface).Border(theme.BorderWidthBase, tone.Border).
-		Role(ui.RoleGroup).Label(text).
-		Children(func() {
-			ui.Text(c, text).
-				FontSize(tok.Typography.Micro).FontWeight(500).
-				TextColor(tone.Text).SingleLine().Ellipsis("…").AccessHidden(true)
-		})
+	tag.Tag(c.Key("kind"), text, tag.Options{
+		Tone: tag.TagNeutral,
+		Size: tag.TagMicro,
+	}).MinHeight(18).MaxWidth(72).Padding(0, theme.SpaceInline).
+		Radius(tok.Radius.Control).Role(ui.RoleGroup).Label(text)
 }
 
 // CompanionPlanCardLabels supplies optional caller-localized labels for

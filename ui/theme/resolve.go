@@ -96,6 +96,8 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		DefaultTint:   TintAmount(o.Tint.Amount(DefaultTintAmount)),
 		Mode:          mode,
 		HighContrast:  highContrast,
+		hasAccentSeed: true,
+		accentSeed:    t.Accent,
 		Surface:       surface,
 		Border:        border,
 		Text:          text,

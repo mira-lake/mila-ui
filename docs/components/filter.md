@@ -147,7 +147,7 @@ navigation keys. Left enters a field and Right returns to its parent.
 Chinese labels remain readable selectable options; neither style contains a
 text-input editor. Selection and clear return focus to Add filter; removal
 focuses a neighboring remove action or the trigger. Native announcements
-describe changes. System reduced motion disables the short anchored transitions.
+describe changes. `Options.ReduceMotion` and system reduced motion disable the short anchored transitions.
 
 The implementation composes native MyGo buttons, lists, popovers and native submenus with library
 tokens. The cascade displays each level in a native submenu.

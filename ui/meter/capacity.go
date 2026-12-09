@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -291,9 +292,22 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 
 	return root.Children(func() {
 		c.Key("trigger")
-		style := button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: o.Compact, ReduceMotion: reduced}
-		b := button.StyleButton(c, ui.ButtonBase(c), style).Bind(&s.anchor).
-			Label(label).HasPopup(ui.PopupDialog).Expanded(s.open)
+		style := button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced}
+		b := button.Button(c, label, button.Options{
+			Style: style,
+			Content: func() {
+				contextRingRender(c, ui.Box(c), v, running, reduced)
+				if !o.Compact {
+					contextPercent(c, v, !reduced)
+				}
+			},
+		}).Bind(&s.anchor).HasPopup(ui.PopupDialog).Expanded(s.open)
+		if o.Compact {
+			b.Width(button.Small.Height()).Padding(0)
+			if b.IsDisabled() {
+				b.TextColor(tok.Disabled.Icon)
+			}
+		}
 		if s.open && !b.IsDisabled() {
 			b.Background(tok.Surface.Pressed)
 		}
@@ -306,12 +320,7 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 			}
 			b.Tooltip(tip)
 		}
-		b.Children(func() {
-			contextRingRender(c, ui.Box(c), v, running, reduced)
-			if !o.Compact {
-				contextPercent(c, v, !reduced)
-			}
-		}).OnClick(func() { s.open = !s.open })
+		b.OnClick(func() { s.open = !s.open })
 
 		if comp.Phase != ContextCompactionIdle || comp.Detail != "" {
 			contextWindowStatus(c, comp)
@@ -396,12 +405,18 @@ func renderCapacityHero(c *ui.Context, v ContextSnapshot, ratioText string, rati
 		contextPercent(c, v, !reduced).FontSize(tok.Typography.Heading).FontWeight(600).Shrink(0).SingleLine()
 		switch {
 		case running:
-			ui.Box(c).Padding(1, 6).Radius(theme.RadiusPill).Background(tok.Status.Info.Surface).Shrink(0).Children(func() {
-				ui.Text(c, i18n.Text(c, "windowCompacting", nil)).FontSize(max(float32(10), tok.Typography.Micro-0.5)).FontWeight(600).TextColor(tok.Status.Info.Text).SingleLine()
+			tag.Tag(c, i18n.Text(c, "windowCompacting", nil), tag.Options{
+				Size:       tag.TagMicro,
+				Tone:       tag.TagProcessing,
+				Pill:       true,
+				Borderless: true,
 			})
 		case known && ratio > 1:
-			ui.Box(c).Padding(1, 6).Radius(theme.RadiusPill).Background(tok.Status.Danger.Surface).Shrink(0).Children(func() {
-				ui.Text(c, i18n.Text(c, "capacityOverBadge", nil)).FontSize(max(float32(10), tok.Typography.Micro-0.5)).FontWeight(600).TextColor(tok.Status.Danger.Text).SingleLine()
+			tag.Tag(c, i18n.Text(c, "capacityOverBadge", nil), tag.Options{
+				Size:       tag.TagMicro,
+				Tone:       tag.TagDanger,
+				Pill:       true,
+				Borderless: true,
 			})
 		}
 		inspectionSlot = ui.Row(c).Width(0).Grow(1).MinWidth(0).Height(16).AlignItems(ui.Center).

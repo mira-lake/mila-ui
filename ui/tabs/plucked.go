@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -40,11 +41,12 @@ const (
 	pluckedOscHalfCycles = 4.5
 )
 
-var (
-	pluckedOpenDuration  = time.Duration(float64(theme.DurationFast) * 1.15)
-	pluckedCloseDuration = time.Duration(float64(theme.DurationFast) * 0.90)
+const (
+	// Plucked string reveal and pointer velocity sampling windows.
+	pluckedOpenDuration  = 138 * time.Millisecond
+	pluckedCloseDuration = 108 * time.Millisecond
 	pluckedTouchGuard    = theme.DurationPress
-	pluckedVelWindow     = time.Duration(float64(theme.DurationFast) * 0.75)
+	pluckedVelWindow     = 90 * time.Millisecond
 )
 
 type tabStringState struct {
@@ -142,7 +144,7 @@ func (p *tabsPluckedState) onStripHandleInput(ev ui.InputEvent) bool {
 			return false
 		}
 		dx, dy := ev.X-prevX, ev.Y-prevY
-		if abs32(dx) <= pluckedMoveEpsilonDIP && abs32(dy) <= pluckedMoveEpsilonDIP {
+		if uimath.Abs32(dx) <= pluckedMoveEpsilonDIP && uimath.Abs32(dy) <= pluckedMoveEpsilonDIP {
 			return false
 		}
 		if p.lastMoveAt.IsZero() || ev.Time.Sub(p.lastMoveAt) > pluckedVelWindow ||
@@ -241,14 +243,14 @@ func (s *tabStringState) currentReveal(now time.Time) float32 {
 
 func (s *tabStringState) setRevealTarget(target float32, now time.Time, baseDur time.Duration) {
 	cur := s.currentReveal(now)
-	if abs32(target-cur) <= 0.001 || baseDur <= 0 {
+	if uimath.Abs32(target-cur) <= 0.001 || baseDur <= 0 {
 		s.setRevealImmediate(target)
 		return
 	}
 	if s.revealTarget == target && s.revealDur > 0 && !s.revealStart.IsZero() && now.Sub(s.revealStart) < s.revealDur {
 		return
 	}
-	scaled := time.Duration(float64(baseDur) * float64(abs32(target-cur)))
+	scaled := time.Duration(float64(baseDur) * float64(uimath.Abs32(target-cur)))
 	if scaled <= 0 {
 		s.setRevealImmediate(target)
 		return
@@ -262,7 +264,7 @@ func (s *tabStringState) setRevealTarget(target float32, now time.Time, baseDur 
 func (s *tabStringState) pluck(now time.Time, spanW, scale float32) {
 	dur := pluckedRingDuration(spanW)
 	amp := pluckedBendDepth(spanW) * scale
-	if dur <= 0 || abs32(amp) < pluckedFlatEpsilonDIP {
+	if dur <= 0 || uimath.Abs32(amp) < pluckedFlatEpsilonDIP {
 		return
 	}
 	s.ringStart = now
@@ -290,21 +292,21 @@ func (s *tabStringState) evalReveal(now time.Time, selected, reduced bool) (floa
 		return 1, false
 	}
 	if reduced || s.revealDur <= 0 || s.revealStart.IsZero() {
-		return clamp01f(s.revealTarget), false
+		return uimath.Clamp01(s.revealTarget), false
 	}
 	elapsed := now.Sub(s.revealStart)
 	if elapsed <= 0 {
-		return clamp01f(s.revealFrom), true
+		return uimath.Clamp01(s.revealFrom), true
 	}
 	if elapsed >= s.revealDur {
-		return clamp01f(s.revealTarget), false
+		return uimath.Clamp01(s.revealTarget), false
 	}
 	t := float32(float64(elapsed) / float64(s.revealDur))
-	return clamp01f(s.revealFrom + (s.revealTarget-s.revealFrom)*easeOutCubic32(t)), true
+	return uimath.Clamp01(s.revealFrom + (s.revealTarget-s.revealFrom)*easeOutCubic32(t)), true
 }
 
 func (s *tabStringState) evalBend(now time.Time, reduced bool) (float32, bool) {
-	if reduced || s.ringStart.IsZero() || s.ringDuration <= 0 || abs32(s.amplitude) < pluckedFlatEpsilonDIP {
+	if reduced || s.ringStart.IsZero() || s.ringDuration <= 0 || uimath.Abs32(s.amplitude) < pluckedFlatEpsilonDIP {
 		return 0, false
 	}
 	elapsed := now.Sub(s.ringStart)
@@ -453,7 +455,7 @@ func samplePluckedInput(p *tabsPluckedState, el, stripRow ui.Element, closable b
 			sample.moved = true
 		}
 		recentVel := !p.lastMoveAt.IsZero() && fc.now.Sub(p.lastMoveAt) <= pluckedVelWindow
-		if recentVel && p.velY < -pluckedUpwardDeltaDIP && abs32(p.velY) > abs32(p.velX)*pluckedUpwardRatio {
+		if recentVel && p.velY < -pluckedUpwardDeltaDIP && uimath.Abs32(p.velY) > uimath.Abs32(p.velX)*pluckedUpwardRatio {
 			sample.dir = -1
 		} else if enteringHover && ly > box.H*pluckedBottomEntryFrac && (!recentVel || p.velY <= 0) {
 			sample.dir = -1
@@ -542,7 +544,7 @@ func stepPluckedStrings(
 
 	dragging := dragFrom >= 0
 	scrollX := local.strip.X
-	scrollChanged := p.hasScroll && abs32(scrollX-p.lastScrollX) > 0.01
+	scrollChanged := p.hasScroll && uimath.Abs32(scrollX-p.lastScrollX) > 0.01
 	p.hasScroll = true
 	p.lastScrollX = scrollX
 
@@ -788,7 +790,7 @@ func attachPluckedDraw(
 			if sx1-sx0 > 2 {
 				restY := r.Y + r.H - pluckedRestFromBottom
 				path.Reset().Cap(ui.RoundCap).MoveTo(sx0, restY)
-				if abs32(bend) < pluckedFlatEpsilonDIP {
+				if uimath.Abs32(bend) < pluckedFlatEpsilonDIP {
 					path.LineTo(sx1, restY)
 				} else {
 					ctrlX := sx0 + st.origin*(sx1-sx0)
@@ -811,16 +813,6 @@ func attachPluckedDraw(
 	})
 }
 
-func clamp01f(v float32) float32 {
-	if v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
-}
-
 func clampRange32(v, lo, hi float32) float32 {
 	if v < lo {
 		return lo
@@ -832,6 +824,6 @@ func clampRange32(v, lo, hi float32) float32 {
 }
 
 func easeOutCubic32(t float32) float32 {
-	u := 1 - clamp01f(t)
+	u := 1 - uimath.Clamp01(t)
 	return 1 - u*u*u
 }

@@ -394,6 +394,80 @@ func TestWindowsRootRelativeBreadcrumbs(t *testing.T) {
 	}
 }
 
+func TestNormalizePOSIXFastPathAndUnicodeParity(t *testing.T) {
+	cases := []struct {
+		raw       string
+		style     Style
+		wantNorm  string
+		wantTrail string
+	}{
+		{"/", StylePOSIX, "/", "/"},
+		{"//", StylePOSIX, "/", "/"},
+		{"///", StylePOSIX, "/", "/"},
+		{"~", StylePOSIX, "~", "~/"},
+		{"~/", StylePOSIX, "~", "~/"},
+		{"~//", StylePOSIX, "~", "~/"},
+		{"~/a", StylePOSIX, "~/a", "~/a/"},
+		{"~/a/", StylePOSIX, "~/a", "~/a/"},
+		{"~foo", StylePOSIX, "~foo", "~foo/"},
+		{"~foo/", StylePOSIX, "~foo", "~foo/"},
+		{"~ ", StylePOSIX, "~ ", "~ /"},
+		{".", StylePOSIX, ".", "./"},
+		{"..", StylePOSIX, "..", "../"},
+		{"...", StylePOSIX, "...", ".../"},
+		{".hidden", StylePOSIX, ".hidden", ".hidden/"},
+		{"./a", StylePOSIX, "a", "a/"},
+		{"a/./b", StylePOSIX, "a/b", "a/b/"},
+		{"a/../b", StylePOSIX, "b", "b/"},
+		{"../a", StylePOSIX, "../a", "../a/"},
+		{"/../a", StylePOSIX, "/a", "/a/"},
+		{"src/FiLe-0000.Go", StylePOSIX, "src/FiLe-0000.Go", "src/FiLe-0000.Go/"},
+		{"src/FiLe-0000.Go/", StylePOSIX, "src/FiLe-0000.Go", "src/FiLe-0000.Go/"},
+		{"/dir/log ", StylePOSIX, "/dir/log ", "/dir/log /"},
+		{" /a", StylePOSIX, " /a", " /a/"},
+		{"a /b ", StylePOSIX, "a /b ", "a /b /"},
+		{"   ", StylePOSIX, "", ""},
+		{" /", StylePOSIX, "", ""},
+		{"/ ", StylePOSIX, "/ ", "/ /"},
+		{"src/文件.go", StylePOSIX, "src/文件.go", "src/文件.go/"},
+		{"/目录/İ_X", StylePOSIX, "/目录/İ_X", "/目录/İ_X/"},
+		{"~/日本語/テスト/", StylePOSIX, "~/日本語/テスト", "~/日本語/テスト/"},
+		{"dir/Ärger/file ", StylePOSIX, "dir/Ärger/file ", "dir/Ärger/file /"},
+		{`C:\Work\file.go`, StyleWindows, `C:\Work\file.go`, `C:\Work\file.go\`},
+		{`c:/work/sub/`, StyleWindows, `C:\work\sub`, `C:\work\sub\`},
+		{`\\server\share\dir\..\leaf`, StyleWindows, `\\server\share\leaf`, `\\server\share\leaf\`},
+		{`C:\dir\log `, StyleWindows, `C:\dir\log`, `C:\dir\log\`},
+	}
+	for _, tc := range cases {
+		if got := Normalize(tc.raw, tc.style); got != tc.wantNorm {
+			t.Errorf("Normalize(%q, %v) = %q, want %q", tc.raw, tc.style, got, tc.wantNorm)
+		}
+		if got := WithTrailingSep(tc.raw, tc.style); got != tc.wantTrail {
+			t.Errorf("WithTrailingSep(%q, %v) = %q, want %q", tc.raw, tc.style, got, tc.wantTrail)
+		}
+	}
+
+	// Canonical POSIX paths must normalize with zero heap allocations.
+	for _, raw := range []string{"/", "~", "src/FiLe-0000.Go", "/dir/log ", "~/a/b", "src/文件.go", "src/sub/"} {
+		if allocs := testing.AllocsPerRun(50, func() {
+			if Normalize(raw, StylePOSIX) == "" {
+				t.Fatal("unexpected empty normalize")
+			}
+		}); allocs != 0 {
+			t.Errorf("Normalize(%q, StylePOSIX) allocs = %.0f, want 0", raw, allocs)
+		}
+	}
+	for _, raw := range []string{"/", "src/sub/", "~/a/", "src/文件/"} {
+		if allocs := testing.AllocsPerRun(50, func() {
+			if WithTrailingSep(raw, StylePOSIX) == "" {
+				t.Fatal("unexpected empty WithTrailingSep")
+			}
+		}); allocs != 0 {
+			t.Errorf("WithTrailingSep(%q, StylePOSIX) allocs = %.0f, want 0", raw, allocs)
+		}
+	}
+}
+
 func BenchmarkEmptyQuery(b *testing.B) {
 	entries := make([]EntryCandidate, 10000)
 	for i := range entries {

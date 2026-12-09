@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -32,6 +33,39 @@ type BarChartSnapshot struct {
 	Targets    []BarChartTarget
 }
 
+type barMarkKey struct {
+	pointID  string
+	seriesID string
+}
+
+// String formats the bar mark key for diagnostics and automation.
+func (k barMarkKey) String() string {
+	return "bar-" + keyutil.KeyPart(k.pointID) + "|" + keyutil.KeyPart(k.seriesID)
+}
+
+type barEmptyKey struct {
+	pointID string
+}
+
+// String formats the empty bar key for diagnostics and automation.
+func (k barEmptyKey) String() string {
+	return "bar-empty-" + keyutil.KeyPart(k.pointID)
+}
+
+type barTargetKey struct {
+	pointID string
+}
+
+// String formats the bar target key for diagnostics and automation.
+func (k barTargetKey) String() string {
+	return "bar-target-" + keyutil.KeyPart(k.pointID)
+}
+
+type barMarkCoord struct {
+	series int
+	point  int
+}
+
 // BarChartState retains a detached category snapshot and local inspection.
 // Keep one zero-initialized state per chart/window and update on the UI thread.
 type BarChartState struct {
@@ -44,6 +78,67 @@ type BarChartState struct {
 	geometry      *areaChartGeometry
 	stackEnds     []barStackEnds
 	categories    barCategoryLayout
+	barCacheRev   uint64
+	barKeyCache   map[barMarkCoord]any
+	barLabelCache map[barMarkCoord]string
+	barTops       []barFootprint
+}
+
+func (s *BarChartState) clearBarCache(release bool) {
+	s.barCacheRev = 0
+	if release {
+		s.barKeyCache = nil
+		s.barLabelCache = nil
+		s.barTops = nil
+		return
+	}
+	if len(s.barKeyCache) > 0 {
+		clear(s.barKeyCache)
+	}
+	if len(s.barLabelCache) > 0 {
+		clear(s.barLabelCache)
+	}
+	if len(s.barTops) > 0 {
+		clear(s.barTops)
+		s.barTops = s.barTops[:0]
+	}
+}
+
+func (s *BarChartState) syncBarCacheRevision() {
+	rev := s.trend.revision
+	if s.barCacheRev == rev {
+		return
+	}
+	total := len(s.trend.data.Series) * len(s.trend.data.Points)
+	release := total == 0 || (len(s.barKeyCache) > 256 && len(s.barKeyCache) > total*2)
+	s.clearBarCache(release)
+	s.barCacheRev = rev
+}
+
+func (s *BarChartState) barMarkKeyFor(seriesIdx, pointIdx int, pointID, seriesID string) any {
+	coord := barMarkCoord{series: seriesIdx, point: pointIdx}
+	if key, ok := s.barKeyCache[coord]; ok {
+		return key
+	}
+	if s.barKeyCache == nil {
+		s.barKeyCache = make(map[barMarkCoord]any)
+	}
+	key := any(barMarkKey{pointID: pointID, seriesID: seriesID})
+	s.barKeyCache[coord] = key
+	return key
+}
+
+func (s *BarChartState) barMarkDefaultLabelFor(seriesIdx, pointIdx int, pointLabel, seriesLabel string, value float64) string {
+	coord := barMarkCoord{series: seriesIdx, point: pointIdx}
+	if label, ok := s.barLabelCache[coord]; ok {
+		return label
+	}
+	if s.barLabelCache == nil {
+		s.barLabelCache = make(map[barMarkCoord]string)
+	}
+	label := pointLabel + ", " + seriesLabel + ": " + lineFormatValue(value)
+	s.barLabelCache[coord] = label
+	return label
 }
 
 type barCategoryLayout struct {
@@ -119,6 +214,9 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 	if s.trend.revision != revision {
 		s.geometry = nil
 		s.stackEnds = nil
+		total := len(s.trend.data.Series) * len(s.trend.data.Points)
+		release := total == 0 || (len(s.barKeyCache) > 256 && len(s.barKeyCache) > total*2) || (cap(s.barTops) > 256 && len(s.trend.data.Points) < cap(s.barTops)/4)
+		s.clearBarCache(release)
 		idx := make(map[string]int, len(s.trend.data.Series))
 		for i, series := range s.trend.data.Series {
 			idx[series.ID] = i

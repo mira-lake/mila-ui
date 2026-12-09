@@ -154,22 +154,28 @@ type OverviewState struct {
 	// ArtifactSelected tracks the selected artifact ID in the overview list.
 	ArtifactSelected string
 
-	lists              map[string]*list.State
-	fileTrees          map[string]*overviewFileTree
-	artifactList       list.State
-	artifactPopovers   map[string]*overviewArtifactPopover
-	collabFilterKey    string
-	collabReveal       string
-	collabQueryField   ui.Handle
-	collabSearchButton ui.Handle
-	artQueryField      ui.Handle
-	artSearchButton    ui.Handle
-	userToggled        map[string]bool
-	lastOpen           map[string]bool
-	autoCommitsLimit   int
-	autoFilesLimit     int
-	autoArtifactsLimit int
-	viewportHandle     ui.Handle
+	lists                 map[string]*list.State
+	fileTrees             map[string]*overviewFileTree
+	fileTreeRoot          string
+	hasFileTreeRoot       bool
+	fileTreeGen           uint64
+	artifactList          list.State
+	artifactPopovers      map[string]*overviewArtifactPopover
+	collabFilterKey       string
+	collabReveal          string
+	collabQueryField      ui.Handle
+	collabSearchButton    ui.Handle
+	artQueryField         ui.Handle
+	artSearchButton       ui.Handle
+	userToggled           map[string]bool
+	lastOpen              map[string]bool
+	autoCommitsLimit      int
+	autoFilesLimit        int
+	autoArtifactsLimit    int
+	viewportHandle        ui.Handle
+	metaLabelWidthCache   textWidthCache
+	collabTitleWidthCache textWidthCache
+	timestampWidthCache   textWidthCache
 }
 
 // OverviewOptions configures presentation and callbacks for Overview.
@@ -210,6 +216,8 @@ type OverviewOptions struct {
 }
 
 type overviewFileTree struct {
+	rootPath string
+	gen      uint64
 	state    filetree.State
 	files    map[string]GitCommitFile
 	counts   map[string]int

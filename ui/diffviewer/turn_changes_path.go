@@ -15,10 +15,10 @@ type turnChangesFontKey struct {
 }
 
 func currentTurnChangesFontKey(c *ui.Context) turnChangesFontKey {
-	t := c.Theme()
+	tok := theme.TokensOf(c)
 	return turnChangesFontKey{
-		font:     t.Font,
-		fontSize: t.FontSize,
+		font:     tok.Typography.UIFont,
+		fontSize: tok.Typography.Body,
 		zoom:     c.Zoom(),
 	}
 }

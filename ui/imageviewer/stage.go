@@ -5,13 +5,14 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func fittedScale(imageWidth, imageHeight, stageWidth, stageHeight float32) float32 {
 	if imageWidth > 0 && imageHeight > 0 {
 		scale := min(float32(1), stageWidth/imageWidth, stageHeight/imageHeight)
-		if finitePositive(scale) {
+		if uimath.FinitePositive(scale) {
 			return scale
 		}
 	}
@@ -89,7 +90,7 @@ func (v stageViewport) zoomAround(px, py, next float32, relative bool) {
 	if relative {
 		next *= cur
 	}
-	if !finitePositive(next) {
+	if !uimath.FinitePositive(next) {
 		return
 	}
 	next = clampZoom(next, cur)

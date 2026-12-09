@@ -65,6 +65,9 @@ For persistent settings, let the host save the proposed channels and update
 and Space toggles. `OnChange` observes the updated value. Do not invert it again.
 `Disabled` preserves the current value and removes it from keyboard interaction;
 `Invalid` exposes invalidity but performs no required-field validation.
+`Options.ReduceMotion`, `IconCheckboxOptions.ReduceMotion`, and
+`CheckboxGroupOptions.ReduceMotion` snap check transitions immediately alongside
+the system reduced-motion preference.
 
 The square mark is 18 DIPs inside a minimum 36-DIP target. Labels and optional
 associated descriptions wrap. A zero `Color` uses the theme accent. Supplied

@@ -17,6 +17,54 @@ as explicit arguments where practical. Use keyed literals in consumers, Gallery
 usage, and documentation so optional fields can be added with compatible
 zero-value behavior.
 
+## Render slots and event callbacks
+
+Per-frame render slots on option and item structs do not take `*ui.Context`.
+Use `func()` for plain content slots and business-only signatures for
+parameterized slots (for example `func(id string)` or `func(Preview) ui.Element`),
+closing over the active frame's `c`.
+
+Event callbacks use the `On*` prefix (`OnClick`, `OnChange`, `OnSubmit`,
+`OnAction`, `OnOpen`, `OnClose`, `OnInvoke`, and so on). Keep side effects in
+event handlers rather than during view building.
+
+## Disabled state
+
+When a top-level availability field `Disabled: true` marks an entire component
+unavailable—or when a control renders inside an ancestor marked
+`.Disabled(true)`—the following baseline contract applies (sub-feature flags
+with narrower scope, such as `composer.DraftBoxOptions.Disabled`, follow their
+own field GoDoc):
+
+- **Interaction inertness**: Native controls become disabled (`.Disabled(true)`),
+  blocking pointer/touch activation, hover/press feedback, keyboard focus and
+  Tab traversal, and component `On*` callbacks. Popover and menu controls (such
+  as `menu.ActionMenu`, `sidebar.SessionActionMenu`, and
+  `sidebar.WorktreeActionMenu`) close any open popup and disable context-menu
+  opening. Inside open menus, disabled items stay readable with their label or
+  reason while native keyboard and typeahead navigation skip them.
+- **Visual and motion behavior**: Interactive controls prefer
+  `theme.Tokens.Disabled` (`ApplyDisabled`) for unavailable surfaces, borders,
+  and inks; non-interactive or decorative indicators (such as
+  `badge.Options.Disabled`) may use muted semantic foreground tokens per their
+  component semantics. Interactive and continuous animations settle immediately
+  with zero pending frames.
+- **Host boundary**: `Disabled` governs UI interaction, not domain authorization.
+  Hosts should still guard asynchronous completions or programmatic calls
+  against stale state.
+
+## Motion and reduced motion
+
+Components resolve reduced motion through `motion.Reduced(c, o.ReduceMotion)`,
+which combines three sources with logical OR:
+
+1. Component-level `Options.ReduceMotion`
+2. Window-level `motion.Policy.ReduceMotion` (adopted via `motion.Adopt`)
+3. System preference `c.Preferences().ReduceMotion`
+
+When any of the three is true, finite transitions snap immediately and
+decorative or ambient motion stops requesting frames.
+
 ## State and cleanup
 
 The host retains mutable `State` across frames for each logical instance and
@@ -27,6 +75,22 @@ whether it can be reused. A promoted method on an embedded field cannot cover
 the owning state's cleanup contract. Review ownership and cleanup behavior even
 when the [architecture checks](../../tests/architecture/api_conventions_test.go)
 pass.
+
+### Nil-state contract
+
+- **Required state panics immediately**: Stateful rendering entry points that
+  require caller-owned state panic at entry with
+  `"<pkg>: <Func> requires a non-nil *<Type>"`.
+- **Optional state and fallbacks**: Other stateful renderers intentionally accept
+  a `nil` state pointer to render empty, degrade to read-only, or fall back to
+  element-local state (for example, `annotation.Reader`, `annotation.Review`,
+  `sidebar.WorkspaceSectionBar`, and `sidebar.WorkspaceEmptyFilterFooter` consume
+  any pending `c.Key(...)` with a zero-size out-of-flow hidden sentinel and
+  return a zero `ui.Element{}`, while `composer.Composer` and `quotapool.Rail`
+  fall back to element-local state). Check each exported function's GoDoc—and
+  the explicit optional-state allowlist in
+  [`tests/architecture/api_contracts_gate_test.go`](../../tests/architecture/api_contracts_gate_test.go)—for
+  whether a given entry point accepts `nil`.
 
 ## Compatibility
 

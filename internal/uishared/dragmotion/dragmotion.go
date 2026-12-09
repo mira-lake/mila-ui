@@ -2,30 +2,35 @@
 package dragmotion
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
 	// DropGlowHold is how long the completed-drop glow remains visible.
-	DropGlowHold = theme.DurationNormal - theme.DurationPress/2
+	DropGlowHold = 150 * time.Millisecond
 	// AutoScrollMaxDelta caps one drag auto-scroll timing delta.
-	AutoScrollMaxDelta = theme.DurationFast / 3
+	AutoScrollMaxDelta = 40 * time.Millisecond
 	// TimerTickPad compensates for timer scheduling overhead.
-	TimerTickPad = theme.DurationPress / 60
+	TimerTickPad = 1 * time.Millisecond
+
+	neighborSpringDuration = 220 * time.Millisecond
+	settleSpringDuration   = 195 * time.Millisecond
+	declineSpringDuration  = 250 * time.Millisecond
 )
 
 // NeighborSpring returns the spring used by neighbors making room for a drag.
 func NeighborSpring() ui.Animation {
-	return ui.Animation{Spring: ui.SpringOptions{Duration: (theme.DurationNormal + theme.DurationSlow) / 2, Bounce: .03}}
+	return ui.Animation{Spring: ui.SpringOptions{Duration: neighborSpringDuration, Bounce: .03}}
 }
 
 // SettleSpring returns the spring used when a dragged item settles into its slot.
 func SettleSpring() ui.Animation {
-	return ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationNormal + theme.DurationPress/4, Bounce: .02}}
+	return ui.Animation{Spring: ui.SpringOptions{Duration: settleSpringDuration, Bounce: .02}}
 }
 
 // DeclineSpring returns the spring used when a proposed reorder is declined.
 func DeclineSpring() ui.Animation {
-	return ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSlow - theme.DurationPress/6, Bounce: .14}}
+	return ui.Animation{Spring: ui.SpringOptions{Duration: declineSpringDuration, Bounce: .14}}
 }

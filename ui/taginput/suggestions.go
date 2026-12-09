@@ -1,8 +1,6 @@
 package taginput
 
 import (
-	"fmt"
-	"hash/fnv"
 	"slices"
 	"strconv"
 	"strings"
@@ -10,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,31 +19,15 @@ const (
 )
 
 func formatSuggestionKey(choice string) string {
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(choice))
 	prefix := "tag-sug-"
 	if strings.HasPrefix(choice, createPrefix) {
 		prefix = "tag-create-"
 	}
-	return fmt.Sprintf("%s%016x", prefix, h.Sum64())
+	return keyutil.HashKey(prefix, choice)
 }
 
 func formatTagElementKey(value string, occ int) string {
-	if len(value) > 0 && len(value) <= 32 && !strings.ContainsAny(value, "\x00\r\n{}") {
-		clean := true
-		for i := range len(value) {
-			if value[i] < 0x20 || value[i] == 0x7f {
-				clean = false
-				break
-			}
-		}
-		if clean {
-			return "tag-" + strconv.Itoa(occ) + "-k-" + value
-		}
-	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(value))
-	return fmt.Sprintf("tag-%d-h-%016x", occ, h.Sum64())
+	return keyutil.SafeKeyMax("tag-"+strconv.Itoa(occ)+"-", value, 32)
 }
 
 // fold returns a representative of each rune's EqualFold class. Using the
@@ -115,7 +98,6 @@ func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, selec
 	cb.Popup(func(panel ui.Element) {
 		query := strings.TrimSpace(draft)
 		matches, create := suggestionValues(directory, selected, query)
-		t := c.Theme()
 		tok := theme.TokensOf(c)
 		width, height := c.Size()
 		// Native anchoring keeps a four-DIP edge gutter; bound explicit width
@@ -127,7 +109,7 @@ func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, selec
 		ui.Scroll(c).FillWidth().MaxHeight(min(float32(280), max(float32(64), height-40))).Children(func() {
 			row := func(choice, label string) {
 				c.Key(formatSuggestionKey(choice))
-				item := cb.Item(choice).Role(ui.RoleOption).Label(label).FillWidth().MinWidth(0).Padding(7, 11).Radius(t.Radius).
+				item := cb.Item(choice).Role(ui.RoleOption).Label(label).FillWidth().MinWidth(0).Padding(7, 11).Radius(tok.Radius.Control).
 					Border(1, ui.Transparent)
 				if item.Highlighted() {
 					active = choice

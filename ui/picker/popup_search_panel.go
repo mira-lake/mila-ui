@@ -130,7 +130,7 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 					}
 				}
 				if len(filtered) == 0 {
-					ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
+					ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(theme.TokensOf(c).Text.Muted)
 				}
 			})
 			st.scrollToHL = false
@@ -157,15 +157,21 @@ func renderPopupSearchHeader(c *ui.Context, st *popupSearchState, query *string,
 	searchRow := overlay.SearchRow(c, 32, 6).FillWidth().MinWidth(0).Padding(0, 8)
 	overlay.ApplySearchRowFocus(tok, searchRow, tok.Radius.Control)
 	searchRow.Children(func() {
-		// The popup owns Escape dismissal; the separate clear action keeps editor focus.
+		// The popup owns Escape dismissal and Tab exit; the separate non-TabStop
+		// clear action keeps editor focus without becoming an extra Tab stop.
 		searchInput = input.Input(c.Key(st.key), query, input.Options{
 			Size: button.Small, Appearance: input.Borderless,
 			Icon: icons.Search(), Label: placeholder, Placeholder: placeholder,
+			Disabled: o.Disabled,
 		}).Bind(st.input).AutoFocus().FontSize(tok.Typography.Label)
 		if *query != "" {
 			c.Key("clear-query")
-			selectAction(c, i18n.Text(c, "selectClear", nil), icons.X(), o.Disabled, SelectMinimal).
-				TabStop(false).KeepFocus().OnClick(func() {
+			button.IconButton(c, i18n.Text(c, "selectClear", nil), icons.X(), button.Style{
+				Variant:      button.Quiet,
+				Size:         button.Mini,
+				Disabled:     o.Disabled,
+				ReduceMotion: o.ReduceMotion,
+			}).TabStop(false).KeepFocus().OnClick(func() {
 				if !st.open || !available() {
 					return
 				}

@@ -78,7 +78,7 @@ func (t viewerToolbar) build(c *ui.Context, panel ui.Element, tok *theme.Tokens,
 	// Native press and focus state belong to the opening that built the controls.
 	c.Key("iv-tb-" + t.opening.state.stateID() + "-" + strconv.FormatUint(t.opening.generation, 16))
 	bar := ui.Column(c).
-		Absolute().Top(padY).Right(padX).
+		Absolute().Top(padY).End(padX).
 		MaxWidth(maxBarW).
 		MinWidth(0).
 		Padding(4, barPadX).Gap(4).
@@ -104,7 +104,7 @@ func (t viewerToolbar) build(c *ui.Context, panel ui.Element, tok *theme.Tokens,
 				ui.Row(c.Key("caller-actions")).Bind(actionsRef).MinWidth(0).Shrink(0).Gap(barGap).AlignItems(ui.Center).Children(o.Actions)
 			}
 			toolbarDivider(c, divMargin, tok.Border.Hairline)
-			t.iconButton(c.Key("viewer-close"), "x", "imageViewerClose", false).
+			t.iconButton(c.Key("viewer-close"), icons.X(), "imageViewerClose", false).
 				Bind(closeRef).AutoFocus().OnClick(dismiss)
 		})
 		if stacked {
@@ -114,13 +114,21 @@ func (t viewerToolbar) build(c *ui.Context, panel ui.Element, tok *theme.Tokens,
 	})
 
 	if o.Actions != nil && !stacked {
+		rtl := c.Direction() == ui.RightToLeft
 		services := c.Services()
 		bar.DrawOver(func(_ *ui.Painter, br ui.Rect) {
 			closeBox := closeRef.Bounds(c)
 			actionsBox := actionsRef.Bounds(c)
-			overflows := closeBox.X+closeBox.W > br.X+br.W+0.5 ||
-				actionsBox.X+actionsBox.W > closeBox.X-1 ||
-				br.W > maxBarW+0.5
+			var overflows bool
+			if rtl {
+				overflows = closeBox.X < br.X-0.5 ||
+					actionsBox.X < closeBox.X+closeBox.W+1 ||
+					br.W > maxBarW+0.5
+			} else {
+				overflows = closeBox.X+closeBox.W > br.X+br.W+0.5 ||
+					actionsBox.X+actionsBox.W > closeBox.X-1 ||
+					br.W > maxBarW+0.5
+			}
 			if overflows && !barState.stacked {
 				barState.stacked = true
 				barState.stackedAtW = w
@@ -154,7 +162,7 @@ func (t viewerToolbar) zoomControls(c *ui.Context, panel ui.Element, tok *theme.
 	// Fit can also display 100%. Choosing 1:1 keeps that scale when the window resizes.
 	atActual := hasImage && state.mode == zoomCustom && scale == 1
 
-	t.iconButton(c.Key("zoom-out"), "zoom-out", "imageViewerZoomOut", !canZoomOut).OnClick(zoomOut)
+	t.iconButton(c.Key("zoom-out"), icons.ZoomOut(), "imageViewerZoomOut", !canZoomOut).OnClick(zoomOut)
 
 	pctText := "—"
 	if hasImage {
@@ -169,14 +177,14 @@ func (t viewerToolbar) zoomControls(c *ui.Context, panel ui.Element, tok *theme.
 			SingleLine()
 	})
 
-	t.iconButton(c.Key("zoom-in"), "zoom-in", "imageViewerZoomIn", !canZoomIn).OnClick(zoomIn)
+	t.iconButton(c.Key("zoom-in"), icons.ZoomIn(), "imageViewerZoomIn", !canZoomIn).OnClick(zoomIn)
 	toolbarDivider(c, divMargin, tok.Border.Hairline)
 	t.modeButton(c.Key("zoom-fit"), "imageViewerFit", "imageViewerFitHint", hasImage && atFit).OnClick(fit)
 	t.modeButton(c.Key("zoom-actual"), "imageViewerActual", "imageViewerActualHint", atActual).OnClick(actualSize)
 }
 
-func (t viewerToolbar) iconButton(c *ui.Context, icon, label string, disabled bool) ui.Element {
-	return button.IconButton(c, i18n.Text(c, label, nil), icons.Must(icon), button.Style{
+func (t viewerToolbar) iconButton(c *ui.Context, icon *ui.SVG, label string, disabled bool) ui.Element {
+	return button.IconButton(c, i18n.Text(c, label, nil), icon, button.Style{
 		Variant: button.Quiet, Size: button.Small, ReduceMotion: t.reduceMotion,
 		Disabled: disabled,
 	}).Shrink(0)

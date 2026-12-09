@@ -1,6 +1,7 @@
 package threadpanel_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -461,6 +462,64 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		tt.Frame()
 		if !tt.HasText("No diff available for this file") {
 			t.Fatal("nil file should show No diff available state")
+		}
+	})
+
+	t.Run("DiffView ReduceMotion suppresses separator button animations", func(t *testing.T) {
+		var oldLines, newLines []string
+		for i := range 30 {
+			line := fmt.Sprintf("const line%02d = %d", i, i)
+			oldLines = append(oldLines, line)
+			if i == 0 {
+				newLines = append(newLines, "const line00 = 100")
+			} else if i == 29 {
+				newLines = append(newLines, "const line29 = 290")
+			} else {
+				newLines = append(newLines, line)
+			}
+		}
+		file := &threadpanel.ChangeFile{
+			Path:     "pkg/long.go",
+			Added:    2,
+			Deleted:  2,
+			Language: "go",
+			OldText:  strings.Join(oldLines, "\n") + "\n",
+			NewText:  strings.Join(newLines, "\n") + "\n",
+		}
+
+		pressSeparator := func(reduceMotion bool) bool {
+			var st threadpanel.DiffViewState
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				c.Key("dv-rm")
+				threadpanel.DiffView(c, &st, file, threadpanel.DiffViewOptions{
+					ScopeKey:     "rm",
+					ReduceMotion: reduceMotion,
+				})
+			}, 900, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+			node, ok := tt.AccessByRole(ui.RoleButton, "Expand down")
+			if !ok {
+				node, ok = tt.AccessByRole(ui.RoleButton, "Expand all")
+			}
+			if !ok {
+				t.Fatalf("missing separator expand button (reduceMotion=%t)", reduceMotion)
+			}
+			cx, cy := node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2
+			tt.Move(cx, cy)
+			tt.Press(cx, cy)
+			pending := tt.FramePending()
+			tt.Release(cx, cy)
+			return pending
+		}
+
+		if !pressSeparator(false) {
+			t.Fatal("expected separator button press to animate when ReduceMotion is false")
+		}
+		if pressSeparator(true) {
+			t.Fatal("DiffViewOptions.ReduceMotion=true must suppress separator button press animation")
 		}
 	})
 

@@ -16,7 +16,7 @@ Standardized session status dot (`SessionStatusDot`), orthogonal queue-pause ind
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/status`.
-- Primary dot & label calls: `status.SessionStatusDot(c, o)`, `status.SessionStatusText(c, tone)`, `status.SessionHasUnread(tone, unread)`, `status.SessionUnreadColor(t)`, `status.SessionUnreadInk(t, sat)`.
+- Primary dot & label calls: `status.SessionStatusDot(c, o)`, `status.SessionStatusText(c, tone)`, `status.SessionHasUnread(tone, unread)`, `status.SessionUnreadColor(t)`, `status.SessionUnreadColorForTokens(tok)`, `status.SessionUnreadInk(t, sat)`, `status.SessionUnreadInkForTokens(tok, sat)`.
 - Tags & badges: `status.SessionProgramTag(c, program, unread)`, `status.SessionRuntimeTag(c, rtOpts)`, `status.SessionRuntimeText(kind, profile)`, `status.SessionShellBadge`, `status.SessionWorkerBadge`, `status.SessionRunningBadge`, `status.SessionWorktreeBadge`.
 - Options & enums: `status.SessionStatusOptions`, `status.SessionTone`, `status.SessionDotSemantics` (`SessionDotFull`, `SessionDotFocused`), `status.SessionDotSaturation` (`SessionDotStandard`, `SessionDotSoft`, `SessionDotMonochrome`), `status.SessionRuntimeOptions`, `status.SessionRuntimeKind`.
 - Forms: `SessionStatus-01..SessionStatus-02` (ten-tone session status dot reference with orthogonal `QueuePaused` indicator and semantics/saturation modes; runtime-kind tags and worktree/worker micro-badges).

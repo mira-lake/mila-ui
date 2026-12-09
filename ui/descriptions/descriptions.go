@@ -1,15 +1,10 @@
 package descriptions
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func descriptionsFinitePositive(v float32) bool {
-	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) && v > 0
-}
 
 // DescriptionItem is one read-only field. ID must be stable and unique within
 // the list. Value is caller-formatted, including units or missing-value wording;
@@ -51,7 +46,7 @@ func Descriptions(c *ui.Context, o Options) ui.Element {
 		divider = tok.Border.Base
 	}
 	minColWidth := o.MinColumnWidth
-	if !descriptionsFinitePositive(minColWidth) {
+	if !uimath.FinitePositive(minColWidth) {
 		minColWidth = 0
 	}
 	withIcons := false
@@ -104,7 +99,7 @@ func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons 
 		padding = 4
 	}
 	labelWidth := o.LabelWidth
-	if !descriptionsFinitePositive(labelWidth) {
+	if !uimath.FinitePositive(labelWidth) {
 		labelWidth = 112
 	}
 	label := ui.Column(c).MinWidth(0).Padding(padding, 0)

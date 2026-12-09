@@ -94,28 +94,28 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 		clearInset := c.Theme().Space(3) + theme.IconDefault + 4
 		ui.Row(c).AlignSelf(ui.Start).MinWidth(0).AlignItems(ui.Center).Children(func() {
 			c.Key("trigger")
-			anchor = button.StyleButton(c, ui.ButtonBase(c), button.Style{Disabled: o.Disabled}).
-				Role(ui.RolePopUpButton).
+			anchor = button.Button(c, groupLabel, button.Options{
+				Style: button.Style{Disabled: o.Disabled},
+				Content: func() {
+					triggerIcon := icons.Calendar()
+					if o.Layout == DateReelTime {
+						triggerIcon = icons.Clock()
+					}
+					ui.Icon(c, triggerIcon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
+					ui.Text(c, display).SingleLine().Ellipsis("…").MinWidth(0).FontFeatures("tnum").Grow(1)
+					if showClear {
+						ui.Box(c).Size(24, 1).Shrink(0).AccessHidden(true)
+					}
+					ui.Icon(c, icons.ChevronDown()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
+				},
+			}).Role(ui.RolePopUpButton).
 				Expanded(false).
-				Label(groupLabel).
 				MinWidth(240).
 				MaxWidth(380).
 				Justify(ui.Start)
 			if current.IsZero() && !anchor.IsDisabled() {
 				anchor.TextColor(tok.Text.Muted)
 			}
-			anchor.Children(func() {
-				triggerIcon := icons.Calendar()
-				if o.Layout == DateReelTime {
-					triggerIcon = icons.Clock()
-				}
-				ui.Icon(c, triggerIcon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
-				ui.Text(c, display).SingleLine().Ellipsis("…").MinWidth(0).FontFeatures("tnum").Grow(1)
-				if showClear {
-					ui.Box(c).Size(24, 1).Shrink(0).AccessHidden(true)
-				}
-				ui.Icon(c, icons.ChevronDown()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
-			})
 			if caption.Valid() {
 				anchor.LabelledBy(caption)
 			}

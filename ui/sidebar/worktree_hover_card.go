@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -67,10 +68,10 @@ func WorktreeHoverCard(c *ui.Context, anchor ui.Element, o WorktreeHoverCardOpti
 // and host node path). It can be embedded in settings previews or custom overlays.
 func WorktreeHoverCardContent(c *ui.Context, o WorktreeHoverCardOptions) ui.Element {
 	tok := theme.TokensOf(c)
-	stateTone := tok.Status.Warning
+	stateTagTone := tag.TagWarning
 	stateText := i18n.Text(c, "worktreeHoverDirty", nil)
 	if o.Clean {
-		stateTone = tok.Status.Success
+		stateTagTone = tag.TagSuccess
 		stateText = i18n.Text(c, "worktreeHoverClean", nil)
 	}
 
@@ -81,12 +82,10 @@ func WorktreeHoverCardContent(c *ui.Context, o WorktreeHoverCardOptions) ui.Elem
 			ui.Text(c, o.Branch).Grow(1).MinWidth(0).
 				Font(tok.Typography.MonoFont).FontSize(tok.Typography.Label).FontWeight(600).
 				TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").Selectable()
-			ui.Row(c).Height(18).Shrink(0).Padding(0, theme.SpaceInline).
-				Radius(tok.Radius.Control).Background(stateTone.Surface).
-				Border(theme.BorderWidthBase, stateTone.Border).
-				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Text(c, stateText).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(stateTone.Text).SingleLine()
-			})
+			tag.Tag(c, stateText, tag.Options{
+				Tone: stateTagTone,
+				Size: tag.TagMicro,
+			}).Height(18).Padding(0, theme.SpaceInline).Radius(tok.Radius.Control).Justify(ui.Center)
 		})
 
 		divider.Divider(c, divider.Options{Decorative: true})

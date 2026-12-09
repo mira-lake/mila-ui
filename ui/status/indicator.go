@@ -136,8 +136,7 @@ func Symbol(c *ui.Context, marker ui.Element, state State, glyph *ui.SVG, text s
 	}
 	marker.Children(func() {
 		if state == StatusRunning && !reduced {
-			ink := color
-			ink.A = 255
+			ink := theme.WithAlpha8(color, 255)
 			orbit := spinner.Spinner(c, spinner.Options{Color: ink}).Size(size, size).AccessHidden(true)
 			if color.A == 0 {
 				orbit.Invisible()

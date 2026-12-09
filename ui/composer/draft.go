@@ -1,6 +1,8 @@
 package composer
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,15 +18,15 @@ func (s *State) DraftEmpty(hasAttachments bool) bool {
 	if s == nil {
 		return !hasAttachments
 	}
-	return s.draftEmpty(s.Text, hasAttachments, s.internalFiles)
+	return s.draftEmpty(s.Text, hasAttachments, s.att.internalFiles)
 }
 
 func (s *State) draftEmpty(text string, hasAttachments bool, files *dropzone.State) bool {
-	if hasAttachments || files.Len() > 0 || len(s.pastedSnippets) > 0 || strings.TrimSpace(text) != "" {
+	if hasAttachments || files.Len() > 0 || len(s.att.pastedSnippets) > 0 || strings.TrimSpace(text) != "" {
 		return false
 	}
-	for _, attachment := range s.draftAttachments {
-		if !s.draftExcludedIDs[attachment.ID] {
+	for _, attachment := range s.att.draftAttachments {
+		if !s.att.draftExcludedIDs[attachment.ID] {
 			return false
 		}
 	}
@@ -42,9 +44,9 @@ func (s *State) ClearDraft() {
 
 func (s *State) clearDraft(files *dropzone.State) {
 	s.replaceDraft("", nil)
-	s.lastEscapeStopAt = time.Time{}
+	s.tray.lastEscapeStopAt = time.Time{}
 	s.ConsumeIncludedDraftAttachments()
-	s.dockScopeOpen = false
+	s.tray.dockScopeOpen = false
 	s.ClearAttachments(files)
 }
 
@@ -75,19 +77,28 @@ func (s *State) ReplaceDraftWithReferences(text string, refs []Reference) {
 func (s *State) replaceDraft(text string, refs []composercore.TrackedRef) {
 	s.setEditorDraft(text, refs)
 	reconcileAttachmentAnchorsFromRefs(s)
-	s.selectedCommand = nil
+	s.ed.selectedCommand = nil
 	s.resetCompletionPopup()
 }
 
 func (s *State) setEditorDraft(text string, refs []composercore.TrackedRef) {
-	s.draftRevision++
+	s.setEditorDraftKnown(text, refs, utf8.RuneCountInString(text), hasCanonicalFullTokens(refs))
+}
+
+func (s *State) setEditorDraftKnown(text string, refs []composercore.TrackedRef, runeLen int, hasFullTokens bool) {
+	s.ed.draftRevision++
 	s.Text = text
-	s.lastText = text
-	s.refs = refs
-	s.refArchive = nil
+	s.ed.lastText = text
+	s.ed.refs = refs
+	s.ed.refArchive = nil
 	s.invalidateDisplaySync()
-	s.shortRefSyncNeeded = hasCanonicalFullTokens(refs)
-	s.setPendingCaret(utf8.RuneCountInString(text))
+	s.ed.shortRefSyncNeeded = hasFullTokens
+	s.ed.cachedMetaValid = true
+	s.ed.cachedMetaText = text
+	s.ed.cachedMetaRefLen = len(refs)
+	s.ed.cachedRuneLen = runeLen
+	s.ed.cachedFullTokens = hasFullTokens
+	s.setPendingCaret(runeLen)
 }
 
 // References returns a clean copy of the currently reconciled structured
@@ -100,19 +111,20 @@ func (s *State) References() []Reference {
 }
 
 func (s *State) reconciledRefs(caretRune int) []composercore.TrackedRef {
-	if len(s.refs) == 0 {
+	if len(s.ed.refs) == 0 {
 		return nil
 	}
-	if s.Text == s.lastText {
-		return composercore.ValidateRefs(s.Text, s.refs)
+	if s.Text == s.ed.lastText {
+		return composercore.ValidateRefs(s.Text, s.ed.refs)
 	}
-	return composercore.ReconcileRefsAfterEdit(s.lastText, s.Text, caretRune, s.refs)
+	return composercore.ReconcileRefsAfterEdit(s.ed.lastText, s.Text, caretRune, s.ed.refs)
 }
 
 func (s *State) reconcileRefsWithCaret(caretRune int) {
 	if s != nil {
-		s.refs = s.reconciledRefs(caretRune)
-		s.lastText = s.Text
+		s.ed.refs = s.reconciledRefs(caretRune)
+		s.ed.lastText = s.Text
+		s.ed.cachedMetaValid = false
 	}
 }
 
@@ -128,4 +140,177 @@ func runeByteOffset(s string, runeIdx int) int {
 		count++
 	}
 	return len(s)
+}
+
+// DraftAttachments returns a copy of the lightweight draft attachments managed
+// in the compact toolbar dock.
+func (s *State) DraftAttachments() []QueuedAttachment {
+	if s == nil || len(s.att.draftAttachments) == 0 {
+		return nil
+	}
+	return slices.Clone(s.att.draftAttachments)
+}
+
+// AddDraftAttachment appends a lightweight attachment card to the composer's
+// draft dock, generating a unique ID if att.ID is empty.
+func (s *State) AddDraftAttachment(att QueuedAttachment) QueuedAttachment {
+	if s == nil {
+		return QueuedAttachment{}
+	}
+	if att.ID == "" {
+		att.ID = s.nextAttachmentID("da-", &s.att.nextDraftAttachSeq)
+	}
+	if att.Kind == "" {
+		att.Kind = "file"
+	}
+	s.att.draftAttachments = append(s.att.draftAttachments, att)
+	return att
+}
+
+// Files, cards, snippets and queued or live inline anchors share dock identities.
+func (s *State) nextAttachmentID(prefix string, seq *uint64) string {
+	for {
+		*seq++
+		if *seq == 0 {
+			continue
+		}
+		id := prefix + strconv.FormatUint(*seq, 10)
+		if !s.attachmentIDInUse(id) {
+			return id
+		}
+	}
+}
+
+func (s *State) attachmentIDInUse(id string) bool {
+	if _, ok := s.att.attachmentAnchors[id]; ok {
+		return true
+	}
+	for _, pending := range s.att.pendingTextAnchors {
+		if pending.id == id {
+			return true
+		}
+	}
+	for _, card := range s.att.draftAttachments {
+		if card.ID == id {
+			return true
+		}
+	}
+	for _, paste := range s.att.pastedSnippets {
+		if paste.ID == id {
+			return true
+		}
+	}
+	var found bool
+	s.draftFiles().ForEach(func(file dropzone.ItemSummary) bool {
+		found = file.ID == id
+		return !found
+	})
+	return found
+}
+
+func (s *State) observeAttachmentID(id string) {
+	prefix, digits, ok := strings.Cut(id, "-")
+	if !ok || (prefix != "da" && prefix != "paste") {
+		return
+	}
+	n, err := strconv.ParseUint(digits, 10, 64)
+	if err != nil {
+		return
+	}
+	if prefix == "da" {
+		s.att.nextDraftAttachSeq = max(s.att.nextDraftAttachSeq, n)
+	} else {
+		s.att.nextSnippetID = max(s.att.nextSnippetID, n)
+	}
+}
+
+// RemoveDraftAttachment removes the draft attachment matching id and reports
+// whether one was removed.
+func (s *State) RemoveDraftAttachment(id string) bool {
+	if s == nil || id == "" {
+		return false
+	}
+	before := len(s.att.draftAttachments)
+	s.att.draftAttachments = slices.DeleteFunc(s.att.draftAttachments, func(a QueuedAttachment) bool {
+		return a.ID == id
+	})
+	if s.att.viewerDraftID == id {
+		s.invalidateAttachmentViewer()
+	}
+	delete(s.att.draftExcludedIDs, id)
+	return len(s.att.draftAttachments) != before
+}
+
+// IsDraftAttachmentIncluded reports whether draft attachment id is currently
+// selected for inclusion in the next submission.
+func (s *State) IsDraftAttachmentIncluded(id string) bool {
+	if s == nil || id == "" {
+		return false
+	}
+	return !s.att.draftExcludedIDs[id]
+}
+
+// ToggleDraftAttachmentIncluded toggles whether draft attachment id is included
+// in the next submission and returns the resulting inclusion state.
+func (s *State) ToggleDraftAttachmentIncluded(id string) bool {
+	if s == nil || id == "" {
+		return false
+	}
+	if s.att.draftExcludedIDs == nil {
+		s.att.draftExcludedIDs = make(map[string]bool)
+	}
+	if s.att.draftExcludedIDs[id] {
+		delete(s.att.draftExcludedIDs, id)
+		return true
+	}
+	s.att.draftExcludedIDs[id] = true
+	return false
+}
+
+// IncludedDraftAttachments returns a copy of draft attachments currently marked
+// for inclusion in the next submission.
+func (s *State) IncludedDraftAttachments() []QueuedAttachment {
+	if s == nil || len(s.att.draftAttachments) == 0 {
+		return nil
+	}
+	var out []QueuedAttachment
+	for _, a := range s.att.draftAttachments {
+		if !s.att.draftExcludedIDs[a.ID] {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// ConsumeIncludedDraftAttachments removes all included draft attachments (for
+// example after enqueueing or sending them) while keeping unchecked attachments
+// intact in the draft dock.
+func (s *State) ConsumeIncludedDraftAttachments() []QueuedAttachment {
+	if s == nil || len(s.att.draftAttachments) == 0 {
+		return nil
+	}
+	var consumed, remaining []QueuedAttachment
+	for _, a := range s.att.draftAttachments {
+		if !s.att.draftExcludedIDs[a.ID] {
+			consumed = append(consumed, a)
+		} else {
+			remaining = append(remaining, a)
+		}
+	}
+	s.att.draftAttachments = remaining
+	return consumed
+}
+
+// ClearDraftAttachments removes all lightweight draft attachments from the
+// compact toolbar dock, including ones currently unchecked in the scope picker.
+func (s *State) ClearDraftAttachments() {
+	if s == nil {
+		return
+	}
+	if s.att.viewerDraftID != "" {
+		s.invalidateAttachmentViewer()
+	}
+	s.att.draftAttachments = nil
+	s.att.draftExcludedIDs = nil
+	s.tray.dockScopeOpen = false
 }

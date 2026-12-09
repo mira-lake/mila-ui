@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -256,22 +257,22 @@ func metricValueMinWidth(id string) float32 {
 
 func renderMetricGroup(c *ui.Context, m Metric, width float32, valueColor ui.Color) {
 	tok := theme.TokensOf(c)
-	c.Key("metric-" + keyPart(m.ID))
+	c.Key("metric-" + keyutil.KeyPart(m.ID))
 	// Reserve digit growth after the whole reading. The label and first
 	// digit stay anchored, and the unit sits beside the actual value.
 	ui.Row(c).MinWidth(width).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.summary()).Children(func() {
-		metricText(c, m.Label).TextColor(c.Theme().TextMuted)
+		metricText(c, m.Label).TextColor(tok.Text.Muted)
 		v := metricText(c, m.displayValue(true)).FontWeight(400)
 		if m.Known {
 			v.TextColor(valueColor)
 		} else {
-			v.TextColor(c.Theme().TextMuted)
+			v.TextColor(tok.Text.Muted)
 		}
 		if m.Known && m.Unit != "" {
-			metricText(c, m.Unit).FontSize(tok.Typography.Micro).TextColor(c.Theme().TextMuted)
+			metricText(c, m.Unit).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted)
 		}
 		if m.Quality != "" {
-			metricText(c, "· "+m.Quality).FontSize(tok.Typography.Micro).TextColor(c.Theme().TextMuted)
+			metricText(c, "· "+m.Quality).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted)
 		}
 	})
 }
@@ -369,13 +370,6 @@ func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
 			renderMetricGroup(c, m, measureMetricGroupWidth(c, m), secondary)
 		}
 	})
-}
-
-func abs32(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
 }
 
 func metricText(c *ui.Context, text string) ui.Element {

@@ -62,7 +62,7 @@ type toolGroupNameWidthCache struct {
 func toolGroupNameWidth(c *ui.Context, owner ui.Element, tok theme.Tokens, label string) float32 {
 	key := toolGroupNameWidthKey{
 		label:     label,
-		font:      c.Theme().Font,
+		font:      tok.Typography.UIFont,
 		labelSize: tok.Typography.Label,
 		locale:    c.Locale(),
 	}

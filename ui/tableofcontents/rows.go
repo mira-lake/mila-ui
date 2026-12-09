@@ -1,32 +1,17 @@
 package tableofcontents
 
 import (
-	"fmt"
-	"hash/fnv"
 	"maps"
 	"slices"
-	"strings"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
 
 func tocRowKey(id string, occurrence int) string {
-	clean := len(id) > 0 && len(id) <= 48 && !strings.ContainsAny(id, "\x00\r\n{}")
-	if clean {
-		for i := range len(id) {
-			if id[i] < 0x20 || id[i] == 0x7f {
-				clean = false
-				break
-			}
-		}
-	}
-	if clean {
-		return fmt.Sprintf("toc-r-%d-k-%s", occurrence, id)
-	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(id))
-	return fmt.Sprintf("toc-r-%d-h-%016x", occurrence, h.Sum64())
+	return keyutil.SafeKey("toc-r-"+strconv.Itoa(occurrence)+"-", id)
 }
 
 type rowSlot struct {

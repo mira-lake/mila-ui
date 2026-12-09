@@ -64,7 +64,6 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 	composition := ui.Local(in, "search-composition", func() comboComposition { return comboComposition{} })
 	submit := composition.prepare(c, cb, *query, false)
 	watchNativePopup(c, in, cb.Open(), cb.SetOpen)
-	t := c.Theme()
 	tok := theme.TokensOf(c)
 	width, height := c.Size()
 	highlighted, firstEnabled := "", ""
@@ -130,7 +129,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 					count++
 					continue
 				}
-				item := cb.Item(option.ID).Padding(8, 12).Radius(t.Radius).Label(option.Label)
+				item := cb.Item(option.ID).Padding(8, 12).Radius(tok.Radius.Control).Label(option.Label)
 				if firstEnabled == "" {
 					firstEnabled = option.ID
 				}
@@ -139,7 +138,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 					highlighted = option.ID
 				}
 				selected := option.ID == selectedID
-				fill := styleSelectRow(tok, item, selected, isHL, false, t.Radius)
+				fill := styleSelectRow(tok, item, selected, isHL, false, tok.Radius.Control)
 				supporting := selectRowSupportingInk(tok, fill)
 				hlStyle := searchmatch.HighlightDefault
 				if selected || isHL {

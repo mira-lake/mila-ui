@@ -229,6 +229,19 @@ type GitState struct {
 	previewKey        gitPreviewKey
 	previewSynced     bool
 	previewDiff       editor.DiffState
+	relTimeWidthCache textWidthCache
+	tnumMetrics       gitTnumMetricsCache
+}
+
+type gitTnumMetricsCache struct {
+	valid      bool
+	font       string
+	size       float32
+	locale     string
+	zoom       float32
+	digitWidth float32
+	plusBase   float32
+	minusBase  float32
 }
 
 // GitAutoCommitLimit returns the viewport-fitted commit row limit computed by

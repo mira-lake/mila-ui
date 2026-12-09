@@ -1,12 +1,12 @@
 package imageviewer
 
 import (
-	"math"
 	"strconv"
 	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 const (
@@ -164,7 +164,7 @@ func (s *State) Apply(req Request, item Item) bool {
 		s.lastFitScale = 0
 	} else if s.mode == zoomCustom && oldW > 0 && newW > 0 && oldW != newW {
 		adjusted := s.scale * (oldW / newW)
-		if finitePositive(adjusted) {
+		if uimath.FinitePositive(adjusted) {
 			s.scale = adjusted
 		}
 	}
@@ -287,10 +287,10 @@ func (s *State) resetGesture() {
 }
 
 func (s *State) currentScale(fit float32) float32 {
-	if s.mode == zoomCustom && finitePositive(s.scale) {
+	if s.mode == zoomCustom && uimath.FinitePositive(s.scale) {
 		return s.scale
 	}
-	if finitePositive(fit) {
+	if uimath.FinitePositive(fit) {
 		return fit
 	}
 	return 1
@@ -317,8 +317,4 @@ func clampPanAxis(pan, imgSpan, stageSpan float32) float32 {
 	}
 	limit := (imgSpan - stageSpan) * 0.5
 	return max(-limit, min(limit, pan))
-}
-
-func finitePositive(v float32) bool {
-	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) && v > 0
 }

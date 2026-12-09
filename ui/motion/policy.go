@@ -1,6 +1,9 @@
 package motion
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+)
 
 const (
 	// FPSAuto follows the native display refresh rate on accelerated surfaces.
@@ -42,10 +45,10 @@ type FramePace struct {
 }
 
 func (p FramePace) normalized() FramePace {
-	if !finitePositive(p.FPS) {
+	if !uimath.FinitePositive(p.FPS) {
 		p.FPS = FPSAuto
 	}
-	if !finitePositive(p.SoftwareFPS) {
+	if !uimath.FinitePositive(p.SoftwareFPS) {
 		p.SoftwareFPS = 0
 	}
 	return p
@@ -54,7 +57,7 @@ func (p FramePace) normalized() FramePace {
 // Cap limits both rates to a finite positive content frame rate.
 func (p FramePace) Cap(fps float32) FramePace {
 	p = p.normalized()
-	if finitePositive(fps) {
+	if uimath.FinitePositive(fps) {
 		if p.FPS == 0 || p.FPS > fps {
 			p.FPS = fps
 		}
@@ -93,7 +96,7 @@ func scopeOf(c *ui.Context) *policyScope {
 // Adopt installs the window policy for the current build pass.
 func Adopt(c *ui.Context, policy Policy) {
 	if s := scopeOf(c); s != nil {
-		if !finitePositive(policy.MaxFPS) {
+		if !uimath.FinitePositive(policy.MaxFPS) {
 			policy.MaxFPS = FPSAuto
 		}
 		c.Root().Bind(&s.adopted)

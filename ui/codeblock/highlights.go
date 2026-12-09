@@ -12,6 +12,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const (
+	// Locate-pulse fade and reduced-motion hold durations for transient line arrival emphasis.
+	locatePulseFadeDuration        = 900 * time.Millisecond
+	locatePulseReducedHoldDuration = 900 * time.Millisecond
+)
+
 func advanceLocatePulse(c *ui.Context, s *State, hidden, reduceMotion bool) float32 {
 	if !s.pulseActive {
 		return 0
@@ -28,10 +34,10 @@ func advanceLocatePulse(c *ui.Context, s *State, hidden, reduceMotion bool) floa
 	elapsed := max(time.Duration(0), now.Sub(s.pulseStarted))
 	reduced := motion.Reduced(c, reduceMotion)
 	hold := theme.DurationSlow
-	fade := 2 * theme.DurationRelease
+	fade := locatePulseFadeDuration
 	peak := float32(1.0)
 	if reduced {
-		hold = 2 * theme.DurationRelease
+		hold = locatePulseReducedHoldDuration
 		fade = theme.DurationSlow
 		peak = 0.65
 	}
@@ -46,7 +52,7 @@ func advanceLocatePulse(c *ui.Context, s *State, hidden, reduceMotion bool) floa
 	}
 	u := float32(elapsed-hold) / float32(fade)
 	rem := 1 - u
-	c.AnimationFrame()
+	motion.RequestContextFrame(c)
 	if reduced {
 		return peak * rem
 	}
@@ -218,7 +224,7 @@ func capCodeWash(syntax *editor.Theme, wash, base ui.Color) ui.Color {
 		if codeWashReadable(syntax, theme.Composite(wash, base)) {
 			return wash
 		}
-		wash.A--
+		wash = theme.WithAlpha8(wash, wash.A-1)
 	}
 	return wash
 }
@@ -234,12 +240,10 @@ type locatePulseColors struct {
 }
 
 func newLocatePulseColors(syntax *editor.Theme, wash, base ui.Color) *locatePulseColors {
-	pulse := &locatePulseColors{cap: wash}
-	pulse.cap.A = 0
+	pulse := &locatePulseColors{cap: theme.WithAlpha8(wash, 0)}
 	var lastReadable ui.Color
 	for alpha := 1; alpha <= int(wash.A); alpha++ {
-		washAtAlpha := wash
-		washAtAlpha.A = uint8(alpha)
+		washAtAlpha := theme.WithAlpha8(wash, uint8(alpha))
 		bg := theme.Composite(washAtAlpha, base)
 		if codeWashReadable(syntax, bg) {
 			pulse.cap = washAtAlpha
@@ -308,8 +312,7 @@ func updateCodeHighlights(c *ui.Context, s *State, o Options, tok theme.Tokens, 
 				}
 			}
 		}
-		wash := pulseBase
-		wash.A = pulseWash.A
+		wash := theme.WithAlpha8(pulseBase, pulseWash.A)
 		if s.locatePulse == nil || s.locateWash != wash || s.locateBackdrop != base {
 			s.locateWash, s.locateBackdrop = wash, base
 			s.locatePulse = newLocatePulseColors(contrastSyntax, wash, base)

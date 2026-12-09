@@ -64,7 +64,7 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 				}
 				value := ui.Text(c, text).Grow(1).MinWidth(0).SingleLine().AccessHidden(true)
 				if *selected == "" {
-					value.TextColor(c.Theme().TextMuted)
+					value.TextColor(theme.TokensOf(c).Text.Muted)
 				}
 			})
 			ids := []string(nil)
@@ -96,7 +96,7 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 					count++
 				}
 				if count == 0 {
-					ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
+					ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(theme.TokensOf(c).Text.Muted)
 				}
 			})
 		})

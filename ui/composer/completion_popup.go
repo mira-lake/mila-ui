@@ -44,13 +44,13 @@ func renderCompletionPopup(
 	palette composerPalette,
 ) {
 	if !session.open || o.Completion.Query == nil {
-		state.queryCatalog.keys(nil, state.lastVariants, state.activeVariants)
+		state.comp.queryCatalog.keys(nil, state.comp.lastVariants, state.comp.activeVariants)
 	}
 	if !session.open {
 		return
 	}
 
-	session.popupAvailable = overlay.WatchAnchor(c, card, &state.completionOpen, nil)
+	session.popupAvailable = overlay.WatchAnchor(c, card, &state.comp.completionOpen, nil)
 	if session.popupAvailable == nil {
 		return
 	}
@@ -116,7 +116,7 @@ func renderCompletionPopup(
 	}
 
 	c.Key(state.key("completion"))
-	panel := surface.PopoverWith(c, card, &state.completionOpen, surface.PopoverOptions{
+	panel := surface.PopoverWith(c, card, &state.comp.completionOpen, surface.PopoverOptions{
 		Placement:        placement,
 		MatchAnchorWidth: true,
 		MaxWidth:         completionPopupMaxWidth,
@@ -179,7 +179,7 @@ func renderCompletionHeader(
 							TextColor(tok.Text.Muted).SingleLine().MinWidth(0).Ellipsis("…")
 					})
 			} else if len(session.matches) > 0 {
-				item := session.matches[state.activeIndex].item
+				item := session.matches[state.comp.activeIndex].item
 				hint := ""
 				if isFolderMention(session.trigger.Kind, item) {
 					if !o.Completion.DisableFolderDrillDown {
@@ -212,17 +212,17 @@ func renderChooserFilterInput(
 	box.Children(func() {
 		ui.Icon(c, icons.Search()).Size(11.5, 11.5).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 		c.Key("chooser-filter-input")
-		inp := input.SearchInput(c, &state.chooserQuery, input.SearchOptions{
+		inp := input.SearchInput(c, &state.comp.chooserQuery, input.SearchOptions{
 			Placeholder:        placeholder,
 			HideIcon:           true,
 			DisableEscapeClear: true,
 			Size:               button.Compact,
 			Appearance:         input.Borderless,
 			ReduceMotion:       o.ReduceMotion,
-		}).Bind(&state.chooserFilterInput).SelectionColor(tok.Selection.TextSurface)
-		if !state.chooserAutoFocused {
+		}).Bind(&state.comp.chooserFilterInput).SelectionColor(tok.Selection.TextSurface)
+		if !state.comp.chooserAutoFocused {
 			inp.AutoFocus()
-			state.chooserAutoFocused = true
+			state.comp.chooserAutoFocused = true
 		}
 		bindChooserKeys(c, inp, state, o, session)
 	})
@@ -243,15 +243,15 @@ func bindChooserKeys(c *ui.Context, input ui.Element, state *State, o Options, s
 	// Claim Escape before the search field dispatches its deferred clear action.
 	if input.Shortcut(0, ui.KeyEscape) && dismissOnDelivery && available() {
 		state.resetCompletionPopup()
-		state.editorHandle.Focus(c)
+		state.ed.editorHandle.Focus(c)
 	}
 	onUnmarkedTextKey(input, preedit, func(k ui.TextKey) bool {
 		if *dismiss {
 			return false
 		}
 		handled := session.navigateChooser(k, state, o)
-		if handled && state.chooserKind == "" {
-			state.editorHandle.Focus(c)
+		if handled && state.comp.chooserKind == "" {
+			state.ed.editorHandle.Focus(c)
 		}
 		return handled
 	})
@@ -284,9 +284,9 @@ func renderCategoryTab(
 		}
 		selectCompletionCategory(state, session, catID, nil)
 		if session.trigger.Explicit {
-			state.chooserFilterInput.Focus(c)
+			state.comp.chooserFilterInput.Focus(c)
 		} else {
-			state.editorHandle.Focus(c)
+			state.ed.editorHandle.Focus(c)
 		}
 	})
 }
@@ -300,9 +300,20 @@ type completionVirtualSlot struct {
 	height   float32
 }
 
-func buildCompletionVirtualSlots(c *ui.Context, session completionSession) ([]completionVirtualSlot, []int, float32) {
-	slots := make([]completionVirtualSlot, 0, len(session.matches)+session.groupHeaders)
-	matchToSlot := make([]int, len(session.matches))
+func buildCompletionVirtualSlots(c *ui.Context, session completionSession, dstSlots []completionVirtualSlot, dstMap []int) ([]completionVirtualSlot, []int, float32) {
+	needSlots := len(session.matches) + session.groupHeaders
+	var slots []completionVirtualSlot
+	if cap(dstSlots) >= needSlots {
+		slots = dstSlots[:0]
+	} else {
+		slots = make([]completionVirtualSlot, 0, needSlots)
+	}
+	var matchToSlot []int
+	if cap(dstMap) >= len(session.matches) {
+		matchToSlot = dstMap[:len(session.matches)]
+	} else {
+		matchToSlot = make([]int, len(session.matches))
+	}
 	var cursorY float32
 	lastGroup := ""
 	for i := range session.matches {
@@ -342,12 +353,12 @@ func buildCompletionVirtualSlots(c *ui.Context, session completionSession) ([]co
 
 func resolveCompletionVirtualSlots(c *ui.Context, state *State, session completionSession) ([]completionVirtualSlot, []int, float32) {
 	locale := c.Locale()
-	if session.fromRankCache && state.rankCache.valid {
-		cache := &state.rankCache
+	if session.fromRankCache && state.comp.rankCache.valid {
+		cache := &state.comp.rankCache
 		if cache.slotsValid && cache.slotsLocale == locale {
 			return cache.slots, cache.slotsMatchToIdx, cache.slotsTotalH
 		}
-		slots, matchToSlot, totalH := buildCompletionVirtualSlots(c, session)
+		slots, matchToSlot, totalH := buildCompletionVirtualSlots(c, session, cache.slots, cache.slotsMatchToIdx)
 		cache.slots = slots
 		cache.slotsMatchToIdx = matchToSlot
 		cache.slotsTotalH = totalH
@@ -355,7 +366,7 @@ func resolveCompletionVirtualSlots(c *ui.Context, state *State, session completi
 		cache.slotsValid = true
 		return slots, matchToSlot, totalH
 	}
-	return buildCompletionVirtualSlots(c, session)
+	return buildCompletionVirtualSlots(c, session, nil, nil)
 }
 
 func renderCompletionList(
@@ -376,10 +387,10 @@ func renderCompletionList(
 	c.Key("completion-list")
 	var list ui.Element
 	if largeList {
-		list = ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(listMaxH).TrackScroll(&state.completionScroll).
+		list = ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(listMaxH).TrackScroll(&state.comp.completionScroll).
 			Padding(4, 6, 8, 6).Gap(completionRowGap)
 		if bh := list.Bounds().H; bh > 0 {
-			state.completionViewportHeight = bh
+			state.comp.completionViewportHeight = bh
 		}
 	} else {
 		list = ui.Column(c).FillWidth().MinWidth(0).Padding(4, 6, 8, 6).Gap(completionRowGap)
@@ -413,28 +424,28 @@ func renderCompletionList(
 		var hoveredKey composercore.ItemKey
 		if virtualize {
 			slots, matchToSlot, totalH := resolveCompletionVirtualSlots(c, state, session)
-			visH := state.completionViewportHeight
+			visH := state.comp.completionViewportHeight
 			if visH <= 0 {
 				visH = listMaxH
 			}
 			innerH := max(float32(completionRowEstimateHeight), visH-12)
 			activeSlot := -1
-			if state.activeIndex >= 0 && state.activeIndex < len(matchToSlot) {
-				activeSlot = matchToSlot[state.activeIndex]
+			if state.comp.activeIndex >= 0 && state.comp.activeIndex < len(matchToSlot) {
+				activeSlot = matchToSlot[state.comp.activeIndex]
 			}
-			if state.scrollToActive && activeSlot >= 0 {
+			if state.comp.scrollToActive && activeSlot >= 0 {
 				rowTop := slots[activeSlot].y
 				rowBot := rowTop + slots[activeSlot].height
-				if rowTop < state.completionScroll.Y {
-					state.completionScroll.Y = rowTop
-				} else if rowBot > state.completionScroll.Y+innerH {
-					state.completionScroll.Y = max(0, rowBot-innerH)
+				if rowTop < state.comp.completionScroll.Y {
+					state.comp.completionScroll.Y = rowTop
+				} else if rowBot > state.comp.completionScroll.Y+innerH {
+					state.comp.completionScroll.Y = max(0, rowBot-innerH)
 				}
 			}
 			maxScroll := max(float32(0), totalH-innerH)
-			state.completionScroll.Y = min(max(0, state.completionScroll.Y), maxScroll)
+			state.comp.completionScroll.Y = min(max(0, state.comp.completionScroll.Y), maxScroll)
 
-			scrollY := state.completionScroll.Y
+			scrollY := state.comp.completionScroll.Y
 			firstVis := sort.Search(len(slots), func(k int) bool {
 				return slots[k].y+slots[k].height >= scrollY
 			})
@@ -448,7 +459,7 @@ func renderCompletionList(
 			lastVis := max(firstVis, afterVis-1)
 			startSlot := max(0, firstVis-completionVirtualOverscan)
 			endSlot := min(len(slots), lastVis+1+completionVirtualOverscan)
-			if state.scrollToActive && activeSlot >= 0 {
+			if state.comp.scrollToActive && activeSlot >= 0 {
 				if activeSlot < startSlot {
 					startSlot = activeSlot
 				}
@@ -479,7 +490,7 @@ func renderCompletionList(
 					ui.Box(c).FillWidth().Height(botH).Shrink(0).AccessHidden(true)
 				}
 			}
-			state.lastHoveredKey = hoveredKey
+			state.comp.lastHoveredKey = hoveredKey
 			return
 		}
 
@@ -497,9 +508,9 @@ func renderCompletionList(
 				hoveredKey = m.rowKey
 			}
 		}
-		state.lastHoveredKey = hoveredKey
+		state.comp.lastHoveredKey = hoveredKey
 	})
-	state.scrollToActive = false
+	state.comp.scrollToActive = false
 }
 
 func renderGroupCaption(c *ui.Context, catKey string, categories []CompletionCategory, topSpace bool, tok theme.Tokens) {

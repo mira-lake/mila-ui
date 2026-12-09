@@ -8,6 +8,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 const (
@@ -174,7 +176,7 @@ func valueBarEntrance(c *ui.Context, host ui.Element, o ValueBarEntranceOptions,
 		delay = stagger - elapsed
 	} else if active := elapsed - stagger; active < dur {
 		u := float32(float64(active) / float64(dur))
-		progress = clampUnit(valueBarEase(u))
+		progress = uimath.Clamp01(valueBarEase(u))
 	} else {
 		progress = 1
 	}
@@ -190,7 +192,7 @@ func requestValueBarFrame(c *ui.Context, delay time.Duration) {
 	if delay > 0 {
 		c.After(delay)
 	} else {
-		c.AnimationFrame()
+		motion.RequestContextFrame(c)
 	}
 }
 

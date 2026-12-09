@@ -76,17 +76,25 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 			title = f.Label
 			active = &s.valueIndex
 			ui.Row(c).FillWidth().Padding(0, 0, 4, 0).Margin(0, 0, 2, 0).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
-				button.StyleButton(c, ui.ButtonBase(c), button.Style{Size: button.Small, Variant: button.Quiet, Disabled: effectiveDisabled}).FillWidth().Height(28).Justify(ui.Start).Padding(0, 6).Gap(5).Radius(tok.Radius.Control).Label(i18n.Text(c, "filterBackFields", nil)).Children(func() {
-					backIcon := icons.ChevronLeft()
-					if c.Direction() == ui.RightToLeft {
-						backIcon = icons.ChevronRight()
-					}
-					ui.Icon(c, backIcon).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
-					if f.Icon != nil {
-						ui.Icon(c, f.Icon).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
-					}
-					ui.Text(c, f.Label).FontSize(tok.Typography.Label).FontWeight(500)
-				}).OnClick(func() {
+				button.Button(c, i18n.Text(c, "filterBackFields", nil), button.Options{
+					Style: button.Style{
+						Size:         button.Small,
+						Variant:      button.Quiet,
+						Disabled:     effectiveDisabled,
+						ReduceMotion: reduceMotion,
+					},
+					Content: func() {
+						backIcon := icons.ChevronLeft()
+						if c.Direction() == ui.RightToLeft {
+							backIcon = icons.ChevronRight()
+						}
+						ui.Icon(c, backIcon).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
+						if f.Icon != nil {
+							ui.Icon(c, f.Icon).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
+						}
+						ui.Text(c, f.Label).FontSize(tok.Typography.Label).FontWeight(500)
+					},
+				}).FillWidth().Height(28).Justify(ui.Start).Padding(0, 6).Gap(5).Radius(tok.Radius.Control).OnClick(func() {
 					if available() {
 						s.back()
 					}
@@ -205,19 +213,9 @@ func renderClickMenu(c *ui.Context, s *State, root, add ui.Element, conditions [
 				}
 				s.scrollStage, s.scrollIndex = s.stage, *active
 			}
-			mode, contrast, radius, focus := tok.Mode, tok.HighContrast, tok.Radius, tok.Focus
-			selection, typography, text := tok.Selection, tok.Typography, tok.Text
-			canvas, raised, hover, pressed := tok.Surface.Canvas, tok.Surface.Raised, tok.Surface.Hover, tok.Surface.Pressed
-			border := tok.Border.Subtle
 			list.Rows(func(r ui.ListRow) {
 				c := r.Context
 				ui.Themed(c, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
-					tok := theme.Tokens{
-						Mode: mode, HighContrast: contrast, Radius: radius, Focus: focus,
-						Selection: selection, Typography: typography, Text: text,
-						Surface: theme.SurfaceTokens{Canvas: canvas, Raised: raised, Hover: hover, Pressed: pressed},
-						Border:  theme.BorderTokens{Subtle: border},
-					}
 					data := rows[r.Index]
 					c.Key(data.id)
 					role := ui.RoleMenuItem

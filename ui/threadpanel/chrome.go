@@ -1,14 +1,11 @@
 package threadpanel
 
 import (
-	"fmt"
-	"hash/fnv"
 	"math"
-	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
@@ -19,32 +16,54 @@ import (
 )
 
 func threadPanelSafeKey(prefix, raw string) string {
-	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
-	if clean {
-		for i := range len(raw) {
-			if raw[i] < 0x20 || raw[i] == 0x7f {
-				clean = false
-				break
-			}
-		}
-	}
-	if clean {
-		return prefix + "k-" + raw
-	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(raw))
-	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
+	return keyutil.SafeKey(prefix, raw)
 }
 
 func threadPanelHashKey(prefix string, parts ...string) string {
-	h := fnv.New64a()
-	for _, part := range parts {
-		_, _ = h.Write([]byte(strconv.Itoa(len(part))))
-		_, _ = h.Write([]byte{':'})
-		_, _ = h.Write([]byte(part))
-		_, _ = h.Write([]byte{0})
+	return keyutil.HashKey(prefix, parts...)
+}
+
+const maxTextWidthCacheEntries = 256
+
+type textWidthCache struct {
+	font     string
+	size     float32
+	weight   int
+	features string
+	locale   string
+	zoom     float32
+	widths   map[string]float32
+}
+
+func (tc *textWidthCache) measure(c *ui.Context, text, font string, size float32, weight int, features string) float32 {
+	locale := c.Locale()
+	zoom := c.Zoom()
+	if tc.font != font || tc.size != size || tc.weight != weight || tc.features != features || tc.locale != locale || tc.zoom != zoom {
+		tc.font = font
+		tc.size = size
+		tc.weight = weight
+		tc.features = features
+		tc.locale = locale
+		tc.zoom = zoom
+		clear(tc.widths)
 	}
-	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
+	if w, ok := tc.widths[text]; ok {
+		return w
+	}
+	if tc.widths == nil {
+		tc.widths = make(map[string]float32, 16)
+	} else if len(tc.widths) >= maxTextWidthCacheEntries {
+		clear(tc.widths)
+	}
+	w, _ := c.MeasureText(0, ui.Span{
+		Text:     text,
+		Font:     font,
+		Size:     size,
+		Weight:   weight,
+		Features: features,
+	})
+	tc.widths[text] = w
+	return w
 }
 
 type promoteSheenDisabledKey struct{}

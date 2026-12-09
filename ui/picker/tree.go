@@ -55,6 +55,7 @@ type TreeSelectState struct {
 	open         bool
 	active       string
 	hadTreeFocus bool
+	refocusTree  bool
 	shown        bool
 	popup        ui.Handle
 	nodes        map[string]*treeSelectNodeState
@@ -178,7 +179,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 			}
 			value := ui.Text(c, text).Grow(1).MinWidth(0).SingleLine().AccessHidden(true)
 			if *selected == "" {
-				value.TextColor(c.Theme().TextMuted)
+				value.TextColor(theme.TokensOf(c).Text.Muted)
 			}
 			if multiple != nil && len(*multiple) > 1 {
 				ui.Text(c, "+"+fmt.Sprint(len(*multiple)-1)).FontFeatures("tnum").TextColor(theme.TokensOf(c).Text.Secondary).Shrink(0).AccessHidden(true)
@@ -228,13 +229,13 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 	// Resolve Tab/blur before constructing the overlay so a closed popup
 	// cannot linger until a later native frame. Do not reclaim the new focus.
 	unavailable := target == "" || showStatus
-	leavingTree := state.hadTreeFocus && !panelFocused && !frame.PressedInside()
-	if state.open && wasOpen && (leavingTree || unavailable && !frame.FocusWithin() && !panelFocused) {
+	leavingTree := state.hadTreeFocus && !panelFocused && !frame.PressedInside() && !state.refocusTree
+	if state.open && wasOpen && (leavingTree || unavailable && !frame.FocusWithin() && !panelFocused && !state.refocusTree) {
 		state.open = false
 	}
 	// When host data replaces the focused tree with status or no rows, keep
 	// the popup readable and return its vanished row's focus to the trigger.
-	toTrigger := state.open && (unavailable && rowFocused || showStatus && panelFocused)
+	toTrigger := state.open && (unavailable && (rowFocused || state.refocusTree) || showStatus && panelFocused)
 	if toTrigger {
 		trigger.Focus()
 	}
@@ -294,13 +295,15 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 							}
 						})
 						if len(nodes) == 0 {
-							ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
+							ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(theme.TokensOf(c).Text.Muted)
 						}
 					}
 					if multiple == nil {
 						treeBody()
 					} else {
-						treeMultiPopupBody(c, multiple, firstLabel, otherLabels, o, room, available, treeBody)
+						treeMultiPopupBody(c, multiple, firstLabel, otherLabels, o, room, available, func() {
+							state.refocusTree = true
+						}, treeBody)
 					}
 				})
 			})
@@ -326,7 +329,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 		})
 	}
 	var requestedID string
-	if state.open && !o.Loading && o.Error == "" && target != "" && (!wasOpen || !visible || trigger.Focused()) {
+	if state.open && !o.Loading && o.Error == "" && target != "" && (!wasOpen || !visible || trigger.Focused() || state.refocusTree) {
 		handle := &state.node(target).handle
 		if *handle == (ui.Handle{}) {
 			*handle = pool.Take()
@@ -336,6 +339,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 		c.Resolve(*handle).ScrollIntoView()
 		state.active = target
 	}
+	state.refocusTree = false
 	for id, n := range state.nodes {
 		if id != requestedID && n.handle != (ui.Handle{}) && !c.Resolve(n.handle).Valid() {
 			pool.Put(n.handle)

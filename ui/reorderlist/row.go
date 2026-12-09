@@ -2,7 +2,6 @@ package reorderlist
 
 import (
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -12,8 +11,10 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -406,7 +407,12 @@ func (b *rowBuilder) buildOrdinal(c *ui.Context, i int, item Item, ordPos int, p
 	ordWrap.Children(func() {
 		if showDivider {
 			c.Key("sep")
-			ui.Row(c).Size(1, 14).Shrink(0).Background(b.tok.Border.Hairline)
+			divider.Divider(c, divider.Options{
+				Orientation: ui.Vertical,
+				Hairline:    true,
+				Length:      14,
+				Decorative:  true,
+			})
 		}
 		c.Key("num")
 		motion.NumericText(c, ordText, float64(displayOrd), motion.NumericOptions{
@@ -439,15 +445,15 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 		targetBg = theme.Composite(selection.SurfaceHover, b.trayBg)
 	} else if isDisallowed {
 		wrap.Background(tok.Status.Danger.Surface)
-	} else if b.flatSurface && !first {
-		hairline := tok.Border.Hairline
-		wrap.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, hairline, 0)
-		})
 	}
 
 	onToggleCollapse := b.config.onToggleCollapse
 	wrap.Children(func() {
+		if !isTarget && !isDisallowed && b.flatSurface && !first {
+			c.Key("group-divider")
+			divider.Divider(c, divider.Options{Hairline: true, Decorative: true}).
+				Absolute().Top(0).Left(0).Right(0).IgnoreInput(true)
+		}
 		topBar := ui.Row(c).FillWidth().MinWidth(0).MinHeight(24).Gap(6).AlignItems(ui.Center)
 		topBar.Children(func() {
 			supporting := selectionSupportingInk(selection, tok.Text.Muted, targetBg)
@@ -505,19 +511,22 @@ func (b *rowBuilder) buildGroupHeaderRow(c *ui.Context, i int, item Item, hdr *g
 					MinWidth(0).
 					Tooltip(hdr.title)
 
-				pillBg, pillInk := tok.Surface.Inset, headingTitleColor
-				if isTarget {
-					pillBg = selection.SurfacePressed
-					pillInk = selectionSupportingInk(selection, pillInk, theme.Composite(pillBg, targetBg))
+				countOpts := tag.Options{
+					Size:       tag.TagMicro,
+					Pill:       true,
+					Borderless: true,
 				}
-				ui.Row(c).Shrink(0).Padding(1, 6).Radius(theme.RadiusPill).Background(pillBg).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, strconv.Itoa(hdr.count)).
-						FontSize(tok.Typography.Micro).
-						FontWeight(500).
-						FontFeatures("tnum").
-						TextColor(pillInk).
-						SingleLine()
-				})
+				if isTarget {
+					countOpts.Color = selection.Mark
+				} else if isDisallowed {
+					countOpts.Tone = tag.TagDanger
+				}
+				countPill := tag.Tag(c, strconv.Itoa(hdr.count), countOpts).FontFeatures("tnum")
+				if isTarget {
+					countPill.Background(selection.SurfacePressed)
+				} else if !isDisallowed {
+					countPill.Background(tok.Surface.Inset)
+				}
 
 				if hdr.rejectIncoming {
 					banColor := tok.Text.Secondary
@@ -688,10 +697,6 @@ func formatOrdinal(pos int) string {
 		return ordinals[max(1, pos)]
 	}
 	return strconv.Itoa(pos)
-}
-
-func finitePositive(v float32) bool {
-	return v > 0 && !math.IsInf(float64(v), 0) && !math.IsNaN(float64(v))
 }
 
 func reorderSelection(tok theme.Tokens, accent ui.Color) theme.SelectionTokens {

@@ -181,10 +181,10 @@ func renderDraftSlotPreview(
 	}
 
 	now := c.Now()
-	holding := !state.draftBox.previewUntil.IsZero() && now.Before(state.draftBox.previewUntil)
+	holding := !state.tray.draftBox.previewUntil.IsZero() && now.Before(state.tray.draftBox.previewUntil)
 	if holding {
-		c.After(state.draftBox.previewUntil.Sub(now))
-	} else if !state.draftBox.previewVisible {
+		c.After(state.tray.draftBox.previewUntil.Sub(now))
+	} else if !state.tray.draftBox.previewVisible {
 		return
 	}
 
@@ -231,7 +231,7 @@ func renderDraftSlotPreview(
 			alpha = panel.AnimateTo("draft-pv-alpha", targetAlpha, ui.Animation{Duration: dur, Ease: ease})
 		}
 		if alpha <= 0.01 && !holding {
-			state.draftBox.previewVisible = false
+			state.tray.draftBox.previewVisible = false
 			panel.Hidden(true)
 			return
 		}

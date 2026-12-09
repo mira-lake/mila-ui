@@ -1,10 +1,9 @@
 package composer
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -82,17 +81,13 @@ type usageBorderSpec struct {
 	activeWidth float32
 }
 
-func usageFinite(v float64) bool {
-	return !math.IsNaN(v) && !math.IsInf(v, 0)
-}
-
 func resolveUsageThresholds(warnAt, dangerAt float64) (float64, float64) {
 	warn := DefaultUsageWarnAt
-	if usageFinite(warnAt) && warnAt > 0 && warnAt <= 100 {
+	if uimath.IsFinite(warnAt) && warnAt > 0 && warnAt <= 100 {
 		warn = warnAt
 	}
 	danger := DefaultUsageDangerAt
-	if usageFinite(dangerAt) && dangerAt > 0 && dangerAt <= 100 {
+	if uimath.IsFinite(dangerAt) && dangerAt > 0 && dangerAt <= 100 {
 		danger = dangerAt
 	}
 	if danger > warn {
@@ -102,7 +97,7 @@ func resolveUsageThresholds(warnAt, dangerAt float64) (float64, float64) {
 }
 
 func classifyUsageBorder(u UsageBorderOptions) (frac float32, tier usageBorderTier) {
-	if u.Unknown || !usageFinite(u.Remaining) {
+	if u.Unknown || !uimath.IsFinite(u.Remaining) {
 		return 0, usageTierUnknown
 	}
 	rem := min(100, max(0, u.Remaining))

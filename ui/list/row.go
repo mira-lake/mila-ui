@@ -121,7 +121,6 @@ func textTruncated(text string, intrinsicWidth, layoutWidth float32) bool {
 }
 
 func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui.Element {
-	t := c.Theme()
 	tok := theme.TokensOf(c)
 	detail := item.Context
 	if item.Time != "" && item.Trailing == nil {
@@ -143,7 +142,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 	// button's child text is measured under a narrow flex constraint.
 	titleWidth := measureCached(c, &metrics.titleKey, &metrics.titleW, &metrics.titleReady, textMeasureKey{
 		text:   item.Title,
-		font:   t.Font,
+		font:   tok.Typography.UIFont,
 		size:   tok.Typography.Label,
 		weight: 500,
 		lang:   locale,
@@ -290,7 +289,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 					} else if w := ctxEl.LayoutBounds().W; w > 0 {
 						ctxW := measureCached(c, &metrics.contextKey, &metrics.contextW, &metrics.contextReady, textMeasureKey{
 							text: item.Context,
-							font: t.Font,
+							font: tok.Typography.UIFont,
 							size: tok.Typography.Caption,
 							lang: locale,
 							zoom: zoom,
@@ -319,7 +318,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 					} else if w := timeEl.LayoutBounds().W; w > 0 {
 						timeW := measureCached(c, &metrics.timeKey, &metrics.timeW, &metrics.timeReady, textMeasureKey{
 							text:     item.Time,
-							font:     t.Font,
+							font:     tok.Typography.UIFont,
 							size:     tok.Typography.Caption,
 							features: "tnum",
 							lang:     locale,

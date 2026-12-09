@@ -2,6 +2,7 @@ package status
 
 import (
 	"math"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -220,356 +221,424 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 			tok.ConfigureFocusRing(plot, false)
 		}
 
-		pb := plot.LayoutBounds()
-		var plotRect ui.Rect
-		if pb.W > 0 && pb.H > 0 {
-			pwx, pwy := plot.LocalToWindow(0, 0)
-			plotRect = ui.Rect{X: pwx, Y: pwy, W: pb.W, H: pb.H}
-			winTip.setBar(ownerID, plotRect, available)
+		res := stepBarInteraction(c, plot, local, winTip, insp, table, ownerID, label, n, visualH, o, tok, wx, wy, available, pointerMoved, reduced, rtl)
+		paintBarSegments(c, plot, local, rootWatch, services, res, insp, n, visualH, now, tok, disabled, available, reduced, rtl)
+		renderBarFooter(c, local, table, insp, tok, o, disabled)
+	})
+
+	return root
+}
+
+type barInteractionResult struct {
+	hoverIdx         int
+	focusIdx         int
+	activeIdx        int
+	activeTooltipIdx int
+	buildAnchorX     float32
+	pointerOver      bool
+	pointerLocalX    float32
+	pointerLocalY    float32
+}
+
+func stepBarInteraction(
+	c *ui.Context,
+	plot ui.Element,
+	local *barLocal,
+	winTip *barWindowTooltipState,
+	insp *BarInspection,
+	table barStatusTable,
+	ownerID uint64,
+	label string,
+	n int,
+	visualH float32,
+	o BarOptions,
+	tok theme.Tokens,
+	wx, wy float32,
+	available, pointerMoved, reduced, rtl bool,
+) barInteractionResult {
+	pb := plot.LayoutBounds()
+	var plotRect ui.Rect
+	if pb.W > 0 && pb.H > 0 {
+		pwx, pwy := plot.LocalToWindow(0, 0)
+		plotRect = ui.Rect{X: pwx, Y: pwy, W: pb.W, H: pb.H}
+		winTip.setBar(ownerID, plotRect, available)
+	} else {
+		winTip.setBar(ownerID, ui.Rect{}, false)
+	}
+	scale := local.lastScale
+	if scale <= 0 {
+		scale = 1
+	}
+	if !local.geom.matches(plotRect.X, plotRect.W, plotRect.H, scale, n, visualH, tok.Radius.Micro, rtl) {
+		local.geom = computeBarGeometry(plotRect, scale, n, visualH, tok.Radius.Micro, rtl)
+	}
+	geom := local.geom
+
+	plot.ObserveInput(func(ev ui.InputEvent) {
+		if !available {
+			return
+		}
+		if ev.Kind == ui.InputPointerDown {
+			// Clicking a read-only strip never activates the keyboard focus
+			// ring or locks a tooltip; remember the clicked segment only so
+			// subsequent arrow keys continue from here instead of jumping.
+			local.keyboardMode = false
+			local.keyboardDismissed = true
+			if idx := local.geom.at(ev.X, ev.Y); idx >= 0 {
+				local.keyboardIndex = idx
+			}
+		}
+	})
+
+	stepMove := func(delta int) {
+		if !available || n == 0 {
+			return
+		}
+		local.keyboardMode = true
+		local.keyboardDismissed = false
+		winTip.preferOwner = ownerID
+		if local.keyboardIndex < 0 {
+			if delta < 0 {
+				local.keyboardIndex = n - 1
+			} else {
+				local.keyboardIndex = 0
+			}
 		} else {
-			winTip.setBar(ownerID, ui.Rect{}, false)
+			local.keyboardIndex = max(0, min(n-1, local.keyboardIndex+delta))
 		}
-		scale := local.lastScale
-		if scale <= 0 {
-			scale = 1
-		}
-		if !local.geom.matches(plotRect.X, plotRect.W, plotRect.H, scale, n, visualH, tok.Radius.Micro, rtl) {
-			local.geom = computeBarGeometry(plotRect, scale, n, visualH, tok.Radius.Micro, rtl)
-		}
-		geom := local.geom
+		c.Invalidate()
+	}
 
-		plot.ObserveInput(func(ev ui.InputEvent) {
-			if !available {
-				return
-			}
-			if ev.Kind == ui.InputPointerDown {
-				// Clicking a read-only strip never activates the keyboard focus
-				// ring or locks a tooltip; remember the clicked segment only so
-				// subsequent arrow keys continue from here instead of jumping.
-				local.keyboardMode = false
-				local.keyboardDismissed = true
-				if idx := local.geom.at(ev.X, ev.Y); idx >= 0 {
-					local.keyboardIndex = idx
-				}
-			}
-		})
-
-		stepMove := func(delta int) {
-			if !available || n == 0 {
-				return
-			}
+	leftDelta, rightDelta := -1, 1
+	if rtl {
+		leftDelta, rightDelta = 1, -1
+	}
+	plot.OnShortcut(0, ui.KeyLeft, func() { stepMove(leftDelta) })
+	plot.OnShortcut(0, ui.KeyRight, func() { stepMove(rightDelta) })
+	plot.OnShortcut(0, ui.KeyHome, func() {
+		if available && n > 0 {
 			local.keyboardMode = true
 			local.keyboardDismissed = false
+			local.keyboardIndex = 0
 			winTip.preferOwner = ownerID
-			if local.keyboardIndex < 0 {
-				if delta < 0 {
-					local.keyboardIndex = n - 1
-				} else {
-					local.keyboardIndex = 0
-				}
-			} else {
-				local.keyboardIndex = max(0, min(n-1, local.keyboardIndex+delta))
-			}
 			c.Invalidate()
 		}
-
-		leftDelta, rightDelta := -1, 1
-		if rtl {
-			leftDelta, rightDelta = 1, -1
+	})
+	plot.OnShortcut(0, ui.KeyEnd, func() {
+		if available && n > 0 {
+			local.keyboardMode = true
+			local.keyboardDismissed = false
+			local.keyboardIndex = n - 1
+			winTip.preferOwner = ownerID
+			c.Invalidate()
 		}
-		plot.OnShortcut(0, ui.KeyLeft, func() { stepMove(leftDelta) })
-		plot.OnShortcut(0, ui.KeyRight, func() { stepMove(rightDelta) })
-		plot.OnShortcut(0, ui.KeyHome, func() {
-			if available && n > 0 {
+	})
+
+	hoverIdx := -1
+	pointerOver := false
+	var pointerLocalX, pointerLocalY float32
+	if available {
+		if px, py, over := plot.PointerPosition(); over {
+			pointerOver = true
+			pointerLocalX, pointerLocalY = px, py
+			hoverIdx = geom.at(px, py)
+		}
+	}
+
+	focusIdx := -1
+	focusedNow := available && plot.Focused()
+	focusVis := focusedNow && plot.FocusVisible()
+	if focusedNow {
+		if !local.wasFocused {
+			if focusVis {
 				local.keyboardMode = true
 				local.keyboardDismissed = false
-				local.keyboardIndex = 0
-				winTip.preferOwner = ownerID
-				c.Invalidate()
-			}
-		})
-		plot.OnShortcut(0, ui.KeyEnd, func() {
-			if available && n > 0 {
-				local.keyboardMode = true
-				local.keyboardDismissed = false
-				local.keyboardIndex = n - 1
-				winTip.preferOwner = ownerID
-				c.Invalidate()
-			}
-		})
-
-		hoverIdx := -1
-		pointerOver := false
-		var pointerLocalX, pointerLocalY float32
-		if available {
-			if px, py, over := plot.PointerPosition(); over {
-				pointerOver = true
-				pointerLocalX, pointerLocalY = px, py
-				hoverIdx = geom.at(px, py)
-			}
-		}
-
-		focusIdx := -1
-		focusedNow := available && plot.Focused()
-		focusVis := focusedNow && plot.FocusVisible()
-		if focusedNow {
-			if !local.wasFocused {
-				if focusVis {
-					local.keyboardMode = true
-					local.keyboardDismissed = false
-					if local.keyboardIndex < 0 {
-						local.keyboardIndex = n - 1
-					}
-					if winTip.preferOwner != ownerID {
-						winTip.preferOwner = ownerID
-						c.Invalidate()
-					}
-				} else {
-					// Pointer click gave focus without keyboard navigation: do
-					// not show a focus ring or pin a tooltip on the end slot.
-					local.keyboardMode = false
-					local.keyboardDismissed = true
+				if local.keyboardIndex < 0 {
+					local.keyboardIndex = n - 1
 				}
-			} else if focusVis && !local.wasFocusVisible && !local.keyboardDismissed {
-				// Transitioned from pointer focus into visible keyboard focus.
-				local.keyboardMode = true
 				if winTip.preferOwner != ownerID {
 					winTip.preferOwner = ownerID
 					c.Invalidate()
 				}
+			} else {
+				// Pointer click gave focus without keyboard navigation: do
+				// not show a focus ring or pin a tooltip on the end slot.
+				local.keyboardMode = false
+				local.keyboardDismissed = true
 			}
-			if (focusVis || local.keyboardMode) && !local.keyboardDismissed {
-				if local.keyboardIndex < 0 {
-					local.keyboardIndex = n - 1
-				}
-				focusIdx = local.keyboardIndex
-			}
-		} else {
-			local.keyboardMode = false
-			local.keyboardDismissed = false
-		}
-		local.wasFocused = focusedNow
-		local.wasFocusVisible = focusVis
-
-		// Keep at most one active period tooltip across all bars in a window on
-		// every single frame: if the pointer just moved onto a later-built bar,
-		// yield immediately before mounting this bar's overlay so two tooltips
-		// never coexist even on the first handoff frame.
-		hoveredNow := available && hoverIdx >= 0
-		if hoveredNow && (!local.wasHovered || pointerMoved || winTip.preferOwner == 0) {
+		} else if focusVis && !local.wasFocusVisible && !local.keyboardDismissed {
+			// Transitioned from pointer focus into visible keyboard focus.
+			local.keyboardMode = true
 			if winTip.preferOwner != ownerID {
 				winTip.preferOwner = ownerID
 				c.Invalidate()
 			}
-		} else if !hoveredNow && pointerMoved {
-			if otherID := winTip.barAt(wx, wy, ownerID); otherID != 0 {
-				if winTip.preferOwner != otherID {
-					winTip.preferOwner = otherID
-					c.Invalidate()
-				}
+		}
+		if (focusVis || local.keyboardMode) && !local.keyboardDismissed {
+			if local.keyboardIndex < 0 {
+				local.keyboardIndex = n - 1
 			}
+			focusIdx = local.keyboardIndex
 		}
-		local.wasHovered = hoveredNow
+	} else {
+		local.keyboardMode = false
+		local.keyboardDismissed = false
+	}
+	local.wasFocused = focusedNow
+	local.wasFocusVisible = focusVis
 
-		yieldTooltip := winTip.preferOwner != 0 && winTip.preferOwner != ownerID
-		tipHoverIdx := hoverIdx
-		tipFocusIdx := focusIdx
-		if yieldTooltip {
-			tipHoverIdx = -1
-			tipFocusIdx = -1
-			local.tooltip.reset()
-		}
-
-		if available && hoverIdx >= 0 && hoverIdx < len(local.statuses) {
-			insp.setBarHover(c, ownerID, local.statuses[hoverIdx])
-		} else {
-			insp.setBarHover(c, ownerID, "")
-		}
-		if available && focusIdx >= 0 && focusIdx < len(local.statuses) {
-			insp.setBarFocus(c, ownerID, local.statuses[focusIdx])
-		} else {
-			insp.setBarFocus(c, ownerID, "")
-		}
-
-		activeTooltipIdx := local.tooltip.render(
-			c, tok, ownerID, plot, geom,
-			o.Segments, local.colors.keys, table,
-			tipHoverIdx, tipFocusIdx, local.keyboardMode, available, reduced,
-		)
-		var buildAnchorX float32
-		if activeTooltipIdx >= 0 {
-			buildAnchorX = barTooltipAnchorX(geom, pb.W, activeTooltipIdx, n, rtl)
-		}
-		if (!available || (hoverIdx < 0 && focusIdx < 0 && activeTooltipIdx < 0 && !local.tooltip.showing)) && winTip.preferOwner == ownerID {
-			winTip.preferOwner = 0
+	// Keep at most one active period tooltip across all bars in a window on
+	// every single frame: if the pointer just moved onto a later-built bar,
+	// yield immediately before mounting this bar's overlay so two tooltips
+	// never coexist even on the first handoff frame.
+	hoveredNow := available && hoverIdx >= 0
+	if hoveredNow && (!local.wasHovered || pointerMoved || winTip.preferOwner == 0) {
+		if winTip.preferOwner != ownerID {
+			winTip.preferOwner = ownerID
 			c.Invalidate()
 		}
-
-		// Layered Escape: register only while there is an active tooltip/focus
-		// indicator or legend pin to dismiss, consuming one layer at a time so
-		// subsequent Escape presses propagate cleanly to host dialogs or drawers.
-		hasKeyboardInspect := focusIdx >= 0
-		hasDismissiblePin := insp.hasDismissibleLegendState()
-		if available && (hasKeyboardInspect || activeTooltipIdx >= 0 || hasDismissiblePin) {
-			plot.OnShortcut(0, ui.KeyEscape, func() {
-				if hasKeyboardInspect || activeTooltipIdx >= 0 {
-					local.keyboardDismissed = true
-					local.tooltip.reset()
-					c.Invalidate()
-					return
-				}
-				if insp.clearOnEscape() {
-					c.Invalidate()
-				}
-			})
-		}
-
-		activeIdx := hoverIdx
-		if focusIdx >= 0 && (local.keyboardMode || activeIdx < 0) {
-			activeIdx = focusIdx
-		}
-		if activeIdx < 0 {
-			activeIdx = activeTooltipIdx
-		}
-
-		accessibleLabel := label
-		if activeIdx >= 0 && activeIdx < n {
-			seg := o.Segments[activeIdx]
-			resolved := table.lookup(seg.Status)
-			segLabel := barSegmentLabel(c, seg, activeIdx)
-			accessibleLabel = label + " · " + i18n.Text(c, "statusBarSegmentAccessible", map[string]any{
-				"label":  segLabel,
-				"status": resolved.status.Label,
-			})
-			if seg.Description != "" {
-				accessibleLabel += " · " + seg.Description
+	} else if !hoveredNow && pointerMoved {
+		if otherID := winTip.barAt(wx, wy, ownerID); otherID != 0 {
+			if winTip.preferOwner != otherID {
+				winTip.preferOwner = otherID
+				c.Invalidate()
 			}
 		}
-		plot.Label(accessibleLabel).Description(i18n.Text(c, "statusBarInspectHint", nil))
+	}
+	local.wasHovered = hoveredNow
 
-		filterID := insp.ActiveStatus()
-		local.filter.set(filterID, now, reduced)
-		activeFilterID := filterID
-		if activeFilterID == "" {
-			activeFilterID = local.filter.lastFilterID
-		}
+	yieldTooltip := winTip.preferOwner != 0 && winTip.preferOwner != ownerID
+	tipHoverIdx := hoverIdx
+	tipFocusIdx := focusIdx
+	if yieldTooltip {
+		tipHoverIdx = -1
+		tipFocusIdx = -1
+		local.tooltip.reset()
+	}
 
-		dimBackdrop := tok.Surface.Subtle
-		dimMix := float32(.74)
-		if tok.Mode == theme.AppearanceBlack {
-			dimBackdrop = tok.Surface.Canvas
-			dimMix = .65
-		}
-		disabledColor := tok.Disabled.Border
-		activeOutline := tok.Text.Primary
-		highContrast := tok.HighContrast || tok.Mode == theme.AppearanceBlack
-		var pace motion.FramePace
-		if !reduced {
-			pace = motion.PaceOf(c, motion.CadenceInteractive)
-		}
+	if available && hoverIdx >= 0 && hoverIdx < len(local.statuses) {
+		insp.setBarHover(c, ownerID, local.statuses[hoverIdx])
+	} else {
+		insp.setBarHover(c, ownerID, "")
+	}
+	if available && focusIdx >= 0 && focusIdx < len(local.statuses) {
+		insp.setBarFocus(c, ownerID, local.statuses[focusIdx])
+	} else {
+		insp.setBarFocus(c, ownerID, "")
+	}
 
-		radius := tok.Radius.Micro
-		plot.Draw(func(p *ui.Painter, r ui.Rect) {
-			if !paintutil.VisibleOverlap(r, p.Visible()) {
+	activeTooltipIdx := local.tooltip.render(
+		c, tok, ownerID, plot, geom,
+		o.Segments, local.colors.keys, table,
+		tipHoverIdx, tipFocusIdx, local.keyboardMode, available, reduced,
+	)
+	var buildAnchorX float32
+	if activeTooltipIdx >= 0 {
+		buildAnchorX = barTooltipAnchorX(geom, pb.W, activeTooltipIdx, n, rtl)
+	}
+	if (!available || (hoverIdx < 0 && focusIdx < 0 && activeTooltipIdx < 0 && !local.tooltip.showing)) && winTip.preferOwner == ownerID {
+		winTip.preferOwner = 0
+		c.Invalidate()
+	}
+
+	// Layered Escape: register only while there is an active tooltip/focus
+	// indicator or legend pin to dismiss, consuming one layer at a time so
+	// subsequent Escape presses propagate cleanly to host dialogs or drawers.
+	hasKeyboardInspect := focusIdx >= 0
+	hasDismissiblePin := insp.hasDismissibleLegendState()
+	if available && (hasKeyboardInspect || activeTooltipIdx >= 0 || hasDismissiblePin) {
+		plot.OnShortcut(0, ui.KeyEscape, func() {
+			if hasKeyboardInspect || activeTooltipIdx >= 0 {
+				local.keyboardDismissed = true
+				local.tooltip.reset()
+				c.Invalidate()
 				return
 			}
-			drawScale := p.Scale()
-			if drawScale > 0 {
-				local.lastScale = drawScale
-			}
-			drawGeom := computeBarGeometry(r, drawScale, n, visualH, radius, rtl)
-			local.geom = drawGeom
-			if available {
-				hoverMismatch := pointerOver && drawGeom.at(pointerLocalX, pointerLocalY) != hoverIdx
-				anchorMismatch := activeTooltipIdx >= 0 && math.Abs(float64(barTooltipAnchorX(drawGeom, r.W, activeTooltipIdx, n, rtl)-buildAnchorX)) > 0.25
-				if hoverMismatch || anchorMismatch {
-					services.Invalidate()
-				}
-			}
-			if drawGeom.count == 0 {
-				return
-			}
-
-			lateDis := rootWatch.Disabled(c)
-			effReduced := reduced || lateDis
-			paintNow := p.Now()
-			colorProg := local.colors.progress(paintNow, effReduced)
-			filterAmt := local.filter.value(paintNow, effReduced)
-			animating := !effReduced && (colorProg < 1 || local.filter.animating(paintNow, effReduced))
-
-			for i := 0; i < n; i++ {
-				box := drawGeom.rect(i)
-				if !paintutil.VisibleOverlap(box, p.Visible()) {
-					continue
-				}
-				col := local.colors.colorAt(i, colorProg)
-				if disabled || lateDis {
-					col = col.Mix(disabledColor, .68)
-				} else if activeFilterID != "" && filterAmt > 0 && i < len(local.statuses) && local.statuses[i] != activeFilterID {
-					col = col.Mix(dimBackdrop, dimMix*filterAmt)
-				}
-
-				isActive := !disabled && !lateDis && i == activeIdx
-				if isActive {
-					// Subtle vertical lift within the reserved hit box keeps surrounding
-					// layout completely still while emphasizing the inspected period.
-					extra := min(float32(2), (r.H-box.H)/2)
-					if extra > 0 {
-						box.Y -= extra
-						box.H += extra * 2
-					}
-					if activeFilterID != "" && filterAmt > 0 && i < len(local.statuses) && local.statuses[i] != activeFilterID {
-						col = local.colors.colorAt(i, colorProg).Mix(dimBackdrop, .28*filterAmt)
-					}
-				}
-				rad := min(drawGeom.radius, min(box.W/2, box.H/2))
-				p.Fill(box, col, rad)
-
-				if isActive && highContrast && box.W >= 3 {
-					p.Stroke(box, activeOutline, rad, 1)
-				}
-				if !disabled && !lateDis && i == focusIdx {
-					p.FocusRing(box, [4]float32{rad, rad, rad, rad})
-				}
-			}
-
-			if animating && paintutil.PaintActive(c, r, p.Visible()) && !lateDis {
-				motion.RequestFrame(p, pace)
+			if insp.clearOnEscape() {
+				c.Invalidate()
 			}
 		})
+	}
 
-		if o.StartLabel != "" || o.EndLabel != "" {
-			c.Key("endpoints")
-			ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, o.StartLabel).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
-				ui.Text(c, o.EndLabel).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
-			})
+	activeIdx := hoverIdx
+	if focusIdx >= 0 && (local.keyboardMode || activeIdx < 0) {
+		activeIdx = focusIdx
+	}
+	if activeIdx < 0 {
+		activeIdx = activeTooltipIdx
+	}
+
+	accessibleLabel := label
+	if activeIdx >= 0 && activeIdx < n {
+		seg := o.Segments[activeIdx]
+		resolved := table.lookup(seg.Status)
+		segLabel := barSegmentLabel(c, seg, activeIdx)
+		accessibleLabel = label + " · " + i18n.Text(c, "statusBarSegmentAccessible", map[string]any{
+			"label":  segLabel,
+			"status": resolved.status.Label,
+		})
+		if seg.Description != "" {
+			accessibleLabel += " · " + seg.Description
+		}
+	}
+	plot.Label(accessibleLabel).Description(i18n.Text(c, "statusBarInspectHint", nil))
+
+	return barInteractionResult{
+		hoverIdx:         hoverIdx,
+		focusIdx:         focusIdx,
+		activeIdx:        activeIdx,
+		activeTooltipIdx: activeTooltipIdx,
+		buildAnchorX:     buildAnchorX,
+		pointerOver:      pointerOver,
+		pointerLocalX:    pointerLocalX,
+		pointerLocalY:    pointerLocalY,
+	}
+}
+
+func paintBarSegments(
+	c *ui.Context,
+	plot ui.Element,
+	local *barLocal,
+	rootWatch paintutil.DisabledWatch,
+	services ui.Services,
+	res barInteractionResult,
+	insp *BarInspection,
+	n int,
+	visualH float32,
+	now time.Time,
+	tok theme.Tokens,
+	disabled, available, reduced, rtl bool,
+) {
+	filterID := insp.ActiveStatus()
+	local.filter.set(filterID, now, reduced)
+	activeFilterID := filterID
+	if activeFilterID == "" {
+		activeFilterID = local.filter.lastFilterID
+	}
+
+	dimBackdrop := tok.Surface.Subtle
+	dimMix := float32(.74)
+	if tok.Mode == theme.AppearanceBlack {
+		dimBackdrop = tok.Surface.Canvas
+		dimMix = .65
+	}
+	disabledColor := tok.Disabled.Border
+	activeOutline := tok.Text.Primary
+	highContrast := tok.HighContrast || tok.Mode == theme.AppearanceBlack
+	var pace motion.FramePace
+	if !reduced {
+		pace = motion.PaceOf(c, motion.CadenceInteractive)
+	}
+
+	radius := tok.Radius.Micro
+	plot.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !paintutil.VisibleOverlap(r, p.Visible()) {
+			return
+		}
+		drawScale := p.Scale()
+		if drawScale > 0 {
+			local.lastScale = drawScale
+		}
+		drawGeom := computeBarGeometry(r, drawScale, n, visualH, radius, rtl)
+		local.geom = drawGeom
+		if available {
+			hoverMismatch := res.pointerOver && drawGeom.at(res.pointerLocalX, res.pointerLocalY) != res.hoverIdx
+			anchorMismatch := res.activeTooltipIdx >= 0 && math.Abs(float64(barTooltipAnchorX(drawGeom, r.W, res.activeTooltipIdx, n, rtl)-res.buildAnchorX)) > 0.25
+			if hoverMismatch || anchorMismatch {
+				services.Invalidate()
+			}
+		}
+		if drawGeom.count == 0 {
+			return
 		}
 
-		if o.ShowLegend {
-			var counts map[BarStatusID]int
-			if o.ShowCounts {
-				if local.counts == nil {
-					local.counts = make(map[BarStatusID]int, len(table.list))
-				} else {
-					clear(local.counts)
-				}
-				for _, id := range local.statuses {
-					local.counts[id]++
-				}
-				counts = local.counts
+		lateDis := rootWatch.Disabled(c)
+		effReduced := reduced || lateDis
+		paintNow := p.Now()
+		colorProg := local.colors.progress(paintNow, effReduced)
+		filterAmt := local.filter.value(paintNow, effReduced)
+		animating := !effReduced && (colorProg < 1 || local.filter.animating(paintNow, effReduced))
+
+		for i := 0; i < n; i++ {
+			box := drawGeom.rect(i)
+			if !paintutil.VisibleOverlap(box, p.Visible()) {
+				continue
 			}
-			BarLegend(c.Key("legend"), BarLegendOptions{
-				Statuses:     o.Statuses,
-				Counts:       counts,
-				Style:        o.Style,
-				ShowCounts:   o.ShowCounts,
-				Inspection:   insp,
-				Disabled:     disabled,
-				ReduceMotion: o.ReduceMotion,
-			})
+			col := local.colors.colorAt(i, colorProg)
+			if disabled || lateDis {
+				col = col.Mix(disabledColor, .68)
+			} else if activeFilterID != "" && filterAmt > 0 && i < len(local.statuses) && local.statuses[i] != activeFilterID {
+				col = col.Mix(dimBackdrop, dimMix*filterAmt)
+			}
+
+			isActive := !disabled && !lateDis && i == res.activeIdx
+			if isActive {
+				// Subtle vertical lift within the reserved hit box keeps surrounding
+				// layout completely still while emphasizing the inspected period.
+				extra := min(float32(2), (r.H-box.H)/2)
+				if extra > 0 {
+					box.Y -= extra
+					box.H += extra * 2
+				}
+				if activeFilterID != "" && filterAmt > 0 && i < len(local.statuses) && local.statuses[i] != activeFilterID {
+					col = local.colors.colorAt(i, colorProg).Mix(dimBackdrop, .28*filterAmt)
+				}
+			}
+			rad := min(drawGeom.radius, min(box.W/2, box.H/2))
+			p.Fill(box, col, rad)
+
+			if isActive && highContrast && box.W >= 3 {
+				p.Stroke(box, activeOutline, rad, 1)
+			}
+			if !disabled && !lateDis && i == res.focusIdx {
+				p.FocusRing(box, [4]float32{rad, rad, rad, rad})
+			}
+		}
+
+		if animating && paintutil.PaintActive(c, r, p.Visible()) && !lateDis {
+			motion.RequestFrame(p, pace)
 		}
 	})
+}
 
-	return root
+func renderBarFooter(
+	c *ui.Context,
+	local *barLocal,
+	table barStatusTable,
+	insp *BarInspection,
+	tok theme.Tokens,
+	o BarOptions,
+	disabled bool,
+) {
+	if o.StartLabel != "" || o.EndLabel != "" {
+		c.Key("endpoints")
+		ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, o.StartLabel).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
+			ui.Text(c, o.EndLabel).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Tertiary).SingleLine().Ellipsis("…")
+		})
+	}
+
+	if o.ShowLegend {
+		var counts map[BarStatusID]int
+		if o.ShowCounts {
+			if local.counts == nil {
+				local.counts = make(map[BarStatusID]int, len(table.list))
+			} else {
+				clear(local.counts)
+			}
+			for _, id := range local.statuses {
+				local.counts[id]++
+			}
+			counts = local.counts
+		}
+		BarLegend(c.Key("legend"), BarLegendOptions{
+			Statuses:     o.Statuses,
+			Counts:       counts,
+			Style:        o.Style,
+			ShowCounts:   o.ShowCounts,
+			Inspection:   insp,
+			Disabled:     disabled,
+			ReduceMotion: o.ReduceMotion,
+		})
+	}
 }

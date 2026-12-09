@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -32,9 +33,7 @@ func FormatRelativeTime(event, now time.Time, language string) string {
 	if event.IsZero() || now.IsZero() {
 		return "—"
 	}
-	if language == "" {
-		language = "zh-Hans"
-	}
+	language = i18n.NormalizeLocale(language)
 	format := func(key string, args map[string]any) string { return i18n.Catalog.Format(language, key, args) }
 	future := event.After(now)
 	// Sub saturates for extreme dates; subtract in the positive direction rather
@@ -86,7 +85,7 @@ func FormatRelativeTime(event, now time.Time, language string) string {
 // Detail text is selectable; its copy action writes the displayed full date
 // without future/observation annotations and is disabled for an unknown event.
 func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
-	value := FormatRelativeTime(o.Time, o.Now, c.Locale())
+	value := FormatRelativeTime(o.Time, o.Now, i18n.ResolveLocale(c))
 	label := o.Label
 	if label == "" {
 		label = i18n.Text(c, "inlineTimeLabel", nil)
@@ -107,41 +106,43 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 	if note != "" {
 		description += " · " + note
 	}
-	root := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Size: button.Small}).
-		Height(24).Padding(0, 4).MinWidth(0).AlignSelf(ui.Start).Label(label).Value(value).Description(description)
+	tok := theme.TokensOf(c)
+	root := button.Button(c, label, button.Options{
+		Style: button.Style{Variant: button.Quiet, Size: button.Compact},
+		Content: func() {
+			ui.Text(c, value).FontSize(tok.Typography.Caption).FontFeatures("tnum").SingleLine().AccessHidden(true)
+		},
+	}).Padding(0, 4).MinWidth(0).AlignSelf(ui.Start).Radius(tok.Radius.Control).Value(value).Description(description)
 	open := ui.Local(root, "relative-time-detail", func() bool { return false })
 	act := overlay.WatchAnchor(c, root, open, nil)
 	if !*open {
 		root.Tooltip(description)
 	}
-	tok := theme.TokensOf(c)
-	ink := tok.Text.Muted
 	if *open {
-		root.Background(tok.Action.GhostHover)
-		ink = tok.Action.OnGhost
+		root.Background(tok.Action.GhostHover).TextColor(tok.Action.OnGhost)
+	} else {
+		root.TextColor(tok.Text.Muted)
 	}
-	root.Children(func() {
-		ui.Text(c, value).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(ink).SingleLine().AccessHidden(true)
-	})
 	toggle := func() {
 		if !root.IsDisabled() {
 			*open = !*open
 		}
 	}
 	root.Expanded(*open).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
-	if act == nil {
-		return root
-	}
 	dismiss := func() { *open = false }
-	root.OnShortcut(0, ui.KeyEscape, dismiss)
+	var openPtr *bool
+	if act != nil {
+		openPtr = open
+		root.OnShortcut(0, ui.KeyEscape, dismiss)
+	}
 	c.Key("relative-time-popover-" + strconv.FormatUint(root.ID(), 10))
-	ui.PopoverBase(c, root, open, func(panel ui.Element) {
-		// Focused details take Escape before another open overlay can claim it.
-		panel.OnShortcut(0, ui.KeyEscape, dismiss)
-		w, _ := c.Size()
-
-		tok.ApplyFloating(panel).Column().MaxWidth(max(0, min(340, w-24))).MinWidth(0).
-			Padding(10, 12).Gap(6).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
+	panel := surface.PopoverWith(c, root, openPtr, surface.PopoverOptions{
+		AutoWidth: true,
+		MaxWidth:  340,
+		Padding:   10,
+		Gap:       6,
+		NoScroll:  true,
+	}, func() {
 		ui.Text(c, label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 		ui.Text(c, detail).MinWidth(0).FontSize(tok.Typography.Body).FontFeatures("tnum").Selectable()
 		if note != "" {
@@ -154,5 +155,9 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 			copy.Description(i18n.Text(c, key, nil))
 		}
 	})
+	if panel.Valid() {
+		// Focused details take Escape before another open overlay can claim it.
+		panel.OnShortcut(0, ui.KeyEscape, dismiss).Padding(10, 12).Margin(4, 0, 0, 0)
+	}
 	return root
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -207,8 +208,10 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 	interactive := o.Variant == StatsBar || o.Variant == StatsCompact
 	if interactive {
 		// One disclosure target wraps both independently colored statistics and the distribution bar.
-		root = button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Size: button.Compact}).
-			Padding(0, 4).MinWidth(0).Gap(4).AlignItems(ui.Center).AlignSelf(ui.Start)
+		root = button.Button(c, label, button.Options{
+			Style:   button.Style{Variant: button.Quiet, Size: button.Compact},
+			Content: func() {},
+		}).Padding(0, 4).MinWidth(0).Gap(4).AlignItems(ui.Center).AlignSelf(ui.Start)
 	} else {
 		root = ui.Row(c).MinWidth(0).Gap(4).AlignItems(ui.Center)
 	}
@@ -316,15 +319,12 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 		// Overlay siblings (including focus tooltips) appear and disappear.
 		// Key the popup to its retained owner rather than its overlay position.
 		c.Key("dv-stats-pop-" + strconv.FormatUint(root.ID(), 16))
-		ui.PopoverBase(c, root, open, func(panel ui.Element) {
-			// Focus within this panel takes Escape before the topmost overlay.
-			panel.OnShortcut(0, ui.KeyEscape, closeDetail)
-			if panel.OverlayShortcut(0, ui.KeyEscape) {
-				closeDetail()
-			}
-			w, _ := c.Size()
-			tok.ApplyFloating(panel).Column().MaxWidth(max(0, min(280, w-24))).MinWidth(0).
-				Padding(10, 12).Gap(6).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
+		panel := surface.PopoverWith(c, root, open, surface.PopoverOptions{
+			AutoWidth: true,
+			MaxWidth:  280,
+			Padding:   10,
+			Gap:       6,
+		}, func() {
 			ui.Text(c, label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 			display := detail
 			if counted {
@@ -339,6 +339,11 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 				copy.Description(i18n.Text(c, key, nil))
 			}
 		})
+		if panel.Valid() {
+			panel.Margin(4, 0, 0, 0)
+			// Focus within this panel takes Escape before the topmost overlay.
+			panel.OnShortcut(0, ui.KeyEscape, closeDetail)
+		}
 	}
 	return root
 }

@@ -1,12 +1,15 @@
 package settings
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -104,11 +107,10 @@ func PageHeader(c *ui.Context, o PageHeaderOptions) ui.Element {
 						TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").MinWidth(0)
 				}
 				if o.Context != "" {
-					ui.Row(c.Key("context")).Shrink(1).MinWidth(0).MaxWidthPercent(100).Padding(2, 8).Radius(theme.RadiusPill).AlignItems(ui.Center).
-						Background(tok.Surface.Base).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
-						ui.Text(c, o.Context).FontSize(tok.Typography.Caption - 0.5).FontWeight(500).
-							TextColor(tok.Text.Secondary).LineHeight(1.3).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Context)
-					})
+					tag.Tag(c.Key("context"), o.Context, tag.Options{
+						Size: tag.TagMicro,
+						Pill: true,
+					}).Shrink(1).MinWidth(0).MaxWidthPercent(100).Tooltip(o.Context)
 				}
 				if o.ContextSlot != nil {
 					ui.Row(c.Key("context-slot")).Shrink(0).Gap(6).AlignItems(ui.Center).Children(o.ContextSlot)
@@ -340,7 +342,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 func observeStageHeight(c *ui.Context, el ui.Element, height float32) {
 	services := c.Services()
 	el.Draw(func(_ *ui.Painter, r ui.Rect) {
-		if r.H != height {
+		if math.Abs(float64(r.H-height)) > 0.5 {
 			services.Invalidate()
 		}
 	})

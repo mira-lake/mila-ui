@@ -524,3 +524,13 @@ func TestRelativeTimeDetailSeparatesAnnotationAndCopiesDate(t *testing.T) {
 		t.Fatal("unknown observation must preserve date and its own annotation")
 	}
 }
+
+func TestRelativeTimeLocaleNormalization(t *testing.T) {
+	now := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC)
+	if got := timer.FormatRelativeTime(now, now, "   "); got != "刚刚" {
+		t.Fatalf("whitespace locale = %q, want 刚刚", got)
+	}
+	if got := timer.FormatRelativeTime(now, now, " en "); got != "now" {
+		t.Fatalf("trimmed English locale = %q, want now", got)
+	}
+}

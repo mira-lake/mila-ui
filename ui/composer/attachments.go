@@ -54,10 +54,10 @@ func resolveAttachmentFiles(state *State, opts AttachmentOptions) *dropzone.Stat
 	if state == nil {
 		return nil
 	}
-	if state.internalFiles == nil {
-		state.internalFiles = dropzone.NewState()
+	if state.att.internalFiles == nil {
+		state.att.internalFiles = dropzone.NewState()
 	}
-	return state.internalFiles
+	return state.att.internalFiles
 }
 
 func resolveAttachmentViewer(state *State, opts AttachmentOptions) *imageviewer.State {
@@ -70,40 +70,52 @@ func resolveAttachmentViewer(state *State, opts AttachmentOptions) *imageviewer.
 	if state == nil {
 		return nil
 	}
-	if state.internalViewer == nil {
-		state.internalViewer = &imageviewer.State{}
+	if state.att.internalViewer == nil {
+		state.att.internalViewer = &imageviewer.State{}
 	}
-	return state.internalViewer
+	return state.att.internalViewer
+}
+
+func (a *attachmentState) clearViewerTracking() {
+	a.attachmentViewer = nil
+	a.viewerRequest = imageviewer.Request{}
+	a.viewerDraftID = ""
+	a.viewerThumbnail = nil
+	a.viewerFiles = nil
+	a.viewerEpoch = 0
+}
+
+func (a *attachmentState) ownsViewer(viewer *imageviewer.State) bool {
+	return viewer != nil && viewer == a.attachmentViewer && viewer.IsOpen() &&
+		viewer.Request() == a.viewerRequest
+}
+
+func (a *attachmentState) invalidateViewer() {
+	if a.ownsViewer(a.attachmentViewer) {
+		a.attachmentViewer.Invalidate(a.viewerRequest.Origin)
+	}
+	a.clearViewerTracking()
 }
 
 func (s *State) clearViewerTracking() {
-	s.attachmentViewer = nil
-	s.viewerRequest = imageviewer.Request{}
-	s.viewerDraftID = ""
-	s.viewerThumbnail = nil
-	s.viewerFiles = nil
-	s.viewerEpoch = 0
+	s.att.clearViewerTracking()
 }
 
 func (s *State) ownsViewer(viewer *imageviewer.State) bool {
-	return viewer != nil && viewer == s.attachmentViewer && viewer.IsOpen() &&
-		viewer.Request() == s.viewerRequest
+	return s.att.ownsViewer(viewer)
 }
 
 func (s *State) invalidateAttachmentViewer() {
-	if s.ownsViewer(s.attachmentViewer) {
-		s.attachmentViewer.Invalidate(s.viewerRequest.Origin)
-	}
-	s.clearViewerTracking()
+	s.att.invalidateViewer()
 }
 
 func syncAttachments(c *ui.Context, state *State, o Options) (*dropzone.State, *imageviewer.State) {
 	if !o.Attachments.Enabled {
 		if state != nil {
-			state.onAttachmentsChange = nil
+			state.att.onAttachmentsChange = nil
 			state.invalidateAttachmentViewer()
-			state.dragActive = false
-			state.pendingFocusID = ""
+			state.att.dragActive = false
+			state.ed.pendingFocusID = ""
 		}
 		return nil, nil
 	}
@@ -113,7 +125,7 @@ func syncAttachments(c *ui.Context, state *State, o Options) (*dropzone.State, *
 		return nil, viewer
 	}
 
-	state.onAttachmentsChange = o.Attachments.OnAttachmentsChange
+	state.att.onAttachmentsChange = o.Attachments.OnAttachmentsChange
 	dzOpts := o.Attachments.Dropzone
 	userOnChange := dzOpts.OnChange
 	if userOnChange != nil || o.Attachments.OnAttachmentsChange != nil {
@@ -130,32 +142,32 @@ func syncAttachments(c *ui.Context, state *State, o Options) (*dropzone.State, *
 	files.Sync(c, dzOpts)
 
 	if state != nil {
-		if annSeq := files.AnnounceSeq(); annSeq > state.seenDropAnnounceSeq {
-			state.seenDropAnnounceSeq = annSeq
+		if annSeq := files.AnnounceSeq(); annSeq > state.att.seenDropAnnounceSeq {
+			state.att.seenDropAnnounceSeq = annSeq
 			if ann := files.Announcement(); ann != "" {
 				c.Announce(ann)
 			}
 		}
 
 		switch {
-		case viewer != state.attachmentViewer:
+		case viewer != state.att.attachmentViewer:
 			state.invalidateAttachmentViewer()
 		case !state.ownsViewer(viewer):
 			state.clearViewerTracking()
 		default:
 			var thumb *ui.Bitmap
 			files.ForEach(func(it dropzone.ItemSummary) bool {
-				if it.ID == state.viewerRequest.Origin.Item {
+				if it.ID == state.att.viewerRequest.Origin.Item {
 					thumb = it.Thumbnail
 					return false
 				}
 				return true
 			})
-			stale := thumb == nil || thumb != state.viewerThumbnail ||
-				state.viewerFiles != files || state.viewerEpoch != files.Epoch()
-			if state.viewerDraftID != "" {
-				stale = stale || !slices.ContainsFunc(state.draftAttachments, func(att QueuedAttachment) bool {
-					return att.ID == state.viewerDraftID && att.Kind == "image"
+			stale := thumb == nil || thumb != state.att.viewerThumbnail ||
+				state.att.viewerFiles != files || state.att.viewerEpoch != files.Epoch()
+			if state.att.viewerDraftID != "" {
+				stale = stale || !slices.ContainsFunc(state.att.draftAttachments, func(att QueuedAttachment) bool {
+					return att.ID == state.att.viewerDraftID && att.Kind == "image"
 				})
 			}
 			if stale {
@@ -172,17 +184,17 @@ func schedulePostRemoveFocus(state *State, chipOrder []string, idx int) {
 		return
 	}
 	if idx+1 < len(chipOrder) {
-		state.pendingFocusID = chipOrder[idx+1]
-		state.pendingFocusEditor = false
+		state.ed.pendingFocusID = chipOrder[idx+1]
+		state.ed.pendingFocusEditor = false
 		return
 	}
 	if idx-1 >= 0 && idx-1 < len(chipOrder) {
-		state.pendingFocusID = chipOrder[idx-1]
-		state.pendingFocusEditor = false
+		state.ed.pendingFocusID = chipOrder[idx-1]
+		state.ed.pendingFocusEditor = false
 		return
 	}
-	state.pendingFocusID = ""
-	state.pendingFocusEditor = true
+	state.ed.pendingFocusID = ""
+	state.ed.pendingFocusEditor = true
 }
 
 func isPasteKey(k ui.TextKey) bool {
@@ -260,27 +272,31 @@ func renderAttachmentErrorRow(c *ui.Context, state *State, files *dropzone.State
 	if errMsg == "" {
 		return
 	}
+	dangerText := tok.Status.Danger.Text
+	captionSize := tok.Typography.Caption
+	disabled := o.Disabled
+	reduceMotion := o.ReduceMotion
 	c.Key(state.key("attachment-error"))
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
 		Padding(2, 4, 2, 4).Role(ui.RoleAlert).Children(func() {
-		ui.Icon(c, icons.CircleAlert()).Size(13, 13).TextColor(tok.Status.Danger.Text).Shrink(0).AccessHidden(true)
+		ui.Icon(c, icons.CircleAlert()).Size(13, 13).TextColor(dangerText).Shrink(0).AccessHidden(true)
 		ui.Text(c, errMsg).Grow(1).MinWidth(0).
-			FontSize(tok.Typography.Caption).LineHeight(1.35).TextColor(tok.Status.Danger.Text)
+			FontSize(captionSize).LineHeight(1.35).TextColor(dangerText)
 		c.Key("dismiss-error")
 		dismissLabel := i18n.Text(c, "composerAttachmentDismissError", nil)
 		btn := button.IconButton(c, dismissLabel, icons.X(), button.Style{
 			Size:         button.Mini,
 			Variant:      button.Quiet,
 			Pill:         true,
-			Disabled:     o.Disabled,
-			ReduceMotion: o.ReduceMotion,
+			Disabled:     disabled,
+			ReduceMotion: reduceMotion,
 		})
 		btn.OnClick(func() {
-			if o.Disabled || btn.IsDisabled() {
+			if disabled || btn.IsDisabled() {
 				return
 			}
 			files.ClearError()
-			state.pendingFocusEditor = true
+			state.ed.pendingFocusEditor = true
 		})
 	})
 }
@@ -310,15 +326,15 @@ func openAttachmentImage(state *State, files *dropzone.State, viewer *imageviewe
 	if w, h := ui.ImageSize(item.Thumbnail); w > 0 && h > 0 {
 		meta = fmt.Sprintf("%d×%d · %s", int(math.Round(float64(w))), int(math.Round(float64(h))), meta)
 	}
-	if state.attachmentViewer != viewer {
+	if state.att.attachmentViewer != viewer {
 		state.invalidateAttachmentViewer()
 	}
-	state.attachmentViewer = viewer
-	state.viewerDraftID = draftID
-	state.viewerThumbnail = item.Thumbnail
-	state.viewerFiles = files
-	state.viewerEpoch = files.Epoch()
-	state.viewerRequest = viewer.Open(imageviewer.Item{
+	state.att.attachmentViewer = viewer
+	state.att.viewerDraftID = draftID
+	state.att.viewerThumbnail = item.Thumbnail
+	state.att.viewerFiles = files
+	state.att.viewerEpoch = files.Epoch()
+	state.att.viewerRequest = viewer.Open(imageviewer.Item{
 		Origin:   imageviewer.Origin{Source: composerImageViewerSource, Item: item.ID},
 		Image:    item.Thumbnail,
 		Trigger:  handle,
@@ -330,7 +346,7 @@ func openAttachmentImage(state *State, files *dropzone.State, viewer *imageviewe
 func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, item dropzone.ItemSummary, image bool, chipOrder []string, chipIndex int, armed bool, o Options, tok theme.Tokens, palette composerPalette) ui.Element {
 	chipText := item.Name
 	chipTip := item.Name
-	if anchor := state.attachmentAnchors[item.ID]; anchor.Badge != "" {
+	if anchor := state.att.attachmentAnchors[item.ID]; anchor.Badge != "" {
 		if image {
 			chipText = anchor.Badge
 		} else {
@@ -388,11 +404,11 @@ func renderDockFile(c *ui.Context, state *State, files *dropzone.State, viewer *
 	if mutable {
 		spec.removeLabel = i18n.Text(c, "composerAttachmentRemove", map[string]any{"name": item.Name})
 		spec.remove = func() {
-			if state.viewerFiles == files && state.viewerRequest.Origin.Item == item.ID {
+			if state.att.viewerFiles == files && state.att.viewerRequest.Origin.Item == item.ID {
 				state.invalidateAttachmentViewer()
 			}
 			removeAttachmentAnchorsForID(state, item.ID)
-			delete(state.knownFileIDs, item.ID)
+			delete(state.att.knownFileIDs, item.ID)
 			schedulePostRemoveFocus(state, chipOrder, chipIndex)
 			files.Remove(item.ID)
 		}
@@ -409,8 +425,8 @@ func attachmentFileIcon(it dropzone.ItemSummary) *ui.SVG {
 }
 
 func renderCardDropVeil(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, reduced bool) {
-	fileDrop := o.Attachments.Enabled && state.dragActive
-	refDrop := state.fileRefDragActive
+	fileDrop := o.Attachments.Enabled && state.att.dragActive
+	refDrop := state.att.fileRefDragActive
 	if !fileDrop && !refDrop {
 		return
 	}
@@ -436,21 +452,27 @@ func renderCardDropVeil(c *ui.Context, state *State, o Options, tok theme.Tokens
 	}
 	dashPath := ui.Local(veil, "drop-veil-dash", func() ui.Path { return ui.Path{} })
 	dashRadius := theme.NestedRadius(tok.Radius.Panel, 5)
+	dropVeilBorder := palette.dropVeilBorder
+	dropPillBg := palette.dropPillBg
+	dropAccent := palette.dropAccent
+	selectionBorder := tok.Selection.Border
+	labelSize := tok.Typography.Label
+	textPrimary := tok.Text.Primary
 	veil.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 		if r.W <= 12 || r.H <= 12 {
 			return
 		}
 		inset := ui.Rect{X: r.X + 5, Y: r.Y + 5, W: r.W - 10, H: r.H - 10}
 		rad := min(dashRadius, min(inset.W, inset.H)/2)
-		strokeRoundedDashed(pt, dashPath, inset, rad, 1.5, palette.dropVeilBorder)
+		strokeRoundedDashed(pt, dashPath, inset, rad, 1.5, dropVeilBorder)
 	})
 	veil.Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(7, 14).Radius(theme.RadiusPill).
-			Background(palette.dropPillBg).Border(1, tok.Selection.Border).
+			Background(dropPillBg).Border(1, selectionBorder).
 			Children(func() {
-				ui.Icon(c, dropIcon).Size(15, 15).TextColor(palette.dropAccent).Shrink(0)
-				ui.Text(c, dropLabel).FontSize(tok.Typography.Label).FontWeight(600).
-					TextColor(tok.Text.Primary).SingleLine()
+				ui.Icon(c, dropIcon).Size(15, 15).TextColor(dropAccent).Shrink(0)
+				ui.Text(c, dropLabel).FontSize(labelSize).FontWeight(600).
+					TextColor(textPrimary).SingleLine()
 			})
 	})
 }
@@ -466,25 +488,25 @@ func handleComposerCardDrop(c *ui.Context, card ui.Element, state *State, files 
 	svc := c.Services()
 	if o.Attachments.Enabled && !o.Disabled && !o.ReadOnly && files != nil {
 		dragging := card.FileDragOver()
-		state.dragActive = dragging
+		state.att.dragActive = dragging
 		if dropped := card.DroppedFiles(); len(dropped) > 0 {
 			files.EnqueuePaths(svc, dropped)
 			if o.Attachments.InlineAnchors {
-				queuePendingFileAnchor(state, state.lastSelStart, state.lastSelEnd)
+				queuePendingFileAnchor(state, state.ed.lastSelStart, state.ed.lastSelEnd)
 			}
 		}
 		if !c.FocusTakesText() && (card.Hovered() || card.FocusWithin()) &&
 			c.Shortcut(ui.Cmd, ui.KeyV) && !c.ShortcutRepeated() &&
 			files.HasClipboardAttachment(svc, false) {
 			if files.PasteClipboard(svc, false) && o.Attachments.InlineAnchors {
-				queuePendingFileAnchor(state, state.lastSelStart, state.lastSelEnd)
+				queuePendingFileAnchor(state, state.ed.lastSelStart, state.ed.lastSelEnd)
 			}
 		}
 	} else {
-		state.dragActive = false
+		state.att.dragActive = false
 	}
 	handleFileTreeDrop(c, card, state, files, o, focused)
-	if state.dragActive || state.fileRefDragActive {
+	if state.att.dragActive || state.att.fileRefDragActive {
 		card.Border(1, palette.dropVeilBorder)
 		card.DrawOver(nil)
 	}

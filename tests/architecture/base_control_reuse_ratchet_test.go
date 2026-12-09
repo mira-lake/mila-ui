@@ -53,31 +53,24 @@ type baseControlReuseBudget struct {
 var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"actioncluster":      {buttonBase: 3},                  // bespoke spring-morphing action cluster pills
 	"annotation":         {buttonBase: 2},                  // inline review annotation spans and thread anchors
-	"calendar":           {buttonBase: 5},                  // date grid cells, datepicker/reel triggers, and reel footer chip styled via StyleButton
+	"calendar":           {buttonBase: 1},                  // date grid cells
 	"card":               {buttonBase: 1},                  // collapsible tool-call summary header target
-	"chart":              {rawChoice: 1},                   // interactive chart series legend visibility toggle
-	"checklist":          {buttonBase: 1},                  // multi-part checklist disclosure header styled via StyleButton
-	"codeblock":          {buttonBase: 1, rawChoice: 1},    // compact collapsible header target; KeepFocus compact reader checkbox helper
+	"codeblock":          {rawChoice: 1},                   // KeepFocus compact reader checkbox helper
 	"colorpicker":        {buttonBase: 2},                  // swatch trigger and palette color tiles
 	"commandpalette":     {buttonBase: 1},                  // option list row container
-	"composer":           {buttonBase: 8, rawChoice: 5},    // structural rows/triggers/cards; permission radio tile, speed/fast pill switches, and choiceface-backed scope checkbox rows
-	"diffviewer":         {buttonBase: 3},                  // collapsible section header, file row trigger, multi-part statistics toggle styled via StyleButton
+	"composer":           {buttonBase: 5, rawChoice: 5},    // structural rows/cards; permission radio tile, speed/fast pill switches, and choiceface-backed scope checkbox rows
+	"diffviewer":         {buttonBase: 2},                  // collapsible section header and file row trigger
 	"dropzone":           {buttonBase: 1},                  // full-surface drag-and-drop prompt container
 	"editabletext":       {rawTextInput: 2},                // inline click-to-edit single/multiline host
-	"enveditor":          {rawTextInput: 1},                // compact inline multiline env-value editor styled via input.StyleFace
-	"expandabletext":     {buttonBase: 1},                  // inline expandable prose trigger
-	"filter":             {buttonBase: 2},                  // click-menu back button (StyleButton) and option row container
-	"floatingpanel":      {rawTextInput: 2},                // inline floating text editor host
-	"heatmap":            {buttonBase: 1, rawChoice: 1},    // calendar heatmap grid cell and legend range filter toggle
-	"iconpicker":         {buttonBase: 2},                  // popover trigger and icon grid cell
+	"filter":             {buttonBase: 1},                  // click-menu option row container
+	"heatmap":            {buttonBase: 1},                  // calendar heatmap grid cell
+	"iconpicker":         {buttonBase: 1},                  // icon grid cell
 	"imageviewer":        {buttonBase: 1},                  // image thumbnail tile
 	"input":              {buttonBase: 1},                  // numeric scrubbing display slot inside NumberInput
 	"list":               {buttonBase: 1},                  // selectable list row container
-	"machineview":        {buttonBase: 1},                  // machine overview card container
-	"markdown":           {buttonBase: 1},                  // media thumbnail button styled via StyleButton
-	"messagenav":         {buttonBase: 4},                  // directory/latest triggers (StyleButton) and directory/rail row targets
-	"meter":              {buttonBase: 3, rawChoice: 4},    // capacity trigger/disclosures and stacked-bar / legend inspection toggle cells
-	"notificationcenter": {buttonBase: 3},                  // animated vector bell trigger, filter tab (StyleFace), and disclosure row (StyleFace)
+	"messagenav":         {buttonBase: 2},                  // directory and rail row targets
+	"meter":              {buttonBase: 2, rawChoice: 4},    // category read row/disclosure and stacked-bar / legend inspection toggle cells
+	"notificationcenter": {buttonBase: 2},                  // animated vector bell trigger and disclosure row (StyleFace)
 	"pathpicker":         {buttonBase: 1},                  // multi-column directory entry row container
 	"picker":             {buttonBase: 3},                  // popup search and tree dropdown triggers
 	"quotapool":          {buttonBase: 2},                  // circular water pool surface and rail scroll capsule
@@ -85,20 +78,16 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"reorderlist":        {buttonBase: 1},                  // drag-handle grip target
 	"scrollprogress":     {buttonBase: 1},                  // circular scroll-to-top ring control
 	"searchresults":      {buttonBase: 1},                  // result match row container
-	"sidebar":            {buttonBase: 3},                  // action row, workspace tree row, and hover-card rich action (StyleButton)
+	"sidebar":            {buttonBase: 2},                  // action row and workspace tree row
 	"slider":             {buttonBase: 1},                  // reasoning scale tick anchor
-	"speechbubble":       {buttonBase: 2},                  // attachment tile and disclosure row
+	"speechbubble":       {buttonBase: 1},                  // attachment tile
 	"split":              {buttonBase: 1},                  // native window caption control buttons
 	"spoiler":            {buttonBase: 1},                  // click-to-reveal masked text span
-	"status":             {rawChoice: 1},                   // status bar legend pin toggle pill
-	"stepper":            {buttonBase: 2},                  // step header and connector targets
 	"tableofcontents":    {buttonBase: 1},                  // outline navigation item row
 	"tag":                {buttonBase: 3, rawChoice: 1},    // L1 peer package: close target, animated pill surfaces, and checkable tag
 	"taginput":           {buttonBase: 1, rawTextInput: 1}, // embedded tag chip-bar container and inline draft input
-	"taskcard":           {buttonBase: 2},                  // collapsible card disclosure header and rich session link (StyleButton)
-	"taskmonitor":        {buttonBase: 1},                  // multi-part live indicator trigger (StyleButton)
-	"terrain":            {buttonBase: 1, rawChoice: 1},    // interactive 3D terrain canvas surface and hourly inspection toggle
-	"timer":              {buttonBase: 1},                  // clickable relative timestamp toggle
+	"taskcard":           {buttonBase: 1},                  // collapsible card disclosure header
+	"terrain":            {buttonBase: 1},                  // interactive 3D terrain canvas surface
 	"toggle":             {buttonBase: 1},                  // busy switch hit-target overlay
 	"toolbar":            {buttonBase: 1, rawChoice: 2},    // roving inline action item and compact choiceface switch/toggle
 }

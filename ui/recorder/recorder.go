@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -263,7 +264,7 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 	active := phase != Idle
 	sliding := o.Expansion >= SlideLeft && o.Expansion <= SlideAuto
 	width := o.Width
-	if width <= 0 || !finite(width) {
+	if width <= 0 || !uimath.IsFinite(width) {
 		width = 320
 	}
 	width = max(metrics.minWidth, width)
@@ -383,7 +384,7 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 				// The clipped signal stays opaque through most of its travel.
 				// Its actions become inert immediately when the host closes it.
 				c.Key("strip")
-				strip := ui.Row(c).Absolute().Top(0).Height(metrics.inner).MinWidth(0).
+				strip := ui.Row(c).Direction(ui.LeftToRight).Absolute().Top(0).Height(metrics.inner).MinWidth(0).
 					Padding(0, metrics.stripPadX).Gap(metrics.stripGap).AlignItems(ui.Center).ClipX().
 					Opacity(min(1, amount/.25)).Disabled(!active).AccessHidden(!active)
 				if right {

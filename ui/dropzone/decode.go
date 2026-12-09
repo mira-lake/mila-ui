@@ -34,9 +34,7 @@ func preparePathsWithStats(paths []string, locale string, rules Rules, lease *pr
 	if len(paths) == 0 {
 		return nil, 0
 	}
-	if locale == "" {
-		locale = "zh-Hans"
-	}
+	locale = i18n.NormalizeLocale(locale)
 	unreadableMsg := i18n.Catalog.Format(locale, "dropzoneUnreadable", nil)
 	candidates := make([]Candidate, 0, len(paths))
 	skippedDirs := 0
@@ -115,9 +113,7 @@ func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, le
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
 		return Candidate{}, false, true
 	}
-	if locale == "" {
-		locale = "zh-Hans"
-	}
+	locale = i18n.NormalizeLocale(locale)
 	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {
 		trimmed = i18n.Catalog.Format(locale, "dropzoneClipboardImage", nil)

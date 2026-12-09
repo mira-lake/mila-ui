@@ -16,7 +16,7 @@ func selectionInput(c *ui.Context, s *State, o ReaderOptions, available func() b
 	tok := theme.TokensOf(c)
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, i18n.Text(c, "annotationSelection", nil)).FontSize(tok.Typography.Label).FontWeight(600).Grow(1)
-		ui.Text(c, i18n.Text(c, "annotationShortcut", nil)).FontSize(tok.Typography.Micro).TextColor(c.Theme().TextMuted)
+		ui.Text(c, i18n.Text(c, "annotationShortcut", nil)).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted)
 	})
 	input := textarea.TextArea(c.Key("draft"), &s.Draft, textarea.Options{Label: i18n.Text(c, "annotationComment", nil), Placeholder: i18n.Text(c, "annotationPlaceholder", nil), MinLines: 2, MaxLines: 4}).Bind(&s.editor)
 	if s.focusInput {

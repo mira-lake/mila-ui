@@ -91,13 +91,7 @@ func (s *State) Sync(c *ui.Context, o Options) bool {
 	if s == nil || s.closed {
 		return false
 	}
-	var locale string
-	if c != nil {
-		locale = c.Locale()
-	}
-	if locale == "" {
-		locale = "zh-Hans"
-	}
+	locale := i18n.ResolveLocale(c)
 	s.Configure(Rules{
 		Accept:     o.Accept,
 		SingleFile: o.SingleFile,
@@ -320,10 +314,7 @@ func (s *State) effectiveMaxFiles() int {
 }
 
 func (s *State) effectiveLocale() string {
-	if s.rules.Locale == "" {
-		return "zh-Hans"
-	}
-	return s.rules.Locale
+	return i18n.NormalizeLocale(s.rules.Locale)
 }
 
 func (s *State) indexOf(id string) int {

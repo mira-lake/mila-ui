@@ -87,10 +87,11 @@ func renderToolbar(c *ui.Context, state *State, tok theme.Tokens, o Options, dir
 	if !o.Frameless && tok.Mode != theme.AppearanceBlack {
 		bar.Background(tok.Surface.Subtle)
 	}
+	services := c.Services()
 	bar.Draw(func(_ *ui.Painter, r ui.Rect) {
 		if r.W > 0 && math.Abs(float64(r.W-state.lastToolbarW)) > 0.5 {
 			state.lastToolbarW = r.W
-			c.Invalidate()
+			services.Invalidate()
 		}
 	})
 
@@ -361,7 +362,7 @@ func renderFloatingFormatBar(c *ui.Context, state *State, tok theme.Tokens, host
 	tbW := min(floatingFormatMaxW, max(floatingFormatMinW, hostW-2*theme.SpaceControl-floatingFormatChromeW))
 
 	pill := ui.Row(c.Key("fmt-floating-pill")).
-		Absolute().Top(theme.SpaceTight).Right(theme.SpaceControl).ZIndex(2).
+		Absolute().Top(theme.SpaceTight).End(theme.SpaceControl).ZIndex(2).
 		Padding(theme.SpaceHairline, theme.SpaceMicro).Gap(theme.SpaceHairline).
 		AlignItems(ui.Center).KeepFocus().Role(ui.RoleToolbar).
 		Bind(&state.fmtToolbarHandle)

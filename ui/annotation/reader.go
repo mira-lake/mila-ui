@@ -4,7 +4,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -39,6 +38,7 @@ func retireReaderOwner(o readerMountOwner) {
 // characters. Select with the pointer or Ctrl/Super+K after keyboard selection.
 // A changed document leaves prior notes intact, disables capture and displays a
 // source-change notice; Reset explicitly adopts a new source. Key before calling.
+// Passing a nil state retires any prior mounted state and returns an empty element.
 func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 	if s == nil {
 		sentinel := ui.Box(c).Absolute().Size(0, 0).Hidden(true).IgnoreInput(true).AccessHidden(true)
@@ -202,20 +202,24 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 			ui.Column(c.Key("comment")).FillWidth().MinWidth(0).Gap(8).Padding(12).
 				Background(tok.Surface.Base).Border(1, tok.Border.Base).Radius(tok.Radius.Card).Children(bar)
 		} else {
-			panel := ui.PopoverBase(c.Key("ann-pop-"+strconv.FormatUint(scope.ID(), 16)), anchor, &s.open, func(panel ui.Element) {
-				width := readerWidth(c, root, 24)
-				surface.StylePopover(c, panel).Width(min(360, width)).Padding(12).Gap(8)
+			width := readerWidth(c, root, 24)
+			panel := surface.PopoverWith(c.Key("ann-pop-"+strconv.FormatUint(scope.ID(), 16)), anchor, &s.open, surface.PopoverOptions{
+				Width:     min(360, width),
+				MaxHeight: 226,
+				Padding:   12,
+				Gap:       8,
+			}, bar)
+			if panel.Valid() {
 				if !motion.Reduced(c, o.ReduceMotion) {
 					panel.Transition(ui.ElementTransition{Duration: theme.DurationFast, Height: true, Position: true, Enter: &ui.Motion{Opacity: .9, Y: 2}})
 				}
-				ui.Scroll(c.Key("input-scroll")).FillWidth().MaxHeight(200).MinHeight(0).Gap(8).Children(bar)
 				if panel.OverlayShortcut(0, ui.KeyEscape) && editorAvailable() {
 					s.Cancel()
 					s.reader.Focus(c)
 				}
-			})
-			if panel.Dismissed() && editorAvailable() {
-				s.Cancel()
+				if panel.Dismissed() && editorAvailable() {
+					s.Cancel()
+				}
 			}
 		}
 	})
@@ -223,10 +227,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 }
 
 func (s *State) labels(c *ui.Context) {
-	language := c.Locale()
-	if language == "" {
-		language = "zh-Hans"
-	}
+	language := i18n.ResolveLocale(c)
 	if s.labelsLanguage == language {
 		return
 	}
@@ -273,9 +274,12 @@ func (s *State) revealNote(c *ui.Context, target ui.Element, id uint64, source b
 	})
 }
 
-func sourceChangedNotice(c *ui.Context) {
-	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
-		ui.Icon(c, icons.Info()).Size(14, 14).TextColor(c.Theme().TextMuted)
-		ui.Text(c, i18n.Text(c, "annotationChanged", nil)).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Label).LineHeight(1.5).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
-	})
+func sourceChangedNotice(c *ui.Context) ui.Element {
+	return surface.Banner(c, surface.BannerOptions{
+		Tone:       surface.BannerNeutral,
+		Message:    i18n.Text(c, "annotationChanged", nil),
+		Borderless: true,
+		Wrap:       true,
+		Role:       ui.RoleStatus,
+	}).FillWidth()
 }

@@ -5,16 +5,14 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Kbd draws a static key hint. It registers no command; derive its text from
 // the same binding used by OnShortcut. Supply caller-localized unassigned text.
 func Kbd(c *ui.Context, hint string) ui.Element {
-	tok := theme.TokensOf(c)
-	return ui.Text(c, hint).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).
-		Padding(3, 6).Radius(tok.Radius.Control).Border(theme.BorderWidthBase, tok.Border.Base).
-		Background(tok.Surface.Inset)
+	return shortcut.Kbd(c, hint, shortcut.KbdOptions{Size: shortcut.CapSmall})
 }
 
 // ValueOptions contains caller-formatted values and provenance. Known keeps

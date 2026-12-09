@@ -97,6 +97,8 @@ menu or any submenu retains it. A menu key takes over from hover auto-close;
 Escape, click dismissal and disabled changes do not immediately reopen it under
 a stationary pointer. Devices reporting no hover retain click/keyboard operation.
 Scheduling uses bounded native frames, without a goroutine or persistent timer.
+`Options.ReduceMotion` disables trigger, inline-control, and clear-button motion
+alongside the system reduced-motion preference.
 
 `Placement` supports `MenuBelowStart`, `MenuBelowEnd`, `MenuAboveStart`,
 `MenuAboveEnd`, `MenuAfter` and `MenuBefore`. Start/End follow layout direction.
@@ -234,7 +236,10 @@ as the final `contextTarget` argument of `ActionMenu`. Keep one ActionMenuState
 per original object/window. Both entry points use its same capabilities and
 original ObjectID; opening context input does not select or navigate the row.
 Switching entries replaces the previous panel and clears old confirmation and
-dispatch state. The read-only `ArmedID()` and `DispatchedID()` report the action awaiting confirmation or guarded against repeat dispatch for this opening. Each returns an empty string when inactive. A new opening requires fresh confirmation.
+dispatch state. `ActionMenuOptions.Disabled` closes any open panel and disables
+both the inline trigger and row context opening, while
+`ActionMenuOptions.ReduceMotion` snaps trigger and hold-to-confirm motion
+alongside system reduced motion. The read-only `ArmedID()` and `DispatchedID()` report the action awaiting confirmation or guarded against repeat dispatch for this opening. Each returns an empty string when inactive. A new opening requires fresh confirmation.
 
 Routes `menu-context` (154) and `menu-session-context` (155) separately show a
 focusable area and two session rows. The latter retains a separate current row,

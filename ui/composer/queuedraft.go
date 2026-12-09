@@ -99,21 +99,40 @@ func (s *State) discardAllFileStashes() {
 	if s == nil {
 		return
 	}
-	s.checkoutFileStash.discard()
-	for i := range s.draftBox.fileStashes {
-		s.draftBox.fileStashes[i].discard()
-	}
-	s.draftBox.fileStashes = nil
+	s.orch.checkoutFileStash.discard()
+	s.tray.draftBox.discardStashes()
 }
 
 func (s *State) draftFiles() *dropzone.State {
-	if s.activeFiles != nil {
-		return s.activeFiles
+	if s.orch.activeFiles != nil {
+		return s.orch.activeFiles
 	}
-	if s.mountedFiles != nil {
-		return s.mountedFiles
+	if s.orch.mountedFiles != nil {
+		return s.orch.mountedFiles
 	}
-	return s.internalFiles
+	return s.att.internalFiles
+}
+
+func (s *State) abortStashedSelection(
+	files *dropzone.State,
+	stash draftFileStash,
+	expectedSlot int,
+	expectedAttReset uint64,
+	expectedCheckout bool,
+) {
+	if stash.stashID == 0 {
+		return
+	}
+	canRollback := files != nil &&
+		stash.files == files &&
+		s.tray.draftBox.active == expectedSlot &&
+		s.HasActiveCheckout() == expectedCheckout &&
+		s.att.attachmentResetEpoch == expectedAttReset &&
+		s.draftFiles() == files &&
+		files.Len() == 0 && !files.PendingAsync()
+	if !canRollback || !files.RestoreSelection(stash.stashID) {
+		stash.discard()
+	}
 }
 
 func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, draftFileStash, bool) {
@@ -123,9 +142,9 @@ func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, dr
 	var attachments []QueuedAttachment
 	var excluded []string
 	if stash {
-		attachments = slices.Clone(s.draftAttachments)
+		attachments = slices.Clone(s.att.draftAttachments)
 		for _, a := range attachments {
-			if s.draftExcludedIDs[a.ID] {
+			if s.att.draftExcludedIDs[a.ID] {
 				excluded = append(excluded, a.ID)
 			}
 		}
@@ -135,8 +154,17 @@ func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, dr
 	var fileStash draftFileStash
 	if files := s.draftFiles(); files != nil {
 		if stash {
+			curSlot := s.tray.draftBox.active
+			rev := s.ed.draftRevision
+			attReset := s.att.attachmentResetEpoch
+			wasCheckout := s.HasActiveCheckout()
 			if id := files.StashSelection(); id != 0 {
 				fileStash = draftFileStash{files: files, stashID: id}
+			}
+			if s.tray.draftBox.active != curSlot || s.ed.draftRevision != rev ||
+				s.att.attachmentResetEpoch != attReset || s.HasActiveCheckout() != wasCheckout {
+				s.abortStashedSelection(files, fileStash, curSlot, attReset, wasCheckout)
+				return composercore.DraftSnapshot{}, draftFileStash{}, false
 			}
 		} else {
 			for _, file := range files.Items() {
@@ -144,11 +172,11 @@ func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, dr
 			}
 		}
 	}
-	for _, paste := range s.pastedSnippets {
+	for _, paste := range s.att.pastedSnippets {
 		attachments = append(attachments, queuedPaste(paste))
 	}
 	return composercore.DraftSnapshot{
-		Text: s.Text, References: composercore.CloneTrackedRefs(s.refs),
+		Text: s.Text, References: composercore.CloneTrackedRefs(s.ed.refs),
 		Attachments: toCoreAttachments(attachments), ExcludedAttachmentIDs: excluded,
 	}, fileStash, true
 }
@@ -158,16 +186,17 @@ func (s *State) applyDraftSnapshot(snap composercore.DraftSnapshot) {
 }
 
 func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fileStash draftFileStash) {
+	s.invalidateAttachmentViewer()
 	refs := composercore.ValidateRefs(snap.Text, snap.References)
 	s.replaceDraft(snap.Text, refs)
-	for id := range s.attachmentAnchors {
+	for id := range s.att.attachmentAnchors {
 		s.observeAttachmentID(id)
 	}
-	s.knownFileIDs = nil
-	s.knownFilesSynced = false
-	s.draftAttachments = nil
-	s.pastedSnippets = nil
-	s.expandedSnippetID = ""
+	s.att.knownFileIDs = nil
+	s.att.knownFilesSynced = false
+	s.att.draftAttachments = nil
+	s.att.pastedSnippets = nil
+	s.att.expandedSnippetID = ""
 	activeFiles := s.draftFiles()
 	var files []dropzone.Item
 	for _, a := range fromCoreAttachments(snap.Attachments) {
@@ -177,22 +206,22 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 			if activeFiles != nil {
 				files = append(files, *item)
 			} else {
-				s.draftAttachments = append(s.draftAttachments, a)
+				s.att.draftAttachments = append(s.att.draftAttachments, a)
 			}
 		case PastedSnippet:
-			s.pastedSnippets = append(s.pastedSnippets, item)
+			s.att.pastedSnippets = append(s.att.pastedSnippets, item)
 		default:
-			s.draftAttachments = append(s.draftAttachments, a)
+			s.att.draftAttachments = append(s.att.draftAttachments, a)
 		}
 	}
-	s.draftExcludedIDs = nil
+	s.att.draftExcludedIDs = nil
 	if len(snap.ExcludedAttachmentIDs) != 0 {
-		s.draftExcludedIDs = make(map[string]bool, len(snap.ExcludedAttachmentIDs))
+		s.att.draftExcludedIDs = make(map[string]bool, len(snap.ExcludedAttachmentIDs))
 		for _, id := range snap.ExcludedAttachmentIDs {
-			s.draftExcludedIDs[id] = true
+			s.att.draftExcludedIDs[id] = true
 		}
 	}
-	s.dockScopeOpen = false
+	s.tray.dockScopeOpen = false
 	if activeFiles != nil {
 		if fileStash.stashID != 0 && fileStash.files == activeFiles && activeFiles.RestoreSelection(fileStash.stashID) {
 			return
@@ -207,24 +236,24 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 }
 
 func (s *State) restoreDraftAfterCheckout(stashed *composercore.DraftSnapshot) {
-	fileStash := s.checkoutFileStash
-	s.checkoutFileStash = draftFileStash{}
-	pendingText := s.checkoutPendingText
-	pendingFile := s.checkoutPendingFile
-	s.checkoutPendingText = nil
-	s.checkoutPendingFile = nil
+	fileStash := s.orch.checkoutFileStash
+	s.orch.checkoutFileStash = draftFileStash{}
+	pendingText := s.orch.checkoutPendingText
+	pendingFile := s.orch.checkoutPendingFile
+	s.orch.checkoutPendingText = nil
+	s.orch.checkoutPendingFile = nil
 	// A file-only draft holds its selection outside the queue snapshot.
 	if stashed == nil && fileStash.stashID != 0 {
 		stashed = &composercore.DraftSnapshot{}
 	}
 	if stashed != nil {
 		s.applyDraftSnapshotWithStash(*stashed, fileStash)
-		s.pendingTextAnchors = pendingText
-		s.pendingFileAnchors = pendingFile
+		s.att.pendingTextAnchors = pendingText
+		s.att.pendingFileAnchors = pendingFile
 		return
 	}
-	s.pendingTextAnchors = nil
-	s.pendingFileAnchors = nil
+	s.att.pendingTextAnchors = nil
+	s.att.pendingFileAnchors = nil
 	s.ClearDraftAttachments()
 	s.clearDraft(s.draftFiles())
 }

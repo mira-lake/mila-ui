@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 // Position selects which container edge Bar attaches to.
@@ -145,7 +146,7 @@ type ScrollOptions struct {
 
 func resolveSource(scroll *ui.ScrollState, progress float32, hasProgress bool) (fraction float32, scrollable bool) {
 	if hasProgress || scroll == nil {
-		return clamp01(progress), true
+		return uimath.Clamp01Finite(progress), true
 	}
 	y := float64(scroll.Y)
 	maxY := float64(scroll.MaxY)
@@ -158,17 +159,7 @@ func resolveSource(scroll *ui.ScrollState, progress float32, hasProgress bool) (
 	if y >= maxY {
 		return 1, true
 	}
-	return clamp01(float32(y / maxY)), true
-}
-
-func clamp01(v float32) float32 {
-	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) || v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
+	return uimath.Clamp01Finite(float32(y / maxY)), true
 }
 
 func finiteClamped(v, fallback, lo, hi float32) float32 {
@@ -200,6 +191,6 @@ var percentLabels = [101]string{
 }
 
 func formatPercent(v float32) string {
-	pct := int(math.Round(float64(clamp01(v)) * 100))
+	pct := int(math.Round(float64(uimath.Clamp01Finite(v)) * 100))
 	return percentLabels[pct]
 }

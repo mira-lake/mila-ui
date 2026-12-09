@@ -71,8 +71,8 @@ separated from their leading mark.
 
 Opening reveals real intrinsic height and fades the content after room appears;
 closing reverses the same native progress. Rapid toggles reverse from the
-current position. Height and optional width changes follow system reduced
-motion; native hover-color transitions may still fade. Content and data
+current position. Height and optional width changes follow `ExpandableCardOptions.ReduceMotion`
+and system reduced motion; native hover-color transitions may still fade. Content and data
 updates remain independent of disclosure state.
 
 Omit widths for a fixed host column. Optional positive `Width` and

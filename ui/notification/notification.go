@@ -384,7 +384,7 @@ func styleNotificationSurface(root ui.Element, tok theme.Tokens, face notificati
 		if face.depth > 1 {
 			surface, border = tok.Surface.Inset, tok.Border.Hairline
 		}
-		surface.A = tok.Surface.Overlay.A
+		surface = theme.WithAlpha8(surface, tok.Surface.Overlay.A)
 		tok.Surface.Overlay, tok.Border.Floating = surface, border
 	}
 	if tok.HighContrast {

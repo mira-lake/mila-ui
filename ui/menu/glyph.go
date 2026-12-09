@@ -9,10 +9,11 @@ import (
 // highlighted native row mounts the blurred copy in light and dark. No animation
 // schedules frames.
 func menuGlyph(c *ui.Context, icon *ui.SVG, size float32, ink ui.Color, highlighted bool) {
+	tok := theme.TokensOf(c)
 	ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Children(func() {
-		if highlighted && theme.ModeOf(c.Theme()) != theme.AppearanceBlack {
+		if highlighted && tok.Mode != theme.AppearanceBlack {
 			opacity := float32(.10)
-			if c.Theme().Dark {
+			if tok.Mode == theme.AppearanceDark {
 				opacity = .24
 			}
 			c.Key("halo")

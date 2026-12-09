@@ -8,6 +8,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type fileTreeSelectionScope struct {
+	quietTheme    ui.Theme
+	quietApp      theme.Appearance
+	fallbackTheme ui.Theme
+	fallbackApp   theme.Appearance
+}
+
 type dirRowHook struct {
 	m   *fileTreeModel
 	key Item
@@ -36,7 +43,8 @@ func (h *dirRowHook) observe(ev ui.InputEvent) {
 
 func (v *treeView) outline(c *ui.Context, label string, actions *fileTreeMenu, returnFocus bool) {
 	m, o, tok := v.m, v.o, v.tok
-	t := c.Theme()
+	origTheme := c.Theme()
+	origApp := theme.AppearanceOf(c)
 	// Keep the rename editor under its native keyed Outline row even when
 	// filtering/collapse/removal hides the original object. Reparenting the
 	// input into a separate dock would discard its native selection and undo.
@@ -107,31 +115,62 @@ func (v *treeView) outline(c *ui.Context, label string, actions *fileTreeMenu, r
 	var out ui.Element
 	var syncOpen bool
 	host := ui.Column(c.Key(m.partKey("outline-host"))).Grow(1).MinHeight(0).FillWidth().Clip()
-	host.Children(func() {
-		// Retain native row selection and focus, with a quiet selection fill
-		// that leaves language glyphs and status colors readable.
-		quiet := *t
-		quiet.Accent, quiet.AccentText = tok.Selection.Surface.Over(tok.Surface.Canvas), tok.Selection.Text
-		quiet.InactiveAccent = tok.Surface.Hover
-		if tok.Mode == theme.AppearanceBlack {
-			quiet.InactiveAccent = tok.Selection.Surface
-		}
-		c.SetTheme(&quiet)
-		// The native outline flattens before its row builders handle disclosure
-		// and hover. Synchronize only rows made for this exact set of open items.
-		syncOpen = v.canAct() && m.query == "" && m.expansionChanged()
-		if syncOpen {
-			m.rememberOpen()
-		}
-		out = ui.Outline(c.Key(m.partKey("outline")), m.Outline, roots, func(key Item) []Item {
-			if docked && key == m.Edit {
-				return nil
+	var scope *fileTreeSelectionScope
+	if origTheme != nil {
+		// Retain stable Theme/Appearance pointers in ui.Local so theme.WithAppearance
+		// reuses one appearance slot across frames without mutating window theme.
+		scope = ui.Local(host, "mila-filetree-selection-scope", func() fileTreeSelectionScope {
+			return fileTreeSelectionScope{}
+		})
+		if origApp == nil {
+			// Copy the native theme value onto a private pointer so registering
+			// fallbackApp in the window pass slot map never aliases the window's
+			// unadopted *ui.Theme for deferred sibling builders.
+			scope.fallbackTheme = *origTheme
+			scope.fallbackApp = theme.Appearance{
+				Options: theme.AppearanceOptions{
+					Mode:         tok.Mode,
+					LightPreset:  tok.Preset,
+					DarkPreset:   tok.Preset,
+					HighContrast: tok.HighContrast,
+				},
+				Theme:   &scope.fallbackTheme,
+				Overlay: tok.Surface.Overlay,
 			}
-			return m.Rows[key].children
-		}, func(key Item) {
-			v.fileRow(c, key, docked && key == m.Edit, indentHook, indentClicked, indentDouble, recordHover)
-		}).Grow(1).MinHeight(0).FillWidth().Label(label)
-		c.SetTheme(t)
+			origApp = &scope.fallbackApp
+		}
+		scope.quietTheme = *origTheme
+		scope.quietTheme.Accent = fileTreeSelectionFill(tok, true)
+		scope.quietTheme.AccentText = tok.Selection.Text
+		scope.quietTheme.InactiveAccent = fileTreeSelectionFill(tok, false)
+		scope.quietApp = *origApp
+		scope.quietApp.Theme = &scope.quietTheme
+	}
+	host.Children(func() {
+		buildOutline := func() {
+			// The native outline flattens before its row builders handle disclosure
+			// and hover. Synchronize only rows made for this exact set of open items.
+			syncOpen = v.canAct() && m.query == "" && m.expansionChanged()
+			if syncOpen {
+				m.rememberOpen()
+			}
+			out = ui.Outline(c.Key(m.partKey("outline")), m.Outline, roots, func(key Item) []Item {
+				if docked && key == m.Edit {
+					return nil
+				}
+				return m.Rows[key].children
+			}, func(key Item) {
+				v.fileRow(c, key, docked && key == m.Edit, origApp, indentHook, indentClicked, indentDouble, recordHover)
+			}).Grow(1).MinHeight(0).FillWidth().Label(label)
+		}
+		if scope != nil {
+			// Retain native row selection and focus with a locally scoped quiet
+			// selection fill that leaves language glyphs, status colors, and
+			// surrounding window/sibling themes untouched.
+			theme.WithAppearance(c, &scope.quietApp, nil).Background(ui.Transparent).Column().Grow(1).MinHeight(0).FillWidth().Children(buildOutline)
+		} else {
+			buildOutline()
+		}
 
 		if o.HoverTrailing == nil || !m.available {
 			m.clearHoverTrailing()

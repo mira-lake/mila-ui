@@ -127,28 +127,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	case visualBusy && showingDetail && !o.ActivityMarkerOnly && !activityOnParent:
 		toolCallActivity(c, head, tok, true, activity)
 	}
-	iconInk, nameInk, chevronInk := tok.Text.Tertiary, tok.Text.Secondary, tok.Text.Muted
-	if hovered || showingDetail {
-		iconInk, nameInk, chevronInk = tok.Text.Secondary, tok.Text.Primary, tok.Text.Secondary
-	}
-	if o.IconColor.A == 0 && o.IconTone != ToolIconNeutral {
-		o.IconColor = toolIconTint(tok, o.IconTone, o.IconTint)
-	}
-	if o.IconColor.A != 0 && !(visualBusy && retry) {
-		iconInk = o.IconColor
-		if hovered || showingDetail || visualBusy {
-			iconInk = iconInk.Mix(tok.Text.Primary, .14)
-		}
-	}
-	switch {
-	case o.Attention:
-		iconInk = tok.Status.Warning.Mark
-	case o.Failed:
-		iconInk = tok.Status.Danger.Mark
-	case visualBusy && !retry && (o.BusyIconAccent || o.IconColor.A == 0):
-		iconInk = tok.Status.Info.Mark
-	}
-	summaryInk := tok.Text.Tertiary
+	iconInk, nameInk, chevronInk, summaryInk, busyInk := resolveToolHeaderColors(tok, &o, hovered, showingDetail, visualBusy, retry)
 	success := o.Succeeded && !o.Busy && !o.Attention && !o.SoftAttention && !o.Failed
 	showStatusPill := !success && !o.HideStatusText && o.Status != ""
 	showFailure := failureText != "" && (!expandedView || o.ExpandedSummary == "")
@@ -173,10 +152,6 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	displayStatus := o.Status
 	if !isGroup && filters == nil && rowPlan.displayStatus != "" {
 		displayStatus = rowPlan.displayStatus
-	}
-	busyInk := tok.Status.Info.Mark
-	if retry {
-		busyInk = tok.Text.Muted
 	}
 	outcome := classifyToolCallOutcome(o, failureText, o.Busy)
 	reduceMotion := motion.Reduced(c, o.ReduceMotion)
@@ -252,51 +227,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 				name.Width(nameWidth).MaxWidthPercent(30)
 			}
 		}
-		dangerInk := tok.Status.Danger.Text
-		if !isGroup && filters == nil {
-			if rowPlan.hideSummary {
-				// Summary has zero remaining budget; omit the slot to avoid a
-				// phantom inter-item gap while head.Label retains full summary.
-			} else if !interactiveSummary && !hasDiffStats && !showFailure {
-				renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, true, summary, func(text string, ink ui.Color, ghost bool) ui.Element {
-					return ui.Text(c, text).IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
-				}).IgnoreInput(splitLayer)
-			} else {
-				summaryRow := ui.Row(c.Key("summary-row")).Basis(0).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center)
-				if splitLayer {
-					summaryRow.HitTest(filterStripHitTest)
-				}
-				if !interactiveSummary {
-					tip := summary
-					if showFailure {
-						tip = fullSummary
-					}
-					summaryRow.Tooltip(tip)
-				}
-				summaryRow.Children(func() {
-					if summary != "" {
-						if interactiveSummary {
-							renderSummaryLink(c, o, tok, summary, summaryRoll)
-						} else {
-							renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
-								return ui.Text(c, text).IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
-							}).IgnoreInput(splitLayer)
-						}
-					}
-					if hasDiffStats {
-						renderDiffStats(c, o.DiffStats, tok, splitLayer)
-					}
-					if showFailure {
-						if summary != "" || hasDiffStats {
-							ui.Text(c, "·").IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Shrink(0)
-						}
-						ui.Text(c, failureText).IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(dangerInk).Shrink(0).SingleLine()
-					}
-				})
-			}
-		} else {
-			renderToolGroupSummary(c, face, name, o, tok, layout, summary, fullSummary, showFailure, compactGroup, splitLayer)
-		}
+		renderToolHeaderSummary(c, face, name, o, tok, layout, rowPlan, summary, fullSummary, failureText, summaryInk, summaryRoll, isGroup, interactiveSummary, hasDiffStats, showFailure, compactGroup, splitLayer)
 		if showStatusPill {
 			pillPadX := float32(6)
 			if !isGroup && filters == nil && rowPlan.pillPadX > 0 {
@@ -344,73 +275,11 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 				}
 			})
 		}
-		renderSettledMark := func() { renderToolSettledMark(c, o, tok, tone, success, failureText) }
-
-		slot := ui.Box(c.Key("status-slot")).Size(16, 16).Shrink(0).Center()
-		if hasTrailing {
-			if splitLayer {
-				slot.HitTest(filterStripHitTest)
-			}
-		} else {
-			slot.IgnoreInput(splitLayer).AccessHidden(true).Tooltip(statusLabel)
-		}
-		slot.Children(func() {
-			var reveal float32
-			if hasTrailing {
-				a := o.TrailingAction
-				tip := a.Tooltip
-				if tip == "" {
-					tip = a.Label
-				}
-				// Keep the glyph legible inside the 22-DIP target over the status slot.
-				act := button.IconButton(c.Key("trailing-action"), tip, a.Icon, button.Style{
-					Variant: button.Quiet, Size: button.Small, ReduceMotion: reduceMotion,
-				}).Absolute().Top(-3).Start(-3).Size(22, 22).ZIndex(1).
-					Cursor(ui.CursorPointer).Label(a.Label).FocusRingOffset(-1).OnClick(a.OnClick)
-				if a.Description != "" {
-					act.Description(a.Description)
-				}
-
-				actActive := !act.IsDisabled() && (act.Hovered() || act.Focused() || act.Pressed())
-				rowHovered := !box.IsDisabled() && (head.Hovered() || box.Hovered())
-				wantReveal := rowHovered || head.FocusVisible() || actActive
-				target := float32(0)
-				if wantReveal {
-					target = 1
-				}
-				revSt := ui.Local(stateOwner, "tool-call-trailing-reveal", func() toolCallActionRevealState { return toolCallActionRevealState{} })
-				if !revSt.initialized || instantMotion || reduceMotion {
-					revSt.initialized = true
-					reveal = stateOwner.Jump("trailing-reveal", target)
-				} else {
-					reveal = stateOwner.AnimateTo("trailing-reveal", target, toolCallHoverMotion)
-				}
-
-				if !act.IsDisabled() {
-					switch {
-					case act.FocusVisible():
-						act.TextColor(tok.Text.Primary)
-					case !act.Hovered() && !act.Pressed():
-						act.TextColor(tok.Text.Secondary)
-					}
-				}
-				act.Opacity(reveal)
-			}
-
-			markLayer := ui.Box(c.Key("status-mark-layer")).Absolute().Top(0).Start(0).Size(16, 16).Center().
-				IgnoreInput(true).AccessHidden(true)
-			if hasTrailing && reveal > 0 {
-				markScale := 1 - .15*reveal
-				markLayer.Opacity(1-reveal).Scale(markScale, markScale)
-			}
-			markLayer.Children(func() {
-				if visualBusy {
-					spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: busyInk, ReduceMotion: reduceMotion}).AccessHidden(true)
-					return
-				}
-				renderToolCallStatusSlot(c, statusHandoff, handoffActive, handoffProgress, tok, renderSettledMark)
-			})
-		})
+		renderToolHeaderStatusSlot(
+			c, stateOwner, box, head, o, tok, tone, statusHandoff,
+			statusLabel, failureText, busyInk, handoffProgress,
+			hasTrailing, splitLayer, visualBusy, success, handoffActive, instantMotion, reduceMotion,
+		)
 		if disclose {
 			arrow := icons.ChevronRight()
 			angle := 90 * openness
@@ -423,6 +292,178 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		}
 	})
 	return box, head
+}
+
+func resolveToolHeaderColors(tok theme.Tokens, o *ToolCallOptions, hovered, showingDetail, visualBusy, retry bool) (iconInk, nameInk, chevronInk, summaryInk, busyInk ui.Color) {
+	iconInk, nameInk, chevronInk = tok.Text.Tertiary, tok.Text.Secondary, tok.Text.Muted
+	if hovered || showingDetail {
+		iconInk, nameInk, chevronInk = tok.Text.Secondary, tok.Text.Primary, tok.Text.Secondary
+	}
+	if o.IconColor.A == 0 && o.IconTone != ToolIconNeutral {
+		o.IconColor = toolIconTint(tok, o.IconTone, o.IconTint)
+	}
+	if o.IconColor.A != 0 && !(visualBusy && retry) {
+		iconInk = o.IconColor
+		if hovered || showingDetail || visualBusy {
+			iconInk = iconInk.Mix(tok.Text.Primary, .14)
+		}
+	}
+	switch {
+	case o.Attention:
+		iconInk = tok.Status.Warning.Mark
+	case o.Failed:
+		iconInk = tok.Status.Danger.Mark
+	case visualBusy && !retry && (o.BusyIconAccent || o.IconColor.A == 0):
+		iconInk = tok.Status.Info.Mark
+	}
+	summaryInk = tok.Text.Tertiary
+	busyInk = tok.Status.Info.Mark
+	if retry {
+		busyInk = tok.Text.Muted
+	}
+	return iconInk, nameInk, chevronInk, summaryInk, busyInk
+}
+
+func renderToolHeaderSummary(
+	c *ui.Context,
+	face, name ui.Element,
+	o ToolCallOptions,
+	tok theme.Tokens,
+	layout toolHeadLayout,
+	rowPlan toolCallRowPlan,
+	summary, fullSummary, failureText string,
+	summaryInk ui.Color,
+	summaryRoll motion.TextSwapFrame,
+	isGroup, interactiveSummary, hasDiffStats, showFailure, compactGroup, splitLayer bool,
+) {
+	if isGroup || layout.filters != nil {
+		renderToolGroupSummary(c, face, name, o, tok, layout, summary, fullSummary, showFailure, compactGroup, splitLayer)
+		return
+	}
+	if rowPlan.hideSummary {
+		// Summary has zero remaining budget; omit the slot to avoid a
+		// phantom inter-item gap while head.Label retains full summary.
+		return
+	}
+	if !interactiveSummary && !hasDiffStats && !showFailure {
+		renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, true, summary, func(text string, ink ui.Color, ghost bool) ui.Element {
+			return ui.Text(c, text).IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
+		}).IgnoreInput(splitLayer)
+		return
+	}
+	summaryRow := ui.Row(c.Key("summary-row")).Basis(0).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center)
+	if splitLayer {
+		summaryRow.HitTest(filterStripHitTest)
+	}
+	if !interactiveSummary {
+		tip := summary
+		if showFailure {
+			tip = fullSummary
+		}
+		summaryRow.Tooltip(tip)
+	}
+	dangerInk := tok.Status.Danger.Text
+	summaryRow.Children(func() {
+		if summary != "" {
+			if interactiveSummary {
+				renderSummaryLink(c, o, tok, summary, summaryRoll)
+			} else {
+				renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
+					return ui.Text(c, text).IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
+				}).IgnoreInput(splitLayer)
+			}
+		}
+		if hasDiffStats {
+			renderDiffStats(c, o.DiffStats, tok, splitLayer)
+		}
+		if showFailure {
+			if summary != "" || hasDiffStats {
+				ui.Text(c, "·").IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Shrink(0)
+			}
+			ui.Text(c, failureText).IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(dangerInk).Shrink(0).SingleLine()
+		}
+	})
+}
+
+func renderToolHeaderStatusSlot(
+	c *ui.Context,
+	stateOwner, box, head ui.Element,
+	o ToolCallOptions,
+	tok theme.Tokens,
+	tone theme.Tone,
+	statusHandoff *toolCallStatusHandoff,
+	statusLabel, failureText string,
+	busyInk ui.Color,
+	handoffProgress float32,
+	hasTrailing, splitLayer, visualBusy, success, handoffActive, instantMotion, reduceMotion bool,
+) {
+	renderSettledMark := func() { renderToolSettledMark(c, o, tok, tone, success, failureText) }
+
+	slot := ui.Box(c.Key("status-slot")).Size(16, 16).Shrink(0).Center()
+	if hasTrailing {
+		if splitLayer {
+			slot.HitTest(filterStripHitTest)
+		}
+	} else {
+		slot.IgnoreInput(splitLayer).AccessHidden(true).Tooltip(statusLabel)
+	}
+	slot.Children(func() {
+		var reveal float32
+		if hasTrailing {
+			a := o.TrailingAction
+			tip := a.Tooltip
+			if tip == "" {
+				tip = a.Label
+			}
+			// Keep the glyph legible inside the 22-DIP target over the status slot.
+			act := button.IconButton(c.Key("trailing-action"), tip, a.Icon, button.Style{
+				Variant: button.Quiet, Size: button.Small, ReduceMotion: reduceMotion,
+			}).Absolute().Top(-3).Start(-3).Size(22, 22).ZIndex(1).
+				Cursor(ui.CursorPointer).Label(a.Label).FocusRingOffset(-1).OnClick(a.OnClick)
+			if a.Description != "" {
+				act.Description(a.Description)
+			}
+
+			actActive := !act.IsDisabled() && (act.Hovered() || act.Focused() || act.Pressed())
+			rowHovered := !box.IsDisabled() && (head.Hovered() || box.Hovered())
+			wantReveal := rowHovered || head.FocusVisible() || actActive
+			target := float32(0)
+			if wantReveal {
+				target = 1
+			}
+			revSt := ui.Local(stateOwner, "tool-call-trailing-reveal", func() toolCallActionRevealState { return toolCallActionRevealState{} })
+			if !revSt.initialized || instantMotion || reduceMotion {
+				revSt.initialized = true
+				reveal = stateOwner.Jump("trailing-reveal", target)
+			} else {
+				reveal = stateOwner.AnimateTo("trailing-reveal", target, toolCallHoverMotion)
+			}
+
+			if !act.IsDisabled() {
+				switch {
+				case act.FocusVisible():
+					act.TextColor(tok.Text.Primary)
+				case !act.Hovered() && !act.Pressed():
+					act.TextColor(tok.Text.Secondary)
+				}
+			}
+			act.Opacity(reveal)
+		}
+
+		markLayer := ui.Box(c.Key("status-mark-layer")).Absolute().Top(0).Start(0).Size(16, 16).Center().
+			IgnoreInput(true).AccessHidden(true)
+		if hasTrailing && reveal > 0 {
+			markScale := 1 - .15*reveal
+			markLayer.Opacity(1-reveal).Scale(markScale, markScale)
+		}
+		markLayer.Children(func() {
+			if visualBusy {
+				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: busyInk, ReduceMotion: reduceMotion}).AccessHidden(true)
+				return
+			}
+			renderToolCallStatusSlot(c, statusHandoff, handoffActive, handoffProgress, tok, renderSettledMark)
+		})
+	})
 }
 
 func applyToolHeadRadius(head, face ui.Element, layout toolHeadLayout, openness float32, showingDetail bool, cardRadius float32) {

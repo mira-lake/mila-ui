@@ -285,3 +285,37 @@ func TestDefaultFilterLabelsFollowLocale(t *testing.T) {
 		access(t, tt, ui.RoleButton, v.add)
 	}
 }
+
+func TestCascadingSubmenuAlignment(t *testing.T) {
+	var state filter.State
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Row(c).Fill().Padding(24).Children(func() {
+			ui.Column(c).Width(320).Children(func() {
+				filter.Editor(c, &state, nil, fields(), filter.Options{
+					MenuStyle:    filter.CascadingMenu,
+					ReduceMotion: true,
+				})
+			})
+		})
+	}, 900, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	click(t, tt, ui.RoleMenuButton, "Add filter")
+	parentMenu := access(t, tt, ui.RoleMenu, "Add filter").Bounds
+	projectItem := access(t, tt, ui.RoleMenuItem, "Project").Bounds
+	tt.Move(projectItem.X+projectItem.W/2, projectItem.Y+projectItem.H/2)
+	tt.Advance(time.Second)
+	subMenu := access(t, tt, ui.RoleMenu, "Project").Bounds
+	firstChoice := access(t, tt, ui.RoleMenuItemRadio, "Atlas").Bounds
+
+	// The submenu shifts up by (filterPopoverPad + BorderWidthBase) so its first
+	// option row aligns flush with the parent field row.
+	if delta := math.Abs(float64(firstChoice.Y - projectItem.Y)); delta > 1 {
+		t.Fatalf("first submenu option Y=%v does not align with parent item Y=%v (delta=%v)", firstChoice.Y, projectItem.Y, delta)
+	}
+	// The horizontal separation between the parent menu card and child menu card
+	// equals theme.SpaceMicro (4 DIP).
+	gap := subMenu.X - (parentMenu.X + parentMenu.W)
+	if math.Abs(float64(gap-theme.SpaceMicro)) > 1 {
+		t.Fatalf("submenu horizontal gap=%v, want %v (parent=%+v, child=%+v)", gap, theme.SpaceMicro, parentMenu, subMenu)
+	}
+}

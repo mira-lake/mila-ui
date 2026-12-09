@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -58,15 +59,118 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 	// Consume the caller's pending c.Key directly on the trigger so sibling
 	// ExecutionPickers with distinct caller keys never collide.
 	// The picker trigger groups the model and execution settings.
-	trigger := ui.ButtonBase(c).
-		Height(execTriggerHeight).
+	var chevronEl ui.Element
+	trigger := button.Button(c, accLabel, button.Options{
+		Style: button.Style{
+			Variant:      button.Neutral,
+			Size:         button.Small,
+			Pill:         true,
+			Disabled:     o.Disabled || c.WindowHidden(),
+			ReduceMotion: o.ReduceMotion,
+		},
+		Content: func() {
+			inner := ui.Row(c).AlignItems(ui.Center).Gap(5)
+			disabled := inner.IsDisabled()
+			inner.Children(func() {
+				// Brand icon.
+				if hasModel && activeModel.Icon != nil {
+					c.Key("brand")
+					iconColor := tok.Text.Secondary
+					if disabled {
+						iconColor = tok.Text.Muted
+					}
+					ui.Icon(c, activeModel.Icon).Size(14, 14).TextColor(iconColor).Shrink(0).AccessHidden(true)
+				} else if !hasModel && hasPerm && activePerm.Icon != nil {
+					c.Key("perm-only-icon")
+					ui.Icon(c, activePerm.Icon).Size(13, 13).TextColor(executionPermissionTone(tok, activePerm.Tone).Text).Shrink(0).AccessHidden(true)
+				}
+
+				// Model short label.
+				modelText := i18n.Text(c, "composerExecSelectModel", nil)
+				if hasModel {
+					modelText = activeModel.ShortLabel
+					if modelText == "" {
+						modelText = activeModel.Label
+					}
+				} else if hasPerm {
+					modelText = activePerm.ShortLabel
+					if modelText == "" {
+						modelText = activePerm.Label
+					}
+				}
+				c.Key("model-label")
+				labelColor := tok.Text.Primary
+				if disabled {
+					labelColor = tok.Text.Muted
+				}
+				ui.Text(c, modelText).FontSize(tok.Typography.Label).FontWeight(500).TextColor(labelColor).SingleLine().Ellipsis("…").MaxWidth(132).AccessHidden(true)
+
+				// Active effort tag (quiet, or soft violet on Ultra).
+				if hasEffort && !o.CompactTrigger {
+					effortText := activeEffort.ShortLabel
+					if effortText == "" {
+						effortText = activeEffort.Label
+					}
+					if effortText != "" {
+						c.Key("dot")
+						ui.Text(c, "·").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
+						c.Key("effort-label")
+						effortColor := tok.Text.Muted
+						effortWeight := 400
+						if isUltra && !disabled {
+							effortWeight = 500
+							effortColor = tok.Accent.Purple.Text
+						}
+						ui.Text(c, effortText).FontSize(tok.Typography.Caption).FontWeight(effortWeight).TextColor(effortColor).SingleLine().AccessHidden(true)
+					}
+				}
+
+				// Speed indicator: single lightning for Fast, double lightning for Ultrafast.
+				if boosted && !disabled {
+					c.Key("fast-bolt")
+					boltIcon := executionSpeedIcon(activeSpeed)
+					if boltIcon == nil {
+						boltIcon = icons.Zap()
+					}
+					boltColor := executionSpeedTone(tok, activeSpeed.Speed, isUltra).Text
+					boltSize := float32(12)
+					if activeSpeed.Speed == slider.ReasoningSpeedUltrafast {
+						boltSize = 13
+					}
+					ui.Icon(c, boltIcon).Size(boltSize, boltSize).TextColor(boltColor).Shrink(0).AccessHidden(true)
+				}
+
+				// Permission cue: subtle shield when elevated, or short text when requested.
+				if hasModel && hasPerm && (o.ShowPermissionInTrigger || activePerm.Tone == PermissionToneWarning || activePerm.Tone == PermissionToneDanger) {
+					c.Key("perm-cue")
+					permColor := executionPermissionTone(tok, activePerm.Tone).Text
+					permIcon := activePerm.Icon
+					if permIcon == nil {
+						permIcon = icons.Shield()
+					}
+					ui.Row(c).AlignItems(ui.Center).Gap(3).Shrink(0).Children(func() {
+						ui.Icon(c, permIcon).Size(12, 12).TextColor(permColor).Shrink(0).AccessHidden(true)
+						if o.ShowPermissionInTrigger && !o.CompactTrigger {
+							pt := activePerm.ShortLabel
+							if pt == "" {
+								pt = activePerm.Label
+							}
+							ui.Text(c, pt).FontSize(tok.Typography.Caption).TextColor(permColor).SingleLine().AccessHidden(true)
+						}
+					})
+				}
+
+				c.Key("chevron")
+				chev := icons.ChevronDown()
+				if state.Open {
+					chev = icons.ChevronUp()
+				}
+				chevronEl = ui.Icon(c, chev).Size(12, 12).MarginStart(1).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+			})
+		},
+	}).Height(execTriggerHeight).
 		Padding(0, 7, 0, 9).
 		Gap(5).
-		Radius(theme.RadiusPill).
-		AlignItems(ui.Center).
-		Shrink(0).
-		Disabled(o.Disabled || c.WindowHidden()).
-		Label(accLabel).
 		HasPopup(ui.PopupDialog)
 	state.keyGen = ownerGeneration(trigger, state)
 	mount.Bind(c, trigger, "execution-picker-mount", state, (*ExecutionState).Close)
@@ -104,6 +208,13 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 	}
 	trigger.Background(bg).Border(1, borderColor)
 	oledControl(tok, trigger, true, state.Open)
+	if chevronEl.Valid() {
+		chevColor := tok.Text.Muted
+		if state.Open || (!o.Disabled && (trigger.Hovered() || trigger.Focused())) {
+			chevColor = tok.Text.Secondary
+		}
+		chevronEl.TextColor(chevColor)
+	}
 
 	toggleOpen := func() {
 		if trigger.IsDisabled() || !trigger.InView() || c.WindowHidden() {
@@ -123,107 +234,6 @@ func ExecutionPicker(c *ui.Context, state *ExecutionState, o ExecutionOptions) u
 			toggleOpen()
 		}
 	}
-
-	trigger.Children(func() {
-		// Brand icon.
-		if hasModel && activeModel.Icon != nil {
-			c.Key("brand")
-			iconColor := tok.Text.Secondary
-			if o.Disabled {
-				iconColor = tok.Text.Muted
-			}
-			ui.Icon(c, activeModel.Icon).Size(14, 14).TextColor(iconColor).Shrink(0).AccessHidden(true)
-		} else if !hasModel && hasPerm && activePerm.Icon != nil {
-			c.Key("perm-only-icon")
-			ui.Icon(c, activePerm.Icon).Size(13, 13).TextColor(executionPermissionTone(tok, activePerm.Tone).Text).Shrink(0).AccessHidden(true)
-		}
-
-		// Model short label.
-		modelText := i18n.Text(c, "composerExecSelectModel", nil)
-		if hasModel {
-			modelText = activeModel.ShortLabel
-			if modelText == "" {
-				modelText = activeModel.Label
-			}
-		} else if hasPerm {
-			modelText = activePerm.ShortLabel
-			if modelText == "" {
-				modelText = activePerm.Label
-			}
-		}
-		c.Key("model-label")
-		labelColor := tok.Text.Primary
-		if o.Disabled {
-			labelColor = tok.Text.Muted
-		}
-		ui.Text(c, modelText).FontSize(tok.Typography.Label).FontWeight(500).TextColor(labelColor).SingleLine().Ellipsis("…").MaxWidth(132).AccessHidden(true)
-
-		// Active effort tag (quiet, or soft violet on Ultra).
-		if hasEffort && !o.CompactTrigger {
-			effortText := activeEffort.ShortLabel
-			if effortText == "" {
-				effortText = activeEffort.Label
-			}
-			if effortText != "" {
-				c.Key("dot")
-				ui.Text(c, "·").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().AccessHidden(true)
-				c.Key("effort-label")
-				effortColor := tok.Text.Muted
-				effortWeight := 400
-				if isUltra && !o.Disabled {
-					effortWeight = 500
-					effortColor = tok.Accent.Purple.Text
-				}
-				ui.Text(c, effortText).FontSize(tok.Typography.Caption).FontWeight(effortWeight).TextColor(effortColor).SingleLine().AccessHidden(true)
-			}
-		}
-
-		// Speed indicator: single lightning for Fast, double lightning for Ultrafast.
-		if boosted && !o.Disabled {
-			c.Key("fast-bolt")
-			boltIcon := executionSpeedIcon(activeSpeed)
-			if boltIcon == nil {
-				boltIcon = icons.Zap()
-			}
-			boltColor := executionSpeedTone(tok, activeSpeed.Speed, isUltra).Text
-			boltSize := float32(12)
-			if activeSpeed.Speed == slider.ReasoningSpeedUltrafast {
-				boltSize = 13
-			}
-			ui.Icon(c, boltIcon).Size(boltSize, boltSize).TextColor(boltColor).Shrink(0).AccessHidden(true)
-		}
-
-		// Permission cue: subtle shield when elevated, or short text when requested.
-		if hasModel && hasPerm && (o.ShowPermissionInTrigger || activePerm.Tone == PermissionToneWarning || activePerm.Tone == PermissionToneDanger) {
-			c.Key("perm-cue")
-			permColor := executionPermissionTone(tok, activePerm.Tone).Text
-			permIcon := activePerm.Icon
-			if permIcon == nil {
-				permIcon = icons.Shield()
-			}
-			ui.Row(c).AlignItems(ui.Center).Gap(3).Shrink(0).Children(func() {
-				ui.Icon(c, permIcon).Size(12, 12).TextColor(permColor).Shrink(0).AccessHidden(true)
-				if o.ShowPermissionInTrigger && !o.CompactTrigger {
-					pt := activePerm.ShortLabel
-					if pt == "" {
-						pt = activePerm.Label
-					}
-					ui.Text(c, pt).FontSize(tok.Typography.Caption).TextColor(permColor).SingleLine().AccessHidden(true)
-				}
-			})
-		}
-
-		c.Key("chevron")
-		chev := icons.ChevronDown()
-		chevColor := tok.Text.Muted
-		if state.Open {
-			chev = icons.ChevronUp()
-			chevColor = tok.Text.Secondary
-		} else if !o.Disabled && (trigger.Hovered() || trigger.Focused()) {
-			chevColor = tok.Text.Secondary
-		}
-		ui.Icon(c, chev).Size(12, 12).MarginStart(1).TextColor(chevColor).Shrink(0).AccessHidden(true)
-	})
 
 	wasOpen := state.wasOpen || state.Open
 	renderExecutionPopover(c, trigger, state, o, guard)

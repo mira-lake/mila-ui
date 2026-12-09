@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 const (
@@ -123,7 +124,7 @@ func normalizeFontStack(raw string, mono bool) string {
 }
 
 func clampSize(v, d, lo, hi float32) float32 {
-	if v <= 0 || !finiteFloat32(v) {
+	if v <= 0 || !uimath.IsFinite(v) {
 		return d
 	}
 	return max(lo, min(hi, v))

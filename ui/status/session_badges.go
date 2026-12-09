@@ -6,7 +6,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -89,15 +91,14 @@ func SessionRuntimeTag(c *ui.Context, o SessionRuntimeOptions) ui.Element {
 	if label == "" {
 		label = i18n.Text(c, "sessionRuntimeAccessible", map[string]any{"kind": text})
 	}
-	tag := ui.Row(c).MinHeight(18).Shrink(0).MinWidth(0).MaxWidth(72).
-		Padding(0, theme.SpaceInline).AlignItems(ui.Center).Justify(ui.Center).
+	el := tag.Tag(c, text, tag.Options{
+		Size:  tag.TagMicro,
+		Color: tone.Mark,
+	}).Height(18).MaxWidth(72).
+		Padding(0, theme.SpaceInline).Justify(ui.Center).
 		Role(ui.RoleGroup).Label(label).Tooltip(label)
-	styleSessionMicroBadge(tag, tok, tone)
-	tag.Children(func() {
-		ui.Text(c, text).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(tone.Text).
-			SingleLine().Ellipsis("…").AccessHidden(true)
-	})
-	return tag
+	styleSessionMicroBadge(el, tok, tone)
+	return el
 }
 
 // SessionWorkerBadgeTone distinguishes active unsettled worker counts from
@@ -164,23 +165,35 @@ func SessionWorkerBadge(c *ui.Context, o SessionWorkerBadgeOptions) ui.Element {
 }
 
 func renderSessionCountBadge(c *ui.Context, tok theme.Tokens, count, maxCount int, label, labelKey string, tone theme.Tone, glyph *ui.SVG) ui.Element {
-	display := formatSessionBadgeCount(count, maxCount)
 	if label == "" {
 		label = i18n.Text(c, labelKey, map[string]any{"count": count})
 	}
-	badge := ui.Row(c).MinHeight(18).Shrink(0).Padding(0, theme.SpaceMicro).Gap(theme.SpaceMicro).
-		AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleGroup).Label(label).Tooltip(label)
-	styleSessionMicroBadge(badge, tok, tone)
-	badge.Children(func() {
-		if glyph != nil {
-			ui.Icon(c, glyph).Size(11, 11).TextColor(tone.Mark).AccessHidden(true)
-		} else {
-			renderSessionCountDot(c, tone.Mark)
+	if glyph != nil {
+		limit := maxCount
+		if limit <= 0 {
+			limit = badge.BadgeDefaultMax
 		}
+		el := badge.Badge(c, badge.Options{
+			Count:  count,
+			Max:    limit,
+			Icon:   glyph,
+			Subtle: true,
+			Tone:   badge.BadgeNeutral,
+			Label:  label,
+		}).Role(ui.RoleGroup).Tooltip(label)
+		styleSessionMicroBadge(el, tok, tone)
+		return el
+	}
+	display := formatSessionBadgeCount(count, maxCount)
+	el := ui.Row(c).MinHeight(18).Shrink(0).Padding(0, theme.SpaceMicro).Gap(theme.SpaceMicro).
+		AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleGroup).Label(label).Tooltip(label)
+	styleSessionMicroBadge(el, tok, tone)
+	el.Children(func() {
+		renderSessionCountDot(c, tone.Mark)
 		ui.Text(c, display).FontSize(tok.Typography.Micro).FontWeight(600).TextColor(tone.Text).
 			SingleLine().AccessHidden(true)
 	})
-	return badge
+	return el
 }
 
 // SessionRunningBadgeOptions configures a compact blue running-session count
@@ -248,10 +261,12 @@ func SessionWorktreeBadge(c *ui.Context, o SessionWorktreeOptions) ui.Element {
 			label = i18n.Text(c, "sessionWorktree", nil)
 		}
 	}
-	badge := ui.Box(c).Size(18, 18).Shrink(0).Center().Role(ui.RoleGroup).Label(label).Tooltip(label)
-	styleSessionMicroBadge(badge, tok, tone)
-	badge.Children(func() {
-		ui.Icon(c, icons.GitBranch()).Size(11, 11).TextColor(tone.Text).AccessHidden(true)
-	})
-	return badge
+	el := badge.Badge(c, badge.Options{
+		Icon:   icons.GitBranch(),
+		Subtle: true,
+		Tone:   badge.BadgeNeutral,
+		Label:  label,
+	}).Role(ui.RoleGroup)
+	styleSessionMicroBadge(el, tok, tone)
+	return el
 }

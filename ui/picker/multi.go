@@ -10,7 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/divider"
-	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -125,7 +125,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 						if display == "" && len(ids) == 0 && !composing {
 							display = placeholder
 						}
-						tw, _ := c.MeasureText(0, ui.Span{Text: display, Font: c.Theme().Font, Size: font})
+						tw, _ := c.MeasureText(0, ui.Span{Text: display, Font: theme.TokensOf(c).Typography.UIFont, Size: font})
 						target := float32(math.Ceil(float64(tw))) + 2
 						if composing || *query != "" || (multiple != nil && frame.FocusWithin()) {
 							target = max(float32(math.Ceil(float64(tw)))+6, 72)
@@ -273,7 +273,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				}
 				composition.pinnedScroll = false
 				if count == 0 {
-					ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
+					ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(theme.TokensOf(c).Text.Muted)
 				}
 			})
 		})
@@ -333,16 +333,14 @@ func renderSelectedChips(c *ui.Context, ids []string, tags []selectValueLabel, f
 	for i, id := range ids {
 		c.Key(pickerSafeKey("tag:", id))
 		label, glyph := tags[i].text, tags[i].icon
-		chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).Padding(0, 8).Radius(theme.TokensOf(c).Radius.Small).AlignItems(ui.Center)
+		chip := tag.Tag(c, label, tag.Options{
+			Icon:       glyph,
+			Borderless: true,
+		}).MinHeight(chipHeight).Padding(0, 8)
 		if onClick != nil {
 			chip.OnClick(onClick)
 		}
-		styleSelectChip(c, chip).Children(func() {
-			if glyph != nil {
-				ui.Icon(c, glyph).Size(14, 14).Shrink(0).AccessHidden(true)
-			}
-			ui.Text(c, label).FontSize(font).SingleLine().MinWidth(0).Shrink(1)
-		})
+		styleSelectChip(c, chip)
 	}
 }
 
@@ -441,7 +439,6 @@ func renderUnavailableSelectedChips(c *ui.Context, owner ui.Element, ids []strin
 	if len(tags) == 0 {
 		return
 	}
-	tok := theme.TokensOf(c)
 	track := ui.Local(owner, "unavailable-selected-owner", func() unavailSelectedOwner { return unavailSelectedOwner{} })
 	if track.ptr != multiple || track.key == "" {
 		track.ptr = multiple
@@ -454,10 +451,12 @@ func renderUnavailableSelectedChips(c *ui.Context, owner ui.Element, ids []strin
 			for _, item := range tags {
 				c.Key(pickerSafeKey("unavailable:", item.id))
 				id, label := item.id, item.label
-				chip := ui.Row(c).MaxWidthPercent(100).MinWidth(0).Height(treeMultiChipHeight).Gap(2).PaddingStart(8).PaddingEnd(2).Radius(tok.Radius.Small).AlignItems(ui.Center)
-				styleSelectChip(c, chip).Children(func() {
-					ui.Text(c, label).FontSize(tok.Typography.Caption).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).Tooltip(label)
-					selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading || o.Error != "", SelectMinimal).KeepFocus().OnClick(func() {
+				chip := tag.Tag(c, label, tag.Options{
+					Borderless:   true,
+					Disabled:     o.Disabled || o.Loading || o.Error != "",
+					ReduceMotion: o.ReduceMotion,
+					CloseLabel:   i18n.Text(c, "selectRemove", map[string]any{"label": label}),
+					OnClose: func() {
 						if canAct == nil || !canAct() {
 							return
 						}
@@ -468,8 +467,9 @@ func renderUnavailableSelectedChips(c *ui.Context, owner ui.Element, ids []strin
 							}
 							selectChanged(o)
 						}
-					})
-				})
+					},
+				}).Height(treeMultiChipHeight).Tooltip(label)
+				styleSelectChip(c, chip)
 			}
 		})
 		divider.Divider(c, divider.Options{Hairline: true, Decorative: true}).Margin(2, 0, 4, 0)

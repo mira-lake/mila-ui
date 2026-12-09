@@ -1965,3 +1965,313 @@ func TestFilesPanelCmdWWithBatchCloseOnly(t *testing.T) {
 		t.Fatalf("Cmd+W did not clear PreviewPath, got %q", state.PreviewPath)
 	}
 }
+
+func TestFilesPanelRTLSplitterStaysPhysicallyAligned(t *testing.T) {
+	const panelW = float32(760)
+	for _, tc := range []struct {
+		name     string
+		pos      threadpanel.FilesTreePosition
+		wantSeam float32
+		dragDX   float32 // physical drag delta that should widen the docked tree
+		widenKey ui.Key
+	}{
+		{name: "left-docked", pos: threadpanel.FilesTreeLeft, wantSeam: 220, dragDX: 30, widenKey: ui.KeyRight},
+		{name: "right-docked", pos: threadpanel.FilesTreeRight, wantSeam: panelW - 220, dragDX: -30, widenKey: ui.KeyLeft},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := &threadpanel.FilesState{}
+			defer state.Close()
+			prefs := threadpanel.FilesPrefs{
+				TreePosition: tc.pos,
+				TreeWidth:    220,
+			}
+			data := threadpanel.FilesData{
+				Tree:      sampleFilesTree(),
+				OpenFiles: []string{"README.md"},
+				Document:  &threadpanel.FileDocument{Path: "README.md", Revision: "r1", Content: "# Hello\n"},
+			}
+			opts := threadpanel.FilesOptions{
+				Width:        panelW,
+				Prefs:        &prefs,
+				ReduceMotion: true,
+			}
+			tt := newFilesTester(state, &data, &opts, theme.AppearanceDark, int(panelW), 600, "en")
+			tt.SetDirection(ui.RightToLeft)
+			tt.Frame()
+			tt.Frame()
+
+			splitter, ok := tt.AccessByRole(ui.RoleSplitter, "")
+			if !ok {
+				t.Fatal("missing docked files splitter in RTL")
+			}
+			cx := splitter.Bounds.X + splitter.Bounds.W/2
+			cy := splitter.Bounds.Y + splitter.Bounds.H/2
+			if math.Abs(float64(cx-tc.wantSeam)) > 1.5 {
+				t.Fatalf("RTL %s splitter center=%.1f, want %.1f (bounds=%+v)", tc.name, cx, tc.wantSeam, splitter.Bounds)
+			}
+
+			// Dragging in the physical widening direction increases TreeWidth.
+			tt.Press(cx, cy)
+			tt.Move(cx+tc.dragDX, cy)
+			tt.Release(cx+tc.dragDX, cy)
+			tt.Frame()
+			if math.Abs(float64(prefs.TreeWidth-250)) > 1 {
+				t.Fatalf("RTL %s drag width=%.1f, want 250", tc.name, prefs.TreeWidth)
+			}
+
+			// Keyboard arrow in the physical widening direction increases TreeWidth further.
+			splitter, _ = tt.AccessByRole(ui.RoleSplitter, "")
+			beforeKey := prefs.TreeWidth
+			tt.ClickAt(splitter.Bounds.X+splitter.Bounds.W/2, splitter.Bounds.Y+splitter.Bounds.H/2)
+			tt.Frame()
+			tt.Key(0, tc.widenKey)
+			tt.Frame()
+			if prefs.TreeWidth <= beforeKey {
+				t.Fatalf("RTL %s widen key did not increase TreeWidth: before=%.1f after=%.1f", tc.name, beforeKey, prefs.TreeWidth)
+			}
+		})
+	}
+}
+
+func TestFilesPanelExplicitReduceMotionStopsLoadingTreeSpinner(t *testing.T) {
+	makeTree := func() []*filetree.FileNode {
+		return []*filetree.FileNode{
+			{
+				ID:        "dir-loading",
+				Name:      "loading-dir",
+				Path:      "loading-dir",
+				Directory: true,
+				Loading:   true,
+			},
+			{
+				ID:   "readme",
+				Name: "README.md",
+				Path: "README.md",
+			},
+		}
+	}
+
+	// Control case: system ReduceMotion=false and host ReduceMotion=false spins.
+	t.Run("animated-when-allowed", func(t *testing.T) {
+		state := &threadpanel.FilesState{}
+		defer state.Close()
+		data := threadpanel.FilesData{
+			RootPath: "/workspace/repo",
+			Tree:     makeTree(),
+			Document: &threadpanel.FileDocument{Path: "README.md", Revision: "r1", Content: "# Hello\n"},
+		}
+		opts := threadpanel.FilesOptions{
+			Width:        760,
+			ReduceMotion: false,
+		}
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			threadpanel.FilesPanel(c, state, data, opts)
+		}, 760, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+		if !tt.FramePending() {
+			t.Fatal("expected loading directory spinner to schedule animation frames when motion is allowed")
+		}
+	})
+
+	// Explicit override: system ReduceMotion=false, host ReduceMotion=true must not spin.
+	t.Run("static-when-host-reduces-motion", func(t *testing.T) {
+		state := &threadpanel.FilesState{}
+		defer state.Close()
+		data := threadpanel.FilesData{
+			RootPath: "/workspace/repo",
+			Tree:     makeTree(),
+			Document: &threadpanel.FileDocument{Path: "README.md", Revision: "r1", Content: "# Hello\n"},
+		}
+		opts := threadpanel.FilesOptions{
+			Width:        760,
+			ReduceMotion: true,
+		}
+		builds := 0
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			builds++
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			threadpanel.FilesPanel(c, state, data, opts)
+		}, 760, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
+		if tt.FramePending() {
+			t.Fatal("expected zero pending animation frames when FilesOptions.ReduceMotion is true")
+		}
+		before := builds
+		tt.Advance(250 * time.Millisecond)
+		if builds != before {
+			t.Fatalf("unexpected animation rebuilds under explicit ReduceMotion: %d", builds-before)
+		}
+	})
+}
+
+func makeLargeFilesTree(dirCount, filesPerDir int) ([]*filetree.FileNode, *filetree.FileNode) {
+	dirs := make([]*filetree.FileNode, 0, dirCount)
+	var deepLeaf *filetree.FileNode
+	for d := range dirCount {
+		dirPath := fmt.Sprintf("pkg/mod_%03d", d)
+		children := make([]*filetree.FileNode, 0, filesPerDir)
+		for f := range filesPerDir {
+			filePath := fmt.Sprintf("%s/file_%03d.go", dirPath, f)
+			node := &filetree.FileNode{
+				ID:     filePath,
+				Name:   fmt.Sprintf("file_%03d.go", f),
+				Path:   filePath,
+				Loaded: true,
+			}
+			children = append(children, node)
+			if d == dirCount-1 && f == filesPerDir-1 {
+				deepLeaf = node
+			}
+		}
+		dirs = append(dirs, &filetree.FileNode{
+			ID:        dirPath,
+			Name:      fmt.Sprintf("mod_%03d", d),
+			Path:      dirPath,
+			Directory: true,
+			Loaded:    true,
+			Expanded:  d == 0,
+			Children:  children,
+		})
+	}
+	root := &filetree.FileNode{
+		ID:        "pkg",
+		Name:      "pkg",
+		Path:      "pkg",
+		Directory: true,
+		Loaded:    true,
+		Expanded:  true,
+		Children:  dirs,
+	}
+	return []*filetree.FileNode{root}, deepLeaf
+}
+
+func TestFilesPanelLargeTreeInPlaceMutationDetected(t *testing.T) {
+	// 1 root + 99 directories + 9,900 files = 10,000 nodes.
+	tree, deepLeaf := makeLargeFilesTree(99, 100)
+	state := &threadpanel.FilesState{}
+	defer state.Close()
+	prefs := threadpanel.FilesPrefs{}
+	data := threadpanel.FilesData{
+		RootPath: "/workspace/large",
+		Tree:     tree,
+		Document: &threadpanel.FileDocument{Path: "pkg/mod_000/file_000.go", Revision: "r1", Content: "package mod000\n"},
+	}
+	opts := threadpanel.FilesOptions{
+		Prefs:        &prefs,
+		Width:        760,
+		ReduceMotion: true,
+	}
+	tt := newFilesTester(state, &data, &opts, theme.AppearanceDark, 760, 600, "en")
+	// Warm hit frame.
+	tt.Frame()
+
+	// Mutate the deepest leaf in place without changing slice headers or pointers.
+	deepLeaf.Modified = true
+	deepLeaf.Status = "M"
+	deepLeaf.Name = "mutated_leaf.go"
+	tt.Frame()
+
+	// Assert the synced public tree updated immediately before toggling any filter.
+	var findNode func([]*filetree.FileNode, string) *filetree.FileNode
+	findNode = func(nodes []*filetree.FileNode, id string) *filetree.FileNode {
+		for _, n := range nodes {
+			if n == nil {
+				continue
+			}
+			if n.ID == id {
+				return n
+			}
+			if found := findNode(n.Children, id); found != nil {
+				return found
+			}
+		}
+		return nil
+	}
+	synced := findNode(state.Tree.Nodes, deepLeaf.ID)
+	if synced == nil {
+		t.Fatalf("missing mutated leaf %q in state.Tree.Nodes", deepLeaf.ID)
+	}
+	if synced.Name != "mutated_leaf.go" || !synced.Modified || synced.Status != "M" {
+		t.Fatalf("in-place mutation not reflected after Frame(): name=%q modified=%v status=%q",
+			synced.Name, synced.Modified, synced.Status)
+	}
+
+	// Separately verify the changed-only filter surfaces the updated leaf.
+	prefs.FilterChangedOnly = true
+	tt.Frame()
+	if !tt.HasText("mutated_leaf.go") {
+		t.Fatal("changed-only filter did not display mutated leaf")
+	}
+}
+
+func TestFilesPanelTreeSigDetectsEffectiveParentChange(t *testing.T) {
+	cases := []struct {
+		name         string
+		initialChild func(a, b *filetree.FileNode) *filetree.FileNode
+	}{
+		{
+			name:         "self-cycle-to-child",
+			initialChild: func(a, _ *filetree.FileNode) *filetree.FileNode { return a },
+		},
+		{
+			name:         "nil-child-to-child",
+			initialChild: func(_, _ *filetree.FileNode) *filetree.FileNode { return nil },
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			nodeA := &filetree.FileNode{
+				ID:        "dir-a",
+				Name:      "dir-a",
+				Path:      "dir-a",
+				Directory: true,
+				Loaded:    true,
+				Expanded:  true,
+			}
+			nodeB := &filetree.FileNode{
+				ID:     "leaf-b",
+				Name:   "leaf.go",
+				Path:   "leaf.go",
+				Loaded: true,
+			}
+			nodeA.Children = []*filetree.FileNode{tc.initialChild(nodeA, nodeB)}
+
+			state := &threadpanel.FilesState{}
+			defer state.Close()
+			prefs := threadpanel.FilesPrefs{}
+			data := threadpanel.FilesData{
+				RootPath: "/workspace/repo",
+				Tree:     []*filetree.FileNode{nodeA, nodeB},
+				Document: &threadpanel.FileDocument{Path: "leaf.go", Revision: "r1", Content: "package main\n"},
+			}
+			opts := threadpanel.FilesOptions{
+				Prefs:        &prefs,
+				Width:        760,
+				ReduceMotion: true,
+			}
+			tt := newFilesTester(state, &data, &opts, theme.AppearanceDark, 760, 560, "en")
+
+			// Initial projection: nodeB is at root alongside nodeA (nodeA has 0 cloned children).
+			if len(state.Tree.Nodes) != 2 || len(state.Tree.Nodes[0].Children) != 0 {
+				t.Fatalf("unexpected initial projection: roots=%d dirA.children=%d",
+					len(state.Tree.Nodes), len(state.Tree.Nodes[0].Children))
+			}
+
+			// Reparent nodeB under nodeA while keeping root slice [nodeA, nodeB]
+			// and childCount [1, 0] unchanged.
+			nodeA.Children[0] = nodeB
+			tt.Frame()
+
+			if len(state.Tree.Nodes) != 1 || len(state.Tree.Nodes[0].Children) != 1 || state.Tree.Nodes[0].Children[0].ID != "leaf-b" {
+				t.Fatalf("effective parent change was missed by warm-hit signature: roots=%d dirA.children=%d",
+					len(state.Tree.Nodes), len(state.Tree.Nodes[0].Children))
+			}
+		})
+	}
+}

@@ -556,3 +556,35 @@ func TestBodyTextMatchesToggleReadingEdge(t *testing.T) {
 		t.Fatalf("body left edge %.1f differs from toggle text edge %.1f (toggle=%+v)", body.X, toggle.Bounds.X+4, toggle.Bounds)
 	}
 }
+
+func TestSubpixelWidthJitterDoesNotInvalidate(t *testing.T) {
+	open := false
+	value := strings.Repeat("Wrapping line content for deadband check. ", 12)
+	width := float32(280)
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Width(width).Children(func() {
+			expandabletext.Text(c.Key("deadband"), &open, value, expandabletext.Options{Lines: 2, ReduceMotion: true})
+		})
+	}, 400, 300)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("initial layout did not settle")
+	}
+	beforeJitter := builds
+	width = 280.25
+	tt.Frame()
+	if got := builds - beforeJitter; got != 1 || tt.FramePending() {
+		t.Fatalf("sub-0.5 DIP width jitter scheduled a spurious invalidation: builds=%d pending=%v", got, tt.FramePending())
+	}
+	beforeResize := builds
+	width = 240
+	tt.Frame()
+	if got := builds - beforeResize; got < 2 {
+		t.Fatalf("meaningful 40 DIP width change did not trigger remeasurement invalidation: builds=%d", got)
+	}
+	if tt.FramePending() {
+		t.Fatal("layout did not settle after meaningful width change")
+	}
+}

@@ -76,7 +76,7 @@ func orchInsertionX(slots []orchSlotRect, index int, rtl bool) float32 {
 // stepOrchDrag admits a native capture only on a new press on an eligible pill.
 // Dragged alone can stay true across window hides, rebinding and read-only builds.
 func stepOrchDrag(c *ui.Context, state *State, o Options, track ui.Element, pills []ui.Element, blocks []composercore.TurnBlock, reduced bool) {
-	d := &state.orchDrag
+	d := &state.orch.orchDrag
 	if !track.Valid() {
 		d.resetActive()
 		return
@@ -137,7 +137,7 @@ func stepOrchDrag(c *ui.Context, state *State, o Options, track ui.Element, pill
 	if !d.lifted {
 		d.grabOffsetX = max(0, min(ptrX-d.rawDX-slot.x, slot.w))
 		d.lifted = true
-		state.orchMoreOpen = false
+		state.orch.orchMoreOpen = false
 	}
 	d.updateTarget(state, ptrX, c.Direction() == ui.RightToLeft)
 	shift := ptrX - d.grabOffsetX - slot.x
@@ -189,7 +189,7 @@ func (d *orchDragState) updateTarget(state *State, x float32, rtl bool) {
 		margin := slot.w * .18
 		if slot.id != d.pressID && x >= slot.x+margin && x <= slot.x+slot.w-margin {
 			d.mergeTarget = slot.id
-			d.mergeAllowed, _ = state.orchestration.CanMerge(d.pressID, slot.id)
+			d.mergeAllowed, _ = state.orch.orchestration.CanMerge(d.pressID, slot.id)
 			return
 		}
 	}
@@ -208,7 +208,7 @@ func (d *orchDragState) commit(state *State, o OrchestrationOptions) {
 	var changed bool
 	switch {
 	case d.mergeTarget != "":
-		if ok, reason := state.orchestration.CanMerge(d.pressID, d.mergeTarget); !ok {
+		if ok, reason := state.orch.orchestration.CanMerge(d.pressID, d.mergeTarget); !ok {
 			if o.OnReject != nil {
 				o.OnReject(reason)
 			}
@@ -218,11 +218,11 @@ func (d *orchDragState) commit(state *State, o OrchestrationOptions) {
 	case d.insertIndex < 0:
 		return
 	case d.insertIndex < len(d.slots):
-		if before := state.orchestration.IndexOf(d.slots[d.insertIndex].id); before >= 0 {
+		if before := state.orch.orchestration.IndexOf(d.slots[d.insertIndex].id); before >= 0 {
 			changed = state.ReorderBlock(d.pressID, before)
 		}
 	case d.insertIndex == len(d.slots) && len(d.slots) > 0:
-		if after := state.orchestration.IndexOf(d.slots[d.insertIndex-1].id); after >= 0 {
+		if after := state.orch.orchestration.IndexOf(d.slots[d.insertIndex-1].id); after >= 0 {
 			changed = state.ReorderBlock(d.pressID, after+1)
 		}
 	}

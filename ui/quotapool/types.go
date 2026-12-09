@@ -1,9 +1,8 @@
 package quotapool
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 // Variant selects the visual presentation of a compact quota pool indicator.
@@ -188,27 +187,13 @@ type RailOptions struct {
 	RenderCardFooter    func(pool Pool)
 }
 
-func isFinite(v float64) bool {
-	return !math.IsNaN(v) && !math.IsInf(v, 0)
-}
-
-func clampPercent(v float64) float64 {
-	if !isFinite(v) || v <= 0 {
-		return 0
-	}
-	if v > 100 {
-		return 100
-	}
-	return v
-}
-
 func resolveThresholds(warnAt, dangerAt float64) (float64, float64) {
 	warn := DefaultWarnAt
-	if isFinite(warnAt) && warnAt > 0 && warnAt <= 100 {
+	if uimath.IsFinite(warnAt) && warnAt > 0 && warnAt <= 100 {
 		warn = warnAt
 	}
 	danger := DefaultDangerAt
-	if isFinite(dangerAt) && dangerAt > 0 && dangerAt <= 100 {
+	if uimath.IsFinite(dangerAt) && dangerAt > 0 && dangerAt <= 100 {
 		danger = dangerAt
 	}
 	if danger > warn {
@@ -218,7 +203,7 @@ func resolveThresholds(warnAt, dangerAt float64) (float64, float64) {
 }
 
 func clampSize(size float32) float32 {
-	if size <= 0 || math.IsNaN(float64(size)) || math.IsInf(float64(size), 0) {
+	if !uimath.FinitePositive(size) {
 		return DefaultSize
 	}
 	return min(max(size, 24), 96)

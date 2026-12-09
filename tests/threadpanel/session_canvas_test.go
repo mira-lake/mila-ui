@@ -1615,3 +1615,178 @@ func TestCompanionPrefsJSONRoundTripPreservesClosedAndVisibleOverrides(t *testin
 		t.Fatalf("restored closed prefs should not dock: %+v", metrics)
 	}
 }
+
+func TestSessionCanvasRTLCompanionAndBodyDoNotOverlap(t *testing.T) {
+	for _, fullBleed := range []bool{false, true} {
+		name := "standard"
+		if fullBleed {
+			name = "fullbleed"
+		}
+		t.Run(name, func(t *testing.T) {
+			var state threadpanel.SessionCanvasState
+			var prefs threadpanel.CompanionPrefs
+			envOpen, collabOpen := false, true
+			var canvasH, bodyH, dockH, railH ui.Handle
+			var canvasBounds, bodyBounds, dockBounds, railBounds ui.Rect
+
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
+				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				threadpanel.SessionCanvas(c.Key("canvas-rtl"), &state, threadpanel.SessionCanvasOptions{
+					FullBleed: fullBleed,
+					LeftRail: func() {
+						ui.Box(c.Key("rail-box")).Size(32, 80).Bind(&railH)
+					},
+					Body: func() {
+						ui.Column(c.Key("body-box")).FillWidth().Gap(theme.SpaceTight).Bind(&bodyH).Children(func() {
+							ui.Text(c.Key("turn-0"), "RTL body content").FontSize(theme.TokensOf(c).Typography.Body)
+						})
+					},
+					BottomDock: func() {
+						ui.Box(c.Key("dock-box")).FillWidth().Height(48).Bind(&dockH).Children(func() {
+							ui.Text(c, "RTL bottom dock").FontSize(theme.TokensOf(c).Typography.Body)
+						})
+					},
+					Companion: threadpanel.CompanionOptions{
+						Prefs:        &prefs,
+						Cards:        cards,
+						ReduceMotion: true,
+					},
+					ReduceMotion: true,
+				}).Bind(&canvasH)
+				canvasBounds = canvasH.Bounds(c)
+				bodyBounds = bodyH.Bounds(c)
+				dockBounds = dockH.Bounds(c)
+				railBounds = railH.Bounds(c)
+			}, 1100, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetDirection(ui.RightToLeft)
+			tt.Frame()
+			tt.Frame()
+
+			dockedComp, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel")
+			if !ok {
+				t.Fatal("expected docked companion complementary region in RTL")
+			}
+			anchor, ok := tt.AccessByRole(ui.RoleButton, "Collapse companion panel (right-click to configure)")
+			if !ok {
+				t.Fatal("missing docked companion anchor button in RTL")
+			}
+
+			// In RTL, End is on the left side, so docked companion and its anchor
+			// sit near canvas left edge and body/dock stay to their right without overlap.
+			if dockedComp.Bounds.X > canvasBounds.X+40 {
+				t.Fatalf("expected RTL docked companion near left (End) edge, got %+v in canvas %+v", dockedComp.Bounds, canvasBounds)
+			}
+			if anchor.Bounds.X > canvasBounds.X+40 {
+				t.Fatalf("expected RTL companion anchor near left (End) edge, got %+v in canvas %+v", anchor.Bounds, canvasBounds)
+			}
+			if bodyBounds.X < dockedComp.Bounds.X+dockedComp.Bounds.W-0.5 {
+				t.Fatalf("RTL body overlaps docked companion: bodyLeft=%.1f companionRight=%.1f", bodyBounds.X, dockedComp.Bounds.X+dockedComp.Bounds.W)
+			}
+			if dockBounds.X < dockedComp.Bounds.X+dockedComp.Bounds.W-0.5 {
+				t.Fatalf("RTL dock overlaps docked companion: dockLeft=%.1f companionRight=%.1f", dockBounds.X, dockedComp.Bounds.X+dockedComp.Bounds.W)
+			}
+			// LeftRail uses Start, so in RTL it sits near the right edge and clears the body.
+			if railBounds.W > 0 {
+				if railBounds.X+railBounds.W < canvasBounds.X+canvasBounds.W-40 {
+					t.Fatalf("expected RTL start rail near right edge, got %+v in canvas %+v", railBounds, canvasBounds)
+				}
+				if !fullBleed && bodyBounds.X+bodyBounds.W > railBounds.X+0.5 {
+					t.Fatalf("RTL body overlaps start rail: bodyRight=%.1f railLeft=%.1f", bodyBounds.X+bodyBounds.W, railBounds.X)
+				}
+			}
+		})
+	}
+}
+
+func TestCompanionConfigPopoverScrollsInShortWindowAndReturnsFocus(t *testing.T) {
+	var state threadpanel.CompanionState
+	var prefs threadpanel.CompanionPrefs
+	const globalLabel = "Hide companion everywhere"
+
+	makeCards := func(c *ui.Context) []threadpanel.CompanionCard {
+		cards := make([]threadpanel.CompanionCard, 0, 6)
+		for i := range 6 {
+			id := fmt.Sprintf("card-%d", i+1)
+			title := fmt.Sprintf("Companion Card %d", i+1)
+			cards = append(cards, threadpanel.CompanionCard{
+				ID:    id,
+				Title: title,
+				Icon:  icons.Layers(),
+				Render: func() {
+					ui.Text(c, title)
+				},
+			})
+		}
+		return cards
+	}
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.CompanionPane(c.Key("comp-short"), &state, threadpanel.CompanionOptions{
+			Prefs: &prefs,
+			Cards: makeCards(c),
+			Labels: threadpanel.CompanionLabels{
+				GlobalDisable: globalLabel,
+			},
+			AvailableWidth:  420,
+			AvailableHeight: 190,
+			ReduceMotion:    true,
+		})
+	}, 420, 190, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+
+	const anchorLabel = "Open companion panel overlay (right-click to configure)"
+	anchor, ok := tt.AccessByRole(ui.RoleButton, anchorLabel)
+	if !ok {
+		t.Fatal("missing narrow companion anchor button")
+	}
+	tt.RightClickAt(anchor.Bounds.X+anchor.Bounds.W/2, anchor.Bounds.Y+anchor.Bounds.H/2)
+	tt.Frame()
+	tt.Frame()
+
+	if !state.ConfigOpen {
+		t.Fatal("expected ConfigOpen=true after right-clicking companion anchor")
+	}
+
+	// Scroll the config popover down inside the short 190-DIP window to reach the trailing global switch.
+	globalSw, ok := tt.AccessByRole(ui.RoleSwitch, globalLabel)
+	if !ok {
+		t.Fatal("missing trailing global disable switch in companion config popover")
+	}
+	if globalSw.Bounds.Y+globalSw.Bounds.H > 184 {
+		tt.Wheel(anchor.Bounds.X-40, anchor.Bounds.Y+anchor.Bounds.H+40, 0, 320)
+		tt.Frame()
+		globalSw, ok = tt.AccessByRole(ui.RoleSwitch, globalLabel)
+		if !ok {
+			t.Fatal("global disable switch disappeared after scrolling config popover")
+		}
+	}
+	if globalSw.Bounds.Y < 0 || globalSw.Bounds.Y+globalSw.Bounds.H > 190 {
+		t.Fatalf("global disable switch remains clipped outside short window after scroll: %+v", globalSw.Bounds)
+	}
+
+	// Toggle the switch on, then back off so the popover stays open for the Escape focus test.
+	tt.ClickAt(globalSw.Bounds.X+globalSw.Bounds.W/2, globalSw.Bounds.Y+globalSw.Bounds.H/2)
+	tt.Frame()
+	if !prefs.GlobalDisabled {
+		t.Fatal("expected GlobalDisabled=true after clicking scrolled global switch")
+	}
+	tt.ClickAt(globalSw.Bounds.X+globalSw.Bounds.W/2, globalSw.Bounds.Y+globalSw.Bounds.H/2)
+	tt.Frame()
+	if prefs.GlobalDisabled {
+		t.Fatal("expected GlobalDisabled=false after toggling global switch back")
+	}
+
+	// Escape closes the config popover and returns focus to the companion anchor button.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if state.ConfigOpen {
+		t.Fatal("expected ConfigOpen=false after Escape")
+	}
+	anchor, ok = tt.AccessByRole(ui.RoleButton, anchorLabel)
+	if !ok || !anchor.Focused {
+		t.Fatalf("expected focus returned to companion anchor after Escape, got ok=%v focused=%v", ok, anchor.Focused)
+	}
+}

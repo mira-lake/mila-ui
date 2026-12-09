@@ -1,9 +1,11 @@
 package picker_test
 
 import (
+	"bytes"
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/picker"
@@ -406,45 +408,59 @@ func TestSelectFlushLeadingAndReduceMotion(t *testing.T) {
 	})
 
 	t.Run("ReduceMotion stops loading spinner frames in Select and TreeSelect", func(t *testing.T) {
-		sel := ""
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-			ui.Column(c).Fill().Padding(12).Children(func() {
-				picker.Select(c.Key("sel"), &sel, nil, picker.SelectOptions{
-					Label:        "Choices",
-					Loading:      true,
-					ReduceMotion: true,
-				})
-			})
-		}, 300, 240)
-		pickerClickRole(t, tt, ui.RolePopUpButton, "Choices")
-		tt.Frame()
-		if !tt.HasText("正在读取选项…") {
-			t.Fatalf("missing loading text: %v", tt.Texts())
-		}
-		if tt.FramePending() {
-			t.Fatal("Select with ReduceMotion: true kept scheduling loading spinner frames")
-		}
+		for _, reduced := range []bool{false, true} {
+			t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
+				sel := ""
+				tt := ui.NewTester(func(c *ui.Context) {
+					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+					ui.Column(c).Fill().Padding(12).Children(func() {
+						picker.Select(c.Key("sel"), &sel, nil, picker.SelectOptions{
+							Label:        "Choices",
+							Loading:      true,
+							ReduceMotion: reduced,
+						})
+					})
+				}, 300, 240)
+				pickerClickRole(t, tt, ui.RolePopUpButton, "Choices")
+				tt.Frame()
+				if !tt.HasText("正在读取选项…") {
+					t.Fatalf("missing loading text: %v", tt.Texts())
+				}
+				if reduced && tt.FramePending() {
+					t.Fatal("Select with ReduceMotion: true kept scheduling loading spinner frames")
+				}
+				first := bytes.Clone(tt.Image().Pix)
+				tt.Advance(250 * time.Millisecond)
+				if moved := !bytes.Equal(first, tt.Image().Pix); moved == reduced {
+					t.Fatalf("Select loading spinner animated=%t under reduced=%t", moved, reduced)
+				}
 
-		treeVal := ""
-		var treeState picker.TreeSelectState
-		tt2 := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-			ui.Column(c).Fill().Padding(12).Children(func() {
-				picker.TreeSelect(c.Key("tree"), &treeVal, &treeState, nil, picker.TreeSelectOptions{
-					Label:        "Tree",
-					Loading:      true,
-					ReduceMotion: true,
-				})
+				treeVal := ""
+				var treeState picker.TreeSelectState
+				tt2 := ui.NewTester(func(c *ui.Context) {
+					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+					ui.Column(c).Fill().Padding(12).Children(func() {
+						picker.TreeSelect(c.Key("tree"), &treeVal, &treeState, nil, picker.TreeSelectOptions{
+							Label:        "Tree",
+							Loading:      true,
+							ReduceMotion: reduced,
+						})
+					})
+				}, 300, 240)
+				pickerClickRole(t, tt2, ui.RolePopUpButton, "Tree")
+				tt2.Frame()
+				if !tt2.HasText("正在读取选项…") {
+					t.Fatalf("missing tree loading text: %v", tt2.Texts())
+				}
+				if reduced && tt2.FramePending() {
+					t.Fatal("TreeSelect with ReduceMotion: true kept scheduling loading spinner frames")
+				}
+				first2 := bytes.Clone(tt2.Image().Pix)
+				tt2.Advance(250 * time.Millisecond)
+				if moved := !bytes.Equal(first2, tt2.Image().Pix); moved == reduced {
+					t.Fatalf("TreeSelect loading spinner animated=%t under reduced=%t", moved, reduced)
+				}
 			})
-		}, 300, 240)
-		pickerClickRole(t, tt2, ui.RolePopUpButton, "Tree")
-		tt2.Frame()
-		if !tt2.HasText("正在读取选项…") {
-			t.Fatalf("missing tree loading text: %v", tt2.Texts())
-		}
-		if tt2.FramePending() {
-			t.Fatal("TreeSelect with ReduceMotion: true kept scheduling loading spinner frames")
 		}
 	})
 }

@@ -1,6 +1,8 @@
 package working
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -283,7 +285,7 @@ func renderWorkingBar(c *ui.Context, o BarOptions) {
 		}
 		svc := c.Services()
 		root.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-			if r.W == fit.barW {
+			if math.Abs(float64(r.W-fit.barW)) <= 0.5 {
 				return
 			}
 			fit.barW = r.W
@@ -327,7 +329,7 @@ func renderWorkingBar(c *ui.Context, o BarOptions) {
 				o.Trailing()
 			})
 			trailingEl.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-				if r.W == fit.trailingW {
+				if math.Abs(float64(r.W-fit.trailingW)) <= 0.5 {
 					return
 				}
 				fit.trailingW = r.W

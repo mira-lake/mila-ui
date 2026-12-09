@@ -229,7 +229,7 @@ func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOpti
 			if o.FullBleed {
 				ui.Box(c.Key("session-canvas-fullbleed")).
 					FillWidth().Grow(1).MinWidth(0).MinHeight(0).
-					Padding(0, metrics.ReserveWidth, 0, 0).
+					PaddingEnd(metrics.ReserveWidth).
 					Children(func() {
 						if o.Body != nil {
 							o.Body()
@@ -238,7 +238,7 @@ func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOpti
 				if o.BottomDock != nil {
 					ui.Box(c.Key("session-canvas-dock-fullbleed")).
 						FillWidth().Shrink(0).MinWidth(0).
-						Padding(0, metrics.ReserveWidth, 0, 0).
+						PaddingEnd(metrics.ReserveWidth).
 						Children(func() {
 							o.BottomDock()
 						})
@@ -253,7 +253,8 @@ func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOpti
 					Children(func() {
 						ui.Column(c.Key("session-canvas-body-wrap")).
 							FillWidth().MinWidth(0).AlignItems(ui.Center).
-							Padding(bodyPadTop, bodyPadRight, bodyPadBottom, bodyPadLeft).
+							Padding(bodyPadTop, 0, bodyPadBottom, 0).
+							PaddingStart(bodyPadLeft).PaddingEnd(bodyPadRight).
 							Children(func() {
 								ui.Column(c.Key("session-canvas-body")).
 									FillWidth().MaxWidth(maxW).MinWidth(0).
@@ -268,7 +269,8 @@ func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOpti
 				if o.BottomDock != nil {
 					ui.Column(c.Key("session-canvas-dock-wrap")).
 						FillWidth().MinWidth(0).Shrink(0).AlignItems(ui.Center).
-						Padding(theme.SpaceTight, bodyPadRight, theme.SpaceGroup, bodyPadLeft).
+						Padding(theme.SpaceTight, 0, theme.SpaceGroup, 0).
+						PaddingStart(bodyPadLeft).PaddingEnd(bodyPadRight).
 						Children(func() {
 							ui.Column(c.Key("session-canvas-dock")).
 								FillWidth().MaxWidth(maxW).MinWidth(0).Gap(theme.SpaceTight).
@@ -282,7 +284,7 @@ func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOpti
 
 		if showLeftRail {
 			ui.Box(c.Key("session-canvas-left-rail")).
-				Absolute().Top(leftRailTop).Left(leftRailLeft).ZIndex(5).
+				Absolute().Top(leftRailTop).Start(leftRailLeft).ZIndex(5).
 				PassThrough().
 				Children(func() {
 					o.LeftRail()

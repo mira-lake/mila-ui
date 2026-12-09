@@ -2,7 +2,6 @@ package speechbubble
 
 import (
 	"fmt"
-	"hash/fnv"
 	"math"
 	"sort"
 	"strconv"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -80,31 +80,9 @@ type inlineTagKey struct {
 
 func inlineTagElementKey(k inlineTagKey) string {
 	if k.explicit {
-		clean := len(k.id) > 0 && len(k.id) <= 48 && !strings.ContainsAny(k.id, "\x00\r\n{}")
-		if clean {
-			for i := range len(k.id) {
-				if k.id[i] < 0x20 || k.id[i] == 0x7f {
-					clean = false
-					break
-				}
-			}
-		}
-		if clean {
-			return fmt.Sprintf("tag-ek-%d-%s", k.occurrence, k.id)
-		}
-		h := fnv.New64a()
-		_, _ = h.Write([]byte(k.id))
-		return fmt.Sprintf("tag-eh-%d-%016x", k.occurrence, h.Sum64())
+		return keyutil.SafeKey("tag-e-"+strconv.Itoa(k.occurrence)+"-", k.id)
 	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(strconv.Itoa(len(k.raw))))
-	_, _ = h.Write([]byte{':'})
-	_, _ = h.Write([]byte(k.raw))
-	_, _ = h.Write([]byte{0})
-	_, _ = h.Write([]byte(strconv.Itoa(len(k.display))))
-	_, _ = h.Write([]byte{':'})
-	_, _ = h.Write([]byte(k.display))
-	return fmt.Sprintf("tag-ah-%d-%d-%016x", int(k.kind), k.occurrence, h.Sum64())
+	return keyutil.HashKey("tag-a-"+strconv.Itoa(int(k.kind))+"-"+strconv.Itoa(k.occurrence)+"-", k.raw, k.display)
 }
 
 type inlineChipMeasureKey struct {
@@ -489,12 +467,8 @@ func renderInlineTagText(c *ui.Context, o Options, tags []resolvedInlineTag, ava
 	cache.beginBuild()
 	defer cache.prune()
 
-	fontFamily := ""
-	if th := c.Theme(); th != nil {
-		fontFamily = th.Font
-	}
 	chipFont := ui.Font{
-		Family:     fontFamily,
+		Family:     tok.Typography.UIFont,
 		Size:       tok.Typography.Caption,
 		Weight:     500,
 		LineHeight: 1,

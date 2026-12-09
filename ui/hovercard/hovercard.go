@@ -297,6 +297,133 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			previewLayer(c, st, nil)
 		}
 	}()
+	life, shouldRender := stepHoverCardLifecycle(
+		c, st, anchor, o, prefs, frame, now,
+		openDelay, closeDelay, warmWindow, warmDelay,
+		scopeSwitched, scopeDismissed,
+	)
+	if !shouldRender {
+		return ui.Element{}
+	}
+
+	layout := resolveHoverCardPlacement(o, life.bounds, life.winW, life.winH)
+
+	previewLayer(c, st, func() {
+		// A directly attached Scroll lets MyGo measure, constrain and place
+		// the preview against the same current-frame anchor geometry.
+		panel = ui.Scroll(c).
+			Cursor(ui.CursorDefault).
+			Width(layout.cardW).
+			MaxHeight(layout.maxH).
+			MinWidth(0).
+			MinHeight(0).
+			AttachTo(anchor, layout.at, layout.self).
+			AttachEdgeMargin(layout.edge).
+			AttachedOrigin().
+			Padding(layout.padY, layout.padX).Gap(12).Scrollbars(true)
+		if o.Interactive {
+			panel.Role(ui.RoleDialog)
+		} else {
+			panel.Role(ui.RoleTooltip).KeepFocus()
+		}
+		panel.TrackScroll(&st.scroll)
+		if o.Scope != nil {
+			handle := &o.Scope.panels[o.Scope.panelIndex]
+			if !c.Resolve(*handle).Valid() {
+				panel.Bind(handle)
+			}
+		}
+		if !layout.overlap {
+			applyPlacementGap(panel, layout.placement, layout.gap)
+		}
+		if o.Label != "" {
+			panel.Label(o.Label)
+		}
+
+		tok := theme.TokensOf(c)
+		// Keep the reading surface opaque over the page behind it.
+		tok.Surface.Overlay = theme.WithAlpha8(tok.Surface.Overlay, 255)
+		tok.ApplyFloating(panel).Clip()
+		panel.Transition(buildHoverCardTransition(c, st, o, tok, layout.dx, layout.dy, reduced))
+
+		// Attached previews occupy separate native overlay layers. During content
+		// construction, let a hovered child report its pointer to its owner.
+		parent := ui.Local(c.Root(), previewParentKey{}, func() *cardLocal { return nil })
+		enclosing := *parent
+		st.panelWasHovered = false
+		panel.Children(func() {
+			*parent = st
+			defer func() { *parent = enclosing }()
+			content()
+		})
+
+		if o.Scope != nil && st.scopeCloseEpoch != o.Scope.closeEpoch {
+			st.scopeCloseEpoch = o.Scope.closeEpoch
+			st.dismiss(c, frame, life.anchorFocusVis, life.anchorFocused)
+			c.Invalidate()
+			return
+		}
+		if panel.OverlayShortcut(0, ui.KeyEscape) {
+			hadFocus := o.Interactive && panel.FocusWithin()
+			st.dismiss(c, frame, life.anchorFocusVis, life.anchorFocused)
+			if hadFocus && anchor.Valid() && !anchor.IsDisabled() {
+				anchor.Focus()
+			}
+			c.Invalidate()
+			return
+		}
+		if panel.PressedOutside() {
+			st.dismiss(c, frame, life.anchorFocusVis, life.anchorFocused)
+			c.Invalidate()
+			return
+		}
+
+		panelHovered := life.canHover && (panel.Hovered() || st.panelWasHovered)
+		st.panelWasHovered = panelHovered
+		panelFocusWithin := o.Interactive && panel.FocusWithin()
+		st.panelFocusWithin = panelFocusWithin
+		if enclosing != nil && panelHovered {
+			enclosing.panelWasHovered = true
+		}
+		if life.anchorHovered || panelHovered || life.focusHeld || panelFocusWithin {
+			st.leaveGrace.Reset()
+		} else if !st.leaveGrace.Hold(c, now, closeDelay) {
+			st.setOpen(c, frame, false, false)
+			c.Invalidate()
+			return
+		}
+	})
+
+	if !st.open {
+		return ui.Element{}
+	}
+	if panel.Valid() && !o.Interactive {
+		anchor.DescribedBy(panel)
+	}
+	return panel
+}
+
+type hoverCardLifecycle struct {
+	canHover       bool
+	anchorHovered  bool
+	anchorFocusVis bool
+	anchorFocused  bool
+	focusHeld      bool
+	bounds         ui.Rect
+	winW, winH     float32
+}
+
+func stepHoverCardLifecycle(
+	c *ui.Context,
+	st *cardLocal,
+	anchor ui.Element,
+	o Options,
+	prefs ui.Preferences,
+	frame cardTransition,
+	now time.Time,
+	openDelay, closeDelay, warmWindow, warmDelay time.Duration,
+	scopeSwitched, scopeDismissed bool,
+) (hoverCardLifecycle, bool) {
 	canHover := prefs.AnyHover() && !(prefs.Pointer == ui.PointerCoarse && prefs.NoHover && prefs.AnyPointer != ui.PointerFine)
 	rawHovered := canHover && anchor.Hovered()
 	if !rawHovered {
@@ -351,7 +478,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		st.setOpen(c, frame, false, true)
 		st.exitUntil = time.Time{}
 		o.Scope.clearExiting(st.token)
-		return ui.Element{}
+		return hoverCardLifecycle{}, false
 	}
 
 	winW, winH := c.Size()
@@ -361,7 +488,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		st.setOpen(c, frame, false, true)
 		st.exitUntil = time.Time{}
 		o.Scope.clearExiting(st.token)
-		return ui.Element{}
+		return hoverCardLifecycle{}, false
 	}
 
 	// Dismiss if an outer scroll container moved a still-visible trigger.
@@ -376,7 +503,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 				st.dismissed = true
 				st.dismissedFocus = focusHeld
 				st.setOpen(c, frame, false, true)
-				return ui.Element{}
+				return hoverCardLifecycle{}, false
 			}
 		} else {
 			st.openWinW, st.openWinH = winW, winH
@@ -387,7 +514,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	if !st.open {
 		if st.dismissed {
 			st.hoverDwell.Reset()
-			return ui.Element{}
+			return hoverCardLifecycle{}, false
 		}
 		switch {
 		case effectiveFocusVis:
@@ -401,11 +528,11 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 					// Let the current panel prepare its exit while the successor waits.
 					c.Invalidate()
 				}
-				return ui.Element{}
+				return hoverCardLifecycle{}, false
 			}
 		default:
 			st.hoverDwell.Reset()
-			return ui.Element{}
+			return hoverCardLifecycle{}, false
 		}
 
 		// A candidate may disappear before its timer fires. Only a confirmed
@@ -425,7 +552,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			// OnOpenChange can close the scope before any content is built.
 			st.dismiss(c, frame, anchorFocusVis, anchorFocused)
 			st.exitUntil = time.Time{}
-			return ui.Element{}
+			return hoverCardLifecycle{}, false
 		}
 		if evicted {
 			c.Invalidate()
@@ -435,13 +562,35 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	// Expire close grace before building the overlay when neither anchor, focus, nor last-frame panel held it.
 	if !anchorHovered && !focusHeld && !st.panelWasHovered && !st.panelFocusWithin && st.leaveGrace.Expired(now, closeDelay) {
 		st.setOpen(c, frame, false, false)
-		return ui.Element{}
+		return hoverCardLifecycle{}, false
 	}
 
 	if o.Scope != nil {
 		o.Scope.touch(st.token, st.scopeID(o), bounds.Y, now, warmWindow)
 	}
+	return hoverCardLifecycle{
+		canHover:       canHover,
+		anchorHovered:  anchorHovered,
+		anchorFocusVis: anchorFocusVis,
+		anchorFocused:  anchorFocused,
+		focusHeld:      focusHeld,
+		bounds:         bounds,
+		winW:           winW,
+		winH:           winH,
+	}, true
+}
 
+type hoverCardPlacementLayout struct {
+	placement   Placement
+	at, self    ui.Anchor
+	dx, dy      float32
+	gap, edge   float32
+	cardW, maxH float32
+	padX, padY  float32
+	overlap     bool
+}
+
+func resolveHoverCardPlacement(o Options, bounds ui.Rect, winW, winH float32) hoverCardPlacementLayout {
 	gap := o.Offset
 	if !(gap > 0 && gap <= math.MaxFloat32) {
 		gap = 6
@@ -492,140 +641,63 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	}
 	padX := min(float32(16), max(float32(0), (cardW-2)/4))
 	padY := min(float32(16), max(float32(0), (min(maxH, winH-2*edge)-2)/4))
-
-	previewLayer(c, st, func() {
-		// A directly attached Scroll lets MyGo measure, constrain and place
-		// the preview against the same current-frame anchor geometry.
-		panel = ui.Scroll(c).
-			Cursor(ui.CursorDefault).
-			Width(cardW).
-			MaxHeight(maxH).
-			MinWidth(0).
-			MinHeight(0).
-			AttachTo(anchor, at, self).
-			AttachEdgeMargin(edge).
-			AttachedOrigin().
-			Padding(padY, padX).Gap(12).Scrollbars(true)
-		if o.Interactive {
-			panel.Role(ui.RoleDialog)
-		} else {
-			panel.Role(ui.RoleTooltip).KeepFocus()
-		}
-		panel.TrackScroll(&st.scroll)
-		if o.Scope != nil {
-			handle := &o.Scope.panels[o.Scope.panelIndex]
-			if !c.Resolve(*handle).Valid() {
-				panel.Bind(handle)
-			}
-		}
-		if !overlap {
-			applyPlacementGap(panel, placement, gap)
-		}
-		if o.Label != "" {
-			panel.Label(o.Label)
-		}
-
-		tok := theme.TokensOf(c)
-		// Keep the reading surface opaque over the page behind it.
-		tok.Surface.Overlay.A = 255
-		tok.ApplyFloating(panel).Clip()
-
-		exitDur := exitFadeDuration
-		if o.Scope != nil && o.Scope.hasPendingOther(st.token) {
-			exitDur = -1
-		}
-		var transition ui.ElementTransition
-		if reduced {
-			transition = ui.ElementTransition{Duration: -1, ExitDuration: -1}
-		} else if st.instantSwap {
-			transition = ui.ElementTransition{
-				Duration:     overlay.HoverSwapDuration,
-				Ease:         overlay.EnterEase,
-				ExitDuration: exitDur,
-				ExitEase:     ui.EaseIn,
-				Enter:        &ui.Motion{Opacity: 0.80, Y: st.handoffDY},
-				Exit:         &ui.Motion{Opacity: 0},
-			}
-		} else if st.warmEntered {
-			transition = ui.ElementTransition{
-				Duration:     overlay.HoverWarmEnterDuration,
-				Ease:         overlay.EnterEase,
-				ExitDuration: exitDur,
-				ExitEase:     ui.EaseIn,
-				Enter:        &ui.Motion{Opacity: 0, Scale: 0.985},
-				Exit:         &ui.Motion{Opacity: 0},
-			}
-		} else {
-			transition = ui.ElementTransition{
-				Duration:     theme.DurationNormal,
-				Ease:         overlay.EnterEase,
-				ExitDuration: exitDur,
-				ExitEase:     ui.EaseIn,
-				Enter:        &ui.Motion{Opacity: 0, Scale: 0.97, X: dx, Y: dy, Flip: true},
-				Exit:         &ui.Motion{Opacity: 0, Scale: 0.985, X: dx * 0.5, Y: dy * 0.5, Flip: true},
-			}
-		}
-		if theme.AppearanceOf(c) == nil || tok.Mode == theme.AppearanceBlack {
-			// Fallback and pure-black surfaces must match the text on the first frame.
-			transition.Position, transition.Size = true, true
-		}
-		panel.Transition(transition)
-
-		// Attached previews occupy separate native overlay layers. During content
-		// construction, let a hovered child report its pointer to its owner.
-		parent := ui.Local(c.Root(), previewParentKey{}, func() *cardLocal { return nil })
-		enclosing := *parent
-		st.panelWasHovered = false
-		panel.Children(func() {
-			*parent = st
-			defer func() { *parent = enclosing }()
-			content()
-		})
-
-		if o.Scope != nil && st.scopeCloseEpoch != o.Scope.closeEpoch {
-			st.scopeCloseEpoch = o.Scope.closeEpoch
-			st.dismiss(c, frame, anchorFocusVis, anchorFocused)
-			c.Invalidate()
-			return
-		}
-		if panel.OverlayShortcut(0, ui.KeyEscape) {
-			hadFocus := o.Interactive && panel.FocusWithin()
-			st.dismiss(c, frame, anchorFocusVis, anchorFocused)
-			if hadFocus && anchor.Valid() && !anchor.IsDisabled() {
-				anchor.Focus()
-			}
-			c.Invalidate()
-			return
-		}
-		if panel.PressedOutside() {
-			st.dismiss(c, frame, anchorFocusVis, anchorFocused)
-			c.Invalidate()
-			return
-		}
-
-		panelHovered := canHover && (panel.Hovered() || st.panelWasHovered)
-		st.panelWasHovered = panelHovered
-		panelFocusWithin := o.Interactive && panel.FocusWithin()
-		st.panelFocusWithin = panelFocusWithin
-		if enclosing != nil && panelHovered {
-			enclosing.panelWasHovered = true
-		}
-		if anchorHovered || panelHovered || focusHeld || panelFocusWithin {
-			st.leaveGrace.Reset()
-		} else if !st.leaveGrace.Hold(c, now, closeDelay) {
-			st.setOpen(c, frame, false, false)
-			c.Invalidate()
-			return
-		}
-	})
-
-	if !st.open {
-		return ui.Element{}
+	return hoverCardPlacementLayout{
+		placement: placement,
+		at:        at,
+		self:      self,
+		dx:        dx,
+		dy:        dy,
+		gap:       gap,
+		edge:      edge,
+		cardW:     cardW,
+		maxH:      maxH,
+		padX:      padX,
+		padY:      padY,
+		overlap:   overlap,
 	}
-	if panel.Valid() && !o.Interactive {
-		anchor.DescribedBy(panel)
+}
+
+func buildHoverCardTransition(c *ui.Context, st *cardLocal, o Options, tok theme.Tokens, dx, dy float32, reduced bool) ui.ElementTransition {
+	exitDur := exitFadeDuration
+	if o.Scope != nil && o.Scope.hasPendingOther(st.token) {
+		exitDur = -1
 	}
-	return panel
+	var transition ui.ElementTransition
+	if reduced {
+		transition = ui.ElementTransition{Duration: -1, ExitDuration: -1}
+	} else if st.instantSwap {
+		transition = ui.ElementTransition{
+			Duration:     overlay.HoverSwapDuration,
+			Ease:         overlay.EnterEase,
+			ExitDuration: exitDur,
+			ExitEase:     ui.EaseIn,
+			Enter:        &ui.Motion{Opacity: 0.80, Y: st.handoffDY},
+			Exit:         &ui.Motion{Opacity: 0},
+		}
+	} else if st.warmEntered {
+		transition = ui.ElementTransition{
+			Duration:     overlay.HoverWarmEnterDuration,
+			Ease:         overlay.EnterEase,
+			ExitDuration: exitDur,
+			ExitEase:     ui.EaseIn,
+			Enter:        &ui.Motion{Opacity: 0, Scale: 0.985},
+			Exit:         &ui.Motion{Opacity: 0},
+		}
+	} else {
+		transition = ui.ElementTransition{
+			Duration:     theme.DurationNormal,
+			Ease:         overlay.EnterEase,
+			ExitDuration: exitDur,
+			ExitEase:     ui.EaseIn,
+			Enter:        &ui.Motion{Opacity: 0, Scale: 0.97, X: dx, Y: dy, Flip: true},
+			Exit:         &ui.Motion{Opacity: 0, Scale: 0.985, X: dx * 0.5, Y: dy * 0.5, Flip: true},
+		}
+	}
+	if theme.AppearanceOf(c) == nil || tok.Mode == theme.AppearanceBlack {
+		// Fallback and pure-black surfaces must match the text on the first frame.
+		transition.Position, transition.Size = true, true
+	}
+	return transition
 }
 
 func (st *cardLocal) scopeID(o Options) string {

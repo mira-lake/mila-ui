@@ -36,7 +36,7 @@ func fieldType(f productionFile, expr ast.Expr, path, name string) bool {
 		return namedType(t, path, name)
 	}
 	if path != "" {
-		return syntaxImportMember(expr, importedNames(f.file), path) == name
+		return syntaxImportMember(expr, f.importNames(), path) == name
 	}
 	id, ok := expr.(*ast.Ident)
 	return ok && id.Name == name && id.Obj == nil
@@ -117,7 +117,7 @@ func TestAppearanceOwnership(t *testing.T) {
 		if strings.HasPrefix(path, "ui/theme/") {
 			continue
 		}
-		imports := importedNames(f.file)
+		imports := f.importNames()
 		declarationNodes(f.file, func(symbol string, d ast.Decl) {
 			key := path + " " + symbol
 			if strings.HasPrefix(path, "ui/") {

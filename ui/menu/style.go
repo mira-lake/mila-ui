@@ -101,7 +101,7 @@ func menuDisabledInks(tok theme.Tokens, backdrop ui.Color) (text, icon ui.Color)
 }
 
 func styleMenuItem(c *ui.Context, item ui.Element, tok theme.Tokens, selected bool) (fill, cutout ui.Color) {
-	radius := c.Theme().Radius
+	radius := tok.Radius.Control
 	item.Padding(8, 10).Radius(radius).MinWidth(0)
 	disabled := item.IsDisabled()
 	highlighted := item.Highlighted() && !disabled

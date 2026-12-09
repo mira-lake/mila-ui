@@ -284,7 +284,7 @@ func badgeTone(tok theme.Tokens, accent ui.Color, o Options) theme.Tone {
 }
 
 func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text string, cutout ui.Color, ringWidth float32, corner bool) ui.Element {
-	tone := badgeTone(tok, c.Theme().Accent, o)
+	tone := badgeTone(tok, tok.AccentSeed(), o)
 	if o.Dot || (text == "" && o.Icon == nil) {
 		dotD := float32(8)
 		if o.Size == BadgeSmall {
@@ -378,7 +378,7 @@ func renderBadgeIndicator(c *ui.Context, tok theme.Tokens, o Options, text strin
 	}
 	var contentW float32
 	if text != "" {
-		span := ui.Span{Text: text, Font: c.Theme().Font, Size: fontSize, Weight: 600}
+		span := ui.Span{Text: text, Font: tok.Typography.UIFont, Size: fontSize, Weight: 600}
 		if isCount {
 			span.Features = "tnum"
 		}

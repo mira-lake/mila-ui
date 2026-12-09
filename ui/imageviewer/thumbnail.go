@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -18,14 +19,14 @@ import (
 func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.Element {
 	styleTokens := theme.TokensOf(c)
 	w, h := o.Width, o.Height
-	if !finitePositive(w) {
+	if !uimath.FinitePositive(w) {
 		w = 240
 	}
-	if !finitePositive(h) {
+	if !uimath.FinitePositive(h) {
 		h = 156
 	}
 	radius := o.Radius
-	if !finitePositive(radius) {
+	if !uimath.FinitePositive(radius) {
 		radius = styleTokens.Radius.Panel
 	}
 	label := o.Label
@@ -101,14 +102,14 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 				badgeBg = media.Action.SecondaryPressed
 			}
 			ui.Box(c).
-				Absolute().Right(8).Bottom(8).
+				Absolute().End(8).Bottom(8).
 				Size(26, 26).Radius(styleTokens.Radius.Control).Center().
 				Background(badgeBg).
 				Border(1, media.Border.Control).
 				IgnoreInput(true).
 				AccessHidden(true).
 				Children(func() {
-					ui.Icon(c, icons.Must("zoom-in")).Size(14, 14).TextColor(media.Text.Primary)
+					ui.Icon(c, icons.ZoomIn()).Size(14, 14).TextColor(media.Text.Primary)
 				})
 		}
 	})

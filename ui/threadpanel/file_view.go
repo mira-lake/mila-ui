@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
@@ -255,6 +256,7 @@ func FileView(c *ui.Context, state *FileViewState, doc *FileDocument, o FileView
 
 func observeFileViewBounds(c *ui.Context, state *FileViewState, el ui.Element, hasSubHeader bool) (float32, float32) {
 	el.Bind(&state.bodyHandle)
+	services := c.Services()
 	el.Draw(func(_ *ui.Painter, r ui.Rect) {
 		hChanged := isFinitePositive(r.H) && math.Abs(float64(r.H-state.lastBodyH)) > 0.5
 		wChanged := isFinitePositive(r.W) && math.Abs(float64(r.W-state.lastBodyW)) > 0.5
@@ -265,7 +267,7 @@ func observeFileViewBounds(c *ui.Context, state *FileViewState, el ui.Element, h
 			if isFinitePositive(r.W) {
 				state.lastBodyW = r.W
 			}
-			c.Invalidate()
+			services.Invalidate()
 		}
 	})
 	h := state.bodyHandle.Bounds(c).H
@@ -369,8 +371,11 @@ func renderFileViewMarkdown(
 							TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(2)
 					}
 					if dirtyMD && !autoSaveActive {
-						ui.Box(c.Key("dirty")).Size(6, 6).Radius(theme.RadiusPill).Shrink(0).
-							Background(tok.Status.Warning.Mark).Label(panelText(c, "threadPanelFilesUnsaved", nil))
+						badge.Badge(c.Key("dirty"), badge.Options{
+							Dot:   true,
+							Tone:  badge.BadgeWarning,
+							Label: panelText(c, "threadPanelFilesUnsaved", nil),
+						}).Size(6, 6)
 					}
 				})
 				attachFileViewPathContextMenu(c, idRow, state, o.RootPath, docPath, o.OnCopyPath)
@@ -494,8 +499,11 @@ func renderFileViewStandard(
 						TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(2)
 				}
 				if dirty && !autoSaveActive {
-					ui.Box(c.Key("dirty")).Size(6, 6).Radius(theme.RadiusPill).Shrink(0).
-						Background(tok.Status.Warning.Mark).Label(panelText(c, "threadPanelFilesUnsaved", nil))
+					badge.Badge(c.Key("dirty"), badge.Options{
+						Dot:   true,
+						Tone:  badge.BadgeWarning,
+						Label: panelText(c, "threadPanelFilesUnsaved", nil),
+					}).Size(6, 6)
 				}
 			})
 			attachFileViewPathContextMenu(c, idRow, state, o.RootPath, docPath, o.OnCopyPath)

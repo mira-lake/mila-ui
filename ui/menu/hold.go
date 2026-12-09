@@ -65,7 +65,7 @@ func holdMenuItem(c *ui.Context, item, panel ui.Element, a ActionItem, tok *them
 	m := ui.Local(item, "mila-menu-hold-motion", func() menuHoldMotion { return menuHoldMotion{} })
 	pace := motion.PaceOf(c, motion.CadenceInteractive)
 	reduced := motion.Reduced(c, reduceMotion)
-	radius := c.Theme().Radius
+	radius := tok.Radius.Control
 	start := hold.Start(item)
 	if start.IsZero() {
 		allow := !reduced && !item.IsDisabled() && item.InView() && !c.WindowHidden()

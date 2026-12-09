@@ -21,6 +21,14 @@ type completionRankCacheKey struct {
 	showHidden        bool
 }
 
+type dirSortKey struct {
+	prefix            uint64
+	index, recentRank int
+	folder            bool
+	label             string
+	selectedVariant   string
+}
+
 type completionRankCache struct {
 	sourceValid          bool
 	sourceItems          []CompletionItem
@@ -37,6 +45,9 @@ type completionRankCache struct {
 	slots                []completionVirtualSlot
 	slotsMatchToIdx      []int
 	slotsTotalH          float32
+	scratchSeen          composercore.ItemOccurrences
+	scratchKeys          []composercore.ItemKey
+	scratchSort          []dirSortKey
 }
 
 func (c *completionRankCache) clear() {
@@ -46,8 +57,9 @@ func (c *completionRankCache) clear() {
 func (c *completionRankCache) invalidateSlots() {
 	c.slotsValid = false
 	c.slotsLocale = ""
-	c.slots = nil
-	c.slotsMatchToIdx = nil
+	clear(c.slots)
+	c.slots = c.slots[:0]
+	c.slotsMatchToIdx = c.slotsMatchToIdx[:0]
 	c.slotsTotalH = 0
 }
 
@@ -61,18 +73,38 @@ func matchesHaveVariantRows(kind composercore.TriggerKind, matches []completionM
 	return false
 }
 
-func cloneCompletionItems(items []CompletionItem) []CompletionItem {
+func cloneCompletionItemsInto(dst, items []CompletionItem) []CompletionItem {
 	if len(items) == 0 {
 		return nil
 	}
-	out := make([]CompletionItem, len(items))
-	for i, item := range items {
-		item.Keywords = slices.Clone(item.Keywords)
-		item.Variants = slices.Clone(item.Variants)
-		item.Meta = maps.Clone(item.Meta)
-		out[i] = item
+	if cap(dst) < len(items) {
+		dst = make([]CompletionItem, len(items))
+	} else {
+		if len(dst) > len(items) {
+			clear(dst[len(items):])
+		}
+		dst = dst[:len(items)]
 	}
-	return out
+	copy(dst, items)
+	for i := range dst {
+		item := &dst[i]
+		if len(item.Keywords) > 0 {
+			item.Keywords = slices.Clone(item.Keywords)
+		} else {
+			item.Keywords = nil
+		}
+		if len(item.Variants) > 0 {
+			item.Variants = slices.Clone(item.Variants)
+		} else {
+			item.Variants = nil
+		}
+		if len(item.Meta) > 0 {
+			item.Meta = maps.Clone(item.Meta)
+		} else {
+			item.Meta = nil
+		}
+	}
+	return dst
 }
 
 func completionItemsEqual(a, b []CompletionItem) bool {
@@ -114,7 +146,7 @@ type completionMatch struct {
 // variant reads the live keyboard choice: Tab and Enter can arrive before
 // another build. A refreshed catalog may have removed the cycled variant.
 func (m *completionMatch) variant(s *State) string {
-	if v, ok := s.activeVariants[m.rowKey]; ok && slices.Contains(m.item.Variants, v) {
+	if v, ok := s.comp.activeVariants[m.rowKey]; ok && slices.Contains(m.item.Variants, v) {
 		return v
 	}
 	return m.selectedVariant
@@ -144,7 +176,7 @@ func toCoreCandidate(item CompletionItem) composercore.Candidate {
 func (s *completionSession) matchItems(state *State, opts CompletionOptions, kind TriggerKind) {
 	s.effectiveCategory = s.trigger.CategoryFilter
 	if s.effectiveCategory == "" {
-		s.effectiveCategory = state.activeCategory
+		s.effectiveCategory = state.comp.activeCategory
 	}
 
 	if opts.Query == nil {
@@ -156,17 +188,22 @@ func (s *completionSession) matchItems(state *State, opts CompletionOptions, kin
 			effectiveCategory: s.effectiveCategory,
 			showHidden:        opts.ShowHidden,
 		}
-		cache := &state.rankCache
+		cache := &state.comp.rankCache
 		if !cache.sourceValid || !completionItemsEqual(cache.sourceItems, opts.Items) {
-			cache.sourceItems = cloneCompletionItems(opts.Items)
-			cache.sourceValid = true
-			cache.valid = false
-			cache.invalidateSlots()
+			if len(opts.Items) == 0 {
+				cache.clear()
+				cache.sourceValid = true
+			} else {
+				cache.sourceItems = cloneCompletionItemsInto(cache.sourceItems, opts.Items)
+				cache.sourceValid = true
+				cache.valid = false
+				cache.invalidateSlots()
+			}
 		}
 		if cache.valid &&
 			cache.key == key &&
 			slices.Equal(cache.configuredCategories, opts.Categories) &&
-			maps.Equal(cache.lastVariants, state.lastVariants) {
+			maps.Equal(cache.lastVariants, state.comp.lastVariants) {
 			s.categories = cache.categories
 			s.matches = cache.matches
 			s.groupHeaders = cache.groupHeaders
@@ -178,7 +215,7 @@ func (s *completionSession) matchItems(state *State, opts CompletionOptions, kin
 		// Rank from the owned deep snapshot so cached matches never alias
 		// caller-owned Variants slices or Meta maps across catalog swaps.
 		s.categories = completionCategories(kind, opts.Categories, cache.sourceItems)
-		s.matches = evaluateCompletionMatches(state, cache.sourceItems, false, s.trigger, kind, s.effectiveCategory, opts.ShowHidden)
+		s.matches = evaluateCompletionMatches(state, cache, cache.sourceItems, false, s.trigger, kind, s.effectiveCategory, opts.ShowHidden)
 
 		// Only the unfiltered All view groups rows. Search keeps the matcher's order.
 		if (kind == TriggerEntity || len(s.categories) > 0) && s.effectiveCategory == "" &&
@@ -191,7 +228,7 @@ func (s *completionSession) matchItems(state *State, opts CompletionOptions, kin
 		cache.valid = true
 		cache.key = key
 		cache.configuredCategories = slices.Clone(opts.Categories)
-		cache.lastVariants = maps.Clone(state.lastVariants)
+		cache.lastVariants = maps.Clone(state.comp.lastVariants)
 		cache.categories = s.categories
 		cache.matches = s.matches
 		cache.groupHeaders = s.groupHeaders
@@ -200,10 +237,10 @@ func (s *completionSession) matchItems(state *State, opts CompletionOptions, kin
 		return
 	}
 
-	state.rankCache.clear()
+	state.comp.rankCache.clear()
 	items := opts.Query(kind, s.trigger.Query)
 	s.categories = completionCategories(kind, opts.Categories, items)
-	s.matches = evaluateCompletionMatches(state, items, true, s.trigger, kind, s.effectiveCategory, opts.ShowHidden)
+	s.matches = evaluateCompletionMatches(state, nil, items, true, s.trigger, kind, s.effectiveCategory, opts.ShowHidden)
 
 	// Only the unfiltered All view groups rows. Search keeps the matcher's order.
 	if (kind == TriggerEntity || len(s.categories) > 0) && s.effectiveCategory == "" &&
@@ -233,8 +270,14 @@ func completionCategories(kind TriggerKind, configured []CompletionCategory, ite
 	// Inspect the source before applying the selected tab, so filtering never
 	// hides the other tabs. Empty categories do not define a tab.
 	seen := make(map[string]bool)
-	for _, item := range items {
+	lastRawCat := ""
+	for i := range items {
+		item := &items[i]
 		if (item.Trigger == "" || item.Trigger == kind) && item.Category != "" {
+			if item.Category == lastRawCat {
+				continue
+			}
+			lastRawCat = item.Category
 			seen[strings.ToLower(item.Category)] = true
 		}
 	}
@@ -267,6 +310,7 @@ func completionCategories(kind TriggerKind, configured []CompletionCategory, ite
 
 func evaluateCompletionMatches(
 	state *State,
+	cache *completionRankCache,
 	items []CompletionItem,
 	fromQuery bool,
 	trig composercore.ActiveTrigger,
@@ -287,21 +331,113 @@ func evaluateCompletionMatches(
 		}
 	}
 	if fromQuery || browsingDir {
-		out := make([]completionMatch, 0, len(items))
+		var out []completionMatch
+		if cache != nil && cap(cache.matches) >= len(items) {
+			clear(cache.matches)
+			out = cache.matches[:0]
+		} else {
+			out = make([]completionMatch, 0, len(items))
+		}
 		catFilter := strings.ToLower(strings.TrimSpace(effectiveCategory))
 		variantHint := strings.TrimSpace(trig.VariantHint)
 		hasDirectChildren := false
 		var keys []composercore.ItemKey
 		if fromQuery {
-			keys = state.queryCatalog.keys(items, state.lastVariants, state.activeVariants)
+			keys = state.comp.queryCatalog.keys(items, state.comp.lastVariants, state.comp.activeVariants)
 		} else {
-			seen := make(composercore.ItemOccurrences, len(items))
-			keys = make([]composercore.ItemKey, len(items))
-			for i, item := range items {
-				keys[i] = seen.Next(item.ID)
+			var seen composercore.ItemOccurrences
+			if cache != nil && cache.scratchSeen != nil {
+				clear(cache.scratchSeen)
+				seen = cache.scratchSeen
+			} else {
+				seen = make(composercore.ItemOccurrences, len(items))
+				if cache != nil {
+					cache.scratchSeen = seen
+				}
+			}
+			if cache != nil && cap(cache.scratchKeys) >= len(items) {
+				keys = cache.scratchKeys[:len(items)]
+			} else {
+				keys = make([]composercore.ItemKey, len(items))
+				if cache != nil {
+					cache.scratchKeys = keys
+				}
+			}
+			for i := range items {
+				keys[i] = seen.Next(items[i].ID)
 			}
 		}
-		for i, item := range items {
+		if browsingDir {
+			var sortKeys []dirSortKey
+			if cache != nil && cap(cache.scratchSort) >= len(items) {
+				sortKeys = cache.scratchSort[:0]
+			} else {
+				sortKeys = make([]dirSortKey, 0, len(items))
+			}
+			for i := range items {
+				item := &items[i]
+				if item.Trigger != "" && item.Trigger != pubKind {
+					continue
+				}
+				if catFilter != "" && !strings.EqualFold(item.Category, catFilter) {
+					continue
+				}
+				cpath := completionPath(*item)
+				if !revealHidden && pathcore.IsHiddenLeaf(cpath, pathcore.StyleAuto) {
+					continue
+				}
+				underDirectory, directChild := directoryChild(item, cpath, dirPrefix, style)
+				if !underDirectory || (hasDirectChildren && !directChild) {
+					continue
+				}
+				var selectedVariant string
+				if len(item.Variants) == 0 {
+					if variantHint != "" {
+						continue
+					}
+					selectedVariant = item.DefaultVariant
+				} else {
+					var ok bool
+					selectedVariant, ok = composercore.ResolveVariantMatch(toCoreCandidate(*item), variantHint, state.comp.lastVariants[keys[i]])
+					if !ok {
+						continue
+					}
+				}
+				if directChild && !hasDirectChildren {
+					sortKeys = sortKeys[:0]
+					hasDirectChildren = true
+				}
+				label := item.Label
+				if !isASCII(label) {
+					label = strings.ToLower(label)
+				}
+				sortKeys = append(sortKeys, dirSortKey{
+					prefix:          foldPrefix8(label),
+					index:           i,
+					recentRank:      item.RecentRank,
+					folder:          isFolderMention(trig.Kind, *item),
+					label:           label,
+					selectedVariant: selectedVariant,
+				})
+			}
+			if len(sortKeys) > 1 {
+				sortDirectoryKeys(sortKeys)
+			}
+			for _, sk := range sortKeys {
+				out = append(out, completionMatch{
+					rowKey:          keys[sk.index],
+					item:            items[sk.index],
+					selectedVariant: sk.selectedVariant,
+				})
+			}
+			clear(sortKeys)
+			if cache != nil {
+				cache.scratchSort = sortKeys[:0]
+			}
+			return out
+		}
+		for i := range items {
+			item := &items[i]
 			key := keys[i]
 			if item.Trigger != "" && item.Trigger != pubKind {
 				continue
@@ -309,35 +445,27 @@ func evaluateCompletionMatches(
 			if catFilter != "" && !strings.EqualFold(item.Category, catFilter) {
 				continue
 			}
-			if !revealHidden && pathcore.IsHiddenLeaf(completionPath(item), pathcore.StyleAuto) {
+			if !revealHidden && pathcore.IsHiddenLeaf(completionPath(*item), pathcore.StyleAuto) {
 				continue
 			}
-			direct := false
-			if browsingDir {
-				underDirectory, directChild := directoryChild(item, dirPrefix, style)
-				if !underDirectory || (hasDirectChildren && !directChild) {
+			var selectedVariant string
+			if len(item.Variants) == 0 {
+				if variantHint != "" {
 					continue
 				}
-				direct = directChild
-			}
-			cand := toCoreCandidate(item)
-			selectedVariant, ok := composercore.ResolveVariantMatch(cand, variantHint, state.lastVariants[key])
-			if !ok {
-				continue
-			}
-			if direct && !hasDirectChildren {
-				clear(out)
-				out = out[:0]
-				hasDirectChildren = true
+				selectedVariant = item.DefaultVariant
+			} else {
+				var ok bool
+				selectedVariant, ok = composercore.ResolveVariantMatch(toCoreCandidate(*item), variantHint, state.comp.lastVariants[key])
+				if !ok {
+					continue
+				}
 			}
 			out = append(out, completionMatch{
 				rowKey:          key,
-				item:            item,
+				item:            *item,
 				selectedVariant: selectedVariant,
 			})
-		}
-		if browsingDir && len(out) > 1 {
-			sortDirectoryMatches(out, trig.Kind)
 		}
 		return out
 	}
@@ -359,7 +487,7 @@ func evaluateCompletionMatches(
 		Trigger:        trig.Kind,
 		CategoryFilter: effectiveCategory,
 		VariantHint:    trig.VariantHint,
-		LastVariants:   state.lastVariants,
+		LastVariants:   state.comp.lastVariants,
 	})
 	out := make([]completionMatch, 0, len(results))
 	for _, res := range results {
@@ -376,43 +504,86 @@ func evaluateCompletionMatches(
 	return out
 }
 
-func sortDirectoryMatches(matches []completionMatch, kind composercore.TriggerKind) {
-	type sortKey struct {
-		index, recentRank int
-		folder            bool
-		label             string
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= 0x80 {
+			return false
+		}
 	}
-	keys := make([]sortKey, len(matches))
-	for i := range matches {
-		item := &matches[i].item
-		keys[i] = sortKey{index: i, recentRank: item.RecentRank, folder: isFolderMention(kind, *item), label: strings.ToLower(item.Label)}
+	return true
+}
+
+func foldASCIIByte(b byte) byte {
+	if b >= 'A' && b <= 'Z' {
+		return b + ('a' - 'A')
 	}
-	slices.SortFunc(keys, func(a, b sortKey) int {
+	return b
+}
+
+// compareFoldASCII compares a and b by ASCII case-folding. Callers pass
+// strings that are either pure ASCII or already processed by strings.ToLower
+// (which contains no ASCII uppercase bytes), matching strings.Compare on
+// strings.ToLower outputs identically while avoiding ASCII allocations.
+func compareFoldASCII(a, b string) int {
+	n := min(len(a), len(b))
+	for i := range n {
+		ca, cb := foldASCIIByte(a[i]), foldASCIIByte(b[i])
+		if ca != cb {
+			if ca < cb {
+				return -1
+			}
+			return 1
+		}
+	}
+	return cmp.Compare(len(a), len(b))
+}
+
+func cutFoldPrefix(s, lowerPrefix string) (string, bool) {
+	if isASCII(s) && isASCII(lowerPrefix) {
+		if len(s) < len(lowerPrefix) {
+			return "", false
+		}
+		for i := range len(lowerPrefix) {
+			if foldASCIIByte(s[i]) != lowerPrefix[i] {
+				return "", false
+			}
+		}
+		return s[len(lowerPrefix):], true
+	}
+	return strings.CutPrefix(strings.ToLower(s), lowerPrefix)
+}
+
+func foldPrefix8(s string) uint64 {
+	var p uint64
+	n := min(len(s), 8)
+	for i := range n {
+		p |= uint64(foldASCIIByte(s[i])) << (56 - 8*uint(i))
+	}
+	return p
+}
+
+func sortDirectoryKeys(keys []dirSortKey) {
+	slices.SortFunc(keys, func(a, b dirSortKey) int {
 		if a.folder != b.folder {
 			if a.folder {
 				return -1
 			}
 			return 1
 		}
-		return cmp.Or(strings.Compare(a.label, b.label), cmp.Compare(b.recentRank, a.recentRank), cmp.Compare(a.index, b.index))
+		if a.prefix != b.prefix {
+			if a.prefix < b.prefix {
+				return -1
+			}
+			return 1
+		}
+		var labelCmp int
+		if len(a.label) >= 8 && len(b.label) >= 8 {
+			labelCmp = compareFoldASCII(a.label[8:], b.label[8:])
+		} else {
+			labelCmp = compareFoldASCII(a.label, b.label)
+		}
+		return cmp.Or(labelCmp, cmp.Compare(b.recentRank, a.recentRank), cmp.Compare(a.index, b.index))
 	})
-	// Each index names the source for its destination. Move each cycle once,
-	// marking filled positions in the key slice to avoid a second match buffer.
-	for i := range keys {
-		if keys[i].index == i {
-			continue
-		}
-		saved := matches[i]
-		j := i
-		for keys[j].index != i {
-			source := keys[j].index
-			matches[j] = matches[source]
-			keys[j].index = j
-			j = source
-		}
-		matches[j] = saved
-		keys[j].index = j
-	}
 }
 
 func isFolderMention(kind composercore.TriggerKind, item CompletionItem) bool {
@@ -442,8 +613,8 @@ func folderDrillPath(item CompletionItem) string {
 	return path
 }
 
-func directoryChild(item CompletionItem, dirPrefix string, style pathcore.Style) (underDirectory, directChild bool) {
-	if style == pathcore.StylePOSIX && pathcore.DetectStyle(completionPath(item)) == pathcore.StyleWindows {
+func directoryChild(item *CompletionItem, cpath, dirPrefix string, style pathcore.Style) (underDirectory, directChild bool) {
+	if style == pathcore.StylePOSIX && pathcore.DetectStyle(cpath) == pathcore.StyleWindows {
 		style = pathcore.StyleWindows
 		dirPrefix = pathcore.NormalizeDrillPrefix(dirPrefix, style)
 	}
@@ -451,18 +622,20 @@ func directoryChild(item CompletionItem, dirPrefix string, style pathcore.Style)
 	if dirPrefix == "" {
 		// A display label can omit ancestors, so use the candidate's path
 		// to decide whether it belongs directly to the current directory.
-		path := pathcore.NormalizeDrillPrefix(completionPath(item), style)
+		path := pathcore.NormalizeDrillPrefix(cpath, style)
 		path = strings.TrimSuffix(path, sep)
 		if path == "" || path == "." || path == ".." || strings.HasPrefix(path, ".."+sep) || pathcore.IsAbsolute(path, style) {
 			return false, false
 		}
 		return true, !strings.Contains(path, sep)
 	}
-	for _, field := range [...]string{completionPath(item), strings.TrimSpace(item.Label)} {
-		path := strings.ToLower(pathcore.NormalizeDrillPrefix(strings.TrimPrefix(field, "@"), style))
-		if rest, ok := strings.CutPrefix(path, dirPrefix); ok && rest != "" {
+	for _, field := range [...]string{cpath, strings.TrimSpace(item.Label)} {
+		path := pathcore.NormalizeDrillPrefix(strings.TrimPrefix(field, "@"), style)
+		if rest, ok := cutFoldPrefix(path, dirPrefix); ok && rest != "" {
 			underDirectory = true
-			directChild = directChild || !strings.Contains(strings.TrimSuffix(rest, sep), sep)
+			if !strings.Contains(strings.TrimSuffix(rest, sep), sep) {
+				return true, true
+			}
 		}
 	}
 	return underDirectory, directChild

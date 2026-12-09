@@ -2,8 +2,6 @@ package filetree
 
 import (
 	"cmp"
-	"fmt"
-	"hash/fnv"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 )
@@ -182,24 +181,7 @@ func (m *fileTreeModel) partKey(part string) string {
 }
 
 func fileTreeItemKey(prefix string, item Item) string {
-	h := fnv.New64a()
-	writeField := func(s string) {
-		var buf [8]byte
-		n := uint64(len(s))
-		for i := range buf {
-			buf[i] = byte(n >> (i * 8))
-		}
-		_, _ = h.Write(buf[:])
-		_, _ = h.Write([]byte(s))
-	}
-	writeField(item.ID)
-	writeField(item.Ref.Server)
-	writeField(item.Ref.Session)
-	writeField(item.Ref.Window)
-	writeField(item.Ref.Root)
-	writeField(item.Ref.Source)
-	writeField(item.Ref.Path)
-	return fmt.Sprintf("%s-%016x", prefix, h.Sum64())
+	return keyutil.HashKey(prefix+"-", item.ID, item.Ref.Server, item.Ref.Session, item.Ref.Window, item.Ref.Root, item.Ref.Source, item.Ref.Path)
 }
 
 func (m *fileTreeModel) clearPointerInput() {

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -62,17 +63,17 @@ func closeFilesBatch(state *FilesState, o FilesOptions, paths []string) {
 	}
 }
 
-func computeVisibleFileTabs(widths []float32, activeIdx int, availW float32) ([]int, bool) {
+func computeVisibleFileTabs(widths []float32, activeIdx int, availW float32, dst []int) ([]int, bool) {
 	n := len(widths)
 	if n == 0 {
-		return nil, false
+		return dst[:0], false
 	}
-	all := make([]int, n)
-	for i := range n {
-		all[i] = i
-	}
+	dst = dst[:0]
 	if !isFinitePositive(availW) {
-		return all, false
+		for i := range n {
+			dst = append(dst, i)
+		}
+		return dst, false
 	}
 	totalW := float32(0)
 	for i, w := range widths {
@@ -82,7 +83,10 @@ func computeVisibleFileTabs(widths []float32, activeIdx int, availW float32) ([]
 		}
 	}
 	if totalW <= availW+0.5 {
-		return all, false
+		for i := range n {
+			dst = append(dst, i)
+		}
+		return dst, false
 	}
 
 	budget := max(float32(0), availW-filesTabOverflowBtnW)
@@ -91,25 +95,24 @@ func computeVisibleFileTabs(widths []float32, activeIdx int, availW float32) ([]
 	}
 
 	// Fill left-to-right greedily when the active tab fits inside the prefix.
-	prefix := make([]int, 0, n)
 	used := float32(0)
 	activeInPrefix := false
 	for i := range n {
 		need := widths[i]
-		if len(prefix) > 0 {
+		if len(dst) > 0 {
 			need += filesTabGap
 		}
-		if len(prefix) > 0 && used+need > budget+0.5 {
+		if len(dst) > 0 && used+need > budget+0.5 {
 			break
 		}
-		prefix = append(prefix, i)
+		dst = append(dst, i)
 		used += need
 		if i == activeIdx {
 			activeInPrefix = true
 		}
 	}
 	if activeInPrefix {
-		return prefix, len(prefix) < n
+		return dst, len(dst) < n
 	}
 
 	// Ensure the active tab stays visible by anchoring a contiguous window at activeIdx.
@@ -132,30 +135,75 @@ func computeVisibleFileTabs(widths []float32, activeIdx int, availW float32) ([]
 		end++
 		used += need
 	}
-	out := make([]int, 0, end-start+1)
+	dst = dst[:0]
 	for i := start; i <= end; i++ {
-		out = append(out, i)
+		dst = append(dst, i)
 	}
-	return out, len(out) < n
+	return dst, len(dst) < n
 }
 
-func measureFileTabWidth(
-	c *ui.Context,
-	tok theme.Tokens,
-	name string,
-	isActive, isPreview, showDirty, closable bool,
-) float32 {
+func measureFileTabTextWidth(c *ui.Context, cache *filesTabWidthCache, tok theme.Tokens, name string, isActive, isPreview bool) float32 {
+	font := tok.Typography.UIFont
+	size := tok.Typography.Caption
+	locale := c.Locale()
+	zoom := c.Zoom()
+	if cache != nil {
+		if cache.font != font || cache.size != size || cache.locale != locale || cache.zoom != zoom {
+			cache.font = font
+			cache.size = size
+			cache.locale = locale
+			cache.zoom = zoom
+			clear(cache.textWidths)
+		}
+		key := filesTabTextKey{name: name, bold: isActive, italic: isPreview}
+		if w, ok := cache.textWidths[key]; ok {
+			return w
+		}
+		if cache.textWidths == nil {
+			cache.textWidths = make(map[filesTabTextKey]float32, 32)
+		} else if len(cache.textWidths) >= maxTextWidthCacheEntries {
+			clear(cache.textWidths)
+		}
+		weight := 400
+		if isActive {
+			weight = 600
+		}
+		textW, _ := c.MeasureText(0, ui.Span{
+			Text:   name,
+			Font:   font,
+			Size:   size,
+			Weight: weight,
+			Italic: isPreview,
+		})
+		cache.textWidths[key] = textW
+		return textW
+	}
 	weight := 400
 	if isActive {
 		weight = 600
 	}
 	textW, _ := c.MeasureText(0, ui.Span{
 		Text:   name,
-		Font:   c.Theme().Font,
-		Size:   tok.Typography.Caption,
+		Font:   font,
+		Size:   size,
 		Weight: weight,
 		Italic: isPreview,
 	})
+	return textW
+}
+
+func measureFileTabWidth(
+	c *ui.Context,
+	state *FilesState,
+	tok theme.Tokens,
+	name string,
+	isActive, isPreview, showDirty, closable bool,
+) float32 {
+	var cache *filesTabWidthCache
+	if state != nil {
+		cache = &state.tabWidthCache
+	}
+	textW := measureFileTabTextWidth(c, cache, tok, name, isActive, isPreview)
 	// Horizontal padding + file icon + text gap + text.
 	w := float32(12) + theme.IconSmall + theme.SpaceMicro + textW + 4
 	if showDirty {
@@ -208,10 +256,11 @@ func renderFilesRow1Header(
 		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).Children(func() {
 		leading := ui.Row(c.Key("tabs-strip")).Grow(1).FillHeight().MinWidth(0).
 			AlignItems(ui.Center).Gap(filesTabGap).Bind(&state.tabStripHandle)
+		services := c.Services()
 		leading.Draw(func(_ *ui.Painter, r ui.Rect) {
 			if isFinitePositive(r.W) && math.Abs(float64(r.W-state.lastTabStripW)) > 0.5 {
 				state.lastTabStripW = r.W
-				c.Invalidate()
+				services.Invalidate()
 			}
 		})
 
@@ -227,7 +276,12 @@ func renderFilesRow1Header(
 				return
 			}
 
-			widths := make([]float32, len(openFiles))
+			widths := state.tabWidthCache.widths[:0]
+			if cap(widths) < len(openFiles) {
+				widths = make([]float32, len(openFiles))
+			} else {
+				widths = widths[:len(openFiles)]
+			}
 			activeIdx := -1
 			for i, p := range openFiles {
 				name := pathcore.LiteralBase(p)
@@ -240,10 +294,12 @@ func renderFilesRow1Header(
 				}
 				isPreview := state.PreviewTab && state.PreviewPath == p
 				showDirty := isActive && activeDirty && !autoSaveActive
-				widths[i] = measureFileTabWidth(c, tok, name, isActive, isPreview, showDirty, closable)
+				widths[i] = measureFileTabWidth(c, state, tok, name, isActive, isPreview, showDirty, closable)
 			}
+			state.tabWidthCache.widths = widths
 
-			visibleIdx, overflow := computeVisibleFileTabs(widths, activeIdx, stripW)
+			visibleIdx, overflow := computeVisibleFileTabs(widths, activeIdx, stripW, state.tabWidthCache.visibleIdx[:0])
+			state.tabWidthCache.visibleIdx = visibleIdx
 			if !overflow {
 				state.overflowMenuOpen = false
 			}
@@ -346,6 +402,7 @@ func renderFilesTabItem(
 	})
 
 	ink := tok.Text.Secondary
+	captionSize := tok.Typography.Caption
 	weight := 400
 	if isActive {
 		ink = tok.Text.Primary
@@ -361,15 +418,18 @@ func renderFilesTabItem(
 			},
 			Content: func() {
 				palette.DrawFile(c, tabPath, theme.IconSmall, theme.Tint{})
-				txt := ui.Text(c, name).FontSize(tok.Typography.Caption).FontWeight(weight).
+				txt := ui.Text(c, name).FontSize(captionSize).FontWeight(weight).
 					TextColor(ink).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 				if isPreview {
 					txt.Italic()
 				}
 				if showDirty {
 					unsavedLabel := panelText(c, "threadPanelFilesUnsaved", nil)
-					ui.Box(c.Key("dirty-dot")).Size(6, 6).Radius(theme.RadiusPill).Shrink(0).
-						Background(tok.Status.Warning.Mark).Label(unsavedLabel)
+					badge.Badge(c.Key("dirty-dot"), badge.Options{
+						Dot:   true,
+						Tone:  badge.BadgeWarning,
+						Label: unsavedLabel,
+					}).Size(6, 6)
 				}
 			},
 		}).Role(ui.RoleTab).Checked(isActive).Grow(1).MinWidth(0).Shrink(1).
@@ -550,8 +610,11 @@ func renderFilesTabOverflow(
 										TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 								}
 								if isActive && activeDirty {
-									ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Shrink(0).
-										Background(tok.Status.Warning.Mark).AccessHidden(true)
+									badge.Badge(c, badge.Options{
+										Dot:        true,
+										Tone:       badge.BadgeWarning,
+										Decorative: true,
+									}).Size(6, 6)
 								}
 							},
 						}).Grow(1).MinWidth(0).Justify(ui.Start).Tooltip(filePath).OnClick(func() {
@@ -628,8 +691,11 @@ func renderFilesRow2Header(
 					TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 				if dirty && !autoSaveActive {
 					unsavedLabel := panelText(c, "threadPanelFilesUnsaved", nil)
-					ui.Box(c.Key("dirty-dot")).Size(6, 6).Radius(theme.RadiusPill).Shrink(0).
-						Background(tok.Status.Warning.Mark).Tooltip(unsavedLabel).Label(unsavedLabel)
+					badge.Badge(c.Key("dirty-dot"), badge.Options{
+						Dot:   true,
+						Tone:  badge.BadgeWarning,
+						Label: unsavedLabel,
+					}).Size(6, 6).Tooltip(unsavedLabel)
 				}
 			})
 

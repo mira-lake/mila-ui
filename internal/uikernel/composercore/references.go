@@ -103,6 +103,13 @@ func ValidateRefs(text string, refs []TrackedRef) []TrackedRef {
 // newCaretRune (>= 0) disambiguates the edit position; if edit provenance is
 // unavailable (newCaretRune < 0), ambiguous bindings are dropped rather than
 // misattributing surviving tokens.
+//
+// When the edited span falls strictly after the final reference and prev is
+// already canonical and valid against newText, ReconcileRefsAfterEdit may
+// return a capacity-capped read-only view sharing prev's backing array and Meta
+// maps. Callers must treat the returned slice and its Meta maps as read-only
+// (clone before mutating elements or metadata); appending to the returned slice
+// is safe and will not overwrite prev's spare capacity.
 func ReconcileRefsAfterEdit(oldText, newText string, newCaretRune int, prev []TrackedRef) []TrackedRef {
 	if newText == "" || len(prev) == 0 {
 		return nil
@@ -114,8 +121,16 @@ func ReconcileRefsAfterEdit(oldText, newText string, newCaretRune int, prev []Tr
 		return ValidateRefs(newText, prev)
 	}
 
+	minLen := min(len(oldText), len(newText))
 	maxPrefix := 0
-	for maxPrefix < len(oldText) && maxPrefix < len(newText) {
+	for maxPrefix < minLen {
+		if b := oldText[maxPrefix]; b < utf8.RuneSelf {
+			if b != newText[maxPrefix] {
+				break
+			}
+			maxPrefix++
+			continue
+		}
 		r1, s1 := utf8.DecodeRuneInString(oldText[maxPrefix:])
 		r2, s2 := utf8.DecodeRuneInString(newText[maxPrefix:])
 		if r1 != r2 || s1 != s2 {
@@ -124,7 +139,14 @@ func ReconcileRefsAfterEdit(oldText, newText string, newCaretRune int, prev []Tr
 		maxPrefix += s1
 	}
 	maxSuffix := 0
-	for maxSuffix < len(oldText) && maxSuffix < len(newText) {
+	for maxSuffix < minLen {
+		if b := oldText[len(oldText)-1-maxSuffix]; b < utf8.RuneSelf {
+			if b != newText[len(newText)-1-maxSuffix] {
+				break
+			}
+			maxSuffix++
+			continue
+		}
 		r1, s1 := utf8.DecodeLastRuneInString(oldText[:len(oldText)-maxSuffix])
 		r2, s2 := utf8.DecodeLastRuneInString(newText[:len(newText)-maxSuffix])
 		if r1 != r2 || s1 != s2 {
@@ -133,7 +155,6 @@ func ReconcileRefsAfterEdit(oldText, newText string, newCaretRune int, prev []Tr
 		maxSuffix += s1
 	}
 
-	minLen := min(len(oldText), len(newText))
 	delta := len(newText) - len(oldText)
 
 	var beforeLimit, afterLimit int
@@ -173,6 +194,10 @@ func ReconcileRefsAfterEdit(oldText, newText string, newCaretRune int, prev []Tr
 		}
 	}
 
+	if refsUnchangedInPrefix(newText, beforeLimit, prev) {
+		return prev[:len(prev):len(prev)]
+	}
+
 	shifted := make([]TrackedRef, 0, len(prev))
 	for _, span := range recordedRefSpans(oldText, prev) {
 		if span.end > beforeLimit {
@@ -188,6 +213,39 @@ func ReconcileRefsAfterEdit(oldText, newText string, newCaretRune int, prev []Tr
 	}
 
 	return ValidateRefs(newText, shifted)
+}
+
+// refsUnchangedInPrefix reports whether prev is already canonical, sorted,
+// non-overlapping, and strictly within newText[:beforeLimit] with unchanged
+// token boundaries and rune offsets.
+func refsUnchangedInPrefix(text string, beforeLimit int, refs []TrackedRef) bool {
+	if len(refs) == 0 {
+		return false
+	}
+	lastEnd := refs[len(refs)-1].ByteEnd
+	if lastEnd <= 0 || lastEnd > beforeLimit || lastEnd > len(text) {
+		return false
+	}
+	lastByte, lastRune := 0, 0
+	for i := range refs {
+		r := &refs[i]
+		if r.Token == "" || r.ByteStart < lastByte || r.ByteStart >= r.ByteEnd || r.ByteEnd > beforeLimit || r.ByteEnd > len(text) {
+			return false
+		}
+		if !isUTF8Boundary(text, r.ByteStart) || !isUTF8Boundary(text, r.ByteEnd) {
+			return false
+		}
+		if text[r.ByteStart:r.ByteEnd] != r.Token || !validRefBoundaries(text, r.ByteStart, r.ByteEnd, r.Trigger) {
+			return false
+		}
+		wantRuneStart := lastRune + utf8.RuneCountInString(text[lastByte:r.ByteStart])
+		wantRuneEnd := wantRuneStart + utf8.RuneCountInString(r.Token)
+		if r.RuneStart != wantRuneStart || r.RuneEnd != wantRuneEnd {
+			return false
+		}
+		lastByte, lastRune = r.ByteEnd, wantRuneEnd
+	}
+	return true
 }
 
 // ReconcileRefs reconciles previously tracked references against the current

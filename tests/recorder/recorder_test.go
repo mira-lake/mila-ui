@@ -1518,3 +1518,35 @@ func TestRecorderProcessingShimmerShortCJKAndRTL(t *testing.T) {
 		})
 	}
 }
+
+func TestRecorderRTLStripKeepsPhysicalOrder(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Fill().Direction(ui.RightToLeft).Padding(16).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			recorder.Recorder(c.Key("rec"), recorder.Options{
+				Phase:        recorder.Recording,
+				Expansion:    recorder.SlideRight,
+				Elapsed:      3 * time.Second,
+				Samples:      []float32{0.3, 0.7, 0.5},
+				ReduceMotion: true,
+				OnCancel:     func() {},
+				OnConfirm:    func() {},
+			})
+		})
+	}, 420, 96)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	confirmBtn, ok := tt.AccessByRole(ui.RoleButton, "Finish recording")
+	if !ok {
+		t.Fatal("missing confirm button")
+	}
+	cancelBtn, ok := tt.AccessByRole(ui.RoleButton, "Cancel recording")
+	if !ok {
+		t.Fatal("missing cancel button")
+	}
+	if cancelBtn.Bounds.X <= confirmBtn.Bounds.X {
+		t.Fatalf("SlideRight strip reversed in RTL: confirm=%+v cancel=%+v", confirmBtn.Bounds, cancelBtn.Bounds)
+	}
+}

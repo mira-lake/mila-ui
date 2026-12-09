@@ -131,7 +131,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 					trigger.OnShortcut(0, ui.KeyUp, openPopup)
 					if len(ids) == 0 {
 						trigger.Children(func() {
-							ui.Text(c, selectPlaceholder(c, o)).Grow(1).MinWidth(0).SingleLine().TextColor(c.Theme().TextMuted).AccessHidden(true)
+							ui.Text(c, selectPlaceholder(c, o)).Grow(1).MinWidth(0).SingleLine().TextColor(tok.Text.Muted).AccessHidden(true)
 						})
 					}
 				})
@@ -171,7 +171,7 @@ func selectPopupSearch(c *ui.Context, single *string, multiple *[]string, choice
 					}
 					value := ui.Text(c, text).Grow(1).MinWidth(0).SingleLine().AccessHidden(true)
 					if len(ids) == 0 {
-						value.TextColor(c.Theme().TextMuted)
+						value.TextColor(tok.Text.Muted)
 					}
 				})
 			}

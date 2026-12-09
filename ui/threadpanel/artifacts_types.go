@@ -113,10 +113,19 @@ type ArtifactsState struct {
 	// CodeState retains read-only editor presentation state for ArtifactKindData previews.
 	CodeState codeblock.State
 
-	markdownState    markdown.State
-	versionSelection string
-	activePreviewKey artifactRevisionKey
-	activeCodeKey    artifactRevisionKey
+	markdownState     markdown.State
+	versionSelection  string
+	activePreviewKey  artifactRevisionKey
+	activeCodeKey     artifactRevisionKey
+	relTimeWidthCache textWidthCache
+	preparedCache     artifactsPreparedCache
+}
+
+type artifactsPreparedCache struct {
+	valid   bool
+	raw     []Artifact
+	ordered []Artifact
+	byID    map[string]Artifact
 }
 
 type artifactRevisionKey struct {
@@ -222,6 +231,82 @@ func versionNumber(id string, index int) string {
 
 func versionTag(id string, index int) string {
 	return "v" + versionNumber(id, index)
+}
+
+func prepareArtifactsCached(state *ArtifactsState, items []Artifact) ([]Artifact, map[string]Artifact) {
+	if len(items) == 0 {
+		if state != nil && state.preparedCache.valid {
+			state.preparedCache = artifactsPreparedCache{}
+		}
+		return nil, nil
+	}
+	if state != nil && state.preparedCache.valid && artifactsSliceEqual(state.preparedCache.raw, items) {
+		return state.preparedCache.ordered, state.preparedCache.byID
+	}
+	ordered, byID := prepareArtifacts(items)
+	if state != nil {
+		state.preparedCache = artifactsPreparedCache{
+			valid:   true,
+			raw:     cloneArtifactsSnapshot(items),
+			ordered: ordered,
+			byID:    byID,
+		}
+	}
+	return ordered, byID
+}
+
+func artifactsSliceEqual(a, b []Artifact) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !artifactEqual(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func artifactEqual(a, b Artifact) bool {
+	if a.ID != b.ID ||
+		a.Title != b.Title ||
+		a.Kind != b.Kind ||
+		a.SourceAgent != b.SourceAgent ||
+		a.SourceTurnID != b.SourceTurnID ||
+		a.TurnExcerpt != b.TurnExcerpt ||
+		len(a.Revisions) != len(b.Revisions) ||
+		len(a.SiblingIDs) != len(b.SiblingIDs) {
+		return false
+	}
+	for i := range a.Revisions {
+		ra, rb := a.Revisions[i], b.Revisions[i]
+		if ra.ID != rb.ID ||
+			ra.Path != rb.Path ||
+			ra.SizeLabel != rb.SizeLabel ||
+			ra.Content != rb.Content ||
+			ra.Language != rb.Language ||
+			ra.Summary != rb.Summary ||
+			!ra.UpdatedAt.Equal(rb.UpdatedAt) ||
+			ra.UpdatedAt.Location() != rb.UpdatedAt.Location() {
+			return false
+		}
+	}
+	for i := range a.SiblingIDs {
+		if a.SiblingIDs[i] != b.SiblingIDs[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func cloneArtifactsSnapshot(items []Artifact) []Artifact {
+	out := make([]Artifact, len(items))
+	for i, item := range items {
+		item.Revisions = slices.Clone(item.Revisions)
+		item.SiblingIDs = slices.Clone(item.SiblingIDs)
+		out[i] = item
+	}
+	return out
 }
 
 func prepareArtifacts(items []Artifact) ([]Artifact, map[string]Artifact) {

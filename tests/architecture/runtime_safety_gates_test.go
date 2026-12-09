@@ -587,7 +587,7 @@ func wallClockProblems(files map[string]productionFile, allowed map[string]int) 
 	for path, f := range files {
 		var imports map[string]string
 		if f.info == nil {
-			imports = importedNames(f.file)
+			imports = f.importNames()
 		}
 		declarationNodes(f.file, func(symbol string, decl ast.Decl) {
 			if n := wallClockUses(decl, f.info, imports); n > 0 {

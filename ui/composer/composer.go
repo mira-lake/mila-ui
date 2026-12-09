@@ -40,17 +40,17 @@ type localComposer struct {
 func (l *localComposer) Close() error {
 	l.state.Close()
 	if l.pool != nil {
-		l.pool.Put(l.state.editorHandle)
-		l.pool.Put(l.state.chooserFilterInput)
-		l.pool.Put(l.state.execState.trigger)
-		l.pool.Put(l.state.execState.panelRoot)
-		l.pool.Put(l.state.execState.searchInput)
+		l.pool.Put(l.state.ed.editorHandle)
+		l.pool.Put(l.state.comp.chooserFilterInput)
+		l.pool.Put(l.state.tray.execState.trigger)
+		l.pool.Put(l.state.tray.execState.panelRoot)
+		l.pool.Put(l.state.tray.execState.searchInput)
 	}
-	l.state.editorHandle = ui.Handle{}
-	l.state.chooserFilterInput = ui.Handle{}
-	l.state.execState.trigger = ui.Handle{}
-	l.state.execState.panelRoot = ui.Handle{}
-	l.state.execState.searchInput = ui.Handle{}
+	l.state.ed.editorHandle = ui.Handle{}
+	l.state.comp.chooserFilterInput = ui.Handle{}
+	l.state.tray.execState.trigger = ui.Handle{}
+	l.state.tray.execState.panelRoot = ui.Handle{}
+	l.state.tray.execState.searchInput = ui.Handle{}
 	return nil
 }
 
@@ -80,14 +80,15 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		local := ui.Local(root, "composer-fallback-state", func() localComposer {
 			pool := handlepool.For(c)
 			return localComposer{pool: pool, state: State{
-				editorHandle: pool.Take(), chooserFilterInput: pool.Take(),
-				execState: ExecutionState{trigger: pool.Take(), panelRoot: pool.Take(), searchInput: pool.Take()},
+				ed:   editorState{editorHandle: pool.Take()},
+				comp: completionState{chooserFilterInput: pool.Take()},
+				tray: trayState{execState: ExecutionState{trigger: pool.Take(), panelRoot: pool.Take(), searchInput: pool.Take()}},
 			}}
 		})
 		state = &local.state
 	}
 
-	state.keyGen = ownerGeneration(root, state)
+	state.ed.keyGen = ownerGeneration(root, state)
 	mount.Bind(c, root, "composer-mount", state, (*State).retireMount)
 	// InView follows committed layout and requests a rebuild on visibility
 	// changes, including routes whose Hidden children still build.
@@ -97,24 +98,24 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		state.retireTransientUI()
 	}
 	status := normalizeStatus(o.Status)
-	if status != StatusStreaming && !state.lastEscapeStopAt.IsZero() {
-		state.lastEscapeStopAt = time.Time{}
+	if status != StatusStreaming && !state.tray.lastEscapeStopAt.IsZero() {
+		state.tray.lastEscapeStopAt = time.Time{}
 	}
 	mode := normalizeSendMode(state.SendMode)
 	state.SendMode = mode
 	reduced := motion.Reduced(c, o.ReduceMotion) || !c.WindowActive() || o.Disabled
 
 	files, viewer := syncAttachments(c, state, o)
-	state.activeFiles = files
-	state.mountedFiles = o.Attachments.Files
+	state.orch.activeFiles = files
+	state.orch.mountedFiles = o.Attachments.Files
 
 	// Reconcile tracked references against any native editor or external text edits before building the editor.
 	syncCanonicalFromEditor(state, files, o)
 
 	// Keep active draft slot within the configured slot limit.
 	state.syncDraftBox(o.DraftBox)
-	if state.draftBox.pendingAnnounce {
-		state.draftBox.pendingAnnounce = false
+	if state.tray.draftBox.pendingAnnounce {
+		state.tray.draftBox.pendingAnnounce = false
 		if slots := resolveDraftBoxSlots(o.DraftBox); !o.DraftBox.Disabled && slots >= 2 {
 			c.Announce(i18n.Text(c, "composerDraftIndicatorLabel", map[string]any{
 				"current": state.DraftSlotIndex() + 1,
@@ -125,32 +126,16 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 	layout := ui.Local(root, "composer-layout", func() composerLayoutState { return composerLayoutState{} })
 	if layout.owner != state {
-		if layout.owner != nil && !o.Disabled && c.WindowActive() && root.FocusWithin() && layout.owner.editorHandle.Focused(c) {
-			state.pendingFocusEditor = true
+		if layout.owner != nil && !o.Disabled && c.WindowActive() && root.FocusWithin() && layout.owner.ed.editorHandle.Focused(c) {
+			state.ed.pendingFocusEditor = true
 		}
 		layout.owner = state
 		layout.extent = 0
 		layout.usageEnabled = false
 	}
-	width := root.Bounds().W
-	if width <= 0 {
-		if o.MaxWidth > 0 {
-			width = o.MaxWidth
-		} else {
-			width, _ = c.Size()
-		}
-	}
-	narrow := width > 0 && width <= composerNarrowThreshold
-	if !layout.narrowSet || layout.narrow != narrow {
-		prevSet := layout.narrowSet
-		layout.narrow = narrow
-		layout.narrowSet = true
-		if prevSet {
-			c.Invalidate()
-		}
-	}
+	narrow := resolveComposerNarrow(c, root, layout, o.MaxWidth)
 
-	focused := state.editorHandle.Focused(c)
+	focused := state.ed.editorHandle.Focused(c)
 	tok := theme.TokensOf(c)
 	planTintAmount := resolvePlanTintAmount(state.PlanMode, o.PlanTint)
 	palette := resolveComposerPalette(tok, state.PlanMode, o.PlanTint, o.TagTint)
@@ -214,58 +199,7 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 
 				renderAttachmentErrorRow(c, state, files, o, tok)
 
-				c.Key(state.key("editor-region"))
-				region := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start)
-				regionHovered := region.Hovered()
-				target := float32(0)
-				if expanded {
-					target = 1
-				}
-				extent := target
-				switch {
-				case reduced || o.DisableExpand:
-					region.Jump("composer-expansion", target)
-				default:
-					extent = region.AnimateTo("composer-expansion", target, ui.Animation{
-						Duration: theme.DurationFast, Ease: composerExpansionEase,
-					})
-				}
-				shrinking := extent < layout.extent
-				layout.extent = extent
-				if extent == 1 {
-					region.Height(expandedHeight)
-				}
-				if bounded {
-					region.MinHeight(button.Small.Height())
-				}
-				region.Children(func() {
-					c.Key("editor-wrap")
-					editorWrap := ui.Column(c).Grow(1).MinWidth(0).Padding(3, 0, 0, 0)
-					if extent > 0 || bounded {
-						editorWrap.AlignSelf(ui.Stretch)
-					}
-					editorWrap.Children(func() {
-						armedRefIdx, session = renderComposerEditor(c, editorWrap, state, o, files, tok, palette, status, extent > 0 || bounded, shrinking, submitText)
-					})
-
-					if extent > 0 && extent < 1 {
-						// A zero-width child contributes a preferred height to
-						// the row. The native compact editor keeps its natural
-						// height and the host's budget can still shrink the row.
-						height := expandedHeight
-						if h := root.LayoutBounds().H; bounded && h > 0 {
-							chrome := h - region.LayoutBounds().H
-							height = min(height, max(0, o.MaxHeight-chrome))
-						}
-						c.Key("expansion-height")
-						ui.Box(c).Width(0).Height(height * extent).PassThrough().AccessHidden(true)
-					}
-					expandRevealed := false
-					if !o.DisableExpand {
-						expandRevealed = renderExpandButton(c, state, o, tok, palette, regionHovered)
-					}
-					renderDraftSlotIndicator(c, state, o, tok, palette, expandRevealed, reduced)
-				})
+				armedRefIdx, session = renderComposerEditorRegion(c, root, state, layout, o, files, tok, palette, status, expanded, expandedHeight, bounded, reduced, submitText)
 
 				// Refresh draft emptiness after the editor processes same-frame text/paste edits
 				// so the primary Send/Stop control never lags a frame behind live input.
@@ -292,10 +226,10 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 					renderCardBody()
 				}
 
-				if state.pendingFocusID != "" {
-					state.pendingFocusID = ""
+				if state.ed.pendingFocusID != "" {
+					state.ed.pendingFocusID = ""
 					if !o.Disabled {
-						state.editorHandle.Focus(c)
+						state.ed.editorHandle.Focus(c)
 					}
 				}
 				renderCardDropVeil(c, state, o, tok, palette, reduced)
@@ -329,6 +263,99 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 	return root
 }
 
+func resolveComposerNarrow(c *ui.Context, root ui.Element, layout *composerLayoutState, maxWidth float32) bool {
+	width := root.Bounds().W
+	if width <= 0 {
+		if maxWidth > 0 {
+			width = maxWidth
+		} else {
+			width, _ = c.Size()
+		}
+	}
+	narrow := width > 0 && width <= composerNarrowThreshold
+	if !layout.narrowSet || layout.narrow != narrow {
+		prevSet := layout.narrowSet
+		layout.narrow = narrow
+		layout.narrowSet = true
+		if prevSet {
+			c.Invalidate()
+		}
+	}
+	return narrow
+}
+
+func renderComposerEditorRegion(
+	c *ui.Context,
+	root ui.Element,
+	state *State,
+	layout *composerLayoutState,
+	o Options,
+	files *dropzone.State,
+	tok theme.Tokens,
+	palette composerPalette,
+	status Status,
+	expanded bool,
+	expandedHeight float32,
+	bounded, reduced bool,
+	submitText func(string, *SendMode) bool,
+) (int, completionSession) {
+	var armedRefIdx int
+	var session completionSession
+	c.Key(state.key("editor-region"))
+	region := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start)
+	regionHovered := region.Hovered()
+	target := float32(0)
+	if expanded {
+		target = 1
+	}
+	extent := target
+	switch {
+	case reduced || o.DisableExpand:
+		region.Jump("composer-expansion", target)
+	default:
+		extent = region.AnimateTo("composer-expansion", target, ui.Animation{
+			Duration: theme.DurationFast, Ease: composerExpansionEase,
+		})
+	}
+	shrinking := extent < layout.extent
+	layout.extent = extent
+	if extent == 1 {
+		region.Height(expandedHeight)
+	}
+	if bounded {
+		region.MinHeight(button.Small.Height())
+	}
+	region.Children(func() {
+		c.Key("editor-wrap")
+		editorWrap := ui.Column(c).Grow(1).MinWidth(0).Padding(3, 0, 0, 0)
+		if extent > 0 || bounded {
+			editorWrap.AlignSelf(ui.Stretch)
+		}
+		editorWrap.Children(func() {
+			armedRefIdx, session = renderComposerEditor(c, editorWrap, state, o, files, tok, palette, status, extent > 0 || bounded, shrinking, submitText)
+		})
+
+		if extent > 0 && extent < 1 {
+			// A zero-width child contributes a preferred height to
+			// the row. The native compact editor keeps its natural
+			// height and the host's budget can still shrink the row.
+			height := expandedHeight
+			if h := root.LayoutBounds().H; bounded && h > 0 {
+				chrome := h - region.LayoutBounds().H
+				height = min(height, max(0, o.MaxHeight-chrome))
+			}
+			c.Key("expansion-height")
+			ui.Box(c).Width(0).Height(height * extent).PassThrough().AccessHidden(true)
+		}
+		expandRevealed := false
+		if !o.DisableExpand {
+			expandRevealed = renderExpandButton(c, state, o, tok, palette, regionHovered)
+		}
+		renderDraftSlotIndicator(c, state, o, tok, palette, expandRevealed, reduced)
+	})
+	return armedRefIdx, session
+}
+
 func renderExpandButton(
 	c *ui.Context,
 	state *State,
@@ -346,13 +373,15 @@ func renderExpandButton(
 
 	c.Key("expand-toggle")
 	// The corner trigger follows the hover and focus state of the entire shell.
-	b := ui.ButtonBase(c).
-		Absolute().Top(0).End(0).ZIndex(2).
+	b := button.IconButton(c, tip, icon, button.Style{
+		Variant:      button.Quiet,
+		Size:         button.Mini,
+		Disabled:     o.Disabled,
+		ReduceMotion: o.ReduceMotion,
+	}).Absolute().Top(0).End(0).ZIndex(2).
 		Size(composerExpandBadgeSize, composerExpandBadgeSize).
 		Radius(tok.Radius.Control).
-		AlignItems(ui.Center).Justify(ui.Center).
-		Label(tip).Tooltip(tip).
-		Disabled(o.Disabled).KeepFocus()
+		KeepFocus()
 	tok.ConfigureFocusRing(b, false)
 
 	enabled := !b.IsDisabled()
@@ -374,7 +403,7 @@ func renderExpandButton(
 	b.Opacity(targetOpacity)
 
 	bg, border, ink := expandBadgeColors(tok, palette, hovered, pressed, focused)
-	b.Background(bg)
+	b.Background(bg).TextColor(ink)
 	if border.A != 0 {
 		b.Border(theme.BorderWidthBase, border)
 	} else {
@@ -387,15 +416,12 @@ func renderExpandButton(
 		}
 	}
 
-	b.Children(func() {
-		ui.Icon(c, icon).Size(composerExpandBadgeIconSize, composerExpandBadgeIconSize).
-			TextColor(ink).Shrink(0).AccessHidden(true)
-	})
 	if !o.Disabled {
+		onExpandedChange := o.OnExpandedChange
 		b.OnClick(func() {
 			state.Expanded = !state.Expanded
-			if o.OnExpandedChange != nil {
-				o.OnExpandedChange(state.Expanded)
+			if onExpandedChange != nil {
+				onExpandedChange(state.Expanded)
 			}
 		})
 	}
@@ -449,8 +475,8 @@ func handleTextKey(
 		}
 		if !o.Disabled && !o.ReadOnly && liveCanonicalKeyText(k, state) == state.Text {
 			effStart, effEnd := effectiveEditorSelection(state, selStart, selEnd)
-			if armed := selectedTrackedRefIndex(state.refs, effStart, effEnd); armed >= 0 {
-				state.setPendingCaret(refEscapeCaret(state.Text, state.refs[armed]))
+			if armed := selectedTrackedRefIndex(state.ed.refs, effStart, effEnd); armed >= 0 {
+				state.setPendingCaret(refEscapeCaret(state.Text, state.ed.refs[armed]))
 				return true
 			}
 		}
@@ -468,15 +494,15 @@ func handleTextKey(
 			}
 			switch o.EscapeStop {
 			case EscapeStopSingle:
-				state.lastEscapeStopAt = time.Time{}
+				state.tray.lastEscapeStopAt = time.Time{}
 				o.OnStop()
 				return true
 			case EscapeStopDouble:
 				if state.EscapeStopArmed(now) {
-					state.lastEscapeStopAt = time.Time{}
+					state.tray.lastEscapeStopAt = time.Time{}
 					o.OnStop()
 				} else {
-					state.lastEscapeStopAt = now
+					state.tray.lastEscapeStopAt = now
 				}
 				return true
 			}
@@ -543,7 +569,7 @@ func submitComposerText(state *State, o Options, status Status, files *dropzone.
 	if state.draftEmpty(text, o.HasAttachments, files) && !(o.AllowEmptySubmit && status != StatusStreaming) {
 		return false
 	}
-	revision := state.draftRevision
+	revision := state.ed.draftRevision
 	var fileSummaries []dropzone.ItemSummary
 	var readData func(string) ([]byte, bool)
 	if o.Attachments.Enabled && files != nil {
@@ -563,7 +589,7 @@ func submitComposerText(state *State, o Options, status Status, files *dropzone.
 		Text:             text,
 		Mode:             sendMode,
 		PlanMode:         state.PlanMode,
-		References:       toPublicReferences(state.refs),
+		References:       toPublicReferences(state.ed.refs),
 		Attachments:      fileSummaries,
 		PastedSnippets:   state.PastedSnippets(),
 		DraftAttachments: state.IncludedDraftAttachments(),
@@ -575,7 +601,7 @@ func submitComposerText(state *State, o Options, status Status, files *dropzone.
 			o.OnExpandedChange(false)
 		}
 	}
-	return state.Text != text || state.draftRevision != revision
+	return state.Text != text || state.ed.draftRevision != revision
 }
 
 func styleComposerCard(

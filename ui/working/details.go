@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -141,7 +142,7 @@ func groupMetricDetails(c *ui.Context, tok theme.Tokens, metrics []Metric) []met
 }
 
 func renderStructuredMetricRow(c *ui.Context, m Metric, tok theme.Tokens, indent bool) {
-	c.Key("row-" + keyPart(m.ID))
+	c.Key("row-" + keyutil.KeyPart(m.ID))
 	palette, hasTone := metricTonePalette(tok, m.effectiveTone())
 	labelColor := tok.Text.Secondary
 	valueColor := tok.Text.Primary
@@ -236,7 +237,7 @@ func renderStructuredMetricDetails(c *ui.Context, open, basisOpen *bool, o Metri
 		ui.Column(c).FillWidth().MinWidth(0).Padding(10, 0).BorderWidth(1, 0, 1, 0).BorderColor(sep).Gap(theme.SpaceInline).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Start).Children(func() {
 				for _, m := range heroes {
-					c.Key("hero-" + keyPart(m.ID))
+					c.Key("hero-" + keyutil.KeyPart(m.ID))
 					palette, hasTone := metricTonePalette(tok, m.effectiveTone())
 					valColor := tok.Text.Primary
 					switch {
@@ -270,7 +271,7 @@ func renderStructuredMetricDetails(c *ui.Context, open, basisOpen *bool, o Metri
 			for _, m := range heroes {
 				if palette, hasTone := metricTonePalette(tok, m.effectiveTone()); hasTone {
 					if note := m.diagnosticNote(); note != "" {
-						c.Key("hero-note-" + keyPart(m.ID))
+						c.Key("hero-note-" + keyutil.KeyPart(m.ID))
 						renderMetricAlertCallout(c, note, palette)
 					}
 				}
@@ -416,7 +417,7 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 		groups := groupMetricDetails(c, tok, details)
 		showGroupChrome := len(groups) > 1 || (len(groups) == 1 && groups[0].title != "")
 		for i, g := range groups {
-			c.Key("group-" + strconv.Itoa(i) + "-" + keyPart(g.title))
+			c.Key("group-" + strconv.Itoa(i) + "-" + keyutil.KeyPart(g.title))
 			sec := ui.Column(c).FillWidth().Gap(2)
 			if showGroupChrome && i > 0 {
 				sec.Padding(6, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(sep)

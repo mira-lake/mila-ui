@@ -394,3 +394,49 @@ func TestDirectoryOrderKeepsEqualFoldedLabelsAndQueryOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestDirectoryFoldMatchesASCIIAndUnicodeEquivalently(t *testing.T) {
+	items := []composer.CompletionItem{
+		pathCompletionItem("u1", "Äpfel.txt", "Übung/Äpfel.txt", "file"),
+		pathCompletionItem("u2", "äpfel.go", "übung/äpfel.go", "file"),
+		pathCompletionItem("a1", "Alpha-0002.go", "Übung/Alpha-0002.go", "file"),
+		pathCompletionItem("a2", "alpha-0001.go", "übung/alpha-0001.go", "file"),
+		pathCompletionItem("w1", "WinLeaf.go", `C:\Work\Sub\WinLeaf.go`, "file"),
+		pathCompletionItem("w2", "winleaf-a.go", `c:\work\sub\winleaf-a.go`, "file"),
+	}
+	t.Run("unicode_dir_prefix_and_mixed_sort", func(t *testing.T) {
+		f := newCompletionInputTest(t)
+		f.opts.Completion.Items = items
+		f.Frame()
+		click(t, f.Tester, "Message composer")
+		f.Type("@ÜBUNG/")
+		// Expected order: alpha-0001.go, Alpha-0002.go, äpfel.go, Äpfel.txt
+		want := []string{"alpha-0001.go", "Alpha-0002.go", "äpfel.go", "Äpfel.txt"}
+		for i, label := range want {
+			if i > 0 {
+				f.Key(0, ui.KeyDown)
+			}
+			row, ok := f.AccessByRole(ui.RoleButton, label)
+			if !ok || !row.Checked {
+				t.Fatalf("row %d: want selected %q, got %+v", i, label, row)
+			}
+		}
+	})
+	t.Run("windows_dir_prefix_fold", func(t *testing.T) {
+		f := newCompletionInputTest(t)
+		f.opts.Completion.Items = items
+		f.Frame()
+		click(t, f.Tester, "Message composer")
+		f.Type(`@C:\WORK\SUB\`)
+		want := []string{"winleaf-a.go", "WinLeaf.go"}
+		for i, label := range want {
+			if i > 0 {
+				f.Key(0, ui.KeyDown)
+			}
+			row, ok := f.AccessByRole(ui.RoleButton, label)
+			if !ok || !row.Checked {
+				t.Fatalf("row %d: want selected %q, got %+v", i, label, row)
+			}
+		}
+	})
+}

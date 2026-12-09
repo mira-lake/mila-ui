@@ -134,7 +134,6 @@ type widthCache struct {
 // No clock, goroutine or animation is created. Keep a stable Context key for
 // each instance and retain no returned element beyond the current build.
 func Timer(c *ui.Context, o Options) ui.Element {
-	t := c.Theme()
 	tok := theme.TokensOf(c)
 	height, font, iconSize := metrics(o.Size, tok.Typography)
 	stateKey, glyph, tone := presentation(tok, o.Status)
@@ -182,11 +181,11 @@ func Timer(c *ui.Context, o Options) ui.Element {
 		}
 		return r
 	}, text)
-	key := widthKey{pattern, t.Font, font}
+	key := widthKey{pattern, tok.Typography.UIFont, font}
 	cache := ui.Local(row, "reading-width", func() widthCache { return widthCache{} })
 	if cache.key != key {
 		cache.key = key
-		cache.width, _ = c.MeasureText(0, ui.Span{Text: pattern, Font: t.Font, Size: font, Weight: 600, Features: "tnum"})
+		cache.width, _ = c.MeasureText(0, ui.Span{Text: pattern, Font: tok.Typography.UIFont, Size: font, Weight: 600, Features: "tnum"})
 	}
 	row.Children(func() {
 		if !o.HideIcon {
@@ -195,7 +194,7 @@ func Timer(c *ui.Context, o Options) ui.Element {
 		if o.Caption != "" {
 			ui.Text(c, o.Caption).FontSize(tok.Typography.Caption).TextColor(ink).SingleLine().AccessHidden(true)
 		}
-		ui.Text(c, text).Font(t.Font).FontSize(font).FontWeight(600).FontFeatures("tnum").LineHeight(1).
+		ui.Text(c, text).Font(tok.Typography.UIFont).FontSize(font).FontWeight(600).FontFeatures("tnum").LineHeight(1).
 			MinWidth(cache.width).TextColor(foreground).SingleLine().Shrink(0).AccessHidden(true)
 	})
 	return row

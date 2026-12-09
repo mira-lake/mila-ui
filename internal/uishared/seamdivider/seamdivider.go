@@ -54,6 +54,7 @@ type Options struct {
 	Label             string
 	Visible           bool
 	HideVisual        bool
+	Physical          bool    // Pin SeamX, Sign, and Left/Right keys to physical left-to-right coordinates even in RTL.
 	SeamX             float32 // 1-DIP seam X in parent coordinates
 	TopInset          float32 // Y offset where the divider begins (0 for full height)
 	Sign              float32 // +1 for left pane, -1 for right pane
@@ -162,8 +163,14 @@ func DividerKey(railKey string, generation uint64) string {
 // It reports whether drag-collapse is currently armed.
 func Render(c *ui.Context, o Options) bool {
 	c.Key(o.Key)
-	rail := ui.Box(c).Absolute().Top(o.TopInset).Bottom(0).Left(o.SeamX - (seamHitWidth-1)/2).Width(seamHitWidth).
+	rail := ui.Box(c).Absolute().Top(o.TopInset).Bottom(0).Width(seamHitWidth).
 		ZIndex(3).Hidden(!o.Visible)
+	seamOffset := o.SeamX - (seamHitWidth-1)/2
+	if o.Physical {
+		rail.Left(seamOffset)
+	} else {
+		rail.Start(seamOffset)
+	}
 	if o.FocusHandle != nil {
 		rail.Bind(o.FocusHandle)
 	}
@@ -255,15 +262,20 @@ func Render(c *ui.Context, o Options) bool {
 		handle := ui.Box(c).Fill().Focusable().Role(ui.RoleSplitter).Label(label).
 			Cursor(ui.CursorResizeEW).FocusRing(false)
 
+		sign := o.Sign
+		if !o.Physical && c.Direction() == ui.RightToLeft {
+			sign = -sign
+		}
+
 		// Keyboard adjustment (arrow/Home/End keys move within [DragMin, DragMax] without collapsing).
 		if handle.Shortcut(0, ui.KeyLeft) {
-			next := clampFloat32(o.Shown-o.Sign*keyStep, o.DragMin, o.DragMax)
+			next := clampFloat32(o.Shown-sign*keyStep, o.DragMin, o.DragMax)
 			if commitResizeWidth(o.Width, o.Shown, next, o.DragMin, o.DragMax) && o.OnCommit != nil {
 				o.OnCommit(*o.Width)
 			}
 		}
 		if handle.Shortcut(0, ui.KeyRight) {
-			next := clampFloat32(o.Shown+o.Sign*keyStep, o.DragMin, o.DragMax)
+			next := clampFloat32(o.Shown+sign*keyStep, o.DragMin, o.DragMax)
 			if commitResizeWidth(o.Width, o.Shown, next, o.DragMin, o.DragMax) && o.OnCommit != nil {
 				o.OnCommit(*o.Width)
 			}
@@ -314,7 +326,7 @@ func Render(c *ui.Context, o Options) bool {
 						st.raw = o.Shown
 					}
 					if dx != 0 {
-						st.raw += o.Sign * dx
+						st.raw += sign * dx
 						next := clampFloat32(st.raw, o.DragMin, o.DragMax)
 						if commitResizeWidth(o.Width, o.Shown, next, o.DragMin, o.DragMax) {
 							st.dragChanged = true

@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -72,7 +73,8 @@ func countLabel(c *ui.Context, label, key string, count int) string {
 // Center builds a bell with unread badge and an anchored, internally scrolling
 // panel. Key each instance before calling. Open/UnreadOnly are presentation only;
 // opening, expanding and navigating never mark messages read. Native popover
-// dismissal handles outside presses and consumes Escape at this overlay.
+// dismissal handles outside presses and consumes Escape at this overlay. Passing
+// a nil state returns an empty element.
 func Center(c *ui.Context, s *State, o Options) ui.Element {
 	if s == nil {
 		return ui.Element{}
@@ -133,21 +135,18 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	// about to render, even if the host refreshed several times since that frame.
 	checkRowFocus := s.viewport.FocusWithin(c)
 	keepsRowFocus := false
-	w, h := c.Size()
+	_, h := c.Size()
 	bounds := anchor.Bounds()
 	room := max(bounds.Y, h-bounds.Y-bounds.H) - 24
 	chrome := max(float32(150), s.header.Bounds(c).H+s.footer.Bounds(c).H+4)
 
-	panel := ui.PopoverBase(c.Key("nc-popover-"+strconv.FormatUint(anchor.ID(), 10)), anchor, &s.Open, func(panel ui.Element) {
-		panel.Column().Width(min(428, max(1, w-24))).MaxHeight(min(596, max(80, room))).
-			MinWidth(0).Padding(0).Gap(0).
-			AttachEdgeMargin(12).Margin(6, 0, 0, 0).Label(l.Title).
-			AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
-		tok.ApplyFloating(panel)
-		if tok.Mode != theme.AppearanceBlack && (tok.HighContrast || c.Preferences().HighContrast) {
-			panel.BorderColor(tok.Border.Strong)
-		}
-
+	panel := surface.PopoverWith(c.Key("nc-popover-"+strconv.FormatUint(anchor.ID(), 10)), anchor, &s.Open, surface.PopoverOptions{
+		Placement: surface.PlacementBelowEnd,
+		Width:     428,
+		MaxHeight: 596,
+		NoPadding: true,
+		NoScroll:  true,
+	}, func() {
 		ui.Column(c).Bind(&s.header).FillWidth().Shrink(0).Padding(14, 16, 12, 16).Gap(10).
 			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
@@ -256,8 +255,14 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 			}
 		})
 	})
+	if panel.Valid() {
+		panel.Gap(0).Label(l.Title)
+		if tok.Mode != theme.AppearanceBlack && (tok.HighContrast || c.Preferences().HighContrast) {
+			panel.BorderColor(tok.Border.Strong)
+		}
+	}
 	s.wasOpen = s.Open
-	if panel.Dismissed() {
+	if panel.Valid() && panel.Dismissed() {
 		if !panel.PressedOutside() {
 			s.trigger.Focus(c)
 		}
@@ -274,47 +279,42 @@ func renderViewFilter(c *ui.Context, s *State, tok *theme.Tokens, unread bool, n
 	}
 	c.Key(key)
 	selected := s.UnreadOnly == unread
-	b := button.StyleFace(c, ui.ButtonBase(c), button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Small,
-		ReduceMotion: reduced,
-	}).Height(26).MinWidth(52).Padding(0, 10).Gap(5).Radius(tok.Radius.Control).
-		AlignItems(ui.Center).Justify(ui.Center).Label(name).AccessSelected(selected)
-
 	weight := 500
 	fg := tok.Text.Muted
 	if selected {
 		weight = 600
 		fg = tok.Selection.Text
-		bg := tok.Selection.Surface
-		switch {
-		case b.Pressed():
-			bg = tok.Selection.SurfacePressed
-		case b.Hovered():
-			bg = tok.Selection.SurfaceHover
-		}
-		b.Background(bg).BorderColor(tok.Selection.Border)
-	} else if !b.Hovered() && !b.Pressed() {
-		b.Border(1, ui.Transparent)
-	} else {
-		fg = tok.Text.Secondary
 	}
-	tok.ConfigureFocusRing(b, false)
+	b := button.Button(c, name, button.Options{
+		Style: button.Style{
+			Variant:      button.Quiet,
+			Size:         button.Small,
+			Selected:     selected,
+			ReduceMotion: reduced,
+		},
+		Content: func() {
+			ui.Text(c, name).FontSize(tok.Typography.Caption).FontWeight(weight).TextColor(fg).SingleLine()
+			if unread && s.UnreadCount() > 0 {
+				tone := badge.BadgeNeutral
+				if selected {
+					tone = badge.BadgeAccent
+				}
+				badge.Badge(c, badge.Options{
+					Count:      s.UnreadCount(),
+					Subtle:     true,
+					Tone:       tone,
+					Size:       badge.BadgeSmall,
+					Decorative: true,
+				})
+			}
+		},
+	}).Height(26).MinWidth(52).Padding(0, 10).Gap(5).Radius(tok.Radius.Control).AccessSelected(selected)
+	if selected {
+		b.BorderColor(tok.Selection.Border)
+	}
 	if !unread {
 		b.Bind(&s.filter)
 	}
-	b.Children(func() {
-		ui.Text(c, name).FontSize(tok.Typography.Caption).FontWeight(weight).TextColor(fg).SingleLine()
-		if unread && s.UnreadCount() > 0 {
-			tone := tok.Status.Neutral
-			if selected {
-				tone = tok.Status.Info
-			}
-			ui.Text(c, badge.FormatBadgeCount(s.UnreadCount(), 0)).
-				FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").LineHeight(1).
-				Padding(2, 5).Radius(theme.RadiusPill).Background(tone.Surface).TextColor(tone.Text).AccessHidden(true)
-		}
-	})
 	b.OnClick(func() {
 		s.UnreadOnly = unread
 		s.scroll.Y = 0

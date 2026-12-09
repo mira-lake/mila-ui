@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -108,14 +109,14 @@ func buildToolbar(
 					execOpts.CompactTrigger = true
 				}
 				c.Key(state.key("execution"))
-				ExecutionPicker(c, &state.execState, execOpts)
+				ExecutionPicker(c, &state.tray.execState, execOpts)
 			} else {
-				state.execState.Close()
+				state.tray.execState.Close()
 			}
 			renderContextCapacity(c, state, o, reduced)
 			if !o.Disabled && status == StatusStreaming && draftEmpty && o.EscapeStop == EscapeStopDouble {
 				if now := c.Now(); state.EscapeStopArmed(now) {
-					remaining := escapeStopDoubleWindow - now.Sub(state.lastEscapeStopAt)
+					remaining := escapeStopDoubleWindow - now.Sub(state.tray.lastEscapeStopAt)
 					if remaining < time.Millisecond {
 						remaining = time.Millisecond
 					}
@@ -208,7 +209,7 @@ func showSendModeSelector(vis SendModeVisibility, status Status) bool {
 
 func renderSendModeMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, mode SendMode, narrow, reduced bool) {
 	if o.Disabled || o.ReadOnly {
-		state.sendMenuOpen = false
+		state.tray.sendMenuOpen = false
 	}
 	queueSel := mode == SendModeQueue
 	steerSel := mode == SendModeSteer
@@ -242,7 +243,7 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, tok theme.Tokens
 
 	activeLabel := sendModeLabel(c, mode)
 	c.Key(state.key("send-mode"))
-	trigger := menu.DropdownMenu(c, &state.sendMenuOpen, groups, menu.Options{
+	trigger := menu.DropdownMenu(c, &state.tray.sendMenuOpen, groups, menu.Options{
 		Label:     activeLabel,
 		Placement: menu.MenuAboveEnd,
 		Width:     256,
@@ -269,9 +270,9 @@ func renderSendModeMenu(c *ui.Context, state *State, o Options, tok theme.Tokens
 			}
 		},
 	})
-	oledControl(tok, trigger, false, state.sendMenuOpen)
+	oledControl(tok, trigger, false, state.tray.sendMenuOpen)
 	trigger.FontSize(tok.Typography.Caption)
-	if !trigger.IsDisabled() && !trigger.Hovered() && !trigger.Pressed() && !state.sendMenuOpen {
+	if !trigger.IsDisabled() && !trigger.Hovered() && !trigger.Pressed() && !state.tray.sendMenuOpen {
 		trigger.TextColor(tok.Text.Muted)
 	}
 	if !narrow {
@@ -357,7 +358,18 @@ func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, dr
 	// The wrapper always exists so the button keeps one identity while the
 	// queued-send cue comes and goes with the draft.
 	var btn ui.Element
-	ui.Box(c).Shrink(0).Children(func() {
+	badge.BadgeBox(c, badge.Options{
+		Icon:         sendModeIcon(mode),
+		Tone:         badge.BadgeNeutral,
+		Subtle:       true,
+		Size:         badge.BadgeSmall,
+		Anchor:       badge.BadgeBottomEnd,
+		Overlap:      badge.BadgeCircular,
+		NoCutout:     true,
+		Decorative:   true,
+		Invisible:    !(status == StatusStreaming && onSend != nil),
+		ReduceMotion: reduced,
+	}, func() {
 		c.Key("send")
 		btn = button.SendButton(c, button.SendButtonOptions{
 			Status:       sendStatus,
@@ -370,9 +382,6 @@ func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, dr
 			OnSend:       onSend,
 			OnStop:       onStop,
 		})
-		if status == StatusStreaming && onSend != nil {
-			renderQueuedSendCue(c, mode)
-		}
 	})
 	if sendStatus == button.SendIdle && !preparing {
 		baseLabel := labels.Send
@@ -384,20 +393,6 @@ func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, dr
 			"shortcut": submitShortcutHint(o.SubmitShortcut),
 		}))
 	}
-}
-
-// renderQueuedSendCue marks the send arrow with the active send mode's glyph
-// while a run streams, so a non-empty draft reads as queued, steering or
-// interrupting rather than as a fresh send.
-func renderQueuedSendCue(c *ui.Context, mode SendMode) {
-	tok := theme.TokensOf(c)
-	const size = 14
-	ui.Box(c).Absolute().End(-3).Bottom(-3).Size(size, size).Radius(theme.RadiusPill).
-		Background(tok.Surface.Raised).Border(theme.BorderWidthBase, tok.Border.Subtle).
-		AlignItems(ui.Center).Justify(ui.Center).AccessHidden(true).IgnoreInput(true).
-		Children(func() {
-			ui.Icon(c, sendModeIcon(mode)).Size(9, 9).TextColor(tok.Text.Secondary)
-		})
 }
 
 func sendModeLabel(c *ui.Context, mode SendMode) string {

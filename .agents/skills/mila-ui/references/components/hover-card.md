@@ -17,7 +17,7 @@ Anchored hover- and focus-triggered rich preview overlay (`HoverCard`) with stru
 
 - Import `github.com/mira-lake/mila-ui/ui/hovercard`.
 - Primary calls: `hovercard.HoverCard(c, anchor, o, content)` and `hovercard.Summary(c, o)`.
-- State, options & timing constants: `hovercard.Scope`, `hovercard.Options`, `hovercard.SummaryOptions`, `hovercard.Metric`, `hovercard.Placement` (`hovercard.BottomStart`, `hovercard.Bottom`, `hovercard.BottomEnd`, `hovercard.TopStart`, `hovercard.Top`, `hovercard.TopEnd`, `hovercard.EndStart`, `hovercard.End`, `hovercard.StartStart`, `hovercard.Start`), `hovercard.DefaultOpenDelay`, `hovercard.SlowOpenDelay`, `hovercard.SlowWarmDelay`, `hovercard.DefaultCloseDelay`, `hovercard.DefaultWarmWindow`, and `hovercard.DefaultWarmDelay`.
+- State, options & timing constants: `hovercard.Scope`, `hovercard.Options`, `hovercard.SummaryOptions`, `hovercard.Metric`, `hovercard.Placement` (zero value `hovercard.PlacementAuto`, resolving to `hovercard.BottomStart` in `hovercard` and `hovercard.EndStart` in `sidebar`; plus `hovercard.BottomStart`, `hovercard.Bottom`, `hovercard.BottomEnd`, `hovercard.TopStart`, `hovercard.Top`, `hovercard.TopEnd`, `hovercard.EndStart`, `hovercard.End`, `hovercard.StartStart`, `hovercard.Start`), `hovercard.DefaultOpenDelay`, `hovercard.SlowOpenDelay`, `hovercard.SlowWarmDelay`, `hovercard.DefaultCloseDelay`, `hovercard.DefaultWarmWindow`, and `hovercard.DefaultWarmDelay`.
 - Forms: `HoverCard-01..03` (inline reference preview, scoped list preview with warm handoff, placement and scrollable preview).
 
 ## State, Identity & Host Ownership

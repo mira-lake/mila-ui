@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -77,7 +78,8 @@ type PanelOptions struct {
 // mount at most one default Trigger (o.Anchor == nil) per State, or pass a
 // distinct caller-retained o.Anchor for each trigger sharing state. Clicking it
 // invokes o.OnOpen when supplied, or opens state anchored to this button.
-// Key before calling when rendering multiple triggers.
+// Key before calling when rendering multiple triggers. Passing a nil state
+// returns an empty element.
 func Trigger(c *ui.Context, state *State, label string, o TriggerOptions) ui.Element {
 	if state == nil {
 		return ui.Element{}
@@ -132,13 +134,16 @@ func Trigger(c *ui.Context, state *State, label string, o TriggerOptions) ui.Ele
 // An edit stays open when shrinking the window puts its anchor outside the viewport.
 // The moment close begins, Panel releases the modal scope and restores focus
 // immediately while the visual copy glides out inertly via paint-only
-// AnimatePose without rebuilding the surrounding window tree.
+// AnimatePose without rebuilding the surrounding window tree. Passing a nil
+// state returns an empty element after retiring any prior mounted state.
 func Panel(c *ui.Context, state *State, o PanelOptions, body, footer func()) ui.Element {
 	return buildPanel(c, state, o, body, footer, nil)
 }
 
 func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func(), text *draftActions) ui.Element {
 	owner := ui.Box(c).Absolute().Left(0).Top(0).Size(1, 1).IgnoreInput(true).AccessHidden(true)
+	ownerHandle := handlepool.Local(c, owner, "floating-panel-owner")
+	owner.Bind(ownerHandle)
 	services := c.Services()
 	// Focus cancellation selects a window even when a host handle is shared.
 	window := weak.Make(c)
@@ -228,9 +233,12 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 
 	measuredAnchor := state.activeAnchor.Bounds(c)
 	probe := overlay.Owner(c, panelLayoutKey(owner.ID())).AccessHidden(true)
-	watchPanelLayout(c, probe, owner, state, measuredHeight, measuredAnchor)
+	watchPanelLayout(c, probe, ownerHandle, state, measuredHeight, measuredAnchor)
 	guard := func() bool {
-		_, available := readLayout(c, owner, state.lastOwner)
+		if ownerHandle == nil {
+			return false
+		}
+		_, available := readLayout(c, c.Resolve(*ownerHandle), state.lastOwner)
 		return available
 	}
 	anchorRect := measuredAnchor

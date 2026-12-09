@@ -28,7 +28,7 @@ Collapsible disclosure cards and flat accordion sections (`ExpandableCard`) that
 ## Key Contracts & Pitfalls
 
 - Pressing `Escape` from inside an expanded card collapses it and returns focus to the card header.
-- Set `ExpandableCardOptions.ExpandedWidth` only when an expanded framed card should morph wider than `Width`; omit `ExpandedWidth` to keep column width stable (`Flat: true` ignores `ExpandedWidth`).
+- Set `ExpandableCardOptions.ExpandedWidth` only when an expanded framed card should morph wider than `Width`; omit `ExpandedWidth` to keep column width stable (`Flat: true` ignores `ExpandedWidth`). Set `ExpandableCardOptions.ReduceMotion` to snap disclosure height and width changes immediately alongside system reduced motion.
 - `ExpandableCardOptions.RevealActions: true` hides header `Actions` until header hover or focus-within while preserving layout width—leave it `false` while an action popup or active control is open.
 - `card.OverviewStrip` applies to framed cards (`Flat: false`), giving `Overview` its own inset surface and top divider independent of header disclosure.
 

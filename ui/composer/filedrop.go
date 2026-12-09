@@ -15,18 +15,18 @@ import (
 func handleFileTreeDrop(c *ui.Context, card ui.Element, state *State, files *dropzone.State, o Options, editorFocused bool) {
 	if state == nil || o.Disabled || o.ReadOnly {
 		if state != nil {
-			state.fileRefDragActive = false
+			state.att.fileRefDragActive = false
 		}
 		return
 	}
 	payload, over := ui.DragOver[filedrag.Payload](card)
-	state.fileRefDragActive = over && payload.IsValid()
+	state.att.fileRefDragActive = over && payload.IsValid()
 	if dropped, ok := ui.Drop[filedrag.Payload](card); ok && dropped.IsValid() {
-		state.fileRefDragActive = false
+		state.att.fileRefDragActive = false
 		inserted, changed := state.insertDraggedFileReferences(dropped.Items, files, o, editorFocused, o.Completion.OnSelect != nil)
 		if changed {
 			state.clearDraftPreviewImmediate()
-			state.pendingFocusEditor = true
+			state.ed.pendingFocusEditor = true
 			if o.Completion.OnSelect != nil {
 				for _, ref := range inserted {
 					o.Completion.OnSelect(ref)
@@ -134,7 +134,7 @@ func (s *State) insertDraggedFileReferences(
 	s.reconcileRefsWithCaret(-1)
 	oldText := s.Text
 	total := utf8.RuneCountInString(oldText)
-	start, end := s.lastSelStart, s.lastSelEnd
+	start, end := s.ed.lastSelStart, s.ed.lastSelEnd
 	if !editorFocused && start == 0 && end == 0 && total > 0 {
 		start, end = total, total
 	}
@@ -189,9 +189,9 @@ func (s *State) insertDraggedFileReferences(
 	}
 
 	var beforeRefs []composercore.TrackedRef
-	for _, ref := range s.refs {
+	for _, ref := range s.ed.refs {
 		if ref.Trigger == composercore.TriggerAttachment {
-			beforeRefs = composercore.CloneTrackedRefs(s.refs)
+			beforeRefs = composercore.CloneTrackedRefs(s.ed.refs)
 			break
 		}
 	}
@@ -199,16 +199,16 @@ func (s *State) insertDraggedFileReferences(
 	insertedStr := insert.String()
 	newText := oldText[:bStart] + insertedStr + oldText[bEnd:]
 	delta := len(newText) - len(oldText)
-	nextRefs := shiftRefsForCompletion(s.refs, bStart, bEnd, delta)
+	nextRefs := shiftRefsForCompletion(s.ed.refs, bStart, bEnd, delta)
 	nextRefs = append(nextRefs, newTracked...)
 
 	s.Text = newText
-	s.lastText = newText
-	s.refs = composercore.ValidateRefs(newText, nextRefs)
+	s.ed.lastText = newText
+	s.ed.refs = composercore.ValidateRefs(newText, nextRefs)
 	insertedIndices := make([]int, 0, len(newTracked))
 	if needResult {
 		for _, want := range newTracked {
-			for idx, got := range s.refs {
+			for idx, got := range s.ed.refs {
 				if got.ByteStart == want.ByteStart && got.ByteEnd == want.ByteEnd && got.ID == want.ID {
 					insertedIndices = append(insertedIndices, idx)
 					break
@@ -217,19 +217,19 @@ func (s *State) insertDraggedFileReferences(
 		}
 	}
 	newCaret := start + utf8.RuneCountInString(insertedStr)
-	if !o.Completion.DisableShortRefs && len(s.refs) > 0 {
+	if !o.Completion.DisableShortRefs && len(s.ed.refs) > 0 {
 		if rewritten, rewrittenRefs, cStart, _, changed := composercore.RewriteRefTokens(
-			s.Text, s.refs, true, newCaret, newCaret,
+			s.Text, s.ed.refs, true, newCaret, newCaret,
 		); changed {
 			s.Text = rewritten
-			s.lastText = rewritten
-			s.refs = rewrittenRefs
+			s.ed.lastText = rewritten
+			s.ed.refs = rewrittenRefs
 			newCaret = cStart
 		}
 	}
 	s.invalidateDisplaySync()
 	if len(beforeRefs) > 0 {
-		dropped := collectDroppedAttachmentRefs(beforeRefs, s.refs)
+		dropped := collectDroppedAttachmentRefs(beforeRefs, s.ed.refs)
 		if len(dropped) > 0 && !removeBackingAttachmentsForDroppedAnchors(s, files, o.Attachments.OnAttachmentsChange, dropped) {
 			return nil, false
 		}
@@ -243,8 +243,8 @@ func (s *State) insertDraggedFileReferences(
 
 	inserted := make([]Reference, 0, len(insertedIndices))
 	for _, idx := range insertedIndices {
-		if idx >= 0 && idx < len(s.refs) {
-			inserted = append(inserted, toPublicReference(s.refs[idx]))
+		if idx >= 0 && idx < len(s.ed.refs) {
+			inserted = append(inserted, toPublicReference(s.ed.refs[idx]))
 		}
 	}
 	return inserted, true

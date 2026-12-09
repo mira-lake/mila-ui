@@ -5,6 +5,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -200,7 +201,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	pool = handlepool.For(c)
 	canReorder := available && o.OnReorder != nil && len(items) > 1 && idsValid && config.prepareMovable(items)
 	if available && idsValid {
-		state.reconcileMove(c, items, o, config, canReorder, reduced)
+		state.reconcileMove(c, root, items, o, config, canReorder, reduced)
 	} else {
 		state.drag.commit = nil
 		state.keyboardFocusID = ""
@@ -233,8 +234,8 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		return root
 	}
 
-	fixedH := finitePositive(o.Height)
-	maxH := finitePositive(o.MaxHeight)
+	fixedH := uimath.FinitePositive(o.Height)
+	maxH := uimath.FinitePositive(o.MaxHeight)
 	boundedScroll := fixedH || maxH
 	var scrollTarget *ui.ScrollState
 	if boundedScroll {
@@ -253,7 +254,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		availW = max(float32(0), winW-32)
 		if !guard.measured {
 			guard.measured = true
-			c.AnimationFrame()
+			motion.RequestLayoutFrame(c)
 		}
 	} else {
 		guard.measured = true
@@ -400,7 +401,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			detectHostPermutationFLIP(state, list, rows, items, idsValid, reduced, o, config)
 
 			stepReorderDrag(c, state, root, list, rows, grips, surfaces, items, canReorder, scrollTarget, reduced, o, selection, config)
-			state.observeGesture(c, root, items, o, config)
+			state.observeGesture(c, root, items, config)
 
 			if available && idsValid && state.drag.pressID == "" && state.drag.commit == nil {
 				state.recordIdleOrder(list, rows)
@@ -432,6 +433,9 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			})
 			if o.Surface != SurfaceFlush {
 				scroller.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					if !listEl.Valid() {
+						return
+					}
 					lb := listEl.Bounds()
 					if r.W <= 0 || r.H <= 0 || lb.H <= r.H+1 {
 						return

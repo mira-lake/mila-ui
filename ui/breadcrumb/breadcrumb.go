@@ -153,21 +153,22 @@ func breadcrumbTrigger(c *ui.Context, open *bool, item Item, fold bool) ui.MenuP
 		breadcrumbFace(c, parts.Trigger, *open)
 		return parts
 	}
-	parts := ui.MenuBase(c, open)
 	// Keep the insets inside the clipped content so they cannot impose a
 	// minimum width on a trigger in a narrow host.
-	button.StyleButton(c, parts.Trigger, button.Style{Variant: button.Quiet, Size: button.Small, Disabled: item.Disabled, ReduceMotion: true}).
-		Label(item.Label).Tooltip(item.Label).Padding(0).MinWidth(0).MaxWidthPercent(100).Shrink(1).ClipX()
-	breadcrumbFace(c, parts.Trigger, *open)
-	parts.Trigger.Children(func() {
-		inset := theme.SpaceInline
-		if item.Icon != nil {
-			ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).MarginStart(theme.SpaceInline).AccessHidden(true)
-			inset = 0
-		}
-		ui.Text(c, item.Label).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1).MarginStart(inset)
-		ui.Icon(c, icons.ChevronDown()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).MarginEnd(theme.SpaceInline).AccessHidden(true)
+	parts := button.MenuButton(c, open, item.Label, button.Options{
+		Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: item.Disabled, ReduceMotion: true},
+		Content: func() {
+			inset := theme.SpaceInline
+			if item.Icon != nil {
+				ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).MarginStart(theme.SpaceInline).AccessHidden(true)
+				inset = 0
+			}
+			ui.Text(c, item.Label).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1).MarginStart(inset)
+			ui.Icon(c, icons.ChevronDown()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).MarginEnd(theme.SpaceInline).AccessHidden(true)
+		},
 	})
+	parts.Trigger.Tooltip(item.Label).Padding(0).MinWidth(0).MaxWidthPercent(100).Shrink(1).ClipX()
+	breadcrumbFace(c, parts.Trigger, *open)
 	return parts
 }
 

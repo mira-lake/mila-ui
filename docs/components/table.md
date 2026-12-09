@@ -102,7 +102,7 @@ must not be inferred from an animation or a row's visual position. Bounded
 1-based page-number navigation (`table.PageNav`, `Pagination-01`) and unknown-total
 status or load-more controls (`table.Pagination`, `Pagination-02`) are documented
 in [Pagination](pagination.md). With `PageOptions.More` enabled, Load more
-uses the `Next` callback. The host supplies the page's rows to `Table`.
+uses the `OnNext` callback. The host supplies the page's rows to `Table`.
 
 `table.QueryBar` wraps caller-built search and filter fields in a toolbar with
 a localized accessible name. `table.CollectionNotice` uses the window locale

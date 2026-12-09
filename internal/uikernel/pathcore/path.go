@@ -74,10 +74,13 @@ func HasTrailingSeparator(raw string, style Style) bool {
 		return false
 	}
 	last := raw[len(raw)-1]
-	if ResolveStyle(style, raw) == StyleWindows {
-		return last == '\\' || last == '/'
+	if last == '/' {
+		return true
 	}
-	return last == '/'
+	if last != '\\' {
+		return false
+	}
+	return ResolveStyle(style, raw) == StyleWindows
 }
 
 // Normalize canonicalizes separators and resolves "." and ".." segments while
@@ -94,7 +97,58 @@ func Normalize(raw string, style Style) string {
 	return normalizePOSIX(raw)
 }
 
+func isCanonicalPOSIX(s string) bool {
+	if s == "" {
+		return false
+	}
+	if s == "/" || s == "~" {
+		return true
+	}
+	start := 0
+	rooted := false
+	switch {
+	case s[0] == '/':
+		start = 1
+		rooted = true
+	case len(s) >= 2 && s[0] == '~' && s[1] == '/':
+		start = 2
+		rooted = true
+	}
+	if start >= len(s) || s[len(s)-1] == '/' {
+		return false
+	}
+	segStart := start
+	segCount := 0
+	for i := start; i <= len(s); i++ {
+		if i < len(s) && s[i] != '/' {
+			continue
+		}
+		segLen := i - segStart
+		if segLen == 0 {
+			return false
+		}
+		if segLen == 1 && s[segStart] == '.' {
+			return false
+		}
+		if segLen == 2 && s[segStart] == '.' && s[segStart+1] == '.' {
+			return false
+		}
+		segCount++
+		segStart = i + 1
+	}
+	if !rooted && segCount == 1 && strings.TrimSpace(s) == "" {
+		return false
+	}
+	return true
+}
+
 func normalizePOSIX(s string) string {
+	if isCanonicalPOSIX(s) {
+		return s
+	}
+	if len(s) > 1 && s[len(s)-1] == '/' && isCanonicalPOSIX(s[:len(s)-1]) {
+		return s[:len(s)-1]
+	}
 	isAbs := strings.HasPrefix(s, "/")
 	isHome := !isAbs && (s == "~" || strings.HasPrefix(s, "~/"))
 
@@ -258,6 +312,9 @@ func IsRoot(raw string, style Style) bool {
 // WithTrailingSep appends the canonical separator to norm when not already present.
 func WithTrailingSep(raw string, style Style) string {
 	resolved := ResolveStyle(style, raw)
+	if resolved == StylePOSIX && len(raw) > 1 && raw[len(raw)-1] == '/' && raw != "//" && isCanonicalPOSIX(raw[:len(raw)-1]) {
+		return raw
+	}
 	norm := Normalize(raw, resolved)
 	if norm == "" {
 		return ""

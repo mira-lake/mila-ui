@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -141,7 +143,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 								leadingBounds = leading.LayoutBounds()
 								services := c.Services()
 								leading.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-									if r.W != leadingBounds.W || r.H != leadingBounds.H {
+									if math.Abs(float64(r.W-leadingBounds.W)) > 0.5 || math.Abs(float64(r.H-leadingBounds.H)) > 0.5 {
 										services.Invalidate()
 									}
 								})

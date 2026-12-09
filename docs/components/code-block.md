@@ -101,8 +101,8 @@ history. An empty snapshot clears old content. `ScrollTo(line)` reveals a
 one-based logical line without activating another file, clamping lines outside
 the snapshot to its first or last line, positioning the target near the upper
 third of the viewport (clamped at document boundaries), and triggering a brief
-locate pulse highlight on that line (holding then fading smoothly; under the
-system reduced-motion preference it holds briefly and fades linearly from 65%
+locate pulse highlight on that line (holding then fading smoothly; under
+`Options.ReduceMotion` or the system reduced-motion preference it holds briefly and fades linearly from 65%
 of the normal peak, and collapsing the body or hiding the window clears the
 pulse immediately). Replacing with an unrelated snapshot clears any pending
 scroll target and active locate pulse; when `FollowOutput` rendering detects

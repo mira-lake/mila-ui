@@ -174,6 +174,7 @@ func treeTableCheckbox(c *ui.Context, s *State, n *treeTableNode, o Options) {
 // its native arrow/indent is followed by an optional checkbox and host-built
 // content. The host cell callback receives original row IDs and column indexes.
 // Internal load notices never reach it. Bound Height/Grow on the result.
+// Passing a nil state returns an empty element.
 func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id string, col int), o Options) ui.Element {
 	if s == nil {
 		return ui.Element{}

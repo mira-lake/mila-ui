@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -163,12 +164,9 @@ func ThemePicker(c *ui.Context, state *ThemePickerState, value theme.AppearanceO
 				Title: i18n.Text(c, "appearanceStageTitle", nil),
 				Icon:  icons.Eye(),
 				Summary: func() {
-					sumTok := theme.TokensOf(c)
-					ui.Row(c).Padding(2, 8).Radius(theme.RadiusPill).
-						Background(sumTok.Surface.Inset).Border(theme.BorderWidthBase, sumTok.Border.Hairline).
-						AlignItems(ui.Center).Children(func() {
-						ui.Text(c, summary).FontSize(sumTok.Typography.Micro).FontWeight(500).
-							TextColor(sumTok.Text.Secondary).SingleLine().Ellipsis("…")
+					tag.Tag(c, summary, tag.Options{
+						Size: tag.TagMicro,
+						Pill: true,
 					})
 				},
 			}, func() {

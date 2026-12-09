@@ -654,3 +654,34 @@ func TestStatisticsInvalidCountWidthUsesNaturalWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestStatisticsPopoverShortWindowScrollsReachable(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+			diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{
+				Label:   "Changes",
+				Added:   1234,
+				Deleted: 567,
+				Status:  diffviewer.StatsComplete,
+				Variant: diffviewer.StatsCompact,
+			})
+		})
+	}, 360, 120)
+	tt.SetLocale("en")
+	if err := tt.Click("Changes"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("Complete counts: 1,234 additions, 567 deletions") {
+		t.Fatalf("short-window popover lost exact counts: texts=%v", tt.Texts())
+	}
+	tt.Key(0, ui.KeyTab)
+	copyBtn, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts")
+	if !ok || !copyBtn.Focused {
+		t.Fatalf("short-window copy button not reachable via keyboard: ok=%v btn=%+v", ok, copyBtn)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if got := tt.Clipboard(); got != "+1234 −567" {
+		t.Fatalf("short-window copy clipboard = %q, want +1234 −567", got)
+	}
+}

@@ -6,6 +6,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/draggeom"
+	"github.com/mira-lake/mila-ui/internal/uishared/dragmotion"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -25,22 +28,16 @@ const (
 	autoScrollMaxSpeed    float32 = 420
 	maxReleaseVelocity    float32 = 1800
 	autoScrollInitDT              = 16 * time.Millisecond
-	autoScrollMinDT               = 4 * time.Millisecond
-	autoScrollMaxDT               = 40 * time.Millisecond
-	dropGlowHold                  = 150 * time.Millisecond
+	autoScrollMinDT               = autoScrollInitDT / 4
+	autoScrollMaxDT               = dragmotion.AutoScrollMaxDelta
+	dropGlowHold                  = dragmotion.DropGlowHold
 )
 
 var (
-	neighborSpring = ui.Animation{
-		Spring: ui.SpringOptions{Duration: 220 * time.Millisecond, Bounce: .03},
-	}
-	settleSpring = ui.Animation{
-		Spring: ui.SpringOptions{Duration: 195 * time.Millisecond, Bounce: .02},
-	}
-	declineSpring = ui.Animation{
-		Spring: ui.SpringOptions{Duration: 250 * time.Millisecond, Bounce: .14},
-	}
-	ordinalSpring = ui.Animation{
+	neighborSpring = dragmotion.NeighborSpring()
+	settleSpring   = dragmotion.SettleSpring()
+	declineSpring  = dragmotion.DeclineSpring()
+	ordinalSpring  = ui.Animation{
 		Spring: ui.SpringOptions{Duration: 180 * time.Millisecond, Bounce: 0},
 	}
 )
@@ -318,7 +315,7 @@ func detectHostPermutationFLIP(state *State, list ui.Element, rows []ui.Element,
 		if b.H > 0 {
 			oldY := b.Y - lb.Y
 			res := oldY - cursor
-			if abs32(res) > .5 {
+			if uimath.Abs32(res) > .5 {
 				d.setSettle(it.ID, settlePose{
 					residual:  res,
 					needBreak: true,
@@ -396,10 +393,6 @@ func pollElementSource(el ui.Element, readClick bool) sourceSample {
 }
 
 func (s sourceSample) held() bool { return s.dragging || s.pressed }
-
-func clampVelocity(vy float32) float32 {
-	return max(-maxReleaseVelocity, min(maxReleaseVelocity, vy))
-}
 
 func stepReorderDrag(
 	c *ui.Context,
@@ -518,7 +511,7 @@ func stepReorderDrag(
 					d.settleDeclined = false
 					if d.lifted && len(d.slots) == len(items) {
 						residual := d.dragVisualY - d.slots[cur].y
-						if !reduced && abs32(residual) > .5 {
+						if !reduced && uimath.Abs32(residual) > .5 {
 							d.setSettle(d.pressID, settlePose{
 								residual: residual,
 								primary:  true,
@@ -535,7 +528,7 @@ func stepReorderDrag(
 					}
 					// Refresh clean slot heights if copy reflowed while IDs stayed identical.
 					d.slots = captureRowSlots(d.slots, list, rows, items, topPad, gap)
-					if !d.lifted && abs32(d.rawDY) >= dragThreshold && len(d.slots) == len(items) {
+					if !d.lifted && uimath.Abs32(d.rawDY) >= dragThreshold && len(d.slots) == len(items) {
 						_, ptrY, _ := list.PointerPosition()
 						if d.grabOffsetY <= 0 {
 							visTop := rowVisualTop(list, rows[cur], d.slots[cur].y)
@@ -567,7 +560,9 @@ func stepReorderDrag(
 				from := cur
 				to := d.toIndex
 				visY := d.dragVisualY
-				relVY := clampVelocity(sm.endVelY)
+				// Normalize non-finite release velocity before seeding settle springs:
+				// NaN settles from zero velocity, and ±Inf clamps to ±maxReleaseVelocity.
+				relVY := draggeom.ClampVelocity(sm.endVelY, maxReleaseVelocity)
 				slots := d.slots
 				d.resetActive()
 
@@ -588,7 +583,7 @@ func stepReorderDrag(
 					} else {
 						d.settleDeclined = false
 						residual := visY - slots[from].y
-						if !reduced && abs32(residual) > .5 {
+						if !reduced && uimath.Abs32(residual) > .5 {
 							d.setSettle(releasedID, settlePose{
 								residual: residual,
 								velocity: relVY,
@@ -600,7 +595,7 @@ func stepReorderDrag(
 					// Cancellation, outside release, or a lost source node returns home.
 					d.settleDeclined = false
 					residual := visY - slots[from].y
-					if !reduced && abs32(residual) > .5 {
+					if !reduced && uimath.Abs32(residual) > .5 {
 						d.setSettle(releasedID, settlePose{
 							residual: residual,
 							primary:  true,
@@ -630,7 +625,7 @@ func stepReorderDrag(
 			visTop := rowVisualTop(list, rows[i], d.slots[i].y)
 			grab := (ptrY - sm.dy) - visTop
 			d.grabOffsetY = max(4, min(grab, d.slots[i].h-4))
-			if sm.dragging && abs32(d.rawDY) >= dragThreshold {
+			if sm.dragging && uimath.Abs32(d.rawDY) >= dragThreshold {
 				d.lift()
 				d.updateLanding(i, ptrY, config)
 			}
@@ -715,20 +710,13 @@ func autoScrollViewportOnDrag(c *ui.Context, scroll *ui.ScrollState, list ui.Ele
 
 	delta := speed * float32(dt.Seconds())
 	nextY := max(0, min(maxScroll, scroll.Y+delta))
-	if abs32(nextY-scroll.Y) < .05 {
+	if uimath.Abs32(nextY-scroll.Y) < .05 {
 		d.lastAutoScroll = time.Time{}
 		return
 	}
 	scroll.Y = nextY
 	d.lastAutoScroll = now
 	c.After(autoScrollInitDT)
-}
-
-func abs32(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
 }
 
 func allowedLandingSlot(slots []rowSlot, from, currentTo int, y float32, normalize func(int, int) int, allow func(int, int) bool) (target, rawTarget int, disallowed bool) {

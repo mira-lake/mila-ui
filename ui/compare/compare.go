@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -127,7 +128,7 @@ func (st *compareState) ensureHitTest() func(x, y float32, r ui.Rect) bool {
 			if st.hitEdge == EdgePeek && atEdge(st.hitShown) {
 				localY := y - r.Y
 				cy := r.H * 0.5
-				if abs32(localY-cy) > min(edgeHitHalfHDIP, r.H*0.5) {
+				if uimath.Abs32(localY-cy) > min(edgeHitHalfHDIP, r.H*0.5) {
 					return false
 				}
 				if divX <= r.W*0.5 {
@@ -135,7 +136,7 @@ func (st *compareState) ensureHitTest() func(x, y float32, r ui.Rect) bool {
 				}
 				return localX >= r.W-edgeHitWidthDIP && localX <= r.W
 			}
-			return abs32(localX-divX) <= handleHitHalfDIP
+			return uimath.Abs32(localX-divX) <= handleHitHalfDIP
 		}
 	}
 	return st.hitTestFn
@@ -420,7 +421,7 @@ func Compare(c *ui.Context, position *float64, o Options, before, after func()) 
 					st.flickVel = 0
 				}
 			}
-			shown = clamp01(root.AnimateTo("compare-pos", target, anim))
+			shown = uimath.Clamp01Finite(root.AnimateTo("compare-pos", target, anim))
 		}
 		settled := root.Settled("compare-pos") || st.pressActive && st.dragMoved || reduced
 		if settled && !st.pressActive {
@@ -564,7 +565,7 @@ func resolvePointerInput(
 				pressX = st.ptrX - dx
 			}
 			divX := dividerXFor(st.lastShown, width, rtl)
-			st.pressOnHandle = o.Interaction == HandleOnly || (width > 0 && abs32(pressX-divX) <= handleHitHalfDIP+6)
+			st.pressOnHandle = o.Interaction == HandleOnly || (width > 0 && uimath.Abs32(pressX-divX) <= handleHitHalfDIP+6)
 			if st.pressOnHandle {
 				st.grabOffset = pressX - divX
 			} else {
@@ -591,7 +592,7 @@ func resolvePointerInput(
 			}
 		}
 		if dx != 0 {
-			st.dragAccum += abs32(dx)
+			st.dragAccum += uimath.Abs32(dx)
 			if !st.dragMoved && st.dragAccum > dragThresholdDIP {
 				st.dragMoved = true
 			}
@@ -642,7 +643,7 @@ func resolvePointerInput(
 		st.ptrDownClicks = 0
 
 		if wasMoved {
-			if dragEnded && !o.DisableFlick && !reduced && width > 0 && abs32(vx) >= flickMinSpeedDIP {
+			if dragEnded && !o.DisableFlick && !reduced && width > 0 && uimath.Abs32(vx) >= flickMinSpeedDIP {
 				vPos := vx / width
 				if rtl {
 					vPos = -vPos
@@ -692,7 +693,7 @@ func resolvePointerInput(
 	if ptrClick {
 		st.ptrDownClicks = 0
 		divX := dividerXFor(st.lastShown, width, rtl)
-		onHandle := o.Interaction == HandleOnly || (width > 0 && abs32(ptrClickX-divX) <= handleHitHalfDIP+6)
+		onHandle := o.Interaction == HandleOnly || (width > 0 && uimath.Abs32(ptrClickX-divX) <= handleHitHalfDIP+6)
 		return resolvePointerClick(st, posPtr, current, width, ptrClickX, rtl, reduced, onHandle, ptrClickClicks, o)
 	}
 

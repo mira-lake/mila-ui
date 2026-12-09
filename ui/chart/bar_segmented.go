@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 const (
@@ -207,18 +208,8 @@ func computeSegmentedCategory(
 	return out
 }
 
-func clamp01(f float32) float32 {
-	if f < 0 {
-		return 0
-	}
-	if f > 1 {
-		return 1
-	}
-	return f
-}
-
 func segmentedZeroSlotSpan(value chart.Linear, extentPx float32) chart.Span {
-	z := clamp01(value.At(0))
+	z := uimath.Clamp01(value.At(0))
 	if extentPx <= 0 {
 		const fallbackFrac float32 = 0.015
 		lo := max(float32(0), min(1-fallbackFrac, z-fallbackFrac/2))
@@ -233,7 +224,7 @@ func segmentedZeroSlotSpan(value chart.Linear, extentPx float32) chart.Span {
 	if loPx+slotPx > extentPx {
 		loPx = max(0, extentPx-slotPx)
 	}
-	return chart.Span{Lo: clamp01(loPx / extentPx), Hi: clamp01((loPx + slotPx) / extentPx)}
+	return chart.Span{Lo: uimath.Clamp01(loPx / extentPx), Hi: uimath.Clamp01((loPx + slotPx) / extentPx)}
 }
 
 func allocateSegmentedSide(
@@ -250,8 +241,8 @@ func allocateSegmentedSide(
 	// Pre-layout fallback: proportional clipped fractions without pixel gaps.
 	if extentPx <= 0 {
 		for _, p := range parts {
-			lo := clamp01(value.At(p.visLo))
-			hi := clamp01(value.At(p.visHi))
+			lo := uimath.Clamp01(value.At(p.visLo))
+			hi := uimath.Clamp01(value.At(p.visHi))
 			if hi < lo {
 				lo, hi = hi, lo
 			}
@@ -263,8 +254,8 @@ func allocateSegmentedSide(
 
 	var startFrac, endFrac, maxPx float32
 	if positive {
-		startFrac = clamp01(value.At(parts[0].visLo))
-		endFrac = clamp01(value.At(parts[m-1].visHi))
+		startFrac = uimath.Clamp01(value.At(parts[0].visLo))
+		endFrac = uimath.Clamp01(value.At(parts[m-1].visHi))
 		if endFrac < startFrac {
 			endFrac = startFrac
 		}
@@ -272,8 +263,8 @@ func allocateSegmentedSide(
 	} else {
 		// Negative parts grow away from zero in series order: parts[0] is
 		// closest to zero (largest visHi), parts[m-1] is furthest (smallest visLo).
-		startFrac = clamp01(value.At(parts[0].visHi))
-		endFrac = clamp01(value.At(parts[m-1].visLo))
+		startFrac = uimath.Clamp01(value.At(parts[0].visHi))
+		endFrac = uimath.Clamp01(value.At(parts[m-1].visLo))
 		if endFrac > startFrac {
 			endFrac = startFrac
 		}
@@ -329,8 +320,8 @@ func allocateSegmentedSide(
 			cursorPx = loPx - gap
 		}
 		out.spans[p.seriesIdx] = chart.Span{
-			Lo: clamp01(loPx / extentPx),
-			Hi: clamp01(hiPx / extentPx),
+			Lo: uimath.Clamp01(loPx / extentPx),
+			Hi: uimath.Clamp01(hiPx / extentPx),
 		}
 		out.visible[p.seriesIdx] = true
 	}

@@ -494,7 +494,8 @@ func (s *ArchivedSessionsState) checkedSessionIDs() []string {
 // ArchivedSessionsView composes a full-height archived-sessions management view
 // strictly from mila-ui components (treetable.CollectionView, button.UndoButton,
 // button.IconButton, button.HoldButton, selectionbar.Bar, and surface.AlertDialog).
-// Key before calling; call state.Close() when discarding state.
+// Key before calling; call state.Close() when discarding state. Passing a nil
+// state or a closed state returns an empty element.
 func ArchivedSessionsView(c *ui.Context, s *ArchivedSessionsState, entries []ArchivedSession, o ArchivedSessionsOptions) ui.Element {
 	if s == nil || s.closed {
 		return ui.Element{}

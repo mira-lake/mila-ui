@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -33,6 +34,9 @@ const (
 	bubbleVelEMAConst float64 = 0.028
 	bubbleMaxGapSec   float64 = 0.12
 	bubbleMinDtSec    float64 = 0.008
+
+	sliderBubbleKeyStepHold      = 900 * time.Millisecond
+	sliderBubbleIdlePollInterval = 30 * time.Millisecond
 )
 
 var (
@@ -98,7 +102,7 @@ func (bs *sliderBubbleState) reset() {
 }
 
 func (bs *sliderBubbleState) armKeyStep(now time.Time) {
-	bs.keyStepUntil = now.Add(2 * theme.DurationRelease)
+	bs.keyStepUntil = now.Add(sliderBubbleKeyStepHold)
 }
 
 func (bs *sliderBubbleState) keyStepActive(c *ui.Context, now time.Time, eligible bool) bool {
@@ -155,7 +159,7 @@ func (bs *sliderBubbleState) resolveFrame(
 func (bs *sliderBubbleState) measureWidth(c *ui.Context, label string, fontSize float32) float32 {
 	key := bubbleMeasureKey{
 		text:      label,
-		font:      c.Theme().Font,
+		font:      theme.TokensOf(c).Typography.UIFont,
 		size:      fontSize,
 		textScale: c.Preferences().TextScale,
 	}
@@ -230,10 +234,10 @@ func (bs *sliderBubbleState) sampleTiltTarget(c *ui.Context, now time.Time, drag
 			if math.Abs(bs.velX) < bubbleVelSnapEps {
 				bs.velX = 0
 			} else {
-				c.AnimationFrame()
+				motion.RequestContextFrame(c)
 			}
 		} else {
-			c.After(theme.DurationPress / 2)
+			c.After(sliderBubbleIdlePollInterval)
 		}
 	}
 	bs.lastFrameTime = now
@@ -270,7 +274,7 @@ func renderSliderBubble(c *ui.Context, scope, control ui.Element, bs *sliderBubb
 	if p.active && hasGeometry {
 		anchorX, anchorTop := control.LocalToWindow(p.localX, p.cy-precisionThumbActiveR)
 		_, anchorBot := control.LocalToWindow(p.localX, p.cy+precisionThumbActiveR)
-		if finiteFloat32(anchorX) && finiteFloat32(anchorTop) && finiteFloat32(anchorBot) {
+		if uimath.IsFinite(anchorX) && uimath.IsFinite(anchorTop) && uimath.IsFinite(anchorBot) {
 			bs.lastAnchorX = anchorX
 			bs.lastAnchorTop = anchorTop
 			bs.lastAnchorBot = anchorBot
@@ -574,8 +578,4 @@ func isFormattedZero(s string) bool {
 		}
 	}
 	return true
-}
-
-func finiteFloat32(v float32) bool {
-	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
 }

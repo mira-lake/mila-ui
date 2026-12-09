@@ -29,9 +29,9 @@ Shared themed overlay, banner, and card primitives (`Surface`, `Dialog`, `AlertD
 
 ## Key Contracts & Pitfalls
 
-- `surface.Surface` keeps one `DialogBase` construction path across window resizes; `Options.Drawer` fills the viewport below 720 DIP (wide drawers default to 460 DIP), and `Options.Expanded` fills the viewport at any width.
-- `surface.PopoverWith` sizes upward placements (`PlacementAboveStart`, `PlacementAboveEnd`) against space above the anchor when at least 80 DIP is available (otherwise the larger side) and tracks live anchor bounds without idle rebuilds.
-- In `PanelHeaderOptions`, nil `Expand` or `Close` callbacks omit their buttons; `Title` is a real button that reveals its full text in a popover when truncated and shrinks before controls.
+- `surface.Surface` keeps one `DialogBase` construction path across window resizes; `Options.Drawer` fills the viewport below 720 DIP (wide drawers default to 460 DIP), `Options.Expanded` fills the viewport at any width, and `DrawerOptions.ReduceMotion` snaps drawer slide/fade transitions alongside system reduced motion.
+- `surface.PopoverWith` sizes upward placements (`PlacementAboveStart`, `PlacementAboveEnd`) against space above the anchor when at least 80 DIP is available (otherwise the larger side), resolves width as `PopoverOptions.MatchAnchorWidth` > `PopoverOptions.Width` > `PopoverOptions.AutoWidth` (default 340 DIP), skips the outer scroll wrapper when `PopoverOptions.NoScroll` is set, and tracks live anchor bounds without idle rebuilds.
+- In `PanelHeaderOptions`, nil `OnExpand` or `OnClose` callbacks omit their buttons; `Title` is a real button that reveals its full text in a popover when truncated and shrinks before controls. In `BannerOptions`, `Flush` removes outer padding/radius, `HideIcon` suppresses the leading tone icon, and `Wrap` wraps body copy across lines.
 - In OLED pure black, `CardInfo`, `CardMedia`, and `CardRequest` apply a uniform quiet 1-DIP perimeter border with zero shadow, while `CardQuestion` stays borderless; `StylePopover` applies full theme borders without shadows.
 
 ## Related & Next Hop

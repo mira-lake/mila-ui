@@ -71,13 +71,21 @@ false) animates scale smoothly around the corner anchor and omits the overlay
 node once settled at zero, keeping the target and sibling bounds completely
 unchanged.
 
-## Semantic tones and custom colors
+## Semantic tones, icons, subtle style, and anchors
 
 `Tone` selects `BadgeDanger` (default), `BadgeBrand`, `BadgeAccent`,
-`BadgeSuccess`, `BadgeWarning` or `BadgeNeutral`. Setting a non-zero `Color`
-(`ui.Hex("#93c5fd")`, `ui.Hex("#68b86c")`, `ui.Hex("#dc3545")`) overrides `Tone`
-and automatically picks black (`#000000`) or white (`#ffffff`) ink for the solid
-fill by contrast ratio.
+`BadgeSuccess`, `BadgeWarning` or `BadgeNeutral`. Setting `Subtle: true`
+switches pill badges from solid `Fill`/`OnFill` styling to quiet
+`Surface`/`Text`/`Border` tokens from the resolved tone. Setting a non-zero
+`Color` (`ui.Hex("#93c5fd")`, `ui.Hex("#68b86c")`, `ui.Hex("#dc3545")`)
+overrides `Tone` and automatically picks black (`#000000`) or white (`#ffffff`)
+ink for the solid fill by contrast ratio.
+
+`Options.Icon` pairs a leading glyph with `Text` or `Count`, or renders a
+standalone circular icon badge when neither `Text` nor `Count` is active (with
+`Label` supplying the accessible name and tooltip). `Options.Anchor` defaults to
+`BadgeAnchorAuto` (`0`), which resolves to `BadgeBottomEnd` for presence badges
+and `BadgeTopEnd` for count, text, and icon badges.
 
 ## CLI, server and collaborator presence
 

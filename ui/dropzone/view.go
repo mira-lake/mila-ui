@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -300,7 +301,7 @@ func (v *view) trackPointer(zone ui.Element) {
 	if px, py, ok := zone.PointerPosition(); ok {
 		zb := zone.Bounds()
 		if zb.W > 0 && zb.H > 0 {
-			v.local.pointerNorm = [2]float32{clamp01(px / zb.W), clamp01(py / zb.H)}
+			v.local.pointerNorm = [2]float32{uimath.Clamp[float32](px/zb.W, 0, 1), uimath.Clamp[float32](py/zb.H, 0, 1)}
 		}
 	}
 }

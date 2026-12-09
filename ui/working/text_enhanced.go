@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -197,7 +198,7 @@ func workingStatusText(c *ui.Context, text string, ink ui.Color, active, thinkin
 	frame := &ui.TextMotionFrame{}
 	root := ui.RichText(c, ui.Span{Text: text, Motion: frame})
 	m := ui.Local(root, "status-motion", func() workingStatusMotion { return workingStatusMotion{} })
-	font := ui.Font{Family: c.Theme().Font, Size: tok.Typography.Body, Weight: 500, Lang: c.Locale()}
+	font := ui.Font{Family: tok.Typography.UIFont, Size: tok.Typography.Body, Weight: 500, Lang: c.Locale()}
 	direction := c.Direction()
 	sameStyle := m.current != nil && m.current.font == font && m.current.direction == direction
 	if !transition {
@@ -253,10 +254,10 @@ func workingStatusText(c *ui.Context, text string, ink ui.Color, active, thinkin
 
 func (m *workingStatusMotion) paint(p *ui.Painter, r ui.Rect, active, thinking, animate bool, clock *workingBarClock) bool {
 	if r.W > 0 {
-		if abs32(r.W-m.current.shapedWidth) > .5 {
+		if uimath.Abs32(r.W-m.current.shapedWidth) > .5 {
 			m.current.reshape(r.W)
 		}
-		if m.previous != nil && abs32(r.W-m.previous.shapedWidth) > .5 {
+		if m.previous != nil && uimath.Abs32(r.W-m.previous.shapedWidth) > .5 {
 			m.previous.reshape(r.W)
 		}
 	}

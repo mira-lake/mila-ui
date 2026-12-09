@@ -2,8 +2,8 @@ package chart
 
 import (
 	"fmt"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -11,6 +11,8 @@ import (
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -74,10 +76,11 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 	root.Children(func() {
 		hasData := len(s.data.Points) > 0 && len(s.data.Series) > 0
 		highlighted := ""
+		reduced := motion.Reduced(c, o.ReduceMotion)
 		if hasData {
-			highlighted = chartHeader(c, s, o.Label, o.Unit, o.HideLegend, o.Disabled)
+			highlighted = chartHeader(c, s, o.Label, o.Unit, o.HideLegend, o.Disabled, reduced)
 		} else if o.Label != "" || o.Unit != "" {
-			chartHeader(c, s, o.Label, o.Unit, true, o.Disabled)
+			chartHeader(c, s, o.Label, o.Unit, true, o.Disabled, reduced)
 		}
 		chartStatus(c, t, o.Loading, o.Error)
 		if !validChartRange(o.Range) {
@@ -292,13 +295,11 @@ func trendFooter(s *LineChartState, area *AreaChartOptions) (message string, has
 	return "lineAllMissing", false
 }
 
-func lineFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+func lineFinite(v float64) bool { return uimath.IsFinite(v) }
 
-func chartFinitePositive(v float32) bool {
-	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) && v > 0
-}
+func chartFinitePositive(v float32) bool { return uimath.FinitePositive(v) }
 
-func lineFormatValue(v float64) string { return fmt.Sprintf("%g", v) }
+func lineFormatValue(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
 
 func (s *LineChartState) lineColor(t theme.Tokens, series LineChartSeries) ui.Color {
 	if series.Color != (ui.Color{}) {

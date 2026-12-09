@@ -3,6 +3,7 @@ package sidebar
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/badge"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -119,21 +120,22 @@ func renderNavigationBadges(c *ui.Context, n *SidebarNode, tok *theme.Tokens, se
 	}
 	if n.Status != "" {
 		tone := tok.TintTone(tok.Accent.Blue, theme.Tint{})
-		statusText, statusBg := tone.Text, tone.Surface
+		opts := tag.Options{
+			Tone:       tag.TagNeutral,
+			Size:       tag.TagMicro,
+			Borderless: !black,
+			Disabled:   rowDisabled,
+		}
+		statusBg := tone.Surface
 		if black {
-			statusText = tok.Text.Secondary
 			statusBg = tok.Surface.Canvas
+		} else {
+			opts.Color = tone.Mark
 		}
-		if rowDisabled {
-			statusText = tok.Disabled.Text
-		}
-		chip := ui.Box(c).Height(18).Padding(0, 6).Radius(tok.Radius.Small).Shrink(0).Center().Background(statusBg).AccessHidden(true)
+		chip := tag.Tag(c, n.Status, opts).Height(18).Padding(0, 6).Justify(ui.Center).Background(statusBg).AccessHidden(true)
 		if black {
 			chip.Border(1, tok.Border.Subtle)
 		}
-		chip.Children(func() {
-			ui.Text(c, n.Status).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(statusText).SingleLine().AccessHidden(true)
-		})
 	}
 
 }

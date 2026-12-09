@@ -58,7 +58,8 @@ func mediaTokens(window *theme.Tokens) *theme.Tokens {
 
 // Viewer mounts the modal single-image zoom stage while state is open. Place it
 // once per window scope (or per owner container with a stable Key). Once
-// closed and settled, Viewer builds nothing and requests zero frames.
+// closed and settled, Viewer builds nothing and requests zero frames. Passing a
+// nil state returns an empty element.
 func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	if state == nil {
 		return ui.Element{}
@@ -139,8 +140,100 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		chromeFade = ui.ElementTransition{Duration: -1, ExitDuration: -1}
 	}
 
+	layout := computeViewerStageLayout(state, item, w, h, o.HideCaption)
+	tok := theme.TokensOf(c)
+	media := mediaTokens(&tok)
+
+	paintLayer := overlay.Owner(c, "iv-paint-"+state.stateID())
+	// Overlay 1 (bottom): Calm stage scrim (fades independently of image flight).
+	paintLayer.Children(func() {
+		c.Key("viewer-scrim")
+		ui.Box(c).
+			Absolute().Left(0).Top(0).Right(0).Bottom(0).
+			Background(media.Surface.Scrim).
+			IgnoreInput(true).
+			AccessHidden(true).
+			Transition(chromeFade)
+	})
+
+	imgRect := renderViewerFlightLayer(c, paintLayer, state, item, layout, tok, media, chromeFade, reduceMotion)
+
+	// Overlay 3 (top): Modal dialog shell for focus trap, Escape dismissal, stage gestures,
+	// and crisp Mila-themed floating controls above both scrim and zoomed image.
+	opening := viewerOpening{state: state, generation: state.req.Generation}
+	dismiss := opening.dismiss(c)
+	panel := ui.DialogBase(c.Key("iv-modal-"+state.stateID()), &state.open, func(back, p ui.Element) {
+		// The native modal owns focus. Its chrome disappears with that scope;
+		// only the inert scrim and image flight are retained for exit.
+		chromeEnter := chromeFade
+		chromeEnter.Exit = nil
+		back.Background(ui.Transparent).Transition(chromeEnter)
+		p.Size(w, h).MinWidth(0).Label(label)
+		if item.Caption != "" {
+			p.Description(item.Caption)
+		}
+	})
+	if !state.open {
+		state.Close()
+		return panel
+	}
+	panel.OnShortcut(0, ui.KeyEscape, dismiss)
+	bindViewerPanShortcuts(panel, opening, state, layout)
+
+	// Build descendants after DialogBase returns so AutoFocus preserves the
+	// opener recorded by MyGo for focus restoration on dismissal.
+	return panel.Children(func() {
+		bindViewerStageGestures(c, opening, state, layout, imgRect, hidden, dismiss)
+
+		if !layout.hasImage {
+			c.Key("viewer-empty")
+			emptyMsg := item.Error
+			if emptyMsg == "" && item.Loading {
+				emptyMsg = i18n.Text(c, "imageViewerLoading", nil)
+			}
+			if emptyMsg == "" {
+				emptyMsg = i18n.Text(c, "imageViewerUnavailable", nil)
+			}
+			card := ui.Column(c).
+				Absolute().Left(w*0.5).Top(h*0.5).TranslatePercent(-50, -50).
+				MaxWidth(min(float32(360), max(float32(160), w-32))).
+				Padding(16, 20).
+				AlignItems(ui.Center).Gap(6)
+			styleViewerFloating(card, &tok)
+			card.Children(func() {
+				ui.Icon(c, icons.Image()).Size(20, 20).TextColor(tok.Text.Muted)
+				ui.Text(c, emptyMsg).FontSize(tok.Typography.Body).TextColor(tok.Text.Primary).LineHeight(1.5)
+			})
+		}
+
+		toolbar := viewerToolbar{
+			opening: opening, scale: layout.scale, hasImage: layout.hasImage, reduceMotion: reduceMotion,
+		}
+		toolbar.build(c, panel, &tok, o, dismiss)
+
+		// Quiet bottom caption / metadata pill when caller provides descriptive text.
+		if layout.hasFooter {
+			renderViewerFooter(c, w, item, layout.title, layout.caption, layout.metadata, layout.hasImage, &tok)
+		}
+
+	})
+}
+
+type viewerStageLayout struct {
+	title, caption, metadata string
+	iw, ih                   float32
+	hasImage, hasFooter      bool
+	stageW, stageH           float32
+	stageCX, stageCY         float32
+	fit, scale               float32
+	targetW, targetH         float32
+	canPan                   bool
+	viewport                 stageViewport
+}
+
+func computeViewerStageLayout(state *State, item Item, w, h float32, hideCaption bool) viewerStageLayout {
 	title, caption, metadata := item.Title, item.Caption, item.Metadata
-	if o.HideCaption {
+	if hideCaption {
 		title, caption, metadata = "", "", ""
 	}
 	iw, ih := ui.ImageSize(item.Image)
@@ -188,32 +281,44 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	state.panY = clampPanAxis(state.panY, targetH, stageH)
 
 	canPan := hasImage && (targetW > stageW+0.5 || targetH > stageH+0.5)
+	return viewerStageLayout{
+		title:     title,
+		caption:   caption,
+		metadata:  metadata,
+		iw:        iw,
+		ih:        ih,
+		hasImage:  hasImage,
+		hasFooter: hasFooter,
+		stageW:    stageW,
+		stageH:    stageH,
+		stageCX:   stageCX,
+		stageCY:   stageCY,
+		fit:       fit,
+		scale:     scale,
+		targetW:   targetW,
+		targetH:   targetH,
+		canPan:    canPan,
+		viewport:  stageViewport{state: state, width: stageW, height: stageH, centerX: stageCX, centerY: stageCY},
+	}
+}
 
-	viewport := stageViewport{state: state, width: stageW, height: stageH, centerX: stageCX, centerY: stageCY}
-
-	tok := theme.TokensOf(c)
-	media := mediaTokens(&tok)
+func renderViewerFlightLayer(
+	c *ui.Context,
+	paintLayer ui.Element,
+	state *State,
+	item Item,
+	layout viewerStageLayout,
+	tok theme.Tokens,
+	media *theme.Tokens,
+	chromeFade ui.ElementTransition,
+	reduceMotion bool,
+) ui.Rect {
 	matteBorder := media.Border.Subtle
 	if media.HighContrast {
 		matteBorder = media.Border.Control
 	}
-
-	paintLayer := overlay.Owner(c, "iv-paint-"+state.stateID())
-
-	// Overlay 1 (bottom): Calm stage scrim (fades independently of image flight).
-	paintLayer.Children(func() {
-		c.Key("viewer-scrim")
-		ui.Box(c).
-			Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Background(media.Surface.Scrim).
-			IgnoreInput(true).
-			AccessHidden(true).
-			Transition(chromeFade)
-	})
-
-	// Resolve current rendered image box for both Overlay 2 painting and Overlay 3 hit-testing.
-	shownW, shownH := targetW, targetH
-	shownScale := scale
+	shownW, shownH := layout.targetW, layout.targetH
+	shownScale := layout.scale
 	shownPanX, shownPanY := state.panX, state.panY
 
 	// Overlay 2 (middle): A flight belongs to one opening. Replacing the
@@ -222,7 +327,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	paintLayer.Children(func() {
 		flightLayer = viewerFlightLayer(c, state.paintedGeneration)
 	})
-	if hasImage {
+	if layout.hasImage {
 		var trigRect ui.Rect
 		if item.Trigger != nil {
 			trigRect = item.Trigger.Bounds(c)
@@ -234,35 +339,35 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			flight := ui.Box(c).Absolute().IgnoreInput(true).AccessHidden(true)
 
 			if reduceMotion || state.immediate {
-				shownScale = flight.Jump("width", targetW) / iw
+				shownScale = flight.Jump("width", layout.targetW) / layout.iw
 				shownPanX = flight.Jump("px", state.panX)
 				shownPanY = flight.Jump("py", state.panY)
 			} else {
 				zoomAnim := ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut}
-				shownScale = flight.AnimateTo("width", targetW, zoomAnim) / iw
+				shownScale = flight.AnimateTo("width", layout.targetW, zoomAnim) / layout.iw
 				shownPanX = flight.AnimateTo("px", state.panX, zoomAnim)
 				shownPanY = flight.AnimateTo("py", state.panY, zoomAnim)
 			}
-			shownW = iw * shownScale
-			shownH = ih * shownScale
+			shownW = layout.iw * shownScale
+			shownH = layout.ih * shownScale
 
-			imgX := stageCX + shownPanX - shownW*0.5
-			imgY := stageCY + shownPanY - shownH*0.5
+			imgX := layout.stageCX + shownPanX - shownW*0.5
+			imgY := layout.stageCY + shownPanY - shownH*0.5
 			imgCX := imgX + shownW*0.5
 			imgCY := imgY + shownH*0.5
 
 			radius := theme.OuterRadius(tok.Radius.Panel, 2)
-			if shownW > stageW || shownH > stageH {
+			if shownW > layout.stageW || shownH > layout.stageH {
 				radius = tok.Radius.Small
 			}
-			fitW := iw * fit
-			fitH := ih * fit
-			flight.Left(stageCX-fitW*0.5).Top(stageCY-fitH*0.5).Size(fitW, fitH).Radius(radius).
+			fitW := layout.iw * layout.fit
+			fitH := layout.ih * layout.fit
+			flight.Left(layout.stageCX-fitW*0.5).Top(layout.stageCY-fitH*0.5).Size(fitW, fitH).Radius(radius).
 				Background(media.Surface.Base).
 				Border(1, matteBorder)
 			media.Shadow.Modal.Apply(flight)
 			// Transform the fitted box so zoom frames do not relayout its image and shadow.
-			flight.Translate(shownPanX, shownPanY).Scale(shownScale/fit, shownScale/fit)
+			flight.Translate(shownPanX, shownPanY).Scale(shownScale/layout.fit, shownScale/layout.fit)
 
 			var flightTrans ui.ElementTransition
 			if reduceMotion {
@@ -270,8 +375,8 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			} else if hasTrigger {
 				tcx := trigRect.X + trigRect.W*0.5
 				tcy := trigRect.Y + trigRect.H*0.5
-				fitX := stageCX - fitW*0.5
-				fitY := stageCY - fitH*0.5
+				fitX := layout.stageCX - fitW*0.5
+				fitY := layout.stageCY - fitH*0.5
 				fitCX := fitX + fitW*0.5
 				fitCY := fitY + fitH*0.5
 				enterScale := max(float32(0.04), min(float32(4), min(trigRect.W/fitW, trigRect.H/fitH)))
@@ -316,188 +421,144 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	}
 	state.immediate = false
 
-	imgRect := ui.Rect{
-		X: stageCX + shownPanX - shownW*0.5,
-		Y: stageCY + shownPanY - shownH*0.5,
+	return ui.Rect{
+		X: layout.stageCX + shownPanX - shownW*0.5,
+		Y: layout.stageCY + shownPanY - shownH*0.5,
 		W: shownW,
 		H: shownH,
 	}
+}
 
-	// Overlay 3 (top): Modal dialog shell for focus trap, Escape dismissal, stage gestures,
-	// and crisp Mila-themed floating controls above both scrim and zoomed image.
-	opening := viewerOpening{state: state, generation: state.req.Generation}
-	dismiss := opening.dismiss(c)
-	panel := ui.DialogBase(c.Key("iv-modal-"+state.stateID()), &state.open, func(back, p ui.Element) {
-		// The native modal owns focus. Its chrome disappears with that scope;
-		// only the inert scrim and image flight are retained for exit.
-		chromeEnter := chromeFade
-		chromeEnter.Exit = nil
-		back.Background(ui.Transparent).Transition(chromeEnter)
-		p.Size(w, h).MinWidth(0).Label(label)
-		if item.Caption != "" {
-			p.Description(item.Caption)
-		}
-	})
-	if !state.open {
-		state.Close()
-		return panel
+func bindViewerPanShortcuts(panel ui.Element, opening viewerOpening, state *State, layout viewerStageLayout) {
+	if !layout.canPan {
+		return
 	}
-	panel.OnShortcut(0, ui.KeyEscape, dismiss)
-
-	if canPan {
-		panBy := func(dx, dy float32) func() {
-			return opening.action(func() {
-				tw, th, panable := viewport.liveTargetSpan()
-				if panable {
-					state.panX = clampPanAxis(state.panX+dx, tw, stageW)
-					state.panY = clampPanAxis(state.panY+dy, th, stageH)
-					state.immediate = false
-				}
-			})
-		}
-		for _, mod := range []ui.Modifiers{0, ui.Shift} {
-			step := float32(48)
-			if mod == ui.Shift {
-				step = 144
+	panBy := func(dx, dy float32) func() {
+		return opening.action(func() {
+			tw, th, panable := layout.viewport.liveTargetSpan()
+			if panable {
+				state.panX = clampPanAxis(state.panX+dx, tw, layout.stageW)
+				state.panY = clampPanAxis(state.panY+dy, th, layout.stageH)
+				state.immediate = false
 			}
-			panel.OnShortcut(mod, ui.KeyLeft, panBy(step, 0))
-			panel.OnShortcut(mod, ui.KeyRight, panBy(-step, 0))
-			panel.OnShortcut(mod, ui.KeyUp, panBy(0, step))
-			panel.OnShortcut(mod, ui.KeyDown, panBy(0, -step))
+		})
+	}
+	for _, mod := range []ui.Modifiers{0, ui.Shift} {
+		step := float32(48)
+		if mod == ui.Shift {
+			step = 144
 		}
+		panel.OnShortcut(mod, ui.KeyLeft, panBy(step, 0))
+		panel.OnShortcut(mod, ui.KeyRight, panBy(-step, 0))
+		panel.OnShortcut(mod, ui.KeyUp, panBy(0, step))
+		panel.OnShortcut(mod, ui.KeyDown, panBy(0, -step))
+	}
+}
+
+func bindViewerStageGestures(
+	c *ui.Context,
+	opening viewerOpening,
+	state *State,
+	layout viewerStageLayout,
+	imgRect ui.Rect,
+	hidden bool,
+	dismiss func(),
+) {
+	c.Key("stage-surface")
+	stage := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).KeepFocus()
+	if state.backdropTap {
+		stage.OnClick(dismiss)
+	}
+	if state.drag.active && layout.canPan {
+		stage.Cursor(ui.CursorGrabbing)
+	} else if layout.canPan {
+		stage.Cursor(ui.CursorGrab)
 	}
 
-	// Build descendants after DialogBase returns so AutoFocus preserves the
-	// opener recorded by MyGo for focus restoration on dismissal.
-	return panel.Children(func() {
-		c.Key("stage-surface")
-		stage := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).KeepFocus()
-		if state.backdropTap {
-			stage.OnClick(dismiss)
+	stage.HandleInput(func(ev ui.InputEvent) bool {
+		if hidden || !opening.current() {
+			return false
 		}
-		if state.drag.active && canPan {
-			stage.Cursor(ui.CursorGrabbing)
-		} else if canPan {
-			stage.Cursor(ui.CursorGrab)
-		}
-
-		stage.HandleInput(func(ev ui.InputEvent) bool {
-			if hidden || !opening.current() {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button != 0 {
 				return false
 			}
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				if ev.Button != 0 {
-					return false
-				}
-				state.backdropTap = false
-				onImage := hasImage && imgRect.Contains(ev.X, ev.Y)
-				if ev.Clicks >= 2 && onImage {
-					state.drag = stageDrag{}
-					viewport.togglePointZoom(ev.X, ev.Y)
-					return true
-				}
-				state.drag = stageDrag{
-					active: true, onImage: onImage,
-					startX: ev.X, startY: ev.Y, lastX: ev.X, lastY: ev.Y,
-				}
-				return true
-
-			case ui.InputPointerMove:
-				drag := &state.drag
-				if !drag.active {
-					return false
-				}
-				dx, dy := ev.X-drag.startX, ev.Y-drag.startY
-				if dx*dx+dy*dy > 16 {
-					drag.moved = true
-				}
-				if tw, th, panable := viewport.liveTargetSpan(); panable {
-					// Another input can zoom or move the image while the button
-					// is held. Apply only this move to the live viewport.
-					state.panX = clampPanAxis(state.panX+(ev.X-drag.lastX), tw, stageW)
-					state.panY = clampPanAxis(state.panY+(ev.Y-drag.lastY), th, stageH)
-					state.immediate = true
-				}
-				drag.lastX, drag.lastY = ev.X, ev.Y
-				return true
-
-			case ui.InputPointerUp:
-				if ev.Button != 0 || !state.drag.active {
-					return false
-				}
-				state.backdropTap = !ev.Canceled && !state.drag.moved && !state.drag.onImage
+			state.backdropTap = false
+			onImage := layout.hasImage && imgRect.Contains(ev.X, ev.Y)
+			if ev.Clicks >= 2 && onImage {
 				state.drag = stageDrag{}
+				layout.viewport.togglePointZoom(ev.X, ev.Y)
 				return true
+			}
+			state.drag = stageDrag{
+				active: true, onImage: onImage,
+				startX: ev.X, startY: ev.Y, lastX: ev.X, lastY: ev.Y,
+			}
+			return true
 
-			case ui.InputZoom:
-				if !hasImage || ev.Scale <= 0 {
-					return false
-				}
-				viewport.zoomAround(ev.X, ev.Y, ev.Scale, true)
-				return true
+		case ui.InputPointerMove:
+			drag := &state.drag
+			if !drag.active {
+				return false
+			}
+			dx, dy := ev.X-drag.startX, ev.Y-drag.startY
+			if dx*dx+dy*dy > 16 {
+				drag.moved = true
+			}
+			if tw, th, panable := layout.viewport.liveTargetSpan(); panable {
+				// Another input can zoom or move the image while the button
+				// is held. Apply only this move to the live viewport.
+				state.panX = clampPanAxis(state.panX+(ev.X-drag.lastX), tw, layout.stageW)
+				state.panY = clampPanAxis(state.panY+(ev.Y-drag.lastY), th, layout.stageH)
+				state.immediate = true
+			}
+			drag.lastX, drag.lastY = ev.X, ev.Y
+			return true
 
-			case ui.InputScroll:
-				if width, height := ui.ImageSize(state.item.Image); width <= 0 || height <= 0 {
-					return false
-				}
-				if ev.Mods&(ui.Ctrl|ui.Super) != 0 || !ev.Precise {
-					if ev.DY == 0 {
-						return true
-					}
-					factor := float32(math.Pow(1.0022, float64(-ev.DY)))
-					if !ev.Precise {
-						if ev.DY < 0 {
-							factor = 1.2
-						} else {
-							factor = 1 / 1.2
-						}
-					}
-					viewport.zoomAround(ev.X, ev.Y, factor, true)
+		case ui.InputPointerUp:
+			if ev.Button != 0 || !state.drag.active {
+				return false
+			}
+			state.backdropTap = !ev.Canceled && !state.drag.moved && !state.drag.onImage
+			state.drag = stageDrag{}
+			return true
+
+		case ui.InputZoom:
+			if !layout.hasImage || ev.Scale <= 0 {
+				return false
+			}
+			layout.viewport.zoomAround(ev.X, ev.Y, ev.Scale, true)
+			return true
+
+		case ui.InputScroll:
+			if width, height := ui.ImageSize(state.item.Image); width <= 0 || height <= 0 {
+				return false
+			}
+			if ev.Mods&(ui.Ctrl|ui.Super) != 0 || !ev.Precise {
+				if ev.DY == 0 {
 					return true
 				}
-				if tw, th, panable := viewport.liveTargetSpan(); panable {
-					state.panX = clampPanAxis(state.panX-ev.DX, tw, stageW)
-					state.panY = clampPanAxis(state.panY-ev.DY, th, stageH)
-					state.immediate = true
+				factor := float32(math.Pow(1.0022, float64(-ev.DY)))
+				if !ev.Precise {
+					if ev.DY < 0 {
+						factor = 1.2
+					} else {
+						factor = 1 / 1.2
+					}
 				}
+				layout.viewport.zoomAround(ev.X, ev.Y, factor, true)
 				return true
-
 			}
-			return false
-		})
-
-		if !hasImage {
-			c.Key("viewer-empty")
-			emptyMsg := item.Error
-			if emptyMsg == "" && item.Loading {
-				emptyMsg = i18n.Text(c, "imageViewerLoading", nil)
+			if tw, th, panable := layout.viewport.liveTargetSpan(); panable {
+				state.panX = clampPanAxis(state.panX-ev.DX, tw, layout.stageW)
+				state.panY = clampPanAxis(state.panY-ev.DY, th, layout.stageH)
+				state.immediate = true
 			}
-			if emptyMsg == "" {
-				emptyMsg = i18n.Text(c, "imageViewerUnavailable", nil)
-			}
-			card := ui.Column(c).
-				Absolute().Left(w*0.5).Top(h*0.5).TranslatePercent(-50, -50).
-				MaxWidth(min(float32(360), max(float32(160), w-32))).
-				Padding(16, 20).
-				AlignItems(ui.Center).Gap(6)
-			styleViewerFloating(card, &tok)
-			card.Children(func() {
-				ui.Icon(c, icons.Must("image")).Size(20, 20).TextColor(tok.Text.Muted)
-				ui.Text(c, emptyMsg).FontSize(tok.Typography.Body).TextColor(tok.Text.Primary).LineHeight(1.5)
-			})
-		}
+			return true
 
-		toolbar := viewerToolbar{
-			opening: opening, scale: scale, hasImage: hasImage, reduceMotion: reduceMotion,
 		}
-		toolbar.build(c, panel, &tok, o, dismiss)
-
-		// Quiet bottom caption / metadata pill when caller provides descriptive text.
-		if hasFooter {
-			renderViewerFooter(c, w, item, title, caption, metadata, hasImage, &tok)
-		}
-
+		return false
 	})
 }
 

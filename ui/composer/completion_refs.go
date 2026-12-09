@@ -141,8 +141,8 @@ func shiftRefsForCompletion(refs []composercore.TrackedRef, start, end, delta in
 }
 
 func effectiveEditorSelection(state *State, selStart, selEnd int) (int, int) {
-	if state != nil && state.hasPendingSel {
-		return min(state.pendingSelStart, state.pendingSelEnd), max(state.pendingSelStart, state.pendingSelEnd)
+	if state != nil && state.ed.hasPendingSel {
+		return min(state.ed.pendingSelStart, state.ed.pendingSelEnd), max(state.ed.pendingSelStart, state.ed.pendingSelEnd)
 	}
 	if selStart > selEnd {
 		return selEnd, selStart
@@ -207,18 +207,18 @@ func handleAtomicRefDeleteKey(
 	if k.Key != ui.KeyBackspace && k.Key != ui.KeyDelete {
 		return false
 	}
-	if len(state.refs) == 0 {
+	if len(state.ed.refs) == 0 {
 		return false
 	}
 	liveText := liveCanonicalKeyText(k, state)
 	if liveText != state.Text {
 		return false
 	}
-	refs := composercore.ValidateRefs(liveText, state.refs)
+	refs := composercore.ValidateRefs(liveText, state.ed.refs)
 	if len(refs) == 0 {
 		return false
 	}
-	state.refs = refs
+	state.ed.refs = refs
 
 	effStart, effEnd := effectiveEditorSelection(state, selStart, selEnd)
 	if effStart < effEnd {
@@ -226,10 +226,10 @@ func handleAtomicRefDeleteKey(
 		if idx < 0 {
 			return false
 		}
-		before := composercore.CloneTrackedRefs(state.refs)
+		before := composercore.CloneTrackedRefs(state.ed.refs)
 		removeTrackedReferenceAt(state, idx)
-		shrinkShortRefsIfNeeded(state, o, state.pendingSelStart, state.pendingSelEnd)
-		if dropped := collectDroppedAttachmentRefs(before, state.refs); len(dropped) > 0 {
+		shrinkShortRefsIfNeeded(state, o, state.ed.pendingSelStart, state.ed.pendingSelEnd)
+		if dropped := collectDroppedAttachmentRefs(before, state.ed.refs); len(dropped) > 0 {
 			removeBackingAttachmentsForDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, dropped)
 		}
 		state.dismissDraftPreview()
@@ -246,10 +246,10 @@ func handleAtomicRefDeleteKey(
 }
 
 func removeTrackedReferenceAt(state *State, idx int) {
-	if state == nil || idx < 0 || idx >= len(state.refs) {
+	if state == nil || idx < 0 || idx >= len(state.ed.refs) {
 		return
 	}
-	target := state.refs[idx]
+	target := state.ed.refs[idx]
 	if target.ByteStart < 0 || target.ByteEnd > len(state.Text) || target.ByteStart >= target.ByteEnd {
 		state.reconcileRefsWithCaret(-1)
 		return
@@ -272,8 +272,8 @@ func removeTrackedReferenceAt(state *State, idx int) {
 	newText := state.Text[:start] + state.Text[end:]
 	removed := end - start
 
-	remaining := make([]composercore.TrackedRef, 0, len(state.refs)-1)
-	for i, existing := range state.refs {
+	remaining := make([]composercore.TrackedRef, 0, len(state.ed.refs)-1)
+	for i, existing := range state.ed.refs {
 		if i == idx {
 			continue
 		}
@@ -290,12 +290,12 @@ func removeTrackedReferenceAt(state *State, idx int) {
 	}
 
 	if target.Trigger == composercore.TriggerCommand && target.ByteStart == 0 {
-		state.selectedCommand = nil
+		state.ed.selectedCommand = nil
 	}
-	state.archiveRefsSnapshot(state.Text, state.pillProj.Display, state.refs)
+	state.archiveRefsSnapshot(state.Text, state.ed.pillProj.Display, state.ed.refs)
 	state.Text = newText
-	state.lastText = newText
-	state.refs = composercore.ValidateRefs(newText, remaining)
+	state.ed.lastText = newText
+	state.ed.refs = composercore.ValidateRefs(newText, remaining)
 	state.invalidateDisplaySync()
 	state.setPendingCaret(utf8.RuneCountInString(newText[:start]))
 }
@@ -319,25 +319,25 @@ func shouldShrinkShortRefs(refs []composercore.TrackedRef) bool {
 }
 
 func shrinkShortRefsIfNeeded(state *State, o Options, selStart, selEnd int) bool {
-	if state == nil || o.Completion.DisableShortRefs || !shouldShrinkShortRefs(state.refs) {
+	if state == nil || o.Completion.DisableShortRefs || !shouldShrinkShortRefs(state.ed.refs) {
 		return false
 	}
 	return applyShortRefMode(state, true, selStart, selEnd)
 }
 
 func applyShortRefMode(state *State, shortMode bool, selStart, selEnd int) bool {
-	if state == nil || len(state.refs) == 0 || state.Text == "" {
+	if state == nil || len(state.ed.refs) == 0 || state.Text == "" {
 		return false
 	}
 	newText, newRefs, newSelStart, newSelEnd, changed := composercore.RewriteRefTokens(
-		state.Text, state.refs, shortMode, selStart, selEnd,
+		state.Text, state.ed.refs, shortMode, selStart, selEnd,
 	)
 	if !changed {
 		return false
 	}
 	state.Text = newText
-	state.lastText = newText
-	state.refs = newRefs
+	state.ed.lastText = newText
+	state.ed.refs = newRefs
 	state.invalidateDisplaySync()
 	state.setPendingSelection(newSelStart, newSelEnd)
 	return true

@@ -1,18 +1,18 @@
 package pathpicker
 
 import (
-	"fmt"
-	"hash/fnv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/skeleton"
 	"github.com/mira-lake/mila-ui/ui/spinner"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -41,9 +41,7 @@ func renderEntryRow(
 	if rawKey == "" {
 		rawKey = entry.Name
 	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(rawKey))
-	rowKey := fmt.Sprintf("entry-%016x", h.Sum64())
+	rowKey := keyutil.HashKey("entry-", rawKey)
 
 	c.Key(rowKey)
 	rowH := entryRowHeight
@@ -383,12 +381,13 @@ func renderStatusCard(c *ui.Context, tok theme.Tokens, spec statusCardSpec, redu
 					TextColor(tok.Text.Muted).LineHeight(theme.LineHeightCaption).TextAlign(ui.Center)
 			}
 			if spec.pathPreview != "" {
-				ui.Row(c).MaxWidthPercent(96).Padding(3, 8).Radius(tok.Radius.Small).
-					Background(neutralFace(tok, spec.tone.Surface)).Border(theme.BorderWidthBase, spec.tone.Border).
-					Children(func() {
-						ui.Text(c, spec.pathPreview).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontWeight(500).
-							TextColor(spec.tone.Text).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
-					})
+				tag.Tag(c, spec.pathPreview, tag.Options{
+					Size:      tag.TagMicro,
+					Monospace: true,
+					Color:     spec.tone.Mark,
+				}).MaxWidthPercent(96).Padding(3, 8).
+					Background(neutralFace(tok, spec.tone.Surface)).
+					Border(theme.BorderWidthBase, spec.tone.Border)
 			}
 			if spec.errorText != "" {
 				ui.Text(c, spec.errorText).Role(ui.RoleAlert).FontSize(tok.Typography.Caption).

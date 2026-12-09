@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -189,7 +190,7 @@ func treeMultiRemove(selected *[]string, id string, changed func()) {
 	}
 }
 
-func treeMultiPopupBody(c *ui.Context, selected *[]string, firstLabel string, otherLabels map[string]string, o TreeSelectOptions, room float32, available func() bool, treeBody func()) {
+func treeMultiPopupBody(c *ui.Context, selected *[]string, firstLabel string, otherLabels map[string]string, o TreeSelectOptions, room float32, available func() bool, onRemoved func(), treeBody func()) {
 	const regionGap = 6
 	const separator = 2*regionGap + theme.BorderWidthBase
 	count := len(*selected)
@@ -210,7 +211,7 @@ func treeMultiPopupBody(c *ui.Context, selected *[]string, firstLabel string, ot
 	}
 	col.Children(func() {
 		if count > 0 {
-			treeMultiTags(c, selected, firstLabel, otherLabels, o, maxTagHeight, available)
+			treeMultiTags(c, selected, firstLabel, otherLabels, o, maxTagHeight, available, onRemoved)
 			divider.Divider(c, divider.Options{Hairline: true, Decorative: true})
 		}
 		// Keep room for a complete tree row. In very short windows the outer
@@ -238,7 +239,7 @@ func treeMultiTagHeight(rows int) float32 {
 	return float32(rows*treeMultiChipHeight + (rows-1)*treeMultiTagGap + 2*treeMultiTagPad)
 }
 
-func treeMultiTags(c *ui.Context, selected *[]string, firstLabel string, otherLabels map[string]string, o TreeSelectOptions, maxHeight float32, available func() bool) ui.Element {
+func treeMultiTags(c *ui.Context, selected *[]string, firstLabel string, otherLabels map[string]string, o TreeSelectOptions, maxHeight float32, available func() bool, onRemoved func()) ui.Element {
 	c.Key("selected-tags")
 	scroll := ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(maxHeight).Shrink(0)
 	scroll.Children(func() {
@@ -249,15 +250,21 @@ func treeMultiTags(c *ui.Context, selected *[]string, firstLabel string, otherLa
 				if i > 0 {
 					label = otherLabels[id]
 				}
-				tag := ui.Row(c).MaxWidthPercent(100).MinWidth(0).Height(treeMultiChipHeight).Gap(2).PaddingStart(8).PaddingEnd(2).Radius(theme.TokensOf(c).Radius.Small).AlignItems(ui.Center)
-				styleSelectChip(c, tag).Children(func() {
-					ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).Tooltip(label)
-					selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading || o.Error != "", SelectMinimal).OnClick(func() {
+				chip := tag.Tag(c, label, tag.Options{
+					Borderless:   true,
+					Disabled:     o.Disabled || o.Loading || o.Error != "",
+					ReduceMotion: o.ReduceMotion,
+					CloseLabel:   i18n.Text(c, "selectRemove", map[string]any{"label": label}),
+					OnClose: func() {
 						if available() {
 							treeMultiRemove(selected, id, o.OnChange)
+							if onRemoved != nil {
+								onRemoved()
+							}
 						}
-					})
-				})
+					},
+				}).Height(treeMultiChipHeight).Tooltip(label)
+				styleSelectChip(c, chip)
 			}
 		})
 	})

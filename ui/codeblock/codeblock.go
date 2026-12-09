@@ -332,23 +332,18 @@ func compactBlockTitle(c *ui.Context, s *State, o Options, tok theme.Tokens) {
 		ui.Text(c, o.Title).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).Padding(0, 3).SingleLine().Ellipsis("…").Tooltip(o.Title)
 		return
 	}
-	trigger := ui.ButtonBase(c.Key("collapse")).Role(ui.RoleDisclosure).Label(o.Title).Expanded(!s.Collapsed).
-		Grow(1).MinWidth(0).MinHeight(24).Padding(0, 3).Gap(4).AlignItems(ui.Center).Justify(ui.Start).Radius(tok.Radius.Small).
-		Cursor(ui.CursorPointer).OnClick(func() { s.Collapsed = !s.Collapsed })
-	tok.ConfigureFocusRing(trigger, false)
-	if !trigger.IsDisabled() {
-		if trigger.Pressed() {
-			trigger.Background(tok.Action.GhostPressed)
-		} else if trigger.Hovered() {
-			trigger.Background(tok.Action.GhostHover)
-		}
-	}
-	trigger.Children(func() {
-		glyph := icons.ChevronDown()
-		if s.Collapsed {
-			glyph = icons.ChevronRight()
-		}
-		ui.Icon(c, glyph).Size(12, 12).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-		ui.Text(c, o.Title).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).MinWidth(0).SingleLine().Ellipsis("…")
-	})
+	c.Key("collapse")
+	button.Button(c, o.Title, button.Options{
+		Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: o.ReduceMotion},
+		Content: func() {
+			glyph := icons.ChevronDown()
+			if s.Collapsed {
+				glyph = icons.ChevronRight()
+			}
+			ui.Icon(c, glyph).Size(12, 12).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
+			ui.Text(c, o.Title).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).MinWidth(0).SingleLine().Ellipsis("…")
+		},
+	}).Role(ui.RoleDisclosure).Expanded(!s.Collapsed).
+		Grow(1).MinWidth(0).Padding(0, 3).Gap(4).Justify(ui.Start).
+		OnClick(func() { s.Collapsed = !s.Collapsed })
 }

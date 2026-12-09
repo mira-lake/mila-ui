@@ -168,19 +168,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 			pace = motion.PaceOf(c, motion.CadenceAmbient)
 		}
 		nStops := len(levels)
-		trackRim := tok.Border.Subtle
-		if tok.HighContrast || tok.Mode == theme.AppearanceBlack {
-			trackRim = tok.Border.Control
-		}
-		teal, blue := tok.Accent.Teal, tok.Accent.Blue
-		indigo, purple := tok.Accent.Indigo, tok.Accent.Purple
-		tealStop, indigoStop, purpleStop := teal.Fill, indigo.Fill, purple.Fill
-		if tok.Mode != theme.AppearanceLight {
-			tealStop, indigoStop, purpleStop = teal.Mark, indigo.Mark, purple.Mark
-		}
-		shadow := tok.Shadow.Subtle
-		disabledIcon, disabledSurface := tok.Disabled.Icon, tok.Disabled.Surface
-		trackSurface, controlBorder, focus := tok.Surface.Inset, tok.Border.Control, tok.Focus
+		style := resolveReasoningTrackStyle(tok)
 
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
 			paintDisabled, _ := watch.Sample(c, &stream.disabled)
@@ -188,10 +176,10 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 				stream.ticking = false
 				return
 			}
-			trackFill, tickOnFill, thumb := blue.Fill, blue.OnFill, blue.OnFill
+			trackFill, tickOnFill, thumb := style.blue.Fill, style.blue.OnFill, style.blue.OnFill
 			tickFade := 1 - particleAlpha
 			if paintDisabled {
-				trackFill, tickOnFill, thumb = disabledIcon, disabledSurface, disabledSurface
+				trackFill, tickOnFill, thumb = style.disabledIcon, style.disabledSurface, style.disabledSurface
 				tickFade = 1
 			}
 			trackY := r.Y + (r.H-reasoningTrackHeight)/2
@@ -204,8 +192,8 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 			trackRadius := reasoningTrackHeight / 2
 
 			// 1. Recessed 24-DIP capsule track.
-			p.Fill(trackRect, trackSurface, trackRadius)
-			p.Stroke(trackRect, trackRim, trackRadius, 1)
+			p.Fill(trackRect, style.trackSurface, trackRadius)
+			p.Stroke(trackRect, style.trackRim, trackRadius, 1)
 
 			// 2. Inset center geometry (16 DIP from each edge so 28-32 DIP thumb + shadow never clip).
 			inset := min(reasoningInset, r.W/2)
@@ -259,35 +247,35 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 							}
 
 							if ultrafastBlend > 0.01 && !paintDisabled {
-								paintReasoningGradient(p, trackRect, angle, .52, ultrafastBlend, tealStop, blue.Mark, blue.Fill)
+								paintReasoningGradient(p, trackRect, angle, .52, ultrafastBlend, style.tealStop, style.blue.Mark, style.blue.Fill)
 							}
 
 							if ultraBlend > 0.01 && !paintDisabled {
-								startColor := blue.Fill
+								startColor := style.blue.Fill
 								if ultrafastBlend > 0.01 {
-									startColor = tealStop
+									startColor = style.tealStop
 								}
-								paintReasoningGradient(p, trackRect, angle, .64, ultraBlend, startColor, indigoStop, purpleStop)
+								paintReasoningGradient(p, trackRect, angle, .64, ultraBlend, startColor, style.indigoStop, style.purpleStop)
 
 								drift := float32(0)
 								if effects {
 									phase := paintutil.CyclePhase(stream.lastTick, 6*time.Second)
 									drift = float32(math.Sin(phase * 2 * math.Pi))
 								}
-								glow := purple.Text
+								glow := style.purple.Text
 								if ultrafastBlend > 0.5 {
-									glow = teal.Text
+									glow = style.teal.Text
 								}
 								paintReasoningGlow(p, trackRect, rtl, 0.16+0.04*drift, -14, 42, 52, glow.Alpha(0.45*ultraBlend))
-								paintReasoningGlow(p, trackRect, rtl, 0.66-0.05*drift, -10, 48, 46, indigo.Mark.Alpha(0.42*ultraBlend))
-								paintReasoningGlow(p, trackRect, rtl, 0.88+0.03*drift, -6, 36, 40, purple.Mark.Alpha(0.38*ultraBlend))
+								paintReasoningGlow(p, trackRect, rtl, 0.66-0.05*drift, -10, 48, 46, style.indigo.Mark.Alpha(0.42*ultraBlend))
+								paintReasoningGlow(p, trackRect, rtl, 0.88+0.03*drift, -6, 36, 40, style.purple.Mark.Alpha(0.38*ultraBlend))
 							}
 
 							if particleAlpha > 0.01 && effects {
 								if active && (isUltra || hasSpeed) {
 									motion.RequestFrame(p, pace)
 								}
-								stream.paintParticles(p, trackRect, fillRect, hasSpeed, rtl, particleAlpha, ultrafastBlend, blue.OnFill)
+								stream.paintParticles(p, trackRect, fillRect, hasSpeed, rtl, particleAlpha, ultrafastBlend, style.blue.OnFill)
 							}
 						})
 					})
@@ -320,9 +308,9 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 						if tickFade <= 0.02 {
 							continue
 						}
-						tickColor = theme.ScaleAlpha(controlBorder, tickFade)
+						tickColor = theme.ScaleAlpha(style.controlBorder, tickFade)
 					} else {
-						tickColor = controlBorder
+						tickColor = style.controlBorder
 					}
 				}
 				dot := ui.Rect{X: tx - tickR, Y: thumbCY - tickR, W: reasoningTickSize, H: reasoningTickSize}
@@ -338,15 +326,15 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 					W: thumbSize,
 					H: thumbSize,
 				}
-				shadow.Paint(p, thumbRect, half)
+				style.shadow.Paint(p, thumbRect, half)
 				p.Fill(thumbRect, thumb, half)
-				p.Stroke(thumbRect, controlBorder, half, 0.75)
+				p.Stroke(thumbRect, style.controlBorder, half, 0.75)
 
 				if focused && !paintDisabled {
-					paintSliderFocus(p, thumbRect, half, focus)
+					paintSliderFocus(p, thumbRect, half, style.focus)
 				}
 			} else if focused && !paintDisabled {
-				paintSliderFocus(p, trackRect, trackRadius, focus)
+				paintSliderFocus(p, trackRect, trackRadius, style.focus)
 			}
 		})
 
@@ -359,4 +347,50 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		}, selection, e.LayoutBounds().W, disabled, tok)
 	})
 	return control
+}
+
+type reasoningTrackStyle struct {
+	trackSurface    ui.Color
+	trackRim        ui.Color
+	controlBorder   ui.Color
+	disabledIcon    ui.Color
+	disabledSurface ui.Color
+	teal            theme.Tone
+	blue            theme.Tone
+	indigo          theme.Tone
+	purple          theme.Tone
+	tealStop        ui.Color
+	indigoStop      ui.Color
+	purpleStop      ui.Color
+	shadow          theme.ShadowSpec
+	focus           theme.FocusTokens
+}
+
+func resolveReasoningTrackStyle(tok theme.Tokens) reasoningTrackStyle {
+	trackRim := tok.Border.Subtle
+	if tok.HighContrast || tok.Mode == theme.AppearanceBlack {
+		trackRim = tok.Border.Control
+	}
+	teal, blue := tok.Accent.Teal, tok.Accent.Blue
+	indigo, purple := tok.Accent.Indigo, tok.Accent.Purple
+	tealStop, indigoStop, purpleStop := teal.Fill, indigo.Fill, purple.Fill
+	if tok.Mode != theme.AppearanceLight {
+		tealStop, indigoStop, purpleStop = teal.Mark, indigo.Mark, purple.Mark
+	}
+	return reasoningTrackStyle{
+		trackSurface:    tok.Surface.Inset,
+		trackRim:        trackRim,
+		controlBorder:   tok.Border.Control,
+		disabledIcon:    tok.Disabled.Icon,
+		disabledSurface: tok.Disabled.Surface,
+		teal:            teal,
+		blue:            blue,
+		indigo:          indigo,
+		purple:          purple,
+		tealStop:        tealStop,
+		indigoStop:      indigoStop,
+		purpleStop:      purpleStop,
+		shadow:          tok.Shadow.Subtle,
+		focus:           tok.Focus,
+	}
 }

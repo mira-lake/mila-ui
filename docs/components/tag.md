@@ -72,7 +72,9 @@ hairline border), `Solid` (filled status surface with WCAG contrast ink) or
 `Outline` (transparent fill with semantic border). `Color` accepts an
 arbitrary `ui.Color` and automatically resolves readable foreground/solid ink
 across dark and light themes. `Borderless` removes borders on subtle and solid
-pills while keeping outline borders intact.
+pills while keeping outline borders intact. `Pill` rounds corners to a full
+capsule (`theme.RadiusPill`), and `Dot` renders a 6×6 semantic status dot
+before the label when neither `Spin` nor `Icon` is set (`Spin` > `Icon` > `Dot`).
 
 Setting `Spin: true` rotates `Icon` in 24 discrete steps per 1.2s at paint time
 (`Painter.Now` + `Painter.After`). It triggers zero view rebuilds, leaves no

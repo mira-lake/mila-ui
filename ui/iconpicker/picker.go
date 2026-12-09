@@ -74,11 +74,30 @@ func picker(c *ui.Context, value *string, s *State, o Options, ownerGen uint64) 
 	}
 	label := text(o.Label, "iconPickerLabel")
 	display := s.displayName(*value)
-	t := c.Theme()
 	tok := theme.TokensOf(c)
 	// The popover trigger hosts both icon-only and labeled dropdown faces.
-	b := ui.ButtonBase(c.Key("iconpicker-trigger-"+strconv.FormatUint(ownerGen, 10))).Bind(&s.trigger).Row().Height(36).MinWidth(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).
-		Background(tok.Action.Secondary).Border(1, tok.Border.Control).Radius(t.Radius).Label(label).Value(display).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog).Disabled(o.Disabled)
+	b := button.Button(c.Key("iconpicker-trigger-"+strconv.FormatUint(ownerGen, 10)), label, button.Options{
+		Style: button.Style{Variant: button.Neutral, Size: button.Medium, Disabled: o.Disabled, ReduceMotion: true},
+		Content: func() {
+			glyph, ok := icons.ByName(display)
+			if !ok {
+				glyph = icons.CircleHelp()
+				if *value == "" {
+					glyph = icons.Plus()
+				}
+			}
+			ui.Icon(c, glyph).Size(16, 16).AccessHidden(true)
+			if !o.IconOnly {
+				v := display
+				if v == "" {
+					v = text(o.Placeholder, "iconPickerPlaceholder")
+				}
+				ui.Text(c, v).SingleLine().MinWidth(0).Grow(1).AccessHidden(true)
+				ui.Icon(c, icons.ChevronsUpDown()).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
+			}
+		},
+	}).Bind(&s.trigger).MinWidth(0).Shrink(1).Padding(0, 12).Gap(8).
+		Value(display).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog)
 	// Let a pointer press on the trigger finish its toggle. Tab to the trigger
 	// is a focus exit, just like Tab to any other control outside the panel.
 	wasOpen := s.Open
@@ -96,13 +115,15 @@ func picker(c *ui.Context, value *string, s *State, o Options, ownerGen uint64) 
 			}
 		})
 	}
-	tok.ConfigureFocusRing(b, false).Expanded(s.Open)
+	b.Expanded(s.Open)
 	if o.IconOnly {
-		b.Width(36).Padding(0).Center()
+		b.Width(button.Medium.Height()).Padding(0).Center()
 		if *value == "" {
 			b.BorderStyle(ui.BorderDashed).TextColor(tok.Text.Muted)
 		}
-		if !s.Open {
+		if s.Open {
+			b.Tooltip("")
+		} else {
 			b.Tooltip(label)
 		}
 	}
@@ -113,27 +134,6 @@ func picker(c *ui.Context, value *string, s *State, o Options, ownerGen uint64) 
 	}).OnShortcut(0, ui.KeyDown, func() {
 		if !c.WindowHidden() {
 			s.Open = true
-		}
-	})
-	if b.Hovered() && !b.IsDisabled() {
-		b.Background(tok.Action.SecondaryHover)
-	}
-	b.Children(func() {
-		glyph, ok := icons.ByName(display)
-		if !ok {
-			glyph = icons.CircleHelp()
-			if *value == "" {
-				glyph = icons.Plus()
-			}
-		}
-		ui.Icon(c, glyph).Size(16, 16).AccessHidden(true)
-		if !o.IconOnly {
-			v := display
-			if v == "" {
-				v = text(o.Placeholder, "iconPickerPlaceholder")
-			}
-			ui.Text(c, v).SingleLine().MinWidth(0).Grow(1).AccessHidden(true)
-			ui.Icon(c, icons.ChevronsUpDown()).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
 		}
 	})
 	confirm := func(name string) {

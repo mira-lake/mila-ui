@@ -651,3 +651,88 @@ func TestPopupSearchFractionalShiftAndOutsideStationaryPointerKeepKeyboardHighli
 		})
 	}
 }
+
+func TestPopupSearchNonEmptyQueryTabShiftTabEscapeAndClear(t *testing.T) {
+	selected, query := "alpha", ""
+	choices := []picker.SelectOption{
+		{ID: "alpha", Label: "Alpha"},
+		{ID: "beta", Label: "Beta"},
+		{ID: "gamma", Label: "Gamma"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Gap(8).Children(func() {
+			ui.Button(c.Key("before"), "Before")
+			picker.Select(c.Key("model"), &selected, choices, picker.SelectOptions{
+				Label:             "Model",
+				Variant:           picker.SelectMinimal,
+				Query:             &query,
+				PopupSearch:       true,
+				SearchPlaceholder: "Filter models",
+			})
+			ui.Button(c.Key("after"), "After")
+		})
+	}, 480, 320)
+	tt.SetLocale("en")
+
+	openWithQuery := func(q string) {
+		t.Helper()
+		pickerClickRole(t, tt, ui.RolePopUpButton, "Model")
+		tt.Frame()
+		tt.Type(q)
+		tt.Frame()
+		if query != q {
+			t.Fatalf("query = %q, want %q", query, q)
+		}
+	}
+
+	// 1. Tab with non-empty query exits the popup directly to "After" instead of landing on clear button.
+	openWithQuery("be")
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleListBox, "Model"); open {
+		t.Fatal("Tab with non-empty query left PopupSearch open")
+	}
+	if !tt.Focused("After") {
+		t.Fatalf("Tab with non-empty query did not focus After")
+	}
+
+	// 2. Shift+Tab with non-empty query exits directly to "Before".
+	openWithQuery("ga")
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleListBox, "Model"); open {
+		t.Fatal("Shift+Tab with non-empty query left PopupSearch open")
+	}
+	if !tt.Focused("Before") {
+		t.Fatalf("Shift+Tab with non-empty query did not focus Before")
+	}
+
+	// 3. Escape with non-empty query closes the popup and returns focus to trigger.
+	openWithQuery("al")
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if _, open := tt.AccessByRole(ui.RoleListBox, "Model"); open {
+		t.Fatal("Escape with non-empty query left PopupSearch open")
+	}
+	trigger, ok := tt.AccessByRole(ui.RolePopUpButton, "Model")
+	if !ok || !trigger.Focused {
+		t.Fatalf("Escape did not return focus to trigger: %+v", trigger)
+	}
+
+	// 4. Mouse clicking the clear button empties query while keeping popup open and editor focused.
+	openWithQuery("be")
+	pickerClickRole(t, tt, ui.RoleButton, "Clear selection")
+	tt.Frame()
+	if query != "" {
+		t.Fatalf("clear button did not reset query: got %q", query)
+	}
+	if _, open := tt.AccessByRole(ui.RoleListBox, "Model"); !open {
+		t.Fatal("clear button closed PopupSearch")
+	}
+	tt.Type("ga")
+	tt.Frame()
+	if query != "ga" {
+		t.Fatalf("clear button lost search input keyboard focus: typing produced query=%q, want %q", query, "ga")
+	}
+}

@@ -754,7 +754,7 @@ func attachClusterTooltip(c *ui.Context, anchor ui.Element, label string, kind c
 	}
 	ui.TooltipBase(c, anchor, func(tip ui.Element) {
 		tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1.25)).
-			Background(fill).TextColor(text).FontSize(t.FontSize - 1)
+			Background(fill).TextColor(text).FontSize(tok.Typography.Label)
 		if tok.Mode == theme.AppearanceBlack {
 			tip.Border(theme.BorderWidthBase, tok.Border.Control)
 		} else {

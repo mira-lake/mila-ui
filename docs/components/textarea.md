@@ -34,7 +34,11 @@ and bottom padding visually clear as the text scrolls. Padding and borders sit
 outside the line count; the host still needs to supply reasonable available space.
 
 Nonpositive bounds default to 3 and 8. If the effective maximum is below the
-minimum, it is raised to the minimum. `Label` is the accessible name and
+minimum, it is raised to the minimum. `Size` (`theme.ControlSize`) selects
+visual density for bordered editors: zero (`theme.ControlMedium`) keeps standard
+padding and `1.5` line height, while `theme.ControlSmall` switches to tighter
+padding, `1.4` line height, and a `28`-DIP minimum height unless `Borderless`
+or `FillHeight` is set. `Label` is the accessible name and
 `Placeholder` is a hint, never a value or a replacement for a visible label.
 `Disabled`, `ReadOnly` and `Invalid` retain native behavior. Read-only text can
 still be selected and copied. An enabled standalone textarea with `Invalid`

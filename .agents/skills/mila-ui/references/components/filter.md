@@ -31,7 +31,7 @@ Controlled flat AND facet-filter toolbar (`Editor`) with finite-choice add/repla
 - `Options.OnChange` must be adopted synchronously into `conditions` by the host; opening, menu navigation, dismissal (`Escape` / outside click), and external updates never emit `OnChange`.
 - Bump `Options.Revision` whenever the host replaces `conditions` explicitly—even for equal values—and change `Options.Scope` across datasets; external scope, revision, or value changes dismiss any open menu.
 - `filter.Editor` lets users add/replace `filter.Choice` facets using each field's `DefaultOperator` (or first operator); legacy `filter.Text`, `filter.Date`, and `filter.Multiple` conditions stay visible and removable without conversion.
-- `filter.CascadingMenu` automatically falls back to `filter.ClickMenu` in windows narrower than 800 DIP, and `Options.Stacked` forces the compact stacked layout.
+- `filter.CascadingMenu` automatically falls back to `filter.ClickMenu` in windows narrower than 800 DIP, `Options.Stacked` forces the compact stacked layout, and `Options.ReduceMotion` snaps anchored chip/menu transitions alongside system reduced motion.
 
 ## Related & Next Hop
 

@@ -10,7 +10,7 @@ import (
 )
 
 func radiusViolations(f productionFile) []ast.Expr {
-	imports := importedNames(f.file)
+	imports := f.importNames()
 	var bad []ast.Expr
 	var scan func(ast.Node, map[any]bool)
 	scan = func(root ast.Node, styled map[any]bool) {

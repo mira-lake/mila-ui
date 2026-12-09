@@ -44,7 +44,7 @@ neutral border and filled dot, preserving the chosen value without an active
 accent. Metadata uses secondary caption text and aligns at the bottom of grid
 cards; a lock marks an unavailable option's reason.
 
-`Icon` is optional and uses the shared SVG vocabulary. `Preview(c, id)` builds
+`Icon` is optional and uses the shared SVG vocabulary. `Preview(id)` builds
 noninteractive caller-owned content above each card's label. Do not put buttons,
 links, inputs or other focusable controls inside a radio card. Keep previews
 build-scoped; elements/parts must not be retained. `OnChange` receives the

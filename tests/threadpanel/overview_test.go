@@ -439,3 +439,494 @@ func TestOverviewTrailingGitDividerOnlyWhenArtifactsPresent(t *testing.T) {
 		t.Fatal("Overview omitted the divider between Git and Artifacts when Artifacts section is present")
 	}
 }
+
+func TestOverviewMetadataLabelWidthMeasuredForLocales(t *testing.T) {
+	measureCase := func(t *testing.T, locale string) (labelBounds, valueBounds ui.Rect) {
+		t.Helper()
+		var state threadpanel.OverviewState
+		data := sampleOverviewData()
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+		}, 380, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale(locale)
+		tt.Frame()
+		tt.Frame()
+
+		// Find the base metadata listitem and its value control.
+		var baseLabel string
+		switch locale {
+		case "en", "EN-US":
+			baseLabel = "Comparison base"
+		default:
+			// Unbundled locales like "de" fall back to the catalog source locale;
+			// the label column must still measure from rendered text without panic
+			// or hardcoded "en" prefix branching.
+			baseLabel = "比较基准"
+		}
+		row, ok := tt.AccessByRole(ui.RoleListItem, baseLabel)
+		if !ok {
+			t.Fatalf("locale %q: missing metadata row %q", locale, baseLabel)
+		}
+		if row.Bounds.W <= 0 || row.Bounds.H <= 0 {
+			t.Fatalf("locale %q: invalid metadata row bounds %+v", locale, row.Bounds)
+		}
+		val, ok := tt.AccessByRole(ui.RoleComboBox, baseLabel)
+		if !ok {
+			t.Fatalf("locale %q: missing base selector combobox %q", locale, baseLabel)
+		}
+		return row.Bounds, val.Bounds
+	}
+
+	enRow, enVal := measureCase(t, "en")
+	enUSRow, enUSVal := measureCase(t, "EN-US")
+	zhRow, zhVal := measureCase(t, "zh-Hans")
+	deRow, deVal := measureCase(t, "de")
+
+	enOffset := enVal.X - enRow.X
+	enUSOffset := enUSVal.X - enUSRow.X
+	zhOffset := zhVal.X - zhRow.X
+	deOffset := deVal.X - deRow.X
+
+	// Uppercase "EN-US" must compute the exact same measured label column width
+	// as "en" instead of falling back to the narrow 76-DIP floor.
+	if enOffset-enUSOffset > 1 || enUSOffset-enOffset > 1 {
+		t.Fatalf("EN-US value column offset %.1f diverged from en %.1f", enUSOffset, enOffset)
+	}
+	if enUSOffset <= zhOffset+20 {
+		t.Fatalf("EN-US offset %.1f did not widen over compact zh-Hans offset %.1f", enUSOffset, zhOffset)
+	}
+	// Unbundled "de" falls back to the catalog source strings and measures the
+	// same label width as zh-Hans without hardcoded locale prefix branching.
+	if deOffset-zhOffset > 1 || zhOffset-deOffset > 1 {
+		t.Fatalf("de value column offset %.1f diverged from source locale %.1f", deOffset, zhOffset)
+	}
+	if deRow.H > 36 || enUSRow.H > 36 {
+		t.Fatalf("expected single-line metadata rows when measured labels fit: enUS.H=%.1f de.H=%.1f", enUSRow.H, deRow.H)
+	}
+}
+
+func TestOverviewNarrowPanelWrapsLongMetadataLabels(t *testing.T) {
+	for _, locale := range []string{"en", "EN-US"} {
+		for _, panelW := range []int{200, 240} {
+			t.Run(fmt.Sprintf("%s-%d", locale, panelW), func(t *testing.T) {
+				var state threadpanel.OverviewState
+				data := sampleOverviewData()
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+					threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+				}, panelW, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt.SetLocale(locale)
+				tt.Frame()
+				tt.Frame()
+
+				row, ok := tt.AccessByRole(ui.RoleListItem, "Comparison base")
+				if !ok {
+					t.Fatalf("locale %q width %d: missing Comparison base metadata row", locale, panelW)
+				}
+				// In 200-240 DIP narrow panels, descriptions caps label column to 42% of row width,
+				// so "Comparison base" must wrap onto two lines instead of forcing SingleLine truncation.
+				if row.Bounds.H <= 36 {
+					t.Fatalf("locale %q width %d: expected wrapped multi-line row height > 36, got %.1f", locale, panelW, row.Bounds.H)
+				}
+			})
+		}
+	}
+}
+
+func TestOverviewArtifactDetailsPopoverScrollsInShortWindowAndReturnsFocus(t *testing.T) {
+	closed := false
+	state := threadpanel.OverviewState{
+		Open: map[string]*bool{
+			"collaboration": &closed,
+			"git":           &closed,
+		},
+	}
+	data := threadpanel.OverviewData{
+		Collaborators: sampleOverviewData().Collaborators,
+		Artifacts:     sampleOverviewData().Artifacts[:1],
+	}
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+	}, 400, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	// Scroll Overview down in the 180-DIP short window until the artifact trigger is in view.
+	tt.Wheel(200, 90, 0, 400)
+	tt.Frame()
+	tt.Frame()
+
+	triggerName := "Artifact details: Review specification"
+	if err := tt.Click(triggerName); err != nil {
+		t.Fatalf("click artifact details trigger: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+
+	copyBtn, ok := tt.AccessByRole(ui.RoleButton, "Copy artifact path")
+	if !ok {
+		t.Fatal("missing Copy artifact path button inside popover")
+	}
+	// Scroll the popover content down so the trailing location/copy row enters the visible viewport.
+	if copyBtn.Bounds.Y+copyBtn.Bounds.H > 174 {
+		tt.Wheel(200, 80, 0, 260)
+		tt.Frame()
+		copyBtn, ok = tt.AccessByRole(ui.RoleButton, "Copy artifact path")
+		if !ok {
+			t.Fatal("Copy artifact path button disappeared after scrolling popover")
+		}
+	}
+	if copyBtn.Bounds.Y < 0 || copyBtn.Bounds.Y+copyBtn.Bounds.H > 180 {
+		t.Fatalf("Copy artifact path remains clipped outside short window after scroll: %+v", copyBtn.Bounds)
+	}
+	tt.ClickAt(copyBtn.Bounds.X+copyBtn.Bounds.W/2, copyBtn.Bounds.Y+copyBtn.Bounds.H/2)
+	tt.Frame()
+	if got := tt.Clipboard(); got != "/workspace/atlas/deliverables/review-spec-v2.md" {
+		t.Fatalf("copied artifact path = %q, want /workspace/atlas/deliverables/review-spec-v2.md", got)
+	}
+
+	// Escape dismisses the popover and returns focus to the artifact details trigger.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if _, stillOpen := tt.AccessByRole(ui.RoleButton, "Copy artifact path"); stillOpen {
+		t.Fatal("artifact details popover remained open after Escape")
+	}
+	trigger, ok := tt.AccessByRole(ui.RoleButton, triggerName)
+	if !ok || !trigger.Focused {
+		t.Fatalf("expected focus returned to %q after Escape, got ok=%v focused=%v", triggerName, ok, trigger.Focused)
+	}
+}
+
+func TestOverviewGitFileDirReplacementNoPanicAndTrailingIsolated(t *testing.T) {
+	orders := []struct {
+		name  string
+		files []threadpanel.GitCommitFile
+	}{
+		{
+			name: "delete-file-then-add-child",
+			files: []threadpanel.GitCommitFile{
+				{Path: "docs", Added: 0, Deleted: 12},
+				{Path: "docs/start.md", Added: 5, Deleted: 2},
+			},
+		},
+		{
+			name: "add-child-then-delete-file",
+			files: []threadpanel.GitCommitFile{
+				{Path: "docs/start.md", Added: 5, Deleted: 2},
+				{Path: "docs", Added: 0, Deleted: 12},
+			},
+		},
+	}
+
+	for _, tc := range orders {
+		t.Run(tc.name, func(t *testing.T) {
+			openFiles := true
+			closed := false
+			state := threadpanel.OverviewState{
+				Open: map[string]*bool{
+					"collaboration": &closed,
+					"commits":       &closed,
+					"files":         &openFiles,
+				},
+			}
+			data := threadpanel.OverviewData{
+				RootPath:       "/workspace/repo",
+				CommittedFiles: tc.files,
+			}
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+			}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			dirRow, okDir := tt.AccessByRole(ui.RoleTreeItem, "docs · 1")
+			fileRow, okFile := tt.AccessByRole(ui.RoleTreeItem, "docs · +0 −12")
+			childRow, okChild := tt.AccessByRole(ui.RoleTreeItem, "start.md · +5 −2")
+			if !okDir || !okFile || !okChild {
+				t.Fatalf("expected directory docs, deleted file docs, and child start.md rows: dir=%v file=%v child=%v",
+					okDir, okFile, okChild)
+			}
+			if dirRow.Bounds == fileRow.Bounds {
+				t.Fatalf("directory docs and deleted file docs collapsed onto identical bounds: %+v", dirRow.Bounds)
+			}
+
+			// Verify trailing stats match each row type without cross-contamination:
+			// deleted file "docs" renders −12 on its row while directory "docs" renders
+			// its file count "1" on its row (section totals are +5 −14).
+			delStat, okDel := tt.Find("−12")
+			if !okDel {
+				t.Fatal("missing deleted file trailing stat −12 for docs")
+			}
+			if delStat.Y+delStat.H/2 < fileRow.Bounds.Y || delStat.Y+delStat.H/2 > fileRow.Bounds.Y+fileRow.Bounds.H {
+				t.Fatalf("trailing −12 (%+v) did not render inside deleted file docs row (%+v); directory row is (%+v)",
+					delStat, fileRow.Bounds, dirRow.Bounds)
+			}
+			dirCount, okCount := tt.Find("1")
+			if !okCount {
+				t.Fatal("missing directory trailing file count 1 for docs")
+			}
+			if dirCount.Y+dirCount.H/2 < dirRow.Bounds.Y || dirCount.Y+dirCount.H/2 > dirRow.Bounds.Y+dirRow.Bounds.H {
+				t.Fatalf("trailing count 1 (%+v) did not render inside directory docs row (%+v)", dirCount, dirRow.Bounds)
+			}
+			childStat, okChildStat := tt.Find("−2")
+			if !okChildStat {
+				t.Fatal("missing child trailing stat −2 for docs/start.md")
+			}
+			if childStat.Y+childStat.H/2 < childRow.Bounds.Y || childStat.Y+childStat.H/2 > childRow.Bounds.Y+childRow.Bounds.H {
+				t.Fatalf("trailing −2 (%+v) did not render inside child start.md row (%+v)", childStat, childRow.Bounds)
+			}
+		})
+	}
+}
+
+func TestOverviewFileTreeRootPathAndRepoSwitchIsolation(t *testing.T) {
+	openFiles := true
+	closed := false
+	state := threadpanel.OverviewState{
+		Open: map[string]*bool{
+			"collaboration": &closed,
+			"commits":       &closed,
+			"files":         &openFiles,
+		},
+	}
+	sameFiles := []threadpanel.GitCommitFile{
+		{Path: "src/a.go", Added: 3, Deleted: 1},
+	}
+	data := threadpanel.OverviewData{
+		RootPath:       "/repo-a",
+		CommittedFiles: sameFiles,
+	}
+	var selectedPaths []string
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{
+			ReduceMotion: true,
+			OnSelectFile: func(p string) { selectedPaths = append(selectedPaths, p) },
+		})
+	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	rowA, ok := tt.AccessByRole(ui.RoleTreeItem, "a.go · +3 −1")
+	if !ok {
+		t.Fatal("missing a.go row under /repo-a")
+	}
+	tt.ClickAt(rowA.Bounds.X+40, rowA.Bounds.Y+rowA.Bounds.H/2)
+	tt.Frame()
+	if state.Selected["files"] != "src/a.go" {
+		t.Fatalf("selected under /repo-a = %q, want src/a.go", state.Selected["files"])
+	}
+
+	// Copy absolute path under /repo-a.
+	tt.RightClickAt(rowA.Bounds.X+40, rowA.Bounds.Y+rowA.Bounds.H/2)
+	tt.Frame()
+	if err := tt.Click("Copy"); err != nil {
+		t.Fatalf("open Copy submenu under /repo-a: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("Absolute Path"); err != nil {
+		t.Fatalf("click Absolute Path under /repo-a: %v", err)
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); got != "/repo-a/src/a.go" {
+		t.Fatalf("clipboard under /repo-a = %q, want /repo-a/src/a.go", got)
+	}
+
+	// Switch the same OverviewState to /repo-b with identical relative paths.
+	data.RootPath = "/repo-b"
+	tt.Frame()
+	tt.Frame()
+
+	if state.Selected["files"] != "" {
+		t.Fatalf("old selection leaked after switching root to /repo-b: %q", state.Selected["files"])
+	}
+	rowB, ok := tt.AccessByRole(ui.RoleTreeItem, "a.go · +3 −1")
+	if !ok {
+		t.Fatal("missing a.go row under /repo-b")
+	}
+	if rowB.Selected {
+		t.Fatal("old tree selection remained active after switching root to /repo-b")
+	}
+
+	// Copy absolute path under /repo-b must use the new RootPath.
+	tt.RightClickAt(rowB.Bounds.X+40, rowB.Bounds.Y+rowB.Bounds.H/2)
+	tt.Frame()
+	if err := tt.Click("Copy"); err != nil {
+		t.Fatalf("open Copy submenu under /repo-b: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("Absolute Path"); err != nil {
+		t.Fatalf("click Absolute Path under /repo-b: %v", err)
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); got != "/repo-b/src/a.go" {
+		t.Fatalf("clipboard under /repo-b = %q, want /repo-b/src/a.go", got)
+	}
+}
+
+func TestOverviewUncommittedTreeRetiredAcrossEmptyRepoRoundTrip(t *testing.T) {
+	openTrue := true
+	closed := false
+	state := threadpanel.OverviewState{
+		Open: map[string]*bool{
+			"collaboration": &closed,
+			"commits":       &closed,
+			"files":         &closed,
+			"uncommitted":   &openTrue,
+		},
+	}
+	uncommittedA := []threadpanel.GitCommitFile{
+		{Path: "src/draft.go", Added: 7, Deleted: 2},
+	}
+	data := threadpanel.OverviewData{
+		RootPath:         "/repo-a",
+		CommittedFiles:   []threadpanel.GitCommitFile{{Path: "README.md", Added: 1, Deleted: 0}},
+		UncommittedFiles: uncommittedA,
+	}
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	// Select the uncommitted file and collapse its parent directory "src" in repo A.
+	draftRow, ok := tt.AccessByRole(ui.RoleTreeItem, "draft.go · +7 −2")
+	if !ok {
+		t.Fatal("missing uncommitted draft.go row under /repo-a")
+	}
+	tt.ClickAt(draftRow.Bounds.X+40, draftRow.Bounds.Y+draftRow.Bounds.H/2)
+	tt.Frame()
+	if state.Selected["uncommitted"] != "src/draft.go" {
+		t.Fatalf("uncommitted selection under /repo-a = %q, want src/draft.go", state.Selected["uncommitted"])
+	}
+	srcDir, ok := tt.AccessByRole(ui.RoleTreeItem, "src · 1")
+	if !ok {
+		t.Fatal("missing uncommitted src directory row under /repo-a")
+	}
+	tt.ClickAt(srcDir.Bounds.X+40, srcDir.Bounds.Y+srcDir.Bounds.H/2)
+	tt.Frame()
+	if _, visible := tt.AccessByRole(ui.RoleTreeItem, "draft.go · +7 −2"); visible {
+		t.Fatal("expected draft.go to collapse under src in /repo-a")
+	}
+
+	// Switch to /repo-b where UncommittedFiles is empty (section omitted).
+	data.RootPath = "/repo-b"
+	data.UncommittedFiles = nil
+	tt.Frame()
+	tt.Frame()
+	if state.Selected["uncommitted"] != "" {
+		t.Fatalf("stale uncommitted selection survived switch to empty /repo-b: %q", state.Selected["uncommitted"])
+	}
+
+	// Switch back to /repo-a: old uncommitted selection and collapsed folder state must be gone.
+	data.RootPath = "/repo-a"
+	data.UncommittedFiles = uncommittedA
+	tt.Frame()
+	tt.Frame()
+	if state.Selected["uncommitted"] != "" {
+		t.Fatalf("stale uncommitted selection reappeared after returning to /repo-a: %q", state.Selected["uncommitted"])
+	}
+	rebuiltDraft, ok := tt.AccessByRole(ui.RoleTreeItem, "draft.go · +7 −2")
+	if !ok {
+		t.Fatal("old collapsed directory state persisted across A -> B(empty) -> A round trip")
+	}
+	if rebuiltDraft.Selected {
+		t.Fatal("old uncommitted tree selection persisted across A -> B(empty) -> A round trip")
+	}
+}
+
+func TestOverviewGitPathPreservesLiteralBackslashFilename(t *testing.T) {
+	openFiles := true
+	closed := false
+	state := threadpanel.OverviewState{
+		Open: map[string]*bool{
+			"collaboration": &closed,
+			"commits":       &closed,
+			"files":         &openFiles,
+		},
+	}
+	data := threadpanel.OverviewData{
+		RootPath: "/workspace/repo",
+		CommittedFiles: []threadpanel.GitCommitFile{
+			{Path: `a\b.go`, Added: 4, Deleted: 1},
+			{Path: "a/b.go", Added: 9, Deleted: 3},
+		},
+	}
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	// Directory "a" must contain only "a/b.go" (count 1), while literal `a\b.go`
+	// remains a distinct root-level file entry.
+	dirA, okDir := tt.AccessByRole(ui.RoleTreeItem, "a · 1")
+	childB, okChild := tt.AccessByRole(ui.RoleTreeItem, "b.go · +9 −3")
+	backslashFile, okLit := tt.AccessByRole(ui.RoleTreeItem, `a\b.go · +4 −1`)
+	if !okDir || !okChild || !okLit {
+		t.Fatalf("expected dir a (count 1), child b.go, and root literal a\\b.go: dir=%v child=%v literal=%v",
+			okDir, okChild, okLit)
+	}
+	if dirA.Bounds == backslashFile.Bounds || childB.Bounds == backslashFile.Bounds {
+		t.Fatalf("literal backslash file collided with directory or slash child: dir=%+v child=%+v lit=%+v",
+			dirA.Bounds, childB.Bounds, backslashFile.Bounds)
+	}
+}
+
+func TestOverviewExplicitReduceMotionSectionsToggleInstantly(t *testing.T) {
+	openFiles := false
+	closed := false
+	state := threadpanel.OverviewState{
+		Open: map[string]*bool{
+			"collaboration": &closed,
+			"commits":       &closed,
+			"files":         &openFiles,
+		},
+	}
+	data := threadpanel.OverviewData{
+		RootPath: "/workspace/repo",
+		CommittedFiles: []threadpanel.GitCommitFile{
+			{Path: "src/app.go", Added: 5, Deleted: 2},
+		},
+	}
+	builds := 0
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		builds++
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	disc, ok := tt.AccessByRole(ui.RoleDisclosure, "Files changed")
+	if !ok {
+		t.Fatal("missing Files changed disclosure in Overview")
+	}
+	tt.ClickAt(disc.Bounds.X+40, disc.Bounds.Y+disc.Bounds.H/2)
+	tt.Frame()
+	if !openFiles {
+		t.Fatal("clicking Files changed did not expand section")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "app.go · +5 −2"); !ok {
+		t.Fatal("Overview file tree was not immediately visible on toggle under explicit ReduceMotion")
+	}
+	if tt.FramePending() {
+		t.Fatal("Overview section toggle scheduled animation frames under explicit ReduceMotion")
+	}
+	before := builds
+	tt.Advance(60 * time.Millisecond)
+	if builds != before {
+		t.Fatalf("Overview section toggle ran %d intermediate animation rebuilds under explicit ReduceMotion", builds-before)
+	}
+}

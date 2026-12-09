@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 func (s *State) advanceMarker(c *ui.Context, target float32, reduced bool) {
@@ -22,7 +23,7 @@ func (s *State) advanceMarker(c *ui.Context, target float32, reduced bool) {
 		if math.Abs(goal-s.value) < .002 {
 			s.value = goal
 		} else {
-			c.AnimationFrame()
+			motion.RequestContextFrame(c)
 		}
 	}
 	s.stamp = now

@@ -39,3 +39,31 @@ func TestFocusedRowControlDoesNotSubmitAnotherSelectedItem(t *testing.T) {
 		t.Fatalf("focused title did not own Enter: %v", activated)
 	}
 }
+
+func TestDeferredFocusAppliesWhenListBecomesVisible(t *testing.T) {
+	var state list.State
+	hidden := false
+	requestFocus := false
+	items := []list.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Hidden(hidden).Children(func() {
+			list.List(c.Key("deferred"), &state, items, list.Options{Label: "Deferred", SelectedID: "a"})
+		})
+		if requestFocus {
+			requestFocus = false
+			state.Focus(c)
+		}
+	}, 320, 180)
+	hidden = true
+	requestFocus = true
+	tt.Frame()
+	if tt.Focused("Deferred") {
+		t.Fatal("hidden list took focus before becoming visible")
+	}
+	hidden = false
+	tt.Frame()
+	if !tt.Focused("Deferred") {
+		node, _ := tt.AccessByRole(ui.RoleList, "Deferred")
+		t.Fatalf("deferred focus did not land on revealed list: %+v", node)
+	}
+}

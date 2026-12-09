@@ -7,14 +7,20 @@ import (
 )
 
 const (
-	connectedIndent     float32 = 40
-	guideTrunkTextInset float32 = 14
-	guideTrunkIconInset float32 = theme.IconDefault / 2
-	guideMarkerInset    float32 = 8
-	guideLeadingPadding         = guideMarkerInset + 2
-	connectedRowGap     float32 = 8
-	sectionMarkWidth    float32 = 3
+	connectedIndent             float32 = 40
+	guideRowBaseHeight          float32 = 32
+	connectedTopGroupBaseMargin float32 = 20
+	guideTrunkTextInset         float32 = 14
+	guideTrunkIconInset         float32 = theme.IconDefault / 2
+	guideMarkerInset            float32 = 8
+	guideLeadingPadding                 = guideMarkerInset + 2
+	connectedRowGap             float32 = 8
+	sectionMarkWidth            float32 = 3
 )
+
+func connectedTopGroupMargin(guideRowHeight float32) float32 {
+	return connectedTopGroupBaseMargin + guideRowHeight - guideRowBaseHeight
+}
 
 // Only handles cross the build/paint boundary. Their committed geometry keeps
 // the rails attached during native disclosure, scrolling and row removal.
@@ -29,11 +35,17 @@ type guideRow struct {
 	group, current       bool
 }
 
-// Guide rows reuse ordinal geometry slots as branches expand and collapse.
+// Guide rows reuse ordinal geometry slots and backing buffers as branches expand and collapse.
 type guideHandles struct {
-	lastRows int
-	pool     *handlepool.Pool
-	slots    []*ui.Handle
+	lastRows      int
+	pass          uint64
+	pool          *handlepool.Pool
+	slots         []*ui.Handle
+	rows          []guideRow
+	children      []int
+	activeElbows  map[uint64]uint64
+	activeMarkers map[uint64]uint64
+	activeTrunks  map[uint64]activeGuideTrunk
 }
 
 func (h *guideHandles) slot(c *ui.Context, index int) *ui.Handle {
@@ -44,12 +56,60 @@ func (h *guideHandles) slot(c *ui.Context, index int) *ui.Handle {
 	return h.slots[index]
 }
 
+// pruneStale removes animation entries for rows that were not built during pass.
+func (h *guideHandles) pruneStale(pass uint64) {
+	for id, seen := range h.activeElbows {
+		if seen != pass {
+			delete(h.activeElbows, id)
+		}
+	}
+	for id, seen := range h.activeMarkers {
+		if seen != pass {
+			delete(h.activeMarkers, id)
+		}
+	}
+	for id, entry := range h.activeTrunks {
+		if entry.pass != pass {
+			delete(h.activeTrunks, id)
+		}
+	}
+}
+
+// clearActive drops guide animation and scratch state when tree guides turn off.
+func (h *guideHandles) clearActive() {
+	if len(h.rows) > 0 {
+		clear(h.rows)
+		h.rows = h.rows[:0]
+	}
+	if len(h.children) > 0 {
+		h.children = h.children[:0]
+	}
+	h.lastRows = 0
+	if len(h.activeElbows) > 0 {
+		clear(h.activeElbows)
+	}
+	if len(h.activeMarkers) > 0 {
+		clear(h.activeMarkers)
+	}
+	if len(h.activeTrunks) > 0 {
+		clear(h.activeTrunks)
+	}
+}
+
 // Close returns the geometry slots when the sidebar unmounts.
 func (h *guideHandles) Close() error {
-	for _, handle := range h.slots {
-		h.pool.Put(*handle)
+	if h.pool != nil {
+		for _, handle := range h.slots {
+			h.pool.Put(*handle)
+		}
 	}
 	h.slots = nil
+	clear(h.rows)
+	h.rows = nil
+	h.children = nil
+	h.activeElbows = nil
+	h.activeMarkers = nil
+	h.activeTrunks = nil
 	return nil
 }
 
@@ -142,6 +202,9 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, children []
 	rtl := c.Direction() == ui.RightToLeft
 	base, strong, mark := tok.Border.Hairline, tok.Border.Strong, tok.Selection.Mark
 	root.DrawOver(func(p *ui.Painter, _ ui.Rect) {
+		vis := p.Visible()
+		cullY := vis.H > 0
+		visTop, visBottom := vis.Y, vis.Y+vis.H
 		for i := range rows {
 			rows[i].bounds = rows[i].handle.Bounds(c)
 		}
@@ -167,6 +230,9 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, children []
 		}
 		marker := func(i int, ink ui.Color) {
 			y := center(i)
+			if cullY && (y+6 < visTop || y-6 > visBottom) {
+				return
+			}
 			vertical(xAt(i, -guideMarkerInset), y-6, y+6, 1.5, ink)
 		}
 
@@ -185,11 +251,18 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, children []
 				continue
 			}
 			start := row.bounds.Y + row.bounds.H
-			x := xAt(i, row.trunkInset)
 			last := kids[len(kids)-1]
-			vertical(x, start, center(last), 1, base)
+			end := center(last)
+			x := xAt(i, row.trunkInset)
+			if !cullY || (end+1 >= visTop && start-1 <= visBottom) {
+				vertical(x, start, end, 1, base)
+			}
 			for _, child := range kids {
-				horizontal(x, xAt(child, -guideMarkerInset), center(child), 1, base)
+				cy := center(child)
+				if cullY && (cy+1 < visTop || cy-1 > visBottom) {
+					continue
+				}
+				horizontal(x, xAt(child, -guideMarkerInset), cy, 1, base)
 			}
 		}
 
@@ -201,7 +274,6 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, children []
 				continue
 			}
 			start := row.bounds.Y + row.bounds.H
-			x := xAt(i, row.trunkInset)
 			reach := min(row.trunk, float32(len(kids)))
 			stop := int(reach)
 			end := start
@@ -211,10 +283,17 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, children []
 			if stop < len(kids) {
 				end += (center(kids[stop]) - end) * (reach - float32(stop))
 			}
-			vertical(x, start, end, 1.5, mark)
+			x := xAt(i, row.trunkInset)
+			if !cullY || (end+1 >= visTop && start-1 <= visBottom) {
+				vertical(x, start, end, 1.5, mark)
+			}
 			for _, child := range kids[:stop] {
 				if ink := rows[child].elbow; ink > 0 {
-					horizontal(x, xAt(child, -guideMarkerInset), center(child), 1.5, theme.ScaleAlpha(mark, ink))
+					cy := center(child)
+					if cullY && (cy+1 < visTop || cy-1 > visBottom) {
+						continue
+					}
+					horizontal(x, xAt(child, -guideMarkerInset), cy, 1.5, theme.ScaleAlpha(mark, ink))
 				}
 			}
 		}

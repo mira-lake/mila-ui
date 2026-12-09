@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -113,7 +114,7 @@ func waveform(c *ui.Context, samples []float32, reduced, paused, reset bool, met
 	var next [waveformBars]float32
 	n := min(len(samples), waveformBars)
 	for i, value := range samples[len(samples)-n:] {
-		if !finite(value) {
+		if !uimath.IsFinite(value) {
 			value = 0
 		}
 		next[waveformBars-n+i] = min(max(value, 0), 1)

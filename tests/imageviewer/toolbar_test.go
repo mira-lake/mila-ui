@@ -1,9 +1,11 @@
 package imageviewer_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 )
 
@@ -184,4 +186,121 @@ func focusZoomIn(t *testing.T, tt *ui.Tester) {
 		tt.Key(0, ui.KeyTab)
 	}
 	t.Fatal("Zoom in was unreachable by Tab")
+}
+
+func TestToolbarRTLWideWithActionsDoesNotWrap(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Item: "rtl-wide"},
+		Image:  solidBitmap(800, 600),
+	})
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Direction(ui.RightToLeft).Children(func() {
+			imageviewer.Viewer(c, &state, imageviewer.Options{
+				ReduceMotion: true,
+				Actions: func() {
+					button.Button(c.Key("dl"), "Download", button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
+					})
+				},
+			})
+		})
+	}, 800, 500)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	closeBtn, ok := tt.AccessByRole(ui.RoleButton, "Close image viewer")
+	if !ok {
+		t.Fatal("missing close button")
+	}
+	dlBtn, ok := tt.AccessByRole(ui.RoleButton, "Download")
+	if !ok {
+		t.Fatal("missing Download action button")
+	}
+	if closeBtn.Bounds.X >= 400 {
+		t.Fatalf("RTL toolbar did not anchor to end (left) edge: close=%+v", closeBtn.Bounds)
+	}
+	if math.Abs(float64(dlBtn.Bounds.Y-closeBtn.Bounds.Y)) > 4 {
+		t.Fatalf("RTL wide toolbar falsely wrapped Actions onto a second row: close=%+v download=%+v", closeBtn.Bounds, dlBtn.Bounds)
+	}
+	if closeBtn.Bounds.X+closeBtn.Bounds.W > dlBtn.Bounds.X {
+		t.Fatalf("expected close button to sit to the left of Download in RTL: close=%+v download=%+v", closeBtn.Bounds, dlBtn.Bounds)
+	}
+}
+
+func TestToolbarRTLNarrowOverflowStacksAndRecoversOnWiden(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Item: "rtl-narrow"},
+		Image:  solidBitmap(800, 600),
+	})
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Direction(ui.RightToLeft).Children(func() {
+			imageviewer.Viewer(c, &state, imageviewer.Options{
+				ReduceMotion: true,
+				Actions: func() {
+					button.Button(c.Key("act1"), "Export PNG", button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
+					}).Width(130)
+					button.Button(c.Key("act2"), "Copy Link", button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
+					}).Width(130)
+				},
+			})
+		})
+	}, 480, 500)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	tt.Frame()
+
+	closeBtn, ok := tt.AccessByRole(ui.RoleButton, "Close image viewer")
+	if !ok {
+		t.Fatal("missing close button")
+	}
+	act1, ok := tt.AccessByRole(ui.RoleButton, "Export PNG")
+	if !ok {
+		t.Fatal("missing Export PNG button")
+	}
+	act2, ok := tt.AccessByRole(ui.RoleButton, "Copy Link")
+	if !ok {
+		t.Fatal("missing Copy Link button")
+	}
+	// At 480 DIP (> 420 narrowBar threshold), two 130-DIP actions overflow the single RTL row and must stack below.
+	if act1.Bounds.Y < closeBtn.Bounds.Y+closeBtn.Bounds.H-0.5 || act2.Bounds.Y < closeBtn.Bounds.Y+closeBtn.Bounds.H-0.5 {
+		t.Fatalf("expected RTL overflow to stack Actions below Close without overlap: close=%+v act1=%+v act2=%+v",
+			closeBtn.Bounds, act1.Bounds, act2.Bounds)
+	}
+	for name, b := range map[string]ui.Rect{"close": closeBtn.Bounds, "act1": act1.Bounds, "act2": act2.Bounds} {
+		if b.X < 10-0.5 || b.X+b.W > 480-10+0.5 {
+			t.Fatalf("stacked RTL toolbar button %s escaped viewport padding: %+v", name, b)
+		}
+	}
+
+	// Widening past stackedAtW+24 must recover onto a single row in RTL order.
+	tt.SetSize(800, 500)
+	tt.Frame()
+	tt.Frame()
+
+	closeWide, ok := tt.AccessByRole(ui.RoleButton, "Close image viewer")
+	if !ok {
+		t.Fatal("missing close button after widen")
+	}
+	act1Wide, ok := tt.AccessByRole(ui.RoleButton, "Export PNG")
+	if !ok {
+		t.Fatal("missing Export PNG button after widen")
+	}
+	act2Wide, ok := tt.AccessByRole(ui.RoleButton, "Copy Link")
+	if !ok {
+		t.Fatal("missing Copy Link button after widen")
+	}
+	if math.Abs(float64(act1Wide.Bounds.Y-closeWide.Bounds.Y)) > 4 || math.Abs(float64(act2Wide.Bounds.Y-closeWide.Bounds.Y)) > 4 {
+		t.Fatalf("widened RTL toolbar did not recover to single row: close=%+v act1=%+v act2=%+v",
+			closeWide.Bounds, act1Wide.Bounds, act2Wide.Bounds)
+	}
+	if closeWide.Bounds.X+closeWide.Bounds.W > act1Wide.Bounds.X || closeWide.Bounds.X+closeWide.Bounds.W > act2Wide.Bounds.X {
+		t.Fatalf("widened RTL toolbar order invalid: close=%+v act1=%+v act2=%+v",
+			closeWide.Bounds, act1Wide.Bounds, act2Wide.Bounds)
+	}
 }

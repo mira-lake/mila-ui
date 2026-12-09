@@ -12,7 +12,8 @@ type RecapState struct {
 // Recap renders a conversation recap with the standard tool header. Busy
 // paints its lower-edge beam. Supply Detail when the full result is available.
 // The first successful result opens automatically, including a saved result.
-// Later updates preserve the reader's choice.
+// Later updates preserve the reader's choice. Passing a nil state returns an
+// empty element.
 func Recap(c *ui.Context, state *RecapState, o ToolCallOptions) ui.Element {
 	if state == nil {
 		return ui.Element{}

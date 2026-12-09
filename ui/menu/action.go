@@ -103,6 +103,7 @@ type ActionMenuOptions struct {
 // select the row. contextTarget is the current-build row or a zero Element.
 // With ContextOnly and a valid context target, ActionMenu returns a zero Element.
 // Otherwise it returns the trigger. Native parts own outside/Escape/repress/submenu focus behavior.
+// Passing a nil state returns an empty element.
 func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextTarget ui.Element) ui.Element {
 	if s == nil {
 		return ui.Element{}

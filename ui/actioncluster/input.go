@@ -151,7 +151,7 @@ func fallbackLabels(c *ui.Context, label, closeLabel string) (string, string) {
 func resolveFallbackLabel(c *ui.Context, key string) string {
 	if c != nil {
 		if loc := strings.TrimSpace(c.Locale()); loc != "" {
-			if strings.HasPrefix(strings.ToLower(loc), "zh") {
+			if i18n.IsChineseLocale(loc) {
 				return i18n.Catalog.Format(loc, key, nil)
 			}
 			// Prefer any host-registered mila.* override matching the actual

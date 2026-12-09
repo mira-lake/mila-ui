@@ -82,11 +82,14 @@ Custom SVGs work too; shared assets are returned read-only by the `icons` packag
 
 `Neutral` is ordinary bordered, `Primary` identifies the main action, `Quiet`
 reduces visual emphasis, and `Danger` accompanies an explicit destructive verb.
-`Small`, `Medium` and `Large` retain the same text scale and corner radius while
-their content spacing follows their height:
+`button.Size` is a type alias for `theme.ControlSize`. `Small`, `Medium`, and
+`Large` keep the body text scale and control radius, while `Mini` and `Compact`
+use caption text and small radius for dense inline tools:
 
 | Size | Height | Glyph | Horizontal padding | Icon/text gap |
 | --- | --- | --- | --- | --- |
+| Mini | 20 | 12 | 5 | 3 |
+| Compact | 24 | 12 | 6 | 4 |
 | Small | 28 | 14 | 8 | 4 |
 | Medium | 36 | 16 | 12 | 6 |
 | Large | 44 | 20 | 16 | 8 |

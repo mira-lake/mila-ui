@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -19,6 +20,7 @@ func (v *treeView) fileRow(
 	c *ui.Context,
 	key Item,
 	docked bool,
+	origApp *theme.Appearance,
 	indentHook *dirRowHook,
 	indentClicked, indentDouble bool,
 	recordHover func(key Item, bounds ui.Rect, hovered, focused bool, mod, changed, st ui.Element),
@@ -35,7 +37,16 @@ func (v *treeView) fileRow(
 	if docked {
 		row.depth = 0
 	}
-	content := ui.Row(c).Grow(1).MinWidth(0).MinHeight(fileTreeRowHeight(o.Density)).
+	var content ui.Element
+	if origApp != nil {
+		// Restore the caller's appearance on the row content so row labels,
+		// editors, menus, and Trailing controls read the real AccentSeed and
+		// Appearance options instead of the outline's quiet selection scope.
+		content = theme.WithAppearance(c, origApp, nil).Background(ui.Transparent).Row()
+	} else {
+		content = ui.Row(c)
+	}
+	content.Grow(1).MinWidth(0).MinHeight(fileTreeRowHeight(o.Density)).
 		Padding(0).PaddingStart(2).PaddingEnd(fileTreeEdge).Gap(6).AlignItems(ui.Center).Tooltip(n.Path)
 	rtl := c.Direction() == ui.RightToLeft
 	if n.Ignored {
@@ -48,10 +59,7 @@ func (v *treeView) fileRow(
 	selected := !docked && ((!o.Multiple && current) || (o.Multiple && m.Chosen.Has(key)))
 	fill := ui.Transparent
 	if selected {
-		fill = c.Theme().Accent
-		if !c.WindowActive() {
-			fill = c.Theme().InactiveAccent
-		}
+		fill = fileTreeSelectionFill(tok, c.WindowActive())
 	}
 	dragActive := (m.drag != nil && m.drag.active) || m.hover != (Item{})
 	allowHoverTrailing := o.HoverTrailing != nil && !docked && m.available && !content.IsDisabled() && m.Edit != key && !dragActive
@@ -59,6 +67,10 @@ func (v *treeView) fileRow(
 		content.Background(tok.Surface.Hover)
 	}
 	supporting := fileTreeSupportingInk(tok, fill)
+	var menuOpen *bool
+	if !docked {
+		menuOpen = ui.Local(content, "menu", func() bool { return false })
+	}
 	var modSlot, changedSlot, statusSlot ui.Element
 	content.Children(func() {
 		fileTreeDrawGlyph(c, v.iconPalette, n, m.Outline.Open.Has(key), fileTreeIconTint(o, n.Ignored), supporting)
@@ -124,6 +136,9 @@ func (v *treeView) fileRow(
 					}
 				}).Children(func() { o.Trailing(key) })
 		}
+		if !docked {
+			v.contextMenu(c, content, menuOpen, key)
+		}
 	})
 	if allowHoverTrailing && recordHover != nil {
 		hovered := content.Hovered()
@@ -172,9 +187,7 @@ func (v *treeView) fileRow(
 	} else if selected && (tok.Mode == theme.AppearanceBlack || tok.HighContrast) {
 		ring = tok.Selection.Border
 	}
-	open := ui.Local(content, "menu", func() bool { return false })
-	v.contextMenu(c, content, open, key)
-	if *open {
+	if *menuOpen {
 		ring = tok.Focus.Ring
 	}
 	if m.available && o.OnAction != nil && !o.ReadOnly && n.Directory {
@@ -321,6 +334,16 @@ func (v *treeView) attachRevealSweep(c *ui.Context, key Item, rtl bool) {
 	})
 }
 
+func fileTreeSelectionFill(tok theme.Tokens, active bool) ui.Color {
+	if active {
+		return tok.Selection.Surface.Over(tok.Surface.Canvas)
+	}
+	if tok.Mode == theme.AppearanceBlack {
+		return tok.Selection.Surface
+	}
+	return tok.Surface.Hover
+}
+
 func fileTreeSupportingInk(tok theme.Tokens, fill ui.Color) ui.Color {
 	if fill.A == 0 {
 		return tok.Text.Muted
@@ -349,12 +372,22 @@ func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode, supporting 
 		}
 		if n.Modified {
 			modified = slot(func() {
-				ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(supporting).Tooltip(fileTreeText(c, "Modified")).Label(fileTreeText(c, "Modified"))
+				label := fileTreeText(c, "Modified")
+				badge.Badge(c, badge.Options{
+					Dot:   true,
+					Color: supporting,
+					Label: label,
+				}).Size(6, 6).Tooltip(label)
 			})
 		}
 		if n.Directory && n.ContainsChanges {
 			containsChanges = slot(func() {
-				ui.Box(c).Size(5, 5).Radius(theme.RadiusPill).Background(tok.Status.Warning.Mark).Tooltip(fileTreeText(c, "ContainsChanges")).Label(fileTreeText(c, "ContainsChanges"))
+				label := fileTreeText(c, "ContainsChanges")
+				badge.Badge(c, badge.Options{
+					Dot:   true,
+					Tone:  badge.BadgeWarning,
+					Label: label,
+				}).Size(5, 5).Tooltip(label)
 			})
 		}
 		if n.Loading {

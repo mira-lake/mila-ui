@@ -27,7 +27,7 @@ Quiet horizontal and vertical section breaks supporting hairline rules, double-l
 
 ## Key Contracts & Pitfalls
 
-- Plain dividers (empty `Text`, nil `Content` and `Action`) expose a non-focusable separator role unless `Options.Decorative` hides them from accessibility trees; populated horizontal dividers expose a group role so interactive children inside `Content` and `Action` keep their own roles, names, and focus behavior. `Options.Orientation: ui.Vertical` always renders a plain 1-DIP vertical rule and ignores `Text`, `Content`, and `Action`.
+- Plain dividers (empty `Text`, nil `Content` and `Actions`) expose a non-focusable separator role unless `Options.Decorative` hides them from accessibility trees; populated horizontal dividers expose a group role so interactive children inside `Content` and `Actions` keep their own roles, names, and focus behavior. `Options.Orientation: ui.Vertical` always renders a plain 1-DIP vertical rule and ignores `Text`, `Content`, and `Actions`.
 - `Options.Content` builds synchronously in a bounded row and replaces `Options.Text` when non-nil; size custom children to fit available width.
 - Long `Options.Text` visually ellipsizes while keeping its full string in native accessibility metadata.
 - `Options.Inset` applies only to `divider.Single` with `divider.Start` or `divider.End` alignment and shrinks gracefully when horizontal space is tight.

@@ -2,6 +2,7 @@ package chart
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"strconv"
 
@@ -93,7 +94,7 @@ func placeThresholds(c *ui.Context, labels []trendThreshold, scale chart.Linear,
 
 	services := c.Services()
 	layer.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-		if plot.W != r.W || plot.H != r.H {
+		if math.Abs(float64(plot.W-r.W)) > 0.5 || math.Abs(float64(plot.H-r.H)) > 0.5 {
 			services.Invalidate()
 			return
 		}
@@ -101,7 +102,7 @@ func placeThresholds(c *ui.Context, labels []trendThreshold, scale chart.Linear,
 			// A host can keep an outgoing paint snapshot after unmount.
 			if badges[i].Valid() {
 				bounds := badges[i].LayoutBounds()
-				if bounds.W != b.width || bounds.H != b.height {
+				if math.Abs(float64(bounds.W-b.width)) > 0.5 || math.Abs(float64(bounds.H-b.height)) > 0.5 {
 					services.Invalidate()
 					return
 				}

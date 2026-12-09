@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/draggeom"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -129,12 +130,12 @@ func (m *workspaceSlotModel) nearestLanding(from, currentTo int, dragTop float32
 		return workspaceNearestLandingSlotY(m.slots, from, currentTo, dragTop)
 	}
 	nearest := from
-	nearestDist := abs32(dragTop - m.landingY(from, from))
+	nearestDist := uimath.Abs32(dragTop - m.landingY(from, from))
 	consider := func(cand int) {
 		if cand < 0 || cand >= m.count {
 			return
 		}
-		dist := abs32(dragTop - m.landingY(from, cand))
+		dist := uimath.Abs32(dragTop - m.landingY(from, cand))
 		if dist < nearestDist || (dist == nearestDist && cand != from && nearest != from && cand < nearest) {
 			nearest, nearestDist = cand, dist
 		}
@@ -151,7 +152,7 @@ func (m *workspaceSlotModel) nearestLanding(from, currentTo int, dragTop float32
 		consider(ov.index + 1)
 	}
 	if currentTo >= 0 && currentTo < m.count && currentTo != nearest {
-		curDist := abs32(dragTop - m.landingY(from, currentTo))
+		curDist := uimath.Abs32(dragTop - m.landingY(from, currentTo))
 		hysteresis := min(float32(5), m.slotAt(currentTo).h*.12)
 		if nearestDist+hysteresis >= curDist {
 			return currentTo
@@ -198,7 +199,7 @@ func workspaceSlotLandingY(slots []workspaceDragSlot, from, to int) float32 {
 func workspaceNearestLandingSlotY(slots []workspaceDragSlot, from, currentTo int, dragTop float32) int {
 	nearest, nearestDist := draggeom.Nearest(slots, from, dragTop, false, workspaceSlotAxis)
 	if currentTo >= 0 && currentTo < len(slots) && currentTo != nearest {
-		curDist := abs32(dragTop - workspaceSlotLandingY(slots, from, currentTo))
+		curDist := uimath.Abs32(dragTop - workspaceSlotLandingY(slots, from, currentTo))
 		hysteresis := min(float32(5), slots[currentTo].h*.12)
 		if nearestDist+hysteresis >= curDist {
 			return currentTo
@@ -218,10 +219,6 @@ func workspaceSlotsSpan(slots []workspaceDragSlot) (minY, maxBottom float32) {
 		maxBottom = max(maxBottom, s.y+s.h)
 	}
 	return minY, maxBottom
-}
-
-func workspaceClampVelocity(vy float32) float32 {
-	return max(-workspaceDragMaxVelocity, min(workspaceDragMaxVelocity, vy))
 }
 
 func workspaceRectVisualTop(tb, ub ui.Rect, fallback float32) float32 {
@@ -435,7 +432,7 @@ func workspaceComputeSlotModel(
 				calibrated = true
 			}
 			expectedY := model.baseY + float32(idx)*model.pitch
-			if abs32(relY-expectedY) > 0.5 || abs32(b.H-model.itemH) > 0.5 || abs32(relX-model.baseX) > 0.5 || abs32(b.W-model.width) > 0.5 {
+			if uimath.Abs32(relY-expectedY) > 0.5 || uimath.Abs32(b.H-model.itemH) > 0.5 || uimath.Abs32(relX-model.baseX) > 0.5 || uimath.Abs32(b.W-model.width) > 0.5 {
 				overrides = append(overrides, workspaceSlotOverride{
 					index: idx,
 					x:     relX,
@@ -856,8 +853,8 @@ func workspaceAppendVirtualDragRanges(
 		}
 	}
 
-	// Pending commit awaiting committed-layout delivery still paints lifted pose.
-	if p := d.pendingCommit; p != nil && p.phase != workspaceCommitDelivered && p.showWorktrees == o.ShowWorktrees {
+	// Pending commit awaiting committed-layout delivery or post-commit reconciliation still paints lifted pose.
+	if p := d.pendingCommit; p != nil && p.showWorktrees == o.ShowWorktrees {
 		return workspaceAppendActiveVirtualRanges(ranges, projects, o.ShowWorktrees, totalRows, &p.slots, p.fromIndex, p.toIndex, p.visualY, viewTop, viewBottom)
 	}
 
@@ -895,7 +892,7 @@ func workspaceAppendVirtualDragRanges(
 				return -1
 			}
 			appendOffset := func(id workspaceNodeID, offset float32) {
-				if abs32(offset) <= 1 {
+				if uimath.Abs32(offset) <= 1 {
 					return
 				}
 				idx := findSlotIdx(id)
@@ -923,11 +920,4 @@ func workspaceAppendVirtualDragRanges(
 		}
 	}
 	return ranges
-}
-
-func abs32(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
 }

@@ -31,7 +31,7 @@ Individual native checkboxes, tri-state boxes, custom icon-mark checkboxes, and 
 - Native input already mutates `*checked`; observe `OnClick` / `CheckboxGroupOptions.OnChange` after mutation and never invert `*checked` again inside the handler.
 - Observe `CheckboxGroupOptions.OnChange` on the group options rather than the returned layout element's `Changed` notice; `OnChange` runs once per leaf or batch edit and never during rendering.
 - Zero eligible (enabled, non-nil) leaves disable a `CheckboxGroup` parent automatically; disabled leaves stay visible with their real values untouched.
-- For `checkbox.IconCheckbox`, supply both `IconCheckboxOptions.Icon` and `IconCheckboxOptions.CheckedIcon` so checked vs unchecked states differ in shape as well as color, and use `Options.HideLabel` only when a labelled table cell provides the visible caption.
+- For `checkbox.IconCheckbox`, supply both `IconCheckboxOptions.Icon` and `IconCheckboxOptions.CheckedIcon` so checked vs unchecked states differ in shape as well as color, and use `Options.HideLabel` only when a labelled table cell provides the visible caption. `Options.ReduceMotion`, `IconCheckboxOptions.ReduceMotion`, and `CheckboxGroupOptions.ReduceMotion` snap transitions alongside system reduced motion.
 
 ## Related & Next Hop
 

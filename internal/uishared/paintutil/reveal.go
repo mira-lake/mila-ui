@@ -5,12 +5,11 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // RevealSweepDuration is the default 520 ms lifetime of a one-shot soft reveal
-// sweep, derived from the theme duration scale (2 * theme.DurationSlow).
-const RevealSweepDuration = 2 * theme.DurationSlow
+// sweep.
+const RevealSweepDuration = 520 * time.Millisecond
 
 // RevealSweep tracks a single-target, one-shot reveal sweep without view
 // rebuilds or timers. Callers arm it via Trigger and sample it via ActiveFor.

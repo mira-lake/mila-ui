@@ -58,7 +58,7 @@ func (m *barColorMotion) adopt(segments []BarSegment, targets []ui.Color, now ti
 		if same {
 			if reduced {
 				copy(m.from, m.to)
-				m.started = now.Add(-theme.DurationNormal)
+				m.started = time.Time{}
 			}
 			return
 		}
@@ -69,7 +69,7 @@ func (m *barColorMotion) adopt(segments []BarSegment, targets []ui.Color, now ti
 		m.from = append(m.from[:0], targets...)
 		m.to = append(m.to[:0], targets...)
 		m.initialized = true
-		m.started = now.Add(-theme.DurationNormal)
+		m.started = time.Time{}
 		return
 	}
 
@@ -102,7 +102,7 @@ func (m *barColorMotion) adopt(segments []BarSegment, targets []ui.Color, now ti
 	if changed {
 		m.started = now
 	} else {
-		m.started = now.Add(-theme.DurationNormal)
+		m.started = time.Time{}
 	}
 }
 
@@ -147,7 +147,7 @@ func (f *barFilterMotion) set(filterID BarStatusID, now time.Time, reduced bool)
 		f.active = active
 		f.from = target
 		f.to = target
-		f.started = now.Add(-theme.DurationFast)
+		f.started = time.Time{}
 		if !active {
 			f.lastFilterID = ""
 		}

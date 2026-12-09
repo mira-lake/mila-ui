@@ -126,27 +126,17 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 			pixelPace = motion.PaceOf(c, motion.CadenceAmbient)
 		}
 
-		trackSurface, trackRim := tok.Surface.Inset, tok.Border.Control
-		fillColor, handleColor := tok.Status.Neutral.SurfacePressed, tok.Text.Primary
-		tickUnfilled, tickFilled := tok.Border.Control, tok.Text.Muted
-		if tok.HighContrast {
-			tickUnfilled, tickFilled = tok.Text.Secondary, tok.Text.Primary
-		}
-		disabledColors, focus := tok.Disabled, tok.Focus
+		baseStyle := resolveBasicReasoningStyle(tok, false)
+		disabledStyle := resolveBasicReasoningStyle(tok, true)
 		trackRadius := min(tok.Radius.Panel, basicReasoningTrackHeight/2)
-		mode, secondary, primary := tok.Mode, tok.Text.Secondary, tok.Text.Primary
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
 			paintDisabled, _ := watch.Sample(c, &pixels.disabled)
 			if c.WindowHidden() || !paintutil.VisibleOverlap(r, p.Visible()) {
 				return
 			}
-			trackSurface, trackRim := trackSurface, trackRim
-			fillColor, handleColor := fillColor, handleColor
-			tickUnfilled, tickFilled := tickUnfilled, tickFilled
+			style := baseStyle
 			if paintDisabled {
-				trackSurface, trackRim = disabledColors.Surface, disabledColors.Border
-				fillColor, handleColor = disabledColors.Border, disabledColors.Icon
-				tickUnfilled, tickFilled = disabledColors.Border, disabledColors.Icon
+				style = disabledStyle
 			}
 			trackY := r.Y + (r.H-basicReasoningTrackHeight)/2
 			trackRect := ui.Rect{
@@ -157,7 +147,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 			}
 
 			// 1. Neutral rounded track surface.
-			p.Fill(trackRect, trackSurface, trackRadius)
+			p.Fill(trackRect, style.trackSurface, trackRadius)
 
 			// 2. Inset stop geometry (10 DIP from each edge, matching the 4-DIP handle).
 			inset := min(basicReasoningTrackInset, r.W/2)
@@ -190,9 +180,9 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 				if fillRect.W > 0 {
 					p.Clip(trackRect, trackRadius, func() {
 						fillRadius := min(trackRadius, fillRect.W/2)
-						p.Fill(fillRect, fillColor, fillRadius)
+						p.Fill(fillRect, style.fillColor, fillRadius)
 						if pixels.shouldPaint() {
-							pixels.baseInk, pixels.litInk, pixels.intensity, pixels.maxAlpha = basicPixelPalette(mode, secondary, primary, disabledColors.Icon, paintDisabled)
+							pixels.baseInk, pixels.litInk, pixels.intensity, pixels.maxAlpha = basicPixelPalette(style.mode, style.secondary, style.primary, style.disabledIcon, paintDisabled)
 							pixels.paint(p, trackRect, fillRect, r.Y, paintDisabled || !c.WindowActive(), pixelPace)
 						}
 					})
@@ -200,7 +190,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 			}
 
 			// 3b. Theme-aware outer rim drawn over the flush fill.
-			p.Stroke(trackRect, trackRim, trackRadius, theme.BorderWidthBase)
+			p.Stroke(trackRect, style.trackRim, trackRadius, theme.BorderWidthBase)
 
 			// 4. Circular stop ticks along the exact inset stop centers, using
 			//    distinct filled/unfilled tokens so dots remain legible even in HC.
@@ -218,9 +208,9 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 				}
 				tx := centerLeft + visFrac*centerSpan
 				inFill := hasSelection && fillRect.W > 0 && tx >= fillRect.X && tx <= fillRect.X+fillRect.W
-				dotColor := tickUnfilled
+				dotColor := style.tickUnfilled
 				if inFill {
-					dotColor = tickFilled
+					dotColor = style.tickFilled
 				}
 				dot := ui.Rect{X: tx - tickR, Y: trackCY - tickR, W: basicReasoningTickSize, H: basicReasoningTickSize}
 				p.Fill(dot, dotColor, tickR)
@@ -235,12 +225,12 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 					W: basicReasoningHandleWidth,
 					H: clampedH,
 				}
-				p.Fill(handleRect, handleColor, basicReasoningHandleWidth/2)
+				p.Fill(handleRect, style.handleColor, basicReasoningHandleWidth/2)
 			}
 
 			// 6. Keyboard focus outline around the rounded track.
 			if focused && !paintDisabled {
-				paintSliderFocus(p, trackRect, trackRadius, focus)
+				paintSliderFocus(p, trackRect, trackRadius, style.focus)
 			}
 		})
 
@@ -252,4 +242,43 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 		}, selection, layoutW, disabled, tok)
 	})
 	return control
+}
+
+type basicReasoningStyle struct {
+	trackSurface ui.Color
+	trackRim     ui.Color
+	fillColor    ui.Color
+	handleColor  ui.Color
+	tickUnfilled ui.Color
+	tickFilled   ui.Color
+	disabledIcon ui.Color
+	secondary    ui.Color
+	primary      ui.Color
+	focus        theme.FocusTokens
+	mode         theme.AppearanceMode
+}
+
+func resolveBasicReasoningStyle(tok theme.Tokens, disabled bool) basicReasoningStyle {
+	s := basicReasoningStyle{
+		trackSurface: tok.Surface.Inset,
+		trackRim:     tok.Border.Control,
+		fillColor:    tok.Status.Neutral.SurfacePressed,
+		handleColor:  tok.Text.Primary,
+		tickUnfilled: tok.Border.Control,
+		tickFilled:   tok.Text.Muted,
+		disabledIcon: tok.Disabled.Icon,
+		secondary:    tok.Text.Secondary,
+		primary:      tok.Text.Primary,
+		focus:        tok.Focus,
+		mode:         tok.Mode,
+	}
+	if tok.HighContrast {
+		s.tickUnfilled, s.tickFilled = tok.Text.Secondary, tok.Text.Primary
+	}
+	if disabled {
+		s.trackSurface, s.trackRim = tok.Disabled.Surface, tok.Disabled.Border
+		s.fillColor, s.handleColor = tok.Disabled.Border, tok.Disabled.Icon
+		s.tickUnfilled, s.tickFilled = tok.Disabled.Border, tok.Disabled.Icon
+	}
+	return s
 }

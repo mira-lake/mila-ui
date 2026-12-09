@@ -39,7 +39,7 @@ func reasoningStopSlotWidth(textW float32) float32 {
 
 func reasoningLabelsFit(c *ui.Context, levels []ReasoningLevel, trackW, labelFont, trackInset, edgePull float32, widths []float32) bool {
 	n := len(levels)
-	font := c.Theme().Font
+	font := theme.TokensOf(c).Typography.UIFont
 	for i, lvl := range levels {
 		w, _ := c.MeasureText(0, ui.Span{
 			Text:   reasoningStopDisplayText(lvl),

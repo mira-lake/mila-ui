@@ -154,7 +154,7 @@ forcing it into the compact interface title scale.
 
 Spacing tokens remain 4/6/12/24/32, control/panel radii 4/6 and glyphs 14/16/20.
 Use `c.Theme().Space(n)` when a component should follow an adjusted spacing unit.
-Heights and glyph sizes for buttons come from `button.Size`.
+Shared control heights and glyph sizes come from `theme.ControlSize` (`button.Size` is an alias), spanning `ControlMini` (20 DIP) through `ControlLarge` (44 DIP).
 
 Font family is the platform default (`ui.Theme.Font == ""`), including MyGo's
 CJK fallback; code specimens use `monospace`.
@@ -217,18 +217,20 @@ Display names do not change group or module identity.
 
 For all new components and application surfaces, resolve semantic colors from the
 adopted appearance instead of hardcoding `ui.Hex`/`ui.RGB`/`ui.RGBA`, non-empty
-`ui.Color{...}` literals, or static `.Alpha` / `theme.ScaleAlpha` derivations:
+`ui.Color{...}` literals, static `.Alpha` / `theme.ScaleAlpha`, or static
+non-endpoint `theme.WithAlpha8` (`1`–`254`; endpoints `0`/`255` and runtime
+dynamic alpha remain allowed) derivations:
 
 - **Zero-alloc live token resolution** (`ui/theme/tokens.go`): call
   `theme.TokensOf(c)` to read the current scope, or `app.Tokens()` on a retained `*theme.Appearance` to obtain
-  224 reflection-verified color fields across
+  227 reflection-verified color fields across
   `Surface` (strictly monotonic elevation in Light/Dark, `#000000` in OLED), `Border`
   (including WCAG 1.4.11 >= 3:1 `Border.Control`), `Text` (`Primary`..`Muted` all
   clearing AA >= 4.5:1, plus `Faint` as a quieter non-text >= 3:1 step for resting
   icons and low-weight chrome), `Disabled` (dedicated unavailable tokens), `Brand`, `Action`
-  (including `InlineText`/`InlineHover` and OLED-safe hover/press borders), `Status`
+  (including `PrimaryBorder`/`PrimaryBorderHover`/`PrimaryBorderPressed`, `InlineText`/`InlineHover`, and OLED-safe hover/press borders), `Status`
   (5 families × 10 roles), `Accent` (8 categorical families × 10 roles, plus
-  `ToneFromSeed` for custom seeds), `Focus`, `Selection` (decoupled `TextSurface` vs
+  `ToneFromSeed` and `AccentSeed` for custom and live-accent seeds), `Focus`, `Selection` (decoupled `TextSurface` vs
   row `Surface`/`SurfaceHover`/`SurfacePressed`/`Border`/`Mark`/`Text`/`Track`,
   where OLED pure black keeps neutral unselected resting surfaces at `#000000`
   and supplies charcoal `#202020`/`#2c2c2c`/`#383838` token values for components
@@ -253,15 +255,15 @@ adopted appearance instead of hardcoding `ui.Hex`/`ui.RGB`/`ui.RGBA`, non-empty
   apply to the returned tokens. Call `app.Tokens()` on a `*theme.Appearance` to resolve explicit appearance options. [Neutral text contrast and backdrop limits](../architecture/design-tokens.md#neutral-text-on-host-surfaces)
 - **Live catalog & WCAG helpers** (`ui/theme/catalog.go`, `ui/theme/contrast.go`):
   `theme.Catalog(c.Theme())` and `app.Catalog()` enumerate all
-  224 color tokens across 13 color groups. `Composite`, `ContrastRatio`,
+  227 color tokens across 13 color groups. `Composite`, `ContrastRatio`,
   `ContrastInk`, `ContrastGrade`, `ContrastGradeFor`, and `FormatHex` are verified
   by an independent WCAG matrix across all 12 appearance combinations in
   `tests/theme/tokens_test.go`.
 - **Named text styles & extended scales** (`ui/theme/typography.go`, `ui/theme/scale.go`):
   apply a role using `tok.Typography.Apply(el, theme.TextHeading)`, and use the 9-step
   spacing (`SpaceHairline`..`SpacePage`), 6-step radius (`tok.Radius.Micro`..`RadiusPill`)
-  plus strict concentric `NestedRadius(outer, inset)`, 4-step control height
-  (`ControlHeightCompact`..`ControlHeightLarge`), 5-step elevation shadow ladder,
+  plus strict concentric `NestedRadius(outer, inset)`, 5-step control height
+  (`ControlHeightMini`..`ControlHeightLarge`) and `theme.ControlSize`, 5-step elevation shadow ladder,
   2-step border width, and 7-step motion duration (`DurationInstant`, `DurationPress`,
   `DurationFast`, `DurationNormal`, `DurationSlow`, `DurationSpring`, `DurationRelease`)
   constants.

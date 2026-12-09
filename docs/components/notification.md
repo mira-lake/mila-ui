@@ -113,7 +113,7 @@ notification.NotificationViewportWithOptions(c, &notices, notification.Notificat
   in-place replacement (`Notification-04`), bounded three-card eviction and
   clear-all (`Notification-05`), paint-only countdowns with independent hover
   policies (`Notification-06`), compact viewport scrolling, the active theme’s translucent
-  panel material and the system preference `c.Preferences().ReduceMotion` all work identically in both stack modes.
+  panel material, `NotificationViewportOptions.ReduceMotion`, and the system preference `c.Preferences().ReduceMotion` all work identically in both stack modes.
 
 ## Countdown and pause
 

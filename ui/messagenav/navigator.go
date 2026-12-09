@@ -65,6 +65,7 @@ type NavigatorOptions struct {
 // numbered source panel. An unpinned selection closes it; a pinned selection
 // keeps it available beside the reader. Escape closes and returns trigger focus.
 // Native anchored overlay geometry handles window-edge flipping and clamping.
+// Passing a nil state returns an empty element.
 func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOptions) ui.Element {
 	if s == nil {
 		return ui.Element{}
@@ -106,16 +107,19 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		}
 		c.Key("directory-trigger")
 		if c.Direction() == ui.RightToLeft {
-			anchor = button.StyleButton(c, ui.ButtonBase(c), triggerStyle).Label(triggerLabel)
-			iconSize := triggerStyle.Size.IconSize()
-			anchor.Children(func() {
-				ui.Box(c.Key("button-icon")).Size(iconSize, iconSize).Shrink(0).Center().AccessHidden(true).Children(func() {
-					ui.Icon(c, triggerIcon).Size(iconSize, iconSize).Scale(-1, 1).AccessHidden(true)
-				})
-			})
-			if !s.Open {
-				anchor.Tooltip(triggerLabel)
+			tooltipLabel := triggerLabel
+			if s.Open {
+				tooltipLabel = ""
 			}
+			anchor = button.Button(c, tooltipLabel, button.Options{
+				Style: triggerStyle,
+				Content: func() {
+					iconSize := triggerStyle.Size.IconSize()
+					ui.Box(c.Key("button-icon")).Size(iconSize, iconSize).Shrink(0).Center().AccessHidden(true).Children(func() {
+						ui.Icon(c, triggerIcon).Size(iconSize, iconSize).Scale(-1, 1).AccessHidden(true)
+					})
+				},
+			}).Label(triggerLabel)
 		} else if s.Open {
 			anchor = button.Button(c, "", button.Options{Style: triggerStyle, Icon: triggerIcon}).Label(triggerLabel)
 		} else {
@@ -271,22 +275,18 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 					}))
 				})
 				c.Key("latest")
-				latest := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReduceMotion}).FillWidth().Height(30).Radius(tok.Radius.Control).Label(text("Latest")).Justify(ui.Start).Padding(0, 6).Gap(8)
-				arrowColor := tok.Text.Muted
-				if latest.IsDisabled() {
-					arrowColor = tok.Disabled.Icon
-				} else if latest.Hovered() {
-					arrowColor = tok.Text.Primary
-				}
-				latest.Children(func() {
-					ui.Icon(c, icons.ArrowDownToLine()).Size(14, 14).TextColor(arrowColor).Shrink(0).AccessHidden(true)
-					ui.Text(c, text("Latest")).FontSize(tok.Typography.Label).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-					arrow := icons.ArrowRight()
-					if c.Direction() == ui.RightToLeft {
-						arrow = icons.ArrowLeft()
-					}
-					ui.Icon(c, arrow).Size(14, 14).TextColor(arrowColor).Shrink(0).AccessHidden(true)
-				})
+				latest := button.Button(c, text("Latest"), button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReduceMotion},
+					Content: func() {
+						ui.Icon(c, icons.ArrowDownToLine()).Size(14, 14).Shrink(0).AccessHidden(true)
+						ui.Text(c, text("Latest")).FontSize(tok.Typography.Label).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+						arrow := icons.ArrowRight()
+						if c.Direction() == ui.RightToLeft {
+							arrow = icons.ArrowLeft()
+						}
+						ui.Icon(c, arrow).Size(14, 14).Shrink(0).AccessHidden(true)
+					},
+				}).FillWidth().Height(30).Radius(tok.Radius.Control).Justify(ui.Start).Padding(0, 6).Gap(8)
 				latest.OnClick(guard(func() {
 					if o.OnLatest != nil {
 						o.OnLatest()

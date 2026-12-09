@@ -12,14 +12,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func diffHunkActions(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions) {
+func diffHunkActions(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions, reduced bool) {
 	bar.Row().Gap(4)
 	bar.Children(func() {
 		for _, action := range []struct {
 			key, text, hint string
 			run             func()
 		}{{"revert", "diffRevert", "diffRevertHint", a.Revert}, {"keep", "diffKeep", "diffKeepHint", a.Keep}} {
-			buttonpkg.Button(c.Key(action.key), i18n.Text(c, action.text, nil), buttonpkg.Options{Style: buttonpkg.Style{Variant: buttonpkg.Neutral, Size: buttonpkg.Small}}).Height(20).Padding(0, 6).FontSize(theme.TokensOf(c).Typography.Micro).KeepFocus().Tooltip(i18n.Text(c, action.hint, nil)).OnClick(action.run)
+			buttonpkg.Button(c.Key(action.key), i18n.Text(c, action.text, nil), buttonpkg.Options{Style: buttonpkg.Style{Variant: buttonpkg.Neutral, Size: buttonpkg.Small, ReduceMotion: reduced}}).Height(20).Padding(0, 6).FontSize(theme.TokensOf(c).Typography.Micro).KeepFocus().Tooltip(i18n.Text(c, action.hint, nil)).OnClick(action.run)
 		}
 	})
 }

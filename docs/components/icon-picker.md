@@ -36,8 +36,9 @@ Down enters the grid, arrows navigate and Enter confirms. Escape and outside
 press cancel. Tab leaving the panel cancels without taking focus back. Explicit
 confirmation and Escape return focus to the original trigger.
 
-The default catalog includes all 2,017 canonical embedded names (2,015 Lucide
-icons and two custom status shapes), across 44 semantic categories. It excludes
+The default catalog includes all 2,020 canonical embedded names (2,015 Lucide
+icons and 5 custom shapes), across 44 semantic categories, and is lazily
+initialized via `sync.OnceValue` on first use. It excludes
 historical aliases as values. Searching matches all words in canonical names,
 plain tags and category IDs. Matching results remain under inline semantic group
 headings; empty groups disappear. There is no category dropdown or extra name-button
@@ -83,7 +84,9 @@ Metadata comes from Lucide **1.66.0**, commit
 `a630cec77eac6568b989e87e4947a8bfe45caacd`, under the retained
 [ISC/MIT notice](../../ui/iconpicker/LICENSE). Categories resolve `$extends`
 references recursively; search discards unresolved `$group` directives rather
-than exposing them as user categories. Custom status shapes use Other.
+than exposing them as user categories. Custom status shapes (`custom-dot-fill`,
+`custom-stop-fill`) belong to `other`, while custom interface icons (`checkout`,
+`star-filled`, `ultrafast`) belong to their matching semantic categories.
 
 The search-side clear action resets only Query and keeps the panel open; the
 footer's labelled Clear icon action clears the bound value and closes. Empty

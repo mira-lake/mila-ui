@@ -87,6 +87,7 @@ func (s *State) watchFocus(c *ui.Context) {
 	}
 	// Focus can be requested on either side of List. Observe this layout
 	// once it commits, even when an ancestor hides or clips the list.
+	services := c.Services()
 	probe := overlay.Owner(c, focusProbeKey(target.ID())).AccessHidden(true).Bind(&s.focusProbe)
 	probe.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 		// Native focus can scroll any distance. Leave room for both margins.
@@ -96,7 +97,7 @@ func (s *State) watchFocus(c *ui.Context) {
 			s.focusWindow = ui.Services{}
 			if !target.Focused() {
 				target.Focus()
-				c.Invalidate()
+				services.Invalidate()
 			}
 		}
 	})

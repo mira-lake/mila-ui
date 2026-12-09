@@ -2,20 +2,25 @@ package architecture_test
 
 import (
 	"go/ast"
+	"go/token"
 	"strings"
 	"testing"
 )
 
 func motionUses(node ast.Node, f productionFile) (frame, reduced int) {
-	imports := importedNames(f.file)
+	imports := f.importNames()
 	for n := range ast.Preorder(node) {
 		sel, ok := n.(*ast.SelectorExpr)
 		if !ok {
 			continue
 		}
 		switch sel.Sel.Name {
-		case "AnimationFrameRate", "AnimationFrame":
-			if f.info != nil && methodOn(f.info, sel, mygoUIImportPath, "Painter") || f.info == nil && (sel.Sel.Name == "AnimationFrameRate" || syntaxSDKType(sel.X, imports, "Painter", 0)) {
+		case "AnimationFrameRate":
+			if sdkMethod(f, sel, "Painter") {
+				frame++
+			}
+		case "AnimationFrame":
+			if sdkMethod(f, sel, "Painter") || sdkMethod(f, sel, "Context") {
 				frame++
 			}
 		case "ReduceMotion":
@@ -44,8 +49,42 @@ func syntaxSDKType(expr ast.Expr, imports map[string]string, name string, depth 
 	switch v := expr.(type) {
 	case *ast.StarExpr:
 		return syntaxSDKType(v.X, imports, name, depth+1)
+	case *ast.UnaryExpr:
+		return v.Op == token.AND && syntaxSDKType(v.X, imports, name, depth+1)
+	case *ast.CompositeLit:
+		return syntaxSDKType(v.Type, imports, name, depth+1)
+	case *ast.SelectorExpr:
+		if field := syntaxStructField(v); field != nil {
+			return syntaxSDKType(field.Type, imports, name, depth+1)
+		}
 	case *ast.CallExpr:
-		if sel, ok := v.Fun.(*ast.SelectorExpr); ok && name == "Preferences" && sel.Sel.Name == "Preferences" {
+		member := syntaxImportMember(v.Fun, imports, mygoUIImportPath)
+		if name == "Color" && (member == "Hex" || member == "RGB" || member == "RGBA") {
+			return true
+		}
+		if name == "Element" {
+			switch member {
+			case "Box", "Row", "Column", "Text", "Button", "ButtonBase", "Icon", "Scroll", "Stack", "Spacer", "Fragment":
+				return true
+			}
+			if sel, ok := ast.Unparen(v.Fun).(*ast.SelectorExpr); ok {
+				if sel.Sel.Name == "Resolve" && syntaxSDKType(sel.X, imports, "Context", depth+1) {
+					return true
+				}
+				if syntaxSDKType(sel.X, imports, "Element", depth+1) {
+					return true
+				}
+			}
+		}
+		if name == "Context" {
+			if sel, ok := ast.Unparen(v.Fun).(*ast.SelectorExpr); ok && sel.Sel.Name == "Key" && syntaxSDKType(sel.X, imports, "Context", depth+1) {
+				return true
+			}
+		}
+		if syntaxSDKType(v.Fun, imports, name, depth+1) {
+			return true
+		}
+		if sel, ok := ast.Unparen(v.Fun).(*ast.SelectorExpr); ok && name == "Preferences" && sel.Sel.Name == "Preferences" && syntaxSDKType(sel.X, imports, "Context", depth+1) {
 			return true
 		}
 	case *ast.Ident:
@@ -78,16 +117,16 @@ func syntaxSDKType(expr ast.Expr, imports map[string]string, name string, depth 
 }
 
 func TestMotionOwnership(t *testing.T) {
-	for path, f := range libraryFiles(t) {
+	for path, f := range productionFiles(t) {
 		if strings.HasPrefix(path, "ui/motion/") {
 			continue
 		}
 		declarationNodes(f.file, func(symbol string, d ast.Decl) {
 			frame, reduced := motionUses(d, f)
 			if frame != 0 {
-				t.Errorf("%s %s directly schedules painter frames", path, symbol)
+				t.Errorf("%s %s directly schedules frames", path, symbol)
 			}
-			if reduced != 0 && !strings.HasPrefix(path, "internal/uishared/overlay/") {
+			if reduced != 0 {
 				t.Errorf("%s %s reads reduced motion directly", path, symbol)
 			}
 		})

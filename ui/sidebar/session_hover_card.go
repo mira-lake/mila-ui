@@ -152,7 +152,7 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 				if o.ProgramIcon != nil {
 					iconColor := tok.Text.Secondary
 					if unread {
-						iconColor = status.SessionUnreadInk(c.Theme(), o.Status.Saturation)
+						iconColor = status.SessionUnreadInkForTokens(tok, o.Status.Saturation)
 					}
 					ui.Icon(c, o.ProgramIcon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(iconColor).AccessHidden(true)
 				} else if o.Program != "" {
@@ -301,23 +301,28 @@ func SessionHoverCardContent(c *ui.Context, o SessionHoverCardOptions) ui.Elemen
 					if actionLabel == "" {
 						actionLabel = i18n.Text(c, "sessionHoverOpenFamily", nil)
 					}
+					inlineText := tok.Action.InlineText
+					captionSize := tok.Typography.Caption
+					mutedInk := tok.Text.Muted
 					c.Key("open-family")
-					action := button.StyleButton(c, ui.ButtonBase(c), button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Small,
-						ReduceMotion: o.ReduceMotion,
-					}).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Label(actionLabel)
-					action.Children(func() {
-						ui.Row(c).MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-							ui.Icon(c, icons.Layers()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(tok.Action.InlineText).AccessHidden(true)
-							ui.Text(c, actionLabel).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Action.InlineText).SingleLine().Ellipsis("…").AccessHidden(true)
-						})
-						chevron := icons.ChevronRight()
-						if c.Direction() == ui.RightToLeft {
-							chevron = icons.ChevronLeft()
-						}
-						ui.Icon(c, chevron).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-					}).OnClick(func() {
+					button.Button(c, actionLabel, button.Options{
+						Style: button.Style{
+							Variant:      button.Quiet,
+							Size:         button.Small,
+							ReduceMotion: o.ReduceMotion,
+						},
+						Content: func() {
+							ui.Row(c).MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
+								ui.Icon(c, icons.Layers()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(inlineText).AccessHidden(true)
+								ui.Text(c, actionLabel).FontSize(captionSize).FontWeight(500).TextColor(inlineText).SingleLine().Ellipsis("…").AccessHidden(true)
+							})
+							chevron := icons.ChevronRight()
+							if c.Direction() == ui.RightToLeft {
+								chevron = icons.ChevronLeft()
+							}
+							ui.Icon(c, chevron).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(mutedInk).AccessHidden(true)
+						},
+					}).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).OnClick(func() {
 						if o.Scope != nil {
 							o.Scope.Close()
 						}

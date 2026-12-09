@@ -2,9 +2,10 @@ package reorderlist
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 type movePhase uint8
@@ -12,6 +13,7 @@ type gestureObserverKey uint64
 
 const (
 	waitForLayout movePhase = iota
+	moveVerify
 	moveReady
 	moveDelivered
 )
@@ -41,17 +43,46 @@ func (p *moveCommit) validFor(items []Item, cfg listConfig) bool {
 	return equalIDs(p.snapshot, items)
 }
 
-func (s *State) reconcileMove(c *ui.Context, items []Item, o Options, cfg listConfig, canReorder, reduced bool) {
+func (s *State) reconcileMove(c *ui.Context, root ui.Element, items []Item, o Options, cfg listConfig, canReorder, reduced bool) {
 	d := &s.drag
 	d.skipNeighborPose = false
 	p := d.commit
 	if p == nil {
 		return
 	}
-	if p.phase != moveDelivered {
+	if p.phase == waitForLayout || p.phase == moveVerify {
 		if !canReorder || !p.validFor(items, cfg) {
 			d.commit = nil
 		}
+		return
+	}
+	if p.phase == moveReady {
+		if !canReorder || !p.validFor(items, cfg) {
+			d.commit = nil
+			return
+		}
+		// Schedule delivery on the post-build non-paint action stage so late
+		// Disabled(true) on the returned list or an ancestor suppresses it.
+		windowHidden := c.WindowHidden()
+		services := c.Services()
+		root.Children(func() {
+			mount.ScheduleAction(c, "reorder-deliver", func() {
+				if d.commit != p || p.phase != moveReady {
+					return
+				}
+				if !root.Valid() || root.IsDisabled() || windowHidden || !root.InView() ||
+					!p.validFor(items, cfg) || o.CanMove != nil && !o.CanMove(p.move) {
+					d.commit = nil
+					services.Invalidate()
+					return
+				}
+				if d.commit == p {
+					p.phase = moveDelivered
+					o.OnReorder(p.move)
+				}
+				services.Invalidate()
+			})
+		})
 		return
 	}
 	d.commit = nil
@@ -72,7 +103,7 @@ func (s *State) reconcileMove(c *ui.Context, items []Item, o Options, cfg listCo
 		if !p.keyboard && !reduced {
 			clear(d.settles)
 			d.settleDeclined = true
-			if offset := p.visualY - p.slots[movedTo].y; abs32(offset) > .5 {
+			if offset := p.visualY - p.slots[movedTo].y; uimath.Abs32(offset) > .5 {
 				d.setSettle(id, settlePose{residual: offset, primary: true, declined: true})
 			}
 		}
@@ -117,7 +148,7 @@ func (p *moveCommit) settleRows(d *dragState, items []Item, o Options, cfg listC
 		} else if p.keyboard && !measured {
 			oldY, measured = slot.y, slot.h > 0
 		}
-		if pose.residual = oldY - y; measured && abs32(pose.residual) > .5 {
+		if pose.residual = oldY - y; measured && uimath.Abs32(pose.residual) > .5 {
 			d.setSettle(item.ID, pose)
 		}
 		h := slot.h
@@ -128,42 +159,47 @@ func (p *moveCommit) settleRows(d *dragState, items []Item, o Options, cfg listC
 	}
 }
 
-func (s *State) observeGesture(c *ui.Context, root ui.Element, items []Item, o Options, cfg listConfig) {
+func (s *State) observeGesture(c *ui.Context, root ui.Element, items []Item, cfg listConfig) {
 	p := s.drag.commit
 	if p == nil && s.ActiveID() == "" {
 		return
 	}
 	// The window layer observes the committed layout even if an ancestor
 	// hides, clips or disables this list after its children are built.
-	ref := handlepool.Local(c, root, "gesture-root")
-	root.Bind(ref)
 	observer := overlay.Owner(c, gestureObserverKey(root.ID())).AccessHidden(true)
-	ready := p != nil && p.phase == moveReady
+	services := c.Services()
+	windowHidden := c.WindowHidden()
+	verifying := p != nil && p.phase == moveVerify
 	observer.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-		target := c.Resolve(*ref)
-		if !target.Valid() || target.IsDisabled() || c.WindowHidden() || !target.InView() {
+		if !root.Valid() || root.IsDisabled() || windowHidden || !root.InView() {
 			s.Cancel()
-			c.Invalidate()
+			services.Invalidate()
 			return
 		}
 		if p == nil || s.drag.commit != p || p.phase == moveDelivered {
 			return
 		}
-		if !ready {
-			// A paint can repeat. Only a new build may deliver this input.
-			p.phase = moveReady
-			c.Invalidate()
+		if p.phase == moveReady {
+			// Delivery action was suppressed before paint (e.g. late disable or
+			// inert ancestor): retire the commit so re-enabling never replays it.
+			s.drag.commit = nil
+			services.Invalidate()
 			return
 		}
-		// Groups checks its translated intent at delivery. A flat list can
-		// pass the validated row move directly to its policy and callback.
-		if !p.validFor(items, cfg) || o.CanMove != nil && !o.CanMove(p.move) {
-			s.drag.commit = nil
-		} else if s.drag.commit == p {
-			p.phase = moveDelivered
-			o.OnReorder(p.move)
+		if !verifying {
+			// A paint can repeat. Advance to layout verification on the next build.
+			p.phase = moveVerify
+			services.Invalidate()
+			return
 		}
-		c.Invalidate()
+		if !p.validFor(items, cfg) {
+			s.drag.commit = nil
+			services.Invalidate()
+			return
+		}
+		// Visibility and backing data are verified; dispatch on the next build.
+		p.phase = moveReady
+		services.Invalidate()
 	})
 }
 

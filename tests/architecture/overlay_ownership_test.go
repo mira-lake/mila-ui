@@ -155,7 +155,7 @@ import "github.com/egoist/mygo/ui"
 var _ ui.Element
 func Owner(){` + strings.Repeat("_=ui.Overlay;", count) + "}"
 		file, info := runtimeFixture(t, "fixture", src)
-		problems := overlayProblems(map[string]productionFile{path: {file, info}})
+		problems := overlayProblems(map[string]productionFile{path: newProductionFile(file, info)})
 		if (len(problems) == 0) != (count == 1) {
 			t.Errorf("%d owner references: %v", count, problems)
 		}
@@ -166,7 +166,7 @@ func TestOverlayOwnerMustBeFunction(t *testing.T) {
 	file, info := runtimeFixture(t, "fixture", `package overlay
 import "github.com/egoist/mygo/ui"
 var Owner = ui.Overlay`)
-	if len(overlayProblems(map[string]productionFile{"internal/uishared/overlay/owner.go": {file, info}})) == 0 {
+	if len(overlayProblems(map[string]productionFile{"internal/uishared/overlay/owner.go": newProductionFile(file, info)})) == 0 {
 		t.Fatal("variable received the function exemption")
 	}
 }

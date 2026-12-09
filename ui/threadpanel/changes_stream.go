@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -486,12 +487,9 @@ func changesOpenFileCallback(o ChangesOptions) func(string) {
 
 func renderFileNoticeRow(c *ui.Context, message, filePath string, onOpen func(string), reduced bool) {
 	tok := theme.TokensOf(c)
-	ui.Row(c.Key("notice")).FillWidth().Height(changesNoticeRowHeight).MinWidth(0).
-		Padding(0, theme.SpaceGroup).Gap(theme.SpaceInline).AlignItems(ui.Center).
-		Background(tok.Surface.Canvas).Children(func() {
-		ui.Text(c, message).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).
-			SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-		if onOpen != nil {
+	var actions func()
+	if onOpen != nil {
+		actions = func() {
 			openLabel := panelText(c, "threadPanelOpenInWorkspace", nil)
 			button.Button(c.Key("notice-open"), openLabel, button.Options{
 				Icon: icons.SquareArrowOutUpLeft(),
@@ -504,7 +502,16 @@ func renderFileNoticeRow(c *ui.Context, message, filePath string, onOpen func(st
 				onOpen(filePath)
 			})
 		}
-	})
+	}
+	surface.Banner(c.Key("notice"), surface.BannerOptions{
+		Tone:       surface.BannerNeutral,
+		HideIcon:   true,
+		Borderless: true,
+		Message:    message,
+		Actions:    actions,
+	}).FillWidth().Height(changesNoticeRowHeight).Justify(ui.SpaceBetween).
+		Padding(0, theme.SpaceGroup).Gap(theme.SpaceInline).
+		Background(tok.Surface.Canvas)
 }
 
 func changeFileStatsOptions(file ChangeFile) diffviewer.DiffStatsOptions {

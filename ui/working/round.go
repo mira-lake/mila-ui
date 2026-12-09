@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -16,33 +18,39 @@ func metricsRoundDetailButton(c *ui.Context, open *bool, alertTone MetricTone, r
 	label := i18n.Text(c, "metricsDetails", nil)
 	tok := theme.TokensOf(c)
 	palette, hasAlert := metricTonePalette(tok, alertTone)
-	c.Key("metrics-detail")
-	b := button.IconButton(c, label, icons.ChartNoAxesColumn(), button.Style{
-		Size: button.Small, Variant: button.Quiet, ReduceMotion: reduceMotion,
-	}).Size(compactDetailButtonSize, compactDetailButtonSize).MinHeight(compactDetailButtonSize)
-	fg := tok.Text.Muted
-	if hasAlert {
-		fg = palette.Mark
-		if b.Hovered() || b.Pressed() || *open {
-			fg = palette.Text
-		}
-	} else if b.Hovered() || b.Pressed() || *open {
-		fg = tok.Text.Primary
+	offsetX := float32(-3)
+	if c.Direction() == ui.RightToLeft {
+		offsetX = 3
 	}
-	b.TextColor(fg)
-	if hasAlert {
-		dotColor := palette.Mark
-		rtl := c.Direction() == ui.RightToLeft
-		b.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			const dotSize float32 = 5
-			x := r.X + r.W - dotSize - 2
-			if rtl {
-				x = r.X + 2
+	var b ui.Element
+	c.Key("metrics-detail-wrap")
+	badge.BadgeBox(c, badge.Options{
+		Dot:          true,
+		Invisible:    !hasAlert,
+		NoCutout:     true,
+		Anchor:       badge.BadgeTopEnd,
+		Size:         badge.BadgeSmall,
+		Color:        palette.Mark,
+		Offset:       [2]float32{offsetX, 3},
+		Decorative:   true,
+		ReduceMotion: reduceMotion,
+	}, func() {
+		c.Key("metrics-detail")
+		b = button.IconButton(c, label, icons.ChartNoAxesColumn(), button.Style{
+			Size: button.Small, Variant: button.Quiet, ReduceMotion: reduceMotion,
+		}).Size(compactDetailButtonSize, compactDetailButtonSize).MinHeight(compactDetailButtonSize)
+		fg := tok.Text.Muted
+		if hasAlert {
+			fg = palette.Mark
+			if b.Hovered() || b.Pressed() || *open {
+				fg = palette.Text
 			}
-			p.Fill(ui.Rect{X: x, Y: r.Y + 2, W: dotSize, H: dotSize}, dotColor, dotSize/2)
-		})
-	}
-	return b.OnClick(func() { *open = !*open })
+		} else if b.Hovered() || b.Pressed() || *open {
+			fg = tok.Text.Primary
+		}
+		b.TextColor(fg).OnClick(func() { *open = !*open })
+	})
+	return b
 }
 
 func measureRoundText(c *ui.Context, text string, size float32, weight int) float32 {
@@ -80,7 +88,7 @@ func measureRoundMetricWidth(c *ui.Context, m Metric) float32 {
 }
 
 func renderRoundMetricItem(c *ui.Context, m Metric, occurrence int, tok theme.Tokens) {
-	c.Key("metric-" + strconv.Itoa(occurrence) + "-" + keyPart(m.ID))
+	c.Key("metric-" + strconv.Itoa(occurrence) + "-" + keyutil.KeyPart(m.ID))
 	tone := m.effectiveTone()
 	palette, hasTone := metricTonePalette(tok, tone)
 	if hasTone {
@@ -253,7 +261,7 @@ func renderRoundReadings(c *ui.Context, root ui.Element, s MetricsSnapshot, ids 
 
 	svc := c.Services()
 	slot.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-		if r.W == *slotBudget {
+		if math.Abs(float64(r.W-*slotBudget)) <= 0.5 {
 			return
 		}
 		*slotBudget = r.W

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -82,16 +83,6 @@ func (s *inPlaceState) allowClick(b ui.Element, action inPlaceAction) bool {
 	return allow
 }
 
-func clampSample(v float32) float32 {
-	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) || v <= 0 {
-		return 0
-	}
-	if v > 1 {
-		return 1
-	}
-	return v
-}
-
 // recentInPlaceSamples distinguishes omitted samples (supplied=false, simulated
 // vocal cadence) from host-supplied samples (supplied=true, strictly driven by
 // the newest sanitized amplitudes, settling to a quiet baseline on silence).
@@ -105,7 +96,7 @@ func recentInPlaceSamples(samples []float32) (bins [4]float32, energy float32, s
 		if idx < 0 {
 			idx = 0
 		}
-		v := clampSample(samples[idx])
+		v := uimath.Clamp01Finite(samples[idx])
 		bins[i] = v
 		sum += v
 	}

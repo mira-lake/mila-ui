@@ -33,7 +33,7 @@ Softly elevated message container (`Bubble`) with configurable alignment, whole-
 - While a combined preview is cropped or still opening, its folded content subtree is inert and hidden from accessibility/Tab focus; copy actions still receive the full original text.
 - `InlineTag` ranges (`Start`, `End`) are UTF-8 byte offsets into `Options.Text` (not rune indices from `composer.Reference.RuneStart` / `RuneEnd`); invalid, out-of-range, or overlapping ranges are ignored safely.
 - Set `Queued: true` for pending prompts waiting to dispatch (dashed neutral frame, subdued ink, localized queued caption when `Metadata` is empty) and `Unframed: true` to strip frame chrome while preserving disclosure.
-- Leave `AttachmentOptions.OnOpen` nil for noninteractive cards; `AttachmentOptions.Unavailable` styles `Metadata` with the error tone while keeping card geometry stable.
+- Leave `AttachmentOptions.OnOpen` nil for noninteractive cards; `AttachmentOptions.Unavailable` styles `Metadata` with the error tone while keeping card geometry stable. `Options.ReduceMotion` and `AttachmentOptions.ReduceMotion` snap disclosure and attachment transitions alongside system reduced motion.
 
 ## Related & Next Hop
 

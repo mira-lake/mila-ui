@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type reelColKind uint8
@@ -150,7 +151,7 @@ type reelLayoutKey struct {
 
 func (m *reelMetricsCache) measureColumns(c *ui.Context, p reelDomain, availableWidth, fontSize float32) ([]reelColSpec, float32, float32, float32) {
 	key := reelLayoutKey{
-		locale: reelLocale(c), family: c.Theme().Font, fontSize: fontSize, available: availableWidth,
+		locale: reelLocale(c), family: theme.TokensOf(c).Typography.UIFont, fontSize: fontSize, available: availableWidth,
 		minDay: dateNumber(p.minDay), maxDay: dateNumber(p.maxDay), step: p.minuteStep,
 		layout: p.layout, twentyFour: p.twentyFour,
 	}

@@ -1830,3 +1830,103 @@ func TestChangesPanelFileMenuOpenFilePrecedence(t *testing.T) {
 		t.Fatalf("expected header right-click Open in main tab: ws=%v", wsOpened)
 	}
 }
+
+func TestChangesPanelRTLSplitterStaysPhysicallyAligned(t *testing.T) {
+	const panelW = float32(760)
+	for _, tc := range []struct {
+		name     string
+		pos      threadpanel.FilesTreePosition
+		wantSeam float32
+		dragDX   float32 // physical drag delta that should widen the docked index
+		widenKey ui.Key
+	}{
+		{name: "left-docked", pos: threadpanel.FilesTreeLeft, wantSeam: 220, dragDX: 30, widenKey: ui.KeyRight},
+		{name: "right-docked", pos: threadpanel.FilesTreeRight, wantSeam: panelW - 220, dragDX: -30, widenKey: ui.KeyLeft},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := &threadpanel.ChangesState{}
+			prefs := threadpanel.ChangesPrefs{
+				IndexPosition: tc.pos,
+				IndexWidth:    220,
+			}
+			data := sampleChangesData()
+			opts := threadpanel.ChangesOptions{
+				Width:        panelW,
+				Prefs:        &prefs,
+				ReduceMotion: true,
+			}
+			tt := newChangesTester(state, &data, &opts, int(panelW), 600, theme.AppearanceDark, "en")
+			tt.SetDirection(ui.RightToLeft)
+			tt.Frame()
+			tt.Frame()
+
+			splitter, ok := tt.AccessByRole(ui.RoleSplitter, "")
+			if !ok {
+				t.Fatal("missing docked changes index splitter in RTL")
+			}
+			cx := splitter.Bounds.X + splitter.Bounds.W/2
+			cy := splitter.Bounds.Y + splitter.Bounds.H/2
+			if diff := cx - tc.wantSeam; diff < -1.5 || diff > 1.5 {
+				t.Fatalf("RTL %s splitter center=%.1f, want %.1f (bounds=%+v)", tc.name, cx, tc.wantSeam, splitter.Bounds)
+			}
+
+			// Dragging in the physical widening direction increases IndexWidth.
+			tt.Press(cx, cy)
+			tt.Move(cx+tc.dragDX, cy)
+			tt.Release(cx+tc.dragDX, cy)
+			tt.Frame()
+			if diff := prefs.IndexWidth - 250; diff < -1 || diff > 1 {
+				t.Fatalf("RTL %s drag width=%.1f, want 250", tc.name, prefs.IndexWidth)
+			}
+
+			// Keyboard arrow in the physical widening direction increases IndexWidth further.
+			splitter, _ = tt.AccessByRole(ui.RoleSplitter, "")
+			beforeKey := prefs.IndexWidth
+			tt.ClickAt(splitter.Bounds.X+splitter.Bounds.W/2, splitter.Bounds.Y+splitter.Bounds.H/2)
+			tt.Frame()
+			tt.Key(0, tc.widenKey)
+			tt.Frame()
+			if prefs.IndexWidth <= beforeKey {
+				t.Fatalf("RTL %s widen key did not increase IndexWidth: before=%.1f after=%.1f", tc.name, beforeKey, prefs.IndexWidth)
+			}
+		})
+	}
+}
+
+func TestChangesIndexGroupCardExplicitReduceMotionInstant(t *testing.T) {
+	state := &threadpanel.ChangesState{}
+	prefs := threadpanel.ChangesPrefs{}
+	data := sampleChangesData()
+	builds := 0
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		builds++
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.ChangesPanel(c, state, data, threadpanel.ChangesOptions{
+			Width:        760,
+			Prefs:        &prefs,
+			ReduceMotion: true,
+		})
+	}, 760, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	disc, ok := tt.AccessByRole(ui.RoleDisclosure, "Staged")
+	if !ok {
+		t.Fatal("missing Staged disclosure in ChangesPanel docked index")
+	}
+	// Toggle Staged closed: must settle immediately without scheduling frames.
+	tt.ClickAt(disc.Bounds.X+30, disc.Bounds.Y+disc.Bounds.H/2)
+	tt.Frame()
+	if state.StagedOpen == nil || *state.StagedOpen {
+		t.Fatal("clicking Staged did not collapse group")
+	}
+	if tt.FramePending() {
+		t.Fatal("ChangesPanel Staged group toggle scheduled animation frames under explicit ReduceMotion")
+	}
+	before := builds
+	tt.Advance(60 * time.Millisecond)
+	if builds != before {
+		t.Fatalf("ChangesPanel group toggle ran %d intermediate animation rebuilds under explicit ReduceMotion", builds-before)
+	}
+}

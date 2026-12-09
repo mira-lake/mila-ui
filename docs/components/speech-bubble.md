@@ -104,7 +104,7 @@ One localized control folds or expands text and attachments together. Attachment
 messages use “展开全部” / “Show all”; text-only messages retain “展开全文” /
 “Read more”. Both use “收起” / “Show less” when open. The preview fades at its
 shared lower edge; no attachment area remains
-outside it. The 240 ms native height transition honors reduced motion. The
+outside it. The 240 ms native height transition honors `Options.ReduceMotion` and system reduced motion. The
 long-message example exposes a 2–12 line budget below its preview; copied usage
 follows that setting.
 
@@ -188,7 +188,8 @@ opening effects and interpretation of tool results remain host-owned.
 `Attachment` takes a filename, localized metadata (such as file size), an optional decoded thumbnail and an
 optional `OnOpen` callback. Without a callback it is a noninteractive group;
 with a callback it is a native keyboard-accessible button. `Disabled` disables
-that action; `Unavailable` gives the metadata an error tone. Preserve the same
+that action; `Unavailable` gives the metadata an error tone; `AttachmentOptions.ReduceMotion`
+snaps attachment button transitions alongside system reduced motion. Preserve the same
 occurrence key while availability changes. Cards have no remove control.
 
 Each card is 66 DIPs tall with 12-DIP padding/gap, 5-DIP corners, a 40-DIP

@@ -31,7 +31,7 @@ Token and context-window occupancy readouts (`ContextPercent`, `ContextUsage`, `
 
 - Unknown capacity (`ContextAmount.Known == false`) renders a neutral dash and empty/dashed track, distinct from `0`; over-100% observations stay un-clamped in percentages while clamping ring/track fills.
 - `ContextCapacityState.Update(expected, next)` rejects stale snapshots whose `ContextRef` does not match the currently retained program/session/window/snapshot.
-- `ContextWindowOptions.OnCompact` and `ContextCapacityOptions.OnCompact` emit an intent only; `ContextWindowOptions.Threshold` (`(0, 1]`) is a visual marker, not an automatic compaction trigger.
+- `ContextWindowOptions.OnCompact` and `ContextCapacityOptions.OnCompact` emit an intent only; `ContextWindowOptions.Threshold` (`(0, 1]`) is a visual marker, not an automatic compaction trigger. `ContextUsageOptions.ReduceMotion` and `ContextWindowOptions.ReduceMotion` snap disclosure and compaction motion alongside system reduced motion.
 - Setting `ContextCategory.Readable` alone never triggers reads; the host must also supply a non-nil `Read` callback on `ContextCapacity` or `ContextCapacityOptions`.
 
 ## Related & Next Hop

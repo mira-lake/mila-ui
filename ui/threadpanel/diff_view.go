@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -111,6 +112,7 @@ func DiffView(c *ui.Context, state *DiffViewState, file *ChangeFile, o DiffViewO
 		})
 
 		body := ui.Column(c.Key("diff-view-body")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip().Bind(&state.bodyHandle)
+		services := c.Services()
 		body.Draw(func(_ *ui.Painter, r ui.Rect) {
 			hChanged := isFinitePositive(r.H) && math.Abs(float64(r.H-state.lastBodyH)) > 0.5
 			wChanged := isFinitePositive(r.W) && math.Abs(float64(r.W-state.lastBodyW)) > 0.5
@@ -121,7 +123,7 @@ func DiffView(c *ui.Context, state *DiffViewState, file *ChangeFile, o DiffViewO
 				if isFinitePositive(r.W) {
 					state.lastBodyW = r.W
 				}
-				c.Invalidate()
+				services.Invalidate()
 			}
 		})
 
@@ -149,6 +151,7 @@ func DiffView(c *ui.Context, state *DiffViewState, file *ChangeFile, o DiffViewO
 		} else {
 			state.Diff.Layout = editor.DiffUnified
 		}
+		reduced := motion.Reduced(c, o.ReduceMotion)
 		body.Children(func() {
 			diffviewer.DiffViewer(c.Key("diff-viewer"), &state.Diff, diffviewer.Options{
 				Title:            file.Path,
@@ -157,6 +160,7 @@ func DiffView(c *ui.Context, state *DiffViewState, file *ChangeFile, o DiffViewO
 				HideStatus:       true,
 				Frameless:        true,
 				ShowScopeContext: true,
+				ReduceMotion:     reduced,
 			})
 		})
 	})

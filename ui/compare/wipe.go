@@ -3,6 +3,7 @@ package compare
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -86,7 +87,7 @@ func Wipe(c *ui.Context, active Pane, o WipeOptions, before, after func()) ui.El
 				}
 			}
 		}
-		shown = clamp01(root.AnimateTo("compare-wipe-pos", target, anim))
+		shown = uimath.Clamp01Finite(root.AnimateTo("compare-wipe-pos", target, anim))
 		settled = root.Settled("compare-wipe-pos")
 		if settled {
 			shown = target

@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/backdropcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -368,7 +369,7 @@ func Hexagon(c *ui.Context, o HexagonOptions, body func()) ui.Element {
 						// Because this only runs while hovered, flagTrackPointer
 						// stays unset at rest and during touch scrolling.
 						px, py, over := trailLayer.PointerPosition()
-						if !over || (st.hasInputPos && (abs32(px-st.lastInputX) > 0.5 || abs32(py-st.lastInputY) > 0.5)) {
+						if !over || (st.hasInputPos && (uimath.Abs32(px-st.lastInputX) > 0.5 || uimath.Abs32(py-st.lastInputY) > 0.5)) {
 							st.hasMousePos = false
 							st.hasInputPos = false
 							st.trail.SetHover(backdropcore.CellID{}, false, now)
@@ -820,11 +821,4 @@ func buildHexPathForApothem(path *ui.Path, cx, cy, apothem float32) {
 		path.LineTo(verts[i][0], verts[i][1])
 	}
 	path.Close()
-}
-
-func abs32(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
 }

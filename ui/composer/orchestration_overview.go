@@ -18,8 +18,8 @@ const orchPopoverWidth float32 = 320
 
 func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Tokens) {
 	if o.Disabled || o.ReadOnly {
-		state.orchMoreOpen = false
-		state.orchSelectedIDs = nil
+		state.orch.orchMoreOpen = false
+		state.orch.orchSelectedIDs = nil
 	}
 	c.Key("orch-more-btn")
 	tip := i18n.Text(c, "composerOrchMore", nil)
@@ -28,27 +28,27 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 		Variant:      button.Neutral,
 		Disabled:     o.Disabled || o.ReadOnly,
 		ReduceMotion: o.ReduceMotion,
-	}).HasPopup(ui.PopupDialog).Expanded(state.orchMoreOpen).KeepFocus()
+	}).HasPopup(ui.PopupDialog).Expanded(state.orch.orchMoreOpen).KeepFocus()
 	if !btn.IsDisabled() {
 		bg, edge := tok.Action.Secondary, tok.Border.Control
-		if state.orchMoreOpen {
+		if state.orch.orchMoreOpen {
 			bg, edge = tok.Selection.Surface, tok.Selection.Border
 		} else if btn.Hovered() || btn.Pressed() {
 			bg, edge = neutralFace(tok, tok.Surface.Hover), tok.Border.Strong
 		}
 		btn.Background(bg).Border(1, edge)
-		oledControl(tok, btn, true, state.orchMoreOpen)
+		oledControl(tok, btn, true, state.orch.orchMoreOpen)
 	}
 	available := func() bool {
 		return !o.Disabled && !o.ReadOnly && !btn.IsDisabled() && btn.InView() && !c.WindowHidden()
 	}
 	btn.OnClick(func() {
 		if available() {
-			state.orchMoreOpen = !state.orchMoreOpen
+			state.orch.orchMoreOpen = !state.orch.orchMoreOpen
 		}
 	})
 
-	act := overlay.WatchAnchor(c, btn, &state.orchMoreOpen, nil)
+	act := overlay.WatchAnchor(c, btn, &state.orch.orchMoreOpen, nil)
 	if act == nil {
 		btn.Expanded(false)
 		return
@@ -61,7 +61,7 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 	}
 
 	c.Key("orch-more-popover")
-	surface.PopoverWith(c, btn, &state.orchMoreOpen, surface.PopoverOptions{
+	surface.PopoverWith(c, btn, &state.orch.orchMoreOpen, surface.PopoverOptions{
 		Placement: surface.PlacementAboveEnd,
 		Width:     popW,
 		MaxHeight: 260,
@@ -73,12 +73,12 @@ func renderOrchMoreButton(c *ui.Context, state *State, o Options, tok theme.Toke
 }
 
 func renderOrchOverview(c *ui.Context, state *State, o Options, tok theme.Tokens, available, act func() bool) {
-	if state.orchSelectedIDs == nil {
-		state.orchSelectedIDs = make(map[string]bool)
+	if state.orch.orchSelectedIDs == nil {
+		state.orch.orchSelectedIDs = make(map[string]bool)
 	}
 	selectedCount := 0
-	for _, blk := range state.orchestration.Blocks {
-		if state.orchSelectedIDs[blk.ID] {
+	for _, blk := range state.orch.orchestration.Blocks {
+		if state.orch.orchSelectedIDs[blk.ID] {
 			selectedCount++
 		}
 	}
@@ -92,7 +92,7 @@ func renderOrchOverview(c *ui.Context, state *State, o Options, tok theme.Tokens
 
 	turnIdx := 0
 	userBlockCount := 0
-	for _, blk := range state.orchestration.Blocks {
+	for _, blk := range state.orch.orchestration.Blocks {
 		isBarrier := blk.Kind == composercore.TurnBlockBarrier
 		isBatch := blk.Kind == composercore.TurnBlockBatch
 		if isBatch && o.Orchestration.HideBatchCards {
@@ -107,8 +107,8 @@ func renderOrchOverview(c *ui.Context, state *State, o Options, tok theme.Tokens
 		}
 		curTurnIdx := turnIdx
 		blkID := blk.ID
-		isCheckedOut := state.orchestration.IsCheckedOut(blkID)
-		checked := state.orchSelectedIDs[blkID]
+		isCheckedOut := state.orch.orchestration.IsCheckedOut(blkID)
+		checked := state.orch.orchSelectedIDs[blkID]
 
 		c.Key("orch-pop-row-" + keyPart(blkID))
 		if isBarrier {
@@ -206,13 +206,13 @@ func renderOrchOverview(c *ui.Context, state *State, o Options, tok theme.Tokens
 				})
 			})
 			row.OnClick(func() {
-				if !available() || !act() || state.orchestration.IsCheckedOut(blkID) {
+				if !available() || !act() || state.orch.orchestration.IsCheckedOut(blkID) {
 					return
 				}
-				if state.orchSelectedIDs[blkID] {
-					delete(state.orchSelectedIDs, blkID)
+				if state.orch.orchSelectedIDs[blkID] {
+					delete(state.orch.orchSelectedIDs, blkID)
 				} else {
-					state.orchSelectedIDs[blkID] = true
+					state.orch.orchSelectedIDs[blkID] = true
 				}
 			})
 
@@ -259,8 +259,8 @@ func renderOrchOverviewActions(c *ui.Context, state *State, o Options, tok theme
 				return
 			}
 			var ids []string
-			for _, blk := range state.orchestration.Blocks {
-				if state.orchSelectedIDs[blk.ID] {
+			for _, blk := range state.orch.orchestration.Blocks {
+				if state.orch.orchSelectedIDs[blk.ID] {
 					ids = append(ids, blk.ID)
 				}
 			}
@@ -268,7 +268,7 @@ func renderOrchOverviewActions(c *ui.Context, state *State, o Options, tok theme
 				return
 			}
 			if state.MergeBlockRange(ids) {
-				state.orchMoreOpen = false
+				state.orch.orchMoreOpen = false
 				if o.Orchestration.OnChange != nil {
 					o.Orchestration.OnChange()
 				}
@@ -310,11 +310,11 @@ func renderOrchPopoverRemoveButton(
 	btn.TextColor(ink)
 	if enabled {
 		btn.OnClick(func() {
-			if !act() || state.orchestration.IsCheckedOut(blkID) {
+			if !act() || state.orch.orchestration.IsCheckedOut(blkID) {
 				return
 			}
 			if _, ok := state.RemoveBlock(blkID); ok {
-				delete(state.orchSelectedIDs, blkID)
+				delete(state.orch.orchSelectedIDs, blkID)
 				if o.Orchestration.OnChange != nil {
 					o.Orchestration.OnChange()
 				}

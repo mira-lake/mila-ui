@@ -9,7 +9,7 @@ func (s *State) EnqueueBlock(text string, refs []Reference, atts []QueuedAttachm
 		return TurnBlock{}
 	}
 	tracked := restoreTrackedReferences(text, refs)
-	created := s.orchestration.EnqueueMessage(composercore.QueuedMessage{
+	created := s.orch.orchestration.EnqueueMessage(composercore.QueuedMessage{
 		Text:        text,
 		References:  tracked,
 		Attachments: toCoreAttachments(atts),
@@ -34,7 +34,7 @@ func (s *State) EnqueueBlockWithPolicy(
 		return TurnBlock{}
 	}
 	tracked := restoreTrackedReferences(text, refs)
-	created := s.orchestration.EnqueueMessageWithPolicy(
+	created := s.orch.orchestration.EnqueueMessageWithPolicy(
 		composercore.QueuedMessage{
 			Text:        text,
 			References:  tracked,
@@ -53,7 +53,7 @@ func (s *State) EnqueueBarrier(label string) TurnBlock {
 	if s == nil {
 		return TurnBlock{}
 	}
-	return snapshotTurnBlock(s.orchestration.EnqueueBarrier(label))
+	return snapshotTurnBlock(s.orch.orchestration.EnqueueBarrier(label))
 }
 
 // EnqueueBatch appends a work batch progress card to the orchestration queue
@@ -62,7 +62,7 @@ func (s *State) EnqueueBatch(label string, progress BatchProgress) TurnBlock {
 	if s == nil {
 		return TurnBlock{}
 	}
-	return snapshotTurnBlock(s.orchestration.EnqueueBatch(label, toCoreBatch(progress)))
+	return snapshotTurnBlock(s.orch.orchestration.EnqueueBatch(label, toCoreBatch(progress)))
 }
 
 // UpdateBatch updates an existing TurnBlockBatch card's progress in place and
@@ -71,7 +71,7 @@ func (s *State) UpdateBatch(blockID string, progress BatchProgress) (TurnBlock, 
 	if s == nil {
 		return TurnBlock{}, false
 	}
-	updated, ok := s.orchestration.UpdateBatch(blockID, toCoreBatch(progress))
+	updated, ok := s.orch.orchestration.UpdateBatch(blockID, toCoreBatch(progress))
 	if !ok {
 		return TurnBlock{}, false
 	}
@@ -81,23 +81,23 @@ func (s *State) UpdateBatch(blockID string, progress BatchProgress) (TurnBlock, 
 // HasActiveCheckout reports whether a queued turn block is currently checked
 // out into the main composer editor for in-place modification.
 func (s *State) HasActiveCheckout() bool {
-	return s != nil && s.orchestration.Checkout != nil
+	return s != nil && s.orch.orchestration.Checkout != nil
 }
 
 // CheckedOutBlockID returns the ID of the block currently being edited in the
 // main composer, or "" when no checkout is active.
 func (s *State) CheckedOutBlockID() string {
-	if s == nil || s.orchestration.Checkout == nil {
+	if s == nil || s.orch.orchestration.Checkout == nil {
 		return ""
 	}
-	return s.orchestration.Checkout.BlockID
+	return s.orch.orchestration.Checkout.BlockID
 }
 
 // HasStashedDraft reports whether an active checkout automatically stashed an
 // unsent main composer draft that will be restored on commit or cancel.
 func (s *State) HasStashedDraft() bool {
 	return s.HasActiveCheckout() &&
-		(s.orchestration.Checkout.StashedDraft != nil || s.checkoutFileStash.count() > 0)
+		(s.orch.orchestration.Checkout.StashedDraft != nil || s.orch.checkoutFileStash.count() > 0)
 }
 
 // MergeBlocks merges srcID into dstID when both are message turns on the same
@@ -106,9 +106,9 @@ func (s *State) MergeBlocks(srcID, dstID string) bool {
 	if s == nil {
 		return false
 	}
-	ok := s.orchestration.Merge(srcID, dstID)
+	ok := s.orch.orchestration.Merge(srcID, dstID)
 	if ok {
-		delete(s.orchSelectedIDs, srcID)
+		delete(s.orch.orchSelectedIDs, srcID)
 	}
 	return ok
 }
@@ -119,9 +119,9 @@ func (s *State) MergeBlockRange(ids []string) bool {
 	if s == nil {
 		return false
 	}
-	ok := s.orchestration.MergeRange(ids)
+	ok := s.orch.orchestration.MergeRange(ids)
 	if ok {
-		s.orchSelectedIDs = nil
+		s.orch.orchSelectedIDs = nil
 	}
 	return ok
 }
@@ -132,7 +132,7 @@ func (s *State) SplitBlock(blockID string) bool {
 	if s == nil {
 		return false
 	}
-	_, ok := s.orchestration.Split(blockID)
+	_, ok := s.orch.orchestration.Split(blockID)
 	return ok
 }
 
@@ -141,7 +141,7 @@ func (s *State) ReorderBlock(blockID string, insertIdx int) bool {
 	if s == nil {
 		return false
 	}
-	return s.orchestration.Reorder(blockID, insertIdx)
+	return s.orch.orchestration.Reorder(blockID, insertIdx)
 }
 
 // RemoveBlock removes blockID from the orchestration queue. If blockID was
@@ -152,17 +152,17 @@ func (s *State) RemoveBlock(blockID string) (TurnBlock, bool) {
 		return TurnBlock{}, false
 	}
 	var stashed *composercore.DraftSnapshot
-	checkedOut := s.orchestration.IsCheckedOut(blockID)
+	checkedOut := s.orch.orchestration.IsCheckedOut(blockID)
 	if checkedOut {
-		stashed = s.orchestration.Checkout.StashedDraft
+		stashed = s.orch.orchestration.Checkout.StashedDraft
 	}
-	removed, ok := s.orchestration.Remove(blockID)
+	removed, ok := s.orch.orchestration.Remove(blockID)
 	if !ok {
 		return TurnBlock{}, false
 	}
-	delete(s.orchSelectedIDs, blockID)
+	delete(s.orch.orchSelectedIDs, blockID)
 	if checkedOut {
-		s.draftBox.editorEpoch++
+		s.tray.draftBox.editorEpoch++
 		s.restoreDraftAfterCheckout(stashed)
 	}
 	return snapshotTurnBlock(removed), true
@@ -174,11 +174,11 @@ func (s *State) SteerBlock(blockID string) (TurnBlock, bool) {
 	if s == nil {
 		return TurnBlock{}, false
 	}
-	popped, ok := s.orchestration.SteerNow(blockID)
+	popped, ok := s.orch.orchestration.SteerNow(blockID)
 	if !ok {
 		return TurnBlock{}, false
 	}
-	delete(s.orchSelectedIDs, blockID)
+	delete(s.orch.orchSelectedIDs, blockID)
 	return snapshotTurnBlock(popped), true
 }
 
@@ -190,7 +190,7 @@ func (s *State) CheckoutBlock(blockID string) bool {
 	if s == nil {
 		return false
 	}
-	if s.orchestration.IsCheckedOut(blockID) {
+	if s.orch.orchestration.IsCheckedOut(blockID) {
 		return true
 	}
 	if files := s.draftFiles(); files != nil && files.PendingAsync() {
@@ -200,36 +200,36 @@ func (s *State) CheckoutBlock(blockID string) bool {
 	// Pre-check checkout eligibility before stashing live files so a rejected
 	// checkout (for example on a barrier, batch, or system callback) leaves the
 	// active draft and uploads untouched.
-	idx := s.orchestration.IndexOf(blockID)
+	idx := s.orch.orchestration.IndexOf(blockID)
 	if idx < 0 {
 		return false
 	}
-	target := s.orchestration.Blocks[idx]
+	target := s.orch.orchestration.Blocks[idx]
 	if target.Kind != composercore.TurnBlockMessage || target.IsSystemManaged() {
 		return false
 	}
+	curSlot := s.tray.draftBox.active
+	attReset := s.att.attachmentResetEpoch
 	current, fileStash, ok := s.captureDraftSnapshot(firstCheckout)
 	if !ok {
 		return false
 	}
-	block, ok := s.orchestration.BeginCheckout(blockID, current)
+	block, ok := s.orch.orchestration.BeginCheckout(blockID, current)
 	if !ok {
-		if fileStash.stashID != 0 && fileStash.files != nil {
-			fileStash.files.RestoreSelection(fileStash.stashID)
-		}
+		s.abortStashedSelection(fileStash.files, fileStash, curSlot, attReset, !firstCheckout)
 		return false
 	}
 	if firstCheckout {
-		s.checkoutFileStash.discard()
-		s.checkoutFileStash = fileStash
-		s.checkoutPendingText = s.pendingTextAnchors
-		s.checkoutPendingFile = s.pendingFileAnchors
-		s.pendingTextAnchors = nil
-		s.pendingFileAnchors = nil
+		s.orch.checkoutFileStash.discard()
+		s.orch.checkoutFileStash = fileStash
+		s.orch.checkoutPendingText = s.att.pendingTextAnchors
+		s.orch.checkoutPendingFile = s.att.pendingFileAnchors
+		s.att.pendingTextAnchors = nil
+		s.att.pendingFileAnchors = nil
 	}
-	s.draftBox.editorEpoch++
+	s.tray.draftBox.editorEpoch++
 	s.applyDraftSnapshot(composercore.BlockToDraft(block))
-	s.pendingFocusEditor = true
+	s.ed.pendingFocusEditor = true
 	return true
 }
 
@@ -237,7 +237,7 @@ func (s *State) CheckoutBlock(blockID string) bool {
 // block's exact original queue slot and restores any automatically stashed main
 // draft into the editor.
 func (s *State) CommitCheckout() bool {
-	if s == nil || s.orchestration.Checkout == nil ||
+	if s == nil || s.orch.orchestration.Checkout == nil ||
 		(s.draftFiles() != nil && s.draftFiles().PendingAsync()) {
 		return false
 	}
@@ -245,13 +245,13 @@ func (s *State) CommitCheckout() bool {
 	if !ok {
 		return false
 	}
-	restored, ok := s.orchestration.CommitCheckout(edited)
+	restored, ok := s.orch.orchestration.CommitCheckout(edited)
 	if !ok {
 		return false
 	}
-	s.draftBox.editorEpoch++
+	s.tray.draftBox.editorEpoch++
 	s.restoreDraftAfterCheckout(restored)
-	s.pendingFocusEditor = true
+	s.ed.pendingFocusEditor = true
 	return true
 }
 
@@ -259,16 +259,16 @@ func (s *State) CommitCheckout() bool {
 // block verbatim in its queue slot, and restores any automatically stashed main
 // draft into the editor.
 func (s *State) CancelCheckout() bool {
-	if s == nil || s.orchestration.Checkout == nil {
+	if s == nil || s.orch.orchestration.Checkout == nil {
 		return false
 	}
-	restored, ok := s.orchestration.CancelCheckout()
+	restored, ok := s.orch.orchestration.CancelCheckout()
 	if !ok {
 		return false
 	}
-	s.draftBox.editorEpoch++
+	s.tray.draftBox.editorEpoch++
 	s.restoreDraftAfterCheckout(restored)
-	s.pendingFocusEditor = true
+	s.ed.pendingFocusEditor = true
 	return true
 }
 
@@ -279,7 +279,7 @@ func (s *State) NextDispatchableBlock() (TurnBlock, bool) {
 	if s == nil {
 		return TurnBlock{}, false
 	}
-	b, ok := s.orchestration.NextDispatchable()
+	b, ok := s.orch.orchestration.NextDispatchable()
 	if !ok {
 		return TurnBlock{}, false
 	}
@@ -293,11 +293,11 @@ func (s *State) PopNextBlock() (TurnBlock, bool) {
 	if s == nil {
 		return TurnBlock{}, false
 	}
-	b, ok := s.orchestration.PopNext()
+	b, ok := s.orch.orchestration.PopNext()
 	if !ok {
 		return TurnBlock{}, false
 	}
-	delete(s.orchSelectedIDs, b.ID)
+	delete(s.orch.orchSelectedIDs, b.ID)
 	return snapshotTurnBlock(b), true
 }
 
@@ -309,7 +309,7 @@ func (s *State) ClearUserOrchestration() {
 		return
 	}
 	checkedOut := s.HasActiveCheckout()
-	stashed := s.orchestration.ClearUserBlocks()
+	stashed := s.orch.orchestration.ClearUserBlocks()
 	s.finishClearOrchestration(checkedOut, stashed)
 }
 
@@ -320,20 +320,20 @@ func (s *State) ClearOrchestration() {
 		return
 	}
 	checkedOut := s.HasActiveCheckout()
-	stashed := s.orchestration.Clear()
+	stashed := s.orch.orchestration.Clear()
 	s.finishClearOrchestration(checkedOut, stashed)
 }
 
 func (s *State) finishClearOrchestration(checkedOut bool, stashed *composercore.DraftSnapshot) {
-	s.orchMoreOpen = false
-	s.orchSelectedIDs = nil
-	s.orchFocusID = ""
-	s.orchPreview = orchPreviewState{}
-	s.orchRemoval = orchRemovalMotion{}
-	s.orchScrollAnchor = orchScrollAnchor{}
-	s.orchDrag.resetActive()
+	s.orch.orchMoreOpen = false
+	s.orch.orchSelectedIDs = nil
+	s.orch.orchFocusID = ""
+	s.orch.orchPreview = orchPreviewState{}
+	s.orch.orchRemoval = orchRemovalMotion{}
+	s.orch.orchScrollAnchor = orchScrollAnchor{}
+	s.orch.orchDrag.resetActive()
 	if checkedOut {
-		s.draftBox.editorEpoch++
+		s.tray.draftBox.editorEpoch++
 		s.restoreDraftAfterCheckout(stashed)
 	}
 }

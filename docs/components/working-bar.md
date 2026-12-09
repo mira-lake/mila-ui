@@ -161,7 +161,7 @@ the component does not generate elapsed time, token counts, percentages or speed
 
 With nil `IDs`, WorkingBar selects `elapsed`, `total`, `speed` in order.
 RoundMetrics selects `model`, `thinking`, `elapsed`, `total`, `speed`, `hit`.
-`Settings(ref, location)` receives the snapshot reference and either `"working"` (WorkingBar) or `"round"` (RoundMetrics).
+`OnSettings(ref, location)` receives the snapshot reference and either `"working"` (WorkingBar) or `"round"` (RoundMetrics).
 
 For new callers, supply explicit `Execution` and independent `Disconnected`
 facts. Explicit execution selects the phase and running state independently of `AnimateActivity`. Waiting retains the

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,6 +24,7 @@ import (
 // the default browse directory ready for completion or the modal dialog.
 // Navigating inside the browse dialog operates on an isolated draft state so
 // cancelling never mutates *value; only explicit confirmation writes back.
+// Passing a nil value or nil state returns an empty element.
 func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.Element {
 	if value == nil || state == nil {
 		return ui.Element{}
@@ -165,16 +167,14 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		if !frame.IsDisabled() && *value != "" {
 			if sess.target.willCreate {
 				c.Key("create-pill")
-				ui.Row(c).Shrink(0).Height(20).Padding(0, 6).MarginEnd(4).AlignItems(ui.Center).Gap(3).
-					Radius(tok.Radius.Small).
+				tag.Tag(c, i18n.Text(c, "pathPickerCreateConfirm", nil), tag.Options{
+					Size:  tag.TagMicro,
+					Icon:  icons.Plus(),
+					Color: tok.Status.Info.Mark,
+				}).Height(20).Padding(0, 6).MarginEnd(4).Gap(3).
 					Background(neutralFace(tok, tok.Status.Info.Surface)).
 					Border(theme.BorderWidthBase, tok.Status.Info.Border).
-					Tooltip(i18n.Text(c, "pathPickerWillCreateHint", nil)).
-					Children(func() {
-						ui.Icon(c, icons.Plus()).Size(10, 10).TextColor(tok.Status.Info.Mark).AccessHidden(true)
-						ui.Text(c, i18n.Text(c, "pathPickerCreateConfirm", nil)).
-							FontSize(tok.Typography.Micro).FontWeight(600).TextColor(tok.Status.Info.Text).SingleLine()
-					})
+					Tooltip(i18n.Text(c, "pathPickerWillCreateHint", nil))
 			} else if sess.target.notFound {
 				c.Key("missing-pill")
 				ui.Box(c).Size(20, 20).MarginEnd(4).Shrink(0).Center().

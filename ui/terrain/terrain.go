@@ -210,7 +210,8 @@ func (m *terrainMotion) activate(s *ActivityTerrainState, cell int, o ActivityTe
 // focusable stage owns arrow browsing, Shift+arrows orbit, +/- zoom, Enter/Space
 // fly to an hour, and Escape returns to the week then clears the highlight.
 // Native input capture, shortcuts, buttons, segmented choices and springs remain
-// with MyGo; no WebView, JS engine, timer or host I/O is introduced.
+// with MyGo; no WebView, JS engine, timer or host I/O is introduced. Passing a
+// nil state returns an empty element.
 func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions) ui.Element {
 	if s == nil {
 		return ui.Element{}
@@ -235,7 +236,7 @@ func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOp
 		// Commit container measurements before a person can act on a layout
 		// whose plot/summary arrangement still uses zero initial bounds.
 		if !windowHidden && !unavailable {
-			c.AnimationFrame()
+			motion.RequestLayoutFrame(c)
 		}
 	}
 	if s.TopView != m.lastTop {
@@ -527,26 +528,34 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	if accent.A == 0 {
 		accent = tok.Status.Neutral.Mark
 	}
-	radius, light, caption := tok.Radius.Control, tok.Mode == theme.AppearanceLight, tok.Typography.Caption
-	floor, shadow, hover := tok.Surface.Subtle, tok.Shadow.Subtle.Color, tok.Selection.SurfaceHover
-	baseEdge, subtle, strong, control := tok.Border.Base, tok.Border.Subtle, tok.Border.Strong, tok.Border.Control
-	mark, outline, focus, tick := tok.Selection.Mark, tok.Text.Primary, tok.Focus.Ring, tok.Text.Tertiary
+	radius := tok.Radius.Control
+	paintStyle := terrainPaintStyle{
+		light:    tok.Mode == theme.AppearanceLight,
+		accent:   accent,
+		floor:    tok.Surface.Subtle,
+		shadow:   tok.Shadow.Subtle.Color,
+		hover:    tok.Selection.SurfaceHover,
+		baseEdge: tok.Border.Base,
+		subtle:   tok.Border.Subtle,
+		strong:   tok.Border.Strong,
+		control:  tok.Border.Control,
+		mark:     tok.Selection.Mark,
+		outline:  tok.Text.Primary,
+		focus:    tok.Focus.Ring,
+		tick:     tok.Text.Tertiary,
+		caption:  tok.Typography.Caption,
+	}
 	stage.Draw(func(p *ui.Painter, r ui.Rect) {
-		style := terrainPaintStyle{
-			light: light, accent: accent, floor: floor, shadow: shadow, hover: hover,
-			baseEdge: baseEdge, subtle: subtle, strong: strong, control: control,
-			mark: mark, outline: outline, focus: focus, tick: tick, caption: caption,
-		}
-		p.Clip(r, radius, func() { paintTerrain(p, interactivePace, r, s, m, annotations, reduced, unavailable, style) })
+		p.Clip(r, radius, func() { paintTerrain(p, interactivePace, r, s, m, annotations, reduced, unavailable, paintStyle) })
 	})
 	// A native readout needs fresh layout while its cap is rising. Without a
 	// readout the wave remains paint-only; hidden/unfocused stages ask for none.
 	if acceptInput && (over || focused) && !reduced && c.Now().Sub(m.Started) < terrainWaveDuration {
-		c.AnimationFrame()
+		motion.RequestContextFrame(c)
 	}
 	stage.Children(func() {
 		c.Key("camera-controls")
-		ui.Row(c).Absolute().Right(4).Top(4).Gap(2).Children(func() {
+		ui.Row(c).Absolute().End(4).Top(4).Gap(2).Children(func() {
 			style := button.Style{Size: button.Small, Variant: button.Quiet, Disabled: unavailable, ReduceMotion: reduced}
 			button.IconButton(c, i18n.Text(c, "terrainZoomOut", nil), icons.Minus(), style).OnClick(func() { m.Target.Zoom = max(.7, m.Target.Zoom/1.2) })
 			button.IconButton(c, i18n.Text(c, "terrainZoomIn", nil), icons.Plus(), style).OnClick(func() { m.Target.Zoom = min(3, m.Target.Zoom*1.2) })
@@ -764,19 +773,20 @@ func terrainSummary(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOpt
 				for _, hour := range s.peaks[:min(len(s.peaks), s.summary.ActiveHours)] {
 					on := m.Fly == hour.Day*24+hour.Hour
 					c.Key(hour.ID)
-					b := ui.ToggleBase(c, &on).FillWidth().Padding(7, 0).Radius(tok.Radius.Control).Disabled(unavailable).Label(terrainHourLabel(s, hour.Day*24+hour.Hour, o)).OnClick(func() { m.keyboard = true; m.activate(s, hour.Day*24+hour.Hour, o) })
-					if b.Hovered() || b.Pressed() {
-						b.Background(tok.Surface.Hover)
-					}
-					if on {
-						b.TextColor(tok.Selection.Text)
-					}
-					b.Children(func() {
-						ui.Row(c).FillWidth().Gap(theme.SpaceInline).Children(func() {
-							ui.Text(c, fmt.Sprintf("%s %02d:00", s.adopted.days[hour.Day], hour.Hour)).FontSize(tok.Typography.Caption).Grow(1).MinWidth(0)
-							ui.Text(c, terrainValue(o, hour.Value)).FontSize(tok.Typography.Caption).FontWeight(500).NoWrap()
-						})
-					})
+					button.ToggleButton(c, &on, terrainHourLabel(s, hour.Day*24+hour.Hour, o), button.Options{
+						Style: button.Style{
+							Size:         button.Small,
+							Variant:      button.Quiet,
+							Disabled:     unavailable,
+							ReduceMotion: reduced,
+						},
+						Content: func() {
+							ui.Row(c).FillWidth().Gap(theme.SpaceInline).Children(func() {
+								ui.Text(c, fmt.Sprintf("%s %02d:00", s.adopted.days[hour.Day], hour.Hour)).FontSize(tok.Typography.Caption).Grow(1).MinWidth(0)
+								ui.Text(c, terrainValue(o, hour.Value)).FontSize(tok.Typography.Caption).FontWeight(500).NoWrap()
+							})
+						},
+					}).FillWidth().Padding(7, 6).OnClick(func() { m.keyboard = true; m.activate(s, hour.Day*24+hour.Hour, o) })
 				}
 			})
 		}

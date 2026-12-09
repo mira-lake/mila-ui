@@ -11,14 +11,14 @@ import (
 )
 
 func handleCompletionKey(k ui.TextKey, state *State, o Options, session completionSession, pending *folderEdit) bool {
-	if k.Key == ui.KeyLeft || k.Key == ui.KeyRight || !session.open || !state.completionOpen {
+	if k.Key == ui.KeyLeft || k.Key == ui.KeyRight || !session.open || !state.comp.completionOpen {
 		return false
 	}
 
 	liveText := liveCanonicalKeyText(k, state)
 	if liveText != session.buildText || state.Text != session.buildText || !composercore.ValidateTrigger(liveText, session.trigger) {
-		state.completionOpen = false
-		state.completionWasOpen = false
+		state.comp.completionOpen = false
+		state.comp.completionWasOpen = false
 		return false
 	}
 
@@ -33,7 +33,7 @@ func handleCompletionKey(k ui.TextKey, state *State, o Options, session completi
 					replaceMentionPath(state, trig, liveText, categoryPrefix+parent, func(string) {
 						commitCanonicalKeyText(k, state, o)
 					})
-					state.returnFolder = exited
+					state.comp.returnFolder = exited
 					return true
 				}
 			}
@@ -58,7 +58,7 @@ type folderEdit struct {
 }
 
 func (session completionSession) activeFolder(state *State) (completionMatch, bool) {
-	if i := state.activeIndex; i >= 0 && i < len(session.matches) && isFolderMention(session.trigger.Kind, session.matches[i].item) {
+	if i := state.comp.activeIndex; i >= 0 && i < len(session.matches) && isFolderMention(session.trigger.Kind, session.matches[i].item) {
 		return session.matches[i], true
 	}
 	return completionMatch{}, false
@@ -67,9 +67,9 @@ func (session completionSession) activeFolder(state *State) (completionMatch, bo
 // Capture the rendered trigger before native text input moves the caret.
 func (session completionSession) folderEditForTyping(state *State, o Options) folderEdit {
 	trig := session.trigger
-	if !session.open || !state.completionOpen || state.Text != session.buildText ||
+	if !session.open || !state.comp.completionOpen || state.Text != session.buildText ||
 		trig.Kind != composercore.TriggerMention || trig.Explicit || o.Completion.DisableFolderDrillDown ||
-		(trig.Query == "" && !state.activeRowManual) {
+		(trig.Query == "" && !state.comp.activeRowManual) {
 		return folderEdit{}
 	}
 	if m, ok := session.activeFolder(state); ok {
@@ -87,7 +87,7 @@ func (edit folderEdit) drillOnChange(editor ui.Element, state *State, o Options)
 	if start != end {
 		return
 	}
-	next, _, caret := state.pillProj.DecodeDisplayEdit(state.editorText, start, end)
+	next, _, caret := state.ed.pillProj.DecodeDisplayEdit(state.ed.editorText, start, end)
 	insertAt := trig.ReplaceByteEnd
 	if caret != utf8.RuneCountInString(state.Text[:insertAt])+1 {
 		return
@@ -117,10 +117,10 @@ func (edit folderEdit) applyTab(editor ui.Element, state *State, o Options) {
 	}
 	// Drain edits that arrived after Tab before replacing the trigger.
 	editor.Changed()
-	if state.editorText != state.lastEditorText {
+	if state.ed.editorText != state.ed.lastEditorText {
 		return
 	}
-	beforeRunes := utf8.RuneCountInString(state.editorText)
+	beforeRunes := utf8.RuneCountInString(state.ed.editorText)
 	applyFolderDrillDown(state, edit.trigger, edit.match, edit.before, nil)
 	next := syncDisplayProjection(state, o).Display
 	// Tab is an explicit edit with its own undo step.
@@ -128,7 +128,7 @@ func (edit folderEdit) applyTab(editor ui.Element, state *State, o Options) {
 }
 
 func (session *completionSession) navigateChooser(k ui.TextKey, state *State, o Options) bool {
-	if !state.completionOpen || state.chooserKind != fromCoreTriggerKind(session.trigger.Kind) || state.Text != session.buildText {
+	if !state.comp.completionOpen || state.comp.chooserKind != fromCoreTriggerKind(session.trigger.Kind) || state.Text != session.buildText {
 		return false
 	}
 	switch k.Key {
@@ -141,19 +141,19 @@ func (session *completionSession) navigateChooser(k ui.TextKey, state *State, o 
 		}
 	}
 	query := k.Text()
-	if query != session.trigger.RawQuery || state.activeCategory != session.effectiveCategory {
+	if query != session.trigger.RawQuery || state.comp.activeCategory != session.effectiveCategory {
 		// TextKey includes edits the filter binding and the rendered rows
 		// have not seen yet. Reuse these results for later keys in the batch.
-		state.chooserQuery = query
+		state.comp.chooserQuery = query
 		*session = resolveTriggerSession(state, o.Completion, session.trigger)
 	}
 	if !session.open {
 		return false
 	}
 	handled := navigateCompletion(k, state, o, *session, state.Text, nil)
-	if handled && state.chooserKind != "" && state.chooserQuery != query {
+	if handled && state.comp.chooserKind != "" && state.comp.chooserQuery != query {
 		// Folder navigation changes the filter itself.
-		k.SetText(state.chooserQuery)
+		k.SetText(state.comp.chooserQuery)
 	}
 	return handled
 }
@@ -172,10 +172,10 @@ func navigateCompletion(k ui.TextKey, state *State, o Options, session completio
 			state.resetCompletionPopup()
 			return true
 		}
-		state.completionDismissed = true
-		state.dismissedTrigger = session.sig
-		state.completionOpen = false
-		state.completionWasOpen = false
+		state.comp.completionDismissed = true
+		state.comp.dismissedTrigger = session.sig
+		state.comp.completionOpen = false
+		state.comp.completionWasOpen = false
 		return true
 	}
 
@@ -187,16 +187,16 @@ func navigateCompletion(k ui.TextKey, state *State, o Options, session completio
 		if k.Key == ui.KeyUp {
 			delta = -1
 		}
-		state.activeIndex = pathcore.StepSelectableIndex(len(session.matches), state.activeIndex, delta, nil)
-		state.activeItemKey = session.matches[state.activeIndex].rowKey
-		state.activeRowManual = true
-		state.scrollToActive = true
+		state.comp.activeIndex = pathcore.StepSelectableIndex(len(session.matches), state.comp.activeIndex, delta, nil)
+		state.comp.activeItemKey = session.matches[state.comp.activeIndex].rowKey
+		state.comp.activeRowManual = true
+		state.comp.scrollToActive = true
 		return true
 	}
 
 	var m completionMatch
 	if len(session.matches) > 0 {
-		idx := min(max(0, state.activeIndex), len(session.matches)-1)
+		idx := min(max(0, state.comp.activeIndex), len(session.matches)-1)
 		m = session.matches[idx]
 	}
 	folder := isFolderMention(session.trigger.Kind, m.item)
@@ -204,10 +204,10 @@ func navigateCompletion(k ui.TextKey, state *State, o Options, session completio
 	cycleKey := o.Completion.VariantCycleKey.matches(k)
 	if !folder && len(m.item.Variants) > 1 && cycleKey {
 		next := nextVariant(m.item.Variants, m.variant(state))
-		if state.activeVariants == nil {
-			state.activeVariants = make(map[composercore.ItemKey]string)
+		if state.comp.activeVariants == nil {
+			state.comp.activeVariants = make(map[composercore.ItemKey]string)
 		}
-		state.activeVariants[m.rowKey] = next
+		state.comp.activeVariants[m.rowKey] = next
 		return true
 	}
 
@@ -262,10 +262,10 @@ func selectCompletionCategory(state *State, session completionSession, catID str
 	if session.trigger.CategoryFilter != "" && !strings.EqualFold(session.trigger.CategoryFilter, catID) {
 		stripCategoryPrefix(state, session, setText)
 	}
-	state.activeCategory = catID
-	state.activeIndex = 0
-	state.activeItemKey = composercore.ItemKey{}
-	state.scrollToActive = true
+	state.comp.activeCategory = catID
+	state.comp.activeIndex = 0
+	state.comp.activeItemKey = composercore.ItemKey{}
+	state.comp.scrollToActive = true
 }
 
 func stripCategoryPrefix(state *State, session completionSession, setText func(string)) {
@@ -280,8 +280,8 @@ func stripCategoryPrefix(state *State, session completionSession, setText func(s
 	end := start + len(prefix) + 1
 	state.Text = text[:start] + text[end:]
 	caret := trig.RuneStart + 1 + utf8.RuneCountInString(query)
-	state.refs = composercore.ReconcileRefsAfterEdit(text, state.Text, caret, state.refs)
-	state.lastText = state.Text
+	state.ed.refs = composercore.ReconcileRefsAfterEdit(text, state.Text, caret, state.ed.refs)
+	state.ed.lastText = state.Text
 	state.setPendingCaret(caret)
 	if setText != nil {
 		setText(state.Text)
@@ -311,14 +311,14 @@ func applyFolderDrillDown(
 		return
 	}
 	if trig.Explicit {
-		if state.chooserKind == TriggerMention && currentText == state.chooserDraft {
-			state.chooserQuery = folderDrillPath(m.item)
-			state.activeCategory = ""
+		if state.comp.chooserKind == TriggerMention && currentText == state.comp.chooserDraft {
+			state.comp.chooserQuery = folderDrillPath(m.item)
+			state.comp.activeCategory = ""
 		}
 		return
 	}
 	replaceMentionPath(state, trig, currentText, folderDrillPath(m.item), setText)
-	state.activeCategory = ""
+	state.comp.activeCategory = ""
 }
 
 func replaceMentionPath(state *State, trig composercore.ActiveTrigger, currentText, path string, setText func(string)) {
@@ -328,20 +328,20 @@ func replaceMentionPath(state *State, trig composercore.ActiveTrigger, currentTe
 	newCaret := trig.RuneStart + utf8.RuneCountInString(prefix)
 
 	state.Text = nextText
-	state.lastText = nextText
-	state.refs = composercore.ValidateRefs(nextText,
-		shiftRefsForCompletion(state.refs, trig.ByteStart, replaceEnd, len(nextText)-len(currentText)))
+	state.ed.lastText = nextText
+	state.ed.refs = composercore.ValidateRefs(nextText,
+		shiftRefsForCompletion(state.ed.refs, trig.ByteStart, replaceEnd, len(nextText)-len(currentText)))
 	if setText != nil {
 		setText(nextText)
 	}
 	state.setPendingSelection(newCaret, newCaret)
-	state.completionOpen = true
-	state.completionWasOpen = true
-	state.completionDismissed = false
-	state.activeIndex = 0
-	state.activeItemKey = composercore.ItemKey{}
-	state.activeRowManual = false
-	state.scrollToActive = true
+	state.comp.completionOpen = true
+	state.comp.completionWasOpen = true
+	state.comp.completionDismissed = false
+	state.comp.activeIndex = 0
+	state.comp.activeItemKey = composercore.ItemKey{}
+	state.comp.activeRowManual = false
+	state.comp.scrollToActive = true
 }
 
 func applyCompletionSelection(
@@ -355,12 +355,12 @@ func applyCompletionSelection(
 ) {
 	if state == nil || !composercore.ValidateTrigger(currentText, trig) {
 		if state != nil {
-			state.completionOpen = false
-			state.completionWasOpen = false
+			state.comp.completionOpen = false
+			state.comp.completionWasOpen = false
 		}
 		return
 	}
-	if trig.Explicit && (state.chooserKind == "" || currentText != state.chooserDraft) {
+	if trig.Explicit && (state.comp.chooserKind == "" || currentText != state.comp.chooserDraft) {
 		return
 	}
 
@@ -373,10 +373,10 @@ func applyCompletionSelection(
 		chosenVariant = ""
 	}
 	if chosenVariant != "" && len(m.item.Variants) > 0 {
-		if state.lastVariants == nil {
-			state.lastVariants = make(map[composercore.ItemKey]string)
+		if state.comp.lastVariants == nil {
+			state.comp.lastVariants = make(map[composercore.ItemKey]string)
 		}
-		state.lastVariants[m.rowKey] = chosenVariant
+		state.comp.lastVariants[m.rowKey] = chosenVariant
 	}
 
 	replaceEnd := trig.ReplaceByteEnd
@@ -404,9 +404,9 @@ func applyCompletionSelection(
 		}
 		newCaret := utf8.RuneCountInString(currentText[:byteStart])
 		state.Text = newText
-		state.lastText = newText
-		state.refs = composercore.ReconcileRefsAfterEdit(currentText, newText, newCaret, state.refs)
-		state.selectedCommand = nil
+		state.ed.lastText = newText
+		state.ed.refs = composercore.ReconcileRefsAfterEdit(currentText, newText, newCaret, state.ed.refs)
+		state.ed.selectedCommand = nil
 		state.resetCompletionPopup()
 		state.setPendingCaret(newCaret)
 		if setText != nil {
@@ -422,7 +422,7 @@ func applyCompletionSelection(
 	}
 
 	newText, newCaret, ref := composercore.ApplyCompletion(currentText, trig, candidate, chosenVariant)
-	nextRefs := shiftRefsForCompletion(state.refs, trig.ByteStart, replaceEnd, len(newText)-len(currentText))
+	nextRefs := shiftRefsForCompletion(state.ed.refs, trig.ByteStart, replaceEnd, len(newText)-len(currentText))
 	insertedIdx := -1
 	if ref.Token != "" {
 		nextRefs = append(nextRefs, ref)
@@ -449,12 +449,12 @@ func applyCompletionSelection(
 	}
 
 	state.Text = newText
-	state.lastText = newText
-	state.refs = validated
+	state.ed.lastText = newText
+	state.ed.refs = validated
 	if (m.item.Trigger == TriggerCommand || trig.Kind == composercore.TriggerCommand) && m.item.ReplaceTrigger == 0 {
 		itemCopy := m.item
 		itemCopy.Meta = composercore.CloneMeta(m.item.Meta)
-		state.selectedCommand = &itemCopy
+		state.ed.selectedCommand = &itemCopy
 	}
 	state.resetCompletionPopup()
 	state.setPendingCaret(newCaret)

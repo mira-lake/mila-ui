@@ -10,16 +10,15 @@ import (
 )
 
 func reelLocale(c *ui.Context) string {
-	if loc := c.Locale(); loc != "" {
-		return loc
-	}
-	return "zh-Hans"
+	return sharedi18n.NormalizeLocale(c.Locale())
 }
 
 func isReelYMDLocale(locale string) bool {
+	if sharedi18n.IsChineseLocale(locale) {
+		return true
+	}
 	l := strings.ToLower(strings.TrimSpace(locale))
-	return l == "zh" || strings.HasPrefix(l, "zh-") || strings.HasPrefix(l, "zh_") ||
-		l == "ja" || strings.HasPrefix(l, "ja-") || strings.HasPrefix(l, "ja_") ||
+	return l == "ja" || strings.HasPrefix(l, "ja-") || strings.HasPrefix(l, "ja_") ||
 		l == "ko" || strings.HasPrefix(l, "ko-") || strings.HasPrefix(l, "ko_")
 }
 
@@ -212,7 +211,7 @@ func formatReelDetail(c *ui.Context, t time.Time) string {
 // Chinese CLDR patterns join dates and weekdays without whitespace. Separate
 // those reading groups consistently in the summary, drum and width measurement.
 func formatReelDate(locale string, t time.Time, skeleton string) string {
-	if strings.EqualFold(locale, "zh") || strings.HasPrefix(strings.ToLower(locale), "zh-") {
+	if sharedi18n.IsChineseLocale(locale) {
 		weekday := "EEE"
 		if strings.Contains(skeleton, "EEEE") {
 			weekday = "EEEE"

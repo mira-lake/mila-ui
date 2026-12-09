@@ -10,12 +10,14 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/spinner"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -44,7 +46,6 @@ type cardWindowKey struct {
 // a constrained container or viewport height.
 func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
-	t := c.Theme()
 	tok := theme.TokensOf(c)
 	width := o.Width
 	if width <= 0 || math.IsNaN(float64(width)) || math.IsInf(float64(width), 0) {
@@ -122,11 +123,11 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(6).Children(func() {
 							if grp.Title != "" {
 								ui.Text(c, grp.Title).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").
-									FontSize(tok.Typography.Caption).FontWeight(600).TextColor(t.Text)
+									FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary)
 							}
 							if grp.Subtitle != "" {
 								ui.Text(c, grp.Subtitle).Grow(1).Basis(0).MinWidth(0).SingleLine().Ellipsis("…").
-									TextAlign(ui.End).FontSize(tok.Typography.Caption).TextColor(t.TextMuted)
+									TextAlign(ui.End).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 							}
 						})
 					}
@@ -156,7 +157,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 					Background(tok.Surface.Inset).
 					AccessHidden(true).
 					Children(func() {
-						ui.Icon(c, pool.Icon).Size(14, 14).TextColor(t.Text).AccessHidden(true)
+						ui.Icon(c, pool.Icon).Size(14, 14).TextColor(tok.Text.Primary).AccessHidden(true)
 					})
 			}
 
@@ -168,12 +169,11 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 					}
 					ui.Text(c, title).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").
 						FontSize(tok.Typography.Body).FontWeight(600).LineHeight(1.25)
-					if badge := shortBadgeText(pool.Badge); badge != "" {
-						ui.Box(c).Height(18).Shrink(0).Padding(0, 5).Radius(tok.Radius.Small).Center().
-							Background(tok.Status.Neutral.Surface).
-							Children(func() {
-								ui.Text(c, badge).FontSize(tok.Typography.Micro).FontWeight(650).LineHeight(1).TextColor(t.TextMuted).SingleLine()
-							})
+					if badgeText := shortBadgeText(pool.Badge); badgeText != "" {
+						tag.Tag(c, badgeText, tag.Options{
+							Size:       tag.TagMicro,
+							Borderless: true,
+						})
 					}
 				})
 				statusMeta := pool.Updated
@@ -189,7 +189,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 							sub = statusMeta
 						}
 					}
-					subColor := t.TextMuted
+					subColor := tok.Text.Muted
 					if refreshing {
 						subColor = refreshTone
 					}
@@ -349,18 +349,17 @@ func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Col
 }
 
 func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduced bool) {
-	t := c.Theme()
 	tok := theme.TokensOf(c)
 	warnAt := w.WarnAt
-	if warnAt <= 0 || !isFinite(warnAt) {
+	if warnAt <= 0 || !uimath.IsFinite(warnAt) {
 		warnAt = pool.WarnAt
 	}
 	dangerAt := w.DangerAt
-	if dangerAt <= 0 || !isFinite(dangerAt) {
+	if dangerAt <= 0 || !uimath.IsFinite(dangerAt) {
 		dangerAt = pool.DangerAt
 	}
 	rem, tier := classifyHealth(w.Remaining, w.Unknown, warnAt, dangerAt)
-	used := clampPercent(100 - rem)
+	used := uimath.ClampPercent(100 - rem)
 	isRemaining := mode == DisplayRemaining
 
 	barColor := detailBarTone(tok, tier, w.Color)
@@ -373,14 +372,14 @@ func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduc
 	}
 
 	var elapsedPct float64
-	hasElapsed := w.Elapsed != nil && isFinite(*w.Elapsed)
+	hasElapsed := w.Elapsed != nil && uimath.IsFinite(*w.Elapsed)
 	var ref *float64
 	var elapsedText string
 	if hasElapsed {
-		elapsedPct = clampPercent(*w.Elapsed)
+		elapsedPct = uimath.ClampPercent(*w.Elapsed)
 		marker := elapsedPct
 		if isRemaining {
-			marker = clampPercent(100 - elapsedPct)
+			marker = uimath.ClampPercent(100 - elapsedPct)
 		}
 		ref = &marker
 		elapsedText = i18n.Text(c, "quotaPoolCycleElapsed", map[string]any{"percent": int(math.Round(elapsedPct))})
@@ -464,13 +463,13 @@ func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduc
 						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(theme.LineHeightCaption).
 						AccessHidden(true)
 					ui.Text(c, inlineNote).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").
-						FontSize(tok.Typography.Caption).TextColor(t.TextMuted).LineHeight(theme.LineHeightCaption)
+						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(theme.LineHeightCaption)
 				}
 			})
 			ui.Row(c).MinWidth(0).Shrink(0).AlignItems(ui.Baseline).Gap(theme.SpaceInline).Children(func() {
 				if w.ValueLabel != "" {
 					ui.Text(c, w.ValueLabel).SingleLine().
-						FontSize(tok.Typography.Caption).TextColor(t.TextMuted).LineHeight(theme.LineHeightCaption)
+						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(theme.LineHeightCaption)
 				}
 				ui.Text(c, valText).SingleLine().
 					FontSize(tok.Typography.Caption).FontWeight(600).FontFeatures("tnum").LineHeight(theme.LineHeightCaption)
@@ -512,7 +511,7 @@ func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduc
 }
 
 func formatWindowPercent(v float64) string {
-	v = clampPercent(v)
+	v = uimath.ClampPercent(v)
 	s := fmt.Sprintf("%.1f", v)
 	s = strings.TrimSuffix(s, ".0")
 	return s + "%"

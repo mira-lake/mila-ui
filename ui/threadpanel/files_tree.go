@@ -136,6 +136,7 @@ func renderFilesTreePane(
 		FillHeight:      true,
 		HideHeader:      true,
 		Compact:         true,
+		ReduceMotion:    reduced,
 		FolderClick:     filetree.FileTreeFolderClickToggle,
 		Active:          activeItem,
 		RevealHighlight: o.RevealHighlight && !reduced,
@@ -177,14 +178,23 @@ func renderFilesTreePane(
 
 func syncFilesTree(state *FilesState, prefs *FilesPrefs, data FilesData) {
 	filterChangedOnly := prefs != nil && prefs.FilterChangedOnly
-	sig, changedCount := buildFilesTreeSig(data.Tree)
+	if len(data.Tree) > 0 {
+		if state.syncedTreeVisited == nil {
+			state.syncedTreeVisited = make(map[*filetree.FileNode]struct{}, len(data.Tree))
+		}
+		defer clear(state.syncedTreeVisited)
+	}
 	if state.hasSyncedTree &&
 		state.syncedRootPath == data.RootPath &&
-		state.syncedTreeFilter == filterChangedOnly &&
-		slices.Equal(state.syncedTreeSig, sig) {
-		state.syncedChangedCount = changedCount
-		return
+		state.syncedTreeFilter == filterChangedOnly {
+		if matched, changedCount := matchFilesTreeSig(data.Tree, state.syncedTreeSig, state.syncedTreeVisited); matched {
+			state.syncedChangedCount = changedCount
+			return
+		}
+		clear(state.syncedTreeVisited)
 	}
+	clear(state.syncedTreeSig)
+	sig, changedCount := buildFilesTreeSigInto(data.Tree, state.syncedTreeSig[:0], state.syncedTreeVisited)
 
 	var projected []*filetree.FileNode
 	if filterChangedOnly {
@@ -270,51 +280,90 @@ func restoreExpandedDirs(nodes []*filetree.FileNode, saved map[string]bool) {
 	}
 }
 
-func buildFilesTreeSig(nodes []*filetree.FileNode) ([]filesTreeSig, int) {
-	if len(nodes) == 0 {
-		return nil, 0
+func nodeFilesTreeSig(n *filetree.FileNode, parentIdx int) filesTreeSig {
+	return filesTreeSig{
+		parentIdx:       parentIdx,
+		id:              n.ID,
+		name:            n.Name,
+		path:            n.Path,
+		ref:             n.Ref,
+		icon:            n.Icon,
+		directory:       n.Directory,
+		loaded:          n.Loaded,
+		loading:         n.Loading,
+		partial:         n.Partial,
+		modified:        n.Modified,
+		containsChanges: n.ContainsChanges,
+		ignored:         n.Ignored,
+		readOnly:        n.ReadOnly,
+		status:          n.Status,
+		statusLabel:     n.StatusLabel,
+		statusTone:      n.StatusTone,
+		errText:         n.Error,
+		linkTarget:      n.LinkTarget,
+		childCount:      len(n.Children),
 	}
-	visited := make(map[*filetree.FileNode]bool)
-	out := make([]filesTreeSig, 0, len(nodes))
-	changedCount := 0
-	var visit func([]*filetree.FileNode)
-	visit = func(list []*filetree.FileNode) {
-		for _, n := range list {
-			if n == nil || visited[n] {
-				continue
-			}
-			visited[n] = true
-			if !n.Directory && (n.Modified || n.ContainsChanges) {
-				changedCount++
-			}
-			out = append(out, filesTreeSig{
-				id:              n.ID,
-				name:            n.Name,
-				path:            n.Path,
-				ref:             n.Ref,
-				icon:            n.Icon,
-				directory:       n.Directory,
-				loaded:          n.Loaded,
-				loading:         n.Loading,
-				partial:         n.Partial,
-				modified:        n.Modified,
-				containsChanges: n.ContainsChanges,
-				ignored:         n.Ignored,
-				readOnly:        n.ReadOnly,
-				status:          n.Status,
-				statusLabel:     n.StatusLabel,
-				statusTone:      n.StatusTone,
-				errText:         n.Error,
-				linkTarget:      n.LinkTarget,
-				childCount:      len(n.Children),
-			})
-			if len(n.Children) > 0 {
-				visit(n.Children)
+}
+
+func matchFilesTreeSig(nodes []*filetree.FileNode, prev []filesTreeSig, visited map[*filetree.FileNode]struct{}) (bool, int) {
+	if len(nodes) == 0 {
+		return len(prev) == 0, 0
+	}
+	_, idx, changedCount, ok := syncFilesTreeSigWalk(nodes, -1, prev, nil, visited, 0, 0, false)
+	return ok && idx == len(prev), changedCount
+}
+
+func buildFilesTreeSigInto(nodes []*filetree.FileNode, buf []filesTreeSig, visited map[*filetree.FileNode]struct{}) ([]filesTreeSig, int) {
+	if len(nodes) == 0 {
+		return buf[:0], 0
+	}
+	if cap(buf) < len(nodes) {
+		buf = make([]filesTreeSig, 0, len(nodes))
+	}
+	out, _, changedCount, _ := syncFilesTreeSigWalk(nodes, -1, nil, buf[:0], visited, 0, 0, true)
+	return out, changedCount
+}
+
+// syncFilesTreeSigWalk shares one deduplicating preorder traversal for both
+// warm-hit signature matching and signature construction. Recording each first
+// visited node's effective parent index distinguishes cyclic or nil-child
+// restructurings that visit the same nodes in the same preorder.
+func syncFilesTreeSigWalk(
+	list []*filetree.FileNode,
+	parentIdx int,
+	prev, out []filesTreeSig,
+	visited map[*filetree.FileNode]struct{},
+	idx, changedCount int,
+	building bool,
+) ([]filesTreeSig, int, int, bool) {
+	for _, n := range list {
+		if n == nil {
+			continue
+		}
+		if _, seen := visited[n]; seen {
+			continue
+		}
+		visited[n] = struct{}{}
+		curIdx := idx
+		sig := nodeFilesTreeSig(n, parentIdx)
+		if building {
+			out = append(out, sig)
+		} else if curIdx >= len(prev) || prev[curIdx] != sig {
+			return out, idx, changedCount, false
+		}
+		idx++
+		if !n.Directory && (n.Modified || n.ContainsChanges) {
+			changedCount++
+		}
+		if len(n.Children) > 0 {
+			var ok bool
+			out, idx, changedCount, ok = syncFilesTreeSigWalk(n.Children, curIdx, prev, out, visited, idx, changedCount, building)
+			if !ok {
+				return out, idx, changedCount, false
 			}
 		}
 	}
-	visit(nodes)
-	return out, changedCount
+	return out, idx, changedCount, true
 }
 
 func buildFilesPathIndex(nodes []*filetree.FileNode) map[string]*filetree.FileNode {

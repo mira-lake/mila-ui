@@ -3,13 +3,12 @@ package enveditor
 import (
 	"errors"
 	"fmt"
-	"hash/fnv"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -67,21 +66,7 @@ func envSectionKey(gen uint64, part string) string {
 }
 
 func envRowKey(id string) string {
-	if len(id) > 0 && len(id) <= 48 && !strings.ContainsAny(id, "\x00\r\n{}") {
-		clean := true
-		for i := range len(id) {
-			if id[i] < 0x20 || id[i] == 0x7f {
-				clean = false
-				break
-			}
-		}
-		if clean {
-			return "env-row-k-" + id
-		}
-	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(id))
-	return fmt.Sprintf("env-row-h-%016x", h.Sum64())
+	return keyutil.SafeKey("env-row-", id)
 }
 
 // Editor builds compact paired native editors with stable row identities.
@@ -254,19 +239,15 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 							c.Key("value")
 							// Short values stay compact; long or multiline values grow to
 							// three lines, then scroll without changing native identity.
-							valueEditor := input.StyleFace(c, ui.TextAreaBase(c, &r.value)).FillWidth().MinWidth(0).MinHeight(28).Lines(1, 3).Padding(4, 10).FontSize(tok.Typography.Body).LineHeight(1.4).
-								Label(fmt.Sprintf("%s %d", text("Value"), i+1)).Placeholder("value").ReadOnly(!writable).Invalid(valueInvalid).FocusRing(false).Bind(&r.valueHandle).
-								OnChange(edit)
-							valueDisabled := valueEditor.IsDisabled()
-							if !writable && !valueDisabled {
-								valueEditor.Background(tok.Disabled.Surface).BorderColor(tok.Disabled.Border)
-							}
-							if valueInvalid && !valueDisabled {
-								valueEditor.BorderColor(tok.Status.Danger.Mark).FocusRingColor(tok.Focus.InvalidRing)
-							}
-							if !valueDisabled && valueEditor.Focused() {
-								tok.ApplyFocusRing(valueEditor.ZIndex(1), valueInvalid)
-							}
+							textarea.TextArea(c, &r.value, textarea.Options{
+								Size:        theme.ControlSmall,
+								MinLines:    1,
+								MaxLines:    3,
+								Label:       fmt.Sprintf("%s %d", text("Value"), i+1),
+								Placeholder: "value",
+								ReadOnly:    !writable,
+								Invalid:     valueInvalid,
+							}).Bind(&r.valueHandle).OnChange(edit)
 						})
 						c.Key("remove")
 						button.IconButton(c, text("Remove")+": "+label, icons.Trash2(), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: !writable, ReduceMotion: true}).OnClick(func() {

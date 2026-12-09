@@ -138,7 +138,10 @@ search input.
 `Variant: picker.SelectMinimal` uses a transparent, content-sized 24-DIP trigger
 with no resting border or inset background. It keeps 13-DIP text inside an
 8-DIP leading / 6-DIP trailing horizontal breathing inset and muted 20-DIP
-nested action targets (`×` and disclosure). The outer field centers
+nested action targets (`×` and disclosure); set `SelectOptions.FlushLeading`
+under `SelectMinimal` to remove the leading horizontal inset for flush edge
+alignment. `SelectOptions.ReduceMotion` suppresses trigger/chevron transitions
+alongside system reduced motion. The outer field centers
 vertically inside centered `ui.Row` containers while keeping the trigger
 content-sized inside `ui.Column` containers. Light and dark use subtle
 translucent fills for interaction. Pure black uses a 1-DIP edge for hover,
@@ -232,7 +235,8 @@ clear changes the original host value even if its node is folded or absent.
 Folded, disabled and temporarily absent selected IDs remain selected. External
 host changes render directly and emit no callback. `MissingLabels` supplies an
 absent node's label, otherwise its ID is displayed. `Loading`/`Error` display the
-shared picker status without discarding values. This single-choice API has no query editor, cascade, lazy loading, persistence or I/O. The native
+shared picker status without discarding values, and `TreeSelectOptions.ReduceMotion`
+snaps chevron/tree transitions alongside system reduced motion. This single-choice API has no query editor, cascade, lazy loading, persistence or I/O. The native
 semantic tree does not remove the SDK's documented
 [Web accessibility limitation](../architecture/publish-web.md#web-accessibility-support).
 

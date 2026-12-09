@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/draggeom"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -73,7 +74,7 @@ func (d *tabDragState) resetAll() {
 }
 
 func (d *tabDragState) settle(id string, residual float32, reduced bool) {
-	if !reduced && abs32(residual) > .5 {
+	if !reduced && uimath.Abs32(residual) > .5 {
 		d.settleID = id
 		d.settleResidualX = residual
 		d.settleSeeded = false
@@ -260,7 +261,7 @@ func (d *tabDragState) trackPress(list ui.Element, elements []ui.Element, items 
 		return
 	}
 	d.rawDX += dx
-	if !d.lifted && (!held || abs32(d.rawDX) < tabDragThreshold) {
+	if !d.lifted && (!held || uimath.Abs32(d.rawDX) < tabDragThreshold) {
 		return
 	}
 	// LayoutBounds excludes drag and spring translations. Keep the original
@@ -465,11 +466,4 @@ func tabIndexByID(items []Item, id string) int {
 		}
 	}
 	return -1
-}
-
-func abs32(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
 }

@@ -3,13 +3,13 @@ package sidebar
 import (
 	"encoding/binary"
 	"encoding/hex"
-	"fmt"
 	"hash/fnv"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
 
 type workspaceDragKind uint8
@@ -221,12 +221,7 @@ func workspaceHashParts(prefix string, parts ...string) string {
 }
 
 func workspaceSafeKey(prefix, raw string) string {
-	if len(raw) > 0 && workspaceCleanKeyPart(raw) {
-		return prefix + "k-" + raw
-	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(raw))
-	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
+	return keyutil.SafeKey(prefix, raw)
 }
 
 func workspaceProjectKey(id string) string {

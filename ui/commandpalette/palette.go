@@ -58,7 +58,8 @@ type Options struct {
 // closed. It owns no application commands, permissions or background work.
 // Up/Down wrap and skip unavailable items; Enter confirms; Escape/backdrop dismiss
 // without invoking. Native DialogBase traps focus and returns it to the opener.
-// Appearance and locale changes preserve the editor and current query.
+// Appearance and locale changes preserve the editor and current query. Passing
+// a nil state dismisses any prior mounted state and returns an empty element.
 func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 	owner := ui.Box(c).Absolute().Size(1, 1).PassThrough().AccessHidden(true)
 	mount.Bind(c, owner, "palette-owner", s, (*State).dismiss)
@@ -241,149 +242,18 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			if o.HostFiltered && s.Query != "" {
 				highlightQuery = searchmatch.Compile(s.Query, searchmatch.ModeTokens)
 			}
-			selection, typography, radius := tok.Selection, tok.Typography, tok.Radius.Control
-			primaryInk, mutedInk, disabledInk, black := tok.Text.Primary, tok.Text.Muted, tok.Disabled.Text, tok.Mode == theme.AppearanceBlack
-			canvas, hover, press, hoverEdge := tok.Surface.Canvas, tok.Surface.Hover, tok.Surface.Pressed, tok.Border.Subtle
-			host := theme.Composite(tok.Surface.Overlay, theme.ContrastPole(canvas))
+			style := resolvePaletteListStyle(tok)
 			list.Rows(func(r ui.ListRow) {
 				entry := rows[r.Index]
 				if entry.heading != "" {
-					hdr := ui.Text(c, entry.heading).Height(30).Padding(8, 10, 4, 10).FontSize(typography.Caption).FontWeight(500).
-						TextColor(mutedInk)
+					hdr := ui.Text(c, entry.heading).Height(30).Padding(8, 10, 4, 10).FontSize(style.typography.Caption).FontWeight(500).
+						TextColor(style.mutedInk)
 					if heightCache != nil {
 						heightCache.record(r.Index, hdr.LayoutBounds().H)
 					}
 					return
 				}
-				item := items[entry.index]
-				selected := s.active == item.ID
-				c.Key(item.ID)
-				// The option row couples full-width activation with list semantics.
-				row := ui.ButtonBase(c).Role(ui.RoleOption).Label(item.Label).Description(item.Detail).
-					AccessSelected(selected).TabStop(false).KeepFocus().Disabled(item.Disabled).
-					FillWidth().MinHeight(40).Padding(8, 10).Gap(12).AlignItems(ui.Center).Radius(radius).Border(1, ui.Transparent).
-					OnClick(func() { choose(item.ID) })
-				if heightCache != nil {
-					heightCache.record(r.Index, row.LayoutBounds().H)
-				}
-				var fill ui.Color
-				pressed, hovered := row.Pressed(), row.Hovered()
-				if selected {
-					fill = selection.Surface
-					switch {
-					case pressed:
-						fill = selection.SurfacePressed
-					case hovered:
-						fill = selection.SurfaceHover
-					}
-					row.Background(fill).Border(1, selection.Border).TextColor(selection.Text)
-					if black {
-						mark := selection.Mark
-						rtl := c.Direction() == ui.RightToLeft
-						row.Draw(func(p *ui.Painter, r ui.Rect) {
-							x := r.X + 4
-							if rtl {
-								x = r.X + r.W - 6
-							}
-							p.Fill(ui.Rect{X: x, Y: r.Y + 7, W: 2, H: max(float32(4), r.H-14)}, mark, 0)
-						})
-					}
-				} else if pressed {
-					fill = press
-					row.Background(fill)
-				} else if hovered {
-					fill = hover
-					if black {
-						fill = canvas
-						row.BorderColor(hoverEdge)
-					}
-					row.Background(fill)
-				}
-				active := selected || pressed || hovered
-				muted := mutedInk
-				if active {
-					muted = paintutil.FitInk(mutedInk, theme.Composite(fill, host), theme.ContrastNormalText, selection.Text)
-				}
-				if item.Disabled {
-					row.TextColor(disabledInk)
-				}
-				if selected {
-					editor.ActiveDescendant(row)
-				}
-				row.Children(func() {
-					if hasIcons {
-						color := muted
-						if item.IconColor != nil {
-							color = *item.IconColor
-						}
-						ui.Box(c).Size(16, 20).Shrink(0).Center().AccessHidden(true).Children(func() {
-							if item.Icon != nil {
-								ui.Icon(c, item.Icon).Size(16, 16).TextColor(color)
-							}
-						})
-					}
-					rowQuery := highlightQuery
-					if item.Disabled {
-						rowQuery = searchmatch.Query{}
-					}
-					labelInk := primaryInk
-					if selected {
-						labelInk = selection.Text
-					}
-					if item.Disabled {
-						labelInk = disabledInk
-					}
-					matchStyle := searchmatch.HighlightDefault
-					if selected || black {
-						matchStyle = searchmatch.HighlightWeightOnly
-					}
-					matchInk := primaryInk
-					if selected {
-						matchInk = selection.Text
-					}
-					ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-						searchmatch.TextWithQuery(c, item.Label, rowQuery, searchmatch.Options{
-							Mode:        searchmatch.ModeTokens,
-							Size:        typography.Body,
-							Weight:      400,
-							MatchWeight: 600,
-							Color:       labelInk,
-							MatchColor:  matchInk,
-							Style:       matchStyle,
-						})
-						if item.Detail != "" {
-							searchmatch.TextWithQuery(c, item.Detail, rowQuery, searchmatch.Options{
-								Mode:        searchmatch.ModeTokens,
-								Size:        typography.Caption,
-								Weight:      400,
-								MatchWeight: 600,
-								Color:       muted,
-								MatchColor:  matchInk,
-								Style:       matchStyle,
-								Wrap:        true,
-								LineHeight:  1.4,
-							})
-						}
-					})
-					if item.Meta != "" {
-						searchmatch.TextWithQuery(c, item.Meta, rowQuery, searchmatch.Options{
-							Mode:        searchmatch.ModeTokens,
-							Size:        typography.Caption,
-							Weight:      400,
-							MatchWeight: 600,
-							Color:       muted,
-							MatchColor:  matchInk,
-							Style:       matchStyle,
-						}).MaxWidth(120).Shrink(1)
-					}
-					if len(item.Shortcut) > 0 {
-						ui.Row(c).Shrink(0).Gap(4).AlignItems(ui.Center).AccessHidden(true).Children(func() {
-							for _, k := range item.Shortcut {
-								shortcut.Kbd(c, k, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: !active}).AccessHidden(true)
-							}
-						})
-					}
-				})
+				renderPaletteOptionRow(c, editor, items[entry.index], s.active, r.Index, heightCache, style, highlightQuery, hasIcons, choose)
 			})
 			if heightCache != nil && !c.WindowHidden() {
 				availListH := max(0, panelMaxH-96)
@@ -393,38 +263,184 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 				}
 			}
 		}
-		renderFooterHints := func() {
-			ui.Row(c).Shrink(0).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
-				ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).PaddingEnd(8).Children(func() {
-					keycap(c, "↑")
-					keycap(c, "↓")
-					ui.Text(c, i18n.Text(c, "paletteNavigate", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-				})
-				ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).PaddingEnd(8).Children(func() {
-					keycap(c, "↵")
-					ui.Text(c, i18n.Text(c, "paletteSelect", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-				})
-				if o.OnSearch != nil {
-					ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
-						keycap(c, "Tab")
-						ui.Text(c, i18n.Text(c, "paletteSearch", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-					})
+		renderPaletteFooter(c, s, tok, scopes, activeScope, o)
+	})
+}
+
+func renderPaletteOptionRow(
+	c *ui.Context,
+	editor ui.Element,
+	item Item,
+	activeID string,
+	rowIndex int,
+	heightCache *paletteRowHeightCache,
+	style paletteListStyle,
+	highlightQuery searchmatch.Query,
+	hasIcons bool,
+	choose func(string),
+) {
+	selected := activeID == item.ID
+	c.Key(item.ID)
+	// The option row couples full-width activation with list semantics.
+	row := ui.ButtonBase(c).Role(ui.RoleOption).Label(item.Label).Description(item.Detail).
+		AccessSelected(selected).TabStop(false).KeepFocus().Disabled(item.Disabled).
+		FillWidth().MinHeight(40).Padding(8, 10).Gap(12).AlignItems(ui.Center).Radius(style.radius).Border(1, ui.Transparent).
+		OnClick(func() { choose(item.ID) })
+	if heightCache != nil {
+		heightCache.record(rowIndex, row.LayoutBounds().H)
+	}
+	var fill ui.Color
+	pressed, hovered := row.Pressed(), row.Hovered()
+	if selected {
+		fill = style.selection.Surface
+		switch {
+		case pressed:
+			fill = style.selection.SurfacePressed
+		case hovered:
+			fill = style.selection.SurfaceHover
+		}
+		row.Background(fill).Border(1, style.selection.Border).TextColor(style.selection.Text)
+		if style.black {
+			mark := style.selection.Mark
+			rtl := c.Direction() == ui.RightToLeft
+			row.Draw(func(p *ui.Painter, r ui.Rect) {
+				x := r.X + 4
+				if rtl {
+					x = r.X + r.W - 6
+				}
+				p.Fill(ui.Rect{X: x, Y: r.Y + 7, W: 2, H: max(float32(4), r.H-14)}, mark, 0)
+			})
+		}
+	} else if pressed {
+		fill = style.press
+		row.Background(fill)
+	} else if hovered {
+		fill = style.hover
+		if style.black {
+			fill = style.canvas
+			row.BorderColor(style.hoverEdge)
+		}
+		row.Background(fill)
+	}
+	active := selected || pressed || hovered
+	muted := style.mutedInk
+	if active {
+		muted = paintutil.FitInk(style.mutedInk, theme.Composite(fill, style.host), theme.ContrastNormalText, style.selection.Text)
+	}
+	if item.Disabled {
+		row.TextColor(style.disabledInk)
+	}
+	if selected {
+		editor.ActiveDescendant(row)
+	}
+	row.Children(func() {
+		if hasIcons {
+			color := muted
+			if item.IconColor != nil {
+				color = *item.IconColor
+			}
+			ui.Box(c).Size(16, 20).Shrink(0).Center().AccessHidden(true).Children(func() {
+				if item.Icon != nil {
+					ui.Icon(c, item.Icon).Size(16, 16).TextColor(color)
 				}
 			})
 		}
-		if len(scopes) > 0 {
-			ui.Row(c).Shrink(0).MinHeight(44).Padding(8, 12).Gap(8).Wrap().
-				AlignItems(ui.Center).Justify(ui.SpaceBetween).
-				BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
-				renderScopeBar(c, s, scopes, activeScope, o.OnScopeChange)
-				renderFooterHints()
+		rowQuery := highlightQuery
+		if item.Disabled {
+			rowQuery = searchmatch.Query{}
+		}
+		labelInk := style.primaryInk
+		if selected {
+			labelInk = style.selection.Text
+		}
+		if item.Disabled {
+			labelInk = style.disabledInk
+		}
+		matchStyle := searchmatch.HighlightDefault
+		if selected || style.black {
+			matchStyle = searchmatch.HighlightWeightOnly
+		}
+		matchInk := style.primaryInk
+		if selected {
+			matchInk = style.selection.Text
+		}
+		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+			searchmatch.TextWithQuery(c, item.Label, rowQuery, searchmatch.Options{
+				Mode:        searchmatch.ModeTokens,
+				Size:        style.typography.Body,
+				Weight:      400,
+				MatchWeight: 600,
+				Color:       labelInk,
+				MatchColor:  matchInk,
+				Style:       matchStyle,
 			})
-		} else {
-			ui.Row(c).Shrink(0).MinHeight(40).Padding(8, 14).Gap(6).Wrap().AlignItems(ui.Center).
-				BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
-				renderFooterHints()
+			if item.Detail != "" {
+				searchmatch.TextWithQuery(c, item.Detail, rowQuery, searchmatch.Options{
+					Mode:        searchmatch.ModeTokens,
+					Size:        style.typography.Caption,
+					Weight:      400,
+					MatchWeight: 600,
+					Color:       muted,
+					MatchColor:  matchInk,
+					Style:       matchStyle,
+					Wrap:        true,
+					LineHeight:  1.4,
+				})
+			}
+		})
+		if item.Meta != "" {
+			searchmatch.TextWithQuery(c, item.Meta, rowQuery, searchmatch.Options{
+				Mode:        searchmatch.ModeTokens,
+				Size:        style.typography.Caption,
+				Weight:      400,
+				MatchWeight: 600,
+				Color:       muted,
+				MatchColor:  matchInk,
+				Style:       matchStyle,
+			}).MaxWidth(120).Shrink(1)
+		}
+		if len(item.Shortcut) > 0 {
+			ui.Row(c).Shrink(0).Gap(4).AlignItems(ui.Center).AccessHidden(true).Children(func() {
+				for _, k := range item.Shortcut {
+					shortcut.Kbd(c, k, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: !active}).AccessHidden(true)
+				}
 			})
 		}
+	})
+}
+
+func renderPaletteFooter(c *ui.Context, s *State, tok theme.Tokens, scopes []Scope, activeScope string, o Options) {
+	renderFooterHints := func() {
+		ui.Row(c).Shrink(0).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).PaddingEnd(8).Children(func() {
+				keycap(c, "↑")
+				keycap(c, "↓")
+				ui.Text(c, i18n.Text(c, "paletteNavigate", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+			})
+			ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).PaddingEnd(8).Children(func() {
+				keycap(c, "↵")
+				ui.Text(c, i18n.Text(c, "paletteSelect", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+			})
+			if o.OnSearch != nil {
+				ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
+					keycap(c, "Tab")
+					ui.Text(c, i18n.Text(c, "paletteSearch", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+				})
+			}
+		})
+	}
+	if len(scopes) > 0 {
+		ui.Row(c).Shrink(0).MinHeight(44).Padding(8, 12).Gap(8).Wrap().
+			AlignItems(ui.Center).Justify(ui.SpaceBetween).
+			BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
+			renderScopeBar(c, s, scopes, activeScope, o.OnScopeChange)
+			renderFooterHints()
+		})
+		return
+	}
+	ui.Row(c).Shrink(0).MinHeight(40).Padding(8, 14).Gap(6).Wrap().AlignItems(ui.Center).
+		BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
+		renderFooterHints()
 	})
 }
 
@@ -467,7 +483,39 @@ func (hc *paletteRowHeightCache) record(index int, h float32) {
 	}
 }
 
-func paletteEstimateRowHeight(c *ui.Context, tok *theme.Tokens, item Item, panelW float32, hasIcons bool) float32 {
+type paletteListStyle struct {
+	selection   theme.SelectionTokens
+	typography  theme.TypographyTokens
+	radius      float32
+	primaryInk  ui.Color
+	mutedInk    ui.Color
+	disabledInk ui.Color
+	canvas      ui.Color
+	hover       ui.Color
+	press       ui.Color
+	hoverEdge   ui.Color
+	host        ui.Color
+	black       bool
+}
+
+func resolvePaletteListStyle(tok theme.Tokens) paletteListStyle {
+	return paletteListStyle{
+		selection:   tok.Selection,
+		typography:  tok.Typography,
+		radius:      tok.Radius.Control,
+		primaryInk:  tok.Text.Primary,
+		mutedInk:    tok.Text.Muted,
+		disabledInk: tok.Disabled.Text,
+		canvas:      tok.Surface.Canvas,
+		hover:       tok.Surface.Hover,
+		press:       tok.Surface.Pressed,
+		hoverEdge:   tok.Border.Subtle,
+		host:        theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas)),
+		black:       tok.Mode == theme.AppearanceBlack,
+	}
+}
+
+func paletteEstimateRowHeight(c *ui.Context, tok *theme.Tokens, item Item, panelW float32, hasIcons bool, singleCapH float32) float32 {
 	if item.Detail == "" {
 		return 40
 	}
@@ -476,7 +524,7 @@ func paletteEstimateRowHeight(c *ui.Context, tok *theme.Tokens, item Item, panel
 	if hasIcons {
 		textW -= 16 + 12
 	}
-	font := c.Theme().Font
+	font := tok.Typography.UIFont
 	if item.Meta != "" {
 		mw, _ := c.MeasureText(0, ui.Span{Text: item.Meta, Font: font, Size: tok.Typography.Caption, Weight: 400})
 		textW -= min(float32(120), mw) + 12
@@ -494,7 +542,6 @@ func paletteEstimateRowHeight(c *ui.Context, tok *theme.Tokens, item Item, panel
 	}
 	textW = max(float32(60), textW)
 	_, labelH := c.MeasureText(textW, ui.Span{Text: item.Label, Font: font, Size: tok.Typography.Body, Weight: 400})
-	_, singleCapH := c.MeasureText(0, ui.Span{Text: "Ag", Font: font, Size: tok.Typography.Caption, Weight: 400})
 	_, detailH := c.MeasureText(textW, ui.Span{Text: item.Detail, Font: font, Size: tok.Typography.Caption, Weight: 400})
 	lines := float32(1)
 	if singleCapH > 0 && detailH > singleCapH*1.2 {
@@ -518,6 +565,8 @@ func paletteListMaxHeight(c *ui.Context, tok *theme.Tokens, items []Item, rows [
 	if inner <= 0 || len(rows) == 0 {
 		return avail
 	}
+	var singleCapH float32
+	singleCapMeasured := false
 	var sum, snapped float32
 	for i, r := range rows {
 		var rh float32
@@ -526,7 +575,12 @@ func paletteListMaxHeight(c *ui.Context, tok *theme.Tokens, items []Item, rows [
 		} else if r.heading != "" {
 			rh = 30
 		} else {
-			rh = paletteEstimateRowHeight(c, tok, items[r.index], panelW, hasIcons)
+			item := items[r.index]
+			if item.Detail != "" && !singleCapMeasured {
+				_, singleCapH = c.MeasureText(0, ui.Span{Text: "Ag", Font: tok.Typography.UIFont, Size: tok.Typography.Caption, Weight: 400})
+				singleCapMeasured = true
+			}
+			rh = paletteEstimateRowHeight(c, tok, item, panelW, hasIcons, singleCapH)
 		}
 		if sum+rh > inner+0.5 {
 			if snapped > 0 {

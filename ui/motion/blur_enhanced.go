@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 type blurMotionKey struct{}
@@ -384,7 +385,7 @@ func renderBlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element 
 					st.segPoses[seg] = ui.TextGlyphMotion{Opacity: 1}
 					continue
 				}
-				eased := clamp01(blurOutUpEase(float32(rawT)))
+				eased := uimath.Clamp01(blurOutUpEase(float32(rawT)))
 				inv := 1 - eased
 				st.segPoses[seg] = ui.TextGlyphMotion{
 					Opacity: eased,

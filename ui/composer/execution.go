@@ -1,9 +1,8 @@
 package composer
 
 import (
-	"sync"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/surface"
 )
@@ -12,29 +11,11 @@ import (
 // the cross-provider Favorites (★) view.
 const ExecutionProviderFavorites = "__favorites__"
 
-var (
-	execUltrafastIconOnce sync.Once
-	execUltrafastIconSVG  *ui.SVG
-
-	execFilledStarOnce sync.Once
-	execFilledStarSVG  *ui.SVG
-)
-
 // UltrafastIcon returns the shared interlocked double-lightning SVG glyph used
 // for Ultrafast speed tiers in ExecutionPicker, ExecutionPanel, and reasoning
 // bar toolbars.
 func UltrafastIcon() *ui.SVG {
-	execUltrafastIconOnce.Do(func() {
-		execUltrafastIconSVG = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.2 3.2 13.1h5.6l-1 8.7 7.1-10.7H9.4L11 2.2Z" fill="currentColor" stroke="none"/><path d="M17.8 3.2 11.4 12.6h4.7l-1 8.2 6.7-10.1h-4.6l.6-7.5Z"/></svg>`))
-	})
-	return execUltrafastIconSVG
-}
-
-func execFilledStarIcon() *ui.SVG {
-	execFilledStarOnce.Do(func() {
-		execFilledStarSVG = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>`))
-	})
-	return execFilledStarSVG
+	return icons.Ultrafast()
 }
 
 // ExecutionSpeedMode describes one selectable speed tier for a model (such as

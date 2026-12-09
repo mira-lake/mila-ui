@@ -94,55 +94,25 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []Option, o Optio
 			}
 			chosen := string(*selected) == option.ID
 			disabled := card.IsDisabled()
-			bg, edge := tok.Surface.Canvas, tok.Border.Control
-			ring, mark := tok.Selection.Border, tok.Selection.Mark
-			supportInk := tok.Text.Secondary
-			iconBase := tok.Text.Muted
-			switch {
-			case disabled:
-				bg, edge = tok.Disabled.Surface, tok.Disabled.Border
-				ring, mark = tok.Disabled.Border, tok.Disabled.Icon
-				iconBase = tok.Disabled.Icon
-				supportInk = tok.Disabled.Text
+			face := resolveRadioCardFace(tok, chosen, card.Hovered(), card.Pressed(), disabled)
+			if disabled {
 				// Keep disabled titles above supporting text and metadata while
 				// remaining clearly quieter than enabled cards across all appearances.
 				card.TextColor(tok.Text.Muted)
-			case chosen && card.Pressed():
-				bg = tok.Selection.SurfacePressed
-			case chosen && card.Hovered():
-				bg = tok.Selection.SurfaceHover
-			case chosen:
-				bg = tok.Selection.Surface
-			case card.Pressed():
-				if tok.Mode == theme.AppearanceBlack {
-					bg = tok.Surface.Canvas.Mix(tok.Selection.Surface, .45)
-					edge = tok.Border.Strong
-				} else {
-					bg = tok.Surface.Canvas.Mix(tok.Surface.Pressed, .52)
-					edge = tok.Border.Control.Mix(tok.Border.Strong, .55)
-				}
-			case card.Hovered():
-				if tok.Mode == theme.AppearanceBlack {
-					edge = tok.Border.Control.Mix(tok.Border.Strong, .50)
-				} else {
-					bg = tok.Surface.Canvas.Mix(tok.Surface.Hover, .42)
-					edge = tok.Border.Control.Mix(tok.Border.Strong, .35)
-				}
 			}
 			if !disabled {
 				card.Cursor(ui.CursorPointer)
 			}
 			if chosen {
-				edge = ui.Transparent
 				card.ZIndex(1)
 			}
-			card.Border(1, edge).Background(bg)
+			card.Border(1, face.edge).Background(face.bg)
 			if o.OnChange != nil {
 				card.OnChange(func() { o.OnChange(string(*selected)) })
 			}
 			card.Children(func() {
 				if chosen {
-					radioCardSelectionRing(c, owner, ring, tok.Radius.Card, reduced)
+					radioCardSelectionRing(c, owner, face.ring, tok.Radius.Card, reduced)
 				}
 				if o.Preview != nil {
 					c.Key("preview")
@@ -160,12 +130,12 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []Option, o Optio
 					titleWeight = 500
 				}
 				ui.Row(c).FillWidth().Grow(1).MinWidth(0).Gap(groupGap).AlignItems(contentAlign).AccessHidden(true).Children(func() {
-					radioCardIndicator(c, edge, mark, chosen, reduced, o.Compact)
+					radioCardIndicator(c, face.edge, face.mark, chosen, reduced, o.Compact)
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 						if option.Icon != nil {
-							ink := iconBase
+							ink := face.iconBase
 							if chosen {
-								ink = mark
+								ink = face.mark
 							}
 							ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 								ui.Icon(c, option.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(ink)
@@ -181,21 +151,21 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []Option, o Optio
 							}
 						}
 						if option.Description != "" {
-							ui.Text(c, option.Description).FontSize(descriptionSize).LineHeight(1.6).TextColor(supportInk)
+							ui.Text(c, option.Description).FontSize(descriptionSize).LineHeight(1.6).TextColor(face.supportInk)
 						}
 						if option.DisabledReason != "" {
 							ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Start).Children(func() {
-								ui.Icon(c, icons.Lock()).Size(12, 12).Margin(3, 0, 0, 0).Shrink(0).TextColor(supportInk)
-								ui.Text(c, option.DisabledReason).MinWidth(0).Shrink(1).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(supportInk)
+								ui.Icon(c, icons.Lock()).Size(12, 12).Margin(3, 0, 0, 0).Shrink(0).TextColor(face.supportInk)
+								ui.Text(c, option.DisabledReason).MinWidth(0).Shrink(1).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(face.supportInk)
 							})
 						}
 						if option.Meta != "" && o.Layout != List {
 							ui.Spacer(c)
-							ui.Text(c, option.Meta).FontSize(tok.Typography.Caption).TextColor(supportInk).Padding(4, 0, 0, 0)
+							ui.Text(c, option.Meta).FontSize(tok.Typography.Caption).TextColor(face.supportInk).Padding(4, 0, 0, 0)
 						}
 					})
 					if option.Meta != "" && o.Layout == List {
-						ui.Text(c, option.Meta).MaxWidthPercent(30).FontSize(tok.Typography.Caption).TextColor(supportInk)
+						ui.Text(c, option.Meta).MaxWidthPercent(30).FontSize(tok.Typography.Caption).TextColor(face.supportInk)
 					}
 				})
 			})
@@ -205,6 +175,58 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []Option, o Optio
 		group.Row().Wrap().AlignItems(ui.Stretch)
 	}
 	return group
+}
+
+type radioCardFace struct {
+	bg         ui.Color
+	edge       ui.Color
+	ring       ui.Color
+	mark       ui.Color
+	supportInk ui.Color
+	iconBase   ui.Color
+}
+
+func resolveRadioCardFace(tok theme.Tokens, chosen, hovered, pressed, disabled bool) radioCardFace {
+	f := radioCardFace{
+		bg:         tok.Surface.Canvas,
+		edge:       tok.Border.Control,
+		ring:       tok.Selection.Border,
+		mark:       tok.Selection.Mark,
+		supportInk: tok.Text.Secondary,
+		iconBase:   tok.Text.Muted,
+	}
+	switch {
+	case disabled:
+		f.bg, f.edge = tok.Disabled.Surface, tok.Disabled.Border
+		f.ring, f.mark = tok.Disabled.Border, tok.Disabled.Icon
+		f.iconBase = tok.Disabled.Icon
+		f.supportInk = tok.Disabled.Text
+	case chosen && pressed:
+		f.bg = tok.Selection.SurfacePressed
+	case chosen && hovered:
+		f.bg = tok.Selection.SurfaceHover
+	case chosen:
+		f.bg = tok.Selection.Surface
+	case pressed:
+		if tok.Mode == theme.AppearanceBlack {
+			f.bg = tok.Surface.Canvas.Mix(tok.Selection.Surface, .45)
+			f.edge = tok.Border.Strong
+		} else {
+			f.bg = tok.Surface.Canvas.Mix(tok.Surface.Pressed, .52)
+			f.edge = tok.Border.Control.Mix(tok.Border.Strong, .55)
+		}
+	case hovered:
+		if tok.Mode == theme.AppearanceBlack {
+			f.edge = tok.Border.Control.Mix(tok.Border.Strong, .50)
+		} else {
+			f.bg = tok.Surface.Canvas.Mix(tok.Surface.Hover, .42)
+			f.edge = tok.Border.Control.Mix(tok.Border.Strong, .35)
+		}
+	}
+	if chosen {
+		f.edge = ui.Transparent
+	}
+	return f
 }
 
 // A nonzero-sized local identity scopes the shared ring to one keyed group,

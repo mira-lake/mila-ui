@@ -1,8 +1,6 @@
 package picker
 
 import (
-	"fmt"
-	"hash/fnv"
 	"math"
 	"slices"
 	"strconv"
@@ -11,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
@@ -30,21 +29,7 @@ func nextPickerKey(prefix string) string {
 }
 
 func pickerSafeKey(prefix, raw string) string {
-	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
-	if clean {
-		for i := 0; i < len(raw); i++ {
-			if raw[i] < 0x20 || raw[i] == 0x7f {
-				clean = false
-				break
-			}
-		}
-	}
-	if clean {
-		return prefix + "k-" + raw
-	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(raw))
-	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
+	return keyutil.SafeKey(prefix, raw)
 }
 
 func hasAnySelectIcon(choices []SelectOption) bool {
@@ -258,7 +243,7 @@ func selectField(c *ui.Context, o SelectOptions, build func(frame ui.Element)) u
 func selectFrame(c *ui.Context, o SelectOptions) ui.Element {
 	tok := theme.TokensOf(c)
 	frame := ui.Row(c).MinWidth(0).MinHeight(button.Medium.Height()).AlignItems(ui.Center).Gap(theme.SpaceMicro).
-		Radius(c.Theme().Radius).Background(tok.Surface.Inset).Border(1, tok.Border.Control).Disabled(o.Disabled).Role(ui.RoleGroup).Label(o.Label)
+		Radius(tok.Radius.Control).Background(tok.Surface.Inset).Border(1, tok.Border.Control).Disabled(o.Disabled).Role(ui.RoleGroup).Label(o.Label)
 	if o.Variant == SelectMinimal {
 		frame.MinHeight(24).Gap(0).PaddingEnd(2).BorderWidth(0).Background(ui.Transparent).MaxWidthPercent(100)
 	} else {
@@ -380,7 +365,7 @@ func selectFrameState(c *ui.Context, frame ui.Element, o SelectOptions, open boo
 	if o.Variant != SelectMinimal {
 		frame.BorderColor(edge)
 	} else if focused || invalid {
-		selectOutline(frame, edge, c.Theme().Radius, max(theme.BorderWidthBase, tok.Focus.Width))
+		selectOutline(frame, edge, tok.Radius.Control, max(theme.BorderWidthBase, tok.Focus.Width))
 	}
 }
 
@@ -551,9 +536,9 @@ func selectPopupViewport(c *ui.Context, panel, frame ui.Element, o SelectOptions
 }
 func selectStatus(c *ui.Context, o SelectOptions) bool {
 	if o.Loading {
+		tok := theme.TokensOf(c)
 		ui.Row(c).Padding(8, 12).Gap(8).Role(ui.RoleStatus).Busy(true).Children(func() {
 			if motion.Reduced(c, o.ReduceMotion) {
-				tok := theme.TokensOf(c)
 				ink, track := tok.Text.Muted, tok.Border.Hairline
 				size := float32(spinner.Small)
 				ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -562,12 +547,13 @@ func selectStatus(c *ui.Context, o SelectOptions) bool {
 			} else {
 				spinner.Spinner(c, spinner.Options{Size: spinner.Small}).AccessHidden(true)
 			}
-			ui.Text(c, i18n.Text(c, "selectLoading", nil)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Text.Muted)
+			ui.Text(c, i18n.Text(c, "selectLoading", nil)).FontSize(tok.Typography.Body).TextColor(tok.Text.Muted)
 		})
 		return true
 	}
 	if o.Error != "" {
-		ui.Text(c, o.Error).Padding(8, 12).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Status.Danger.Text).Role(ui.RoleStatus)
+		tok := theme.TokensOf(c)
+		ui.Text(c, o.Error).Padding(8, 12).FontSize(tok.Typography.Body).TextColor(tok.Status.Danger.Text).Role(ui.RoleStatus)
 		return true
 	}
 	return false
@@ -601,7 +587,7 @@ func selectOptionFace(c *ui.Context, item ui.Element, choice SelectOption, selec
 
 func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal, highlighted, reserveIcon bool, query searchmatch.Query, prefix, suffix func()) {
 	tok := theme.TokensOf(c)
-	padX, radius := float32(12), c.Theme().Radius
+	padX, radius := float32(12), tok.Radius.Control
 	if minimal {
 		padX, radius = 10, tok.Radius.Control
 	}

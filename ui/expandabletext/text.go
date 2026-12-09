@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -48,9 +49,8 @@ type measurement struct {
 // The full plain text remains accessible while visually clamped. The returned
 // element is build-scoped, not persistent state.
 func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
-	t := c.Theme()
 	tok := theme.TokensOf(c)
-	size := positive(o.FontSize, t.FontSize)
+	size := positive(o.FontSize, tok.Typography.Body)
 	leading := positive(o.LineHeight, 1.6)
 	lines := o.Lines
 	if lines <= 0 {
@@ -58,7 +58,7 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 	}
 	family := o.Font
 	if family == "" {
-		family = t.Font
+		family = tok.Typography.UIFont
 	}
 	font := ui.Font{Family: family, Size: size, Weight: 400, LineHeight: leading, Lang: c.Locale()}
 	more, less := o.MoreLabel, o.LessLabel
@@ -147,7 +147,7 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 		// DrawOver has a single slot. Keep the width notification active
 		// even when painting the opaque edge, without retaining build values.
 		clip.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if r.W != width {
+			if math.Abs(float64(r.W-width)) > 0.5 {
 				services.Invalidate()
 			}
 			if bg.A == 255 && fade > 0 {
@@ -164,34 +164,28 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 		if open {
 			label = less
 		}
-		b := ui.ButtonBase(c).AlignSelf(ui.Start).MinHeight(28).Padding(2, 4).MarginStart(-4).Gap(5).
-			AlignItems(ui.Center).Label(label).Expanded(open).Cursor(ui.CursorPointer)
 		// One geometric progress keeps the label and chevron in step with
 		// height, including a mid-flight reversal and reduced motion.
 		var progress float32
 		if denom := full - limit; denom > 0 {
 			progress = max(float32(0), min(1, (height-limit)/denom))
 		}
-		ink := tok.Text.Muted
-		if b.Pressed() {
-			ink = tok.Action.OnGhost
-			b.Background(tok.Action.GhostPressed)
-		} else if b.Hovered() {
-			ink = tok.Action.OnGhost
-			b.Background(tok.Action.GhostHover)
+		b := button.Button(c, label, button.Options{
+			Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion},
+			Content: func() {
+				mw, _ := c.MeasureText(0, ui.Span{Font: tok.Typography.UIFont, Text: more, Size: tok.Typography.Label})
+				lw, _ := c.MeasureText(0, ui.Span{Font: tok.Typography.UIFont, Text: less, Size: tok.Typography.Label})
+				ui.Box(c).Width(max(mw, lw)).Children(func() {
+					// Reserve the wider label; only the button exposes a name.
+					ui.Text(c, more).FontSize(tok.Typography.Label).Opacity(1 - progress).AccessHidden(true)
+					ui.Text(c, less).Absolute().Start(0).Top(0).FontSize(tok.Typography.Label).Opacity(progress).AccessHidden(true)
+				})
+				ui.Icon(c, icons.ChevronDown()).Size(12, 12).Rotate(180 * progress)
+			},
+		}).AlignSelf(ui.Start).Padding(2, 4).MarginStart(-4).Gap(5).Expanded(open)
+		if !b.Hovered() && !b.Pressed() && !b.IsDisabled() {
+			b.TextColor(tok.Text.Muted)
 		}
-		b.Radius(tok.Radius.Control)
-
-		b.Children(func() {
-			mw, _ := c.MeasureText(0, ui.Span{Font: t.Font, Text: more, Size: tok.Typography.Label})
-			lw, _ := c.MeasureText(0, ui.Span{Font: t.Font, Text: less, Size: tok.Typography.Label})
-			ui.Box(c).Width(max(mw, lw)).Children(func() {
-				// Reserve the wider label; only the button exposes a name.
-				ui.Text(c, more).FontSize(tok.Typography.Label).TextColor(ink).Opacity(1 - progress).AccessHidden(true)
-				ui.Text(c, less).Absolute().Start(0).Top(0).FontSize(tok.Typography.Label).TextColor(ink).Opacity(progress).AccessHidden(true)
-			})
-			ui.Icon(c, icons.ChevronDown()).Size(12, 12).TextColor(ink).Rotate(180 * progress)
-		})
 		b.OnClick(func() { *expanded = !*expanded })
 	})
 }

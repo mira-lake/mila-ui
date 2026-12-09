@@ -31,7 +31,7 @@ Allowance and capacity meters (`meter.UsageMeter`, `meter.CapacityBar`, `meter.C
 
 - `UsageMeterOptions.Segments` must contain nonnegative, finite values summing to `Used` (within floating-point rounding tolerance); mismatches or duplicate/empty segment IDs fall back safely to the total bar with an explicit notice instead of distorting proportions.
 - `UsageMeter` rescales its denominator to `Used` with a vertical allowance marker when `Used > Limit` (warning threshold `WarnAt` defaults to `0.9`), whereas `CapacityBar` always uses `Capacity` as denominator and clips the fill at 100% while preserving true overage text.
-- On `UsageMeterOptions.Layout(overview, breakdown)`, call `overview` once and `breakdown` at most once synchronously during the current build without retaining either closure; `Compact: true` omits breakdown content while keeping track inspection keyboard-accessible.
+- On `UsageMeterOptions.Layout(overview, breakdown)`, call `overview` once and `breakdown` at most once synchronously during the current build without retaining either closure; `Compact: true` omits breakdown content while keeping track inspection keyboard-accessible, and `UsageMeterOptions.ReduceMotion` snaps hover/roll transitions alongside system reduced motion.
 - On `ReadingRowOptions`, pass identical `LabelWidth` / `ValueWidth` (default 96/104 DIPs regular, 96/88 DIPs compact) across stacked rows so columns align cleanly; nonfinite, negative, or out-of-range `CapacityBarOptions.Reference` values are omitted rather than clamped.
 
 ## Related & Next Hop

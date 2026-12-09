@@ -1,6 +1,10 @@
 package theme
 
-import "math"
+import (
+	"math"
+
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+)
 
 const (
 	// ReadingWidthRegular is the regular reading and composer width.
@@ -28,7 +32,7 @@ func ZoomLevels() [5]float32 {
 // before stepping.
 func StepZoom(current float32, dir int) float32 {
 	const eps float32 = 1e-4
-	if !finiteFloat32(current) || current <= 0 {
+	if !uimath.IsFinite(current) || current <= 0 {
 		current = 1.0
 	}
 	switch {
@@ -64,8 +68,4 @@ func StepZoom(current float32, dir int) float32 {
 		}
 		return best
 	}
-}
-
-func finiteFloat32(v float32) bool {
-	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
 }

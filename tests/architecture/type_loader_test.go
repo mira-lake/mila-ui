@@ -47,7 +47,7 @@ func listGoPackages(t *testing.T, _ string) ([]goListPkg, map[string]string) {
 
 var loadPackages = sync.OnceValues(func() (packageIndex, error) {
 	root := "../.."
-	cmd := exec.Command("go", "list", "-deps", "-export", "-json", "./ui/...", "./internal/uishared/...", "./internal/gallery", "./internal/showcase/...")
+	cmd := exec.Command("go", "list", "-deps", "-export", "-json", "./ui/...", "./internal/uishared/...", "./internal/uikernel/...", "./internal/gallery", "./internal/showcase/...")
 	cmd.Dir = root
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -83,8 +83,20 @@ func newExportImporter(fset *token.FileSet, exports map[string]string) types.Imp
 }
 
 type productionFile struct {
-	file *ast.File
-	info *types.Info
+	file    *ast.File
+	info    *types.Info
+	imports map[string]string
+}
+
+func newProductionFile(file *ast.File, info *types.Info) productionFile {
+	return productionFile{file: file, info: info, imports: importedNames(file)}
+}
+
+func (f productionFile) importNames() map[string]string {
+	if f.imports != nil {
+		return f.imports
+	}
+	return importedNames(f.file)
 }
 
 func fileImports(f *ast.File) iter.Seq2[string, string] {
@@ -227,7 +239,7 @@ var loadProduction = sync.OnceValues(func() (map[string]productionFile, error) {
 		if !local {
 			continue
 		}
-		if !strings.HasPrefix(rel, "ui/") && !strings.HasPrefix(rel, "internal/uishared/") && !applicationPackage(rel) {
+		if !strings.HasPrefix(rel, "ui/") && !strings.HasPrefix(rel, "internal/uishared/") && !strings.HasPrefix(rel, "internal/uikernel/") && !applicationPackage(rel) {
 			continue
 		}
 		info := newTypeInfo()
@@ -237,13 +249,13 @@ var loadProduction = sync.OnceValues(func() (map[string]productionFile, error) {
 			f := sources.files[key].syntax
 			if f == nil {
 				var err error
-				f, err = parser.ParseFile(fset, filepath.Join(pkg.Dir, name), nil, 0)
+				f, err = parser.ParseFile(fset, filepath.Join(pkg.Dir, name), nil, parser.ParseComments)
 				if err != nil {
 					return nil, err
 				}
 			}
 			files = append(files, f)
-			result[key] = productionFile{f, info}
+			result[key] = newProductionFile(f, info)
 		}
 		if _, err := conf.Check(pkg.ImportPath, fset, files, info); err != nil {
 			return nil, err
@@ -252,21 +264,23 @@ var loadProduction = sync.OnceValues(func() (map[string]productionFile, error) {
 	// Keep inactive variants available for checks that only need syntax.
 	for name, source := range sources.files {
 		if _, ok := result[name]; !ok && !strings.HasSuffix(name, "_test.go") {
-			result[name] = productionFile{file: source.syntax}
+			result[name] = newProductionFile(source.syntax, nil)
 		}
 	}
-	err = walkGoSources("../..", "internal/uishared", func(name, filename string) error {
-		if _, ok := result[name]; ok || strings.HasSuffix(name, "_test.go") {
-			return nil
+	for _, tree := range []string{"internal/uishared", "internal/uikernel"} {
+		err = walkGoSources("../..", tree, func(name, filename string) error {
+			if _, ok := result[name]; ok || strings.HasSuffix(name, "_test.go") {
+				return nil
+			}
+			file, err := parser.ParseFile(fset, filename, nil, parser.ParseComments)
+			if err == nil {
+				result[name] = newProductionFile(file, nil)
+			}
+			return err
+		})
+		if err != nil {
+			return nil, err
 		}
-		file, err := parser.ParseFile(fset, filename, nil, 0)
-		if err == nil {
-			result[name] = productionFile{file: file}
-		}
-		return err
-	})
-	if err != nil {
-		return nil, err
 	}
 	return result, nil
 })
@@ -278,7 +292,9 @@ func applicationPackage(rel string) bool {
 var loadLibrary = sync.OnceValues(func() (map[string]productionFile, error) {
 	files, err := loadProduction()
 	result := maps.Clone(files)
-	maps.DeleteFunc(result, func(path string, _ productionFile) bool { return applicationPackage(path) })
+	maps.DeleteFunc(result, func(path string, _ productionFile) bool {
+		return applicationPackage(path) || strings.HasPrefix(path, "internal/uikernel/")
+	})
 	return result, err
 })
 
@@ -375,14 +391,14 @@ func TestSharedSymbolBudgets(t *testing.T) {
  func init(){_=ui.Color{A:2};_=time.Millisecond}
  `
 	file, info := runtimeFixture(t, "sample", src)
-	files := map[string]productionFile{path: {file, info}}
+	files := map[string]productionFile{path: newProductionFile(file, info)}
 	tokens := map[string]tokenDebt{path + " (*T).M": {staticAlpha: 1}, path + " init": {colorLit: 2}}
 	patterns := map[string]customPatternBudget{path + " short": {rawMillis: 1}, path + " long": {rawMillis: 1}, path + " init": {rawMillis: 2}}
 	checkSymbolFixtures(t, tokens, path+" init", tokenDebt{colorLit: 1}, func(b map[string]tokenDebt) []string { return sharedTokenProblems(files, b) })
 	checkSymbolFixtures(t, patterns, path+" init", customPatternBudget{rawMillis: 1}, func(b map[string]customPatternBudget) []string { return sharedCustomPatternProblems(files, b) })
 	// A nonconstant assignment elsewhere in the file disqualifies the alpha variable.
 	file, info = runtimeFixture(t, "sample", src+"func update(x float32){alpha=x}")
-	files[path] = productionFile{file, info}
+	files[path] = newProductionFile(file, info)
 	delete(tokens, path+" (*T).M")
 	if problems := sharedTokenProblems(files, tokens); len(problems) != 0 {
 		t.Fatal(problems)

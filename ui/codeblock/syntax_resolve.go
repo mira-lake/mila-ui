@@ -44,10 +44,8 @@ func (p *syntaxPalette) applyFace(face *ui.Theme) {
 	face.Text, face.TextMuted, face.Border, face.Accent = p.text, p.muted, p.border, p.accent
 	applyCodeChromeInk(face)
 	face.Focus = face.Accent
-	face.Selection = face.Accent
-	face.Selection.A = editorSelectionAlpha
-	face.Scrollbar = face.Text
-	face.Scrollbar.A = editorScrollbarAlpha
+	face.Selection = theme.WithAlpha8(face.Accent, editorSelectionAlpha)
+	face.Scrollbar = theme.WithAlpha8(face.Text, editorScrollbarAlpha)
 	face.Inverse, face.InverseText = ui.Color{}, ui.Color{}
 }
 

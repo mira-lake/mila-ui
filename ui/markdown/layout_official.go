@@ -2,7 +2,10 @@
 
 package markdown
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
+)
 
 func afterReaderLayout(c *ui.Context, s *State) {
 	needFrame := false
@@ -16,13 +19,13 @@ func afterReaderLayout(c *ui.Context, s *State) {
 		needFrame = true
 	}
 	if needFrame {
-		c.AnimationFrame()
+		motion.RequestLayoutFrame(c)
 	}
 }
 
 func afterFocusRailLayout(c *ui.Context, s *FocusRailState) {
 	if s.rail.tracking && !s.rail.ready {
 		s.rail.ready = true
-		c.AnimationFrame()
+		motion.RequestLayoutFrame(c)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -257,13 +258,13 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 			if !guard.measured {
 				guard.measured = true
 				guard.lastWinW = winW
-				c.AnimationFrame()
+				motion.RequestLayoutFrame(c)
 			}
 		} else {
 			guard.measured = true
 			if winW != guard.lastWinW {
 				guard.lastWinW = winW
-				c.AnimationFrame()
+				motion.RequestLayoutFrame(c)
 			}
 		}
 	}

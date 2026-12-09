@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -221,15 +222,13 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 
 func scaleAlpha(c ui.Color, factor float32) ui.Color {
 	if factor <= 0 || c.A == 0 {
-		c.A = 0
-		return c
+		return theme.WithAlpha8(c, 0)
 	}
 	if factor >= 1 {
 		return c
 	}
 	a := uint8(min(max(math.Round(float64(c.A)*float64(factor)), 0), 255))
-	c.A = a
-	return c
+	return theme.WithAlpha8(c, a)
 }
 
 // Input adds a deadline to native capture/focus. Menu items pass the focused

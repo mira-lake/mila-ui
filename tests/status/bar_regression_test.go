@@ -868,3 +868,33 @@ func TestBarTooltipFlipsClearOfPlot(t *testing.T) {
 		t.Fatalf("tooltip did not clear upper plot edge: plot=%v tooltip=%v", plot.Bounds, tip.Bounds)
 	}
 }
+
+func TestBarTooltipNarrowWidthZeroIdleFrames(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(8).Justify(ui.Center).Children(func() {
+			status.Bar(c, status.BarOptions{
+				Label: "NarrowHistory",
+				Segments: []status.BarSegment{{
+					ID:     "latest",
+					Label:  "VeryLongUnbrokenSegmentTitleThatExceedsNarrowPlotWidth",
+					Status: status.BarOperational,
+				}},
+				ReduceMotion: true,
+			})
+		})
+	}, 110, 180)
+	tt.SetLocale("en")
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "NarrowHistory")
+	if !ok {
+		t.Fatal("missing narrow plot")
+	}
+	tt.Move(plot.Bounds.X+plot.Bounds.W/2, plot.Bounds.Y+plot.Bounds.H/2)
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("missing narrow bar tooltip")
+	}
+	if tt.FramePending() {
+		t.Fatal("narrow bar tooltip kept scheduling frames while idle")
+	}
+}

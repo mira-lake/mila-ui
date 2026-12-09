@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -57,18 +58,8 @@ type toolCallStatusHandoff struct {
 	busyInk       ui.Color
 }
 
-func clamp01(v float32) float32 {
-	if v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
-}
-
 func easeOutCubic(t float32) float32 {
-	u := 1 - clamp01(t)
+	u := 1 - uimath.Clamp01(t)
 	return 1 - u*u*u
 }
 
@@ -241,7 +232,7 @@ func renderToolCallStatusSlot(c *ui.Context, st *toolCallStatusHandoff, active b
 				settledScale = .78 + .22*u
 			}
 		} else {
-			outT := easeOutCubic(clamp01(progress / .68))
+			outT := easeOutCubic(uimath.Clamp01(progress / .68))
 			outAlpha := 1 - outT
 			outScale := 1 - .16*outT
 			if st.fromArc && outAlpha > .01 {

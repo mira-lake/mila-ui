@@ -12,7 +12,7 @@ The [navigation benchmarks](../../internal/gallery/project_navigation_performanc
 
 ## Animation pacing
 
-An active animation can request another frame. Static or hidden content releases that request. The [enhanced SDK](sdk-enhancements.md#unknown-refresh-repaint-pacing) also handles continuous animation when the display refresh rate is unavailable.
+An active animation can request another frame. Static or hidden content releases that request. During custom painting, pass the resolved `motion.FramePace` to `motion.RequestFrame(p, pace)` so frames honor the window's `motion.Policy`. During view builds, use `motion.RequestContextFrame(c)` for continuous animation sampling (without altering window frame pacing policy) and `motion.RequestLayoutFrame(c)` when requesting a single frame for layout or geometry convergence. The [enhanced SDK](sdk-enhancements.md#unknown-refresh-repaint-pacing) also handles continuous animation when the display refresh rate is unavailable.
 
 ## Reproduce a benchmark
 

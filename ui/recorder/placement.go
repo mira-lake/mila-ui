@@ -1,16 +1,15 @@
 package recorder
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 func slidePlacement(c *ui.Context, root ui.Element, o Options, m *recorderMotion, phase Phase, width, amount float32, metrics recorderMetrics) (right bool, extent float32) {
 	window, _ := c.Size()
 	left, end := float32(0), window
-	if b := o.SlideBounds; b.W > 0 && finite(b.X) && finite(b.W) {
+	if b := o.SlideBounds; b.W > 0 && uimath.IsFinite(b.X) && uimath.IsFinite(b.W) {
 		left, end = max(0, b.X), min(window, b.X+b.W)
 	}
 	// Bounds come from the committed frame. Remeasure once after mounting,
@@ -64,5 +63,3 @@ func slidePlacement(c *ui.Context, root ui.Element, o Options, m *recorderMotion
 func rectVisible(p *ui.Painter, r ui.Rect) bool {
 	return paintutil.VisibleOverlap(r, p.Visible())
 }
-
-func finite(v float32) bool { return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) }

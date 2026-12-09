@@ -357,16 +357,6 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 	return root
 }
 
-func clampUnit(v float32) float32 {
-	if v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
-}
-
 func valueBarColors(tok theme.Tokens, tone ValueBarTone) ui.Color {
 	if tone == ValueBarNeutral {
 		if tok.Mode == theme.AppearanceBlack {

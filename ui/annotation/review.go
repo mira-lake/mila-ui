@@ -41,6 +41,7 @@ func retireReviewOwner(o reviewMountOwner) {
 // Share the same retained State with Reader in this window, including when one
 // surface is hidden. A different document keeps notes readable but disables
 // source location and submission. Source text and host chat drafts never change.
+// Passing a nil state retires any prior mounted state and returns an empty element.
 func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Element {
 	if s == nil {
 		sentinel := ui.Box(c).Absolute().Size(0, 0).Hidden(true).IgnoreInput(true).AccessHidden(true)

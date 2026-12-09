@@ -225,6 +225,8 @@ type Tokens struct {
 	DefaultTint   Tint
 	PanelMaterial PanelMaterial
 	HighContrast  bool
+	hasAccentSeed bool
+	accentSeed    ui.Color
 	Surface       SurfaceTokens
 	Border        BorderTokens
 	Text          TextTokens
@@ -239,6 +241,18 @@ type Tokens struct {
 	Chart         ChartTokens
 	Diff          DiffTokens
 	Progress      ProgressTokens
+}
+
+// AccentSeed returns the raw theme accent color that these Tokens were resolved
+// from, prior to solid-action contrast fitting. Callers deriving a semantic tone
+// via ToneFromSeed use this seed so live Theme.Accent overrides remain faithful
+// without reading c.Theme() directly. For manually constructed Tokens that did
+// not resolve a native theme, it falls back to Action.Primary.
+func (t Tokens) AccentSeed() ui.Color {
+	if t.hasAccentSeed || t.accentSeed.A != 0 {
+		return t.accentSeed
+	}
+	return t.Action.Primary
 }
 
 var fallbackLightTheme = Theme(false)

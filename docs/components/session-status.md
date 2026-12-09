@@ -62,8 +62,8 @@ status-dot visual density independently of pill badge tinting. `SessionDotFocuse
 keeps active, attention, unread, error, and reconnecting signals distinct while
 quieting idle, hibernated and offline marks while preserving their accessible
 labels. The offline mark keeps its hollow outline.
-`SessionUnreadInk(theme, saturation)` matches leading unread accents to the
-chosen dot saturation mode.
+`SessionUnreadInk(theme, saturation)` and `SessionUnreadInkForTokens(tok, saturation)` match leading unread accents to the
+chosen dot saturation mode (alongside `SessionUnreadColor` and `SessionUnreadColorForTokens`).
 
 `SessionProgramTag` is neutral unless the host explicitly supplies unread. Neutral
 does not assert an unavailable read receipt. `SessionStatusOptions.Label` can

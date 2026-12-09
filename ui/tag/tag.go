@@ -354,7 +354,7 @@ func resolveTagMetrics(tok theme.Tokens, o Options, closable bool) tagMetrics {
 // Returned elements expire after this build pass.
 func Tag(c *ui.Context, label string, o Options) ui.Element {
 	tok := theme.TokensOf(c)
-	tone := resolveTagTone(tok, c.Theme().Accent, o.Tone, o.Color)
+	tone := resolveTagTone(tok, tok.AccentSeed(), o.Tone, o.Color)
 	colors := resolveTagColors(tok, tone, o.Tone, o.Color, o.Variant, o.Borderless)
 	m := resolveTagMetrics(tok, o, o.OnClose != nil)
 	radius := tagRadius(tok, o.Pill)
@@ -444,7 +444,7 @@ func Tag(c *ui.Context, label string, o Options) ui.Element {
 func LinkTag(c *ui.Context, label, url string, o LinkTagOptions) ui.Element {
 	disabled := o.Disabled || url == ""
 	tok := theme.TokensOf(c)
-	tone := resolveTagTone(tok, c.Theme().Accent, o.Tone, o.Color)
+	tone := resolveTagTone(tok, tok.AccentSeed(), o.Tone, o.Color)
 	colors := resolveTagColors(tok, tone, o.Tone, o.Color, o.Variant, o.Borderless)
 	link := ui.Link(c, label, url).Label(label).Disabled(disabled).DimDisabled(false).
 		MinWidth(0).MaxWidthPercent(100).MinHeight(tagHeight).
@@ -526,7 +526,7 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 	tone := tok.Status.Neutral
 	var colors tagFaceColors
 	if on {
-		tone = resolveTagTone(tok, c.Theme().Accent, activeTone, o.Color)
+		tone = resolveTagTone(tok, tok.AccentSeed(), activeTone, o.Color)
 		colors = resolveTagColors(tok, tone, activeTone, o.Color, o.Variant, o.Borderless)
 		if tok.Mode == theme.AppearanceBlack && o.Variant == Subtle {
 			// Elevate selected OLED checkable tags above resting black pills so

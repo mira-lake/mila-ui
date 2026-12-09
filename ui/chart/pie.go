@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -49,10 +50,11 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled).Children(func() {
 		hasData := len(s.legend.data.Series) > 0
 		legendHighlight := ""
+		reduced := motion.Reduced(c, o.ReduceMotion)
 		if hasData {
-			legendHighlight = chartHeader(c, &s.legend, o.Label, o.Unit, o.HideLegend, o.Disabled)
+			legendHighlight = chartHeader(c, &s.legend, o.Label, o.Unit, o.HideLegend, o.Disabled, reduced)
 		} else if o.Label != "" || o.Unit != "" {
-			chartHeader(c, &s.legend, o.Label, o.Unit, true, o.Disabled)
+			chartHeader(c, &s.legend, o.Label, o.Unit, true, o.Disabled, reduced)
 		}
 		chartStatus(c, t, o.Loading, o.Error)
 		if !hasData {
@@ -76,7 +78,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		animation := ui.Local(area, "pie-animation", func() pieChartPaint { return pieChartPaint{} })
 		disabled := o.Disabled || area.IsDisabled()
 		guard, still := bindPlotMotion(c, area)
-		reduced := motion.Reduced(c, o.ReduceMotion) || still
+		reduced = reduced || still
 		animation.prepare(c.Now(), g, reduced)
 		innerRatio := float32(0)
 		if o.Donut {
@@ -223,15 +225,12 @@ func pieReadoutStrip(c *ui.Context, s *PieChartState, g *pieChartGeometry, activ
 				ui.Box(c).Width(8).Height(8).Radius(theme.RadiusPill).Background(color)
 				ui.Text(c, item.Label).FontSize(t.Typography.Caption).FontWeight(500).TextColor(t.Text.Primary)
 				ui.Text(c, value).FontSize(t.Typography.Caption).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum")
-				tone := t.ToneFromSeed(color)
-				ui.Text(c, share).
-					FontSize(t.Typography.Micro).
-					FontWeight(600).
-					FontFeatures("tnum").
-					TextColor(tone.Text).
-					Background(tone.Surface).
-					Radius(theme.RadiusPill).
-					Padding(2, 7)
+				tag.Tag(c, share, tag.Options{
+					Size:       tag.TagMicro,
+					Pill:       true,
+					Borderless: true,
+					Color:      color,
+				}).FontFeatures("tnum")
 				return
 			}
 		}

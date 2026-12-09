@@ -2,26 +2,12 @@ package architecture_test
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
-	"go/types"
 	"testing"
 )
 
 func appearanceFixture(t *testing.T, src string) productionFile {
 	t.Helper()
-	set := token.NewFileSet()
-	f, err := parser.ParseFile(set, "fixture.go", "package fixture\n"+src, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, exports := listGoPackages(t, repoRoot(t))
-	conf := types.Config{Importer: newExportImporter(set, exports)}
-	info := newTypeInfo()
-	if _, err := conf.Check("fixture", set, []*ast.File{f}, info); err != nil {
-		t.Fatal(err)
-	}
-	return productionFile{f, info}
+	return packageFixture(t, src)[0]
 }
 
 func TestRadiusAndFrameBypasses(t *testing.T) {
@@ -48,14 +34,14 @@ func TestRadiusAndFrameBypasses(t *testing.T) {
 		t.Errorf("radius diagnostics %d", got)
 	}
 	raw := productionFile{file: f.file}
-	if frames, reduced := motionUses(raw.file, raw); frames != 2 || reduced != 1 {
+	if frames, reduced := motionUses(raw.file, raw); frames != 3 || reduced != 1 {
 		t.Errorf("inactive motion diagnostics %d, %d", frames, reduced)
 	}
 	if got := len(radiusViolations(raw)); got != 9 {
 		t.Errorf("inactive radius diagnostics %d", got)
 	}
 	frames, reduced := motionUses(f.file, f)
-	if frames != 2 || reduced != 1 {
+	if frames != 3 || reduced != 1 {
 		t.Errorf("motion diagnostics %d, %d", frames, reduced)
 	}
 }

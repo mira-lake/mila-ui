@@ -3,6 +3,7 @@ package composer
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -54,15 +55,52 @@ func renderExecutionProviderRail(
 		c.Key("provider-" + keyPart(id))
 
 		// The rail card groups the provider glyph and its badge.
-		btn := ui.ButtonBase(c).
-			Size(execProviderButtonSize, execProviderButtonSize).
-			Shrink(0).
+		btn := button.Button(c, label, button.Options{
+			Style: button.Style{
+				Variant:      button.Quiet,
+				Size:         button.Small,
+				Disabled:     effDisabled,
+				ReduceMotion: o.ReduceMotion,
+			},
+			Content: func() {
+				ic := icon
+				if ic == nil {
+					ic = icons.Layers()
+				}
+				icSize := float32(17)
+				icEl := ui.Icon(c, ic).AccessHidden(true)
+				if badge != "" {
+					icSize = 15
+					icEl.Margin(0, 3, 3, 0)
+				}
+				icEl.Size(icSize, icSize)
+
+				// Optional 2-char corner badge (e.g. "GP", "GU") for multi-account providers.
+				if badge != "" {
+					badgeBg := tok.Surface.Canvas
+					ui.Box(c).Absolute().Bottom(1).End(1).Padding(0, 3).Height(12).Radius(tok.Radius.Small).
+						Background(badgeBg).Border(1, tok.Border.Subtle).
+						AlignItems(ui.Center).Justify(ui.Center).AccessHidden(true).
+						Children(func() {
+							ui.Text(c, badge).FontSize(7.5).FontWeight(700).TextColor(tok.Text.Primary).SingleLine().AccessHidden(true)
+						})
+				}
+
+				// Crisp blue active indicator bar (right edge in vertical rail, bottom edge in narrow bar).
+				if active {
+					if narrow {
+						ui.Box(c).Absolute().Bottom(0).Start(7).Width(20).Height(2.5).Radius(tok.Radius.Micro).
+							Background(tok.Selection.Mark).AccessHidden(true)
+					} else {
+						ui.Box(c).Absolute().End(0).Top(8).Width(2.5).Height(18).Radius(tok.Radius.Micro).
+							Background(tok.Selection.Mark).AccessHidden(true)
+					}
+				}
+			},
+		}).Size(execProviderButtonSize, execProviderButtonSize).
+			Padding(0).
 			Radius(tok.Radius.Control).
-			AlignItems(ui.Center).
-			Justify(ui.Center).
-			Disabled(effDisabled).
 			AccessSelected(active).
-			Label(label).
 			Description(label)
 
 		if btn.Focused() {
@@ -88,15 +126,29 @@ func renderExecutionProviderRail(
 			})
 		}
 
+		bg := ui.Transparent
 		switch {
 		case active:
-			btn.Background(tok.Selection.Surface)
+			bg = tok.Selection.Surface
 		case !effDisabled && btn.Pressed():
-			btn.Background(tok.Surface.Pressed)
+			bg = tok.Surface.Pressed
 		case !effDisabled && (btn.Hovered() || btn.Focused()):
-			btn.Background(tok.Surface.Hover)
+			bg = tok.Surface.Hover
 		}
+		btn.Background(bg).Border(0, ui.Transparent)
 		oledControl(tok, btn, false, active)
+		iconColor := tok.Text.Muted
+		if active {
+			iconColor = tok.Text.Primary
+			if isFav {
+				iconColor = tok.Accent.Amber.Mark
+			}
+		} else if isFav {
+			iconColor = tok.Accent.Amber.Text
+		} else if !effDisabled && btn.Hovered() {
+			iconColor = tok.Text.Primary
+		}
+		btn.TextColor(iconColor)
 		if effDisabled {
 			btn.Opacity(0.4)
 		} else {
@@ -104,53 +156,6 @@ func renderExecutionProviderRail(
 			pid := id
 			btn.OnClick(func() { selectProvider(pid) })
 		}
-
-		btn.Children(func() {
-			iconColor := tok.Text.Muted
-			if active {
-				iconColor = tok.Text.Primary
-				if isFav {
-					iconColor = tok.Accent.Amber.Mark
-				}
-			} else if isFav {
-				iconColor = tok.Accent.Amber.Text
-			} else if !effDisabled && btn.Hovered() {
-				iconColor = tok.Text.Primary
-			}
-			ic := icon
-			if ic == nil {
-				ic = icons.Layers()
-			}
-			icSize := float32(17)
-			icEl := ui.Icon(c, ic).TextColor(iconColor).AccessHidden(true)
-			if badge != "" {
-				icSize = 15
-				icEl.Margin(0, 3, 3, 0)
-			}
-			icEl.Size(icSize, icSize)
-
-			// Optional 2-char corner badge (e.g. "GP", "GU") for multi-account providers.
-			if badge != "" {
-				badgeBg := tok.Surface.Canvas
-				ui.Box(c).Absolute().Bottom(1).End(1).Padding(0, 3).Height(12).Radius(tok.Radius.Small).
-					Background(badgeBg).Border(1, tok.Border.Subtle).
-					AlignItems(ui.Center).Justify(ui.Center).AccessHidden(true).
-					Children(func() {
-						ui.Text(c, badge).FontSize(7.5).FontWeight(700).TextColor(tok.Text.Primary).SingleLine().AccessHidden(true)
-					})
-			}
-
-			// Crisp blue active indicator bar (right edge in vertical rail, bottom edge in narrow bar).
-			if active {
-				if narrow {
-					ui.Box(c).Absolute().Bottom(0).Start(7).Width(20).Height(2.5).Radius(tok.Radius.Micro).
-						Background(tok.Selection.Mark).AccessHidden(true)
-				} else {
-					ui.Box(c).Absolute().End(0).Top(8).Width(2.5).Height(18).Radius(tok.Radius.Micro).
-						Background(tok.Selection.Mark).AccessHidden(true)
-				}
-			}
-		})
 	}
 
 	c.Key("exec-provider-rail")

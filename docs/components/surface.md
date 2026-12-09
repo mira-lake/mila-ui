@@ -75,8 +75,9 @@ vertical padding first when the window is short.
 
 `surface.PopoverWith` accepts `PopoverOptions` for explicit placement
 (`PlacementAuto`, `PlacementBelowStart`, `PlacementBelowEnd`, `PlacementAboveStart`,
-`PlacementAboveEnd`), anchor-matched width (`MatchAnchorWidth`), explicit `Width`,
-`MaxWidth`, `MaxHeight`, `Padding` (or `NoPadding`), and `Gap`.
+`PlacementAboveEnd`), width resolution (`MatchAnchorWidth` > explicit `Width` >
+`AutoWidth`, defaulting to 340 DIP), `MaxWidth`, `MaxHeight`, `Padding` (or
+`NoPadding`), `NoScroll` (skips the outer `ui.Scroll` wrapper), and `Gap`.
 Upward placements (`PlacementAboveStart`, `PlacementAboveEnd`) anchor with a 4 DIP
 bottom gap and budget height against the space above when at least 80 DIP is available there. Below placements use the same threshold below the anchor. Otherwise the larger side determines the budget. Open popovers track both viewport size
 and live anchor bounds so growing or moving anchors remeasure and settle
@@ -87,6 +88,11 @@ and perimeter to a custom PopoverBase. Light mode pairs contact and ambient
 shadows with a softened border. Dark mode uses a top highlight and ambient
 shadow. OLED uses the full theme border on a shadow-free black face. The
 caller sizes the content and supplies a scroll body as needed.
+
+`surface.Banner` (`BannerOptions`) renders inline status banners across
+`BannerNeutral`, `BannerInfo`, `BannerWarning`, `BannerDanger`, and
+`BannerSuccess` tones; set `Flush` to omit outer padding/radius, `HideIcon` to
+suppress the leading tone icon, and `Wrap` to wrap message copy across lines.
 
 ## State and disclosure
 

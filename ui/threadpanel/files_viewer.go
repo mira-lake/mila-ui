@@ -25,6 +25,7 @@ func renderFilesViewerPane(
 ) {
 	doc := data.Document
 	viewer := ui.Column(c.Key("viewer-pane")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip().Bind(&state.viewerHandle)
+	services := c.Services()
 	viewer.Draw(func(_ *ui.Painter, r ui.Rect) {
 		hChanged := isFinitePositive(r.H) && math.Abs(float64(r.H-state.lastViewerH)) > 0.5
 		wChanged := isFinitePositive(r.W) && math.Abs(float64(r.W-state.lastViewerW)) > 0.5
@@ -35,7 +36,7 @@ func renderFilesViewerPane(
 			if isFinitePositive(r.W) {
 				state.lastViewerW = r.W
 			}
-			c.Invalidate()
+			services.Invalidate()
 		}
 	})
 

@@ -10,6 +10,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -46,7 +49,7 @@ func (m *orchRemovalMotion) unsettled(c *ui.Context, remaining int, instant bool
 		*m = orchRemovalMotion{}
 		return 0
 	}
-	c.AnimationFrame()
+	motion.RequestContextFrame(c)
 	return 1 - ui.EaseOut(float32(max(elapsed, 0))/float32(orchRemovalDuration))
 }
 
@@ -123,17 +126,17 @@ func renderOrchestrationRail(
 	}
 	var blocks []composercore.TurnBlock
 	if o.Orchestration.Enabled {
-		blocks = visibleOrchBlocks(state.orchestration.Blocks, o.Orchestration.HideBatchCards)
+		blocks = visibleOrchBlocks(state.orch.orchestration.Blocks, o.Orchestration.HideBatchCards)
 	}
 	showPauseToggle := o.Orchestration.OnPausedChange != nil || o.Orchestration.Paused
 	showEmptyRail := showPauseToggle && (o.Orchestration.Paused || o.Orchestration.HasInFlightWork)
-	d := &state.orchDrag
-	moving := state.orchRemoval.unsettled(c, len(blocks), reduced || !o.Orchestration.Enabled || o.Disabled || d.lifted)
+	d := &state.orch.orchDrag
+	moving := state.orch.orchRemoval.unsettled(c, len(blocks), reduced || !o.Orchestration.Enabled || o.Disabled || d.lifted)
 	if !o.Orchestration.Enabled || (len(blocks) == 0 && !showEmptyRail) {
-		state.orchMoreOpen = false
-		state.orchFocusID = ""
-		state.orchPreview = orchPreviewState{}
-		state.orchScrollAnchor = orchScrollAnchor{}
+		state.orch.orchMoreOpen = false
+		state.orch.orchFocusID = ""
+		state.orch.orchPreview = orchPreviewState{}
+		state.orch.orchScrollAnchor = orchScrollAnchor{}
 		d.resetActive()
 		if moving > 0 {
 			// Collapse the last rail's space along with its contribution to the
@@ -149,9 +152,9 @@ func renderOrchestrationRail(
 	}
 
 	firstMoving := len(blocks)
-	if moving > 0 && state.orchRemoval.successor != "" {
+	if moving > 0 && state.orch.orchRemoval.successor != "" {
 		for idx, blk := range blocks {
-			if blk.ID == state.orchRemoval.successor {
+			if blk.ID == state.orch.orchRemoval.successor {
 				firstMoving = idx
 				break
 			}
@@ -181,7 +184,7 @@ func renderOrchestrationRail(
 			rail.Padding(0, 12, 0, 12).Margin(0, 0, orchRailOutsideGap, 0).Radius(tok.Radius.Card)
 		}
 
-		awake := inCard || paused || rail.Hovered() || rail.FocusWithin() || d.lifted || state.orchMoreOpen || state.HasActiveCheckout()
+		awake := inCard || paused || rail.Hovered() || rail.FocusWithin() || d.lifted || state.orch.orchMoreOpen || state.HasActiveCheckout()
 		if paused {
 			if inCard {
 				rail.Opacity(1).BorderWidth(0, 0, orchRailBorder, 0).BorderColor(tok.Status.Warning.Border)
@@ -238,40 +241,43 @@ func renderOrchestrationRail(
 				}
 
 				if len(blocks) > 0 {
-					batches := state.orchestration.BatchCount()
+					batches := state.orch.orchestration.BatchCount()
 					var summary string
 					if batches > 0 && !o.Orchestration.HideBatchCards {
 						summary = i18n.Text(c, "composerOrchSummaryWithBatches", map[string]any{
-							"turns":   state.orchestration.TurnCount(),
+							"turns":   state.orch.orchestration.TurnCount(),
 							"batches": batches,
 						})
 					} else {
 						summary = i18n.Text(c, "composerOrchSummary", map[string]any{
-							"turns":    state.orchestration.TurnCount(),
-							"messages": state.orchestration.MessageCount(),
+							"turns":    state.orch.orchestration.TurnCount(),
+							"messages": state.orch.orchestration.MessageCount(),
 						})
 					}
-					pillBg, pillInk := tok.Surface.Subtle, tok.Text.Muted
+					pillBg := tok.Surface.Subtle
+					tagOpts := tag.Options{
+						Tone:       tag.TagNeutral,
+						Size:       tag.TagMicro,
+						Pill:       true,
+						Borderless: !paused,
+					}
 					if paused {
-						pillBg, pillInk = neutralFace(tok, tok.Surface.Base), tok.Status.Warning.Text
+						pillBg = neutralFace(tok, tok.Surface.Base)
+						tagOpts.Tone = tag.TagWarning
 					}
 					// Count changes must leave the start of the scroll track in place.
 					summaryW := orchSummaryWidth
 					if narrow {
 						summaryW = orchSummaryWidthNarrow
 					}
-					pill := ui.Row(c).Size(summaryW, 18).Padding(0, 5).Radius(theme.RadiusPill).AlignItems(ui.Center).Justify(ui.Center).
-						Background(pillBg).Shrink(0)
+					pill := tag.Tag(c, summary, tagOpts).Size(summaryW, 18).Padding(0, 5).Justify(ui.Center).
+						Background(pillBg).FontFeatures("tnum")
 					if !showLabelText {
 						pill.Tooltip(labelText)
 					}
 					if paused {
 						pill.Border(1, tok.Status.Warning.Border)
 					}
-					pill.Children(func() {
-						ui.Text(c, summary).FontSize(tok.Typography.Micro).FontWeight(500).FontFeatures("tnum").LineHeight(1).TextColor(pillInk).
-							MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
-					})
 				}
 			})
 
@@ -293,11 +299,11 @@ func renderOrchestrationRail(
 			// Horizontally scrollable single-row block track (strictly constant height!)
 			trackH := orchRailHeightGhost
 			c.Key("orch-scroll")
-			scrollView := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Height(trackH).Scrollbars(false).TrackScroll(&state.orchScroll)
-			maskDockEdges(c, scrollView, state.orchScroll, tok)
-			anchor := &state.orchScrollAnchor
+			scrollView := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Height(trackH).Scrollbars(false).TrackScroll(&state.orch.orchScroll)
+			maskDockEdges(c, scrollView, state.orch.orchScroll, tok)
+			anchor := &state.orch.orchScrollAnchor
 			if anchor.offset > 0 && (!scrollView.Hovered() || d.lifted || o.Disabled || o.ReadOnly ||
-				state.orchScroll.X != anchor.offset || scrollView.LayoutBounds().W != anchor.viewportWidth) {
+				state.orch.orchScroll.X != anchor.offset || scrollView.LayoutBounds().W != anchor.viewportWidth) {
 				*anchor = orchScrollAnchor{}
 			}
 			scrollView.Children(func() {
@@ -367,7 +373,7 @@ func renderOrchestrationRail(
 	} else {
 		buildRail()
 	}
-	state.orchFocusID = ""
+	state.orch.orchFocusID = ""
 
 	renderOrchPreview(c, state, rail, blocks, previewTarget, o, tok, reduced)
 
@@ -445,4 +451,104 @@ func turnNumberAt(blocks []composercore.TurnBlock, targetIdx int) int {
 		}
 	}
 	return n
+}
+
+func (s *State) checkoutTurnPosition() int {
+	if s == nil || s.orch.orchestration.Checkout == nil {
+		return 0
+	}
+	pos := 0
+	for _, b := range s.orch.orchestration.Blocks {
+		if b.Kind == composercore.TurnBlockMessage && b.Source == composercore.TurnSourceUser {
+			pos++
+			if b.ID == s.orch.orchestration.Checkout.BlockID {
+				return pos
+			}
+		}
+	}
+	return 0
+}
+
+// renderCheckoutBanner renders the ultra-slim in-place checkout banner inside
+// the top of the composer card whenever a queued block is checked out for
+// editing, showing auto-stash status plus shortcut-aware Save and Esc Cancel triggers.
+func renderCheckoutBanner(c *ui.Context, state *State, o Options, tok theme.Tokens, narrow bool) {
+	if !state.HasActiveCheckout() {
+		return
+	}
+	turnPos := state.checkoutTurnPosition()
+	title := i18n.Text(c, "composerOrchEditingBanner", map[string]any{"index": turnPos})
+	stashedHint := i18n.Text(c, "composerOrchStashedHint", nil)
+	cancelText := i18n.Text(c, "composerOrchCancelBtn", nil)
+	if narrow {
+		cancelText = i18n.Text(c, "composerOrchCancelShortBtn", nil)
+	}
+	saveText := checkoutCommitLabel(c, o.SubmitShortcut, narrow)
+	saveFullTip := checkoutCommitLabel(c, o.SubmitShortcut, false)
+
+	surfaceBase := tok.Surface.Base
+	selectionBorder := tok.Selection.Border
+	actionDisabled := o.Disabled || o.ReadOnly
+	reduceMotion := o.ReduceMotion
+	onOrchChange := o.Orchestration.OnChange
+	preparing := composerAttachmentsPreparing(o, state.orch.activeFiles)
+
+	c.Key(state.key("orch-checkout-banner"))
+	banner := surface.Banner(c, surface.BannerOptions{
+		Tone:       surface.BannerInfo,
+		Icon:       icons.Pencil(),
+		Borderless: true,
+		Message:    title,
+		Actions: func() {
+			if state.HasStashedDraft() && !narrow {
+				tag.Tag(c, stashedHint, tag.Options{
+					Tone: tag.TagNeutral,
+					Size: tag.TagMicro,
+					Pill: true,
+				}).Height(18).Padding(0, 6).Background(surfaceBase).Border(1, selectionBorder)
+			}
+			ui.Spacer(c).MinWidth(0)
+			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Children(func() {
+				c.Key("checkout-cancel-btn")
+				cancelBtn := button.Button(c, cancelText, button.Options{
+					Style: button.Style{
+						Size:         button.Mini,
+						Variant:      button.Quiet,
+						Disabled:     actionDisabled,
+						ReduceMotion: reduceMotion,
+					},
+				}).Label(i18n.Text(c, "composerOrchCancelBtn", nil)).KeepFocus()
+				if narrow {
+					cancelBtn.Tooltip(i18n.Text(c, "composerOrchCancelBtn", nil))
+				}
+				cancelBtn.OnClick(func() {
+					if state.CancelCheckout() && onOrchChange != nil {
+						onOrchChange()
+					}
+				})
+
+				c.Key("checkout-commit-btn")
+				saveBtn := button.Button(c, saveText, button.Options{
+					Style: button.Style{
+						Size:         button.Mini,
+						Variant:      button.Primary,
+						Disabled:     actionDisabled || preparing,
+						ReduceMotion: reduceMotion,
+					},
+				}).Label(saveFullTip).KeepFocus()
+				if narrow {
+					saveBtn.Tooltip(saveFullTip)
+				}
+				saveBtn.OnClick(func() {
+					if state.CommitCheckout() && onOrchChange != nil {
+						onOrchChange()
+					}
+				})
+			})
+		},
+	}).FillWidth().Height(26).Padding(0, 8).Radius(tok.Radius.Control).Gap(6).
+		Background(tok.Selection.Surface).Border(1, selectionBorder)
+	if narrow && state.HasStashedDraft() {
+		banner.Tooltip(title + " · " + stashedHint)
+	}
 }

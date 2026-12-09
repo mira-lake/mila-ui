@@ -1,28 +1,30 @@
 package notificationcenter
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/bellcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
-	bellViewBox       = float32(24)
-	bellStrokeWidth   = float32(2)
-	bellBodyPivotX    = float32(12)
-	bellBodyPivotY    = float32(3)
-	bellClapperPivotX = float32(12)
-	bellClapperPivotY = float32(12)
+	bellViewBox                  = float32(24)
+	bellStrokeWidth              = float32(2)
+	bellBodyPivotX               = float32(12)
+	bellBodyPivotY               = float32(3)
+	bellClapperPivotX            = float32(12)
+	bellClapperPivotY            = float32(12)
+	notificationBellRingDuration = 600 * time.Millisecond
 )
 
 var bellMotionConfig = bellcore.BellConfig{
 	TiltDuration: theme.DurationNormal,
-	RingDuration: 5 * theme.DurationFast,
+	RingDuration: notificationBellRingDuration,
 }
 
 type bellVecOp uint8

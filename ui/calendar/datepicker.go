@@ -78,6 +78,7 @@ func dateDisplay(c *ui.Context, d time.Time, mode CalendarMode) string {
 // DatePicker binds the caller's date only on a valid pick or explicit Apply or
 // Clear. Navigation never changes value. Returned Element is the native trigger.
 // Selecting a unit returns its first civil day; no time-of-day is retained.
+// Passing a nil state or value returns an empty element.
 func DatePicker(c *ui.Context, s *DateFieldState, value *time.Time, o DatePickerOptions) ui.Element {
 	if s == nil || value == nil {
 		return ui.Element{}
@@ -100,6 +101,7 @@ func DatePicker(c *ui.Context, s *DateFieldState, value *time.Time, o DatePicker
 // DateRangePicker binds inclusive endpoints only on Apply or explicit Clear.
 // Missing/reversed/blocked/overlong candidates cannot be applied. Picking an
 // earlier endpoint orders the two selected days; a third pick starts a new range.
+// Passing a nil state or value returns an empty element.
 func DateRangePicker(c *ui.Context, s *DateFieldState, value *DateRange, o DateRangePickerOptions) ui.Element {
 	if s == nil || value == nil {
 		return ui.Element{}
@@ -146,18 +148,21 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 		clearInset := c.Theme().Space(3) + theme.IconDefault + 4
 		ui.Row(c).AlignSelf(ui.Start).MinWidth(0).AlignItems(ui.Center).Children(func() {
 			c.Key("trigger")
-			anchor = button.StyleButton(c, ui.ButtonBase(c), button.Style{Disabled: o.Disabled}).Role(ui.RolePopUpButton).Expanded(false).Label(o.Label).MinWidth(220).MaxWidth(356).Justify(ui.Start)
-			anchor.Children(func() {
-				ui.Icon(c, icons.Calendar()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
-				displayText := ui.Text(c, text).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
-				if isPlaceholder && !anchor.IsDisabled() {
-					displayText.TextColor(styleTokens.Text.Muted)
-				}
-				if showClear {
-					ui.Box(c).Size(24, 1).Shrink(0).AccessHidden(true)
-				}
-				ui.Icon(c, icons.ChevronDown()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
-			})
+			triggerDisabled := o.Disabled || root.IsDisabled()
+			anchor = button.Button(c, o.Label, button.Options{
+				Style: button.Style{Disabled: o.Disabled},
+				Content: func() {
+					ui.Icon(c, icons.Calendar()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
+					displayText := ui.Text(c, text).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+					if isPlaceholder && !triggerDisabled {
+						displayText.TextColor(styleTokens.Text.Muted)
+					}
+					if showClear {
+						ui.Box(c).Size(24, 1).Shrink(0).AccessHidden(true)
+					}
+					ui.Icon(c, icons.ChevronDown()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
+				},
+			}).Role(ui.RolePopUpButton).Expanded(false).MinWidth(220).MaxWidth(356).Justify(ui.Start)
 			if caption.Valid() {
 				anchor.LabelledBy(caption)
 			}
@@ -221,8 +226,7 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			} else {
 				panel.AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(gap, 0, 0, 0)
 			}
-			stickyBg := tok.Surface.Overlay
-			stickyBg.A = 255
+			stickyBg := theme.WithAlpha8(tok.Surface.Overlay, 255)
 			services := c.Services()
 			if len(presets) > 0 {
 				avail := max(0, room-2-2*padV-datePopoverFooterHeight(o, wideFooter))
@@ -326,18 +330,14 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 
 func attachInlineClearButton(c *ui.Context, radius, clearInset float32, label string, disabled bool, onClick func()) {
 	c.Key("clear")
-	clearBtn := button.StyleButton(c, ui.ButtonBase(c), button.Style{
+	button.IconButton(c, label, icons.X(), button.Style{
 		Variant:  button.Quiet,
 		Size:     button.Small,
-		IconOnly: true,
 		Disabled: disabled,
-	}).Size(22, 22).Radius(radius).Label(label).Tooltip(label).
+	}).Size(22, 22).Radius(radius).
 		Attach(ui.AnchorEnd, ui.AnchorEnd).
-		End(clearInset)
-	clearBtn.Children(func() {
-		ui.Icon(c, icons.X()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
-	})
-	clearBtn.OnClick(onClick)
+		End(clearInset).
+		OnClick(onClick)
 }
 
 const datePresetsMaxHeight float32 = 120

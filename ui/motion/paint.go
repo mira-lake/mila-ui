@@ -1,34 +1,12 @@
 package motion
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
-func clamp01(v float32) float32 {
-	if v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
-}
-
-func abs32(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
-}
-
-func finitePositive(v float32) bool {
-	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) && v > 0
-}
-
 func easeOutCubic(t float32) float32 {
-	u := 1 - clamp01(t)
+	u := 1 - uimath.Clamp01(t)
 	return 1 - u*u*u
 }
 

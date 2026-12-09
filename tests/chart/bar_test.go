@@ -3,9 +3,12 @@ package chart_test
 import (
 	"fmt"
 	"math"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
@@ -546,4 +549,152 @@ func benchmarkBarChart(b *testing.B, mode chart.BarChartMode) {
 	for range b.N {
 		tt.Frame()
 	}
+}
+
+func TestBarChartLazyCacheSparseHiddenCustomFormatAndClear(t *testing.T) {
+	t.Run("sparse-hidden-custom-format", func(t *testing.T) {
+		const (
+			numCats   = 120
+			numSeries = 24
+		)
+		buildSnapshot := func(offset float64) chart.BarChartSnapshot {
+			cats := make([]chart.BarChartCategory, numCats)
+			for i := range cats {
+				cats[i] = chart.BarChartCategory{ID: fmt.Sprintf("c%d", i), Label: fmt.Sprintf("Cat %d", i)}
+			}
+			series := make([]chart.BarChartSeries, numSeries)
+			for k := range series {
+				vals := make([]float64, numCats)
+				for i := range vals {
+					vals[i] = math.NaN()
+				}
+				if k == 0 {
+					vals[0] = 10 + offset
+					vals[40] = 25 + offset
+					vals[80] = 40 + offset
+					vals[119] = 55 + offset
+				} else {
+					for i := range vals {
+						vals[i] = float64(i+k) + offset
+					}
+				}
+				series[k] = chart.BarChartSeries{
+					ID:     fmt.Sprintf("s%d", k),
+					Label:  fmt.Sprintf("Series %d", k),
+					Values: vals,
+				}
+			}
+			return chart.BarChartSnapshot{Categories: cats, Series: series}
+		}
+
+		var s chart.BarChartState
+		if err := s.Replace(buildSnapshot(0)); err != nil {
+			t.Fatal(err)
+		}
+		for k := 1; k < numSeries; k++ {
+			s.SetSeriesVisible(fmt.Sprintf("s%d", k), false)
+		}
+		customCalls := 0
+		opts := chart.BarChartOptions{
+			Mode:         chart.BarStacked,
+			ReduceMotion: true,
+			FormatValue: func(v float64) string {
+				customCalls++
+				return fmt.Sprintf("custom=%.0f", v)
+			},
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			chart.BarChart(c, &s, opts)
+		}, 720, 360)
+		tt.Frame()
+
+		if _, ok := tt.Find("Cat 0, Series 0: custom=10"); !ok {
+			t.Fatal("missing custom-formatted visible sparse mark")
+		}
+		if customCalls == 0 {
+			t.Fatal("expected custom FormatValue to be invoked for visible marks")
+		}
+
+		// Updating data with 23 hidden series and 116 NaN categories must not
+		// eagerly allocate keys/labels for all 2,880 matrix cells.
+		step := 0.0
+		allocs := testing.AllocsPerRun(5, func() {
+			step++
+			if err := s.Replace(buildSnapshot(step)); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+		})
+		if allocs > 2000 {
+			t.Fatalf("sparse/hidden Replace+Frame allocated %.0f objects (looks like eager full-matrix caching)", allocs)
+		}
+	})
+
+	t.Run("shrink-and-empty-release-references", func(t *testing.T) {
+		bigIDA := strings.Repeat("A", 4096)
+		weakA := weak.Make(unsafe.StringData(bigIDA))
+		bigIDB := strings.Repeat("B", 4096)
+		weakB := weak.Make(unsafe.StringData(bigIDB))
+
+		var s chart.BarChartState
+		if err := s.Replace(chart.BarChartSnapshot{
+			Categories: []chart.BarChartCategory{
+				{ID: bigIDA, Label: "First"},
+				{ID: "c1", Label: "Second"},
+			},
+			Series: []chart.BarChartSeries{
+				{ID: "s0", Label: "Metric", Values: []float64{12, 24}},
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		tt := ui.NewTester(func(c *ui.Context) {
+			chart.BarChart(c, &s, chart.BarChartOptions{Mode: chart.BarStacked, ReduceMotion: true})
+		}, 600, 320)
+		tt.Frame()
+
+		// Shrink to 1 category with a new ID; bigIDA must not remain retained in cache tail.
+		bigIDA = ""
+		if err := s.Replace(chart.BarChartSnapshot{
+			Categories: []chart.BarChartCategory{
+				{ID: bigIDB, Label: "Only"},
+			},
+			Series: []chart.BarChartSeries{
+				{ID: "s0", Label: "Metric", Values: []float64{7}},
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Frame()
+
+		for range 6 {
+			runtime.GC()
+			if weakA.Value() == nil {
+				break
+			}
+		}
+		if weakA.Value() != nil {
+			t.Fatal("shrinking bar chart snapshot left previous category ID retained in cache")
+		}
+
+		// Replace with empty snapshot; bigIDB must be cleared immediately even on early return.
+		bigIDB = ""
+		if err := s.Replace(chart.BarChartSnapshot{}); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Frame()
+
+		for range 6 {
+			runtime.GC()
+			if weakB.Value() == nil {
+				break
+			}
+		}
+		if weakB.Value() != nil {
+			t.Fatal("emptying bar chart snapshot left previous category ID retained in cache")
+		}
+	})
 }

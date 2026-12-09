@@ -106,7 +106,7 @@ func dividerPopoverUsage(locale, align string) string {
         ui.Text(c, %q).MinWidth(0).SingleLine().Ellipsis("…")
         ui.Text(c, "· 10:42").Shrink(0)
     },
-    Action: func() {
+    Actions: func() {
         anchor := button.Button(c.Key("summary-action"), %q, button.Options{
             Style: button.Style{Size: button.Small, Variant: button.Quiet},
         }).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(400).Padding(0, theme.SpaceInline).

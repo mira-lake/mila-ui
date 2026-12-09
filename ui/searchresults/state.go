@@ -1,29 +1,14 @@
 package searchresults
 
 import (
-	"fmt"
-	"hash/fnv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
 
 func searchSafeKey(prefix, raw string) string {
-	clean := len(raw) > 0 && len(raw) <= 48 && !strings.ContainsAny(raw, "\x00\r\n{}")
-	if clean {
-		for i := range len(raw) {
-			if raw[i] < 0x20 || raw[i] == 0x7f {
-				clean = false
-				break
-			}
-		}
-	}
-	if clean {
-		return prefix + "k-" + raw
-	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(raw))
-	return fmt.Sprintf("%sh-%016x", prefix, h.Sum64())
+	return keyutil.SafeKey(prefix, raw)
 }
 
 // Request identifies one explicit search in one original State. Its opaque

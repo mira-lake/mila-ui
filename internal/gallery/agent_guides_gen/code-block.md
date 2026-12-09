@@ -31,7 +31,7 @@ Syntax-highlighted read-only code display with optional line numbers, soft wrap,
 - `State.Source` and `Options.Copy` preserve exact original bytes (including CRLF), whereas native editor `Ctrl+C`/menu copy uses normalized LF buffer semantics; use `State.SelectedSource` (and `State.ViewOffset` / `State.RawOffset`) when exporting exact original bytes.
 - `Options.FollowOutput: true` scrolls along with incoming snapshots while the reader is at the end, pausing when the user scrolls back or selects text and offering a header jump button.
 - When `Options.Height == 0`, the body sizes to short logical content up to `Options.MaxHeight` (320 DIP by default); `Options.Compact` or `Options.Embedded` adapt header chrome for inline cards.
-- Passing a custom `Options.Theme` (`*editor.Theme`) overrides `Options.Style` and `Options.ColorMode`.
+- Passing a custom `Options.Theme` (`*editor.Theme`) overrides `Options.Style` and `Options.ColorMode`; `Options.ReduceMotion` snaps toolbar/copy motion and softens locate-pulse highlights alongside system reduced motion.
 
 ## Related & Next Hop
 

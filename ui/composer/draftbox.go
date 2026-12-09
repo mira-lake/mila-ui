@@ -1,15 +1,16 @@
 package composer
 
 import (
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -17,7 +18,7 @@ const (
 	maxDraftBoxSlots                 = 32
 	maxDraftBoxBarSlots              = 4
 	maxDraftBoxPreviewItems          = 4
-	draftPreviewHoldDuration         = 10 * theme.DurationFast
+	draftPreviewHoldDuration         = 1200 * time.Millisecond
 	draftIndicatorHeight     float32 = 18
 	draftIndicatorGap        float32 = 6
 	draftPreviewMaxWidth     float32 = 520
@@ -71,17 +72,60 @@ func DefaultDraftNextShortcut() shortcut.Chord {
 	return shortcut.NewChord(ui.Alt, ui.KeyDown)
 }
 
+type editorSlotKey struct {
+	slot  int
+	epoch uint64
+}
+
+func (k editorSlotKey) key() string {
+	return "editor-slot-" + strconv.Itoa(k.slot) + "-" + strconv.FormatUint(k.epoch, 10)
+}
+
+type draftSlotRecord struct {
+	text               string
+	runeLen            int
+	hasFullTokenRefs   bool
+	metaValid          bool
+	refs               []composercore.TrackedRef
+	draftAttachments   []QueuedAttachment
+	draftExcludedIDs   map[string]bool
+	pastedSnippets     []PastedSnippet
+	attachmentAnchors  map[string]attachmentAnchor
+	nextImageAnchorSeq int
+	nextFileAnchorSeq  int
+	nextPasteAnchorSeq int
+	fileStash          draftFileStash
+	pendingTextAnchors []pendingTextAnchor
+	pendingFileAnchors []pendingFileAnchor
+}
+
+func (r draftSlotRecord) attachmentCount() int {
+	return len(r.draftAttachments) + len(r.pastedSnippets) + r.fileStash.count()
+}
+
+func (r draftSlotRecord) hasContent() bool {
+	return strings.TrimSpace(r.text) != "" || len(r.refs) > 0 || r.attachmentCount() > 0
+}
+
 type draftBoxState struct {
 	active          int
 	limit           int
 	editorEpoch     uint64
-	slots           []composercore.DraftSnapshot
-	fileStashes     []draftFileStash
-	pendingTexts    [][]pendingTextAnchor
-	pendingFiles    [][]pendingFileAnchor
+	slots           []draftSlotRecord
 	previewUntil    time.Time
 	previewVisible  bool
 	pendingAnnounce bool
+	slotKey         editorSlotKey
+	slotKeyVal      any
+}
+
+func (s *State) editorSlotKey() any {
+	k := editorSlotKey{slot: s.tray.draftBox.active, epoch: s.tray.draftBox.editorEpoch}
+	if s.tray.draftBox.slotKeyVal == nil || s.tray.draftBox.slotKey != k {
+		s.tray.draftBox.slotKey = k
+		s.tray.draftBox.slotKeyVal = k.key()
+	}
+	return s.tray.draftBox.slotKeyVal
 }
 
 func resolveDraftBoxSlots(opts DraftBoxOptions) int {
@@ -110,18 +154,18 @@ func (s *State) effectiveDraftLimit(limit int) int {
 	if limit > 0 {
 		return min(limit, maxDraftBoxSlots)
 	}
-	if s != nil && s.draftBox.limit > 0 {
-		return min(s.draftBox.limit, maxDraftBoxSlots)
+	if s != nil && s.tray.draftBox.limit > 0 {
+		return min(s.tray.draftBox.limit, maxDraftBoxSlots)
 	}
 	return defaultDraftBoxSlots
 }
 
 // DraftSlotIndex returns the zero-based index of the active draft box slot.
 func (s *State) DraftSlotIndex() int {
-	if s == nil || s.draftBox.active < 0 {
+	if s == nil || s.tray.draftBox.active < 0 {
 		return 0
 	}
-	return s.draftBox.active
+	return s.tray.draftBox.active
 }
 
 // DraftSlotSummaries returns a snapshot of the first slots draft box entries.
@@ -144,7 +188,7 @@ func (s *State) draftSlotSummariesRange(start, end, total int) []DraftSlotSummar
 	// higher active slot index is remembered for re-enabling.
 	collapsedSingle := total == 1
 	for i := start; i < end; i++ {
-		if i == s.draftBox.active || (collapsedSingle && i == 0) {
+		if i == s.tray.draftBox.active || (collapsedSingle && i == 0) {
 			out = append(out, s.activeDraftSlotSummary(i))
 			continue
 		}
@@ -158,36 +202,30 @@ func (s *State) activeDraftSlotSummary(index int) DraftSlotSummary {
 	if files := s.draftFiles(); files != nil {
 		fileCount = files.Len()
 	}
-	attCount := fileCount + len(s.pastedSnippets) + len(s.draftAttachments)
-	hasContent := strings.TrimSpace(s.Text) != "" || len(s.refs) > 0 || attCount > 0
+	attCount := fileCount + len(s.att.pastedSnippets) + len(s.att.draftAttachments)
+	hasContent := strings.TrimSpace(s.Text) != "" || len(s.ed.refs) > 0 || attCount > 0
 	return DraftSlotSummary{
 		Index:           index,
 		Active:          true,
 		HasContent:      hasContent,
 		Preview:         draftFirstLinePreview(s.Text),
-		ReferenceCount:  len(s.refs),
+		ReferenceCount:  len(s.ed.refs),
 		AttachmentCount: attCount,
 	}
 }
 
 func (s *State) inactiveDraftSlotSummary(index int) DraftSlotSummary {
-	var snap composercore.DraftSnapshot
-	if index < len(s.draftBox.slots) {
-		snap = s.draftBox.slots[index]
+	var rec draftSlotRecord
+	if index < len(s.tray.draftBox.slots) {
+		rec = s.tray.draftBox.slots[index]
 	}
-	stashedFiles := 0
-	if index < len(s.draftBox.fileStashes) {
-		stashedFiles = s.draftBox.fileStashes[index].count()
-	}
-	attCount := len(snap.Attachments) + stashedFiles
-	hasContent := snap.HasContent() || stashedFiles > 0
 	return DraftSlotSummary{
 		Index:           index,
 		Active:          false,
-		HasContent:      hasContent,
-		Preview:         draftFirstLinePreview(snap.Text),
-		ReferenceCount:  len(snap.References),
-		AttachmentCount: attCount,
+		HasContent:      rec.hasContent(),
+		Preview:         draftFirstLinePreview(rec.text),
+		ReferenceCount:  len(rec.refs),
+		AttachmentCount: rec.attachmentCount(),
 	}
 }
 
@@ -195,8 +233,8 @@ func (s *State) draftSlotHasContent(index int) bool {
 	if s == nil || index < 0 {
 		return false
 	}
-	if index == s.draftBox.active {
-		if strings.TrimSpace(s.Text) != "" || len(s.refs) > 0 || len(s.pastedSnippets) > 0 || len(s.draftAttachments) > 0 {
+	if index == s.tray.draftBox.active {
+		if strings.TrimSpace(s.Text) != "" || len(s.ed.refs) > 0 || len(s.att.pastedSnippets) > 0 || len(s.att.draftAttachments) > 0 {
 			return true
 		}
 		if files := s.draftFiles(); files != nil && files.Len() > 0 {
@@ -204,11 +242,8 @@ func (s *State) draftSlotHasContent(index int) bool {
 		}
 		return false
 	}
-	if index < len(s.draftBox.slots) && s.draftBox.slots[index].HasContent() {
-		return true
-	}
-	if index < len(s.draftBox.fileStashes) && s.draftBox.fileStashes[index].count() > 0 {
-		return true
+	if index < len(s.tray.draftBox.slots) {
+		return s.tray.draftBox.slots[index].hasContent()
 	}
 	return false
 }
@@ -253,61 +288,114 @@ func draftFirstLinePreview(text string) string {
 // false when index is already active, out of bounds, an orchestration checkout
 // is active, or attachments are preparing.
 func (s *State) SelectDraftSlot(index int) bool {
-	if s == nil || index < 0 || index >= maxDraftBoxSlots || index == s.draftBox.active || s.HasActiveCheckout() {
+	if s == nil || index < 0 || index >= maxDraftBoxSlots || index == s.tray.draftBox.active || s.HasActiveCheckout() {
 		return false
 	}
-	if files := s.draftFiles(); files != nil && files.PendingAsync() {
+	files := s.draftFiles()
+	if files != nil && files.PendingAsync() {
 		return false
 	}
-	need := max(s.draftBox.active, index) + 1
-	if len(s.draftBox.slots) < need {
-		grown := make([]composercore.DraftSnapshot, need)
-		copy(grown, s.draftBox.slots)
-		s.draftBox.slots = grown
-	}
-	if len(s.draftBox.fileStashes) < need {
-		grown := make([]draftFileStash, need)
-		copy(grown, s.draftBox.fileStashes)
-		s.draftBox.fileStashes = grown
-	}
-	if len(s.draftBox.pendingTexts) < need {
-		grown := make([][]pendingTextAnchor, need)
-		copy(grown, s.draftBox.pendingTexts)
-		s.draftBox.pendingTexts = grown
-	}
-	if len(s.draftBox.pendingFiles) < need {
-		grown := make([][]pendingFileAnchor, need)
-		copy(grown, s.draftBox.pendingFiles)
-		s.draftBox.pendingFiles = grown
-	}
-
-	cur := s.draftBox.active
-	snap, fileStash, ok := s.captureDraftSnapshot(true)
-	if !ok {
+	if !s.syncActionDraft(s.Text, files) {
 		return false
 	}
-	s.draftBox.slots[cur] = snap
-	s.draftBox.fileStashes[cur].discard()
-	s.draftBox.fileStashes[cur] = fileStash
-	s.draftBox.pendingTexts[cur] = s.pendingTextAnchors
-	s.draftBox.pendingFiles[cur] = s.pendingFileAnchors
-	s.pendingTextAnchors = nil
-	s.pendingFileAnchors = nil
+	files = s.draftFiles()
+	if files != nil && files.PendingAsync() {
+		return false
+	}
+	if index == s.tray.draftBox.active || s.HasActiveCheckout() {
+		return false
+	}
 
-	next := s.draftBox.slots[index]
-	nextFileStash := s.draftBox.fileStashes[index]
-	nextPendingTexts := s.draftBox.pendingTexts[index]
-	nextPendingFiles := s.draftBox.pendingFiles[index]
-	s.draftBox.slots[index] = composercore.DraftSnapshot{}
-	s.draftBox.fileStashes[index] = draftFileStash{}
-	s.draftBox.pendingTexts[index] = nil
-	s.draftBox.pendingFiles[index] = nil
+	cur := s.tray.draftBox.active
+	rev := s.ed.draftRevision
+	attResetEpoch := s.att.attachmentResetEpoch
+	var curFileStash draftFileStash
+	if files != nil {
+		if id := files.StashSelection(); id != 0 {
+			curFileStash = draftFileStash{files: files, stashID: id}
+		}
+	}
+	if s.tray.draftBox.active != cur || s.HasActiveCheckout() || s.ed.draftRevision != rev || s.att.attachmentResetEpoch != attResetEpoch {
+		s.abortStashedSelection(files, curFileStash, cur, attResetEpoch, false)
+		return false
+	}
 
-	s.draftBox.active = index
-	s.draftBox.editorEpoch++
-	s.applyDraftSnapshotWithStash(next, nextFileStash)
-	s.pendingTextAnchors = nextPendingTexts
-	s.pendingFileAnchors = nextPendingFiles
+	s.invalidateAttachmentViewer()
+
+	need := max(cur, index) + 1
+	if len(s.tray.draftBox.slots) < need {
+		grown := make([]draftSlotRecord, need)
+		copy(grown, s.tray.draftBox.slots)
+		s.tray.draftBox.slots = grown
+	}
+
+	var curRuneLen int
+	var curHasFull bool
+	if s.ed.cachedMetaValid && s.ed.cachedMetaText == s.Text && s.ed.cachedMetaRefLen == len(s.ed.refs) {
+		curRuneLen = s.ed.cachedRuneLen
+		curHasFull = s.ed.cachedFullTokens
+	} else {
+		curRuneLen = utf8.RuneCountInString(s.Text)
+		curHasFull = hasCanonicalFullTokens(s.ed.refs)
+	}
+
+	s.tray.draftBox.slots[cur].fileStash.discard()
+	s.tray.draftBox.slots[cur] = draftSlotRecord{
+		text:               s.Text,
+		runeLen:            curRuneLen,
+		hasFullTokenRefs:   curHasFull,
+		metaValid:          true,
+		refs:               s.ed.refs,
+		draftAttachments:   s.att.draftAttachments,
+		draftExcludedIDs:   s.att.draftExcludedIDs,
+		pastedSnippets:     s.att.pastedSnippets,
+		attachmentAnchors:  s.att.attachmentAnchors,
+		nextImageAnchorSeq: s.att.nextImageAnchorSeq,
+		nextFileAnchorSeq:  s.att.nextFileAnchorSeq,
+		nextPasteAnchorSeq: s.att.nextPasteAnchorSeq,
+		fileStash:          curFileStash,
+		pendingTextAnchors: s.att.pendingTextAnchors,
+		pendingFileAnchors: s.att.pendingFileAnchors,
+	}
+
+	next := s.tray.draftBox.slots[index]
+	s.tray.draftBox.slots[index] = draftSlotRecord{}
+
+	s.tray.draftBox.active = index
+	s.tray.draftBox.editorEpoch++
+	nextRuneLen, nextHasFull := next.runeLen, next.hasFullTokenRefs
+	if !next.metaValid {
+		nextRuneLen = utf8.RuneCountInString(next.text)
+		nextHasFull = hasCanonicalFullTokens(next.refs)
+	}
+	s.setEditorDraftKnown(next.text, next.refs, nextRuneLen, nextHasFull)
+	s.ed.selectedCommand = nil
+	s.comp.resetPopup()
+	s.att.attachmentAnchors = next.attachmentAnchors
+	s.att.nextImageAnchorSeq = next.nextImageAnchorSeq
+	s.att.nextFileAnchorSeq = next.nextFileAnchorSeq
+	s.att.nextPasteAnchorSeq = next.nextPasteAnchorSeq
+	s.att.knownFileIDs = nil
+	s.att.knownFilesSynced = false
+	s.att.draftAttachments = next.draftAttachments
+	s.att.draftExcludedIDs = next.draftExcludedIDs
+	s.att.pastedSnippets = next.pastedSnippets
+	s.att.expandedSnippetID = ""
+	s.att.pendingTextAnchors = next.pendingTextAnchors
+	s.att.pendingFileAnchors = next.pendingFileAnchors
+	s.tray.dockScopeOpen = false
+
+	if files != nil {
+		if next.fileStash.stashID != 0 && next.fileStash.files == files && files.RestoreSelection(next.fileStash.stashID) {
+			return true
+		}
+		next.fileStash.discard()
+		if files.Len() != 0 || files.PendingAsync() {
+			files.Replace(nil)
+		}
+	} else {
+		next.fileStash.discard()
+	}
 	return true
 }
 
@@ -321,7 +409,7 @@ func (s *State) StepDraftSlot(delta, slots int) bool {
 	if count < 2 {
 		return false
 	}
-	cur := s.draftBox.active
+	cur := s.tray.draftBox.active
 	if cur < 0 || cur >= count {
 		cur = 0
 	}
@@ -338,29 +426,30 @@ func (s *State) ClearAllDraftSlots() {
 	if s == nil {
 		return
 	}
+	s.invalidateAttachmentViewer()
 	s.discardAllFileStashes()
-	if s.orchestration.Checkout != nil {
-		s.orchestration.Checkout.StashedDraft = nil
+	if s.orch.orchestration.Checkout != nil {
+		s.orch.orchestration.Checkout.StashedDraft = nil
 	}
-	s.checkoutPendingFile = nil
-	s.checkoutPendingText = nil
-	s.pendingFileAnchors = nil
-	s.pendingTextAnchors = nil
-	s.attachmentAnchors = nil
+	s.orch.checkoutPendingFile = nil
+	s.orch.checkoutPendingText = nil
+	s.att.pendingFileAnchors = nil
+	s.att.pendingTextAnchors = nil
+	s.att.attachmentAnchors = nil
 	s.replaceDraft("", nil)
-	s.lastEscapeStopAt = time.Time{}
-	s.draftAttachments = nil
-	s.draftExcludedIDs = nil
-	s.dockScopeOpen = false
-	s.pastedSnippets = nil
-	s.expandedSnippetID = ""
+	s.tray.lastEscapeStopAt = time.Time{}
+	s.att.draftAttachments = nil
+	s.att.draftExcludedIDs = nil
+	s.tray.dockScopeOpen = false
+	s.att.pastedSnippets = nil
+	s.att.expandedSnippetID = ""
 	if files := s.draftFiles(); files != nil {
 		files.Clear()
 	}
 	s.ClearAttachments(nil)
-	s.draftBox = draftBoxState{
-		limit:       s.draftBox.limit,
-		editorEpoch: s.draftBox.editorEpoch + 1,
+	s.tray.draftBox = draftBoxState{
+		limit:       s.tray.draftBox.limit,
+		editorEpoch: s.tray.draftBox.editorEpoch + 1,
 	}
 }
 
@@ -369,12 +458,12 @@ func (s *State) syncDraftBox(opts DraftBoxOptions) {
 		return
 	}
 	slots := resolveDraftBoxSlots(opts)
-	s.draftBox.limit = slots
+	s.tray.draftBox.limit = slots
 	if opts.Disabled || slots < 2 {
 		s.dismissDraftPreview()
 		return
 	}
-	if s.draftBox.active >= slots && !s.HasActiveCheckout() {
+	if s.tray.draftBox.active >= slots && !s.HasActiveCheckout() {
 		s.SelectDraftSlot(0)
 	}
 }
@@ -383,24 +472,36 @@ func (s *State) triggerDraftPreview(now time.Time) {
 	if s == nil {
 		return
 	}
-	s.draftBox.previewUntil = now.Add(draftPreviewHoldDuration)
-	s.draftBox.previewVisible = true
+	s.tray.draftBox.previewUntil = now.Add(draftPreviewHoldDuration)
+	s.tray.draftBox.previewVisible = true
 }
 
 func (s *State) dismissDraftPreview() {
 	if s == nil {
 		return
 	}
-	s.draftBox.previewUntil = time.Time{}
+	s.tray.draftBox.previewUntil = time.Time{}
+}
+
+func (d *draftBoxState) clearPreviewImmediate() {
+	d.previewUntil = time.Time{}
+	d.previewVisible = false
+	d.pendingAnnounce = false
+}
+
+func (d *draftBoxState) discardStashes() {
+	for i := range d.slots {
+		d.slots[i].fileStash.discard()
+		d.slots[i] = draftSlotRecord{}
+	}
+	d.slots = nil
 }
 
 func (s *State) clearDraftPreviewImmediate() {
 	if s == nil {
 		return
 	}
-	s.draftBox.previewUntil = time.Time{}
-	s.draftBox.previewVisible = false
-	s.draftBox.pendingAnnounce = false
+	s.tray.draftBox.clearPreviewImmediate()
 }
 
 func (s *State) hasOtherNonEmptyDraftSlot(slots int) bool {
@@ -408,7 +509,7 @@ func (s *State) hasOtherNonEmptyDraftSlot(slots int) bool {
 		return false
 	}
 	for i := range slots {
-		if i == s.draftBox.active {
+		if i == s.tray.draftBox.active {
 			continue
 		}
 		if s.draftSlotHasContent(i) {
@@ -451,13 +552,13 @@ func handleDraftBoxKey(k ui.TextKey, now time.Time, state *State, o Options) boo
 	}
 	// Each slot mounts its own keyed native editor so undo histories stay
 	// strictly isolated; request focus restoration onto the incoming slot.
-	state.pendingFocusEditor = true
-	state.draftBox.pendingAnnounce = true
+	state.ed.pendingFocusEditor = true
+	state.tray.draftBox.pendingAnnounce = true
 	if !o.DraftBox.HidePreview {
 		state.triggerDraftPreview(now)
 	}
 	if o.DraftBox.OnSlotChange != nil {
-		o.DraftBox.OnSlotChange(state.draftBox.active)
+		o.DraftBox.OnSlotChange(state.tray.draftBox.active)
 	}
 	// Publish the incoming draft after the host has had a chance to edit it.
 	commitCanonicalKeyText(k, state, o)

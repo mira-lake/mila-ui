@@ -84,7 +84,7 @@ it remains a plain caption without a meaningless disclosure.
 Only the category list folds. The complete map, overall
 readings, remaining/reserved budget and compaction action stay available. The
 caption remains in place while the list's natural height contracts over 200 ms;
-the budget/action row follows below. System or instance reduced motion presents
+the budget/action row follows below. System reduced motion, `ContextUsageOptions.ReduceMotion`, or `ContextWindowOptions.ReduceMotion` presents
 the target geometry immediately. Closing rows stop accepting input and leave
 the accessibility tree immediately, including during the closing transition.
 If the host closes categories while a child is focused, focus returns to this

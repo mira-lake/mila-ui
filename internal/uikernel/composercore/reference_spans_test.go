@@ -136,3 +136,101 @@ func TestReconcileRefsAfterEditResolvesOldSpans(t *testing.T) {
 		t.Fatalf("after edit = %+v, want %+v", got, want)
 	}
 }
+
+func TestReconcileRefsAfterEditTailFastPath(t *testing.T) {
+	t.Run("utf8_and_duplicate_tokens_tail_edit_zero_allocs", func(t *testing.T) {
+		base := "前缀 🚀 #same #same 📎 "
+		prev := ValidateRefs(base, []TrackedRef{
+			{ID: "a", Trigger: TriggerEntity, Token: "#same", ByteStart: len("前缀 🚀 "), ByteEnd: len("前缀 🚀 #same"), Meta: map[string]string{"id": "a"}},
+			{ID: "b", Trigger: TriggerEntity, Token: "#same", ByteStart: len("前缀 🚀 #same "), ByteEnd: len("前缀 🚀 #same #same"), Meta: map[string]string{"id": "b"}},
+		})
+		if len(prev) != 2 {
+			t.Fatalf("setup refs = %+v", prev)
+		}
+		oldText := base + "甲"
+		newText := base + "乙"
+		got := ReconcileRefsAfterEdit(oldText, newText, -1, prev)
+		if !reflect.DeepEqual(got, prev) {
+			t.Fatalf("got %+v, want %+v", got, prev)
+		}
+		if allocs := testing.AllocsPerRun(50, func() {
+			out := ReconcileRefsAfterEdit(oldText, newText, -1, prev)
+			if len(out) != 2 {
+				t.Fatal("unexpected drop")
+			}
+		}); allocs != 0 {
+			t.Fatalf("tail edit allocs = %.0f, want 0", allocs)
+		}
+	})
+
+	t.Run("adjacent_boundary_invalidation_vs_preservation", func(t *testing.T) {
+		mention := ValidateRefs("@file.go", []TrackedRef{
+			{ID: "f", Trigger: TriggerMention, Token: "@file.go", ByteStart: 0, ByteEnd: len("@file.go")},
+		})
+		// Appending an identifier rune directly after "@file.go" breaks the trailing boundary.
+		if got := ReconcileRefsAfterEdit("@file.go", "@file.gox", -1, mention); len(got) != 0 {
+			t.Fatalf("expected drop on @file.go -> @file.gox, got %+v", got)
+		}
+		// Appending "bak" after a sentence period breaks the period-trailing boundary rule.
+		mentionDot := ValidateRefs("@file.go.", []TrackedRef{
+			{ID: "f", Trigger: TriggerMention, Token: "@file.go", ByteStart: 0, ByteEnd: len("@file.go")},
+		})
+		if got := ReconcileRefsAfterEdit("@file.go.", "@file.go.bak", -1, mentionDot); len(got) != 0 {
+			t.Fatalf("expected drop on @file.go. -> @file.go.bak, got %+v", got)
+		}
+		// Appending punctuation keeps a valid trailing boundary with zero allocations.
+		if got := ReconcileRefsAfterEdit("@file.go", "@file.go!", -1, mention); !reflect.DeepEqual(got, mention) {
+			t.Fatalf("@file.go -> @file.go! = %+v, want %+v", got, mention)
+		}
+		if allocs := testing.AllocsPerRun(50, func() {
+			if len(ReconcileRefsAfterEdit("@file.go", "@file.go!", -1, mention)) != 1 {
+				t.Fatal("unexpected drop")
+			}
+		}); allocs != 0 {
+			t.Fatalf("adjacent punct allocs = %.0f, want 0", allocs)
+		}
+		// TriggerAttachment does not depend on trailing punctuation.
+		att := ValidateRefs("[x]", []TrackedRef{
+			{ID: "att", Trigger: TriggerAttachment, Token: "[x]", ByteStart: 0, ByteEnd: 3},
+		})
+		if got := ReconcileRefsAfterEdit("[x]", "[x]a", -1, att); !reflect.DeepEqual(got, att) {
+			t.Fatalf("[x] -> [x]a = %+v, want %+v", got, att)
+		}
+	})
+
+	t.Run("capacity_capped_tail_view_isolates_append", func(t *testing.T) {
+		base := "@a @b "
+		validated := ValidateRefs(base, []TrackedRef{
+			{ID: "a", Trigger: TriggerMention, Token: "@a", ByteStart: 0, ByteEnd: 2},
+			{ID: "b", Trigger: TriggerMention, Token: "@b", ByteStart: 3, ByteEnd: 5},
+		})
+		backing := make([]TrackedRef, 2, 4)
+		copy(backing, validated)
+		sentinel := TrackedRef{ID: "sentinel", Token: "@sentinel"}
+		backing = backing[:3]
+		backing[2] = sentinel
+		prev := backing[:2] // len=2, cap=4 with sentinel at index 2
+
+		got := ReconcileRefsAfterEdit(base+"1", base+"2", -1, prev)
+		if cap(got) != len(got) {
+			t.Fatalf("cap(got) = %d, want len(got) = %d", cap(got), len(got))
+		}
+		appended := append(got, TrackedRef{ID: "c", Token: "@c"})
+		if len(appended) != 3 || backing[2].ID != "sentinel" {
+			t.Fatalf("append overwrote prev spare capacity: backing[2]=%+v", backing[2])
+		}
+	})
+
+	t.Run("unsorted_or_rune_only_prev_falls_back_to_validate", func(t *testing.T) {
+		oldText := "@a @b tail1"
+		newText := "@a @b tail2"
+		prev := []TrackedRef{
+			{ID: "b", Trigger: TriggerMention, Token: "@b", RuneStart: 3, RuneEnd: 5},
+			{ID: "a", Trigger: TriggerMention, Token: "@a", RuneStart: 0, RuneEnd: 2},
+		}
+		got := ReconcileRefsAfterEdit(oldText, newText, -1, prev)
+		if len(got) != 2 || got[0].ID != "a" || got[1].ID != "b" || got[0].ByteEnd != 2 || got[1].ByteStart != 3 {
+			t.Fatalf("unsorted rune-only fallback = %+v", got)
+		}
+	})
+}

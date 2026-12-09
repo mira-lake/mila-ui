@@ -168,7 +168,7 @@ appearance.ThemePicker(c.Key("appearance"), &model.Picker, host.Appearance.Optio
 			b.WriteString("    Layout: radiocard.List,\n")
 		}
 		if index == 4 {
-			b.WriteString(`    Preview: func(c *ui.Context, id string) {
+			b.WriteString(`    Preview: func(id string) {
         // Noninteractive host content; keep actions outside each radio card.
         rows := 3
         if id == "compact" { rows = 5 } else if id == "focus" { rows = 2 }

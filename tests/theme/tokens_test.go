@@ -1522,3 +1522,34 @@ func TestPresetElevationMonotonicity(t *testing.T) {
 		}
 	}
 }
+
+func TestTokensAccentSeedPreservesRawLiveThemeAccent(t *testing.T) {
+	rawSeed := ui.Hex("#f5d742")
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+			app.Theme.Accent = rawSeed
+			for _, tok := range []theme.Tokens{app.Tokens(), theme.TokensFor(app.Theme)} {
+				if tok.AccentSeed() != rawSeed {
+					t.Fatalf("mode=%s AccentSeed() = %v, want %v", mode, tok.AccentSeed(), rawSeed)
+				}
+				if mode == theme.AppearanceLight && tok.AccentSeed() == tok.Action.Primary {
+					t.Fatalf("mode=%s expected AccentSeed() (%v) to differ from contrast-fitted Action.Primary (%v)", mode, tok.AccentSeed(), tok.Action.Primary)
+				}
+			}
+
+			// Explicit zero native Accent stays zero instead of falling back to Action.Primary.
+			app.Theme.Accent = ui.Color{}
+			for _, tok := range []theme.Tokens{app.Tokens(), theme.TokensFor(app.Theme)} {
+				if tok.AccentSeed() != (ui.Color{}) {
+					t.Fatalf("mode=%s zero Theme.Accent yielded AccentSeed() = %v, want zero", mode, tok.AccentSeed())
+				}
+			}
+		})
+	}
+
+	manual := theme.Tokens{Action: theme.ActionTokens{Primary: rawSeed}}
+	if manual.AccentSeed() != rawSeed {
+		t.Fatalf("manual Tokens AccentSeed() = %v, want Action.Primary %v", manual.AccentSeed(), rawSeed)
+	}
+}

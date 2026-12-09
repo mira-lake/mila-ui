@@ -78,7 +78,9 @@ type CollectionOptions struct {
 
 // CollectionView composes a full-height hierarchical management view strictly
 // from mila-ui primitives (input.SearchInput, button.Button, TreeTable, and
-// floating selectionbar.Bar). Key before calling when switching views.
+// floating selectionbar.Bar). Key before calling when switching views. Passing
+// a nil state keeps the collection chrome and renders the empty state in place
+// of the tree.
 func CollectionView(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id string, col int), o CollectionOptions) ui.Element {
 	tok := theme.TokensOf(c)
 	searchW := o.SearchWidth

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -384,15 +385,15 @@ func chartDataTone(t theme.Tokens, color ui.Color) theme.Tone {
 
 // chartHeader renders a unified single-row header with title + inline unit on the
 // left and dot-swatch legend toggles on the right, wrapping cleanly on narrow widths.
-func chartHeader(c *ui.Context, s *LineChartState, label, unit string, hideLegend, disabled bool) string {
-	return chartHeaderWithCallback(c, s, label, unit, hideLegend, disabled, nil)
+func chartHeader(c *ui.Context, s *LineChartState, label, unit string, hideLegend, disabled, reduceMotion bool) string {
+	return chartHeaderWithCallback(c, s, label, unit, hideLegend, disabled, reduceMotion, nil)
 }
 
-func chartHeaderWithCallback(c *ui.Context, s *LineChartState, label, unit string, hideLegend, disabled bool, onVisibility func(string, bool)) string {
-	return chartHeaderWithTarget(c, s, label, unit, hideLegend, disabled, "", onVisibility)
+func chartHeaderWithCallback(c *ui.Context, s *LineChartState, label, unit string, hideLegend, disabled, reduceMotion bool, onVisibility func(string, bool)) string {
+	return chartHeaderWithTarget(c, s, label, unit, hideLegend, disabled, reduceMotion, "", onVisibility)
 }
 
-func chartHeaderWithTarget(c *ui.Context, s *LineChartState, label, unit string, hideLegend, disabled bool, targetLabel string, onVisibility func(string, bool)) string {
+func chartHeaderWithTarget(c *ui.Context, s *LineChartState, label, unit string, hideLegend, disabled, reduceMotion bool, targetLabel string, onVisibility func(string, bool)) string {
 	hasTitle := label != "" || unit != ""
 	hasLegend := !hideLegend && (len(s.data.Series) > 0 || targetLabel != "")
 	if !hasTitle && !hasLegend {
@@ -413,14 +414,18 @@ func chartHeaderWithTarget(c *ui.Context, s *LineChartState, label, unit string,
 			})
 		}
 		if hasLegend {
-			highlighted = chartLegendWithCallback(c, s, disabled, targetLabel, onVisibility)
+			highlighted = chartLegendWithCallback(c, s, disabled, reduceMotion, targetLabel, onVisibility)
 		}
 	})
 	return highlighted
 }
 
-func chartLegendWithCallback(c *ui.Context, s *LineChartState, disabled bool, targetLabel string, onVisibility func(string, bool)) string {
+func chartLegendWithCallback(c *ui.Context, s *LineChartState, disabled, reduceMotion bool, targetLabel string, onVisibility func(string, bool)) string {
 	t := theme.TokensOf(c)
+	borderControl := t.Border.Control
+	captionSize := t.Typography.Caption
+	textPrimary := t.Text.Primary
+	textMuted := t.Text.Muted
 	var hoveredID, focusedID string
 	c.Key("legend")
 	ui.Row(c).Wrap().GapX(4).GapY(4).AlignItems(ui.Center).Children(func() {
@@ -428,21 +433,52 @@ func chartLegendWithCallback(c *ui.Context, s *LineChartState, disabled bool, ta
 			visible := !s.hidden[series.ID]
 			c.Key(series.ID)
 			color := s.lineColor(t, series)
-			toggle := ui.ToggleBase(c, &visible).
-				Label(series.Label).
-				Disabled(disabled).
-				Tooltip(i18n.Text(c, "lineLegendHelp", nil)).
+			toggle := button.ToggleButton(c, &visible, series.Label, button.Options{
+				Style: button.Style{
+					Variant:      button.Quiet,
+					Size:         button.Compact,
+					Disabled:     disabled,
+					ReduceMotion: reduceMotion,
+				},
+				Content: func() {
+					dot := ui.Box(c).Width(8).Height(8).Radius(theme.RadiusPill)
+					if visible {
+						dot.Background(color)
+					} else {
+						dot.Border(1.5, borderControl)
+					}
+					txt := ui.Text(c, series.Label).FontSize(captionSize).FontWeight(500).NoWrap()
+					if visible {
+						txt.TextColor(textPrimary)
+					} else {
+						txt.TextColor(textMuted).Strikethrough()
+					}
+				},
+			}).Tooltip(i18n.Text(c, "lineLegendHelp", nil)).
 				Padding(3, 8).
 				Radius(t.Radius.Control).
-				Gap(6).
-				AlignItems(ui.Center)
-			if !disabled {
-				toggle.Cursor(ui.CursorPointer)
-				if toggle.Pressed() {
-					toggle.Background(t.Action.GhostPressed)
-				} else if toggle.Hovered() || toggle.FocusVisible() {
-					toggle.Background(t.Action.GhostHover)
+				Gap(6)
+			if visible {
+				// Legend items rest quietly when visible; active state is shown by the swatch.
+				bg, edge := ui.Transparent, ui.Transparent
+				if !disabled && !toggle.IsDisabled() {
+					switch {
+					case toggle.Pressed():
+						bg = t.Action.GhostPressed
+						if t.Mode == theme.AppearanceBlack || t.HighContrast {
+							edge = t.Action.GhostBorderPressed
+						}
+					case toggle.Hovered():
+						bg = t.Action.GhostHover
+						if t.Mode == theme.AppearanceBlack || t.HighContrast {
+							edge = t.Action.GhostBorderHover
+						}
+					}
+					if t.Mode == theme.AppearanceBlack && (toggle.Hovered() || toggle.Pressed()) {
+						bg = t.Surface.Canvas
+					}
 				}
+				toggle.Background(bg).Border(theme.BorderWidthBase, edge)
 			}
 			if !disabled && !toggle.IsDisabled() {
 				if toggle.Hovered() && hoveredID == "" {
@@ -451,20 +487,6 @@ func chartLegendWithCallback(c *ui.Context, s *LineChartState, disabled bool, ta
 					focusedID = series.ID
 				}
 			}
-			toggle.Children(func() {
-				dot := ui.Box(c).Width(8).Height(8).Radius(theme.RadiusPill)
-				if visible {
-					dot.Background(color)
-				} else {
-					dot.Border(1.5, t.Border.Control)
-				}
-				txt := ui.Text(c, series.Label).FontSize(t.Typography.Caption).FontWeight(500).NoWrap()
-				if visible {
-					txt.TextColor(t.Text.Primary)
-				} else {
-					txt.TextColor(t.Text.Muted).Strikethrough()
-				}
-			})
 			seriesID := series.ID
 			toggle.OnClick(func() {
 				before := s.SeriesVisible(seriesID)

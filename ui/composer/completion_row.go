@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -128,7 +129,7 @@ type completionRows struct {
 func (rows *completionRows) render(c *ui.Context, index int) bool {
 	state, tok := rows.state, rows.tokens
 	m := &rows.session.matches[index]
-	isActive := index == state.activeIndex
+	isActive := index == state.comp.activeIndex
 	item := m.item
 	folder := isFolderMention(rows.session.trigger.Kind, item)
 	selectedVariant := m.variant(state)
@@ -146,10 +147,10 @@ func (rows *completionRows) render(c *ui.Context, index int) bool {
 	}
 
 	rowHovered := row.Hovered()
-	if rowHovered && m.rowKey != state.lastHoveredKey && !isActive {
-		state.activeIndex = index
-		state.activeItemKey = m.rowKey
-		state.activeRowManual = true
+	if rowHovered && m.rowKey != state.comp.lastHoveredKey && !isActive {
+		state.comp.activeIndex = index
+		state.comp.activeItemKey = m.rowKey
+		state.comp.activeRowManual = true
 		isActive = true
 	}
 
@@ -159,7 +160,7 @@ func (rows *completionRows) render(c *ui.Context, index int) bool {
 	} else {
 		tok.ApplyInteractiveIn(c, row, isActive, rowHovered, row.Pressed())
 	}
-	if isActive && state.scrollToActive {
+	if isActive && state.comp.scrollToActive {
 		row.ScrollIntoView()
 	}
 	row.Children(func() {
@@ -223,11 +224,11 @@ func (rows *completionRows) mainButton(c *ui.Context, m *completionMatch, isActi
 			if isActive {
 				argBg = tok.Surface.Base
 			}
-			ui.Row(c).MinWidth(0).Shrink(1).Padding(1, 5).Radius(tok.Radius.Small).Background(neutralFace(tok, argBg)).Border(1, tok.Border.Subtle).Children(func() {
-				ui.Text(c, item.ArgHint).
-					Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).
-					MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
-			})
+			tag.Tag(c, item.ArgHint, tag.Options{
+				Tone:      tag.TagNeutral,
+				Size:      tag.TagMicro,
+				Monospace: true,
+			}).Shrink(1).Background(neutralFace(tok, argBg)).Border(1, tok.Border.Subtle)
 		}
 
 		if item.Subtitle != "" {
@@ -243,9 +244,10 @@ func (rows *completionRows) mainButton(c *ui.Context, m *completionMatch, isActi
 			if isActive {
 				badgeBg = tok.Surface.Base
 			}
-			ui.Row(c).Shrink(0).Padding(1, 5).Radius(tok.Radius.Small).Background(neutralFace(tok, badgeBg)).Border(1, tok.Border.Subtle).Children(func() {
-				ui.Text(c, item.Badge).FontSize(tok.Typography.Micro).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
-			})
+			tag.Tag(c, item.Badge, tag.Options{
+				Tone: tag.TagNeutral,
+				Size: tag.TagMicro,
+			}).Background(neutralFace(tok, badgeBg)).Border(1, tok.Border.Subtle).FontFeatures("tnum")
 		}
 	})
 	mainBtn.OnClick(func() { rows.selectMatch(c, m, m.variant(rows.state)) })
@@ -312,7 +314,7 @@ func (rows *completionRows) variantCapsules(c *ui.Context, m *completionMatch, s
 func (rows *completionRows) selectMatch(c *ui.Context, m *completionMatch, variant string) {
 	if rows.session.popupAvailable() {
 		applyCompletionSelection(rows.state, rows.options, rows.session.trigger, *m, variant, rows.state.Text, nil)
-		rows.state.editorHandle.Focus(c)
+		rows.state.ed.editorHandle.Focus(c)
 	}
 }
 
@@ -345,9 +347,9 @@ func (rows *completionRows) folderButton(c *ui.Context, m *completionMatch, isAc
 		if session.popupAvailable() && state.Text == session.buildText {
 			applyFolderDrillDown(state, session.trigger, *m, state.Text, nil)
 			if session.trigger.Explicit {
-				state.chooserFilterInput.Focus(c)
+				state.comp.chooserFilterInput.Focus(c)
 			} else {
-				state.editorHandle.Focus(c)
+				state.ed.editorHandle.Focus(c)
 			}
 		}
 	})

@@ -8,7 +8,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/spinner"
+	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -53,6 +55,7 @@ type TextPanelOptions struct {
 // call state.ReplaceDraft(source.ID, next); asynchronous helpers should capture
 // state.DraftToken() before starting work and apply the result on the UI thread
 // (for example via Window.Update) with state.ReplaceDraftForToken(token, next).
+// Passing a nil state returns an empty element.
 func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) ui.Element {
 	if state == nil {
 		return ui.Element{}
@@ -101,40 +104,32 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 			ui.Box(c).FillWidth().MinWidth(0).Children(func() {
 				c.Key(actions.epoch)
 				if o.Multiline {
-					editor = ui.TextAreaBase(c, &state.draft).Lines(minLines, maxLines)
+					editor = textarea.TextArea(c, &state.draft, textarea.Options{
+						Label:       label,
+						Placeholder: o.Placeholder,
+						MinLines:    minLines,
+						MaxLines:    maxLines,
+						ReadOnly:    o.Busy,
+						Invalid:     state.errorText != "",
+					})
 				} else {
-					editor = ui.TextInputBase(c, &state.draft)
-				}
-				borderColor := tok.Border.Control
-				if state.errorText != "" {
-					borderColor = tok.Focus.InvalidRing
-				} else if focused {
-					borderColor = tok.Focus.Ring
+					editor = input.Input(c, &state.draft, input.Options{
+						Label:       label,
+						Placeholder: o.Placeholder,
+						ReadOnly:    o.Busy,
+						Invalid:     state.errorText != "",
+					})
 				}
 
-				editor.FillWidth().MinWidth(0).
-					FontSize(tok.Typography.Body).LineHeight(1.5).
-					Label(label).Placeholder(o.Placeholder).
-					ReadOnly(o.Busy).FocusRing(false).
-					Radius(tok.Radius.Control).
-					Background(tok.Surface.Inset).
-					Border(1, borderColor).
-					Invalid(state.errorText != "").
-					OnChange(func() {
-						if state.errorText != "" && actions.current() {
-							state.errorText = ""
-						}
-					})
+				editor.OnChange(func() {
+					if state.errorText != "" && actions.current() {
+						state.errorText = ""
+					}
+				})
 				actions.bindEditor(editor)
 
 				if state.open {
 					editor.Bind(&state.inputHandle)
-				}
-
-				if o.Multiline {
-					editor.Padding(9, 11)
-				} else {
-					editor.MinHeight(38).Padding(8, 11)
 				}
 
 				// Restore the native placeholder color on every build so blurring
@@ -144,12 +139,14 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 				showShiftedPlaceholder := o.Placeholder != "" && state.draft == "" && !editor.Composing() && focused && !o.Busy
 				if showShiftedPlaceholder {
 					editor.PlaceholderColor(ui.Transparent)
-					padV := float32(9)
+					var phBox ui.Element
 					if o.Multiline {
-						padV = 10
+						phBox = ui.Box(c).Absolute().Fill().ZIndex(2).PassThrough().IgnoreInput(true).AccessHidden(true).
+							Padding(9, 13, 9, 13).PaddingStart(18)
+					} else {
+						phBox = ui.Row(c).Absolute().Fill().ZIndex(2).PassThrough().IgnoreInput(true).AccessHidden(true).
+							AlignItems(ui.Center).Padding(0, 13, 0, 13).PaddingStart(18)
 					}
-					phBox := ui.Box(c).Absolute().Fill().PassThrough().IgnoreInput(true).AccessHidden(true).
-						Padding(padV, 12, padV, 12).PaddingStart(17)
 					phBox.Children(func() {
 						ph := ui.Text(c, o.Placeholder).FontSize(tok.Typography.Body).LineHeight(1.5).
 							TextColor(tok.Text.Muted).FillWidth().MinWidth(0)

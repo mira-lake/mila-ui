@@ -235,25 +235,16 @@ func renderSubmenuSearchBar(c *ui.Context, panel, anchor ui.Element, tok *theme.
 		Gap(4).AlignItems(ui.Center)
 	row.Children(func() {
 		c.Key("submenu-search-input")
-		searchEl = input.Input(c, &st.query, input.Options{
-			Label:       placeholder,
-			Placeholder: placeholder,
-			Icon:        icons.Search(),
-			Size:        buttonpkg.Small,
-		}).FillWidth()
-		if st.query != "" {
-			c.Key("submenu-search-clear")
-			buttonpkg.Button(c, i18n.Text(c, "menuClearSearch", nil), buttonpkg.Options{
-				Icon:  icons.X(),
-				Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, IconOnly: true, ReduceMotion: reduceMotion},
-			}).OnClick(func() {
-				st.query = ""
+		searchEl = input.SearchInput(c, &st.query, input.SearchOptions{
+			Label:        placeholder,
+			Placeholder:  placeholder,
+			ClearLabel:   i18n.Text(c, "menuClearSearch", nil),
+			Size:         buttonpkg.Small,
+			ReduceMotion: reduceMotion,
+			OnClear: func() {
 				st.releaseToPanel = false
-				if searchEl.Valid() {
-					searchEl.Focus()
-				}
-			})
-		}
+			},
+		}).FillWidth()
 	})
 	focusSearch := func() {
 		st.releaseToPanel = false
@@ -271,15 +262,13 @@ func renderSubmenuSearchBar(c *ui.Context, panel, anchor ui.Element, tok *theme.
 			}
 		}
 	})
-	if keys := overlay.TrackPreedit(searchEl); keys.Shortcut(searchEl, 0, ui.KeyEscape) {
-		searchEl.SetChanged().OnChange(func() {
-			if st.query != "" {
-				st.query = ""
-			} else {
+	if st.query == "" {
+		if keys := overlay.TrackPreedit(searchEl); keys.Shortcut(searchEl, 0, ui.KeyEscape) {
+			searchEl.SetChanged().OnChange(func() {
 				st.releaseToPanel = true
 				panel.Focus()
-			}
-		})
+			})
+		}
 	}
 	if searchEl.Valid() && searchEl.Pressed() {
 		st.releaseToPanel = false
@@ -420,16 +409,17 @@ func menuControlSubmenuWidth(c *ui.Context, groups []MenuGroup, prefixWidth floa
 		minW = 228
 	}
 	w := minW
+	tok := theme.TokensOf(c)
 	var catWidths map[string]float32
 	for _, g := range groups {
 		if g.Label != "" || g.ActionLabel != "" {
 			hw := float32(28)
 			if g.Label != "" {
-				lw, _ := c.MeasureText(0, ui.Span{Text: g.Label, Font: c.Theme().Font, Size: theme.TokensOf(c).Typography.Caption})
+				lw, _ := c.MeasureText(0, ui.Span{Text: g.Label, Font: tok.Typography.UIFont, Size: tok.Typography.Caption})
 				hw += lw
 			}
 			if g.ActionLabel != "" {
-				aw, _ := c.MeasureText(0, ui.Span{Text: g.ActionLabel, Font: c.Theme().Font, Size: theme.TokensOf(c).Typography.Caption, Weight: 500})
+				aw, _ := c.MeasureText(0, ui.Span{Text: g.ActionLabel, Font: tok.Typography.UIFont, Size: tok.Typography.Caption, Weight: 500})
 				hw += aw + 20
 			}
 			w = max(w, hw)

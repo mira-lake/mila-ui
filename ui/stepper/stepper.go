@@ -188,21 +188,23 @@ func stepHeader(c *ui.Context, item StepItem, title, stateName string, index int
 	tok := theme.TokensOf(c)
 	fontSize := tok.Typography.Body
 	fontWeight := stepTitleWeight(item.State)
-	var header ui.Element
 	if o.OnSelect == nil {
-		header = ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceControl).MinHeight(button.Medium.Height()).MinWidth(0)
-	} else {
-		header = button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}).BorderWidth(0).Padding(0, 4).Gap(theme.SpaceControl)
-		stepAction(c, header, item.ID, title, stateName, o)
+		ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceControl).MinHeight(button.Medium.Height()).MinWidth(0).MaxWidth(240).Children(func() {
+			stepMarker(c, item, index, o)
+			ui.Text(c, title).FontSize(fontSize).FontWeight(fontWeight).MaxWidth(150).MinWidth(0).TextColor(stepTextColor(c, item, o)).AccessHidden(true)
+		})
+		return
 	}
-	header.MaxWidth(240).Children(func() {
-		stepMarker(c, item, index, o)
-		text := ui.Text(c, title).FontSize(fontSize).FontWeight(fontWeight).MaxWidth(150).MinWidth(0).TextColor(stepTextColor(c, item, o)).AccessHidden(true)
-		if o.OnSelect != nil {
-			text.SingleLine().Ellipsis("…")
-			applyStepTitleTooltip(c, header, text, title, c.Theme().Font, fontSize, fontWeight)
-		}
-	})
+	var text ui.Element
+	header := button.Button(c, title, button.Options{
+		Style: button.Style{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion},
+		Content: func() {
+			stepMarker(c, item, index, o)
+			text = ui.Text(c, title).FontSize(fontSize).FontWeight(fontWeight).MaxWidth(150).MinWidth(0).TextColor(stepTextColor(c, item, o)).SingleLine().Ellipsis("…").AccessHidden(true)
+		},
+	}).BorderWidth(0).Padding(0, 4).Gap(theme.SpaceControl).MaxWidth(240)
+	stepAction(c, header, item.ID, title, stateName, o)
+	applyStepTitleTooltip(c, header, text, title, tok.Typography.UIFont, fontSize, fontWeight)
 }
 func stepMarker(c *ui.Context, item StepItem, index int, o Options) {
 	ui.Box(c).Size(stepperMarkerSize, stepperMarkerSize).Shrink(0).Center().AccessHidden(true).Children(func() {
@@ -299,8 +301,11 @@ func belowStep(c *ui.Context, item StepItem, title, stateName string, index int,
 		if o.OnSelect == nil {
 			stepMarker(c, item, index, o)
 		} else {
-			b := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}).Padding(4)
-			stepAction(c, b, item.ID, title, stateName, o).Children(func() { stepMarker(c, item, index, o) })
+			b := button.Button(c, title, button.Options{
+				Style:   button.Style{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion},
+				Content: func() { stepMarker(c, item, index, o) },
+			}).Padding(4)
+			stepAction(c, b, item.ID, title, stateName, o)
 		}
 		after := ui.Transparent
 		if index < len(items)-1 {

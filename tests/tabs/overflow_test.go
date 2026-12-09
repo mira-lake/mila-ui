@@ -2,11 +2,15 @@ package tabs_test
 
 import (
 	"fmt"
+	"math"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/tabs"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTabsOverflowPagingPreservesSelectionAndSettles(t *testing.T) {
@@ -230,5 +234,148 @@ func TestDeckTabsUpdateTooltipAfterLabelGrows(t *testing.T) {
 		if !tt.Focused(tc.label) || tooltip != tc.clipped {
 			t.Fatalf("label %q: focused=%t tooltip=%t, want tooltip=%t", tc.label, tt.Focused(tc.label), tooltip, tc.clipped)
 		}
+	}
+}
+
+func TestTabsExitTransitionAndRebuildNoPanic(t *testing.T) {
+	items := []tabs.Item{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+		{ID: "c", Label: "Gamma"},
+		{ID: "d", Label: "Delta"},
+	}
+	selected := "a"
+	mounted := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().Children(func() {
+			if mounted {
+				c.Key("tabs-host")
+				ui.Box(c).FillWidth().Transition(ui.ElementTransition{
+					ExitDuration: 120 * time.Millisecond,
+					Exit:         &ui.Motion{Opacity: 0},
+				}).Children(func() {
+					tabs.Tabs(c.Key("tabs"), &selected, items, tabs.Options{
+						Variant: tabs.Deck,
+						Search:  &tabs.TabSearchOptions{},
+						OnAdd:   func() {},
+						Trailing: func() {
+							ui.Text(c, "Right")
+						},
+					})
+				})
+			}
+		})
+	}, 260, 160)
+	tt.Frame()
+	mounted = false
+	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
+	tt.Advance(100 * time.Millisecond)
+	mounted = true
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("Alpha") || !tt.HasText("Right") {
+		t.Fatalf("remounted tabs missing expected labels: %v", tt.Texts())
+	}
+}
+
+func TestTabsTooltipUpdatesAcrossLocaleAndRuntimeFontRegistration(t *testing.T) {
+	fontBytes, err := os.ReadFile(filepath.Join("..", "..", "internal", "galleryfont", "assets", "geist.ttf"))
+	if err != nil {
+		t.Fatalf("read bundled font: %v", err)
+	}
+	const probeFamily = "TabsTooltipProbeGeist"
+	if err := ui.RegisterFont(fontBytes, probeFamily); err != nil {
+		t.Fatalf("register probe font: %v", err)
+	}
+
+	const liveFamily = "TabsTooltipLiveDynamicFont"
+	candidates := []string{
+		"WWWWWWWWWWWW",
+		"iiiiiiiiiiiiiiiiiiii",
+		"QuarterlyMetricsOverview",
+	}
+	var chosen string
+	var wBefore, wAfter float32
+	baseTheme := theme.Theme(false)
+	probeTT := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(baseTheme)
+		tok := theme.TokensOf(c)
+		size := tok.Typography.Caption
+		bestDelta := float32(-1)
+		for _, cand := range candidates {
+			wb, _ := c.MeasureText(0, ui.Span{Text: cand, Font: liveFamily, Size: size, Weight: 600})
+			wa, _ := c.MeasureText(0, ui.Span{Text: cand, Font: probeFamily, Size: size, Weight: 600})
+			if d := float32(math.Abs(float64(wa - wb))); d > bestDelta {
+				bestDelta = d
+				chosen, wBefore, wAfter = cand, wb, wa
+			}
+		}
+	}, 320, 120)
+	probeTT.Frame()
+	if math.Abs(float64(wAfter-wBefore)) < 1.5 {
+		t.Skipf("fallback and registered font widths too close for %q (before=%.2f after=%.2f)", chosen, wBefore, wAfter)
+	}
+
+	// Measure the exact horizontal padding chrome of a Deck tab around its label
+	// so MaxTabWidth sits strictly between wBefore and wAfter.
+	selected := "fixed-tab"
+	items := []tabs.Item{{ID: "fixed-tab", Label: chosen}}
+	customTheme := theme.Theme(false)
+	customTheme.Font = liveFamily
+	var maxTabW float32 = 400
+	var measuredLabelW float32
+	measureTT := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(customTheme)
+		tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: maxTabW, ReduceMotion: true})
+	}, 480, 160)
+	measureTT.Frame()
+	tabRect, ok := measureTT.AccessByRole(ui.RoleTab, chosen)
+	if !ok {
+		t.Fatal("missing probe tab")
+	}
+	chromeW := tabRect.Bounds.W - wBefore
+	midW := (wBefore + wAfter) / 2
+	maxTabW = float32(math.Round(float64(chromeW + midW)))
+	wantBefore := wBefore > midW
+	wantAfter := wAfter > midW
+	if wantBefore == wantAfter {
+		t.Fatalf("expected clipping state to flip across font registration: wBefore=%.2f wAfter=%.2f mid=%.2f", wBefore, wAfter, midW)
+	}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(customTheme)
+		tok := theme.TokensOf(c)
+		measuredLabelW, _ = c.MeasureText(0, ui.Span{Text: chosen, Font: tok.Typography.UIFont, Size: tok.Typography.Caption, Weight: 600})
+		tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: maxTabW, ReduceMotion: true})
+	}, 480, 160)
+	tt.SetLocale("ja")
+	tt.Key(0, ui.KeyTab)
+	tt.Advance(time.Second)
+
+	_, tipBefore := tt.AccessByRole(ui.RoleTooltip, chosen)
+	if tipBefore != wantBefore {
+		t.Fatalf("before RegisterFont (measured=%.2f maxTabW=%.2f): tooltip=%t, want %t", measuredLabelW, maxTabW, tipBefore, wantBefore)
+	}
+
+	// Switch locale on the same fixed tab ID and font family; measurement must remain live.
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Advance(time.Second)
+	_, tipLocale := tt.AccessByRole(ui.RoleTooltip, chosen)
+	if tipLocale != wantBefore {
+		t.Fatalf("after locale switch before RegisterFont: tooltip=%t, want %t", tipLocale, wantBefore)
+	}
+
+	// Register the real font under the exact same family name; tooltip state must flip.
+	if err := ui.RegisterFont(fontBytes, liveFamily); err != nil {
+		t.Fatalf("register live font: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	tt.Advance(time.Second)
+	_, tipAfter := tt.AccessByRole(ui.RoleTooltip, chosen)
+	if tipAfter != wantAfter {
+		t.Fatalf("after RegisterFont (measured=%.2f wBefore=%.2f wAfter=%.2f maxTabW=%.2f): tooltip=%t, want %t", measuredLabelW, wBefore, wAfter, maxTabW, tipAfter, wantAfter)
 	}
 }

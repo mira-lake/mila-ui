@@ -91,15 +91,17 @@ func (v *reelCard) presets(c *ui.Context, singleLine bool, tone theme.Tone, tok 
 			allowed := v.allowed(target)
 
 			active := sameWallMoment(s.draft, target)
-			chip := button.StyleButton(c, ui.ButtonBase(c), button.Style{
-				Variant:  button.Neutral,
-				Size:     button.Small,
-				Disabled: o.Disabled || o.ReadOnly || !allowed,
+			chip := button.Button(c, p.Label, button.Options{
+				Style: button.Style{
+					Variant:  button.Neutral,
+					Size:     button.Small,
+					Disabled: o.Disabled || o.ReadOnly || !allowed,
+				},
+				Content: func() {
+					ui.Text(c, p.Label).FontSize(styleTokens.Typography.Caption).FontWeight(500).SingleLine()
+				},
 			}).AccessSelected(active)
-			fg := tok.Text.Primary
-			if chip.IsDisabled() {
-				fg = tok.Disabled.Text
-			} else if active {
+			if !chip.IsDisabled() && active {
 				bg := tone.Surface
 				switch {
 				case chip.Pressed():
@@ -107,12 +109,8 @@ func (v *reelCard) presets(c *ui.Context, singleLine bool, tone theme.Tone, tok 
 				case chip.Hovered():
 					bg = tone.SurfaceHover
 				}
-				chip.Background(bg).Border(1, tone.Border)
-				fg = tone.Text
+				chip.Background(bg).TextColor(tone.Text).Border(1, tone.Border)
 			}
-			chip.Children(func() {
-				ui.Text(c, p.Label).FontSize(styleTokens.Typography.Caption).FontWeight(500).TextColor(fg).SingleLine()
-			})
 
 			chip.OnClick(func() {
 				if o.Disabled || o.ReadOnly || !allowed {

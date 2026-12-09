@@ -1,40 +1,22 @@
 package composer
 
 import (
-	"hash/fnv"
 	"strconv"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
 
 // Element keys stay short, printable strings so automation and diagnostics
 // never read pointer addresses or Go struct dumps. A key carries at most one
 // host-provided segment, always last, so fixed prefixes keep keys distinct.
 
-const maxKeyPart = 40
-
 // keyPart renders a host ID as the final key segment. Short printable IDs
 // without '~' or '|' pass through; anything else becomes '~' plus its byte length
 // and FNV-64a digest, which a passed-through ID can never spell.
 func keyPart(id string) string {
-	if len(id) <= maxKeyPart && utf8.ValidString(id) {
-		clean := true
-		for _, r := range id {
-			if r == '~' || r == '|' || !unicode.IsPrint(r) {
-				clean = false
-				break
-			}
-		}
-		if clean {
-			return id
-		}
-	}
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(id))
-	return "~" + strconv.Itoa(len(id)) + "-" + strconv.FormatUint(h.Sum64(), 36)
+	return keyutil.KeyPart(id)
 }
 
 // itemKey names one occurrence of a host catalog entry.
@@ -60,7 +42,7 @@ func ownerGeneration(host ui.Element, owner any) uint64 {
 
 // key names a composer control for the State mounted in this build.
 func (s *State) key(name string) string {
-	return "composer" + strconv.FormatUint(max(s.keyGen, 1), 10) + "-" + name
+	return "composer" + strconv.FormatUint(max(s.ed.keyGen, 1), 10) + "-" + name
 }
 
 // key names an execution control for the ExecutionState mounted in this build.

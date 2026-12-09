@@ -8,9 +8,11 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -231,24 +233,37 @@ func renderFleetHeader(c *ui.Context, tok theme.Tokens, title string, o Options,
 	})
 }
 
-func renderFleetHealthPill(c *ui.Context, tok theme.Tokens, summary Summary, dict rollupDict) {
-	tone := tok.Status.Success
+func renderFleetHealthPill(c *ui.Context, _ theme.Tokens, summary Summary, dict rollupDict) {
+	tagTone := tag.TagSuccess
+	var customColor ui.Color
 	text := i18n.Text(c, "machineViewAllHealthy", nil)
 	if summary.AffectedMachines > 0 {
 		worst := dict.lookup(summary.WorstStatus)
-		tone = status.ResolveBarTone(tok, worst.status)
 		text = i18n.Text(c, "machineViewHealthyRatio", map[string]any{
 			"healthy": summary.HealthyMachines,
 			"total":   summary.TotalMachines,
 		})
+		customColor = worst.status.Color
+		switch worst.status.Tone {
+		case status.BarToneDanger:
+			tagTone = tag.TagDanger
+		case status.BarToneWarning:
+			tagTone = tag.TagWarning
+		case status.BarToneInfo:
+			tagTone = tag.TagProcessing
+		case status.BarToneSuccess:
+			tagTone = tag.TagSuccess
+		default:
+			tagTone = tag.TagNeutral
+		}
 	}
-	pill := ui.Row(c).Shrink(0).MinHeight(theme.ControlHeightCompact).Padding(theme.SpaceMicro, theme.SpaceTight).
-		Gap(theme.SpaceInline).AlignItems(ui.Center).Radius(tok.Radius.Control).
-		Background(tone.Surface).Border(theme.BorderWidthBase, tone.Border).Role(ui.RoleStatus).Label(text)
-	pill.Children(func() {
-		ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(tone.Mark).Shrink(0).AccessHidden(true)
-		ui.Text(c, text).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").TextColor(tone.Text).NoWrap().AccessHidden(true)
-	})
+	tag.Tag(c, text, tag.Options{
+		Tone:  tagTone,
+		Color: customColor,
+		Size:  tag.TagMicro,
+		Pill:  true,
+		Dot:   true,
+	}).FontFeatures("tnum").Role(ui.RoleStatus).Label(text)
 }
 
 type serviceRowKey struct {
@@ -333,52 +348,49 @@ func renderMachineGroup(
 			if open {
 				disclosureLabel = i18n.Text(c, "machineViewCollapse", map[string]any{"name": m.Name})
 			}
-			trigger := ui.ButtonBase(c).Bind(local.triggerHandle).
-				Role(ui.RoleDisclosure).Expanded(open).Label(disclosureLabel).
+			trigger := button.Button(c, disclosureLabel, button.Options{
+				Style: button.Style{
+					Size:         button.Compact,
+					Variant:      button.Quiet,
+					Disabled:     disabled,
+					ReduceMotion: reduced,
+				},
+				Content: func() {
+					ui.Box(c).Size(8, 8).Radius(theme.RadiusPill).Background(healthTone.Mark).Shrink(0).AccessHidden(true)
+					ui.Text(c, m.Name).FontSize(tok.Typography.Body).FontWeight(600).TextColor(tok.Text.Primary).
+						SingleLine().Ellipsis("…").MinWidth(48).Shrink(1)
+					if m.Role != "" {
+						ui.Text(c, m.Role).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).
+							SingleLine().Ellipsis("…").MinWidth(0).Shrink(3).AccessHidden(true)
+					}
+					countText := i18n.Text(c, "machineViewNoServices", nil)
+					if len(m.Services) > 0 {
+						countText = i18n.Text(c, "machineViewServiceCount", map[string]any{"count": len(m.Services)})
+					}
+					ui.Row(c).Shrink(0).Gap(theme.SpaceHairline).AlignItems(ui.Center).AccessHidden(true).Children(func() {
+						ui.Text(c, countText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Tertiary).NoWrap()
+						ui.Icon(c, icons.ChevronRight()).Size(12, 12).Shrink(0).
+							TextColor(tok.Text.Tertiary).Rotate(90 * progress)
+					})
+					ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
+					renderMachineRightMeta(c, tok, m, healthTone, affected)
+				},
+			}).Bind(local.triggerHandle).
+				Role(ui.RoleDisclosure).Expanded(open).
 				FillWidth().MinWidth(0).MinHeight(theme.ControlHeightCompact).
 				Padding(theme.SpaceHairline, theme.SpaceMicro).Gap(theme.SpaceTight).
-				AlignItems(ui.Center).Radius(tok.Radius.Control).
-				Disabled(disabled).Cursor(ui.CursorPointer)
-			tok.ConfigureFocusRing(trigger, false)
+				Justify(ui.Start)
+			if !reduced {
+				trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: theme.DurationFast}})
+			} else {
+				trigger.Transition(ui.ElementTransition{Colors: true, Duration: -1})
+			}
 			trigger.OnClick(func() {
 				if disabled {
 					return
 				}
 				state.SetExpanded(id, !open)
 				c.Invalidate()
-			})
-			if !disabled && (trigger.Hovered() || trigger.Pressed()) {
-				if trigger.Pressed() {
-					trigger.Background(tok.Action.GhostPressed)
-				} else {
-					trigger.Background(tok.Action.GhostHover)
-				}
-			}
-			if !reduced {
-				trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: theme.DurationFast}})
-			} else {
-				trigger.Transition(ui.ElementTransition{Colors: true, Duration: -1})
-			}
-
-			trigger.Children(func() {
-				ui.Box(c).Size(8, 8).Radius(theme.RadiusPill).Background(healthTone.Mark).Shrink(0).AccessHidden(true)
-				ui.Text(c, m.Name).FontSize(tok.Typography.Body).FontWeight(600).TextColor(tok.Text.Primary).
-					SingleLine().Ellipsis("…").MinWidth(48).Shrink(1)
-				if m.Role != "" {
-					ui.Text(c, m.Role).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).
-						SingleLine().Ellipsis("…").MinWidth(0).Shrink(3).AccessHidden(true)
-				}
-				countText := i18n.Text(c, "machineViewNoServices", nil)
-				if len(m.Services) > 0 {
-					countText = i18n.Text(c, "machineViewServiceCount", map[string]any{"count": len(m.Services)})
-				}
-				ui.Row(c).Shrink(0).Gap(theme.SpaceHairline).AlignItems(ui.Center).AccessHidden(true).Children(func() {
-					ui.Text(c, countText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Tertiary).NoWrap()
-					ui.Icon(c, icons.ChevronRight()).Size(12, 12).Shrink(0).
-						TextColor(tok.Text.Tertiary).Rotate(90 * progress)
-				})
-				ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
-				renderMachineRightMeta(c, tok, m, healthTone, affected)
 			})
 
 			// When collapsed and services align (or SummarySegments was provided),

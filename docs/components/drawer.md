@@ -84,7 +84,8 @@ together. Reversing open during exit continues from the current position and
 velocity. The same native DialogBase remains present and modal until the exit
 reaches zero: it blocks backdrop click-through and keeps focus inside while the
 panel is still visible. Focus then returns to the opener. A backdrop press that
-initiates dismissal is consumed, including during exit. ReduceMotion makes
+initiates dismissal is consumed, including during exit. Instance-level
+`DrawerOptions.ReduceMotion` and the system reduced-motion preference make
 changes immediate. At rest no animation frames are requested. Resizing uses the
 current viewport and progress; removing the component immediately removes its
 presentation. To animate closing, retain the call until closed.

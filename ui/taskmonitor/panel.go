@@ -35,6 +35,7 @@ func resolveCompactMaxHeight(h float32) float32 {
 // leave Flat false for a framed surface card. A zero-value State starts expanded
 // in compact mode; call State.SetExpanded(false) beforehand to start collapsed
 // or State.SetFullHeight(true) to start expanded without the compact cap.
+// Passing a nil state returns an empty element.
 func Panel(c *ui.Context, state *State, opts Options) ui.Element {
 	if state == nil {
 		return ui.Element{}

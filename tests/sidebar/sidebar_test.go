@@ -2,12 +2,18 @@ package sidebar_test
 
 import (
 	"fmt"
+	"image/color"
+	"runtime"
+	"strings"
+	"testing"
+	"unsafe"
+	"weak"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	menuui "github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"testing"
 )
 
 func TestSidebarThreeLevelSectionsRetainSelectionAndIndependentDisclosure(t *testing.T) {
@@ -662,5 +668,162 @@ func BenchmarkSidebarTreeGuides(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		tt.Frame()
+	}
+}
+
+func TestSidebarTreeGuidesPruneReplacedSubtreesAndClearWhenDisabled(t *testing.T) {
+	makeSubtree := func(prefix string, childID string) []sidebar.SidebarNode {
+		return []sidebar.SidebarNode{
+			{
+				ID:       prefix + "-root",
+				Label:    "Group",
+				Expanded: true,
+				Children: []sidebar.SidebarNode{
+					{ID: childID, Label: "Selected Child"},
+					{ID: prefix + "-other", Label: "Sibling"},
+				},
+			},
+		}
+	}
+
+	childA := strings.Repeat("a", 4096)
+	weakA := weak.Make(unsafe.StringData(childA))
+	nodes := makeSubtree("g0", childA)
+	selected := childA
+	treeGuides := true
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		sidebar.Sidebar(c.Key("nav"), nodes, sidebar.Options{
+			SelectedID: selected,
+			TreeGuides: treeGuides,
+		}).Width(280).Height(320)
+	}, 360, 400)
+	tt.Frame()
+
+	// Replace with an entirely new selected subtree; old childID must be pruned and GC'd.
+	childA = ""
+	childB := strings.Repeat("b", 4096)
+	weakB := weak.Make(unsafe.StringData(childB))
+	nodes = makeSubtree("g1", childB)
+	selected = childB
+	tt.Frame()
+	tt.Frame()
+
+	for range 6 {
+		runtime.GC()
+		if weakA.Value() == nil {
+			break
+		}
+	}
+	if weakA.Value() != nil {
+		t.Fatal("replaced subtree childID remained retained by sidebar tree-guide animation state")
+	}
+
+	// Disabling TreeGuides on the same mounted Sidebar root must clear active guide maps too.
+	childB = ""
+	nodes = []sidebar.SidebarNode{{ID: "flat", Label: "Flat"}}
+	selected = "flat"
+	treeGuides = false
+	tt.Frame()
+	tt.Frame()
+
+	for range 6 {
+		runtime.GC()
+		if weakB.Value() == nil {
+			break
+		}
+	}
+	if weakB.Value() != nil {
+		t.Fatal("disabling TreeGuides failed to release retained tree-guide animation state")
+	}
+
+	// Repeatedly replacing selected subtrees on one Sidebar root must keep frame allocations bounded.
+	treeGuides = true
+	nodes = makeSubtree("s0", "s0-c")
+	selected = "s0-c"
+	tt.Frame()
+	tt.Frame()
+	baseAllocs := testing.AllocsPerRun(10, func() { tt.Frame() })
+
+	for i := 1; i <= 80; i++ {
+		prefix := fmt.Sprintf("sub-%d", i)
+		cid := fmt.Sprintf("sub-%d-leaf", i)
+		nodes = makeSubtree(prefix, cid)
+		selected = cid
+		tt.Frame()
+	}
+	tt.Frame()
+	afterAllocs := testing.AllocsPerRun(10, func() { tt.Frame() })
+	if afterAllocs > baseAllocs+20 {
+		t.Fatalf("warm-frame allocations grew with replaced subtree history: base=%.1f after=%.1f", baseAllocs, afterAllocs)
+	}
+}
+
+func TestSidebarTreeGuidesDrawMiddleElbowWhenLastChildPositionedAboveViewport(t *testing.T) {
+	children := make([]sidebar.SidebarNode, 12)
+	for i := range children {
+		children[i] = sidebar.SidebarNode{
+			ID:    fmt.Sprintf("c%d", i),
+			Label: fmt.Sprintf("Child %d", i),
+		}
+	}
+	nodes := []sidebar.SidebarNode{{
+		ID:       "branch",
+		Label:    "Branch",
+		Expanded: true,
+		Children: children,
+	}}
+	var scroll ui.ScrollState
+	var canvasBg ui.Color
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		canvasBg = theme.TokensOf(c).Surface.Canvas
+		ui.Box(c).Fill().Background(canvasBg).Children(func() {
+			sidebar.Sidebar(c, nodes, sidebar.Options{
+				SelectedID:   "c6",
+				TreeGuides:   true,
+				Scroll:       &scroll,
+				ReduceMotion: true,
+				Trailing: func(id string, row ui.Element) {
+					if id == "c11" {
+						// Position the last direct child above the normal stack so its center
+						// falls above the scrolled viewport while middle children stay visible.
+						row.Absolute().Top(0)
+					}
+				},
+			}).Width(260).Height(160)
+		})
+	}, 300, 200)
+	tt.Frame()
+
+	// Scroll down so the branch header and top-pinned c11 are above the viewport, while c6 is visible.
+	scroll.Y = 180
+	tt.Frame()
+	tt.Frame()
+
+	c6, ok := tt.AccessByRole(ui.RoleTreeItem, "Child 6")
+	if !ok || c6.Bounds.H <= 0 {
+		t.Fatalf("missing visible middle child c6: %+v ok=%v", c6, ok)
+	}
+
+	img := tt.Image()
+	bg := color.NRGBAModel.Convert(color.RGBA{R: canvasBg.R, G: canvasBg.G, B: canvasBg.B, A: canvasBg.A}).(color.NRGBA)
+	cy := int(c6.Bounds.Y + c6.Bounds.H/2)
+	// Elbow runs horizontally from trunk (x ~ 14) to child marker inset (x ~ 32) at cy.
+	foundElbow := false
+	for x := int(c6.Bounds.X) + 16; x <= int(c6.Bounds.X)+30; x++ {
+		for y := cy - 1; y <= cy+1; y++ {
+			px := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+			if px.R != bg.R || px.G != bg.G || px.B != bg.B {
+				foundElbow = true
+				break
+			}
+		}
+		if foundElbow {
+			break
+		}
+	}
+	if !foundElbow {
+		t.Fatalf("expected middle child c6 elbow to paint when last child is above viewport (c6=%+v)", c6.Bounds)
 	}
 }

@@ -51,7 +51,7 @@ func renderAnimatedSelectedPill(
 	trans ui.ElementTransition,
 	handle *ui.Handle,
 ) ui.Element {
-	colors := resolveSelectedPillColors(tok, c.Theme().Accent, item, o)
+	colors := resolveSelectedPillColors(tok, tok.AccentSeed(), item, o)
 	actionLabel := i18n.Text(c, "animatedTagRemove", map[string]any{"label": item.Label})
 	padStart := animatedTagPadX
 	if item.Icon != nil {

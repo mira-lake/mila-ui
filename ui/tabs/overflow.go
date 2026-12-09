@@ -190,6 +190,9 @@ func drawTabOverflow(viewport, list ui.Element, fill ui.Color, deck bool, leftRa
 			}
 			cap, tolerance, inset = 18, 1, 1
 		}
+		if !list.Valid() {
+			return
+		}
 		bounds := list.LayoutBounds()
 		if r.W <= 0 || bounds.W <= r.W+tolerance {
 			return
@@ -218,6 +221,9 @@ func drawTabOverflow(viewport, list ui.Element, fill ui.Color, deck bool, leftRa
 func drawTabOverflowSeam(viewport, list ui.Element, seam ui.Color) {
 	viewport.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		const tolerance = float32(0.5)
+		if !list.Valid() {
+			return
+		}
 		bounds := list.LayoutBounds()
 		if r.W <= 0 || r.H <= 8 || bounds.W <= r.W+tolerance {
 			return

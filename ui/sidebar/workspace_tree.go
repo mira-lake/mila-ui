@@ -517,7 +517,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 
 			dragEnabled := !treeDisabled && !o.DisableReorder && !c.WindowHidden() && root.InView() &&
 				(o.OnReorderProject != nil || o.OnReorderWorktree != nil || o.OnReorderSession != nil)
-			reconcileWorkspaceDragCommit(c, drag, projects, treeDisabled, o, dragEnabled, reduced)
+			reconcileWorkspaceDragCommit(c, root, drag, projects, treeDisabled, o, dragEnabled, reduced)
 
 			animate := o.AnimateChanges && !reduced && !modeSwitched && !useVirtual && !drag.hasMotion()
 			spotlightUnavailable := treeDisabled || !root.InView()

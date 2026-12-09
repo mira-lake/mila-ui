@@ -766,3 +766,109 @@ func TestDiffViewerWrappedGutterAnnotationReuseAndOwnerSwap(t *testing.T) {
 	wantSecond, oldPane, newPane := renderFresh(secondOld, secondNew, nil)
 	assertGuttersMatch("after-owner-swap", tt.Image(), wantSecond, oldPane, newPane)
 }
+
+func TestDiffViewerRestoresInjectedRenderCallbacks(t *testing.T) {
+	d := editor.DiffState{
+		Old: editor.NewBuffer("alpha\nbeta\n"),
+		New: editor.NewBuffer("alpha\ngamma\n"),
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 180})
+	}, 520, 320)
+	tt.Frame()
+	if d.RenderFindBar != nil || d.RenderGoToLine != nil || d.RenderHunkActions != nil {
+		t.Fatalf("normal return leaked injected callbacks: find=%v goto=%v hunk=%v",
+			d.RenderFindBar != nil, d.RenderGoToLine != nil, d.RenderHunkActions != nil)
+	}
+	if d.Theme == nil {
+		t.Fatal("DiffViewer must retain resolved s.Theme after build")
+	}
+
+	// Early return via panic inside caller Actions slot must also restore callbacks.
+	d2 := editor.DiffState{
+		Old: editor.NewBuffer("one\n"),
+		New: editor.NewBuffer("two\n"),
+	}
+	recovered := false
+	func() {
+		defer func() {
+			if recover() != nil {
+				recovered = true
+			}
+		}()
+		ui.NewTester(func(c *ui.Context) {
+			diffviewer.DiffViewer(c, &d2, diffviewer.Options{
+				Height: 180,
+				Actions: func() {
+					panic("abort build")
+				},
+			})
+		}, 520, 320)
+	}()
+	if !recovered {
+		t.Fatal("expected panic from Actions slot")
+	}
+	if d2.RenderFindBar != nil || d2.RenderGoToLine != nil || d2.RenderHunkActions != nil {
+		t.Fatalf("early return leaked injected callbacks: find=%v goto=%v hunk=%v",
+			d2.RenderFindBar != nil, d2.RenderGoToLine != nil, d2.RenderHunkActions != nil)
+	}
+
+	// Host callback dynamically installed inside Options.Actions must persist across frames.
+	d3 := editor.DiffState{
+		Old: editor.NewBuffer("alpha\n"),
+		New: editor.NewBuffer("beta\n"),
+	}
+	installed := false
+	customFindCalled := false
+	customFind := func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+		customFindCalled = true
+		bar.Children(func() { ui.Text(c, "host-dynamic-find") })
+	}
+	tt3 := ui.NewTester(func(c *ui.Context) {
+		diffviewer.DiffViewer(c, &d3, diffviewer.Options{
+			Height: 180,
+			Actions: func() {
+				if !installed {
+					installed = true
+					d3.RenderFindBar = customFind
+				}
+			},
+		})
+	}, 520, 320)
+	tt3.Frame()
+	if d3.RenderFindBar == nil {
+		t.Fatal("DiffViewer cleared RenderFindBar dynamically installed in Actions")
+	}
+	d3.Run(editor.Find)
+	tt3.Frame()
+	if !customFindCalled || !tt3.HasText("host-dynamic-find") {
+		t.Fatalf("dynamically installed RenderFindBar did not persist across frames: called=%v", customFindCalled)
+	}
+}
+
+func TestExpandUnchangedIdleZeroFrames(t *testing.T) {
+	var oldLines, newLines strings.Builder
+	for i := range 60 {
+		line := fmt.Sprintf("line %02d unchanged content\n", i)
+		oldLines.WriteString(line)
+		if i == 30 {
+			newLines.WriteString("line 30 modified content\n")
+		} else {
+			newLines.WriteString(line)
+		}
+	}
+	d := editor.DiffState{
+		Old:             editor.NewBuffer(oldLines.String()),
+		New:             editor.NewBuffer(newLines.String()),
+		ExpandUnchanged: true,
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 240})
+	}, 640, 360)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("ExpandUnchanged diff viewer kept scheduling layout frames while idle")
+	}
+}

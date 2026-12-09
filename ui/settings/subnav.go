@@ -1,11 +1,13 @@
 package settings
 
 import (
+	"math"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -152,7 +154,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	if bounded || o.Orientation != SubNavHorizontal {
 		services := c.Services()
 		root.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-			if r.W != width || (bounded && r.H != bounds.H) {
+			if math.Abs(float64(r.W-width)) > 0.5 || (bounded && math.Abs(float64(r.H-bounds.H)) > 0.5) {
 				services.Invalidate()
 			}
 		})
@@ -492,24 +494,28 @@ func renderSubNavTabContent(c *ui.Context, tok *theme.Tokens, item SubNavItem, a
 			Background(dotInk).AccessHidden(true)
 	}
 	if item.Badge != "" {
-		badge := ui.Row(c.Key("badge")).Shrink(0).AlignItems(ui.Center)
-		badgeBg, badgeInk := tok.Surface.Inset, tok.Text.Tertiary
-		if active {
-			badgeBg, badgeInk = tok.Surface.Base, tok.Text.Secondary
-		}
-		if item.Disabled {
-			badgeBg, badgeInk = tok.Disabled.Surface, tok.Disabled.Text
-		}
 		if black {
 			// Keep OLED tab counts as unboxed tabular numerals.
-			badge.Padding(0, 2)
+			badgeInk := tok.Text.Tertiary
+			if active {
+				badgeInk = tok.Text.Secondary
+			}
+			if item.Disabled {
+				badgeInk = tok.Disabled.Text
+			}
+			ui.Row(c.Key("badge")).Shrink(0).AlignItems(ui.Center).Padding(0, 2).Children(func() {
+				ui.Text(c, item.Badge).FontSize(max(float32(10), tok.Typography.Micro-0.5)).FontWeight(500).FontFeatures("tnum").
+					TextColor(badgeInk).SingleLine()
+			})
 		} else {
-			badge.Padding(1, 5.5).Radius(theme.RadiusPill).Background(badgeBg)
+			badge.Badge(c.Key("badge"), badge.Options{
+				Text:     item.Badge,
+				Subtle:   true,
+				Tone:     badge.BadgeNeutral,
+				Size:     badge.BadgeSmall,
+				Disabled: item.Disabled,
+			})
 		}
-		badge.Children(func() {
-			ui.Text(c, item.Badge).FontSize(max(float32(10), tok.Typography.Micro-0.5)).FontWeight(500).FontFeatures("tnum").
-				TextColor(badgeInk).SingleLine()
-		})
 	}
 }
 

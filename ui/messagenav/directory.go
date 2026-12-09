@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -39,6 +40,7 @@ type DirectoryOptions struct {
 // Directory renders a virtual, bounded turn/chapter index with optional local
 // search. Typing never navigates. Click or native arrows navigate; Enter repeats
 // the inspected anchor. Escape returns focus from results to the query editor.
+// Passing a nil state returns an empty element.
 func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.Element {
 	if s == nil {
 		return ui.Element{}
@@ -88,9 +90,10 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			ui.Row(c).FillWidth().Height(28).Shrink(0).Padding(6, 2, 4, 2).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, o.Summary).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Role(ui.RoleStatus)
 				if query != "" {
-					ui.Box(c).Padding(1, 6).Radius(tok.Radius.Control).Background(tok.Surface.Subtle).Shrink(0).Children(func() {
-						ui.Text(c, i18n.Text(c, "messageNavMatches", map[string]any{"count": len(visible)})).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Secondary).SingleLine().Role(ui.RoleStatus)
-					})
+					tag.Tag(c, i18n.Text(c, "messageNavMatches", map[string]any{"count": len(visible)}), tag.Options{
+						Size:       tag.TagMicro,
+						Borderless: true,
+					}).FontFeatures("tnum").Role(ui.RoleStatus)
 				}
 			})
 		} else if o.Search || o.Incomplete {
@@ -171,24 +174,17 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 					}
 				})
 			}
-			selection, radius, typography, text := tok.Selection, tok.Radius, tok.Typography, tok.Text
-			mode, base, subtle := tok.Mode, tok.Surface.Base, tok.Surface.Subtle
-			ghostHover, ghostPress := tok.Action.GhostHover, tok.Action.GhostPressed
-			ghostHoverEdge, ghostPressEdge := tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
 			list.Rows(func(row ui.ListRow) {
 				c := row.Context
 				ui.Themed(c, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
-					tok := theme.Tokens{
-						Selection: selection, Radius: radius, Typography: typography, Text: text, Mode: mode,
-						Surface: theme.SurfaceTokens{Base: base, Subtle: subtle},
-					}
+					rowTok := tok
 					e := visible[row.Index]
 					current := e.ID == o.ActiveID
 					description := e.Meta + " · " + e.Detail
 					if e.Reverted {
 						description += " · " + i18n.Text(c, "messageNavReverted", nil)
 					}
-					b := ui.ButtonBase(row.Context.Key(e.ID)).FillWidth().MinWidth(0).Radius(tok.Radius.Control).TabStop(false).KeepFocus().Label(e.Label).Description(description)
+					b := ui.ButtonBase(row.Context.Key(e.ID)).FillWidth().MinWidth(0).Radius(rowTok.Radius.Control).TabStop(false).KeepFocus().Label(e.Label).Description(description)
 					if o.Numbered {
 						minHeight := float32(38)
 						if c.Preferences().Pointer == ui.PointerCoarse {
@@ -209,24 +205,24 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 					rowBg, rowBorder := ui.Transparent, ui.Transparent
 					switch {
 					case current || selected:
-						rowBg, rowBorder = tok.Selection.Surface, tok.Selection.Border
+						rowBg, rowBorder = rowTok.Selection.Surface, rowTok.Selection.Border
 						if pressed {
-							rowBg = tok.Selection.SurfacePressed
+							rowBg = rowTok.Selection.SurfacePressed
 						} else if hovered {
-							rowBg = tok.Selection.SurfaceHover
+							rowBg = rowTok.Selection.SurfaceHover
 						}
 					case pressed:
-						rowBg = ghostPress
+						rowBg = rowTok.Action.GhostPressed
 					case hovered:
-						rowBg = ghostHover
+						rowBg = rowTok.Action.GhostHover
 					}
-					if tok.Mode == theme.AppearanceBlack && !(current || selected) {
-						rowBg = tok.Surface.Base
+					if rowTok.Mode == theme.AppearanceBlack && !(current || selected) {
+						rowBg = rowTok.Surface.Base
 						switch {
 						case pressed:
-							rowBorder = ghostPressEdge
+							rowBorder = rowTok.Action.GhostBorderPressed
 						case hovered:
-							rowBorder = ghostHoverEdge
+							rowBorder = rowTok.Action.GhostBorderHover
 						}
 					}
 					if !reduced {
@@ -238,7 +234,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 					}
 					if current {
 						b.Current(ui.CurrentLocation)
-						marker := tok.Selection.Mark
+						marker := rowTok.Selection.Mark
 						rtl := c.Direction() == ui.RightToLeft
 						b.DrawOver(func(p *ui.Painter, r ui.Rect) {
 							h := min(float32(16), max(float32(12), r.H-20))
@@ -256,18 +252,18 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 					})
 					b.Children(func() {
 						if o.Numbered {
-							sourceRow(row.Context, e, query, current, numberWidth, chapterInk, &tok)
+							sourceRow(row.Context, e, query, current, numberWidth, chapterInk, &rowTok)
 							return
 						}
 						ui.Column(row.Context).FillWidth().MinWidth(0).Gap(4).Children(func() {
 							ui.Row(row.Context).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 								if e.Kind == Chapter {
-									ui.Box(row.Context).Size(5, 5).Radius(tok.Radius.Micro).Background(chapterInk).Shrink(0)
+									ui.Box(row.Context).Size(5, 5).Radius(rowTok.Radius.Micro).Background(chapterInk).Shrink(0)
 								}
-								highlight(row.Context, e.Meta, query, &tok).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+								highlight(row.Context, e.Meta, query, &rowTok).FontSize(rowTok.Typography.Micro).TextColor(rowTok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 							})
-							highlight(row.Context, excerpt(e.Label, query), query, &tok).FontSize(tok.Typography.Label).FontWeight(500).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
-							highlight(row.Context, excerpt(e.Detail, query), query, &tok).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+							highlight(row.Context, excerpt(e.Label, query), query, &rowTok).FontSize(rowTok.Typography.Label).FontWeight(500).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+							highlight(row.Context, excerpt(e.Detail, query), query, &rowTok).FontSize(rowTok.Typography.Caption).TextColor(rowTok.Text.Muted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
 						})
 					})
 				})

@@ -2,6 +2,7 @@ package composer
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -62,8 +63,8 @@ func actionIsActive(state *State, a ToolbarAction) bool {
 func invokeToolbarAction(c *ui.Context, state *State, o Options, a ToolbarAction) {
 	if a.Completion != "" {
 		state.resetCompletionPopup()
-		state.chooserKind, state.chooserDraft = a.Completion, state.Text
-		state.activeCategory = a.CompletionCategory
+		state.comp.chooserKind, state.comp.chooserDraft = a.Completion, state.Text
+		state.comp.activeCategory = a.CompletionCategory
 		return
 	}
 	if a.IsPlanMode {
@@ -79,12 +80,12 @@ func invokeToolbarAction(c *ui.Context, state *State, o Options, a ToolbarAction
 
 func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, reduced bool) {
 	if len(o.Toolbar.Actions) == 0 {
-		state.plusMenuOpen = false
+		state.tray.plusMenuOpen = false
 		return
 	}
 	disabled := o.Disabled || o.ReadOnly
 	if disabled {
-		state.plusMenuOpen = false
+		state.tray.plusMenuOpen = false
 	}
 	label := i18n.Text(c, "composerPlusMenuLabel", nil)
 	c.Key(state.key("plus-menu"))
@@ -94,21 +95,21 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 		IconOnly:     true,
 		Disabled:     disabled,
 		ReduceMotion: reduced,
-	}).HasPopup(ui.PopupMenu).Expanded(state.plusMenuOpen)
-	if !state.plusMenuOpen {
+	}).HasPopup(ui.PopupMenu).Expanded(state.tray.plusMenuOpen)
+	if !state.tray.plusMenuOpen {
 		plusBtn.Tooltip(label)
 	}
-	if state.plusMenuOpen && !plusBtn.IsDisabled() {
+	if state.tray.plusMenuOpen && !plusBtn.IsDisabled() {
 		plusBtn.Background(tok.Surface.Pressed)
 	}
-	oledControl(tok, plusBtn, false, state.plusMenuOpen)
+	oledControl(tok, plusBtn, false, state.tray.plusMenuOpen)
 	if !disabled {
 		plusBtn.OnClick(func() {
-			state.plusMenuOpen = !state.plusMenuOpen
+			state.tray.plusMenuOpen = !state.tray.plusMenuOpen
 		})
 	}
 
-	available := overlay.WatchAnchor(c, plusBtn, &state.plusMenuOpen, nil)
+	available := overlay.WatchAnchor(c, plusBtn, &state.tray.plusMenuOpen, nil)
 	if available == nil {
 		plusBtn.Expanded(false)
 		return
@@ -119,7 +120,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 	if winW > 0 {
 		panelW = min(panelW, max(float32(180), winW-24))
 	}
-	surface.PopoverWith(c.Key(state.key("plus-popover")), plusBtn, &state.plusMenuOpen, surface.PopoverOptions{
+	surface.PopoverWith(c.Key(state.key("plus-popover")), plusBtn, &state.tray.plusMenuOpen, surface.PopoverOptions{
 		Placement: surface.PlacementAboveStart,
 		Width:     panelW,
 		MaxHeight: 380,
@@ -240,7 +241,7 @@ func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, 
 					return
 				}
 				invokeToolbarAction(c, state, o, a)
-				state.plusMenuOpen = false
+				state.tray.plusMenuOpen = false
 			})
 		}
 
@@ -445,4 +446,124 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 			invokeToolbarAction(c, state, o, a)
 		})
 	}
+}
+
+// EscapeStopMode controls whether pressing Escape inside an empty editor while
+// StatusStreaming is active invokes Options.OnStop.
+type EscapeStopMode uint8
+
+const (
+	// EscapeStopOff leaves Escape unbound from stopping active generation.
+	EscapeStopOff EscapeStopMode = iota
+	// EscapeStopDouble requires pressing Escape twice within 700 ms inside an
+	// empty editor while StatusStreaming is active, protecting long turns from
+	// accidental single-press cancellation.
+	EscapeStopDouble
+	// EscapeStopSingle stops active generation on a single Escape press inside
+	// an empty editor while StatusStreaming is active.
+	EscapeStopSingle
+)
+
+// ShortcutRow describes one resolved keyboard binding for host settings UIs,
+// tooltips, or shortcut-guide popovers.
+type ShortcutRow struct {
+	Keys   string
+	Action string
+}
+
+// ShortcutGuide returns the active localized keyboard bindings for the given
+// SubmitShortcut, default SendMode, orchestration flag, and EscapeStopMode.
+// Hosts can render these rows directly inside a "Keyboard shortcuts" info
+// popover so the displayed keys always stay in sync with Composer's live
+// behavior.
+func ShortcutGuide(
+	c *ui.Context,
+	shortcut SubmitShortcut,
+	defaultMode SendMode,
+	orchestration bool,
+	escapeStop EscapeStopMode,
+) []ShortcutRow {
+	modKey := "Ctrl"
+	if runtime.GOOS == "darwin" {
+		modKey = "⌘"
+	}
+	mode := normalizeSendMode(defaultMode)
+	rows := make([]ShortcutRow, 0, 6)
+
+	sendAction := i18n.Text(c, "composerShortcutSend", nil)
+	if orchestration {
+		if mode == SendModeSteer || mode == SendModeInterrupt {
+			sendAction = i18n.Text(c, "composerShortcutSendOrSteer", nil)
+		} else {
+			sendAction = i18n.Text(c, "composerShortcutSendOrQueue", nil)
+		}
+	}
+
+	if shortcut == SubmitEnter {
+		rows = append(rows,
+			ShortcutRow{Keys: "Enter", Action: sendAction},
+			ShortcutRow{Keys: "Shift+Enter", Action: i18n.Text(c, "composerShortcutNewline", nil)},
+		)
+		if orchestration {
+			overrideAction := i18n.Text(c, "composerShortcutOverrideSteer", nil)
+			if mode == SendModeSteer || mode == SendModeInterrupt {
+				overrideAction = i18n.Text(c, "composerShortcutOverrideQueue", nil)
+			}
+			rows = append(rows, ShortcutRow{Keys: modKey + "+Enter", Action: overrideAction})
+		}
+	} else {
+		rows = append(rows,
+			ShortcutRow{Keys: modKey + "+Enter", Action: sendAction},
+			ShortcutRow{Keys: "Enter", Action: i18n.Text(c, "composerShortcutNewline", nil)},
+		)
+		if orchestration {
+			overrideAction := i18n.Text(c, "composerShortcutOverrideSteer", nil)
+			if mode == SendModeSteer || mode == SendModeInterrupt {
+				overrideAction = i18n.Text(c, "composerShortcutOverrideQueue", nil)
+			}
+			rows = append(rows, ShortcutRow{Keys: "Alt+Enter", Action: overrideAction})
+		}
+	}
+
+	rows = append(rows,
+		ShortcutRow{Keys: "Shift+Tab", Action: i18n.Text(c, "composerShortcutPlanMode", nil)},
+		ShortcutRow{Keys: "Esc", Action: i18n.Text(c, "composerShortcutCollapse", nil)},
+	)
+	switch escapeStop {
+	case EscapeStopDouble:
+		rows = append(rows, ShortcutRow{Keys: "Esc × 2", Action: i18n.Text(c, "composerShortcutStopDouble", nil)})
+	case EscapeStopSingle:
+		rows = append(rows, ShortcutRow{Keys: "Esc", Action: i18n.Text(c, "composerShortcutStopSingle", nil)})
+	}
+	return rows
+}
+
+func oppositeSendMode(current SendMode) SendMode {
+	switch normalizeSendMode(current) {
+	case SendModeSteer, SendModeInterrupt:
+		return SendModeQueue
+	default:
+		return SendModeSteer
+	}
+}
+
+func oppositeSendModeShortcut(k ui.TextKey, state *State, o Options) (SendMode, bool) {
+	if !o.Orchestration.Enabled || k.Key != ui.KeyEnter {
+		return SendModeQueue, false
+	}
+	switch o.SubmitShortcut {
+	case SubmitEnter:
+		hasMod := k.Mods&(ui.Ctrl|ui.Super) != 0
+		noOther := k.Mods&(ui.Shift|ui.Alt) == 0
+		if hasMod && noOther {
+			return oppositeSendMode(state.SendMode), true
+		}
+	default:
+		// In SubmitModEnter mode, Ctrl/Cmd+Enter is the primary submit key and
+		// Alt+Enter symmetrically toggles between Queue and Steer follow-ups.
+		if k.Mods == ui.Alt {
+			return oppositeSendMode(state.SendMode), true
+		}
+	}
+	return SendModeQueue, false
 }

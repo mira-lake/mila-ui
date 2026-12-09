@@ -15,7 +15,7 @@ Multiline plain-text editor (`textarea.TextArea`) backed by native MyGo multilin
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/textarea`.
-- Primary call & config: `textarea.TextArea(c, value, o)` with `*string` and `textarea.Options` (`Label`, `Placeholder`, `MinLines`, `MaxLines`, `Disabled`, `ReadOnly`, `Invalid`, `Borderless`, `FillHeight`).
+- Primary call & config: `textarea.TextArea(c, value, o)` with `*string` and `textarea.Options` (`Label`, `Placeholder`, `Size`, `MinLines`, `MaxLines`, `Disabled`, `ReadOnly`, `Invalid`, `Borderless`, `FillHeight`).
 - Forms: `TextArea-01..02` (fixed-height `MinLines == MaxLines` multiline field; auto-growing `MinLines < MaxLines` multiline field bounded by wrapped visual lines).
 
 ## State, Identity & Host Ownership
@@ -29,7 +29,7 @@ Multiline plain-text editor (`textarea.TextArea`) backed by native MyGo multilin
 
 - `MinLines` and `MaxLines` measure **wrapped visual lines** (not `\n` counts); nonpositive bounds default to `3` and `8`, and `MaxLines < MinLines` clamps upward to `MinLines`. Equal bounds fix height and scroll longer text internally without truncating `*value`.
 - Set `Options.Borderless: true` for composite frames (like composers) to remove built-in borders, padding, focus ring, and scroll spill masks while keeping `OnChange`, `OnTextKey`, `OnPaste`, and `Composing()`.
-- Set `Options.FillHeight: true` inside a height-bounded parent so the editor fills available space and scrolls internally (falling back to `MinLines`/`MaxLines` if the parent height is unbounded).
+- Set `Options.FillHeight: true` inside a height-bounded parent so the editor fills available space and scrolls internally (falling back to `MinLines`/`MaxLines` if the parent height is unbounded); set `Options.Size: theme.ControlSmall` on bordered editors for tighter padding, `1.4` line height, and a `28`-DIP minimum height when `FillHeight` is false.
 - `Options.Invalid` colors the border with danger ink on enabled standalone editors (`Disabled` takes precedence); `Options.ReadOnly` still allows text selection and copying.
 
 ## Related & Next Hop

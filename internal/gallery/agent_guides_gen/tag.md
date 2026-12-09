@@ -18,7 +18,7 @@ Compact categorization, semantic status, link, checkable filter, and dual-zone t
 - Import `github.com/mira-lake/mila-ui/ui/tag`.
 - Primary calls: `tag.Tag(c, label, o)`, `tag.LinkTag(c, label, url, o)`, `tag.CheckableTag(c, checked, label, o)`, `tag.AnimatedTags(c, selected, items, o)`.
 - Config & data: `tag.Options`, `tag.LinkTagOptions`, `tag.AnimatedTagsOptions`, `tag.AnimatedItem`.
-- Tones, variants & density: `tag.Tone` (`tag.TagNeutral`, `tag.TagBrand`, `tag.TagProcessing`, `tag.TagSuccess`, `tag.TagWarning`, `tag.TagDanger`), `tag.Variant` (`tag.Subtle`, `tag.Solid`, `tag.Outline`), `tag.Size` (`tag.TagMedium`, `tag.TagMicro`), and `Options.Monospace`.
+- Tones, variants & density: `tag.Tone` (`tag.TagNeutral`, `tag.TagBrand`, `tag.TagProcessing`, `tag.TagSuccess`, `tag.TagWarning`, `tag.TagDanger`), `tag.Variant` (`tag.Subtle`, `tag.Solid`, `tag.Outline`), `tag.Size` (`tag.TagMedium`, `tag.TagMicro`), `Options.Pill` (full capsule `theme.RadiusPill`), `Options.Dot` (6×6 leading status dot; precedence `Spin` > `Icon` > `Dot`), and `Options.Monospace`.
 - Forms: `Tag-01..07` (basic and `LinkTag`, closable tags with prevent-default `OnClose`, status pills with `Spin`, custom `Color` and icons, `CheckableTag` filters, dynamic keyed tags with inline add, dual-zone `AnimatedTags`).
 
 ## State, Identity & Host Ownership

@@ -257,3 +257,149 @@ func TestHeldSaveAcrossBusy(t *testing.T) {
 		t.Fatalf("fresh Save: open=%v closes=%d changes=%+v", p.state.IsOpen(), p.closes, p.changes)
 	}
 }
+
+func TestTextPanelConfirmRunsOutsidePaint(t *testing.T) {
+	var state floatingpanel.State
+	source := floatingpanel.Source{ID: "doc", Revision: 1, Value: "Initial"}
+	state.OpenDraft(nil, source)
+	inBuild := false
+	inPaint := false
+	confirmedInBuild := false
+	confirmedInPaint := false
+	confirmCalls := 0
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		inBuild = true
+		defer func() { inBuild = false }()
+		ui.Box(c).Fill().Draw(func(*ui.Painter, ui.Rect) {
+			inPaint = true
+			defer func() { inPaint = false }()
+		}).Children(func() {
+			floatingpanel.TextPanel(c.Key("editor"), &state, source, floatingpanel.TextPanelOptions{
+				PanelOptions:     floatingpanel.PanelOptions{Title: "Edit", ReduceMotion: true},
+				Label:            "Name",
+				ConfirmUnchanged: true,
+				OnConfirm: func(ch floatingpanel.Change) error {
+					confirmCalls++
+					confirmedInBuild = inBuild
+					confirmedInPaint = inPaint
+					return nil
+				},
+			})
+		})
+	}, 640, 400)
+	tt.SetLocale("en")
+	if err := tt.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	if confirmCalls != 1 {
+		t.Fatalf("expected 1 confirm call, got %d", confirmCalls)
+	}
+	if confirmedInBuild {
+		t.Fatal("OnConfirm ran synchronously during TextPanel build instead of post-build action phase")
+	}
+	if confirmedInPaint {
+		t.Fatal("OnConfirm ran during paint")
+	}
+}
+
+func TestTextPanelReadyFrameLateDisableSuppressesConfirm(t *testing.T) {
+	for _, cause := range []string{"late route disable", "late anchor disable"} {
+		t.Run(cause, func(t *testing.T) {
+			var state floatingpanel.State
+			var anchor ui.Handle
+			source := floatingpanel.Source{ID: "doc", Revision: 1, Value: "Initial"}
+			state.OpenDraft(&anchor, source)
+			confirms, closes := 0, 0
+			paintsAfterRelease := 0
+			tracking := false
+			blockOnReady := false
+
+			tt := ui.NewTester(func(c *ui.Context) {
+				route := ui.Column(c).Size(400, 200)
+				route.Children(func() {
+					floatingpanel.TextPanel(c.Key("editor"), &state, source, floatingpanel.TextPanelOptions{
+						PanelOptions: floatingpanel.PanelOptions{
+							Title:        "Edit",
+							ReduceMotion: true,
+							OnClose:      func() { closes++ },
+						},
+						Label:            "Name",
+						ConfirmUnchanged: true,
+						OnConfirm: func(ch floatingpanel.Change) error {
+							confirms++
+							return nil
+						},
+					})
+				})
+				if cause == "late route disable" && blockOnReady {
+					route.Disabled(true)
+				}
+				origin := ui.Button(c.Key("anchor"), "Anchor").Bind(&anchor)
+				if cause == "late anchor disable" && blockOnReady {
+					origin.Disabled(true)
+				}
+				ui.Box(c).Size(1, 1).Draw(func(*ui.Painter, ui.Rect) {
+					if tracking {
+						paintsAfterRelease++
+						// Frame 1 = actionQueued paint -> actionArmed;
+						// Frame 2 = actionArmed paint -> actionReady.
+						// Arm the late block right after the armed paint succeeds.
+						if paintsAfterRelease == 2 {
+							blockOnReady = true
+						}
+					}
+				})
+			}, 640, 400)
+			tt.SetLocale("en")
+			release := pressAction(t, tt, "Save")
+			tracking = true
+			release()
+			tt.Frame()
+			if !blockOnReady {
+				t.Fatalf("expected armed paint to complete before ready build (paints=%d)", paintsAfterRelease)
+			}
+			if confirms != 0 || state.IsOpen() || closes != 1 {
+				t.Fatalf("%s: confirms=%d open=%v closes=%d, want confirms=0 open=false closes=1",
+					cause, confirms, state.IsOpen(), closes)
+			}
+		})
+	}
+}
+
+func TestPanelOwnerHandleSurvivesUnmountAndRemount(t *testing.T) {
+	var state floatingpanel.State
+	var anchor ui.Handle
+	mounted := true
+	closes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Button(c.Key("anchor"), "Anchor").Bind(&anchor)
+		if !mounted {
+			return
+		}
+		ui.Box(c.Key("host")).Size(400, 200).Children(func() {
+			floatingpanel.Panel(c.Key("panel"), &state, floatingpanel.PanelOptions{
+				Title:        "Editor",
+				ReduceMotion: true,
+				OnClose:      func() { closes++ },
+			}, func() { ui.Text(c, "Body") }, nil)
+		})
+	}, 640, 400)
+	tt.SetLocale("en")
+	state.Open(&anchor)
+	tt.Frame()
+	if !state.IsOpen() {
+		t.Fatal("panel failed to open")
+	}
+	mounted = false
+	tt.Frame()
+	if state.IsOpen() || closes != 1 {
+		t.Fatalf("unmount did not close cleanly: open=%v closes=%d", state.IsOpen(), closes)
+	}
+	mounted = true
+	state.Open(&anchor)
+	tt.Frame()
+	if !state.IsOpen() {
+		t.Fatal("panel failed to reopen after remount")
+	}
+}

@@ -20,7 +20,7 @@ Native action buttons, icon and toggle actions, split and menu triggers, hold-to
 - Import `github.com/mira-lake/mila-ui/ui/button`.
 - Core buttons: `button.Button`, `button.IconButton`, `button.ToggleButton`, `button.ModeButton`, `button.MenuButton`, `button.SplitButton`, `button.LoadingButton`, `button.ActionGroup`, `button.StyleButton`, `button.StyleFace`, `button.RenderContent`.
 - Specialized actions: `button.HoldButton`, `button.CopyButton`, `button.ExpandingIconButton`, `button.UndoButton`, `button.PixelButton`, `button.SlideConfirm`, `button.RetryField`, `button.SummaryField` (both have `*WithMotion` variants).
-- Styling enums: `button.Style` (including `Selected` for active destination/filter buttons on `Neutral`/`Quiet` variants and `Pill` for capsule/circular radii), `button.Options`, `button.Variant` (`button.Neutral`, `button.Primary`, `button.Quiet`, `button.Danger`), `button.Size` (`button.Mini`, `button.Compact`, `button.Small`, `button.Medium`, `button.Large`).
+- Styling enums: `button.Style` (including `Selected` for active destination/filter buttons on `Neutral`/`Quiet` variants and `Pill` for capsule/circular radii), `button.Options`, `button.Variant` (`button.Neutral`, `button.Primary`, `button.Quiet`, `button.Danger`), `button.Size` (alias for `theme.ControlSize`: `button.Mini`, `button.Compact`, `button.Small`, `button.Medium`, `button.Large`).
 - Forms: `Button-01..19` (text, icon+text, icon, toggle, mode, menu, split, loading, animated icon, hold archive/delete/duration, copy icon/text, expanding icon, undo icon/text, pixel field, slide confirm) and `ReversibleAction-01` (undo archive row).
 
 ## State, Identity & Host Ownership

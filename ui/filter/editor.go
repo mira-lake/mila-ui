@@ -154,7 +154,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	if !o.Stacked {
 		services := c.Services()
 		root.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-			if r.W != layoutWidth {
+			if (r.W > 0 && r.W < 520) != narrow {
 				services.Invalidate()
 			}
 		})

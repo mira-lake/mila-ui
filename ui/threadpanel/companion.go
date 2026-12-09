@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -681,7 +682,7 @@ func renderCompanionPane(c *ui.Context, state *CompanionState, o CompanionOption
 			// at maxStackH so empty space below the cards stays completely open
 			// for pointer and wheel events on the underlying full-width canvas.
 			ui.Column(c.Key("companion-docked")).
-				Absolute().Top(stackTop).Right(rightInset).ZIndex(4).
+				Absolute().Top(stackTop).End(rightInset).ZIndex(4).
 				Width(width).MaxHeight(maxStackH).MinWidth(0).MinHeight(0).
 				Role(ui.RoleComplementary).Label(labels.Panel).
 				Children(func() {
@@ -723,13 +724,22 @@ func renderCompanionAnchorAndPopovers(
 	faintInk := tok.Text.Faint
 	primaryInk := tok.Text.Primary
 
+	rtl := c.Direction() == ui.RightToLeft
 	var icon *ui.SVG
 	var label string
 	if docked {
-		icon = icons.PanelRightClose()
+		if rtl {
+			icon = icons.PanelLeftClose()
+		} else {
+			icon = icons.PanelRightClose()
+		}
 		label = labels.CollapseTooltip
 	} else if canDock {
-		icon = icons.PanelRightOpen()
+		if rtl {
+			icon = icons.PanelLeftOpen()
+		} else {
+			icon = icons.PanelRightOpen()
+		}
 		label = labels.ExpandTooltip
 	} else {
 		icon = icons.Layers()
@@ -737,7 +747,7 @@ func renderCompanionAnchorAndPopovers(
 	}
 
 	ui.Row(c.Key("companion-anchor-host")).
-		Absolute().Top(topInset).Right(rightInset).ZIndex(5).
+		Absolute().Top(topInset).End(rightInset).ZIndex(5).
 		AlignItems(ui.Center).Gap(theme.SpaceMicro).
 		Children(func() {
 			c.Key("companion-anchor")
@@ -810,18 +820,13 @@ func renderCompanionAnchorAndPopovers(
 				}
 				ordered := getOrdered()
 				c.Key(fmt.Sprintf("companion-overlay-%d", btn.ID()))
-				popup := ui.PopoverBase(c, btn, &state.OverlayOpen, func(panel ui.Element) {
-					ptok := theme.TokensOf(c)
-					ptok.ApplyFloating(panel).Column().
-						Width(overlayW).MaxWidthPercent(90).
-						MaxHeight(maxPopH).MinWidth(0).MinHeight(0).
-						Radius(ptok.Radius.Card).
-						Margin(6, 0, 0, 0).
-						AttachTo(btn, ui.AnchorBottomEnd, ui.AnchorTopEnd).
-						AttachEdgeMargin(theme.SpaceControl).
-						Label(labels.Panel).
-						TabStop(true).FocusRing(false)
-
+				popup := surface.PopoverWith(c, btn, &state.OverlayOpen, surface.PopoverOptions{
+					Placement: surface.PlacementBelowEnd,
+					Width:     overlayW,
+					MaxHeight: maxPopH,
+					NoPadding: true,
+					NoScroll:  true,
+				}, func() {
 					ui.Scroll(c.Key("companion-overlay-scroll")).
 						TrackScroll(&state.overlayScroll).
 						FillWidth().Grow(1).MinWidth(0).MinHeight(0).
@@ -835,6 +840,11 @@ func renderCompanionAnchorAndPopovers(
 								})
 						})
 				})
+				if popup.Valid() {
+					ptok := theme.TokensOf(c)
+					popup.Gap(0).MaxWidthPercent(90).Radius(ptok.Radius.Card).
+						Label(labels.Panel).TabStop(true).FocusRing(false)
+				}
 				if popup.Dismissed() && !popup.PressedOutside() && popupAvailable() {
 					state.anchorHandle.Focus(c)
 				}

@@ -219,28 +219,32 @@ func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui
 	edge := shellSeamColor(tok)
 	warnTint := tok.Status.Warning.Surface
 
-	return ui.Column(c).Width(width).MinWidth(0).MinHeight(0).Clip().Direction(ui.LeftToRight).Children(func() {
+	return ui.Column(c).Width(width).MinWidth(0).MinHeight(0).Clip().Children(func() {
 		if hasTitleBar {
 			c.Key("titlebar")
 			ui.Row(c).FillWidth().Height(titleBarHeight).Shrink(0).MinWidth(0).Clip().
-				Direction(ui.LeftToRight).AlignItems(ui.Stretch).
+				AlignItems(ui.Stretch).
 				BorderWidth(0, 0, 1, 0).BorderColor(edge).Children(func() {
 				slots.TitleBar()
 			})
 		}
 
 		c.Key("shell-body")
-		ui.Row(c).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Direction(ui.LeftToRight).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).FillWidth().Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
 			c.Key("A1")
+			a1BorderRight, a1BorderLeft := min(1, rail), float32(0)
+			if c.Direction() == ui.RightToLeft {
+				a1BorderRight, a1BorderLeft = 0, min(1, rail)
+			}
 			ui.Column(c).Width(rail).Shrink(0).MinWidth(0).Clip().
-				BorderWidth(0, min(1, rail), 0, 0).BorderColor(edge).Children(func() {
+				BorderWidth(0, a1BorderRight, 0, a1BorderLeft).BorderColor(edge).Children(func() {
 				if slots.NavigationRail != nil {
 					slots.NavigationRail()
 				}
 			})
 
 			c.Key("workspace")
-			wsRoot := ui.Box(c).Width(workspace).Shrink(0).MinWidth(0).MinHeight(0).Direction(ui.LeftToRight)
+			wsRoot := ui.Box(c).Width(workspace).Shrink(0).MinWidth(0).MinHeight(0)
 			st := ui.Local(wsRoot, workbenchRevealKey{}, func() workbenchRevealState { return workbenchRevealState{} })
 			navRailHandle := handlepool.Local(c, wsRoot, "rw-nav-rail-focus")
 			toolRailHandle := handlepool.Local(c, wsRoot, "rw-tool-rail-focus")
@@ -309,7 +313,7 @@ func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui
 				// WorkbenchAll mode (or spanning workspace in single-pane modes).
 				if hasHeader {
 					c.Key("C2")
-					ui.Row(c).Absolute().Top(0).Left(c2Left).Right(0).Height(headerHeight).
+					ui.Row(c).Absolute().Top(0).Start(c2Left).End(0).Height(headerHeight).
 						MinWidth(0).Clip().ZIndex(2).AlignItems(ui.Center).
 						BorderWidth(0, 0, 1, 0).BorderColor(edge).Children(func() {
 						slots.ToolSwitch()
@@ -319,11 +323,11 @@ func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui
 				// A2 spans full body height (Top=0) in WorkbenchAll and drops
 				// beneath C2 (Top=headerHeight) in single-pane WorkbenchNavigation.
 				c.Key("nav-host")
-				navHost := ui.Row(c).Absolute().Top(aTop).Bottom(0).Left(0).AlignItems(ui.Stretch).ZIndex(1)
+				navHost := ui.Row(c).Absolute().Top(aTop).Bottom(0).Start(0).AlignItems(ui.Stretch).ZIndex(1)
 				if all {
 					navHost.Width(cur.aw + cur.aGap)
 				} else {
-					navHost.Right(0).Hidden(o.Pane != WorkbenchNavigation)
+					navHost.End(0).Hidden(o.Pane != WorkbenchNavigation)
 				}
 				navHost.Children(func() {
 					renderWorkbenchSidePane(c, "A", o.Pane == WorkbenchNavigation, all, cur.aw, st.aBodyW, navFrame, true, st.navArmed, warnTint, func() {
@@ -336,7 +340,7 @@ func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui
 
 				// B1 (+B2 floating) and C1 sit beneath the optional header strip.
 				c.Key("BC")
-				ui.Row(c).Absolute().Top(headerHeight).Bottom(0).Left(c2Left).Right(0).
+				ui.Row(c).Absolute().Top(headerHeight).Bottom(0).Start(c2Left).End(0).
 					MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).ZIndex(1).
 					Hidden(o.Pane == WorkbenchNavigation).Children(func() {
 					c.Key("B")
@@ -377,7 +381,7 @@ func renderShellConversation(c *ui.Context, cardsClosed bool, cardsMaxW, cardsTo
 		ui.Box(c).Absolute().Top(cardsTopInset).Bottom(0).Left(0).Right(0).
 			MaxHeightPercent(80).MinHeight(0).ZIndex(2).PassThrough().Hidden(cardsClosed).Children(func() {
 			c.Key("B2")
-			ui.Column(c).Absolute().Left(0).Right(16).Margin(0, 0, 0, ui.Auto).
+			ui.Column(c).Absolute().Start(0).End(16).MarginStart(ui.Auto).
 				MaxWidth(cardsMaxW).MaxWidthPercent(90).MaxHeightPercent(100).MinWidth(0).MinHeight(0).Children(func() {
 				if slots.Cards != nil {
 					slots.Cards()

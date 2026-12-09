@@ -31,7 +31,7 @@ Desktop inspector suite (`ThreadInfo-01..06`): `Overview`, `GitPanel`, `ChangesP
 
 ## State, Identity & Host Ownership
 
-- Key with `c.Key(...)`. Zero values work; retain one per mounted panel and window.
+- Key with `c.Key(...)`. Zero values work; retain one non-nil state per mounted panel and window—all stateful `ui/threadpanel` panels (including `Overview` and `ArtifactsPanel`) panic immediately at entry if passed a `nil` state pointer.
 - Call `threadpanel.FilesState.Close()`, `threadpanel.FileViewState.Close()`, `threadpanel.CollaborationState.Close()`, and `threadpanel.LaunchState.Close()` when discarding early (unmounting `LaunchCanvas` also calls `LaunchState.Close()` automatically; call `LaunchState.Reset()` to re-arm a fresh launch state). Other states have no `Close()`.
 - Hosts own clocks (`Now`), snapshots, mutations, destructive dialogs, and persistence. `CompanionPrefs`, `FilesPrefs`, `ChangesPrefs`, and `CollaborationPrefs` are pure-value JSON-ready structs whose zero values represent factory defaults and marshal to `"{}"` (with string-backed enums `FilesTreePosition`, `DiffSplitPreference`, and `CollabFilter`). Pass `Prefs` + `OnPrefsChange` to persist; `FilesPanel` and `ChangesPanel` splitters commit `OnPrefsChange` once on pointer release, double-click reset, or keyboard arrow step (never mid-drag).
 

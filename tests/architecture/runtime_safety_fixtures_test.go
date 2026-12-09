@@ -179,7 +179,7 @@ var forbiddenAlias = time.Now
 		path + " forbiddenAlias": 1,
 	}
 	// Verify typed mode: exact match passes; extra call, missing allowlist, and stale allowlist all fail.
-	typedFiles := map[string]productionFile{path: {file, info}}
+	typedFiles := map[string]productionFile{path: newProductionFile(file, info)}
 	checkSymbolFixtures(t, expected, path+" allowed", 2, func(allowed map[string]int) []string {
 		return wallClockProblems(typedFiles, allowed)
 	})

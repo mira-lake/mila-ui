@@ -1750,3 +1750,183 @@ func TestWorkspaceTreeLargeSiblingDragBoundedAllocations(t *testing.T) {
 		t.Fatalf("drag allocations scaled with peer count: 200=%d B/step, 2500=%d B/step", smallDrag, largeDrag)
 	}
 }
+
+func TestWorkspaceTreeReorderCallbackDispatchesAfterBuildOutsidePaintAndHandlesRejection(t *testing.T) {
+	projects := reorderSampleProjects()
+	acceptMove := false
+	inBuild := false
+	inPaint := false
+	ranInBuild := false
+	ranInPaint := false
+	var calls []string
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		inBuild = true
+		defer func() { inBuild = false }()
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		tree := sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+			Label:         "Action Phase Dispatch",
+			ShowWorktrees: true,
+			ReduceMotion:  true,
+			OnReorderSession: func(projID, wtID, sessID string, to int) {
+				if inBuild {
+					ranInBuild = true
+				}
+				if inPaint {
+					ranInPaint = true
+				}
+				calls = append(calls, fmt.Sprintf("S:%s->%d", sessID, to))
+				if !acceptMove {
+					return
+				}
+				for pi := range projects {
+					if projects[pi].ID != projID {
+						continue
+					}
+					for wi := range projects[pi].Worktrees {
+						if projects[pi].Worktrees[wi].ID != wtID {
+							continue
+						}
+						for si := range projects[pi].Worktrees[wi].Sessions {
+							if projects[pi].Worktrees[wi].Sessions[si].ID == sessID {
+								projects[pi].Worktrees[wi].Sessions = moveSliceAt(projects[pi].Worktrees[wi].Sessions, si, to)
+								return
+							}
+						}
+					}
+				}
+			},
+			OnReorderProject: func(projID string, to int) {
+				if inBuild {
+					ranInBuild = true
+				}
+				if inPaint {
+					ranInPaint = true
+				}
+				calls = append(calls, fmt.Sprintf("P:%s->%d", projID, to))
+				if !acceptMove {
+					return
+				}
+				for pi := range projects {
+					if projects[pi].ID == projID {
+						projects = moveSliceAt(projects, pi, to)
+						return
+					}
+				}
+			},
+		}).Width(280).Height(520)
+		tree.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+			inPaint = true
+			defer func() { inPaint = false }()
+		})
+	}, 320, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+
+	// 1. Host rejection: callback runs in post-build action phase (neither mid-build nor inside DrawOver) strictly once.
+	s1 := treeItemBoundsByPrefix(t, tt, "Alpha One")
+	s3 := treeItemBoundsByPrefix(t, tt, "Alpha Three")
+	tt.Press(s1.X+40, s1.Y+s1.H/2)
+	tt.Move(s1.X+40, s3.Y+s3.H-4)
+	tt.Release(s1.X+40, s3.Y+s3.H-4)
+	tt.Frame()
+	tt.Frame()
+	tt.Frame()
+	if ranInPaint {
+		t.Fatal("OnReorderSession ran inside DrawOver paint stack")
+	}
+	if ranInBuild {
+		t.Fatal("OnReorderSession ran mid-build before chained tree/ancestor modifiers finished")
+	}
+	if len(calls) != 1 || calls[0] != "S:s-a1->2" {
+		t.Fatalf("host-rejected reorder calls = %v, want single [S:s-a1->2]", calls)
+	}
+	if projects[0].Worktrees[0].Sessions[0].ID != "s-a1" {
+		t.Fatalf("rejected move mutated order unexpectedly: %s", projects[0].Worktrees[0].Sessions[0].ID)
+	}
+
+	// 2. Accepted top-level project move: callback runs in post-build action phase strictly once,
+	// and subsequent frames do not re-fire it.
+	acceptMove = true
+	calls = nil
+	alpha := treeItemBoundsByPrefix(t, tt, "Alpha")
+	notes := treeItemBoundsByPrefix(t, tt, "Notes")
+	tt.Press(alpha.X+40, alpha.Y+alpha.H/2)
+	tt.Move(alpha.X+40, notes.Y+notes.H-4)
+	tt.Release(alpha.X+40, notes.Y+notes.H-4)
+	tt.Frame()
+	tt.Frame()
+	tt.Frame()
+	if ranInPaint {
+		t.Fatal("OnReorderProject ran inside DrawOver paint stack")
+	}
+	if ranInBuild {
+		t.Fatal("OnReorderProject ran mid-build before chained tree/ancestor modifiers finished")
+	}
+	if len(calls) != 1 || calls[0] != "P:p-alpha->2" {
+		t.Fatalf("accepted project reorder calls = %v, want single [P:p-alpha->2]", calls)
+	}
+	if projects[2].ID != "p-alpha" {
+		t.Fatalf("expected p-alpha at index 2, got %q", projects[2].ID)
+	}
+}
+
+func TestWorkspaceTreeDispatchFrameLateDisableAbortsAndDoesNotReplayOnRecovery(t *testing.T) {
+	for _, disableAncestor := range []bool{false, true} {
+		name := "late-tree-disabled-on-dispatch-frame"
+		if disableAncestor {
+			name = "late-ancestor-disabled-on-dispatch-frame"
+		}
+		t.Run(name, func(t *testing.T) {
+			projects := reorderSampleProjects()
+			armDisableNextBuild := false
+			disabled := false
+			moves := 0
+
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				host := ui.Column(c).Fill()
+				host.Children(func() {
+					tree := sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+						Label:            "Dispatch Disable Guard",
+						ShowWorktrees:    true,
+						ReduceMotion:     true,
+						OnReorderSession: func(string, string, string, int) { moves++ },
+					}).Width(280).Height(520)
+					if disabled && !disableAncestor {
+						tree.Disabled(true)
+					}
+				})
+				if disabled && disableAncestor {
+					host.Disabled(true)
+				}
+				// Arm late disable for the very next build (the dispatch frame after DrawOver arms Ready).
+				if armDisableNextBuild {
+					armDisableNextBuild = false
+					disabled = true
+				}
+			}, 320, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.Frame()
+
+			s1 := treeItemBoundsByPrefix(t, tt, "Alpha One")
+			s3 := treeItemBoundsByPrefix(t, tt, "Alpha Three")
+			tt.Press(s1.X+40, s1.Y+s1.H/2)
+			tt.Move(s1.X+40, s3.Y+s3.H-4)
+			// Release builds on an enabled/visible tree so Frame N's DrawOver sets Ready,
+			// then the dispatch frame immediately chains Disabled(true) after WorkspaceTree returns.
+			armDisableNextBuild = true
+			tt.Release(s1.X+40, s3.Y+s3.H-4)
+			tt.Frame()
+			if moves != 0 {
+				t.Fatalf("dispatch-frame late Disabled(true) still delivered reorder (%d)", moves)
+			}
+
+			// Re-enabling on subsequent frames must not replay the retired commit.
+			disabled = false
+			tt.Frame()
+			tt.Frame()
+			if moves != 0 {
+				t.Fatalf("re-enabling tree replayed retired reorder (%d)", moves)
+			}
+		})
+	}
+}

@@ -4,9 +4,7 @@ import (
 	"strings"
 	"time"
 
-	mygoi18n "github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -28,175 +26,6 @@ type worktreeClickState struct {
 	firstClickToggled bool
 	toggledAt         time.Time
 	suppressRelease   bool
-}
-
-// workspaceLabelTemplates resolves parameterized i18n message identities at most
-// once per WorkspaceTree build so row label caches immediately reflect runtime
-// i18n.Register overrides without reformatting every row on warm frames.
-type workspaceLabelTemplates struct {
-	locale            string
-	shellCount        *mygoi18n.Message
-	shellCountSet     bool
-	workersActive     *mygoi18n.Message
-	workersActiveSet  bool
-	runningCount      *mygoi18n.Message
-	runningCountSet   bool
-	worktreeBranch    *mygoi18n.Message
-	worktreeBranchSet bool
-	withUnread        *mygoi18n.Message
-	withUnreadSet     bool
-	withPaused        *mygoi18n.Message
-	withPausedSet     bool
-}
-
-func (t *workspaceLabelTemplates) resolve(key string, cached **mygoi18n.Message, set *bool) *mygoi18n.Message {
-	if !*set {
-		lang := t.locale
-		if lang == "" {
-			lang = "zh-Hans"
-		}
-		m, _, _ := i18n.Catalog.Message(lang, key)
-		*cached = m
-		*set = true
-	}
-	return *cached
-}
-
-type worktreeLabelKey struct {
-	locale           string
-	branch           string
-	node             string
-	activeShells     int
-	showFoldedStats  bool
-	hideWorkerBadges bool
-	workers          int
-	running          int
-	shellMsg         *mygoi18n.Message
-	workersMsg       *mygoi18n.Message
-	runningMsg       *mygoi18n.Message
-}
-
-type worktreeLabelCache struct {
-	ready bool
-	key   worktreeLabelKey
-	label string
-}
-
-type sessionLabelKey struct {
-	locale           string
-	title            string
-	branch           string
-	hideWorkerBadges bool
-	activeWorkers    int
-	statusText       string
-	unread           bool
-	queuePaused      bool
-	branchMsg        *mygoi18n.Message
-	workersMsg       *mygoi18n.Message
-	unreadMsg        *mygoi18n.Message
-	pausedMsg        *mygoi18n.Message
-}
-
-type sessionLabelCache struct {
-	ready bool
-	key   sessionLabelKey
-	label string
-}
-
-func workspaceWorktreeLabel(c *ui.Context, row ui.Element, t *workspaceLabelTemplates, branch, node string, activeShells int, showFoldedStats, hideWorkerBadges bool, workers, running int) string {
-	key := worktreeLabelKey{
-		locale:           t.locale,
-		branch:           branch,
-		node:             node,
-		activeShells:     activeShells,
-		showFoldedStats:  showFoldedStats,
-		hideWorkerBadges: hideWorkerBadges,
-		workers:          workers,
-		running:          running,
-	}
-	if activeShells > 0 {
-		key.shellMsg = t.resolve("sessionShellCount", &t.shellCount, &t.shellCountSet)
-	}
-	if showFoldedStats {
-		if !hideWorkerBadges && workers > 0 {
-			key.workersMsg = t.resolve("sessionWorkersActive", &t.workersActive, &t.workersActiveSet)
-		}
-		if running > 0 {
-			key.runningMsg = t.resolve("sessionRunningCount", &t.runningCount, &t.runningCountSet)
-		}
-	}
-	cache := ui.Local(row, "wt-label", func() worktreeLabelCache { return worktreeLabelCache{} })
-	if cache.ready && cache.key == key {
-		return cache.label
-	}
-	label := key.branch
-	if key.node != "" {
-		label += " · " + key.node
-	}
-	if key.activeShells > 0 {
-		label += " · " + i18n.Text(c, "sessionShellCount", map[string]any{"count": key.activeShells})
-	}
-	if key.showFoldedStats {
-		if !key.hideWorkerBadges && key.workers > 0 {
-			label += " · " + i18n.Text(c, "sessionWorkersActive", map[string]any{"count": key.workers})
-		}
-		if key.running > 0 {
-			label += " · " + i18n.Text(c, "sessionRunningCount", map[string]any{"count": key.running})
-		}
-	}
-	cache.ready = true
-	cache.key = key
-	cache.label = label
-	return label
-}
-
-func workspaceSessionLabel(c *ui.Context, row ui.Element, t *workspaceLabelTemplates, title, branch string, hideWorkerBadges bool, activeWorkers int, tone status.SessionTone, unread, queuePaused bool) string {
-	wrapUnread := unread && tone != status.SessionUnread
-	key := sessionLabelKey{
-		locale:           t.locale,
-		title:            title,
-		branch:           branch,
-		hideWorkerBadges: hideWorkerBadges,
-		activeWorkers:    activeWorkers,
-		statusText:       status.SessionStatusText(c, tone),
-		unread:           wrapUnread,
-		queuePaused:      queuePaused,
-	}
-	if branch != "" {
-		key.branchMsg = t.resolve("sessionWorktreeBranch", &t.worktreeBranch, &t.worktreeBranchSet)
-	}
-	if !hideWorkerBadges && activeWorkers > 0 {
-		key.workersMsg = t.resolve("sessionWorkersActive", &t.workersActive, &t.workersActiveSet)
-	}
-	if wrapUnread {
-		key.unreadMsg = t.resolve("sessionWithUnread", &t.withUnread, &t.withUnreadSet)
-	}
-	if queuePaused {
-		key.pausedMsg = t.resolve("sessionWithQueuePaused", &t.withPaused, &t.withPausedSet)
-	}
-	cache := ui.Local(row, "sess-label", func() sessionLabelCache { return sessionLabelCache{} })
-	if cache.ready && cache.key == key {
-		return cache.label
-	}
-	label := key.title
-	if key.branch != "" {
-		label += " · " + i18n.Text(c, "sessionWorktreeBranch", map[string]any{"branch": key.branch})
-	}
-	if !key.hideWorkerBadges && key.activeWorkers > 0 {
-		label += " · " + i18n.Text(c, "sessionWorkersActive", map[string]any{"count": key.activeWorkers})
-	}
-	statusText := key.statusText
-	if key.unread {
-		statusText = i18n.Text(c, "sessionWithUnread", map[string]any{"status": statusText})
-	}
-	if key.queuePaused {
-		statusText = i18n.Text(c, "sessionWithQueuePaused", map[string]any{"status": statusText})
-	}
-	label += " · " + statusText
-	cache.ready = true
-	cache.key = key
-	cache.label = label
-	return label
 }
 
 func workspaceWorktreeContainsSelected(w *WorkspaceWorktree, selectedID string) bool {
@@ -416,149 +245,15 @@ func renderWorkspaceWorktreeRow(
 		row.ScrollIntoView()
 	}
 
-	// Single click on the worktree row toggles disclosure (matching project headers);
-	// double click opens the worktree workspace, undoes click #1's fold only if
-	// click #1 actually toggled disclosure, and suppresses click #2's trailing
-	// release so coalesced delivery and canceled presses never invert fold state.
 	if !wtDisabled {
-		projID, wtID := proj.ID, wt.ID
-		st := ui.Local(row, "wt-dbl-guard", func() worktreeClickState { return worktreeClickState{} })
-		clicked := row.Clicked()
-		dblClicked := row.DoubleClicked()
-		btn, held := row.PressedButton()
-		primaryHeld := held && btn == 0
-		if rb.drag != nil && rb.drag.state.suppressClick(wtNodeID) {
-			st.firstClickToggled = false
-			st.suppressRelease = false
-		} else if dblClicked {
-			if hasSessions && st.firstClickToggled && c.Now().Sub(st.toggledAt) <= overlay.HoldConfirmDuration {
-				*wtOpen = !*wtOpen
-				if rb.recordWorktreeToggle != nil {
-					rb.recordWorktreeToggle(projID, wtID, *wtOpen)
-				}
-			}
-			st.firstClickToggled = false
-			st.suppressRelease = !clicked && primaryHeld
-			if o.OnSelectWorktree != nil {
-				o.OnSelectWorktree(projID, wtID)
-			}
-		} else if clicked {
-			if st.suppressRelease {
-				st.suppressRelease = false
-			} else if hasSessions {
-				*wtOpen = !*wtOpen
-				st.firstClickToggled = true
-				st.toggledAt = c.Now()
-				if rb.recordWorktreeToggle != nil {
-					rb.recordWorktreeToggle(projID, wtID, *wtOpen)
-				}
-			}
-		} else if !primaryHeld && !row.Hovered() {
-			st.firstClickToggled = false
-		}
-		if !primaryHeld {
-			st.suppressRelease = false
-		}
+		handleWorkspaceWorktreeRowClicks(c, row, rb, proj.ID, wt.ID, wtNodeID, hasSessions, wtOpen, o)
 	}
 
 	hovered := row.Hovered() && !wtDisabled && !dragActive && !isDragged
 	tailRevealed := !dragActive && (hovered || focusVisible || workspaceRowActionFocused(row))
 	row.Children(func() {
-		if hasSessions {
-			progress := float32(0)
-			if *wtOpen {
-				progress = 1
-			}
-			if !reduced {
-				progress = row.AnimateTo("wt-disclosure", progress, ui.Smooth)
-			} else {
-				row.Jump("wt-disclosure", progress)
-			}
-			angle := -90 * (1 - progress)
-			if rtl {
-				angle = -angle
-			}
-			chevColor := tok.Text.Muted
-			if *wtOpen {
-				chevColor = tok.Text.Muted.Mix(tok.Surface.Canvas, 0.35)
-			}
-			if hovered || selected || containsSelected || wtHero {
-				chevColor = tok.Text.Secondary
-			}
-			if wtDisabled {
-				chevColor = tok.Disabled.Icon
-			}
-			ui.Box(c).Size(12, 12).Shrink(0).Center().AccessHidden(true).Children(func() {
-				ui.Icon(c, icons.ChevronDown()).Size(12, 12).Shrink(0).Rotate(angle).TextColor(chevColor).AccessHidden(true)
-			})
-		} else {
-			// Empty worktree retains its 12-DIP leading gutter so branch glyphs stay aligned.
-			ui.Box(c).Size(12, 12).Shrink(0).AccessHidden(true)
-		}
-
-		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
-			branchIconColor := tok.Text.Muted.Mix(tok.Surface.Canvas, 0.20)
-			if selected || containsSelected || hovered || wtHero {
-				branchIconColor = tok.Text.Primary
-			} else if wtDimmed {
-				branchIconColor = tok.Disabled.Icon
-			}
-			if wtDisabled {
-				branchIconColor = tok.Disabled.Icon
-			}
-			ui.Icon(c, icons.GitBranch()).Size(13, 13).Shrink(0).TextColor(branchIconColor).AccessHidden(true)
-
-			if showNodeColumn {
-				if nodeText != "" {
-					nodeBg := tok.Surface.Inset
-					if black {
-						nodeBg = tok.Surface.Canvas.Mix(tok.Selection.Surface, 0.56)
-					}
-					nodeInk := tok.Text.Muted
-					if selected || containsSelected || hovered || wtHero {
-						nodeInk = tok.Text.Secondary
-					} else if wtDimmed {
-						nodeInk = tok.Text.Muted.Mix(tok.Surface.Canvas, 0.35)
-					}
-					if wtDisabled {
-						nodeInk = tok.Disabled.Text
-					}
-					nodePill := ui.Box(c).Width(workspaceNodeSlotWidth).Height(18).Shrink(0).
-						Padding(0, 4).Radius(tok.Radius.Small).Center().Background(nodeBg).AccessHidden(true)
-					if wtDimmed {
-						nodePill.Opacity(workspaceJumpDimOpacity)
-					}
-					nodePill.Children(func() {
-						ui.Text(c, nodeText).MaxWidth(workspaceNodeSlotWidth - 8).
-							Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).
-							TextColor(nodeInk).SingleLine().Ellipsis("…").AccessHidden(true)
-					})
-				} else {
-					ui.Box(c).Width(workspaceNodeSlotWidth).Height(18).Shrink(0).AccessHidden(true)
-				}
-			}
-
-			textColor := tok.Text.Muted
-			fontWeight := 400
-			if selected {
-				textColor = tok.Selection.Text
-				fontWeight = 500
-			} else if containsSelected || wtHero {
-				textColor = tok.Text.Primary
-				fontWeight = 500
-			} else if hovered {
-				textColor = tok.Text.Primary
-			} else if wtDimmed {
-				textColor = tok.Text.Muted.Mix(tok.Surface.Canvas, 0.35)
-			}
-			if wtDisabled {
-				textColor = tok.Disabled.Text
-			}
-			ui.Text(c, wt.Branch).Grow(1).MinWidth(0).
-				Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).FontWeight(fontWeight).
-				TextColor(textColor).SingleLine().Ellipsis("…")
-		})
-
+		renderWorkspaceWorktreeChevron(c, row, tok, hasSessions, *wtOpen, hovered, selected, containsSelected, wtHero, wtDisabled, reduced, rtl)
+		renderWorkspaceWorktreeIdentity(c, tok, black, wt.Branch, nodeText, showNodeColumn, selected, containsSelected, hovered, wtHero, wtDimmed, wtDisabled)
 		// Information-conservation trailing badges ordered left-to-right from
 		// rarest to most frequent: active shells -> purple workers -> right-anchored running.
 		// During the worktree perspective spotlight, expanded worktrees surface
@@ -570,22 +265,8 @@ func renderWorkspaceWorktreeRow(
 			spotlight.badgeTint, wtDimmed,
 			o.OnWorktreeTail != nil && tailRevealed && !wtHero,
 		)
-
 		if o.OnWorktreeTail != nil {
-			c.Key("wt-tail-slot")
-			tailRow := ui.Row(c).Height(workspaceTailSlotWidth).Shrink(0).
-				Absolute().Top(1).Bottom(1).AlignItems(ui.Center).Gap(theme.SpaceHairline)
-			if rtl {
-				tailRow.Left(theme.SpaceTight)
-			} else {
-				tailRow.Right(theme.SpaceTight)
-			}
-			tailRow.Children(func() {
-				o.OnWorktreeTail(*proj, *wt, row)
-			})
-			if dragActive {
-				tailRow.Opacity(0).IgnoreInput(true)
-			}
+			renderWorkspaceWorktreeTail(c, row, proj, wt, rtl, dragActive, o.OnWorktreeTail)
 		}
 		if !wtDisabled {
 			attachWorkspaceRevealSweep(c, row, wt.ID, animation, tok, reduced, rtl)
@@ -595,6 +276,193 @@ func renderWorkspaceWorktreeRow(
 		o.OnWorktreeRow(*proj, *wt, row)
 	}
 	return part, row, wtDisabled, hasSessions, wtOpen, wtWasOpen, selected, focusVisible
+}
+
+// Single click on the worktree row toggles disclosure (matching project headers);
+// double click opens the worktree workspace, undoes click #1's fold only if
+// click #1 actually toggled disclosure, and suppresses click #2's trailing
+// release so coalesced delivery and canceled presses never invert fold state.
+func handleWorkspaceWorktreeRowClicks(
+	c *ui.Context,
+	row ui.Element,
+	rb *workspaceRowBuild,
+	projID, wtID string,
+	wtNodeID workspaceNodeID,
+	hasSessions bool,
+	wtOpen *bool,
+	o WorkspaceTreeOptions,
+) {
+	st := ui.Local(row, "wt-dbl-guard", func() worktreeClickState { return worktreeClickState{} })
+	clicked := row.Clicked()
+	dblClicked := row.DoubleClicked()
+	btn, held := row.PressedButton()
+	primaryHeld := held && btn == 0
+	if rb.drag != nil && rb.drag.state.suppressClick(wtNodeID) {
+		st.firstClickToggled = false
+		st.suppressRelease = false
+	} else if dblClicked {
+		if hasSessions && st.firstClickToggled && c.Now().Sub(st.toggledAt) <= overlay.HoldConfirmDuration {
+			*wtOpen = !*wtOpen
+			if rb.recordWorktreeToggle != nil {
+				rb.recordWorktreeToggle(projID, wtID, *wtOpen)
+			}
+		}
+		st.firstClickToggled = false
+		st.suppressRelease = !clicked && primaryHeld
+		if o.OnSelectWorktree != nil {
+			o.OnSelectWorktree(projID, wtID)
+		}
+	} else if clicked {
+		if st.suppressRelease {
+			st.suppressRelease = false
+		} else if hasSessions {
+			*wtOpen = !*wtOpen
+			st.firstClickToggled = true
+			st.toggledAt = c.Now()
+			if rb.recordWorktreeToggle != nil {
+				rb.recordWorktreeToggle(projID, wtID, *wtOpen)
+			}
+		}
+	} else if !primaryHeld && !row.Hovered() {
+		st.firstClickToggled = false
+	}
+	if !primaryHeld {
+		st.suppressRelease = false
+	}
+}
+
+func renderWorkspaceWorktreeChevron(
+	c *ui.Context,
+	row ui.Element,
+	tok theme.Tokens,
+	hasSessions, open, hovered, selected, containsSelected, wtHero, wtDisabled, reduced, rtl bool,
+) {
+	if !hasSessions {
+		// Empty worktree retains its 12-DIP leading gutter so branch glyphs stay aligned.
+		ui.Box(c).Size(12, 12).Shrink(0).AccessHidden(true)
+		return
+	}
+	progress := float32(0)
+	if open {
+		progress = 1
+	}
+	if !reduced {
+		progress = row.AnimateTo("wt-disclosure", progress, ui.Smooth)
+	} else {
+		row.Jump("wt-disclosure", progress)
+	}
+	angle := -90 * (1 - progress)
+	if rtl {
+		angle = -angle
+	}
+	chevColor := tok.Text.Muted
+	if open {
+		chevColor = tok.Text.Muted.Mix(tok.Surface.Canvas, 0.35)
+	}
+	if hovered || selected || containsSelected || wtHero {
+		chevColor = tok.Text.Secondary
+	}
+	if wtDisabled {
+		chevColor = tok.Disabled.Icon
+	}
+	ui.Box(c).Size(12, 12).Shrink(0).Center().AccessHidden(true).Children(func() {
+		ui.Icon(c, icons.ChevronDown()).Size(12, 12).Shrink(0).Rotate(angle).TextColor(chevColor).AccessHidden(true)
+	})
+}
+
+func renderWorkspaceWorktreeIdentity(
+	c *ui.Context,
+	tok theme.Tokens,
+	black bool,
+	branch, nodeText string,
+	showNodeColumn, selected, containsSelected, hovered, wtHero, wtDimmed, wtDisabled bool,
+) {
+	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
+		branchIconColor := tok.Text.Muted.Mix(tok.Surface.Canvas, 0.20)
+		if selected || containsSelected || hovered || wtHero {
+			branchIconColor = tok.Text.Primary
+		} else if wtDimmed {
+			branchIconColor = tok.Disabled.Icon
+		}
+		if wtDisabled {
+			branchIconColor = tok.Disabled.Icon
+		}
+		ui.Icon(c, icons.GitBranch()).Size(13, 13).Shrink(0).TextColor(branchIconColor).AccessHidden(true)
+
+		if showNodeColumn {
+			if nodeText != "" {
+				nodeBg := tok.Surface.Inset
+				if black {
+					nodeBg = tok.Surface.Canvas.Mix(tok.Selection.Surface, 0.56)
+				}
+				nodeInk := tok.Text.Muted
+				if selected || containsSelected || hovered || wtHero {
+					nodeInk = tok.Text.Secondary
+				} else if wtDimmed {
+					nodeInk = tok.Text.Muted.Mix(tok.Surface.Canvas, 0.35)
+				}
+				if wtDisabled {
+					nodeInk = tok.Disabled.Text
+				}
+				nodePill := ui.Box(c).Width(workspaceNodeSlotWidth).Height(18).Shrink(0).
+					Padding(0, 4).Radius(tok.Radius.Small).Center().Background(nodeBg).AccessHidden(true)
+				if wtDimmed {
+					nodePill.Opacity(workspaceJumpDimOpacity)
+				}
+				nodePill.Children(func() {
+					ui.Text(c, nodeText).MaxWidth(workspaceNodeSlotWidth - 8).
+						Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).
+						TextColor(nodeInk).SingleLine().Ellipsis("…").AccessHidden(true)
+				})
+			} else {
+				ui.Box(c).Width(workspaceNodeSlotWidth).Height(18).Shrink(0).AccessHidden(true)
+			}
+		}
+
+		textColor := tok.Text.Muted
+		fontWeight := 400
+		if selected {
+			textColor = tok.Selection.Text
+			fontWeight = 500
+		} else if containsSelected || wtHero {
+			textColor = tok.Text.Primary
+			fontWeight = 500
+		} else if hovered {
+			textColor = tok.Text.Primary
+		} else if wtDimmed {
+			textColor = tok.Text.Muted.Mix(tok.Surface.Canvas, 0.35)
+		}
+		if wtDisabled {
+			textColor = tok.Disabled.Text
+		}
+		ui.Text(c, branch).Grow(1).MinWidth(0).
+			Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).FontWeight(fontWeight).
+			TextColor(textColor).SingleLine().Ellipsis("…")
+	})
+}
+
+func renderWorkspaceWorktreeTail(
+	c *ui.Context,
+	row ui.Element,
+	proj *WorkspaceProject,
+	wt *WorkspaceWorktree,
+	rtl, dragActive bool,
+	onTail func(WorkspaceProject, WorkspaceWorktree, ui.Element),
+) {
+	c.Key("wt-tail-slot")
+	tailRow := ui.Row(c).Height(workspaceTailSlotWidth).Shrink(0).
+		Absolute().Top(1).Bottom(1).AlignItems(ui.Center).Gap(theme.SpaceHairline)
+	if rtl {
+		tailRow.Left(theme.SpaceTight)
+	} else {
+		tailRow.Right(theme.SpaceTight)
+	}
+	tailRow.Children(func() {
+		onTail(*proj, *wt, row)
+	})
+	if dragActive {
+		tailRow.Opacity(0).IgnoreInput(true)
+	}
 }
 
 func renderWorkspaceWorktree(
@@ -791,38 +659,7 @@ func renderWorkspaceSession(
 	styleWorkspaceRowSurface(c, row, tok, black, selected, false, interactive && !dragActive, focusVisible && !isDragged, inLiftedCard && !rb.virtual)
 	virtualLiftedSeam := rb.virtual && inLiftedCard && !isDragged
 	if virtualGuide&workspaceGuideLine != 0 || virtualLiftedSeam {
-		var seamFill ui.Color
-		if virtualLiftedSeam {
-			seamFill, _, _ = workspaceLiftedChrome(tok, dragActive)
-		}
-		drawGuide := virtualGuide&workspaceGuideLine != 0
-		guideInk := tok.Border.Subtle
-		first := virtualGuide&workspaceGuideFirst != 0
-		last := virtualGuide&workspaceGuideLast != 0
-		row.Draw(func(p *ui.Painter, r ui.Rect) {
-			if seamFill.A != 0 {
-				p.Fill(ui.Rect{X: r.X, Y: r.Y - theme.SpaceHairline, W: r.W, H: theme.SpaceHairline}, seamFill, 0)
-			}
-			if !drawGuide {
-				return
-			}
-			y0 := r.Y - theme.SpaceHairline
-			if first {
-				y0 = r.Y + 4
-			}
-			y1 := r.Y + r.H
-			if last {
-				y1 = r.Y + r.H - 4
-			}
-			if y1 <= y0 {
-				return
-			}
-			x := r.X + workspaceGuideCenterX
-			if rtl {
-				x = r.X + r.W - workspaceGuideCenterX - 1
-			}
-			p.Fill(ui.Rect{X: x, Y: y0, W: 1, H: y1 - y0}, guideInk, 0)
-		})
+		attachWorkspaceSessionGuidePainter(row, tok, virtualGuide, virtualLiftedSeam, dragActive, rtl)
 	}
 	if wtDim && !isDragged {
 		row.Opacity(workspaceWorktreeDimSession)
@@ -867,148 +704,8 @@ func renderWorkspaceSession(
 
 	hovered := row.Hovered() && interactive && !dragActive && !isDragged
 	row.Children(func() {
-		if sess.ProviderIcon != nil {
-			c.Key("provider-icon")
-			iconColor := tok.Text.Secondary
-			if selected || hovered {
-				iconColor = tok.Text.Primary
-			}
-			if unread {
-				iconColor = status.SessionUnreadInk(c.Theme(), dotOpts.Saturation)
-			}
-			if wtDim {
-				iconColor = tok.Text.Muted
-			}
-			if sessDisabled {
-				iconColor = tok.Disabled.Icon
-			}
-			ui.Icon(c, sess.ProviderIcon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(iconColor).AccessHidden(true)
-		}
-
-		// Show compact icon-only worktree membership badge only in flattened
-		// mode for sessions attached to a standalone (non-primary) worktree.
-		if !o.ShowWorktrees && wt != nil && !wt.Primary && wt.Branch != "" {
-			c.Key("wt-badge")
-			wtBadge := status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: wt.Branch})
-			if jumpMode && wtBadge.Valid() {
-				wtBadge.Opacity(workspaceJumpDimOpacity)
-			}
-		}
-
-		textColor := tok.Text.Primary
-		fontWeight := 400
-		if selected {
-			textColor = tok.Selection.Text
-			fontWeight = 500
-		}
-		if wtDim {
-			textColor = tok.Text.Secondary
-		}
-		if sessDisabled {
-			textColor = tok.Disabled.Text
-		}
-		c.Key("title")
-		ui.Text(c, sess.Title).Grow(1).MinWidth(0).
-			FontSize(tok.Typography.Label).FontWeight(fontWeight).
-			TextColor(textColor).SingleLine().Ellipsis("…")
-
-		// Strict 3-slot trailing alignment (left-to-right: Slot 3 runtime tag ->
-		// Slot 2 purple worker badge -> Slot 1 fixed 28-DIP status/archive/keycap).
-		// Runtime tags are completely independent of keyboard shortcuts and never
-		// replace purple worker badges: when worker badges are enabled and slot 3
-		// is shown, slot 2 reserves a fixed 28-DIP width for 0.0 DIP jitter.
-		// During either spotlight shortcut, competing pill badges desaturate to
-		// monochrome gray and dim without shifting layout.
-		actionFocused := workspaceRowActionFocused(row)
-		showRuntime := sess.Runtime != "" && (o.RuntimeTagMode == RuntimeTagAlways ||
-			(o.RuntimeTagMode == RuntimeTagHover && (hovered || focusVisible || actionFocused)))
-		showWorker := !o.HideWorkerBadges && sess.ActiveWorkers > 0
-		reserveWorkerSlot := !o.HideWorkerBadges && (showWorker || showRuntime)
-		pillTint := spotlight.badgeTint
-		if jumpMode || wtDim {
-			pillTint = theme.TintPercent(0)
-		}
-
-		if showRuntime {
-			c.Key("runtime-tag")
-			tag := status.SessionRuntimeTag(c, status.SessionRuntimeOptions{
-				Kind: sess.Runtime,
-				Tint: pillTint,
-			})
-			if tag.Valid() {
-				if jumpMode {
-					tag.Opacity(workspaceJumpDimOpacity)
-				} else if !reduced && o.RuntimeTagMode == RuntimeTagHover {
-					tag.Transition(ui.ElementTransition{
-						Duration:     overlay.ActionRevealDuration,
-						ExitDuration: -1,
-						Ease:         ui.EaseOut,
-						Enter:        &ui.Motion{Opacity: 0},
-					})
-				}
-			}
-		}
-		if reserveWorkerSlot {
-			c.Key("worker-slot")
-			ui.Row(c).MinWidth(workspaceWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-				if showWorker {
-					wb := status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
-						Count: sess.ActiveWorkers,
-						Tone:  status.SessionWorkerActive,
-						Max:   workspaceBadgeCountMax,
-						Tint:  pillTint,
-					})
-					if wb.Valid() {
-						wb.MinWidth(workspaceWorkerSlotWidth)
-						if jumpMode {
-							wb.Opacity(workspaceJumpDimOpacity)
-						}
-					}
-				}
-			})
-		}
-
-		showJumpCap := jumpMode && jumpSlot > 0
-		c.Key("tail-slot")
-		ui.Box(c).Size(workspaceTailSlotWidth, workspaceTailSlotWidth).Shrink(0).Children(func() {
-			c.Key("observation")
-			dotLayer := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center()
-			dotLayer.Children(func() {
-				status.SessionStatusDot(c, dotOpts)
-			})
-			tailActive := false
-			if o.OnSessionTail != nil {
-				c.Key("session-tail")
-				tailBox := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center()
-				tailBox.Children(func() {
-					tailActive = o.OnSessionTail(*proj, wt, sess, row)
-				})
-				if (showJumpCap || dragActive) && !tailActive {
-					tailBox.Opacity(0).IgnoreInput(true)
-				}
-			}
-			// While an active archive undo window is running, keep it visible;
-			// otherwise modifier peek renders the restrained 1..9 keycap in place.
-			if showJumpCap && !tailActive {
-				c.Key("jump-keycap")
-				capLayer := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center()
-				capLayer.Children(func() {
-					capEl := renderWorkspaceJumpKeycap(c, jumpSlot)
-					if capEl.Valid() && !reduced {
-						capEl.Transition(ui.ElementTransition{
-							Duration:     overlay.ActionRevealDuration,
-							ExitDuration: -1,
-							Ease:         ui.EaseOut,
-							Enter:        &ui.Motion{Opacity: 0},
-						})
-					}
-				})
-			}
-			tailReplacesDot := !dragActive && o.OnSessionTail != nil && (hovered || focusVisible || actionFocused)
-			if dotLayer.Valid() && (tailActive || tailReplacesDot || showJumpCap) {
-				dotLayer.Opacity(0).IgnoreInput(true)
-			}
-		})
+		renderWorkspaceSessionLeading(c, tok, wt, sess, dotOpts, o, selected, hovered, unread, wtDim, jumpMode, sessDisabled)
+		renderWorkspaceSessionTrailing(c, row, proj, wt, sess, dotOpts, spotlight, o, jumpSlot, hovered, focusVisible, dragActive, jumpMode, wtDim, reduced)
 		if !sessDisabled && !sess.Exiting {
 			attachWorkspaceRevealSweep(c, row, sess.ID, animation, tok, reduced, rtl)
 		}
@@ -1016,6 +713,207 @@ func renderWorkspaceSession(
 	if o.OnSessionRow != nil {
 		o.OnSessionRow(*proj, wt, sess, row)
 	}
+}
+
+func attachWorkspaceSessionGuidePainter(row ui.Element, tok theme.Tokens, virtualGuide workspaceVirtualGuide, virtualLiftedSeam, dragActive, rtl bool) {
+	var seamFill ui.Color
+	if virtualLiftedSeam {
+		seamFill, _, _ = workspaceLiftedChrome(tok, dragActive)
+	}
+	drawGuide := virtualGuide&workspaceGuideLine != 0
+	guideInk := tok.Border.Subtle
+	first := virtualGuide&workspaceGuideFirst != 0
+	last := virtualGuide&workspaceGuideLast != 0
+	row.Draw(func(p *ui.Painter, r ui.Rect) {
+		if seamFill.A != 0 {
+			p.Fill(ui.Rect{X: r.X, Y: r.Y - theme.SpaceHairline, W: r.W, H: theme.SpaceHairline}, seamFill, 0)
+		}
+		if !drawGuide {
+			return
+		}
+		y0 := r.Y - theme.SpaceHairline
+		if first {
+			y0 = r.Y + 4
+		}
+		y1 := r.Y + r.H
+		if last {
+			y1 = r.Y + r.H - 4
+		}
+		if y1 <= y0 {
+			return
+		}
+		x := r.X + workspaceGuideCenterX
+		if rtl {
+			x = r.X + r.W - workspaceGuideCenterX - 1
+		}
+		p.Fill(ui.Rect{X: x, Y: y0, W: 1, H: y1 - y0}, guideInk, 0)
+	})
+}
+
+func renderWorkspaceSessionLeading(
+	c *ui.Context,
+	tok theme.Tokens,
+	wt *WorkspaceWorktree,
+	sess WorkspaceSession,
+	dotOpts status.SessionStatusOptions,
+	o WorkspaceTreeOptions,
+	selected, hovered, unread, wtDim, jumpMode, sessDisabled bool,
+) {
+	if sess.ProviderIcon != nil {
+		c.Key("provider-icon")
+		iconColor := tok.Text.Secondary
+		if selected || hovered {
+			iconColor = tok.Text.Primary
+		}
+		if unread {
+			iconColor = status.SessionUnreadInkForTokens(tok, dotOpts.Saturation)
+		}
+		if wtDim {
+			iconColor = tok.Text.Muted
+		}
+		if sessDisabled {
+			iconColor = tok.Disabled.Icon
+		}
+		ui.Icon(c, sess.ProviderIcon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(iconColor).AccessHidden(true)
+	}
+
+	// Show compact icon-only worktree membership badge only in flattened
+	// mode for sessions attached to a standalone (non-primary) worktree.
+	if !o.ShowWorktrees && wt != nil && !wt.Primary && wt.Branch != "" {
+		c.Key("wt-badge")
+		wtBadge := status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: wt.Branch})
+		if jumpMode && wtBadge.Valid() {
+			wtBadge.Opacity(workspaceJumpDimOpacity)
+		}
+	}
+
+	textColor := tok.Text.Primary
+	fontWeight := 400
+	if selected {
+		textColor = tok.Selection.Text
+		fontWeight = 500
+	}
+	if wtDim {
+		textColor = tok.Text.Secondary
+	}
+	if sessDisabled {
+		textColor = tok.Disabled.Text
+	}
+	c.Key("title")
+	ui.Text(c, sess.Title).Grow(1).MinWidth(0).
+		FontSize(tok.Typography.Label).FontWeight(fontWeight).
+		TextColor(textColor).SingleLine().Ellipsis("…")
+}
+
+func renderWorkspaceSessionTrailing(
+	c *ui.Context,
+	row ui.Element,
+	proj *WorkspaceProject,
+	wt *WorkspaceWorktree,
+	sess WorkspaceSession,
+	dotOpts status.SessionStatusOptions,
+	spotlight *workspaceSpotlightFrame,
+	o WorkspaceTreeOptions,
+	jumpSlot int,
+	hovered, focusVisible, dragActive, jumpMode, wtDim, reduced bool,
+) {
+	// Strict 3-slot trailing alignment (left-to-right: Slot 3 runtime tag ->
+	// Slot 2 purple worker badge -> Slot 1 fixed 28-DIP status/archive/keycap).
+	// Runtime tags are completely independent of keyboard shortcuts and never
+	// replace purple worker badges: when worker badges are enabled and slot 3
+	// is shown, slot 2 reserves a fixed 28-DIP width for 0.0 DIP jitter.
+	// During either spotlight shortcut, competing pill badges desaturate to
+	// monochrome gray and dim without shifting layout.
+	actionFocused := workspaceRowActionFocused(row)
+	showRuntime := sess.Runtime != "" && (o.RuntimeTagMode == RuntimeTagAlways ||
+		(o.RuntimeTagMode == RuntimeTagHover && (hovered || focusVisible || actionFocused)))
+	showWorker := !o.HideWorkerBadges && sess.ActiveWorkers > 0
+	reserveWorkerSlot := !o.HideWorkerBadges && (showWorker || showRuntime)
+	pillTint := spotlight.badgeTint
+	if jumpMode || wtDim {
+		pillTint = theme.TintPercent(0)
+	}
+
+	if showRuntime {
+		c.Key("runtime-tag")
+		tag := status.SessionRuntimeTag(c, status.SessionRuntimeOptions{
+			Kind: sess.Runtime,
+			Tint: pillTint,
+		})
+		if tag.Valid() {
+			if jumpMode {
+				tag.Opacity(workspaceJumpDimOpacity)
+			} else if !reduced && o.RuntimeTagMode == RuntimeTagHover {
+				tag.Transition(ui.ElementTransition{
+					Duration:     overlay.ActionRevealDuration,
+					ExitDuration: -1,
+					Ease:         ui.EaseOut,
+					Enter:        &ui.Motion{Opacity: 0},
+				})
+			}
+		}
+	}
+	if reserveWorkerSlot {
+		c.Key("worker-slot")
+		ui.Row(c).MinWidth(workspaceWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			if showWorker {
+				wb := status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
+					Count: sess.ActiveWorkers,
+					Tone:  status.SessionWorkerActive,
+					Max:   workspaceBadgeCountMax,
+					Tint:  pillTint,
+				})
+				if wb.Valid() {
+					wb.MinWidth(workspaceWorkerSlotWidth)
+					if jumpMode {
+						wb.Opacity(workspaceJumpDimOpacity)
+					}
+				}
+			}
+		})
+	}
+
+	showJumpCap := jumpMode && jumpSlot > 0
+	c.Key("tail-slot")
+	ui.Box(c).Size(workspaceTailSlotWidth, workspaceTailSlotWidth).Shrink(0).Children(func() {
+		c.Key("observation")
+		dotLayer := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center()
+		dotLayer.Children(func() {
+			status.SessionStatusDot(c, dotOpts)
+		})
+		tailActive := false
+		if o.OnSessionTail != nil {
+			c.Key("session-tail")
+			tailBox := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center()
+			tailBox.Children(func() {
+				tailActive = o.OnSessionTail(*proj, wt, sess, row)
+			})
+			if (showJumpCap || dragActive) && !tailActive {
+				tailBox.Opacity(0).IgnoreInput(true)
+			}
+		}
+		// While an active archive undo window is running, keep it visible;
+		// otherwise modifier peek renders the restrained 1..9 keycap in place.
+		if showJumpCap && !tailActive {
+			c.Key("jump-keycap")
+			capLayer := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center()
+			capLayer.Children(func() {
+				capEl := renderWorkspaceJumpKeycap(c, jumpSlot)
+				if capEl.Valid() && !reduced {
+					capEl.Transition(ui.ElementTransition{
+						Duration:     overlay.ActionRevealDuration,
+						ExitDuration: -1,
+						Ease:         ui.EaseOut,
+						Enter:        &ui.Motion{Opacity: 0},
+					})
+				}
+			})
+		}
+		tailReplacesDot := !dragActive && o.OnSessionTail != nil && (hovered || focusVisible || actionFocused)
+		if dotLayer.Valid() && (tailActive || tailReplacesDot || showJumpCap) {
+			dotLayer.Opacity(0).IgnoreInput(true)
+		}
+	})
 }
 
 func workspaceRevealPeakAlpha(mode theme.AppearanceMode) float32 {

@@ -36,7 +36,7 @@ func layoutTerrainAnnotations(c *ui.Context, s *ActivityTerrainState, o Activity
 	tok := theme.TokensOf(c)
 	a := terrainAnnotations{Cell: cell}
 	measure := func(text string, weight int, width float32) (float32, float32) {
-		return c.MeasureText(width, ui.Span{Text: text, Font: c.Theme().Font, Size: tok.Typography.Caption, Weight: weight})
+		return c.MeasureText(width, ui.Span{Text: text, Font: tok.Typography.UIFont, Size: tok.Typography.Caption, Weight: weight})
 	}
 	var metrics terraincore.AnnotationMetrics
 	if cell >= 0 {

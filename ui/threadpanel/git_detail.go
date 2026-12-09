@@ -157,7 +157,7 @@ func renderGitCommitFiles(c *ui.Context, state *GitState, commit GitCommit, o Gi
 	for _, f := range commit.Files {
 		totalAdded = saturatingAddUint64(totalAdded, f.Added)
 		totalDeleted = saturatingAddUint64(totalDeleted, f.Deleted)
-		fileCountWidth = max(fileCountWidth, measureSingleCountWidth(c, tok, f.Added, f.Deleted))
+		fileCountWidth = max(fileCountWidth, measureSingleCountWidth(c, state, tok, f.Added, f.Deleted))
 		if f.Path != "" {
 			hasFileCopy = true
 		}
@@ -167,7 +167,7 @@ func renderGitCommitFiles(c *ui.Context, state *GitState, commit GitCommit, o Gi
 	}
 	fileTrailingWidth := float32(0)
 	if len(commit.Files) > 0 {
-		fileCountWidth = max(fileCountWidth, measureSingleCountWidth(c, tok, totalAdded, totalDeleted))
+		fileCountWidth = max(fileCountWidth, measureSingleCountWidth(c, state, tok, totalAdded, totalDeleted))
 		fileTrailingWidth = 2*fileCountWidth + gitDiffStatsGap + 2
 	}
 	actionSlots := 0

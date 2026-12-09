@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 const (
@@ -95,14 +96,14 @@ func blurStagger(o BlurOutUpOptions) time.Duration {
 }
 
 func blurDistance(o BlurOutUpOptions) float32 {
-	if finitePositive(o.Distance) {
+	if uimath.FinitePositive(o.Distance) {
 		return o.Distance
 	}
 	return blurOutUpDefaultDistance
 }
 
 func blurSigma(o BlurOutUpOptions) float32 {
-	if finitePositive(o.Blur) {
+	if uimath.FinitePositive(o.Blur) {
 		return o.Blur
 	}
 	return blurOutUpDefaultBlurSigma
@@ -185,7 +186,7 @@ func renderBlurOutUpWhole(c *ui.Context, text string, o BlurOutUpOptions) ui.Ele
 		if progress >= 1 && el.Settled(blurWholeChannel) {
 			st.active = false
 		} else {
-			eased := clamp01(progress)
+			eased := uimath.Clamp01(progress)
 			inv := 1 - eased
 			// Floor active alpha just above MyGo's 0.001 paint-skip threshold
 			// (rounds to 0/255 in 8-bit sRGB) so frame-0 Draw still catches

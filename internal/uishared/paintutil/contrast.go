@@ -19,7 +19,7 @@ func FitInk(preferred, backdrop ui.Color, minContrast float64, fallback ui.Color
 	if !passes(pole) {
 		return pole
 	}
-	preferred.A = 255
+	preferred = theme.WithAlpha8(preferred, 255)
 	if passes(preferred) {
 		return preferred
 	}

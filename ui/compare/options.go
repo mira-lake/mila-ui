@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -186,9 +187,6 @@ func flickSpring(velocity float32) ui.Animation {
 	}
 }
 
-func finiteFloat64(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
-func finiteFloat32(v float32) bool { return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) }
-
 func clampPosition(v float64) float64 {
 	if math.IsNaN(v) {
 		return defaultPosition
@@ -202,18 +200,8 @@ func clampPosition(v float64) float64 {
 	return v
 }
 
-func clamp01(v float32) float32 {
-	if !finiteFloat32(v) || v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
-}
-
 func sanitizeRadius(r float32) float32 {
-	if !finiteFloat32(r) || r <= 0 {
+	if !uimath.IsFinite(r) || r <= 0 {
 		return 0
 	}
 	return r
@@ -221,7 +209,7 @@ func sanitizeRadius(r float32) float32 {
 
 func resolveKeyStep(step float64) (fine, coarse float64) {
 	fine = defaultKeyStep
-	if finiteFloat64(step) && step > 0 && step <= 1 {
+	if uimath.IsFinite(step) && step > 0 && step <= 1 {
 		fine = step
 	}
 	coarse = min(1.0, max(fine*3, minCoarseKeyStep))
@@ -232,13 +220,6 @@ func sameFloat(a, b float64) bool {
 	return a == b || (math.IsNaN(a) && math.IsNaN(b))
 }
 
-func abs32(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
-}
-
 func smoothstep(edge0, edge1, x float32) float32 {
 	if edge1 <= edge0 {
 		if x >= edge1 {
@@ -246,7 +227,7 @@ func smoothstep(edge0, edge1, x float32) float32 {
 		}
 		return 0
 	}
-	t := clamp01((x - edge0) / (edge1 - edge0))
+	t := uimath.Clamp01Finite((x - edge0) / (edge1 - edge0))
 	return t * t * (3 - 2*t)
 }
 
@@ -261,7 +242,7 @@ func dividerXFor(shown, width float32, rtl bool) float32 {
 }
 
 func posFromX(x, width float32, rtl bool) float64 {
-	if width <= 0 || !finiteFloat32(x) {
+	if width <= 0 || !uimath.IsFinite(x) {
 		return defaultPosition
 	}
 	frac := float64(x / width)
@@ -275,7 +256,7 @@ func posFromX(x, width float32, rtl bool) float64 {
 // overshoot threshold (w * dist) so flicking into 0 or 1 preserves wrist
 // momentum while settling monotonically without hidden clamping bounce.
 func clampFlickVelocity(vPos, dist float32) float32 {
-	if !finiteFloat32(vPos) || dist <= 0 {
+	if !uimath.IsFinite(vPos) || dist <= 0 {
 		return 0
 	}
 	w := float32(2 * math.Pi / theme.DurationSpring.Seconds())

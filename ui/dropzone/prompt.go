@@ -3,6 +3,7 @@ package dropzone
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -112,7 +113,7 @@ func (v *view) renderPrompt(c *ui.Context, zoneRadius float32, dragging, rowsIns
 		noteSlot := ui.Column(c).AlignItems(ui.Center).MaxWidthPercent(100).Clip()
 		noteOpen := dropzoneMotion(noteSlot, "note-open", noteOpenTarget, smoothSpring, v.reduced)
 		if noteOpen > 0.01 {
-			noteSlot.Height(22 * noteOpen).Opacity(clamp01(noteOpen * 1.25)).AccessHidden(v.compact)
+			noteSlot.Height(22 * noteOpen).Opacity(uimath.Clamp[float32](noteOpen*1.25, 0, 1)).AccessHidden(v.compact)
 			noteSlot.Children(func() {
 				ui.Box(c).Height(6)
 				noteElem = ui.Text(c, v.prompt.note).FontSize(tok.Typography.Caption).LineHeight(1.35).

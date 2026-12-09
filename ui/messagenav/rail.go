@@ -55,7 +55,7 @@ func quietTickColor(tok *theme.Tokens) ui.Color {
 // Ticks anchor to the outer (start) edge and taper around the active reading
 // position at rest; hover extends nearby ticks inward toward the content without moving their hit
 // areas. Native list keys inspect and navigate; Enter repeats a jump.
-// Previews contain supplied text.
+// Previews contain supplied text. Passing a nil state returns an empty element.
 func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 	if s == nil {
 		return ui.Element{}

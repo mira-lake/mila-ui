@@ -53,7 +53,7 @@ func StyleRowAction(row, action ui.Element, active bool) ui.Element
    The chevron and tree arrow keys control disclosure. The
    [Gallery](../architecture/gallery.md#navigation-disclosure) also toggles
    a top-level group's caller-owned `Open` value from `OnSelect`.
-4. **Object actions**: `Trailing(c, id, row)` attaches row-local actions to the
+4. **Object actions**: `Trailing(id, row)` attaches row-local actions to the
    original object. For contextual actions, compose `menu.ActionMenu` with
    `ContextOnly: true`; the action does not navigate or collapse its row.
 5. **Host responsibilities**: The caller owns data, filtering, loading,

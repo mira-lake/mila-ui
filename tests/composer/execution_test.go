@@ -2176,3 +2176,65 @@ func TestExecutionPickerBlocksReleaseAfterLateAncestorDisable(t *testing.T) {
 		t.Fatalf("disabled execution picker left permission changes=%d, open=%t", changes, state.Open)
 	}
 }
+
+func TestExecutionPickerChevronBrightensOnHoverAndFocus(t *testing.T) {
+	var state composer.ExecutionState
+	tt := newComposerTester(420, 160, true, func(c *ui.Context) {
+		ui.Row(c).Fill().Padding(24).AlignItems(ui.Center).Children(func() {
+			composer.ExecutionPicker(c, &state, composer.ExecutionOptions{
+				Models:       sampleExecutionModels(),
+				ModelID:      "gpt-5.4",
+				ReduceMotion: true,
+			})
+		})
+	})
+	tt.Frame()
+
+	btn, ok := tt.AccessByRole(ui.RoleButton, "GPT-5.4")
+	if !ok {
+		t.Fatal("missing execution picker trigger button")
+	}
+	r := btn.Bounds
+
+	// Sample peak luminance inside the trailing chevron icon area (rightmost 18 DIP of the capsule).
+	chevronPeakLuma := func() int {
+		img := tt.Image()
+		x0 := int(r.X + r.W - 20)
+		x1 := int(r.X + r.W - 6)
+		y0 := int(r.Y + 6)
+		y1 := int(r.Y + r.H - 6)
+		peak := 0
+		for y := y0; y <= y1; y++ {
+			for x := x0; x <= x1; x++ {
+				px := img.RGBAAt(x, y)
+				luma := int(px.R) + int(px.G) + int(px.B)
+				if luma > peak {
+					peak = luma
+				}
+			}
+		}
+		return peak
+	}
+
+	// Move pointer well away for resting state.
+	tt.Move(2, 2)
+	tt.Frame()
+	restPeak := chevronPeakLuma()
+
+	// Hover trigger -> closed chevron must brighten from Text.Muted to Text.Secondary.
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
+	hoverPeak := chevronPeakLuma()
+	if hoverPeak <= restPeak+20 {
+		t.Fatalf("closed chevron did not brighten on hover: rest=%d hover=%d", restPeak, hoverPeak)
+	}
+
+	// Move pointer away and focus trigger via Tab -> closed chevron must also brighten on focus.
+	tt.Move(2, 2)
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	focusPeak := chevronPeakLuma()
+	if focusPeak <= restPeak+20 {
+		t.Fatalf("closed chevron did not brighten on focus: rest=%d focus=%d", restPeak, focusPeak)
+	}
+}

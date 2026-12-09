@@ -123,12 +123,12 @@ func renderPastedSnippetChip(
 	reduced bool,
 ) ui.Element {
 	sn := snip
-	isOpen := state.expandedSnippetID == sn.ID
+	isOpen := state.att.expandedSnippetID == sn.ID
 	lineStr := fmt.Sprint(sn.LineCount)
 	charStr := fmt.Sprint(sn.CharCount)
 	chipText := lineStr + "L"
 	chipTip := sn.Preview
-	if anchor := state.attachmentAnchors[sn.ID]; anchor.Badge != "" {
+	if anchor := state.att.attachmentAnchors[sn.ID]; anchor.Badge != "" {
 		chipText = anchor.Badge + " · " + lineStr + "L"
 		if chipTip != "" {
 			chipTip = anchor.Token + " · " + chipTip
@@ -157,10 +157,10 @@ func renderPastedSnippetChip(
 	}
 	if !o.Disabled {
 		spec.bodyAction = func(*ui.Handle) {
-			if state.expandedSnippetID == sn.ID {
-				state.expandedSnippetID = ""
+			if state.att.expandedSnippetID == sn.ID {
+				state.att.expandedSnippetID = ""
 			} else {
-				state.expandedSnippetID = sn.ID
+				state.att.expandedSnippetID = sn.ID
 			}
 		}
 	}
@@ -176,10 +176,10 @@ func renderPastedSnippetChip(
 		spec.remove = remove
 	}
 	chip := renderDockChip(c, state, "paste-"+keyPart(sn.ID), tok, palette, spec, o.ReduceMotion)
-	open := state.expandedSnippetID == sn.ID
+	open := state.att.expandedSnippetID == sn.ID
 	available := overlay.WatchAnchor(c, chip, &open, func() {
-		if state.expandedSnippetID == sn.ID {
-			state.expandedSnippetID = ""
+		if state.att.expandedSnippetID == sn.ID {
+			state.att.expandedSnippetID = ""
 		}
 	})
 	if available == nil {
@@ -266,7 +266,7 @@ func renderPastedSnippetChip(
 								if o.Attachments.OnAttachmentsChange != nil {
 									o.Attachments.OnAttachmentsChange()
 								}
-								state.editorHandle.Focus(c)
+								state.ed.editorHandle.Focus(c)
 							}
 						})
 					})
@@ -276,8 +276,8 @@ func renderPastedSnippetChip(
 	if panel != (ui.Element{}) {
 		panel.Role(ui.RoleDialog).Label(i18n.Text(c, "composerPastedPopoverLabel", nil))
 	}
-	if !open && state.expandedSnippetID == sn.ID {
-		state.expandedSnippetID = ""
+	if !open && state.att.expandedSnippetID == sn.ID {
+		state.att.expandedSnippetID = ""
 	}
 	return chip
 }

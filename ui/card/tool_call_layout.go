@@ -54,7 +54,7 @@ func measureToolCallDiffStatsWidth(c *ui.Context, stats *ToolCallDiffStats) floa
 	if stats == nil || (stats.Added <= 0 && stats.Deleted <= 0) {
 		return 0
 	}
-	font := c.Theme().Font
+	font := tok.Typography.UIFont
 	var w float32
 	if stats.Added > 0 {
 		w += measureToolCallSpanWidth(c, "+"+strconv.Itoa(stats.Added), font, tok.Typography.Caption, 500, "tnum")
@@ -117,7 +117,7 @@ func cachedToolCallRowPlan(
 	key := toolCallRowPlanKey{
 		availW:            availW,
 		fromBoxBounds:     fromBoxBounds,
-		font:              c.Theme().Font,
+		font:              tok.Typography.UIFont,
 		monoFont:          tok.Typography.MonoFont,
 		labelSize:         tok.Typography.Label,
 		captionSize:       tok.Typography.Caption,
@@ -209,7 +209,7 @@ func planToolCallRowLayout(
 		return plan
 	}
 
-	font := c.Theme().Font
+	font := tok.Typography.UIFont
 	innerW := availW - plan.padStart - plan.padEnd
 
 	// Leading icon (14), flexible summary slot, trailing status slot (16), and

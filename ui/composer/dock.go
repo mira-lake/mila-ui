@@ -32,21 +32,21 @@ type dockOverflowState struct {
 }
 
 func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State, viewer *imageviewer.State, o Options, tok theme.Tokens, palette composerPalette, armedRefIdx int, preparing, reduced bool) {
-	if !state.dockDefaultApplied {
-		state.dockDefaultApplied = true
-		state.lastDefaultCollapsed = o.Dock.DefaultCollapsed
+	if !state.tray.dockDefaultApplied {
+		state.tray.dockDefaultApplied = true
+		state.tray.lastDefaultCollapsed = o.Dock.DefaultCollapsed
 		if o.Dock.DefaultCollapsed {
 			state.DockCollapsed = true
 		}
-	} else if state.lastDefaultCollapsed != o.Dock.DefaultCollapsed {
-		state.lastDefaultCollapsed = o.Dock.DefaultCollapsed
+	} else if state.tray.lastDefaultCollapsed != o.Dock.DefaultCollapsed {
+		state.tray.lastDefaultCollapsed = o.Dock.DefaultCollapsed
 		state.DockCollapsed = o.Dock.DefaultCollapsed
 	}
 
 	showRefs := o.Dock.ShowReferences
 	visibleRefCount := 0
 	if showRefs {
-		for _, ref := range state.refs {
+		for _, ref := range state.ed.refs {
 			if ref.Trigger != composercore.TriggerAttachment {
 				visibleRefCount++
 			}
@@ -56,16 +56,16 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 	if preparing {
 		prepCount = 1
 	}
-	visibleCount := files.Len() + len(state.pastedSnippets) + len(state.draftAttachments) + visibleRefCount + prepCount
+	visibleCount := files.Len() + len(state.att.pastedSnippets) + len(state.att.draftAttachments) + visibleRefCount + prepCount
 	if visibleCount == 0 {
-		state.dockScopeOpen = false
+		state.tray.dockScopeOpen = false
 		return
 	}
 
 	collapsed := state.DockCollapsed && !o.Dock.DisableCollapse
 	if collapsed {
-		state.dockScopeOpen = false
-		state.expandedSnippetID = ""
+		state.tray.dockScopeOpen = false
+		state.att.expandedSnippetID = ""
 		c.Key(state.key("dock"))
 		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Children(func() {
 			renderDockCollapseToggle(c, state, o, tok, palette, visibleCount, true)
@@ -78,7 +78,7 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 	files.ForEach(func(item dropzone.ItemSummary) bool {
 		if item.Category == dropzone.CategoryImage || item.Thumbnail != nil {
 			images = append(images, item)
-			if item.Thumbnail != nil && len(state.draftAttachments) > 0 {
+			if item.Thumbnail != nil && len(state.att.draftAttachments) > 0 {
 				if previews == nil {
 					previews = make(map[string]dropzone.ItemSummary)
 				}
@@ -89,14 +89,14 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 		}
 		return true
 	})
-	chipOrder := make([]string, 0, len(images)+len(documents)+len(state.pastedSnippets))
+	chipOrder := make([]string, 0, len(images)+len(documents)+len(state.att.pastedSnippets))
 	for _, item := range images {
 		chipOrder = append(chipOrder, "file-"+item.ID)
 	}
 	for _, item := range documents {
 		chipOrder = append(chipOrder, "file-"+item.ID)
 	}
-	for _, sn := range state.pastedSnippets {
+	for _, sn := range state.att.pastedSnippets {
 		chipOrder = append(chipOrder, "paste-"+sn.ID)
 	}
 
@@ -112,7 +112,7 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 	if hasToggle && ov.toggleW > 0 {
 		toggleReserve = ov.toggleW + 5
 	}
-	hasScope := len(state.draftAttachments) > 0 && !o.Disabled && !o.ReadOnly
+	hasScope := len(state.att.draftAttachments) > 0 && !o.Disabled && !o.ReadOnly
 	if !hasScope {
 		ov.scopeW = 0
 	}
@@ -141,8 +141,8 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 
 		c.Key("compact-dock-scroll")
 		scroll := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Height(compactDockChipHeight + 2).
-			Scrollbars(false).TrackScroll(&state.dockScroll)
-		maskDockEdges(c, scroll, state.dockScroll, tok)
+			Scrollbars(false).TrackScroll(&state.tray.dockScroll)
+		maskDockEdges(c, scroll, state.tray.dockScroll, tok)
 		scroll.DrawOver(func(_ *ui.Painter, r ui.Rect) {
 			if math.Abs(float64(r.W-ov.scrollW)) > 0.5 {
 				ov.scrollW = r.W
@@ -182,14 +182,14 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 			})
 			track.Children(func() {
 				armedAttachmentID := ""
-				if armedRefIdx >= 0 && armedRefIdx < len(state.refs) &&
-					state.refs[armedRefIdx].Trigger == composercore.TriggerAttachment {
-					armedAttachmentID = state.refs[armedRefIdx].ID
+				if armedRefIdx >= 0 && armedRefIdx < len(state.ed.refs) &&
+					state.ed.refs[armedRefIdx].Trigger == composercore.TriggerAttachment {
+					armedAttachmentID = state.ed.refs[armedRefIdx].ID
 				}
 				for i, item := range images {
 					trackChip(renderDockFile(c, state, files, viewer, item, true, chipOrder, i, armedAttachmentID == item.ID, o, tok, palette))
 				}
-				for _, att := range state.draftAttachments {
+				for _, att := range state.att.draftAttachments {
 					if att.Kind == "image" {
 						trackChip(renderDockDraftAttachment(c, state, files, viewer, att, previews[att.ID], o, tok, palette))
 					}
@@ -197,7 +197,7 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 				for i, item := range documents {
 					trackChip(renderDockFile(c, state, files, viewer, item, false, chipOrder, len(images)+i, armedAttachmentID == item.ID, o, tok, palette))
 				}
-				for _, att := range state.draftAttachments {
+				for _, att := range state.att.draftAttachments {
 					if att.Kind != "image" && att.Kind != "ref" {
 						trackChip(renderDockDraftAttachment(c, state, files, viewer, att, dropzone.ItemSummary{}, o, tok, palette))
 					}
@@ -205,18 +205,18 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 				if preparing {
 					trackChip(renderPreparingAttachmentChip(c, tok, palette, o.ReduceMotion))
 				}
-				for i, sn := range state.pastedSnippets {
+				for i, sn := range state.att.pastedSnippets {
 					trackChip(renderPastedSnippetChip(c, state, sn, chipOrder, len(images)+len(documents)+i, armedAttachmentID == sn.ID, o, tok, palette, reduced))
 				}
 				if showRefs {
-					for i, ref := range state.refs {
+					for i, ref := range state.ed.refs {
 						if ref.Trigger == composercore.TriggerAttachment {
 							continue
 						}
 						trackChip(renderDockReference(c, state, ref, i, armedRefIdx == i, o, tok, palette))
 					}
 				}
-				for _, att := range state.draftAttachments {
+				for _, att := range state.att.draftAttachments {
 					if att.Kind == "ref" {
 						trackChip(renderDockDraftAttachment(c, state, files, viewer, att, dropzone.ItemSummary{}, o, tok, palette))
 					}
@@ -237,7 +237,7 @@ func renderCompactToolbarDock(c *ui.Context, state *State, files *dropzone.State
 				}
 			})
 		} else {
-			state.dockScopeOpen = false
+			state.tray.dockScopeOpen = false
 		}
 	})
 }
@@ -275,10 +275,11 @@ func renderDockCollapseToggle(
 		}
 		oledControl(tok, btn, true, false)
 		btn.TextColor(ink)
+		onCollapsedChange := o.Dock.OnCollapsedChange
 		btn.OnClick(func() {
 			state.DockCollapsed = false
-			if o.Dock.OnCollapsedChange != nil {
-				o.Dock.OnCollapsedChange(false)
+			if onCollapsedChange != nil {
+				onCollapsedChange(false)
 			}
 		})
 		return btn
@@ -302,12 +303,13 @@ func renderDockCollapseToggle(
 	}
 	oledControl(tok, btn, false, false)
 	btn.TextColor(ink)
+	onCollapsedChange := o.Dock.OnCollapsedChange
 	btn.OnClick(func() {
 		state.DockCollapsed = true
-		state.dockScopeOpen = false
-		state.expandedSnippetID = ""
-		if o.Dock.OnCollapsedChange != nil {
-			o.Dock.OnCollapsedChange(true)
+		state.tray.dockScopeOpen = false
+		state.att.expandedSnippetID = ""
+		if onCollapsedChange != nil {
+			onCollapsedChange(true)
 		}
 	})
 	return btn
@@ -339,14 +341,14 @@ func renderDockOverflowCue(c *ui.Context, state *State, o Options, tok theme.Tok
 	oledControl(tok, btn, true, false)
 	btn.TextColor(ink)
 	btn.OnClick(func() {
-		if state.dockScroll.MaxX <= 0 {
+		if state.tray.dockScroll.MaxX <= 0 {
 			return
 		}
 		step := max(float32(80), ov.scrollW*0.75)
-		if state.dockScroll.X >= state.dockScroll.MaxX-4 {
-			state.dockScroll.X = 0
+		if state.tray.dockScroll.X >= state.tray.dockScroll.MaxX-4 {
+			state.tray.dockScroll.X = 0
 		} else {
-			state.dockScroll.X = min(state.dockScroll.MaxX, state.dockScroll.X+step)
+			state.tray.dockScroll.X = min(state.tray.dockScroll.MaxX, state.tray.dockScroll.X+step)
 		}
 	})
 }
@@ -470,8 +472,8 @@ func renderDockChip(c *ui.Context, state *State, key string, tok theme.Tokens, p
 			c.Key("remove")
 			renderDockIconButton(c, tok, spec.removeLabel, icons.X(), tok.Text.Muted, reduced).
 				Bind(handle).OnClick(spec.remove)
-			if state.pendingFocusID == key {
-				state.pendingFocusID = ""
+			if state.ed.pendingFocusID == key {
+				state.ed.pendingFocusID = ""
 				handle.Focus(c)
 			}
 		}
@@ -549,12 +551,12 @@ func renderDockDraftAttachment(c *ui.Context, state *State, files *dropzone.Stat
 		spec.remove = func() {
 			state.RemoveDraftAttachment(att.ID)
 			if att.Kind == "ref" {
-				if idx := linkedDraftReferenceIndex(state.refs, att); idx >= 0 {
+				if idx := linkedDraftReferenceIndex(state.ed.refs, att); idx >= 0 {
 					removeTrackedReferenceAt(state, idx)
-					if !o.Completion.DisableShortRefs && shouldShrinkShortRefs(state.refs) {
-						applyShortRefMode(state, true, state.pendingSelStart, state.pendingSelEnd)
+					if !o.Completion.DisableShortRefs && shouldShrinkShortRefs(state.ed.refs) {
+						applyShortRefMode(state, true, state.ed.pendingSelStart, state.ed.pendingSelEnd)
 					}
-					state.editorHandle.Focus(c)
+					state.ed.editorHandle.Focus(c)
 				}
 			}
 		}
@@ -614,8 +616,8 @@ func renderDockReference(c *ui.Context, state *State, ref composercore.TrackedRe
 		spec.removeLabel = i18n.Text(c, "composerCompletionRemoveRef", map[string]any{"label": removeLabel})
 		spec.remove = func() {
 			removeTrackedReferenceAt(state, idx)
-			shrinkShortRefsIfNeeded(state, o, state.pendingSelStart, state.pendingSelEnd)
-			state.editorHandle.Focus(c)
+			shrinkShortRefsIfNeeded(state, o, state.ed.pendingSelStart, state.ed.pendingSelEnd)
+			state.ed.editorHandle.Focus(c)
 		}
 	}
 	// Multiple occurrences of the same token need distinct element identities.
@@ -635,10 +637,10 @@ func dockPopoverPlacement(c *ui.Context, anchor ui.Element, height float32) surf
 }
 
 func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, palette composerPalette, scrollCollapsed bool) ui.Element {
-	draftAtts := state.draftAttachments
+	draftAtts := state.att.draftAttachments
 	includedCount := 0
 	for _, att := range draftAtts {
-		if !state.draftExcludedIDs[att.ID] {
+		if !state.att.draftExcludedIDs[att.ID] {
 			includedCount++
 		}
 	}
@@ -663,20 +665,20 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 	} else {
 		btn = button.Button(c, count, opts)
 	}
-	btn.Label(tip).Tooltip(tip).HasPopup(ui.PopupDialog).Expanded(state.dockScopeOpen).KeepFocus()
-	active := btn.Hovered() || state.dockScopeOpen
+	btn.Label(tip).Tooltip(tip).HasPopup(ui.PopupDialog).Expanded(state.tray.dockScopeOpen).KeepFocus()
+	active := btn.Hovered() || state.tray.dockScopeOpen
 	if active {
 		btn.Background(tok.Selection.SurfaceHover).Border(1, tok.Selection.Border)
 	}
-	oledControl(tok, btn, true, state.dockScopeOpen)
+	oledControl(tok, btn, true, state.tray.dockScopeOpen)
 	btn.FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(dockScopeInk(tok, palette.surface, tok.Action.InlineText, active))
 	btn.OnClick(func() {
-		state.dockScopeOpen = !state.dockScopeOpen
+		state.tray.dockScopeOpen = !state.tray.dockScopeOpen
 	})
 
-	if available := overlay.WatchAnchor(c, btn, &state.dockScopeOpen, nil); available != nil {
+	if available := overlay.WatchAnchor(c, btn, &state.tray.dockScopeOpen, nil); available != nil {
 		c.Key(state.key("dock-scope"))
-		surface.PopoverWith(c, btn, &state.dockScopeOpen, surface.PopoverOptions{
+		surface.PopoverWith(c, btn, &state.tray.dockScopeOpen, surface.PopoverOptions{
 			Placement: dockPopoverPlacement(c, btn, 240),
 			Width:     286,
 			MaxHeight: 240,
@@ -735,14 +737,14 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 						return
 					}
 					allIncluded := includedCount == len(draftAtts)
-					if state.draftExcludedIDs == nil {
-						state.draftExcludedIDs = make(map[string]bool)
+					if state.att.draftExcludedIDs == nil {
+						state.att.draftExcludedIDs = make(map[string]bool)
 					}
 					for _, a := range draftAtts {
 						if allIncluded {
-							state.draftExcludedIDs[a.ID] = true
+							state.att.draftExcludedIDs[a.ID] = true
 						} else {
-							delete(state.draftExcludedIDs, a.ID)
+							delete(state.att.draftExcludedIDs, a.ID)
 						}
 					}
 				})
@@ -757,7 +759,7 @@ func renderDockScope(c *ui.Context, state *State, o Options, tok theme.Tokens, p
 				}).KeepFocus()
 				done.OnClick(func() {
 					if available() {
-						state.dockScopeOpen = false
+						state.tray.dockScopeOpen = false
 					}
 				})
 			})

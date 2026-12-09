@@ -3,6 +3,7 @@ package architecture_test
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -33,7 +34,8 @@ type tokenDebt struct {
 // Tracked via go/types:
 //   - colorLit:    ui.Hex, ui.RGB, ui.RGBA (including aliases, dot imports, and
 //     function values) plus non-empty ui.Color{...} composite literals.
-//   - staticAlpha: (ui.Color).Alpha(arg) and theme.ScaleAlpha(c, arg) where arg
+//   - staticAlpha: theme.WithAlpha8(c, arg) for constants from 1 through 254, and
+//     (ui.Color).Alpha(arg) and theme.ScaleAlpha(c, arg) where arg
 //     is a compile-time constant expression (including const identifiers, unary/
 //     binary folding like 1-.5 or +.5) or a local variable assigned only
 //     compile-time constants in its function body.
@@ -42,8 +44,11 @@ type tokenDebt struct {
 // ceiling of {0, 0}. Both regressions (got > limit) AND stale ceilings
 // (got < limit or removed package) fail TestSemanticTokenRatchet so paid-down
 // debt can never be silently re-spent.
-// All 67 legacy packages have completed migration to V3 ui/theme semantic tokens.
-var legacyTokenDebt = map[string]tokenDebt{}
+// Narrow, verified static-opacity budgets that cannot be replaced by semantic tokens.
+var legacyTokenDebt = map[string]tokenDebt{
+	"codeblock":  {staticAlpha: 2}, // syntax_resolve.go: standalone IDE syntax-palette selection and scrollbar alpha constants
+	"diffviewer": {staticAlpha: 1}, // gutter.go: translucent DrawOver intraline word overlay on OLED where tone.SurfacePressed is opaque
+}
 
 // exemptPaletteDataFiles lists the narrow file-scoped data exemptions outside
 // ui/theme and ui/icons/brands, keyed by slash-separated path relative to ui/.
@@ -116,7 +121,7 @@ func checkRatchetBudgets(actual, budgets map[string]tokenDebt) []string {
 		}
 		if got.staticAlpha > limit.staticAlpha {
 			errs = append(errs, fmt.Sprintf(
-				"ui/%s: static opacity derivation count (.Alpha/ScaleAlpha) = %d, exceeds ratchet ceiling %d; consume ui/theme semantic tokens",
+				"ui/%s: static opacity derivation count (.Alpha/ScaleAlpha/WithAlpha8) = %d, exceeds ratchet ceiling %d; consume ui/theme semantic tokens",
 				pkg, got.staticAlpha, limit.staticAlpha))
 		} else if got.staticAlpha < limit.staticAlpha {
 			errs = append(errs, fmt.Sprintf(
@@ -346,7 +351,7 @@ func typeCheckAndCountSource(t *testing.T, filename, src string, exports map[str
 	if _, err := conf.Check("synthetic/testpkg", fset, []*ast.File{f}, info); err != nil {
 		t.Fatalf("type-check %s: %v", filename, err)
 	}
-	return tokenCounter(productionFile{f, info})(f)
+	return tokenCounter(newProductionFile(f, info))(f)
 }
 
 func sharedTokenProblems(files map[string]productionFile, allowed map[string]tokenDebt) []string {
@@ -371,13 +376,15 @@ func sharedTokenProblems(files map[string]productionFile, allowed map[string]tok
 // tokenCounter resolves file-wide bindings once, including assignments outside the declaration being counted.
 func tokenCounter(file productionFile) func(ast.Node) tokenDebt {
 	info := file.info
+	byteRefs := alphaByteReferences(file)
+	byteVars := collectConstOnlyVars(file, alphaByteConstant, false)
 	if info == nil {
-		imports := importedNames(file.file)
+		imports := file.importNames()
 		return func(root ast.Node) tokenDebt {
-			return countSyntaxTokens(root, imports)
+			return countSyntaxTokens(root, imports, file, byteRefs, byteVars)
 		}
 	}
-	constVars := collectConstOnlyVars(file.file, info)
+	constVars := collectConstOnlyVars(file, func(v constant.Value) bool { return v != nil }, true)
 	alphaFnVars, scaleFnVars := collectOpacityFnVars(file.file, info)
 	return func(root ast.Node) tokenDebt {
 		var total tokenDebt
@@ -406,6 +413,9 @@ func tokenCounter(file productionFile) func(ast.Node) tokenDebt {
 					total.colorLit++
 				}
 			case *ast.CallExpr:
+				if withStaticAlphaByte(file, node, byteRefs, byteVars) {
+					total.staticAlpha++
+				}
 				if arg, ok := opacityCallArg(node, info, alphaFnVars, scaleFnVars); ok {
 					if isStaticAlphaArg(arg, info, constVars) {
 						total.staticAlpha++
@@ -424,7 +434,7 @@ func isMyGoColorType(typ types.Type) bool {
 
 // countSyntaxTokens covers references that can be identified without linking
 // a platform file to the rest of its package.
-func countSyntaxTokens(root ast.Node, imports map[string]string) tokenDebt {
+func countSyntaxTokens(root ast.Node, imports map[string]string, file productionFile, byteRefs, byteVars map[any]bool) tokenDebt {
 	var total tokenDebt
 	selectorNames := map[*ast.Ident]bool{}
 	ast.Inspect(root, func(n ast.Node) bool {
@@ -454,6 +464,9 @@ func countSyntaxTokens(root ast.Node, imports map[string]string) tokenDebt {
 			}
 		case *ast.CallExpr:
 			fun := ast.Unparen(node.Fun)
+			if withStaticAlphaByte(file, node, byteRefs, byteVars) {
+				total.staticAlpha++
+			}
 			if len(node.Args) == 2 && syntaxImportMember(fun, imports, milaThemeImportPath) == "ScaleAlpha" &&
 				syntaxStaticNumber(node.Args[1]) {
 				total.staticAlpha++
@@ -670,38 +683,37 @@ func collectOpacityFnVars(f *ast.File, info *types.Info) (alphaVars, scaleVars m
 //	alpha := float32(.10); if dark { alpha = .20 }; c.Alpha(alpha)
 //
 // while allowing dynamic animation progress variables.
-func collectConstOnlyVars(f *ast.File, info *types.Info) map[*types.Var]bool {
-	hasConstAssign := make(map[*types.Var]bool)
-	disqualified := make(map[*types.Var]bool)
+func collectConstOnlyVars(f productionFile, accepts func(constant.Value) bool, allowZeroValue bool) map[any]bool {
+	hasConstAssign := make(map[any]bool)
+	disqualified := make(map[any]bool)
 
-	disqualifyList := func(fields *ast.FieldList) {
-		if fields == nil {
-			return
+	varOf := func(expr ast.Expr) any {
+		key := gateBinding(f, expr)
+		switch v := key.(type) {
+		case *types.Var:
+			if allowZeroValue || v.Pkg() == nil || v.Parent() != v.Pkg().Scope() {
+				return v
+			}
+		case *ast.Object:
+			if v.Kind == ast.Var && (allowZeroValue || f.file.Scope.Lookup(v.Name) != v) {
+				return v
+			}
 		}
-		for _, fl := range fields.List {
-			for _, name := range fl.Names {
-				if v, ok := info.Defs[name].(*types.Var); ok {
-					disqualified[v] = true
+		return nil
+	}
+	disqualifyList := func(fields *ast.FieldList) {
+		if fields != nil {
+			for _, field := range fields.List {
+				for _, id := range field.Names {
+					if v := varOf(id); v != nil {
+						disqualified[v] = true
+					}
 				}
 			}
 		}
 	}
 
-	varOf := func(expr ast.Expr) *types.Var {
-		id, ok := expr.(*ast.Ident)
-		if !ok {
-			return nil
-		}
-		if v, ok := info.Defs[id].(*types.Var); ok {
-			return v
-		}
-		if v, ok := info.Uses[id].(*types.Var); ok {
-			return v
-		}
-		return nil
-	}
-
-	ast.Inspect(f, func(n ast.Node) bool {
+	ast.Inspect(f.file, func(n ast.Node) bool {
 		switch node := n.(type) {
 		case *ast.FuncDecl:
 			disqualifyList(node.Recv)
@@ -742,15 +754,14 @@ func collectConstOnlyVars(f *ast.File, info *types.Info) map[*types.Var]bool {
 				if v == nil {
 					continue
 				}
-				if info.Types[node.Rhs[i]].Value != nil {
+				if accepts(gateValue(f, node.Rhs[i])) {
 					hasConstAssign[v] = true
 				} else {
 					disqualified[v] = true
 				}
 			}
 		case *ast.ValueSpec:
-			if len(node.Values) == 0 {
-				// Uninitialized var declaration (zero value); allow if later only assigned constants.
+			if len(node.Values) == 0 && allowZeroValue {
 				return true
 			}
 			if len(node.Names) != len(node.Values) {
@@ -766,7 +777,7 @@ func collectConstOnlyVars(f *ast.File, info *types.Info) map[*types.Var]bool {
 				if v == nil {
 					continue
 				}
-				if info.Types[node.Values[i]].Value != nil {
+				if accepts(gateValue(f, node.Values[i])) {
 					hasConstAssign[v] = true
 				} else {
 					disqualified[v] = true
@@ -776,7 +787,7 @@ func collectConstOnlyVars(f *ast.File, info *types.Info) map[*types.Var]bool {
 		return true
 	})
 
-	out := make(map[*types.Var]bool)
+	out := make(map[any]bool)
 	for v := range hasConstAssign {
 		if !disqualified[v] {
 			out[v] = true
@@ -785,7 +796,7 @@ func collectConstOnlyVars(f *ast.File, info *types.Info) map[*types.Var]bool {
 	return out
 }
 
-func isStaticAlphaArg(expr ast.Expr, info *types.Info, constVars map[*types.Var]bool) bool {
+func isStaticAlphaArg(expr ast.Expr, info *types.Info, constVars map[any]bool) bool {
 	if info.Types[expr].Value != nil {
 		return true
 	}

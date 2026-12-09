@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -62,18 +63,22 @@ func contextCategoryReadRow(c *ui.Context, s *ContextCapacityState, ref ContextR
 }
 
 func contextFullReadButton(c *ui.Context, s *ContextCapacityState, ref ContextRef, read func(ContextRead), tok *theme.Tokens) {
+	target := ContextRead{Ref: ref}
 	label := i18n.Text(c, "capacityRead", nil)
-	b := s.readButton(c, ContextRead{Ref: ref}, read).Size(28, 28).Radius(tok.Radius.Control).
-		AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).Label(label).Tooltip(label)
-	fg := tok.Text.Tertiary
-	if b.Pressed() {
-		b.Background(tok.Surface.Pressed)
-		fg = tok.Text.Primary
-	} else if b.Hovered() || b.Focused() {
-		b.Background(tok.Surface.Hover)
-		fg = tok.Text.Primary
+	c.Key(s.readKey(target))
+	b := button.IconButton(c, label, icons.Maximize2(), button.Style{
+		Variant: button.Quiet,
+		Size:    button.Small,
+	})
+	if b.Focused() {
+		b.Bind(&s.focusedRead)
 	}
-	b.Children(func() {
-		ui.Icon(c, icons.Maximize2()).Size(14, 14).TextColor(fg).Shrink(0).AccessHidden(true)
+	if !b.Pressed() && !b.Hovered() && !b.Focused() {
+		b.TextColor(tok.Text.Tertiary)
+	}
+	b.OnClick(func() {
+		if s.canRead(target) {
+			read(target)
+		}
 	})
 }

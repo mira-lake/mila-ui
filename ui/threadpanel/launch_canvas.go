@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/backdropcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -533,13 +534,10 @@ func resolveLaunchPadding(pad [4]float32) [4]float32 {
 }
 
 func clampLaunch01(v float32) float32 {
-	if math.IsNaN(float64(v)) || v <= 0 {
+	if math.IsNaN(float64(v)) {
 		return 0
 	}
-	if math.IsInf(float64(v), 0) || v >= 1 {
-		return 1
-	}
-	return v
+	return uimath.Clamp01(v)
 }
 
 func launchEaseOutCubic(t float32) float32 {

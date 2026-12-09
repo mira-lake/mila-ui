@@ -552,3 +552,73 @@ func TestCodeEditorFramelessOmitsOuterBorder(t *testing.T) {
 		}
 	}
 }
+
+func TestCodeEditorRestoresInjectedRenderCallbacks(t *testing.T) {
+	s := editor.State{Buffer: editor.NewBuffer("hello\nworld\n")}
+	tt := ui.NewTester(func(c *ui.Context) {
+		codeeditor.CodeEditor(c, &s, codeeditor.Options{Controls: true, Height: 180})
+	}, 520, 320)
+	tt.Frame()
+	if s.RenderFindBar != nil || s.RenderGoToLine != nil {
+		t.Fatalf("normal return leaked injected callbacks: find=%v goto=%v",
+			s.RenderFindBar != nil, s.RenderGoToLine != nil)
+	}
+	if s.Theme == nil {
+		t.Fatal("CodeEditor must retain resolved s.Theme after build")
+	}
+
+	// Early return via panic inside caller Actions slot must also restore callbacks.
+	s2 := editor.State{Buffer: editor.NewBuffer("alpha\n")}
+	recovered := false
+	func() {
+		defer func() {
+			if recover() != nil {
+				recovered = true
+			}
+		}()
+		ui.NewTester(func(c *ui.Context) {
+			codeeditor.CodeEditor(c, &s2, codeeditor.Options{
+				Height: 180,
+				Actions: func() {
+					panic("abort build")
+				},
+			})
+		}, 520, 320)
+	}()
+	if !recovered {
+		t.Fatal("expected panic from Actions slot")
+	}
+	if s2.RenderFindBar != nil || s2.RenderGoToLine != nil {
+		t.Fatalf("early return leaked injected callbacks: find=%v goto=%v",
+			s2.RenderFindBar != nil, s2.RenderGoToLine != nil)
+	}
+
+	// Host callback dynamically installed inside Options.Actions must persist across frames.
+	s3 := editor.State{Buffer: editor.NewBuffer("hello\n")}
+	installed := false
+	customFindCalled := false
+	customFind := func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+		customFindCalled = true
+		bar.Children(func() { ui.Text(c, "host-dynamic-find") })
+	}
+	tt3 := ui.NewTester(func(c *ui.Context) {
+		codeeditor.CodeEditor(c, &s3, codeeditor.Options{
+			Height: 180,
+			Actions: func() {
+				if !installed {
+					installed = true
+					s3.RenderFindBar = customFind
+				}
+			},
+		})
+	}, 520, 320)
+	tt3.Frame()
+	if s3.RenderFindBar == nil {
+		t.Fatal("CodeEditor cleared RenderFindBar dynamically installed in Actions")
+	}
+	s3.Run(editor.Find)
+	tt3.Frame()
+	if !customFindCalled || !tt3.HasText("host-dynamic-find") {
+		t.Fatalf("dynamically installed RenderFindBar did not persist across frames: called=%v", customFindCalled)
+	}
+}

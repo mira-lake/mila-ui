@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -162,7 +163,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 
 		scrubActive := canScrub && !disabledNow && liveScrollable && paintActive
 		hoveredNow := false
-		if canScrub {
+		if canScrub && box.Valid() {
 			hoveredNow = box.Hovered()
 		}
 		hoverGoal := float64(0)
@@ -282,12 +283,12 @@ func scrubFraction(px, py float32, bounds ui.Rect, pos Position, rtl bool) (floa
 		if bounds.H <= 0 {
 			return 0, false
 		}
-		return clamp01(py / bounds.H), true
+		return uimath.Clamp01Finite(py / bounds.H), true
 	}
 	if bounds.W <= 0 {
 		return 0, false
 	}
-	frac := clamp01(px / bounds.W)
+	frac := uimath.Clamp01Finite(px / bounds.W)
 	if rtl {
 		frac = 1 - frac
 	}

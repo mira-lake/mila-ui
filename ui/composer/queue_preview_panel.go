@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -240,17 +241,17 @@ func renderOrchPreviewContent(c *ui.Context, tok theme.Tokens, frame orchPreview
 
 func renderOrchBadge(c *ui.Context, icon *ui.SVG, text string, tone theme.Tone) {
 	tok := theme.TokensOf(c)
-	row := ui.Row(c).Height(18).Padding(0, 7).Radius(theme.RadiusPill).Background(tone.Surface).
-		AlignItems(ui.Center).Shrink(0)
-	if icon != nil {
-		row.Gap(4)
+	opts := tag.Options{
+		Tone:       tag.TagNeutral,
+		Size:       tag.TagMicro,
+		Pill:       true,
+		Borderless: true,
+		Icon:       icon,
 	}
-	row.Children(func() {
-		if icon != nil {
-			ui.Icon(c, icon).Size(10, 10).TextColor(tone.Text).Shrink(0).AccessHidden(true)
-		}
-		ui.Text(c, text).FontSize(tok.Typography.Micro).FontWeight(600).LineHeight(1).TextColor(tone.Text).SingleLine()
-	})
+	if tone != tok.Status.Neutral && tone.Mark.A != 0 {
+		opts.Color = tone.Mark
+	}
+	tag.Tag(c, text, opts).Height(18).Padding(0, 7).Background(tone.Surface)
 }
 
 func renderOrchPreviewAttachmentPill(c *ui.Context, tok theme.Tokens, att composercore.QueuedAttachment) {
@@ -260,9 +261,9 @@ func renderOrchPreviewAttachmentPill(c *ui.Context, tok theme.Tokens, att compos
 	} else if att.Kind == "ref" {
 		icon = icons.AtSign()
 	}
-	ui.Row(c).Height(20).Padding(0, 6).Gap(4).Radius(tok.Radius.Small).
-		Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Subtle).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Icon(c, icon).Size(10.5, 10.5).TextColor(tok.Text.Muted).AccessHidden(true)
-		ui.Text(c, att.Name).FontSize(tok.Typography.Micro).TextColor(tok.Text.Primary).SingleLine()
-	})
+	tag.Tag(c, att.Name, tag.Options{
+		Tone: tag.TagNeutral,
+		Size: tag.TagMicro,
+		Icon: icon,
+	}).Height(20).Padding(0, 6).Background(neutralFace(tok, tok.Surface.Hover)).Border(1, tok.Border.Subtle)
 }

@@ -72,7 +72,7 @@ func StepUpSegment(raw string, style Style, allowEmptyRoot bool) (parentWithSep,
 // IsHiddenLeaf reports whether the final segment is a dotfile or dot directory.
 // Hidden ancestor segments do not affect the result.
 func IsHiddenLeaf(raw string, style Style) bool {
-	if ResolveStyle(style, raw) == StyleWindows {
+	if strings.IndexByte(raw, '\\') >= 0 && ResolveStyle(style, raw) == StyleWindows {
 		raw = strings.TrimRight(raw, "/\\")
 		raw = raw[strings.LastIndexAny(raw, "/\\")+1:]
 	} else {

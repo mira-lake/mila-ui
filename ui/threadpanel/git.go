@@ -122,7 +122,7 @@ func renderGitMasterScroll(c *ui.Context, state *GitState, data GitData, o GitOp
 		ui.Column(c).FillWidth().MinWidth(0).Padding(0, 0, theme.SpaceControl).Children(func() {
 			renderGitSummary(c, state, data, o, reduced)
 			if showChanges {
-				renderGitChangesBridge(c, data, o)
+				renderGitChangesBridge(c, state, data, o)
 			}
 			if showActions {
 				renderGitActions(c, state, data, menuActions, o, reduced)
@@ -504,12 +504,12 @@ func renderGitOverflowActionMenu(c *ui.Context, state *GitState, data GitData, m
 	}, ui.Element{})
 }
 
-func renderGitChangesBridge(c *ui.Context, data GitData, o GitOptions) {
+func renderGitChangesBridge(c *ui.Context, state *GitState, data GitData, o GitOptions) {
 	tok := theme.TokensOf(c)
 	seam := seamColor(tok)
 	mutedInk := tok.Text.Muted
 	changesLabel := panelText(c, "threadPanelGitOpenChanges", map[string]any{"count": data.ChangedCount})
-	statsWidth := measureDiffStatsWidth(c, tok, data.AddedLines, data.DeletedLines, 0) + theme.SpaceMicro + theme.IconSmall
+	statsWidth := measureDiffStatsWidth(c, state, tok, data.AddedLines, data.DeletedLines, 0) + theme.SpaceMicro + theme.IconSmall
 
 	ui.Column(c.Key("changes-bridge")).FillWidth().MinWidth(0).
 		Padding(theme.SpaceInline, theme.SpaceGroup).
@@ -611,7 +611,7 @@ func renderGitCommits(c *ui.Context, state *GitState, data GitData, o GitOptions
 
 			ts := commit.Timestamp
 			now := data.Now
-			timeWidth = max(timeWidth, measureRelativeTimeWidth(c, uiFont, captionSize, ts, now))
+			timeWidth = max(timeWidth, measureRelativeTimeWidth(c, state, uiFont, captionSize, ts, now))
 
 			copyValue := commit.SHA
 			if copyValue == "" {
@@ -721,10 +721,7 @@ func applyGitViewportFit(c *ui.Context, state *GitState, total int, data GitData
 		unscrolledTop := listRect.Y + state.Scroll.Y
 		remaining = (vpRect.Y + vpRect.H) - unscrolledTop - bottomPadH
 	} else {
-		availH := vpRect.H
-		if availH <= 0 {
-			_, availH = c.Size()
-		}
+		availH := resolveViewportFitHeight(c, state.viewportHandle)
 		if availH <= 0 {
 			return
 		}
@@ -745,18 +742,34 @@ func applyGitViewportFit(c *ui.Context, state *GitState, total int, data GitData
 		remaining = availH - used
 	}
 
-	// Tier 0: all commits fit within one viewport without folding.
-	if float32(total)*rowH <= remaining {
-		return
+	maxK := total - 1
+	if remaining > moreRowH {
+		if bound := int((remaining-moreRowH)/rowH) + 1; bound < maxK {
+			maxK = bound
+		}
+	} else {
+		maxK = 1
 	}
 
-	fit := int((remaining - moreRowH) / rowH)
-	if fit < 2 {
-		fit = 2
+	sections := []viewportFitSection{
+		{
+			total:   total,
+			limit:   &state.autoCommitsLimit,
+			minKeep: 2,
+			cost: func(quota int) float32 {
+				if quota > 0 && quota < total {
+					return float32(quota)*rowH + moreRowH
+				}
+				return float32(total) * rowH
+			},
+		},
 	}
-	if fit < total {
-		state.autoCommitsLimit = fit
-	}
+	fitViewportSections(sections, viewportFitConfig{
+		remaining:      remaining,
+		minQuota:       2,
+		maxQuota:       maxK,
+		foldOnOverflow: false,
+	})
 }
 
 func gitCopyButton(c *ui.Context, label, value string, reduced bool) ui.Element {
@@ -884,41 +897,91 @@ func measureDescriptionLabelWidth(c *ui.Context, tok theme.Tokens, labels []stri
 	return max(gitMinLabelWidth, widest+theme.SpaceControl+theme.SpaceMicro)
 }
 
-func measureRelativeTimeWidth(c *ui.Context, font string, size float32, event, now time.Time) float32 {
+func measureRelativeTimeWidth(c *ui.Context, state *GitState, font string, size float32, event, now time.Time) float32 {
 	value := timer.FormatRelativeTime(event, now, c.Locale())
-	w, _ := c.MeasureText(0, ui.Span{
-		Text:     value,
-		Font:     font,
-		Size:     size,
-		Weight:   500,
-		Features: "tnum",
-	})
+	var w float32
+	if state != nil {
+		w = state.relTimeWidthCache.measure(c, value, font, size, 500, "tnum")
+	} else {
+		w, _ = c.MeasureText(0, ui.Span{
+			Text:     value,
+			Font:     font,
+			Size:     size,
+			Weight:   500,
+			Features: "tnum",
+		})
+	}
 	return float32(math.Ceil(float64(w))) + 2*gitRelativeTimeInset + 2
 }
 
-func measureDiffCounts(c *ui.Context, tok theme.Tokens, added, deleted uint64) (float32, float32) {
-	addW, _ := c.MeasureText(0, ui.Span{
-		Text:     "+" + strconv.FormatUint(added, 10),
-		Font:     tok.Typography.UIFont,
-		Size:     tok.Typography.Caption,
-		Features: "tnum",
-	})
-	delW, _ := c.MeasureText(0, ui.Span{
-		Text:     "−" + strconv.FormatUint(deleted, 10),
-		Font:     tok.Typography.UIFont,
-		Size:     tok.Typography.Caption,
-		Features: "tnum",
-	})
-	return float32(math.Ceil(float64(addW))), float32(math.Ceil(float64(delW)))
+func uint64Digits(n uint64) int {
+	digits := 1
+	for n >= 10 {
+		n /= 10
+		digits++
+	}
+	return digits
 }
 
-func measureSingleCountWidth(c *ui.Context, tok theme.Tokens, added, deleted uint64) float32 {
-	addW, delW := measureDiffCounts(c, tok, added, deleted)
+func resolveGitTnumMetrics(c *ui.Context, cache *gitTnumMetricsCache, tok theme.Tokens) gitTnumMetricsCache {
+	font := tok.Typography.UIFont
+	size := tok.Typography.Caption
+	locale := c.Locale()
+	zoom := c.Zoom()
+	if cache != nil && cache.valid && cache.font == font && cache.size == size && cache.locale == locale && cache.zoom == zoom {
+		return *cache
+	}
+	measure := func(text string) float32 {
+		w, _ := c.MeasureText(0, ui.Span{
+			Text:     text,
+			Font:     font,
+			Size:     size,
+			Features: "tnum",
+		})
+		return w
+	}
+	w0 := measure("0")
+	w8 := measure("8")
+	plus1 := measure("+0")
+	plus2 := measure("+00")
+	minus1 := measure("−0")
+	minus2 := measure("−00")
+
+	digitW := max(max(plus2-plus1, minus2-minus1), max(w0, w8))
+	m := gitTnumMetricsCache{
+		valid:      true,
+		font:       font,
+		size:       size,
+		locale:     locale,
+		zoom:       zoom,
+		digitWidth: digitW,
+		plusBase:   max(float32(0), plus1-w0),
+		minusBase:  max(float32(0), minus1-w0),
+	}
+	if cache != nil {
+		*cache = m
+	}
+	return m
+}
+
+func measureDiffCounts(c *ui.Context, state *GitState, tok theme.Tokens, added, deleted uint64) (float32, float32) {
+	var cache *gitTnumMetricsCache
+	if state != nil {
+		cache = &state.tnumMetrics
+	}
+	m := resolveGitTnumMetrics(c, cache, tok)
+	addW := float32(math.Ceil(float64(m.plusBase + float32(uint64Digits(added))*m.digitWidth)))
+	delW := float32(math.Ceil(float64(m.minusBase + float32(uint64Digits(deleted))*m.digitWidth)))
+	return addW, delW
+}
+
+func measureSingleCountWidth(c *ui.Context, state *GitState, tok theme.Tokens, added, deleted uint64) float32 {
+	addW, delW := measureDiffCounts(c, state, tok, added, deleted)
 	return max(addW, delW) + 2
 }
 
-func measureDiffStatsWidth(c *ui.Context, tok theme.Tokens, added, deleted uint64, countWidth float32) float32 {
-	addW, delW := measureDiffCounts(c, tok, added, deleted)
+func measureDiffStatsWidth(c *ui.Context, state *GitState, tok theme.Tokens, added, deleted uint64, countWidth float32) float32 {
+	addW, delW := measureDiffCounts(c, state, tok, added, deleted)
 	if added > 0 && deleted == 0 && countWidth == 0 {
 		return addW + 2
 	}

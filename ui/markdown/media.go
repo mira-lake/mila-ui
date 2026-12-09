@@ -75,8 +75,12 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 		ui.Row(c).Gap(theme.SpaceControl).AlignItems(ui.Center).Children(func() {
 			if item.Picture != nil {
 				c.Key("thumbnail")
-				button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, Disabled: item.Preview == nil}).Size(72, 56).Padding(0).
-					Label(i18n.Text(c, "mediaPreviewThumbnail", map[string]any{"name": item.Name})).Children(func() { ui.Image(c, item.Picture).Size(72, 56).Fit(ui.Contain) }).
+				button.Button(c, i18n.Text(c, "mediaPreviewThumbnail", map[string]any{"name": item.Name}), button.Options{
+					Style: button.Style{Variant: button.Quiet, Disabled: item.Preview == nil},
+					Content: func() {
+						ui.Image(c, item.Picture).Size(72, 56).Fit(ui.Contain)
+					},
+				}).Size(72, 56).Padding(0).
 					OnClick(func() {
 						if item.Preview != nil {
 							item.Preview(item.Ref)

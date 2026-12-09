@@ -143,7 +143,7 @@ func Bar(c *ui.Context, o Options) ui.Element {
 }
 
 func buildBar(c *ui.Context, root ui.Element, st *barState, o Options, down bool) {
-	t := c.Theme()
+	tok := theme.TokensOf(c)
 	bar := ui.Row(c).MinHeight(barMinHeight).Shrink(0).MaxWidthPercent(100).MinWidth(0).
 		Padding(6, 8).Gap(theme.SpaceInline).AlignItems(ui.Center).Wrap().
 		Role(ui.RoleToolbar).
@@ -152,9 +152,9 @@ func buildBar(c *ui.Context, root ui.Element, st *barState, o Options, down bool
 	if o.Floating {
 		// Reuse the shared floating material and shadow. The caller still owns
 		// the bounded container and the bar's position inside it.
-		theme.TokensOf(c).ApplyFloating(bar)
+		tok.ApplyFloating(bar)
 	} else {
-		bar.Background(t.Surface).Radius(t.Radius).Border(1, t.Border)
+		bar.Background(tok.Surface.Base).Radius(tok.Radius.Control).Border(1, tok.Border.Base)
 	}
 	if st.exiting {
 		// The bar stays in layout while it fades so the surrounding content does
@@ -200,9 +200,8 @@ func buildBar(c *ui.Context, root ui.Element, st *barState, o Options, down bool
 
 func countBlock(c *ui.Context, o Options, down bool) {
 	tok := theme.TokensOf(c)
-	t := c.Theme()
 	block := ui.Row(c).Shrink(1).MinWidth(0).MaxWidthPercent(100).AlignItems(ui.Center).Gap(theme.SpaceMicro).
-		PaddingEnd(10).BorderColor(t.Border).BorderEndWidth(1)
+		PaddingEnd(10).BorderColor(tok.Border.Base).BorderEndWidth(1)
 	block.Children(func() {
 		c.Key("count")
 		// Explicit instance reduction must match the native preference for
@@ -217,29 +216,31 @@ func countBlock(c *ui.Context, o Options, down bool) {
 		c.Key("noun")
 		ui.Text(c, nounFor(c, o, o.Count)).
 			Width(nounSlotWidth(c, o)).MinWidth(0).Shrink(1).
-			FontSize(tok.Typography.Body).FontWeight(500).TextColor(t.TextMuted).
+			FontSize(tok.Typography.Body).FontWeight(500).TextColor(tok.Text.Muted).
 			SingleLine().Ellipsis("…").
 			ContentTransition(ui.ContentTransition{})
 	})
 }
 
 func countSlotWidth(c *ui.Context, o Options) float32 {
+	tok := theme.TokensOf(c)
 	n := max(o.Total, o.Count)
 	digits := len(strconv.Itoa(n))
 	if digits < countSlotMinDigits {
 		digits = countSlotMinDigits
 	}
 	w, _ := c.MeasureText(0, ui.Span{
-		Text: strings.Repeat("0", digits), Font: c.Theme().Font,
-		Size: theme.TokensOf(c).Typography.Body, Weight: 600, Features: "tnum",
+		Text: strings.Repeat("0", digits), Font: tok.Typography.UIFont,
+		Size: tok.Typography.Body, Weight: 600, Features: "tnum",
 	})
 	return w + 2
 }
 
 func nounSlotWidth(c *ui.Context, o Options) float32 {
+	tok := theme.TokensOf(c)
 	measure := func(text string) float32 {
 		w, _ := c.MeasureText(0, ui.Span{
-			Text: text, Font: c.Theme().Font, Size: theme.TokensOf(c).Typography.Body, Weight: 500,
+			Text: text, Font: tok.Typography.UIFont, Size: tok.Typography.Body, Weight: 500,
 		})
 		return w
 	}

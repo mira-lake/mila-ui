@@ -33,9 +33,10 @@ func Nearest[S any](slots []S, from int, position float32, reversed bool, axis f
 	return index, distance
 }
 
-// ClampVelocity limits v to [-maxAbs, maxAbs]. It returns zero for NaN input
-// or a nonpositive or NaN bound. Infinite velocities clamp to finite bounds;
-// an infinite positive bound leaves v unchanged.
+// ClampVelocity limits a drag release velocity v to [-maxAbs, maxAbs] for
+// spring settlement. NaN velocities normalize to 0 so non-finite input cannot
+// poison a spring integrator; ±Inf clamps to ±maxAbs when maxAbs is finite and
+// positive. A nonpositive or NaN bound returns 0, and a +Inf bound preserves v.
 func ClampVelocity(v, maxAbs float32) float32 {
 	if math.IsNaN(float64(v)) || math.IsNaN(float64(maxAbs)) || maxAbs <= 0 {
 		return 0

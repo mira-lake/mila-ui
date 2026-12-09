@@ -1,8 +1,6 @@
 package pathpicker
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -24,13 +22,6 @@ const (
 	popoverMinWidth      float32 = 340
 	popoverMaxHeight     float32 = 360
 )
-
-func finitePositive(v, fallback float32) float32 {
-	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) || v <= 0 {
-		return fallback
-	}
-	return v
-}
 
 func neutralFace(tok theme.Tokens, face ui.Color) ui.Color {
 	if tok.Mode == theme.AppearanceBlack {

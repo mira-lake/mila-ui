@@ -35,7 +35,7 @@ Finite single-choice, multi-choice, inline-searchable, popup-searchable, and hie
 - `MultiSelect` keeps its popup open while toggling items; setting `MultiSelectOptions.Removable: true` renders compact chips in the trigger while keeping individual toggling in the popup (and `Clearable` provides trigger-level clear-all).
 - `SearchOptions.BlockedReason` disables confirmation (including keyboard Enter) while keeping rows readable; `SearchOptions.RetainOptions` keeps existing rows visible during background refresh.
 - Setting `SelectOptions.Loading` or `SelectOptions.Error` suppresses candidates in `Select`/`MultiSelect`/`TreeSelect` without altering current selections.
-- `SelectOptions.Variant` (`picker.SelectMinimal`) offers a compact borderless trigger for inline metadata rows while retaining shared focus, invalid, and popup behavior.
+- `SelectOptions.Variant` (`picker.SelectMinimal`) offers a compact borderless trigger for inline metadata rows (pair with `SelectOptions.FlushLeading` to drop its leading inset for flush alignment) while retaining shared focus, invalid, and popup behavior; `SelectOptions.ReduceMotion` and `TreeSelectOptions.ReduceMotion` snap control motion alongside system reduced motion.
 
 ## Layout & Sizing
 

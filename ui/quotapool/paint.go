@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -19,10 +20,10 @@ const (
 )
 
 func classifyHealth(remaining float64, unknown bool, warnAt, dangerAt float64) (float64, healthTier) {
-	if unknown || !isFinite(remaining) {
+	if unknown || !uimath.IsFinite(remaining) {
 		return 0, healthUnknown
 	}
-	v := clampPercent(remaining)
+	v := uimath.ClampPercent(remaining)
 	warn, danger := resolveThresholds(warnAt, dangerAt)
 	switch {
 	case v <= danger:
