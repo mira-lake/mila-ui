@@ -3,6 +3,7 @@ package theme
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/designcore"
 )
 
 // ToneFromSeed derives a coordinated tone for the resolved appearance.
@@ -10,7 +11,7 @@ func (tok Tokens) ToneFromSeed(seed ui.Color) Tone {
 	ref := tok.Surface.inkContrastReference(tok.Mode != AppearanceLight)
 	tone := toneFromSeed(seed, tok.Mode, tok.HighContrast, ref)
 	if floor := tok.floatingTextFloor(); floor > ContrastNormalText {
-		opacity := darkWashOpacity(tone.SurfacePressed, ref, rgbFFFFFF, floor)
+		opacity := designcore.WashOpacity(channels(tone.SurfacePressed), channels(ref), channels(rgbFFFFFF), floor)
 		tone.Surface = tone.Surface.Alpha(opacity)
 		tone.SurfaceHover = tone.SurfaceHover.Alpha(opacity)
 		tone.SurfacePressed = tone.SurfacePressed.Alpha(opacity)
@@ -61,7 +62,7 @@ func toneFromSeed(seed ui.Color, mode AppearanceMode, highContrast bool, baseRef
 	textCol := adjustContrast(mark, worstBg, ContrastNormalText+0.25, mode != AppearanceLight)
 
 	mark = adjustContrast(mark, worstBg, ContrastNonText, mode != AppearanceLight)
-	states := fitSolidStates(solidStates{fill: opaque, ink: ContrastPole(opaque)}, mode != AppearanceLight, ui.Color{}, 0)
+	states := fitSolidStates(solidStates{Fill: opaque, Ink: ContrastPole(opaque)}, mode != AppearanceLight, ui.Color{}, 0)
 
 	return Tone{
 		Text:           textCol,
@@ -70,34 +71,11 @@ func toneFromSeed(seed ui.Color, mode AppearanceMode, highContrast bool, baseRef
 		SurfaceHover:   surfHover,
 		SurfacePressed: surfPress,
 		Border:         border,
-		Fill:           states.fill,
-		FillHover:      states.hover,
-		FillPressed:    states.pressed,
-		OnFill:         states.ink,
+		Fill:           states.Fill,
+		FillHover:      states.Hover,
+		FillPressed:    states.Pressed,
+		OnFill:         states.Ink,
 	}
-}
-
-func adjustContrast(col, backdrop ui.Color, minRatio float64, lighten bool) ui.Color {
-	if ContrastRatio(col, backdrop) >= minRatio {
-		return col
-	}
-	target := rgb000000
-	if lighten {
-		target = rgbFFFFFF
-	}
-	lo, hi := float32(0), float32(1)
-	best := target
-	for i := 0; i < 16; i++ {
-		mid := (lo + hi) * 0.5
-		cand := col.Mix(target, mid)
-		if ContrastRatio(cand, backdrop) >= minRatio {
-			best = cand
-			hi = mid
-		} else {
-			lo = mid
-		}
-	}
-	return best
 }
 
 // DiffTokensFor resolves semantic diff colors for an explicit editor backdrop,
@@ -113,10 +91,22 @@ func DiffTokensFor(backdrop ui.Color, mode AppearanceMode, ed *editor.Theme) Dif
 			break
 		}
 	}
-	return diffTokensFor(backdrop, spec.base, mode, ed)
+	return diffTokensFor(backdrop, spec.base, mode, editorDiffPalette(ed))
 }
 
-func diffTokensFor(backdrop, base ui.Color, mode AppearanceMode, ed *editor.Theme) DiffTokens {
+// Only these editor colors contribute to the resolved tokens and snapshot key.
+type diffPalette struct {
+	added, deleted, modified, background ui.Color
+}
+
+func editorDiffPalette(ed *editor.Theme) diffPalette {
+	if ed == nil {
+		return diffPalette{}
+	}
+	return diffPalette{ed.Added, ed.Deleted, ed.Modified, ed.Background}
+}
+
+func diffTokensFor(backdrop, base ui.Color, mode AppearanceMode, ed diffPalette) DiffTokens {
 	// Default verified diff markers (matching MyGo editor defaults, tuned for >= 4.5:1
 	// across both Canvas and Base surfaces).
 	var added, deleted, modified ui.Color
@@ -134,19 +124,17 @@ func diffTokensFor(backdrop, base ui.Color, mode AppearanceMode, ed *editor.Them
 		deleted = rgbA82431
 		modified = rgb1D5FA3
 	}
-	if ed != nil {
-		if ed.Added != (ui.Color{}) {
-			added = ed.Added
-		}
-		if ed.Deleted != (ui.Color{}) {
-			deleted = ed.Deleted
-		}
-		if ed.Modified != (ui.Color{}) {
-			modified = ed.Modified
-		}
-		if ed.Background != (ui.Color{}) {
-			backdrop = ed.Background
-		}
+	if ed.added != (ui.Color{}) {
+		added = ed.added
+	}
+	if ed.deleted != (ui.Color{}) {
+		deleted = ed.deleted
+	}
+	if ed.modified != (ui.Color{}) {
+		modified = ed.modified
+	}
+	if ed.background != (ui.Color{}) {
+		backdrop = ed.background
 	}
 	if backdrop == (ui.Color{}) {
 		backdrop = base

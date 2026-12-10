@@ -3,6 +3,7 @@ package theme
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/designcore"
 )
 
 // palette adds roles not represented separately by ui.Theme.
@@ -62,9 +63,9 @@ const (
 type AppearanceMode string
 
 const (
-	AppearanceLight AppearanceMode = "light"
-	AppearanceDark  AppearanceMode = "dark"
-	AppearanceBlack AppearanceMode = "black"
+	AppearanceLight AppearanceMode = AppearanceMode(designcore.Light)
+	AppearanceDark  AppearanceMode = AppearanceMode(designcore.Dark)
+	AppearanceBlack AppearanceMode = AppearanceMode(designcore.Black)
 )
 
 func (mode AppearanceMode) normalized() AppearanceMode {

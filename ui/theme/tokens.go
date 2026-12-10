@@ -215,32 +215,63 @@ type DiffTokens struct {
 	ModifiedSurface ui.Color
 }
 
+// ChartOf returns the resolved chart palette for data graphics. It uses the
+// snapshot's Chart roles, including its current axis ink and status marks.
+func ChartOf(tok *Tokens) ChartTokens {
+	if tok == nil {
+		tok = &fallbackTokens
+	}
+	return tok.Chart
+}
+
+// DiffOf returns the resolved editor diff palette, including background washes
+// and contrast-fitted marker inks. A nil snapshot uses the default appearance.
+func DiffOf(tok *Tokens) DiffTokens {
+	if tok == nil {
+		tok = &fallbackTokens
+	}
+	return tok.Diff
+}
+
+// AccentOf returns the categorical tones for tags, annotations and other
+// domain content. A nil snapshot uses the default appearance.
+func AccentOf(tok *Tokens) AccentTokens {
+	if tok == nil {
+		tok = &fallbackTokens
+	}
+	return tok.Accent
+}
+
 // Tokens contains the semantic colors, sizes and material settings for an appearance.
 // Use TokensOf to share a resolved set throughout a window build pass.
 type Tokens struct {
-	Mode          AppearanceMode
-	Preset        PresetID
-	Radius        RadiusTokens
-	Typography    TypographyTokens
-	DefaultTint   Tint
-	PanelMaterial PanelMaterial
-	HighContrast  bool
-	hasAccentSeed bool
-	accentSeed    ui.Color
-	Surface       SurfaceTokens
-	Border        BorderTokens
-	Text          TextTokens
-	Disabled      DisabledTokens
-	Brand         BrandTokens
-	Action        ActionTokens
-	Status        StatusTokens
-	Accent        AccentTokens
-	Focus         FocusTokens
-	Selection     SelectionTokens
-	Shadow        ShadowTokens
-	Chart         ChartTokens
-	Diff          DiffTokens
-	Progress      ProgressTokens
+	Mode AppearanceMode
+	// Traits holds the visual treatments resolved from Mode and HighContrast.
+	Traits             AppearanceTraits
+	Preset             PresetID
+	Radius             RadiusTokens
+	Typography         TypographyTokens
+	DefaultTint        Tint
+	PanelMaterial      PanelMaterial
+	HighContrast       bool
+	traitsMode         AppearanceMode
+	traitsHighContrast bool
+	hasAccentSeed      bool
+	accentSeed         ui.Color
+	Surface            SurfaceTokens
+	Border             BorderTokens
+	Text               TextTokens
+	Disabled           DisabledTokens
+	Brand              BrandTokens
+	Action             ActionTokens
+	Status             StatusTokens
+	Accent             AccentTokens
+	Focus              FocusTokens
+	Selection          SelectionTokens
+	Shadow             ShadowTokens
+	Chart              ChartTokens
+	Diff               DiffTokens
+	Progress           ProgressTokens
 }
 
 // AccentSeed returns the raw theme accent color that these Tokens were resolved
@@ -256,6 +287,7 @@ func (t Tokens) AccentSeed() ui.Color {
 }
 
 var fallbackLightTheme = Theme(false)
+var fallbackTokens = nativeTokens(fallbackLightTheme)
 
 // TokensFor resolves roles derivable from a native theme, including its UI font,
 // base size, corner radius and recognizable preset colors. It infers high contrast
@@ -264,24 +296,37 @@ var fallbackLightTheme = Theme(false)
 // and explicit HighContrast and HighContrastDiff settings.
 func TokensFor(t *ui.Theme) Tokens {
 	if t == nil {
-		t = fallbackLightTheme
+		return fallbackTokens
 	}
+	return nativeSnapshots.value(t, nativeTokens)
+}
+
+func nativeTokens(t *ui.Theme) Tokens {
 	mode := ModeOf(t)
 	// Avoid misclassifying a host-widened focus ring alone as High Contrast;
 	// NewAppearance(HighContrast: true) pairs FocusRingWidth >= 3 with matching
 	// high-contrast Scrollbar == TextMuted.
 	highContrast := t.FocusRingWidth >= 3 && t.Scrollbar == t.TextMuted
 	spec := specForTheme(t)
-	return buildTokens(t, spec, mode, highContrast, spec.overlay, nil, AppearanceOptions{})
+	return buildTokens(t, spec, mode, highContrast, spec.overlay, diffPalette{}, AppearanceOptions{})
 }
 
 // Tokens resolves live appearance roles without heap allocation.
 func (a *Appearance) Tokens() Tokens {
 	if a == nil || a.Theme == nil {
-		return TokensFor(nil)
+		return fallbackTokens
 	}
-	t := a.Theme
-	mode := ModeOf(t)
-	highContrast := a.Options.HighContrast
-	return buildTokens(t, a.Options.preset(mode), mode, highContrast, a.Overlay, a.Editor, a.Options)
+	key := a.snapshotKey(false)
+	return appearanceSnapshots.value(&key, (*appearanceKey).resolve)
+}
+
+// TokensPtr returns a shared, read-only snapshot of the current appearance.
+// The snapshot stays valid across later appearance changes. Call Tokens when
+// a caller needs its own editable copy.
+func (a *Appearance) TokensPtr() *Tokens {
+	if a == nil || a.Theme == nil {
+		return &fallbackTokens
+	}
+	key := a.snapshotKey(false)
+	return &appearanceSnapshots.snapshot(&key, (*appearanceKey).resolve).value
 }

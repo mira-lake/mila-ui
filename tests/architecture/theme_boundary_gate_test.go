@@ -64,7 +64,7 @@ var legacyThemeReads = map[string]int{
 	"ui/table/table.go EmptyState":                                  1,
 	"ui/table/table.go Table":                                       1,
 	"ui/theme/scope.go AppearanceOf":                                1,
-	"ui/theme/scope.go TokensOf":                                    1,
+	"ui/theme/scope.go TokensPtrOf":                                 1,
 	"ui/toggle/toggle.go switchWidth":                               1,
 	"ui/toolbar/filter.go measureTrailingBadge":                     1,
 	"ui/toolbar/fit.go measureInlineItemWidth":                      1,

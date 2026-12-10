@@ -2,10 +2,9 @@ package theme
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 )
 
-func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast bool, overlay ui.Color, ed *editor.Theme, o AppearanceOptions) Tokens {
+func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast bool, overlay ui.Color, ed diffPalette, o AppearanceOptions) Tokens {
 	p := spec.palette(t)
 	white := rgbFFFFFF
 	index := 0
@@ -13,6 +12,7 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		index = 1
 	}
 	roles := &spec.roles[index]
+	traits := TraitsFor(mode, highContrast)
 	surface := buildSurfaceTokens(t, spec, p, mode, overlay)
 	border := roles.border
 	if border.Base != t.Border {
@@ -58,11 +58,11 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	}
 	action := buildActionTokens(t, spec, mode, highContrast, o.Accent.A != 0, surface, border, text, status)
 	text.OnAccent = action.OnPrimary
-	focus := buildFocusTokens(t, spec, mode, highContrast)
+	focus := buildFocusTokens(t, spec, traits, highContrast)
 	selection := buildSelectionTokens(t, mode, highContrast, surface, text, action.Primary)
 	// A seed matching the preset fill can still move an independent focus color
 	// onto that fill, as on palettes with a distinct default selection.
-	customAccent := t.Accent != spec.primaryStates(highContrast).fill || t.Focus != spec.focus
+	customAccent := t.Accent != spec.primaryStates(highContrast).Fill || t.Focus != spec.focus
 	if spec.ID == PresetQuietNoir && !customAccent {
 		selection.Surface, selection.SurfaceHover, selection.SurfacePressed = white.Alpha(.10), white.Alpha(.14), white.Alpha(.18)
 		selection.Border, selection.Mark, selection.Text = white.Alpha(.36), t.Focus, quietSelectionText
@@ -89,28 +89,31 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	typ := o.Typography
 	typ.UIFont, typ.BaseSize = t.Font, t.FontSize
 	tokens := Tokens{
-		Preset:        spec.ID,
-		Radius:        radiusFromControl(t.Radius),
-		Typography:    typ.tokens(),
-		PanelMaterial: o.PanelMaterial,
-		DefaultTint:   TintAmount(o.Tint.Amount(DefaultTintAmount)),
-		Mode:          mode,
-		HighContrast:  highContrast,
-		hasAccentSeed: true,
-		accentSeed:    t.Accent,
-		Surface:       surface,
-		Border:        border,
-		Text:          text,
-		Disabled:      disabled,
-		Brand:         brand,
-		Action:        action,
-		Status:        status,
-		Accent:        accent,
-		Focus:         focus,
-		Selection:     selection,
-		Shadow:        spec.shadow,
-		Diff:          diff,
-		Progress:      roles.progress,
+		Preset:             spec.ID,
+		Radius:             radiusFromControl(t.Radius),
+		Typography:         typ.tokens(),
+		PanelMaterial:      o.PanelMaterial,
+		DefaultTint:        TintAmount(o.Tint.Amount(DefaultTintAmount)),
+		Mode:               mode,
+		Traits:             traits,
+		traitsMode:         mode,
+		traitsHighContrast: highContrast,
+		HighContrast:       highContrast,
+		hasAccentSeed:      true,
+		accentSeed:         t.Accent,
+		Surface:            surface,
+		Border:             border,
+		Text:               text,
+		Disabled:           disabled,
+		Brand:              brand,
+		Action:             action,
+		Status:             status,
+		Accent:             accent,
+		Focus:              focus,
+		Selection:          selection,
+		Shadow:             spec.shadow,
+		Diff:               diff,
+		Progress:           roles.progress,
 	}
 	tokens.adjustNeutralText()
 	tokens.Chart = roles.chart

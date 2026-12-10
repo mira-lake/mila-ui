@@ -5,12 +5,13 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/designcore"
 )
 
 // WCAG 2.1 contrast ratio floors enforced across Mila UI semantic tokens.
 const (
 	// ContrastNormalText is the WCAG AA minimum ratio for body and UI text.
-	ContrastNormalText float64 = 4.5
+	ContrastNormalText float64 = designcore.ContrastNormalText
 	// ContrastLargeText is the WCAG AA minimum ratio for large headings.
 	ContrastLargeText float64 = 3.0
 	// ContrastNonText is the WCAG 1.4.11 minimum ratio for icons, strokes and marks.
@@ -19,25 +20,28 @@ const (
 	ContrastAAA float64 = 7.0
 )
 
-// Composite blends a straight-alpha foreground color onto an opaque background
-// color using standard source-over compositing.
+func channels(c ui.Color) designcore.RGBA {
+	return designcore.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
+}
+
+func nativeColor(c designcore.RGBA) ui.Color {
+	return ui.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+}
+
+var nativeFitter = designcore.Fitter[ui.Color]{
+	Channels: channels, FromRGBA: nativeColor, WithAlpha: WithAlpha8,
+}
+
+func adjustContrast(col, backdrop ui.Color, floor float64, lighten bool) ui.Color {
+	return nativeFitter.AdjustContrast(col, backdrop, floor, lighten)
+}
+
+// Composite blends a straight-alpha foreground color onto an opaque background.
 func Composite(foreground, background ui.Color) ui.Color {
 	if foreground.A == 255 {
-		return foreground
+		return foreground // Preserve the native gamut of an opaque foreground.
 	}
-	if foreground.A == 0 {
-		return ui.Color{R: background.R, G: background.G, B: background.B, A: 255}
-	}
-	alpha := float64(foreground.A) / 255
-	blend := func(fg, bg uint8) uint8 {
-		return uint8(math.Round(float64(fg)*alpha + float64(bg)*(1-alpha)))
-	}
-	return ui.Color{
-		R: blend(foreground.R, background.R),
-		G: blend(foreground.G, background.G),
-		B: blend(foreground.B, background.B),
-		A: 255,
-	}
+	return nativeColor(designcore.Composite(channels(foreground), channels(background)))
 }
 
 // ContrastRatio returns the WCAG 2.1 contrast ratio (1.0 to 21.0) between
@@ -46,14 +50,7 @@ func Composite(foreground, background ui.Color) ui.Color {
 // surface must composite that backing surface onto its underlying canvas via
 // Composite before passing it as background.
 func ContrastRatio(foreground, background ui.Color) float64 {
-	return luminanceContrast(RelativeLuminance(Composite(foreground, background)), RelativeLuminance(background))
-}
-
-func luminanceContrast(l1, l2 float64) float64 {
-	if l1 < l2 {
-		l1, l2 = l2, l1
-	}
-	return (l1 + 0.05) / (l2 + 0.05)
+	return designcore.ContrastRatio(channels(foreground), channels(background))
 }
 
 // ContrastInk selects whichever of lightInk or darkInk yields the higher WCAG
@@ -68,7 +65,7 @@ func ContrastInk(background, lightInk, darkInk ui.Color) ui.Color {
 // ContrastPole returns the opaque black or white endpoint with greater
 // contrast on the effective backdrop.
 func ContrastPole(backdrop ui.Color) ui.Color {
-	return ContrastInk(backdrop, rgbFFFFFF, rgb000000)
+	return nativeColor(designcore.Pole(channels(backdrop)))
 }
 
 // ContrastGrade classifies a WCAG contrast ratio into AAA, AA, AA Large, or Fail.

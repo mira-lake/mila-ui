@@ -1,17 +1,13 @@
 package theme
 
-import (
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
-)
+import "github.com/egoist/mygo/ui"
 
 type scopeKey struct{}
 
 type appearanceSlot struct {
 	theme *ui.Theme
 	app   *Appearance
-	tok   Tokens
-	ok    bool
+	tok   *Tokens
 }
 
 // A slot index stays valid for the pass even when the overflow slice grows.
@@ -20,38 +16,14 @@ type appearanceBinding struct {
 	index int
 }
 
-type nativeSnapshot struct {
-	value  ui.Theme
-	tokens Tokens
-	ok     bool
-	isNil  bool
-}
-
-type adoptedSnapshotKey struct {
-	theme              ui.Theme
-	hasEditor          bool
-	editor             editor.Theme
-	overlay            ui.Color
-	options            AppearanceOptions
-	reduceTransparency bool
-}
-
-type adoptedSnapshot struct {
-	key    adoptedSnapshotKey
-	tokens Tokens
-	ok     bool
-}
-
 type appearanceScope struct {
 	pass         ui.Handle
 	root, active appearanceBinding
 	slots        [16]appearanceSlot
 	count        int
 	overflow     []appearanceSlot
-	unadopted    [4]nativeSnapshot
-	nextNative   int
-	adopted      [4]adoptedSnapshot
-	nextAdopted  int
+	native       windowSnapshots[ui.Theme]
+	adopted      windowSnapshots[appearanceKey]
 }
 
 func windowScope(c *ui.Context) *appearanceScope {
@@ -107,7 +79,7 @@ func (s *appearanceScope) recordSlot(a *Appearance) appearanceBinding {
 	}
 	slot := s.slot(index)
 	if slot.app != a {
-		slot.theme, slot.app, slot.ok = a.Theme, a, false
+		slot.theme, slot.app, slot.tok = a.Theme, a, nil
 	}
 	return appearanceBinding{app: a, index: index}
 }
@@ -121,7 +93,7 @@ func Adopt(c *ui.Context, app *Appearance) {
 	if app == nil || app.Theme == nil {
 		if s.root.app != nil {
 			if slot := s.slot(s.root.index); slot.app == s.root.app {
-				slot.app, slot.ok = nil, false
+				slot.app, slot.tok = nil, nil
 			}
 		}
 		s.root = appearanceBinding{}
@@ -184,10 +156,17 @@ func AppearanceOf(c *ui.Context) *Appearance {
 	return windowScope(c).matching(c.Theme()).app
 }
 
-// TokensOf resolves the current theme and caches resolved tokens for this pass.
+// TokensOf returns an editable copy of the current window's resolved tokens.
 func TokensOf(c *ui.Context) Tokens {
+	return *TokensPtrOf(c)
+}
+
+// TokensPtrOf returns the current window's shared, read-only token snapshot.
+// It honors scoped appearances and ReduceTransparency. The snapshot stays
+// valid when later builds change appearance. Use TokensOf for an editable copy.
+func TokensPtrOf(c *ui.Context) *Tokens {
 	if c == nil || !c.Root().Valid() {
-		return TokensFor(nil)
+		return &fallbackTokens
 	}
 	s := windowScope(c)
 	t := c.Theme()
@@ -199,79 +178,20 @@ func TokensOf(c *ui.Context) Tokens {
 		if slot.app != a {
 			return s.adoptedTokens(c, a)
 		}
-		if !slot.ok {
+		if slot.tok == nil {
 			slot.tok = s.adoptedTokens(c, a)
-			slot.ok = true
 		}
 		return slot.tok
 	}
-	return s.nativeTokens(t)
+	if t == nil {
+		return &fallbackTokens
+	}
+	return s.native.lookup(t, &nativeSnapshots, nativeTokens)
 }
 
-func (s *appearanceScope) adoptedTokens(c *ui.Context, a *Appearance) Tokens {
-	reduce := c.Preferences().ReduceTransparency
-	key := adoptedSnapshotKey{
-		theme:              *a.Theme,
-		overlay:            a.Overlay,
-		options:            a.Options,
-		reduceTransparency: reduce,
-	}
-	if a.Editor != nil {
-		key.hasEditor = true
-		key.editor = *a.Editor
-	}
-	for i := range s.adopted {
-		entry := &s.adopted[i]
-		if entry.ok && entry.key == key {
-			if s.nextAdopted == i {
-				s.nextAdopted = (i + 1) % len(s.adopted)
-			}
-			return entry.tokens
-		}
-	}
-	tok := a.contextTokens(c)
-	idx := s.nextAdopted
-	s.nextAdopted = (idx + 1) % len(s.adopted)
-	s.adopted[idx] = adoptedSnapshot{
-		key:    key,
-		tokens: tok,
-		ok:     true,
-	}
-	return tok
-}
-
-func (s *appearanceScope) nativeTokens(t *ui.Theme) Tokens {
-	isNil := t == nil
-	for i := range s.unadopted {
-		entry := &s.unadopted[i]
-		if entry.ok && entry.isNil == isNil && (isNil || entry.value == *t) {
-			if s.nextNative == i {
-				s.nextNative = (i + 1) % len(s.unadopted)
-			}
-			return entry.tokens
-		}
-	}
-	idx := s.nextNative
-	s.nextNative = (idx + 1) % len(s.unadopted)
-	entry := &s.unadopted[idx]
-	*entry = nativeSnapshot{ok: true, isNil: isNil, tokens: TokensFor(t)}
-	if !isNil {
-		entry.value = *t
-	}
-	return entry.tokens
-}
-
-func (a *Appearance) contextTokens(c *ui.Context) Tokens {
-	reduce := c.Preferences().ReduceTransparency
-	// Resolve contrasts against the actual floating material in this window.
-	view := *a
-	if reduce {
-		if view.Overlay == (ui.Color{}) {
-			view.Overlay = overlaySurfaceColor(view.Theme)
-		}
-		view.Overlay.A = 255
-	}
-	return view.Tokens()
+func (s *appearanceScope) adoptedTokens(c *ui.Context, a *Appearance) *Tokens {
+	key := a.snapshotKey(c.Preferences().ReduceTransparency)
+	return s.adopted.lookup(&key, &appearanceSnapshots, (*appearanceKey).resolve)
 }
 
 // Catalog returns the resolved color catalog for this appearance.

@@ -320,15 +320,15 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 	white := rgbFFFFFF
 	states := nativeSolidStates(t)
 	native := spec.primaryStates(highContrast)
-	customFill := states.fill != native.fill
-	customHover := states.hover != native.hover
-	customPressed := states.pressed != native.pressed
+	customFill := states.Fill != native.Fill
+	customHover := states.Hover != native.Hover
+	customPressed := states.Pressed != native.Pressed
 	if customFill && !seededAccent {
 		if !customHover {
-			states.hover = states.fill
+			states.Hover = states.Fill
 		}
 		if !customPressed {
-			states.pressed = states.fill
+			states.Pressed = states.Fill
 		}
 	}
 
@@ -358,10 +358,10 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 
 	// resolveAccentInks sets the final inline colors for a custom accent or focus.
 	action := ActionTokens{
-		Primary:                states.fill,
-		PrimaryHover:           states.hover,
-		PrimaryPressed:         states.pressed,
-		OnPrimary:              states.ink,
+		Primary:                states.Fill,
+		PrimaryHover:           states.Hover,
+		PrimaryPressed:         states.Pressed,
+		OnPrimary:              states.Ink,
 		InlineText:             spec.inlineText,
 		InlineHover:            spec.inlineHover,
 		Secondary:              surface.Base,
@@ -385,22 +385,18 @@ func buildActionTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 		OnDangerFill:           status.Danger.OnFill,
 	}
 	baseBg, overlayBg, minRatio := primaryActionBorderBackdrops(mode, highContrast, surface)
-	action.PrimaryBorder = primaryActionBorder(action.Primary, baseBg, overlayBg, minRatio, border.Strong)
-	action.PrimaryBorderHover = primaryActionBorder(action.PrimaryHover, baseBg, overlayBg, minRatio, border.Strong)
-	action.PrimaryBorderPressed = primaryActionBorder(action.PrimaryPressed, baseBg, overlayBg, minRatio, border.Strong)
+	action.PrimaryBorder = nativeFitter.ActionBorder(action.Primary, baseBg, overlayBg, minRatio, border.Strong)
+	action.PrimaryBorderHover = nativeFitter.ActionBorder(action.PrimaryHover, baseBg, overlayBg, minRatio, border.Strong)
+	action.PrimaryBorderPressed = nativeFitter.ActionBorder(action.PrimaryPressed, baseBg, overlayBg, minRatio, border.Strong)
 	return action
 }
 
-func buildFocusTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast bool) FocusTokens {
-	white := rgbFFFFFF
+func buildFocusTokens(t *ui.Theme, spec *paletteSpec, traits AppearanceTraits, highContrast bool) FocusTokens {
 	focusRing := t.Focus
 	invalidRing := spec.invalidRing
-	switch mode {
-	case AppearanceBlack:
-		if highContrast {
-			// Keep >= 3.0:1 separation above the raised #888888 High Contrast border.
-			focusRing = white
-		}
+	if traits.StrokeElevation && highContrast {
+		// Keep >= 3.0:1 separation above the raised #888888 High Contrast border.
+		focusRing = rgbFFFFFF
 	}
 	focus := FocusTokens{
 		Ring:        focusRing,
@@ -408,7 +404,7 @@ func buildFocusTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highC
 		Width:       t.FocusRingWidth,
 		Offset:      t.FocusRingOffset,
 	}
-	if highContrast && mode != AppearanceBlack {
+	if traits.FocusHalo {
 		focus.Halo = focusRing.Alpha(.22)
 		focus.InvalidHalo = invalidRing.Alpha(.22)
 	}

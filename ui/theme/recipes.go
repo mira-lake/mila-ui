@@ -10,6 +10,39 @@ type floatingBlurMaterial struct {
 	tint   ui.Color
 }
 
+// RestingSurface returns the resting face for a container or idle row.
+// Flat surfaces use Canvas even when the supplied fill is transparent.
+func (tok Tokens) RestingSurface(fill ui.Color) ui.Color {
+	if tok.appearanceTraits().FlatRestingSurfaces {
+		return tok.Surface.Canvas
+	}
+	return fill
+}
+
+// PanelBorder returns the perimeter color of a resting card or grouped panel.
+func (tok Tokens) PanelBorder() ui.Color {
+	if tok.appearanceTraits().StrokeElevation {
+		return tok.OLEDFrameBorder(OLEDFrameRest)
+	}
+	return tok.InsetBorder()
+}
+
+// InsetBorder returns the quiet perimeter of a decorative well or row divider.
+func (tok Tokens) InsetBorder() ui.Color {
+	if tok.appearanceTraits().StrongBorders {
+		return tok.Border.Base
+	}
+	return tok.Border.Subtle
+}
+
+// SelectionOutline returns the extra perimeter for a selected row or badge.
+func (tok Tokens) SelectionOutline() ui.Color {
+	if tok.appearanceTraits().StrongBorders {
+		return tok.Selection.Border
+	}
+	return ui.Transparent
+}
+
 // PaintMaterial renders a frosted backdrop blur for translucent Light/Dark
 // floating surfaces and falls back to an opaque tint when the user prefers
 // ReduceTransparency.
@@ -30,25 +63,17 @@ func (m floatingBlurMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4
 // appearance's surface and border hierarchy. In OLED Pure Black it keeps a pure
 // #000000 face with a quiet 1-DIP dark-gray perimeter border and zero shadow.
 func (tok Tokens) ApplyPanel(el ui.Element) ui.Element {
-	if tok.Mode == AppearanceBlack {
+	if tok.appearanceTraits().StrokeElevation {
 		return tok.ApplyOLEDFrame(el, tok.Radius.Card, OLEDFrameRest)
 	}
-	border := tok.Border.Subtle
-	if tok.HighContrast {
-		border = tok.Border.Base
-	}
-	return el.Background(tok.Surface.Base).Border(BorderWidthBase, border).Radius(tok.Radius.Card)
+	return el.Background(tok.Surface.Base).Border(BorderWidthBase, tok.PanelBorder()).Radius(tok.Radius.Card)
 }
 
 // ApplyInset styles el as a recessed decorative well or code cavity using
 // Surface.Inset and a quiet perimeter border. For interactive inputs whose
 // border is the sole visible boundary, use ApplyControl instead.
 func (tok Tokens) ApplyInset(el ui.Element) ui.Element {
-	border := tok.Border.Subtle
-	if tok.Mode == AppearanceBlack || tok.HighContrast {
-		border = tok.Border.Base
-	}
-	return el.Background(tok.Surface.Inset).Border(BorderWidthBase, border).Radius(tok.Radius.Control)
+	return el.Background(tok.Surface.Inset).Border(BorderWidthBase, tok.InsetBorder()).Radius(tok.Radius.Control)
 }
 
 // ApplyControl styles el as an interactive input, field, or control container
@@ -65,7 +90,7 @@ func (tok Tokens) ApplyControl(el ui.Element) ui.Element {
 // In OLED Pure Black, resting floating panels always render opaque #000000 with
 // a quiet 1-DIP dark-gray perimeter border. Other modes follow PanelMaterial.
 func (tok Tokens) ApplyFloating(el ui.Element) ui.Element {
-	if tok.Mode == AppearanceBlack {
+	if tok.appearanceTraits().StrokeElevation {
 		return tok.ApplyOLEDFrame(el, tok.Radius.Panel, OLEDFrameRest)
 	}
 	return tok.ApplyFloatingMaterial(el).Border(BorderWidthBase, tok.Border.Floating).Radius(tok.Radius.Panel)
@@ -84,7 +109,7 @@ func (tok Tokens) ApplyFloatingMaterial(el ui.Element) ui.Element {
 // blur when translucent. OLED Black always uses opaque black. The caller owns
 // elevation, borders, and corner geometry.
 func (tok Tokens) ApplyFloatingFill(el ui.Element, bg ui.Color) ui.Element {
-	if tok.Mode == AppearanceBlack {
+	if tok.appearanceTraits().OpaqueFloating {
 		bg = rgb000000
 	}
 	if bg.A < 255 {
@@ -102,10 +127,10 @@ func (tok Tokens) ApplyFloatingFill(el ui.Element, bg ui.Color) ui.Element {
 // clears all shadows via NoShadow so perimeter strokes carry separation.
 func (tok Tokens) ApplyFloatingElevation(el ui.Element) ui.Element {
 	el.NoShadow()
-	switch tok.Mode {
-	case AppearanceBlack:
+	switch {
+	case tok.appearanceTraits().SuppressShadows:
 		return el
-	case AppearanceDark:
+	case tok.Mode == AppearanceDark:
 		return el.
 			InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .05)).
 			Shadow(0, 12, 28, -4, ui.RGBA(0, 0, 0, .34))
@@ -122,8 +147,8 @@ func (tok Tokens) iconWellSurface(tint ui.Color) (bg, border, opaque, overlayRef
 	}
 	opaque = ui.Color{R: tint.R, G: tint.G, B: tint.B, A: 255}
 	black := rgb000000
-	switch tok.Mode {
-	case AppearanceBlack:
+	switch {
+	case tok.appearanceTraits().FlatRestingSurfaces:
 		overlayRef = black
 		fillMix, edgeMix := float32(.16), float32(.34)
 		if tok.HighContrast {
@@ -131,7 +156,7 @@ func (tok Tokens) iconWellSurface(tint ui.Color) (bg, border, opaque, overlayRef
 		}
 		bg = black.Mix(opaque, fillMix)
 		border = black.Mix(opaque, edgeMix)
-	case AppearanceDark:
+	case tok.Mode == AppearanceDark:
 		overlayRef = Composite(tok.Surface.Overlay, tok.Surface.Canvas)
 		fillAlpha, edgeAlpha := float32(.16), float32(.22)
 		if tok.HighContrast {
@@ -251,7 +276,7 @@ func (tok Tokens) paintedFocusColors(invalid bool) (ui.Color, ui.Color) {
 	if invalid {
 		ring, halo = tok.Focus.InvalidRing, tok.Focus.InvalidHalo
 	}
-	if tok.Mode == AppearanceBlack {
+	if tok.appearanceTraits().StrokeElevation {
 		halo = ui.Color{}
 	}
 	return ring, halo
@@ -297,10 +322,8 @@ func (tok Tokens) InteractiveSurface(selected, highlighted, pressed bool) ui.Col
 		return tok.Surface.Pressed
 	case highlighted:
 		return tok.Surface.Hover
-	case tok.Mode == AppearanceBlack:
-		return tok.Surface.Canvas
 	default:
-		return ui.Transparent
+		return tok.RestingSurface(ui.Transparent)
 	}
 }
 

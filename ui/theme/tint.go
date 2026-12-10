@@ -152,10 +152,10 @@ func (tok Tokens) TintTone(base Tone, tint Tint) Tone {
 		Border:         neutral.Border.MixOklab(base.Border, amount),
 	}
 	states := fitSolidStates(solidStates{
-		fill: neutral.Fill.MixOklab(base.Fill, amount),
-		ink:  neutral.OnFill.MixOklab(base.OnFill, amount),
+		Fill: neutral.Fill.MixOklab(base.Fill, amount),
+		Ink:  neutral.OnFill.MixOklab(base.OnFill, amount),
 	}, tok.Mode != AppearanceLight, ui.Color{}, 0)
-	out.Fill, out.FillHover, out.FillPressed, out.OnFill = states.fill, states.hover, states.pressed, states.ink
+	out.Fill, out.FillHover, out.FillPressed, out.OnFill = states.Fill, states.Hover, states.Pressed, states.Ink
 
 	if tok.Mode == AppearanceBlack {
 		out.Surface = tok.Surface.Base
