@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -145,53 +146,21 @@ func computeVisibleFileTabs(widths []float32, activeIdx int, availW float32, dst
 }
 
 func measureFileTabTextWidth(c *ui.Context, cache *filesTabWidthCache, tok theme.Tokens, name string, isActive, isPreview bool) float32 {
-	font := tok.Typography.UIFont
-	size := tok.Typography.Caption
-	locale := c.Locale()
-	zoom := c.Zoom()
-	if cache != nil {
-		if cache.font != font || cache.size != size || cache.locale != locale || cache.zoom != zoom {
-			cache.font = font
-			cache.size = size
-			cache.locale = locale
-			cache.zoom = zoom
-			clear(cache.textWidths)
-		}
-		key := filesTabTextKey{name: name, bold: isActive, italic: isPreview}
-		if w, ok := cache.textWidths[key]; ok {
-			return w
-		}
-		if cache.textWidths == nil {
-			cache.textWidths = make(map[filesTabTextKey]float32, 32)
-		} else if len(cache.textWidths) >= maxTextWidthCacheEntries {
-			clear(cache.textWidths)
-		}
-		weight := 400
-		if isActive {
-			weight = 600
-		}
-		textW, _ := c.MeasureText(0, ui.Span{
-			Text:   name,
-			Font:   font,
-			Size:   size,
-			Weight: weight,
-			Italic: isPreview,
-		})
-		cache.textWidths[key] = textW
-		return textW
-	}
 	weight := 400
 	if isActive {
 		weight = 600
 	}
-	textW, _ := c.MeasureText(0, ui.Span{
+	var widths *textmeasure.Table
+	if cache != nil {
+		widths = &cache.textWidths
+	}
+	return widths.Measure(c, textmeasure.Key{
 		Text:   name,
-		Font:   font,
-		Size:   size,
+		Font:   tok.Typography.UIFont,
+		Size:   tok.Typography.Caption,
 		Weight: weight,
 		Italic: isPreview,
 	})
-	return textW
 }
 
 func measureFileTabWidth(

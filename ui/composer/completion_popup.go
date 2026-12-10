@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -395,7 +396,7 @@ func renderCompletionList(
 	} else {
 		list = ui.Column(c).FillWidth().MinWidth(0).Padding(4, 6, 8, 6).Gap(completionRowGap)
 	}
-	measureCache := ui.Local(list, "measure-cache", func() completionMeasureCache { return completionMeasureCache{} })
+	measureCache := ui.Local(list, "measure-cache", func() textmeasure.Table { return textmeasure.Table{} })
 	list.Children(func() {
 		if o.Completion.Loading && len(session.matches) == 0 {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(10, 8).Children(func() {

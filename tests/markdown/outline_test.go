@@ -2,12 +2,14 @@ package markdown_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
 )
 
 func TestReaderHeadingIdentityReflowAndIsolation(t *testing.T) {
@@ -186,8 +188,7 @@ func TestReaderHeadingHandlesStayBoundedAcrossSourceEdits(t *testing.T) {
 		c.DisableAnimations()
 		markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{TrackHeadings: true})
 		headings = state.Headings(c)
-		// Read the pinned SDK's window focus registry through reflection.
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = testkit.RegisteredRefs(t, c)
 	}, 480, 460)
 	tt.Frame()
 	want := registered

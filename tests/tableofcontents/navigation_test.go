@@ -3,11 +3,11 @@ package tableofcontents_test
 import (
 	"fmt"
 	"image/color"
-	"reflect"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/tableofcontents"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -81,7 +81,7 @@ func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		tableofcontents.Navigation(c, &state, rows, tableofcontents.Reading{}, tableofcontents.Options{ReduceMotion: true})
 		// MyGo registers native focus handles for the lifetime of the window.
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = testkit.RegisteredRefs(t, c)
 	}, 640, 480)
 	tt.Frame()
 	want := registered
@@ -149,7 +149,7 @@ func TestNavigationRetiresHandlesOnUnmountAndStateReplacement(t *testing.T) {
 				if mounted {
 					tableofcontents.Navigation(c, state, items, tableofcontents.Reading{}, tableofcontents.Options{ReduceMotion: true})
 				}
-				registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+				registered = testkit.RegisteredRefs(t, c)
 			}, 500, 260)
 			// One viewport, one origin and one handle per row, with room for the
 			// previous frame's handles during a same-slot replacement.

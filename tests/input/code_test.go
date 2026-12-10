@@ -1,11 +1,11 @@
 package input_test
 
 import (
-	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
 )
 
@@ -173,7 +173,7 @@ func TestCodeInputResizesWithinItsHandleHighWaterMark(t *testing.T) {
 	var registered int
 	tt := ui.NewTester(func(c *ui.Context) {
 		input.CodeInput(c, state, input.CodeInputOptions{Label: "Code"})
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = testkit.RegisteredRefs(t, c)
 	}, 390, 150)
 	want := registered
 	for i := range 10 {

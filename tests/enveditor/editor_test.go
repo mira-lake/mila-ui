@@ -4,10 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
-	"reflect"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/enveditor"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -473,19 +473,6 @@ func TestRejectedRemovalKeepsActionFocus(t *testing.T) {
 	}
 }
 
-func windowHandleCount(t *testing.T, c *ui.Context) int {
-	t.Helper()
-	rt := reflect.ValueOf(c).Elem().FieldByName("rt")
-	if rt.Kind() != reflect.Pointer || rt.IsNil() || rt.Elem().Kind() != reflect.Struct {
-		t.Fatal("window runtime is unavailable for handle accounting")
-	}
-	refs := rt.Elem().FieldByName("refs")
-	if refs.Kind() != reflect.Slice {
-		t.Fatal("window handle registry is unavailable for handle accounting")
-	}
-	return refs.Len()
-}
-
 func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 	var state enveditor.State
 	var rows []enveditor.Variable
@@ -494,7 +481,7 @@ func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 	var registered int
 	tt := ui.NewTester(func(c *ui.Context) {
 		enveditor.Editor(c, &state, rows, enveditor.Options{})
-		registered = windowHandleCount(t, c)
+		registered = testkit.RegisteredRefs(t, c)
 	}, 640, 480)
 	tt.SetLocale("en")
 	want := registered
@@ -621,7 +608,7 @@ func TestEditorUnmountReusesWindowHandles(t *testing.T) {
 		if state != nil {
 			enveditor.Editor(c, state, rows, enveditor.Options{Environment: true, OnChange: func([]enveditor.Variable) {}})
 		}
-		registered = windowHandleCount(t, c)
+		registered = testkit.RegisteredRefs(t, c)
 	}, 640, 480)
 	tt.SetLocale("en")
 	mount := func() {

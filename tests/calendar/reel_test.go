@@ -5,12 +5,12 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -1138,7 +1138,7 @@ func TestDateReelPickerReopenKeepsWindowHandlesBounded(t *testing.T) {
 		})
 		// The pinned SDK has no public handle count. Both tracks keep the
 		// window's focus-scan registrations in this slice.
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = testkit.RegisteredRefs(t, c)
 	}, 640, 680)
 	reopen := func(byTrigger bool) {
 		t.Helper()
@@ -1179,7 +1179,7 @@ func TestInlineReelWithLocalStateKeepsWindowHandlesBounded(t *testing.T) {
 		if mounted {
 			calendar.DateReel(c.Key("reel"), nil, &value, calendar.DateReelOptions{Label: "Publish at"})
 		}
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = testkit.RegisteredRefs(t, c)
 	}, 640, 680)
 	tt.Frame()
 	want := registered

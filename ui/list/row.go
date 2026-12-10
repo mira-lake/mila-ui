@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -64,46 +65,10 @@ func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
 	return renderRow(c, item, o, false)
 }
 
-type textMeasureKey struct {
-	text     string
-	font     string
-	size     float32
-	weight   int
-	features string
-	lang     string
-	zoom     float32
-}
-
 type rowMeasureCache struct {
-	titleKey   textMeasureKey
-	titleW     float32
-	titleReady bool
-
-	contextKey   textMeasureKey
-	contextW     float32
-	contextReady bool
-
-	timeKey   textMeasureKey
-	timeW     float32
-	timeReady bool
-}
-
-func measureCached(c *ui.Context, key *textMeasureKey, width *float32, ready *bool, next textMeasureKey) float32 {
-	if *ready && *key == next {
-		return *width
-	}
-	w, _ := c.MeasureText(0, ui.Span{
-		Text:     next.text,
-		Font:     next.font,
-		Size:     next.size,
-		Weight:   next.weight,
-		Features: next.features,
-		Lang:     next.lang,
-	})
-	*key = next
-	*width = w
-	*ready = true
-	return w
+	title   textmeasure.Single
+	context textmeasure.Single
+	time    textmeasure.Single
 }
 
 func hasEmbeddedNewline(s string) bool {
@@ -137,16 +102,14 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 	}
 	metrics := ui.Local(row, "list-row-metrics", func() rowMeasureCache { return rowMeasureCache{} })
 	locale := c.Locale()
-	zoom := c.Zoom()
 	// Explicit intrinsic widths preserve name priority even when a native
 	// button's child text is measured under a narrow flex constraint.
-	titleWidth := measureCached(c, &metrics.titleKey, &metrics.titleW, &metrics.titleReady, textMeasureKey{
-		text:   item.Title,
-		font:   tok.Typography.UIFont,
-		size:   tok.Typography.Label,
-		weight: 500,
-		lang:   locale,
-		zoom:   zoom,
+	titleWidth := metrics.title.Measure(c, textmeasure.Key{
+		Text:   item.Title,
+		Font:   tok.Typography.UIFont,
+		Size:   tok.Typography.Label,
+		Weight: 500,
+		Lang:   locale,
 	})
 	childDisabled := item.Disabled && !row.IsDisabled()
 	interactive := !row.IsDisabled() && !childDisabled
@@ -304,12 +267,11 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 					if hasEmbeddedNewline(item.Context) {
 						ctxEl.Tooltip(item.Context)
 					} else if w := ctxEl.LayoutBounds().W; w > 0 {
-						ctxW := measureCached(c, &metrics.contextKey, &metrics.contextW, &metrics.contextReady, textMeasureKey{
-							text: item.Context,
-							font: tok.Typography.UIFont,
-							size: tok.Typography.Caption,
-							lang: locale,
-							zoom: zoom,
+						ctxW := metrics.context.Measure(c, textmeasure.Key{
+							Text: item.Context,
+							Font: tok.Typography.UIFont,
+							Size: tok.Typography.Caption,
+							Lang: locale,
 						})
 						if ctxW > w+0.5 {
 							ctxEl.Tooltip(item.Context)
@@ -333,13 +295,12 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 					if hasEmbeddedNewline(item.Time) {
 						timeEl.Tooltip(item.Time)
 					} else if w := timeEl.LayoutBounds().W; w > 0 {
-						timeW := measureCached(c, &metrics.timeKey, &metrics.timeW, &metrics.timeReady, textMeasureKey{
-							text:     item.Time,
-							font:     tok.Typography.UIFont,
-							size:     tok.Typography.Caption,
-							features: "tnum",
-							lang:     locale,
-							zoom:     zoom,
+						timeW := metrics.time.Measure(c, textmeasure.Key{
+							Text:     item.Time,
+							Font:     tok.Typography.UIFont,
+							Size:     tok.Typography.Caption,
+							Features: "tnum",
+							Lang:     locale,
 						})
 						if timeW > w+0.5 {
 							timeEl.Tooltip(item.Time)

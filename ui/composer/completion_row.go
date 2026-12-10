@@ -7,54 +7,16 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const completionMeasureCacheCap = 256
-
-type completionMeasureKey struct {
-	text     string
-	font     string
-	size     float32
-	weight   int
-	features string
-	locale   string
-}
-
-type completionMeasureCache struct {
-	widths map[completionMeasureKey]float32
-}
-
-func (cache *completionMeasureCache) measure(c *ui.Context, key completionMeasureKey) float32 {
-	if cache != nil {
-		if cache.widths == nil {
-			cache.widths = make(map[completionMeasureKey]float32, 32)
-		} else if w, ok := cache.widths[key]; ok {
-			return w
-		}
-		if len(cache.widths) >= completionMeasureCacheCap {
-			clear(cache.widths)
-		}
-	}
-	w, _ := c.MeasureText(0, ui.Span{
-		Text:     key.text,
-		Font:     key.font,
-		Size:     key.size,
-		Weight:   key.weight,
-		Features: key.features,
-	})
-	if cache != nil {
-		cache.widths[key] = w
-	}
-	return w
-}
-
 const variantCapsuleWeight = 600
 
-func shouldStackVariants(c *ui.Context, cache *completionMeasureCache, tok theme.Tokens, popupWidth float32, item CompletionItem) bool {
+func shouldStackVariants(c *ui.Context, cache *textmeasure.Table, tok theme.Tokens, popupWidth float32, item CompletionItem) bool {
 	baseFont := tok.Typography.UIFont
 	variants := item.Variants
 	if len(variants) == 0 {
@@ -65,43 +27,39 @@ func shouldStackVariants(c *ui.Context, cache *completionMeasureCache, tok theme
 	if popupWidth > 0 && popupWidth <= composerNarrowThreshold && len(variants) >= 2 {
 		return true
 	}
-	locale := c.Locale()
 	var capW float32
 	for i, v := range variants {
 		if i > 0 {
 			capW += 3
 		}
 		// Use the same typography and horizontal insets as the rendered capsule.
-		w := cache.measure(c, completionMeasureKey{
-			text:   v,
-			font:   baseFont,
-			size:   tok.Typography.Micro,
-			weight: variantCapsuleWeight,
-			locale: locale,
+		w := cache.Measure(c, textmeasure.Key{
+			Text:   v,
+			Font:   baseFont,
+			Size:   tok.Typography.Micro,
+			Weight: variantCapsuleWeight,
 		})
 		capW += w + 16
 	}
 	badgeW := float32(0)
 	if item.Badge != "" {
 		// Padding(1,5) (10) + Border(1)*2 (2) + mainBtn Gap(8) = 20 DIP.
-		w := cache.measure(c, completionMeasureKey{
-			text:     item.Badge,
-			font:     baseFont,
-			size:     tok.Typography.Micro,
-			weight:   500,
-			features: "tnum",
-			locale:   locale,
+		w := cache.Measure(c, textmeasure.Key{
+			Text:     item.Badge,
+			Font:     baseFont,
+			Size:     tok.Typography.Micro,
+			Weight:   500,
+			Features: "tnum",
 		})
 		badgeW = w + 20
 	}
 	argHintW := float32(0)
 	if item.ArgHint != "" {
 		// Monospace ArgHint + Padding(1,5) (10) + Border(1)*2 (2) + mainBtn Gap(8) = 20 DIP.
-		w := cache.measure(c, completionMeasureKey{
-			text:   item.ArgHint,
-			font:   tok.Typography.MonoFont,
-			size:   tok.Typography.Micro,
-			locale: locale,
+		w := cache.Measure(c, textmeasure.Key{
+			Text: item.ArgHint,
+			Font: tok.Typography.MonoFont,
+			Size: tok.Typography.Micro,
 		})
 		argHintW = w + 20
 	}
@@ -122,7 +80,7 @@ type completionRows struct {
 	palette   composerPalette
 	pathIcons icons.FileTypePalette
 	tokens    theme.Tokens
-	measure   *completionMeasureCache
+	measure   *textmeasure.Table
 	width     float32
 }
 

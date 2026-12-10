@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -189,7 +190,12 @@ func renderArtifactsListPane(c *ui.Context, state *ArtifactsState, items []Artif
 		relTime := ""
 		if hasTime {
 			relTime = timer.FormatRelativeTime(latestRev.UpdatedAt, now, locale)
-			w := state.relTimeWidthCache.measure(c, relTime, tok.Typography.UIFont, tok.Typography.Caption, 0, "tnum")
+			w := state.relTimeWidthCache.Measure(c, textmeasure.Key{
+				Text:     relTime,
+				Font:     tok.Typography.UIFont,
+				Size:     tok.Typography.Caption,
+				Features: "tnum",
+			})
 			maxTimeWidth = max(maxTimeWidth, float32(math.Ceil(float64(w)))+4)
 		}
 		sourceLabel := artifactSourceLabel(item, currentSession)

@@ -2,11 +2,11 @@ package notificationcenter_test
 
 import (
 	"fmt"
-	"reflect"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -156,7 +156,7 @@ func TestNotificationRowsReuseHandlesAcrossItemTurnover(t *testing.T) {
 		notificationcenter.Center(c.Key("inbox"), &s, notificationcenter.Options{ReduceMotion: true})
 		// Audit the pinned SDK's window focus registry without accessing
 		// notificationcenter's private state or depending on row slot order.
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = testkit.RegisteredRefs(t, c)
 	}, 640, 720)
 	tt.Frame()
 	want := registered

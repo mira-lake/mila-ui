@@ -1,10 +1,10 @@
 package settings_test
 
 import (
-	"reflect"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/settings"
 )
 
@@ -28,7 +28,7 @@ func TestSubNavRemountReusesWindowHandles(t *testing.T) {
 				} else if tc.scroll != nil {
 					ui.Scroll(c.Key("other viewport")).Height(100).TrackScroll(tc.scroll)
 				}
-				registered = windowHandleCount(t, c)
+				registered = testkit.RegisteredRefs(t, c)
 			}, 420, 240)
 			want := registered
 			var callerHandle ui.Handle
@@ -52,18 +52,4 @@ func TestSubNavRemountReusesWindowHandles(t *testing.T) {
 			}
 		})
 	}
-}
-
-// The SDK retains native handle registrations in the window's refs slice.
-func windowHandleCount(t *testing.T, c *ui.Context) int {
-	t.Helper()
-	rt := reflect.ValueOf(c).Elem().FieldByName("rt")
-	if rt.Kind() != reflect.Pointer || rt.IsNil() || rt.Elem().Kind() != reflect.Struct {
-		t.Fatal("cannot inspect handle registrations through the SDK context runtime")
-	}
-	refs := rt.Elem().FieldByName("refs")
-	if refs.Kind() != reflect.Slice {
-		t.Fatal("cannot find the SDK window's handle registrations")
-	}
-	return refs.Len()
 }

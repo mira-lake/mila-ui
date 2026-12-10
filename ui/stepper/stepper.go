@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -162,24 +163,19 @@ func buildSteps(c *ui.Context, root ui.Element, items []StepItem, o Options) {
 	})
 }
 
-type stepTitleMeasurement struct {
-	label, font string
-	size        float32
-	weight      int
-	width       float32
-}
-
 func applyStepTitleTooltip(c *ui.Context, host, text ui.Element, title, font string, fontSize float32, fontWeight int) {
 	avail := text.LayoutBounds().W
 	if avail <= 0 {
 		return
 	}
-	measured := ui.Local(host, "step-title-measurement", func() stepTitleMeasurement { return stepTitleMeasurement{} })
-	if measured.label != title || measured.font != font || measured.size != fontSize || measured.weight != fontWeight {
-		w, _ := c.MeasureText(0, ui.Span{Text: title, Font: font, Size: fontSize, Weight: fontWeight})
-		*measured = stepTitleMeasurement{label: title, font: font, size: fontSize, weight: fontWeight, width: w}
-	}
-	if measured.width > avail+0.5 {
+	measured := ui.Local(host, "step-title-measurement", func() textmeasure.Single { return textmeasure.Single{} })
+	w := measured.Measure(c, textmeasure.Key{
+		Text:   title,
+		Font:   font,
+		Size:   fontSize,
+		Weight: fontWeight,
+	})
+	if w > avail+0.5 {
 		host.Tooltip(title)
 	}
 }

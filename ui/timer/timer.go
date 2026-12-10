@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -120,15 +121,6 @@ func reading(o Options) string {
 	return text
 }
 
-type widthKey struct {
-	pattern, font string
-	size          float32
-}
-type widthCache struct {
-	key   widthKey
-	width float32
-}
-
 // Timer renders a noninteractive tabular duration with native timer semantics.
 // Changes are available on inspection rather than announced as a live status.
 // No clock, goroutine or animation is created. Keep a stable Context key for
@@ -183,12 +175,14 @@ func Timer(c *ui.Context, o Options) ui.Element {
 		}
 		return r
 	}, text)
-	key := widthKey{pattern, tok.Typography.UIFont, font}
-	cache := ui.Local(row, "reading-width", func() widthCache { return widthCache{} })
-	if cache.key != key {
-		cache.key = key
-		cache.width, _ = c.MeasureText(0, ui.Span{Text: pattern, Font: tok.Typography.UIFont, Size: font, Weight: 600, Features: "tnum"})
-	}
+	cache := ui.Local(row, "reading-width", func() textmeasure.Single { return textmeasure.Single{} })
+	width := cache.Measure(c, textmeasure.Key{
+		Text:     pattern,
+		Font:     tok.Typography.UIFont,
+		Size:     font,
+		Weight:   600,
+		Features: "tnum",
+	})
 	row.Children(func() {
 		if !o.HideIcon {
 			ui.Icon(c, glyph).Size(iconSize, iconSize).TextColor(ink).Shrink(0).AccessHidden(true)
@@ -197,7 +191,7 @@ func Timer(c *ui.Context, o Options) ui.Element {
 			ui.Text(c, o.Caption).FontSize(tok.Typography.Caption).TextColor(ink).SingleLine().AccessHidden(true)
 		}
 		ui.Text(c, text).Font(tok.Typography.UIFont).FontSize(font).FontWeight(600).FontFeatures("tnum").LineHeight(1).
-			MinWidth(cache.width).TextColor(foreground).SingleLine().Shrink(0).AccessHidden(true)
+			MinWidth(width).TextColor(foreground).SingleLine().Shrink(0).AccessHidden(true)
 	})
 	return row
 }

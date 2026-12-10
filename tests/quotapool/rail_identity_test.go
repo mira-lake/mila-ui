@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 )
 
@@ -403,7 +404,7 @@ func TestRailUncontrolledMountUnmountRemount(t *testing.T) {
 			}
 			ui.Box(c).Size(24, 24)
 		})
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = testkit.RegisteredRefs(t, c)
 	}, 640, 480)
 
 	// Warm up one full open/unmount cycle so the window handle pool reaches steady state.

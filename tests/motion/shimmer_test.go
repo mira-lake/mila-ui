@@ -3,12 +3,12 @@ package motion_test
 import (
 	"bytes"
 	"math"
-	"reflect"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -18,16 +18,12 @@ func TestTextShimmerRestsWithoutVisibleText(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		motion.TextShimmer(c, label, motion.TextShimmerOptions{Active: true}).Width(140).Height(36)
 	}, 160, 40)
-	rt := reflect.ValueOf(tt).Elem().FieldByName("rt").Elem()
-	paintCount := func() uint64 {
-		return rt.FieldByName("paints").Uint() + uint64(rt.FieldByName("partPaints").Int())
-	}
 	for _, s := range []string{"", " \t\n\u00a0\u3000", "\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u200b \u200d"} {
 		label = s
 		tt.Frame()
-		before := paintCount()
+		before := testkit.PaintCount(t, tt)
 		tt.Advance(time.Second)
-		if got := paintCount() - before; got != 0 || tt.FramePending() {
+		if got := testkit.PaintCount(t, tt) - before; got != 0 || tt.FramePending() {
 			t.Errorf("%q repainted %d times, pending=%v", label, got, tt.FramePending())
 		}
 	}

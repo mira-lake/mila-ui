@@ -3,38 +3,15 @@ package motion_test
 import (
 	"bytes"
 	"math"
-	"reflect"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func countEffectLayers(t *testing.T, rt reflect.Value) int {
-	t.Helper()
-	if !rt.IsValid() || rt.Kind() != reflect.Pointer || rt.IsNil() {
-		t.Fatal("missing MyGo runtime pointer for effectLayer inspection")
-	}
-	states := rt.Elem().FieldByName("states")
-	if !states.IsValid() || states.Kind() != reflect.Map {
-		t.Fatalf("unexpected MyGo runtime states field: %v", states.Kind())
-	}
-	count := 0
-	iter := states.MapRange()
-	for iter.Next() {
-		st := iter.Value()
-		if st.Kind() == reflect.Pointer && !st.IsNil() {
-			layer := st.Elem().FieldByName("effectLayer")
-			if layer.IsValid() && layer.Kind() == reflect.Pointer && !layer.IsNil() {
-				count++
-			}
-		}
-	}
-	return count
-}
 
 func TestPanelRevealPushFourEdgesAndRetainedState(t *testing.T) {
 	edges := []struct {
@@ -977,13 +954,11 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 					reduce := false
 					hidden := false
 					restoring, firstCloseLayers := false, -1
-					var rtVal reflect.Value
 					tt := ui.NewTester(func(c *ui.Context) {
 						c.SetTheme(theme.Theme(true))
-						rtVal = reflect.ValueOf(c).Elem().FieldByName("rt")
-						afterPanel := func(*ui.Painter, ui.Rect) {
+						afterPanel := func(p *ui.Painter, _ ui.Rect) {
 							if restoring && firstCloseLayers < 0 {
-								firstCloseLayers = countEffectLayers(t, rtVal)
+								firstCloseLayers = testkit.ActiveEffectLayers(t, p)
 							}
 						}
 						panelBody := func() {
@@ -1020,7 +995,7 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 						}
 					}, 600, 360)
 
-					if got := countEffectLayers(t, rtVal); got != 0 {
+					if got := testkit.ActiveEffectLayers(t, tt); got != 0 {
 						t.Fatalf("initial closed effect layers=%d, want 0", got)
 					}
 
@@ -1028,7 +1003,7 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 					open = true
 					tt.Frame()
 					tt.Advance(25 * time.Millisecond)
-					if got := countEffectLayers(t, rtVal); got == 0 {
+					if got := testkit.ActiveEffectLayers(t, tt); got == 0 {
 						t.Fatal("mid-open blurred panel did not allocate a MyGo effectLayer")
 					}
 					// Settled open drops it.
@@ -1036,7 +1011,7 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 					if tt.FramePending() {
 						t.Fatal("open did not settle")
 					}
-					if got := countEffectLayers(t, rtVal); got != 0 {
+					if got := testkit.ActiveEffectLayers(t, tt); got != 0 {
 						t.Fatalf("settled open retained %d effect layers, want 0", got)
 					}
 
@@ -1044,14 +1019,14 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 					open = false
 					tt.Frame()
 					tt.Advance(25 * time.Millisecond)
-					if got := countEffectLayers(t, rtVal); got == 0 {
+					if got := testkit.ActiveEffectLayers(t, tt); got == 0 {
 						t.Fatal("mid-close panel did not allocate a MyGo effectLayer")
 					}
 					tt.Advance(180 * time.Millisecond)
 					if tt.FramePending() {
 						t.Fatal("normal close did not settle")
 					}
-					if got := countEffectLayers(t, rtVal); got != 0 {
+					if got := testkit.ActiveEffectLayers(t, tt); got != 0 {
 						t.Fatalf("normal settled close retained %d effect layers, want 0", got)
 					}
 
@@ -1059,7 +1034,7 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 					open = true
 					tt.Frame()
 					tt.Advance(25 * time.Millisecond)
-					if got := countEffectLayers(t, rtVal); got == 0 {
+					if got := testkit.ActiveEffectLayers(t, tt); got == 0 {
 						t.Fatal("second mid-open did not allocate a MyGo effectLayer")
 					}
 					open = false
@@ -1068,7 +1043,7 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 					if tt.FramePending() {
 						t.Fatal("mid-blur snap to closed left pending frames")
 					}
-					if got := countEffectLayers(t, rtVal); got != 0 {
+					if got := testkit.ActiveEffectLayers(t, tt); got != 0 {
 						t.Fatalf("mid-blur snap to closed leaked %d MyGo effect layers, want 0", got)
 					}
 
@@ -1077,7 +1052,7 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 					open = true
 					tt.Frame()
 					tt.Advance(32 * time.Millisecond)
-					if got := countEffectLayers(t, rtVal); got != 1 {
+					if got := testkit.ActiveEffectLayers(t, tt); got != 1 {
 						t.Fatalf("mid-open retained %d layers before hiding, want 1", got)
 					}
 					// The build settles open, but the hidden route skips its paint.
@@ -1086,7 +1061,7 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 					open = false
 					tt.Frame()
 					tt.Frame()
-					if got := countEffectLayers(t, rtVal); got != 1 {
+					if got := testkit.ActiveEffectLayers(t, tt); got != 1 {
 						t.Fatalf("hidden route retained %d layers before paint, want 1", got)
 					}
 					hidden, restoring = false, true
@@ -1095,7 +1070,7 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 						t.Fatalf("first visible closed frame retained %d layers", firstCloseLayers)
 					}
 					tt.Frame()
-					if got := countEffectLayers(t, rtVal); got != 0 || tt.FramePending() {
+					if got := testkit.ActiveEffectLayers(t, tt); got != 0 || tt.FramePending() {
 						t.Fatalf("repeated close: layers=%d pending=%v", got, tt.FramePending())
 					}
 				})

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -207,9 +208,9 @@ type OverviewState struct {
 	autoFilesLimit        int
 	autoArtifactsLimit    int
 	viewportHandle        ui.Handle
-	metaLabelWidthCache   textWidthCache
-	collabTitleWidthCache textWidthCache
-	timestampWidthCache   textWidthCache
+	metaLabelWidthCache   textmeasure.Table
+	collabTitleWidthCache textmeasure.Table
+	timestampWidthCache   textmeasure.Table
 }
 
 // OverviewOptions configures presentation and callbacks for Overview.

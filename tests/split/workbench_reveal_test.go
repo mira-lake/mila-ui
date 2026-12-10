@@ -2,38 +2,15 @@ package split_test
 
 import (
 	"math"
-	"reflect"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func countWorkbenchEffectLayers(t *testing.T, rt reflect.Value) int {
-	t.Helper()
-	if !rt.IsValid() || rt.Kind() != reflect.Pointer || rt.IsNil() {
-		t.Fatal("missing MyGo runtime pointer for effectLayer inspection")
-	}
-	states := rt.Elem().FieldByName("states")
-	if !states.IsValid() || states.Kind() != reflect.Map {
-		t.Fatalf("unexpected MyGo runtime states field: %v", states.Kind())
-	}
-	count := 0
-	iter := states.MapRange()
-	for iter.Next() {
-		st := iter.Value()
-		if st.Kind() == reflect.Pointer && !st.IsNil() {
-			layer := st.Elem().FieldByName("effectLayer")
-			if layer.IsValid() && layer.Kind() == reflect.Pointer && !layer.IsNil() {
-				count++
-			}
-		}
-	}
-	return count
-}
 
 func TestWorkbenchAndShellSmoothPushRevealAndRetainedUndo(t *testing.T) {
 	for _, useShell := range []bool{false, true} {
@@ -435,11 +412,9 @@ func TestWorkbenchResizeSnapDoesNotSuppressNextToggleAndDropsEffectLayer(t *test
 	width := float32(1000)
 	toolClosed := true
 	reduce := false
-	var rtVal reflect.Value
 
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
-		rtVal = reflect.ValueOf(c).Elem().FieldByName("rt")
 		c.Key("wb")
 		split.WorkbenchLayout(c, split.WorkbenchLayoutOptions{
 			Width:            width,
@@ -465,7 +440,7 @@ func TestWorkbenchResizeSnapDoesNotSuppressNextToggleAndDropsEffectLayer(t *test
 		}).FillHeight()
 	}, 1000, 480)
 
-	if got := countWorkbenchEffectLayers(t, rtVal); got != 0 {
+	if got := testkit.ActiveEffectLayers(t, tt); got != 0 {
 		t.Fatalf("initial closed workbench effect layers=%d, want 0", got)
 	}
 
@@ -483,14 +458,14 @@ func TestWorkbenchResizeSnapDoesNotSuppressNextToggleAndDropsEffectLayer(t *test
 
 	// Mid-open allocates a real MyGo effectLayer; settled open releases it.
 	tt.Advance(25 * time.Millisecond)
-	if got := countWorkbenchEffectLayers(t, rtVal); got == 0 {
+	if got := testkit.ActiveEffectLayers(t, tt); got == 0 {
 		t.Fatal("mid-open workbench tool pane did not allocate a MyGo effectLayer")
 	}
 	tt.Advance(260 * time.Millisecond)
 	if tt.FramePending() {
 		t.Fatal("workbench tool open did not settle")
 	}
-	if got := countWorkbenchEffectLayers(t, rtVal); got != 0 {
+	if got := testkit.ActiveEffectLayers(t, tt); got != 0 {
 		t.Fatalf("settled open workbench retained %d effect layers, want 0", got)
 	}
 
@@ -498,14 +473,14 @@ func TestWorkbenchResizeSnapDoesNotSuppressNextToggleAndDropsEffectLayer(t *test
 	toolClosed = true
 	tt.Frame()
 	tt.Advance(25 * time.Millisecond)
-	if got := countWorkbenchEffectLayers(t, rtVal); got == 0 {
+	if got := testkit.ActiveEffectLayers(t, tt); got == 0 {
 		t.Fatal("mid-close workbench tool pane did not allocate a MyGo effectLayer")
 	}
 	tt.Advance(180 * time.Millisecond)
 	if tt.FramePending() {
 		t.Fatal("normal workbench close did not settle")
 	}
-	if got := countWorkbenchEffectLayers(t, rtVal); got != 0 {
+	if got := testkit.ActiveEffectLayers(t, tt); got != 0 {
 		t.Fatalf("normal settled workbench close retained %d effect layers, want 0", got)
 	}
 
@@ -513,7 +488,7 @@ func TestWorkbenchResizeSnapDoesNotSuppressNextToggleAndDropsEffectLayer(t *test
 	toolClosed = false
 	tt.Frame()
 	tt.Advance(25 * time.Millisecond)
-	if got := countWorkbenchEffectLayers(t, rtVal); got == 0 {
+	if got := testkit.ActiveEffectLayers(t, tt); got == 0 {
 		t.Fatal("second mid-open workbench tool pane did not allocate a MyGo effectLayer")
 	}
 	toolClosed = true
@@ -522,7 +497,7 @@ func TestWorkbenchResizeSnapDoesNotSuppressNextToggleAndDropsEffectLayer(t *test
 	if tt.FramePending() {
 		t.Fatal("mid-blur workbench snap to closed left pending frames")
 	}
-	if got := countWorkbenchEffectLayers(t, rtVal); got != 0 {
+	if got := testkit.ActiveEffectLayers(t, tt); got != 0 {
 		t.Fatalf("mid-blur workbench snap to closed leaked %d MyGo effect layers, want 0", got)
 	}
 }

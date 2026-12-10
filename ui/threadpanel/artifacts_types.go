@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/markdown"
@@ -117,7 +118,7 @@ type ArtifactsState struct {
 	versionSelection  string
 	activePreviewKey  artifactRevisionKey
 	activeCodeKey     artifactRevisionKey
-	relTimeWidthCache textWidthCache
+	relTimeWidthCache textmeasure.Table
 	preparedCache     artifactsPreparedCache
 }
 

@@ -3,11 +3,11 @@ package annotation_test
 import (
 	"errors"
 	"fmt"
-	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/annotation"
 )
 
@@ -211,7 +211,7 @@ func TestRepeatedNoteReplacementKeepsWindowHandlesBounded(t *testing.T) {
 		c.DisableAnimations()
 		annotation.Reader(c.Key("reader"), &state, d, annotation.ReaderOptions{})
 		annotation.Review(c.Key("review"), &state, d, annotation.ReviewOptions{})
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = testkit.RegisteredRefs(t, c)
 	}, 640, 580)
 	tt.Frame()
 	want := registered

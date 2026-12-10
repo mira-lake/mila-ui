@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/menu"
 )
@@ -229,7 +230,7 @@ type GitState struct {
 	previewKey        gitPreviewKey
 	previewSynced     bool
 	previewDiff       editor.DiffState
-	relTimeWidthCache textWidthCache
+	relTimeWidthCache textmeasure.Table
 	tnumMetrics       gitTnumMetricsCache
 }
 

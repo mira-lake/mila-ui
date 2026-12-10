@@ -3,12 +3,12 @@ package taginput_test
 import (
 	"fmt"
 	"image/color"
-	"reflect"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/taginput"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -750,7 +750,7 @@ func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		taginput.Input(c, &state, &values, taginput.Options{ReduceMotion: true})
 		// MyGo registers native focus handles for the lifetime of the window.
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = testkit.RegisteredRefs(t, c)
 	}, 640, 480)
 	tt.Frame()
 	want := registered
@@ -772,7 +772,7 @@ func TestDisabledTagInputWithoutStateKeepsWindowHandlesBounded(t *testing.T) {
 	var registered int
 	tt := ui.NewTester(func(c *ui.Context) {
 		taginput.Input(c.Key("tags"), nil, &values, taginput.Options{ReduceMotion: true})
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = testkit.RegisteredRefs(t, c)
 	}, 400, 250)
 	want := registered
 	for range 10 {
@@ -1173,7 +1173,7 @@ func TestLargeTagSetTurnoverReturnsHandlesExactlyOnce(t *testing.T) {
 	var registered int
 	tt := ui.NewTester(func(c *ui.Context) {
 		taginput.Input(c.Key("tags"), &state, &values, taginput.Options{Label: "Tags", ReduceMotion: true})
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = testkit.RegisteredRefs(t, c)
 	}, 640, 480)
 	tt.Frame()
 	baseline := registered

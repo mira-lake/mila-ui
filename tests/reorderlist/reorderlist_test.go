@@ -3,13 +3,13 @@ package reorderlist_test
 import (
 	"fmt"
 	"math"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -913,7 +913,7 @@ func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		reorderlist.List(c, state, rows, reorderlist.Options{Height: 180, ReduceMotion: true, OnReorder: func(reorderlist.Move) {}})
 		// MyGo registers native focus handles for the lifetime of the window.
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = testkit.RegisteredRefs(t, c)
 	}, 640, 480)
 	tt.Frame()
 	want := registered

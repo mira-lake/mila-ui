@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -899,18 +900,17 @@ func measureDescriptionLabelWidth(c *ui.Context, tok theme.Tokens, labels []stri
 
 func measureRelativeTimeWidth(c *ui.Context, state *GitState, font string, size float32, event, now time.Time) float32 {
 	value := timer.FormatRelativeTime(event, now, c.Locale())
-	var w float32
+	var cache *textmeasure.Table
 	if state != nil {
-		w = state.relTimeWidthCache.measure(c, value, font, size, 500, "tnum")
-	} else {
-		w, _ = c.MeasureText(0, ui.Span{
-			Text:     value,
-			Font:     font,
-			Size:     size,
-			Weight:   500,
-			Features: "tnum",
-		})
+		cache = &state.relTimeWidthCache
 	}
+	w := cache.Measure(c, textmeasure.Key{
+		Text:     value,
+		Font:     font,
+		Size:     size,
+		Weight:   500,
+		Features: "tnum",
+	})
 	return float32(math.Ceil(float64(w))) + 2*gitRelativeTimeInset + 2
 }
 

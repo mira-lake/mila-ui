@@ -26,6 +26,7 @@ var legacyThemeReads = map[string]int{
 	"internal/uishared/codechrome/line.go ReaderGoToLine":           1,
 	"internal/uishared/overlay/timing.go HoverDelay":                2,
 	"internal/uishared/seamdivider/seamdivider.go Render":           1,
+	"internal/uishared/textmeasure/textmeasure.go contextEnv":       1,
 	"ui/actioncluster/cluster.go attachClusterTooltip":              1,
 	"ui/button/button.go sizeButton":                                1,
 	"ui/button/choice.go ModeButton":                                2,

@@ -2,11 +2,12 @@ package picker_test
 
 import (
 	"fmt"
+	"testing"
+
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"reflect"
-	"testing"
 )
 
 func treeChoices() []picker.TreeSelectNode {
@@ -512,7 +513,7 @@ func TestTreeSelectRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 	var registered int
 	tt := ui.NewTester(func(c *ui.Context) {
 		picker.TreeSelect(c, &selection, &state, []picker.TreeSelectNode{node}, picker.TreeSelectOptions{Label: "Choice"})
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = testkit.RegisteredRefs(t, c)
 	}, 320, 420)
 	warmHandles := 0
 	for i := range 12 {

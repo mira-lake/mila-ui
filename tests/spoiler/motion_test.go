@@ -2,12 +2,12 @@ package spoiler_test
 
 import (
 	"bytes"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/spoiler"
 )
 
@@ -216,7 +216,7 @@ func TestPixelCoverSubmitsOnlyVisibleCells(t *testing.T) {
 			ui.Column(c).Width(1400).DrawOver(func(p *ui.Painter, _ ui.Rect) {
 				// Count scene submissions, including offscreen fills. Read
 				// the public Painter's native scene without changing it.
-				ops = reflect.ValueOf(p).Elem().FieldByName("s").Elem().FieldByName("Ops").Len()
+				ops = testkit.DrawOpCount(t, p)
 			}).Children(func() {
 				spoiler.Text(c, &state, secret, spoiler.Options{Label: "Field", Width: 1400, Variant: spoiler.Pixel})
 			})

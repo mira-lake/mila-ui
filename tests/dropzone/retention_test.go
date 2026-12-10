@@ -2,12 +2,12 @@ package dropzone_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
 	"image/color"
-	"reflect"
 	"runtime"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
 
@@ -121,7 +121,7 @@ func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		dropzone.View(c, state, dropzone.Options{ReduceMotion: true})
 		// MyGo registers native focus handles for the lifetime of the window.
-		registered = reflect.ValueOf(c).Elem().FieldByName("rt").Elem().FieldByName("refs").Len()
+		registered = testkit.RegisteredRefs(t, c)
 	}, 640, 480)
 	tt.Frame()
 	want := registered

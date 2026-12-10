@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
@@ -306,7 +307,11 @@ func renderOverviewMetadata(c *ui.Context, state *OverviewState, data OverviewDa
 	labelWidth := float32(76)
 	var labelWidths [12]float32
 	for i, item := range items {
-		w := state.metaLabelWidthCache.measure(c, item.Label, tok.Typography.UIFont, tok.Typography.Label, 0, "")
+		w := state.metaLabelWidthCache.Measure(c, textmeasure.Key{
+			Text: item.Label,
+			Font: tok.Typography.UIFont,
+			Size: tok.Typography.Label,
+		})
 		if i < len(labelWidths) {
 			labelWidths[i] = w
 		}

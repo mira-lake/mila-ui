@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/filetree"
@@ -309,7 +310,12 @@ func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data Overv
 							FontSize(tok.Typography.Label).FontWeight(400).TextColor(titleColor).
 							SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 						if bounds := titleEl.Bounds(); bounds.W > 0 {
-							w := state.collabTitleWidthCache.measure(c, item.Title, tok.Typography.UIFont, tok.Typography.Label, 400, "")
+							w := state.collabTitleWidthCache.Measure(c, textmeasure.Key{
+								Text:   item.Title,
+								Font:   tok.Typography.UIFont,
+								Size:   tok.Typography.Label,
+								Weight: 400,
+							})
 							if bounds.W < w {
 								titleEl.Tooltip(item.Title)
 							}
@@ -447,7 +453,13 @@ func overviewTimestamp(c *ui.Context, ts, now time.Time) {
 func overviewTimestampWidth(c *ui.Context, state *OverviewState, ts, now time.Time) float32 {
 	tok := theme.TokensOf(c)
 	value := timer.FormatRelativeTime(ts, now, c.Locale())
-	w := state.timestampWidthCache.measure(c, value, tok.Typography.UIFont, tok.Typography.Caption, 500, "tnum")
+	w := state.timestampWidthCache.Measure(c, textmeasure.Key{
+		Text:     value,
+		Font:     tok.Typography.UIFont,
+		Size:     tok.Typography.Caption,
+		Weight:   500,
+		Features: "tnum",
+	})
 	return float32(math.Ceil(float64(w))) + 2*theme.SpaceInline
 }
 

@@ -6,12 +6,12 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,10 +20,8 @@ func TestTextMotionAllocatesChannelsOnPlayback(t *testing.T) {
 	for _, component := range []string{"BlurOutUp", "TextSwapStep"} {
 		t.Run(component, func(t *testing.T) {
 			hidden, cancel, label := true, false, "Ready"
-			var rt reflect.Value
 			var settled bool
 			tt := ui.NewTester(func(c *ui.Context) {
-				rt = reflect.ValueOf(c).Elem().FieldByName("rt").Elem()
 				ui.Box(c).Fill().Hidden(hidden).Children(func() {
 					for i := range 64 {
 						value := "Ready"
@@ -46,24 +44,16 @@ func TestTextMotionAllocatesChannelsOnPlayback(t *testing.T) {
 					}
 				})
 			}, 48, 40)
-			channels := func() int {
-				count := 0
-				it := rt.FieldByName("states").MapRange()
-				for it.Next() {
-					count += it.Value().Elem().FieldByName("motions").Len()
-				}
-				return count
-			}
 			hidden, cancel = false, true
 			tt.Frame()
 			cancel = false
 			tt.Frame()
-			if got := channels(); got != 0 || tt.FramePending() {
+			if got := testkit.ActiveMotionCount(t, tt); got != 0 || tt.FramePending() {
 				t.Fatalf("64 cold mounts: channels=%d pending=%v", got, tt.FramePending())
 			}
 			label = "Busy"
 			tt.Frame()
-			if got := channels(); got != 1 || settled || !tt.FramePending() {
+			if got := testkit.ActiveMotionCount(t, tt); got != 1 || settled || !tt.FramePending() {
 				t.Fatalf("first play: channels=%d settled=%v pending=%v", got, settled, tt.FramePending())
 			}
 			cancel = true

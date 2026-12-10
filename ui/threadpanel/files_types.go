@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
@@ -248,18 +249,8 @@ type FilesState struct {
 	tabWidthCache    filesTabWidthCache
 }
 
-type filesTabTextKey struct {
-	name   string
-	bold   bool
-	italic bool
-}
-
 type filesTabWidthCache struct {
-	font       string
-	size       float32
-	locale     string
-	zoom       float32
-	textWidths map[filesTabTextKey]float32
+	textWidths textmeasure.Table
 	widths     []float32
 	visibleIdx []int
 }
@@ -375,7 +366,7 @@ func (s *FilesState) Close() {
 	s.overflowMenuOpen = false
 	s.pathMenuOpen = false
 	clear(s.tabMenuOpen)
-	clear(s.tabWidthCache.textWidths)
+	s.tabWidthCache.textWidths.Clear()
 	clear(s.syncedTreeVisited)
 	s.cancelAutoSave()
 }

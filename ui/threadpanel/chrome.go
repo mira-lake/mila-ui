@@ -23,49 +23,6 @@ func threadPanelHashKey(prefix string, parts ...string) string {
 	return keyutil.HashKey(prefix, parts...)
 }
 
-const maxTextWidthCacheEntries = 256
-
-type textWidthCache struct {
-	font     string
-	size     float32
-	weight   int
-	features string
-	locale   string
-	zoom     float32
-	widths   map[string]float32
-}
-
-func (tc *textWidthCache) measure(c *ui.Context, text, font string, size float32, weight int, features string) float32 {
-	locale := c.Locale()
-	zoom := c.Zoom()
-	if tc.font != font || tc.size != size || tc.weight != weight || tc.features != features || tc.locale != locale || tc.zoom != zoom {
-		tc.font = font
-		tc.size = size
-		tc.weight = weight
-		tc.features = features
-		tc.locale = locale
-		tc.zoom = zoom
-		clear(tc.widths)
-	}
-	if w, ok := tc.widths[text]; ok {
-		return w
-	}
-	if tc.widths == nil {
-		tc.widths = make(map[string]float32, 16)
-	} else if len(tc.widths) >= maxTextWidthCacheEntries {
-		clear(tc.widths)
-	}
-	w, _ := c.MeasureText(0, ui.Span{
-		Text:     text,
-		Font:     font,
-		Size:     size,
-		Weight:   weight,
-		Features: features,
-	})
-	tc.widths[text] = w
-	return w
-}
-
 type promoteSheenDisabledKey struct{}
 
 var (
