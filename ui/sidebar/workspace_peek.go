@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -56,18 +57,12 @@ const (
 	workspaceSpotlightWorktree
 )
 
-type workspaceJumpTarget struct {
-	projectID  string
-	worktreeID string
-	sessionID  string
-}
-
 type workspaceSpotlightFrame struct {
 	mode        workspaceSpotlightMode
 	jumpMod     ui.Modifiers
 	badgeTint   theme.Tint
 	jumpCount   int
-	jumpTargets [9]workspaceJumpTarget
+	jumpTargets [9]sidebarcore.JumpTarget
 	labels      workspaceLabelTemplates
 }
 
@@ -144,10 +139,10 @@ func (f *workspaceSpotlightFrame) nextJumpSlot(projID, wtID, sessID string) int 
 	if f.jumpCount >= len(f.jumpTargets) {
 		return 0
 	}
-	f.jumpTargets[f.jumpCount] = workspaceJumpTarget{
-		projectID:  projID,
-		worktreeID: wtID,
-		sessionID:  sessID,
+	f.jumpTargets[f.jumpCount] = sidebarcore.JumpTarget{
+		ProjectID:  projID,
+		WorktreeID: wtID,
+		SessionID:  sessID,
 	}
 	f.jumpCount++
 	return f.jumpCount
@@ -160,7 +155,7 @@ func bindWorkspaceJumpShortcuts(c *ui.Context, f *workspaceSpotlightFrame, o Wor
 	for i := 0; i < f.jumpCount; i++ {
 		target := f.jumpTargets[i]
 		c.OnWindowShortcut(f.jumpMod, workspaceJumpKeys[i], func() {
-			o.OnSelectSession(target.projectID, target.worktreeID, target.sessionID)
+			o.OnSelectSession(target.ProjectID, target.WorktreeID, target.SessionID)
 		})
 	}
 }

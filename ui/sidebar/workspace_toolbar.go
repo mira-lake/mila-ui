@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -39,50 +40,15 @@ type WorkspaceDisplayControls struct {
 }
 
 func (dc WorkspaceDisplayControls) displayProps(prefs WorkspacePrefs) (total, visible int) {
-	check := func(enabled, shown bool) {
-		if !enabled {
-			return
-		}
-		total++
-		if shown {
-			visible++
-		}
-	}
-	check(dc.WorktreeGuides, prefs.ShowWorktreeGuides())
-	check(dc.WorktreeNodes, prefs.ShowWorktreeNodes())
-	check(dc.WorkerBadges, prefs.ShowWorkerBadges())
-	check(dc.RuntimeTag, prefs.ShowRuntimeTag())
-	check(dc.HoverCard, prefs.HoverEnabled())
-	return total, visible
+	return sidebarcore.DisplayControls(dc).DisplayProps(sidebarcore.Prefs(prefs))
 }
 
 func (dc WorkspaceDisplayControls) showAllDisplayProps(prefs *WorkspacePrefs) {
-	if dc.WorktreeGuides {
-		prefs.HideWorktreeGuides = false
-	}
-	if dc.WorktreeNodes {
-		prefs.HideWorktreeNodes = false
-	}
-	if dc.WorkerBadges {
-		prefs.HideWorkerBadges = false
-	}
-	if dc.RuntimeTag {
-		prefs.HideRuntimeTag = false
-	}
-	if dc.HoverCard {
-		prefs.DisableHoverCard = false
-	}
+	sidebarcore.DisplayControls(dc).ShowAllDisplayProps((*sidebarcore.Prefs)(prefs))
 }
 
 func (dc WorkspaceDisplayControls) isModified(prefs WorkspacePrefs) bool {
-	if dc.Worktrees && !prefs.ShowWorktrees() {
-		return true
-	}
-	if dc.RevealHighlight && !prefs.RevealHighlight() {
-		return true
-	}
-	total, visible := dc.displayProps(prefs)
-	return total > 0 && visible < total
+	return sidebarcore.DisplayControls(dc).IsModified(sidebarcore.Prefs(prefs))
 }
 
 // WorkspaceSectionBarOptions configures [WorkspaceSectionBar], the reusable
@@ -549,12 +515,7 @@ func WorkspaceEmptyFilterFooter(c *ui.Context, state *WorkspaceFilterState, o Wo
 		prefs = &state.fallbackPrefs
 	}
 	tok := theme.TokensOf(c)
-	pureAttention := prefs.AttentionOnly &&
-		strings.TrimSpace(state.SearchQuery) == "" &&
-		prefs.ActiveFacetCount() == 0 &&
-		!prefs.HideHibernated &&
-		!prefs.HideEmptyWorktrees &&
-		!prefs.hasAnyHiddenProject()
+	pureAttention := sidebarcore.Prefs(*prefs).IsPureAttentionFilter(state.SearchQuery)
 
 	msg := i18n.Text(c, "workspaceNavEmptyFilter", nil)
 	btnLabel := i18n.Text(c, "workspaceNavClearFilter", nil)

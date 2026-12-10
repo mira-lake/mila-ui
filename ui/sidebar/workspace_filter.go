@@ -1,13 +1,82 @@
 package sidebar
 
-import (
-	"cmp"
-	"fmt"
-	"slices"
-	"strings"
+import "github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 
-	"github.com/mira-lake/mila-ui/ui/status"
-)
+// workspaceTreeAdapter provides zero-copy, zero-allocation access to a host's
+// []WorkspaceProject slice for sidebarcore algorithms.
+type workspaceTreeAdapter []WorkspaceProject
+
+// ProjectCount returns the number of projects in the slice.
+func (a workspaceTreeAdapter) ProjectCount() int { return len(a) }
+
+// ProjectMeta projects project pi without copying its child slices.
+func (a workspaceTreeAdapter) ProjectMeta(pi int) sidebarcore.ProjectMeta {
+	p := &a[pi]
+	return sidebarcore.ProjectMeta{
+		ID:            p.ID,
+		Label:         p.Label,
+		Open:          *workspaceProjectOpen(p),
+		Disabled:      p.Disabled,
+		WorktreeCount: len(p.Worktrees),
+		SessionCount:  len(p.Sessions),
+	}
+}
+
+// WorktreeCount returns the number of worktrees under project pi.
+func (a workspaceTreeAdapter) WorktreeCount(pi int) int { return len(a[pi].Worktrees) }
+
+// WorktreeMeta projects worktree wi under project pi without copying sessions.
+func (a workspaceTreeAdapter) WorktreeMeta(pi, wi int) sidebarcore.WorktreeMeta {
+	w := &a[pi].Worktrees[wi]
+	return sidebarcore.WorktreeMeta{
+		ID:           w.ID,
+		Branch:       w.Branch,
+		Node:         w.Node,
+		Open:         *workspaceWorktreeOpen(w),
+		Disabled:     w.Disabled,
+		SessionCount: len(w.Sessions),
+	}
+}
+
+// SessionCount returns the number of sessions under worktree wi (or directly
+// under project pi when wi < 0).
+func (a workspaceTreeAdapter) SessionCount(pi, wi int) int {
+	if wi >= 0 {
+		return len(a[pi].Worktrees[wi].Sessions)
+	}
+	return len(a[pi].Sessions)
+}
+
+func workspaceSessionMeta(s *WorkspaceSession) sidebarcore.SessionMeta {
+	return sidebarcore.SessionMeta{
+		ID:            s.ID,
+		Title:         s.Title,
+		Tone:          sidebarcore.SessionTone(s.Status.Tone),
+		Runtime:       sidebarcore.SessionRuntime(s.Runtime),
+		Unread:        s.Status.Unread,
+		ActiveWorkers: s.ActiveWorkers,
+		Disabled:      s.Disabled,
+		Exiting:       s.Exiting,
+	}
+}
+
+// SessionMeta projects session si under (pi, wi).
+func (a workspaceTreeAdapter) SessionMeta(pi, wi, si int) sidebarcore.SessionMeta {
+	if wi >= 0 {
+		return workspaceSessionMeta(&a[pi].Worktrees[wi].Sessions[si])
+	}
+	return workspaceSessionMeta(&a[pi].Sessions[si])
+}
+
+// SetProjectOpen updates the disclosure flag for project pi.
+func (a workspaceTreeAdapter) SetProjectOpen(pi int, open bool) {
+	*workspaceProjectOpen(&a[pi]) = open
+}
+
+// SetWorktreeOpen updates the disclosure flag for worktree wi under project pi.
+func (a workspaceTreeAdapter) SetWorktreeOpen(pi, wi int, open bool) {
+	*workspaceWorktreeOpen(&a[pi].Worktrees[wi]) = open
+}
 
 // WorkspaceFilterState retains ephemeral runtime UI state (inline quick search,
 // view menu open state, and temporary disclosure overrides during active
@@ -20,7 +89,7 @@ type WorkspaceFilterState struct {
 	FilterOpenOverrides map[string]*bool
 
 	fallbackPrefs WorkspacePrefs
-	lastFilterSig string
+	lastFilterSig sidebarcore.FilterSignature
 }
 
 func (s *WorkspaceFilterState) clearOverrides() {
@@ -28,7 +97,7 @@ func (s *WorkspaceFilterState) clearOverrides() {
 		return
 	}
 	clear(s.FilterOpenOverrides)
-	s.lastFilterSig = ""
+	s.lastFilterSig = sidebarcore.FilterSignature{}
 }
 
 // ClearSearch closes inline quick search, clears SearchQuery, and discards
@@ -59,231 +128,25 @@ func (s *WorkspaceFilterState) ExpandAllOverrides() {
 	if s == nil {
 		return
 	}
-	for _, ptr := range s.FilterOpenOverrides {
-		if ptr != nil {
-			*ptr = true
-		}
-	}
+	sidebarcore.ExpandAllOverrides(s.FilterOpenOverrides)
 }
 
 // SessionNeedsAttention reports whether a non-exiting session currently needs
 // user review (error, waiting/interrupting approval, or unread completion).
 func SessionNeedsAttention(sess WorkspaceSession) bool {
-	if sess.Exiting {
-		return false
-	}
-	switch sess.Status.Tone {
-	case status.SessionError, status.SessionWaiting, status.SessionInterrupting:
-		return true
-	}
-	return status.SessionHasUnread(sess.Status.Tone, sess.Status.Unread)
+	return sidebarcore.SessionTone(sess.Status.Tone).NeedsAttention(sess.Exiting, sess.Status.Unread)
 }
 
 // AttentionCount counts non-exiting sessions across projects that currently
 // satisfy [SessionNeedsAttention].
 func AttentionCount(projects []WorkspaceProject) int {
-	n := 0
-	for pi := range projects {
-		for _, sess := range projects[pi].Sessions {
-			if SessionNeedsAttention(sess) {
-				n++
-			}
-		}
-		for wi := range projects[pi].Worktrees {
-			for _, sess := range projects[pi].Worktrees[wi].Sessions {
-				if SessionNeedsAttention(sess) {
-					n++
-				}
-			}
-		}
-	}
-	return n
+	return sidebarcore.AttentionCount(workspaceTreeAdapter(projects))
 }
 
 // HasUnreadSessions reports whether any non-exiting session in projects has
 // unread activity.
 func HasUnreadSessions(projects []WorkspaceProject) bool {
-	for pi := range projects {
-		for _, sess := range projects[pi].Sessions {
-			if !sess.Exiting && status.SessionHasUnread(sess.Status.Tone, sess.Status.Unread) {
-				return true
-			}
-		}
-		for wi := range projects[pi].Worktrees {
-			for _, sess := range projects[pi].Worktrees[wi].Sessions {
-				if !sess.Exiting && status.SessionHasUnread(sess.Status.Tone, sess.Status.Unread) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
-func workspaceUnreadMode(mode string) string {
-	switch mode {
-	case WorkspaceUnreadOnly, WorkspaceReadOnly:
-		return mode
-	default:
-		return WorkspaceUnreadAll
-	}
-}
-
-func workspaceWorkersMode(mode string) string {
-	switch mode {
-	case WorkspaceWorkersWith, WorkspaceWorkersWithout:
-		return mode
-	default:
-		return WorkspaceWorkersAll
-	}
-}
-
-func workspaceFilterSignature(query string, prefs WorkspacePrefs) string {
-	return fmt.Sprintf("%s|%t|%t%t%t%t|%t%t|%s|%s",
-		query, prefs.AttentionOnly,
-		prefs.IsStatusIncluded(WorkspaceStatusRunning),
-		prefs.IsStatusIncluded(WorkspaceStatusWaiting),
-		prefs.IsStatusIncluded(WorkspaceStatusIdle),
-		prefs.IsStatusIncluded(WorkspaceStatusHibernated),
-		prefs.IsRuntimeIncluded(WorkspaceRuntimeAgent),
-		prefs.IsRuntimeIncluded(WorkspaceRuntimeCLI),
-		workspaceUnreadMode(prefs.UnreadFilter),
-		workspaceWorkersMode(prefs.WorkersFilter),
-	)
-}
-
-func (s *WorkspaceFilterState) filterOpenPtr(key string) *bool {
-	if s.FilterOpenOverrides == nil {
-		s.FilterOpenOverrides = make(map[string]*bool)
-	}
-	ptr := s.FilterOpenOverrides[key]
-	if ptr == nil {
-		v := true
-		ptr = &v
-		s.FilterOpenOverrides[key] = ptr
-	}
-	return ptr
-}
-
-func workspaceSessionMatches(prefs WorkspacePrefs, sess WorkspaceSession, projLabel, branch, query string) bool {
-	if prefs.AttentionOnly && !SessionNeedsAttention(sess) {
-		return false
-	}
-	if query != "" {
-		hit := strings.Contains(strings.ToLower(sess.Title), query) ||
-			strings.Contains(strings.ToLower(branch), query) ||
-			strings.Contains(strings.ToLower(projLabel), query)
-		if !hit {
-			return false
-		}
-	}
-	if prefs.HideHibernated && sess.Status.Tone == status.SessionHibernated {
-		return false
-	}
-	switch sess.Status.Tone {
-	case status.SessionRunning, status.SessionAgents:
-		if !prefs.IsStatusIncluded(WorkspaceStatusRunning) {
-			return false
-		}
-	case status.SessionWaiting, status.SessionInterrupting, status.SessionError:
-		if !prefs.IsStatusIncluded(WorkspaceStatusWaiting) {
-			return false
-		}
-	case status.SessionIdle, status.SessionUnread:
-		if !prefs.IsStatusIncluded(WorkspaceStatusIdle) {
-			return false
-		}
-	case status.SessionHibernated:
-		if !prefs.IsStatusIncluded(WorkspaceStatusHibernated) {
-			return false
-		}
-	default:
-		// Uncategorized tones (such as SessionOffline, SessionUnknown, or zero
-		// value) pass only while all four status groups remain enabled.
-		if !(prefs.IsStatusIncluded(WorkspaceStatusRunning) &&
-			prefs.IsStatusIncluded(WorkspaceStatusWaiting) &&
-			prefs.IsStatusIncluded(WorkspaceStatusIdle) &&
-			prefs.IsStatusIncluded(WorkspaceStatusHibernated)) {
-			return false
-		}
-	}
-	if sess.Runtime == status.RuntimeCLI {
-		if !prefs.IsRuntimeIncluded(WorkspaceRuntimeCLI) {
-			return false
-		}
-	} else if !prefs.IsRuntimeIncluded(WorkspaceRuntimeAgent) {
-		return false
-	}
-	unread := status.SessionHasUnread(sess.Status.Tone, sess.Status.Unread)
-	switch prefs.UnreadFilter {
-	case WorkspaceUnreadOnly:
-		if !unread {
-			return false
-		}
-	case WorkspaceReadOnly:
-		if unread {
-			return false
-		}
-	}
-	hasWorkers := sess.ActiveWorkers > 0
-	switch prefs.WorkersFilter {
-	case WorkspaceWorkersWith:
-		if !hasWorkers {
-			return false
-		}
-	case WorkspaceWorkersWithout:
-		if hasWorkers {
-			return false
-		}
-	}
-	return true
-}
-
-func workspaceSessionToneRank(tone status.SessionTone, unread bool) int {
-	switch tone {
-	case status.SessionError:
-		return 0
-	case status.SessionWaiting, status.SessionInterrupting:
-		return 1
-	case status.SessionRunning:
-		return 2
-	case status.SessionAgents:
-		return 3
-	case status.SessionUnread:
-		return 4
-	case status.SessionIdle:
-		if unread {
-			return 4
-		}
-		return 5
-	case status.SessionHibernated:
-		return 6
-	default:
-		return 7
-	}
-}
-
-func sortWorkspaceSessions(sessions []WorkspaceSession, mode string) []WorkspaceSession {
-	if mode == "" || mode == WorkspaceSortRecent || mode == WorkspaceSortManual || len(sessions) <= 1 {
-		return sessions
-	}
-	out := slices.Clone(sessions)
-	slices.SortStableFunc(out, func(a, b WorkspaceSession) int {
-		switch mode {
-		case WorkspaceSortName:
-			return cmp.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
-		case WorkspaceSortStatus:
-			ra := workspaceSessionToneRank(a.Status.Tone, a.Status.Unread)
-			rb := workspaceSessionToneRank(b.Status.Tone, b.Status.Unread)
-			if ra != rb {
-				return cmp.Compare(ra, rb)
-			}
-			return cmp.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
-		default:
-			return 0
-		}
-	})
-	return out
+	return sidebarcore.HasUnreadSessions(workspaceTreeAdapter(projects))
 }
 
 // FilterProjects projects projects through active search, attention mode,
@@ -296,90 +159,62 @@ func (s *WorkspaceFilterState) FilterProjects(projects []WorkspaceProject, prefs
 	if s == nil {
 		return projects, false
 	}
-	query := strings.ToLower(strings.TrimSpace(s.SearchQuery))
-	facetCount := prefs.ActiveFacetCount()
-	revealMatches := query != "" || prefs.AttentionOnly || facetCount > 0
-	if revealMatches {
-		if sig := workspaceFilterSignature(query, prefs); sig != s.lastFilterSig {
-			clear(s.FilterOpenOverrides)
-			s.lastFilterSig = sig
-		}
-	} else if s.lastFilterSig != "" {
-		clear(s.FilterOpenOverrides)
-		s.lastFilterSig = ""
-	}
-
-	sessionFilter := revealMatches || prefs.HideHibernated
-	hideEmpty := prefs.HideEmptyWorktrees && prefs.ShowWorktrees()
-	projectHidden := prefs.HiddenProjectCount(projects) > 0
-	filtering := sessionFilter || hideEmpty || projectHidden
-	effectiveSort := prefs.EffectiveSort()
-	isSliceOrder := effectiveSort == WorkspaceSortRecent || effectiveSort == WorkspaceSortManual
-	if prefs.AttentionOnly && isSliceOrder {
-		effectiveSort = WorkspaceSortStatus
-		isSliceOrder = false
-	}
-	if !filtering && isSliceOrder {
+	filtered, dec := sidebarcore.FilterTree(
+		workspaceTreeAdapter(projects),
+		s.SearchQuery,
+		sidebarcore.Prefs(prefs),
+		&s.FilterOpenOverrides,
+		&s.lastFilterSig,
+	)
+	if dec.PassThrough {
 		return projects, false
 	}
 
-	out := make([]WorkspaceProject, 0, len(projects))
-	for pi := range projects {
-		origP := &projects[pi]
-		if !prefs.IsProjectVisible(origP.ID) {
-			continue
-		}
+	out := make([]WorkspaceProject, 0, len(filtered))
+	for _, fp := range filtered {
+		origP := &projects[fp.Index]
 		proj := *origP
-		proj.Open = workspaceProjectOpen(origP)
+		if fp.OpenOverride != nil {
+			proj.Open = fp.OpenOverride
+		} else {
+			proj.Open = workspaceProjectOpen(origP)
+		}
 		if len(origP.Worktrees) > 0 {
-			proj.Worktrees = nil
-			for wi := range origP.Worktrees {
-				origW := &origP.Worktrees[wi]
-				if hideEmpty && len(origW.Sessions) == 0 {
-					continue
-				}
-				wt := *origW
-				wt.Open = workspaceWorktreeOpen(origW)
-				wtBranchMatch := query != "" && !prefs.AttentionOnly && facetCount == 0 && !prefs.HideHibernated &&
-					strings.Contains(strings.ToLower(origW.Branch), query)
-				var matched []WorkspaceSession
-				for _, sess := range origW.Sessions {
-					if !sessionFilter || wtBranchMatch || workspaceSessionMatches(prefs, sess, origP.Label, origW.Branch, query) {
-						matched = append(matched, sess)
+			if len(fp.Worktrees) > 0 {
+				proj.Worktrees = make([]WorkspaceWorktree, 0, len(fp.Worktrees))
+				for _, fw := range fp.Worktrees {
+					origW := &origP.Worktrees[fw.Index]
+					wt := *origW
+					if fw.OpenOverride != nil {
+						wt.Open = fw.OpenOverride
+					} else {
+						wt.Open = workspaceWorktreeOpen(origW)
 					}
-				}
-				if hideEmpty && len(matched) == 0 {
-					continue
-				}
-				if !revealMatches || wtBranchMatch || len(matched) > 0 {
-					wt.Sessions = sortWorkspaceSessions(matched, effectiveSort)
-					if revealMatches && len(wt.Sessions) > 0 {
-						wt.Open = s.filterOpenPtr("w:" + origW.ID)
+					if len(fw.SessionIndices) > 0 {
+						wt.Sessions = make([]WorkspaceSession, len(fw.SessionIndices))
+						for i, si := range fw.SessionIndices {
+							wt.Sessions[i] = origW.Sessions[si]
+						}
+					} else {
+						wt.Sessions = nil
 					}
 					proj.Worktrees = append(proj.Worktrees, wt)
 				}
-			}
-			if !filtering || len(proj.Worktrees) > 0 {
-				if revealMatches {
-					proj.Open = s.filterOpenPtr("p:" + origP.ID)
-				}
-				out = append(out, proj)
-			}
-			continue
-		}
-		var matched []WorkspaceSession
-		for _, sess := range origP.Sessions {
-			if !sessionFilter || workspaceSessionMatches(prefs, sess, origP.Label, "", query) {
-				matched = append(matched, sess)
-			}
-		}
-		if !sessionFilter || len(matched) > 0 {
-			proj.Sessions = sortWorkspaceSessions(matched, effectiveSort)
-			if revealMatches {
-				proj.Open = s.filterOpenPtr("p:" + origP.ID)
+			} else {
+				proj.Worktrees = nil
 			}
 			out = append(out, proj)
+			continue
 		}
+		if len(fp.SessionIndices) > 0 {
+			proj.Sessions = make([]WorkspaceSession, len(fp.SessionIndices))
+			for i, si := range fp.SessionIndices {
+				proj.Sessions[i] = origP.Sessions[si]
+			}
+		} else {
+			proj.Sessions = nil
+		}
+		out = append(out, proj)
 	}
-	return out, filtering
+	return out, dec.Filtering
 }

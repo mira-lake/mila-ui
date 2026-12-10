@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -216,6 +217,18 @@ const (
 	workspaceVirtualOverscan  int     = 6
 )
 
+var workspaceLayoutMetrics = sidebarcore.LayoutMetrics{
+	RowGap:          theme.SpaceHairline,
+	ProjectTopGap:   theme.SpaceTight,
+	WorktreeTopGap:  workspaceWorktreeTopGap,
+	ProjectHeight:   workspaceProjectHeight,
+	WorktreeHeight:  workspaceWorktreeHeight,
+	SessionHeight:   workspaceSessionHeight,
+	SessionIndent:   workspaceSessionIndent,
+	FlatIndent:      workspaceFlatIndent,
+	VirtualOverscan: workspaceVirtualOverscan,
+}
+
 var (
 	workspaceGroupTransition = ui.ElementTransition{
 		Duration:     theme.DurationNormal,
@@ -257,65 +270,8 @@ type workspaceMotionState struct {
 	revealSweep   paintutil.RevealSweep
 	holdMode      workspaceSpotlightMode
 	holdSince     time.Time
-	openGroups    map[workspaceNodeID]bool
-	nextOpen      map[workspaceNodeID]bool
-}
-
-func workspaceRevealTarget(projects []WorkspaceProject, showWorktrees bool, revealID string) (found, canSweep bool) {
-	if revealID == "" {
-		return false, false
-	}
-	for pi := range projects {
-		proj := &projects[pi]
-		if showWorktrees && len(proj.Worktrees) > 0 {
-			for wi := range proj.Worktrees {
-				wt := &proj.Worktrees[wi]
-				if wt.ID == revealID {
-					*workspaceProjectOpen(proj) = true
-					return true, !proj.Disabled && !wt.Disabled
-				}
-				for si := range wt.Sessions {
-					sess := &wt.Sessions[si]
-					if sess.ID == revealID {
-						if sess.Exiting {
-							return false, false
-						}
-						*workspaceProjectOpen(proj) = true
-						*workspaceWorktreeOpen(wt) = true
-						return true, !proj.Disabled && !wt.Disabled && !sess.Disabled
-					}
-				}
-			}
-			continue
-		}
-		if len(proj.Worktrees) > 0 {
-			for wi := range proj.Worktrees {
-				wt := &proj.Worktrees[wi]
-				for si := range wt.Sessions {
-					sess := &wt.Sessions[si]
-					if sess.ID == revealID {
-						if sess.Exiting {
-							return false, false
-						}
-						*workspaceProjectOpen(proj) = true
-						return true, !proj.Disabled && !wt.Disabled && !sess.Disabled
-					}
-				}
-			}
-			continue
-		}
-		for si := range proj.Sessions {
-			sess := &proj.Sessions[si]
-			if sess.ID == revealID {
-				if sess.Exiting {
-					return false, false
-				}
-				*workspaceProjectOpen(proj) = true
-				return true, !proj.Disabled && !sess.Disabled
-			}
-		}
-	}
-	return false, false
+	openGroups    map[sidebarcore.NodeID]bool
+	nextOpen      map[sidebarcore.NodeID]bool
 }
 
 func workspaceProjectOpen(p *WorkspaceProject) *bool {
@@ -330,22 +286,6 @@ func workspaceWorktreeOpen(w *WorkspaceWorktree) *bool {
 		return w.Open
 	}
 	return &w.Expanded
-}
-
-func workspaceWorktreeSummary(w *WorkspaceWorktree) (running, workers int) {
-	for i := range w.Sessions {
-		s := &w.Sessions[i]
-		if s.Exiting {
-			continue
-		}
-		if s.Status.Tone == status.SessionRunning || s.Status.Tone == status.SessionInterrupting {
-			running++
-		}
-		if s.ActiveWorkers > 0 {
-			workers += s.ActiveWorkers
-		}
-	}
-	return running, workers
 }
 
 // WorkspaceTree renders a compact, keyboard-accessible project, worktree, and
@@ -413,8 +353,8 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 		scroller.Children(func() {
 			animation := ui.Local(root, "workspace-tree-animation", func() workspaceMotionState {
 				return workspaceMotionState{
-					openGroups: make(map[workspaceNodeID]bool),
-					nextOpen:   make(map[workspaceNodeID]bool),
+					openGroups: make(map[sidebarcore.NodeID]bool),
+					nextOpen:   make(map[sidebarcore.NodeID]bool),
 				}
 			})
 			focus := ui.Local(root, "workspace-tree-focus", func() workspaceFocusState {
@@ -425,13 +365,14 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 			})
 			drag.beginFrame()
 
+			treeAdapter := workspaceTreeAdapter(projects)
 			reduced := motion.Reduced(c, o.ReduceMotion)
 			shouldReveal := o.RevealID != "" && o.RevealSeq != 0 && o.RevealSeq != animation.lastRevealSeq
 			revealFound, revealCanSweep := false, false
 			if shouldReveal {
 				animation.lastRevealSeq = o.RevealSeq
 				animation.lastRevealID = o.RevealID
-				revealFound, revealCanSweep = workspaceRevealTarget(projects, o.ShowWorktrees, o.RevealID)
+				revealFound, revealCanSweep = sidebarcore.RevealTarget(treeAdapter, o.ShowWorktrees, o.RevealID)
 			} else if o.RevealSeq == 0 || o.RevealID != animation.lastRevealID {
 				animation.revealSweep.Clear()
 				animation.lastRevealID = o.RevealID
@@ -446,7 +387,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 				}
 			}
 
-			visibleCount := workspaceCountVisibleRows(projects, o.ShowWorktrees)
+			visibleCount := sidebarcore.CountVisibleRows(treeAdapter, o.ShowWorktrees)
 			useVirtual := visibleCount > workspaceVirtualThreshold
 			modeSwitched := animation.initialized && (animation.showWorktrees != o.ShowWorktrees || animation.wasVirtual != useVirtual)
 
@@ -462,22 +403,22 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 
 			treeFocusWithin := treeRoot.FocusWithin()
 			if treeFocusWithin {
-				focus.pendingKey = workspaceNodeID{}
+				focus.pendingKey = sidebarcore.NodeID{}
 				focus.pendingReveal = false
 			}
 			prevFocusKey := focus.key
 			hadFocusWithin := focus.hadFocusWithin
 			focus.syncFromPreviousFrame(c, treeFocusWithin)
 
-			navMove := workspaceNavNone
+			navMove := sidebarcore.NavNone
 			if useVirtual {
 				navMove = workspacePollVirtualNavMove(treeRoot, rtl, treeDisabled)
 			}
 
-			var wantFocusKey workspaceNodeID
+			var wantFocusKey sidebarcore.NodeID
 			wantFocusReveal := false
-			if navMove != workspaceNavNone && treeFocusWithin {
-				targetKey, moved, toggled := workspaceApplyVirtualNavMove(projects, treeDisabled, o, focus.key, navMove)
+			if navMove != sidebarcore.NavNone && treeFocusWithin {
+				targetKey, moved, toggled := sidebarcore.ApplyVirtualNavMove(treeAdapter, treeDisabled, o.ShowWorktrees, focus.key, navMove)
 				focus.keyboardVisible = true
 				if moved {
 					focus.key = targetKey
@@ -486,20 +427,20 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 					wantFocusReveal = true
 				} else if toggled {
 					wantFocusKey = focus.key
-					expanded := navMove == workspaceNavForth
-					switch targetKey.kind {
-					case workspaceDragProject:
-						recordProjectToggle(targetKey.projectID, expanded)
-					case workspaceDragWorktree:
-						recordWorktreeToggle(targetKey.projectID, targetKey.worktreeID, expanded)
+					expanded := navMove == sidebarcore.NavForth
+					switch targetKey.Kind {
+					case sidebarcore.NodeProject:
+						recordProjectToggle(targetKey.ProjectID, expanded)
+					case sidebarcore.NodeWorktree:
+						recordWorktreeToggle(targetKey.ProjectID, targetKey.WorktreeID, expanded)
 					}
 				}
 			}
 
-			if treeFocusWithin && !wantFocusKey.valid() && focus.key.valid() {
-				resolvedKey, ok := workspaceResolveFocusKey(projects, treeDisabled, o, focus.key, focus.lastRowIdx)
+			if treeFocusWithin && !wantFocusKey.Valid() && focus.key.Valid() {
+				resolvedKey, ok := sidebarcore.ResolveFocusKey(treeAdapter, treeDisabled, o.ShowWorktrees, focus.key, focus.lastRowIdx)
 				if !ok {
-					focus.key = workspaceNodeID{}
+					focus.key = sidebarcore.NodeID{}
 					focus.inChildAction = false
 				} else if resolvedKey != focus.key {
 					focus.key = resolvedKey
@@ -510,7 +451,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 					wantFocusKey = resolvedKey
 				}
 			}
-			if wantFocusKey.valid() {
+			if wantFocusKey.Valid() {
 				focus.pendingKey = wantFocusKey
 				focus.pendingReveal = wantFocusReveal
 			}
@@ -571,8 +512,8 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 				rowIdx := 0
 				for pi := range projects {
 					proj := &projects[pi]
-					projNodeID := workspaceProjectNodeID(proj.ID)
-					projKey := projNodeID.rowKey()
+					projNodeID := sidebarcore.ProjectNodeID(proj.ID)
+					projKey := projNodeID.RowKey()
 					c.Key("punit-" + projKey)
 					projUnit := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(theme.SpaceHairline)
 					if pi > 0 {
@@ -588,13 +529,13 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 						rb.projectIdx = pi
 						rb.worktreeIdx = -1
 						rb.sessionIdx = -1
-						rb.parentKey = workspaceNodeID{}
+						rb.parentKey = sidebarcore.NodeID{}
 						rowIdx++
 						part, row, projDisabled, projOpen, projWasOpen, projFocusVisible := renderWorkspaceProjectRow(
 							c, tree, &rb, animation, &spotlight, tok, black, rtl, proj, false, treeDisabled, o, animate,
 						)
 						dragFrame.register(workspaceDragEntry{
-							kind:         workspaceDragProject,
+							kind:         sidebarcore.NodeProject,
 							nodeID:       projNodeID,
 							projectID:    proj.ID,
 							itemID:       proj.ID,
@@ -608,7 +549,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 						buildProjectChildren := func() {
 							childAnimate := animate && projWasOpen
 							if o.ShowWorktrees && len(proj.Worktrees) > 0 {
-								showNodeColumn := projectHasWorktreeNodes(proj, o)
+								showNodeColumn := sidebarcore.ProjectHasWorktreeNodes(treeAdapter, pi, o.ShowWorktrees, o.HideWorktreeNodes)
 								for wi := range proj.Worktrees {
 									wt := &proj.Worktrees[wi]
 									rb.projectIdx = pi
@@ -635,7 +576,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 										rb.sessionIdx = si
 										rb.parentKey = projNodeID
 										rowIdx++
-										renderWorkspaceSession(c, tree, &rb, animation, &spotlight, tok, black, rtl, proj, wt, wt.Sessions[si], len(wt.Sessions), wtDisabled, 2, sessIndent, -1, workspaceGuideNone, o, childAnimate, reduced, shouldReveal)
+										renderWorkspaceSession(c, tree, &rb, animation, &spotlight, tok, black, rtl, proj, wt, wt.Sessions[si], len(wt.Sessions), wtDisabled, 2, sessIndent, -1, sidebarcore.GuideNone, o, childAnimate, reduced, shouldReveal)
 									}
 								}
 								return
@@ -647,7 +588,7 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 								rb.sessionIdx = si
 								rb.parentKey = projNodeID
 								rowIdx++
-								renderWorkspaceSession(c, tree, &rb, animation, &spotlight, tok, black, rtl, proj, nil, proj.Sessions[si], len(proj.Sessions), projDisabled, 2, sessIndent, -1, workspaceGuideNone, o, childAnimate, reduced, shouldReveal)
+								renderWorkspaceSession(c, tree, &rb, animation, &spotlight, tok, black, rtl, proj, nil, proj.Sessions[si], len(proj.Sessions), projDisabled, 2, sessIndent, -1, sidebarcore.GuideNone, o, childAnimate, reduced, shouldReveal)
 							}
 						}
 
@@ -673,11 +614,11 @@ func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOp
 			})
 			observeWorkspaceDragGesture(c, root, drag, projects, treeDisabled, o)
 
-			if !treeFocusWithin && !wantFocusKey.valid() && focus.pendingKey.valid() && !pendingRowFocused {
-				focus.pendingKey = workspaceNodeID{}
+			if !treeFocusWithin && !wantFocusKey.Valid() && focus.pendingKey.Valid() && !pendingRowFocused {
+				focus.pendingKey = sidebarcore.NodeID{}
 				focus.pendingReveal = false
 			}
-			focus.hadFocusWithin = treeFocusWithin || wantFocusKey.valid() || pendingRowFocused
+			focus.hadFocusWithin = treeFocusWithin || wantFocusKey.Valid() || pendingRowFocused
 			bindWorkspaceJumpShortcuts(c, &spotlight, o, spotlightUnavailable)
 
 			animation.openGroups, animation.nextOpen = animation.nextOpen, animation.openGroups

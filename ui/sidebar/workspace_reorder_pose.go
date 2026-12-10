@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/draggeom"
+	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -45,8 +45,8 @@ func workspaceStyleLiftedUnit(tok theme.Tokens, unit, headerRow ui.Element, isBl
 	}
 }
 
-func workspaceClearDescendantSurfaces(frame *workspaceDragFrame, rows []ui.Element, scope workspaceDragScope, liftedID workspaceNodeID) {
-	if frame.virtual || scope.kind == workspaceDragSession || len(rows) != len(frame.entries) {
+func workspaceClearDescendantSurfaces(frame *workspaceDragFrame, rows []ui.Element, scope sidebarcore.DragScope, liftedID sidebarcore.NodeID) {
+	if frame.virtual || scope.Kind == sidebarcore.NodeSession || len(rows) != len(frame.entries) {
 		return
 	}
 	for i := range frame.entries {
@@ -54,7 +54,7 @@ func workspaceClearDescendantSurfaces(frame *workspaceDragFrame, rows []ui.Eleme
 		if e.nodeID == liftedID || e.selected {
 			continue
 		}
-		if scope.containsNode(liftedID, e.nodeID) && rows[i].Valid() {
+		if scope.ContainsNode(liftedID, e.nodeID) && rows[i].Valid() {
 			rows[i].Background(ui.Transparent)
 		}
 	}
@@ -78,15 +78,15 @@ func workspaceStyleDropGlow(tok theme.Tokens, unit ui.Element, isBlock, focusVis
 func paintWorkspaceLandingWell(
 	treeRoot ui.Element,
 	tok theme.Tokens,
-	slots *workspaceSlotModel,
+	slots *sidebarcore.SlotModel,
 	activeIdx, targetIdx int,
 	isBlock, rtl bool,
 ) {
-	activeSlot := slots.slotAt(activeIdx)
-	landX := activeSlot.x
-	landY := slots.landingY(activeIdx, targetIdx)
-	landW := activeSlot.w
-	landH := activeSlot.h
+	activeSlot := slots.SlotAt(activeIdx)
+	landX := activeSlot.X
+	landY := slots.LandingY(activeIdx, targetIdx)
+	landW := activeSlot.W
+	landH := activeSlot.H
 	fill := tok.Surface.Inset
 	rim := tok.Selection.Border
 	mark := tok.Selection.Mark
@@ -125,16 +125,16 @@ func paintWorkspaceLandingWell(
 	})
 }
 
-func elevateWorkspaceAncestors(frame *workspaceDragFrame, units []ui.Element, scope workspaceDragScope, z int) {
-	if frame.virtual || scope.kind == workspaceDragProject || len(units) != len(frame.entries) {
+func elevateWorkspaceAncestors(frame *workspaceDragFrame, units []ui.Element, scope sidebarcore.DragScope, z int) {
+	if frame.virtual || scope.Kind == sidebarcore.NodeProject || len(units) != len(frame.entries) {
 		return
 	}
 	for i := range frame.entries {
 		e := &frame.entries[i]
-		if e.kind == workspaceDragProject && e.projectID == scope.projectID {
+		if e.kind == sidebarcore.NodeProject && e.projectID == scope.ProjectID {
 			units[i].ZIndex(z)
-		} else if scope.kind == workspaceDragSession && scope.hasWorktree && scope.worktreeID != "" &&
-			e.kind == workspaceDragWorktree && e.projectID == scope.projectID && e.worktreeID == scope.worktreeID {
+		} else if scope.Kind == sidebarcore.NodeSession && scope.HasWorktree && scope.WorktreeID != "" &&
+			e.kind == sidebarcore.NodeWorktree && e.projectID == scope.ProjectID && e.worktreeID == scope.WorktreeID {
 			units[i].ZIndex(z)
 		}
 	}
@@ -148,13 +148,13 @@ func applyWorkspaceDragPoses(
 	tok theme.Tokens,
 	rtl, reduced bool,
 	visualActive bool,
-	activeScope workspaceDragScope,
-	activeID workspaceNodeID,
+	activeScope sidebarcore.DragScope,
+	activeID sidebarcore.NodeID,
 	activeIdx, targetIdx int,
-	slots *workspaceSlotModel,
+	slots *sidebarcore.SlotModel,
 	visY float32,
 ) {
-	if visualActive && activeIdx >= 0 && activeIdx < slots.len() {
+	if visualActive && activeIdx >= 0 && activeIdx < slots.Len() {
 		applyWorkspaceActiveDragPoses(c, frame, rows, units, treeRoot, tok, rtl, reduced, activeScope, activeID, activeIdx, targetIdx, slots, visY)
 		return
 	}
@@ -168,17 +168,17 @@ func applyWorkspaceActiveDragPoses(
 	treeRoot ui.Element,
 	tok theme.Tokens,
 	rtl, reduced bool,
-	activeScope workspaceDragScope,
-	activeID workspaceNodeID,
+	activeScope sidebarcore.DragScope,
+	activeID sidebarcore.NodeID,
 	activeIdx, targetIdx int,
-	slots *workspaceSlotModel,
+	slots *sidebarcore.SlotModel,
 	visY float32,
 ) {
 	d := frame.state
-	activeSlot := slots.slotAt(activeIdx)
-	dragOffsetY := visY - activeSlot.y
-	isBlock := activeScope.kind != workspaceDragSession
-	step := activeSlot.h + workspaceSlotGap(activeScope.kind)
+	activeSlot := slots.SlotAt(activeIdx)
+	dragOffsetY := visY - activeSlot.Y
+	isBlock := activeScope.Kind != sidebarcore.NodeSession
+	step := activeSlot.H + workspaceLayoutMetrics.SlotGap(activeScope.Kind)
 
 	elevateWorkspaceAncestors(frame, units, activeScope, 15)
 	seedNeighborsNow := !reduced && !d.neighborPoseSeeded
@@ -190,11 +190,11 @@ func applyWorkspaceActiveDragPoses(
 	if !frame.virtual {
 		for i := range frame.entries {
 			e := &frame.entries[i]
-			if !activeScope.matchesSibling(e) {
+			if !activeScope.MatchesSibling(e.kind, e.projectID, e.worktreeID, e.hasWorktree) {
 				continue
 			}
-			idx := activeScope.slotIndexOf(e)
-			if idx < 0 || idx >= slots.len() {
+			idx := activeScope.SlotIndex(e.kind, e.projectID, e.worktreeID, e.hasWorktree, e.projectIdx, e.worktreeIdx, e.sessionIdx)
+			if idx < 0 || idx >= slots.Len() {
 				continue
 			}
 			if idx == activeIdx {
@@ -206,7 +206,7 @@ func applyWorkspaceActiveDragPoses(
 				}
 				continue
 			}
-			shift := draggeom.NeighborShift(idx, activeIdx, targetIdx, step)
+			shift := sidebarcore.NeighborShift(idx, activeIdx, targetIdx, step)
 			if reduced {
 				if shift != 0 {
 					units[i].Translate(0, shift)
@@ -218,15 +218,15 @@ func applyWorkspaceActiveDragPoses(
 			}
 		}
 	} else {
-		multiRowDragged := isBlock && activeSlot.h > activeSlot.headH+1
+		multiRowDragged := isBlock && activeSlot.H > activeSlot.HeadH+1
 		liftedFill, liftedBorder, _ := workspaceLiftedChrome(tok, true)
 		for i := range frame.entries {
 			e := &frame.entries[i]
-			if _, ok := activeScope.virtualUnitID(e); !ok {
+			if _, ok := activeScope.VirtualUnitID(e.kind, e.nodeID, e.projectID, e.worktreeID, e.hasWorktree); !ok {
 				continue
 			}
-			idx := activeScope.slotIndexOf(e)
-			if idx < 0 || idx >= slots.len() {
+			idx := activeScope.SlotIndex(e.kind, e.projectID, e.worktreeID, e.hasWorktree, e.projectIdx, e.worktreeIdx, e.sessionIdx)
+			if idx < 0 || idx >= slots.Len() {
 				continue
 			}
 			if idx == activeIdx {
@@ -238,7 +238,7 @@ func applyWorkspaceActiveDragPoses(
 				}
 				continue
 			}
-			shift := draggeom.NeighborShift(idx, activeIdx, targetIdx, step)
+			shift := sidebarcore.NeighborShift(idx, activeIdx, targetIdx, step)
 			if reduced {
 				if shift != 0 {
 					rows[i].Translate(0, shift)
@@ -250,10 +250,10 @@ func applyWorkspaceActiveDragPoses(
 			}
 		}
 		if multiRowDragged {
-			frameX := activeSlot.x
-			frameW := activeSlot.w
+			frameX := activeSlot.X
+			frameW := activeSlot.W
 			frameY := visY
-			frameH := activeSlot.h
+			frameH := activeSlot.H
 			radius := tok.Radius.Panel
 			strokeW := theme.BorderWidthBase
 			treeRoot.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -281,45 +281,45 @@ func applyWorkspaceSettleAndPreLiftPoses(
 ) {
 	d := frame.state
 
-	var preLiftID workspaceNodeID
-	if d.pressID.valid() && d.preLifted && !d.canceled && !d.lifted {
+	var preLiftID sidebarcore.NodeID
+	if d.pressID.Valid() && d.preLifted && !d.canceled && !d.lifted {
 		preLiftID = d.pressID
 	}
 
-	var dropGlowID workspaceNodeID
-	if d.dropGlowID.valid() {
+	var dropGlowID sidebarcore.NodeID
+	if d.dropGlowID.Valid() {
 		now := c.Now()
 		if !reduced && now.Before(d.dropGlowUntil) {
 			dropGlowID = d.dropGlowID
 			c.After(d.dropGlowUntil.Sub(now) + workspaceDragTickPad)
 		} else {
-			d.dropGlowID = workspaceNodeID{}
+			d.dropGlowID = sidebarcore.NodeID{}
 			d.dropGlowUntil = time.Time{}
 		}
 	}
 
 	if reduced {
-		if preLiftID.valid() {
+		if preLiftID.Valid() {
 			applyWorkspacePreLift(frame, rows, units, tok, d.scope, preLiftID)
 		}
 		d.clearSettles()
 		return
 	}
 
-	if preLiftID.valid() {
+	if preLiftID.Valid() {
 		applyWorkspacePreLift(frame, rows, units, tok, d.scope, preLiftID)
 	}
 
 	// While a draggable row is pressed prior to lift, seed its siblings' poses
 	// at zero so the very first drag frame springs smoothly from 0 -> shift.
-	if d.pressID.valid() && !d.canceled && !d.lifted && frame.collectAll {
+	if d.pressID.Valid() && !d.canceled && !d.lifted && frame.collectAll {
 		if !d.returningActive || d.returningScope != d.scope {
 			seedWorkspaceNeighborPoses(frame, rows, units, d.scope, d.pressID, d.settles)
 		}
 		d.neighborPoseSeeded = true
 	}
 
-	if !d.returningActive && len(d.settles) == 0 && !dropGlowID.valid() {
+	if !d.returningActive && len(d.settles) == 0 && !dropGlowID.Valid() {
 		d.skipNeighborPose = false
 		return
 	}
@@ -334,7 +334,7 @@ func applyWorkspaceSettleAndPreLiftPoses(
 	anyTransitioning := false
 	retScope := d.returningScope
 
-	if d.settlingPrimaryID.valid() || len(d.settles) > 0 {
+	if d.settlingPrimaryID.Valid() || len(d.settles) > 0 {
 		elevateWorkspaceAncestors(frame, units, retScope, 12)
 	}
 
@@ -346,9 +346,9 @@ func applyWorkspaceSettleAndPreLiftPoses(
 		anim     ui.Animation
 		primary  bool
 	}
-	var actions map[workspaceNodeID]settleAction
+	var actions map[sidebarcore.NodeID]settleAction
 	if len(d.settles) > 0 {
-		actions = make(map[workspaceNodeID]settleAction, len(d.settles))
+		actions = make(map[sidebarcore.NodeID]settleAction, len(d.settles))
 		for id, sp := range d.settles {
 			if id == preLiftID {
 				continue
@@ -390,20 +390,20 @@ func applyWorkspaceSettleAndPreLiftPoses(
 		unitID := e.nodeID
 		inScope := false
 		if !frame.virtual {
-			inScope = retScope.matchesSibling(e)
+			inScope = retScope.MatchesSibling(e.kind, e.projectID, e.worktreeID, e.hasWorktree)
 		} else {
-			unitID, inScope = retScope.virtualUnitID(e)
+			unitID, inScope = retScope.VirtualUnitID(e.kind, e.nodeID, e.projectID, e.worktreeID, e.hasWorktree)
 		}
 
-		if preLiftID.valid() && e.nodeID == preLiftID {
+		if preLiftID.Valid() && e.nodeID == preLiftID {
 			if sp, ok := d.settles[unitID]; ok {
 				units[i].Translate(0, sp.residual)
 			}
 			continue
 		}
 
-		if dropGlowID.valid() && e.nodeID == dropGlowID {
-			workspaceStyleDropGlow(tok, units[i], e.kind != workspaceDragSession, e.focusVisible)
+		if dropGlowID.Valid() && e.nodeID == dropGlowID {
+			workspaceStyleDropGlow(tok, units[i], e.kind != sidebarcore.NodeSession, e.focusVisible)
 		}
 
 		if !inScope {
@@ -457,17 +457,17 @@ func applyWorkspaceSettleAndPreLiftPoses(
 	d.skipNeighborPose = false
 	if d.returningActive && len(d.settles) == 0 && !justLaunched && !primed && !anyTransitioning {
 		d.returningActive = false
-		d.settlingPrimaryID = workspaceNodeID{}
+		d.settlingPrimaryID = sidebarcore.NodeID{}
 		d.settleDeclined = false
 		clear(d.returningOffsets)
 	}
 }
 
-func seedWorkspaceNeighborPoses(frame *workspaceDragFrame, rows, units []ui.Element, scope workspaceDragScope, pressID workspaceNodeID, settles map[workspaceNodeID]workspaceSettlePose) {
+func seedWorkspaceNeighborPoses(frame *workspaceDragFrame, rows, units []ui.Element, scope sidebarcore.DragScope, pressID sidebarcore.NodeID, settles map[sidebarcore.NodeID]workspaceSettlePose) {
 	for i := range frame.entries {
 		e := &frame.entries[i]
 		if !frame.virtual {
-			if !scope.matchesSibling(e) || e.nodeID == pressID {
+			if !scope.MatchesSibling(e.kind, e.projectID, e.worktreeID, e.hasWorktree) || e.nodeID == pressID {
 				continue
 			}
 			if _, settling := settles[e.nodeID]; settling {
@@ -476,7 +476,7 @@ func seedWorkspaceNeighborPoses(frame *workspaceDragFrame, rows, units []ui.Elem
 			units[i].AnimatePose(ui.Pose{}, workspaceNeighborSpring)
 			continue
 		}
-		unitID, ok := scope.virtualUnitID(e)
+		unitID, ok := scope.VirtualUnitID(e.kind, e.nodeID, e.projectID, e.worktreeID, e.hasWorktree)
 		if !ok || unitID == pressID {
 			continue
 		}
@@ -487,9 +487,9 @@ func seedWorkspaceNeighborPoses(frame *workspaceDragFrame, rows, units []ui.Elem
 	}
 }
 
-func applyWorkspacePreLift(frame *workspaceDragFrame, rows, units []ui.Element, tok theme.Tokens, scope workspaceDragScope, preLiftID workspaceNodeID) {
+func applyWorkspacePreLift(frame *workspaceDragFrame, rows, units []ui.Element, tok theme.Tokens, scope sidebarcore.DragScope, preLiftID sidebarcore.NodeID) {
 	elevateWorkspaceAncestors(frame, units, scope, 15)
-	isBlock := scope.kind != workspaceDragSession
+	isBlock := scope.Kind != sidebarcore.NodeSession
 	for i := range frame.entries {
 		e := &frame.entries[i]
 		if !frame.virtual {
@@ -504,7 +504,7 @@ func applyWorkspacePreLift(frame *workspaceDragFrame, rows, units []ui.Element, 
 			}
 			return
 		}
-		unitID, ok := scope.virtualUnitID(e)
+		unitID, ok := scope.VirtualUnitID(e.kind, e.nodeID, e.projectID, e.worktreeID, e.hasWorktree)
 		if !ok || unitID != preLiftID {
 			continue
 		}

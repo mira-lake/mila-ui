@@ -2,9 +2,9 @@ package sidebar
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -13,9 +13,7 @@ import (
 func boolPtr(v bool) *bool { return &v }
 
 func isWorkspaceViewModified(prefs WorkspacePrefs, activeFilters int, controls WorkspaceDisplayControls) bool {
-	return (prefs.Sort == WorkspaceSortName || prefs.Sort == WorkspaceSortStatus) ||
-		activeFilters > 0 ||
-		controls.isModified(prefs)
+	return sidebarcore.DisplayControls(controls).IsViewModified(sidebarcore.Prefs(prefs), activeFilters)
 }
 
 func workspaceSortLabel(c *ui.Context, mode string) string {
@@ -82,21 +80,7 @@ func workspaceViewMenuGroups(
 	if isWorkspaceViewModified(cur, activeFilters, o.DisplayControls) {
 		resetLabel = i18n.Text(c, "workspaceNavReset", nil)
 		onReset = func() {
-			prefs.Sort = ""
-			if o.DisplayControls.Worktrees {
-				prefs.HideWorktrees = false
-			}
-			if o.DisplayControls.RevealHighlight {
-				prefs.DisableReveal = false
-			}
-			o.DisplayControls.showAllDisplayProps(prefs)
-			prefs.HideHibernated = false
-			prefs.HideEmptyWorktrees = false
-			prefs.ExcludedStatuses = nil
-			prefs.ExcludedRuntimes = nil
-			prefs.UnreadFilter = WorkspaceUnreadAll
-			prefs.WorkersFilter = WorkspaceWorkersAll
-			prefs.HiddenProjects = nil
+			sidebarcore.DisplayControls(o.DisplayControls).ResetControlledView((*sidebarcore.Prefs)(prefs))
 			state.clearOverrides()
 			notifyPrefs()
 			if o.OnViewReset != nil {
@@ -343,96 +327,8 @@ func workspaceViewMenuGroups(
 }
 
 func handleWorkspaceViewMenuAction(prefs *WorkspacePrefs, id string, o WorkspaceSectionBarOptions, notifyPrefs func()) {
-	changed := false
-	switch id {
-	case "sort-recent":
-		if prefs.Sort != "" && prefs.Sort != WorkspaceSortRecent {
-			prefs.Sort = ""
-			changed = true
-		}
-	case "sort-name":
-		if prefs.Sort != WorkspaceSortName {
-			prefs.Sort = WorkspaceSortName
-			changed = true
-		}
-	case "sort-status":
-		if prefs.Sort != WorkspaceSortStatus {
-			prefs.Sort = WorkspaceSortStatus
-			changed = true
-		}
-	case "f-st-run":
-		prefs.SetStatusIncluded(WorkspaceStatusRunning, !prefs.IsStatusIncluded(WorkspaceStatusRunning))
-		changed = true
-	case "f-st-wait":
-		prefs.SetStatusIncluded(WorkspaceStatusWaiting, !prefs.IsStatusIncluded(WorkspaceStatusWaiting))
-		changed = true
-	case "f-st-idle":
-		prefs.SetStatusIncluded(WorkspaceStatusIdle, !prefs.IsStatusIncluded(WorkspaceStatusIdle))
-		changed = true
-	case "f-st-hib":
-		prefs.SetStatusIncluded(WorkspaceStatusHibernated, !prefs.IsStatusIncluded(WorkspaceStatusHibernated))
-		changed = true
-	case "f-rt-agent":
-		prefs.SetRuntimeIncluded(WorkspaceRuntimeAgent, !prefs.IsRuntimeIncluded(WorkspaceRuntimeAgent))
-		changed = true
-	case "f-rt-cli":
-		prefs.SetRuntimeIncluded(WorkspaceRuntimeCLI, !prefs.IsRuntimeIncluded(WorkspaceRuntimeCLI))
-		changed = true
-	case "f-unread-yes":
-		if workspaceUnreadMode(prefs.UnreadFilter) == WorkspaceUnreadAll {
-			prefs.UnreadFilter = WorkspaceReadOnly
-		} else {
-			prefs.UnreadFilter = WorkspaceUnreadAll
-		}
-		changed = true
-	case "f-unread-no":
-		if workspaceUnreadMode(prefs.UnreadFilter) == WorkspaceUnreadAll {
-			prefs.UnreadFilter = WorkspaceUnreadOnly
-		} else {
-			prefs.UnreadFilter = WorkspaceUnreadAll
-		}
-		changed = true
-	case "f-workers-yes":
-		if workspaceWorkersMode(prefs.WorkersFilter) == WorkspaceWorkersAll {
-			prefs.WorkersFilter = WorkspaceWorkersWithout
-		} else {
-			prefs.WorkersFilter = WorkspaceWorkersAll
-		}
-		changed = true
-	case "f-workers-no":
-		if workspaceWorkersMode(prefs.WorkersFilter) == WorkspaceWorkersAll {
-			prefs.WorkersFilter = WorkspaceWorkersWith
-		} else {
-			prefs.WorkersFilter = WorkspaceWorkersAll
-		}
-		changed = true
-	case "vis-guides":
-		prefs.HideWorktreeGuides = !prefs.HideWorktreeGuides
-		changed = true
-	case "vis-nodes":
-		prefs.HideWorktreeNodes = !prefs.HideWorktreeNodes
-		changed = true
-	case "vis-workers":
-		prefs.HideWorkerBadges = !prefs.HideWorkerBadges
-		changed = true
-	case "vis-runtime":
-		prefs.HideRuntimeTag = !prefs.HideRuntimeTag
-		changed = true
-	case "vis-hover":
-		prefs.DisableHoverCard = !prefs.DisableHoverCard
-		changed = true
-	case "sw-worktrees":
-		prefs.HideWorktrees = !prefs.HideWorktrees
-		changed = true
-	case "sw-hide-hib":
-		prefs.HideHibernated = !prefs.HideHibernated
-		changed = true
-	case "sw-hide-empty":
-		prefs.HideEmptyWorktrees = !prefs.HideEmptyWorktrees
-		changed = true
-	case "sw-reveal-highlight":
-		prefs.DisableReveal = !prefs.DisableReveal
-		changed = true
+	changed, hostAction := sidebarcore.ApplyViewMenuAction((*sidebarcore.Prefs)(prefs), id)
+	switch hostAction {
 	case "act-expand-all":
 		if o.OnExpandAll != nil {
 			o.OnExpandAll()
@@ -444,11 +340,6 @@ func handleWorkspaceViewMenuAction(prefs *WorkspacePrefs, id string, o Workspace
 	case "act-open-settings":
 		if o.OnOpenSettings != nil {
 			o.OnOpenSettings()
-		}
-	default:
-		if projID, ok := strings.CutPrefix(id, "proj-vis:"); ok {
-			prefs.SetProjectVisible(projID, !prefs.IsProjectVisible(projID))
-			changed = true
 		}
 	}
 	if changed {

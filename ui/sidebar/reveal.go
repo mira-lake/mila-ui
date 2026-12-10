@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -246,37 +247,8 @@ func (r *sidebarReveal) clearPending() {
 // revealTargetY computes a vertical scroll offset that brings row comfortably
 // into viewport while leaving already-visible rows untouched.
 func revealTargetY(viewport, row ui.Rect, scrollY, maxY float32) (float32, bool) {
-	if viewport.H <= 0 || row.H <= 0 || maxY <= 0 {
-		return scrollY, false
-	}
-	var delta float32
-	if row.H >= viewport.H {
-		delta = row.Y - viewport.Y
-	} else {
-		edgeGuard := min(revealEdgeGuard, max(0, (viewport.H-row.H)/4))
-		topSafe := viewport.Y + edgeGuard
-		bottomSafe := viewport.Y + viewport.H - edgeGuard
-		atTop := scrollY <= 0.5 && row.Y >= viewport.Y-0.5
-		atBottom := scrollY >= maxY-0.5 && row.Y+row.H <= viewport.Y+viewport.H+0.5
-		if (row.Y >= topSafe || atTop) && (row.Y+row.H <= bottomSafe || atBottom) {
-			return scrollY, false
-		}
-		if row.Y+row.H <= viewport.Y || row.Y >= viewport.Y+viewport.H {
-			// Far off-screen jump: center the row to preserve surrounding context.
-			delta = (row.Y + row.H/2) - (viewport.Y + viewport.H/2)
-		} else {
-			// Partially clipped or near an edge: pull in with breathing room.
-			comfort := min(revealComfortMargin, max(0, (viewport.H-row.H)/3))
-			if row.Y < topSafe {
-				delta = row.Y - (viewport.Y + comfort)
-			} else {
-				delta = (row.Y + row.H) - (viewport.Y + viewport.H - comfort)
-			}
-		}
-	}
-	next := max(0, min(maxY, scrollY+delta))
-	if math.Abs(float64(next-scrollY)) < 0.5 {
-		return scrollY, false
-	}
-	return next, true
+	return sidebarcore.RevealTargetY(
+		sidebarRect(viewport), sidebarRect(row), scrollY, maxY,
+		revealEdgeGuard, revealComfortMargin,
+	)
 }

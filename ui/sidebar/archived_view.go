@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -57,26 +58,6 @@ type ArchivedSessionsOptions struct {
 	OnClose func()
 }
 
-type archivedRowKind uint8
-
-const (
-	archivedRowProject archivedRowKind = iota + 1
-	archivedRowWorktree
-	archivedRowSession
-)
-
-type archivedRowMeta struct {
-	kind       archivedRowKind
-	label      string
-	node       string
-	branch     string
-	timeLabel  string
-	order      int64
-	count      int
-	sessionIDs []string
-	session    ArchivedSession
-}
-
 // ArchivedSessionsState retains search, batch-selection, tree disclosure,
 // delete-hold flags, and bulk-delete dialog state for one mounted
 // ArchivedSessionsView. Always call Close when retiring the state.
@@ -89,8 +70,8 @@ type ArchivedSessionsState struct {
 
 	closed               bool
 	tree                 *treetable.State
-	rows                 map[string]archivedRowMeta
-	liveEntries          map[string]ArchivedSession
+	rows                 map[string]sidebarcore.ArchivedRowMeta
+	liveIndices          map[string]int
 	restoreUndos         map[string]*button.UndoButtonState
 	restoreTargets       map[string][]ArchivedSession
 	deleteHolds          map[string]*bool
@@ -161,17 +142,18 @@ func (s *ArchivedSessionsState) restoreUndoState(rowID string) *button.UndoButto
 	return st
 }
 
-func archivedSessionEqual(a, b ArchivedSession) bool {
-	return a.ID == b.ID &&
-		a.Title == b.Title &&
-		a.ProjectID == b.ProjectID &&
-		a.ProjectLabel == b.ProjectLabel &&
-		a.WorktreeID == b.WorktreeID &&
-		a.Worktree == b.Worktree &&
-		a.Node == b.Node &&
-		a.ArchivedAtLabel == b.ArchivedAtLabel &&
-		a.ArchivedAtOrder == b.ArchivedAtOrder &&
-		a.ProviderIcon == b.ProviderIcon
+func archivedRecordOf(e ArchivedSession) sidebarcore.ArchivedRecord {
+	return sidebarcore.ArchivedRecord{
+		ID:              e.ID,
+		Title:           e.Title,
+		ProjectID:       e.ProjectID,
+		ProjectLabel:    e.ProjectLabel,
+		WorktreeID:      e.WorktreeID,
+		Worktree:        e.Worktree,
+		Node:            e.Node,
+		ArchivedAtLabel: e.ArchivedAtLabel,
+		ArchivedAtOrder: e.ArchivedAtOrder,
+	}
 }
 
 func archivedEntriesEqual(a, b []ArchivedSession) bool {
@@ -179,42 +161,64 @@ func archivedEntriesEqual(a, b []ArchivedSession) bool {
 		return false
 	}
 	for i := range a {
-		if !archivedSessionEqual(a[i], b[i]) {
+		if a[i].ProviderIcon != b[i].ProviderIcon || !sidebarcore.ArchivedRecordEqual(archivedRecordOf(a[i]), archivedRecordOf(b[i])) {
 			return false
 		}
 	}
 	return true
 }
 
+func archivedTreeTableRows(nodes []sidebarcore.ArchivedTreeNode) []treetable.TreeTableRow {
+	rows := make([]treetable.TreeTableRow, len(nodes))
+	for i, n := range nodes {
+		var children []treetable.TreeTableRow
+		if n.Children != nil {
+			children = archivedTreeTableRows(n.Children)
+		}
+		rows[i] = treetable.TreeTableRow{
+			ID:       n.ID,
+			Label:    n.Label,
+			Children: children,
+		}
+	}
+	return rows
+}
+
+func (s *ArchivedSessionsState) liveEntry(id string) (ArchivedSession, bool) {
+	if s == nil || id == "" {
+		return ArchivedSession{}, false
+	}
+	idx, ok := s.liveIndices[id]
+	if !ok || idx < 0 || idx >= len(s.cachedEntries) {
+		return ArchivedSession{}, false
+	}
+	return s.cachedEntries[idx], true
+}
+
 func (s *ArchivedSessionsState) snapshotSessionIDs(ids []string) []ArchivedSession {
-	if len(ids) == 0 || len(s.liveEntries) == 0 {
+	indices := sidebarcore.ResolveArchivedIndices(s.liveIndices, ids)
+	if len(indices) == 0 {
 		return nil
 	}
-	out := make([]ArchivedSession, 0, len(ids))
-	for _, id := range ids {
-		rec, ok := s.liveEntries[id]
-		if !ok {
+	out := make([]ArchivedSession, len(indices))
+	for i, idx := range indices {
+		if idx < 0 || idx >= len(s.cachedEntries) {
 			return nil
 		}
-		out = append(out, rec)
+		out[i] = s.cachedEntries[idx]
 	}
 	return out
 }
 
 func (s *ArchivedSessionsState) matchesRestoreTarget(rowID string, target []ArchivedSession) bool {
-	if len(target) == 0 {
+	if !sidebarcore.MatchesArchivedRowOrder(s.rows, s.liveIndices, rowID, len(target), func(i int) string {
+		return target[i].ID
+	}) {
 		return false
 	}
-	meta, ok := s.rows[rowID]
-	if !ok || len(meta.sessionIDs) != len(target) {
-		return false
-	}
-	for i, want := range target {
-		if meta.sessionIDs[i] != want.ID {
-			return false
-		}
-		cur, ok := s.liveEntries[want.ID]
-		if !ok || !archivedSessionEqual(cur, want) {
+	for _, want := range target {
+		cur, ok := s.liveEntry(want.ID)
+		if !ok || cur != want {
 			return false
 		}
 	}
@@ -222,195 +226,29 @@ func (s *ArchivedSessionsState) matchesRestoreTarget(rowID string, target []Arch
 }
 
 func (s *ArchivedSessionsState) pendingDeleteValid() bool {
-	if len(s.pendingDeleteTargets) == 0 || len(s.liveEntries) == 0 {
+	if len(s.pendingDeleteTargets) == 0 {
 		return false
 	}
 	for _, want := range s.pendingDeleteTargets {
-		cur, ok := s.liveEntries[want.ID]
-		if !ok || !archivedSessionEqual(cur, want) {
+		cur, ok := s.liveEntry(want.ID)
+		if !ok || cur != want {
 			return false
 		}
 	}
 	return true
 }
 
-func matchesArchivedQuery(e ArchivedSession, q string) bool {
-	if q == "" {
-		return true
-	}
-	return strings.Contains(strings.ToLower(e.Title), q) ||
-		strings.Contains(strings.ToLower(e.ProjectLabel), q) ||
-		strings.Contains(strings.ToLower(e.Worktree), q) ||
-		strings.Contains(strings.ToLower(e.Node), q)
-}
-
 func (s *ArchivedSessionsState) syncTree(entries []ArchivedSession) {
-	q := strings.ToLower(strings.TrimSpace(s.Query))
+	q := sidebarcore.NormalizeQuery(s.Query)
 	queryChanged := q != s.cachedQuery
 	if s.tree != nil && !queryChanged && archivedEntriesEqual(entries, s.cachedEntries) {
 		return
 	}
 
-	type wtGroup struct {
-		key      string
-		branch   string
-		node     string
-		sessions []ArchivedSession
-	}
-	type projGroup struct {
-		id       string
-		label    string
-		wtOrder  []string
-		wtByKey  map[string]*wtGroup
-		sessions []ArchivedSession
-	}
-
-	var projOrder []string
-	projByID := make(map[string]*projGroup)
-	matchedCount := 0
-	liveEntries := make(map[string]ArchivedSession, len(entries))
-
-	for _, e := range entries {
-		if e.ID == "" {
-			continue
-		}
-		// Keep the first occurrence when callers supply duplicate session IDs.
-		if _, dup := liveEntries[e.ID]; dup {
-			continue
-		}
-		liveEntries[e.ID] = e
-		if !matchesArchivedQuery(e, q) {
-			continue
-		}
-		matchedCount++
-		pid := e.ProjectID
-		if pid == "" {
-			pid = e.ProjectLabel
-		}
-		if pid == "" {
-			pid = "default"
-		}
-		plabel := e.ProjectLabel
-		if plabel == "" {
-			plabel = pid
-		}
-		pg := projByID[pid]
-		if pg == nil {
-			pg = &projGroup{id: pid, label: plabel, wtByKey: make(map[string]*wtGroup)}
-			projByID[pid] = pg
-			projOrder = append(projOrder, pid)
-		}
-		if e.WorktreeID != "" || e.Worktree != "" {
-			wkey := e.WorktreeID
-			if wkey == "" {
-				wkey = e.Worktree
-			}
-			wg := pg.wtByKey[wkey]
-			if wg == nil {
-				branch := e.Worktree
-				if branch == "" {
-					branch = wkey
-				}
-				wg = &wtGroup{key: wkey, branch: branch, node: e.Node}
-				pg.wtByKey[wkey] = wg
-				pg.wtOrder = append(pg.wtOrder, wkey)
-			}
-			wg.sessions = append(wg.sessions, e)
-		} else {
-			pg.sessions = append(pg.sessions, e)
-		}
-	}
-
-	rowsMeta := make(map[string]archivedRowMeta, matchedCount+len(projOrder)*2)
-	treeRows := make([]treetable.TreeTableRow, 0, len(projOrder))
-
-	for _, pid := range projOrder {
-		pg := projByID[pid]
-		projRowID := "proj:" + pid
-		projMeta := archivedRowMeta{
-			kind:  archivedRowProject,
-			label: pg.label,
-		}
-		projChildren := make([]treetable.TreeTableRow, 0, len(pg.wtOrder)+len(pg.sessions))
-
-		for _, wkey := range pg.wtOrder {
-			wg := pg.wtByKey[wkey]
-			wtRowID := fmt.Sprintf("wt:%d:%s:%s", len(pid), pid, wkey)
-			wtMeta := archivedRowMeta{
-				kind:   archivedRowWorktree,
-				label:  wg.branch,
-				node:   wg.node,
-				branch: wg.branch,
-			}
-			wtChildren := make([]treetable.TreeTableRow, 0, len(wg.sessions))
-			for _, sess := range wg.sessions {
-				sessRowID := "sess:" + sess.ID
-				rowsMeta[sessRowID] = archivedRowMeta{
-					kind:       archivedRowSession,
-					label:      sess.Title,
-					timeLabel:  sess.ArchivedAtLabel,
-					order:      sess.ArchivedAtOrder,
-					count:      1,
-					sessionIDs: []string{sess.ID},
-					session:    sess,
-				}
-				wtChildren = append(wtChildren, treetable.TreeTableRow{
-					ID:       sessRowID,
-					Label:    sess.Title,
-					Children: []treetable.TreeTableRow{},
-				})
-				wtMeta.count++
-				wtMeta.sessionIDs = append(wtMeta.sessionIDs, sess.ID)
-				if wtMeta.timeLabel == "" || sess.ArchivedAtOrder > wtMeta.order {
-					wtMeta.order = sess.ArchivedAtOrder
-					wtMeta.timeLabel = sess.ArchivedAtLabel
-				}
-			}
-			rowsMeta[wtRowID] = wtMeta
-			projChildren = append(projChildren, treetable.TreeTableRow{
-				ID:       wtRowID,
-				Label:    wg.branch,
-				Children: wtChildren,
-			})
-			projMeta.count += wtMeta.count
-			projMeta.sessionIDs = append(projMeta.sessionIDs, wtMeta.sessionIDs...)
-			if projMeta.timeLabel == "" || wtMeta.order > projMeta.order {
-				projMeta.order = wtMeta.order
-				projMeta.timeLabel = wtMeta.timeLabel
-			}
-		}
-
-		for _, sess := range pg.sessions {
-			sessRowID := "sess:" + sess.ID
-			rowsMeta[sessRowID] = archivedRowMeta{
-				kind:       archivedRowSession,
-				label:      sess.Title,
-				timeLabel:  sess.ArchivedAtLabel,
-				order:      sess.ArchivedAtOrder,
-				count:      1,
-				sessionIDs: []string{sess.ID},
-				session:    sess,
-			}
-			projChildren = append(projChildren, treetable.TreeTableRow{
-				ID:       sessRowID,
-				Label:    sess.Title,
-				Children: []treetable.TreeTableRow{},
-			})
-			projMeta.count++
-			projMeta.sessionIDs = append(projMeta.sessionIDs, sess.ID)
-			if projMeta.timeLabel == "" || sess.ArchivedAtOrder > projMeta.order {
-				projMeta.order = sess.ArchivedAtOrder
-				projMeta.timeLabel = sess.ArchivedAtLabel
-			}
-		}
-
-		rowsMeta[projRowID] = projMeta
-		treeRows = append(treeRows, treetable.TreeTableRow{
-			ID:       projRowID,
-			Label:    pg.label,
-			Children: projChildren,
-		})
-	}
+	proj := sidebarcore.BuildArchivedProjection(len(entries), func(i int) sidebarcore.ArchivedRecord {
+		return archivedRecordOf(entries[i])
+	}, s.Query)
+	treeRows := archivedTreeTableRows(proj.Nodes)
 
 	if s.tree == nil {
 		st, err := treetable.NewTreeTableState(treeRows)
@@ -429,32 +267,27 @@ func (s *ArchivedSessionsState) syncTree(entries []ArchivedSession) {
 			s.tree.ExpandLoaded()
 			s.expandedOnce = true
 		} else {
-			for rowID, meta := range rowsMeta {
-				if meta.kind == archivedRowSession {
-					continue
-				}
-				if _, existed := s.rows[rowID]; !existed {
-					s.tree.SetExpanded(rowID, true)
-				}
+			for _, rowID := range sidebarcore.NewArchivedBranchRowIDs(s.rows, proj.Rows, nil) {
+				s.tree.SetExpanded(rowID, true)
 			}
 		}
 	}
 
 	// Publish metadata and caches only after s.tree accepts treeRows so cache
 	// and presentation never diverge on invalid updates.
-	s.rows = rowsMeta
-	s.liveEntries = liveEntries
-	s.visibleLeaves = matchedCount
-	s.cachedQuery = q
+	s.rows = proj.Rows
+	s.liveIndices = proj.LiveIndices
+	s.visibleLeaves = proj.VisibleLeaves
+	s.cachedQuery = proj.Query
 	s.cachedEntries = slices.Clone(entries)
 
 	for id := range s.deleteHolds {
-		if _, ok := liveEntries[id]; !ok {
+		if _, ok := s.liveIndices[id]; !ok {
 			delete(s.deleteHolds, id)
 		}
 	}
 	for rowID, st := range s.restoreUndos {
-		if _, ok := rowsMeta[rowID]; !ok {
+		if _, ok := s.rows[rowID]; !ok {
 			if st != nil {
 				st.Close()
 			}
@@ -471,7 +304,7 @@ func (s *ArchivedSessionsState) syncTree(entries []ArchivedSession) {
 			delete(s.restoreTargets, rowID)
 		}
 	}
-	if len(liveEntries) == 0 && s.BatchMode {
+	if len(s.liveIndices) == 0 && s.BatchMode {
 		s.BatchMode = false
 		s.tree.SetAllChecked(false)
 	}
@@ -481,14 +314,7 @@ func (s *ArchivedSessionsState) checkedSessionIDs() []string {
 	if s == nil || s.tree == nil {
 		return nil
 	}
-	leaves := s.tree.CheckedLeafIDs()
-	out := make([]string, 0, len(leaves))
-	for _, leafID := range leaves {
-		if id, ok := strings.CutPrefix(leafID, "sess:"); ok && id != "" {
-			out = append(out, id)
-		}
-	}
-	return out
+	return sidebarcore.CheckedArchivedSessionIDs(s.tree.CheckedLeafIDs())
 }
 
 // ArchivedSessionsView composes a full-height archived-sessions management view
@@ -506,7 +332,7 @@ func ArchivedSessionsView(c *ui.Context, s *ArchivedSessionsState, entries []Arc
 		clear(s.restoreTargets)
 	}
 
-	liveCount := len(s.liveEntries)
+	liveCount := len(s.liveIndices)
 	title := o.Title
 	if title == "" {
 		title = i18n.Text(c, "archivedSessionsTitle", nil)
@@ -614,13 +440,17 @@ func ArchivedSessionsView(c *ui.Context, s *ArchivedSessionsState, entries []Arc
 		}
 		switch col {
 		case 0:
-			renderArchivedNameCell(c, tok, meta)
+			var icon *ui.SVG
+			if meta.EntryIndex >= 0 && meta.EntryIndex < len(s.cachedEntries) {
+				icon = s.cachedEntries[meta.EntryIndex].ProviderIcon
+			}
+			renderArchivedNameCell(c, tok, meta, icon)
 		case 1:
 			timeCol := tok.Text.Muted
-			if meta.kind != archivedRowSession {
+			if meta.Kind != sidebarcore.ArchivedRowSession {
 				timeCol = tok.Text.Tertiary
 			}
-			ui.Text(c, meta.timeLabel).
+			ui.Text(c, meta.TimeLabel).
 				FontSize(tok.Typography.Caption).FontFeatures("tnum").
 				TextColor(timeCol).SingleLine()
 		case 2:
@@ -644,17 +474,7 @@ func ArchivedSessionsView(c *ui.Context, s *ArchivedSessionsState, entries []Arc
 			Disabled:     o.Disabled,
 			ReduceMotion: o.ReduceMotion,
 			Compare: func(col, a, b string) int {
-				ma, mb := s.rows[a], s.rows[b]
-				switch col {
-				case "archivedAt":
-					switch {
-					case ma.order < mb.order:
-						return -1
-					case ma.order > mb.order:
-						return 1
-					}
-				}
-				return strings.Compare(strings.ToLower(ma.label), strings.ToLower(mb.label))
+				return sidebarcore.CompareArchivedRows(s.rows, col, a, b)
 			},
 		},
 		TotalLeaves:      liveCount,
@@ -730,36 +550,36 @@ func ArchivedSessionsView(c *ui.Context, s *ArchivedSessionsState, entries []Arc
 	return view
 }
 
-func renderArchivedNameCell(c *ui.Context, tok theme.Tokens, meta archivedRowMeta) {
+func renderArchivedNameCell(c *ui.Context, tok theme.Tokens, meta sidebarcore.ArchivedRowMeta, providerIcon *ui.SVG) {
 	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-		switch meta.kind {
-		case archivedRowProject:
+		switch meta.Kind {
+		case sidebarcore.ArchivedRowProject:
 			ui.Icon(c, icons.Folder()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(tok.Text.Secondary).AccessHidden(true)
-			ui.Text(c, meta.label).FontSize(tok.Typography.Label).FontWeight(600).
+			ui.Text(c, meta.Label).FontSize(tok.Typography.Label).FontWeight(600).
 				TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
-			ui.Text(c, fmt.Sprintf("%d", meta.count)).
+			ui.Text(c, fmt.Sprintf("%d", meta.Count)).
 				FontSize(tok.Typography.Micro).FontFeatures("tnum").
 				TextColor(tok.Text.Muted).SingleLine().Shrink(0)
-		case archivedRowWorktree:
+		case sidebarcore.ArchivedRowWorktree:
 			ui.Icon(c, icons.GitBranch()).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
-			if meta.node != "" {
+			if meta.Node != "" {
 				ui.Box(c).Padding(1, 5).Radius(tok.Radius.Small).Background(tok.Surface.Subtle).Shrink(0).Children(func() {
-					ui.Text(c, meta.node).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).
+					ui.Text(c, meta.Node).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).
 						TextColor(tok.Text.Muted).SingleLine()
 				})
 			}
-			ui.Text(c, meta.branch).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).FontWeight(500).
+			ui.Text(c, meta.Branch).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).FontWeight(500).
 				TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
-			ui.Text(c, fmt.Sprintf("%d", meta.count)).
+			ui.Text(c, fmt.Sprintf("%d", meta.Count)).
 				FontSize(tok.Typography.Micro).FontFeatures("tnum").
 				TextColor(tok.Text.Tertiary).SingleLine().Shrink(0)
-		case archivedRowSession:
-			icon := meta.session.ProviderIcon
+		case sidebarcore.ArchivedRowSession:
+			icon := providerIcon
 			if icon == nil {
 				icon = icons.MessageSquare()
 			}
 			ui.Icon(c, icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(tok.Text.Secondary).AccessHidden(true)
-			ui.Text(c, meta.label).Grow(1).MinWidth(0).
+			ui.Text(c, meta.Label).Grow(1).MinWidth(0).
 				FontSize(tok.Typography.Label).FontWeight(500).
 				TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
 		}
@@ -770,7 +590,7 @@ func renderArchivedRestoreUndo(
 	c *ui.Context,
 	s *ArchivedSessionsState,
 	rowID, key, primaryLabel string,
-	meta archivedRowMeta,
+	meta sidebarcore.ArchivedRowMeta,
 	o ArchivedSessionsOptions,
 	restoreUndoLabel, restoredLabel string,
 ) {
@@ -785,8 +605,8 @@ func renderArchivedRestoreUndo(
 	button.UndoButton(c, st, primaryLabel, button.UndoButtonOptions{
 		Icon:         icons.RotateCcw(),
 		Duration:     o.RestoreUndo,
-		UndoLabel:    restoreUndoLabel + " · " + meta.label,
-		SuccessLabel: restoredLabel + " · " + meta.label,
+		UndoLabel:    restoreUndoLabel + " · " + meta.Label,
+		SuccessLabel: restoredLabel + " · " + meta.Label,
 		Style: button.Style{
 			Variant:      button.Quiet,
 			Size:         button.Small,
@@ -819,7 +639,7 @@ func renderArchivedRestoreUndo(
 	switch st.Phase() {
 	case button.UndoPending:
 		if _, ok := s.restoreTargets[rowID]; !ok {
-			if snap := s.snapshotSessionIDs(meta.sessionIDs); len(snap) > 0 {
+			if snap := s.snapshotSessionIDs(meta.SessionIDs); len(snap) > 0 {
 				if s.restoreTargets == nil {
 					s.restoreTargets = make(map[string][]ArchivedSession)
 				}
@@ -835,23 +655,23 @@ func renderArchivedActionsCell(
 	c *ui.Context,
 	s *ArchivedSessionsState,
 	rowID string,
-	meta archivedRowMeta,
+	meta sidebarcore.ArchivedRowMeta,
 	o ArchivedSessionsOptions,
 	holdDuration time.Duration,
 	restoreLabel, restoreGroupLabel, restoreUndoLabel, restoredLabel, deleteHoldLabel, deletedLabel string,
 ) {
 	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-		switch meta.kind {
-		case archivedRowProject, archivedRowWorktree:
-			if o.OnRestore != nil && len(meta.sessionIDs) > 0 {
+		switch meta.Kind {
+		case sidebarcore.ArchivedRowProject, sidebarcore.ArchivedRowWorktree:
+			if o.OnRestore != nil && len(meta.SessionIDs) > 0 {
 				renderArchivedRestoreUndo(c, s, rowID, "restore-group", restoreGroupLabel, meta, o, restoreUndoLabel, restoredLabel)
 				if o.OnDelete != nil {
 					c.Key("delete-spacer")
 					ui.Box(c).Size(theme.ControlHeightSmall, theme.ControlHeightSmall).Shrink(0).AccessHidden(true)
 				}
 			}
-		case archivedRowSession:
-			sessID := meta.session.ID
+		case sidebarcore.ArchivedRowSession:
+			sessID := meta.Record.ID
 			if o.OnRestore != nil {
 				renderArchivedRestoreUndo(c, s, rowID, "restore-session", restoreLabel, meta, o, restoreUndoLabel, restoredLabel)
 			}

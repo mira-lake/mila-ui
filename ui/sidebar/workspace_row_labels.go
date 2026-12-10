@@ -3,6 +3,7 @@ package sidebar
 import (
 	mygoi18n "github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
@@ -78,6 +79,7 @@ type sessionLabelCache struct {
 }
 
 func workspaceWorktreeLabel(c *ui.Context, row ui.Element, t *workspaceLabelTemplates, branch, node string, activeShells int, showFoldedStats, hideWorkerBadges bool, workers, running int) string {
+	needShell, needWorkers, needRunning := sidebarcore.WorktreeLabelFlags(activeShells, showFoldedStats, hideWorkerBadges, workers, running)
 	key := worktreeLabelKey{
 		locale:           t.locale,
 		branch:           branch,
@@ -88,36 +90,33 @@ func workspaceWorktreeLabel(c *ui.Context, row ui.Element, t *workspaceLabelTemp
 		workers:          workers,
 		running:          running,
 	}
-	if activeShells > 0 {
+	if needShell {
 		key.shellMsg = t.resolve("sessionShellCount", &t.shellCount, &t.shellCountSet)
 	}
-	if showFoldedStats {
-		if !hideWorkerBadges && workers > 0 {
-			key.workersMsg = t.resolve("sessionWorkersActive", &t.workersActive, &t.workersActiveSet)
-		}
-		if running > 0 {
-			key.runningMsg = t.resolve("sessionRunningCount", &t.runningCount, &t.runningCountSet)
-		}
+	if needWorkers {
+		key.workersMsg = t.resolve("sessionWorkersActive", &t.workersActive, &t.workersActiveSet)
+	}
+	if needRunning {
+		key.runningMsg = t.resolve("sessionRunningCount", &t.runningCount, &t.runningCountSet)
 	}
 	cache := ui.Local(row, "wt-label", func() worktreeLabelCache { return worktreeLabelCache{} })
 	if cache.ready && cache.key == key {
 		return cache.label
 	}
-	label := key.branch
-	if key.node != "" {
-		label += " · " + key.node
+	parts := sidebarcore.WorktreeLabelParts{
+		Branch: key.branch,
+		Node:   key.node,
 	}
-	if key.activeShells > 0 {
-		label += " · " + i18n.Text(c, "sessionShellCount", map[string]any{"count": key.activeShells})
+	if needShell {
+		parts.ShellText = i18n.Text(c, "sessionShellCount", map[string]any{"count": key.activeShells})
 	}
-	if key.showFoldedStats {
-		if !key.hideWorkerBadges && key.workers > 0 {
-			label += " · " + i18n.Text(c, "sessionWorkersActive", map[string]any{"count": key.workers})
-		}
-		if key.running > 0 {
-			label += " · " + i18n.Text(c, "sessionRunningCount", map[string]any{"count": key.running})
-		}
+	if needWorkers {
+		parts.WorkersText = i18n.Text(c, "sessionWorkersActive", map[string]any{"count": key.workers})
 	}
+	if needRunning {
+		parts.RunningText = i18n.Text(c, "sessionRunningCount", map[string]any{"count": key.running})
+	}
+	label := sidebarcore.FormatWorktreeLabel(parts)
 	cache.ready = true
 	cache.key = key
 	cache.label = label
@@ -125,7 +124,9 @@ func workspaceWorktreeLabel(c *ui.Context, row ui.Element, t *workspaceLabelTemp
 }
 
 func workspaceSessionLabel(c *ui.Context, row ui.Element, t *workspaceLabelTemplates, title, branch string, hideWorkerBadges bool, activeWorkers int, tone status.SessionTone, unread, queuePaused bool) string {
-	wrapUnread := unread && tone != status.SessionUnread
+	needBranch, needWorkers, wrapUnread, needPaused := sidebarcore.SessionLabelFlags(
+		branch, hideWorkerBadges, activeWorkers, sidebarcore.SessionTone(tone), unread, queuePaused,
+	)
 	key := sessionLabelKey{
 		locale:           t.locale,
 		title:            title,
@@ -134,39 +135,41 @@ func workspaceSessionLabel(c *ui.Context, row ui.Element, t *workspaceLabelTempl
 		activeWorkers:    activeWorkers,
 		statusText:       status.SessionStatusText(c, tone),
 		unread:           wrapUnread,
-		queuePaused:      queuePaused,
+		queuePaused:      needPaused,
 	}
-	if branch != "" {
+	if needBranch {
 		key.branchMsg = t.resolve("sessionWorktreeBranch", &t.worktreeBranch, &t.worktreeBranchSet)
 	}
-	if !hideWorkerBadges && activeWorkers > 0 {
+	if needWorkers {
 		key.workersMsg = t.resolve("sessionWorkersActive", &t.workersActive, &t.workersActiveSet)
 	}
 	if wrapUnread {
 		key.unreadMsg = t.resolve("sessionWithUnread", &t.withUnread, &t.withUnreadSet)
 	}
-	if queuePaused {
+	if needPaused {
 		key.pausedMsg = t.resolve("sessionWithQueuePaused", &t.withPaused, &t.withPausedSet)
 	}
 	cache := ui.Local(row, "sess-label", func() sessionLabelCache { return sessionLabelCache{} })
 	if cache.ready && cache.key == key {
 		return cache.label
 	}
-	label := key.title
-	if key.branch != "" {
-		label += " · " + i18n.Text(c, "sessionWorktreeBranch", map[string]any{"branch": key.branch})
+	parts := sidebarcore.SessionLabelParts{
+		Title:      key.title,
+		StatusText: key.statusText,
 	}
-	if !key.hideWorkerBadges && key.activeWorkers > 0 {
-		label += " · " + i18n.Text(c, "sessionWorkersActive", map[string]any{"count": key.activeWorkers})
+	if needBranch {
+		parts.BranchText = i18n.Text(c, "sessionWorktreeBranch", map[string]any{"branch": key.branch})
 	}
-	statusText := key.statusText
+	if needWorkers {
+		parts.WorkersText = i18n.Text(c, "sessionWorkersActive", map[string]any{"count": key.activeWorkers})
+	}
 	if key.unread {
-		statusText = i18n.Text(c, "sessionWithUnread", map[string]any{"status": statusText})
+		parts.StatusText = i18n.Text(c, "sessionWithUnread", map[string]any{"status": parts.StatusText})
 	}
 	if key.queuePaused {
-		statusText = i18n.Text(c, "sessionWithQueuePaused", map[string]any{"status": statusText})
+		parts.StatusText = i18n.Text(c, "sessionWithQueuePaused", map[string]any{"status": parts.StatusText})
 	}
-	label += " · " + statusText
+	label := sidebarcore.FormatSessionLabel(parts)
 	cache.ready = true
 	cache.key = key
 	cache.label = label

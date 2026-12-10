@@ -1,10 +1,10 @@
 package sidebar
 
 import (
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -14,47 +14,20 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type workspaceVirtualGuide uint8
-
-const (
-	workspaceGuideNone workspaceVirtualGuide = 0
-	workspaceGuideLine workspaceVirtualGuide = 1 << iota
-	workspaceGuideFirst
-	workspaceGuideLast
-)
-
 type worktreeClickState struct {
 	firstClickToggled bool
 	toggledAt         time.Time
 	suppressRelease   bool
 }
 
-func workspaceWorktreeContainsSelected(w *WorkspaceWorktree, selectedID string) bool {
-	if selectedID == "" || w.ID == selectedID {
-		return false
-	}
-	for i := range w.Sessions {
-		if w.Sessions[i].ID == selectedID && !w.Sessions[i].Exiting {
-			return true
-		}
-	}
-	return false
-}
-
 func workspaceRowActionFocused(row ui.Element) bool {
 	return row.FocusWithin() && !row.Focused()
 }
 
-func projectHasWorktreeNodes(proj *WorkspaceProject, o WorkspaceTreeOptions) bool {
-	if !o.ShowWorktrees || o.HideWorktreeNodes {
-		return false
+func workspaceSessionMetaAt(sessions []WorkspaceSession) func(int) sidebarcore.SessionMeta {
+	return func(i int) sidebarcore.SessionMeta {
+		return workspaceSessionMeta(&sessions[i])
 	}
-	for i := range proj.Worktrees {
-		if strings.TrimSpace(proj.Worktrees[i].Node) != "" {
-			return true
-		}
-	}
-	return false
 }
 
 func renderWorkspaceProjectRow(
@@ -72,8 +45,8 @@ func renderWorkspaceProjectRow(
 ) (part ui.TreeItemParts, row ui.Element, projDisabled bool, projOpen *bool, projWasOpen, focusVisible bool) {
 	projDisabled = treeDisabled || proj.Disabled
 	projOpen = workspaceProjectOpen(proj)
-	projNodeID := workspaceProjectNodeID(proj.ID)
-	projKey := projNodeID.rowKey()
+	projNodeID := sidebarcore.ProjectNodeID(proj.ID)
+	projKey := projNodeID.RowKey()
 	projWasOpen = animation.initialized && animation.openGroups[projNodeID]
 	if *projOpen {
 		animation.nextOpen[projNodeID] = true
@@ -192,8 +165,8 @@ func renderWorkspaceWorktreeRow(
 	wtDisabled = parentDisabled || wt.Disabled
 	hasSessions = len(wt.Sessions) > 0
 	wtOpen = workspaceWorktreeOpen(wt)
-	wtNodeID := workspaceWorktreeNodeID(proj.ID, wt.ID)
-	wtKey := wtNodeID.rowKey()
+	wtNodeID := sidebarcore.WorktreeNodeID(proj.ID, wt.ID)
+	wtKey := wtNodeID.RowKey()
 	wtWasOpen = animation.initialized && animation.openGroups[wtNodeID]
 	if hasSessions && *wtOpen {
 		animation.nextOpen[wtNodeID] = true
@@ -203,13 +176,13 @@ func renderWorkspaceWorktreeRow(
 	showFoldedStats := hasSessions && (!*wtOpen || wtHero)
 	var running, workers int
 	if showFoldedStats {
-		running, workers = workspaceWorktreeSummary(wt)
+		running, workers = sidebarcore.SummarizeSessions(len(wt.Sessions), workspaceSessionMetaAt(wt.Sessions))
 	}
 	selected = o.SelectedID == wt.ID
-	containsSelected := !selected && hasSessions && !*wtOpen && workspaceWorktreeContainsSelected(wt, o.SelectedID)
+	containsSelected := !selected && hasSessions && !*wtOpen && sidebarcore.SessionsContainSelected(len(wt.Sessions), workspaceSessionMetaAt(wt.Sessions), wt.ID, o.SelectedID)
 	nodeText := ""
 	if showNodeColumn {
-		nodeText = strings.TrimSpace(wt.Node)
+		nodeText = sidebarcore.NormalizeNodeLabel(wt.Node)
 	}
 
 	if wtDisabled {
@@ -288,7 +261,7 @@ func handleWorkspaceWorktreeRowClicks(
 	row ui.Element,
 	rb *workspaceRowBuild,
 	projID, wtID string,
-	wtNodeID workspaceNodeID,
+	wtNodeID sidebarcore.NodeID,
 	hasSessions bool,
 	wtOpen *bool,
 	o WorkspaceTreeOptions,
@@ -481,8 +454,8 @@ func renderWorkspaceWorktree(
 	o WorkspaceTreeOptions,
 	animate, rowAnimate, reduced, shouldReveal bool,
 ) {
-	wtNodeID := workspaceWorktreeNodeID(proj.ID, wt.ID)
-	wtKey := wtNodeID.rowKey()
+	wtNodeID := sidebarcore.WorktreeNodeID(proj.ID, wt.ID)
+	wtKey := wtNodeID.RowKey()
 	c.Key("wunit-" + wtKey)
 	wtUnit := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(theme.SpaceHairline)
 	if hasTopGap {
@@ -496,13 +469,13 @@ func renderWorkspaceWorktree(
 	wtUnit.Children(func() {
 		rb.rowIdx = *rowIdx
 		rb.sessionIdx = -1
-		rb.parentKey = workspaceProjectNodeID(proj.ID)
+		rb.parentKey = sidebarcore.ProjectNodeID(proj.ID)
 		*rowIdx++
 		part, row, wtDisabled, hasSessions, wtOpen, wtWasOpen, wtSelected, wtFocusVisible := renderWorkspaceWorktreeRow(
 			c, tree, rb, animation, spotlight, tok, black, rtl, proj, wt, false, showNodeColumn, parentDisabled, o, rowAnimate, reduced, shouldReveal,
 		)
 		rb.drag.register(workspaceDragEntry{
-			kind:         workspaceDragWorktree,
+			kind:         sidebarcore.NodeWorktree,
 			nodeID:       wtNodeID,
 			projectID:    proj.ID,
 			worktreeID:   wt.ID,
@@ -527,7 +500,7 @@ func renderWorkspaceWorktree(
 				rb.sessionIdx = si
 				rb.parentKey = wtNodeID
 				*rowIdx++
-				renderWorkspaceSession(c, tree, rb, animation, spotlight, tok, black, rtl, proj, wt, wt.Sessions[si], len(wt.Sessions), wtDisabled, 3, workspaceSessionIndent, -1, workspaceGuideNone, o, sessAnimate, reduced, shouldReveal)
+				renderWorkspaceSession(c, tree, rb, animation, spotlight, tok, black, rtl, proj, wt, wt.Sessions[si], len(wt.Sessions), wtDisabled, 3, workspaceSessionIndent, -1, sidebarcore.GuideNone, o, sessAnimate, reduced, shouldReveal)
 			}
 		}
 
@@ -595,7 +568,7 @@ func renderWorkspaceSession(
 	level int,
 	indent float32,
 	preassignedJumpSlot int,
-	virtualGuide workspaceVirtualGuide,
+	virtualGuide sidebarcore.VirtualGuide,
 	o WorkspaceTreeOptions,
 	rowAnimate, reduced, shouldReveal bool,
 ) {
@@ -635,8 +608,8 @@ func renderWorkspaceSession(
 		branchForLabel = wt.Branch
 	}
 
-	sessNodeID := workspaceSessionNodeID(proj.ID, wtID, hasWorktree, sess.ID)
-	sessKey := sessNodeID.rowKey()
+	sessNodeID := sidebarcore.SessionNodeID(proj.ID, wtID, hasWorktree, sess.ID)
+	sessKey := sessNodeID.RowKey()
 	var row ui.Element
 	var focusVisible bool
 	if !interactive {
@@ -659,7 +632,7 @@ func renderWorkspaceSession(
 	inLiftedCard := rb.drag.isInsideLiftedCard(sessNodeID)
 	styleWorkspaceRowSurface(c, row, tok, black, selected, false, interactive && !dragActive, focusVisible && !isDragged, inLiftedCard && !rb.virtual)
 	virtualLiftedSeam := rb.virtual && inLiftedCard && !isDragged
-	if virtualGuide&workspaceGuideLine != 0 || virtualLiftedSeam {
+	if virtualGuide&sidebarcore.GuideLine != 0 || virtualLiftedSeam {
 		attachWorkspaceSessionGuidePainter(row, tok, virtualGuide, virtualLiftedSeam, dragActive, rtl)
 	}
 	if wtDim && !isDragged {
@@ -688,7 +661,7 @@ func renderWorkspaceSession(
 		})
 	}
 	rb.drag.register(workspaceDragEntry{
-		kind:         workspaceDragSession,
+		kind:         sidebarcore.NodeSession,
 		nodeID:       sessNodeID,
 		projectID:    proj.ID,
 		worktreeID:   wtID,
@@ -716,15 +689,15 @@ func renderWorkspaceSession(
 	}
 }
 
-func attachWorkspaceSessionGuidePainter(row ui.Element, tok theme.Tokens, virtualGuide workspaceVirtualGuide, virtualLiftedSeam, dragActive, rtl bool) {
+func attachWorkspaceSessionGuidePainter(row ui.Element, tok theme.Tokens, virtualGuide sidebarcore.VirtualGuide, virtualLiftedSeam, dragActive, rtl bool) {
 	var seamFill ui.Color
 	if virtualLiftedSeam {
 		seamFill, _, _ = workspaceLiftedChrome(tok, dragActive)
 	}
-	drawGuide := virtualGuide&workspaceGuideLine != 0
+	drawGuide := virtualGuide&sidebarcore.GuideLine != 0
 	guideInk := tok.Border.Subtle
-	first := virtualGuide&workspaceGuideFirst != 0
-	last := virtualGuide&workspaceGuideLast != 0
+	first := virtualGuide&sidebarcore.GuideFirst != 0
+	last := virtualGuide&sidebarcore.GuideLast != 0
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
 		if seamFill.A != 0 {
 			p.Fill(ui.Rect{X: r.X, Y: r.Y - theme.SpaceHairline, W: r.W, H: theme.SpaceHairline}, seamFill, 0)
