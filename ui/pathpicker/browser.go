@@ -64,7 +64,7 @@ func renderBrowserSurface(
 			overlay.WatchAnchor(c, root, nil, state.dismissTransient)
 		}
 		tok.ApplyPanel(root)
-		if highContrast && tok.Mode != theme.AppearanceBlack {
+		if highContrast && !tok.Traits.StrokeElevation {
 			root.BorderColor(tok.Border.Base)
 		}
 	}
@@ -74,10 +74,11 @@ func renderBrowserSurface(
 	root.Children(func() {
 		// 1. Header zone: Title + optional read-only ContextSubtitle + Omnibar + Breadcrumb ribbon.
 		c.Key("browser-header")
-		headerBg := neutralFace(tok, tok.Surface.Subtle)
-		if inDialog && tok.Mode != theme.AppearanceBlack {
+		headerBg := tok.Surface.Subtle
+		if inDialog {
 			headerBg = tok.Surface.Overlay
 		}
+		headerBg = neutralFace(tok, headerBg)
 		ui.Column(c).FillWidth().MinWidth(0).Shrink(0).
 			Padding(12, 14, 8, 14).Gap(8).
 			Background(headerBg).

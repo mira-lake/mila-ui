@@ -264,11 +264,10 @@ func renderTurnChangesRow(
 
 	rowRoot.Children(func() {
 		restBg := tok.Surface.Subtle
-		if tok.Mode == theme.AppearanceBlack {
-			restBg = tok.Surface.Canvas
-		} else if rowOpen {
+		if rowOpen {
 			restBg = tok.Surface.Base
 		}
+		restBg = tok.RestingSurface(restBg)
 		bar := ui.Row(c.Key("bar")).FillWidth().MinWidth(0).MinHeight(turnChangesRowMinHeight).
 			Padding(0, theme.SpaceControl).Gap(theme.SpaceInline).AlignItems(ui.Center).
 			Background(restBg)
@@ -446,10 +445,7 @@ func renderTurnChangesRow(
 					rowTriggerHandle.Focus(c)
 				})
 			}
-			previewBg := tok.Surface.Inset
-			if tok.Mode == theme.AppearanceBlack {
-				previewBg = tok.Surface.Canvas
-			}
+			previewBg := tok.RestingSurface(tok.Surface.Inset)
 			inner = ui.Column(c.Key("preview-inner")).FillWidth().MinWidth(0).Shrink(0).
 				Padding(theme.SpaceInline, theme.SpaceControl, theme.SpaceControl).Gap(theme.SpaceInline).
 				Background(previewBg).BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline)
@@ -492,11 +488,7 @@ func renderRowIconAction(c *ui.Context, accessLabel, tooltip, detail string, ico
 	case hovered:
 		// Step one surface tier above the full-bleed row hover fill so the icon
 		// target remains distinctly elevated inside a hovered row.
-		edge := tok.Border.Subtle
-		if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
-			edge = tok.Border.Base
-		}
-		b.Background(tok.Surface.Pressed).Border(theme.BorderWidthBase, edge)
+		b.Background(tok.Surface.Pressed).Border(theme.BorderWidthBase, tok.InsetBorder())
 		ink = tok.Text.Primary
 	case b.FocusVisible():
 		ink = tok.Text.Primary

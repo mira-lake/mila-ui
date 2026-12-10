@@ -374,10 +374,9 @@ func chartPaletteColor(t theme.Tokens, slot int) ui.Color {
 }
 
 func chartDataTone(t theme.Tokens, color ui.Color) theme.Tone {
-	mode := t.Mode
 	// Plot fills share the grid and may overlap. The dark tone keeps those
 	// data washes translucent over the OLED canvas.
-	if mode == theme.AppearanceBlack {
+	if t.Traits.FlatRestingSurfaces {
 		t.Mode = theme.AppearanceDark
 	}
 	return t.ToneFromSeed(color)
@@ -465,16 +464,16 @@ func chartLegendWithCallback(c *ui.Context, s *LineChartState, disabled, reduceM
 					switch {
 					case toggle.Pressed():
 						bg = t.Action.GhostPressed
-						if t.Mode == theme.AppearanceBlack || t.HighContrast {
+						if t.Traits.StrongBorders {
 							edge = t.Action.GhostBorderPressed
 						}
 					case toggle.Hovered():
 						bg = t.Action.GhostHover
-						if t.Mode == theme.AppearanceBlack || t.HighContrast {
+						if t.Traits.StrongBorders {
 							edge = t.Action.GhostBorderHover
 						}
 					}
-					if t.Mode == theme.AppearanceBlack && (toggle.Hovered() || toggle.Pressed()) {
+					if t.Traits.FlatRestingSurfaces && (toggle.Hovered() || toggle.Pressed()) {
 						bg = t.Surface.Canvas
 					}
 				}

@@ -186,7 +186,7 @@ func selectedAncestors(branch *SidebarNode, target string, depth int, scratch []
 // single Tab stop.
 func Sidebar(c *ui.Context, nodes []SidebarNode, o Options) ui.Element {
 	tok := theme.TokensOf(c)
-	black := tok.Mode == theme.AppearanceBlack
+	black := tok.Traits.StrokeElevation
 	reduced := motion.Reduced(c, o.ReduceMotion)
 
 	pad := o.ContentPadding

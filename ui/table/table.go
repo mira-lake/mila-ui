@@ -190,8 +190,12 @@ func tableHeaderHoverable(state *ui.ListState, columns []ui.TableColumn, col int
 // the enhanced SDK. The official SDK keeps native selection colors.
 // It reports whether subtle selection is in use. Table calls it automatically.
 func ApplySelectionStyle(state *ui.ListState, tok theme.Tokens, subtle bool) bool {
+	traits := tok.Traits
+	if tok.Mode != "" {
+		traits = theme.TraitsFor(tok.Mode, tok.HighContrast)
+	}
 	border, width := ui.Transparent, float32(0)
-	if subtle && tok.Mode == theme.AppearanceBlack {
+	if subtle && traits.StrokeElevation {
 		border, width = tok.Selection.Border, 1
 	}
 	motion.SetTableSelectionBorder(state, border, width)
@@ -226,7 +230,7 @@ func ApplyStyle(c *ui.Context, table ui.Element, label string) ui.Element {
 	styled := table.
 		FillWidth().MinWidth(0).FontSize(tok.Typography.Body).
 		FocusRingColor(tok.Focus.Ring).Label(label)
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		frameState := theme.OLEDFrameRest
 		if table.FocusVisible() {
 			frameState = theme.OLEDFrameFocus

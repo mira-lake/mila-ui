@@ -35,7 +35,7 @@ func capacityTrack(c *ui.Context, height float32) ui.Element {
 }
 
 func meterEmptyTrackColor(tok theme.Tokens, subtle bool) ui.Color {
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		if tok.HighContrast {
 			return tok.Progress.Track
 		}

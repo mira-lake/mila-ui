@@ -134,8 +134,12 @@ func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32,
 		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(connectedRowGap).Radius(radius).Background(ui.Transparent).FocusRing(false)
 	hovered := interactive && row.Hovered()
 	pressed := interactive && row.Pressed()
-	if tok.Mode == theme.AppearanceBlack {
-		row.Background(tok.Surface.Canvas)
+	if tok.Traits.FlatRestingSurfaces || tok.Traits.StrokeElevation {
+		bg := ui.Transparent
+		if tok.Traits.FlatRestingSurfaces {
+			bg = tok.Surface.Canvas
+			row.Background(bg)
+		}
 		if row.FocusVisible() {
 			ring := tok.Focus
 			row.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -143,29 +147,31 @@ func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32,
 					p.Stroke(pr, ring.Ring, radius, ring.Width)
 				}
 			})
-			return tok.Surface.Canvas
+			return bg
 		}
-		var edge ui.Color
-		switch {
-		case selected && pressed:
-			edge = tok.Text.Primary
-		case selected && hovered:
-			edge = tok.Text.Secondary
-		case selected:
-			edge = tok.Selection.Border
-		case pressed:
-			edge = tok.Border.Strong
-		case hovered:
-			edge = tok.Border.Subtle
+		if tok.Traits.StrokeElevation {
+			var edge ui.Color
+			switch {
+			case selected && pressed:
+				edge = tok.Text.Primary
+			case selected && hovered:
+				edge = tok.Text.Secondary
+			case selected:
+				edge = tok.Selection.Border
+			case pressed:
+				edge = tok.Border.Strong
+			case hovered:
+				edge = tok.Border.Subtle
+			}
+			if edge.A != 0 {
+				row.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					if pr := connectedRowPillRect(r, depth, rtl); pr.W > 0 {
+						p.Stroke(pr, edge, radius, 1)
+					}
+				})
+			}
 		}
-		if edge.A != 0 {
-			row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if pr := connectedRowPillRect(r, depth, rtl); pr.W > 0 {
-					p.Stroke(pr, edge, radius, 1)
-				}
-			})
-		}
-		return tok.Surface.Canvas
+		return bg
 	}
 	fill := ui.Transparent
 	switch {

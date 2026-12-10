@@ -28,13 +28,13 @@ func buildRichTheme(tok theme.Tokens) *richtext.Theme {
 
 	codeBg := tok.Surface.Inset
 	codeBlockBg := tok.Surface.Inset
-	switch tok.Mode {
-	case theme.AppearanceBlack:
+	switch {
+	case tok.Traits.FlatRestingSurfaces:
 		// OLED resting surfaces collapse to pure black; Selection.Surface
 		// gives inline code and code blocks restrained neutral separation.
 		codeBg = tok.Selection.Surface
 		codeBlockBg = tok.Selection.Surface
-	case theme.AppearanceLight:
+	case tok.Mode == theme.AppearanceLight:
 		// In Light mode Surface.Inset sits very close to Surface.Base;
 		// Surface.Hover gives inline code pills and code blocks crisp, calm
 		// contrast on both framed Raised paper and frameless Base panels.
@@ -43,7 +43,7 @@ func buildRichTheme(tok theme.Tokens) *richtext.Theme {
 	}
 
 	quoteBar := tok.Border.Base
-	if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+	if tok.Traits.StrongBorders {
 		quoteBar = tok.Border.Control
 	}
 

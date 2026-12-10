@@ -66,7 +66,7 @@ func View(c *ui.Context, comparison *Comparison, o Options) ui.Element {
 	diff := tok.Diff
 	addedText, addedSurface := diff.AddedText, diff.AddedSurface
 	deletedText, deletedSurface := diff.DeletedText, diff.DeletedSurface
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		// On pure black OLED surfaces, lift inline diff washes so characters
 		// and color emoji stand out cleanly while preserving >= 4.5:1 text contrast.
 		addedSurface = tok.Surface.Canvas.Mix(tok.Status.Success.Mark, 0.28)

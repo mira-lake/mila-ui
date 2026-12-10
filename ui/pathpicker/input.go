@@ -198,7 +198,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		state.renderBrowseDialog(c, frame, *value, o, sess.style, inputOpts.OnConfirm)
 	})
 
-	if !frame.IsDisabled() && frame.FocusWithin() && tok.Mode != theme.AppearanceBlack {
+	if !frame.IsDisabled() && frame.FocusWithin() && !tok.Traits.StrokeElevation {
 		tok.ApplyFocusRing(frame.ZIndex(1), isInvalid)
 	}
 

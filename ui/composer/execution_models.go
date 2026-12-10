@@ -412,7 +412,7 @@ func formatExecutionCompactMeta(meta string) string {
 }
 
 func executionModelBackdrop(tok theme.Tokens, fill ui.Color) ui.Color {
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		// oledControl paints a black face and uses the border for state.
 		return tok.Surface.Canvas
 	}

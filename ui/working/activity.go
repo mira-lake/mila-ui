@@ -245,10 +245,8 @@ func workingRasterFrame(phase float64) (float32, float32) {
 
 // The specular light uses the light face of each appearance's surface pair.
 func workingSpecular(tok theme.Tokens) ui.Color {
-	switch tok.Mode {
-	case theme.AppearanceDark, theme.AppearanceBlack:
+	if tok.Mode == theme.AppearanceDark || tok.Traits.FlatRestingSurfaces {
 		return tok.Surface.Inverse
-	default:
-		return tok.Surface.Overlay
 	}
+	return tok.Surface.Overlay
 }

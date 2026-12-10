@@ -84,14 +84,11 @@ type TitleBarOptions struct {
 // TitleBar, navigation rails, and left navigation sidebars across Light, Dark,
 // and Pure Black appearances.
 func ChromeSurface(tok theme.Tokens) ui.Color {
-	switch tok.Mode {
-	case theme.AppearanceBlack:
-		return tok.Surface.Canvas
-	case theme.AppearanceDark:
-		return tok.Surface.Inset
-	default:
-		return tok.Surface.Subtle
+	fill := tok.Surface.Subtle
+	if tok.Mode == theme.AppearanceDark {
+		fill = tok.Surface.Inset
 	}
+	return tok.RestingSurface(fill)
 }
 
 func defaultTitleBarBackground(tok theme.Tokens) ui.Color {

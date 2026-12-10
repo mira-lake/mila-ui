@@ -84,7 +84,7 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 			}
 			if s.selected == note.ID {
 				card.Background(tok.Selection.Surface).BorderColor(tok.Selection.Border)
-				if tok.Mode == theme.AppearanceBlack {
+				if tok.Traits.StrokeElevation {
 					card.BorderColor(tok.Focus.Ring).BorderStartWidth(3)
 				}
 			}

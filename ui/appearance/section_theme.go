@@ -95,7 +95,7 @@ func renderThemeSection(c *ui.Context, st *SettingsState, value SettingsValue, o
 	tok := theme.TokensOf(c)
 	opts := value.Theme
 	mode := normalizeMode(opts.Mode)
-	isOLED := mode == theme.AppearanceBlack
+	opaqueFloating := theme.TraitsFor(mode, opts.HighContrast).OpaqueFloating
 	text := func(key string) string { return i18n.Text(c, key, nil) }
 
 	settings.Section(c.Key("sec-theme"), settings.SectionOptions{
@@ -207,13 +207,13 @@ func renderThemeSection(c *ui.Context, st *SettingsState, value SettingsValue, o
 
 		// 5. Floating Panel Material (auto-locked to Solid in OLED or OS ReduceTransparency).
 		reduceTrans := c.Preferences().ReduceTransparency
-		materialLocked := isOLED || reduceTrans
+		materialLocked := opaqueFloating || reduceTrans
 		matVal := "solid"
 		if !materialLocked && opts.PanelMaterial == theme.PanelTranslucent {
 			matVal = "translucent"
 		}
 		matNotice := ""
-		if isOLED {
+		if opaqueFloating {
 			matNotice = text("appearanceMaterialLockedOLED")
 		} else if reduceTrans {
 			matNotice = text("appearanceMaterialLockedOS")

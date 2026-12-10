@@ -456,7 +456,7 @@ func markdownReaderHeader(c *ui.Context, s *State, source string, o MarkdownRead
 			b := codechrome.QuietTool(c.Key("wrap"), i18n.Text(c, "markdownWrapCode", nil), icons.WrapText()).Checked(s.Native.WrapCode)
 			if s.Native.WrapCode && !b.IsDisabled() {
 				b.Background(tok.Selection.Surface).TextColor(tok.Action.InlineText)
-				if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+				if tok.Traits.StrongBorders {
 					b.BorderColor(tok.Selection.Border)
 				}
 			}

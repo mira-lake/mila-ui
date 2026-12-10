@@ -171,7 +171,7 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 			bg = tok.Selection.Surface
 			if tok.HighContrast {
 				b.BorderColor(tok.Selection.Border).BorderWidth(1, 0, 1, 0)
-			} else if tok.Mode == theme.AppearanceBlack {
+			} else if tok.Traits.StrokeElevation {
 				b.BorderColor(tok.Border.Subtle).BorderWidth(1, 0, 1, 0)
 			}
 		}
@@ -195,7 +195,7 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 		fg = tok.Selection.Text
 		if tok.HighContrast {
 			b.BorderColor(tok.Selection.Border).BorderWidth(1, 0, 1, 0)
-		} else if tok.Mode == theme.AppearanceBlack {
+		} else if tok.Traits.StrokeElevation {
 			b.BorderColor(tok.Border.Subtle).BorderWidth(1, 0, 1, 0)
 		}
 	case cfg.role == cellPreviewMiddle:

@@ -147,7 +147,7 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 			winW, _ := c.Size()
 			baselineColor, gridColor := t.Chart.Baseline, t.Chart.Grid
 			cursorColor, canvasColor := t.Chart.Cursor, t.Surface.Canvas
-			black := t.Mode == theme.AppearanceBlack
+			black := t.Traits.FlatRestingSurfaces
 			drawZero := y.Lo <= 0 && y.Hi >= 0
 			zeroAt := float32(0)
 			if drawZero {

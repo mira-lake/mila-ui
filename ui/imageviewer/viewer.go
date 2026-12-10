@@ -564,7 +564,7 @@ func bindViewerStageGestures(
 
 func styleViewerFloating(panel ui.Element, tok *theme.Tokens) ui.Element {
 	tok.ApplyFloating(panel)
-	if tok.HighContrast && tok.Mode != theme.AppearanceBlack {
+	if tok.HighContrast && !tok.Traits.StrokeElevation {
 		panel.BorderColor(tok.Border.Control)
 	}
 	return panel

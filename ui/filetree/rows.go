@@ -184,7 +184,7 @@ func (v *treeView) fileRow(
 	var ring ui.Color
 	if current && m.Outline.List.Focused(c) && c.WindowActive() {
 		ring = tok.Focus.Ring
-	} else if selected && (tok.Mode == theme.AppearanceBlack || tok.HighContrast) {
+	} else if selected && tok.Traits.StrongBorders {
 		ring = tok.Selection.Border
 	}
 	if *menuOpen {
@@ -294,11 +294,11 @@ func (v *treeView) buildHoverTrailingOverlays(
 	}
 }
 
-func fileTreeRevealPeakAlpha(mode theme.AppearanceMode) float32 {
-	switch mode {
-	case theme.AppearanceBlack:
+func fileTreeRevealPeakAlpha(tok theme.Tokens) float32 {
+	switch {
+	case tok.Traits.FlatRestingSurfaces:
 		return 0.22
-	case theme.AppearanceDark:
+	case tok.Mode == theme.AppearanceDark:
 		return 0.18
 	default:
 		return 0.14
@@ -318,7 +318,7 @@ func (v *treeView) attachRevealSweep(c *ui.Context, key Item, rtl bool) {
 	watch := paintutil.BindDisabledWatch(c, sweep)
 	pace := motion.PaceOf(c, motion.CadenceInteractive)
 	ink := tok.Selection.Mark
-	peakAlpha := fileTreeRevealPeakAlpha(tok.Mode)
+	peakAlpha := fileTreeRevealPeakAlpha(tok)
 	radius := tok.Radius.Small
 	sweep.Draw(func(p *ui.Painter, r ui.Rect) {
 		if watch.Disabled(c) || !paintutil.PaintActive(c, r, p.Visible()) {
@@ -338,7 +338,7 @@ func fileTreeSelectionFill(tok theme.Tokens, active bool) ui.Color {
 	if active {
 		return tok.Selection.Surface.Over(tok.Surface.Canvas)
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		return tok.Selection.Surface
 	}
 	return tok.Surface.Hover

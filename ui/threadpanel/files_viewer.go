@@ -279,10 +279,7 @@ func renderFilesImageViewer(
 		thumbH = min(float32(420), max(float32(120), viewerH-112))
 	}
 
-	stageBg := tok.Surface.Inset
-	if tok.Mode == theme.AppearanceBlack {
-		stageBg = tok.Surface.Canvas
-	}
+	stageBg := tok.RestingSurface(tok.Surface.Inset)
 
 	ui.Scroll(c.Key("image-scroll")).TrackScroll(&state.Scroll).
 		Fill().MinWidth(0).MinHeight(0).Background(stageBg).Children(func() {
@@ -389,10 +386,7 @@ func renderFilesNoticeCard(
 		Padding(theme.SpaceSection).Children(func() {
 		box := ui.Column(c.Key("files-notice-card")).MaxWidth(360).MinWidth(0).Center().
 			Padding(theme.SpacePanel).Gap(theme.SpaceTight).Radius(tok.Radius.Card).
-			Border(theme.BorderWidthBase, tok.Border.Subtle).Background(tok.Surface.Subtle)
-		if tok.Mode == theme.AppearanceBlack {
-			box.Background(tok.Surface.Canvas)
-		}
+			Border(theme.BorderWidthBase, tok.Border.Subtle).Background(tok.RestingSurface(tok.Surface.Subtle))
 		box.Children(func() {
 			if icon != nil {
 				ui.Icon(c, icon).Size(theme.IconDefault, theme.IconDefault).

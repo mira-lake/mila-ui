@@ -232,7 +232,7 @@ func inPlaceRecorder(c *ui.Context, o Options, phase Phase, metrics recorderMetr
 		// Paint a restrained inner acoustic breath strictly inside the fixed circle.
 		if phase == Recording && !effectiveDisabled && !reduced {
 			blueMark := tok.Accent.Blue.Mark
-			black := tok.Mode == theme.AppearanceBlack
+			strokeElevation := tok.Traits.StrokeElevation
 			started := s.recordingAt
 			snapEnergy := sampleEnergy
 			snapSupplied := samplesSupplied
@@ -255,7 +255,7 @@ func inPlaceRecorder(c *ui.Context, o Options, phase Phase, metrics recorderMetr
 					pulse = 0.55*pulse + 0.45*snapEnergy
 				}
 				minA, maxA := float32(.04), float32(.22)
-				if black {
+				if strokeElevation {
 					minA, maxA = .08, .32
 				}
 				alpha := minA + (maxA-minA)*pulse

@@ -87,7 +87,7 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 		code.Tokens[editor.TokenMeta].Color = lightSymbolInk
 		code.Tokens[editor.TokenComment].Color = lightCommentInk
 		code.Tokens[editor.TokenInvalid].Color = lightInvalidInk
-	} else if theme.ModeOf(face) == theme.AppearanceBlack {
+	} else if theme.TraitsFor(theme.ModeOf(face), false).FlatRestingSurfaces {
 		code.ActiveLine = code.Background.Mix(face.Text, 0.08)
 		code.Cursor = face.Focus
 	}

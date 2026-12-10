@@ -17,7 +17,7 @@ func draftSlotAccent(tok theme.Tokens, palette composerPalette, planMode bool) u
 	if planMode {
 		return palette.plan.Mark
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		return tok.Selection.Mark
 	}
 	return tok.Action.Primary
@@ -81,12 +81,9 @@ func renderDraftSlotIndicator(
 		Absolute().Top(2).ZIndex(1).
 		Height(draftIndicatorHeight).Padding(0, 4).Radius(tok.Radius.Small).
 		AlignItems(ui.Center).Gap(3).
-		Background(palette.surface).
+		Background(tok.RestingSurface(palette.surface)).
 		IgnoreInput(true).
 		Role(ui.RoleStatus).Label(label)
-	if tok.Mode == theme.AppearanceBlack {
-		ind.Background(tok.Surface.Canvas)
-	}
 
 	endOffset := targetEnd
 	if reduced {
@@ -103,7 +100,7 @@ func renderDraftSlotIndicator(
 		if slots <= maxDraftBoxBarSlots {
 			filledNeutral := tok.Text.Secondary
 			emptyNeutral := tok.Border.Strong
-			if tok.HighContrast || tok.Mode == theme.AppearanceBlack {
+			if tok.Traits.StrongBorders {
 				filledNeutral = tok.Text.Primary
 				emptyNeutral = tok.Text.Muted
 			}
@@ -119,9 +116,7 @@ func renderDraftSlotIndicator(
 					if state.PlanMode {
 						fill = palette.plan.Surface
 					}
-					if tok.Mode == theme.AppearanceBlack {
-						fill = tok.Surface.Canvas
-					}
+					fill = tok.RestingSurface(fill)
 					ui.Box(c).Size(3.5, 12).Radius(theme.RadiusPill).Background(fill).Border(1, accent).AccessHidden(true)
 				case hasContent:
 					ui.Box(c).Size(3, 10).Radius(theme.RadiusPill).Background(filledNeutral).AccessHidden(true)
@@ -262,17 +257,12 @@ func renderDraftSlotPreview(
 				}
 				for _, slot := range window {
 					c.Key(fmt.Sprintf("draft-pv-slot-%d", slot.Index))
-					bg, border, numBg, numInk, textInk := tok.Surface.Subtle, tok.Border.Subtle, tok.Surface.Base, tok.Text.Muted, tok.Text.Secondary
+					bg, border, numBg, numInk, textInk := tok.RestingSurface(tok.Surface.Subtle), tok.Border.Subtle, tok.RestingSurface(tok.Surface.Base), tok.Text.Muted, tok.Text.Secondary
 					if slot.Active {
-						bg, border, numBg, numInk, textInk = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Mark, theme.ContrastPole(tok.Selection.Mark), tok.Selection.Text
-						if tok.Mode == theme.AppearanceBlack {
-							bg = tok.Surface.Canvas
-							numBg = tok.Surface.Canvas
+						bg, border, numBg, numInk, textInk = tok.RestingSurface(tok.Selection.Surface), tok.Selection.Border, tok.RestingSurface(tok.Selection.Mark), theme.ContrastPole(tok.Selection.Mark), tok.Selection.Text
+						if tok.Traits.FlatRestingSurfaces {
 							numInk = tok.Selection.Text
 						}
-					} else if tok.Mode == theme.AppearanceBlack {
-						bg = tok.Surface.Canvas
-						numBg = tok.Surface.Canvas
 					}
 
 					cell := ui.Row(c).Grow(1).MinWidth(0).Height(26).Padding(0, 7).Radius(tok.Radius.Control).
@@ -280,7 +270,7 @@ func renderDraftSlotPreview(
 					cell.Children(func() {
 						numBadge := ui.Row(c).Size(15, 15).Radius(tok.Radius.Small).
 							Background(numBg).AlignItems(ui.Center).Justify(ui.Center).Shrink(0)
-						if tok.Mode == theme.AppearanceBlack && slot.Active {
+						if tok.Traits.StrokeElevation && slot.Active {
 							numBadge.Border(1, tok.Selection.Border)
 						}
 						numBadge.Children(func() {

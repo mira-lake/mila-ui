@@ -29,7 +29,6 @@ var inPlaceEqBars = [4]inPlaceEqSpec{
 }
 
 func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, disabled, hovered, pressed, focused bool) (bg, edge, ink ui.Color) {
-	black := tok.Mode == theme.AppearanceBlack
 	switch phase {
 	case Recording:
 		if disabled {
@@ -57,10 +56,7 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 			return tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Icon
 		}
 		ink = tok.Accent.Blue.Mark
-		if black {
-			return tok.Surface.Canvas, tok.Border.Control, ink
-		}
-		return tok.Surface.Subtle, tok.Border.Control, ink
+		return tok.RestingSurface(tok.Surface.Subtle), tok.Border.Control, ink
 
 	default:
 		switch appearance {
@@ -73,10 +69,10 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 				ink = tok.Text.Primary
 			}
 			hoverEdge, pressEdge := ui.Transparent, ui.Transparent
-			if black || tok.HighContrast {
+			if tok.Traits.StrongBorders {
 				hoverEdge, pressEdge = tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
 			}
-			if black {
+			if tok.Traits.FlatRestingSurfaces {
 				switch {
 				case pressed:
 					return tok.Surface.Canvas, pressEdge, ink
@@ -98,56 +94,57 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 		case Soft:
 			if disabled {
 				edge = ui.Transparent
-				if black {
+				if tok.Traits.StrokeElevation {
 					edge = tok.Disabled.Border
 				}
 				return tok.Disabled.Surface, edge, tok.Disabled.Icon
 			}
-			if black {
+			bg = tok.Surface.Subtle
+			switch {
+			case tok.Traits.FlatRestingSurfaces:
+				bg = tok.Surface.Canvas
+			case pressed:
+				bg = tok.Surface.Pressed
+			case hovered:
+				bg = tok.Surface.Hover
+			}
+			edge = ui.Transparent
+			if tok.Traits.StrokeElevation {
 				switch {
 				case pressed:
-					return tok.Surface.Canvas, tok.Action.GhostBorderPressed, tok.Text.Primary
+					edge = tok.Action.GhostBorderPressed
 				case hovered:
-					return tok.Surface.Canvas, tok.Border.Strong, tok.Text.Primary
+					edge = tok.Border.Strong
 				default:
-					return tok.Surface.Canvas, tok.Border.Subtle, tok.Text.Primary
+					edge = tok.Border.Subtle
 				}
 			}
-			switch {
-			case pressed:
-				return tok.Surface.Pressed, ui.Transparent, tok.Text.Primary
-			case hovered:
-				return tok.Surface.Hover, ui.Transparent, tok.Text.Primary
-			default:
-				return tok.Surface.Subtle, ui.Transparent, tok.Text.Primary
-			}
+			return bg, edge, tok.Text.Primary
 
 		default: // Outline
 			if disabled {
 				return tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Icon
 			}
-			if black {
-				switch {
-				case pressed:
-					return tok.Surface.Canvas, tok.Action.SecondaryBorderPressed, tok.Text.Primary
-				case hovered:
-					return tok.Surface.Canvas, tok.Action.SecondaryBorderHover, tok.Text.Primary
-				default:
-					return tok.Surface.Canvas, tok.Border.Control, tok.Text.Primary
-				}
+			bg = tok.Surface.Base
+			switch {
+			case tok.Traits.FlatRestingSurfaces:
+				bg = tok.Surface.Canvas
+			case pressed:
+				bg = tok.Action.SecondaryPressed
+			case hovered:
+				bg = tok.Action.SecondaryHover
 			}
 			switch {
 			case pressed:
-				return tok.Action.SecondaryPressed, tok.Action.SecondaryBorderPressed, tok.Text.Primary
+				edge = tok.Action.SecondaryBorderPressed
 			case hovered:
-				return tok.Action.SecondaryHover, tok.Action.SecondaryBorderHover, tok.Text.Primary
+				edge = tok.Action.SecondaryBorderHover
+			case tok.Traits.StrokeElevation || tok.HighContrast:
+				edge = tok.Border.Control
 			default:
 				edge = tok.Border.Subtle
-				if tok.HighContrast {
-					edge = tok.Border.Control
-				}
-				return tok.Surface.Base, edge, tok.Text.Primary
 			}
+			return bg, edge, tok.Text.Primary
 		}
 	}
 }

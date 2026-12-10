@@ -56,7 +56,7 @@ func (row readoutRow) render(c *ui.Context, t theme.Tokens, st readoutStyle, pad
 	}
 	if row.emphasized {
 		bg := t.Surface.Hover
-		if t.Mode == theme.AppearanceBlack {
+		if t.Traits.FlatRestingSurfaces {
 			bg = t.Selection.Surface
 		}
 		container.Background(bg)
@@ -256,7 +256,7 @@ func newChartReadout(c *ui.Context, s *LineChartState, geometry *areaChartGeomet
 func (r chartReadout) render(c *ui.Context, panel ui.Element) {
 	t := theme.TokensOf(c)
 	t.ApplyFloating(panel)
-	if t.Mode != theme.AppearanceBlack {
+	if !t.Traits.SuppressShadows {
 		// Keep the chart's existing shadow around the clipped readout.
 		t.Shadow.Floating.Apply(panel)
 	}

@@ -110,7 +110,7 @@ func statisticsBar(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff the
 	green, red := statsCells(o.Added, o.Deleted)
 	emptyColor := tok.Border.Base
 	pendingBright := tok.Border.Strong
-	if tok.Mode == theme.AppearanceBlack && !tok.HighContrast {
+	if tok.Traits.FlatRestingSurfaces && !tok.HighContrast {
 		// On pure black OLED surfaces, elevate neutral cells so all 5 squares remain crisp.
 		emptyColor = tok.Border.Strong
 		pendingBright = tok.Text.Muted
@@ -236,7 +236,7 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 		root.Tooltip(detail)
 	} else {
 		root.Background(tok.Selection.Surface)
-		if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+		if tok.Traits.StrongBorders {
 			root.BorderColor(tok.Selection.Border)
 		}
 	}

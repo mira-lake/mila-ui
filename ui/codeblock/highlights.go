@@ -271,8 +271,8 @@ func codePaletteReadable(syntax *editor.Theme, bg ui.Color) bool {
 func updateCodeHighlights(c *ui.Context, s *State, o Options, tok theme.Tokens, style CodeStyle, contrastSyntax *editor.Theme) (pulseBase ui.Color, pulseLine int, pulseStrength float32) {
 	shade := tok.Accent.Blue.SurfacePressed
 	markLines := len(o.Highlights) > 0 && o.Theme == nil && style == CodeStyleMila &&
-		o.ColorMode != CodeColorDark && o.ColorMode != CodeColorLight && tok.Mode == theme.AppearanceBlack
-	if tok.Mode == theme.AppearanceBlack {
+		o.ColorMode != CodeColorDark && o.ColorMode != CodeColorLight && tok.Traits.FlatRestingSurfaces
+	if tok.Traits.FlatRestingSurfaces {
 		shade = tok.Selection.TextSurface
 		if markLines {
 			shade = tok.Focus.Ring
@@ -293,10 +293,10 @@ func updateCodeHighlights(c *ui.Context, s *State, o Options, tok theme.Tokens, 
 	}
 	pulseBase = tok.Accent.Blue.Mark
 	pulseWash := tok.Accent.Blue.SurfacePressed
-	switch tok.Mode {
-	case theme.AppearanceLight:
+	switch {
+	case tok.Mode == theme.AppearanceLight:
 		pulseWash = tok.Selection.SurfacePressed
-	case theme.AppearanceBlack:
+	case tok.Traits.FlatRestingSurfaces:
 		pulseBase, pulseWash = tok.Focus.Ring, tok.Selection.TextSurface
 	}
 	var pulseColor ui.Color

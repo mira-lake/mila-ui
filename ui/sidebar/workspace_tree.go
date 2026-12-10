@@ -360,7 +360,7 @@ func workspaceWorktreeSummary(w *WorkspaceWorktree) (running, workers int) {
 // row changes immediately regardless of WorkspaceTreeOptions.AnimateChanges.
 func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOptions) ui.Element {
 	tok := theme.TokensOf(c)
-	black := tok.Mode == theme.AppearanceBlack
+	black := tok.Traits.StrokeElevation
 	rtl := c.Direction() == ui.RightToLeft
 
 	pad := o.ContentPadding

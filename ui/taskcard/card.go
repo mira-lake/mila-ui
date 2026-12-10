@@ -81,16 +81,10 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 	attention := o.Observation.Attention
 	switch {
 	case o.Side == Sent && failed:
-		fill := theme.Composite(tok.Status.Danger.Surface, tok.Surface.Base)
-		if tok.Mode == theme.AppearanceBlack {
-			fill = tok.Surface.Canvas
-		}
+		fill := tok.RestingSurface(theme.Composite(tok.Status.Danger.Surface, tok.Surface.Base))
 		root.Background(fill).Border(theme.BorderWidthBase, tok.Status.Danger.Border)
 	case attention:
-		fill := theme.Composite(tok.Status.Warning.Surface, tok.Surface.Base)
-		if tok.Mode == theme.AppearanceBlack {
-			fill = tok.Surface.Canvas
-		}
+		fill := tok.RestingSurface(theme.Composite(tok.Status.Warning.Surface, tok.Surface.Base))
 		root.Background(fill).Border(theme.BorderWidthBase, tok.Status.Warning.Border)
 	}
 	if o.Side == Received {
@@ -212,7 +206,7 @@ func renderAttentionChip(c *ui.Context, label string, tok theme.Tokens) ui.Eleme
 		Size:    tag.TagMicro,
 		Dot:     true,
 	}).Role(ui.RoleStatus).Label(label).Tooltip(label)
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		chip.Background(tok.Surface.Canvas)
 	}
 	return chip
@@ -224,7 +218,7 @@ func renderFailedChip(c *ui.Context, label string, tok theme.Tokens) {
 		Variant: tag.Subtle,
 		Size:    tag.TagMicro,
 	}).AccessHidden(true)
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		chip.Background(tok.Surface.Canvas)
 	}
 }

@@ -84,7 +84,7 @@ func renderToolbar(c *ui.Context, state *State, tok theme.Tokens, o Options, dir
 		Padding(0, theme.SpaceTight).Gap(barGap).AlignItems(ui.Center).
 		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(borderCol).
 		Bind(&state.toolbarHandle)
-	if !o.Frameless && tok.Mode != theme.AppearanceBlack {
+	if !o.Frameless && !tok.Traits.FlatRestingSurfaces {
 		bar.Background(tok.Surface.Subtle)
 	}
 	services := c.Services()
@@ -271,10 +271,7 @@ func renderFrontmatterTrigger(c *ui.Context, state *State, o Options) {
 		ReduceMotion: o.ReduceMotion,
 	}, func() {
 		ctok := theme.TokensOf(c)
-		previewBg := ctok.Surface.Inset
-		if ctok.Mode == theme.AppearanceBlack {
-			previewBg = ctok.Surface.Canvas
-		}
+		previewBg := ctok.RestingSurface(ctok.Surface.Inset)
 		ui.Column(c.Key("frontmatter-card")).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
 			ui.Row(c.Key("frontmatter-card-header")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
 				ui.Icon(c, icons.Braces()).Size(theme.IconSmall, theme.IconSmall).

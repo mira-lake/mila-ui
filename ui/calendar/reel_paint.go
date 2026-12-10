@@ -16,7 +16,7 @@ func drawReelLens(stage ui.Element, rowH float32, tok *theme.Tokens) {
 	insetFill := tok.Surface.Inset
 	borderColor := tok.Border.Control
 	raisedLine := tok.Surface.Raised
-	showHighlight := tok.Mode != theme.AppearanceBlack
+	showHighlight := !tok.Traits.FlatRestingSurfaces
 
 	stage.Draw(func(painter *ui.Painter, r ui.Rect) {
 		lens := ui.Rect{
@@ -69,7 +69,7 @@ func (d reelDrum) paint(c *ui.Context, elem ui.Element, tok *theme.Tokens) {
 		paint.focusVisible = true
 		paint.focusRing = tok.Focus.Ring
 		paint.focusSurface = tok.Selection.Surface
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.FlatRestingSurfaces {
 			paint.focusSurface = tok.Surface.Canvas.Mix(tok.Focus.Ring, 0.14)
 		}
 		paint.focusRadius = max(2, tok.Radius.Control-2)

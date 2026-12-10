@@ -396,9 +396,13 @@ func renderDockChip(c *ui.Context, state *State, key string, tok theme.Tokens, p
 	if spec.fg.A > 0 {
 		fg = spec.fg
 	}
-	black := tok.Mode == theme.AppearanceBlack
-	if black {
-		bg, border = tok.Surface.Canvas, palette.chipBorder
+	flatSurface := tok.Traits.FlatRestingSurfaces
+	strokeElevation := tok.Traits.StrokeElevation
+	if flatSurface {
+		bg = tok.Surface.Canvas
+	}
+	if strokeElevation {
+		border = palette.chipBorder
 		if spec.expanded {
 			border = palette.chipActiveBorder
 		}
@@ -407,7 +411,7 @@ func renderDockChip(c *ui.Context, state *State, key string, tok theme.Tokens, p
 	chip := ui.Row(c).Height(compactDockChipHeight).MaxWidth(144).Padding(1, 4).
 		Gap(3).Radius(tok.Radius.Control).Background(bg).Border(1, border).AlignItems(ui.Center).Shrink(0)
 	tok.Shadow.Subtle.Apply(chip)
-	if !black && spec.border.A == 0 && (chip.Hovered() || chip.FocusWithin()) {
+	if !strokeElevation && spec.border.A == 0 && (chip.Hovered() || chip.FocusWithin()) {
 		chip.BorderColor(palette.chipHoverBorder)
 	}
 	if spec.excluded {
@@ -438,10 +442,15 @@ func renderDockChip(c *ui.Context, state *State, key string, tok theme.Tokens, p
 			if spec.popup != 0 {
 				body.HasPopup(spec.popup).Expanded(spec.expanded)
 			}
-			if black {
+			if flatSurface {
+				body.Background(ui.Transparent)
+			} else if body.Hovered() {
+				body.Background(palette.chipHoverBg)
+			}
+			if strokeElevation {
 				// Inspecting the attachment highlights its perimeter. Remove and retry
 				// remain separate targets with their own indicators.
-				body.Background(ui.Transparent).FocusRing(false)
+				body.FocusRing(false)
 				if body.Focused() {
 					chip.BorderColor(tok.Focus.Ring)
 					if body.FocusVisible() && compactFocusWidth(tok) > 1 {
@@ -450,10 +459,7 @@ func renderDockChip(c *ui.Context, state *State, key string, tok theme.Tokens, p
 				} else if body.Hovered() {
 					chip.BorderColor(tok.Text.Muted)
 				}
-			} else if body.Hovered() {
-				body.Background(palette.chipHoverBg)
-			}
-			if !black && body.Focused() {
+			} else if body.Focused() {
 				body.Border(1, tok.Focus.Ring)
 			}
 			body.Children(content)
@@ -496,12 +502,8 @@ func renderDockIconButton(c *ui.Context, tok theme.Tokens, label string, icon *u
 	}
 	oledControl(tok, b, false, false)
 	ink := color
-	if color == tok.Text.Muted {
-		if hot {
-			ink = tok.Text.Primary
-		} else if tok.Mode != theme.AppearanceBlack {
-			ink = tok.Text.Muted
-		}
+	if color == tok.Text.Muted && hot {
+		ink = tok.Text.Primary
 	}
 	b.TextColor(ink)
 	return b

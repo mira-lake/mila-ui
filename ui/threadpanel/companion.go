@@ -740,7 +740,7 @@ func renderCompanionAnchorAndPopovers(
 	faintInk := tok.Text.Faint
 	mutedInk := tok.Text.Muted
 	primaryInk := tok.Text.Primary
-	black := tok.Mode == theme.AppearanceBlack
+	black := tok.Traits.StrokeElevation
 
 	var label string
 	if docked {

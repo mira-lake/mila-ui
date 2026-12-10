@@ -80,7 +80,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 			renderRevisionBar(c, s, o)
 		}
 		scope := ui.Column(c.Key("ann-scope-" + s.stateID())).FillWidth().MinWidth(0).Gap(14).Selectable().Bind(&s.reader).Description(o.Label)
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			scope.Padding(14).Radius(tok.Radius.Card).Border(theme.BorderWidthBase, tok.Border.Hairline)
 		}
 		if available {

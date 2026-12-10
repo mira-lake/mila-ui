@@ -387,7 +387,7 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 	expanded := len(files) > 0 && (state == nil || state.Expanded)
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Clip().Role(ui.RoleGroup)
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		frameState := theme.OLEDFrameRest
 		if expanded && !root.IsDisabled() {
 			frameState = theme.OLEDFrameFocus
@@ -397,6 +397,10 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 		tok.ApplyOLEDFrame(root, tok.Radius.Card, frameState)
 	} else {
 		tok.ApplyPanel(root)
+	}
+	if tok.Traits.SuppressShadows {
+		root.NoShadow()
+	} else {
 		tok.Shadow.Subtle.Apply(root)
 	}
 
@@ -435,10 +439,7 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 		} else {
 			header = ui.Row(c.Key("header")).Role(ui.RoleGroup)
 		}
-		headerBg := tok.Surface.Base
-		if tok.Mode == theme.AppearanceBlack {
-			headerBg = tok.Surface.Canvas
-		}
+		headerBg := tok.RestingSurface(tok.Surface.Base)
 		header.FillWidth().MinWidth(0).MinHeight(turnChangesHeaderMinHeight).
 			Padding(7, theme.SpaceControl).Gap(theme.SpaceInline).AlignItems(ui.Center).
 			Background(headerBg).Label(title)
@@ -557,10 +558,7 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 					headerHandle.Focus(c)
 				})
 			}
-			bodyBg := tok.Surface.Subtle
-			if tok.Mode == theme.AppearanceBlack {
-				bodyBg = tok.Surface.Canvas
-			}
+			bodyBg := tok.RestingSurface(tok.Surface.Subtle)
 			inner = ui.Column(c.Key("body-inner")).FillWidth().MinWidth(0).Shrink(0).Gap(0).
 				Background(bodyBg).BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline)
 			svc := c.Services()

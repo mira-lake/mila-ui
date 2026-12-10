@@ -203,7 +203,7 @@ func renderOverviewArtifacts(c *ui.Context, state *OverviewState, data OverviewD
 						}
 					}
 					itemTok := theme.TokensOf(c)
-					black := itemTok.Mode == theme.AppearanceBlack
+					black := itemTok.Traits.StrokeElevation
 					anchor := button.Button(c, verLabel, button.Options{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced},
 					}).Bind(&pop.anchor).

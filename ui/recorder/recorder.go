@@ -348,7 +348,7 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 	fill, edge := tok.Surface.Base, tok.Border.Subtle
 	if o.Appearance == Soft {
 		fill, edge = tok.Surface.Subtle, ui.Transparent
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			edge = tok.Border.Subtle
 		}
 	}

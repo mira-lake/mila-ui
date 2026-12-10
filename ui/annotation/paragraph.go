@@ -50,7 +50,7 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 			for j, run := range s.runs[index].text() {
 				span := run.span
 				if len(run.notes) > 0 {
-					if tok.Mode == theme.AppearanceBlack {
+					if tok.Traits.FlatRestingSurfaces {
 						span.Background = tok.Accent.Blue.SurfaceHover
 						span.DottedUnderline = true
 					} else {
@@ -62,7 +62,7 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 					}
 					if slices.Contains(run.notes, s.selected) {
 						span.Background = tok.Accent.Blue.SurfacePressed
-						if tok.Mode == theme.AppearanceBlack {
+						if tok.Traits.FlatRestingSurfaces {
 							span.Background = tok.Surface.Canvas.Mix(tok.Accent.Blue.Mark, 0.34)
 						}
 						span.Underline = true
@@ -71,7 +71,7 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 				}
 				if run.draft {
 					if len(run.notes) == 0 {
-						if tok.Mode == theme.AppearanceBlack {
+						if tok.Traits.FlatRestingSurfaces {
 							span.Background = tok.Accent.Blue.SurfaceHover
 						} else {
 							span.Background = tok.Accent.Blue.Surface
@@ -128,7 +128,7 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 				return
 			}
 			inactiveBorder := tok.Border.Subtle
-			if tok.Mode == theme.AppearanceBlack {
+			if tok.Traits.StrokeElevation {
 				inactiveBorder = tok.Border.Base
 			}
 			for _, n := range s.runs[index].markers {

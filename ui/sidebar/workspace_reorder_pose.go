@@ -13,7 +13,7 @@ func workspaceLiftedChrome(tok theme.Tokens, fullLift bool) (fill, border ui.Col
 	if fullLift {
 		fill, border, shadow = tok.Surface.Overlay, tok.Selection.Mark, tok.Shadow.Floating
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		fill = tok.Surface.Hover
 	}
 	return fill, border, shadow
@@ -201,7 +201,7 @@ func applyWorkspaceActiveDragPoses(
 				units[i].Translate(0, dragOffsetY).ZIndex(20).Cursor(ui.CursorGrabbing)
 				rows[i].Cursor(ui.CursorGrabbing)
 				workspaceStyleLiftedUnit(tok, units[i], rows[i], isBlock, e.selected, true)
-				if isBlock && tok.Mode == theme.AppearanceBlack {
+				if isBlock && tok.Traits.FlatRestingSurfaces {
 					workspaceClearDescendantSurfaces(frame, rows, activeScope, activeID)
 				}
 				continue
@@ -499,7 +499,7 @@ func applyWorkspacePreLift(frame *workspaceDragFrame, rows, units []ui.Element, 
 			units[i].ZIndex(10).Cursor(ui.CursorGrabbing)
 			rows[i].Cursor(ui.CursorGrabbing)
 			workspaceStyleLiftedUnit(tok, units[i], rows[i], isBlock, e.selected, false)
-			if isBlock && tok.Mode == theme.AppearanceBlack {
+			if isBlock && tok.Traits.FlatRestingSurfaces {
 				workspaceClearDescendantSurfaces(frame, rows, scope, preLiftID)
 			}
 			return

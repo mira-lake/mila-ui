@@ -63,7 +63,7 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 	if tok.Mode == theme.AppearanceDark && !highContrast {
 		borderColor = tok.Border.Base
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		borderColor = tok.OLEDFrameBorder(theme.OLEDFrameRest)
 	}
 
@@ -115,7 +115,7 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 			Label(title).Radius(tok.Radius.Panel).
 			Border(theme.BorderWidthBase, borderColor).Clip()
 		radius := tok.Radius.Panel
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.SuppressShadows {
 			panel.NoShadow()
 		} else {
 			tok.Shadow.Modal.Apply(panel)

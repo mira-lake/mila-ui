@@ -154,7 +154,7 @@ func renderPlusMenu(c *ui.Context, state *State, o Options, tok theme.Tokens, pa
 }
 
 func renderPlusMenuRow(c *ui.Context, state *State, o Options, a ToolbarAction, hasPinnable bool, tok theme.Tokens, palette composerPalette, available func() bool) {
-	black := tok.Mode == theme.AppearanceBlack
+	black := tok.Traits.FlatRestingSurfaces
 	rowDisabled := o.Disabled || o.ReadOnly || a.Disabled
 	active := actionIsActive(state, a)
 	pinned := a.Pinnable && a.ID != "" && state.IsActionPinned(a.ID)
@@ -380,7 +380,7 @@ func renderPinnedActionButton(c *ui.Context, state *State, o Options, a ToolbarA
 		Icon: a.Icon,
 	}).Label(a.Label).Tooltip(tip).FontSize(tok.Typography.Caption)
 	if a.Toggle || a.IsPlanMode {
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			b.AccessSelected(active)
 		} else {
 			b.Selected(active)

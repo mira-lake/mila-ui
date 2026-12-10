@@ -202,7 +202,7 @@ func WorkspaceSectionBar(c *ui.Context, state *WorkspaceFilterState, projects []
 
 	rtl := c.Direction() == ui.RightToLeft
 	reduced := motion.Reduced(c, o.ReduceMotion)
-	isBlack := tok.Mode == theme.AppearanceBlack
+	isBlack := tok.Traits.StrokeElevation
 
 	root.Children(func() {
 		searchTrigger := renderWorkspaceSectionHeader(c, state, prefs, projects, title, activeFilters, tok, o, notifyPrefs, rtl, reduced, isBlack)

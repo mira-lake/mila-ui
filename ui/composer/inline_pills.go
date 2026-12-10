@@ -595,7 +595,7 @@ func attachInlinePills(
 		composePara = caretParagraphIndex(textSnapshot, caretDisplayRune)
 	}
 
-	black, radius := tok.Mode == theme.AppearanceBlack, tok.Radius.Small
+	black, radius := tok.Traits.FlatRestingSurfaces, tok.Radius.Small
 	dangerFill, dangerBorder := tok.Status.Danger.Surface, tok.Status.Danger.Border
 	disabledFill, disabledBorder := tok.Disabled.Surface, tok.Disabled.Border
 	editor.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -730,10 +730,9 @@ func renderInlineRefHoverTooltip(
 		top = offY + anchor.Y + anchor.H + inlinePillTooltipGap
 	}
 
-	bg := tok.Surface.Raised
+	bg := tok.RestingSurface(tok.Surface.Raised)
 	border := tok.Border.Control
-	if tok.Mode == theme.AppearanceBlack {
-		bg = tok.Surface.Canvas
+	if tok.Traits.StrokeElevation {
 		border = tok.Border.Strong
 	}
 

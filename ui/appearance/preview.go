@@ -16,7 +16,6 @@ import (
 func renderLiveWorkbenchPreview(c *ui.Context, st *ThemePickerState, value SettingsValue, availWidth float32, reduceMotion bool) {
 	tok := theme.TokensOf(c)
 	text := func(key string) string { return i18n.Text(c, key, nil) }
-	black := tok.Mode == theme.AppearanceBlack
 
 	winW, _ := c.Size()
 	effectiveW := availWidth
@@ -34,11 +33,7 @@ func renderLiveWorkbenchPreview(c *ui.Context, st *ThemePickerState, value Setti
 
 	shell.Children(func() {
 		// Left mini-sidebar showing real active, hover, and resting nav items.
-		sidebarBg := tok.Surface.Base
-		if black {
-			sidebarBg = tok.Surface.Canvas
-		}
-		sidebar := ui.Column(c.Key("workbench-sidebar")).Background(sidebarBg).Padding(10, 8).Gap(4)
+		sidebar := ui.Column(c.Key("workbench-sidebar")).Background(tok.RestingSurface(tok.Surface.Base)).Padding(10, 8).Gap(4)
 		if stacked {
 			sidebar.FillWidth().BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline)
 		} else {
@@ -66,12 +61,8 @@ func renderLiveWorkbenchPreview(c *ui.Context, st *ThemePickerState, value Setti
 						TextColor(tok.Selection.Text).SingleLine()
 				})
 
-				hoverBg := tok.Surface.Hover
-				if black {
-					hoverBg = tok.Surface.Canvas
-				}
-				hoverRow := ui.Row(c).Padding(4, 8).Radius(tok.Radius.Control).Background(hoverBg).AlignItems(ui.Center)
-				if black {
+				hoverRow := ui.Row(c).Padding(4, 8).Radius(tok.Radius.Control).Background(tok.RestingSurface(tok.Surface.Hover)).AlignItems(ui.Center)
+				if tok.Traits.StrokeElevation {
 					hoverRow.Border(theme.BorderWidthBase, tok.Border.Subtle)
 				}
 				if !stacked {
@@ -133,7 +124,7 @@ func renderLiveWorkbenchPreview(c *ui.Context, st *ThemePickerState, value Setti
 					})
 					matLabel := text("appearanceMaterialSolid")
 					if value.Theme.PanelMaterial == theme.PanelTranslucent &&
-						!black && !c.Preferences().ReduceTransparency {
+						!tok.Traits.OpaqueFloating && !c.Preferences().ReduceTransparency {
 						matLabel = text("appearanceMaterialTranslucent")
 					}
 					ui.Row(c.Key("sandbox-panel-chip")).Padding(2, 7).Radius(tok.Radius.Small).

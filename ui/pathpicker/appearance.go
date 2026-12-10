@@ -24,14 +24,11 @@ const (
 )
 
 func neutralFace(tok theme.Tokens, face ui.Color) ui.Color {
-	if tok.Mode == theme.AppearanceBlack {
-		return tok.Surface.Canvas
-	}
-	return face
+	return tok.RestingSurface(face)
 }
 
 func dividerColor(tok theme.Tokens, highContrast bool) ui.Color {
-	if tok.Mode == theme.AppearanceBlack || highContrast {
+	if tok.Traits.StrongBorders || highContrast {
 		return tok.Border.Base
 	}
 	return tok.Border.Hairline
@@ -45,7 +42,13 @@ func compactFocusWidth(tok theme.Tokens) float32 {
 }
 
 func oledControl(tok theme.Tokens, e ui.Element, framed, active bool, radius float32) {
-	if tok.Mode != theme.AppearanceBlack {
+	if !tok.Traits.FlatRestingSurfaces && !tok.Traits.StrokeElevation {
+		return
+	}
+	if tok.Traits.FlatRestingSurfaces {
+		e.Background(tok.Surface.Canvas)
+	}
+	if !tok.Traits.StrokeElevation {
 		return
 	}
 	edge := ui.Transparent
@@ -62,7 +65,7 @@ func oledControl(tok theme.Tokens, e ui.Element, framed, active bool, radius flo
 		edge = tok.Focus.Ring
 		width = compactFocusWidth(tok)
 	}
-	e.Background(tok.Surface.Canvas).BorderColor(ui.Transparent).FocusRing(false)
+	e.BorderColor(ui.Transparent).FocusRing(false)
 	if edge.A != 0 {
 		paintutil.InsideStroke(e, width, edge, radius)
 	}
@@ -74,25 +77,30 @@ func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active,
 		row.Background(ui.Transparent).Border(theme.BorderWidthBase, ui.Transparent)
 		return
 	}
-	if tok.Mode == theme.AppearanceBlack {
-		row.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, ui.Transparent)
-		if active {
-			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Selection.Border, tok.Radius.Control)
-			mark := tok.Selection.Mark
-			rtl := c.Direction() == ui.RightToLeft
-			row.Draw(func(p *ui.Painter, r ui.Rect) {
-				if r.W <= 0 || r.H <= 0 {
-					return
-				}
-				x := r.X + 3
-				if rtl {
-					x = r.X + r.W - 6
-				}
-				vPad := min(float32(5), r.H*0.22)
-				p.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: 3, H: max(0, r.H-2*vPad)}, mark, 1.5)
-			})
-		} else if hovered || pressed {
-			paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Strong, tok.Radius.Control)
+	if tok.Traits.FlatRestingSurfaces || tok.Traits.StrokeElevation {
+		if tok.Traits.FlatRestingSurfaces {
+			row.Background(tok.Surface.Canvas)
+		}
+		if tok.Traits.StrokeElevation {
+			row.Border(theme.BorderWidthBase, ui.Transparent)
+			if active {
+				paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Selection.Border, tok.Radius.Control)
+				mark := tok.Selection.Mark
+				rtl := c.Direction() == ui.RightToLeft
+				row.Draw(func(p *ui.Painter, r ui.Rect) {
+					if r.W <= 0 || r.H <= 0 {
+						return
+					}
+					x := r.X + 3
+					if rtl {
+						x = r.X + r.W - 6
+					}
+					vPad := min(float32(5), r.H*0.22)
+					p.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: 3, H: max(0, r.H-2*vPad)}, mark, 1.5)
+				})
+			} else if hovered || pressed {
+				paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Strong, tok.Radius.Control)
+			}
 		}
 		return
 	}

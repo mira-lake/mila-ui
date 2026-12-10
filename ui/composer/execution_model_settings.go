@@ -56,13 +56,13 @@ func renderExecutionModelSettings(c *ui.Context, activeModel ExecutionModel, o E
 				Tone:       tag.TagNeutral,
 				Size:       tag.TagMicro,
 				Pill:       true,
-				Borderless: tok.Mode != theme.AppearanceBlack,
+				Borderless: !tok.Traits.StrokeElevation,
 			}
 			if tone != tok.Status.Neutral && tone.Mark.A != 0 {
 				tagOpts.Color = tone.Mark
 			}
 			badge := tag.Tag(c, effortName, tagOpts).Background(tone.Surface).Padding(1, 7)
-			if tok.Mode == theme.AppearanceBlack {
+			if tok.Traits.StrokeElevation {
 				badge.Border(1, tone.Border)
 			}
 		}

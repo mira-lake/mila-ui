@@ -95,7 +95,7 @@ func resolveComposerPalette(tok theme.Tokens, planMode bool, planTint, tagTint t
 }
 
 func expandBadgeColors(tok theme.Tokens, palette composerPalette, hovered, pressed, focused bool) (bg, border, ink ui.Color) {
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		switch {
 		case pressed:
 			return tok.Surface.Canvas, tok.Text.Primary, tok.Text.Primary
@@ -130,7 +130,7 @@ func renderComposerScopeCheckBox(c *ui.Context, owner ui.Element, tok theme.Toke
 	}
 	checkedFill, checkedBorder, markInk := tok.Action.Primary, tok.Action.Primary, tok.Action.OnPrimary
 	pressGlow, uncheckedGlow := tok.Action.Primary, tok.Border.Strong
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		checkedFill, checkedBorder, markInk = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Text
 		pressGlow, uncheckedGlow = ui.Transparent, ui.Transparent
 	}
@@ -157,10 +157,7 @@ func renderComposerScopeCheckBox(c *ui.Context, owner ui.Element, tok theme.Toke
 }
 
 func neutralFace(tok theme.Tokens, color ui.Color) ui.Color {
-	if tok.Mode == theme.AppearanceBlack {
-		return tok.Surface.Canvas
-	}
-	return color
+	return tok.RestingSurface(color)
 }
 
 // The compact OLED outline uses a single stroke and honors a stronger focus
@@ -173,7 +170,13 @@ func compactFocusWidth(tok theme.Tokens) float32 {
 }
 
 func oledControl(tok theme.Tokens, e ui.Element, framed, active bool) {
-	if tok.Mode != theme.AppearanceBlack {
+	if !tok.Traits.FlatRestingSurfaces && !tok.Traits.StrokeElevation {
+		return
+	}
+	if tok.Traits.FlatRestingSurfaces {
+		e.Background(tok.Surface.Canvas)
+	}
+	if !tok.Traits.StrokeElevation {
 		return
 	}
 	edge := ui.Transparent
@@ -190,7 +193,7 @@ func oledControl(tok theme.Tokens, e ui.Element, framed, active bool) {
 		edge = tok.Focus.Ring
 		width = compactFocusWidth(tok)
 	}
-	e.Background(tok.Surface.Canvas).BorderColor(ui.Transparent).FocusRing(false)
+	e.BorderColor(ui.Transparent).FocusRing(false)
 	if edge.A != 0 {
 		insideStroke(e, width, edge)
 	}
@@ -200,7 +203,13 @@ func oledControl(tok theme.Tokens, e ui.Element, framed, active bool) {
 // keeping a true-black face, strengthening the outline on pointer hover/press,
 // and switching to Focus.Ring on keyboard focus.
 func oledToneControl(tok theme.Tokens, e ui.Element, tone theme.Tone) {
-	if tok.Mode != theme.AppearanceBlack {
+	if !tok.Traits.FlatRestingSurfaces && !tok.Traits.StrokeElevation {
+		return
+	}
+	if tok.Traits.FlatRestingSurfaces {
+		e.Background(tok.Surface.Canvas)
+	}
+	if !tok.Traits.StrokeElevation {
 		return
 	}
 	edge := tone.Border
@@ -216,14 +225,14 @@ func oledToneControl(tok theme.Tokens, e ui.Element, tone theme.Tone) {
 		edge = tok.Focus.Ring
 		width = compactFocusWidth(tok)
 	}
-	e.Background(tok.Surface.Canvas).BorderColor(ui.Transparent).FocusRing(false)
+	e.BorderColor(ui.Transparent).FocusRing(false)
 	if edge.A != 0 {
 		insideStroke(e, width, edge)
 	}
 }
 
 func popupRowInk(tok theme.Tokens, highlighted bool) (secondary, accent ui.Color) {
-	if highlighted && tok.Mode == theme.AppearanceBlack {
+	if highlighted && tok.Traits.FlatRestingSurfaces {
 		return tok.Text.Primary, tok.Text.Primary
 	}
 	return tok.Text.Muted, tok.Action.InlineText

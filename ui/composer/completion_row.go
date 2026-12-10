@@ -154,7 +154,7 @@ func (rows *completionRows) render(c *ui.Context, index int) bool {
 		isActive = true
 	}
 
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		row.Radius(tok.Radius.Control)
 		oledControl(tok, row, false, isActive)
 	} else {

@@ -181,7 +181,7 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 					numInk = tok.Accent.Blue.Text
 				}
 				railColor := tok.Accent.Blue.Mark
-				if tok.Mode == theme.AppearanceBlack {
+				if tok.Traits.StrokeElevation {
 					railColor = tok.Focus.Ring
 				}
 				paintCodeBlockGutterHighlights(c.Services(), view, s, contrastSyntax.Background, contrastSyntax.Text, numInk, railColor, pulseBase, pulseLine, pulseStrength, panels)

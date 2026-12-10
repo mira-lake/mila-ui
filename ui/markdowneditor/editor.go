@@ -378,7 +378,7 @@ func renderStatusBar(c *ui.Context, state *State, tok theme.Tokens, o Options, d
 	bar := ui.Row(c.Key("status-bar")).FillWidth().MinWidth(0).Height(statusBarHeight).Shrink(0).
 		Padding(0, theme.SpaceControl).Gap(theme.SpaceTight).AlignItems(ui.Center).
 		BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline)
-	if !o.Frameless && tok.Mode != theme.AppearanceBlack {
+	if !o.Frameless && !tok.Traits.FlatRestingSurfaces {
 		bar.Background(tok.Surface.Subtle)
 	}
 	bar.Children(func() {

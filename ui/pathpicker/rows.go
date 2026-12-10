@@ -225,7 +225,7 @@ func renderHighlightedName(
 				Color:  matchInk,
 				Weight: 700,
 			}
-			if tok.Mode != theme.AppearanceBlack && !muted {
+			if !tok.Traits.FlatRestingSurfaces && !muted {
 				spn.Background = tok.Selection.TextSurface
 			}
 			rich = append(rich, spn)
@@ -257,12 +257,6 @@ func renderGitBadge(c *ui.Context, tok theme.Tokens, branch string, emphasized b
 		bg = neutralFace(tok, tone.Surface)
 		edge = tone.Border
 		ink = tone.Text
-	}
-	if tok.Mode == theme.AppearanceBlack {
-		edge = tok.Border.Subtle
-		if emphasized {
-			edge = tone.Border
-		}
 	}
 	c.Key("git-badge")
 	ui.Row(c).Shrink(0).MaxWidth(120).Height(20).Padding(0, 6).Gap(3).

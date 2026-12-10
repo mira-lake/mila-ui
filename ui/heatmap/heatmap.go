@@ -108,10 +108,10 @@ func heatmapPalette(tok theme.Tokens, accent ui.Color) [5]ui.Color {
 	}
 	base := tok.Surface.Subtle
 	weights := [4]float32{.25, .50, .75, 1}
-	switch tok.Mode {
-	case theme.AppearanceBlack:
+	switch {
+	case tok.Traits.FlatRestingSurfaces:
 		weights = [4]float32{.44, .62, .80, 1}
-	case theme.AppearanceDark:
+	case tok.Mode == theme.AppearanceDark:
 		weights = [4]float32{.38, .58, .78, 1}
 	}
 	return [5]ui.Color{
@@ -244,7 +244,7 @@ func renderHeatmapCell(
 		level := heatmapLevel(day.Value, cfg.thresholds)
 		focusColor := cfg.tok.Focus.Ring
 		strokeColor := cfg.tok.Text.Primary
-		oledZero := cfg.tok.Mode == theme.AppearanceBlack && level == 0
+		oledZero := cfg.tok.Traits.StrokeElevation && level == 0
 		zeroOutline := cfg.tok.Border.Hairline
 		// Handle.Focus preserves pointer-origin focus visibility for week shortcuts.
 		shortcutFocus := focused && cfg.animation.keyboardReadout && !cell.FocusVisible()
@@ -665,7 +665,7 @@ func renderHeatmapLegend(c *ui.Context, s *ActivityHeatmapState, motion *heatmap
 				},
 				Content: func() {
 					swatch := ui.Box(c).Size(legendSize, legendSize).Radius(min(tok.Radius.Small, radius)).Background(color)
-					if tok.Mode == theme.AppearanceBlack && level == 0 {
+					if tok.Traits.StrokeElevation && level == 0 {
 						swatch.Border(theme.BorderWidthBase, tok.Border.Hairline)
 					}
 				},

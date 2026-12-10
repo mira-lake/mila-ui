@@ -30,6 +30,7 @@ type presetSwatch struct {
 	cardRadius            float32
 	smallRadius           float32
 	microRadius           float32
+	strokeElevation       bool
 }
 
 // swatch computes and caches non-live candidate tokens without *ui.Context in
@@ -83,17 +84,17 @@ func (s *ThemePickerState) swatch(opts theme.AppearanceOptions, mode theme.Appea
 		cardRadius:            tok.Radius.Card,
 		smallRadius:           min(tok.Radius.Small, float32(4)),
 		microRadius:           tok.Radius.Micro,
+		strokeElevation:       tok.Traits.StrokeElevation,
 	}
 	s.swatches[cacheID] = sw
 	return sw
 }
 
-func renderModeMiniature(c *ui.Context, mode theme.AppearanceMode, sw presetSwatch) {
-	black := mode == theme.AppearanceBlack
+func renderModeMiniature(c *ui.Context, sw presetSwatch) {
 	ui.Row(c).FillWidth().Height(92).Radius(sw.cardRadius).Clip().
 		Border(theme.BorderWidthBase, sw.borderSubtle).Background(sw.canvas).Children(func() {
 		sidebar := ui.Column(c).WidthPercent(28).HeightPercent(100).Padding(8, 6).Gap(5).Background(sw.base)
-		if black {
+		if sw.strokeElevation {
 			sidebar.Border(theme.BorderWidthBase, sw.borderSubtle).BorderWidth(0, 1, 0, 0)
 		} else {
 			sidebar.Border(theme.BorderWidthBase, sw.borderHairline).BorderWidth(0, 1, 0, 0)
@@ -104,7 +105,7 @@ func renderModeMiniature(c *ui.Context, mode theme.AppearanceMode, sw presetSwat
 				ui.Box(c).WidthPercent(64).Height(4).Radius(sw.microRadius).Background(sw.textMuted)
 			})
 			active := ui.Row(c).FillWidth().Height(11).Padding(0, 4).Radius(sw.smallRadius).AlignItems(ui.Center)
-			if black {
+			if sw.strokeElevation {
 				active.Border(theme.BorderWidthBase, sw.selectionBorder)
 			} else {
 				active.Background(sw.selectionSurfaceHover)

@@ -5,7 +5,6 @@ package markdown
 import (
 	"github.com/egoist/mygo/ui"
 	native "github.com/egoist/mygo/ui/markdown"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type nativeFind struct{ native.FindState }
@@ -21,7 +20,7 @@ func (s *State) configureFind(enabled bool) {
 			tok := s.local.Tokens()
 			matchColor := tok.Accent.Blue.Surface
 			active := tok.Accent.Brand.Border
-			if tok.Mode == theme.AppearanceBlack {
+			if tok.Traits.FlatRestingSurfaces {
 				// Pure-black surfaces use SurfacePressed so non-current matches
 				// remain visibly distinct while preserving AA text contrast.
 				matchColor = tok.Accent.Blue.SurfacePressed

@@ -359,7 +359,7 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 
 func valueBarColors(tok theme.Tokens, tone ValueBarTone) ui.Color {
 	if tone == ValueBarNeutral {
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.FlatRestingSurfaces {
 			return tok.Status.Neutral.SurfaceHover
 		}
 		return tok.Surface.Hover
@@ -381,7 +381,7 @@ func valueBarColors(tok theme.Tokens, tone ValueBarTone) ui.Color {
 		t = tok.ToneFromSeed(tok.Action.Primary)
 	}
 
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		return t.SurfacePressed
 	}
 	return t.SurfaceHover

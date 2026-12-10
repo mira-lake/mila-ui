@@ -119,7 +119,7 @@ func resolveUsageTrack(
 	focusWidth float32,
 ) (ui.Color, float32) {
 	if unknown {
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			switch {
 			case isFocus:
 				if tok.HighContrast {
@@ -142,7 +142,7 @@ func resolveUsageTrack(
 		}
 	}
 
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		switch {
 		case isFocus:
 			if depleted {
@@ -223,8 +223,7 @@ func resolveUsageBorderSpec(
 		case usageTierDanger:
 			tone = tok.Status.Danger
 		}
-		switch tok.Mode {
-		case theme.AppearanceBlack:
+		if tok.Traits.StrokeElevation {
 			switch {
 			case isFocus:
 				activeColor = tone.Text
@@ -233,7 +232,7 @@ func resolveUsageBorderSpec(
 			default:
 				activeColor = tone.Mark
 			}
-		default:
+		} else {
 			switch {
 			case isFocus:
 				activeColor = tone.Mark
@@ -244,8 +243,8 @@ func resolveUsageBorderSpec(
 			}
 		}
 	default:
-		switch tok.Mode {
-		case theme.AppearanceBlack:
+		switch {
+		case tok.Traits.StrokeElevation:
 			switch {
 			case isFocus:
 				activeColor = tok.Text.Primary
@@ -254,7 +253,7 @@ func resolveUsageBorderSpec(
 			default:
 				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.12)
 			}
-		case theme.AppearanceDark:
+		case tok.Mode == theme.AppearanceDark:
 			switch {
 			case isFocus:
 				activeColor = tok.Border.Strong.Mix(tok.Text.Primary, 0.56)
@@ -339,14 +338,14 @@ func applyComposerUsageBorder(
 	radius := tok.Radius.Panel
 	// Keep 1 DIP layout border transparent so the card box model never shifts
 	// while the quiet base track and active arc share one exact path geometry.
-	if tok.Mode == theme.AppearanceBlack {
-		face := tok.Surface.Canvas
-		if planTintAmount > 0 {
-			face = palette.surface
-		}
-		card.Radius(radius).Background(face).Border(theme.BorderWidthBase, ui.Transparent).NoShadow()
+	face := palette.surface
+	if tok.Traits.FlatRestingSurfaces && planTintAmount <= 0 {
+		face = tok.Surface.Canvas
+	}
+	card.Radius(radius).Background(face).Border(theme.BorderWidthBase, ui.Transparent)
+	if tok.Traits.SuppressShadows {
+		card.NoShadow()
 	} else {
-		card.Radius(radius).Background(palette.surface).Border(theme.BorderWidthBase, ui.Transparent)
 		tok.Shadow.Card.Apply(card)
 	}
 

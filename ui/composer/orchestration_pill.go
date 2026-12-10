@@ -187,7 +187,7 @@ func renderOrchBlockPill(
 	// crisp across Light, Dark, OLED, High Contrast, and RTL.
 	if isMerged && !isDraggingSelf {
 		stackEdge := tok.Border.Subtle
-		stackFace, radius, black := tok.Surface.Base, tok.Radius.Control, tok.Mode == theme.AppearanceBlack
+		stackFace, radius, black := tok.Surface.Base, tok.Radius.Control, tok.Traits.StrokeElevation
 		if access.checkedOut || (d.lifted && d.mergeTarget == blk.ID) {
 			stackEdge = borderCol
 		}
@@ -411,7 +411,7 @@ func renderOrchPillContent(c *ui.Context, blk composercore.TurnBlock, turnIdx in
 			fracOpts := tag.Options{
 				Tone:       tag.TagNeutral,
 				Size:       tag.TagMicro,
-				Borderless: !(tok.Mode == theme.AppearanceBlack && !silent),
+				Borderless: !(tok.Traits.StrokeElevation && !silent),
 			}
 			if !silent {
 				fracBg = neutralFace(tok, bTone.Surface)
@@ -421,7 +421,7 @@ func renderOrchPillContent(c *ui.Context, blk composercore.TurnBlock, turnIdx in
 			}
 			fracPill := tag.Tag(c, formatBatchFraction(batchProg), fracOpts).
 				Height(16).Padding(0, 4).Justify(ui.Center).Background(fracBg).FontFeatures("tnum")
-			if tok.Mode == theme.AppearanceBlack && !silent {
+			if tok.Traits.StrokeElevation && !silent {
 				fracPill.Border(1, bTone.Border)
 			}
 		case access.callback:

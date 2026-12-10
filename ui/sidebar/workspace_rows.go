@@ -917,11 +917,11 @@ func renderWorkspaceSessionTrailing(
 	})
 }
 
-func workspaceRevealPeakAlpha(mode theme.AppearanceMode) float32 {
-	switch mode {
-	case theme.AppearanceBlack:
+func workspaceRevealPeakAlpha(tok theme.Tokens) float32 {
+	switch {
+	case tok.Traits.FlatRestingSurfaces:
 		return 0.22
-	case theme.AppearanceDark:
+	case tok.Mode == theme.AppearanceDark:
 		return 0.18
 	default:
 		return 0.14
@@ -950,7 +950,7 @@ func attachWorkspaceRevealSweep(
 	watch := paintutil.BindDisabledWatch(c, sweep)
 	pace := motion.PaceOf(c, motion.CadenceInteractive)
 	ink := tok.Selection.Mark
-	peakAlpha := workspaceRevealPeakAlpha(tok.Mode)
+	peakAlpha := workspaceRevealPeakAlpha(tok)
 	radius := tok.Radius.Control
 	sweep.Draw(func(p *ui.Painter, r ui.Rect) {
 		if watch.Disabled(c) || !paintutil.PaintActive(c, r, p.Visible()) {

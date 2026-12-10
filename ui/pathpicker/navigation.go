@@ -129,7 +129,7 @@ func renderOmnibar(
 				})
 			}
 		})
-		if !o.Disabled && frame.FocusWithin() && tok.Mode != theme.AppearanceBlack {
+		if !o.Disabled && frame.FocusWithin() && !tok.Traits.StrokeElevation {
 			tok.ApplyFocusRing(frame.ZIndex(1), sess.target.notFound)
 		}
 	})

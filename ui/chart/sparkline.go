@@ -202,14 +202,14 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 			})
 		}
 		hoverBg := t.Surface.Hover
-		if t.Mode == theme.AppearanceBlack {
+		if t.Traits.FlatRestingSurfaces {
 			hoverBg = t.Selection.Surface
 		}
 		colors := sparklinePaintColors{
 			grid: t.Chart.Grid, baseline: t.Chart.Baseline,
 			cursor: t.Chart.Cursor, axis: t.Chart.Axis,
 			canvas: t.Surface.Canvas, hover: hoverBg,
-			black: t.Mode == theme.AppearanceBlack,
+			black: t.Traits.FlatRestingSurfaces,
 		}
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
 			active := guard.active(c, r, p.Visible())
@@ -737,7 +737,7 @@ func sparklineColor(t theme.Tokens, o SparklineOptions) ui.Color {
 	case SparklineNeutral:
 		return t.Chart.Axis
 	default:
-		if t.Mode == theme.AppearanceBlack {
+		if t.Traits.FlatRestingSurfaces {
 			return t.Chart.Series[0]
 		}
 		return t.Accent.Blue.Mark

@@ -592,7 +592,7 @@ func diffGoToLine(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
 }
 
 func diffWordTone(tone theme.Tone, tok theme.Tokens) ui.Color {
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		return tok.Surface.Canvas.Mix(tone.Mark, 0.30)
 	}
 	return tone.SurfacePressed
@@ -673,7 +673,7 @@ func diffSeparator(c *ui.Context, sep ui.Element, ds *editor.DiffSeparator, s *e
 }
 
 func paintOLEDSeparatorBorder(sep ui.Element, tok theme.Tokens) {
-	if tok.Mode != theme.AppearanceBlack {
+	if !tok.Traits.StrokeElevation {
 		return
 	}
 	border := tok.Border.Hairline

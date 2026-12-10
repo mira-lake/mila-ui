@@ -80,7 +80,7 @@ func ThemePicker(c *ui.Context, state *ThemePickerState, value theme.AppearanceO
 					presetID = value.DarkPreset
 				}
 				sw := st.swatch(value, cardMode, presetID)
-				renderModeMiniature(c, cardMode, sw)
+				renderModeMiniature(c, sw)
 			},
 			OnChange: func(id string) {
 				if o.Disabled || o.OnChange == nil {

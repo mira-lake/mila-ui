@@ -210,7 +210,7 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 		primary:        semanticToneSpec(tok, primaryTier, pool.Color),
 		secondaryMark:  secondaryTone.Mark,
 		light:          tok.Mode == theme.AppearanceLight,
-		black:          tok.Mode == theme.AppearanceBlack,
+		black:          tok.Traits.StrokeElevation,
 		borderHairline: tok.Border.Hairline,
 		borderBase:     tok.Border.Base,
 		borderControl:  tok.Border.Control,

@@ -64,7 +64,7 @@ func ActionRow(c *ui.Context, label string, icon *ui.SVG, o ActionRowOptions) ui
 	hovered := !unavailable && row.Hovered()
 	pressed := !unavailable && row.Pressed()
 	row.Background(navrow.Fill(tok, o.Selected && !unavailable, hovered, pressed))
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		navrow.StyleBlack(row, tok, radius, o.Selected && !unavailable)
 	} else {
 		tok.ConfigureFocusRing(row, false)

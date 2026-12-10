@@ -409,7 +409,7 @@ func renderExpandButton(
 	} else {
 		b.Border(0, ui.Transparent)
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		b.FocusRing(false)
 		if enabled && b.FocusVisible() {
 			insideStroke(b.Border(0, ui.Transparent), compactFocusWidth(tok), tok.Focus.Ring)
@@ -625,7 +625,7 @@ func styleComposerCard(
 	}
 	layout.usageEnabled = false
 	planTinted := planTintAmount > 0
-	if tok.Mode == theme.AppearanceBlack && !planTinted {
+	if tok.Traits.StrokeElevation && !planTinted {
 		frameState := theme.OLEDFrameRest
 		if focused && !disabled {
 			frameState = theme.OLEDFrameFocus
@@ -633,19 +633,20 @@ func styleComposerCard(
 			frameState = theme.OLEDFrameHover
 		}
 		tok.ApplyOLEDFrame(card, tok.Radius.Panel, frameState)
-		if focused && !disabled && tok.HighContrast {
-			if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
-				insideStroke(card, width, tok.Focus.Ring)
-			}
-		}
 	} else {
 		card.Radius(tok.Radius.Panel).Background(palette.surface).Border(theme.BorderWidthBase, palette.border)
-		tok.Shadow.Card.Apply(card)
 		if focused && !disabled {
 			card.BorderColor(tok.Focus.Ring)
-			if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
-				insideStroke(card, width, tok.Focus.Ring)
-			}
+		}
+	}
+	if tok.Traits.SuppressShadows {
+		card.NoShadow()
+	} else {
+		tok.Shadow.Card.Apply(card)
+	}
+	if focused && !disabled && (!tok.Traits.StrokeElevation || planTinted || tok.HighContrast) {
+		if width := compactFocusWidth(tok) - theme.BorderWidthBase; width > 0 {
+			insideStroke(card, width, tok.Focus.Ring)
 		}
 	}
 	if disabled {

@@ -329,7 +329,7 @@ func paintDiffFillerStripes(p *ui.Painter, v ui.Rect, corner [2]float64, c ui.Co
 }
 
 func diffWordOverlayTone(tone theme.Tone, tok theme.Tokens) ui.Color {
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		return theme.WithAlpha8(tone.Mark, 64)
 	}
 	return tone.SurfacePressed

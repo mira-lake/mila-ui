@@ -25,7 +25,7 @@ func facetRowChildren(c *ui.Context, tok theme.Tokens, label, hint string, icon 
 	}
 	ui.Text(c, label).FontSize(tok.Typography.Label).FontWeight(weight).Grow(1).MinWidth(0).SingleLine()
 	if hint != "" {
-		if activeBranch && tok.Mode != theme.AppearanceBlack {
+		if activeBranch && !tok.Traits.FlatRestingSurfaces {
 			ui.Box(c).Padding(1, 6).Radius(tok.Radius.Small).Background(tok.Surface.Raised).Border(1, tok.Border.Subtle).Shrink(0).Children(func() {
 				ui.Text(c, hint).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).MaxWidth(96).MinWidth(0).SingleLine()
 			})

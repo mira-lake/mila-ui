@@ -203,7 +203,7 @@ func (s *AppearanceState) Resolve(c *ui.Context, style CodeStyle, mode CodeColor
 		effective := ResolveStyleFor(style, preset)
 		face := ApplyFace(base, effective, dark)
 		// An explicit dark preset keeps its own surface on an OLED window.
-		if mode == CodeColorDark && theme.ModeOf(parent) == theme.AppearanceBlack && effective == CodeStyleMila {
+		if mode == CodeColorDark && theme.TraitsFor(theme.ModeOf(parent), false).FlatRestingSurfaces && effective == CodeStyleMila {
 			face.Background = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Inset
 		}
 		if custom != nil {

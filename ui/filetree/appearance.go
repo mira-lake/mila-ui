@@ -93,7 +93,7 @@ func fileTreeMatchStyle(tok theme.Tokens, selected bool, fill, baseColor ui.Colo
 		return searchmatch.HighlightWeightOnly, ui.Color{}, paintutil.FitInk(tok.Selection.Text, bg, theme.ContrastNormalText, tok.Text.Primary)
 	}
 	matchBg := tok.Selection.TextSurface
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		// Lift search match backing on pure black OLED so matched segments read crisply.
 		matchBg = tok.Surface.Canvas.Mix(tok.Accent.Blue.Mark, 0.36)
 	}

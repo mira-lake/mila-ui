@@ -377,11 +377,15 @@ func renderFilesTabItem(
 		tabBox.Width(tabW).Shrink(0)
 	}
 	if isActive {
-		if tok.Mode == theme.AppearanceBlack {
-			tabBox.Background(tok.Selection.Surface).Border(theme.BorderWidthBase, tok.Border.Control)
-		} else {
-			tabBox.Background(tok.Surface.Raised).Border(theme.BorderWidthBase, tok.Border.Subtle)
+		bg := tok.Surface.Raised
+		if tok.Traits.FlatRestingSurfaces {
+			bg = tok.Selection.Surface
 		}
+		edge := tok.Border.Subtle
+		if tok.Traits.StrokeElevation {
+			edge = tok.Border.Control
+		}
+		tabBox.Background(bg).Border(theme.BorderWidthBase, edge)
 	} else {
 		tabBox.Border(theme.BorderWidthBase, ui.Transparent)
 	}
@@ -954,10 +958,7 @@ func renderFilesFrontmatterTrigger(c *ui.Context, state *FilesState, reduced boo
 		ReduceMotion: reduced,
 	}, func() {
 		ctok := theme.TokensOf(c)
-		previewBg := ctok.Surface.Inset
-		if ctok.Mode == theme.AppearanceBlack {
-			previewBg = ctok.Surface.Canvas
-		}
+		previewBg := ctok.RestingSurface(ctok.Surface.Inset)
 		ui.Column(c.Key("frontmatter-card")).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
 			ui.Row(c.Key("frontmatter-card-header")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
 				ui.Icon(c, icons.Braces()).Size(theme.IconSmall, theme.IconSmall).

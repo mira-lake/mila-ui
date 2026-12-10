@@ -92,7 +92,7 @@ func renderFooterBar(
 				confirmBtn := button.Button(c, confirmLabel, button.Options{Icon: glyph, Style: button.Style{
 					Variant: button.Primary, Size: button.Small, Disabled: o.Disabled || !sess.target.canConfirm, ReduceMotion: reduced,
 				}}).Padding(0, 12)
-				if sess.target.willCreate || tok.Mode == theme.AppearanceBlack {
+				if sess.target.willCreate || tok.Traits.FlatRestingSurfaces {
 					fill, ink, edge := confirmCTAFace(tok, sess.target.willCreate, confirmBtn.IsDisabled(), confirmBtn.Hovered(), confirmBtn.Pressed())
 					confirmBtn.Background(fill).TextColor(ink).BorderColor(edge)
 				}
@@ -117,13 +117,28 @@ func confirmCTAFace(tok theme.Tokens, willCreate, disabled, hovered, pressed boo
 		fill, ink, edge = info.Fill, info.OnFill, info.Border
 		hover, press = info.FillHover, info.FillPressed
 	}
-	if tok.Mode == theme.AppearanceBlack {
-		if pressed {
-			edge = tok.Text.Primary
-		} else if hovered {
-			edge = tok.Border.Strong
+	if tok.Traits.FlatRestingSurfaces || tok.Traits.StrokeElevation {
+		outFill, outInk, outEdge := fill, ink, edge
+		if tok.Traits.FlatRestingSurfaces {
+			outFill, outInk = tok.Surface.Canvas, tok.Text.Primary
+		} else {
+			switch {
+			case pressed:
+				outFill = press
+			case hovered:
+				outFill = hover
+			}
 		}
-		return tok.Surface.Canvas, tok.Text.Primary, edge
+		if tok.Traits.StrokeElevation {
+			if pressed {
+				outEdge = tok.Text.Primary
+			} else if hovered {
+				outEdge = tok.Border.Strong
+			}
+		} else {
+			outEdge = outFill
+		}
+		return outFill, outInk, outEdge
 	}
 	switch {
 	case pressed:

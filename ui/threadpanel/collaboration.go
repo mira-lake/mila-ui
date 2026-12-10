@@ -1239,7 +1239,7 @@ func renderCollabMicroPill(c *ui.Context, key, text, tooltip string, tabular boo
 }
 
 func collabRowOverlayBg(tok theme.Tokens, selected, hovered, pressed bool) ui.Color {
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		switch {
 		case selected && pressed:
 			return tok.Selection.SurfacePressed

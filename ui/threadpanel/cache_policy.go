@@ -114,7 +114,8 @@ func CachePolicyControl(c *ui.Context, state *CachePolicyState, o CachePolicyOpt
 	labels := o.Labels.resolved()
 	reduced := motion.Reduced(c, o.ReduceMotion)
 	rtl := c.Direction() == ui.RightToLeft
-	black := tok.Mode == theme.AppearanceBlack
+	flatSurface := tok.Traits.FlatRestingSurfaces
+	strokeElevation := tok.Traits.StrokeElevation
 
 	isCompact := o.Mode == CachePolicyAutoCompact
 	isKeepWarm := o.Mode == CachePolicyKeepWarm
@@ -157,10 +158,16 @@ func CachePolicyControl(c *ui.Context, state *CachePolicyState, o CachePolicyOpt
 	switch {
 	case disabled || !active:
 		root.Background(ui.Transparent).Border(theme.BorderWidthBase, ui.Transparent)
-	case black:
-		root.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, tone.Border)
 	default:
-		root.Background(tone.Surface).Border(theme.BorderWidthBase, ui.Transparent)
+		bg := tone.Surface
+		if flatSurface {
+			bg = tok.Surface.Canvas
+		}
+		edge := ui.Transparent
+		if strokeElevation {
+			edge = tone.Border
+		}
+		root.Background(bg).Border(theme.BorderWidthBase, edge)
 	}
 
 	toggleIcon := icons.FoldVertical()
@@ -210,7 +217,7 @@ func CachePolicyControl(c *ui.Context, state *CachePolicyState, o CachePolicyOpt
 		if active && tone != nil {
 			el.TextColor(tone.Text)
 			switch {
-			case black:
+			case flatSurface:
 				bg := tok.Surface.Canvas
 				if hovered || pressed {
 					el.Background(bg).Gradient(bg, bg, 0)
@@ -229,14 +236,14 @@ func CachePolicyControl(c *ui.Context, state *CachePolicyState, o CachePolicyOpt
 
 		switch {
 		case pressed:
-			if black {
+			if flatSurface {
 				bg := tok.Surface.Canvas
 				el.Background(bg).Gradient(bg, bg, 0).TextColor(tok.Text.Primary)
 			} else {
 				el.Background(tok.Action.GhostPressed).TextColor(tok.Text.Primary)
 			}
 		case hovered || focused:
-			if black {
+			if flatSurface {
 				bg := tok.Surface.Canvas
 				el.Background(bg).Gradient(bg, bg, 0).TextColor(tok.Text.Primary)
 			} else {
