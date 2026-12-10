@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/keybindingscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -116,48 +117,17 @@ func buildGroupOptions(groups []Group) []picker.SelectOption {
 }
 
 func (s *State) groupFilteredItems(data Data, plat shortcut.Platform) ([]string, map[string]Group, int) {
-	groupMap := make(map[string]Group, len(data.Groups))
-	order := make([]string, 0, len(data.Groups))
-	seen := make(map[string]struct{}, len(data.Groups))
-	for _, g := range data.Groups {
-		if _, dup := seen[g.ID]; dup {
-			continue
-		}
-		seen[g.ID] = struct{}{}
-		groupMap[g.ID] = g
-		order = append(order, g.ID)
-	}
-	if s.grouped == nil {
-		s.grouped = make(map[string][]int, len(order))
-	} else {
-		for k, v := range s.grouped {
-			s.grouped[k] = v[:0]
-		}
-	}
-	q, compactQ := normalizeQuery(s.Query)
-	matchedTotal := 0
-	for i := range data.Items {
-		item := data.Items[i]
-		g := groupMap[item.Group]
-		groupTitle := g.Title
-		if groupTitle == "" {
-			groupTitle = item.Group
-		}
-		if matchesQueryNormalized(item, groupTitle, g.SearchTerms, plat, q, compactQ) {
-			if _, ok := seen[item.Group]; !ok {
-				seen[item.Group] = struct{}{}
-				order = append(order, item.Group)
-			}
-			s.grouped[item.Group] = append(s.grouped[item.Group], i)
-			matchedTotal++
-		}
-	}
-	for k := range s.grouped {
-		if _, keep := seen[k]; !keep {
-			delete(s.grouped, k)
-		}
-	}
-	return order, groupMap, matchedTotal
+	q, compactQ := keybindingscore.NormalizeQuery(s.Query)
+	return keybindingscore.GroupFilteredFunc(
+		&s.grouped,
+		data.Groups,
+		func(g Group) (string, string, []string) { return g.ID, g.Title, g.SearchTerms },
+		len(data.Items),
+		func(i int) string { return data.Items[i].Group },
+		func(i int, groupTitle string, groupTerms []string) bool {
+			return matchesQueryNormalized(data.Items[i], groupTitle, groupTerms, plat, q, compactQ)
+		},
+	)
 }
 
 func kbText(c *ui.Context, key string) string {
@@ -336,7 +306,7 @@ func renderList(c *ui.Context, state *State, data Data, o Options, slotKeys []ro
 	}
 	scroll.Children(func() {
 		for _, groupID := range groupOrder {
-			indices := state.grouped[groupID]
+			indices := state.grouped.Indices(groupID)
 			if len(indices) == 0 {
 				continue
 			}
@@ -415,21 +385,14 @@ func renderRow(c *ui.Context, state *State, data Data, o Options, item Item, slo
 		if scopeDisabled || nextScope == item.Scope {
 			return
 		}
-		overlap := o.ScopesOverlap
-		if overlap == nil {
-			overlap = shortcut.ScopesCollide
-		}
-		if !item.Chord.IsZero() {
-			for i := range data.Items {
-				other := data.Items[i]
-				if other.ID != item.ID && !other.Chord.IsZero() && other.Chord.Equal(item.Chord) &&
-					overlap(nextScope, other.Scope) && !overlap(item.Scope, other.Scope) {
-					if o.OnConflict != nil {
-						o.OnConflict(item.ID, other)
-					}
-					return
-				}
+		if idx := keybindingscore.FindNewScopeConflict(len(data.Items), item.ID, item.Scope, nextScope, toCoreChord(item.Chord), o.ScopesOverlap, func(i int) (string, string, keybindingscore.Chord) {
+			other := data.Items[i]
+			return other.ID, other.Scope, toCoreChord(other.Chord)
+		}); idx >= 0 {
+			if o.OnConflict != nil {
+				o.OnConflict(item.ID, data.Items[idx])
 			}
+			return
 		}
 		rec.state.Cancel()
 		o.OnScopeChange(item.ID, nextScope)

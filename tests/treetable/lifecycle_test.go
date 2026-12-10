@@ -86,7 +86,7 @@ func TestTreeTableChildRepliesReleaseOversizedIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	index := reflect.ValueOf(s).Elem().FieldByName("nodes")
+	index := reflect.ValueOf(s).Elem().FieldByName("tree").FieldByName("nodes")
 	initial := index.Pointer()
 	refresh := func(id string, children []treetable.TreeTableRow) {
 		t.Helper()

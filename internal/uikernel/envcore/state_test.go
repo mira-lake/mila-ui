@@ -1,0 +1,252 @@
+package envcore_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/envcore"
+)
+
+func TestStoreSyncProposalAddRemoveAndFocus(t *testing.T) {
+	var s envcore.Store
+	rows := []envcore.Variable{
+		{ID: "variable-1", Key: "A", Value: "1"},
+		{ID: "b", Key: "B", Value: "2"},
+	}
+	var removed, added []string
+	beforeAdds := 0
+	rev1 := envcore.SyncFunc(&s, rows, func(v envcore.Variable) envcore.Variable { return v },
+		func(id string) { removed = append(removed, id) },
+		func() { beforeAdds++ },
+		func(id string, _ *envcore.RowDraft) { added = append(added, id) },
+	)
+	if !rev1.ValidIDs || beforeAdds != 1 || len(removed) != 0 || !slices.Equal(added, []string{"variable-1", "b"}) {
+		t.Fatalf("initial sync mismatch: rev=%+v before=%d removed=%v added=%v", rev1, beforeAdds, removed, added)
+	}
+
+	// Steady sync returns identical revision pointer without allocations.
+	allocs := testing.AllocsPerRun(100, func() {
+		if got := s.Sync(rows); got != rev1 {
+			t.Fatal("steady sync created a new revision")
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("steady Sync allocated %v times", allocs)
+	}
+
+	// Proposal overlays draft edits onto host-reordered/mutated rows.
+	s.Row("b").Value = "edited"
+	hostRows := []envcore.Variable{
+		{ID: "b", Key: "HOST_B", Value: "2"},
+		{ID: "variable-1", Key: "HOST_A", Value: "host-1"},
+	}
+	proposed, at, ok := s.Proposal(hostRows, "b")
+	if !ok || at != 0 || proposed[0].Key != "HOST_B" || proposed[0].Value != "edited" || proposed[1].Value != "host-1" {
+		t.Fatalf("Proposal overlay mismatch: ok=%v at=%d proposed=%+v", ok, at, proposed)
+	}
+	// Missing target or duplicate/empty IDs reject proposal.
+	if _, _, ok := s.Proposal(hostRows, "missing"); ok {
+		t.Fatal("Proposal accepted missing target")
+	}
+	if _, _, ok := s.Proposal([]envcore.Variable{{ID: "a"}, {ID: "a"}}, ""); ok {
+		t.Fatal("Proposal accepted duplicate IDs")
+	}
+	if _, _, ok := s.Proposal([]envcore.Variable{{ID: ""}}, ""); ok {
+		t.Fatal("Proposal accepted empty ID")
+	}
+
+	// MarkResync restores host values without changing Revision.
+	s.MarkResync()
+	rev2 := s.Sync(rows)
+	if rev2 != rev1 || s.Row("b").Value != "2" {
+		t.Fatalf("MarkResync failed: revSame=%v value=%q", rev2 == rev1, s.Row("b").Value)
+	}
+
+	// ProposeAdd generates unique ID avoiding existing "variable-1", sets deferred flag and focus.
+	nextAdd, addedID, ok := s.ProposeAdd(rows)
+	if !ok || addedID != "variable-2" || len(nextAdd) != 3 {
+		t.Fatalf("ProposeAdd = %+v, %q, %v", nextAdd, addedID, ok)
+	}
+	s.Sync(nextAdd)
+	if !s.Row(addedID).Deferred {
+		t.Fatal("newly added blank row should start deferred")
+	}
+	focus := s.TakeFocus(true, true)
+	if focus.TargetID != addedID || focus.RemovedID != "" {
+		t.Fatalf("TakeFocus after add = %+v", focus)
+	}
+	// RevealDeferred clears deferred flag.
+	s.RevealDeferred()
+	if s.Row(addedID).Deferred {
+		t.Fatal("RevealDeferred did not clear Deferred")
+	}
+
+	// Non-empty update clears deferred flag automatically on sync.
+	nextAdd2, addedID2, _ := s.ProposeAdd(nextAdd)
+	s.Sync(nextAdd2)
+	if !s.Row(addedID2).Deferred {
+		t.Fatal("second blank row should start deferred")
+	}
+	nextAdd2[len(nextAdd2)-1].Key = "FILLED"
+	s.Sync(nextAdd2)
+	if s.Row(addedID2).Deferred {
+		t.Fatal("filling blank row did not clear Deferred")
+	}
+
+	// ProposeRemove focuses preceding row; unadopted removal suppresses focus.
+	nextRem, ok := s.ProposeRemove(rows, "b")
+	if !ok || len(nextRem) != 1 || nextRem[0].ID != "variable-1" {
+		t.Fatalf("ProposeRemove = %+v, %v", nextRem, ok)
+	}
+	// Still present in rows -> unadopted -> empty focus.
+	if got := s.TakeFocus(true, true); got != (envcore.FocusPlan{}) {
+		t.Fatalf("unadopted removal returned focus %+v", got)
+	}
+	// Adopted removal returns focus to preceding row.
+	nextRem, _ = s.ProposeRemove(rows, "b")
+	removed = nil
+	envcore.SyncFunc(&s, nextRem, func(v envcore.Variable) envcore.Variable { return v },
+		func(id string) { removed = append(removed, id) }, nil, nil)
+	if !slices.Contains(removed, "b") {
+		t.Fatalf("sync did not report removed row b: %v", removed)
+	}
+	if got := s.TakeFocus(true, true); got.RemovedID != "b" || got.TargetID != "variable-1" {
+		t.Fatalf("adopted removal focus = %+v", got)
+	}
+	// Removing last remaining row leaves TargetID empty (focuses Add button).
+	nextEmpty, ok := s.ProposeRemove(nextRem, "variable-1")
+	if !ok || len(nextEmpty) != 0 {
+		t.Fatalf("removing last row = %+v, %v", nextEmpty, ok)
+	}
+	s.Sync(nextEmpty)
+	if got := s.TakeFocus(true, true); got.RemovedID != "variable-1" || got.TargetID != "" {
+		t.Fatalf("last removal focus = %+v", got)
+	}
+
+	// Retire resets rows/drafts while keeping monotonic ID sequence.
+	s.Retire()
+	if s.HasRow("variable-1") || s.Row("variable-1") != nil {
+		t.Fatal("Retire did not clear rows")
+	}
+	afterRetire := s.AppendPairs(nil, []envcore.Pair{{Key: "X", Value: "1"}})
+	if len(afterRetire) != 1 || afterRetire[0].ID == "variable-1" || afterRetire[0].ID == "variable-2" {
+		t.Fatalf("Retire reset monotonic ID sequence: %+v", afterRetire)
+	}
+}
+
+func TestStoreImportLifecycleExportCacheAndRowIssues(t *testing.T) {
+	var s envcore.Store
+	rows := []envcore.Variable{
+		{ID: "a", Key: "EXISTING", Value: "1"},
+	}
+	rev := s.Sync(rows)
+
+	// ExportCache computes once per revision and resets cleanly.
+	var cache envcore.ExportCache
+	cache.Prepare(rev, rows)
+	if cache.Text != "EXISTING=\"1\"\n" || len(cache.Issues) != 0 {
+		t.Fatalf("ExportCache = %q issues=%+v", cache.Text, cache.Issues)
+	}
+	cache.Prepare(rev, nil) // same revision -> cached
+	if cache.Text != "EXISTING=\"1\"\n" {
+		t.Fatal("ExportCache recomputed for same revision")
+	}
+	cache.Reset()
+	if cache.Source != nil || cache.Text != "" {
+		t.Fatal("ExportCache.Reset failed")
+	}
+
+	// ToggleImport opens and closes cleanly.
+	if !s.ToggleImport() || !s.Importing {
+		t.Fatal("ToggleImport did not open")
+	}
+	s.PasteText = "3BAD=x"
+	res := s.PrepareImport(rows)
+	if res.Status != envcore.ImportParseError || res.Problem == nil || res.Problem.Code != "name" {
+		t.Fatalf("parse error import = %+v", res)
+	}
+
+	s.PasteText = "# comment only\n"
+	res = s.PrepareImport(rows)
+	if res.Status != envcore.ImportEmpty {
+		t.Fatalf("empty import = %+v", res)
+	}
+
+	s.PasteText = "NEW=1\nEXISTING=2"
+	res = s.PrepareImport(rows)
+	if res.Status != envcore.ImportConflict || res.ConflictIndex != 2 || res.ConflictKey != "EXISTING" {
+		t.Fatalf("conflict import = %+v", res)
+	}
+
+	// Invalid host IDs return ImportInvalidIDs.
+	s.PasteText = "NEW=1"
+	res = s.PrepareImport([]envcore.Variable{{ID: ""}})
+	if res.Status != envcore.ImportInvalidIDs {
+		t.Fatalf("invalid IDs import = %+v", res)
+	}
+
+	// Valid import arms PendingImport; rejected adoption keeps draft, exact adoption closes.
+	res = s.PrepareImport(rows)
+	if res.Status != envcore.ImportOK || len(res.Proposed) != 2 || res.Proposed[1].Key != "NEW" {
+		t.Fatalf("valid import = %+v", res)
+	}
+	if outcome := s.ReconcilePendingImport(rows); outcome != envcore.ImportRejected || !s.Importing || s.PasteText == "" {
+		t.Fatalf("rejected reconcile = %v, importing=%v text=%q", outcome, s.Importing, s.PasteText)
+	}
+	if outcome := s.ReconcilePendingImport(rows); outcome != envcore.ImportNone {
+		t.Fatalf("second reconcile = %v, want ImportNone", outcome)
+	}
+
+	res = s.PrepareImport(rows)
+	if outcome := s.ReconcilePendingImport(res.Proposed); outcome != envcore.ImportAdopted || s.Importing || s.PasteText != "" {
+		t.Fatalf("adopted reconcile = %v, importing=%v text=%q", outcome, s.Importing, s.PasteText)
+	}
+
+	// ToggleImport closing clears PasteText; CloseImport clears everything.
+	s.ToggleImport()
+	s.PasteText = "TEMP=1"
+	s.ImportError = "err"
+	if s.ToggleImport() || s.PasteText != "" || s.ImportError != "" {
+		t.Fatal("closing ToggleImport did not clear state")
+	}
+	s.ToggleImport()
+	s.PasteText = "TEMP=2"
+	s.CloseImport()
+	if s.Importing || s.PasteText != "" || s.PendingImport != nil {
+		t.Fatal("CloseImport did not clear state")
+	}
+
+	// RowIssueCode suppresses blank-key name error while deferred.
+	issues := []envcore.Problem{{Row: 1, Code: "name"}, {Row: 2, Code: "duplicate"}}
+	code, rest := envcore.RowIssueCode(0, "", true, issues)
+	if code != "" || len(rest) != 1 {
+		t.Fatalf("deferred blank row issue = %q, rest=%+v", code, rest)
+	}
+	code, rest = envcore.RowIssueCode(1, "DUP", false, rest)
+	if code != "duplicate" || len(rest) != 0 {
+		t.Fatalf("second row issue = %q, rest=%+v", code, rest)
+	}
+
+	// Nil Store receiver safety.
+	var nilStore *envcore.Store
+	nilStore.MarkResync()
+	nilStore.RevealDeferred()
+	nilStore.Retire()
+	if nilStore.Row("a") != nil || nilStore.HasRow("a") ||
+		nilStore.TakeFocus(true, true) != (envcore.FocusPlan{}) ||
+		nilStore.ReconcilePendingImport(nil) != envcore.ImportNone {
+		t.Fatal("nil Store returned non-zero")
+	}
+}
+
+func TestProposeRemoveRejectsEmptyID(t *testing.T) {
+	var s envcore.Store
+	if next, ok := s.ProposeRemove(nil, ""); ok || next != nil {
+		t.Fatalf("empty list remove empty ID = (%v, %v), want (nil, false)", next, ok)
+	}
+	values := []envcore.Variable{{ID: "a", Key: "A", Value: "1"}}
+	s.Sync(values)
+	if next, ok := s.ProposeRemove(values, ""); ok || next != nil {
+		t.Fatalf("single row remove empty ID = (%v, %v), want (nil, false)", next, ok)
+	}
+}

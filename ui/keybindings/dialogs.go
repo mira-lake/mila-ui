@@ -90,15 +90,8 @@ func renderAddDialog(c *ui.Context, state *State, data Data, o Options, whenChoi
 						state.clearAddConfirmation()
 						if detail.Reason == shortcut.ChangeUseAnyway {
 							curScope := effectiveAddScope(state.AddScope, data.Scopes)
-							state.addConfirmedChord = detail.Current
-							state.addConfirmedScope = curScope
 							conflicts := FindConflicts(data.Items, "", curScope, detail.Current, o.ScopesOverlap)
-							if len(conflicts) > 0 {
-								state.addConfirmedConflicts = make(map[conflictIdentity]struct{}, len(conflicts))
-								for _, cf := range conflicts {
-									state.addConfirmedConflicts[conflictIdentity{id: cf.ID, scope: cf.Scope}] = struct{}{}
-								}
-							}
+							state.addConfirmation.Record(curScope, toCoreChord(detail.Current), conflictIdentities(conflicts))
 						}
 						state.AddError = ""
 					},

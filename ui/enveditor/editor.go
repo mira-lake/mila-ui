@@ -1,12 +1,11 @@
 package enveditor
 
 import (
-	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/envcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -32,26 +31,6 @@ type Options struct {
 	Environment        bool
 	ReadOnly, Disabled bool
 	OnChange           func([]Variable)
-}
-
-// draftExport belongs to the mounted editor. Its text is the CopyButton
-// payload for the current rows and is released when leaving environment mode.
-type draftExport struct {
-	source *rowRevision
-	text   string
-	issues []Problem
-}
-
-func (d *draftExport) prepare(source *rowRevision, values []Variable) {
-	if d.source == source {
-		return
-	}
-	pairs := make([]Pair, len(values))
-	for i, v := range values {
-		pairs[i] = Pair{Key: v.Key, Value: v.Value}
-	}
-	d.text, d.issues = formatPairs(pairs)
-	d.source = source
 }
 
 // ownerGen tracks State pointer swaps so section keys stay clean strings while
@@ -94,45 +73,37 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 	lateDisabled := ui.Local(root, "env-disabled", func() bool { return false })
 	watch := paintutil.BindDisabledWatch(c, root)
 	writable := o.OnChange != nil && !o.ReadOnly && !root.IsDisabled() && !*lateDisabled && !c.WindowHidden()
-	idsOK := source.validIDs
+	idsOK := source.ValidIDs
 	canImport := o.Environment && writable && idsOK
 	text := func(key string) string { return i18n.Text(c, "env"+key, nil) }
-	if s.pendingImport != nil {
-		adopted := slices.Equal(values, s.pendingImport)
-		s.pendingImport = nil
-		if adopted {
-			s.importing, s.pasteText, s.importError = false, "", ""
-			if canImport {
-				s.paste.Focus(c)
-			}
-		} else {
-			s.importError = text("NotAdopted")
-			if canImport {
-				s.pasteInput.Focus(c)
-			}
+	switch envcore.ReconcilePendingImportFunc(&s.store, values, toCoreVariable) {
+	case envcore.ImportAdopted:
+		if canImport {
+			s.paste.Focus(c)
+		}
+	case envcore.ImportRejected:
+		s.store.ImportError = text("NotAdopted")
+		if canImport {
+			s.pasteInput.Focus(c)
 		}
 	}
 	if !canImport {
 		s.paste.CancelFocus(c)
 		s.pasteInput.CancelFocus(c)
 	}
-	showImport := canImport && s.importing
-	focus := s.focus
-	s.focus = rowFocus{}
-	if !writable || !idsOK || s.rows[focus.removedID] != nil {
-		focus = rowFocus{}
-	}
+	showImport := canImport && s.store.Importing
+	focus := s.store.TakeFocus(writable, idsOK)
 	emit := func(next []Variable) {
 		if writable {
-			s.resync = true
+			s.store.MarkResync()
 			o.OnChange(next)
 		}
 	}
-	export := ui.Local(root, "env-export", func() draftExport { return draftExport{} })
+	export := ui.Local(root, "env-export", func() envcore.ExportCache { return envcore.ExportCache{} })
 	if o.Environment && idsOK {
-		export.prepare(source, values)
+		envcore.PrepareExportFunc(export, source, values, toCoreVariable)
 	} else {
-		*export = draftExport{}
+		export.Reset()
 	}
 	root.Children(func() {
 		c.Key(envSectionKey(gen, "header"))
@@ -147,7 +118,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 				}
 			})
 			if o.Environment {
-				canCopy := idsOK && len(export.issues) == 0
+				canCopy := idsOK && len(export.Issues) == 0
 				key := "copy"
 				if len(values) == 0 {
 					// A valid empty export and an invalid draft both have empty
@@ -160,10 +131,10 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 					switch {
 					case !idsOK:
 						blockedHint = text("CopyBlockedIDs")
-					case len(export.issues) == 1:
+					case len(export.Issues) == 1:
 						blockedHint = text("CopyBlockedOne")
 					default:
-						blockedHint = i18n.Text(c, "envCopyBlockedMany", map[string]any{"count": len(export.issues)})
+						blockedHint = i18n.Text(c, "envCopyBlockedMany", map[string]any{"count": len(export.Issues)})
 					}
 				}
 				ui.Row(c.Key("copy-actions")).AlignItems(ui.Center).Gap(8).Wrap().Shrink(0).Children(func() {
@@ -175,12 +146,12 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 					if blockedHint != "" {
 						copySlot.KeepFocus().Tooltip(blockedHint).ObserveInput(func(ev ui.InputEvent) {
 							if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-								s.revealDeferred()
+								s.store.RevealDeferred()
 							}
 						})
 					}
 					copySlot.Children(func() {
-						btn := button.CopyButton(c.Key(key), text("Copy"), export.text, button.CopyButtonOptions{Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !canCopy, ReduceMotion: true}})
+						btn := button.CopyButton(c.Key(key), text("Copy"), export.Text, button.CopyButtonOptions{Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !canCopy, ReduceMotion: true}})
 						if blockedHint != "" {
 							btn.Description(blockedHint)
 						}
@@ -194,31 +165,26 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 				ui.Text(c, text("IDs")).Padding(12, 16).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 				return
 			}
-			issues := export.issues
+			issues := export.Issues
 			for i := range values {
 				id := values[i].ID
 				r := s.rows[id]
+				draft := r.draft
 				edit := func() {
-					r.deferred = false
-					if next, _, ok := s.proposal(values, id); ok {
+					draft.Deferred = false
+					if next, _, ok := envcore.ProposalMapped(&s.store, values, id, toCoreVariable, fromCoreVariable); ok {
 						emit(next)
 					}
 				}
-				if r.deferred {
+				if draft.Deferred {
 					if r.keyHandle.Focused(c) {
-						r.sawKeyFocus = true
-					} else if r.sawKeyFocus {
-						r.deferred = false
+						draft.SawKeyFocus = true
+					} else if draft.SawKeyFocus {
+						draft.Deferred = false
 					}
 				}
-				code := ""
-				if len(issues) > 0 && issues[0].Row == i+1 {
-					code = issues[0].Code
-					issues = issues[1:]
-				}
-				if r.deferred && code == "name" && values[i].Key == "" {
-					code = ""
-				}
+				var code string
+				code, issues = envcore.RowIssueCode(i, values[i].Key, draft.Deferred, issues)
 				keyInvalid, valueInvalid := code != "" && code != "text", code == "text"
 				c.Key(envRowKey(id))
 				ui.Column(c).FillWidth().MinWidth(0).Gap(5).Padding(8, 16).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
@@ -227,11 +193,11 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 						c.Key("key-slot")
 						ui.Column(c).Basis(0).Grow(1).MinWidth(0).Children(func() {
 							c.Key("key")
-							input.Input(c, &r.key, input.Options{Label: label, Placeholder: "KEY", Size: button.Small, ReadOnly: !writable, Invalid: keyInvalid}).Bind(&r.keyHandle).
+							input.Input(c, &draft.Key, input.Options{Label: label, Placeholder: "KEY", Size: button.Small, ReadOnly: !writable, Invalid: keyInvalid}).Bind(&r.keyHandle).
 								OnChange(edit)
-							if focus.targetID == id {
+							if focus.TargetID == id {
 								r.keyHandle.Focus(c)
-								r.sawKeyFocus = true
+								draft.SawKeyFocus = true
 							}
 						})
 						c.Key("value-slot")
@@ -239,7 +205,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 							c.Key("value")
 							// Short values stay compact; long or multiline values grow to
 							// three lines, then scroll without changing native identity.
-							textarea.TextArea(c, &r.value, textarea.Options{
+							textarea.TextArea(c, &draft.Value, textarea.Options{
 								Size:        theme.ControlSmall,
 								MinLines:    1,
 								MaxLines:    3,
@@ -251,21 +217,14 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 						})
 						c.Key("remove")
 						button.IconButton(c, text("Remove")+": "+label, icons.Trash2(), button.Style{Variant: button.Quiet, Size: button.Small, Disabled: !writable, ReduceMotion: true}).OnClick(func() {
-							next, at, ok := s.proposal(values, id)
-							if !ok {
-								return
+							if next, ok := envcore.ProposeRemoveFunc(&s.store, values, id, toCoreVariable); ok {
+								emit(fromCoreVariables(next))
 							}
-							next = slices.Delete(next, at, at+1)
-							s.focus = rowFocus{removedID: id}
-							if len(next) > 0 {
-								s.focus.targetID = next[max(0, at-1)].ID
-							}
-							emit(next)
 						})
 					})
 					if code != "" {
 						c.Key("problem")
-						message := ui.Text(c, text(problemLabel(code))).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
+						message := ui.Text(c, text(envcore.ProblemLabelKey(code))).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 						target := r.keyHandle
 						if valueInvalid {
 							target = r.valueHandle
@@ -283,28 +242,18 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 		ui.Row(c).Wrap().FillWidth().MinWidth(0).Gap(8).Padding(10, 16).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base).Children(func() {
 			c.Key("add")
 			button.Button(c, text("Add"), button.Options{Icon: icons.Plus(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !writable || !idsOK, ReduceMotion: true}}).Bind(&s.add).OnClick(func() {
-				next, _, ok := s.proposal(values, "")
-				if !ok {
-					return
+				if next, _, ok := envcore.ProposeAddFunc(&s.store, values, toCoreVariable); ok {
+					emit(fromCoreVariables(next))
 				}
-				next = s.appendPairs(next, []Pair{{}})
-				addedID := next[len(next)-1].ID
-				s.focus = rowFocus{targetID: addedID}
-				s.addedBlankID = addedID
-				emit(next)
 			})
-			if focus.removedID != "" && focus.targetID == "" {
+			if focus.RemovedID != "" && focus.TargetID == "" {
 				s.add.Focus(c)
 			}
 			if o.Environment {
 				c.Key("paste")
 				button.Button(c, text("Paste"), button.Options{Icon: icons.ClipboardPaste(), Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: !writable || !idsOK, ReduceMotion: true}}).Bind(&s.paste).Expanded(showImport).OnClick(func() {
-					s.importing = !s.importing
-					s.importError = ""
-					if s.importing {
+					if s.store.ToggleImport() {
 						s.pasteInput.Focus(c)
-					} else {
-						s.pasteText = ""
 					}
 				})
 			}
@@ -313,33 +262,10 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 	return root
 }
 
-func problemLabel(code string) string {
-	switch code {
-	case "name":
-		return "NameError"
-	case "duplicate":
-		return "DuplicateError"
-	case "text":
-		return "TextError"
-	case "conflict":
-		return "ConflictError"
-	case "unclosed":
-		return "UnclosedError"
-	case "escape":
-		return "EscapeError"
-	case "trailing":
-		return "TrailingError"
-	default:
-		return "SyntaxError"
-	}
-}
 func importPanel(c *ui.Context, s *State, values []Variable, tok theme.Tokens, emit func([]Variable)) {
 	text := func(key string) string { return i18n.Text(c, "env"+key, nil) }
 	close := func() {
-		s.importing = false
-		s.pasteText = ""
-		s.importError = ""
-		s.pendingImport = nil
+		s.store.CloseImport()
 		s.paste.Focus(c)
 	}
 	panel := ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(12, 16).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Base)
@@ -347,54 +273,40 @@ func importPanel(c *ui.Context, s *State, values []Variable, tok theme.Tokens, e
 		ui.Text(c, text("PasteTitle")).FontSize(tok.Typography.Body).FontWeight(500)
 		ui.Text(c, text("PasteHelp")).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 		c.Key("paste-text")
-		editor := textarea.TextArea(c, &s.pasteText, textarea.Options{Label: text("PasteTitle"), Placeholder: "APP_URL=https://example.com\nREGION=eu-west", MinLines: 4, MaxLines: 7, Invalid: s.importError != ""}).Bind(&s.pasteInput).
-			OnChange(func() { s.importError = "" })
+		editor := textarea.TextArea(c, &s.store.PasteText, textarea.Options{Label: text("PasteTitle"), Placeholder: "APP_URL=https://example.com\nREGION=eu-west", MinLines: 4, MaxLines: 7, Invalid: s.store.ImportError != ""}).Bind(&s.pasteInput).
+			OnChange(func() { s.store.ImportError = "" })
 		keys := overlay.TrackPreedit(editor)
 		if keys.Shortcut(editor, 0, ui.KeyEscape) {
 			panel.SetChanged().OnChange(close)
 		}
-		if s.importError != "" {
+		if s.store.ImportError != "" {
 			c.Key("import-error")
-			ui.Text(c, s.importError).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
+			ui.Text(c, s.store.ImportError).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).Role(ui.RoleAlert)
 		}
 		c.Key("import-actions")
 		ui.Row(c).Wrap().Gap(8).Justify(ui.End).Children(func() {
 			c.Key("cancel")
 			button.Button(c, text("Cancel"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}}).OnClick(close)
 			c.Key("confirm")
-			button.Button(c, text("Import"), button.Options{Style: button.Style{Variant: button.Primary, Size: button.Small, Disabled: s.pasteText == "", ReduceMotion: true}}).OnClick(func() {
-				parsed, err := Parse(s.pasteText)
-				if err != nil {
-					var p *Problem
-					if errors.As(err, &p) {
-						s.importError = fmt.Sprintf("%s %d:%d · %s", text("Line"), p.Line, p.Column, text(problemLabel(p.Code)))
+			button.Button(c, text("Import"), button.Options{Style: button.Style{Variant: button.Primary, Size: button.Small, Disabled: s.store.PasteText == "", ReduceMotion: true}}).OnClick(func() {
+				res := envcore.PrepareImportFunc(&s.store, values, toCoreVariable)
+				switch res.Status {
+				case envcore.ImportParseError:
+					if res.Problem != nil {
+						s.store.ImportError = fmt.Sprintf("%s %d:%d · %s", text("Line"), res.Problem.Line, res.Problem.Column, text(envcore.ProblemLabelKey(res.Problem.Code)))
 					}
 					s.pasteInput.Focus(c)
-					return
-				}
-				if len(parsed) == 0 {
-					s.importError = text("EmptyImport")
+				case envcore.ImportEmpty:
+					s.store.ImportError = text("EmptyImport")
 					s.pasteInput.Focus(c)
+				case envcore.ImportInvalidIDs:
 					return
+				case envcore.ImportConflict:
+					s.store.ImportError = fmt.Sprintf("%s %d · %s: %s", text("Assignment"), res.ConflictIndex, res.ConflictKey, text("ConflictError"))
+					s.pasteInput.Focus(c)
+				case envcore.ImportOK:
+					emit(fromCoreVariables(res.Proposed))
 				}
-				next, _, ok := s.proposal(values, "")
-				if !ok {
-					return
-				}
-				seen := map[string]bool{}
-				for _, v := range next {
-					seen[v.Key] = true
-				}
-				for i, p := range parsed {
-					if seen[p.Key] {
-						s.importError = fmt.Sprintf("%s %d · %s: %s", text("Assignment"), i+1, p.Key, text("ConflictError"))
-						s.pasteInput.Focus(c)
-						return
-					}
-				}
-				next = s.appendPairs(next, parsed)
-				s.pendingImport = slices.Clone(next)
-				emit(next)
 			})
 		})
 	})

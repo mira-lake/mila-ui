@@ -2,12 +2,10 @@ package treetable
 
 import (
 	"errors"
-	"fmt"
-	"maps"
-	"slices"
 	"weak"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/treetablecore"
 )
 
 // TreeTableRow describes hierarchy and an accessible name, not business cells.
@@ -40,67 +38,54 @@ type TreeTableRequest struct {
 var ErrTreeTableStaleRequest = errors.New("tree table: stale child request")
 var ErrTreeTableClosed = errors.New("tree table: state is closed")
 
-type treeTableKey struct {
-	row    *treeTableNode
-	notice bool
+type treeTableKey = treetablecore.Key
+type treeTableNode = treetablecore.Node
+
+func readTreeRow(r TreeTableRow) treetablecore.RowInput[TreeTableRow] {
+	return treetablecore.RowInput[TreeTableRow]{
+		ID:          r.ID,
+		Label:       r.Label,
+		Children:    r.Children,
+		HasChildren: r.HasChildren,
+		Disabled:    r.Disabled,
+	}
 }
 
-// String formats the row ID and notice role as a short, deterministic key
-// for native automation and inspection without struct punctuation.
-func (k treeTableKey) String() string {
-	if k.row == nil || k.row.id == "" {
-		return ""
-	}
-	if k.notice {
-		return "notice:" + k.row.id
-	}
-	return "row:" + k.row.id
+func toCoreSort(order ui.SortOrder) treetablecore.SortOrder {
+	return treetablecore.SortOrder{Column: order.Column, Descending: order.Descending}
 }
 
-type treeTableNode struct {
-	id, label string
-	parent    string
-	children  []string
-	// Refreshing a known snapshot can change status without making it unknown.
-	unknownChildren bool
-	status          TreeTableLoadState
-	message         string
-	request         uint64
-	eligible        int
-	check           ui.CheckState
-	disabled        bool
-	labelDetached   bool
-	depth           int
+func toUILoadState(status treetablecore.LoadState) TreeTableLoadState {
+	switch status {
+	case treetablecore.LoadUnloaded:
+		return TreeTableUnloaded
+	case treetablecore.LoadLoading:
+		return TreeTableLoading
+	case treetablecore.LoadFailed:
+		return TreeTableLoadFailed
+	default:
+		return TreeTableReady
+	}
 }
 
 // State retains one window's hierarchy, open rows, native cursor,
 // column layout, sort request and independent cascading checkbox selection.
 // ReplaceRows/ReceiveChildren run on the UI thread, as does native input.
 type State struct {
-	Sort                                ui.SortOrder
-	outline                             *ui.OutlineState[treeTableKey]
-	pendingCursor                       treeTableKey
-	previousOutline                     weak.Pointer[ui.OutlineState[treeTableKey]]
-	cursor                              int
-	openCount                           int
-	nodes                               map[string]*treeTableNode
-	nodesPeak                           int
-	roots                               []string
-	order                               treeTableOrder
-	rootOrder                           []treeTableKey
-	sorted                              ui.SortOrder
-	revision, orderedRevision, sequence uint64
-	eligibleTotal                       int
-	selectableInit                      bool
-	lastSelectable                      bool
-	leafIDs, pendingIDs                 []string
-	hasDisabled                         bool
-	lockAll                             bool
-	lockedOpen                          ui.Selection[treeTableKey]
-	knownOpen                           map[treeTableKey]struct{}
-	revealChildOf                       treeTableKey
-	subtleScope                         subtleTreeScope
-	closed                              bool
+	Sort            ui.SortOrder
+	tree            treetablecore.Tree
+	outline         *ui.OutlineState[treeTableKey]
+	pendingCursor   treeTableKey
+	previousOutline weak.Pointer[ui.OutlineState[treeTableKey]]
+	cursor          int
+	openCount       int
+	selectableInit  bool
+	lastSelectable  bool
+	lockAll         bool
+	lockedOpen      ui.Selection[treeTableKey]
+	knownOpen       map[treeTableKey]struct{}
+	revealChildOf   treeTableKey
+	subtleScope     subtleTreeScope
 }
 
 // NewTreeTableState constructs an initialized State value.
@@ -113,67 +98,21 @@ func NewTreeTableState(rows []TreeTableRow) (*State, error) {
 	return s, nil
 }
 
-func (s *State) indexTreeRows(rows []TreeTableRow, parent *treeTableNode, inheritCheck bool, nodes map[string]*treeTableNode, reserved func(string) bool) ([]string, error) {
-	ids := make([]string, 0, len(rows))
-	for _, row := range rows {
-		if row.ID == "" {
-			return nil, errors.New("tree table: empty row ID")
-		}
-		if nodes[row.ID] != nil || (reserved != nil && reserved(row.ID)) {
-			return nil, fmt.Errorf("tree table: duplicate row ID %q", row.ID)
-		}
-		n := &treeTableNode{id: row.ID, label: row.Label, disabled: row.Disabled}
-		if parent != nil {
-			n.parent = parent.id
-			n.disabled = n.disabled || parent.disabled
-			n.depth = parent.depth + 1
-		}
-		if n.label == "" {
-			n.label = row.ID
-		}
-		if row.HasChildren && row.Children == nil {
-			n.unknownChildren = true
-			n.status = TreeTableUnloaded
-		}
-		nodes[row.ID] = n
-		if len(row.Children) > 0 {
-			children, err := s.indexTreeRows(row.Children, n, inheritCheck, nodes, reserved)
-			if err != nil {
-				return nil, err
-			}
-			n.children = children
-		} else {
-			// The old snapshot remains readable until the new index is valid.
-			inherited := inheritCheck && !n.disabled
-			wasChecked := s.CheckState(row.ID) == ui.CheckOn
-			n.check = checkValue(inherited || wasChecked)
-		}
-		ids = append(ids, row.ID)
-	}
-	return ids, nil
-}
-
 // ReplaceRows adopts an authoritative full known snapshot atomically. Stable
 // open/check IDs survive; omitted IDs and in-flight loads do not. Call after
 // source values used by Compare change, even if hierarchy is unchanged.
 func (s *State) ReplaceRows(rows []TreeTableRow) error {
-	if s == nil || s.closed {
+	if s == nil || s.tree.Closed() {
 		return ErrTreeTableClosed
 	}
-	nodes := make(map[string]*treeTableNode, len(rows))
-	roots, err := s.indexTreeRows(rows, nil, false, nodes, nil)
-	if err != nil {
+	if err := treetablecore.ReplaceRowsFunc(&s.tree, rows, readTreeRow); err != nil {
+		if errors.Is(err, treetablecore.ErrClosed) {
+			return ErrTreeTableClosed
+		}
 		return err
 	}
-	s.roots = roots
-	s.replaceIndex(nodes)
-	s.finishSnapshot()
+	s.retireOutline()
 	return nil
-}
-
-func (s *State) branch(id string) bool {
-	n := s.nodes[id]
-	return n != nil && (len(n.children) > 0 || n.status != TreeTableReady)
 }
 
 // IsExpanded reports whether id is marked expanded, even if an ancestor is collapsed.
@@ -182,7 +121,7 @@ func (s *State) IsExpanded(id string) bool {
 		return false
 	}
 	outline := s.activeOutline()
-	return outline != nil && outline.Open.Has(treeTableKey{row: s.nodes[id]})
+	return outline != nil && outline.Open.Has(treeTableKey{Row: s.tree.Node(id)})
 }
 
 // Label returns the row's label, or its ID if no label was supplied.
@@ -191,10 +130,7 @@ func (s *State) Label(id string) string {
 	if s == nil {
 		return ""
 	}
-	if n := s.nodes[id]; n != nil {
-		return n.label
-	}
-	return ""
+	return s.tree.Label(id)
 }
 
 // HasChildren reports whether id has known children or names a branch whose
@@ -203,7 +139,7 @@ func (s *State) HasChildren(id string) bool {
 	if s == nil {
 		return false
 	}
-	return s.branch(id)
+	return s.tree.HasChildren(id)
 }
 
 // LoadState returns the row's child-loading status, including refreshes of
@@ -212,10 +148,7 @@ func (s *State) LoadState(id string) TreeTableLoadState {
 	if s == nil {
 		return TreeTableReady
 	}
-	if n := s.nodes[id]; n != nil {
-		return n.status
-	}
-	return TreeTableReady
+	return toUILoadState(s.tree.LoadState(id))
 }
 
 // LoadError returns the current failure message for a row in TreeTableError,
@@ -225,10 +158,7 @@ func (s *State) LoadError(id string) string {
 	if s == nil {
 		return ""
 	}
-	if n := s.nodes[id]; n != nil {
-		return n.message
-	}
-	return ""
+	return s.tree.LoadError(id)
 }
 
 // RequestChildren begins or refreshes one branch without discarding old rows.
@@ -237,141 +167,27 @@ func (s *State) RequestChildren(id string) (TreeTableRequest, bool) {
 	if s == nil {
 		return TreeTableRequest{}, false
 	}
-	n := s.nodes[id]
-	if s.closed || n == nil || n.status == TreeTableLoading || !s.branch(id) {
+	req, ok := s.tree.RequestChildren(id)
+	if !ok {
 		return TreeTableRequest{}, false
 	}
-	s.sequence++
-	n.request = s.sequence
-	n.status = TreeTableLoading
-	n.message = ""
-	s.revision++
-	return TreeTableRequest{ID: id, Token: n.request, owner: s}, true
+	return TreeTableRequest{ID: req.ID, Token: req.Token, owner: s}, true
 }
 
 // ReceiveChildren adopts one reply on the original UI thread. Failed reads keep
 // existing children. Invalid snapshots fail visibly and preserve the old tree.
 func (s *State) ReceiveChildren(req TreeTableRequest, rows []TreeTableRow, loadErr error) error {
-	if s == nil {
+	if s == nil || req.owner != s {
 		return ErrTreeTableStaleRequest
 	}
-	n := s.nodes[req.ID]
-	if s.closed || req.owner != s || req.Token == 0 || n == nil || n.request != req.Token || n.status != TreeTableLoading {
+	adopted, err := treetablecore.ReceiveChildrenFunc(&s.tree, s.tree.BindRequest(req.ID, req.Token), rows, loadErr, readTreeRow)
+	if errors.Is(err, treetablecore.ErrStaleRequest) {
 		return ErrTreeTableStaleRequest
 	}
-	if loadErr != nil {
-		n.status = TreeTableLoadFailed
-		n.message = loadErr.Error()
-		s.revision++
-		return nil
+	if adopted {
+		s.retireOutline()
 	}
-	inherited := n.check == ui.CheckOn
-	ids, err := s.replaceChildIndex(n, rows, inherited)
-	if err != nil {
-		n.status = TreeTableLoadFailed
-		n.message = err.Error()
-		s.revision++
-		return err
-	}
-	n.children = ids
-	n.unknownChildren = false
-	n.status = TreeTableReady
-	n.message = ""
-	n.request = 0
-	n.check = checkValue(inherited)
-	s.finishSnapshot()
-	return nil
-}
-
-// Stage a reply before changing any live key or node. For large branches
-// index the surviving rows directly in the new map.
-func (s *State) replaceChildIndex(parent *treeTableNode, rows []TreeTableRow, inheritCheck bool) ([]string, error) {
-	oldCount := s.countRows(parent.children)
-	retained := len(s.nodes) - oldCount
-	half := len(s.nodes) / 2
-	rebuild := max(oldCount, len(rows)) > half
-	var oldSubtree, next map[string]*treeTableNode
-	var reserved func(string) bool
-	if rebuild {
-		next = make(map[string]*treeTableNode, retained+len(rows))
-		s.copyRows(next, s.roots, parent)
-	} else {
-		next = make(map[string]*treeTableNode, len(rows))
-		if oldCount != 0 {
-			oldSubtree = make(map[string]*treeTableNode, oldCount)
-			s.copyRows(oldSubtree, parent.children, nil)
-		}
-		reserved = func(id string) bool { return s.nodes[id] != nil && oldSubtree[id] == nil }
-	}
-	ids, err := s.indexTreeRows(rows, parent, inheritCheck, next, reserved)
-	if err != nil {
-		return nil, err
-	}
-	// Nested replies can be large even with one immediate child. Rebuilding
-	// also releases spare buckets after a series of small removals.
-	if !rebuild && (len(next) > half || s.nodesPeak > 2*(retained+len(next))) {
-		s.copyRows(next, s.roots, parent)
-		rebuild = true
-	}
-	if rebuild {
-		s.replaceIndex(next)
-	} else {
-		// Equal IDs in the two snapshots may use different string storage.
-		// Remove the old keys before installing the validated snapshot's IDs.
-		for id := range oldSubtree {
-			delete(s.nodes, id)
-		}
-		reuseTreeNodes(oldSubtree, next)
-		maps.Copy(s.nodes, next)
-		s.nodesPeak = max(s.nodesPeak, len(s.nodes))
-	}
-	return ids, nil
-}
-
-func (s *State) copyRows(dst map[string]*treeTableNode, ids []string, skipChildrenOf *treeTableNode) {
-	for _, id := range ids {
-		n := s.nodes[id]
-		dst[n.id] = n
-		if n != skipChildrenOf {
-			s.copyRows(dst, n.children, skipChildrenOf)
-		}
-	}
-}
-
-func (s *State) countRows(ids []string) int {
-	count := len(ids)
-	for _, id := range ids {
-		count += s.countRows(s.nodes[id].children)
-	}
-	return count
-}
-
-// Native keys and deferred input refer to nodes. After validation, preserve
-// surviving identities and release all fields of removed rows.
-func reuseTreeNodes(previous, next map[string]*treeTableNode) {
-	for id, old := range previous {
-		switch n := next[id]; {
-		case n == nil:
-			*old = treeTableNode{}
-		case n != old:
-			*old = *n
-			next[n.id] = old
-		}
-	}
-}
-
-func (s *State) replaceIndex(next map[string]*treeTableNode) {
-	if s.outline != nil {
-		reuseTreeNodes(s.nodes, next)
-	}
-	s.nodes = next
-	s.nodesPeak = len(next)
-}
-
-func (s *State) finishSnapshot() {
-	s.retireOutline()
-	s.revision++
-	s.resetChecks()
+	return err
 }
 
 func (s *State) activeOutline() *ui.OutlineState[treeTableKey] {
@@ -395,7 +211,7 @@ func (s *State) retireOutline() {
 		key = treeTableKey{}
 	}
 	s.pendingCursor = key
-	if s.closed {
+	if s.tree.Closed() {
 		clearTreeExpansionHook(old)
 	}
 	if old.Rows() > 0 {
@@ -403,18 +219,11 @@ func (s *State) retireOutline() {
 	}
 	var open ui.Selection[treeTableKey]
 	s.lockedOpen = ui.Selection[treeTableKey]{}
-	for key := range old.Open.All() {
-		if s.branch(key.row.id) {
-			open.Add(key)
-			if s.lockAll || key.row.disabled {
-				s.lockedOpen.Add(key)
-			}
-		}
-	}
+	s.tree.PruneOpen(&old.Open, &open, &s.lockedOpen, s.lockAll)
 	if !reportsTreeExpansion {
-		s.syncKnownOpen(open)
+		s.knownOpen = treetablecore.SyncKnownOpen(&open, s.knownOpen)
 	}
-	if s.revealChildOf.row != nil && !open.Has(s.revealChildOf) {
+	if s.revealChildOf.Row != nil && !open.Has(s.revealChildOf) {
 		s.revealChildOf = treeTableKey{}
 	}
 	old.Open = open
@@ -439,7 +248,7 @@ func (s *State) lockDisclosures(outline *ui.OutlineState[treeTableKey], all bool
 		return
 	}
 	for key := range s.lockedOpen.All() {
-		if !key.row.disabled {
+		if !key.Row.Disabled {
 			s.lockedOpen.Remove(key)
 		}
 	}
@@ -453,7 +262,7 @@ func (s *State) currentKey() (treeTableKey, bool) {
 		}
 		key = outline.Item(s.cursor)
 	}
-	return key, key.row != nil && key.row.id != ""
+	return key, key.Row != nil && key.Row.ID != ""
 }
 
 // CurrentID is the focused/current native row, independent of checkbox selection.
@@ -462,21 +271,21 @@ func (s *State) CurrentID() string {
 		return ""
 	}
 	key, ok := s.currentKey()
-	if !ok || key.notice {
+	if !ok || key.Notice {
 		return ""
 	}
-	return key.row.id
+	return key.Row.ID
 }
 
 // SetExpanded changes presentation only; it does not start host I/O.
 func (s *State) SetExpanded(id string, open bool) {
-	if s == nil || s.closed || !s.branch(id) {
+	if s == nil || s.tree.Closed() || !s.tree.Branch(id) {
 		return
 	}
-	key := treeTableKey{row: s.nodes[id]}
+	key := treeTableKey{Row: s.tree.Node(id)}
 	// Disabled disclosures follow host changes even when the outline
 	// processes native input in the same build.
-	if s.lockAll || key.row.disabled {
+	if s.lockAll || key.Row.Disabled {
 		if open {
 			s.lockedOpen.Add(key)
 		} else {
@@ -501,23 +310,13 @@ func (s *State) SetExpanded(id string, open bool) {
 	if s.revealChildOf == key {
 		s.revealChildOf = treeTableKey{}
 	}
-	if current, ok := s.currentKey(); ok {
-		for parent := current.row.id; parent != ""; {
-			if parent == id {
-				s.pendingCursor = key
-				for i := range outline.Rows() {
-					if outline.Item(i) == key {
-						s.cursor = i
-						break
-					}
-				}
+	if current, ok := s.currentKey(); ok && s.tree.HasAncestor(current.Row.ID, id) {
+		s.pendingCursor = key
+		for i := range outline.Rows() {
+			if outline.Item(i) == key {
+				s.cursor = i
 				break
 			}
-			n := s.nodes[parent]
-			if n == nil {
-				break
-			}
-			parent = n.parent
 		}
 	}
 	outline.Open.Remove(key)
@@ -538,88 +337,34 @@ func (s *State) addKnownOpen(key treeTableKey) {
 }
 
 func (s *State) markInteractiveExpand(key treeTableKey) {
-	if key.row == nil || key.notice {
+	if key.Row == nil || key.Notice {
 		return
 	}
 	s.addKnownOpen(key)
 	// Preserve the shallowest/first triggered branch in a recursive expansion
 	// batch so deeper descendants do not scroll the triggered parent out of view.
-	if s.revealChildOf.row == nil || key.row.depth < s.revealChildOf.row.depth {
+	if s.revealChildOf.Row == nil || key.Row.Depth < s.revealChildOf.Row.Depth {
 		s.revealChildOf = key
-	}
-}
-
-func (s *State) firstNewlyExpanded(open ui.Selection[treeTableKey]) treeTableKey {
-	if reportsTreeExpansion {
-		return treeTableKey{}
-	}
-	for key := range open.All() {
-		if _, known := s.knownOpen[key]; !known && key.row != nil && !key.notice && !key.row.disabled {
-			return s.findExpanded(s.rootOrder, open)
-		}
-	}
-	return treeTableKey{}
-}
-
-func (s *State) findExpanded(keys []treeTableKey, open ui.Selection[treeTableKey]) treeTableKey {
-	for _, key := range keys {
-		if key.row == nil || key.notice || key.row.disabled || !open.Has(key) {
-			continue
-		}
-		if _, known := s.knownOpen[key]; !known {
-			return key
-		}
-		if found := s.findExpanded(s.order.children(key), open); found.row != nil {
-			return found
-		}
-	}
-	return treeTableKey{}
-}
-
-func (s *State) syncKnownOpen(open ui.Selection[treeTableKey]) {
-	if reportsTreeExpansion {
-		return
-	}
-	if open.Len() == 0 {
-		if len(s.knownOpen) > 0 {
-			clear(s.knownOpen)
-		}
-		return
-	}
-	for key := range s.knownOpen {
-		if !open.Has(key) {
-			delete(s.knownOpen, key)
-		}
-	}
-	if s.knownOpen == nil {
-		s.knownOpen = make(map[treeTableKey]struct{}, open.Len())
-	}
-	for key := range open.All() {
-		if _, ok := s.knownOpen[key]; !ok {
-			s.knownOpen[key] = struct{}{}
-		}
 	}
 }
 
 // ExpandLoaded opens known branches without fetching unknown descendants.
 func (s *State) ExpandLoaded() {
-	if s == nil || s.closed {
+	if s == nil || s.tree.Closed() {
 		return
 	}
-	for _, n := range s.nodes {
-		if len(n.children) > 0 {
-			s.SetExpanded(n.id, true)
-		}
-	}
+	s.tree.ForEachLoadedBranch(func(id string) {
+		s.SetExpanded(id, true)
+	})
 }
 
 // CollapseAll collapses every branch, including nested branches, and preserves
 // checkbox selection. It has no effect after Close.
 func (s *State) CollapseAll() {
-	if s == nil || s.closed || s.outline == nil {
+	if s == nil || s.tree.Closed() || s.outline == nil {
 		return
 	}
-	for _, id := range s.roots {
+	for _, id := range s.tree.Roots() {
 		s.SetExpanded(id, false)
 	}
 	outline := s.activeOutline()
@@ -634,37 +379,39 @@ func (s *State) CollapseAll() {
 // ReplaceRows then returns ErrTreeTableClosed and ReceiveChildren returns
 // ErrTreeTableStaleRequest. The last rows and checkbox states remain readable.
 func (s *State) Close() {
-	if s == nil || s.closed {
+	if s == nil || s.tree.Closed() {
 		return
 	}
-	s.closed = true
+	s.tree.Close()
 	s.lockAll = true
 	s.revealChildOf = treeTableKey{}
 	s.retireOutline()
-	s.trimCheckIDs()
 }
 
 func (s *State) prepareRows(compare func(column, a, b string) int) int {
 	if s.outline == nil {
 		s.outline = &ui.OutlineState[treeTableKey]{Generation: 1}
 	}
-	orderChanged := s.order == nil || s.orderedRevision != s.revision || s.sorted != s.Sort
+	orderChanged := s.tree.OrderDirty(toCoreSort(s.Sort))
 	openCount := s.activeOutline().Open.Len()
 	if !orderChanged && s.openCount == openCount {
 		return -1
 	}
 	if orderChanged {
-		s.prepareOrder(compare)
+		if s.tree.PrepareOrder(toCoreSort(s.Sort), func() treetablecore.SortOrder { return toCoreSort(s.Sort) }, compare) {
+			s.outline.Generation = max(1, s.outline.Generation+1)
+		}
 	}
-	s.openCount = s.activeOutline().Open.Len()
+	outline := s.activeOutline()
+	s.openCount = outline.Open.Len()
 	if key, ok := s.currentKey(); ok {
 		// Native list selection searches near the old index. Resolve the key
 		// against the new visible rows so a large move keeps the same row.
 		target := key
-		if key.notice && s.LoadState(key.row.id) == TreeTableReady {
-			target.notice = false
+		if key.Notice && s.LoadState(key.Row.ID) == TreeTableReady {
+			target.Notice = false
 		}
-		next := s.visibleIndex(target)
+		next := s.tree.VisibleIndex(target, &outline.Open)
 		if target != key && next == s.cursor {
 			// Native reconciliation still remembers the notice at this index.
 			// Restore the replacement cursor once List has reconciled its keys.
@@ -674,123 +421,4 @@ func (s *State) prepareRows(compare func(column, a, b string) int) int {
 		s.cursor = next
 	}
 	return -1
-}
-
-const maxPrepareOrderAttempts = 4
-
-func (s *State) prepareOrder(compare func(column, a, b string) int) {
-	buildOrder := func(allowCompare bool) (bool, []treeTableKey, treeTableOrder, ui.SortOrder, uint64) {
-		rev := s.revision
-		sortOrder := s.Sort
-		roots := s.roots
-		nodes := s.nodes
-		stale := func() bool {
-			return s.revision != rev || s.Sort != sortOrder || s.closed
-		}
-		useCompare := allowCompare && compare != nil && sortOrder.Column != "" && !s.closed
-		order := func(ids []string) ([]treeTableKey, bool) {
-			keys := make([]treeTableKey, len(ids))
-			for i, id := range ids {
-				keys[i] = treeTableKey{row: nodes[id]}
-			}
-			if useCompare && len(keys) > 1 {
-				slices.SortStableFunc(keys, func(a, b treeTableKey) int {
-					if stale() {
-						return 0
-					}
-					n := compare(sortOrder.Column, a.row.id, b.row.id)
-					if stale() {
-						return 0
-					}
-					if sortOrder.Descending {
-						if n < 0 {
-							return 1
-						}
-						if n > 0 {
-							return -1
-						}
-					}
-					return n
-				})
-			}
-			return keys, !allowCompare || !stale()
-		}
-		rootOrder, ok := order(roots)
-		if !ok {
-			return false, nil, nil, ui.SortOrder{}, 0
-		}
-		childOrder := make(treeTableOrder)
-		for _, n := range nodes {
-			if allowCompare && stale() {
-				return false, nil, nil, ui.SortOrder{}, 0
-			}
-			if len(n.children) == 0 && n.status == TreeTableReady {
-				continue
-			}
-			keys, ok := order(n.children)
-			if !ok {
-				return false, nil, nil, ui.SortOrder{}, 0
-			}
-			if n.status != TreeTableReady {
-				keys = append(keys, treeTableKey{row: n, notice: true})
-			}
-			childOrder[n] = keys
-		}
-		if allowCompare && stale() {
-			return false, nil, nil, ui.SortOrder{}, 0
-		}
-		return true, rootOrder, childOrder, sortOrder, rev
-	}
-
-	for range maxPrepareOrderAttempts {
-		if ok, rootOrder, childOrder, sortOrder, rev := buildOrder(true); ok {
-			s.publishOrder(rootOrder, childOrder, sortOrder, rev)
-			return
-		}
-	}
-	// A comparator that mutates the tree on every pass cannot settle a sorted
-	// order. Publish an unsorted order from the latest snapshot so keys and
-	// nodes remain consistent without risking unbounded reentrancy.
-	_, rootOrder, childOrder, sortOrder, rev := buildOrder(false)
-	s.publishOrder(rootOrder, childOrder, sortOrder, rev)
-}
-
-func (s *State) publishOrder(rootOrder []treeTableKey, childOrder treeTableOrder, sortOrder ui.SortOrder, rev uint64) {
-	if s.order != nil && (!slices.Equal(s.rootOrder, rootOrder) ||
-		!maps.EqualFunc(s.order, childOrder, slices.Equal[[]treeTableKey])) {
-		s.outline.Generation = max(1, s.outline.Generation+1)
-	}
-	s.rootOrder, s.order = rootOrder, childOrder
-	s.sorted, s.orderedRevision = sortOrder, rev
-}
-
-func (s *State) visibleIndex(target treeTableKey) int {
-	index := 0
-	outline := s.activeOutline()
-	var find func([]treeTableKey) bool
-	find = func(keys []treeTableKey) bool {
-		for _, key := range keys {
-			if key == target {
-				return true
-			}
-			index++
-			if outline.Open.Has(key) && find(s.order.children(key)) {
-				return true
-			}
-		}
-		return false
-	}
-	if find(s.rootOrder) {
-		return index
-	}
-	return -1
-}
-
-type treeTableOrder map[*treeTableNode][]treeTableKey
-
-func (order treeTableOrder) children(key treeTableKey) []treeTableKey {
-	if key.notice {
-		return nil
-	}
-	return order[key.row]
 }

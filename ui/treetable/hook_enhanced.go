@@ -22,7 +22,7 @@ func clearTreeExpansionHook(s *ui.OutlineState[treeTableKey]) {
 
 func configureTreeClick(s *State, o Options) bool {
 	outline := s.outline
-	if s.closed || o.ExpandMode == ExpandOnChevronOrDoubleClick {
+	if s.tree.Closed() || o.ExpandMode == ExpandOnChevronOrDoubleClick {
 		outline.List.OnRowClick = nil
 	} else {
 		outline.List.OnRowClick = func(row int) {

@@ -1,10 +1,10 @@
 package treetable
 
 import (
-	"strings"
 	"weak"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/treetablecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/tablecolumns"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -61,33 +61,33 @@ type subtleTreeScope struct {
 }
 
 func treeTableSubmit(s *State, key treeTableKey, o Options) {
-	n := key.row
-	if s.closed || o.Disabled || n == nil || n.id == "" || n.disabled {
+	n := key.Row
+	if s.tree.Closed() || o.Disabled || n == nil || n.ID == "" || n.Disabled {
 		return
 	}
-	if key.notice {
-		if n.status != TreeTableLoading {
-			treeTableRequest(s, n.id, o)
+	if key.Notice {
+		if n.Status != treetablecore.LoadLoading {
+			treeTableRequest(s, n.ID, o)
 		}
 		return
 	}
-	if s.branch(n.id) {
-		open := !s.IsExpanded(n.id)
-		s.SetExpanded(n.id, open)
+	if s.tree.Branch(n.ID) {
+		open := !s.IsExpanded(n.ID)
+		s.SetExpanded(n.ID, open)
 		if open {
 			s.markInteractiveExpand(key)
-			if n.status == TreeTableUnloaded {
-				treeTableRequest(s, n.id, o)
+			if n.Status == treetablecore.LoadUnloaded {
+				treeTableRequest(s, n.ID, o)
 			}
 		}
 	} else if o.OnActivate != nil {
-		o.OnActivate(n.id)
+		o.OnActivate(n.ID)
 	}
 }
 
 func treeTableClick(c *ui.Context, outline *ui.OutlineState[treeTableKey], s *State, key treeTableKey, o Options) {
-	n := key.row
-	if s.closed || o.Disabled || n == nil || n.id == "" {
+	n := key.Row
+	if s.tree.Closed() || o.Disabled || n == nil || n.ID == "" {
 		return
 	}
 	for i := range outline.Rows() {
@@ -97,7 +97,7 @@ func treeTableClick(c *ui.Context, outline *ui.OutlineState[treeTableKey], s *St
 		}
 	}
 	outline.List.Focus(c)
-	if n.disabled {
+	if n.Disabled {
 		return
 	}
 	treeTableSubmit(s, key, o)
@@ -124,8 +124,8 @@ func treeTableGuides(c *ui.Context, body ui.Element, depth int, color ui.Color) 
 }
 
 func treeTableRequest(s *State, id string, o Options) {
-	n := s.nodes[id]
-	if o.OnLoad == nil || o.Disabled || s.closed || n == nil || n.disabled {
+	n := s.tree.Node(id)
+	if o.OnLoad == nil || o.Disabled || s.tree.Closed() || n == nil || n.Disabled {
 		return
 	}
 	if req, ok := s.RequestChildren(id); ok {
@@ -134,10 +134,10 @@ func treeTableRequest(s *State, id string, o Options) {
 }
 
 func treeTableLoadButton(c *ui.Context, s *State, n *treeTableNode, label string, o Options) {
-	disabled := o.OnLoad == nil || o.Disabled || s.closed || n.disabled
+	disabled := o.OnLoad == nil || o.Disabled || s.tree.Closed() || n.Disabled
 	request := func() {
 		if !disabled {
-			treeTableRequest(s, n.id, o)
+			treeTableRequest(s, n.ID, o)
 		}
 	}
 	// The focused button takes Enter ahead of OutlineTable's row submission.
@@ -145,25 +145,15 @@ func treeTableLoadButton(c *ui.Context, s *State, n *treeTableNode, label string
 		Shrink(0).OnClick(request).OnShortcut(0, ui.KeyEnter, request)
 }
 
-// Text stored by the native window can outlive a row. Detach only labels
-// actually displayed, including IDs used as fallback labels.
-func (n *treeTableNode) displayLabel() string {
-	if !n.labelDetached {
-		n.label = strings.Clone(n.label)
-		n.labelDetached = true
-	}
-	return n.label
-}
-
 func treeTableCheckbox(c *ui.Context, s *State, n *treeTableNode, o Options) {
-	value := n.check
-	label := i18n.Text(c, "treeTableSelectRow", map[string]any{"name": n.displayLabel()})
-	control := checkbox.CheckboxState(c, &value, checkbox.Options{Label: label, HideLabel: true, Disabled: o.Disabled || !s.CanSelect(n.id)})
+	value := toUICheck(n.Check)
+	label := i18n.Text(c, "treeTableSelectRow", map[string]any{"name": n.DisplayLabel()})
+	control := checkbox.CheckboxState(c, &value, checkbox.Options{Label: label, HideLabel: true, Disabled: o.Disabled || !s.CanSelect(n.ID)})
 	control.OnClick(func() {
-		if !s.CanSelect(n.id) {
+		if !s.CanSelect(n.ID) {
 			return
 		}
-		s.SetChecked(n.id, value == ui.CheckOn)
+		s.SetChecked(n.ID, value == ui.CheckOn)
 		if o.OnSelectionChange != nil {
 			o.OnSelectionChange()
 		}
@@ -217,7 +207,7 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	if o.Selectable {
 		headerStart += 28 + 8
 	}
-	reduced := motion.Reduced(c, o.ReduceMotion) || c.WindowHidden() || !c.WindowActive() || c.Instant() || s.closed
+	reduced := motion.Reduced(c, o.ReduceMotion) || c.WindowHidden() || !c.WindowActive() || c.Instant() || s.tree.Closed()
 	motion.SetRowMotion(&outline.List, reduced)
 	sortedSurface := tok.Surface.Base
 	if o.HideSortColumnSurface {
@@ -271,24 +261,24 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	loadingLabel, loadLabel := i18n.Text(c, "treeTableLoading", nil), i18n.Text(c, "treeTableLoad", nil)
 	outline.List.Label = func(row int) string {
 		key := outline.Item(row)
-		if key.notice {
-			prefix := key.row.displayLabel() + " · "
-			switch key.row.status {
-			case TreeTableLoading:
+		if key.Notice {
+			prefix := key.Row.DisplayLabel() + " · "
+			switch key.Row.Status {
+			case treetablecore.LoadLoading:
 				return prefix + loadingLabel
-			case TreeTableLoadFailed:
-				return prefix + key.row.message
+			case treetablecore.LoadFailed:
+				return prefix + key.Row.Message
 			default:
 				return prefix + loadLabel
 			}
 		}
-		return key.row.displayLabel()
+		return key.Row.DisplayLabel()
 	}
 	nativeClick := configureTreeClick(s, o)
-	s.lockDisclosures(outline, o.Disabled || s.closed)
+	s.lockDisclosures(outline, o.Disabled || s.tree.Closed())
 	onExpansion := func(key treeTableKey, open bool) {
-		n := key.row
-		if o.Disabled || s.closed || n == nil || n.id == "" || n.disabled {
+		n := key.Row
+		if o.Disabled || s.tree.Closed() || n == nil || n.ID == "" || n.Disabled {
 			if s.lockedOpen.Has(key) {
 				outline.Open.Add(key)
 			} else {
@@ -296,33 +286,33 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 			}
 			return
 		}
-		if !key.notice {
+		if !key.Notice {
 			if open {
 				s.markInteractiveExpand(key)
-				if n.status == TreeTableUnloaded {
-					treeTableRequest(s, n.id, o)
+				if n.Status == treetablecore.LoadUnloaded {
+					treeTableRequest(s, n.ID, o)
 				}
 			} else if s.revealChildOf == key {
 				s.revealChildOf = treeTableKey{}
 			}
 		}
 	}
-	if s.closed {
+	if s.tree.Closed() {
 		clearTreeExpansionHook(outline)
 	} else {
 		configureTreeExpansion(outline, onExpansion, reduced)
 	}
 	if !reportsTreeExpansion {
-		if !o.Disabled && !s.closed && s.revealChildOf.row == nil {
-			if key := s.firstNewlyExpanded(outline.Open); key.row != nil {
+		if !o.Disabled && !s.tree.Closed() && s.revealChildOf.Row == nil {
+			if key := s.tree.FirstNewlyExpanded(&outline.Open, s.knownOpen); key.Row != nil {
 				s.revealChildOf = key
 			}
 		}
-		s.syncKnownOpen(outline.Open)
+		s.knownOpen = treetablecore.SyncKnownOpen(&outline.Open, s.knownOpen)
 	}
-	if key := s.revealChildOf; key.row != nil && !o.Disabled && !s.closed {
+	if key := s.revealChildOf; key.Row != nil && !o.Disabled && !s.tree.Closed() {
 		if outline.Open.Has(key) {
-			if parentIdx := s.visibleIndex(key); parentIdx >= 0 && len(s.order.children(key)) > 0 {
+			if parentIdx := s.tree.VisibleIndex(key, &outline.Open); parentIdx >= 0 && len(s.tree.ChildrenOrder(key)) > 0 {
 				outline.List.ScrollIntoView(parentIdx + 1)
 			}
 		}
@@ -333,35 +323,35 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	dangerText := tok.Status.Danger.Text
 	captionSize := tok.Typography.Caption
 	renderCell := func(key treeTableKey, col int) {
-		n := key.row
-		if n == nil || n.id == "" {
+		n := key.Row
+		if n == nil || n.ID == "" {
 			return
 		}
-		if key.notice {
+		if key.Notice {
 			if col == 0 {
 				body := ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).MarginStart(theme.SpaceInline).Gap(8).AlignItems(ui.Center)
-				treeTableGuides(c, body, n.depth+1, guideColor)
+				treeTableGuides(c, body, n.Depth+1, guideColor)
 				body.Children(func() {
 					if o.Selectable {
 						ui.Box(c).Width(28).Shrink(0)
 					}
-					state := n.status
+					state := n.Status
 					current, focused := s.currentKey()
 					selected := focused && current == key
 					switch state {
-					case TreeTableLoading:
+					case treetablecore.LoadLoading:
 						tag := tagpkg.Options{Tone: tagpkg.TagProcessing, Icon: icons.LoaderCircle(), Spin: !reduced, Borderless: true}
 						if selected && !subtleCurrent {
 							tag.Color = onAccent
 							tag.Variant = tagpkg.Outline
 						}
 						tagpkg.Tag(c, i18n.Text(c, "treeTableLoading", nil), tag)
-					case TreeTableLoadFailed:
+					case treetablecore.LoadFailed:
 						ink := dangerText
 						if selected && !subtleCurrent {
 							ink = onAccent
 						}
-						ui.Text(c, n.message).MinWidth(0).Grow(1).FontSize(captionSize).TextColor(ink).SingleLine().Ellipsis("…").Tooltip(n.message).MaxWidth(180)
+						ui.Text(c, n.Message).MinWidth(0).Grow(1).FontSize(captionSize).TextColor(ink).SingleLine().Ellipsis("…").Tooltip(n.Message).MaxWidth(180)
 						c.Key("retry")
 						treeTableLoadButton(c, s, n, i18n.Text(c, "treeTableRetry", nil), o)
 					default:
@@ -375,7 +365,7 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 		body := ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).Gap(8).Justify(cleanColumns[col].Align).AlignItems(ui.Center)
 		if col == 0 {
 			body.MarginStart(theme.SpaceInline)
-			treeTableGuides(c, body, n.depth, guideColor)
+			treeTableGuides(c, body, n.Depth, guideColor)
 		}
 		if !nativeClick && o.ExpandMode == ExpandOnRowClick {
 			body.OnClick(func() { treeTableClick(c, outline, s, key, o) })
@@ -386,9 +376,9 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 				treeTableCheckbox(c, s, n, o)
 			}
 			if cell != nil {
-				cell(n.id, col)
+				cell(n.ID, col)
 			} else if col == 0 {
-				ui.Text(c, n.displayLabel()).SingleLine().Ellipsis("…")
+				ui.Text(c, n.DisplayLabel()).SingleLine().Ellipsis("…")
 			}
 		})
 	}
@@ -403,15 +393,15 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	var table ui.Element
 	if subtleOfficial {
 		theme.WithAppearance(c, &s.subtleScope.subtleApp, nil).Background(ui.Transparent).FillWidth().MinWidth(0).Grow(1).MinHeight(0).Children(func() {
-			table = ui.OutlineTable(c, outline, cleanColumns, s.rootOrder, s.order.children, outlineCell).Disabled(o.Disabled || s.closed)
+			table = ui.OutlineTable(c, outline, cleanColumns, s.tree.RootOrder(), s.tree.ChildrenOrder, outlineCell).Disabled(o.Disabled || s.tree.Closed())
 		})
 	} else {
-		table = ui.OutlineTable(c, outline, cleanColumns, s.rootOrder, s.order.children, outlineCell).Disabled(o.Disabled || s.closed)
+		table = ui.OutlineTable(c, outline, cleanColumns, s.tree.RootOrder(), s.tree.ChildrenOrder, outlineCell).Disabled(o.Disabled || s.tree.Closed())
 	}
-	if (s.hasDisabled || s.lockAll) && (!reportsTreeExpansion || s.closed) {
+	if (s.tree.HasDisabled() || s.lockAll) && (!reportsTreeExpansion || s.tree.Closed()) {
 		reverted := false
 		for key := range outline.Open.All() {
-			if n := key.row; n != nil && (s.lockAll || n.disabled) && !s.lockedOpen.Has(key) {
+			if n := key.Row; n != nil && (s.lockAll || n.Disabled) && !s.lockedOpen.Has(key) {
 				outline.Open.Remove(key)
 				reverted = true
 			}
@@ -438,7 +428,7 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 			treeTableSubmit(s, key, o)
 		}
 	})
-	if o.Selectable && !o.Disabled && !s.closed && outline.List.Focused(c) {
+	if o.Selectable && !o.Disabled && !s.tree.Closed() && outline.List.Focused(c) {
 		outline.List.OnShortcut(c, 0, ui.KeySpace, func() {
 			id := s.CurrentID()
 			if s.CanSelect(id) {
@@ -463,7 +453,7 @@ func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id s
 	} else {
 		table = tablepkg.ApplyStyle(c, table, o.Label)
 	}
-	if len(s.roots) == 0 {
+	if len(s.tree.Roots()) == 0 {
 		tablepkg.EmptyState(c, table, o.EmptyMessage)
 	}
 	return table

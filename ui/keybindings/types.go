@@ -1,10 +1,10 @@
 package keybindings
 
 import (
-	"encoding/json"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/keybindingscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
@@ -51,6 +51,21 @@ type Item struct {
 	Custom bool
 	// SearchTerms lists optional extra keywords or alternate-locale titles matched by search.
 	SearchTerms []string
+}
+
+func toCoreChord(c shortcut.Chord) keybindingscore.Chord {
+	if c.Key == ui.KeyUnknown {
+		return keybindingscore.Chord{}
+	}
+	text := c.String()
+	if text == "" {
+		return keybindingscore.Chord{}
+	}
+	parsed, ok := keybindingscore.ParseChord(text)
+	if !ok {
+		return keybindingscore.Chord{}
+	}
+	return parsed
 }
 
 // IsModified reports whether the binding is custom or differs from its default chord or scope.
@@ -130,15 +145,7 @@ type Options struct {
 	OnResetAll func()
 }
 
-type rowSlotKey struct {
-	id          string
-	fallbackIdx int
-}
-
-type conflictIdentity struct {
-	id    string
-	scope string
-}
+type rowSlotKey = keybindingscore.RowSlotKey
 
 type rowRecorder struct {
 	state shortcut.RecorderState
@@ -162,14 +169,12 @@ type State struct {
 	JSONOpen    bool
 	JSONScroll  ui.ScrollState
 
-	recorders             map[rowSlotKey]*rowRecorder
-	searchFocus           ui.Handle
-	jsonClose             ui.Handle
-	addConfirmedChord     shortcut.Chord
-	addConfirmedScope     string
-	addConfirmedConflicts map[conflictIdentity]struct{}
-	addConflictBlocked    bool
-	grouped               map[string][]int
+	recorders          map[rowSlotKey]*rowRecorder
+	searchFocus        ui.Handle
+	jsonClose          ui.Handle
+	addConfirmation    keybindingscore.AddConfirmation
+	addConflictBlocked bool
+	grouped            keybindingscore.GroupIndex
 }
 
 func (s *State) rowRecorder(key rowSlotKey) *rowRecorder {
@@ -185,25 +190,7 @@ func (s *State) rowRecorder(key rowSlotKey) *rowRecorder {
 }
 
 func resolveRowSlots(items []Item) ([]rowSlotKey, []bool) {
-	slotKeys := make([]rowSlotKey, len(items))
-	invalidRow := make([]bool, len(items))
-	seen := make(map[string]struct{}, len(items))
-	for i := range items {
-		id := items[i].ID
-		if id == "" {
-			slotKeys[i] = rowSlotKey{fallbackIdx: i}
-			invalidRow[i] = true
-			continue
-		}
-		if _, dup := seen[id]; dup {
-			slotKeys[i] = rowSlotKey{fallbackIdx: i}
-			invalidRow[i] = true
-			continue
-		}
-		seen[id] = struct{}{}
-		slotKeys[i] = rowSlotKey{id: id, fallbackIdx: -1}
-	}
-	return slotKeys, invalidRow
+	return keybindingscore.ResolveRowSlots(len(items), func(i int) string { return items[i].ID })
 }
 
 func (s *State) pruneRecorders(slotKeys []rowSlotKey) {
@@ -223,30 +210,34 @@ func (s *State) pruneRecorders(slotKeys []rowSlotKey) {
 }
 
 func (s *State) clearAddConfirmation() {
-	s.addConfirmedChord = shortcut.Chord{}
-	s.addConfirmedScope = ""
-	clear(s.addConfirmedConflicts)
-	s.addConfirmedConflicts = nil
+	s.addConfirmation.Clear()
 }
 
 func effectiveAddGroup(raw string, groups []Group) string {
-	if raw != "" {
-		return raw
-	}
+	first := ""
 	if len(groups) > 0 {
-		return groups[0].ID
+		first = groups[0].ID
 	}
-	return ""
+	return keybindingscore.EffectiveDefault(raw, first)
 }
 
 func effectiveAddScope(raw string, scopes []ScopeOption) string {
-	if raw != "" {
-		return raw
-	}
+	first := ""
 	if len(scopes) > 0 {
-		return scopes[0].ID
+		first = scopes[0].ID
 	}
-	return ""
+	return keybindingscore.EffectiveDefault(raw, first)
+}
+
+func conflictIdentities(items []Item) []keybindingscore.ConflictIdentity {
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]keybindingscore.ConflictIdentity, len(items))
+	for i, it := range items {
+		out[i] = keybindingscore.ConflictIdentity{ID: it.ID, Scope: it.Scope}
+	}
+	return out
 }
 
 // Recorder returns the retained shortcut.RecorderState for the binding id,
@@ -255,7 +246,7 @@ func (s *State) Recorder(id string) *shortcut.RecorderState {
 	if s == nil || id == "" {
 		return nil
 	}
-	return &s.rowRecorder(rowSlotKey{id: id, fallbackIdx: -1}).state
+	return &s.rowRecorder(rowSlotKey{ID: id, FallbackIdx: -1}).state
 }
 
 // CancelAll ends active capture and dismisses transient notices on AddRecorder
@@ -287,8 +278,7 @@ func (s *State) Close() {
 	s.recorders = nil
 	s.clearAddConfirmation()
 	s.addConflictBlocked = false
-	clear(s.grouped)
-	s.grouped = nil
+	s.grouped.Clear()
 }
 
 // OpenAddDialog resets the custom keybinding draft and opens the Add keybinding dialog.
@@ -339,25 +329,10 @@ func (s *State) SubmitAdd(c *ui.Context, data Data, o Options) bool {
 	currentConflicts := FindConflicts(data.Items, "", scope, s.AddChord, o.ScopesOverlap)
 	confirmed := false
 	if len(currentConflicts) > 0 {
-		allCovered := s.addConfirmedScope == scope &&
-			!s.addConfirmedChord.IsZero() &&
-			s.addConfirmedChord.Equal(s.AddChord) &&
-			len(s.addConfirmedConflicts) > 0
-		var uncovered Item
-		if allCovered {
-			for _, cf := range currentConflicts {
-				if _, ok := s.addConfirmedConflicts[conflictIdentity{id: cf.ID, scope: cf.Scope}]; !ok {
-					allCovered = false
-					uncovered = cf
-					break
-				}
-			}
-		} else {
-			uncovered = currentConflicts[0]
-		}
-		if !allCovered {
+		covered, uncoveredIdx := s.addConfirmation.Covers(scope, toCoreChord(s.AddChord), conflictIdentities(currentConflicts))
+		if !covered {
 			s.clearAddConfirmation()
-			s.AddError = conflictRejectedText(c, uncovered.Title)
+			s.AddError = conflictRejectedText(c, currentConflicts[uncoveredIdx].Title)
 			return false
 		}
 		confirmed = true
@@ -400,72 +375,42 @@ func conflictRejectedText(c *ui.Context, target string) string {
 
 // ModifiedCount returns the number of custom or modified bindings in items.
 func ModifiedCount(items []Item) int {
-	n := 0
-	for i := range items {
-		if items[i].IsModified() {
-			n++
-		}
-	}
-	return n
+	return keybindingscore.ModifiedCountFunc(len(items), func(i int) bool { return items[i].IsModified() })
 }
 
-var compactQueryReplacer = strings.NewReplacer(" ", "", "+", "")
-
-func normalizeQuery(query string) (string, string) {
-	q := strings.ToLower(strings.TrimSpace(query))
-	if q == "" {
-		return "", ""
-	}
-	return q, compactQueryReplacer.Replace(q)
-}
-
-func matchesCandidate(candidate, q, compactQ string) bool {
-	if candidate == "" {
+func matchesChordQuery(chord shortcut.Chord, platform shortcut.Platform, q, compactQ string) bool {
+	if chord.IsZero() {
 		return false
 	}
-	low := strings.ToLower(candidate)
-	if strings.Contains(low, q) {
+	if keybindingscore.MatchesCandidate(chord.String(), q, compactQ) ||
+		keybindingscore.MatchesCandidate(chord.Format(platform), q, compactQ) ||
+		keybindingscore.MatchesCandidate(chord.Format(shortcut.PlatformStandard), q, compactQ) ||
+		keybindingscore.MatchesCandidate(chord.Format(shortcut.PlatformMac), q, compactQ) ||
+		keybindingscore.MatchesCandidate(chord.Spoken(platform), q, compactQ) {
 		return true
 	}
-	return compactQ != "" && strings.Contains(compactQueryReplacer.Replace(low), compactQ)
+	return false
 }
 
 func matchesQueryNormalized(item Item, groupTitle string, groupSearchTerms []string, platform shortcut.Platform, q, compactQ string) bool {
 	if q == "" {
 		return true
 	}
-	if matchesCandidate(item.ID, q, compactQ) ||
-		matchesCandidate(item.Scope, q, compactQ) ||
-		matchesCandidate(item.Title, q, compactQ) ||
-		matchesCandidate(groupTitle, q, compactQ) {
+	if keybindingscore.MatchesQueryNormalized(
+		item.ID, item.Scope, item.Title, groupTitle,
+		item.SearchTerms, groupSearchTerms,
+		nil,
+		q, compactQ,
+	) {
 		return true
 	}
-	for _, term := range item.SearchTerms {
-		if matchesCandidate(term, q, compactQ) {
-			return true
-		}
-	}
-	for _, term := range groupSearchTerms {
-		if matchesCandidate(term, q, compactQ) {
-			return true
-		}
-	}
-	if !item.Chord.IsZero() {
-		if matchesCandidate(item.Chord.String(), q, compactQ) ||
-			matchesCandidate(item.Chord.Format(platform), q, compactQ) ||
-			matchesCandidate(item.Chord.Format(shortcut.PlatformStandard), q, compactQ) ||
-			matchesCandidate(item.Chord.Format(shortcut.PlatformMac), q, compactQ) ||
-			matchesCandidate(item.Chord.Spoken(platform), q, compactQ) {
-			return true
-		}
-	}
-	return false
+	return matchesChordQuery(item.Chord, platform, q, compactQ)
 }
 
 // MatchesQuery reports whether item matches query across its ID, scope, title,
 // group title, extra search terms, and formatted or spoken shortcut chords.
 func MatchesQuery(item Item, groupTitle string, groupSearchTerms []string, platform shortcut.Platform, query string) bool {
-	q, compactQ := normalizeQuery(query)
+	q, compactQ := keybindingscore.NormalizeQuery(query)
 	return matchesQueryNormalized(item, groupTitle, groupSearchTerms, platform, q, compactQ)
 }
 
@@ -474,57 +419,25 @@ func MatchesQuery(item Item, groupTitle string, groupSearchTerms []string, platf
 // and whose Scope overlaps scope under scopesOverlap (defaulting to
 // shortcut.ScopesCollide when nil).
 func FindConflicts(items []Item, excludeID, scope string, chord shortcut.Chord, scopesOverlap func(a, b string) bool) []Item {
-	if chord.IsZero() {
+	indices := keybindingscore.FindConflictIndices(len(items), excludeID, scope, toCoreChord(chord), scopesOverlap, func(i int) (string, string, keybindingscore.Chord) {
+		it := items[i]
+		return it.ID, it.Scope, toCoreChord(it.Chord)
+	})
+	if len(indices) == 0 {
 		return nil
 	}
-	if scopesOverlap == nil {
-		scopesOverlap = shortcut.ScopesCollide
-	}
-	var out []Item
-	for i := range items {
-		it := items[i]
-		if (excludeID == "" || it.ID != excludeID) && !it.Chord.IsZero() && it.Chord.Equal(chord) && scopesOverlap(scope, it.Scope) {
-			out = append(out, it)
-		}
+	out := make([]Item, len(indices))
+	for i, idx := range indices {
+		out[i] = items[idx]
 	}
 	return out
-}
-
-func normalizeWhenJSON(scope string) string {
-	s := strings.TrimSpace(scope)
-	if s == "" || s == "*" || strings.EqualFold(s, "Always") || strings.EqualFold(s, "global") {
-		return ""
-	}
-	return s
 }
 
 // FormatOverridesJSON formats modified and custom items as an indented JSON array
 // of JSONEntry unbind and bind records.
 func FormatOverridesJSON(items []Item) string {
-	entries := make([]JSONEntry, 0, 8)
-	for i := range items {
+	return keybindingscore.FormatOverridesJSONFunc(len(items), func(i int) (string, bool, keybindingscore.Chord, keybindingscore.Chord, string, string) {
 		it := items[i]
-		if !it.IsModified() {
-			continue
-		}
-		if !it.Custom && !it.Default.IsZero() {
-			entries = append(entries, JSONEntry{
-				Command: it.ID,
-				Key:     "-" + strings.ToLower(it.Default.String()),
-				When:    normalizeWhenJSON(it.DefaultScope),
-			})
-		}
-		if !it.Chord.IsZero() {
-			entries = append(entries, JSONEntry{
-				Command: it.ID,
-				Key:     strings.ToLower(it.Chord.String()),
-				When:    normalizeWhenJSON(it.Scope),
-			})
-		}
-	}
-	buf, err := json.MarshalIndent(entries, "", "  ")
-	if err != nil {
-		return "[]"
-	}
-	return string(buf)
+		return it.ID, it.Custom, toCoreChord(it.Default), toCoreChord(it.Chord), it.DefaultScope, it.Scope
+	})
 }
