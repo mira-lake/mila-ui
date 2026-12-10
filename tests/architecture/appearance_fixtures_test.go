@@ -114,3 +114,146 @@ func TestColorChannelUpdates(t *testing.T) {
 		}
 	}
 }
+
+func TestNoRawBlackModeBranchingFixtures(t *testing.T) {
+	// Positive cases shared by both typed and syntax-only (inactive build-tag) tracks.
+	fixtureTracks(t, `import th "github.com/mira-lake/mila-ui/ui/theme"
+ type modeAlias = th.AppearanceMode
+ type localStruct struct{ AppearanceBlack int }
+ func sample(tok th.Tokens, id string) {
+  _ = tok.Mode == th.AppearanceBlack
+  switch tok.Mode {
+  case th.AppearanceBlack:
+  case th.AppearanceDark, th.AppearanceLight:
+  }
+  _ = map[th.AppearanceMode]int{th.AppearanceBlack: 1}
+  _ = th.AppearanceOptions{Mode: (th.AppearanceBlack)}
+  _ = th.AppearanceMode("black")
+  _ = modeAlias("bla" + "ck")
+  _ = th.AppearanceMode(id)
+  _ = localStruct{AppearanceBlack: 1}
+  _ = tok.Traits.FlatRestingSurfaces
+  _, _ = tok.CheckFill()
+  _ = tok.ControlInsetBorder()
+  _, _ = tok.PaintedFocusColors(false)
+  _ = "black"
+ }`, func(t *testing.T, f productionFile) {
+		if got := rawBlackModeRefs(f, f.file); got != 6 {
+			t.Errorf("raw black mode refs = %d, want 6", got)
+		}
+	})
+
+	// Dot-import positive and shadowing negative cases across both tracks.
+	fixtureTracks(t, `import . "github.com/mira-lake/mila-ui/ui/theme"
+ type holder struct{ AppearanceBlack int }
+ func dotSample(tok Tokens) {
+  _ = tok.Mode == AppearanceBlack
+  _ = map[AppearanceMode]int{AppearanceBlack: 1}
+  _ = holder{AppearanceBlack: 2}
+  _ = tok.Mode == AppearanceLight
+ }
+ func shadowed(AppearanceBlack string) {
+  _ = AppearanceBlack
+ }`, func(t *testing.T, f productionFile) {
+		if got := rawBlackModeRefs(f, f.file); got != 2 {
+			t.Errorf("dot-import raw black mode refs = %d, want 2", got)
+		}
+	})
+
+	// Typed-only string-literal bypasses targeting theme.AppearanceMode.
+	typedBypass := appearanceFixture(t, `import th "github.com/mira-lake/mila-ui/ui/theme"
+ func bypass(tok th.Tokens) {
+  const raw = "black"
+  _ = tok.Mode == "black"
+  _ = tok.Mode == raw
+  switch tok.Mode {
+  case "black":
+  }
+  _ = th.AppearanceOptions{Mode: "black"}
+  _ = string(tok.Mode) == "black"
+  _ = string(tok.Mode) == string(th.AppearanceBlack)
+  switch string(tok.Mode) {
+  case "black":
+  }
+  switch string(tok.Mode) {
+  case string(th.AppearanceBlack):
+  }
+  const plain = "black"
+  _ = plain == "black"
+ }`)
+	if got := rawBlackModeRefs(typedBypass, typedBypass.file); got != 8 {
+		t.Errorf("typed bypass refs = %d, want 8", got)
+	}
+
+	// Both typed and syntax tracks must detect direct mode string comparisons,
+	// switch cases, local string(tok.Mode) variables, and dot-imported named maps.
+	fixtureTracks(t, `import th "github.com/mira-lake/mila-ui/ui/theme"
+ func f(tok th.Tokens, plain string) {
+  _ = tok.Mode == "black"
+  switch tok.Mode {
+  case "black":
+  }
+  s := string(tok.Mode)
+  _ = s == "black"
+  switch s {
+  case "black":
+  }
+  _ = plain == "black"
+ }`, func(t *testing.T, f productionFile) {
+		if got := rawBlackModeRefs(f, f.file); got != 4 {
+			t.Errorf("mode string comparison bypass refs = %d, want 4", got)
+		}
+	})
+
+	fixtureTracks(t, `import . "github.com/mira-lake/mila-ui/ui/theme"
+ type weights map[AppearanceMode]int
+ type shadow struct{ AppearanceBlack int }
+ func f() {
+  _ = weights{AppearanceBlack: 1}
+  _ = shadow{AppearanceBlack: 2}
+ }`, func(t *testing.T, f productionFile) {
+		if got := rawBlackModeRefs(f, f.file); got != 1 {
+			t.Errorf("dot-imported named map vs struct field refs = %d, want 1", got)
+		}
+	})
+
+	// Clean component using only traits, recipes, and non-black modes has zero refs.
+	fixtureTracks(t, `import th "github.com/mira-lake/mila-ui/ui/theme"
+ func clean(tok th.Tokens, name string) {
+  if tok.Mode == th.AppearanceLight || tok.Mode == th.AppearanceDark {
+   _ = tok.RestingSurface(tok.Surface.Base)
+   _, _ = tok.CheckFill()
+   _ = tok.ControlInsetBorder()
+   _, _ = tok.PaintedFocusColors(true)
+  }
+  if name == "black" {
+   _ = tok.Traits.StrokeElevation
+  }
+ }`, func(t *testing.T, f productionFile) {
+		if got := rawBlackModeRefs(f, f.file); got != 0 {
+			t.Errorf("clean component refs = %d, want 0", got)
+		}
+	})
+
+	// Scope exclusion (ui/theme/*) and ratchet monotonicity (over-budget, under-budget, unexpected, stale).
+	blackFile := appearanceFixture(t, `import "github.com/mira-lake/mila-ui/ui/theme"
+ func f(tok theme.Tokens) bool { return tok.Mode == theme.AppearanceBlack }`)
+	files := map[string]productionFile{
+		"ui/theme/internal.go":        blackFile,
+		"ui/allowed/mode.go":          blackFile,
+		"internal/uishared/x/leak.go": blackFile,
+	}
+	got := rawBlackModeCounts(files)
+	if _, leaked := got["ui/theme/internal.go"]; leaked {
+		t.Fatal("ui/theme/* must be excluded from rawBlackModeCounts")
+	}
+	if got["ui/allowed/mode.go"] != 1 || got["internal/uishared/x/leak.go"] != 1 {
+		t.Fatalf("unexpected rawBlackModeCounts: %v", got)
+	}
+	checkSymbolFixtures(t,
+		map[string]int{"ui/allowed/mode.go": 1, "internal/uishared/x/leak.go": 1},
+		"ui/allowed/mode.go",
+		2,
+		func(allowed map[string]int) []string { return symbolDifferences(got, allowed) },
+	)
+}

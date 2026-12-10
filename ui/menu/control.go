@@ -101,10 +101,7 @@ func renderMenuInlineCheckbox(c *ui.Context, item ui.Element, tok theme.Tokens, 
 	if checked {
 		state = ui.CheckOn
 	}
-	checkedFill, markInk := tok.Action.Primary, tok.Action.OnPrimary
-	if tok.Traits.FlatRestingSurfaces {
-		checkedFill, markInk = tok.Text.Primary, tok.Surface.Canvas
-	}
+	checkedFill, markInk := tok.CheckFill()
 	uncheckedFill, uncheckedBorder, hoverBorder := tok.Surface.Inset, tok.Border.Control, tok.Border.Strong
 	checkedBorder := ui.Transparent
 	if disabled {

@@ -22,7 +22,7 @@ func gridRingExtent(tok theme.Tokens) float32 {
 		width = theme.BorderWidthStrong
 	}
 	extent := tok.Focus.Offset + width
-	if !tok.Traits.StrokeElevation && tok.Focus.Halo.A > 0 {
+	if _, halo := tok.PaintedFocusColors(false); halo.A > 0 {
 		extent += 2
 	}
 	return max(float32(6), extent)

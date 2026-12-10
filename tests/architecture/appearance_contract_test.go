@@ -2,6 +2,7 @@ package architecture_test
 
 import (
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"strings"
@@ -161,6 +162,345 @@ func TestAppearanceOwnership(t *testing.T) {
 	}) {
 		t.Error(err)
 	}
+}
+
+// rawBlackModeAllowlist records the exact verified references to
+// theme.AppearanceBlack outside ui/theme/. Every remaining reference is pure
+// mode-identity selection or labeling, an explicit black/white ink endpoint,
+// or OLED preset normalization; visual branching belongs in
+// theme.AppearanceTraits and theme.Tokens recipes.
+var rawBlackModeAllowlist = map[string]int{
+	"ui/appearance/summary.go":      6,
+	"ui/appearance/theme_picker.go": 2,
+	"ui/appearance/types.go":        2,
+	"ui/checkbox/checkbox.go":       1,
+	"ui/codeblock/theme.go":         1,
+	"ui/radiocard/appearance.go":    5,
+}
+
+func isBlackStringConst(tv types.TypeAndValue) bool {
+	return tv.Value != nil && tv.Value.Kind() == constant.String && constant.StringVal(tv.Value) == "black"
+}
+
+func isBlackAppearanceConst(tv types.TypeAndValue) bool {
+	return isBlackStringConst(tv) && namedType(tv.Type, milaThemeImportPath, "AppearanceMode")
+}
+
+func containsBlackAppearanceConst(info *types.Info, root ast.Node) bool {
+	found := false
+	ast.Inspect(root, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		if expr, ok := n.(ast.Expr); ok && isBlackAppearanceConst(info.Types[expr]) {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func isStringConvertedAppearanceMode(info *types.Info, expr ast.Expr) bool {
+	call, ok := ast.Unparen(expr).(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return false
+	}
+	if tv, ok := info.Types[call.Fun]; !ok || !tv.IsType() {
+		return false
+	}
+	if !types.Identical(info.TypeOf(call), types.Typ[types.String]) {
+		return false
+	}
+	return namedType(info.TypeOf(call.Args[0]), milaThemeImportPath, "AppearanceMode")
+}
+
+func collectModeStringVars(info *types.Info, root ast.Node) map[*types.Var]bool {
+	vars := map[*types.Var]bool{}
+	invalid := map[*types.Var]bool{}
+	record := func(v *types.Var, rhs ast.Expr) {
+		if v == nil || invalid[v] {
+			return
+		}
+		if isStringConvertedAppearanceMode(info, rhs) {
+			vars[v] = true
+			return
+		}
+		delete(vars, v)
+		invalid[v] = true
+	}
+	ast.Inspect(root, func(n ast.Node) bool {
+		switch stmt := n.(type) {
+		case *ast.AssignStmt:
+			if len(stmt.Lhs) == len(stmt.Rhs) {
+				for i, lhs := range stmt.Lhs {
+					if id, ok := ast.Unparen(lhs).(*ast.Ident); ok {
+						if obj, ok := info.ObjectOf(id).(*types.Var); ok {
+							record(obj, stmt.Rhs[i])
+						}
+					}
+				}
+			}
+		case *ast.ValueSpec:
+			if len(stmt.Names) == len(stmt.Values) {
+				for i, name := range stmt.Names {
+					if obj, ok := info.Defs[name].(*types.Var); ok {
+						record(obj, stmt.Values[i])
+					}
+				}
+			}
+		}
+		return true
+	})
+	return vars
+}
+
+func isAppearanceModeStringExpr(info *types.Info, modeVars map[*types.Var]bool, expr ast.Expr) bool {
+	if isStringConvertedAppearanceMode(info, expr) {
+		return true
+	}
+	if id, ok := ast.Unparen(expr).(*ast.Ident); ok {
+		if v, ok := info.Uses[id].(*types.Var); ok && modeVars[v] {
+			return true
+		}
+	}
+	return false
+}
+
+func isSyntaxBlackStringConst(expr ast.Expr, imports map[string]string) bool {
+	v := syntaxGateConstant(expr, imports, -1, 0)
+	return v != nil && v.Kind() == constant.String && constant.StringVal(v) == "black"
+}
+
+func isSyntaxModeOperand(expr ast.Expr, imports map[string]string, modeVars, tokenVars map[string]bool) bool {
+	e := ast.Unparen(expr)
+	switch x := e.(type) {
+	case *ast.CallExpr:
+		if len(x.Args) == 1 {
+			if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && id.Name == "string" {
+				return isSyntaxModeOperand(x.Args[0], imports, modeVars, tokenVars)
+			}
+			if syntaxImportMember(syntaxAliasTarget(x.Fun), imports, milaThemeImportPath) == "ModeOf" {
+				return true
+			}
+		}
+	case *ast.SelectorExpr:
+		if x.Sel.Name == "Mode" {
+			if id, ok := ast.Unparen(x.X).(*ast.Ident); ok && tokenVars[id.Name] {
+				return true
+			}
+			if call, ok := ast.Unparen(x.X).(*ast.CallExpr); ok {
+				member := syntaxImportMember(syntaxAliasTarget(call.Fun), imports, milaThemeImportPath)
+				if member == "TokensOf" || member == "TokensPtrOf" || member == "TokensFor" {
+					return true
+				}
+			}
+		}
+	case *ast.Ident:
+		return modeVars[x.Name]
+	}
+	return false
+}
+
+func rawBlackModeRefs(f productionFile, root ast.Node) int {
+	if f.info != nil {
+		modeVars := collectModeStringVars(f.info, root)
+		count := 0
+		ast.Inspect(root, func(n ast.Node) bool {
+			if expr, ok := n.(ast.Expr); ok && isBlackAppearanceConst(f.info.Types[expr]) {
+				count++
+				return false
+			}
+			switch node := n.(type) {
+			case *ast.BinaryExpr:
+				if node.Op != token.EQL && node.Op != token.NEQ {
+					return true
+				}
+				if isAppearanceModeStringExpr(f.info, modeVars, node.X) && isBlackStringConst(f.info.Types[node.Y]) && !containsBlackAppearanceConst(f.info, node.Y) {
+					count++
+				}
+				if isAppearanceModeStringExpr(f.info, modeVars, node.Y) && isBlackStringConst(f.info.Types[node.X]) && !containsBlackAppearanceConst(f.info, node.X) {
+					count++
+				}
+			case *ast.SwitchStmt:
+				if node.Tag == nil || !isAppearanceModeStringExpr(f.info, modeVars, node.Tag) {
+					return true
+				}
+				for _, stmt := range node.Body.List {
+					cc, ok := stmt.(*ast.CaseClause)
+					if !ok {
+						continue
+					}
+					for _, expr := range cc.List {
+						if isBlackStringConst(f.info.Types[expr]) && !containsBlackAppearanceConst(f.info, expr) {
+							count++
+						}
+					}
+				}
+			}
+			return true
+		})
+		return count
+	}
+
+	imports := f.importNames()
+	namedMapOrArray := map[string]bool{}
+	tokenVars := map[string]bool{}
+	modeVars := map[string]bool{}
+	ast.Inspect(root, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.TypeSpec:
+			switch ast.Unparen(x.Type).(type) {
+			case *ast.MapType, *ast.ArrayType:
+				namedMapOrArray[x.Name.Name] = true
+			}
+		case *ast.Field:
+			t := ast.Unparen(x.Type)
+			if star, ok := t.(*ast.StarExpr); ok {
+				t = ast.Unparen(star.X)
+			}
+			member := syntaxImportMember(t, imports, milaThemeImportPath)
+			for _, name := range x.Names {
+				if member == "Tokens" || member == "AppearanceOptions" {
+					tokenVars[name.Name] = true
+				} else if member == "AppearanceMode" {
+					modeVars[name.Name] = true
+				}
+			}
+		case *ast.AssignStmt:
+			if len(x.Lhs) == len(x.Rhs) {
+				for i, lhs := range x.Lhs {
+					id, ok := ast.Unparen(lhs).(*ast.Ident)
+					if !ok {
+						continue
+					}
+					rhs := ast.Unparen(x.Rhs[i])
+					if call, ok := rhs.(*ast.CallExpr); ok {
+						member := syntaxImportMember(syntaxAliasTarget(call.Fun), imports, milaThemeImportPath)
+						if member == "TokensOf" || member == "TokensPtrOf" || member == "TokensFor" {
+							tokenVars[id.Name] = true
+						} else if member == "ModeOf" {
+							modeVars[id.Name] = true
+						}
+					}
+					if isSyntaxModeOperand(rhs, imports, modeVars, tokenVars) {
+						modeVars[id.Name] = true
+					}
+				}
+			}
+		}
+		return true
+	})
+
+	count := 0
+	skipped := map[*ast.Ident]bool{}
+	ast.Inspect(root, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Field:
+			for _, name := range x.Names {
+				skipped[name] = true
+			}
+		case *ast.LabeledStmt:
+			if x.Label != nil {
+				skipped[x.Label] = true
+			}
+		case *ast.BranchStmt:
+			if x.Label != nil {
+				skipped[x.Label] = true
+			}
+		case *ast.FuncDecl:
+			if x.Name != nil {
+				skipped[x.Name] = true
+			}
+		case *ast.TypeSpec:
+			if x.Name != nil {
+				skipped[x.Name] = true
+			}
+		case *ast.ValueSpec:
+			for _, name := range x.Names {
+				skipped[name] = true
+			}
+		case *ast.CompositeLit:
+			isMapOrArray := false
+			if x.Type != nil {
+				switch t := ast.Unparen(x.Type).(type) {
+				case *ast.MapType, *ast.ArrayType:
+					isMapOrArray = true
+				case *ast.Ident:
+					isMapOrArray = namedMapOrArray[t.Name]
+				}
+			}
+			if !isMapOrArray {
+				for _, elt := range x.Elts {
+					if kv, ok := elt.(*ast.KeyValueExpr); ok {
+						if id, ok := kv.Key.(*ast.Ident); ok {
+							skipped[id] = true
+						}
+					}
+				}
+			}
+		case *ast.BinaryExpr:
+			if x.Op == token.EQL || x.Op == token.NEQ {
+				if isSyntaxModeOperand(x.X, imports, modeVars, tokenVars) && isSyntaxBlackStringConst(x.Y, imports) {
+					count++
+				}
+				if isSyntaxModeOperand(x.Y, imports, modeVars, tokenVars) && isSyntaxBlackStringConst(x.X, imports) {
+					count++
+				}
+			}
+		case *ast.SwitchStmt:
+			if x.Tag != nil && isSyntaxModeOperand(x.Tag, imports, modeVars, tokenVars) {
+				for _, stmt := range x.Body.List {
+					cc, ok := stmt.(*ast.CaseClause)
+					if !ok {
+						continue
+					}
+					for _, expr := range cc.List {
+						if isSyntaxBlackStringConst(expr, imports) {
+							count++
+						}
+					}
+				}
+			}
+		case *ast.CallExpr:
+			if len(x.Args) == 1 && syntaxImportMember(syntaxAliasTarget(x.Fun), imports, milaThemeImportPath) == "AppearanceMode" {
+				if isSyntaxBlackStringConst(x.Args[0], imports) {
+					count++
+					return false
+				}
+			}
+		case *ast.SelectorExpr:
+			skipped[x.Sel] = true
+			if syntaxImportMember(x, imports, milaThemeImportPath) == "AppearanceBlack" {
+				count++
+				return false
+			}
+		case *ast.Ident:
+			if !skipped[x] && syntaxImportMember(x, imports, milaThemeImportPath) == "AppearanceBlack" {
+				count++
+				return false
+			}
+		}
+		return true
+	})
+	return count
+}
+
+func rawBlackModeCounts(files map[string]productionFile) map[string]int {
+	actual := map[string]int{}
+	for path, f := range files {
+		if strings.HasPrefix(path, "ui/theme/") {
+			continue
+		}
+		if n := rawBlackModeRefs(f, f.file); n > 0 {
+			actual[path] = n
+		}
+	}
+	return actual
+}
+
+func TestNoRawBlackModeBranching(t *testing.T) {
+	checkGateBudget(t, rawBlackModeCounts(libraryFiles(t)), rawBlackModeAllowlist)
 }
 
 func syntaxContext(d ast.Decl, pos token.Pos, imports map[string]string) bool {

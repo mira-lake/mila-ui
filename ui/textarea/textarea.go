@@ -72,13 +72,7 @@ func TextArea(c *ui.Context, value *string, o Options) ui.Element {
 			editor.BorderColor(tok.Status.Danger.Mark).FocusRingColor(tok.Focus.InvalidRing)
 		}
 		focused := !disabled && editor.Focused()
-		ring, halo := tok.Focus.Ring, tok.Focus.Halo
-		if o.Invalid {
-			ring, halo = tok.Focus.InvalidRing, tok.Focus.InvalidHalo
-		}
-		if tok.Traits.StrokeElevation {
-			halo = ui.Color{}
-		}
+		ring, halo := tok.PaintedFocusColors(o.Invalid)
 		ringWidth, ringOffset, ringRadius := tok.Focus.Width, tok.Focus.Offset, tok.Radius.Control
 		if ringWidth <= 0 {
 			ringWidth = theme.BorderWidthStrong

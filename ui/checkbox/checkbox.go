@@ -210,12 +210,10 @@ func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o Options, g
 
 func checkboxSquare(c *ui.Context, e ui.Element, tok theme.Tokens, state ui.CheckState, o Options) {
 	disabled := e.IsDisabled()
-	checkedFill, markInk := tok.Action.Primary, tok.Action.OnPrimary
+	checkedFill, markInk := tok.CheckFill()
 	if o.Color.A != 0 {
 		checkedFill, markInk = opaqueCheckColors(o.Color)
-	} else if tok.Traits.FlatRestingSurfaces {
-		checkedFill, markInk = tok.Text.Primary, tok.Surface.Canvas
-	} else if checkedFill.A != 255 {
+	} else if !tok.Traits.FlatRestingSurfaces && checkedFill.A != 255 {
 		checkedFill, markInk = opaqueCheckColors(checkedFill)
 	}
 

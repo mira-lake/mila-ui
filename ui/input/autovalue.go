@@ -397,10 +397,7 @@ func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoV
 							badgeBg = tok.Surface.Base
 						}
 						badgeBg = tok.RestingSurface(badgeBg)
-						badgeEdge := tok.Border.Subtle
-						if tok.Traits.StrongBorders {
-							badgeEdge = tok.Border.Control
-						}
+						badgeEdge := tok.ControlInsetBorder()
 						ui.Box(c).Height(badgeH).Padding(0, 5).Shrink(0).Center().
 							Radius(theme.NestedRadius(radius, 2)).
 							Background(badgeBg).Border(theme.BorderWidthBase, badgeEdge).

@@ -367,10 +367,7 @@ type reasoningTrackStyle struct {
 }
 
 func resolveReasoningTrackStyle(tok theme.Tokens) reasoningTrackStyle {
-	trackRim := tok.Border.Subtle
-	if tok.Traits.StrongBorders {
-		trackRim = tok.Border.Control
-	}
+	trackRim := tok.ControlInsetBorder()
 	teal, blue := tok.Accent.Teal, tok.Accent.Blue
 	indigo, purple := tok.Accent.Indigo, tok.Accent.Purple
 	tealStop, indigoStop, purpleStop := teal.Fill, indigo.Fill, purple.Fill

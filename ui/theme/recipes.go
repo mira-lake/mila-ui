@@ -35,12 +35,31 @@ func (tok Tokens) InsetBorder() ui.Color {
 	return tok.Border.Subtle
 }
 
+// ControlInsetBorder returns the quiet perimeter of an inset control track,
+// badge, or recessed cue that promotes to Border.Control under StrongBorders.
+func (tok Tokens) ControlInsetBorder() ui.Color {
+	if tok.appearanceTraits().StrongBorders {
+		return tok.Border.Control
+	}
+	return tok.Border.Subtle
+}
+
 // SelectionOutline returns the extra perimeter for a selected row or badge.
 func (tok Tokens) SelectionOutline() ui.Color {
 	if tok.appearanceTraits().StrongBorders {
 		return tok.Selection.Border
 	}
 	return ui.Transparent
+}
+
+// CheckFill returns the default checked fill and mark foreground colors for a
+// selection indicator. Flat resting surfaces pair Text.Primary with
+// Surface.Canvas; other appearances use Action.Primary with Action.OnPrimary.
+func (tok Tokens) CheckFill() (fill, ink ui.Color) {
+	if tok.appearanceTraits().FlatRestingSurfaces {
+		return tok.Text.Primary, tok.Surface.Canvas
+	}
+	return tok.Action.Primary, tok.Action.OnPrimary
 }
 
 // PaintMaterial renders a frosted backdrop blur for translucent Light/Dark
@@ -256,7 +275,7 @@ func (tok Tokens) ApplyFocusRing(el ui.Element, invalid bool) ui.Element {
 // ApplyFocusRingRadius paints the outer focus or invalid ring around el via
 // DrawOver, using radius as the corner radius of the element it surrounds.
 func (tok Tokens) ApplyFocusRingRadius(el ui.Element, radius float32, invalid bool) ui.Element {
-	ring, halo := tok.paintedFocusColors(invalid)
+	ring, halo := tok.PaintedFocusColors(invalid)
 	width, offset := tok.Focus.Width, tok.Focus.Offset
 	el.FocusRingColor(ring).FocusRingOffset(offset)
 	return el.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -267,12 +286,14 @@ func (tok Tokens) ApplyFocusRingRadius(el ui.Element, radius float32, invalid bo
 // PaintFocusRing paints the outer focus or invalid ring around r using its
 // corner radius and the theme's focus width and offset. OLED Black omits the halo.
 func (tok Tokens) PaintFocusRing(p *ui.Painter, r ui.Rect, radius float32, invalid bool) {
-	ring, halo := tok.paintedFocusColors(invalid)
+	ring, halo := tok.PaintedFocusColors(invalid)
 	paintFocusRing(p, r, radius, tok.Focus.Width, tok.Focus.Offset, ring, halo)
 }
 
-func (tok Tokens) paintedFocusColors(invalid bool) (ui.Color, ui.Color) {
-	ring, halo := tok.Focus.Ring, tok.Focus.Halo
+// PaintedFocusColors returns the ring and outer halo colors used when painting
+// a focus or invalid indicator. Appearances with StrokeElevation omit the halo.
+func (tok Tokens) PaintedFocusColors(invalid bool) (ring, halo ui.Color) {
+	ring, halo = tok.Focus.Ring, tok.Focus.Halo
 	if invalid {
 		ring, halo = tok.Focus.InvalidRing, tok.Focus.InvalidHalo
 	}
