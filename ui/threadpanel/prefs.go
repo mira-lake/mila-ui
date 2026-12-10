@@ -1,5 +1,7 @@
 package threadpanel
 
+import "github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
+
 // FilesTreePosition selects which side of FilesPanel or ChangesPanel hosts the
 // docked directory tree or file index. The zero value normalizes to
 // FilesTreeRight.
@@ -13,10 +15,7 @@ const (
 )
 
 func normalizeFilesTreePosition(pos FilesTreePosition) FilesTreePosition {
-	if pos == FilesTreeLeft {
-		return FilesTreeLeft
-	}
-	return FilesTreeRight
+	return FilesTreePosition(threadcore.NormalizeFilesTreePosition(threadcore.FilesTreePosition(pos)))
 }
 
 // DiffSplitPreference selects the preferred diff layout in ChangesPanel.
@@ -31,10 +30,7 @@ const (
 )
 
 func normalizeDiffSplitPreference(mode DiffSplitPreference) DiffSplitPreference {
-	if mode == DiffSplitSideBySide {
-		return DiffSplitSideBySide
-	}
-	return DiffSplitUnified
+	return DiffSplitPreference(threadcore.NormalizeDiffSplitPreference(threadcore.DiffSplitPreference(mode)))
 }
 
 // FilesEditorPrefs stores persistent code and markdown editor presentation
@@ -57,41 +53,32 @@ type FilesEditorPrefs struct {
 
 // SoftWrap reports whether soft line wrapping is enabled.
 func (p FilesEditorPrefs) SoftWrap() bool {
-	return !p.DisableSoftWrap
+	return threadcore.FilesEditorPrefs(p).SoftWrap()
 }
 
 // LineNumbers reports whether gutter line numbers are visible.
 func (p FilesEditorPrefs) LineNumbers() bool {
-	return !p.HideLineNumbers
+	return threadcore.FilesEditorPrefs(p).LineNumbers()
 }
 
 // IndentGuides reports whether vertical indentation guide hairlines are visible.
 func (p FilesEditorPrefs) IndentGuides() bool {
-	return !p.HideIndentGuides
+	return threadcore.FilesEditorPrefs(p).IndentGuides()
 }
 
 // SetSoftWrap enables or disables soft line wrapping.
 func (p *FilesEditorPrefs) SetSoftWrap(on bool) {
-	if p == nil {
-		return
-	}
-	p.DisableSoftWrap = !on
+	(*threadcore.FilesEditorPrefs)(p).SetSoftWrap(on)
 }
 
 // SetLineNumbers enables or disables gutter line numbers.
 func (p *FilesEditorPrefs) SetLineNumbers(on bool) {
-	if p == nil {
-		return
-	}
-	p.HideLineNumbers = !on
+	(*threadcore.FilesEditorPrefs)(p).SetLineNumbers(on)
 }
 
 // SetIndentGuides enables or disables vertical indentation guide hairlines.
 func (p *FilesEditorPrefs) SetIndentGuides(on bool) {
-	if p == nil {
-		return
-	}
-	p.HideIndentGuides = !on
+	(*threadcore.FilesEditorPrefs)(p).SetIndentGuides(on)
 }
 
 // FilesPrefs stores persistent FilesPanel and FileView layout and editor
@@ -119,20 +106,32 @@ type FilesPrefs struct {
 	Editor FilesEditorPrefs `json:"editor,omitzero"`
 }
 
+func (p FilesPrefs) core() threadcore.FilesPrefs {
+	return threadcore.FilesPrefs{
+		TreeClosed:        p.TreeClosed,
+		TreeWidth:         p.TreeWidth,
+		TreePosition:      threadcore.FilesTreePosition(p.TreePosition),
+		AutoSave:          p.AutoSave,
+		FilterChangedOnly: p.FilterChangedOnly,
+		DisablePreview:    p.DisablePreview,
+		Editor:            threadcore.FilesEditorPrefs(p.Editor),
+	}
+}
+
 // EffectiveTreePosition returns the normalized docked directory tree side,
 // mapping the empty zero value to FilesTreeRight.
 func (p FilesPrefs) EffectiveTreePosition() FilesTreePosition {
-	return normalizeFilesTreePosition(p.TreePosition)
+	return FilesTreePosition(p.core().EffectiveTreePosition())
 }
 
 // TreeOpen reports whether the wide docked directory tree is enabled.
 func (p FilesPrefs) TreeOpen() bool {
-	return !p.TreeClosed
+	return p.core().TreeOpen()
 }
 
 // PreviewMode reports whether rendered preview is enabled for previewable files.
 func (p FilesPrefs) PreviewMode() bool {
-	return !p.DisablePreview
+	return p.core().PreviewMode()
 }
 
 // Clone returns a copy of p.
@@ -165,21 +164,35 @@ type ChangesPrefs struct {
 	IndexPosition FilesTreePosition `json:"index_position,omitempty"`
 }
 
+func (p ChangesPrefs) core() threadcore.ChangesPrefs {
+	return threadcore.ChangesPrefs{
+		ListMode:             p.ListMode,
+		HideTests:            p.HideTests,
+		DisableNoiseGrouping: p.DisableNoiseGrouping,
+		IgnoreWhitespace:     p.IgnoreWhitespace,
+		WrapLines:            p.WrapLines,
+		SplitMode:            threadcore.DiffSplitPreference(p.SplitMode),
+		IndexClosed:          p.IndexClosed,
+		IndexWidth:           p.IndexWidth,
+		IndexPosition:        threadcore.FilesTreePosition(p.IndexPosition),
+	}
+}
+
 // SeparateNoiseFiles reports whether generated and lock files are grouped separately.
 func (p ChangesPrefs) SeparateNoiseFiles() bool {
-	return !p.DisableNoiseGrouping
+	return p.core().SeparateNoiseFiles()
 }
 
 // EffectiveSplitMode returns the normalized diff layout preference, mapping
 // the empty zero value to DiffSplitUnified.
 func (p ChangesPrefs) EffectiveSplitMode() DiffSplitPreference {
-	return normalizeDiffSplitPreference(p.SplitMode)
+	return DiffSplitPreference(p.core().EffectiveSplitMode())
 }
 
 // EffectiveIndexPosition returns the normalized docked file index side,
 // mapping the empty zero value to FilesTreeRight.
 func (p ChangesPrefs) EffectiveIndexPosition() FilesTreePosition {
-	return normalizeFilesTreePosition(p.IndexPosition)
+	return FilesTreePosition(p.core().EffectiveIndexPosition())
 }
 
 // Clone returns a copy of p.
@@ -201,7 +214,10 @@ type CollaborationPrefs struct {
 // EffectiveFilter returns the normalized filter mode, mapping the empty zero
 // value to CollabFilterActive.
 func (p CollaborationPrefs) EffectiveFilter() CollabFilter {
-	return normalizeCollabFilter(p.Filter)
+	return CollabFilter(threadcore.CollaborationPrefs{
+		Filter:          threadcore.CollabFilter(p.Filter),
+		ShowRuntimeTags: p.ShowRuntimeTags,
+	}.EffectiveFilter())
 }
 
 // Clone returns a copy of p.

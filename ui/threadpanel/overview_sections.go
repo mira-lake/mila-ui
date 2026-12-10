@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -40,78 +41,25 @@ func renderOverviewAutomations(c *ui.Context, state *OverviewState, data Overvie
 	}, reduced)
 }
 
-type overviewCollabIndex struct {
-	byID        map[string]OverviewCollaborator
-	children    map[string][]string
-	descendants map[string]int
-}
-
-func buildOverviewCollabIndex(collaborators []OverviewCollaborator) overviewCollabIndex {
-	idx := overviewCollabIndex{
-		byID:        make(map[string]OverviewCollaborator, len(collaborators)),
-		children:    make(map[string][]string, len(collaborators)+1),
-		descendants: make(map[string]int, len(collaborators)),
-	}
-	for _, item := range collaborators {
-		if _, exists := idx.byID[item.ID]; !exists {
-			idx.byID[item.ID] = item
-		}
-		idx.children[item.ParentID] = append(idx.children[item.ParentID], item.ID)
-	}
-	state := make(map[string]uint8, len(collaborators)) // 1=visiting, 2=done
-	var count func(id string) int
-	count = func(id string) int {
-		if state[id] == 2 {
-			return idx.descendants[id]
-		}
-		if state[id] == 1 {
-			return 0
-		}
-		state[id] = 1
-		total := 0
-		for _, child := range idx.children[id] {
-			if state[child] == 1 {
-				continue
-			}
-			total += 1 + count(child)
-		}
-		state[id] = 2
-		idx.descendants[id] = total
-		return total
-	}
-	for _, item := range collaborators {
-		count(item.ID)
-	}
-	return idx
-}
-
-func overviewCollaboratorByID(collaborators []OverviewCollaborator, id string) OverviewCollaborator {
-	for _, item := range collaborators {
-		if item.ID == id {
-			return item
-		}
-	}
-	return OverviewCollaborator{}
+func buildOverviewCollabIndex(collaborators []OverviewCollaborator) threadcore.OverviewCollabIndex {
+	return threadcore.BuildOverviewCollabIndex(len(collaborators), func(i int) threadcore.OverviewCollabMeta {
+		c := collaborators[i]
+		return threadcore.OverviewCollabMeta{ID: c.ID, ParentID: c.ParentID, Title: c.Title}
+	})
 }
 
 func overviewFindCollaborator(collaborators []OverviewCollaborator, ref string) (OverviewCollaborator, bool) {
-	if ref == "" {
+	idx := threadcore.FindOverviewCollaboratorIndex(len(collaborators), func(i int) threadcore.OverviewCollabMeta {
+		c := collaborators[i]
+		return threadcore.OverviewCollabMeta{ID: c.ID, ParentID: c.ParentID, Title: c.Title}
+	}, ref)
+	if idx < 0 {
 		return OverviewCollaborator{}, false
 	}
-	for _, item := range collaborators {
-		if item.ID == ref {
-			return item, true
-		}
-	}
-	for _, item := range collaborators {
-		if item.Title == ref {
-			return item, true
-		}
-	}
-	return OverviewCollaborator{}, false
+	return collaborators[idx], true
 }
 
-func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data OverviewData, o OverviewOptions, reduced bool) {
+func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data OverviewData, o OverviewOptions, reduced bool, getCollabIdx func() threadcore.OverviewCollabIndex) {
 	tok := theme.TokensOf(c)
 	title := panelText(c, "threadPanelOverviewCollaboration", nil)
 	openSessionLabel := panelText(c, "threadPanelOverviewOpenSession", nil)
@@ -158,37 +106,21 @@ func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data Overv
 			}
 		}
 
-		idx := buildOverviewCollabIndex(data.Collaborators)
-		roots := idx.children[""]
-		children := func(id string) []string { return idx.children[id] }
+		idx := getCollabIdx()
+		roots := idx.Children[""]
+		children := func(id string) []string { return idx.Children[id] }
 		filtered := o.OnOpenCollaboration == nil && strings.TrimSpace(state.CollaborationQuery) != ""
 		if filtered {
-			projection := make(map[string][]string)
-			needle := strings.ToLower(strings.TrimSpace(state.CollaborationQuery))
-			visiting := make(map[string]bool)
-			var project func(string) bool
-			project = func(id string) bool {
-				if visiting[id] {
-					return false
+			needle := threadcore.NormalizeQuery(state.CollaborationQuery)
+			var projection map[string][]string
+			roots, projection = threadcore.ProjectOverviewCollab(idx, needle, func(id string) string {
+				if pos, ok := idx.IndexByID[id]; ok {
+					return data.Collaborators[pos].Title
 				}
-				visiting[id] = true
-				defer delete(visiting, id)
-				item := idx.byID[id]
-				for _, child := range idx.children[id] {
-					if project(child) {
-						projection[id] = append(projection[id], child)
-					}
-				}
-				return strings.Contains(strings.ToLower(item.Title), needle) || len(projection[id]) > 0
-			}
-			roots = nil
-			for _, root := range idx.children[""] {
-				if project(root) {
-					roots = append(roots, root)
-				}
-			}
+				return ""
+			})
 			children = func(id string) []string { return projection[id] }
-			key := c.Locale() + ":" + needle
+			key := threadcore.EncodeCompositeKey(c.Locale(), needle)
 			if state.collabFilterKey != key {
 				state.collabFilterKey = key
 				state.CollaborationFilterOpen = make(map[string]*bool)
@@ -240,7 +172,10 @@ func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data Overv
 				}
 				visiting[id] = true
 				defer delete(visiting, id)
-				item := idx.byID[id]
+				var item OverviewCollaborator
+				if pos, ok := idx.IndexByID[id]; ok {
+					item = data.Collaborators[pos]
+				}
 				kids := children(id)
 				var open *bool
 				if len(kids) > 0 {
@@ -264,7 +199,7 @@ func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data Overv
 					Height(28).Padding(0).PaddingStart(float32(part.Depth()) * 16).
 					Gap(theme.SpaceMicro).Label(item.Title).TextColor(tok.Text.Primary).FontWeight(400).
 					OnClick(func() { openCollabAndCloseHover(id) })
-				count := idx.descendants[id]
+				count := idx.Descendants[id]
 				row.Description(statusText)
 				if isCurrent {
 					row.Background(tok.Surface.Hover)
@@ -325,7 +260,7 @@ func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data Overv
 							status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: wt})
 						}
 						if count > 0 && open != nil && !*open {
-							direct := len(idx.children[id])
+							direct := len(idx.Children[id])
 							tip := panelText(c, "threadPanelOverviewTreeCounts", map[string]any{"direct": direct, "total": count})
 							renderCollabMicroPill(c, "descendants", fmt.Sprintf("(+%d)", count), tip, true, tok.Status.Neutral, tok)
 						}
@@ -557,12 +492,10 @@ func renderOverviewCommits(c *ui.Context, state *OverviewState, data OverviewDat
 	}, reduced).BorderWidth(0)
 }
 
+func gitCommitFileCounts(f GitCommitFile) (uint64, uint64) { return f.Added, f.Deleted }
+
 func overviewFileTotals(files []GitCommitFile) (added, deleted uint64) {
-	for _, file := range files {
-		added = saturatingAddUint64(added, file.Added)
-		deleted = saturatingAddUint64(deleted, file.Deleted)
-	}
-	return added, deleted
+	return threadcore.OverviewFileTotals(files, gitCommitFileCounts)
 }
 
 func overviewFileStats(c *ui.Context, added, deleted uint64, label string, interactive bool) {

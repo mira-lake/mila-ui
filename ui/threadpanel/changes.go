@@ -3,13 +3,12 @@ package threadpanel
 import (
 	"fmt"
 	"math"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -108,7 +107,7 @@ func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o Change
 	parentDir := c.Direction()
 
 	return root.Children(func() {
-		renderChangesTopBar(c, state, prefs, data, o, filtered, dupPaths, palette, panelWidth, streamWidth, canDockIndex, indexDocked, diffLayout, reduced)
+		renderChangesTopBar(c, state, prefs, data, o, activeScope, filtered, dupPaths, palette, panelWidth, streamWidth, canDockIndex, indexDocked, diffLayout, reduced)
 
 		if len(data.Files) == 0 {
 			state.pruneSnapshotState(nil, data.AllowStaging, nil, nil)
@@ -122,7 +121,7 @@ func ChangesPanel(c *ui.Context, state *ChangesState, data ChangesData, o Change
 		}
 
 		// Continuous collapsed-by-default stream with optional wide draggable index.
-		activeExpanded := make(map[string]bool)
+		activeExpanded := make(map[threadcore.ChangeEntryKey]bool)
 		ui.Box(c.Key("body-stage")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
 			if !indexDocked {
 				ui.Row(c.Key("body-row")).Fill().MinWidth(0).MinHeight(0).Children(func() {
@@ -201,23 +200,22 @@ func closeQuickJump(state *ChangesState) {
 }
 
 func isFinitePositive(v float32) bool {
-	return uimath.FinitePositive(v)
+	return threadcore.IsFinitePositive(v)
 }
 
 func resolveChangesWidth(c *ui.Context, state *ChangesState, explicit float32) float32 {
 	if isFinitePositive(explicit) {
 		return explicit
 	}
-	if b := state.rootHandle.Bounds(c); isFinitePositive(b.W) {
-		return b.W
+	boundsW := state.rootHandle.Bounds(c).W
+	if isFinitePositive(boundsW) {
+		return boundsW
 	}
 	if isFinitePositive(state.lastPanelW) {
 		return state.lastPanelW
 	}
-	if winW, _ := c.Size(); isFinitePositive(winW) {
-		return winW
-	}
-	return 0
+	winW, _ := c.Size()
+	return threadcore.ResolvePanelWidth(explicit, boundsW, state.lastPanelW, winW)
 }
 
 func resolveChangesDiffLayout(streamWidth float32, pref DiffSplitPreference) editor.DiffLayout {
@@ -233,6 +231,7 @@ func renderChangesTopBar(
 	prefs *ChangesPrefs,
 	data ChangesData,
 	o ChangesOptions,
+	activeScope ChangeScope,
 	filtered []ChangeFile,
 	dupPaths map[string]bool,
 	palette icons.FileTypePalette,
@@ -242,7 +241,6 @@ func renderChangesTopBar(
 	reduced bool,
 ) {
 	tok := theme.TokensOf(c)
-	activeScope := changesActiveScope(data)
 	scopeTriggerLabel := changesScopeTriggerText(c, data, activeScope)
 
 	var scopeGroups []menu.MenuGroup
@@ -530,38 +528,11 @@ func buildChangesOptionMenuGroups(
 }
 
 func changesActiveScope(data ChangesData) ChangeScope {
-	if data.Scope != "" {
-		return data.Scope
-	}
-	if len(data.ScopeOptions) > 0 {
-		return data.ScopeOptions[0]
-	}
-	return defaultChangeScopes[0]
+	return threadcore.ActiveChangeScope(data.Scope, data.ScopeOptions)
 }
 
 func changesScopeList(data ChangesData) ([]ChangeScope, ChangeScope) {
-	scopes := data.ScopeOptions
-	if len(scopes) == 0 {
-		scopes = defaultChangeScopes
-	}
-	active := data.Scope
-	if active == "" {
-		active = scopes[0]
-	}
-	seen := make(map[ChangeScope]bool, len(scopes)+1)
-	out := make([]ChangeScope, 0, len(scopes)+1)
-	add := func(sc ChangeScope) {
-		if sc == "" || seen[sc] {
-			return
-		}
-		seen[sc] = true
-		out = append(out, sc)
-	}
-	for _, sc := range scopes {
-		add(sc)
-	}
-	add(active)
-	return out, active
+	return threadcore.ResolveChangeScopes(data.Scope, data.ScopeOptions)
 }
 
 func changesScopeTriggerText(c *ui.Context, data ChangesData, active ChangeScope) string {
@@ -591,74 +562,23 @@ func changesScopeLabel(c *ui.Context, scope ChangeScope) string {
 }
 
 func filterChangeFiles(files []ChangeFile, hideTests bool, query string) []ChangeFile {
-	needle := strings.ToLower(strings.TrimSpace(query))
-	if !hideTests && needle == "" {
-		return files
-	}
-	out := make([]ChangeFile, 0, len(files))
-	for _, f := range files {
-		if hideTests && f.IsTest {
-			continue
-		}
-		if needle != "" && !strings.Contains(strings.ToLower(f.Path), needle) {
-			continue
-		}
-		out = append(out, f)
-	}
-	return out
+	return threadcore.FilterChangeFiles(files, hideTests, query, changeFilePathIsTest)
 }
 
 func splitNoiseChangeFiles(files []ChangeFile, separate bool) (normal, noise []ChangeFile) {
-	if !separate {
-		return files, nil
-	}
-	normal = make([]ChangeFile, 0, len(files))
-	for _, f := range files {
-		if f.Path == "" {
-			continue
-		}
-		if isNoiseChangeFile(f) {
-			noise = append(noise, f)
-		} else {
-			normal = append(normal, f)
-		}
-	}
-	return normal, noise
+	return threadcore.SplitNoiseChangeFiles(files, separate, changeFilePathIsGen)
 }
 
 func partitionChangeFiles(files []ChangeFile) (staged, unstaged []ChangeFile) {
-	for _, f := range files {
-		if f.Path == "" {
-			continue
-		}
-		if f.Staged {
-			staged = append(staged, f)
-		} else {
-			unstaged = append(unstaged, f)
-		}
-	}
-	return staged, unstaged
+	return threadcore.PartitionChangeFiles(files, changeFilePathStaged)
 }
 
 func findChangeFile(files []ChangeFile, targetPath string, preferStaged, hasPrefer bool) (ChangeFile, bool) {
-	if targetPath == "" {
+	idx := threadcore.FindChangeFileIndex(files, targetPath, preferStaged, hasPrefer, changeFilePathStaged)
+	if idx < 0 {
 		return ChangeFile{}, false
 	}
-	var fallback ChangeFile
-	hasFallback := false
-	for _, f := range files {
-		if f.Path != targetPath {
-			continue
-		}
-		if !hasPrefer || f.Staged == preferStaged {
-			return f, true
-		}
-		if !hasFallback {
-			fallback = f
-			hasFallback = true
-		}
-	}
-	return fallback, hasFallback
+	return files[idx], true
 }
 
 func jumpToChangeFile(state *ChangesState, prefs *ChangesPrefs, file ChangeFile, allowStaging bool, dupPaths map[string]bool, onSelect func(string)) {
@@ -669,13 +589,13 @@ func jumpToChangeFile(state *ChangesState, prefs *ChangesPrefs, file ChangeFile,
 	state.SelectedPath = file.Path
 	state.selectedStaged = file.Staged
 	state.hasSelectedStaged = true
-	if state.FilterQuery != "" && !strings.Contains(strings.ToLower(file.Path), strings.ToLower(strings.TrimSpace(state.FilterQuery))) {
+	if needle := threadcore.NormalizeQuery(state.FilterQuery); needle != "" && !threadcore.ContainsFold(file.Path, needle) {
 		state.FilterQuery = ""
 	}
 	if (prefs == nil || prefs.SeparateNoiseFiles()) && isNoiseChangeFile(file) {
 		state.NoiseGroupOpen = true
 	}
-	state.setEntryExpanded(fileKey, file.Path, true, false)
+	state.setEntryExpanded(fileKey, true, false)
 	state.pendingJumpKey = fileKey
 	if onSelect != nil {
 		onSelect(file.Path)

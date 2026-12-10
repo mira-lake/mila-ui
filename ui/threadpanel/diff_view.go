@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -17,7 +18,7 @@ const (
 
 type diffViewKey struct {
 	scope string
-	diff  changesDiffKey
+	diff  threadcore.ChangesDiffKey
 }
 
 // DiffViewState holds caller-owned diff buffer and viewport observation state

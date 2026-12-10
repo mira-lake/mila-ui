@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -23,25 +24,11 @@ import (
 )
 
 func resolveOpenFiles(data FilesData) []string {
-	if len(data.OpenFiles) == 0 {
-		if data.Document != nil && data.Document.Path != "" {
-			return []string{data.Document.Path}
-		}
-		return nil
+	activePath := ""
+	if data.Document != nil {
+		activePath = data.Document.Path
 	}
-	seen := make(map[string]bool, len(data.OpenFiles)+1)
-	out := make([]string, 0, len(data.OpenFiles)+1)
-	for _, p := range data.OpenFiles {
-		if p == "" || seen[p] {
-			continue
-		}
-		seen[p] = true
-		out = append(out, p)
-	}
-	if data.Document != nil && data.Document.Path != "" && !seen[data.Document.Path] {
-		out = append(out, data.Document.Path)
-	}
-	return out
+	return threadcore.ResolveOpenFiles(data.OpenFiles, activePath)
 }
 
 func canCloseFiles(o FilesOptions) bool {
@@ -67,82 +54,7 @@ func closeFilesBatch(state *FilesState, o FilesOptions, paths []string) {
 }
 
 func computeVisibleFileTabs(widths []float32, activeIdx int, availW float32, dst []int) ([]int, bool) {
-	n := len(widths)
-	if n == 0 {
-		return dst[:0], false
-	}
-	dst = dst[:0]
-	if !isFinitePositive(availW) {
-		for i := range n {
-			dst = append(dst, i)
-		}
-		return dst, false
-	}
-	totalW := float32(0)
-	for i, w := range widths {
-		totalW += w
-		if i > 0 {
-			totalW += filesTabGap
-		}
-	}
-	if totalW <= availW+0.5 {
-		for i := range n {
-			dst = append(dst, i)
-		}
-		return dst, false
-	}
-
-	budget := max(float32(0), availW-filesTabOverflowBtnW)
-	if activeIdx < 0 || activeIdx >= n {
-		activeIdx = 0
-	}
-
-	// Fill left-to-right greedily when the active tab fits inside the prefix.
-	used := float32(0)
-	activeInPrefix := false
-	for i := range n {
-		need := widths[i]
-		if len(dst) > 0 {
-			need += filesTabGap
-		}
-		if len(dst) > 0 && used+need > budget+0.5 {
-			break
-		}
-		dst = append(dst, i)
-		used += need
-		if i == activeIdx {
-			activeInPrefix = true
-		}
-	}
-	if activeInPrefix {
-		return dst, len(dst) < n
-	}
-
-	// Ensure the active tab stays visible by anchoring a contiguous window at activeIdx.
-	start := activeIdx
-	used = widths[activeIdx]
-	for start > 0 {
-		need := widths[start-1] + filesTabGap
-		if used+need > budget+0.5 {
-			break
-		}
-		start--
-		used += need
-	}
-	end := activeIdx
-	for end+1 < n {
-		need := widths[end+1] + filesTabGap
-		if used+need > budget+0.5 {
-			break
-		}
-		end++
-		used += need
-	}
-	dst = dst[:0]
-	for i := start; i <= end; i++ {
-		dst = append(dst, i)
-	}
-	return dst, len(dst) < n
+	return threadcore.ComputeVisibleFileTabs(widths, activeIdx, availW, filesTabGap, filesTabOverflowBtnW, dst)
 }
 
 func measureFileTabTextWidth(c *ui.Context, cache *filesTabWidthCache, tok theme.Tokens, name string, isActive, isPreview bool) float32 {

@@ -2,11 +2,10 @@ package threadpanel
 
 import (
 	"fmt"
-	"maps"
 	"math"
-	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -69,35 +68,25 @@ type CompanionPrefs struct {
 	Hidden         map[string]bool `json:"hidden,omitempty"`
 }
 
+func companionCardID(c CompanionCard) string { return c.ID }
+
+func companionCardDefaultHidden(c CompanionCard) bool { return c.DefaultHidden }
+
 // Clone returns a deep copy of p so callers can store or serialize a snapshot
 // without aliasing Order or Hidden.
 func (p *CompanionPrefs) Clone() CompanionPrefs {
-	if p == nil {
-		return CompanionPrefs{}
-	}
-	return CompanionPrefs{
-		UserClosed:     p.UserClosed,
-		GlobalDisabled: p.GlobalDisabled,
-		Order:          slices.Clone(p.Order),
-		Hidden:         maps.Clone(p.Hidden),
-	}
+	return CompanionPrefs((*threadcore.CompanionPrefs)(p).Clone())
 }
 
 // IsUserOpen reports whether the docked companion pane is open by user
 // preference. A nil or zero-value CompanionPrefs defaults to open (true).
 func (p *CompanionPrefs) IsUserOpen() bool {
-	if p == nil {
-		return true
-	}
-	return !p.UserClosed
+	return (*threadcore.CompanionPrefs)(p).IsUserOpen()
 }
 
 // SetUserOpen updates the persistent docked companion open preference.
 func (p *CompanionPrefs) SetUserOpen(open bool) {
-	if p == nil {
-		return
-	}
-	p.UserClosed = !open
+	(*threadcore.CompanionPrefs)(p).SetUserOpen(open)
 }
 
 // EnsureDefaults reconciles Order and DefaultHidden flags against cards.
@@ -112,143 +101,17 @@ func (p *CompanionPrefs) EnsureDefaults(cards []CompanionCard) {
 // cards (those absent from both Order and Hidden) without overwriting explicit
 // Hidden entries.
 func (p *CompanionPrefs) Normalize(cards []CompanionCard) {
-	if p == nil {
-		return
-	}
-	if cardsMatchExactOrder(p.Order, cards) || p.isAlreadyNormalizedSmall(cards) {
-		return
-	}
-	inOrder := make(map[string]bool, len(p.Order)+len(cards))
-	needCompact := false
-	for _, id := range p.Order {
-		if id == "" || inOrder[id] {
-			needCompact = true
-			continue
-		}
-		inOrder[id] = true
-	}
-	if needCompact {
-		dedup := make([]string, 0, len(inOrder))
-		clear(inOrder)
-		for _, id := range p.Order {
-			if id == "" || inOrder[id] {
-				continue
-			}
-			inOrder[id] = true
-			dedup = append(dedup, id)
-		}
-		p.Order = dedup
-	}
-	for _, card := range cards {
-		if card.ID == "" {
-			continue
-		}
-		_, hasHidden := p.Hidden[card.ID]
-		newlyDiscovered := !inOrder[card.ID] && !hasHidden
-		if !inOrder[card.ID] {
-			inOrder[card.ID] = true
-			p.Order = append(p.Order, card.ID)
-		}
-		if newlyDiscovered && card.DefaultHidden {
-			if p.Hidden == nil {
-				p.Hidden = make(map[string]bool)
-			}
-			p.Hidden[card.ID] = true
-		}
-	}
-}
-
-func fnv1aString(s string) uint64 {
-	const (
-		offset64 = 14695981039346656037
-		prime64  = 1099511628211
-	)
-	h := uint64(offset64)
-	for i := range len(s) {
-		h ^= uint64(s[i])
-		h *= prime64
-	}
-	return h
-}
-
-func cardsAllUniqueNonEmpty(cards []CompanionCard) bool {
-	var seen [8]uint64
-	for i, card := range cards {
-		if card.ID == "" {
-			return false
-		}
-		h := fnv1aString(card.ID)
-		b1 := h & 511
-		b2 := (h >> 9) & 511
-		m1 := uint64(1) << (b1 & 63)
-		m2 := uint64(1) << (b2 & 63)
-		if seen[b1>>6]&m1 != 0 && seen[b2>>6]&m2 != 0 {
-			for j := range i {
-				if cards[j].ID == card.ID {
-					return false
-				}
-			}
-		}
-		seen[b1>>6] |= m1
-		seen[b2>>6] |= m2
-	}
-	return true
-}
-
-func cardsMatchExactOrder(order []string, cards []CompanionCard) bool {
-	if len(order) != len(cards) {
-		return false
-	}
-	for i, card := range cards {
-		if order[i] != card.ID {
-			return false
-		}
-	}
-	return cardsAllUniqueNonEmpty(cards)
-}
-
-func (p *CompanionPrefs) isAlreadyNormalizedSmall(cards []CompanionCard) bool {
-	if len(p.Order) > 16 || len(cards) > 16 {
-		return false
-	}
-	for i, id := range p.Order {
-		if id == "" {
-			return false
-		}
-		for j := range i {
-			if p.Order[j] == id {
-				return false
-			}
-		}
-	}
-	for _, card := range cards {
-		if card.ID == "" {
-			continue
-		}
-		if !slices.Contains(p.Order, card.ID) {
-			return false
-		}
-	}
-	return true
+	threadcore.NormalizeCompanionPrefs((*threadcore.CompanionPrefs)(p), cards, companionCardID, companionCardDefaultHidden)
 }
 
 // IsVisible reports whether the card with id is enabled for display.
 func (p *CompanionPrefs) IsVisible(id string) bool {
-	if p == nil {
-		return true
-	}
-	return !p.Hidden[id]
+	return (*threadcore.CompanionPrefs)(p).IsVisible(id)
 }
 
 // SetVisible updates the visibility flag for card id.
 func (p *CompanionPrefs) SetVisible(id string, visible bool) {
-	if p == nil || id == "" {
-		return
-	}
-	if p.Hidden == nil {
-		p.Hidden = make(map[string]bool)
-	}
-	p.Hidden[id] = !visible
+	(*threadcore.CompanionPrefs)(p).SetVisible(id, visible)
 }
 
 // OrderedCards returns cards arranged according to p.Order, deduplicated by ID
@@ -256,84 +119,16 @@ func (p *CompanionPrefs) SetVisible(id string, visible bool) {
 // Callers must treat the returned slice as read-only because it aliases cards
 // directly when cards already match declaration order.
 func (p *CompanionPrefs) OrderedCards(cards []CompanionCard) []CompanionCard {
-	if len(cards) == 0 {
-		return nil
-	}
-	if (p == nil || len(p.Order) == 0) && cardsAllUniqueNonEmpty(cards) {
-		return cards
-	}
-	if p != nil && cardsMatchExactOrder(p.Order, cards) {
-		return cards
-	}
-	byID := make(map[string]CompanionCard, len(cards))
-	unique := make([]CompanionCard, 0, len(cards))
-	for _, card := range cards {
-		if card.ID == "" {
-			continue
-		}
-		if _, dup := byID[card.ID]; dup {
-			continue
-		}
-		byID[card.ID] = card
-		unique = append(unique, card)
-	}
-	if p == nil || len(p.Order) == 0 {
-		return unique
-	}
-	out := make([]CompanionCard, 0, len(unique))
-	added := make(map[string]bool, len(unique))
-	for _, id := range p.Order {
-		if card, ok := byID[id]; ok && !added[id] {
-			added[id] = true
-			out = append(out, card)
-		}
-	}
-	for _, card := range unique {
-		if !added[card.ID] {
-			added[card.ID] = true
-			out = append(out, card)
-		}
-	}
-	return out
+	return threadcore.OrderCompanionItems((*threadcore.CompanionPrefs)(p), cards, companionCardID)
 }
 
 // AnyVisible reports whether at least one card in cards is currently visible.
 func (p *CompanionPrefs) AnyVisible(cards []CompanionCard) bool {
-	for _, card := range cards {
-		if card.ID != "" && p.IsVisible(card.ID) {
-			return true
-		}
-	}
-	return false
+	return threadcore.AnyCompanionVisible((*threadcore.CompanionPrefs)(p), cards, companionCardID)
 }
 
 func (p *CompanionPrefs) applySubsetMove(ordered []CompanionCard, from, to int) {
-	if p == nil || from < 0 || from >= len(ordered) || to < 0 || to >= len(ordered) || from == to {
-		return
-	}
-	moved := reorderlist.MoveSlice(ordered, from, to)
-	present := make(map[string]bool, len(moved))
-	for _, card := range moved {
-		present[card.ID] = true
-	}
-	nextOrder := make([]string, 0, max(len(p.Order), len(moved)))
-	slot := 0
-	for _, id := range p.Order {
-		if present[id] {
-			if slot < len(moved) {
-				nextOrder = append(nextOrder, moved[slot].ID)
-				slot++
-			}
-			continue
-		}
-		if id != "" {
-			nextOrder = append(nextOrder, id)
-		}
-	}
-	for ; slot < len(moved); slot++ {
-		nextOrder = append(nextOrder, moved[slot].ID)
-	}
-	p.Order = nextOrder
+	threadcore.ApplyCompanionSubsetMove((*threadcore.CompanionPrefs)(p), ordered, companionCardID, from, to)
 }
 
 // CompanionState retains per-session transient overlay, configuration popover,

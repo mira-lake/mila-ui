@@ -1,9 +1,10 @@
 package threadpanel
 
 import (
-	"strings"
+	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -15,19 +16,13 @@ import (
 )
 
 func resolveOverviewArtifactVersion(state *OverviewState, art Artifact) string {
-	if len(art.Revisions) == 0 {
-		return ""
+	var selected map[string]string
+	if state != nil {
+		selected = state.ArtifactVersions
 	}
-	if state != nil && state.ArtifactVersions != nil {
-		if cur := state.ArtifactVersions[art.ID]; cur != "" {
-			for _, rev := range art.Revisions {
-				if rev.ID == cur {
-					return cur
-				}
-			}
-		}
-	}
-	return art.Revisions[len(art.Revisions)-1].ID
+	return threadcore.ResolveSelectedVersionID(art.ID, len(art.Revisions), func(i int) string {
+		return art.Revisions[i].ID
+	}, selected)
 }
 
 func renderOverviewArtifactDetails(c *ui.Context, state *OverviewState, data OverviewData, art Artifact, pop *overviewArtifactPopover, reduced bool) {
@@ -41,7 +36,7 @@ func renderOverviewArtifactDetails(c *ui.Context, state *OverviewState, data Ove
 			revision = rev
 		}
 	}
-	if activeVer != "" {
+	if activeVer != "" && art.ID != "" {
 		state.ArtifactVersions[art.ID] = activeVer
 	}
 
@@ -170,22 +165,57 @@ func renderOverviewArtifacts(c *ui.Context, state *OverviewState, data OverviewD
 
 		needle := ""
 		if o.OnOpenArtifacts == nil {
-			needle = strings.ToLower(strings.TrimSpace(state.ArtifactQuery))
+			needle = threadcore.NormalizeQuery(state.ArtifactQuery)
 		}
 		artifactByID := make(map[string]Artifact, len(data.Artifacts))
-		items := make([]list.Item, 0, len(data.Artifacts))
 		for _, artifact := range data.Artifacts {
-			art := artifact
-			artifactByID[art.ID] = art
-			pop := state.popoverFor(art.ID)
-			searchText := art.Title
-			for _, rev := range art.Revisions {
-				searchText += "\n" + rev.Path
+			if artifact.ID != "" {
+				artifactByID[artifact.ID] = artifact
 			}
-			if needle != "" && !strings.Contains(strings.ToLower(searchText), needle) {
-				continue
+		}
+		var anonRows map[string]struct{}
+		items := make([]list.Item, 0, len(data.Artifacts))
+		for idx, artifact := range data.Artifacts {
+			art := artifact
+			if needle != "" {
+				matched := threadcore.ContainsFold(art.Title, needle)
+				for i := 0; !matched && i < len(art.Revisions); i++ {
+					matched = threadcore.ContainsFold(art.Revisions[i].Path, needle)
+				}
+				if !matched {
+					continue
+				}
 			}
 			ver := resolveOverviewArtifactVersion(state, art)
+			if art.ID == "" {
+				rowKey := "anon:" + strconv.Itoa(idx)
+				for _, exists := artifactByID[rowKey]; exists; _, exists = artifactByID[rowKey] {
+					rowKey += "_"
+				}
+				if anonRows == nil {
+					anonRows = make(map[string]struct{})
+				}
+				anonRows[rowKey] = struct{}{}
+				var trailing func()
+				if ver != "" {
+					verLabel := "v" + ver
+					trailing = func() {
+						itemTok := theme.TokensOf(c)
+						ui.Text(c, verLabel).
+							Padding(0, 6).Height(20).MinWidth(28).
+							Font(itemTok.Typography.MonoFont).FontSize(itemTok.Typography.Micro).FontWeight(500).FontFeatures("tnum").
+							TextColor(itemTok.Text.Muted).SingleLine().Shrink(0)
+					}
+				}
+				items = append(items, list.Item{
+					ID:       rowKey,
+					Title:    art.Title,
+					Icon:     artifactKindIcon(art.Kind),
+					Trailing: trailing,
+				})
+				continue
+			}
+			pop := state.popoverFor(art.ID)
 			if ver != "" {
 				state.ArtifactVersions[art.ID] = ver
 			} else {
@@ -272,8 +302,16 @@ func renderOverviewArtifacts(c *ui.Context, state *OverviewState, data OverviewD
 				Expanded:      state.Expanded["artifacts"],
 				MoreLabel:     panelText(c, "threadPanelMoreItems", map[string]any{"count": max(0, len(items)-artLimit)}),
 				LessLabel:     panelText(c, "threadPanelLessItems", nil),
-				OnSelect:      func(id string) { state.ArtifactSelected = id },
+				OnSelect: func(id string) {
+					if _, isAnon := anonRows[id]; isAnon {
+						return
+					}
+					state.ArtifactSelected = id
+				},
 				OnActivate: func(id string) {
+					if _, isAnon := anonRows[id]; isAnon {
+						return
+					}
 					art, ok := artifactByID[id]
 					if !ok {
 						return

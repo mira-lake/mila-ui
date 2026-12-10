@@ -128,19 +128,21 @@ func renderCollabMemberHoverCard(
 	runtimeKind status.SessionRuntimeKind,
 	subSummary, originText string,
 ) {
-	m := spec.entry.member
+	m := spec.member
+	rel := CollabRelation(spec.entry.Relation)
+	statusTone := status.SessionTone(spec.status.Tone)
 	leadIcon := m.ProviderIcon
 	if leadIcon == nil {
-		leadIcon = collabFallbackIcon(spec.entry.relation, runtimeKind)
+		leadIcon = collabFallbackIcon(rel, runtimeKind)
 	}
 
 	fields := buildCollabHoverFields(c, collabHoverMetaSpec{
-		relation:     spec.entry.relation,
+		relation:     rel,
 		subscription: subSummary,
 		originText:   originText,
 		runtimeKind:  runtimeKind,
 		worktree:     m.Worktree,
-		duration:     collabHoverDuration(spec.entry, spec.status.tone, spec.now),
+		duration:     collabHoverDuration(spec.entry, statusTone, spec.now),
 	})
 
 	renderCollabHoverCardBody(c, collabHoverCardData{
@@ -148,8 +150,8 @@ func renderCollabMemberHoverCard(
 		title:       title,
 		statusText:  statusText,
 		completed:   completedCheck,
-		tone:        spec.status.tone,
-		queuePaused: spec.status.queuePaused,
+		tone:        statusTone,
+		queuePaused: spec.status.QueuePaused,
 		summary:     strings.TrimSpace(m.Summary),
 		fields:      fields,
 		footer:      collabHoverTimeFooter(c, m, spec.now),

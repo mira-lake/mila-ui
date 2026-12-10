@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
@@ -208,10 +209,11 @@ type CollaborationState struct {
 	filterExpanded       map[string]*bool
 	filterCompletedOpen  *bool
 	filterKey            string
-	orderHold            collabOrderHold
+	planner              threadcore.CollabPlanner
+	orderHold            threadcore.CollabOrderHold
 	stopHoldCurrentID    string
 	stopHoldCurrentIDSet bool
-	stopHolds            map[string]*bool
+	stopHolds            map[threadcore.CollabKey]*bool
 	searchInput          ui.Handle
 	searchButton         ui.Handle
 	hoverScope           hovercard.Scope
@@ -233,13 +235,14 @@ func (s *CollaborationState) Close() {
 	s.stopHoldCurrentID = ""
 	s.stopHoldCurrentIDSet = false
 	s.stopHolds = nil
-	s.orderHold.reset()
+	s.planner.Reset()
+	s.orderHold.Reset()
 	s.hoverScope.Close()
 }
 
-func (s *CollaborationState) stopHoldFlag(key string) *bool {
+func (s *CollaborationState) stopHoldFlag(key threadcore.CollabKey) *bool {
 	if s.stopHolds == nil {
-		s.stopHolds = make(map[string]*bool)
+		s.stopHolds = make(map[threadcore.CollabKey]*bool)
 	}
 	if flag := s.stopHolds[key]; flag != nil {
 		return flag
@@ -249,27 +252,27 @@ func (s *CollaborationState) stopHoldFlag(key string) *bool {
 	return flag
 }
 
-func (s *CollaborationState) pruneStopHolds(plan collabPlan) {
-	if s.stopHoldCurrentIDSet && s.stopHoldCurrentID != plan.currentID {
+func (s *CollaborationState) pruneStopHolds(plan threadcore.CollabPlan) {
+	if s.stopHoldCurrentIDSet && s.stopHoldCurrentID != plan.CurrentID {
 		s.stopHolds = nil
-		s.orderHold.reset()
+		s.orderHold.Reset()
 		s.hoverScope.Close()
-		s.stopHoldCurrentID = plan.currentID
+		s.stopHoldCurrentID = plan.CurrentID
 		return
 	}
 	if !s.stopHoldCurrentIDSet {
 		s.stopHoldCurrentIDSet = true
-		s.stopHoldCurrentID = plan.currentID
+		s.stopHoldCurrentID = plan.CurrentID
 		return
 	}
 	if len(s.stopHolds) == 0 {
 		return
 	}
-	live := make(map[string]bool, len(plan.dispatched)*2)
-	for _, node := range plan.dispatched {
-		live[node.entry.key] = true
-		for _, child := range node.children {
-			live[child.entry.key] = true
+	live := make(map[threadcore.CollabKey]bool, len(plan.Dispatched)*2)
+	for _, node := range plan.Dispatched {
+		live[node.Entry.Key] = true
+		for _, child := range node.Children {
+			live[child.Entry.Key] = true
 		}
 	}
 	for key := range s.stopHolds {
@@ -377,96 +380,25 @@ type CollaborationOptions struct {
 }
 
 func normalizeCollabFilter(filter CollabFilter) CollabFilter {
-	if filter == CollabFilterAll {
-		return CollabFilterAll
-	}
-	return CollabFilterActive
-}
-
-func normalizeCollabRelation(rel CollabRelation, id, currentID string) CollabRelation {
-	switch rel {
-	case CollabRelationParent,
-		CollabRelationCurrent,
-		CollabRelationSibling,
-		CollabRelationChildSession,
-		CollabRelationSubagent:
-		return rel
-	default:
-		if currentID != "" && id == currentID {
-			return CollabRelationCurrent
-		}
-		return CollabRelationChildSession
-	}
+	return CollabFilter(threadcore.NormalizeCollabFilter(threadcore.CollabFilter(filter)))
 }
 
 func effectiveCollabSubscription(rel CollabRelation, sub CollabSubscription) CollabSubscription {
-	switch rel {
-	case CollabRelationSubagent:
-		return CollabSubscriptionSubscribed
-	case CollabRelationChildSession:
-		if sub == CollabSubscriptionUnwatched {
-			return CollabSubscriptionUnwatched
-		}
-		return CollabSubscriptionSubscribed
-	case CollabRelationSibling:
-		if sub == CollabSubscriptionSubscribed {
-			return CollabSubscriptionSubscribed
-		}
-		return CollabSubscriptionUnwatched
-	default:
-		return CollabSubscriptionUnwatched
-	}
+	return CollabSubscription(threadcore.EffectiveCollabSubscription(threadcore.CollabRelation(rel), threadcore.CollabSubscription(sub)))
 }
 
 func effectiveCollabDeliveryMode(rel CollabRelation, mode CollabDeliveryMode) CollabDeliveryMode {
-	switch mode {
-	case CollabDeliveryImmediate, CollabDeliveryQueued:
-		return mode
-	default:
-		if rel == CollabRelationSubagent {
-			return CollabDeliveryImmediate
-		}
-		return CollabDeliveryQueued
-	}
+	return CollabDeliveryMode(threadcore.EffectiveCollabDeliveryMode(threadcore.CollabRelation(rel), threadcore.CollabDeliveryMode(mode)))
 }
 
 func effectiveCollabRuntime(rel CollabRelation, rt status.SessionRuntimeKind) status.SessionRuntimeKind {
-	if rel == CollabRelationSubagent {
-		return ""
-	}
-	switch rt {
-	case status.RuntimeAgent, status.RuntimeCLI, status.RuntimeExec:
-		return rt
-	default:
-		return ""
-	}
+	return status.SessionRuntimeKind(threadcore.EffectiveCollabRuntime(threadcore.CollabRelation(rel), threadcore.RuntimeKind(rt)))
 }
 
-func isCollabContextRelation(rel CollabRelation) bool {
-	return rel == CollabRelationParent || rel == CollabRelationCurrent || rel == CollabRelationSibling
+func canToggleCollabSubscription(item threadcore.CollabEntry, o CollaborationOptions) bool {
+	return threadcore.CanToggleCollabSubscription(item.Meta.ID, item.Meta.Completed, item.Relation, o.OnToggleSubscription != nil)
 }
 
-func isCollabDispatchedRelation(rel CollabRelation) bool {
-	return rel == CollabRelationChildSession || rel == CollabRelationSubagent
-}
-
-func canToggleCollabSubscription(item collabEntry, o CollaborationOptions) bool {
-	if item.member.ID == "" || o.OnToggleSubscription == nil || item.member.Completed {
-		return false
-	}
-	switch item.relation {
-	case CollabRelationSibling, CollabRelationChildSession:
-		return true
-	default:
-		return false
-	}
-}
-
-func canStopCollabMember(item collabEntry, o CollaborationOptions) bool {
-	return item.member.ID != "" &&
-		o.OnStop != nil &&
-		item.member.CanStop &&
-		!item.member.Completed &&
-		isCollabDispatchedRelation(item.relation) &&
-		item.subscription == CollabSubscriptionSubscribed
+func canStopCollabMember(item threadcore.CollabEntry, o CollaborationOptions) bool {
+	return threadcore.CanStopCollabMember(item.Meta.ID, item.Meta.CanStop, item.Meta.Completed, item.Relation, item.Subscription, o.OnStop != nil)
 }

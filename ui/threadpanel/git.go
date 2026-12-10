@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -25,17 +25,14 @@ import (
 )
 
 const (
-	gitMasterPaneWidth        float32 = 280
-	gitRelativeTimeInset      float32 = 5
-	gitEmptyStateMinHeight    float32 = 120
-	gitCommitPreviewThreshold         = 6
-	gitCommitPreviewLimit             = 5
-	gitMinLabelWidth          float32 = 64
-	gitCommitMinLines                 = 2
-	gitCommitMaxLines                 = 4
-	gitDiffStatsGap           float32 = 4
-	gitShortSHALength                 = 7
-	gitPreviewDiffHeight      float32 = 220
+	gitMasterPaneWidth     float32 = 280
+	gitRelativeTimeInset   float32 = 5
+	gitEmptyStateMinHeight float32 = 120
+	gitMinLabelWidth       float32 = 64
+	gitCommitMinLines              = 2
+	gitCommitMaxLines              = 4
+	gitDiffStatsGap        float32 = 4
+	gitPreviewDiffHeight   float32 = 220
 )
 
 // GitPanel renders a reusable desktop Git inspector panel composed from Mila UI
@@ -591,18 +588,7 @@ func renderGitCommits(c *ui.Context, state *GitState, data GitData, o GitOptions
 		selectedItemID := ""
 
 		for i, commit := range data.Commits {
-			baseID := commit.SHA
-			if baseID == "" {
-				baseID = commit.ShortSHA
-			}
-			if baseID == "" {
-				baseID = fmt.Sprintf("commit-%d", i)
-			}
-			itemID := baseID
-			for suffix := 1; seenIDs[itemID]; suffix++ {
-				itemID = fmt.Sprintf("%s#%d", baseID, suffix)
-			}
-			seenIDs[itemID] = true
+			itemID := threadcore.UniqueCommitItemID(commit.SHA, commit.ShortSHA, i, seenIDs)
 			idToSHA[itemID] = commit.SHA
 			if selectedItemID == "" && state.SelectedSHA != "" && commit.SHA == state.SelectedSHA {
 				selectedItemID = itemID
@@ -641,20 +627,15 @@ func renderGitCommits(c *ui.Context, state *GitState, data GitData, o GitOptions
 			})
 		}
 
-		limit := 0
-		moreLabel := ""
 		if o.FitViewport {
 			applyGitViewportFit(c, state, len(items), data, showChanges, showActions)
-			if state.autoCommitsLimit > 0 && state.autoCommitsLimit < len(items) {
-				limit = state.autoCommitsLimit
-				moreLabel = panelText(c, "threadPanelMoreItems", map[string]any{"count": len(items) - limit})
-			}
 		} else {
 			state.autoCommitsLimit = 0
-			if len(items) > gitCommitPreviewThreshold {
-				limit = gitCommitPreviewLimit
-				moreLabel = panelText(c, "threadPanelMoreItems", map[string]any{"count": len(items) - limit})
-			}
+		}
+		limit := threadcore.ResolveGitCommitLimit(len(items), state.autoCommitsLimit, o.FitViewport)
+		moreLabel := ""
+		if limit > 0 {
+			moreLabel = panelText(c, "threadPanelMoreItems", map[string]any{"count": len(items) - limit})
 		}
 		actionsWidth := float32(0)
 		if hasCopy {
@@ -702,74 +683,23 @@ func renderGitCommits(c *ui.Context, state *GitState, data GitData, o GitOptions
 }
 
 func applyGitViewportFit(c *ui.Context, state *GitState, total int, data GitData, showChanges, showActions bool) {
-	state.autoCommitsLimit = 0
-	if total <= 0 {
-		return
-	}
-
-	const (
-		rowH       float32 = 28
-		moreRowH   float32 = 28
-		bottomPadH float32 = theme.SpaceControl + theme.SpaceMicro
-	)
-
 	vpRect := state.viewportHandle.Bounds(c)
 	listRect := state.commitsListHandle.Bounds(c)
-
-	var remaining float32
-	if vpRect.H > 0 && listRect.H > 0 {
-		// Reconstruct the unscrolled list top so scrolling down never drifts the quota.
-		unscrolledTop := listRect.Y + state.Scroll.Y
-		remaining = (vpRect.Y + vpRect.H) - unscrolledTop - bottomPadH
-	} else {
-		availH := resolveViewportFitHeight(c, state.viewportHandle)
-		if availH <= 0 {
-			return
-		}
-		used := float32(62) + bottomPadH + theme.SpaceControl + 24
-		if data.SyncWarning != "" {
-			used += 38
-		}
-		if showChanges {
-			used += 42
-		}
-		if showActions {
-			if data.ShowCommitBox {
-				used += 156
-			} else {
-				used += 56
-			}
-		}
-		remaining = availH - used
-	}
-
-	maxK := total - 1
-	if remaining > moreRowH {
-		if bound := int((remaining-moreRowH)/rowH) + 1; bound < maxK {
-			maxK = bound
-		}
-	} else {
-		maxK = 1
-	}
-
-	sections := []viewportFitSection{
-		{
-			total:   total,
-			limit:   &state.autoCommitsLimit,
-			minKeep: 2,
-			cost: func(quota int) float32 {
-				if quota > 0 && quota < total {
-					return float32(quota)*rowH + moreRowH
-				}
-				return float32(total) * rowH
-			},
-		},
-	}
-	fitViewportSections(sections, viewportFitConfig{
-		remaining:      remaining,
-		minQuota:       2,
-		maxQuota:       maxK,
-		foldOnOverflow: false,
+	_, winH := c.Size()
+	state.autoCommitsLimit = threadcore.ComputeGitAutoCommitLimit(threadcore.GitViewportFitInput{
+		TotalCommits:  total,
+		ViewportY:     vpRect.Y,
+		ViewportH:     vpRect.H,
+		ListY:         listRect.Y,
+		ListH:         listRect.H,
+		ScrollY:       state.Scroll.Y,
+		FallbackH:     winH,
+		BottomPadH:    theme.SpaceControl + theme.SpaceMicro,
+		SectionPadTop: theme.SpaceControl,
+		HasWarning:    data.SyncWarning != "",
+		ShowChanges:   showChanges,
+		ShowActions:   showActions,
+		ShowCommitBox: data.ShowCommitBox,
 	})
 }
 
@@ -790,96 +720,43 @@ func gitCopyButton(c *ui.Context, label, value string, reduced bool) ui.Element 
 }
 
 func gitSyncSummary(c *ui.Context, data GitData) string {
-	base := strings.TrimSpace(data.BaseBranch)
-	ahead := max(0, data.Ahead)
-	behind := max(0, data.Behind)
-
-	switch data.SyncState {
-	case GitSyncClean:
-		return panelText(c, "threadPanelGitClean", nil)
-	case GitSyncAheadBehind:
-		if base == "" {
-			if ahead == 0 && behind == 0 {
-				return panelText(c, "threadPanelGitClean", nil)
-			}
-			base = strings.TrimSpace(data.Branch)
-			if base == "" {
-				base = "HEAD"
-			}
-		}
+	summary := threadcore.ResolveGitSyncSummary(threadcore.GitSyncState(data.SyncState), data.Branch, data.BaseBranch, data.Ahead, data.Behind)
+	switch summary.Kind {
+	case threadcore.GitSyncSummaryAheadBehind:
 		return panelText(c, "threadPanelGitAheadBehind", map[string]any{
-			"ahead":  ahead,
-			"behind": behind,
-			"base":   base,
+			"ahead":  summary.Ahead,
+			"behind": summary.Behind,
+			"base":   summary.Base,
 		})
-	case GitSyncWarning, GitSyncConflict:
-		if (ahead > 0 || behind > 0) && base != "" {
-			return panelText(c, "threadPanelGitAheadBehind", map[string]any{
-				"ahead":  ahead,
-				"behind": behind,
-				"base":   base,
-			})
-		}
-		if base != "" {
-			return panelText(c, "threadPanelGitEven", map[string]any{"base": base})
-		}
+	case threadcore.GitSyncSummaryEven:
+		return panelText(c, "threadPanelGitEven", map[string]any{"base": summary.Base})
+	default:
 		return panelText(c, "threadPanelGitClean", nil)
-	default: // GitSyncEven
-		if base == "" {
-			return panelText(c, "threadPanelGitClean", nil)
-		}
-		return panelText(c, "threadPanelGitEven", map[string]any{"base": base})
 	}
 }
 
+func gitMenuActionInfo(a GitMenuAction) (string, string) { return a.Label, a.ID }
+
+func gitCommitSHA(cm GitCommit) string { return cm.SHA }
+
 func filterGitMenuActions(actions []GitMenuAction, primaryID string) []GitMenuAction {
-	if len(actions) == 0 {
-		return nil
-	}
-	out := make([]GitMenuAction, 0, len(actions))
-	for _, action := range actions {
-		if action.Label == "" {
-			continue
-		}
-		if primaryID != "" && action.ID == primaryID {
-			continue
-		}
-		out = append(out, action)
-	}
-	return out
+	return threadcore.FilterGitMenuActions(actions, primaryID, gitMenuActionInfo)
 }
 
 func findGitCommit(commits []GitCommit, sha string) (GitCommit, bool) {
-	if sha == "" {
+	idx := threadcore.FindGitCommitIndex(commits, sha, gitCommitSHA)
+	if idx < 0 {
 		return GitCommit{}, false
 	}
-	for _, commit := range commits {
-		if commit.SHA == sha {
-			return commit, true
-		}
-	}
-	return GitCommit{}, false
+	return commits[idx], true
 }
 
 func commitSubject(commit GitCommit) string {
-	if commit.Subject != "" {
-		return commit.Subject
-	}
-	if short := shortCommitSHA(commit); short != "" {
-		return short
-	}
-	return "—"
+	return threadcore.CommitSubject(commit.Subject, commit.SHA, commit.ShortSHA)
 }
 
 func shortCommitSHA(commit GitCommit) string {
-	if commit.ShortSHA != "" {
-		return commit.ShortSHA
-	}
-	runes := []rune(commit.SHA)
-	if len(runes) > gitShortSHALength {
-		return string(runes[:gitShortSHALength])
-	}
-	return commit.SHA
+	return threadcore.ShortCommitSHA(commit.SHA, commit.ShortSHA)
 }
 
 func gitRunningElapsed(since, now time.Time) string {
@@ -912,15 +789,6 @@ func measureRelativeTimeWidth(c *ui.Context, state *GitState, font string, size 
 		Features: "tnum",
 	})
 	return float32(math.Ceil(float64(w))) + 2*gitRelativeTimeInset + 2
-}
-
-func uint64Digits(n uint64) int {
-	digits := 1
-	for n >= 10 {
-		n /= 10
-		digits++
-	}
-	return digits
 }
 
 func resolveGitTnumMetrics(c *ui.Context, cache *gitTnumMetricsCache, tok theme.Tokens) gitTnumMetricsCache {
@@ -970,8 +838,8 @@ func measureDiffCounts(c *ui.Context, state *GitState, tok theme.Tokens, added, 
 		cache = &state.tnumMetrics
 	}
 	m := resolveGitTnumMetrics(c, cache, tok)
-	addW := float32(math.Ceil(float64(m.plusBase + float32(uint64Digits(added))*m.digitWidth)))
-	delW := float32(math.Ceil(float64(m.minusBase + float32(uint64Digits(deleted))*m.digitWidth)))
+	addW := float32(math.Ceil(float64(m.plusBase + float32(threadcore.UintDigits(added))*m.digitWidth)))
+	delW := float32(math.Ceil(float64(m.minusBase + float32(threadcore.UintDigits(deleted))*m.digitWidth)))
 	return addW, delW
 }
 

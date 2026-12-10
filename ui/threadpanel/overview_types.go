@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/list"
@@ -318,13 +319,16 @@ func (s *OverviewState) EnsureInitialized(data OverviewData) {
 		s.Base = data.BaseOptions[0].ID
 	}
 	for _, collab := range data.Collaborators {
-		if collab.DefaultOpen && s.CollaborationOpen[collab.ID] == nil {
+		if collab.ID != "" && collab.DefaultOpen && s.CollaborationOpen[collab.ID] == nil {
 			v := true
 			s.CollaborationOpen[collab.ID] = &v
 		}
 	}
 	activeArtifacts := make(map[string]struct{}, len(data.Artifacts))
 	for _, art := range data.Artifacts {
+		if art.ID == "" {
+			continue
+		}
 		activeArtifacts[art.ID] = struct{}{}
 		if _, ok := s.artifactPopovers[art.ID]; !ok {
 			s.artifactPopovers[art.ID] = &overviewArtifactPopover{}
@@ -359,9 +363,11 @@ func (s *OverviewState) RevealCollaborator(collaborators []OverviewCollaborator,
 	s.CollaborationQuery = ""
 	s.CollaborationSearch = false
 	s.collabReveal = id
-	visited := map[string]bool{id: true}
-	for parent := overviewCollaboratorByID(collaborators, id).ParentID; parent != "" && !visited[parent]; parent = overviewCollaboratorByID(collaborators, parent).ParentID {
-		visited[parent] = true
+	ancestors := threadcore.OverviewCollabAncestors(len(collaborators), func(i int) threadcore.OverviewCollabMeta {
+		c := collaborators[i]
+		return threadcore.OverviewCollabMeta{ID: c.ID, ParentID: c.ParentID, Title: c.Title}
+	}, id)
+	for _, parent := range ancestors {
 		*s.collabDisclosure(parent, false) = true
 	}
 	if s.Open["collaboration"] == nil {

@@ -1,9 +1,8 @@
 package threadpanel
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -48,10 +47,7 @@ func panelGroupTransition(c *ui.Context, reduced bool) ui.ElementTransition {
 }
 
 func saturatingAddUint64(a, b uint64) uint64 {
-	if math.MaxUint64-a < b {
-		return math.MaxUint64
-	}
-	return a + b
+	return threadcore.SaturatingAddUint64(a, b)
 }
 
 const (

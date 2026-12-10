@@ -79,6 +79,7 @@ var responsibilityLayer = map[string]int{
 	"internal/uikernel/pathcore":        0,
 	"internal/uikernel/textdiffcore":    0,
 	"internal/uikernel/sidebarcore":     0,
+	"internal/uikernel/threadcore":      0,
 	"internal/uikernel/gaugecore":       0, "internal/uikernel/terraincore": 0, "internal/uikernel/workingcore": 0,
 	"ui/backdrop": 1, "ui/divider": 1, "ui/editabletext": 1, "ui/badge": 1, "ui/button": 1, "ui/checkbox": 1, "ui/input": 1, "ui/link": 1,
 	"ui/checkboxcard": 1, "ui/progressring": 1, "ui/radiocard": 1, "ui/scrollprogress": 1, "ui/segmented": 1, "ui/shortcut": 1, "ui/skeleton": 1, "ui/spinner": 1, "ui/slider": 1, "ui/status": 1,

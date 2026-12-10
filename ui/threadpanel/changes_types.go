@@ -1,11 +1,10 @@
 package threadpanel
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/list"
 )
@@ -41,39 +40,28 @@ const (
 )
 
 const (
-	changesEmptyRevisionSentinel         = "*"
-	changesDockedIndexThreshold  float32 = 620
-	changesIndexWidth            float32 = 220
-	changesIndexMinWidth         float32 = 180
-	changesIndexMaxWidth         float32 = 360
-	changesStreamMinWidth        float32 = 220
-	changesSplitMinStreamWidth   float32 = 520
-	changesTopBarHeight          float32 = 36
-	changesFileHeaderHeight      float32 = 34
-	changesIndexHeaderHeight     float32 = 32
-	changesSelectionBarHeight    float32 = 28
-	changesNotesTrayHeight       float32 = 34
-	changesNoticeRowHeight       float32 = 40
-	changesTreeFitMaxHeight      float32 = 4000
-	changesLargeDiffHeight       float32 = 480
-	changesJumpListMaxHeight     float32 = 280
-	changesNotesMaxHeight        float32 = 160
-	changesIndexStatsSlotWidth   float32 = 56
-	changesJumpStatsSlotWidth    float32 = 64
-	changesSavedNoteAnnHeight    float32 = 64
-	changesDraftAnnHeight        float32 = 116
-	changesLargeFileLines                = 500
-	changesLargeFileBytes                = 128 * 1024
-	changesCollapsedDiffPoolCap          = 8
-	changesDirIDPrefix                   = "dir:"
+	changesDockedIndexThreshold float32 = 620
+	changesIndexWidth           float32 = 220
+	changesIndexMinWidth        float32 = 180
+	changesIndexMaxWidth        float32 = 360
+	changesStreamMinWidth       float32 = 220
+	changesSplitMinStreamWidth  float32 = 520
+	changesTopBarHeight         float32 = 36
+	changesFileHeaderHeight     float32 = 34
+	changesIndexHeaderHeight    float32 = 32
+	changesSelectionBarHeight   float32 = 28
+	changesNotesTrayHeight      float32 = 34
+	changesNoticeRowHeight      float32 = 40
+	changesTreeFitMaxHeight     float32 = 4000
+	changesLargeDiffHeight      float32 = 480
+	changesJumpListMaxHeight    float32 = 280
+	changesNotesMaxHeight       float32 = 160
+	changesIndexStatsSlotWidth  float32 = 56
+	changesJumpStatsSlotWidth   float32 = 64
+	changesSavedNoteAnnHeight   float32 = 64
+	changesDraftAnnHeight       float32 = 116
+	changesDirIDPrefix                  = "dir:"
 )
-
-var defaultChangeScopes = []ChangeScope{
-	ChangeScopeUncommitted,
-	ChangeScopeBranch,
-	ChangeScopeTurn,
-	ChangeScopeCommit,
-}
 
 // ChangeFile describes one caller-supplied changed file entry and its optional diff texts.
 type ChangeFile struct {
@@ -197,58 +185,54 @@ type ChangesState struct {
 	// ListScroll retains scroll position for the right-side file index container.
 	ListScroll ui.ScrollState
 
-	fallbackPrefs         ChangesPrefs
-	selectedStaged        bool
-	hasSelectedStaged     bool
-	viewedEntries         map[changeViewedKey]string
-	lastSeenRev           map[string]string
-	autoCollapsedByViewed map[string]bool
-	expandedStaged        map[string]bool
-	largeCache            map[string]changeLargeCacheEntry
-	diffEntries           map[string]*changeDiffEntry
-	diffPoolSeq           uint64
-	lastScope             ChangeScope
-	hasLastScope          bool
-	scopeMenuOpen         bool
-	optionsMenuOpen       bool
-	fileMenuOpen          map[string]*bool
-	fileCtxMenuOpen       map[string]*bool
-	jumpOpen              bool
-	jumpJustOpened        bool
-	jumpQuery             string
-	jumpSelectedID        string
-	jumpList              list.State
-	jumpInputHandle       ui.Handle
-	indexToggleHandle     ui.Handle
-	indexDividerHandle    ui.Handle
-	groupByFolderChecked  bool
-	separateNoiseChecked  bool
-	lastPanelW            float32
-	stagedTree            changesFileTree
-	unstagedTree          changesFileTree
-	noiseTree             changesFileTree
-	stagedList            list.State
-	unstagedList          list.State
-	noiseList             list.State
-	notesScroll           ui.ScrollState
-	rootHandle            ui.Handle
-	pendingJumpKey        string
-	pendingScrollFileKey  string
-	pendingScrollLine     int
-	pendingScrollOld      bool
-	draftActive           bool
-	draftPath             string
-	draftFileKey          string
-	draftRevision         string
-	draftScope            ChangeScope
-	draftStaged           bool
-	draftHasStaged        bool
-	draftSide             editor.DiffSide
-	draftStart            int
-	draftEnd              int
-	draftText             string
-	draftFocusPending     bool
-	draftInputHandle      ui.Handle
+	fallbackPrefs        ChangesPrefs
+	selectedStaged       bool
+	hasSelectedStaged    bool
+	reviewTracker        threadcore.ChangesReviewTracker
+	diffEntries          map[threadcore.ChangeEntryKey]*changeDiffEntry
+	diffPoolSeq          uint64
+	lastScope            ChangeScope
+	hasLastScope         bool
+	scopeMenuOpen        bool
+	optionsMenuOpen      bool
+	fileMenuOpen         map[threadcore.ChangeEntryKey]*bool
+	fileCtxMenuOpen      map[threadcore.ChangeEntryKey]*bool
+	jumpOpen             bool
+	jumpJustOpened       bool
+	jumpQuery            string
+	jumpSelectedID       string
+	jumpList             list.State
+	jumpInputHandle      ui.Handle
+	indexToggleHandle    ui.Handle
+	indexDividerHandle   ui.Handle
+	groupByFolderChecked bool
+	separateNoiseChecked bool
+	lastPanelW           float32
+	stagedTree           changesFileTree
+	unstagedTree         changesFileTree
+	noiseTree            changesFileTree
+	stagedList           list.State
+	unstagedList         list.State
+	noiseList            list.State
+	notesScroll          ui.ScrollState
+	rootHandle           ui.Handle
+	pendingJumpKey       threadcore.ChangeEntryKey
+	pendingScrollFileKey threadcore.ChangeEntryKey
+	pendingScrollLine    int
+	pendingScrollOld     bool
+	draftActive          bool
+	draftPath            string
+	draftFileKey         threadcore.ChangeEntryKey
+	draftRevision        string
+	draftScope           ChangeScope
+	draftStaged          bool
+	draftHasStaged       bool
+	draftSide            editor.DiffSide
+	draftStart           int
+	draftEnd             int
+	draftText            string
+	draftFocusPending    bool
+	draftInputHandle     ui.Handle
 }
 
 // ChangesOptions configures layout width, persistent preferences, accessible
@@ -303,154 +287,74 @@ type ChangesOptions struct {
 	OnSendNotes func(notes []ChangeReviewNote)
 }
 
-type changeViewedKey struct {
-	path   string
-	staged bool
-}
-
-type changesTreeSig struct {
-	path    string
-	kind    ChangeFileKind
-	added   uint64
-	deleted uint64
-}
-
 type changesFileTree struct {
 	initialized bool
 	state       filetree.State
 	files       map[string]ChangeFile
 	counts      map[string]int
-	snapshot    []changesTreeSig
+	snapshot    []threadcore.ChangesTreeSig
 }
 
-type changeLargeCacheKey struct {
-	revision      string
-	lineCountHint int
-	byteSizeHint  int
-	oldLen        int
-	newLen        int
-}
-
-type changeLargeCacheEntry struct {
-	key     changeLargeCacheKey
-	isLarge bool
-}
-
-type changesDiffKey struct {
-	path             string
-	revision         string
-	language         string
-	ignoreWhitespace bool
-	oldLen           int
-	newLen           int
-	oldText          string // populated only when revision == ""
-	newText          string // populated only when revision == ""
-}
-
-func makeChangesDiffKey(file ChangeFile, ignoreWhitespace bool) changesDiffKey {
-	k := changesDiffKey{
-		path:             file.Path,
-		revision:         file.Revision,
-		language:         file.Language,
-		ignoreWhitespace: ignoreWhitespace,
-		oldLen:           len(file.OldText),
-		newLen:           len(file.NewText),
-	}
-	if file.Revision == "" {
-		k.oldText = file.OldText
-		k.newText = file.NewText
-	}
-	return k
+func makeChangesDiffKey(file ChangeFile, ignoreWhitespace bool) threadcore.ChangesDiffKey {
+	return threadcore.MakeChangesDiffKey(file.Path, file.Revision, file.Language, ignoreWhitespace, file.OldText, file.NewText)
 }
 
 type changeDiffEntry struct {
-	key      string
-	diffKey  changesDiffKey
+	key      threadcore.ChangeEntryKey
+	diffKey  threadcore.ChangesDiffKey
 	synced   bool
 	expanded bool
 	state    editor.DiffState
 	lastUsed uint64
 }
 
-func revisionToken(revision string) string {
-	if revision == "" {
-		return changesEmptyRevisionSentinel
-	}
-	return revision
-}
-
 // IsViewed reports whether path is marked viewed for revision.
 // When revision is non-empty, it returns true only when ViewedRevisions[path] equals revision.
 // When revision is empty, it returns true only when ViewedRevisions[path] equals the "*" sentinel.
 func (s *ChangesState) IsViewed(path, revision string) bool {
-	if s == nil || path == "" || s.ViewedRevisions == nil {
+	if s == nil {
 		return false
 	}
-	return s.ViewedRevisions[path] == revisionToken(revision)
+	return threadcore.IsViewed(s.ViewedRevisions, path, revision)
 }
 
 // SetViewed updates the revision-bound viewed mark for path.
 // Passing viewed=false removes path from ViewedRevisions.
 // Passing viewed=true records revision, or "*" when revision is empty.
 func (s *ChangesState) SetViewed(path, revision string, viewed bool) {
-	if s == nil || path == "" {
+	if s == nil {
 		return
 	}
-	if !viewed {
-		delete(s.ViewedRevisions, path)
-		if s.viewedEntries != nil {
-			delete(s.viewedEntries, changeViewedKey{path: path, staged: false})
-			delete(s.viewedEntries, changeViewedKey{path: path, staged: true})
-		}
-		return
-	}
-	if s.ViewedRevisions == nil {
-		s.ViewedRevisions = make(map[string]string)
-	}
-	s.ViewedRevisions[path] = revisionToken(revision)
+	s.reviewTracker.SetViewed(&s.ViewedRevisions, path, revision, viewed)
 }
 
 // ReviewedCount returns how many entries in files are currently marked viewed for their revision.
 func (s *ChangesState) ReviewedCount(files []ChangeFile) int {
-	if s == nil || (len(s.ViewedRevisions) == 0 && len(s.viewedEntries) == 0) {
+	if s == nil {
 		return 0
 	}
-	count := 0
-	for i := range files {
-		if s.isFileViewed(files[i]) {
-			count++
-		}
-	}
-	return count
+	return s.reviewTracker.ReviewedCount(s.ViewedRevisions, len(files), func(i int) (string, string, bool) {
+		return files[i].Path, files[i].Revision, files[i].Staged
+	})
 }
 
 // IsExpanded reports the explicit expand/collapse override recorded for path,
 // returning false when no override is stored yet. Changed files start collapsed
 // by default until expanded by the user, jumped to, or via ExpandAll.
 func (s *ChangesState) IsExpanded(path string) bool {
-	if s == nil || path == "" || s.Expanded == nil {
+	if s == nil {
 		return false
 	}
-	return s.Expanded[path]
+	return threadcore.IsExpanded(s.Expanded, path)
 }
 
 // SetExpanded sets an explicit expand/collapse override for path and clears any
 // automatic viewed-collapse marker for that path.
 func (s *ChangesState) SetExpanded(path string, expanded bool) {
-	if s == nil || path == "" {
+	if s == nil {
 		return
 	}
-	if s.Expanded == nil {
-		s.Expanded = make(map[string]bool)
-	}
-	s.Expanded[path] = expanded
-	if s.autoCollapsedByViewed != nil {
-		delete(s.autoCollapsedByViewed, path)
-		delete(s.autoCollapsedByViewed, path+"\x00staged")
-	}
-	if s.expandedStaged != nil {
-		delete(s.expandedStaged, path+"\x00staged")
-	}
+	s.reviewTracker.SetExpanded(&s.Expanded, path, expanded)
 }
 
 // ExpandAll expands every non-empty file path in files.
@@ -488,145 +392,56 @@ func (s *ChangesState) ensureDefaults() {
 	}
 }
 
-// isFileViewed reports whether file is marked viewed for its exact revision and
-// staged/unstaged group. Entry-level state takes precedence so a path appearing
-// in both Staged and Changes tracks viewed progress independently, while
-// caller-populated ViewedRevisions maps continue to work seamlessly.
 func (s *ChangesState) isFileViewed(file ChangeFile) bool {
-	if s == nil || file.Path == "" {
+	if s == nil {
 		return false
 	}
-	if s.viewedEntries != nil {
-		if rev, ok := s.viewedEntries[changeViewedKey{path: file.Path, staged: file.Staged}]; ok {
-			return rev == file.Revision
-		}
-		if _, other := s.viewedEntries[changeViewedKey{path: file.Path, staged: !file.Staged}]; other {
-			return false
-		}
-	}
-	return s.IsViewed(file.Path, file.Revision)
-}
-
-func (s *ChangesState) wasEntryViewedForToken(file ChangeFile, prevToken string) bool {
-	if s == nil || file.Path == "" {
-		return false
-	}
-	if s.viewedEntries != nil {
-		if rev, ok := s.viewedEntries[changeViewedKey{path: file.Path, staged: file.Staged}]; ok {
-			return revisionToken(rev) == prevToken
-		}
-		if _, other := s.viewedEntries[changeViewedKey{path: file.Path, staged: !file.Staged}]; other {
-			return false
-		}
-	}
-	return s.ViewedRevisions != nil && s.ViewedRevisions[file.Path] == prevToken
+	return s.reviewTracker.IsFileViewed(s.ViewedRevisions, file.Path, file.Revision, file.Staged)
 }
 
 func (s *ChangesState) setFileViewed(file ChangeFile, viewed bool) {
-	if s == nil || file.Path == "" {
+	if s == nil {
 		return
 	}
-	key := changeViewedKey{path: file.Path, staged: file.Staged}
-	otherKey := changeViewedKey{path: file.Path, staged: !file.Staged}
-	if !viewed {
-		if s.viewedEntries != nil {
-			delete(s.viewedEntries, key)
-		}
-		if otherRev, hasOther := s.viewedEntries[otherKey]; hasOther {
-			s.SetViewed(file.Path, otherRev, true)
-		} else {
-			delete(s.ViewedRevisions, file.Path)
-		}
-		return
-	}
-	if s.viewedEntries == nil {
-		s.viewedEntries = make(map[changeViewedKey]string)
-	}
-	s.viewedEntries[key] = file.Revision
-	s.SetViewed(file.Path, file.Revision, true)
+	s.reviewTracker.SetFileViewed(&s.ViewedRevisions, file.Path, file.Revision, file.Staged, viewed)
 }
 
-func (s *ChangesState) setEntryExpanded(fileKey, filePath string, expanded, byViewed bool) {
-	if fileKey != filePath {
-		if s.expandedStaged == nil {
-			s.expandedStaged = make(map[string]bool)
-		}
-		s.expandedStaged[fileKey] = expanded
-	} else {
-		if s.Expanded == nil {
-			s.Expanded = make(map[string]bool)
-		}
-		s.Expanded[filePath] = expanded
-	}
-	if byViewed {
-		if s.autoCollapsedByViewed == nil {
-			s.autoCollapsedByViewed = make(map[string]bool)
-		}
-		s.autoCollapsedByViewed[fileKey] = true
-	} else if s.autoCollapsedByViewed != nil {
-		delete(s.autoCollapsedByViewed, fileKey)
-	}
+func (s *ChangesState) setEntryExpanded(fileKey threadcore.ChangeEntryKey, expanded, byViewed bool) {
+	s.reviewTracker.SetEntryExpanded(&s.Expanded, fileKey, expanded, byViewed)
 }
 
 func resolveChangesIndexWidth(prefs *ChangesPrefs, panelWidth float32) (shown, minW, maxW float32) {
-	minW = changesIndexMinWidth
-	maxW = min(changesIndexMaxWidth, panelWidth-changesStreamMinWidth)
-	if maxW < minW {
-		maxW = minW
-	}
 	pref := float32(0)
 	if prefs != nil {
 		pref = prefs.IndexWidth
 	}
-	if !isFinitePositive(pref) {
-		pref = changesIndexWidth
-	}
-	shown = min(maxW, max(minW, pref))
-	return shown, minW, maxW
+	return threadcore.ClampPaneWidth(pref, changesIndexWidth, changesIndexMinWidth, changesIndexMaxWidth, panelWidth, changesStreamMinWidth)
 }
 
-func (s *ChangesState) resolveEntryExpanded(file ChangeFile, fileKey string) bool {
-	if fileKey != file.Path {
-		if s.expandedStaged != nil {
-			if v, ok := s.expandedStaged[fileKey]; ok {
-				return v
-			}
-		}
-	}
-	if s.Expanded != nil {
-		if v, ok := s.Expanded[file.Path]; ok {
-			return v
-		}
-	}
-	return false
+func (s *ChangesState) resolveEntryExpanded(fileKey threadcore.ChangeEntryKey) bool {
+	return s.reviewTracker.ResolveEntryExpanded(s.Expanded, fileKey)
 }
 
 func (s *ChangesState) syncRevisions(files []ChangeFile, allowStaging bool, dupPaths map[string]bool) {
-	if len(files) == 0 {
-		return
-	}
-	if s.lastSeenRev == nil {
-		s.lastSeenRev = make(map[string]string, len(files))
-	}
-	for i := range files {
+	s.reviewTracker.SyncRevisions(s.ViewedRevisions, &s.Expanded, len(files), allowStaging, dupPaths, func(i int) threadcore.ChangeFileMeta {
 		f := files[i]
-		if f.Path == "" {
-			continue
+		baseName, _ := pathcore.SplitDisplayPath(f.Path)
+		return threadcore.ChangeFileMeta{
+			Path:          f.Path,
+			BaseName:      baseName,
+			Kind:          threadcore.ChangeFileKind(f.Kind),
+			Revision:      f.Revision,
+			Staged:        f.Staged,
+			IsTest:        f.IsTest,
+			IsGenerated:   f.IsGenerated,
+			Added:         f.Added,
+			Deleted:       f.Deleted,
+			LineCountHint: f.LineCount,
+			ByteSizeHint:  f.ByteSize,
+			OldText:       f.OldText,
+			NewText:       f.NewText,
 		}
-		key := changeFileKey(f, allowStaging, dupPaths)
-		tok := revisionToken(f.Revision)
-		if prev, ok := s.lastSeenRev[key]; ok && prev != tok {
-			wasAuto := s.autoCollapsedByViewed[key]
-			wasViewed := s.wasEntryViewedForToken(f, prev)
-			if s.autoCollapsedByViewed != nil {
-				delete(s.autoCollapsedByViewed, key)
-			}
-			if (wasAuto || wasViewed) && !s.isEntryLarge(key, f) && !isNoiseChangeFile(f) {
-				s.setEntryExpanded(key, f.Path, true, false)
-			}
-		}
-		s.lastSeenRev[key] = tok
-	}
+	})
 }
 
 func (s *ChangesState) setShowFullFile(path string, full bool) {
@@ -643,9 +458,9 @@ func (s *ChangesState) setShowFullFile(path string, full bool) {
 	s.ShowFullFile[path] = true
 }
 
-func (s *ChangesState) fileMenuFlag(key string) *bool {
+func (s *ChangesState) fileMenuFlag(key threadcore.ChangeEntryKey) *bool {
 	if s.fileMenuOpen == nil {
-		s.fileMenuOpen = make(map[string]*bool)
+		s.fileMenuOpen = make(map[threadcore.ChangeEntryKey]*bool)
 	}
 	flag := s.fileMenuOpen[key]
 	if flag == nil {
@@ -656,9 +471,9 @@ func (s *ChangesState) fileMenuFlag(key string) *bool {
 	return flag
 }
 
-func (s *ChangesState) fileCtxMenuFlag(key string) *bool {
+func (s *ChangesState) fileCtxMenuFlag(key threadcore.ChangeEntryKey) *bool {
 	if s.fileCtxMenuOpen == nil {
-		s.fileCtxMenuOpen = make(map[string]*bool)
+		s.fileCtxMenuOpen = make(map[threadcore.ChangeEntryKey]*bool)
 	}
 	flag := s.fileCtxMenuOpen[key]
 	if flag == nil {
@@ -669,43 +484,17 @@ func (s *ChangesState) fileCtxMenuFlag(key string) *bool {
 	return flag
 }
 
-func (s *ChangesState) isEntryLarge(fileKey string, file ChangeFile) bool {
-	byteSize := file.ByteSize
-	if byteSize <= 0 {
-		byteSize = max(len(file.OldText), len(file.NewText))
+func (s *ChangesState) isEntryLarge(fileKey threadcore.ChangeEntryKey, file ChangeFile) bool {
+	if s == nil {
+		return (&threadcore.ChangesReviewTracker{}).IsEntryLarge(fileKey, file.Revision, file.LineCount, file.ByteSize, file.OldText, file.NewText)
 	}
-	if byteSize > changesLargeFileBytes {
-		return true
-	}
-	if file.LineCount > 0 {
-		return file.LineCount > changesLargeFileLines
-	}
-	cacheKey := changeLargeCacheKey{
-		revision:      file.Revision,
-		lineCountHint: file.LineCount,
-		byteSizeHint:  file.ByteSize,
-		oldLen:        len(file.OldText),
-		newLen:        len(file.NewText),
-	}
-	if s != nil && fileKey != "" {
-		if cached, ok := s.largeCache[fileKey]; ok && cached.key == cacheKey {
-			return cached.isLarge
-		}
-	}
-	large := max(countTextLines(file.OldText), countTextLines(file.NewText)) > changesLargeFileLines
-	if s != nil && fileKey != "" {
-		if s.largeCache == nil {
-			s.largeCache = make(map[string]changeLargeCacheEntry)
-		}
-		s.largeCache[fileKey] = changeLargeCacheEntry{key: cacheKey, isLarge: large}
-	}
-	return large
+	return s.reviewTracker.IsEntryLarge(fileKey, file.Revision, file.LineCount, file.ByteSize, file.OldText, file.NewText)
 }
 
-func (s *ChangesState) acquireDiffEntry(key string) *changeDiffEntry {
+func (s *ChangesState) acquireDiffEntry(key threadcore.ChangeEntryKey) *changeDiffEntry {
 	s.diffPoolSeq++
 	if s.diffEntries == nil {
-		s.diffEntries = make(map[string]*changeDiffEntry)
+		s.diffEntries = make(map[threadcore.ChangeEntryKey]*changeDiffEntry)
 	}
 	if entry, ok := s.diffEntries[key]; ok {
 		entry.lastUsed = s.diffPoolSeq
@@ -724,55 +513,47 @@ func (s *ChangesState) acquireDiffEntry(key string) *changeDiffEntry {
 // pruneSnapshotState removes stale per-file entries absent from the active
 // snapshot and trims collapsed (non-expanded) diff entries to a small warm cap
 // without ever evicting currently expanded entries.
-func (s *ChangesState) pruneSnapshotState(files []ChangeFile, allowStaging bool, dupPaths, activeExpanded map[string]bool) {
+func (s *ChangesState) pruneSnapshotState(files []ChangeFile, allowStaging bool, dupPaths map[string]bool, activeExpanded map[threadcore.ChangeEntryKey]bool) {
 	if s == nil {
 		return
 	}
 	if len(files) == 0 {
 		clear(s.diffEntries)
 		clear(s.fileMenuOpen)
-		clear(s.lastSeenRev)
-		clear(s.autoCollapsedByViewed)
-		clear(s.largeCache)
-		s.pendingScrollFileKey = ""
+		clear(s.fileCtxMenuOpen)
+		s.reviewTracker.PruneStale(nil, nil)
+		s.pendingScrollFileKey = threadcore.ChangeEntryKey{}
 		s.pendingScrollLine = 0
 		s.pendingScrollOld = false
 		return
 	}
-	liveKeys := make(map[string]bool, len(files))
+	liveKeys := make(map[threadcore.ChangeEntryKey]bool, len(files))
+	liveEntryKeys := make(map[threadcore.ChangeEntryKey]bool, len(files))
 	for i := range files {
 		if files[i].Path == "" {
 			continue
 		}
 		liveKeys[changeFileKey(files[i], allowStaging, dupPaths)] = true
+		liveEntryKeys[threadcore.ChangeEntryKey{Path: files[i].Path, Staged: files[i].Staged}] = true
 	}
 	for k := range s.fileMenuOpen {
 		if !liveKeys[k] {
 			delete(s.fileMenuOpen, k)
 		}
 	}
-	for k := range s.lastSeenRev {
+	for k := range s.fileCtxMenuOpen {
 		if !liveKeys[k] {
-			delete(s.lastSeenRev, k)
+			delete(s.fileCtxMenuOpen, k)
 		}
 	}
-	for k := range s.autoCollapsedByViewed {
-		if !liveKeys[k] {
-			delete(s.autoCollapsedByViewed, k)
-		}
-	}
-	for k := range s.largeCache {
-		if !liveKeys[k] {
-			delete(s.largeCache, k)
-		}
-	}
-	if s.pendingScrollFileKey != "" && !liveKeys[s.pendingScrollFileKey] {
-		s.pendingScrollFileKey = ""
+	s.reviewTracker.PruneStale(liveKeys, liveEntryKeys)
+	if s.pendingScrollFileKey.Path != "" && !liveKeys[s.pendingScrollFileKey] {
+		s.pendingScrollFileKey = threadcore.ChangeEntryKey{}
 		s.pendingScrollLine = 0
 		s.pendingScrollOld = false
 	}
 
-	var collapsed []*changeDiffEntry
+	var collapsed []threadcore.DiffPoolEntryMeta[threadcore.ChangeEntryKey]
 	for k, entry := range s.diffEntries {
 		if !liveKeys[k] {
 			delete(s.diffEntries, k)
@@ -783,131 +564,38 @@ func (s *ChangesState) pruneSnapshotState(files []ChangeFile, allowStaging bool,
 			continue
 		}
 		entry.expanded = false
-		collapsed = append(collapsed, entry)
+		collapsed = append(collapsed, threadcore.DiffPoolEntryMeta[threadcore.ChangeEntryKey]{
+			Key:      entry.key,
+			LastUsed: entry.lastUsed,
+		})
 	}
-	for len(collapsed) > changesCollapsedDiffPoolCap {
-		oldestIdx := 0
-		for i := 1; i < len(collapsed); i++ {
-			if collapsed[i].lastUsed < collapsed[oldestIdx].lastUsed {
-				oldestIdx = i
-			}
-		}
-		delete(s.diffEntries, collapsed[oldestIdx].key)
-		collapsed[oldestIdx] = collapsed[len(collapsed)-1]
-		collapsed = collapsed[:len(collapsed)-1]
-	}
+	threadcore.EvictCollapsedPool(collapsed, threadcore.ChangesCollapsedDiffPoolCap, func(k threadcore.ChangeEntryKey) {
+		delete(s.diffEntries, k)
+	})
+}
+
+func changeFilePathStaged(f ChangeFile) (string, bool) { return f.Path, f.Staged }
+
+func changeFilePathIsTest(f ChangeFile) (string, bool) { return f.Path, f.IsTest }
+
+func changeFilePathIsGen(f ChangeFile) (string, string, bool) {
+	baseName, _ := pathcore.SplitDisplayPath(f.Path)
+	return f.Path, baseName, f.IsGenerated
 }
 
 func dedupeChangeFiles(files []ChangeFile, allowStaging bool) []ChangeFile {
-	if len(files) == 0 {
-		return files
-	}
-	seen := make(map[changeViewedKey]bool, len(files))
-	clean := true
-	for i := range files {
-		f := files[i]
-		if f.Path == "" {
-			clean = false
-			break
-		}
-		k := changeViewedKey{path: f.Path, staged: allowStaging && f.Staged}
-		if seen[k] {
-			clean = false
-			break
-		}
-		seen[k] = true
-	}
-	if clean {
-		return files
-	}
-	clear(seen)
-	out := make([]ChangeFile, 0, len(files))
-	for i := range files {
-		f := files[i]
-		if f.Path == "" {
-			continue
-		}
-		k := changeViewedKey{path: f.Path, staged: allowStaging && f.Staged}
-		if seen[k] {
-			continue
-		}
-		seen[k] = true
-		out = append(out, f)
-	}
-	return out
+	return threadcore.DedupeChangeFiles(files, allowStaging, changeFilePathStaged)
 }
 
 func duplicateStagedPaths(files []ChangeFile, allowStaging bool) map[string]bool {
-	if !allowStaging || len(files) < 2 {
-		return nil
-	}
-	const (
-		seenUnstaged uint8 = 1 << iota
-		seenStaged
-	)
-	flags := make(map[string]uint8, len(files))
-	var dups map[string]bool
-	for i := range files {
-		p := files[i].Path
-		if p == "" {
-			continue
-		}
-		bit := seenUnstaged
-		if files[i].Staged {
-			bit = seenStaged
-		}
-		flags[p] |= bit
-		if flags[p] == (seenUnstaged | seenStaged) {
-			if dups == nil {
-				dups = make(map[string]bool)
-			}
-			dups[p] = true
-		}
-	}
-	return dups
+	return threadcore.DuplicateStagedPaths(files, allowStaging, changeFilePathStaged)
 }
 
-func changeFileKey(file ChangeFile, allowStaging bool, dupPaths map[string]bool) string {
-	if allowStaging && file.Staged && dupPaths[file.Path] {
-		return file.Path + "\x00staged"
-	}
-	return file.Path
+func changeFileKey(file ChangeFile, allowStaging bool, dupPaths map[string]bool) threadcore.ChangeEntryKey {
+	return threadcore.ChangeEntryKeyOf(file.Path, file.Staged, allowStaging, dupPaths)
 }
 
 func isNoiseChangeFile(file ChangeFile) bool {
-	if file.IsGenerated {
-		return true
-	}
-	name, _ := pathcore.SplitDisplayPath(file.Path)
-	lower := strings.ToLower(name)
-	switch lower {
-	case "go.sum",
-		"package-lock.json",
-		"pnpm-lock.yaml",
-		"yarn.lock",
-		"cargo.lock",
-		"poetry.lock",
-		"bun.lock",
-		"bun.lockb",
-		"composer.lock",
-		"gemfile.lock":
-		return true
-	}
-	for _, suffix := range [...]string{".pb.go", "_gen.go", ".gen.go", ".min.js", ".min.css"} {
-		if strings.HasSuffix(lower, suffix) {
-			return true
-		}
-	}
-	return false
-}
-
-func countTextLines(text string) int {
-	if text == "" {
-		return 0
-	}
-	n := strings.Count(text, "\n")
-	if !strings.HasSuffix(text, "\n") {
-		n++
-	}
-	return n
+	baseName, _ := pathcore.SplitDisplayPath(file.Path)
+	return threadcore.IsNoiseChangeName(baseName, file.IsGenerated)
 }

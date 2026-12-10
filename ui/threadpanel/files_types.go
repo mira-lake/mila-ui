@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/filetree"
@@ -56,50 +57,25 @@ const (
 // ResolveFileKind resolves kind for path, returning explicit non-auto kinds
 // unchanged and otherwise inferring FileKind from the lowercase file extension.
 func ResolveFileKind(filePath string, kind FileKind) FileKind {
-	switch kind {
-	case FileKindMarkdown, FileKindCode, FileKindImage, FileKindHTML, FileKindBinary:
-		return kind
-	}
-	base := pathcore.LiteralBase(filePath)
-	ext := strings.ToLower(path.Ext(base))
-	switch ext {
-	case ".md", ".markdown", ".mdx":
-		return FileKindMarkdown
-	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg":
-		return FileKindImage
-	case ".html", ".htm":
-		return FileKindHTML
-	default:
-		return FileKindCode
-	}
+	return FileKind(threadcore.ResolveFileKind(pathcore.LiteralBase(filePath), threadcore.FileKind(kind)))
 }
 
 func resolveDocumentKind(doc *FileDocument) FileKind {
 	if doc == nil {
 		return FileKindAuto
 	}
-	if doc.Binary {
-		return FileKindBinary
-	}
-	return ResolveFileKind(doc.Path, doc.Kind)
+	return FileKind(threadcore.ResolveDocumentKind(true, pathcore.LiteralBase(doc.Path), threadcore.FileKind(doc.Kind), doc.Binary))
 }
 
 func supportsDualPreviewSource(doc *FileDocument, kind FileKind) bool {
-	if doc == nil || doc.Loading || doc.Error != "" || doc.TooLarge || doc.Binary {
+	if doc == nil {
 		return false
 	}
-	switch kind {
-	case FileKindHTML:
-		return doc.Content != ""
-	case FileKindImage:
-		return doc.Content != ""
-	default:
-		return false
-	}
+	return threadcore.SupportsDualPreviewSource(true, threadcore.FileKind(kind), doc.Content, doc.Loading, doc.Error != "", doc.TooLarge, doc.Binary)
 }
 
 func isPreviewableKind(kind FileKind) bool {
-	return kind == FileKindImage || kind == FileKindHTML
+	return threadcore.IsPreviewableKind(threadcore.FileKind(kind))
 }
 
 // FileDocument holds the caller-supplied snapshot for the currently open file
@@ -227,7 +203,7 @@ type FilesState struct {
 	treeFilterMode     string
 	syncedRootPath     string
 	syncedTreeFilter   bool
-	syncedTreeSig      []filesTreeSig
+	syncedTreeSig      []threadcore.FileTreeSig[filetree.FileRef, *ui.SVG]
 	syncedTreeVisited  map[*filetree.FileNode]struct{}
 	syncedChangedCount int
 	syncedPathIndex    map[string]*filetree.FileNode
@@ -325,29 +301,6 @@ type filesDocSyncKey struct {
 	kind     FileKind
 }
 
-type filesTreeSig struct {
-	parentIdx       int
-	id              string
-	name            string
-	path            string
-	ref             filetree.FileRef
-	icon            *ui.SVG
-	directory       bool
-	loaded          bool
-	loading         bool
-	partial         bool
-	modified        bool
-	containsChanges bool
-	ignored         bool
-	readOnly        bool
-	status          string
-	statusLabel     string
-	statusTone      filetree.FileTreeStatusTone
-	errText         string
-	linkTarget      string
-	childCount      int
-}
-
 // Close dismisses open overlays, cancels pending directory reads on Tree, and
 // closes nested Markdown and ImageViewer state. It is idempotent and safe to
 // call on a nil or zero-value FilesState.
@@ -385,31 +338,11 @@ func (s *FilesState) tabMenuFlag(filePath string) *bool {
 }
 
 func (s *FilesState) pruneTabMenus(openFiles []string) {
-	if len(s.tabMenuOpen) == 0 {
-		return
-	}
-	if len(openFiles) == 0 {
-		clear(s.tabMenuOpen)
-		return
-	}
-	live := make(map[string]bool, len(openFiles))
-	for _, p := range openFiles {
-		live[p] = true
-	}
-	for p := range s.tabMenuOpen {
-		if !live[p] {
-			delete(s.tabMenuOpen, p)
-		}
-	}
+	threadcore.PruneStringMap(s.tabMenuOpen, openFiles)
 }
 
 func normalizeFilesTabSize(size int) int {
-	switch size {
-	case 2, 4, 8:
-		return size
-	default:
-		return 0
-	}
+	return threadcore.NormalizeFilesTabSize(size)
 }
 
 func (s *FilesState) applyEditorPrefs(prefs *FilesPrefs) {
@@ -477,20 +410,11 @@ func (s *FilesState) pendingAutoSaveContent() (string, bool) {
 }
 
 func resolveDockedTreeWidth(prefs *FilesPrefs, panelWidth float32) (shown, minW, maxW float32) {
-	minW = filesTreeMinWidth
-	maxW = min(filesTreeMaxWidth, panelWidth-filesViewerMinWidth)
-	if maxW < minW {
-		maxW = minW
-	}
 	pref := float32(0)
 	if prefs != nil {
 		pref = prefs.TreeWidth
 	}
-	if !isFinitePositive(pref) {
-		pref = filesDockedTreeWidth
-	}
-	shown = min(maxW, max(minW, pref))
-	return shown, minW, maxW
+	return threadcore.ClampPaneWidth(pref, filesDockedTreeWidth, filesTreeMinWidth, filesTreeMaxWidth, panelWidth, filesViewerMinWidth)
 }
 
 func syncFilesDocument(state *FilesState, prefs *FilesPrefs, doc *FileDocument) FileKind {
@@ -554,13 +478,10 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, doc *FileDocument) 
 }
 
 func showsCodeEditor(doc *FileDocument, kind FileKind, previewMode bool) bool {
-	if doc == nil || doc.Loading || doc.Error != "" || doc.TooLarge || doc.Binary {
+	if doc == nil {
 		return false
 	}
-	if kind == FileKindCode {
-		return true
-	}
-	return (kind == FileKindHTML || kind == FileKindImage) && !previewMode && doc.Content != ""
+	return threadcore.ShowsCodeEditor(true, threadcore.FileKind(kind), doc.Content, doc.Loading, doc.Error != "", doc.TooLarge, doc.Binary, previewMode)
 }
 
 func ensureFilesCodeBuffer(state *FilesState, doc *FileDocument, key filesDocSyncKey) {

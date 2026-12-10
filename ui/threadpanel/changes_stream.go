@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -25,7 +26,8 @@ func renderChangesStream(
 	data ChangesData,
 	o ChangesOptions,
 	filtered []ChangeFile,
-	dupPaths, activeExpanded map[string]bool,
+	dupPaths map[string]bool,
+	activeExpanded map[threadcore.ChangeEntryKey]bool,
 	palette icons.FileTypePalette,
 	diffLayout editor.DiffLayout,
 	reduced bool,
@@ -74,8 +76,8 @@ func renderNoiseGroupSection(
 	o ChangesOptions,
 	noiseFiles []ChangeFile,
 	dupPaths map[string]bool,
-	notesByKey map[string][]indexedChangeNote,
-	activeExpanded map[string]bool,
+	notesByKey map[threadcore.ChangeEntryKey][]threadcore.IndexedNote[ChangeReviewNote],
+	activeExpanded map[threadcore.ChangeEntryKey]bool,
 	isFirst bool,
 	headerBg ui.Color,
 	statsColWidth float32,
@@ -131,9 +133,9 @@ func renderChangeFileSection(
 	data ChangesData,
 	o ChangesOptions,
 	file ChangeFile,
-	fileKey string,
-	fileNotes []indexedChangeNote,
-	activeExpanded map[string]bool,
+	fileKey threadcore.ChangeEntryKey,
+	fileNotes []threadcore.IndexedNote[ChangeReviewNote],
+	activeExpanded map[threadcore.ChangeEntryKey]bool,
 	isFirst bool,
 	headerBg ui.Color,
 	statsColWidth float32,
@@ -142,13 +144,13 @@ func renderChangeFileSection(
 	reduced bool,
 ) {
 	viewed := state.isFileViewed(file)
-	expanded := state.resolveEntryExpanded(file, fileKey)
+	expanded := state.resolveEntryExpanded(fileKey)
 
-	sec := ui.Column(c.Key(threadPanelSafeKey("file-", fileKey))).FillWidth().MinWidth(0)
+	sec := ui.Column(c.Key(threadPanelSafeKey("file-", threadcore.ChangeFileElementKey(fileKey)))).FillWidth().MinWidth(0)
 	sec.Bind(handlepool.Local(c, sec, "section-handle"))
-	if state.pendingJumpKey != "" && state.pendingJumpKey == fileKey {
+	if state.pendingJumpKey.Path != "" && state.pendingJumpKey == fileKey {
 		sec.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
-		state.pendingJumpKey = ""
+		state.pendingJumpKey = threadcore.ChangeEntryKey{}
 	}
 
 	sec.Children(func() {
@@ -193,7 +195,7 @@ func renderChangeFileSection(
 				entry.state.SetScrollY(top)
 				c.Invalidate()
 			}
-			state.pendingScrollFileKey = ""
+			state.pendingScrollFileKey = threadcore.ChangeEntryKey{}
 			state.pendingScrollLine = 0
 			state.pendingScrollOld = false
 		}
@@ -206,7 +208,7 @@ func renderStickyFileHeader(
 	data ChangesData,
 	o ChangesOptions,
 	file ChangeFile,
-	fileKey string,
+	fileKey threadcore.ChangeEntryKey,
 	viewed, expanded, isFirst bool,
 	headerBg ui.Color,
 	statsColWidth float32,
@@ -253,9 +255,9 @@ func renderStickyFileHeader(
 		next := !viewed
 		state.setFileViewed(capturedFile, next)
 		if next {
-			state.setEntryExpanded(capturedKey, capturedFile.Path, false, true)
+			state.setEntryExpanded(capturedKey, false, true)
 		} else {
-			state.setEntryExpanded(capturedKey, capturedFile.Path, true, false)
+			state.setEntryExpanded(capturedKey, true, false)
 		}
 		if o.OnViewedChange != nil {
 			o.OnViewedChange(capturedFile.Path, capturedFile.Revision, next)
@@ -295,7 +297,7 @@ func renderStickyFileHeader(
 		}).Grow(1).MinWidth(0).Justify(ui.Start).Padding(0, theme.SpaceTight).
 			KeepFocus().Tooltip(pathTooltip).Expanded(expanded).OnClick(func() {
 			next := !expanded
-			state.setEntryExpanded(capturedKey, capturedFile.Path, next, false)
+			state.setEntryExpanded(capturedKey, next, false)
 			if next {
 				state.SelectedPath = capturedFile.Path
 				state.selectedStaged = capturedFile.Staged
@@ -520,7 +522,7 @@ func renderFileActionsMenu(
 	c *ui.Context,
 	state *ChangesState,
 	file ChangeFile,
-	fileKey string,
+	fileKey threadcore.ChangeEntryKey,
 	groups []menu.MenuGroup,
 	onAction func(string),
 	reduced bool,
@@ -598,13 +600,8 @@ func changeFileStatsOptions(file ChangeFile) diffviewer.DiffStatsOptions {
 	}
 }
 
-func uintDigits(v uint64) int {
-	n := 1
-	for v >= 10 {
-		v /= 10
-		n++
-	}
-	return n
+func changeFileStatsInfo(f ChangeFile) (string, threadcore.ChangeFileKind, uint64, uint64) {
+	return f.Path, threadcore.ChangeFileKind(f.Kind), f.Added, f.Deleted
 }
 
 // measureChangesStatsColumnWidth returns a uniform right-aligned slot width for
@@ -614,49 +611,7 @@ func measureChangesStatsColumnWidth(c *ui.Context, tok theme.Tokens, files []Cha
 	if len(files) == 0 {
 		return 0
 	}
-	var (
-		hasBinary bool
-		hasBoth   bool
-		bestBothA uint64
-		bestBothD uint64
-		bestScore int
-		hasOnlyA  bool
-		maxOnlyA  uint64
-		hasOnlyD  bool
-		maxOnlyD  uint64
-	)
-	for i := range files {
-		f := files[i]
-		if f.Path == "" {
-			continue
-		}
-		if f.Kind == ChangeFileBinary {
-			hasBinary = true
-			continue
-		}
-		showA := f.Added > 0 || f.Deleted == 0
-		showD := f.Deleted > 0 || f.Added == 0
-		switch {
-		case showA && showD:
-			score := uintDigits(f.Added) + uintDigits(f.Deleted)
-			if !hasBoth || score > bestScore || (score == bestScore && f.Added+f.Deleted > bestBothA+bestBothD) {
-				hasBoth = true
-				bestScore = score
-				bestBothA = f.Added
-				bestBothD = f.Deleted
-			}
-		case showA:
-			if !hasOnlyA || f.Added > maxOnlyA {
-				hasOnlyA = true
-				maxOnlyA = f.Added
-			}
-		case showD:
-			if !hasOnlyD || f.Deleted > maxOnlyD {
-				hasOnlyD = true
-				maxOnlyD = f.Deleted
-			}
-		}
-	}
+	ext := threadcore.ComputeDiffStatsExtremes(files, changeFileStatsInfo)
 
 	measureStat := func(text string) float32 {
 		w, _ := c.MeasureText(0, ui.Span{
@@ -669,18 +624,18 @@ func measureChangesStatsColumnWidth(c *ui.Context, tok theme.Tokens, files []Cha
 	}
 
 	var maxW float32
-	if hasBoth {
-		addW := measureStat("+" + strconv.FormatUint(bestBothA, 10))
-		delW := measureStat("−" + strconv.FormatUint(bestBothD, 10))
+	if ext.HasBoth {
+		addW := measureStat("+" + strconv.FormatUint(ext.BestBothA, 10))
+		delW := measureStat("−" + strconv.FormatUint(ext.BestBothD, 10))
 		maxW = max(maxW, addW+4+delW)
 	}
-	if hasOnlyA {
-		maxW = max(maxW, measureStat("+"+strconv.FormatUint(maxOnlyA, 10)))
+	if ext.HasOnlyA {
+		maxW = max(maxW, measureStat("+"+strconv.FormatUint(ext.MaxOnlyA, 10)))
 	}
-	if hasOnlyD {
-		maxW = max(maxW, measureStat("−"+strconv.FormatUint(maxOnlyD, 10)))
+	if ext.HasOnlyD {
+		maxW = max(maxW, measureStat("−"+strconv.FormatUint(ext.MaxOnlyD, 10)))
 	}
-	if hasBinary {
+	if ext.HasBinary {
 		binW, _ := c.MeasureText(0, ui.Span{
 			Text:   panelText(c, "inlineStatsBinary", nil),
 			Font:   tok.Typography.UIFont,
@@ -721,12 +676,7 @@ func syncChangeDiffEntry(entry *changeDiffEntry, file ChangeFile, layout editor.
 	wrapLines := prefs != nil && prefs.WrapLines
 	key := makeChangesDiffKey(file, ignoreWS)
 	if !entry.synced || entry.diffKey != key {
-		if entry.synced && state.draftActive && state.draftFileKey == entry.key &&
-			(entry.diffKey.revision != key.revision ||
-				entry.diffKey.oldLen != key.oldLen ||
-				entry.diffKey.newLen != key.newLen ||
-				entry.diffKey.oldText != key.oldText ||
-				entry.diffKey.newText != key.newText) {
+		if entry.synced && state.draftActive && state.draftFileKey == entry.key && entry.diffKey.ContentChanged(key) {
 			clearInlineDraft(state)
 		}
 		oldSrc, newSrc := file.OldText, file.NewText

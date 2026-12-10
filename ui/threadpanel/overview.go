@@ -3,10 +3,9 @@ package threadpanel
 import (
 	"fmt"
 	"math"
-	"path"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -36,10 +35,20 @@ func Overview(c *ui.Context, state *OverviewState, data OverviewData, o Overview
 	syncOverviewFileTreeRoot(state, data)
 	reduced := motion.Reduced(c, o.ReduceMotion)
 
+	var collabIdx threadcore.OverviewCollabIndex
+	var hasCollabIdx bool
+	getCollabIdx := func() threadcore.OverviewCollabIndex {
+		if !hasCollabIdx {
+			collabIdx = buildOverviewCollabIndex(data.Collaborators)
+			hasCollabIdx = true
+		}
+		return collabIdx
+	}
+
 	hasArtifacts := len(data.Artifacts) > 0 || o.OnOpenArtifacts != nil
 	if o.FitViewport {
 		detectOverviewUserToggles(state)
-		applyOverviewViewportFit(c, state, data, hasArtifacts)
+		applyOverviewViewportFit(c, state, data, hasArtifacts, getCollabIdx)
 		recordOverviewOpenSnapshot(state)
 	}
 
@@ -52,7 +61,7 @@ func Overview(c *ui.Context, state *OverviewState, data OverviewData, o Overview
 				if len(data.Automations) > 0 {
 					renderOverviewAutomations(c, state, data, reduced)
 				}
-				renderOverviewCollaboration(c, state, data, o, reduced)
+				renderOverviewCollaboration(c, state, data, o, reduced, getCollabIdx)
 				renderOverviewGit(c, state, data, o, reduced, hasArtifacts)
 				if hasArtifacts {
 					renderOverviewArtifacts(c, state, data, o, reduced)
@@ -476,264 +485,105 @@ func syncOverviewFileTreeRoot(state *OverviewState, data OverviewData) {
 	clear(state.fileTrees)
 }
 
-// overviewGitPathParts splits a Git repository-relative path strictly on '/'
-// while preserving literal backslashes inside file or directory names.
+func gitCommitFilePath(f GitCommitFile) string { return f.Path }
+
 func overviewGitPathParts(raw string) (dir, base string) {
-	cleaned := strings.TrimPrefix(path.Clean(raw), "./")
-	dir = path.Dir(cleaned)
-	if dir == "." || dir == "/" || dir == "" {
-		dir = ""
-	}
-	base = path.Base(cleaned)
-	return dir, base
+	return threadcore.GitPathParts(raw)
 }
 
 func overviewVisibleTreeRows(files []GitCommitFile) int {
-	dirs := make(map[string]struct{}, len(files))
-	seen := make(map[string]bool, len(files))
-	fileCount := 0
-	for _, f := range files {
-		if f.Path == "" || seen[f.Path] {
-			continue
-		}
-		seen[f.Path] = true
-		fileCount++
-		dir, _ := overviewGitPathParts(f.Path)
-		for cur := dir; cur != "" && cur != "." && cur != "/"; cur = path.Dir(cur) {
-			dirs[cur] = struct{}{}
-		}
-	}
-	return len(dirs) + fileCount
+	return threadcore.OverviewVisibleTreeRows(files, gitCommitFilePath)
 }
 
-func overviewCountVisibleCollaborators(state *OverviewState, idx overviewCollabIndex) int {
-	visiting := make(map[string]bool)
-	var count func(parent string) int
-	count = func(parent string) int {
-		total := 0
-		for _, id := range idx.children[parent] {
-			if visiting[id] {
-				continue
-			}
-			visiting[id] = true
-			total++
-			if state.CollaborationOpen[id] != nil && *state.CollaborationOpen[id] {
-				total += count(id)
-			}
-			delete(visiting, id)
-		}
-		return total
-	}
-	return count("")
+func overviewCountVisibleCollaborators(state *OverviewState, idx threadcore.OverviewCollabIndex) int {
+	return threadcore.CountVisibleOverviewCollabs(idx, func(id string) bool {
+		return state.CollaborationOpen[id] != nil && *state.CollaborationOpen[id]
+	})
 }
 
 func overviewMetadataRowCount(state *OverviewState, data OverviewData) int {
-	rows := 0
-	if len(data.ParentOptions) > 0 {
-		rows++
-		if state.Parent != "" && state.Parent != "none" {
-			rows++
-		}
-	}
-	if data.Project != "" {
-		rows++
-	}
-	if data.Environment != "" {
-		rows++
-	}
-	if data.Machine != "" {
-		rows++
-	}
-	if data.Directory != "" {
-		rows++
-	}
-	if data.Branch != "" {
-		rows++
-	}
-	if len(data.BaseOptions) > 0 {
-		rows++
-	}
-	if data.Branch != "" || len(data.BaseOptions) > 0 || data.Ahead > 0 || data.Behind > 0 {
-		rows++
-	}
-	if data.PullRequest != "" {
-		rows++
-	}
-	return rows
+	return threadcore.OverviewMetadataRowCount(threadcore.OverviewMetadataCounts{
+		HasParentOptions: len(data.ParentOptions) > 0,
+		ParentID:         state.Parent,
+		HasProject:       data.Project != "",
+		HasEnvironment:   data.Environment != "",
+		HasMachine:       data.Machine != "",
+		HasDirectory:     data.Directory != "",
+		HasBranch:        data.Branch != "",
+		HasBaseOptions:   len(data.BaseOptions) > 0,
+		Ahead:            data.Ahead,
+		Behind:           data.Behind,
+		HasPullRequest:   data.PullRequest != "",
+	})
 }
 
-func applyOverviewViewportFit(c *ui.Context, state *OverviewState, data OverviewData, includeArtifacts bool) {
+func applyOverviewViewportFit(c *ui.Context, state *OverviewState, data OverviewData, includeArtifacts bool, getCollabIdx func() threadcore.OverviewCollabIndex) {
 	availH := resolveViewportFitHeight(c, state.viewportHandle)
 	if availH <= 0 {
 		return
 	}
 
-	const (
-		scrollPadH   float32 = 20
-		metaRowH     float32 = 28
-		metaBasePadH float32 = 20
-		sectionHeadH float32 = 42
-		sectionPadH  float32 = 10
-		gitHeadingH  float32 = 26
-		listRowH     float32 = 28
-		treeRowH     float32 = 26
-		moreRowH     float32 = 28
-	)
-
-	metaRows := overviewMetadataRowCount(state, data)
-	used := scrollPadH
-	if metaRows > 0 {
-		used += float32(metaRows)*metaRowH + metaBasePadH
-	}
-
+	autoOpen := false
 	if len(data.Automations) > 0 {
-		autoOpen := state.ensureOpenFlag("automations", true)
-		used += sectionHeadH
-		if *autoOpen {
-			shown := len(data.Automations)
-			if shown > 6 && !state.Expanded["automations"] {
-				shown = 5
-				used += moreRowH
-			}
-			used += float32(shown)*listRowH + sectionPadH
-		}
+		autoOpen = *state.ensureOpenFlag("automations", true)
 	}
-
-	collabIdx := buildOverviewCollabIndex(data.Collaborators)
-	collabOpen := state.ensureOpenFlag("collaboration", true)
-	used += sectionHeadH
-	if *collabOpen {
-		used += float32(overviewCountVisibleCollaborators(state, collabIdx))*listRowH + sectionPadH
-		if state.CollaborationSearch {
-			used += 36
-		}
+	collabOpen := *state.ensureOpenFlag("collaboration", true)
+	collabVisible := 0
+	if collabOpen {
+		collabVisible = overviewCountVisibleCollaborators(state, getCollabIdx())
 	}
-
-	used += gitHeadingH
-
+	forksOpen := false
 	if len(data.Forks) > 0 {
-		forksOpen := state.ensureOpenFlag("forks", true)
-		used += sectionHeadH
-		if *forksOpen {
-			shown := len(data.Forks)
-			if shown > 6 && !state.Expanded["forks"] {
-				shown = 5
-				used += moreRowH
-			}
-			used += float32(shown)*listRowH + sectionPadH
-		}
+		forksOpen = *state.ensureOpenFlag("forks", true)
 	}
-
+	uncommittedOpen := false
+	uncommittedRows := 0
 	if len(data.UncommittedFiles) > 0 {
-		uncommittedOpen := state.ensureOpenFlag("uncommitted", true)
-		used += sectionHeadH
-		if *uncommittedOpen {
-			used += float32(overviewVisibleTreeRows(data.UncommittedFiles))*treeRowH + sectionPadH
+		uncommittedOpen = *state.ensureOpenFlag("uncommitted", true)
+		if uncommittedOpen {
+			uncommittedRows = overviewVisibleTreeRows(data.UncommittedFiles)
 		}
 	}
 
-	// Reserve collapsed headers for the synchronized secondary group
-	// (Commits, Files changed, and Artifacts when present) so every section header stays visible.
 	commitsOpen := state.ensureOpenFlag("commits", false)
 	filesOpen := state.ensureOpenFlag("files", false)
 	var artifactsOpen *bool
 	if includeArtifacts {
 		artifactsOpen = state.ensureOpenFlag("artifacts", false)
-		used += 3 * sectionHeadH
-	} else {
-		used += 2 * sectionHeadH
 	}
 
-	remaining := availH - used
-	state.autoCommitsLimit = 0
-	state.autoFilesLimit = 0
-	state.autoArtifactsLimit = 0
-
-	sectionCost := func(id string, quota int) float32 {
-		switch id {
-		case "commits":
-			total := len(data.Commits)
-			shown := total
-			if quota > 0 && quota < total {
-				shown = quota
-			} else if quota == 0 && total > 6 && !state.Expanded["commits"] {
-				shown = 5
-			}
-			cost := float32(shown)*listRowH + sectionPadH
-			if shown < total {
-				cost += moreRowH
-			}
-			return cost
-		case "files":
-			total := len(data.CommittedFiles)
-			shown := total
-			if quota > 0 && quota < total {
-				shown = quota
-			}
-			cost := float32(overviewVisibleTreeRows(data.CommittedFiles[:shown]))*treeRowH + sectionPadH
-			if shown < total {
-				cost += moreRowH
-			}
-			return cost
-		case "artifacts":
-			total := len(data.Artifacts)
-			shown := total
-			if quota > 0 && quota < total {
-				shown = quota
-			}
-			cost := float32(shown)*listRowH + sectionPadH
-			if shown < total {
-				cost += moreRowH
-			}
-			if state.ArtifactSearch {
-				cost += 36
-			}
-			return cost
-		default:
-			return 0
-		}
-	}
-
-	type secondarySpec struct {
-		id    string
-		open  *bool
-		total int
-		limit *int
-	}
-	allSecondary := []secondarySpec{
-		{"commits", commitsOpen, len(data.Commits), &state.autoCommitsLimit},
-		{"files", filesOpen, len(data.CommittedFiles), &state.autoFilesLimit},
-	}
-	if includeArtifacts {
-		allSecondary = append(allSecondary, secondarySpec{"artifacts", artifactsOpen, len(data.Artifacts), &state.autoArtifactsLimit})
-	}
-	autoGroup := make([]viewportFitSection, 0, len(allSecondary))
-	for _, sec := range allSecondary {
-		manual := state.userToggled[sec.id] ||
-			(sec.id == "commits" && state.Expanded["commits"]) ||
-			(sec.id == "files" && state.FilesExpanded["files"]) ||
-			(sec.id == "artifacts" && (state.Expanded["artifacts"] || state.ArtifactSearch))
-		if manual {
-			if *sec.open {
-				remaining -= sectionCost(sec.id, 0)
-			}
-			continue
-		}
-		secID := sec.id
-		autoGroup = append(autoGroup, viewportFitSection{
-			open:  sec.open,
-			total: sec.total,
-			limit: sec.limit,
-			cost: func(quota int) float32 {
-				return sectionCost(secID, quota)
-			},
-		})
-	}
-
-	fitViewportSections(autoGroup, viewportFitConfig{
-		remaining:      remaining,
-		minQuota:       2,
-		maxQuota:       5,
-		foldOnOverflow: true,
+	limits := threadcore.ComputeOverviewViewportFit(threadcore.OverviewViewportFitInput{
+		AvailH:              availH,
+		MetaRows:            overviewMetadataRowCount(state, data),
+		AutomationsCount:    len(data.Automations),
+		AutomationsOpen:     autoOpen,
+		AutomationsExpanded: state.Expanded["automations"],
+		CollabOpen:          collabOpen,
+		CollabVisibleRows:   collabVisible,
+		CollabSearchOpen:    state.CollaborationSearch,
+		ForksCount:          len(data.Forks),
+		ForksOpen:           forksOpen,
+		ForksExpanded:       state.Expanded["forks"],
+		UncommittedCount:    len(data.UncommittedFiles),
+		UncommittedOpen:     uncommittedOpen,
+		UncommittedTreeRows: uncommittedRows,
+		CommitsCount:        len(data.Commits),
+		CommitsOpen:         commitsOpen,
+		CommitsManual:       state.userToggled["commits"] || state.Expanded["commits"],
+		CommitsExpanded:     state.Expanded["commits"],
+		FilesCount:          len(data.CommittedFiles),
+		FilesOpen:           filesOpen,
+		FilesManual:         state.userToggled["files"] || state.FilesExpanded["files"],
+		FilesTreeRowsFor: func(shown int) int {
+			return overviewVisibleTreeRows(data.CommittedFiles[:shown])
+		},
+		IncludeArtifacts: includeArtifacts,
+		ArtifactsCount:   len(data.Artifacts),
+		ArtifactsOpen:    artifactsOpen,
+		ArtifactsManual:  state.userToggled["artifacts"] || state.Expanded["artifacts"] || state.ArtifactSearch,
+		ArtifactSearch:   state.ArtifactSearch,
 	})
+	state.autoCommitsLimit = limits.Commits
+	state.autoFilesLimit = limits.Files
+	state.autoArtifactsLimit = limits.Artifacts
 }

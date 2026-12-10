@@ -2,19 +2,15 @@ package threadpanel
 
 import (
 	"slices"
-	"strconv"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 )
-
-const artifactsMaxPreviewBytes = 32 * 1024
 
 // ArtifactKind classifies a session deliverable for filtering, iconography,
 // and preview rendering.
@@ -170,29 +166,25 @@ func (s *ArtifactsState) ActiveRevision(item Artifact) (ArtifactRevision, bool) 
 }
 
 func activeRevisionAt(s *ArtifactsState, item Artifact) (ArtifactRevision, int, bool, bool) {
-	n := len(item.Revisions)
-	if n == 0 {
+	var selected map[string]string
+	if s != nil {
+		selected = s.SelectedVersions
+	}
+	idx, isLatest, ok := threadcore.ActiveRevisionIndex(item.ID, len(item.Revisions), func(i int) string {
+		return item.Revisions[i].ID
+	}, selected)
+	if !ok {
 		return ArtifactRevision{}, -1, false, false
 	}
-	latestIdx := n - 1
-	if s != nil && len(s.SelectedVersions) > 0 {
-		if want := s.SelectedVersions[item.ID]; want != "" {
-			for i := latestIdx; i >= 0; i-- {
-				if revisionSelectID(item.Revisions[i], i) == want || item.Revisions[i].ID == want {
-					return item.Revisions[i], i, i == latestIdx, true
-				}
-			}
-		}
-	}
-	return item.Revisions[latestIdx], latestIdx, true, true
+	return item.Revisions[idx], idx, isLatest, true
 }
 
 func latestRevisionAt(item Artifact) (ArtifactRevision, int, bool) {
-	n := len(item.Revisions)
-	if n == 0 {
+	idx, ok := threadcore.LatestRevisionIndex(len(item.Revisions))
+	if !ok {
 		return ArtifactRevision{}, -1, false
 	}
-	return item.Revisions[n-1], n - 1, true
+	return item.Revisions[idx], idx, true
 }
 
 func latestUpdatedAt(item Artifact) time.Time {
@@ -204,34 +196,19 @@ func latestUpdatedAt(item Artifact) time.Time {
 }
 
 func normalizeArtifactKind(kind ArtifactKind) ArtifactKind {
-	switch kind {
-	case ArtifactKindDoc, ArtifactKindImage, ArtifactKindData, ArtifactKindPage, ArtifactKindOther:
-		return kind
-	default:
-		return ArtifactKindOther
-	}
+	return ArtifactKind(threadcore.NormalizeArtifactKind(threadcore.ArtifactKind(kind)))
 }
 
 func revisionSelectID(rev ArtifactRevision, index int) string {
-	if rev.ID != "" {
-		return rev.ID
-	}
-	return strconv.Itoa(index + 1)
+	return threadcore.RevisionSelectID(rev.ID, index)
 }
 
 func versionNumber(id string, index int) string {
-	trimmed := strings.TrimSpace(id)
-	if len(trimmed) > 1 && (trimmed[0] == 'v' || trimmed[0] == 'V') {
-		trimmed = trimmed[1:]
-	}
-	if trimmed != "" {
-		return trimmed
-	}
-	return strconv.Itoa(index + 1)
+	return threadcore.VersionNumber(id, index)
 }
 
 func versionTag(id string, index int) string {
-	return "v" + versionNumber(id, index)
+	return threadcore.VersionTag(id, index)
 }
 
 func prepareArtifactsCached(state *ArtifactsState, items []Artifact) ([]Artifact, map[string]Artifact) {
@@ -310,188 +287,52 @@ func cloneArtifactsSnapshot(items []Artifact) []Artifact {
 	return out
 }
 
+func artifactID(a Artifact) string { return a.ID }
+
+func artifactKindCore(a Artifact) threadcore.ArtifactKind { return threadcore.ArtifactKind(a.Kind) }
+
+func artifactSiblingIDs(a Artifact) []string { return a.SiblingIDs }
+
 func prepareArtifacts(items []Artifact) ([]Artifact, map[string]Artifact) {
-	ordered := make([]Artifact, 0, len(items))
-	indexByID := make(map[string]int, len(items))
-	for _, item := range items {
-		if item.ID == "" {
-			ordered = append(ordered, item)
-			continue
-		}
-		if prevIdx, exists := indexByID[item.ID]; exists {
-			prevTime := latestUpdatedAt(ordered[prevIdx])
-			currTime := latestUpdatedAt(item)
-			if !currTime.Before(prevTime) {
-				ordered[prevIdx] = item
-			}
-			continue
-		}
-		indexByID[item.ID] = len(ordered)
-		ordered = append(ordered, item)
-	}
-	slices.SortStableFunc(ordered, func(a, b Artifact) int {
-		ta, tb := latestUpdatedAt(a), latestUpdatedAt(b)
-		switch {
-		case ta.IsZero() && tb.IsZero():
-			return 0
-		case ta.IsZero():
-			return 1
-		case tb.IsZero():
-			return -1
-		case ta.After(tb):
-			return -1
-		case tb.After(ta):
-			return 1
-		default:
-			return 0
-		}
-	})
-	byID := make(map[string]Artifact, len(ordered))
-	for _, item := range ordered {
-		if item.ID != "" {
-			byID[item.ID] = item
-		}
-	}
-	return ordered, byID
+	return threadcore.PrepareArtifacts(items, artifactID, latestUpdatedAt)
 }
 
 // resolveArtifactWithSiblings resolves targetID and its referenced siblings using
 // the same deduplication precedence as prepareArtifacts without sorting or
 // filtering the full item slice during narrow detail-only repaints.
 func resolveArtifactWithSiblings(items []Artifact, targetID string) (Artifact, map[string]Artifact, bool) {
-	if targetID == "" {
-		return Artifact{}, nil, false
-	}
-	var selected Artifact
-	hasSelected := false
-	for _, item := range items {
-		if item.ID != targetID {
-			continue
-		}
-		if !hasSelected || !latestUpdatedAt(item).Before(latestUpdatedAt(selected)) {
-			selected = item
-			hasSelected = true
-		}
-	}
-	if !hasSelected {
-		return Artifact{}, nil, false
-	}
-	byID := map[string]Artifact{targetID: selected}
-	if len(selected.SiblingIDs) == 0 {
-		return selected, byID, true
-	}
-	want := make(map[string]struct{}, len(selected.SiblingIDs))
-	for _, sibID := range selected.SiblingIDs {
-		if sibID != "" && sibID != targetID {
-			want[sibID] = struct{}{}
-		}
-	}
-	for _, item := range items {
-		if _, ok := want[item.ID]; !ok {
-			continue
-		}
-		if prev, exists := byID[item.ID]; !exists || !latestUpdatedAt(item).Before(latestUpdatedAt(prev)) {
-			byID[item.ID] = item
-		}
-	}
-	return selected, byID, true
+	return threadcore.ResolveArtifactWithSiblings(items, targetID, artifactID, artifactSiblingIDs, latestUpdatedAt)
 }
 
 func filterArtifacts(items []Artifact, kind ArtifactKind, query, currentSessionLabel string) []Artifact {
-	needle := strings.ToLower(strings.TrimSpace(query))
-	if kind == "" && needle == "" {
-		return items
-	}
-	filtered := make([]Artifact, 0, len(items))
-	for _, item := range items {
-		if kind != "" && normalizeArtifactKind(item.Kind) != kind {
-			continue
-		}
-		if needle != "" && !artifactMatchesQuery(item, needle, currentSessionLabel) {
-			continue
-		}
-		filtered = append(filtered, item)
-	}
-	return filtered
-}
-
-func artifactMatchesQuery(item Artifact, needle, currentSessionLabel string) bool {
-	if strings.Contains(strings.ToLower(item.Title), needle) {
-		return true
-	}
-	source := item.SourceAgent
-	if source == "" {
-		source = currentSessionLabel
-	}
-	if strings.Contains(strings.ToLower(source), needle) {
-		return true
-	}
-	if item.TurnExcerpt != "" && strings.Contains(strings.ToLower(item.TurnExcerpt), needle) {
-		return true
-	}
-	for _, rev := range item.Revisions {
-		if strings.Contains(strings.ToLower(rev.Path), needle) ||
-			strings.Contains(strings.ToLower(rev.Summary), needle) ||
-			strings.Contains(strings.ToLower(rev.Language), needle) {
-			return true
-		}
-	}
-	return false
+	return threadcore.FilterArtifacts(items, threadcore.ArtifactKind(kind), query, artifactKindCore, func(item Artifact, needle string) bool {
+		return threadcore.ArtifactMatchesQuery(
+			item.Title,
+			item.SourceAgent,
+			item.TurnExcerpt,
+			currentSessionLabel,
+			needle,
+			len(item.Revisions),
+			func(i int) (string, string, string) {
+				r := item.Revisions[i]
+				return r.Path, r.Summary, r.Language
+			},
+		)
+	})
 }
 
 func resolveSiblings(item Artifact, byID map[string]Artifact) []Artifact {
-	if len(item.SiblingIDs) == 0 {
-		return nil
-	}
-	seen := make(map[string]bool, len(item.SiblingIDs))
-	siblings := make([]Artifact, 0, len(item.SiblingIDs))
-	for _, id := range item.SiblingIDs {
-		if id == "" || id == item.ID || seen[id] {
-			continue
-		}
-		sib, ok := byID[id]
-		if !ok {
-			continue
-		}
-		seen[id] = true
-		siblings = append(siblings, sib)
-	}
-	return siblings
+	return threadcore.ResolveSiblings(item.ID, item.SiblingIDs, byID)
 }
 
 func truncatePreviewContent(content string) string {
-	if len(content) <= artifactsMaxPreviewBytes {
-		return content
-	}
-	cut := artifactsMaxPreviewBytes
-	for cut > 0 && !utf8.RuneStart(content[cut]) {
-		cut--
-	}
-	return content[:cut] + "\n…"
+	return threadcore.TruncatePreviewContent(content, threadcore.ArtifactsMaxPreviewBytes)
 }
 
 func joinMiddleDot(parts ...string) string {
-	var b strings.Builder
-	for _, part := range parts {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		if b.Len() > 0 {
-			b.WriteString(" · ")
-		}
-		b.WriteString(part)
-	}
-	return b.String()
+	return threadcore.JoinMiddleDot(parts...)
 }
 
 func pathBaseOrTitle(path, title string) string {
-	trimmed := strings.TrimRight(path, "/\\")
-	if trimmed != "" {
-		if idx := strings.LastIndexAny(trimmed, "/\\"); idx >= 0 && idx+1 < len(trimmed) {
-			return trimmed[idx+1:]
-		}
-		return trimmed
-	}
-	return title
+	return threadcore.PathBaseOrTitle(path, title)
 }

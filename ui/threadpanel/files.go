@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -330,16 +331,15 @@ func resolveFilesWidth(c *ui.Context, state *FilesState, explicit float32) float
 	if isFinitePositive(explicit) {
 		return explicit
 	}
-	if b := state.rootHandle.Bounds(c); isFinitePositive(b.W) {
-		return b.W
+	boundsW := state.rootHandle.Bounds(c).W
+	if isFinitePositive(boundsW) {
+		return boundsW
 	}
 	if isFinitePositive(state.lastPanelW) {
 		return state.lastPanelW
 	}
-	if winW, _ := c.Size(); isFinitePositive(winW) {
-		return winW
-	}
-	return 0
+	winW, _ := c.Size()
+	return threadcore.ResolvePanelWidth(explicit, boundsW, state.lastPanelW, winW)
 }
 
 func toggleFilesTree(c *ui.Context, state *FilesState, prefs *FilesPrefs, onPrefsChange func(FilesPrefs), wide, treeVisible bool) {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -14,19 +15,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type indexedChangeNote struct {
-	index int
-	note  ChangeReviewNote
-}
-
-func openInlineDraft(state *ChangesState, scope ChangeScope, file ChangeFile, fileKey string, allowStaging bool, side editor.DiffSide, start, end int) {
-	lo, hi := min(start, end), max(start, end)
-	if lo < 0 {
-		lo = 0
-	}
-	if hi < lo {
-		hi = lo
-	}
+func openInlineDraft(state *ChangesState, scope ChangeScope, file ChangeFile, fileKey threadcore.ChangeEntryKey, allowStaging bool, side editor.DiffSide, start, end int) {
+	lo, hi := threadcore.NormalizeLineRange(start, end)
 	state.draftActive = true
 	state.draftPath = file.Path
 	state.draftFileKey = fileKey
@@ -44,7 +34,7 @@ func openInlineDraft(state *ChangesState, scope ChangeScope, file ChangeFile, fi
 func clearInlineDraft(state *ChangesState) {
 	state.draftActive = false
 	state.draftPath = ""
-	state.draftFileKey = ""
+	state.draftFileKey = threadcore.ChangeEntryKey{}
 	state.draftRevision = ""
 	state.draftScope = ""
 	state.draftStaged = false
@@ -79,42 +69,14 @@ func validateInlineDraft(state *ChangesState, data ChangesData, dupPaths map[str
 	clearInlineDraft(state)
 }
 
-func indexReviewNotesByFileKey(files []ChangeFile, notes []ChangeReviewNote, allowStaging bool, dupPaths map[string]bool) map[string][]indexedChangeNote {
-	if len(notes) == 0 || len(files) == 0 {
-		return nil
-	}
-	type fileTarget struct {
-		key    string
-		staged bool
-	}
-	byPath := make(map[string][]fileTarget, len(files))
-	for i := range files {
-		f := files[i]
-		if f.Path == "" {
-			continue
-		}
-		byPath[f.Path] = append(byPath[f.Path], fileTarget{
-			key:    changeFileKey(f, allowStaging, dupPaths),
-			staged: f.Staged,
-		})
-	}
-	var out map[string][]indexedChangeNote
-	for i, note := range notes {
-		targets := byPath[note.Path]
-		if len(targets) == 0 {
-			continue
-		}
-		for _, tgt := range targets {
-			if allowStaging && note.Staged != nil && *note.Staged != tgt.staged {
-				continue
-			}
-			if out == nil {
-				out = make(map[string][]indexedChangeNote)
-			}
-			out[tgt.key] = append(out[tgt.key], indexedChangeNote{index: i, note: note})
-		}
-	}
-	return out
+func changeReviewNoteTarget(n ChangeReviewNote) (string, *bool) { return n.Path, n.Staged }
+
+func changeReviewNoteParts(n ChangeReviewNote) (string, int, int, string) {
+	return n.Path, n.Line, n.EndLine, n.Body
+}
+
+func indexReviewNotesByFileKey(files []ChangeFile, notes []ChangeReviewNote, allowStaging bool, dupPaths map[string]bool) map[threadcore.ChangeEntryKey][]threadcore.IndexedNote[ChangeReviewNote] {
+	return threadcore.IndexReviewNotesByKey(files, notes, allowStaging, dupPaths, changeFilePathStaged, changeReviewNoteTarget)
 }
 
 func buildDraftNote(state *ChangesState, body string) ChangeReviewNote {
@@ -181,19 +143,13 @@ func renderLineSelectionBar(
 	data ChangesData,
 	o ChangesOptions,
 	file ChangeFile,
-	fileKey string,
+	fileKey threadcore.ChangeEntryKey,
 	entry *changeDiffEntry,
 	sel editor.DiffLineRange,
 	reduced bool,
 ) {
 	tok := theme.TokensOf(c)
-	lo, hi := min(sel.Start, sel.End), max(sel.Start, sel.End)
-	if lo < 0 {
-		lo = 0
-	}
-	if hi < lo {
-		hi = lo
-	}
+	lo, hi := threadcore.NormalizeLineRange(sel.Start, sel.End)
 	rangeLabel := formatLineRangeLabel(c, sel.Side, lo+1, hi+1)
 
 	ui.Row(c.Key("selection-bar")).FillWidth().Height(changesSelectionBarHeight).MinWidth(0).
@@ -266,9 +222,9 @@ func configureDiffAnnotations(
 	data ChangesData,
 	o ChangesOptions,
 	file ChangeFile,
-	fileKey string,
+	fileKey threadcore.ChangeEntryKey,
 	entry *changeDiffEntry,
-	fileNotes []indexedChangeNote,
+	fileNotes []threadcore.IndexedNote[ChangeReviewNote],
 	reduced bool,
 ) {
 	canComment := o.OnAddNote != nil || o.OnSendNoteNow != nil
@@ -287,7 +243,7 @@ func configureDiffAnnotations(
 	var anns []editor.DiffAnnotation
 	var savedByKey map[string]ChangeReviewNote
 	for _, item := range fileNotes {
-		note := item.note
+		note := item.Note
 		if note.Line <= 0 {
 			continue
 		}
@@ -304,7 +260,7 @@ func configureDiffAnnotations(
 		if note.EndLine > note.Line {
 			anchorLine = note.EndLine - 1
 		}
-		key := threadPanelSafeKey(fmt.Sprintf("note-%d-", item.index), note.ID)
+		key := threadPanelSafeKey(fmt.Sprintf("note-%d-", item.Index), note.ID)
 		if savedByKey == nil {
 			savedByKey = make(map[string]ChangeReviewNote)
 		}
@@ -318,7 +274,7 @@ func configureDiffAnnotations(
 	}
 
 	hasDraft := canComment && state.draftActive &&
-		(state.draftFileKey == fileKey || (state.draftFileKey == "" && state.draftPath == file.Path))
+		(state.draftFileKey == fileKey || (state.draftFileKey.Path == "" && state.draftPath == file.Path))
 	if hasDraft {
 		buf := entry.state.New
 		if state.draftSide == editor.DiffOld {
@@ -680,13 +636,7 @@ func renderChangesNotesTray(
 }
 
 func clampNoteIndex(index, total int) int {
-	if total <= 0 || index < 0 {
-		return 0
-	}
-	if index >= total {
-		return total - 1
-	}
-	return index
+	return threadcore.ClampNoteIndex(index, total)
 }
 
 func stepReviewNote(state *ChangesState, prefs *ChangesPrefs, data ChangesData, dupPaths map[string]bool, delta int, onSelect func(string)) {
@@ -694,8 +644,7 @@ func stepReviewNote(state *ChangesState, prefs *ChangesPrefs, data ChangesData, 
 	if total <= 1 {
 		return
 	}
-	cur := clampNoteIndex(state.ActiveNoteIndex, total)
-	next := (cur + delta%total + total) % total
+	next := threadcore.StepNoteIndex(state.ActiveNoteIndex, total, delta)
 	jumpToReviewNote(state, prefs, data, dupPaths, next, onSelect)
 }
 
@@ -732,45 +681,16 @@ func jumpToReviewNote(state *ChangesState, prefs *ChangesPrefs, data ChangesData
 		state.pendingScrollLine = note.Line
 		state.pendingScrollOld = note.OldSide
 	} else {
-		state.pendingScrollFileKey = ""
+		state.pendingScrollFileKey = threadcore.ChangeEntryKey{}
 		state.pendingScrollLine = 0
 		state.pendingScrollOld = false
 	}
 }
 
 func formatNoteLocation(note ChangeReviewNote) string {
-	linePart := ""
-	if note.Line > 0 {
-		if note.EndLine > note.Line {
-			linePart = fmt.Sprintf(":%d-%d", note.Line, note.EndLine)
-		} else {
-			linePart = fmt.Sprintf(":%d", note.Line)
-		}
-	}
-	switch {
-	case note.Path != "" && linePart != "":
-		return note.Path + linePart
-	case note.Path != "":
-		return note.Path
-	case linePart != "":
-		return linePart
-	default:
-		return ""
-	}
+	return threadcore.FormatNoteLocation(note.Path, note.Line, note.EndLine)
 }
 
 func formatReviewNotes(notes []ChangeReviewNote) string {
-	lines := make([]string, 0, len(notes))
-	for _, note := range notes {
-		loc := formatNoteLocation(note)
-		switch {
-		case loc != "" && note.Body != "":
-			lines = append(lines, loc+": "+note.Body)
-		case loc != "":
-			lines = append(lines, loc)
-		default:
-			lines = append(lines, note.Body)
-		}
-	}
-	return strings.Join(lines, "\n")
+	return threadcore.FormatReviewNotes(notes, changeReviewNoteParts)
 }

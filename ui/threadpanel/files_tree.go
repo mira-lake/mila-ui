@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -280,90 +281,45 @@ func restoreExpandedDirs(nodes []*filetree.FileNode, saved map[string]bool) {
 	}
 }
 
-func nodeFilesTreeSig(n *filetree.FileNode, parentIdx int) filesTreeSig {
-	return filesTreeSig{
-		parentIdx:       parentIdx,
-		id:              n.ID,
-		name:            n.Name,
-		path:            n.Path,
-		ref:             n.Ref,
-		icon:            n.Icon,
-		directory:       n.Directory,
-		loaded:          n.Loaded,
-		loading:         n.Loading,
-		partial:         n.Partial,
-		modified:        n.Modified,
-		containsChanges: n.ContainsChanges,
-		ignored:         n.Ignored,
-		readOnly:        n.ReadOnly,
-		status:          n.Status,
-		statusLabel:     n.StatusLabel,
-		statusTone:      n.StatusTone,
-		errText:         n.Error,
-		linkTarget:      n.LinkTarget,
-		childCount:      len(n.Children),
+var filesTreeSigAdapter = threadcore.FileTreeSigAdapter[*filetree.FileNode, filetree.FileRef, *ui.SVG]{
+	IsNil: func(n *filetree.FileNode) bool { return n == nil },
+	Sig:   nodeFilesTreeSig,
+	Children: func(n *filetree.FileNode) []*filetree.FileNode {
+		return n.Children
+	},
+}
+
+func nodeFilesTreeSig(n *filetree.FileNode, parentIdx int) threadcore.FileTreeSig[filetree.FileRef, *ui.SVG] {
+	return threadcore.FileTreeSig[filetree.FileRef, *ui.SVG]{
+		ParentIdx:       parentIdx,
+		ID:              n.ID,
+		Name:            n.Name,
+		Path:            n.Path,
+		Ref:             n.Ref,
+		Icon:            n.Icon,
+		Directory:       n.Directory,
+		Loaded:          n.Loaded,
+		Loading:         n.Loading,
+		Partial:         n.Partial,
+		Modified:        n.Modified,
+		ContainsChanges: n.ContainsChanges,
+		Ignored:         n.Ignored,
+		ReadOnly:        n.ReadOnly,
+		Status:          n.Status,
+		StatusLabel:     n.StatusLabel,
+		StatusTone:      uint8(n.StatusTone),
+		ErrText:         n.Error,
+		LinkTarget:      n.LinkTarget,
+		ChildCount:      len(n.Children),
 	}
 }
 
-func matchFilesTreeSig(nodes []*filetree.FileNode, prev []filesTreeSig, visited map[*filetree.FileNode]struct{}) (bool, int) {
-	if len(nodes) == 0 {
-		return len(prev) == 0, 0
-	}
-	_, idx, changedCount, ok := syncFilesTreeSigWalk(nodes, -1, prev, nil, visited, 0, 0, false)
-	return ok && idx == len(prev), changedCount
+func matchFilesTreeSig(nodes []*filetree.FileNode, prev []threadcore.FileTreeSig[filetree.FileRef, *ui.SVG], visited map[*filetree.FileNode]struct{}) (bool, int) {
+	return threadcore.MatchFileTreeSig(nodes, prev, visited, filesTreeSigAdapter)
 }
 
-func buildFilesTreeSigInto(nodes []*filetree.FileNode, buf []filesTreeSig, visited map[*filetree.FileNode]struct{}) ([]filesTreeSig, int) {
-	if len(nodes) == 0 {
-		return buf[:0], 0
-	}
-	if cap(buf) < len(nodes) {
-		buf = make([]filesTreeSig, 0, len(nodes))
-	}
-	out, _, changedCount, _ := syncFilesTreeSigWalk(nodes, -1, nil, buf[:0], visited, 0, 0, true)
-	return out, changedCount
-}
-
-// syncFilesTreeSigWalk shares one deduplicating preorder traversal for both
-// warm-hit signature matching and signature construction. Recording each first
-// visited node's effective parent index distinguishes cyclic or nil-child
-// restructurings that visit the same nodes in the same preorder.
-func syncFilesTreeSigWalk(
-	list []*filetree.FileNode,
-	parentIdx int,
-	prev, out []filesTreeSig,
-	visited map[*filetree.FileNode]struct{},
-	idx, changedCount int,
-	building bool,
-) ([]filesTreeSig, int, int, bool) {
-	for _, n := range list {
-		if n == nil {
-			continue
-		}
-		if _, seen := visited[n]; seen {
-			continue
-		}
-		visited[n] = struct{}{}
-		curIdx := idx
-		sig := nodeFilesTreeSig(n, parentIdx)
-		if building {
-			out = append(out, sig)
-		} else if curIdx >= len(prev) || prev[curIdx] != sig {
-			return out, idx, changedCount, false
-		}
-		idx++
-		if !n.Directory && (n.Modified || n.ContainsChanges) {
-			changedCount++
-		}
-		if len(n.Children) > 0 {
-			var ok bool
-			out, idx, changedCount, ok = syncFilesTreeSigWalk(n.Children, curIdx, prev, out, visited, idx, changedCount, building)
-			if !ok {
-				return out, idx, changedCount, false
-			}
-		}
-	}
-	return out, idx, changedCount, true
+func buildFilesTreeSigInto(nodes []*filetree.FileNode, buf []threadcore.FileTreeSig[filetree.FileRef, *ui.SVG], visited map[*filetree.FileNode]struct{}) ([]threadcore.FileTreeSig[filetree.FileRef, *ui.SVG], int) {
+	return threadcore.BuildFileTreeSigInto(nodes, buf, visited, filesTreeSigAdapter)
 }
 
 func buildFilesPathIndex(nodes []*filetree.FileNode) map[string]*filetree.FileNode {

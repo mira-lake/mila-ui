@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -50,7 +51,7 @@ func renderChangesJumpPopover(
 			if f.Path == "" {
 				continue
 			}
-			id := threadPanelSafeKey("jump-", changeFileKey(f, data.AllowStaging, dupPaths))
+			id := threadPanelSafeKey("jump-", threadcore.ChangeFileElementKey(changeFileKey(f, data.AllowStaging, dupPaths)))
 			if seen[id] {
 				continue
 			}
@@ -417,7 +418,7 @@ func (t *changesFileTree) sync(groupID string, files []ChangeFile) {
 		}
 		return
 	}
-	sig := make([]changesTreeSig, 0, len(files))
+	sig := make([]threadcore.ChangesTreeSig, 0, len(files))
 	seen := make(map[string]bool, len(files))
 	nextFiles := make(map[string]ChangeFile, len(files))
 	for _, f := range files {
@@ -426,7 +427,7 @@ func (t *changesFileTree) sync(groupID string, files []ChangeFile) {
 		}
 		seen[f.Path] = true
 		nextFiles[f.Path] = f
-		sig = append(sig, changesTreeSig{path: f.Path, kind: f.Kind, added: f.Added, deleted: f.Deleted})
+		sig = append(sig, changeFileTreeSig(f))
 	}
 	if !t.initialized {
 		t.initialized = true
@@ -450,16 +451,17 @@ func (t *changesFileTree) sync(groupID string, files []ChangeFile) {
 	t.snapshot = sig
 }
 
-func changesFilesMatchSnapshot(snapshot []changesTreeSig, files []ChangeFile) bool {
-	if len(snapshot) != len(files) {
-		return false
+func changeFileTreeSig(f ChangeFile) threadcore.ChangesTreeSig {
+	return threadcore.ChangesTreeSig{
+		Path:    f.Path,
+		Kind:    threadcore.ChangeFileKind(f.Kind),
+		Added:   f.Added,
+		Deleted: f.Deleted,
 	}
-	for i, f := range files {
-		if f.Path == "" || snapshot[i].path != f.Path || snapshot[i].kind != f.Kind || snapshot[i].added != f.Added || snapshot[i].deleted != f.Deleted {
-			return false
-		}
-	}
-	return true
+}
+
+func changesFilesMatchSnapshot(snapshot []threadcore.ChangesTreeSig, files []ChangeFile) bool {
+	return threadcore.ChangesFilesMatchSnapshot(snapshot, files, changeFileTreeSig)
 }
 
 func buildChangesTreeNodes(files []ChangeFile) ([]*filetree.FileNode, map[string]int) {
