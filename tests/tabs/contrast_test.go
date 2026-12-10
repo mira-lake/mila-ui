@@ -29,15 +29,24 @@ func TestPluckedCustomAccentHoverStrokeContrast(t *testing.T) {
 				t.Fatal("missing inactive tab")
 			}
 			r := tab.Bounds
+			before := tt.Image()
 			tt.Move(r.X+r.W*.35, r.Y+r.H*.4)
 			tt.Advance(360 * time.Millisecond)
 			img := tt.Image()
 			peak := 1.0
-			for y := int(3 * (r.Y + r.H - 9)); y < int(3*(r.Y+r.H-2)); y++ {
+			changed := 0
+			for y := int(3 * (r.Y + r.H - 3)); y < int(3*(r.Y+r.H+3)); y++ {
 				for x := int(3 * (r.X + 12)); x < int(3*(r.X+r.W-12)); x++ {
 					p := img.RGBAAt(x, y)
+					if p == before.RGBAAt(x, y) {
+						continue
+					}
+					changed++
 					peak = max(peak, theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), tok.Surface.Canvas))
 				}
+			}
+			if changed == 0 {
+				t.Fatalf("hover stroke painted no changed pixels over baseline")
 			}
 			if peak < theme.ContrastNonText {
 				t.Errorf("hover stroke contrast %.4f", peak)

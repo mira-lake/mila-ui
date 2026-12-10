@@ -90,6 +90,11 @@ func (s *State) buildPaletteItems(locale string) []commandpalette.Item {
 			Group: grpActions, Scope: wbScopeActions, Icon: icons.Terminal(),
 			Keywords: "environment footer bar status node branch hide show toggle",
 		},
+		{
+			ID: "act:open-settings", Label: wbText(locale, "打开设置", "Open settings"),
+			Group: grpActions, Scope: wbScopeActions, Icon: icons.Settings(),
+			Shortcut: []string{"Ctrl", ","}, Keywords: "settings preferences appearance interface keybindings",
+		},
 	}
 
 	// Sessions across all projects and worktrees.
@@ -158,14 +163,20 @@ func (s *State) buildPaletteItems(locale string) []commandpalette.Item {
 
 func (s *State) handlePaletteChoice(locale, id string) {
 	switch id {
+	case "act:open-settings":
+		s.openSettings()
 	case "act:new-session":
+		s.activeRailID = railIDWorkspace
 		s.setNavClosed(false)
 		s.openNewSession(locale, "", "")
 	case "act:new-project":
+		s.activeRailID = railIDWorkspace
 		s.openNewProjectDialog(locale)
 	case "act:manage-projects":
+		s.activeRailID = railIDWorkspace
 		s.openProjectsManager(locale)
 	case "act:toggle-attention":
+		s.activeRailID = railIDWorkspace
 		s.setNavClosed(false)
 		s.nav.prefs.AttentionOnly = !s.nav.prefs.AttentionOnly
 		if s.nav.prefs.AttentionOnly {
@@ -173,17 +184,27 @@ func (s *State) handlePaletteChoice(locale, id string) {
 		}
 		s.nav.notifyPrefsChange()
 	case "act:open-archived":
+		s.activeRailID = railIDWorkspace
 		s.leaveProjectsManager()
 		s.closeNewSession()
 		s.showArchived = true
 	case "act:toggle-nav":
-		s.setNavClosed(!s.layoutPrefs.NavigationClosed)
+		if s.activeRailID == railIDSettings {
+			s.settings.navCollapsed = !s.settings.navCollapsed
+		} else {
+			s.setNavClosed(!s.layoutPrefs.NavigationClosed)
+		}
 	case "act:toggle-tool":
-		s.setToolClosed(!s.layoutPrefs.ToolClosed)
+		if s.activeRailID == railIDSettings {
+			s.settings.stageClosed = !s.settings.stageClosed
+		} else {
+			s.setToolClosed(!s.layoutPrefs.ToolClosed)
+		}
 	case "act:toggle-env-footer":
 		s.hideSessionEnvFooter = !s.hideSessionEnvFooter
 	default:
 		if sessID, ok := strings.CutPrefix(id, "sess:"); ok {
+			s.activeRailID = railIDWorkspace
 			s.setNavClosed(false)
 			s.showArchived = false
 			s.leaveProjectsManager()
@@ -192,6 +213,7 @@ func (s *State) handlePaletteChoice(locale, id string) {
 			return
 		}
 		if wtID, ok := strings.CutPrefix(id, "wt:"); ok {
+			s.activeRailID = railIDWorkspace
 			s.setNavClosed(false)
 			s.showArchived = false
 			s.leaveProjectsManager()

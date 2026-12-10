@@ -159,8 +159,16 @@ func TestSettingsSemanticAppearance(t *testing.T) {
 				}
 				tab := bounds(ui.RoleTab, "Profile")
 				tabX, tabY := int(tab.X+tab.W/2), int(tab.Y)
-				assertPixel("selected tab face", tabX, tabY+5, theme.Composite(tok.Selection.Surface, host))
+				wantSelectedFace := theme.Composite(tok.Selection.Surface, tok.Surface.Raised)
+				switch mode {
+				case theme.AppearanceLight:
+					wantSelectedFace = tok.Surface.Raised
+				case theme.AppearanceBlack:
+					wantSelectedFace = theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
+				}
+				assertPixel("selected tab face", tabX, tabY+5, wantSelectedFace)
 				assertPixel("selected tab border", tabX, tabY, tok.Selection.Border)
+				assertPixel("selected tab bottom accent bar", tabX, int(tab.Y+tab.H)-3, tok.Selection.Mark)
 
 				pin := bounds(ui.RoleButton, "Unpin preview")
 				assertPixel("pinned control face", int(pin.X+pin.W/2), int(pin.Y)+2, theme.Composite(tok.Selection.Surface, tok.Surface.Base))
@@ -199,9 +207,9 @@ func TestSettingsSemanticAppearance(t *testing.T) {
 				tt.Move(tab.X+tab.W/2, tab.Y+tab.H/2)
 				if mode == theme.AppearanceBlack {
 					assertPixel("unselected OLED hover perimeter", tabX, tabY, tok.Action.GhostBorderHover)
-					assertPixel("unselected OLED hover face", tabX, tabY+5, host)
+					assertPixel("unselected OLED hover face", tabX, tabY+5, tok.Surface.Canvas)
 				} else {
-					assertPixel("unselected tab hover face", tabX, tabY+5, tok.Action.GhostHover)
+					assertPixel("unselected tab hover face", tabX, tabY+5, theme.Composite(tok.Surface.Hover, tok.Surface.Base))
 				}
 
 				scroll.Y = 40

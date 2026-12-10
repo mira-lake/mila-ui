@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/showcase/workbench"
+	"github.com/mira-lake/mila-ui/ui/appearance"
 )
 
 const workbenchShowcasePath = "showcase/workbench"
@@ -63,5 +64,14 @@ func (s *State) renderWorkbenchShowcase(c *ui.Context) {
 		OnMinimize:       onMinimize,
 		OnToggleMaximize: onToggleMax,
 		IsMaximized:      s.windowControls.IsMaximized,
+		RenderAppearance: func(c *ui.Context, maxWidth float32) {
+			opts := s.appearanceSettingsOptions(maxWidth, false, false)
+			opts.ViewportHeight = 0
+			opts.FillHeight = false
+			if maxWidth > 0 && maxWidth < opts.MaxWidth {
+				opts.MaxWidth = maxWidth
+			}
+			appearance.SettingsPanel(c.Key("wb-appearance-panel"), &s.appearanceSettings, s.appearanceSettingsValue(), opts)
+		},
 	})
 }

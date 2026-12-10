@@ -50,6 +50,9 @@ func tabStripInsetH(o Options) float32 {
 	if o.Variant == Deck {
 		return 2 * theme.BorderWidthBase
 	}
+	if o.StripInset > 0 {
+		return 2 * o.StripInset
+	}
 	return 0
 }
 
@@ -141,10 +144,10 @@ func firstVisibleRune(s string) string {
 	return "\u2022"
 }
 
-func (s *tabOverflow) needsNavigation(hasAdd, compact bool) bool {
-	width := s.width - reserveWithGap(s.leadingWidth) - reserveWithGap(s.trailingWidth)
+func (s *tabOverflow) needsNavigation(o Options, hasAdd bool) bool {
+	width := s.width - tabStripInsetH(o) - reserveWithGap(s.leadingWidth) - reserveWithGap(s.trailingWidth)
 	if hasAdd {
-		width -= tabAddReserve(compact)
+		width -= tabAddReserve(o.Compact)
 	}
 	return width > 0 && s.listWidth > width+.5
 }
@@ -218,18 +221,24 @@ func drawTabOverflow(viewport, list ui.Element, fill ui.Color, deck bool, leftRa
 
 // drawTabOverflowSeam paints crisp hairline edge cues on scrolled non-deck
 // strips without stamping an opaque Canvas patch over host surfaces or card edges.
-func drawTabOverflowSeam(viewport, list ui.Element, seam ui.Color) {
+// When maxH > 0, the vertical seam stops within the visible tab band above any
+// downward swing room (such as Plucked).
+func drawTabOverflowSeam(viewport, list ui.Element, seam ui.Color, maxH float32) {
 	viewport.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		const tolerance = float32(0.5)
 		if !list.Valid() {
 			return
 		}
 		bounds := list.LayoutBounds()
-		if r.W <= 0 || r.H <= 8 || bounds.W <= r.W+tolerance {
+		effH := r.H
+		if maxH > 0 && maxH < effH {
+			effH = maxH
+		}
+		if r.W <= 0 || effH <= 8 || bounds.W <= r.W+tolerance {
 			return
 		}
 		y := r.Y + 4
-		h := r.H - 8
+		h := effH - 8
 		if bounds.X < r.X-tolerance {
 			p.Fill(ui.Rect{X: r.X, Y: y, W: 1, H: h}, seam, 0)
 		}

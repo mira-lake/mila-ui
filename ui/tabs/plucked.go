@@ -12,23 +12,29 @@ import (
 )
 
 const (
-	// Plucked underline geometry reserves vertical headroom inside the 42 DIP
-	// tab box so full downward arcs stay unclipped by the horizontal scroll
-	// viewport while resting clear of both label ink and the inset focus ring.
-	pluckedTabHeight       float32 = 42
-	pluckedRestFromBottom  float32 = 5.5
-	pluckedMinSpanDIP      float32 = 8
-	pluckedOriginMin       float32 = 0.15
-	pluckedOriginMax       float32 = 0.85
-	pluckedDepthDivisor    float32 = 20.0
-	pluckedMinDepthDIP     float32 = 2.0
-	pluckedMaxDepthDIP     float32 = 4.0
-	pluckedFlatEpsilonDIP  float32 = 0.02
-	pluckedMoveEpsilonDIP  float32 = 0.25
-	pluckedUpwardRatio     float32 = 0.6
-	pluckedBottomEntryFrac float32 = 0.72
-	pluckedUpwardDeltaDIP  float32 = 1.5
-	pluckedVelDecay        float32 = 0.65
+	// Plucked underline geometry keeps the visible tab row at 36 DIP (31 DIP in
+	// Compact) and places the resting string directly on the horizontal seam at
+	// exact integer y = tabRowHeight(o) (covering the 1 DIP seam flush at rest
+	// with zero 1x subpixel blur). The extra 6 DIP (5 DIP in Compact) of strip
+	// height sits transparently below the seam so downward plucks swing freely
+	// inside the horizontal scroll viewport without clipping or colliding with
+	// focus rings.
+	pluckedVisibleHeight        float32 = 36
+	pluckedSwingRoom            float32 = 6
+	pluckedCompactVisibleHeight float32 = 31
+	pluckedCompactSwingRoom     float32 = 5
+	pluckedMinSpanDIP           float32 = 8
+	pluckedOriginMin            float32 = 0.15
+	pluckedOriginMax            float32 = 0.85
+	pluckedDepthDivisor         float32 = 20.0
+	pluckedMinDepthDIP          float32 = 2.0
+	pluckedMaxDepthDIP          float32 = 4.0
+	pluckedFlatEpsilonDIP       float32 = 0.02
+	pluckedMoveEpsilonDIP       float32 = 0.25
+	pluckedUpwardRatio          float32 = 0.6
+	pluckedBottomEntryFrac      float32 = 0.72
+	pluckedUpwardDeltaDIP       float32 = 1.5
+	pluckedVelDecay             float32 = 0.65
 
 	// Width-tuned damped oscillation parameters. Longer strings ring slower and
 	// bend slightly deeper while keeping the same cycle count, terminating at
@@ -40,6 +46,23 @@ const (
 	pluckedDecayRate     = 4.0
 	pluckedOscHalfCycles = 4.5
 )
+
+func pluckedSwingRoomFor(o Options) float32 {
+	if o.Compact {
+		return pluckedCompactSwingRoom
+	}
+	return pluckedSwingRoom
+}
+
+func pluckedSeamColor(o Options, tok theme.Tokens) ui.Color {
+	if tok.Mode == theme.AppearanceBlack {
+		return tok.Border.Hairline
+	}
+	if o.Compact && tok.Mode == theme.AppearanceDark {
+		return tok.Border.Hairline
+	}
+	return tok.Border.Subtle
+}
 
 const (
 	// Plucked string reveal and pointer velocity sampling windows.
@@ -464,10 +487,18 @@ func samplePluckedInput(p *tabsPluckedState, el, stripRow ui.Element, closable b
 	return sample
 }
 
+type pluckedDrawSpec struct {
+	st        *tabStringState
+	on        bool
+	closable  bool
+	strokeCol ui.Color
+	strokeW   float32
+}
+
 func stepPluckedStrings(
 	c *ui.Context,
 	local *tabsLocal,
-	stripRow ui.Element,
+	stripRow, listEl ui.Element,
 	elements []ui.Element,
 	items []Item,
 	selectedIdx int,
@@ -488,6 +519,7 @@ func stepPluckedStrings(
 	now := c.Now()
 	p.gen++
 	colors := resolvePluckedColors(o, tok, mark)
+	swingRoom := pluckedSwingRoomFor(o)
 
 	// Hidden windows clear all transient motion and stop scheduling frames
 	// while retaining selected ownership so re-showing never resurrects an old ring.
@@ -508,6 +540,11 @@ func stepPluckedStrings(
 		return
 	}
 
+	var specsBuf [4]pluckedDrawSpec
+	var drawElsBuf [4]ui.Element
+	specs := specsBuf[:0]
+	drawEls := drawElsBuf[:0]
+
 	// Disabled tabs keep a static muted mark on the selected page and seed
 	// current hover snapshots so re-enabling does not pluck under a still cursor.
 	if o.Disabled {
@@ -525,9 +562,17 @@ func stepPluckedStrings(
 			st.snapIdle(reveal, el.Hovered(), false, false, on)
 			st.wasDragged = false
 			if on {
-				attachPluckedDraw(c, el, st, &p.path, true, item.Closable, colors.disabledSelected, colors.selectedWidth, rtl, true, now, motion.FramePace{})
+				drawEls = append(drawEls, el)
+				specs = append(specs, pluckedDrawSpec{
+					st:        st,
+					on:        true,
+					closable:  item.Closable,
+					strokeCol: colors.disabledSelected,
+					strokeW:   colors.selectedWidth,
+				})
 			}
 		}
+		attachPluckedListDraw(c, listEl, drawEls, specs, &p.path, swingRoom, rtl, true, now, motion.FramePace{})
 		p.pruneStrings(len(items))
 		return
 	}
@@ -564,6 +609,11 @@ func stepPluckedStrings(
 		reduced:       reduced,
 	}
 
+	var pace motion.FramePace
+	if !reduced {
+		pace = motion.PaceOf(c, motion.CadenceInteractive)
+	}
+
 	anyArmed := false
 	for i, item := range items {
 		el := elements[i]
@@ -597,18 +647,27 @@ func stepPluckedStrings(
 			}
 		}
 
+		revNow, revActive := st.evalReveal(now, on, reduced)
+		if !on && revNow <= 0.001 && !revActive {
+			continue
+		}
 		strokeCol, strokeW := colors.hoverStroke, colors.inactiveWidth
 		if on {
 			strokeCol, strokeW = colors.selectedStroke, colors.selectedWidth
 		} else if st.wasPressed {
 			strokeCol = colors.pressedStroke
 		}
-		var pace motion.FramePace
-		if !reduced {
-			pace = motion.PaceOf(c, motion.CadenceInteractive)
-		}
-		attachPluckedDraw(c, el, st, &p.path, on, item.Closable, strokeCol, strokeW, rtl, reduced, now, pace)
+		drawEls = append(drawEls, el)
+		specs = append(specs, pluckedDrawSpec{
+			st:        st,
+			on:        on,
+			closable:  item.Closable,
+			strokeCol: strokeCol,
+			strokeW:   strokeW,
+		})
 	}
+
+	attachPluckedListDraw(c, listEl, drawEls, specs, &p.path, swingRoom, rtl, reduced, now, pace)
 
 	p.hasArmedHover = anyArmed
 	if !stripRow.Hovered() {
@@ -762,52 +821,77 @@ func updatePluckedTab(
 	st.recordSnapshot(hovered, pressed, focusVis, on)
 }
 
-func attachPluckedDraw(
+func attachPluckedListDraw(
 	c *ui.Context,
-	el ui.Element,
-	st *tabStringState,
+	listEl ui.Element,
+	drawEls []ui.Element,
+	specs []pluckedDrawSpec,
 	path *ui.Path,
-	on, closable bool,
-	strokeCol ui.Color,
-	strokeW float32,
+	swingRoom float32,
 	rtl, reduced bool,
-	now time.Time,
+	_ time.Time,
 	pace motion.FramePace,
 ) {
-	revNow, revActive := st.evalReveal(now, on, reduced)
-	if !on && revNow <= 0.001 && !revActive {
+	if !listEl.Valid() || len(specs) == 0 {
 		return
 	}
-	el.DrawOver(func(painter *ui.Painter, r ui.Rect) {
-		if !paintutil.VisibleOverlap(r, painter.Visible()) {
+	listEl.DrawOver(func(painter *ui.Painter, listRect ui.Rect) {
+		if !listEl.Valid() {
+			return
+		}
+		lb := listEl.LayoutBounds()
+		if lb.W <= 0 || lb.H <= 0 {
 			return
 		}
 		t := painter.Now()
-		rev, rActive := st.evalReveal(t, on, reduced)
-		bend, bActive := st.evalBend(t, reduced)
-		if rev > 0.001 {
-			sx0, sx1 := pluckedStringSpan(r, closable, rtl)
-			if sx1-sx0 > 2 {
-				restY := r.Y + r.H - pluckedRestFromBottom
-				path.Reset().Cap(ui.RoundCap).MoveTo(sx0, restY)
-				if uimath.Abs32(bend) < pluckedFlatEpsilonDIP {
-					path.LineTo(sx1, restY)
-				} else {
-					ctrlX := sx0 + st.origin*(sx1-sx0)
-					ctrlY := restY + 2*bend
-					path.QuadTo(ctrlX, ctrlY, sx1, restY)
+		vis := painter.Visible()
+		needFrame := false
+		for i, sp := range specs {
+			el := drawEls[i]
+			if !el.Valid() {
+				continue
+			}
+			tb := el.LayoutBounds()
+			if tb.W <= 0 || tb.H <= 0 {
+				continue
+			}
+			r := ui.Rect{
+				X: listRect.X + (tb.X - lb.X),
+				Y: listRect.Y + (tb.Y - lb.Y),
+				W: tb.W,
+				H: tb.H,
+			}
+			paintBox := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H + swingRoom}
+			if !paintutil.VisibleOverlap(paintBox, vis) {
+				continue
+			}
+			rev, rActive := sp.st.evalReveal(t, sp.on, reduced)
+			bend, bActive := sp.st.evalBend(t, reduced)
+			if rev > 0.001 {
+				sx0, sx1 := pluckedStringSpan(r, sp.closable, rtl)
+				if sx1-sx0 > 2 {
+					restY := r.Y + r.H
+					path.Reset().Cap(ui.RoundCap).MoveTo(sx0, restY)
+					if uimath.Abs32(bend) < pluckedFlatEpsilonDIP {
+						path.LineTo(sx1, restY)
+					} else {
+						ctrlX := sx0 + sp.st.origin*(sx1-sx0)
+						ctrlY := restY + 2*bend
+						path.QuadTo(ctrlX, ctrlY, sx1, restY)
+					}
+					if rev < 0.999 {
+						from := sp.st.origin * (1 - rev)
+						to := sp.st.origin + (1-sp.st.origin)*rev
+						path.Trim(from, to)
+					}
+					painter.StrokePath(path, sp.strokeW, sp.strokeCol)
 				}
-				if rev < 0.999 {
-					from := st.origin * (1 - rev)
-					to := st.origin + (1-st.origin)*rev
-					path.Trim(from, to)
-				}
-				painter.StrokePath(path, strokeW, strokeCol)
+			}
+			if !reduced && (rActive || (rev > 0.001 && bActive)) && paintutil.PaintActive(c, paintBox, vis) {
+				needFrame = true
 			}
 		}
-		// Keep advancing during an opening frame (rev == 0, rActive == true)
-		// or while visible and ringing; stop immediately once fully retracted or settled.
-		if !reduced && (rActive || (rev > 0.001 && bActive)) && paintutil.PaintActive(c, r, painter.Visible()) {
+		if needFrame {
 			motion.RequestFrame(painter, pace)
 		}
 	})

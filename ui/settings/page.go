@@ -172,12 +172,19 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 		gap = 22
 	}
 
+	host, inCard := activeCardPanelHost(c)
 	bounded := preview != nil && (o.ViewportHeight > 0 || o.FillHeight)
 	canToggle := pinned != nil && bounded
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
 	if bounded {
 		if o.FillHeight {
-			root.FillHeight().MinHeight(0)
+			if inCard {
+				// Inside SubNavStyleCard, fit content tightly up to the card's
+				// remaining height instead of stretching short panels to the floor.
+				root.Shrink(1).MinHeight(0).MaxHeightPercent(100)
+			} else {
+				root.FillHeight().MinHeight(0)
+			}
 		} else if o.ViewportHeight > 0 {
 			root.Height(o.ViewportHeight).MinHeight(0)
 		}
@@ -193,7 +200,10 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 
 	// Guard narrow/short bounded viewports: if the measured preview card leaves
 	// less than 180 DIP (or consumes >58% of the stage height), fall back to
-	// scrolling flow so controls below remain comfortably readable.
+	// scrolling flow so controls below remain comfortably readable. Inside a
+	// fit-height card, only evaluate this fallback when the panel actually
+	// overflows (scrollState.MaxY > 0.5) so short unclamped content never feeds
+	// its own branch height back into the pin threshold.
 	cardH := stageHandle.Bounds(c).H
 	effectivePinned := bounded && isPinned
 	if effectivePinned {
@@ -202,7 +212,7 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 		if availH <= 0 {
 			availH = o.ViewportHeight
 		}
-		if availH > 0 && cardH > 0 && (availH-cardH-14 < 180 || cardH > availH*0.58) {
+		if (!inCard || scrollState.MaxY > 0.5) && availH > 0 && cardH > 0 && (availH-cardH-14 < 180 || cardH > availH*0.58) {
 			effectivePinned = false
 		}
 	}
@@ -282,20 +292,35 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 			return
 		}
 
+		insetH := float32(2)
+		bottomPad := float32(16)
+		fadeBg := tok.Surface.Canvas
+		if inCard {
+			insetH = host.insetH
+			bottomPad = host.insetH
+			fadeBg = host.sheetBg
+		}
+		fitInCard := inCard && o.FillHeight
+
 		if effectivePinned {
 			elevated := scrollState.Y > 2
-			// Match body-scroll's 2-DIP horizontal inset so the pinned stage card
-			// and settings cards below share laser-aligned outer edges and never
-			// step inward on pin/unpin. The 8-DIP bottom cushion keeps scrolled
-			// rows cleanly clear of the stage card's rounded bottom edge (8 + 8 = 16
-			// DIP resting gap).
-			ui.Column(c.Key("pinned-slot")).FillWidth().MinWidth(0).Shrink(0).Padding(0, 2, 8).ZIndex(1).Children(func() {
+			// Match body-content's horizontal inset so the pinned stage card and
+			// settings cards below share laser-aligned outer edges and never step
+			// inward on pin/unpin, while keeping the vertical scrollbar flush on
+			// the outer scroll edge clear of trailing row controls. The 8-DIP
+			// bottom cushion keeps scrolled rows cleanly clear of the stage card's
+			// rounded bottom edge (8 + 8 = 16 DIP resting gap).
+			ui.Column(c.Key("pinned-slot")).FillWidth().MinWidth(0).Shrink(0).Padding(0, insetH, 8).ZIndex(1).Children(func() {
 				renderStageCard(elevated)
 			})
-			bodyScroll := ui.Scroll(c.Key("body-scroll")).FillWidth().Grow(1).MinHeight(0).Padding(8, 2, 16).Gap(gap).
+			bodyScroll := ui.Scroll(c.Key("body-scroll")).FillWidth().MinWidth(0).MinHeight(0).
 				TrackScroll(scrollState)
+			if fitInCard {
+				bodyScroll.Shrink(1)
+			} else {
+				bodyScroll.Grow(1)
+			}
 			if elevated {
-				fadeBg := tok.Surface.Canvas
 				bodyScroll.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 					fadeH := min(float32(22), r.H*0.28)
 					if fadeH > 0 && r.W > 0 {
@@ -309,21 +334,38 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 				})
 			}
 			bodyScroll.Children(func() {
-				if body != nil {
-					body()
-				}
+				ui.Column(c.Key("body-content")).FillWidth().MinWidth(0).Padding(8, insetH, bottomPad, insetH).Gap(gap).Children(func() {
+					if body != nil {
+						body()
+					}
+				})
 			})
 			return
 		}
 
 		// Released (or auto-flow when preview is tall): preview moves cleanly into
 		// the top of the scrollable body with identical horizontal bounds.
-		ui.Scroll(c.Key("body-scroll")).FillWidth().Grow(1).MinHeight(0).Padding(2, 2, 16).Gap(gap).
-			TrackScroll(scrollState).Children(func() {
-			renderStageCard(false)
-			if body != nil {
-				body()
-			}
+		flowScroll := ui.Scroll(c.Key("body-scroll")).FillWidth().MinWidth(0).MinHeight(0).
+			TrackScroll(scrollState)
+		if fitInCard {
+			flowScroll.Shrink(1)
+		} else {
+			flowScroll.Grow(1)
+		}
+		flowTopPad := float32(2)
+		if fitInCard {
+			// Ensure flow overhead (flowTopPad + gap) is never smaller than pinned
+			// overhead (8 + 8 = 16) so an overflowing pinned stage cannot become
+			// non-overflowing in flow mode and oscillate back.
+			flowTopPad = max(flowTopPad, 16-gap)
+		}
+		flowScroll.Children(func() {
+			ui.Column(c.Key("body-content")).FillWidth().MinWidth(0).Padding(flowTopPad, insetH, bottomPad, insetH).Gap(gap).Children(func() {
+				renderStageCard(false)
+				if body != nil {
+					body()
+				}
+			})
 		})
 	})
 	if canToggle {

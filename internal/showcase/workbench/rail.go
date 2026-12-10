@@ -154,10 +154,7 @@ func (s *State) renderNavRail(c *ui.Context, locale string, chrome ChromeStyle, 
 			Label: wbText(locale, "主页", "Home"),
 			Icon:  icons.Home(),
 			OnClick: func() {
-				s.activeRailID = railIDWorkspace
-				if s.layoutPrefs.NavigationClosed {
-					s.setNavClosed(false)
-				}
+				s.returnToWorkspaceHome()
 			},
 		},
 		{
@@ -231,7 +228,7 @@ func (s *State) renderNavRail(c *ui.Context, locale string, chrome ChromeStyle, 
 				Label: wbText(locale, "设置", "Settings"),
 				Icon:  icons.Settings(),
 				OnClick: func() {
-					s.activeRailID = railIDSettings
+					s.openSettings()
 				},
 			},
 		},

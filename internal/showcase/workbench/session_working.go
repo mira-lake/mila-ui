@@ -260,6 +260,8 @@ func renderSessionWorkingTray(
 	planItems []checklist.TodoItem,
 	locale string,
 	reduced bool,
+	minimal bool,
+	hideActivity bool,
 ) {
 	w := &state.working
 	running := w.execution == working.ExecutionWorking || w.execution == working.ExecutionThinking
@@ -276,6 +278,8 @@ func renderSessionWorkingTray(
 		Visible:         true,
 		Docked:          true,
 		ShoulderInset:   true,
+		Minimal:         minimal,
+		HideActivity:    hideActivity,
 		Execution:       w.execution,
 		Activity:        working.ActivityCodex,
 		AnimateActivity: running,

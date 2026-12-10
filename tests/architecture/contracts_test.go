@@ -130,6 +130,7 @@ var peerComposition = map[string]map[string]bool{
 	"ui/menubar":                      {"ui/menu": true},
 	"ui/notificationcenter":           {"ui/surface": true},
 	"ui/picker":                       {"ui/surface": true},
+	"ui/settings":                     {"ui/tabs": true},
 	"ui/tabs":                         {"ui/surface": true},
 	"ui/toolbar":                      {"ui/menu": true},
 	"ui/codeeditor":                   {"ui/codeblock": true, "ui/filetree": true, "ui/markdown": true},

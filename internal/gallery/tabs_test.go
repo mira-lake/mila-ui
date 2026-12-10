@@ -350,8 +350,8 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 	if !ok {
 		t.Fatal("missing 计划 tab on Tabs-04")
 	}
-	if planPlucked.Bounds.H != 42 {
-		t.Fatalf("TabsPlucked tab height = %v, want 42", planPlucked.Bounds.H)
+	if planPlucked.Bounds.H != 36 {
+		t.Fatalf("TabsPlucked tab height = %v, want 36", planPlucked.Bounds.H)
 	}
 	mustClick(t, tt, tabsCopy("zh-Hans", "CompareLine"))
 	if !s.Tabs.Forms[3].CompareLine {
@@ -384,7 +384,7 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 	tt.Advance(20 * time.Millisecond)
 	img := tt.Image()
 	brand := theme.TokensFor(theme.Theme(s.Dark)).Brand.Primary
-	restY := int(ov.Bounds.Y + ov.Bounds.H - 5.5)
+	restY := int(ov.Bounds.Y + ov.Bounds.H)
 	foundBrand := false
 	for py := restY - 2; py <= restY+2; py++ {
 		c := img.RGBAAt(int(ov.Bounds.X+ov.Bounds.W/2), py)

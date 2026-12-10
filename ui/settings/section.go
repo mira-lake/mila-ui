@@ -159,7 +159,10 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 				tok.Shadow.Subtle.Apply(container)
 			}
 		} else {
-			edge := tok.Border.Subtle
+			edge := tok.Border.Hairline
+			if tok.HighContrast {
+				edge = tok.Border.Subtle
+			}
 			if o.Tone != ToneNeutral {
 				edge = tone.Border
 			}

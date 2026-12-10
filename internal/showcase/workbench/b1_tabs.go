@@ -1447,12 +1447,16 @@ func (s *State) renderB1SessionTab(c *ui.Context, locale string, ctx b1ViewConte
 	})
 
 	renderSessionView(c, &tab.sessionView, sessionViewOptions{
-		Locale:         locale,
-		Placeholder:    wbText(locale, "输入指令，或按 @ 引用文件、/ 调用命令…", "Ask anything, type @ for files or / for commands…"),
-		ReduceMotion:   reduced,
-		WorkspaceFiles: workspaceFiles,
-		B2Prefs:        &s.b2Prefs,
-		B2Data:         b2Data,
+		Locale:          locale,
+		Placeholder:     wbText(locale, "输入指令，或按 @ 引用文件、/ 调用命令…", "Ask anything, type @ for files or / for commands…"),
+		ReduceMotion:    reduced,
+		WorkspaceFiles:  workspaceFiles,
+		B2Prefs:         &s.b2Prefs,
+		B2Data:          b2Data,
+		WorkingMinimal:  s.uiPrefs.workingMinimal,
+		WorkingHideAct:  s.uiPrefs.workingHideActivity,
+		PlanTint:        s.uiPrefs.composerPlanTint,
+		HideUsageBorder: s.uiPrefs.composerHideUsageBorder,
 		EnvFooter: &sessionEnvFooterData{
 			Visible:           !s.hideSessionEnvFooter,
 			Node:              envNode,

@@ -59,6 +59,20 @@ type Host struct {
 	OnMinimize       func()
 	OnToggleMaximize func()
 	IsMaximized      func() bool
+	// RenderAppearance optionally mounts the host's live Appearance & Display
+	// settings panel inside the Settings view so theme, tint, zoom, and motion
+	// edits update the surrounding application immediately.
+	RenderAppearance func(c *ui.Context, maxWidth float32)
+}
+
+type wbUIPrefs struct {
+	sidebarJumpDisabled         bool
+	sidebarWorktreePeekDisabled bool
+	workingMinimal              bool
+	workingHideActivity         bool
+	composerPlanTint            bool
+	composerHideUsageBorder     bool
+	defaultCachePolicy          threadpanel.CachePolicyMode
 }
 
 // State owns retained layout, rail, and sidebar navigation state for one
@@ -71,6 +85,7 @@ type State struct {
 	dragCollapse bool
 
 	activeRailID     string
+	prevRailID       string
 	quotaRail        quotapool.RailState
 	quotaDisplayMode quotapool.DisplayMode
 	quotaRefresh     quotaRefreshState
@@ -90,9 +105,11 @@ type State struct {
 	archivedView         sidebar.ArchivedSessionsState
 	b1                   b1TabsState
 	b2Prefs              threadpanel.CompanionPrefs
+	uiPrefs              wbUIPrefs
 	hideSessionEnvFooter bool
 	c1Panel              c1Panel
 	c1                   c1PanelsState
+	settings             wbSettingsState
 }
 
 // New creates a fullscreen workbench state with the standard desktop shell
@@ -162,6 +179,7 @@ func (s *State) Leave() {
 	s.newSession.dismissTransient()
 	s.archivedView.DismissTransient()
 	s.dismissB1Transient()
+	s.settings.dismissTransient()
 	s.palette.Open = false
 }
 
@@ -179,7 +197,25 @@ func (s *State) Close() {
 	s.archivedView.Close()
 	s.b1.close()
 	s.c1.close()
+	s.settings.close()
 	s.palette.Open = false
+}
+
+func (s *State) returnToWorkspaceHome() {
+	s.activeRailID = railIDWorkspace
+	s.showArchived = false
+	s.leaveProjectsManager()
+	s.closeNewSession()
+	s.dismissB1Transient()
+	s.settings.dismissTransient()
+	if s.layoutPrefs.NavigationClosed {
+		s.setNavClosed(false)
+	}
+}
+
+func (s *State) openSettings() {
+	s.Leave()
+	s.activeRailID = railIDSettings
 }
 
 func isEnglish(locale string) bool {
@@ -191,13 +227,6 @@ func wbText(locale, zh, en string) string {
 		return en
 	}
 	return zh
-}
-
-func registerModShortcut(c *ui.Context, key ui.Key, fn func()) {
-	c.OnWindowShortcut(ui.Cmd, key, fn)
-	if ui.Ctrl != ui.Cmd {
-		c.OnWindowShortcut(ui.Ctrl, key, fn)
-	}
 }
 
 // View renders the fullscreen workbench across the entire window.
@@ -218,6 +247,10 @@ func (s *State) View(c *ui.Context, host Host) {
 	s.projectMgr.pruneHideUndos(s.projectRecords)
 	s.nav.pruneSettledArchives(locale)
 	s.ensureQuotaPools(locale)
+	if s.prevRailID == railIDSettings && s.activeRailID != railIDSettings {
+		s.settings.dismissTransient()
+	}
+	s.prevRailID = s.activeRailID
 	if s.showArchived {
 		if s.showProjects || (s.projectMgr.DialogOpen && s.projectMgr.Draft.EditingID != "") || s.projectMgr.relinkOpen {
 			s.leaveProjectsManager()
@@ -227,19 +260,7 @@ func (s *State) View(c *ui.Context, host Host) {
 		}
 	}
 
-	registerModShortcut(c, ui.KeyB, func() {
-		s.setNavClosed(!s.layoutPrefs.NavigationClosed)
-	})
-	registerModShortcut(c, ui.KeyJ, func() {
-		s.setToolClosed(!s.layoutPrefs.ToolClosed)
-	})
-	registerModShortcut(c, ui.KeyN, func() {
-		s.setNavClosed(false)
-		s.openNewSession(locale, "", "")
-	})
-	registerModShortcut(c, ui.KeyK, func() {
-		s.openCommandPalette()
-	})
+	s.registerWorkbenchShortcuts(c, locale, w)
 
 	chrome := resolveChromeStyle(host.Chrome)
 	var titleBarSlot func()
@@ -250,39 +271,91 @@ func (s *State) View(c *ui.Context, host Host) {
 	}
 
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).Children(func() {
-		c.Key("workbench-shell")
-		split.ShellLayout(c, split.ShellLayoutOptions{
-			Width:              w,
-			TitleBarHeight:     shellTitleBarHeight,
-			RailWidth:          shellRailWidth,
-			CardsTopInset:      shellHeaderHeight + 16,
-			Prefs:              &s.layoutPrefs,
-			NavigationReset:    shellNavDefaultWidth,
-			ToolReset:          shellToolDefaultWidth,
-			NavigationMin:      shellNavMinWidth,
-			NavigationMax:      shellNavMaxWidth,
-			NavigationMaxRatio: shellNavMaxRatio,
-			ToolMin:            shellToolMinWidth,
-			ConversationMin:    shellConversationMin,
-			DragCollapse:       s.dragCollapse,
-			CardsClosed:        s.cardsClosed,
-			Pane:               split.WorkbenchAll,
-			ReduceMotion:       reduced,
-		}, split.ShellLayoutSlots{
-			TitleBar: titleBarSlot,
-			NavigationRail: func() {
-				s.renderNavRail(c, locale, chrome, leftBg, reduced)
-			},
-			Navigation: func() {
-				s.renderNavSidebar(c, locale, leftBg, reduced, host)
-			},
-			Conversation: func() {
-				s.renderB1Workspace(c, locale, canvasBg, reduced)
-			},
-			Tool: func() {
-				s.renderC1Pane(c, locale, w, canvasBg, reduced)
-			},
-		}).Grow(1).MinHeight(0)
+		if s.activeRailID == railIDSettings {
+			s.settings.ensureInit(locale)
+			canMountStage := s.settingsCanMountStagePane(w)
+			stageClosed := !canMountStage || s.settings.stageClosed
+			hasStageContent := s.settingsActiveHasStageContent()
+			c.Key("workbench-settings-shell")
+			split.ShellLayout(c, split.ShellLayoutOptions{
+				Width:              w,
+				TitleBarHeight:     shellTitleBarHeight,
+				RailWidth:          shellRailWidth,
+				NavigationWidth:    &s.settings.navWidth,
+				ToolWidth:          &s.settings.stageWidth,
+				NavigationReset:    settingsNavWidth,
+				ToolReset:          settingsStageDefaultWidth,
+				NavigationMin:      settingsNavMinWidth,
+				NavigationMax:      settingsNavMaxWidth,
+				NavigationMaxRatio: 0.28,
+				ToolMin:            settingsStageMinWidth,
+				ToolMax:            settingsStageMaxWidth,
+				ToolMaxRatio:       0.48,
+				ConversationMin:    440,
+				NavigationClosed:   s.settings.navCollapsed,
+				ToolClosed:         stageClosed,
+				DragCollapse:       s.dragCollapse,
+				OnNavigationCollapse: func() {
+					s.settings.navCollapsed = true
+				},
+				OnToolCollapse: func() {
+					if canMountStage {
+						s.settings.stageClosed = true
+					}
+				},
+				CardsClosed:  true,
+				Pane:         split.WorkbenchAll,
+				ReduceMotion: reduced,
+			}, split.ShellLayoutSlots{
+				TitleBar: titleBarSlot,
+				NavigationRail: func() {
+					s.renderNavRail(c, locale, chrome, leftBg, reduced)
+				},
+				Navigation: func() {
+					s.renderSettingsNavSidebar(c, locale, leftBg, reduced)
+				},
+				Conversation: func() {
+					s.renderSettingsCenterCanvas(c, locale, w, canMountStage, leftBg, canvasBg, reduced, host)
+				},
+				Tool: func() {
+					s.renderSettingsStagePane(c, locale, !stageClosed, hasStageContent, leftBg, canvasBg, reduced)
+				},
+			}).Grow(1).MinHeight(0)
+		} else {
+			c.Key("workbench-shell")
+			split.ShellLayout(c, split.ShellLayoutOptions{
+				Width:              w,
+				TitleBarHeight:     shellTitleBarHeight,
+				RailWidth:          shellRailWidth,
+				CardsTopInset:      shellHeaderHeight + 16,
+				Prefs:              &s.layoutPrefs,
+				NavigationReset:    shellNavDefaultWidth,
+				ToolReset:          shellToolDefaultWidth,
+				NavigationMin:      shellNavMinWidth,
+				NavigationMax:      shellNavMaxWidth,
+				NavigationMaxRatio: shellNavMaxRatio,
+				ToolMin:            shellToolMinWidth,
+				ConversationMin:    shellConversationMin,
+				DragCollapse:       s.dragCollapse,
+				CardsClosed:        s.cardsClosed,
+				Pane:               split.WorkbenchAll,
+				ReduceMotion:       reduced,
+			}, split.ShellLayoutSlots{
+				TitleBar: titleBarSlot,
+				NavigationRail: func() {
+					s.renderNavRail(c, locale, chrome, leftBg, reduced)
+				},
+				Navigation: func() {
+					s.renderNavSidebar(c, locale, leftBg, reduced, host)
+				},
+				Conversation: func() {
+					s.renderB1Workspace(c, locale, canvasBg, reduced)
+				},
+				Tool: func() {
+					s.renderC1Pane(c, locale, w, canvasBg, reduced)
+				},
+			}).Grow(1).MinHeight(0)
+		}
 		s.renderCommandPalette(c, locale)
 		if s.showProjects && s.projectMgr.DialogOpen && s.projectMgr.Draft.EditingID != "" {
 			renderProjectRelinkDialog(c, &s.projectMgr, &s.projectRecords, s.nodes, locale, reduced, func(rec projectRecord) {
@@ -916,6 +989,21 @@ func (s *State) synthesizeRestoredProjectRecord(navProj *sidebar.WorkspaceProjec
 }
 
 func (s *State) renderSidebarToggleButton(c *ui.Context, locale string, size button.Size, reduced bool) {
+	if s.activeRailID == railIDSettings {
+		toggleLabel := wbText(locale, "收起设置导航", "Collapse settings navigation")
+		if s.settings.navCollapsed {
+			toggleLabel = wbText(locale, "展开设置导航", "Expand settings navigation")
+		}
+		c.Key("wb-rail-toggle-settings-nav")
+		button.IconButton(c, toggleLabel, icons.PanelLeft(), button.Style{
+			Variant:      button.Quiet,
+			Size:         size,
+			ReduceMotion: reduced,
+		}).Tooltip(toggleLabel).OnClick(func() {
+			s.settings.navCollapsed = !s.settings.navCollapsed
+		})
+		return
+	}
 	toggleLabel := wbText(locale, "收起侧边栏", "Collapse sidebar")
 	if s.layoutPrefs.NavigationClosed {
 		toggleLabel = wbText(locale, "展开侧边栏", "Expand sidebar")

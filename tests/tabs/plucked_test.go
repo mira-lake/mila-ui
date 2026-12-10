@@ -56,21 +56,35 @@ func TestTabsPluckedSurfacesFocusAndNoHoverFill(t *testing.T) {
 
 				img := tt.Image()
 				hostRGBA := tabPixel(host)
+				seamCol := tok.Border.Subtle
+				if mode == theme.AppearanceBlack {
+					seamCol = tok.Border.Hairline
+				}
+				seamRGBA := tabPixel(theme.Composite(seamCol, host))
 				markRGBA := tabPixel(tok.Selection.Mark)
 				cx := int(first.Bounds.X + first.Bounds.W/2)
-				restY := int(first.Bounds.Y + first.Bounds.H - 5.5)
+				restY := int(first.Bounds.Y + first.Bounds.H)
 
-				// Selected tab keeps a transparent surface (no filled selection block) and a steady mark line.
+				// Selected tab keeps a transparent surface (no filled selection block) and a crisp
+				// 2px integer-aligned mark line resting directly on top of the 1px seam (y=restY-1..restY).
 				if got := img.RGBAAt(cx, int(first.Bounds.Y)+4); got != hostRGBA {
 					t.Fatalf("selected tab painted unexpected surface fill %v, want host %v", got, hostRGBA)
 				}
-				if !hasColorNearY(img, cx, restY-1, restY+1, markRGBA) {
-					t.Fatalf("selected tab missing resting mark line near y=%d", restY)
+				if img.RGBAAt(cx, restY-1) != markRGBA || img.RGBAAt(cx, restY) != markRGBA {
+					t.Fatalf("selected tab resting mark line not crisp 2px at y=%d..%d: got %v and %v, want %v",
+						restY-1, restY, img.RGBAAt(cx, restY-1), img.RGBAAt(cx, restY), markRGBA)
+				}
+				if !highContrast && (img.RGBAAt(cx, restY-2) != hostRGBA || img.RGBAAt(cx, restY+1) != hostRGBA) {
+					t.Fatalf("selected tab resting mark line blurred onto neighboring rows at 1x: y-2=%v y+1=%v host=%v",
+						img.RGBAAt(cx, restY-2), img.RGBAAt(cx, restY+1), hostRGBA)
 				}
 
-				// Unselected resting tab has neither fill nor underline.
+				// Unselected resting tab shows only the 1px baseline seam at y=restY with zero extra string pixels.
 				sx := int(second.Bounds.X + second.Bounds.W/2)
-				if countNonHostInBand(img, int(second.Bounds.X)+12, int(second.Bounds.X+second.Bounds.W)-12, restY-2, restY+2, hostRGBA) != 0 {
+				if !pixelNear(img.RGBAAt(sx, restY), seamRGBA, 2) {
+					t.Fatalf("unselected tab missing resting seam pixel at y=%d: got %v, want ~%v", restY, img.RGBAAt(sx, restY), seamRGBA)
+				}
+				if countStringPixelsInBand(img, int(second.Bounds.X)+12, int(second.Bounds.X+second.Bounds.W)-12, restY-2, restY+2, restY, hostRGBA, seamRGBA) != 0 {
 					t.Fatal("unselected resting tab painted unexpected underline pixels")
 				}
 
@@ -101,7 +115,7 @@ func TestTabsPluckedSurfacesFocusAndNoHoverFill(t *testing.T) {
 				if got := img.RGBAAt(sx, int(second.Bounds.Y)+4); got != hostRGBA {
 					t.Fatalf("hovered unselected tab painted background block %v, want transparent host %v", got, hostRGBA)
 				}
-				if countNonHostInBand(img, int(second.Bounds.X)+12, int(second.Bounds.X+second.Bounds.W)-12, restY-3, restY+4, hostRGBA) == 0 {
+				if countStringPixelsInBand(img, int(second.Bounds.X)+12, int(second.Bounds.X+second.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, seamRGBA) == 0 {
 					t.Fatal("hovered unselected tab did not render underline string")
 				}
 
@@ -109,7 +123,7 @@ func TestTabsPluckedSurfacesFocusAndNoHoverFill(t *testing.T) {
 				tt.Move(third.Bounds.X+third.Bounds.W/2, third.Bounds.Y+third.Bounds.H/2)
 				tt.Advance(220 * time.Millisecond)
 				img = tt.Image()
-				if countNonHostInBand(img, int(third.Bounds.X)+12, int(third.Bounds.X+third.Bounds.W)-12, restY-3, restY+4, hostRGBA) != 0 {
+				if countStringPixelsInBand(img, int(third.Bounds.X)+12, int(third.Bounds.X+third.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, seamRGBA) != 0 {
 					t.Fatal("disabled tab rendered hover string")
 				}
 			})
@@ -122,6 +136,7 @@ func TestTabsPluckedMotionWidthTunedUpwardAndIdleStop(t *testing.T) {
 	tok := appearance.Tokens()
 	host := tok.Surface.Canvas
 	hostRGBA := tabPixel(host)
+	seamRGBA := tabPixel(theme.Composite(tok.Border.Subtle, host))
 	selected := "bio"
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(appearance.Theme)
@@ -149,7 +164,7 @@ func TestTabsPluckedMotionWidthTunedUpwardAndIdleStop(t *testing.T) {
 		t.Fatal("missing selected tab")
 	}
 
-	restY := int(longTab.Bounds.Y + longTab.Bounds.H - 5.5)
+	restY := int(longTab.Bounds.Y + longTab.Bounds.H)
 
 	// Pluck the long tab near its left side (30%): should bend downward at attack peak and stay unclipped.
 	tt.Move(longTab.Bounds.X+longTab.Bounds.W*0.30, longTab.Bounds.Y+longTab.Bounds.H*0.35)
@@ -158,7 +173,7 @@ func TestTabsPluckedMotionWidthTunedUpwardAndIdleStop(t *testing.T) {
 	if !tt.FramePending() {
 		t.Fatal("expected active animation frame during plucked oscillation")
 	}
-	belowRest := countNonHostInBand(peakImg, int(longTab.Bounds.X)+14, int(longTab.Bounds.X+longTab.Bounds.W)-14, restY+2, int(longTab.Bounds.Y+longTab.Bounds.H), hostRGBA)
+	belowRest := countNonHostInBand(peakImg, int(longTab.Bounds.X)+14, int(longTab.Bounds.X+longTab.Bounds.W)-14, restY+2, restY+5, hostRGBA)
 	if belowRest == 0 {
 		t.Fatal("expected downward plucked curve below resting line at peak")
 	}
@@ -197,10 +212,10 @@ func TestTabsPluckedMotionWidthTunedUpwardAndIdleStop(t *testing.T) {
 	if tt.FramePending() {
 		t.Fatal("retracted tab kept scheduling frames")
 	}
-	if countNonHostInBand(clearedImg, int(longTab.Bounds.X)+12, int(longTab.Bounds.X+longTab.Bounds.W)-12, restY-3, restY+4, hostRGBA) != 0 {
+	if countStringPixelsInBand(clearedImg, int(longTab.Bounds.X)+12, int(longTab.Bounds.X+longTab.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, seamRGBA) != 0 {
 		t.Fatal("unselected tab left visible pixels after retracting")
 	}
-	if countNonHostInBand(settledImg, int(longTab.Bounds.X)+14, int(longTab.Bounds.X+longTab.Bounds.W)-14, restY-1, restY+1, hostRGBA) == 0 {
+	if countStringPixelsInBand(settledImg, int(longTab.Bounds.X)+14, int(longTab.Bounds.X+longTab.Bounds.W)-14, restY-1, restY+1, restY, hostRGBA, seamRGBA) == 0 {
 		t.Fatal("settled hovered string was not flat on the resting line")
 	}
 
@@ -235,6 +250,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 	tok := appearance.Tokens()
 	host := tok.Surface.Canvas
 	hostRGBA := tabPixel(host)
+	seamRGBA := tabPixel(theme.Composite(tok.Border.Subtle, host))
 
 	t.Run("reduce motion static and mid-flight cutoff", func(t *testing.T) {
 		selected := "a"
@@ -252,7 +268,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		_ = tt.Image()
 
 		bTab, _ := tt.AccessByRole(ui.RoleTab, "Architecture Overview")
-		restY := int(bTab.Bounds.Y + bTab.Bounds.H - 5.5)
+		restY := int(bTab.Bounds.Y + bTab.Bounds.H)
 
 		// Start motion, then enable ReduceMotion mid-flight: must settle immediately.
 		tt.Move(bTab.Bounds.X+bTab.Bounds.W*0.5, bTab.Bounds.Y+bTab.Bounds.H*0.4)
@@ -270,7 +286,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		if countNonHostInBand(img, int(bTab.Bounds.X)+14, int(bTab.Bounds.X+bTab.Bounds.W)-14, restY+2, restY+5, hostRGBA) != 0 {
 			t.Fatal("ReduceMotion left curved pixels below resting line")
 		}
-		if countNonHostInBand(img, int(bTab.Bounds.X)+14, int(bTab.Bounds.X+bTab.Bounds.W)-14, restY-1, restY+1, hostRGBA) == 0 {
+		if countStringPixelsInBand(img, int(bTab.Bounds.X)+14, int(bTab.Bounds.X+bTab.Bounds.W)-14, restY-1, restY+1, restY, hostRGBA, seamRGBA) == 0 {
 			t.Fatal("ReduceMotion did not display flat hover indicator")
 		}
 
@@ -280,7 +296,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		if tt.FramePending() {
 			t.Fatal("leaving under ReduceMotion scheduled animation frames")
 		}
-		if countNonHostInBand(img, int(bTab.Bounds.X)+12, int(bTab.Bounds.X+bTab.Bounds.W)-12, restY-2, restY+2, hostRGBA) != 0 {
+		if countStringPixelsInBand(img, int(bTab.Bounds.X)+12, int(bTab.Bounds.X+bTab.Bounds.W)-12, restY-2, restY+2, restY, hostRGBA, seamRGBA) != 0 {
 			t.Fatal("leaving under ReduceMotion did not clear static indicator immediately")
 		}
 
@@ -328,8 +344,8 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		if tt.FramePending() {
 			t.Fatal("re-showing window resurrected an old plucked ring")
 		}
-		restY := int(bTab.Bounds.Y + bTab.Bounds.H - 5.5)
-		if countNonHostInBand(img, int(bTab.Bounds.X)+12, int(bTab.Bounds.X+bTab.Bounds.W)-12, restY-3, restY+4, hostRGBA) != 0 {
+		restY := int(bTab.Bounds.Y + bTab.Bounds.H)
+		if countStringPixelsInBand(img, int(bTab.Bounds.X)+12, int(bTab.Bounds.X+bTab.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, seamRGBA) != 0 {
 			t.Fatal("re-showing window left stale hover underline pixels")
 		}
 	})
@@ -360,15 +376,16 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 
 				aTab, _ := tt.AccessByRole(ui.RoleTab, "Alpha")
 				bTab, _ := tt.AccessByRole(ui.RoleTab, "Long Tab Title")
-				restY := int(aTab.Bounds.Y + aTab.Bounds.H - 5.5)
+				restY := int(aTab.Bounds.Y + aTab.Bounds.H)
 
 				disabled = true
 				tt.Frame()
 				img := tt.Image()
-				if countNonHostInBand(img, int(aTab.Bounds.X)+14, int(aTab.Bounds.X+aTab.Bounds.W)-14, restY-1, restY+1, hostRGBA) == 0 {
+				disabledSeam := img.RGBAAt(int(bTab.Bounds.X)+2, restY)
+				if countStringPixelsInBand(img, int(aTab.Bounds.X)+14, int(aTab.Bounds.X+aTab.Bounds.W)-14, restY-1, restY+1, restY, hostRGBA, disabledSeam) == 0 {
 					t.Fatal("disabled TabsPlucked lost its muted selected string")
 				}
-				if countNonHostInBand(img, int(bTab.Bounds.X)+12, int(bTab.Bounds.X+bTab.Bounds.W)-12, restY-3, restY+4, hostRGBA) != 0 {
+				if countStringPixelsInBand(img, int(bTab.Bounds.X)+12, int(bTab.Bounds.X+bTab.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, disabledSeam) != 0 {
 					t.Fatal("disabled unselected tab painted unexpected underline pixels")
 				}
 				if tt.FramePending() {
@@ -429,7 +446,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		tt.Advance(20 * time.Millisecond)
 		img := tt.Image()
 		one, _ := tt.AccessByRole(ui.RoleTab, "One")
-		restY := int(one.Bounds.Y + one.Bounds.H - 5.5)
+		restY := int(one.Bounds.Y + one.Bounds.H)
 		if !hasColorNearY(img, int(one.Bounds.X+one.Bounds.W/2), restY-1, restY+1, tabPixel(accent)) {
 			t.Fatal("custom accent was not applied to selected plucked string")
 		}
@@ -530,8 +547,8 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		if under.Name == "" || under.Name == "Section 01" {
 			t.Fatalf("expected another tab beneath stationary pointer after scroll, got %q", under.Name)
 		}
-		restY := int(under.Bounds.Y + under.Bounds.H - 5.5)
-		if countNonHostInBand(img, int(under.Bounds.X)+12, int(under.Bounds.X+under.Bounds.W)-12, restY-3, restY+4, hostRGBA) != 0 {
+		restY := int(under.Bounds.Y + under.Bounds.H)
+		if countStringPixelsInBand(img, int(under.Bounds.X)+12, int(under.Bounds.X+under.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, seamRGBA) != 0 {
 			t.Fatalf("tab %q scrolled under stationary pointer painted a hover string before pointer moved", under.Name)
 		}
 
@@ -605,8 +622,8 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		if tt.FramePending() {
 			t.Fatal("canceled touch kept animation frames running")
 		}
-		restY := int(cTab.Bounds.Y + cTab.Bounds.H - 5.5)
-		if countNonHostInBand(img, int(cTab.Bounds.X)+12, int(cTab.Bounds.X+cTab.Bounds.W)-12, restY-3, restY+4, hostRGBA) != 0 {
+		restY := int(cTab.Bounds.Y + cTab.Bounds.H)
+		if countStringPixelsInBand(img, int(cTab.Bounds.X)+12, int(cTab.Bounds.X+cTab.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, seamRGBA) != 0 {
 			t.Fatal("canceled touch left stray underline pixels")
 		}
 
@@ -706,7 +723,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		p1, _ := tt.AccessByRole(ui.RoleTab, "Section 01")
 		p2, _ := tt.AccessByRole(ui.RoleTab, "Section 02")
 		p3, _ := tt.AccessByRole(ui.RoleTab, "Section 03")
-		restY := int(p2.Bounds.Y + p2.Bounds.H - 5.5)
+		restY := int(p2.Bounds.Y + p2.Bounds.H)
 
 		// Rapid 0ms touch tap inside scrollable strip (press+release in same gesture)
 		// must arm the strip-level touch guard for both forward (p2) and reverse (p0) neighbors.
@@ -719,13 +736,13 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		tt.Move(p2.Bounds.X+p2.Bounds.W*0.5, p2.Bounds.Y+p2.Bounds.H*0.4)
 		tt.Advance(20 * time.Millisecond)
 		img := tt.Image()
-		if got := countNonHostInBand(img, int(p2.Bounds.X)+12, int(p2.Bounds.X+p2.Bounds.W)-12, restY-3, restY+4, hostRGBA); got != 0 {
+		if got := countStringPixelsInBand(img, int(p2.Bounds.X)+12, int(p2.Bounds.X+p2.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, seamRGBA); got != 0 {
 			t.Fatalf("emulated mouse hover onto p2 after rapid 0ms touch tap unexpectedly plucked: pixels=%d p2=%+v pending=%v", got, p2.Bounds, tt.FramePending())
 		}
 		tt.Move(p0.Bounds.X+p0.Bounds.W*0.5, p0.Bounds.Y+p0.Bounds.H*0.4)
 		tt.Advance(15 * time.Millisecond)
 		img = tt.Image()
-		if countNonHostInBand(img, int(p0.Bounds.X)+12, int(p0.Bounds.X+p0.Bounds.W)-12, restY-3, restY+4, hostRGBA) != 0 {
+		if countStringPixelsInBand(img, int(p0.Bounds.X)+12, int(p0.Bounds.X+p0.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, seamRGBA) != 0 {
 			t.Fatal("emulated mouse hover onto lower-index p0 after rapid touch tap unexpectedly plucked")
 		}
 
@@ -744,7 +761,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		tt.Move(p3.Bounds.X+p3.Bounds.W*0.5, p3.Bounds.Y+p3.Bounds.H*0.4)
 		tt.Advance(20 * time.Millisecond)
 		img = tt.Image()
-		if countNonHostInBand(img, int(p3.Bounds.X)+12, int(p3.Bounds.X+p3.Bounds.W)-12, restY-3, restY+4, hostRGBA) != 0 {
+		if countStringPixelsInBand(img, int(p3.Bounds.X)+12, int(p3.Bounds.X+p3.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, seamRGBA) != 0 {
 			t.Fatal("disabling pressed tab mid-touch lost strip-level emulated mouse guard")
 		}
 		disablePressed = false
@@ -847,8 +864,8 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		tt.Move(cx, cy)
 		tt.Advance(20 * time.Millisecond)
 		img := tt.Image()
-		restY := int(cTab.Bounds.Y + cTab.Bounds.H - 5.5)
-		if countNonHostInBand(img, int(cTab.Bounds.X)+12, int(cTab.Bounds.X+cTab.Bounds.W)-12, restY-3, restY+4, hostRGBA) != 0 {
+		restY := int(cTab.Bounds.Y + cTab.Bounds.H)
+		if countStringPixelsInBand(img, int(cTab.Bounds.X)+12, int(cTab.Bounds.X+cTab.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, seamRGBA) != 0 {
 			t.Fatal("emulated mouse hover inside touch guard window unexpectedly plucked adjacent tab")
 		}
 
@@ -868,7 +885,7 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		tt.Move(cTab.Bounds.X+cTab.Bounds.W*0.4, cy)
 		tt.Advance(20 * time.Millisecond)
 		img = tt.Image()
-		if countNonHostInBand(img, int(cTab.Bounds.X)+12, int(cTab.Bounds.X+cTab.Bounds.W)-12, restY-3, restY+4, hostRGBA) != 0 {
+		if countStringPixelsInBand(img, int(cTab.Bounds.X)+12, int(cTab.Bounds.X+cTab.Bounds.W)-12, restY-3, restY+4, restY, hostRGBA, seamRGBA) != 0 {
 			t.Fatal("emulated mouse hover right after pen release unexpectedly plucked adjacent tab")
 		}
 
@@ -955,6 +972,31 @@ func countNonHostInBand(img *image.RGBA, xMin, xMax, yMin, yMax int, host color.
 			if img.RGBAAt(x, y) != host {
 				count++
 			}
+		}
+	}
+	return count
+}
+
+func pixelNear(a, b color.RGBA, tol int) bool {
+	diff := func(u, v uint8) int {
+		if u > v {
+			return int(u - v)
+		}
+		return int(v - u)
+	}
+	return diff(a.R, b.R) <= tol && diff(a.G, b.G) <= tol && diff(a.B, b.B) <= tol && diff(a.A, b.A) <= tol
+}
+
+func countStringPixelsInBand(img *image.RGBA, xMin, xMax, yMin, yMax, seamY int, host, seam color.RGBA) int {
+	b := img.Bounds()
+	count := 0
+	for y := max(b.Min.Y, yMin); y <= min(b.Max.Y-1, yMax); y++ {
+		for x := max(b.Min.X, xMin); x <= min(b.Max.X-1, xMax); x++ {
+			px := img.RGBAAt(x, y)
+			if px == host || (y == seamY && pixelNear(px, seam, 2)) {
+				continue
+			}
+			count++
 		}
 	}
 	return count

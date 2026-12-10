@@ -1302,6 +1302,7 @@ func (s *State) commitNewSessionLaunch(c *ui.Context, locale string, ev composer
 		bk := s.ensureSessionBucket(sess)
 		bk.anchor.cliViewport = false
 		bk.anchor.sessionView.exec = copySessionExecutionState(ns.exec)
+		bk.anchor.sessionView.cachePolicyMode = s.uiPrefs.defaultCachePolicy
 		bk.anchor.sessionView.ensureReady(locale)
 		bk.anchor.sessionView.transcript.appendSubmitEvent(ev)
 		bk.anchor.sessionView.working.startTurn(c)

@@ -224,6 +224,10 @@ type sessionViewOptions struct {
 	B2Prefs           *threadpanel.CompanionPrefs
 	B2Data            b2Data
 	EnvFooter         *sessionEnvFooterData
+	WorkingMinimal    bool
+	WorkingHideAct    bool
+	PlanTint          bool
+	HideUsageBorder   bool
 	OnOpenChanges     func(path string)
 	OnOpenFile        func(path string)
 }
@@ -350,7 +354,7 @@ func renderSessionComposer(c *ui.Context, state *sessionViewState, o sessionView
 		EscapeStop:         composer.EscapeStopDouble,
 		ReduceMotion:       o.ReduceMotion,
 		TopTray: func() {
-			renderSessionWorkingTray(c, state, o.B2Data.PlanItems, locale, o.ReduceMotion)
+			renderSessionWorkingTray(c, state, o.B2Data.PlanItems, locale, o.ReduceMotion, o.WorkingMinimal, o.WorkingHideAct)
 		},
 		OnStop: func() {
 			state.working.stopTurn(c.Now())
@@ -415,8 +419,14 @@ func renderSessionComposer(c *ui.Context, state *sessionViewState, o sessionView
 			Enabled:   true,
 			Placement: composer.OrchestrationAboveTopTray,
 		},
+		PlanTint: func() theme.Tint {
+			if o.PlanTint {
+				return theme.TintPercent(60)
+			}
+			return theme.Tint{}
+		}(),
 		UsageBorder: composer.UsageBorderOptions{
-			Enabled:   usageKnown,
+			Enabled:   usageKnown && !o.HideUsageBorder,
 			Remaining: usageRem,
 			Unknown:   !usageKnown,
 		},

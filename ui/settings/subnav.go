@@ -27,7 +27,7 @@ const (
 )
 
 // SubNavItem describes one local section inside a settings page.
-// ID must be stable and unique within the SubNavLayout call.
+// ID must be non-empty, stable, and unique within the SubNavLayout call.
 // Modified shows a subtle accent indicator dot beside the label.
 type SubNavItem struct {
 	ID       string
@@ -46,16 +46,25 @@ type SubNavOptions struct {
 	Label string
 	// Orientation controls horizontal, vertical, or width-adaptive placement.
 	Orientation SubNavOrientation
+	// Style selects the tab presentation: SubNavStyleDefault renders a segmented
+	// pill tray (horizontal) or side rail (vertical/SubNavAuto wide);
+	// SubNavStyleCard wraps a horizontal tabs.Plucked strip and content panel in
+	// a single theme card (including under SubNavAuto so resizing never unmounts
+	// card state). Explicit SubNavVertical always renders the side rail.
+	Style SubNavStyle
 	// VerticalBreakpoint is the container width threshold in DIPs for SubNavAuto.
 	// Zero defaults to 720 DIPs.
 	VerticalBreakpoint float32
 	// RailWidth is the vertical rail width in DIPs. Zero defaults to 176 DIPs.
 	RailWidth float32
-	// ViewportHeight fixes SubNavLayout's height in DIPs so navigation stays
-	// pinned while the active panel scrolls independently.
+	// ViewportHeight bounds SubNavLayout's height in DIPs so navigation stays
+	// pinned while the active panel scrolls independently. Under SubNavStyleCard
+	// it acts as a maximum height so short panels still hug their content.
 	ViewportHeight float32
-	// FillHeight stretches SubNavLayout to fill its parent height so navigation
-	// stays pinned while the active panel scrolls independently.
+	// FillHeight bounds SubNavLayout to its parent's remaining height so
+	// navigation stays pinned while the active panel scrolls independently.
+	// SubNavStyleDefault/vertical fills the parent height; SubNavStyleCard hugs
+	// short content tightly and caps to the parent's remaining height on overflow.
 	FillHeight bool
 	// ReduceMotion disables tab transition animations in addition to system settings.
 	ReduceMotion bool
@@ -63,7 +72,11 @@ type SubNavOptions struct {
 	// bounded by ViewportHeight or FillHeight instead of wrapping content in an
 	// outer scroll container. Use this when the panel mounts a self-scrolling
 	// layout such as PinnedStage with FillHeight so nested scroll containers do
-	// not conflict. When PanelOwnsScroll is true, Scroll is unused.
+	// not conflict. Under SubNavStyleCard, horizontal card edges are left
+	// unpadded so self-scrolling panels keep scrollbars flush against the card
+	// border (PinnedStage inherits the 20-DIP card inset automatically; custom
+	// scroll panels supply their own horizontal content padding). When
+	// PanelOwnsScroll is true, Scroll is unused.
 	PanelOwnsScroll bool
 	// Scroll optionally tracks the active panel scroll offset when bounded by
 	// ViewportHeight or FillHeight. Leaving Scroll nil allocates per-mount state
@@ -120,11 +133,6 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	bounded := o.ViewportHeight > 0 || o.FillHeight
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
 	disabled, sampleDisabled := effectiveDisabled(c, root, false)
-	if o.FillHeight {
-		root.FillHeight().MinHeight(0)
-	} else if o.ViewportHeight > 0 {
-		root.Height(o.ViewportHeight).MinHeight(0)
-	}
 	local := ui.Local(root, "settings-subnav", func() subNavLocal { return subNavLocal{pool: handlepool.For(c)} })
 	wrapPanelScroll := bounded && !o.PanelOwnsScroll
 	panelScroll := o.Scroll
@@ -160,12 +168,27 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 		})
 	}
 	vertical := o.Orientation == SubNavVertical
-	if o.Orientation == SubNavAuto {
+	if o.Orientation == SubNavAuto && o.Style == SubNavStyleDefault {
 		w := width
 		if w <= 0 {
 			w, _ = c.Size()
 		}
 		vertical = w >= breakpoint
+	}
+	cardStyle := !vertical && o.Style == SubNavStyleCard
+	if cardStyle {
+		// Fit card height tightly to content when short, capping cleanly at the
+		// available viewport height (or ViewportHeight) so the header strip stays
+		// pinned and overflow scrolls inside the card without empty bottom slack.
+		if o.FillHeight {
+			root.Shrink(1).MinHeight(0).MaxHeightPercent(100)
+		} else if o.ViewportHeight > 0 {
+			root.Shrink(1).MinHeight(0).MaxHeight(o.ViewportHeight)
+		}
+	} else if o.FillHeight {
+		root.FillHeight().MinHeight(0)
+	} else if o.ViewportHeight > 0 {
+		root.Height(o.ViewportHeight).MinHeight(0)
 	}
 	resized := vertical != local.vertical || width != local.width || bounds.H != local.height
 	local.vertical, local.width, local.height = vertical, width, bounds.H
@@ -176,6 +199,13 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 	// the SubNavAuto breakpoint preserves tab focus and active panel local state.
 	return root.Children(func() {
 		layout := ui.Column(c.Key("layout")).FillWidth().MinWidth(0).Draw(sampleDisabled)
+		if cardStyle {
+			if bounded {
+				layout.Shrink(1).MinHeight(0)
+			}
+			renderCardSubNav(c, layout, local, activeID, items, resolvedIdx, o, &tok, disabled, bounded, wrapPanelScroll, panelScroll, content)
+			return
+		}
 		if bounded {
 			layout.Grow(1).MinHeight(0)
 		}
@@ -262,8 +292,23 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 			}
 
 			navFrame.Children(func() {
-				deck := ui.Column(c.Key("nav-deck")).FillWidth().MinWidth(0).Shrink(0)
-				deck.Children(func() { renderTabDeck(deck) })
+				// Keep a single stable wrapper key across vertical/horizontal transitions
+				// so crossing the SubNavAuto breakpoint preserves keyboard focus.
+				tray := ui.Column(c.Key("nav-tray")).FillWidth().MinWidth(0).Shrink(0)
+				if !vertical {
+					innerR := tok.Radius.Control
+					outerR := theme.OuterRadius(innerR, 4)
+					tray.Padding(4).Radius(outerR)
+					if tok.Mode == theme.AppearanceBlack {
+						tray.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, tok.Border.Control)
+					} else {
+						tray.Background(tok.Surface.Base).Border(theme.BorderWidthBase, tok.Border.Subtle)
+					}
+				}
+				tray.Children(func() {
+					deck := ui.Column(c.Key("nav-deck")).FillWidth().MinWidth(0).Shrink(0)
+					deck.Children(func() { renderTabDeck(deck) })
+				})
 			})
 
 			currentID := ""
@@ -358,20 +403,31 @@ func renderSubNavActivePill(c *ui.Context, root, deck, tab ui.Element, tok *them
 	}
 
 	black := tok.Mode == theme.AppearanceBlack
+	pillRadius := tok.Radius.Card
 	face, edge, mark := tok.Selection.Surface, tok.Selection.Border, tok.Selection.Mark
+	if !vertical {
+		pillRadius = tok.Radius.Control
+		if !black {
+			if tok.Mode == theme.AppearanceLight {
+				face = tok.Surface.Raised
+			} else {
+				face = theme.Composite(tok.Selection.Surface, tok.Surface.Raised)
+			}
+		}
+	}
 	if disabled {
 		face, edge, mark = tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Icon
 	}
 	pill := ui.Box(c.Key("active-pill")).Absolute().Left(target.X).Top(target.Y).Size(target.W, target.H).
-		ZIndex(-1).Radius(tok.Radius.Card).Background(face).
+		ZIndex(-1).Radius(pillRadius).Background(face).
 		AccessHidden(true).PassThrough()
 
 	// In the OLED rail the leading bar carries selection. The horizontal pill
-	// has no leading bar, so its perimeter carries selection instead.
+	// sits inside a bordered tray and keeps both its perimeter and bottom accent.
 	if !black || !vertical {
 		pill.Border(theme.BorderWidthBase, edge)
 	}
-	if !vertical || tok.Mode == theme.AppearanceLight {
+	if (!vertical && !black) || (vertical && tok.Mode == theme.AppearanceLight) {
 		tok.Shadow.Subtle.Apply(pill)
 	}
 
@@ -389,6 +445,16 @@ func renderSubNavActivePill(c *ui.Context, root, deck, tab ui.Element, tok *them
 			}
 			p.Fill(ui.Rect{X: x, Y: y, W: 2.5, H: barH}, mark, 1.25)
 		})
+	} else {
+		pill.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			barW := min(float32(28), max(float32(14), r.W-20))
+			if barW <= 0 || r.H < 10 {
+				return
+			}
+			x := r.X + (r.W-barW)/2
+			y := r.Y + r.H - 4.5
+			p.Fill(ui.Rect{X: x, Y: y, W: barW, H: 2.5}, mark, 1.25)
+		})
 	}
 
 	switch {
@@ -404,8 +470,11 @@ func renderSubNavActivePill(c *ui.Context, root, deck, tab ui.Element, tok *them
 
 func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNavItem, active, vertical, rtl bool) {
 	black := tok.Mode == theme.AppearanceBlack
-	cardRadius := tok.Radius.Card
-	tab.AlignItems(ui.Center).MinWidth(0).Radius(cardRadius).
+	tabRadius := tok.Radius.Card
+	if !vertical {
+		tabRadius = tok.Radius.Control
+	}
+	tab.AlignItems(ui.Center).MinWidth(0).Radius(tabRadius).
 		Selected(active).DimDisabled(false).Label(item.Label).
 		Background(ui.Transparent)
 	if vertical {
@@ -413,7 +482,7 @@ func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNa
 	} else {
 		// Cap horizontal pill width to 100% of the strip so long labels ellipsize
 		// cleanly instead of overflowing narrow containers.
-		tab.Shrink(1).MaxWidthPercent(100).MinHeight(32).Padding(6, 11).Gap(6.5)
+		tab.Shrink(1).MaxWidthPercent(100).MinHeight(34).Padding(6, 13).Gap(7)
 	}
 	tok.ConfigureFocusRing(tab, false).FocusRingOffset(-2)
 	if !item.Disabled {
@@ -435,9 +504,17 @@ func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNa
 			}
 		} else if !active {
 			if tab.Pressed() {
-				tab.Background(tok.Action.GhostPressed)
+				if vertical {
+					tab.Background(tok.Action.GhostPressed)
+				} else {
+					tab.Background(tok.Surface.Pressed)
+				}
 			} else if tab.Hovered() {
-				tab.Background(tok.Action.GhostHover)
+				if vertical {
+					tab.Background(tok.Action.GhostHover)
+				} else {
+					tab.Background(tok.Surface.Hover)
+				}
 			}
 		}
 	}
@@ -452,7 +529,7 @@ func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNa
 	if perimeter.A != 0 || dot {
 		tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if perimeter.A != 0 {
-				p.Stroke(r, perimeter, cardRadius, theme.BorderWidthBase)
+				p.Stroke(r, perimeter, tabRadius, theme.BorderWidthBase)
 			}
 			if dot {
 				x := r.X + r.W - 8
@@ -472,9 +549,21 @@ func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNa
 func renderSubNavTabContent(c *ui.Context, tok *theme.Tokens, item SubNavItem, active, vertical bool) {
 	black := tok.Mode == theme.AppearanceBlack
 	ink, iconInk, dotInk := tok.Text.Tertiary, tok.Text.Muted, tok.Selection.Mark
+	if !vertical {
+		ink, iconInk = tok.Text.Secondary, tok.Text.Tertiary
+	}
 	weight := 500
 	if active {
-		ink, iconInk = tok.Selection.Text, tok.Selection.Text
+		if vertical {
+			ink, iconInk = tok.Selection.Text, tok.Selection.Text
+		} else {
+			ink = tok.Text.Primary
+			if black {
+				iconInk = tok.Selection.Text
+			} else {
+				iconInk = tok.Selection.Mark
+			}
+		}
 		weight = 600
 	}
 	if item.Disabled {
@@ -571,14 +660,12 @@ func subNavFrame(c *ui.Context, local *subNavLocal, bounded, vertical, rtl bool,
 			navFrame.BorderWidth(0, 1, 0, 0)
 		}
 	} else {
-		// Open pill-tab strip over a single calm bottom baseline: keeps
-		// wrapped multi-row strips airy at narrow widths and avoids a
-		// redundant outer wireframe box on OLED black.
+		// Rounded segmented tray in nav-deck provides structural framing directly.
 		if bounded {
 			// Long wrapped tab lists scroll within their half of a short window.
 			navFrame.MaxHeightPercent(50)
 		}
-		navFrame.FillWidth().Padding(0, 0, 12).BorderWidth(0, 0, 1, 0).BorderColor(edge)
+		navFrame.FillWidth().Padding(0, 0, 4)
 	}
 	return navFrame
 }
