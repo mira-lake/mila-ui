@@ -52,10 +52,12 @@ type sessionViewState struct {
 	completionFiles  []string
 	completionItems  []composer.CompletionItem
 
-	b2              b2SessionState
-	fallbackB2Prefs threadpanel.CompanionPrefs
-	working         sessionWorkingState
-	transcript      sessionTranscriptState
+	b2               b2SessionState
+	fallbackB2Prefs  threadpanel.CompanionPrefs
+	cachePolicyState threadpanel.CachePolicyState
+	cachePolicyMode  threadpanel.CachePolicyMode
+	working          sessionWorkingState
+	transcript       sessionTranscriptState
 }
 
 func (s *sessionViewState) ensureReady(locale string) {
@@ -171,6 +173,7 @@ func (s *sessionViewState) dismissTransient() {
 		return
 	}
 	s.canvas.DismissTransient()
+	s.cachePolicyState.DismissTransient()
 	s.msgNav.Open = false
 	s.working.dismissTransient()
 	s.transcript.t1Group.Close()
@@ -181,6 +184,7 @@ func (s *sessionViewState) close() {
 		return
 	}
 	s.canvas.DismissTransient()
+	s.cachePolicyState.DismissTransient()
 	s.msgNav.Open = false
 	s.working.close()
 	s.transcript.close()
@@ -294,8 +298,19 @@ func renderSessionView(c *ui.Context, state *sessionViewState, o sessionViewOpti
 			})
 		},
 		Companion: threadpanel.CompanionOptions{
-			Prefs:        prefs,
-			Cards:        cards,
+			Prefs: prefs,
+			Cards: cards,
+			LeadingActions: func() {
+				c.Key("session-cache-policy")
+				threadpanel.CachePolicyControl(c, &state.cachePolicyState, threadpanel.CachePolicyOptions{
+					Mode:         state.cachePolicyMode,
+					Labels:       sessionCachePolicyLabels(locale),
+					ReduceMotion: o.ReduceMotion,
+					OnChange: func(next threadpanel.CachePolicyMode) {
+						state.cachePolicyMode = next
+					},
+				})
+			},
 			Labels:       sessionB2CompanionLabels(locale),
 			ReduceMotion: o.ReduceMotion,
 		},

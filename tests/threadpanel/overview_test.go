@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
@@ -928,5 +930,105 @@ func TestOverviewExplicitReduceMotionSectionsToggleInstantly(t *testing.T) {
 	tt.Advance(60 * time.Millisecond)
 	if builds != before {
 		t.Fatalf("Overview section toggle ran %d intermediate animation rebuilds under explicit ReduceMotion", builds-before)
+	}
+}
+
+func TestOverviewCollaborationSlimRowsAndHoverCard(t *testing.T) {
+	var state threadpanel.OverviewState
+	data := threadpanel.OverviewData{
+		Collaborators: []threadpanel.OverviewCollaborator{
+			{
+				ID:           "root-active",
+				Title:        "Active child worker",
+				ProviderIcon: icons.Terminal(),
+				Tone:         status.SessionRunning,
+				Duration:     "1m 12s",
+				Relation:     threadpanel.CollabRelationChildSession,
+				Subscription: threadpanel.CollabSubscriptionSubscribed,
+				DeliveryMode: threadpanel.CollabDeliveryQueued,
+				Runtime:      status.RuntimeAgent,
+				Worktree:     "feat/slim-row",
+				Summary:      "Checking trailing alignment across panels.",
+				UpdatedText:  "Started · 1m",
+				DefaultOpen:  false,
+			},
+			{
+				ID:       "nested-child",
+				ParentID: "root-active",
+				Title:    "Hidden grandchild",
+				Tone:     status.SessionIdle,
+			},
+			{
+				ID:            "done-sub",
+				Title:         "Settled subagent",
+				ProviderIcon:  icons.Bot(),
+				Tone:          status.SessionUnread, // must never render unread; completed shows quiet check
+				Completed:     true,
+				Duration:      "9m 99s", // must stay hidden inline when completed
+				TotalDuration: "46s",
+				Relation:      threadpanel.CollabRelationSubagent,
+				Subscription:  threadpanel.CollabSubscriptionSubscribed,
+				DeliveryMode:  threadpanel.CollabDeliveryImmediate,
+				Summary:       "Contrast check finished.",
+				UpdatedText:   "Finished · 4m",
+			},
+		},
+	}
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	// 1. Active row shows title, worktree badge, collapsed (+1) count, active duration, and trailing status dot to the right of title.
+	titleRect, ok := tt.Find("Active child worker")
+	if !ok {
+		t.Fatal("missing Active child worker title")
+	}
+	if !tt.HasText("feat/slim-row") {
+		t.Fatalf("missing Worktree badge on Overview collaborator; texts=%v", tt.Texts())
+	}
+	if !tt.HasText("(+1)") {
+		t.Fatalf("missing collapsed (+1) descendant badge on Overview collaborator; texts=%v", tt.Texts())
+	}
+	durRect, ok := tt.Find("1m 12s")
+	if !ok {
+		t.Fatalf("missing active-only duration on Overview collaborator; texts=%v", tt.Texts())
+	}
+	statusRect, ok := tt.Find("Running")
+	if !ok {
+		t.Fatalf("missing trailing Running status dot; texts=%v", tt.Texts())
+	}
+	if durRect.X <= titleRect.X || statusRect.X <= durRect.X {
+		t.Fatalf("expected [title < duration < trailing status dot], got title=%+v dur=%+v status=%+v",
+			titleRect, durRect, statusRect)
+	}
+
+	// 2. Completed row hides inline Duration and shows trailing quiet Completed status (never unread).
+	if tt.HasText("9m 99s") {
+		t.Fatal("completed Overview collaborator must not linger inline Duration")
+	}
+	settledTitleRect, ok := tt.Find("Settled subagent")
+	if !ok {
+		t.Fatal("missing Settled subagent title")
+	}
+	completedRect, ok := tt.Find("Completed")
+	if !ok {
+		t.Fatalf("expected trailing Completed quiet check on settled collaborator; texts=%v", tt.Texts())
+	}
+	if completedRect.X <= settledTitleRect.X {
+		t.Fatalf("expected trailing Completed check right of title: title=%+v completed=%+v", settledTitleRect, completedRect)
+	}
+
+	// 3. Slow left-opening hover card surfaces secondary metadata without cluttering the main row.
+	tt.Move(titleRect.X+20, titleRect.Y+titleRect.H/2)
+	tt.Frame()
+	tt.Advance(hovercard.SlowOpenDelay + 40*time.Millisecond)
+	tt.Frame()
+	if !tt.HasText("Checking trailing alignment across panels.") || !tt.HasText("Started · 1m") {
+		t.Fatalf("expected slow hover card summary and footer on Overview collaborator; texts=%v", tt.Texts())
 	}
 }

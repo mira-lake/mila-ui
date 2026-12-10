@@ -45,3 +45,60 @@ func TestQuotaPoolLightSubmergedWaterVisibility(t *testing.T) {
 		})
 	}
 }
+
+func TestQuotaPoolOuterRingProgressVsTrackContrast(t *testing.T) {
+	modes := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"light", theme.AppearanceLight},
+		{"dark", theme.AppearanceDark},
+		{"black", theme.AppearanceBlack},
+	}
+	for _, m := range modes {
+		t.Run(m.name, func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode})
+			tok := app.Tokens()
+			pool := quotapool.Pool{
+				ID:           "inactive",
+				Label:        "Provider",
+				Icon:         brands.Claude(),
+				Primary:      60,
+				HasSecondary: true,
+				Secondary:    50,
+				Active:       false,
+			}
+			const pad = 12
+			const size = 64
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Row(c).Fill().Background(tok.Surface.Canvas).Padding(pad).Children(func() {
+					quotapool.Indicator(c.Key("pool"), pool, quotapool.IndicatorOptions{
+						Variant:      quotapool.VariantSubmergedLogo,
+						Size:         size,
+						ReduceMotion: true,
+					})
+				})
+			}, 100, 100)
+			tt.Move(95, 95)
+			tt.Frame()
+			img := tt.Image()
+
+			// At Secondary=50% starting from 12 o'clock clockwise, 3 o'clock (right)
+			// lies on the filled progress arc while 9 o'clock (left) lies on the empty track.
+			cy := pad + size/2
+			filled := img.RGBAAt(pad+size-2, cy)
+			empty := img.RGBAAt(pad+2, cy)
+			filledSum := int(filled.R) + int(filled.G) + int(filled.B)
+			emptySum := int(empty.R) + int(empty.G) + int(empty.B)
+			diff := filledSum - emptySum
+			if diff < 0 {
+				diff = -diff
+			}
+			if diff < 120 {
+				t.Fatalf("resting inactive 7d outer ring lacks progress-vs-track separation: filled=%+v (sum=%d) empty=%+v (sum=%d) diff=%d",
+					filled, filledSum, empty, emptySum, diff)
+			}
+		})
+	}
+}

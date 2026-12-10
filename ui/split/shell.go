@@ -23,7 +23,7 @@ type ShellLayoutPrefs struct {
 // as NavigationReset/ToolReset defaults) and invokes OnPrefsChange once on
 // resize commit (pointer release after width change, double-click reset, or
 // keyboard step) or drag-collapse. When Prefs is nil, retain NavigationWidth
-// and ToolWidth on the window model (initialized to 260 and 340 DIPs).
+// and ToolWidth on the window model (initialized to 280 and 340 DIPs).
 //
 // When ShellLayoutSlots.TitleBar is non-nil, a full-width top window bar
 // (TitleBarHeight, default 34 DIP) spans above A1, A2, B1, and C1 so desktop
@@ -126,7 +126,7 @@ func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui
 	}
 	navReset := sanitizePositive(o.NavigationReset)
 	if navReset == 0 {
-		navReset = 260
+		navReset = 280
 	}
 	toolReset := sanitizePositive(o.ToolReset)
 	if toolReset == 0 {

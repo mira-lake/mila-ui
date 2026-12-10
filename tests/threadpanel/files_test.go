@@ -1,6 +1,7 @@
 package threadpanel_test
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -425,6 +426,12 @@ func TestFilesPanelGuardrailsOpenInTabAndChangesHook(t *testing.T) {
 		})
 	}, 760, 480)
 	cTT.SetLocale("en")
+	cTT.Frame()
+	rowBtn, ok := cTT.AccessByRole(ui.RoleButton, "src/main.go")
+	if !ok {
+		t.Fatal("missing ChangesPanel row src/main.go")
+	}
+	cTT.Move(rowBtn.Bounds.X+rowBtn.Bounds.W/2, rowBtn.Bounds.Y+rowBtn.Bounds.H/2)
 	cTT.Frame()
 	if err := cTT.Click("Open in main tab: src/main.go"); err != nil {
 		t.Fatalf("click ChangesPanel OnOpenFileInTab button: %v", err)
@@ -1875,8 +1882,20 @@ func TestFilesPanelCopyPathSubmenuAndShortcuts(t *testing.T) {
 		t.Fatalf("Cmd+Shift+Alt+C clipboard = %q, want docs/guide.md", tt.Clipboard())
 	}
 
+	// Row 2 displays the full absolute path and copies it on single left-click.
+	if !tt.HasText("/workspace/atlas/docs/guide.md") {
+		t.Fatalf("expected Row 2 to display full absolute path, got texts=%v", tt.Texts())
+	}
+	if err := tt.Click("/workspace/atlas/docs/guide.md"); err != nil {
+		t.Fatalf("single-click Row 2 absolute path: %v", err)
+	}
+	tt.Frame()
+	if tt.Clipboard() != "/workspace/atlas/docs/guide.md" {
+		t.Fatalf("Row 2 click-to-copy = %q, want /workspace/atlas/docs/guide.md", tt.Clipboard())
+	}
+
 	// Row 2 full path right-click context menu: Copy > Absolute Path.
-	if err := tt.RightClick("docs/guide.md"); err != nil {
+	if err := tt.RightClick("/workspace/atlas/docs/guide.md"); err != nil {
 		t.Fatalf("right-click Row 2 path: %v", err)
 	}
 	tt.Frame()
@@ -1919,8 +1938,8 @@ func TestFilesPanelCopyPathSubmenuAndShortcuts(t *testing.T) {
 	if tt.Clipboard() != "docs/guide.md" {
 		t.Fatalf("empty RootPath fallback = %q, want docs/guide.md", tt.Clipboard())
 	}
-	if len(copied) != 5 {
-		t.Fatalf("expected 5 OnCopyPath callbacks, got %d (%v)", len(copied), copied)
+	if len(copied) != 6 {
+		t.Fatalf("expected 6 OnCopyPath callbacks, got %d (%v)", len(copied), copied)
 	}
 }
 
@@ -2273,5 +2292,97 @@ func TestFilesPanelTreeSigDetectsEffectiveParentChange(t *testing.T) {
 					len(state.Tree.Nodes), len(state.Tree.Nodes[0].Children))
 			}
 		})
+	}
+}
+
+func TestFilesPanelHeaderPathMenuClosesOnSourceAndRootSwap(t *testing.T) {
+	state := &threadpanel.FilesState{}
+	defer state.Close()
+
+	data := threadpanel.FilesData{
+		RootPath: "/workspace/root-a",
+		Tree:     sampleFilesTree(),
+		Document: &threadpanel.FileDocument{Path: "docs/guide.md", Revision: "r1", Content: "# Guide\n"},
+	}
+	var copied []string
+	opts := threadpanel.FilesOptions{
+		Width:        760,
+		ReduceMotion: true,
+		OnCopyPath:   func(v string) { copied = append(copied, v) },
+		OnOpenInTab:  func(string) {},
+	}
+	tt := newFilesTester(state, &data, &opts, theme.AppearanceDark, 760, 560, "en")
+
+	// 1. Open right-click path menu on doc A, then switch to doc B: menu must close cleanly.
+	if err := tt.RightClick("/workspace/root-a/docs/guide.md"); err != nil {
+		t.Fatalf("right-click doc A path: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleMenuItem, "Open in Tab"); !ok {
+		t.Fatal("expected path context menu open for doc A")
+	}
+	data.Document = &threadpanel.FileDocument{Path: "README.md", Revision: "r1", Content: "# Readme\n"}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleMenuItem, "Open in Tab"); ok {
+		t.Fatal("switching document must dismiss open path context menu")
+	}
+
+	// 2. Open right-click path menu on README.md under root-a, then swap RootPath to root-b
+	// while keeping identical relative Document.Path: menu must close cleanly.
+	if err := tt.RightClick("/workspace/root-a/README.md"); err != nil {
+		t.Fatalf("right-click README.md path: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleMenuItem, "Open in Tab"); !ok {
+		t.Fatal("expected path context menu open for root-a README.md")
+	}
+	data.RootPath = "/workspace/root-b"
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleMenuItem, "Open in Tab"); ok {
+		t.Fatal("swapping workspace RootPath with identical relative Document.Path must dismiss open path context menu")
+	}
+	if len(copied) != 0 {
+		t.Fatalf("unexpected OnCopyPath calls: %v", copied)
+	}
+}
+
+func TestFilesPanelHeaderPathClickCopyNotifiesOnlyOnSuccess(t *testing.T) {
+	state := &threadpanel.FilesState{}
+	defer state.Close()
+
+	data := threadpanel.FilesData{
+		RootPath: "/workspace/demo",
+		Tree:     sampleFilesTree(),
+		Document: &threadpanel.FileDocument{Path: "docs/guide.md", Revision: "r1", Content: "# Guide\n"},
+	}
+	var copied []string
+	opts := threadpanel.FilesOptions{
+		Width:        760,
+		ReduceMotion: true,
+		OnCopyPath:   func(v string) { copied = append(copied, v) },
+	}
+	tt := newFilesTester(state, &data, &opts, theme.AppearanceDark, 760, 560, "en")
+
+	// Refused clipboard write must not fire OnCopyPath.
+	tt.FailClipboard(errors.New("clipboard refused"))
+	if err := tt.Click("/workspace/demo/docs/guide.md"); err != nil {
+		t.Fatalf("click header path with failing clipboard: %v", err)
+	}
+	tt.Frame()
+	if len(copied) != 0 {
+		t.Fatalf("OnCopyPath fired on refused clipboard write: %v", copied)
+	}
+
+	// Retry once clipboard succeeds fires OnCopyPath once with resolved absolute path.
+	tt.FailClipboard(nil)
+	if err := tt.Click("/workspace/demo/docs/guide.md"); err != nil {
+		t.Fatalf("retry header path copy: %v", err)
+	}
+	tt.Frame()
+	if len(copied) != 1 || copied[0] != "/workspace/demo/docs/guide.md" {
+		t.Fatalf("OnCopyPath after retry = %v, want [/workspace/demo/docs/guide.md]", copied)
+	}
+	if got := tt.Clipboard(); got != "/workspace/demo/docs/guide.md" {
+		t.Fatalf("clipboard = %q, want /workspace/demo/docs/guide.md", got)
 	}
 }

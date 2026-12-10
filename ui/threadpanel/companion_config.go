@@ -190,15 +190,21 @@ func renderCompanionConfigPopover(
 	})
 	if popup.Valid() {
 		ptok := theme.TokensOf(c)
-		popup.Gap(0).MaxWidthPercent(90).Radius(ptok.Radius.Card).
+		popup.Gap(4).MaxWidthPercent(90).Radius(ptok.Radius.Card).
 			Label(labels.SettingsTitle).TabStop(true).FocusRing(false)
 	}
 	if popup.Dismissed() {
+		fromSettings := state.configOpenedBySettings
+		state.configOpenedBySettings = false
 		state.wasConfigOpen = false
 		state.reorder.Cancel()
 		state.resetSwitchSlots()
 		if !popup.PressedOutside() && available() {
-			state.anchorHandle.Focus(c)
+			if fromSettings {
+				state.settingsHandle.Focus(c)
+			} else {
+				state.anchorHandle.Focus(c)
+			}
 		}
 	}
 }

@@ -204,7 +204,7 @@ func TestCodeLayoutSwitchesAndNarrowRecovery(t *testing.T) {
 	if err := tt.Click(layoutCopy("zh-Hans", "ShowB")); err != nil {
 		t.Fatal(err)
 	}
-	if d.NarrowPane != split.WorkbenchConversation || d.Navigation != 260 || d.Tool != 340 {
+	if d.NarrowPane != split.WorkbenchConversation || d.Navigation != 280 || d.Tool != 340 {
 		t.Fatal("narrow return lost saved widths")
 	}
 }

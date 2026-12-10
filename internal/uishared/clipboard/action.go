@@ -38,29 +38,51 @@ func Bind[T comparable](c *ui.Context, b ui.Element, source T, text func() strin
 	return BindWhen(c, b, source, text, duration, nil)
 }
 
+type copyAttempt[T comparable] struct {
+	source   T
+	value    string
+	status   Status
+	until    time.Time
+	notified bool
+}
+
+type copyBinding[T comparable] struct {
+	active *copyAttempt[T]
+}
+
+// Close retires any in-flight clipboard receipt when the bound element unmounts.
+func (b *copyBinding[T]) Close() error {
+	b.active = nil
+	return nil
+}
+
 // BindWhen runs a copy action only if its optional activation guard allows it.
 // The guard is evaluated at activation, before retrieving the text.
 func BindWhen[T comparable](c *ui.Context, b ui.Element, source T, text func() string, duration time.Duration, allow func() bool) Status {
-	type attempt struct {
-		source T
-		status Status
-		until  time.Time
-	}
-	active := ui.Local(b, "mila-copy", func() *attempt { return nil })
-	a := *active
+	return BindWhenNotify(c, b, source, text, duration, allow, nil)
+}
+
+// BindWhenNotify behaves like BindWhen and optionally invokes onCopied after
+// the platform confirms the write succeeded for the still-current, still-mounted
+// source. Refused writes, replaced sources, newer attempts, and unmounted
+// elements never invoke onCopied.
+func BindWhenNotify[T comparable](c *ui.Context, b ui.Element, source T, text func() string, duration time.Duration, allow func() bool, onCopied func(string)) Status {
+	binding := ui.Local(b, "mila-copy", func() copyBinding[T] { return copyBinding[T]{} })
+	a := binding.active
 	if a != nil && a.source != source {
-		a, *active = nil, nil
+		a, binding.active = nil, nil
 	}
 	started := false
 	start := func() {
-		if started || b.IsDisabled() || (*active != nil && (*active).status == Pending) || (allow != nil && !allow()) {
+		if started || b.IsDisabled() || (binding.active != nil && binding.active.status == Pending) || (allow != nil && !allow()) {
 			return
 		}
 		started = true
-		next := &attempt{source: source, status: Pending}
-		*active = next
-		// Each callback holds only its own attempt, even after a replacement.
-		c.WriteClipboardThen(text(), func(err error) {
+		val := text()
+		next := &copyAttempt[T]{source: source, value: val, status: Pending}
+		binding.active = next
+		// Each callback holds only its own attempt, even after a replacement or unmount.
+		c.WriteClipboardThen(val, func(err error) {
 			if err != nil {
 				next.status = Failed
 			} else {
@@ -82,11 +104,19 @@ func BindWhen[T comparable](c *ui.Context, b ui.Element, source T, text func() s
 		b.Busy(true).Disabled(true)
 		return Pending
 	}
+	if a.status == Succeeded && !a.notified && onCopied != nil {
+		a.notified = true
+		copiedValue := a.value
+		ui.Box(c.Key("mila-copy-notify")).Absolute().Size(0, 0).AccessHidden(true).
+			SetChanged().OnChange(func() {
+			onCopied(copiedValue)
+		})
+	}
 	if a.until.IsZero() {
 		a.until = c.Now().Add(duration)
 	}
 	if !c.Now().Before(a.until) {
-		*active = nil
+		binding.active = nil
 		return Idle
 	}
 	c.After(a.until.Sub(c.Now()))

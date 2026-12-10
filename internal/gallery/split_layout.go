@@ -41,7 +41,7 @@ func newResizableDemo(index int) resizableDemo {
 }
 
 func newCodeLayoutDemo() codeLayoutDemo {
-	return codeLayoutDemo{Navigation: 260, Tool: 340}
+	return codeLayoutDemo{Navigation: 280, Tool: 340}
 }
 
 func newLayoutFamily() layoutFamily {

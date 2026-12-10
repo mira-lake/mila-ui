@@ -209,9 +209,9 @@ func TestShellLayoutPrefsDragCommitResetAndCollapse(t *testing.T) {
 	}, 1440, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 
-	// Zero-value prefs renders default 260/340 widths without mutating prefs or firing OnPrefsChange.
-	if !almostEq(bA2.W, 260) || !almostEq(bC1.W, 340) {
-		t.Fatalf("zero-value prefs default widths: A2=%v C1=%v, want 260/340", bA2.W, bC1.W)
+	// Zero-value prefs renders default 280/340 widths without mutating prefs or firing OnPrefsChange.
+	if !almostEq(bA2.W, 280) || !almostEq(bC1.W, 340) {
+		t.Fatalf("zero-value prefs default widths: A2=%v C1=%v, want 280/340", bA2.W, bC1.W)
 	}
 	if prefs != (split.ShellLayoutPrefs{}) || len(changes) != 0 {
 		t.Fatalf("render mutated zero prefs or fired change: prefs=%+v changes=%v", prefs, changes)
@@ -224,35 +224,35 @@ func TestShellLayoutPrefsDragCommitResetAndCollapse(t *testing.T) {
 	tt.Frame()
 	tt.Move(navSeam+60, 300)
 	tt.Frame()
-	if !almostEq(prefs.NavigationWidth, 320) {
-		t.Fatalf("mid-drag prefs.NavigationWidth = %v, want 320", prefs.NavigationWidth)
+	if !almostEq(prefs.NavigationWidth, 340) {
+		t.Fatalf("mid-drag prefs.NavigationWidth = %v, want 340", prefs.NavigationWidth)
 	}
 	if len(changes) != 0 {
 		t.Fatalf("OnPrefsChange fired mid-drag: %+v", changes)
 	}
 	tt.Release(navSeam+60, 300)
 	tt.Frame()
-	if len(changes) != 1 || !almostEq(changes[0].NavigationWidth, 320) || changes[0].ToolWidth != 0 || changes[0].NavigationClosed {
+	if len(changes) != 1 || !almostEq(changes[0].NavigationWidth, 340) || changes[0].ToolWidth != 0 || changes[0].NavigationClosed {
 		t.Fatalf("after A2 release changes = %+v", changes)
 	}
 
-	// Double-click A2 resets to 260 and fires OnPrefsChange ONCE.
+	// Double-click A2 resets to 280 and fires OnPrefsChange ONCE.
 	tt.Advance(time.Second)
 	navSeam = bA2.X + bA2.W
 	tt.ClickAt(navSeam, 300)
 	tt.ClickAt(navSeam, 300)
 	tt.Frame()
-	if !almostEq(prefs.NavigationWidth, 260) || len(changes) != 2 || !almostEq(changes[1].NavigationWidth, 260) {
+	if !almostEq(prefs.NavigationWidth, 280) || len(changes) != 2 || !almostEq(changes[1].NavigationWidth, 280) {
 		t.Fatalf("after A2 double-click reset: prefs=%+v changes=%+v", prefs, changes)
 	}
 
 	// Keyboard resize steps on already-focused A2 divider commit once per step.
-	tt.Key(0, ui.KeyRight) // 260 -> 270
-	if !almostEq(prefs.NavigationWidth, 270) || len(changes) != 3 || !almostEq(changes[2].NavigationWidth, 270) {
+	tt.Key(0, ui.KeyRight) // 280 -> 290
+	if !almostEq(prefs.NavigationWidth, 290) || len(changes) != 3 || !almostEq(changes[2].NavigationWidth, 290) {
 		t.Fatalf("after A2 KeyRight: prefs=%+v changes=%+v", prefs, changes)
 	}
-	tt.Key(0, ui.KeyEnter) // reset -> 260
-	if !almostEq(prefs.NavigationWidth, 260) || len(changes) != 4 || !almostEq(changes[3].NavigationWidth, 260) {
+	tt.Key(0, ui.KeyEnter) // reset -> 280
+	if !almostEq(prefs.NavigationWidth, 280) || len(changes) != 4 || !almostEq(changes[3].NavigationWidth, 280) {
 		t.Fatalf("after A2 KeyEnter: prefs=%+v changes=%+v", prefs, changes)
 	}
 
@@ -273,7 +273,7 @@ func TestShellLayoutPrefsDragCommitResetAndCollapse(t *testing.T) {
 		t.Fatalf("after C1 release changes = %+v", changes)
 	}
 
-	// Drag-collapse A2: restores saved width (260), sets NavigationClosed=true, fires OnPrefsChange ONCE.
+	// Drag-collapse A2: restores saved width (280), sets NavigationClosed=true, fires OnPrefsChange ONCE.
 	tt.Advance(time.Second)
 	navSeam = bA2.X + bA2.W
 	tt.Press(navSeam, 300)
@@ -284,10 +284,10 @@ func TestShellLayoutPrefsDragCommitResetAndCollapse(t *testing.T) {
 	}
 	tt.Release(10, 300)
 	tt.Frame()
-	if !prefs.NavigationClosed || !almostEq(prefs.NavigationWidth, 260) || navCollapsed != 1 {
+	if !prefs.NavigationClosed || !almostEq(prefs.NavigationWidth, 280) || navCollapsed != 1 {
 		t.Fatalf("A2 drag-collapse state wrong: prefs=%+v navCollapsed=%d", prefs, navCollapsed)
 	}
-	if len(changes) != 6 || !changes[5].NavigationClosed || !almostEq(changes[5].NavigationWidth, 260) {
+	if len(changes) != 6 || !changes[5].NavigationClosed || !almostEq(changes[5].NavigationWidth, 280) {
 		t.Fatalf("A2 drag-collapse changes = %+v", changes)
 	}
 

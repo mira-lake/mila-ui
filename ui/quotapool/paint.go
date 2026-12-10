@@ -110,13 +110,13 @@ type poolPaintParams struct {
 type wavePaths struct{ front, back, crest ui.Path }
 
 type poolColors struct {
-	primary                                               theme.Tone
-	secondaryBorder, secondaryMark                        ui.Color
-	light                                                 bool
-	borderBase, borderControl, borderStrong, borderSubtle ui.Color
-	disabledBorder, disabledIcon                          ui.Color
-	surfaceCanvas, surfaceInset, surfaceRaised            ui.Color
-	textMuted, textPrimary                                ui.Color
+	primary                                                               theme.Tone
+	secondaryMark                                                         ui.Color
+	light, black                                                          bool
+	borderHairline, borderBase, borderControl, borderStrong, borderSubtle ui.Color
+	disabledBorder, disabledIcon                                          ui.Color
+	surfaceCanvas, surfaceInset, surfaceRaised                            ui.Color
+	textMuted, textPrimary                                                ui.Color
 }
 
 func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColors, paths *wavePaths) {
@@ -168,19 +168,16 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 	}
 
 	// 1. Outer cycle ring (or quiet hairline rim for single-pool subscriptions).
+	// Keep the empty cycle track recessed so the filled secondary arc stays
+	// immediately legible even on resting, inactive indicators across all modes.
 	trackColor := colors.borderSubtle
-	if params.selected || params.hovered {
-		trackColor = colors.borderControl
+	if colors.black {
+		trackColor = colors.borderHairline
 	}
 
-	ringFill := colors.secondaryBorder
-	switch {
-	case params.secondaryTier == healthWarn || params.secondaryTier == healthDanger:
-		ringFill = colors.secondaryMark
-	case customSecondary:
-		ringFill = colors.secondaryMark
-	case params.hovered || params.selected || params.active:
-		ringFill = colors.secondaryMark
+	ringFill := colors.secondaryMark
+	if params.secondaryTier == healthNormal && !customSecondary && (params.hovered || params.selected || params.active) {
+		ringFill = colors.secondaryMark.Mix(colors.textPrimary, 0.38)
 	}
 
 	switch {
@@ -223,7 +220,7 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 		// Single-pool subscription: uniform outer diameter with a quiet hairline rim.
 		rimStroke := max(float32(1.1), ringStroke*0.60)
 		rimColor := trackColor
-		if params.active && params.primaryTier == healthNormal {
+		if params.selected || params.hovered || (params.active && params.primaryTier == healthNormal) {
 			rimColor = colors.borderControl
 		}
 		if params.primaryTier == healthDanger && params.primaryFrac <= 0.004 {

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
@@ -54,16 +56,56 @@ func threadInfoFileTotals(files []threadInfoFile) (added, deleted uint64) {
 
 type threadInfoCollaborator struct {
 	ID, Parent, Title string
+	Provider          func() *ui.SVG
 	Tone              status.SessionTone
+	Completed         bool
+	Duration          string
+	TotalDuration     string
+	Relation          threadpanel.CollabRelation
+	Subscription      threadpanel.CollabSubscription
+	DeliveryMode      threadpanel.CollabDeliveryMode
+	Origin            threadpanel.CollabOrigin
+	Runtime           status.SessionRuntimeKind
+	Worktree          string
 }
 
 var threadInfoCollaborators = []threadInfoCollaborator{
-	{"revision", "", "ChildRevision", status.SessionAgents},
-	{"visual", "revision", "TreeVisual", status.SessionIdle},
-	{"keyboard", "revision", "ChildKeyboard", status.SessionAgents},
-	{"regression", "keyboard", "TreeRegression", status.SessionRunning},
-	{"architecture", "", "TreeArchitecture", status.SessionWaiting},
-	{"terminology", "", "TreeTerminology", status.SessionIdle},
+	{
+		ID: "revision", Title: "ChildRevision", Provider: brands.OpenAI,
+		Tone: status.SessionRunning, Duration: "1m 12s",
+		Relation: threadpanel.CollabRelationChildSession, Subscription: threadpanel.CollabSubscriptionSubscribed,
+		DeliveryMode: threadpanel.CollabDeliveryQueued, Runtime: status.RuntimeAgent, Worktree: "feat/review-markers",
+	},
+	{
+		ID: "visual", Parent: "revision", Title: "TreeVisual", Provider: brands.Gemini,
+		Tone: status.SessionIdle, Completed: true, TotalDuration: "46s",
+		Relation: threadpanel.CollabRelationSubagent, Subscription: threadpanel.CollabSubscriptionSubscribed,
+		DeliveryMode: threadpanel.CollabDeliveryImmediate,
+	},
+	{
+		ID: "keyboard", Parent: "revision", Title: "ChildKeyboard", Provider: brands.Claude,
+		Tone: status.SessionRunning, Duration: "54s",
+		Relation: threadpanel.CollabRelationChildSession, Subscription: threadpanel.CollabSubscriptionSubscribed,
+		DeliveryMode: threadpanel.CollabDeliveryQueued, Runtime: status.RuntimeCLI,
+	},
+	{
+		ID: "regression", Parent: "keyboard", Title: "TreeRegression", Provider: brands.OpenAI,
+		Tone: status.SessionRunning, Duration: "22s",
+		Relation: threadpanel.CollabRelationSubagent, Subscription: threadpanel.CollabSubscriptionSubscribed,
+		DeliveryMode: threadpanel.CollabDeliveryImmediate,
+	},
+	{
+		ID: "architecture", Title: "TreeArchitecture", Provider: brands.Claude,
+		Tone: status.SessionWaiting, Duration: "38s",
+		Relation: threadpanel.CollabRelationSubagent, Subscription: threadpanel.CollabSubscriptionSubscribed,
+		DeliveryMode: threadpanel.CollabDeliveryImmediate,
+	},
+	{
+		ID: "terminology", Title: "TreeTerminology", Provider: brands.Kimi,
+		Tone: status.SessionIdle, Completed: true, TotalDuration: "31s",
+		Relation: threadpanel.CollabRelationChildSession, Subscription: threadpanel.CollabSubscriptionUnwatched,
+		Origin: threadpanel.CollabOriginFork, Runtime: status.RuntimeAgent,
+	},
 }
 
 type threadInfoArtifactRevision struct {
@@ -154,12 +196,26 @@ func threadInfoOverviewData(locale string, now time.Time, extras bool) threadpan
 
 	collabs := make([]threadpanel.OverviewCollaborator, 0, len(threadInfoCollaborators))
 	for _, item := range threadInfoCollaborators {
+		var icon *ui.SVG
+		if item.Provider != nil {
+			icon = item.Provider()
+		}
 		collabs = append(collabs, threadpanel.OverviewCollaborator{
-			ID:          item.ID,
-			ParentID:    item.Parent,
-			Title:       t(item.Title),
-			Tone:        item.Tone,
-			DefaultOpen: item.ID == "revision",
+			ID:            item.ID,
+			ParentID:      item.Parent,
+			Title:         t(item.Title),
+			ProviderIcon:  icon,
+			Tone:          item.Tone,
+			Completed:     item.Completed,
+			Duration:      item.Duration,
+			TotalDuration: item.TotalDuration,
+			Relation:      item.Relation,
+			Subscription:  item.Subscription,
+			DeliveryMode:  item.DeliveryMode,
+			Origin:        item.Origin,
+			Runtime:       item.Runtime,
+			Worktree:      item.Worktree,
+			DefaultOpen:   item.ID == "revision",
 		})
 	}
 

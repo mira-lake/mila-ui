@@ -37,7 +37,7 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 		t.Fatal("the stage should own the full window, focus and the same route")
 	}
 	rail, ok := tt.AccessByRole(ui.RoleSplitter, "")
-	if !ok || rail.Offscreen || rail.Bounds.X != 308 || rail.Bounds.Y != 78 || rail.Bounds.W != 9 || rail.Bounds.H != 822 {
+	if !ok || rail.Offscreen || rail.Bounds.X != 328 || rail.Bounds.Y != 78 || rail.Bounds.W != 9 || rail.Bounds.H != 822 {
 		t.Fatalf("the wide stage should expose the native A2 divider at its real bounds: %+v", rail)
 	}
 	for _, label := range []string{"A2", "B1", "B2", "C1 · 01"} {
@@ -51,8 +51,8 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 	tt.Press(x, y)
 	tt.Move(x+20, y)
 	tt.Release(x+20, y)
-	if d.Navigation != 280 {
-		t.Fatalf("native drag set A2 width to %v, want 280", d.Navigation)
+	if d.Navigation != 300 {
+		t.Fatalf("native drag set A2 width to %v, want 300", d.Navigation)
 	}
 	clickOriginalSize(t, tt, "02")
 	if d.ToolID != 1 || !tt.HasText("C1 · 02") {
@@ -60,11 +60,11 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 	}
 
 	clickOriginalSize(t, tt, "Back to details")
-	if !tt.Focused("Original-size preview") || doc.Scroll.Y != detailY || d.Navigation != 280 {
+	if !tt.Focused("Original-size preview") || doc.Scroll.Y != detailY || d.Navigation != 300 {
 		t.Fatalf("back lost detail focus, scroll or width: focus=%v, scroll=%v, width=%v", tt.Focused("Original-size preview"), doc.Scroll.Y, d.Navigation)
 	}
 	clickOriginalSize(t, tt, "Original-size preview")
-	if rail, ok := tt.AccessByRole(ui.RoleSplitter, ""); !ok || rail.Bounds.X != 328 {
+	if rail, ok := tt.AccessByRole(ui.RoleSplitter, ""); !ok || rail.Bounds.X != 348 {
 		t.Fatalf("reopening lost the adjusted divider: %+v", rail)
 	}
 
@@ -127,8 +127,8 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 
 			clickOriginalSize(t, mt, "Original-size preview")
 			div, ok := mt.AccessByRole(ui.RoleSplitter, "Navigation divider")
-			if !ok || div.Offscreen || div.Bounds.X != 308 || div.Bounds.Y != tc.wantY || div.Bounds.H != tc.wantH {
-				t.Fatalf("%s divider bounds = %+v, want X=308 Y=%v H=%v", tc.code, div, tc.wantY, tc.wantH)
+			if !ok || div.Offscreen || div.Bounds.X != 328 || div.Bounds.Y != tc.wantY || div.Bounds.H != tc.wantH {
+				t.Fatalf("%s divider bounds = %+v, want X=328 Y=%v H=%v", tc.code, div, tc.wantY, tc.wantH)
 			}
 			if _, hasClose := mt.AccessByRole(ui.RoleButton, "Close"); hasClose {
 				t.Fatalf("%s should not render Windows caption buttons", tc.code)
@@ -140,12 +140,12 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 			mt.Move(dx+20, dy)
 			mt.Release(dx+20, dy)
 			d := tc.demo(sm)
-			if d.Navigation != 280 {
-				t.Fatalf("%s drag set Navigation = %v, want 280", tc.code, d.Navigation)
+			if d.Navigation != 300 {
+				t.Fatalf("%s drag set Navigation = %v, want 300", tc.code, d.Navigation)
 			}
 
 			clickOriginalSize(t, mt, "Back to details")
-			if !mt.Focused("Original-size preview") || doc.Scroll.Y != detailY || d.Navigation != 280 {
+			if !mt.Focused("Original-size preview") || doc.Scroll.Y != detailY || d.Navigation != 300 {
 				t.Fatalf("%s back to details lost focus/scroll/width: focus=%v scroll=%v nav=%v", tc.code, mt.Focused("Original-size preview"), doc.Scroll.Y, d.Navigation)
 			}
 
@@ -159,7 +159,7 @@ func TestShellLayoutOriginalSize(t *testing.T) {
 				t.Fatalf("%s module click 02: %v", tc.code, err)
 			}
 			mt.Frame()
-			if d.ToolID != 0 || d.Navigation != 280 {
+			if d.ToolID != 0 || d.Navigation != 300 {
 				t.Fatalf("%s module interaction mutated detail state: %+v", tc.code, *d)
 			}
 		})

@@ -29,22 +29,22 @@ func TestShellLayoutGalleryRoute(t *testing.T) {
 	x, y := rail.Bounds.X+rail.Bounds.W/2, rail.Bounds.Y+rail.Bounds.H/2
 	tt.Press(x, y)
 	tt.Move(x+20, y)
-	if got := s.Layouts.Code.Navigation; got != 280 {
-		t.Fatalf("wide form drag set A2 width to %v, want 280", got)
+	if got := s.Layouts.Code.Navigation; got != 300 {
+		t.Fatalf("wide form drag set A2 width to %v, want 300", got)
 	}
 	tt.SetSize(390, 900)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok {
 		t.Fatal("compact form exposed a native divider")
 	}
-	if got := s.Layouts.Code.Navigation; got != 260 {
-		t.Fatalf("hiding wide divider mid-drag did not restore drag-start width: A2=%v, want 260", got)
+	if got := s.Layouts.Code.Navigation; got != 280 {
+		t.Fatalf("hiding wide divider mid-drag did not restore drag-start width: A2=%v, want 280", got)
 	}
 	tt.SetSize(1440, 900)
 	tt.Frame()
 	tt.Release(x+40, y)
-	if got := s.Layouts.Code.Navigation; got != 260 {
-		t.Fatalf("wide form resumed the old drag after restoring wide mode: A2=%v, want 260", got)
+	if got := s.Layouts.Code.Navigation; got != 280 {
+		t.Fatalf("wide form resumed the old drag after restoring wide mode: A2=%v, want 280", got)
 	}
 
 	tt.SetSize(390, 900)
@@ -76,16 +76,16 @@ func TestShellGalleryCapturedRailPresentation(t *testing.T) {
 					c.SetTheme(theme.Theme(false))
 					renderCodeLayout(c, &d, width)
 				}, 1400, 600)
-				x, delta := float32(52+260), float32(20)
+				x, delta := float32(52+280), float32(20)
 				if toolRail {
 					x, delta = 1400-340, -20
 				}
-				start := [2]float32{260, 340}
+				start := [2]float32{280, 340}
 				tt.Press(x, 300)
 				tt.Move(x+delta, 300)
-				midDrag := [2]float32{280, 340}
+				midDrag := [2]float32{300, 340}
 				if toolRail {
-					midDrag = [2]float32{260, 360}
+					midDrag = [2]float32{280, 360}
 				}
 				if got := [2]float32{d.Navigation, d.Tool}; got != midDrag {
 					t.Fatalf("actual caller native drag: %v, want %v", got, midDrag)
@@ -211,18 +211,18 @@ func TestShellLayoutCompactToolSelectedAndDragCollapseReset(t *testing.T) {
 	}
 	rx, ry := rail.Bounds.X+rail.Bounds.W/2, rail.Bounds.Y+rail.Bounds.H/2
 	gt.Press(rx, ry)
-	gt.Move(rx-260, ry)
-	gt.Release(rx-260, ry)
+	gt.Move(rx-280, ry)
+	gt.Release(rx-280, ry)
 	if !s.Layouts.Code.NavigationClosed {
 		t.Fatalf("dragging A2 past threshold with DragCollapse enabled did not collapse A2 (nav=%v)", s.Layouts.Code.Navigation)
 	}
-	if s.Layouts.Code.Navigation != 260 {
-		t.Fatalf("drag-collapse did not preserve saved A2 width: got %v, want 260", s.Layouts.Code.Navigation)
+	if s.Layouts.Code.Navigation != 280 {
+		t.Fatalf("drag-collapse did not preserve saved A2 width: got %v, want 280", s.Layouts.Code.Navigation)
 	}
 
 	mustClick(t, gt, layoutCopy("zh-Hans", "ResetLayout"))
 	got := s.Layouts.Code
-	if got.Navigation != 260 || got.Tool != 340 || got.NavigationClosed || got.ToolClosed || got.DragCollapse {
+	if got.Navigation != 280 || got.Tool != 340 || got.NavigationClosed || got.ToolClosed || got.DragCollapse {
 		t.Fatalf("ResetLayout did not restore defaults: %+v", got)
 	}
 }

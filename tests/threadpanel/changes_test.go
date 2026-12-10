@@ -698,6 +698,7 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 	if !tt.HasText("unmodified lines") {
 		t.Fatal("expected ws.go separator restored after disabling IgnoreWhitespace")
 	}
+	hoverChangeRow(t, tt, "ws.go")
 	clickNamed(t, tt, "File actions: ws.go")
 	if err := tt.Click("Show whole file"); err != nil {
 		t.Fatalf("click Show whole file: %v", err)
@@ -730,7 +731,8 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 		t.Fatal("expected Expand all to unfold all visible files")
 	}
 
-	// Header ↗ Open file button.
+	// Header ↗ Open file button (revealed on row hover).
+	hoverChangeRow(t, tt, "internal/core/engine.go")
 	clickCenter(t, tt, ui.RoleButton, "Open in main tab: internal/core/engine.go")
 	if len(opened) != 1 || opened[0] != "internal/core/engine.go" {
 		t.Fatalf("OnOpenInWorkspace = %v", opened)
@@ -739,6 +741,7 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 	// Per-file ··· menu actions: Attach to chat (file-level), Copy path, Reveal in file manager, Unstage, Stage, Revert.
 	runFileAction := func(path, action string) {
 		t.Helper()
+		hoverChangeRow(t, tt, path)
 		clickNamed(t, tt, "File actions: "+path)
 		if err := tt.Click(action); err != nil {
 			t.Fatalf("click %q in menu for %s: %v", action, path, err)
@@ -751,6 +754,7 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 	}
 	runCopySubmenu := func(path, sub string) string {
 		t.Helper()
+		hoverChangeRow(t, tt, path)
 		clickNamed(t, tt, "File actions: "+path)
 		if err := tt.Click("Copy"); err != nil {
 			t.Fatalf("open Copy submenu for %s: %v", path, err)
@@ -791,6 +795,7 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 	// Disabling AllowStaging hides Stage/Unstage actions and Staged group.
 	data.AllowStaging = false
 	tt.Frame()
+	hoverChangeRow(t, tt, "ui/app/panel.go")
 	clickNamed(t, tt, "File actions: ui/app/panel.go")
 	if tt.HasText("Stage file") || tt.HasText("Unstage file") {
 		t.Fatal("Stage/Unstage actions must be omitted when AllowStaging=false")
@@ -1796,6 +1801,7 @@ func TestChangesPanelFileMenuOpenFilePrecedence(t *testing.T) {
 	tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
 
 	// When both callbacks are wired, the file menu's open-file action matches header precedence (OnOpenFileInTab).
+	hoverChangeRow(t, tt, firstPath)
 	clickCenter(t, tt, ui.RoleMenuButton, "File actions: "+firstPath)
 	tt.Frame()
 	clickCenter(t, tt, ui.RoleMenuItem, "Open in main tab")
@@ -1808,6 +1814,7 @@ func TestChangesPanelFileMenuOpenFilePrecedence(t *testing.T) {
 	tabOpened = nil
 	opts.OnOpenFileInTab = nil
 	tt.Frame()
+	hoverChangeRow(t, tt, firstPath)
 	clickCenter(t, tt, ui.RoleMenuButton, "File actions: "+firstPath)
 	tt.Frame()
 	clickCenter(t, tt, ui.RoleMenuItem, "Open in main tab")
@@ -1928,5 +1935,130 @@ func TestChangesIndexGroupCardExplicitReduceMotionInstant(t *testing.T) {
 	tt.Advance(60 * time.Millisecond)
 	if builds != before {
 		t.Fatalf("ChangesPanel group toggle ran %d intermediate animation rebuilds under explicit ReduceMotion", builds-before)
+	}
+}
+
+func hoverChangeRow(t *testing.T, tt *ui.Tester, path string) {
+	t.Helper()
+	rowBtn, ok := tt.AccessByRole(ui.RoleButton, path)
+	if !ok {
+		t.Fatalf("missing change row button %q", path)
+	}
+	tt.Move(rowBtn.Bounds.X+min(float32(40), rowBtn.Bounds.W/2), rowBtn.Bounds.Y+rowBtn.Bounds.H/2)
+	tt.Frame()
+}
+
+func TestChangesPanelViewedDiscContrastAndHoverReveal(t *testing.T) {
+	modes := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"light", theme.AppearanceLight},
+		{"dark", theme.AppearanceDark},
+		{"black", theme.AppearanceBlack},
+	}
+	for _, m := range modes {
+		t.Run(m.name, func(t *testing.T) {
+			data := sampleChangesData()
+			firstPath := data.Files[0].Path
+			state := &threadpanel.ChangesState{}
+			opts := threadpanel.ChangesOptions{
+				Width:             560,
+				ReduceMotion:      true,
+				OnOpenFileInTab:   func(string) {},
+				OnOpenInWorkspace: func(string) {},
+			}
+			tt := newChangesTester(state, &data, &opts, 560, 480, m.mode, "en")
+			tt.Move(555, 475)
+			tt.Frame()
+
+			// At rest, secondary row-tail actions hide while the viewed toggle stays visible.
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Open in main tab: "+firstPath); ok {
+				t.Fatal("open-in-tab button must hide on unhovered row")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleMenuButton, "File actions: "+firstPath); ok {
+				t.Fatal("file actions trigger must hide on unhovered row")
+			}
+			viewedRest, ok := tt.AccessByRole(ui.RoleButton, "Mark as viewed: "+firstPath)
+			if !ok {
+				t.Fatal("viewed toggle must stay visible at rest")
+			}
+
+			// Hovering reveals open-in-tab and file menu without shifting the viewed button.
+			hoverChangeRow(t, tt, firstPath)
+			openFirst, ok := tt.AccessByRole(ui.RoleButton, "Open in main tab: "+firstPath)
+			if !ok {
+				t.Fatal("hovering change row must reveal open-in-tab button")
+			}
+			menuFirst, ok := tt.AccessByRole(ui.RoleMenuButton, "File actions: "+firstPath)
+			if !ok {
+				t.Fatal("hovering change row must reveal file actions trigger")
+			}
+			viewedHovered, ok := tt.AccessByRole(ui.RoleButton, "Mark as viewed: "+firstPath)
+			if !ok || viewedHovered.Bounds.X != viewedRest.Bounds.X {
+				t.Fatalf("viewed button shifted on hover: rest=%.1f hover=%.1f", viewedRest.Bounds.X, viewedHovered.Bounds.X)
+			}
+
+			// Hovering an added-only row (+12 with no deletions) must align its
+			// hover-revealed actions on the exact same vertical rail as a +18/-4 row.
+			secondPath := data.Files[1].Path
+			hoverChangeRow(t, tt, secondPath)
+			openSecond, ok := tt.AccessByRole(ui.RoleButton, "Open in main tab: "+secondPath)
+			if !ok {
+				t.Fatal("hovering second change row must reveal open-in-tab button")
+			}
+			menuSecond, ok := tt.AccessByRole(ui.RoleMenuButton, "File actions: "+secondPath)
+			if !ok {
+				t.Fatal("hovering second change row must reveal file actions trigger")
+			}
+			if openSecond.Bounds.X != openFirst.Bounds.X || menuSecond.Bounds.X != menuFirst.Bounds.X {
+				t.Fatalf("hover-revealed row actions misaligned across rows with differing diff stats: row0=(open=%.1f menu=%.1f) row1=(open=%.1f menu=%.1f)",
+					openFirst.Bounds.X, menuFirst.Bounds.X, openSecond.Bounds.X, menuSecond.Bounds.X)
+			}
+
+			// Toggle viewed on and move pointer away: secondary actions must re-hide
+			// (KeepFocus prevents mouse click from pinning FocusWithin on the row) and
+			// solid disc must differ distinctly from unviewed hollow disc.
+			tt.Move(555, 475)
+			tt.Frame()
+			beforeImg := tt.Image()
+			cx := int(viewedRest.Bounds.X + viewedRest.Bounds.W/2)
+			cy := int(viewedRest.Bounds.Y + viewedRest.Bounds.H/2)
+			clickCenter(t, tt, ui.RoleButton, "Mark as viewed: "+firstPath)
+			tt.Move(555, 475)
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Open in main tab: "+firstPath); ok {
+				t.Fatal("open-in-tab button must hide again after clicking viewed and moving pointer away")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleMenuButton, "File actions: "+firstPath); ok {
+				t.Fatal("file actions trigger must hide again after clicking viewed and moving pointer away")
+			}
+			viewedAfter, ok := tt.AccessByRole(ui.RoleButton, "Mark as not viewed: "+firstPath)
+			if !ok || !viewedAfter.Checked {
+				t.Fatalf("viewed toggle must report Checked=true for assistive technology: ok=%v checked=%v", ok, viewedAfter.Checked)
+			}
+			afterImg := tt.Image()
+			tok := theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}).Tokens()
+			wantDisc := tok.Text.Primary
+			var matchedDisc bool
+			for dy := -5; dy <= 5; dy++ {
+				for dx := -5; dx <= 5; dx++ {
+					px := afterImg.RGBAAt(cx+dx, cy+dy)
+					if px.R == wantDisc.R && px.G == wantDisc.G && px.B == wantDisc.B {
+						matchedDisc = true
+						break
+					}
+				}
+				if matchedDisc {
+					break
+				}
+			}
+			if !matchedDisc {
+				t.Fatalf("viewed solid disc missing primary ink %+v around (%d,%d)", wantDisc, cx, cy)
+			}
+			if beforeImg.RGBAAt(cx-4, cy) == afterImg.RGBAAt(cx-4, cy) && beforeImg.RGBAAt(cx+4, cy) == afterImg.RGBAAt(cx+4, cy) {
+				t.Fatal("viewed toggle pixels did not change visibly between unviewed and viewed states")
+			}
+		})
 	}
 }

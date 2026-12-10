@@ -119,7 +119,7 @@ func TestSessionCanvasFarRightScrollbarAndSynchronizedTrack(t *testing.T) {
 	if !ok {
 		t.Fatal("expected docked companion complementary region at 1100 DIP")
 	}
-	anchorDocked, ok := tt.AccessByRole(ui.RoleButton, "Collapse companion panel (right-click to configure)")
+	anchorDocked, ok := tt.AccessByRole(ui.RoleButton, "Collapse companion panel")
 	if !ok {
 		t.Fatal("missing docked collapse anchor button")
 	}
@@ -146,7 +146,7 @@ func TestSessionCanvasFarRightScrollbarAndSynchronizedTrack(t *testing.T) {
 	dockedBodyX := bodyBounds.X
 
 	// Collapse docked companion via anchor button.
-	if err := tt.Click("Collapse companion panel (right-click to configure)"); err != nil {
+	if err := tt.Click("Collapse companion panel"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -158,7 +158,7 @@ func TestSessionCanvasFarRightScrollbarAndSynchronizedTrack(t *testing.T) {
 	if _, stillDocked := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); stillDocked {
 		t.Fatal("docked companion should unmount when collapsed")
 	}
-	anchorCollapsed, ok := tt.AccessByRole(ui.RoleButton, "Expand companion panel (right-click to configure)")
+	anchorCollapsed, ok := tt.AccessByRole(ui.RoleButton, "Expand companion panel")
 	if !ok {
 		t.Fatal("missing expand anchor button after collapse")
 	}
@@ -308,13 +308,13 @@ func TestSessionCanvasWideNarrowBreakpointAndTransientDismissal(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	// Wide (>= 740 DIP): docked companion is open.
+	// Wide (>= 880 DIP): docked companion is open.
 	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); !ok {
 		t.Fatal("expected docked companion at 960 DIP")
 	}
 
-	// Open right-click config popover in wide mode, then narrow across 740 DIP breakpoint.
-	if err := tt.RightClick("Collapse companion panel (right-click to configure)"); err != nil {
+	// Open right-click config popover in wide mode, then narrow across 880 DIP breakpoint.
+	if err := tt.RightClick("Collapse companion panel"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -322,9 +322,9 @@ func TestSessionCanvasWideNarrowBreakpointAndTransientDismissal(t *testing.T) {
 		t.Fatal("expected config popover to open on right-click")
 	}
 
-	// Narrow (< 740 DIP): docked companion auto-collapses without overwriting UserClosed,
+	// Narrow (< 880 DIP): docked companion auto-collapses without overwriting UserClosed,
 	// and transient config popover dismisses cleanly.
-	tt.SetSize(680, 720)
+	tt.SetSize(800, 720)
 	tt.Frame()
 	tt.Frame()
 
@@ -335,11 +335,11 @@ func TestSessionCanvasWideNarrowBreakpointAndTransientDismissal(t *testing.T) {
 		t.Fatal("expected config popover to dismiss across wide->narrow transition")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); ok {
-		t.Fatal("docked companion must auto-collapse below 740 DIP")
+		t.Fatal("docked companion must auto-collapse below 880 DIP")
 	}
 
 	// Click anchor in narrow mode -> opens 296-DIP floating overlay popover.
-	if err := tt.Click("Open companion panel overlay (right-click to configure)"); err != nil {
+	if err := tt.Click("Open companion panel overlay"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -361,8 +361,8 @@ func TestSessionCanvasWideNarrowBreakpointAndTransientDismissal(t *testing.T) {
 		t.Fatal("expected Escape to dismiss narrow overlay")
 	}
 
-	// Re-open narrow overlay, then widen back to >= 740 DIP: overlay auto-dismisses and docked restores.
-	if err := tt.Click("Open companion panel overlay (right-click to configure)"); err != nil {
+	// Re-open narrow overlay, then widen back to >= 880 DIP: overlay auto-dismisses and docked restores.
+	if err := tt.Click("Open companion panel overlay"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -375,10 +375,10 @@ func TestSessionCanvasWideNarrowBreakpointAndTransientDismissal(t *testing.T) {
 	tt.Frame()
 
 	if state.Companion.OverlayOpen {
-		t.Fatal("expected narrow overlay to auto-dismiss when widening >= 740 DIP")
+		t.Fatal("expected narrow overlay to auto-dismiss when widening >= 880 DIP")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); !ok {
-		t.Fatal("expected docked companion to auto-restore when widening >= 740 DIP")
+		t.Fatal("expected docked companion to auto-restore when widening >= 880 DIP")
 	}
 }
 
@@ -408,7 +408,7 @@ func TestCompanionConfigPopoverReorderToggleAndGlobalDisable(t *testing.T) {
 	tt.Frame()
 
 	// Open right-click config popover.
-	if err := tt.RightClick("Collapse companion panel (right-click to configure)"); err != nil {
+	if err := tt.RightClick("Collapse companion panel"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -489,7 +489,7 @@ func TestCompanionConfigPopoverReorderToggleAndGlobalDisable(t *testing.T) {
 	if state.Companion.ConfigOpen {
 		t.Fatal("expected Escape to dismiss config popover")
 	}
-	if err := tt.Click("Open companion panel overlay (right-click to configure)"); err != nil {
+	if err := tt.Click("Open companion panel overlay"); err != nil {
 		t.Fatalf("anchor button must stay visible and clickable when globally disabled: %v", err)
 	}
 	tt.Frame()
@@ -560,7 +560,7 @@ func TestSessionCanvasFullBleedMode(t *testing.T) {
 	}
 
 	// Collapsing docked companion lets full-bleed viewport reclaim full canvas width.
-	if err := tt.Click("Collapse companion panel (right-click to configure)"); err != nil {
+	if err := tt.Click("Collapse companion panel"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -641,7 +641,7 @@ func TestSessionCanvasLeftRailTopLeftAndAutoHide(t *testing.T) {
 		t.Fatal("expected LeftRail to auto-hide when primary width drops below 440 DIP")
 	}
 
-	// Widening back to 500 DIP (>= 440, still < 740 so companion stays undocked): LeftRail reappears.
+	// Widening back to 500 DIP (>= 440, still < 880 so companion stays undocked): LeftRail reappears.
 	tt.SetSize(500, 720)
 	tt.Frame()
 	tt.Frame()
@@ -980,7 +980,7 @@ func TestCompanionStandalonePrefsDefaultHiddenAndDismissTransient(t *testing.T) 
 		t.Fatal("default-hidden card must not render initially")
 	}
 
-	if err := tt.RightClick("Collapse companion panel (right-click to configure)"); err != nil {
+	if err := tt.RightClick("Collapse companion panel"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -1030,9 +1030,9 @@ func TestSessionCanvasExplicitWidthOverrideAndConvergence(t *testing.T) {
 		tt.Frame()
 
 		if _, docked := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); docked {
-			t.Fatal("expected narrow overlay mode when explicit AvailableWidth=600 < 740")
+			t.Fatal("expected narrow overlay mode when explicit AvailableWidth=600 < 880")
 		}
-		if _, ok := tt.AccessByRole(ui.RoleButton, "Open companion panel overlay (right-click to configure)"); !ok {
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Open companion panel overlay"); !ok {
 			t.Fatal("expected narrow overlay anchor button when explicit AvailableWidth=600")
 		}
 		leftMargin := bodyB.X - canvasB.X
@@ -1084,7 +1084,7 @@ func TestSessionCanvasExplicitWidthOverrideAndConvergence(t *testing.T) {
 
 		dockedComp, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel")
 		if !ok {
-			t.Fatal("expected docked companion when explicit AvailableWidth=900 >= 740")
+			t.Fatal("expected docked companion when explicit AvailableWidth=900 >= 880")
 		}
 		if bodyB.X+bodyB.W > dockedComp.Bounds.X+0.5 {
 			t.Fatalf("body overlaps docked companion under explicit AvailableWidth=900: body=%+v docked=%+v", bodyB, dockedComp.Bounds)
@@ -1260,7 +1260,7 @@ func TestCompanionPaneHiddenAndLateDisabledRetiresPopovers(t *testing.T) {
 		tt.Frame()
 
 		// Open config popover, then hide the host while keeping CompanionPane built.
-		if err := tt.RightClick("Collapse companion panel (right-click to configure)"); err != nil {
+		if err := tt.RightClick("Collapse companion panel"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -1282,7 +1282,7 @@ func TestCompanionPaneHiddenAndLateDisabledRetiresPopovers(t *testing.T) {
 		availW = 600
 		tt.Frame()
 		tt.Frame()
-		if err := tt.Click("Open companion panel overlay (right-click to configure)"); err != nil {
+		if err := tt.Click("Open companion panel overlay"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -1300,7 +1300,7 @@ func TestCompanionPaneHiddenAndLateDisabledRetiresPopovers(t *testing.T) {
 		hidden = false
 		tt.Frame()
 		tt.Frame()
-		if err := tt.RightClick("Open companion panel overlay (right-click to configure)"); err != nil {
+		if err := tt.RightClick("Open companion panel overlay"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -1312,7 +1312,7 @@ func TestCompanionPaneHiddenAndLateDisabledRetiresPopovers(t *testing.T) {
 		if state.ConfigOpen {
 			t.Fatal("expected Escape to dismiss recovered config popover")
 		}
-		if anchor, ok := tt.AccessByRole(ui.RoleButton, "Open companion panel overlay (right-click to configure)"); !ok || !anchor.Focused {
+		if anchor, ok := tt.AccessByRole(ui.RoleButton, "Open companion panel overlay"); !ok || !anchor.Focused {
 			t.Fatalf("expected Escape to return focus to visible anchor after recovery, anchor=%+v ok=%v", anchor, ok)
 		}
 	})
@@ -1343,7 +1343,7 @@ func TestCompanionPaneHiddenAndLateDisabledRetiresPopovers(t *testing.T) {
 		tt.Frame()
 		tt.Frame()
 
-		if err := tt.RightClick("Collapse companion panel (right-click to configure)"); err != nil {
+		if err := tt.RightClick("Collapse companion panel"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -1369,7 +1369,7 @@ func TestCompanionPaneHiddenAndLateDisabledRetiresPopovers(t *testing.T) {
 		lateDisabled = false
 		tt.Frame()
 		tt.Frame()
-		if err := tt.RightClick("Collapse companion panel (right-click to configure)"); err != nil {
+		if err := tt.RightClick("Collapse companion panel"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -1667,18 +1667,25 @@ func TestSessionCanvasRTLCompanionAndBodyDoNotOverlap(t *testing.T) {
 			if !ok {
 				t.Fatal("expected docked companion complementary region in RTL")
 			}
-			anchor, ok := tt.AccessByRole(ui.RoleButton, "Collapse companion panel (right-click to configure)")
+			anchor, ok := tt.AccessByRole(ui.RoleButton, "Collapse companion panel")
 			if !ok {
 				t.Fatal("missing docked companion anchor button in RTL")
 			}
 
-			// In RTL, End is on the left side, so docked companion and its anchor
-			// sit near canvas left edge and body/dock stay to their right without overlap.
+			// In RTL, End is on the left side, so docked companion and its top-right
+			// capsule controls sit near canvas left edge and body/dock stay to their right without overlap.
 			if dockedComp.Bounds.X > canvasBounds.X+40 {
 				t.Fatalf("expected RTL docked companion near left (End) edge, got %+v in canvas %+v", dockedComp.Bounds, canvasBounds)
 			}
-			if anchor.Bounds.X > canvasBounds.X+40 {
-				t.Fatalf("expected RTL companion anchor near left (End) edge, got %+v in canvas %+v", anchor.Bounds, canvasBounds)
+			settingsBtn, ok := tt.AccessByRole(ui.RoleButton, "Companion panel settings")
+			if !ok {
+				t.Fatal("missing companion settings button in RTL")
+			}
+			if settingsBtn.Bounds.X > canvasBounds.X+40 {
+				t.Fatalf("expected RTL companion settings near left (End) edge, got %+v in canvas %+v", settingsBtn.Bounds, canvasBounds)
+			}
+			if anchor.Bounds.X > canvasBounds.X+72 {
+				t.Fatalf("expected RTL companion anchor inside left-aligned capsule, got %+v in canvas %+v", anchor.Bounds, canvasBounds)
 			}
 			if bodyBounds.X < dockedComp.Bounds.X+dockedComp.Bounds.W-0.5 {
 				t.Fatalf("RTL body overlaps docked companion: bodyLeft=%.1f companionRight=%.1f", bodyBounds.X, dockedComp.Bounds.X+dockedComp.Bounds.W)
@@ -1737,7 +1744,7 @@ func TestCompanionConfigPopoverScrollsInShortWindowAndReturnsFocus(t *testing.T)
 	tt.Frame()
 	tt.Frame()
 
-	const anchorLabel = "Open companion panel overlay (right-click to configure)"
+	const anchorLabel = "Open companion panel overlay"
 	anchor, ok := tt.AccessByRole(ui.RoleButton, anchorLabel)
 	if !ok {
 		t.Fatal("missing narrow companion anchor button")
@@ -1788,5 +1795,387 @@ func TestCompanionConfigPopoverScrollsInShortWindowAndReturnsFocus(t *testing.T)
 	anchor, ok = tt.AccessByRole(ui.RoleButton, anchorLabel)
 	if !ok || !anchor.Focused {
 		t.Fatalf("expected focus returned to companion anchor after Escape, got ok=%v focused=%v", ok, anchor.Focused)
+	}
+}
+
+func TestCompanionDirectSettingsButtonAndEscapeFocus(t *testing.T) {
+	var state threadpanel.CompanionState
+	var prefs threadpanel.CompanionPrefs
+	envOpen, collabOpen := false, true
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.CompanionPane(c.Key("comp-settings"), &state, threadpanel.CompanionOptions{
+			Prefs:           &prefs,
+			Cards:           cards,
+			AvailableWidth:  960,
+			AvailableHeight: 680,
+			ReduceMotion:    true,
+		})
+	}, 960, 680, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+
+	// Left-clicking the dedicated settings button opens the config popover directly.
+	if err := tt.Click("Companion panel settings"); err != nil {
+		t.Fatalf("click settings button: %v", err)
+	}
+	tt.Frame()
+	if !state.ConfigOpen {
+		t.Fatal("expected ConfigOpen=true after clicking settings button")
+	}
+	if !tt.HasText("Companion cards") {
+		t.Fatalf("expected config popover contents, texts=%v", tt.Texts())
+	}
+
+	// Escape closes the config popover and returns focus to the settings button.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if state.ConfigOpen {
+		t.Fatal("expected ConfigOpen=false after Escape")
+	}
+	settingsBtn, ok := tt.AccessByRole(ui.RoleButton, "Companion panel settings")
+	if !ok || !settingsBtn.Focused {
+		t.Fatalf("expected focus returned to settings button after Escape, got ok=%v focused=%v", ok, settingsBtn.Focused)
+	}
+}
+
+func TestCachePolicyControlSplitToggleAndMenu(t *testing.T) {
+	// Nil state must panic clearly.
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("expected panic on nil *CachePolicyState")
+			}
+		}()
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			threadpanel.CachePolicyControl(c.Key("nil-cache"), nil, threadpanel.CachePolicyOptions{})
+		}, 320, 120)
+		tt.Frame()
+	}()
+
+	for _, appearance := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(fmt.Sprintf("appearance-%v", appearance), func(t *testing.T) {
+			var canvasState threadpanel.SessionCanvasState
+			var prefs threadpanel.CompanionPrefs
+			var cacheState threadpanel.CachePolicyState
+			mode := threadpanel.CachePolicyOff
+			envOpen, collabOpen := false, true
+
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
+				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: appearance}))
+				threadpanel.SessionCanvas(c.Key("canvas"), &canvasState, threadpanel.SessionCanvasOptions{
+					Body: func() {
+						ui.Text(c, "Session content").FontSize(theme.TokensOf(c).Typography.Body)
+					},
+					Companion: threadpanel.CompanionOptions{
+						Prefs: &prefs,
+						Cards: cards,
+						LeadingActions: func() {
+							c.Key("cache-policy")
+							threadpanel.CachePolicyControl(c, &cacheState, threadpanel.CachePolicyOptions{
+								Mode:         mode,
+								ReduceMotion: true,
+								OnChange: func(next threadpanel.CachePolicyMode) {
+									mode = next
+								},
+							})
+						},
+						ReduceMotion: true,
+					},
+					ReduceMotion: true,
+				})
+			}, 1040, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.Frame()
+			tt.Frame()
+
+			groupOff, ok := tt.AccessByRole(ui.RoleGroup, "Cache policy")
+			if !ok {
+				t.Fatal("missing Cache policy group in companion capsule")
+			}
+			anchorOff, ok := tt.AccessByRole(ui.RoleButton, "Collapse companion panel")
+			if !ok {
+				t.Fatal("missing companion collapse toggle")
+			}
+
+			// 1. Click main toggle from Off -> activates default AutoCompact without opening menu.
+			if err := tt.Click("Enable auto compact"); err != nil {
+				t.Fatalf("click main toggle from off: %v", err)
+			}
+			tt.Frame()
+			if mode != threadpanel.CachePolicyAutoCompact {
+				t.Fatalf("mode after first toggle click = %q, want %q", mode, threadpanel.CachePolicyAutoCompact)
+			}
+			if cacheState.MenuOpen {
+				t.Fatal("main toggle click must not open the mode menu")
+			}
+			groupCompact, ok := tt.AccessByRole(ui.RoleGroup, "Cache policy")
+			if !ok || !almostEqual(groupCompact.Bounds.W, groupOff.Bounds.W, 0.5) {
+				t.Fatalf("expected fixed icon-only width across Off/AutoCompact: off=%+v compact=%+v", groupOff.Bounds, groupCompact.Bounds)
+			}
+			anchorCompact, ok := tt.AccessByRole(ui.RoleButton, "Collapse companion panel")
+			if !ok || !almostEqual(anchorCompact.Bounds.X, anchorOff.Bounds.X, 0.5) {
+				t.Fatalf("companion toggle shifted horizontally: off=%+v compact=%+v", anchorOff.Bounds, anchorCompact.Bounds)
+			}
+
+			// 2. Click main toggle again -> disables back to Off.
+			if err := tt.Click("Disable cache policy"); err != nil {
+				t.Fatalf("click main toggle to disable: %v", err)
+			}
+			tt.Frame()
+			if mode != threadpanel.CachePolicyOff {
+				t.Fatalf("mode after second toggle click = %q, want %q", mode, threadpanel.CachePolicyOff)
+			}
+
+			// 3. From Off, click caret -> open 2-item pure-text menu and select KeepWarm directly.
+			if err := tt.Click("Choose cache policy"); err != nil {
+				t.Fatalf("open cache policy menu: %v", err)
+			}
+			tt.Frame()
+			if !cacheState.MenuOpen {
+				t.Fatal("expected cache policy menu open after clicking caret")
+			}
+			if !tt.HasText("Auto compact") || !tt.HasText("Keep warm") {
+				t.Fatalf("missing expected pure-text menu entries; texts=%v", tt.Texts())
+			}
+			if err := tt.Click("Keep warm"); err != nil {
+				t.Fatalf("select Keep warm: %v", err)
+			}
+			tt.Frame()
+			if mode != threadpanel.CachePolicyKeepWarm {
+				t.Fatalf("mode after menu selection = %q, want %q", mode, threadpanel.CachePolicyKeepWarm)
+			}
+			if cacheState.MenuOpen {
+				t.Fatal("expected cache policy menu closed after selecting mode")
+			}
+			groupWarm, ok := tt.AccessByRole(ui.RoleGroup, "Cache policy")
+			if !ok || !almostEqual(groupWarm.Bounds.W, groupOff.Bounds.W, 0.5) {
+				t.Fatalf("expected fixed icon-only width in KeepWarm: off=%+v warm=%+v", groupOff.Bounds, groupWarm.Bounds)
+			}
+
+			// 4. Disable from KeepWarm -> sticky strategy remains KeepWarm; re-enabling reactivates KeepWarm.
+			if err := tt.Click("Disable cache policy"); err != nil {
+				t.Fatalf("disable Keep warm: %v", err)
+			}
+			tt.Frame()
+			if mode != threadpanel.CachePolicyOff {
+				t.Fatalf("mode after disabling KeepWarm = %q, want %q", mode, threadpanel.CachePolicyOff)
+			}
+			if err := tt.Click("Enable keep warm"); err != nil {
+				t.Fatalf("re-enable sticky Keep warm via main toggle: %v", err)
+			}
+			tt.Frame()
+			if mode != threadpanel.CachePolicyKeepWarm {
+				t.Fatalf("re-enabling via main toggle must preserve sticky KeepWarm, got %q", mode)
+			}
+
+			// 5. Switch back to AutoCompact via menu -> sticky strategy updates to AutoCompact.
+			if err := tt.Click("Choose cache policy"); err != nil {
+				t.Fatalf("open menu to switch back to AutoCompact: %v", err)
+			}
+			tt.Frame()
+			if err := tt.Click("Auto compact"); err != nil {
+				t.Fatalf("select Auto compact: %v", err)
+			}
+			tt.Frame()
+			if mode != threadpanel.CachePolicyAutoCompact {
+				t.Fatalf("mode after switching back to AutoCompact = %q, want %q", mode, threadpanel.CachePolicyAutoCompact)
+			}
+			if err := tt.Click("Disable cache policy"); err != nil {
+				t.Fatalf("disable AutoCompact: %v", err)
+			}
+			tt.Frame()
+			if err := tt.Click("Enable auto compact"); err != nil {
+				t.Fatalf("re-enable sticky AutoCompact: %v", err)
+			}
+			tt.Frame()
+			if mode != threadpanel.CachePolicyAutoCompact {
+				t.Fatalf("re-enabling after switching back must use AutoCompact, got %q", mode)
+			}
+
+			// 6. DismissTransient closes menu without altering mode or sticky strategy.
+			if err := tt.Click("Choose cache policy"); err != nil {
+				t.Fatalf("re-open menu for DismissTransient: %v", err)
+			}
+			tt.Frame()
+			if !cacheState.MenuOpen {
+				t.Fatal("expected menu open before DismissTransient")
+			}
+			cacheState.DismissTransient()
+			tt.Frame()
+			if cacheState.MenuOpen {
+				t.Fatal("expected DismissTransient to close menu")
+			}
+			if mode != threadpanel.CachePolicyAutoCompact {
+				t.Fatalf("DismissTransient must preserve mode, got %q", mode)
+			}
+		})
+	}
+}
+
+func TestSessionCanvasBottomScrollFade(t *testing.T) {
+	modes := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"light", theme.AppearanceLight},
+		{"dark", theme.AppearanceDark},
+		{"black", theme.AppearanceBlack},
+	}
+	for _, m := range modes {
+		t.Run(m.name, func(t *testing.T) {
+			app := theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode})
+			tok := app.Tokens()
+			var canvasState threadpanel.SessionCanvasState
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				theme.Adopt(c, app)
+				ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
+					threadpanel.SessionCanvas(c.Key("canvas"), &canvasState, threadpanel.SessionCanvasOptions{
+						MaxWidth:          500,
+						BodyPaddingTop:    4,
+						BodyPaddingBottom: 4,
+						ReduceMotion:      true,
+						Body: func() {
+							// Tall high-contrast solid block so bottom scroll clipping is measurable.
+							ui.Box(c.Key("tall-block")).FillWidth().Height(900).Background(tok.Text.Primary)
+						},
+						BottomDock: func() {
+							ui.Box(c.Key("dock")).FillWidth().Height(50).Background(tok.Surface.Raised)
+						},
+					})
+				})
+			}, 640, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.Frame()
+			tt.Frame()
+
+			if canvasState.Scroll.MaxY <= 2 {
+				t.Fatalf("expected scrollable overflow, got MaxY=%.1f", canvasState.Scroll.MaxY)
+			}
+			// Sample inside the 24-DIP bottom fade band (viewport y ∈ [0,250)) yet
+			// strictly above BodyPaddingBottom=4 (y < 246) so the pixel belongs to
+			// tall-block at both scroll top and scroll bottom.
+			sampleY := 240
+			imgOverflow := tt.Image()
+			edgePx := imgOverflow.RGBAAt(320, sampleY)
+			midPx := imgOverflow.RGBAAt(320, 120)
+			if edgePx == midPx {
+				t.Fatalf("expected bottom scroll fade when content overflows below: edge=%+v mid=%+v", edgePx, midPx)
+			}
+
+			// Scrolling all the way to the bottom clears the fade so bottom content stays crisp.
+			for range 8 {
+				tt.Wheel(320, 120, 0, 400)
+				tt.Frame()
+			}
+			if canvasState.Scroll.Y < canvasState.Scroll.MaxY-2 {
+				t.Fatalf("failed to scroll to bottom: Y=%.1f MaxY=%.1f", canvasState.Scroll.Y, canvasState.Scroll.MaxY)
+			}
+			tt.Frame()
+			imgBottom := tt.Image()
+			bottomEdgePx := imgBottom.RGBAAt(320, sampleY)
+			if bottomEdgePx != midPx {
+				t.Fatalf("expected bottom fade to clear at scroll end: edge=%+v mid=%+v", bottomEdgePx, midPx)
+			}
+		})
+	}
+}
+
+func TestSessionCanvasDefaultTopPaddingClearsFloatingCompanionCapsule(t *testing.T) {
+	var state threadpanel.SessionCanvasState
+	var prefs threadpanel.CompanionPrefs
+	envOpen, collabOpen := false, false
+	var firstMsgH ui.Handle
+	var firstMsgB ui.Rect
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
+			Body: func() {
+				ui.Box(c.Key("first-msg")).FillWidth().Height(60).Bind(&firstMsgH)
+			},
+			Companion: threadpanel.CompanionOptions{
+				Prefs:        &prefs,
+				Cards:        cards,
+				ReduceMotion: true,
+			},
+			ReduceMotion: true,
+		})
+		firstMsgB = firstMsgH.Bounds(c)
+	}, 760, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Frame()
+	tt.Frame()
+
+	anchor, ok := tt.AccessByRole(ui.RoleButton, "Open companion panel overlay")
+	if !ok {
+		t.Fatal("expected narrow-mode companion overlay button at 760 DIP")
+	}
+	if firstMsgB.Y < anchor.Bounds.Y+anchor.Bounds.H+2 {
+		t.Fatalf("first message Y=%.1f overlaps top-right companion capsule bottom=%.1f",
+			firstMsgB.Y, anchor.Bounds.Y+anchor.Bounds.H)
+	}
+}
+
+func TestCompanionConfigBreakpointReturnsFocusToInvokingControl(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		openVia   string
+		wantFocus string
+	}{
+		{name: "settings-button", openVia: "settings", wantFocus: "Companion panel settings"},
+		{name: "layers-right-click", openVia: "right-click", wantFocus: "Open companion panel overlay"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state threadpanel.SessionCanvasState
+			var prefs threadpanel.CompanionPrefs
+			envOpen, collabOpen := false, false
+
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
+				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				threadpanel.SessionCanvas(c.Key("canvas"), &state, threadpanel.SessionCanvasOptions{
+					Body: func() {
+						ui.Box(c.Key("body")).FillWidth().Height(120)
+					},
+					Companion: threadpanel.CompanionOptions{
+						Prefs:        &prefs,
+						Cards:        cards,
+						ReduceMotion: true,
+					},
+					ReduceMotion: true,
+				})
+			}, 960, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt.Frame()
+			tt.Frame()
+
+			if tc.openVia == "settings" {
+				if err := tt.Click("Companion panel settings"); err != nil {
+					t.Fatalf("click settings button: %v", err)
+				}
+			} else {
+				if err := tt.RightClick("Collapse companion panel"); err != nil {
+					t.Fatalf("right-click layers button: %v", err)
+				}
+			}
+			tt.Frame()
+			if !state.Companion.ConfigOpen {
+				t.Fatal("expected config popover open before crossing breakpoint")
+			}
+
+			// Narrow across 880-DIP docking breakpoint: popover dismisses and focus
+			// returns to the button that opened it (settings gear vs layers toggle).
+			tt.SetSize(800, 720)
+			tt.Frame()
+			tt.Frame()
+			if state.Companion.ConfigOpen {
+				t.Fatal("expected config popover dismissed across 880-DIP breakpoint")
+			}
+			if !tt.Focused(tc.wantFocus) {
+				t.Fatalf("expected focus on %q after breakpoint dismissal", tc.wantFocus)
+			}
+		})
 	}
 }

@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -103,7 +104,11 @@ func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOpti
 	}
 	bodyPadTop := o.BodyPaddingTop
 	if bodyPadTop <= 0 {
-		bodyPadTop = theme.SpacePanel
+		if len(o.Companion.Cards) > 0 {
+			bodyPadTop = o.Companion.effectiveStackTop()
+		} else {
+			bodyPadTop = theme.SpacePanel
+		}
 	}
 	bodyPadBottom := o.BodyPaddingBottom
 	if bodyPadBottom <= 0 {
@@ -246,25 +251,51 @@ func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOpti
 			} else {
 				// Full-width ui.Scroll pins the vertical scrollbar to the far-right
 				// canvas edge regardless of whether the floating CompanionPane is open.
-				ui.Scroll(c.Key("session-canvas-scroll")).
+				scrollEl := ui.Scroll(c.Key("session-canvas-scroll")).
 					TrackScroll(&state.Scroll).
 					FillWidth().Grow(1).MinWidth(0).MinHeight(0).
-					ScrollbarInsets(4, 0, 4, 0).
-					Children(func() {
-						ui.Column(c.Key("session-canvas-body-wrap")).
-							FillWidth().MinWidth(0).AlignItems(ui.Center).
-							Padding(bodyPadTop, 0, bodyPadBottom, 0).
-							PaddingStart(bodyPadLeft).PaddingEnd(bodyPadRight).
-							Children(func() {
-								ui.Column(c.Key("session-canvas-body")).
-									FillWidth().MaxWidth(maxW).MinWidth(0).
-									Children(func() {
-										if o.Body != nil {
-											o.Body()
-										}
-									})
-							})
+					ScrollbarInsets(4, 0, 4, 0)
+				if o.BottomDock != nil {
+					fadeBg := theme.TokensOf(c).Surface.Canvas
+					rtl := c.Direction() == ui.RightToLeft
+					scroll := &state.Scroll
+					scrollEl.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+						if scroll.MaxY <= 2 || scroll.Y >= scroll.MaxY-2 || r.W <= 0 || r.H <= 0 {
+							return
+						}
+						fadeH := min(float32(24), r.H*0.20)
+						const scrollbarGutter float32 = 12
+						x := r.X
+						w := r.W - scrollbarGutter
+						if rtl {
+							x = r.X + scrollbarGutter
+						}
+						if fadeH <= 0 || w <= 0 {
+							return
+						}
+						pt.FillGradient(ui.Rect{X: x, Y: r.Y + r.H - fadeH, W: w, H: fadeH}, ui.LinearGradient{
+							From:  paintutil.TransparentOf(fadeBg),
+							To:    fadeBg,
+							Angle: 180,
+							End:   0.92,
+						}, 0)
 					})
+				}
+				scrollEl.Children(func() {
+					ui.Column(c.Key("session-canvas-body-wrap")).
+						FillWidth().MinWidth(0).AlignItems(ui.Center).
+						Padding(bodyPadTop, 0, bodyPadBottom, 0).
+						PaddingStart(bodyPadLeft).PaddingEnd(bodyPadRight).
+						Children(func() {
+							ui.Column(c.Key("session-canvas-body")).
+								FillWidth().MaxWidth(maxW).MinWidth(0).
+								Children(func() {
+									if o.Body != nil {
+										o.Body()
+									}
+								})
+						})
+				})
 
 				if o.BottomDock != nil {
 					ui.Column(c.Key("session-canvas-dock-wrap")).

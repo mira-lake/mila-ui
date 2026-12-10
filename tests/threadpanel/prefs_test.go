@@ -244,7 +244,7 @@ func TestCompanionPrefsOnPrefsChangeDeliversClonedSnapshots(t *testing.T) {
 	}
 
 	// Collapse via anchor button.
-	if err := tt.Click("Collapse companion panel (right-click to configure)"); err != nil {
+	if err := tt.Click("Collapse companion panel"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -256,7 +256,7 @@ func TestCompanionPrefsOnPrefsChangeDeliversClonedSnapshots(t *testing.T) {
 	}
 
 	// Expand via anchor button.
-	if err := tt.Click("Expand companion panel (right-click to configure)"); err != nil {
+	if err := tt.Click("Expand companion panel"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -265,7 +265,7 @@ func TestCompanionPrefsOnPrefsChangeDeliversClonedSnapshots(t *testing.T) {
 	}
 
 	// Open config popover, hide Environment, and enable GlobalDisabled.
-	if err := tt.RightClick("Collapse companion panel (right-click to configure)"); err != nil {
+	if err := tt.RightClick("Collapse companion panel"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

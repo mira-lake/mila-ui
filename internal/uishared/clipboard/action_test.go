@@ -123,3 +123,66 @@ func TestBindRetiresPendingReceipt(t *testing.T) {
 		})
 	}
 }
+
+func TestBindWhenNotifyReceiptAndStaleRetirement(t *testing.T) {
+	for _, retireMode := range []string{"none", "change source", "unmount"} {
+		t.Run(retireMode, func(t *testing.T) {
+			source, shown := 1, true
+			var status Status
+			var copied []string
+			var retired bool
+			tt := ui.NewTester(func(c *ui.Context) {
+				if !shown {
+					return
+				}
+				b := ui.Button(c.Key("copy"), "Copy")
+				val := "payload-a"
+				if source != 1 {
+					val = "payload-b"
+				}
+				status = BindWhenNotify(c, b, source, func() string { return val }, time.Second, nil, func(v string) {
+					copied = append(copied, v)
+				})
+				if retireMode != "none" && status == Pending && !retired {
+					retired = true
+					if retireMode == "unmount" {
+						shown = false
+					} else {
+						source++
+					}
+				}
+			}, 160, 60)
+
+			if retireMode == "none" {
+				// Refused platform write must NOT invoke onCopied.
+				tt.FailClipboard(errors.New("refused"))
+				if err := tt.Click("Copy"); err != nil {
+					t.Fatal(err)
+				}
+				if status != Failed || len(copied) != 0 {
+					t.Fatalf("refused write: status=%d copied=%v, want Failed and 0 notifications", status, copied)
+				}
+				// Retry after clearing failure invokes onCopied exactly once.
+				tt.FailClipboard(nil)
+				if err := tt.Click("Copy"); err != nil {
+					t.Fatal(err)
+				}
+				if status != Succeeded || len(copied) != 1 || copied[0] != "payload-a" {
+					t.Fatalf("retry success: status=%d copied=%v, want Succeeded and [payload-a]", status, copied)
+				}
+				return
+			}
+
+			// When retired mid-pending by source swap or unmount, onCopied must never fire for the stale attempt.
+			if err := tt.Click("Copy"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			shown = true
+			tt.Frame()
+			if !retired || len(copied) != 0 {
+				t.Fatalf("stale attempt after %s: retired=%v copied=%v, want 0 notifications", retireMode, retired, copied)
+			}
+		})
+	}
+}

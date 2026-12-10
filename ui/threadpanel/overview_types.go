@@ -40,6 +40,11 @@ type OverviewFork struct {
 }
 
 // OverviewCollaborator describes one node in the session collaboration tree.
+// Rows follow the shared slim collaboration grammar: leading provider/fallback
+// icon, title (plus optional worktree badge and collapsed descendant count),
+// active-only elapsed duration, trailing quiet completion check or status dot
+// (zero unread state), and a slow left-opening hover card when secondary
+// metadata is supplied.
 type OverviewCollaborator struct {
 	// ID uniquely identifies the collaborating session.
 	ID string
@@ -47,8 +52,37 @@ type OverviewCollaborator struct {
 	ParentID string
 	// Title is the collaborator display title.
 	Title string
-	// Tone selects the shared session status dot tone.
+	// ProviderIcon optionally supplies a brand/provider glyph shown at the row
+	// leading slot. When nil, Overview chooses a fallback icon from Relation and Runtime.
+	ProviderIcon *ui.SVG
+	// Tone selects the shared session status dot tone (SessionUnread is normalized to idle).
 	Tone status.SessionTone
+	// QueuePaused indicates queued follow-ups are paused while active work runs.
+	QueuePaused bool
+	// Completed marks a settled collaborator; non-error completed rows render a
+	// quiet trailing CircleCheck and omit inline Duration.
+	Completed bool
+	// Duration is an optional active-only elapsed time readout (for example "1m 12s").
+	Duration string
+	// TotalDuration is an optional total execution duration surfaced in the hover card.
+	TotalDuration string
+	// Relation classifies this collaborator (child session, subagent, sibling, etc.).
+	Relation CollabRelation
+	// Subscription reports whether the host session subscribes to updates.
+	Subscription CollabSubscription
+	// DeliveryMode reports how subscribed updates are delivered.
+	DeliveryMode CollabDeliveryMode
+	// Origin records whether the session was freshly started or forked.
+	Origin CollabOrigin
+	// Runtime records the underlying execution runtime for hover-card metadata.
+	Runtime status.SessionRuntimeKind
+	// Worktree optionally shows a compact branch/worktree badge on the main row
+	// and inside the hover card.
+	Worktree string
+	// Summary is an optional brief status snippet shown inside the hover card.
+	Summary string
+	// UpdatedText is an optional formatted timestamp footer shown inside the hover card.
+	UpdatedText string
 	// DefaultOpen expands this collaborator's children on initial mount when true.
 	DefaultOpen bool
 }

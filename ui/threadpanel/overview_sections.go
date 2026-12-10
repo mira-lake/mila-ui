@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/list"
@@ -216,6 +217,19 @@ func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data Overv
 			treeKey += "-search"
 		}
 		tree := ui.TreeBase(c.Key(treeKey))
+		var hoverScope *hovercard.Scope
+		if local := ui.Local(tree.Root, "overview-collab-hover-scope", func() companionLocalHoverScope {
+			return companionLocalHoverScope{}
+		}); local != nil {
+			hoverScope = &local.scope
+		}
+		openCollabAndCloseHover := func(id string) {
+			if hoverScope != nil {
+				hoverScope.Close()
+			}
+			openCollab(id)
+		}
+
 		tree.Root.Label(title).FillWidth().MinWidth(0).Gap(2).Children(func() {
 			visiting := make(map[string]bool)
 			var build func(string)
@@ -233,12 +247,23 @@ func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data Overv
 				}
 				part := tree.Item(open)
 				isCurrent := data.CurrentCollaboratorID != "" && data.CurrentCollaboratorID == id
+				effectiveTone := collabEffectiveTone(item.Tone)
+				runtimeKind := effectiveCollabRuntime(item.Relation, item.Runtime)
+				completedCheck := item.Completed && effectiveTone != status.SessionError
+				statusText := status.SessionStatusText(c, effectiveTone)
+				if completedCheck {
+					statusText = panelText(c, "threadPanelCollabStatusCompleted", nil)
+				}
+				leadIcon := item.ProviderIcon
+				if leadIcon == nil {
+					leadIcon = collabFallbackIcon(item.Relation, runtimeKind)
+				}
+
 				row := sidebar.StyleNavigationRow(c, part.Row, 0, isCurrent).
 					Height(28).Padding(0).PaddingStart(float32(part.Depth()) * 16).
-					Gap(overviewRowActionGap).Label(item.Title).TextColor(tok.Text.Primary).FontWeight(400).
-					OnClick(func() { openCollab(id) })
+					Gap(theme.SpaceMicro).Label(item.Title).TextColor(tok.Text.Primary).FontWeight(400).
+					OnClick(func() { openCollabAndCloseHover(id) })
 				count := idx.descendants[id]
-				statusText := status.SessionStatusText(c, item.Tone)
 				row.Description(statusText)
 				if isCurrent {
 					row.Background(tok.Surface.Hover)
@@ -251,6 +276,16 @@ func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data Overv
 						ink, radius := tok.Border.Subtle, tok.Radius.Small
 						row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, ink, radius, 1) })
 					}
+				}
+				hovered := row.Hovered()
+				iconColor := tok.Text.Secondary
+				titleColor := tok.Text.Primary
+				if item.Completed {
+					iconColor = tok.Text.Muted
+					titleColor = tok.Text.Secondary
+				}
+				if isCurrent || hovered {
+					iconColor = tok.Text.Primary
 				}
 				row.Children(func() {
 					arrow := ui.Box(c.Key("disclosure")).Size(14, 28).Shrink(0).Center().AccessHidden(true)
@@ -265,28 +300,74 @@ func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data Overv
 						}
 						arrow.Children(func() { ui.Icon(c, glyph).Size(12, 12).TextColor(tok.Text.Muted) })
 					}
-					status.SessionStatusDot(c, status.SessionStatusOptions{Tone: item.Tone, ReduceMotion: reduced})
-					titleEl := ui.Text(c, item.Title).FontSize(tok.Typography.Label).FontWeight(400).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
-					if bounds := titleEl.Bounds(); bounds.W > 0 {
-						w := state.collabTitleWidthCache.measure(c, item.Title, tok.Typography.UIFont, tok.Typography.Label, 400, "")
-						if bounds.W < w {
-							titleEl.Tooltip(item.Title)
+					ui.Icon(c.Key("provider-icon"), leadIcon).
+						Size(collabProviderIconSize, collabProviderIconSize).
+						Shrink(0).TextColor(iconColor).AccessHidden(true)
+
+					ui.Row(c.Key("title-wrap")).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
+						titleEl := ui.Text(c.Key("title"), item.Title).
+							FontSize(tok.Typography.Label).FontWeight(400).TextColor(titleColor).
+							SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+						if bounds := titleEl.Bounds(); bounds.W > 0 {
+							w := state.collabTitleWidthCache.measure(c, item.Title, tok.Typography.UIFont, tok.Typography.Label, 400, "")
+							if bounds.W < w {
+								titleEl.Tooltip(item.Title)
+							}
 						}
-					}
-					var countContent func()
-					if count > 0 {
-						direct := len(idx.children[id])
-						countContent = func() {
-							ui.Text(c, fmt.Sprint(count)).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Muted).
-								PaddingEnd(theme.SpaceMicro).TextAlign(ui.End).Shrink(0).
-								Tooltip(panelText(c, "threadPanelOverviewTreeCounts", map[string]any{"direct": direct, "total": count}))
+						if wt := strings.TrimSpace(item.Worktree); wt != "" {
+							c.Key("worktree")
+							status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: wt})
 						}
+						if count > 0 && open != nil && !*open {
+							direct := len(idx.children[id])
+							tip := panelText(c, "threadPanelOverviewTreeCounts", map[string]any{"direct": direct, "total": count})
+							renderCollabMicroPill(c, "descendants", fmt.Sprintf("(+%d)", count), tip, true, tok.Status.Neutral, tok)
+						}
+					})
+
+					trailingContent := func() {
+						ui.Row(c.Key("collab-meta")).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
+							if !item.Completed && item.Duration != "" {
+								ui.Text(c.Key("duration"), item.Duration).
+									FontSize(tok.Typography.Caption).FontFeatures("tnum").
+									TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+							}
+							ui.Box(c.Key("status-slot")).Size(14, 14).Shrink(0).Center().Children(func() {
+								if completedCheck {
+									ui.Box(c.Key("status-completed")).Size(14, 14).Shrink(0).Center().
+										Role(ui.RoleStatus).Label(statusText).Children(func() {
+										ui.Icon(c, icons.CircleCheck()).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
+									})
+									return
+								}
+								c.Key("status")
+								status.SessionStatusDot(c, status.SessionStatusOptions{
+									Tone:         effectiveTone,
+									Unread:       false,
+									QueuePaused:  item.QueuePaused,
+									ReduceMotion: reduced,
+								})
+							})
+						})
 					}
-					renderOverviewTrailingSlot(c, countContent, func() {
+					renderOverviewTrailingSlot(c, trailingContent, func() {
 						sidebar.RowAction(c.Key("open-session"), row, openSessionLabel+": "+item.Title, icons.ArrowUpRight()).
-							Size(overviewRowActionWidth, overviewRowActionWidth).OnClick(func() { openCollab(id) })
+							Size(overviewRowActionWidth, overviewRowActionWidth).OnClick(func() { openCollabAndCloseHover(id) })
 					})
 				})
+				if overviewCollaboratorHasHoverMeta(item, runtimeKind) {
+					hovercard.HoverCard(c, row, hovercard.Options{
+						ID:           id,
+						Scope:        hoverScope,
+						Placement:    hovercard.StartStart,
+						Width:        268,
+						OpenDelay:    hovercard.SlowOpenDelay,
+						WarmDelay:    hovercard.SlowWarmDelay,
+						ReduceMotion: reduced,
+					}, func() {
+						renderOverviewCollaboratorHoverCard(c, item, leadIcon, effectiveTone, runtimeKind, completedCheck, statusText, reduced)
+					})
+				}
 				if state.collabReveal == id && !filtered {
 					row.Focus().ScrollIntoView()
 					state.CollaborationSelected = id
@@ -305,6 +386,54 @@ func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data Overv
 			}
 		})
 	}, reduced)
+}
+
+func overviewCollaboratorHasHoverMeta(item OverviewCollaborator, runtimeKind status.SessionRuntimeKind) bool {
+	return strings.TrimSpace(item.Summary) != "" ||
+		item.Origin != CollabOriginFresh ||
+		item.Subscription != "" ||
+		item.DeliveryMode != "" ||
+		strings.TrimSpace(item.Worktree) != "" ||
+		strings.TrimSpace(item.TotalDuration) != "" ||
+		strings.TrimSpace(item.UpdatedText) != "" ||
+		runtimeKind != "" ||
+		item.Relation != ""
+}
+
+func renderOverviewCollaboratorHoverCard(
+	c *ui.Context,
+	item OverviewCollaborator,
+	leadIcon *ui.SVG,
+	effectiveTone status.SessionTone,
+	runtimeKind status.SessionRuntimeKind,
+	completedCheck bool,
+	statusText string,
+	reduced bool,
+) {
+	dur := strings.TrimSpace(item.TotalDuration)
+	if dur == "" && !item.Completed {
+		dur = strings.TrimSpace(item.Duration)
+	}
+	fields := buildCollabHoverFields(c, collabHoverMetaSpec{
+		relation:     item.Relation,
+		subscription: formatCollabSubscriptionSummary(c, item.Relation, item.Subscription, item.DeliveryMode, true),
+		originText:   collabOriginLabel(c, item.Origin),
+		runtimeKind:  runtimeKind,
+		worktree:     item.Worktree,
+		duration:     dur,
+	})
+	renderCollabHoverCardBody(c, collabHoverCardData{
+		icon:        leadIcon,
+		title:       item.Title,
+		statusText:  statusText,
+		completed:   completedCheck,
+		tone:        effectiveTone,
+		queuePaused: item.QueuePaused,
+		summary:     strings.TrimSpace(item.Summary),
+		fields:      fields,
+		footer:      strings.TrimSpace(item.UpdatedText),
+		reduced:     reduced,
+	})
 }
 
 func overviewTimestamp(c *ui.Context, ts, now time.Time) {

@@ -134,15 +134,27 @@ func defaultSessionB2Data(locale string, meta b2ContextMeta, onOpenCollab func()
 func sessionB2CompanionLabels(locale string) threadpanel.CompanionLabels {
 	return threadpanel.CompanionLabels{
 		Panel:            wbText(locale, "辅助面板", "Companion panel"),
-		CollapseTooltip:  wbText(locale, "收起辅助面板（右键配置）", "Collapse companion panel (right-click to configure)"),
-		ExpandTooltip:    wbText(locale, "展开辅助面板（右键配置）", "Expand companion panel (right-click to configure)"),
-		PeekTooltip:      wbText(locale, "浮层查看辅助面板（右键配置）", "Peek companion panel overlay (right-click to configure)"),
+		CollapseTooltip:  wbText(locale, "收起辅助面板", "Collapse companion panel"),
+		ExpandTooltip:    wbText(locale, "展开辅助面板", "Expand companion panel"),
+		PeekTooltip:      wbText(locale, "浮层查看辅助面板", "Open companion panel overlay"),
 		SettingsTitle:    wbText(locale, "辅助面板配置", "Companion panel settings"),
 		CardsHeading:     wbText(locale, "辅助面板卡片", "Companion cards"),
 		DragHint:         wbText(locale, "拖拽排序", "Drag to reorder"),
 		OrderListLabel:   wbText(locale, "辅助面板卡片顺序", "Companion card order"),
 		GlobalDisable:    wbText(locale, "全局关闭辅助面板", "Disable docked panel globally"),
-		AllHiddenMessage: wbText(locale, "已隐藏全部卡片，右键右上角图标可重新勾选。", "All cards hidden. Right-click the top-right button to enable."),
+		AllHiddenMessage: wbText(locale, "已隐藏全部卡片，点击右上角设置图标可重新勾选。", "All cards hidden. Click the top-right settings button to enable."),
+	}
+}
+
+func sessionCachePolicyLabels(locale string) threadpanel.CachePolicyLabels {
+	return threadpanel.CachePolicyLabels{
+		Control:           wbText(locale, "缓存策略", "Cache policy"),
+		EnableAutoCompact: wbText(locale, "开启自动压缩", "Enable auto compact"),
+		EnableKeepWarm:    wbText(locale, "开启定时保活", "Enable keep warm"),
+		ToggleOffTooltip:  wbText(locale, "关闭缓存策略", "Disable cache policy"),
+		MenuTooltip:       wbText(locale, "选择缓存策略", "Choose cache policy"),
+		AutoCompact:       wbText(locale, "自动压缩", "Auto compact"),
+		KeepWarm:          wbText(locale, "定时保活", "Keep warm"),
 	}
 }
 

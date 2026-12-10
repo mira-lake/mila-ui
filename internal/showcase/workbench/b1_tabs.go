@@ -20,6 +20,8 @@ type b1TabKind uint8
 
 const (
 	b1TabSession b1TabKind = iota
+	b1TabNew
+	b1TabShell
 	b1TabFile
 	b1TabDiff
 	b1TabArtifact
@@ -45,32 +47,40 @@ type b1ViewContext struct {
 // b1ClosedTab stores lightweight metadata only for restoring recently closed
 // child tabs without retaining closed editor buffers or viewer state.
 type b1ClosedTab struct {
-	id             string
-	kind           b1TabKind
-	label          string
-	ownerSessionID string
-	collabMemberID string
-	localSeq       int
-	filePath       string
-	diffScope      threadpanel.ChangeScope
-	diffSHA        string
-	artifactID     string
-	closedSeq      uint64
+	id              string
+	kind            b1TabKind
+	label           string
+	ownerSessionID  string
+	collabMemberID  string
+	localSeq        int
+	filePath        string
+	diffScope       threadpanel.ChangeScope
+	diffSHA         string
+	artifactID      string
+	shellWorktreeID string
+	shellNode       string
+	shellDir        string
+	shellBranch     string
+	closedSeq       uint64
 }
 
 type b1Tab struct {
-	id             string
-	kind           b1TabKind
-	label          string
-	closable       bool
-	sessionID      string // bound sidebar anchor session ID; empty for child/local/collab/empty tabs
-	ownerSessionID string // owning sidebar session ID; empty only for empty-worktree placeholder
-	collabMemberID string // collaborator member ID for collab aux tabs
-	localSeq       int
-	filePath       string
-	diffScope      threadpanel.ChangeScope
-	diffSHA        string
-	artifactID     string
+	id              string
+	kind            b1TabKind
+	label           string
+	closable        bool
+	sessionID       string // bound sidebar anchor session ID; empty for child/local/collab/empty tabs
+	ownerSessionID  string // owning sidebar session ID; empty only for empty-worktree placeholder
+	collabMemberID  string // collaborator member ID for collab aux tabs
+	localSeq        int
+	filePath        string
+	diffScope       threadpanel.ChangeScope
+	diffSHA         string
+	artifactID      string
+	shellWorktreeID string
+	shellNode       string
+	shellDir        string
+	shellBranch     string
 
 	// Per-tab retained component states (cleaned up on close and workbench Close).
 	cliViewport  bool
@@ -279,6 +289,11 @@ func (s *State) retireB1Session(sessID string) {
 		return
 	}
 	if bk := s.b1.sessions[sessID]; bk != nil {
+		for _, child := range bk.children {
+			if child != nil && child.kind == b1TabShell && child.shellWorktreeID != "" {
+				s.adjustWorktreeActiveShells(child.shellWorktreeID, -1)
+			}
+		}
 		bk.close()
 		delete(s.b1.sessions, sessID)
 	}
@@ -546,8 +561,10 @@ func (s *State) relabelAllB1Buckets(locale string, ctx b1ViewContext) {
 			continue
 		}
 		for _, tab := range bk.children {
-			if tab.kind == b1TabSession && tab.localSeq > 0 {
+			if (tab.kind == b1TabNew || tab.kind == b1TabSession) && tab.localSeq > 0 {
 				tab.label = fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), tab.localSeq)
+			} else if tab.kind == b1TabShell {
+				tab.label = formatB1ShellTabLabel(tab.shellBranch, tab.localSeq)
 			} else if tab.kind == b1TabArtifact {
 				if art, ok := s.c1.findArtifact(locale, tab.artifactID); ok && art.Title != "" {
 					tab.label = art.Title
@@ -560,8 +577,10 @@ func (s *State) relabelAllB1Buckets(locale string, ctx b1ViewContext) {
 		}
 		for i := range bk.recentlyClosed {
 			rec := &bk.recentlyClosed[i]
-			if rec.kind == b1TabSession && rec.localSeq > 0 {
+			if (rec.kind == b1TabNew || rec.kind == b1TabSession) && rec.localSeq > 0 {
 				rec.label = fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), rec.localSeq)
+			} else if rec.kind == b1TabShell {
+				rec.label = formatB1ShellTabLabel(rec.shellBranch, rec.localSeq)
 			} else if rec.kind == b1TabArtifact {
 				if art, ok := s.c1.findArtifact(locale, rec.artifactID); ok && art.Title != "" {
 					rec.label = art.Title
@@ -891,7 +910,7 @@ func (s *State) addB1Tab(locale string, ctx b1ViewContext) {
 	id := fmt.Sprintf("local:%s:%d", ownerID, bk.nextSeq)
 	tab := &b1Tab{
 		id:             id,
-		kind:           b1TabSession,
+		kind:           b1TabNew,
 		label:          fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), bk.nextSeq),
 		closable:       true,
 		ownerSessionID: ownerID,
@@ -917,20 +936,29 @@ func (s *State) closeB1Tab(ctx b1ViewContext, projected []*b1Tab, id string) {
 	if childIdx < 0 {
 		return
 	}
-	s.b1.closedSeq++
-	bk.recordClosed(b1ClosedTab{
-		id:             tab.id,
-		kind:           tab.kind,
-		label:          tab.label,
-		ownerSessionID: tab.ownerSessionID,
-		collabMemberID: tab.collabMemberID,
-		localSeq:       tab.localSeq,
-		filePath:       tab.filePath,
-		diffScope:      tab.diffScope,
-		diffSHA:        tab.diffSHA,
-		artifactID:     tab.artifactID,
-		closedSeq:      s.b1.closedSeq,
-	})
+	if tab.kind == b1TabShell && tab.shellWorktreeID != "" {
+		s.adjustWorktreeActiveShells(tab.shellWorktreeID, -1)
+	}
+	if tab.kind != b1TabNew {
+		s.b1.closedSeq++
+		bk.recordClosed(b1ClosedTab{
+			id:              tab.id,
+			kind:            tab.kind,
+			label:           tab.label,
+			ownerSessionID:  tab.ownerSessionID,
+			collabMemberID:  tab.collabMemberID,
+			localSeq:        tab.localSeq,
+			filePath:        tab.filePath,
+			diffScope:       tab.diffScope,
+			diffSHA:         tab.diffSHA,
+			artifactID:      tab.artifactID,
+			shellWorktreeID: tab.shellWorktreeID,
+			shellNode:       tab.shellNode,
+			shellDir:        tab.shellDir,
+			shellBranch:     tab.shellBranch,
+			closedSeq:       s.b1.closedSeq,
+		})
+	}
 	tab.close()
 	bk.children = slices.Delete(bk.children, childIdx, childIdx+1)
 
@@ -1017,8 +1045,10 @@ func (s *State) restoreClosedB1Tab(locale string, ctx b1ViewContext, closedID st
 		return
 	}
 	label := rec.label
-	if rec.kind == b1TabSession && rec.localSeq > 0 {
+	if (rec.kind == b1TabNew || rec.kind == b1TabSession) && rec.localSeq > 0 {
 		label = fmt.Sprintf(wbText(locale, "新标签 %d", "New tab %d"), rec.localSeq)
+	} else if rec.kind == b1TabShell {
+		label = formatB1ShellTabLabel(rec.shellBranch, rec.localSeq)
 	} else if rec.kind == b1TabArtifact {
 		if art, ok := s.c1.findArtifact(locale, rec.artifactID); ok && art.Title != "" {
 			label = art.Title
@@ -1032,17 +1062,25 @@ func (s *State) restoreClosedB1Tab(locale string, ctx b1ViewContext, closedID st
 		}
 	}
 	restored := &b1Tab{
-		id:             rec.id,
-		kind:           rec.kind,
-		label:          label,
-		closable:       true,
-		ownerSessionID: rec.ownerSessionID,
-		collabMemberID: rec.collabMemberID,
-		localSeq:       rec.localSeq,
-		filePath:       rec.filePath,
-		diffScope:      rec.diffScope,
-		diffSHA:        rec.diffSHA,
-		artifactID:     rec.artifactID,
+		id:              rec.id,
+		kind:            rec.kind,
+		label:           label,
+		closable:        true,
+		ownerSessionID:  rec.ownerSessionID,
+		collabMemberID:  rec.collabMemberID,
+		localSeq:        rec.localSeq,
+		filePath:        rec.filePath,
+		diffScope:       rec.diffScope,
+		diffSHA:         rec.diffSHA,
+		artifactID:      rec.artifactID,
+		shellWorktreeID: rec.shellWorktreeID,
+		shellNode:       rec.shellNode,
+		shellDir:        rec.shellDir,
+		shellBranch:     rec.shellBranch,
+	}
+	if restored.kind == b1TabShell {
+		restored.cli = newCLISessionState(locale, "shell", "Shell", "zsh", icons.Terminal(), "", rec.shellNode, rec.shellDir, rec.shellBranch, "")
+		s.adjustWorktreeActiveShells(rec.shellWorktreeID, +1)
 	}
 	targetBucket.children = append(targetBucket.children, restored)
 	s.setViewActiveTab(ctx.key, restored.id)
@@ -1131,6 +1169,10 @@ func (s *State) onB1TabSelected(ctx b1ViewContext, projected []*b1Tab, nextID st
 
 func b1KindIcon(kind b1TabKind, filePath string) *ui.SVG {
 	switch kind {
+	case b1TabNew:
+		return icons.LayoutGrid()
+	case b1TabShell:
+		return icons.Terminal()
 	case b1TabFile:
 		switch threadpanel.ResolveFileKind(filePath, threadpanel.FileKindAuto) {
 		case threadpanel.FileKindMarkdown:
@@ -1184,7 +1226,8 @@ func wbShortcutHint(macHint, otherHint string) string {
 
 func (s *State) renderB1Workspace(c *ui.Context, locale string, canvasBg ui.Color, reduced bool) {
 	s.c1.init()
-	if s.showProjects {
+	switch s.activeSurface() {
+	case wbSurfaceProjects:
 		var trailingFn func(*ui.Context)
 		if s.layoutPrefs.ToolClosed {
 			trailingFn = func(c *ui.Context) {
@@ -1208,9 +1251,7 @@ func (s *State) renderB1Workspace(c *ui.Context, locale string, canvasBg ui.Colo
 				s.syncRemovedProject(projectID)
 			},
 		})
-		return
-	}
-	if s.showArchived {
+	case wbSurfaceArchived:
 		c.Key("wb-workspace-archived")
 		sidebar.ArchivedSessionsView(c, &s.archivedView, s.nav.archivedEntries(), sidebar.ArchivedSessionsOptions{
 			ReduceMotion: reduced,
@@ -1227,13 +1268,11 @@ func (s *State) renderB1Workspace(c *ui.Context, locale string, canvasBg ui.Colo
 				s.showArchived = false
 			},
 		}).Fill().MinWidth(0).MinHeight(0)
-		return
-	}
-	if s.newSession.open {
+	case wbSurfaceNewSession:
 		s.renderNewSessionView(c, locale, canvasBg, reduced)
-		return
+	default:
+		s.renderB1WorkspaceTabs(c, locale, canvasBg, reduced)
 	}
-	s.renderB1WorkspaceTabs(c, locale, canvasBg, reduced)
 }
 
 func (s *State) renderB1WorkspaceTabs(c *ui.Context, locale string, canvasBg ui.Color, reduced bool) {
@@ -1343,6 +1382,10 @@ func (s *State) renderB1WorkspaceTabs(c *ui.Context, locale string, canvasBg ui.
 
 func (s *State) renderB1TabContent(c *ui.Context, locale string, ctx b1ViewContext, tab *b1Tab, reduced bool) {
 	switch tab.kind {
+	case b1TabNew:
+		s.renderB1NewTabPage(c, locale, ctx, tab, reduced)
+	case b1TabShell:
+		s.renderB1ShellTab(c, locale, tab, reduced)
 	case b1TabFile:
 		s.renderB1FileTab(c, locale, tab, reduced)
 	case b1TabDiff:

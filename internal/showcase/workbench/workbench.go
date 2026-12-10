@@ -22,7 +22,7 @@ const (
 	shellRailWidth        float32 = 44
 	shellHeaderHeight     float32 = 36
 	shellFooterHeight     float32 = 36
-	shellNavDefaultWidth  float32 = 260
+	shellNavDefaultWidth  float32 = 280
 	shellNavMinWidth      float32 = 220
 	shellNavMaxWidth      float32 = 420
 	shellNavMaxRatio      float32 = 0.35
@@ -96,7 +96,7 @@ type State struct {
 }
 
 // New creates a fullscreen workbench state with the standard desktop shell
-// proportions (rail=44, navigation=260 [220..420], workspace>=320,
+// proportions (rail=44, navigation=280 [220..420], workspace>=320,
 // tool=340 [280..]).
 func New() *State {
 	return &State{
@@ -954,47 +954,85 @@ func (s *State) renderTitleBar(c *ui.Context, locale string, chrome ChromeStyle,
 	})
 }
 
+// wbWorkspaceSurface identifies the authoritative top-level B1 surface,
+// driving both B1 rendering and whether C1 binds to an active session or
+// renders an empty pane without closing the user's panel.
+type wbWorkspaceSurface uint8
+
+const (
+	wbSurfaceSession wbWorkspaceSurface = iota
+	wbSurfaceNewSession
+	wbSurfaceProjects
+	wbSurfaceArchived
+)
+
+func (s *State) activeSurface() wbWorkspaceSurface {
+	switch {
+	case s.showProjects:
+		return wbSurfaceProjects
+	case s.showArchived:
+		return wbSurfaceArchived
+	case s.newSession.open:
+		return wbSurfaceNewSession
+	default:
+		return wbSurfaceSession
+	}
+}
+
 func (s *State) renderC1Pane(c *ui.Context, locale string, totalW float32, canvasBg ui.Color, reduced bool) {
 	s.c1.init()
-	effectiveW := s.c1EffectiveWidth(totalW)
-	order := s.c1.panelOrder
-	if len(order) == 0 {
-		order = defaultC1PanelOrder()
-	}
+	hasSessionContext := s.activeSurface() == wbSurfaceSession
 
-	panelTabs := make([]threadpanel.PanelTab, 0, len(order))
-	panelByID := make(map[string]c1Panel, len(order))
-	activeKey, _, _ := c1PanelMeta(s.c1Panel, locale)
-	for _, panel := range order {
-		key, label, icon := c1PanelMeta(panel, locale)
-		panelByID[key] = panel
-		panelTabs = append(panelTabs, threadpanel.PanelTab{
-			ID:    key,
-			Key:   key,
-			Label: label,
-			Icon:  icon,
-		})
+	var panelTabs []threadpanel.PanelTab
+	var panelByID map[string]c1Panel
+	activeKey := ""
+	if hasSessionContext {
+		order := s.c1.panelOrder
+		if len(order) == 0 {
+			order = defaultC1PanelOrder()
+		}
+		panelTabs = make([]threadpanel.PanelTab, 0, len(order))
+		panelByID = make(map[string]c1Panel, len(order))
+		activeKey, _, _ = c1PanelMeta(s.c1Panel, locale)
+		for _, panel := range order {
+			key, label, icon := c1PanelMeta(panel, locale)
+			panelByID[key] = panel
+			panelTabs = append(panelTabs, threadpanel.PanelTab{
+				ID:    key,
+				Key:   key,
+				Label: label,
+				Icon:  icon,
+			})
+		}
 	}
 
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).
 		Label(wbText(locale, "右侧面板", "Tool Panel")).Children(func() {
 		c.Key("wb-c1-header")
-		threadpanel.PanelHeader(c, activeKey, panelTabs, threadpanel.PanelHeaderOptions{
+		headerOpts := threadpanel.PanelHeaderOptions{
 			ReduceMotion:  reduced,
 			CollapseKey:   "wb-c1-collapse",
 			CollapseLabel: wbText(locale, "收起右侧面板", "Collapse tool panel"),
-			OnSelect: func(id string) {
-				if target, ok := panelByID[id]; ok {
-					s.c1Panel = target
-				}
-			},
 			OnCollapse: func() {
 				s.setToolClosed(true)
 			},
-		})
+		}
+		if hasSessionContext {
+			headerOpts.OnSelect = func(id string) {
+				if target, ok := panelByID[id]; ok {
+					s.c1Panel = target
+				}
+			}
+		}
+		threadpanel.PanelHeader(c, activeKey, panelTabs, headerOpts)
 
-		// Body below the 36-DIP header.
-		ui.Column(c).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Children(func() {
+		// Body below the 36-DIP header: completely empty when no session is bound.
+		ui.Column(c.Key("wb-c1-body")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Children(func() {
+			if !hasSessionContext {
+				ui.Box(c.Key("wb-c1-empty")).Fill()
+				return
+			}
+			effectiveW := s.c1EffectiveWidth(totalW)
 			s.renderC1Body(c, locale, effectiveW, reduced)
 		})
 	})

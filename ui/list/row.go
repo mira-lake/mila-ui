@@ -152,18 +152,35 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 	interactive := !row.IsDisabled() && !childDisabled
 	// The native List owns presses on the row; only observe hover here.
 	hovered := interactive && row.Hovered()
-	if o.Selected || tok.Mode == theme.AppearanceBlack && hovered {
-		fill, edge := tok.Selection.Surface, tok.Selection.Border
-		switch {
-		case !o.Selected:
-			fill, edge = tok.Surface.Canvas, tok.Border.Strong
-		case hovered && tok.Mode != theme.AppearanceBlack:
+	if o.Selected {
+		fill := tok.Selection.Surface
+		if hovered && tok.Mode != theme.AppearanceBlack {
 			fill = tok.Selection.SurfaceHover
-		case !interactive:
-			edge = tok.Disabled.Border
 		}
+		row.Background(fill).Border(0, ui.Transparent).Radius(tok.Radius.Control)
+		if !o.Timeline && !o.Flush {
+			mark := tok.Selection.Mark
+			if !interactive {
+				mark = tok.Disabled.Icon
+			}
+			rtl := c.Direction() == ui.RightToLeft
+			row.Draw(func(painter *ui.Painter, r ui.Rect) {
+				if r.W <= 0 || r.H <= 0 {
+					return
+				}
+				const inset, width = float32(1.5), float32(2.5)
+				x := r.X + inset
+				if rtl {
+					x = r.X + r.W - inset - width
+				}
+				vPad := min(float32(4), r.H*0.22)
+				painter.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: width, H: r.H - 2*vPad}, mark, width/2)
+			})
+		}
+	} else if tok.Mode == theme.AppearanceBlack && hovered {
+		edge := tok.Border.Strong
 		radius := tok.Radius.Control
-		row.Background(fill).DrawOver(func(painter *ui.Painter, r ui.Rect) {
+		row.Background(tok.Surface.Canvas).Border(0, ui.Transparent).Radius(radius).DrawOver(func(painter *ui.Painter, r ui.Rect) {
 			painter.Stroke(r, edge, radius, theme.BorderWidthBase)
 		})
 	} else {

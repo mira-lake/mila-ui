@@ -777,3 +777,58 @@ func TestTooltipOnEmbeddedNewlinesAndDynamicResize(t *testing.T) {
 		}
 	})
 }
+
+func TestSelectedRowHasNoPerimeterBorder(t *testing.T) {
+	modes := []struct {
+		name string
+		mode theme.AppearanceMode
+	}{
+		{"light", theme.AppearanceLight},
+		{"dark", theme.AppearanceDark},
+		{"black", theme.AppearanceBlack},
+	}
+	for _, m := range modes {
+		for _, timeline := range []bool{false, true} {
+			name := fmt.Sprintf("%s-timeline-%t", m.name, timeline)
+			t.Run(name, func(t *testing.T) {
+				app := theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode})
+				tok := app.Tokens()
+				var state list.State
+				items := []list.Item{
+					{ID: "a", Title: "Alpha", Time: "2m"},
+					{ID: "b", Title: "Beta", Time: "5m"},
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					theme.Adopt(c, app)
+					ui.Column(c).Fill().Background(tok.Surface.Canvas).Children(func() {
+						list.List(c, &state, items, list.Options{
+							Label:      "Records",
+							SelectedID: "a",
+							Timeline:   timeline,
+						}).Width(300)
+					})
+				}, 320, 90)
+				tt.Move(315, 85)
+				tt.Frame()
+				row, ok := tt.AccessByRole(ui.RoleListItem, "Alpha")
+				if !ok {
+					t.Fatal("missing selected list item Alpha")
+				}
+				img := tt.Image()
+				interior := img.RGBAAt(200, int(row.Bounds.Y+row.Bounds.H/2))
+				topEdge := img.RGBAAt(200, int(row.Bounds.Y))
+				bottomEdge := img.RGBAAt(200, int(row.Bounds.Y+row.Bounds.H-1))
+				if topEdge != interior || bottomEdge != interior {
+					t.Fatalf("selected row painted perimeter border: top=%+v bottom=%+v interior=%+v", topEdge, bottomEdge, interior)
+				}
+				startBar := img.RGBAAt(int(row.Bounds.X+2), int(row.Bounds.Y+row.Bounds.H/2))
+				if !timeline && startBar == interior {
+					t.Fatalf("standard selected row missing start-side selection bar: bar=%+v interior=%+v", startBar, interior)
+				}
+				if timeline && startBar != interior {
+					t.Fatalf("timeline selected row should not add a duplicate start bar beside the rail: px=%+v interior=%+v", startBar, interior)
+				}
+			})
+		}
+	}
+}

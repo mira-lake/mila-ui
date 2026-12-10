@@ -4,10 +4,12 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -683,20 +685,96 @@ func renderFilesRow2Header(
 		ui.Row(c.Key("doc-leading")).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
 			renderFilesOpenInTabButton(c, doc, o.OnOpenInTab, reduced)
 
-			pathRow := ui.Row(c.Key("header-path")).Shrink(1).MinWidth(0).
-				AlignItems(ui.Center).Gap(theme.SpaceMicro).Tooltip(docPath)
-			pathRow.Children(func() {
-				palette.DrawFile(c, docPath, theme.IconSmall, theme.Tint{})
-				ui.Text(c, docPath).FontSize(tok.Typography.Caption).FontWeight(500).
-					TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-				if dirty && !autoSaveActive {
-					unsavedLabel := panelText(c, "threadPanelFilesUnsaved", nil)
-					badge.Badge(c.Key("dirty-dot"), badge.Options{
-						Dot:   true,
-						Tone:  badge.BadgeWarning,
-						Label: unsavedLabel,
-					}).Size(6, 6).Tooltip(unsavedLabel)
+			displayPath := joinRootPath(data.RootPath, docPath)
+			services := c.Services()
+			rootPath := data.RootPath
+			onCopy := o.OnCopyPath
+
+			type headerPathIdentity struct {
+				root string
+				doc  string
+			}
+			pathID := headerPathIdentity{root: rootPath, doc: docPath}
+			type headerPathCopyCache struct {
+				id     headerPathIdentity
+				status clipboard.Status
+			}
+			pathSlot := ui.Row(c.Key("header-path-slot")).Shrink(1).MinWidth(0).AlignItems(ui.Center)
+			copyCache := ui.Local(pathSlot, "header-path-copy-status", func() headerPathCopyCache { return headerPathCopyCache{} })
+			if copyCache.id != pathID {
+				copyCache.id = pathID
+				copyCache.status = clipboard.Idle
+			}
+			pathHighlighted := pathSlot.Hovered() || pathSlot.FocusWithin()
+			renderedStatus := copyCache.status
+
+			var pathBtn ui.Element
+			pathSlot.Children(func() {
+				pathBtn = button.Button(c.Key(threadPanelHashKey("header-path-", rootPath, docPath)), displayPath, button.Options{
+					Style: button.Style{
+						Variant:      button.Quiet,
+						Size:         button.Compact,
+						ReduceMotion: reduced,
+					},
+					Content: func() {
+						palette.DrawFile(c, docPath, theme.IconSmall, theme.Tint{})
+						pathInk := tok.Text.Secondary
+						if pathHighlighted {
+							pathInk = tok.Text.Primary
+						}
+						ui.Text(c, displayPath).FontSize(tok.Typography.Caption).FontWeight(500).
+							TextColor(pathInk).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+						if dirty && !autoSaveActive {
+							unsavedLabel := panelText(c, "threadPanelFilesUnsaved", nil)
+							badge.Badge(c.Key("dirty-dot"), badge.Options{
+								Dot:   true,
+								Tone:  badge.BadgeWarning,
+								Label: unsavedLabel,
+							}).Size(6, 6).Tooltip(unsavedLabel)
+						}
+						switch renderedStatus {
+						case clipboard.Succeeded:
+							ui.Icon(c, icons.Check()).Size(theme.IconMicro, theme.IconMicro).
+								TextColor(tok.Status.Success.Text).Shrink(0).AccessHidden(true)
+						case clipboard.Failed:
+							ui.Icon(c, icons.TriangleAlert()).Size(theme.IconMicro, theme.IconMicro).
+								TextColor(tok.Status.Warning.Text).Shrink(0).AccessHidden(true)
+						default:
+							if pathHighlighted && displayPath != "" {
+								ui.Icon(c, icons.Copy()).Size(theme.IconMicro, theme.IconMicro).
+									TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+							}
+						}
+					},
+				}).KeepFocus().Shrink(1).MinWidth(0).Justify(ui.Start).Padding(0, theme.SpaceMicro)
+
+				nextStatus := clipboard.BindWhenNotify(c, pathBtn, pathID, func() string {
+					return displayPath
+				}, 2*time.Second, func() bool {
+					return displayPath != ""
+				}, onCopy)
+				if nextStatus != copyCache.status {
+					copyCache.status = nextStatus
+					services.Invalidate()
 				}
+				copyTip := displayPath
+				if copyTip != "" {
+					switch nextStatus {
+					case clipboard.Succeeded:
+						copiedText := panelText(c, "copyCopied", nil)
+						copyTip = copiedText + ": " + displayPath
+						pathBtn.Description(copiedText)
+					case clipboard.Failed:
+						failedText := panelText(c, "copyFailed", nil)
+						copyTip = failedText + ": " + displayPath
+						pathBtn.Description(failedText)
+					default:
+						hint := panelText(c, "threadPanelCopyPath", nil)
+						copyTip = displayPath + " — " + hint
+						pathBtn.Description(hint)
+					}
+				}
+				pathBtn.Tooltip(copyTip)
 			})
 
 			var pathGroups []menu.MenuGroup
@@ -716,12 +794,10 @@ func renderFilesRow2Header(
 					},
 				})
 			}
-			services := c.Services()
-			rootPath := data.RootPath
-			menu.ContextMenu(c.Key("path-ctx"), pathRow, &state.pathMenuOpen, pathGroups, menu.ContextMenuOptions{
-				Label: docPath,
+			menu.ContextMenu(c.Key("path-ctx"), pathBtn, &state.pathMenuOpen, pathGroups, menu.ContextMenuOptions{
+				Label: displayPath,
 				OnAction: func(id string) {
-					if handleCopyPathAction(services, id, rootPath, docPath, o.OnCopyPath) {
+					if handleCopyPathAction(services, id, rootPath, docPath, onCopy) {
 						return
 					}
 					if id == "open-in-tab" && o.OnOpenInTab != nil {

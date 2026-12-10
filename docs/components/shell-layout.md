@@ -11,7 +11,7 @@ choose their own content, breakpoints and widths.
 | --- | --- |
 | `TitleBar` | Optional full-width top window/system bar (`TitleBarHeight`, default `34` DIP) above `A1`, `A2`, `B1`, and `C1`. Leave `nil` on web hosts so all four columns start at `Top=0`. |
 | `NavigationRail` | Up to 52 DIP wide rail (`RailWidth`, default `52`), full body height beneath `TitleBar` (shrinks to `min(RailWidth, width)` when container width is narrower) |
-| `Navigation` | Resizable region (`Top=0` beneath `TitleBar` in `WorkbenchAll`, beneath `ToolSwitch` in single-pane `WorkbenchNavigation`); default reset width `260` DIP (`NavigationReset`) |
+| `Navigation` | Resizable region (`Top=0` beneath `TitleBar` in `WorkbenchAll`, beneath `ToolSwitch` in single-pane `WorkbenchNavigation`); default reset width `280` DIP (`NavigationReset`) |
 | `Conversation` | Remaining main workspace surface beneath `TitleBar` (and beneath `ToolSwitch` when supplied) |
 | `Cards` | Floating inside `Conversation`, `CardsTopInset` (default `16` DIP) from top and `16` DIP from right, up to `CardsMaxWidth` (default `280` DIP) and capped at 90% of `Conversation` width |
 | `Tool` | Resizable right tool pane beneath `TitleBar` (and beneath `ToolSwitch` when supplied); default reset width `340` DIP (`ToolReset`) |
@@ -26,7 +26,7 @@ import (
 ```
 
 ```go
-// Initialize NavigationWidth = 260 and ToolWidth = 340 on the window model.
+// Initialize NavigationWidth = 280 and ToolWidth = 340 on the window model.
 c.Key("shell-layout")
 split.ShellLayout(c, split.ShellLayoutOptions{
     Width: availableWidth,
@@ -45,7 +45,7 @@ split.ShellLayout(c, split.ShellLayoutOptions{
 
 Supply actual bounded container width, excluding surrounding padding. Retain
 finite `NavigationWidth` and `ToolWidth` pointers on the window model,
-initialized at least to their configured minimum (`260` DIP and `340` DIP are the
+initialized at least to their configured minimum (`280` DIP and `340` DIP are the
 recommended initial values and default double-click reset widths). When a width
 pointer is `nil` or holds a non-finite or sub-minimum value, layout width falls
 back to the configured minimum (or `40` DIP with the Mila theme when

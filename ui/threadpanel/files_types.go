@@ -310,7 +310,8 @@ type FilesOptions struct {
 	// OnCloseFile.
 	OnCloseFiles func(paths []string)
 	// OnCopyPath optionally runs after FilesPanel copies a path or file name to
-	// the clipboard via menu action or keyboard shortcut.
+	// the clipboard via single-click header path copy (once the clipboard write
+	// succeeds), menu action, or keyboard shortcut.
 	OnCopyPath func(value string)
 	// OnOpenInTab renders the compact header promote button when non-nil and reports
 	// a user request to open path in a main workspace tab.

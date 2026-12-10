@@ -221,7 +221,7 @@ func TestShellNativeResetCompressionAndRestore(t *testing.T) {
 			}
 			tt.ClickAt(x, 300)
 			tt.ClickAt(x, 300)
-			wantNavigation, wantTool := float32(260), float32(600)
+			wantNavigation, wantTool := float32(280), float32(600)
 			if toolRail {
 				wantNavigation, wantTool = 500, 340
 			}

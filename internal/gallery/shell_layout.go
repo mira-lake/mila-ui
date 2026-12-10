@@ -259,7 +259,7 @@ func renderShellPlatformLayout(c *ui.Context, platform shellPlatform, d *codeLay
 }
 
 const codeLayoutWindowsUsage = `// Windows / Linux desktop shell: 34-DIP full-width TitleBar above A1 | A2 | B1 | C1.
-// Initialize and retain model.NavigationWidth = 260, model.ToolWidth = 340.
+// Initialize and retain model.NavigationWidth = 280, model.ToolWidth = 340.
 c.Key("shell-layout")
 split.ShellLayout(c, split.ShellLayoutOptions{
     Width: availableWidth, CardsTopInset: 52, // clears inner 36-DIP B1 header + 16-DIP gap

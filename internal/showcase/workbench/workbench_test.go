@@ -1071,6 +1071,7 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 		}
 
 		// Open file menu -> Revert -> Cancel retains file.
+		hoverWorkbenchChangeRow(t, tt, "internal/review/view.go")
 		if err := tt.Click("文件操作: internal/review/view.go"); err != nil {
 			t.Fatalf("open file menu: %v", err)
 		}
@@ -1091,6 +1092,7 @@ func TestWorkbenchC1HoverExpandTabsGitStagesAndDiscardDialog(t *testing.T) {
 		}
 
 		// Reopen file menu -> Revert -> Confirm removes file.
+		hoverWorkbenchChangeRow(t, tt, "internal/review/view.go")
 		if err := tt.Click("文件操作: internal/review/view.go"); err != nil {
 			t.Fatalf("reopen file menu: %v", err)
 		}
@@ -1367,6 +1369,7 @@ func TestWorkbenchB1ScopedTabsAndC1TabPromotion(t *testing.T) {
 		t.Fatalf("click 变更: %v", err)
 	}
 	tt.Frame()
+	hoverWorkbenchChangeRow(t, tt, "internal/review/view.go")
 	if err := tt.Click("在主标签打开: internal/review/view.go"); err != nil {
 		t.Fatalf("click ChangesPanel open-in-tab: %v", err)
 	}
@@ -1709,6 +1712,7 @@ func TestWorkbenchB1DiffTabScopeAndCommitIsolation(t *testing.T) {
 		t.Fatalf("click 变更: %v", err)
 	}
 	tt.Frame()
+	hoverWorkbenchChangeRow(t, tt, "internal/review/view.go")
 	if err := tt.Click("在主标签打开: internal/review/view.go"); err != nil {
 		t.Fatalf("promote uncommitted view.go: %v", err)
 	}
@@ -1730,6 +1734,7 @@ func TestWorkbenchB1DiffTabScopeAndCommitIsolation(t *testing.T) {
 		t.Fatalf("open commit b74e91a diff: %v", err)
 	}
 	tt.Frame()
+	hoverWorkbenchChangeRow(t, tt, "internal/review/view.go")
 	if err := tt.Click("在主标签打开: internal/review/view.go"); err != nil {
 		t.Fatalf("promote commit b74e91a view.go: %v", err)
 	}
@@ -1782,6 +1787,7 @@ func TestWorkbenchB1DiffTabScopeAndCommitIsolation(t *testing.T) {
 	}
 
 	// Promoting internal/review/view.go from Commit B opens a distinct second commit diff tab.
+	hoverWorkbenchChangeRow(t, tt, "internal/review/view.go")
 	if err := tt.Click("在主标签打开: internal/review/view.go"); err != nil {
 		t.Fatalf("promote Commit B view.go: %v", err)
 	}
@@ -2705,6 +2711,7 @@ func TestWorkbenchInspectorPanelOrderMultiFileTabsAndChatLinks(t *testing.T) {
 		t.Fatalf("switch to Changes: %v", err)
 	}
 	tt.Frame()
+	hoverWorkbenchChangeRow(t, tt, "internal/review/view.go")
 	if err := tt.Click("File actions: internal/review/view.go"); err != nil {
 		t.Fatalf("open Changes file actions menu: %v", err)
 	}
@@ -2797,17 +2804,17 @@ func TestWorkbenchB2DualModeAutoCollapseOverlayAndContextMenu(t *testing.T) {
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
-	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	tt.Frame()
 
-	// 1. Wide desktop (1440x900, B1 ~796 DIP >= 740 DIP): B2 renders docked alongside B1
+	// 1. Wide desktop (1600x900, B1 ~936 DIP >= 880 DIP): B2 renders docked alongside B1
 	// with 3 default visible cards in order: Environment -> Context -> Collaboration
 	// (Execution plan is optional and off by default because WorkingBar carries quick Todo).
 	b2Lane, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel")
 	if !ok {
-		t.Fatalf("expected docked B2 Companion panel in 1440x900 viewport; texts=%v", tt.Texts())
+		t.Fatalf("expected docked B2 Companion panel in 1600x900 viewport; texts=%v", tt.Texts())
 	}
 	wantCards := []string{"Environment", "Context", "Collaboration"}
 	var prevCardY float32 = -1
@@ -2840,7 +2847,7 @@ func TestWorkbenchB2DualModeAutoCollapseOverlayAndContextMenu(t *testing.T) {
 	dockedCenterX := composerInput.Bounds.X + composerInput.Bounds.W/2
 
 	// 2. Manual toggle via fixed top-right anchor collapses docked B2 (icon-only, no bare count) and re-centers composer right.
-	if err := tt.Click("Collapse companion panel (right-click to configure)"); err != nil {
+	if err := tt.Click("Collapse companion panel"); err != nil {
 		t.Fatalf("collapse B2: %v", err)
 	}
 	tt.Frame()
@@ -2848,7 +2855,7 @@ func TestWorkbenchB2DualModeAutoCollapseOverlayAndContextMenu(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); ok {
 		t.Fatal("expected docked B2 lane hidden after collapsing")
 	}
-	collapsedAnchor, ok := tt.AccessByRole(ui.RoleButton, "Expand companion panel (right-click to configure)")
+	collapsedAnchor, ok := tt.AccessByRole(ui.RoleButton, "Expand companion panel")
 	if !ok {
 		t.Fatal("expected collapsed B2 icon-only anchor button")
 	}
@@ -2866,7 +2873,7 @@ func TestWorkbenchB2DualModeAutoCollapseOverlayAndContextMenu(t *testing.T) {
 	}
 
 	// Re-expand docked B2 before testing C1 unlimited drag.
-	if err := tt.Click("Expand companion panel (right-click to configure)"); err != nil {
+	if err := tt.Click("Expand companion panel"); err != nil {
 		t.Fatalf("re-expand B2: %v", err)
 	}
 	tt.Frame()
@@ -2875,7 +2882,7 @@ func TestWorkbenchB2DualModeAutoCollapseOverlayAndContextMenu(t *testing.T) {
 		t.Fatal("expected docked B2 lane restored after expanding")
 	}
 
-	// 3. Drag C1 wide so B1 drops below 740 DIP: C1 must NOT be blocked by B2,
+	// 3. Drag C1 wide so B1 drops below 880 DIP: C1 must NOT be blocked by B2,
 	// docked B2 auto-collapses, narrow click opens floating overlay without moving C1,
 	// and dragging C1 back right auto-restores docked B2.
 	toolDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Tool divider")
@@ -2897,11 +2904,11 @@ func TestWorkbenchB2DualModeAutoCollapseOverlayAndContextMenu(t *testing.T) {
 		t.Fatalf("expected C1 unlimited drag without B2 blocking: startX=%.1f wideX=%.1f", startDivX, wideDiv.Bounds.X)
 	}
 	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); ok {
-		t.Fatal("expected docked B2 to auto-collapse when C1 narrows B1 below 740 DIP")
+		t.Fatal("expected docked B2 to auto-collapse when C1 narrows B1 below 880 DIP")
 	}
 
 	// Narrow-mode left click opens floating overlay popover over B1 without pushing C1 back.
-	if err := tt.Click("Peek companion panel overlay (right-click to configure)"); err != nil {
+	if err := tt.Click("Open companion panel overlay"); err != nil {
 		t.Fatalf("open narrow B2 overlay: %v", err)
 	}
 	tt.Frame()
@@ -2923,7 +2930,7 @@ func TestWorkbenchB2DualModeAutoCollapseOverlayAndContextMenu(t *testing.T) {
 		t.Fatal("expected Escape to dismiss narrow B2 floating overlay")
 	}
 
-	// Drag C1 back right -> B1 >= 740 DIP auto-restores docked B2!
+	// Drag C1 back right -> B1 >= 880 DIP auto-restores docked B2!
 	wdx, wdy := wideDiv.Bounds.X+wideDiv.Bounds.W/2, wideDiv.Bounds.Y+wideDiv.Bounds.H/2
 	tt.Press(wdx, wdy)
 	tt.Move(wdx+420, wdy)
@@ -2935,7 +2942,7 @@ func TestWorkbenchB2DualModeAutoCollapseOverlayAndContextMenu(t *testing.T) {
 	}
 
 	// 4. Right-click anchor configuration popover: drag-to-reorder cards, toggle card switch, & global disable.
-	anchor, ok := tt.AccessByRole(ui.RoleButton, "Collapse companion panel (right-click to configure)")
+	anchor, ok := tt.AccessByRole(ui.RoleButton, "Collapse companion panel")
 	if !ok {
 		t.Fatal("missing B2 anchor button")
 	}
@@ -3003,7 +3010,7 @@ func TestWorkbenchB2DualModeAutoCollapseOverlayAndContextMenu(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); ok {
 		t.Fatal("expected global disable to hide docked B2 lane even in wide viewport")
 	}
-	if err := tt.Click("Peek companion panel overlay (right-click to configure)"); err != nil {
+	if err := tt.Click("Open companion panel overlay"); err != nil {
 		t.Fatalf("expected faint anchor to remain clickable for floating peek when globally disabled: %v", err)
 	}
 	tt.Frame()
@@ -3018,7 +3025,7 @@ func TestWorkbenchB2DualModeAutoCollapseOverlayAndContextMenu(t *testing.T) {
 	tt.Frame()
 
 	// Re-enable docked B2 globally via right-click popover.
-	peekAnchor, ok := tt.AccessByRole(ui.RoleButton, "Peek companion panel overlay (right-click to configure)")
+	peekAnchor, ok := tt.AccessByRole(ui.RoleButton, "Open companion panel overlay")
 	if !ok {
 		t.Fatal("missing peek anchor button")
 	}
@@ -3039,12 +3046,12 @@ func TestWorkbenchB2DualModeAutoCollapseOverlayAndContextMenu(t *testing.T) {
 	}
 
 	// Global disable preserves manual collapse (userOpen=false) across off->on->off.
-	if err := tt.Click("Collapse companion panel (right-click to configure)"); err != nil {
+	if err := tt.Click("Collapse companion panel"); err != nil {
 		t.Fatalf("manually collapse B2 before global toggle test: %v", err)
 	}
 	tt.Frame()
 	tt.Frame()
-	collapsedBtn, ok := tt.AccessByRole(ui.RoleButton, "Expand companion panel (right-click to configure)")
+	collapsedBtn, ok := tt.AccessByRole(ui.RoleButton, "Expand companion panel")
 	if !ok {
 		t.Fatal("missing collapsed expand anchor")
 	}
@@ -3065,7 +3072,7 @@ func TestWorkbenchB2DualModeAutoCollapseOverlayAndContextMenu(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); ok {
 		t.Fatal("toggling global disable on->off must preserve manual collapsed userOpen=false preference")
 	}
-	if err := tt.Click("Expand companion panel (right-click to configure)"); err != nil {
+	if err := tt.Click("Expand companion panel"); err != nil {
 		t.Fatalf("re-expand B2 after manual collapse test: %v", err)
 	}
 	tt.Frame()
@@ -3129,14 +3136,14 @@ func TestWorkbenchReviewRegressions(t *testing.T) {
 		tt := ui.NewTesterWith(func(c *ui.Context) {
 			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
-		}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		tt.Frame()
 		tt.Frame()
 
-		// Manual collapse while wide, drag C1 wide (<740), open narrow overlay, drag C1 back wide (canDock=true, docked=false)
+		// Manual collapse while wide, drag C1 wide (<880), open narrow overlay, drag C1 back wide (canDock=true, docked=false)
 		// -> overlay must clear cleanly and NOT pop back open when narrowing again!
-		if err := tt.Click("Collapse companion panel (right-click to configure)"); err != nil {
+		if err := tt.Click("Collapse companion panel"); err != nil {
 			t.Fatalf("collapse B2: %v", err)
 		}
 		tt.Frame()
@@ -3150,7 +3157,7 @@ func TestWorkbenchReviewRegressions(t *testing.T) {
 		tt.Release(dx-420, dy)
 		tt.Frame()
 		tt.Frame()
-		if err := tt.Click("Peek companion panel overlay (right-click to configure)"); err != nil {
+		if err := tt.Click("Open companion panel overlay"); err != nil {
 			t.Fatalf("open narrow overlay: %v", err)
 		}
 		tt.Frame()
@@ -3178,7 +3185,7 @@ func TestWorkbenchReviewRegressions(t *testing.T) {
 		}
 
 		// Right-click config popover must close cleanly on Leave() and not reopen on return.
-		peekBtn, ok := tt.AccessByRole(ui.RoleButton, "Peek companion panel overlay (right-click to configure)")
+		peekBtn, ok := tt.AccessByRole(ui.RoleButton, "Open companion panel overlay")
 		if !ok {
 			t.Fatal("missing peek anchor")
 		}
@@ -3222,7 +3229,7 @@ func TestWorkbenchReviewRegressions(t *testing.T) {
 			t.Fatalf("expected C1 unlimited drag > 850 DIP on 1600px viewport; got C1 width=%.1f", c1Width)
 		}
 		// Clicking narrow overlay anchor -> overlay width <= 296 DIP, outside click dismisses it.
-		if err := tt.Click("Peek companion panel overlay (right-click to configure)"); err != nil {
+		if err := tt.Click("Open companion panel overlay"); err != nil {
 			t.Fatalf("open narrow overlay: %v", err)
 		}
 		tt.Frame()
@@ -3345,7 +3352,7 @@ func TestWorkbenchPublicComponentsScrollRailAndDragReorder(t *testing.T) {
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
 		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
-	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	tt.Frame()
@@ -3666,7 +3673,7 @@ func TestWorkbenchDragThenPaletteAndDrillDownStaySynced(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	// 1. Drag A2 wider (+60 -> 320), then drag-collapse A2, then toggle it back via CommandPalette.
+	// 1. Drag A2 wider (+60 -> 340), then drag-collapse A2, then toggle it back via CommandPalette.
 	navDiv, ok := tt.AccessByRole(ui.RoleSplitter, "导航分隔条")
 	if !ok {
 		t.Fatal("missing navigation divider")
@@ -3679,8 +3686,8 @@ func TestWorkbenchDragThenPaletteAndDrillDownStaySynced(t *testing.T) {
 	tt.Frame()
 
 	navRect, ok := tt.Find("左侧栏")
-	if !ok || math.Abs(float64(navRect.W-320)) > 2 {
-		t.Fatalf("after drag A2 width = %.1f (ok=%v), want ~320", navRect.W, ok)
+	if !ok || math.Abs(float64(navRect.W-340)) > 2 {
+		t.Fatalf("after drag A2 width = %.1f (ok=%v), want ~340", navRect.W, ok)
 	}
 
 	tt.Advance(time.Second)
@@ -3695,7 +3702,7 @@ func TestWorkbenchDragThenPaletteAndDrillDownStaySynced(t *testing.T) {
 		t.Fatal("drag-collapse did not hide navigation sidebar")
 	}
 
-	// Reopening via CommandPalette immediately restores A2 at the dragged width (~320).
+	// Reopening via CommandPalette immediately restores A2 at the dragged width (~340).
 	tt.Key(ui.Ctrl, ui.KeyK)
 	tt.Frame()
 	tt.Type("切换左侧栏")
@@ -3703,8 +3710,8 @@ func TestWorkbenchDragThenPaletteAndDrillDownStaySynced(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	navRect, ok = tt.Find("左侧栏")
-	if !ok || math.Abs(float64(navRect.W-320)) > 2 {
-		t.Fatalf("palette toggle after drag-collapse did not restore A2 at ~320: ok=%v bounds=%+v", ok, navRect)
+	if !ok || math.Abs(float64(navRect.W-340)) > 2 {
+		t.Fatalf("palette toggle after drag-collapse did not restore A2 at ~340: ok=%v bounds=%+v", ok, navRect)
 	}
 
 	// 2. Drag C1 wider (+240 -> 580, crossing FilesPanel WideSplitThreshold), verify immediate wide geometry.
@@ -4706,5 +4713,358 @@ func TestWorkbenchNewSessionHonestDriftAutoWorktreeAndUnborn(t *testing.T) {
 	}
 	if !tt.HasText("仓库尚无提交，首次提交后可建 Worktree") {
 		t.Fatalf("missing unborn repo caption in New Session; texts=%v", tt.Texts())
+	}
+}
+
+func TestWorkbenchTopRightCapsuleBarAndCachePolicy(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// Verify the top-right floating capsule mounts all 3 controls cleanly below B1 tab bar and above B2 stack.
+	cacheGroup, ok := tt.AccessByRole(ui.RoleGroup, "缓存策略")
+	if !ok {
+		t.Fatalf("missing top-right 缓存策略 group; texts=%v", tt.Texts())
+	}
+	collapseBtn, ok := tt.AccessByRole(ui.RoleButton, "收起辅助面板")
+	if !ok {
+		t.Fatal("missing top-right 收起辅助面板 button")
+	}
+	settingsBtn, ok := tt.AccessByRole(ui.RoleButton, "辅助面板配置")
+	if !ok {
+		t.Fatal("missing top-right 辅助面板配置 button")
+	}
+	b2Lane, ok := tt.AccessByRole(ui.RoleComplementary, "辅助面板")
+	if !ok {
+		t.Fatal("missing docked 辅助面板 stack")
+	}
+	if cacheGroup.Bounds.X+cacheGroup.Bounds.W > collapseBtn.Bounds.X+0.5 ||
+		collapseBtn.Bounds.X+collapseBtn.Bounds.W > settingsBtn.Bounds.X+0.5 {
+		t.Fatalf("unexpected top-right capsule horizontal order: cache=%+v collapse=%+v settings=%+v",
+			cacheGroup.Bounds, collapseBtn.Bounds, settingsBtn.Bounds)
+	}
+	if settingsBtn.Bounds.Y+settingsBtn.Bounds.H > b2Lane.Bounds.Y+0.5 {
+		t.Fatalf("top-right capsule overlaps docked companion stack: settings=%+v stack=%+v",
+			settingsBtn.Bounds, b2Lane.Bounds)
+	}
+
+	// Click main toggle -> enables default 自动压缩 without popping menu.
+	if err := tt.Click("开启自动压缩"); err != nil {
+		t.Fatalf("click 开启自动压缩: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "关闭缓存策略"); !ok {
+		t.Fatal("expected 关闭缓存策略 button after enabling default 自动压缩")
+	}
+	if tt.HasText("定时保活") {
+		t.Fatal("main toggle click must not pop open cache policy menu")
+	}
+
+	// Open mode menu via caret -> switch to 定时保活 -> disable keeps sticky 定时保活 -> re-enable reactivates 定时保活.
+	if err := tt.Click("选择缓存策略"); err != nil {
+		t.Fatalf("click 选择缓存策略: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("自动压缩") || !tt.HasText("定时保活") {
+		t.Fatalf("missing pure-text cache menu items; texts=%v", tt.Texts())
+	}
+	if err := tt.Click("定时保活"); err != nil {
+		t.Fatalf("select 定时保活: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("关闭缓存策略"); err != nil {
+		t.Fatalf("disable cache policy: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "开启定时保活"); !ok {
+		t.Fatal("expected 开启定时保活 button after disabling sticky 定时保活")
+	}
+	if err := tt.Click("开启定时保活"); err != nil {
+		t.Fatalf("re-enable sticky 定时保活: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "关闭缓存策略"); !ok {
+		t.Fatal("expected 关闭缓存策略 button after re-enabling sticky 定时保活")
+	}
+
+	// Clicking the direct settings gear opens the companion configuration popover.
+	if err := tt.Click("辅助面板配置"); err != nil {
+		t.Fatalf("click 辅助面板配置: %v", err)
+	}
+	tt.Frame()
+	if !tt.HasText("辅助面板卡片") || !tt.HasText("全局关闭辅助面板") {
+		t.Fatalf("expected companion config popover from direct settings button; texts=%v", tt.Texts())
+	}
+}
+
+func hoverWorkbenchChangeRow(t *testing.T, tt *ui.Tester, path string) {
+	t.Helper()
+	rowBtn, ok := tt.AccessByRole(ui.RoleButton, path)
+	if !ok {
+		t.Fatalf("missing change row button %q", path)
+	}
+	tt.Move(rowBtn.Bounds.X+min(float32(40), rowBtn.Bounds.W/2), rowBtn.Bounds.Y+rowBtn.Bounds.H/2)
+	tt.Frame()
+}
+
+func TestWorkbenchC1EmptyOnNonSessionSurfaces(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// Baseline active session surface shows C1 tabs and collapse button.
+	collapseBefore, ok := tt.AccessByRole(ui.RoleButton, "收起右侧面板")
+	if !ok {
+		t.Fatal("missing C1 collapse button in active session")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "会话信息"); !ok {
+		t.Fatal("expected C1 会话信息 tab in active session")
+	}
+	if !tt.HasText("feature/review-markers") {
+		t.Fatal("expected active session branch inside C1 Overview")
+	}
+
+	assertEmptyC1 := func(surfaceName string) {
+		t.Helper()
+		collapseNow, ok := tt.AccessByRole(ui.RoleButton, "收起右侧面板")
+		if !ok {
+			t.Fatalf("%s: C1 pane must stay open with its collapse button visible", surfaceName)
+		}
+		if collapseNow.Bounds.X != collapseBefore.Bounds.X {
+			t.Fatalf("%s: C1 collapse button shifted X=%.1f, want %.1f", surfaceName, collapseNow.Bounds.X, collapseBefore.Bounds.X)
+		}
+		for _, staleTab := range []string{"会话信息", "文件", "协作", "变更", "Git"} {
+			if _, found := tt.AccessByRole(ui.RoleButton, staleTab); found {
+				t.Fatalf("%s: stale C1 tab %q leaked onto non-session surface", surfaceName, staleTab)
+			}
+		}
+		if tt.HasText("feature/review-markers") || tt.HasText("提交记录") {
+			t.Fatalf("%s: stale previous-session data leaked into C1", surfaceName)
+		}
+	}
+
+	// 1. New Session surface keeps C1 open yet completely empty.
+	if err := tt.Click("新建会话"); err != nil {
+		t.Fatalf("open 新建会话: %v", err)
+	}
+	tt.Frame()
+	assertEmptyC1("new-session")
+
+	// Closing New Session returns to active session and restores C1 immediately.
+	clickLaunchClose := func() {
+		t.Helper()
+		for _, n := range tt.AccessAll() {
+			if n.Role == ui.RoleButton && n.Name == "关闭" && n.Bounds.Y >= 34 {
+				tt.ClickAt(n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2)
+				tt.Frame()
+				return
+			}
+		}
+		t.Fatal("missing New Session close button")
+	}
+	clickLaunchClose()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "会话信息"); !ok {
+		t.Fatal("expected C1 tabs restored after leaving 新建会话")
+	}
+
+	// 2. Projects manager keeps C1 open yet completely empty.
+	projHeader, ok := tt.Find("项目")
+	if !ok {
+		t.Fatal("missing 项目 header")
+	}
+	tt.Move(projHeader.X+projHeader.W/2, projHeader.Y+projHeader.H/2)
+	tt.Frame()
+	if err := tt.Click("管理项目"); err != nil {
+		t.Fatalf("open 管理项目: %v", err)
+	}
+	tt.Frame()
+	assertEmptyC1("projects")
+
+	// 3. Archived sessions keeps C1 open yet completely empty.
+	if err := tt.Click("已归档"); err != nil {
+		t.Fatalf("open 已归档: %v", err)
+	}
+	tt.Frame()
+	assertEmptyC1("archived")
+}
+
+func TestWorkbenchB1NewTabLauncherShellAndNewSessionEquivalence(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1600, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Frame()
+
+	// 1. Clicking '+' opens an independent New Tab launcher (not a cloned transcript).
+	if err := tt.Click("新增标签页"); err != nil {
+		t.Fatalf("click 新增标签页: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "新标签 1"); !ok {
+		t.Fatal("expected 新标签 1 tab after clicking '+'")
+	}
+	if tt.HasText("多栏壳层对齐与双态辅助面板已接通") {
+		t.Fatal("New Tab page must NOT clone the default conversation transcript")
+	}
+	shellBtn, ok := tt.AccessByRole(ui.RoleButton, "Shell 终端")
+	if !ok {
+		t.Fatal("missing Shell 终端 action card on New Tab page")
+	}
+	if shellBtn.Bounds.H < 60 {
+		t.Fatalf("Shell 终端 action card collapsed vertically: bounds=%+v", shellBtn.Bounds)
+	}
+	newSessBtn, ok := tt.AccessByRole(ui.RoleButton, "新建会话")
+	if !ok {
+		t.Fatal("missing 新建会话 action card on New Tab page")
+	}
+	// There are two 新建会话 buttons (A2 sidebar + B1 New Tab card); verify the launcher card specifically.
+	var launcherSessBounds ui.Rect
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleButton && n.Name == "新建会话" && n.Bounds.X > 300 {
+			launcherSessBounds = n.Bounds
+			break
+		}
+	}
+	if launcherSessBounds.W <= 0 || launcherSessBounds.H < 60 {
+		t.Fatalf("B1 New Tab 新建会话 card invalid bounds: %+v (first=%+v)", launcherSessBounds, newSessBtn.Bounds)
+	}
+
+	// 2. Clicking Shell 终端 transforms the tab in-place into a live worktree Shell and increments ActiveShells.
+	tt.ClickAt(shellBtn.Bounds.X+shellBtn.Bounds.W/2, shellBtn.Bounds.Y+shellBtn.Bounds.H/2)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "Shell · main"); !ok {
+		t.Fatal("expected New Tab transformed in-place into Shell · main")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "main · usw1 · 1 个活跃终端"); !ok {
+		t.Fatalf("expected studio-app main worktree active shells incremented to 1; access=%v", tt.Texts())
+	}
+	// C1 remains active and bound to the current session while using the Shell tab.
+	if _, ok := tt.AccessByRole(ui.RoleButton, "会话信息"); !ok {
+		t.Fatal("expected C1 to remain active on Shell tab")
+	}
+
+	// Closing the Shell tab decrements ActiveShells back to 0.
+	if err := tt.Click("关闭Shell · main"); err != nil {
+		t.Fatalf("close Shell · main tab: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "main · usw1"); !ok {
+		t.Fatal("expected studio-app main worktree active shells decremented back to 0 after closing Shell tab")
+	}
+
+	// 3. Opening a second New Tab and clicking 新建会话 discards the empty tab and enters New Session (with C1 empty).
+	if err := tt.Click("新增标签页"); err != nil {
+		t.Fatalf("click second 新增标签页: %v", err)
+	}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTab, "新标签 2"); !ok {
+		t.Fatal("expected 新标签 2 tab")
+	}
+	var cardSessBounds ui.Rect
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleButton && n.Name == "新建会话" && n.Bounds.X > 300 {
+			cardSessBounds = n.Bounds
+			break
+		}
+	}
+	if cardSessBounds.W <= 0 {
+		t.Fatal("missing B1 New Tab 新建会话 card on 新标签 2")
+	}
+	tt.ClickAt(cardSessBounds.X+cardSessBounds.W/2, cardSessBounds.Y+cardSessBounds.H/2)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleRadio, "对话"); !ok {
+		t.Fatal("expected B1 New Tab 新建会话 action to open the unified New Session launch surface")
+	}
+	if _, found := tt.AccessByRole(ui.RoleButton, "会话信息"); found {
+		t.Fatal("entering New Session from B1 New Tab must clear stale C1 tabs")
+	}
+	// Closing New Session returns cleanly to the anchor session without leaving stale 新标签 2 open.
+	var closedLaunch bool
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleButton && n.Name == "关闭" && n.Bounds.Y >= 34 {
+			tt.ClickAt(n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2)
+			tt.Frame()
+			closedLaunch = true
+			break
+		}
+	}
+	if !closedLaunch {
+		t.Fatal("missing New Session close button")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleRadio, "对话"); ok {
+		t.Fatal("expected New Session launch surface closed after clicking close")
+	}
+	anchorTab, ok := tt.AccessByRole(ui.RoleTab, "桌面壳层与侧栏装配")
+	if !ok || !anchorTab.Selected {
+		t.Fatalf("expected anchor session tab restored and selected after closing New Session: ok=%v selected=%v", ok, anchorTab.Selected)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTab, "新标签 2"); ok {
+		t.Fatal("temporary 新标签 2 should have been discarded when launching New Session")
+	}
+}
+
+func TestWorkbenchDefaultA2WidthAnd1440B1CompanionDocking(t *testing.T) {
+	s := workbench.New()
+	defer s.Close()
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		s.View(c, workbench.Host{Chrome: workbench.ChromeWindows})
+	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	// Default A2 starts at 280 DIP (Navigation divider centered around 44 + 280 = 324 DIP).
+	navDiv, ok := tt.AccessByRole(ui.RoleSplitter, "Navigation divider")
+	if !ok {
+		t.Fatal("missing Navigation divider")
+	}
+	navCenter := navDiv.Bounds.X + navDiv.Bounds.W/2
+	if navCenter < 322 || navCenter > 326 {
+		t.Fatalf("Navigation divider center = %.1f, want ~324 (44 rail + 280 A2)", navCenter)
+	}
+
+	// At 1440x900 with A2 (280) + C1 (340) open, B1 (~776 DIP) is below the 880-DIP
+	// companion dock threshold, so B2 yields to its overlay toggle and keeps the
+	// primary composer comfortably wide instead of cramping it.
+	if _, docked := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); docked {
+		t.Fatal("expected B2 companion to stay undocked at 1440x900 when A2 and C1 are both open")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Open companion panel overlay"); !ok {
+		t.Fatal("expected narrow-mode companion overlay toggle at 1440x900")
+	}
+	composerInput, ok := tt.AccessByRole(ui.RoleTextField, "Message composer")
+	if !ok {
+		t.Fatal("missing Message composer")
+	}
+	if composerInput.Bounds.W < 640 {
+		t.Fatalf("expected spacious composer at 1440x900 with B2 undocked, got width=%.1f", composerInput.Bounds.W)
+	}
+
+	// Collapsing C1 via Ctrl+J expands B1 (~1116 DIP >= 880 DIP) and auto-docks B2 cleanly.
+	tt.Key(ui.Ctrl, ui.KeyJ)
+	tt.Frame()
+	tt.Frame()
+	if _, docked := tt.AccessByRole(ui.RoleComplementary, "Companion panel"); !docked {
+		t.Fatal("expected B2 companion to auto-dock once C1 collapses at 1440x900")
 	}
 }
