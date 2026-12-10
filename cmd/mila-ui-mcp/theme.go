@@ -50,7 +50,7 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 						strings.HasPrefix(name, "Apply") ||
 						strings.HasPrefix(name, "Paint") ||
 						strings.HasPrefix(name, "Contrast") ||
-						hasName(name, "Catalog", "Composite", "DefaultAccent", "FormatHex", "TintPercent", "TintAmount", "ScaleAlpha", "WithAlpha8", "RelativeLuminance", "NestedRadius", "OuterRadius", "ZoomLevels", "StepZoom")
+						hasName(name, "AccentOf", "Catalog", "ChartOf", "Composite", "DefaultAccent", "DiffOf", "FormatHex", "TintPercent", "TintAmount", "ScaleAlpha", "WithAlpha8", "RelativeLuminance", "NestedRadius", "OuterRadius", "ZoomLevels", "StepZoom")
 				}),
 				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool {
 					return !hasName(d.Receiver, "Tokens", "ContrastKind", "Tint", "*Tint", "ShadowSpec", "TypographyTokens", "ControlSize")
@@ -87,7 +87,7 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 				Functions: selectDeclarations(api.Functions, func(name string) bool {
 					return strings.Contains(name, "Appearance") ||
 						strings.HasPrefix(name, "Preset") ||
-						hasName(name, "Theme", "ModeOf", "Adopt")
+						hasName(name, "Theme", "ModeOf", "Adopt", "TraitsFor")
 				}),
 				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool {
 					return !hasName(d.Receiver, "*Appearance", "AppearancePrefs", "PanelMaterial", "*PanelMaterial", "RadiusStyle", "*RadiusStyle")
