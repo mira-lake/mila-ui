@@ -4,6 +4,7 @@ import (
 	"bytes"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 )
 
 // Status describes the upload lifecycle of a selected file row.
@@ -128,20 +129,64 @@ type ItemSummary struct {
 	HasData bool
 }
 
-func itemSummary(it *Item) ItemSummary {
+func entryFromItem(it Item) dropzonecore.Entry[*ui.Bitmap] {
+	return dropzonecore.Entry[*ui.Bitmap]{
+		ID:         it.ID,
+		Name:       it.Name,
+		Size:       it.Size,
+		MIMEType:   it.MIMEType,
+		Source:     dropzonecore.SourceKind(it.Source),
+		Path:       it.Path,
+		Data:       it.Data,
+		Status:     dropzonecore.Status(it.Status),
+		Progress:   it.Progress,
+		Error:      it.Error,
+		Retryable:  it.Retryable,
+		Preview:    it.Thumbnail,
+		Category:   dropzonecore.FileCategory(it.category),
+		AttemptSeq: it.attemptSeq,
+		ModNano:    it.modNano,
+		Fresh:      it.fresh,
+		ShakeSeq:   it.shakeSeq,
+	}
+}
+
+func itemFromEntry(e dropzonecore.Entry[*ui.Bitmap]) Item {
+	return Item{
+		ID:         e.ID,
+		Name:       e.Name,
+		Size:       e.Size,
+		MIMEType:   e.MIMEType,
+		Source:     SourceKind(e.Source),
+		Path:       e.Path,
+		Data:       e.Data,
+		Status:     Status(e.Status),
+		Progress:   e.Progress,
+		Error:      e.Error,
+		Retryable:  e.Retryable,
+		Thumbnail:  e.Preview,
+		category:   FileCategory(e.Category),
+		attemptSeq: e.AttemptSeq,
+		modNano:    e.ModNano,
+		fresh:      e.Fresh,
+		shakeSeq:   e.ShakeSeq,
+	}
+}
+
+func entrySummary(it *dropzonecore.Entry[*ui.Bitmap]) ItemSummary {
 	return ItemSummary{
 		ID:        it.ID,
 		Name:      it.Name,
 		Path:      it.Path,
 		Size:      it.Size,
 		MIMEType:  it.MIMEType,
-		Category:  it.category,
-		Source:    it.Source,
-		Status:    it.Status,
+		Category:  FileCategory(it.Category),
+		Source:    SourceKind(it.Source),
+		Status:    Status(it.Status),
 		Progress:  it.Progress,
 		Error:     it.Error,
 		Retryable: it.Retryable,
-		Thumbnail: it.Thumbnail,
+		Thumbnail: it.Preview,
 		HasData:   len(it.Data) > 0,
 	}
 }
@@ -151,17 +196,21 @@ func (s *State) Len() int {
 	if s == nil {
 		return 0
 	}
-	return len(s.items)
+	return s.core.Len()
 }
 
 // Items returns a snapshot copy of the current items in display order.
 func (s *State) Items() []Item {
-	if s == nil || len(s.items) == 0 {
+	if s == nil {
 		return nil
 	}
-	out := make([]Item, len(s.items))
-	for i, it := range s.items {
-		out[i] = cloneItem(it)
+	items := s.core.LiveItems()
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]Item, len(items))
+	for i := range items {
+		out[i] = itemFromEntry(items[i].Clone())
 	}
 	return out
 }
@@ -178,9 +227,10 @@ func (s *State) ForEach(fn func(ItemSummary) bool) {
 	if s == nil || fn == nil {
 		return
 	}
-	gen := s.itemsGen
-	for i := 0; i < len(s.items); i++ {
-		if !fn(itemSummary(&s.items[i])) || s.itemsGen != gen {
+	gen := s.core.Gen()
+	items := s.core.LiveItems()
+	for i := 0; i < len(items); i++ {
+		if !fn(entrySummary(&items[i])) || s.core.Gen() != gen {
 			return
 		}
 	}
@@ -189,12 +239,16 @@ func (s *State) ForEach(fn func(ItemSummary) bool) {
 // Summaries returns lightweight metadata views for all selected items in display order
 // without cloning in-memory Data bytes.
 func (s *State) Summaries() []ItemSummary {
-	if s == nil || len(s.items) == 0 {
+	if s == nil {
 		return nil
 	}
-	out := make([]ItemSummary, len(s.items))
-	for i := range s.items {
-		out[i] = itemSummary(&s.items[i])
+	items := s.core.LiveItems()
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]ItemSummary, len(items))
+	for i := range items {
+		out[i] = entrySummary(&items[i])
 	}
 	return out
 }
@@ -202,12 +256,8 @@ func (s *State) Summaries() []ItemSummary {
 // ItemData returns a cloned copy of the in-memory bytes stored for the item with id.
 // It returns nil, false when the item is missing or holds no in-memory bytes.
 func (s *State) ItemData(id string) ([]byte, bool) {
-	if s == nil || id == "" {
+	if s == nil {
 		return nil, false
 	}
-	idx := s.indexOf(id)
-	if idx < 0 || len(s.items[idx].Data) == 0 {
-		return nil, false
-	}
-	return bytes.Clone(s.items[idx].Data), true
+	return s.core.ItemData(id)
 }

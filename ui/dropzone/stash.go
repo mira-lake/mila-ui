@@ -1,21 +1,6 @@
 package dropzone
 
-type stashedSelection struct {
-	items      []Item
-	thumbnails thumbnailSelection
-	cancels    map[string]func()
-	epoch      uint64
-}
-
-func (s *State) advanceEpoch() uint64 {
-	// Restoring a stash rewinds epoch, while nextEpoch keeps the newest issued value.
-	s.nextEpoch++
-	if s.nextEpoch <= s.epoch {
-		s.nextEpoch = s.epoch + 1
-	}
-	s.epoch = s.nextEpoch
-	return s.epoch
-}
+import "github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 
 // StashSelection moves live attachments, active uploads, and preview bitmaps
 // into a stash and clears the live selection. Replace and Clear affect only
@@ -25,34 +10,24 @@ func (s *State) advanceEpoch() uint64 {
 // release owned previews. StashSelection returns 0 for an empty live selection
 // or a nil or closed State.
 func (s *State) StashSelection() uint64 {
-	if s == nil || s.closed {
+	if s == nil || s.core.Closed() {
 		return 0
 	}
-	if len(s.items) == 0 && len(s.cancels) == 0 && s.thumbnails.owned == 0 {
+	hasLiveAux := s.core.Aux().owned > 0
+	if s.core.Len() == 0 && !hasLiveAux && !s.hasActiveCancels() {
 		return 0
 	}
 	s.cancelPreparation()
-	s.nextStashID++
-	id := s.nextStashID
-	if s.stashed == nil {
-		s.stashed = make(map[uint64]*stashedSelection)
+	id, ok := s.core.Stash(hasLiveAux)
+	if !ok {
+		return 0
 	}
-	s.stashed[id] = &stashedSelection{
-		items:      s.items,
-		thumbnails: s.thumbnails,
-		cancels:    s.cancels,
-		epoch:      s.epoch,
-	}
-	s.items = nil
-	s.thumbnails = thumbnailSelection{}
-	s.cancels = nil
-	s.advanceEpoch()
-	s.itemsGen++
-	s.errText = ""
-	s.pendingFocusID = ""
-	s.pendingFocusPrompt = false
 	s.notifyChange()
 	return id
+}
+
+func (s *State) hasActiveCancels() bool {
+	return s.core.HasActiveUploads()
 }
 
 // RestoreSelection replaces the current live selection with the previously
@@ -60,26 +35,19 @@ func (s *State) StashSelection() uint64 {
 // completion receipts, and preview bitmaps. Superseded live uploads are
 // canceled and superseded owned thumbnails are released.
 func (s *State) RestoreSelection(id uint64) bool {
-	if s == nil || s.closed || id == 0 {
+	if s == nil || s.core.Closed() || id == 0 {
 		return false
 	}
-	st, ok := s.stashed[id]
+	if s.core.StashedLen(id) == 0 && !s.core.HasStash(id) {
+		return false
+	}
+	s.cancelPreparation()
+	oldCancels, oldThumbnails, ok := s.core.Restore(id)
 	if !ok {
 		return false
 	}
-	delete(s.stashed, id)
-	s.cancelPreparation()
-	oldCancels, oldThumbnails := s.cancels, s.thumbnails
-	s.items = st.items
-	s.thumbnails = st.thumbnails
-	s.cancels = st.cancels
-	s.epoch = st.epoch
-	s.itemsGen++
-	s.errText = ""
-	s.pendingFocusID = ""
-	s.pendingFocusPrompt = false
 	oldThumbnails.retire(s)
-	cancelUploads(oldCancels)
+	dropzonecore.CancelUploads(oldCancels)
 	s.notifyChange()
 	return true
 }
@@ -87,43 +55,37 @@ func (s *State) RestoreSelection(id uint64) bool {
 // DiscardSelection cancels any in-flight uploads and releases owned preview
 // bitmaps belonging to the stashed selection id.
 func (s *State) DiscardSelection(id uint64) {
-	if s == nil || id == 0 {
+	if s == nil {
 		return
 	}
-	st, ok := s.stashed[id]
+	cancels, thumbnails, ok := s.core.Discard(id)
 	if !ok {
 		return
 	}
-	delete(s.stashed, id)
-	st.thumbnails.retire(s)
-	cancelUploads(st.cancels)
+	thumbnails.retire(s)
+	dropzonecore.CancelUploads(cancels)
 }
 
 // StashedLen returns the number of items held by stashed selection id, or 0
 // when id is unknown.
 func (s *State) StashedLen(id uint64) int {
-	if s == nil || id == 0 {
+	if s == nil {
 		return 0
 	}
-	if st, ok := s.stashed[id]; ok {
-		return len(st.items)
-	}
-	return 0
+	return s.core.StashedLen(id)
 }
 
 // HasItem reports whether the live selection contains an item with itemID.
 func (s *State) HasItem(itemID string) bool {
-	if s == nil || itemID == "" {
+	if s == nil {
 		return false
 	}
-	return s.indexOf(itemID) >= 0
+	return s.core.HasItem(itemID)
 }
 
 func (s *State) discardAllStashed() {
-	all := s.stashed
-	s.stashed = nil
-	for _, st := range all {
-		st.thumbnails.retire(nil)
-		cancelUploads(st.cancels)
-	}
+	s.core.DiscardAllStashed(func(thumbnails thumbnailSelection, cancels map[string]func()) {
+		thumbnails.retire(nil)
+		dropzonecore.CancelUploads(cancels)
+	})
 }

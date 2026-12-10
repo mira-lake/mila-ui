@@ -31,32 +31,32 @@ func renderFooterBar(
 				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 					label := i18n.Text(c, "pathPickerTargetLabel", nil)
 					ink := tok.Text.Muted
-					if sess.target.willCreate {
+					if sess.target.WillCreate {
 						ink = tok.Status.Info.Text
 						ui.Icon(c, icons.FolderPlus()).Size(12, 12).TextColor(tok.Status.Info.Mark).Shrink(0).AccessHidden(true)
-					} else if sess.target.notFound {
+					} else if sess.target.NotFound {
 						ink = tok.Status.Warning.Text
 						ui.Icon(c, icons.TriangleAlert()).Size(12, 12).TextColor(tok.Status.Warning.Mark).Shrink(0).AccessHidden(true)
 					}
 					ui.Text(c, label).FontSize(tok.Typography.Micro).FontWeight(600).TextColor(ink).SingleLine()
 
-					if sess.target.willCreate {
+					if sess.target.WillCreate {
 						ui.Text(c, "· "+i18n.Text(c, "pathPickerWillCreateHint", nil)).
 							FontSize(tok.Typography.Micro).TextColor(tok.Status.Info.Text).
 							SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
-					} else if sess.target.notFound {
+					} else if sess.target.NotFound {
 						ui.Text(c, "· "+i18n.Text(c, "pathPickerNotFound", nil)).
 							FontSize(tok.Typography.Micro).TextColor(tok.Status.Warning.Text).
 							SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
 					}
 				})
 
-				targetPath := sess.target.path
+				targetPath := sess.target.Path
 				if targetPath == "" {
 					targetPath = sess.parts.FullTarget
 				}
 				pathInk := tok.Text.Primary
-				if !sess.target.canConfirm {
+				if !sess.target.CanConfirm {
 					pathInk = tok.Text.Muted
 				}
 				ui.Text(c, targetPath).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).FontWeight(500).
@@ -86,19 +86,19 @@ func renderFooterBar(
 				confirmLabel := resolveConfirmButtonLabel(c, o, sess.target)
 				c.Key("footer-confirm")
 				glyph := icons.Check()
-				if sess.target.willCreate {
+				if sess.target.WillCreate {
 					glyph = icons.FolderPlus()
 				}
 				confirmBtn := button.Button(c, confirmLabel, button.Options{Icon: glyph, Style: button.Style{
-					Variant: button.Primary, Size: button.Small, Disabled: o.Disabled || !sess.target.canConfirm, ReduceMotion: reduced,
+					Variant: button.Primary, Size: button.Small, Disabled: o.Disabled || !sess.target.CanConfirm, ReduceMotion: reduced,
 				}}).Padding(0, 12)
-				if sess.target.willCreate || tok.Traits.FlatRestingSurfaces {
-					fill, ink, edge := confirmCTAFace(tok, sess.target.willCreate, confirmBtn.IsDisabled(), confirmBtn.Hovered(), confirmBtn.Pressed())
+				if sess.target.WillCreate || tok.Traits.FlatRestingSurfaces {
+					fill, ink, edge := confirmCTAFace(tok, sess.target.WillCreate, confirmBtn.IsDisabled(), confirmBtn.Hovered(), confirmBtn.Pressed())
 					confirmBtn.Background(fill).TextColor(ink).BorderColor(edge)
 				}
 				onVisibleClick(confirmBtn, func() {
-					if sess.target.canConfirm {
-						confirmItem(state, o, sess.style, sess.target.path, sess.target.isDir, sess.target.willCreate, false)
+					if sess.target.CanConfirm {
+						confirmItem(state, o, sess.style, sess.target.Path, sess.target.IsDir, sess.target.WillCreate, false)
 					}
 				})
 			})
@@ -150,8 +150,8 @@ func confirmCTAFace(tok theme.Tokens, willCreate, disabled, hovered, pressed boo
 }
 
 func resolveConfirmButtonLabel(c *ui.Context, o Options, target resolvedTarget) string {
-	name := truncateLabel(target.name, 22)
-	if target.willCreate {
+	name := truncateLabel(target.Name, 22)
+	if target.WillCreate {
 		if name != "" {
 			return i18n.Text(c, "pathPickerCreateAndSelect", map[string]any{"name": name})
 		}

@@ -138,16 +138,17 @@ func (l *viewLocal) syncRows(s *State) {
 		l.seenErrorSeq = 0
 		l.skippedShake = 0
 	}
-	if l.itemsGen == s.itemsGen {
+	if l.itemsGen == s.core.Gen() {
 		return
 	}
-	l.itemsGen = s.itemsGen
+	l.itemsGen = s.core.Gen()
 	if len(l.rows) == 0 {
 		return
 	}
-	active := make(map[string]struct{}, len(s.items))
-	for _, item := range s.items {
-		active[item.ID] = struct{}{}
+	items := s.core.LiveItems()
+	active := make(map[string]struct{}, len(items))
+	for i := range items {
+		active[items[i].ID] = struct{}{}
 	}
 	for id, row := range l.rows {
 		if _, ok := active[id]; !ok {
@@ -197,7 +198,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	}
 	s.Sync(c, o)
 	local.syncRows(s)
-	root.Disabled(o.Disabled || s.closed).DimDisabled(false).Bind(&local.scope)
+	root.Disabled(o.Disabled || s.core.Closed()).DimDisabled(false).Bind(&local.scope)
 	disabledAtBuild := root.IsDisabled()
 	if disabledAtBuild {
 		local.lateDisabled = false
@@ -230,10 +231,10 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	root.Children(func() {
 		zoneHovered := v.renderZone(c, disabledAtBuild, tok)
 		local.hovered = available && (zoneHovered || root.Hovered())
-		if errMsg := s.Error(); errMsg != "" && !s.closed {
+		if errMsg := s.Error(); errMsg != "" && !s.core.Closed() {
 			c.Key("error-row")
 			row := ui.Row(c).FillWidth().MinWidth(0).Padding(10, 2, 0, 2).Gap(6).AlignItems(ui.Start)
-			if available && local.liveErrorSeq == s.shakeSeq {
+			if available && local.liveErrorSeq == s.core.ErrorSeq() {
 				row.Role(ui.RoleAlert)
 			}
 			row.Children(func() {
@@ -248,9 +249,9 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		if !v.inside && s.Len() > 0 {
 			v.renderList(c.Key("list-below"), tok)
 		}
-		if ann := s.Announcement(); ann != "" && !s.closed {
+		if ann := s.Announcement(); ann != "" && !s.core.Closed() {
 			status := ui.Box(c.Key("live-status")).Size(1, 1).Clip().Opacity(0)
-			if available && local.liveAnnounceSeq == s.announceSeq {
+			if available && local.liveAnnounceSeq == s.core.AnnounceSeq() {
 				status.Role(ui.RoleStatus).Label(ann)
 			} else {
 				status.AccessHidden(true)
@@ -284,7 +285,7 @@ func (v *view) renderZone(c *ui.Context, disabledAtBuild bool, tok theme.Tokens)
 	}
 	radius := dropzoneMotion(zone, "zone-radius", targetRadius, smoothSpring, v.reduced)
 	zone.Radius(radius)
-	applyRefusalNudge(zone, v.state.shakeSeq, &v.local.skippedShake, v.reduced, v.rtl)
+	applyRefusalNudge(zone, v.state.core.ErrorSeq(), &v.local.skippedShake, v.reduced, v.rtl)
 	var promptHover bool
 	zone.Children(func() {
 		rowsInside := v.inside && v.state.Len() > 0

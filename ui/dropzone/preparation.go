@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 )
 
 const (
@@ -20,65 +21,19 @@ const (
 // Reserve before copying input or starting a goroutine. The byte budget covers
 // input, encoded previews and estimated RGBA pixels, not the host's selection
 // or the image decoder's transient allocations.
-var preparationBudget struct {
-	sync.Mutex
-	jobs  int
-	bytes int64
-}
+var preparationBudget = dropzonecore.NewPreparationBudget(maxPreparationJobs, maxPreparationBytes)
 
 var prepareWorkerSem = make(chan struct{}, 2)
 
-type preparationLease struct {
-	bytes  int64
-	cancel <-chan struct{}
-}
+type preparationLease = dropzonecore.PreparationLease
 
 func admitPreparation(size int64) *preparationLease {
-	preparationBudget.Lock()
-	defer preparationBudget.Unlock()
-	if preparationBudget.jobs >= maxPreparationJobs || size > maxPreparationBytes-preparationBudget.bytes {
-		return nil
-	}
-	preparationBudget.jobs++
-	preparationBudget.bytes += size
-	return &preparationLease{bytes: size}
-}
-
-func (l *preparationLease) reserve(size int64) bool {
-	if l == nil {
-		return true // Standalone synchronous preparation remains caller-controlled.
-	}
-	preparationBudget.Lock()
-	defer preparationBudget.Unlock()
-	if size > maxPreparationBytes-preparationBudget.bytes {
-		return false // A preview is optional; preserve the file's metadata instead.
-	}
-	preparationBudget.bytes += size
-	l.bytes += size
-	return true
-}
-
-func (l *preparationLease) release() {
-	preparationBudget.Lock()
-	preparationBudget.jobs--
-	preparationBudget.bytes -= l.bytes
-	preparationBudget.Unlock()
-}
-
-func (l *preparationLease) canceled() bool {
-	if l != nil {
-		select {
-		case <-l.cancel:
-			return true
-		default:
-		}
-	}
-	return false
+	return preparationBudget.Admit(size)
 }
 
 func releasePreparedBatch(batch *asyncPreparedBatch) {
 	releasePreparedCandidates(batch.candidates)
-	batch.lease.release()
+	batch.lease.Release()
 }
 
 // EnqueuePaths admits paths into the bounded off-UI-thread preparation queue,
@@ -87,7 +42,7 @@ func releasePreparedBatch(batch *asyncPreparedBatch) {
 // It reports whether the batch was admitted; busy or oversized batches surface
 // a localized error on State and return false.
 func (s *State) EnqueuePaths(svc ui.Services, paths []string) bool {
-	if s == nil || s.closed || len(paths) == 0 {
+	if s == nil || s.core.Closed() || len(paths) == 0 {
 		return false
 	}
 	if len(paths) > maxPreparationPaths {
@@ -126,7 +81,7 @@ func (s *State) EnqueuePaths(svc ui.Services, paths []string) bool {
 // It reports whether the batch was admitted; busy or oversized payloads surface
 // a localized error on State and return false.
 func (s *State) EnqueuePNGBytes(svc ui.Services, name string, pngBytes []byte) bool {
-	if s == nil || s.closed || len(pngBytes) == 0 {
+	if s == nil || s.core.Closed() || len(pngBytes) == 0 {
 		return false
 	}
 	lease := admitPreparation(int64(len(pngBytes)))
@@ -156,7 +111,7 @@ func (s *State) EnqueuePNGBytes(svc ui.Services, name string, pngBytes []byte) b
 // When allowWithText is false and plain text is also offered alongside PNG data,
 // it returns false so text-editing controls keep ordinary text paste.
 func (s *State) HasClipboardAttachment(svc ui.Services, allowWithText bool) bool {
-	if s == nil || s.closed {
+	if s == nil || s.core.Closed() {
 		return false
 	}
 	formats := svc.ClipboardFormats()
@@ -177,7 +132,7 @@ func (s *State) HasClipboardAttachment(svc ui.Services, allowWithText bool) bool
 // preparation queue refuses the payload. It prefers files and only reads PNG
 // when allowWithText is true or the clipboard does not also offer plain text.
 func (s *State) PasteClipboard(svc ui.Services, allowWithText bool) bool {
-	if s == nil || s.closed {
+	if s == nil || s.core.Closed() {
 		return false
 	}
 	formats := svc.ClipboardFormats()
@@ -209,7 +164,7 @@ func (s *State) startPreparation(svc ui.Services, lease *preparationLease, prepa
 	if s.asyncCancel == nil {
 		s.asyncCancel = make(chan struct{})
 	}
-	lease.cancel = s.asyncCancel
+	lease.SetCancel(s.asyncCancel)
 	batch := &asyncPreparedBatch{lease: lease}
 	s.asyncBatches = append(s.asyncBatches, batch)
 	s.asyncInFlight++
@@ -223,11 +178,11 @@ func (s *State) startPreparation(svc ui.Services, lease *preparationLease, prepa
 		var errorKey string
 		select {
 		case prepareWorkerSem <- struct{}{}:
-			if !lease.canceled() {
+			if !lease.Canceled() {
 				prepared, errorKey = prepare()
 			}
 			<-prepareWorkerSem
-		case <-lease.cancel:
+		case <-lease.CancelChannel():
 		}
 		s.finishAsyncBatch(svc, batch, prepared, errorKey)
 	}()
@@ -299,7 +254,7 @@ func (s *State) cancelPreparation() {
 
 func (s *State) finishAsyncBatch(svc ui.Services, batch *asyncPreparedBatch, prepared []Candidate, errorKey string) {
 	s.asyncMu.Lock()
-	current := !batch.lease.canceled()
+	current := !batch.lease.Canceled()
 	if current {
 		batch.candidates = prepared
 		batch.errorKey = errorKey
@@ -307,7 +262,7 @@ func (s *State) finishAsyncBatch(svc ui.Services, batch *asyncPreparedBatch, pre
 	} else {
 		s.asyncMu.Unlock()
 		releasePreparedCandidates(prepared)
-		batch.lease.release()
+		batch.lease.Release()
 		s.asyncMu.Lock()
 	}
 	s.asyncInFlight--
@@ -319,7 +274,7 @@ func (s *State) finishAsyncBatch(svc ui.Services, batch *asyncPreparedBatch, pre
 }
 
 func (s *State) drainAsync() bool {
-	if s == nil || s.closed || s.asyncDraining {
+	if s == nil || s.core.Closed() || s.asyncDraining {
 		return false
 	}
 	s.asyncDraining = true
@@ -347,6 +302,6 @@ func (s *State) drainAsync() bool {
 			s.SetError(s.msg(batch.errorKey, nil))
 			applied = true
 		}
-		batch.lease.release()
+		batch.lease.Release()
 	}
 }

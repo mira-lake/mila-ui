@@ -33,6 +33,17 @@ const (
 	CreateAuto
 )
 
+func (p CreatePolicy) toCore() pathcore.CreatePolicy {
+	switch p {
+	case CreateForbidden:
+		return pathcore.CreateForbidden
+	case CreateAuto:
+		return pathcore.CreateAuto
+	default:
+		return pathcore.CreateExplicit
+	}
+}
+
 // PathStyle selects POSIX or Windows path syntax rules. The zero value
 // (PathStyleAuto) infers the style from the active path and host hints.
 type PathStyle uint8
@@ -74,6 +85,23 @@ const (
 	// LoadError indicates an unexpected host or transport failure while loading.
 	LoadError
 )
+
+func (s LoadStatus) toCore() pathcore.LoadStatus {
+	switch s {
+	case LoadLoading:
+		return pathcore.LoadLoading
+	case LoadReady:
+		return pathcore.LoadReady
+	case LoadPermissionDenied:
+		return pathcore.LoadPermissionDenied
+	case LoadNotFound:
+		return pathcore.LoadNotFound
+	case LoadError:
+		return pathcore.LoadError
+	default:
+		return pathcore.LoadIdle
+	}
+}
 
 // Entry describes one child directory or file supplied by the host.
 type Entry struct {

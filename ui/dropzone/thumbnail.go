@@ -120,17 +120,17 @@ func (s *thumbnailSelection) adopt(bmp *ui.Bitmap, owner *candidatePreparation) 
 
 // A snapshot can lend the same preview to live rows and multiple stashes.
 func (s *State) adoptThumbnail(bmp *ui.Bitmap, owner *candidatePreparation) bool {
-	kept := s.thumbnails.adopt(bmp, owner)
-	for _, st := range s.stashed {
-		if st.thumbnails.adopt(bmp, owner) {
+	kept := s.core.Aux().adopt(bmp, owner)
+	s.core.ForEachStashedAux(func(aux *thumbnailSelection) {
+		if aux.adopt(bmp, owner) {
 			kept = true
 		}
-	}
+	})
 	return kept
 }
 
 func (s *State) removeThumbnail(bmp *ui.Bitmap) {
-	t := &s.thumbnails
+	t := s.core.Aux()
 	use, ok := t.uses[bmp]
 	if !ok {
 		return

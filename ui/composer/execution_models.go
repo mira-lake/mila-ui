@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -47,19 +48,19 @@ func renderExecutionModels(c *ui.Context, state *ExecutionState, o ExecutionOpti
 	if searchExpanded {
 		step, escape = renderExecutionSearch(c, state, o, placeholder, submit)
 		// TextInputBase applies pending committed text as its constructor returns.
-		scope.query = strings.TrimSpace(state.Query)
+		scope.Query = strings.TrimSpace(state.Query)
 	}
 	catalog := ui.Local(rail, "exec-catalog", func() executionCatalog { return executionCatalog{} })
-	rows := catalog.project(o.Models, scope)
+	rows := projectExecutionCatalog(catalog, o.Models, scope)
 	queryChanged := state.Query != state.lastQuery
-	state.highlightID = rows.highlight(o.Models, state.highlightID, o.ModelID, queryChanged)
+	state.highlightID = highlightExecutionRow(rows, o.Models, state.highlightID, o.ModelID, queryChanged)
 	if queryChanged {
 		state.lastQuery = state.Query
 		state.revealHighlight = state.highlightID != ""
 	}
 
 	moveHighlight := func(delta int) {
-		if id, ok := rows.step(o.Models, state.highlightID, delta); ok {
+		if id, ok := stepExecutionRow(rows, o.Models, state.highlightID, delta); ok {
 			state.highlightID = id
 			state.revealHighlight = true
 			c.Invalidate()
@@ -67,7 +68,7 @@ func renderExecutionModels(c *ui.Context, state *ExecutionState, o ExecutionOpti
 	}
 
 	if !searchExpanded {
-		renderExecutionScopeHeader(c, state, o, scope, rows.count, placeholder)
+		renderExecutionScopeHeader(c, state, o, scope, rows.Count(), placeholder)
 	}
 	// The panel can still own a key delivered just as type-to-search opens the editor.
 	if panelFocused && !o.Disabled {
@@ -83,7 +84,7 @@ func renderExecutionModels(c *ui.Context, state *ExecutionState, o ExecutionOpti
 		moveHighlight(step)
 	}
 
-	focusedModel := renderExecutionModelList(c, state, o, rows, scope, selectModel, narrow)
+	focusedModel := renderExecutionModelList(c, state, o, catalog, rows, scope, selectModel, narrow)
 	if !searchExpanded && !o.Disabled && rail.FocusWithin() {
 		stepModel := func(delta int) {
 			if focusedModel != "" {
@@ -158,9 +159,9 @@ func renderExecutionScopeHeader(c *ui.Context, state *ExecutionState, o Executio
 	title := i18n.Text(c, "composerModelLabel", nil)
 	if len(o.Providers) > 0 {
 		title = i18n.Text(c, "composerExecAllProviders", nil)
-		if scope.providerID == ExecutionProviderFavorites {
+		if scope.ProviderID == ExecutionProviderFavorites {
 			title = i18n.Text(c, "composerExecFavorites", nil)
-		} else if p, ok := findExecutionProvider(o.Providers, scope.providerID); ok {
+		} else if p, ok := findExecutionProvider(o.Providers, scope.ProviderID); ok {
 			title = p.Label
 		}
 	}
@@ -210,6 +211,7 @@ func renderExecutionModelList(
 	c *ui.Context,
 	state *ExecutionState,
 	o ExecutionOptions,
+	catalog *executionCatalog,
 	rows executionRows,
 	scope executionScope,
 	selectModel func(string),
@@ -225,7 +227,7 @@ func renderExecutionModelList(
 	divider.Divider(c, divider.Options{Decorative: true})
 	executionModelViewport(c, len(o.Models), narrow).
 		Role(ui.RoleListBox).Label(i18n.Text(c, "composerModelLabel", nil)).Children(func() {
-		if rows.count == 0 {
+		if rows.Count() == 0 {
 			c.Key("exec-model-empty")
 			ui.Row(c).FillWidth().Height(execModelRowHeight).Padding(0, 16).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, i18n.Text(c, "composerExecModelEmpty", nil)).
@@ -233,8 +235,11 @@ func renderExecutionModelList(
 			})
 			return
 		}
-		for pos := range rows.count {
-			model := &o.Models[rows.modelIndex(pos)]
+		if scope.CrossProvider() {
+			syncExecutionProviders(catalog, o.Providers)
+		}
+		for pos := range rows.Count() {
+			model := &o.Models[rows.ModelIndex(pos)]
 			id := model.ID
 			selected := id == o.ModelID
 			highlighted := id == state.highlightID && !selected
@@ -260,11 +265,11 @@ func renderExecutionModelList(
 			bg := executionModelBackdrop(tok, fill)
 			metaInk := paintutil.FitInk(tok.Text.Muted, bg, theme.ContrastNormalText, tok.Selection.Text)
 			iconInk := paintutil.FitInk(tok.Text.Secondary, bg, theme.ContrastNonText, tok.Selection.Text)
-			showFavDot := model.Favorite && !scope.favorites() && !disabled
-			ambiguous := rows.sources != nil && rows.sources[pos].ambiguous
+			showFavDot := model.Favorite && !scope.Favorites() && !disabled
+			ambiguous := rows.Ambiguous(pos)
 			sourceBadge := ""
-			if scope.crossProvider() {
-				sourceBadge = executionModelSourceBadge(model, o.Providers, ambiguous)
+			if scope.CrossProvider() {
+				sourceBadge = executionModelSourceBadge(catalog, model, o.Providers, ambiguous)
 			}
 			meta := formatExecutionCompactMeta(model.Meta)
 			if sourceBadge != "" {
@@ -402,13 +407,7 @@ func renderExecutionModelList(
 const execModelNameFloor float32 = 112
 
 func formatExecutionCompactMeta(meta string) string {
-	s := strings.TrimSpace(meta)
-	for _, suffix := range []string{" context", " ctx"} {
-		if i := len(s) - len(suffix); i >= 0 && strings.EqualFold(s[i:], suffix) {
-			return strings.TrimSpace(s[:i])
-		}
-	}
-	return s
+	return composercore.FormatExecutionCompactMeta(meta)
 }
 
 func executionModelBackdrop(tok theme.Tokens, fill ui.Color) ui.Color {

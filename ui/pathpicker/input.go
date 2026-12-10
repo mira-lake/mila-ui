@@ -71,7 +71,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 	if o.ReadOnly {
 		frame.Background(ui.Transparent)
 	}
-	isInvalid := o.Invalid || (sess.target.notFound && *value != "")
+	isInvalid := o.Invalid || (sess.target.NotFound && *value != "")
 	edge := tok.Border.Control
 	switch {
 	case frame.IsDisabled():
@@ -81,9 +81,9 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		}
 	case o.Invalid:
 		edge = tok.Status.Danger.Mark
-	case sess.target.notFound && *value != "":
+	case sess.target.NotFound && *value != "":
 		edge = tok.Status.Warning.Border
-	case sess.target.willCreate && *value != "":
+	case sess.target.WillCreate && *value != "":
 		edge = tok.Status.Info.Border
 	case highContrast:
 		edge = tok.Border.Strong
@@ -100,10 +100,10 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 		leadColor := tok.Text.Muted
 		if frame.IsDisabled() {
 			leadColor = tok.Disabled.Icon
-		} else if sess.target.willCreate && *value != "" {
+		} else if sess.target.WillCreate && *value != "" {
 			leadIcon = icons.FolderPlus()
 			leadColor = tok.Status.Info.Mark
-		} else if sess.target.notFound && *value != "" {
+		} else if sess.target.NotFound && *value != "" {
 			leadIcon = icons.FolderX()
 			leadColor = tok.Status.Warning.Mark
 		} else if o.Mode == ModeFile {
@@ -165,7 +165,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 
 		// Compact inline status indicator inside the field when creating or missing.
 		if !frame.IsDisabled() && *value != "" {
-			if sess.target.willCreate {
+			if sess.target.WillCreate {
 				c.Key("create-pill")
 				tag.Tag(c, i18n.Text(c, "pathPickerCreateConfirm", nil), tag.Options{
 					Size:  tag.TagMicro,
@@ -175,7 +175,7 @@ func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.El
 					Background(neutralFace(tok, tok.Status.Info.Surface)).
 					Border(theme.BorderWidthBase, tok.Status.Info.Border).
 					Tooltip(i18n.Text(c, "pathPickerWillCreateHint", nil))
-			} else if sess.target.notFound {
+			} else if sess.target.NotFound {
 				c.Key("missing-pill")
 				ui.Box(c).Size(20, 20).MarginEnd(4).Shrink(0).Center().
 					Tooltip(i18n.Text(c, "pathPickerNotFound", nil)).Children(func() {

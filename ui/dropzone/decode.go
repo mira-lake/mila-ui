@@ -10,14 +10,11 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 )
 
-const (
-	maxThumbnailDecodeBytes = 16 * 1024 * 1024
-	maxThumbnailDimension   = 4096
-	maxThumbnailPixels      = 16_777_216 // 4096 * 4096
-)
+const maxThumbnailDecodeBytes = dropzonecore.MaxThumbnailDecodeBytes
 
 // PreparePaths reads local file metadata and decodes bounded image preview bitmaps
 // without touching UI state, making it safe to run on a background worker goroutine
@@ -39,7 +36,7 @@ func preparePathsWithStats(paths []string, locale string, rules Rules, lease *pr
 	candidates := make([]Candidate, 0, len(paths))
 	skippedDirs := 0
 	for _, path := range paths {
-		if lease.canceled() {
+		if lease.Canceled() {
 			break
 		}
 		if path == "" {
@@ -64,7 +61,7 @@ func preparePathsWithStats(paths []string, locale string, rules Rules, lease *pr
 		}
 		mime := InferMIMEType(info.Name())
 		var bmp *ui.Bitmap
-		if !lease.canceled() && MatchesAccept(rules.Accept, info.Name(), mime) &&
+		if !lease.Canceled() && MatchesAccept(rules.Accept, info.Name(), mime) &&
 			(rules.MaxSize <= 0 || info.Size() <= rules.MaxSize) &&
 			decodableBitmapExtension(info.Name(), mime) && info.Size() > 0 && info.Size() <= maxThumbnailDecodeBytes {
 			bmp = decodeFileBitmapReserved(path, lease)
@@ -106,7 +103,7 @@ func PreparePNGBytes(name string, pngData []byte, locale string) (Candidate, boo
 
 // preparePNGBytes takes ownership of pngData for the file and its optional bitmap.
 func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, lease *preparationLease) (Candidate, bool, bool) {
-	if len(pngData) == 0 || lease.canceled() {
+	if len(pngData) == 0 || lease.Canceled() {
 		return Candidate{}, false, false
 	}
 	cfg, err := png.DecodeConfig(bytes.NewReader(pngData))
@@ -120,11 +117,11 @@ func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, le
 	}
 	var bmp *ui.Bitmap
 	if MatchesAccept(rules.Accept, trimmed, "image/png") && (rules.MaxSize <= 0 || int64(len(pngData)) <= rules.MaxSize) {
-		if len(pngData) <= maxThumbnailDecodeBytes && validBitmapDimensions(cfg.Width, cfg.Height) {
-			if lease.canceled() {
+		if len(pngData) <= maxThumbnailDecodeBytes && dropzonecore.ValidBitmapDimensions(cfg.Width, cfg.Height) {
+			if lease.Canceled() {
 				return Candidate{}, false, false
 			}
-			if lease.reserve(int64(cfg.Width) * int64(cfg.Height) * 4) {
+			if lease.Reserve(int64(cfg.Width) * int64(cfg.Height) * 4) {
 				decoded, decErr := ui.DecodeBitmap(pngData)
 				if decErr != nil {
 					return Candidate{}, false, true
@@ -160,7 +157,7 @@ func decodeFileBitmap(path string) *ui.Bitmap {
 }
 
 func decodeFileBitmapReserved(path string, lease *preparationLease) *ui.Bitmap {
-	if lease.canceled() {
+	if lease.Canceled() {
 		return nil
 	}
 	f, err := os.Open(path)
@@ -173,12 +170,12 @@ func decodeFileBitmapReserved(path string, lease *preparationLease) *ui.Bitmap {
 	if err != nil || info.IsDir() || info.Size() <= 0 || info.Size() > maxThumbnailDecodeBytes {
 		return nil
 	}
-	if lease.canceled() || !lease.reserve(info.Size()) {
+	if lease.Canceled() || !lease.Reserve(info.Size()) {
 		return nil
 	}
 	// Do not let a file growing after Stat exceed its encoded-byte reservation.
 	raw, err := io.ReadAll(io.LimitReader(f, info.Size()+1))
-	if err != nil || len(raw) == 0 || int64(len(raw)) > info.Size() || lease.canceled() {
+	if err != nil || len(raw) == 0 || int64(len(raw)) > info.Size() || lease.Canceled() {
 		return nil
 	}
 	return decodeBoundedBitmapReserved(raw, lease)
@@ -193,10 +190,10 @@ func decodeBoundedBitmapReserved(clonedData []byte, lease *preparationLease) *ui
 		return nil
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(clonedData))
-	if err != nil || !validBitmapDimensions(cfg.Width, cfg.Height) {
+	if err != nil || !dropzonecore.ValidBitmapDimensions(cfg.Width, cfg.Height) {
 		return nil
 	}
-	if lease.canceled() || !lease.reserve(int64(cfg.Width)*int64(cfg.Height)*4) {
+	if lease.Canceled() || !lease.Reserve(int64(cfg.Width)*int64(cfg.Height)*4) {
 		return nil
 	}
 	bmp, err := ui.DecodeBitmap(clonedData)
@@ -204,11 +201,4 @@ func decodeBoundedBitmapReserved(clonedData []byte, lease *preparationLease) *ui
 		return nil
 	}
 	return bmp
-}
-
-func validBitmapDimensions(w, h int) bool {
-	if w <= 0 || h <= 0 || w > maxThumbnailDimension || h > maxThumbnailDimension {
-		return false
-	}
-	return int64(w)*int64(h) <= maxThumbnailPixels
 }

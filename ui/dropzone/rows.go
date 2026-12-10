@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
@@ -22,7 +23,7 @@ type rowHandles struct {
 	entered      bool
 	skippedShake uint64
 	filled100    bool
-	seenPhase    Status
+	seenPhase    dropzonecore.Status
 	attempt      uint64
 }
 
@@ -71,21 +72,22 @@ func (v *view) renderList(c *ui.Context, tok theme.Tokens) {
 	hideLeading := listW > 0 && listW <= 300
 
 	list.Children(func() {
-		for i := range s.items {
-			item := &s.items[i]
+		items := s.core.LiveItems()
+		for i := range items {
+			item := &items[i]
 			itemID := item.ID
 			rh := local.rows[itemID]
 			if rh == nil {
 				rh = &rowHandles{
-					filled100: item.Status != StatusUploading,
+					filled100: item.Status != dropzonecore.StatusUploading,
 					seenPhase: item.Status,
 				}
 				local.rows[itemID] = rh
 			}
-			if rh.seenPhase != item.Status || rh.attempt != item.attemptSeq {
+			if rh.seenPhase != item.Status || rh.attempt != item.AttemptSeq {
 				rh.seenPhase = item.Status
-				rh.attempt = item.attemptSeq
-				if item.Status == StatusUploading {
+				rh.attempt = item.AttemptSeq
+				if item.Status == dropzonecore.StatusUploading {
 					rh.filled100 = false
 				}
 			}
@@ -96,18 +98,18 @@ func (v *view) renderList(c *ui.Context, tok theme.Tokens) {
 	})
 }
 
-func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, narrowRetry, hideLeading bool, tok theme.Tokens) {
+func (v *view) renderRow(c *ui.Context, item *dropzonecore.Entry[*ui.Bitmap], rh *rowHandles, rowIdx int, narrowRetry, hideLeading bool, tok theme.Tokens) {
 	o := &v.options
 	inside, reduced, rtl := v.inside, v.reduced, v.rtl
 	accent := v.accent
 	itemID := item.ID
 	itemName := item.Name
-	failed := item.Status == StatusFailed
+	failed := item.Status == dropzonecore.StatusFailed
 	canRetry := failed && o.OnUpload != nil && item.Retryable
 	rh.hasRetry = canRetry
 
 	outer := ui.Column(c).FillWidth().MinWidth(0).Padding(8, 0, 0, 0).Role(ui.RoleListItem).Label(itemName)
-	if item.fresh && !reduced {
+	if item.Fresh && !reduced {
 		target := float32(1)
 		if !rh.entered {
 			target = 0
@@ -118,13 +120,13 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 		if enterAmt < 0.999 {
 			outer.Opacity(uimath.Clamp[float32](enterAmt, 0, 1)).Translate(0, (1-enterAmt)*-12)
 		} else if rh.entered {
-			item.fresh = false
+			item.Fresh = false
 		}
 	} else {
 		if reduced {
 			outer.Jump("row-enter", 1)
 		}
-		item.fresh = false
+		item.Fresh = false
 		rh.entered = true
 	}
 
@@ -148,15 +150,15 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 			Padding(8).PaddingStart(padStart).PaddingEnd(8).Gap(12).AlignItems(ui.Center).
 			Radius(tok.Radius.Card).Background(rowFill).Border(1, rowEdge)
 
-		applyRefusalNudge(card, item.shakeSeq, &rh.skippedShake, reduced, rtl)
+		applyRefusalNudge(card, item.ShakeSeq, &rh.skippedShake, reduced, rtl)
 
 		card.Children(func() {
 			if !hideLeading {
 				c.Key("leading")
-				if item.Thumbnail != nil {
+				if item.Preview != nil {
 					thumbBox := ui.Box(c).Size(40, 40).Shrink(0).Radius(tok.Radius.Card).Clip().Background(tok.Surface.Inset)
 					thumbBox.Children(func() {
-						ui.Image(c, item.Thumbnail).Size(40, 40).Fit(ui.Cover).AccessHidden(true)
+						ui.Image(c, item.Preview).Size(40, 40).Fit(ui.Cover).AccessHidden(true)
 					})
 					thumbBorder, thumbRadius := tok.Border.Hairline, theme.NestedRadius(tok.Radius.Card, 0.5)
 					thumbBox.DrawOver(func(pt *ui.Painter, r ui.Rect) {
@@ -164,24 +166,24 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 					})
 				} else {
 					ui.Box(c).Size(40, 40).Shrink(0).Center().Children(func() {
-						ui.Icon(c, categoryIcon(item.category)).Size(20, 20).TextColor(tok.Text.Secondary).AccessHidden(true)
+						ui.Icon(c, categoryIcon(FileCategory(item.Category))).Size(20, 20).TextColor(tok.Text.Secondary).AccessHidden(true)
 					})
 				}
 			}
 
 			// Upload retries get a fresh motion channel without remounting
 			// the row or its focusable actions.
-			fileCopy := ui.Column(c.Key("dz-copy-" + strconv.FormatUint(item.attemptSeq, 10))).Grow(1).MinWidth(0).Gap(2)
+			fileCopy := ui.Column(c.Key("dz-copy-" + strconv.FormatUint(item.AttemptSeq, 10))).Grow(1).MinWidth(0).Gap(2)
 			phase := item.Status
-			shownPct := clampPercent(item.Progress)
-			if phase == StatusUploading {
+			shownPct := dropzonecore.ClampPercent(item.Progress)
+			if phase == dropzonecore.StatusUploading {
 				shownPct = dropzoneMotion(fileCopy, "progress", shownPct, smoothSpring, reduced)
 			}
-			if phase == StatusUploaded && !rh.filled100 {
+			if phase == dropzonecore.StatusUploaded && !rh.filled100 {
 				shownPct = dropzoneMotion(fileCopy, "progress", 100, smoothSpring, reduced)
 				rh.filled100 = shownPct >= 99.5
 				if !rh.filled100 {
-					phase = StatusUploading
+					phase = dropzonecore.StatusUploading
 				}
 			}
 
@@ -193,21 +195,21 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 					ui.Text(c, FormatFileSize(item.Size)).FontSize(tok.Typography.Caption).
 						FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0).SingleLine()
 
-					if phase != StatusNone {
+					if phase != dropzonecore.StatusNone {
 						ui.Text(c, "\u00b7").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 						switch phase {
-						case StatusUploading:
-							pctInt := int(math.Round(float64(clampPercent(shownPct))))
+						case dropzonecore.StatusUploading:
+							pctInt := int(math.Round(float64(dropzonecore.ClampPercent(shownPct))))
 							ui.Text(c, i18n.Text(c, "dropzoneUploading", map[string]any{"percent": pctInt})).
 								FontSize(tok.Typography.Caption).FontFeatures("tnum").
 								TextColor(tok.Text.Muted).SingleLine().Ellipsis("\u2026")
-						case StatusUploaded:
+						case dropzonecore.StatusUploaded:
 							ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
 								ui.Icon(c, icons.CircleCheck()).Size(14, 14).TextColor(tok.Status.Success.Mark).Shrink(0).AccessHidden(true)
 								ui.Text(c, i18n.Text(c, "dropzoneUploaded", nil)).
 									FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).SingleLine().Ellipsis("\u2026")
 							})
-						case StatusFailed:
+						case dropzonecore.StatusFailed:
 							reason := item.Error
 							if reason == "" {
 								reason = i18n.Text(c, "dropzoneFailedDefault", nil)
@@ -225,8 +227,8 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 					}
 				})
 
-				if phase == StatusUploading {
-					pctInt := int(math.Round(float64(clampPercent(shownPct))))
+				if phase == dropzonecore.StatusUploading {
+					pctInt := int(math.Round(float64(dropzonecore.ClampPercent(shownPct))))
 					barLabel := i18n.Text(c, "dropzoneUploadingFile", map[string]any{"name": itemName})
 					c.Key("progress-bar")
 					ui.Box(c).FillWidth().Padding(5, 0, 2, 0).Children(func() {
@@ -236,7 +238,7 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 							Range(0, 100, float64(pctInt)).Value(fmt.Sprintf("%d%%", pctInt)).
 							Children(func() {
 								if shownPct > 0 {
-									ui.Box(c).WidthPercent(clampPercent(shownPct)).Height(4).Radius(theme.RadiusPill).Background(accent)
+									ui.Box(c).WidthPercent(dropzonecore.ClampPercent(shownPct)).Height(4).Radius(theme.RadiusPill).Background(accent)
 								}
 							})
 					})
@@ -293,7 +295,7 @@ func (v *view) renderRow(c *ui.Context, item *Item, rh *rowHandles, rowIdx int, 
 }
 
 func (v *view) rowShortcut(c *ui.Context, card ui.Element, idx int, rh *rowHandles) {
-	items := v.state.items
+	items := v.state.core.LiveItems()
 	switch {
 	case card.Shortcut(0, ui.KeyDelete), card.Shortcut(0, ui.KeyBackspace):
 		v.queue(viewAction{kind: removeFile, itemID: items[idx].ID})

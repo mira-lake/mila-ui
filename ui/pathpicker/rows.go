@@ -35,8 +35,8 @@ func renderEntryRow(
 	compact bool,
 	act rowActions,
 ) bool {
-	entry := item.entry
-	disabled := o.Disabled || !item.selectable
+	entry := item.Entry
+	disabled := o.Disabled || !item.Selectable
 	rawKey := entry.Path
 	if rawKey == "" {
 		rawKey = entry.Name
@@ -53,7 +53,7 @@ func renderEntryRow(
 	rowHovered := row.Hovered()
 	rowPressed := row.Pressed()
 
-	styleSelectableRow(c, tok, row, isActive && item.selectable, rowHovered, rowPressed, disabled)
+	styleSelectableRow(c, tok, row, isActive && item.Selectable, rowHovered, rowPressed, disabled)
 	if isActive && state.scrollToActive {
 		row.ScrollIntoView()
 	}
@@ -69,7 +69,7 @@ func renderEntryRow(
 			Grow(1).MinWidth(0).MinHeight(26).
 			AlignItems(ui.Center).Justify(ui.Start).Gap(8).
 			Role(ui.RoleOption).Label(entry.Name).
-			AccessSelected(isActive && item.selectable).
+			AccessSelected(isActive && item.Selectable).
 			Disabled(disabled).DimDisabled(false).
 			KeepFocus().TabStop(false)
 		if !disabled {
@@ -106,13 +106,13 @@ func renderEntryRow(
 				iconPalette.DrawFile(c, entry.Name, 15, iconTint)
 			}
 
-			renderHighlightedName(c, tok, entry.Name, item.spans, isActive && item.selectable, disabled)
+			renderHighlightedName(c, tok, entry.Name, item.Spans, isActive && item.Selectable, disabled)
 
 			if entry.IsDir && (entry.GitRepo || entry.GitBranch != "") {
 				renderGitBadge(c, tok, entry.GitBranch, isActive || rowHovered)
 			}
 
-			if item.contextRow {
+			if item.ContextRow {
 				ui.Text(c, i18n.Text(c, "pathPickerContextFileHint", nil)).
 					FontSize(tok.Typography.Micro).TextColor(tok.Text.Tertiary).SingleLine().Shrink(0).AccessHidden(true)
 			}
@@ -141,9 +141,9 @@ func renderEntryRow(
 		// Restrained favorite star toggle on directories: visible at rest when
 		// starred, otherwise revealed only on row hover or active highlight.
 		if entry.IsDir && o.OnToggleFavorite != nil && !o.Disabled {
-			showStar := item.favorite || rowHovered || isActive
+			showStar := item.Favorite || rowHovered || isActive
 			if showStar {
-				renderFavoriteButton(c, entry.Name, item.favorite, o.ReduceMotion, func() {
+				renderFavoriteButton(c, entry.Name, item.Favorite, o.ReduceMotion, func() {
 					if act.available != nil && !act.available() {
 						return
 					}
@@ -165,7 +165,7 @@ func renderEntryRow(
 		}
 	})
 
-	return rowHovered && item.selectable
+	return rowHovered && item.Selectable
 }
 
 func renderHighlightedName(

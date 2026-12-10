@@ -19,7 +19,7 @@ func renderDirectoryViewport(
 	compactMaxHeight float32,
 	popupAvailable func() bool,
 ) {
-	virtualize := state.status == LoadReady && len(sess.items) > virtualRowThreshold
+	virtualize := state.dir.Status == pathcore.LoadReady && len(sess.items) > virtualRowThreshold
 	scroll := &state.listScroll
 	vpHeight := &state.viewportHeight
 	rowH := entryRowHeight
@@ -72,7 +72,7 @@ func renderDirectoryViewport(
 	container.Children(func() {
 		// Inline folder creation row sits right at the top of the directory listing.
 		var createPitch float32
-		if !compact && state.creatingOpen && o.CreatePolicy != CreateForbidden {
+		if !compact && state.create.Open && o.CreatePolicy != CreateForbidden {
 			row := renderInlineCreateRow(c, state, o, tok, sess.style, reduced, focusBack)
 			createPitch = max(row.LayoutBounds().H, createInputHeight+2*createRowPadding) + entryRowGap
 		}
@@ -121,7 +121,7 @@ func renderDirectoryViewport(
 			item := sess.items[i]
 			isActive := i == sess.activeIdx
 			if renderEntryRow(c, state, o, tok, iconPalette, item, isActive, compact, acts) {
-				hoveredPath = item.entry.Path
+				hoveredPath = item.Entry.Path
 				if compact && hoveredPath != state.lastHoverPath && !isActive {
 					state.activeRowPath = hoveredPath
 					state.activeRowManual = true
@@ -153,18 +153,18 @@ func noMatchStatus(
 	focusBack func(),
 ) statusCardSpec {
 	query := creationName(sess.parts.Query, sess.style)
-	if o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto && sess.target.willCreate {
+	if o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto && sess.target.WillCreate {
 		spec := statusCardSpec{
 			icon:        icons.FolderPlus(),
 			tone:        tok.Status.Info,
 			title:       i18n.Text(c, "pathPickerNotFound", nil),
 			detail:      i18n.Text(c, "pathPickerWillCreateHint", nil),
-			pathPreview: sess.target.path,
+			pathPreview: sess.target.Path,
 		}
 		if compact {
-			spec.primaryLabel = i18n.Text(c, "pathPickerCreateAndSelect", map[string]any{"name": sess.target.name})
+			spec.primaryLabel = i18n.Text(c, "pathPickerCreateAndSelect", map[string]any{"name": sess.target.Name})
 			spec.primaryAction = func() {
-				confirmItem(state, o, sess.style, sess.target.path, true, true, true)
+				confirmItem(state, o, sess.style, sess.target.Path, true, true, true)
 			}
 		}
 		return spec
@@ -178,7 +178,7 @@ func noMatchStatus(
 		pathPreview: sess.parts.FullTarget,
 	}
 	if o.Mode == ModeDirectory && o.CreatePolicy == CreateExplicit {
-		if !compact && !o.Disabled && o.OnCreateDirectory != nil && pathcore.ValidateEntryName(query, state.entryNames, sess.style) == pathcore.NameOK {
+		if !compact && !o.Disabled && o.OnCreateDirectory != nil && state.validateCreateName(query, sess.style) == pathcore.NameOK {
 			spec.detail = i18n.Text(c, "pathPickerCreateExplicitHint", nil)
 			spec.primaryLabel = i18n.Text(c, "pathPickerCreateInlineAction", map[string]any{"name": query})
 			spec.primaryAction = func() {
@@ -236,13 +236,13 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 	}
 
 	// Handle non-ready async directory states first.
-	switch state.status {
-	case LoadLoading:
+	switch state.dir.Status {
+	case pathcore.LoadLoading:
 		renderLoadingSkeleton(c, tok, reduced, compact)
 		return true
-	case LoadPermissionDenied:
+	case pathcore.LoadPermissionDenied:
 		parentPath, canGoUp := pathcore.Parent(sess.parts.Dir, sess.style)
-		detail := state.errorMessage
+		detail := state.dir.ErrorMessage
 		if detail == "" {
 			detail = i18n.Text(c, "pathPickerPermissionHint", nil)
 		}
@@ -269,7 +269,7 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 		}
 		showStatus(spec)
 		return true
-	case LoadNotFound:
+	case pathcore.LoadNotFound:
 		parentPath, canGoUp := pathcore.Parent(sess.parts.Dir, sess.style)
 		baseName := pathcore.BaseName(sess.parts.Dir, sess.style)
 		canExplicitCreate := o.Mode == ModeDirectory && o.CreatePolicy == CreateExplicit &&
@@ -282,8 +282,8 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 			detail:      i18n.Text(c, "pathPickerNotFoundHint", nil),
 			pathPreview: sess.parts.FullTarget,
 		}
-		if state.errorMessage != "" {
-			spec.detail = state.errorMessage
+		if state.dir.ErrorMessage != "" {
+			spec.detail = state.dir.ErrorMessage
 		}
 		switch {
 		case o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto:
@@ -299,12 +299,12 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 			}
 		case canExplicitCreate:
 			spec.detail = i18n.Text(c, "pathPickerCreateExplicitHint", nil)
-			spec.errorText = state.createError
+			spec.errorText = state.create.Error
 			spec.primaryLabel = i18n.Text(c, "pathPickerCreateInlineAction", map[string]any{"name": baseName})
-			spec.primaryBusy = state.createPending
-			spec.primaryDisabled = state.createPending
+			spec.primaryBusy = state.create.Pending
+			spec.primaryDisabled = state.create.Pending
 			spec.primaryAction = func() {
-				if state.createPending {
+				if state.create.Pending {
 					return
 				}
 				state.submitCreate(parentPath, baseName, sess.parts.Dir, sess.style, o.OnCreateDirectory)
@@ -316,7 +316,7 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 				focusBack()
 			}
 		default:
-			if state.errorMessage == "" && canGoUp {
+			if state.dir.ErrorMessage == "" && canGoUp {
 				spec.detail = i18n.Text(c, "pathPickerNotFoundExistingHint", nil)
 			}
 			if canGoUp {
@@ -329,8 +329,8 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 		}
 		showStatus(spec)
 		return true
-	case LoadError:
-		detail := state.errorMessage
+	case pathcore.LoadError:
+		detail := state.dir.ErrorMessage
 		if detail == "" {
 			detail = i18n.Text(c, "pathPickerLoadFailed", nil)
 		}
@@ -374,29 +374,29 @@ func directoryRowActions(state *State, o Options, sess *pickerSession, compact b
 				// commits directories (in ModeDirectory) or files (in ModeFile),
 				// and drills into folders in ModeFile; Tab or the trailing
 				// chevron drills into folders while keeping completion open.
-				if o.Mode == ModeFile && item.entry.IsDir {
-					state.navigateTo(item.entry.Path, sess.style, true, false, o.OnLoadDirectory)
+				if o.Mode == ModeFile && item.Entry.IsDir {
+					state.navigateTo(item.Entry.Path, sess.style, true, false, o.OnLoadDirectory)
 					focusBack()
 					return
 				}
-				confirmItem(state, o, sess.style, item.entry.Path, item.entry.IsDir, false, true)
+				confirmItem(state, o, sess.style, item.Entry.Path, item.Entry.IsDir, false, true)
 				focusBack()
 				return
 			}
-			state.activeRowPath = item.entry.Path
+			state.activeRowPath = item.Entry.Path
 			state.activeRowManual = true
 			focusBack()
 		},
 		onDrill: func(item rankedItem) {
-			state.navigateTo(item.entry.Path, sess.style, true, false, o.OnLoadDirectory)
+			state.navigateTo(item.Entry.Path, sess.style, true, false, o.OnLoadDirectory)
 			focusBack()
 		},
 		onConfirm: func(item rankedItem) {
-			confirmItem(state, o, sess.style, item.entry.Path, item.entry.IsDir, false, compact)
+			confirmItem(state, o, sess.style, item.Entry.Path, item.Entry.IsDir, false, compact)
 		},
 		onFavorite: func(item rankedItem) {
 			if o.OnToggleFavorite != nil {
-				o.OnToggleFavorite(item.entry.Path, !item.favorite)
+				o.OnToggleFavorite(item.Entry.Path, !item.Favorite)
 			}
 		},
 	}

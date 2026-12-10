@@ -78,7 +78,7 @@ func (sess *pickerSession) handleTextKey(
 			}
 			return false
 		}
-		if state.creatingOpen {
+		if state.create.Open {
 			state.CancelCreateFolder()
 			return true
 		}
@@ -101,11 +101,11 @@ func (sess *pickerSession) handleTextKey(
 		if k.Key == ui.KeyUp {
 			delta = -1
 		}
-		next := pathcore.StepSelectableIndex(len(sess.items), sess.activeIdx, delta, func(i int) bool { return sess.items[i].selectable })
+		next := pathcore.StepSelectableIndex(len(sess.items), sess.activeIdx, delta, func(i int) bool { return sess.items[i].Selectable })
 		if next >= 0 {
 			sess.activeIdx = next
 			sess.target = resolveTarget(state, o, sess.style, sess.parts, sess.items, next)
-			state.activeRowPath = sess.items[next].entry.Path
+			state.activeRowPath = sess.items[next].Entry.Path
 			state.activeRowManual = true
 			state.scrollToActive = true
 		}
@@ -165,8 +165,8 @@ func (sess *pickerSession) applyPendingTab(ed ui.Element, text *string, state *S
 }
 
 func (sess *pickerSession) activeFolder() string {
-	if i := sess.activeIdx; i >= 0 && i < len(sess.items) && sess.items[i].entry.IsDir {
-		return sess.items[i].entry.Path
+	if i := sess.activeIdx; i >= 0 && i < len(sess.items) && sess.items[i].Entry.IsDir {
+		return sess.items[i].Entry.Path
 	}
 	return ""
 }
@@ -177,9 +177,9 @@ func (sess *pickerSession) submit(state *State, o Options, isInlineInput bool) {
 	if state.inputText != sess.buildText {
 		*sess = prepareSession(state, o, isInlineInput)
 	}
-	if sess.target.enterDrills && sess.target.drillPath != "" {
-		nextText := pathcore.WithTrailingSep(sess.target.drillPath, sess.style)
-		state.navigateTo(sess.target.drillPath, sess.style, false, false, o.OnLoadDirectory)
+	if sess.target.EnterDrills && sess.target.DrillPath != "" {
+		nextText := pathcore.WithTrailingSep(sess.target.DrillPath, sess.style)
+		state.navigateTo(sess.target.DrillPath, sess.style, false, false, o.OnLoadDirectory)
 		state.inputText = nextText
 		state.lastInputText = nextText
 		state.setCaretToEnd(nextText)
@@ -189,10 +189,10 @@ func (sess *pickerSession) submit(state *State, o Options, isInlineInput bool) {
 		}
 		return
 	}
-	if sess.target.canConfirm {
-		if isInlineInput && state.inputText != sess.target.path {
-			state.setCaretToEnd(sess.target.path)
+	if sess.target.CanConfirm {
+		if isInlineInput && state.inputText != sess.target.Path {
+			state.setCaretToEnd(sess.target.Path)
 		}
-		confirmItem(state, o, sess.style, sess.target.path, sess.target.isDir, sess.target.willCreate, isInlineInput)
+		confirmItem(state, o, sess.style, sess.target.Path, sess.target.IsDir, sess.target.WillCreate, isInlineInput)
 	}
 }

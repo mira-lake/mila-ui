@@ -1,16 +1,9 @@
 package pathpicker
 
-import (
-	"strings"
-
-	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
-)
+import "github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 
 func (s *State) invalidateLoad() {
-	s.activeLoadReq = 0
-	s.requestedDir = ""
-	s.requestedIncludeHidden = false
-	s.retainedListing = false
+	s.dir.InvalidateLoad()
 	s.refreshLoader = nil
 }
 
@@ -28,27 +21,16 @@ func (s *State) requestDirectory(dir string, style pathcore.Style, includeHidden
 }
 
 func (s *State) startDirectoryRequest(dir string, style pathcore.Style, includeHidden, refresh, keepReady bool, load func(LoadRequest)) {
-	norm := pathcore.Normalize(dir, style)
-	if norm == "" {
+	reqID := requestSeq.Add(1)
+	norm, sameListing, retained, ok := s.dir.BeginRequest(reqID, dir, style, includeHidden, keepReady)
+	if !ok {
 		return
 	}
-	sameListing := pathcore.EqualPath(s.loadedDir, norm, style)
-	s.retainedListing = sameListing && (s.status == LoadReady || s.retainedListing)
-	reqID := requestSeq.Add(1)
-	s.activeLoadReq = reqID
-	s.requestedDir = norm
-	s.requestedIncludeHidden = includeHidden
 	s.refreshLoader = nil
-	if refresh && s.retainedListing {
+	if refresh && retained {
 		s.refreshLoader = load
 	}
-	if !keepReady {
-		s.status = LoadLoading
-	}
-	s.errorMessage = ""
 	if !sameListing {
-		s.loadedDir = ""
-		s.loadedIncludeHidden = false
 		s.setEntries(nil, style)
 	}
 	if load != nil {
@@ -76,72 +58,52 @@ func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 	}
 	// Route replies belonging to PathInput's attached modal dialog draft.
 	if s.dialogDraft != nil && s.dialogOpen {
-		if res.RequestID != 0 && res.RequestID == s.dialogDraft.activeLoadReq {
+		if res.RequestID != 0 && res.RequestID == s.dialogDraft.dir.ActiveLoadReq {
 			return s.dialogDraft.ApplyDirectoryResult(res)
 		}
-		if res.RequestID == 0 && s.dialogDraft.requestedDir != "" {
+		if res.RequestID == 0 && s.dialogDraft.dir.RequestedDir != "" {
 			dStyle := pathcore.ResolveStyle(s.dialogDraft.style, res.Path, s.dialogDraft.currentDir)
 			dNorm := pathcore.Normalize(res.Path, dStyle)
-			if dNorm != "" && pathcore.EqualPath(dNorm, s.dialogDraft.requestedDir, dStyle) {
+			if dNorm != "" && pathcore.EqualPath(dNorm, s.dialogDraft.dir.RequestedDir, dStyle) {
 				return s.dialogDraft.ApplyDirectoryResult(res)
 			}
 		}
 	}
 
-	if res.RequestID != 0 && res.RequestID != s.activeLoadReq {
+	outcome := s.dir.ApplyResult(pathcore.DirectoryResultInput{
+		RequestID:    res.RequestID,
+		Path:         res.Path,
+		Status:       res.Status.toCore(),
+		ErrorMessage: res.ErrorMessage,
+	}, s.currentDir, s.style)
+	if !outcome.Accepted {
 		return false
 	}
-	style := pathcore.ResolveStyle(s.style, res.Path, s.currentDir)
-	normPath := pathcore.Normalize(res.Path, style)
-	if res.RequestID != 0 && normPath == "" {
-		normPath = s.requestedDir
-	}
-	if s.requestedDir != "" && normPath != "" && !pathcore.EqualPath(normPath, s.requestedDir, style) {
-		return false
-	}
-
-	status := res.Status
-	if status == LoadIdle {
-		status = LoadReady
-	}
-	if status == LoadLoading && s.retainedListing && pathcore.EqualPath(normPath, s.loadedDir, style) {
+	if outcome.KeepRetained {
 		return true
 	}
-	s.retainedListing = false
 	s.refreshLoader = nil
 
-	if normPath != "" {
-		s.loadedDir = normPath
-		if s.currentDir == "" {
-			s.currentDir = normPath
-			if !s.inlineMode && s.inputText == "" {
-				s.inputText = pathcore.WithTrailingSep(normPath, style)
-				s.lastInputText = s.inputText
-			}
+	if outcome.NormPath != "" && s.currentDir == "" {
+		s.currentDir = outcome.NormPath
+		if !s.inlineMode && s.inputText == "" {
+			s.inputText = pathcore.WithTrailingSep(outcome.NormPath, outcome.Style)
+			s.lastInputText = s.inputText
 		}
 	}
-	s.style = style
-	s.loadedIncludeHidden = res.RequestID == 0 || s.requestedIncludeHidden
-	if status != LoadLoading {
-		s.activeLoadReq = 0
-	}
+	s.style = outcome.Style
 
-	s.status = status
-	s.errorMessage = strings.TrimSpace(res.ErrorMessage)
-
-	if status == LoadReady {
-		cloned := make([]Entry, len(res.Entries))
-		for i, e := range res.Entries {
-			if e.Path == "" && normPath != "" && e.Name != "" {
-				e.Path = pathcore.Join(normPath, e.Name, style)
-			} else if e.Path != "" {
-				e.Path = pathcore.Normalize(e.Path, style)
-			}
-			cloned[i] = e
-		}
-		s.setEntries(cloned, style)
+	if outcome.Status == pathcore.LoadReady {
+		normalized := pathcore.NormalizeDirectoryEntries(
+			res.Entries,
+			outcome.NormPath,
+			outcome.Style,
+			func(e Entry) (string, string) { return e.Name, e.Path },
+			setEntryPath,
+		)
+		s.setEntries(normalized, outcome.Style)
 	} else {
-		s.setEntries(nil, style)
+		s.setEntries(nil, outcome.Style)
 		s.activeRowPath = ""
 		s.activeRowManual = false
 	}

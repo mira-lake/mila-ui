@@ -37,9 +37,9 @@ func renderExecutionProviderRail(
 	stepProvider := func(delta int) {
 		from := focusedProvider
 		if from == "" {
-			from = scope.providerID
+			from = scope.ProviderID
 		}
-		next := scope.stepProvider(o.Providers, from, delta)
+		next := stepExecutionProvider(scope, o.Providers, from, delta)
 		if o.Disabled || next == "" {
 			return
 		}
@@ -50,7 +50,7 @@ func renderExecutionProviderRail(
 	reduced := motion.Reduced(c, o.ReduceMotion)
 
 	renderBtn := func(id, label, badge string, icon *ui.SVG, isFav, disabled bool) {
-		active := scope.providerID == id
+		active := scope.ProviderID == id
 		effDisabled := o.Disabled || disabled
 		c.Key("provider-" + keyPart(id))
 
@@ -171,12 +171,12 @@ func renderExecutionProviderRail(
 				OnShortcut(0, ui.KeyLeft, func() { stepProvider(-1) })
 		}
 		bar.Children(func() {
-			if scope.showFavorites {
+			if scope.ShowFavorites {
 				renderBtn(ExecutionProviderFavorites, i18n.Text(c, "composerExecFavorites", nil), "", icons.Star(), true, false)
 				divider.Divider(c, divider.Options{Orientation: ui.Vertical, Decorative: true, Length: 20})
 			}
 			sc := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Scrollbars(false)
-			state.trackProviderScroll(c, sc, o.Providers, scope.providerID, narrow, reduced, false)
+			state.trackProviderScroll(c, sc, o.Providers, scope.ProviderID, narrow, reduced, false)
 			hasPrev := state.providerScroll.X > 2
 			hasNext := state.providerScroll.MaxX > 2 && state.providerScroll.X < state.providerScroll.MaxX-2
 			if hasPrev || hasNext {
@@ -201,7 +201,7 @@ func renderExecutionProviderRail(
 	}
 	railHovered := !o.Disabled && (railCol.Hovered() || railCol.FocusWithin())
 	railCol.Children(func() {
-		if scope.showFavorites {
+		if scope.ShowFavorites {
 			ui.Row(c).FillWidth().Height(execModelHeaderHeight).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				renderBtn(ExecutionProviderFavorites, i18n.Text(c, "composerExecFavorites", nil), "", icons.Star(), true, false)
 			})
@@ -237,7 +237,7 @@ func renderExecutionProviderRail(
 		}
 		wrap.Padding(lane, 0, lane, 0).Children(func() {
 			sc := ui.Scroll(c).Fill().Scrollbars(false)
-			state.trackProviderScroll(c, sc, o.Providers, scope.providerID, narrow, reduced, laneChanged)
+			state.trackProviderScroll(c, sc, o.Providers, scope.ProviderID, narrow, reduced, laneChanged)
 			hasAbove := state.providerScroll.Y > 2
 			hasBelow := state.providerScroll.MaxY > 2 && state.providerScroll.Y < state.providerScroll.MaxY-2
 			if hasAbove || hasBelow {

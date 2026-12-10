@@ -8,16 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
-type resolvedTarget struct {
-	path        string
-	name        string
-	isDir       bool
-	canConfirm  bool
-	willCreate  bool
-	notFound    bool
-	enterDrills bool
-	drillPath   string
-}
+type resolvedTarget = pathcore.ResolvedTarget
 
 type pickerSession struct {
 	style       pathcore.Style
@@ -94,30 +85,22 @@ func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 	// Request directory load when the browsed directory is unloaded or when hidden
 	// visibility upgrades past a remote snapshot fetched with IncludeHidden: false.
 	needHidden := pathcore.ShouldRevealHidden(state.showHidden, parts.Query)
-	if parts.Dir != "" && o.OnLoadDirectory != nil {
-		sameLoaded := pathcore.EqualPath(parts.Dir, state.loadedDir, style)
-		loadedCovers := sameLoaded && state.status != LoadIdle &&
-			(state.status != LoadReady || !needHidden || state.loadedIncludeHidden)
-		inFlightCovers := state.activeLoadReq != 0 &&
-			pathcore.EqualPath(parts.Dir, state.requestedDir, style) &&
-			(!needHidden || state.requestedIncludeHidden)
-		if !loadedCovers && !inFlightCovers {
-			state.requestDirectory(parts.Dir, style, needHidden, false, o.OnLoadDirectory)
-		}
+	if o.OnLoadDirectory != nil && state.dir.NeedsLoad(parts.Dir, style, needHidden) {
+		state.requestDirectory(parts.Dir, style, needHidden, false, o.OnLoadDirectory)
 	}
 
-	if len(state.entries) > 0 && state.entryStyle != style {
-		state.setEntries(state.entries, style)
+	if entries := state.cache.Entries(); len(entries) > 0 && state.cache.EntryStyle() != style {
+		state.setEntries(entries, style)
 	}
 
 	var items []rankedItem
 	hiddenCount := 0
-	if state.status == LoadReady && pathcore.EqualPath(state.loadedDir, parts.Dir, style) {
+	if state.dir.Status == pathcore.LoadReady && pathcore.EqualPath(state.dir.LoadedDir, parts.Dir, style) {
 		items, hiddenCount = state.filterEntries(parts.Query, o, style)
 		if state.pendingReturnPath != "" && pathcore.EqualPath(state.pendingReturnDir, parts.Dir, style) {
 			if parts.Query == "" {
-				if idx := state.findCachedItemByPath(items, state.pendingReturnPath, style); idx >= 0 && items[idx].selectable {
-					state.activeRowPath = items[idx].entry.Path
+				if idx := state.findCachedItemByPath(items, state.pendingReturnPath, style); idx >= 0 && items[idx].Selectable {
+					state.activeRowPath = items[idx].Entry.Path
 					state.activeRowManual = true
 					state.scrollToActive = true
 				}
@@ -133,7 +116,7 @@ func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 	// 3. When query is empty and nothing is manually highlighted, leave activeIdx = -1
 	//    in ModeDirectory so Enter targets the current directory itself.
 	activeIdx := -1
-	if idx := state.findCachedItemByPath(items, state.activeRowPath, style); idx >= 0 && items[idx].selectable {
+	if idx := state.findCachedItemByPath(items, state.activeRowPath, style); idx >= 0 && items[idx].Selectable {
 		activeIdx = idx
 	} else {
 		state.activeRowPath = ""
@@ -141,7 +124,7 @@ func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 		if parts.Query != "" {
 			if first := firstSelectableIndex(items); first >= 0 {
 				activeIdx = first
-				state.activeRowPath = items[first].entry.Path
+				state.activeRowPath = items[first].Entry.Path
 			}
 		}
 	}
@@ -166,117 +149,33 @@ func resolveTarget(
 	items []rankedItem,
 	activeIdx int,
 ) resolvedTarget {
-	// Blocked while loading or on permission/load errors.
-	switch state.status {
-	case LoadLoading, LoadPermissionDenied, LoadError:
-		return resolvedTarget{
-			path:       parts.FullTarget,
-			name:       pathcore.BaseName(parts.FullTarget, style),
-			isDir:      o.Mode == ModeDirectory,
-			canConfirm: false,
-		}
-	case LoadNotFound:
-		name := pathcore.BaseName(parts.FullTarget, style)
-		if o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto && parts.FullTarget != "" &&
-			pathcore.ValidateEntryName(name, nil, style) == pathcore.NameOK {
-			return resolvedTarget{
-				path:       parts.FullTarget,
-				name:       name,
-				isDir:      true,
-				canConfirm: true,
-				willCreate: true,
-			}
-		}
-		return resolvedTarget{
-			path:       parts.FullTarget,
-			name:       name,
-			isDir:      o.Mode == ModeDirectory,
-			canConfirm: false,
-			notFound:   true,
-		}
+	in := pathcore.TargetInput{
+		Status:       state.dir.Status,
+		FileMode:     o.Mode == ModeFile,
+		CreatePolicy: o.CreatePolicy.toCore(),
+		Style:        style,
+		Parts:        parts,
 	}
-
-	// Active highlighted row takes priority.
 	if activeIdx >= 0 && activeIdx < len(items) {
 		it := items[activeIdx]
-		if o.Mode == ModeDirectory {
-			return resolvedTarget{
-				path:       it.entry.Path,
-				name:       it.entry.Name,
-				isDir:      true,
-				canConfirm: it.selectable,
-			}
-		}
-		// ModeFile: files confirm directly; folders drill in on Enter/Tab.
-		if it.entry.IsDir {
-			return resolvedTarget{
-				path:        it.entry.Path,
-				name:        it.entry.Name,
-				isDir:       true,
-				canConfirm:  false,
-				enterDrills: true,
-				drillPath:   it.entry.Path,
-			}
-		}
-		return resolvedTarget{
-			path:       it.entry.Path,
-			name:       it.entry.Name,
-			isDir:      false,
-			canConfirm: it.selectable,
+		in.HasActive = true
+		in.ActivePath = it.Entry.Path
+		in.ActiveName = it.Entry.Name
+		in.ActiveIsDir = it.Entry.IsDir
+		in.ActiveSelectable = it.Selectable
+	} else if parts.Query != "" && state.dir.Status != pathcore.LoadLoading &&
+		state.dir.Status != pathcore.LoadPermissionDenied &&
+		state.dir.Status != pathcore.LoadError &&
+		state.dir.Status != pathcore.LoadNotFound {
+		// Check the complete unfiltered sibling set before marking a typed name as
+		// creatable so an existing file or disabled directory never triggers WillCreate.
+		if existing, exists := state.findExistingSibling(parts.Query, parts.Dir, style); exists {
+			in.HasExistingSibling = true
+			in.ExistingName = existing.Name
+			in.ExistingIsDir = existing.IsDir
 		}
 	}
-
-	// Empty query with no child highlighted targets the current directory in ModeDirectory.
-	if parts.Query == "" {
-		if o.Mode == ModeDirectory && parts.Dir != "" {
-			return resolvedTarget{
-				path:       parts.Dir,
-				name:       pathcore.BaseName(parts.Dir, style),
-				isDir:      true,
-				canConfirm: state.status == LoadReady || state.status == LoadIdle,
-			}
-		}
-		return resolvedTarget{
-			path:       parts.Dir,
-			name:       pathcore.BaseName(parts.Dir, style),
-			isDir:      false,
-			canConfirm: false,
-		}
-	}
-
-	// Check the complete unfiltered sibling set before marking a typed name as
-	// creatable so an existing file or disabled directory never triggers WillCreate.
-	query := parts.Query
-	if style == pathcore.StyleWindows {
-		query = strings.TrimSpace(query)
-	}
-	if existing, exists := state.findExistingSibling(query, parts.Dir, style); exists {
-		return resolvedTarget{
-			path:       parts.FullTarget,
-			name:       existing.Name,
-			isDir:      existing.IsDir,
-			canConfirm: false,
-			willCreate: false,
-			notFound:   false,
-		}
-	}
-
-	if o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto && pathcore.ValidateEntryName(query, nil, style) == pathcore.NameOK {
-		return resolvedTarget{
-			path:       parts.FullTarget,
-			name:       query,
-			isDir:      true,
-			canConfirm: true,
-			willCreate: true,
-		}
-	}
-	return resolvedTarget{
-		path:       parts.FullTarget,
-		name:       query,
-		isDir:      o.Mode == ModeDirectory,
-		canConfirm: false,
-		notFound:   true,
-	}
+	return pathcore.ResolveTarget(in)
 }
 
 func confirmItem(state *State, o Options, style pathcore.Style, targetPath string, isDir bool, willCreate bool, isInlineInput bool) {

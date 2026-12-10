@@ -1,11 +1,10 @@
 package dropzone
 
 import (
-	"slices"
-	"strings"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 )
 
@@ -31,27 +30,9 @@ type Rules struct {
 // The zero value is ready for use. Retain one State per component instance on
 // its owning window and call Close when disposed.
 type State struct {
-	items        []Item
-	itemsGen     uint64
-	thumbnails   thumbnailSelection
-	cancels      map[string]func()
-	retiring     []map[string]func() // Detached upload IDs reserved across nested replacements.
-	rules        Rules
-	nextID       uint64
-	epoch        uint64
-	nextEpoch    uint64
-	stashed      map[uint64]*stashedSelection
-	inputGen     uint64 // Explicit replacements supersede both queued input and preparation.
-	nextStashID  uint64
-	errText      string
-	announcement string
-	announceSeq  uint64
-	shakeSeq     uint64
-	closed       bool
-
-	// Focus restoration intent consumed on the next UI frame when focus was inside the control.
-	pendingFocusID     string
-	pendingFocusPrompt bool
+	core     dropzonecore.Store[*ui.Bitmap, thumbnailSelection]
+	rules    Rules
+	inputGen uint64 // Explicit replacements supersede both queued input and preparation.
 
 	// Background file/image preparation queue draining onto the UI thread.
 	asyncDraining bool // UI-thread only, including calls from host callbacks.
@@ -78,7 +59,7 @@ func NewStateWithItems(initial []Item) *State {
 // Configure updates validation, locale, and host callbacks used by imperative State mutations.
 // Dropzone calls Configure automatically on each render pass with its current Options.
 func (s *State) Configure(rules Rules) {
-	if s == nil || s.closed {
+	if s == nil || s.core.Closed() {
 		return
 	}
 	s.rules = rules
@@ -88,7 +69,7 @@ func (s *State) Configure(rules Rules) {
 // any ready FIFO background preparation batches onto the UI thread without rendering View.
 // Headless hosts call Sync once per frame before reading items or rendering custom chrome.
 func (s *State) Sync(c *ui.Context, o Options) bool {
-	if s == nil || s.closed {
+	if s == nil || s.core.Closed() {
 		return false
 	}
 	locale := i18n.ResolveLocale(c)
@@ -111,7 +92,7 @@ func (s *State) Epoch() uint64 {
 	if s == nil {
 		return 0
 	}
-	return s.epoch
+	return s.core.Epoch()
 }
 
 // Error returns the current dropzone-level refusal message (type mismatch, count limit, or picker boundary).
@@ -119,7 +100,7 @@ func (s *State) Error() string {
 	if s == nil {
 		return ""
 	}
-	return s.errText
+	return s.core.Error()
 }
 
 // ErrorSeq returns a monotonically increasing sequence number that advances each time
@@ -129,44 +110,31 @@ func (s *State) ErrorSeq() uint64 {
 	if s == nil {
 		return 0
 	}
-	return s.shakeSeq
+	return s.core.ErrorSeq()
 }
 
 // SetError sets a dropzone-level error banner and triggers the refusal cue when non-empty.
 func (s *State) SetError(message string) {
-	if s == nil || s.closed {
+	if s == nil {
 		return
 	}
-	trimmed := strings.TrimSpace(message)
-	s.errText = trimmed
-	if trimmed != "" {
-		s.shakeSeq++
-	}
+	s.core.SetError(message)
 }
 
 // ClearError clears any dropzone-level refusal banner.
 func (s *State) ClearError() {
 	if s != nil {
-		s.errText = ""
+		s.core.ClearError()
 	}
 }
 
 // SetItemError updates the failure message of an existing StatusFailed item
 // without resetting selection state, thumbnails, or active upload attempts.
 func (s *State) SetItemError(id, reason string) bool {
-	if s == nil || s.closed || id == "" {
+	if s == nil {
 		return false
 	}
-	idx := s.indexOf(id)
-	if idx < 0 || s.items[idx].Status != StatusFailed {
-		return false
-	}
-	msg := strings.TrimSpace(reason)
-	if msg == "" {
-		msg = s.msg("dropzoneFailedDefault", nil)
-	}
-	s.items[idx].Error = msg
-	return true
+	return s.core.SetItemError(id, reason, s.msg("dropzoneFailedDefault", nil))
 }
 
 // Announcement returns the latest polite assistive status message.
@@ -174,7 +142,7 @@ func (s *State) Announcement() string {
 	if s == nil {
 		return ""
 	}
-	return s.announcement
+	return s.core.Announcement()
 }
 
 // AnnounceSeq returns a monotonically increasing sequence number that advances each time
@@ -184,7 +152,7 @@ func (s *State) AnnounceSeq() uint64 {
 	if s == nil {
 		return 0
 	}
-	return s.announceSeq
+	return s.core.AnnounceSeq()
 }
 
 // OwnedThumbnailCount returns the number of decoded preview bitmaps currently retained by State.
@@ -192,10 +160,10 @@ func (s *State) OwnedThumbnailCount() int {
 	if s == nil {
 		return 0
 	}
-	total := s.thumbnails.owned
-	for _, st := range s.stashed {
-		total += st.thumbnails.owned
-	}
+	total := s.core.Aux().owned
+	s.core.ForEachStashedAux(func(aux *thumbnailSelection) {
+		total += aux.owned
+	})
 	return total
 }
 
@@ -203,37 +171,16 @@ func (s *State) OwnedThumbnailCount() int {
 // It cancels any in-flight upload for that item and releases its owned preview bitmap,
 // without deleting local files or host-persisted records.
 func (s *State) Remove(id string) bool {
-	if s == nil || s.closed || id == "" {
+	if s == nil {
 		return false
 	}
-	idx := s.indexOf(id)
-	if idx < 0 {
-		return false
-	}
-	removed := s.items[idx]
 	onRemove := s.rules.OnRemove
-	cancel := s.cancels[id]
-	delete(s.cancels, id)
-	s.removeThumbnail(removed.Thumbnail)
-
-	neighborID := ""
-	if idx+1 < len(s.items) {
-		neighborID = s.items[idx+1].ID
-	} else if idx-1 >= 0 {
-		neighborID = s.items[idx-1].ID
+	removed, cancel, ok := s.core.Remove(id)
+	if !ok {
+		return false
 	}
-
-	s.items = slices.Delete(s.items, idx, idx+1)
-	s.itemsGen++
-	s.errText = ""
+	s.removeThumbnail(removed.Preview)
 	s.setAnnouncement(s.msg("dropzoneAnnounceRemoved", map[string]any{"name": removed.Name}))
-	if neighborID != "" {
-		s.pendingFocusID = neighborID
-		s.pendingFocusPrompt = false
-	} else {
-		s.pendingFocusID = ""
-		s.pendingFocusPrompt = true
-	}
 
 	// A cancellation callback can deliver a receipt synchronously. Detach the
 	// row first so the attempt is already inactive when the host sees it.
@@ -242,7 +189,7 @@ func (s *State) Remove(id string) bool {
 	}
 	s.notifyChange()
 	if onRemove != nil {
-		onRemove(cloneItem(removed))
+		onRemove(itemFromEntry(removed.Clone()))
 	}
 	return true
 }
@@ -251,23 +198,14 @@ func (s *State) Remove(id string) bool {
 // Explicit replacement cancels superseded uploads, releases owned
 // preview bitmaps, clears validation errors, and never concatenates or prompts for confirmation.
 func (s *State) Replace(items []Item) {
-	if s == nil || s.closed {
+	if s == nil || s.core.Closed() {
 		return
 	}
-	s.advanceEpoch()
+	oldCancels, finish := s.core.BeginReplace()
+	defer finish()
 	s.cancelPreparation()
-	s.errText = ""
-	s.pendingFocusID = ""
-	s.pendingFocusPrompt = false
-	oldCancels := s.detachUploads()
-	if len(oldCancels) > 0 {
-		s.retiring = append(s.retiring, oldCancels)
-		defer func() {
-			s.retiring = slices.Delete(s.retiring, len(s.retiring)-1, len(s.retiring))
-		}()
-	}
 	s.setNormalizedItems(items)
-	cancelUploads(oldCancels)
+	dropzonecore.CancelUploads(oldCancels)
 	s.notifyChange()
 }
 
@@ -282,48 +220,28 @@ func (s *State) Clear() {
 // An already running OS read or image decode may finish, but its result is
 // discarded and no subsequent file in that batch is prepared.
 func (s *State) Close() {
-	if s == nil || s.closed {
+	if s == nil || !s.core.MarkClosed() {
 		return
 	}
-	s.closed = true
-	s.advanceEpoch()
 	s.cancelPreparation()
-	s.thumbnails.retire(nil)
-	s.items = nil
-	s.itemsGen++
+	liveThumbs := s.core.TakeAux()
+	liveThumbs.retire(nil)
+	s.core.ClearItems()
 	s.rules = Rules{}
-	cancelUploads(s.detachUploads())
+	dropzonecore.CancelUploads(s.core.DetachUploads())
 	s.discardAllStashed()
 }
 
 func (s *State) setAnnouncement(msg string) {
-	s.announcement = msg
-	if msg != "" {
-		s.announceSeq++
-	}
+	s.core.SetAnnouncement(msg)
 }
 
 func (s *State) effectiveMaxFiles() int {
-	if s.rules.SingleFile {
-		return 1
-	}
-	if s.rules.MaxFiles <= 0 {
-		return 5
-	}
-	return s.rules.MaxFiles
+	return dropzonecore.EffectiveMaxFiles(s.rules.SingleFile, s.rules.MaxFiles)
 }
 
 func (s *State) effectiveLocale() string {
 	return i18n.NormalizeLocale(s.rules.Locale)
-}
-
-func (s *State) indexOf(id string) int {
-	for i := range s.items {
-		if s.items[i].ID == id {
-			return i
-		}
-	}
-	return -1
 }
 
 func (s *State) notifyChange() {

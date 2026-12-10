@@ -78,22 +78,9 @@ func (s *State) ensureDialogDraft(currentValue string, style pathcore.Style) *St
 
 		// Reuse ready directory snapshot immediately when it matches the dialog's
 		// starting directory so opening the dialog never flickers.
-		if startDir != "" && s.status == LoadReady && pathcore.EqualPath(s.loadedDir, startDir, style) &&
-			(!d.showHidden || s.loadedIncludeHidden) {
-			d.loadedDir = s.loadedDir
-			d.loadedIncludeHidden = s.loadedIncludeHidden
-			d.requestedDir = s.loadedDir
-			d.requestedIncludeHidden = s.loadedIncludeHidden
-			d.status = LoadReady
-			d.errorMessage = ""
-			d.useEntries(s.entrySnapshot)
+		if d.dir.SeedFrom(s.dir, startDir, style, d.showHidden) {
+			d.useEntries(s.cache.Snapshot())
 		} else {
-			d.loadedDir = ""
-			d.loadedIncludeHidden = false
-			d.requestedDir = ""
-			d.requestedIncludeHidden = false
-			d.status = LoadIdle
-			d.errorMessage = ""
 			d.setEntries(nil, style)
 		}
 	}

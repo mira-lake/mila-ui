@@ -61,9 +61,9 @@ func renderOmnibar(
 		frame := ui.Row(c).Grow(1).MinWidth(0).Height(theme.ControlHeightMedium).
 			Padding(0, 6, 0, 10).AlignItems(ui.Center).Gap(8)
 		tok.ApplyControl(frame)
-		if sess.target.notFound {
+		if sess.target.NotFound {
 			frame.BorderColor(tok.Status.Warning.Border)
-		} else if sess.target.willCreate {
+		} else if sess.target.WillCreate {
 			frame.BorderColor(tok.Status.Info.Border)
 		} else if highContrast {
 			frame.BorderColor(tok.Border.Strong)
@@ -73,10 +73,10 @@ func renderOmnibar(
 		frame.Children(func() {
 			leadIcon := icons.FolderOpen()
 			leadColor := tok.Text.Muted
-			if sess.target.willCreate {
+			if sess.target.WillCreate {
 				leadIcon = icons.FolderPlus()
 				leadColor = tok.Status.Info.Mark
-			} else if sess.target.notFound {
+			} else if sess.target.NotFound {
 				leadIcon = icons.FolderX()
 				leadColor = tok.Status.Warning.Mark
 			} else if sess.parts.Query != "" {
@@ -130,7 +130,7 @@ func renderOmnibar(
 			}
 		})
 		if !o.Disabled && frame.FocusWithin() && !tok.Traits.StrokeElevation {
-			tok.ApplyFocusRing(frame.ZIndex(1), sess.target.notFound)
+			tok.ApplyFocusRing(frame.ZIndex(1), sess.target.NotFound)
 		}
 	})
 }
@@ -217,14 +217,14 @@ func renderBreadcrumbAndTools(
 			// Explicit "New Folder" button (present under CreateExplicit and CreateAuto;
 			// omitted completely under CreateForbidden).
 			if o.CreatePolicy != CreateForbidden {
-				canNew := !o.Disabled && state.status == LoadReady && o.OnCreateDirectory != nil
+				canNew := !o.Disabled && state.dir.Status == pathcore.LoadReady && o.OnCreateDirectory != nil
 				c.Key("new-folder")
 				label := i18n.Text(c, "pathPickerNewFolder", nil)
 				nfBtn := button.Button(c, label, button.Options{Icon: icons.FolderPlus(), Style: button.Style{
-					Variant: button.Quiet, Size: button.Compact, Selected: state.creatingOpen, Disabled: !canNew, ReduceMotion: reduced,
+					Variant: button.Quiet, Size: button.Compact, Selected: state.create.Open, Disabled: !canNew, ReduceMotion: reduced,
 				}}).Tooltip(label).KeepFocus().TabStop(false)
 				onVisibleClick(nfBtn, func() {
-					if state.creatingOpen {
+					if state.create.Open {
 						state.CancelCreateFolder()
 						state.omnibarHandle.Focus(c)
 					} else {
@@ -239,7 +239,7 @@ func renderBreadcrumbAndTools(
 				refresh := button.IconButton(c, i18n.Text(c, "pathPickerRefresh", nil), icons.RefreshCw(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Small,
-					Disabled:     o.Disabled || state.status == LoadLoading,
+					Disabled:     o.Disabled || state.dir.Status == pathcore.LoadLoading,
 					ReduceMotion: reduced,
 				}).Size(24, 24).Tooltip(i18n.Text(c, "pathPickerRefresh", nil))
 				onVisibleClick(refresh, func() {

@@ -28,27 +28,27 @@ func renderInlineCreateRow(
 	focusReturn func(),
 ) ui.Element {
 	c.Key("inline-create-folder")
-	problem := state.validateCreateName(state.createDraft, style)
-	liveError := state.createError
-	if liveError == "" && strings.TrimSpace(state.createDraft) != "" && problem != pathcore.NameOK {
+	problem := state.validateCreateName(state.create.Draft, style)
+	liveError := state.create.Error
+	if liveError == "" && strings.TrimSpace(state.create.Draft) != "" && problem != pathcore.NameOK {
 		liveError = nameProblemMessage(c, problem)
 	}
 	hasErr := liveError != ""
-	canSubmit := !state.createPending && problem == pathcore.NameOK && o.OnCreateDirectory != nil
+	canSubmit := !state.create.Pending && problem == pathcore.NameOK && o.OnCreateDirectory != nil
 
 	submit := func() {
-		if state.createPending {
+		if state.create.Pending {
 			return
 		}
-		p := state.validateCreateName(state.createDraft, style)
+		p := state.validateCreateName(state.create.Draft, style)
 		if p != pathcore.NameOK {
-			state.createError = nameProblemMessage(c, p)
+			state.create.Error = nameProblemMessage(c, p)
 			return
 		}
 		if o.OnCreateDirectory == nil {
 			return
 		}
-		state.submitCreate(state.currentDir, state.createDraft, "", style, o.OnCreateDirectory)
+		state.submitCreate(state.currentDir, state.create.Draft, "", style, o.OnCreateDirectory)
 	}
 	cancel := func() {
 		state.CancelCreateFolder()
@@ -66,7 +66,7 @@ func renderInlineCreateRow(
 		Radius(tok.Radius.Control).Background(cardBg).Border(theme.BorderWidthBase, edge).
 		Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-				if state.createPending {
+				if state.create.Pending {
 					spinner.Spinner(c, spinner.Options{Size: spinner.Small, ReduceMotion: reduced}).AccessHidden(true)
 				} else {
 					ui.Icon(c, icons.FolderPlus()).Size(15, 15).TextColor(tok.Selection.Mark).Shrink(0).AccessHidden(true)
@@ -74,11 +74,11 @@ func renderInlineCreateRow(
 
 				c.Key("create-input")
 				placeholder := i18n.Text(c, "pathPickerNewFolderPlaceholder", nil)
-				ed := input.Input(c, &state.createDraft, input.Options{
+				ed := input.Input(c, &state.create.Draft, input.Options{
 					Size: button.Small, Label: i18n.Text(c, "pathPickerNewFolder", nil), Placeholder: placeholder,
-					Disabled: state.createPending, Invalid: hasErr,
+					Disabled: state.create.Pending, Invalid: hasErr,
 				}).Bind(&state.createHandle).FontSize(tok.Typography.Label).SelectionColor(tok.Selection.TextSurface).
-					OnChange(func() { state.createError = "" })
+					OnChange(func() { state.create.Error = "" })
 				if state.createAutoFocus {
 					ed.AutoFocus()
 					state.createAutoFocus = false
@@ -97,7 +97,7 @@ func renderInlineCreateRow(
 						Variant:      button.Primary,
 						Size:         button.Small,
 						Disabled:     !canSubmit,
-						Busy:         state.createPending,
+						Busy:         state.create.Pending,
 						ReduceMotion: reduced,
 					},
 				})
@@ -107,7 +107,7 @@ func renderInlineCreateRow(
 				cancelButton := button.IconButton(c, i18n.Text(c, "pathPickerCancel", nil), icons.X(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Small,
-					Disabled:     state.createPending,
+					Disabled:     state.create.Pending,
 					ReduceMotion: reduced,
 				})
 				onVisibleClick(cancelButton, cancel)

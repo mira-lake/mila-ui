@@ -32,30 +32,9 @@ type State struct {
 	style           pathcore.Style
 	showHidden      bool
 
-	status                 LoadStatus
-	loadedDir              string
-	loadedIncludeHidden    bool
-	requestedDir           string
-	requestedIncludeHidden bool
-	retainedListing        bool
-	refreshLoader          func(LoadRequest)
-	entrySnapshot
-	siblingLookup    siblingLookup
-	createValidation nameValidation
-	errorMessage     string
-	activeLoadReq    uint64
-
-	// Cached favorite lookup and ranked entry projection for the current directory snapshot.
-	favPaths          []string
-	favStyle          pathcore.Style
-	favSet            map[string]struct{}
-	favVersion        uint64
-	hasFilterCache    bool
-	cachedFilterKey   filterCacheKey
-	cachedExtensions  []string
-	cachedItems       []rankedItem
-	cachedHiddenCount int
-	cachedIndexByPath map[string]int
+	dir           pathcore.DirectoryTracker
+	refreshLoader func(LoadRequest)
+	cache         pathcore.FilterCache[Entry]
 
 	activeRowPath       string
 	activeRowManual     bool
@@ -68,13 +47,7 @@ type State struct {
 	popupViewportHeight float32
 
 	// Inline new-folder draft state.
-	creatingOpen    bool
-	createDraft     string
-	createError     string
-	createPending   bool
-	activeCreateReq uint64
-	createParentDir string
-	createTargetDir string
+	create          pathcore.CreateTracker
 	createAutoFocus bool
 
 	// Popover, dialog, and contextual help coordination.
@@ -133,12 +106,9 @@ func (s *State) Close() {
 	s.dismissedText = ""
 	s.relativeBaseDir = ""
 	s.pendingReturnPath, s.pendingReturnDir = "", ""
-	s.invalidateLoad()
-	s.loadedDir = ""
-	s.loadedIncludeHidden = false
-	s.status = LoadIdle
-	s.useEntries(entrySnapshot{})
-	s.favPaths, s.favSet = nil, nil
+	s.dir.Reset()
+	s.refreshLoader = nil
+	s.cache.Reset()
 }
 
 // CurrentPath returns the normalized directory currently displayed by the picker.
@@ -198,13 +168,10 @@ func (s *State) SetPath(raw string) {
 	s.activeRowManual = false
 	s.pendingReturnPath, s.pendingReturnDir = "", ""
 	s.invalidateCreate(true)
-	if !pathcore.EqualPath(s.loadedDir, norm, style) {
-		s.loadedDir = ""
-		s.invalidateLoad()
-		s.loadedIncludeHidden = false
-		s.status = LoadIdle
+	if !pathcore.EqualPath(s.dir.LoadedDir, norm, style) {
+		s.dir.Reset()
+		s.refreshLoader = nil
 		s.setEntries(nil, style)
-		s.errorMessage = ""
 	}
 }
 
@@ -280,8 +247,7 @@ func (s *State) navigateTo(dir string, style pathcore.Style, updateInput bool, f
 		s.setCaretToEnd(next)
 	}
 	needHidden := s.showHidden
-	loadedCovers := pathcore.EqualPath(s.loadedDir, norm, style) && s.status != LoadIdle &&
-		(s.status != LoadReady || !needHidden || s.loadedIncludeHidden)
+	loadedCovers := s.dir.LoadedCovers(norm, style, needHidden)
 	if load != nil && (forceReload || !sameDir || !loadedCovers) {
 		s.requestDirectory(norm, style, needHidden, forceReload, load)
 	}

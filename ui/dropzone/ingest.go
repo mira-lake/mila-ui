@@ -3,24 +3,18 @@ package dropzone
 import (
 	"bytes"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 )
-
-type pathIdentity struct {
-	path    string
-	size    int64
-	modNano int64
-}
 
 // AddPaths reads metadata (and bounded image thumbnails) from local or virtual dropped paths
 // and adds them under the active validation rules. It never modifies or deletes files on disk.
 // For off-UI-thread preparation in picker callbacks, call PreparePaths first and pass the slice
 // to AddCandidates on the UI thread.
 func (s *State) AddPaths(paths []string) []Item {
-	if s == nil || s.closed || len(paths) == 0 {
+	if s == nil || s.core.Closed() || len(paths) == 0 {
 		return nil
 	}
 	cands, skippedDirs := preparePathsWithStats(paths, s.effectiveLocale(), s.rules, nil)
@@ -33,7 +27,7 @@ func (s *State) AddPaths(paths []string) []Item {
 
 // AddPNGBytes adds a pasted or captured PNG image from memory, decoding a managed preview bitmap.
 func (s *State) AddPNGBytes(name string, pngData []byte) (Item, bool) {
-	if s == nil || s.closed || len(pngData) == 0 {
+	if s == nil || s.core.Closed() || len(pngData) == 0 {
 		return Item{}, false
 	}
 	cand, ok, invalid := preparePNGBytes(name, bytes.Clone(pngData), s.effectiveLocale(), s.rules, nil)
@@ -57,82 +51,52 @@ func (s *State) AddCandidates(incoming []Candidate) []Item {
 }
 
 func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) []Item {
-	if s == nil || s.closed || len(incoming) == 0 {
+	if s == nil || s.core.Closed() || len(incoming) == 0 {
 		releasePreparedCandidates(incoming)
 		return nil
 	}
 	single := s.rules.SingleFile
 	upload := s.rules.OnUpload
-	maxFiles := s.effectiveMaxFiles()
-	room := maxFiles
-	// Distinct paths or disk revisions stay distinct, as do in-memory items.
-	var diskFiles map[pathIdentity]struct{}
-	if !single {
-		room = max(0, maxFiles-len(s.items))
-		for _, it := range s.items {
-			if it.Path != "" {
-				if diskFiles == nil {
-					diskFiles = make(map[pathIdentity]struct{})
-				}
-				diskFiles[pathIdentity{it.Path, it.Size, it.modNano}] = struct{}{}
+	existing := s.core.LiveItems()
+	admitter := dropzonecore.NewBatchAdmitter(
+		dropzonecore.ValidationPolicy{
+			Accept:     s.rules.Accept,
+			SingleFile: single,
+			MaxFiles:   s.rules.MaxFiles,
+			MaxSize:    s.rules.MaxSize,
+		},
+		len(existing),
+		func(i int) (dropzonecore.PathIdentity, bool) {
+			it := &existing[i]
+			if it.Path == "" {
+				return dropzonecore.PathIdentity{}, false
 			}
-		}
-	}
-	rejectedCount := 0
-	firstRejectedName := ""
-	overflow := false
-	added := make([]Item, 0, min(len(incoming), room))
+			return dropzonecore.PathIdentity{Path: it.Path, Size: it.Size, ModNano: it.ModNano}, true
+		},
+	)
+	added := make([]dropzonecore.Entry[*ui.Bitmap], 0, min(len(incoming), admitter.Room()))
 	offered := make(map[*ui.Bitmap]*candidatePreparation)
 	for _, cand := range incoming {
 		png := cand.handoff(offered)
-		if s.closed {
+		if s.core.Closed() {
 			continue
 		}
-		name := strings.TrimSpace(cand.Name)
-		if name == "" && cand.Path != "" {
-			name = filepath.Base(cand.Path)
-		}
-		if name == "" {
-			name = "attachment"
-		}
-		cand.Name = name
-		if cand.MIMEType == "" {
-			cand.MIMEType = InferMIMEType(name)
-		}
-		if !MatchesAccept(s.rules.Accept, cand.Name, cand.MIMEType) {
-			rejectedCount++
-			if rejectedCount == 1 {
-				firstRejectedName = cand.Name
-			}
+		admitted, decision := admitter.Evaluate(dropzonecore.CandidateInput{
+			Name:      cand.Name,
+			Path:      cand.Path,
+			MIMEType:  cand.MIMEType,
+			Size:      cand.Size,
+			DataLen:   int64(len(cand.Data)),
+			ModNano:   cand.modNano,
+			Source:    dropzonecore.SourceKind(cand.Source),
+			ReadError: cand.ReadError,
+		})
+		if decision != dropzonecore.AdmitOK {
 			continue
 		}
-		if len(cand.Data) > 0 && cand.Path == "" {
-			cand.Size = int64(len(cand.Data))
-		}
-		cand.Size = max(0, cand.Size)
-		if cand.Path != "" {
-			key := pathIdentity{cand.Path, cand.Size, cand.modNano}
-			if _, duplicate := diskFiles[key]; duplicate {
-				continue
-			}
-			if diskFiles == nil {
-				diskFiles = make(map[pathIdentity]struct{})
-			}
-			diskFiles[key] = struct{}{}
-		}
-		if len(added) == room {
-			overflow = true
-			continue
-		}
-
-		source := cand.Source
-		if source == SourceInitial {
-			if cand.Path != "" {
-				source = SourcePath
-			} else {
-				source = SourceMemory
-			}
-		}
+		cand.Name = admitted.Name
+		cand.MIMEType = admitted.MIMEType
+		cand.Size = admitted.Size
 
 		switch {
 		case len(cand.Data) == 0:
@@ -142,59 +106,57 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 		default:
 			cand.Data = bytes.Clone(cand.Data)
 		}
-		tooLarge := s.rules.MaxSize > 0 && cand.Size > s.rules.MaxSize
-		unreadable := cand.ReadError != ""
 		thumb := cand.Thumbnail
-		if thumb == nil && !tooLarge && !unreadable {
+		if thumb == nil && !admitted.TooLarge && !admitted.Unreadable {
 			thumb = cand.decodeThumbnail()
 			if thumb != nil {
 				offered[thumb] = &candidatePreparation{}
 			}
 		}
 
-		status := StatusNone
+		status := dropzonecore.StatusNone
 		errReason := ""
 		retryable := true
-		if unreadable {
-			status = StatusFailed
+		if admitted.Unreadable {
+			status = dropzonecore.StatusFailed
 			errReason = cand.ReadError
 			retryable = false
-		} else if tooLarge {
-			status = StatusFailed
+		} else if admitted.TooLarge {
+			status = dropzonecore.StatusFailed
 			errReason = s.msg("dropzoneTooLarge", map[string]any{"size": FormatFileSize(s.rules.MaxSize)})
 			retryable = false
 		} else if upload != nil {
-			status = StatusUploading
+			status = dropzonecore.StatusUploading
 		}
 
-		it := Item{
-			ID:        s.allocateID(s.hasItemID),
-			Name:      cand.Name,
-			Size:      cand.Size,
-			MIMEType:  cand.MIMEType,
-			Source:    source,
+		it := dropzonecore.Entry[*ui.Bitmap]{
+			ID:        s.core.AllocateID(s.core.HasItem),
+			Name:      admitted.Name,
+			Size:      admitted.Size,
+			MIMEType:  admitted.MIMEType,
+			Source:    admitted.Source,
 			Path:      cand.Path,
 			Data:      cand.Data,
 			Status:    status,
 			Progress:  0,
 			Error:     errReason,
 			Retryable: retryable,
-			Thumbnail: thumb,
-			category:  ClassifyFile(cand.Name, cand.MIMEType),
-			modNano:   cand.modNano,
-			fresh:     true,
+			Preview:   thumb,
+			Category:  admitted.Category,
+			ModNano:   cand.modNano,
+			Fresh:     true,
 		}
-		if status == StatusFailed {
-			it.shakeSeq = 1
+		if status == dropzonecore.StatusFailed {
+			it.ShakeSeq = 1
 		}
 		added = append(added, it)
 	}
 
 	// A decoder may have cleared or closed the selection. Count the rows
 	// being delivered before disposing of any offered previews, including refusals.
-	if !s.closed {
+	if !s.core.Closed() {
 		for _, it := range added {
-			s.thumbnails.retain(it.Thumbnail)
+			s.core.Aux().retain(it.Preview)
 		}
 	}
 	for bmp, owner := range offered {
@@ -202,22 +164,22 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 			owner.discard(bmp)
 		}
 	}
-	if s.closed {
+	if s.core.Closed() {
 		return nil
 	}
 
 	switch {
-	case rejectedCount > 0:
-		if rejectedCount == 1 && len(incoming) == 1 {
-			s.SetError(s.msg("dropzoneTypeRejectedSingle", map[string]any{"name": firstRejectedName}))
+	case admitter.RejectedCount() > 0:
+		if admitter.RejectedCount() == 1 && len(incoming) == 1 {
+			s.SetError(s.msg("dropzoneTypeRejectedSingle", map[string]any{"name": admitter.FirstRejectedName()}))
 		} else {
 			s.SetError(s.msg("dropzoneTypeRejectedMany", nil))
 		}
-	case overflow:
-		if maxFiles == 1 {
+	case admitter.Overflow():
+		if admitter.MaxFiles() == 1 {
 			s.SetError(s.msg("dropzoneLimitExceededSingle", nil))
 		} else {
-			s.SetError(s.msg("dropzoneLimitExceeded", map[string]any{"count": maxFiles}))
+			s.SetError(s.msg("dropzoneLimitExceeded", map[string]any{"count": admitter.MaxFiles()}))
 		}
 	default:
 		s.ClearError()
@@ -227,30 +189,21 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 		return nil
 	}
 
-	if single {
-		s.advanceEpoch()
+	if single && !fromPreparationQueue {
 		// Ordered preparation may still contain newer selections. An imperative
 		// replacement supersedes all preparation already queued by the view.
-		if !fromPreparationQueue {
-			s.cancelPreparation()
-		}
-		for _, old := range s.items {
-			s.removeThumbnail(old.Thumbnail)
-		}
-		clear(s.items)
-		s.items = append(s.items[:0], added...)
-	} else {
-		s.items = append(s.items, added...)
+		s.cancelPreparation()
 	}
-	s.itemsGen++
-	epoch := s.epoch
+	oldCancels, epoch := s.core.CommitAdded(added, single, func(old dropzonecore.Entry[*ui.Bitmap]) {
+		s.removeThumbnail(old.Preview)
+	})
 	if single {
-		cancelUploads(s.detachUploads())
+		dropzonecore.CancelUploads(oldCancels)
 	}
 
 	var failedParts []string
 	for _, it := range added {
-		if it.Status == StatusFailed && it.Error != "" {
+		if it.Status == dropzonecore.StatusFailed && it.Error != "" {
 			failedParts = append(failedParts, fmt.Sprintf("%s: %s", it.Name, it.Error))
 		}
 	}
@@ -261,13 +214,13 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 	if len(failedParts) > 0 {
 		baseAnnounce += " " + strings.Join(failedParts, ". ") + "."
 	}
-	if s.epoch == epoch {
+	if s.core.Epoch() == epoch {
 		s.setAnnouncement(baseAnnounce)
 		s.notifyChange()
 	}
 
 	for _, it := range added {
-		if it.Status == StatusUploading {
+		if it.Status == dropzonecore.StatusUploading {
 			s.beginUpload(epoch, it.ID, upload, false)
 		}
 	}
@@ -276,8 +229,8 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 	}
 
 	out := make([]Item, len(added))
-	for i, it := range added {
-		out[i] = cloneItem(it)
+	for i := range added {
+		out[i] = itemFromEntry(added[i].Clone())
 	}
 	return out
 }

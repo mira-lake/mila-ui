@@ -113,6 +113,27 @@ func TestReplaceUsesLiveIDsAfterImageDecoderChangesSelection(t *testing.T) {
 	checkSelectionIDs(t, s, "dz-0", maxAutoID, "cover", "dz-1")
 }
 
+func TestReplaceReentrantSameExplicitIDStaysUnique(t *testing.T) {
+	s := dropzone.NewState()
+	defer s.Close()
+	replace := sync.OnceFunc(func() {
+		s.Replace([]dropzone.Item{{ID: "cover", Name: "inner.txt"}})
+	})
+	magic := t.TempDir()
+	image.RegisterFormat("selection-same-id-test", magic, nil, func(io.Reader) (image.Config, error) {
+		replace()
+		return image.Config{}, image.ErrFormat
+	})
+	s.Replace([]dropzone.Item{{ID: "cover", Name: "cover.png", Data: []byte(magic)}})
+	items := s.Items()
+	if len(items) != 2 {
+		t.Fatalf("items count = %d, want 2: %+v", len(items), items)
+	}
+	if items[0].ID != "cover" || items[1].ID == "" || items[1].ID == "cover" {
+		t.Fatalf("re-entrant same explicit ID produced duplicate or empty IDs: %+v", items)
+	}
+}
+
 func TestDecoderSkipsIDAwaitingUploadCancellation(t *testing.T) {
 	s := dropzone.NewStateWithItems([]dropzone.Item{{ID: "dz-0", Status: dropzone.StatusFailed, Retryable: true}})
 	defer s.Close()

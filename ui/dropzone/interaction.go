@@ -38,7 +38,7 @@ func (s *State) actionGeneration(kind actionKind) uint64 {
 	case pasteFiles, dropFiles, pickFiles:
 		return s.inputGen
 	default:
-		return s.epoch
+		return s.core.Epoch()
 	}
 }
 
@@ -50,24 +50,22 @@ func (v *view) queue(action viewAction) {
 func (v *view) collectFeedback(hadFocus bool) {
 	s, l := v.state, v.local
 	feedback := viewAction{kind: showFeedback}
-	if l.seenAnnounceSeq != s.announceSeq {
-		l.seenAnnounceSeq = s.announceSeq
-		feedback.announceSeq = s.announceSeq
+	if annSeq := s.core.AnnounceSeq(); l.seenAnnounceSeq != annSeq {
+		l.seenAnnounceSeq = annSeq
+		feedback.announceSeq = annSeq
 	}
-	if l.seenErrorSeq != s.shakeSeq {
-		l.seenErrorSeq = s.shakeSeq
-		feedback.errorSeq = s.shakeSeq
+	if errSeq := s.core.ErrorSeq(); l.seenErrorSeq != errSeq {
+		l.seenErrorSeq = errSeq
+		feedback.errorSeq = errSeq
 	}
 	if feedback.announceSeq != 0 || feedback.errorSeq != 0 {
 		// A first mount has no previous layout to determine visibility.
 		v.queue(feedback)
 	}
-	if s.pendingFocusID != "" || s.pendingFocusPrompt {
+	if pendingID, _, hasFocus := s.core.TakePendingFocus(); hasFocus {
 		if v.available && hadFocus {
-			v.queue(viewAction{kind: focusRow, itemID: s.pendingFocusID})
+			v.queue(viewAction{kind: focusRow, itemID: pendingID})
 		}
-		s.pendingFocusID = ""
-		s.pendingFocusPrompt = false
 	}
 }
 
@@ -100,7 +98,7 @@ func (v *view) dispatch(c *ui.Context, root ui.Element) {
 		ready := l.ready
 		l.ready = nil
 		for _, action := range ready {
-			if !v.state.closed && action.generation == v.state.actionGeneration(action.kind) {
+			if !v.state.core.Closed() && action.generation == v.state.actionGeneration(action.kind) {
 				v.apply(c, root, action)
 			}
 		}
@@ -167,12 +165,12 @@ func (v *view) apply(c *ui.Context, root ui.Element, action viewAction) {
 			target.Focus()
 		}
 	case showFeedback:
-		if action.errorSeq != 0 && s.shakeSeq == action.errorSeq && s.errText != "" {
+		if action.errorSeq != 0 && s.core.ErrorSeq() == action.errorSeq && s.core.Error() != "" {
 			l.liveErrorSeq = action.errorSeq
 		}
-		if action.announceSeq != 0 && s.announceSeq == action.announceSeq && s.announcement != "" {
+		if action.announceSeq != 0 && s.core.AnnounceSeq() == action.announceSeq && s.core.Announcement() != "" {
 			l.liveAnnounceSeq = action.announceSeq
-			c.Announce(s.announcement)
+			c.Announce(s.core.Announcement())
 		}
 	}
 }

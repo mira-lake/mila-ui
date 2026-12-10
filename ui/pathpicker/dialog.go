@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -177,9 +178,9 @@ func PathPickerDialog(c *ui.Context, open *bool, state *State, o DialogOptions) 
 		browserOpts.OnLoadDirectory = func(req LoadRequest) {
 			if accept() {
 				o.OnLoadDirectory(req)
-			} else if req.RequestID == state.activeLoadReq {
+			} else if req.RequestID == state.dir.ActiveLoadReq {
 				state.invalidateLoad()
-				state.status = LoadIdle
+				state.dir.Status = pathcore.LoadIdle
 			}
 		}
 	}

@@ -86,7 +86,7 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 		c.Invalidate()
 	}
 
-	searchExpanded := len(o.Models) > 0 && (state.searchOpen || scope.query != "")
+	searchExpanded := len(o.Models) > 0 && (state.searchOpen || scope.Query != "")
 
 	attachTypeToSearch := func(el ui.Element) {
 		if searchExpanded || o.Disabled || len(o.Models) == 0 {
