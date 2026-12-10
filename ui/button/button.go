@@ -175,7 +175,7 @@ func resolveActionFace(tok theme.Tokens, o Style, unavailable, hovered, pressed 
 		bg, ink, edge = ui.Transparent, a.OnGhost, ui.Transparent
 		hover, press = a.GhostHover, a.GhostPressed
 		hoverEdge, pressEdge = ui.Transparent, ui.Transparent
-		if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+		if tok.Traits.StrongBorders {
 			hoverEdge, pressEdge = a.GhostBorderHover, a.GhostBorderPressed
 		}
 	case Danger:
@@ -187,13 +187,13 @@ func resolveActionFace(tok theme.Tokens, o Style, unavailable, hovered, pressed 
 	if selectedFace {
 		bg, ink = tok.Selection.Surface, tok.Selection.Text
 		hover, press = tok.Selection.SurfaceHover, tok.Selection.SurfacePressed
-		if o.Variant == Neutral || tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+		if o.Variant == Neutral || tok.Traits.StrongBorders {
 			edge, hoverEdge, pressEdge = tok.Selection.Border, tok.Selection.Border, tok.Selection.Border
 		} else {
 			edge, hoverEdge, pressEdge = ui.Transparent, ui.Transparent, ui.Transparent
 		}
 	} else {
-		if tok.Mode == theme.AppearanceBlack && o.Variant != Primary && o.Variant != Danger {
+		if tok.Traits.FlatRestingSurfaces && o.Variant != Primary && o.Variant != Danger {
 			hover, press = tok.Surface.Canvas, tok.Surface.Canvas
 		}
 		if o.IconOnly && o.Variant != Primary {
@@ -221,7 +221,7 @@ func resolveActionFace(tok theme.Tokens, o Style, unavailable, hovered, pressed 
 func applyActionFace(b ui.Element, tok theme.Tokens, o Style, unavailable, hovered, pressed bool) {
 	bg, ink, edge := resolveActionFace(tok, o, unavailable, hovered, pressed)
 	b.Background(bg).TextColor(ink).Border(theme.BorderWidthBase, edge)
-	if tok.Mode == theme.AppearanceBlack && (hovered || pressed) && bg == tok.Surface.Canvas {
+	if tok.Traits.FlatRestingSurfaces && (hovered || pressed) && bg == tok.Surface.Canvas {
 		// MyGo's styled Button substitutes its hover/press color when the
 		// background matches its theme face. A flat gradient owns the fill
 		// independently of that substitution and keeps the native border.

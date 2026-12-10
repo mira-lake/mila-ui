@@ -64,7 +64,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 	if highContrast || tok.Mode == theme.AppearanceDark {
 		borderColor = tok.Border.Base
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		borderColor = tok.OLEDFrameBorder(theme.OLEDFrameRest)
 	}
 
@@ -85,7 +85,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 			Label(o.Title).Description(o.Description).Radius(dialogRadius).
 			Border(border, borderColor).
 			Clip()
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.SuppressShadows {
 			panel.NoShadow()
 		} else {
 			tok.Shadow.Modal.Apply(panel)
@@ -127,7 +127,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 	headerGap := min(14, free/2)
 	showIcon := o.Icon != nil && free >= 36+2*headerGap
 	sepColor := tok.Border.Hairline
-	if tok.Mode == theme.AppearanceBlack || highContrast {
+	if tok.Traits.StrongBorders || highContrast {
 		sepColor = tok.Border.Base
 	}
 
@@ -165,7 +165,7 @@ func dialog(c *ui.Context, open *bool, o DialogOptions, body, actions func(), sc
 						iconColor = danger.Mark
 					} else {
 						edge := tok.Border.Subtle
-						if tok.Mode == theme.AppearanceBlack || highContrast {
+						if tok.Traits.StrongBorders || highContrast {
 							edge = tok.Border.Base
 						}
 						tile.Background(tok.Surface.Base).Border(theme.BorderWidthBase, edge)

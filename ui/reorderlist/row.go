@@ -162,14 +162,11 @@ func (b *rowBuilder) buildRow(c *ui.Context, i int) (row, grip, surface ui.Eleme
 func (b *rowBuilder) styleRowContainer(c *ui.Context, row ui.Element, i int, selectedRow, rowHovered, stackAccessories bool) ui.Color {
 	var selectedBg ui.Color
 	if b.flatSurface {
-		row.Radius(0).Background(ui.Transparent)
-		if b.tok.Mode == theme.AppearanceBlack {
-			row.Background(b.tok.Surface.Canvas)
-		}
+		row.Radius(0).Background(b.tok.RestingSurface(ui.Transparent))
 		prevIsHeader := i > 0 && b.config.grouped && b.config.headers[i-1] != nil
 		showTopDivider := i > 0 && !prevIsHeader && !selectedRow && (!b.visActive || (i != b.visFrom && i != b.visTo))
 		if selectedRow {
-			selectedBg = b.styleSelectedRow(c, row, rowHovered && !b.o.Disabled, b.tok.Mode == theme.AppearanceBlack)
+			selectedBg = b.styleSelectedRow(c, row, rowHovered && !b.o.Disabled, b.tok.Traits.StrokeElevation)
 		} else if rowHovered && !b.o.Disabled {
 			row.Background(b.tok.Surface.Hover)
 		}
@@ -707,7 +704,7 @@ func reorderSelection(tok theme.Tokens, accent ui.Color) theme.SelectionTokens {
 	tone := tok.ToneFromSeed(accent)
 	selection.Border, selection.Mark, selection.Text = tone.Border, tone.Mark, tone.Text
 	selection.SurfaceHover, selection.SurfacePressed = tone.SurfaceHover, tone.SurfacePressed
-	if tok.Mode != theme.AppearanceBlack {
+	if !tok.Traits.FlatRestingSurfaces {
 		selection.Surface = tone.Surface
 	}
 	return selection

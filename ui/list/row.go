@@ -154,7 +154,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 	hovered := interactive && row.Hovered()
 	if o.Selected {
 		fill := tok.Selection.Surface
-		if hovered && tok.Mode != theme.AppearanceBlack {
+		if hovered && !tok.Traits.FlatRestingSurfaces {
 			fill = tok.Selection.SurfaceHover
 		}
 		row.Background(fill).Border(0, ui.Transparent).Radius(tok.Radius.Control)
@@ -177,7 +177,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 				painter.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: width, H: r.H - 2*vPad}, mark, width/2)
 			})
 		}
-	} else if tok.Mode == theme.AppearanceBlack && hovered {
+	} else if tok.Traits.StrokeElevation && hovered {
 		edge := tok.Border.Strong
 		radius := tok.Radius.Control
 		row.Background(tok.Surface.Canvas).Border(0, ui.Transparent).Radius(radius).DrawOver(func(painter *ui.Painter, r ui.Rect) {
@@ -205,7 +205,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 			if !interactive {
 				marker = tok.Disabled.Icon
 			}
-			black := tok.Mode == theme.AppearanceBlack
+			strokeMarker := tok.Traits.StrokeElevation
 			halo := tok.Selection.SurfacePressed
 			if !interactive {
 				halo = tok.Disabled.Border
@@ -215,7 +215,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 				const railW = float32(1.5)
 				gap := float32(3.5)
 				if o.Selected {
-					if black {
+					if strokeMarker {
 						gap = 5
 					} else {
 						gap = 4.5
@@ -232,7 +232,7 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 					}
 				}
 				if o.Selected {
-					if black {
+					if strokeMarker {
 						painter.Stroke(ui.Rect{X: x - 5, Y: y - 5, W: 10, H: 10}, marker, 5, 1)
 						painter.Fill(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, marker, 2.75)
 					} else {

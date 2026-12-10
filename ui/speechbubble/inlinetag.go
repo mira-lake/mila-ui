@@ -326,7 +326,7 @@ func resolveInlineChipIcon(kind InlineTagKind, display, detail string) *ui.SVG {
 func resolveInlineChipColors(tok *theme.Tokens, tone theme.Tone, queued, interactive, disabled, hovered, pressed, focused bool) inlineChipColors {
 	if disabled {
 		bg := tok.Disabled.Surface
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.FlatRestingSurfaces {
 			bg = tok.Surface.Base
 		}
 		return inlineChipColors{
@@ -345,7 +345,7 @@ func resolveInlineChipColors(tok *theme.Tokens, tone theme.Tone, queued, interac
 		textInk = tok.Text.Secondary
 		iconInk = tone.Text
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		border := tone.Border
 		if interactive {
 			switch {

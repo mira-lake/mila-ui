@@ -25,7 +25,7 @@ func ToggleButton(c *ui.Context, on *bool, label string, o Options) ui.Element {
 		tok := theme.TokensOf(c)
 		if unavailable {
 			b.BorderColor(tok.Disabled.Text)
-		} else if tok.Mode == theme.AppearanceBlack {
+		} else if tok.Traits.StrokeElevation {
 			edge := tok.Text.Primary
 			if !b.IsDisabled() && !o.Style.Busy && b.Pressed() {
 				edge = tok.Selection.Border

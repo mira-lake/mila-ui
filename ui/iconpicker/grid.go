@@ -22,7 +22,7 @@ func gridRingExtent(tok theme.Tokens) float32 {
 		width = theme.BorderWidthStrong
 	}
 	extent := tok.Focus.Offset + width
-	if tok.Mode != theme.AppearanceBlack && tok.Focus.Halo.A > 0 {
+	if !tok.Traits.StrokeElevation && tok.Focus.Halo.A > 0 {
 		extent += 2
 	}
 	return max(float32(6), extent)
@@ -42,7 +42,7 @@ type iconGridStyle struct {
 	hoverEdge     ui.Color
 	hoverFill     ui.Color
 	focus         theme.FocusTokens
-	mode          theme.AppearanceMode
+	traits        theme.AppearanceTraits
 }
 
 func resolveIconGridStyle(tok theme.Tokens) iconGridStyle {
@@ -56,7 +56,7 @@ func resolveIconGridStyle(tok theme.Tokens) iconGridStyle {
 		hoverEdge:     tok.Action.GhostBorderHover,
 		hoverFill:     tok.Action.GhostHover,
 		focus:         tok.Focus,
-		mode:          tok.Mode,
+		traits:        tok.Traits,
 	}
 }
 
@@ -114,7 +114,7 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 				if selected {
 					tile.Background(style.selection.Surface).TextColor(style.selection.Text).Border(1, style.selection.Border)
 				} else if hovered {
-					if style.mode == theme.AppearanceBlack {
+					if style.traits.StrokeElevation {
 						tile.Background(style.hoverBase)
 						oledHoverStroke = style.hoverEdge
 					} else {
@@ -127,7 +127,7 @@ func groupedGrid(c *ui.Context, s *State, value string, width float32, label str
 							p.Stroke(r, oledHoverStroke, style.radius, theme.BorderWidthBase)
 						}
 						if focused {
-							(theme.Tokens{Focus: style.focus, Mode: style.mode}).PaintFocusRing(p, r, style.radius, false)
+							(theme.Tokens{Focus: style.focus, Traits: style.traits}).PaintFocusRing(p, r, style.radius, false)
 						}
 					})
 				}

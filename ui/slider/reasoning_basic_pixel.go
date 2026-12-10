@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -74,14 +73,14 @@ type basicReasoningPixelField struct {
 	echoCycle   uint32
 }
 
-func basicPixelPalette(mode theme.AppearanceMode, secondary, primary, disabledInk ui.Color, disabled bool) (baseInk, litInk ui.Color, intensity, maxAlpha float32) {
+func basicPixelPalette(light, flatResting bool, secondary, primary, disabledInk ui.Color, disabled bool) (baseInk, litInk ui.Color, intensity, maxAlpha float32) {
 	if disabled {
 		return disabledInk, disabledInk, 0.45, 0.18
 	}
-	switch mode {
-	case theme.AppearanceLight:
+	switch {
+	case light:
 		return secondary, primary, 0.92, 0.34
-	case theme.AppearanceBlack:
+	case flatResting:
 		return secondary, primary, 1.15, 0.48
 	default:
 		return secondary, primary, 1.02, 0.44

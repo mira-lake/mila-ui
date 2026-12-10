@@ -379,7 +379,7 @@ func styleSelectRow(tok theme.Tokens, row ui.Element, selected, highlighted, dis
 	pressed := row.Pressed() && !disabled
 	fill := tok.InteractiveSurface(selected, highlighted, pressed)
 	row.Background(fill).TextColor(tok.Text.Primary)
-	if highlighted && (tok.Mode == theme.AppearanceBlack || tok.HighContrast) {
+	if highlighted && tok.Traits.StrongBorders {
 		selectOutline(row, tok.Focus.Ring, radius, theme.BorderWidthBase)
 	}
 	return fill
@@ -414,7 +414,7 @@ func selectAction(c *ui.Context, label string, glyph *ui.SVG, disabled bool, var
 func styleSelectChip(c *ui.Context, chip ui.Element) ui.Element {
 	tok := theme.TokensOf(c)
 	chip.Background(tok.Selection.Surface)
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		selectOutline(chip, tok.Selection.Border, 4, theme.BorderWidthBase)
 	}
 	return chip
@@ -621,7 +621,7 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 			mark := ui.Box(c).Size(16, 16).Shrink(0).Radius(tok.Radius.Small).Border(1, border).Center().AccessHidden(true)
 			if selected {
 				bg, ink := tok.Action.Primary, tok.Action.OnPrimary
-				if tok.Mode == theme.AppearanceBlack {
+				if tok.Traits.FlatRestingSurfaces {
 					bg, ink = tok.Text.Primary, tok.Surface.Canvas
 				}
 				mark.Background(bg).Children(func() {

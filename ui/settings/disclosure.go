@@ -15,7 +15,6 @@ type disclosureLocal struct {
 
 func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, expanded *bool, o DisclosureRowOptions, content func()) ui.Element {
 	tok := theme.TokensOf(c)
-	black := tok.Mode == theme.AppearanceBlack
 	pv, phStart, phEnd := rowPadding(surface, nested)
 	rtl := c.Direction() == ui.RightToLeft
 
@@ -30,7 +29,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 
 	return root.Children(func() {
 		header := ui.Column(c.Key("header")).FillWidth().MinWidth(0).Gap(0).Draw(sampleDisabled)
-		if !disabled && surface == SurfaceGrouped && !black && header.Hovered() {
+		if !disabled && surface == SurfaceGrouped && !tok.Traits.FlatRestingSurfaces && header.Hovered() {
 			header.Background(tok.Surface.Hover)
 		}
 		if !nested {
@@ -102,7 +101,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 			}
 			if !disabled {
 				trigger.Cursor(ui.CursorPointer)
-				if black && !o.Modified && trigger.Hovered() {
+				if tok.Traits.StrokeElevation && !o.Modified && trigger.Hovered() {
 					// On OLED black, give interactive disclosure rows a subtle
 					// leading hover bar (matching ToolCall headers) without
 					// painting gray fills or clashing with the modified gutter.

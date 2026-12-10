@@ -152,7 +152,7 @@ func holdButtonFill(c *ui.Context, b ui.Element, start time.Time, duration time.
 		b.Background(base).Border(theme.BorderWidthBase, ui.Transparent)
 		strokeBorder = tok.Action.DangerBorder
 		color = tok.Action.DangerSurfaceHover
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.FlatRestingSurfaces {
 			color = tok.Action.DangerSurfacePressed
 		}
 		edge = tok.Status.Danger.Mark

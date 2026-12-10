@@ -157,7 +157,7 @@ func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o Options, g
 			case state == ui.CheckOn:
 				fill := tok.Selection.Surface
 				ink = tok.Action.InlineText
-				if tok.Mode == theme.AppearanceBlack {
+				if tok.Traits.StrokeElevation {
 					fill = tok.Surface.Canvas
 					ink = tok.Text.Primary
 					e.Border(theme.BorderWidthBase, tok.Selection.Border)
@@ -165,7 +165,7 @@ func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o Options, g
 				if o.Color.A != 0 {
 					tone := tok.ToneFromSeed(o.Color)
 					fill, ink = tone.Surface, tone.Text
-					if tok.Mode == theme.AppearanceBlack {
+					if tok.Traits.StrokeElevation {
 						e.Border(theme.BorderWidthBase, tone.Border)
 					}
 				}
@@ -213,7 +213,7 @@ func checkboxSquare(c *ui.Context, e ui.Element, tok theme.Tokens, state ui.Chec
 	checkedFill, markInk := tok.Action.Primary, tok.Action.OnPrimary
 	if o.Color.A != 0 {
 		checkedFill, markInk = opaqueCheckColors(o.Color)
-	} else if tok.Mode == theme.AppearanceBlack {
+	} else if tok.Traits.FlatRestingSurfaces {
 		checkedFill, markInk = tok.Text.Primary, tok.Surface.Canvas
 	} else if checkedFill.A != 255 {
 		checkedFill, markInk = opaqueCheckColors(checkedFill)
@@ -231,7 +231,7 @@ func checkboxSquare(c *ui.Context, e ui.Element, tok theme.Tokens, state ui.Chec
 	}
 
 	var pressGlow, uncheckedPressGlow ui.Color
-	if !disabled && tok.Mode != theme.AppearanceBlack {
+	if !disabled && !tok.Traits.SuppressShadows {
 		if o.Invalid {
 			pressGlow = tok.Status.Danger.Mark
 			uncheckedPressGlow = pressGlow

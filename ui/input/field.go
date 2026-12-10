@@ -63,7 +63,7 @@ func SettingsGroup(c *ui.Context, title, description string, build func()) ui.El
 			ui.Text(c, description).LineHeight(1.55).TextColor(tok.Text.Muted)
 		}
 		panel := ui.Column(c).Padding(20).Gap(theme.SpaceSection).Radius(cardRadius).Background(tok.Surface.Base)
-		if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+		if tok.Traits.StrongBorders {
 			border := tok.Border.Base
 			panel.DrawOver(func(p *ui.Painter, r ui.Rect) {
 				p.Stroke(r, border, cardRadius, theme.BorderWidthBase)

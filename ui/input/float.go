@@ -500,7 +500,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			open:        floatNotchOpen(floatProgress),
 			rtl:         rtl,
 		}
-		drawFilledRule := filledQuiet && tok.Mode == theme.AppearanceBlack
+		drawFilledRule := filledQuiet && tok.Traits.StrokeElevation
 		filledRuleColor := tok.Border.Control
 		frame.Draw(func(p *ui.Painter, r ui.Rect) {
 			disabledWatch.Sample(c, &mount.lateDisabled)

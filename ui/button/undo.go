@@ -252,7 +252,7 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 		// Keep the whole reservoir legible after the pointer leaves an
 		// otherwise transparent icon action. No extra outline or layout slot.
 		if style.IconOnly && style.Variant != Primary && !b.Pressed() {
-			if tok.Mode == theme.AppearanceBlack {
+			if tok.Traits.FlatRestingSurfaces {
 				b.Background(tok.Surface.Canvas)
 				if !b.Hovered() {
 					b.Border(theme.BorderWidthBase, tok.Border.Subtle)
@@ -325,13 +325,13 @@ func undoButtonLabels(c *ui.Context, label string, o UndoButtonOptions, phase Un
 
 func undoFillColor(tok theme.Tokens, style Style, phase UndoButtonPhase, pressed bool) ui.Color {
 	color := tok.Selection.SurfacePressed
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		color = tok.Border.Hairline
 	}
 	switch {
 	case phase == UndoSucceeded:
 		color = tok.Status.Success.Surface
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.FlatRestingSurfaces {
 			color = tok.Status.Success.SurfaceHover
 		}
 	case style.Variant == Primary:
@@ -399,7 +399,7 @@ func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style
 	// active OLED boundary after the fill. In Light/Dark, UndoSucceeded also
 	// frames its restrained translucent wash with the semantic success border.
 	strokeBorder := ui.Transparent
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		strokeBorder = undoOLEDActiveBorder(tok, style, s.phase, b.Hovered() && !b.IsDisabled(), b.Pressed() && !b.IsDisabled())
 	} else if s.phase == UndoSucceeded {
 		strokeBorder = tok.Status.Success.Border
@@ -446,14 +446,14 @@ func undoButtonDrain(c *ui.Context, b ui.Element, m *undoButtonMount, style Styl
 	fadeWellBg := ui.Transparent
 	fadeWellBorder := ui.Transparent
 	if style.IconOnly && style.Variant != Primary && !hovered && !pressed {
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			fadeWellBorder = tok.Border.Subtle
 		} else {
 			fadeWellBg = tok.Action.GhostPressed
 		}
 	}
 	strokeBorder := ui.Transparent
-	if tok.Mode == theme.AppearanceBlack && (hovered || pressed || (style.Variant != Quiet && !style.IconOnly)) {
+	if tok.Traits.StrokeElevation && (hovered || pressed || (style.Variant != Quiet && !style.IconOnly)) {
 		strokeBorder = undoOLEDActiveBorder(tok, style, UndoIdle, hovered, pressed)
 	}
 	b.Draw(func(p *ui.Painter, bounds ui.Rect) {

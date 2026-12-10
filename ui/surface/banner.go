@@ -125,13 +125,18 @@ func Banner(c *ui.Context, o BannerOptions) ui.Element {
 		Background(bg).Role(role)
 	if o.Flush {
 		row.Radius(0).BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(tok.Border.Subtle)
-		if tok.Mode == theme.AppearanceBlack && o.Tone == BannerNeutral {
+		if tok.Traits.FlatRestingSurfaces && o.Tone == BannerNeutral {
 			row.Background(tok.Surface.Canvas)
 		}
 	} else {
 		row.Radius(tok.Radius.Control).Border(theme.BorderWidthBase, border)
-		if tok.Mode == theme.AppearanceBlack && o.Tone == BannerNeutral {
-			row.Background(tok.Surface.Canvas).BorderColor(tok.Border.Control)
+		if o.Tone == BannerNeutral {
+			if tok.Traits.FlatRestingSurfaces {
+				row.Background(tok.Surface.Canvas)
+			}
+			if tok.Traits.StrokeElevation {
+				row.BorderColor(tok.Border.Control)
+			}
 		}
 	}
 

@@ -257,7 +257,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	})
 	if panel.Valid() {
 		panel.Gap(0).Label(l.Title)
-		if tok.Mode != theme.AppearanceBlack && (tok.HighContrast || c.Preferences().HighContrast) {
+		if !tok.Traits.StrokeElevation && (tok.HighContrast || c.Preferences().HighContrast) {
 			panel.BorderColor(tok.Border.Strong)
 		}
 	}

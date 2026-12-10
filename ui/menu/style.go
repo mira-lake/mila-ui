@@ -106,7 +106,7 @@ func styleMenuItem(c *ui.Context, item ui.Element, tok theme.Tokens, selected bo
 	disabled := item.IsDisabled()
 	highlighted := item.Highlighted() && !disabled
 	pressed := item.Pressed() && !disabled
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		item.Background(tok.Surface.Canvas)
 		if pressed || highlighted {
 			edge := tok.Border.Strong
@@ -139,7 +139,7 @@ func styleMenuItem(c *ui.Context, item ui.Element, tok theme.Tokens, selected bo
 
 func styleBlackMenuTrigger(c *ui.Context, trigger ui.Element, variant button.Variant, open bool) {
 	tok := theme.TokensOf(c)
-	if tok.Mode != theme.AppearanceBlack || (variant != button.Neutral && variant != button.Quiet) {
+	if !tok.Traits.StrokeElevation || (variant != button.Neutral && variant != button.Quiet) {
 		return
 	}
 	trigger.Background(ui.Transparent).FocusRing(false)

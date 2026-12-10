@@ -520,13 +520,13 @@ func paintBarSegments(
 
 	dimBackdrop := tok.Surface.Subtle
 	dimMix := float32(.74)
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		dimBackdrop = tok.Surface.Canvas
 		dimMix = .65
 	}
 	disabledColor := tok.Disabled.Border
 	activeOutline := tok.Text.Primary
-	highContrast := tok.HighContrast || tok.Mode == theme.AppearanceBlack
+	highContrast := tok.Traits.StrongBorders
 	var pace motion.FramePace
 	if !reduced {
 		pace = motion.PaceOf(c, motion.CadenceInteractive)

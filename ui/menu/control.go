@@ -81,7 +81,7 @@ func renderMenuGroupHeader(c *ui.Context, m ui.MenuParts, tok theme.Tokens, labe
 				Shrink(0).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(actionLabel)
 			ink := tok.Status.Info.Text
 			if btn.Highlighted() || btn.Hovered() || btn.Pressed() {
-				if tok.Mode == theme.AppearanceBlack {
+				if tok.Traits.StrokeElevation {
 					btn.Border(theme.BorderWidthBase, tok.Focus.Ring)
 				} else {
 					btn.Background(tok.Selection.Surface)
@@ -102,7 +102,7 @@ func renderMenuInlineCheckbox(c *ui.Context, item ui.Element, tok theme.Tokens, 
 		state = ui.CheckOn
 	}
 	checkedFill, markInk := tok.Action.Primary, tok.Action.OnPrimary
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		checkedFill, markInk = tok.Text.Primary, tok.Surface.Canvas
 	}
 	uncheckedFill, uncheckedBorder, hoverBorder := tok.Surface.Inset, tok.Border.Control, tok.Border.Strong
@@ -113,7 +113,7 @@ func renderMenuInlineCheckbox(c *ui.Context, item ui.Element, tok theme.Tokens, 
 		markInk = tok.Disabled.Icon
 	}
 	var pressGlow, uncheckedPressGlow ui.Color
-	if !disabled && tok.Mode != theme.AppearanceBlack {
+	if !disabled && !tok.Traits.SuppressShadows {
 		pressGlow = checkedFill
 		uncheckedPressGlow = tok.Border.Strong
 	}
@@ -155,12 +155,13 @@ func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, ho
 			}
 			trackColor, thumbColor := menuSwitchColors(tok, host, pos)
 			edge := tok.Border.Control.Alpha(1 - pos)
-			var glow, thumbRim ui.Color
-			var thumbShadow theme.ShadowSpec
-			if tok.Mode == theme.AppearanceBlack {
+			thumbRim := tok.Border.Control
+			if tok.Traits.StrokeElevation {
 				thumbRim = tok.Text.Primary
-			} else {
-				thumbRim = tok.Border.Control
+			}
+			var glow ui.Color
+			var thumbShadow theme.ShadowSpec
+			if !tok.Traits.SuppressShadows {
 				thumbShadow = tok.Shadow.Subtle
 				glow = tok.Border.Strong.Mix(tok.Action.Primary, pos)
 			}
@@ -179,7 +180,7 @@ func renderMenuInlineSwitch(c *ui.Context, item ui.Element, tok theme.Tokens, ho
 func menuSwitchColors(tok theme.Tokens, host ui.Color, pos float32) (track, thumb ui.Color) {
 	offTrack, onTrack := tok.Surface.Inset, tok.Action.Primary
 	off, on := tok.Text.Secondary, tok.Action.OnPrimary
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		offTrack, onTrack = tok.Surface.Canvas, tok.Text.Primary
 		off, on = tok.Text.Muted, tok.Surface.Canvas
 	}

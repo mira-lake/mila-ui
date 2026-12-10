@@ -26,7 +26,7 @@ func StyleIndented(row ui.Element, indent float32, selected bool, tok theme.Toke
 	if selected {
 		row.TextColor(tok.Selection.Text)
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		StyleBlack(row, tok, radius, selected)
 	} else if row.FocusVisible() {
 		PaintFocus(row, tok, radius)
@@ -36,7 +36,7 @@ func StyleIndented(row ui.Element, indent float32, selected bool, tok theme.Toke
 
 // Fill returns the row background for its current interaction state.
 func Fill(tok theme.Tokens, selected, hovered, pressed bool) ui.Color {
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		switch {
 		case selected && pressed:
 			return tok.Selection.SurfacePressed

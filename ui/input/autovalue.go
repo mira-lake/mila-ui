@@ -208,7 +208,7 @@ func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoV
 	if !borderless {
 		frame.BorderColor(edge)
 	}
-	if filledQuiet && tok.Mode == theme.AppearanceBlack {
+	if filledQuiet && tok.Traits.StrokeElevation {
 		paintFilledBottomRule(frame, tok.Border.Control, radius)
 	}
 
@@ -395,11 +395,10 @@ func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoV
 						badgeBg := tok.Surface.Raised
 						if tok.Mode == theme.AppearanceLight {
 							badgeBg = tok.Surface.Base
-						} else if tok.Mode == theme.AppearanceBlack {
-							badgeBg = tok.Surface.Canvas
 						}
+						badgeBg = tok.RestingSurface(badgeBg)
 						badgeEdge := tok.Border.Subtle
-						if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+						if tok.Traits.StrongBorders {
 							badgeEdge = tok.Border.Control
 						}
 						ui.Box(c).Height(badgeH).Padding(0, 5).Shrink(0).Center().

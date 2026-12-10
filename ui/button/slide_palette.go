@@ -38,14 +38,11 @@ type slidePalette struct {
 }
 
 func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled, done bool) slidePalette {
-	oled := tok.Mode == theme.AppearanceBlack
+	oled := tok.Traits.FlatRestingSurfaces
 	dark := tok.Mode == theme.AppearanceDark
 
 	if disabled {
-		trackBg := tok.Disabled.Surface
-		if oled {
-			trackBg = tok.Surface.Canvas
-		}
+		trackBg := tok.RestingSurface(tok.Disabled.Surface)
 		return slidePalette{
 			trackTop:      trackBg,
 			trackMid:      trackBg,
@@ -225,6 +222,9 @@ func resolveSlidePalette(tok theme.Tokens, variant SlideVariant, disabled, done 
 		p.shadow = tok.Shadow.Card
 	}
 
+	if tok.Traits.SuppressShadows {
+		p.shadow = theme.ShadowSpec{}
+	}
 	p.activeText = tone.OnFill
 	// Keep the paired ink readable across the whole wake, including the crest.
 	p.wakeStart = paintutil.FitInk(p.wakeStart, p.activeText, theme.ContrastNormalText, p.wakeMid)

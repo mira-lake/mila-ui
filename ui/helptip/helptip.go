@@ -82,7 +82,7 @@ func HelpTip(c *ui.Context, o Options) ui.Element {
 	}
 
 	btnRadius := theme.RadiusPill
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		btnRadius = tok.Radius.Small
 	}
 	// Do not call c.Key before creating the root trigger button so the caller's
@@ -262,21 +262,18 @@ func popoverContentMaxHeight(c *ui.Context, anchor ui.Element, placement Placeme
 }
 
 func neutralFace(tok theme.Tokens, face ui.Color) ui.Color {
-	if tok.Mode == theme.AppearanceBlack {
-		return tok.Surface.Canvas
-	}
-	return face
+	return tok.RestingSurface(face)
 }
 
 func quietBorderColor(tok theme.Tokens, highContrast bool) ui.Color {
-	if tok.Mode == theme.AppearanceBlack || highContrast {
+	if tok.Traits.StrongBorders || highContrast {
 		return tok.Border.Base
 	}
 	return tok.Border.Subtle
 }
 
 func oledControl(tok theme.Tokens, e ui.Element, framed, active bool, radius float32) {
-	if tok.Mode != theme.AppearanceBlack {
+	if !tok.Traits.StrokeElevation {
 		return
 	}
 	edge := ui.Transparent
@@ -306,7 +303,7 @@ func styleTrigger(tok theme.Tokens, btn ui.Element, active, disabled, highContra
 		btn.Background(ui.Transparent).Border(theme.BorderWidthBase, ui.Transparent)
 		return
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		oledControl(tok, btn, false, active, tok.Radius.Small)
 		return
 	}
@@ -340,7 +337,7 @@ func triggerInk(tok theme.Tokens, btn ui.Element, active, disabled bool) ui.Colo
 	if btn.Hovered() || btn.Pressed() || btn.Focused() {
 		return tok.Text.Primary
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		return tok.Text.Secondary
 	}
 	return tok.Text.Muted

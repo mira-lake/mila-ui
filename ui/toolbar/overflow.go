@@ -116,7 +116,7 @@ func renderMoreTrigger(c *ui.Context, open *bool, layout toolbarLayout, width fl
 	if o.Chrome {
 		cutout = tok.Surface.Base
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		styleBlackToolbarAction(tok, trig, parts.Open())
 		cutout = tok.Surface.Canvas
 	} else if !trig.IsDisabled() {

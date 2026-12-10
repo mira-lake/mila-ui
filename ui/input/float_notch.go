@@ -89,7 +89,7 @@ func resolveFloatFocusStyle(tok theme.Tokens, invalid bool) floatFocusStyle {
 	if invalid {
 		ring, halo = tok.Focus.InvalidRing, tok.Focus.InvalidHalo
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		halo = ui.Color{}
 	}
 	width := tok.Focus.Width

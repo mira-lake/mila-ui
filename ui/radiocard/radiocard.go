@@ -208,7 +208,7 @@ func resolveRadioCardFace(tok theme.Tokens, chosen, hovered, pressed, disabled b
 	case chosen:
 		f.bg = tok.Selection.Surface
 	case pressed:
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			f.bg = tok.Surface.Canvas.Mix(tok.Selection.Surface, .45)
 			f.edge = tok.Border.Strong
 		} else {
@@ -216,7 +216,7 @@ func resolveRadioCardFace(tok theme.Tokens, chosen, hovered, pressed, disabled b
 			f.edge = tok.Border.Control.Mix(tok.Border.Strong, .55)
 		}
 	case hovered:
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			f.edge = tok.Border.Control.Mix(tok.Border.Strong, .50)
 		} else {
 			f.bg = tok.Surface.Canvas.Mix(tok.Surface.Hover, .42)

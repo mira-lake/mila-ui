@@ -69,10 +69,7 @@ func renderAnimatedSelectedPill(
 		Transition(trans)
 	tok.ConfigureFocusRing(btn, false)
 
-	trayBackdrop := tok.Surface.Inset
-	if tok.Mode == theme.AppearanceBlack {
-		trayBackdrop = tok.Surface.Canvas
-	}
+	trayBackdrop := tok.RestingSurface(tok.Surface.Inset)
 	bg, fg, edge := colors.bg, colors.fg, colors.edge
 	badgeBg := ui.Transparent
 	badgeFg := fg
@@ -150,7 +147,7 @@ func renderAnimatedAvailablePill(
 
 	bg, edge, fg := tok.Surface.Base, tok.Border.Control, tok.Text.Primary
 	glyphColor := tok.Text.Muted
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		bg, edge = tok.Surface.Canvas, tok.Border.Base
 	}
 	switch {
@@ -159,7 +156,7 @@ func renderAnimatedAvailablePill(
 		glyphColor = tok.Disabled.Icon
 	case btn.Pressed():
 		bg, edge = tok.Surface.Pressed, tok.Border.Strong
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			edge = tok.Text.Primary
 		}
 		glyphColor = fg

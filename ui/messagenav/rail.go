@@ -43,12 +43,10 @@ func quietTickColor(tok *theme.Tokens) ui.Color {
 	if tok.HighContrast {
 		return tok.Border.Control
 	}
-	switch tok.Mode {
-	case theme.AppearanceBlack:
+	if tok.Traits.StrokeElevation {
 		return tok.Border.Subtle.Mix(tok.Border.Control, .50)
-	default:
-		return tok.Border.Control
 	}
+	return tok.Border.Control
 }
 
 // Rail renders a windowed column of quiet turn ticks and longer chapter marks.
@@ -442,10 +440,10 @@ func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string,
 
 func styleFloatingCard(panel ui.Element, tok *theme.Tokens, compact bool) {
 	tok.ApplyFloating(panel)
-	if compact && tok.Mode != theme.AppearanceBlack {
+	if compact && !tok.Traits.SuppressShadows {
 		tok.Shadow.Card.Apply(panel)
 	}
-	if tok.HighContrast && tok.Mode != theme.AppearanceBlack {
+	if tok.HighContrast && !tok.Traits.StrokeElevation {
 		panel.BorderColor(tok.Border.Control)
 	}
 }

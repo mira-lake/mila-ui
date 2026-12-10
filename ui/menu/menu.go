@@ -543,10 +543,7 @@ func attachSubmenu(panel, item ui.Element, width, gap float32) {
 }
 
 func menuStickySurface(tok *theme.Tokens) ui.Color {
-	if tok.Mode == theme.AppearanceBlack {
-		return tok.Surface.Canvas
-	}
-	return tok.Surface.Overlay
+	return tok.RestingSurface(tok.Surface.Overlay)
 }
 
 func menuHeader(c *ui.Context, panel ui.Element, tok *theme.Tokens, title, detail string, icon *ui.SVG) {

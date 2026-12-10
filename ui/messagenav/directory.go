@@ -216,7 +216,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 					case hovered:
 						rowBg = rowTok.Action.GhostHover
 					}
-					if rowTok.Mode == theme.AppearanceBlack && !(current || selected) {
+					if rowTok.Traits.StrokeElevation && !(current || selected) {
 						rowBg = rowTok.Surface.Base
 						switch {
 						case pressed:

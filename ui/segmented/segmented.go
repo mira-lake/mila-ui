@@ -88,8 +88,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		Gap(0).Padding(theme.SpaceMicro).Radius(outerRadius).
 		Background(tok.Surface.Base).Disabled(o.Disabled).DimDisabled(false)
 	groupDisabled := o.Disabled || group.IsDisabled()
-	black := tok.Mode == theme.AppearanceBlack
-	if black || tok.HighContrast {
+	if tok.Traits.StrongBorders {
 		border := tok.Border.Control
 		group.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			p.Stroke(r, border, outerRadius, 1)
@@ -155,7 +154,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 			for i, option := range options {
 				c.Key(option.ID)
 				if option.hasMenu() {
-					renderSegmentedMenuOption(c, selected, option, o, style, tok, innerRadius, minWidths[i], groupDisabled, black)
+					renderSegmentedMenuOption(c, selected, option, o, style, tok, innerRadius, minWidths[i], groupDisabled)
 					continue
 				}
 				pinnedW := segmentedPinnedWidth(option, o)
@@ -168,12 +167,12 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 				item.TextColor(tok.Text.Muted)
 				if string(*selected) == option.ID {
 					item.TextColor(tok.Text.Primary)
-				} else if !black && !item.IsDisabled() && item.Hovered() {
+				} else if !tok.Traits.StrokeElevation && !item.IsDisabled() && item.Hovered() {
 					item.Background(tok.Surface.Hover)
 				}
 				if !item.IsDisabled() {
 					item.Cursor(ui.CursorPointer)
-					if black && (item.Hovered() || item.Pressed()) {
+					if tok.Traits.StrokeElevation && (item.Hovered() || item.Pressed()) {
 						underline := tok.Border.Strong
 						item.TextColor(tok.Text.Primary).DrawOver(func(p *ui.Painter, r ui.Rect) {
 							p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + r.H - 3, W: max(0, r.W-16), H: 1}, underline, 0)
@@ -234,7 +233,7 @@ func renderSegmentedMenuOption[T ~string](
 	style segmentedMeasureStyle,
 	tok theme.Tokens,
 	innerRadius, minWidth float32,
-	groupDisabled, black bool,
+	groupDisabled bool,
 ) {
 	optDisabled := groupDisabled || option.Disabled
 	pinnedW := segmentedPinnedWidth(option, o)
@@ -327,11 +326,11 @@ func renderSegmentedMenuOption[T ~string](
 	if selectedNow || (!optDisabled && (menuOpenNow || slotPressed)) {
 		ink = tok.Text.Primary
 	}
-	if !selectedNow && !black && slotHovered && !slotPressed {
+	if !selectedNow && !tok.Traits.StrokeElevation && slotHovered && !slotPressed {
 		slot.Background(tok.Surface.Hover)
 	}
 	if !optDisabled {
-		if black && (slotHovered || slotPressed) {
+		if tok.Traits.StrokeElevation && (slotHovered || slotPressed) {
 			underline := tok.Border.Strong
 			ink = tok.Text.Primary
 			slot.DrawOver(func(p *ui.Painter, r ui.Rect) {

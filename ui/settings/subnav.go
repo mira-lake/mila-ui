@@ -299,7 +299,7 @@ func SubNavLayout(c *ui.Context, activeID *string, items []SubNavItem, o SubNavO
 					innerR := tok.Radius.Control
 					outerR := theme.OuterRadius(innerR, 4)
 					tray.Padding(4).Radius(outerR)
-					if tok.Mode == theme.AppearanceBlack {
+					if tok.Traits.StrokeElevation {
 						tray.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, tok.Border.Control)
 					} else {
 						tray.Background(tok.Surface.Base).Border(theme.BorderWidthBase, tok.Border.Subtle)
@@ -402,12 +402,11 @@ func renderSubNavActivePill(c *ui.Context, root, deck, tab ui.Element, tok *them
 		return
 	}
 
-	black := tok.Mode == theme.AppearanceBlack
 	pillRadius := tok.Radius.Card
 	face, edge, mark := tok.Selection.Surface, tok.Selection.Border, tok.Selection.Mark
 	if !vertical {
 		pillRadius = tok.Radius.Control
-		if !black {
+		if !tok.Traits.FlatRestingSurfaces {
 			if tok.Mode == theme.AppearanceLight {
 				face = tok.Surface.Raised
 			} else {
@@ -424,24 +423,24 @@ func renderSubNavActivePill(c *ui.Context, root, deck, tab ui.Element, tok *them
 
 	// In the OLED rail the leading bar carries selection. The horizontal pill
 	// sits inside a bordered tray and keeps both its perimeter and bottom accent.
-	if !black || !vertical {
+	if !tok.Traits.StrokeElevation || !vertical {
 		pill.Border(theme.BorderWidthBase, edge)
 	}
-	if (!vertical && !black) || (vertical && tok.Mode == theme.AppearanceLight) {
+	if (!vertical && !tok.Traits.SuppressShadows) || (vertical && tok.Mode == theme.AppearanceLight) {
 		tok.Shadow.Subtle.Apply(pill)
 	}
 
 	if vertical {
+		pillInset := float32(3)
+		if tok.Traits.StrokeElevation {
+			pillInset = 2
+		}
 		pill.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			barH := min(float32(16), max(float32(10), r.H-16))
 			y := r.Y + (r.H-barH)/2
-			inset := float32(3)
-			if black {
-				inset = 2
-			}
-			x := r.X + inset
+			x := r.X + pillInset
 			if rtl {
-				x = r.X + r.W - inset - 2.5
+				x = r.X + r.W - pillInset - 2.5
 			}
 			p.Fill(ui.Rect{X: x, Y: y, W: 2.5, H: barH}, mark, 1.25)
 		})
@@ -469,7 +468,6 @@ func renderSubNavActivePill(c *ui.Context, root, deck, tab ui.Element, tok *them
 }
 
 func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNavItem, active, vertical, rtl bool) {
-	black := tok.Mode == theme.AppearanceBlack
 	tabRadius := tok.Radius.Card
 	if !vertical {
 		tabRadius = tok.Radius.Control
@@ -491,7 +489,7 @@ func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNa
 
 	var perimeter ui.Color
 	if !item.Disabled {
-		if black {
+		if tok.Traits.StrokeElevation {
 			// On OLED black, horizontal active tabs keep their selection border,
 			// whereas inactive tabs and vertical tabs (no resting box) reveal
 			// a crisp perimeter on hover/press.
@@ -547,7 +545,6 @@ func styleSubNavTab(c *ui.Context, tok *theme.Tokens, tab ui.Element, item SubNa
 }
 
 func renderSubNavTabContent(c *ui.Context, tok *theme.Tokens, item SubNavItem, active, vertical bool) {
-	black := tok.Mode == theme.AppearanceBlack
 	ink, iconInk, dotInk := tok.Text.Tertiary, tok.Text.Muted, tok.Selection.Mark
 	if !vertical {
 		ink, iconInk = tok.Text.Secondary, tok.Text.Tertiary
@@ -558,7 +555,7 @@ func renderSubNavTabContent(c *ui.Context, tok *theme.Tokens, item SubNavItem, a
 			ink, iconInk = tok.Selection.Text, tok.Selection.Text
 		} else {
 			ink = tok.Text.Primary
-			if black {
+			if tok.Traits.FlatRestingSurfaces {
 				iconInk = tok.Selection.Text
 			} else {
 				iconInk = tok.Selection.Mark
@@ -583,7 +580,7 @@ func renderSubNavTabContent(c *ui.Context, tok *theme.Tokens, item SubNavItem, a
 			Background(dotInk).AccessHidden(true)
 	}
 	if item.Badge != "" {
-		if black {
+		if tok.Traits.FlatRestingSurfaces {
 			// Keep OLED tab counts as unboxed tabular numerals.
 			badgeInk := tok.Text.Tertiary
 			if active {

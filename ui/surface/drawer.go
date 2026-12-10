@@ -180,14 +180,15 @@ func styleDrawerEdge(tok theme.Tokens, panel ui.Element, side DrawerSide, partia
 		return
 	}
 	edge := tok.Border.Subtle
-	switch tok.Mode {
-	case theme.AppearanceBlack:
+	switch {
+	case tok.Traits.StrokeElevation:
 		edge = tok.Border.Base
-		tok.Shadow.None.Apply(panel)
-	case theme.AppearanceDark:
+	case tok.Mode == theme.AppearanceDark:
 		edge = tok.Border.Floating
-		tok.Shadow.Floating.Apply(panel)
-	default:
+	}
+	if tok.Traits.SuppressShadows {
+		tok.Shadow.None.Apply(panel)
+	} else {
 		tok.Shadow.Floating.Apply(panel)
 	}
 	panel.BorderColor(edge)

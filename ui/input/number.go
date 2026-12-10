@@ -392,7 +392,7 @@ func buildNumberFrame(c *ui.Context, frame ui.Element, value *string, o NumberOp
 	if !borderless {
 		frame.BorderColor(edge)
 	}
-	if filledQuiet && tok.Mode == theme.AppearanceBlack {
+	if filledQuiet && tok.Traits.StrokeElevation {
 		paintFilledBottomRule(frame, tok.Border.Control, tok.Radius.Control)
 	}
 

@@ -57,12 +57,11 @@ func resolveComparePalette(tok *theme.Tokens, disabled bool) comparePalette {
 	if tok.Mode == theme.AppearanceDark {
 		lineCore = tok.Text.Primary
 		lineCase = tok.Surface.Scrim
-	} else if tok.Mode == theme.AppearanceBlack {
+	} else if tok.Traits.FlatRestingSurfaces {
 		lineCore = tok.Text.Primary
 		lineCase = tok.Surface.Canvas
-		handleEdge = tok.Border.Strong
 	}
-	if tok.HighContrast {
+	if tok.Traits.StrongBorders {
 		handleEdge = tok.Border.Strong
 	}
 

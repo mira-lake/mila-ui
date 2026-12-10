@@ -15,13 +15,12 @@ import (
 func (v *panelView) matches(c *ui.Context, t *ui.Theme, enter func()) ui.Element {
 	s, tok, narrow := v.s, v.tokens, v.narrow
 	label := v.text("Matches")
-	black := tok.Mode == theme.AppearanceBlack
 	match := tok.Status.Info
 	matchBg := match.SurfaceHover
-	switch tok.Mode {
-	case theme.AppearanceLight:
+	switch {
+	case tok.Mode == theme.AppearanceLight:
 		matchBg = match.SurfacePressed
-	case theme.AppearanceBlack:
+	case tok.Traits.FlatRestingSurfaces:
 		matchBg = tok.Surface.Canvas.Mix(match.Mark, 0.32)
 	}
 	matchFg := paintutil.FitInk(match.Text, theme.Composite(matchBg, tok.Surface.Inset), theme.ContrastNormalText, tok.Text.Primary)
@@ -76,7 +75,7 @@ func (v *panelView) matches(c *ui.Context, t *ui.Theme, enter func()) ui.Element
 				rtl := c.Direction() == ui.RightToLeft
 				mark := tok.Selection.Mark
 				markX, markWidth := float32(3), float32(2.5)
-				if black {
+				if tok.Traits.StrokeElevation {
 					markX, markWidth = 4, 2
 				}
 				content.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -89,7 +88,7 @@ func (v *panelView) matches(c *ui.Context, t *ui.Theme, enter func()) ui.Element
 			} else if content.Pressed() {
 				content.Background(tok.Surface.Pressed)
 			} else if content.Hovered() {
-				if black {
+				if tok.Traits.StrokeElevation {
 					content.Background(tok.Surface.Canvas).BorderColor(tok.Border.Subtle)
 				} else {
 					content.Background(tok.Surface.Hover)
@@ -107,7 +106,7 @@ func (v *panelView) matches(c *ui.Context, t *ui.Theme, enter func()) ui.Element
 
 				ui.Box(c).FillWidth().MinWidth(0).PaddingStart(20).Children(func() {
 					strip := ui.Row(c).FillWidth().MinWidth(0).Radius(tok.Radius.Control).Padding(3, 6).Background(tok.Surface.Inset)
-					if black {
+					if tok.Traits.StrokeElevation {
 						strip.Border(1, tok.Border.Hairline)
 					}
 					strip.Children(func() {

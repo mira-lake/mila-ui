@@ -977,7 +977,7 @@ func applyTabSurface(tab ui.Element, o Options, tok theme.Tokens, on, hovered, p
 		switch {
 		case o.Variant == Plucked:
 			tab.Background(ui.Transparent).BorderWidth(0)
-		case o.Variant == Line && tok.Mode == theme.AppearanceBlack:
+		case o.Variant == Line && tok.Traits.FlatRestingSurfaces:
 			switch {
 			case pressed:
 				tab.Background(tok.Surface.Pressed)
@@ -990,7 +990,7 @@ func applyTabSurface(tab ui.Element, o Options, tok theme.Tokens, on, hovered, p
 			tab.Background(tok.Selection.SurfacePressed)
 		case hovered:
 			tab.Background(tok.Selection.SurfaceHover)
-		case tok.Mode == theme.AppearanceBlack:
+		case tok.Traits.FlatRestingSurfaces:
 			tab.Background(tok.Selection.Surface)
 		case o.Variant != Line:
 			tab.Background(tok.Surface.Raised)
@@ -1012,7 +1012,7 @@ func applyTabVariantChrome(tab ui.Element, o Options, tok theme.Tokens, mark ui.
 			tok.Shadow.Subtle.Apply(tab)
 		case pressed:
 			edge = tok.Action.GhostBorderPressed
-		case hovered && (tok.Mode == theme.AppearanceBlack || tok.HighContrast):
+		case hovered && tok.Traits.StrongBorders:
 			edge = tok.Action.GhostBorderHover
 		}
 		tab.Height(h).AlignItems(ui.Center).Radius(radius).Border(theme.BorderWidthBase, edge).FocusRingOffset(-tok.Focus.Width - 2)
@@ -1069,7 +1069,7 @@ func selectedTabEdge(tok theme.Tokens, accent ui.Color) ui.Color {
 	if accent.A != 0 {
 		return tok.ToneFromSeed(accent).Border
 	}
-	if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+	if tok.Traits.StrongBorders {
 		return tok.Selection.Border
 	}
 	return tok.Border.Base

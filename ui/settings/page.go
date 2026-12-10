@@ -225,9 +225,13 @@ func PinnedStage(c *ui.Context, pinned *bool, o PinnedStageOptions, preview func
 		if bounded && isPinned {
 			observeStageHeight(c, card, cardH)
 		}
-		if elevated && tok.Mode != theme.AppearanceBlack {
-			card.Background(tok.Surface.Raised).BorderColor(tok.Border.Base)
-			tok.Shadow.Floating.Apply(card)
+		if elevated {
+			if !tok.Traits.StrokeElevation {
+				card.Background(tok.Surface.Raised).BorderColor(tok.Border.Base)
+			}
+			if !tok.Traits.SuppressShadows {
+				tok.Shadow.Floating.Apply(card)
+			}
 		}
 		card.Children(func() {
 			if o.Title != "" || o.Status != "" || o.HeaderExtra != nil || canToggle {

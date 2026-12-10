@@ -168,7 +168,7 @@ func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {
 			pill.Background(tok.Selection.Surface).Border(theme.BorderWidthBase, tok.Selection.Border)
 		} else if highlighted {
 			pill.Background(tok.Surface.Hover)
-			if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+			if tok.Traits.StrongBorders {
 				pill.Border(theme.BorderWidthBase, tok.Border.Subtle)
 			} else {
 				pill.Border(theme.BorderWidthBase, ui.Transparent)

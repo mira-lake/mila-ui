@@ -144,7 +144,7 @@ func styleOverflowFace(row ui.Element, entry overflowEntry, disabled bool, tok *
 	if danger {
 		fg = tok.Action.DangerText
 	}
-	if row.Highlighted() && !disabled && tok.Mode != theme.AppearanceBlack {
+	if row.Highlighted() && !disabled && !tok.Traits.FlatRestingSurfaces {
 		cutout = theme.Composite(tok.Surface.Hover, tok.Surface.Overlay)
 		if row.Pressed() {
 			cutout = theme.Composite(tok.Surface.Pressed, tok.Surface.Overlay)
@@ -179,7 +179,7 @@ func styleOverflowFace(row ui.Element, entry overflowEntry, disabled bool, tok *
 	mark := tok.Selection.Mark
 	if disabled {
 		fg, secondary, mark = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Icon
-	} else if (danger || customHighlight) && row.Highlighted() && tok.Mode != theme.AppearanceBlack {
+	} else if (danger || customHighlight) && row.Highlighted() && !tok.Traits.FlatRestingSurfaces {
 		mark = fg
 	}
 	row.TextColor(fg)

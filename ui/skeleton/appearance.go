@@ -33,10 +33,10 @@ func appearance(c *ui.Context, box ui.Element, style Style) placeholderPaint {
 	// Placeholder ink must remain visible on every resting surface,
 	// including OLED surfaces that all share the same black fill.
 	base, shine := tok.Border.Hairline, tok.Border.Subtle
-	switch tok.Mode {
-	case theme.AppearanceLight:
+	switch {
+	case tok.Mode == theme.AppearanceLight:
 		base, shine = shine, base
-	case theme.AppearanceBlack:
+	case tok.Traits.FlatRestingSurfaces:
 		if !tok.HighContrast {
 			base = tok.Surface.Canvas.Mix(tok.Text.Primary, .13)
 			shine = tok.Surface.Canvas.Mix(tok.Text.Primary, .195)

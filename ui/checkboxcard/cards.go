@@ -116,7 +116,7 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 			base, edge := tok.Surface.Canvas, tok.Border.Control
 			selectedFace, selectedEdge := tok.Selection.Surface, tok.Selection.Border
 			boxFill, boxInk := tok.Action.Primary, tok.Action.OnPrimary
-			if tok.Mode == theme.AppearanceBlack {
+			if tok.Traits.FlatRestingSurfaces {
 				boxFill, boxInk = tok.Text.Primary, tok.Surface.Canvas
 			}
 			mark := tok.Selection.Mark
@@ -160,7 +160,7 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 						uncheckedBoxFill = tok.Disabled.Surface
 						checkedBoxFill = tok.Disabled.Icon
 						hoverBoxEdge = tok.Disabled.Border
-					} else if tok.Mode != theme.AppearanceBlack {
+					} else if !tok.Traits.SuppressShadows {
 						pressGlow = checkedBoxFill
 						uncheckedPressGlow = tok.Border.Strong
 					}

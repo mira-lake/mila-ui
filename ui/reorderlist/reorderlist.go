@@ -274,10 +274,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	if o.Surface == SurfaceInset {
 		trayFill = tok.Surface.Inset
 	}
-	rowEdge := tok.Border.Subtle
-	if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
-		rowEdge = tok.Border.Base
-	}
+	rowEdge := tok.InsetBorder()
 	switch o.Surface {
 	case SurfaceInset:
 		root.Radius(tok.Radius.Panel).Border(1, rowEdge).Background(trayFill)

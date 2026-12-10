@@ -57,7 +57,7 @@ func resolvePrecisionPalette(tok theme.Tokens, disabled bool) precisionPalette {
 		pal.thumbRing = tok.Disabled.Icon
 		pal.thumbCore = tok.Surface.Canvas
 		pal.trackBg = tok.Surface.Canvas.Mix(tok.Disabled.Icon, .28)
-		if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+		if tok.Traits.StrongBorders {
 			pal.trackBorder = tok.Disabled.Border
 		}
 		pal.tickEmpty = tok.Disabled.Border
@@ -67,14 +67,14 @@ func resolvePrecisionPalette(tok theme.Tokens, disabled bool) precisionPalette {
 
 	pal.fill = tok.Text.Primary
 	pal.thumbRing = tok.Text.Primary
-	switch tok.Mode {
-	case theme.AppearanceBlack:
+	switch {
+	case tok.Traits.StrokeElevation:
 		pal.trackBg = tok.Progress.Track
 		pal.trackBorder = tok.Border.Subtle
 		if tok.HighContrast {
 			pal.trackBorder = tok.Border.Control
 		}
-	case theme.AppearanceDark:
+	case tok.Mode == theme.AppearanceDark:
 		pal.trackBg = tok.Progress.Track
 		if tok.HighContrast {
 			pal.trackBorder = tok.Border.Control

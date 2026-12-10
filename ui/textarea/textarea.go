@@ -76,7 +76,7 @@ func TextArea(c *ui.Context, value *string, o Options) ui.Element {
 		if o.Invalid {
 			ring, halo = tok.Focus.InvalidRing, tok.Focus.InvalidHalo
 		}
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			halo = ui.Color{}
 		}
 		ringWidth, ringOffset, ringRadius := tok.Focus.Width, tok.Focus.Offset, tok.Radius.Control

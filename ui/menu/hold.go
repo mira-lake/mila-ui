@@ -165,7 +165,7 @@ func resolveMenuHighlight(tok theme.Tokens, h *MenuHighlight, fallbackBg, fallba
 // optional dual-tone edge backing beneath the row's label across Light, Dark,
 // OLED Black, High Contrast, danger, default, and host-supplied custom highlights.
 func holdMenuColors(tok theme.Tokens, a ActionItem, pressed bool) (fill, edge, edgeBack ui.Color) {
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		if a.Danger {
 			// Restrained dark-rose tint over pure black with Danger.Mark as the
 			// advancing edge, keeping >= 3:1 edge separation and >= 4.5:1 text.

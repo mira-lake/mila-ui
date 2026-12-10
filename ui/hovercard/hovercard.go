@@ -693,7 +693,7 @@ func buildHoverCardTransition(c *ui.Context, st *cardLocal, o Options, tok theme
 			Exit:         &ui.Motion{Opacity: 0, Scale: 0.985, X: dx * 0.5, Y: dy * 0.5, Flip: true},
 		}
 	}
-	if theme.AppearanceOf(c) == nil || tok.Mode == theme.AppearanceBlack {
+	if theme.AppearanceOf(c) == nil || tok.Traits.OpaqueFloating {
 		// Fallback and pure-black surfaces must match the text on the first frame.
 		transition.Position, transition.Size = true, true
 	}

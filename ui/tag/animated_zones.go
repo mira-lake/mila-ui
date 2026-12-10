@@ -39,7 +39,7 @@ func renderAnimatedSelectedZone(
 		})
 
 		trayBg, trayEdge := tok.Surface.Inset, tok.Border.Subtle
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.FlatRestingSurfaces {
 			trayBg, trayEdge = tok.Surface.Canvas, tok.Border.Base
 		}
 		if disabled {
@@ -206,10 +206,7 @@ func renderAnimatedClearButton(
 }
 
 func animatedCountBadge(c *ui.Context, tok theme.Tokens, count int, emphasized, disabled, reduced bool) {
-	bg, edge, fg := tok.Surface.Base, tok.Border.Subtle, tok.Text.Muted
-	if tok.Mode == theme.AppearanceBlack {
-		bg = tok.Surface.Canvas
-	}
+	bg, edge, fg := tok.RestingSurface(tok.Surface.Base), tok.Border.Subtle, tok.Text.Muted
 	if emphasized && !disabled {
 		bg, edge, fg = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Text
 	} else if disabled {

@@ -251,11 +251,17 @@ func renderCompactSwitchTrack(c *ui.Context, owner ui.Element, host ui.Color, on
 	trackW, trackH, thumbSz := inlineSwitchTrackDims(size)
 	offTrack, onTrack := tok.Surface.Inset, tok.Action.Primary
 	offThumb, onThumb := tok.Text.Secondary, tok.Action.OnPrimary
-	rim, shadow := tok.Border.Control, tok.Shadow.Subtle
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		offTrack, onTrack = tok.Surface.Canvas, tok.Text.Primary
 		offThumb, onThumb = tok.Text.Muted, tok.Surface.Canvas
-		rim, shadow = tok.Text.Primary, theme.ShadowSpec{}
+	}
+	rim := tok.Border.Control
+	if tok.Traits.StrokeElevation {
+		rim = tok.Text.Primary
+	}
+	var shadow theme.ShadowSpec
+	if !tok.Traits.SuppressShadows {
+		shadow = tok.Shadow.Subtle
 	}
 	choiceface.SwitchTrack(c, owner, choiceface.SwitchTrackOptions{
 		Width:        trackW,
@@ -280,7 +286,7 @@ func renderCompactSwitchTrack(c *ui.Context, owner ui.Element, host ui.Color, on
 				thumb = paintutil.FitAnimatedInk(backdrop, offThumb, onThumb, theme.ContrastNonText)
 			}
 			var glow ui.Color
-			if tok.Mode != theme.AppearanceBlack {
+			if !tok.Traits.SuppressShadows {
 				glow = tok.Border.Strong.Mix(onTrack, pos)
 			}
 			return choiceface.SwitchColors{

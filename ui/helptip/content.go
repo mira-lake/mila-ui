@@ -183,7 +183,7 @@ func renderCardBody(
 
 func renderHairlineDivider(c *ui.Context, tok theme.Tokens, highContrast bool, key any) {
 	rule := divider.Divider(c.Key(key), divider.Options{Hairline: true, Decorative: true})
-	if tok.Mode == theme.AppearanceBlack || highContrast {
+	if tok.Traits.StrongBorders || highContrast {
 		rule.Background(tok.Border.Base)
 	}
 }
@@ -264,7 +264,7 @@ func buildInlineSpans(tok theme.Tokens, runs []helptipcore.InlineRun) []ui.Span 
 				Weight: 500,
 				Color:  tok.Text.Primary,
 			}
-			if tok.Mode != theme.AppearanceBlack {
+			if !tok.Traits.FlatRestingSurfaces {
 				sp.Background = tok.Surface.Hover
 				sp.Radius = tok.Radius.Small
 				sp.PaddingX = 4

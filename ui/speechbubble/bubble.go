@@ -142,14 +142,14 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 					background = tok.Surface.Subtle
 					border = tok.Border.Base
 				}
-				if tok.Mode == theme.AppearanceBlack {
+				if tok.Traits.StrokeElevation {
 					background = tok.Surface.Base
 					border = tok.OLEDFrameBorder(theme.OLEDFrameRest)
 				}
 				body.Padding(theme.SpaceControl, 16).Radius(tok.Radius.Panel).Background(background).Border(1, border)
 				if o.Queued {
 					body.BorderStyle(ui.BorderDashed)
-				} else if tok.Mode != theme.AppearanceBlack {
+				} else if !tok.Traits.SuppressShadows {
 					tok.Shadow.Card.Apply(body)
 				}
 				if align != ui.Center {

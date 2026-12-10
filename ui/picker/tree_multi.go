@@ -326,7 +326,7 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 			suffix = func() {
 				badge := ui.Row(c).Height(18).MinWidth(18).Padding(0, 6).Gap(4).Radius(theme.RadiusPill).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).
 					Background(tok.Selection.Surface).AccessHidden(true)
-				if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+				if tok.Traits.StrongBorders {
 					badge.Border(theme.BorderWidthBase, tok.Selection.Border)
 				}
 				badge.Children(func() {

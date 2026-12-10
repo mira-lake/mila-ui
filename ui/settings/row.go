@@ -166,7 +166,7 @@ func renderRow(c *ui.Context, surface SectionSurface, nested bool, o RowOptions,
 	row := ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(16).
 		AlignItems(ui.Center).Justify(ui.SpaceBetween)
 	disabled, sampleDisabled := effectiveDisabled(c, row, o.Disabled)
-	if !disabled && surface == SurfaceGrouped && !nested && tok.Mode != theme.AppearanceBlack && row.Hovered() {
+	if !disabled && surface == SurfaceGrouped && !nested && !tok.Traits.FlatRestingSurfaces && row.Hovered() {
 		row.Background(tok.Surface.Hover)
 	}
 	if !nested {
@@ -232,8 +232,7 @@ func buildStackedRowShell(c *ui.Context, surface SectionSurface, nested, optDisa
 
 func populateStackedRow(c *ui.Context, col ui.Element, surface SectionSurface, nested bool, o StackedRowOptions, disabled bool, sampleDisabled func(*ui.Painter, ui.Rect), control func()) ui.Element {
 	tok := theme.TokensOf(c)
-	black := tok.Mode == theme.AppearanceBlack
-	if !disabled && surface == SurfaceGrouped && !nested && !black && col.Hovered() {
+	if !disabled && surface == SurfaceGrouped && !nested && !tok.Traits.FlatRestingSurfaces && col.Hovered() {
 		col.Background(tok.Surface.Hover)
 	}
 	if !nested {
@@ -267,7 +266,7 @@ func populateStackedRow(c *ui.Context, col ui.Element, surface SectionSurface, n
 								if disabled {
 									valBg, valInk = tok.Disabled.Surface, tok.Disabled.Text
 								}
-								if black {
+								if tok.Traits.FlatRestingSurfaces {
 									// Keep passive OLED readouts as unboxed tabular typography.
 									valBg = ui.Transparent
 									padH = 0
@@ -446,7 +445,7 @@ func renderInlineReset(c *ui.Context, tok *theme.Tokens, title, resetLabel strin
 	switch {
 	case disabled:
 		ink = tok.Disabled.Text
-	case tok.Mode == theme.AppearanceBlack:
+	case tok.Traits.StrokeElevation:
 		// Keep the quiet OLED resting action borderless.
 		ink = tok.Text.Tertiary
 		switch {

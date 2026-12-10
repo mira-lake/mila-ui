@@ -242,7 +242,7 @@ func buildHostTrigger(
 }
 
 func paintRestingHostTrigger(trigger ui.Element, tok *theme.Tokens, pal clusterPalette, iconSize float32, customIcon, closeIcon *ui.SVG, unavailable bool) {
-	if !pal.isOLED {
+	if !pal.suppressShadows {
 		tok.Shadow.Floating.Apply(trigger)
 	} else {
 		trigger.NoShadow()
@@ -389,8 +389,8 @@ func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, tok *theme.Toke
 			})
 		}
 
-		// Shadow backing under settled circles (omitted on OLED Pure Black).
-		if !cfg.pal.isOLED {
+		// Shadow backing under settled circles when shadows are active.
+		if !cfg.pal.suppressShadows {
 			trigShadow := ui.Box(c.Key("trig-shadow")).
 				Absolute().
 				Left(cfg.anchorBounds.X).Top(cfg.anchorBounds.Y).
@@ -755,9 +755,10 @@ func attachClusterTooltip(c *ui.Context, anchor ui.Element, label string, kind c
 	ui.TooltipBase(c, anchor, func(tip ui.Element) {
 		tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1.25)).
 			Background(fill).TextColor(text).FontSize(tok.Typography.Label)
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			tip.Border(theme.BorderWidthBase, tok.Border.Control)
-		} else {
+		}
+		if !tok.Traits.SuppressShadows {
 			tok.Shadow.Card.Apply(tip)
 		}
 		tip.Children(func() { ui.Text(c, label) })

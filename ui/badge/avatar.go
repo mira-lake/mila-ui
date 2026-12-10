@@ -82,7 +82,7 @@ func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
 
 	box := BadgeBox(c, bo, func() {
 		host := ui.Box(c).Size(size, size).Radius(radius).Clip().Shrink(0).Center().Background(bg)
-		if o.Shape == AvatarTile || (tok.Mode == theme.AppearanceBlack && o.Background.A == 0) {
+		if o.Shape == AvatarTile || (tok.Traits.StrokeElevation && o.Background.A == 0) {
 			host.Border(theme.BorderWidthBase, tok.Border.Base)
 		}
 		host.AccessHidden(true)

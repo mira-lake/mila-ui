@@ -149,13 +149,10 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 	panelVisible := o.Rows != nil && (state.open || progress > 0)
 	frameFill := tok.Surface.Base
 	containerFill := tok.Surface.Subtle
-	containerEdge := tok.Border.Subtle
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		containerFill = tok.Surface.Base
-		containerEdge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
-	} else if tok.HighContrast {
-		containerEdge = tok.Border.Base
 	}
+	containerEdge := tok.PanelBorder()
 	if o.Header.Attention && !state.open {
 		// Once open, the pending request card inside leads the emphasis.
 		containerEdge = tok.Status.Warning.Border

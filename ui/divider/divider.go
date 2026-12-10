@@ -125,7 +125,7 @@ func Divider(c *ui.Context, o Options) ui.Element {
 		row.BorderWidth(theme.BorderWidthBase, 0).BorderColor(edge)
 	case Filled:
 		row.Background(tok.Surface.Base).Radius(tok.Radius.Small)
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			row.Border(theme.BorderWidthBase, edge)
 		}
 	}

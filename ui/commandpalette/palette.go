@@ -300,7 +300,7 @@ func renderPaletteOptionRow(
 			fill = style.selection.SurfaceHover
 		}
 		row.Background(fill).Border(1, style.selection.Border).TextColor(style.selection.Text)
-		if style.black {
+		if style.strokeElevation {
 			mark := style.selection.Mark
 			rtl := c.Direction() == ui.RightToLeft
 			row.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -316,8 +316,10 @@ func renderPaletteOptionRow(
 		row.Background(fill)
 	} else if hovered {
 		fill = style.hover
-		if style.black {
+		if style.flatSurface {
 			fill = style.canvas
+		}
+		if style.strokeElevation {
 			row.BorderColor(style.hoverEdge)
 		}
 		row.Background(fill)
@@ -357,7 +359,7 @@ func renderPaletteOptionRow(
 			labelInk = style.disabledInk
 		}
 		matchStyle := searchmatch.HighlightDefault
-		if selected || style.black {
+		if selected || style.flatSurface {
 			matchStyle = searchmatch.HighlightWeightOnly
 		}
 		matchInk := style.primaryInk
@@ -494,24 +496,26 @@ type paletteListStyle struct {
 	hover       ui.Color
 	press       ui.Color
 	hoverEdge   ui.Color
-	host        ui.Color
-	black       bool
+	host            ui.Color
+	flatSurface     bool
+	strokeElevation bool
 }
 
 func resolvePaletteListStyle(tok theme.Tokens) paletteListStyle {
 	return paletteListStyle{
-		selection:   tok.Selection,
-		typography:  tok.Typography,
-		radius:      tok.Radius.Control,
-		primaryInk:  tok.Text.Primary,
-		mutedInk:    tok.Text.Muted,
-		disabledInk: tok.Disabled.Text,
-		canvas:      tok.Surface.Canvas,
-		hover:       tok.Surface.Hover,
-		press:       tok.Surface.Pressed,
-		hoverEdge:   tok.Border.Subtle,
-		host:        theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas)),
-		black:       tok.Mode == theme.AppearanceBlack,
+		selection:       tok.Selection,
+		typography:      tok.Typography,
+		radius:          tok.Radius.Control,
+		primaryInk:      tok.Text.Primary,
+		mutedInk:        tok.Text.Muted,
+		disabledInk:     tok.Disabled.Text,
+		canvas:          tok.Surface.Canvas,
+		hover:           tok.Surface.Hover,
+		press:           tok.Surface.Pressed,
+		hoverEdge:       tok.Border.Subtle,
+		host:            theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas)),
+		flatSurface:     tok.Traits.FlatRestingSurfaces,
+		strokeElevation: tok.Traits.StrokeElevation,
 	}
 }
 

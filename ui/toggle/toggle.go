@@ -227,7 +227,7 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 	active, onInk := tok.Action.Primary, tok.Action.OnPrimary
 	onThumb := onInk
 	inactive, offInk, offThumb := tok.Surface.Inset, tok.Text.Primary, tok.Border.Control
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		if o.OnColor.A == 0 {
 			active, onInk, onThumb = tok.Text.Primary, tok.Surface.Canvas, tok.Surface.Canvas
 		}
@@ -326,12 +326,13 @@ func switchFace(c *ui.Context, owner ui.Element, tok theme.Tokens, on, unavailab
 			if o.Invalid {
 				edge = tok.Status.Danger.Mark
 			}
-			var glow, thumbRim ui.Color
-			var thumbShadow theme.ShadowSpec
-			if tok.Mode == theme.AppearanceBlack {
+			thumbRim := tok.Border.Control
+			if tok.Traits.StrokeElevation {
 				thumbRim = tok.Text.Primary
-			} else {
-				thumbRim = tok.Border.Control
+			}
+			var glow ui.Color
+			var thumbShadow theme.ShadowSpec
+			if !tok.Traits.SuppressShadows {
 				thumbShadow = tok.Shadow.Subtle
 				if o.Invalid {
 					glow = tok.Status.Danger.Mark

@@ -11,7 +11,7 @@ import (
 func menuGlyph(c *ui.Context, icon *ui.SVG, size float32, ink ui.Color, highlighted bool) {
 	tok := theme.TokensOf(c)
 	ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Children(func() {
-		if highlighted && tok.Mode != theme.AppearanceBlack {
+		if highlighted && !tok.Traits.SuppressShadows {
 			opacity := float32(.10)
 			if tok.Mode == theme.AppearanceDark {
 				opacity = .24

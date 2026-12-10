@@ -104,11 +104,11 @@ func Ring(c *ui.Context, o Options) ui.Element {
 	} else if !tok.HighContrast {
 		// Refine dark/OLED completed monochrome luminance so track vs completed
 		// arc stays crisp while preserving Active > ActiveDim > Complete > Track.
-		switch tok.Mode {
-		case theme.AppearanceDark:
-			complete = complete.Mix(activeDim, .35)
-		case theme.AppearanceBlack:
+		switch {
+		case tok.Traits.FlatRestingSurfaces:
 			complete = complete.Mix(activeDim, .42)
+		case tok.Mode == theme.AppearanceDark:
+			complete = complete.Mix(activeDim, .35)
 		}
 	}
 

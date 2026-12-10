@@ -285,9 +285,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		}
 		fill = theme.Composite(fill, surface)
 	}
-	if tok.Mode == theme.AppearanceBlack {
-		fill = tok.Surface.Canvas
-	}
+	fill = tok.RestingSurface(fill)
 	root.Background(fill).Border(theme.BorderWidthBase, edge)
 	if showingDetail {
 		tok.Shadow.Subtle.Apply(root)
@@ -295,7 +293,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	activeOutline := o.Busy && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !o.RetryField
 	if activeOutline && !showingDetail {
 		toolCallActivity(c, root, tok, false, activity)
-	} else if tok.Mode == theme.AppearanceBlack && edge.A > 0 && !attentionFrame && !o.Failed {
+	} else if tok.Traits.StrokeElevation && edge.A > 0 && !attentionFrame && !o.Failed {
 		state := theme.OLEDFrameRest
 		if showingDetail && !root.IsDisabled() {
 			state = theme.OLEDFrameFocus

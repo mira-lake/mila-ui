@@ -131,7 +131,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		anchor.TextColor(tok.Text.Muted)
 		if s.Open {
 			anchor.TextColor(tok.Text.Primary)
-			if tok.Mode == theme.AppearanceBlack {
+			if tok.Traits.StrokeElevation {
 				anchor.Background(tok.Selection.Surface).Border(1, tok.Selection.Border)
 			} else if !anchor.Pressed() {
 				anchor.Background(tok.Selection.Surface)

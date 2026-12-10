@@ -60,7 +60,7 @@ func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
 			}
 		}
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		bg = tok.Surface.Base
 	}
 	card.Background(bg).Border(1, border)

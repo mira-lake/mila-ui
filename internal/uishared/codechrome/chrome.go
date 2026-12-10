@@ -121,8 +121,8 @@ func (p PanelParts) Bind(c *ui.Context, s *editor.State, find, replace, line ui.
 // StyleActiveTool marks a checked code tool in its local appearance.
 func StyleActiveTool(c *ui.Context, b ui.Element, alpha float32) {
 	t := c.Theme()
-	if theme.ModeOf(t) == theme.AppearanceBlack {
-		b.Background(t.Background).Border(1, theme.TokensOf(c).Focus.Ring).TextColor(t.Focus)
+	if theme.TraitsFor(theme.ModeOf(t), false).StrokeElevation {
+		b.Background(t.Background).Border(1, theme.TokensPtrOf(c).Focus.Ring).TextColor(t.Focus)
 		return
 	}
 	b.Background(t.Accent.Alpha(alpha)).TextColor(t.Accent)

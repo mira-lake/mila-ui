@@ -69,7 +69,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 	}
 	padX, contentGap, fontSize := toggleGroupMetrics(tok, o.Size)
 
-	black := tok.Mode == theme.AppearanceBlack
+	strokeElevation := tok.Traits.StrokeElevation
 	trackBg, trackEdge := tok.Surface.Inset, tok.Border.Control
 
 	// Configure the native track before building its members so its
@@ -138,7 +138,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 			activeFill := theme.Composite(tok.Selection.Surface, tok.Surface.Base)
 			activeEdge := tok.Selection.Border
 			light := tok.Mode == theme.AppearanceLight
-			if black {
+			if strokeElevation {
 				activeFill = tok.Surface.Canvas
 				activeEdge = tok.Text.Primary
 			} else if light {
@@ -155,7 +155,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 			switch {
 			case !enabled:
 				ink, activeFill, activeEdge = tok.Disabled.Text, tok.Disabled.Border, tok.Disabled.Border
-				if black {
+				if strokeElevation {
 					activeFill, activeEdge = tok.Disabled.Surface, tok.Disabled.Icon
 				}
 			case on:
@@ -186,7 +186,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 					btn.TextColor(tok.Text.Primary)
 				}
 				if !on && btn.Hovered() {
-					if black {
+					if strokeElevation {
 						oledHoverBorder = true
 					} else if light {
 						hoverBg := tok.Surface.Canvas
@@ -210,7 +210,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 			if oledHoverBorder || focusVisible {
 				joinedRun := on && (tgt.prevOn || tgt.nextOn)
 				focusColor := tok.Focus.Ring
-				if on && !black && theme.ContrastRatio(focusColor, activeFill) < theme.ContrastNonText &&
+				if on && !strokeElevation && theme.ContrastRatio(focusColor, activeFill) < theme.ContrastNonText &&
 					theme.ContrastRatio(tok.Text.Primary, activeFill) >= theme.ContrastNonText {
 					focusColor = tok.Text.Primary
 				}
@@ -227,7 +227,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 					if !focusVisible {
 						return
 					}
-					if joinedRun && !black {
+					if joinedRun && !strokeElevation {
 						barW := max(float32(12), min(r.W-12, 24))
 						p.Fill(ui.Rect{
 							X: r.X + (r.W-barW)/2,

@@ -528,7 +528,7 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 	if on {
 		tone = resolveTagTone(tok, tok.AccentSeed(), activeTone, o.Color)
 		colors = resolveTagColors(tok, tone, activeTone, o.Color, o.Variant, o.Borderless)
-		if tok.Mode == theme.AppearanceBlack && o.Variant == Subtle {
+		if tok.Traits.FlatRestingSurfaces && o.Variant == Subtle {
 			// Elevate selected OLED checkable tags above resting black pills so
 			// selected state stays clearly crisper and brighter than unselected.
 			colors.bg = tone.SurfacePressed
@@ -546,7 +546,7 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Elem
 			variant = Outline
 		}
 		colors = resolveTagColors(tok, tone, TagNeutral, ui.Color{}, variant, o.Borderless)
-		if tok.Mode == theme.AppearanceBlack && variant != Outline {
+		if tok.Traits.FlatRestingSurfaces && variant != Outline {
 			colors.fg = tok.Text.Secondary
 			if colors.edge.A != 0 {
 				colors.edge = tok.Border.Subtle

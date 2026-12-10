@@ -255,7 +255,7 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 	}
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
 	divider := tok.Border.Hairline
-	if tok.Mode == theme.AppearanceBlack || highContrast {
+	if tok.Traits.StrongBorders || highContrast {
 		divider = tok.Border.Base
 	}
 

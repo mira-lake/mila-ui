@@ -96,14 +96,13 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 	if narrow {
 		previewHeight -= statusBarHeight
 	}
-	black := tok.Mode == theme.AppearanceBlack
 	panelBg := tok.Surface.Overlay
 	listBg := tok.Surface.Canvas
 	if tok.Mode == theme.AppearanceDark {
 		listBg = tok.Surface.Inset
 	}
 	frameBorder, dividerColor := tok.Border.Subtle, tok.Border.Hairline
-	if black || tok.HighContrast {
+	if tok.Traits.StrongBorders {
 		frameBorder, dividerColor = tok.Border.Base, tok.Border.Base
 	}
 
@@ -210,10 +209,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 			// The native list owns selection and focus. Its result buttons
 			// paint the selected face so the wash is composited only once.
 			neutral.Accent, neutral.InactiveAccent, neutral.AccentText = listBg, listBg, tok.Selection.Text
-			neutral.SurfaceHover, neutral.SurfacePressed = tok.Surface.Hover, tok.Surface.Pressed
-			if black {
-				neutral.SurfaceHover = tok.Surface.Canvas
-			}
+			neutral.SurfaceHover, neutral.SurfacePressed = tok.RestingSurface(tok.Surface.Hover), tok.Surface.Pressed
 			left := ui.Themed(c.Key("matches"), &neutral).Column().MinWidth(0).FillHeight().Background(listBg).Clip().Hidden(narrow && s.preview)
 			if narrow {
 				left.Grow(1)

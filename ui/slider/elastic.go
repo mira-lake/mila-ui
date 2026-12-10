@@ -47,12 +47,10 @@ func elasticQuietColor(tok *theme.Tokens) ui.Color {
 	if tok.HighContrast {
 		return tok.Border.Control
 	}
-	switch tok.Mode {
-	case theme.AppearanceBlack:
+	if tok.Traits.StrokeElevation {
 		return tok.Border.Subtle.Mix(tok.Border.Control, .50)
-	default:
-		return tok.Border.Control
 	}
+	return tok.Border.Control
 }
 
 type elasticPalette struct {

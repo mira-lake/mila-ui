@@ -247,7 +247,7 @@ func renderSectionReset(c *ui.Context, tok *theme.Tokens, label string, disabled
 	switch {
 	case disabled:
 		ink = tok.Disabled.Text
-	case tok.Mode == theme.AppearanceBlack:
+	case tok.Traits.StrokeElevation:
 		ink = tok.Text.Secondary
 		if btn.Pressed() {
 			edge = tok.Action.GhostBorderPressed

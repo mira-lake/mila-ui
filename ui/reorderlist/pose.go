@@ -221,7 +221,7 @@ func styleLiftedRow(tok theme.Tokens, row, grip ui.Element, selection theme.Sele
 	if disallowed {
 		border = tok.Status.Danger.Mark
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.FlatRestingSurfaces {
 		fill = tok.Surface.Hover
 	}
 	shadow.Apply(row.Radius(tok.Radius.Panel).Background(fill))

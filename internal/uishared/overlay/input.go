@@ -15,7 +15,7 @@ func ApplySearchRowFocus(tok theme.Tokens, row ui.Element, radius float32) ui.El
 	if !row.FocusWithin() {
 		return row
 	}
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		ring, width := tok.Focus.Ring, tok.Focus.Width
 		return row.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			p.Stroke(r, ring, radius, width)

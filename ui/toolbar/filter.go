@@ -49,7 +49,7 @@ func styleFilter(tok theme.Tokens, elem ui.Element, selected, open bool) {
 	}
 	elem.Background(ui.Transparent).Border(1, ui.Transparent).TextColor(ink)
 	tok.ConfigureFocusRing(elem, false).FocusRingOffset(-3)
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		styleBlackToolbarAction(tok, elem, open)
 	} else if !elem.IsDisabled() && (selected || open || elem.Hovered() || elem.Pressed()) {
 		wash := tok.Surface.Hover
@@ -74,7 +74,7 @@ func styleFilter(tok theme.Tokens, elem ui.Element, selected, open bool) {
 		if elem.IsDisabled() {
 			mark = tok.Disabled.Icon
 		}
-		paintOLEDFocus := tok.Mode == theme.AppearanceBlack && !elem.IsDisabled() && elem.FocusVisible()
+		paintOLEDFocus := tok.Traits.StrokeElevation && !elem.IsDisabled() && elem.FocusVisible()
 		var drawFocus func(*ui.Painter, ui.Rect)
 		if paintOLEDFocus {
 			focus, radius := tok.Focus, tok.Radius.Control

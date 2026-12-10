@@ -55,10 +55,10 @@ func PasswordInput(c *ui.Context, value *string, o Options) ui.Element {
 }
 
 func filledInputSurface(tok theme.Tokens) ui.Color {
-	switch tok.Mode {
-	case theme.AppearanceBlack:
+	switch {
+	case tok.Traits.FlatRestingSurfaces:
 		return tok.Surface.Canvas.Mix(tok.Text.Primary, .085)
-	case theme.AppearanceDark:
+	case tok.Mode == theme.AppearanceDark:
 		return tok.Surface.Raised.Mix(tok.Text.Primary, .045)
 	default:
 		return tok.Surface.Base.Mix(tok.Text.Primary, .06)
@@ -174,7 +174,7 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 	if !borderless {
 		frame.BorderColor(edge)
 	}
-	if filledQuiet && tok.Mode == theme.AppearanceBlack {
+	if filledQuiet && tok.Traits.StrokeElevation {
 		paintFilledBottomRule(frame, tok.Border.Control, radius)
 	}
 	editorH := o.Size.Height() - 2

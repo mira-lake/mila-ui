@@ -43,7 +43,6 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	visualBusy := o.Busy && !layout.suppressBusy
 	activityOnParent := viewOwner != (ui.Element{})
 	filters, failureText := layout.filters, layout.failureText
-	black := tok.Mode == theme.AppearanceBlack
 	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
 	tone := tok.Status.Neutral
 	switch {
@@ -99,7 +98,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	head.Label(strings.TrimSpace(strings.Join([]string{o.Name, fullSummary, statusLabel, o.Elapsed}, " ")))
 	applyToolHeadRadius(head, face, layout, openness, showingDetail, tok.Radius.Card)
 	face.FillWidth().MinWidth(0).MinHeight(30).Padding(4, 8).PaddingStart(10).Gap(6).AlignItems(ui.Center)
-	if black && disclose {
+	if tok.Traits.StrokeElevation && disclose {
 		// Mark the active heading, including when its card encloses an open detail.
 		// A short leading stroke stays distinct from the perimeter of the whole card.
 		head.FocusRing(false)
@@ -235,7 +234,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 			}
 			pill := ui.Row(c.Key("status-pill")).IgnoreInput(splitLayer).Padding(1, pillPadX).Shrink(0)
 			tok.ApplyToneSurface(pill, tone, false)
-			if black {
+			if tok.Traits.FlatRestingSurfaces {
 				pill.Background(tok.Surface.Canvas)
 			}
 			if isGroup || filters != nil {
@@ -575,7 +574,7 @@ func renderToolGroupSummary(c *ui.Context, face, name ui.Element, o ToolCallOpti
 			}
 		}
 		count := ui.Row(c.Key("group-count")).IgnoreInput(splitLayer).Padding(1.5, 6).Radius(tok.Radius.Small).Background(tok.Surface.Inset)
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			count.Border(theme.BorderWidthBase, tok.Border.Subtle)
 		}
 		count.MaxWidthPercent(maxPct).MinWidth(0).Gap(4).AlignItems(ui.Center).Tooltip(tip).Children(func() {

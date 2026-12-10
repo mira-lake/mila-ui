@@ -89,7 +89,7 @@ func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly,
 
 	if toggled {
 		fill, rim := tok.Selection.Surface, tok.Selection.Border
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			fill, rim = tok.Selection.SurfaceHover, tok.Selection.Mark
 		}
 		if !disabled {
@@ -98,7 +98,7 @@ func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly,
 				fill = tok.Selection.SurfacePressed
 			case elem.Hovered():
 				fill = tok.Selection.SurfaceHover
-				if tok.Mode == theme.AppearanceBlack {
+				if tok.Traits.StrokeElevation {
 					fill = tok.Selection.SurfacePressed
 				}
 			}

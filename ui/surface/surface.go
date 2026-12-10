@@ -220,14 +220,10 @@ func Card(c *ui.Context, kind CardKind) ui.Element {
 	tok := theme.TokensOf(c)
 	e := ui.Column(c).Gap(theme.SpaceControl).Padding(padding).Radius(tok.Radius.Card).Background(tok.Surface.Base)
 	if kind != CardQuestion {
-		if tok.Mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			return tok.ApplyOLEDFrame(e, tok.Radius.Card, theme.OLEDFrameRest)
 		}
-		edge := tok.Border.Subtle
-		if tok.HighContrast {
-			edge = tok.Border.Base
-		}
-		e.Border(theme.BorderWidthBase, edge)
+		e.Border(theme.BorderWidthBase, tok.InsetBorder())
 	}
 	return tok.Shadow.None.Apply(e)
 }

@@ -58,13 +58,13 @@ func appearanceCardPreview(c *ui.Context, mode theme.AppearanceMode, highContras
 	miniRad := min(rad.Small, float32(4))
 	ui.Row(c).FillWidth().Height(88).Radius(rad.Card).Clip().Border(1, tok.Border.Subtle).Background(tok.Surface.Canvas).Children(func() {
 		sidebar := ui.Column(c).WidthPercent(27).HeightPercent(100).Padding(8, 6).Gap(5).Background(tok.Surface.Base)
-		if mode == theme.AppearanceBlack {
+		if tok.Traits.StrokeElevation {
 			sidebar.Border(1, tok.Border.Subtle).BorderWidth(0, 1, 0, 0)
 		}
 		sidebar.Children(func() {
 			ui.Box(c).WidthPercent(65).Height(4).Radius(rad.Micro).Background(tok.Text.Muted)
 			choice := ui.Box(c).FillWidth().Height(10).Radius(miniRad)
-			if mode == theme.AppearanceBlack {
+			if tok.Traits.StrokeElevation {
 				choice.Border(1, tok.Selection.Border)
 			} else {
 				choice.Background(tok.Selection.SurfaceHover)

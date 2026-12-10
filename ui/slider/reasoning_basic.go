@@ -182,7 +182,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 						fillRadius := min(trackRadius, fillRect.W/2)
 						p.Fill(fillRect, style.fillColor, fillRadius)
 						if pixels.shouldPaint() {
-							pixels.baseInk, pixels.litInk, pixels.intensity, pixels.maxAlpha = basicPixelPalette(style.mode, style.secondary, style.primary, style.disabledIcon, paintDisabled)
+							pixels.baseInk, pixels.litInk, pixels.intensity, pixels.maxAlpha = basicPixelPalette(style.light, style.flatResting, style.secondary, style.primary, style.disabledIcon, paintDisabled)
 							pixels.paint(p, trackRect, fillRect, r.Y, paintDisabled || !c.WindowActive(), pixelPace)
 						}
 					})
@@ -255,7 +255,8 @@ type basicReasoningStyle struct {
 	secondary    ui.Color
 	primary      ui.Color
 	focus        theme.FocusTokens
-	mode         theme.AppearanceMode
+	light        bool
+	flatResting  bool
 }
 
 func resolveBasicReasoningStyle(tok theme.Tokens, disabled bool) basicReasoningStyle {
@@ -270,7 +271,8 @@ func resolveBasicReasoningStyle(tok theme.Tokens, disabled bool) basicReasoningS
 		secondary:    tok.Text.Secondary,
 		primary:      tok.Text.Primary,
 		focus:        tok.Focus,
-		mode:         tok.Mode,
+		light:        tok.Mode == theme.AppearanceLight,
+		flatResting:  tok.Traits.FlatRestingSurfaces,
 	}
 	if tok.HighContrast {
 		s.tickUnfilled, s.tickFilled = tok.Text.Secondary, tok.Text.Primary

@@ -419,7 +419,7 @@ func renderActiveConflictBadgeShell(c *ui.Context, tok theme.Tokens, small bool)
 	bg := tok.Surface.Inset
 	border := tok.Border.Subtle
 	ink := tok.Text.Muted
-	if tok.Mode == theme.AppearanceBlack || tok.HighContrast {
+	if tok.Traits.StrongBorders {
 		border = tok.Border.Control
 	}
 	if badge.Hovered() {

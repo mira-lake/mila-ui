@@ -130,7 +130,7 @@ func descriptionField(c *ui.Context, item DescriptionItem, o Options, withIcons 
 			}
 		})
 	})
-	if o.Bordered && !o.Vertical && tok.Mode == theme.AppearanceBlack {
+	if o.Bordered && !o.Vertical && tok.Traits.StrokeElevation {
 		ui.Box(c).Width(theme.BorderWidthBase).AlignSelf(ui.Stretch).Shrink(0).Background(divider).AccessHidden(true)
 	}
 	value := ui.Column(c).MinWidth(0).Gap(theme.SpaceMicro).Padding(padding, 0)

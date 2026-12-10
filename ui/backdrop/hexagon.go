@@ -158,8 +158,8 @@ type hexState struct {
 }
 
 func resolveHexPalette(tok theme.Tokens) hexPalette {
-	switch tok.Mode {
-	case theme.AppearanceBlack:
+	switch {
+	case tok.Traits.FlatRestingSurfaces:
 		// OLED Pure Black keeps resting tile interiors transparent (#000000 canvas)
 		// with single whisper-faint neutral seams and a velvety dark-silver hover glow.
 		if tok.HighContrast {
@@ -174,7 +174,7 @@ func resolveHexPalette(tok theme.Tokens) hexPalette {
 			activeCore: tok.Surface.Canvas.Mix(tok.Selection.Surface, 0.48),
 			activeRim:  tok.Surface.Canvas.Mix(tok.Border.Subtle, 0.42),
 		}
-	case theme.AppearanceDark:
+	case tok.Mode == theme.AppearanceDark:
 		if tok.HighContrast {
 			return hexPalette{
 				restSeam:   tok.Surface.Canvas.Mix(tok.Text.Primary, 0.070),

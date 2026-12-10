@@ -55,7 +55,7 @@ func pluckedSwingRoomFor(o Options) float32 {
 }
 
 func pluckedSeamColor(o Options, tok theme.Tokens) ui.Color {
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		return tok.Border.Hairline
 	}
 	if o.Compact && tok.Mode == theme.AppearanceDark {

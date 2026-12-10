@@ -70,12 +70,12 @@ func renderCardSubNav(
 ) {
 	tok.ApplyPanel(layout)
 	sheetBg := tok.Surface.Base
-	switch tok.Mode {
-	case theme.AppearanceLight:
+	switch {
+	case tok.Mode == theme.AppearanceLight:
 		sheetBg = tok.Surface.Raised
 		layout.Background(sheetBg)
 		tok.Shadow.Subtle.Apply(layout)
-	case theme.AppearanceBlack:
+	case tok.Traits.FlatRestingSurfaces:
 		sheetBg = tok.Surface.Canvas
 	}
 	if disabled {

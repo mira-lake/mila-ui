@@ -139,7 +139,7 @@ func SeamColor(tok theme.Tokens) ui.Color {
 // HoverColor returns the unified splitter hover and drag highlight color:
 // primary accent in Light & Dark, bright hairline in Pure Black OLED.
 func HoverColor(tok theme.Tokens) ui.Color {
-	if tok.Mode == theme.AppearanceBlack {
+	if tok.Traits.StrokeElevation {
 		return tok.Border.Strong
 	}
 	return tok.Action.Primary
