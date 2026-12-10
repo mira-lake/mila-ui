@@ -90,13 +90,13 @@ type Node struct {
 	// projecting an unfiltered snapshot.
 	ExplicitBranch bool
 	Status         LoadState
-	Message         string
-	Request         uint64
-	Eligible        int
-	Check           CheckState
-	Disabled        bool
-	LabelDetached   bool
-	Depth           int
+	Message        string
+	Request        uint64
+	Eligible       int
+	Check          CheckState
+	Disabled       bool
+	LabelDetached  bool
+	Depth          int
 }
 
 // DisplayLabel detaches and returns the node's label on first display so

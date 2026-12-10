@@ -486,16 +486,16 @@ func (hc *paletteRowHeightCache) record(index int, h float32) {
 }
 
 type paletteListStyle struct {
-	selection   theme.SelectionTokens
-	typography  theme.TypographyTokens
-	radius      float32
-	primaryInk  ui.Color
-	mutedInk    ui.Color
-	disabledInk ui.Color
-	canvas      ui.Color
-	hover       ui.Color
-	press       ui.Color
-	hoverEdge   ui.Color
+	selection       theme.SelectionTokens
+	typography      theme.TypographyTokens
+	radius          float32
+	primaryInk      ui.Color
+	mutedInk        ui.Color
+	disabledInk     ui.Color
+	canvas          ui.Color
+	hover           ui.Color
+	press           ui.Color
+	hoverEdge       ui.Color
 	host            ui.Color
 	flatSurface     bool
 	strokeElevation bool
