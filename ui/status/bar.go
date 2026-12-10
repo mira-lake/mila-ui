@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -88,7 +89,7 @@ type barLocal struct {
 // changed segments smoothly in place by stable segment ID.
 func Bar(c *ui.Context, o BarOptions) ui.Element {
 	tok := theme.TokensOf(c)
-	visualH := sanitizeBarHeight(o.Height, o.Compact, o.Style)
+	visualH := statuscore.BarHeight(o.Height, o.Compact, o.Style == BarStyleBlock)
 	hitH := max(visualH+8, 26)
 	if o.Compact {
 		hitH = max(visualH+6, 22)
@@ -122,7 +123,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 	insp := o.Inspection
 	if insp == nil {
 		insp = &local.localInsp
-		insp.reconcile(table.index)
+		insp.inspection.Reconcile(table.index)
 	}
 	ownerID := root.ID()
 	services := c.Services()
@@ -130,7 +131,7 @@ func Bar(c *ui.Context, o BarOptions) ui.Element {
 		return barWindowTooltipState{}
 	})
 	mount.Bind(c, root, "status-bar-insp-mount", barInspectionMountKey{insp: insp, ownerID: ownerID}, func(k barInspectionMountKey) {
-		if k.insp.releaseOwner(k.ownerID) {
+		if k.insp.inspection.ReleaseOwner(k.ownerID) {
 			services.Invalidate()
 		}
 	})
@@ -269,8 +270,9 @@ func stepBarInteraction(
 	if scale <= 0 {
 		scale = 1
 	}
-	if !local.geom.matches(plotRect.X, plotRect.W, plotRect.H, scale, n, visualH, tok.Radius.Micro, rtl) {
-		local.geom = computeBarGeometry(plotRect, scale, n, visualH, tok.Radius.Micro, rtl)
+	layout := barLayout(scale, n, visualH, tok.Radius.Micro, rtl)
+	if !local.geom.Matches(statuscore.Rect(plotRect), layout) {
+		local.geom = layout.Geometry(statuscore.Rect(plotRect))
 	}
 	geom := local.geom
 
@@ -284,7 +286,7 @@ func stepBarInteraction(
 			// subsequent arrow keys continue from here instead of jumping.
 			local.keyboardMode = false
 			local.keyboardDismissed = true
-			if idx := local.geom.at(ev.X, ev.Y); idx >= 0 {
+			if idx := local.geom.At(ev.X, ev.Y); idx >= 0 {
 				local.keyboardIndex = idx
 			}
 		}
@@ -341,7 +343,7 @@ func stepBarInteraction(
 		if px, py, over := plot.PointerPosition(); over {
 			pointerOver = true
 			pointerLocalX, pointerLocalY = px, py
-			hoverIdx = geom.at(px, py)
+			hoverIdx = geom.At(px, py)
 		}
 	}
 
@@ -434,7 +436,7 @@ func stepBarInteraction(
 	)
 	var buildAnchorX float32
 	if activeTooltipIdx >= 0 {
-		buildAnchorX = barTooltipAnchorX(geom, pb.W, activeTooltipIdx, n, rtl)
+		buildAnchorX = geom.AnchorX(pb.W, activeTooltipIdx, n, rtl)
 	}
 	if (!available || (hoverIdx < 0 && focusIdx < 0 && activeTooltipIdx < 0 && !local.tooltip.showing)) && winTip.preferOwner == ownerID {
 		winTip.preferOwner = 0
@@ -445,7 +447,7 @@ func stepBarInteraction(
 	// indicator or legend pin to dismiss, consuming one layer at a time so
 	// subsequent Escape presses propagate cleanly to host dialogs or drawers.
 	hasKeyboardInspect := focusIdx >= 0
-	hasDismissiblePin := insp.hasDismissibleLegendState()
+	hasDismissiblePin := insp.inspection.Dismissible()
 	if available && (hasKeyboardInspect || activeTooltipIdx >= 0 || hasDismissiblePin) {
 		plot.OnShortcut(0, ui.KeyEscape, func() {
 			if hasKeyboardInspect || activeTooltipIdx >= 0 {
@@ -454,7 +456,7 @@ func stepBarInteraction(
 				c.Invalidate()
 				return
 			}
-			if insp.clearOnEscape() {
+			if insp.inspection.Dismiss() {
 				c.Invalidate()
 			}
 		})
@@ -539,16 +541,16 @@ func paintBarSegments(
 		if drawScale > 0 {
 			local.lastScale = drawScale
 		}
-		drawGeom := computeBarGeometry(r, drawScale, n, visualH, radius, rtl)
+		drawGeom := barLayout(drawScale, n, visualH, radius, rtl).Geometry(statuscore.Rect(r))
 		local.geom = drawGeom
 		if available {
-			hoverMismatch := res.pointerOver && drawGeom.at(res.pointerLocalX, res.pointerLocalY) != res.hoverIdx
-			anchorMismatch := res.activeTooltipIdx >= 0 && math.Abs(float64(barTooltipAnchorX(drawGeom, r.W, res.activeTooltipIdx, n, rtl)-res.buildAnchorX)) > 0.25
+			hoverMismatch := res.pointerOver && drawGeom.At(res.pointerLocalX, res.pointerLocalY) != res.hoverIdx
+			anchorMismatch := res.activeTooltipIdx >= 0 && math.Abs(float64(drawGeom.AnchorX(r.W, res.activeTooltipIdx, n, rtl)-res.buildAnchorX)) > 0.25
 			if hoverMismatch || anchorMismatch {
 				services.Invalidate()
 			}
 		}
-		if drawGeom.count == 0 {
+		if drawGeom.Count() == 0 {
 			return
 		}
 
@@ -560,7 +562,7 @@ func paintBarSegments(
 		animating := !effReduced && (colorProg < 1 || local.filter.animating(paintNow, effReduced))
 
 		for i := 0; i < n; i++ {
-			box := drawGeom.rect(i)
+			box := ui.Rect(drawGeom.Rect(i))
 			if !paintutil.VisibleOverlap(box, p.Visible()) {
 				continue
 			}
@@ -584,7 +586,7 @@ func paintBarSegments(
 					col = local.colors.colorAt(i, colorProg).Mix(dimBackdrop, .28*filterAmt)
 				}
 			}
-			rad := min(drawGeom.radius, min(box.W/2, box.H/2))
+			rad := min(drawGeom.Radius, min(box.W/2, box.H/2))
 			p.Fill(box, col, rad)
 
 			if isActive && highContrast && box.W >= 3 {

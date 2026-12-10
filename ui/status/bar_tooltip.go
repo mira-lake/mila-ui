@@ -69,17 +69,6 @@ func barSegmentIDAmbiguous(segments []BarSegment, id string) bool {
 	return false
 }
 
-func barTooltipAnchorX(geom barGeometry, plotW float32, active, count int, rtl bool) float32 {
-	if geom.count == count {
-		return geom.centerX(active)
-	}
-	slot := active
-	if rtl {
-		slot = count - 1 - active
-	}
-	return plotW * (float32(slot) + .5) / float32(max(1, count))
-}
-
 func barSegmentLabel(c *ui.Context, seg BarSegment, index int) string {
 	if seg.Label != "" {
 		return seg.Label
@@ -177,7 +166,7 @@ func (s *barTooltipState) render(
 		if bounds.W > 0 {
 			panelW = min(panelW, bounds.W)
 		}
-		anchorX := barTooltipAnchorX(geom, bounds.W, active, len(segments), c.Direction() == ui.RightToLeft)
+		anchorX := geom.AnchorX(bounds.W, active, len(segments), c.Direction() == ui.RightToLeft)
 		var anchor ui.Element
 		plot.Children(func() {
 			// Span both edges so a flipped tooltip clears the entire plot.

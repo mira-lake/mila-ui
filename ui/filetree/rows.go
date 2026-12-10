@@ -26,7 +26,7 @@ func (v *treeView) fileRow(
 	recordHover func(key Item, bounds ui.Rect, hovered, focused bool, mod, changed, st ui.Element),
 ) {
 	m, o, tok := v.m, v.o, v.tok
-	n, row := m.index[key], m.Rows[key]
+	n, row := m.Nodes[key], m.Rows[key]
 	missing := n == nil
 	if missing {
 		if !docked {
@@ -35,7 +35,7 @@ func (v *treeView) fileRow(
 		n = &FileNode{Name: pathcore.LiteralBase(key.Ref.Path), Path: key.Ref.Path}
 	}
 	if docked {
-		row.depth = 0
+		row.Depth = 0
 	}
 	var content ui.Element
 	if origApp != nil {
@@ -150,7 +150,7 @@ func (v *treeView) fileRow(
 	if docked {
 		return
 	}
-	if o.FolderClick != FileTreeFolderClickSelectOnly && n.Directory && row.children != nil &&
+	if o.FolderClick != FileTreeFolderClickSelectOnly && n.Directory && row.Children != nil &&
 		!(m.Edit == key && m.editAction == FileTreeRename) {
 		if indentHook != nil {
 			indentHook.key = key
@@ -407,7 +407,7 @@ func (v *treeView) accessories(c *ui.Context, key Item, n *FileNode, supporting 
 			slot(func() {
 				readAgain := func() {
 					v.queueInput(func(live *treeView) {
-						cur := live.s.prepare(live.o.Compact).index[key]
+						cur := live.s.prepare(live.o.Compact).Nodes[key]
 						if live.o.Read != nil && cur != nil && cur.Directory && cur.Error != "" && !cur.Loading {
 							if read := live.s.Begin(cur); read.Request != 0 {
 								live.o.Read(read)

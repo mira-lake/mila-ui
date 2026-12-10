@@ -1,0 +1,184 @@
+package statuscore
+
+import "math"
+
+// Rect is a rectangle in display-independent units.
+type Rect struct{ X, Y, W, H float32 }
+
+// BarLayout specifies segment dimensions and ordering at a device scale.
+type BarLayout struct {
+	Count                                      int
+	Scale, VisualHeight, MicroRadius, GapWidth float32
+	RTL                                        bool
+}
+
+// BarGeometry holds the paint and hit-test geometry for one strip.
+type BarGeometry struct {
+	layout            BarLayout
+	raw               Rect
+	x, width, originX float32
+	barY, barH        float32
+	barW, gap, step   float32
+	minPaintW, Radius float32
+}
+
+// Matches reports whether the cached plot-local hit and anchor geometry can be
+// reused. Vertical movement only affects the paint rects computed during draw.
+func (g BarGeometry) Matches(r Rect, layout BarLayout) bool {
+	return g.layout == layout && g.raw.X == r.X && g.raw.W == r.W && g.raw.H == r.H
+}
+
+// Geometry aligns a segment strip to device pixels inside r.
+func (l BarLayout) Geometry(r Rect) BarGeometry {
+	count, scale := l.Count, l.Scale
+	if count <= 0 || r.W <= 0 || r.H <= 0 {
+		return BarGeometry{}
+	}
+	if scale <= 0 || math.IsNaN(float64(scale)) || math.IsInf(float64(scale), 0) {
+		scale = 1
+		l.Scale = 1
+	}
+	left := float32(math.Ceil(float64(r.X * scale)))
+	right := float32(math.Floor(float64((r.X + r.W) * scale)))
+	totalPx := right - left
+	if totalPx <= 0 {
+		return BarGeometry{}
+	}
+
+	totalW := totalPx / scale
+	minPaintW := 1 / scale
+	gapPx := barGapPx(totalPx, scale, l.GapWidth, count)
+
+	var barW, gap, step float32
+	if totalPx < float32(count) {
+		// Ultra-dense strip (more segments than device pixels): preserve logical
+		// pitch across the full plot width so every segment stays hit-testable
+		// and painted rects remain strictly clamped inside [x, x+w].
+		gap = 0
+		step = totalW / float32(count)
+		barW = step
+	} else {
+		totalGaps := float32(max(0, count-1)) * gapPx
+		barWPx := (totalPx - totalGaps) / float32(count)
+		barW = barWPx / scale
+		gap = gapPx / scale
+		step = barW + gap
+	}
+
+	effH := min(l.VisualHeight, r.H)
+	barY := r.Y + (r.H-effH)/2
+	paintW := max(barW, minPaintW)
+	var radius float32
+	if totalPx >= float32(count) {
+		radius = min(l.MicroRadius, min(paintW/2, effH/2))
+	}
+	return BarGeometry{
+		layout: l, raw: r,
+		x: left / scale, width: totalW, originX: left/scale - r.X,
+		barY: barY, barH: effH, barW: barW, gap: gap, step: step,
+		Radius: radius, minPaintW: minPaintW,
+	}
+}
+
+func barGapPx(totalPx, scale, gapWidth float32, count int) float32 {
+	if count <= 1 {
+		return 0
+	}
+	gapPx := float32(math.Round(float64(gapWidth * scale)))
+	if gapPx < 1 {
+		gapPx = 1
+	}
+	if totalPx < float32(count)*2+float32(count-1)*gapPx {
+		gapPx = 1
+	}
+	if totalPx < float32(count)+float32(count-1)*gapPx {
+		gapPx = 0
+	}
+	return gapPx
+}
+
+// Count returns the number of segments that fit a nonempty plot.
+func (g BarGeometry) Count() int { return g.layout.Count }
+
+func (g BarGeometry) visualSlot(i int) int {
+	if g.layout.RTL {
+		return g.layout.Count - 1 - i
+	}
+	return i
+}
+
+// Rect returns the segment bounds in paint coordinates.
+func (g BarGeometry) Rect(i int) Rect {
+	if g.layout.Count <= 0 || i < 0 || i >= g.layout.Count {
+		return Rect{}
+	}
+	slot := g.visualSlot(i)
+	x := g.x + float32(slot)*g.step
+	w := max(g.barW, g.minPaintW)
+	rightEdge := g.x + g.width
+	if x+w > rightEdge {
+		x = max(g.x, rightEdge-w)
+		w = min(w, rightEdge-x)
+	}
+	return Rect{
+		X: x,
+		Y: g.barY,
+		W: w,
+		H: g.barH,
+	}
+}
+
+// CenterX returns the plot-local center of the segment.
+func (g BarGeometry) CenterX(i int) float32 {
+	if g.layout.Count <= 0 || i < 0 || i >= g.layout.Count {
+		return 0
+	}
+	slot := g.visualSlot(i)
+	cx := g.originX + float32(slot)*g.step + g.barW/2
+	return max(g.originX, min(g.originX+g.width, cx))
+}
+
+// At maps a plot-local pointer position to the nearest segment index.
+// Gaps between bars snap to the closer neighbor so horizontal sweeps stay
+// continuous without flickering.
+func (g BarGeometry) At(localX, localY float32) int {
+	if g.layout.Count <= 0 || g.step <= 0 || localY < 0 || localY > g.raw.H {
+		return -1
+	}
+	relX := localX - g.originX
+	if relX < 0 || relX > g.width {
+		return -1
+	}
+	slot := int((relX + g.gap/2) / g.step)
+	slot = max(0, min(g.layout.Count-1, slot))
+	return g.visualSlot(slot)
+}
+
+// BarHeight resolves the visual height of a strip or block strip in DIPs.
+func BarHeight(height float32, compact, block bool) float32 {
+	if math.IsNaN(float64(height)) || math.IsInf(float64(height), 0) || height <= 0 {
+		if block {
+			if compact {
+				return 10
+			}
+			return 13
+		}
+		if compact {
+			return 16
+		}
+		return 20
+	}
+	return max(float32(8), min(float32(64), height))
+}
+
+// AnchorX returns the tooltip position, using equal slots until geometry is available.
+func (g BarGeometry) AnchorX(plotW float32, active, count int, rtl bool) float32 {
+	if g.layout.Count == count {
+		return g.CenterX(active)
+	}
+	slot := active
+	if rtl {
+		slot = count - 1 - active
+	}
+	return plotW * (float32(slot) + .5) / float32(max(1, count))
+}

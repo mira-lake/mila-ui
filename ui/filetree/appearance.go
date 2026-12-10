@@ -103,24 +103,24 @@ func fileTreeMatchStyle(tok theme.Tokens, selected bool, fill, baseColor ui.Colo
 }
 
 func (m *fileTreeModel) drawGuides(content ui.Element, row fileTreeRow, border theme.BorderTokens, rtl bool) {
-	if row.depth == 0 {
+	if row.Depth == 0 {
 		return
 	}
 	// Paint behind content, aligned to native ancestor arrows. No extra hit
 	// targets or layout borders compete with the Outline's own row.
 	content.Draw(func(p *ui.Painter, r ui.Rect) {
-		parent := row.parent
-		for level := row.depth - 1; level >= 0; level-- {
+		parent := row.Parent
+		for level := row.Depth - 1; level >= 0; level-- {
 			color := border.Hairline
 			if parent == m.activeDir {
 				color = border.Strong
 			}
-			x := r.X - float32(row.depth-level)*fileTreeIndent - fileTreeArrow/2
+			x := r.X - float32(row.Depth-level)*fileTreeIndent - fileTreeArrow/2
 			if rtl {
-				x = r.X + r.W + float32(row.depth-level)*fileTreeIndent + fileTreeArrow/2
+				x = r.X + r.W + float32(row.Depth-level)*fileTreeIndent + fileTreeArrow/2
 			}
 			p.Fill(ui.Rect{X: x - .5, Y: r.Y, W: 1, H: r.H}, color, 0)
-			parent = m.Rows[parent].parent
+			parent = m.Rows[parent].Parent
 		}
 	})
 }

@@ -2,6 +2,7 @@ package status
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/input"
 )
@@ -26,7 +27,6 @@ type PreferenceChange struct {
 // PreferenceField retains one field's draft and receipts. Initialize once from
 // the responsible host, outside rendering. Unknown is not a default value.
 type PreferenceField[T comparable] struct {
-	closed          bool
 	Ref             PreferenceRef
 	ID              string
 	Value           T
@@ -37,9 +37,7 @@ type PreferenceField[T comparable] struct {
 	Version         uint64
 	State           SaveState
 	Detail, Applied string
-	request         uint64
-	pending         PreferenceRequest
-	pendingValue    T
+	saves           statuscore.Saves[PreferenceRef, T]
 	earlierReceipt  *preferenceReceipt
 }
 
@@ -49,69 +47,52 @@ type preferenceReceipt struct {
 
 // Edit invalidates older receipts, including when the user returns to an old value.
 func (f *PreferenceField[T]) Edit(v T) {
-	if f.closed {
-		return
-	}
-	uncertain := f.State == SaveUnknown
-	f.Value = v
-	f.Version++
-	f.State = Unsaved
-	if uncertain {
-		f.State = SaveUnknown
+	if state, ok := f.saves.Edit(statuscore.SaveState(f.State)); ok {
+		f.Value = v
+		f.Version++
+		f.State = SaveState(state)
 	}
 }
 
 // Begin captures this exact draft version; unknown results must be reconciled by
 // the host with this original token rather than automatically dispatched again.
 func (f *PreferenceField[T]) Begin(op string) PreferenceChange {
-	if f.closed || f.State == SaveUnknown {
+	r, ok := f.saves.Begin(f.Ref, f.ID, op, f.Version, f.Value, statuscore.SaveState(f.State))
+	if !ok {
 		return PreferenceChange{}
 	}
-	f.request++
-	f.pending = PreferenceRequest{f.Ref, f.ID, op, f.Version, f.request}
-	f.pendingValue = f.Value
 	f.State = Saving
-	return PreferenceChange{f.pending, f.Value}
+	return PreferenceChange{PreferenceRequest(r), f.Value}
 }
 
 // Receive runs on the original Window.Update. A newer edit or different owner
 // cannot be marked saved. Applied is independent evidence supplied by the host.
 func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detail, applied string) bool {
-	if f.closed || r != f.pending || r.Ref != f.Ref || r.Field != f.ID || r.Request == 0 {
+	receipt, ok := f.saves.Receive(statuscore.Request[PreferenceRef](r), f.Ref, f.ID, f.Version, statuscore.SaveState(state))
+	if !ok {
 		return false
 	}
-	if state != Confirmed && state != SaveFailed && state != SaveUnknown {
-		return false
-	}
-	current := r.Version == f.Version
-	f.State, f.Detail, f.Applied = state, detail, applied
+	f.State, f.Detail, f.Applied = SaveState(receipt.State), detail, applied
 	f.earlierReceipt = nil
 	if state == Confirmed {
-		f.StoredKnown = true
-		f.StoredVersion = r.Version
-		if _, secret := any(f.pendingValue).(input.SecretEdit); secret {
-			if current {
+		f.StoredKnown, f.StoredVersion = true, r.Version
+		if _, secret := any(receipt.Value).(input.SecretEdit); secret {
+			if receipt.Current {
 				f.Value = any(input.SecretEdit{}).(T)
 			}
 		} else {
-			f.Stored = f.pendingValue
+			f.Stored = receipt.Value
 		}
 	}
-	if state == Confirmed || state == SaveFailed {
-		f.pending = PreferenceRequest{}
-		var empty T
-		f.pendingValue = empty
-		if !current {
-			f.State = Unsaved
-			f.Detail = i18n.Text(nil, "preferenceEarlierReceipt", nil)
-			if detail != "" {
-				f.Detail += " · " + detail
-			}
-			f.earlierReceipt = &preferenceReceipt{original: f.Detail, detail: detail}
-			f.Applied = ""
+	if f.State == Unsaved {
+		f.Detail = i18n.Text(nil, "preferenceEarlierReceipt", nil)
+		if detail != "" {
+			f.Detail += " · " + detail
 		}
+		f.earlierReceipt = &preferenceReceipt{original: f.Detail, detail: detail}
+		f.Applied = ""
 	}
-	return current
+	return receipt.Current
 }
 
 // ReceiptDetail returns the current receipt detail for display. Built-in
@@ -130,17 +111,17 @@ func (f *PreferenceField[T]) ReceiptDetail(c *ui.Context) string {
 // Close permanently disposes a field and rejects late receipts. Temporary
 // hiding keeps the field open. The host separately owns its original operation.
 func (f *PreferenceField[T]) Close() {
-	f.closed = true
-	f.pending = PreferenceRequest{}
-	var zero T
-	f.pendingValue = zero
+	f.saves.Close()
 	if _, secret := any(f.Value).(input.SecretEdit); secret {
+		var zero T
 		f.Value = zero
 	}
 }
 
 // Closed reports whether Close has permanently disposed this preference field.
-func (f *PreferenceField[T]) Closed() bool { return f.closed }
+func (f *PreferenceField[T]) Closed() bool { return f.saves.Closed() }
 
 // PendingRequest returns the active in-flight or unconfirmed request metadata.
-func (f *PreferenceField[T]) PendingRequest() PreferenceRequest { return f.pending }
+func (f *PreferenceField[T]) PendingRequest() PreferenceRequest {
+	return PreferenceRequest(f.saves.Pending())
+}

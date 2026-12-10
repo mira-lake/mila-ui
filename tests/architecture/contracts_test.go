@@ -61,6 +61,9 @@ var responsibilityLayer = map[string]int{
 	"internal/uishared/draggeom": 0, "internal/uishared/dragmotion": 0, "internal/uishared/keyutil": 0, "internal/uishared/uimath": 0,
 	"internal/uishared/paintutil": 0, "internal/uishared/seamdivider": 0, "internal/uishared/searchmatch": 0,
 	"internal/uishared/spinnerpaint": 0, "internal/uishared/tablecolumns": 0, "internal/uishared/terrainnative": 0,
+	"internal/uishared/navrow":       2,
+	"internal/uikernel/filetreecore": 0,
+	"internal/uikernel/statuscore":   0,
 	"internal/uikernel/backdropcore": 0,
 	"internal/uikernel/bellcore":     0,
 	"internal/uikernel/clustercore":  0,
@@ -141,7 +144,7 @@ var peerComposition = map[string]map[string]bool{
 	"ui/markdown":                     {"ui/codeblock": true},
 	"ui/markdowneditor":               {"ui/codeeditor": true, "ui/codeblock": true},
 	"ui/sidebar":                      {"ui/treetable": true},
-	"ui/threadpanel":                  {"ui/codeblock": true, "ui/codeeditor": true, "ui/diffviewer": true, "ui/filetree": true, "ui/imageviewer": true, "ui/markdown": true, "ui/markdowneditor": true, "ui/sidebar": true, "ui/timer": true},
+	"ui/threadpanel":                  {"ui/codeblock": true, "ui/codeeditor": true, "ui/diffviewer": true, "ui/filetree": true, "ui/imageviewer": true, "ui/markdown": true, "ui/markdowneditor": true, "ui/timer": true},
 	"ui/treetable":                    {"ui/table": true},
 }
 

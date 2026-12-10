@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -969,7 +970,7 @@ func styleWorkspaceRowSurface(c *ui.Context, row ui.Element, tok theme.Tokens, b
 	radius := tok.Radius.Control
 	hovered := interactive && row.Hovered()
 	pressed := interactive && row.Pressed()
-	fill := navigationRowFill(tok, selected, hovered, pressed)
+	fill := navrow.Fill(tok, selected, hovered, pressed)
 	if inLiftedCard && !selected && !containedSelected {
 		fill = ui.Transparent
 	}
@@ -997,7 +998,7 @@ func styleWorkspaceRowSurface(c *ui.Context, row ui.Element, tok theme.Tokens, b
 	row.Background(fill)
 	if black {
 		if focusVisible {
-			paintNavigationFocus(row, tok, radius)
+			navrow.PaintFocus(row, tok, radius)
 		} else if tok.HighContrast && selected {
 			edge := tok.Selection.Border
 			row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
@@ -1016,6 +1017,6 @@ func styleWorkspaceRowSurface(c *ui.Context, row ui.Element, tok theme.Tokens, b
 		})
 	}
 	if focusVisible {
-		paintNavigationFocus(row, tok, radius)
+		navrow.PaintFocus(row, tok, radius)
 	}
 }

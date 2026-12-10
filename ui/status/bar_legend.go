@@ -73,11 +73,11 @@ func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {
 	}
 	// The legend owns pin reconciliation against its status dictionary so
 	// subscribing bars with narrower dictionaries never wipe a valid pin.
-	insp.reconcile(table.index)
+	insp.inspection.Reconcile(table.index)
 	ownerID := root.ID()
 	services := c.Services()
 	mount.Bind(c, root, "bar-legend-mount", barInspectionMountKey{insp: insp, ownerID: ownerID}, func(k barInspectionMountKey) {
-		if k.insp.releaseOwner(k.ownerID) {
+		if k.insp.inspection.ReleaseOwner(k.ownerID) {
 			services.Invalidate()
 		}
 	})
@@ -127,7 +127,7 @@ func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {
 				if disabled {
 					return
 				}
-				insp.togglePin(id)
+				insp.inspection.TogglePin(id)
 				c.Invalidate()
 			})
 			if available {
@@ -147,16 +147,16 @@ func BarLegend(c *ui.Context, o BarLegendOptions) ui.Element {
 		insp.setLegendFocus(c, ownerID, focusedID)
 		// Scope Escape strictly to this legend root and only while a legend
 		// spotlight or pin can actually be dismissed, leaving host overlays intact.
-		if insp.hasDismissibleLegendState() {
+		if insp.inspection.Dismissible() {
 			root.OnShortcut(0, ui.KeyEscape, func() {
-				if insp.clearOnEscape() {
+				if insp.inspection.Dismiss() {
 					c.Invalidate()
 				}
 			})
 		}
 	}
 
-	activeID, filterActive := insp.legendHighlight()
+	activeID, filterActive := insp.inspection.Highlight()
 	for i, pill := range pills {
 		entry := local.visible[i]
 		id := entry.status.ID

@@ -48,11 +48,11 @@ func (v *treeView) header(c *ui.Context, label string, actions *fileTreeMenu) {
 			})
 		}
 		if o.OnAction != nil {
-			parent := m.directory(m.current())
+			parent := m.Directory(m.current())
 			if parent == (Item{}) {
-				parent = m.directory(o.Active)
+				parent = m.Directory(o.Active)
 			}
-			n := m.index[parent]
+			n := m.Nodes[parent]
 			style := buttonpkg.Style{Disabled: n == nil || n.ReadOnly || o.ReadOnly || m.pending != nil}
 			create := func(action FileTreeAction) func(*treeView) {
 				return func(live *treeView) {
@@ -68,7 +68,7 @@ func (v *treeView) header(c *ui.Context, label string, actions *fileTreeMenu) {
 			button("refresh", "Refresh", icons.RefreshCw(), buttonpkg.Style{Busy: o.Refreshing}, func(live *treeView) { live.refresh(ref) })
 		}
 		active := o.Active
-		button("reveal", "Reveal", icons.LocateFixed(), buttonpkg.Style{Disabled: !m.revealable(active)}, func(live *treeView) {
+		button("reveal", "Reveal", icons.LocateFixed(), buttonpkg.Style{Disabled: !m.Revealable(active)}, func(live *treeView) {
 			if live.o.Active == active {
 				live.s.Reveal(active)
 			}

@@ -1,0 +1,129 @@
+package statuscore
+
+import (
+	"math"
+	"testing"
+)
+
+func TestBarGeometryPaintingAndHitTesting(t *testing.T) {
+	r := Rect{X: .25, Y: 4, W: 15.5, H: 20}
+	for _, rtl := range []bool{false, true} {
+		layout := BarLayout{Count: 4, Scale: 2, VisualHeight: 8, MicroRadius: 3, GapWidth: 1, RTL: rtl}
+		g := layout.Geometry(r)
+		if !g.Matches(r, layout) || g.Count() != 4 || g.Radius != 1.5 {
+			t.Fatalf("geometry = %+v", g)
+		}
+		for i := 0; i < g.Count(); i++ {
+			slot := i
+			if rtl {
+				slot = 3 - i
+			}
+			want := Rect{X: .5 + float32(slot)*4, Y: 10, W: 3, H: 8}
+			if box := g.Rect(i); box != want {
+				t.Fatalf("rect %d, rtl=%t: %+v, want %+v", i, rtl, box, want)
+			}
+			cx := want.X - r.X + want.W/2
+			if g.CenterX(i) != cx || g.AnchorX(r.W, i, 4, rtl) != cx || g.At(cx, 10) != i {
+				t.Errorf("center/hit mismatch at %d", i)
+			}
+		}
+		for _, tc := range []struct {
+			x    float32
+			slot int
+		}{{.25, 0}, {3.74, 0}, {3.75, 1}, {15.25, 3}} {
+			want := tc.slot
+			if rtl {
+				want = 3 - want
+			}
+			if got := g.At(tc.x, 20); got != want {
+				t.Errorf("hit %.2f = %d, want %d", tc.x, got, want)
+			}
+		}
+		if g.At(0, 0) != -1 || g.At(16, 0) != -1 || g.At(1, -1) != -1 || g.At(1, 21) != -1 || g.Rect(4) != (Rect{}) || g.CenterX(-1) != 0 {
+			t.Fatal("out of bounds geometry")
+		}
+		r2 := r
+		r2.Y += 10
+		if !g.Matches(r2, layout) || layout.Geometry(r2).Rect(0).Y != 20 {
+			t.Fatal("local hit cache incorrectly depends on vertical origin")
+		}
+		r2.X++
+		if g.Matches(r2, layout) {
+			t.Fatal("changed horizontal origin reused")
+		}
+		layout.GapWidth++
+		if g.Matches(r, layout) {
+			t.Fatal("changed gap reused")
+		}
+	}
+}
+
+func TestBarGeometryDensityAndFallbacks(t *testing.T) {
+	for _, scale := range []float32{-1, 0, float32(math.NaN()), float32(math.Inf(1))} {
+		g := BarLayout{Count: 1, Scale: scale, VisualHeight: 50, GapWidth: 1}.Geometry(Rect{W: 3, H: 8})
+		if g.Rect(0) != (Rect{W: 3, H: 8}) {
+			t.Errorf("scale %v, rect %+v", scale, g.Rect(0))
+		}
+	}
+	for _, tc := range []struct {
+		n                   int
+		width, gap, wantGap float32
+	}{
+		{1, 4, 2, 0}, {3, 12, 2, 2}, {3, 8, 2, 1}, {4, 6, 2, 0}, {4, 12, .1, 1}, {7, 3, 2, 0},
+	} {
+		g := BarLayout{Count: tc.n, Scale: 1, VisualHeight: 4, MicroRadius: 2, GapWidth: tc.gap}.Geometry(Rect{W: tc.width, H: 4})
+		if g.gap != tc.wantGap {
+			t.Errorf("count %d, width %v: gap %v, want %v", tc.n, tc.width, g.gap, tc.wantGap)
+		}
+		for i := 0; i < tc.n; i++ {
+			box := g.Rect(i)
+			if box.X < 0 || box.W < 1 || box.X+box.W > tc.width || g.At(g.CenterX(i), 2) != i {
+				t.Errorf("count %d index %d: box %+v", tc.n, i, box)
+			}
+		}
+		if tc.width < float32(tc.n) && g.Radius != 0 {
+			t.Error("dense strip has rounded bars")
+		}
+	}
+	for _, r := range []Rect{{H: 2}, {W: 2}, {X: .2, W: .3, H: 1}} {
+		g := BarLayout{Count: 1, Scale: 1}.Geometry(r)
+		if g.Count() != 0 || g.At(0, 0) != -1 {
+			t.Fatalf("empty geometry %+v", g)
+		}
+	}
+	var empty BarGeometry
+	if empty.AnchorX(100, 0, 5, false) != 10 || empty.AnchorX(100, 0, 5, true) != 90 {
+		t.Error("fallback anchor order")
+	}
+}
+
+func TestBarHeightAndCapacity(t *testing.T) {
+	for _, tc := range []struct {
+		height         float32
+		compact, block bool
+		want           float32
+	}{
+		{0, false, false, 20}, {-1, true, false, 16}, {float32(math.NaN()), true, true, 10},
+		{float32(math.Inf(1)), false, true, 13}, {2, false, false, 8}, {90, true, true, 64}, {18, false, true, 18},
+	} {
+		if got := BarHeight(tc.height, tc.compact, tc.block); got != tc.want {
+			t.Errorf("height %+v = %v", tc, got)
+		}
+	}
+	for _, tc := range []struct {
+		total float64
+		parts []float64
+		want  bool
+	}{
+		{8, nil, true}, {8, []float64{2, 4}, true}, {8, []float64{2, 6}, true}, {8, []float64{3, 6}, false},
+		{0, nil, false}, {math.NaN(), nil, false}, {math.Inf(1), nil, false}, {8, []float64{-1}, false},
+		{8, []float64{math.NaN()}, false}, {8, []float64{math.Inf(1)}, false}, {math.MaxFloat64, []float64{math.MaxFloat64, math.MaxFloat64}, false},
+	} {
+		if got := ValidComposition(tc.total, tc.parts, func(v float64) float64 { return v }); got != tc.want {
+			t.Errorf("capacity %v, parts %v: %v", tc.total, tc.parts, got)
+		}
+	}
+	if Percent(2, 8) != 25 || Percent(0, 8) != 0 {
+		t.Error("capacity percent")
+	}
+}

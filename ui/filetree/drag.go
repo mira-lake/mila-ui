@@ -57,21 +57,13 @@ func (d *rowDragSource) payload(rows []int) any {
 		m.dirPress = nil
 	}
 	m.dirRelease = nil
-	items := make([]Item, 0, len(rows))
-	for _, i := range rows {
-		if i < 0 || i >= m.Outline.Rows() {
-			return nil
-		}
-		key := m.Outline.Item(i)
-		if m.index[key] == nil {
-			return nil
-		}
-		items = append(items, key)
+	top := m.DragItems(m.Outline, rows)
+	if len(top) == 0 {
+		return nil
 	}
-	top := m.topItems(items)
 	entries := make([]filedrag.Entry, len(top))
 	for i, item := range top {
-		n := m.index[item]
+		n := m.Nodes[item]
 		name := n.Name
 		if name == "" {
 			name = pathcore.LiteralBase(item.Ref.Path)
@@ -90,7 +82,7 @@ func (d *rowDragSource) payload(rows []int) any {
 				d.owner.prepare(m.compact)
 			}
 			for _, item := range top {
-				if m.index[item] == nil {
+				if m.Nodes[item] == nil {
 					return false
 				}
 			}

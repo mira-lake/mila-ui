@@ -4,7 +4,7 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -63,9 +63,9 @@ func ActionRow(c *ui.Context, label string, icon *ui.SVG, o ActionRowOptions) ui
 	}
 	hovered := !unavailable && row.Hovered()
 	pressed := !unavailable && row.Pressed()
-	row.Background(navigationRowFill(tok, o.Selected && !unavailable, hovered, pressed))
+	row.Background(navrow.Fill(tok, o.Selected && !unavailable, hovered, pressed))
 	if tok.Mode == theme.AppearanceBlack {
-		styleBlackNavigationRow(row, tok, radius, o.Selected && !unavailable)
+		navrow.StyleBlack(row, tok, radius, o.Selected && !unavailable)
 	} else {
 		tok.ConfigureFocusRing(row, false)
 	}
@@ -117,8 +117,7 @@ func ActionRow(c *ui.Context, label string, icon *ui.SVG, o ActionRowOptions) ui
 // Shift+Tab returns to the row, preserving the tree's other navigation keys.
 // Set a stable key before calling; attach the host's OnClick to the result.
 func RowAction(c *ui.Context, row ui.Element, label string, icon *ui.SVG) ui.Element {
-	action := button.IconButton(c, label, icon, button.Style{Variant: button.Quiet, Size: button.Small})
-	return StyleRowAction(row, action, false)
+	return navrow.RowAction(c, row, label, icon)
 }
 
 // StyleRowAction applies RowAction's hover reveal and keyboard navigation to an
@@ -126,14 +125,5 @@ func RowAction(c *ui.Context, row ui.Element, label string, icon *ui.SVG) ui.Ele
 // Set active while feedback or an undo window must remain visible after hover.
 // The supplied control owns activation; do not add an OnClick to an UndoButton.
 func StyleRowAction(row, action ui.Element, active bool) ui.Element {
-	visible := active || row.Hovered() || row.FocusVisible() || action.Focused() || (row.FocusWithin() && !row.Focused())
-	action.IgnoreInput(!visible)
-	if !visible {
-		action.Opacity(0)
-	}
-	if row.Focused() && action.Valid() && !action.IsDisabled() {
-		row.OnShortcut(0, ui.KeyTab, func() { action.IgnoreInput(false).Focus() })
-	}
-	action.OnShortcut(ui.Shift, ui.KeyTab, func() { row.Focus() })
-	return action
+	return navrow.StyleRowAction(row, action, active)
 }

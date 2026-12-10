@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/filetree"
@@ -17,7 +18,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/list"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
@@ -259,7 +259,7 @@ func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data Overv
 					leadIcon = collabFallbackIcon(item.Relation, runtimeKind)
 				}
 
-				row := sidebar.StyleNavigationRow(c, part.Row, 0, isCurrent).
+				row := navrow.StyleNavigationRow(c, part.Row, 0, isCurrent).
 					Height(28).Padding(0).PaddingStart(float32(part.Depth()) * 16).
 					Gap(theme.SpaceMicro).Label(item.Title).TextColor(tok.Text.Primary).FontWeight(400).
 					OnClick(func() { openCollabAndCloseHover(id) })
@@ -351,7 +351,7 @@ func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data Overv
 						})
 					}
 					renderOverviewTrailingSlot(c, trailingContent, func() {
-						sidebar.RowAction(c.Key("open-session"), row, openSessionLabel+": "+item.Title, icons.ArrowUpRight()).
+						navrow.RowAction(c.Key("open-session"), row, openSessionLabel+": "+item.Title, icons.ArrowUpRight()).
 							Size(overviewRowActionWidth, overviewRowActionWidth).OnClick(func() { openCollabAndCloseHover(id) })
 					})
 				})

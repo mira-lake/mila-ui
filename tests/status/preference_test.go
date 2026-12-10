@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
@@ -55,5 +56,20 @@ func TestEarlierReceiptWithEmptyDetail(t *testing.T) {
 		if got != "" {
 			t.Fatalf("%s: cleared host detail rendered as %q", locale, got)
 		}
+	}
+}
+
+func TestConfirmedSecretRetainsDraftType(t *testing.T) {
+	f := status.PreferenceField[any]{Value: input.SecretEdit{Clear: true}}
+	change := f.Begin("save")
+	if !f.Receive(change.PreferenceRequest, status.Confirmed, "", "") {
+		t.Fatal("current secret receipt was rejected")
+	}
+	if f.Value != (input.SecretEdit{}) || f.Stored != nil || !f.StoredKnown {
+		t.Fatalf("confirmed draft = %#v, stored = %#v, known = %t", f.Value, f.Stored, f.StoredKnown)
+	}
+	f.Close()
+	if f.Value != nil {
+		t.Fatalf("closed field retained %#v", f.Value)
 	}
 }

@@ -1,14 +1,13 @@
 package filetree
 
 import (
-	"cmp"
 	"slices"
 	"strconv"
-	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -70,33 +69,15 @@ type FileTreeActionRequest struct {
 	Name    string
 }
 
-type fileTreeRow struct {
-	parent   Item
-	depth    int
-	chain    []Item
-	Label    string
-	sortName string
-	children []Item
-}
+type fileTreeRow = filetreecore.Row[Item]
 
-type fileTreeStableItem struct {
-	ref FileRef
-	id  string
-}
-
-func fileTreeStableKey(item Item) fileTreeStableItem {
-	return fileTreeStableItem{fileTreeSource(item.Ref), item.ID}
+func fileTreeStableKey(item Item) Item {
+	item.Ref = fileTreeSource(item.Ref)
+	return item
 }
 
 func fileTreeSource(ref FileRef) FileRef {
-	ref.Path = ""
-	return ref
-}
-
-// Both positions refer to the source preorder. A root has parent -1.
-type fileTreePosition struct {
-	index  int
-	parent int
+	return FileRef(filetreecore.Ref(ref).Origin())
 }
 
 type dirClickCandidate struct {
@@ -108,18 +89,11 @@ type dirClickCandidate struct {
 }
 
 type fileTreeModel struct {
-	instanceID              uint64
-	ref                     FileRef
-	rootsInput              []*FileNode
-	dirty                   bool
-	index                   map[Item]*FileNode
-	positions               map[Item]fileTreePosition
-	order                   []Item
-	folded                  map[Item]string
-	unique                  map[fileTreeStableItem]Item
-	Rows                    map[Item]fileTreeRow
-	aliases                 map[Item]Item
-	Roots                   []Item
+	instanceID uint64
+	ref        FileRef
+	rootsInput []*FileNode
+	dirty      bool
+	filetreecore.Tree[Item, FileNode]
 	dockedRoots             []Item
 	query                   string
 	compiledQuery           searchmatch.Query
@@ -160,8 +134,6 @@ type fileTreeModel struct {
 	editGen                 uint64
 	visibleDraft            uint64
 	scrolledDraft           uint64
-	expansionDirty          bool
-	syncedOpen              map[Item]struct{}
 	drag                    *rowDragSource
 	enterSubmitted          bool
 	dirPress                *dirClickCandidate
@@ -209,7 +181,7 @@ func (s *State) IsDirectory(item Item) bool {
 		return false
 	}
 	m := s.prepare(s.model().compact)
-	n := m.index[item]
+	n := m.Nodes[item]
 	return n != nil && n.Directory
 }
 
@@ -220,12 +192,8 @@ func (s *State) Item(n *FileNode) Item {
 }
 
 func fileNodeItem(n *FileNode, source FileRef) Item {
-	ref := n.Ref
-	if ref == (FileRef{}) {
-		ref = source
-	}
-	ref.Path = n.Path
-	return Item{Ref: ref, ID: n.ID}
+	ref := filetreecore.Ref(n.Ref).At(filetreecore.Ref(source), n.Path)
+	return Item{Ref: FileRef(ref), ID: n.ID}
 }
 
 func (s *State) model() *fileTreeModel {
@@ -234,7 +202,10 @@ func (s *State) model() *fileTreeModel {
 		if s.view != nil && s.Selected == s.view.selected && fileTreeSource(ref) != fileTreeSource(s.view.ref) {
 			s.Selected = ""
 		}
-		s.view = &fileTreeModel{ref: ref, dirty: true, cursor: -1, Outline: &ui.OutlineState[Item]{}}
+		s.view = &fileTreeModel{
+			ref: ref, dirty: true, cursor: -1, Outline: &ui.OutlineState[Item]{},
+			Tree: filetreecore.New(func(n *FileNode) Item { return fileNodeItem(n, ref) }, fileTreeStableKey, describeNode),
+		}
 	}
 	return s.view
 }
@@ -250,27 +221,13 @@ func (s *State) invalidateView() {
 // the missing chain and call Reveal again.
 func (s *State) Reveal(item Item) bool {
 	m := s.prepare(s.model().compact)
-	if !m.revealable(item) {
+	if !m.Revealable(item) {
 		return false
 	}
-	for p := m.parent(item); p != (Item{}); p = m.parent(p) {
-		m.index[p].Expanded = true
-	}
+	m.ExpandAncestors(item)
 	s.Query, s.Selected = "", item.ID
 	m.reveal = item
 	m.projectionDirty = true
-	return true
-}
-
-func (m *fileTreeModel) revealable(item Item) bool {
-	if m.index[item] == nil {
-		return false
-	}
-	for key := item; key != (Item{}); key = m.parent(key) {
-		if m.excluded(m.index[key]) {
-			return false
-		}
-	}
 	return true
 }
 
@@ -279,34 +236,7 @@ func (m *fileTreeModel) revealable(item Item) bool {
 // An empty selection returns nil.
 func (s *State) Selection() []Item {
 	m := s.prepare(s.model().compact)
-	count := m.Chosen.Len()
-	if count == 0 {
-		return nil
-	}
-	items := make([]Item, 0, count)
-	if count > len(m.order)/2 {
-		// With most items chosen, a single source-order pass avoids sorting.
-		for _, key := range m.order {
-			if m.Chosen.Has(key) {
-				items = append(items, key)
-			}
-		}
-	} else {
-		indices := make([]int, 0, count)
-		for key := range m.Chosen.All() {
-			if pos, ok := m.positions[key]; ok {
-				indices = append(indices, pos.index)
-			}
-		}
-		slices.Sort(indices)
-		for _, index := range indices {
-			items = append(items, m.order[index])
-		}
-	}
-	if len(items) == 0 {
-		return nil
-	}
-	return items
+	return m.Tree.Selection(&m.Chosen)
 }
 
 // Edit starts a retained name draft for rename or creation. It does not modify
@@ -322,7 +252,7 @@ func (s *State) Edit(item Item, action FileTreeAction) bool {
 	m.editGen++
 	m.Edit, m.editAction, m.Name, m.errorText, m.focusEdit = item, action, "", "", true
 	if action == FileTreeRename {
-		m.Name = m.index[item].Name
+		m.Name = m.Nodes[item].Name
 	}
 	return true
 }
@@ -342,7 +272,7 @@ func (m *fileTreeModel) clearEdit() {
 }
 
 func (m *fileTreeModel) canRequest(action FileTreeAction, target Item) bool {
-	n := m.index[target]
+	n := m.Nodes[target]
 	if m.pending != nil || n == nil || n.ReadOnly {
 		return false
 	}
@@ -359,7 +289,7 @@ func (s *State) Request(action FileTreeAction, target Item, items []Item, name s
 		return FileTreeActionRequest{}, false
 	}
 	for _, item := range items {
-		if node := m.index[item]; node == nil || node.ReadOnly {
+		if node := m.Nodes[item]; node == nil || node.ReadOnly {
 			return FileTreeActionRequest{}, false
 		}
 	}
@@ -391,64 +321,16 @@ func (s *State) ResolveAction(q FileTreeActionRequest, detail string) bool {
 // Call on the owning UI thread.
 func (s *State) CanMove(items []Item, target Item) bool {
 	m := s.prepare(s.model().compact)
-	n := m.index[target]
-	if n == nil || !n.Directory || n.ReadOnly || n.LinkTarget != "" || len(items) == 0 || m.pending != nil {
-		return false
-	}
-	for _, item := range items {
-		n := m.index[item]
-		if n == nil || n.ReadOnly || fileTreeSource(item.Ref) != fileTreeSource(target.Ref) || m.parent(item) == target {
-			return false
-		}
-		for key := target; key != (Item{}); key = m.parent(key) {
-			if key == item {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-func (m *fileTreeModel) excluded(n *FileNode) bool {
-	return m.hideIgnored && n.Ignored || m.hideDotFiles && strings.HasPrefix(n.Name, ".")
-}
-
-func (m *fileTreeModel) matches(nodes []*FileNode, q searchmatch.Query) map[*FileNode]bool {
-	if q.Empty() {
-		return nil
-	}
-	matches := make(map[*FileNode]bool)
-	var visit func(*FileNode) bool
-	visit = func(n *FileNode) bool {
-		if m.excluded(n) {
-			return false
-		}
-		match := q.MatchAll(n.Name) || q.MatchAll(n.Path)
-		for _, child := range n.Children {
-			match = visit(child) || match
-		}
-		if match {
-			matches[n] = true
-		}
-		return match
-	}
-	for _, n := range nodes {
-		visit(n)
-	}
-	return matches
+	return m.pending == nil && m.Tree.CanMove(items, target, func(a, b Item) bool {
+		return fileTreeSource(a.Ref) == fileTreeSource(b.Ref)
+	})
 }
 
 // CollapseAll closes loaded directories and returns the cursor to its root.
 // The host's active document and unsent name draft remain unchanged.
 func (s *State) CollapseAll() {
 	m := s.prepare(s.model().compact)
-	key := m.projectedCursor()
-	for p := m.parent(key); p != (Item{}); p = m.parent(p) {
-		key = p
-	}
-	for _, n := range m.index {
-		n.Expanded = false
-	}
+	key := m.Tree.CollapseAll(m.projectedCursor())
 	m.Outline.Open.Clear()
 	m.Chosen.Clear()
 	if key != (Item{}) {
@@ -468,88 +350,10 @@ func (m *fileTreeModel) projectedCursor() Item {
 	return m.current()
 }
 
-func (m *fileTreeModel) parent(key Item) Item {
-	pos, ok := m.positions[key]
-	if !ok || pos.parent < 0 {
-		return Item{}
-	}
-	return m.order[pos.parent]
-}
-
-func (m *fileTreeModel) directory(key Item) Item {
-	if n := m.index[key]; n != nil && n.Directory {
-		return key
-	}
-	return m.parent(key)
-}
-
 func (m *fileTreeModel) inlineEdit() bool {
-	if m.editAction != FileTreeRename {
-		return false
-	}
-	row, exists := m.Rows[m.Edit]
-	if !exists {
-		return false
-	}
-	for p := row.parent; p != (Item{}); p = m.Rows[p].parent {
-		if !m.Outline.Open.Has(p) {
-			return false
-		}
-	}
-	return true
+	return m.editAction == FileTreeRename && m.Edit != (Item{}) && m.VisibleAncestor(m.Edit, &m.Outline.Open) == m.Edit
 }
 
 // NaturalCompareFiles compares names by digit-run magnitude without integer
 // overflow. Non-digit bytes retain lexical order; equal runs keep stable order.
-func NaturalCompareFiles(a, b string) int {
-	i, j := 0, 0
-	for i < len(a) && j < len(b) {
-		if a[i] >= '0' && a[i] <= '9' && b[j] >= '0' && b[j] <= '9' {
-			x, y := i, j
-			for i < len(a) && a[i] >= '0' && a[i] <= '9' {
-				i++
-			}
-			for j < len(b) && b[j] >= '0' && b[j] <= '9' {
-				j++
-			}
-			left, right := strings.TrimLeft(a[x:i], "0"), strings.TrimLeft(b[y:j], "0")
-			if n := cmp.Compare(len(left), len(right)); n != 0 {
-				return n
-			}
-			if n := strings.Compare(left, right); n != 0 {
-				return n
-			}
-			continue
-		}
-		if n := cmp.Compare(a[i], b[j]); n != 0 {
-			return n
-		}
-		i++
-		j++
-		if i == len(a) || j == len(b) {
-			return cmp.Compare(len(a)-i, len(b)-j)
-		}
-	}
-	return cmp.Compare(len(a)-i, len(b)-j)
-}
-
-func (m *fileTreeModel) topItems(items []Item) []Item {
-	set := map[Item]bool{}
-	for _, key := range items {
-		set[key] = true
-	}
-	var out []Item
-	for _, key := range items {
-		covered := false
-		for p := m.parent(key); p != (Item{}); p = m.parent(p) {
-			if set[p] {
-				covered = true
-				break
-			}
-		}
-		if !covered {
-			out = append(out, key)
-		}
-	}
-	return out
-}
+func NaturalCompareFiles(a, b string) int { return filetreecore.NaturalCompare(a, b) }

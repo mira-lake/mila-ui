@@ -1,9 +1,8 @@
 package status
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -73,21 +72,14 @@ func CompositionBar(c *ui.Context, total float64, parts []CompositionPart, fallb
 // geometry as CompositionBar. Caller supplies adjacent values and text legends.
 // Invalid values render fallback; parts are never normalized to fit the total.
 func CompositionTrack(c *ui.Context, total float64, parts []CompositionPart, fallback string) ui.Element {
-	valid := total > 0 && !math.IsInf(total, 0)
-	sum := float64(0)
-	for _, p := range parts {
-		valid = valid && p.Amount >= 0 && !math.IsInf(p.Amount, 0)
-		sum += p.Amount
-	}
-	valid = valid && sum <= total
-	if !valid {
+	if !statuscore.ValidComposition(total, parts, func(p CompositionPart) float64 { return p.Amount }) {
 		return ui.Text(c, fallback).Role(ui.RoleStatus)
 	}
 	tok := theme.TokensOf(c)
 	return ui.Row(c).FillWidth().Height(8).Radius(min(tok.Radius.Control, 8.0/2)).Clip().Background(tok.Border.Subtle).Children(func() {
 		for _, p := range parts {
 			if p.Amount > 0 {
-				ui.Box(c).WidthPercent(float32(p.Amount / total * 100)).Height(8).Background(p.Color)
+				ui.Box(c).WidthPercent(statuscore.Percent(p.Amount, total)).Height(8).Background(p.Color)
 			}
 		}
 	})

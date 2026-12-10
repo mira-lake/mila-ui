@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -109,19 +110,7 @@ type BarSegment struct {
 // clicked again or cleared with Escape. Hovering or focusing a segment inside
 // a connected [Bar] softly illuminates its status in the legend.
 type BarInspection struct {
-	pinned           BarStatusID
-	hasPinned        bool
-	legendHover      BarStatusID
-	legendHoverOwner uint64
-	legendFocus      BarStatusID
-	legendFocusOwner uint64
-	barHover         BarStatusID
-	barHoverOwner    uint64
-	barFocus         BarStatusID
-	barFocusOwner    uint64
-	suppressFocus    bool
-	lastLegendFocus  BarStatusID
-	hasLastFocus     bool
+	inspection statuscore.Inspection[BarStatusID]
 }
 
 // ActiveStatus returns the status currently spotlighted in priority order:
@@ -132,247 +121,55 @@ func (s *BarInspection) ActiveStatus() BarStatusID {
 	if s == nil {
 		return ""
 	}
-	if s.legendHover != "" {
-		return s.legendHover
-	}
-	if s.legendFocus != "" && !s.suppressFocus {
-		return s.legendFocus
-	}
-	if s.hasPinned {
-		return s.pinned
-	}
-	return ""
+	return s.inspection.Active()
 }
 
 // Pinned returns the pinned status ID, or an empty ID when nothing is pinned or
 // s is nil.
 func (s *BarInspection) Pinned() BarStatusID {
-	if s == nil || !s.hasPinned {
+	if s == nil {
 		return ""
 	}
-	return s.pinned
+	return s.inspection.Pinned()
 }
 
 // SetPinned pins id for legend spotlight filtering (re-enabling focus
 // spotlighting if previously dismissed by Escape), or clears the pin when id is
 // empty. Calling SetPinned on a nil receiver is a no-op.
 func (s *BarInspection) SetPinned(id BarStatusID) {
-	if s == nil {
-		return
+	if s != nil {
+		s.inspection.SetPinned(id)
 	}
-	if id == "" {
-		s.hasPinned = false
-		s.pinned = ""
-		return
-	}
-	s.pinned = id
-	s.hasPinned = true
-	s.suppressFocus = false
 }
 
 // Clear removes any pinned status spotlight without disturbing live legend
 // hover or focus. Calling Clear on a nil receiver is a no-op.
 func (s *BarInspection) Clear() {
-	if s == nil {
-		return
-	}
-	s.hasPinned = false
-	s.pinned = ""
-}
-
-func (s *BarInspection) togglePin(id BarStatusID) {
-	if s == nil || id == "" {
-		return
-	}
-	s.suppressFocus = false
-	if s.hasPinned && s.pinned == id {
-		s.hasPinned = false
-		s.pinned = ""
-		return
-	}
-	s.pinned = id
-	s.hasPinned = true
-}
-
-func (s *BarInspection) hasDismissibleLegendState() bool {
-	if s == nil {
-		return false
-	}
-	return s.hasPinned || (s.legendFocus != "" && !s.suppressFocus)
-}
-
-func (s *BarInspection) clearOnEscape() bool {
-	if s == nil {
-		return false
-	}
-	changed := s.hasPinned || (s.legendFocus != "" && !s.suppressFocus)
-	s.hasPinned = false
-	s.pinned = ""
-	if s.legendFocus != "" {
-		s.suppressFocus = true
-	}
-	return changed
-}
-
-func (s *BarInspection) reconcile(valid map[BarStatusID]int) {
-	if s == nil {
-		return
-	}
-	if s.hasPinned {
-		if _, ok := valid[s.pinned]; !ok {
-			s.hasPinned = false
-			s.pinned = ""
-		}
-	}
-}
-
-func (s *BarInspection) barActive() BarStatusID {
-	if s == nil {
-		return ""
-	}
-	if s.barHover != "" {
-		return s.barHover
-	}
-	return s.barFocus
-}
-
-func (s *BarInspection) legendHighlight() (id BarStatusID, filterActive bool) {
-	if s == nil {
-		return "", false
-	}
-	if active := s.ActiveStatus(); active != "" {
-		return active, true
-	}
-	return s.barActive(), false
+	s.SetPinned("")
 }
 
 func (s *BarInspection) setBarHover(c *ui.Context, owner uint64, id BarStatusID) {
-	if s == nil {
-		return
-	}
-	if id != "" {
-		if s.barHover != id || s.barHoverOwner != owner {
-			s.barHover = id
-			s.barHoverOwner = owner
-			c.Invalidate()
-		}
-		return
-	}
-	if s.barHoverOwner == owner {
-		if s.barHover != "" {
-			s.barHover = ""
-			c.Invalidate()
-		}
-		s.barHoverOwner = 0
+	if s.inspection.SetBarHover(owner, id) {
+		c.Invalidate()
 	}
 }
 
 func (s *BarInspection) setBarFocus(c *ui.Context, owner uint64, id BarStatusID) {
-	if s == nil {
-		return
-	}
-	if id != "" {
-		if s.barFocus != id || s.barFocusOwner != owner {
-			s.barFocus = id
-			s.barFocusOwner = owner
-			c.Invalidate()
-		}
-		return
-	}
-	if s.barFocusOwner == owner {
-		if s.barFocus != "" {
-			s.barFocus = ""
-			c.Invalidate()
-		}
-		s.barFocusOwner = 0
+	if s.inspection.SetBarFocus(owner, id) {
+		c.Invalidate()
 	}
 }
 
 func (s *BarInspection) setLegendHover(c *ui.Context, owner uint64, id BarStatusID) {
-	if s == nil {
-		return
-	}
-	if id != "" {
-		if s.legendHover != id || s.legendHoverOwner != owner {
-			s.legendHover = id
-			s.legendHoverOwner = owner
-			c.Invalidate()
-		}
-		return
-	}
-	if s.legendHoverOwner == owner {
-		if s.legendHover != "" {
-			s.legendHover = ""
-			c.Invalidate()
-		}
-		s.legendHoverOwner = 0
+	if s.inspection.SetLegendHover(owner, id) {
+		c.Invalidate()
 	}
 }
 
 func (s *BarInspection) setLegendFocus(c *ui.Context, owner uint64, id BarStatusID) {
-	if s == nil {
-		return
+	if s.inspection.SetLegendFocus(owner, id) {
+		c.Invalidate()
 	}
-	if id != "" {
-		if !s.hasLastFocus || s.lastLegendFocus != id {
-			s.suppressFocus = false
-		}
-		s.lastLegendFocus = id
-		s.hasLastFocus = true
-		if s.legendFocus != id || s.legendFocusOwner != owner {
-			s.legendFocus = id
-			s.legendFocusOwner = owner
-			c.Invalidate()
-		}
-		return
-	}
-	if s.legendFocusOwner == owner {
-		if s.legendFocus != "" {
-			s.legendFocus = ""
-			c.Invalidate()
-		}
-		s.legendFocusOwner = 0
-		s.hasLastFocus = false
-		s.suppressFocus = false
-	}
-}
-
-func (s *BarInspection) releaseOwner(owner uint64) bool {
-	if s == nil || owner == 0 {
-		return false
-	}
-	changed := false
-	if s.barHoverOwner == owner {
-		if s.barHover != "" {
-			changed = true
-		}
-		s.barHover = ""
-		s.barHoverOwner = 0
-	}
-	if s.barFocusOwner == owner {
-		if s.barFocus != "" {
-			changed = true
-		}
-		s.barFocus = ""
-		s.barFocusOwner = 0
-	}
-	if s.legendHoverOwner == owner {
-		if s.legendHover != "" {
-			changed = true
-		}
-		s.legendHover = ""
-		s.legendHoverOwner = 0
-	}
-	if s.legendFocusOwner == owner {
-		if s.legendFocus != "" {
-			changed = true
-		}
-		s.legendFocus = ""
-		s.legendFocusOwner = 0
-		s.hasLastFocus = false
-		s.suppressFocus = false
-	}
-	return changed
 }
 
 type barWindowEntry struct {

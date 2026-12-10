@@ -16,7 +16,7 @@ func (v *treeView) nameEditor(c *ui.Context) {
 	m, o := v.m, v.o
 	target, action, gen := m.Edit, m.editAction, m.editGen
 	v.builtDraft = gen
-	n := m.index[target]
+	n := m.Nodes[target]
 	readOnly := o.ReadOnly || o.OnAction == nil || !m.canRequest(action, target)
 	current := func() bool {
 		return v.canAct() && m.Edit == target && m.editGen == gen

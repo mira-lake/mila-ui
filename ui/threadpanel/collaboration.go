@@ -7,13 +7,13 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -879,7 +879,7 @@ func renderCollabRow(c *ui.Context, tree ui.TreeParts, state *CollaborationState
 	if spec.section == collabSecChildLayer3 {
 		startPad = collabLayer3StartPad
 	}
-	row := sidebar.StyleNavigationRow(c, part.Row, 0, spec.selected).
+	row := navrow.StyleNavigationRow(c, part.Row, 0, spec.selected).
 		Height(collabRowHeight).
 		Padding(0, collabRowPadX).
 		PaddingStart(startPad).

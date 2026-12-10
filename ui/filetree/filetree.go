@@ -4,6 +4,7 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
 )
 
 // FileNode is a caller-owned file or directory snapshot. IDs are stable within
@@ -125,13 +126,12 @@ func (s *State) beginRead(n *FileNode) FileTreeRead {
 	return read
 }
 
+func fileChildren(n *FileNode) []*FileNode { return n.Children }
+
 func findFileNode(nodes []*FileNode, match func(*FileNode) bool) *FileNode {
-	for _, n := range nodes {
+	for n := range filetreecore.Preorder(nodes, fileChildren) {
 		if match(n) {
 			return n
-		}
-		if child := findFileNode(n.Children, match); child != nil {
-			return child
 		}
 	}
 	return nil
@@ -168,16 +168,16 @@ func (s *State) Subscription(visible, connected, paused bool, current string) Fi
 	}
 	if q.Active {
 		q.CurrentPath = current
-		var visit func([]*FileNode)
-		visit = func(ns []*FileNode) {
-			for _, n := range ns {
-				if n.Directory && n.Expanded {
-					q.Directories = append(q.Directories, n.Path)
-					visit(n.Children)
-				}
+		for n := range filetreecore.Preorder(s.Nodes, func(n *FileNode) []*FileNode {
+			if n.Directory && n.Expanded {
+				return n.Children
+			}
+			return nil
+		}) {
+			if n.Directory && n.Expanded {
+				q.Directories = append(q.Directories, n.Path)
 			}
 		}
-		visit(s.Nodes)
 	}
 	return q
 }
@@ -191,32 +191,16 @@ func RetainFileNodes(old, next []*FileNode) {
 }
 
 func retainFileNodes(old, next []*FileNode, source FileRef) {
-	previous := make(map[Item]*FileNode, len(old))
-	for _, n := range old {
-		key := fileNodeItem(n, source)
-		if _, exists := previous[key]; !exists {
-			previous[key] = n
-		}
-	}
-	for _, n := range next {
-		if p := previous[fileNodeItem(n, source)]; p != nil && p.Directory == n.Directory {
-			n.Expanded = p.Expanded
-			if !n.Loaded || n.Partial {
-				n.Request, n.Loading = p.Request, p.Loading
-			} else {
-				// Complete host children supersede any earlier read of this
-				// directory. Unread descendants retain their own attempts below.
-				n.Request, n.Loading = 0, false
+	filetreecore.Retain(old, next, func(n *FileNode) Item { return fileNodeItem(n, source) },
+		func(n *FileNode) filetreecore.Snapshot[FileNode] {
+			return filetreecore.Snapshot[FileNode]{
+				Directory: n.Directory, Expanded: n.Expanded, Loaded: n.Loaded, Partial: n.Partial,
+				Request: n.Request, Loading: n.Loading, Children: n.Children,
 			}
-			if !n.Loaded {
-				n.Children = p.Children
-				n.Loaded = p.Loaded
-				n.Partial = p.Partial
-			} else {
-				retainFileNodes(p.Children, n.Children, source)
-			}
-		}
-	}
+		}, func(n *FileNode, state filetreecore.Snapshot[FileNode]) {
+			n.Expanded, n.Loaded, n.Partial = state.Expanded, state.Loaded, state.Partial
+			n.Request, n.Loading, n.Children = state.Request, state.Loading, state.Children
+		})
 }
 
 func (s *State) reconcileReads() {
@@ -224,34 +208,23 @@ func (s *State) reconcileReads() {
 		return
 	}
 	live := make(map[uint64]FileTreeRead, len(s.reads))
-	var visit func([]*FileNode)
-	visit = func(nodes []*FileNode) {
-		for _, n := range nodes {
-			if read, ok := s.reads[n.Request]; ok && n.Loading {
-				if n.Directory && read.Ref == s.Ref && read.Item == s.Item(n) {
-					live[n.Request] = read
-				} else {
-					n.Request, n.Loading = 0, false
-				}
+	for n := range filetreecore.Preorder(s.Nodes, fileChildren) {
+		if read, ok := s.reads[n.Request]; ok && n.Loading {
+			if n.Directory && read.Ref == s.Ref && read.Item == s.Item(n) {
+				live[n.Request] = read
+			} else {
+				n.Request, n.Loading = 0, false
 			}
-			visit(n.Children)
 		}
 	}
-	visit(s.Nodes)
 	s.reads = live
 }
 
 // CancelReads rejects pending directory results but preserves loaded rows/expansion.
 func (s *State) CancelReads() {
-	var visit func([]*FileNode)
-	visit = func(ns []*FileNode) {
-		for _, n := range ns {
-			n.Loading = false
-			n.Request = 0
-			visit(n.Children)
-		}
+	for n := range filetreecore.Preorder(s.Nodes, fileChildren) {
+		n.Loading, n.Request = false, 0
 	}
-	visit(s.Nodes)
 	clear(s.reads)
 	s.Invalidate()
 }

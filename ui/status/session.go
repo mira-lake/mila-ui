@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
@@ -97,18 +98,12 @@ type SessionStatusOptions struct {
 
 // SessionHasUnread reports unread content from either the independent unread
 // flag or the legacy SessionUnread tone; it does not mark the session as read.
-func SessionHasUnread(tone SessionTone, unread bool) bool { return unread || tone == SessionUnread }
+func SessionHasUnread(tone SessionTone, unread bool) bool {
+	return statuscore.Tone(tone).HasUnread(unread)
+}
 
 func sessionEffectiveTone(tone SessionTone, unread bool) SessionTone {
-	if tone == SessionIdle && unread {
-		return SessionUnread
-	}
-	switch tone {
-	case SessionIdle, SessionRunning, SessionWaiting, SessionInterrupting, SessionAgents, SessionUnread, SessionHibernated, SessionOffline, SessionError:
-		return tone
-	default:
-		return SessionUnknown
-	}
+	return SessionTone(statuscore.Tone(tone).Effective(unread))
 }
 
 // SessionStatusText returns the localized meaning of a primary session tone.
@@ -179,11 +174,9 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 		label = i18n.Text(c, "sessionWithQueuePaused", map[string]any{"status": label})
 	}
 	tok := theme.TokensOf(c)
-	if tone == SessionInterrupting {
-		tone = SessionRunning
-	}
-	color, pauseColor := sessionDotColors(tok, tone, o.Saturation)
-	focusedQuiet := o.Semantics == SessionDotFocused && (tone == SessionIdle || tone == SessionHibernated || tone == SessionOffline)
+	style := statuscore.Tone(tone).Dot(o.Semantics == SessionDotFocused, statuscore.Saturation(o.Saturation))
+	tone = SessionTone(style.Tone)
+	color, pauseColor := sessionDotColors(tok, style)
 	rtl := c.Direction() == ui.RightToLeft
 	reduced := motion.Reduced(c, o.ReduceMotion)
 	slotW := float32(12)
@@ -191,7 +184,7 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 		slotW = 28
 	}
 	dot := ui.Box(c).Size(slotW, 14).Shrink(0).Role(ui.RoleStatus).Label(label).Tooltip(label)
-	moving := !reduced && !focusedQuiet && !dot.IsDisabled() && (tone == SessionRunning || tone == SessionUnknown)
+	moving := !reduced && !style.Quiet && !dot.IsDisabled() && (tone == SessionRunning || tone == SessionUnknown)
 	var watch paintutil.DisabledWatch
 	var pace motion.FramePace
 	if moving {
@@ -215,7 +208,7 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			p.Fill(ui.Rect{X: bar1X, Y: barY, W: barW, H: barH}, pauseColor, barRadius)
 			p.Fill(ui.Rect{X: bar2X, Y: barY, W: barW, H: barH}, pauseColor, barRadius)
 		}
-		if focusedQuiet {
+		if style.Quiet {
 			quietBox := ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}
 			if tone == SessionOffline {
 				p.Stroke(quietBox, subtle, 2.5, 1)
@@ -256,7 +249,7 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			return
 		}
 		ink := color
-		if o.Saturation == SessionDotMonochrome {
+		if style.Monochrome {
 			if !animate {
 				paintMonochromeSessionDot(p, control, primary, tone, cx, cy, box, color)
 				return
@@ -306,50 +299,38 @@ func paintMonochromeSessionDot(p *ui.Painter, control, primary ui.Color, tone Se
 	}
 }
 
-func sessionDotColors(tok theme.Tokens, tone SessionTone, sat SessionDotSaturation) (dotColor, pauseColor ui.Color) {
+func sessionDotColors(tok theme.Tokens, style statuscore.Dot) (dotColor, pauseColor ui.Color) {
 	base := tok.Status.Neutral.Mark
-	urgent := false
-	chromatic := false
-	switch tone {
+	switch SessionTone(style.Tone) {
 	case SessionIdle:
 		base = tok.Border.Control
 	case SessionRunning:
 		base = tok.Status.Info.Mark
-		chromatic = true
 	case SessionWaiting:
 		base = tok.Status.Warning.Mark
-		chromatic = true
-		urgent = true
 	case SessionAgents:
 		base = tok.Accent.Purple.Mark
-		chromatic = true
 	case SessionUnread:
 		base = tok.Accent.Green.Mark
-		chromatic = true
 	case SessionError:
 		base = tok.Status.Danger.Mark
-		chromatic = true
-		urgent = true
 	}
-	if !chromatic && tok.Mode != theme.AppearanceLight {
+	if !style.Chromatic && tok.Mode != theme.AppearanceLight {
 		base = tok.Text.Tertiary
 	}
 	pause := tok.Status.Warning.Mark
-	switch sat {
-	case SessionDotSoft:
-		if chromatic {
-			mix := float32(0.50)
-			if urgent {
-				mix = 0.72
-			}
-			base = tok.Status.Neutral.Mark.Mix(base, mix)
-		}
-		pause = tok.Status.Neutral.Mark.Mix(pause, 0.65)
-	case SessionDotMonochrome:
-		if chromatic {
+	if style.Monochrome {
+		if style.Chromatic {
 			base = tok.Text.Secondary
 		}
 		pause = tok.Text.Secondary
+	} else {
+		if style.MarkMix < 1 {
+			base = tok.Status.Neutral.Mark.Mix(base, style.MarkMix)
+		}
+		if style.PauseMix < 1 {
+			pause = tok.Status.Neutral.Mark.Mix(pause, style.PauseMix)
+		}
 	}
 	return base, pause
 }
@@ -367,14 +348,14 @@ func SessionUnreadColor(t *ui.Theme) ui.Color {
 // theme tokens, tuned to the supplied dot saturation mode so leading unread
 // accents match [SessionStatusDot].
 func SessionUnreadInkForTokens(tok theme.Tokens, sat SessionDotSaturation) ui.Color {
-	switch sat {
-	case SessionDotSoft:
-		return tok.Status.Neutral.Mark.Mix(tok.Accent.Green.Mark, 0.50)
-	case SessionDotMonochrome:
+	style := statuscore.Unread.Dot(false, statuscore.Saturation(sat))
+	if style.Monochrome {
 		return tok.Text.Primary
-	default:
-		return tok.Accent.Green.Mark
 	}
+	if style.MarkMix < 1 {
+		return tok.Status.Neutral.Mark.Mix(tok.Accent.Green.Mark, style.MarkMix)
+	}
+	return tok.Accent.Green.Mark
 }
 
 // SessionUnreadInk returns the unread indicator ink tuned to the supplied dot

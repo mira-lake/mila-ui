@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -150,15 +151,15 @@ func (v *treeView) outline(c *ui.Context, label string, actions *fileTreeMenu, r
 		buildOutline := func() {
 			// The native outline flattens before its row builders handle disclosure
 			// and hover. Synchronize only rows made for this exact set of open items.
-			syncOpen = v.canAct() && m.query == "" && m.expansionChanged()
+			syncOpen = v.canAct() && m.query == "" && m.ExpansionChanged(&m.Outline.Open)
 			if syncOpen {
-				m.rememberOpen()
+				m.RememberOpen(&m.Outline.Open)
 			}
 			out = ui.Outline(c.Key(m.partKey("outline")), m.Outline, roots, func(key Item) []Item {
 				if docked && key == m.Edit {
 					return nil
 				}
-				return m.Rows[key].children
+				return m.Rows[key].Children
 			}, func(key Item) {
 				v.fileRow(c, key, docked && key == m.Edit, origApp, indentHook, indentClicked, indentDouble, recordHover)
 			}).Grow(1).MinHeight(0).FillWidth().Label(label)
@@ -224,7 +225,7 @@ func (v *treeView) outline(c *ui.Context, label string, actions *fileTreeMenu, r
 		m.clearHover()
 	}
 	v.restoreCursor(c, docked, out.InView())
-	if syncOpen && v.canAct() && !m.expansionChanged() {
+	if syncOpen && v.canAct() && !m.ExpansionChanged(&m.Outline.Open) {
 		v.syncExpansion(docked)
 	}
 }
@@ -241,7 +242,7 @@ func (v *treeView) rowLabels(c *ui.Context, docked bool) func(int) string {
 		if docked && key == m.Edit {
 			return m.Edit.Ref.Path
 		}
-		n := m.index[key]
+		n := m.Nodes[key]
 		if n == nil {
 			return ""
 		}
@@ -295,7 +296,7 @@ func (v *treeView) outlineCommands(c *ui.Context, out ui.Element, actions *fileT
 		}
 	})
 	out.OnShortcut(ui.Shift, ui.KeyF10, func() {
-		if key := m.current(); v.canAct() && m.Outline.List.Focused(c) && m.index[key] != nil {
+		if key := m.current(); v.canAct() && m.Outline.List.Focused(c) && m.Nodes[key] != nil {
 			actions.target, actions.open = key, true
 		}
 	})
@@ -316,23 +317,15 @@ func (v *treeView) outlineCommands(c *ui.Context, out ui.Element, actions *fileT
 func (v *treeView) restoreCursor(c *ui.Context, docked, inView bool) {
 	m, s := v.m, v.s
 	if m.resumeTop != (Item{}) {
-		for i := range m.Outline.Rows() {
-			if m.Outline.Item(i) == m.resumeTop {
-				m.Outline.List.ScrollTo(i, ui.Start)
-				break
-			}
+		if i := filetreecore.RowIndex(m.Outline, 0, m.resumeTop); i >= 0 {
+			m.Outline.List.ScrollTo(i, ui.Start)
 		}
 		m.resumeTop = Item{}
 	}
 	if m.restore != (Item{}) {
-		for i := range m.Outline.Rows() {
-			if m.Outline.Item(i) == m.restore {
-				if m.cursor != i {
-					m.cursor = i
-					c.Invalidate()
-				}
-				break
-			}
+		if i := filetreecore.RowIndex(m.Outline, 0, m.restore); i >= 0 && m.cursor != i {
+			m.cursor = i
+			c.Invalidate()
 		}
 		m.restore = Item{}
 	}
@@ -346,29 +339,23 @@ func (v *treeView) restoreCursor(c *ui.Context, docked, inView bool) {
 		if docked {
 			start = 1
 		}
-		for i := start; i < m.Outline.Rows(); i++ {
-			if m.Outline.Item(i) == target {
-				m.Outline.List.ScrollIntoView(i)
-				c.Invalidate()
-				break
-			}
+		if i := filetreecore.RowIndex(m.Outline, start, target); i >= 0 {
+			m.Outline.List.ScrollIntoView(i)
+			c.Invalidate()
 		}
 	}
 	if m.available && inView && m.focusEdit && m.editAction == FileTreeRename && m.scrolledDraft != m.editGen {
-		for i := range m.Outline.Rows() {
-			if m.Outline.Item(i) == m.Edit {
-				m.scrolledDraft = m.editGen
-				m.Outline.List.ScrollIntoView(i)
-				c.Invalidate()
-				break
-			}
+		if i := filetreecore.RowIndex(m.Outline, 0, m.Edit); i >= 0 {
+			m.scrolledDraft = m.editGen
+			m.Outline.List.ScrollIntoView(i)
+			c.Invalidate()
 		}
 	}
 }
 
 func (v *treeView) selectRow(key Item) {
 	m, s := v.m, v.s
-	if s.prepare(v.o.Compact).index[key] == nil || m.current() != key {
+	if s.prepare(v.o.Compact).Nodes[key] == nil || m.current() != key {
 		return
 	}
 	s.Selected, m.selected = key.ID, key.ID
@@ -383,10 +370,7 @@ func (v *treeView) selectRow(key Item) {
 }
 
 func (m *fileTreeModel) current() Item {
-	if m.cursor >= 0 && m.cursor < m.Outline.Rows() {
-		return m.Outline.Item(m.cursor)
-	}
-	return Item{}
+	return filetreecore.ItemAt(m.Outline, m.cursor)
 }
 
 func (v *treeView) submitRow(key Item, enter bool) {
@@ -394,7 +378,7 @@ func (v *treeView) submitRow(key Item, enter bool) {
 		return
 	}
 	m, o, s := v.m, v.o, v.s
-	n := s.prepare(o.Compact).index[key]
+	n := s.prepare(o.Compact).Nodes[key]
 	if n == nil {
 		return
 	}
@@ -403,7 +387,7 @@ func (v *treeView) submitRow(key Item, enter bool) {
 			return
 		}
 		row, ok := m.Rows[key]
-		if !ok || row.children == nil || (m.Edit == key && m.editAction == FileTreeRename) {
+		if !ok || row.Children == nil || (m.Edit == key && m.editAction == FileTreeRename) {
 			return
 		}
 		if s.Selected != key.ID || m.selected != key.ID || m.Chosen.Len() != 1 || !m.Chosen.Has(key) {
@@ -426,7 +410,7 @@ func (v *treeView) activate(key Item, permanent bool) {
 	}
 	o := v.o
 	// A selection callback may have published a different snapshot.
-	n := v.s.prepare(o.Compact).index[key]
+	n := v.s.prepare(o.Compact).Nodes[key]
 	if n == nil || n.Directory {
 		return
 	}
@@ -445,19 +429,15 @@ func (m *fileTreeModel) selectRequested(c *ui.Context, s *State, docked bool) {
 	if docked {
 		start = 1
 	}
-	target, id := m.aliases[m.reveal], s.Selected
+	target, id := m.Aliases[m.reveal], s.Selected
 	if m.reveal != (Item{}) {
 		id = ""
 	}
-	for i := start; i < m.Outline.Rows(); i++ {
-		key := m.Outline.Item(i)
-		if key == target || key.ID == id {
-			m.cursor = i
-			m.Chosen.Add(key)
-			m.Outline.List.ScrollIntoView(i)
-			c.Invalidate()
-			break
-		}
+	if i := filetreecore.FindRow(m.Outline, start, func(key Item) bool { return key == target || key.ID == id }); i >= 0 {
+		m.cursor = i
+		m.Chosen.Add(m.Outline.Item(i))
+		m.Outline.List.ScrollIntoView(i)
+		c.Invalidate()
 	}
 	s.Selected = m.current().ID
 	m.selected, m.reveal = s.Selected, Item{}

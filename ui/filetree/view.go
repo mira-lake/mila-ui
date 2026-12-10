@@ -136,7 +136,7 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 		} else {
 			m.clearRevealSweep()
 		}
-	} else if m.revealSweepKey != (Item{}) && (o.Active != m.revealSweepActive || m.aliases[m.revealSweepKey] == (Item{})) {
+	} else if m.revealSweepKey != (Item{}) && (o.Active != m.revealSweepActive || m.Aliases[m.revealSweepKey] == (Item{})) {
 		m.clearRevealSweep()
 	}
 	v := treeView{
@@ -150,7 +150,7 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 	}
 	v.bind(c, root)
 	actions := ui.Local(root, "actions", func() fileTreeMenu { return fileTreeMenu{} })
-	if !m.available || actions.model != m || actions.embedded != o.HideHeader || actions.open && m.index[actions.target] == nil {
+	if !m.available || actions.model != m || actions.embedded != o.HideHeader || actions.open && m.Nodes[actions.target] == nil {
 		*actions = fileTreeMenu{model: m, embedded: o.HideHeader}
 	}
 	height := positiveSize(o.Height, 340)
@@ -181,7 +181,7 @@ func FileTree(c *ui.Context, s *State, o Options) ui.Element {
 		if m.available && m.Edit != (Item{}) && m.editAction != FileTreeRename {
 			ui.Column(c).FillWidth().Padding(4, 10, 8).Gap(4).Children(func() {
 				ui.Text(c, m.Edit.Ref.Path).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…")
-				if m.index[m.Edit] == nil {
+				if m.Nodes[m.Edit] == nil {
 					ui.Text(c, fileTreeText(c, "Missing")).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text)
 				}
 				v.nameEditor(c)
@@ -225,8 +225,8 @@ func (s *State) prepareView(o Options) (*fileTreeModel, Item, bool) {
 		m.followPending = Item{}
 	}
 	m.autoReveal, m.lastActive = o.AutoReveal, o.Active
-	if target := m.followPending; target != (Item{}) && m.revealable(target) {
-		if _, visible := m.aliases[target]; m.query != "" && visible {
+	if target := m.followPending; target != (Item{}) && m.Revealable(target) {
+		if _, visible := m.Aliases[target]; m.query != "" && visible {
 			s.Selected, m.reveal = target.ID, target
 		} else {
 			s.Reveal(target)
@@ -239,22 +239,13 @@ func (s *State) prepareView(o Options) (*fileTreeModel, Item, bool) {
 	if o.RevealSeq != 0 && o.RevealSeq != m.lastRevealSeq {
 		m.lastRevealSeq = o.RevealSeq
 		didReveal = true
-		if target := o.Active; target != (Item{}) && m.revealable(target) {
-			if m.query == "" {
-				expandedAny := false
-				for p := m.parent(target); p != (Item{}); p = m.parent(p) {
-					if pn := m.index[p]; pn != nil && !pn.Expanded {
-						pn.Expanded = true
-						expandedAny = true
-					}
-				}
-				if expandedAny {
-					m.projectionDirty = true
-					m = s.prepare(o.Compact)
-				}
+		if target := o.Active; target != (Item{}) && m.Revealable(target) {
+			if m.query == "" && m.ExpandAncestors(target) {
+				m.projectionDirty = true
+				m = s.prepare(o.Compact)
 			}
-			if alias, visible := m.aliases[target]; visible {
-				for p := m.Rows[alias].parent; p != (Item{}); p = m.Rows[p].parent {
+			if alias, visible := m.Aliases[target]; visible {
+				for p := m.Rows[alias].Parent; p != (Item{}); p = m.Rows[p].Parent {
 					m.Outline.Open.Add(p)
 				}
 				m.scrollReveal = alias
@@ -262,7 +253,7 @@ func (s *State) prepareView(o Options) (*fileTreeModel, Item, bool) {
 			}
 		}
 	}
-	m.activeDir = m.directory(o.Active)
+	m.activeDir = m.Directory(o.Active)
 	return m, revealedItem, didReveal
 }
 

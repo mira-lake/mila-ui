@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -418,7 +419,7 @@ func (b *sidebarTreeBuilder) buildSiblings(c *ui.Context, tree ui.TreeParts, sib
 		}
 		rowFill := ui.Transparent
 		if !b.o.TreeGuides {
-			rowFill = styleNavigationRow(row, indent, selected, b.tok)
+			rowFill = navrow.StyleIndented(row, indent, selected, b.tok)
 			row.Padding(0, 12).PaddingStart(12 + indent)
 		}
 		if b.o.Trailing != nil {
@@ -863,10 +864,10 @@ func sidebarHasLeafIcon(nodes []SidebarNode) bool {
 func plainSidebarChildIndent(n *SidebarNode, indent float32, topSection bool) float32 {
 	titleStart := indent
 	if topSection {
-		titleStart += sectionMarkWidth + sidebarRowGap
+		titleStart += sectionMarkWidth + navrow.Gap
 	}
 	if n.Icon != nil {
-		titleStart += theme.IconDefault + sidebarRowGap
+		titleStart += theme.IconDefault + navrow.Gap
 	}
 	childLeafIcon := sidebarHasLeafIcon(n.Children)
 	for i := range n.Children {

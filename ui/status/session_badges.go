@@ -1,10 +1,10 @@
 package status
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -43,21 +43,7 @@ type SessionRuntimeOptions struct {
 // SessionRuntimeText returns the universal English short label for kind and
 // optional shell profile. Empty or unrecognized kinds return an empty string.
 func SessionRuntimeText(kind SessionRuntimeKind, profile string) string {
-	switch kind {
-	case RuntimeAgent:
-		return "Agent"
-	case RuntimeCLI:
-		return "CLI"
-	case RuntimeExec:
-		return "Exec"
-	case RuntimeShell:
-		if p := strings.TrimSpace(profile); p != "" {
-			return p
-		}
-		return "Shell"
-	default:
-		return ""
-	}
+	return statuscore.RuntimeText(string(kind), profile)
 }
 
 func sessionRuntimeTone(tok theme.Tokens, kind SessionRuntimeKind) theme.Tone {
@@ -125,17 +111,6 @@ type SessionWorkerBadgeOptions struct {
 	Tint  theme.Tint
 }
 
-func formatSessionBadgeCount(count, maxVal int) string {
-	limit := maxVal
-	if limit <= 0 {
-		limit = 99
-	}
-	if count > limit {
-		return strconv.Itoa(limit) + "+"
-	}
-	return strconv.Itoa(count)
-}
-
 func renderSessionCountDot(c *ui.Context, dotColor ui.Color) {
 	ui.Box(c).Size(6, 6).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		box := ui.Rect{X: r.X + (r.W-5)/2, Y: r.Y + (r.H-5)/2, W: 5, H: 5}
@@ -184,7 +159,7 @@ func renderSessionCountBadge(c *ui.Context, tok theme.Tokens, count, maxCount in
 		styleSessionMicroBadge(el, tok, tone)
 		return el
 	}
-	display := formatSessionBadgeCount(count, maxCount)
+	display := statuscore.BadgeCount(count, maxCount)
 	el := ui.Row(c).MinHeight(18).Shrink(0).Padding(0, theme.SpaceMicro).Gap(theme.SpaceMicro).
 		AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleGroup).Label(label).Tooltip(label)
 	styleSessionMicroBadge(el, tok, tone)
