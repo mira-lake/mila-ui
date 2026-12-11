@@ -1,0 +1,277 @@
+package treetable_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/treetable"
+)
+
+func TestTreeTableRetainedAction(t *testing.T) {
+	const delay = 300 * time.Millisecond
+	for _, change := range []string{"unrelated", "target", "source", "disabled", "row disabled", "removed", "unmounted"} {
+		t.Run(change, func(t *testing.T) {
+			group := treetable.TreeTableRow{ID: "group", Children: []treetable.TreeTableRow{{ID: "child"}}}
+			st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{group})
+			if err != nil {
+				t.Fatal(err)
+			}
+			active := ui.NewSignal(st)
+			target := ui.NewSignal("original")
+			disabled := ui.NewSignal(false)
+			var undo button.UndoButtonState
+			var called string
+			var at time.Time
+			h := testkit.New(t, func() {
+				treetable.TreeTable(nil, []ui.TableColumn{{ID: "name"}, {ID: "action", Width: 200}}, func(id string, col int) {
+					if col == 0 {
+						ui.Text(func() string { return active.Get().Label(id) })
+					} else if id == group.ID {
+						ui.DynamicOn(target.Get, func(value string) {
+							button.UndoButton(&undo, "Restore", button.UndoButtonOptions{
+								Duration: delay, UndoLabel: "Undo",
+								Style: button.Style{Size: button.Small, ReduceMotion: true},
+								OnCommit: func(ticket uint64) {
+									called = value
+									at = ui.Current().Now()
+									undo.Complete(ticket, nil)
+								},
+							})
+						})
+					}
+				}, treetable.Options{
+					StateFunc: active.Get, DisabledFunc: disabled.Get, RetainCells: true, ReduceMotion: true,
+				}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(500, 280))
+
+			deadline := h.Now().Add(delay)
+			h.MustClick("Restore")
+			h.Advance(80 * time.Millisecond)
+			if undo.Phase() != button.UndoPending {
+				t.Fatal("restore did not enter the undo window")
+			}
+
+			rows := []treetable.TreeTableRow{{ID: "other", HasChildren: true}, group}
+			switch change {
+			case "unrelated":
+				if err := st.ReplaceRows(rows); err != nil {
+					t.Fatal(err)
+				}
+				h.Frame()
+				req, ok := st.RequestChildren("other")
+				if !ok {
+					t.Fatal("could not load the other branch")
+				}
+				if err := st.ReceiveChildren(req, []treetable.TreeTableRow{{ID: "new"}}, nil); err != nil {
+					t.Fatal(err)
+				}
+				h.Frame()
+				if !h.Focused("Undo") || st.IsExpanded(group.ID) {
+					t.Fatal("embedded action lost focus or toggled the branch")
+				}
+				// Advance includes one final frame. Stop two frames short
+				// and then cross the original deadline and drain its post.
+				h.Advance(deadline.Sub(h.Now()) - 48*time.Millisecond)
+				if called != "" || undo.Phase() != button.UndoPending {
+					t.Fatalf("early commit or cancellation at %v", h.Now().Sub(deadline))
+				}
+				h.SettleFrames(3)
+				if called != "original" || !at.Equal(deadline) {
+					t.Fatalf("committed %q at %v, want original at %v", called, at, deadline)
+				}
+				return
+			case "target":
+				target.Set("replacement")
+				if err := st.ReplaceRows(rows); err != nil {
+					t.Fatal(err)
+				}
+			case "source":
+				next, err := treetable.NewTreeTableState(rows)
+				if err != nil {
+					t.Fatal(err)
+				}
+				active.Set(next)
+			case "disabled":
+				disabled.Set(true)
+			case "row disabled":
+				rows[1].Disabled = true
+				if err := st.ReplaceRows(rows); err != nil {
+					t.Fatal(err)
+				}
+			case "removed":
+				if err := st.ReplaceRows(rows[:1]); err != nil {
+					t.Fatal(err)
+				}
+			case "unmounted":
+				active.Set(nil)
+			}
+			h.Frame()
+			if undo.Phase() != button.UndoIdle {
+				t.Fatalf("retired action phase=%v, want idle", undo.Phase())
+			}
+			// A paint already requested by the embedded button may still
+			// be due on the next refresh. Its deadline must be gone.
+			h.Frame()
+			if h.Timers() != 0 {
+				t.Fatalf("retired action left %d timers", h.Timers())
+			}
+			disabled.Set(false)
+			h.Advance(delay)
+			if called != "" {
+				t.Fatalf("retired action committed %q", called)
+			}
+		})
+	}
+}
+
+func TestTreeTableDefaultSnapshotRefreshesExternalCells(t *testing.T) {
+	rows := []treetable.TreeTableRow{{ID: "group", Children: []treetable.TreeTableRow{{ID: "child"}}}}
+	st, err := treetable.NewTreeTableState(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value := "first"
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "name"}}, func(string, int) {
+			ui.Text(value)
+		}, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
+	})
+	if !h.HasText(value) {
+		t.Fatal("missing initial value")
+	}
+	value = "second"
+	if err := st.ReplaceRows(rows); err != nil {
+		t.Fatal(err)
+	}
+	h.Frame()
+	if !h.HasText(value) || h.HasText("first") {
+		t.Fatalf("external value after replacement: %v", h.Texts())
+	}
+	req, ok := st.RequestChildren("group")
+	if !ok {
+		t.Fatal("could not refresh children")
+	}
+	value = "third"
+	if err := st.ReceiveChildren(req, rows[0].Children, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.Frame()
+	if !h.HasText(value) || h.HasText("second") {
+		t.Fatalf("external value after reply: %v", h.Texts())
+	}
+}
+
+func TestTreeTableRetainedHierarchy(t *testing.T) {
+	row := treetable.TreeTableRow{ID: "branch", Label: "Original"}
+	parent := treetable.TreeTableRow{ID: "parent", Children: []treetable.TreeTableRow{{ID: "other"}}}
+	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{row, parent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.SetExpanded("parent", true)
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}, nil, treetable.Options{
+			RetainCells: true, Selectable: true, ReduceMotion: true,
+			Compare: func(_, a, b string) int { return strings.Compare(a, b) },
+		}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(500, 360))
+	h.SetLocale("en")
+	clickTreeRow(t, h.Tester, "Original")
+	start := h.MustAccessByRole(ui.RoleText, "Original").Bounds
+	row.Label = "Renamed"
+	row.Children = []treetable.TreeTableRow{{ID: "leaf"}}
+	parent.Children = append(parent.Children, row)
+	replace := func(rows ...treetable.TreeTableRow) {
+		t.Helper()
+		if err := st.ReplaceRows(rows); err != nil {
+			t.Fatal(err)
+		}
+		h.Frame()
+	}
+	replace(parent)
+	disc := h.MustAccessByRole(ui.RoleDisclosure, "Expand Renamed")
+	if disc.Level != 2 || disc.PosInSet != 2 || disc.SetSize != 2 || disc.Disabled {
+		t.Fatalf("reparented disclosure: %+v", disc)
+	}
+	if !h.HasText("Renamed") || h.HasText("Original") || h.MustAccessByRole(ui.RoleText, "Renamed").Bounds.X <= start.X || st.CurrentID() != row.ID {
+		t.Fatalf("reparented row lost its cursor, label or indent: %q %v", st.CurrentID(), h.Texts())
+	}
+	st.SetSort(ui.SortOrder{Column: "name"})
+	h.Frame()
+	disc = h.MustAccessByRole(ui.RoleDisclosure, "Expand Renamed")
+	if disc.PosInSet != 1 || disc.SetSize != 2 {
+		t.Fatalf("sorted disclosure: %+v", disc)
+	}
+	h.MustClick("Select Renamed")
+	if st.CheckState("leaf") != ui.CheckOn || st.IsExpanded(row.ID) {
+		t.Fatal("checkbox did not select the new child independently")
+	}
+	pt := h.MustAccessByRole(ui.RoleText, "Renamed").Bounds.Center()
+	h.Press(pt, 0)
+	replace(parent)
+	h.Release(pt)
+	if st.IsExpanded(row.ID) {
+		t.Fatal("press spanning a replacement toggled the branch")
+	}
+	clickTreeRow(t, h.Tester, "Renamed")
+	if !st.IsExpanded(row.ID) || !h.HasText("leaf") {
+		t.Fatal("fresh click did not expand the new branch")
+	}
+	parent.Disabled = true
+	replace(parent)
+	if !h.MustAccessByRole(ui.RoleDisclosure, "Collapse Renamed").Disabled || st.CanSelect("leaf") {
+		t.Fatal("descendant ignored inherited disablement")
+	}
+	clickTreeRow(t, h.Tester, "Renamed")
+	if !st.IsExpanded(row.ID) {
+		t.Fatal("disabled branch collapsed")
+	}
+	row.Children = nil
+	replace(row)
+	if _, ok := h.AccessByRole(ui.RoleDisclosure, ""); ok || h.MustAccessByRole(ui.RoleText, "Renamed").Bounds.X != start.X || !st.CanSelect(row.ID) {
+		t.Fatal("terminal row retained branch metadata")
+	}
+}
+
+func TestTreeTableRetainedVirtualWindow(t *testing.T) {
+	rows := benchmarkTreeRows(10000)[0].Children
+	st, err := treetable.NewTreeTableState(rows[:100])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mounted, retired int
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "name"}}, func(id string, _ int) {
+			mounted++
+			ui.OnCleanup(func() { retired++ })
+			ui.Text(func() string { return st.Label(id) })
+		}, treetable.Options{RetainCells: true, Selectable: true, ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(450, 220))
+	clickTreeRow(t, h.Tester, rows[0].Label)
+	h.Key(0, ui.KeySpace)
+	initial := mounted
+	if err := st.ReplaceRows(rows); err != nil {
+		t.Fatal(err)
+	}
+	h.SettleFrames(100)
+	if initial == 0 || initial >= 100 || mounted != initial || retired != 0 || st.CurrentID() != rows[0].ID || st.CheckState(rows[0].ID) != ui.CheckOn {
+		t.Fatalf("window changed on growth: initial=%d mounted=%d retired=%d cursor=%q", initial, mounted, retired, st.CurrentID())
+	}
+	h.Key(0, ui.KeyEnd)
+	last := rows[len(rows)-1]
+	if !h.HasText(last.Label) || st.CurrentID() != last.ID || retired == 0 || mounted >= 100 {
+		t.Fatalf("window after End: mounted=%d retired=%d cursor=%q", mounted, retired, st.CurrentID())
+	}
+	if err := st.ReplaceRows(nil); err != nil {
+		t.Fatal(err)
+	}
+	h.Frame()
+	if mounted != retired || st.CurrentID() != "" || h.Timers() != 0 {
+		t.Fatalf("empty window: mounted=%d retired=%d cursor=%q timers=%d", mounted, retired, st.CurrentID(), h.Timers())
+	}
+}

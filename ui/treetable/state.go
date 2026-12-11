@@ -628,18 +628,19 @@ func (s *State) siblingPlace(key treeTableKey) (pos, size int) {
 	return 0, 0
 }
 
-func (s *State) visibleItems(sortOrder ui.SortOrder, compare func(column, a, b string) int) []treeRowItem {
+func (s *State) visibleItems(sortOrder ui.SortOrder, compare func(column, a, b string) int, retainCells bool) []treeRowItem {
 	s.prepareOrder(sortOrder, compare)
 	keys := s.tree.VisibleKeys(&s.open)
 	if len(keys) == 0 {
 		return nil
 	}
-	rev := s.snapshotSeq
 	items := make([]treeRowItem, len(keys))
 	for i, k := range keys {
-		items[i] = treeRowItem{
-			key:         k,
-			snapshotRev: rev,
+		items[i].key = k
+		// The virtual list compares the entire item when a key survives.
+		// Data cells with live bindings can follow the surviving node.
+		if !retainCells || k.Notice {
+			items[i].snapshotRev = s.snapshotSeq
 		}
 	}
 	return items
