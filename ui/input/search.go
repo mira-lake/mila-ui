@@ -51,9 +51,9 @@ func SearchInput(c *ui.Context, value *string, o SearchOptions) ui.Element {
 		clearLabel = i18n.Text(c, "inputSearchClear", nil)
 	}
 
-	var editor ui.Element
+	var frame, editor ui.Element
 	clearQuery := func() {
-		if value == nil || *value == "" {
+		if frame.IsDisabled() || o.Disabled || o.ReadOnly || value == nil || *value == "" {
 			return
 		}
 		*value = ""
@@ -71,7 +71,8 @@ func SearchInput(c *ui.Context, value *string, o SearchOptions) ui.Element {
 		leadingIcon = icons.Search()
 	}
 
-	frame, ed := inputControl(c, value, Options{
+	var ed ui.Element
+	frame, ed = inputControl(c, value, Options{
 		Label:       label,
 		Placeholder: o.Placeholder,
 		Icon:        leadingIcon,
@@ -80,11 +81,11 @@ func SearchInput(c *ui.Context, value *string, o SearchOptions) ui.Element {
 		Disabled:    o.Disabled,
 		ReadOnly:    o.ReadOnly,
 		MaxLength:   o.MaxLength,
-	}, nil, func() {
-		if !canClear {
+	}, nil, func(_ ui.Element, disabled bool, ownerGen uint64) {
+		if !canClear || disabled {
 			return
 		}
-		c.Key("clear")
+		c.Key(genKey(&clearKeys, "clear-", ownerGen))
 		clearBtn := button.IconButton(c, clearLabel, icons.X(), button.Style{
 			Variant:      button.Quiet,
 			Size:         button.Mini,
@@ -100,7 +101,7 @@ func SearchInput(c *ui.Context, value *string, o SearchOptions) ui.Element {
 	if o.Pill && o.Appearance != Underlined && o.Appearance != Borderless {
 		frame.Radius(tok.Radius.Pill)
 	}
-	if canClear && !o.DisableEscapeClear {
+	if canClear && !frame.IsDisabled() && !o.DisableEscapeClear {
 		keys := overlay.TrackPreedit(editor)
 		if keys.Shortcut(editor, 0, ui.KeyEscape) {
 			frame.SetChanged().OnChange(clearQuery)

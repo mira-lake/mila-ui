@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -25,14 +26,6 @@ const (
 	FloatInside
 )
 
-const (
-	floatLabelScale     float32 = 0.85
-	floatHorizontalPad  float32 = 12
-	floatIconGap        float32 = 8
-	floatTrailingText   float32 = 4
-	floatRevealOuterPad float32 = 6
-)
-
 var floatLabelAnim = ui.Animation{
 	Duration: theme.DurationSlow,
 	Ease:     ui.CubicBezier(0.4, 0, 0.2, 1),
@@ -44,113 +37,31 @@ type floatFocusKey struct{}
 type floatLabelHandleKey struct{}
 
 type floatMount struct {
-	owner        *string
+	binding      inputcore.BindingGuard
+	revealInit   bool
+	revealOwner  *bool
+	revealGen    uint64
 	fallback     string
-	editorGen    uint64
 	lateDisabled bool
 	notchPath    ui.Path
 }
 
-type floatMetrics struct {
-	height       float32
-	editorPadTop float32
-	editorPadBot float32
-	labelOffsetY float32
-}
-
-type floatTrailingLayout struct {
-	hasTrailing   bool
-	editorPadEnd  float32
-	rowPadStart   float32
-	rowPadEnd     float32
-	gap           float32
-	revealSide    float32
-	totalEndInset float32
-}
-
-func computeFloatTrailingLayout(size theme.ControlSize, hasEndIcon, hasReveal bool) floatTrailingLayout {
-	revealSide := size.Height() - 8
-	switch {
-	case hasEndIcon && hasReveal:
-		return floatTrailingLayout{
-			hasTrailing:   true,
-			editorPadEnd:  0,
-			rowPadStart:   floatIconGap,
-			rowPadEnd:     floatRevealOuterPad,
-			gap:           theme.SpaceInline,
-			revealSide:    revealSide,
-			totalEndInset: floatIconGap + size.IconSize() + theme.SpaceInline + revealSide + floatRevealOuterPad,
-		}
-	case hasEndIcon:
-		return floatTrailingLayout{
-			hasTrailing:   true,
-			editorPadEnd:  0,
-			rowPadStart:   floatIconGap,
-			rowPadEnd:     floatHorizontalPad,
-			revealSide:    revealSide,
-			totalEndInset: floatIconGap + size.IconSize() + floatHorizontalPad,
-		}
-	case hasReveal:
-		return floatTrailingLayout{
-			hasTrailing:   true,
-			editorPadEnd:  floatTrailingText,
-			rowPadStart:   floatTrailingText,
-			rowPadEnd:     floatRevealOuterPad,
-			revealSide:    revealSide,
-			totalEndInset: floatTrailingText + floatTrailingText + revealSide + floatRevealOuterPad,
-		}
-	default:
-		return floatTrailingLayout{
-			editorPadEnd:  floatHorizontalPad,
-			revealSide:    revealSide,
-			totalEndInset: floatHorizontalPad,
-		}
-	}
-}
-
-func floatInsideMetrics(size theme.ControlSize) floatMetrics {
+func floatSizeClass(size theme.ControlSize) inputcore.FloatSizeClass {
 	switch size {
 	case theme.ControlSmall:
-		return floatMetrics{
-			height:       46,
-			editorPadTop: 18,
-			editorPadBot: 4,
-			labelOffsetY: -10.5,
-		}
+		return inputcore.FloatSizeSmall
 	case theme.ControlLarge:
-		return floatMetrics{
-			height:       58,
-			editorPadTop: 22,
-			editorPadBot: 8,
-			labelOffsetY: -13.5,
-		}
+		return inputcore.FloatSizeLarge
 	default:
-		return floatMetrics{
-			height:       52,
-			editorPadTop: 20,
-			editorPadBot: 6,
-			labelOffsetY: -12,
-		}
+		return inputcore.FloatSizeDefault
 	}
 }
 
-func floatNotchOffsetY(size theme.ControlSize, appearance Appearance) float32 {
-	ph := size.Height()
-	if appearance == Underlined {
-		ph -= theme.BorderWidthBase
-	}
-	targetY := theme.BorderWidthBase * 0.5
-	if size == theme.ControlSmall {
-		targetY = floatNotchSmallCenterY
-	}
-	return targetY - ph*0.5
-}
-
-func buildFloatLabelText(c *ui.Context, label string, fontSize float32, color ui.Color, originX, scale, translateX, offsetY float32) ui.Element {
+func buildFloatLabelText(c *ui.Context, label string, fontSize float32, color ui.Color, tr inputcore.FloatLabelTransform) ui.Element {
 	return ui.Text(c, label).MaxWidthPercent(100).MinWidth(0).
 		FontSize(fontSize).FontWeight(500).TextColor(color).
 		SingleLine().Ellipsis("…").PassThrough().AccessHidden(true).
-		TransformOrigin(originX, 0.5).Scale(scale, scale).Translate(translateX, offsetY)
+		TransformOrigin(tr.OriginX, 0.5).Scale(tr.Scale, tr.Scale).Translate(tr.TranslateX, tr.OffsetY)
 }
 
 // FloatOptions configures FloatInput, a single-line native text editor whose
@@ -197,24 +108,33 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 	if notched {
 		frameH = o.Size.Height()
 	} else {
-		m := floatInsideMetrics(o.Size)
-		frameH = m.height
-		editorPadTop = m.editorPadTop
-		editorPadBot = m.editorPadBot
-		insideOffsetY = m.labelOffsetY
+		m := inputcore.FloatInsideMetrics(floatSizeClass(o.Size))
+		frameH = m.Height
+		editorPadTop = m.EditorPadTop
+		editorPadBot = m.EditorPadBot
+		insideOffsetY = m.LabelOffsetY
 	}
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Disabled(o.Disabled).DimDisabled(false)
 	disabledWatch := paintutil.BindDisabledWatch(c, root)
 	mount := ui.Local(root, floatMountKey{}, func() floatMount { return floatMount{} })
+	origOwner := value
 	if value == nil {
 		value = &mount.fallback
 	}
-	ownerChanged := mount.owner != nil && mount.owner != value
-	if ownerChanged {
-		mount.editorGen++
+	ownerChanged, editorGen := mount.binding.Sync(origOwner)
+	if ownerChanged && origOwner == nil {
+		mount.fallback = ""
 	}
-	mount.owner = value
+	if !mount.revealInit {
+		mount.revealInit = true
+		mount.revealOwner = o.Reveal
+		mount.revealGen = 1
+	} else if ownerChanged || mount.revealOwner != o.Reveal {
+		mount.revealOwner = o.Reveal
+		mount.revealGen++
+	}
+	revealGen := mount.revealGen
 	disabled := root.IsDisabled() || mount.lateDisabled
 
 	frameRadius := tok.Radius.Control
@@ -299,20 +219,20 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 		innerH := frameH - borderV
 		hasLeading := o.Icon != nil
 		hasReveal := o.Password && o.Reveal != nil
-		trail := computeFloatTrailingLayout(o.Size, o.EndIcon != nil, hasReveal)
+		trail := inputcore.ComputeFloatTrailingLayout(o.Size.Height(), o.Size.IconSize(), theme.SpaceInline, o.EndIcon != nil, hasReveal)
 
-		padStart := floatHorizontalPad
+		padStart := inputcore.FloatHorizontalPad
 		if hasLeading {
 			padStart = 0
 		}
 
-		raisedStart := borderH + floatHorizontalPad
-		raisedEnd := borderH + floatHorizontalPad
+		raisedStart := borderH + inputcore.FloatHorizontalPad
+		raisedEnd := borderH + inputcore.FloatHorizontalPad
 		restStart := raisedStart
 		if hasLeading {
-			restStart += o.Size.IconSize() + floatIconGap
+			restStart += o.Size.IconSize() + inputcore.FloatIconGap
 		}
-		restEnd := borderH + trail.totalEndInset
+		restEnd := borderH + trail.TotalEndInset
 
 		var leadingIcon ui.Element
 		var floatProgress, focusProgress float32
@@ -322,7 +242,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 		frame.Children(func() {
 			if hasLeading {
 				c.Key("leading")
-				ui.Row(c).Shrink(0).AlignItems(ui.Center).PaddingStart(floatHorizontalPad).PaddingEnd(floatIconGap).Children(func() {
+				ui.Row(c).Shrink(0).AlignItems(ui.Center).PaddingStart(inputcore.FloatHorizontalPad).PaddingEnd(inputcore.FloatIconGap).Children(func() {
 					leadingIcon = ui.Icon(c, o.Icon).Size(o.Size.IconSize(), o.Size.IconSize()).TextColor(iconRest).AccessHidden(true)
 				})
 			}
@@ -330,7 +250,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			c.Key("field")
 			slot := ui.Box(c).Grow(1).MinWidth(0).Height(innerH).Clip()
 			slot.Children(func() {
-				c.Key("float-editor-" + strconv.FormatUint(mount.editorGen, 10))
+				c.Key("float-editor-" + strconv.FormatUint(editorGen, 10))
 				editor = ui.TextInputBase(c, value).FillWidth().MinWidth(0).Height(innerH).
 					FontSize(tok.Typography.Body).TextColor(ink).Label(o.Label).
 					ReadOnly(o.ReadOnly).Invalid(invalid).FocusRing(false).MaxLength(o.MaxLength)
@@ -339,7 +259,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 				} else {
 					editor.Padding(0)
 				}
-				editor.PaddingStart(padStart).PaddingEnd(trail.editorPadEnd)
+				editor.PaddingStart(padStart).PaddingEnd(trail.EditorPadEnd)
 				if o.Password && (o.Reveal == nil || !*o.Reveal) {
 					editor.Password()
 				}
@@ -372,12 +292,11 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 
 				placeholder := o.Placeholder
 				placeholderColor := hint
-				if o.Label != "" {
-					if floatProgress <= 0.5 {
-						placeholder = ""
-					} else if floatProgress < 1 {
-						placeholderColor = hint.Alpha(min(float32(1), (floatProgress-0.5)*2))
-					}
+				showPlaceholder, phAlpha := inputcore.FloatPlaceholderAlpha(floatProgress, o.Label != "")
+				if !showPlaceholder {
+					placeholder = ""
+				} else if phAlpha < 1 {
+					placeholderColor = hint.Alpha(phAlpha)
 				}
 				editor.Placeholder(placeholder).PlaceholderColor(placeholderColor)
 
@@ -395,16 +314,11 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 					labelColor = blendFloatColor(restColor, activeColor, focusProgress)
 
 					if !notched {
-						scale := 1 - (1-floatLabelScale)*floatProgress
-						offsetY := insideOffsetY * floatProgress
-						originX := float32(0)
-						if rtl {
-							originX = 1
-						}
+						tr := inputcore.ComputeFloatInsideLabelTransform(floatProgress, insideOffsetY, rtl)
 						c.Key("label")
-						ui.Row(c).Absolute().PassThrough().Start(padStart).End(trail.editorPadEnd).Top(0).Bottom(0).
+						ui.Row(c).Absolute().PassThrough().Start(padStart).End(trail.EditorPadEnd).Top(0).Bottom(0).
 							AlignItems(ui.Center).AccessHidden(true).Children(func() {
-							buildFloatLabelText(c, o.Label, tok.Typography.Body, labelColor, originX, scale, 0, offsetY)
+							buildFloatLabelText(c, o.Label, tok.Typography.Body, labelColor, tr)
 						})
 					}
 				}
@@ -427,12 +341,12 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 				}
 			})
 
-			if trail.hasTrailing {
+			if trail.HasTrailing {
 				c.Key("trailing")
 				trailing := ui.Row(c).Shrink(0).AlignItems(ui.Center).
-					PaddingStart(trail.rowPadStart).PaddingEnd(trail.rowPadEnd)
-				if trail.gap > 0 {
-					trailing.Gap(trail.gap)
+					PaddingStart(trail.RowPadStart).PaddingEnd(trail.RowPadEnd)
+				if trail.Gap > 0 {
+					trailing.Gap(trail.Gap)
 				}
 				trailing.Children(func() {
 					if o.EndIcon != nil {
@@ -446,7 +360,7 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 						ui.Icon(c, o.EndIcon).Size(o.Size.IconSize(), o.Size.IconSize()).TextColor(endColor).AccessHidden(true)
 					}
 					if hasReveal {
-						c.Key("reveal")
+						c.Key(genKey(&revealKeys, "reveal-", revealGen))
 						label, glyph := i18n.Text(c, "passwordShow", nil), icons.Eye()
 						if *o.Reveal {
 							label, glyph = i18n.Text(c, "passwordHide", nil), icons.EyeOff()
@@ -456,10 +370,10 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 							Size:         o.Size,
 							Disabled:     disabled,
 							ReduceMotion: true,
-						}).Size(trail.revealSide, trail.revealSide).Radius(theme.NestedRadius(tok.Radius.Control, 2)).
+						}).Size(trail.RevealSide, trail.RevealSide).Radius(theme.NestedRadius(tok.Radius.Control, 2)).
 							DimDisabled(false).Border(0, ui.Transparent).
 							OnClick(func() {
-								if !disabled && o.Reveal != nil {
+								if !frame.IsDisabled() && !mount.lateDisabled && mount.revealGen == revealGen && o.Reveal != nil {
 									*o.Reveal = !*o.Reveal
 								}
 							})
@@ -468,22 +382,13 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 			}
 
 			if notched && o.Label != "" {
-				scale := 1 - (1-floatLabelScale)*floatProgress
-				offsetY := floatNotchOffsetY(o.Size, o.Appearance) * floatProgress
-				shiftX := restStart - raisedStart
-				dir := float32(1)
-				originX := float32(0)
-				if rtl {
-					dir = -1
-					originX = 1
-				}
-				translateX := dir * shiftX * (1 - floatProgress)
-				currentEnd := raisedEnd + (restEnd-raisedEnd+shiftX)*(1-floatProgress)
+				notchY := inputcore.FloatNotchOffsetY(o.Size.Height(), theme.BorderWidthBase, o.Size == theme.ControlSmall, o.Appearance == Underlined)
+				tr := inputcore.ComputeFloatNotchLabelTransform(floatProgress, notchY, raisedStart, raisedEnd, restStart, restEnd, rtl)
 
 				c.Key("label")
-				ui.Row(c).Absolute().PassThrough().Start(raisedStart).End(currentEnd).Top(0).Bottom(0).
+				ui.Row(c).Absolute().PassThrough().Start(raisedStart).End(tr.CurrentEnd).Top(0).Bottom(0).
 					AlignItems(ui.Center).AccessHidden(true).Children(func() {
-					buildFloatLabelText(c, o.Label, tok.Typography.Body, labelColor, originX, scale, translateX, offsetY).Bind(labelHandle)
+					buildFloatLabelText(c, o.Label, tok.Typography.Body, labelColor, tr).Bind(labelHandle)
 				})
 			}
 		})
@@ -494,11 +399,13 @@ func FloatInput(c *ui.Context, value *string, o FloatOptions) ui.Element {
 		}
 		notchSpec := floatNotchSpec{
 			labelHandle: notchHandle,
-			raisedStart: raisedStart,
-			raisedEnd:   raisedEnd,
-			radius:      frameRadius,
-			open:        floatNotchOpen(floatProgress),
-			rtl:         rtl,
+			core: inputcore.FloatNotchSpec{
+				RaisedStart: raisedStart,
+				RaisedEnd:   raisedEnd,
+				Radius:      frameRadius,
+				Open:        inputcore.FloatNotchOpen(floatProgress),
+				RTL:         rtl,
+			},
 		}
 		drawFilledRule := filledQuiet && tok.Traits.StrokeElevation
 		filledRuleColor := tok.Border.Control

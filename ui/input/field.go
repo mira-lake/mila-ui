@@ -2,6 +2,7 @@ package input
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -116,11 +117,12 @@ type SecretEdit struct {
 
 // Intent returns the edit's meaning without reading any saved credential.
 func (s SecretEdit) Intent() SecretIntent {
-	if s.Clear {
+	switch inputcore.ClassifySecretEdit(s.NewValue, s.Clear) {
+	case inputcore.SecretRemove:
 		return RemoveSecret
-	}
-	if s.NewValue != "" {
+	case inputcore.SecretReplace:
 		return ReplaceSecret
+	default:
+		return KeepSecret
 	}
-	return KeepSecret
 }

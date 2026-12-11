@@ -1,12 +1,77 @@
 package input
 
 import (
+	"strconv"
+
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type inputOwnerKey struct{}
+
+type inputOwnerState struct {
+	binding     inputcore.BindingGuard
+	revealInit  bool
+	revealOwner *bool
+	revealGen   uint64
+}
+
+func (s *inputOwnerState) sync(value *string, reveal *bool) (ownerGen, revealGen uint64) {
+	changed, gen := s.binding.Sync(value)
+	if !s.revealInit {
+		s.revealInit = true
+		s.revealOwner = reveal
+		s.revealGen = 1
+	} else if changed || s.revealOwner != reveal {
+		s.revealOwner = reveal
+		s.revealGen++
+	}
+	return gen, s.revealGen
+}
+
+var (
+	inputEditorKeys = [16]string{
+		"input-editor-0", "input-editor-1", "input-editor-2", "input-editor-3",
+		"input-editor-4", "input-editor-5", "input-editor-6", "input-editor-7",
+		"input-editor-8", "input-editor-9", "input-editor-10", "input-editor-11",
+		"input-editor-12", "input-editor-13", "input-editor-14", "input-editor-15",
+	}
+	revealKeys = [16]string{
+		"reveal-0", "reveal-1", "reveal-2", "reveal-3",
+		"reveal-4", "reveal-5", "reveal-6", "reveal-7",
+		"reveal-8", "reveal-9", "reveal-10", "reveal-11",
+		"reveal-12", "reveal-13", "reveal-14", "reveal-15",
+	}
+	actionKeys = [16]string{
+		"action-0", "action-1", "action-2", "action-3",
+		"action-4", "action-5", "action-6", "action-7",
+		"action-8", "action-9", "action-10", "action-11",
+		"action-12", "action-13", "action-14", "action-15",
+	}
+	clearKeys = [16]string{
+		"clear-0", "clear-1", "clear-2", "clear-3",
+		"clear-4", "clear-5", "clear-6", "clear-7",
+		"clear-8", "clear-9", "clear-10", "clear-11",
+		"clear-12", "clear-13", "clear-14", "clear-15",
+	}
+	decimalEditorKeys = [16]string{
+		"decimal-editor-0", "decimal-editor-1", "decimal-editor-2", "decimal-editor-3",
+		"decimal-editor-4", "decimal-editor-5", "decimal-editor-6", "decimal-editor-7",
+		"decimal-editor-8", "decimal-editor-9", "decimal-editor-10", "decimal-editor-11",
+		"decimal-editor-12", "decimal-editor-13", "decimal-editor-14", "decimal-editor-15",
+	}
+)
+
+func genKey(table *[16]string, prefix string, gen uint64) string {
+	if gen < uint64(len(table)) {
+		return table[gen]
+	}
+	return prefix + strconv.FormatUint(gen, 10)
+}
 
 // Appearance changes the resting face, preserving focus and error feedback.
 type Appearance uint8
@@ -110,7 +175,7 @@ func paintUnderlinedFocus(frame ui.Element, tok theme.Tokens, invalid bool) {
 
 // inputControl keeps layout handles local to the current build. The native
 // editor and frame are separate temporary return values, never retained parts.
-func inputControl(c *ui.Context, value *string, o Options, before, after func()) (ui.Element, ui.Element) {
+func inputControl(c *ui.Context, value *string, o Options, before func(), after func(frame ui.Element, disabled bool, ownerGen uint64)) (ui.Element, ui.Element) {
 	tok := theme.TokensOf(c)
 	compact := o.Size == button.Compact || o.Size == button.Mini
 	borderless := o.Appearance == Borderless
@@ -130,6 +195,8 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 	frame := ui.Row(c).FillWidth().MinWidth(0).Height(o.Size.Height()).AlignItems(ui.Center).Gap(0).
 		Disabled(o.Disabled).DimDisabled(false)
 	tok.ApplyControl(frame).Radius(radius)
+	ownerState := ui.Local(frame, inputOwnerKey{}, func() inputOwnerState { return inputOwnerState{} })
+	ownerGen, revealGen := ownerState.sync(value, o.Reveal)
 
 	disabled := frame.IsDisabled()
 	focusWithin := !disabled && frame.FocusWithin()
@@ -206,7 +273,7 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 		if borderless {
 			editorPadX = 0
 		}
-		c.Key("input-editor")
+		c.Key(genKey(&inputEditorKeys, "input-editor-", ownerGen))
 		editor = ui.TextInputBase(c, value).Grow(1).MinWidth(0).Height(editorH).Padding(0, editorPadX).
 			FontSize(fontSize).TextColor(ink).Label(o.Label).Placeholder(o.Placeholder).PlaceholderColor(hint).ReadOnly(o.ReadOnly).
 			Invalid(o.Invalid).FocusRing(false).MaxLength(o.MaxLength)
@@ -233,7 +300,7 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 			})
 		}
 		if o.Password && o.Reveal != nil {
-			c.Key("reveal")
+			c.Key(genKey(&revealKeys, "reveal-", revealGen))
 			label, glyph := i18n.Text(c, "passwordShow", nil), icons.Eye()
 			if *o.Reveal {
 				label, glyph = i18n.Text(c, "passwordHide", nil), icons.EyeOff()
@@ -244,12 +311,16 @@ func inputControl(c *ui.Context, value *string, o Options, before, after func())
 				revealSize = max(float32(16), o.Size.Height()-4)
 				revealMargin = 1
 			}
-			button.IconButton(c, label, glyph, button.Style{Variant: button.Quiet, Size: o.Size, Disabled: o.Disabled, ReduceMotion: true}).
+			button.IconButton(c, label, glyph, button.Style{Variant: button.Quiet, Size: o.Size, Disabled: disabled, ReduceMotion: true}).
 				Size(revealSize, revealSize).Margin(revealMargin).Radius(theme.NestedRadius(radius, 2)).
-				DimDisabled(false).Border(0, ui.Transparent).OnClick(func() { *o.Reveal = !*o.Reveal })
+				DimDisabled(false).Border(0, ui.Transparent).OnClick(func() {
+				if !frame.IsDisabled() && ownerState.revealGen == revealGen && o.Reveal != nil {
+					*o.Reveal = !*o.Reveal
+				}
+			})
 		}
 		if after != nil {
-			after()
+			after(frame, disabled, ownerGen)
 		}
 	})
 	if focusWithin && !borderless {

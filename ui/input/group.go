@@ -1,10 +1,8 @@
 package input
 
 import (
-	"math/big"
-	"strings"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
@@ -75,20 +73,65 @@ type ActionInputOptions struct {
 	OnSubmit       func(string)
 }
 
+type actionInputKey struct{}
+
+type actionInputState struct {
+	ownerGen  uint64
+	pending   bool
+	suppress  bool
+	keys      *overlay.PreeditTracker
+	onPreedit func(ui.InputEvent, bool)
+	onTextKey func(ui.TextKey) bool
+}
+
+func (s *actionInputState) initCallbacks() {
+	if s.onPreedit != nil {
+		return
+	}
+	s.onPreedit = func(ev ui.InputEvent, marked bool) {
+		if ev.Kind == ui.InputKeyDown && submitKey(ev.Key, ev.Mods) {
+			// The native notice coalesces. With caller-owned key routing,
+			// use the last submit-capable key's observed composition state.
+			s.pending = marked
+		}
+	}
+	s.onTextKey = func(k ui.TextKey) bool {
+		if !submitKey(k.Key, k.Mods) {
+			return false
+		}
+		// This handler lets only ordinary Enter reach the native submit.
+		// A later candidate key cannot cancel an earlier native notice.
+		s.pending = false
+		return s.keys != nil && s.keys.Composing(k)
+	}
+}
+
 // ActionInput routes Enter and the attached button to the same explicit action.
 // It preserves the draft and never clears or submits from rendering/OnChange.
 func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element {
 	var frame ui.Element
+	var st *actionInputState
+	var builtGen uint64
 	submit := func() {
-		if !frame.IsDisabled() && !o.Busy && o.OnSubmit != nil {
+		if !frame.IsDisabled() && st != nil && st.ownerGen == builtGen && !o.Busy && o.OnSubmit != nil && value != nil {
 			o.OnSubmit(*value)
 		}
 	}
-	frame, input := inputControl(c, value, o.Input, nil, func() {
-		c.Key("action")
+	var input ui.Element
+	frame, input = inputControl(c, value, o.Input, nil, func(f ui.Element, disabled bool, ownerGen uint64) {
+		st = ui.Local(f, actionInputKey{}, func() actionInputState { return actionInputState{} })
+		st.initCallbacks()
+		if st.ownerGen != ownerGen {
+			st.ownerGen = ownerGen
+			st.pending = false
+			st.suppress = false
+		}
+		builtGen = ownerGen
+
+		c.Key(genKey(&actionKeys, "action-", ownerGen))
 		ctrlRadius := theme.TokensOf(c).Radius.Control
 		inner := theme.NestedRadius(ctrlRadius, theme.BorderWidthBase)
-		style := buttonpkg.Style{Size: o.Input.Size, Variant: o.Variant, Busy: o.Busy, Disabled: o.Input.Disabled || o.OnSubmit == nil, IconOnly: o.IconOnly}
+		style := buttonpkg.Style{Size: o.Input.Size, Variant: o.Variant, Busy: o.Busy, Disabled: disabled || o.Input.Disabled || o.OnSubmit == nil, IconOnly: o.IconOnly}
 		button := buttonpkg.Button(c, o.Action, buttonpkg.Options{Style: style, Icon: o.Icon, Progress: o.Progress}).Height(o.Input.Size.Height()-2).
 			Radius(0, inner, inner, 0).Border(0, ui.Transparent).
 			Scale(1, 1) // Keep the joined edge fixed without freezing busy progress.
@@ -105,7 +148,7 @@ func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element 
 		// The read-only native editor leaves Enter to scoped shortcuts.
 		input.OnShortcut(0, ui.KeyEnter, submit)
 	}
-	bindActionEnter(frame, input, submit)
+	bindActionEnter(frame, input, st, submit)
 	return input
 }
 
@@ -114,28 +157,13 @@ func submitKey(key ui.Key, mods ui.Modifiers) bool {
 	return key == ui.KeyEnter && mods&^ui.Shift == 0
 }
 
-func bindActionEnter(frame, editor ui.Element, submit func()) {
-	pending := ui.Local(editor, "action-input-preedit-submit", func() bool { return false })
-	suppress := overlay.TakePreeditSubmit(pending)
+func bindActionEnter(frame, editor ui.Element, st *actionInputState, submit func()) {
+	st.suppress = overlay.TakePreeditSubmit(&st.pending)
 	// A caller may replace both input hooks on the returned editor. Keep
 	// the surface fallback on its frame for any native submit it leaves.
-	keys := overlay.TrackPreeditOn(editor, frame, func(ev ui.InputEvent, marked bool) {
-		if ev.Kind == ui.InputKeyDown && submitKey(ev.Key, ev.Mods) {
-			// The native notice coalesces. With caller-owned key routing,
-			// use the last submit-capable key's observed composition state.
-			*pending = marked
-		}
-	})
-	editor.OnTextKey(func(k ui.TextKey) bool {
-		if !submitKey(k.Key, k.Mods) {
-			return false
-		}
-		// This handler lets only ordinary Enter reach the native submit.
-		// A later candidate key cannot cancel an earlier native notice.
-		*pending = false
-		return keys.Composing(k)
-	}).OnSubmit(func() {
-		if !suppress {
+	st.keys = overlay.TrackPreeditOn(editor, frame, st.onPreedit)
+	editor.OnTextKey(st.onTextKey).OnSubmit(func() {
+		if !st.suppress {
 			submit()
 		}
 	})
@@ -172,23 +200,54 @@ type DecimalInputOptions struct {
 	Disabled              bool
 }
 
+type decimalMountKey struct{}
+
+type decimalMount struct {
+	binding       inputcore.BindingGuard
+	gen           uint64
+	state         inputcore.NumberState
+	fallback      string
+	pendingNotify bool
+}
+
+var (
+	decStepDecKeys = [16]string{
+		"decrease-0", "decrease-1", "decrease-2", "decrease-3",
+		"decrease-4", "decrease-5", "decrease-6", "decrease-7",
+		"decrease-8", "decrease-9", "decrease-10", "decrease-11",
+		"decrease-12", "decrease-13", "decrease-14", "decrease-15",
+	}
+	decStepDecDisKeys = [16]string{
+		"decrease-disabled-0", "decrease-disabled-1", "decrease-disabled-2", "decrease-disabled-3",
+		"decrease-disabled-4", "decrease-disabled-5", "decrease-disabled-6", "decrease-disabled-7",
+		"decrease-disabled-8", "decrease-disabled-9", "decrease-disabled-10", "decrease-disabled-11",
+		"decrease-disabled-12", "decrease-disabled-13", "decrease-disabled-14", "decrease-disabled-15",
+	}
+	decStepIncKeys = [16]string{
+		"increase-0", "increase-1", "increase-2", "increase-3",
+		"increase-4", "increase-5", "increase-6", "increase-7",
+		"increase-8", "increase-9", "increase-10", "increase-11",
+		"increase-12", "increase-13", "increase-14", "increase-15",
+	}
+	decStepIncDisKeys = [16]string{
+		"increase-disabled-0", "increase-disabled-1", "increase-disabled-2", "increase-disabled-3",
+		"increase-disabled-4", "increase-disabled-5", "increase-disabled-6", "increase-disabled-7",
+		"increase-disabled-8", "increase-disabled-9", "increase-disabled-10", "increase-disabled-11",
+		"increase-disabled-12", "increase-disabled-13", "increase-disabled-14", "increase-disabled-15",
+	}
+)
+
 // DecimalInput uses an exact-decimal editor with shared vector minus/plus
 // stepper icons. Its contract retains invalid typed text separately, formats
 // valid text on blur, and restores the last value after an empty edit loses
 // focus. Validation reasons display below the stepper, and explicit stepping
 // from an invalid draft starts from the last accepted value.
 func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Element {
-	step := o.Step
-	if step == "" {
-		step = "1"
-	}
 	t := c.Theme()
 	tok := theme.TokensOf(c)
 	inner := *t
 	inner.Danger = tok.Status.Danger.Text
-	if value == nil {
-		value = new(string)
-	}
+	origOwner := value
 	var field ui.Element
 	// A private form lets the empty label collapse horizontally and keeps it
 	// out of the label alignment of any enclosing host form.
@@ -207,33 +266,34 @@ func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Elemen
 				}
 				field.Radius(tok.Radius.Control)
 
-				st := ui.Local(field, "mila-decimal-state", func() numberInputState { return numberInputState{} })
-				if st.syncLimits(o.Min, o.Max, step) || *value != st.shown {
-					st.adoptHost(*value)
+				mount := ui.Local(field, decimalMountKey{}, func() decimalMount { return decimalMount{} })
+				ownerChanged, gen := mount.binding.Sync(origOwner)
+				if ownerChanged {
+					mount.state = inputcore.NumberState{}
+					mount.pendingNotify = false
 				}
-				applyValid := func(v *big.Int, keepDraft string) {
-					clamped := st.clamp(v)
-					s := formatExactDecimal(clamped, st.scale)
-					if s != *value {
-						*value = s
+				mount.gen = gen
+				if value == nil {
+					if ownerChanged {
+						mount.fallback = ""
+					}
+					value = &mount.fallback
+				}
+				st := &mount.state
+				limitsChanged, err := st.SyncLimits(o.Min, o.Max, o.Step)
+				if err != nil {
+					panic("input: " + err.Error())
+				}
+				if limitsChanged {
+					st.AdoptHost(*value)
+				} else {
+					st.RefreshHost(*value)
+				}
+				if mount.pendingNotify {
+					mount.pendingNotify = false
+					if !disabled {
 						field.SetChanged()
 					}
-					st.adoptHost(*value)
-					if keepDraft != "" {
-						st.draft = keepDraft
-					}
-				}
-				stepBy := func(sign int64) {
-					if disabled {
-						return
-					}
-					v := new(big.Int)
-					if st.v != nil {
-						v.Set(st.v)
-					}
-					delta := new(big.Int).Mul(st.unit, big.NewInt(sign))
-					v.Add(v, delta)
-					applyValid(v, "")
 				}
 
 				ink := tok.Text.Primary
@@ -244,70 +304,60 @@ func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Elemen
 				btnRadius := theme.NestedRadius(tok.Radius.Control, 2)
 
 				field.Children(func() {
-					c.Key("decimal-editor")
-					ed := ui.TextInputBase(c, &st.draft).
+					c.Key(genKey(&decimalEditorKeys, "decimal-editor-", gen))
+					ed := ui.TextInputBase(c, &st.Draft).
 						Width(t.Space(20)).Shrink(1).MinWidth(0).Height(buttonpkg.Medium.Height()-8).
 						Padding(0, 6).FontSize(tok.Typography.Body).FontFeatures("tnum").
 						Label(o.Label).TextColor(ink).PlaceholderColor(tok.Text.Muted).
-						Invalid(st.fault != numberFine).Disabled(disabled).DimDisabled(false).
+						Invalid(st.Fault() != inputcore.FaultNone).Disabled(disabled).DimDisabled(false).
 						FocusRing(false)
 					if !disabled {
 						keys := overlay.TrackPreedit(ed)
 						if ed.Changed() {
-							trimmed := strings.TrimSpace(st.draft)
-							if trimmed == "" {
-								st.fault = numberFine
-							} else {
-								v, f := parseExactDecimal(trimmed, st.scale)
-								if f == numberFine {
-									f = st.rangeFault(v)
-								}
-								if f == numberFine {
-									applyValid(v, st.draft)
-								} else {
-									st.fault = f
-								}
+							if next, changed := st.ApplyDecimalDraft(*value); changed {
+								*value = next
+								field.SetChanged()
 							}
 						}
 						if keys.Shortcut(ed, 0, ui.KeyUp) {
-							stepBy(1)
+							ed.SetChanged().OnChange(func() {
+								if field.IsDisabled() || mount.gen != gen {
+									return
+								}
+								if next, changed := st.StepDecimal(*value, 1); changed {
+									*value = next
+									mount.pendingNotify = true
+								}
+							})
 						}
 						if keys.Shortcut(ed, 0, ui.KeyDown) {
-							stepBy(-1)
+							ed.SetChanged().OnChange(func() {
+								if field.IsDisabled() || mount.gen != gen {
+									return
+								}
+								if next, changed := st.StepDecimal(*value, -1); changed {
+									*value = next
+									mount.pendingNotify = true
+								}
+							})
 						}
-						if !ed.Focused() && st.fault == numberFine && st.draft != st.canonical() {
-							st.draft = st.canonical()
+						if !ed.Focused() && st.NormalizeDecimalOnBlur() {
 							ed.SetChanged()
 						}
 					}
 
-					stepper := func(key, label string, icon *ui.SVG, direction int64) {
-						limited := st.atLimit(direction)
-						if limited {
-							key += "-disabled"
-						}
-						c.Key(key)
-						btn := buttonpkg.IconButton(c, label, icon, buttonpkg.Style{
-							Variant:  buttonpkg.Quiet,
-							Size:     buttonpkg.Medium,
-							Disabled: disabled || limited,
-						}).Size(btnSide, btnSide).Radius(btnRadius).Border(0, ui.Transparent)
-						if !disabled && !limited && btn.Clicked() {
-							stepBy(direction)
-						}
+					renderDecimalStepper(c, field, mount, gen, value, &decStepDecKeys, "decrease-", &decStepDecDisKeys, "decrease-disabled-", i18n.Text(c, "numberInputDecrease", nil), icons.Minus(), -1, disabled, btnSide, btnRadius)
+					renderDecimalStepper(c, field, mount, gen, value, &decStepIncKeys, "increase-", &decStepIncDisKeys, "increase-disabled-", i18n.Text(c, "numberInputIncrease", nil), icons.Plus(), 1, disabled, btnSide, btnRadius)
+					if minF, maxF, nowF, ok := st.Range(); ok {
+						ed.Range(minF, maxF, nowF)
 					}
-					stepper("decrease", i18n.Text(c, "numberInputDecrease", nil), icons.Minus(), -1)
-					stepper("increase", i18n.Text(c, "numberInputIncrease", nil), icons.Plus(), 1)
-					if st.nowFinite && (st.min == nil || st.minFinite) && (st.max == nil || st.maxFinite) && (st.min != nil || st.max != nil) {
-						ed.Range(st.minF, st.maxF, st.nowF)
-					}
-					ed.Invalid(st.fault != numberFine)
+					ed.Invalid(st.Fault() != inputcore.FaultNone)
 				})
 				if !disabled && field.FocusWithin() {
-					tok.ApplyFocusRing(field.ZIndex(1), st.fault != numberFine)
+					tok.ApplyFocusRing(field.ZIndex(1), st.Fault() != inputcore.FaultNone)
 				}
-				if st.fault != numberFine {
-					faultMsg = st.faultMessage(c)
+				if st.Fault() != inputcore.FaultNone {
+					faultMsg = numberFaultMessage(c, st)
 				}
 			})
 		}).Gap(0).MinWidth(0)
@@ -316,4 +366,30 @@ func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Elemen
 		}
 	}).MinWidth(0).AlignSelf(ui.Start)
 	return field
+}
+
+func renderDecimalStepper(c *ui.Context, field ui.Element, mount *decimalMount, gen uint64, value *string, keyTbl *[16]string, keyPrefix string, disTbl *[16]string, disPrefix, label string, icon *ui.SVG, direction int64, disabled bool, btnSide, btnRadius float32) {
+	st := &mount.state
+	limited := st.AtLimit(direction)
+	if limited {
+		c.Key(genKey(disTbl, disPrefix, gen))
+	} else {
+		c.Key(genKey(keyTbl, keyPrefix, gen))
+	}
+	btn := buttonpkg.IconButton(c, label, icon, buttonpkg.Style{
+		Variant:  buttonpkg.Quiet,
+		Size:     buttonpkg.Medium,
+		Disabled: disabled || limited,
+	}).Size(btnSide, btnSide).Radius(btnRadius).Border(0, ui.Transparent)
+	if !disabled && !limited {
+		btn.OnClick(func() {
+			if field.IsDisabled() || mount.gen != gen || st.AtLimit(direction) {
+				return
+			}
+			if next, changed := st.StepDecimal(*value, direction); changed {
+				*value = next
+				mount.pendingNotify = true
+			}
+		})
+	}
 }

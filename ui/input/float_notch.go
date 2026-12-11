@@ -2,81 +2,41 @@ package input
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
-)
-
-const (
-	floatNotchCubicKappa   float32 = 0.55228475
-	floatNotchPad          float32 = 4
-	floatNotchOpenStart    float32 = 0.35
-	floatNotchSmallCenterY float32 = -1.5
 )
 
 type floatNotchSpec struct {
 	labelHandle *ui.Handle
-	raisedStart float32
-	raisedEnd   float32
-	radius      float32
-	open        float32
-	rtl         bool
+	core        inputcore.FloatNotchSpec
 }
 
-func floatNotchOpen(floatProgress float32) float32 {
-	if floatProgress <= floatNotchOpenStart {
-		return 0
-	}
-	if floatProgress >= 1 {
-		return 1
-	}
-	return (floatProgress - floatNotchOpenStart) / (1 - floatNotchOpenStart)
+func toCoreRect(r ui.Rect) inputcore.Rect {
+	return inputcore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func fromCoreRect(r inputcore.Rect) ui.Rect {
+	return ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
 }
 
 func (s floatNotchSpec) gapBounds(c *ui.Context, r ui.Rect) (start, end float32, ok bool) {
-	if s.open <= 0 || s.labelHandle == nil || r.W <= 0 {
-		return 0, 0, false
-	}
-	boxW := max(float32(0), r.W-s.raisedStart-s.raisedEnd)
-	if boxW <= 0 {
+	if s.core.Open <= 0 || s.labelHandle == nil || r.W <= 0 {
 		return 0, 0, false
 	}
 	// Read the committed layout width of the actual floating label node so the
 	// cutout follows inherited Font(), LetterSpacing(), locale shaping, and
 	// single-line ellipsis truncation without re-shaping text in Draw/DrawOver.
 	laidW := s.labelHandle.Bounds(c).W
-	renderedW := min(laidW, boxW) * floatLabelScale
-	if renderedW <= 0 {
-		return 0, 0, false
-	}
-
-	var fullStart, fullEnd float32
-	if s.rtl {
-		fullEnd = r.X + r.W - s.raisedStart + floatNotchPad
-		fullStart = r.X + r.W - s.raisedStart - renderedW - floatNotchPad
-	} else {
-		fullStart = r.X + s.raisedStart - floatNotchPad
-		fullEnd = r.X + s.raisedStart + renderedW + floatNotchPad
-	}
-
-	minX := r.X + s.radius + 1
-	maxX := r.X + r.W - s.radius - 1
-	fullStart = max(fullStart, minX)
-	fullEnd = min(fullEnd, maxX)
-	if fullEnd <= fullStart {
-		return 0, 0, false
-	}
-
-	mid := (fullStart + fullEnd) * 0.5
-	half := (fullEnd - fullStart) * 0.5 * s.open
-	return mid - half, mid + half, true
+	return s.core.GapBounds(toCoreRect(r), laidW)
 }
 
 func paintFloatNotchedBorder(c *ui.Context, p *ui.Painter, r ui.Rect, edge ui.Color, spec floatNotchSpec, path *ui.Path) {
 	gapStart, gapEnd, notched := spec.gapBounds(c, r)
 	if !notched {
-		p.Stroke(r, edge, spec.radius, theme.BorderWidthBase)
+		p.Stroke(r, edge, spec.core.Radius, theme.BorderWidthBase)
 		return
 	}
-	strokeNotchedRoundedRect(p, path, r, spec.radius, theme.BorderWidthBase, edge, ui.ButtCap, gapStart, gapEnd)
+	strokeNotchedRoundedRect(p, path, r, spec.core.Radius, theme.BorderWidthBase, edge, ui.ButtCap, gapStart, gapEnd)
 }
 
 type floatFocusStyle struct {
@@ -99,45 +59,23 @@ func resolveFloatFocusStyle(tok theme.Tokens, invalid bool) floatFocusStyle {
 }
 
 func paintFloatNotchedFocusRing(c *ui.Context, p *ui.Painter, r ui.Rect, style floatFocusStyle, spec floatNotchSpec, path *ui.Path) {
-	expand := style.offset + style.width
-	outer := ui.Rect{
-		X: r.X - expand,
-		Y: r.Y - expand,
-		W: r.W + 2*expand,
-		H: r.H + 2*expand,
-	}
-	ringRadius := max(float32(0), spec.radius+expand)
+	geom := inputcore.ComputeFloatFocusRingGeometry(toCoreRect(r), spec.core.Radius, style.offset, style.width)
+	outer := fromCoreRect(geom.OuterRect)
+	haloRect := fromCoreRect(geom.HaloRect)
 
 	gapStart, gapEnd, notched := spec.gapBounds(c, r)
 	if !notched {
 		if style.halo.A > 0 {
-			const haloWidth = float32(2)
-			haloRect := ui.Rect{
-				X: outer.X - haloWidth,
-				Y: outer.Y - haloWidth,
-				W: outer.W + 2*haloWidth,
-				H: outer.H + 2*haloWidth,
-			}
-			p.Stroke(haloRect, style.halo, ringRadius+haloWidth, haloWidth)
+			p.Stroke(haloRect, style.halo, geom.HaloRadius, geom.HaloWidth)
 		}
-		p.Stroke(outer, style.ring, ringRadius, style.width)
+		p.Stroke(outer, style.ring, geom.RingRadius, style.width)
 		return
 	}
 
 	if style.halo.A > 0 {
-		const haloWidth = float32(2)
-		haloRect := ui.Rect{
-			X: outer.X - haloWidth,
-			Y: outer.Y - haloWidth,
-			W: outer.W + 2*haloWidth,
-			H: outer.H + 2*haloWidth,
-		}
-		capInset := haloWidth * 0.5
-		strokeNotchedRoundedRect(p, path, haloRect, ringRadius+haloWidth, haloWidth, style.halo, ui.RoundCap, gapStart-capInset, gapEnd+capInset)
+		strokeNotchedRoundedRect(p, path, haloRect, geom.HaloRadius, geom.HaloWidth, style.halo, ui.RoundCap, gapStart-geom.HaloCapInset, gapEnd+geom.HaloCapInset)
 	}
-
-	capInset := style.width * 0.5
-	strokeNotchedRoundedRect(p, path, outer, ringRadius, style.width, style.ring, ui.RoundCap, gapStart-capInset, gapEnd+capInset)
+	strokeNotchedRoundedRect(p, path, outer, geom.RingRadius, style.width, style.ring, ui.RoundCap, gapStart-geom.RingCapInset, gapEnd+geom.RingCapInset)
 }
 
 // strokeNotchedRoundedRect paints an inset-aligned rounded rectangle outline
@@ -145,51 +83,29 @@ func paintFloatNotchedFocusRing(c *ui.Context, p *ui.Painter, r ui.Rect, style f
 // Callers may pass a per-instance reusable path buffer to reduce steady-state
 // allocations; StrokePath synchronously flattens path before returning.
 func strokeNotchedRoundedRect(p *ui.Painter, path *ui.Path, r ui.Rect, radius, width float32, col ui.Color, capStyle ui.LineCap, gapStart, gapEnd float32) {
-	if r.W <= 0 || r.H <= 0 || width <= 0 || col.A == 0 {
+	if col.A == 0 {
 		return
 	}
-	half := width * 0.5
-	x0, y0 := r.X+half, r.Y+half
-	x1, y1 := r.X+r.W-half, r.Y+r.H-half
-	if x1 <= x0 || y1 <= y0 {
+	built, ok := inputcore.BuildNotchedRectPath(toCoreRect(r), radius, width, gapStart, gapEnd)
+	if !ok {
 		return
 	}
-
-	cr := max(float32(0), radius-half)
-	cr = min(cr, min((x1-x0)*0.5, (y1-y0)*0.5))
-
-	minGap := x0 + cr
-	maxGap := x1 - cr
-	gapStart = max(gapStart, minGap)
-	gapEnd = min(gapEnd, maxGap)
-	if gapEnd <= gapStart {
+	if built.UseFallback {
 		p.Stroke(r, col, radius, width)
 		return
 	}
 
 	path.Reset()
 	path.Cap(capStyle).Join(ui.RoundJoin)
-	path.MoveTo(gapEnd, y0)
-	if cr <= 0 {
-		path.LineTo(x1, y0)
-		path.LineTo(x1, y1)
-		path.LineTo(x0, y1)
-		path.LineTo(x0, y0)
-		path.LineTo(gapStart, y0)
-	} else {
-		k := cr * floatNotchCubicKappa
-		if gapEnd < x1-cr {
-			path.LineTo(x1-cr, y0)
-		}
-		path.CubeTo(x1-cr+k, y0, x1, y0+cr-k, x1, y0+cr)
-		path.LineTo(x1, y1-cr)
-		path.CubeTo(x1, y1-cr+k, x1-cr+k, y1, x1-cr, y1)
-		path.LineTo(x0+cr, y1)
-		path.CubeTo(x0+cr-k, y1, x0, y1-cr+k, x0, y1-cr)
-		path.LineTo(x0, y0+cr)
-		path.CubeTo(x0, y0+cr-k, x0+cr-k, y0, x0+cr, y0)
-		if gapStart > x0+cr {
-			path.LineTo(gapStart, y0)
+	for i := range built.Count {
+		op := built.Ops[i]
+		switch op.Kind {
+		case inputcore.PathMoveTo:
+			path.MoveTo(op.X, op.Y)
+		case inputcore.PathLineTo:
+			path.LineTo(op.X, op.Y)
+		case inputcore.PathCubeTo:
+			path.CubeTo(op.X1, op.Y1, op.X2, op.Y2, op.X, op.Y)
 		}
 	}
 	p.StrokePath(path, width, col)

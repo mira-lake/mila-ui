@@ -2,10 +2,9 @@ package input
 
 import (
 	"strconv"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -48,57 +47,103 @@ type AutoValueOptions struct {
 type autoValueKey struct{}
 
 type autoValueMount struct {
-	owner        *string
-	unavailable  bool
-	generation   uint64
-	seenInView   bool
+	guard        inputcore.MountGuard
 	lateDisabled bool
+	fallback     string
 }
 
-type autoValueState struct {
-	initialized         bool
-	lastBound           string
-	draft               string
-	editing             bool
-	editOrigin          string
-	editSeed            string
-	wasEditorFocused    bool
-	pendingFocusEditor  bool
-	pendingFocusDisplay bool
-	editorGen           uint64
+type autoValueFrameState struct {
+	core          inputcore.AutoValueState
+	mount         *autoValueMount
+	frameGen      uint64
+	value         *string
+	seed          string
+	onChange      func(string)
+	onSubmit      func(string)
+	editGen       uint64
+	escapePressed bool
+	blurPending   bool
+	editorKeys    *overlay.PreeditTracker
+
+	onTextKey func(ui.TextKey) bool
 }
 
-func (s *autoValueState) retire() {
-	s.editing = false
-	s.editOrigin = ""
-	s.editSeed = ""
-	s.wasEditorFocused = false
-	s.pendingFocusEditor = false
-	s.pendingFocusDisplay = false
+func (s *autoValueFrameState) liveActive() bool {
+	return s.mount != nil && s.value != nil && s.mount.guard.Active(s.frameGen, s.mount.lateDisabled)
 }
 
-func (s *autoValueState) adoptHost(v string) {
-	s.retire()
-	s.editorGen++
-	s.initialized = true
-	s.lastBound = v
-	s.draft = v
-}
-
-func isAutoValueEmptyOrSeed(draft, seed string) bool {
-	trimmed := strings.TrimSpace(draft)
-	if trimmed == "" {
-		return true
+func (s *autoValueFrameState) applyEffective(next string, changed bool) {
+	*s.value = next
+	if changed && s.onChange != nil {
+		s.onChange(next)
 	}
-	seedTrimmed := strings.TrimSpace(seed)
-	return seedTrimmed != "" && trimmed == seedTrimmed
 }
 
-func effectiveAutoValue(draft, seed string) string {
-	if isAutoValueEmptyOrSeed(draft, seed) {
-		return ""
+func (s *autoValueFrameState) enterEdit() {
+	if !s.liveActive() {
+		return
 	}
-	return draft
+	s.core.EnterEdit(*s.value, s.seed, false)
+}
+
+func (s *autoValueFrameState) handleEditorChange() {
+	if !s.liveActive() || s.escapePressed {
+		return
+	}
+	if s.blurPending {
+		final, changed, ok := s.core.FinishEdit(*s.value, s.editGen, false)
+		if ok {
+			s.applyEffective(final, changed)
+		}
+		return
+	}
+	next, changed, ok := s.core.ApplyDraftChange(*s.value, s.editGen)
+	if ok {
+		s.applyEffective(next, changed)
+	}
+}
+
+func (s *autoValueFrameState) handleEditorSubmit(frame ui.Element) {
+	if frame.IsDisabled() || !s.liveActive() {
+		return
+	}
+	bound := s.value
+	final, changed, ok := s.core.FinishEdit(*bound, s.editGen, true)
+	if !ok {
+		return
+	}
+	s.applyEffective(final, changed)
+	if s.onSubmit == nil || frame.IsDisabled() || !s.liveActive() || s.value != bound || *bound != final {
+		return
+	}
+	s.onSubmit(final)
+}
+
+func (s *autoValueFrameState) handleEscapeCancel() {
+	if !s.liveActive() {
+		return
+	}
+	origin, changed, ok := s.core.CancelEdit(*s.value, s.editGen)
+	if ok {
+		s.applyEffective(origin, changed)
+	}
+}
+
+func (s *autoValueFrameState) handleReset() {
+	if !s.liveActive() {
+		return
+	}
+	changed := s.core.ResetToAuto(*s.value)
+	s.applyEffective("", changed)
+}
+
+func (s *autoValueFrameState) initCallbacks() {
+	if s.onTextKey != nil {
+		return
+	}
+	s.onTextKey = func(k ui.TextKey) bool {
+		return (k.Key == ui.KeyEnter || k.Key == ui.KeyEscape) && s.editorKeys != nil && s.editorKeys.Composing(k)
+	}
 }
 
 // AutoValue builds a fixed-height click-to-edit input that displays a resting
@@ -110,38 +155,34 @@ func AutoValue(c *ui.Context, value *string, o AutoValueOptions) ui.Element {
 	disabledWatch := paintutil.BindDisabledWatch(c, root)
 	mount := ui.Local(root, autoValueKey{}, func() autoValueMount { return autoValueMount{} })
 	inView := root.InView()
-	mount.seenInView = mount.seenInView || inView
 	disabled := root.IsDisabled()
-	unavailable := disabled || mount.lateDisabled || o.ReadOnly || c.WindowHidden() || (mount.seenInView && !inView)
-	if mount.owner != value || mount.unavailable != unavailable {
-		mount.owner = value
-		mount.unavailable = unavailable
-		mount.generation++
-	}
+	unavailable, gen := mount.guard.Sync(value, disabled, mount.lateDisabled, o.ReadOnly, c.WindowHidden(), inView)
 	root.Children(func() {
-		frame := ui.Row(c.Key("autovalue-frame-" + strconv.FormatUint(mount.generation, 10))).
+		frame := ui.Row(c.Key("autovalue-frame-" + strconv.FormatUint(gen, 10))).
 			FillWidth().MinWidth(0).Height(o.Size.Height()).AlignItems(ui.Center).Gap(0)
 		frame.Draw(func(_ *ui.Painter, _ ui.Rect) {
 			disabledWatch.Sample(c, &mount.lateDisabled)
 		})
-		buildAutoValueFrame(c, frame, value, o, disabled, unavailable)
+		buildAutoValueFrame(c, frame, mount, gen, value, o, disabled, unavailable)
 	})
 	return root
 }
 
-func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoValueOptions, disabled, unavailable bool) {
+func buildAutoValueFrame(c *ui.Context, frame ui.Element, mount *autoValueMount, frameGen uint64, value *string, o AutoValueOptions, disabled, unavailable bool) {
 	tok := theme.TokensOf(c)
-	st := ui.Local(frame, autoValueKey{}, func() autoValueState { return autoValueState{} })
+	st := ui.Local(frame, autoValueKey{}, func() autoValueFrameState { return autoValueFrameState{} })
+	st.initCallbacks()
 	if value == nil {
-		value = new(string)
+		mount.fallback = ""
+		value = &mount.fallback
 	}
-	if !st.initialized || *value != st.lastBound {
-		st.adoptHost(*value)
-	}
-	if unavailable && st.editing {
-		st.retire()
-		st.draft = *value
-	}
+	st.core.SyncHost(*value, unavailable)
+	st.mount = mount
+	st.frameGen = frameGen
+	st.value = value
+	st.seed = o.SeedText
+	st.onChange = o.OnChange
+	st.onSubmit = o.OnSubmit
 
 	compact := o.Size == button.Compact || o.Size == button.Mini
 	borderless := o.Appearance == Borderless
@@ -162,7 +203,7 @@ func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoV
 		fontFamily = tok.Typography.MonoFont
 	}
 
-	showEditor := !unavailable && st.editing
+	showEditor := !unavailable && st.core.Editing()
 	tok.ApplyControl(frame).Radius(radius)
 
 	focusWithin := !disabled && frame.FocusWithin()
@@ -221,62 +262,6 @@ func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoV
 		innerPadX = 0
 	}
 
-	applyEffective := func(next string) {
-		changed := next != *value
-		*value = next
-		st.lastBound = next
-		if changed && o.OnChange != nil {
-			o.OnChange(next)
-		}
-	}
-
-	enterEdit := func() {
-		if unavailable || st.editing {
-			return
-		}
-		st.editOrigin = *value
-		st.editSeed = o.SeedText
-		if *value == "" {
-			st.draft = st.editSeed
-		} else {
-			st.draft = *value
-		}
-		st.editing = true
-		st.editorGen++
-		st.wasEditorFocused = false
-		st.pendingFocusEditor = true
-		st.pendingFocusDisplay = false
-	}
-
-	finishEdit := func(restoreFocus, fireSubmit bool) {
-		final := effectiveAutoValue(st.draft, st.editSeed)
-		applyEffective(final)
-		st.draft = final
-		st.editing = false
-		st.editOrigin = ""
-		st.editSeed = ""
-		st.editorGen++
-		st.wasEditorFocused = false
-		st.pendingFocusEditor = false
-		st.pendingFocusDisplay = restoreFocus
-		if fireSubmit && o.OnSubmit != nil {
-			o.OnSubmit(final)
-		}
-	}
-
-	cancelEdit := func() {
-		origin := st.editOrigin
-		applyEffective(origin)
-		st.draft = origin
-		st.editing = false
-		st.editOrigin = ""
-		st.editSeed = ""
-		st.editorGen++
-		st.wasEditorFocused = false
-		st.pendingFocusEditor = false
-		st.pendingFocusDisplay = true
-	}
-
 	frame.Children(func() {
 		if o.Icon != nil {
 			leadStart := padX
@@ -290,12 +275,12 @@ func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoV
 		}
 
 		if showEditor {
-			c.Key("autovalue-editor-" + strconv.FormatUint(st.editorGen, 10))
+			c.Key("autovalue-editor-" + strconv.FormatUint(st.core.EditorGen(), 10))
 			editPlaceholder := o.Placeholder
 			if editPlaceholder == "" {
 				editPlaceholder = o.AutoValue
 			}
-			ed := ui.TextInputBase(c, &st.draft).
+			ed := ui.TextInputBase(c, &st.core.Draft).
 				Grow(1).MinWidth(0).Height(editorH).Padding(0, innerPadX).
 				Font(fontFamily).FontSize(fontSize).TextColor(ink).
 				Label(o.Label).Placeholder(editPlaceholder).PlaceholderColor(hint).
@@ -303,61 +288,47 @@ func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoV
 			if o.Icon != nil {
 				ed.PaddingStart(0)
 			}
-			if st.pendingFocusEditor {
-				caret := utf8.RuneCountInString(st.draft)
+			if caret, ok := st.core.TakePendingFocusEditor(); ok {
 				ed.Focus().SetTextSelection(caret, caret)
-				st.pendingFocusEditor = false
 			}
-			editGen := st.editorGen
-			editSeed := st.editSeed
 			focused := ed.Focused()
 			keys := overlay.TrackPreedit(ed)
 			escapePressed := keys.Shortcut(ed, 0, ui.KeyEscape)
-			blurPending := !escapePressed && st.wasEditorFocused && !focused && st.editing
+			blurPending := st.core.BlurPending(escapePressed, focused)
 			if blurPending {
 				ed.SetChanged()
 			}
-			ed.OnTextKey(func(k ui.TextKey) bool {
-				return (k.Key == ui.KeyEnter || k.Key == ui.KeyEscape) && keys.Composing(k)
-			}).OnChange(func() {
-				if escapePressed || !st.editing || st.editorGen != editGen {
-					return
+			st.editGen = st.core.EditorGen()
+			st.escapePressed = escapePressed
+			st.blurPending = blurPending
+			st.editorKeys = keys
+			ed.OnTextKey(st.onTextKey).OnChange(func() {
+				if !frame.IsDisabled() {
+					st.handleEditorChange()
 				}
-				if blurPending {
-					finishEdit(false, false)
-					return
-				}
-				applyEffective(effectiveAutoValue(st.draft, editSeed))
 			}).OnSubmit(func() {
-				if !st.editing || st.editorGen != editGen {
-					return
-				}
-				finishEdit(true, true)
+				st.handleEditorSubmit(frame)
 			})
 			if escapePressed {
 				frame.SetChanged().OnChange(func() {
-					if !st.editing || st.editorGen != editGen {
-						return
+					if !frame.IsDisabled() {
+						st.handleEscapeCancel()
 					}
-					cancelEdit()
 				})
 			}
-			st.wasEditorFocused = focused
+			st.core.SetWasEditorFocused(focused)
 			return
 		}
 
-		st.wasEditorFocused = false
-		isAuto := *value == ""
-		displayText := *value
+		st.core.SetWasEditorFocused(false)
+		displayText, displayKind := inputcore.ResolveAutoDisplay(*value, o.AutoValue, o.Placeholder)
+		isAuto := displayKind != inputcore.AutoDisplayCustom
 		textInk := ink
-		if isAuto {
-			if o.AutoValue != "" {
-				displayText = o.AutoValue
-				textInk = secondary
-			} else {
-				displayText = o.Placeholder
-				textInk = hint
-			}
+		switch displayKind {
+		case inputcore.AutoDisplayAuto:
+			textInk = secondary
+		case inputcore.AutoDisplayPlaceholder:
+			textInk = hint
 		}
 
 		displayPadStart := innerPadX
@@ -418,11 +389,14 @@ func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoV
 			DimDisabled(false)
 
 		if !unavailable {
-			trigger.Cursor(ui.CursorText).OnClick(enterEdit)
+			trigger.Cursor(ui.CursorText).OnClick(func() {
+				if !frame.IsDisabled() {
+					st.enterEdit()
+				}
+			})
 		}
-		if st.pendingFocusDisplay && !disabled {
+		if !disabled && st.core.TakePendingFocusDisplay() {
 			trigger.Focus()
-			st.pendingFocusDisplay = false
 		}
 
 		if !isAuto && !unavailable {
@@ -446,10 +420,9 @@ func buildAutoValueFrame(c *ui.Context, frame ui.Element, value *string, o AutoV
 				Radius(theme.NestedRadius(radius, 2)).
 				DimDisabled(false).Border(0, ui.Transparent).
 				OnClick(func() {
-					applyEffective("")
-					st.draft = ""
-					st.editing = false
-					st.pendingFocusDisplay = true
+					if !frame.IsDisabled() {
+						st.handleReset()
+					}
 				})
 		}
 	})

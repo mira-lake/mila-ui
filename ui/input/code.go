@@ -3,23 +3,34 @@ package input
 import (
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+var codeCellKeys = [...]string{
+	"code-cell-0", "code-cell-1", "code-cell-2", "code-cell-3",
+	"code-cell-4", "code-cell-5", "code-cell-6", "code-cell-7",
+	"code-cell-8", "code-cell-9", "code-cell-10", "code-cell-11",
+	"code-cell-12", "code-cell-13", "code-cell-14", "code-cell-15",
+}
+
+func codeCellKey(i int) string {
+	if i >= 0 && i < len(codeCellKeys) {
+		return codeCellKeys[i]
+	}
+	return "code-cell-" + strconv.Itoa(i)
+}
+
 // CodeInputState retains one current set of slots and native focus handles.
 // Keep one per original field/window. No previous drafts or timers are created.
 type CodeInputState struct {
-	Cells     []string
-	prev      []string
-	handles   []ui.Handle
-	focused   int
-	pasteText string
-	pasteAt   int
+	Cells   []string
+	handles []ui.Handle
+	focused int
 }
 
 // NewCodeInput returns an empty code with length slots. Length must be positive.
@@ -37,15 +48,7 @@ func (s *CodeInputState) Value() string { return strings.Join(s.Cells, "") }
 // exactly one byte. CodeInput normalizes interactive input to ASCII; directly
 // assigned Cells remain caller-owned and are not validated as digits here.
 func (s *CodeInputState) Complete() bool {
-	if len(s.Cells) == 0 {
-		return false
-	}
-	for _, cell := range s.Cells {
-		if len(cell) != 1 {
-			return false
-		}
-	}
-	return true
+	return inputcore.CodeComplete(s.Cells)
 }
 
 // CodeInputOptions selects decimal digits or ASCII letters/digits. Uppercase
@@ -56,26 +59,52 @@ type CodeInputOptions struct {
 	Alphanumeric, Uppercase, Disabled, ReadOnly bool
 }
 
-func normalizeCode(text string, o CodeInputOptions) (string, bool) {
-	var b strings.Builder
-	for _, r := range text {
-		if unicode.IsSpace(r) || r == '-' {
-			continue
-		}
-		if r >= '0' && r <= '9' {
-			b.WriteRune(r)
-			continue
-		}
-		if (o.Alphanumeric || o.Uppercase) && ((r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z')) {
-			if o.Uppercase {
-				r = unicode.ToUpper(r)
-			}
-			b.WriteRune(r)
-			continue
-		}
-		return "", false
+type codeMountKey struct{}
+
+// codeMount binds pending paste and live availability to the mounted CodeInput
+// instance rather than CodeInputState, so unmounting or switching owners
+// discards queued pastes while resizing slots on the same instance preserves them.
+type codeMount struct {
+	owner    *CodeInputState
+	paste    inputcore.CodePasteQueue
+	disabled bool
+	readOnly bool
+}
+
+type codeCellLocalKey struct{}
+
+type codeCellLocal struct {
+	deferred   inputcore.DeferredCodeEdit
+	hadPreedit bool
+	mount      *codeMount
+	owner      *CodeInputState
+	index      int
+	cell       *string
+	opts       inputcore.CodeOptions
+	disabled   bool
+	readOnly   bool
+	onPaste    func(string) bool
+	onPreedit  func(ui.InputEvent, bool)
+}
+
+func (l *codeCellLocal) initCallbacks() {
+	if l.onPaste != nil {
+		return
 	}
-	return b.String(), true
+	l.onPaste = func(text string) bool {
+		if l.disabled || l.readOnly || l.mount == nil || l.mount.owner != l.owner || l.mount.disabled || l.mount.readOnly {
+			return true
+		}
+		l.mount.paste.Queue(text, l.index, l.opts)
+		return true
+	}
+	l.onPreedit = func(ev ui.InputEvent, marked bool) {
+		l.hadPreedit = l.hadPreedit || marked
+		if ev.Kind == ui.InputText {
+			l.deferred.RecordSameCharCommit(l.cell, l.hadPreedit, ev.Text)
+			l.hadPreedit = false
+		}
+	}
 }
 
 // CodeInput composes real native editors. Paste distributes a normalized code;
@@ -89,11 +118,6 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 	}
 	if len(s.Cells) > len(s.handles) {
 		s.handles = append(s.handles, make([]ui.Handle, len(s.Cells)-len(s.handles))...)
-	}
-	if len(s.prev) != len(s.Cells) {
-		prev := make([]string, len(s.Cells))
-		copy(prev, s.prev)
-		s.prev = prev
 	}
 	tok := theme.TokensOf(c)
 	handles := s.handles[:len(s.Cells)]
@@ -113,12 +137,20 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 	if c.Direction() == ui.RightToLeft {
 		towardPrevious, towardNext = towardNext, towardPrevious
 	}
+	coreOpts := inputcore.CodeOptions{Alphanumeric: o.Alphanumeric, Uppercase: o.Uppercase}
 	root := ui.Row(c).Gap(8).MinWidth(0).Role(ui.RoleGroup).Label(o.Label).Disabled(o.Disabled).DimDisabled(false)
+	mount := ui.Local(root, codeMountKey{}, func() codeMount { return codeMount{} })
+	if mount.owner != s {
+		mount.paste.Clear()
+		mount.owner = s
+	}
+	rootDisabled := root.IsDisabled()
+	mount.disabled = rootDisabled
+	mount.readOnly = o.ReadOnly
 	root.Children(func() {
 		for i := range s.Cells {
 			prevVal := s.Cells[i]
-			s.prev[i] = prevVal
-			c.Key("code-cell-" + strconv.Itoa(i))
+			c.Key(codeCellKey(i))
 			label := i18n.Text(c, "codePosition", map[string]any{"label": o.Label, "position": i + 1})
 			input := StyleInput(c, ui.TextInputBase(c, &s.Cells[i])).Width(40).Padding(0, 6).TextAlign(ui.Center).
 				FontFeatures("tnum").FocusRing(false).
@@ -133,142 +165,89 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 			if newlyFocused && focused == i {
 				input.SetTextSelection(0, len([]rune(s.Cells[i])))
 			}
-			input.OnPaste(func(text string) bool {
-				if o.Disabled || o.ReadOnly {
-					return true
-				}
-				code, ok := normalizeCode(text, o)
-				if !ok || code == "" {
-					return true
-				}
-				// Apply after native editors have consumed this event's bindings;
-				// otherwise the focused editor can write its old value over a slot.
-				s.pasteText, s.pasteAt = code, i
-				return true
-			})
-			s.bindCell(c, input, i, prevVal, o, towardPrevious, towardNext)
+			s.bindCell(c, mount, input, i, prevVal, coreOpts, cellDisabled, o.ReadOnly, towardPrevious, towardNext)
 		}
 	})
-	text := s.pasteText
-	s.pasteText = ""
-	if len(s.Cells) > 0 && text != "" && !root.IsDisabled() && !o.ReadOnly {
-		s.distribute(c, text, s.pasteAt, focused)
+	if text, at, ok := mount.paste.Take(); ok && len(s.Cells) > 0 && !root.IsDisabled() && !o.ReadOnly {
+		s.distribute(c, text, at, focused)
 	}
 	return root
 }
 
 func (s *CodeInputState) distribute(c *ui.Context, text string, at, focused int) {
-	if len(s.Cells) == 0 || text == "" {
+	target, reselect := inputcore.DistributeCode(s.Cells, text, at, focused)
+	if target < 0 {
 		return
 	}
-	handles := s.handles[:len(s.Cells)]
-	start := min(max(0, at), len(s.Cells)-1)
-	if len(text) >= len(s.Cells) {
-		start = 0
-	}
-	count := min(len(text), len(s.Cells)-start)
-	for j := 0; j < count; j++ {
-		s.Cells[start+j] = text[j : j+1]
-	}
-	target := min(start+count, len(s.Cells)-1)
-	if target == focused {
+	if reselect {
 		// Select the pasted character after its native editor reloads.
 		s.focused = -1
 	}
-	handles[target].Focus(c)
+	if target < len(s.handles) {
+		s.handles[target].Focus(c)
+	}
 	c.After(0)
 }
 
-type deferredCodeEdit struct {
-	cell  *string
-	value string
-}
-
-func (s *CodeInputState) bindCell(c *ui.Context, editor ui.Element, i int, prevVal string, o CodeInputOptions, previous, next ui.Key) {
-	handles := s.handles[:len(s.Cells)]
+func (s *CodeInputState) bindCell(c *ui.Context, mount *codeMount, editor ui.Element, i int, prevVal string, coreOpts inputcore.CodeOptions, cellDisabled, readOnly bool, previous, next ui.Key) {
 	cell := &s.Cells[i]
 	marked := editor.Composing()
-	hadPreedit := marked
-	deferred := ui.Local(editor, "code-deferred-value", func() deferredCodeEdit { return deferredCodeEdit{} })
-	if deferred.cell != nil && (!marked || deferred.cell != cell) {
-		// Replay only the same committed value in the same caller binding.
-		if deferred.cell == cell && deferred.value != "" && deferred.value == *cell {
-			editor.SetChanged()
-		}
-		*deferred = deferredCodeEdit{}
+	local := ui.Local(editor, codeCellLocalKey{}, func() codeCellLocal { return codeCellLocal{} })
+	local.initCallbacks()
+	local.mount = mount
+	local.owner = s
+	local.index = i
+	local.cell = cell
+	local.opts = coreOpts
+	local.disabled = cellDisabled
+	local.readOnly = readOnly
+	local.hadPreedit = marked
+
+	if local.deferred.Resolve(cell, marked) {
+		editor.SetChanged()
 	}
-	keys := overlay.TrackPreeditOn(editor, editor, func(ev ui.InputEvent, marked bool) {
-		hadPreedit = hadPreedit || marked
-		if ev.Kind == ui.InputText {
-			// Replacing a selection with the same character can coalesce to
-			// no native change, even when preedit was cleared before commit.
-			if hadPreedit && len(ev.Text) == 1 && ev.Text == *cell {
-				*deferred = deferredCodeEdit{cell: cell, value: ev.Text}
-			}
-			hadPreedit = false
-		}
-	})
+	editor.OnPaste(local.onPaste)
+	keys := overlay.TrackPreeditOn(editor, editor, local.onPreedit)
 	editor.OnTextKey(func(k ui.TextKey) bool {
-		if o.Disabled || o.ReadOnly || i >= len(s.Cells) || &s.Cells[i] != cell {
+		if local.disabled || mount.owner != s || mount.disabled || mount.readOnly || readOnly || i >= len(s.Cells) || &s.Cells[i] != cell {
 			return false
 		}
-		if keys.Composing(k) {
-			// Let the input method deliver the candidate as text. A raw
-			// navigation key would otherwise commit it in the native editor.
-			return k.Key == ui.KeyBackspace || k.Key == ui.KeyLeft || k.Key == ui.KeyRight
+		keyKind := inputcore.CodeKeyOther
+		switch k.Key {
+		case ui.KeyBackspace:
+			keyKind = inputcore.CodeKeyBackspace
+		case previous:
+			keyKind = inputcore.CodeKeyPrevious
+		case next:
+			keyKind = inputcore.CodeKeyNext
 		}
-		if k.Mods != 0 {
-			return false
+		res := inputcore.EvaluateCodeTextKey(s.Cells, i, keyKind, k.Mods != 0, keys.Composing(k), k.Text() == "")
+		if res.FocusTarget >= 0 && res.FocusTarget < min(len(s.handles), len(s.Cells)) {
+			s.handles[res.FocusTarget].Focus(c)
 		}
-		switch {
-		case k.Key == ui.KeyBackspace && k.Text() == "" && i > 0:
-			s.Cells[i-1] = ""
-			handles[i-1].Focus(c)
-		case k.Key == previous && i > 0:
-			handles[i-1].Focus(c)
-		case k.Key == next && i+1 < min(len(handles), len(s.Cells)):
-			handles[i+1].Focus(c)
-		default:
-			return false
-		}
-		return true
+		return res.Consumed
 	}).OnChange(func() {
-		if editor.IsDisabled() || o.ReadOnly {
+		if editor.IsDisabled() || mount.owner != s || mount.disabled || mount.readOnly || readOnly || i >= len(s.Cells) || &s.Cells[i] != cell {
 			return
 		}
 		if editor.Composing() {
-			// A new candidate can precede the notice for a committed cell.
-			*deferred = deferredCodeEdit{cell: cell, value: *cell}
+			local.deferred.DeferComposing(cell)
 			return
 		}
-		normalized, ok := normalizeCode(*cell, o)
-		if !ok {
-			if prevVal != "" && len(*cell) > len(prevVal) {
-				*cell = prevVal
-			} else {
-				*cell = ""
+		res := inputcore.ApplyCodeCellChange(s.Cells, i, prevVal, coreOpts, editor.Focused())
+		if res.Distributed {
+			if res.Reselect {
+				// Select the pasted character after its native editor reloads.
+				s.focused = -1
 			}
-			return
-		}
-		if len(normalized) > 1 {
-			incoming := normalized
-			if i == len(s.Cells)-1 && prevVal != "" {
-				if strings.HasPrefix(incoming, prevVal) {
-					incoming = incoming[len(prevVal):]
-				} else if strings.HasSuffix(incoming, prevVal) {
-					incoming = incoming[:len(incoming)-len(prevVal)]
-				}
-				if incoming == "" {
-					incoming = prevVal
-				}
+			if res.FocusTarget >= 0 && res.FocusTarget < min(len(s.handles), len(s.Cells)) {
+				s.handles[res.FocusTarget].Focus(c)
 			}
-			*cell = ""
-			s.distribute(c, incoming, i, i)
+			c.After(0)
 			return
 		}
-		*cell = normalized
-		if len(normalized) == 1 && i+1 < min(len(handles), len(s.Cells)) && editor.Focused() {
-			handles[i+1].Focus(c)
+		if res.FocusTarget >= 0 && res.FocusTarget < min(len(s.handles), len(s.Cells)) {
+			s.handles[res.FocusTarget].Focus(c)
 		}
 	})
 }
