@@ -79,6 +79,7 @@ var responsibilityLayer = map[string]int{
 	"internal/uikernel/pathcore":        0,
 	"internal/uikernel/textdiffcore":    0,
 	"internal/uikernel/sidebarcore":     0,
+	"internal/uikernel/reordercore":     0,
 	"internal/uikernel/threadcore":      0,
 	"internal/uikernel/calendarcore":    0,
 	"internal/uikernel/metercore":       0,

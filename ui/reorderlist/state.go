@@ -1,11 +1,11 @@
 package reorderlist
 
 import (
-	"slices"
 	"strconv"
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
 
@@ -16,17 +16,17 @@ var reorderStateSeq atomic.Uint64
 // in-flight drag gesture across frames. Give every mounted instance its own
 // State; its zero value is ready to use.
 type State struct {
-	id              uint64
-	groupSeen       map[string]bool
-	scroll          ui.ScrollState
-	handles         map[string]*ui.Handle
-	itemIDs         []string
-	idsValid        bool
-	lastIDs         []string
-	pendingFocusID  string
-	keyboardFocusID string
-	revealID        string
-	drag            dragState
+	id             uint64
+	groupSeen      map[string]bool
+	scroll         ui.ScrollState
+	pressScroll    *ui.ScrollState
+	handles        map[string]*ui.Handle
+	identity       reordercore.IdentityState
+	focus          reordercore.FocusState
+	drag           reordercore.DragState
+	groupLayout    reordercore.GroupLayout
+	poseScratch    []reordercore.RowPose
+	movableScratch []bool
 }
 
 func (s *State) keyID() string {
@@ -39,10 +39,9 @@ func (s *State) keyID() string {
 // FocusHandle requests keyboard focus on the grip handle of the item with the
 // given stable ID on the current or next build in which that item is enabled.
 func (s *State) FocusHandle(c *ui.Context, id string) {
-	if s == nil || id == "" {
+	if s == nil || !s.focus.RequestFocus(id) {
 		return
 	}
-	s.pendingFocusID = id
 	if c != nil {
 		c.Invalidate()
 	}
@@ -56,38 +55,38 @@ func (s *State) Reveal(id string) {
 	if s == nil {
 		return
 	}
-	s.revealID = id
+	s.focus.RequestReveal(id)
 }
 
 // Dragging reports whether a pointer drag gesture has crossed the movement
 // threshold and is actively previewing slot displacement.
 func (s *State) Dragging() bool {
-	return s != nil && s.drag.lifted && !s.drag.canceled
+	return s != nil && s.drag.Dragging()
 }
 
 // ActiveID returns the stable Item.ID currently pressed or lifted via its
 // drag handle, or "" when no pointer reorder gesture is active.
 func (s *State) ActiveID() string {
-	if s == nil || s.drag.canceled {
+	if s == nil {
 		return ""
 	}
-	return s.drag.pressID
+	return s.drag.ActiveID()
 }
 
 // TargetIndex returns the zero-based preview slot index while Dragging is
 // true, or -1 when idle. Groups includes its non-draggable header slots;
 // use GroupMove indices to update host membership.
 func (s *State) TargetIndex() int {
-	if !s.Dragging() {
+	if s == nil {
 		return -1
 	}
-	return s.drag.toIndex
+	return s.drag.TargetIndex()
 }
 
 // TargetDisallowed reports whether an active pointer drag is currently hovering
 // over a candidate slot rejected by CanMove or Group.RejectIncoming.
 func (s *State) TargetDisallowed() bool {
-	return s.Dragging() && s.drag.disallowedTarget
+	return s != nil && s.drag.TargetDisallowed()
 }
 
 // Cancel aborts a press, drag or pending keyboard move without emitting
@@ -97,10 +96,8 @@ func (s *State) Cancel() {
 	if s == nil {
 		return
 	}
-	if s.drag.pressID != "" {
-		s.drag.cancelActive()
-	}
-	s.drag.commit = nil
+	s.drag.Cancel()
+	s.pressScroll = nil
 }
 
 func (s *State) handleFor(pool *handlepool.Pool, id string) *ui.Handle {
@@ -117,48 +114,21 @@ func (s *State) handleFor(pool *handlepool.Pool, id string) *ui.Handle {
 }
 
 func (s *State) syncItems(pool *handlepool.Pool, items []Item) bool {
-	if equalIDs(s.itemIDs, items) {
-		return s.idsValid
-	}
-	s.itemIDs = snapshotIDs(items)
-	present := make(map[string]struct{}, len(items))
-	for _, id := range s.itemIDs {
-		present[id] = struct{}{}
-	}
-	_, emptyID := present[""]
-	s.idsValid = !emptyID && len(present) == len(items)
-	for id, handle := range s.handles {
-		if _, ok := present[id]; !ok || !s.idsValid {
-			pool.Put(*handle)
-			delete(s.handles, id)
+	return reordercore.SyncItems(&s.identity, itemSlice(items), func(present map[string]struct{}, idsValid bool) {
+		for id, handle := range s.handles {
+			if _, ok := present[id]; !ok || !idsValid {
+				pool.Put(*handle)
+				delete(s.handles, id)
+			}
 		}
-	}
-	for id := range s.drag.settles {
-		if _, ok := present[id]; !ok || !s.idsValid {
-			delete(s.drag.settles, id)
-		}
-	}
-	if len(s.drag.settles) == 0 {
-		s.drag.settleDeclined = false
-	}
-	return s.idsValid
+		s.drag.PruneSettles(present, idsValid)
+	})
 }
 
 func (s *State) recordIdleOrder(list ui.Element, rows []ui.Element) {
-	if slices.Equal(s.lastIDs, s.itemIDs) || list.Bounds().W <= 0 {
-		return
-	}
-	for _, el := range rows {
-		if el.Bounds().H <= 0 {
-			return
-		}
-	}
-	// syncItems replaces this snapshot when the host changes the order.
-	s.lastIDs = s.itemIDs
-}
-
-func (s *State) clearIdleGeometry() {
-	s.lastIDs = nil
+	s.identity.RecordIdleOrder(uiRectToCore(list.Bounds()), len(rows), func(i int) reordercore.Rect {
+		return uiRectToCore(rows[i].Bounds())
+	})
 }
 
 // Move describes a user-requested order change for a single original item.
@@ -175,23 +145,7 @@ type Move struct {
 // and inserted at to. Out-of-range or equal indices return a shallow copy
 // unchanged so callers can apply Move values directly.
 func MoveSlice[T any](items []T, from, to int) []T {
-	out := slices.Clone(items)
-	if from < 0 || from >= len(out) || to < 0 || to >= len(out) || from == to {
-		return out
-	}
-	moved := out[from]
-	if from < to {
-		copy(out[from:to], out[from+1:to+1])
-	} else {
-		copy(out[to+1:from+1], out[to:from])
-	}
-	out[to] = moved
-	return out
-}
-
-type layoutMemory struct {
-	measured bool
-	narrow   bool
+	return reordercore.MoveSlice(items, from, to)
 }
 
 func (s *State) retire(pool *handlepool.Pool) {
@@ -200,4 +154,37 @@ func (s *State) retire(pool *handlepool.Pool) {
 	}
 	pool.Put(s.scroll.Handle)
 	*s = State{scroll: ui.ScrollState{X: s.scroll.X, Y: s.scroll.Y}}
+}
+
+type itemSlice []Item
+
+// Len returns the number of items in the slice.
+func (s itemSlice) Len() int { return len(s) }
+
+// ItemMeta returns identity and lock metadata for item i.
+func (s itemSlice) ItemMeta(i int) reordercore.ItemMeta {
+	return reordercore.ItemMeta{ID: s[i].ID, Disabled: s[i].Disabled}
+}
+
+func toCoreMove(m Move) reordercore.Move {
+	return reordercore.Move{ID: m.ID, From: m.From, To: m.To}
+}
+
+func fromCoreMove(m reordercore.Move) Move {
+	return Move{ID: m.ID, From: m.From, To: m.To}
+}
+
+func uiRectToCore(r ui.Rect) reordercore.Rect {
+	return reordercore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func surfaceKind(s Surface) reordercore.SurfaceKind {
+	switch s {
+	case SurfaceInset:
+		return reordercore.SurfaceInset
+	case SurfaceFlush:
+		return reordercore.SurfaceFlush
+	default:
+		return reordercore.SurfaceCards
+	}
 }

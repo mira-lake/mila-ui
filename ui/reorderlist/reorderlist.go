@@ -2,10 +2,10 @@ package reorderlist
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -125,13 +125,14 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 	}
 	var cfg listConfig
 	if o.CanMove != nil {
-		cfg.allowMove = func(from, to int) bool {
+		allowMove := func(from, to int) bool {
 			if from < 0 || from >= len(items) || to < 0 || to >= len(items) || from == to {
 				return false
 			}
 			return o.CanMove(Move{ID: items[from].ID, From: from, To: to})
 		}
-		cfg.canStart = func(i int) bool { return hasAnyAllowedSlot(i, len(items), cfg.allowMove) }
+		cfg.allowMove = allowMove
+		cfg.canStart = func(i int) bool { return reordercore.HasAnyAllowedSlot(i, len(items), allowMove) }
 	}
 	return renderList(c, state, items, o, cfg)
 }
@@ -139,35 +140,26 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 // listConfig keeps grouped row structure and policy out of the public value API.
 type listConfig struct {
 	grouped          bool
+	layout           *reordercore.GroupLayout
 	allowMove        func(int, int) bool
 	normalizeTarget  func(from, rawSlot int) int
+	matchSnapshot    func([]string) bool
 	position         func(int) (int, int)
 	ordinal          func(int) int
 	canStart         func(int) bool
 	movable          []bool
 	headers          []*groupHeaderMeta
-	sourceGroups     []Group
 	groupTitle       func(int) string
-	fullSnapshot     []string
-	groupIDAt        func(slot int, previewActive bool, from, to int) string
 	onToggleCollapse func(groupID string, collapsed bool)
 }
 
 // prepareMovable evaluates host policy once per enabled row and build. Input,
 // focus and grip presentation share the answer; release still rechecks the move.
-func (cfg *listConfig) prepareMovable(items []Item) bool {
-	if cfg.movable == nil && cfg.canStart == nil {
-		return true
-	}
-	eligible := cfg.movable
-	if eligible == nil {
-		cfg.movable = make([]bool, len(items))
-	}
-	anyMovable := false
-	for i, item := range items {
-		cfg.movable[i] = !item.Disabled && (eligible == nil || eligible[i]) &&
-			(cfg.canStart == nil || cfg.canStart(i))
-		anyMovable = anyMovable || cfg.movable[i]
+func (cfg *listConfig) prepareMovable(state *State, items []Item) bool {
+	movable, anyMovable := reordercore.PrepareMovable(state.movableScratch, itemSlice(items), cfg.movable, cfg.canStart)
+	cfg.movable = movable
+	if movable != nil {
+		state.movableScratch = movable
 	}
 	return anyMovable
 }
@@ -185,10 +177,10 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Disabled(o.Disabled)
 	root.ObserveInput(func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown {
-			state.keyboardFocusID = ""
+			state.focus.KeyboardFocusID = ""
 		}
 	})
-	guard := ui.Local(root, "reorderlist-layout", func() layoutMemory { return layoutMemory{} })
+	guard := ui.Local(root, "reorderlist-layout", func() reordercore.NarrowLayout { return reordercore.NarrowLayout{} })
 	pool := handlepool.For(c)
 	mount.Bind(c, root, "reorderlist-mount", state, func(s *State) {
 		s.retire(pool)
@@ -199,28 +191,29 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	idsValid := state.syncItems(pool, items)
 	// Collect handles released by syncItems before binding replacement rows.
 	pool = handlepool.For(c)
-	canReorder := available && o.OnReorder != nil && len(items) > 1 && idsValid && config.prepareMovable(items)
+	canReorder := available && o.OnReorder != nil && len(items) > 1 && idsValid && config.prepareMovable(state, items)
 	if available && idsValid {
 		state.reconcileMove(c, root, items, o, config, canReorder, reduced)
 	} else {
-		state.drag.commit = nil
-		state.keyboardFocusID = ""
-		state.clearIdleGeometry()
+		state.drag.Commit = nil
+		state.focus.KeyboardFocusID = ""
+		state.identity.ClearIdleGeometry()
 	}
 
 	tok := theme.TokensOf(c)
 	if len(items) == 0 {
-		state.drag.resetAll()
-		state.clearIdleGeometry()
-		state.keyboardFocusID = ""
-		state.revealID = ""
+		state.drag.ResetAll()
+		state.pressScroll = nil
+		state.identity.ClearIdleGeometry()
+		state.focus.KeyboardFocusID = ""
+		state.focus.RevealID = ""
 		empty := o.EmptyMessage
 		if empty == "" {
 			empty = i18n.Text(c, "reorderListEmpty", nil)
 		}
 		root.Role(ui.RoleList).Label(label).Children(func() {
 			c.Key("empty")
-			emptyRow := ui.Row(c).FillWidth().MinWidth(0).MinHeight(rowMinHeight).
+			emptyRow := ui.Row(c).FillWidth().MinWidth(0).MinHeight(reordercore.RowMinHeight).
 				Padding(14, 16).
 				AlignItems(ui.Center).Justify(ui.Center)
 			if o.Surface != SurfaceFlush {
@@ -234,8 +227,8 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		return root
 	}
 
-	fixedH := uimath.FinitePositive(o.Height)
-	maxH := uimath.FinitePositive(o.MaxHeight)
+	fixedH := reordercore.FinitePositive(o.Height)
+	maxH := reordercore.FinitePositive(o.MaxHeight)
 	boundedScroll := fixedH || maxH
 	var scrollTarget *ui.ScrollState
 	if boundedScroll {
@@ -244,29 +237,10 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		scrollTarget = o.Scroll
 	}
 
-	const (
-		narrowEnterWidth = 440
-		narrowExitWidth  = 468
-	)
-	availW := root.LayoutBounds().W
-	if availW <= 0 {
-		winW, _ := c.Size()
-		availW = max(float32(0), winW-32)
-		if !guard.measured {
-			guard.measured = true
-			motion.RequestLayoutFrame(c)
-		}
-	} else {
-		guard.measured = true
-	}
-	if availW > 0 {
-		if guard.narrow {
-			if availW > narrowExitWidth {
-				guard.narrow = false
-			}
-		} else if availW < narrowEnterWidth {
-			guard.narrow = true
-		}
+	winW, _ := c.Size()
+	narrow, needLayoutFrame := guard.Update(root.LayoutBounds().W, winW)
+	if needLayoutFrame {
+		motion.RequestLayoutFrame(c)
 	}
 
 	selection := reorderSelection(tok, o.Accent)
@@ -287,7 +261,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		root.Clip()
 	}
 
-	topPad, gap := surfaceMetrics(o.Surface)
+	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(o.Surface))
 	flatSurface := o.Surface == SurfaceInset || o.Surface == SurfaceFlush
 	trayBg := theme.Composite(trayFill, tok.Surface.Canvas)
 	if o.Surface == SurfaceFlush {
@@ -304,27 +278,14 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			rows, grips, surfaces = make([]ui.Element, n), make([]ui.Element, n), make([]ui.Element, n)
 		}
 
-		visActive, visFrom, visTo := previewVisualOrder(&state.drag, len(items))
-		minRowHeight := rowMinHeight
-		if o.Compact {
-			minRowHeight = compactRowMinHeight
-		}
-		gSize := gripSize
-		if guard.narrow {
-			gSize = narrowGripSize
-		}
-		if o.Compact {
-			gSize = 32
-		}
+		visActive, visFrom, visTo := state.drag.PreviewVisualOrder(len(items))
+		minRowHeight, gSize := reordercore.RowSizing(o.Compact, narrow)
 
 		sourceGroupID, targetGroupID, disallowedGroupID := "", "", ""
-		if config.grouped && config.groupIDAt != nil && visActive {
-			sourceGroupID = config.groupIDAt(visFrom, false, visFrom, visTo)
-			if state.drag.disallowedTarget && state.drag.disallowedSlot >= 0 {
-				disallowedGroupID = config.groupIDAt(state.drag.disallowedSlot, true, visFrom, state.drag.disallowedSlot)
-			} else {
-				targetGroupID = config.groupIDAt(visTo, true, visFrom, visTo)
-			}
+		if config.grouped {
+			sourceGroupID, targetGroupID, disallowedGroupID = config.layout.ActiveGroupHighlights(
+				visActive, visFrom, visTo, state.drag.DisallowedTarget, state.drag.DisallowedSlot,
+			)
 		}
 
 		rb := rowBuilder{
@@ -341,7 +302,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			idsValid:          idsValid,
 			canReorder:        canReorder,
 			reduced:           reduced,
-			narrow:            guard.narrow,
+			narrow:            narrow,
 			flatSurface:       flatSurface,
 			minRowHeight:      minRowHeight,
 			gripSize:          gSize,
@@ -373,26 +334,30 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 
 			// Commit at most one keyboard move when no pointer gesture or commit is active.
 			if rb.keyFrom >= 0 {
-				if state.keyboardFocusID != items[rb.keyFrom].ID {
-					state.keyboardFocusID = items[rb.keyFrom].ID
+				if state.focus.KeyboardFocusID != items[rb.keyFrom].ID {
+					state.focus.KeyboardFocusID = items[rb.keyFrom].ID
 					c.Invalidate()
 				}
-				if state.drag.pressID == "" && state.drag.commit == nil {
-					to := resolveKeyboardTarget(rb.keyFrom, len(items), rb.keyDir, config.allowMove)
-					if to >= 0 {
-						slots := captureRowSlots(nil, list, rows, items, topPad, gap)
-						if !reduced && !o.HideNumbers {
-							recordSlotOrdinals(slots, items, config)
-						}
-						state.drag.commit = &moveCommit{
-							move: Move{ID: items[rb.keyFrom].ID, From: rb.keyFrom, To: to}, snapshot: config.gestureIDs(state),
-							keyboard: true, slots: slots,
-						}
-						if !reduced {
-							state.drag.commit.visualYs = captureRowVisualYs(list, rows, items)
-						}
-					}
+				var isHeader func(int) bool
+				if config.grouped {
+					isHeader = config.layout.IsHeader
 				}
+				reordercore.BeginKeyboardMove(
+					&state.drag,
+					itemSlice(items),
+					rb.keyFrom,
+					rb.keyDir,
+					config.allowMove,
+					config.gestureIDs(state),
+					uiRectToCore(list.Bounds()),
+					func(i int) reordercore.Rect { return uiRectToCore(rows[i].Bounds()) },
+					topPad,
+					gap,
+					reduced,
+					o.HideNumbers,
+					isHeader,
+					config.ordinal,
+				)
 			}
 
 			detectHostPermutationFLIP(state, list, rows, items, idsValid, reduced, o, config)
@@ -400,7 +365,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			stepReorderDrag(c, state, root, list, rows, grips, surfaces, items, canReorder, scrollTarget, reduced, o, selection, config)
 			state.observeGesture(c, root, items, config)
 
-			if available && idsValid && state.drag.pressID == "" && state.drag.commit == nil {
+			if available && idsValid && state.drag.PressID == "" && state.drag.Commit == nil {
 				state.recordIdleOrder(list, rows)
 			}
 		})
@@ -433,26 +398,23 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 					if !listEl.Valid() {
 						return
 					}
-					lb := listEl.Bounds()
-					if r.W <= 0 || r.H <= 0 || lb.H <= r.H+1 {
+					topAlpha, bottomAlpha, fadeH, show := reordercore.ScrollEdgeFade(uiRectToCore(r), uiRectToCore(listEl.Bounds()))
+					if !show {
 						return
 					}
-					fadeH := min(float32(16), r.H*.14)
-					if overTop := r.Y - lb.Y; overTop > 1 {
-						alpha := min(float32(1), overTop/12)
+					if topAlpha > 0 {
 						topBox := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}
 						p.FillGradient(topBox, ui.LinearGradient{
-							From:  trayFill.Alpha(alpha),
+							From:  trayFill.Alpha(topAlpha),
 							To:    ui.Transparent,
 							Angle: 180,
 							Oklab: true,
 						}, 0)
 					}
-					if overBottom := (lb.Y + lb.H) - (r.Y + r.H); overBottom > 1 {
-						alpha := min(float32(1), overBottom/12)
+					if bottomAlpha > 0 {
 						botBox := ui.Rect{X: r.X, Y: r.Y + r.H - fadeH, W: r.W, H: fadeH}
 						p.FillGradient(botBox, ui.LinearGradient{
-							From:  trayFill.Alpha(alpha),
+							From:  trayFill.Alpha(bottomAlpha),
 							To:    ui.Transparent,
 							Angle: 0,
 							Oklab: true,
@@ -466,59 +428,29 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	})
 
 	justFocusedID := ""
-	if state.pendingFocusID != "" {
-		idx := itemIndexByID(items, state.pendingFocusID)
-		if idx >= 0 && canReorder && !items[idx].Disabled && config.movableAt(idx) {
-			justFocusedID = state.pendingFocusID
-			state.handleFor(pool, state.pendingFocusID).Focus(c)
-			state.pendingFocusID = ""
-			// The SDK can defer focus until the grip's enabled state commits.
-			c.Invalidate()
-		}
+	if focusID, ok := reordercore.ConsumePendingFocus(&state.focus, itemSlice(items), canReorder, config.movableAt); ok {
+		justFocusedID = focusID
+		state.handleFor(pool, focusID).Focus(c)
+		// The SDK can defer focus until the grip's enabled state commits.
+		c.Invalidate()
 	}
-	if state.keyboardFocusID != "" {
-		if !available || !idsValid || !canReorder {
-			state.keyboardFocusID = ""
-		} else {
-			keep := justFocusedID == state.keyboardFocusID ||
-				state.pendingFocusID == state.keyboardFocusID ||
-				(state.drag.commit != nil && state.drag.commit.keyboard && state.drag.commit.move.ID == state.keyboardFocusID)
-			if !keep {
-				if h := state.handles[state.keyboardFocusID]; h == nil || !h.Focused(c) {
-					state.keyboardFocusID = ""
-				}
-			}
-		}
+	keyboardCommitID := ""
+	if p := state.drag.Commit; p != nil && p.Keyboard {
+		keyboardCommitID = p.Move.ID
 	}
-	if state.revealID != "" {
-		idx := itemIndexByID(items, state.revealID)
-		if scrollTarget != nil && idx >= 0 {
-			// A host transfer can change the keyed row's slot this frame.
-			// Resolve its new layout before revealing it.
-			options := ui.ScrollIntoViewOptions{}
-			if !reduced {
-				options.Animation = &settleSpring
-			}
-			rowEls[idx].ScrollIntoView(options)
+	state.focus.ReconcileKeyboardFocus(available, idsValid, canReorder, justFocusedID, keyboardCommitID, func(id string) bool {
+		h := state.handles[id]
+		return h != nil && h.Focused(c)
+	})
+	if idx, ok := reordercore.ConsumeReveal(&state.focus, itemSlice(items), scrollTarget != nil); ok {
+		// A host transfer can change the keyed row's slot this frame.
+		// Resolve its new layout before revealing it.
+		options := ui.ScrollIntoViewOptions{}
+		if !reduced {
+			options.Animation = &settleSpring
 		}
-		state.revealID = ""
+		rowEls[idx].ScrollIntoView(options)
 	}
 
 	return root
-}
-
-func recordSlotOrdinals(slots []rowSlot, items []Item, cfg listConfig) {
-	if len(slots) != len(items) {
-		return
-	}
-	for i := range items {
-		if cfg.grouped && cfg.headers[i] != nil {
-			continue
-		}
-		ord := i + 1
-		if cfg.ordinal != nil {
-			ord = cfg.ordinal(i)
-		}
-		slots[i].ordinal = ord
-	}
 }

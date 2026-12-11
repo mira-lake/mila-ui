@@ -1,12 +1,11 @@
 package reorderlist
 
 import (
-	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -54,22 +53,14 @@ type rowBuilder struct {
 	disallowedGroupID string
 
 	keyFrom int
-	keyDir  keyMoveDir
-}
-
-func sanitizeRowKey(s string) string {
-	if !strings.ContainsRune(s, 0) && !strings.ContainsRune(s, '%') {
-		return s
-	}
-	s = strings.ReplaceAll(s, "%", "%25")
-	return strings.ReplaceAll(s, "\x00", "%00")
+	keyDir  reordercore.KeyMoveDir
 }
 
 func (b *rowBuilder) buildRow(c *ui.Context, i int) (row, grip, surface ui.Element) {
 	item := b.items[i]
 	if b.config.grouped && b.config.headers[i] != nil {
 		if b.idsValid {
-			c.Key("group:" + sanitizeRowKey(b.config.headers[i].id))
+			c.Key("group:" + reordercore.SanitizeRowKey(b.config.headers[i].id))
 		} else {
 			c.Key("group-idx:" + strconv.Itoa(i))
 		}
@@ -77,15 +68,15 @@ func (b *rowBuilder) buildRow(c *ui.Context, i int) (row, grip, surface ui.Eleme
 	}
 	if b.idsValid {
 		if b.config.grouped {
-			c.Key("item:" + sanitizeRowKey(item.ID))
+			c.Key("item:" + reordercore.SanitizeRowKey(item.ID))
 		} else {
-			c.Key(sanitizeRowKey(item.ID))
+			c.Key(reordercore.SanitizeRowKey(item.ID))
 		}
 	} else {
 		c.Key(i)
 	}
 
-	ordPos := previewOrdinal(i, b.visActive, b.visFrom, b.visTo)
+	ordPos := reordercore.PreviewOrdinal(i, b.visActive, b.visFrom, b.visTo)
 	if b.config.ordinal != nil {
 		ordPos = b.config.ordinal(i)
 	}
@@ -164,7 +155,7 @@ func (b *rowBuilder) styleRowContainer(c *ui.Context, row ui.Element, i int, sel
 	if b.flatSurface {
 		row.Radius(0).Background(b.tok.RestingSurface(ui.Transparent))
 		prevIsHeader := i > 0 && b.config.grouped && b.config.headers[i-1] != nil
-		showTopDivider := i > 0 && !prevIsHeader && !selectedRow && (!b.visActive || (i != b.visFrom && i != b.visTo))
+		showTopDivider := reordercore.ShowFlatTopDivider(i, prevIsHeader, selectedRow, b.visActive, b.visFrom, b.visTo)
 		if selectedRow {
 			selectedBg = b.styleSelectedRow(c, row, rowHovered && !b.o.Disabled, b.tok.Traits.StrokeElevation)
 		} else if rowHovered && !b.o.Disabled {
@@ -257,8 +248,8 @@ func (b *rowBuilder) buildGrip(c *ui.Context, i int, item Item, ordPos int, rowR
 		grip.Bind(b.state.handleFor(b.pool, item.ID))
 	}
 	b.tok.ConfigureFocusRing(grip, false)
-	gripKeyboardFocus := rowReorderable && (grip.FocusVisible() || (grip.Focused() && b.state.keyboardFocusID == item.ID))
-	if rowReorderable && grip.Focused() && !grip.FocusVisible() && b.state.keyboardFocusID == item.ID {
+	gripKeyboardFocus := rowReorderable && (grip.FocusVisible() || (grip.Focused() && b.state.focus.KeyboardFocusID == item.ID))
+	if rowReorderable && grip.Focused() && !grip.FocusVisible() && b.state.focus.KeyboardFocusID == item.ID {
 		b.tok.ApplyFocusRingRadius(grip, b.tok.Radius.Control, false)
 	}
 	gripFill, gripInk := ui.Transparent, b.tok.Text.Secondary
@@ -309,13 +300,13 @@ func (b *rowBuilder) buildGrip(c *ui.Context, i int, item Item, ordPos int, rowR
 		end := grip.Shortcut(0, ui.KeyEnd)
 		switch {
 		case up:
-			b.keyFrom, b.keyDir = i, keyMoveUp
+			b.keyFrom, b.keyDir = i, reordercore.KeyMoveUp
 		case down:
-			b.keyFrom, b.keyDir = i, keyMoveDown
+			b.keyFrom, b.keyDir = i, reordercore.KeyMoveDown
 		case home:
-			b.keyFrom, b.keyDir = i, keyMoveHome
+			b.keyFrom, b.keyDir = i, reordercore.KeyMoveHome
 		case end:
-			b.keyFrom, b.keyDir = i, keyMoveEnd
+			b.keyFrom, b.keyDir = i, reordercore.KeyMoveEnd
 		}
 	}
 	return grip
@@ -379,15 +370,8 @@ func (b *rowBuilder) buildOrdinal(c *ui.Context, i int, item Item, ordPos int, p
 		return
 	}
 	c.Key("ordinal")
-	displayOrd := ordPos
-	if !b.reduced && !b.visActive {
-		if sp, ok := b.state.drag.settles[item.ID]; ok && sp.fromOrd > 0 && (sp.needBreak || !sp.seeded) {
-			// Hold the pre-move ordinal while FLIP seeds the row at its
-			// prior Y so digits roll on the exact frame the row begins moving.
-			displayOrd = sp.fromOrd
-		}
-	}
-	ordText := formatOrdinal(displayOrd)
+	displayOrd := b.state.drag.DisplayOrdinal(item.ID, ordPos, b.reduced, b.visActive)
+	ordText := reordercore.FormatOrdinal(displayOrd)
 	ordColor := b.tok.Text.Muted
 	if b.visActive && i == b.visFrom {
 		ordColor = b.selection.Text
@@ -680,20 +664,6 @@ func (b *rowBuilder) buildCopy(c *ui.Context, item Item, allowTextSelect bool, s
 			detailEl.SingleLine().Tooltip(item.Detail)
 		}
 	})
-}
-
-var ordinals = func() (table [100]string) {
-	for i := 1; i < len(table); i++ {
-		table[i] = fmt.Sprintf("%02d", i)
-	}
-	return table
-}()
-
-func formatOrdinal(pos int) string {
-	if pos < 100 {
-		return ordinals[max(1, pos)]
-	}
-	return strconv.Itoa(pos)
 }
 
 func reorderSelection(tok theme.Tokens, accent ui.Color) theme.SelectionTokens {

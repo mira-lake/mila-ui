@@ -1,0 +1,640 @@
+package reordercore
+
+import (
+	"math"
+	"slices"
+	"time"
+)
+
+// DragState retains the pure pointer drag, pending commit, FLIP settle poses,
+// and drop-glow state for one reorderable list instance. Its zero value is
+// ready to use.
+type DragState struct {
+	PressID          string
+	StartSnapshot    []string
+	FromIndex        int
+	ToIndex          int
+	RawDX            float32
+	RawDY            float32
+	MaxTravel        float32
+	GrabOffsetY      float32
+	DragVisualY      float32
+	Lifted           bool
+	Canceled         bool
+	FromSurface      bool
+	DisallowedTarget bool
+	DisallowedSlot   int
+	Slots            []RowSlot
+	LastAutoScroll   time.Time
+
+	Commit           *MoveCommit
+	Settles          map[string]SettlePose
+	SettleDeclined   bool
+	SkipNeighborPose bool
+
+	DropGlowID    string
+	DropGlowUntil time.Time
+}
+
+// Dragging reports whether a pointer drag gesture has crossed the movement
+// threshold and is actively previewing slot displacement.
+func (d *DragState) Dragging() bool {
+	return d != nil && d.Lifted && !d.Canceled
+}
+
+// ActiveID returns the stable item ID currently pressed or lifted, or "" when
+// no active un-canceled pointer gesture is in progress.
+func (d *DragState) ActiveID() string {
+	if d == nil || d.Canceled {
+		return ""
+	}
+	return d.PressID
+}
+
+// TargetIndex returns the zero-based preview target slot index while Dragging
+// is true, or -1 when idle.
+func (d *DragState) TargetIndex() int {
+	if !d.Dragging() {
+		return -1
+	}
+	return d.ToIndex
+}
+
+// TargetDisallowed reports whether an active pointer drag is hovering over a
+// candidate slot rejected by move policy or RejectIncoming.
+func (d *DragState) TargetDisallowed() bool {
+	return d.Dragging() && d.DisallowedTarget
+}
+
+// Cancel aborts any active press, drag, or pending move commit without
+// emitting a move intent.
+func (d *DragState) Cancel() {
+	if d == nil {
+		return
+	}
+	if d.PressID != "" {
+		d.CancelActive()
+	}
+	d.Commit = nil
+}
+
+// ResetActive clears active press and drag fields while preserving settled
+// motion, pending commits, and reusable slot capacity.
+func (d *DragState) ResetActive() {
+	if d == nil {
+		return
+	}
+	d.GrabOffsetY = 0
+	d.PressID = ""
+	d.StartSnapshot = nil
+	d.Lifted = false
+	d.Canceled = false
+	d.FromSurface = false
+	d.DisallowedTarget = false
+	d.DisallowedSlot = -1
+	d.RawDX = 0
+	d.RawDY = 0
+	d.MaxTravel = 0
+	clear(d.Slots)
+	d.Slots = d.Slots[:0]
+	d.LastAutoScroll = time.Time{}
+}
+
+// CancelActive marks the active press as canceled while keeping PressID set
+// until the originating pointer press releases, preventing mid-press
+// resurrection.
+func (d *DragState) CancelActive() {
+	if d == nil {
+		return
+	}
+	d.Canceled = true
+	d.Lifted = false
+	d.StartSnapshot = nil
+	clear(d.Slots)
+	d.Slots = d.Slots[:0]
+	d.DisallowedTarget = false
+	d.DisallowedSlot = -1
+	d.LastAutoScroll = time.Time{}
+}
+
+// ResetAll resets every field in DragState to its idle zero state.
+func (d *DragState) ResetAll() {
+	if d == nil {
+		return
+	}
+	*d = DragState{DisallowedSlot: -1}
+}
+
+// ClearSettles removes all pending row settle poses and motion flags.
+func (d *DragState) ClearSettles() {
+	if d == nil {
+		return
+	}
+	clear(d.Settles)
+	d.SettleDeclined = false
+	d.SkipNeighborPose = false
+}
+
+// SetSettle records a finite settle pose for id. Non-empty IDs with non-finite
+// residuals are ignored; non-finite velocities normalize to 0.
+func (d *DragState) SetSettle(id string, sp SettlePose) {
+	if d == nil || id == "" || !isFinite32(sp.Residual) {
+		return
+	}
+	if !isFinite32(sp.Velocity) {
+		sp.Velocity = 0
+	}
+	if d.Settles == nil {
+		d.Settles = make(map[string]SettlePose, 4)
+	}
+	d.Settles[id] = sp
+}
+
+// PruneSettles deletes settle entries whose IDs are no longer in present or
+// when idsValid is false, resetting SettleDeclined when no settles remain.
+func (d *DragState) PruneSettles(present map[string]struct{}, idsValid bool) {
+	if d == nil {
+		return
+	}
+	for id := range d.Settles {
+		if _, ok := present[id]; !ok || !idsValid {
+			delete(d.Settles, id)
+		}
+	}
+	if len(d.Settles) == 0 {
+		d.SettleDeclined = false
+	}
+}
+
+// Lift transitions a pressed item across the drag threshold into lifted
+// preview mode.
+func (d *DragState) Lift() {
+	if d == nil {
+		return
+	}
+	d.Lifted = true
+	delete(d.Settles, d.PressID)
+	d.SettleDeclined = false
+	d.DropGlowID = ""
+}
+
+// DisplayOrdinal returns the 1-based ordinal to render for item id, holding
+// its pre-move ordinal during the FLIP break/seed frames so digits roll in
+// lockstep with row motion.
+func (d *DragState) DisplayOrdinal(id string, ordPos int, reduced, visActive bool) int {
+	if d == nil || reduced || visActive || id == "" {
+		return ordPos
+	}
+	if sp, ok := d.Settles[id]; ok && sp.FromOrd > 0 && (sp.NeedBreak || !sp.Seeded) {
+		return sp.FromOrd
+	}
+	return ordPos
+}
+
+// PreviewVisualOrder reports whether a pointer drag or pending pointer commit
+// is actively previewing a reorder from from to to across count rows.
+func (d *DragState) PreviewVisualOrder(count int) (active bool, from, to int) {
+	if d == nil || count <= 0 {
+		return false, -1, -1
+	}
+	if p := d.Commit; p != nil && p.Phase != PhaseDelivered && !p.Keyboard && len(p.Slots) == count &&
+		p.Move.From >= 0 && p.Move.From < count && p.Move.To >= 0 && p.Move.To < count {
+		return true, p.Move.From, p.Move.To
+	}
+	if d.Lifted && !d.Canceled && d.FromIndex >= 0 && d.FromIndex < count && d.ToIndex >= 0 && d.ToIndex < count {
+		return true, d.FromIndex, d.ToIndex
+	}
+	return false, -1, -1
+}
+
+// PreviewVisualOrderMatching reports whether a pointer preview is active and
+// its gesture snapshot matches snapshot (preventing double preview once host
+// adopts a grouped move).
+func (d *DragState) PreviewVisualOrderMatching(count int, snapshot []string) (active bool, from, to int) {
+	active, from, to = d.PreviewVisualOrder(count)
+	if !active {
+		return false, -1, -1
+	}
+	snap := d.StartSnapshot
+	if p := d.Commit; p != nil {
+		snap = p.Snapshot
+	}
+	if !slices.Equal(snap, snapshot) {
+		return false, -1, -1
+	}
+	return true, from, to
+}
+
+// PreviewOrdinal returns the 1-based visual position of row index under an
+// optional active reorder preview (from -> to).
+func PreviewOrdinal(index int, active bool, from, to int) int {
+	if !active {
+		return index + 1
+	}
+	if index == from {
+		return to + 1
+	}
+	if to > from && index > from && index <= to {
+		return index
+	}
+	if to < from && index >= to && index < from {
+		return index + 2
+	}
+	return index + 1
+}
+
+// UpdateLanding clamps DragVisualY for pointerY and resolves the target slot
+// and policy disallow state for moving from.
+func (d *DragState) UpdateLanding(
+	from int,
+	pointerY float32,
+	normalize func(from, rawSlot int) int,
+	allow func(from, to int) bool,
+) {
+	if d == nil || from < 0 || from >= len(d.Slots) {
+		return
+	}
+	d.DragVisualY = ClampDragVisualY(d.Slots, from, pointerY, d.GrabOffsetY)
+	target, rawTarget, disallowed := AllowedLandingSlot(d.Slots, from, d.ToIndex, d.DragVisualY, normalize, allow)
+	d.FromIndex, d.ToIndex = from, target
+	d.DisallowedTarget = disallowed
+	d.DisallowedSlot = -1
+	if disallowed {
+		d.DisallowedSlot = rawTarget
+	}
+}
+
+// DragEnv carries the per-frame configuration and pure callbacks used by
+// StepDrag without binding to any UI toolkit.
+type DragEnv struct {
+	CanReorder      bool
+	RootDisabled    bool
+	Reduced         bool
+	AllowSurface    bool
+	ScrollChanged   bool
+	HasScroll       bool
+	TopPad          float32
+	Gap             float32
+	ListBounds      Rect
+	GestureIDs      []string
+	MovableAt       func(i int) bool
+	PollRow         func(i int, readSurface, readSurfaceClick bool) RowSample
+	PollActiveOnly  func(i int, fromSurface bool) SourceSample
+	RowBounds       func(i int) Rect
+	EscapePressed   func() bool
+	PointerY        func() float32
+	RootHasPointer  func() bool
+	AutoScroll      func()
+	NormalizeTarget func(from, rawSlot int) int
+	AllowMove       func(from, to int) bool
+	OnSelect        func(id string)
+}
+
+// DragStepResult summarizes the side-effect intents and visual pose inputs
+// produced by one call to StepDrag.
+type DragStepResult struct {
+	NeedInvalidate     bool
+	SkipRowPoses       bool
+	VisualActive       bool
+	ActiveIdx          int
+	TargetIdx          int
+	ActiveSlots        []RowSlot
+	PressStarted       bool
+	ClearTrackedScroll bool
+}
+
+// StepDrag advances the pointer reorder state machine in d by one frame. It
+// handles unavailability teardown, grip/surface polling, threshold lift, Escape
+// cancel, mid-drag host mutation invalidation, surface tap vs drag
+// discrimination, drop commit creation, and return-home settling.
+func StepDrag[L ItemList](d *DragState, items L, env DragEnv) DragStepResult {
+	if d == nil {
+		return DragStepResult{SkipRowPoses: true, ActiveIdx: -1, TargetIdx: -1}
+	}
+	n := items.Len()
+	itemID := func(i int) string { return items.ItemMeta(i).ID }
+	movableAt := func(i int) bool {
+		return env.MovableAt == nil || env.MovableAt(i)
+	}
+
+	if !env.CanReorder {
+		var res DragStepResult
+		res.ActiveIdx, res.TargetIdx = -1, -1
+		wasLifted := d.Lifted
+		if d.PressID != "" {
+			// Disabling or hiding the list does not necessarily release the
+			// host's pointer capture. Keep the canceled press until it ends.
+			cur := ItemIndexByID(items, d.PressID)
+			var sm SourceSample
+			if cur >= 0 && env.PollActiveOnly != nil {
+				sm = env.PollActiveOnly(cur, d.FromSurface)
+			}
+			if sm.Held() {
+				d.CancelActive()
+			} else {
+				d.ResetActive()
+			}
+			res.ClearTrackedScroll = true
+		}
+		d.Commit = nil
+		d.DropGlowID = ""
+		d.DropGlowUntil = time.Time{}
+		if wasLifted {
+			res.NeedInvalidate = true
+		}
+		if env.RootDisabled || env.Reduced {
+			d.ClearSettles()
+			res.SkipRowPoses = true
+			return res
+		}
+		// Keep host-driven FLIP transitions animating smoothly to rest even on read-only lists.
+		return res
+	}
+
+	prevLifted := d.Lifted && !d.Canceled
+	prevTo := d.ToIndex
+	prevDisallowed := d.DisallowedTarget
+	var res DragStepResult
+	res.ActiveIdx, res.TargetIdx = -1, -1
+
+	// Always poll every movable drag source once per frame so the UI backend
+	// keeps draggable markers active across idle and commit transition frames.
+	// Also poll the currently pressed item even if it became disabled mid-press
+	// so we keep tracking its release and prevent a canceled gesture from
+	// resurrecting.
+	cur := ItemIndexByID(items, d.PressID)
+	pressedIndex := -1
+	fromSurface := false
+	var sm SourceSample
+	for i := range n {
+		item := items.ItemMeta(i)
+		isActivePress := i == cur
+		movable := !item.Disabled && movableAt(i)
+		if !movable && !isActivePress {
+			continue
+		}
+		var rs RowSample
+		if env.PollRow != nil {
+			rs = env.PollRow(i, env.AllowSurface || (isActivePress && d.FromSurface), env.OnSelect != nil)
+		}
+		switch {
+		case isActivePress:
+			sm = rs.Grip
+			if d.FromSurface {
+				sm = rs.Surface
+			}
+		case d.PressID != "" || d.Commit != nil || pressedIndex >= 0:
+		case rs.Grip.Held():
+			pressedIndex, sm = i, rs.Grip
+		case rs.Surface.Held():
+			pressedIndex, sm, fromSurface = i, rs.Surface, true
+		case rs.Surface.Clicked:
+			// Same-frame press and release on the body without a drag.
+			if env.OnSelect != nil {
+				env.OnSelect(item.ID)
+			}
+		}
+	}
+
+	if d.PressID != "" {
+		if d.Canceled || env.ScrollChanged || (d.FromSurface && !env.AllowSurface) ||
+			cur < 0 || items.ItemMeta(cur).Disabled || !movableAt(cur) ||
+			!slices.Equal(d.StartSnapshot, env.GestureIDs) {
+			// Item vanished, became disabled, or host mutated visible/hidden group
+			// order or membership mid-gesture: stay canceled until the original
+			// press actually ends so a mid-press re-enable cannot resurrect it.
+			if sm.Held() {
+				d.CancelActive()
+			} else {
+				d.ResetActive()
+			}
+			res.ClearTrackedScroll = true
+		} else {
+			sysCanceled := sm.SysCanceled
+			if sm.Held() && !sysCanceled {
+				if env.EscapePressed != nil && env.EscapePressed() {
+					d.SettleDeclined = false
+					if d.Lifted && len(d.Slots) == n {
+						residual := d.DragVisualY - d.Slots[cur].Y
+						if !env.Reduced && isFinite32(residual) && abs32(residual) > .5 {
+							d.SetSettle(d.PressID, SettlePose{
+								Residual: residual,
+								Primary:  true,
+							})
+						}
+					}
+					d.ToIndex = cur
+					d.CancelActive()
+					res.ClearTrackedScroll = true
+				} else if sm.Dragging {
+					dx := finiteOrZero(sm.DX)
+					dy := finiteOrZero(sm.DY)
+					d.RawDX = finiteOrZero(d.RawDX + dx)
+					d.RawDY = finiteOrZero(d.RawDY + dy)
+					if travel := float32(math.Hypot(float64(d.RawDX), float64(d.RawDY))); isFinite32(travel) && travel > d.MaxTravel {
+						d.MaxTravel = travel
+					}
+					// Refresh clean slot heights if copy reflowed while IDs stayed identical.
+					d.Slots = CaptureRowSlots(d.Slots, true, env.ListBounds, n, itemID, env.RowBounds, env.TopPad, env.Gap)
+					if !d.Lifted && abs32(d.RawDY) >= DragThreshold && len(d.Slots) == n {
+						ptrY := float32(0)
+						if env.PointerY != nil {
+							ptrY = env.PointerY()
+						}
+						if d.GrabOffsetY <= 0 {
+							var rb Rect
+							if env.RowBounds != nil {
+								rb = env.RowBounds(cur)
+							}
+							visTop := RowVisualTop(env.ListBounds, rb, d.Slots[cur].Y)
+							d.GrabOffsetY = ComputeGrabOffsetY(ptrY, d.RawDY, visTop, d.Slots[cur].H)
+						}
+						d.Lift()
+					}
+					if d.Lifted && len(d.Slots) == n {
+						if env.HasScroll && env.AutoScroll != nil {
+							env.AutoScroll()
+						}
+						ptrY := float32(0)
+						if env.PointerY != nil {
+							ptrY = env.PointerY()
+						}
+						d.UpdateLanding(cur, ptrY, env.NormalizeTarget, env.AllowMove)
+					}
+				}
+			} else {
+				priorLifted := d.Lifted
+				// Only commit a lifted drag when the originating input source itself
+				// genuinely ended the drag (Ended). If the element disappeared or
+				// swapped identity mid-drag (e.g. wide/narrow layout switch), abort
+				// cleanly instead of committing while the pointer is still held.
+				wasGenuineDrop := priorLifted && !d.Canceled && !sysCanceled && sm.Ended
+				if wasGenuineDrop && env.RootHasPointer != nil {
+					wasGenuineDrop = env.RootHasPointer()
+				}
+				wasSurfaceTap := !priorLifted && !d.Canceled && !sysCanceled && d.FromSurface && sm.Clicked && d.MaxTravel < DragThreshold
+				releasedID := d.PressID
+				from := cur
+				to := d.ToIndex
+				visY := d.DragVisualY
+				// Normalize non-finite release velocity before seeding settle springs:
+				// NaN settles from zero velocity, and ±Inf clamps to ±MaxReleaseVelocity.
+				relVY := ClampVelocity(sm.EndVelY, MaxReleaseVelocity)
+				slots := d.Slots
+				d.Slots = nil
+				d.ResetActive()
+				res.ClearTrackedScroll = true
+
+				if wasSurfaceTap && env.OnSelect != nil {
+					env.OnSelect(releasedID)
+				} else if wasGenuineDrop && len(slots) == n {
+					if to != from && to >= 0 && to < n && (env.AllowMove == nil || env.AllowMove(from, to)) {
+						d.Commit = &MoveCommit{
+							Move:     Move{ID: releasedID, From: from, To: to},
+							Snapshot: slices.Clone(env.GestureIDs),
+							VisualY:  visY,
+							Velocity: relVY,
+							Slots:    slots,
+						}
+						if !env.Reduced {
+							d.Commit.VisualYs = CaptureRowVisualYs(env.ListBounds, n, itemID, env.RowBounds)
+						}
+					} else {
+						d.SettleDeclined = false
+						residual := visY - slots[from].Y
+						if !env.Reduced && isFinite32(residual) && abs32(residual) > .5 {
+							d.SetSettle(releasedID, SettlePose{
+								Residual: residual,
+								Velocity: relVY,
+								Primary:  true,
+							})
+						}
+					}
+				} else if priorLifted && len(slots) == n {
+					// Cancellation, outside release, or a lost source node returns home.
+					d.SettleDeclined = false
+					residual := visY - slots[from].Y
+					if !env.Reduced && isFinite32(residual) && abs32(residual) > .5 {
+						d.SetSettle(releasedID, SettlePose{
+							Residual: residual,
+							Primary:  true,
+						})
+					}
+				}
+			}
+		}
+	} else if pressedIndex >= 0 {
+		i := pressedIndex
+		dx := finiteOrZero(sm.DX)
+		dy := finiteOrZero(sm.DY)
+		d.PressID = itemID(i)
+		d.StartSnapshot = slices.Clone(env.GestureIDs)
+		d.FromIndex = i
+		d.ToIndex = i
+		d.RawDX = dx
+		d.RawDY = dy
+		d.MaxTravel = finiteOrZero(float32(math.Hypot(float64(dx), float64(dy))))
+		d.Lifted = false
+		d.Canceled = false
+		d.FromSurface = fromSurface
+		d.DisallowedTarget = false
+		d.DisallowedSlot = -1
+		res.PressStarted = true
+		d.Slots = CaptureRowSlots(d.Slots, false, env.ListBounds, n, itemID, env.RowBounds, env.TopPad, env.Gap)
+		if len(d.Slots) == n {
+			ptrY := float32(0)
+			if env.PointerY != nil {
+				ptrY = env.PointerY()
+			}
+			var rb Rect
+			if env.RowBounds != nil {
+				rb = env.RowBounds(i)
+			}
+			visTop := RowVisualTop(env.ListBounds, rb, d.Slots[i].Y)
+			d.GrabOffsetY = ComputeGrabOffsetY(ptrY, dy, visTop, d.Slots[i].H)
+			if sm.Dragging && abs32(d.RawDY) >= DragThreshold {
+				d.Lift()
+				d.UpdateLanding(i, ptrY, env.NormalizeTarget, env.AllowMove)
+			}
+		}
+	}
+
+	nowLifted := d.Lifted && !d.Canceled
+	if nowLifted != prevLifted || (nowLifted && (d.ToIndex != prevTo || d.DisallowedTarget != prevDisallowed)) {
+		res.NeedInvalidate = true
+	}
+
+	if d.Lifted && !d.Canceled && len(d.Slots) == n {
+		res.VisualActive = true
+		res.ActiveIdx = d.FromIndex
+		res.TargetIdx = d.ToIndex
+		res.ActiveSlots = d.Slots
+	} else if p := d.Commit; p != nil && !p.Keyboard && len(p.Slots) == n {
+		res.VisualActive = true
+		res.ActiveIdx = p.Move.From
+		res.TargetIdx = p.Move.To
+		res.ActiveSlots = p.Slots
+	}
+	return res
+}
+
+// DetectHostPermutationFLIP checks whether the host permuted the same set of
+// unique item IDs while idle and seeds FLIP settle poses in d from each row's
+// live painted Y coordinate so host-driven reorders animate smoothly.
+func DetectHostPermutationFLIP[L ItemList](
+	d *DragState,
+	identity *IdentityState,
+	items L,
+	listBounds Rect,
+	rowBounds func(int) Rect,
+	idsValid, reduced, listDisabled bool,
+	topPad, gap float32,
+	compact bool,
+	isHeader func(int) bool,
+) bool {
+	if d == nil || identity == nil || rowBounds == nil {
+		return false
+	}
+	n := items.Len()
+	if d.PressID != "" || d.Commit != nil || reduced || listDisabled || !idsValid ||
+		len(identity.LastIDs) != n || n <= 1 ||
+		EqualIDs(identity.LastIDs, items) || !SameIDSet(identity.LastIDs, items) {
+		return false
+	}
+	if !isFiniteRect(listBounds) || listBounds.W <= 0 {
+		return false
+	}
+	cursor := finiteOrZero(topPad)
+	gap = finiteOrZero(gap)
+	d.SettleDeclined = false
+	clear(d.Settles)
+	seeded := false
+	for i := range n {
+		b := rowBounds(i)
+		h := b.H
+		if !isFinite32(h) || h <= 0 {
+			header := isHeader != nil && isHeader(i)
+			h = FallbackRowHeight(compact, header)
+		}
+		if isFiniteRect(b) && b.H > 0 {
+			oldY := b.Y - listBounds.Y
+			res := oldY - cursor
+			if isFinite32(res) && abs32(res) > .5 {
+				d.SetSettle(items.ItemMeta(i).ID, SettlePose{
+					Residual:  res,
+					NeedBreak: true,
+				})
+				seeded = true
+			}
+		}
+		cursor += h + gap
+		if !isFinite32(cursor) {
+			break
+		}
+	}
+	if seeded {
+		d.SkipNeighborPose = true
+	}
+	identity.ClearIdleGeometry()
+	return seeded
+}

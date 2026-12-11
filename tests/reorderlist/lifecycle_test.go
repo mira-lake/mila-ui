@@ -458,3 +458,68 @@ func TestListLateDisableOnDeliveryFrameSuppressesWithoutReplay(t *testing.T) {
 		}
 	}
 }
+
+func TestReleaseCanMoveObservesIdleStateAndSurvivesCancel(t *testing.T) {
+	var state reorderlist.State
+	items := []reorderlist.Item{{ID: "a", Title: "First"}, {ID: "b", Title: "Second"}}
+	trackingRelease := false
+	releaseBuild := 0
+	callsInBuild := 0
+	releaseChecks := 0
+	var sawDragging bool
+	var sawActive string
+	sawTarget := 99
+	moves := 0
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		if trackingRelease {
+			releaseBuild++
+			callsInBuild = 0
+		}
+		reorderlist.List(c, &state, items, reorderlist.Options{
+			ReduceMotion: true,
+			CanMove: func(m reorderlist.Move) bool {
+				if trackingRelease && releaseBuild == 1 {
+					callsInBuild++
+					// Calls 1..2 are prepareMovable for rows 0..1; call 3 is the
+					// release-time CanMove check in stepReorderDrag.
+					if callsInBuild == 3 {
+						releaseChecks++
+						sawDragging = state.Dragging()
+						sawActive = state.ActiveID()
+						sawTarget = state.TargetIndex()
+						state.Cancel()
+					}
+				}
+				return true
+			},
+			OnReorder: func(m reorderlist.Move) {
+				moves++
+				items = reorderlist.MoveSlice(items, m.From, m.To)
+			},
+		})
+	}, 420, 260)
+	tt.SetLocale("en")
+
+	x, y, _ := gripCenter(t, tt, "First", 1, 2)
+	_, endY, _ := gripCenter(t, tt, "Second", 2, 2)
+	tt.Press(x, y)
+	tt.Move(x, endY)
+	if !state.Dragging() || state.ActiveID() != "a" || state.TargetIndex() != 1 {
+		t.Fatalf("drag did not reach slot 1: dragging=%v active=%q target=%d", state.Dragging(), state.ActiveID(), state.TargetIndex())
+	}
+
+	trackingRelease = true
+	tt.Release(x, endY)
+	tt.Advance(200 * time.Millisecond)
+
+	if releaseChecks != 1 {
+		t.Fatalf("release CanMove checks = %d, want 1", releaseChecks)
+	}
+	if sawDragging || sawActive != "" || sawTarget != -1 {
+		t.Fatalf("release CanMove observed non-idle state: dragging=%v active=%q target=%d", sawDragging, sawActive, sawTarget)
+	}
+	if moves != 1 || items[0].ID != "b" || items[1].ID != "a" {
+		t.Fatalf("release after Cancel in CanMove: moves=%d order=[%s,%s]", moves, items[0].ID, items[1].ID)
+	}
+}
