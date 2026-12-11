@@ -5,14 +5,15 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 const (
-	// morphDefaultSize matches Mila's standard 16-DIP icon slot while keeping
-	// the underlying vector grid at 24x24 units.
+	// morphDefaultSize matches the standard 16-DIP icon slot while keeping the
+	// underlying vector grid at 24x24 units.
 	morphDefaultSize = float32(16)
 	// morphDefaultDuration uses a deliberate 300ms two-state geometric transition
 	// paired with cubic-bezier(0.645, 0.045, 0.355, 1) for readable mid-flight reversal.
@@ -21,6 +22,11 @@ const (
 )
 
 var morphEase = ui.CubicBezier(0.645, 0.045, 0.355, 1)
+
+// MorphVariantSource is a static or reactive source of a MorphVariant.
+type MorphVariantSource interface {
+	MorphVariant | func() MorphVariant | *ui.Signal[MorphVariant] | *ui.Memo[MorphVariant] | *ui.Async[MorphVariant]
+}
 
 // MorphOptions configures a two-state geometric morphing icon rendered by Morph.
 // Its zero value is safe: 16 DIP square slot, 2-unit stroke on the 24x24 grid,
@@ -33,16 +39,21 @@ type MorphOptions struct {
 	// StrokeWidth sets the stroke thickness in 24x24 viewBox units (defaults
 	// to 2 when non-positive or non-finite).
 	StrokeWidth float32
-	// Color sets the foreground stroke and fill color. Zero inherits the
+	// Color sets the foreground stroke and fill color. Unset inherits the
 	// painter's active theme Text color.
-	Color ui.Color
+	Color s.Color
+	// ColorFunc optionally supplies a reactive foreground color; when non-nil
+	// it takes precedence over Color.
+	ColorFunc func() s.Color
 	// CheckColor overrides the contrasting checkmark cutout stroke color for
-	// MorphCheck. Zero chooses the highest-contrast visible color among the
+	// MorphCheck. Unset chooses the highest-contrast visible color among the
 	// active theme's Background, Text, and Surface against the resolved fill,
-	// falling back to light/dark contrast defaults (ui.LightTheme().Background
-	// vs ui.LightTheme().Text) when no theme is active or all candidates are
-	// transparent.
-	CheckColor ui.Color
+	// falling back to light/dark contrast defaults when no theme is active or
+	// all candidates are transparent.
+	CheckColor s.Color
+	// CheckColorFunc optionally supplies a reactive checkmark cutout color;
+	// when non-nil it takes precedence over CheckColor.
+	CheckColorFunc func() s.Color
 	// Duration overrides the full 0-to-1 morph transition duration (defaults
 	// to 300ms when non-positive). Mid-flight reversals within <= 1e-4 progress
 	// distance snap immediately; larger reversals scale proportionally to the
@@ -51,53 +62,56 @@ type MorphOptions struct {
 	// ReduceMotion disables animated interpolation for this instance,
 	// converging with the system ReduceMotion preference and c.Instant().
 	ReduceMotion bool
+	// ReduceMotionFunc optionally supplies a reactive reduced-motion override.
+	ReduceMotionFunc func() bool
 }
-
-type morphStateKey struct{}
 
 type morphMotionState struct {
-	initialized bool
-	variant     MorphVariant
-	active      bool
-	from        float32
-	to          float32
-	startAt     time.Time
-	lastAt      time.Time
-	dur         time.Duration
-	animating   bool
+	initialized   bool
+	variant       MorphVariant
+	active        bool
+	from          float32
+	to            float32
+	startAt       time.Time
+	lastAt        time.Time
+	dur           time.Duration
+	animating     bool
+	disabled      bool
+	explicitColor s.Color
+	checkColor    s.Color
 }
 
-func (s *morphMotionState) snap(target float32) {
-	s.from = target
-	s.to = target
-	s.startAt = time.Time{}
-	s.lastAt = time.Time{}
-	s.dur = 0
-	s.animating = false
+func (st *morphMotionState) snap(target float32) {
+	st.from = target
+	st.to = target
+	st.startAt = time.Time{}
+	st.lastAt = time.Time{}
+	st.dur = 0
+	st.animating = false
 }
 
-func (s *morphMotionState) sampleTime(now time.Time) time.Time {
-	if !s.lastAt.IsZero() && now.Before(s.lastAt) {
-		return s.lastAt
+func (st *morphMotionState) sampleTime(now time.Time) time.Time {
+	if !st.lastAt.IsZero() && now.Before(st.lastAt) {
+		return st.lastAt
 	}
-	s.lastAt = now
+	st.lastAt = now
 	return now
 }
 
-func (s *morphMotionState) sample(now time.Time) (float32, bool) {
-	if !s.animating || s.dur <= 0 {
-		return s.to, true
+func (st *morphMotionState) sample(now time.Time) (float32, bool) {
+	if !st.animating || st.dur <= 0 {
+		return st.to, true
 	}
-	at := s.sampleTime(now)
-	elapsed := at.Sub(s.startAt)
+	at := st.sampleTime(now)
+	elapsed := at.Sub(st.startAt)
 	if elapsed <= 0 {
-		return s.from, false
+		return st.from, false
 	}
-	if elapsed >= s.dur {
-		return s.to, true
+	if elapsed >= st.dur {
+		return st.to, true
 	}
-	u := float32(float64(elapsed) / float64(s.dur))
-	return lerp32(s.from, s.to, morphEase(clamp01(u))), false
+	u := float32(float64(elapsed) / float64(st.dur))
+	return lerp32(st.from, st.to, morphEase(clamp01(u))), false
 }
 
 func morphTarget(active bool) float32 {
@@ -139,14 +153,47 @@ func scaledMorphDuration(full time.Duration, dist float32) time.Duration {
 	return scaled
 }
 
-func resolveMorphInk(p *ui.Painter, explicit ui.Color) ui.Color {
-	if explicit != (ui.Color{}) {
+func resolveMorphInk(p *ui.Painter, explicit s.Color) s.Color {
+	t := p.Theme()
+	if explicit.IsSet() {
+		if t != nil {
+			return t.Resolve(explicit)
+		}
 		return explicit
 	}
-	if t := p.Theme(); t != nil {
-		return t.Text
+	if t != nil {
+		return t.Resolve(t.Text)
 	}
-	return ui.Color{}
+	return s.Color{}
+}
+
+func morphVariantReader[V MorphVariantSource](v V) func() MorphVariant {
+	switch x := any(v).(type) {
+	case MorphVariant:
+		return func() MorphVariant { return x }
+	case func() MorphVariant:
+		if x == nil {
+			return func() MorphVariant { return MorphVariant(len(morphVariantNames)) }
+		}
+		return x
+	case *ui.Signal[MorphVariant]:
+		if x == nil {
+			return func() MorphVariant { return MorphVariant(len(morphVariantNames)) }
+		}
+		return x.Get
+	case *ui.Memo[MorphVariant]:
+		if x == nil {
+			return func() MorphVariant { return MorphVariant(len(morphVariantNames)) }
+		}
+		return x.Get
+	case *ui.Async[MorphVariant]:
+		if x == nil {
+			return func() MorphVariant { return MorphVariant(len(morphVariantNames)) }
+		}
+		return x.Get
+	default:
+		return func() MorphVariant { return MorphVariant(len(morphVariantNames)) }
+	}
 }
 
 // MorphVariantByName trims leading and trailing whitespace and matches a
@@ -171,91 +218,186 @@ func MorphVariantByName(name string) (MorphVariant, bool) {
 // Background, Text, and Surface against c, falling back to light/dark defaults
 // when p.Theme() is nil or transparent. Unknown variants, nil painters,
 // non-finite or non-positive rects, and transparent colors are safe no-ops.
-func PaintMorph(p *ui.Painter, r ui.Rect, variant MorphVariant, progress float32, c ui.Color) {
-	paintMorphRecipe(p, r, variant, progress, c, ui.Color{}, morphStrokeWidth)
+func PaintMorph(p *ui.Painter, r ui.Rect, variant MorphVariant, progress float32, c s.Color) {
+	paintMorphRecipe(p, r, variant, progress, c, s.Color{}, morphStrokeWidth)
 }
 
 // Morph renders a purely decorative two-state geometric morphing icon driven
-// by active. Call c.Key(...) before Morph when the surrounding element order
-// can change. Rapid active flips reverse seamlessly from the current
-// interpolated progress without jumping back to an endpoint.
+// by active. Rapid active flips reverse seamlessly from the current
+// interpolated progress without jumping back to an endpoint, painting without
+// view rebuilds or layout passes during animation frames.
 //
-// An invalid variant is a safe no-op that clears local motion state and returns
-// an empty sized AccessHidden(true) box without drawing or animating.
-// Motion settles immediately under MorphOptions.ReduceMotion, system
-// ReduceMotion, c.Instant(), hidden or inactive windows, offscreen clipping,
-// or disabled ancestors (including late Disabled applied after Children), and
-// schedules zero frames once at rest. Actions, focus, and accessible names
-// belong to the enclosing host control.
-func Morph(c *ui.Context, variant MorphVariant, active bool, o MorphOptions) ui.Element {
+// An invalid variant is a safe no-op that clears motion state and returns an
+// empty sized AccessHidden(true) box without drawing or animating. Motion
+// settles immediately under MorphOptions.ReduceMotion, system ReduceMotion,
+// c.Instant(), hidden or inactive windows, offscreen clipping, or disabled
+// ancestors, and schedules zero frames once at rest. Actions, focus, and
+// accessible names belong to the enclosing host control.
+func Morph[V MorphVariantSource, B ui.BoolValue](variant V, active B, o MorphOptions) ui.Element {
+	c := ui.Current()
 	size := morphSlotSize(o.Size)
-	box := ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true)
-	st := ui.Local(box, morphStateKey{}, func() morphMotionState { return morphMotionState{} })
-	if !variant.Valid() {
-		*st = morphMotionState{}
-		return box
+	box := ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true)
+	paintutil.RepaintOnWindowState(box)
+
+	readVariant := morphVariantReader(variant)
+	readActive, _, _ := boolReader(active)
+	readColor := func() s.Color {
+		if o.ColorFunc != nil {
+			return o.ColorFunc()
+		}
+		return o.Color
+	}
+	readCheckColor := func() s.Color {
+		if o.CheckColorFunc != nil {
+			return o.CheckColorFunc()
+		}
+		return o.CheckColor
+	}
+	reduced := motion.Reduced(o.ReduceMotion)
+	if o.ReduceMotionFunc != nil {
+		base := reduced
+		fn := o.ReduceMotionFunc
+		reduced = ui.NewMemo(func() bool { return base.Get() || fn() })
 	}
 
-	target := morphTarget(active)
-	inView := box.InView()
-	pace := motion.PaceOf(c, motion.CadenceInteractive)
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	instant := !inView || reduced || c.Instant() || c.WindowHidden() || !c.WindowActive() || box.IsDisabled()
+	pace := motion.PaceOf(motion.CadenceInteractive)
+	inView := box.InView(ui.InViewOptions{})
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
 	fullDur := morphDuration(o.Duration)
-	now := c.Now()
-
-	if !st.initialized || st.variant != variant {
-		st.initialized = true
-		st.variant = variant
-		st.active = active
-		st.snap(target)
-	} else if instant {
-		st.active = active
-		st.snap(target)
-	} else if active != st.active {
-		cur, _ := st.sample(now)
-		at := st.sampleTime(now)
-		st.active = active
-		dist := abs32(target - cur)
-		if dist <= 1e-4 {
-			st.snap(target)
-		} else {
-			st.from = cur
-			st.to = target
-			st.startAt = at
-			st.lastAt = at
-			st.dur = scaledMorphDuration(fullDur, dist)
-			st.animating = true
-		}
-	} else if st.animating {
-		if _, done := st.sample(now); done {
-			st.snap(st.to)
-		}
-	}
-
-	explicitColor := o.Color
-	checkColor := o.CheckColor
 	strokeW := o.StrokeWidth
 
-	if !st.animating {
-		settled := st.to
-		return box.Draw(func(p *ui.Painter, r ui.Rect) {
-			paintMorphRecipe(p, r, variant, settled, resolveMorphInk(p, explicitColor), checkColor, strokeW)
-		})
+	initVariant := ui.Untrack(readVariant)
+	initActive := ui.Untrack(readActive)
+	st := &morphMotionState{
+		variant:       initVariant,
+		active:        initActive,
+		explicitColor: ui.Untrack(readColor),
+		checkColor:    ui.Untrack(readCheckColor),
+	}
+	if initVariant.Valid() {
+		st.initialized = true
+		st.snap(morphTarget(initActive))
 	}
 
-	watch := paintutil.BindDisabledWatch(c, box)
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	type morphInputs struct {
+		variant    MorphVariant
+		active     bool
+		reduced    bool
+		inView     bool
+		winHidden  bool
+		winActive  bool
+		color      s.Color
+		checkColor s.Color
+	}
+
+	ui.Watch(func() morphInputs {
+		return morphInputs{
+			variant:    readVariant(),
+			active:     readActive(),
+			reduced:    reduced.Get(),
+			inView:     inView.Get(),
+			winHidden:  winHidden.Get(),
+			winActive:  winActive.Get(),
+			color:      readColor(),
+			checkColor: readCheckColor(),
+		}
+	}, func(in, _ morphInputs) {
+		if !alive {
+			return
+		}
+		needRepaint := false
+		if in.color != st.explicitColor || in.checkColor != st.checkColor {
+			st.explicitColor = in.color
+			st.checkColor = in.checkColor
+			needRepaint = true
+		}
+
+		if !in.variant.Valid() {
+			if st.initialized || st.animating || st.variant != in.variant {
+				st.initialized = false
+				st.variant = in.variant
+				st.active = false
+				st.snap(0)
+				needRepaint = true
+			}
+			if needRepaint {
+				box.Repaint()
+			}
+			return
+		}
+
+		target := morphTarget(in.active)
+		if !st.initialized || st.variant != in.variant {
+			st.initialized = true
+			st.variant = in.variant
+			st.active = in.active
+			st.snap(target)
+			box.Repaint()
+			return
+		}
+
+		instant := !in.inView || in.reduced || c.Instant() || in.winHidden || !in.winActive || st.disabled
+		if instant {
+			if st.animating || in.active != st.active {
+				st.active = in.active
+				st.snap(target)
+				needRepaint = true
+			}
+			if needRepaint {
+				box.Repaint()
+			}
+			return
+		}
+
+		if in.active != st.active {
+			now := c.Now()
+			cur, _ := st.sample(now)
+			at := st.sampleTime(now)
+			st.active = in.active
+			dist := abs32(target - cur)
+			if dist <= 1e-4 {
+				st.snap(target)
+			} else {
+				st.from = cur
+				st.to = target
+				st.startAt = at
+				st.lastAt = at
+				st.dur = scaledMorphDuration(fullDur, dist)
+				st.animating = true
+			}
+			box.Repaint()
+			return
+		}
+
+		if needRepaint {
+			box.Repaint()
+		}
+	})
+
 	return box.Draw(func(p *ui.Painter, r ui.Rect) {
+		disabled := p.Disabled()
+		st.disabled = disabled
+		if !st.variant.Valid() {
+			return
+		}
+		ink := resolveMorphInk(p, st.explicitColor)
+		if !st.animating {
+			paintMorphRecipe(p, r, st.variant, st.to, ink, st.checkColor, strokeW)
+			return
+		}
+
 		clip := p.Visible()
 		if !paintutil.VisibleOverlap(r, clip) {
 			st.snap(st.to)
 			return
 		}
-
-		ink := resolveMorphInk(p, explicitColor)
-		if watch.Disabled(c) || reduced || !paintutil.PaintActive(c, r, clip) {
+		if disabled || p.ReduceMotion() || reduced.Peek() || c.Instant() || !paintutil.PaintActive(c, r, clip) {
 			st.snap(st.to)
-			paintMorphRecipe(p, r, variant, st.to, ink, checkColor, strokeW)
+			paintMorphRecipe(p, r, st.variant, st.to, ink, st.checkColor, strokeW)
 			return
 		}
 
@@ -264,8 +406,8 @@ func Morph(c *ui.Context, variant MorphVariant, active bool, o MorphOptions) ui.
 			st.snap(st.to)
 			progress = st.to
 		} else {
-			motion.RequestFrame(p, pace)
+			motion.RequestFrame(p, pace.Peek())
 		}
-		paintMorphRecipe(p, r, variant, progress, ink, checkColor, strokeW)
+		paintMorphRecipe(p, r, st.variant, progress, ink, st.checkColor, strokeW)
 	})
 }

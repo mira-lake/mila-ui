@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -112,6 +113,7 @@ var scratchPathPool = sync.Pool{
 // AnimatedByName returns the animated recipe for a canonical kebab-case icon
 // name (or historical alias) and true when a dedicated motion recipe exists.
 func AnimatedByName(name string) (*Animated, bool) {
+	ensureAnimatedIndex()
 	k := strings.TrimSpace(strings.ToLower(name))
 	k = canonicalAlias(k)
 	anim, ok := animatedByName[k]
@@ -139,6 +141,7 @@ func AnimatedFor(svg *ui.SVG) (*Animated, bool) {
 // AnimatedNames returns a sorted copy of all canonical kebab-case icon names
 // that provide dedicated vector motion recipes.
 func AnimatedNames() []string {
+	ensureAnimatedIndex()
 	return slices.Clone(animatedNames)
 }
 
@@ -204,7 +207,7 @@ func (a *Animated) SettleDuration(fromPhase float32) time.Duration {
 
 // Paint draws the animated glyph at normalized phase in [0, 1] inside r using
 // color c. When hover is true, any hover-specific keyframe curve is used.
-func (a *Animated) Paint(p *ui.Painter, r ui.Rect, c ui.Color, phase float32, hover bool) {
+func (a *Animated) Paint(p *ui.Painter, r ui.Rect, c s.Color, phase float32, hover bool) {
 	if a == nil || p == nil || !validIconRect(r) || c.A == 0 {
 		return
 	}
@@ -226,7 +229,7 @@ func (a *Animated) Paint(p *ui.Painter, r ui.Rect, c ui.Color, phase float32, ho
 
 // PaintSettle draws a smooth transition from the running pose at fromPhase
 // back to the static rest frame as progress advances from 0 to 1.
-func (a *Animated) PaintSettle(p *ui.Painter, r ui.Rect, c ui.Color, fromPhase, progress float32) {
+func (a *Animated) PaintSettle(p *ui.Painter, r ui.Rect, c s.Color, fromPhase, progress float32) {
 	if a == nil || p == nil || !validIconRect(r) || c.A == 0 {
 		return
 	}
@@ -311,7 +314,7 @@ func poseAtRest(pose, rest layerPose, kind layerKind, spinMod float32) bool {
 
 // paintWith transforms vector geometry directly into native DIP coordinates so
 // MyGo rasterizes strokes at exact display DPI with zero bilinear resampling.
-func (a *Animated) paintWith(p *ui.Painter, r ui.Rect, c ui.Color, sample func(*animatedLayer) layerPose) {
+func (a *Animated) paintWith(p *ui.Painter, r ui.Rect, c s.Color, sample func(*animatedLayer) layerPose) {
 	scale := min(r.W, r.H) / animatedViewBox
 	ox := r.X + (r.W-animatedViewBox*scale)/2
 	oy := r.Y + (r.H-animatedViewBox*scale)/2
@@ -349,7 +352,7 @@ func (a *Animated) paintWith(p *ui.Painter, r ui.Rect, c ui.Color, sample func(*
 	}
 }
 
-func drawStaticLayer(p *ui.Painter, scratch *ui.Path, layer *animatedLayer, m affine2D, trimStart, trimEnd, width float32, ink ui.Color) {
+func drawStaticLayer(p *ui.Painter, scratch *ui.Path, layer *animatedLayer, m affine2D, trimStart, trimEnd, width float32, ink s.Color) {
 	paths := layer.ensureParsed()
 	trimmed := trimStart > .001 || trimEnd < .999
 	for _, cmds := range paths {
@@ -366,7 +369,7 @@ func drawStaticLayer(p *ui.Painter, scratch *ui.Path, layer *animatedLayer, m af
 
 // drawMeridianLayer renders the globe meridian at constant stroke width across
 // 3D horizontal rotation, avoiding horizontal stroke thinning at 14 DIP.
-func drawMeridianLayer(p *ui.Painter, scratch *ui.Path, layer *animatedLayer, m affine2D, param, width float32, ink ui.Color) {
+func drawMeridianLayer(p *ui.Painter, scratch *ui.Path, layer *animatedLayer, m affine2D, param, width float32, ink s.Color) {
 	if math.Abs(float64(param)) < 1e-3 {
 		drawStaticLayer(p, scratch, layer, m, 0, 1, width, ink)
 		return
@@ -406,7 +409,7 @@ func drawMeridianLayer(p *ui.Painter, scratch *ui.Path, layer *animatedLayer, m 
 
 // drawPlugCordLayer keeps the plug cord anchored at (12, 22) and seamlessly
 // joined to the translating plug body at (12, 17 + dy) with uniform stroke.
-func drawPlugCordLayer(p *ui.Painter, scratch *ui.Path, m affine2D, dy, width float32, ink ui.Color) {
+func drawPlugCordLayer(p *ui.Painter, scratch *ui.Path, m affine2D, dy, width float32, ink s.Color) {
 	scratch.Reset().Cap(ui.RoundCap).Join(ui.RoundJoin)
 	x0, y0 := m.apply(12, 22)
 	x1, y1 := m.apply(12, 17+dy)
@@ -416,7 +419,7 @@ func drawPlugCordLayer(p *ui.Painter, scratch *ui.Path, m affine2D, dy, width fl
 
 // drawPenLineLayer extends the short writing rule in file-pen-line from its
 // resting Lucide segment M8 18h1 toward the moving pen nib.
-func drawPenLineLayer(p *ui.Painter, scratch *ui.Path, m affine2D, ext, width float32, ink ui.Color) {
+func drawPenLineLayer(p *ui.Painter, scratch *ui.Path, m affine2D, ext, width float32, ink s.Color) {
 	scratch.Reset().Cap(ui.RoundCap).Join(ui.RoundJoin)
 	x0, y0 := m.apply(8, 18)
 	x1, y1 := m.apply(9+max(float32(0), ext), 18)

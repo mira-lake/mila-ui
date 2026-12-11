@@ -2,6 +2,7 @@ package icons
 
 import (
 	"slices"
+	"sync"
 	"time"
 )
 
@@ -454,16 +455,19 @@ var animatedRegistry = []*Animated{
 }
 
 var (
-	animatedByName map[string]*Animated
-	animatedNames  []string
+	animatedIndexOnce sync.Once
+	animatedByName    map[string]*Animated
+	animatedNames     []string
 )
 
-func init() {
-	animatedByName = make(map[string]*Animated, len(animatedRegistry))
-	animatedNames = make([]string, 0, len(animatedRegistry))
-	for _, anim := range animatedRegistry {
-		animatedByName[anim.name] = anim
-		animatedNames = append(animatedNames, anim.name)
-	}
-	slices.Sort(animatedNames)
+func ensureAnimatedIndex() {
+	animatedIndexOnce.Do(func() {
+		animatedByName = make(map[string]*Animated, len(animatedRegistry))
+		animatedNames = make([]string, 0, len(animatedRegistry))
+		for _, anim := range animatedRegistry {
+			animatedByName[anim.name] = anim
+			animatedNames = append(animatedNames, anim.name)
+		}
+		slices.Sort(animatedNames)
+	})
 }

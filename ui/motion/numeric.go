@@ -4,8 +4,9 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 // NumericTempo selects the shared rolling spring cadence for dynamic numeric readouts.
@@ -23,155 +24,464 @@ const (
 	NumericMetric
 )
 
-var (
-	numericDefaultAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: .06}}
-	numericCompactAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: .14}}
-	numericMetricAnim  = ui.Animation{Spring: ui.SpringOptions{Duration: 320 * time.Millisecond}}
-	numericInstantAnim = ui.Animation{Duration: -1}
-)
+var instantNumericAnim = ui.Animation{
+	Duration: time.Nanosecond,
+	Ease:     func(float32) float32 { return 1 },
+}
 
-// NumericOptions configures direction-aware per-digit rolling for NumericText
-// and ApplyNumeric. Its zero value is safe: tabular numerals stay enabled,
-// changes roll using NumericDefault, and reduced-motion, disabled or hidden
+// NumericOptions configures tabular numeric rolling for NumericText and
+// ApplyNumeric. Its zero value is safe: tabular numerals stay enabled,
+// changes roll using NumericDefault, and reduced-motion, disabled, or hidden
 // window states settle immediately without stale replay.
 type NumericOptions struct {
 	// Tempo selects the shared rolling cadence (defaults to NumericDefault).
 	Tempo NumericTempo
-	// Animation overrides Tempo when non-nil.
+	// Animation overrides Tempo when non-nil. A negative Duration disables
+	// rolling and updates immediately.
 	Animation *ui.Animation
 	// ReduceMotion suppresses rolling for this instance, converging with the
-	// system ReduceMotion preference.
+	// window policy and system ReduceMotion preference.
 	ReduceMotion bool
+	// ReduceMotionFunc optionally supplies a reactive per-instance reduced-motion
+	// predicate (for example sig.Get). When non-nil, true suppresses rolling.
+	ReduceMotionFunc func() bool
 	// InheritFontFeatures keeps the surrounding text's OpenType features
 	// instead of assigning "tnum" for this readout.
 	InheritFontFeatures bool
-	// RollUpOnly keeps the upward roll on both increases and decreases.
+	// RollUpOnly keeps the upward roll direction on both increases and decreases.
 	RollUpOnly bool
-	// AnimateFormatChanges rolls when only the displayed text changes.
+	// AnimateFormatChanges rolls when only the displayed text changes while the
+	// numeric value remains equal.
 	AnimateFormatChanges bool
 }
 
-type numericRollKey struct{}
-
-type numericRollState struct {
-	value        float64
-	lastText     string
-	animUntil    time.Time
-	valid        bool
-	down         bool
-	hasText      bool
-	syncFormat   bool
-	watchSpring  bool
-	lateDisabled bool
-}
-
-func (st *numericRollState) observeRoll(now time.Time, a *ui.Animation, custom bool) {
-	st.animUntil = time.Time{}
-	st.watchSpring = false
-	switch {
-	case a.Duration > 0:
-		st.animUntil = now.Add(max(a.Delay, 0)).Add(a.Duration)
-	case a.Duration == 0 && custom:
-		// A spring's perceptual duration is not a bound on its settling time.
-		st.watchSpring = true
-	case a.Duration == 0:
-		st.animUntil = now.Add(2*a.Spring.Duration + 100*time.Millisecond)
-	}
-}
-
-func numericAnimation(o NumericOptions) *ui.Animation {
+func numericAnimation(o NumericOptions) ui.Animation {
 	if o.Animation != nil {
-		return o.Animation
+		return *o.Animation
 	}
 	switch o.Tempo {
 	case NumericCompact:
-		return &numericCompactAnim
+		return SpringNumericCompact
 	case NumericMetric:
-		return &numericMetricAnim
+		return SpringNumericMetric
 	default:
-		return &numericDefaultAnim
+		return SpringNumericDefault
 	}
 }
 
-// NumericText creates a native ui.Text element displaying text with tabular
-// numerals ("tnum") and direction-aware per-digit rolling by default.
-// Increasing values roll upward; decreasing values roll downward. Non-finite
-// values (NaN or Inf) render without directional rolling and clear the stored
-// direction baseline. Formatting-only text changes that keep the same finite
-// value synchronize immediately unless AnimateFormatChanges is set. The returned element
-// is the native ui.Text node so callers chain typography, color and
-// accessibility modifiers directly on it.
-func NumericText(c *ui.Context, text string, value float64, o NumericOptions) ui.Element {
-	return applyNumeric(c, ui.Text(c, text), text, true, value, o)
+func finiteFloat64(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
-// ApplyNumeric attaches tabular numerals ("tnum") and direction-aware per-digit
-// rolling to an existing ui.Text element by default, returning el for chaining.
-// When ReduceMotion (instance or system), disabled or hidden-window conditions
-// hold, rolling is suppressed and any in-flight transition settles immediately
-// without replaying once motion resumes.
-func ApplyNumeric(c *ui.Context, el ui.Element, value float64, o NumericOptions) ui.Element {
-	return applyNumeric(c, el, "", false, value, o)
+// numericRollDiff marks the runes of a and b that differ when right-aligned so
+// stable prefix/suffix digits stay pinned while changed digits roll.
+func numericRollDiff(a, b string) ([]bool, []bool) {
+	ra, rb := []rune(a), []rune(b)
+	ca, cb := make([]bool, len(ra)), make([]bool, len(rb))
+	for k := 0; k < max(len(ra), len(rb)); k++ {
+		i, j := len(ra)-1-k, len(rb)-1-k
+		same := i >= 0 && j >= 0 && ra[i] == rb[j]
+		if i >= 0 {
+			ca[i] = !same
+		}
+		if j >= 0 {
+			cb[j] = !same
+		}
+	}
+	return ca, cb
 }
 
-func applyNumeric(c *ui.Context, el ui.Element, text string, hasText bool, value float64, o NumericOptions) ui.Element {
-	if !o.InheritFontFeatures {
-		el.FontFeatures("tnum")
+// numericMaskedSpans builds coalesced spans for text showing only runes whose
+// changed flag matches wantChanged (hiding the rest with s.Opacity(0)) so the
+// string shapes identically to the full text with zero layout shift.
+func numericMaskedSpans(text string, changed []bool, wantChanged bool) []ui.Span {
+	runes := []rune(text)
+	if len(runes) == 0 {
+		return nil
 	}
-	st := ui.Local(el, numericRollKey{}, func() numericRollState { return numericRollState{} })
-	if math.IsNaN(value) || math.IsInf(value, 0) {
-		*st = numericRollState{lateDisabled: st.lateDisabled}
-		return el
+	var out []ui.Span
+	start := 0
+	showAt := func(i int) bool {
+		ch := i < len(changed) && changed[i]
+		return ch == wantChanged
 	}
-	valueChanged := st.valid && value != st.value
-	if valueChanged {
-		st.down = value < st.value
+	curShow := showAt(0)
+	for i := 1; i <= len(runes); i++ {
+		if i < len(runes) && showAt(i) == curShow {
+			continue
+		}
+		var attr s.Attr
+		if !curShow {
+			attr = s.Opacity(0)
+		}
+		out = append(out, ui.Span{Text: string(runes[start:i]), Style: attr})
+		if i < len(runes) {
+			start = i
+			curShow = showAt(i)
+		}
 	}
-	textChanged := hasText && st.hasText && text != st.lastText
-	formatOnly := st.valid && !valueChanged && textChanged
-	if formatOnly {
-		st.syncFormat = !o.AnimateFormatChanges
-	} else if valueChanged || !hasText {
-		st.syncFormat = false
-	}
-	st.value = value
-	st.valid = true
-	st.hasText, st.lastText = hasText, text
+	return out
+}
 
-	disabledNow := el.IsDisabled()
-	if disabledNow {
-		st.lateDisabled = true
-	}
-	now := c.Now()
-	animation := numericAnimation(o)
-	suppressed := Reduced(c, o.ReduceMotion) || disabledNow || st.lateDisabled || c.WindowHidden()
-	if suppressed || st.syncFormat {
-		st.animUntil = time.Time{}
-		st.watchSpring = false
-	} else if textChanged {
-		st.observeRoll(now, animation, o.Animation != nil)
-	}
-	// ApplyNumeric does not receive the native text. Its formatting can start
-	// a roll even when the value has not changed.
-	watchText := !hasText && !suppressed && animation.Duration >= 0
-	if watchText || st.watchSpring || now.Before(st.animUntil) || (st.lateDisabled && !disabledNow) {
-		watch := paintutil.BindDisabledWatch(c, el)
-		el.Draw(func(_ *ui.Painter, _ ui.Rect) {
-			watch.Sample(c, &st.lateDisabled)
-		})
-	}
+type numericRollFrame struct {
+	rolling bool
+	down    bool
+	oldText string
+	newText string
+}
 
-	if suppressed {
-		return el
+type numericSnap struct {
+	text       string
+	value      float64
+	finite     bool
+	suppressed bool
+}
+
+// NumericText creates a native text readout displaying text with tabular
+// numerals ("tnum") and direction-aware per-digit rolling driven by value.
+// Increasing values roll upward and decreasing values roll downward (unless
+// RollUpOnly is set) in pure paint frames without rebuilding views or laying
+// out. Non-finite values (NaN or Inf) render without rolling and clear the
+// numeric baseline. Formatting-only text changes that keep the same finite
+// value synchronize immediately unless AnimateFormatChanges is set. Typography,
+// color, custom Draw, and accessibility modifiers chain on the returned element.
+func NumericText[S ui.StringValue, V ui.FloatValue](text S, value V, o NumericOptions) ui.Element {
+	c := ui.Current()
+	anim := numericAnimation(o)
+	instantAnim := anim.Duration < 0
+
+	readText, textDyn, initText := stringSource(text)
+	readVal, valDyn, initVal := floatSource(value)
+	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
+	winHidden := c.WindowHidden()
+
+	initFinite := finiteFloat64(initVal)
+
+	disabledSig := ui.NewSignal(false).OwnedWrite()
+	rollSig := ui.NewSignal(numericRollFrame{newText: initText}).OwnedWrite()
+	animSpec := anim
+	if instantAnim {
+		animSpec = SpringNumericDefault
 	}
-	if st.syncFormat {
-		// Synchronize MyGo's content record immediately without animating, so
-		// the next genuine value change still rolls cleanly from the new text.
-		animation = &numericInstantAnim
-	}
-	return el.ContentTransition(ui.ContentTransition{
-		Numeric:   true,
-		Down:      st.down && !o.RollUpOnly,
-		Animation: animation,
+	progress := ui.NewAnimated(1, animSpec)
+
+	alive := true
+	ui.OnCleanup(func() {
+		alive = false
+		progress.Stop()
 	})
+
+	lastDisabled := false
+	hostAttrs := []s.Attr{
+		s.Columns(s.Repeat(1, s.Fr(1))),
+		s.Overflow(s.Clip),
+	}
+	if !o.InheritFontFeatures {
+		hostAttrs = append(hostAttrs, s.FontFeatures("tnum"))
+	}
+	host := ui.Box().Style(hostAttrs...)
+	mountDisabledProbe(host, func(d bool) {
+		if !alive || d == lastDisabled {
+			return
+		}
+		lastDisabled = d
+		if d && rollSig.Peek().rolling {
+			c.Post(func() {
+				if alive {
+					disabledSig.Set(true)
+				}
+			})
+		} else if !d && disabledSig.Peek() {
+			c.Post(func() {
+				if alive {
+					disabledSig.Set(false)
+				}
+			})
+		}
+	})
+
+	host.Children(func() {
+		// Stable primary text node owns layout, accessibility, and selection.
+		// While rolling, changed incoming runes hide in place so the rolling
+		// incoming overlay carries them without double-painting.
+		ui.Spans(func() []ui.Span {
+			rf := rollSig.Get()
+			if !rf.rolling {
+				if rf.newText == "" {
+					return nil
+				}
+				return []ui.Span{{Text: rf.newText}}
+			}
+			_, changedNew := numericRollDiff(rf.oldText, rf.newText)
+			return numericMaskedSpans(rf.newText, changedNew, false)
+		}).Style(s.ColumnStart(1), s.RowStart(1))
+
+		// Incoming and outgoing rolling changed-rune overlays stay out-of-flow
+		// and animate purely via LivePose and LiveOpacity so neither animation
+		// frames nor settlement trigger layout or element churn.
+		ui.Spans(func() []ui.Span {
+			rf := rollSig.Get()
+			if !rf.rolling {
+				if rf.newText == "" {
+					return nil
+				}
+				return []ui.Span{{Text: rf.newText, Style: s.Opacity(0)}}
+			}
+			_, changedNew := numericRollDiff(rf.oldText, rf.newText)
+			return numericMaskedSpans(rf.newText, changedNew, true)
+		}).Style(
+			s.Position(s.Absolute),
+			s.Top(0), s.Left(0), s.Right(0),
+			ui.LivePose(func() s.Transform {
+				rf := rollSig.Get()
+				if !rf.rolling {
+					return s.Transform{}
+				}
+				dir := float32(-1)
+				if rf.down {
+					dir = 1
+				}
+				v := progress.Get()
+				return s.Transform{YPercent: -dir * (1 - v) * 100}
+			}),
+			ui.LiveOpacity(func() float32 {
+				if !rollSig.Get().rolling {
+					return 0
+				}
+				return uimath.Clamp01(progress.Get())
+			}),
+		).PassThrough(true).IgnoreInput(true).Unselectable().AccessHidden(true)
+
+		ui.Spans(func() []ui.Span {
+			rf := rollSig.Get()
+			if !rf.rolling {
+				if rf.oldText == "" {
+					return nil
+				}
+				return []ui.Span{{Text: rf.oldText, Style: s.Opacity(0)}}
+			}
+			changedOld, _ := numericRollDiff(rf.oldText, rf.newText)
+			return numericMaskedSpans(rf.oldText, changedOld, true)
+		}).Style(
+			s.Position(s.Absolute),
+			s.Top(0), s.Left(0), s.Right(0),
+			ui.LivePose(func() s.Transform {
+				rf := rollSig.Get()
+				if !rf.rolling {
+					return s.Transform{}
+				}
+				dir := float32(-1)
+				if rf.down {
+					dir = 1
+				}
+				v := progress.Get()
+				return s.Transform{YPercent: dir * v * 100}
+			}),
+			ui.LiveOpacity(func() float32 {
+				if !rollSig.Get().rolling {
+					return 0
+				}
+				return uimath.Clamp01(1 - progress.Get())
+			}),
+		).PassThrough(true).IgnoreInput(true).Unselectable().AccessHidden(true)
+	})
+
+	initialized := false
+	lastText := initText
+	lastVal := initVal
+	valid := initFinite
+
+	settleImmediate := func(txt string) {
+		if !progress.Settled() || progress.Peek() != 1 {
+			progress.Jump(1)
+		}
+		cur := rollSig.Peek()
+		if cur.rolling || cur.newText != txt {
+			rollSig.Set(numericRollFrame{rolling: false, oldText: cur.oldText, newText: txt})
+		}
+	}
+
+	ui.Watch(func() numericSnap {
+		curText := initText
+		if textDyn {
+			curText = readText()
+		}
+		curVal := initVal
+		if valDyn {
+			curVal = readVal()
+		}
+		fin := finiteFloat64(curVal)
+		normVal := float64(0)
+		if fin {
+			normVal = curVal
+		}
+		sup := instantAnim || reduced.Get() || winHidden.Get() || disabledSig.Get()
+		return numericSnap{
+			text:       curText,
+			value:      normVal,
+			finite:     fin,
+			suppressed: sup,
+		}
+	}, func(next, _ numericSnap) {
+		if !initialized {
+			initialized = true
+			return
+		}
+		suppressed := next.suppressed || lastDisabled
+		if !next.finite {
+			valid = false
+			lastText = next.text
+			settleImmediate(next.text)
+			return
+		}
+
+		valueChanged := valid && next.value != lastVal
+		textChanged := next.text != lastText
+		formatOnly := valid && !valueChanged && textChanged
+		firstFiniteAfterInvalid := !valid
+		prevText := lastText
+		down := !o.RollUpOnly && valueChanged && next.value < lastVal
+
+		lastVal = next.value
+		valid = true
+		lastText = next.text
+
+		if suppressed || firstFiniteAfterInvalid || (formatOnly && !o.AnimateFormatChanges) {
+			settleImmediate(next.text)
+			return
+		}
+
+		if !textChanged {
+			return
+		}
+
+		rollSig.Set(numericRollFrame{
+			rolling: true,
+			down:    down,
+			oldText: prevText,
+			newText: next.text,
+		})
+		progress.Jump(0)
+		progress.Animate(1, anim)
+		if ui.Untrack(progress.Settled) {
+			rollSig.Set(numericRollFrame{rolling: false, newText: next.text})
+		}
+	})
+
+	ui.Watch(progress.Settled, func(settled, _ bool) {
+		if !alive || !settled {
+			return
+		}
+		cur := rollSig.Peek()
+		if !cur.rolling {
+			return
+		}
+		rollSig.Set(numericRollFrame{rolling: false, oldText: cur.oldText, newText: cur.newText})
+	})
+
+	return host
+}
+
+// ApplyNumeric attaches tabular numerals ("tnum") and MyGo's native numeric
+// ContentTransition to an existing ui.Text element, returning el for chaining.
+// It reactively follows value, local/window/system ReduceMotion, and window
+// visibility on the same mounted native text node, immediately snapping active
+// transitions when suppressed or when value becomes non-finite. For full
+// numeric-value-driven direction across unit changes (such as 999K to 1M) and
+// RollUpOnly support, prefer NumericText.
+func ApplyNumeric[V ui.FloatValue](el ui.Element, value V, o NumericOptions) ui.Element {
+	if !el.Valid() {
+		return el
+	}
+	if !o.InheritFontFeatures {
+		el.Style(s.FontFeatures("tnum"))
+	}
+	anim := numericAnimation(o)
+	if anim.Duration < 0 {
+		return el
+	}
+	if o.ReduceMotion {
+		return el
+	}
+
+	c := ui.Current()
+	readVal, valDyn, initVal := floatSource(value)
+	reduced := combineReduceSource(false, o.ReduceMotionFunc)
+	winHidden := c.WindowHidden()
+	moving := el.Transitioning()
+
+	type applySnap struct {
+		value      float64
+		finite     bool
+		suppressed bool
+		moving     bool
+	}
+
+	installed := false
+	activeRoll := false
+	valid := finiteFloat64(initVal)
+
+	ui.Watch(func() applySnap {
+		curVal := initVal
+		if valDyn {
+			curVal = readVal()
+		}
+		fin := finiteFloat64(curVal)
+		normVal := float64(0)
+		if fin {
+			normVal = curVal
+		}
+		sup := reduced.Get() || winHidden.Get()
+		return applySnap{
+			value:      normVal,
+			finite:     fin,
+			suppressed: sup,
+			moving:     moving.Get(),
+		}
+	}, func(next, _ applySnap) {
+		if !el.Valid() {
+			return
+		}
+		if !next.finite || next.suppressed {
+			if !next.finite {
+				valid = false
+			}
+			if installed && (activeRoll || next.moving) {
+				// Replacing ContentTransition clears cm.old immediately so any
+				// in-flight transition snaps cleanly on the same text node.
+				el.ContentTransition(ui.ContentTransition{Animation: instantNumericAnim})
+				activeRoll = false
+				el.Repaint()
+			}
+			return
+		}
+		if !valid {
+			valid = true
+			if installed {
+				// Keep the first finite value after NaN/Inf settled, then
+				// restore rolling for subsequent finite changes.
+				el.ContentTransition(ui.ContentTransition{Animation: instantNumericAnim})
+				activeRoll = false
+				el.Repaint()
+				c.Post(func() {
+					if !el.Valid() {
+						return
+					}
+					if reduced.Peek() || winHidden.Peek() || !finiteFloat64(ui.Untrack(readVal)) {
+						return
+					}
+					el.ContentTransition(ui.ContentTransition{Numeric: true, Animation: anim})
+					activeRoll = true
+				})
+				return
+			}
+		}
+		if !activeRoll {
+			el.ContentTransition(ui.ContentTransition{Numeric: true, Animation: anim})
+			installed = true
+			activeRoll = true
+		}
+	})
+
+	return el
 }

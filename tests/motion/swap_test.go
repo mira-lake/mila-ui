@@ -3,15 +3,27 @@ package motion_test
 import (
 	"bytes"
 	"math"
-	"reflect"
 	"slices"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func easeOutCubicTest(t float32) float32 {
+	if t <= 0 {
+		return 0
+	}
+	if t >= 1 {
+		return 1
+	}
+	u := 1 - t
+	return 1 - u*u*u
+}
 
 func TestTextSwapInterruptionPoses(t *testing.T) {
 	for _, direction := range []motion.TextSwapDirection{motion.TextSwapUp, motion.TextSwapDown} {
@@ -21,216 +33,189 @@ func TestTextSwapInterruptionPoses(t *testing.T) {
 		}
 		for _, tc := range []struct {
 			name, next string
-			elapsed    time.Duration
-			reverse    bool // the incoming label still has a visible exit pose
+			advance    time.Duration
+			reverse    bool // incoming label still has a visible exit pose
 		}{
-			{"early-reverse", "A", 35 * time.Millisecond, true},
-			{"late-reverse", "A", 170 * time.Millisecond, false},
-			{"replace", "C", 35 * time.Millisecond, false},
+			{"early-reverse", "A", 32 * time.Millisecond, true},
+			{"late-reverse", "A", 160 * time.Millisecond, false},
+			{"replace", "C", 32 * time.Millisecond, false},
 		} {
 			t.Run(dir+"/"+tc.name, func(t *testing.T) {
-				const shift = 9
-				label := "A"
-				// Disjoint white marks let each layer's opacity be sampled
-				// independently of its stacking order.
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Row(c).Fill().AlignItems(ui.Start).Background(ui.RGB(0, 0, 0)).Children(func() {
-						motion.TextSwap(c, label, motion.TextSwapOptions{
-							Direction: direction, Shift: shift,
-							Build: func(s string, _ ui.Color, _ bool) ui.Element {
-								return ui.Box(c).Size(90, 40).Children(func() {
-									left := float32(4 + (s[0]-'A')*10)
-									ui.Box(c).Absolute().Left(left).Top(12).Size(6, 16).Background(ui.RGB(255, 255, 255))
-									ui.Text(c, s).Absolute().Left(50).Top(12)
+				const shift = float32(9)
+				label := ui.NewSignal("A")
+				h := testkit.New(t, func() {
+					ui.Row().Style(
+						s.Width(s.Fill), s.Height(s.Fill),
+						s.Align(s.Start), s.Background(s.RGB(0, 0, 0)),
+					).Children(func() {
+						motion.TextSwap(label, motion.TextSwapOptions{
+							Direction: direction,
+							Shift:     shift,
+							Build: func(txt string, _ s.Color, _ bool) ui.Element {
+								return ui.Box().Style(s.Width(90), s.Height(40)).Children(func() {
+									left := float32(4 + (txt[0]-'A')*10)
+									ui.Box().Style(
+										s.Position(s.Absolute), s.Left(left), s.Top(12),
+										s.Width(6), s.Height(16), s.Background(s.RGB(255, 255, 255)),
+									)
+									ui.Text(txt).Style(s.Position(s.Absolute), s.Left(50), s.Top(12))
 								})
 							},
 						})
 					})
-				}, 100, 50)
+				}, testkit.WithSize(100, 50), testkit.WithMode(theme.AppearanceDark))
+
 				type pose struct {
 					y   float32
 					ink uint8
 				}
-				sample := func(s string) pose {
+				sample := func(txt string) pose {
 					t.Helper()
-					r, ok := tt.Find(s)
-					if !ok {
-						t.Fatalf("missing %q", s)
-					}
-					img := tt.Image()
-					x := 6 + int(s[0]-'A')*10
+					r := h.MustFind(txt)
+					img := h.Image()
+					x := 6 + int(txt[0]-'A')*10
 					var ink uint8
 					for y := 0; y < img.Bounds().Dy(); y++ {
 						ink = max(ink, img.RGBAAt(x, y).R)
 					}
 					return pose{r.Y, ink}
 				}
+
 				baseline := sample("A")
-				label = "B"
-				tt.Frame()
-				tt.Advance(tc.elapsed)
-				tt.Frame() // sample both sides of the interruption at exactly the same clock
+				label.Set("B")
+				h.Advance(tc.advance)
 				old, current := sample("A"), sample("B")
 				if tc.reverse && (old.ink == 0 || current.ink == 0) {
-					t.Fatal("expected two visible marks before reversal")
+					t.Fatalf("expected two visible marks before reversal: old=%+v cur=%+v", old, current)
 				}
-				label = tc.next
-				tt.Frame()
-				if got := sample("B"); got != current {
-					t.Errorf("outgoing B jumped from %+v to %+v", current, got)
+
+				// Interrupt and step one 16ms frame; verify smooth continuation from exact pre-interrupt poses.
+				label.Set(tc.next)
+				h.Frame()
+
+				p := float32(16) / float32(220)
+				exitT := easeOutCubicTest(p / 0.68)
+				enterYScale := 1 - easeOutCubicTest(p)
+
+				// Outgoing B continues smoothly from current.y toward baseline.y - sign*shift.
+				curRelY := current.y - baseline.y
+				wantOutY := baseline.y + curRelY + (-sign*shift-curRelY)*exitT
+				gotOut := sample("B")
+				if math.Abs(float64(gotOut.y-wantOutY)) > 0.35 {
+					t.Errorf("outgoing B jumped: got y=%.3f, want %.3f (pre-interrupt %.3f)", gotOut.y, wantOutY, current.y)
 				}
-				want := pose{y: baseline.y + sign*shift}
+
+				// Incoming continues from old.y on early reverse, or enters from baseline.y + sign*shift.
+				startInRelY := sign * shift
 				if tc.reverse {
-					want = old
+					startInRelY = old.y - baseline.y
 				}
-				if got := sample(label); got != want {
-					t.Errorf("incoming %s has %+v, want %+v", label, got, want)
+				wantInY := baseline.y + startInRelY*enterYScale
+				gotIn := sample(tc.next)
+				if math.Abs(float64(gotIn.y-wantInY)) > 0.35 {
+					t.Errorf("incoming %s jumped: got y=%.3f, want %.3f", tc.next, gotIn.y, wantInY)
 				}
-				tt.Advance(300 * time.Millisecond)
-				if got := sample(label); got != baseline || tt.FramePending() {
-					t.Fatalf("settled pose=%+v, want %+v, pending=%v", got, baseline, tt.FramePending())
+
+				h.SettleMotion(time.Second)
+				if got := sample(tc.next); got != baseline || h.Animating() || h.FrameRequested() {
+					t.Fatalf("settled pose=%+v, want %+v, animating=%v requested=%v",
+						got, baseline, h.Animating(), h.FrameRequested())
 				}
 			})
 		}
 	}
 }
 
-func TestTextSwapFrameKeepsWidthReservations(t *testing.T) {
-	for _, end := range []string{"settle", "cancel"} {
-		t.Run(end, func(t *testing.T) {
-			var state motion.TextSwapState
-			var frame, saved motion.TextSwapFrame
-			var labels []string
-			label, cancel := "A", false
-			tt := ui.NewTester(func(c *ui.Context) {
-				owner := ui.Box(c).Fill()
-				frame = state.Step(c, owner, "label", label, motion.TextSwapStepOptions{Visible: true, Cancel: cancel})
-				if saved.Active() {
-					labels = labels[:0]
-					owner.Children(func() {
-						motion.RenderTextSwap(c, saved, "FFFFFF", motion.TextSwapOptions{
-							Build: func(s string, _ ui.Color, _ bool) ui.Element {
-								labels = append(labels, s)
-								return ui.Text(c, s)
-							},
-						})
-					})
-				}
-			}, 240, 60)
-			for _, label = range []string{"BB", "CCC", "DDDD", "EEEEE", "FFFFFF"} {
-				tt.Frame()
-			}
-			saved = frame
-			tt.Frame()
-			want := slices.Clone(labels)
-			if len(want) != 6 {
-				t.Fatalf("saved frame has %d labels, want 6", len(want))
-			}
-			label = "G"
-			tt.Frame() // replace the shortest of four reservations
-			if !slices.Equal(labels, want) {
-				t.Errorf("displacing a label changed saved frame from %q to %q", want, labels)
-			}
-			if end == "cancel" {
-				cancel = true
-				tt.Frame()
-			} else {
-				tt.Advance(300 * time.Millisecond)
-			}
-			if !reflect.ValueOf(state).FieldByName("reserve").IsNil() {
-				t.Error("idle state still holds the previous reservation storage")
-			}
-			cancel = false
-			for _, label = range []string{"new", "chain"} {
-				tt.Frame()
-			}
-			if !slices.Equal(labels, want) {
-				t.Fatalf("new chain changed saved frame from %q to %q", want, labels)
-			}
-		})
-	}
-}
-
-func TestTextSwapStableWidthAccessibilityAndRapidInterrupt(t *testing.T) {
+func TestTextSwapStableWidthPaintBudgetAccessibilityAndRapidInterrupt(t *testing.T) {
 	for _, dir := range []motion.TextSwapDirection{motion.TextSwapUp, motion.TextSwapDown} {
 		name := "up"
 		if dir == motion.TextSwapDown {
 			name = "down"
 		}
 		t.Run(name, func(t *testing.T) {
-			label := "Indexing 42 workspace files…"
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Row(c).Fill().Background(c.Theme().Background).Padding(16).Gap(8).AlignItems(ui.Center).Children(func() {
-					c.Key("swap")
-					motion.TextSwap(c, label, motion.TextSwapOptions{
+			label := ui.NewSignal("Indexing 42 workspace files…")
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Row().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+					s.Padding(16), s.Gap(8), s.Align(s.Center),
+				).Children(func() {
+					motion.TextSwap(label, motion.TextSwapOptions{
 						Direction: dir,
-						Color:     c.Theme().Text,
+						ColorFunc: func() s.Color { return tok.Get().Text.Primary },
 					})
-					ui.Text(c, "0.8 s").FontSize(12).TextColor(c.Theme().TextMuted).Shrink(0)
+					ui.Text("0.8 s").Style(
+						s.FontSize(12),
+						s.TextColor(func() s.Color { return tok.Get().Text.Muted }),
+						s.NoShrink(true),
+					)
 				})
-			}, 420, 64)
+			}, testkit.WithSize(420, 64), testkit.WithMode(theme.AppearanceDark))
 
-			if tt.FramePending() {
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("initial TextSwap mount should not schedule frames")
 			}
-			tailBefore, ok := tt.Find("0.8 s")
-			if !ok {
-				t.Fatal("missing trailing sibling")
-			}
+			tailBefore := h.MustFind("0.8 s")
 
-			// Swap from long label to short label: slot holds max(old, new) width through the entire swap.
-			label = "Ready"
-			tt.Frame()
-			if !tt.FramePending() {
+			// Swap from long label to short label: holds max(old, new) width and animates paint-only.
+			label.Set("Ready")
+			h.Frame()
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("changing TextSwap label did not start transition")
 			}
-			tt.Advance(80 * time.Millisecond)
-			midPix := slices.Clone(tt.Image().Pix)
-			saveInspectPNG(t, tt, "swap-"+name+"-mid")
 
-			if !tt.HasText("Ready") {
-				t.Fatal("missing incoming label mid-swap")
-			}
-			if _, ghost := tt.Access("Indexing 42 workspace files…"); ghost {
-				t.Fatal("outgoing ghost leaked into accessibility tree")
-			}
-			if _, cur := tt.Access("Ready"); !cur {
-				t.Fatal("incoming label missing from accessibility tree")
-			}
-			tailMid, _ := tt.Find("0.8 s")
-			if tailMid.X != tailBefore.X {
-				t.Fatalf("trailing sibling shifted at 80ms: before=%.1f mid=%.1f", tailBefore.X, tailMid.X)
-			}
+			var midPix []byte
+			h.AssertBudget("textswap-mid-frames-paint-only", testkit.Budget{
+				Made:     testkit.Zero,
+				Measured: testkit.Zero,
+			}, func() {
+				h.Advance(64 * time.Millisecond)
+				midPix = slices.Clone(h.Image().Pix)
+				saveInspectPNG(t, h.Tester, "swap-"+name+"-mid")
 
-			// Second half (160ms, after outgoing opacity reaches 0): width STILL held until settle!
-			tt.Advance(80 * time.Millisecond)
-			tailLate, _ := tt.Find("0.8 s")
-			if tailLate.X != tailBefore.X {
-				t.Fatalf("trailing sibling shifted at 160ms: before=%.1f late=%.1f", tailBefore.X, tailLate.X)
-			}
+				if !h.HasText("Ready") {
+					t.Fatal("missing incoming label mid-swap")
+				}
+				if _, ghost := h.AccessNamed("Indexing 42 workspace files…"); ghost {
+					t.Fatal("outgoing ghost leaked into accessibility tree")
+				}
+				h.MustAccessNamed("Ready")
+
+				tailMid := h.MustFind("0.8 s")
+				if tailMid.X != tailBefore.X {
+					t.Fatalf("trailing sibling shifted at mid-swap: before=%.1f mid=%.1f", tailBefore.X, tailMid.X)
+				}
+
+				// Second half (after outgoing opacity hits 0): width STILL held until settle!
+				h.Advance(64 * time.Millisecond)
+				tailLate := h.MustFind("0.8 s")
+				if tailLate.X != tailBefore.X {
+					t.Fatalf("trailing sibling shifted in second half: before=%.1f late=%.1f", tailBefore.X, tailLate.X)
+				}
+			})
 
 			// Settle completely.
-			tt.Advance(200 * time.Millisecond)
-			if tt.FramePending() {
+			h.SettleMotion(time.Second)
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("TextSwap did not settle to zero pending frames")
 			}
-			if bytes.Equal(midPix, tt.Image().Pix) {
+			if bytes.Equal(midPix, h.Image().Pix) {
 				t.Fatal("TextSwap mid-frame matched settled frame")
 			}
 
 			// Rapid A -> B -> A interruption settles cleanly without stuck ghosts.
-			label = "正在编译项目…"
-			tt.Frame()
-			tt.Advance(70 * time.Millisecond)
-			label = "Ready"
-			tt.Frame()
-			tt.Advance(60 * time.Millisecond)
-			if _, ghost := tt.Access("正在编译项目…"); ghost {
+			label.Set("正在编译项目…")
+			h.Frame()
+			h.Advance(50 * time.Millisecond)
+			label.Set("Ready")
+			h.Frame()
+			h.Advance(48 * time.Millisecond)
+			if _, ghost := h.AccessNamed("正在编译项目…"); ghost {
 				t.Fatal("interrupted outgoing CJK ghost leaked into accessibility tree")
 			}
-			tt.Advance(300 * time.Millisecond)
-			if tt.FramePending() {
+			h.SettleMotion(time.Second)
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("rapid A->B->A TextSwap interruption did not settle")
 			}
 		})
@@ -250,32 +235,31 @@ func TestTextSwapGuardsAndAccessHidden(t *testing.T) {
 			{"window-inactive", false, false, false, false, true},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				label := "Running"
-				optReduce := tc.optReduce
-				disabled := tc.disable
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(true))
-					ui.Row(c).Fill().Padding(16).Disabled(disabled).Children(func() {
-						c.Key("s")
-						motion.TextSwap(c, label, motion.TextSwapOptions{
-							ReduceMotion: optReduce,
-							Color:        c.Theme().Text,
+				label := ui.NewSignal("Running")
+				optReduce := ui.NewSignal(tc.optReduce)
+				disabled := ui.NewSignal(tc.disable)
+				h := testkit.New(t, func() {
+					tok := theme.TokensOf()
+					ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Disabled(disabled).Children(func() {
+						motion.TextSwap(label, motion.TextSwapOptions{
+							ReduceMotionFunc: optReduce.Get,
+							ColorFunc:        func() s.Color { return tok.Get().Text.Primary },
 						})
 					})
-				}, 320, 64, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.sysReduce}})
+				}, testkit.WithSize(320, 64), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(tc.sysReduce))
 
 				if tc.hide {
-					tt.SetWindowHidden(true)
+					h.SetWindowHidden(true)
 				}
 				if tc.inact {
-					tt.SetWindowActive(false)
+					h.SetWindowActive(false)
 				}
-				label = "Completed"
-				tt.Frame()
-				if tt.FramePending() {
+				label.Set("Completed")
+				h.Frame()
+				if h.Animating() || h.FrameRequested() {
 					t.Fatalf("%s: TextSwap scheduled frames under guard", tc.name)
 				}
-				if !tt.HasText("Completed") {
+				if !h.HasText("Completed") {
 					t.Fatalf("%s: updated text missing", tc.name)
 				}
 			})
@@ -283,401 +267,550 @@ func TestTextSwapGuardsAndAccessHidden(t *testing.T) {
 	})
 
 	t.Run("access-hidden-and-late-disabled-and-offscreen", func(t *testing.T) {
-		label := "Connecting"
-		lateDisabled := false
-		var sv ui.ScrollState
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			sc := ui.Scroll(c.Key("sc")).Fill().TrackScroll(&sv)
+		label := ui.NewSignal("Connecting")
+		lateDisabled := ui.NewSignal(false)
+		var sc ui.Element
+		h := testkit.New(t, func() {
+			tok := theme.TokensOf()
+			sc = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Scroll))
 			sc.Children(func() {
-				ui.Column(c).FillWidth().Padding(16).Children(func() {
-					btn := ui.ButtonBase(c.Key("btn")).Label("Status " + label)
+				ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+					btn := ui.ButtonBase().Label(func() string { return "Status " + label.Get() })
 					btn.Children(func() {
-						c.Key("swap")
-						motion.TextSwap(c, label, motion.TextSwapOptions{
+						motion.TextSwap(label, motion.TextSwapOptions{
 							AccessHidden: true,
-							Color:        c.Theme().Text,
+							ColorFunc:    func() s.Color { return tok.Get().Text.Primary },
 							Shift:        float32(math.NaN()),
 							Duration:     -time.Millisecond,
 						})
 					})
-					ui.Box(c).FillWidth().Height(400)
+					ui.Box().Style(s.Width(s.Fill), s.Height(400))
 				})
 			})
 			sc.Disabled(lateDisabled)
-		}, 320, 80)
+		}, testkit.WithSize(320, 80), testkit.WithMode(theme.AppearanceDark))
 
-		label = "Connected"
-		tt.Frame()
-		tt.Advance(60 * time.Millisecond)
-		if _, dup := tt.AccessByRole(ui.RoleText, "Connected"); dup {
+		label.Set("Connected")
+		h.Frame()
+		h.Advance(48 * time.Millisecond)
+		if _, dup := h.AccessByRole(ui.RoleText, "Connected"); dup {
 			t.Fatal("AccessHidden TextSwap exposed duplicate RoleText node")
 		}
-		if _, ok := tt.AccessByRole(ui.RoleButton, "Status Connected"); !ok {
-			t.Fatal("enclosing button label missing")
-		}
+		h.MustAccessByRole(ui.RoleButton, "Status Connected")
 
 		// Late parent Disabled settles in-flight swap.
-		lateDisabled = true
-		tt.Frame()
-		tt.Frame()
-		if tt.FramePending() {
+		lateDisabled.Set(true)
+		h.Frame()
+		h.Frame()
+		if h.Animating() || h.FrameRequested() {
 			t.Fatal("late parent Disabled did not settle TextSwap")
 		}
-		lateDisabled = false
-		tt.Frame()
-		tt.Frame()
+		lateDisabled.Set(false)
+		h.Frame()
+		h.Frame()
 
 		// Offscreen TextSwap does not schedule frames on change.
-		sv.Y = 260
-		tt.Frame()
-		label = "Offscreen update"
-		tt.Frame()
-		if tt.FramePending() {
+		sc.ScrollTo(0, 260)
+		h.Frame()
+		label.Set("Offscreen update")
+		h.Frame()
+		if h.Animating() || h.FrameRequested() {
 			t.Fatal("offscreen TextSwap scheduled animation frames")
 		}
 	})
 }
 
-func TestTextSwapStateOwnerScopedGating(t *testing.T) {
-	label := "Running"
-	visible := false
-	suppress := true
-	allowEnter := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		owner := ui.Row(c.Key("owner")).Fill().Padding(16)
-		st := ui.Local(owner, "swap", func() motion.TextSwapState { return motion.TextSwapState{} })
-		frame := st.Step(c, owner, "label", label, motion.TextSwapStepOptions{
-			Color:                c.Theme().Text,
-			Visible:              visible,
-			Suppress:             suppress,
-			AllowEnterFromHidden: allowEnter,
-		})
-		owner.Children(func() {
-			if visible {
-				motion.RenderTextSwap(c.Key("render"), frame, label, motion.TextSwapOptions{Color: c.Theme().Text})
-			}
-		})
-	}, 260, 64)
+func TestTextSwapControllerOwnerScopedGatingAndDisabledTrees(t *testing.T) {
+	t.Run("enter-from-hidden", func(t *testing.T) {
+		type state struct {
+			label      string
+			visible    bool
+			suppress   bool
+			allowEnter bool
+		}
+		st := ui.NewSignal(state{label: "Running", visible: false, suppress: true, allowEnter: false})
+		var ctrl *motion.TextSwapController
 
-	if tt.FramePending() {
-		t.Fatal("initial hidden owner-scoped swap should not animate")
-	}
-	// Transition from hidden -> visible with AllowEnterFromHidden starts a calm enter.
-	visible = true
-	suppress = false
-	allowEnter = true
-	label = "Failed"
-	tt.Frame()
-	if !tt.FramePending() {
-		t.Fatal("AllowEnterFromHidden did not animate first reveal")
-	}
-	tt.Advance(300 * time.Millisecond)
-	if tt.FramePending() {
-		t.Fatal("owner-scoped enter did not settle")
-	}
-}
-
-func TestTextSwapOwnerScopedHiddenRouteAndLateDisable(t *testing.T) {
-	t.Run("hidden-route", func(t *testing.T) {
-		routeHidden := false
-		label := "Connecting"
-		var lastFrame motion.TextSwapFrame
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			owner := ui.Row(c.Key("owner")).Fill().Padding(16).Hidden(routeHidden)
-			st := ui.Local(owner, "swap", func() motion.TextSwapState { return motion.TextSwapState{} })
-			lastFrame = st.Step(c, owner, "label", label, motion.TextSwapStepOptions{
-				Color:   c.Theme().Text,
-				Visible: true,
+		h := testkit.New(t, func() {
+			tok := theme.TokensOf()
+			owner := ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16))
+			ctrl = motion.NewTextSwap(owner, func() string { return st.Get().label }, motion.TextSwapStepOptions{
+				ColorFunc:                func() s.Color { return tok.Get().Text.Primary },
+				Visible:                  func() bool { return st.Get().visible },
+				Suppress:                 func() bool { return st.Get().suppress },
+				AllowEnterFromHiddenFunc: func() bool { return st.Get().allowEnter },
 			})
 			owner.Children(func() {
-				motion.RenderTextSwap(c.Key("render"), lastFrame, label, motion.TextSwapOptions{Color: c.Theme().Text})
+				ui.Show(func() bool { return st.Get().visible }, func() {
+					motion.RenderTextSwap(ctrl, motion.TextSwapOptions{
+						ColorFunc: func() s.Color { return tok.Get().Text.Primary },
+					})
+				})
 			})
-		}, 260, 64)
+		}, testkit.WithSize(260, 64), testkit.WithMode(theme.AppearanceDark))
 
-		routeHidden = true
-		tt.Frame()
-		label = "Indexed"
-		tt.Frame()
-		if lastFrame.Active() || tt.FramePending() {
-			t.Fatalf("owner-scoped TextSwap ticked under Hidden(true): active=%v pending=%v", lastFrame.Active(), tt.FramePending())
+		if h.Animating() || h.FrameRequested() {
+			t.Fatal("initial hidden owner-scoped swap should not animate")
+		}
+		st.Set(state{label: "Failed", visible: true, suppress: false, allowEnter: true})
+		h.Frame()
+		if !ctrl.Active().Peek() || (!h.Animating() && !h.FrameRequested()) {
+			t.Fatal("AllowEnterFromHidden did not animate first reveal")
+		}
+		h.SettleMotion(time.Second)
+		if ctrl.Active().Peek() {
+			t.Fatal("owner-scoped enter did not settle")
 		}
 	})
 
-	for _, lateAfterChildren := range []bool{false, true} {
-		name := "disabled-before-children"
-		if lateAfterChildren {
-			name = "disabled-after-children"
-		}
-		t.Run(name, func(t *testing.T) {
-			label := "Connecting"
-			disabled := false
-			var lastFrame motion.TextSwapFrame
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				owner := ui.Row(c.Key("owner")).Fill().Padding(16)
-				if !lateAfterChildren {
-					owner.Disabled(disabled)
-				}
-				st := ui.Local(owner, "swap", func() motion.TextSwapState { return motion.TextSwapState{} })
-				lastFrame = st.Step(c, owner, "label", label, motion.TextSwapStepOptions{
-					Color:   c.Theme().Text,
-					Visible: true,
-				})
-				owner.Children(func() {
-					motion.RenderTextSwap(c.Key("render"), lastFrame, label, motion.TextSwapOptions{Color: c.Theme().Text})
-				})
-				if lateAfterChildren {
-					owner.Disabled(disabled)
-				}
-			}, 260, 64)
+	t.Run("hidden-route", func(t *testing.T) {
+		routeHidden := ui.NewSignal(false)
+		label := ui.NewSignal("Connecting")
+		var ctrl *motion.TextSwapController
 
-			label = "Indexing"
-			tt.Frame()
-			tt.Advance(40 * time.Millisecond)
-			if !lastFrame.Active() || !tt.FramePending() {
-				t.Fatal("expected active owner-scoped swap before disable")
-			}
-
-			disabled = true
-			tt.Frame()
-			tt.Advance(60 * time.Millisecond)
-			if lastFrame.Active() || tt.FramePending() {
-				t.Fatalf("%s: owner-scoped TextSwap kept ticking after disable (active=%v pending=%v)", name, lastFrame.Active(), tt.FramePending())
-			}
-
-			// Re-enabling recovers cleanly for subsequent swaps.
-			disabled = false
-			tt.Frame()
-			tt.Frame()
-			label = "Ready"
-			tt.Frame()
-			if !lastFrame.Active() || !tt.FramePending() {
-				t.Fatalf("%s: owner-scoped TextSwap did not recover after re-enabling", name)
-			}
-			tt.Advance(300 * time.Millisecond)
-			if tt.FramePending() {
-				t.Fatalf("%s: recovered swap did not settle", name)
-			}
-		})
-	}
-}
-
-func TestTextSwapDisabledAcrossSeparateOwnerAndRenderTrees(t *testing.T) {
-	label := "First"
-	var ownerDisabled, renderDisabled bool
-	var frame motion.TextSwapFrame
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Children(func() {
-			owner := ui.Box(c.Key("owner")).Size(24, 24)
-			st := ui.Local(owner, "swap", func() motion.TextSwapState { return motion.TextSwapState{} })
-			frame = st.Step(c, owner, "label", label, motion.TextSwapStepOptions{Visible: true})
-			motion.RenderTextSwap(c.Key("label"), frame, label, motion.TextSwapOptions{}).Disabled(renderDisabled)
-			owner.Disabled(ownerDisabled)
-		})
-	}, 160, 40)
-	check := func(wantActive bool) {
-		t.Helper()
-		tt.Frame()
-		if frame.Active() != wantActive || tt.FramePending() != wantActive {
-			t.Fatalf("label %q, owner disabled=%t, render disabled=%t: active=%t pending=%t, want %t",
-				label, ownerDisabled, renderDisabled, frame.Active(), tt.FramePending(), wantActive)
-		}
-	}
-	label = "Second"
-	check(true)
-	ownerDisabled = true
-	check(false)
-	renderDisabled, ownerDisabled = true, false
-	check(false)
-	renderDisabled = false
-	check(false)
-	label = "Third"
-	check(true)
-	renderDisabled = true
-	check(false)
-}
-
-func TestTextSwapExitingOwnerDoesNotCancelReplacement(t *testing.T) {
-	key, label := "old", "One"
-	var frame motion.TextSwapFrame
-	tt := ui.NewTester(func(c *ui.Context) {
-		root := ui.Row(c).Fill()
-		st := ui.Local(root, "swap", func() motion.TextSwapState { return motion.TextSwapState{} })
-		root.Children(func() {
-			owner := ui.Box(c.Key(key)).Fill().Transition(ui.ElementTransition{
-				Exit: &ui.Motion{Opacity: 0}, ExitDuration: time.Second,
+		h := testkit.New(t, func() {
+			tok := theme.TokensOf()
+			owner := ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Hidden(routeHidden)
+			ctrl = motion.NewTextSwap(owner, label, motion.TextSwapStepOptions{
+				ColorFunc: func() s.Color { return tok.Get().Text.Primary },
 			})
 			owner.Children(func() {
-				frame = st.Step(c, owner, "label", label, motion.TextSwapStepOptions{Visible: true})
-				motion.RenderTextSwap(c, frame, label, motion.TextSwapOptions{})
+				motion.RenderTextSwap(ctrl, motion.TextSwapOptions{
+					ColorFunc: func() s.Color { return tok.Get().Text.Primary },
+				})
 			})
-		})
-	}, 160, 40)
-	label = "Two"
-	tt.Frame()
-	tt.Advance(50 * time.Millisecond)
-	if !frame.Active() {
-		t.Fatal("expected the old label to be rolling when its owner leaves")
-	}
-	key = "new"
-	tt.Frame()
-	label = "Three"
-	tt.Frame()
-	tt.Advance(50 * time.Millisecond)
-	tt.Frame()
-	if !frame.Active() {
-		t.Fatal("exiting paint cancelled the replacement label's swap")
-	}
-}
+		}, testkit.WithSize(260, 64), testkit.WithMode(theme.AppearanceDark))
 
-func TestTextSwapExitingRendererLeavesDisabledReplacementIdle(t *testing.T) {
-	key, label := "old", "One"
-	disabled := false
-	activeBuilds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Children(func() {
-			owner := ui.Box(c.Key("owner")).Size(24, 24)
-			st := ui.Local(owner, "swap", func() motion.TextSwapState { return motion.TextSwapState{} })
-			frame := st.Step(c, owner, "label", label, motion.TextSwapStepOptions{Visible: true})
-			if frame.Active() {
-				activeBuilds++
-			}
-			wrap := motion.RenderTextSwap(c.Key(key), frame, label, motion.TextSwapOptions{}).
-				Disabled(disabled).Transition(ui.ElementTransition{Exit: &ui.Motion{Opacity: 0}, ExitDuration: time.Second})
-			if key == "old" {
-				// The exiting copy paints after its replacement.
-				wrap.ZIndex(1)
-			}
-		})
-	}, 160, 40)
-	label = "Two"
-	tt.Frame()
-	tt.Advance(50 * time.Millisecond)
-	if activeBuilds == 0 {
-		t.Fatal("expected an active label before replacing its renderer")
-	}
-	key, disabled = "new", true
-	tt.Frame()
-	activeBuilds = 0
-	label = "Three"
-	tt.Frame()
-	if activeBuilds != 0 {
-		t.Fatal("exiting renderer let a changed label roll inside its disabled replacement")
-	}
+		routeHidden.Set(true)
+		h.Frame()
+		label.Set("Indexed")
+		h.Frame()
+		if ctrl.Active().Peek() || h.Animating() || h.FrameRequested() {
+			t.Fatalf("owner-scoped TextSwap ticked under Hidden(true): active=%v animating=%v requested=%v",
+				ctrl.Active().Peek(), h.Animating(), h.FrameRequested())
+		}
+	})
+
+	t.Run("separate-owner-and-render-disabled-trees", func(t *testing.T) {
+		label := ui.NewSignal("First")
+		ownerDisabled := ui.NewSignal(false)
+		renderDisabled := ui.NewSignal(false)
+		var ctrl *motion.TextSwapController
+
+		h := testkit.New(t, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				owner := ui.Box().Style(s.Width(24), s.Height(24))
+				ctrl = motion.NewTextSwap(owner, label, motion.TextSwapStepOptions{})
+				ctrl.WatchDisabled(owner)
+				motion.RenderTextSwap(ctrl, motion.TextSwapOptions{}).Disabled(renderDisabled)
+				owner.Disabled(ownerDisabled)
+			})
+		}, testkit.WithSize(160, 40), testkit.WithMode(theme.AppearanceDark))
+
+		label.Set("Second")
+		h.Frame()
+		if !ctrl.Active().Peek() {
+			t.Fatal("expected active swap before disable")
+		}
+
+		ownerDisabled.Set(true)
+		h.Frame()
+		h.Frame()
+		if ctrl.Active().Peek() || h.Animating() || h.FrameRequested() {
+			t.Fatal("owner Disabled did not settle swap")
+		}
+
+		renderDisabled.Set(true)
+		ownerDisabled.Set(false)
+		h.Frame()
+		h.Frame()
+		if ctrl.Active().Peek() {
+			t.Fatal("swap unexpectedly active while render disabled")
+		}
+
+		renderDisabled.Set(false)
+		h.Frame()
+		h.Frame()
+		label.Set("Third")
+		h.Frame()
+		if !ctrl.Active().Peek() {
+			t.Fatal("swap did not recover after re-enabling")
+		}
+		renderDisabled.Set(true)
+		h.Frame()
+		h.Frame()
+		if ctrl.Active().Peek() || h.Animating() || h.FrameRequested() {
+			t.Fatal("render Disabled did not settle swap")
+		}
+	})
+
+	t.Run("exiting-renderer-does-not-affect-disabled-replacement", func(t *testing.T) {
+		key := ui.NewSignal("old")
+		label := ui.NewSignal("One")
+		disabled := ui.NewSignal(false)
+		var ctrl *motion.TextSwapController
+
+		h := testkit.New(t, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				owner := ui.Box().Style(s.Width(24), s.Height(24))
+				ctrl = motion.NewTextSwap(owner, label, motion.TextSwapStepOptions{})
+				ui.DynamicOn(key.Get, func(k string) {
+					z := 0
+					if k == "old" {
+						z = 1
+					}
+					motion.RenderTextSwap(ctrl, motion.TextSwapOptions{}).Disabled(disabled).Style(
+						s.ZIndex(z),
+						ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: time.Second}}),
+						s.Exit(s.Opacity(0)),
+					)
+				})
+			})
+		}, testkit.WithSize(160, 40), testkit.WithMode(theme.AppearanceDark))
+
+		label.Set("Two")
+		h.Frame()
+		h.Advance(32 * time.Millisecond)
+		if !ctrl.Active().Peek() {
+			t.Fatal("expected active swap before replacing renderer")
+		}
+		disabled.Set(true)
+		key.Set("new")
+		h.Frame()
+		h.Frame()
+		label.Set("Three")
+		h.Frame()
+		if ctrl.Active().Peek() {
+			t.Fatal("exiting renderer let a changed label roll inside its disabled replacement")
+		}
+	})
 }
 
 func TestTextSwapExitGhostExcludedFromSelectionAndFocus(t *testing.T) {
 	t.Run("select-all-copy", func(t *testing.T) {
-		label := "OLD"
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Fill().Selectable().Padding(16).Gap(8).Children(func() {
-				ui.Text(c, "First").TextColor(c.Theme().Text)
-				c.Key("swap")
-				motion.TextSwap(c, label, motion.TextSwapOptions{Color: c.Theme().Text})
-				ui.Text(c, "Last").TextColor(c.Theme().Text)
+		label := ui.NewSignal("OLD")
+		h := testkit.New(t, func() {
+			tok := theme.TokensOf()
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Selectable().Children(func() {
+				ui.Text("First").Style(s.TextColor(func() s.Color { return tok.Get().Text.Primary }))
+				motion.TextSwap(label, motion.TextSwapOptions{
+					ColorFunc: func() s.Color { return tok.Get().Text.Primary },
+				})
+				ui.Text("Last").Style(s.TextColor(func() s.Color { return tok.Get().Text.Primary }))
 			})
-		}, 320, 140)
+		}, testkit.WithSize(320, 140), testkit.WithMode(theme.AppearanceDark))
 
-		label = "NEW"
-		tt.Frame()
-		tt.Advance(80 * time.Millisecond)
-		if err := tt.Click("First"); err != nil {
-			t.Fatal(err)
-		}
-		tt.Key(ui.Cmd, ui.KeyA)
-		tt.Key(ui.Cmd, ui.KeyC)
-		if got := tt.Clipboard(); got != "First\nNEW\nLast" {
+		label.Set("NEW")
+		h.Frame()
+		h.Advance(64 * time.Millisecond)
+		h.MustClick("First")
+		h.Key(ui.Cmd, ui.KeyA)
+		h.Key(ui.Cmd, ui.KeyC)
+		if got := h.Clipboard(); got != "First\nNEW\nLast" {
 			t.Fatalf("Select All + Copy mid-swap = %q, want %q", got, "First\nNEW\nLast")
 		}
 	})
 
 	t.Run("custom-ghost-not-focusable", func(t *testing.T) {
-		label := "OLD"
-		ghostFocused := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Row(c).Fill().Padding(16).Gap(8).Children(func() {
-				ui.Button(c.Key("before"), "Before")
-				c.Key("swap")
-				motion.TextSwap(c, label, motion.TextSwapOptions{
-					Color: c.Theme().Text,
-					Build: func(text string, _ ui.Color, ghost bool) ui.Element {
-						btn := ui.Button(c, text)
-						if ghost && btn.Focused() {
-							ghostFocused = true
-						}
-						return btn
+		label := ui.NewSignal("OLD")
+		h := testkit.New(t, func() {
+			tok := theme.TokensOf()
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+				ui.Button("Before")
+				motion.TextSwap(label, motion.TextSwapOptions{
+					ColorFunc: func() s.Color { return tok.Get().Text.Primary },
+					Build: func(txt string, _ s.Color, _ bool) ui.Element {
+						return ui.Button(txt)
 					},
 				})
-				ui.Button(c.Key("after"), "After")
+				ui.Button("After")
 			})
-		}, 360, 80)
+		}, testkit.WithSize(360, 80), testkit.WithMode(theme.AppearanceDark))
 
-		label = "NEW"
-		tt.Frame()
-		tt.Advance(60 * time.Millisecond)
+		label.Set("NEW")
+		h.Frame()
+		h.Advance(48 * time.Millisecond)
 		for range 6 {
-			tt.Key(0, ui.KeyTab)
-			if ghostFocused {
+			h.Key(0, ui.KeyTab)
+			if h.Focused("OLD") {
 				t.Fatal("outgoing TextSwap ghost received keyboard focus")
 			}
 		}
 	})
 }
 
-func TestTextSwapRapidInterruptionPreservesMaxWidth(t *testing.T) {
-	label := "Long label with many characters"
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Row(c).Fill().Background(c.Theme().Background).Padding(16).Gap(8).AlignItems(ui.Center).Children(func() {
-			c.Key("swap")
-			motion.TextSwap(c, label, motion.TextSwapOptions{Color: c.Theme().Text})
-			ui.Text(c, "0.8 s").FontSize(12).TextColor(c.Theme().TextMuted).Shrink(0)
+func TestTextSwapRapidInterruptionPreservesMaxWidthAndReleasesReservations(t *testing.T) {
+	label := ui.NewSignal("Long label with many characters")
+	h := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Row().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+			s.Padding(16), s.Gap(8), s.Align(s.Center),
+		).Children(func() {
+			motion.TextSwap(label, motion.TextSwapOptions{
+				ColorFunc: func() s.Color { return tok.Get().Text.Primary },
+			})
+			ui.Text("0.8 s").Style(
+				s.FontSize(12),
+				s.TextColor(func() s.Color { return tok.Get().Text.Muted }),
+				s.NoShrink(true),
+			)
 		})
-	}, 460, 64)
+	}, testkit.WithSize(460, 64), testkit.WithMode(theme.AppearanceDark))
 
-	tailBefore, ok := tt.Find("0.8 s")
-	if !ok {
-		t.Fatal("missing trailing sibling")
-	}
+	tailBefore := h.MustFind("0.8 s")
 
-	// Long -> Short, then interrupt 40ms later with New: sibling X must hold
-	// steady at the wider reserved width until the entire chain settles.
-	label = "Short"
-	tt.Frame()
-	tt.Advance(40 * time.Millisecond)
-	tailFirst, _ := tt.Find("0.8 s")
+	// Long -> Short, then interrupt with New: sibling X must hold steady at the
+	// wider reserved width until the entire chain settles.
+	label.Set("Short")
+	h.Frame()
+	h.Advance(32 * time.Millisecond)
+	tailFirst := h.MustFind("0.8 s")
 	if tailFirst.X != tailBefore.X {
 		t.Fatalf("sibling shifted during first handoff: before=%.1f first=%.1f", tailBefore.X, tailFirst.X)
 	}
 
-	label = "New"
-	tt.Frame()
-	for _, step := range []time.Duration{40 * time.Millisecond, 60 * time.Millisecond, 60 * time.Millisecond} {
-		tt.Advance(step)
-		tailMid, _ := tt.Find("0.8 s")
+	label.Set("New")
+	h.Frame()
+	for _, step := range []time.Duration{32 * time.Millisecond, 48 * time.Millisecond, 48 * time.Millisecond} {
+		h.Advance(step)
+		tailMid := h.MustFind("0.8 s")
 		if tailMid.X != tailBefore.X {
 			t.Fatalf("sibling X collapsed during interrupted handoff: before=%.1f mid=%.1f", tailBefore.X, tailMid.X)
 		}
-		if _, dup := tt.Access("Long label with many characters"); dup {
+		if _, dup := h.AccessNamed("Long label with many characters"); dup {
 			t.Fatal("reserved long width label leaked into accessibility tree")
 		}
-		if _, dup := tt.Access("Short"); dup {
+		if _, dup := h.AccessNamed("Short"); dup {
 			t.Fatal("outgoing ghost label leaked into accessibility tree")
 		}
 	}
 
 	// Once settled, reservations release cleanly and no frames remain pending.
-	tt.Advance(250 * time.Millisecond)
-	if tt.FramePending() {
+	h.SettleMotion(time.Second)
+	if h.Animating() || h.FrameRequested() {
 		t.Fatal("interrupted TextSwap chain did not settle")
 	}
-	tailSettled, _ := tt.Find("0.8 s")
+	tailSettled := h.MustFind("0.8 s")
 	if tailSettled.X >= tailBefore.X {
 		t.Fatalf("width reservation did not release after settle: before=%.1f settled=%.1f", tailBefore.X, tailSettled.X)
 	}
+}
+
+func TestTextSwapStaticConstantMeasuredWidthStabilityAndCallerDraw(t *testing.T) {
+	t.Run("static-constant-and-named-string", func(t *testing.T) {
+		type statusLabel string
+		for _, tc := range []struct {
+			name   string
+			reduce bool
+			hidden bool
+		}{
+			{"normal", false, false},
+			{"reduced", true, false},
+			{"hidden", false, true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Padding(12)).Hidden(tc.hidden).Children(func() {
+						motion.TextSwap("Ready", motion.TextSwapOptions{ReduceMotion: tc.reduce})
+						motion.TextSwap(statusLabel("Named"), motion.TextSwapOptions{ReduceMotion: tc.reduce})
+						host := ui.Box()
+						ctrl := motion.NewTextSwap(host, "OwnerStatic", motion.TextSwapStepOptions{ReduceMotion: tc.reduce})
+						host.Children(func() { ctrl.Render(motion.TextSwapOptions{}) })
+					})
+				}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceDark))
+				if h.Animating() || h.FrameRequested() {
+					t.Fatal("static TextSwap scheduled animation frames")
+				}
+				if !tc.hidden && (!h.HasText("Ready") || !h.HasText("Named") || !h.HasText("OwnerStatic")) {
+					t.Fatal("static TextSwap did not render constant labels")
+				}
+			})
+		}
+	})
+
+	t.Run("incoming-stable-selection-and-build-counts", func(t *testing.T) {
+		label := ui.NewSignal("Alpha")
+		colorSig := ui.NewSignal(s.RGB(240, 240, 240))
+		inMounts := map[string]int{}
+		inCleanups := map[string]int{}
+
+		h := testkit.New(t, func() {
+			ui.Column().Selectable().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+				motion.TextSwap(label, motion.TextSwapOptions{
+					ColorFunc: colorSig.Get,
+				})
+				motion.TextSwap(label, motion.TextSwapOptions{
+					ColorFunc: colorSig.Get,
+					Build: func(txt string, _ s.Color, ghost bool) ui.Element {
+						if !ghost {
+							inMounts[txt]++
+							ui.OnCleanup(func() { inCleanups[txt]++ })
+						}
+						return ui.Text("custom:" + txt)
+					},
+				})
+			})
+		}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceDark))
+
+		if inMounts["Alpha"] != 1 || inCleanups["Alpha"] != 0 {
+			t.Fatalf("initial custom Build counts = mounts %d cleanups %d, want 1/0",
+				inMounts["Alpha"], inCleanups["Alpha"])
+		}
+
+		// Select all text, then change only color: selection and custom incoming stay intact.
+		h.Click("Alpha")
+		h.Command("selectAll")
+		h.Command("copy")
+		if got := h.Clipboard(); got != "Alpha\ncustom:Alpha" {
+			t.Fatalf("initial selection = %q", got)
+		}
+		colorSig.Set(s.RGB(120, 200, 255))
+		h.Frame()
+		h.Command("copy")
+		if got := h.Clipboard(); got != "Alpha\ncustom:Alpha" {
+			t.Fatalf("color-only update broke text selection: %q", got)
+		}
+		if inMounts["Alpha"] != 1 || inCleanups["Alpha"] != 0 {
+			t.Fatalf("color-only update remounted custom incoming: mounts=%d cleanups=%d",
+				inMounts["Alpha"], inCleanups["Alpha"])
+		}
+
+		// Swap Alpha -> Beta, select Beta mid-swap, settle: incoming Beta is NOT remounted on settle.
+		label.Set("Beta")
+		h.Frame()
+		h.Advance(40 * time.Millisecond)
+		if inMounts["Beta"] != 1 || inCleanups["Beta"] != 0 {
+			t.Fatalf("mid-swap Beta counts = mounts %d cleanups %d, want 1/0",
+				inMounts["Beta"], inCleanups["Beta"])
+		}
+		h.Click("Beta")
+		h.Command("selectAll")
+		h.SettleMotion(time.Second)
+		h.Command("copy")
+		if got := h.Clipboard(); got != "Beta\ncustom:Beta" {
+			t.Fatalf("swap settlement lost text selection: %q", got)
+		}
+		if inMounts["Beta"] != 1 || inCleanups["Beta"] != 0 {
+			t.Fatalf("swap settlement remounted custom incoming Beta: mounts=%d cleanups=%d",
+				inMounts["Beta"], inCleanups["Beta"])
+		}
+	})
+
+	t.Run("measured-max-width-beyond-four-labels", func(t *testing.T) {
+		// Start on a short-byte but wide-glyph label ("WWWW"), then interrupt
+		// rapidly across 6 narrower labels that have strictly more bytes.
+		label := ui.NewSignal("WWWW")
+		h := testkit.New(t, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+				motion.TextSwap(label, motion.TextSwapOptions{}).Style(s.FontSize(16))
+				ui.Text("After").Style(s.FontSize(16), s.NoShrink(true))
+			})
+		}, testkit.WithSize(400, 64), testkit.WithMode(theme.AppearanceDark))
+
+		afterWide := h.MustFind("After").X
+		narrowLongByteLabels := []string{
+			"iiiiii",
+			"jjjjjjj",
+			"llllllll",
+			"ttttttttt",
+			"..........",
+			"iiiiiiiiiii",
+		}
+		for _, next := range narrowLongByteLabels {
+			label.Set(next)
+			h.Frame()
+			h.Advance(24 * time.Millisecond)
+			if got := h.MustFind("After").X; got < afterWide-0.5 {
+				t.Fatalf("sibling shifted left during %q: got %.1f, want >= %.1f", next, got, afterWide)
+			}
+		}
+
+		// After settling, width reservation releases to the final narrower label.
+		h.SettleMotion(time.Second)
+		if settledX := h.MustFind("After").X; settledX >= afterWide {
+			t.Fatalf("width reservation did not release after settle: wide=%.1f settled=%.1f", afterWide, settledX)
+		}
+	})
+
+	t.Run("caller-draw-coexists-with-disabled-probe-both-orders", func(t *testing.T) {
+		marker := s.RGB(20, 220, 80)
+		// Order 1: TextSwap returned element chained with caller Draw.
+		{
+			label := ui.NewSignal("First")
+			disabled := ui.NewSignal(false)
+			var swapEl ui.Element
+			h := testkit.New(t, func() {
+				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(0, 0, 0)), s.Padding(12)).Disabled(disabled).Children(func() {
+					swapEl = motion.TextSwap(label, motion.TextSwapOptions{}).Style(s.FontSize(16), s.TextColor(s.RGB(255, 255, 255))).Draw(func(p *ui.Painter, r ui.Rect) {
+						p.Fill(ui.Rect{X: r.X, Y: r.Y, W: 8, H: 8}, marker, 0)
+					})
+				})
+			}, testkit.WithSize(200, 64), testkit.WithoutTheme())
+			b := swapEl.Bounds()
+			if px := h.Image().RGBAAt(int(b.X+2), int(b.Y+2)); px.G < 180 {
+				t.Fatalf("caller Draw on TextSwap was clobbered: pixel=%v", px)
+			}
+			label.Set("Second")
+			h.Frame()
+			h.Advance(32 * time.Millisecond)
+			disabled.Set(true)
+			h.Frame()
+			h.Frame()
+			if h.Animating() || h.FrameRequested() {
+				t.Fatal("caller Draw clobbered TextSwap disabled probe")
+			}
+			h.Close()
+		}
+
+		// Order 2 & 3: WatchDisabled installed before and after caller Draw on host.
+		for _, drawFirst := range []bool{true, false} {
+			name := "watch-then-draw"
+			if drawFirst {
+				name = "draw-then-watch"
+			}
+			t.Run(name, func(t *testing.T) {
+				label := ui.NewSignal("First")
+				disabled := ui.NewSignal(false)
+				var host ui.Element
+				var ctrl *motion.TextSwapController
+				h := testkit.New(t, func() {
+					ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(0, 0, 0)), s.Padding(12)).Disabled(disabled).Children(func() {
+						host = ui.Box().Style(s.Width(120), s.Height(36))
+						drawFn := func(p *ui.Painter, r ui.Rect) {
+							p.Fill(ui.Rect{X: r.X, Y: r.Y, W: 8, H: 8}, marker, 0)
+						}
+						if drawFirst {
+							host.Draw(drawFn)
+						}
+						ctrl = motion.NewTextSwap(host, label, motion.TextSwapStepOptions{})
+						ctrl.WatchDisabled(host)
+						if !drawFirst {
+							host.Draw(drawFn)
+						}
+						host.Children(func() { ctrl.Render(motion.TextSwapOptions{}) })
+					})
+				}, testkit.WithSize(200, 80), testkit.WithoutTheme())
+
+				b := host.Bounds()
+				if px := h.Image().RGBAAt(int(b.X+2), int(b.Y+2)); px.G < 180 {
+					t.Fatalf("%s: host Draw was clobbered: pixel=%v", name, px)
+				}
+				label.Set("Second")
+				h.Frame()
+				h.Advance(32 * time.Millisecond)
+				if !ctrl.Active().Peek() {
+					t.Fatalf("%s: expected active swap before disabling", name)
+				}
+				disabled.Set(true)
+				h.Frame()
+				h.Frame()
+				if ctrl.Active().Peek() || h.Animating() || h.FrameRequested() {
+					t.Fatalf("%s: WatchDisabled failed to stop swap on disable", name)
+				}
+				h.Close()
+			})
+		}
+	})
 }

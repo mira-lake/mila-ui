@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
@@ -76,10 +78,12 @@ func TestAnimatedCatalogAndLookup(t *testing.T) {
 
 func renderIconImage(t *testing.T, size int, draw func(p *ui.Painter, r ui.Rect)) *image.RGBA {
 	t.Helper()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(float32(size), float32(size)).Background(ui.RGB(18, 20, 24)).Draw(draw)
-	}, size, size)
-	return tt.Image()
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(float32(size)), s.Height(float32(size)), s.Background(s.RGB(18, 20, 24))).Draw(draw)
+	}, testkit.WithSize(float32(size), float32(size)), testkit.WithoutTheme())
+	img := cloneRGBA(h.Image())
+	h.Close()
+	return img
 }
 
 func pixelDiffStats(a, b *image.RGBA) (changed int, maxDelta int, meanDelta float64) {
@@ -116,7 +120,7 @@ func absInt(v int) int {
 }
 
 func TestAnimatedRestParityMotionAndSettleAt14DIP(t *testing.T) {
-	ink := ui.RGB(235, 240, 248)
+	ink := s.RGB(235, 240, 248)
 	for _, name := range icons.AnimatedNames() {
 		t.Run(name, func(t *testing.T) {
 			anim, ok := icons.AnimatedByName(name)
@@ -211,12 +215,12 @@ func TestAnimatedConcurrentLookupSafe(t *testing.T) {
 	}
 	wg.Wait()
 	if !slices.Contains(names, "layers") || !slices.Contains(names, "terminal") {
-		t.Fatalf("missing core ToolCall animated recipes in %v", names)
+		t.Fatalf("missing core animated recipes in %v", names)
 	}
 }
 
 func TestSpinSettleVelocityContinuityAndRestBoundaries(t *testing.T) {
-	ink := ui.RGB(0x2B, 0x6C, 0xB0)
+	ink := s.RGB(0x2B, 0x6C, 0xB0)
 	for _, name := range []string{"rotate-cw", "refresh-cw"} {
 		t.Run(name, func(t *testing.T) {
 			anim, ok := icons.AnimatedByName(name)
@@ -228,8 +232,7 @@ func TestSpinSettleVelocityContinuityAndRestBoundaries(t *testing.T) {
 				t.Fatalf("%s invalid loop period %v", name, period)
 			}
 
-			// Genuine rest phases skip settle; 0.02 and 0.98 (up to 7.2 deg off rest)
-			// must NOT skip settle.
+			// Genuine rest phases skip settle; 0.02 and 0.98 must NOT skip settle.
 			for _, restPhase := range []float32{0, 1, 0.0001, 0.9999} {
 				if dur := anim.SettleDuration(restPhase); dur != 0 {
 					t.Errorf("%s SettleDuration(%v) = %v, want 0", name, restPhase, dur)
@@ -240,7 +243,6 @@ func TestSpinSettleVelocityContinuityAndRestBoundaries(t *testing.T) {
 				if dur <= 0 {
 					t.Fatalf("%s SettleDuration(%v) = %v, want > 0", name, fromPhase, dur)
 				}
-				// Seamless start & end.
 				fromImg := renderIconImage(t, 48, func(p *ui.Painter, r ui.Rect) {
 					anim.Paint(p, r, ink, fromPhase, false)
 				})
@@ -260,9 +262,7 @@ func TestSpinSettleVelocityContinuityAndRestBoundaries(t *testing.T) {
 					t.Errorf("%s fromPhase=%v: PaintSettle(1) != Paint(0)", name, fromPhase)
 				}
 
-				// Velocity continuity at t=0: advancing one short step (12ms) along
-				// PaintSettle must closely match advancing 12ms in continuous Paint
-				// (catching 10x velocity-whip discontinuities).
+				// Velocity continuity at t=0.
 				dt := min(12*time.Millisecond, dur/3)
 				if dt > 0 {
 					runNext := renderIconImage(t, 48, func(p *ui.Painter, r ui.Rect) {
@@ -285,7 +285,7 @@ func TestTranslucentTerminalCaret(t *testing.T) {
 	anim, _ := icons.AnimatedByName("terminal")
 	render := func(alpha float32) int {
 		img := renderIconImage(t, 48, func(p *ui.Painter, r ui.Rect) {
-			anim.Paint(p, r, ui.RGB(255, 255, 255).Alpha(alpha), .25, false)
+			anim.Paint(p, r, s.RGB(255, 255, 255).Alpha(alpha), .25, false)
 		})
 		return int(img.RGBAAt(32, 38).R) - 18
 	}

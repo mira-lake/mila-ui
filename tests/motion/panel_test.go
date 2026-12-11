@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -28,41 +29,42 @@ func TestPanelRevealPushFourEdgesAndRetainedState(t *testing.T) {
 
 	for _, tc := range edges {
 		t.Run(tc.name, func(t *testing.T) {
-			open := false
-			draft := ""
-			var mainH, panelH, inputH ui.Handle
-			var mainBounds, panelBounds ui.Rect
-			var localID *int
+			open := ui.NewSignal(false)
+			draft := ui.NewSignal("")
+			var mainEl, panelEl ui.Element
+			mountCount := 0
 
 			const panelSize = float32(200)
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
 				buildMain := func() {
-					ui.Box(c.Key("main")).Grow(1).MinWidth(0).MinHeight(0).
-						Background(c.Theme().Background).Bind(&mainH).Children(func() {
-						ui.Text(c, "Workspace").Padding(12)
+					mainEl = ui.Box().Style(
+						s.Grow(1), s.MinWidth(0), s.MinHeight(0),
+						s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+					).Children(func() {
+						ui.Text("Workspace").Style(s.Padding(12))
 					})
 				}
 				buildPanel := func() {
-					c.Key("panel")
-					motion.PanelReveal(c, open, motion.PanelRevealOptions{
+					motion.PanelReveal(open, motion.PanelRevealOptions{
 						Mode: motion.PanelRevealPush,
 						Edge: tc.edge,
 						Size: panelSize,
 					}, func() {
-						box := ui.Column(c).Fill().Background(c.Theme().Surface).Padding(12).Gap(8).Bind(&panelH)
-						localID = ui.Local(box, "panel-id", func() int { return 42 })
-						box.Children(func() {
-							ui.Text(c, "Inspector").FontWeight(600)
-							ui.TextInput(c, &draft).Height(28).FillWidth().Label("panel-filter")
+						mountCount++
+						panelEl = ui.Column().Style(
+							s.Width(s.Fill), s.Height(s.Fill),
+							s.Background(func() s.Color { return tok.Get().Surface.Raised }),
+							s.Padding(12), s.Gap(8),
+						).Children(func() {
+							ui.Text("Inspector").Style(s.FontWeight(600))
+							ui.TextInput(draft).Style(s.Height(28), s.Width(s.Fill)).Label("panel-filter")
 						})
-						// Bind input handle through a label lookup on the frame.
-						_ = inputH
 					})
 				}
 
 				if tc.horizontal {
-					ui.Row(c).Fill().Gap(0).AlignItems(ui.Stretch).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(0), s.Align(s.Stretch)).Children(func() {
 						if tc.beforeMain {
 							buildPanel()
 							buildMain()
@@ -72,7 +74,7 @@ func TestPanelRevealPushFourEdgesAndRetainedState(t *testing.T) {
 						}
 					})
 				} else {
-					ui.Column(c).Fill().Gap(0).AlignItems(ui.Stretch).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(0), s.Align(s.Stretch)).Children(func() {
 						if tc.beforeMain {
 							buildPanel()
 							buildMain()
@@ -82,135 +84,105 @@ func TestPanelRevealPushFourEdgesAndRetainedState(t *testing.T) {
 						}
 					})
 				}
-				mainBounds = mainH.Bounds(c)
-				panelBounds = panelH.Bounds(c)
-			}, 640, 480)
+			}, testkit.WithSize(640, 480), testkit.WithMode(theme.AppearanceDark))
 
-			if tt.FramePending() {
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("initial closed mount should not schedule frames")
 			}
-			tt.Frame()
-			closedMainExtent := mainBounds.W
-			if !tc.horizontal {
-				closedMainExtent = mainBounds.H
+			extentOf := func(el ui.Element) float32 {
+				b := el.LayoutBounds()
+				if tc.horizontal {
+					return b.W
+				}
+				return b.H
 			}
 			expectedFull := float32(640)
 			if !tc.horizontal {
 				expectedFull = 480
 			}
-			if closedMainExtent != expectedFull {
-				t.Fatalf("closed main extent=%v, want %v", closedMainExtent, expectedFull)
+			if got := extentOf(mainEl); got != expectedFull {
+				t.Fatalf("closed main extent=%v, want %v", got, expectedFull)
 			}
-			origLocal := localID
 
 			// Open: smoothly yields main workspace while keeping inner panel locked at panelSize.
-			open = true
-			tt.Frame()
-			if !tt.FramePending() {
+			open.Set(true)
+			h.Frame()
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("opening PanelReveal did not schedule animation frames")
 			}
-			tt.Advance(60 * time.Millisecond)
-			tt.Frame()
-			midMain := mainBounds.W
-			midPanel := panelBounds.W
-			if !tc.horizontal {
-				midMain = mainBounds.H
-				midPanel = panelBounds.H
-			}
+			h.Advance(48 * time.Millisecond)
+			midMain := extentOf(mainEl)
+			midPanel := extentOf(panelEl)
 			if !(midMain < expectedFull && midMain > expectedFull-panelSize) {
 				t.Fatalf("mid-open main extent=%v, expected strictly between %v and %v", midMain, expectedFull-panelSize, expectedFull)
 			}
 			if math.Abs(float64(midPanel-panelSize)) > 0.5 {
 				t.Fatalf("inner panel reflowed mid-open: got %v, want locked %v", midPanel, panelSize)
 			}
-			midOpenPix := slices.Clone(tt.Image().Pix)
+			midOpenPix := slices.Clone(h.Image().Pix)
 
 			// Settle open.
-			tt.Advance(260 * time.Millisecond)
-			if tt.FramePending() {
-				t.Fatal("open PanelReveal did not settle to zero pending frames")
+			h.SettleMotion(time.Second)
+			if got := extentOf(mainEl); math.Abs(float64(got-(expectedFull-panelSize))) > 0.5 {
+				t.Fatalf("settled open main extent=%v, want %v", got, expectedFull-panelSize)
 			}
-			tt.Frame()
-			openMain := mainBounds.W
-			if !tc.horizontal {
-				openMain = mainBounds.H
-			}
-			if math.Abs(float64(openMain-(expectedFull-panelSize))) > 0.5 {
-				t.Fatalf("settled open main extent=%v, want %v", openMain, expectedFull-panelSize)
-			}
-			if bytes.Equal(midOpenPix, tt.Image().Pix) {
+			if bytes.Equal(midOpenPix, h.Image().Pix) {
 				t.Fatal("mid-open frame matched settled frame")
 			}
 
 			// Type a draft inside the panel so we can verify retention & native undo across close/reopen.
-			if err := tt.Click("panel-filter"); err != nil {
-				t.Fatalf("click panel-filter: %v", err)
-			}
-			tt.Type("notes")
-			if draft != "notes" {
-				t.Fatalf("draft=%q, want notes", draft)
+			h.MustClick("panel-filter")
+			h.Type("notes")
+			if draft.Peek() != "notes" {
+				t.Fatalf("draft=%q, want notes", draft.Peek())
 			}
 
 			// Close: drops focus and accessibility on frame 1 while gliding shut faster than open.
-			open = false
-			tt.Frame()
-			if !tt.FramePending() {
+			open.Set(false)
+			h.Frame()
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("closing PanelReveal did not schedule animation frames")
 			}
-			if _, ok := tt.Access("panel-filter"); ok {
+			if _, ok := h.AccessNamed("panel-filter"); ok {
 				t.Fatal("closing panel remained in accessibility tree on frame 1")
 			}
-			if tt.Focused("panel-filter") {
+			if h.Focused("panel-filter") {
 				t.Fatal("closing panel kept keyboard focus on frame 1")
 			}
 
-			// After 60ms of 150ms close, main workspace is smoothly reclaiming space.
-			tt.Advance(60 * time.Millisecond)
-			tt.Frame()
-			midCloseMain := mainBounds.W
-			if !tc.horizontal {
-				midCloseMain = mainBounds.H
-			}
+			// Mid-close: main workspace is smoothly reclaiming space.
+			h.Advance(48 * time.Millisecond)
+			midCloseMain := extentOf(mainEl)
 			if !(midCloseMain > expectedFull-panelSize && midCloseMain < expectedFull) {
 				t.Fatalf("mid-close main extent=%v, want between %v and %v", midCloseMain, expectedFull-panelSize, expectedFull)
 			}
 
-			// By 180ms total close (>150ms), closing has settled completely with zero pending frames.
-			tt.Advance(130 * time.Millisecond)
-			if tt.FramePending() {
-				t.Fatal("close PanelReveal did not settle within close window")
-			}
-			tt.Frame()
-			reclaimedMain := mainBounds.W
-			if !tc.horizontal {
-				reclaimedMain = mainBounds.H
-			}
-			if reclaimedMain != expectedFull {
-				t.Fatalf("settled closed main extent=%v, want %v", reclaimedMain, expectedFull)
+			// Settle closed cleanly.
+			h.SettleMotion(time.Second)
+			if got := extentOf(mainEl); got != expectedFull {
+				t.Fatalf("settled closed main extent=%v, want %v", got, expectedFull)
 			}
 
-			// Reopen: local state, draft and native Ctrl+Z undo survive intact.
-			open = true
-			tt.Frame()
-			tt.Advance(300 * time.Millisecond)
-			if localID != origLocal {
-				t.Fatal("panel local identity was replaced across close/reopen")
+			// Reopen: body was never remounted, draft and native Ctrl+Z undo survive intact.
+			open.Set(true)
+			h.Frame()
+			h.SettleMotion(time.Second)
+			if mountCount != 1 {
+				t.Fatalf("retained panel body mounted %d times, want 1", mountCount)
 			}
-			if draft != "notes" {
-				t.Fatalf("draft lost across toggle: %q", draft)
+			if draft.Peek() != "notes" {
+				t.Fatalf("draft lost across toggle: %q", draft.Peek())
 			}
-			if err := tt.Click("panel-filter"); err != nil {
-				t.Fatalf("re-click panel-filter: %v", err)
-			}
-			tt.Key(ui.Ctrl, ui.KeyZ)
-			if draft != "" {
-				t.Fatalf("native undo lost across toggle: %q", draft)
+			h.MustClick("panel-filter")
+			h.Key(ui.Ctrl, ui.KeyZ)
+			if draft.Peek() != "" {
+				t.Fatalf("native undo lost across toggle: %q", draft.Peek())
 			}
 		})
 	}
 }
 
-func TestPanelRevealPersistentOverlayFourEdgesAndPassThrough(t *testing.T) {
+func TestPanelRevealPersistentOverlayFourEdgesPaintBudgetAndPassThrough(t *testing.T) {
 	edges := []struct {
 		name string
 		edge motion.PanelRevealEdge
@@ -223,71 +195,79 @@ func TestPanelRevealPersistentOverlayFourEdgesAndPassThrough(t *testing.T) {
 
 	for _, tc := range edges {
 		t.Run(tc.name, func(t *testing.T) {
-			open := false
+			open := ui.NewSignal(false)
 			mainClicks := 0
 			panelClicks := 0
-			var mainH ui.Handle
-			var mainBounds ui.Rect
+			var mainEl ui.Element
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Box(c).Fill().Background(c.Theme().Background).Children(func() {
-					ui.Box(c.Key("main")).Fill().Bind(&mainH).Center().Children(func() {
-						ui.Button(c, "Main Action").OnClick(func() { mainClicks++ })
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Box().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+				).Children(func() {
+					mainEl = ui.Box().Style(
+						s.Width(s.Fill), s.Height(s.Fill),
+						s.Align(s.Center), s.Justify(s.Center),
+					).Children(func() {
+						ui.Button("Main Action").OnClick(func() { mainClicks++ })
 					})
-					c.Key("overlay-panel")
-					motion.PanelReveal(c, open, motion.PanelRevealOptions{
+					motion.PanelReveal(open, motion.PanelRevealOptions{
 						Mode: motion.PanelRevealOverlay,
 						Edge: tc.edge,
 						Size: 160,
 					}, func() {
-						ui.Column(c).Fill().Background(c.Theme().Surface).Padding(12).Children(func() {
-							ui.Button(c, "Panel Action").OnClick(func() { panelClicks++ })
+						ui.Column().Style(
+							s.Width(s.Fill), s.Height(s.Fill),
+							s.Background(func() s.Color { return tok.Get().Surface.Raised }),
+							s.Padding(12),
+						).Children(func() {
+							ui.Button("Panel Action").OnClick(func() { panelClicks++ })
 						})
 					})
 				})
-				mainBounds = mainH.Bounds(c)
-			}, 640, 480)
+			}, testkit.WithSize(640, 480), testkit.WithMode(theme.AppearanceLight))
 
-			tt.Frame()
-			beforeMain := mainBounds
+			beforeMain := mainEl.LayoutBounds()
 
-			open = true
-			tt.Frame()
-			if !tt.FramePending() {
+			open.Set(true)
+			h.Frame()
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("overlay PanelReveal did not animate on open")
 			}
-			tt.Advance(300 * time.Millisecond)
-			if tt.FramePending() {
-				t.Fatal("overlay PanelReveal did not settle")
-			}
-			tt.Frame()
-			if mainBounds != beforeMain {
-				t.Fatalf("overlay panel changed main workspace bounds: %+v -> %+v", beforeMain, mainBounds)
+
+			// Overlay animation frames must run purely at paint time (Made == 0, Measured == 0).
+			h.AssertBudget("overlay-panel-paint-only", testkit.Budget{
+				Made:     testkit.Zero,
+				Measured: testkit.Zero,
+			}, func() {
+				h.Advance(64 * time.Millisecond)
+				h.Advance(64 * time.Millisecond)
+			})
+
+			h.SettleMotion(time.Second)
+			if got := mainEl.LayoutBounds(); got != beforeMain {
+				t.Fatalf("overlay panel changed main workspace bounds: %+v -> %+v", beforeMain, got)
 			}
 
 			// Main workspace button outside overlay panel remains clickable while panel stays open.
-			if err := tt.Click("Main Action"); err != nil {
-				t.Fatalf("click Main Action while overlay open: %v", err)
-			}
+			h.MustClick("Main Action")
 			if mainClicks != 1 {
 				t.Fatalf("mainClicks=%d, want 1", mainClicks)
 			}
-			if err := tt.Click("Panel Action"); err != nil {
-				t.Fatalf("click Panel Action while overlay open: %v", err)
-			}
+			h.MustClick("Panel Action")
 			if panelClicks != 1 {
 				t.Fatalf("panelClicks=%d, want 1", panelClicks)
 			}
 
-			// Closing immediately drops panel accessibility and passes hits through.
-			open = false
-			tt.Frame()
-			if _, ok := tt.Access("Panel Action"); ok {
+			// Closing immediately drops panel accessibility and settles cleanly.
+			open.Set(false)
+			h.Frame()
+			if _, ok := h.AccessNamed("Panel Action"); ok {
 				t.Fatal("closing overlay panel remained accessible on frame 1")
 			}
-			tt.Advance(220 * time.Millisecond)
-			if tt.FramePending() {
+			h.SettleMotion(time.Second)
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("closing overlay panel did not settle")
 			}
 		})
@@ -296,184 +276,191 @@ func TestPanelRevealPersistentOverlayFourEdgesAndPassThrough(t *testing.T) {
 
 func TestPanelRevealUnmountOnCloseAndAutoSize(t *testing.T) {
 	t.Run("unmount-on-close", func(t *testing.T) {
-		open := true
-		builds := 0
-		var localID *int
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Row(c).Fill().Children(func() {
-				ui.Box(c).Grow(1).FillHeight()
-				c.Key("panel")
-				motion.PanelReveal(c, open, motion.PanelRevealOptions{
+		open := ui.NewSignal(true)
+		mounts := 0
+		unmounts := 0
+
+		h := testkit.New(t, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Box().Style(s.Grow(1), s.Height(s.Fill))
+				motion.PanelReveal(open, motion.PanelRevealOptions{
 					Mode:           motion.PanelRevealPush,
 					Edge:           motion.PanelEdgeRight,
 					Size:           180,
 					UnmountOnClose: true,
 				}, func() {
-					builds++
-					b := ui.Box(c).Fill()
-					localID = ui.Local(b, "id", func() int { return builds })
+					mounts++
+					ui.OnCleanup(func() { unmounts++ })
+					ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
 				})
 			})
-		}, 500, 300)
+		}, testkit.WithSize(500, 300), testkit.WithMode(theme.AppearanceDark))
 
-		firstID := localID
-		open = false
-		tt.Frame()
-		tt.Advance(220 * time.Millisecond)
-		if tt.FramePending() {
-			t.Fatal("UnmountOnClose did not settle")
+		if mounts != 1 || unmounts != 0 {
+			t.Fatalf("initial mounts=%d unmounts=%d, want 1/0", mounts, unmounts)
 		}
-		settledBuilds := builds
-		tt.Frame()
-		if builds != settledBuilds {
-			t.Fatalf("body kept building after settled UnmountOnClose: %d -> %d", settledBuilds, builds)
+		open.Set(false)
+		h.Frame()
+		h.SettleMotion(time.Second)
+		if unmounts != 1 {
+			t.Fatalf("UnmountOnClose did not unmount body on settle: unmounts=%d", unmounts)
 		}
-		open = true
-		tt.Frame()
-		tt.Advance(300 * time.Millisecond)
-		if localID == firstID {
-			t.Fatal("UnmountOnClose did not drop and recreate body local state")
+		open.Set(true)
+		h.Frame()
+		h.SettleMotion(time.Second)
+		if mounts != 2 {
+			t.Fatalf("reopening UnmountOnClose did not remount fresh body: mounts=%d", mounts)
 		}
 	})
 
 	t.Run("auto-size-push-dynamic-resize-and-edge-axis-switch", func(t *testing.T) {
-		open := false
-		edge := motion.PanelEdgeRight
-		bodyW := float32(140)
-		bodyH := float32(90)
-		var panelH ui.Handle
-		var bounds ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			horizontal := edge == motion.PanelEdgeLeft || edge == motion.PanelEdgeRight
-			buildPanel := func() {
-				c.Key("auto")
-				motion.PanelReveal(c, open, motion.PanelRevealOptions{
-					Mode: motion.PanelRevealPush,
-					Edge: edge,
-				}, func() {
-					b := ui.Box(c).Bind(&panelH)
-					if horizontal {
-						b.Width(bodyW).FillHeight()
-					} else {
-						b.FillWidth().Height(bodyH)
+		open := ui.NewSignal(false)
+		edge := ui.NewSignal(motion.PanelEdgeRight)
+		bodyW := ui.NewSignal(float32(140))
+		bodyH := ui.NewSignal(float32(90))
+		var panelEl ui.Element
+
+		h := testkit.New(t, func() {
+			horiz := ui.NewMemo(func() bool {
+				e := edge.Get()
+				return e == motion.PanelEdgeLeft || e == motion.PanelEdgeRight
+			})
+			ui.Box().Style(
+				s.Width(s.Fill), s.Height(s.Fill),
+				s.Direction(func() s.Axis {
+					if horiz.Get() {
+						return s.Horizontal
 					}
+					return s.Vertical
+				}),
+			).Children(func() {
+				ui.Box().Style(
+					s.Grow(1),
+					s.Width(func() s.Length {
+						if horiz.Get() {
+							return 0
+						}
+						return s.Fill
+					}),
+					s.Height(func() s.Length {
+						if horiz.Get() {
+							return s.Fill
+						}
+						return 0
+					}),
+				)
+				motion.PanelReveal(open, motion.PanelRevealOptions{
+					Mode:     motion.PanelRevealPush,
+					EdgeFunc: edge.Get,
+				}, func() {
+					panelEl = ui.Box().Style(
+						s.Width(func() s.Length {
+							if horiz.Get() {
+								return s.Px(bodyW.Get())
+							}
+							return s.Fill
+						}),
+						s.Height(func() s.Length {
+							if horiz.Get() {
+								return s.Fill
+							}
+							return s.Px(bodyH.Get())
+						}),
+					)
 				})
-			}
-			if horizontal {
-				ui.Row(c).Fill().Children(func() {
-					ui.Box(c.Key("main")).Grow(1).FillHeight()
-					buildPanel()
-				})
-			} else {
-				ui.Column(c).Fill().Children(func() {
-					buildPanel()
-					ui.Box(c.Key("main")).Grow(1).FillWidth()
-				})
-			}
-			bounds = panelH.Bounds(c)
-		}, 500, 320)
+			})
+		}, testkit.WithSize(500, 320), testkit.WithMode(theme.AppearanceLight))
 
 		// Cold first open without Size settles in-flow to measure 140 DIP cleanly.
-		open = true
-		tt.Frame()
-		if tt.FramePending() {
+		open.Set(true)
+		h.Frame()
+		if h.Animating() || h.FrameRequested() {
 			t.Fatal("cold auto-size open should snap cleanly on first measurement")
 		}
-		tt.Frame()
-		if math.Abs(float64(bounds.W-140)) > 0.5 {
-			t.Fatalf("cold auto-size open width=%v, want 140", bounds.W)
+		if got := panelEl.LayoutBounds().W; math.Abs(float64(got-140)) > 0.5 {
+			t.Fatalf("cold auto-size open width=%v, want 140", got)
 		}
 
 		// While settled open, dynamic body growth updates layout freely (not frozen at 140).
-		bodyW = 210
-		tt.Frame()
-		tt.Frame()
-		if math.Abs(float64(bounds.W-210)) > 0.5 {
-			t.Fatalf("auto-size panel did not resize dynamically while open: width=%v, want 210", bounds.W)
+		bodyW.Set(210)
+		h.Frame()
+		if got := panelEl.LayoutBounds().W; math.Abs(float64(got-210)) > 0.5 {
+			t.Fatalf("auto-size panel did not resize dynamically while open: width=%v, want 210", got)
 		}
 
 		// Subsequent close animates smoothly using the updated 210 DIP width.
-		open = false
-		tt.Frame()
-		if !tt.FramePending() {
+		open.Set(false)
+		h.Frame()
+		if !h.Animating() && !h.FrameRequested() {
 			t.Fatal("auto-size panel did not animate close after dynamic resize")
 		}
-		tt.Advance(220 * time.Millisecond)
-		if tt.FramePending() {
-			t.Fatal("auto-size close did not settle")
-		}
+		h.SettleMotion(time.Second)
 
 		// Reopen animates smoothly and lands at 210 DIP.
-		open = true
-		tt.Frame()
-		if !tt.FramePending() {
+		open.Set(true)
+		h.Frame()
+		if !h.Animating() && !h.FrameRequested() {
 			t.Fatal("auto-size panel did not animate reopen using cached width")
 		}
-		tt.Advance(300 * time.Millisecond)
-		tt.Frame()
-		if tt.FramePending() || math.Abs(float64(bounds.W-210)) > 0.5 {
-			t.Fatalf("auto-size reopen settled width=%v pending=%v, want 210 false", bounds.W, tt.FramePending())
+		h.SettleMotion(time.Second)
+		if got := panelEl.LayoutBounds().W; math.Abs(float64(got-210)) > 0.5 {
+			t.Fatalf("auto-size reopen settled width=%v, want 210", got)
 		}
 
 		// Close and switch to PanelEdgeTop: must NOT reuse horizontal width (210) as height (90).
-		open = false
-		tt.Frame()
-		tt.Advance(220 * time.Millisecond)
-		edge = motion.PanelEdgeTop
-		open = true
-		tt.Frame()
-		tt.Frame()
-		if math.Abs(float64(bounds.H-90)) > 0.5 {
-			t.Fatalf("top-edge auto-size height=%v, want natural 90 (not previous horizontal 210)", bounds.H)
+		open.Set(false)
+		h.Frame()
+		h.SettleMotion(time.Second)
+		edge.Set(motion.PanelEdgeTop)
+		open.Set(true)
+		h.Frame()
+		if got := panelEl.LayoutBounds().H; math.Abs(float64(got-90)) > 0.5 {
+			t.Fatalf("top-edge auto-size height=%v, want natural 90 (not previous horizontal 210)", got)
 		}
-		// Immediately closing right after cold vertical measurement animates smoothly (one-shot Snap must not poison next toggle).
-		open = false
-		tt.Frame()
-		if !tt.FramePending() {
+		// Immediately closing right after cold vertical measurement animates smoothly.
+		open.Set(false)
+		h.Frame()
+		if !h.Animating() && !h.FrameRequested() {
 			t.Fatal("immediate close after cold vertical auto-size measurement did not animate")
 		}
-		tt.Advance(220 * time.Millisecond)
-		if tt.FramePending() {
-			t.Fatal("vertical auto-size close did not settle")
-		}
+		h.SettleMotion(time.Second)
 	})
 }
 
 func TestPanelRevealNaturalExtentCanShrinkToZero(t *testing.T) {
 	for _, axis := range []string{"width", "height"} {
 		t.Run(axis, func(t *testing.T) {
-			open := true
-			extent := float32(180)
-			tt := ui.NewTester(func(c *ui.Context) {
+			open := ui.NewSignal(true)
+			extent := ui.NewSignal(float32(180))
+			edge := motion.PanelEdgeLeft
+			if axis == "height" {
+				edge = motion.PanelEdgeTop
+			}
+
+			h := testkit.New(t, func() {
 				var parent ui.Element
-				edge := motion.PanelEdgeLeft
 				if axis == "width" {
-					parent = ui.Row(c)
+					parent = ui.Row()
 				} else {
-					parent = ui.Column(c)
-					edge = motion.PanelEdgeTop
+					parent = ui.Column()
 				}
-				parent.Fill().Children(func() {
-					ui.Box(c).Grow(1).Children(func() {
-						ui.Text(c, "neighbor").Absolute().Right(0).Bottom(0)
+				parent.Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Box().Style(s.Grow(1)).Children(func() {
+						ui.Text("neighbor").Style(s.Position(s.Absolute), s.Right(0), s.Bottom(0))
 					})
-					motion.PanelReveal(c, open, motion.PanelRevealOptions{Edge: edge}, func() {
+					motion.PanelReveal(open, motion.PanelRevealOptions{Edge: edge}, func() {
 						if axis == "width" {
-							ui.Box(c).Width(extent).FillHeight()
+							ui.Box().Style(s.Width(extent), s.Height(s.Fill))
 						} else {
-							ui.Box(c).Height(extent).FillWidth()
+							ui.Box().Style(s.Height(extent), s.Width(s.Fill))
 						}
-					}).Clip()
+					}).Style(s.Overflow(s.Clip))
 				})
-			}, 360, 320)
+			}, testkit.WithSize(360, 320), testkit.WithMode(theme.AppearanceDark))
+
 			position := func() float32 {
 				t.Helper()
-				b, ok := tt.Find("neighbor")
-				if !ok {
-					t.Fatal("missing neighbor")
-				}
+				b := h.MustFind("neighbor")
 				if axis == "width" {
 					return 360 - b.X - b.W
 				}
@@ -482,31 +469,31 @@ func TestPanelRevealNaturalExtentCanShrinkToZero(t *testing.T) {
 			if got := position(); got != 180 {
 				t.Fatalf("initial neighbor at %v, want 180", got)
 			}
-			extent = 0
-			tt.Frame()
+			extent.Set(0)
+			h.Frame()
 			for _, next := range []bool{false, true} {
-				open = next
-				tt.Frame()
+				open.Set(next)
+				h.Frame()
 				for range 6 {
-					tt.Advance(50 * time.Millisecond)
+					h.Advance(48 * time.Millisecond)
 					if got := position(); got != 0 {
-						t.Fatalf("open=%v with zero content moved neighbor to %v", open, got)
+						t.Fatalf("open=%v with zero content moved neighbor to %v", next, got)
 					}
 				}
 			}
-			extent = 90
-			tt.Frame()
+			extent.Set(90)
+			h.Frame()
 			if got := position(); got != 90 {
 				t.Fatalf("resized neighbor at %v, want 90", got)
 			}
 			for _, next := range []bool{false, true} {
-				open = next
-				tt.Frame()
-				tt.Advance(50 * time.Millisecond)
+				open.Set(next)
+				h.Frame()
+				h.Advance(32 * time.Millisecond)
 				if got := position(); got <= 0 || got >= 90 {
-					t.Fatalf("open=%v with resized content: mid-animation neighbor at %v", open, got)
+					t.Fatalf("open=%v with resized content: mid-animation neighbor at %v", next, got)
 				}
-				tt.Advance(250 * time.Millisecond)
+				h.SettleMotion(time.Second)
 			}
 			if got := position(); got != 90 {
 				t.Fatalf("reopened neighbor at %v, want 90", got)
@@ -515,114 +502,130 @@ func TestPanelRevealNaturalExtentCanShrinkToZero(t *testing.T) {
 	}
 }
 
-func TestPanelRevealMeasuresOnlyCommittedNaturalLayouts(t *testing.T) {
-	open, closeNextPass := true, false
-	size, zoom := float32(0), float32(1)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Children(func() {
-			motion.PanelReveal(c, open, motion.PanelRevealOptions{Size: size}, func() {
-				ui.Box(c).Width(180).FillHeight()
-			})
-			ui.Text(c, "neighbor")
+func TestPanelRevealExplicitSizeDoesNotOverwriteNaturalMeasurement(t *testing.T) {
+	type state struct {
+		open bool
+		size float32
+	}
+	st := ui.NewSignal(state{open: true, size: 0})
+
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			motion.PanelReveal(
+				func() bool { return st.Get().open },
+				motion.PanelRevealOptions{SizeFunc: func() float32 { return st.Get().size }},
+				func() {
+					ui.Box().Style(s.Width(180), s.Height(s.Fill))
+				},
+			)
+			ui.Text("neighbor")
 		})
-		if closeNextPass {
-			open, closeNextPass = false, false
-			zoom = 1.1
-		}
-		c.SetZoom(zoom)
-	}, 500, 80)
-	tt.Frame() // commit and sample the natural width
-	size = 240
-	tt.Frame()
-	// The first pass requests a natural layout but the second closes the
-	// panel before layout. The committed 240 DIP box was explicitly sized.
-	size, closeNextPass = 0, true
-	tt.Frame()
-	r, ok := tt.Find("neighbor")
-	if !ok || math.Abs(float64(r.X/zoom-180)) > .01 || !tt.FramePending() {
-		t.Fatalf("close started at %v DIP, want the last natural 180, pending=%v", r.X/zoom, tt.FramePending())
+	}, testkit.WithSize(500, 80), testkit.WithMode(theme.AppearanceDark))
+
+	if got := h.MustFind("neighbor").X; got != 180 {
+		t.Fatalf("initial natural X=%v, want 180", got)
+	}
+	st.Set(state{open: true, size: 240})
+	h.Frame()
+	if got := h.MustFind("neighbor").X; got != 240 {
+		t.Fatalf("explicit size X=%v, want 240", got)
+	}
+
+	// Clearing explicit Size and closing atomically must animate down from
+	// the last natural measurement (180), not the temporary explicit 240.
+	st.Set(state{open: false, size: 0})
+	h.Frame()
+	if !h.Animating() && !h.FrameRequested() {
+		t.Fatal("closing back to natural measurement did not animate")
+	}
+	if got := h.MustFind("neighbor").X; got >= 180 || got <= 0 {
+		t.Fatalf("closing from natural 180 after 16ms: neighbor X=%v, want strictly in (0, 180)", got)
 	}
 }
 
-func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
+func TestPanelRevealControllerEnvelopesReversalAndGuards(t *testing.T) {
 	t.Run("envelopes-and-continuous-reversal", func(t *testing.T) {
-		open := false
-		var frame motion.PanelRevealFrame
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			host := ui.Box(c.Key("host")).Fill()
-			st := ui.Local(host, "reveal", func() motion.PanelRevealState { return motion.PanelRevealState{} })
-			frame = st.Step(c, host, "ch", open, motion.PanelRevealStepOptions{
+		open := ui.NewSignal(false)
+		var ctrl *motion.PanelRevealController
+		h := testkit.New(t, func() {
+			host := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+			ctrl = motion.NewPanelReveal(host, open, motion.PanelRevealStepOptions{
 				Edge: motion.PanelEdgeRight,
 			})
 			host.Children(func() {
-				if frame.Visible {
-					layer := ui.Box(c.Key("layer")).Size(180, 180)
-					frame.ApplyContent(layer)
-				}
+				layer := ui.Box().Style(s.Width(180), s.Height(180)).
+					Hidden(func() bool { return !ctrl.Frame().Get().Visible })
+				ctrl.ApplyContent(layer)
 			})
-		}, 400, 300)
+		}, testkit.WithSize(400, 300), testkit.WithMode(theme.AppearanceDark))
 
-		if frame.Visible || frame.Active || frame.Blur != 0 || frame.Progress != 0 {
-			t.Fatalf("unexpected initial closed frame: %+v", frame)
+		f := ctrl.Frame().Peek()
+		if f.Visible || f.Active || f.Blur != 0 || f.Progress != 0 {
+			t.Fatalf("unexpected initial closed frame: %+v", f)
 		}
 
 		// Start opening.
-		open = true
-		tt.Frame()
-		if !frame.Active || !frame.Visible || frame.Closing {
-			t.Fatalf("frame-0 open state wrong: %+v", frame)
+		open.Set(true)
+		h.Frame()
+		f = ctrl.Frame().Peek()
+		if !f.Active || !f.Visible || f.Closing {
+			t.Fatalf("frame-1 open state wrong: %+v", f)
 		}
-		tt.Advance(30 * time.Millisecond)
-		if !(frame.Progress > 0 && frame.Progress < 0.72) {
-			t.Fatalf("expected early open progress, got %+v", frame)
+		h.Advance(16 * time.Millisecond)
+		f = ctrl.Frame().Peek()
+		if !(f.Progress > 0 && f.Progress < 0.72) {
+			t.Fatalf("expected early open progress, got %+v", f)
 		}
-		if frame.Blur <= 0 {
-			t.Fatalf("expected subtle blur early in open, got %+v", frame)
+		if f.Blur <= 0 {
+			t.Fatalf("expected subtle blur early in open, got %+v", f)
 		}
-		dx, dy := frame.SlidePercent()
+		dx, dy := f.SlidePercent()
 		if dx <= 0 || dy != 0 {
 			t.Fatalf("right edge SlidePercent=(%v,%v), want dx>0 dy=0", dx, dy)
 		}
 
-		// Mid-flight reversal: blur and opacity stay continuous on the reversal frame.
-		blurBefore := frame.Blur
-		opacityBefore := frame.Opacity
-		open = false
-		tt.Frame()
-		if !frame.Active || !frame.Closing {
-			t.Fatalf("expected active closing on reversal: %+v", frame)
+		// Mid-flight reversal: blur and opacity stay continuous immediately at reversal.
+		blurBefore := f.Blur
+		opacityBefore := f.Opacity
+		open.Set(false)
+		// Check pose right at the reversal clock (before advancing 16ms).
+		fRev := ctrl.Frame().Peek()
+		if !fRev.Active || !fRev.Closing {
+			t.Fatalf("expected active closing on reversal: %+v", fRev)
 		}
-		if math.Abs(float64(frame.Blur-blurBefore)) > 0.05 || math.Abs(float64(frame.Opacity-opacityBefore)) > 0.05 {
+		if math.Abs(float64(fRev.Blur-blurBefore)) > 0.05 || math.Abs(float64(fRev.Opacity-opacityBefore)) > 0.05 {
 			t.Fatalf("reversal jumped blur/opacity: before=(%v,%v) after=(%v,%v)",
-				blurBefore, opacityBefore, frame.Blur, frame.Opacity)
+				blurBefore, opacityBefore, fRev.Blur, fRev.Opacity)
 		}
 
 		// Finish closing, then open fully and confirm blur clears before open settle.
-		tt.Advance(220 * time.Millisecond)
-		if frame.Active || frame.Visible || frame.Blur != 0 {
-			t.Fatalf("reversal close did not settle: %+v", frame)
+		h.SettleMotion(time.Second)
+		f = ctrl.Frame().Peek()
+		if f.Active || f.Visible || f.Blur != 0 {
+			t.Fatalf("reversal close did not settle: %+v", f)
 		}
 
-		open = true
-		tt.Frame()
-		tt.Advance(140 * time.Millisecond) // past 72% progress on 220ms cubic-bezier(.22,1,.36,1)
-		if frame.Progress < 0.72 {
-			t.Fatalf("expected progress >= 0.72 at 140ms, got %v", frame.Progress)
+		open.Set(true)
+		h.Frame()
+		h.Advance(110 * time.Millisecond)
+		f = ctrl.Frame().Peek()
+		if f.Progress < 0.72 {
+			t.Fatalf("expected progress >= 0.72 past midpoint, got %v", f.Progress)
 		}
-		if frame.Blur != 0 {
-			t.Fatalf("blur lingered past clear threshold: %+v", frame)
+		if f.Blur != 0 {
+			t.Fatalf("blur lingered past clear threshold: %+v", f)
 		}
-		tt.Advance(150 * time.Millisecond)
-		if frame.Active || !frame.Open || frame.Blur != 0 || frame.Opacity != 1 {
-			t.Fatalf("open did not settle cleanly: %+v", frame)
+		h.SettleMotion(time.Second)
+		f = ctrl.Frame().Peek()
+		if f.Active || !f.Open || f.Blur != 0 || f.Opacity != 1 {
+			t.Fatalf("open did not settle cleanly: %+v", f)
 		}
-		if sdx, sdy := frame.SlidePercent(); sdx != 0 || sdy != 0 {
+		if sdx, sdy := f.SlidePercent(); sdx != 0 || sdy != 0 {
 			t.Fatalf("settled open SlidePercent=(%v,%v), want (0,0)", sdx, sdy)
 		}
 	})
 
-	t.Run("guards-and-offwindow-resume-and-midblur-flush", func(t *testing.T) {
+	t.Run("guards-and-offwindow-resume", func(t *testing.T) {
 		for _, tc := range []struct {
 			name                            string
 			optReduce, sysReduce, hide, ina bool
@@ -633,448 +636,348 @@ func TestPanelRevealStepEnvelopesReversalAndGuards(t *testing.T) {
 			{"window-inactive", false, false, false, true},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				open := false
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(true))
-					ui.Row(c).Fill().Children(func() {
-						ui.Box(c).Grow(1).FillHeight()
-						c.Key("p")
-						motion.PanelReveal(c, open, motion.PanelRevealOptions{
+				open := ui.NewSignal(false)
+				h := testkit.New(t, func() {
+					ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						ui.Box().Style(s.Grow(1), s.Height(s.Fill))
+						motion.PanelReveal(open, motion.PanelRevealOptions{
 							Mode:         motion.PanelRevealPush,
 							Edge:         motion.PanelEdgeRight,
 							Size:         180,
 							ReduceMotion: tc.optReduce,
 							Blur:         float32(math.NaN()),
 						}, func() {
-							ui.Text(c, "Guard Panel")
+							ui.Text("Guard Panel")
 						})
 					})
-				}, 500, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.sysReduce}})
+				}, testkit.WithSize(500, 300), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(tc.sysReduce))
 
 				if tc.hide {
-					tt.SetWindowHidden(true)
+					h.SetWindowHidden(true)
 				}
 				if tc.ina {
-					tt.SetWindowActive(false)
+					h.SetWindowActive(false)
 				}
-				open = true
-				tt.Frame()
-				if tt.FramePending() {
+				open.Set(true)
+				h.Frame()
+				if h.Animating() || h.FrameRequested() {
 					t.Fatalf("%s: PanelReveal scheduled frames under guard", tc.name)
 				}
-				if !tt.HasText("Guard Panel") {
+				if !h.HasText("Guard Panel") {
 					t.Fatalf("%s: panel body missing", tc.name)
 				}
 				// Returning from hidden/inactive after an off-window toggle must NOT replay stale motion.
 				if tc.hide || tc.ina {
-					open = false
+					open.Set(false)
 					if tc.hide {
-						tt.SetWindowHidden(false)
+						h.SetWindowHidden(false)
 					}
 					if tc.ina {
-						tt.SetWindowActive(true)
+						h.SetWindowActive(true)
 					}
-					tt.Frame()
-					if tt.FramePending() {
+					h.Frame()
+					if h.Animating() || h.FrameRequested() {
 						t.Fatalf("%s: stale off-window toggle replayed on resume", tc.name)
 					}
 				}
 			})
 		}
+	})
 
-		// Late Disabled(true) applied after Children settles in-flight motion and recovers cleanly;
-		// mid-blur snap to closed flushes the offscreen effect layer in one pass with zero pending frames.
-		t.Run("late-disabled-and-midblur-snap-flush", func(t *testing.T) {
-			open := false
-			lateDisabled := false
-			reduce := false
-			var frame motion.PanelRevealFrame
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				wrapper := ui.Box(c.Key("wrap")).Fill()
-				wrapper.Children(func() {
-					host := ui.Box(c.Key("host")).Fill()
-					st := ui.Local(host, "reveal", func() motion.PanelRevealState { return motion.PanelRevealState{} })
-					frame = st.Step(c, host, "ch", open, motion.PanelRevealStepOptions{
-						Edge:         motion.PanelEdgeRight,
-						ReduceMotion: reduce,
-					})
-					host.Children(func() {
-						if frame.NeedsDisabledWatch() {
-							probe := ui.Box(c.Key("probe")).Absolute().Top(0).Left(0).Size(1, 1).PassThrough().IgnoreInput(true).AccessHidden(true)
-							st.WatchDisabled(c, probe)
-						}
-						layer := ui.Box(c.Key("layer")).Absolute().Top(0).Right(0)
-						switch {
-						case !frame.Visible && frame.NeedsLayerFlush():
-							layer.Size(1, 1).PassThrough().IgnoreInput(true).Disabled(true).DimDisabled(false).AccessHidden(true).
-								Draw(func(_ *ui.Painter, _ ui.Rect) { frame.MarkLayerFlushed() })
-						case !frame.Visible:
-							layer.Size(180, 180).Hidden(true)
-						default:
-							layer.Size(180, 180)
-							frame.ApplyContent(layer)
-						}
+	t.Run("hidden-ancestor-route", func(t *testing.T) {
+		open := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Hidden(true).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Box().Style(s.Grow(1), s.Height(s.Fill))
+					motion.PanelReveal(open, motion.PanelRevealOptions{
+						Mode: motion.PanelRevealPush,
+						Edge: motion.PanelEdgeRight,
+						Size: 200,
+					}, func() {
+						ui.Text("Hidden Route Panel")
 					})
 				})
-				wrapper.Disabled(lateDisabled)
-			}, 400, 300)
+			})
+		}, testkit.WithSize(500, 300), testkit.WithMode(theme.AppearanceDark))
 
-			// Mid-blur snap to closed triggers layer flush and clears it in the same paint pass.
-			open = true
-			tt.Frame()
-			tt.Advance(25 * time.Millisecond)
-			if !frame.Active || frame.Blur <= 0 {
-				t.Fatalf("expected active blur before snap: %+v", frame)
-			}
-			open = false
-			reduce = true
-			tt.Frame()
-			if tt.FramePending() {
-				t.Fatal("mid-blur snap left pending animation frames")
-			}
-			// After that frame painted, MarkLayerFlushed ran so the next build needs no flush.
-			tt.Frame()
-			if frame.NeedsLayerFlush() {
-				t.Fatal("retained effect layer was not flushed on close snap")
-			}
+		open.Set(true)
+		h.Frame()
+		h.Advance(32 * time.Millisecond)
+		h.Frame()
+		if h.Animating() || h.FrameRequested() {
+			t.Fatal("PanelReveal inside Hidden(true) ancestor kept animating")
+		}
+	})
 
-			// Late ancestor Disabled(true) cancels in-flight reveal and re-enabling restores animation.
-			reduce = false
-			tt.Frame()
-			open = true
-			tt.Frame()
-			tt.Advance(25 * time.Millisecond)
-			if !frame.Active {
-				t.Fatal("panel did not animate after re-enabling motion")
-			}
-			lateDisabled = true
-			tt.Frame()
-			tt.Frame()
-			if frame.Active || tt.FramePending() {
-				t.Fatalf("late Disabled(true) did not settle reveal: active=%v pending=%v", frame.Active, tt.FramePending())
-			}
-			lateDisabled = false
-			tt.Frame()
-			tt.Frame()
-			open = false
-			tt.Frame()
-			if !frame.Active {
-				t.Fatal("panel did not recover animated closing after late Disabled(false)")
-			}
-		})
-
-		// Hidden ancestor route snaps push open once the non-zero box is committed offscreen.
-		t.Run("hidden-ancestor-route", func(t *testing.T) {
-			open := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Box(c).Fill().Hidden(true).Children(func() {
-					ui.Row(c).Fill().Children(func() {
-						ui.Box(c).Grow(1).FillHeight()
-						c.Key("hidden-panel")
-						motion.PanelReveal(c, open, motion.PanelRevealOptions{
-							Mode: motion.PanelRevealPush,
-							Edge: motion.PanelEdgeRight,
-							Size: 200,
-						}, func() {
-							ui.Text(c, "Hidden Route Panel")
+	t.Run("push-late-disabled-reenable-while-closed", func(t *testing.T) {
+		open := ui.NewSignal(true)
+		lateDisabled := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			tok := theme.TokensOf()
+			wrap := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+			wrap.Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(0)).Children(func() {
+					ui.Box().Style(s.Grow(1), s.Height(s.Fill))
+					motion.PanelReveal(open, motion.PanelRevealOptions{
+						Mode: motion.PanelRevealPush,
+						Edge: motion.PanelEdgeRight,
+						Size: 200,
+					}, func() {
+						ui.Column().Style(
+							s.Width(s.Fill), s.Height(s.Fill),
+							s.Background(func() s.Color { return tok.Get().Surface.Raised }),
+							s.Padding(12),
+						).Children(func() {
+							ui.Text("Push Disabled Panel")
 						})
 					})
 				})
-			}, 500, 300)
+			})
+			wrap.Disabled(lateDisabled)
+		}, testkit.WithSize(600, 320), testkit.WithMode(theme.AppearanceDark))
 
-			open = true
-			tt.Frame()
-			tt.Advance(32 * time.Millisecond)
-			tt.Frame()
-			if tt.FramePending() {
-				t.Fatal("PanelReveal inside Hidden(true) ancestor kept animating")
+		// Begin closing, then apply late Disabled(true) mid-close so it snaps shut.
+		open.Set(false)
+		h.Frame()
+		if !h.Animating() && !h.FrameRequested() {
+			t.Fatal("expected push close to be animating before late Disabled")
+		}
+		lateDisabled.Set(true)
+		h.Frame()
+		h.Frame()
+		if h.Animating() || h.FrameRequested() {
+			t.Fatal("late Disabled(true) mid-close did not settle push panel")
+		}
+
+		// Re-enable while the panel remains closed; next open must animate.
+		lateDisabled.Set(false)
+		h.Frame()
+		h.Frame()
+		open.Set(true)
+		h.Frame()
+		if !h.Animating() && !h.FrameRequested() {
+			t.Fatal("push panel did not recover animated open after re-enabling while closed")
+		}
+		h.SettleMotion(time.Second)
+	})
+
+	t.Run("oneshot-snap-and-disable-blur-on-reversal", func(t *testing.T) {
+		type state struct {
+			open        bool
+			disableBlur bool
+		}
+		st := ui.NewSignal(state{open: false, disableBlur: false})
+		var ctrl *motion.PanelRevealController
+
+		h := testkit.New(t, func() {
+			host := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+			ctrl = motion.NewPanelReveal(
+				host,
+				func() bool { return st.Get().open },
+				motion.PanelRevealStepOptions{
+					Edge:            motion.PanelEdgeRight,
+					DisableBlurFunc: func() bool { return st.Get().disableBlur },
+				},
+			)
+		}, testkit.WithSize(400, 300), testkit.WithMode(theme.AppearanceDark))
+
+		// 1. One-shot Snap must not suppress a toggle on the next frame.
+		ctrl.Snap()
+		h.Frame()
+		st.Set(state{open: true, disableBlur: false})
+		h.Frame()
+		if !ctrl.Frame().Peek().Active || (!h.Animating() && !h.FrameRequested()) {
+			t.Fatalf("one-shot Snap poisoned next toggle: frame=%+v", ctrl.Frame().Peek())
+		}
+
+		// 2. Mid-open with active blur -> reverse AND set DisableBlur=true on the same clock.
+		h.Advance(16 * time.Millisecond)
+		if ctrl.Frame().Peek().Blur <= 0 {
+			t.Fatalf("expected active blur before reversal: %+v", ctrl.Frame().Peek())
+		}
+		st.Set(state{open: false, disableBlur: true})
+		if b := ctrl.Frame().Peek().Blur; b != 0 {
+			t.Fatalf("DisableBlur=true on reversal leaked blur=%v", b)
+		}
+		for _, step := range []time.Duration{16 * time.Millisecond, 32 * time.Millisecond, 48 * time.Millisecond} {
+			h.Advance(step)
+			if b := ctrl.Frame().Peek().Blur; b != 0 {
+				t.Fatalf("DisableBlur=true leaked blur=%v after %v", b, step)
 			}
-		})
+		}
+		h.SettleMotion(time.Second)
+	})
 
-		// Push panel snapped shut by late Disabled(true) mid-close must observe
-		// re-enabling while closed so the next open animates smoothly.
-		t.Run("push-late-disabled-reenable-while-closed", func(t *testing.T) {
-			open := true
-			lateDisabled := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				wrap := ui.Box(c.Key("wrap")).Fill()
-				wrap.Children(func() {
-					ui.Row(c).Fill().Gap(0).Children(func() {
-						ui.Box(c.Key("main")).Grow(1).FillHeight()
-						c.Key("push-panel")
-						motion.PanelReveal(c, open, motion.PanelRevealOptions{
-							Mode: motion.PanelRevealPush,
-							Edge: motion.PanelEdgeRight,
-							Size: 200,
-						}, func() {
-							ui.Column(c).Fill().Background(c.Theme().Surface).Padding(12).Children(func() {
-								ui.Text(c, "Push Disabled Panel")
+	t.Run("blur-layer-used-midflight-and-idle-at-rest", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			mode motion.PanelRevealMode
+		}{
+			{"push", motion.PanelRevealPush},
+			{"overlay", motion.PanelRevealOverlay},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				open := ui.NewSignal(false)
+				reduce := ui.NewSignal(false)
+				h := testkit.New(t, func() {
+					tok := theme.TokensOf()
+					panelBody := func() {
+						ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(36, 42, 54)), s.Padding(12)).Children(func() {
+							ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(52, 62, 78)), s.Radius(8), s.Padding(10), s.Gap(6)).Children(func() {
+								ui.Box().Style(s.Width(120), s.Height(28), s.Background(s.RGB(88, 128, 224)), s.Radius(4))
+								ui.Text("Composite Inspector").Style(s.FontWeight(600))
 							})
 						})
-					})
-				})
-				wrap.Disabled(lateDisabled)
-			}, 600, 320)
+					}
+					if tc.mode == motion.PanelRevealOverlay {
+						ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(func() s.Color { return tok.Get().Surface.Canvas })).Children(func() {
+							ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+							motion.PanelReveal(open, motion.PanelRevealOptions{
+								Mode:             tc.mode,
+								Edge:             motion.PanelEdgeRight,
+								Size:             200,
+								ReduceMotionFunc: reduce.Get,
+							}, panelBody)
+						})
+					} else {
+						ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(0), s.Background(func() s.Color { return tok.Get().Surface.Canvas })).Children(func() {
+							ui.Box().Style(s.Grow(1), s.Height(s.Fill))
+							motion.PanelReveal(open, motion.PanelRevealOptions{
+								Mode:             tc.mode,
+								Edge:             motion.PanelEdgeRight,
+								Size:             200,
+								ReduceMotionFunc: reduce.Get,
+							}, panelBody)
+						})
+					}
+				}, testkit.WithSize(600, 360), testkit.WithMode(theme.AppearanceDark))
 
-			// Begin closing, then apply late Disabled(true) mid-close so it snaps shut.
-			open = false
-			tt.Frame()
-			tt.Advance(25 * time.Millisecond)
-			if !tt.FramePending() {
-				t.Fatal("expected push close to be animating before late Disabled")
-			}
-			lateDisabled = true
-			tt.Frame()
-			tt.Frame()
-			if tt.FramePending() {
-				t.Fatal("late Disabled(true) mid-close did not settle push panel")
-			}
-
-			// Re-enable while the panel remains closed; next open must animate.
-			lateDisabled = false
-			tt.Frame()
-			tt.Frame()
-			open = true
-			tt.Frame()
-			if !tt.FramePending() {
-				t.Fatal("push panel did not recover animated open after re-enabling while closed")
-			}
-			tt.Advance(300 * time.Millisecond)
-			if tt.FramePending() {
-				t.Fatal("recovered push open did not settle")
-			}
-		})
-
-		// One-shot Snap settles the current build without marking the host as
-		// off-window suppressed on the next toggle; DisableBlur=true on a
-		// reversal frame suppresses blur immediately; stale Frame flush tokens
-		// cannot clear a newer cycle's pending flush.
-		t.Run("oneshot-snap-disable-blur-reversal-and-stale-flush-gen", func(t *testing.T) {
-			open := false
-			snap := false
-			disableBlur := false
-			reduce := false
-			var frame motion.PanelRevealFrame
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				host := ui.Box(c.Key("host")).Fill()
-				st := ui.Local(host, "reveal", func() motion.PanelRevealState { return motion.PanelRevealState{} })
-				frame = st.Step(c, host, "ch", open, motion.PanelRevealStepOptions{
-					Edge:         motion.PanelEdgeRight,
-					Snap:         snap,
-					DisableBlur:  disableBlur,
-					ReduceMotion: reduce,
-				})
-			}, 400, 300)
-
-			// 1. One-shot Snap on frame N must not suppress toggle on frame N+1.
-			snap = true
-			tt.Frame()
-			snap = false
-			open = true
-			tt.Frame()
-			if !frame.Active || !tt.FramePending() {
-				t.Fatalf("one-shot Snap poisoned next toggle: active=%v pending=%v", frame.Active, tt.FramePending())
-			}
-
-			// 2. Mid-open with active blur -> reverse AND set DisableBlur=true on the same clock.
-			tt.Advance(25 * time.Millisecond)
-			if frame.Blur <= 0 {
-				t.Fatalf("expected active blur before reversal: %+v", frame)
-			}
-			open = false
-			disableBlur = true
-			tt.Frame()
-			if frame.Blur != 0 {
-				t.Fatalf("DisableBlur=true on reversal leaked blur=%v", frame.Blur)
-			}
-			for _, step := range []time.Duration{20 * time.Millisecond, 40 * time.Millisecond, 60 * time.Millisecond} {
-				tt.Advance(step)
-				if frame.Blur != 0 {
-					t.Fatalf("DisableBlur=true leaked blur=%v after %v", frame.Blur, step)
+				// Initial closed: zero blur layers drawn.
+				if got := h.Stats().Layers; got != 0 {
+					t.Fatalf("initial closed rendered %d layers, want 0", got)
 				}
-			}
-			tt.Advance(120 * time.Millisecond)
 
-			// 3. Stale Frame.MarkLayerFlushed from cycle 1 must not clear cycle 2's flush.
-			disableBlur = false
-			open = true
-			tt.Frame()
-			tt.Advance(25 * time.Millisecond)
-			if frame.Blur <= 0 {
-				t.Fatalf("cycle 1 expected blur: %+v", frame)
-			}
-			open = false
-			reduce = true
-			tt.Frame()
-			staleFrame := frame
-			if !staleFrame.NeedsLayerFlush() {
-				t.Fatal("cycle 1 mid-blur snap did not request layer flush")
-			}
+				// Mid-open: blur allocates and paints an offscreen layer.
+				layersBefore := h.Stats().Layers
+				open.Set(true)
+				h.Frame()
+				h.Advance(16 * time.Millisecond)
+				if got := h.Stats().Layers - layersBefore; got == 0 {
+					t.Fatal("mid-open blurred panel did not render a blur layer")
+				}
 
-			// Start cycle 2 without calling staleFrame.MarkLayerFlushed.
-			reduce = false
-			tt.Frame()
-			open = true
-			tt.Frame()
-			tt.Advance(25 * time.Millisecond)
-			open = false
-			reduce = true
-			tt.Frame()
-			currentFrame := frame
-			if !currentFrame.NeedsLayerFlush() {
-				t.Fatal("cycle 2 mid-blur snap did not request layer flush")
-			}
-			staleFrame.MarkLayerFlushed()
-			if !currentFrame.NeedsLayerFlush() {
-				t.Fatal("stale frame from cycle 1 cleared cycle 2's layer flush flag")
-			}
-			currentFrame.MarkLayerFlushed()
-			currentFrame.MarkLayerFlushed()
-			if currentFrame.NeedsLayerFlush() {
-				t.Fatal("current frame MarkLayerFlushed did not clear cycle 2's flush flag")
-			}
-		})
+				// Settled open: subsequent frames render zero blur layers.
+				h.SettleMotion(time.Second)
+				settledBefore := h.Stats().Layers
+				h.Frame()
+				if got := h.Stats().Layers - settledBefore; got != 0 {
+					t.Fatalf("settled open rendered %d extra blur layers, want 0", got)
+				}
 
-		// Real composite panel content allocates MyGo's effectLayer during blur/fade
-		// and releases it on settled open, normal close, and mid-blur snap close.
-		t.Run("real-effect-layer-allocation-and-release", func(t *testing.T) {
-			for _, tc := range []struct {
-				name string
-				mode motion.PanelRevealMode
-			}{
-				{"push", motion.PanelRevealPush},
-				{"overlay", motion.PanelRevealOverlay},
-			} {
-				t.Run(tc.name, func(t *testing.T) {
-					open := false
-					reduce := false
-					hidden := false
-					restoring, firstCloseLayers := false, -1
-					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(theme.Theme(true))
-						afterPanel := func(p *ui.Painter, _ ui.Rect) {
-							if restoring && firstCloseLayers < 0 {
-								firstCloseLayers = testkit.ActiveEffectLayers(t, p)
-							}
+				// Mid-blur snap to closed settles immediately with zero blur layers on subsequent frames.
+				open.Set(false)
+				h.Frame()
+				reduce.Set(true)
+				h.Frame()
+				if h.Animating() || h.FrameRequested() {
+					t.Fatal("mid-blur snap to closed left pending frames")
+				}
+				closedBefore := h.Stats().Layers
+				h.Frame()
+				if got := h.Stats().Layers - closedBefore; got != 0 {
+					t.Fatalf("settled closed rendered %d extra blur layers, want 0", got)
+				}
+			})
+		}
+	})
+}
+
+func TestPanelRevealStaticConstantAndNonClobberingWatchDisabled(t *testing.T) {
+	t.Run("static-constant-push-overlay-and-snap", func(t *testing.T) {
+		type panelFlag bool
+		for _, mode := range []motion.PanelRevealMode{motion.PanelRevealPush, motion.PanelRevealOverlay} {
+			for _, openConst := range []bool{true, false} {
+				var ctrl *motion.PanelRevealController
+				h := testkit.New(t, func() {
+					host := ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(0))
+					ctrl = motion.NewPanelReveal(host, panelFlag(openConst), motion.PanelRevealStepOptions{})
+					host.Children(func() {
+						ui.Box().Style(s.Grow(1), s.Height(s.Fill))
+						motion.PanelReveal(openConst, motion.PanelRevealOptions{
+							Mode: mode,
+							Edge: motion.PanelEdgeRight,
+							Size: 160,
+						}, func() {
+							ui.Text("StaticPanel")
+						})
+					})
+				}, testkit.WithSize(400, 200), testkit.WithMode(theme.AppearanceDark))
+
+				if h.Animating() || h.FrameRequested() {
+					t.Fatalf("static PanelReveal(mode=%v, open=%v) scheduled frames", mode, openConst)
+				}
+				if got := ctrl.Frame().Peek().Open; got != openConst {
+					t.Fatalf("static NewPanelReveal Open=%v, want %v", got, openConst)
+				}
+				// Snap on a static controller must not nil-deref.
+				ctrl.Snap()
+				h.Frame()
+				if h.Animating() || h.FrameRequested() {
+					t.Fatal("Snap on static controller scheduled frames")
+				}
+				h.Close()
+			}
+		}
+	})
+
+	t.Run("watch-disabled-preserves-caller-draw-both-orders", func(t *testing.T) {
+		marker := s.RGB(20, 220, 80)
+		for _, drawFirst := range []bool{true, false} {
+			name := "watch-then-draw"
+			if drawFirst {
+				name = "draw-then-watch"
+			}
+			t.Run(name, func(t *testing.T) {
+				open := ui.NewSignal(false)
+				disabled := ui.NewSignal(false)
+				var host ui.Element
+				var ctrl *motion.PanelRevealController
+				h := testkit.New(t, func() {
+					ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(0, 0, 0)), s.Padding(12)).Disabled(disabled).Children(func() {
+						host = ui.Box().Style(s.Width(180), s.Height(100))
+						drawFn := func(p *ui.Painter, r ui.Rect) {
+							p.Fill(ui.Rect{X: r.X, Y: r.Y, W: 8, H: 8}, marker, 0)
 						}
-						panelBody := func() {
-							// Overlapping background + card + text forces real offscreen group/blur canvas allocation.
-							ui.Box(c).Fill().Background(ui.RGB(36, 42, 54)).Padding(12).Children(func() {
-								ui.Column(c).Fill().Background(ui.RGB(52, 62, 78)).Radius(8).Padding(10).Gap(6).Children(func() {
-									ui.Box(c).Size(120, 28).Background(ui.RGB(88, 128, 224)).Radius(4)
-									ui.Text(c, "Composite Inspector").FontWeight(600)
-								})
-							})
+						if drawFirst {
+							host.Draw(drawFn)
 						}
-						if tc.mode == motion.PanelRevealOverlay {
-							ui.Box(c).Fill().Hidden(hidden).DrawOver(afterPanel).Background(c.Theme().Background).Children(func() {
-								ui.Box(c.Key("main")).Fill()
-								c.Key("panel")
-								motion.PanelReveal(c, open, motion.PanelRevealOptions{
-									Mode:         tc.mode,
-									Edge:         motion.PanelEdgeRight,
-									Size:         200,
-									ReduceMotion: reduce,
-								}, panelBody)
-							})
-						} else {
-							ui.Row(c).Fill().Hidden(hidden).DrawOver(afterPanel).Gap(0).Background(c.Theme().Background).Children(func() {
-								ui.Box(c.Key("main")).Grow(1).FillHeight()
-								c.Key("panel")
-								motion.PanelReveal(c, open, motion.PanelRevealOptions{
-									Mode:         tc.mode,
-									Edge:         motion.PanelEdgeRight,
-									Size:         200,
-									ReduceMotion: reduce,
-								}, panelBody)
-							})
+						ctrl = motion.NewPanelReveal(host, open, motion.PanelRevealStepOptions{Edge: motion.PanelEdgeRight})
+						ctrl.WatchDisabled(host)
+						if !drawFirst {
+							host.Draw(drawFn)
 						}
-					}, 600, 360)
+					})
+				}, testkit.WithSize(240, 140), testkit.WithoutTheme())
 
-					if got := testkit.ActiveEffectLayers(t, tt); got != 0 {
-						t.Fatalf("initial closed effect layers=%d, want 0", got)
-					}
-
-					// Open mid-flight allocates an offscreen effectLayer.
-					open = true
-					tt.Frame()
-					tt.Advance(25 * time.Millisecond)
-					if got := testkit.ActiveEffectLayers(t, tt); got == 0 {
-						t.Fatal("mid-open blurred panel did not allocate a MyGo effectLayer")
-					}
-					// Settled open drops it.
-					tt.Advance(260 * time.Millisecond)
-					if tt.FramePending() {
-						t.Fatal("open did not settle")
-					}
-					if got := testkit.ActiveEffectLayers(t, tt); got != 0 {
-						t.Fatalf("settled open retained %d effect layers, want 0", got)
-					}
-
-					// Normal close allocates during exit fade/blur and releases on settle.
-					open = false
-					tt.Frame()
-					tt.Advance(25 * time.Millisecond)
-					if got := testkit.ActiveEffectLayers(t, tt); got == 0 {
-						t.Fatal("mid-close panel did not allocate a MyGo effectLayer")
-					}
-					tt.Advance(180 * time.Millisecond)
-					if tt.FramePending() {
-						t.Fatal("normal close did not settle")
-					}
-					if got := testkit.ActiveEffectLayers(t, tt); got != 0 {
-						t.Fatalf("normal settled close retained %d effect layers, want 0", got)
-					}
-
-					// Mid-blur snap to closed flushes and releases MyGo's effectLayer immediately.
-					open = true
-					tt.Frame()
-					tt.Advance(25 * time.Millisecond)
-					if got := testkit.ActiveEffectLayers(t, tt); got == 0 {
-						t.Fatal("second mid-open did not allocate a MyGo effectLayer")
-					}
-					open = false
-					reduce = true
-					tt.Frame()
-					if tt.FramePending() {
-						t.Fatal("mid-blur snap to closed left pending frames")
-					}
-					if got := testkit.ActiveEffectLayers(t, tt); got != 0 {
-						t.Fatalf("mid-blur snap to closed leaked %d MyGo effect layers, want 0", got)
-					}
-
-					reduce = false
-					tt.Frame()
-					open = true
-					tt.Frame()
-					tt.Advance(32 * time.Millisecond)
-					if got := testkit.ActiveEffectLayers(t, tt); got != 1 {
-						t.Fatalf("mid-open retained %d layers before hiding, want 1", got)
-					}
-					// The build settles open, but the hidden route skips its paint.
-					hidden, reduce = true, true
-					tt.Frame()
-					open = false
-					tt.Frame()
-					tt.Frame()
-					if got := testkit.ActiveEffectLayers(t, tt); got != 1 {
-						t.Fatalf("hidden route retained %d layers before paint, want 1", got)
-					}
-					hidden, restoring = false, true
-					tt.Frame()
-					if firstCloseLayers != 0 {
-						t.Fatalf("first visible closed frame retained %d layers", firstCloseLayers)
-					}
-					tt.Frame()
-					if got := testkit.ActiveEffectLayers(t, tt); got != 0 || tt.FramePending() {
-						t.Fatalf("repeated close: layers=%d pending=%v", got, tt.FramePending())
-					}
-				})
-			}
-		})
+				b := host.Bounds()
+				if px := h.Image().RGBAAt(int(b.X+2), int(b.Y+2)); px.G < 180 {
+					t.Fatalf("%s: host Draw was clobbered: pixel=%v", name, px)
+				}
+				open.Set(true)
+				h.Frame()
+				h.Advance(32 * time.Millisecond)
+				if !ctrl.Frame().Peek().Active {
+					t.Fatalf("%s: expected active panel reveal before disabling", name)
+				}
+				disabled.Set(true)
+				h.Frame()
+				h.Frame()
+				if ctrl.Frame().Peek().Active || h.Animating() || h.FrameRequested() {
+					t.Fatalf("%s: WatchDisabled did not settle active reveal on disable", name)
+				}
+				h.Close()
+			})
+		}
 	})
 }

@@ -1,6 +1,10 @@
 package motion
 
 import (
+	"sync"
+	"time"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
@@ -14,6 +18,26 @@ const (
 	FPS60 float32 = 60
 	// FPS120 requests up to one hundred twenty paint frames per second.
 	FPS120 float32 = 120
+
+	defaultColorTransitionDuration = 120 * time.Millisecond
+)
+
+var (
+	// EaseOutExpo is the shared calm ease-out curve cubic-bezier(0.22, 1, 0.36, 1)
+	// used for blur-and-rise entrances and edge-panel reveals.
+	EaseOutExpo = ui.CubicBezier(0.22, 1, 0.36, 1)
+
+	// SpringRow is the shared finite position spring for collection row movement.
+	SpringRow = ui.Animation{Spring: ui.SpringOptions{Duration: 320 * time.Millisecond, Bounce: 0.06}}
+
+	// SpringNumericDefault is the balanced spring for inline numeric readouts.
+	SpringNumericDefault = ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.06}}
+
+	// SpringNumericCompact is the brisker spring for compact count badges and pills.
+	SpringNumericCompact = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.14}}
+
+	// SpringNumericMetric is the deliberate zero-bounce spring for large KPI metrics.
+	SpringNumericMetric = ui.Animation{Spring: ui.SpringOptions{Duration: 320 * time.Millisecond}}
 )
 
 // Cadence selects the automatic software-rendering budget.
@@ -36,7 +60,13 @@ type Policy struct {
 	ReduceMotion bool
 }
 
-// FramePace contains build-time paint rates for capture by a Draw callback.
+// PolicySource is what Adopt accepts: a static Policy, a function returning
+// one, or a signal or memo holding one.
+type PolicySource interface {
+	Policy | func() Policy | *ui.Signal[Policy] | *ui.Memo[Policy]
+}
+
+// FramePace contains resolved paint rates for capture or Peek by a Draw callback.
 type FramePace struct {
 	// FPS is the accelerated rate. Nonpositive or nonfinite values follow the display.
 	FPS float32
@@ -80,46 +110,17 @@ func (p FramePace) EffectiveFPS(accelerated bool) float32 {
 	return p.SoftwareFPS
 }
 
-type policyKey struct{}
-type policyScope struct {
-	adopted ui.Handle
-	policy  Policy
-}
-
-func scopeOf(c *ui.Context) *policyScope {
-	if c == nil {
-		return nil
+func normalizePolicy(p Policy) Policy {
+	if !uimath.FinitePositive(p.MaxFPS) {
+		p.MaxFPS = FPSAuto
 	}
-	return ui.Local(c.Root(), policyKey{}, func() policyScope { return policyScope{} })
+	return p
 }
 
-// Adopt installs the window policy for the current build pass.
-func Adopt(c *ui.Context, policy Policy) {
-	if s := scopeOf(c); s != nil {
-		if !uimath.FinitePositive(policy.MaxFPS) {
-			policy.MaxFPS = FPSAuto
-		}
-		c.Root().Bind(&s.adopted)
-		s.policy = policy
-	}
-}
-
-// PolicyOf returns the window policy, or the zero policy when unset.
-func PolicyOf(c *ui.Context) Policy {
-	if s := scopeOf(c); s != nil && c.Resolve(s.adopted).Valid() {
-		return s.policy
-	}
-	return Policy{}
-}
-
-// Reduced combines component, window and system reduced-motion preferences.
-func Reduced(c *ui.Context, local bool) bool {
-	return local || PolicyOf(c).ReduceMotion || c != nil && c.Preferences().ReduceMotion
-}
-
-// PaceOf resolves the window's paint rates during build.
-func PaceOf(c *ui.Context, cadence Cadence) FramePace {
-	policy := PolicyOf(c)
+// PaceFor computes the resolved paint rates from policy, cadence, and window
+// activity without accessing a window context.
+func PaceFor(policy Policy, cadence Cadence, windowActive bool) FramePace {
+	policy = normalizePolicy(policy)
 	pace := FramePace{FPS: policy.MaxFPS, SoftwareFPS: policy.MaxFPS}
 	if policy.MaxFPS == FPSAuto {
 		pace.SoftwareFPS = FPS60
@@ -127,29 +128,292 @@ func PaceOf(c *ui.Context, cadence Cadence) FramePace {
 			pace.SoftwareFPS = FPS30
 		}
 	}
-	if !policy.NoBackgroundThrottle && c != nil && !c.WindowActive() {
+	if !policy.NoBackgroundThrottle && !windowActive {
 		return pace.Cap(FPS30)
 	}
 	return pace
 }
 
-// RequestContextFrame requests a frame for continuous component animation
-// sampling. It does not resolve or alter the window's frame pacing policy.
-func RequestContextFrame(c *ui.Context) {
-	if c != nil {
-		c.AnimationFrame()
+// ColorTransition returns a short paint-only color transition separated from
+// spring pose transitions so reduced-motion overrides and interactive color
+// feedback stay independent. Nonpositive durations default to 120ms.
+func ColorTransition(dur time.Duration) *ui.Transition {
+	if dur <= 0 {
+		dur = defaultColorTransitionDuration
+	}
+	return &ui.Transition{
+		Animation: ui.Animation{Duration: dur, Ease: ui.EaseOut},
+		Colors:    true,
 	}
 }
 
-// RequestLayoutFrame requests one frame so layout and geometry can converge.
-// Use RequestContextFrame instead for continuous animation sampling.
-func RequestLayoutFrame(c *ui.Context) {
-	if c != nil {
-		c.AnimationFrame()
+// PoseTransition returns a pose-only transition using anim so spring poses stay
+// decoupled from color transitions on elements that animate both.
+func PoseTransition(anim ui.Animation) *ui.Transition {
+	return &ui.Transition{
+		Animation: anim,
+		Pose:      true,
 	}
 }
 
-// RequestFrame requests another paint at the resolved rate.
+// Animate returns a reactive style attribute applying tr while reduced motion
+// is inactive and clearing it immediately when local, window, or system reduced
+// motion holds. A nil tr returns an empty attribute.
+func Animate[V ui.BoolValue](tr *ui.Transition, reduce V) s.Attr {
+	if tr == nil {
+		return s.Attr{}
+	}
+	reduced := Reduced(reduce)
+	attr := ui.Animate(tr)
+	return s.Dynamic(func() s.Attr {
+		if reduced.Get() {
+			return s.Attr{}
+		}
+		return attr
+	})
+}
+
+type policyScope struct {
+	c             *ui.Context
+	gen           uint64
+	providers     int
+	readers       int
+	sig           *ui.Signal[Policy]
+	genSig        *ui.Signal[uint64]
+	reduced       windowReducedReader
+	interactive   windowPaceReader
+	ambient       windowPaceReader
+	releaseReader func()
+}
+
+type constBoolReader bool
+
+func (r *constBoolReader) Get() bool  { return bool(*r) }
+func (r *constBoolReader) Peek() bool { return bool(*r) }
+
+var alwaysReduced constBoolReader = true
+
+type windowReducedReader struct {
+	c  *ui.Context
+	sc *policyScope
+}
+
+func (r *windowReducedReader) Get() bool {
+	if r.sc.sig.Get().ReduceMotion {
+		return true
+	}
+	return r.c.Preferences().ReduceMotion
+}
+
+func (r *windowReducedReader) Peek() bool {
+	if r.sc.sig.Peek().ReduceMotion {
+		return true
+	}
+	return ui.Untrack(func() bool { return r.c.Preferences().ReduceMotion })
+}
+
+type localReducedReader struct {
+	base ui.Reader[bool]
+	read func() bool
+}
+
+func (r *localReducedReader) Get() bool {
+	return r.read() || r.base.Get()
+}
+
+func (r *localReducedReader) Peek() bool {
+	return ui.Untrack(r.read) || r.base.Peek()
+}
+
+type windowPaceReader struct {
+	c       *ui.Context
+	sc      *policyScope
+	cadence Cadence
+}
+
+func (r *windowPaceReader) Get() FramePace {
+	policy := r.sc.sig.Get()
+	active := true
+	if !policy.NoBackgroundThrottle {
+		active = r.c.WindowActive().Get()
+	}
+	return PaceFor(policy, r.cadence, active)
+}
+
+func (r *windowPaceReader) Peek() FramePace {
+	policy := r.sc.sig.Peek()
+	active := true
+	if !policy.NoBackgroundThrottle {
+		active = r.c.WindowActive().Peek()
+	}
+	return PaceFor(policy, r.cadence, active)
+}
+
+var (
+	scopesMu sync.Mutex
+	scopes   = map[*ui.Context]*policyScope{}
+)
+
+// ActiveScopeCount returns the number of windows currently holding an active
+// motion policy scope (from Adopt or live policy/reduced/pace readers).
+func ActiveScopeCount() int {
+	scopesMu.Lock()
+	n := len(scopes)
+	scopesMu.Unlock()
+	return n
+}
+
+func getOrCreateScopeLocked(c *ui.Context) *policyScope {
+	sc := scopes[c]
+	if sc == nil {
+		sc = &policyScope{
+			c:      c,
+			sig:    ui.NewSignal(Policy{}).OwnedWrite(),
+			genSig: ui.NewSignal(uint64(0)).OwnedWrite(),
+		}
+		sc.reduced = windowReducedReader{c: c, sc: sc}
+		sc.interactive = windowPaceReader{c: c, sc: sc, cadence: CadenceInteractive}
+		sc.ambient = windowPaceReader{c: c, sc: sc, cadence: CadenceAmbient}
+		sc.releaseReader = func() {
+			scopesMu.Lock()
+			if sc.readers > 0 {
+				sc.readers--
+			}
+			if sc.providers == 0 && sc.readers == 0 && scopes[c] == sc {
+				delete(scopes, c)
+			}
+			scopesMu.Unlock()
+		}
+		scopes[c] = sc
+	}
+	return sc
+}
+
+func retainReaderScope(c *ui.Context) *policyScope {
+	scopesMu.Lock()
+	sc := getOrCreateScopeLocked(c)
+	sc.readers++
+	scopesMu.Unlock()
+	ui.OnCleanup(sc.releaseReader)
+	return sc
+}
+
+func policySourceReader[V PolicySource](src V) (read func() Policy, dynamic bool, initial Policy) {
+	switch x := any(src).(type) {
+	case Policy:
+		norm := normalizePolicy(x)
+		return func() Policy { return norm }, false, norm
+	case func() Policy:
+		if x == nil {
+			return func() Policy { return Policy{} }, false, Policy{}
+		}
+		fn := func() Policy { return normalizePolicy(x()) }
+		return fn, true, ui.Untrack(fn)
+	case *ui.Signal[Policy]:
+		if x == nil {
+			return func() Policy { return Policy{} }, false, Policy{}
+		}
+		return func() Policy { return normalizePolicy(x.Get()) }, true, normalizePolicy(x.Peek())
+	case *ui.Memo[Policy]:
+		if x == nil {
+			return func() Policy { return Policy{} }, false, Policy{}
+		}
+		return func() Policy { return normalizePolicy(x.Get()) }, true, normalizePolicy(x.Peek())
+	default:
+		return func() Policy { return Policy{} }, false, Policy{}
+	}
+}
+
+// Adopt installs a static or reactive motion policy for the current window and
+// restores the zero policy when the adopting owner disposes. Repeated Adopt
+// calls supersede earlier registrations cleanly while keeping existing readers
+// connected across late adoption and provider remounts.
+func Adopt[V PolicySource](policy V) {
+	c := ui.Current()
+	read, dynamic, initial := policySourceReader(policy)
+
+	scopesMu.Lock()
+	sc := getOrCreateScopeLocked(c)
+	sc.providers++
+	sc.gen++
+	gen := sc.gen
+	scopesMu.Unlock()
+
+	sc.genSig.Set(gen)
+	sc.sig.Set(initial)
+
+	if dynamic {
+		ui.Watch(func() Policy {
+			if sc.genSig.Get() != gen {
+				return Policy{}
+			}
+			return read()
+		}, func(next, _ Policy) {
+			scopesMu.Lock()
+			active := sc.gen == gen
+			scopesMu.Unlock()
+			if active {
+				sc.sig.Set(next)
+			}
+		})
+	}
+
+	ui.OnCleanup(func() {
+		scopesMu.Lock()
+		if sc.providers > 0 {
+			sc.providers--
+		}
+		active := sc.gen == gen
+		var nextGen uint64
+		if active {
+			sc.gen++
+			nextGen = sc.gen
+		}
+		if sc.providers == 0 && sc.readers == 0 && scopes[c] == sc {
+			delete(scopes, c)
+		}
+		scopesMu.Unlock()
+		if active {
+			sc.genSig.Set(nextGen)
+			sc.sig.Set(Policy{})
+		}
+	})
+}
+
+// PolicyOf returns a stable reactive reader for the current window's motion
+// policy. Call it once in a component body; it observes late Adopt calls and
+// provider remounts without remounting the reading component.
+func PolicyOf() ui.Reader[Policy] {
+	return retainReaderScope(ui.Current()).sig
+}
+
+// Reduced returns a reactive reader combining local, window policy, and system
+// reduced-motion preferences. Call it once in a component body, read Get inside
+// reactive bindings or effects, and Peek inside Draw callbacks or handlers.
+func Reduced[V ui.BoolValue](local V) ui.Reader[bool] {
+	read, dynamic, initial := boolSource(local)
+	if !dynamic && initial {
+		return &alwaysReduced
+	}
+	base := &retainReaderScope(ui.Current()).reduced
+	if !dynamic {
+		return base
+	}
+	return &localReducedReader{base: base, read: read}
+}
+
+// PaceOf returns a reactive reader resolving the window's paint rates for
+// cadence. Call it once in a component body, read Get inside reactive bindings
+// or effects, and Peek inside Draw callbacks when calling RequestFrame.
+func PaceOf(cadence Cadence) ui.Reader[FramePace] {
+	sc := retainReaderScope(ui.Current())
+	if cadence == CadenceAmbient {
+		return &sc.ambient
+	}
+	return &sc.interactive
+}
+
+// RequestFrame requests another paint on p at the resolved rate.
 func RequestFrame(p *ui.Painter, pace FramePace) {
 	if p == nil {
 		return

@@ -1,10 +1,13 @@
 package motion
 
 import (
+	"math"
 	"time"
+	"unicode"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/go-text/typesetting/segmenter"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -16,22 +19,18 @@ const (
 	blurOutUpDefaultBlurSigma = float32(6)
 )
 
-var blurOutUpEase = ui.CubicBezier(.22, 1, .36, 1)
-
 // BlurOutUpMode selects how BlurOutUp segments text during its blur-and-rise reveal.
 type BlurOutUpMode uint8
 
 const (
 	// BlurOutUpStaggered staggers across semantic units (contiguous words for
-	// spaced scripts and native grapheme clusters for CJK and emoji) under the
-	// enhanced SDK, degrading calmly to whole-label blur-and-rise under the
-	// official SDK.
+	// spaced scripts and native UAX #29 grapheme clusters for CJK and emoji).
 	BlurOutUpStaggered BlurOutUpMode = iota
-	// BlurOutUpWhole animates the entire label as one block on both SDKs.
+	// BlurOutUpWhole animates the complete label as one stable block.
 	BlurOutUpWhole
-	// BlurOutUpGrapheme staggers across every native grapheme cluster under
-	// the enhanced SDK, degrading calmly to whole-label blur-and-rise under
-	// the official SDK.
+	// BlurOutUpGrapheme staggers across every non-whitespace UAX #29 grapheme
+	// cluster while keeping native shaping, bidi/RTL ordering, selection, and
+	// accessibility intact.
 	BlurOutUpGrapheme
 )
 
@@ -40,10 +39,10 @@ const (
 // 10 DIP vertical travel, 6 DIP Gaussian blur sigma, 28ms segment stagger,
 // settling quietly on initial mount and animating whenever text or Key changes.
 type BlurOutUpOptions struct {
-	// Key identifies the current presentation revision. Changing Key (for
-	// example incrementing a replay counter) replays the reveal even when text
-	// is unchanged. Key must be comparable and reflexive; non-reflexive values
-	// such as NaN normalize to a single stable sentinel.
+	// Key identifies the current presentation revision. Pass a signal, memo,
+	// func() any, or static comparable value. Changing the key replays the
+	// reveal even when text is unchanged. Non-reflexive values such as NaN
+	// normalize to a single stable sentinel.
 	Key any
 	// Mode selects staggered word/CJK, per-grapheme, or whole-label motion.
 	Mode BlurOutUpMode
@@ -64,21 +63,11 @@ type BlurOutUpOptions struct {
 	// Ellipsis sets the truncation marker when SingleLine overflows.
 	Ellipsis string
 	// ReduceMotion suppresses animated blur and vertical travel for this
-	// instance, converging with the system ReduceMotion preference.
+	// instance, converging with the window policy and system ReduceMotion.
 	ReduceMotion bool
-}
-
-// BlurOutUp renders text with an airy blur-and-rise entrance on keyed updates
-// or optional mount reveals. Under the enhanced SDK, staggered modes animate
-// shaped clusters on a single native RichText element without breaking shaping,
-// bidi/RTL ordering, text selection or screen-reader semantics; official SDK
-// builds and BlurOutUpWhole animate the complete label on a single stable Text
-// element so native selection survives same-text replays. Typography and color
-// modifiers chain on the returned element. Reduced motion, disabled ancestors,
-// hidden windows and clipped offscreen routes settle immediately with zero
-// pending frames.
-func BlurOutUp(c *ui.Context, text string, o BlurOutUpOptions) ui.Element {
-	return renderBlurOutUp(c, text, o)
+	// ReduceMotionFunc optionally supplies a reactive per-instance reduced-motion
+	// predicate (for example sig.Get).
+	ReduceMotionFunc func() bool
 }
 
 func blurDuration(o BlurOutUpOptions) time.Duration {
@@ -109,101 +98,438 @@ func blurSigma(o BlurOutUpOptions) float32 {
 	return blurOutUpDefaultBlurSigma
 }
 
-type blurWholeKey struct{}
-
-const blurWholeChannel = "blur-out-up"
-
-type blurWholeState struct {
-	initialized  bool
-	lastText     string
-	lastKey      any
-	pendingMount bool
-	active       bool
-	lateDisabled bool
+func quantizeBlurSigma(sigma float32) float32 {
+	if sigma <= 0.06 {
+		return 0
+	}
+	if sigma <= 1.25 {
+		return float32(math.Round(float64(sigma)*8)) / 8
+	}
+	return float32(math.Round(float64(sigma)*4)) / 4
 }
 
-func renderBlurOutUpWhole(c *ui.Context, text string, o BlurOutUpOptions) ui.Element {
-	dur := blurDuration(o)
-	dist := blurDistance(o)
-	blur := blurSigma(o)
-	key := normalizeReplayKey(o.Key)
+func isIndividualScriptCluster(r rune) bool {
+	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul, unicode.Bopomofo) ||
+		unicode.Is(unicode.So, r)
+}
 
-	el := ui.Text(c, text).MinWidth(0)
-	if o.SingleLine {
-		el.SingleLine()
-		if o.Ellipsis != "" {
-			el.Ellipsis(o.Ellipsis)
+func isWordJoinerRune(r rune) bool {
+	if unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r) {
+		return !isIndividualScriptCluster(r)
+	}
+	switch r {
+	case '\'', '\u2019', '-', '_', '.', '/', ':':
+		return true
+	}
+	return false
+}
+
+type blurSegment struct {
+	text  string
+	order int
+}
+
+type blurPlan struct {
+	text     string
+	segs     []blurSegment
+	count    int
+	step     time.Duration
+	totalDur time.Duration
+}
+
+// buildBlurPlan partitions text into UAX #29 grapheme or semantic word/CJK
+// segments and computes the capped stagger cadence for one reveal pass.
+func buildBlurPlan(text string, mode BlurOutUpMode, dur, stagger time.Duration) blurPlan {
+	if text == "" {
+		return blurPlan{text: text, totalDur: dur}
+	}
+	if mode == BlurOutUpWhole {
+		return blurPlan{
+			text:     text,
+			segs:     []blurSegment{{text: text, order: 0}},
+			count:    1,
+			totalDur: dur,
 		}
 	}
 
-	st := ui.Local(el, blurWholeKey{}, func() blurWholeState { return blurWholeState{} })
-	disabledNow := el.IsDisabled()
-	if disabledNow {
-		st.lateDisabled = true
-	}
-	inView := el.InView()
-	reduced := Reduced(c, o.ReduceMotion)
-	unavailable := reduced || disabledNow || st.lateDisabled || c.WindowHidden() || !c.WindowActive()
+	var seg segmenter.Segmenter
+	seg.InitWithString(text)
+	it := seg.GraphemeIterator()
 
-	if !st.initialized {
-		st.initialized = true
-		st.lastText = text
-		st.lastKey = key
-		st.pendingMount = o.RevealOnMount && !unavailable && text != ""
-	} else if text != st.lastText || key != st.lastKey {
-		st.lastText = text
-		st.lastKey = key
-		st.pendingMount = false
-		if !unavailable && inView && text != "" {
-			st.active = true
-			el.Jump(blurWholeChannel, 0)
-		}
-	} else if st.pendingMount {
-		if unavailable || text == "" {
-			st.pendingMount = false
-		} else if inView {
-			st.pendingMount = false
-			st.active = true
-			el.Jump(blurWholeChannel, 0)
-		}
+	type rawCluster struct {
+		start, end int
+		first      rune
 	}
-
-	if unavailable || !inView || text == "" {
-		st.active = false
-		if !el.Settled(blurWholeChannel) {
-			el.Jump(blurWholeChannel, 1)
+	var clusters []rawCluster
+	for it.Next() {
+		g := it.Grapheme()
+		if g.LengthInBytes <= 0 || len(g.Text) == 0 {
+			continue
 		}
-	}
-
-	if st.pendingMount {
-		// Reserve exact final layout bounds on frame 1 until InView confirms visibility.
-		el.Opacity(0)
-	} else if st.active {
-		progress := el.AnimateTo(blurWholeChannel, 1, ui.Animation{
-			Duration: dur,
-			Ease:     blurOutUpEase,
+		clusters = append(clusters, rawCluster{
+			start: g.OffsetInBytes,
+			end:   g.OffsetInBytes + g.LengthInBytes,
+			first: g.Text[0],
 		})
-		if progress >= 1 && el.Settled(blurWholeChannel) {
-			st.active = false
-		} else {
-			eased := uimath.Clamp01(progress)
-			inv := 1 - eased
-			// Floor active alpha just above MyGo's 0.001 paint-skip threshold
-			// (rounds to 0/255 in 8-bit sRGB) so frame-0 Draw still catches
-			// late ancestor Disabled(true) without showing visible ink.
-			alpha := max(eased, float32(0.0015))
-			el.Translate(0, dist*inv).Opacity(alpha).Blur(blur * inv)
+	}
+	if len(clusters) == 0 {
+		return blurPlan{
+			text:     text,
+			segs:     []blurSegment{{text: text, order: 0}},
+			count:    1,
+			totalDur: dur,
 		}
 	}
 
-	if st.active || (st.lateDisabled && !disabledNow) {
-		watch := paintutil.BindDisabledWatch(c, el)
-		el.Draw(func(_ *ui.Painter, _ ui.Rect) {
-			if disabled, changed := watch.Sample(c, &st.lateDisabled); changed && disabled {
-				st.pendingMount = false
-				st.active = false
+	orders := make([]int, len(clusters))
+	segCount := 0
+	if mode == BlurOutUpGrapheme {
+		ord := 0
+		hasVisible := false
+		for i, cl := range clusters {
+			if unicode.IsSpace(cl.first) {
+				target := ord
+				if hasVisible && target > 0 {
+					target--
+				}
+				orders[i] = target
+				continue
 			}
-		})
+			orders[i] = ord
+			ord++
+			hasVisible = true
+		}
+		segCount = ord
+	} else {
+		ord := -1
+		inWord := false
+		for i, cl := range clusters {
+			r := cl.first
+			if unicode.IsSpace(r) {
+				inWord = false
+				orders[i] = max(ord, 0)
+				continue
+			}
+			if isIndividualScriptCluster(r) {
+				ord++
+				inWord = false
+				orders[i] = ord
+				continue
+			}
+			if unicode.IsPunct(r) && !isWordJoinerRune(r) {
+				if ord < 0 {
+					ord = 0
+				}
+				inWord = false
+				orders[i] = ord
+				continue
+			}
+			if isWordJoinerRune(r) {
+				if !inWord {
+					ord++
+					inWord = true
+				}
+				orders[i] = ord
+				continue
+			}
+			ord++
+			inWord = false
+			orders[i] = ord
+		}
+		segCount = ord + 1
 	}
-	return el
+
+	if segCount <= 0 {
+		segCount = 1
+	}
+
+	// Coalesce adjacent clusters sharing the same stagger ordinal so shaping
+	// runs stay compact and span evaluation does minimal work per paint frame.
+	segs := make([]blurSegment, 0, segCount)
+	curStart := clusters[0].start
+	curEnd := clusters[0].end
+	curOrd := orders[0]
+	for i := 1; i < len(clusters); i++ {
+		if orders[i] == curOrd {
+			curEnd = clusters[i].end
+			continue
+		}
+		segs = append(segs, blurSegment{text: text[curStart:curEnd], order: curOrd})
+		curStart = clusters[i].start
+		curEnd = clusters[i].end
+		curOrd = orders[i]
+	}
+	segs = append(segs, blurSegment{text: text[curStart:curEnd], order: curOrd})
+
+	step := stagger
+	if segCount > 1 {
+		maxStep := blurOutUpMaxStaggerSpan / time.Duration(segCount-1)
+		if step > maxStep {
+			step = maxStep
+		}
+	} else {
+		step = 0
+	}
+	totalDur := dur + step*time.Duration(max(segCount-1, 0))
+	return blurPlan{
+		text:     text,
+		segs:     segs,
+		count:    segCount,
+		step:     step,
+		totalDur: totalDur,
+	}
+}
+
+func blurSegmentEase(elapsed time.Duration, order int, step, dur time.Duration) float32 {
+	segElapsed := elapsed - time.Duration(order)*step
+	if segElapsed <= 0 {
+		return 0
+	}
+	if segElapsed >= dur {
+		return 1
+	}
+	return uimath.Clamp01(EaseOutExpo(float32(float64(segElapsed) / float64(dur))))
+}
+
+type blurWatchSnap struct {
+	text        string
+	key         any
+	inView      bool
+	unavailable bool
+}
+
+// BlurOutUp renders text with an airy blur-and-rise entrance on keyed updates
+// or optional mount reveals while keeping native shaping, bidi/RTL ordering,
+// text selection across same-text replays, and accessibility intact. In
+// BlurOutUpStaggered and BlurOutUpGrapheme modes, segments reveal sequentially
+// in pure paint frames without rebuilding views or laying out. Typography,
+// color, and custom Draw modifiers chain on the returned element without
+// interfering with disabled-state observation. Reduced motion, disabled
+// ancestors, hidden or inactive windows, and offscreen clipped routes settle
+// immediately with zero pending frames.
+func BlurOutUp[S ui.StringValue](text S, o BlurOutUpOptions) ui.Element {
+	c := ui.Current()
+	dur := blurDuration(o)
+	stagger := blurStagger(o)
+	dist := blurDistance(o)
+	sigma := blurSigma(o)
+	wholeSpec := ui.Animation{Duration: dur, Ease: EaseOutExpo}
+
+	readText, textDyn, initText := stringSource(text)
+	readKey, keyDyn, initKey := replayKeySource(o.Key)
+	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
+	winActive := c.WindowActive()
+	winHidden := c.WindowHidden()
+
+	host := ui.Box().Style(s.MinWidth(0))
+	inView := host.InView(ui.InViewOptions{})
+	disabledSig := ui.NewSignal(false).OwnedWrite()
+	initUnavail := reduced.Peek() || winHidden.Peek() || !winActive.Peek()
+	pendingMount := ui.NewSignal(o.RevealOnMount && !initUnavail && initText != "").OwnedWrite()
+	textSig := ui.NewSignal(initText).OwnedWrite()
+
+	initPlan := buildBlurPlan(initText, o.Mode, dur, stagger)
+	var progress *ui.Animated
+	if o.Mode == BlurOutUpWhole {
+		progress = ui.NewAnimated(1, wholeSpec)
+	} else {
+		progress = ui.NewAnimated(1, ui.Animation{Duration: initPlan.totalDur, Ease: ui.Linear})
+	}
+
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	lastDisabled := false
+	mountDisabledProbe(host, func(d bool) {
+		if !alive || d == lastDisabled {
+			return
+		}
+		lastDisabled = d
+		if d && (progress.Peek() < 1 || pendingMount.Peek()) {
+			c.Post(func() {
+				if alive {
+					disabledSig.Set(true)
+				}
+			})
+		} else if !d && disabledSig.Peek() {
+			c.Post(func() {
+				if alive {
+					disabledSig.Set(false)
+				}
+			})
+		}
+	})
+
+	plan := initPlan
+	host.Children(func() {
+		leafAttrs := []s.Attr{s.MinWidth(0)}
+		if o.SingleLine {
+			leafAttrs = append(leafAttrs, s.SingleLine(true))
+			if o.Ellipsis != "" {
+				leafAttrs = append(leafAttrs, s.Ellipsis(o.Ellipsis))
+			}
+		}
+
+		if o.Mode == BlurOutUpWhole {
+			leafAttrs = append(leafAttrs,
+				ui.LivePose(func() s.Transform {
+					p := uimath.Clamp01(progress.Get())
+					if p >= 1 {
+						return s.Transform{}
+					}
+					return s.Transform{Y: dist * (1 - p)}
+				}),
+				ui.LiveOpacity(func() float32 {
+					if pendingMount.Get() {
+						return 0
+					}
+					p := uimath.Clamp01(progress.Get())
+					if p >= 1 {
+						return 1
+					}
+					return p
+				}),
+				s.Blur(func() float32 {
+					p := uimath.Clamp01(progress.Get())
+					if p >= 1 {
+						return 0
+					}
+					return quantizeBlurSigma(sigma * (1 - p))
+				}),
+			)
+			ui.Text(text).Style(leafAttrs...)
+			return
+		}
+
+		planMemo := ui.NewMemo(func() *blurPlan {
+			pl := buildBlurPlan(textSig.Get(), o.Mode, dur, stagger)
+			return &pl
+		})
+
+		leafAttrs = append(leafAttrs,
+			ui.LivePose(func() s.Transform {
+				p := uimath.Clamp01(progress.Get())
+				if p >= 1 {
+					return s.Transform{}
+				}
+				eased := uimath.Clamp01(EaseOutExpo(p))
+				return s.Transform{Y: dist * (1 - eased)}
+			}),
+			s.Blur(func() float32 {
+				p := uimath.Clamp01(progress.Get())
+				if p >= 1 {
+					return 0
+				}
+				eased := uimath.Clamp01(EaseOutExpo(p))
+				return quantizeBlurSigma(sigma * (1 - eased))
+			}),
+		)
+
+		ui.Spans(func() []ui.Span {
+			pl := planMemo.Get()
+			if pendingMount.Get() {
+				if pl.text == "" {
+					return nil
+				}
+				return []ui.Span{{Text: pl.text, Style: s.Opacity(0)}}
+			}
+			p := uimath.Clamp01(progress.Get())
+			if p >= 1 || len(pl.segs) <= 1 {
+				if p >= 1 {
+					if pl.text == "" {
+						return nil
+					}
+					return []ui.Span{{Text: pl.text}}
+				}
+				eased := uimath.Clamp01(EaseOutExpo(p))
+				return []ui.Span{{Text: pl.text, Style: s.Opacity(eased)}}
+			}
+			elapsed := time.Duration(float64(p) * float64(pl.totalDur))
+			out := make([]ui.Span, len(pl.segs))
+			for i, seg := range pl.segs {
+				segP := blurSegmentEase(elapsed, seg.order, pl.step, dur)
+				out[i] = ui.Span{Text: seg.text, Style: s.Opacity(segP)}
+			}
+			return out
+		}).Style(leafAttrs...)
+	})
+
+	startReveal := func(txt string) {
+		if o.Mode == BlurOutUpWhole {
+			progress.Jump(0)
+			progress.Animate(1, wholeSpec)
+			return
+		}
+		if plan.text != txt {
+			plan = buildBlurPlan(txt, o.Mode, dur, stagger)
+		}
+		progress.Jump(0)
+		progress.Animate(1, ui.Animation{Duration: plan.totalDur, Ease: ui.Linear})
+	}
+
+	initialized := false
+	lastText := initText
+	lastKey := initKey
+
+	ui.Watch(func() blurWatchSnap {
+		curText := initText
+		if textDyn {
+			curText = readText()
+		}
+		curKey := initKey
+		if keyDyn {
+			curKey = readKey()
+		}
+		unavail := reduced.Get() || winHidden.Get() || !winActive.Get() || disabledSig.Get()
+		return blurWatchSnap{
+			text:        curText,
+			key:         curKey,
+			inView:      inView.Get(),
+			unavailable: unavail,
+		}
+	}, func(next, _ blurWatchSnap) {
+		if !initialized {
+			initialized = true
+			return
+		}
+		unavailable := next.unavailable || lastDisabled
+		changed := next.text != lastText || next.key != lastKey
+		if changed {
+			lastText = next.text
+			lastKey = next.key
+			textSig.Set(next.text)
+			pendingMount.Set(false)
+			if !unavailable && next.inView && next.text != "" {
+				startReveal(next.text)
+				return
+			}
+			if !progress.Settled() || progress.Peek() < 1 {
+				progress.Jump(1)
+			}
+			return
+		}
+
+		if pendingMount.Peek() {
+			if unavailable || next.text == "" {
+				pendingMount.Set(false)
+				if !progress.Settled() || progress.Peek() < 1 {
+					progress.Jump(1)
+				}
+				return
+			}
+			if next.inView {
+				pendingMount.Set(false)
+				startReveal(next.text)
+				return
+			}
+		}
+
+		if unavailable || !next.inView || next.text == "" {
+			if !progress.Settled() || progress.Peek() < 1 {
+				progress.Jump(1)
+			}
+		}
+	})
+
+	return host
 }

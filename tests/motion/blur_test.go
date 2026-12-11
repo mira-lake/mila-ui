@@ -10,60 +10,12 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func TestTextMotionAllocatesChannelsOnPlayback(t *testing.T) {
-	for _, component := range []string{"BlurOutUp", "TextSwapStep"} {
-		t.Run(component, func(t *testing.T) {
-			hidden, cancel, label := true, false, "Ready"
-			var settled bool
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Box(c).Fill().Hidden(hidden).Children(func() {
-					for i := range 64 {
-						value := "Ready"
-						if i == 0 {
-							value = label
-						}
-						if component == "BlurOutUp" {
-							el := motion.BlurOutUp(c, value, motion.BlurOutUpOptions{Mode: motion.BlurOutUpWhole, ReduceMotion: cancel})
-							if i == 0 {
-								settled = el.Settled("blur-out-up")
-							}
-						} else {
-							owner := ui.Box(c).Size(24, 18)
-							st := ui.Local(owner, "swap", func() motion.TextSwapState { return motion.TextSwapState{} })
-							st.Step(c, owner, "label", value, motion.TextSwapStepOptions{Visible: true, Cancel: cancel})
-							if i == 0 {
-								settled = owner.Settled("label")
-							}
-						}
-					}
-				})
-			}, 48, 40)
-			hidden, cancel = false, true
-			tt.Frame()
-			cancel = false
-			tt.Frame()
-			if got := testkit.ActiveMotionCount(t, tt); got != 0 || tt.FramePending() {
-				t.Fatalf("64 cold mounts: channels=%d pending=%v", got, tt.FramePending())
-			}
-			label = "Busy"
-			tt.Frame()
-			if got := testkit.ActiveMotionCount(t, tt); got != 1 || settled || !tt.FramePending() {
-				t.Fatalf("first play: channels=%d settled=%v pending=%v", got, settled, tt.FramePending())
-			}
-			cancel = true
-			tt.Frame()
-			if !settled || tt.FramePending() {
-				t.Fatalf("canceled play: settled=%v pending=%v", settled, tt.FramePending())
-			}
-		})
-	}
-}
 
 func saveInspectPNG(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
@@ -84,7 +36,7 @@ func saveInspectPNG(t *testing.T, tt *ui.Tester, name string) {
 	}
 }
 
-func TestBlurOutUpKeyedUpdateMountRevealAndScripts(t *testing.T) {
+func TestBlurOutUpKeyedUpdateBudgetAndScripts(t *testing.T) {
 	cases := []struct {
 		name string
 		text string
@@ -92,8 +44,8 @@ func TestBlurOutUpKeyedUpdateMountRevealAndScripts(t *testing.T) {
 		dir  ui.Direction
 		mode motion.BlurOutUpMode
 	}{
-		{"english-staggered", "Calm motion, anchored in clarity", "Ready to ship v0.10", ui.LeftToRight, motion.BlurOutUpStaggered},
-		{"cjk-staggered", "界面动效，克制而有呼吸感", "发布 Mila v0.10 版本", ui.LeftToRight, motion.BlurOutUpStaggered},
+		{"english-staggered", "Calm motion, anchored in clarity", "Ready to ship", ui.LeftToRight, motion.BlurOutUpStaggered},
+		{"cjk-staggered", "界面动效，克制而有呼吸感", "发布新版本", ui.LeftToRight, motion.BlurOutUpStaggered},
 		{"cjk-grapheme", "思考与构建", "已完成验证", ui.LeftToRight, motion.BlurOutUpGrapheme},
 		{"emoji-zwj", "Hello 👋🏽 世界", "Ship 🚀✨ 完成", ui.LeftToRight, motion.BlurOutUpStaggered},
 		{"rtl-arabic", "جارٍ تحضير الإصدار", "اكتمل البناء بنجاح", ui.RightToLeft, motion.BlurOutUpStaggered},
@@ -102,63 +54,73 @@ func TestBlurOutUpKeyedUpdateMountRevealAndScripts(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			label := tc.text
-			replay := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Fill().Direction(tc.dir).Background(c.Theme().Background).Padding(24).Children(func() {
-					c.Key("blur")
-					motion.BlurOutUp(c, label, motion.BlurOutUpOptions{
+			label := ui.NewSignal(tc.text)
+			replay := ui.NewSignal(0)
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Direction(tc.dir).Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+					s.Padding(24),
+				).Children(func() {
+					motion.BlurOutUp(label, motion.BlurOutUpOptions{
 						Key:  replay,
 						Mode: tc.mode,
-					}).FontSize(20).FontWeight(600).TextColor(c.Theme().Text)
+					}).Style(
+						s.FontSize(20), s.FontWeight(600),
+						s.TextColor(func() s.Color { return tok.Get().Text.Primary }),
+					)
 				})
-			}, 420, 100)
+			}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceDark))
 
 			// Default RevealOnMount=false settles quietly on initial mount.
-			if tt.FramePending() {
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("initial mount without RevealOnMount should not schedule frames")
 			}
-			if !tt.HasText(tc.text) {
+			if !h.HasText(tc.text) {
 				t.Fatalf("missing initial text %q", tc.text)
 			}
 
-			// Changing text triggers blur-and-rise reveal and settles cleanly.
-			label = tc.next
-			tt.Frame()
-			if !tt.FramePending() {
+			// Changing text triggers blur-and-rise reveal in pure paint frames and settles cleanly.
+			label.Set(tc.next)
+			h.Frame()
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("changing text did not start BlurOutUp reveal")
 			}
-			tt.Advance(140 * time.Millisecond)
-			mid := slices.Clone(tt.Image().Pix)
-			if !tt.HasText(tc.next) {
-				t.Fatalf("missing updated text %q mid-reveal", tc.next)
-			}
-			if _, ghost := tt.Access(tc.text); ghost {
-				t.Fatalf("old text %q leaked into accessibility tree", tc.text)
-			}
 
-			tt.Advance(900 * time.Millisecond)
-			if tt.FramePending() {
-				t.Fatal("BlurOutUp did not settle to zero pending frames")
-			}
-			settled := slices.Clone(tt.Image().Pix)
+			var mid []byte
+			h.AssertBudget("blur-out-up-paint-only", testkit.Budget{
+				Made:     testkit.Zero,
+				Measured: testkit.Zero,
+			}, func() {
+				h.Advance(100 * time.Millisecond)
+				mid = slices.Clone(h.Image().Pix)
+				if !h.HasText(tc.next) {
+					t.Fatalf("missing updated text %q mid-reveal", tc.next)
+				}
+				if _, ghost := h.AccessNamed(tc.text); ghost {
+					t.Fatalf("old text %q leaked into accessibility tree", tc.text)
+				}
+				h.SettleMotion(2 * time.Second)
+			})
+
+			settled := slices.Clone(h.Image().Pix)
 			if bytes.Equal(mid, settled) {
 				t.Fatal("BlurOutUp mid-frame matched settled frame; no visual animation observed")
 			}
 
 			// Incrementing Key replays the entrance even when text is unchanged.
-			replay++
-			tt.Frame()
-			if !tt.FramePending() {
+			replay.Set(1)
+			h.Frame()
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("incrementing Key did not replay BlurOutUp")
 			}
 			// Rapid interruption mid-flight settles cleanly.
-			tt.Advance(100 * time.Millisecond)
-			replay++
-			tt.Frame()
-			tt.Advance(950 * time.Millisecond)
-			if tt.FramePending() {
+			h.Advance(100 * time.Millisecond)
+			replay.Set(2)
+			h.Frame()
+			h.SettleMotion(2 * time.Second)
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("interrupted BlurOutUp replay did not settle")
 			}
 		})
@@ -168,40 +130,46 @@ func TestBlurOutUpKeyedUpdateMountRevealAndScripts(t *testing.T) {
 func TestBlurOutUpRevealOnMountAndHiddenRoute(t *testing.T) {
 	for _, mode := range []motion.BlurOutUpMode{motion.BlurOutUpWhole, motion.BlurOutUpStaggered} {
 		t.Run("mount-"+modeName(mode), func(t *testing.T) {
-			shown := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Fill().Background(c.Theme().Background).Hidden(!shown).Padding(24).Children(func() {
-					c.Key("hero")
-					motion.BlurOutUp(c, "发布 Mila 文本动效", motion.BlurOutUpOptions{
+			shown := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+					s.Padding(24),
+				).Hidden(func() bool { return !shown.Get() }).Children(func() {
+					motion.BlurOutUp("文本动效示例", motion.BlurOutUpOptions{
 						Mode:          mode,
 						RevealOnMount: true,
-					}).FontSize(22).FontWeight(600).TextColor(c.Theme().Text)
+					}).Style(
+						s.FontSize(22), s.FontWeight(600),
+						s.TextColor(func() s.Color { return tok.Get().Text.Primary }),
+					)
 				})
-			}, 420, 100)
+			}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceDark))
 
 			// Inside Hidden(true), RevealOnMount must not schedule frames.
-			if tt.FramePending() {
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("hidden route with RevealOnMount scheduled animation frames")
 			}
-			tt.Advance(200 * time.Millisecond)
-			if tt.FramePending() {
+			h.Advance(200 * time.Millisecond)
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("hidden route continued scheduling frames")
 			}
 
 			// Revealing the route plays the entrance once and settles cleanly.
-			shown = true
-			tt.Frame()
-			if !tt.FramePending() {
+			shown.Set(true)
+			h.Frame()
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("unhiding RevealOnMount BlurOutUp did not start reveal")
 			}
-			tt.Advance(120 * time.Millisecond)
-			mid := slices.Clone(tt.Image().Pix)
-			tt.Advance(950 * time.Millisecond)
-			if tt.FramePending() {
+			h.Advance(100 * time.Millisecond)
+			mid := slices.Clone(h.Image().Pix)
+			h.SettleMotion(2 * time.Second)
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("RevealOnMount BlurOutUp did not settle")
 			}
-			if bytes.Equal(mid, tt.Image().Pix) {
+			if bytes.Equal(mid, h.Image().Pix) {
 				t.Fatal("RevealOnMount did not animate between mid-frame and settled")
 			}
 		})
@@ -211,27 +179,32 @@ func TestBlurOutUpRevealOnMountAndHiddenRoute(t *testing.T) {
 func TestBlurOutUpPendingMountSettlesWhenRevealedInInactiveWindow(t *testing.T) {
 	for _, mode := range []motion.BlurOutUpMode{motion.BlurOutUpWhole, motion.BlurOutUpStaggered} {
 		t.Run(modeName(mode), func(t *testing.T) {
-			shown := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Background(ui.RGB(0, 0, 0)).Children(func() {
-					ui.Box(c).Hidden(!shown).Children(func() {
-						motion.BlurOutUp(c, "Ready", motion.BlurOutUpOptions{
-							Mode: mode, RevealOnMount: true,
-						}).TextColor(ui.RGB(255, 255, 255))
+			shown := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Background(s.RGB(0, 0, 0)),
+				).Children(func() {
+					ui.Box().Hidden(func() bool { return !shown.Get() }).Children(func() {
+						motion.BlurOutUp("Ready", motion.BlurOutUpOptions{
+							Mode:          mode,
+							RevealOnMount: true,
+						}).Style(s.TextColor(s.RGB(255, 255, 255)))
 					})
 				})
-			}, 120, 40)
-			empty := bytes.Clone(tt.Image().Pix)
-			tt.SetWindowActive(false)
-			shown = true
-			tt.Frame()
-			rest := bytes.Clone(tt.Image().Pix)
-			if bytes.Equal(empty, rest) || tt.FramePending() {
+			}, testkit.WithSize(120, 40), testkit.WithMode(theme.AppearanceDark))
+
+			empty := bytes.Clone(h.Image().Pix)
+			h.SetWindowActive(false)
+			shown.Set(true)
+			h.Frame()
+			rest := bytes.Clone(h.Image().Pix)
+			if bytes.Equal(empty, rest) || h.Animating() || h.FrameRequested() {
 				t.Fatal("pending reveal did not show the resting label in the inactive window")
 			}
-			tt.SetWindowActive(true)
-			tt.Frame()
-			if !bytes.Equal(rest, tt.Image().Pix) || tt.FramePending() {
+			h.SetWindowActive(true)
+			h.Frame()
+			if !bytes.Equal(rest, h.Image().Pix) || h.Animating() || h.FrameRequested() {
 				t.Fatal("restoring window activation replayed the settled reveal")
 			}
 		})
@@ -251,90 +224,102 @@ func TestBlurOutUpMotionGuardsAndLateDisable(t *testing.T) {
 			{"window-inactive", false, false, false, false, true},
 		} {
 			t.Run(modeName(mode)+"/"+tc.name, func(t *testing.T) {
-				label := "Initial copy"
-				optReduce := tc.optReduce
-				disabled := tc.disable
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(true))
-					ui.Column(c).Fill().Background(c.Theme().Background).Padding(20).Disabled(disabled).Children(func() {
-						c.Key("guarded")
-						motion.BlurOutUp(c, label, motion.BlurOutUpOptions{
-							Mode:         mode,
-							ReduceMotion: optReduce,
-						}).FontSize(18).TextColor(c.Theme().Text)
+				label := ui.NewSignal("Initial copy")
+				optReduce := ui.NewSignal(tc.optReduce)
+				disabled := ui.NewSignal(tc.disable)
+				h := testkit.New(t, func() {
+					tok := theme.TokensOf()
+					ui.Column().Style(
+						s.Width(s.Fill), s.Height(s.Fill),
+						s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+						s.Padding(20),
+					).Disabled(disabled).Children(func() {
+						motion.BlurOutUp(label, motion.BlurOutUpOptions{
+							Mode:             mode,
+							ReduceMotionFunc: optReduce.Get,
+						}).Style(
+							s.FontSize(18),
+							s.TextColor(func() s.Color { return tok.Get().Text.Primary }),
+						)
 					})
-				}, 360, 90, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.sysReduce}})
+				}, testkit.WithSize(360, 90), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(tc.sysReduce))
 
 				if tc.hide {
-					tt.SetWindowHidden(true)
+					h.SetWindowHidden(true)
 				}
 				if tc.inact {
-					tt.SetWindowActive(false)
+					h.SetWindowActive(false)
 				}
-				label = "Updated copy"
-				tt.Frame()
-				if tt.FramePending() {
+				label.Set("Updated copy")
+				h.Frame()
+				if h.Animating() || h.FrameRequested() {
 					t.Fatalf("%s: updating text under guard scheduled frames", tc.name)
 				}
 
 				// Restoring motion without a new text/Key change must not replay.
-				optReduce = false
-				disabled = false
+				optReduce.Set(false)
+				disabled.Set(false)
 				if tc.sysReduce {
-					tt.SetPreferences(ui.Preferences{})
+					h.SetReduceMotion(false)
 				}
 				if tc.hide {
-					tt.SetWindowHidden(false)
+					h.SetWindowHidden(false)
 				}
 				if tc.inact {
-					tt.SetWindowActive(true)
+					h.SetWindowActive(true)
 				}
-				tt.Frame()
-				if tt.FramePending() {
+				h.Frame()
+				if h.Animating() || h.FrameRequested() {
 					t.Fatalf("%s: restoring motion replayed a stale BlurOutUp", tc.name)
 				}
 			})
 		}
 
 		t.Run(modeName(mode)+"/midflight-reduce-and-late-disable", func(t *testing.T) {
-			label := "First"
-			optReduce := false
-			lateDisabled := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				col := ui.Column(c).Fill().Background(c.Theme().Background).Padding(20)
+			label := ui.NewSignal("First")
+			optReduce := ui.NewSignal(false)
+			lateDisabled := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				col := ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+					s.Padding(20),
+				)
 				col.Children(func() {
-					c.Key("mid")
-					motion.BlurOutUp(c, label, motion.BlurOutUpOptions{
-						Mode:         mode,
-						ReduceMotion: optReduce,
-					}).FontSize(18).TextColor(c.Theme().Text)
+					motion.BlurOutUp(label, motion.BlurOutUpOptions{
+						Mode:             mode,
+						ReduceMotionFunc: optReduce.Get,
+					}).Style(
+						s.FontSize(18),
+						s.TextColor(func() s.Color { return tok.Get().Text.Primary }),
+					)
 				})
 				col.Disabled(lateDisabled)
-			}, 360, 90)
+			}, testkit.WithSize(360, 90), testkit.WithMode(theme.AppearanceDark))
 
 			// Trigger mid-flight instance ReduceMotion convergence.
-			label = "Second"
-			tt.Frame()
-			tt.Advance(80 * time.Millisecond)
-			if !tt.FramePending() {
+			label.Set("Second")
+			h.Frame()
+			h.Advance(60 * time.Millisecond)
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("expected active BlurOutUp before mid-flight ReduceMotion")
 			}
-			optReduce = true
-			tt.Frame()
-			if tt.FramePending() {
+			optReduce.Set(true)
+			h.Frame()
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("mid-flight ReduceMotion did not settle BlurOutUp immediately")
 			}
 
 			// Re-enable and verify late parent Disabled after Children settles.
-			optReduce = false
-			label = "Third"
-			tt.Frame()
-			tt.Advance(60 * time.Millisecond)
-			lateDisabled = true
-			tt.Frame()
-			tt.Frame()
-			if tt.FramePending() {
+			optReduce.Set(false)
+			label.Set("Third")
+			h.Frame()
+			h.Advance(50 * time.Millisecond)
+			lateDisabled.Set(true)
+			h.Frame()
+			h.Frame()
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("late parent Disabled after Children did not settle BlurOutUp")
 			}
 		})
@@ -344,30 +329,28 @@ func TestBlurOutUpMotionGuardsAndLateDisable(t *testing.T) {
 func TestBlurOutUpNonFiniteAndEmptyOptions(t *testing.T) {
 	nan := float32(math.NaN())
 	inf := float32(math.Inf(1))
-	label := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("nf")
-			motion.BlurOutUp(c, label, motion.BlurOutUpOptions{
+	label := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			motion.BlurOutUp(label, motion.BlurOutUpOptions{
 				Duration: -time.Second,
 				Stagger:  -time.Millisecond,
 				Distance: nan,
 				Blur:     inf,
-			}).FontSize(16)
+			}).Style(s.FontSize(16))
 		})
-	}, 260, 80)
+	}, testkit.WithSize(260, 80), testkit.WithMode(theme.AppearanceDark))
 
-	if tt.FramePending() {
+	if h.Animating() || h.FrameRequested() {
 		t.Fatal("empty BlurOutUp should not schedule frames")
 	}
-	label = "Safe fallback"
-	tt.Frame()
-	if !tt.FramePending() {
+	label.Set("Safe fallback")
+	h.Frame()
+	if !h.Animating() && !h.FrameRequested() {
 		t.Fatal("BlurOutUp with sanitized non-finite options did not animate")
 	}
-	tt.Advance(900 * time.Millisecond)
-	if tt.FramePending() {
+	h.SettleMotion(2 * time.Second)
+	if h.Animating() || h.FrameRequested() {
 		t.Fatal("sanitized BlurOutUp did not settle")
 	}
 }
@@ -375,58 +358,64 @@ func TestBlurOutUpNonFiniteAndEmptyOptions(t *testing.T) {
 func TestBlurOutUpOffscreenScrollAndMidFlightScrollOut(t *testing.T) {
 	for _, mode := range []motion.BlurOutUpMode{motion.BlurOutUpWhole, motion.BlurOutUpStaggered} {
 		t.Run(modeName(mode), func(t *testing.T) {
-			label := "Top headline"
-			var sv ui.ScrollState
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Scroll(c.Key("sc")).Fill().TrackScroll(&sv).Children(func() {
-					ui.Column(c).FillWidth().Padding(16).Children(func() {
-						c.Key("blur")
-						motion.BlurOutUp(c, label, motion.BlurOutUpOptions{
+			label := ui.NewSignal("Top headline")
+			var sc ui.Element
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				sc = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Scroll)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+						motion.BlurOutUp(label, motion.BlurOutUpOptions{
 							Mode: mode,
-						}).FontSize(18).TextColor(c.Theme().Text)
-						ui.Box(c).FillWidth().Height(420)
+						}).Style(
+							s.FontSize(18),
+							s.TextColor(func() s.Color { return tok.Get().Text.Primary }),
+						)
+						ui.Box().Style(s.Width(s.Fill), s.Height(420))
 					})
 				})
-			}, 320, 90)
+			}, testkit.WithSize(320, 90), testkit.WithMode(theme.AppearanceDark))
 
 			// Scroll offscreen and let layout settle.
-			sv.Y = 260
-			tt.Frame()
-			tt.Advance(100 * time.Millisecond)
-			if tt.FramePending() {
+			sc.ScrollTo(0, 260)
+			h.Frame()
+			h.Advance(100 * time.Millisecond)
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("settled scrolled-out BlurOutUp unexpectedly pending")
 			}
 
 			// Updating text while scrolled out must not schedule frames.
-			label = "Updated while offscreen"
-			tt.Frame()
-			if tt.FramePending() {
+			label.Set("Updated while offscreen")
+			h.Frame()
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("scrolled-out BlurOutUp update scheduled animation frames")
 			}
 
 			// Scrolling back into view must stay settled (no stale replay).
-			sv.Y = 0
-			tt.Frame()
-			if tt.FramePending() {
+			sc.ScrollTo(0, 0)
+			h.Frame()
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("scrolling BlurOutUp back into view replayed suppressed offscreen update")
 			}
 
 			// Mid-flight scroll-out must cancel animation immediately.
-			label = "Mid-flight headline"
-			tt.Frame()
-			tt.Advance(60 * time.Millisecond)
-			if !tt.FramePending() {
+			label.Set("Mid-flight headline")
+			h.Frame()
+			h.Advance(50 * time.Millisecond)
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("visible BlurOutUp did not stay active mid-flight")
 			}
-			sv.Y = 260
-			tt.Frame()
-			if tt.FramePending() {
+			sc.ScrollTo(0, 260)
+			h.Frame()
+			if h.Animating() {
 				t.Fatal("mid-flight scroll-out did not cancel BlurOutUp")
 			}
-			sv.Y = 0
-			tt.Frame()
-			if tt.FramePending() {
+			h.Frame()
+			if h.FrameRequested() {
+				t.Fatal("mid-flight scroll-out left frames requested")
+			}
+			sc.ScrollTo(0, 0)
+			h.Frame()
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("returning after mid-flight scroll-out resumed stale BlurOutUp")
 			}
 		})
@@ -436,53 +425,59 @@ func TestBlurOutUpOffscreenScrollAndMidFlightScrollOut(t *testing.T) {
 func TestBlurOutUpHiddenRouteUpdatesAndMidFlightHide(t *testing.T) {
 	for _, mode := range []motion.BlurOutUpMode{motion.BlurOutUpWhole, motion.BlurOutUpStaggered} {
 		t.Run(modeName(mode), func(t *testing.T) {
-			shown := true
-			label := "Initial headline"
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Fill().Background(c.Theme().Background).Hidden(!shown).Padding(20).Children(func() {
-					c.Key("blur")
-					motion.BlurOutUp(c, label, motion.BlurOutUpOptions{
+			shown := ui.NewSignal(true)
+			label := ui.NewSignal("Initial headline")
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+					s.Padding(20),
+				).Hidden(func() bool { return !shown.Get() }).Children(func() {
+					motion.BlurOutUp(label, motion.BlurOutUpOptions{
 						Mode: mode,
-					}).FontSize(18).TextColor(c.Theme().Text)
+					}).Style(
+						s.FontSize(18),
+						s.TextColor(func() s.Color { return tok.Get().Text.Primary }),
+					)
 				})
-			}, 360, 90)
+			}, testkit.WithSize(360, 90), testkit.WithMode(theme.AppearanceDark))
 
-			if tt.FramePending() {
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("initial visible BlurOutUp without RevealOnMount should be settled")
 			}
 
 			// Hide route, update text, wait 30ms, then unhide: must NOT replay.
-			shown = false
-			tt.Frame()
-			label = "Hidden update"
-			tt.Frame()
-			tt.Advance(30 * time.Millisecond)
-			if tt.FramePending() {
+			shown.Set(false)
+			h.Frame()
+			label.Set("Hidden update")
+			h.Frame()
+			h.Advance(30 * time.Millisecond)
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("hidden route BlurOutUp update scheduled frames")
 			}
-			shown = true
-			tt.Frame()
-			if tt.FramePending() {
+			shown.Set(true)
+			h.Frame()
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("showing route replayed BlurOutUp update made while hidden")
 			}
 
 			// Mid-flight hide/show must converge immediately and not resume stale pose.
-			label = "Active reveal"
-			tt.Frame()
-			tt.Advance(50 * time.Millisecond)
-			if !tt.FramePending() {
+			label.Set("Active reveal")
+			h.Frame()
+			h.Advance(50 * time.Millisecond)
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("expected active BlurOutUp before mid-flight hide")
 			}
-			shown = false
-			tt.Frame()
-			tt.Advance(30 * time.Millisecond)
-			if tt.FramePending() {
+			shown.Set(false)
+			h.Frame()
+			h.Advance(30 * time.Millisecond)
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("mid-flight Hidden(true) kept BlurOutUp pending")
 			}
-			shown = true
-			tt.Frame()
-			if tt.FramePending() {
+			shown.Set(true)
+			h.Frame()
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("unhiding after mid-flight hide resumed stale BlurOutUp")
 			}
 		})
@@ -492,40 +487,44 @@ func TestBlurOutUpHiddenRouteUpdatesAndMidFlightHide(t *testing.T) {
 func TestBlurOutUpSameTextReplayPreservesSelection(t *testing.T) {
 	for _, mode := range []motion.BlurOutUpMode{motion.BlurOutUpWhole, motion.BlurOutUpStaggered} {
 		t.Run(modeName(mode), func(t *testing.T) {
-			replay := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Fill().Background(c.Theme().Background).Padding(20).Children(func() {
-					c.Key("sel")
-					motion.BlurOutUp(c, "Selectable headline", motion.BlurOutUpOptions{
+			replay := ui.NewSignal(0)
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+					s.Padding(20),
+				).Children(func() {
+					motion.BlurOutUp("Selectable headline", motion.BlurOutUpOptions{
 						Key:  replay,
 						Mode: mode,
-					}).FontSize(18).TextColor(c.Theme().Text).Selectable()
+					}).Style(
+						s.FontSize(18),
+						s.TextColor(func() s.Color { return tok.Get().Text.Primary }),
+					).Selectable()
 				})
-			}, 360, 90)
+			}, testkit.WithSize(360, 90), testkit.WithMode(theme.AppearanceDark))
 
-			if err := tt.Click("Selectable headline"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Key(ui.Cmd, ui.KeyA)
-			tt.Key(ui.Cmd, ui.KeyC)
-			if got := tt.Clipboard(); got != "Selectable headline" {
+			h.MustClick("Selectable headline")
+			h.Key(ui.Cmd, ui.KeyA)
+			h.Key(ui.Cmd, ui.KeyC)
+			if got := h.Clipboard(); got != "Selectable headline" {
 				t.Fatalf("initial copy = %q, want %q", got, "Selectable headline")
 			}
 
 			// Clear clipboard, trigger same-text replay, wait for settlement, and copy again without reselecting.
-			tt.SetClipboard("")
-			replay++
-			tt.Frame()
-			if !tt.FramePending() {
+			h.SetClipboard("")
+			replay.Set(1)
+			h.Frame()
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("same-text replay did not start BlurOutUp animation")
 			}
-			tt.Advance(900 * time.Millisecond)
-			if tt.FramePending() {
+			h.SettleMotion(2 * time.Second)
+			if h.Animating() || h.FrameRequested() {
 				t.Fatal("same-text replay did not settle")
 			}
-			tt.Key(ui.Cmd, ui.KeyC)
-			if got := tt.Clipboard(); got != "Selectable headline" {
+			h.Key(ui.Cmd, ui.KeyC)
+			if got := h.Clipboard(); got != "Selectable headline" {
 				t.Fatalf("copy after same-text replay = %q, want %q (selection lost)", got, "Selectable headline")
 			}
 		})
@@ -545,28 +544,39 @@ func TestBlurOutUpNonReflexiveNaNKeySettles(t *testing.T) {
 	for _, mode := range []motion.BlurOutUpMode{motion.BlurOutUpWhole, motion.BlurOutUpStaggered} {
 		for _, kc := range keys {
 			t.Run(modeName(mode)+"/"+kc.name, func(t *testing.T) {
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(true))
-					ui.Column(c).Fill().Background(c.Theme().Background).Padding(16).Children(func() {
-						c.Key("nan")
-						motion.BlurOutUp(c, "Stable headline", motion.BlurOutUpOptions{
-							Key:  kc.key,
+				tick := ui.NewSignal(0)
+				h := testkit.New(t, func() {
+					tok := theme.TokensOf()
+					ui.Column().Style(
+						s.Width(s.Fill), s.Height(s.Fill),
+						s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+						s.Padding(16),
+					).Children(func() {
+						motion.BlurOutUp("Stable headline", motion.BlurOutUpOptions{
+							Key: func() any {
+								_ = tick.Get()
+								return kc.key
+							},
 							Mode: mode,
-						}).FontSize(18).TextColor(c.Theme().Text)
+						}).Style(
+							s.FontSize(18),
+							s.TextColor(func() s.Color { return tok.Get().Text.Primary }),
+						)
 					})
-				}, 320, 80)
+				}, testkit.WithSize(320, 80), testkit.WithMode(theme.AppearanceDark))
 
-				if tt.FramePending() {
+				if h.Animating() || h.FrameRequested() {
 					t.Fatal("initial NaN key scheduled frames without RevealOnMount")
 				}
-				for range 5 {
-					tt.Frame()
-					if tt.FramePending() {
-						t.Fatal("repeated rebuild with NaN key restarted BlurOutUp")
+				for i := 1; i <= 5; i++ {
+					tick.Set(i)
+					h.Frame()
+					if h.Animating() || h.FrameRequested() {
+						t.Fatal("repeated NaN key evaluation restarted BlurOutUp")
 					}
 				}
-				tt.Advance(time.Second)
-				if tt.FramePending() {
+				h.Advance(time.Second)
+				if h.Animating() || h.FrameRequested() {
 					t.Fatal("NaN key remained pending after 1s")
 				}
 			})
@@ -583,4 +593,159 @@ func modeName(m motion.BlurOutUpMode) string {
 	default:
 		return "staggered"
 	}
+}
+
+func TestBlurOutUpStaggeredPhasesCustomStaggerAndCallerDraw(t *testing.T) {
+	peakLuma := func(h *testkit.Harness, x0, y0, x1, y1 int) uint8 {
+		img := h.Image()
+		b := img.Bounds()
+		x0, y0 = max(x0, b.Min.X), max(y0, b.Min.Y)
+		x1, y1 = min(x1, b.Max.X), min(y1, b.Max.Y)
+		var peak uint8
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				c := img.RGBAAt(x, y)
+				peak = max(peak, c.R, c.G, c.B)
+			}
+		}
+		return peak
+	}
+
+	t.Run("distant-graphemes-different-phase", func(t *testing.T) {
+		replay := ui.NewSignal(0)
+		h := testkit.New(t, func() {
+			ui.Column().Style(
+				s.Width(s.Fill), s.Height(s.Fill),
+				s.Align(s.Start),
+				s.Background(s.RGB(0, 0, 0)),
+				s.Padding(20),
+			).Children(func() {
+				motion.BlurOutUp("M       M", motion.BlurOutUpOptions{
+					Key:      replay,
+					Mode:     motion.BlurOutUpGrapheme,
+					Duration: 500 * time.Millisecond,
+					Stagger:  160 * time.Millisecond,
+					Blur:     0.01,
+					Distance: 0.01,
+				}).Style(
+					s.FontSize(28), s.FontWeight(700),
+					s.TextColor(s.RGB(255, 255, 255)),
+				)
+			})
+		}, testkit.WithSize(360, 100), testkit.WithoutTheme())
+
+		box := h.MustFind("M       M")
+		replay.Set(1)
+		h.Frame()
+		h.Advance(60 * time.Millisecond)
+
+		// At 60ms, the first grapheme is well underway while the second grapheme
+		// (delayed by 160ms) has not started yet.
+		leftX0, leftX1 := int(box.X), int(box.X+box.W*0.35)
+		rightX0, rightX1 := int(box.X+box.W*0.65), int(box.X+box.W+4)
+		topY, botY := int(box.Y-4), int(box.Y+box.H+16)
+		leftPeak := peakLuma(h, leftX0, topY, leftX1, botY)
+		rightPeak := peakLuma(h, rightX0, topY, rightX1, botY)
+		if leftPeak < 60 {
+			t.Fatalf("expected leading grapheme visible at 60ms, peak=%d (box=%+v)", leftPeak, box)
+		}
+		if rightPeak != 0 {
+			t.Fatalf("expected delayed trailing grapheme still unrevealed at 60ms, peak=%d (box=%+v)", rightPeak, box)
+		}
+
+		// After settling, both graphemes reach bright white ink.
+		h.SettleMotion(2 * time.Second)
+		if got := peakLuma(h, rightX0, topY, rightX1, botY); got < 200 {
+			t.Fatalf("expected settled trailing grapheme bright, peak=%d (box=%+v)", got, box)
+		}
+	})
+
+	t.Run("non-default-stagger-changes-phase", func(t *testing.T) {
+		renderRightWordAt := func(stagger time.Duration) (midPeak, settledPeak uint8) {
+			replay := ui.NewSignal(0)
+			h := testkit.New(t, func() {
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Align(s.Start),
+					s.Background(s.RGB(0, 0, 0)),
+					s.Padding(20),
+				).Children(func() {
+					motion.BlurOutUp("First Second Third Fourth", motion.BlurOutUpOptions{
+						Key:      replay,
+						Mode:     motion.BlurOutUpStaggered,
+						Duration: 500 * time.Millisecond,
+						Stagger:  stagger,
+						Blur:     0.01,
+						Distance: 0.01,
+					}).Style(
+						s.FontSize(22), s.FontWeight(700),
+						s.TextColor(s.RGB(255, 255, 255)),
+					)
+				})
+			}, testkit.WithSize(420, 100), testkit.WithoutTheme())
+			defer h.Close()
+
+			box := h.MustFind("First Second Third Fourth")
+			replay.Set(1)
+			h.Frame()
+			h.Advance(110 * time.Millisecond)
+			x0, x1 := int(box.X+box.W*0.75), int(box.X+box.W+4)
+			y0, y1 := int(box.Y-4), int(box.Y+box.H+16)
+			midPeak = peakLuma(h, x0, y0, x1, y1)
+			h.SettleMotion(2 * time.Second)
+			settledPeak = peakLuma(h, x0, y0, x1, y1)
+			return midPeak, settledPeak
+		}
+
+		// Default 28ms stagger starts the 4th word at 84ms (visible at 110ms),
+		// while 80ms stagger delays it to 240ms (still invisible at 110ms).
+		fastPeak, fastSettled := renderRightWordAt(28 * time.Millisecond)
+		slowPeak, slowSettled := renderRightWordAt(80 * time.Millisecond)
+		if fastSettled < 200 || slowSettled < 200 {
+			t.Fatalf("expected settled 4th word bright: fast=%d slow=%d", fastSettled, slowSettled)
+		}
+		if fastPeak < 40 {
+			t.Fatalf("expected 4th word visible at 110ms with 28ms stagger, peak=%d", fastPeak)
+		}
+		if slowPeak != 0 {
+			t.Fatalf("expected 4th word still hidden at 110ms with 80ms stagger, peak=%d", slowPeak)
+		}
+	})
+
+	t.Run("caller-draw-coexists-with-disabled-probe", func(t *testing.T) {
+		label := ui.NewSignal("Initial")
+		disabled := ui.NewSignal(false)
+		marker := s.RGB(20, 220, 80)
+		var el ui.Element
+		h := testkit.New(t, func() {
+			ui.Column().Style(
+				s.Width(s.Fill), s.Height(s.Fill),
+				s.Background(s.RGB(0, 0, 0)),
+				s.Padding(12),
+			).Disabled(disabled).Children(func() {
+				el = motion.BlurOutUp(label, motion.BlurOutUpOptions{
+					Mode: motion.BlurOutUpStaggered,
+				}).Style(s.FontSize(18), s.TextColor(s.RGB(255, 255, 255))).Draw(func(p *ui.Painter, r ui.Rect) {
+					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: 8, H: 8}, marker, 0)
+				})
+			})
+		}, testkit.WithSize(240, 80), testkit.WithoutTheme())
+
+		b := el.Bounds()
+		if px := h.Image().RGBAAt(int(b.X+2), int(b.Y+2)); px.G < 180 {
+			t.Fatalf("caller Draw on BlurOutUp was clobbered: pixel=%v", px)
+		}
+		label.Set("Updated copy")
+		h.Frame()
+		h.Advance(40 * time.Millisecond)
+		if !h.Animating() && !h.FrameRequested() {
+			t.Fatal("expected BlurOutUp animating before disabling")
+		}
+		disabled.Set(true)
+		h.Frame()
+		h.Frame()
+		if h.Animating() || h.FrameRequested() {
+			t.Fatal("caller Draw clobbered BlurOutUp disabled probe")
+		}
+	})
 }

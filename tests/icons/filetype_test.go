@@ -2,25 +2,30 @@ package icons_test
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"testing"
+	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderFileIcon(dark bool, draw func(*ui.Context)) *image.RGBA {
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(dark))
-		ui.Row(c).Padding(4).Children(func() { draw(c) })
-	}, 32, 32)
-	tt.Frame()
-	return tt.Image()
+func renderFileIcon(t *testing.T, mode theme.AppearanceMode, draw func()) *image.RGBA {
+	t.Helper()
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Padding(4)).Children(draw)
+	}, testkit.WithSize(32, 32), testkit.WithMode(mode))
+	img := cloneRGBA(h.Image())
+	h.Close()
+	return img
 }
 
 func TestFileTypeMatchesNormalizedBaseName(t *testing.T) {
-	fallback := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "document.unknown", 16, theme.Tint{}) })
+	fallback := renderFileIcon(t, theme.AppearanceLight, func() { icons.DrawFileType("document.unknown", 16, theme.Tint{}) })
 	for _, test := range []struct {
 		base, path string
 	}{
@@ -36,8 +41,8 @@ func TestFileTypeMatchesNormalizedBaseName(t *testing.T) {
 		{"deps.lock", "config/deps.lock"},
 	} {
 		t.Run(test.base, func(t *testing.T) {
-			base := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, test.base, 16, theme.Tint{}) })
-			path := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, test.path, 16, theme.Tint{}) })
+			base := renderFileIcon(t, theme.AppearanceLight, func() { icons.DrawFileType(test.base, 16, theme.Tint{}) })
+			path := renderFileIcon(t, theme.AppearanceLight, func() { icons.DrawFileType(test.path, 16, theme.Tint{}) })
 			if bytes.Equal(base.Pix, fallback.Pix) {
 				t.Fatal("expected a type-specific icon")
 			}
@@ -49,47 +54,79 @@ func TestFileTypeMatchesNormalizedBaseName(t *testing.T) {
 }
 
 func TestFolderOpenStateAndMonochrome(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		closed := renderFileIcon(dark, func(c *ui.Context) { icons.DrawFolder(c, false, 16, theme.Tint{}) })
-		open := renderFileIcon(dark, func(c *ui.Context) { icons.DrawFolder(c, true, 16, theme.Tint{}) })
-		muted := renderFileIcon(dark, func(c *ui.Context) { icons.DrawFolder(c, false, 16, theme.TintPercent(0)) })
-		expectedMuted := renderFileIcon(dark, func(c *ui.Context) {
-			ui.Icon(c, icons.Folder()).Size(16, 16).TextColor(theme.TokensOf(c).Text.Muted).Shrink(0).AccessHidden(true)
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		closed := renderFileIcon(t, mode, func() { icons.DrawFolder(false, 16, theme.Tint{}) })
+		open := renderFileIcon(t, mode, func() { icons.DrawFolder(true, 16, theme.Tint{}) })
+		muted := renderFileIcon(t, mode, func() { icons.DrawFolder(false, 16, theme.TintPercent(0)) })
+		expectedMuted := renderFileIcon(t, mode, func() {
+			tok := theme.TokensOf()
+			ui.Icon(icons.Folder()).Style(
+				s.Width(16), s.Height(16), s.NoShrink(true),
+				s.TextColor(func() s.Color { return tok.Get().Text.Muted }),
+			).AccessHidden(true)
 		})
-		legacyClosed := renderFileIcon(dark, func(c *ui.Context) {
-			ui.Icon(c, icons.FolderClosed()).Size(16, 16).TextColor(theme.TokensOf(c).Text.Muted).Shrink(0).AccessHidden(true)
+		legacyClosed := renderFileIcon(t, mode, func() {
+			tok := theme.TokensOf()
+			ui.Icon(icons.FolderClosed()).Style(
+				s.Width(16), s.Height(16), s.NoShrink(true),
+				s.TextColor(func() s.Color { return tok.Get().Text.Muted }),
+			).AccessHidden(true)
 		})
 		if bytes.Equal(closed.Pix, open.Pix) || bytes.Equal(closed.Pix, muted.Pix) {
-			t.Errorf("folder state and tint should be visually distinct in dark=%t", dark)
+			t.Errorf("folder state and tint should be visually distinct in mode=%s", mode)
 		}
 		if !bytes.Equal(muted.Pix, expectedMuted.Pix) {
-			t.Errorf("monochrome closed folder should use the clean Folder() glyph in dark=%t", dark)
+			t.Errorf("monochrome closed folder should use the clean Folder() glyph in mode=%s", mode)
 		}
 		if bytes.Equal(muted.Pix, legacyClosed.Pix) {
-			t.Errorf("closed folder should no longer render the inner horizontal bar in dark=%t", dark)
+			t.Errorf("closed folder should no longer render the inner horizontal bar in mode=%s", mode)
 		}
+	}
+}
+
+func TestFileTypeAndFolderReactiveUpdates(t *testing.T) {
+	name := ui.NewSignal("main.go")
+	open := ui.NewSignal(false)
+
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Padding(4), s.Gap(4)).Children(func() {
+			icons.DrawFileType(name, 16, theme.Tint{})
+			icons.DrawFolder(open, 16, theme.Tint{})
+		})
+	}, testkit.WithSize(48, 32), testkit.WithMode(theme.AppearanceLight))
+
+	initial := cloneRGBA(h.Image())
+	name.Set("notes.txt")
+	h.Frame()
+	if bytes.Equal(initial.Pix, h.Image().Pix) {
+		t.Fatal("reactive DrawFileType did not update glyph on filename change")
+	}
+	afterName := cloneRGBA(h.Image())
+
+	open.Set(true)
+	h.Frame()
+	if bytes.Equal(afterName.Pix, h.Image().Pix) {
+		t.Fatal("reactive DrawFolder did not update contour on open toggle")
+	}
+	afterOpen := cloneRGBA(h.Image())
+
+	h.SetMode(theme.AppearanceDark)
+	if bytes.Equal(afterOpen.Pix, h.Image().Pix) {
+		t.Fatal("DrawFileType/DrawFolder did not follow scoped theme change")
 	}
 }
 
 func TestFileTypeAndFolderTintConcentrations(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-		render := func(draw func(*ui.Context)) *image.RGBA {
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				ui.Row(c).Padding(4).Children(func() { draw(c) })
-			}, 32, 32)
-			tt.Frame()
-			return tt.Image()
-		}
 
 		// File type: 0% monochrome, unset default (40%), explicit 40%, 100% vivid.
-		mono := render(func(c *ui.Context) { icons.DrawFileType(c, "main.go", 16, theme.TintPercent(0)) })
-		def := render(func(c *ui.Context) { icons.DrawFileType(c, "main.go", 16, theme.Tint{}) })
-		explicit40 := render(func(c *ui.Context) {
-			icons.DrawFileType(c, "main.go", 16, theme.TintPercent(theme.DefaultTintPercent))
+		mono := renderFileIcon(t, mode, func() { icons.DrawFileType("main.go", 16, theme.TintPercent(0)) })
+		def := renderFileIcon(t, mode, func() { icons.DrawFileType("main.go", 16, theme.Tint{}) })
+		explicit40 := renderFileIcon(t, mode, func() {
+			icons.DrawFileType("main.go", 16, theme.TintPercent(theme.DefaultTintPercent))
 		})
-		vivid := render(func(c *ui.Context) { icons.DrawFileType(c, "main.go", 16, theme.TintPercent(100)) })
+		vivid := renderFileIcon(t, mode, func() { icons.DrawFileType("main.go", 16, theme.TintPercent(100)) })
 
 		if !bytes.Equal(def.Pix, explicit40.Pix) {
 			t.Errorf("%s: unset file tint should equal explicit %g%%", mode, theme.DefaultTintPercent)
@@ -99,17 +136,17 @@ func TestFileTypeAndFolderTintConcentrations(t *testing.T) {
 		}
 
 		// Unknown / plain-text files stay neutral at any tint concentration.
-		txtMono := render(func(c *ui.Context) { icons.DrawFileType(c, "notes.txt", 16, theme.TintPercent(0)) })
-		txtVivid := render(func(c *ui.Context) { icons.DrawFileType(c, "notes.txt", 16, theme.TintPercent(100)) })
+		txtMono := renderFileIcon(t, mode, func() { icons.DrawFileType("notes.txt", 16, theme.TintPercent(0)) })
+		txtVivid := renderFileIcon(t, mode, func() { icons.DrawFileType("notes.txt", 16, theme.TintPercent(100)) })
 		if !bytes.Equal(txtMono.Pix, txtVivid.Pix) {
 			t.Errorf("%s: plain text icon should stay neutral across tint concentrations", mode)
 		}
 
 		// Folder: closed and open contours, 0% / 40% / 100% tint progression.
-		fMono := render(func(c *ui.Context) { icons.DrawFolder(c, true, 16, theme.TintPercent(0)) })
-		fDef := render(func(c *ui.Context) { icons.DrawFolder(c, true, 16, theme.Tint{}) })
-		fVivid := render(func(c *ui.Context) { icons.DrawFolder(c, true, 16, theme.TintPercent(100)) })
-		fClosedDef := render(func(c *ui.Context) { icons.DrawFolder(c, false, 16, theme.Tint{}) })
+		fMono := renderFileIcon(t, mode, func() { icons.DrawFolder(true, 16, theme.TintPercent(0)) })
+		fDef := renderFileIcon(t, mode, func() { icons.DrawFolder(true, 16, theme.Tint{}) })
+		fVivid := renderFileIcon(t, mode, func() { icons.DrawFolder(true, 16, theme.TintPercent(100)) })
+		fClosedDef := renderFileIcon(t, mode, func() { icons.DrawFolder(false, 16, theme.Tint{}) })
 		if bytes.Equal(fMono.Pix, fDef.Pix) || bytes.Equal(fDef.Pix, fVivid.Pix) || bytes.Equal(fClosedDef.Pix, fDef.Pix) {
 			t.Errorf("%s: folder open/closed states and 0%%/40%%/100%% tints must be distinct", mode)
 		}
@@ -127,11 +164,11 @@ func TestFileTypeAndFolderTintConcentrations(t *testing.T) {
 			{"main.go", theme.Tint{}, def},
 			{"main.go", theme.TintPercent(100), vivid},
 		} {
-			got := render(func(c *ui.Context) { pal.DrawFile(c, tc.name, 16, tc.tint) })
+			got := renderFileIcon(t, mode, func() { pal.DrawFile(tc.name, 16, tc.tint) })
 			if !bytes.Equal(got.Pix, tc.want.Pix) {
 				t.Errorf("%s: FileTypePalette.DrawFile(%q, %v) diverged from DrawFileType", mode, tc.name, tc.tint)
 			}
-			gotZero := render(func(c *ui.Context) { zeroPal.DrawFile(c, tc.name, 16, tc.tint) })
+			gotZero := renderFileIcon(t, mode, func() { zeroPal.DrawFile(tc.name, 16, tc.tint) })
 			if !bytes.Equal(gotZero.Pix, tc.want.Pix) {
 				t.Errorf("%s: zero FileTypePalette.DrawFile(%q, %v) diverged from DrawFileType", mode, tc.name, tc.tint)
 			}
@@ -146,14 +183,124 @@ func TestFileTypeAndFolderTintConcentrations(t *testing.T) {
 			{true, theme.TintPercent(100), fVivid},
 			{false, theme.Tint{}, fClosedDef},
 		} {
-			got := render(func(c *ui.Context) { pal.DrawFolder(c, tc.open, 16, tc.tint) })
+			got := renderFileIcon(t, mode, func() { pal.DrawFolder(tc.open, 16, tc.tint) })
 			if !bytes.Equal(got.Pix, tc.want.Pix) {
 				t.Errorf("%s: FileTypePalette.DrawFolder(%t, %v) diverged from DrawFolder", mode, tc.open, tc.tint)
 			}
-			gotZero := render(func(c *ui.Context) { zeroPal.DrawFolder(c, tc.open, 16, tc.tint) })
+			gotZero := renderFileIcon(t, mode, func() { zeroPal.DrawFolder(tc.open, 16, tc.tint) })
 			if !bytes.Equal(gotZero.Pix, tc.want.Pix) {
 				t.Errorf("%s: zero FileTypePalette.DrawFolder(%t, %v) diverged from DrawFolder", mode, tc.open, tc.tint)
 			}
 		}
+	}
+}
+
+func TestFileTypeNamedValuesAndAsyncInputs(t *testing.T) {
+	type fileName string
+	type folderOpen bool
+
+	wantGo := renderFileIcon(t, theme.AppearanceLight, func() { icons.DrawFileType("main.go", 16, theme.Tint{}) })
+	gotNamedGo := renderFileIcon(t, theme.AppearanceLight, func() { icons.DrawFileType(fileName("main.go"), 16, theme.Tint{}) })
+	if !bytes.Equal(gotNamedGo.Pix, wantGo.Pix) {
+		t.Fatal("DrawFileType dropped named string type instead of matching Go file mark")
+	}
+
+	wantOpen := renderFileIcon(t, theme.AppearanceLight, func() { icons.DrawFolder(true, 16, theme.Tint{}) })
+	gotNamedOpen := renderFileIcon(t, theme.AppearanceLight, func() { icons.DrawFolder(folderOpen(true), 16, theme.Tint{}) })
+	if !bytes.Equal(gotNamedOpen.Pix, wantOpen.Pix) {
+		t.Fatal("DrawFolder dropped named bool type instead of rendering open folder")
+	}
+
+	// Async string and bool inputs start pending and transition cleanly when ready.
+	releaseFile := make(chan string, 1)
+	releaseOpen := make(chan bool, 1)
+	hFile := testkit.New(t, func() {
+		asyncName := ui.NewAsync[struct{}, string](nil, func(_ context.Context, _ struct{}) (string, error) {
+			return <-releaseFile, nil
+		})
+		ui.Row().Style(s.Padding(4)).Children(func() {
+			icons.DrawFileType(asyncName, 16, theme.Tint{})
+		})
+	}, testkit.WithSize(32, 32), testkit.WithMode(theme.AppearanceLight))
+	releaseFile <- "main.go"
+	deadline := time.Now().Add(2 * time.Second)
+	for !bytes.Equal(hFile.Image().Pix, wantGo.Pix) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+		hFile.Frame()
+	}
+	if !bytes.Equal(hFile.Image().Pix, wantGo.Pix) {
+		t.Fatal("DrawFileType with *ui.Async[string] did not render Go mark after resolve")
+	}
+	hFile.Close()
+
+	hFolder := testkit.New(t, func() {
+		asyncOpen := ui.NewAsync[struct{}, bool](nil, func(_ context.Context, _ struct{}) (bool, error) {
+			return <-releaseOpen, nil
+		})
+		ui.Row().Style(s.Padding(4)).Children(func() {
+			icons.DrawFolder(asyncOpen, 16, theme.Tint{})
+		})
+	}, testkit.WithSize(32, 32), testkit.WithMode(theme.AppearanceLight))
+	releaseOpen <- true
+	deadline = time.Now().Add(2 * time.Second)
+	for !bytes.Equal(hFolder.Image().Pix, wantOpen.Pix) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+		hFolder.Frame()
+	}
+	if !bytes.Equal(hFolder.Image().Pix, wantOpen.Pix) {
+		t.Fatal("DrawFolder with *ui.Async[bool] did not render open folder after resolve")
+	}
+	hFolder.Close()
+}
+
+func TestFileTypeSymbolicPaletteMixAndThemeSwitch(t *testing.T) {
+	mode := ui.NewSignal(theme.AppearanceLight)
+
+	// Build a FileTypePalette using unresolved symbolic s.Palette colors and
+	// zero Native theme; 0.5 tint must resolve against the scoped native theme
+	// rather than mixing symbolic RGB=(0,0,0) as black.
+	var symTok theme.Tokens
+	symTok.Accent.Teal.Mark = s.Palette.Accent
+	symTok.Accent.Amber.Mark = s.Palette.Accent
+	symPal := icons.NewFileTypePalette(symTok, s.Palette.TextMuted)
+
+	h := testkit.New(t, func() {
+		theme.Adopt(mode)
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(20, 22, 26)), s.Padding(4)).Children(func() {
+			symPal.DrawFolder(true, 16, theme.TintPercent(50))
+		})
+	}, testkit.WithSize(32, 32), testkit.WithoutTheme())
+
+	renderExpected := func(m theme.AppearanceMode) *image.RGBA {
+		tok := theme.Resolve(m, false)
+		resolvedAccent := tok.Native.Resolve(s.Palette.Accent)
+		resolvedMuted := tok.Native.Resolve(s.Palette.TextMuted)
+		mixed := resolvedMuted.MixOklab(resolvedAccent, 0.5)
+		ref := testkit.New(t, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(20, 22, 26)), s.Padding(4)).Children(func() {
+				var concreteTok theme.Tokens
+				concreteTok.Accent.Amber.Mark = mixed
+				concretePal := icons.NewFileTypePalette(concreteTok, mixed)
+				concretePal.DrawFolder(true, 16, theme.TintPercent(100))
+			})
+		}, testkit.WithSize(32, 32), testkit.WithoutTheme())
+		img := cloneRGBA(ref.Image())
+		ref.Close()
+		return img
+	}
+
+	wantLight := renderExpected(theme.AppearanceLight)
+	if !bytes.Equal(h.Image().Pix, wantLight.Pix) {
+		t.Fatal("symbolic palette 0.5 tint in Light theme did not match resolved Oklab mix")
+	}
+
+	mode.Set(theme.AppearanceDark)
+	h.Frame()
+	wantDark := renderExpected(theme.AppearanceDark)
+	if !bytes.Equal(h.Image().Pix, wantDark.Pix) {
+		t.Fatal("symbolic palette 0.5 tint after Light -> Dark switch did not match Dark resolved Oklab mix")
+	}
+	if bytes.Equal(wantLight.Pix, wantDark.Pix) {
+		t.Fatal("expected Light and Dark symbolic palette mixes to differ")
 	}
 }

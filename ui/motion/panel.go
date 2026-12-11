@@ -4,8 +4,8 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -71,6 +71,10 @@ func normalizePanelMode(mode PanelRevealMode) PanelRevealMode {
 	return mode
 }
 
+func isHorizontalEdge(edge PanelRevealEdge) bool {
+	return edge == PanelEdgeLeft || edge == PanelEdgeRight
+}
+
 func panelOpenDuration(d time.Duration) time.Duration {
 	if d > 0 {
 		return d
@@ -134,20 +138,26 @@ func panelRevealEnvelope(progress float32, opening bool, maxBlur float32) (opaci
 // subtree state while closed, and immediate settling under ReduceMotion,
 // disabled ancestors, or hidden/inactive windows.
 //
-// Set Size in DIPs whenever the panel body uses Fill/FillWidth/FillHeight or
-// must animate on its first cold open from a closed initial state. Leave Size
-// zero only when body defines its own intrinsic extent along the reveal axis.
-// In PanelRevealPush mode, keep the direct flex parent's Gap at 0 so hiding the
-// slot does not introduce a sudden flex gap jump on open.
+// Set Size in DIPs whenever the panel body uses Fill or must animate on its
+// first cold open from a closed initial state. Leave Size zero only when body
+// defines its own intrinsic extent along the reveal axis. In PanelRevealPush
+// mode, keep the direct flex parent's Gap at 0 so hiding the slot does not
+// introduce a sudden flex gap jump on open.
 type PanelRevealOptions struct {
 	// Mode selects push layout (default) or persistent edge overlay.
 	Mode PanelRevealMode
 	// Edge selects the physical container edge (default PanelEdgeRight).
 	Edge PanelRevealEdge
+	// EdgeFunc optionally supplies a reactive physical edge; when non-nil it
+	// takes precedence over Edge.
+	EdgeFunc func() PanelRevealEdge
 	// Size sets the panel's target width (for left/right edges) or height (for
 	// top/bottom edges) in DIPs. Non-positive or non-finite values fall back to
 	// measuring the panel body's layout bounds.
 	Size float32
+	// SizeFunc optionally supplies a reactive target size in DIPs; when non-nil
+	// it takes precedence over Size.
+	SizeFunc func() float32
 	// OpenDuration overrides the opening duration (non-positive values default to
 	// 220ms).
 	OpenDuration time.Duration
@@ -161,9 +171,12 @@ type PanelRevealOptions struct {
 	// DisableBlur suppresses Gaussian blur (forcing sigma 0) while keeping slide
 	// and fade motion.
 	DisableBlur bool
-	// UnmountOnClose skips building body once the panel has settled closed
-	// instead of retaining the hidden subtree. Leave false (default) to preserve
-	// scroll positions, drafts and native undo history across toggles.
+	// DisableBlurFunc optionally supplies a reactive DisableBlur override; when
+	// non-nil it takes precedence over DisableBlur.
+	DisableBlurFunc func() bool
+	// UnmountOnClose unmounts body once the panel has settled closed instead of
+	// retaining the hidden subtree. Leave false (default) to preserve scroll
+	// positions, drafts, and native undo history across toggles.
 	UnmountOnClose bool
 	// ZIndex sets the stacking index of the overlay host in PanelRevealOverlay
 	// mode (zero defaults to 2; ignored in PanelRevealPush mode).
@@ -171,12 +184,18 @@ type PanelRevealOptions struct {
 	// ReduceMotion suppresses animated reveal for this instance, converging with
 	// the system ReduceMotion preference.
 	ReduceMotion bool
+	// ReduceMotionFunc optionally supplies a reactive reduced-motion override.
+	ReduceMotionFunc func() bool
 }
 
-// PanelRevealStepOptions configures one owner-scoped PanelRevealState.Step call.
+// PanelRevealStepOptions configures an owner-scoped PanelRevealController
+// created by NewPanelReveal.
 type PanelRevealStepOptions struct {
 	// Edge selects the physical container edge (default PanelEdgeRight).
 	Edge PanelRevealEdge
+	// EdgeFunc optionally supplies a reactive physical edge; when non-nil it
+	// takes precedence over Edge.
+	EdgeFunc func() PanelRevealEdge
 	// OpenDuration overrides the opening duration (non-positive values default to
 	// 220ms).
 	OpenDuration time.Duration
@@ -190,19 +209,19 @@ type PanelRevealStepOptions struct {
 	// DisableBlur suppresses Gaussian blur (forcing sigma 0) while keeping slide
 	// and fade motion.
 	DisableBlur bool
-	// Snap settles the reveal immediately to open on this frame without
-	// animating (for example on container resize, pane switches, or divider drag).
-	Snap bool
+	// DisableBlurFunc optionally supplies a reactive DisableBlur override; when
+	// non-nil it takes precedence over DisableBlur.
+	DisableBlurFunc func() bool
 	// ReduceMotion suppresses animated reveal for this instance, converging with
 	// the system ReduceMotion preference.
 	ReduceMotion bool
+	// ReduceMotionFunc optionally supplies a reactive reduced-motion override.
+	ReduceMotionFunc func() bool
 }
 
-// PanelRevealFrame holds the per-frame reveal pose returned by
-// PanelRevealState.Step together with a generation-scoped token for
-// acknowledging offscreen layer flush after closing. Progress runs from 0
-// (fully closed) to 1 (fully open). When Active is false, Blur is 0 and
-// Opacity is 1 (when Open) or 0 (when closed).
+// PanelRevealFrame holds the immutable reveal pose for the current frame.
+// Progress runs from 0 (fully closed) to 1 (fully open). When Active is false,
+// Blur is 0 and Opacity is 1 (when Open) or 0 (when closed).
 type PanelRevealFrame struct {
 	// Open reports the logical open state requested for this frame.
 	Open bool
@@ -223,14 +242,11 @@ type PanelRevealFrame struct {
 	Closing bool
 	// Edge is the normalized physical edge for this frame.
 	Edge PanelRevealEdge
-
-	state    *PanelRevealState
-	flushGen uint64
 }
 
 // SlidePercent returns the signed edge-axis translation percentages in [-100, 100]
-// for an overlay panel (dxPercent, dyPercent) suitable for Element.TranslatePercent.
-// Both values are 0 when settled open.
+// for an overlay panel (dxPercent, dyPercent) suitable for s.Transform XPercent
+// and YPercent. Both values are 0 when settled open.
 func (f PanelRevealFrame) SlidePercent() (dxPercent, dyPercent float32) {
 	if !f.Active && f.Open {
 		return 0, 0
@@ -248,246 +264,177 @@ func (f PanelRevealFrame) SlidePercent() (dxPercent, dyPercent float32) {
 	}
 }
 
-// ApplyContent applies this frame's visual reveal properties (Opacity, Blur, and
-// closing inertness) to content and returns content for chaining. It attaches no
-// Draw callbacks and is a zero-overhead no-op when settled open.
-//
-// While Closing is true, ApplyContent marks content disabled without dimming,
-// ignores new pointer/scroll input, drops keyboard focus, and hides descendants
-// from assistive technology. Already-held native scrollbar thumb captures on a
-// retained subtree are not retired until release or unmount.
-func (f PanelRevealFrame) ApplyContent(content ui.Element) ui.Element {
-	if f.Closing {
-		content.Disabled(true).DimDisabled(false).IgnoreInput(true).AccessHidden(true)
-	}
-	if !f.Active {
-		return content
-	}
-	if f.Opacity < 1 {
-		content.Opacity(f.Opacity)
-	}
-	if f.Blur > 0 {
-		content.Blur(f.Blur)
-	}
-	return content
+type panelReversal struct {
+	active       bool
+	startP       float32
+	startOpacity float32
+	startBlur    float32
+	span         float32
 }
 
-// NeedsLayerFlush reports whether a retained closed layer may still own an
-// effect bitmap and needs one opaque, unblurred paint to release it.
-func (f PanelRevealFrame) NeedsLayerFlush() bool {
-	return !f.Visible && f.flushGen != 0 && f.state != nil && f.state.hasEffectLayer && f.state.effectGen == f.flushGen
+type panelPhase struct {
+	open   bool
+	active bool
+	edge   PanelRevealEdge
+	rev    panelReversal
 }
 
-// MarkLayerFlushed records that the retained layer painted effect-free and
-// released its offscreen bitmap for this reveal generation. Calling it on a
-// zero, visible, or stale frame from an earlier reveal cycle is a safe no-op.
-func (f PanelRevealFrame) MarkLayerFlushed() {
-	if f.flushGen != 0 && f.state != nil {
-		f.state.markLayerFlushed(f.flushGen)
-	}
-}
-
-func (st *PanelRevealState) markLayerFlushed(gen uint64) {
-	if gen == st.effectGen {
-		st.hasEffectLayer = false
-	}
-}
-
-// NeedsDisabledWatch reports whether a host-owned disabled probe should observe
-// late ancestor Disabled(true) changes during or after this reveal frame.
-func (f PanelRevealFrame) NeedsDisabledWatch() bool {
-	return f.state != nil && (f.Active || f.state.lateDisabled)
-}
-
-// PanelRevealState retains panel reveal progress and suppression state for
+// PanelRevealController retains panel reveal progress and suppression state for
 // host-coordinated layouts (such as multi-pane split shells) that compute
 // explicit pane widths while sharing the standard panel reveal cadence and
-// visual pose. Store it via ui.Local on a stable visible host element; it holds
-// no external resources and requires no Close call.
-//
-// Per-build integration order:
-//  1. Call Step(c, host, key, open, o) to obtain the PanelRevealFrame.
-//  2. When frame.NeedsDisabledWatch() is true, mount a tiny pass-through probe
-//     outside the closing subtree and call WatchDisabled(c, probe).
-//  3. Branch the single keyed panel layer into three states:
-//     a. frame.Visible is true: size or translate the layer from frame.Progress
-//     or frame.SlidePercent() and call frame.ApplyContent(layer).
-//     b. !frame.Visible && frame.NeedsLayerFlush(): keep the same keyed layer
-//     mounted as a paintable, effect-free 1x1 pass-through/inert box with
-//     its body content Hidden(true), and call frame.MarkLayerFlushed()
-//     inside layer's Draw callback so an actual effect-free paint releases
-//     MyGo's retained offscreen bitmap.
-//     c. All other closed frames (!frame.Visible && !frame.NeedsLayerFlush()):
-//     mark the layer Hidden(true).
-type PanelRevealState struct {
-	initialized    bool
-	lastOpen       bool
-	lastEdge       PanelRevealEdge
-	lastProgress   float32
-	lastOpacity    float32
-	lastBlur       float32
-	animDur        time.Duration
-	active         bool
-	wasUnavailable bool
-	lateDisabled   bool
-	hasEffectLayer bool
-	effectGen      uint64
+// visual pose. Create it inside a mounted view via NewPanelReveal; it cleans up
+// automatically when its owning component unmounts and requires no Close call.
+type PanelRevealController struct {
+	c           *ui.Context
+	alive       bool
+	progress    *ui.Animated
+	phaseSig    *ui.Signal[panelPhase]
+	frame       *ui.Memo[PanelRevealFrame]
+	closing     *ui.Memo[bool]
+	disableTick *ui.Signal[int]
+	disabledSig *ui.Signal[bool]
 
-	reversing       bool
-	revCaptureP     bool
-	revStartP       float32
-	revStartOpacity float32
-	revStartBlur    float32
-	revSpan         float32
+	hostDisabled  bool
+	active        bool
+	lastOpen      bool
+	lastEdge      PanelRevealEdge
+	wasSuppressed bool
+	readOpen      func() bool
+	readEdge      func() PanelRevealEdge
 }
 
-// WatchDisabled attaches a paint-time late-disabled observer to probe (an
-// enabled element outside any self-disabled closing panel content). Call on
-// every build while frame.NeedsDisabledWatch() is true so late Disabled(true)
-// applied after Children settles in-flight motion and re-enabling clears the
-// suppression flag cleanly.
-func (st *PanelRevealState) WatchDisabled(c *ui.Context, probe ui.Element) {
-	if st == nil || !probe.Valid() {
+// Frame returns a reactive reader yielding the current PanelRevealFrame.
+func (ctrl *PanelRevealController) Frame() ui.Reader[PanelRevealFrame] {
+	if ctrl == nil {
+		return ui.NewSignal(PanelRevealFrame{})
+	}
+	return ctrl.frame
+}
+
+// Snap settles any active reveal immediately to the current open state without
+// animating (for example on container resize, pane switches, or divider drag).
+// Unlike window/host suppression, a one-shot Snap does not suppress a toggle on
+// the next frame.
+func (ctrl *PanelRevealController) Snap() {
+	if ctrl == nil || !ctrl.alive {
 		return
 	}
-	watch := paintutil.BindDisabledWatch(c, probe)
-	probe.Draw(func(_ *ui.Painter, _ ui.Rect) {
-		if disabled, changed := watch.Sample(c, &st.lateDisabled); changed && disabled {
-			st.active = false
-			st.reversing = false
-		}
-	})
-}
-
-// Step advances an owner-scoped panel reveal on host under channel key and
-// returns the current PanelRevealFrame. host must be a stable visible container
-// that remains mounted while the panel is closed so host.InView() reflects route
-// visibility. Window visibility and activity are read unconditionally on every
-// build to keep MyGo's hide/show subscriptions active.
-func (st *PanelRevealState) Step(c *ui.Context, host ui.Element, key any, open bool, o PanelRevealStepOptions) PanelRevealFrame {
-	return st.stepInternal(c, host, key, open, o, host.InView(), true)
-}
-
-func (st *PanelRevealState) stepInternal(c *ui.Context, owner ui.Element, key any, open bool, o PanelRevealStepOptions, inView, trustInView bool) PanelRevealFrame {
-	// Always read window visibility and activity even on idle builds so MyGo
-	// subscribes the view to hide/show and focus-change rebuilds.
-	windowHidden := c.WindowHidden()
-	windowActive := c.WindowActive()
-	reduced := Reduced(c, o.ReduceMotion)
-	disabledNow := owner.IsDisabled()
-
-	edge := normalizePanelEdge(o.Edge)
-	maxBlur := panelBlurSigma(o.Blur, o.DisableBlur)
+	open := ui.Untrack(ctrl.readOpen)
+	edge := normalizePanelEdge(ui.Untrack(ctrl.readEdge))
 	target := float32(0)
 	if open {
 		target = 1
 	}
+	ctrl.active = false
+	ctrl.lastOpen = open
+	ctrl.lastEdge = edge
+	ctrl.progress.Jump(target)
+	ctrl.phaseSig.Set(panelPhase{open: open, active: false, edge: edge})
+}
 
-	hostSuppressed := reduced || windowHidden || !windowActive || disabledNow || st.lateDisabled
-	suppressed := hostSuppressed || (trustInView && !inView)
-	unavailable := o.Snap || suppressed
-
-	if !st.initialized {
-		st.initialized = true
-		st.lastOpen = open
-		st.lastEdge = edge
-		st.lastProgress = target
-		st.lastOpacity = target
-		st.lastBlur = 0
-		st.active = false
-		st.reversing = false
-		// On frame 1, owner.InView() is always false prior to the first layout
-		// commit, and one-shot Snap is a layout settle rather than off-window
-		// suppression. Record only host/window suppression so an immediate
-		// toggle on the next build still animates.
-		st.wasUnavailable = hostSuppressed
-		owner.Jump(key, target)
-		return st.settledFrame(open, edge)
+// WatchDisabled attaches a non-clobbering paint-time disabled observer inside
+// probe (an enabled element outside any self-disabled closing panel content).
+// Call it once at mount time so ancestor Disabled(true) settles in-flight
+// motion and re-enabling clears suppression cleanly without overwriting Draw
+// callbacks attached to probe before or after WatchDisabled.
+func (ctrl *PanelRevealController) WatchDisabled(probe ui.Element) {
+	if ctrl == nil || !probe.Valid() {
+		return
 	}
-
-	edgeChanged := edge != st.lastEdge
-	openChanged := open != st.lastOpen
-	if openChanged {
-		st.effectGen++
-	}
-	resumedWithChange := st.wasUnavailable && !suppressed && openChanged
-	st.wasUnavailable = suppressed
-
-	if unavailable || edgeChanged || resumedWithChange {
-		st.lastOpen = open
-		st.lastEdge = edge
-		st.lastProgress = target
-		st.lastOpacity = target
-		st.lastBlur = 0
-		st.active = false
-		st.reversing = false
-		owner.Jump(key, target)
-		return st.settledFrame(open, edge)
-	}
-
-	if openChanged {
-		wasActive := st.active
-		curP := st.lastProgress
-		dist := uimath.Abs32(target - curP)
-		st.lastOpen = open
-		if dist <= 1e-4 {
-			st.lastProgress = target
-			st.lastOpacity = target
-			st.lastBlur = 0
-			st.active = false
-			st.reversing = false
-			owner.Jump(key, target)
-			return st.settledFrame(open, edge)
+	mountDisabledProbe(probe, func(d bool) {
+		if !ctrl.alive {
+			return
 		}
-		baseDur := panelCloseDuration(o.CloseDuration)
-		if open {
-			baseDur = panelOpenDuration(o.OpenDuration)
+		ctrl.hostDisabled = d
+		if d && ctrl.active {
+			ctrl.c.Post(func() {
+				if !ctrl.alive {
+					return
+				}
+				ctrl.disabledSig.Set(true)
+				ctrl.disableTick.Set(ctrl.disableTick.Peek() + 1)
+			})
+		} else if !d && ctrl.disabledSig.Peek() {
+			ctrl.c.Post(func() {
+				if !ctrl.alive {
+					return
+				}
+				ctrl.disabledSig.Set(false)
+				ctrl.disableTick.Set(ctrl.disableTick.Peek() + 1)
+			})
 		}
-		st.animDur = panelScaledDuration(baseDur, dist)
-		st.active = true
-		if wasActive {
-			st.reversing = true
-			st.revCaptureP = true
-			st.revStartOpacity = st.lastOpacity
-			st.revStartBlur = st.lastBlur
-		} else {
-			st.reversing = false
-			st.revCaptureP = false
+	})
+}
+
+// ApplyContent binds reactive reveal opacity, Gaussian blur, and closing
+// inertness to layer and returns layer for chaining. While Closing is true,
+// layer is marked disabled without dimming, ignores pointer and scroll input,
+// drops keyboard focus, and hides descendants from assistive technology.
+// Opacity and blur update at paint time without layout passes.
+func (ctrl *PanelRevealController) ApplyContent(layer ui.Element) ui.Element {
+	if ctrl == nil || !layer.Valid() {
+		return layer
+	}
+	layer.Disabled(ctrl.closing.Get).DimDisabled(false).IgnoreInput(ctrl.closing.Get).AccessHidden(ctrl.closing.Get)
+	return layer.Style(
+		ui.LiveOpacity(func() float32 {
+			return ctrl.frame.Get().Opacity
+		}),
+		s.Blur(func() float32 {
+			return ctrl.frame.Get().Blur
+		}),
+	)
+}
+
+// ApplyOverlayPose binds reactive edge-slide translation (from SlidePercent)
+// onto layer at paint time without layout passes, and returns layer for
+// chaining.
+func (ctrl *PanelRevealController) ApplyOverlayPose(layer ui.Element) ui.Element {
+	if ctrl == nil || !layer.Valid() {
+		return layer
+	}
+	return layer.Style(ui.LivePose(func() s.Transform {
+		dx, dy := ctrl.frame.Get().SlidePercent()
+		if dx == 0 && dy == 0 {
+			return s.Transform{}
 		}
-	}
-
-	if !st.active {
-		st.lastProgress = target
-		st.lastOpacity = target
-		st.lastBlur = 0
-		return st.settledFrame(open, edge)
-	}
-
-	progress := uimath.Clamp01(owner.AnimateTo(key, target, ui.Animation{
-		Duration: st.animDur,
-		Ease:     panelRevealEase,
+		return s.Transform{XPercent: dx, YPercent: dy}
 	}))
-	if owner.Settled(key) {
-		st.active = false
-		st.reversing = false
-		st.revCaptureP = false
-		st.lastProgress = target
-		st.lastOpacity = target
-		st.lastBlur = 0
-		return st.settledFrame(open, edge)
+}
+
+func computePanelFrame(ph panelPhase, progress, maxBlur float32) PanelRevealFrame {
+	if !ph.active {
+		if ph.open {
+			return PanelRevealFrame{
+				Open:     true,
+				Progress: 1,
+				Opacity:  1,
+				Blur:     0,
+				Active:   false,
+				Visible:  true,
+				Closing:  false,
+				Edge:     ph.edge,
+			}
+		}
+		return PanelRevealFrame{
+			Open:     false,
+			Progress: 0,
+			Opacity:  0,
+			Blur:     0,
+			Active:   false,
+			Visible:  false,
+			Closing:  false,
+			Edge:     ph.edge,
+		}
 	}
 
-	opacity, blur := panelRevealEnvelope(progress, open, maxBlur)
-	if st.reversing {
-		if st.revCaptureP {
-			st.revStartP = progress
-			st.revSpan = max(uimath.Abs32(target-progress)*0.30, 0.08)
-			st.revCaptureP = false
-		}
-		blend := uimath.Clamp01(uimath.Abs32(progress-st.revStartP) / st.revSpan)
-		opacity = st.revStartOpacity + (opacity-st.revStartOpacity)*blend
-		blur = st.revStartBlur + (blur-st.revStartBlur)*blend
-		if open && progress >= panelRevealOpenBlurClear {
+	p := uimath.Clamp01(progress)
+	opacity, blur := panelRevealEnvelope(p, ph.open, maxBlur)
+	if ph.rev.active {
+		blend := uimath.Clamp01(uimath.Abs32(p-ph.rev.startP) / ph.rev.span)
+		opacity = ph.rev.startOpacity + (opacity-ph.rev.startOpacity)*blend
+		blur = ph.rev.startBlur + (blur-ph.rev.startBlur)*blend
+		if ph.open && p >= panelRevealOpenBlurClear {
 			blur = 0
 		}
 		if maxBlur <= 0 {
@@ -495,89 +442,238 @@ func (st *PanelRevealState) stepInternal(c *ui.Context, owner ui.Element, key an
 		} else if blur > maxBlur {
 			blur = maxBlur
 		}
-		if blend >= 1 {
-			st.reversing = false
-		}
 	}
-
-	if blur > 0 || opacity < 1 {
-		if !st.hasEffectLayer {
-			st.effectGen++
-			st.hasEffectLayer = true
-		}
-	}
-
-	st.lastProgress = progress
-	st.lastOpacity = opacity
-	st.lastBlur = blur
-
 	return PanelRevealFrame{
-		Open:     open,
-		Progress: progress,
+		Open:     ph.open,
+		Progress: p,
 		Opacity:  opacity,
 		Blur:     blur,
 		Active:   true,
 		Visible:  true,
-		Closing:  !open,
-		Edge:     edge,
-		state:    st,
+		Closing:  !ph.open,
+		Edge:     ph.edge,
 	}
 }
 
-func (st *PanelRevealState) settledFrame(open bool, edge PanelRevealEdge) PanelRevealFrame {
-	if open {
-		return PanelRevealFrame{
-			Open:     true,
-			Progress: 1,
-			Opacity:  1,
-			Blur:     0,
-			Active:   false,
-			Visible:  true,
-			Closing:  false,
-			Edge:     edge,
-			state:    st,
-		}
-	}
-	var flushGen uint64
-	if st.hasEffectLayer {
-		if st.effectGen == 0 {
-			st.effectGen = 1
-		}
-		flushGen = st.effectGen
-	}
-	return PanelRevealFrame{
-		Open:     false,
-		Progress: 0,
-		Opacity:  0,
-		Blur:     0,
-		Active:   false,
-		Visible:  false,
-		Closing:  false,
-		Edge:     edge,
-		state:    st,
-		flushGen: flushGen,
-	}
+type panelRevealConfig struct {
+	step        PanelRevealStepOptions
+	trustInView func() bool
+	coldSnap    func(open bool, edge PanelRevealEdge) bool
 }
 
-type panelRevealLocalKey struct{}
-type panelNaturalAxisKey bool
+// NewPanelReveal creates an owner-scoped PanelRevealController tracking open on
+// host. host should be a stable container whose visibility reflects route
+// visibility. Window visibility, window activity, and ReduceMotion are tracked
+// automatically; initial mounts settle quietly at the initial open state with
+// zero pending frames.
+func NewPanelReveal[V ui.BoolValue](host ui.Element, open V, o PanelRevealStepOptions) *PanelRevealController {
+	return newPanelReveal(host, open, panelRevealConfig{
+		step:        o,
+		trustInView: func() bool { return true },
+	})
+}
 
-const panelRevealChannel = "panel-reveal"
+func newPanelReveal[V ui.BoolValue](host ui.Element, open V, cfg panelRevealConfig) *PanelRevealController {
+	c := ui.Current()
+	o := cfg.step
+	readOpen, _, initOpen := boolSource(open)
+	readEdge := func() PanelRevealEdge {
+		if o.EdgeFunc != nil {
+			return normalizePanelEdge(o.EdgeFunc())
+		}
+		return normalizePanelEdge(o.Edge)
+	}
+	readDisableBlur := func() bool {
+		if o.DisableBlurFunc != nil {
+			return o.DisableBlurFunc()
+		}
+		return o.DisableBlur
+	}
+	readMaxBlur := func() float32 {
+		return panelBlurSigma(o.Blur, readDisableBlur())
+	}
 
-type panelRevealLocalState struct {
-	reveal          PanelRevealState
-	lastMode        PanelRevealMode
-	hasMode         bool
-	lastMeasuredW   float32
-	lastMeasuredH   float32
-	builtVisibleBox bool
+	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+
+	var inView ui.Reader[bool]
+	if host.Valid() {
+		inView = host.InView(ui.InViewOptions{})
+	} else {
+		inView = ui.NewSignal(true)
+	}
+
+	initEdge := ui.Untrack(readEdge)
+	initTarget := float32(0)
+	if initOpen {
+		initTarget = 1
+	}
+
+	openDur := panelOpenDuration(o.OpenDuration)
+	closeDur := panelCloseDuration(o.CloseDuration)
+
+	hostSuppressedInit := ui.Untrack(func() bool {
+		return reduced.Get() || winHidden.Get() || !winActive.Get()
+	})
+
+	ctrl := &PanelRevealController{
+		c:             c,
+		alive:         true,
+		progress:      ui.NewAnimated(initTarget, ui.Animation{Duration: openDur, Ease: panelRevealEase}),
+		phaseSig:      ui.NewSignal(panelPhase{open: initOpen, active: false, edge: initEdge}).OwnedWrite(),
+		disableTick:   ui.NewSignal(0).OwnedWrite(),
+		disabledSig:   ui.NewSignal(false).OwnedWrite(),
+		lastOpen:      initOpen,
+		lastEdge:      initEdge,
+		wasSuppressed: hostSuppressedInit,
+		readOpen:      readOpen,
+		readEdge:      readEdge,
+	}
+
+	ctrl.frame = ui.NewMemo(func() PanelRevealFrame {
+		ph := ctrl.phaseSig.Get()
+		if !ph.active {
+			return computePanelFrame(ph, 0, 0)
+		}
+		return computePanelFrame(ph, ctrl.progress.Get(), readMaxBlur())
+	})
+	ctrl.closing = ui.NewMemo(func() bool {
+		return ctrl.frame.Get().Closing
+	})
+
+	ui.OnCleanup(func() {
+		ctrl.alive = false
+		ctrl.progress.Stop()
+	})
+
+	type revealInputs struct {
+		open      bool
+		edge      PanelRevealEdge
+		reduced   bool
+		winHidden bool
+		winActive bool
+		inView    bool
+		disTick   int
+	}
+
+	watchInit := false
+	ui.Watch(func() revealInputs {
+		return revealInputs{
+			open:      readOpen(),
+			edge:      readEdge(),
+			reduced:   reduced.Get(),
+			winHidden: winHidden.Get(),
+			winActive: winActive.Get(),
+			inView:    inView.Get(),
+			disTick:   ctrl.disableTick.Get(),
+		}
+	}, func(in, _ revealInputs) {
+		if !watchInit {
+			watchInit = true
+			return
+		}
+		if !ctrl.alive {
+			return
+		}
+		target := float32(0)
+		if in.open {
+			target = 1
+		}
+
+		trust := cfg.trustInView == nil || cfg.trustInView()
+		hostSuppressed := in.reduced || in.winHidden || !in.winActive || ctrl.hostDisabled
+		suppressed := hostSuppressed || (trust && !in.inView)
+
+		edgeChanged := in.edge != ctrl.lastEdge
+		openChanged := in.open != ctrl.lastOpen
+		resumedWithChange := ctrl.wasSuppressed && !suppressed && openChanged
+		ctrl.wasSuppressed = suppressed
+
+		coldSnap := openChanged && cfg.coldSnap != nil && cfg.coldSnap(in.open, in.edge)
+
+		if suppressed || edgeChanged || resumedWithChange || coldSnap {
+			wasActive := ctrl.active
+			ctrl.lastOpen = in.open
+			ctrl.lastEdge = in.edge
+			ctrl.active = false
+			if ctrl.progress.Peek() != target || !ui.Untrack(ctrl.progress.Settled) {
+				ctrl.progress.Jump(target)
+			}
+			if wasActive || openChanged || edgeChanged {
+				ctrl.phaseSig.Set(panelPhase{open: in.open, active: false, edge: in.edge})
+			}
+			return
+		}
+
+		if !openChanged {
+			return
+		}
+
+		wasActive := ctrl.active
+		curP := uimath.Clamp01(ctrl.progress.Peek())
+		dist := uimath.Abs32(target - curP)
+		ctrl.lastOpen = in.open
+		ctrl.lastEdge = in.edge
+
+		if dist <= 1e-4 {
+			ctrl.active = false
+			ctrl.progress.Jump(target)
+			ctrl.phaseSig.Set(panelPhase{open: in.open, active: false, edge: in.edge})
+			return
+		}
+
+		var rev panelReversal
+		if wasActive {
+			prevFrame := computePanelFrame(ctrl.phaseSig.Peek(), curP, ui.Untrack(readMaxBlur))
+			rev = panelReversal{
+				active:       true,
+				startP:       curP,
+				startOpacity: prevFrame.Opacity,
+				startBlur:    prevFrame.Blur,
+				span:         max(dist*0.30, 0.08),
+			}
+		}
+
+		baseDur := closeDur
+		if in.open {
+			baseDur = openDur
+		}
+		dur := panelScaledDuration(baseDur, dist)
+		ctrl.active = true
+		ctrl.progress.Animate(target, ui.Animation{Duration: dur, Ease: panelRevealEase})
+		if ui.Untrack(ctrl.progress.Settled) {
+			ctrl.active = false
+			ctrl.phaseSig.Set(panelPhase{open: in.open, active: false, edge: in.edge})
+			return
+		}
+		ctrl.phaseSig.Set(panelPhase{
+			open:   in.open,
+			active: true,
+			edge:   in.edge,
+			rev:    rev,
+		})
+	})
+
+	ui.Watch(ctrl.progress.Settled, func(settled, _ bool) {
+		if !ctrl.alive || !settled || !ctrl.active {
+			return
+		}
+		ctrl.active = false
+		ctrl.phaseSig.Set(panelPhase{
+			open:   ctrl.lastOpen,
+			active: false,
+			edge:   ctrl.lastEdge,
+		})
+	})
+
+	return ctrl
 }
 
 // PanelReveal renders a collapsible edge panel using the shared directional
-// slide, subtle cross-blur, and brisk close cadence. Key independent instances
-// before calling. Initial mounts settle quietly at the requested open state
-// (including open == true) with no entrance animation. Passing a nil body is
-// safe.
+// slide, subtle cross-blur, and brisk close cadence. Initial mounts settle
+// quietly at the requested open state (including open == true) with no entrance
+// animation. Passing a nil body is safe.
 //
 // In PanelRevealPush mode (default), PanelReveal returns a flex slot element
 // sized along the reveal axis (full height for left/right edges inside a
@@ -589,307 +685,552 @@ type panelRevealLocalState struct {
 // that measured extent.
 //
 // In PanelRevealOverlay mode, PanelReveal returns an absolute, pre-clipped
-// (.Clip()) pass-through overlay host filling its positioned parent that does
-// not shift siblings, dim the backdrop, or block pointer and scroll input
-// outside the panel bounds. Chain inset or stacking modifiers (such as Top or
-// ZIndex) on the returned host, and paint the panel's own surface, border,
-// radius and shadow inside body. When Size is <= 0 in overlay mode, the layer
-// sizes to body's intrinsic extent (clamped to 100% of the host axis).
+// pass-through overlay host filling its positioned parent that does not shift
+// siblings, dim the backdrop, or block pointer and scroll input outside the
+// panel bounds. Chain inset or stacking styles (such as s.Top or s.ZIndex) on
+// the returned host, and paint the panel's own surface, border, radius, and
+// shadow inside body. When Size is <= 0 in overlay mode, the layer sizes to
+// body's intrinsic extent (clamped to 100% of the host axis). Overlay reveal
+// animation runs purely at paint time without view rebuilds or layout.
 //
-// By default body remains mounted while closed so scroll positions, drafts and
+// By default body remains mounted while closed so scroll positions, drafts, and
 // native undo history survive toggles; set UnmountOnClose to unmount body once
-// the close glide finishes. Reduced motion, disabled ancestors, hidden routes
+// the close glide finishes. Reduced motion, disabled ancestors, hidden routes,
 // and hidden or inactive windows settle immediately with zero pending frames.
-func PanelReveal(c *ui.Context, open bool, o PanelRevealOptions, body func()) ui.Element {
+func PanelReveal[V ui.BoolValue](open V, o PanelRevealOptions, body func()) ui.Element {
 	mode := normalizePanelMode(o.Mode)
-	edge := normalizePanelEdge(o.Edge)
-	horizontal := edge == PanelEdgeLeft || edge == PanelEdgeRight
-
-	var root ui.Element
-	if mode == PanelRevealOverlay {
-		z := o.ZIndex
-		if z == 0 {
-			z = panelRevealDefaultOverlayZ
+	readEdge := func() PanelRevealEdge {
+		if o.EdgeFunc != nil {
+			return normalizePanelEdge(o.EdgeFunc())
 		}
-		root = ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).PassThrough().Clip().ZIndex(z)
-	} else {
-		root = ui.Box(c).MinWidth(0).MinHeight(0).Shrink(0)
-		if horizontal {
-			root.FillHeight()
-		} else {
-			root.FillWidth()
+		return normalizePanelEdge(o.Edge)
+	}
+	readSize := func() float32 {
+		if o.SizeFunc != nil {
+			return o.SizeFunc()
 		}
+		return o.Size
 	}
 
-	st := ui.Local(root, panelRevealLocalKey{}, func() panelRevealLocalState { return panelRevealLocalState{} })
-	modeChanged := st.hasMode && st.lastMode != mode
-	st.lastMode, st.hasMode = mode, true
-
-	explicitSize := uimath.FinitePositive(o.Size)
-	var natural ui.Element
-	targetSize := float32(0)
-	if explicitSize {
-		targetSize = o.Size
-	} else if mode == PanelRevealPush {
-		// Only natural, settled layouts give this axis a box. Committed bounds
-		// survive extra build passes and clipping of a genuinely zero-size slot.
-		root.Children(func() {
-			natural = ui.Box(c.Key(panelNaturalAxisKey(horizontal))).Absolute().Fill().Invisible()
-		})
-		b := natural.LayoutBounds()
-		if horizontal {
-			if b.H > 0 {
-				st.lastMeasuredW = root.LayoutBounds().W
-			}
-			targetSize = st.lastMeasuredW
-		} else {
-			if b.W > 0 {
-				st.lastMeasuredH = root.LayoutBounds().H
-			}
-			targetSize = st.lastMeasuredH
-		}
+	stepOpts := PanelRevealStepOptions{
+		Edge:             o.Edge,
+		EdgeFunc:         o.EdgeFunc,
+		OpenDuration:     o.OpenDuration,
+		CloseDuration:    o.CloseDuration,
+		Blur:             o.Blur,
+		DisableBlur:      o.DisableBlur,
+		DisableBlurFunc:  o.DisableBlurFunc,
+		ReduceMotion:     o.ReduceMotion,
+		ReduceMotionFunc: o.ReduceMotionFunc,
 	}
-
-	// In push mode without an explicit Size or prior same-axis measurement,
-	// settle the first cold open in normal flow to measure the body's intrinsic
-	// size without flashing a zero-width box or bouncing adjacent siblings.
-	coldAutoPush := mode == PanelRevealPush && !explicitSize && targetSize <= 0 && open && !st.reveal.lastOpen
-	snap := modeChanged || coldAutoPush
-
-	trustInView := mode == PanelRevealOverlay || st.builtVisibleBox
-	rootInView := false
-	if trustInView {
-		rootInView = root.InView()
-	}
-	frame := st.reveal.stepInternal(c, root, panelRevealChannel, open, PanelRevealStepOptions{
-		Edge:          edge,
-		OpenDuration:  o.OpenDuration,
-		CloseDuration: o.CloseDuration,
-		Blur:          o.Blur,
-		DisableBlur:   o.DisableBlur,
-		Snap:          snap,
-		ReduceMotion:  o.ReduceMotion,
-	}, rootInView, trustInView)
-	natural.Hidden(!frame.Open || frame.Active)
 
 	if mode == PanelRevealOverlay {
-		st.builtVisibleBox = false
-		renderOverlayPanelReveal(c, root, st, frame, edge, targetSize, o, body)
-		return root
+		return buildOverlayPanelReveal(open, o, stepOpts, readEdge, readSize, body)
 	}
-	renderPushPanelReveal(c, root, st, frame, edge, horizontal, explicitSize, targetSize, o, body)
-	return root
+	return buildPushPanelReveal(open, o, stepOpts, readEdge, readSize, body)
 }
 
-func renderOverlayPanelReveal(c *ui.Context, host ui.Element, st *panelRevealLocalState, frame PanelRevealFrame, edge PanelRevealEdge, size float32, o PanelRevealOptions, body func()) {
-	horizontal := edge == PanelEdgeLeft || edge == PanelEdgeRight
-	flushing := frame.NeedsLayerFlush()
-	mountBody := !o.UnmountOnClose || frame.Visible
+func buildOverlayPanelReveal[V ui.BoolValue](
+	open V,
+	o PanelRevealOptions,
+	stepOpts PanelRevealStepOptions,
+	readEdge func() PanelRevealEdge,
+	readSize func() float32,
+	body func(),
+) ui.Element {
+	z := o.ZIndex
+	if z == 0 {
+		z = panelRevealDefaultOverlayZ
+	}
+	host := ui.Box().Style(
+		s.Position(s.Absolute),
+		s.Top(0), s.Bottom(0), s.Left(0), s.Right(0),
+		s.Overflow(s.Clip),
+		s.ZIndex(z),
+	).PassThrough(true)
+
+	ctrl := NewPanelReveal(host, open, stepOpts)
+
+	visible := ui.NewMemo(func() bool { return ctrl.frame.Get().Visible })
+	hidden := ui.NewMemo(func() bool { return !visible.Get() })
 
 	host.Children(func() {
-		if frame.NeedsDisabledWatch() {
-			c.Key("panel-disabled-watch")
-			probe := ui.Box(c).Absolute().Top(0).Left(0).Size(1, 1).PassThrough().IgnoreInput(true).AccessHidden(true)
-			st.reveal.WatchDisabled(c, probe)
+		probe := ui.Box().Style(
+			s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(1), s.Height(1),
+		).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		ctrl.WatchDisabled(probe)
+
+		layerAttrs := []s.Attr{s.Position(s.Absolute), s.MinWidth(0), s.MinHeight(0)}
+		if o.EdgeFunc == nil && o.SizeFunc == nil {
+			edge := normalizePanelEdge(o.Edge)
+			layerAttrs = appendOverlayAnchorAttrs(layerAttrs, edge, o.Size)
+		} else {
+			type overlaySpec struct {
+				edge PanelRevealEdge
+				size float32
+			}
+			spec := ui.NewMemo(func() overlaySpec {
+				// Subscribe to phaseSig so constant EdgeFunc/SizeFunc closures
+				// still depend on a live signal.
+				_ = ctrl.phaseSig.Get()
+				return overlaySpec{edge: readEdge(), size: readSize()}
+			})
+			layerAttrs = append(layerAttrs,
+				s.Top(func() s.Length {
+					if spec.Get().edge == PanelEdgeBottom {
+						return 0
+					}
+					return s.Px(0)
+				}),
+				s.Bottom(func() s.Length {
+					if spec.Get().edge == PanelEdgeTop {
+						return 0
+					}
+					return s.Px(0)
+				}),
+				s.Left(func() s.Length {
+					if spec.Get().edge == PanelEdgeRight {
+						return 0
+					}
+					return s.Px(0)
+				}),
+				s.Right(func() s.Length {
+					if spec.Get().edge == PanelEdgeLeft {
+						return 0
+					}
+					return s.Px(0)
+				}),
+				s.MaxWidth(func() s.Length {
+					if isHorizontalEdge(spec.Get().edge) {
+						return s.Percent(100)
+					}
+					return 0
+				}),
+				s.MaxHeight(func() s.Length {
+					if !isHorizontalEdge(spec.Get().edge) {
+						return s.Percent(100)
+					}
+					return 0
+				}),
+				s.Width(func() s.Length {
+					sp := spec.Get()
+					if isHorizontalEdge(sp.edge) && uimath.FinitePositive(sp.size) {
+						return s.Px(sp.size)
+					}
+					return 0
+				}),
+				s.Height(func() s.Length {
+					sp := spec.Get()
+					if !isHorizontalEdge(sp.edge) && uimath.FinitePositive(sp.size) {
+						return s.Px(sp.size)
+					}
+					return 0
+				}),
+			)
 		}
 
-		c.Key("panel-layer")
-		layer := ui.Box(c).Absolute().MinWidth(0).MinHeight(0)
-		switch {
-		case !frame.Visible && flushing:
-			flushClosedPanelLayer(layer, frame)
-		case !frame.Visible:
-			anchorOverlayEdge(layer, edge, horizontal, size).Hidden(true).Disabled(true).DimDisabled(false).IgnoreInput(true).AccessHidden(true)
-		default:
-			anchorOverlayEdge(layer, edge, horizontal, size)
-			if frame.Active {
-				dx, dy := frame.SlidePercent()
-				if dx != 0 || dy != 0 {
-					layer.TranslatePercent(dx, dy)
-				}
-			}
-			applyPanelLayer(layer, frame)
-		}
+		layer := ui.Box().Style(layerAttrs...).Hidden(hidden.Get)
+
+		ctrl.ApplyOverlayPose(layer)
+		ctrl.ApplyContent(layer)
 
 		layer.Children(func() {
-			if !mountBody {
-				return
-			}
-			c.Key("panel-content")
-			content := ui.Column(c).MinWidth(0).MinHeight(0)
-			if horizontal {
-				content.FillHeight()
-				if size > 0 {
-					content.FillWidth()
+			mountContent := func() {
+				contentAttrs := []s.Attr{s.MinWidth(0), s.MinHeight(0)}
+				if o.EdgeFunc == nil && o.SizeFunc == nil {
+					horiz := isHorizontalEdge(normalizePanelEdge(o.Edge))
+					hasSize := uimath.FinitePositive(o.Size)
+					if !horiz || hasSize {
+						contentAttrs = append(contentAttrs, s.Width(s.Fill))
+					} else {
+						contentAttrs = append(contentAttrs, s.Width(s.Auto))
+					}
+					if horiz || hasSize {
+						contentAttrs = append(contentAttrs, s.Height(s.Fill))
+					} else {
+						contentAttrs = append(contentAttrs, s.Height(s.Auto))
+					}
+				} else {
+					contentAttrs = append(contentAttrs,
+						s.Width(func() s.Length {
+							_ = ctrl.phaseSig.Get()
+							if !isHorizontalEdge(readEdge()) || uimath.FinitePositive(readSize()) {
+								return s.Fill
+							}
+							return s.Auto
+						}),
+						s.Height(func() s.Length {
+							_ = ctrl.phaseSig.Get()
+							if isHorizontalEdge(readEdge()) || uimath.FinitePositive(readSize()) {
+								return s.Fill
+							}
+							return s.Auto
+						}),
+					)
 				}
+				ui.Column().Style(contentAttrs...).Children(func() {
+					if body != nil {
+						body()
+					}
+				})
+			}
+			if o.UnmountOnClose {
+				ui.Show(visible.Get, mountContent)
 			} else {
-				content.FillWidth()
-				if size > 0 {
-					content.FillHeight()
-				}
+				mountContent()
 			}
-			if !frame.Visible {
-				content.Hidden(true)
-			}
-			content.Children(func() {
-				if body != nil {
-					body()
-				}
-			})
 		})
 	})
+
+	return host
 }
 
-func renderPushPanelReveal(c *ui.Context, slot ui.Element, st *panelRevealLocalState, frame PanelRevealFrame, edge PanelRevealEdge, horizontal, explicitSize bool, targetSize float32, o PanelRevealOptions, body func()) {
-	flushing := frame.NeedsLayerFlush()
-	watchingDisabled := frame.NeedsDisabledWatch()
-	mountBody := !o.UnmountOnClose || frame.Visible
+func appendOverlayAnchorAttrs(attrs []s.Attr, edge PanelRevealEdge, size float32) []s.Attr {
+	switch edge {
+	case PanelEdgeLeft:
+		attrs = append(attrs, s.Top(0), s.Bottom(0), s.Left(0), s.MaxWidth(s.Percent(100)))
+	case PanelEdgeTop:
+		attrs = append(attrs, s.Top(0), s.Left(0), s.Right(0), s.MaxHeight(s.Percent(100)))
+	case PanelEdgeBottom:
+		attrs = append(attrs, s.Bottom(0), s.Left(0), s.Right(0), s.MaxHeight(s.Percent(100)))
+	default: // PanelEdgeRight
+		attrs = append(attrs, s.Top(0), s.Bottom(0), s.Right(0), s.MaxWidth(s.Percent(100)))
+	}
+	if uimath.FinitePositive(size) {
+		if isHorizontalEdge(edge) {
+			attrs = append(attrs, s.Width(size))
+		} else {
+			attrs = append(attrs, s.Height(size))
+		}
+	}
+	return attrs
+}
 
-	animSize := float32(0)
-	switch {
-	case !frame.Visible && (flushing || watchingDisabled):
-		// Keep a zero-extent unclipped slot while closed only when a 1x1
-		// transparent flush box or late-disabled probe must paint so MyGo
-		// drops retained effect bitmaps and detects ancestor re-enabling.
-		if horizontal {
-			slot.Width(0)
-		} else {
-			slot.Height(0)
+func buildPushPanelReveal[V ui.BoolValue](
+	open V,
+	o PanelRevealOptions,
+	stepOpts PanelRevealStepOptions,
+	readEdge func() PanelRevealEdge,
+	readSize func() float32,
+	body func(),
+) ui.Element {
+	c := ui.Current()
+	slot := ui.Box().Style(s.MinWidth(0), s.MinHeight(0), s.NoShrink(true))
+
+	var (
+		measuredW float32
+		measuredH float32
+		visibleOk bool
+	)
+	targetFor := func(edge PanelRevealEdge) (target float32, explicit bool) {
+		sz := ui.Untrack(readSize)
+		if uimath.FinitePositive(sz) {
+			return sz, true
 		}
-		st.builtVisibleBox = false
-	case !frame.Visible:
-		slot.Hidden(true)
-		st.builtVisibleBox = false
-	case frame.Active && targetSize > 0:
-		animSize = targetSize * frame.Progress
-		if horizontal {
-			slot.Width(animSize).Clip()
-		} else {
-			slot.Height(animSize).Clip()
+		if isHorizontalEdge(edge) {
+			return measuredW, false
 		}
-		st.builtVisibleBox = animSize >= 1
-	default:
-		// Only lock the settled open slot when Size was explicitly specified;
-		// auto-sized panels stay in natural flow so dynamic content updates
-		// re-measure cleanly on every build.
-		if explicitSize {
-			if horizontal {
-				slot.Width(targetSize)
-			} else {
-				slot.Height(targetSize)
+		return measuredH, false
+	}
+
+	ctrl := newPanelReveal(slot, open, panelRevealConfig{
+		step: stepOpts,
+		trustInView: func() bool {
+			return visibleOk
+		},
+		coldSnap: func(opening bool, edge PanelRevealEdge) bool {
+			if !opening {
+				return false
+			}
+			target, explicit := targetFor(edge)
+			return !explicit && target <= 0
+		},
+	})
+	visibleOk = ctrl.lastOpen
+
+	inView := slot.InView(ui.InViewOptions{})
+	slotSize := slot.Size()
+
+	// Record natural layout measurements only while settled open without an
+	// explicit Size so animated or explicitly sized frames never clobber the
+	// measured intrinsic extent.
+	ui.Watch(slotSize.Get, func(sz ui.Size, _ ui.Size) {
+		if !ctrl.alive {
+			return
+		}
+		f := ui.Untrack(ctrl.frame.Get)
+		if !f.Open || f.Active {
+			return
+		}
+		if uimath.FinitePositive(ui.Untrack(readSize)) {
+			return
+		}
+		if isHorizontalEdge(f.Edge) {
+			if sz.Height > 0 {
+				measuredW = sz.Width
+			}
+		} else {
+			if sz.Width > 0 {
+				measuredH = sz.Height
 			}
 		}
-		st.builtVisibleBox = true
+	})
+
+	// Track whether the slot has reached a visible >=1 DIP box; once it does,
+	// verify after that frame commits whether a hidden ancestor kept InView false.
+	hasVisibleBox := ui.NewMemo(func() bool {
+		f := ctrl.frame.Get()
+		if !f.Visible {
+			return false
+		}
+		if !f.Active {
+			return true
+		}
+		target, _ := targetFor(f.Edge)
+		return target > 0 && target*f.Progress >= 1
+	})
+	visWatchInit := false
+	ui.Watch(hasVisibleBox.Get, func(vis, _ bool) {
+		if !visWatchInit {
+			visWatchInit = true
+			return
+		}
+		if !ctrl.alive {
+			return
+		}
+		visibleOk = vis
+		if !vis {
+			return
+		}
+		c.Post(func() {
+			if !ctrl.alive {
+				return
+			}
+			if !inView.Peek() && ctrl.active {
+				ctrl.Snap()
+			}
+		})
+	})
+
+	visible := ui.NewMemo(func() bool { return ctrl.frame.Get().Visible })
+	slotHidden := ui.NewMemo(func() bool {
+		return !visible.Get() && !ctrl.disabledSig.Get()
+	})
+	layerHidden := ui.NewMemo(func() bool { return !visible.Get() })
+
+	type pushLayoutState struct {
+		visible  bool
+		active   bool
+		edge     PanelRevealEdge
+		target   float32
+		explicit bool
 	}
+	pushLayout := ui.NewMemo(func() pushLayoutState {
+		ph := ctrl.phaseSig.Get()
+		sz := readSize()
+		var target float32
+		explicit := uimath.FinitePositive(sz)
+		if explicit {
+			target = sz
+		} else if isHorizontalEdge(ph.edge) {
+			target = measuredW
+		} else {
+			target = measuredH
+		}
+		return pushLayoutState{
+			visible:  ph.open || ph.active,
+			active:   ph.active,
+			edge:     ph.edge,
+			target:   target,
+			explicit: explicit,
+		}
+	})
+
+	slot.Style(
+		s.Width(func() s.Length {
+			st := pushLayout.Get()
+			if !isHorizontalEdge(st.edge) {
+				return s.Fill
+			}
+			if !st.visible {
+				return s.Px(0)
+			}
+			if st.active && st.target > 0 {
+				return s.Px(st.target * ctrl.frame.Get().Progress)
+			}
+			if st.explicit {
+				return s.Px(st.target)
+			}
+			return s.Auto
+		}),
+		s.Height(func() s.Length {
+			st := pushLayout.Get()
+			if isHorizontalEdge(st.edge) {
+				return s.Fill
+			}
+			if !st.visible {
+				return s.Px(0)
+			}
+			if st.active && st.target > 0 {
+				return s.Px(st.target * ctrl.frame.Get().Progress)
+			}
+			if st.explicit {
+				return s.Px(st.target)
+			}
+			return s.Auto
+		}),
+		s.Overflow(func() s.OverflowMode {
+			st := pushLayout.Get()
+			if st.visible && st.active && st.target > 0 {
+				return s.Clip
+			}
+			return s.Visible
+		}),
+	).Hidden(slotHidden.Get)
 
 	slot.Children(func() {
-		if watchingDisabled && (!frame.Visible || !frame.Active || animSize >= 1) {
-			c.Key("panel-disabled-watch")
-			probe := anchorEdgeFlushBox(ui.Box(c).Absolute(), edge).PassThrough().IgnoreInput(true).AccessHidden(true)
-			st.reveal.WatchDisabled(c, probe)
-		}
-
-		c.Key("panel-layer")
-		layer := ui.Box(c).MinWidth(0).MinHeight(0)
-		switch {
-		case !frame.Visible && flushing:
-			flushClosedPanelLayer(layer.Absolute(), frame)
-		case !frame.Visible:
-			layer.Hidden(true).Fill().Disabled(true).DimDisabled(false).IgnoreInput(true).AccessHidden(true)
-		case frame.Active && targetSize > 0:
-			anchorPushLayer(layer.Absolute(), edge, targetSize)
-			applyPanelLayer(layer, frame)
-		default:
-			if explicitSize {
-				layer.Fill()
-			} else if horizontal {
-				layer.FillHeight()
+		probeAttrs := []s.Attr{s.Position(s.Absolute), s.Width(1), s.Height(1)}
+		if o.EdgeFunc == nil {
+			edge := normalizePanelEdge(o.Edge)
+			if edge == PanelEdgeBottom {
+				probeAttrs = append(probeAttrs, s.Bottom(0))
 			} else {
-				layer.FillWidth()
+				probeAttrs = append(probeAttrs, s.Top(0))
 			}
-			applyPanelLayer(layer, frame)
+			if edge == PanelEdgeRight {
+				probeAttrs = append(probeAttrs, s.Right(0))
+			} else {
+				probeAttrs = append(probeAttrs, s.Left(0))
+			}
+		} else {
+			probeAttrs = append(probeAttrs,
+				s.Top(func() s.Length {
+					if pushLayout.Get().edge == PanelEdgeBottom {
+						return 0
+					}
+					return s.Px(0)
+				}),
+				s.Bottom(func() s.Length {
+					if pushLayout.Get().edge == PanelEdgeBottom {
+						return s.Px(0)
+					}
+					return 0
+				}),
+				s.Left(func() s.Length {
+					if pushLayout.Get().edge == PanelEdgeRight {
+						return 0
+					}
+					return s.Px(0)
+				}),
+				s.Right(func() s.Length {
+					if pushLayout.Get().edge == PanelEdgeRight {
+						return s.Px(0)
+					}
+					return 0
+				}),
+			)
 		}
+		probe := ui.Box().Style(probeAttrs...).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		ctrl.WatchDisabled(probe)
+
+		layer := ui.Box().Style(
+			s.MinWidth(0), s.MinHeight(0),
+			s.Position(func() s.PositionMode {
+				st := pushLayout.Get()
+				if st.visible && st.active && st.target > 0 {
+					return s.Absolute
+				}
+				return s.Relative
+			}),
+			s.Top(func() s.Length {
+				st := pushLayout.Get()
+				if st.visible && st.active && st.target > 0 && st.edge != PanelEdgeTop {
+					return s.Px(0)
+				}
+				return 0
+			}),
+			s.Bottom(func() s.Length {
+				st := pushLayout.Get()
+				if st.visible && st.active && st.target > 0 && st.edge != PanelEdgeBottom {
+					return s.Px(0)
+				}
+				return 0
+			}),
+			s.Left(func() s.Length {
+				st := pushLayout.Get()
+				if st.visible && st.active && st.target > 0 && st.edge != PanelEdgeLeft {
+					return s.Px(0)
+				}
+				return 0
+			}),
+			s.Right(func() s.Length {
+				st := pushLayout.Get()
+				if st.visible && st.active && st.target > 0 && st.edge != PanelEdgeRight {
+					return s.Px(0)
+				}
+				return 0
+			}),
+			s.Width(func() s.Length {
+				st := pushLayout.Get()
+				if st.visible && st.active && st.target > 0 {
+					if isHorizontalEdge(st.edge) {
+						return s.Px(st.target)
+					}
+					return 0
+				}
+				if st.explicit || !isHorizontalEdge(st.edge) {
+					return s.Fill
+				}
+				return s.Auto
+			}),
+			s.Height(func() s.Length {
+				st := pushLayout.Get()
+				if st.visible && st.active && st.target > 0 {
+					if !isHorizontalEdge(st.edge) {
+						return s.Px(st.target)
+					}
+					return 0
+				}
+				if st.explicit || isHorizontalEdge(st.edge) {
+					return s.Fill
+				}
+				return s.Auto
+			}),
+		).Hidden(layerHidden.Get)
+
+		ctrl.ApplyContent(layer)
 
 		layer.Children(func() {
-			if !mountBody {
-				return
+			mountContent := func() {
+				ui.Column().Style(
+					s.MinWidth(0), s.MinHeight(0),
+					s.Width(func() s.Length {
+						st := pushLayout.Get()
+						if st.explicit || (st.active && st.target > 0) || !isHorizontalEdge(st.edge) {
+							return s.Fill
+						}
+						return s.Auto
+					}),
+					s.Height(func() s.Length {
+						st := pushLayout.Get()
+						if st.explicit || (st.active && st.target > 0) || isHorizontalEdge(st.edge) {
+							return s.Fill
+						}
+						return s.Auto
+					}),
+				).Children(func() {
+					if body != nil {
+						body()
+					}
+				})
 			}
-			c.Key("panel-content")
-			content := ui.Column(c).MinWidth(0).MinHeight(0)
-			if explicitSize || (frame.Active && targetSize > 0) {
-				content.Fill()
-			} else if horizontal {
-				content.FillHeight()
+			if o.UnmountOnClose {
+				ui.Show(visible.Get, mountContent)
 			} else {
-				content.FillWidth()
+				mountContent()
 			}
-			if !frame.Visible {
-				content.Hidden(true)
-			}
-			content.Children(func() {
-				if body != nil {
-					body()
-				}
-			})
 		})
 	})
-}
 
-func flushClosedPanelLayer(layer ui.Element, frame PanelRevealFrame) {
-	anchorEdgeFlushBox(layer, frame.Edge).PassThrough().IgnoreInput(true).Disabled(true).DimDisabled(false).AccessHidden(true)
-	layer.Draw(func(_ *ui.Painter, _ ui.Rect) { frame.MarkLayerFlushed() })
-}
-
-func applyPanelLayer(layer ui.Element, frame PanelRevealFrame) {
-	frame.ApplyContent(layer)
-	st := frame.state
-	if st.hasEffectLayer && frame.Opacity == 1 && frame.Blur == 0 {
-		gen := st.effectGen
-		layer.Draw(func(_ *ui.Painter, _ ui.Rect) { st.markLayerFlushed(gen) })
-	}
-}
-
-func anchorOverlayEdge(el ui.Element, edge PanelRevealEdge, horizontal bool, size float32) ui.Element {
-	switch edge {
-	case PanelEdgeLeft:
-		el.Top(0).Bottom(0).Left(0).MaxWidthPercent(100)
-	case PanelEdgeTop:
-		el.Top(0).Left(0).Right(0).MaxHeightPercent(100)
-	case PanelEdgeBottom:
-		el.Bottom(0).Left(0).Right(0).MaxHeightPercent(100)
-	default: // PanelEdgeRight
-		el.Top(0).Bottom(0).Right(0).MaxWidthPercent(100)
-	}
-	if size > 0 {
-		if horizontal {
-			el.Width(size)
-		} else {
-			el.Height(size)
-		}
-	}
-	return el
-}
-
-func anchorPushLayer(el ui.Element, edge PanelRevealEdge, size float32) ui.Element {
-	switch edge {
-	case PanelEdgeLeft:
-		return el.Top(0).Bottom(0).Right(0).Width(size)
-	case PanelEdgeTop:
-		return el.Left(0).Right(0).Bottom(0).Height(size)
-	case PanelEdgeBottom:
-		return el.Left(0).Right(0).Top(0).Height(size)
-	default: // PanelEdgeRight
-		return el.Top(0).Bottom(0).Left(0).Width(size)
-	}
-}
-
-func anchorEdgeFlushBox(el ui.Element, edge PanelRevealEdge) ui.Element {
-	switch edge {
-	case PanelEdgeRight:
-		return el.Top(0).Right(0).Size(1, 1)
-	case PanelEdgeBottom:
-		return el.Left(0).Bottom(0).Size(1, 1)
-	default:
-		return el.Top(0).Left(0).Size(1, 1)
-	}
+	return slot
 }

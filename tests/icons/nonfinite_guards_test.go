@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -14,7 +15,7 @@ func TestAnimatedIconsNonFinitePhaseProgressAndRect(t *testing.T) {
 	nan := float32(math.NaN())
 	pinf := float32(math.Inf(1))
 	ninf := float32(math.Inf(-1))
-	ink := ui.RGB(235, 240, 248)
+	ink := s.RGB(235, 240, 248)
 
 	blank := renderIconImage(t, 32, func(*ui.Painter, ui.Rect) {})
 
@@ -96,20 +97,20 @@ func TestAnimatedIconsNonFinitePhaseProgressAndRect(t *testing.T) {
 func TestFileTypeAndFolderNonFiniteSizeFallback(t *testing.T) {
 	badSizes := []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1)), 0, -8}
 
-	wantGo := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "main.go", 16, theme.Tint{}) })
-	wantTxt := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "notes.txt", 16, theme.Tint{}) })
-	wantFolder := renderFileIcon(false, func(c *ui.Context) { icons.DrawFolder(c, true, 16, theme.Tint{}) })
+	wantGo := renderFileIcon(t, theme.AppearanceLight, func() { icons.DrawFileType("main.go", 16, theme.Tint{}) })
+	wantTxt := renderFileIcon(t, theme.AppearanceLight, func() { icons.DrawFileType("notes.txt", 16, theme.Tint{}) })
+	wantFolder := renderFileIcon(t, theme.AppearanceLight, func() { icons.DrawFolder(true, 16, theme.Tint{}) })
 
 	for _, bad := range badSizes {
-		gotGo := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "main.go", bad, theme.Tint{}) })
+		gotGo := renderFileIcon(t, theme.AppearanceLight, func() { icons.DrawFileType("main.go", bad, theme.Tint{}) })
 		if !bytes.Equal(wantGo.Pix, gotGo.Pix) {
 			t.Fatalf("DrawFileType(main.go, %v) did not fall back to 16 DIP", bad)
 		}
-		gotTxt := renderFileIcon(false, func(c *ui.Context) { icons.DrawFileType(c, "notes.txt", bad, theme.Tint{}) })
+		gotTxt := renderFileIcon(t, theme.AppearanceLight, func() { icons.DrawFileType("notes.txt", bad, theme.Tint{}) })
 		if !bytes.Equal(wantTxt.Pix, gotTxt.Pix) {
 			t.Fatalf("DrawFileType(notes.txt, %v) did not fall back to 16 DIP", bad)
 		}
-		gotFolder := renderFileIcon(false, func(c *ui.Context) { icons.DrawFolder(c, true, bad, theme.Tint{}) })
+		gotFolder := renderFileIcon(t, theme.AppearanceLight, func() { icons.DrawFolder(true, bad, theme.Tint{}) })
 		if !bytes.Equal(wantFolder.Pix, gotFolder.Pix) {
 			t.Fatalf("DrawFolder(open, %v) did not fall back to 16 DIP", bad)
 		}

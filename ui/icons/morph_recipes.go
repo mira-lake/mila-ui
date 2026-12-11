@@ -3,6 +3,7 @@ package icons
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -76,11 +77,17 @@ func paintMorphRecipe(
 	r ui.Rect,
 	variant MorphVariant,
 	progress float32,
-	ink ui.Color,
-	checkInk ui.Color,
+	ink s.Color,
+	checkInk s.Color,
 	strokeUnits float32,
 ) {
-	if p == nil || !variant.Valid() || !validIconRect(r) || ink.A == 0 {
+	if p == nil || !variant.Valid() || !validIconRect(r) {
+		return
+	}
+	if t := p.Theme(); t != nil {
+		ink = t.Resolve(ink)
+	}
+	if ink.A == 0 {
 		return
 	}
 	t := float32(0)
@@ -176,7 +183,7 @@ func emitMorphRoundRect(dst *ui.Path, ox, oy, scale, x, y, w, h, rx float32) {
 	dst.Close()
 }
 
-func paintMorphSidebar(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, ink ui.Color, t float32) {
+func paintMorphSidebar(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, ink s.Color, t float32) {
 	emitMorphRoundRect(scratch, ox, oy, scale, 3, 3, 18, 18, 2)
 	p.StrokePath(scratch, sw, ink)
 
@@ -185,7 +192,7 @@ func paintMorphSidebar(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float3
 	p.StrokePath(scratch, sw, ink)
 }
 
-func paintMorphList(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, ink ui.Color, t float32) {
+func paintMorphList(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, ink s.Color, t float32) {
 	y := lerp32(11, 5, t)
 	h := lerp32(2, 14, t)
 	emitMorphRoundRect(scratch, ox, oy, scale, 2, y, 2, h, 1)
@@ -205,7 +212,7 @@ var morphGridCells = [4][2]float32{
 	{13, 13},
 }
 
-func paintMorphGrid(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, ink ui.Color, t float32) {
+func paintMorphGrid(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, ink s.Color, t float32) {
 	shift := lerp32(0, 0.5, t)
 	side := lerp32(7, 6, t)
 	rx := lerp32(1, 3, t)
@@ -220,7 +227,7 @@ var (
 	morphCompactTight  = [3]float32{9, 12, 15}
 )
 
-func paintMorphCompact(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, ink ui.Color, t float32) {
+func paintMorphCompact(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, ink s.Color, t float32) {
 	for i := range morphCompactSpread {
 		y := lerp32(morphCompactSpread[i], morphCompactTight[i], t)
 		emitMorphLine(scratch, ox, oy, scale, 4, y, 20, y)
@@ -228,7 +235,7 @@ func paintMorphCompact(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float3
 	}
 }
 
-func paintMorphMenu(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, ink ui.Color, t float32) {
+func paintMorphMenu(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, ink s.Color, t float32) {
 	topX1 := lerp32(4, 6, t)
 	topX2 := lerp32(20, 18, t)
 	topY2 := lerp32(6, 18, t)
@@ -252,7 +259,7 @@ func paintMorphMenu(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, 
 	p.StrokePath(scratch, sw, ink)
 }
 
-func paintMorphSearch(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, ink ui.Color, t float32) {
+func paintMorphSearch(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, ink s.Color, t float32) {
 	radius := lerp32(6, 7, t)
 	scratch.Reset().Cap(ui.RoundCap).Join(ui.RoundJoin).
 		Circle(ox+10*scale, oy+10*scale, radius*scale)
@@ -264,7 +271,7 @@ func paintMorphSearch(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32
 	p.StrokePath(scratch, sw, ink)
 }
 
-func paintMorphPlay(p *ui.Painter, scratch *ui.Path, ox, oy, scale float32, ink ui.Color, t float32) {
+func paintMorphPlay(p *ui.Painter, scratch *ui.Path, ox, oy, scale float32, ink s.Color, t float32) {
 	x0, y0 := lerp32(8, 7, t), lerp32(5, 7, t)
 	x1, y1 := lerp32(8, 7, t), lerp32(19, 17, t)
 	x2, y2 := float32(17), lerp32(12, 17, t)
@@ -278,7 +285,7 @@ func paintMorphPlay(p *ui.Painter, scratch *ui.Path, ox, oy, scale float32, ink 
 	p.FillPath(scratch, ink)
 }
 
-func paintMorphCheck(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, ink, checkInk ui.Color, t float32) {
+func paintMorphCheck(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32, ink, checkInk s.Color, t float32) {
 	emitMorphRoundRect(scratch, ox, oy, scale, 4, 4, 16, 16, 4)
 	p.StrokePath(scratch, sw, ink)
 
@@ -293,8 +300,10 @@ func paintMorphCheck(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32,
 	p.FillPath(scratch, fillInk)
 
 	mark := checkInk
-	if mark == (ui.Color{}) {
+	if !mark.IsSet() {
 		mark = morphContrastColor(ink, p.Theme())
+	} else if th := p.Theme(); th != nil {
+		mark = th.Resolve(mark)
 	}
 	if mark.A == 0 {
 		return
@@ -313,12 +322,12 @@ func paintMorphCheck(p *ui.Painter, scratch *ui.Path, ox, oy, scale, sw float32,
 }
 
 var (
-	morphFallbackLight = ui.LightTheme().Background
-	morphFallbackDark  = ui.LightTheme().Text
+	morphFallbackLight = s.RGB(255, 255, 255)
+	morphFallbackDark  = s.RGB(24, 24, 27)
 )
 
-func morphBestContrast(fill [4]uint8, fillLum float64, candidates []ui.Color) ui.Color {
-	var best ui.Color
+func morphBestContrast(fill [4]uint8, fillLum float64, candidates []s.Color) s.Color {
+	var best s.Color
 	bestRatio := float64(-1)
 	for _, cand := range candidates {
 		if cand.A == 0 {
@@ -339,24 +348,34 @@ func morphBestContrast(fill [4]uint8, fillLum float64, candidates []ui.Color) ui
 	return best
 }
 
-func morphContrastColor(ink ui.Color, t *ui.Theme) ui.Color {
+func morphContrastColor(ink s.Color, t *ui.Theme) s.Color {
+	if t != nil {
+		ink = t.Resolve(ink)
+	}
 	fill := morphRGBA(ink)
-	if t != nil && t.Background.A > 0 {
-		fill = morphBlendOver(fill, morphRGBA(t.Background))
+	if t != nil {
+		bg := t.Resolve(t.Background)
+		if bg.A > 0 {
+			fill = morphBlendOver(fill, morphRGBA(bg))
+		}
 	}
 	fillLum := morphRGBLuminance(fill)
 
 	if t != nil {
-		candidates := [3]ui.Color{t.Background, t.Text, t.Surface}
+		candidates := [3]s.Color{
+			t.Resolve(t.Background),
+			t.Resolve(t.Text),
+			t.Resolve(t.Surface),
+		}
 		if best := morphBestContrast(fill, fillLum, candidates[:]); best.A > 0 {
 			return best
 		}
 	}
-	fallback := [2]ui.Color{morphFallbackLight, morphFallbackDark}
+	fallback := [2]s.Color{morphFallbackLight, morphFallbackDark}
 	return morphBestContrast(fill, fillLum, fallback[:])
 }
 
-func morphRGBA(c ui.Color) [4]uint8 {
+func morphRGBA(c s.Color) [4]uint8 {
 	return [4]uint8{c.R, c.G, c.B, c.A}
 }
 
@@ -386,11 +405,11 @@ func morphBlendOver(fg, bg [4]uint8) [4]uint8 {
 
 func morphRGBLuminance(rgba [4]uint8) float64 {
 	lin := func(v uint8) float64 {
-		s := float64(v) / 255.0
-		if s <= 0.04045 {
-			return s / 12.92
+		c := float64(v) / 255.0
+		if c <= 0.04045 {
+			return c / 12.92
 		}
-		return math.Pow((s+0.055)/1.055, 2.4)
+		return math.Pow((c+0.055)/1.055, 2.4)
 	}
 	return 0.2126*lin(rgba[0]) + 0.7152*lin(rgba[1]) + 0.0722*lin(rgba[2])
 }
