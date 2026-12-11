@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -11,15 +12,20 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // RelativeTimeOptions describes an event observed at an explicit Now.
 // A zero Time or Now means unknown. Time's location controls absolute dates;
 // convert it with Time.In before calling to choose the viewer's time zone.
+// Optional *Func fields override their static counterparts reactively when non-nil.
 type RelativeTimeOptions struct {
-	Time, Now time.Time
-	Label     string
+	Time, Now    time.Time
+	TimeFunc     func() time.Time
+	NowFunc      func() time.Time
+	Label        string
+	LabelFunc    func() string
+	Disabled     bool
+	DisabledFunc func() bool
 }
 
 // FormatRelativeTime formats an event using the requested locale and host catalog.
@@ -77,6 +83,16 @@ func FormatRelativeTime(event, now time.Time, language string) string {
 	return format("inlineTimePast", map[string]any{"time": text})
 }
 
+type relativeSnap struct {
+	value       string
+	label       string
+	detail      string
+	date        string
+	note        string
+	description string
+	timeZero    bool
+}
+
 // RelativeTime renders a compact event timestamp independent of duration timers.
 // It exposes the full date, numeric UTC offset and zone in native semantics and
 // a tooltip. Its native button opens the same detail on Enter, Space or pointer;
@@ -84,80 +100,237 @@ func FormatRelativeTime(event, now time.Time, language string) string {
 // function never reads a clock, schedules time refreshes or starts a ticker.
 // Detail text is selectable; its copy action writes the displayed full date
 // without future/observation annotations and is disabled for an unknown event.
-func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
-	value := FormatRelativeTime(o.Time, o.Now, i18n.ResolveLocale(c))
-	label := o.Label
-	if label == "" {
-		label = i18n.Text(c, "inlineTimeLabel", nil)
-	}
-	detail := i18n.Text(c, "inlineTimeUnknown", nil)
-	date := ""
-	note := ""
-	if !o.Time.IsZero() {
-		date = o.Time.Format("2006-01-02 15:04:05 -07:00 MST")
-		detail = date
-		if o.Now.IsZero() {
-			note = i18n.Text(c, "inlineTimeUnknownNow", nil)
-		} else if o.Time.After(o.Now) {
-			note = i18n.Text(c, "inlineTimeFutureDetail", nil)
+func RelativeTime(o RelativeTimeOptions) ui.Element {
+	c := ui.Current()
+	readTime, _, _ := timeOpt(o.Time, o.TimeFunc)
+	readNow, _, _ := timeOpt(o.Now, o.NowFunc)
+	readLabel, _, _ := stringOpt(o.Label, o.LabelFunc)
+	readDisabled, disabledDyn, initDisabled := boolOpt(o.Disabled, o.DisabledFunc)
+
+	snapMemo := ui.NewMemo(func() relativeSnap {
+		loc := i18n.ResolveLocaleIn(c)
+		ev := readTime()
+		now := readNow()
+		val := FormatRelativeTime(ev, now, loc)
+		label := readLabel()
+		if label == "" {
+			label = i18n.TextFor(loc, "inlineTimeLabel", nil)
 		}
-	}
-	description := detail
-	if note != "" {
-		description += " · " + note
-	}
-	tok := theme.TokensOf(c)
-	root := button.Button(c, label, button.Options{
-		Style: button.Style{Variant: button.Quiet, Size: button.Compact},
-		Content: func() {
-			ui.Text(c, value).FontSize(tok.Typography.Caption).FontFeatures("tnum").SingleLine().AccessHidden(true)
-		},
-	}).Padding(0, 4).MinWidth(0).AlignSelf(ui.Start).Radius(tok.Radius.Control).Value(value).Description(description)
-	open := ui.Local(root, "relative-time-detail", func() bool { return false })
-	act := overlay.WatchAnchor(c, root, open, nil)
-	if !*open {
-		root.Tooltip(description)
-	}
-	if *open {
-		root.Background(tok.Action.GhostHover).TextColor(tok.Action.OnGhost)
-	} else {
-		root.TextColor(tok.Text.Muted)
-	}
-	toggle := func() {
-		if !root.IsDisabled() {
-			*open = !*open
+		detail := i18n.TextFor(loc, "inlineTimeUnknown", nil)
+		date := ""
+		note := ""
+		if !ev.IsZero() {
+			date = ev.Format("2006-01-02 15:04:05 -07:00 MST")
+			detail = date
+			if now.IsZero() {
+				note = i18n.TextFor(loc, "inlineTimeUnknownNow", nil)
+			} else if ev.After(now) {
+				note = i18n.TextFor(loc, "inlineTimeFutureDetail", nil)
+			}
 		}
-	}
-	root.Expanded(*open).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
-	dismiss := func() { *open = false }
-	var openPtr *bool
-	if act != nil {
-		openPtr = open
-		root.OnShortcut(0, ui.KeyEscape, dismiss)
-	}
-	c.Key("relative-time-popover-" + strconv.FormatUint(root.ID(), 10))
-	panel := surface.PopoverWith(c, root, openPtr, surface.PopoverOptions{
-		AutoWidth: true,
-		MaxWidth:  340,
-		Padding:   10,
-		Gap:       6,
-		NoScroll:  true,
-	}, func() {
-		ui.Text(c, label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-		ui.Text(c, detail).MinWidth(0).FontSize(tok.Typography.Body).FontFeatures("tnum").Selectable()
+		desc := detail
 		if note != "" {
-			ui.Text(c, note).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+			desc += " · " + note
 		}
-		copy := button.Button(c.Key("copy"), i18n.Text(c, "inlineTimeCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: o.Time.IsZero()}}).
-			Margin(2, 0, 0, 0).AlignSelf(ui.Start)
-		status := clipboard.BindWhen(c, copy, date, func() string { return date }, 2*time.Second, act)
-		if key := status.FeedbackKey(); key != "" {
-			copy.Description(i18n.Text(c, key, nil))
+		return relativeSnap{
+			value:       val,
+			label:       label,
+			detail:      detail,
+			date:        date,
+			note:        note,
+			description: desc,
+			timeZero:    ev.IsZero(),
 		}
 	})
-	if panel.Valid() {
-		// Focused details take Escape before another open overlay can claim it.
-		panel.OnShortcut(0, ui.KeyEscape, dismiss).Padding(10, 12).Margin(4, 0, 0, 0)
+
+	open := ui.NewSignal(false)
+	alive := true
+	ui.OnCleanup(func() {
+		alive = false
+		if open.Peek() {
+			open.Set(false)
+		}
+	})
+
+	btnStyle := button.Style{Variant: button.Quiet, Size: button.Compact}
+	if disabledDyn {
+		btnStyle.DisabledFunc = readDisabled
+	} else if initDisabled {
+		btnStyle.Disabled = true
 	}
+
+	probe := newHostProbe(true, nil, func(dis bool) {
+		if dis && open.Peek() {
+			open.Set(false)
+		}
+	})
+	tokens := probe.Tokens()
+
+	root := button.Button(func() string { return snapMemo.Get().label }, button.Options{
+		Style: btnStyle,
+		Content: func() {
+			ui.Text(func() string { return snapMemo.Get().value }).Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(
+					s.FontSize(tok.Typography.Caption),
+					s.FontFeatures("tnum"),
+					s.SingleLine(true),
+				)
+			})).AccessHidden(true)
+		},
+	})
+	overlay.BindAnchorLifecycle(root)
+	probe.Attach(root)
+
+	root.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		isOpen := open.Get()
+		base := s.Of(
+			s.Padding(0, 4),
+			s.MinWidth(0),
+			s.AlignSelf(s.Start),
+			s.Radius(tok.Radius.Control),
+		)
+		if isOpen {
+			return s.Of(
+				base,
+				s.Background(tok.Action.GhostHover),
+				s.TextColor(tok.Action.OnGhost),
+				s.Disabled(s.Background(s.Transparent), s.TextColor(tok.Disabled.Text)),
+			)
+		}
+		return s.Of(
+			base,
+			s.TextColor(tok.Text.Muted),
+			s.Disabled(s.TextColor(tok.Disabled.Text)),
+		)
+	})).
+		Value(func() string { return snapMemo.Get().value }).
+		Description(func() string {
+			if !open.Get() {
+				return ""
+			}
+			return snapMemo.Get().description
+		}).
+		Tooltip(func() string {
+			if open.Get() {
+				return ""
+			}
+			return snapMemo.Get().description
+		}).
+		Expanded(open)
+
+	syncDisabled := boolReaderFunc{
+		get:  func() bool { return readDisabled() || probe.Get() },
+		peek: func() bool { return ui.Untrack(readDisabled) || probe.Peek() },
+	}
+	act := overlay.WatchAnchorWith(root, overlay.WatchAnchorOptions{
+		Open:     open,
+		Disabled: syncDisabled,
+	})
+
+	rootGuard := attachPressReleaseGuard(root, nil, probe, func() bool {
+		return ui.Untrack(readDisabled)
+	})
+	root.OnClick(func() {
+		if !alive || !rootGuard.AllowClick() {
+			return
+		}
+		open.Set(!open.Peek())
+	})
+	root.OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Mods == 0 && ev.Key == ui.KeyEscape && open.Peek() {
+			open.Set(false)
+			return true
+		}
+		return false
+	})
+
+	dateMemo := ui.NewMemo(func() string { return snapMemo.Get().date })
+	noteMemo := ui.NewMemo(func() string { return snapMemo.Get().note })
+	hasNoteMemo := ui.NewMemo(func() bool { return noteMemo.Get() != "" })
+	copyDisabledMemo := ui.NewMemo(func() bool { return snapMemo.Get().timeZero })
+
+	popOpts := surface.PopoverOptions{
+		AutoWidth:    true,
+		MaxWidth:     340,
+		Padding:      10,
+		Gap:          6,
+		NoScroll:     true,
+		DisabledFunc: syncDisabled.Get,
+		Configure: func(panel ui.Element) {
+			panel.Style(s.Padding(10, 12), s.Margin(4, 0, 0, 0))
+			// Focused details take Escape before another open overlay can claim it.
+			panel.OnKey(func(ev ui.KeyEvent) bool {
+				if ev.Mods == 0 && ev.Key == ui.KeyEscape {
+					open.Set(false)
+					if root.Valid() {
+						root.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+					return true
+				}
+				return false
+			})
+		},
+	}
+
+	surface.PopoverWith(root, open, popOpts, func() {
+		ui.Text(func() string { return snapMemo.Get().label }).Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+		}))
+		ui.Text(func() string { return snapMemo.Get().detail }).Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			return s.Of(s.MinWidth(0), s.FontSize(tok.Typography.Body), s.FontFeatures("tnum"))
+		})).Selectable()
+		ui.Show(hasNoteMemo, func() {
+			ui.Text(noteMemo.Get).Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+			}))
+		})
+
+		copyBtn := button.Button(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "inlineTimeCopy", nil)
+		}, button.Options{
+			Icon:  icons.Copy(),
+			Style: button.Style{Variant: button.Neutral, Size: button.Small},
+		}).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
+
+		copyGuard := attachPressReleaseGuard(copyBtn, nil, probe, func() bool {
+			return copyDisabledMemo.Peek() || syncDisabled.Peek()
+		})
+
+		allowCopy := func() bool {
+			if !alive || !copyGuard.AllowClick() {
+				return false
+			}
+			ui.Flush()
+			if probe.IsDisabledSync() {
+				open.Set(false)
+				return false
+			}
+			if copyDisabledMemo.Peek() || syncDisabled.Peek() || !act() {
+				return false
+			}
+			return true
+		}
+
+		status := clipboard.Bind[string](copyBtn, func() string {
+			return dateMemo.Peek()
+		}, clipboard.Options[string]{
+			Source:   dateMemo,
+			Duration: 2 * time.Second,
+			Disabled: copyDisabledMemo,
+			Allow:    allowCopy,
+		})
+		copyBtn.Description(func() string {
+			if key := status.Get().FeedbackKey(); key != "" {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
+			}
+			return ""
+		})
+	})
+
 	return root
 }

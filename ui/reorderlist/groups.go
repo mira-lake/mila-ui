@@ -14,8 +14,7 @@ import (
 // to leave or reorder. Empty groups keep a visible receiving header and can
 // display a quiet EmptyMessage placeholder. Collapsed hides this group's items
 // behind its header while still allowing drops onto an accepting header.
-// HeaderActions builds synchronously within the current frame and must not
-// retain Context or returned elements.
+// HeaderActions builds synchronously within the current scope.
 type Group struct {
 	ID             string
 	Title          string
@@ -44,9 +43,11 @@ type GroupMove struct {
 // per-group two-digit 1-based ordinals. OnToggleCollapse makes group headers
 // interactive fold toggles whose collapsed state remains host-owned. OnMove
 // fires once on a valid drop or keyboard move.
+// Optional *Func fields override their static counterparts reactively when non-nil.
 type GroupOptions struct {
 	List             Options
 	ShowNumbers      bool
+	ShowNumbersFunc  func() bool
 	CanMove          func(GroupMove) bool
 	OnToggleCollapse func(groupID string, collapsed bool)
 	OnMove           func(GroupMove)
@@ -108,75 +109,97 @@ func fromCoreGroupMove(m reordercore.GroupMove) GroupMove {
 }
 
 // Groups renders a finite vertical group sequence through the same keyed row,
-// grip, preview and AnimatePose machinery as List. Headers participate in flow
+// grip, preview and live-pose machinery as List. Headers participate in flow
 // displacement but cannot be dragged. Up/Down cross group boundaries one legal
 // step at a time, skipping RejectIncoming groups; Home/End move to the first or
-// last legal receiving position. Retain one State per mounted instance. Local
-// row state and focused handles follow item IDs across groups because all rows
-// share one keyed parent.
-func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Element {
-	if state == nil {
-		panic("reorderlist: Groups requires a non-nil *State")
-	}
-	layout := reordercore.BuildGroupLayout(&state.groupLayout, groupSlice(groups))
-	items, headers := groupRenderRows(groups, layout)
+// last legal receiving position. Retain one State per mounted instance (a nil
+// State normalizes safely). Local row state and focused handles follow item
+// IDs across groups because all rows share one keyed parent.
+func Groups[V ui.ListValue[Group]](state *State, groups V, o GroupOptions) ui.Element {
+	readGroups, _ := groupListVal(groups)
+	readShowNumbers, showDyn, showInit := boolOpt(o.ShowNumbers, o.ShowNumbersFunc)
+
 	opts := o.List
-	opts.HideNumbers = !o.ShowNumbers
+	if showDyn {
+		opts.HideNumbersFunc = func() bool { return !readShowNumbers() }
+		opts.HideNumbers = false
+	} else {
+		opts.HideNumbersFunc = nil
+		opts.HideNumbers = !showInit
+	}
 	opts.CanMove = nil
-
-	// Awaiting host adoption is not a second preview of the adopted sequence.
-	previewing, from, to := state.drag.PreviewVisualOrderMatching(len(items), layout.FullSnapshot)
-
-	config := listConfig{
-		grouped:          true,
-		layout:           layout,
-		headers:          headers,
-		onToggleCollapse: o.OnToggleCollapse,
-		normalizeTarget:  layout.NormalizeTarget,
-		groupTitle:       layout.GroupTitle,
-		matchSnapshot: func(snap []string) bool {
-			return reordercore.GroupsMatchSnapshot(groupSlice(groups), snap)
-		},
-		position: func(i int) (int, int) {
-			return layout.Position(i, previewing, from, to)
-		},
-	}
-	if o.ShowNumbers {
-		config.ordinal = func(i int) int {
-			return layout.Ordinal(i, previewing, from, to)
-		}
-	}
-
 	opts.OnReorder = nil
-	if onMove := o.OnMove; onMove != nil && state.validGroupIDs(groups, len(layout.FullSnapshot)) {
-		var coreCanMove func(reordercore.GroupMove) bool
-		if o.CanMove != nil {
-			coreCanMove = func(m reordercore.GroupMove) bool {
-				return o.CanMove(fromCoreGroupMove(m))
-			}
-		}
-		config.movable = layout.BuildStructuralMovable(state.movableScratch)
-		state.movableScratch = config.movable
-		allowMove := func(fromSlot, toSlot int) bool {
-			_, ok := reordercore.GroupIntentLive(layout, groupSlice(groups), fromSlot, toSlot, coreCanMove)
-			return ok
-		}
-		config.allowMove = allowMove
-		if o.CanMove != nil {
-			config.canStart = func(i int) bool {
-				return reordercore.HasAnyAllowedSlot(i, len(items), allowMove)
-			}
-		}
-		opts.OnReorder = func(m Move) {
-			reordercore.DeliverGroupMove(&state.drag, layout, groupSlice(groups), toCoreMove(m), coreCanMove, func(gm reordercore.GroupMove) {
-				onMove(fromCoreGroupMove(gm))
-			})
+
+	var coreCanMove func(reordercore.GroupMove) bool
+	if o.CanMove != nil {
+		coreCanMove = func(m reordercore.GroupMove) bool {
+			return o.CanMove(fromCoreGroupMove(m))
 		}
 	}
-	return renderList(c, state, items, opts, config)
+
+	buildSource := func(st *State) listSnapshot {
+		vg := readGroups()
+		gs := vg.groups
+		layout := reordercore.BuildGroupLayout(&st.groupLayout, groupSlice(gs))
+		items, headers := groupRenderRows(gs, layout)
+		showNums := ui.Untrack(readShowNumbers)
+
+		previewing, from, to := st.drag.PreviewVisualOrderMatching(len(items), layout.FullSnapshot)
+
+		cfg := listConfig{
+			grouped:          true,
+			layout:           layout,
+			headers:          headers,
+			onToggleCollapse: o.OnToggleCollapse,
+			normalizeTarget:  layout.NormalizeTarget,
+			groupTitle:       layout.GroupTitle,
+			matchSnapshot: func(snap []string) bool {
+				return reordercore.GroupsMatchSnapshot(groupSlice(gs), snap)
+			},
+			position: func(i int) (int, int) {
+				return layout.Position(i, previewing, from, to)
+			},
+		}
+		if showNums {
+			cfg.ordinal = func(i int) int {
+				return layout.Ordinal(i, previewing, from, to)
+			}
+		}
+
+		var onReorder func(Move)
+		validGroupIDs := st.validGroupIDs(gs, len(layout.FullSnapshot))
+		if onMove := o.OnMove; onMove != nil && validGroupIDs {
+			cfg.movable = layout.BuildStructuralMovable(st.movableScratch)
+			st.movableScratch = cfg.movable
+			allowMove := func(fromSlot, toSlot int) bool {
+				_, ok := reordercore.GroupIntentLive(layout, groupSlice(gs), fromSlot, toSlot, coreCanMove)
+				return ok
+			}
+			cfg.allowMove = allowMove
+			if o.CanMove != nil {
+				cfg.canStart = func(i int) bool {
+					return reordercore.HasAnyAllowedSlot(i, len(items), allowMove)
+				}
+			}
+			onReorder = func(m Move) {
+				reordercore.DeliverGroupMove(&st.drag, layout, groupSlice(gs), toCoreMove(m), coreCanMove, func(gm reordercore.GroupMove) {
+					onMove(fromCoreGroupMove(gm))
+				})
+			}
+		}
+		return listSnapshot{
+			items:         items,
+			config:        cfg,
+			onReorder:     onReorder,
+			validGroupIDs: validGroupIDs,
+			sourceGen:     vg.gen,
+		}
+	}
+
+	return renderList(state, opts, buildSource, true)
 }
 
-// Reuse validation storage across builds. No policy result is retained.
+// Reuse validation storage across snapshots. No policy result is retained.
 func (s *State) validGroupIDs(groups []Group, count int) bool {
 	if s.groupSeen == nil {
 		s.groupSeen = make(map[string]bool, count)

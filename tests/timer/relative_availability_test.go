@@ -4,7 +4,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
@@ -14,17 +16,17 @@ func TestRelativeTimeDetailRetiresWhenUnavailable(t *testing.T) {
 
 	for _, mode := range []string{"ancestor-disabled", "chained-disabled", "window-hidden", "route-hidden"} {
 		t.Run(mode, func(t *testing.T) {
-			ancestorDisabled := false
-			chainedDisabled := false
-			routeHidden := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(16).Disabled(ancestorDisabled).Hidden(routeHidden).Children(func() {
-					el := timer.RelativeTime(c.Key("event"), opts)
-					if chainedDisabled {
-						el.Disabled(true)
-					}
-				})
-			}, 360, 260)
+			ancestorDisabled := ui.NewSignal(false)
+			chainedDisabled := ui.NewSignal(false)
+			routeHidden := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).
+					Disabled(ancestorDisabled).
+					Hidden(routeHidden).
+					Children(func() {
+						timer.RelativeTime(opts).Disabled(chainedDisabled)
+					})
+			}, testkit.WithSize(360, 260))
 			tt.SetLocale("en")
 
 			if err := tt.Click("Updated"); err != nil {
@@ -37,16 +39,15 @@ func TestRelativeTimeDetailRetiresWhenUnavailable(t *testing.T) {
 
 			switch mode {
 			case "ancestor-disabled":
-				ancestorDisabled = true
+				ancestorDisabled.Set(true)
 			case "chained-disabled":
-				chainedDisabled = true
+				chainedDisabled.Set(true)
 			case "window-hidden":
 				tt.SetWindowHidden(true)
 			case "route-hidden":
-				routeHidden = true
+				routeHidden.Set(true)
 			}
 			tt.Frame()
-			// Allow WatchAnchor's DrawOver probe to retire late chained-disabled or hidden-route overlays.
 			_ = tt.Image()
 			tt.Frame()
 
@@ -60,9 +61,9 @@ func TestRelativeTimeDetailRetiresWhenUnavailable(t *testing.T) {
 			}
 
 			// Restoring visibility/enablement must NOT resurrect the retired popover.
-			ancestorDisabled = false
-			chainedDisabled = false
-			routeHidden = false
+			ancestorDisabled.Set(false)
+			chainedDisabled.Set(false)
+			routeHidden.Set(false)
 			tt.SetWindowHidden(false)
 			tt.Frame()
 			if tt.HasText("Copy full date") {
@@ -89,19 +90,19 @@ func TestRelativeTimeCopyBlockedOnSameBuildLateDisable(t *testing.T) {
 		{name: "late-ancestor-disabled-enter", chained: false, byEnter: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			disableNow := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				route := ui.Column(c).Fill().Padding(16)
+			disableNow := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				route := ui.Column().Style(s.Size(s.Fill), s.Padding(16))
+				if !tc.chained {
+					route.Disabled(disableNow)
+				}
 				route.Children(func() {
-					el := timer.RelativeTime(c.Key("event"), opts)
-					if tc.chained && disableNow {
-						el.Disabled(true)
+					el := timer.RelativeTime(opts)
+					if tc.chained {
+						el.Disabled(disableNow)
 					}
 				})
-				if !tc.chained && disableNow {
-					route.Disabled(true)
-				}
-			}, 360, 260)
+			}, testkit.WithSize(360, 260))
 			tt.SetLocale("en")
 			tt.SetClipboard("before")
 
@@ -125,16 +126,74 @@ func TestRelativeTimeCopyBlockedOnSameBuildLateDisable(t *testing.T) {
 				if !tt.Focused("Copy full date") {
 					t.Fatal("could not focus Copy full date button")
 				}
-				disableNow = true
+				disableNow.Set(true)
 				tt.Key(0, ui.KeyEnter)
 			} else {
-				tt.Press(cx, cy)
-				disableNow = true
-				tt.Release(cx, cy)
+				tt.Press(ui.Point{X: cx, Y: cy}, 0)
+				disableNow.Set(true)
+				tt.Release(ui.Point{X: cx, Y: cy})
 			}
 			if got := tt.Clipboard(); got != "before" {
 				t.Fatalf("%s overwrote clipboard: got %q, want %q", tc.name, got, "before")
 			}
 		})
+	}
+}
+
+func TestRelativeTimeCopyPreservesFocusWithoutBlurChurn(t *testing.T) {
+	event := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC)
+	opts := timer.RelativeTimeOptions{Label: "Updated", Time: event, Now: event.Add(time.Hour)}
+
+	var triggerFocusEvents []bool
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+			el := timer.RelativeTime(opts)
+			el.OnFocus(func(focused bool) {
+				triggerFocusEvents = append(triggerFocusEvents, focused)
+			})
+		})
+	}, testkit.WithSize(360, 260))
+	tt.SetLocale("en")
+
+	if err := tt.Click("Updated"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("Copy full date") {
+		t.Fatal("RelativeTime detail popover did not open")
+	}
+
+	// Focus Copy full date via Tab and verify two consecutive Enter activations
+	// never bounce focus back through the trigger or onto an internal sentinel.
+	for range 6 {
+		if tt.Focused("Copy full date") {
+			break
+		}
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("Copy full date") {
+		t.Fatal("could not focus Copy full date button")
+	}
+	triggerFocusEvents = nil
+
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if got := tt.Clipboard(); got != "2032-06-18 12:00:00 +00:00 UTC" {
+		t.Fatalf("first Enter copy = %q", got)
+	}
+	if !tt.Focused("Copy full date") {
+		t.Fatal("Copy full date lost focus after first Enter copy")
+	}
+	tt.SetClipboard("cleared")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if got := tt.Clipboard(); got != "2032-06-18 12:00:00 +00:00 UTC" {
+		t.Fatalf("second Enter copy = %q", got)
+	}
+	if !tt.Focused("Copy full date") {
+		t.Fatal("Copy full date lost focus after second Enter copy")
+	}
+	if len(triggerFocusEvents) != 0 {
+		t.Fatalf("copy activation bounced focus through trigger: %v", triggerFocusEvents)
 	}
 }

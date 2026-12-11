@@ -3,19 +3,20 @@ package helptip_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestHelpTipOLEDIconContrastBrighterThanMuted(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := app.Tokens()
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Box(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
-			c.Key("oled-help")
-			helptip.HelpTip(c, helptip.Options{
+	tt := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Box().Style(s.Size(s.Fill), s.Padding(16), s.Dynamic(func() s.Attr {
+			return s.Background(tok.Get().Surface.Canvas)
+		})).Children(func() {
+			helptip.HelpTip(helptip.Options{
 				Variant:      helptip.VariantHelp,
 				Label:        "Quota help",
 				Title:        "Quota",
@@ -23,8 +24,9 @@ func TestHelpTipOLEDIconContrastBrighterThanMuted(t *testing.T) {
 				ReduceMotion: true,
 			})
 		})
-	}, 120, 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(120, 80), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 	tt.Frame()
+	tok := tt.Tokens().Peek()
 
 	btn, ok := tt.AccessByRole(ui.RoleButton, "Quota help")
 	if !ok {

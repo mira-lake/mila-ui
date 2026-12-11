@@ -3,31 +3,33 @@ package colorpicker_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestColorPickerPopupAnchorsBelowTriggerWithoutOverlap(t *testing.T) {
-	col := ui.RGB(0x39, 0x87, 0xbe)
+	col := ui.NewSignal(s.RGB(0x39, 0x87, 0xbe))
 	var st colorpicker.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			colorpicker.ColorPicker(c, &st, &col, colorpicker.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+			colorpicker.ColorPicker(&st, col, colorpicker.Options{
 				Label:        "Brand accent",
 				ReduceMotion: true,
 			})
 		})
-	}, 420, 560)
+	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight))
 	tt.Frame()
 
 	trigger, ok := tt.AccessByRole(ui.RoleColorWell, "Brand accent")
 	if !ok {
 		t.Fatal("missing color picker trigger")
 	}
-	tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
-	if !st.Open {
+	pt := ui.Point{X: trigger.Bounds.X + trigger.Bounds.W/2, Y: trigger.Bounds.Y + trigger.Bounds.H/2}
+	tt.ClickAt(pt)
+	if !st.Open() {
 		t.Fatal("color picker did not open")
 	}
 
@@ -40,8 +42,8 @@ func TestColorPickerPopupAnchorsBelowTriggerWithoutOverlap(t *testing.T) {
 	}
 
 	// Clicking the visible trigger again cleanly toggles the popup closed without a duplicate header control.
-	tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
-	if st.Open {
+	tt.ClickAt(pt)
+	if st.Open() {
 		t.Fatal("clicking trigger while open did not close color picker popup")
 	}
 }

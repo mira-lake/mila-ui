@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -11,15 +12,21 @@ import (
 	_ "time/tzdata"
 
 	"github.com/egoist/mygo/i18n"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
 func TestRelativeTimeCopyReceiptFollowsDateSnapshot(t *testing.T) {
-	event := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC)
-	tt := ui.NewTester(func(c *ui.Context) {
-		timer.RelativeTime(c, timer.RelativeTimeOptions{Time: event, Now: event, Label: "Updated"})
-	}, 360, 200)
+	event := ui.NewSignalFunc(time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC), nil)
+	tt := testkit.New(t, func() {
+		timer.RelativeTime(timer.RelativeTimeOptions{
+			TimeFunc: event.Get,
+			NowFunc:  event.Get,
+			Label:    "Updated",
+		})
+	}, testkit.WithSize(360, 200))
 	tt.SetLocale("en")
 	tt.SetClipboard("previous")
 	tt.FailClipboard(errors.New("write refused"))
@@ -28,20 +35,20 @@ func TestRelativeTimeCopyReceiptFollowsDateSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy full date"); !ok || copy.Description != "Copy failed" || tt.Clipboard() != "previous" {
-		t.Fatalf("refused copy: button %+v, clipboard %q", copy, tt.Clipboard())
+	if copyBtn, ok := tt.AccessByRole(ui.RoleButton, "Copy full date"); !ok || copyBtn.Description != "Copy failed" || tt.Clipboard() != "previous" {
+		t.Fatalf("refused copy: button %+v, clipboard %q", copyBtn, tt.Clipboard())
 	}
 	tt.FailClipboard(nil)
 	if err := tt.Click("Copy full date"); err != nil {
 		t.Fatal(err)
 	}
-	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy full date"); !ok || copy.Description != "Copied" || tt.Clipboard() != "2032-06-18 12:00:00 +00:00 UTC" {
-		t.Fatalf("retried copy: button %+v, clipboard %q", copy, tt.Clipboard())
+	if copyBtn, ok := tt.AccessByRole(ui.RoleButton, "Copy full date"); !ok || copyBtn.Description != "Copied" || tt.Clipboard() != "2032-06-18 12:00:00 +00:00 UTC" {
+		t.Fatalf("retried copy: button %+v, clipboard %q", copyBtn, tt.Clipboard())
 	}
-	event = event.Add(time.Second)
+	event.Set(event.Peek().Add(time.Second))
 	tt.Frame()
-	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy full date"); !ok || copy.Description != "" {
-		t.Fatalf("changed date inherited the previous receipt: %+v", copy)
+	if copyBtn, ok := tt.AccessByRole(ui.RoleButton, "Copy full date"); !ok || copyBtn.Description != "" {
+		t.Fatalf("changed date inherited the previous receipt: %+v", copyBtn)
 	}
 }
 
@@ -151,20 +158,27 @@ func TestRelativeTimeExtremeDatesAndElapsedZones(t *testing.T) {
 
 func TestRelativeTimeLiveDetailReplacement(t *testing.T) {
 	event := time.Date(2032, 11, 7, 1, 30, 0, 0, time.FixedZone("EST", -5*3600))
-	o := timer.RelativeTimeOptions{Label: "Updated", Time: event, Now: event.Add(time.Hour)}
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		timer.RelativeTime(c.Key("event"), o)
-	}, 340, 240)
+	timeSig := ui.NewSignalFunc(event, nil)
+	nowSig := ui.NewSignalFunc(event.Add(time.Hour), nil)
+	labelSig := ui.NewSignal("Updated")
+
+	tt := testkit.New(t, func() {
+		timer.RelativeTime(timer.RelativeTimeOptions{
+			LabelFunc: labelSig.Get,
+			TimeFunc:  timeSig.Get,
+			NowFunc:   nowSig.Get,
+		})
+	}, testkit.WithSize(340, 240))
 	tt.SetLocale("en")
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnter)
 	tt.Advance(time.Second)
-	before := builds
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("open inspection scheduled a clock refresh: frameReq=%v timers=%d", tt.FrameRequested(), tt.Timers())
+	}
 	tt.Advance(time.Hour)
-	if builds != before || tt.FramePending() {
-		t.Fatal("open inspection scheduled a clock refresh")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("open inspection scheduled a clock refresh after hour: frameReq=%v timers=%d", tt.FrameRequested(), tt.Timers())
 	}
 	for _, tc := range []struct {
 		name, value, detail, copy string
@@ -177,15 +191,16 @@ func TestRelativeTimeLiveDetailReplacement(t *testing.T) {
 		{"known again", "now", "2032-11-07 06:30:00 +00:00 UTC", "2032-11-07 06:30:00 +00:00 UTC", event.UTC(), event},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			o.Time, o.Now = tc.event, tc.now
+			timeSig.Set(tc.event)
+			nowSig.Set(tc.now)
 			tt.Frame()
 			a, ok := tt.AccessByRole(ui.RoleButton, "Updated")
 			if !ok || !a.Expanded || a.Value != tc.value || a.Description != tc.detail || !tt.HasText(strings.Split(tc.detail, " · ")[0]) {
 				t.Fatalf("stale live disclosure: %+v, want %q / %q", a, tc.value, tc.detail)
 			}
-			copy, ok := tt.AccessByRole(ui.RoleButton, "Copy full date")
-			if !ok || copy.Disabled != tc.event.IsZero() {
-				t.Fatalf("incorrect copy availability: %+v", copy)
+			copyBtn, ok := tt.AccessByRole(ui.RoleButton, "Copy full date")
+			if !ok || copyBtn.Disabled != tc.event.IsZero() {
+				t.Fatalf("incorrect copy availability: %+v", copyBtn)
 			}
 			before := tt.Clipboard()
 			if err := tt.Click("Copy full date"); err != nil {
@@ -201,14 +216,15 @@ func TestRelativeTimeLiveDetailReplacement(t *testing.T) {
 		})
 	}
 	tt.SetLocale("zh-Hans")
-	o.Label, o.Now = "已更新", time.Time{}
+	labelSig.Set("已更新")
+	nowSig.Set(time.Time{})
 	tt.Frame()
-	a, _ := tt.AccessByRole(ui.RoleButton, o.Label)
+	a, _ := tt.AccessByRole(ui.RoleButton, "已更新")
 	if !a.Expanded || a.Description != "2032-11-07 06:30:00 +00:00 UTC · 观测时间未知" || !tt.HasText("复制完整日期") {
 		t.Fatalf("open locale/label replacement stale: %+v", a)
 	}
 	tt.Key(0, ui.KeyEscape)
-	a, _ = tt.AccessByRole(ui.RoleButton, o.Label)
+	a, _ = tt.AccessByRole(ui.RoleButton, "已更新")
 	if a.Expanded || !a.Focused {
 		t.Fatalf("Escape did not restore native trigger focus: %+v", a)
 	}
@@ -221,14 +237,21 @@ func TestRelativeTimeSelectableDSTDetails(t *testing.T) {
 	}
 	// Both events read 01:30 locally, on opposite sides of the DST fallback.
 	first := time.Date(2032, 11, 7, 5, 30, 0, 0, time.UTC).In(ny)
-	o := timer.RelativeTimeOptions{Time: first, Now: first.Add(2 * time.Hour), Label: "Updated"}
-	tt := ui.NewTester(func(c *ui.Context) { timer.RelativeTime(c.Key("event"), o) }, 340, 240)
+	timeSig := ui.NewSignalFunc(first, nil)
+	nowSig := ui.NewSignalFunc(first.Add(2*time.Hour), nil)
+	tt := testkit.New(t, func() {
+		timer.RelativeTime(timer.RelativeTimeOptions{
+			TimeFunc: timeSig.Get,
+			NowFunc:  nowSig.Get,
+			Label:    "Updated",
+		})
+	}, testkit.WithSize(340, 240))
 	tt.SetLocale("en")
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeySpace)
 	for i, want := range []string{"2032-11-07 01:30:00 -04:00 EDT", "2032-11-07 01:30:00 -05:00 EST"} {
-		o.Time = first.Add(time.Duration(i) * time.Hour)
-		before := o
+		curTime := first.Add(time.Duration(i) * time.Hour)
+		timeSig.Set(curTime)
 		tt.Frame()
 		a, _ := tt.AccessByRole(ui.RoleButton, "Updated")
 		if a.Description != want {
@@ -238,18 +261,18 @@ func TestRelativeTimeSelectableDSTDetails(t *testing.T) {
 		if !ok {
 			t.Fatalf("detail missing: %q", want)
 		}
-		tt.ClickAt(r.X+2, r.Y+r.H/2)
+		tt.ClickAt(ui.Point{X: r.X + 2, Y: r.Y + r.H/2})
 		tt.Key(ui.Cmd, ui.KeyA)
 		tt.Key(ui.Cmd, ui.KeyC)
 		if tt.Clipboard() != want {
 			t.Fatalf("selectable date copy = %q, want %q", tt.Clipboard(), want)
 		}
 		tt.Type("replacement")
-		if !tt.HasText(want) || o != before {
+		if !tt.HasText(want) || !timeSig.Peek().Equal(curTime) {
 			t.Fatal("inspection edited the date or host inputs")
 		}
 	}
-	tt.ClickAt(339, 239)
+	tt.ClickAt(ui.Point{X: 339, Y: 239})
 	if a, _ := tt.AccessByRole(ui.RoleButton, "Updated"); a.Expanded {
 		t.Fatal("outside press did not dismiss")
 	}
@@ -257,29 +280,35 @@ func TestRelativeTimeSelectableDSTDetails(t *testing.T) {
 
 func TestRelativeTimeKeyedOwnersAndIdle(t *testing.T) {
 	event := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC)
-	order := []string{"first", "second"}
-	builds, disabled := 0, false
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		builds++
-		ui.Column(c).Children(func() {
-			for i, key := range order {
-				timer.RelativeTime(c.Key(key), timer.RelativeTimeOptions{Label: key, Time: event.Add(time.Duration(i) * time.Hour), Now: event}).Disabled(disabled)
-			}
+	order := ui.NewSignalFunc([]string{"first", "second"}, slices.Equal)
+	disabled := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			ui.For(order, func(k string) string { return k }, func(key string) {
+				timer.RelativeTime(timer.RelativeTimeOptions{
+					Label: key,
+					TimeFunc: func() time.Time {
+						idx := max(0, slices.Index(order.Get(), key))
+						return event.Add(time.Duration(idx) * time.Hour)
+					},
+					Now: event,
+				}).Disabled(disabled)
+			})
 		})
-	}, 340, 240, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(340, 240), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("second"); err != nil {
 		t.Fatal(err)
 	}
-	other := ui.NewTester(func(c *ui.Context) {
-		timer.RelativeTime(c.Key("second"), timer.RelativeTimeOptions{Label: "second", Time: event, Now: event})
-	}, 340, 240)
+	other := testkit.New(t, func() {
+		timer.RelativeTime(timer.RelativeTimeOptions{Label: "second", Time: event, Now: event})
+	}, testkit.WithSize(340, 240))
 	if a, _ := other.AccessByRole(ui.RoleButton, "second"); a.Expanded {
 		t.Fatal("open state crossed windows")
 	}
-	order[0], order[1] = order[1], order[0]
+	order.Set([]string{"second", "first"})
 	tt.Frame()
-	for _, key := range order {
+	for _, key := range []string{"second", "first"} {
 		a, ok := tt.AccessByRole(ui.RoleButton, key)
 		if !ok || a.Expanded != (key == "second") {
 			t.Fatalf("open state followed position instead of key: %+v", a)
@@ -292,35 +321,34 @@ func TestRelativeTimeKeyedOwnersAndIdle(t *testing.T) {
 		t.Fatalf("reordered owner copied stale data: %q", tt.Clipboard())
 	}
 	tt.Key(0, ui.KeyEscape)
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
-	tt.Click("first")
+	_ = tt.Click("first")
 	if a, _ := tt.AccessByRole(ui.RoleButton, "first"); a.Expanded {
 		t.Fatal("disabled trigger opened")
 	}
 	for _, hidden := range []bool{false, true} {
 		tt.SetWindowHidden(hidden)
-		tt.Advance(time.Second)
-		before := builds
+		tt.Advance(3 * time.Second)
 		tt.Advance(time.Hour)
-		if builds != before || tt.FramePending() {
-			t.Fatalf("hidden=%t: idle component rebuilt %d times", hidden, builds-before)
+		if tt.FrameRequested() || tt.Timers() != 0 {
+			t.Fatalf("hidden=%t: idle component scheduled frame=%v timers=%d", hidden, tt.FrameRequested(), tt.Timers())
 		}
 	}
 }
 
 func TestRelativeTimeEscapeDismissesFocusedDetail(t *testing.T) {
 	firstEvent := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Gap(100).Children(func() {
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Gap(100)).Children(func() {
 			for i, label := range []string{"First event", "Second event"} {
-				timer.RelativeTime(c.Key(i), timer.RelativeTimeOptions{
+				timer.RelativeTime(timer.RelativeTimeOptions{
 					Label: label, Time: firstEvent.Add(time.Duration(i) * time.Hour), Now: firstEvent,
 				})
 			}
-			ui.Button(c.Key("destination"), "Destination")
+			ui.Button("Destination")
 		})
-	}, 560, 240)
+	}, testkit.WithSize(560, 240))
 	tt.SetLocale("en")
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnter)
@@ -403,9 +431,9 @@ func TestRelativeTimeHostOverrides(t *testing.T) {
 			t.Errorf("locale %q / %v: got %q, want %q", tc.language, tc.age, got, tc.want)
 		}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		timer.RelativeTime(c, timer.RelativeTimeOptions{Time: now.Add(-time.Minute), Now: now})
-	}, 340, 240)
+	tt := testkit.New(t, func() {
+		timer.RelativeTime(timer.RelativeTimeOptions{Time: now.Add(-time.Minute), Now: now})
+	}, testkit.WithSize(340, 240))
 	a, ok := tt.AccessByRole(ui.RoleButton, "事件时间")
 	if !ok || a.Value != "1m" {
 		t.Fatalf("empty native locale differs from fallback labels: %+v", a)
@@ -415,7 +443,7 @@ func TestRelativeTimeHostOverrides(t *testing.T) {
 	if !ok || a.Value != "1 minutes" {
 		t.Fatalf("host override absent from native semantics: %+v", a)
 	}
-	tt.Click("Timestamp")
+	_ = tt.Click("Timestamp")
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy timestamp"); !ok {
 		t.Fatal("copy label ignored host override")
 	}
@@ -428,22 +456,25 @@ func TestRelativeTimeHostOverrides(t *testing.T) {
 
 func TestRelativeTimeCallerClockNativeDetailsAndLifetime(t *testing.T) {
 	event := time.Date(2032, 6, 18, 9, 0, 0, 0, time.FixedZone("EAST", 8*3600))
-	now, shown, builds := event.Add(time.Minute), true, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		if shown {
-			timer.RelativeTime(c.Key("original-event"), timer.RelativeTimeOptions{Label: "Updated", Time: event, Now: now})
-		}
-	}, 280, 180)
+	nowSig := ui.NewSignalFunc(event.Add(time.Minute), nil)
+	shown := ui.NewSignal(true)
+	tt := testkit.New(t, func() {
+		ui.Show(shown, func() {
+			timer.RelativeTime(timer.RelativeTimeOptions{
+				Label:   "Updated",
+				Time:    event,
+				NowFunc: nowSig.Get,
+			})
+		})
+	}, testkit.WithSize(280, 180))
 	tt.SetLocale("en")
 	a, ok := tt.AccessByRole(ui.RoleButton, "Updated")
 	if !ok || a.Value != "1m" || a.Description != "2032-06-18 09:00:00 +08:00 EAST" {
 		t.Fatalf("incorrect semantics: %+v", a)
 	}
-	before := builds
 	tt.Advance(3 * time.Minute)
-	if builds != before || tt.FramePending() {
-		t.Fatal("RelativeTime owns a clock")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("RelativeTime owns a clock: frameReq=%v timers=%d", tt.FrameRequested(), tt.Timers())
 	}
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeySpace)
@@ -451,9 +482,9 @@ func TestRelativeTimeCallerClockNativeDetailsAndLifetime(t *testing.T) {
 		t.Fatal("keyboard full date absent")
 	}
 	tt.Key(0, ui.KeyTab)
-	copy, _ := tt.AccessByRole(ui.RoleButton, "Copy full date")
-	if !copy.Focused {
-		t.Fatalf("date copy is not keyboard reachable: %+v", copy)
+	copyBtn, _ := tt.AccessByRole(ui.RoleButton, "Copy full date")
+	if !copyBtn.Focused {
+		t.Fatalf("date copy is not keyboard reachable: %+v", copyBtn)
 	}
 	tt.Key(0, ui.KeyEnter)
 	if tt.Clipboard() != a.Description {
@@ -465,7 +496,7 @@ func TestRelativeTimeCallerClockNativeDetailsAndLifetime(t *testing.T) {
 	if closed.Expanded || copyStillVisible {
 		t.Fatal("Escape failed")
 	}
-	now = event.Add(time.Hour)
+	nowSig.Set(event.Add(time.Hour))
 	tt.Frame()
 	a, _ = tt.AccessByRole(ui.RoleButton, "Updated")
 	if a.Value != "1h" || !a.Focused {
@@ -475,17 +506,17 @@ func TestRelativeTimeCallerClockNativeDetailsAndLifetime(t *testing.T) {
 	if !tt.HasText(a.Description) {
 		t.Fatal("Enter did not reopen the detail before unmounting")
 	}
-	shown = false
+	shown.Set(false)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy full date"); ok {
 		t.Fatal("unmounted timestamp left a copy action")
 	}
-	before = builds
+	tt.Advance(3 * time.Second)
 	tt.Advance(time.Hour)
-	if builds != before || tt.FramePending() {
-		t.Fatal("unmounted timestamp scheduled another frame")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("unmounted timestamp scheduled another frame: frameReq=%v timers=%d", tt.FrameRequested(), tt.Timers())
 	}
-	shown = true
+	shown.Set(true)
 	tt.Frame()
 	if a, ok := tt.AccessByRole(ui.RoleButton, "Updated"); !ok || a.Expanded {
 		t.Fatalf("remount did not start with a closed detail: %+v", a)
@@ -500,10 +531,14 @@ func TestRelativeTimeCallerClockNativeDetailsAndLifetime(t *testing.T) {
 
 func TestRelativeTimeDetailSeparatesAnnotationAndCopiesDate(t *testing.T) {
 	event := time.Date(2032, 6, 18, 14, 0, 0, 0, time.UTC)
-	observed := event.Add(-2 * time.Hour)
-	tt := ui.NewTester(func(c *ui.Context) {
-		timer.RelativeTime(c.Key("event"), timer.RelativeTimeOptions{Label: "Updated", Time: event, Now: observed})
-	}, 360, 260)
+	observed := ui.NewSignalFunc(event.Add(-2*time.Hour), nil)
+	tt := testkit.New(t, func() {
+		timer.RelativeTime(timer.RelativeTimeOptions{
+			Label:   "Updated",
+			Time:    event,
+			NowFunc: observed.Get,
+		})
+	}, testkit.WithSize(360, 260))
 	tt.SetLocale("en")
 	if err := tt.Click("Updated"); err != nil {
 		t.Fatal(err)
@@ -518,7 +553,7 @@ func TestRelativeTimeDetailSeparatesAnnotationAndCopiesDate(t *testing.T) {
 	if tt.Clipboard() != date {
 		t.Fatalf("annotation leaked into copied date: %q", tt.Clipboard())
 	}
-	observed = time.Time{}
+	observed.Set(time.Time{})
 	tt.Frame()
 	if !tt.HasText(date) || !tt.HasText("Observation time unknown") {
 		t.Fatal("unknown observation must preserve date and its own annotation")

@@ -1,60 +1,59 @@
 package colorpicker
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type draftEscape struct {
-	editor    uint64
-	composing bool
+func bindDraftKeys(
+	ed *ui.TextInputElement,
+	hub *overlay.InputHub,
+	st *State,
+	colorSig *ui.Signal[s.Color],
+	bindGen uint64,
+	tokens ui.Reader[*theme.Tokens],
+	canAct func() bool,
+	onEscapeClose func(),
+) *overlay.PreeditTracker {
+	preedit := overlay.TrackPreedit(ed, hub)
+	ed.OnTextKey(func(k ui.TextKey) bool {
+		if (k.Key == ui.KeyEscape || k.Key == ui.KeyEnter) && preedit.Composing(k) {
+			return true
+		}
+		if k.Key == ui.KeyEscape && k.Mods == 0 {
+			if st.bindGen != bindGen || !canAct() {
+				return true
+			}
+			cur := s.Color{}
+			if colorSig != nil {
+				cur = colorSig.Peek()
+			}
+			if escapeDraftResolved(st, cur, nativeTheme(tokens.Peek())) && onEscapeClose != nil {
+				onEscapeClose()
+			}
+			return true
+		}
+		return false
+	})
+	return preedit
 }
 
-type draftEscapes struct {
-	pressed, waiting []draftEscape
-}
-
-func bindDraftKeys(panel, editor ui.Element, state *State, color *ui.Color, canAct func() bool) {
-	marked := editor.Composing()
-	editor.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputCompose, ui.InputText:
-			marked = ev.Kind == ui.InputCompose && ev.Text != ""
-		}
-	})
-	editor.OnTextKey(func(k ui.TextKey) bool {
-		return (k.Key == ui.KeyEscape || k.Key == ui.KeyEnter) && overlay.TextKeyComposing(k, marked)
-	})
-
-	// The panel survives a binding change. Consume its queued shortcut even
-	// when the editor that received the key has since been replaced.
-	id := editor.ID()
-	keys := ui.Local(panel, "draft-escape", func() draftEscapes { return draftEscapes{} })
-	pressed := keys.pressed
-	keys.pressed = nil
-	panel.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape && ev.Mods == 0 {
-			keys.pressed = append(keys.pressed, draftEscape{editor: id, composing: marked})
-		}
-	})
-	panel.OnShortcut(0, ui.KeyEscape, func() {
-		// Shortcuts follow bound-value changes and arrive one per frame.
-		keys.waiting = append(keys.waiting, pressed...)
-		if len(keys.waiting) == 0 {
-			return
-		}
-		key := keys.waiting[0]
-		keys.waiting = keys.waiting[1:]
-		if key.editor == id && !key.composing && canAct() {
-			escapeDraft(state, color)
-		}
-	})
-}
-
-func escapeDraft(state *State, color *ui.Color) {
-	if state.invalid || state.draft != FormatColor(*color, state.Format) {
-		state.ResetDraft(*color)
-	} else {
-		state.Open = false
+// escapeDraftResolved handles two-step Escape: first resets an invalid or
+// non-canonical draft while keeping the picker open; on a clean canonical
+// draft returns true so the caller closes the popover and restores trigger
+// focus.
+func escapeDraftResolved(st *State, color s.Color, native *ui.Theme) (shouldClose bool) {
+	if st == nil {
+		return true
 	}
+	if st.invalid || st.draft != formatResolvedColor(native, color, st.format.normalized()) {
+		st.ensureSignals()
+		st.syncResolved(color, native, true)
+		st.normalizeDraftResolved(color, native)
+		st.bump()
+		return false
+	}
+	return true
 }

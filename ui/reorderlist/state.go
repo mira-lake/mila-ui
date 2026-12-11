@@ -6,27 +6,66 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
 
 var reorderStateSeq atomic.Uint64
 
-// State retains one mounted reorderable list's scroll viewport, per-item
-// grip handles, previous order for host-driven reorder transitions, and
-// in-flight drag gesture across frames. Give every mounted instance its own
-// State; its zero value is ready to use.
+// State retains one mounted reorderable list's scroll viewport, previous order
+// for host-driven reorder transitions, focus/reveal requests, and in-flight
+// drag gesture across frames. Give every mounted instance its own State; its
+// zero value is ready to use. All methods are nil-safe and reactive getters
+// subscribe inside MyGo reactive scopes.
 type State struct {
 	id             uint64
+	rev            *ui.Signal[uint64]
 	groupSeen      map[string]bool
-	scroll         ui.ScrollState
+	scroll         *ui.ScrollState
 	pressScroll    *ui.ScrollState
-	handles        map[string]*ui.Handle
 	identity       reordercore.IdentityState
 	focus          reordercore.FocusState
 	drag           reordercore.DragState
 	groupLayout    reordercore.GroupLayout
 	poseScratch    []reordercore.RowPose
 	movableScratch []bool
+
+	// onCancel is hooked by the currently mounted controller so direct host
+	// State.Cancel() immediately halts timers and resets active poses.
+	onCancel func()
+}
+
+func (s *State) ensureSignals() {
+	if s == nil {
+		return
+	}
+	if s.rev == nil {
+		s.rev = ui.NewSignal[uint64](0).OwnedWrite()
+	}
+}
+
+func (s *State) ensureScroll() *ui.ScrollState {
+	if s == nil {
+		return ui.NewScrollState()
+	}
+	if s.scroll == nil {
+		s.scroll = ui.NewScrollState()
+	}
+	return s.scroll
+}
+
+func (s *State) bump() {
+	if s == nil {
+		return
+	}
+	s.ensureSignals()
+	s.rev.Set(s.rev.Peek() + 1)
+}
+
+func (s *State) track() {
+	if s == nil {
+		return
+	}
+	s.ensureSignals()
+	_ = s.rev.Get()
 }
 
 func (s *State) keyID() string {
@@ -37,31 +76,34 @@ func (s *State) keyID() string {
 }
 
 // FocusHandle requests keyboard focus on the grip handle of the item with the
-// given stable ID on the current or next build in which that item is enabled.
-func (s *State) FocusHandle(c *ui.Context, id string) {
+// given stable ID once that item is present, enabled, and movable.
+func (s *State) FocusHandle(id string) {
 	if s == nil || !s.focus.RequestFocus(id) {
 		return
 	}
-	if c != nil {
-		c.Invalidate()
-	}
+	s.bump()
 }
 
 // Reveal brings the item with the given stable ID into view after the next
-// layout of a bounded list (Options.Height > 0 or Options.MaxHeight > 0).
-// It can also scroll enclosing viewports. Reveal changes neither keyboard
-// focus nor item order; an empty or missing ID clears any pending request.
+// layout of a bounded list (Options.Height > 0 or Options.MaxHeight > 0) or an
+// enclosing scroll viewport. Reveal changes neither keyboard focus nor item
+// order; an empty or missing ID clears any pending request.
 func (s *State) Reveal(id string) {
 	if s == nil {
 		return
 	}
 	s.focus.RequestReveal(id)
+	s.bump()
 }
 
 // Dragging reports whether a pointer drag gesture has crossed the movement
 // threshold and is actively previewing slot displacement.
 func (s *State) Dragging() bool {
-	return s != nil && s.drag.Dragging()
+	if s == nil {
+		return false
+	}
+	s.track()
+	return s.drag.Dragging()
 }
 
 // ActiveID returns the stable Item.ID currently pressed or lifted via its
@@ -70,6 +112,7 @@ func (s *State) ActiveID() string {
 	if s == nil {
 		return ""
 	}
+	s.track()
 	return s.drag.ActiveID()
 }
 
@@ -80,13 +123,18 @@ func (s *State) TargetIndex() int {
 	if s == nil {
 		return -1
 	}
+	s.track()
 	return s.drag.TargetIndex()
 }
 
 // TargetDisallowed reports whether an active pointer drag is currently hovering
 // over a candidate slot rejected by CanMove or Group.RejectIncoming.
 func (s *State) TargetDisallowed() bool {
-	return s != nil && s.drag.TargetDisallowed()
+	if s == nil {
+		return false
+	}
+	s.track()
+	return s.drag.TargetDisallowed()
 }
 
 // Cancel aborts a press, drag or pending keyboard move without emitting
@@ -96,39 +144,25 @@ func (s *State) Cancel() {
 	if s == nil {
 		return
 	}
+	hadActive := s.drag.PressID != "" || s.drag.Commit != nil || s.pressScroll != nil
 	s.drag.Cancel()
 	s.pressScroll = nil
-}
-
-func (s *State) handleFor(pool *handlepool.Pool, id string) *ui.Handle {
-	if s.handles == nil {
-		s.handles = make(map[string]*ui.Handle)
-	}
-	h, ok := s.handles[id]
-	if !ok {
-		handle := pool.Take()
-		h = &handle
-		s.handles[id] = h
-	}
-	return h
-}
-
-func (s *State) syncItems(pool *handlepool.Pool, items []Item) bool {
-	return reordercore.SyncItems(&s.identity, itemSlice(items), func(present map[string]struct{}, idsValid bool) {
-		for id, handle := range s.handles {
-			if _, ok := present[id]; !ok || !idsValid {
-				pool.Put(*handle)
-				delete(s.handles, id)
-			}
+	if hadActive {
+		if s.onCancel != nil {
+			s.onCancel()
 		}
+		s.bump()
+	}
+}
+
+func (s *State) syncItems(items []Item) bool {
+	return reordercore.SyncItems(&s.identity, itemSlice(items), func(present map[string]struct{}, idsValid bool) {
 		s.drag.PruneSettles(present, idsValid)
 	})
 }
 
-func (s *State) recordIdleOrder(list ui.Element, rows []ui.Element) {
-	s.identity.RecordIdleOrder(uiRectToCore(list.Bounds()), len(rows), func(i int) reordercore.Rect {
-		return uiRectToCore(rows[i].Bounds())
-	})
+func (s *State) recordIdleOrder(listBounds reordercore.Rect, count int, rowBounds func(int) reordercore.Rect) {
+	s.identity.RecordIdleOrder(listBounds, count, rowBounds)
 }
 
 // Move describes a user-requested order change for a single original item.
@@ -148,12 +182,19 @@ func MoveSlice[T any](items []T, from, to int) []T {
 	return reordercore.MoveSlice(items, from, to)
 }
 
-func (s *State) retire(pool *handlepool.Pool) {
-	for _, handle := range s.handles {
-		pool.Put(*handle)
+func (s *State) retire() {
+	if s == nil {
+		return
 	}
-	pool.Put(s.scroll.Handle)
-	*s = State{scroll: ui.ScrollState{X: s.scroll.X, Y: s.scroll.Y}}
+	scroll := s.scroll
+	rev := s.rev
+	*s = State{
+		rev:    rev,
+		scroll: scroll,
+	}
+	if rev != nil {
+		rev.Set(rev.Peek() + 1)
+	}
 }
 
 type itemSlice []Item
@@ -178,8 +219,8 @@ func uiRectToCore(r ui.Rect) reordercore.Rect {
 	return reordercore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
 }
 
-func surfaceKind(s Surface) reordercore.SurfaceKind {
-	switch s {
+func surfaceKind(sf Surface) reordercore.SurfaceKind {
+	switch sf {
 	case SurfaceInset:
 		return reordercore.SurfaceInset
 	case SurfaceFlush:

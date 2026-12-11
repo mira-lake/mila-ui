@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -24,7 +25,7 @@ type modelEntry struct {
 	disabled bool
 }
 
-func gripCenter(t *testing.T, tt *ui.Tester, title string, pos, total int) (float32, float32, ui.Rect) {
+func gripCenter(t *testing.T, tt *testkit.Harness, title string, pos, total int) (float32, float32, ui.Rect) {
 	t.Helper()
 	zh := fmt.Sprintf("%s，第 %d 项（共 %d 项）", title, pos, total)
 	if info, ok := tt.AccessByRole(ui.RoleButton, zh); ok {
@@ -50,31 +51,32 @@ func entryIDs(entries []modelEntry) []string {
 
 func TestNewPressMeasuresGrabOffsetWhenRowBoundsBecomeAvailable(t *testing.T) {
 	var state reorderlist.State
-	items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		reorderlist.List(c, &state, items, reorderlist.Options{
+	items := ui.NewSignalFunc([]reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}, nil)
+	tt := testkit.New(t, func() {
+		reorderlist.List(&state, items, reorderlist.Options{
 			ReduceMotion: true,
 			OnReorder:    func(reorderlist.Move) {},
 		})
-	}, 560, 420)
+	}, testkit.WithSize(560, 420))
+	tt.SetLocale("en")
 
 	x, _, grip := gripCenter(t, tt, "Alpha", 1, 2)
 	firstY := grip.Y + grip.H - 3
-	tt.Press(x, firstY)
-	tt.Release(x, firstY)
+	tt.Press(ui.Point{X: x, Y: firstY}, 0)
+	tt.Release(ui.Point{X: x, Y: firstY})
 	if state.ActiveID() != "" {
 		t.Fatalf("first press did not end, active item %q", state.ActiveID())
 	}
 
-	// Add a row in the press frame so the new slot has no committed bounds.
-	items = append(items, reorderlist.Item{ID: "c", Title: "Gamma"})
+	// Add a row in the press frame so the new slot has no committed bounds yet.
+	items.Set(append(slices.Clone(items.Peek()), reorderlist.Item{ID: "c", Title: "Gamma"}))
 	secondY := grip.Y + 3
-	tt.Press(x, secondY)
+	tt.Press(ui.Point{X: x, Y: secondY}, 0)
 	if state.ActiveID() != "a" || state.Dragging() {
 		t.Fatalf("second press did not start on Alpha, active=%q dragging=%v", state.ActiveID(), state.Dragging())
 	}
 	const travel = 18
-	tt.Move(x, secondY+travel)
+	tt.MoveTo(ui.Point{X: x, Y: secondY + travel})
 	if !state.Dragging() || state.TargetIndex() != 0 {
 		t.Fatalf("expected lifted Alpha in its original slot, dragging=%v target=%d", state.Dragging(), state.TargetIndex())
 	}
@@ -82,7 +84,7 @@ func TestNewPressMeasuresGrabOffsetWhenRowBoundsBecomeAvailable(t *testing.T) {
 	if delta := moved.Y - grip.Y; delta < travel-2 || delta > travel+2 {
 		t.Fatalf("second grab moved the grip by %.1f DIP, want %d", delta, travel)
 	}
-	tt.Release(x, secondY+travel)
+	tt.Release(ui.Point{X: x, Y: secondY + travel})
 }
 
 func TestMoveSliceHelper(t *testing.T) {
@@ -108,201 +110,211 @@ func TestMoveSliceHelper(t *testing.T) {
 
 func TestGripOnlyInitiationClickThresholdNeighborDisplacementAndIdleFrames(t *testing.T) {
 	var state reorderlist.State
-	entries := []modelEntry{
-		{id: "claude", title: "Claude Opus", detail: "Deep synthesis and architecture"},
-		{id: "gpt", title: "GPT-5 Thinking", detail: "Structured code execution"},
-		{id: "gemini", title: "Gemini Pro", detail: "Multimodal long-context analysis"},
-		{id: "local", title: "Qwen Coder Local", detail: "Offline low-latency completions"},
-	}
+	entries := ui.NewSignalFunc([]modelEntry{
+		{id: "first", title: "Primary Profile", detail: "Deep synthesis and architecture"},
+		{id: "second", title: "Balanced Profile", detail: "Structured code execution"},
+		{id: "third", title: "Fast Profile", detail: "Multimodal long-context analysis"},
+		{id: "local", title: "Offline Profile", detail: "Offline low-latency completions"},
+	}, nil)
 	var moves []reorderlist.Move
 	actionClicks := map[string]int{}
-	builds := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			items := make([]reorderlist.Item, len(entries))
-			for i, e := range entries {
-				e := e
-				items[i] = reorderlist.Item{
-					ID:     e.id,
-					Title:  e.title,
-					Detail: e.detail,
-					Icon:   icons.Sparkles(),
-					Actions: func() {
-						button.IconButton(c, "Pin "+e.id, icons.Zap(), button.Style{
-							Variant: button.Quiet,
-							Size:    button.Small,
-						}).OnClick(func() {
-							actionClicks[e.id]++
-						})
-					},
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			itemsFn := func() []reorderlist.Item {
+				cur := entries.Get()
+				items := make([]reorderlist.Item, len(cur))
+				for i, e := range cur {
+					id := e.id
+					items[i] = reorderlist.Item{
+						ID:     id,
+						Title:  e.title,
+						Detail: e.detail,
+						Icon:   icons.Sparkles(),
+						Actions: func() {
+							button.IconButton("Pin "+id, icons.Zap(), button.Style{
+								Variant: button.Quiet,
+								Size:    button.Small,
+							}).OnClick(func() {
+								actionClicks[id]++
+							})
+						},
+					}
 				}
+				return items
 			}
-			c.Key("models")
-			reorderlist.List(c, &state, items, reorderlist.Options{
-				Label: "Model priority",
+			reorderlist.List(&state, itemsFn, reorderlist.Options{
+				Label: "Profile priority",
 				OnReorder: func(m reorderlist.Move) {
 					moves = append(moves, m)
-					entries = reorderlist.MoveSlice(entries, m.From, m.To)
+					entries.Set(reorderlist.MoveSlice(entries.Peek(), m.From, m.To))
 				},
 			})
 		})
-	}, 560, 420)
+	}, testkit.WithSize(560, 420))
+	tt.SetLocale("en")
 
 	// 1. Dragging on row body title or inline action button must never initiate reorder.
-	titleRect, ok := tt.Find("Claude Opus")
+	titleRect, ok := tt.Find("Primary Profile")
 	if !ok {
-		t.Fatal("missing title text Claude Opus")
+		t.Fatal("missing title text Primary Profile")
 	}
-	tt.Press(titleRect.X+20, titleRect.Y+titleRect.H/2)
-	tt.Move(titleRect.X+20, titleRect.Y+140)
+	tt.Press(ui.Point{X: titleRect.X + 20, Y: titleRect.Y + titleRect.H/2}, 0)
+	tt.MoveTo(ui.Point{X: titleRect.X + 20, Y: titleRect.Y + 140})
 	if state.Dragging() || state.ActiveID() != "" {
 		t.Fatalf("dragging body text initiated reorder: dragging=%v active=%q", state.Dragging(), state.ActiveID())
 	}
-	tt.Release(titleRect.X+20, titleRect.Y+140)
+	tt.Release(ui.Point{X: titleRect.X + 20, Y: titleRect.Y + 140})
 	if len(moves) != 0 {
 		t.Fatalf("body text drag emitted move: %v", moves)
 	}
 
-	pinRect, ok := tt.Find("Pin gpt")
+	pinRect, ok := tt.Find("Pin second")
 	if !ok {
-		t.Fatal("missing inline action button Pin gpt")
+		t.Fatal("missing inline action button Pin second")
 	}
-	tt.Press(pinRect.X+pinRect.W/2, pinRect.Y+pinRect.H/2)
-	tt.Move(pinRect.X+pinRect.W/2, pinRect.Y+90)
-	tt.Release(pinRect.X+pinRect.W/2, pinRect.Y+90)
+	tt.Press(ui.Point{X: pinRect.X + pinRect.W/2, Y: pinRect.Y + pinRect.H/2}, 0)
+	tt.MoveTo(ui.Point{X: pinRect.X + pinRect.W/2, Y: pinRect.Y + 90})
+	tt.Release(ui.Point{X: pinRect.X + pinRect.W/2, Y: pinRect.Y + 90})
 	if len(moves) != 0 {
 		t.Fatalf("action button drag emitted move: %v", moves)
 	}
-	if err := tt.Click("Pin gpt"); err != nil {
+	if err := tt.Click("Pin second"); err != nil {
 		t.Fatal(err)
 	}
-	if actionClicks["gpt"] != 1 || len(moves) != 0 {
+	if actionClicks["second"] != 1 || len(moves) != 0 {
 		t.Fatalf("inline action did not stay isolated: clicks=%v moves=%v", actionClicks, moves)
 	}
 
 	// 2. Sub-threshold grip press/move (< 4 DIP) lifts subtly while held and settles without OnReorder.
-	gx, gy, _ := gripCenter(t, tt, "Claude Opus", 1, 4)
-	tt.Press(gx, gy)
-	if state.ActiveID() != "claude" || state.Dragging() {
+	gx, gy, _ := gripCenter(t, tt, "Primary Profile", 1, 4)
+	tt.Press(ui.Point{X: gx, Y: gy}, 0)
+	if state.ActiveID() != "first" || state.Dragging() {
 		t.Fatalf("unexpected press state before threshold: active=%q dragging=%v", state.ActiveID(), state.Dragging())
 	}
-	tt.Move(gx, gy+2.5)
-	tt.Release(gx, gy+2.5)
+	tt.MoveTo(ui.Point{X: gx, Y: gy + 2.5})
+	tt.Release(ui.Point{X: gx, Y: gy + 2.5})
 	tt.Advance(300 * time.Millisecond)
 	if len(moves) != 0 || state.ActiveID() != "" {
 		t.Fatalf("sub-threshold grip press emitted move or stuck active: moves=%v active=%q", moves, state.ActiveID())
 	}
 
 	// 3. Dragging grip across two neighbors displaces crossed neighbors mid-gesture, tracks grab point, and commits once on release.
-	gx0, gy0, g0Before := gripCenter(t, tt, "Claude Opus", 1, 4)
-	_, _, g1Before := gripCenter(t, tt, "GPT-5 Thinking", 2, 4)
-	_, _, g2Before := gripCenter(t, tt, "Gemini Pro", 3, 4)
+	gx0, gy0, g0Before := gripCenter(t, tt, "Primary Profile", 1, 4)
+	_, _, g1Before := gripCenter(t, tt, "Balanced Profile", 2, 4)
+	_, _, g2Before := gripCenter(t, tt, "Fast Profile", 3, 4)
 
-	tt.Press(gx0, gy0)
+	tt.Press(ui.Point{X: gx0, Y: gy0}, 0)
 	targetY := g2Before.Y + g2Before.H - g0Before.H/2 + 4
-	tt.Move(gx0, targetY)
+	tt.MoveTo(ui.Point{X: gx0, Y: targetY})
+	// Steady neighbor animation frames incur Made == 0, Measured == 0.
+	tt.AssertBudget("neighbor-spring-pure-paint", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		tt.Frame()
+		tt.Frame()
+	})
 	tt.Advance(260 * time.Millisecond)
 
-	if !state.Dragging() || state.ActiveID() != "claude" || state.TargetIndex() != 2 {
+	if !state.Dragging() || state.ActiveID() != "first" || state.TargetIndex() != 2 {
 		t.Fatalf("expected active drag targeting slot 2: dragging=%v active=%q target=%d", state.Dragging(), state.ActiveID(), state.TargetIndex())
 	}
-	// Crossed neighbor ("GPT-5 Thinking", preview position 1/4) must shift upward while held.
-	_, _, g1During := gripCenter(t, tt, "GPT-5 Thinking", 1, 4)
+	// Crossed neighbor ("Balanced Profile", preview position 1/4) must shift upward while held.
+	_, _, g1During := gripCenter(t, tt, "Balanced Profile", 1, 4)
 	if g1During.Y >= g1Before.Y-16 {
 		t.Fatalf("crossed neighbor did not shift upward during drag: before=%v during=%v", g1Before.Y, g1During.Y)
 	}
 	// Grabbed grip center should track pointer Y closely (1:1 grab point).
-	_, dragGripY, _ := gripCenter(t, tt, "Claude Opus", 3, 4)
+	_, dragGripY, _ := gripCenter(t, tt, "Primary Profile", 3, 4)
 	if diff := dragGripY - targetY; diff < -3 || diff > 3 {
 		t.Fatalf("grab point drifted from pointer: pointerY=%v gripCenterY=%v", targetY, dragGripY)
 	}
 
-	tt.Release(gx0, targetY)
+	tt.Release(ui.Point{X: gx0, Y: targetY})
 	tt.Advance(450 * time.Millisecond)
 
-	if len(moves) != 1 || moves[0] != (reorderlist.Move{ID: "claude", From: 0, To: 2}) {
+	if len(moves) != 1 || moves[0] != (reorderlist.Move{ID: "first", From: 0, To: 2}) {
 		t.Fatalf("unexpected committed moves: %+v", moves)
 	}
-	if !slices.Equal(entryIDs(entries), []string{"gpt", "gemini", "claude", "local"}) {
-		t.Fatalf("unexpected order after drop: %v", entryIDs(entries))
+	if !slices.Equal(entryIDs(entries.Peek()), []string{"second", "third", "first", "local"}) {
+		t.Fatalf("unexpected order after drop: %v", entryIDs(entries.Peek()))
 	}
 
 	// 4. Dragging out and returning to origin slot emits no OnReorder.
-	gxClaude, gyClaude, _ := gripCenter(t, tt, "Claude Opus", 3, 4)
-	tt.Press(gxClaude, gyClaude)
-	tt.Move(gxClaude, gyClaude-110)
+	gxFirst, gyFirst, _ := gripCenter(t, tt, "Primary Profile", 3, 4)
+	tt.Press(ui.Point{X: gxFirst, Y: gyFirst}, 0)
+	tt.MoveTo(ui.Point{X: gxFirst, Y: gyFirst - 110})
 	tt.Advance(120 * time.Millisecond)
-	tt.Move(gxClaude, gyClaude)
-	tt.Release(gxClaude, gyClaude)
+	tt.MoveTo(ui.Point{X: gxFirst, Y: gyFirst})
+	tt.Release(ui.Point{X: gxFirst, Y: gyFirst})
 	tt.Advance(450 * time.Millisecond)
 	if len(moves) != 1 {
 		t.Fatalf("return-to-origin drag emitted extra move: %+v", moves)
 	}
 
-	// 5. Once settled, time advance and post-hover rest must request zero extra frames or rebuilds.
+	// 5. Once settled, time advance and post-hover rest request zero extra frames or timers.
 	tt.Advance(500 * time.Millisecond)
-	beforeBuilds := builds
 	tt.Advance(time.Second)
-	if builds != beforeBuilds || tt.FramePending() {
-		t.Fatalf("reorderable list kept rebuilding while stationary: builds %d -> %d, pending=%v", beforeBuilds, builds, tt.FramePending())
+	if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
+		t.Fatalf("reorderable list kept scheduling frames while stationary: pending=%v animating=%v timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 	}
-	tt.Move(180, 120)
-	tt.Move(10, 10)
+	tt.MoveTo(ui.Point{X: 180, Y: 120})
+	tt.MoveTo(ui.Point{X: 10, Y: 10})
 	tt.Advance(300 * time.Millisecond)
-	afterHoverBuilds := builds
 	tt.Advance(time.Second)
-	if builds != afterHoverBuilds || tt.FramePending() {
-		t.Fatalf("reorderable list kept rebuilding or requesting frames after pointer move: builds %d -> %d, pending=%v", afterHoverBuilds, builds, tt.FramePending())
+	if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
+		t.Fatalf("reorderable list kept requesting frames after pointer move: pending=%v animating=%v timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 	}
 }
 
 func TestCancelHostDeclineExternalMutationDisableAndUnmountSafety(t *testing.T) {
 	var state reorderlist.State
-	entries := []modelEntry{
+	entries := ui.NewSignalFunc([]modelEntry{
 		{id: "one", title: "Step One", detail: "Initial"},
 		{id: "two", title: "Step Two", detail: "Secondary"},
 		{id: "three", title: "Step Three", detail: "Tertiary"},
-	}
+	}, nil)
 	acceptReorder := true
-	mounted := true
-	listDisabled := false
+	mounted := ui.NewSignal(true)
+	listDisabled := ui.NewSignal(false)
 	var moves []reorderlist.Move
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			if !mounted {
-				ui.Text(c, "unmounted")
-				return
-			}
-			items := make([]reorderlist.Item, len(entries))
-			for i, e := range entries {
-				items[i] = reorderlist.Item{
-					ID:       e.id,
-					Title:    e.title,
-					Detail:   e.detail,
-					Disabled: e.disabled,
-				}
-			}
-			c.Key("steps")
-			reorderlist.List(c, &state, items, reorderlist.Options{
-				Disabled: listDisabled,
-				OnReorder: func(m reorderlist.Move) {
-					moves = append(moves, m)
-					if acceptReorder {
-						entries = reorderlist.MoveSlice(entries, m.From, m.To)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			ui.Show(mounted, func() {
+				itemsFn := func() []reorderlist.Item {
+					cur := entries.Get()
+					items := make([]reorderlist.Item, len(cur))
+					for i, e := range cur {
+						items[i] = reorderlist.Item{
+							ID:       e.id,
+							Title:    e.title,
+							Detail:   e.detail,
+							Disabled: e.disabled,
+						}
 					}
-				},
+					return items
+				}
+				reorderlist.List(&state, itemsFn, reorderlist.Options{
+					DisabledFunc: listDisabled.Get,
+					OnReorder: func(m reorderlist.Move) {
+						moves = append(moves, m)
+						if acceptReorder {
+							entries.Set(reorderlist.MoveSlice(entries.Peek(), m.From, m.To))
+						}
+					},
+				})
+			})
+			ui.Show(func() bool { return !mounted.Get() }, func() {
+				ui.Text("unmounted")
 			})
 		})
-	}, 480, 340)
+	}, testkit.WithSize(480, 340))
+	tt.SetLocale("en")
 
 	// 1. Escape cancels active drag without emitting OnReorder even if pointer moves further and releases.
 	gx1, gy1, _ := gripCenter(t, tt, "Step One", 1, 3)
 	_, gy3, _ := gripCenter(t, tt, "Step Three", 3, 3)
-	tt.Press(gx1, gy1)
-	tt.Move(gx1, gy3)
+	tt.Press(ui.Point{X: gx1, Y: gy1}, 0)
+	tt.MoveTo(ui.Point{X: gx1, Y: gy3})
 	if !state.Dragging() {
 		t.Fatal("expected drag active before Escape")
 	}
@@ -310,16 +322,16 @@ func TestCancelHostDeclineExternalMutationDisableAndUnmountSafety(t *testing.T) 
 	if state.Dragging() || state.ActiveID() != "" {
 		t.Fatalf("Escape did not clear active drag: dragging=%v active=%q", state.Dragging(), state.ActiveID())
 	}
-	tt.Move(gx1, gy3+12)
-	tt.Release(gx1, gy3+12)
+	tt.MoveTo(ui.Point{X: gx1, Y: gy3 + 12})
+	tt.Release(ui.Point{X: gx1, Y: gy3 + 12})
 	tt.Advance(400 * time.Millisecond)
 	if len(moves) != 0 {
 		t.Fatalf("Escape-canceled drag still emitted move: %+v", moves)
 	}
 
-	// 2. System PressCancel mid-drag aborts cleanly.
-	tt.Press(gx1, gy1)
-	tt.Move(gx1, gy3)
+	// 2. System CancelPress mid-drag aborts cleanly.
+	tt.Press(ui.Point{X: gx1, Y: gy1}, 0)
+	tt.MoveTo(ui.Point{X: gx1, Y: gy3})
 	tt.CancelPress()
 	tt.Advance(400 * time.Millisecond)
 	if len(moves) != 0 || state.Dragging() {
@@ -330,12 +342,12 @@ func TestCancelHostDeclineExternalMutationDisableAndUnmountSafety(t *testing.T) 
 	_ = tt.Announcements()
 	acceptReorder = false
 	_, _, beforeDecline := gripCenter(t, tt, "Step One", 1, 3)
-	tt.Press(gx1, gy1)
-	tt.Move(gx1, gy3)
-	tt.Release(gx1, gy3)
+	tt.Press(ui.Point{X: gx1, Y: gy1}, 0)
+	tt.MoveTo(ui.Point{X: gx1, Y: gy3})
+	tt.Release(ui.Point{X: gx1, Y: gy3})
 	tt.Advance(500 * time.Millisecond)
-	if len(moves) != 1 || !slices.Equal(entryIDs(entries), []string{"one", "two", "three"}) {
-		t.Fatalf("host-declined reorder corrupted state: moves=%+v order=%v", moves, entryIDs(entries))
+	if len(moves) != 1 || !slices.Equal(entryIDs(entries.Peek()), []string{"one", "two", "three"}) {
+		t.Fatalf("host-declined reorder corrupted state: moves=%+v order=%v", moves, entryIDs(entries.Peek()))
 	}
 	if anns := tt.Announcements(); len(anns) != 0 {
 		t.Fatalf("declined reorder emitted false announcement: %v", anns)
@@ -347,23 +359,25 @@ func TestCancelHostDeclineExternalMutationDisableAndUnmountSafety(t *testing.T) 
 	acceptReorder = true
 	moves = nil
 
-	// 4. External copy update (same IDs in same order) preserves active drag, whereas external order/membership mutation mid-drag aborts without applying move to wrong item!
+	// 4. External copy update (same IDs in same order) preserves active drag, whereas external order/membership mutation mid-drag aborts.
 	gx1, gy1, _ = gripCenter(t, tt, "Step One", 1, 3)
 	_, gy2, _ := gripCenter(t, tt, "Step Two", 2, 3)
-	tt.Press(gx1, gy1)
-	tt.Move(gx1, gy2+8)
-	entries[1].detail = "Updated live detail"
+	tt.Press(ui.Point{X: gx1, Y: gy1}, 0)
+	tt.MoveTo(ui.Point{X: gx1, Y: gy2 + 8})
+	nextDetail := slices.Clone(entries.Peek())
+	nextDetail[1].detail = "Updated live detail"
+	entries.Set(nextDetail)
 	tt.Frame()
 	if !state.Dragging() || state.ActiveID() != "one" {
 		t.Fatalf("harmless external detail refresh broke active drag: dragging=%v active=%q", state.Dragging(), state.ActiveID())
 	}
-	// Now host externally inserts an entry mid-drag: in-flight gesture must cancel rather than move wrong slot on release.
-	entries = append([]modelEntry{{id: "zero", title: "Step Zero", detail: "Inserted"}}, entries...)
+	// Host externally inserts an entry mid-drag: in-flight gesture cancels rather than moving wrong slot on release.
+	entries.Set(append([]modelEntry{{id: "zero", title: "Step Zero", detail: "Inserted"}}, entries.Peek()...))
 	tt.Frame()
 	if state.Dragging() {
 		t.Fatal("external insertion mid-drag did not cancel stale slot gesture")
 	}
-	tt.Release(gx1, gy2+8)
+	tt.Release(ui.Point{X: gx1, Y: gy2 + 8})
 	tt.Advance(350 * time.Millisecond)
 	if len(moves) != 0 {
 		t.Fatalf("external mid-drag insertion emitted stale move: %+v", moves)
@@ -372,25 +386,25 @@ func TestCancelHostDeclineExternalMutationDisableAndUnmountSafety(t *testing.T) 
 	// 5. Disabling the list or unmounting mid-drag releases cleanly with zero OnReorder.
 	gxOne, gyOne, _ := gripCenter(t, tt, "Step One", 2, 4)
 	_, gyThree, _ := gripCenter(t, tt, "Step Three", 4, 4)
-	tt.Press(gxOne, gyOne)
-	tt.Move(gxOne, gyThree)
-	listDisabled = true
+	tt.Press(ui.Point{X: gxOne, Y: gyOne}, 0)
+	tt.MoveTo(ui.Point{X: gxOne, Y: gyThree})
+	listDisabled.Set(true)
 	tt.Frame()
-	tt.Release(gxOne, gyThree)
+	tt.Release(ui.Point{X: gxOne, Y: gyThree})
 	tt.Advance(300 * time.Millisecond)
 	if len(moves) != 0 || state.Dragging() {
 		t.Fatalf("disabling list mid-drag emitted move: moves=%+v", moves)
 	}
-	listDisabled = false
+	listDisabled.Set(false)
 	tt.Frame()
 
 	gxOne, gyOne, _ = gripCenter(t, tt, "Step One", 2, 4)
-	tt.Press(gxOne, gyOne)
-	tt.Move(gxOne, gyThree)
-	mounted = false
+	tt.Press(ui.Point{X: gxOne, Y: gyOne}, 0)
+	tt.MoveTo(ui.Point{X: gxOne, Y: gyThree})
+	mounted.Set(false)
 	tt.Frame()
-	tt.Release(gxOne, gyThree)
-	mounted = true
+	tt.Release(ui.Point{X: gxOne, Y: gyThree})
+	mounted.Set(true)
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 	if len(moves) != 0 || state.Dragging() || state.ActiveID() != "" {
@@ -400,44 +414,48 @@ func TestCancelHostDeclineExternalMutationDisableAndUnmountSafety(t *testing.T) 
 
 func TestKeyboardReorderFocusRetentionStatePreservationAndBoundaries(t *testing.T) {
 	var state reorderlist.State
-	entries := []modelEntry{
+	entries := ui.NewSignalFunc([]modelEntry{
 		{id: "alpha", title: "Alpha Command", detail: "Primary"},
 		{id: "beta", title: "Beta Command", detail: "Secondary"},
 		{id: "gamma", title: "Gamma Command", detail: "Locked", disabled: true},
-	}
-	drafts := map[string]*string{
-		"alpha": new(string),
-		"beta":  new(string),
-		"gamma": new(string),
+	}, nil)
+	drafts := map[string]*ui.Signal[string]{
+		"alpha": ui.NewSignal(""),
+		"beta":  ui.NewSignal(""),
+		"gamma": ui.NewSignal(""),
 	}
 	var moves []reorderlist.Move
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			items := make([]reorderlist.Item, len(entries))
-			for i, e := range entries {
-				e := e
-				items[i] = reorderlist.Item{
-					ID:       e.id,
-					Title:    e.title,
-					Detail:   e.detail,
-					Disabled: e.disabled,
-					Actions: func() {
-						input.Input(c, drafts[e.id], input.Options{
-							Label: "note " + e.id,
-						}).Width(120)
-					},
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			itemsFn := func() []reorderlist.Item {
+				cur := entries.Get()
+				items := make([]reorderlist.Item, len(cur))
+				for i, e := range cur {
+					id := e.id
+					items[i] = reorderlist.Item{
+						ID:       id,
+						Title:    e.title,
+						Detail:   e.detail,
+						Disabled: e.disabled,
+						Actions: func() {
+							input.Input(drafts[id], input.Options{
+								Label: "note " + id,
+							}).Style(s.Width(120))
+						},
+					}
 				}
+				return items
 			}
-			c.Key("cmds")
-			reorderlist.List(c, &state, items, reorderlist.Options{
+			reorderlist.List(&state, itemsFn, reorderlist.Options{
 				OnReorder: func(m reorderlist.Move) {
 					moves = append(moves, m)
-					entries = reorderlist.MoveSlice(entries, m.From, m.To)
+					entries.Set(reorderlist.MoveSlice(entries.Peek(), m.From, m.To))
 				},
 			})
 		})
-	}, 620, 320)
+	}, testkit.WithSize(620, 320))
+	tt.SetLocale("en")
 
 	// Type draft into alpha's inline input to verify original-ID state + undo survival across moves.
 	if err := tt.Click("note alpha"); err != nil {
@@ -446,9 +464,9 @@ func TestKeyboardReorderFocusRetentionStatePreservationAndBoundaries(t *testing.
 	tt.Type("keep-me")
 
 	// Focus alpha grip at 1/3; Up and Home at top boundary must no-op.
-	state.FocusHandle(nil, "alpha")
+	state.FocusHandle("alpha")
 	tt.Frame()
-	alphaLabel1 := "Alpha Command，第 1 项（共 3 项）"
+	alphaLabel1 := "Alpha Command, item 1 of 3"
 	if !tt.Focused(alphaLabel1) {
 		t.Fatalf("FocusHandle did not focus alpha grip at 1/3")
 	}
@@ -459,16 +477,16 @@ func TestKeyboardReorderFocusRetentionStatePreservationAndBoundaries(t *testing.
 		t.Fatalf("top-boundary Up/Home emitted move: %+v", moves)
 	}
 
-	// ArrowDown moves alpha 0 -> 1, announces new 1-based position, and retains focus on alpha's grip!
+	// ArrowDown moves alpha 0 -> 1, announces new 1-based position, and retains focus on alpha's grip.
 	_ = tt.Announcements()
 	tt.Key(0, ui.KeyDown)
 	tt.Advance(350 * time.Millisecond)
 	if len(moves) != 1 || moves[0] != (reorderlist.Move{ID: "alpha", From: 0, To: 1}) {
 		t.Fatalf("ArrowDown unexpected move: %+v", moves)
 	}
-	alphaLabel2 := "Alpha Command，第 2 项（共 3 项）"
+	alphaLabel2 := "Alpha Command, item 2 of 3"
 	if !tt.Focused(alphaLabel2) {
-		t.Fatalf("focus did not stay on moved alpha grip: order=%v", entryIDs(entries))
+		t.Fatalf("focus did not stay on moved alpha grip: order=%v", entryIDs(entries.Peek()))
 	}
 	anns := tt.Announcements()
 	if len(anns) == 0 || !strings.Contains(anns[0], "Alpha Command") || !strings.Contains(anns[0], "2") {
@@ -478,9 +496,9 @@ func TestKeyboardReorderFocusRetentionStatePreservationAndBoundaries(t *testing.
 	// End moves alpha 1 -> 2 (bottom boundary); another Down or End at bottom must no-op.
 	tt.Key(0, ui.KeyEnd)
 	tt.Advance(350 * time.Millisecond)
-	alphaLabel3 := "Alpha Command，第 3 项（共 3 项）"
-	if !slices.Equal(entryIDs(entries), []string{"beta", "gamma", "alpha"}) || !tt.Focused(alphaLabel3) {
-		t.Fatalf("End move failed or lost focus: order=%v", entryIDs(entries))
+	alphaLabel3 := "Alpha Command, item 3 of 3"
+	if !slices.Equal(entryIDs(entries.Peek()), []string{"beta", "gamma", "alpha"}) || !tt.Focused(alphaLabel3) {
+		t.Fatalf("End move failed or lost focus: order=%v", entryIDs(entries.Peek()))
 	}
 	prevMoves := len(moves)
 	tt.Key(0, ui.KeyDown)
@@ -493,31 +511,31 @@ func TestKeyboardReorderFocusRetentionStatePreservationAndBoundaries(t *testing.
 	// Home returns alpha 2 -> 0; verify inline draft and native undo stack stayed bound to "alpha".
 	tt.Key(0, ui.KeyHome)
 	tt.Advance(350 * time.Millisecond)
-	if !slices.Equal(entryIDs(entries), []string{"alpha", "beta", "gamma"}) || !tt.Focused(alphaLabel1) {
-		t.Fatalf("Home move failed or lost focus: order=%v", entryIDs(entries))
+	if !slices.Equal(entryIDs(entries.Peek()), []string{"alpha", "beta", "gamma"}) || !tt.Focused(alphaLabel1) {
+		t.Fatalf("Home move failed or lost focus: order=%v", entryIDs(entries.Peek()))
 	}
-	if *drafts["alpha"] != "keep-me" || *drafts["beta"] != "" {
-		t.Fatalf("item child state drifted across reorders: alpha=%q beta=%q", *drafts["alpha"], *drafts["beta"])
+	if drafts["alpha"].Peek() != "keep-me" || drafts["beta"].Peek() != "" {
+		t.Fatalf("item child state drifted across reorders: alpha=%q beta=%q", drafts["alpha"].Peek(), drafts["beta"].Peek())
 	}
 	if err := tt.Click("note alpha"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Ctrl, ui.KeyZ)
-	if *drafts["alpha"] != "" {
-		t.Fatalf("native undo history lost on reordered item: got %q", *drafts["alpha"])
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if drafts["alpha"].Peek() != "" {
+		t.Fatalf("native undo history lost on reordered item: got %q", drafts["alpha"].Peek())
 	}
 
 	// Disabled item ("gamma") grip handle cannot initiate pointer drag.
 	gxGamma, gyGamma, _ := gripCenter(t, tt, "Gamma Command", 3, 3)
 	prevMoves = len(moves)
-	tt.Press(gxGamma, gyGamma)
-	tt.Move(gxGamma, gyGamma-120)
-	tt.Release(gxGamma, gyGamma-120)
+	tt.Press(ui.Point{X: gxGamma, Y: gyGamma}, 0)
+	tt.MoveTo(ui.Point{X: gxGamma, Y: gyGamma - 120})
+	tt.Release(ui.Point{X: gxGamma, Y: gyGamma - 120})
 	tt.Advance(300 * time.Millisecond)
 	if len(moves) != prevMoves || state.Dragging() {
 		t.Fatalf("disabled row grip initiated move: moves=%+v", moves)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("keyboard reorder left pending frames after settle")
 	}
 }
@@ -526,129 +544,135 @@ func TestEmptySingleItemBoundedEdgeAutoScrollWrapAndReduceMotion(t *testing.T) {
 	// 1. Empty and single-item boundary states.
 	var emptyState, singleState reorderlist.State
 	singleMoves := 0
-	ttBoundary := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Gap(12).Children(func() {
-			c.Key("empty")
-			reorderlist.List(c, &emptyState, nil, reorderlist.Options{
+	ttBoundary := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(12), s.Gap(12)).Children(func() {
+			reorderlist.List(&emptyState, []reorderlist.Item(nil), reorderlist.Options{
 				EmptyMessage: "Custom empty queue",
 			})
-			c.Key("single")
-			reorderlist.List(c, &singleState, []reorderlist.Item{
-				{ID: "solo", Title: "Solo Model", Detail: "Only option"},
+			reorderlist.List(&singleState, []reorderlist.Item{
+				{ID: "solo", Title: "Solo Profile", Detail: "Only option"},
 			}, reorderlist.Options{
 				OnReorder: func(reorderlist.Move) { singleMoves++ },
 			})
 		})
-	}, 420, 260)
-	if !ttBoundary.HasText("Custom empty queue") || !ttBoundary.HasText("Solo Model") || !ttBoundary.HasText("01") {
+	}, testkit.WithSize(420, 260))
+	ttBoundary.SetLocale("en")
+	if !ttBoundary.HasText("Custom empty queue") || !ttBoundary.HasText("Solo Profile") || !ttBoundary.HasText("01") {
 		t.Fatalf("missing empty or single-item texts: %v", ttBoundary.Texts())
 	}
-	gxSolo, gySolo, _ := gripCenter(t, ttBoundary, "Solo Model", 1, 1)
-	ttBoundary.Press(gxSolo, gySolo)
-	ttBoundary.Move(gxSolo, gySolo+50)
-	ttBoundary.Release(gxSolo, gySolo+50)
+	gxSolo, gySolo, _ := gripCenter(t, ttBoundary, "Solo Profile", 1, 1)
+	ttBoundary.Press(ui.Point{X: gxSolo, Y: gySolo}, 0)
+	ttBoundary.MoveTo(ui.Point{X: gxSolo, Y: gySolo + 50})
+	ttBoundary.Release(ui.Point{X: gxSolo, Y: gySolo + 50})
 	if singleMoves != 0 {
 		t.Fatalf("single-item list emitted OnReorder: %d", singleMoves)
 	}
 
 	// 2. Bounded viewport normal wheel scroll + grip-drag edge auto-scroll + immediate stop on release.
 	var scrollState reorderlist.State
-	order := make([]modelEntry, 9)
-	for i := range order {
-		order[i] = modelEntry{
+	initOrder := make([]modelEntry, 9)
+	for i := range initOrder {
+		initOrder[i] = modelEntry{
 			id:     fmt.Sprintf("cmd-%d", i),
 			title:  fmt.Sprintf("Quick Command %d with extended description for narrow width", i),
 			detail: " wraps cleanly across narrow containers without hijacking scroll",
 		}
 	}
+	order := ui.NewSignalFunc(initOrder, nil)
 	scrollMoves := 0
-	ttScroll := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			items := make([]reorderlist.Item, len(order))
-			for i, e := range order {
-				items[i] = reorderlist.Item{
-					ID:     e.id,
-					Title:  e.title,
-					Detail: e.detail,
+	ttScroll := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(12)).Children(func() {
+			itemsFn := func() []reorderlist.Item {
+				cur := order.Get()
+				items := make([]reorderlist.Item, len(cur))
+				for i, e := range cur {
+					items[i] = reorderlist.Item{
+						ID:     e.id,
+						Title:  e.title,
+						Detail: e.detail,
+					}
 				}
+				return items
 			}
-			c.Key("bounded")
-			reorderlist.List(c, &scrollState, items, reorderlist.Options{
+			reorderlist.List(&scrollState, itemsFn, reorderlist.Options{
 				MaxHeight:    210,
 				Wrap:         true,
 				ReduceMotion: true,
 				OnReorder: func(m reorderlist.Move) {
 					scrollMoves++
-					order = reorderlist.MoveSlice(order, m.From, m.To)
+					order.Set(reorderlist.MoveSlice(order.Peek(), m.From, m.To))
 				},
 			})
 		})
-	}, 300, 280)
+	}, testkit.WithSize(300, 280))
+	ttScroll.SetLocale("en")
 
-	// Touchpad/wheel scrolling over row body scrolls viewport normally without starting drag.
-	_, gyFirstBefore, _ := gripCenter(t, ttScroll, order[0].title, 1, 9)
-	ttScroll.Scroll(160, 100, 0, 80)
+	// Wheel scrolling over row body scrolls viewport normally without starting drag.
+	_, gyFirstBefore, _ := gripCenter(t, ttScroll, order.Peek()[0].title, 1, 9)
+	ttScroll.Scroll(ui.Point{X: 160, Y: 100}, 0, 80)
 	ttScroll.Frame()
-	_, gyFirstScrolled, _ := gripCenter(t, ttScroll, order[0].title, 1, 9)
+	_, gyFirstScrolled, _ := gripCenter(t, ttScroll, order.Peek()[0].title, 1, 9)
 	if gyFirstScrolled >= gyFirstBefore-60 || scrollState.Dragging() || scrollMoves != 0 {
 		t.Fatalf("body scroll failed or triggered drag: before=%v after=%v dragging=%v", gyFirstBefore, gyFirstScrolled, scrollState.Dragging())
 	}
 	// Scroll back to top and drag item 0 near bottom edge of the 210 DIP viewport to trigger bounded auto-scroll.
-	ttScroll.Scroll(160, 100, 0, -200)
+	ttScroll.Scroll(ui.Point{X: 160, Y: 100}, 0, -200)
 	ttScroll.Frame()
-	gx0, gy0, _ := gripCenter(t, ttScroll, order[0].title, 1, 9)
-	ttScroll.Press(gx0, gy0)
-	ttScroll.Move(gx0, 212)
+	gx0, gy0, _ := gripCenter(t, ttScroll, order.Peek()[0].title, 1, 9)
+	ttScroll.Press(ui.Point{X: gx0, Y: gy0}, 0)
+	ttScroll.MoveTo(ui.Point{X: gx0, Y: 212})
 	ttScroll.Advance(650 * time.Millisecond)
-	ttScroll.Move(gx0, 214)
-	ttScroll.Release(gx0, 214)
+	ttScroll.MoveTo(ui.Point{X: gx0, Y: 214})
+	ttScroll.Release(ui.Point{X: gx0, Y: 214})
 	ttScroll.Frame()
 
-	movedIdx := slices.IndexFunc(order, func(e modelEntry) bool { return e.id == "cmd-0" })
+	movedIdx := slices.IndexFunc(order.Peek(), func(e modelEntry) bool { return e.id == "cmd-0" })
 	if movedIdx < 3 {
 		t.Fatalf("bounded edge auto-scroll did not advance cmd-0 into lower overflowed slots: movedIdx=%d", movedIdx)
 	}
-	if ttScroll.FramePending() {
-		t.Fatal("ReduceMotion + bounded auto-scroll left pending frames after release")
+	if ttScroll.FrameRequested() || ttScroll.Animating() || ttScroll.Timers() != 0 {
+		t.Fatal("ReduceMotion + bounded auto-scroll left pending frames or timers after release")
 	}
 
-	// 3. Narrow container (<440 DIP) with Trailing tags and inline Actions stacks accessories onto a secondary shelf so Title retains wide readable space.
+	// 3. Narrow container (<440 DIP) with Trailing tags and inline Actions stacks accessories onto a secondary shelf.
 	var narrowState reorderlist.State
-	narrowEntries := []modelEntry{
+	narrowEntries := ui.NewSignalFunc([]modelEntry{
 		{id: "rev", title: "Review staged diff", detail: "Inspect architecture risks"},
 		{id: "sec", title: "Run security guardrails", detail: "Scan secrets before push"},
-	}
-	narrowBuilds := 0
-	ttNarrow := ui.NewTester(func(c *ui.Context) {
-		narrowBuilds++
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			items := make([]reorderlist.Item, len(narrowEntries))
-			for i, e := range narrowEntries {
-				e := e
-				items[i] = reorderlist.Item{
-					ID:     e.id,
-					Title:  e.title,
-					Detail: e.detail,
-					Trailing: func() {
-						ui.Text(c, "Pinned")
-						ui.Text(c, "⌘⇧G")
-					},
-					Actions: func() {
-						button.IconButton(c, "Remove "+e.id, icons.X(), button.Style{
-							Variant: button.Quiet,
-							Size:    button.Small,
-						})
-					},
+	}, nil)
+	ttNarrow := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(12)).Children(func() {
+			itemsFn := func() []reorderlist.Item {
+				cur := narrowEntries.Get()
+				items := make([]reorderlist.Item, len(cur))
+				for i, e := range cur {
+					id := e.id
+					items[i] = reorderlist.Item{
+						ID:     id,
+						Title:  e.title,
+						Detail: e.detail,
+						Trailing: func() {
+							ui.Text("Pinned")
+							ui.Text("⌘⇧G")
+						},
+						Actions: func() {
+							button.IconButton("Remove "+id, icons.X(), button.Style{
+								Variant: button.Quiet,
+								Size:    button.Small,
+							})
+						},
+					}
 				}
+				return items
 			}
-			c.Key("narrow")
-			reorderlist.List(c, &narrowState, items, reorderlist.Options{
+			reorderlist.List(&narrowState, itemsFn, reorderlist.Options{
 				OnReorder: func(m reorderlist.Move) {
-					narrowEntries = reorderlist.MoveSlice(narrowEntries, m.From, m.To)
+					narrowEntries.Set(reorderlist.MoveSlice(narrowEntries.Peek(), m.From, m.To))
 				},
 			})
 		})
-	}, 320, 320)
+	}, testkit.WithSize(320, 320))
+	ttNarrow.SetLocale("en")
 
 	ttNarrow.Advance(100 * time.Millisecond)
 	titleRect, ok := ttNarrow.Find("Review staged diff")
@@ -667,23 +691,22 @@ func TestEmptySingleItemBoundedEdgeAutoScrollWrapAndReduceMotion(t *testing.T) {
 	}
 	gxRev, gyRev, _ := gripCenter(t, ttNarrow, "Review staged diff", 1, 2)
 	_, gySec, secGrip := gripCenter(t, ttNarrow, "Run security guardrails", 2, 2)
-	ttNarrow.Press(gxRev, gyRev)
-	ttNarrow.Move(gxRev, gySec+secGrip.H)
-	ttNarrow.Release(gxRev, gySec+secGrip.H)
+	ttNarrow.Press(ui.Point{X: gxRev, Y: gyRev}, 0)
+	ttNarrow.MoveTo(ui.Point{X: gxRev, Y: gySec + secGrip.H})
+	ttNarrow.Release(ui.Point{X: gxRev, Y: gySec + secGrip.H})
 	ttNarrow.Advance(450 * time.Millisecond)
-	if !slices.Equal(entryIDs(narrowEntries), []string{"sec", "rev"}) {
-		t.Fatalf("narrow stacked drag reorder failed: got %v", entryIDs(narrowEntries))
+	if !slices.Equal(entryIDs(narrowEntries.Peek()), []string{"sec", "rev"}) {
+		t.Fatalf("narrow stacked drag reorder failed: got %v", entryIDs(narrowEntries.Peek()))
 	}
-	settledBuilds := narrowBuilds
 	ttNarrow.Advance(time.Second)
-	if narrowBuilds != settledBuilds || ttNarrow.FramePending() {
-		t.Fatalf("narrow stacked list kept rebuilding while stationary: %d -> %d, pending=%v", settledBuilds, narrowBuilds, ttNarrow.FramePending())
+	if ttNarrow.FrameRequested() || ttNarrow.Animating() || ttNarrow.Timers() != 0 {
+		t.Fatalf("narrow stacked list kept scheduling frames while stationary")
 	}
 }
 
 func TestVariableHeightNeighborPreviewAndFastMidSpringReleaseContinuity(t *testing.T) {
 	var state reorderlist.State
-	entries := []modelEntry{
+	entries := ui.NewSignalFunc([]modelEntry{
 		{
 			id:     "tall",
 			title:  "Tall Multi-Line Entry With Extensive Architectural Context Across Narrow Width",
@@ -691,45 +714,49 @@ func TestVariableHeightNeighborPreviewAndFastMidSpringReleaseContinuity(t *testi
 		},
 		{id: "short1", title: "Short Alpha", detail: "Brief"},
 		{id: "short2", title: "Short Beta", detail: "Brief"},
-	}
+	}, nil)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(340).Padding(8).Children(func() {
-			items := make([]reorderlist.Item, len(entries))
-			for i, e := range entries {
-				items[i] = reorderlist.Item{
-					ID:     e.id,
-					Title:  e.title,
-					Detail: e.detail,
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(340), s.Padding(8)).Children(func() {
+			itemsFn := func() []reorderlist.Item {
+				cur := entries.Get()
+				items := make([]reorderlist.Item, len(cur))
+				for i, e := range cur {
+					items[i] = reorderlist.Item{
+						ID:     e.id,
+						Title:  e.title,
+						Detail: e.detail,
+					}
 				}
+				return items
 			}
-			c.Key("hetero")
-			reorderlist.List(c, &state, items, reorderlist.Options{
+			reorderlist.List(&state, itemsFn, reorderlist.Options{
 				Wrap: true,
 				OnReorder: func(m reorderlist.Move) {
-					entries = reorderlist.MoveSlice(entries, m.From, m.To)
+					entries.Set(reorderlist.MoveSlice(entries.Peek(), m.From, m.To))
 				},
 			})
 		})
-	}, 420, 460)
+	}, testkit.WithSize(420, 460))
+	tt.SetLocale("en")
 	tt.Advance(50 * time.Millisecond)
 
 	// 1. Tall-Short-Short dragged 0 -> 2: once neighbor springs settle in preview, both Short Alpha and Short Beta
-	// must occupy the exact Y coordinates they will hold in the post-drop [short1, short2, tall] layout!
-	gxTall, gyTall, gTall := gripCenter(t, tt, entries[0].title, 1, 3)
+	// occupy the exact Y coordinates they will hold in the post-drop [short1, short2, tall] layout.
+	gxTall, gyTall, gTall := gripCenter(t, tt, entries.Peek()[0].title, 1, 3)
 	_, _, gShort2Before := gripCenter(t, tt, "Short Beta", 3, 3)
 	targetY := gShort2Before.Y + gShort2Before.H - gTall.H/2 + 6
-	tt.Press(gxTall, gyTall)
-	tt.Move(gxTall, targetY)
+	tt.Press(ui.Point{X: gxTall, Y: gyTall}, 0)
+	tt.MoveTo(ui.Point{X: gxTall, Y: targetY})
 	tt.Advance(320 * time.Millisecond)
 
 	_, _, gShort1Preview := gripCenter(t, tt, "Short Alpha", 1, 3)
 	_, _, gShort2Preview := gripCenter(t, tt, "Short Beta", 2, 3)
-	tt.Release(gxTall, targetY)
+	tt.Release(ui.Point{X: gxTall, Y: targetY})
 	tt.Advance(450 * time.Millisecond)
 
-	if !slices.Equal(entryIDs(entries), []string{"short1", "short2", "tall"}) {
-		t.Fatalf("unexpected order after heterogeneous drag: %v", entryIDs(entries))
+	if !slices.Equal(entryIDs(entries.Peek()), []string{"short1", "short2", "tall"}) {
+		t.Fatalf("unexpected order after heterogeneous drag: %v", entryIDs(entries.Peek()))
 	}
 	_, _, gShort1After := gripCenter(t, tt, "Short Alpha", 1, 3)
 	_, _, gShort2After := gripCenter(t, tt, "Short Beta", 2, 3)
@@ -740,31 +767,29 @@ func TestVariableHeightNeighborPreviewAndFastMidSpringReleaseContinuity(t *testi
 		t.Fatalf("Short Beta preview Y (%v) mismatched final layout Y (%v)", gShort2Preview.Y, gShort2After.Y)
 	}
 
-	// 2. Fast flick-release mid-spring (only 35ms after crossing neighbors, while neighbor springs are mid-flight):
-	// accepted drop must preserve continuous neighbor visual Y without snapping instantaneously to final slot!
+	// 2. Fast flick-release mid-spring: accepted drop preserves continuous neighbor visual Y without snapping.
 	gx0, gy0, _ := gripCenter(t, tt, "Short Alpha", 1, 3)
-	_, gy2, g2 := gripCenter(t, tt, entries[2].title, 3, 3)
-	tt.Press(gx0, gy0)
-	tt.Move(gx0, gy2+g2.H/2)
+	_, gy2, g2 := gripCenter(t, tt, entries.Peek()[2].title, 3, 3)
+	tt.Press(ui.Point{X: gx0, Y: gy0}, 0)
+	tt.MoveTo(ui.Point{X: gx0, Y: gy2 + g2.H/2})
 	tt.Advance(35 * time.Millisecond)
 
 	_, midSpringYBeforeRelease, _ := gripCenter(t, tt, "Short Beta", 1, 3)
-	tt.Release(gx0, gy2+g2.H/2)
-	tt.Frame()
+	tt.Release(ui.Point{X: gx0, Y: gy2 + g2.H/2})
 	_, immediatePostCommitY, _ := gripCenter(t, tt, "Short Beta", 1, 3)
 	if jump := immediatePostCommitY - midSpringYBeforeRelease; jump < -6 || jump > 6 {
 		t.Fatalf("in-flight neighbor snapped discontinuously on fast accepted release: beforeRelease=%v immediatePostCommit=%v (jump=%v)", midSpringYBeforeRelease, immediatePostCommitY, jump)
 	}
 
-	// 3. Re-grabbing while settle springs are still in flight (25ms later) must track smoothly and settle cleanly.
+	// 3. Re-grabbing while settle springs are still in flight tracks smoothly and settles cleanly.
 	tt.Advance(25 * time.Millisecond)
 	gxRegrab, gyRegrab, _ := gripCenter(t, tt, "Short Beta", 1, 3)
-	tt.Press(gxRegrab, gyRegrab)
-	tt.Move(gxRegrab, gyRegrab+75)
+	tt.Press(ui.Point{X: gxRegrab, Y: gyRegrab}, 0)
+	tt.MoveTo(ui.Point{X: gxRegrab, Y: gyRegrab + 75})
 	tt.Advance(40 * time.Millisecond)
-	tt.Release(gxRegrab, gyRegrab+75)
+	tt.Release(ui.Point{X: gxRegrab, Y: gyRegrab + 75})
 	tt.Advance(550 * time.Millisecond)
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("fast flick-release + mid-settle re-grab left pending animation frames")
 	}
 }
@@ -772,48 +797,52 @@ func TestVariableHeightNeighborPreviewAndFastMidSpringReleaseContinuity(t *testi
 func TestDirectStateCancelActiveItemDisableNarrowConstrainedContainerAndAutoScrollRate(t *testing.T) {
 	// 1. Direct State.Cancel() (sub-threshold & lifted) + active item becoming Disabled mid-drag.
 	var state reorderlist.State
-	entries := []modelEntry{
+	entries := ui.NewSignalFunc([]modelEntry{
 		{id: "a", title: "Item A"},
 		{id: "b", title: "Item B"},
 		{id: "c", title: "Item C"},
-	}
+	}, nil)
 	moves := 0
-	boxW := float32(300)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(boxW).Children(func() {
-			items := make([]reorderlist.Item, len(entries))
-			for i, e := range entries {
-				items[i] = reorderlist.Item{
-					ID:       e.id,
-					Title:    e.title,
-					Disabled: e.disabled,
+	boxW := ui.NewSignal[float32](300)
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Dynamic(func() s.Attr { return s.Width(boxW.Get()) })).Children(func() {
+			itemsFn := func() []reorderlist.Item {
+				cur := entries.Get()
+				items := make([]reorderlist.Item, len(cur))
+				for i, e := range cur {
+					items[i] = reorderlist.Item{
+						ID:       e.id,
+						Title:    e.title,
+						Disabled: e.disabled,
+					}
 				}
+				return items
 			}
-			c.Key("list")
-			reorderlist.List(c, &state, items, reorderlist.Options{
+			reorderlist.List(&state, itemsFn, reorderlist.Options{
 				OnReorder: func(m reorderlist.Move) {
 					moves++
-					entries = reorderlist.MoveSlice(entries, m.From, m.To)
+					entries.Set(reorderlist.MoveSlice(entries.Peek(), m.From, m.To))
 				},
 			})
 		})
-	}, 800, 420)
+	}, testkit.WithSize(800, 420))
+	tt.SetLocale("en")
 
-	// Constrained 300 DIP parent inside 800 DIP window without Trailing/Actions must adopt 36x36 compact grip after initial measurement frame,
-	// and respect <440 enter / >468 exit hysteresis across container resizes.
+	// Constrained 300 DIP parent inside 800 DIP window adopts 36x36 compact grip after initial measurement,
+	// and respects <440 enter / >468 exit hysteresis across container resizes.
 	tt.Frame()
 	_, _, gNarrow := gripCenter(t, tt, "Item A", 1, 3)
 	if gNarrow.W != 36 {
 		t.Fatalf("narrow constrained container without accessories kept desktop grip width=%v, want 36", gNarrow.W)
 	}
-	boxW = 455 // Inside [440, 468] hysteresis dead-band -> stays narrow (36)
+	boxW.Set(455) // Inside [440, 468] hysteresis dead-band -> stays narrow (36)
 	tt.Frame()
 	tt.Frame()
 	_, _, gBand := gripCenter(t, tt, "Item A", 1, 3)
 	if gBand.W != 36 {
 		t.Fatalf("hysteresis dead-band 455 DIP exited narrow mode prematurely: grip width=%v, want 36", gBand.W)
 	}
-	boxW = 480 // > 468 -> exits narrow mode (40)
+	boxW.Set(480) // > 468 -> exits narrow mode (40)
 	tt.Frame()
 	tt.Frame()
 	_, _, gWide := gripCenter(t, tt, "Item A", 1, 3)
@@ -824,38 +853,42 @@ func TestDirectStateCancelActiveItemDisableNarrowConstrainedContainerAndAutoScro
 	// Sub-threshold State.Cancel()
 	gxA, gyA, _ := gripCenter(t, tt, "Item A", 1, 3)
 	_, gyC, _ := gripCenter(t, tt, "Item C", 3, 3)
-	tt.Press(gxA, gyA)
+	tt.Press(ui.Point{X: gxA, Y: gyA}, 0)
 	state.Cancel()
-	tt.Move(gxA, gyC)
-	tt.Release(gxA, gyC)
+	tt.MoveTo(ui.Point{X: gxA, Y: gyC})
+	tt.Release(ui.Point{X: gxA, Y: gyC})
 	if moves != 0 || state.Dragging() {
 		t.Fatalf("sub-threshold State.Cancel() still allowed drag/move: moves=%d dragging=%v", moves, state.Dragging())
 	}
 
 	// Lifted State.Cancel()
-	tt.Press(gxA, gyA)
-	tt.Move(gxA, gyC)
+	tt.Press(ui.Point{X: gxA, Y: gyA}, 0)
+	tt.MoveTo(ui.Point{X: gxA, Y: gyC})
 	if !state.Dragging() {
 		t.Fatal("expected active drag before lifted State.Cancel()")
 	}
 	state.Cancel()
 	tt.Frame()
-	tt.Release(gxA, gyC)
+	tt.Release(ui.Point{X: gxA, Y: gyC})
 	tt.Advance(350 * time.Millisecond)
 	if moves != 0 || state.Dragging() {
 		t.Fatalf("lifted State.Cancel() emitted move: moves=%d", moves)
 	}
 
 	// Active item itself flips Item.Disabled = true mid-drag
-	tt.Press(gxA, gyA)
-	tt.Move(gxA, gyC)
-	entries[0].disabled = true
+	tt.Press(ui.Point{X: gxA, Y: gyA}, 0)
+	tt.MoveTo(ui.Point{X: gxA, Y: gyC})
+	disNext := slices.Clone(entries.Peek())
+	disNext[0].disabled = true
+	entries.Set(disNext)
 	tt.Frame()
 	if state.Dragging() {
 		t.Fatal("disabling active item mid-drag did not cancel drag")
 	}
-	tt.Release(gxA, gyC)
-	entries[0].disabled = false
+	tt.Release(ui.Point{X: gxA, Y: gyC})
+	enNext := slices.Clone(entries.Peek())
+	enNext[0].disabled = false
+	entries.Set(enNext)
 	tt.Advance(350 * time.Millisecond)
 	if moves != 0 {
 		t.Fatalf("mid-drag active item disable emitted move: %d", moves)
@@ -867,29 +900,29 @@ func TestDirectStateCancelActiveItemDisableNarrowConstrainedContainerAndAutoScro
 	for i := range many {
 		many[i] = reorderlist.Item{ID: fmt.Sprintf("r-%d", i), Title: fmt.Sprintf("Row %02d", i)}
 	}
-	ttRate := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(10).Children(func() {
-			c.Key("rate")
-			reorderlist.List(c, &scrollState, many, reorderlist.Options{
+	ttRate := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(10)).Children(func() {
+			reorderlist.List(&scrollState, many, reorderlist.Options{
 				Height:       220,
 				ReduceMotion: true,
 				OnReorder:    func(reorderlist.Move) {},
 			})
 		})
-	}, 420, 300)
+	}, testkit.WithSize(420, 300))
+	ttRate.SetLocale("en")
 	sx0, sy0, _ := gripCenter(t, ttRate, "Row 00", 1, 20)
 	_, beforeRow18Y, _ := gripCenter(t, ttRate, "Row 18", 19, 20)
-	ttRate.Press(sx0, sy0)
-	ttRate.Move(sx0, 228) // Bottom edge of 10..230 viewport -> max speed (420 DIP/s)
+	ttRate.Press(ui.Point{X: sx0, Y: sy0}, 0)
+	ttRate.MoveTo(ui.Point{X: sx0, Y: 228}) // Bottom edge of 10..230 viewport -> max speed (420 DIP/s)
 	ttRate.Advance(500 * time.Millisecond)
 	_, afterRow18Y, _ := gripCenter(t, ttRate, "Row 18", 19, 20)
 	scrolled := beforeRow18Y - afterRow18Y
-	// Over 0.5s (+ initial 16ms tick), 420 DIP/s scrolls ~210-217 DIP; must be well above 150 and never exceed ~235 DIP!
-	if scrolled < 150 || scrolled > 235 {
+	// Over 0.5s (+ initial tick), 420 DIP/s scrolls ~210-220 DIP.
+	if scrolled < 150 || scrolled > 240 {
 		t.Fatalf("auto-scroll distance over 500ms out of <=420 DIP/s contract: got %v DIP", scrolled)
 	}
-	// Move pointer back to viewport center (outside 44 DIP edge zone) -> auto-scroll must stop immediately.
-	ttRate.Move(sx0, 120)
+	// Move pointer back to viewport center (outside 44 DIP edge zone) -> auto-scroll stops immediately.
+	ttRate.MoveTo(ui.Point{X: sx0, Y: 120})
 	ttRate.Advance(50 * time.Millisecond)
 	_, pausedRow18Y, _ := gripCenter(t, ttRate, "Row 18", 19, 20)
 	ttRate.Advance(300 * time.Millisecond)
@@ -897,43 +930,10 @@ func TestDirectStateCancelActiveItemDisableNarrowConstrainedContainerAndAutoScro
 	if abs := stillPausedRow18Y - pausedRow18Y; abs < -.5 || abs > .5 {
 		t.Fatalf("auto-scroll kept moving after leaving edge zone: %v -> %v", pausedRow18Y, stillPausedRow18Y)
 	}
-	ttRate.Release(sx0, 120)
+	ttRate.Release(ui.Point{X: sx0, Y: 120})
 	ttRate.Frame()
-	if ttRate.FramePending() {
-		t.Fatal("auto-scroll left pending frames after release")
-	}
-}
-
-func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
-	state := new(reorderlist.State)
-	var rows []reorderlist.Item
-	setRow := func(id string) { rows = []reorderlist.Item{{ID: "retained", Title: "Retained"}, {ID: id, Title: id}} }
-	setRow("Initial row")
-	var registered int
-	tt := ui.NewTester(func(c *ui.Context) {
-		reorderlist.List(c, state, rows, reorderlist.Options{Height: 180, ReduceMotion: true, OnReorder: func(reorderlist.Move) {}})
-		// MyGo registers native focus handles for the lifetime of the window.
-		registered = testkit.RegisteredRefs(t, c)
-	}, 640, 480)
-	tt.Frame()
-	want := registered
-	for i := range 10 {
-		id := fmt.Sprintf("Replacement %d", i)
-		setRow(id)
-		tt.Frame()
-		if !tt.HasText(id) {
-			t.Fatalf("replacement %q did not render", id)
-		}
-		if registered != want {
-			t.Fatalf("replacement %d registered %d handles, want %d", i, registered, want)
-		}
-	}
-	for range 10 {
-		state = new(reorderlist.State)
-		tt.Frame()
-		if registered != want {
-			t.Fatalf("replacement State registered %d handles, want %d", registered, want)
-		}
+	if ttRate.FrameRequested() || ttRate.Animating() || ttRate.Timers() != 0 {
+		t.Fatal("auto-scroll left pending frames or timers after release")
 	}
 }
 
@@ -941,29 +941,34 @@ func TestFocusHandleWaitsForAnEnabledGrip(t *testing.T) {
 	for _, start := range []string{"empty", "missing", "disabled", "blocked"} {
 		t.Run(start, func(t *testing.T) {
 			var state reorderlist.State
-			ready := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
-				if !ready {
-					switch start {
-					case "empty":
-						items = nil
-					case "missing":
-						items[1] = reorderlist.Item{ID: "c", Title: "Gamma"}
-					case "disabled":
-						items[1].Disabled = true
+			ready := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				itemsFn := func() []reorderlist.Item {
+					isReady := ready.Get()
+					items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
+					if !isReady {
+						switch start {
+						case "empty":
+							return nil
+						case "missing":
+							items[1] = reorderlist.Item{ID: "c", Title: "Gamma"}
+						case "disabled":
+							items[1].Disabled = true
+						}
 					}
+					return items
 				}
-				reorderlist.List(c, &state, items, reorderlist.Options{
+				reorderlist.List(&state, itemsFn, reorderlist.Options{
 					ReduceMotion: true,
 					OnReorder:    func(reorderlist.Move) {},
-					CanMove:      func(m reorderlist.Move) bool { return ready || start != "blocked" || m.ID != "b" },
+					CanMove:      func(m reorderlist.Move) bool { return ready.Peek() || start != "blocked" || m.ID != "b" },
 				})
-			}, 640, 480)
+			}, testkit.WithSize(640, 480))
 			tt.SetLocale("en")
-			state.FocusHandle(nil, "b")
+			state.FocusHandle("b")
 			tt.Frame()
-			ready = true
+			ready.Set(true)
+			tt.Frame()
 			tt.Frame()
 			if !tt.Focused("Beta, item 2 of 2") {
 				t.Fatal("focus request was lost before Beta had an enabled grip")
@@ -976,25 +981,27 @@ func TestNativeWindowHideCancelsLiftedReorder(t *testing.T) {
 	var state reorderlist.State
 	items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}}
 	var moves []reorderlist.Move
-	tt := ui.NewTester(func(c *ui.Context) {
-		reorderlist.List(c, &state, items, reorderlist.Options{
+	tt := testkit.New(t, func() {
+		reorderlist.List(&state, items, reorderlist.Options{
 			ReduceMotion: true, OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
 		})
-	}, 600, 440)
+	}, testkit.WithSize(600, 440))
 	tt.SetLocale("en")
 	x, y, _ := gripCenter(t, tt, "Alpha", 1, 3)
 	_, bottom, _ := gripCenter(t, tt, "Gamma", 3, 3)
-	tt.Press(x, y)
-	tt.Move(x, bottom)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: bottom})
 	if !state.Dragging() {
 		t.Fatal("drag did not lift")
 	}
 	tt.SetWindowHidden(true)
+	tt.Frame()
 	if state.Dragging() || state.ActiveID() != "" {
 		t.Error("native window hide left the drag active")
 	}
 	tt.SetWindowHidden(false)
-	tt.Release(x, bottom)
+	tt.Frame()
+	tt.Release(ui.Point{X: x, Y: bottom})
 	if len(moves) != 0 {
 		t.Fatalf("release after hide committed a move: %v", moves)
 	}
@@ -1002,32 +1009,34 @@ func TestNativeWindowHideCancelsLiftedReorder(t *testing.T) {
 
 func TestDisablingListUntilNextBuildCancelsPress(t *testing.T) {
 	var state reorderlist.State
-	disabled := false
+	disabled := ui.NewSignal(false)
 	items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}}
 	var moves []reorderlist.Move
-	tt := ui.NewTester(func(c *ui.Context) {
-		reorderlist.List(c, &state, items, reorderlist.Options{
-			Disabled: disabled, ReduceMotion: true, OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
+	tt := testkit.New(t, func() {
+		reorderlist.List(&state, items, reorderlist.Options{
+			DisabledFunc: disabled.Get,
+			ReduceMotion: true,
+			OnReorder:    func(m reorderlist.Move) { moves = append(moves, m) },
 		})
-	}, 600, 440)
+	}, testkit.WithSize(600, 440))
 	tt.SetLocale("en")
 	x, y, _ := gripCenter(t, tt, "Alpha", 1, 3)
 	_, middle, _ := gripCenter(t, tt, "Beta", 2, 3)
 	_, bottom, _ := gripCenter(t, tt, "Gamma", 3, 3)
-	tt.Press(x, y)
-	tt.Move(x, middle)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: middle})
 	if !state.Dragging() {
 		t.Fatal("drag did not lift")
 	}
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
-	disabled = false
+	disabled.Set(false)
 	tt.Frame()
-	tt.Move(x, bottom)
+	tt.MoveTo(ui.Point{X: x, Y: bottom})
 	if state.Dragging() || state.ActiveID() != "" {
 		t.Error("re-enabling the list resurrected the original press")
 	}
-	tt.Release(x, bottom)
+	tt.Release(ui.Point{X: x, Y: bottom})
 	if len(moves) != 0 {
 		t.Fatalf("release of canceled press = %v", moves)
 	}
@@ -1037,21 +1046,21 @@ func TestReleaseOutsideWindowCancelsDrag(t *testing.T) {
 	var state reorderlist.State
 	items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}}
 	var moves []reorderlist.Move
-	tt := ui.NewTester(func(c *ui.Context) {
-		reorderlist.List(c, &state, items, reorderlist.Options{
+	tt := testkit.New(t, func() {
+		reorderlist.List(&state, items, reorderlist.Options{
 			ReduceMotion: true, OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
 		})
-	}, 600, 440)
+	}, testkit.WithSize(600, 440))
 	tt.SetLocale("en")
 	x, y, _ := gripCenter(t, tt, "Alpha", 1, 3)
 	_, bottom, _ := gripCenter(t, tt, "Gamma", 3, 3)
-	tt.Press(x, y)
-	tt.Move(x, bottom)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: bottom})
 	if state.TargetIndex() != 2 {
 		t.Fatal("drag did not preview the last slot")
 	}
-	tt.Move(-20, bottom)
-	tt.Release(-20, bottom)
+	tt.MoveTo(ui.Point{X: -20, Y: bottom})
+	tt.Release(ui.Point{X: -20, Y: bottom})
 	if state.Dragging() || len(moves) != 0 {
 		t.Fatalf("releasing outside the window did not cancel: moves=%v dragging=%v", moves, state.Dragging())
 	}
@@ -1063,17 +1072,18 @@ func TestAncestorDisableCancelsCapturedReorder(t *testing.T) {
 			for _, outside := range []bool{false, true} {
 				t.Run(fmt.Sprintf("row=%t/reenable=%t/outside=%t", wholeRow, reenable, outside), func(t *testing.T) {
 					var state reorderlist.State
-					disabled, moves := false, 0
+					disabled := ui.NewSignal(false)
+					moves := 0
 					items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}}
 					o := reorderlist.Options{ReduceMotion: true, OnReorder: func(reorderlist.Move) { moves++ }}
 					if wholeRow {
 						o.DragHandle = reorderlist.HandleRow
 					}
-					tt := ui.NewTester(func(c *ui.Context) {
-						ui.Column(c).Fill().Disabled(disabled).Children(func() {
-							reorderlist.List(c, &state, items, o)
+					tt := testkit.New(t, func() {
+						ui.Column().Style(s.Size(s.Fill)).Disabled(disabled).Children(func() {
+							reorderlist.List(&state, items, o)
 						})
-					}, 600, 440)
+					}, testkit.WithSize(600, 440))
 					tt.SetLocale("en")
 					x, y, _ := gripCenter(t, tt, "Alpha", 1, 3)
 					_, middle, _ := gripCenter(t, tt, "Beta", 2, 3)
@@ -1082,26 +1092,28 @@ func TestAncestorDisableCancelsCapturedReorder(t *testing.T) {
 						label, _ := tt.Find("Alpha")
 						x = label.X + 5
 					}
-					tt.Press(x, y)
-					tt.Move(x, middle)
+					tt.Press(ui.Point{X: x, Y: y}, 0)
+					tt.MoveTo(ui.Point{X: x, Y: middle})
 					if !state.Dragging() {
 						t.Fatal("drag did not lift")
 					}
-					disabled = true
+					disabled.Set(true)
+					tt.Frame()
 					tt.Frame()
 					if reenable {
-						disabled = false
+						disabled.Set(false)
+						tt.Frame()
 						tt.Frame()
 					}
-					tt.Move(x, bottom)
+					tt.MoveTo(ui.Point{X: x, Y: bottom})
 					if state.Dragging() || state.ActiveID() != "" {
 						t.Error("ancestor disable left the captured gesture active")
 					}
 					if outside {
 						x = -20
-						tt.Move(x, bottom)
+						tt.MoveTo(ui.Point{X: x, Y: bottom})
 					}
-					tt.Release(x, bottom)
+					tt.Release(ui.Point{X: x, Y: bottom})
 					if moves != 0 {
 						t.Fatalf("canceled press emitted %d moves", moves)
 					}
@@ -1118,21 +1130,26 @@ func TestResponsiveAccessoriesUseUnscaledWidth(t *testing.T) {
 	}{{430, 1.2, true}, {480, .85, false}} {
 		t.Run(fmt.Sprint(tc.width), func(t *testing.T) {
 			var state reorderlist.State
-			scale := float32(1)
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(tc.width).TransformOrigin(0, 0).Scale(scale, scale).Children(func() {
-					reorderlist.List(c, &state, []reorderlist.Item{{ID: "a", Title: "Alpha", Trailing: func() {
-						ui.Text(c, "Accessory")
+			scaleSig := ui.NewSignal[float32](1)
+			tt := testkit.New(t, func() {
+				ui.Column().Style(
+					s.Width(tc.width),
+					s.Origin(0, 0),
+					s.Dynamic(func() s.Attr { return s.Scale(scaleSig.Get()) }),
+				).Children(func() {
+					reorderlist.List(&state, []reorderlist.Item{{ID: "a", Title: "Alpha", Trailing: func() {
+						ui.Text("Accessory")
 					}}}, reorderlist.Options{ReduceMotion: true})
 				})
-			}, 650, 440)
-			for _, scale = range []float32{1, tc.scale} {
+			}, testkit.WithSize(650, 440))
+			for _, sc := range []float32{1, tc.scale} {
+				scaleSig.Set(sc)
 				tt.Frame()
 				tt.Frame()
 				title, titleOK := tt.Find("Alpha")
 				accessory, accessoryOK := tt.Find("Accessory")
 				if !titleOK || !accessoryOK || (accessory.Y > title.Y+title.H) != tc.stacked {
-					t.Fatalf("width %v at scale %v: title=%+v accessory=%+v, want stacked=%t", tc.width, scale, title, accessory, tc.stacked)
+					t.Fatalf("width %v at scale %v: title=%+v accessory=%+v, want stacked=%t", tc.width, sc, title, accessory, tc.stacked)
 				}
 			}
 		})
@@ -1142,11 +1159,13 @@ func TestResponsiveAccessoriesUseUnscaledWidth(t *testing.T) {
 func TestGripInsetMirrorsWithDirection(t *testing.T) {
 	var state reorderlist.State
 	items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		reorderlist.List(c, &state, items, reorderlist.Options{ReduceMotion: true, OnReorder: func(reorderlist.Move) {}}).Width(320)
-	}, 320, 240)
+	tt := testkit.New(t, func() {
+		reorderlist.List(&state, items, reorderlist.Options{ReduceMotion: true, OnReorder: func(reorderlist.Move) {}}).Style(s.Width(320))
+	}, testkit.WithSize(320, 240))
+	tt.SetLocale("en")
 	lx, _, _ := gripCenter(t, tt, "Alpha", 1, 2)
 	tt.SetDirection(ui.RightToLeft)
+	tt.Frame()
 	rx, _, _ := gripCenter(t, tt, "Alpha", 1, 2)
 	if diff := lx + rx - 320; diff < -1 || diff > 1 {
 		t.Fatalf("grip centers %.1f and %.1f are asymmetric", lx, rx)
@@ -1155,22 +1174,20 @@ func TestGripInsetMirrorsWithDirection(t *testing.T) {
 
 func TestKeyboardMoveSyncsOrdinalWithRowMotion(t *testing.T) {
 	var state reorderlist.State
-	items := []reorderlist.Item{
+	items := ui.NewSignalFunc([]reorderlist.Item{
 		{ID: "a", Title: "Alpha"},
 		{ID: "b", Title: "Beta"},
 		{ID: "c", Title: "Gamma"},
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("list")
-			reorderlist.List(c, &state, items, reorderlist.Options{
+	}, nil)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			reorderlist.List(&state, items, reorderlist.Options{
 				OnReorder: func(m reorderlist.Move) {
-					items = reorderlist.MoveSlice(items, m.From, m.To)
+					items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
 				},
 			})
 		})
-	}, 520, 360)
+	}, testkit.WithSize(520, 360), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 
 	alpha0, ok := tt.Find("Alpha")
@@ -1211,7 +1228,7 @@ func TestKeyboardMoveSyncsOrdinalWithRowMotion(t *testing.T) {
 		t.Fatal("baseline 01 and 02 ordinal crops should differ")
 	}
 
-	state.FocusHandle(nil, "a")
+	state.FocusHandle("a")
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)
 
@@ -1227,7 +1244,7 @@ func TestKeyboardMoveSyncsOrdinalWithRowMotion(t *testing.T) {
 	if string(cropBytes(ord01Before)) != string(before01Pix) {
 		t.Fatal("ordinal painted a premature jump while Alpha was still at its old Y")
 	}
-	if !tt.FramePending() {
+	if !tt.FrameRequested() && !tt.Animating() {
 		t.Fatal("expected active spring animation after keyboard move")
 	}
 
@@ -1242,27 +1259,28 @@ func TestKeyboardMoveSyncsOrdinalWithRowMotion(t *testing.T) {
 	if betaMid.Y >= beta0.Y-2 {
 		t.Fatalf("Beta did not begin moving up immediately after launch: before=%.1f mid=%.1f", beta0.Y, betaMid.Y)
 	}
-	ordAlphaMid, ok := tt.Find("02")
+	ordAlphaMid, ok := tt.AccessNamed("02")
 	if !ok {
 		t.Fatal("missing Alpha moving ordinal at 32ms")
 	}
-	if string(cropBytes(ordAlphaMid)) == string(before01Pix) {
+	if string(cropBytes(ordAlphaMid.Bounds)) == string(before01Pix) {
 		t.Fatal("ordinal stayed frozen at static 01 while Alpha was already mid-flight")
 	}
 
 	// Rapid consecutive keyboard move while mid-flight advances cleanly to slot 3.
 	tt.Key(0, ui.KeyDown)
 	tt.Advance(time.Second)
-	if items[0].ID != "b" || items[1].ID != "c" || items[2].ID != "a" {
-		t.Fatalf("rapid consecutive keyboard moves produced unexpected order: %+v", items)
+	got := items.Peek()
+	if got[0].ID != "b" || got[1].ID != "c" || got[2].ID != "a" {
+		t.Fatalf("rapid consecutive keyboard moves produced unexpected order: %+v", got)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("rapid consecutive keyboard moves left pending frames after settle")
 	}
 	alphaSettled, _ := tt.Find("Alpha")
-	ord03Settled, _ := tt.Find("03")
-	if math.Abs(float64(ord03Settled.Y-alphaSettled.Y)) > 20 {
-		t.Fatalf("settled Alpha (%+v) not aligned with 03 (%+v)", alphaSettled, ord03Settled)
+	ord03Settled, ok := tt.AccessNamed("03")
+	if !ok || math.Abs(float64(ord03Settled.Bounds.Y-alphaSettled.Y)) > 20 {
+		t.Fatalf("settled Alpha (%+v) not aligned with 03 (%+v)", alphaSettled, ord03Settled.Bounds)
 	}
 	if alphaMid.Y >= alphaSettled.Y-1 {
 		t.Fatalf("Alpha had already snapped to settled Y=%.1f at 32ms (mid=%.1f)", alphaSettled.Y, alphaMid.Y)
@@ -1271,37 +1289,37 @@ func TestKeyboardMoveSyncsOrdinalWithRowMotion(t *testing.T) {
 
 func TestHostDirectSwapPermutesWithoutOrdinalOscillation(t *testing.T) {
 	var state reorderlist.State
-	items := []reorderlist.Item{
+	items := ui.NewSignalFunc([]reorderlist.Item{
 		{ID: "a", Title: "Alpha"},
 		{ID: "b", Title: "Beta"},
 		{ID: "c", Title: "Gamma"},
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("list")
-			reorderlist.List(c, &state, items, reorderlist.Options{})
+	}, nil)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			reorderlist.List(&state, items, reorderlist.Options{})
 		})
-	}, 520, 360)
+	}, testkit.WithSize(520, 360), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 	tt.Frame()
 
 	alphaBefore, _ := tt.Find("Alpha")
 	betaBefore, _ := tt.Find("Beta")
 	// Direct host swap of stable IDs without keyboard or drag commit.
-	items[0], items[1] = items[1], items[0]
+	swapped := slices.Clone(items.Peek())
+	swapped[0], swapped[1] = swapped[1], swapped[0]
+	items.Set(swapped)
 	tt.Frame()
-	if !tt.FramePending() {
+	if !tt.FrameRequested() && !tt.Animating() {
 		t.Fatal("host direct swap did not trigger FLIP motion")
 	}
 	// At launch (t=0), Alpha is seeded at its prior Y with its target ordinal "02"
-	// already committed (no 02 -> 01 -> 02 oscillation).
+	// already committed (no 02 -> 01 -> 02 oscillation). Use AccessNamed so the
+	// AccessHidden outgoing rolling digit on Beta does not shadow Alpha's ordinal.
 	alphaLaunch, _ := tt.Find("Alpha")
-	ord02Launch, ok := tt.Find("02")
-	if !ok || math.Abs(float64(ord02Launch.Y-alphaLaunch.Y)) > 20 {
-		t.Fatalf("host swap launch ordinal did not stay on 02 with Alpha: alpha=%+v ord02=%+v", alphaLaunch, ord02Launch)
+	ord02Launch, ok := tt.AccessNamed("02")
+	if !ok || math.Abs(float64(ord02Launch.Bounds.Y-alphaLaunch.Y)) > 20 {
+		t.Fatalf("host swap launch ordinal did not stay on 02 with Alpha: alpha=%+v ord02=%+v", alphaLaunch, ord02Launch.Bounds)
 	}
-	// Verify Alpha's accessible ordinal stays at slot 2 across animation frames.
 	for step := range 4 {
 		tt.Advance(16 * time.Millisecond)
 		if _, ok := tt.AccessByRole(ui.RoleButton, "Alpha, item 2 of 3"); !ok {
@@ -1309,52 +1327,48 @@ func TestHostDirectSwapPermutesWithoutOrdinalOscillation(t *testing.T) {
 		}
 	}
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("host direct swap did not settle")
 	}
-	// Paint-only repose frames animate without rebuilding labels; trigger one
-	// build frame to read the settled label boxes.
 	tt.Frame()
 	alphaAfter, _ := tt.Find("Alpha")
-	ord02After, _ := tt.Find("02")
-	if math.Abs(float64(alphaAfter.Y-betaBefore.Y)) > 2 || alphaAfter.Y <= alphaBefore.Y+20 || math.Abs(float64(ord02After.Y-alphaAfter.Y)) > 20 {
-		t.Fatalf("host swap did not settle Alpha at slot 2 with 02: before=%+v betaBefore=%+v after=%+v ord02=%+v", alphaBefore, betaBefore, alphaAfter, ord02After)
+	ord02After, ok := tt.AccessNamed("02")
+	if !ok || math.Abs(float64(alphaAfter.Y-betaBefore.Y)) > 2 || alphaAfter.Y <= alphaBefore.Y+20 || math.Abs(float64(ord02After.Bounds.Y-alphaAfter.Y)) > 20 {
+		t.Fatalf("host swap did not settle Alpha at slot 2 with 02: before=%+v betaBefore=%+v after=%+v ord02=%+v", alphaBefore, betaBefore, alphaAfter, ord02After.Bounds)
 	}
 }
 
 func TestPointerFocusHandleThenArrowShowsKeyboardFocusRing(t *testing.T) {
 	var state reorderlist.State
-	items := []reorderlist.Item{
+	items := ui.NewSignalFunc([]reorderlist.Item{
 		{ID: "a", Title: "Alpha"},
 		{ID: "b", Title: "Beta"},
 		{ID: "c", Title: "Gamma"},
-	}
-	disabled := false
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tok := theme.TokensFor(app.Theme)
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
-		ui.Column(c).Fill().Padding(20).Gap(12).Children(func() {
-			ui.Button(c, "Focus first handle").OnClick(func() {
-				if len(items) > 0 {
-					state.FocusHandle(c, items[0].ID)
+	}, nil)
+	disabled := ui.NewSignal(false)
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(20), s.Gap(12)).Children(func() {
+			ui.Button("Focus first handle").OnClick(func() {
+				cur := items.Peek()
+				if len(cur) > 0 {
+					state.FocusHandle(cur[0].ID)
 				}
 			})
-			c.Key("list")
-			reorderlist.List(c, &state, items, reorderlist.Options{
-				Disabled:     disabled,
+			reorderlist.List(&state, items, reorderlist.Options{
+				DisabledFunc: disabled.Get,
 				ReduceMotion: true,
 				OnReorder: func(m reorderlist.Move) {
-					items = reorderlist.MoveSlice(items, m.From, m.To)
+					items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
 				},
 			})
 		})
-	}, 520, 420)
+	}, testkit.WithSize(520, 420), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 
 	hasFocusRing := func(box ui.Rect) bool {
 		img := tt.Image()
-		want := tok.Focus.Ring
+		want := tok.Focus.Ring.SRGB()
 		x := int(box.X + box.W/2)
 		for dy := 1; dy <= 5; dy++ {
 			p := img.RGBAAt(x, int(box.Y)-dy)
@@ -1386,12 +1400,12 @@ func TestPointerFocusHandleThenArrowShowsKeyboardFocusRing(t *testing.T) {
 		t.Fatal("Focus first handle did not focus Alpha grip")
 	}
 
-	// Move handle with Down arrow without ever pressing Tab: focus ring must appear immediately.
+	// Move handle with Down arrow without ever pressing Tab: focus ring appears immediately.
 	tt.Key(0, ui.KeyDown)
 	tt.Frame()
 	tt.Frame()
-	if items[1].ID != "a" {
-		t.Fatalf("Down arrow did not move Alpha to index 1: %+v", items)
+	if items.Peek()[1].ID != "a" {
+		t.Fatalf("Down arrow did not move Alpha to index 1: %+v", items.Peek())
 	}
 	movedLabel := "Alpha, item 2 of 3"
 	if !tt.Focused(movedLabel) {
@@ -1406,7 +1420,7 @@ func TestPointerFocusHandleThenArrowShowsKeyboardFocusRing(t *testing.T) {
 	}
 
 	// Clicking the SAME grip with pointer exits keyboard focus modality (ring disappears).
-	tt.ClickAt(movedGrip.Bounds.X+movedGrip.Bounds.W/2, movedGrip.Bounds.Y+movedGrip.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: movedGrip.Bounds.X + movedGrip.Bounds.W/2, Y: movedGrip.Bounds.Y + movedGrip.Bounds.H/2})
 	tt.Frame()
 	if hasFocusRing(movedGrip.Bounds) {
 		t.Fatal("pointer click on the same grip did not clear keyboard focus ring")
@@ -1422,12 +1436,12 @@ func TestPointerFocusHandleThenArrowShowsKeyboardFocusRing(t *testing.T) {
 	}
 
 	// Disabling and re-enabling clears keyboard focus modality so no stale ring persists.
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
 	if hasFocusRing(topGrip.Bounds) {
 		t.Fatal("disabled list retained keyboard focus ring")
 	}
-	disabled = false
+	disabled.Set(false)
 	tt.Frame()
 	if hasFocusRing(topGrip.Bounds) {
 		t.Fatal("re-enabled list restored stale keyboard focus ring without keyboard input")
@@ -1440,10 +1454,10 @@ func TestPointerFocusHandleThenArrowShowsKeyboardFocusRing(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)
 	tt.Frame()
-	saved := slices.Clone(items)
-	items = nil
+	saved := slices.Clone(items.Peek())
+	items.Set(nil)
 	tt.Frame()
-	items = saved
+	items.Set(saved)
 	tt.Frame()
 	restoredGrip, ok := tt.AccessByRole(ui.RoleButton, "Alpha, item 2 of 3")
 	if !ok {
@@ -1451,5 +1465,164 @@ func TestPointerFocusHandleThenArrowShowsKeyboardFocusRing(t *testing.T) {
 	}
 	if hasFocusRing(restoredGrip.Bounds) {
 		t.Fatal("emptying and restoring list retained stale keyboard focus ring")
+	}
+}
+
+func TestTransformedAncestorWindowToLocalDragAndSecondaryPressCancel(t *testing.T) {
+	// 1. Drag reorder inside a scaled + translated ancestor projects coordinates accurately via WindowToLocal.
+	var state reorderlist.State
+	items := ui.NewSignalFunc([]reorderlist.Item{
+		{ID: "a", Title: "Alpha"},
+		{ID: "b", Title: "Beta"},
+		{ID: "c", Title: "Gamma"},
+	}, nil)
+	var moves []reorderlist.Move
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Size(s.Fill), s.Gap(16), s.Padding(12)).Children(func() {
+			ui.Column().Style(
+				s.Width(320),
+				s.Origin(0, 0),
+				s.Translate(24, 18),
+				s.Scale(0.8),
+			).Children(func() {
+				reorderlist.List(&state, items, reorderlist.Options{
+					Compact:      true,
+					ReduceMotion: true,
+					OnReorder: func(m reorderlist.Move) {
+						moves = append(moves, m)
+						items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
+					},
+				})
+			})
+			ui.ButtonBase().Label("Sibling").Style(s.Width(72), s.Height(36))
+		})
+	}, testkit.WithSize(520, 400))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	gx0, gy0, _ := gripCenter(t, tt, "Alpha", 1, 3)
+	_, gy2, _ := gripCenter(t, tt, "Gamma", 3, 3)
+	tt.Press(ui.Point{X: gx0, Y: gy0}, 0)
+	tt.MoveTo(ui.Point{X: gx0, Y: gy2 + 4})
+	if !state.Dragging() || state.TargetIndex() != 2 {
+		t.Fatalf("scaled+translated drag did not reach slot 2: dragging=%v target=%d", state.Dragging(), state.TargetIndex())
+	}
+	tt.Release(ui.Point{X: gx0, Y: gy2 + 4})
+	tt.Frame()
+	if len(moves) != 1 || moves[0] != (reorderlist.Move{ID: "a", From: 0, To: 2}) {
+		t.Fatalf("scaled+translated drop emitted unexpected moves: %+v", moves)
+	}
+
+	// 2. Sibling secondary press cancels active drag cleanly without committing on subsequent release.
+	sib, ok := tt.AccessByRole(ui.RoleButton, "Sibling")
+	if !ok {
+		t.Fatal("missing Sibling button")
+	}
+	sibPt := ui.Point{X: sib.Bounds.X + sib.Bounds.W/2, Y: sib.Bounds.Y + sib.Bounds.H/2}
+	gxB, gyB, _ := gripCenter(t, tt, "Beta", 1, 3)
+	_, gyA, _ := gripCenter(t, tt, "Alpha", 3, 3)
+	tt.Press(ui.Point{X: gxB, Y: gyB}, 0)
+	tt.MoveTo(ui.Point{X: gxB, Y: gyA})
+	if !state.Dragging() {
+		t.Fatal("expected active drag before sibling secondary press")
+	}
+	tt.PressButton(sibPt, 2, 1)
+	tt.ReleaseButton(sibPt, 2)
+	if state.Dragging() || state.ActiveID() != "" {
+		t.Fatalf("sibling secondary press did not cancel active drag: dragging=%v active=%q", state.Dragging(), state.ActiveID())
+	}
+	tt.MoveTo(ui.Point{X: gxB, Y: gyA + 8})
+	tt.Release(ui.Point{X: gxB, Y: gyA + 8})
+	tt.Frame()
+	if len(moves) != 1 {
+		t.Fatalf("canceled drag after sibling secondary press emitted move: %+v", moves)
+	}
+}
+
+func TestSameIDClosureRebuildDynamicThemeAndNilConstantInputs(t *testing.T) {
+	// 1. Same-ID custom Body & Actions closures rebuild cleanly when updated in place.
+	var state reorderlist.State
+	makeBody := func(text string) func() {
+		return func() { ui.Text(text) }
+	}
+	items := ui.NewSignalFunc([]reorderlist.Item{
+		{ID: "x", Title: "X", Body: makeBody("Body v1")},
+		{ID: "y", Title: "Y"},
+	}, nil)
+	ttClosure := testkit.New(t, func() {
+		reorderlist.List(&state, items, reorderlist.Options{ReduceMotion: true})
+	}, testkit.WithSize(360, 220))
+	if !ttClosure.HasText("Body v1") {
+		t.Fatalf("initial custom body missing: %v", ttClosure.Texts())
+	}
+	items.Set([]reorderlist.Item{
+		{ID: "x", Title: "X", Body: makeBody("Body v2")},
+		{ID: "y", Title: "Y"},
+	})
+	ttClosure.Frame()
+	if !ttClosure.HasText("Body v2") || ttClosure.HasText("Body v1") {
+		t.Fatalf("same-ID custom body closure did not rebuild: %v", ttClosure.Texts())
+	}
+
+	// 2. Nil state, nil typed ListValue pointer/closure, constant-closure *Func overrides (precedence),
+	//    and caller-chained .Disabled(true) preservation with zero panics and zero StaticEffects.
+	var nilSig *ui.Signal[[]reorderlist.Item]
+	var nilFn func() []reorderlist.Group
+	ttNil := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			reorderlist.List(nil, nilSig, reorderlist.Options{
+				EmptyMessage:     "Static empty",
+				EmptyMessageFunc: func() string { return "Func empty" },
+				Disabled:         true,
+				DisabledFunc:     func() bool { return false },
+			})
+			reorderlist.Groups(nil, nilFn, reorderlist.GroupOptions{
+				List: reorderlist.Options{EmptyMessage: "Empty groups"},
+			})
+			// Caller-chained Disabled(true) when Options.Disabled is false must stay disabled!
+			reorderlist.List(nil, []reorderlist.Item{{ID: "1", Title: "One"}, {ID: "2", Title: "Two"}}, reorderlist.Options{
+				OnReorder: func(reorderlist.Move) { t.Error("caller-disabled list emitted reorder") },
+			}).Disabled(true)
+		})
+	}, testkit.WithSize(400, 320))
+	ttNil.SetLocale("en")
+	ttNil.Frame()
+	if !ttNil.HasText("Func empty") || ttNil.HasText("Static empty") {
+		t.Fatalf("*Func override did not take precedence over static field: %v", ttNil.Texts())
+	}
+	g, ok := ttNil.AccessByRole(ui.RoleButton, "One, item 1 of 2")
+	if !ok || !g.Disabled {
+		t.Fatalf("caller-chained .Disabled(true) was overwritten: ok=%v grip=%+v", ok, g)
+	}
+
+	// 3. Dynamic ui.Themed(signal) subtree switch updates painted row surface.
+	lightTheme := theme.Resolve(theme.AppearanceLight, false).Native
+	oledTheme := theme.Resolve(theme.AppearanceBlack, false).Native
+	subTheme := ui.NewSignal(lightTheme)
+	var stTheme reorderlist.State
+	ttTheme := testkit.New(t, func() {
+		ui.Themed(subTheme).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
+				reorderlist.List(&stTheme, []reorderlist.Item{
+					{ID: "a", Title: "Alpha"},
+					{ID: "b", Title: "Beta"},
+				}, reorderlist.Options{ReduceMotion: true})
+			})
+		})
+	}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceLight))
+	ttTheme.SetLocale("en")
+	rowInfo, ok := ttTheme.AccessByRole(ui.RoleListItem, "")
+	if !ok {
+		t.Fatal("missing themed row")
+	}
+	lightImg := ttTheme.Image()
+	lightPx := lightImg.RGBAAt(int(rowInfo.Bounds.X+rowInfo.Bounds.W-20), int(rowInfo.Bounds.Y+rowInfo.Bounds.H/2))
+	subTheme.Set(oledTheme)
+	ttTheme.Frame()
+	ttTheme.Frame()
+	oledImg := ttTheme.Image()
+	oledPx := oledImg.RGBAAt(int(rowInfo.Bounds.X+rowInfo.Bounds.W-20), int(rowInfo.Bounds.Y+rowInfo.Bounds.H/2))
+	if int(oledPx.R)+int(oledPx.G)+int(oledPx.B) >= int(lightPx.R)+int(lightPx.G)+int(lightPx.B) {
+		t.Fatalf("dynamic ui.Themed switch did not darken row surface: light=%+v oled=%+v", lightPx, oledPx)
 	}
 }

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
@@ -17,13 +17,13 @@ func BenchmarkTimerRebuild(b *testing.B) {
 		b.Run(name, func(b *testing.B) {
 			o := timer.Options{Label: "Remaining", Duration: 12850 * time.Millisecond, Countdown: true, Status: timer.Running}
 			actions := timer.ControlOptions{OnStart: func() {}, OnPause: func() {}, OnReset: func() {}, ReduceMotion: true}
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := testkit.New(b, func() {
 				if controls {
-					timer.Controls(c, o, actions)
+					timer.Controls(o, actions)
 				} else {
-					timer.Timer(c, o)
+					timer.Timer(o)
 				}
-			}, 390, 100)
+			}, testkit.WithSize(390, 100))
 			tt.Advance(time.Second)
 			b.ReportAllocs()
 			b.ResetTimer()

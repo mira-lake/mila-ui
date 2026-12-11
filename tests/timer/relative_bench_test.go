@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
@@ -38,9 +38,12 @@ func BenchmarkRelativeTimeRebuild(b *testing.B) {
 			if mode == "Unknown" {
 				o.Time = time.Time{}
 			}
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				timer.RelativeTime(c.Key("event"), o).Disabled(mode == "Disabled")
-			}, 340, 240, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := testkit.New(b, func() {
+				el := timer.RelativeTime(o)
+				if mode == "Disabled" {
+					el.Disabled(true)
+				}
+			}, testkit.WithSize(340, 240), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			if mode == "Open" {
 				if err := tt.Click("Updated"); err != nil {

@@ -1,9 +1,9 @@
 package reorderlist
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/dragmotion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,169 +22,327 @@ func springForPose(kind reordercore.SpringKind, velocity float32) ui.Animation {
 	}
 }
 
-func applyRowPoses(
-	c *ui.Context,
-	state *State,
-	list ui.Element,
-	rows []ui.Element,
-	grips []ui.Element,
-	surfaces []ui.Element,
-	items []Item,
+// applyRowPoses translates reordercore.PlanRowPoses into pure-paint LivePose
+// updates on each row's persistent *ui.Animated and updates the landing well.
+func (ctrl *listController) applyRowPoses(
 	visualActive bool,
 	activeIdx, targetIdx int,
 	slots []reordercore.RowSlot,
 	gap float32,
-	reduced bool,
-	o Options,
-	selection theme.SelectionTokens,
 ) {
+	st := ctrl.curState
+	if st == nil {
+		return
+	}
+	items := ctrl.snap.items
+	canAnim := ctrl.canAnimateNow()
+	effectiveReduced := ctrl.curReduced || !canAnim
+
 	frame := reordercore.PlanRowPoses(
-		&state.drag,
-		state.poseScratch,
+		&st.drag,
+		st.poseScratch,
 		itemSlice(items),
 		visualActive,
 		activeIdx,
 		targetIdx,
 		slots,
 		gap,
-		reduced,
-		c.Now(),
+		effectiveReduced,
+		ctrl.c.Now(),
 	)
-	state.poseScratch = frame.Poses
+	st.poseScratch = frame.Poses
 
-	tok := theme.TokensOf(c)
-	flatSurface := o.Surface == SurfaceInset || o.Surface == SurfaceFlush
-	rtl := c.Direction() == ui.RightToLeft
-	selectedMark := func(i int) ui.Color {
-		if o.SelectedID != "" && items[i].ID == o.SelectedID {
-			return selection.Mark
-		}
-		return ui.Transparent
+	prevWell := ctrl.landingWell
+	ctrl.landingWell = frame.LandingWell
+	if ctrl.landingWell != prevWell && ctrl.listEl.Valid() {
+		ctrl.listEl.Repaint()
 	}
 
 	if frame.VisualActive {
 		for i, pose := range frame.Poses {
+			rec := ctrl.rowAt(i)
+			if rec == nil || rec.poseY == nil {
+				continue
+			}
 			if pose.Lifted {
-				cursor := ui.CursorGrabbing
-				if pose.Disallowed {
-					cursor = ui.CursorNotAllowed
-				}
-				rows[i].Translate(0, pose.OffsetY).ZIndex(pose.ZIndex).Cursor(cursor)
-				grips[i].Cursor(cursor)
-				if surfaces[i].Valid() {
-					surfaces[i].Cursor(cursor)
-				}
-				styleLiftedRow(tok, rows[i], grips[i], selection, selectedMark(i), true, pose.Disallowed, flatSurface, rtl)
+				rec.poseY.Jump(pose.OffsetY)
 				continue
 			}
 			switch pose.Kind {
 			case reordercore.PoseTranslate:
-				rows[i].Translate(0, pose.OffsetY)
+				snapAnimated(rec.poseY, pose.OffsetY)
 			case reordercore.PoseAnimate:
-				rows[i].AnimatePose(ui.Pose{Y: pose.OffsetY}, springForPose(pose.Spring, pose.Velocity))
-			}
-		}
-
-		if wellSpec := frame.LandingWell; wellSpec.Visible {
-			landX, landY, landW, landH := wellSpec.Rect.X, wellSpec.Rect.Y, wellSpec.Rect.W, wellSpec.Rect.H
-			disallowed := wellSpec.Disallowed
-			fill, rim := tok.Surface.Inset, selection.Border
-			if disallowed {
-				rim = tok.Status.Danger.Border
-			}
-			const inset = float32(1)
-			radius := theme.NestedRadius(tok.Radius.Panel, inset)
-			if flatSurface {
-				radius = tok.Radius.Control
-			}
-			list.Draw(func(p *ui.Painter, r ui.Rect) {
-				if landW <= 12 || landH <= 12 {
-					return
+				if effectiveReduced {
+					snapAnimated(rec.poseY, pose.OffsetY)
+				} else if rec.poseY.Target() != pose.OffsetY || ui.Untrack(rec.poseY.Settled) && rec.poseY.Peek() != pose.OffsetY {
+					rec.poseY.Animate(pose.OffsetY, springForPose(pose.Spring, pose.Velocity))
 				}
-				well := ui.Rect{
-					X: r.X + landX + inset,
-					Y: r.Y + landY + inset,
-					W: landW - inset*2,
-					H: landH - inset*2,
-				}
-				p.Fill(well, fill, radius)
-				p.Stroke(well, rim, radius, 1)
-				if flatSurface && !disallowed {
-					rail := ui.Rect{
-						X: well.X + 4,
-						Y: well.Y + 6,
-						W: 2.5,
-						H: max(6, well.H-12),
-					}
-					if rtl {
-						rail.X = well.X + well.W - 4 - rail.W
-					}
-					p.Fill(rail, selection.Mark, 1.25)
-				}
-			})
+			default:
+				snapAnimated(rec.poseY, 0)
+			}
 		}
 		return
 	}
 
 	if frame.ReducedShortCircuit {
-		if frame.PressedIdx >= 0 && frame.PressedIdx < len(rows) {
-			i := frame.PressedIdx
-			rows[i].ZIndex(10)
-			grips[i].Cursor(ui.CursorGrabbing)
-			styleLiftedRow(tok, rows[i], grips[i], selection, selectedMark(i), false, false, flatSurface, rtl)
+		for i := range items {
+			rec := ctrl.rowAt(i)
+			if rec != nil && rec.poseY != nil {
+				snapAnimated(rec.poseY, 0)
+			}
 		}
 		return
 	}
 
-	if frame.DropGlowWait > 0 {
-		c.After(frame.DropGlowWait + dragmotion.TimerTickPad)
-	}
-
+	// Non-visual settle / return-home poses.
 	for i, pose := range frame.Poses {
-		if pose.ZIndex != 0 {
-			rows[i].ZIndex(pose.ZIndex)
-		}
-		if pose.Pressed {
-			grips[i].Cursor(ui.CursorGrabbing)
-			styleLiftedRow(tok, rows[i], grips[i], selection, selectedMark(i), false, false, flatSurface, rtl)
-		} else if pose.DropGlow {
-			if flatSurface {
-				styleRowOverlay(rows[i], selection.Mark, tok.Radius.Panel, selectedMark(i), true, rtl)
-			} else {
-				rows[i].Border(1, selection.Mark)
-			}
+		rec := ctrl.rowAt(i)
+		if rec == nil || rec.poseY == nil {
+			continue
 		}
 		switch pose.Kind {
 		case reordercore.PoseTranslate:
-			rows[i].Translate(0, pose.OffsetY)
+			rec.poseY.Jump(pose.OffsetY)
 		case reordercore.PoseAnimate:
-			rows[i].AnimatePose(ui.Pose{Y: pose.OffsetY}, springForPose(pose.Spring, pose.Velocity))
+			if effectiveReduced {
+				snapAnimated(rec.poseY, pose.OffsetY)
+			} else if rec.poseY.Target() != pose.OffsetY || (ui.Untrack(rec.poseY.Settled) && rec.poseY.Peek() != pose.OffsetY) {
+				rec.poseY.Animate(pose.OffsetY, springForPose(pose.Spring, pose.Velocity))
+			}
 		}
-	}
-	if frame.NeedInvalidate {
-		c.Invalidate()
 	}
 }
 
-func styleLiftedRow(tok theme.Tokens, row, grip ui.Element, selection theme.SelectionTokens, mark ui.Color, fullLift, disallowed, flatSurface, rtl bool) {
-	fill, border, shadow := tok.Surface.Raised, selection.Border, tok.Shadow.Card
-	if fullLift {
-		fill, border, shadow = tok.Surface.Overlay, selection.Mark, tok.Shadow.Floating
+type pendingSettle struct {
+	rec         *rowRecord
+	spring      ui.Animation
+	residual    float32
+	hasResidual bool
+}
+
+// launchSettleAnimations reads st.drag.Settles seeded by ReconcileCommit or
+// DetectHostPermutationFLIP, jumps each settling row's LivePose Y to its
+// residual at t=0, and starts its spring toward 0 on the launch frame's
+// ui.OnFrame tick so Frame 1 renders cleanly at the residual (0 DIP pre-spring
+// jump) while t=16ms begins gliding in lockstep with DisplayOrdinal.
+func (ctrl *listController) launchSettleAnimations() {
+	ctrl.launchSettleAnimationsDeferred(false)
+}
+
+func (ctrl *listController) launchSettleAnimationsDeferred(deferJump bool) {
+	st := ctrl.curState
+	if st == nil {
+		return
 	}
-	if disallowed {
-		border = tok.Status.Danger.Mark
+	ctrl.stopSettleLoop()
+	if !ctrl.canAnimateNow() || ctrl.curReduced {
+		st.drag.ClearSettles()
+		ctrl.snapAllPosesToZero()
+		return
 	}
-	if tok.Traits.FlatRestingSurfaces {
-		fill = tok.Surface.Hover
+
+	var pending []pendingSettle
+	needOrdHold := false
+	for i, it := range ctrl.snap.items {
+		rec := ctrl.rowAt(i)
+		if rec == nil || rec.poseY == nil {
+			continue
+		}
+		sp, ok := st.drag.Settles[it.ID]
+		if !ok {
+			if rec.poseY.Peek() != 0 || !ui.Untrack(rec.poseY.Settled) {
+				spring := neighborSpring
+				if st.drag.SettleDeclined {
+					spring = declineSpring
+				}
+				pending = append(pending, pendingSettle{rec: rec, spring: spring})
+			}
+			continue
+		}
+		springKind := reordercore.SpringNeighbor
+		vel := float32(0)
+		if sp.Primary {
+			springKind = reordercore.SpringSettle
+			vel = sp.Velocity
+		}
+		if sp.Declined {
+			springKind = reordercore.SpringDecline
+			vel = 0
+		}
+		if deferJump {
+			// Delivery ran after this frame's layout, so rows still hold their
+			// pre-move LayoutBounds. Freeze the current pose until stepSettleLoop
+			// runs right before the next frame's layout, pairing the FLIP residual
+			// with the newly laid-out destination bounds without any 1-frame snap.
+			rec.poseY.Stop()
+			pending = append(pending, pendingSettle{
+				rec:         rec,
+				spring:      springForPose(springKind, vel),
+				residual:    sp.Residual,
+				hasResidual: true,
+			})
+		} else {
+			// Clear any prior Jump velocity tracker before jumping to the FLIP
+			// residual so only sp.Velocity (if any) seeds the spring.
+			rec.poseY.Stop()
+			rec.poseY.Jump(sp.Residual)
+			pending = append(pending, pendingSettle{rec: rec, spring: springForPose(springKind, vel)})
+		}
+
+		if sp.FromOrd > 0 {
+			needOrdHold = true
+		} else {
+			delete(st.drag.Settles, it.ID)
+		}
 	}
-	shadow.Apply(row.Radius(tok.Radius.Panel).Background(fill))
-	if tok.Mode == theme.AppearanceDark {
-		row.InsetShadow(0, 1, 0, 0, tok.Border.Hairline)
+	if len(st.drag.Settles) == 0 {
+		st.drag.SettleDeclined = false
 	}
+
+	if len(pending) == 0 && !needOrdHold {
+		return
+	}
+
+	ctrl.pendingSettles = pending
+	ctrl.settleNeedOrdHold = needOrdHold
+	ctrl.settleStarted = false
+	ctrl.settleGen = ctrl.stateGen
+	ctrl.settleState = st
+	if ctrl.settleLoop != nil {
+		ctrl.settleLoop.Start()
+	}
+}
+
+func (ctrl *listController) stepSettleLoop(_ ui.Frame) bool {
+	st := ctrl.settleState
+	if !ctrl.alive || ctrl.stateGen != ctrl.settleGen || ctrl.curState != st || st == nil {
+		ctrl.clearSettlePending()
+		return false
+	}
+	if !ctrl.canAnimateNow() || ctrl.curReduced {
+		ctrl.clearSettlePending()
+		st.drag.ClearSettles()
+		ctrl.snapAllPosesToZero()
+		return false
+	}
+	if !ctrl.settleStarted {
+		ctrl.settleStarted = true
+		pending := ctrl.pendingSettles
+		ctrl.pendingSettles = nil
+		for _, ps := range pending {
+			if ps.rec != nil && ps.rec.poseY != nil {
+				if ps.hasResidual {
+					ps.rec.poseY.Stop()
+					ps.rec.poseY.Jump(ps.residual)
+				}
+				ps.rec.poseY.Animate(0, ps.spring)
+			}
+		}
+		if !ctrl.settleNeedOrdHold {
+			ctrl.clearSettlePending()
+			return false
+		}
+		return true
+	}
+	ctrl.clearSettlePending()
+	st.drag.ClearSettles()
+	ctrl.ordHoldRevSig.Set(ctrl.ordHoldRevSig.Peek() + 1)
+	ctrl.syncVisualState()
+	return false
+}
+
+func (ctrl *listController) clearSettlePending() {
+	ctrl.pendingSettles = nil
+	ctrl.settleNeedOrdHold = false
+	ctrl.settleStarted = false
+	ctrl.settleState = nil
+}
+
+func (ctrl *listController) stopSettleLoop() {
+	ctrl.clearSettlePending()
+	if ctrl.settleLoop != nil {
+		ctrl.settleLoop.Stop()
+	}
+}
+
+func (ctrl *listController) snapAllPosesToZero() {
+	for _, rec := range ctrl.rows {
+		if rec != nil && rec.poseY != nil {
+			snapAnimated(rec.poseY, 0)
+		}
+	}
+}
+
+func (ctrl *listController) clearDragVisualAndPoses(snap bool) {
+	ctrl.stopAutoScroll()
+	ctrl.stopSettleLoop()
+	if ctrl.landingWell.Visible {
+		ctrl.landingWell = reordercore.LandingWell{}
+		if ctrl.listEl.Valid() {
+			ctrl.listEl.Repaint()
+		}
+	}
+	st := ctrl.curState
+	effectiveReduced := ctrl.curReduced || !ctrl.canAnimateNow() || snap
+	for i := range ctrl.snap.items {
+		rec := ctrl.rowAt(i)
+		if rec == nil || rec.poseY == nil {
+			continue
+		}
+		if effectiveReduced {
+			snapAnimated(rec.poseY, 0)
+			continue
+		}
+		if rec.poseY.Peek() != 0 || !ui.Untrack(rec.poseY.Settled) {
+			spring := neighborSpring
+			if st != nil && st.drag.SettleDeclined {
+				spring = declineSpring
+			}
+			rec.poseY.Animate(0, spring)
+		}
+	}
+	if snap && st != nil {
+		st.drag.ClearSettles()
+	}
+}
+
+func paintLandingWell(p *ui.Painter, r ui.Rect, wellSpec reordercore.LandingWell, tok *theme.Tokens, accent s.Color, flatSurface, rtl bool) {
+	if !wellSpec.Visible {
+		return
+	}
+	landX, landY, landW, landH := wellSpec.Rect.X, wellSpec.Rect.Y, wellSpec.Rect.W, wellSpec.Rect.H
+	if landW <= 12 || landH <= 12 {
+		return
+	}
+	selection := reorderSelection(tok, accent)
+	fill := resolveColor(p.Theme(), tok.Surface.Inset)
+	rim := resolveColor(p.Theme(), selection.Border)
+	if wellSpec.Disallowed {
+		rim = resolveColor(p.Theme(), tok.Status.Danger.Border)
+	}
+	const inset = float32(1)
+	radius := theme.NestedRadius(tok.Radius.Panel, inset)
 	if flatSurface {
-		styleRowOverlay(row, border, tok.Radius.Panel, mark, true, rtl)
-	} else {
-		row.Border(1, border)
+		radius = tok.Radius.Control
 	}
-	grip.Background(tok.Action.GhostPressed).TextColor(tok.Text.Primary)
+	well := ui.Rect{
+		X: r.X + landX + inset,
+		Y: r.Y + landY + inset,
+		W: landW - inset*2,
+		H: landH - inset*2,
+	}
+	p.Fill(well, fill, radius)
+	p.Border(well, rim, 1, radius)
+	if flatSurface && !wellSpec.Disallowed {
+		rail := ui.Rect{
+			X: well.X + 4,
+			Y: well.Y + 6,
+			W: 2.5,
+			H: max(6, well.H-12),
+		}
+		if rtl {
+			rail.X = well.X + well.W - 4 - rail.W
+		}
+		p.Fill(rail, resolveColor(p.Theme(), selection.Mark), 1.25)
+	}
 }

@@ -1,10 +1,9 @@
 package helptip
 
 import (
-	"net/url"
-	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/helptipcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -15,10 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func helptipIndexedKey(kind string, index int) string {
-	return "ht-" + kind + "-" + strconv.Itoa(index)
-}
-
 const (
 	// Pinned footer budget: 1 DIP divider + 10 DIP gap + 26 DIP action row + 12 DIP bottom padding.
 	pinnedFooterBarHeight      float32 = 49
@@ -26,114 +21,108 @@ const (
 	minPinnedFooterContentH    float32 = pinnedFooterBarHeight + minPinnedFooterUpperHeight
 )
 
-type spanThemeKey struct {
-	monoFont      string
-	micro, radius float32
-	mode          theme.AppearanceMode
-	primary       ui.Color
-	secondary     ui.Color
-	hover         ui.Color
-}
-
-type mdBlockCache struct {
-	raw        string
-	blocks     []helptipcore.Block
-	theme      spanThemeKey
-	blockSpans [][]ui.Span
-	spansReady bool
-}
-
-type mdInlineCache struct {
-	raw        string
-	runs       []helptipcore.InlineRun
-	theme      spanThemeKey
-	spans      []ui.Span
-	spansReady bool
-}
-
-func makeSpanThemeKey(tok theme.Tokens) spanThemeKey {
-	return spanThemeKey{monoFont: tok.Typography.MonoFont, micro: tok.Typography.Micro, radius: tok.Radius.Small,
-		mode:      tok.Mode,
-		primary:   tok.Text.Primary,
-		secondary: tok.Text.Secondary,
-		hover:     tok.Surface.Hover,
-	}
-}
-
 // RenderContent builds the structured Markdown, divider-separated section
 // groups, shortcut rows, and optional footer inside the current container.
 // Use [HelpTip] for the complete anchored trigger-and-bubble control.
-func RenderContent(c *ui.Context, o Options) ui.Element {
-	return renderCardBody(c, o, nil, nil, 0)
+func RenderContent(o Options) ui.Element {
+	readTrigger, triggerDyn, _ := triggerOpt(o.Trigger, o.TriggerFunc)
+	readTitle, titleDyn, _ := stringOpt(o.Title, o.TitleFunc)
+	readMarkdown, mdDyn, _ := stringOpt(o.Markdown, o.MarkdownFunc)
+	readSections, sectionsDyn := sectionsOpt(o.Sections, o.SectionsFunc)
+	readFooter, footerDyn := footerOpt(o.Footer, o.FooterFunc)
+	readDisabled, disabledDyn, initDisabled := boolOpt(o.Disabled, o.DisabledFunc)
+
+	probe := newHostProbe(false, nil, nil)
+	tokens := probe.Tokens()
+	el := renderCardBody(resolvedBodyOpts{
+		readTrigger:  readTrigger,
+		triggerDyn:   triggerDyn,
+		readTitle:    readTitle,
+		titleDyn:     titleDyn,
+		readMarkdown: readMarkdown,
+		mdDyn:        mdDyn,
+		readSections: readSections,
+		sectionsDyn:  sectionsDyn,
+		readFooter:   readFooter,
+		footerDyn:    footerDyn,
+		readDisabled: readDisabled,
+		disabledDyn:  disabledDyn,
+		initDisabled: initDisabled,
+	}, nil, nil, nil, tokens)
+	probe.Attach(el)
+	return el
 }
 
 func renderCardBody(
-	c *ui.Context,
-	o Options,
-	closePopover func(),
+	o resolvedBodyOpts,
+	beginClose func() func(),
 	available func() bool,
-	maxContentHeight float32,
+	maxContentHeight ui.Reader[float32],
+	tokens ui.Reader[*theme.Tokens],
 ) ui.Element {
-	tok := theme.TokensOf(c)
-	highContrast := tok.HighContrast || c.Preferences().HighContrast
-	readOnlyHover := o.Trigger == TriggerHover
-	hasFooter := o.hasFooter()
-
-	hasHeader := strings.TrimSpace(o.Title) != "" || strings.TrimSpace(o.Markdown) != ""
-	hasSections := false
-	for _, sec := range o.Sections {
-		if !sec.empty() {
-			hasSections = true
-			break
-		}
+	c := ui.Current()
+	readHighContrast := func() bool {
+		return tokens.Get().HighContrast || c.Preferences().HighContrast
 	}
-	hasUpper := hasHeader || hasSections
 
-	renderUpper := func() {
+	buildUpperContent := func(title, md string, sections []Section, readOnlyHover bool) {
+		hasHeader := strings.TrimSpace(title) != "" || strings.TrimSpace(md) != ""
 		hasContentAbove := false
 
 		// 1. Optional top summary block (title + concise Markdown overview).
 		if hasHeader {
 			hasContentAbove = true
-			c.Key("helptip-header")
-			ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
-				if strings.TrimSpace(o.Title) != "" {
-					ui.Text(c, o.Title).FontSize(tok.Typography.Label).FontWeight(600).
-						TextColor(tok.Text.Primary).LineHeight(theme.LineHeightCompact)
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
+				if strings.TrimSpace(title) != "" {
+					ui.Text(title).Style(s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(
+							s.FontSize(tok.Typography.Label),
+							s.FontWeight(s.Semibold),
+							s.TextColor(tok.Text.Primary),
+							s.LineHeight(theme.LineHeightCompact),
+						)
+					}))
 				}
-				if strings.TrimSpace(o.Markdown) != "" {
-					renderMarkdownBlocks(c, tok, highContrast, o.Markdown, "ht-header-md")
+				if strings.TrimSpace(md) != "" {
+					renderMarkdownBlocks(tokens, readHighContrast, md)
 				}
 			})
 		}
 
 		// 2. Grouped sections separated automatically by crisp hairline dividers.
-		for i, sec := range o.Sections {
+		for _, sec := range sections {
 			if sec.empty() {
 				continue
 			}
 			if hasContentAbove {
-				renderHairlineDivider(c, tok, highContrast, helptipIndexedKey("sec-div", i))
+				renderHairlineDivider(tokens, readHighContrast)
 			}
 			hasContentAbove = true
-			c.Key(helptipIndexedKey("sec", i))
-			ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
 				if strings.TrimSpace(sec.Heading) != "" {
-					ui.Text(c, sec.Heading).FontSize(tok.Typography.Micro).FontWeight(600).
-						TextColor(tok.Text.Muted).SingleLine()
+					ui.Text(sec.Heading).Style(s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(
+							s.FontSize(tok.Typography.Micro),
+							s.FontWeight(s.Semibold),
+							s.TextColor(tok.Text.Muted),
+							s.SingleLine(true),
+						)
+					}))
 				}
 				if strings.TrimSpace(sec.Markdown) != "" {
-					renderMarkdownBlocks(c, tok, highContrast, sec.Markdown, helptipIndexedKey("sec-md", i))
+					renderMarkdownBlocks(tokens, readHighContrast, sec.Markdown)
 				}
 				if len(sec.Shortcuts) > 0 {
-					renderShortcutRows(c, tok, highContrast, sec.Shortcuts)
+					renderShortcutRows(tokens, readHighContrast, sec.Shortcuts)
 				}
 				if sec.Body != nil {
 					if readOnlyHover {
 						// Enforce read-only semantics for custom slots inside
 						// TriggerHover while keeping static legend colors intact.
-						c.Key("sec-body-ro")
-						ui.Box(c).FillWidth().MinWidth(0).Disabled(true).DimDisabled(false).Children(sec.Body)
+						ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).
+							Disabled(true).DimDisabled(false).Children(sec.Body)
 					} else {
 						sec.Body()
 					}
@@ -142,99 +131,160 @@ func renderCardBody(
 		}
 	}
 
-	// When bounded vertically with enough room for both the pinned footer bar
-	// and a scrollable upper viewport, scroll only the upper sections so the
-	// footer divider, action row, and bottom padding remain unclipped. For
-	// tiny height budgets, fall back to the single outer scroll container so
-	// the footer remains scrollable and reachable rather than clipped.
-	if hasFooter && hasUpper && maxContentHeight >= minPinnedFooterContentH {
-		body := ui.Column(c).FillWidth().MinWidth(0).MaxHeight(maxContentHeight).Gap(0).
-			Disabled(o.Disabled).DimDisabled(false)
-		disabled := o.Disabled || body.IsDisabled()
-		return body.Children(func() {
-			c.Key("helptip-scroll")
-			ui.Scroll(c).FillWidth().MinWidth(0).MinHeight(0).Shrink(1).Children(func() {
-				ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(12, 14, 10, 14).Gap(10).Children(renderUpper)
+	host := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).DimDisabled(false)
+	if o.disabledDyn {
+		host.Disabled(o.readDisabled)
+	} else if o.initDisabled {
+		host.Disabled(true)
+	}
+	hostProbe := newHostProbe(false, nil, nil)
+	hostProbe.Attach(host)
+
+	renderBodyInner := func() {
+		readOnlyHover := ui.Untrack(o.readTrigger) == TriggerHover
+		title := ui.Untrack(o.readTitle)
+		md := ui.Untrack(o.readMarkdown)
+		sections := ui.Untrack(o.readSections)
+		footer := ui.Untrack(o.readFooter)
+		hasFooter := actionHasLabel(footer)
+		hasHeader := strings.TrimSpace(title) != "" || strings.TrimSpace(md) != ""
+		hasSections := false
+		for _, sec := range sections {
+			if !sec.empty() {
+				hasSections = true
+				break
+			}
+		}
+		hasUpper := hasHeader || hasSections
+		pinned := hasFooter && hasUpper && maxContentHeight != nil && maxContentHeight.Peek() >= minPinnedFooterContentH
+
+		if pinned {
+			col := ui.Column().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Gap(0),
+				s.Dynamic(func() s.Attr {
+					return s.MaxHeight(maxContentHeight.Get())
+				}),
+			).DimDisabled(false)
+			col.Children(func() {
+				ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(12, 14, 10, 14), s.Gap(10)).Children(func() {
+						buildUpperContent(title, md, sections, readOnlyHover)
+					})
+				})
+				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(0, 14, 12, 14), s.Gap(10)).Children(func() {
+					renderHairlineDivider(tokens, readHighContrast)
+					renderFooterAction(c, tokens, footer, readOnlyHover, o.readDisabled, o.disabledDyn, o.initDisabled, hostProbe, beginClose, available)
+				})
 			})
-			c.Key("helptip-footer-bar")
-			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(0, 14, 12, 14).Gap(10).Children(func() {
-				renderHairlineDivider(c, tok, highContrast, "ht-footer-div")
-				renderFooterAction(c, tok, o.Footer, readOnlyHover, disabled, closePopover, available)
-			})
+			return
+		}
+
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(12, 14), s.Gap(10)).DimDisabled(false).Children(func() {
+			buildUpperContent(title, md, sections, readOnlyHover)
+			if hasFooter {
+				if hasUpper {
+					renderHairlineDivider(tokens, readHighContrast)
+				}
+				renderFooterAction(c, tokens, footer, readOnlyHover, o.readDisabled, o.disabledDyn, o.initDisabled, hostProbe, beginClose, available)
+			}
 		})
 	}
 
-	body := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(12, 14).Gap(10).
-		Disabled(o.Disabled).DimDisabled(false)
-	disabled := o.Disabled || body.IsDisabled()
-
-	return body.Children(func() {
-		renderUpper()
-
-		// 3. Optional footer action or external link below a divider.
-		if hasFooter {
-			if hasUpper {
-				renderHairlineDivider(c, tok, highContrast, "ht-footer-div")
-			}
-			renderFooterAction(c, tok, o.Footer, readOnlyHover, disabled, closePopover, available)
+	isDynamicBody := o.triggerDyn || o.titleDyn || o.mdDyn || o.sectionsDyn || o.footerDyn || maxContentHeight != nil
+	host.Children(func() {
+		if !isDynamicBody {
+			renderBodyInner()
+			return
 		}
+		var contentGen uint64
+		contentKey := ui.NewMemo(func() uint64 {
+			if o.triggerDyn {
+				_ = o.readTrigger()
+			}
+			if o.titleDyn {
+				_ = o.readTitle()
+			}
+			if o.mdDyn {
+				_ = o.readMarkdown()
+			}
+			if o.sectionsDyn {
+				_ = o.readSections()
+			}
+			if o.footerDyn {
+				_ = o.readFooter()
+			}
+			if maxContentHeight != nil {
+				_ = maxContentHeight.Get() >= minPinnedFooterContentH
+			}
+			contentGen++
+			return contentGen
+		})
+		ui.DynamicOn(contentKey.Get, func(_ uint64) {
+			renderBodyInner()
+		})
 	})
+
+	return host
 }
 
-func renderHairlineDivider(c *ui.Context, tok theme.Tokens, highContrast bool, key any) {
-	rule := divider.Divider(c.Key(key), divider.Options{Hairline: true, Decorative: true})
-	if tok.Traits.StrongBorders || highContrast {
-		rule.Background(tok.Border.Base)
-	}
+func renderHairlineDivider(tokens ui.Reader[*theme.Tokens], readHighContrast func() bool) {
+	rule := divider.Divider(divider.Options{Hairline: true, Decorative: true})
+	rule.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		if tok.Traits.StrongBorders || readHighContrast() {
+			return s.Background(tok.Border.Base)
+		}
+		return s.Attr{}
+	}))
 }
 
-func renderMarkdownBlocks(c *ui.Context, tok theme.Tokens, highContrast bool, raw string, key any) {
-	c.Key(key)
-	col := ui.Column(c).FillWidth().MinWidth(0).Gap(5)
-	cache := ui.Local(col, "helptip-md-cache", func() mdBlockCache { return mdBlockCache{} })
-	if cache.raw != raw {
-		cache.raw = raw
-		cache.blocks = helptipcore.ParseBlocks(raw)
-		cache.spansReady = false
-	}
-	if len(cache.blocks) == 0 {
+func renderMarkdownBlocks(tokens ui.Reader[*theme.Tokens], readHighContrast func() bool, raw string) {
+	blocks := helptipcore.ParseBlocks(raw)
+	if len(blocks) == 0 {
 		return
 	}
-	tk := makeSpanThemeKey(tok)
-	if !cache.spansReady || cache.theme != tk {
-		cache.theme = tk
-		if cap(cache.blockSpans) < len(cache.blocks) {
-			cache.blockSpans = make([][]ui.Span, len(cache.blocks))
-		} else {
-			cache.blockSpans = cache.blockSpans[:len(cache.blocks)]
-		}
-		for i, b := range cache.blocks {
-			if b.Kind == helptipcore.BlockRule {
-				cache.blockSpans[i] = nil
-				continue
-			}
-			cache.blockSpans[i] = buildInlineSpans(tok, b.Runs)
-		}
-		cache.spansReady = true
-	}
-
-	col.Children(func() {
-		for i, b := range cache.blocks {
-			switch b.Kind {
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
+		for _, b := range blocks {
+			block := b
+			switch block.Kind {
 			case helptipcore.BlockRule:
-				renderHairlineDivider(c, tok, highContrast, helptipIndexedKey("md-rule", i))
+				renderHairlineDivider(tokens, readHighContrast)
 			case helptipcore.BlockBullet:
-				c.Key(helptipIndexedKey("md-bullet", i))
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(7).Children(func() {
-					ui.Box(c).Size(4, 4).Radius(theme.RadiusPill).Margin(6, 0, 0, 0).Shrink(0).
-						Background(tok.Text.Tertiary).AccessHidden(true)
-					ui.RichText(c, cache.blockSpans[i]...).FontSize(tok.Typography.Caption).
-						LineHeight(theme.LineHeightCaption).Grow(1).MinWidth(0)
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(7)).Children(func() {
+					ui.Box().Style(
+						s.Width(4),
+						s.Height(4),
+						s.Radius(theme.RadiusPill),
+						s.Margin(6, 0, 0, 0),
+						s.NoShrink(true),
+						s.Dynamic(func() s.Attr {
+							return s.Background(tokens.Get().Text.Tertiary)
+						}),
+					).AccessHidden(true)
+					ui.Spans(func() []ui.Span {
+						return buildInlineSpans(*tokens.Get(), block.Runs)
+					}).Style(
+						s.Grow(1),
+						s.MinWidth(0),
+						s.LineHeight(theme.LineHeightCaption),
+						s.Dynamic(func() s.Attr {
+							return s.FontSize(tokens.Get().Typography.Caption)
+						}),
+					)
 				})
 			default:
-				c.Key(helptipIndexedKey("md-para", i))
-				ui.RichText(c, cache.blockSpans[i]...).FontSize(tok.Typography.Caption).
-					LineHeight(theme.LineHeightCaption).FillWidth().MinWidth(0)
+				ui.Spans(func() []ui.Span {
+					return buildInlineSpans(*tokens.Get(), block.Runs)
+				}).Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.LineHeight(theme.LineHeightCaption),
+					s.Dynamic(func() s.Attr {
+						return s.FontSize(tokens.Get().Typography.Caption)
+					}),
+				)
 			}
 		}
 	})
@@ -246,58 +296,85 @@ func buildInlineSpans(tok theme.Tokens, runs []helptipcore.InlineRun) []ui.Span 
 		switch r.Kind {
 		case helptipcore.RunStrong:
 			spans = append(spans, ui.Span{
-				Text:   r.Text,
-				Color:  tok.Text.Primary,
-				Weight: 600,
+				Text:  r.Text,
+				Style: s.Of(s.TextColor(tok.Text.Primary), s.FontWeight(s.Semibold)),
 			})
 		case helptipcore.RunEmphasis:
 			spans = append(spans, ui.Span{
-				Text:   r.Text,
-				Color:  tok.Text.Secondary,
-				Italic: true,
+				Text:  r.Text,
+				Style: s.Of(s.TextColor(tok.Text.Secondary), s.Italic(true)),
 			})
 		case helptipcore.RunCode:
-			sp := ui.Span{
-				Text:   r.Text,
-				Font:   tok.Typography.MonoFont,
-				Size:   tok.Typography.Micro,
-				Weight: 500,
-				Color:  tok.Text.Primary,
-			}
+			codeStyle := s.Of(
+				s.Font(tok.Typography.MonoFont),
+				s.FontSize(tok.Typography.Micro),
+				s.FontWeight(s.Medium),
+				s.TextColor(tok.Text.Primary),
+			)
 			if !tok.Traits.FlatRestingSurfaces {
-				sp.Background = tok.Surface.Hover
-				sp.Radius = tok.Radius.Small
-				sp.PaddingX = 4
-				sp.PaddingY = 1
+				codeStyle = s.Of(
+					codeStyle,
+					s.Background(tok.Surface.Hover),
+					s.Radius(tok.Radius.Small),
+					s.Padding(1, 4),
+				)
 			}
-			spans = append(spans, sp)
+			spans = append(spans, ui.Span{
+				Text:  r.Text,
+				Style: codeStyle,
+			})
 		default:
 			spans = append(spans, ui.Span{
 				Text:  r.Text,
-				Color: tok.Text.Secondary,
+				Style: s.TextColor(tok.Text.Secondary),
 			})
 		}
 	}
 	return spans
 }
 
-func renderShortcutRows(c *ui.Context, tok theme.Tokens, highContrast bool, items []ShortcutItem) {
-	ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
-		for i, item := range items {
-			c.Key(helptipIndexedKey("sc", i))
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).GapX(10).GapY(4).Children(func() {
-				ui.Text(c, item.Label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).
-					Grow(1).MinWidth(72).SingleLine().Ellipsis("…")
-				ui.Row(c).MaxWidthPercent(100).MinWidth(0).Shrink(1).Wrap().AlignItems(ui.Center).Gap(3).Children(func() {
-					for j, keyLabel := range item.Keys {
-						c.Key(helptipIndexedKey("sc-cap", j))
-						shortcut.Kbd(c, keyLabel, shortcut.KbdOptions{
+func renderShortcutRows(tokens ui.Reader[*theme.Tokens], readHighContrast func() bool, items []ShortcutItem) {
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
+		for _, item := range items {
+			it := item
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Wrap(true),
+				s.Align(s.Center),
+				s.Justify(s.SpaceBetween),
+				s.GapX(10),
+				s.GapY(4),
+			).Children(func() {
+				ui.Text(it.Label).Style(
+					s.Grow(1),
+					s.MinWidth(72),
+					s.SingleLine(true),
+					s.Ellipsis("…"),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(
+							s.FontSize(tok.Typography.Caption),
+							s.TextColor(tok.Text.Secondary),
+						)
+					}),
+				)
+				ui.Row().Style(
+					s.MaxWidth(s.Percent(100)),
+					s.MinWidth(0),
+					s.Shrink(1),
+					s.Wrap(true),
+					s.Align(s.Center),
+					s.Gap(3),
+				).Children(func() {
+					for _, keyLabel := range it.Keys {
+						shortcut.Kbd(keyLabel, shortcut.KbdOptions{
 							Size:  shortcut.CapSmall,
 							Muted: true,
 						})
 					}
-					if item.Note != "" {
-						renderShortcutNote(c, tok, highContrast, item.Note)
+					if it.Note != "" {
+						renderShortcutNote(tokens, readHighContrast, it.Note)
 					}
 				})
 			})
@@ -305,126 +382,232 @@ func renderShortcutRows(c *ui.Context, tok theme.Tokens, highContrast bool, item
 	})
 }
 
-func renderShortcutNote(c *ui.Context, tok theme.Tokens, highContrast bool, note string) {
-	c.Key("shortcut-note")
-	host := ui.Row(c).MaxWidthPercent(100).MinWidth(0).Shrink(1).AlignItems(ui.Center)
-	cache := ui.Local(host, "helptip-note-cache", func() mdInlineCache { return mdInlineCache{} })
-	if cache.raw != note {
-		cache.raw = note
-		cache.runs = helptipcore.ParseInline(note)
-		cache.spansReady = false
-	}
-	runs := cache.runs
+func renderShortcutNote(tokens ui.Reader[*theme.Tokens], readHighContrast func() bool, note string) {
+	runs := helptipcore.ParseInline(note)
+	host := ui.Row().Style(s.MaxWidth(s.Percent(100)), s.MinWidth(0), s.Shrink(1), s.Align(s.Center))
 	if len(runs) == 1 && runs[0].Kind == helptipcore.RunCode {
-		host.Height(20).Padding(0, 6).Radius(tok.Radius.Small).
-			Background(neutralFace(tok, tok.Surface.Hover)).
-			Border(theme.BorderWidthBase, quietBorderColor(tok, highContrast)).Children(func() {
-			ui.Text(c, runs[0].Text).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontWeight(600).
-				TextColor(tok.Text.Primary).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+		codeText := runs[0].Text
+		host.Style(
+			s.Height(20),
+			s.Padding(0, 6),
+			s.BorderWidth(theme.BorderWidthBase),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(
+					s.Radius(tok.Radius.Small),
+					s.Background(neutralFace(*tok, tok.Surface.Hover)),
+					s.BorderColor(quietBorderColor(*tok, readHighContrast())),
+				)
+			}),
+		).Children(func() {
+			ui.Text(codeText).Style(
+				s.MinWidth(0),
+				s.Shrink(1),
+				s.SingleLine(true),
+				s.Ellipsis("…"),
+				s.FontWeight(s.Semibold),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(
+						s.Font(tok.Typography.MonoFont),
+						s.FontSize(tok.Typography.Micro),
+						s.TextColor(tok.Text.Primary),
+					)
+				}),
+			)
 		})
 		return
 	}
-	tk := makeSpanThemeKey(tok)
-	if !cache.spansReady || cache.theme != tk {
-		cache.theme = tk
-		cache.spans = buildInlineSpans(tok, runs)
-		cache.spansReady = true
-	}
 	host.Children(func() {
-		ui.RichText(c, cache.spans...).FontSize(tok.Typography.Caption).
-			LineHeight(theme.LineHeightCaption).MinWidth(0).Shrink(1)
+		ui.Spans(func() []ui.Span {
+			return buildInlineSpans(*tokens.Get(), runs)
+		}).Style(
+			s.MinWidth(0),
+			s.Shrink(1),
+			s.LineHeight(theme.LineHeightCaption),
+			s.Dynamic(func() s.Attr {
+				return s.FontSize(tokens.Get().Typography.Caption)
+			}),
+		)
 	})
 }
 
 func renderFooterAction(
 	c *ui.Context,
-	tok theme.Tokens,
+	tokens ui.Reader[*theme.Tokens],
 	act *Action,
 	readOnlyHover bool,
-	disabled bool,
-	closePopover func(),
+	readDisabled func() bool,
+	disabledDyn bool,
+	initDisabled bool,
+	probe *hostProbe,
+	beginClose func() func(),
 	available func() bool,
 ) {
 	if readOnlyHover {
 		// HoverCard contract forbids interactive buttons/links inside hover cards;
 		// present footer text calmly as a read-only note in TriggerHover mode.
-		c.Key("helptip-footer")
-		ui.Text(c, act.Label).FontSize(tok.Typography.Caption).LineHeight(theme.LineHeightCaption).TextColor(tok.Text.Muted).Shrink(0).SingleLine()
+		ui.Text(act.Label).Style(
+			s.LineHeight(theme.LineHeightCaption),
+			s.NoShrink(true),
+			s.SingleLine(true),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(
+					s.FontSize(tok.Typography.Caption),
+					s.TextColor(tok.Text.Muted),
+				)
+			}),
+		)
 		return
+	}
+
+	isDis := func() bool {
+		return (readDisabled != nil && ui.Untrack(readDisabled)) || (probe != nil && probe.Peek())
 	}
 
 	if act.URL != "" && act.OnClick == nil {
 		// Build a native link-role trigger so navigation is gated by the same
 		// anchor-availability check as callback actions while preserving Enter
-		// activation, Space scrolling, relative routing, and external opening.
-		router, services := c.Router(), c.Services()
-		c.Key("helptip-footer")
-		linkEl := ui.Row(c).Role(ui.RoleLink).Label(act.Label).
-			Description(i18n.Text(c, "linkExternal", nil)).
-			Focusable().Disabled(disabled).DimDisabled(false).
-			AlignSelf(ui.Start).MaxWidthPercent(100).MinWidth(0).MinHeight(20).Shrink(0).
-			AlignItems(ui.Center).Gap(4).Radius(tok.Radius.Small)
-		tok.ConfigureFocusRing(linkEl, false)
-		color := tok.Action.InlineText
-		underline := false
-		switch {
-		case linkEl.IsDisabled():
-			color = tok.Disabled.Text
-			linkEl.Cursor(ui.CursorDefault)
-		case linkEl.Pressed() || linkEl.Hovered():
-			color = tok.Action.InlineHover
-			underline = true
-			linkEl.Cursor(ui.CursorPointer)
-		default:
-			linkEl.Cursor(ui.CursorPointer)
+		// activation, Space scrolling, and external opening.
+		linkEl := ui.Row().
+			Role(ui.RoleLink).
+			Label(act.Label).
+			Description(func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "linkExternal", nil)
+			}).
+			Focusable().
+			DimDisabled(false)
+		if disabledDyn {
+			linkEl.Disabled(readDisabled)
+		} else if initDisabled {
+			linkEl.Disabled(true)
 		}
-		oledControl(tok, linkEl, false, false, tok.Radius.Small)
-		linkEl.Children(func() {
-			lbl := ui.Text(c, act.Label).FontSize(tok.Typography.Caption).LineHeight(theme.LineHeightCaption).TextColor(color).
-				MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").AccessHidden(true)
-			if underline {
-				lbl.Underline()
-			}
-			ui.Icon(c, icons.ExternalLink()).Size(theme.IconSmall, theme.IconSmall).
-				TextColor(color).Shrink(0).AccessHidden(true)
-		})
-		linkEl.OnClick(func() {
-			if linkEl.IsDisabled() || (available != nil && !available()) {
+		syncLinkFocusRing := func(tok *theme.Tokens) {
+			if !linkEl.Valid() || tok == nil {
 				return
 			}
-			openHelpURL(router, services, act.URL)
-			if !act.KeepOpen && closePopover != nil {
-				closePopover()
+			if tok.Traits.StrokeElevation {
+				linkEl.FocusRing(false)
+			} else {
+				tok.ConfigureFocusRing(linkEl, false)
+			}
+		}
+		syncLinkFocusRing(tokens.Peek())
+		ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
+			syncLinkFocusRing(next)
+		})
+
+		linkEl.Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			base := s.Of(
+				s.AlignSelf(s.Start),
+				s.MaxWidth(s.Percent(100)),
+				s.MinWidth(0),
+				s.MinHeight(20),
+				s.NoShrink(true),
+				s.Align(s.Center),
+				s.Gap(4),
+				s.Radius(tok.Radius.Small),
+				s.Cursor(s.CursorPointer),
+				s.TextColor(tok.Action.InlineText),
+				s.Hover(s.TextColor(tok.Action.InlineHover), s.Underline(true)),
+				s.Pressed(s.TextColor(tok.Action.InlineHover), s.Underline(true)),
+				s.Disabled(s.TextColor(tok.Disabled.Text), s.Cursor(s.CursorDefault), s.Underline(false)),
+			)
+			if tok.Traits.StrokeElevation {
+				return s.Of(base, oledStrokeAttr(*tok, false, false))
+			}
+			return base
+		}))
+
+		linkEl.Children(func() {
+			ui.Text(act.Label).Style(
+				s.MinWidth(0),
+				s.Shrink(1),
+				s.SingleLine(true),
+				s.Ellipsis("…"),
+				s.LineHeight(theme.LineHeightCaption),
+				s.Dynamic(func() s.Attr {
+					return s.FontSize(tokens.Get().Typography.Caption)
+				}),
+			).AccessHidden(true)
+			ui.Icon(icons.ExternalLink()).Style(
+				s.Width(theme.IconSmall),
+				s.Height(theme.IconSmall),
+				s.NoShrink(true),
+			).AccessHidden(true)
+		})
+
+		guard := attachPressReleaseGuard(linkEl, nil, probe, isDis)
+		targetURL := act.URL
+		keepOpen := act.KeepOpen
+		linkEl.OnClick(func() {
+			if !guard.AllowClick() {
+				return
+			}
+			if available != nil && !available() {
+				return
+			}
+			var closeIfSame func()
+			if !keepOpen && beginClose != nil {
+				closeIfSame = beginClose()
+			}
+			c.OpenURL(targetURL)
+			if closeIfSame != nil {
+				closeIfSame()
 			}
 		})
 		return
 	}
 
-	btn := button.Button(c.Key("helptip-footer"), act.Label, button.Options{
-		Style:   button.Style{Size: button.Compact, Variant: button.Quiet, Disabled: disabled},
-		EndIcon: icons.ChevronRight(),
-	}).FillWidth().MinWidth(0).Height(26).Justify(ui.SpaceBetween).LineHeight(theme.LineHeightCaption)
-	if !btn.IsDisabled() {
-		btn.TextColor(tok.Selection.Mark).Cursor(ui.CursorPointer)
+	btnStyle := button.Style{
+		Size:    button.Compact,
+		Variant: button.Quiet,
 	}
+	if disabledDyn {
+		btnStyle.DisabledFunc = readDisabled
+	} else if initDisabled {
+		btnStyle.Disabled = true
+	}
+	btn := button.Button(act.Label, button.Options{
+		Style:   btnStyle,
+		EndIcon: icons.ChevronRight(),
+	}).Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Height(26),
+		s.Justify(s.SpaceBetween),
+		s.LineHeight(theme.LineHeightCaption),
+		s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			return s.Of(
+				s.TextColor(tok.Selection.Mark),
+				s.Cursor(s.CursorPointer),
+				s.Disabled(s.TextColor(tok.Disabled.Text), s.Cursor(s.CursorDefault)),
+			)
+		}),
+	)
+
+	guard := attachPressReleaseGuard(btn, nil, probe, isDis)
+	onClick := act.OnClick
+	keepOpen := act.KeepOpen
 	btn.OnClick(func() {
-		if btn.IsDisabled() || (available != nil && !available()) {
+		if !guard.AllowClick() {
 			return
 		}
-		if act.OnClick != nil {
-			act.OnClick()
+		if available != nil && !available() {
+			return
 		}
-		if !act.KeepOpen && closePopover != nil {
-			closePopover()
+		var closeIfSame func()
+		if !keepOpen && beginClose != nil {
+			closeIfSame = beginClose()
+		}
+		if onClick != nil {
+			onClick()
+		}
+		if closeIfSame != nil {
+			closeIfSame()
 		}
 	})
-}
-
-func openHelpURL(router *ui.Router, services ui.Services, target string) {
-	u, err := url.Parse(target)
-	if router != nil && err == nil && u.Scheme == "" && u.Host == "" && u.Opaque == "" {
-		router.Push(target)
-	} else {
-		services.OpenURL(target)
-	}
 }

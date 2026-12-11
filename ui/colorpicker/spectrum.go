@@ -5,41 +5,30 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type spectrumPress struct {
-	saturation, brightness float64
-	active                 bool
-}
+var thumbScaleAnimSpec = ui.Animation{Duration: 110 * time.Millisecond}
 
-func sampleScale(el ui.Element, key string, pressed, reduced bool) float32 {
-	scale := float32(1)
-	if pressed {
-		scale = 1.12
-	}
-	if reduced {
-		return scale
-	}
-	return el.AnimateTo(key, scale, ui.Animation{Duration: 110 * time.Millisecond})
-}
-
-func paintColorWell(p *ui.Painter, r ui.Rect, radius float32, color ui.Color, mode theme.AppearanceMode, rim ui.Color) {
+func paintColorWell(p *ui.Painter, r ui.Rect, radius float32, color s.Color, mode theme.AppearanceMode, rim s.Color) {
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	if color.A < 255 {
+	col := resolveColor(p.Theme(), color).SRGB()
+	rim = resolveColor(p.Theme(), rim)
+	if col.A < 255 {
 		p.Clip(r, radius, func() {
 			paintCheckerPattern(p, r, 5, mode)
-			p.Fill(r, color, 0)
+			p.Fill(r, col, 0)
 		})
 	} else {
-		p.Fill(r, color, radius)
+		p.Fill(r, col, radius)
 	}
-	p.Stroke(r, rim, radius, 1)
+	p.Border(r, rim, 1, radius)
 }
 
 func paintCheckerPattern(p *ui.Painter, r ui.Rect, cell float32, mode theme.AppearanceMode) {
@@ -64,114 +53,261 @@ func paintCheckerPattern(p *ui.Painter, r ui.Rect, cell float32, mode theme.Appe
 	}
 }
 
-func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, reduced bool, tok *theme.Tokens, canEdit func() bool) ui.Element {
-	rtl := c.Direction() == ui.RightToLeft
-	editable := !o.Disabled && !o.ReadOnly
-	satPct := math.Round(state.hsv.S * 100)
-	valPct := math.Round(state.hsv.V * 100)
+func spectrumCanvas(
+	c *ui.Context,
+	st *State,
+	colorSig *ui.Signal[s.Color],
+	bindGen uint64,
+	tokens ui.Reader[*theme.Tokens],
+	dirReader ui.Reader[ui.Direction],
+	readDisabled func() bool,
+	readReadOnly func() bool,
+	reduced ui.Reader[bool],
+	readOnChange func() func(s.Color),
+	canEdit func() bool,
+) ui.Element {
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+	editableFn := func() bool { return !readDisabled() && !readReadOnly() }
 
-	spectrumRadius := tok.Radius.Card
-	c.Key("sv-spectrum")
-	sq := ui.Box(c).FillWidth().MinWidth(0).Height(152).Radius(spectrumRadius).
+	sq := ui.Box().
 		Role(ui.RoleSlider).
-		Label(i18n.Text(c, "colorPickerSVLabel", nil)).
-		Range(0, 100, satPct).Step(1).
-		Value(fmt.Sprintf("%d%%, %d%%", int(satPct), int(valPct))).
-		Disabled(o.Disabled || o.ReadOnly).DimDisabled(o.Disabled).FocusRing(false)
-	if editable {
-		sq.Focusable().Cursor(ui.CursorCrosshair)
+		Label(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerSVLabel", nil)
+		}).
+		Range(0, 100, func() float64 {
+			st.track()
+			return math.Round(st.hsv.S * 100)
+		}).
+		Step(1).
+		Value(func() string {
+			st.track()
+			return fmt.Sprintf("%d%%, %d%%", int(math.Round(st.hsv.S*100)), int(math.Round(st.hsv.V*100)))
+		}).
+		Disabled(func() bool { return readDisabled() || readReadOnly() }).
+		DimDisabled(ui.Untrack(readDisabled)).
+		Focusable().
+		FocusRing(false)
+
+	ui.Watch(readDisabled, func(d, _ bool) {
+		if sq.Valid() {
+			sq.DimDisabled(d)
+		}
+	})
+
+	sq.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		cur := s.CursorDefault
+		if editableFn() {
+			cur = s.CursorCrosshair
+		}
+		return s.Of(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Height(152),
+			s.Radius(tok.Radius.Card),
+			s.Cursor(cur),
+		)
+	}))
+
+	inView := sq.InView(ui.InViewOptions{})
+	draggingSig := ui.NewSignal(false).OwnedWrite()
+	scaleAnim := ui.NewAnimated(1, thumbScaleAnimSpec)
+
+	canAnimate := func() bool {
+		return !reduced.Get() && !winHidden.Get() && winActive.Get() && inView.Get() && !readDisabled()
+	}
+	ui.Watch(func() [2]bool {
+		return [2]bool{draggingSig.Get(), canAnimate()}
+	}, func(next, _ [2]bool) {
+		target := float32(1)
+		if next[0] {
+			target = 1.12
+		}
+		if !next[1] {
+			snapAnimated(scaleAnim, target)
+			return
+		}
+		scaleAnim.Set(target)
+	})
+
+	dragActive := false
+	lastU, lastV := -1.0, -1.0
+	cancelDrag := func() {
+		if !dragActive {
+			return
+		}
+		dragActive = false
+		lastU, lastV = -1, -1
+		draggingSig.Set(false)
 	}
 
-	_, _, _ = sq.Dragged()
-	px, py, over := sq.PointerPosition()
-	btn, held := sq.PressedButton()
-	primary := editable && held && btn == 0
-	dragging := primary || (editable && over && sq.Clicked())
-	if dragging {
-		b := sq.Bounds()
-		if b.W > 0 && b.H > 0 && canEdit() {
-			u := colorcore.Clamp01(float64(px) / float64(b.W))
-			if rtl {
-				u = 1 - u
-			}
-			v := colorcore.Clamp01(1 - float64(py)/float64(b.H))
-			sample := spectrumPress{u, v, true}
-			if sample != state.spectrumPress && (math.Abs(u-state.hsv.S) > 1e-6 || math.Abs(v-state.hsv.V) > 1e-6) {
-				next := state.hsv
-				next.S = u
-				next.V = v
-				state.applyHSV(next, color, o.OnChange)
-				c.Invalidate()
-			}
-			state.spectrumPress = sample
+	applyPoint := func(wx, wy, localX, localY float32) {
+		if !canEdit() || st.bindGen != bindGen {
+			cancelDrag()
+			return
 		}
-		if !sq.Focused() {
-			sq.Focus()
+		lx, ly, ok := sq.WindowToLocal(wx, wy)
+		if !ok {
+			lx, ly = localX, localY
 		}
-	}
-	if !primary {
-		state.spectrumPress = spectrumPress{}
+		b := sq.LayoutBounds()
+		if b.W <= 0 || b.H <= 0 {
+			return
+		}
+		u := colorcore.Clamp01(float64(lx) / float64(b.W))
+		if dirReader.Peek() == ui.RightToLeft {
+			u = 1 - u
+		}
+		v := colorcore.Clamp01(1 - float64(ly)/float64(b.H))
+		if u == lastU && v == lastV {
+			return
+		}
+		lastU, lastV = u, v
+		if math.Abs(u-st.hsv.S) > 1e-6 || math.Abs(v-st.hsv.V) > 1e-6 {
+			next := st.hsv
+			next.S = u
+			next.V = v
+			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), ui.Untrack(readOnChange))
+		}
 	}
 
-	if editable {
+	sq.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button != 0 {
+				cancelDrag()
+				return
+			}
+			if !ui.Untrack(editableFn) || !canEdit() || st.bindGen != bindGen {
+				cancelDrag()
+				return
+			}
+			dragActive = true
+			lastU, lastV = -1, -1
+			draggingSig.Set(true)
+			if !ui.Untrack(sq.Focused) {
+				sq.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+			applyPoint(ev.Window.X, ev.Window.Y, ev.X, ev.Y)
+		case ui.PointerMove:
+			if !dragActive {
+				return
+			}
+			applyPoint(ev.Window.X, ev.Window.Y, ev.X, ev.Y)
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				cancelDrag()
+				return
+			}
+			if dragActive {
+				applyPoint(ev.Window.X, ev.Window.Y, ev.X, ev.Y)
+			}
+			cancelDrag()
+		case ui.PointerCancel:
+			cancelDrag()
+		}
+	})
+	sq.OnPressOutside(cancelDrag)
+	sq.OnFocus(func(focused bool) {
+		if !focused {
+			cancelDrag()
+		}
+	})
+
+	sq.OnKey(func(ev ui.KeyEvent) bool {
+		if !ui.Untrack(editableFn) || !canEdit() || st.bindGen != bindGen {
+			return false
+		}
+		if ev.Mods != 0 && ev.Mods != ui.Shift {
+			return false
+		}
+		rtl := dirReader.Peek() == ui.RightToLeft
 		incKey, decKey := ui.KeyRight, ui.KeyLeft
 		if rtl {
 			incKey, decKey = ui.KeyLeft, ui.KeyRight
 		}
-		stepSV := func(ds, dv float64) {
-			if !canEdit() {
-				return
-			}
-			next := state.hsv
+		step := 0.01
+		if ev.Mods == ui.Shift {
+			step = 0.10
+		}
+		applyStep := func(ds, dv float64) bool {
+			cancelDrag()
+			next := st.hsv
 			next.S = colorcore.Clamp01(next.S + ds)
 			next.V = colorcore.Clamp01(next.V + dv)
-			state.applyHSV(next, color, o.OnChange)
+			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), ui.Untrack(readOnChange))
+			return true
 		}
-		sq.OnShortcut(0, incKey, func() { stepSV(0.01, 0) })
-		sq.OnShortcut(0, decKey, func() { stepSV(-0.01, 0) })
-		sq.OnShortcut(0, ui.KeyUp, func() { stepSV(0, 0.01) })
-		sq.OnShortcut(0, ui.KeyDown, func() { stepSV(0, -0.01) })
-		sq.OnShortcut(ui.Shift, incKey, func() { stepSV(0.10, 0) })
-		sq.OnShortcut(ui.Shift, decKey, func() { stepSV(-0.10, 0) })
-		sq.OnShortcut(ui.Shift, ui.KeyUp, func() { stepSV(0, 0.10) })
-		sq.OnShortcut(ui.Shift, ui.KeyDown, func() { stepSV(0, -0.10) })
-		sq.OnShortcut(0, ui.KeyHome, func() {
-			if !canEdit() {
-				return
+		switch ev.Key {
+		case incKey:
+			return applyStep(step, 0)
+		case decKey:
+			return applyStep(-step, 0)
+		case ui.KeyUp:
+			return applyStep(0, step)
+		case ui.KeyDown:
+			return applyStep(0, -step)
+		case ui.KeyHome:
+			if ev.Mods != 0 {
+				return false
 			}
-			next := state.hsv
+			cancelDrag()
+			next := st.hsv
 			next.S = 0
-			state.applyHSV(next, color, o.OnChange)
-		})
-		sq.OnShortcut(0, ui.KeyEnd, func() {
-			if !canEdit() {
-				return
+			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), ui.Untrack(readOnChange))
+			return true
+		case ui.KeyEnd:
+			if ev.Mods != 0 {
+				return false
 			}
-			next := state.hsv
+			cancelDrag()
+			next := st.hsv
 			next.S = 1
 			next.V = 1
-			state.applyHSV(next, color, o.OnChange)
-		})
-	}
+			st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), ui.Untrack(readOnChange))
+			return true
+		}
+		return false
+	})
 
-	activeScale := sampleScale(sq, "sv-loupe-scale", dragging, reduced)
-
-	pureHue := fromCoreRGBA((colorcore.HSVA{H: state.hsv.H, S: 1, V: 1, A: 1}).ToRGBA8())
-	opaqueSample := fromCoreRGBA((colorcore.HSVA{H: state.hsv.H, S: state.hsv.S, V: state.hsv.V, A: 1}).ToRGBA8())
-	satFrac := float32(state.hsv.S)
-	if rtl {
-		satFrac = 1 - satFrac
-	}
-	valFrac := float32(1 - state.hsv.V)
-	horizAngle := float32(90)
-	if rtl {
-		horizAngle = 270
-	}
-	focusVis := sq.FocusVisible()
-	borderControl := tok.Border.Control
-	thumbStyle := resolveSliderThumbStyle(tok)
+	// Repaint when HSV, thumb scale, focus visibility, direction, or theme changes.
+	ui.Watch(func() [6]uint64 {
+		st.track()
+		_ = tokens.Get()
+		var fv uint64
+		if sq.FocusVisible() {
+			fv = 1
+		}
+		return [6]uint64{
+			math.Float64bits(st.hsv.H),
+			math.Float64bits(st.hsv.S),
+			math.Float64bits(st.hsv.V),
+			uint64(math.Float32bits(scaleAnim.Get())),
+			fv,
+			uint64(dirReader.Get()),
+		}
+	}, func(_, _ [6]uint64) {
+		if sq.Valid() {
+			sq.Repaint()
+		}
+	})
 
 	sq.Draw(func(p *ui.Painter, r ui.Rect) {
+		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		rtl := dirReader.Peek() == ui.RightToLeft
+		hsv := st.hsv
+		spectrumRadius := tok.Radius.Card
+		pureHue := fromCoreRGBA((colorcore.HSVA{H: hsv.H, S: 1, V: 1, A: 1}).ToRGBA8())
+		opaqueSample := fromCoreRGBA((colorcore.HSVA{H: hsv.H, S: hsv.S, V: hsv.V, A: 1}).ToRGBA8())
+		satFrac := float32(hsv.S)
+		horizAngle := float32(90)
+		if rtl {
+			satFrac = 1 - satFrac
+			horizAngle = 270
+		}
+		valFrac := float32(1 - hsv.V)
+
 		p.Clip(r, spectrumRadius, func() {
 			p.FillGradient(r, ui.LinearGradient{
 				From:  spectrumWhite,
@@ -180,12 +316,15 @@ func spectrumCanvas(c *ui.Context, state *State, color *ui.Color, o Options, red
 			}, 0)
 			p.FillGradient(r, valueGradient, 0)
 		})
-		p.Stroke(r, borderControl, spectrumRadius, 1)
+		p.Border(r, resolveColor(p.Theme(), tok.Border.Control), 1, spectrumRadius)
 
 		cx := r.X + satFrac*r.W
 		cy := r.Y + valFrac*r.H
-		paintSliderThumb(p, cx, cy, 9.5*activeScale, opaqueSample, false, focusVis, thumbStyle)
+		activeScale := scaleAnim.Peek()
+		focusVis := ui.Untrack(sq.FocusVisible)
+		paintSliderThumb(p, cx, cy, 9.5*activeScale, opaqueSample, false, focusVis, resolveSliderThumbStyle(tok))
 	})
+
 	return sq
 }
 
@@ -203,23 +342,24 @@ func resolveSliderThumbStyle(tok *theme.Tokens) sliderThumbStyle {
 	}
 }
 
-func paintSliderThumb(p *ui.Painter, cx, cy, rad float32, fill ui.Color, checker, focusVis bool, style sliderThumbStyle) {
+func paintSliderThumb(p *ui.Painter, cx, cy, rad float32, fill s.Color, checker, focusVis bool, style sliderThumbStyle) {
 	thumb := ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}
 	style.shadow.Paint(p, thumb, rad)
 	p.Fill(thumb, sampleLightInk, rad)
 	inner := rad - 2.5
 	if inner > 1 {
 		ir := ui.Rect{X: cx - inner, Y: cy - inner, W: inner * 2, H: inner * 2}
-		if checker && fill.A < 255 {
+		resolved := resolveColor(p.Theme(), fill).SRGB()
+		if checker && resolved.A < 255 {
 			p.Clip(ir, inner, func() {
 				paintCheckerPattern(p, ir, 3.5, style.mode)
-				p.Fill(ir, fill, 0)
+				p.Fill(ir, resolved, 0)
 			})
 		} else {
-			p.Fill(ir, fill, inner)
+			p.Fill(ir, resolved, inner)
 		}
 	}
-	p.Stroke(thumb, sampleDarkInk, rad, 0.75)
+	p.Border(thumb, sampleDarkInk, 0.75, rad)
 	if focusVis {
 		paintSampleFocus(p, thumb, rad, style.focus)
 	}
@@ -233,5 +373,5 @@ func paintSampleFocus(p *ui.Painter, r ui.Rect, radius float32, focus theme.Focu
 	}
 	expand := focus.Offset + width
 	outer := ui.Rect{X: r.X - expand, Y: r.Y - expand, W: r.W + 2*expand, H: r.H + 2*expand}
-	p.Stroke(outer, focus.Ring, max(0, radius+expand), width)
+	p.Border(outer, resolveColor(p.Theme(), focus.Ring), width, max(0, radius+expand))
 }

@@ -1,11 +1,10 @@
 package helptip
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -23,224 +22,599 @@ const (
 	minBubbleWidth         float32 = 180
 )
 
-type popoverIdentityKey uint64
-
-type clickState struct {
-	inClick      bool
-	localOpen    bool
-	boundPtr     *bool
-	reportedOpen bool
-	onOpenChange func(bool)
+type clickSession struct {
+	inClick            bool
+	boundSig           *ui.Signal[bool]
+	activeSig          *ui.Signal[bool]
+	reportedOpen       bool
+	retireOnOpenChange func(bool)
+	sessionGen         uint64
+	openGen            uint64
 }
 
-func (s *clickState) retire() {
-	if !s.inClick {
-		s.localOpen = false
+func (st *clickSession) retire(localOpen, popOpen *ui.Signal[bool]) {
+	if !st.inClick {
+		if localOpen.Peek() {
+			localOpen.Set(false)
+		}
+		if popOpen.Peek() {
+			popOpen.Set(false)
+		}
 		return
 	}
-	ptr := s.boundPtr
-	if ptr == nil {
-		ptr = &s.localOpen
+	sig := st.activeSig
+	fn := st.retireOnOpenChange
+	wasOpen := (sig != nil && sig.Peek()) || st.reportedOpen
+	st.inClick = false
+	st.boundSig = nil
+	st.activeSig = nil
+	st.reportedOpen = false
+	st.retireOnOpenChange = nil
+	if popOpen.Peek() {
+		popOpen.Set(false)
 	}
-	wasOpen := *ptr || s.reportedOpen
-	*ptr = false
-	s.localOpen = false
-	fn := s.onOpenChange
-	s.inClick = false
-	s.boundPtr = nil
-	s.reportedOpen = false
-	s.onOpenChange = nil
+	if sig != nil && sig.Peek() {
+		sig.Set(false)
+	}
+	if localOpen.Peek() {
+		localOpen.Set(false)
+	}
 	if wasOpen && fn != nil {
 		fn(false)
 	}
 }
 
-// HelpTip renders a compact circular "?" or "i" icon button anchored to a
-// structured contextual help bubble with lightweight Markdown, hairline
-// dividers, grouped shortcut rows, and optional footer actions. Key before calling.
-func HelpTip(c *ui.Context, o Options) ui.Element {
-	tok := theme.TokensOf(c)
-	highContrast := tok.HighContrast || c.Preferences().HighContrast
-	reduced := motion.Reduced(c, o.ReduceMotion)
-
-	size := uimath.FinitePositiveOr(o.TriggerSize, defaultTriggerSize)
-	label := o.Label
-	if label == "" {
-		if o.Variant == VariantInfo {
-			label = i18n.Text(c, "helpTipInfoLabel", nil)
-		} else {
-			label = i18n.Text(c, "helpTipHelpLabel", nil)
-		}
-	}
-	glyph := o.Icon
-	if glyph == nil {
-		if o.Variant == VariantInfo {
-			glyph = icons.Info()
-		} else {
-			glyph = icons.CircleHelp()
-		}
-	}
-
-	btnRadius := theme.RadiusPill
-	if tok.Traits.StrokeElevation {
-		btnRadius = tok.Radius.Small
-	}
-	// Do not call c.Key before creating the root trigger button so the caller's
-	// key directly identifies this instance among siblings under one parent.
-	// Only a closed click-triggered popover shows the caller-provided tooltip.
-	btn := button.IconButton(c, "", glyph, button.Style{
-		Size: button.Compact, Variant: button.Quiet, Pill: true, Disabled: o.Disabled, ReduceMotion: reduced,
-	}).Size(size, size).Radius(btnRadius).Label(label)
-	if o.KeepFocus {
-		// Keep pointer clicks from stealing focus away from an active editor
-		// while preserving keyboard Tab reachability to the help trigger.
-		btn.KeepFocus()
-	}
-	disabled := o.Disabled || btn.IsDisabled()
-	if !disabled {
-		btn.Cursor(ui.CursorPointer)
-	}
-
-	st := ui.Local(btn, "helptip-local", func() clickState { return clickState{} })
-	mount.Bind(c, btn, "helptip-owner", st, func(s *clickState) {
-		s.retire()
-	})
-
-	if o.Trigger == TriggerHover {
-		// Retire any previous TriggerClick session cleanly before switching to
-		// read-only HoverCard mode.
-		if st.inClick {
-			st.retire()
-		}
-		styleTrigger(tok, btn, false, disabled, highContrast)
-		btn.TextColor(triggerInk(tok, btn, false, disabled))
-
-		width := uimath.FinitePositiveOr(o.Width, defaultWidth)
-		maxH := uimath.FinitePositiveOr(o.MaxHeight, defaultMaxHeight)
-		hovercard.HoverCard(c, btn, hovercard.Options{
-			Placement: toHoverCard(o.Placement),
-			Width:     width,
-			MaxHeight: maxH,
-			Scope:     o.Scope,
-			OpenDelay: o.OpenDelay,
-
-			Disabled:     disabled,
-			ReduceMotion: reduced,
-			OnOpenChange: o.OnOpenChange,
-		}, func() {
-			renderCardBody(c, o, nil, nil, 0)
-		})
-		return btn
-	}
-
-	// TriggerClick mode: if the controlled *bool binding changed (or switched
-	// between controlled and uncontrolled), retire the previous binding cleanly
-	// using its own callback before attaching the new one.
-	if st.inClick && st.boundPtr != o.Open {
-		st.retire()
-	}
-	st.inClick = true
-	st.boundPtr = o.Open
-	st.onOpenChange = o.OnOpenChange
-
-	openPtr := &st.localOpen
-	if o.Open != nil {
-		openPtr = o.Open
-	}
-	// Sync direct host mutations to *Open silently without firing OnOpenChange.
-	st.reportedOpen = *openPtr
-
-	emitOpen := func(next bool) {
-		prev := st.reportedOpen
-		*openPtr = next
-		st.reportedOpen = next
-		if prev != next && st.onOpenChange != nil {
-			st.onOpenChange(next)
-			// Re-sync in case a reentrant callback synchronously vetoed the write.
-			st.reportedOpen = *openPtr
-		}
-	}
-
-	if (disabled || c.WindowHidden()) && *openPtr {
-		emitOpen(false)
-	}
-
-	btn.OnClick(func() {
-		if disabled {
-			return
-		}
-		emitOpen(!*openPtr)
-	})
-
-	if o.Tooltip != "" && !*openPtr {
-		btn.Tooltip(o.Tooltip)
-	}
-	btn.HasPopup(ui.PopupDialog).Expanded(*openPtr)
-	styleTrigger(tok, btn, *openPtr, disabled, highContrast)
-	btn.TextColor(triggerInk(tok, btn, *openPtr, disabled))
-
-	if *openPtr {
-		renderClickPopover(c, btn, openPtr, o, emitOpen)
-	}
-	return btn
+type resolvedBodyOpts struct {
+	readTrigger  func() TriggerMode
+	triggerDyn   bool
+	readTitle    func() string
+	titleDyn     bool
+	readMarkdown func() string
+	mdDyn        bool
+	readSections func() []Section
+	sectionsDyn  bool
+	readFooter   func() *Action
+	footerDyn    bool
+	readDisabled func() bool
+	disabledDyn  bool
+	initDisabled bool
 }
 
-func renderClickPopover(
-	c *ui.Context,
-	anchor ui.Element,
-	openPtr *bool,
-	o Options,
-	emitOpen func(bool),
-) {
-	popupAvailable := overlay.WatchAnchor(c, anchor, openPtr, func() {
-		emitOpen(false)
-	})
-	if popupAvailable == nil {
-		return
+// HelpTip renders a compact circular "?" or "i" icon button anchored to a
+// structured contextual help bubble with lightweight Markdown, hairline
+// dividers, grouped shortcut rows, and optional footer actions.
+func HelpTip(o Options) ui.Element {
+	c := ui.Current()
+	readVariant, _, _ := variantOpt(o.Variant, o.VariantFunc)
+	readTrigger, triggerDyn, initTrigger := triggerOpt(o.Trigger, o.TriggerFunc)
+	readPlacement, placementDyn, initPlacement := placementOpt(o.Placement, o.PlacementFunc)
+	readIcon, _, _ := svgOpt(o.Icon, o.IconFunc)
+	readLabel, _, _ := stringOpt(o.Label, o.LabelFunc)
+	readTooltip, _, _ := stringOpt(o.Tooltip, o.TooltipFunc)
+	readTitle, titleDyn, _ := stringOpt(o.Title, o.TitleFunc)
+	readMarkdown, mdDyn, _ := stringOpt(o.Markdown, o.MarkdownFunc)
+	readSections, sectionsDyn := sectionsOpt(o.Sections, o.SectionsFunc)
+	readFooter, footerDyn := footerOpt(o.Footer, o.FooterFunc)
+	readWidth, _, _ := float32Opt(o.Width, o.WidthFunc)
+	readMaxHeight, _, _ := float32Opt(o.MaxHeight, o.MaxHeightFunc)
+	readTriggerSize, _, _ := float32Opt(o.TriggerSize, o.TriggerSizeFunc)
+	readKeepFocus, keepFocusDyn, initKeepFocus := boolOpt(o.KeepFocus, o.KeepFocusFunc)
+	readOpenSig, _, _ := openSigOpt(o.Open, o.OpenFunc)
+	readOpenDelay, _, _ := durationOpt(o.OpenDelay, o.OpenDelayFunc)
+	readDisabled, disabledDyn, initDisabled := boolOpt(o.Disabled, o.DisabledFunc)
+	readReduceLocal, reduceDyn, initReduce := boolOpt(o.ReduceMotion, o.ReduceMotionFunc)
+	readOnOpenChange, _ := openChangeOpt(o.OnOpenChange, o.OnOpenChangeFunc)
+
+	var reduced ui.Reader[bool]
+	if reduceDyn {
+		reduced = motion.Reduced(readReduceLocal)
+	} else {
+		reduced = motion.Reduced(initReduce)
 	}
 
-	winW, _ := c.Size()
-	wantW := uimath.FinitePositiveOr(o.Width, defaultWidth)
-	if winW > 0 {
-		wantW = min(wantW, max(minBubbleWidth, winW-24))
-	}
-	fallbackMaxH := defaultMaxHeight
-	if o.hasFooter() {
-		fallbackMaxH = defaultFooterMaxHeight
-	}
-	maxH := uimath.FinitePositiveOr(o.MaxHeight, fallbackMaxH)
-	contentMaxH := popoverContentMaxHeight(c, anchor, o.Placement, wantW, maxH)
+	localOpen := ui.NewSignal(false)
+	popOpen := ui.NewSignal(false)
+	alive := true
+	st := &clickSession{sessionGen: 1, openGen: 1}
 
-	dialogLabel := o.Title
-	if dialogLabel == "" {
-		dialogLabel = i18n.Text(c, "helpTipDialogLabel", nil)
+	probe := newHostProbe(true, readDisabled, nil)
+	tokens := probe.Tokens()
+
+	syncDisabled := boolReaderFunc{
+		get:  func() bool { return readDisabled() || probe.Get() },
+		peek: func() bool { return ui.Untrack(readDisabled) || probe.Peek() },
 	}
 
-	// Derive the popover identity key from the trigger element ID so sibling
-	// HelpTip instances never collide even if they reference a shared pointer.
-	c.Key(popoverIdentityKey(anchor.ID()))
-	panel := surface.PopoverWith(c, anchor, openPtr, surface.PopoverOptions{
-		Placement: o.Placement,
-		Width:     wantW,
-		MaxHeight: maxH,
-		NoPadding: true,
-	}, func() {
-		renderCardBody(c, o, func() { emitOpen(false) }, popupAvailable, contentMaxH)
-	})
-	if panel != (ui.Element{}) {
-		if panel.Dismissed() {
+	emitOpen := func(next bool) {
+		if !alive || !st.inClick || st.activeSig == nil {
+			return
+		}
+		sig := st.activeSig
+		prev := st.reportedOpen
+		if next && !prev {
+			st.openGen++
+		}
+		if sig.Peek() != next {
+			sig.Set(next)
+		}
+		st.reportedOpen = next
+		// Always invoke the live OnOpenChange callback on user/dismiss transitions
+		// so replacing or clearing OnOpenChangeFunc takes effect immediately.
+		liveCb := ui.Untrack(readOnOpenChange).fn
+		st.retireOnOpenChange = liveCb
+		if prev != next && liveCb != nil {
+			liveCb(next)
+			// Re-sync in case a reentrant callback synchronously vetoed,
+			// reopened, or switched sessions.
+			if st.activeSig == sig {
+				after := sig.Peek()
+				if after && !next {
+					st.openGen++
+				}
+				st.reportedOpen = after
+			}
+		}
+		if !alive || !st.inClick || st.activeSig != sig {
+			return
+		}
+		actual := sig.Peek() && !syncDisabled.Peek() && !probe.IsDisabledSync() && !c.WindowHidden().Peek()
+		if popOpen.Peek() != actual {
+			popOpen.Set(actual)
+		}
+	}
+
+	beginClose := func() func() {
+		sGen := st.sessionGen
+		oGen := st.openGen
+		sig := st.activeSig
+		return func() {
+			ui.Flush()
+			if !alive || !st.inClick || st.sessionGen != sGen || st.openGen != oGen || st.activeSig != sig {
+				return
+			}
+			emitOpen(false)
+		}
+	}
+
+	host := ui.Box().Style(s.NoShrink(true)).DimDisabled(false)
+	overlay.BindAnchorLifecycle(host)
+	probe.Attach(host)
+
+	btnStyle := button.Style{
+		Size:         button.Compact,
+		Variant:      button.Quiet,
+		IconOnly:     true,
+		Pill:         true,
+		ReduceMotion: initReduce,
+	}
+	if disabledDyn {
+		btnStyle.DisabledFunc = readDisabled
+	} else if initDisabled {
+		btnStyle.Disabled = true
+	}
+	if reduceDyn {
+		btnStyle.ReduceMotionFunc = readReduceLocal
+	}
+
+	glyphFn := func() *ui.SVG {
+		if ic := readIcon(); ic != nil {
+			return ic
+		}
+		if readVariant() == VariantInfo {
+			return icons.Info()
+		}
+		return icons.CircleHelp()
+	}
+
+	// Reconcile TriggerClick binding, host signal sync, mode switches, and
+	// disabled/hidden/offscreen retirement cleanly inside one unified watch.
+	type sessionSnap struct {
+		mode      TriggerMode
+		boundSig  *ui.Signal[bool]
+		activeVal bool
+		ownDis    bool
+		probeDis  bool
+		winHidden bool
+		inView    bool
+		onOpenRev uint64
+	}
+	winHidden := c.WindowHidden()
+	hostInView := host.InView(ui.InViewOptions{})
+	seenInView := false
+	sessionInit := false
+	prevMode := initTrigger
+	var retireQueued bool
+	probe.onPaintDis = func(d bool) {
+		if d && st.inClick && st.activeSig != nil && st.activeSig.Peek() && !retireQueued {
+			retireQueued = true
+			c.Post(func() {
+				retireQueued = false
+				if alive && probe.Peek() && st.inClick && st.activeSig != nil && st.activeSig.Peek() {
+					emitOpen(false)
+				}
+			})
+		}
+	}
+	ui.Watch(func() sessionSnap {
+		mode := readTrigger()
+		bound := readOpenSig()
+		ownDis := readDisabled()
+		probeDis := probe.Get()
+		hid := winHidden.Get()
+		iv := hostInView.Get()
+		cbVer := readOnOpenChange()
+		activeVal := false
+		if mode == TriggerClick {
+			if bound != nil {
+				activeVal = bound.Get()
+			} else {
+				activeVal = localOpen.Get()
+			}
+		}
+		return sessionSnap{
+			mode:      mode,
+			boundSig:  bound,
+			activeVal: activeVal,
+			ownDis:    ownDis,
+			probeDis:  probeDis,
+			winHidden: hid,
+			inView:    iv,
+			onOpenRev: cbVer.rev,
+		}
+	}, func(next, prev sessionSnap) {
+		if !alive {
+			return
+		}
+		if next.inView {
+			seenInView = true
+		}
+		modeChanged := sessionInit && next.mode != prevMode
+		prevMode = next.mode
+		sessionInit = true
+
+		if next.mode != TriggerClick {
+			if modeChanged {
+				st.sessionGen++
+				st.openGen++
+			}
+			if st.inClick {
+				st.retire(localOpen, popOpen)
+			}
+			return
+		}
+		bindingSwapped := st.inClick && st.boundSig != next.boundSig
+		if modeChanged || bindingSwapped {
+			if bindingSwapped {
+				st.retire(localOpen, popOpen)
+			}
+			st.sessionGen++
+			st.openGen++
+		}
+		wasInClick := st.inClick
+		prevReported := st.reportedOpen
+		st.inClick = true
+		st.boundSig = next.boundSig
+		if next.boundSig != nil {
+			st.activeSig = next.boundSig
+		} else {
+			st.activeSig = localOpen
+		}
+		// Refresh retired-session callback whenever we are on the active session.
+		st.retireOnOpenChange = ui.Untrack(readOnOpenChange).fn
+
+		curOpen := st.activeSig.Peek()
+		if curOpen && (!wasInClick || !prevReported) {
+			st.openGen++
+		}
+		// Direct host mutations sync reportedOpen silently without firing OnOpenChange.
+		st.reportedOpen = curOpen
+
+		// Own disabled, window-hidden, offscreen/hidden-route, or a fresh
+		// paint-observed ancestor disable retires an open popover immediately.
+		// When the host re-opens in the same turn it re-enables an ancestor
+		// (before paint clears probeDis), let the paint pass confirm before
+		// retiring so valid same-turn reopens succeed.
+		freshAncestorDisable := next.probeDis && !prev.probeDis
+		leftView := seenInView && !next.inView
+		if (next.ownDis || next.winHidden || freshAncestorDisable || leftView) && curOpen {
 			emitOpen(false)
 			return
 		}
-		panel.Role(ui.RoleDialog).Label(dialogLabel)
-		if o.KeepFocus {
-			panel.KeepFocus()
+		if curOpen && next.probeDis {
+			probe.Repaint()
 		}
+		wantPop := curOpen && !next.ownDis && !next.winHidden && !leftView
+		if popOpen.Peek() != wantPop {
+			popOpen.Set(wantPop)
+		}
+	})
+
+	ui.OnCleanup(func() {
+		alive = false
+		st.retire(localOpen, popOpen)
+	})
+
+	bodyOpts := resolvedBodyOpts{
+		readTrigger:  readTrigger,
+		triggerDyn:   triggerDyn,
+		readTitle:    readTitle,
+		titleDyn:     titleDyn,
+		readMarkdown: readMarkdown,
+		mdDyn:        mdDyn,
+		readSections: readSections,
+		sectionsDyn:  sectionsDyn,
+		readFooter:   readFooter,
+		footerDyn:    footerDyn,
+		readDisabled: syncDisabled.Get,
+		disabledDyn:  true,
+		initDisabled: initDisabled,
 	}
+
+	mountClickOverlay := func(anchor ui.Element, keepFocus bool) {
+		winSize := c.Size()
+		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(anchor), syncDisabled)
+
+		checkAvailable := func() bool {
+			ui.Flush()
+			if !alive || !host.Valid() || !anchor.Valid() || syncDisabled.Peek() || winHidden.Peek() || (seenInView && !hostInView.Peek()) {
+				return false
+			}
+			if probe.IsDisabledSync() {
+				emitOpen(false)
+				return false
+			}
+			return true
+		}
+
+		wantWMemo := ui.NewMemo(func() float32 {
+			wantW := uimath.FinitePositiveOr(readWidth(), defaultWidth)
+			winW := winSize.Get().Width
+			if winW > 0 {
+				wantW = min(wantW, max(minBubbleWidth, winW-24))
+			}
+			return wantW
+		})
+		maxHMemo := ui.NewMemo(func() float32 {
+			fallbackMaxH := defaultMaxHeight
+			if actionHasLabel(readFooter()) {
+				fallbackMaxH = defaultFooterMaxHeight
+			}
+			return uimath.FinitePositiveOr(readMaxHeight(), fallbackMaxH)
+		})
+		contentMaxHMemo := ui.NewMemo(func() float32 {
+			sz := winSize.Get()
+			r := anchorLayout.Bounds().Get()
+			if r.W == 0 && r.H == 0 && anchor.Valid() {
+				r = anchor.Bounds()
+			}
+			return popoverContentMaxHeight(sz.Width, sz.Height, r, readPlacement(), wantWMemo.Get(), maxHMemo.Get())
+		})
+
+		popOpts := surface.PopoverOptions{
+			Placement:     initPlacement,
+			WidthFunc:     wantWMemo.Get,
+			MaxHeightFunc: maxHMemo.Get,
+			NoPadding:     true,
+			Role:          ui.RoleDialog,
+			DisabledFunc:  readDisabled,
+			LabelFunc: func() string {
+				if t := readTitle(); t != "" {
+					return t
+				}
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "helpTipDialogLabel", nil)
+			},
+			OnDismiss: func() {
+				emitOpen(false)
+			},
+			Configure: func(panel ui.Element) {
+				if keepFocus {
+					panel.KeepFocus()
+				}
+			},
+		}
+		if placementDyn {
+			popOpts.PlacementFunc = readPlacement
+		}
+
+		surface.PopoverWith(anchor, popOpen, popOpts, func() {
+			renderCardBody(bodyOpts, beginClose, checkAvailable, contentMaxHMemo, tokens)
+		})
+	}
+
+	mountHoverOverlay := func(anchor ui.Element) {
+		hovercard.HoverCard(anchor, func() hovercard.Options {
+			return hovercard.Options{
+				Placement:    toHoverCard(readPlacement()),
+				Width:        uimath.FinitePositiveOr(readWidth(), defaultWidth),
+				MaxHeight:    uimath.FinitePositiveOr(readMaxHeight(), defaultMaxHeight),
+				Scope:        o.Scope,
+				OpenDelay:    readOpenDelay(),
+				Disabled:     syncDisabled.Get(),
+				ReduceMotion: reduced.Get(),
+				OnOpenChange: func(next bool) {
+					if fn := ui.Untrack(readOnOpenChange).fn; fn != nil {
+						fn(next)
+					}
+				},
+			}
+		}, func() {
+			renderCardBody(bodyOpts, nil, nil, nil, tokens)
+		})
+	}
+
+	type triggerVariantKey struct {
+		keepFocus bool
+		mode      TriggerMode
+	}
+
+	buildTriggerAndOverlays := func(tv triggerVariantKey) {
+		keepFocus := tv.keepFocus
+		mode := tv.mode
+		// Any dynamic KeepFocus or TriggerMode rebuild invalidates stale press tickets
+		// and guarantees TriggerHover's HoverCard never overwrites TriggerClick's
+		// ObserveInput / OnKey slots on a shared button node.
+		st.sessionGen++
+		btn := button.Button("", button.Options{
+			IconFunc: glyphFn,
+			Style:    btnStyle,
+		})
+		if keepFocus {
+			btn.KeepFocus()
+		}
+
+		btn.Label(func() string {
+			if l := readLabel(); l != "" {
+				return l
+			}
+			loc := i18n.ResolveLocaleIn(c)
+			if readVariant() == VariantInfo {
+				return i18n.TextFor(loc, "helpTipInfoLabel", nil)
+			}
+			return i18n.TextFor(loc, "helpTipHelpLabel", nil)
+		})
+
+		btn.Tooltip(func() string {
+			if readTrigger() != TriggerClick || popOpen.Get() {
+				return ""
+			}
+			return readTooltip()
+		})
+		btn.HasPopup(ui.PopupDialog).Expanded(func() bool {
+			return readTrigger() == TriggerClick && popOpen.Get()
+		})
+
+		btn.Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			hc := tok.HighContrast || c.Preferences().HighContrast
+			sz := uimath.FinitePositiveOr(readTriggerSize(), defaultTriggerSize)
+			active := readTrigger() == TriggerClick && popOpen.Get()
+
+			btnRadius := float32(theme.RadiusPill)
+			if tok.Traits.StrokeElevation {
+				btnRadius = tok.Radius.Small
+			}
+
+			restInk := tok.Text.Muted
+			if tok.Traits.FlatRestingSurfaces {
+				restInk = tok.Text.Secondary
+			}
+			if active {
+				restInk = tok.Selection.Mark
+			}
+			hoverInk := tok.Text.Primary
+			if active {
+				hoverInk = tok.Selection.Mark
+			}
+
+			base := s.Of(
+				s.Width(sz),
+				s.Height(sz),
+				s.Padding(0),
+				s.Radius(btnRadius),
+				s.Cursor(s.CursorPointer),
+				s.TextColor(restInk),
+				s.Hover(s.TextColor(hoverInk)),
+				s.Pressed(s.TextColor(hoverInk)),
+				s.Focused(s.TextColor(hoverInk)),
+				s.Disabled(s.TextColor(tok.Disabled.Icon), s.Cursor(s.CursorDefault)),
+			)
+
+			if tok.Traits.StrokeElevation {
+				return s.Of(base, oledStrokeAttr(*tok, false, active))
+			}
+
+			if active {
+				edge := s.Transparent
+				if hc {
+					edge = tok.Selection.Border
+				}
+				return s.Of(
+					base,
+					s.Background(tok.Selection.Surface),
+					s.BorderWidth(theme.BorderWidthBase),
+					s.BorderColor(edge),
+					s.Hover(s.Background(tok.Selection.Surface), s.BorderColor(edge)),
+					s.Pressed(s.Background(tok.Surface.Pressed), s.BorderColor(s.Transparent)),
+					s.Disabled(s.Background(s.Transparent), s.BorderColor(s.Transparent)),
+				)
+			}
+			hoverEdge := s.Transparent
+			if hc {
+				hoverEdge = tok.Border.Control
+			}
+			return s.Of(
+				base,
+				s.Background(s.Transparent),
+				s.BorderWidth(theme.BorderWidthBase),
+				s.BorderColor(s.Transparent),
+				s.Hover(s.Background(tok.Surface.Hover), s.BorderColor(hoverEdge)),
+				s.Pressed(s.Background(tok.Surface.Pressed), s.BorderColor(s.Transparent)),
+				s.Disabled(s.Background(s.Transparent), s.BorderColor(s.Transparent)),
+			)
+		}))
+
+		// Configure focus ring visibility cleanly across OLED vs non-OLED themes.
+		syncFocusRing := func(tok *theme.Tokens) {
+			if !btn.Valid() || tok == nil {
+				return
+			}
+			if tok.Traits.StrokeElevation {
+				btn.FocusRing(false)
+			} else {
+				tok.ConfigureFocusRing(btn, false)
+			}
+		}
+		syncFocusRing(tokens.Peek())
+		ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
+			syncFocusRing(next)
+		})
+
+		if mode == TriggerHover {
+			mountHoverOverlay(btn)
+			return
+		}
+
+		btnGuard := attachPressReleaseGuard(btn, func() uint64 { return st.sessionGen }, probe, func() bool {
+			return ui.Untrack(readDisabled)
+		})
+
+		btn.OnClick(func() {
+			if !alive || !btnGuard.AllowClick() {
+				return
+			}
+			if ui.Untrack(readTrigger) != TriggerClick {
+				return
+			}
+			if !st.inClick || st.activeSig == nil {
+				return
+			}
+			emitOpen(!st.activeSig.Peek())
+		})
+
+		mountClickOverlay(btn, keepFocus)
+	}
+
+	host.Children(func() {
+		if keepFocusDyn || triggerDyn {
+			tvMemo := ui.NewMemo(func() triggerVariantKey {
+				return triggerVariantKey{
+					keepFocus: readKeepFocus(),
+					mode:      readTrigger(),
+				}
+			})
+			ui.DynamicOn(tvMemo.Get, buildTriggerAndOverlays)
+		} else {
+			buildTriggerAndOverlays(triggerVariantKey{
+				keepFocus: initKeepFocus,
+				mode:      initTrigger,
+			})
+		}
+	})
+
+	return host
 }
 
-func popoverContentMaxHeight(c *ui.Context, anchor ui.Element, placement Placement, width, maxHeight float32) float32 {
-	w, h := c.Size()
+func popoverContentMaxHeight(w, h float32, anchorBounds ui.Rect, placement Placement, width, maxHeight float32) float32 {
 	if h <= 0 {
 		return maxHeight
 	}
@@ -254,91 +628,20 @@ func popoverContentMaxHeight(c *ui.Context, anchor ui.Element, placement Placeme
 	case PlacementBelowStart, PlacementBelowEnd:
 		pref = overlay.PreferBelow
 	}
-	room := overlay.AnchoredVerticalRoom(h, anchor.Bounds(), pref, maxHeight, edge, gap)
+	room := overlay.AnchoredVerticalRoom(h, anchorBounds, pref, maxHeight, edge, gap)
 	availW := max(float32(0), w-2*edge)
 	clampedW := min(width, availW)
 	border := min(float32(1), clampedW/2, room/2)
 	return max(float32(0), room-2*border)
 }
 
-func neutralFace(tok theme.Tokens, face ui.Color) ui.Color {
+func neutralFace(tok theme.Tokens, face s.Color) s.Color {
 	return tok.RestingSurface(face)
 }
 
-func quietBorderColor(tok theme.Tokens, highContrast bool) ui.Color {
+func quietBorderColor(tok theme.Tokens, highContrast bool) s.Color {
 	if tok.Traits.StrongBorders || highContrast {
 		return tok.Border.Base
 	}
 	return tok.Border.Subtle
-}
-
-func oledControl(tok theme.Tokens, e ui.Element, framed, active bool, radius float32) {
-	if !tok.Traits.StrokeElevation {
-		return
-	}
-	edge := ui.Transparent
-	if framed {
-		edge = tok.Border.Control
-	}
-	if active {
-		edge = tok.Selection.Border
-	} else if !e.IsDisabled() && (e.Hovered() || e.Focused() || e.Pressed()) {
-		edge = tok.Border.Strong
-	}
-	width := theme.BorderWidthBase
-	if !e.IsDisabled() && e.FocusVisible() {
-		edge = tok.Focus.Ring
-		if tok.Focus.Width > theme.BorderWidthStrong {
-			width = tok.Focus.Width
-		}
-	}
-	e.Background(tok.Surface.Canvas).BorderColor(ui.Transparent).FocusRing(false)
-	if edge.A != 0 {
-		paintutil.InsideStroke(e, width, edge, radius)
-	}
-}
-
-func styleTrigger(tok theme.Tokens, btn ui.Element, active, disabled, highContrast bool) {
-	if disabled {
-		btn.Background(ui.Transparent).Border(theme.BorderWidthBase, ui.Transparent)
-		return
-	}
-	if tok.Traits.StrokeElevation {
-		oledControl(tok, btn, false, active, tok.Radius.Small)
-		return
-	}
-	switch {
-	case active:
-		edge := ui.Transparent
-		if highContrast {
-			edge = tok.Selection.Border
-		}
-		btn.Background(tok.Selection.Surface).Border(theme.BorderWidthBase, edge)
-	case btn.Pressed():
-		btn.Background(tok.Surface.Pressed).Border(theme.BorderWidthBase, ui.Transparent)
-	case btn.Hovered():
-		edge := ui.Transparent
-		if highContrast {
-			edge = tok.Border.Control
-		}
-		btn.Background(tok.Surface.Hover).Border(theme.BorderWidthBase, edge)
-	default:
-		btn.Background(ui.Transparent).Border(theme.BorderWidthBase, ui.Transparent)
-	}
-}
-
-func triggerInk(tok theme.Tokens, btn ui.Element, active, disabled bool) ui.Color {
-	if disabled {
-		return tok.Disabled.Icon
-	}
-	if active {
-		return tok.Selection.Mark
-	}
-	if btn.Hovered() || btn.Pressed() || btn.Focused() {
-		return tok.Text.Primary
-	}
-	if tok.Traits.FlatRestingSurfaces {
-		return tok.Text.Secondary
-	}
-	return tok.Text.Muted
 }

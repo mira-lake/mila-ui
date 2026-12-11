@@ -3,6 +3,7 @@ package colorpicker
 import (
 	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -13,36 +14,57 @@ const (
 )
 
 type swatchDrag struct {
-	order              []ui.Color // last rendered order during this press
-	source, lastTarget swatchItemKey
+	active                       bool
+	order                        []s.Color // last rendered order during this press
+	captured, source, lastTarget swatchItemKey
+	startX                       float32
+	moved                        bool
 }
 
-func (d *swatchDrag) track(row, btn ui.Element, captured swatchItemKey, dx float32, rtl bool, swatches []ui.Color) swatchAction {
-	if d.order == nil {
-		d.source, d.lastTarget = captured, captured
-		d.order = slices.Clone(swatches)
+func (d *swatchDrag) begin(key swatchItemKey, rowX float32, swatches []s.Color) {
+	d.active = true
+	d.captured = key
+	d.source = key
+	d.lastTarget = key
+	d.order = slices.Clone(swatches)
+	d.startX = rowX
+	d.moved = false
+}
+
+func (d *swatchDrag) reset() {
+	*d = swatchDrag{}
+}
+
+func (d *swatchDrag) trackMove(row, btn ui.Element, wx, wy, localX float32, rtl bool, liveSwatches []s.Color) swatchAction {
+	if !d.active {
+		return swatchAction{}
 	}
+	rowX, _, ok := row.WindowToLocal(wx, wy)
+	if !ok {
+		rowX = localX + btn.LayoutBounds().X - row.LayoutBounds().X
+	}
+	if dx := rowX - d.startX; dx > 4 || dx < -4 {
+		d.moved = true
+	}
+	// Resolve target against the rendered order of the last laid-out frame
+	// (matching btn.LayoutBounds() and captured), then sync d.order to liveSwatches.
 	var action swatchAction
-	if dx != 0 {
-		// Read the pointer in row coordinates so the swatch's hover and press
-		// scales do not move the drop slots. Bounds still describe the last frame.
-		px, _, _ := row.PointerPosition()
+	if index := d.captured.index(d.order); index >= 0 {
 		center := btn.LayoutBounds().X - row.LayoutBounds().X + swatchSize/2
-		delta := px - center
+		delta := rowX - center
 		if rtl {
 			delta = -delta
 		}
-		if index := captured.index(d.order); index >= 0 {
-			dst := max(0, min(len(d.order)-1, index+swatchShift(delta)))
-			target := swatchKeyAt(d.order, dst)
-			if target != d.source && target != d.lastTarget {
-				action = swatchAction{kind: swatchDrop, source: d.source, target: target}
-			}
-			d.lastTarget = target
+		dst := max(0, min(len(d.order)-1, index+swatchShift(delta)))
+		target := swatchKeyAt(d.order, dst)
+		if target != d.source && target != d.lastTarget {
+			action = swatchAction{kind: swatchDrop, source: d.source, target: target}
+			d.moved = true
 		}
+		d.lastTarget = target
 	}
-	if !slices.Equal(d.order, swatches) {
-		d.order = append(d.order[:0], swatches...)
+	if !slices.Equal(d.order, liveSwatches) {
+		d.order = append(d.order[:0], liveSwatches...)
 	}
 	return action
 }

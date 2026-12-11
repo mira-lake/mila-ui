@@ -3,7 +3,9 @@ package colorpicker_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
 )
 
@@ -20,62 +22,63 @@ func TestDraftKeysDuringComposition(t *testing.T) {
 		{"escape after clear", "incomplete", ui.KeyEscape, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			state := colorpicker.State{Open: true}
-			color := ui.Hex("#123456")
-			var tt *ui.Tester
-			var send func()
+			state := colorpicker.NewState(true, colorpicker.FormatHex)
+			color := ui.NewSignal(s.Hex("#123456"))
+			var tt *testkit.Harness
 			markOnKey := false
-			tt = ui.NewTester(func(c *ui.Context) {
-				// Start preedit after the platform filter, before the field receives its key.
-				c.Root().ObserveInput(func(ev ui.InputEvent) {
-					if markOnKey && ev.Kind == ui.InputKeyDown {
+			tt = testkit.New(t, func() {
+				c := ui.Current()
+				// Watch window-level keydown transitions (runs inside surface watcher
+				// before focused overlay OnTextKey) to inject composition after Tester's
+				// pre-dispatch composing filter so candidate keys directly exercise the
+				// draft key composition guard.
+				ui.Watch(func() bool {
+					return c.KeyDown(tc.key)
+				}, func(down, prev bool) {
+					if down && !prev && markOnKey {
 						markOnKey = false
 						tt.Compose("ni", 2)
 					}
-				}).DrawOver(func(*ui.Painter, ui.Rect) {
-					if batch := send; batch != nil {
-						send = nil
-						batch()
-					}
 				})
-				colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{Label: "Accent", ReduceMotion: true})
-				c.OnWindowShortcut(0, ui.KeyEscape, func() { t.Fatal("picker Escape reached the window") })
-			}, 420, 560)
+				colorpicker.ColorPicker(state, color, colorpicker.Options{Label: "Accent", ReduceMotion: true})
+				ui.Shortcut(0, ui.KeyEscape, func() { t.Fatal("picker Escape reached the window") })
+			}, testkit.WithSize(420, 560))
 			tt.SetLocale("en")
+
 			if err := tt.Click("Color value"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Key(ui.Cmd, ui.KeyA)
 			tt.Type(tc.draft)
+
+			// Start IME preedit on keydown capture so candidate Escape/Enter reaches
+			// OnTextKey: must NOT dismiss or normalize the draft.
 			markOnKey = true
-			send = func() { tt.Key(0, tc.key) }
-			tt.Frame()
-			tt.Frame()
-			if markOnKey || !state.Open || state.Draft() != tc.draft || !tt.Focused("Color value") {
-				t.Fatalf("candidate key: delivered=%v open=%v draft=%q", !markOnKey, state.Open, state.Draft())
+			tt.Key(0, tc.key)
+			if markOnKey || !state.Open() || state.Draft() != tc.draft || !tt.Focused("Color value") {
+				t.Fatalf("candidate key: delivered=%v open=%v draft=%q focused=%v", !markOnKey, state.Open(), state.Draft(), tt.Focused("Color value"))
 			}
 
-			// End composition and press Escape against the same build.
-			send = func() {
-				if tc.name == "candidate then ordinary Escape" {
-					tt.Compose("", 0)
-					markOnKey = true
-					tt.Key(0, ui.KeyEscape)
-				}
-				if tc.commit {
-					tt.Type("色")
-				} else {
-					tt.Compose("", 0)
-				}
+			// End composition and press Escape.
+			if tc.name == "candidate then ordinary Escape" {
+				tt.Compose("", 0)
+				markOnKey = true
 				tt.Key(0, ui.KeyEscape)
+				if markOnKey || !state.Open() || state.Draft() != tc.draft {
+					t.Fatalf("second candidate key: delivered=%v open=%v draft=%q", !markOnKey, state.Open(), state.Draft())
+				}
 			}
-			tt.Frame()
-			tt.Frame()
-			if !state.Open || state.Invalid() || state.Draft() != "#123456" || color != ui.Hex("#123456") {
-				t.Fatalf("Escape after commit: open=%v invalid=%v draft=%q color=%v", state.Open, state.Invalid(), state.Draft(), color)
+			if tc.commit {
+				tt.Type("色")
+			} else {
+				tt.Compose("", 0)
 			}
 			tt.Key(0, ui.KeyEscape)
-			if state.Open || !tt.Focused("Accent") {
+			if !state.Open() || state.Invalid() || state.Draft() != "#123456" || color.Peek() != s.Hex("#123456") {
+				t.Fatalf("Escape after commit: open=%v invalid=%v draft=%q color=%v", state.Open(), state.Invalid(), state.Draft(), color.Peek())
+			}
+			tt.Key(0, ui.KeyEscape)
+			if state.Open() || !tt.Focused("Accent") {
 				t.Fatal("Escape on the restored value did not close and return focus")
 			}
 		})
@@ -85,72 +88,79 @@ func TestDraftKeysDuringComposition(t *testing.T) {
 func TestQueuedDraftEscapeBelongsToEditor(t *testing.T) {
 	for _, change := range []string{"color", "state"} {
 		t.Run(change, func(t *testing.T) {
-			first, second := colorpicker.State{Open: true}, colorpicker.State{Open: true}
+			first := colorpicker.NewState(true, colorpicker.FormatHex)
+			second := colorpicker.NewState(true, colorpicker.FormatHex)
 			first.SetDraft("first draft")
 			second.SetDraft("second draft")
-			a, b := ui.Hex("#123456"), ui.Hex("#123456")
-			state, color := &first, &a
-			var tt *ui.Tester
-			swap := false
-			tt = ui.NewTester(func(c *ui.Context) {
-				colorpicker.ColorPicker(c, state, color, colorpicker.Options{ReduceMotion: true})
-				c.Root().DrawOver(func(*ui.Painter, ui.Rect) {
-					if swap {
-						swap = false
-						tt.Key(0, ui.KeyEscape)
+			a := ui.NewSignal(s.Hex("#123456"))
+			b := ui.NewSignal(s.Hex("#123456"))
+			stateSig := ui.NewSignal(first)
+			colorSig := ui.NewSignal(a)
+			swapOnEscape := false
+
+			tt := testkit.New(t, func() {
+				c := ui.Current()
+				// Swap the active binding during window-level KeyPressed capture after
+				// Escape starts dispatching to the old focused editor and before OnTextKey runs.
+				ui.Watch(func() bool {
+					return c.KeyDown(ui.KeyEscape)
+				}, func(down, prev bool) {
+					if down && !prev && swapOnEscape {
+						swapOnEscape = false
 						if change == "color" {
-							color = &b
+							colorSig.Set(b)
 						} else {
-							state = &second
+							stateSig.Set(second)
 						}
 					}
 				})
-			}, 420, 560)
+				colorpicker.ColorPicker(nil, nil, colorpicker.Options{
+					StateFunc:    stateSig.Get,
+					ColorFunc:    colorSig.Get,
+					ReduceMotion: true,
+				})
+			}, testkit.WithSize(420, 560))
 			tt.SetLocale("en")
+
 			if err := tt.Click("Color value"); err != nil {
 				t.Fatal(err)
 			}
-			swap = true
-			tt.Frame()
-			tt.Frame()
+			swapOnEscape = true
+			tt.Key(0, ui.KeyEscape)
+			if swapOnEscape {
+				t.Fatal("capture-phase binding swap did not run on Escape")
+			}
 			want := "#123456"
 			if change == "state" {
 				want = "second draft"
 			}
-			if !state.Open || state.Draft() != want || a != b || tt.Focused("Color value") {
-				t.Fatalf("replacement editor: open=%v draft=%q focused=%v", state.Open, state.Draft(), tt.Focused("Color value"))
+			curSt := stateSig.Peek()
+			if !curSt.Open() || curSt.Draft() != want || a.Peek() != b.Peek() || tt.Focused("Color value") {
+				t.Fatalf("replacement editor after in-flight Escape: open=%v draft=%q focused=%v", curSt.Open(), curSt.Draft(), tt.Focused("Color value"))
+			}
+			if change == "state" && (!first.Open() || first.Draft() != "first draft") {
+				t.Fatalf("retired binding mutated by in-flight Escape: open=%v draft=%q", first.Open(), first.Draft())
 			}
 			if err := tt.Click("Color value"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Key(0, ui.KeyEscape)
-			if state.Open != (change == "state") || state.Draft() != "#123456" {
-				t.Fatalf("fresh Escape in replacement: open=%v draft=%q", state.Open, state.Draft())
+			if curSt.Open() != (change == "state") || curSt.Draft() != "#123456" {
+				t.Fatalf("fresh Escape in replacement: open=%v draft=%q", curSt.Open(), curSt.Draft())
 			}
 		})
 	}
 }
 
-func TestOutsidePressClosesPickerWithQueuedEscape(t *testing.T) {
-	state := colorpicker.State{Open: true}
+func TestOutsidePressClosesPickerWithUnfinishedDraft(t *testing.T) {
+	state := colorpicker.NewState(true, colorpicker.FormatHex)
 	state.SetDraft("unfinished")
-	color := ui.Hex("#123456")
-	var tt *ui.Tester
-	send := false
-	tt = ui.NewTester(func(c *ui.Context) {
-		colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{Label: "Accent", ReduceMotion: true})
-		c.Root().DrawOver(func(*ui.Painter, ui.Rect) {
-			if send {
-				send = false
-				tt.Key(0, ui.KeyEscape)
-				tt.ClickAt(410, 550)
-			}
-		})
-	}, 420, 560)
-	send = true
-	tt.Frame()
-	tt.Frame()
-	if state.Open || tt.Focused("Accent") || color != ui.Hex("#123456") {
-		t.Fatalf("outside press: open=%v focused=%v color=%v", state.Open, tt.Focused("Accent"), color)
+	color := ui.NewSignal(s.Hex("#123456"))
+	tt := testkit.New(t, func() {
+		colorpicker.ColorPicker(state, color, colorpicker.Options{Label: "Accent", ReduceMotion: true})
+	}, testkit.WithSize(420, 560))
+	tt.ClickAt(ui.Point{X: 410, Y: 550})
+	if state.Open() || tt.Focused("Accent") || color.Peek() != s.Hex("#123456") {
+		t.Fatalf("outside press: open=%v focused=%v color=%v", state.Open(), tt.Focused("Accent"), color.Peek())
 	}
 }

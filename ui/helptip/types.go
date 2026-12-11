@@ -98,11 +98,11 @@ type Section struct {
 	Body func()
 }
 
-func (s Section) empty() bool {
-	return strings.TrimSpace(s.Heading) == "" &&
-		strings.TrimSpace(s.Markdown) == "" &&
-		len(s.Shortcuts) == 0 &&
-		s.Body == nil
+func (sec Section) empty() bool {
+	return strings.TrimSpace(sec.Heading) == "" &&
+		strings.TrimSpace(sec.Markdown) == "" &&
+		len(sec.Shortcuts) == 0 &&
+		sec.Body == nil
 }
 
 // Action configures an optional compact link or callback button rendered in the
@@ -112,53 +112,73 @@ func (s Section) empty() bool {
 type Action struct {
 	// Label is the visible link or button text.
 	Label string
-	// URL opens via native ui/link when non-empty and OnClick is nil.
+	// URL opens via host URL services when non-empty and OnClick is nil.
 	URL string
 	// OnClick runs when the action is activated in TriggerClick mode.
 	OnClick func()
-	// KeepOpen prevents OnClick from closing the popover automatically.
+	// KeepOpen prevents OnClick or URL activation from closing the popover automatically.
 	KeepOpen bool
+}
+
+func actionHasLabel(act *Action) bool {
+	return act != nil && strings.TrimSpace(act.Label) != ""
 }
 
 // Options configures a [HelpTip] trigger button and its anchored help bubble.
 // Zero values select sensible defaults (circled "?" icon, click popover,
 // 264 DIP width, 360 DIP max height or 480 DIP when a footer action is present,
 // 24 DIP trigger hit target).
+// Optional *Func fields override their static counterparts reactively when non-nil.
 type Options struct {
-	Variant     Variant
-	Trigger     TriggerMode
-	Placement   Placement
-	Icon        *ui.SVG
-	Label       string
-	Tooltip     string
-	Title       string
-	Markdown    string
-	Sections    []Section
-	Footer      *Action
-	Width       float32
-	MaxHeight   float32
-	TriggerSize float32
+	Variant         Variant
+	VariantFunc     func() Variant
+	Trigger         TriggerMode
+	TriggerFunc     func() TriggerMode
+	Placement       Placement
+	PlacementFunc   func() Placement
+	Icon            *ui.SVG
+	IconFunc        func() *ui.SVG
+	Label           string
+	LabelFunc       func() string
+	Tooltip         string
+	TooltipFunc     func() string
+	Title           string
+	TitleFunc       func() string
+	Markdown        string
+	MarkdownFunc    func() string
+	Sections        []Section
+	SectionsFunc    func() []Section
+	Footer          *Action
+	FooterFunc      func() *Action
+	Width           float32
+	WidthFunc       func() float32
+	MaxHeight       float32
+	MaxHeightFunc   func() float32
+	TriggerSize     float32
+	TriggerSizeFunc func() float32
 	// KeepFocus prevents pointer activation from stealing keyboard focus from
 	// an active editor while preserving keyboard Tab reachability to the trigger.
-	KeepFocus bool
-	// Open optionally binds [TriggerClick] open state to a caller-owned boolean.
+	KeepFocus     bool
+	KeepFocusFunc func() bool
+	// Open optionally binds [TriggerClick] open state to a caller-owned signal.
 	// Ignored in [TriggerHover] mode (which is coordinated via [Scope]).
-	Open *bool
+	Open     *ui.Signal[bool]
+	OpenFunc func() *ui.Signal[bool]
 	// OpenDelay sets the pointer dwell for [TriggerHover]. Zero uses
 	// [hovercard.DefaultOpenDelay]. A negative duration opens immediately.
-	OpenDelay time.Duration
+	OpenDelay     time.Duration
+	OpenDelayFunc func() time.Duration
 	// Scope optionally coordinates [TriggerHover] previews across sibling
 	// triggers for shared warm handoff and single-open exclusion.
-	Scope        *hovercard.Scope
-	Disabled     bool
-	ReduceMotion bool
+	Scope            *hovercard.Scope
+	Disabled         bool
+	DisabledFunc     func() bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
 	// OnOpenChange reports user- or component-initiated open-state transitions
 	// (click toggle, Escape/outside dismissal, disable/hide retirement,
-	// mode/binding switch, or unmount). Direct host writes to *Open sync state
+	// mode/binding switch, or unmount). Direct host writes to Open sync state
 	// silently without emitting OnOpenChange.
-	OnOpenChange func(open bool)
-}
-
-func (o Options) hasFooter() bool {
-	return o.Footer != nil && strings.TrimSpace(o.Footer.Label) != ""
+	OnOpenChange     func(open bool)
+	OnOpenChangeFunc func() func(open bool)
 }

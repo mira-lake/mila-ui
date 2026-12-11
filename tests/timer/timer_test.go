@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
@@ -29,26 +31,32 @@ func TestDurationFormatting(t *testing.T) {
 }
 
 func TestReadoutFactsNoClockAndStableTicks(t *testing.T) {
-	value, builds := 12800*time.Millisecond, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(false))
-		timer.Timer(c, timer.Options{Label: "Task duration", Duration: value, Format: timer.Decimal, Status: timer.Running})
-	}, 390, 100)
+	value := ui.NewSignal(12800 * time.Millisecond)
+	tt := testkit.New(t, func() {
+		timer.Timer(timer.Options{
+			Label:        "Task duration",
+			DurationFunc: value.Get,
+			Format:       timer.Decimal,
+			Status:       timer.Running,
+		})
+	}, testkit.WithSize(390, 100), testkit.WithMode(theme.AppearanceLight))
+
 	a, ok := tt.AccessByRole(ui.RoleTimer, "Task duration")
 	if !ok || a.Value != "12.80" || a.Focusable || a.Description == "" {
 		t.Fatalf("incorrect timer semantics: %+v", a)
 	}
-	before := builds
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("readout scheduled its own clock: frameReq=%v timers=%d", tt.FrameRequested(), tt.Timers())
+	}
 	tt.Advance(3 * time.Second)
-	if builds != before || tt.FramePending() {
-		t.Fatal("readout scheduled its own clock")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("readout scheduled its own clock after advance: frameReq=%v timers=%d", tt.FrameRequested(), tt.Timers())
 	}
 	for _, next := range []time.Duration{11800 * time.Millisecond, 88880 * time.Millisecond} {
-		value = next
+		value.Set(next)
 		tt.Frame()
 		b, _ := tt.AccessByRole(ui.RoleTimer, "Task duration")
-		if b.Bounds != a.Bounds || b.Value != timer.FormatDuration(value, timer.Decimal) {
+		if b.Bounds != a.Bounds || b.Value != timer.FormatDuration(next, timer.Decimal) {
 			t.Fatalf("ordinary tick resized or lost value: before=%+v after=%+v", a, b)
 		}
 	}
@@ -76,9 +84,15 @@ func TestStatusesCountdownAndUnavailable(t *testing.T) {
 		{timer.Unknown, 0, timer.Clock, false, "—"},
 		{timer.Status(255), 12 * time.Second, timer.Clock, false, "—"},
 	} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			timer.Timer(c, timer.Options{Label: "Reading", Duration: tc.value, Format: tc.format, Status: tc.status, Countdown: tc.countdown})
-		}, 390, 80)
+		tt := testkit.New(t, func() {
+			timer.Timer(timer.Options{
+				Label:     "Reading",
+				Duration:  tc.value,
+				Format:    tc.format,
+				Status:    tc.status,
+				Countdown: tc.countdown,
+			})
+		}, testkit.WithSize(390, 80))
 		a, ok := tt.AccessByRole(ui.RoleTimer, "Reading")
 		if !ok || a.Value != tc.want {
 			t.Errorf("status %d, duration %v: %+v, want %s", tc.status, tc.value, a, tc.want)
@@ -87,20 +101,24 @@ func TestStatusesCountdownAndUnavailable(t *testing.T) {
 }
 
 func TestControlsKeyboardDisableAndFocusIdentity(t *testing.T) {
-	status, disabled, shown := timer.Idle, false, true
+	status := ui.NewSignal(timer.Idle)
+	disabled := ui.NewSignal(false)
+	shown := ui.NewSignal(true)
 	starts, pauses, resets := 0, 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		if !shown {
-			return
-		}
-		c.Key("original-clock")
-		timer.Controls(c, timer.Options{Label: "Clock", Status: status, Disabled: disabled}, timer.ControlOptions{
-			ReduceMotion: true,
-			OnStart:      func() { starts++; status = timer.Running },
-			OnPause:      func() { pauses++; status = timer.Paused },
-			OnReset:      func() { resets++; status = timer.Idle },
+	tt := testkit.New(t, func() {
+		ui.Show(shown, func() {
+			timer.Controls(timer.Options{
+				Label:        "Clock",
+				StatusFunc:   status.Get,
+				DisabledFunc: disabled.Get,
+			}, timer.ControlOptions{
+				ReduceMotion: true,
+				OnStart:      func() { starts++; status.Set(timer.Running) },
+				OnPause:      func() { pauses++; status.Set(timer.Paused) },
+				OnReset:      func() { resets++; status.Set(timer.Idle) },
+			})
 		})
-	}, 390, 120)
+	}, testkit.WithSize(390, 120))
 	tt.SetLocale("en")
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnter)
@@ -126,18 +144,18 @@ func TestControlsKeyboardDisableAndFocusIdentity(t *testing.T) {
 	if resets != 1 {
 		t.Fatal("keyboard reset failed")
 	}
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
-	tt.Click("Start timer")
-	tt.Click("Reset timer")
+	_ = tt.Click("Start timer")
+	_ = tt.Click("Reset timer")
 	if starts != 2 || resets != 1 {
 		t.Fatal("disabled callbacks fired")
 	}
-	shown = false
+	shown.Set(false)
 	tt.Frame()
 	tt.Advance(time.Second)
-	shown = true
-	disabled = false
+	shown.Set(true)
+	disabled.Set(false)
 	tt.Frame()
 	if starts != 2 || pauses != 1 || resets != 1 {
 		t.Fatal("rendering or remount dispatched action")
@@ -146,16 +164,16 @@ func TestControlsKeyboardDisableAndFocusIdentity(t *testing.T) {
 
 func TestMissingActionsAndUnknownAreDisabled(t *testing.T) {
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		timer.Controls(c, timer.Options{Status: timer.Unknown}, timer.ControlOptions{OnStart: func() { calls++ }})
-	}, 390, 80)
+	tt := testkit.New(t, func() {
+		timer.Controls(timer.Options{Status: timer.Unknown}, timer.ControlOptions{OnStart: func() { calls++ }})
+	}, testkit.WithSize(390, 80))
 	tt.SetLocale("en")
 	for _, label := range []string{"Start timer", "Reset timer"} {
 		a, ok := tt.AccessByRole(ui.RoleButton, label)
 		if !ok || !a.Disabled {
 			t.Fatalf("%s should be unavailable: %+v", label, a)
 		}
-		tt.Click(label)
+		_ = tt.Click(label)
 	}
 	if calls != 0 {
 		t.Fatal("unknown readout started a clock")
@@ -163,25 +181,25 @@ func TestMissingActionsAndUnknownAreDisabled(t *testing.T) {
 }
 
 func TestControlsActionChangesBeforeRelease(t *testing.T) {
-	status := timer.Ending
+	status := ui.NewSignal(timer.Ending)
 	starts, pauses := 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		timer.Controls(c, timer.Options{Status: status}, timer.ControlOptions{
+	tt := testkit.New(t, func() {
+		timer.Controls(timer.Options{StatusFunc: status.Get}, timer.ControlOptions{
 			ReduceMotion: true,
 			OnStart:      func() { starts++ },
 			OnPause:      func() { pauses++ },
 		})
-	}, 390, 120)
+	}, testkit.WithSize(390, 120))
 	tt.SetLocale("en")
 	pause, ok := tt.AccessByRole(ui.RoleButton, "Pause timer")
 	if !ok {
 		t.Fatal("Pause timer missing")
 	}
-	x, y := pause.Bounds.X+pause.Bounds.W/2, pause.Bounds.Y+pause.Bounds.H/2
-	tt.Press(x, y)
-	status = timer.Finished
+	pt := ui.Point{X: pause.Bounds.X + pause.Bounds.W/2, Y: pause.Bounds.Y + pause.Bounds.H/2}
+	tt.Press(pt, 0)
+	status.Set(timer.Finished)
 	tt.Frame()
-	tt.Release(x, y)
+	tt.Release(pt)
 	if starts != 0 || pauses != 0 {
 		t.Fatalf("stale pause gesture dispatched %d start and %d pause actions", starts, pauses)
 	}
@@ -194,19 +212,25 @@ func TestControlsActionChangesBeforeRelease(t *testing.T) {
 }
 
 func TestReadoutLayoutMatrix(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		for _, width := range []int{390, 1280} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		for _, width := range []float32{390, 1280} {
 			for _, size := range []timer.Size{timer.Small, timer.Medium, timer.Large} {
-				t.Run(fmt.Sprintf("%t/%d/%d", dark, width, size), func(t *testing.T) {
-					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(theme.Theme(dark))
-						ui.Row(c).Wrap().Gap(12).Children(func() {
+				t.Run(fmt.Sprintf("%v/%v/%d", mode, width, size), func(t *testing.T) {
+					tt := testkit.New(t, func() {
+						ui.Row().Style(s.Wrap(true), s.Gap(12)).Children(func() {
 							for _, v := range []timer.Variant{timer.Soft, timer.Outline, timer.Plain} {
-								c.Key(v)
-								timer.Timer(c, timer.Options{Label: fmt.Sprint(v), Caption: "剩余", Duration: 90 * time.Second, Countdown: true, Status: timer.Ending, Size: size, Variant: v})
+								timer.Timer(timer.Options{
+									Label:     fmt.Sprint(v),
+									Caption:   "剩余",
+									Duration:  90 * time.Second,
+									Countdown: true,
+									Status:    timer.Ending,
+									Size:      size,
+									Variant:   v,
+								})
 							}
 						})
-					}, width, 180)
+					}, testkit.WithSize(width, 180), testkit.WithMode(mode))
 					wantHeight := float32(36)
 					if size == timer.Small {
 						wantHeight = 28
@@ -215,7 +239,7 @@ func TestReadoutLayoutMatrix(t *testing.T) {
 					}
 					for _, v := range []timer.Variant{timer.Soft, timer.Outline, timer.Plain} {
 						a, ok := tt.AccessByRole(ui.RoleTimer, fmt.Sprint(v))
-						if !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width)+1 || a.Bounds.H != wantHeight {
+						if !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > width+1 || a.Bounds.H != wantHeight {
 							t.Fatalf("clipped or incorrect geometry: %+v", a)
 						}
 					}
@@ -229,9 +253,15 @@ func TestControlsMissingCallbacksInKnownStates(t *testing.T) {
 	for _, status := range []timer.Status{timer.Idle, timer.Running, timer.Paused, timer.Ending, timer.Finished, timer.Overdue} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			resets := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				timer.Controls(c, timer.Options{Status: status}, timer.ControlOptions{StartLabel: "Run clock", PauseLabel: "Hold clock", ResetLabel: "Clear clock", OnReset: func() { resets++ }, ReduceMotion: true})
-			}, 390, 100)
+			tt := testkit.New(t, func() {
+				timer.Controls(timer.Options{Status: status}, timer.ControlOptions{
+					StartLabel:   "Run clock",
+					PauseLabel:   "Hold clock",
+					ResetLabel:   "Clear clock",
+					OnReset:      func() { resets++ },
+					ReduceMotion: true,
+				})
+			}, testkit.WithSize(390, 100))
 			label := "Run clock"
 			if status == timer.Running || status == timer.Ending {
 				label = "Hold clock"
@@ -250,5 +280,92 @@ func TestControlsMissingCallbacksInKnownStates(t *testing.T) {
 				t.Fatal("missing primary action affected independent reset")
 			}
 		})
+	}
+}
+
+func TestTimerFuncPrecedenceAndConstantClosures(t *testing.T) {
+	dis := ui.NewSignal(false)
+	starts := 0
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Gap(8)).Children(func() {
+			// *Func overrides static true -> false, and constant-returning closures emit 0 StaticEffects.
+			timer.Controls(timer.Options{
+				Duration:     10 * time.Second,
+				DurationFunc: func() time.Duration { return 25 * time.Second },
+				Format:       timer.Hours,
+				FormatFunc:   func() timer.Format { return timer.Clock },
+				Status:       timer.Unknown,
+				StatusFunc:   func() timer.Status { return timer.Idle },
+				Disabled:     true,
+				DisabledFunc: dis.Get,
+				Label:        "Static",
+				LabelFunc:    func() string { return "Dynamic" },
+				Caption:      "Old",
+				CaptionFunc:  func() string { return "Cap" },
+				HideIcon:     true,
+				HideIconFunc: func() bool { return false },
+			}, timer.ControlOptions{
+				ReduceMotion:     true,
+				ReduceMotionFunc: func() bool { return true },
+				OnStart:          func() { starts++ },
+			})
+		})
+	}, testkit.WithSize(400, 120))
+	tt.SetLocale("en")
+
+	a, ok := tt.AccessByRole(ui.RoleTimer, "Dynamic")
+	if !ok || a.Value != "00:25" || a.Disabled {
+		t.Fatalf("*Func did not override static options: %+v", a)
+	}
+	if err := tt.Click("Start timer"); err != nil {
+		t.Fatal(err)
+	}
+	if starts != 1 {
+		t.Fatalf("DisabledFunc=false did not override Disabled=true: starts=%d", starts)
+	}
+}
+
+func TestControlsSiblingSecondaryPressAndAncestorDisable(t *testing.T) {
+	ancestorDis := ui.NewSignal(false)
+	starts, resets := 0, 0
+	tt := testkit.New(t, func() {
+		ui.Column().Disabled(ancestorDis).Children(func() {
+			timer.Controls(timer.Options{Status: timer.Idle}, timer.ControlOptions{
+				ReduceMotion: true,
+				OnStart:      func() { starts++ },
+				OnReset:      func() { resets++ },
+			})
+		})
+	}, testkit.WithSize(390, 120))
+	tt.SetLocale("en")
+
+	startBtn := tt.MustAccessByRole(ui.RoleButton, "Start timer")
+	resetBtn := tt.MustAccessByRole(ui.RoleButton, "Reset timer")
+	sp := ui.Point{X: startBtn.Bounds.X + startBtn.Bounds.W/2, Y: startBtn.Bounds.Y + startBtn.Bounds.H/2}
+	rp := ui.Point{X: resetBtn.Bounds.X + resetBtn.Bounds.W/2, Y: resetBtn.Bounds.Y + resetBtn.Bounds.H/2}
+
+	// Secondary press on sibling steals capture before primary release -> no stale click on sibling.
+	tt.Press(sp, 0)
+	tt.PressButton(rp, 2, 1)
+	tt.Release(rp)
+	if starts != 0 || resets != 0 {
+		t.Fatalf("secondary press capture transfer triggered click: starts=%d resets=%d", starts, resets)
+	}
+
+	// Same-turn ancestor disable between press and release blocks activation.
+	tt.Press(sp, 0)
+	ancestorDis.Set(true)
+	tt.Release(sp)
+	if starts != 0 {
+		t.Fatalf("same-turn ancestor disable fired OnStart: %d", starts)
+	}
+
+	// Re-enabling keeps keyboard activation unpoisoned.
+	ancestorDis.Set(false)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if starts != 1 {
+		t.Fatalf("keyboard activation poisoned after blocked release: starts=%d", starts)
 	}
 }

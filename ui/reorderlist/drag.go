@@ -1,12 +1,12 @@
 package reorderlist
 
 import (
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/dragmotion"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -32,154 +32,551 @@ func (cfg listConfig) gestureIDs(state *State) []string {
 	return state.identity.ItemIDs
 }
 
-func pollElementSource(el ui.Element, readClick bool) reordercore.SourceSample {
-	if !el.Valid() {
-		return reordercore.SourceSample{}
+// pointerInputState tracks the currently captured pointer press for one active
+// grip or row-body drag surface, translating MyGo 1.0 OnPointer events into
+// pure reordercore.SourceSample values in list-local unscaled DIP coordinates.
+type pointerInputState struct {
+	active         bool
+	canceled       bool
+	itemID         string
+	fromSurface    bool
+	sourceEl       ui.Element
+	lastWinPt      ui.Point
+	lastLocalX     float32
+	lastLocalY     float32
+	lastMoveTime   time.Time
+	velY           float32
+	rootHasPointer bool
+}
+
+func (p *pointerInputState) reset() {
+	*p = pointerInputState{}
+}
+
+func (ctrl *listController) listLocalBounds() reordercore.Rect {
+	if !ctrl.listEl.Valid() {
+		return reordercore.Rect{}
 	}
-	dx, dy, dragging := el.Dragged()
-	_, endVelY, ended := el.DragEnded()
-	pressed := el.Pressed()
-	sysCanceled := el.PressCanceled()
-	clicked := false
-	if readClick {
-		clicked = el.Clicked()
+	lb := ctrl.listEl.LayoutBounds()
+	return reordercore.Rect{X: 0, Y: 0, W: lb.W, H: lb.H}
+}
+
+func (ctrl *listController) rowLocalBounds(i int) reordercore.Rect {
+	if !ctrl.listEl.Valid() || i < 0 || i >= len(ctrl.snap.items) {
+		return reordercore.Rect{}
 	}
-	return reordercore.SourceSample{
-		DX:          dx,
-		DY:          dy,
-		EndVelY:     endVelY,
-		Dragging:    dragging,
-		Pressed:     pressed,
-		SysCanceled: sysCanceled,
-		Ended:       ended,
-		Clicked:     clicked,
+	rec := ctrl.rowAt(i)
+	if rec == nil || !rec.rowEl.Valid() {
+		return reordercore.Rect{}
+	}
+	lb := ctrl.listEl.LayoutBounds()
+	rb := rec.rowEl.LayoutBounds()
+	if rb.W <= 0 || rb.H <= 0 {
+		return reordercore.Rect{}
+	}
+	poseY := float32(0)
+	if rec.poseY != nil {
+		poseY = rec.poseY.Peek()
+	}
+	return reordercore.Rect{
+		X: rb.X - lb.X,
+		Y: (rb.Y - lb.Y) + poseY,
+		W: rb.W,
+		H: rb.H,
 	}
 }
 
-func detectHostPermutationFLIP(state *State, list ui.Element, rows []ui.Element, items []Item, idsValid, reduced bool, o Options, config listConfig) {
-	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(o.Surface))
-	var isHeader func(int) bool
-	if config.grouped {
-		isHeader = config.layout.IsHeader
+func (ctrl *listController) projectWindowPoint(pt ui.Point) (lx, ly float32, inWin bool) {
+	winSz := ctrl.winSize.Peek()
+	inWin = pt.X >= 0 && pt.Y >= 0 && pt.X <= winSz.Width && pt.Y <= winSz.Height
+	if ctrl.listEl.Valid() {
+		if x, y, ok := ctrl.listEl.WindowToLocal(pt.X, pt.Y); ok {
+			return x, y, inWin
+		}
+		lb := ctrl.listEl.LayoutBounds()
+		return pt.X - lb.X, pt.Y - lb.Y, inWin
 	}
-	reordercore.DetectHostPermutationFLIP(
-		&state.drag,
-		&state.identity,
-		itemSlice(items),
-		uiRectToCore(list.Bounds()),
-		func(i int) reordercore.Rect { return uiRectToCore(rows[i].Bounds()) },
-		idsValid,
-		reduced,
-		list.IsDisabled(),
-		topPad,
-		gap,
-		o.Compact,
-		isHeader,
-	)
+	return pt.X, pt.Y, inWin
 }
 
-func stepReorderDrag(
-	c *ui.Context,
-	state *State,
-	root ui.Element,
-	list ui.Element,
-	rows []ui.Element,
-	grips []ui.Element,
-	surfaces []ui.Element,
-	items []Item,
-	canReorder bool,
-	scrollTarget *ui.ScrollState,
-	reduced bool,
-	o Options,
-	selection theme.SelectionTokens,
-	config listConfig,
-) {
-	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(o.Surface))
-	scrollChanged := state.drag.PressID != "" && state.pressScroll != scrollTarget
+func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool, sourceEl ui.Element, ev ui.PointerEvent) {
+	if !ctrl.alive {
+		return
+	}
+	st := ctrl.curState
+	if st == nil {
+		return
+	}
+
+	switch ev.Kind {
+	case ui.PointerPress:
+		if ev.Button != 0 {
+			// Secondary/middle press on a row cancels any in-flight drag cleanly.
+			if ctrl.ptr.active || st.drag.PressID != "" {
+				ctrl.cancelPointerGesture(true)
+			}
+			return
+		}
+		// Flush latest reactive state/availability before starting a press.
+		ui.Flush()
+		if !ctrl.checkAvailableSync() || !ctrl.canReorder {
+			return
+		}
+		idx := reordercore.ItemIndexByID(itemSlice(ctrl.snap.items), itemID)
+		if idx < 0 || ctrl.snap.items[idx].Disabled || !ctrl.snap.config.movableAt(idx) {
+			return
+		}
+		if fromSurface && ctrl.curDragHandle != HandleRow {
+			return
+		}
+		if st.drag.Commit != nil {
+			return
+		}
+		ctrl.stopSettleLoop()
+		lx, ly, inWin := ctrl.projectWindowPoint(ev.Window)
+		ctrl.ptr = pointerInputState{
+			active:         true,
+			itemID:         itemID,
+			fromSurface:    fromSurface,
+			sourceEl:       sourceEl,
+			lastWinPt:      ev.Window,
+			lastLocalX:     lx,
+			lastLocalY:     ly,
+			lastMoveTime:   ctrl.c.Now(),
+			rootHasPointer: inWin,
+		}
+		sample := reordercore.SourceSample{Pressed: true}
+		ctrl.runPointerStep(idx, fromSurface, sample, false)
+
+	case ui.PointerMove:
+		if !ctrl.ptr.active || ctrl.ptr.itemID != itemID || ctrl.ptr.fromSurface != fromSurface {
+			return
+		}
+		if ctrl.ptr.canceled {
+			return
+		}
+		ui.Flush()
+		if !ctrl.ptr.active || ctrl.ptr.canceled {
+			return
+		}
+		lx, ly, inWin := ctrl.projectWindowPoint(ev.Window)
+		dx := lx - ctrl.ptr.lastLocalX
+		dy := ly - ctrl.ptr.lastLocalY
+		now := ctrl.c.Now()
+		dt := now.Sub(ctrl.ptr.lastMoveTime).Seconds()
+		if dt > 0 && dt <= 0.1 {
+			inst := float32(float64(dy) / dt)
+			if !math.IsNaN(float64(inst)) && !math.IsInf(float64(inst), 0) {
+				ctrl.ptr.velY = inst
+			}
+		} else if dt > 0.1 {
+			ctrl.ptr.velY = 0
+		}
+		ctrl.ptr.lastWinPt = ev.Window
+		ctrl.ptr.lastLocalX = lx
+		ctrl.ptr.lastLocalY = ly
+		ctrl.ptr.lastMoveTime = now
+		ctrl.ptr.rootHasPointer = inWin
+
+		idx := reordercore.ItemIndexByID(itemSlice(ctrl.snap.items), itemID)
+		sample := reordercore.SourceSample{
+			DX:       dx,
+			DY:       dy,
+			Dragging: true,
+			Pressed:  true,
+		}
+		ctrl.runPointerStep(idx, fromSurface, sample, false)
+
+	case ui.PointerRelease:
+		if ev.Button != 0 {
+			return
+		}
+		if !ctrl.ptr.active || ctrl.ptr.itemID != itemID || ctrl.ptr.fromSurface != fromSurface {
+			return
+		}
+		wasCanceled := ctrl.ptr.canceled
+		ui.Flush()
+		if !ctrl.ptr.active {
+			return
+		}
+		wasCanceled = wasCanceled || ctrl.ptr.canceled
+		lx, ly, inWin := ctrl.projectWindowPoint(ev.Window)
+		ctrl.ptr.lastWinPt = ev.Window
+		ctrl.ptr.lastLocalX = lx
+		ctrl.ptr.lastLocalY = ly
+		ctrl.ptr.rootHasPointer = inWin
+
+		endVelY := float32(0)
+		if ctrl.c.Now().Sub(ctrl.ptr.lastMoveTime) <= 100*time.Millisecond {
+			endVelY = ctrl.ptr.velY
+		}
+		insideSource := false
+		if inWin && sourceEl.Valid() {
+			if sx, sy, ok := sourceEl.WindowToLocal(ev.Window.X, ev.Window.Y); ok {
+				sb := sourceEl.LayoutBounds()
+				insideSource = sx >= 0 && sy >= 0 && sx <= sb.W && sy <= sb.H
+			}
+		}
+		idx := reordercore.ItemIndexByID(itemSlice(ctrl.snap.items), itemID)
+		ctrl.stopAutoScroll()
+
+		if wasCanceled {
+			ctrl.ptr.reset()
+			st.drag.ResetActive()
+			st.pressScroll = nil
+			ctrl.syncVisualState()
+			st.bump()
+			return
+		}
+		if !ctrl.checkAvailableSync() {
+			ctrl.ptr.reset()
+			st.drag.Cancel()
+			st.drag.ResetActive()
+			st.pressScroll = nil
+			ctrl.clearDragVisualAndPoses(false)
+			st.bump()
+			return
+		}
+		sample := reordercore.SourceSample{
+			EndVelY: endVelY,
+			Ended:   true,
+			Clicked: insideSource,
+		}
+		ctrl.runPointerStep(idx, fromSurface, sample, false)
+		ctrl.ptr.reset()
+		ctrl.syncEscapeActive()
+
+	case ui.PointerCancel:
+		if !ctrl.ptr.active || ctrl.ptr.itemID != itemID || ctrl.ptr.fromSurface != fromSurface {
+			return
+		}
+		ctrl.cancelPointerGesture(true)
+	}
+}
+
+func (ctrl *listController) cancelPointerGesture(sysCancel bool) {
+	st := ctrl.curState
+	if st == nil {
+		return
+	}
+	ctrl.stopAutoScroll()
+	if !ctrl.ptr.active && st.drag.PressID == "" {
+		return
+	}
+	idx := reordercore.ItemIndexByID(itemSlice(ctrl.snap.items), st.drag.PressID)
+	fromSurface := st.drag.FromSurface
+	if sysCancel {
+		ctrl.ptr.reset()
+		sample := reordercore.SourceSample{SysCanceled: true}
+		ctrl.runPointerStep(idx, fromSurface, sample, false)
+		return
+	}
+	// Preserve PressID in Canceled state while pointer remains held so a
+	// mid-press re-enable or restore cannot resurrect the canceled gesture.
+	ctrl.ptr.canceled = true
+	if st.drag.PressID != "" {
+		st.drag.CancelActive()
+	}
+	ctrl.clearPendingDelivery()
+	st.drag.Commit = nil
+	st.pressScroll = nil
+	ctrl.clearDragVisualAndPoses(false)
+	ctrl.syncVisualState()
+	st.bump()
+}
+
+func (ctrl *listController) handleEscapeCancel() {
+	st := ctrl.curState
+	if st == nil || !ctrl.ptr.active || ctrl.ptr.canceled || st.drag.PressID == "" || st.drag.Canceled {
+		return
+	}
+	ctrl.stopAutoScroll()
+	idx := reordercore.ItemIndexByID(itemSlice(ctrl.snap.items), st.drag.PressID)
+	fromSurface := st.drag.FromSurface
+	sample := reordercore.SourceSample{Pressed: true, Dragging: st.drag.Lifted}
+	ctrl.ptr.canceled = true
+	ctrl.runPointerStep(idx, fromSurface, sample, true)
+}
+
+func (ctrl *listController) runPointerStep(activeRowIdx int, fromSurface bool, sample reordercore.SourceSample, escapePressed bool) {
+	st := ctrl.curState
+	if st == nil {
+		return
+	}
+	snap := ctrl.snap
+	items := snap.items
+	cfg := snap.config
+	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.curSurface))
+	scrollTarget := ctrl.activeScrollTarget()
+	scrollChanged := st.drag.PressID != "" && st.pressScroll != scrollTarget
+
 	var onSelect func(string)
-	if o.OnSelect != nil {
+	if ctrl.onSelect != nil {
 		onSelect = func(id string) {
-			root.SetChanged().OnChange(func() {
-				o.OnSelect(id)
-			})
+			if ctrl.checkAvailableSync() {
+				ctrl.onSelect(id)
+			}
 		}
 	}
-	res := reordercore.StepDrag(&state.drag, itemSlice(items), reordercore.DragEnv{
-		CanReorder:    canReorder,
-		RootDisabled:  root.IsDisabled(),
-		Reduced:       reduced,
-		AllowSurface:  o.DragHandle == HandleRow,
+
+	res := reordercore.StepDrag(&st.drag, itemSlice(items), reordercore.DragEnv{
+		CanReorder:    ctrl.canReorder,
+		RootDisabled:  ctrl.curDisabled,
+		Reduced:       ctrl.curReduced,
+		AllowSurface:  ctrl.curDragHandle == HandleRow,
 		ScrollChanged: scrollChanged,
 		HasScroll:     scrollTarget != nil,
 		TopPad:        topPad,
 		Gap:           gap,
-		ListBounds:    uiRectToCore(list.Bounds()),
-		GestureIDs:    config.gestureIDs(state),
-		MovableAt:     config.movableAt,
-		PollRow: func(i int, readSurface, readSurfaceClick bool) reordercore.RowSample {
-			rs := reordercore.RowSample{Grip: pollElementSource(grips[i], false)}
-			if readSurface {
-				rs.Surface = pollElementSource(surfaces[i], readSurfaceClick)
+		ListBounds:    ctrl.listLocalBounds(),
+		GestureIDs:    cfg.gestureIDs(st),
+		MovableAt:     cfg.movableAt,
+		PollRow: func(i int, _, _ bool) reordercore.RowSample {
+			if i != activeRowIdx {
+				return reordercore.RowSample{}
 			}
-			return rs
-		},
-		PollActiveOnly: func(i int, fromSurface bool) reordercore.SourceSample {
-			source := grips[i]
 			if fromSurface {
-				source = surfaces[i]
+				return reordercore.RowSample{Surface: sample}
 			}
-			return pollElementSource(source, false)
+			return reordercore.RowSample{Grip: sample}
 		},
-		RowBounds: func(i int) reordercore.Rect { return uiRectToCore(rows[i].Bounds()) },
+		PollActiveOnly: func(i int, _ bool) reordercore.SourceSample {
+			if i == activeRowIdx {
+				return sample
+			}
+			return reordercore.SourceSample{}
+		},
+		RowBounds: ctrl.rowLocalBounds,
 		EscapePressed: func() bool {
-			return list.Shortcut(0, ui.KeyEscape) || c.Shortcut(0, ui.KeyEscape)
+			return escapePressed
 		},
 		PointerY: func() float32 {
-			_, ptrY, _ := list.PointerPosition()
-			return ptrY
+			return ctrl.ptr.lastLocalY
 		},
 		RootHasPointer: func() bool {
-			_, _, ok := c.Root().PointerPosition()
-			return ok
+			return ctrl.ptr.rootHasPointer
 		},
 		AutoScroll: func() {
-			autoScrollViewportOnDrag(c, scrollTarget, list, &state.drag)
+			ctrl.stepAutoScroll(scrollTarget)
 		},
-		NormalizeTarget: config.normalizeTarget,
-		AllowMove:       config.allowMove,
+		NormalizeTarget: cfg.normalizeTarget,
+		AllowMove:       cfg.allowMove,
 		OnSelect:        onSelect,
 	})
 
 	if res.PressStarted {
-		state.pressScroll = scrollTarget
-	} else if res.ClearTrackedScroll || state.drag.PressID == "" || state.drag.Canceled {
-		state.pressScroll = nil
+		st.pressScroll = scrollTarget
+	} else if res.ClearTrackedScroll || st.drag.PressID == "" || st.drag.Canceled {
+		st.pressScroll = nil
+		ctrl.stopAutoScroll()
 	}
-	if res.NeedInvalidate {
-		c.Invalidate()
+
+	// If a drop commit was created, freeze in-flight preview poses at their
+	// release-frame positions until post-frame delivery confirms availability
+	// and launches the settle springs.
+	if st.drag.Commit != nil && st.drag.Commit.Phase == reordercore.PhaseWaitForLayout {
+		for _, rec := range ctrl.rows {
+			if rec != nil && rec.poseY != nil {
+				rec.poseY.Stop()
+			}
+		}
+		ctrl.scheduleCommitDelivery()
 	}
-	if res.SkipRowPoses {
+
+	if !res.SkipRowPoses {
+		if !res.VisualActive && len(st.drag.Settles) > 0 {
+			if ctrl.landingWell.Visible {
+				ctrl.landingWell = reordercore.LandingWell{}
+				if ctrl.listEl.Valid() {
+					ctrl.listEl.Repaint()
+				}
+			}
+			ctrl.launchSettleAnimations()
+		} else {
+			ctrl.applyRowPoses(res.VisualActive, res.ActiveIdx, res.TargetIdx, res.ActiveSlots, gap)
+		}
+	} else {
+		ctrl.clearDragVisualAndPoses(true)
+	}
+	ctrl.syncVisualState()
+	st.bump()
+}
+
+func (ctrl *listController) stepAutoScroll(scroll *ui.ScrollState) {
+	st := ctrl.curState
+	if st == nil || scroll == nil || !ctrl.listEl.Valid() || !st.drag.Dragging() {
+		ctrl.stopAutoScroll()
+		return
+	}
+	if !ctrl.checkAvailableBase() || st.pressScroll != scroll {
+		ctrl.stopAutoScroll()
 		return
 	}
 
-	applyRowPoses(c, state, list, rows, grips, surfaces, items, res.VisualActive, res.ActiveIdx, res.TargetIdx, res.ActiveSlots, gap, reduced, o, selection)
+	viewport, listBounds := ctrl.scrollGeometry(scroll)
+	sy := ui.Untrack(scroll.Y)
+	maxY := ui.Untrack(scroll.MaxY)
+	res := reordercore.StepAutoScroll(&st.drag.LastAutoScroll, reordercore.AutoScrollInput{
+		Viewport:      viewport,
+		ListBounds:    listBounds,
+		ScrollY:       sy,
+		MaxScrollY:    maxY,
+		PointerLocalX: ctrl.ptr.lastLocalX,
+		PointerLocalY: ctrl.ptr.lastLocalY,
+		Now:           ctrl.c.Now(),
+	}, autoScrollConfig)
+
+	if res.Scrolled {
+		scroll.ScrollTo(ui.Untrack(scroll.X), res.NextScrollY)
+	}
+	ctrl.stopAutoScroll()
+	if res.Schedule {
+		gen := ctrl.stateGen
+		wait := res.Wait
+		if wait <= 0 {
+			wait = autoScrollInitDT
+		}
+		ctrl.autoScrollCancel = ctrl.c.After(wait, func() {
+			ctrl.autoScrollCancel = nil
+			if !ctrl.alive || ctrl.stateGen != gen || ctrl.curState != st || !ctrl.ptr.active || ctrl.ptr.canceled {
+				return
+			}
+			ui.Flush()
+			ctrl.refreshSnapshot(false)
+			if !ctrl.checkAvailableBase() || !st.drag.Dragging() || ctrl.activeScrollTarget() != scroll {
+				ctrl.stopAutoScroll()
+				return
+			}
+			// Re-project the stationary window pointer after scrolling shifted listEl.
+			lx, ly, inWin := ctrl.projectWindowPoint(ctrl.ptr.lastWinPt)
+			ctrl.ptr.lastLocalX = lx
+			ctrl.ptr.lastLocalY = ly
+			ctrl.ptr.rootHasPointer = inWin
+
+			idx := reordercore.ItemIndexByID(itemSlice(ctrl.snap.items), st.drag.PressID)
+			if idx < 0 {
+				return
+			}
+			ctrl.stepAutoScroll(scroll)
+			st.drag.UpdateLanding(idx, ctrl.ptr.lastLocalY, ctrl.snap.config.normalizeTarget, ctrl.snap.config.allowMove)
+			_, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.curSurface))
+			ctrl.applyRowPoses(true, st.drag.FromIndex, st.drag.ToIndex, st.drag.Slots, gap)
+			ctrl.syncVisualState()
+			st.bump()
+		})
+	}
 }
 
-func autoScrollViewportOnDrag(c *ui.Context, scroll *ui.ScrollState, list ui.Element, d *reordercore.DragState) {
-	ptrX, ptrY, _ := list.PointerPosition()
-	res := reordercore.StepAutoScroll(&d.LastAutoScroll, reordercore.AutoScrollInput{
-		Viewport:      uiRectToCore(scroll.Bounds(c)),
-		ListBounds:    uiRectToCore(list.Bounds()),
-		ScrollY:       scroll.Y,
-		MaxScrollY:    scroll.MaxY,
-		PointerLocalX: ptrX,
-		PointerLocalY: ptrY,
-		Now:           c.Now(),
-	}, autoScrollConfig)
-	if res.Scrolled {
-		scroll.Y = res.NextScrollY
+func (ctrl *listController) scrollGeometry(scroll *ui.ScrollState) (viewport, listBounds reordercore.Rect) {
+	listLB := ctrl.listEl.LayoutBounds()
+	if ctrl.scrollEl.Valid() {
+		scrollLB := ctrl.scrollEl.LayoutBounds()
+		viewport = reordercore.Rect{X: 0, Y: 0, W: scrollLB.W, H: scrollLB.H}
+		listBounds = reordercore.Rect{
+			X: listLB.X - scrollLB.X,
+			Y: listLB.Y - scrollLB.Y,
+			W: listLB.W,
+			H: listLB.H,
+		}
+		return viewport, listBounds
 	}
-	if res.Schedule {
-		c.After(res.Wait)
+	// External Options.Scroll: derive unscaled viewport span from list height and MaxY.
+	sy := ui.Untrack(scroll.Y)
+	maxY := ui.Untrack(scroll.MaxY)
+	winSz := ctrl.winSize.Peek()
+	vpH := listLB.H - maxY
+	if vpH <= 0 || vpH > winSz.Height {
+		vpH = max(float32(0), min(winSz.Height, listLB.H))
 	}
+	viewport = reordercore.Rect{X: 0, Y: 0, W: listLB.W, H: vpH}
+	listBounds = reordercore.Rect{X: 0, Y: -sy, W: listLB.W, H: listLB.H}
+	return viewport, listBounds
+}
+
+func (ctrl *listController) stopAutoScroll() {
+	if ctrl.autoScrollCancel != nil {
+		ctrl.autoScrollCancel()
+		ctrl.autoScrollCancel = nil
+	}
+}
+
+func (ctrl *listController) detectHostPermutationFLIP() {
+	st := ctrl.curState
+	if st == nil || !ctrl.listEl.Valid() {
+		return
+	}
+	snap := ctrl.snap
+	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.curSurface))
+	var isHeader func(int) bool
+	if snap.config.grouped {
+		isHeader = snap.config.layout.IsHeader
+	}
+	seeded := reordercore.DetectHostPermutationFLIP(
+		&st.drag,
+		&st.identity,
+		itemSlice(snap.items),
+		ctrl.listLocalBounds(),
+		ctrl.rowLocalBounds,
+		ctrl.idsValid,
+		ctrl.curReduced || !ctrl.canAnimateNow(),
+		ctrl.curDisabled,
+		topPad,
+		gap,
+		ctrl.curCompact,
+		isHeader,
+	)
+	if seeded {
+		ctrl.launchSettleAnimations()
+	}
+}
+
+func (ctrl *listController) handleKeyboardMove(itemID string, dir reordercore.KeyMoveDir) bool {
+	if !ctrl.alive {
+		return false
+	}
+	st := ctrl.curState
+	if st == nil {
+		return false
+	}
+	ui.Flush()
+	ctrl.refreshSnapshot(false)
+	if !ctrl.checkAvailableSync() || !ctrl.canReorder {
+		return false
+	}
+	snap := ctrl.snap
+	keyFrom := reordercore.ItemIndexByID(itemSlice(snap.items), itemID)
+	if keyFrom < 0 || snap.items[keyFrom].Disabled || !snap.config.movableAt(keyFrom) {
+		return false
+	}
+	if st.focus.KeyboardFocusID != itemID {
+		st.focus.KeyboardFocusID = itemID
+		ctrl.syncVisualState()
+		ctrl.repaintAllRows()
+	}
+	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.curSurface))
+	var isHeader func(int) bool
+	if snap.config.grouped {
+		isHeader = snap.config.layout.IsHeader
+	}
+	created := reordercore.BeginKeyboardMove(
+		&st.drag,
+		itemSlice(snap.items),
+		keyFrom,
+		dir,
+		snap.config.allowMove,
+		snap.config.gestureIDs(st),
+		ctrl.listLocalBounds(),
+		ctrl.rowLocalBounds,
+		topPad,
+		gap,
+		ctrl.curReduced || !ctrl.canAnimateNow(),
+		ctrl.curHideNumbers,
+		isHeader,
+		snap.config.ordinal,
+	)
+	if created {
+		ctrl.scheduleCommitDelivery()
+		st.bump()
+	}
+	return true
 }

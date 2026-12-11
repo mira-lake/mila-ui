@@ -5,21 +5,24 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
 )
 
 func TestRejectedSwatchReorderKeepsFocus(t *testing.T) {
-	state := colorpicker.State{Open: true}
-	color := ui.Hex("#112233")
-	swatches := []ui.Color{color, ui.Hex("#445566")}
+	state := colorpicker.NewState(true, colorpicker.FormatHex)
+	col := ui.NewSignal(s.Hex("#112233"))
+	swatches := ui.NewSignalFunc([]s.Color{col.Peek(), s.Hex("#445566")}, slices.Equal)
 	proposals := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
-			Swatches: swatches, ReduceMotion: true,
-			OnSwatchesChange: func(next []ui.Color) { proposals++ },
+	tt := testkit.New(t, func() {
+		colorpicker.ColorPicker(state, col, colorpicker.Options{
+			SwatchesFunc:     swatches.Get,
+			ReduceMotion:     true,
+			OnSwatchesChange: func(next []s.Color) { proposals++ },
 		})
-	}, 440, 580)
+	}, testkit.WithSize(440, 580))
 	tt.SetLocale("en")
 	if err := tt.Click("Select swatch #112233"); err != nil {
 		t.Fatal(err)
@@ -31,45 +34,47 @@ func TestRejectedSwatchReorderKeepsFocus(t *testing.T) {
 }
 
 func TestNoOpColorEditPreservesHostColor(t *testing.T) {
-	state := colorpicker.State{Open: true}
-	original := ui.Oklch(0.75, 0.35, 145)
+	state := colorpicker.NewState(true, colorpicker.FormatHex)
+	original := s.Oklch(0.75, 0.35, 145)
 	if original == original.SRGB() {
 		t.Fatal("test needs wide-gamut color")
 	}
-	color := original
+	col := ui.NewSignal(original)
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
-			ReduceMotion: true, OnChange: func(ui.Color) { changes++ },
-			Swatches: []ui.Color{original.SRGB()},
+	tt := testkit.New(t, func() {
+		colorpicker.ColorPicker(state, col, colorpicker.Options{
+			ReduceMotion: true,
+			OnChange:     func(s.Color) { changes++ },
+			Swatches:     []s.Color{original.SRGB()},
 		})
-	}, 440, 580)
+	}, testkit.WithSize(440, 580))
 	tt.SetLocale("en")
 	if err := tt.Click("Select swatch " + colorpicker.FormatColor(original, colorpicker.FormatHex)); err != nil {
 		t.Fatal(err)
 	}
-	if color != original || changes != 0 {
-		t.Fatalf("selecting the already selected sRGB color lost host color: color=%+v changes=%d", color, changes)
+	if col.Peek() != original || changes != 0 {
+		t.Fatalf("selecting the already selected sRGB color lost host color: color=%+v changes=%d", col.Peek(), changes)
 	}
 	if err := tt.Click("Color value"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type(colorpicker.FormatColor(original, colorpicker.FormatRGB))
-	if state.Invalid() || color != original || changes != 0 {
-		t.Fatalf("equivalent RGB edit: invalid=%t color=%+v changes=%d", state.Invalid(), color, changes)
+	if state.Invalid() || col.Peek() != original || changes != 0 {
+		t.Fatalf("equivalent RGB edit: invalid=%t color=%+v changes=%d", state.Invalid(), col.Peek(), changes)
 	}
 }
 
 func TestResetBeforeMountDoesNotFocusSwatch(t *testing.T) {
-	state := colorpicker.State{Open: true}
-	color := ui.Hex("#112233")
-	state.ResetDraft(color)
-	tt := ui.NewTester(func(c *ui.Context) {
-		colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
-			Swatches: []ui.Color{color}, ReduceMotion: true,
+	state := colorpicker.NewState(true, colorpicker.FormatHex)
+	col := ui.NewSignal(s.Hex("#112233"))
+	state.ResetDraft(col.Peek())
+	tt := testkit.New(t, func() {
+		colorpicker.ColorPicker(state, col, colorpicker.Options{
+			Swatches:     []s.Color{col.Peek()},
+			ReduceMotion: true,
 		})
-	}, 440, 580)
+	}, testkit.WithSize(440, 580))
 	tt.SetLocale("en")
 	if tt.Focused("Select swatch #112233") {
 		t.Fatal("resetting a draft before first mount focused a swatch")
@@ -77,65 +82,66 @@ func TestResetBeforeMountDoesNotFocusSwatch(t *testing.T) {
 }
 
 func TestRejectedSwatchDragCanChooseAnotherDestination(t *testing.T) {
-	state := colorpicker.State{Open: true}
-	color := ui.Hex("#112233")
-	swatches := []ui.Color{color, ui.Hex("#445566"), ui.Hex("#778899")}
+	state := colorpicker.NewState(true, colorpicker.FormatHex)
+	col := ui.NewSignal(s.Hex("#112233"))
+	swatches := ui.NewSignalFunc([]s.Color{col.Peek(), s.Hex("#445566"), s.Hex("#778899")}, slices.Equal)
 	var destinations []int
-	tt := ui.NewTester(func(c *ui.Context) {
-		colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
-			Swatches: swatches, ReduceMotion: true,
-			OnSwatchesChange: func(next []ui.Color) {
+	tt := testkit.New(t, func() {
+		colorpicker.ColorPicker(state, col, colorpicker.Options{
+			SwatchesFunc: swatches.Get,
+			ReduceMotion: true,
+			OnSwatchesChange: func(next []s.Color) {
 				for i, swatch := range next {
-					if swatch == color {
+					if swatch == col.Peek() {
 						destinations = append(destinations, i)
 					}
 				}
 			},
 		})
-	}, 440, 580)
+	}, testkit.WithSize(440, 580))
 	tt.SetLocale("en")
 	swatch, ok := tt.AccessByRole(ui.RoleButton, "Select swatch #112233")
 	if !ok {
 		t.Fatal("first swatch missing")
 	}
 	x, y := swatch.Bounds.X+swatch.Bounds.W/2, swatch.Bounds.Y+swatch.Bounds.H/2
-	tt.Press(x, y)
-	tt.Move(x+34, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 34, Y: y})
 	tt.Frame()
-	tt.Move(x+37, y) // still targeting the same slot
-	tt.Move(x+90, y)
-	tt.Release(x+90, y)
+	tt.MoveTo(ui.Point{X: x + 37, Y: y}) // still targeting the same slot
+	tt.MoveTo(ui.Point{X: x + 90, Y: y})
+	tt.Release(ui.Point{X: x + 90, Y: y})
 	if !slices.Equal(destinations, []int{1, 2}) {
 		t.Fatalf("rejected drag proposals = %v, want [1 2]", destinations)
 	}
 }
 
 func TestHostCanReplaceInteractiveColor(t *testing.T) {
-	state := colorpicker.State{Open: true}
-	original := ui.Hex("#112233")
-	replacement := ui.Hex("#2255CC")
-	color := original
+	state := colorpicker.NewState(true, colorpicker.FormatHex)
+	original := s.Hex("#112233")
+	replacement := s.Hex("#2255CC")
+	col := ui.NewSignal(original)
 	proposals := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
+	tt := testkit.New(t, func() {
+		colorpicker.ColorPicker(state, col, colorpicker.Options{
 			ReduceMotion: true,
-			OnChange: func(next ui.Color) {
-				if color != next {
-					t.Fatalf("callback ran before color adoption: color=%+v, next=%+v", color, next)
+			OnChange: func(next s.Color) {
+				if col.Peek() != next {
+					t.Fatalf("callback ran before color adoption: color=%+v, next=%+v", col.Peek(), next)
 				}
 				proposals++
-				color = replacement
+				col.Set(replacement)
 			},
 		})
-	}, 440, 580)
+	}, testkit.WithSize(440, 580))
 	tt.SetLocale("en")
 	if err := tt.Click("Color value"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("#ff3300")
-	if color != replacement || state.Draft() != "#2255CC" || proposals != 1 {
-		t.Fatalf("after host replaced text proposal: color=%+v, draft=%q, proposals=%d", color, state.Draft(), proposals)
+	if col.Peek() != replacement || state.Draft() != "#2255CC" || proposals != 1 {
+		t.Fatalf("after host replaced text proposal: color=%+v, draft=%q, proposals=%d", col.Peek(), state.Draft(), proposals)
 	}
 	for _, slider := range []string{"Saturation and brightness", "Hue", "Opacity"} {
 		proposals = 0
@@ -143,14 +149,14 @@ func TestHostCanReplaceInteractiveColor(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s slider missing", slider)
 		}
-		x, y := node.Bounds.X+node.Bounds.W*0.20, node.Bounds.Y+node.Bounds.H/2
-		tt.Press(x, y)
+		pt := ui.Point{X: node.Bounds.X + node.Bounds.W*0.20, Y: node.Bounds.Y + node.Bounds.H/2}
+		tt.Press(pt, 0)
 		tt.Frame()
-		tt.Release(x, y)
-		if color != replacement || state.Draft() != "#2255CC" || proposals != 1 {
-			t.Fatalf("%s slider: color=%+v, draft=%q, proposals=%d, want replaced color and one proposal", slider, color, state.Draft(), proposals)
+		tt.Release(pt)
+		if col.Peek() != replacement || state.Draft() != "#2255CC" || proposals != 1 {
+			t.Fatalf("%s slider: color=%+v, draft=%q, proposals=%d, want replaced color and one proposal", slider, col.Peek(), state.Draft(), proposals)
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() || tt.Animating() {
 			t.Fatalf("%s slider did not settle after release", slider)
 		}
 	}
@@ -159,17 +165,18 @@ func TestHostCanReplaceInteractiveColor(t *testing.T) {
 func BenchmarkColorPickerWarmFrames(b *testing.B) {
 	for _, count := range []int{0, 7, 1024} {
 		b.Run(fmt.Sprint(count), func(b *testing.B) {
-			state := colorpicker.State{Open: count > 0}
-			color := ui.Hex("#112233")
-			swatches := make([]ui.Color, count)
+			state := colorpicker.NewState(count > 0, colorpicker.FormatHex)
+			col := ui.NewSignal(s.Hex("#112233"))
+			swatches := make([]s.Color, count)
 			for i := range swatches {
-				swatches[i] = ui.Color{R: uint8(i), G: uint8(i >> 8), A: 255}
+				swatches[i] = s.RGB(uint8(i), uint8(i>>8), 0)
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				colorpicker.ColorPicker(c, &state, &color, colorpicker.Options{
-					Swatches: swatches, ReduceMotion: true,
+			tt := testkit.New(b, func() {
+				colorpicker.ColorPicker(state, col, colorpicker.Options{
+					Swatches:     swatches,
+					ReduceMotion: true,
 				})
-			}, 440, 580)
+			}, testkit.WithSize(440, 580))
 			tt.SetLocale("en")
 			b.ReportAllocs()
 			for b.Loop() {

@@ -5,7 +5,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
@@ -14,16 +16,22 @@ func TestTimerSemanticStatusSurface(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%v/highContrast=%t", mode, highContrast), func(t *testing.T) {
-				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				tok := appearance.Tokens()
-				o := timer.Options{Label: "Countdown", Status: timer.Ending}
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(appearance.Theme)
-					ui.Column(c).Padding(16).Children(func() {
-						timer.Timer(c, o).AlignSelf(ui.Start)
+				statusSig := ui.NewSignal(timer.Ending)
+				disabledSig := ui.NewSignal(false)
+				tt := testkit.New(t, func() {
+					ui.Column().Style(s.Padding(16)).Children(func() {
+						timer.Timer(timer.Options{
+							Label:        "Countdown",
+							StatusFunc:   statusSig.Get,
+							DisabledFunc: disabledSig.Get,
+						}).Style(s.AlignSelf(s.Start))
 					})
-				}, 220, 90)
-				assertSurface := func(ink ui.Color) {
+				}, testkit.WithSize(220, 90), testkit.WithAppearanceOptions(theme.AppearanceOptions{
+					Mode:         mode,
+					HighContrast: highContrast,
+				}))
+				tok := tt.Tokens().Peek()
+				assertSurface := func(ink s.Color) {
 					t.Helper()
 					tolerance := 0
 					if ink.A < 255 {
@@ -31,7 +39,7 @@ func TestTimerSemanticStatusSurface(t *testing.T) {
 						tolerance = 1
 					}
 					ink = theme.Composite(ink, tok.Surface.Canvas)
-					node, ok := tt.AccessByRole(ui.RoleTimer, o.Label)
+					node, ok := tt.AccessByRole(ui.RoleTimer, "Countdown")
 					if !ok {
 						t.Fatal("missing timer")
 					}
@@ -51,10 +59,10 @@ func TestTimerSemanticStatusSurface(t *testing.T) {
 					wantDanger = wantWarn
 				}
 				assertSurface(wantWarn)
-				o.Status = timer.Overdue
+				statusSig.Set(timer.Overdue)
 				tt.Frame()
 				assertSurface(wantDanger)
-				o.Disabled = true
+				disabledSig.Set(true)
 				tt.Frame()
 				assertSurface(tok.Disabled.Surface)
 			})
@@ -62,19 +70,46 @@ func TestTimerSemanticStatusSurface(t *testing.T) {
 	}
 }
 
-func TestRelativeTimeHighContrastDetailPerimeter(t *testing.T) {
-	a := theme.NewAppearance(theme.AppearanceOptions{HighContrast: true})
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(a.Theme)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			timer.RelativeTime(c, timer.RelativeTimeOptions{Label: "Event"})
+func TestTimerDynamicThemedSubtree(t *testing.T) {
+	lightApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	darkApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	subTheme := ui.NewSignal(lightApp.Theme)
+
+	tt := testkit.New(t, func() {
+		ui.Themed(subTheme).Style(s.Padding(16)).Children(func() {
+			timer.Timer(timer.Options{
+				Label:  "ThemedTimer",
+				Status: timer.Ending,
+			}).Style(s.AlignSelf(s.Start))
 		})
-	}, 360, 260)
+	}, testkit.WithSize(220, 90), testkit.WithMode(theme.AppearanceLight))
+
+	node := tt.MustAccessByRole(ui.RoleTimer, "ThemedTimer")
+	x, y := int(node.Bounds.X+node.Bounds.W/2), int(node.Bounds.Y+4)
+	lightPx := tt.Image().RGBAAt(x, y)
+
+	subTheme.Set(darkApp.Theme)
+	tt.Frame()
+	_ = tt.Image()
+	tt.Frame()
+	darkPx := tt.Image().RGBAAt(x, y)
+
+	if lightPx == darkPx {
+		t.Fatalf("Timer did not follow dynamic ui.Themed(signal) switch: light=%v dark=%v", lightPx, darkPx)
+	}
+}
+
+func TestRelativeTimeHighContrastDetailPerimeter(t *testing.T) {
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			timer.RelativeTime(timer.RelativeTimeOptions{Label: "Event"})
+		})
+	}, testkit.WithSize(360, 260), testkit.WithAppearanceOptions(theme.AppearanceOptions{HighContrast: true}))
 	if err := tt.Click("Event"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	edge := theme.TokensFor(a.Theme).Border.Floating
+	edge := tt.Tokens().Peek().Border.Floating
 	img := tt.Image()
 	longest := 0
 	for y := 42; y < img.Bounds().Dy(); y++ {

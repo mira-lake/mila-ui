@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
@@ -61,17 +62,28 @@ const (
 // does not show zero prematurely. Decimal retains hundredth-second precision.
 // Status is never inferred from Duration. Unknown and invalid statuses show a
 // dash. Disabled dims the reading; it does not pause an application clock.
+// Optional *Func fields override their static counterparts reactively when non-nil.
 type Options struct {
-	Duration  time.Duration
-	Format    Format
-	Status    Status
-	Variant   Variant
-	Size      Size
-	Label     string
-	Caption   string
-	Countdown bool
-	HideIcon  bool
-	Disabled  bool
+	Duration      time.Duration
+	DurationFunc  func() time.Duration
+	Format        Format
+	FormatFunc    func() Format
+	Status        Status
+	StatusFunc    func() Status
+	Variant       Variant
+	VariantFunc   func() Variant
+	Size          Size
+	SizeFunc      func() Size
+	Label         string
+	LabelFunc     func() string
+	Caption       string
+	CaptionFunc   func() string
+	Countdown     bool
+	CountdownFunc func() bool
+	HideIcon      bool
+	HideIconFunc  func() bool
+	Disabled      bool
+	DisabledFunc  func() bool
 }
 
 func metrics(size Size, typography theme.TypographyTokens) (height, font, icon float32) {
@@ -104,94 +116,246 @@ func presentation(tok theme.Tokens, status Status) (string, *ui.SVG, theme.Tone)
 	}
 }
 
-func reading(o Options) string {
-	if o.Status >= Unknown {
+func readingFor(duration time.Duration, format Format, status Status, countdown bool) string {
+	if status >= Unknown {
 		return "—"
 	}
-	value := max(0, o.Duration)
+	value := max(0, duration)
 	var text string
-	if o.Countdown && o.Format != Decimal && value%time.Second != 0 {
-		text = formatParts(int64(value/time.Second)+1, 0, o.Format)
+	if countdown && format != Decimal && value%time.Second != 0 {
+		text = formatParts(int64(value/time.Second)+1, 0, format)
 	} else {
-		text = FormatDuration(value, o.Format)
+		text = FormatDuration(value, format)
 	}
-	if o.Status == Overdue {
+	if status == Overdue {
 		text = "+" + text
 	}
 	return text
 }
 
-// Timer renders a noninteractive tabular duration with native timer semantics.
-// Changes are available on inspection rather than announced as a live status.
-// No clock, goroutine or animation is created. Keep a stable Context key for
-// each instance and retain no returned element beyond the current build.
-func Timer(c *ui.Context, o Options) ui.Element {
-	tok := theme.TokensOf(c)
-	height, font, iconSize := metrics(o.Size, tok.Typography)
-	stateKey, glyph, tone := presentation(tok, o.Status)
-	ink := tone.Text
-	text := reading(o)
-	label := o.Label
-	if label == "" {
-		label = i18n.Text(c, "timerLabel", nil)
-	}
-	stateText := i18n.Text(c, stateKey, nil)
-	bg, border := tone.Surface, tone.Border
-	foreground := tok.Text.Primary
-	if o.Status == Ending || o.Status == Finished || o.Status == Overdue {
-		foreground = ink
-	}
-	row := ui.Row(c).Height(height).Shrink(0).Gap(theme.SpaceInline).AlignItems(ui.Center).
-		Padding(0, 12).Radius(height / 2).Role(ui.RoleTimer).Label(label).Value(text).Description(stateText).Disabled(o.Disabled).DimDisabled(false)
-	outline := tok.Border.Base
-	if tok.Traits.FlatRestingSurfaces {
-		bg = tok.Surface.Canvas.Mix(tok.Text.Primary, .10)
-	}
-	if tok.Traits.StrokeElevation {
-		if tok.HighContrast {
-			border = tok.Border.Subtle
-		} else {
-			border = tok.Border.Hairline
-		}
-	}
-	if row.IsDisabled() {
-		foreground, ink = tok.Disabled.Text, tok.Disabled.Icon
-		bg, border = tok.Disabled.Surface, tok.Disabled.Border
-		outline = tok.Disabled.Border
-	}
-	switch o.Variant {
-	case Outline:
-		row.Border(1, outline)
-	case Plain:
-		row.Padding(0)
-	default:
-		row.Background(bg).Border(1, border)
-	}
-	// Cache a digit-shaped reservation: ordinary ticks do not measure or resize
-	// the capsule, while a wider hour field can grow without clipping.
-	pattern := strings.Map(func(r rune) rune {
+func digitPattern(text string) string {
+	return strings.Map(func(r rune) rune {
 		if r >= '0' && r <= '9' {
 			return '8'
 		}
 		return r
 	}, text)
-	cache := ui.Local(row, "reading-width", func() textmeasure.Single { return textmeasure.Single{} })
-	width := cache.Measure(c, textmeasure.Key{
-		Text:     pattern,
-		Font:     tok.Typography.UIFont,
-		Size:     font,
-		Weight:   600,
-		Features: "tnum",
+}
+
+// Timer renders a noninteractive tabular duration with native timer semantics.
+// Changes are available on inspection rather than announced as a live status.
+// No clock, goroutine or animation is created.
+func Timer(o Options) ui.Element {
+	c := ui.Current()
+	readDuration, _, _ := durationOpt(o.Duration, o.DurationFunc)
+	readFormat, _, _ := formatOpt(o.Format, o.FormatFunc)
+	readStatus, statusDyn, initStatus := statusOpt(o.Status, o.StatusFunc)
+	readVariant, _, _ := variantOpt(o.Variant, o.VariantFunc)
+	readSize, _, _ := sizeOpt(o.Size, o.SizeFunc)
+	readLabel, labelDyn, initLabel := stringOpt(o.Label, o.LabelFunc)
+	readCaption, captionDyn, initCaption := stringOpt(o.Caption, o.CaptionFunc)
+	readCountdown, _, _ := boolOpt(o.Countdown, o.CountdownFunc)
+	readHideIcon, hideIconDyn, initHideIcon := boolOpt(o.HideIcon, o.HideIconFunc)
+	readDisabled, disabledDyn, initDisabled := boolOpt(o.Disabled, o.DisabledFunc)
+
+	textMemo := ui.NewMemo(func() string {
+		return readingFor(readDuration(), readFormat(), readStatus(), readCountdown())
 	})
+	patternMemo := ui.NewMemo(func() string {
+		return digitPattern(textMemo.Get())
+	})
+
+	row := ui.Row().
+		Role(ui.RoleTimer).
+		DimDisabled(false)
+
+	if disabledDyn {
+		row.Disabled(readDisabled)
+	} else if initDisabled {
+		row.Disabled(true)
+	}
+
+	probe := attachHostProbe(row, false, nil, nil)
+	tokens := probe.Tokens()
+
+	if labelDyn {
+		row.Label(func() string {
+			if l := readLabel(); l != "" {
+				return l
+			}
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "timerLabel", nil)
+		})
+	} else if initLabel != "" {
+		row.Label(initLabel)
+	} else {
+		row.Label(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "timerLabel", nil)
+		})
+	}
+
+	row.Value(textMemo.Get)
+	row.Description(func() string {
+		tok := tokens.Get()
+		stateKey, _, _ := presentation(*tok, readStatus())
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), stateKey, nil)
+	})
+
+	row.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		height, _, _ := metrics(readSize(), tok.Typography)
+		status := readStatus()
+		_, _, tone := presentation(*tok, status)
+		bg, border := tone.Surface, tone.Border
+		outline := tok.Border.Base
+		if tok.Traits.FlatRestingSurfaces {
+			bg = tok.Surface.Canvas.Mix(tok.Text.Primary, .10)
+		}
+		if tok.Traits.StrokeElevation {
+			if tok.HighContrast {
+				border = tok.Border.Subtle
+			} else {
+				border = tok.Border.Hairline
+			}
+		}
+
+		base := s.Of(
+			s.Direction(s.Horizontal),
+			s.Height(height),
+			s.NoShrink(true),
+			s.Gap(theme.SpaceInline),
+			s.Align(s.Center),
+			s.Radius(height/2),
+		)
+
+		switch readVariant() {
+		case Outline:
+			return s.Of(
+				base,
+				s.Padding(0, 12),
+				s.Background(s.Transparent),
+				s.BorderWidth(1),
+				s.BorderColor(outline),
+				s.Disabled(
+					s.Background(s.Transparent),
+					s.BorderColor(tok.Disabled.Border),
+				),
+			)
+		case Plain:
+			return s.Of(
+				base,
+				s.Padding(0),
+				s.Background(s.Transparent),
+				s.BorderWidth(0),
+				s.Disabled(
+					s.Background(s.Transparent),
+					s.BorderWidth(0),
+				),
+			)
+		default:
+			return s.Of(
+				base,
+				s.Padding(0, 12),
+				s.Background(bg),
+				s.BorderWidth(1),
+				s.BorderColor(border),
+				s.Disabled(
+					s.Background(tok.Disabled.Surface),
+					s.BorderColor(tok.Disabled.Border),
+				),
+			)
+		}
+	}))
+
+	// Cache a digit-shaped reservation so ordinary ticks do not measure or resize
+	// the capsule, while a wider hour field can grow without clipping.
+	var measureCache textmeasure.Single
+	minWidthMemo := ui.NewMemo(func() float32 {
+		tok := tokens.Get()
+		_, font, _ := metrics(readSize(), tok.Typography)
+		return measureCache.MeasureIn(c, textmeasure.Key{
+			Text:     patternMemo.Get(),
+			Font:     tok.Typography.UIFont,
+			Size:     font,
+			Weight:   s.Semibold,
+			Features: "tnum",
+		})
+	})
+
 	row.Children(func() {
-		if !o.HideIcon {
-			ui.Icon(c, glyph).Size(iconSize, iconSize).TextColor(ink).Shrink(0).AccessHidden(true)
+		buildIcon := func() {
+			var iconEl ui.Element
+			if statusDyn {
+				iconEl = ui.Icon(func() *ui.SVG {
+					tok := tokens.Get()
+					_, glyph, _ := presentation(*tok, readStatus())
+					return glyph
+				})
+			} else {
+				_, glyph, _ := presentation(*tokens.Peek(), initStatus)
+				iconEl = ui.Icon(glyph)
+			}
+			iconEl.Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				_, _, iconSize := metrics(readSize(), tok.Typography)
+				_, _, tone := presentation(*tok, readStatus())
+				return s.Of(
+					s.Width(iconSize),
+					s.Height(iconSize),
+					s.TextColor(tone.Text),
+					s.NoShrink(true),
+					s.Disabled(s.TextColor(tok.Disabled.Icon)),
+				)
+			})).AccessHidden(true).DimDisabled(false)
 		}
-		if o.Caption != "" {
-			ui.Text(c, o.Caption).FontSize(tok.Typography.Caption).TextColor(ink).SingleLine().AccessHidden(true)
+		if hideIconDyn {
+			showIcon := ui.NewMemo(func() bool { return !readHideIcon() })
+			ui.Show(showIcon, buildIcon)
+		} else if !initHideIcon {
+			buildIcon()
 		}
-		ui.Text(c, text).Font(tok.Typography.UIFont).FontSize(font).FontWeight(600).FontFeatures("tnum").LineHeight(1).
-			MinWidth(width).TextColor(foreground).SingleLine().Shrink(0).AccessHidden(true)
+
+		captionStyle := s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			_, _, tone := presentation(*tok, readStatus())
+			return s.Of(
+				s.FontSize(tok.Typography.Caption),
+				s.TextColor(tone.Text),
+				s.SingleLine(true),
+				s.Disabled(s.TextColor(tok.Disabled.Icon)),
+			)
+		})
+		if captionDyn {
+			hasCaption := ui.NewMemo(func() bool { return readCaption() != "" })
+			ui.Show(hasCaption, func() {
+				ui.Text(readCaption).Style(captionStyle).AccessHidden(true).DimDisabled(false)
+			})
+		} else if initCaption != "" {
+			ui.Text(initCaption).Style(captionStyle).AccessHidden(true).DimDisabled(false)
+		}
+
+		ui.Text(textMemo.Get).Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			_, font, _ := metrics(readSize(), tok.Typography)
+			status := readStatus()
+			_, _, tone := presentation(*tok, status)
+			foreground := tok.Text.Primary
+			if status == Ending || status == Finished || status == Overdue {
+				foreground = tone.Text
+			}
+			return s.Of(
+				s.Font(tok.Typography.UIFont),
+				s.FontSize(font),
+				s.FontWeight(s.Semibold),
+				s.FontFeatures("tnum"),
+				s.LineHeight(1),
+				s.MinWidth(minWidthMemo.Get()),
+				s.TextColor(foreground),
+				s.SingleLine(true),
+				s.NoShrink(true),
+				s.Disabled(s.TextColor(tok.Disabled.Text)),
+			)
+		})).AccessHidden(true).DimDisabled(false)
 	})
+
 	return row
 }

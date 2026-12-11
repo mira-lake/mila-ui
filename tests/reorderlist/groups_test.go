@@ -3,23 +3,27 @@ package reorderlist_test
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 )
 
 func BenchmarkGroupsMovePolicy(b *testing.B) {
 	for _, size := range []int{64, 256} {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {
-			groups := []reorderlist.Group{{ID: "g", Title: "Group"}}
+			initGroups := []reorderlist.Group{{ID: "g", Title: "Group"}}
 			for i := range size {
 				id := fmt.Sprintf("row-%03d", i)
-				groups[0].Items = append(groups[0].Items, reorderlist.Item{ID: id, Title: id})
+				initGroups[0].Items = append(initGroups[0].Items, reorderlist.Item{ID: id, Title: id})
 			}
+			groups := ui.NewSignalFunc(initGroups, nil)
 			var state reorderlist.State
-			calls, builds := 0, 0
+			calls := 0
 			options := reorderlist.GroupOptions{
 				List: reorderlist.Options{Height: 240, ReduceMotion: true},
 				CanMove: func(reorderlist.GroupMove) bool {
@@ -28,18 +32,18 @@ func BenchmarkGroupsMovePolicy(b *testing.B) {
 				},
 				OnMove: func(reorderlist.GroupMove) {},
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				reorderlist.Groups(c, &state, groups, options)
-			}, 400, 280)
+			tt := testkit.New(b, func() {
+				reorderlist.Groups(&state, groups, options)
+			}, testkit.WithSize(400, 280))
 			tt.Advance(time.Second)
-			calls, builds = 0, 0
+			calls = 0
 			b.ReportAllocs()
 			for b.Loop() {
+				groups.Set(initGroups)
 				tt.Frame()
 			}
-			if builds != b.N || calls != b.N*size*(size-1) {
-				b.Fatalf("got %d builds and %d policy calls in %d frames", builds, calls, b.N)
+			if calls != b.N*size*(size-1) {
+				b.Fatalf("got %d policy calls in %d updates, want %d", calls, b.N, b.N*size*(size-1))
 			}
 			b.ReportMetric(float64(calls)/float64(b.N), "policy/op")
 		})
@@ -48,91 +52,103 @@ func BenchmarkGroupsMovePolicy(b *testing.B) {
 
 func TestGroupsTransferEmptyCancelRejectMutationAndFocus(t *testing.T) {
 	var state reorderlist.State
-	groups := []reorderlist.Group{{ID: "a", Title: "Favorites", Items: []reorderlist.Item{{ID: "one", Title: "One"}, {ID: "two", Title: "Two"}}}, {ID: "b", Title: "Available"}, {ID: "c", Title: "Later"}}
+	groups := ui.NewSignalFunc([]reorderlist.Group{
+		{ID: "a", Title: "Favorites", Items: []reorderlist.Item{{ID: "one", Title: "One"}, {ID: "two", Title: "Two"}}},
+		{ID: "b", Title: "Available"},
+		{ID: "c", Title: "Later"},
+	}, nil)
 	var moves []reorderlist.GroupMove
 	adopt := true
-	disabled := false
-	mounted := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		if !mounted {
-			ui.Text(c, "Unmounted")
-			return
-		}
-		c.Key("groups")
-		reorderlist.Groups(c, &state, groups, reorderlist.GroupOptions{List: reorderlist.Options{Compact: true, Disabled: disabled}, OnMove: func(m reorderlist.GroupMove) {
-			moves = append(moves, m)
-			if adopt {
-				groups = reorderlist.ApplyGroupMove(groups, m)
-			}
-		}})
-	}, 320, 600)
+	disabled := ui.NewSignal(false)
+	mounted := ui.NewSignal(true)
+	tt := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			reorderlist.Groups(&state, groups, reorderlist.GroupOptions{
+				List: reorderlist.Options{Compact: true, DisabledFunc: disabled.Get},
+				OnMove: func(m reorderlist.GroupMove) {
+					moves = append(moves, m)
+					if adopt {
+						groups.Set(reorderlist.ApplyGroupMove(groups.Peek(), m))
+					}
+				},
+			})
+		})
+		ui.Show(func() bool { return !mounted.Get() }, func() {
+			ui.Text("Unmounted")
+		})
+	}, testkit.WithSize(320, 600))
 	tt.SetLocale("en")
 	tt.Frame()
-	state.FocusHandle(nil, "two")
+	state.FocusHandle("two")
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)
 	tt.Advance(700 * time.Millisecond)
 	if len(moves) != 1 || moves[0] != (reorderlist.GroupMove{ID: "two", FromGroup: "a", ToGroup: "b", From: 1, To: 0}) {
 		t.Fatalf("empty transfer: %+v", moves)
 	}
-	if len(groups[0].Items) != 1 || len(groups[1].Items) != 1 || groups[1].Items[0].ID != "two" {
+	gs := groups.Peek()
+	if len(gs[0].Items) != 1 || len(gs[1].Items) != 1 || gs[1].Items[0].ID != "two" {
 		t.Fatal("membership lost")
 	}
 	// The same retained grip remains focused across the group change.
 	tt.Key(0, ui.KeyEnd)
 	tt.Advance(700 * time.Millisecond)
-	if len(moves) != 2 || groups[2].Items[0].ID != "two" || len(groups[1].Items) != 0 {
+	gs = groups.Peek()
+	if len(moves) != 2 || gs[2].Items[0].ID != "two" || len(gs[1].Items) != 0 {
 		t.Fatalf("focused cross-group move: %+v", moves)
 	}
 	// Host decline leaves the authoritative membership intact.
 	adopt = false
 	tt.Key(0, ui.KeyHome)
 	tt.Advance(700 * time.Millisecond)
-	if len(moves) != 3 || len(groups[2].Items) != 1 {
+	gs = groups.Peek()
+	if len(moves) != 3 || len(gs[2].Items) != 1 {
 		t.Fatal("decline changed membership")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("decline did not settle")
 	}
 	// Pointer to another group previews without host mutation; Escape never commits.
 	gx, gy, _ := gripCenter(t, tt, "One", 1, 2)
-	tt.Press(gx, gy)
-	tt.Move(gx, gy+140)
-	if !state.Dragging() || len(groups[0].Items) != 1 || len(moves) != 3 {
+	tt.Press(ui.Point{X: gx, Y: gy}, 0)
+	tt.MoveTo(ui.Point{X: gx, Y: gy + 140})
+	if !state.Dragging() || len(groups.Peek()[0].Items) != 1 || len(moves) != 3 {
 		t.Fatal("preview wrote host")
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Release(gx, gy+140)
+	tt.Release(ui.Point{X: gx, Y: gy + 140})
 	tt.Advance(700 * time.Millisecond)
 	if len(moves) != 3 {
 		t.Fatal("escape submitted")
 	}
 	// Host changes while held invalidate the old gesture.
 	gx, gy, _ = gripCenter(t, tt, "One", 1, 2)
-	tt.Press(gx, gy)
-	tt.Move(gx, gy+120)
-	groups[0].Items = append(groups[0].Items, reorderlist.Item{ID: "new", Title: "New"})
+	tt.Press(ui.Point{X: gx, Y: gy}, 0)
+	tt.MoveTo(ui.Point{X: gx, Y: gy + 120})
+	next := slices.Clone(groups.Peek())
+	next[0].Items = append(slices.Clone(next[0].Items), reorderlist.Item{ID: "new", Title: "New"})
+	groups.Set(next)
 	tt.Frame()
-	tt.Release(gx, gy+120)
+	tt.Release(ui.Point{X: gx, Y: gy + 120})
 	tt.Advance(700 * time.Millisecond)
 	if len(moves) != 3 {
 		t.Fatal("stale gesture submitted")
 	}
 	gx, gy, _ = gripCenter(t, tt, "One", 1, 3)
-	tt.Press(gx, gy)
-	tt.Move(gx, gy+120)
-	disabled = true
+	tt.Press(ui.Point{X: gx, Y: gy}, 0)
+	tt.MoveTo(ui.Point{X: gx, Y: gy + 120})
+	disabled.Set(true)
 	tt.Frame()
-	tt.Release(gx, gy+120)
+	tt.Release(ui.Point{X: gx, Y: gy + 120})
 	if len(moves) != 3 || state.Dragging() {
 		t.Fatal("disabled gesture survived")
 	}
-	disabled = false
+	disabled.Set(false)
 	tt.Frame()
 	gx, gy, _ = gripCenter(t, tt, "One", 1, 3)
-	tt.Press(gx, gy)
-	tt.Move(gx, gy+120)
-	mounted = false
+	tt.Press(ui.Point{X: gx, Y: gy}, 0)
+	tt.MoveTo(ui.Point{X: gx, Y: gy + 120})
+	mounted.Set(false)
 	tt.Frame()
 	if state.Dragging() || len(moves) != 3 {
 		t.Fatal("unmount did not cancel")
@@ -245,9 +261,9 @@ func TestGroupMoveIdentityRules(t *testing.T) {
 			}
 
 			var state reorderlist.State
-			tt := ui.NewTester(func(c *ui.Context) {
-				reorderlist.Groups(c, &state, groups, reorderlist.GroupOptions{OnMove: func(reorderlist.GroupMove) {}})
-			}, 400, 400)
+			tt := testkit.New(t, func() {
+				reorderlist.Groups(&state, groups, reorderlist.GroupOptions{OnMove: func(reorderlist.GroupMove) {}})
+			}, testkit.WithSize(400, 400))
 			tt.SetLocale("en")
 			tt.Frame()
 			if grip, ok := tt.AccessByRole(ui.RoleButton, "First, item 1 of 2"); !ok || grip.Disabled != tc.invalid {
@@ -285,16 +301,16 @@ func TestGroupsRevealAfterHostTransferUsesDestinationBounds(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reduced motion %t", reduced), func(t *testing.T) {
 			var state reorderlist.State
-			groups := []reorderlist.Group{
+			groups := ui.NewSignalFunc([]reorderlist.Group{
 				{ID: "shown", Title: "Shown", Items: []reorderlist.Item{{ID: "a", Title: "Alpha"}}},
 				{ID: "hidden", Title: "Hidden", Items: []reorderlist.Item{{ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}, {ID: "d", Title: "Delta"}}},
-			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				reorderlist.Groups(c, &state, groups, reorderlist.GroupOptions{
+			}, nil)
+			tt := testkit.New(t, func() {
+				reorderlist.Groups(&state, groups, reorderlist.GroupOptions{
 					List:   reorderlist.Options{Height: 145, Compact: true, ReduceMotion: reduced},
 					OnMove: func(reorderlist.GroupMove) { t.Error("host transfer emitted a move intent") },
 				})
-			}, 400, 300)
+			}, testkit.WithSize(400, 300))
 			tt.SetLocale("en")
 			tt.Frame()
 			_, _, before := gripCenter(t, tt, "Alpha", 1, 4)
@@ -302,7 +318,7 @@ func TestGroupsRevealAfterHostTransferUsesDestinationBounds(t *testing.T) {
 				t.Fatalf("source should start inside the viewport: %v", before)
 			}
 
-			groups = reorderlist.ApplyGroupMove(groups, reorderlist.GroupMove{ID: "a", FromGroup: "shown", ToGroup: "hidden", To: 3})
+			groups.Set(reorderlist.ApplyGroupMove(groups.Peek(), reorderlist.GroupMove{ID: "a", FromGroup: "shown", ToGroup: "hidden", To: 3}))
 			state.Reveal("a")
 			tt.Frame()
 			tt.Advance(time.Second)
@@ -310,7 +326,7 @@ func TestGroupsRevealAfterHostTransferUsesDestinationBounds(t *testing.T) {
 			if after.Y < 0 || after.Y+after.H > 146 {
 				t.Fatalf("destination grip was not revealed in the viewport: %v", after)
 			}
-			if tt.Focused("Alpha, item 4 of 4") || tt.FramePending() {
+			if tt.Focused("Alpha, item 4 of 4") || tt.FrameRequested() || tt.Animating() {
 				t.Fatal("host reveal changed focus or left pending frames")
 			}
 		})
@@ -320,10 +336,19 @@ func TestGroupsRevealAfterHostTransferUsesDestinationBounds(t *testing.T) {
 func TestCompactSingleLineAndIndependentAction(t *testing.T) {
 	var state reorderlist.State
 	clicks, moves := 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key("compact")
-		reorderlist.List(c, &state, []reorderlist.Item{{ID: "long", Title: "A long command title with a complete readable tooltip", Detail: "Must not be shown", Actions: func() { ui.Button(c, "Run").OnClick(func() { clicks++ }) }}, {ID: "next", Title: "Next"}}, reorderlist.Options{Compact: true, HideNumbers: true, OnReorder: func(reorderlist.Move) { moves++ }})
-	}, 280, 240)
+	tt := testkit.New(t, func() {
+		reorderlist.List(&state, []reorderlist.Item{
+			{
+				ID:     "long",
+				Title:  "A long command title with a complete readable tooltip",
+				Detail: "Must not be shown",
+				Actions: func() {
+					ui.Button("Run").OnClick(func() { clicks++ })
+				},
+			},
+			{ID: "next", Title: "Next"},
+		}, reorderlist.Options{Compact: true, HideNumbers: true, OnReorder: func(reorderlist.Move) { moves++ }})
+	}, testkit.WithSize(280, 240))
 	tt.SetLocale("en")
 	tt.Frame()
 	_, _, b := gripCenter(t, tt, "A long command title with a complete readable tooltip", 1, 2)
@@ -341,24 +366,26 @@ func TestCompactSingleLineAndIndependentAction(t *testing.T) {
 func TestGroupedPointerDropReversalAndNativeChildIdentity(t *testing.T) {
 	var state reorderlist.State
 	calls := 0
-	groups := []reorderlist.Group{{ID: "a", Title: "Favorites", Items: []reorderlist.Item{{ID: "x", Title: "One"}}}, {ID: "b", Title: "Available"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		for gi := range groups {
-			for ii := range groups[gi].Items {
-				if groups[gi].Items[ii].ID == "x" {
-					groups[gi].Items[ii].Actions = func() {
-						c.Key("child")
-						b := ui.ButtonBase(c)
-						count := ui.Local(b, "value", func() int { return 0 })
-						b.Label(fmt.Sprintf("Local counter %d", *count)).Children(func() { ui.Text(c, "Value") })
-						b.OnClick(func() { *count++ })
-					}
-				}
-			}
-		}
-		c.Key("g")
-		reorderlist.Groups(c, &state, groups, reorderlist.GroupOptions{List: reorderlist.Options{Compact: true}, OnMove: func(m reorderlist.GroupMove) { calls++; groups = reorderlist.ApplyGroupMove(groups, m) }})
-	}, 320, 420)
+	buildAction := func() {
+		count := ui.NewSignal(0).OwnedWrite()
+		ui.ButtonBase().
+			Label(func() string { return fmt.Sprintf("Local counter %d", count.Get()) }).
+			OnClick(func() { count.Set(count.Peek() + 1) }).
+			Children(func() { ui.Text("Value") })
+	}
+	groups := ui.NewSignalFunc([]reorderlist.Group{
+		{ID: "a", Title: "Favorites", Items: []reorderlist.Item{{ID: "x", Title: "One", Actions: buildAction}}},
+		{ID: "b", Title: "Available"},
+	}, nil)
+	tt := testkit.New(t, func() {
+		reorderlist.Groups(&state, groups, reorderlist.GroupOptions{
+			List: reorderlist.Options{Compact: true},
+			OnMove: func(m reorderlist.GroupMove) {
+				calls++
+				groups.Set(reorderlist.ApplyGroupMove(groups.Peek(), m))
+			},
+		})
+	}, testkit.WithSize(320, 420))
 	tt.SetLocale("en")
 	tt.Frame()
 	_, ok := tt.AccessByRole(ui.RoleButton, "Local counter 0")
@@ -374,32 +401,35 @@ func TestGroupedPointerDropReversalAndNativeChildIdentity(t *testing.T) {
 	if !ok {
 		t.Fatal("empty header absent")
 	}
-	tt.Press(x, y)
-	tt.Move(x, h.Bounds.Y+20)
-	tt.Move(x, y)
-	tt.Move(x, h.Bounds.Y+22)
-	if len(groups[0].Items) != 1 || calls != 0 {
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: h.Bounds.Y + 20})
+	tt.MoveTo(ui.Point{X: x, Y: y})
+	tt.MoveTo(ui.Point{X: x, Y: h.Bounds.Y + 22})
+	if len(groups.Peek()[0].Items) != 1 || calls != 0 {
 		t.Fatal("preview mutated host")
 	}
-	tt.Release(x, h.Bounds.Y+22)
+	tt.Release(ui.Point{X: x, Y: h.Bounds.Y + 22})
 	tt.Advance(time.Second)
-	if calls != 1 || len(groups[0].Items) != 0 || len(groups[1].Items) != 1 {
-		t.Fatalf("drop failed: calls=%d groups=%+v", calls, groups)
+	gs := groups.Peek()
+	if calls != 1 || len(gs[0].Items) != 0 || len(gs[1].Items) != 1 {
+		t.Fatalf("drop failed: calls=%d groups=%+v", calls, gs)
 	}
 	_, ok = tt.AccessByRole(ui.RoleButton, "Local counter 1")
 	if !ok {
 		t.Fatal("native child value reset during cross-group move")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("drop not idle")
 	}
 	// A receiver policy change while held must never emit the old intent.
 	x, y, _ = gripCenter(t, tt, "One", 1, 1)
-	tt.Press(x, y)
-	tt.Move(x, 20)
-	groups[0].RejectIncoming = true
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: 20})
+	next := slices.Clone(groups.Peek())
+	next[0].RejectIncoming = true
+	groups.Set(next)
 	tt.Frame()
-	tt.Release(x, 20)
+	tt.Release(ui.Point{X: x, Y: 20})
 	tt.Advance(time.Second)
 	if calls != 1 {
 		t.Fatal("newly rejecting group received stale drop")
@@ -409,20 +439,20 @@ func TestGroupedPointerDropReversalAndNativeChildIdentity(t *testing.T) {
 func TestInvalidGroupedItemIDLeavesBodyAndActionsUsable(t *testing.T) {
 	var state reorderlist.State
 	clicks := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := testkit.New(t, func() {
 		groups := []reorderlist.Group{
 			{ID: "first", Title: "First group", Items: []reorderlist.Item{{
 				ID: "\x00group:first", Title: "Invalid item", Actions: func() {
-					ui.Button(c, "Open invalid item").OnClick(func() { clicks++ })
+					ui.Button("Open invalid item").OnClick(func() { clicks++ })
 				},
 			}}},
 			{ID: "second", Title: "Second group", Items: []reorderlist.Item{{ID: "valid", Title: "Valid item"}}},
 		}
-		reorderlist.Groups(c, &state, groups, reorderlist.GroupOptions{
+		reorderlist.Groups(&state, groups, reorderlist.GroupOptions{
 			List:   reorderlist.Options{ReduceMotion: true},
 			OnMove: func(reorderlist.GroupMove) { t.Error("invalid identities allowed a move") },
 		})
-	}, 640, 480)
+	}, testkit.WithSize(640, 480))
 	tt.SetLocale("en")
 	if !tt.HasText("Invalid item") {
 		t.Fatal("invalid item ID replaced the item body with a group header")
@@ -433,20 +463,21 @@ func TestInvalidGroupedItemIDLeavesBodyAndActionsUsable(t *testing.T) {
 }
 
 func TestGroupsCheckLivePermissionsAtDelivery(t *testing.T) {
-	for _, input := range []string{"pointer", "keyboard"} {
+	for _, inputKind := range []string{"pointer", "keyboard"} {
 		for _, change := range []string{"disabled item", "reject incoming", "policy", "cancel in policy", "move out", "same group"} {
-			t.Run(input+"/"+change, func(t *testing.T) {
-				groups := []reorderlist.Group{
+			t.Run(inputKind+"/"+change, func(t *testing.T) {
+				initGroups := []reorderlist.Group{
 					{ID: "source", RejectIncoming: true, Items: []reorderlist.Item{{ID: "a", Title: "A"}}},
 					{ID: "target", Items: []reorderlist.Item{{ID: "b", Title: "B"}}},
 				}
 				if change == "same group" {
-					groups[0].Items = append(groups[0].Items, groups[1].Items...)
-					groups = groups[:1]
+					initGroups[0].Items = append(initGroups[0].Items, initGroups[1].Items...)
+					initGroups = initGroups[:1]
 				}
+				groups := ui.NewSignalFunc(initGroups, nil)
 				var state reorderlist.State
 				var moves []reorderlist.GroupMove
-				arm, delivering, permit := false, false, true
+				permit := true
 				options := reorderlist.GroupOptions{
 					List:   reorderlist.Options{ReduceMotion: true},
 					OnMove: func(m reorderlist.GroupMove) { moves = append(moves, m) },
@@ -460,41 +491,42 @@ func TestGroupsCheckLivePermissionsAtDelivery(t *testing.T) {
 						return permit
 					}
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					root := ui.Column(c).FillWidth()
-					root.Children(func() { reorderlist.Groups(c, &state, groups, options) })
-					if delivering {
-						switch change {
-						case "disabled item":
-							groups[0].Items[0].Disabled = true
-						case "reject incoming":
-							groups[1].RejectIncoming = true
-						case "policy", "cancel in policy":
-							permit = false
-						}
-					}
-					root.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-						if arm {
-							arm, delivering = false, true
-							c.Invalidate()
-						}
+				tt := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill)).Children(func() {
+						reorderlist.Groups(&state, groups, options)
 					})
-				}, 500, 440)
-				if input == "pointer" {
+				}, testkit.WithSize(500, 440))
+				tt.SetLocale("en")
+
+				applyChange := func() {
+					next := slices.Clone(groups.Peek())
+					for i := range next {
+						next[i].Items = slices.Clone(next[i].Items)
+					}
+					switch change {
+					case "disabled item":
+						next[0].Items[0].Disabled = true
+						groups.Set(next)
+					case "reject incoming":
+						next[1].RejectIncoming = true
+						groups.Set(next)
+					case "policy", "cancel in policy":
+						permit = false
+					}
+				}
+
+				if inputKind == "pointer" {
 					x, y, _ := gripCenter(t, tt, "A", 1, 2)
 					_, end, _ := gripCenter(t, tt, "B", 2, 2)
-					tt.Press(x, y)
-					tt.Move(x, end)
-					arm = true
-					tt.Release(x, end)
+					tt.Press(ui.Point{X: x, Y: y}, 0)
+					tt.MoveTo(ui.Point{X: x, Y: end})
+					applyChange()
+					tt.Release(ui.Point{X: x, Y: end})
 				} else {
-					state.FocusHandle(nil, "a")
+					state.FocusHandle("a")
 					tt.Frame()
-					arm = true
+					applyChange()
 					tt.Key(0, ui.KeyEnd)
-				}
-				if !delivering {
-					t.Fatal("missed the delivery frame")
 				}
 				if change != "move out" && change != "same group" {
 					if len(moves) != 0 {
@@ -502,7 +534,8 @@ func TestGroupsCheckLivePermissionsAtDelivery(t *testing.T) {
 					}
 					return
 				}
-				want := reorderlist.GroupMove{ID: "a", FromGroup: "source", ToGroup: groups[len(groups)-1].ID, From: 0, To: 1}
+				gs := groups.Peek()
+				want := reorderlist.GroupMove{ID: "a", FromGroup: "source", ToGroup: gs[len(gs)-1].ID, From: 0, To: 1}
 				if len(moves) != 1 || moves[0] != want {
 					t.Fatalf("got %+v, want one %+v", moves, want)
 				}
@@ -514,12 +547,20 @@ func TestGroupsCheckLivePermissionsAtDelivery(t *testing.T) {
 func TestGroupsMovePolicyTrace(t *testing.T) {
 	for _, last := range []bool{false, true} {
 		group := reorderlist.Group{ID: "g", Items: []reorderlist.Item{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}}}
+		groupsSig := ui.NewSignalFunc([]reorderlist.Group{group}, nil)
 		var state reorderlist.State
 		var trace []reorderlist.GroupMove
-		tt := ui.NewTester(func(c *ui.Context) {
-			reorderlist.Groups(c, &state, []reorderlist.Group{group}, reorderlist.GroupOptions{CanMove: func(m reorderlist.GroupMove) bool { trace = append(trace, m); return last && m.To == 3 }, OnMove: func(reorderlist.GroupMove) {}})
-		}, 400, 300)
+		tt := testkit.New(t, func() {
+			reorderlist.Groups(&state, groupsSig, reorderlist.GroupOptions{
+				CanMove: func(m reorderlist.GroupMove) bool {
+					trace = append(trace, m)
+					return last && m.To == 3
+				},
+				OnMove: func(reorderlist.GroupMove) {},
+			})
+		}, testkit.WithSize(400, 300))
 		trace = nil
+		groupsSig.Set([]reorderlist.Group{group})
 		tt.Frame()
 		var want []reorderlist.GroupMove
 		for i, it := range group.Items {

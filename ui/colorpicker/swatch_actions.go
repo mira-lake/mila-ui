@@ -3,87 +3,61 @@ package colorpicker
 import (
 	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 )
 
+type swatchIdentity struct {
+	themed bool
+	raw    s.Color
+	rgba   colorcore.RGBA8
+}
+
+func swatchIDFor(color s.Color) swatchIdentity {
+	if color.Themed() {
+		return swatchIdentity{themed: true, raw: color}
+	}
+	return swatchIdentity{rgba: toCoreRGBA(color)}
+}
+
 type swatchItemKey struct {
-	color ui.Color
-	ord   int
+	id  swatchIdentity
+	ord int
 }
 
-type swatchStripState struct {
-	pending     swatchAction
-	layoutReady bool
-	drag        swatchDrag
-	focus       *swatchFocus
+func swatchKeyFor(color s.Color, ord int) swatchItemKey {
+	return swatchItemKey{id: swatchIDFor(color), ord: ord}
 }
 
-// takeAction waits for the anchor watch to observe committed route visibility,
-// then returns the command to the build that owns the current swatch slice.
-func (s *swatchStripState) takeAction(c *ui.Context, layer ui.Element, canEdit func() bool) swatchAction {
-	if s.pending.kind == swatchIdle {
-		return swatchAction{}
-	}
-	if !canEdit() {
-		s.pending = swatchAction{}
-		return swatchAction{}
-	}
-	if s.layoutReady {
-		action := s.pending
-		s.pending = swatchAction{}
-		return action
-	}
-	services := c.Services()
-	layer.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-		if !s.layoutReady {
-			s.layoutReady = true
-			services.Invalidate()
-		}
-	})
-	return swatchAction{}
-}
-
-type swatchFocus struct {
-	order []ui.Color // snapshot of the proposed caller-owned list
-	index int        // -1 restores focus to the add button
-	drag  bool
-}
-
-func (s *swatchStripState) takeFocus(swatches []ui.Color) *swatchFocus {
-	f := s.focus
-	s.focus = nil
-	if f == nil || !slices.Equal(f.order, swatches) {
-		return nil
-	}
-	if f.drag && s.drag.order != nil {
-		// Crossing another occurrence can change the dragged color's ordinal.
-		s.drag.source = swatchKeyAt(swatches, f.index)
-		s.drag.lastTarget = s.drag.source
-	}
-	return f
-}
-
-func swatchKeyAt(swatches []ui.Color, index int) swatchItemKey {
-	key := swatchItemKey{color: swatches[index]}
-	for _, color := range swatches[:index] {
-		if color == key.color {
-			key.ord++
+func swatchKeyAt(swatches []s.Color, index int) swatchItemKey {
+	id := swatchIDFor(swatches[index])
+	ord := 0
+	for _, col := range swatches[:index] {
+		if swatchIDFor(col) == id {
+			ord++
 		}
 	}
-	return key
+	return swatchItemKey{id: id, ord: ord}
 }
 
-func (key swatchItemKey) index(swatches []ui.Color) int {
-	for i, color := range swatches {
-		if color == key.color {
-			if key.ord == 0 {
+func (key swatchItemKey) index(swatches []s.Color) int {
+	rem := key.ord
+	for i, col := range swatches {
+		if swatchIDFor(col) == key.id {
+			if rem == 0 {
 				return i
 			}
-			key.ord--
+			rem--
 		}
 	}
 	return -1
+}
+
+type swatchFocus struct {
+	order []s.Color // snapshot of proposed caller-owned list
+	index int       // -1 focuses the add button
+	drag  bool
 }
 
 type swatchActionKind uint8
@@ -103,11 +77,18 @@ type swatchAction struct {
 	step           int
 }
 
-func (a swatchAction) apply(state *State, color *ui.Color, o Options, limit int) *swatchFocus {
-	swatches := o.Swatches
+func (a swatchAction) apply(
+	st *State,
+	colorSig *ui.Signal[s.Color],
+	swatches []s.Color,
+	limit int,
+	native *ui.Theme,
+	onChange func(s.Color),
+	onSwatchesChange func([]s.Color),
+) *swatchFocus {
 	if a.kind == swatchAdd {
-		if o.OnSwatchesChange != nil && len(swatches) < limit {
-			o.OnSwatchesChange(append(slices.Clone(swatches), *color))
+		if onSwatchesChange != nil && len(swatches) < limit && colorSig != nil {
+			onSwatchesChange(append(slices.Clone(swatches), colorSig.Peek()))
 		}
 		return nil
 	}
@@ -116,15 +97,16 @@ func (a swatchAction) apply(state *State, color *ui.Color, o Options, limit int)
 		return nil
 	}
 	if a.kind == swatchSelect {
-		hsv := colorcore.FromRGBA8WithFallback(toCoreRGBA(swatches[src]), state.hsv.H, state.hsv.S)
-		state.applyHSV(hsv, color, o.OnChange)
+		rgba := toCoreRGBAResolved(native, swatches[src])
+		hsv := colorcore.FromRGBA8WithFallback(rgba, st.hsv.H, st.hsv.S)
+		st.applyHSVResolved(hsv, colorSig, native, onChange)
 		return nil
 	}
-	if o.OnSwatchesChange == nil {
+	if onSwatchesChange == nil {
 		return nil
 	}
 
-	var next []ui.Color
+	var next []s.Color
 	var dst int
 	switch a.kind {
 	case swatchRemove:
@@ -143,8 +125,7 @@ func (a swatchAction) apply(state *State, color *ui.Color, o Options, limit int)
 	default:
 		return nil
 	}
-	// Move focus only if the host adopts this proposal without further edits.
 	focus := &swatchFocus{order: slices.Clone(next), index: dst, drag: a.kind == swatchDrop}
-	o.OnSwatchesChange(next)
+	onSwatchesChange(next)
 	return focus
 }

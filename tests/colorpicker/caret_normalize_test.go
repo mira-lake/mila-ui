@@ -4,23 +4,23 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestColorPickerEnterFormatConversionNormalizesCaretToEnd(t *testing.T) {
-	col := ui.RGB(25, 118, 210)
+	col := ui.NewSignal(s.RGB(25, 118, 210))
 	var state colorpicker.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			c.Key("accent")
-			colorpicker.ColorPicker(c, &state, &col, colorpicker.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
+			colorpicker.ColorPicker(&state, col, colorpicker.Options{
 				Label: "Accent",
 			})
 		})
-	}, 420, 560)
+	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 
 	// Open the popover via keyboard.
@@ -33,7 +33,7 @@ func TestColorPickerEnterFormatConversionNormalizesCaretToEnd(t *testing.T) {
 	if !ok || field.Bounds.W <= 0 {
 		t.Fatal("missing ColorPicker text field")
 	}
-	tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: field.Bounds.X + field.Bounds.W/2, Y: field.Bounds.Y + field.Bounds.H/2})
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("#f0a")
 	tt.Key(0, ui.KeyEnter)

@@ -8,6 +8,6 @@
 // Ordering, selection, collapse, persistence and domain policy belong to the
 // host: List previews slot displacement locally during pointer drag and emits
 // a Move or GroupMove intent once on valid release or keyboard step. Retain a
-// dedicated State per mounted instance and never retain returned UI elements
-// across builds.
+// dedicated State per mounted instance; a nil State normalizes safely to
+// internal instance state.
 package reorderlist

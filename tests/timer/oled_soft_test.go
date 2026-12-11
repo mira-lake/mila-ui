@@ -5,31 +5,33 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
 func TestTimerOLEDSoftDistinctFromOutline(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := app.Tokens()
-	var softRect, outlineRect ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Row(c).Fill().Padding(20).Gap(16).AlignItems(ui.Start).Children(func() {
-			softRect = timer.Timer(c, timer.Options{
+	var softEl, outlineEl ui.Element
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Size(s.Fill), s.Padding(20), s.Gap(16), s.Align(s.Start)).Children(func() {
+			softEl = timer.Timer(timer.Options{
 				Label:    "Soft timer",
 				Duration: 42 * time.Second,
 				Variant:  timer.Soft,
-			}).Bounds()
-			outlineRect = timer.Timer(c, timer.Options{
+			})
+			outlineEl = timer.Timer(timer.Options{
 				Label:    "Outline timer",
 				Duration: 42 * time.Second,
 				Variant:  timer.Outline,
-			}).Bounds()
+			})
 		})
-	}, 360, 120)
+	}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceBlack))
 	tt.Frame()
+	tok := tt.Tokens().Peek()
+	softRect := softEl.Bounds()
+	outlineRect := outlineEl.Bounds()
 	img := tt.Image()
 
 	softBg := img.RGBAAt(int(softRect.X+softRect.W/2), int(softRect.Y+3))
