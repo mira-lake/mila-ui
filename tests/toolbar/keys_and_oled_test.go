@@ -4,7 +4,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
@@ -12,22 +14,23 @@ import (
 
 func TestToolbarOLEDToggleContrast(t *testing.T) {
 	var state toolbar.State
-	terminalOn := true
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	terminalOn := ui.NewSignal(true)
+	opt := theme.AppearanceOptions{Mode: theme.AppearanceBlack}
+	app := theme.NewAppearance(opt)
 	tok := app.Tokens()
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Box(c).Fill().Padding(12).Background(tok.Surface.Canvas).Children(func() {
-			toolbar.Toolbar(c, &state, []toolbar.Group{
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(s.Fill, s.Fill), s.Padding(12), s.Background(tok.Surface.Canvas)).Children(func() {
+			toolbar.Toolbar(&state, []toolbar.Group{
 				{ID: "tools", Items: []toolbar.Item{
-					{ID: "terminal", Label: "Terminal", Icon: icons.Terminal(), Checked: &terminalOn},
+					{ID: "terminal", Label: "Terminal", Icon: icons.Terminal(), Checked: terminalOn},
 					{ID: "folder", Label: "Folder", Icon: icons.Folder()},
 					{ID: "extra", Label: "Extra", Icon: icons.Play()},
 				}},
 			}, toolbar.Options{Width: 112, ReduceMotion: true})
 		})
-	}, 240, 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(240, 80), testkit.WithAppearanceOptions(opt), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
+	tt := h.Tester
 	tt.Frame()
 
 	term, ok := tt.AccessByRole(ui.RoleToggleButton, "Terminal")

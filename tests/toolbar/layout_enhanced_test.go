@@ -1,12 +1,12 @@
-//go:build mila_enhanced
-
 package toolbar_test
 
 import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
@@ -17,73 +17,66 @@ func TestToolbarDefaultParentWidth(t *testing.T) {
 }
 
 func TestToolbarLayoutObserverUnmount(t *testing.T) {
-	mounted := true
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		if mounted {
-			toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "a", Label: "Action"}}}}, toolbar.Options{})
-		}
-	}, 800, 400)
-	mounted = false
+	mounted := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "a", Label: "Action"}}}}, toolbar.Options{})
+		})
+	}, testkit.WithSize(800, 400))
+	tt := h.Tester
+	mounted.Set(false)
 	tt.Frame()
-	before := builds
-	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
-		t.Fatal("unmounted toolbar requested frames")
+	h.AssertBudget("unmounted-idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		tt.Advance(time.Second)
+	})
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("unmounted toolbar requested frames: req=%t timers=%d", tt.FrameRequested(), tt.Timers())
 	}
-	mounted = true
+	mounted.Set(true)
 	tt.Frame()
-	for i := 0; tt.FramePending() && i < 8; i++ {
+	for i := 0; tt.FrameRequested() && i < 8; i++ {
 		tt.Advance(time.Second / 60)
 	}
-	if tt.FramePending() {
-		t.Fatal("remounted toolbar did not settle")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("remounted toolbar did not settle: req=%t timers=%d", tt.FrameRequested(), tt.Timers())
 	}
 }
 
-// The final pass removes a toolbar built before the click was handled. Its
-// layout observation must not survive into commit or schedule a ghost frame.
 func TestToolbarSupersededLayoutObserver(t *testing.T) {
-	mounted := true
-	staleCalls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		if mounted {
-			toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "a", Label: "Action"}}}}, toolbar.Options{})
-			ui.AfterLayout(c, func() {
-				if !mounted {
-					staleCalls++
-				}
+	mounted := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			ui.Show(mounted, func() {
+				toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "a", Label: "Action"}}}}, toolbar.Options{})
 			})
-		}
-		ui.Button(c, "Remove toolbar").OnClick(func() { mounted = false })
-	}, 800, 400)
+			ui.Button("Remove toolbar").OnClick(func() { mounted.Set(false) })
+		})
+	}, testkit.WithSize(800, 400))
+	tt := h.Tester
 	mustClick(t, tt, "Remove toolbar")
-	if staleCalls != 0 {
-		t.Fatal("superseded-pass callback survived")
-	}
 	tt.Advance(time.Second)
-	if tt.FramePending() {
-		t.Fatal("removed observer scheduled a ghost frame")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("removed observer scheduled a ghost frame: req=%t timers=%d", tt.FrameRequested(), tt.Timers())
 	}
 }
 
 func TestToolbarCollapsedParentIdle(t *testing.T) {
-	width := float32(0)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(width).Children(func() {
-			toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "a", Label: "Action"}}}}, toolbar.Options{})
+	width := ui.NewSignal[float32](0)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+			toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "a", Label: "Action"}}}}, toolbar.Options{})
 		})
-	}, 800, 400)
+	}, testkit.WithSize(800, 400))
+	tt := h.Tester
 	tt.Advance(time.Second)
-	if tt.FramePending() {
-		t.Fatal("collapsed parent keeps scheduling")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("collapsed parent keeps scheduling: req=%t timers=%d", tt.FrameRequested(), tt.Timers())
 	}
-	width = 700
+	width.Set(700)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
-		t.Fatal("restored parent did not settle")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("restored parent did not settle: req=%t timers=%d", tt.FrameRequested(), tt.Timers())
 	}
 	mustAccess(t, tt, ui.RoleButton, "Action")
 }

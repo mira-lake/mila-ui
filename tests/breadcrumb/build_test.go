@@ -5,7 +5,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
 )
 
@@ -19,26 +19,24 @@ func breadcrumbPath(n int) []breadcrumb.Item {
 
 func TestBreadcrumbClosedFoldBuildBytesBoundedByVisiblePath(t *testing.T) {
 	items := breadcrumbPath(4096)
-	tt := ui.NewTester(func(c *ui.Context) {
-		breadcrumb.Breadcrumb(c, items, breadcrumb.Options{MaxItems: 3})
-	}, 390, 240)
-	tt.Frame()
+	h := testkit.New(t, func() {
+		breadcrumb.Breadcrumb(items, breadcrumb.Options{MaxItems: 3})
+	}, testkit.WithSize(390, 240))
+	h.Frame()
 	const frames = 16
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	for range frames {
-		tt.Frame()
+		h.Frame()
 	}
 	runtime.ReadMemStats(&after)
 	bytesPerFrame := (after.TotalAlloc - before.TotalAlloc) / frames
-	// Only three path positions are built; closed ancestors need no popup
-	// buffers or menu-entry projection. Leave room for native software rendering.
 	if bytesPerFrame > 64*1024 {
 		t.Fatalf("closed folded path allocated %d bytes per warm frame; want at most 65536", bytesPerFrame)
 	}
 }
 
-func BenchmarkBreadcrumbRebuild(b *testing.B) {
+func BenchmarkBreadcrumbFrame(b *testing.B) {
 	for _, name := range []string{"plain", "folded-8", "folded-4096", "closed-tree-4096", "open-menu-8"} {
 		b.Run(name, func(b *testing.B) {
 			items := breadcrumbPath(3)
@@ -53,19 +51,19 @@ func BenchmarkBreadcrumbRebuild(b *testing.B) {
 			case "open-menu-8":
 				items[1].Children = breadcrumbPath(8)
 			}
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				breadcrumb.Breadcrumb(c, items, options)
-			}, 390, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			h := testkit.New(b, func() {
+				breadcrumb.Breadcrumb(items, options)
+			}, testkit.WithSize(390, 400), testkit.WithReduceMotion(true))
 			if name == "open-menu-8" {
-				if err := tt.Click(items[1].Label); err != nil {
+				if err := h.Click(items[1].Label); err != nil {
 					b.Fatal(err)
 				}
 			}
-			tt.Frame()
+			h.Frame()
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
-				tt.Frame()
+				h.Frame()
 			}
 		})
 	}

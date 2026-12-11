@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -15,11 +17,9 @@ import (
 
 func TestToolbarInlineSubmenuCyclicSearchTerminatesAndPreservesDAG(t *testing.T) {
 	t.Run("cyclic-after-cloned-ancestor", func(t *testing.T) {
-		rootFlag := false
+		rootFlag := ui.NewSignal(false)
 		var actions []string
 
-		// Child cyclic layer has ONLY plain leaves + a back-edge to itself.
-		// Because root group contains a checkable sibling, the ancestor level is cloned.
 		cyclicGroups := []menu.MenuGroup{{
 			ID: "cycle-group",
 			Items: []menu.Entry{
@@ -32,15 +32,15 @@ func TestToolbarInlineSubmenuCyclicSearchTerminatesAndPreservesDAG(t *testing.T)
 		children := []menu.MenuGroup{{
 			ID: "root",
 			Items: []menu.Entry{
-				{ID: "pin", Label: "Pin root", Checked: &rootFlag, KeepOpen: true},
+				{ID: "pin", Label: "Pin root", Checked: rootFlag, KeepOpen: true},
 				{ID: "filter", Label: "Filter", SearchPlaceholder: "Search...", Children: cyclicGroups},
 			},
 		}}
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				toolbar.Toolbar(c, nil, []toolbar.Group{{
+		h := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
+				toolbar.Toolbar(nil, []toolbar.Group{{
 					ID:    "main",
 					Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}},
 				}}, toolbar.Options{
@@ -49,22 +49,23 @@ func TestToolbarInlineSubmenuCyclicSearchTerminatesAndPreservesDAG(t *testing.T)
 					OnAction:     func(id string) { actions = append(actions, id) },
 				})
 			})
-		}, 640, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}, testkit.WithSize(640, 360), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
+		tt := h.Tester
 
 		mustClick(t, tt, "View")
 		filterRow := mustAccess(t, tt, ui.RoleMenuItem, "Filter").Bounds
-		tt.Move(filterRow.X+filterRow.W/2, filterRow.Y+filterRow.H/2)
+		tt.MoveTo(ui.Point{X: filterRow.X + filterRow.W/2, Y: filterRow.Y + filterRow.H/2})
 		tt.Advance(250 * time.Millisecond)
 		tt.Type("core")
 		coreRow := mustAccess(t, tt, ui.RoleMenuItem, "Core item").Bounds
-		tt.ClickAt(coreRow.X+coreRow.W/2, coreRow.Y+coreRow.H/2)
+		tt.ClickAt(ui.Point{X: coreRow.X + coreRow.W/2, Y: coreRow.Y + coreRow.H/2})
 		if !slices.Equal(actions, []string{"core"}) {
 			t.Fatalf("cyclic search activation = %v, want [core]", actions)
 		}
 	})
 
 	t.Run("shared-acyclic-dag-preserves-both-entries", func(t *testing.T) {
-		rootFlag := false
+		rootFlag := ui.NewSignal(false)
 		var actions []string
 
 		sharedLeafGroup := []menu.MenuGroup{{
@@ -74,7 +75,7 @@ func TestToolbarInlineSubmenuCyclicSearchTerminatesAndPreservesDAG(t *testing.T)
 		children := []menu.MenuGroup{{
 			ID: "root",
 			Items: []menu.Entry{
-				{ID: "pin", Label: "Pin root", Checked: &rootFlag, KeepOpen: true},
+				{ID: "pin", Label: "Pin root", Checked: rootFlag, KeepOpen: true},
 				{
 					ID:                "filter",
 					Label:             "Filter",
@@ -90,10 +91,10 @@ func TestToolbarInlineSubmenuCyclicSearchTerminatesAndPreservesDAG(t *testing.T)
 			},
 		}}
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				toolbar.Toolbar(c, nil, []toolbar.Group{{
+		h := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
+				toolbar.Toolbar(nil, []toolbar.Group{{
 					ID:    "main",
 					Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}},
 				}}, toolbar.Options{
@@ -102,11 +103,12 @@ func TestToolbarInlineSubmenuCyclicSearchTerminatesAndPreservesDAG(t *testing.T)
 					OnAction:     func(id string) { actions = append(actions, id) },
 				})
 			})
-		}, 640, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}, testkit.WithSize(640, 360), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
+		tt := h.Tester
 
 		mustClick(t, tt, "View")
 		filterRow := mustAccess(t, tt, ui.RoleMenuItem, "Filter").Bounds
-		tt.Move(filterRow.X+filterRow.W/2, filterRow.Y+filterRow.H/2)
+		tt.MoveTo(ui.Point{X: filterRow.X + filterRow.W/2, Y: filterRow.Y + filterRow.H/2})
 		tt.Advance(250 * time.Millisecond)
 		tt.Type("shared")
 
@@ -121,7 +123,7 @@ func TestToolbarInlineSubmenuCyclicSearchTerminatesAndPreservesDAG(t *testing.T)
 		if matches != 2 {
 			t.Fatalf("shared acyclic DAG search matches = %d, want 2", matches)
 		}
-		tt.ClickAt(second.X+second.W/2, second.Y+second.H/2)
+		tt.ClickAt(ui.Point{X: second.X + second.W/2, Y: second.Y + second.H/2})
 		if !slices.Equal(actions, []string{"shared-cmd"}) {
 			t.Fatalf("DAG second entry dispatch = %v, want [shared-cmd]", actions)
 		}
@@ -132,7 +134,7 @@ func TestToolbarInlineSubmenuClonedGroupRevalidatesLiveAncestorsAndLeaves(t *tes
 	for _, tc := range []struct {
 		name     string
 		target   string
-		role     ui.Role
+		role     ui.AccessRole
 		nested   bool
 		mutation string
 		wantID   string
@@ -150,13 +152,14 @@ func TestToolbarInlineSubmenuClonedGroupRevalidatesLiveAncestorsAndLeaves(t *tes
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var state toolbar.State
-			alphaChecked, nestedChecked := false, false
+			alphaChecked := ui.NewSignal(false)
+			nestedChecked := ui.NewSignal(false)
 			var actions []string
 			children := []menu.MenuGroup{
 				{
 					ID: "root",
 					Items: []menu.Entry{
-						{ID: "alpha", Label: "Toggle Alpha", Checked: &alphaChecked, KeepOpen: true},
+						{ID: "alpha", Label: "Toggle Alpha", Checked: alphaChecked, KeepOpen: true},
 						{ID: "beta", Label: "Plain Beta"},
 						{
 							ID:    "parent",
@@ -164,7 +167,7 @@ func TestToolbarInlineSubmenuClonedGroupRevalidatesLiveAncestorsAndLeaves(t *tes
 							Children: []menu.MenuGroup{{
 								ID: "nested-group",
 								Items: []menu.Entry{
-									{ID: "nested", Label: "Nested Toggle", Checked: &nestedChecked, KeepOpen: true},
+									{ID: "nested", Label: "Nested Toggle", Checked: nestedChecked, KeepOpen: true},
 								},
 							}},
 						},
@@ -177,11 +180,10 @@ func TestToolbarInlineSubmenuClonedGroupRevalidatesLiveAncestorsAndLeaves(t *tes
 					},
 				},
 			}
-			mutateNow := false
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					toolbar.Toolbar(c, &state, []toolbar.Group{{
+			h := testkit.New(t, func() {
+				ui.Current().SetTheme(theme.Theme(false))
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
+					toolbar.Toolbar(&state, []toolbar.Group{{
 						ID:    "main",
 						Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}},
 					}}, toolbar.Options{
@@ -190,50 +192,47 @@ func TestToolbarInlineSubmenuClonedGroupRevalidatesLiveAncestorsAndLeaves(t *tes
 						OnAction:     func(id string) { actions = append(actions, id) },
 					})
 				})
-				if mutateNow {
-					mutateNow = false
-					items := children[0].Items
-					switch tc.mutation {
-					case "disable-alpha":
-						items[0].Disabled = true
-					case "clear-checked":
-						items[0].Checked = nil
-					case "to-submenu":
-						items[0].Children = []menu.MenuGroup{{ID: "sub", Items: []menu.Entry{{ID: "x", Label: "X"}}}}
-					case "swap-root":
-						items[0], items[1] = items[1], items[0]
-					case "disable-beta":
-						items[1].Disabled = true
-					case "clear-sibling-items":
-						children[1].Items = nil
-					case "disable-parent":
-						items[2].Disabled = true
-					case "clear-parent-children":
-						items[2].Children = nil
-					case "state-close":
-						state.Close()
-					}
-				}
-			}, 640, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(640, 360), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
+			tt := h.Tester
 
 			mustClick(t, tt, "View")
 			if tc.nested {
 				parent := mustAccess(t, tt, ui.RoleMenuItem, "Parent").Bounds
-				tt.Move(parent.X+parent.W/2, parent.Y+parent.H/2)
+				tt.MoveTo(ui.Point{X: parent.X + parent.W/2, Y: parent.Y + parent.H/2})
 				tt.Advance(250 * time.Millisecond)
 			}
 			row := mustAccess(t, tt, tc.role, tc.target).Bounds
-			x, y := row.X+row.W/2, row.Y+row.H/2
-			tt.Press(x, y)
-			mutateNow = true
-			tt.Release(x, y)
+			pt := ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2}
+			tt.Press(pt, 0)
+			items := children[0].Items
+			switch tc.mutation {
+			case "disable-alpha":
+				items[0].Disabled = true
+			case "clear-checked":
+				items[0].Checked = nil
+			case "to-submenu":
+				items[0].Children = []menu.MenuGroup{{ID: "sub", Items: []menu.Entry{{ID: "x", Label: "X"}}}}
+			case "swap-root":
+				items[0], items[1] = items[1], items[0]
+			case "disable-beta":
+				items[1].Disabled = true
+			case "clear-sibling-items":
+				children[1].Items = nil
+			case "disable-parent":
+				items[2].Disabled = true
+			case "clear-parent-children":
+				items[2].Children = nil
+			case "state-close":
+				state.Close()
+			}
+			tt.Release(pt)
 
 			if tc.wantID != "" {
-				if alphaChecked != tc.wantFlag || !slices.Equal(actions, []string{tc.wantID}) {
-					t.Fatalf("got alpha=%v actions=%v, want %v [%s]", alphaChecked, actions, tc.wantFlag, tc.wantID)
+				if alphaChecked.Peek() != tc.wantFlag || !slices.Equal(actions, []string{tc.wantID}) {
+					t.Fatalf("got alpha=%v actions=%v, want %v [%s]", alphaChecked.Peek(), actions, tc.wantFlag, tc.wantID)
 				}
-			} else if alphaChecked || nestedChecked || len(actions) != 0 {
-				t.Fatalf("%s bypassed live re-validation: alpha=%v nested=%v actions=%v", tc.mutation, alphaChecked, nestedChecked, actions)
+			} else if alphaChecked.Peek() || nestedChecked.Peek() || len(actions) != 0 {
+				t.Fatalf("%s bypassed live re-validation: alpha=%v nested=%v actions=%v", tc.mutation, alphaChecked.Peek(), nestedChecked.Peek(), actions)
 			}
 		})
 	}
@@ -255,7 +254,7 @@ func TestToolbarInlineSubmenuGroupHeaderActionEnforcesEpochAndLiveSource(t *test
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var state toolbar.State
-			flag := false
+			flag := ui.NewSignal(false)
 			oldCalls, freshCalls := 0, 0
 			nestedGroup := []menu.MenuGroup{{
 				ID:          "sub-props",
@@ -270,15 +269,14 @@ func TestToolbarInlineSubmenuGroupHeaderActionEnforcesEpochAndLiveSource(t *test
 				ActionLabel: "Reset",
 				OnAction:    func() { oldCalls++ },
 				Items: []menu.Entry{
-					{ID: "opt", Label: "Option", Checked: &flag, KeepOpen: true},
+					{ID: "opt", Label: "Option", Checked: flag, KeepOpen: true},
 					{ID: "more", Label: "More", Children: nestedGroup},
 				},
 			}}
-			mutateNow := false
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					toolbar.Toolbar(c, &state, []toolbar.Group{{
+			h := testkit.New(t, func() {
+				ui.Current().SetTheme(theme.Theme(false))
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
+					toolbar.Toolbar(&state, []toolbar.Group{{
 						ID:    "main",
 						Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}},
 					}}, toolbar.Options{
@@ -287,36 +285,33 @@ func TestToolbarInlineSubmenuGroupHeaderActionEnforcesEpochAndLiveSource(t *test
 						OnAction:     func(string) {},
 					})
 				})
-				if mutateNow {
-					mutateNow = false
-					switch tc.mutation {
-					case "state-close":
-						state.Close()
-					case "clear-onaction":
-						children[0].OnAction = nil
-					case "clear-action-label":
-						children[0].ActionLabel = ""
-					case "replace-onaction":
-						children[0].OnAction = func() { freshCalls++ }
-					case "disable-ancestor":
-						children[0].Items[1].Disabled = true
-					}
-				}
-			}, 640, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(640, 360), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
+			tt := h.Tester
 
 			mustClick(t, tt, "View")
 			targetName := "Reset"
 			if tc.nested {
 				more := mustAccess(t, tt, ui.RoleMenuItem, "More").Bounds
-				tt.Move(more.X+more.W/2, more.Y+more.H/2)
+				tt.MoveTo(ui.Point{X: more.X + more.W/2, Y: more.Y + more.H/2})
 				tt.Advance(250 * time.Millisecond)
 				targetName = "Sub Reset"
 			}
 			btn := mustAccess(t, tt, ui.RoleMenuItem, targetName).Bounds
-			x, y := btn.X+btn.W/2, btn.Y+btn.H/2
-			tt.Press(x, y)
-			mutateNow = true
-			tt.Release(x, y)
+			pt := ui.Point{X: btn.X + btn.W/2, Y: btn.Y + btn.H/2}
+			tt.Press(pt, 0)
+			switch tc.mutation {
+			case "state-close":
+				state.Close()
+			case "clear-onaction":
+				children[0].OnAction = nil
+			case "clear-action-label":
+				children[0].ActionLabel = ""
+			case "replace-onaction":
+				children[0].OnAction = func() { freshCalls++ }
+			case "disable-ancestor":
+				children[0].Items[1].Disabled = true
+			}
+			tt.Release(pt)
 
 			if oldCalls != tc.wantOld || freshCalls != tc.wantFresh {
 				t.Fatalf("%s: oldCalls=%d freshCalls=%d, want (%d, %d)", tc.mutation, oldCalls, freshCalls, tc.wantOld, tc.wantFresh)
@@ -327,27 +322,30 @@ func TestToolbarInlineSubmenuGroupHeaderActionEnforcesEpochAndLiveSource(t *test
 
 func TestToolbarOverflowCascadedSubmenuValidatesLiveAncestorsAndDuplicateIDs(t *testing.T) {
 	t.Run("duplicate and empty IDs stay distinct", func(t *testing.T) {
-		var c1, c2, c3, c4 bool
+		c1 := ui.NewSignal(false)
+		c2 := ui.NewSignal(false)
+		c3 := ui.NewSignal(false)
+		c4 := ui.NewSignal(false)
 		var actions []string
 		children := []menu.MenuGroup{
 			{
 				ID: "",
 				Items: []menu.Entry{
-					{ID: "", Label: "Blank One", Checked: &c1, KeepOpen: true},
-					{ID: "", Label: "Blank Two", Checked: &c2, KeepOpen: true},
+					{ID: "", Label: "Blank One", Checked: c1, KeepOpen: true},
+					{ID: "", Label: "Blank Two", Checked: c2, KeepOpen: true},
 				},
 			},
 			{
 				ID: "",
 				Items: []menu.Entry{
-					{ID: "dup", Label: "Dup One", Checked: &c3, KeepOpen: true},
-					{ID: "dup", Label: "Dup Two", Checked: &c4, KeepOpen: true},
+					{ID: "dup", Label: "Dup One", Checked: c3, KeepOpen: true},
+					{ID: "dup", Label: "Dup Two", Checked: c4, KeepOpen: true},
 				},
 			},
 		}
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			toolbar.Toolbar(c, nil, []toolbar.Group{{
+		h := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			toolbar.Toolbar(nil, []toolbar.Group{{
 				Items: []toolbar.Item{{ID: "target", Label: "Target options", Children: children}},
 			}}, toolbar.Options{
 				Width:        40,
@@ -355,17 +353,17 @@ func TestToolbarOverflowCascadedSubmenuValidatesLiveAncestorsAndDuplicateIDs(t *
 				ReduceMotion: true,
 				OnAction:     func(id string) { actions = append(actions, id) },
 			})
-		}, 640, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}, testkit.WithSize(640, 360), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
+		tt := h.Tester
 
 		tt.Key(0, ui.KeyTab)
 		tt.Key(0, ui.KeyEnter)
 		tt.Key(0, ui.KeyRight)
 		mustClick(t, tt, "Blank Two")
 		mustClick(t, tt, "Dup Two")
-		if c1 || !c2 || c3 || !c4 {
-			t.Fatalf("duplicate/empty cascaded submenu bindings wrong: c1=%v c2=%v c3=%v c4=%v", c1, c2, c3, c4)
+		if c1.Peek() || !c2.Peek() || c3.Peek() || !c4.Peek() {
+			t.Fatalf("duplicate/empty cascaded submenu bindings wrong: c1=%v c2=%v c3=%v c4=%v", c1.Peek(), c2.Peek(), c3.Peek(), c4.Peek())
 		}
-		// Baseline contract: collapsed submenu toggles empty-ID checkables without reporting empty string to OnAction.
 		if !slices.Equal(actions, []string{"dup"}) {
 			t.Fatalf("actions = %q, want [\"dup\"]", actions)
 		}
@@ -374,7 +372,8 @@ func TestToolbarOverflowCascadedSubmenuValidatesLiveAncestorsAndDuplicateIDs(t *
 	for _, mutation := range []string{"swap-leaf", "disable-ancestor", "clear-ancestor-children", "disable-leaf", "to-submenu", "state-close"} {
 		t.Run("live/"+mutation, func(t *testing.T) {
 			var state toolbar.State
-			leafA, leafB := false, false
+			leafA := ui.NewSignal(false)
+			leafB := ui.NewSignal(false)
 			var actions []string
 			children := []menu.MenuGroup{{
 				ID: "lvl1",
@@ -384,16 +383,15 @@ func TestToolbarOverflowCascadedSubmenuValidatesLiveAncestorsAndDuplicateIDs(t *
 					Children: []menu.MenuGroup{{
 						ID: "lvl2",
 						Items: []menu.Entry{
-							{ID: "leaf-a", Label: "Leaf A", Checked: &leafA, KeepOpen: true},
-							{ID: "leaf-b", Label: "Leaf B", Checked: &leafB, KeepOpen: true},
+							{ID: "leaf-a", Label: "Leaf A", Checked: leafA, KeepOpen: true},
+							{ID: "leaf-b", Label: "Leaf B", Checked: leafB, KeepOpen: true},
 						},
 					}},
 				}},
 			}}
-			mutateNow := false
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				toolbar.Toolbar(c, &state, []toolbar.Group{{
+			h := testkit.New(t, func() {
+				ui.Current().SetTheme(theme.Theme(false))
+				toolbar.Toolbar(&state, []toolbar.Group{{
 					Items: []toolbar.Item{{ID: "target", Label: "Target options", Children: children}},
 				}}, toolbar.Options{
 					Width:        40,
@@ -401,26 +399,8 @@ func TestToolbarOverflowCascadedSubmenuValidatesLiveAncestorsAndDuplicateIDs(t *
 					ReduceMotion: true,
 					OnAction:     func(id string) { actions = append(actions, id) },
 				})
-				if mutateNow {
-					mutateNow = false
-					branch := &children[0].Items[0]
-					switch mutation {
-					case "swap-leaf":
-						its := branch.Children[0].Items
-						its[0], its[1] = its[1], its[0]
-					case "disable-ancestor":
-						branch.Disabled = true
-					case "clear-ancestor-children":
-						branch.Children = nil
-					case "disable-leaf":
-						branch.Children[0].Items[0].Disabled = true
-					case "to-submenu":
-						branch.Children[0].Items[0].Children = []menu.MenuGroup{{ID: "sub", Items: []menu.Entry{{ID: "deep", Label: "Deep"}}}}
-					case "state-close":
-						state.Close()
-					}
-				}
-			}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(720, 420), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
+			tt := h.Tester
 
 			tt.Key(0, ui.KeyTab)
 			tt.Key(0, ui.KeyEnter)
@@ -429,17 +409,32 @@ func TestToolbarOverflowCascadedSubmenuValidatesLiveAncestorsAndDuplicateIDs(t *
 			tt.Key(0, ui.KeyRight)
 
 			row := mustAccess(t, tt, ui.RoleMenuItemCheckBox, "Leaf A").Bounds
-			x, y := row.X+row.W/2, row.Y+row.H/2
-			tt.Press(x, y)
-			mutateNow = true
-			tt.Release(x, y)
+			pt := ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2}
+			tt.Press(pt, 0)
+			branch := &children[0].Items[0]
+			switch mutation {
+			case "swap-leaf":
+				its := branch.Children[0].Items
+				its[0], its[1] = its[1], its[0]
+			case "disable-ancestor":
+				branch.Disabled = true
+			case "clear-ancestor-children":
+				branch.Children = nil
+			case "disable-leaf":
+				branch.Children[0].Items[0].Disabled = true
+			case "to-submenu":
+				branch.Children[0].Items[0].Children = []menu.MenuGroup{{ID: "sub", Items: []menu.Entry{{ID: "deep", Label: "Deep"}}}}
+			case "state-close":
+				state.Close()
+			}
+			tt.Release(pt)
 
 			if mutation == "swap-leaf" {
-				if !leafA || leafB || !slices.Equal(actions, []string{"leaf-a"}) {
-					t.Fatalf("swap-leaf mutated wrong entry: leafA=%v leafB=%v actions=%v", leafA, leafB, actions)
+				if !leafA.Peek() || leafB.Peek() || !slices.Equal(actions, []string{"leaf-a"}) {
+					t.Fatalf("swap-leaf mutated wrong entry: leafA=%v leafB=%v actions=%v", leafA.Peek(), leafB.Peek(), actions)
 				}
-			} else if leafA || leafB || len(actions) != 0 {
-				t.Fatalf("%s bypassed cascaded submenu live check: leafA=%v leafB=%v actions=%v", mutation, leafA, leafB, actions)
+			} else if leafA.Peek() || leafB.Peek() || len(actions) != 0 {
+				t.Fatalf("%s bypassed cascaded submenu live check: leafA=%v leafB=%v actions=%v", mutation, leafA.Peek(), leafB.Peek(), actions)
 			}
 		})
 	}
@@ -447,14 +442,13 @@ func TestToolbarOverflowCascadedSubmenuValidatesLiveAncestorsAndDuplicateIDs(t *
 
 func TestToolbarOverflowRootStateCloseBlocksPendingDispatch(t *testing.T) {
 	var state toolbar.State
-	checked := false
+	checked := ui.NewSignal(false)
 	clicks := 0
 	var actions []string
-	closeNow := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		toolbar.Toolbar(c, &state, []toolbar.Group{{
+	h := testkit.New(t, func() {
+		toolbar.Toolbar(&state, []toolbar.Group{{
 			Items: []toolbar.Item{{
-				ID: "sync", Label: "Sync workspace", Checked: &checked, KeepOpen: true,
+				ID: "sync", Label: "Sync workspace", Checked: checked, KeepOpen: true,
 				OnClick: func() { clicks++ },
 			}},
 		}}, toolbar.Options{
@@ -463,20 +457,17 @@ func TestToolbarOverflowRootStateCloseBlocksPendingDispatch(t *testing.T) {
 			ReduceMotion: true,
 			OnAction:     func(id string) { actions = append(actions, id) },
 		})
-		if closeNow {
-			closeNow = false
-			state.Close()
-		}
-	}, 420, 260)
+	}, testkit.WithSize(420, 260))
+	tt := h.Tester
 
 	mustClick(t, tt, "More")
 	row := mustAccess(t, tt, ui.RoleMenuItemCheckBox, "Sync workspace").Bounds
-	x, y := row.X+row.W/2, row.Y+row.H/2
-	tt.Press(x, y)
-	closeNow = true
-	tt.Release(x, y)
-	if checked || clicks != 0 || len(actions) != 0 || state.MoreOpen {
-		t.Fatalf("State.Close did not block pending overflow click: checked=%v clicks=%d actions=%v open=%v", checked, clicks, actions, state.MoreOpen)
+	pt := ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2}
+	tt.Press(pt, 0)
+	state.Close()
+	tt.Release(pt)
+	if checked.Peek() || clicks != 0 || len(actions) != 0 || state.IsMoreOpen() {
+		t.Fatalf("State.Close did not block pending overflow click: checked=%v clicks=%d actions=%v open=%v", checked.Peek(), clicks, actions, state.IsMoreOpen())
 	}
 }
 
@@ -489,17 +480,22 @@ func TestToolbarInlinePressToReleaseMutationsRevalidateLiveItems(t *testing.T) {
 				{ID: "run", Label: "Run", Icon: icons.Play(), ShowLabel: true, OnClick: func() { calls = append(calls, "old-run") }},
 				{ID: "save", Label: "Save", Icon: icons.Save(), ShowLabel: true, OnClick: func() { calls = append(calls, "save") }},
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				toolbar.Toolbar(c, &state, []toolbar.Group{{ID: "ops", Items: items}}, toolbar.Options{
+			rev := ui.NewSignal(0)
+			h := testkit.New(t, func() {
+				toolbar.Toolbar(&state, func() []toolbar.Group {
+					_ = rev.Get()
+					return []toolbar.Group{{ID: "ops", Items: items}}
+				}, toolbar.Options{
 					Width:        320,
 					ReduceMotion: true,
 					OnAction:     func(id string) { calls = append(calls, "act:"+id) },
 				})
-			}, 400, 160)
+			}, testkit.WithSize(400, 160))
+			tt := h.Tester
 
 			btn := mustAccess(t, tt, ui.RoleButton, "Run").Bounds
-			x, y := btn.X+btn.W/2, btn.Y+btn.H/2
-			tt.Press(x, y)
+			pt := ui.Point{X: btn.X + btn.W/2, Y: btn.Y + btn.H/2}
+			tt.Press(pt, 0)
 			switch mutation {
 			case "disable":
 				items[0].Disabled = true
@@ -512,7 +508,8 @@ func TestToolbarInlinePressToReleaseMutationsRevalidateLiveItems(t *testing.T) {
 			case "swap-callback":
 				items[0].OnClick = func() { calls = append(calls, "live-run") }
 			}
-			tt.Release(x, y)
+			rev.Set(1)
+			tt.Release(pt)
 
 			if mutation == "swap-callback" {
 				if !slices.Equal(calls, []string{"live-run", "act:run"}) {
@@ -542,29 +539,32 @@ func TestToolbarNonFiniteOptionsGracefulFallback(t *testing.T) {
 			var actions []string
 			opts := tc.opts
 			opts.OnAction = func(id string) { actions = append(actions, id) }
-			narrow := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				if narrow {
-					ui.Column(c).Width(48).Children(func() {
-						toolbar.Toolbar(c, nil, []toolbar.Group{{
+			narrow := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Show(narrow, func() {
+					ui.Column().Style(s.Width(48)).Children(func() {
+						toolbar.Toolbar(nil, []toolbar.Group{{
 							ID: "g",
 							Items: []toolbar.Item{
 								{ID: "run", Label: "Run command", Icon: icons.Play(), ShowLabel: true},
 							},
 						}}, opts)
 					})
-					return
-				}
-				toolbar.Toolbar(c, nil, []toolbar.Group{{
-					ID: "g",
-					Items: []toolbar.Item{
-						{ID: "run", Label: "Run", Icon: icons.Play(), ShowLabel: true},
-						{ID: "sub", Label: "More options", Children: []menu.MenuGroup{{ID: "c", Items: []menu.Entry{{ID: "leaf", Label: "Leaf"}}}}},
-					},
-				}}, opts)
-			}, 420, 260)
-			if tt.FramePending() {
-				t.Fatal("non-finite options left pending animation frame")
+				})
+				ui.Show(func() bool { return !narrow.Get() }, func() {
+					toolbar.Toolbar(nil, []toolbar.Group{{
+						ID: "g",
+						Items: []toolbar.Item{
+							{ID: "run", Label: "Run", Icon: icons.Play(), ShowLabel: true},
+							{ID: "sub", Label: "More options", Children: []menu.MenuGroup{{ID: "c", Items: []menu.Entry{{ID: "leaf", Label: "Leaf"}}}}},
+						},
+					}}, opts)
+				})
+			}, testkit.WithSize(420, 260))
+			tt := h.Tester
+			tt.Frame()
+			if tt.Timers() != 0 {
+				t.Fatalf("non-finite options left pending timer: %d", tt.Timers())
 			}
 			// Verify inline button + inline submenu popup geometry & activation.
 			mustClick(t, tt, "Run")
@@ -576,7 +576,7 @@ func TestToolbarNonFiniteOptionsGracefulFallback(t *testing.T) {
 			mustClick(t, tt, "Leaf")
 
 			// Verify overflow More popup geometry & activation under non-finite MenuWidth/MenuMaxHeight.
-			narrow = true
+			narrow.Set(true)
 			tt.Frame()
 			tt.Frame()
 			mustClick(t, tt, "More")

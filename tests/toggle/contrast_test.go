@@ -4,36 +4,43 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
-	"time"
 )
 
 func TestSwitchThumbContrastDuringTravel(t *testing.T) {
 	presets := slices.Concat(theme.PresetsFor(theme.AppearanceLight), theme.PresetsFor(theme.AppearanceDark), []theme.PresetInfo{{Mode: theme.AppearanceBlack, Name: "OLED"}})
 	for _, preset := range presets {
 		for _, highContrast := range []bool{false, true} {
-			for _, accent := range []ui.Color{ui.Transparent, ui.Hex("#d928bc")} {
+			for _, accent := range []s.Color{s.Transparent, s.Hex("#d928bc")} {
 				o := theme.AppearanceOptions{Mode: preset.Mode, LightPreset: preset.ID, DarkPreset: preset.ID, HighContrast: highContrast, Accent: accent}
-				a := theme.NewAppearance(o)
 				t.Run(fmt.Sprintf("%s/hc=%t/accent=%v", preset.Name, highContrast, accent), func(t *testing.T) {
-					tok := a.Tokens()
-					on := false
+					on := ui.NewSignal(false)
 					const label = "Setting"
 					const thumbDiameter = 20
-					tt := ui.NewTester(func(c *ui.Context) {
-						theme.Adopt(c, a)
-						ui.Box(c).Fill().Background(tok.Surface.Canvas).Center().Children(func() {
-							toggle.Switch(c, &on, toggle.SwitchOptions{Label: label})
+					h := testkit.New(t, func() {
+						tokens := theme.TokensOf()
+						ui.Box().Style(
+							s.Width(s.Fill),
+							s.Height(s.Fill),
+							s.Align(s.Center),
+							s.Justify(s.Center),
+							s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+						).Children(func() {
+							toggle.Switch(on, toggle.SwitchOptions{Label: label})
 						})
-					}, 120, 80)
-					r := switchAccess(t, tt, label).Bounds
+					}, testkit.WithSize(120, 80), testkit.WithAppearanceOptions(o), testkit.WithHighContrast(highContrast))
+					tok := h.Tokens().Peek()
+					r := switchAccess(t, h, label).Bounds
 					y := int(r.Y + r.H/2)
 					check := func(pos float32) {
 						t.Helper()
-						img := tt.Image()
+						img := h.Image()
 						colorPos := max(float32(0), min(float32(1), pos))
 						visualPos := max(float32(-0.14), min(float32(1.14), pos))
 						x := r.X + 2 + thumbDiameter/2 + visualPos*(r.W-thumbDiameter-4)
@@ -51,16 +58,15 @@ func TestSwitchThumbContrastDuringTravel(t *testing.T) {
 						if delta(under.R, want.R)+delta(under.G, want.G)+delta(under.B, want.B) > 5 {
 							t.Errorf("travel %.2f: sampled track %v, want %v", pos, under, want)
 						}
-						ratio := theme.ContrastRatio(ui.RGB(thumb.R, thumb.G, thumb.B), ui.RGB(under.R, under.G, under.B))
+						ratio := theme.ContrastRatio(s.RGB(thumb.R, thumb.G, thumb.B), s.RGB(under.R, under.G, under.B))
 						if ratio < theme.ContrastNonText-.04 {
 							t.Errorf("travel %.2f: thumb contrast %.2f (thumb %v, track %v)", pos, ratio, thumb, under)
 						}
 					}
 					check(0)
-					on = true
-					tt.Frame()
+					start := h.Now()
+					on.Set(true)
 					spring := ui.SpringOptions{Duration: theme.DurationSpring, Bounce: 0.44, Precision: 0.003}
-					var elapsed time.Duration
 					var seenBelowMid, seenAboveMid bool
 					for _, at := range []time.Duration{
 						20 * time.Millisecond,
@@ -75,9 +81,11 @@ func TestSwitchThumbContrastDuringTravel(t *testing.T) {
 						260 * time.Millisecond,
 						450 * time.Millisecond,
 					} {
-						tt.Advance(at - elapsed)
-						tt.Frame()
-						pos := float32(spring.Progress(at))
+						if step := start.Add(at).Sub(h.Now()); step > 0 {
+							h.Advance(step)
+						}
+						elapsed := h.Now().Sub(start)
+						pos := float32(spring.Progress(elapsed))
 						if pos >= 0.35 && pos < 0.5 {
 							seenBelowMid = true
 						}
@@ -85,7 +93,6 @@ func TestSwitchThumbContrastDuringTravel(t *testing.T) {
 							seenAboveMid = true
 						}
 						check(pos)
-						elapsed = at
 					}
 					if !seenBelowMid || !seenAboveMid {
 						t.Fatalf("midpoint coverage incomplete: below=%v above=%v", seenBelowMid, seenAboveMid)

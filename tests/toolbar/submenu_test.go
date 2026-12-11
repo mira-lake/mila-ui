@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -21,18 +23,23 @@ func TestInlineSubmenuWidthUsesBodySize(t *testing.T) {
 		ID: "review", Label: "Review",
 		Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "changes", Label: label}}}},
 	}}}}
-	app := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 15}})
+	opt := theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 15}}
+	app := theme.NewAppearance(opt)
 	body := app.Tokens().Typography.Body
-	var toolbarSize, labelWidth float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		labelWidth, _ = c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Size: body, Weight: 600})
-		toolbar.Toolbar(c, nil, groups, toolbar.Options{Width: 480, FontSize: toolbarSize, ReduceMotion: true})
-	}, 800, 260)
+	toolbarSize := ui.NewSignal[float32](0)
+	var labelWidth float32
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		if lay := c.ShapeText(label, s.Of(s.Font(ui.Untrack(c.Theme).Font), s.FontSize(body), s.FontWeight(s.Semibold)), 0); lay != nil {
+			labelWidth = lay.Width
+		}
+		toolbar.Toolbar(nil, groups, toolbar.Options{Width: 480, FontSizeFunc: toolbarSize.Get, ReduceMotion: true})
+	}, testkit.WithSize(800, 260), testkit.WithAppearanceOptions(opt))
+	tt := h.Tester
 	mustClick(t, tt, "Review")
 	reference := mustAccess(t, tt, ui.RoleMenu, "Review").Bounds.W
 	for _, size := range []float32{app.Tokens().Typography.Caption, body + 8} {
-		toolbarSize = size
+		toolbarSize.Set(size)
 		tt.Frame()
 		panel := mustAccess(t, tt, ui.RoleMenu, "Review").Bounds
 		if panel.W != reference {
@@ -47,33 +54,33 @@ func TestInlineSubmenuWidthUsesBodySize(t *testing.T) {
 }
 
 func TestInlineMenuRetiresWhenScrolledOutOfView(t *testing.T) {
-	var scroll ui.ScrollState
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		ui.Scroll(c).Size(320, 100).TrackScroll(&scroll).Children(func() {
-			toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Overflow(s.Scroll), s.Width(320), s.Height(100)).TrackScroll(scroll).Children(func() {
+			toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
 				{ID: "run", Label: "Run", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "job", Label: "Job"}}}}},
 			}}}, toolbar.Options{Width: 250, ReduceMotion: true})
-			ui.Box(c).Height(400).Shrink(0)
+			ui.Box().Style(s.Height(400), s.NoShrink(true))
 		})
-	}, 440, 300)
+	}, testkit.WithSize(440, 300))
+	tt := h.Tester
 	mustClick(t, tt, "Run")
-	scroll.Y = 12
+	scroll.ScrollTo(0, 12)
 	tt.Frame()
 	mustAccess(t, tt, ui.RoleMenuItem, "Job")
-	scroll.Y = 100
+	scroll.ScrollTo(0, 100)
 	tt.Frame()
 	tt.Advance(time.Second)
 	if _, open := tt.AccessByRole(ui.RoleMenu, "Run"); open {
 		t.Fatal("scrolled-away trigger retained its popup")
 	}
-	before := builds
-	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
-		t.Fatal("dismissed popup requested more frames")
+	h.AssertBudget("dismissed-idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		tt.Advance(time.Second)
+	})
+	if tt.Timers() != 0 {
+		t.Fatalf("dismissed popup requested more timers: %d", tt.Timers())
 	}
-	scroll.Y = 0
+	scroll.ScrollTo(0, 0)
 	tt.Frame()
 	if _, open := tt.AccessByRole(ui.RoleMenu, "Run"); open {
 		t.Fatal("returning the trigger reopened the popup")
@@ -92,30 +99,33 @@ func TestInlineMenuLateAncestorDisable(t *testing.T) {
 		{"nested bound and callback", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			checked, disabled, calls := false, false, 0
+			checked := ui.NewSignal(false)
+			disabled := ui.NewSignal(false)
+			calls := 0
 			children := []menu.MenuGroup{{Items: []menu.Entry{
 				{ID: "plain", Label: "Command"},
-				{ID: "grid", Label: "Grid", Checked: &checked},
+				{ID: "grid", Label: "Grid", Checked: checked},
 			}}}
 			if tc.nested {
 				children = []menu.MenuGroup{{Items: []menu.Entry{{ID: "display", Label: "Display", Children: children}}}}
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				parent := ui.Column(c)
+			h := testkit.New(t, func() {
+				parent := ui.Column()
 				parent.Children(func() {
 					o := toolbar.Options{Width: 250, ReduceMotion: true}
 					if tc.withAction {
 						o.OnAction = func(id string) {
-							if id != "grid" || !checked {
-								t.Errorf("dispatch %q with checked=%t", id, checked)
+							if id != "grid" || !checked.Peek() {
+								t.Errorf("dispatch %q with checked=%t", id, checked.Peek())
 							}
 							calls++
 						}
 					}
-					toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}}}}, o)
+					toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}}}}, o)
 				})
 				parent.Disabled(disabled)
-			}, 500, 240)
+			}, testkit.WithSize(500, 240))
+			tt := h.Tester
 			open := func() {
 				t.Helper()
 				mustClick(t, tt, "View")
@@ -129,15 +139,15 @@ func TestInlineMenuLateAncestorDisable(t *testing.T) {
 				t.Fatal("incorrect availability for an unbound command")
 			}
 			r := mustAccess(t, tt, ui.RoleMenuItemCheckBox, "Grid").Bounds
-			x, y := r.X+r.W/2, r.Y+r.H/2
-			tt.Press(x, y)
-			disabled = true
-			tt.Release(x, y)
+			pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+			tt.Press(pt, 0)
+			disabled.Set(true)
+			tt.Release(pt)
 			tt.Frame()
-			if _, open := tt.AccessByRole(ui.RoleMenu, "View"); open || checked || calls != 0 {
-				t.Fatalf("disabled release: open=%t checked=%t calls=%d", open, checked, calls)
+			if _, open := tt.AccessByRole(ui.RoleMenu, "View"); open || checked.Peek() || calls != 0 {
+				t.Fatalf("disabled release: open=%t checked=%t calls=%d", open, checked.Peek(), calls)
 			}
-			disabled = false
+			disabled.Set(false)
 			tt.Frame()
 			open()
 			mustClick(t, tt, "Grid")
@@ -145,8 +155,8 @@ func TestInlineMenuLateAncestorDisable(t *testing.T) {
 			if tc.withAction {
 				wantCalls = 1
 			}
-			if !checked || calls != wantCalls {
-				t.Fatalf("fresh activation: checked=%t calls=%d, want true and %d", checked, calls, wantCalls)
+			if !checked.Peek() || calls != wantCalls {
+				t.Fatalf("fresh activation: checked=%t calls=%d, want true and %d", checked.Peek(), calls, wantCalls)
 			}
 		})
 	}
@@ -154,22 +164,23 @@ func TestInlineMenuLateAncestorDisable(t *testing.T) {
 
 func TestAnonymousInlineMenusRetainSeparateOpenState(t *testing.T) {
 	var called string
-	tt := ui.NewTester(func(c *ui.Context) {
-		items := []toolbar.Item{
-			{Label: "Export", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "pdf", Label: "PDF"}}}}},
-			{Label: "Import", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "text", Label: "Text file"}}}}},
-		}
-		toolbar.Toolbar(c, nil, []toolbar.Group{{Items: items}}, toolbar.Options{
+	items := []toolbar.Item{
+		{Label: "Export", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "pdf", Label: "PDF"}}}}},
+		{Label: "Import", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "text", Label: "Text file"}}}}},
+	}
+	h := testkit.New(t, func() {
+		toolbar.Toolbar(nil, []toolbar.Group{{Items: items}}, toolbar.Options{
 			Width: 350, ReduceMotion: true, OnAction: func(id string) { called = id },
 		})
-	}, 440, 300)
+	}, testkit.WithSize(440, 300))
+	tt := h.Tester
 	for _, pair := range [][2]string{{"Import", "Text file"}, {"Export", "PDF"}} {
 		mustClick(t, tt, pair[0])
 		tt.Frame()
 		tt.Advance(time.Second)
 		mustAccess(t, tt, ui.RoleMenuItem, pair[1])
-		if tt.FramePending() {
-			t.Fatal("open menu did not settle")
+		if tt.Timers() != 0 {
+			t.Fatalf("open menu did not settle: timers=%d", tt.Timers())
 		}
 		tt.Key(0, ui.KeyEscape)
 	}
@@ -183,23 +194,26 @@ func TestAnonymousInlineMenusRetainSeparateOpenState(t *testing.T) {
 func TestInlineMenuCommitsOnlyTheActivatedBinding(t *testing.T) {
 	for _, id := range []string{"sync", ""} {
 		t.Run("id="+id, func(t *testing.T) {
-			var first, second, nested bool
+			first := ui.NewSignal(false)
+			second := ui.NewSignal(false)
+			nested := ui.NewSignal(false)
 			var calls []string
 			literal := "\x000:" + id
 			items := []menu.Entry{
 				{ID: id, Label: "Run sync"},
-				{ID: id, Label: "Auto sync", Checked: &first},
-				{ID: id, Label: "Sync files", Checked: &second},
+				{ID: id, Label: "Auto sync", Checked: first},
+				{ID: id, Label: "Sync files", Checked: second},
 				{ID: literal, Label: "Literal command"},
 				{ID: "advanced", Label: "Advanced", Children: []menu.MenuGroup{{Items: []menu.Entry{
-					{ID: id, Label: "Sync folders", Checked: &nested},
+					{ID: id, Label: "Sync folders", Checked: nested},
 				}}}},
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{{
+			h := testkit.New(t, func() {
+				toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{{
 					ID: "tools", Label: "Tools", Children: []menu.MenuGroup{{Items: items}},
 				}}}}, toolbar.Options{Width: 280, OnAction: func(id string) { calls = append(calls, id) }})
-			}, 500, 300)
+			}, testkit.WithSize(500, 300))
+			tt := h.Tester
 			for _, tc := range []struct {
 				label, wantID string
 				first, second bool
@@ -211,8 +225,8 @@ func TestInlineMenuCommitsOnlyTheActivatedBinding(t *testing.T) {
 			} {
 				mustClick(t, tt, "Tools")
 				mustClick(t, tt, tc.label)
-				if first != tc.first || second != tc.second || len(calls) != 1 || calls[0] != tc.wantID {
-					t.Fatalf("%s: bindings (%t, %t), dispatch %q", tc.label, first, second, calls)
+				if first.Peek() != tc.first || second.Peek() != tc.second || len(calls) != 1 || calls[0] != tc.wantID {
+					t.Fatalf("%s: bindings (%t, %t), dispatch %q", tc.label, first.Peek(), second.Peek(), calls)
 				}
 				calls = calls[:0]
 			}
@@ -220,8 +234,8 @@ func TestInlineMenuCommitsOnlyTheActivatedBinding(t *testing.T) {
 			tt.Key(0, ui.KeyEnd)
 			tt.Key(0, ui.KeyRight)
 			mustClick(t, tt, "Sync folders")
-			if !first || !second || !nested || len(calls) != 1 || calls[0] != id {
-				t.Fatalf("nested action: bindings (%t, %t, %t), dispatch %q", first, second, nested, calls)
+			if !first.Peek() || !second.Peek() || !nested.Peek() || len(calls) != 1 || calls[0] != id {
+				t.Fatalf("nested action: bindings (%t, %t, %t), dispatch %q", first.Peek(), second.Peek(), nested.Peek(), calls)
 			}
 		})
 	}
@@ -230,17 +244,18 @@ func TestInlineMenuCommitsOnlyTheActivatedBinding(t *testing.T) {
 func TestInlineMenuKeysAcrossFolding(t *testing.T) {
 	for _, tc := range []struct{ name, id string }{{"anonymous", ""}, {"repeated ID", "files"}} {
 		t.Run(tc.name, func(t *testing.T) {
-			width := float32(620)
+			width := ui.NewSignal[float32](620)
 			items := []toolbar.Item{
 				{ID: tc.id, Label: "Export documents", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "pdf", Label: "PDF"}}}}},
 				{ID: tc.id, Label: "Import", Pinned: true, Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "text", Label: "Text file"}}}}},
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				toolbar.Toolbar(c, nil, []toolbar.Group{{Items: items}}, toolbar.Options{Width: width, MoreLabel: "More", ReduceMotion: true})
-			}, 720, 300)
+			h := testkit.New(t, func() {
+				toolbar.Toolbar(nil, []toolbar.Group{{Items: items}}, toolbar.Options{WidthFunc: width.Get, MoreLabel: "More", ReduceMotion: true})
+			}, testkit.WithSize(720, 300))
+			tt := h.Tester
 			mustClick(t, tt, "Export documents")
 			mustAccess(t, tt, ui.RoleMenuItem, "PDF")
-			width = 160
+			width.Set(160)
 			tt.Frame()
 			mustAccess(t, tt, ui.RoleMenuButton, "More")
 			if _, ok := tt.AccessByRole(ui.RoleMenu, "Import"); ok {
@@ -248,10 +263,10 @@ func TestInlineMenuKeysAcrossFolding(t *testing.T) {
 			}
 			mustClick(t, tt, "Import")
 			mustAccess(t, tt, ui.RoleMenuItem, "Text file")
-			width = 620
+			width.Set(620)
 			tt.Frame()
 			mustAccess(t, tt, ui.RoleMenuItem, "Text file")
-			width = 40
+			width.Set(40)
 			tt.Frame()
 			if !tt.Focused("More") {
 				t.Fatal("folding the remaining trigger did not return focus to More")
@@ -261,42 +276,53 @@ func TestInlineMenuKeysAcrossFolding(t *testing.T) {
 }
 
 func TestOverflowMenuGapAfterFlip(t *testing.T) {
-	bottom := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		parent := ui.Column(c).Fill().Padding(20)
-		if bottom {
-			parent.Justify(ui.End)
-		}
-		parent.Children(func() {
-			toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "run", Label: "Run checks"}}}},
+	bottom := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(
+			s.Size(s.Fill, s.Fill),
+			s.Padding(20),
+			s.Dynamic(func() s.Attr {
+				if bottom.Get() {
+					return s.Justify(s.End)
+				}
+				return s.Justify(s.Start)
+			}),
+		).Children(func() {
+			toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "run", Label: "Run checks"}}}},
 				toolbar.Options{Width: 35, MoreLabel: "More", ReduceMotion: true})
 		})
-	}, 440, 280)
+	}, testkit.WithSize(440, 280))
+	tt := h.Tester
 	mustClick(t, tt, "More")
-	for _, bottom = range []bool{false, true, true, false} {
+	for _, b := range []bool{false, true, true, false} {
+		bottom.Set(b)
 		tt.Frame()
 		trigger := mustAccess(t, tt, ui.RoleMenuButton, "More").Bounds
 		panel := mustAccess(t, tt, ui.RoleMenu, "More").Bounds
 		gap := panel.Y - trigger.Y - trigger.H
-		if bottom {
+		if b {
 			gap = trigger.Y - panel.Y - panel.H
 		}
 		if math.Abs(float64(gap-4)) > .1 {
-			t.Fatalf("bottom=%t: gap=%g, trigger=%v panel=%v", bottom, gap, trigger, panel)
+			t.Fatalf("bottom=%t: gap=%g, trigger=%v panel=%v", b, gap, trigger, panel)
 		}
 	}
 }
 
 func TestOverflowSubmenuKeepsRichEntry(t *testing.T) {
-	entry := menu.Entry{ID: "editor", Label: "Editor", Prefix: "E", Description: "Ready", InlineDescription: true,
+	entry := ui.NewSignalFunc(menu.Entry{
+		ID: "editor", Label: "Editor", Prefix: "E", Description: "Ready", InlineDescription: true,
 		Avatar:       &badge.PresenceAvatarOptions{Monogram: "AV", Presence: badge.PresenceOnline, StatusLabel: "Connected"},
-		TrailingIcon: icons.Download(), Highlight: &menu.MenuHighlight{Background: ui.Hex("#133457"), Text: ui.Hex("#ffffff")},
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "target", Label: "Switch target",
-			Children: []menu.MenuGroup{{Items: []menu.Entry{entry}}},
-		}}}}, toolbar.Options{Width: 36, MenuWidth: 280, MoreLabel: "More", ReduceMotion: true, OnAction: func(string) {}})
-	}, 720, 360)
+		TrailingIcon: icons.Download(), Highlight: &menu.MenuHighlight{Background: s.Hex("#133457"), Text: s.Hex("#ffffff")},
+	}, nil)
+	h := testkit.New(t, func() {
+		toolbar.Toolbar(nil, func() []toolbar.Group {
+			return []toolbar.Group{{Items: []toolbar.Item{{ID: "target", Label: "Switch target",
+				Children: []menu.MenuGroup{{Items: []menu.Entry{entry.Get()}}},
+			}}}}
+		}, toolbar.Options{Width: 36, MenuWidth: 280, MoreLabel: "More", ReduceMotion: true, OnAction: func(string) {}})
+	}, testkit.WithSize(720, 360))
+	tt := h.Tester
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnter)
 	tt.Key(0, ui.KeyRight)
@@ -305,28 +331,38 @@ func TestOverflowSubmenuKeepsRichEntry(t *testing.T) {
 		t.Fatalf("missing submenu content: description=%q, texts=%q", row.Description, tt.Texts())
 	}
 	pix := bytes.Clone(tt.Image().Pix)
-	entry.TrailingIcon = icons.Play()
+	cur := entry.Peek()
+	cur.TrailingIcon = icons.Play()
+	entry.Set(cur)
 	tt.Frame()
 	if bytes.Equal(pix, tt.Image().Pix) {
 		t.Fatal("trailing icon did not change")
 	}
 	pix = bytes.Clone(tt.Image().Pix)
-	entry.Highlight = nil
+	cur = entry.Peek()
+	cur.Highlight = nil
+	entry.Set(cur)
 	tt.Frame()
 	if bytes.Equal(pix, tt.Image().Pix) {
 		t.Fatal("highlight did not change on the keyboard-selected row")
 	}
-	checked := true
-	entry.Checked = &checked
+	checked := ui.NewSignal(true)
+	cur = entry.Peek()
+	cur.Checked = checked
+	entry.Set(cur)
 	tt.Frame()
 	pix = bytes.Clone(tt.Image().Pix)
-	entry.Highlight = &menu.MenuHighlight{}
+	cur = entry.Peek()
+	cur.Highlight = &menu.MenuHighlight{}
+	entry.Set(cur)
 	tt.Frame()
 	if !bytes.Equal(pix, tt.Image().Pix) {
 		t.Fatal("an empty highlight changed the selected check mark")
 	}
 	row = mustAccess(t, tt, ui.RoleMenuItemCheckBox, "Editor")
-	entry.InlineDescription = false
+	cur = entry.Peek()
+	cur.InlineDescription = false
+	entry.Set(cur)
 	tt.Frame()
 	if stacked := mustAccess(t, tt, ui.RoleMenuItemCheckBox, "Editor"); stacked.Bounds.H <= row.Bounds.H {
 		t.Fatalf("inline and stacked descriptions have heights %g and %g", row.Bounds.H, stacked.Bounds.H)
@@ -334,9 +370,10 @@ func TestOverflowSubmenuKeepsRichEntry(t *testing.T) {
 }
 
 func TestInlineMenuSearchDrillDownRespectsSubmenuSourceGuardAndDuplicateIDs(t *testing.T) {
-	coreChecked := false
-	firstDup, secondDup := false, false
-	disabled := false
+	coreChecked := ui.NewSignal(false)
+	firstDup := ui.NewSignal(false)
+	secondDup := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
 	var actions []string
 
 	children := []menu.MenuGroup{{
@@ -354,7 +391,7 @@ func TestInlineMenuSearchDrillDownRespectsSubmenuSourceGuardAndDuplicateIDs(t *t
 						Children: []menu.MenuGroup{{
 							ID: "ws-opts",
 							Items: []menu.Entry{
-								{ID: "core", Label: "core-sdk", Checked: &coreChecked, Control: menu.MenuControlCheckbox},
+								{ID: "core", Label: "core-sdk", Checked: coreChecked, Control: menu.MenuControlCheckbox},
 							},
 						}},
 					},
@@ -364,7 +401,7 @@ func TestInlineMenuSearchDrillDownRespectsSubmenuSourceGuardAndDuplicateIDs(t *t
 						Children: []menu.MenuGroup{{
 							ID: "a-opts",
 							Items: []menu.Entry{
-								{ID: "dup", Label: "dup-alpha", Checked: &firstDup, Control: menu.MenuControlCheckbox},
+								{ID: "dup", Label: "dup-alpha", Checked: firstDup, Control: menu.MenuControlCheckbox},
 							},
 						}},
 					},
@@ -374,7 +411,7 @@ func TestInlineMenuSearchDrillDownRespectsSubmenuSourceGuardAndDuplicateIDs(t *t
 						Children: []menu.MenuGroup{{
 							ID: "b-opts",
 							Items: []menu.Entry{
-								{ID: "dup", Label: "dup-beta", Checked: &secondDup, Control: menu.MenuControlCheckbox},
+								{ID: "dup", Label: "dup-beta", Checked: secondDup, Control: menu.MenuControlCheckbox},
 							},
 						}},
 					},
@@ -383,10 +420,10 @@ func TestInlineMenuSearchDrillDownRespectsSubmenuSourceGuardAndDuplicateIDs(t *t
 		}},
 	}}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		parent := ui.Column(c)
+	h := testkit.New(t, func() {
+		parent := ui.Column()
 		parent.Children(func() {
-			toolbar.Toolbar(c, nil, []toolbar.Group{{
+			toolbar.Toolbar(nil, []toolbar.Group{{
 				Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}},
 			}}, toolbar.Options{
 				Width: 260, ReduceMotion: true,
@@ -394,20 +431,25 @@ func TestInlineMenuSearchDrillDownRespectsSubmenuSourceGuardAndDuplicateIDs(t *t
 			})
 		})
 		parent.Disabled(disabled)
-	}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(720, 420), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
+	tt := h.Tester
 
 	// 1. Open View -> hover Filter -> search "dup" -> toggle second duplicate-ID item only.
 	mustClick(t, tt, "View")
 	filterItem := mustAccess(t, tt, ui.RoleMenuItem, "Filter")
-	tt.Move(filterItem.Bounds.X+filterItem.Bounds.W/2, filterItem.Bounds.Y+filterItem.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: filterItem.Bounds.X + filterItem.Bounds.W/2, Y: filterItem.Bounds.Y + filterItem.Bounds.H/2})
 	tt.Advance(250 * time.Millisecond)
 	tt.Type("dup")
 	dupBeta := mustAccess(t, tt, ui.RoleMenuItemCheckBox, "dup-beta")
-	tt.ClickAt(dupBeta.Bounds.X+dupBeta.Bounds.W/2, dupBeta.Bounds.Y+dupBeta.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: dupBeta.Bounds.X + dupBeta.Bounds.W/2, Y: dupBeta.Bounds.Y + dupBeta.Bounds.H/2})
 	tt.Frame()
-	if firstDup || !secondDup || len(actions) != 1 || actions[0] != "dup" {
-		t.Fatalf("duplicate-ID drill-down toggle hit wrong binding: first=%v second=%v actions=%v", firstDup, secondDup, actions)
+	if firstDup.Peek() || !secondDup.Peek() || len(actions) != 1 || actions[0] != "dup" {
+		t.Fatalf("duplicate-ID drill-down toggle hit wrong binding: first=%v second=%v actions=%v", firstDup.Peek(), secondDup.Peek(), actions)
 	}
+
+	// Move pointer off the list rows so clearing the search does not immediately
+	// hover-open the newly revealed Alpha submenu under the stationary cursor.
+	tt.MoveTo(ui.Point{X: 700, Y: 400})
 
 	// 2. Refocus search input via '/', clear "dup" with Escape, search "core", then disable
 	//    the toolbar ancestor before activating promoted core-sdk: SubmenuSource display copy
@@ -416,41 +458,47 @@ func TestInlineMenuSearchDrillDownRespectsSubmenuSourceGuardAndDuplicateIDs(t *t
 	tt.Key(0, ui.KeyEscape)
 	tt.Type("core")
 	coreItem := mustAccess(t, tt, ui.RoleMenuItemCheckBox, "core-sdk")
-	disabled = true
-	tt.ClickAt(coreItem.Bounds.X+coreItem.Bounds.W/2, coreItem.Bounds.Y+coreItem.Bounds.H/2)
+	disabled.Set(true)
+	tt.ClickAt(ui.Point{X: coreItem.Bounds.X + coreItem.Bounds.W/2, Y: coreItem.Bounds.Y + coreItem.Bounds.H/2})
 	tt.Frame()
-	if coreChecked || len(actions) != 1 {
-		t.Fatalf("promoted leaf bypassed SubmenuSource host guard when ancestor disabled: coreChecked=%v actions=%v", coreChecked, actions)
+	if coreChecked.Peek() || len(actions) != 1 {
+		t.Fatalf("promoted leaf bypassed SubmenuSource host guard when ancestor disabled: coreChecked=%v actions=%v", coreChecked.Peek(), actions)
 	}
 }
 
 func TestInlineSubmenuWidthFitsIconLabelShortcutAndSelected(t *testing.T) {
-	selOff, selOn := false, true
+	selOff := ui.NewSignal(false)
+	selOn := ui.NewSignal(true)
 	entries := []menu.Entry{
-		{ID: "body", Label: "正文", Icon: icons.Pilcrow(), Selected: &selOff, Shortcut: &menu.MenuShortcut{Hint: "Ctrl+Alt+0", Modifiers: ui.Ctrl | ui.Alt, Key: ui.Key0}},
-		{ID: "h1", Label: "一级标题", Icon: icons.Heading1(), Selected: &selOn, Shortcut: &menu.MenuShortcut{Hint: "Ctrl+Alt+1", Modifiers: ui.Ctrl | ui.Alt, Key: ui.Key1}},
-		{ID: "h2", Label: "Heading 2", Icon: icons.Heading2(), Selected: &selOff, Shortcut: &menu.MenuShortcut{Hint: "Ctrl+Alt+2", Modifiers: ui.Ctrl | ui.Alt, Key: ui.Key2}},
-		{ID: "h3", Label: "三级标题", Icon: icons.Heading3(), Selected: &selOff, Shortcut: &menu.MenuShortcut{Hint: "Ctrl+Alt+3", Modifiers: ui.Ctrl | ui.Alt, Key: ui.Key3}},
+		{ID: "body", Label: "正文", Icon: icons.Pilcrow(), Selected: selOff, Shortcut: &menu.MenuShortcut{Hint: "Ctrl+Alt+0", Modifiers: ui.Ctrl | ui.Alt, Key: ui.Key0}},
+		{ID: "h1", Label: "一级标题", Icon: icons.Heading1(), Selected: selOn, Shortcut: &menu.MenuShortcut{Hint: "Ctrl+Alt+1", Modifiers: ui.Ctrl | ui.Alt, Key: ui.Key1}},
+		{ID: "h2", Label: "Heading 2", Icon: icons.Heading2(), Selected: selOff, Shortcut: &menu.MenuShortcut{Hint: "Ctrl+Alt+2", Modifiers: ui.Ctrl | ui.Alt, Key: ui.Key2}},
+		{ID: "h3", Label: "三级标题", Icon: icons.Heading3(), Selected: selOff, Shortcut: &menu.MenuShortcut{Hint: "Ctrl+Alt+3", Modifiers: ui.Ctrl | ui.Alt, Key: ui.Key3}},
 	}
 	groups := []toolbar.Group{{Items: []toolbar.Item{{
 		ID: "heading", Label: "H1", Icon: icons.Heading1(),
 		Children: []menu.MenuGroup{{ID: "levels", Items: entries}},
 	}}}}
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+	opt := theme.AppearanceOptions{Mode: theme.AppearanceDark}
+	app := theme.NewAppearance(opt)
 	body := app.Tokens().Typography.Body
 	caption := app.Tokens().Typography.Caption
 	measuredLabel := make(map[string]float32, len(entries))
 	measuredHint := make(map[string]float32, len(entries))
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		font := ui.Untrack(c.Theme).Font
 		for _, e := range entries {
-			lw, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: c.Theme().Font, Size: body, Weight: 600})
-			sw, _ := c.MeasureText(0, ui.Span{Text: e.Shortcut.Hint, Font: c.Theme().Font, Size: caption})
-			measuredLabel[e.ID] = float32(math.Ceil(float64(lw)))
-			measuredHint[e.ID] = float32(math.Ceil(float64(sw)))
+			if lw := c.ShapeText(e.Label, s.Of(s.Font(font), s.FontSize(body), s.FontWeight(s.Semibold)), 0); lw != nil {
+				measuredLabel[e.ID] = float32(math.Ceil(float64(lw.Width)))
+			}
+			if sw := c.ShapeText(e.Shortcut.Hint, s.Of(s.Font(font), s.FontSize(caption)), 0); sw != nil {
+				measuredHint[e.ID] = float32(math.Ceil(float64(sw.Width)))
+			}
 		}
-		toolbar.Toolbar(c, nil, groups, toolbar.Options{Width: 480, ReduceMotion: true, OnAction: func(string) {}})
-	}, 800, 320)
+		toolbar.Toolbar(nil, groups, toolbar.Options{Width: 480, ReduceMotion: true, OnAction: func(string) {}})
+	}, testkit.WithSize(800, 320), testkit.WithAppearanceOptions(opt))
+	tt := h.Tester
 	mustClick(t, tt, "H1")
 	const (
 		rowPadX      float32 = 20
@@ -477,13 +525,14 @@ func TestToolbarStateCloseDismissesMountedInlineMenu(t *testing.T) {
 			{ID: "h2", Label: "Heading 2"},
 		}}},
 	}}}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		toolbar.Toolbar(c, &state, groups, toolbar.Options{
+	h := testkit.New(t, func() {
+		toolbar.Toolbar(&state, groups, toolbar.Options{
 			Width:        420,
 			ReduceMotion: true,
 			OnAction:     func(id string) { called = id },
 		})
-	}, 640, 260)
+	}, testkit.WithSize(640, 260))
+	tt := h.Tester
 
 	mustClick(t, tt, "Heading")
 	mustAccess(t, tt, ui.RoleMenu, "Heading")
@@ -506,30 +555,30 @@ func TestToolbarStateCloseDismissesMountedInlineMenu(t *testing.T) {
 }
 
 func TestInlineSubmenuIconWithCheckedWidth(t *testing.T) {
-	checked := true
+	checked := ui.NewSignal(true)
 	measure := func(entry menu.Entry) float32 {
 		groups := []toolbar.Group{{Items: []toolbar.Item{{
 			ID: "view", Label: "View",
 			Children: []menu.MenuGroup{{Items: []menu.Entry{entry}}},
 		}}}}
-		tt := ui.NewTester(func(c *ui.Context) {
-			toolbar.Toolbar(c, nil, groups, toolbar.Options{
+		h := testkit.New(t, func() {
+			toolbar.Toolbar(nil, groups, toolbar.Options{
 				Width:        480,
 				ReduceMotion: true,
 				OnAction:     func(string) {},
 			})
-		}, 720, 260)
-		mustClick(t, tt, "View")
-		return mustAccess(t, tt, ui.RoleMenu, "View").Bounds.W
+		}, testkit.WithSize(720, 260))
+		mustClick(t, h.Tester, "View")
+		return mustAccess(t, h.Tester, ui.RoleMenu, "View").Bounds.W
 	}
 
 	shortcut := &menu.MenuShortcut{Hint: "Ctrl+G", Modifiers: ui.Ctrl, Key: ui.KeyG}
 	iconOnly := measure(menu.Entry{ID: "grid", Label: "Grid view", Icon: icons.LayoutGrid(), Shortcut: shortcut})
-	iconChecked := measure(menu.Entry{ID: "grid", Label: "Grid view", Icon: icons.LayoutGrid(), Checked: &checked, Shortcut: shortcut})
+	iconChecked := measure(menu.Entry{ID: "grid", Label: "Grid view", Icon: icons.LayoutGrid(), Checked: checked, Shortcut: shortcut})
 	if iconOnly <= 180 || iconOnly >= 340 {
 		// Use a slightly longer label only if clamped to min/max width.
 		iconOnly = measure(menu.Entry{ID: "grid", Label: "Show grid lines", Icon: icons.LayoutGrid(), Shortcut: shortcut})
-		iconChecked = measure(menu.Entry{ID: "grid", Label: "Show grid lines", Icon: icons.LayoutGrid(), Checked: &checked, Shortcut: shortcut})
+		iconChecked = measure(menu.Entry{ID: "grid", Label: "Show grid lines", Icon: icons.LayoutGrid(), Checked: checked, Shortcut: shortcut})
 	}
 	if iconOnly >= 340 {
 		t.Fatalf("icon-only test row unexpectedly clamped to max auto width: %.1f", iconOnly)
@@ -540,7 +589,7 @@ func TestInlineSubmenuIconWithCheckedWidth(t *testing.T) {
 
 	avatar := &badge.PresenceAvatarOptions{Monogram: "AV", Presence: badge.PresenceOnline}
 	avatarOnly := measure(menu.Entry{ID: "acct", Label: "Owner", Avatar: avatar, Shortcut: shortcut})
-	avatarChecked := measure(menu.Entry{ID: "acct", Label: "Owner", Avatar: avatar, Checked: &checked, Shortcut: shortcut})
+	avatarChecked := measure(menu.Entry{ID: "acct", Label: "Owner", Avatar: avatar, Checked: checked, Shortcut: shortcut})
 	if avatarOnly >= 340 {
 		t.Fatalf("avatar-only test row unexpectedly clamped to max auto width: %.1f", avatarOnly)
 	}

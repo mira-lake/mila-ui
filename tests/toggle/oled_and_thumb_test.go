@@ -4,18 +4,20 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
 func TestSwitchColoredTracksPreferWhiteThumbAndOLEDDefaultIsPureWhite(t *testing.T) {
-	coloredTracks := []ui.Color{
-		ui.RGB(0x39, 0x87, 0xbe),
-		ui.RGB(0x95, 0x62, 0xb9),
-		ui.RGB(0x3e, 0x92, 0x66),
-		ui.RGB(0xc5, 0x80, 0x21),
-		ui.RGB(0xbe, 0x47, 0x74),
+	coloredTracks := []s.Color{
+		s.RGB(0x39, 0x87, 0xbe),
+		s.RGB(0x95, 0x62, 0xb9),
+		s.RGB(0x3e, 0x92, 0x66),
+		s.RGB(0xc5, 0x80, 0x21),
+		s.RGB(0xbe, 0x47, 0x74),
 	}
 
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
@@ -25,23 +27,18 @@ func TestSwitchColoredTracksPreferWhiteThumbAndOLEDDefaultIsPureWhite(t *testing
 			white := color.RGBA{R: tok.Status.Neutral.OnFill.R, G: tok.Status.Neutral.OnFill.G, B: tok.Status.Neutral.OnFill.B, A: 255}
 
 			for _, trackColor := range coloredTracks {
-				on := true
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, app)
-					ui.Column(c).Fill().Padding(16).Children(func() {
-						toggle.Switch(c, &on, toggle.SwitchOptions{
+				on := ui.NewSignal(true)
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+						toggle.Switch(on, toggle.SwitchOptions{
 							Label:        "Accent",
 							OnColor:      trackColor,
 							ReduceMotion: true,
 						})
 					})
-				}, 220, 80)
-				tt.Frame()
-				sw, ok := tt.AccessByRole(ui.RoleSwitch, "Accent")
-				if !ok {
-					t.Fatal("missing switch")
-				}
-				img := tt.Image()
+				}, testkit.WithSize(220, 80), testkit.WithMode(mode))
+				sw := h.MustAccessByRole(ui.RoleSwitch, "Accent")
+				img := h.Image()
 				// Sample thumb center on the right half of the 44x24 track.
 				px := img.RGBAAt(int(sw.Bounds.X+32), int(sw.Bounds.Y+sw.Bounds.H/2))
 				if px != white {
@@ -50,20 +47,18 @@ func TestSwitchColoredTracksPreferWhiteThumbAndOLEDDefaultIsPureWhite(t *testing
 			}
 
 			// Very bright track must still invert thumb to dark ink for visibility.
-			brightOn := true
-			ttBright := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					toggle.Switch(c, &brightOn, toggle.SwitchOptions{
+			brightOn := ui.NewSignal(true)
+			hBright := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					toggle.Switch(brightOn, toggle.SwitchOptions{
 						Label:        "Bright",
-						OnColor:      ui.RGB(0xf2, 0xf2, 0xf2),
+						OnColor:      s.RGB(0xf2, 0xf2, 0xf2),
 						ReduceMotion: true,
 					})
 				})
-			}, 220, 80)
-			ttBright.Frame()
-			swBright, _ := ttBright.AccessByRole(ui.RoleSwitch, "Bright")
-			pxBright := ttBright.Image().RGBAAt(int(swBright.Bounds.X+32), int(swBright.Bounds.Y+swBright.Bounds.H/2))
+			}, testkit.WithSize(220, 80), testkit.WithMode(mode))
+			swBright := hBright.MustAccessByRole(ui.RoleSwitch, "Bright")
+			pxBright := hBright.Image().RGBAAt(int(swBright.Bounds.X+32), int(swBright.Bounds.Y+swBright.Bounds.H/2))
 			if pxBright == white {
 				t.Fatalf("bright track kept white thumb %v", pxBright)
 			}
@@ -71,21 +66,19 @@ func TestSwitchColoredTracksPreferWhiteThumbAndOLEDDefaultIsPureWhite(t *testing
 	}
 
 	// Default OLED switch without OnColor uses pure-white ON track + pure-black thumb, and #000000 OFF track + muted thumb.
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := app.Tokens()
-	on, off := true, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Padding(16).Gap(12).Children(func() {
-			toggle.Switch(c, &on, toggle.SwitchOptions{Label: "Enabled", ReduceMotion: true})
-			toggle.Switch(c, &off, toggle.SwitchOptions{Label: "Disabled", ReduceMotion: true})
+	on := ui.NewSignal(true)
+	off := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
+			toggle.Switch(on, toggle.SwitchOptions{Label: "Enabled", ReduceMotion: true})
+			toggle.Switch(off, toggle.SwitchOptions{Label: "Disabled", ReduceMotion: true})
 		})
-	}, 240, 140)
-	tt.Frame()
-	img := tt.Image()
+	}, testkit.WithSize(240, 140), testkit.WithMode(theme.AppearanceBlack))
+	tok := h.Tokens().Peek()
+	img := h.Image()
 
-	swOn, _ := tt.AccessByRole(ui.RoleSwitch, "Enabled")
-	swOff, _ := tt.AccessByRole(ui.RoleSwitch, "Disabled")
+	swOn := h.MustAccessByRole(ui.RoleSwitch, "Enabled")
+	swOff := h.MustAccessByRole(ui.RoleSwitch, "Disabled")
 	wantOnTrack := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
 	wantOnThumb := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
 	wantOffThumb := color.RGBA{R: tok.Text.Muted.R, G: tok.Text.Muted.G, B: tok.Text.Muted.B, A: 255}

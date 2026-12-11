@@ -4,7 +4,9 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
@@ -12,74 +14,87 @@ import (
 func TestBreadcrumbOpenKeyInvalidation(t *testing.T) {
 	for _, change := range []string{"removed", "empty", "new-id", "text", "link", "current", "folded", "item-disabled", "path-disabled", "parent-disabled"} {
 		t.Run(change, func(t *testing.T) {
-			items := []breadcrumb.Item{
+			original := []breadcrumb.Item{
 				{ID: "home", Label: "Home", URL: "/"},
 				{ID: "branch", Label: "Branch", URL: "/never", Children: []breadcrumb.Item{{ID: "destination", Label: "Destination", URL: "/destination"}}},
 				{ID: "section", Label: "Section", URL: "/section"},
 				{ID: "tail", Label: "Tail", URL: "/tail"},
 				{ID: "current", Label: "Current"},
 			}
-			original := slices.Clone(items)
-			options := breadcrumb.Options{}
-			parentDisabled := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Disabled(parentDisabled).Children(func() {
-					c.Key("path")
-					breadcrumb.Breadcrumb(c, items, options)
+			items := ui.NewSignalFunc(slices.Clone(original), nil)
+			maxItems := ui.NewSignal(0)
+			pathDisabled := ui.NewSignal(false)
+			parentDisabled := ui.NewSignal(false)
+
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(parentDisabled).Children(func() {
+					breadcrumb.Breadcrumb(items, breadcrumb.Options{
+						MaxItemsFunc: maxItems.Get,
+						DisabledFunc: pathDisabled.Get,
+					})
 				})
-			}, 640, 360)
-			if err := tt.Click("Branch"); err != nil {
+			}, testkit.WithSize(640, 360))
+			if err := h.Click("Branch"); err != nil {
 				t.Fatal(err)
 			}
-			if !tt.HasText("Destination") || len(tt.OpenedURLs()) != 0 {
+			if !h.HasText("Destination") || len(h.OpenedURLs()) != 0 {
 				t.Fatal("menu did not open without navigating its own URL")
 			}
+			cur := slices.Clone(items.Peek())
 			switch change {
 			case "removed":
-				items = append(slices.Clone(items[:1]), items[2:]...)
+				items.Set(append(slices.Clone(cur[:1]), cur[2:]...))
 			case "empty":
-				items = nil
+				items.Set(nil)
 			case "new-id":
-				items[1].ID = "replacement"
+				cur[1].ID = "replacement"
+				items.Set(cur)
 			case "text":
-				items[1].Children, items[1].URL = nil, ""
+				cur[1].Children, cur[1].URL = nil, ""
+				items.Set(cur)
 			case "link":
-				items[1].Children = nil
+				cur[1].Children = nil
+				items.Set(cur)
 			case "current":
-				items = items[:2]
+				items.Set(cur[:2])
 			case "folded":
-				options.MaxItems = 3
+				maxItems.Set(3)
 			case "item-disabled":
-				items[1].Disabled = true
+				cur[1].Disabled = true
+				items.Set(cur)
 			case "path-disabled":
-				options.Disabled = true
+				pathDisabled.Set(true)
 			case "parent-disabled":
-				parentDisabled = true
+				parentDisabled.Set(true)
 			}
-			tt.Frame()
-			if tt.HasText("Destination") {
+			h.Frame()
+			h.Frame()
+			if h.HasText("Destination") {
 				t.Fatal("invalidated path menu remained open")
 			}
-			if tt.Focused("Branch") {
+			if h.Focused("Branch") {
 				t.Fatal("invalidated opener passed focus to a replacement or disabled control")
 			}
-			tt.Key(0, ui.KeyEnter)
-			if len(tt.OpenedURLs()) != 0 {
+			h.Key(0, ui.KeyEnter)
+			if len(h.OpenedURLs()) != 0 {
 				t.Fatal("Enter after menu invalidation navigated")
 			}
-			items, options, parentDisabled = original, breadcrumb.Options{}, false
-			tt.Frame()
-			if tt.HasText("Destination") || tt.Focused("Branch") || len(tt.OpenedURLs()) != 0 {
+			items.Set(slices.Clone(original))
+			maxItems.Set(0)
+			pathDisabled.Set(false)
+			parentDisabled.Set(false)
+			h.Frame()
+			if h.HasText("Destination") || h.Focused("Branch") || len(h.OpenedURLs()) != 0 {
 				t.Fatal("restoring path resurrected its invalidated menu or focus, or navigated")
 			}
-			if err := tt.Click("Branch"); err != nil {
+			if err := h.Click("Branch"); err != nil {
 				t.Fatal(err)
 			}
-			if !tt.HasText("Destination") {
+			if !h.HasText("Destination") {
 				t.Fatal("restored trigger cannot reopen")
 			}
-			tt.Key(0, ui.KeyEscape)
-			if tt.HasText("Destination") || !tt.Focused("Branch") {
+			h.Key(0, ui.KeyEscape)
+			if h.HasText("Destination") || !h.Focused("Branch") {
 				t.Fatal("restored trigger lost native Escape/focus return")
 			}
 		})
@@ -97,30 +112,30 @@ func TestBreadcrumbUnfoldDropsNestedMenuAndFocus(t *testing.T) {
 				{ID: "plain", Label: "Plain"},
 				{ID: "current", Label: "Current"},
 			}
-			options := breadcrumb.Options{MaxItems: 3}
-			tt := ui.NewTester(func(c *ui.Context) {
-				breadcrumb.Breadcrumb(c, items, options)
-			}, 640, 360)
-			tt.SetDirection(direction)
-			tt.Key(0, ui.KeyTab)
-			tt.Key(0, ui.KeyEnter)
+			maxItems := ui.NewSignal(3)
+			h := testkit.New(t, func() {
+				breadcrumb.Breadcrumb(items, breadcrumb.Options{MaxItemsFunc: maxItems.Get})
+			}, testkit.WithSize(640, 360))
+			h.SetDirection(direction)
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyEnter)
 			into := ui.KeyRight
 			if direction == ui.RightToLeft {
 				into = ui.KeyLeft
 			}
-			tt.Key(0, into)
-			if a, ok := tt.AccessByRole(ui.RoleMenuItem, "Destination"); !ok || !a.Focused {
+			h.Key(0, into)
+			if a, ok := h.AccessByRole(ui.RoleMenuItem, "Destination"); !ok || !a.Focused {
 				t.Fatal("destination did not take keyboard focus in the folded submenu")
 			}
-			options.MaxItems = 0
-			tt.Frame()
-			if tt.HasText("Destination") || tt.Focused("Branch") {
+			maxItems.Set(0)
+			h.Frame()
+			if h.HasText("Destination") || h.Focused("Branch") {
 				t.Fatal("unfolding retained the folded submenu or gave focus to the revealed trigger")
 			}
-			options.MaxItems = 3
-			tt.Frame()
-			tt.Key(0, ui.KeyEnter)
-			if tt.HasText("Destination") || tt.Focused("更多层级") || len(tt.OpenedURLs()) != 0 {
+			maxItems.Set(3)
+			h.Frame()
+			h.Key(0, ui.KeyEnter)
+			if h.HasText("Destination") || h.Focused("更多层级") || len(h.OpenedURLs()) != 0 {
 				t.Fatal("refolding restored the old menu or its focus")
 			}
 		})
@@ -128,56 +143,55 @@ func TestBreadcrumbUnfoldDropsNestedMenuAndFocus(t *testing.T) {
 }
 
 func TestBreadcrumbReorderedPathUsesCurrentTreeAndCallback(t *testing.T) {
-	items := []breadcrumb.Item{
+	items := ui.NewSignalFunc([]breadcrumb.Item{
 		{ID: "branch", Label: "Branch", URL: "https://example.com/never", Children: []breadcrumb.Item{
 			{ID: "old", Label: "Removed destination", URL: "https://example.com/old"},
 			{ID: "nested", Label: "Nested", URL: "https://example.com/never-nested", Children: []breadcrumb.Item{{ID: "target", Label: "Destination", URL: "https://example.com/original"}}},
 		}},
 		{ID: "plain", Label: "Plain ancestor"},
 		{ID: "current", Label: "Current"},
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key("path")
-		breadcrumb.Breadcrumb(c, items, breadcrumb.Options{})
-	}, 640, 360)
-	if _, ok := tt.AccessByRole(ui.RoleLink, "Plain ancestor"); ok {
+	}, nil)
+	h := testkit.New(t, func() {
+		breadcrumb.Breadcrumb(items, breadcrumb.Options{})
+	}, testkit.WithSize(640, 360))
+	if _, ok := h.AccessByRole(ui.RoleLink, "Plain ancestor"); ok {
 		t.Fatal("ancestor without destination became a link")
 	}
-	if err := tt.Click("Branch"); err != nil {
+	if err := h.Click("Branch"); err != nil {
 		t.Fatal(err)
 	}
-	// Replace the host-owned slices at the same keys and reorder path/menu rows.
-	items = []breadcrumb.Item{items[1], {
+	prev := items.Peek()
+	wantURL := "https://example.com/new?q=a%2Fb#part"
+	items.Set([]breadcrumb.Item{prev[1], {
 		ID: "branch", Label: "Renamed branch", URL: "https://example.com/never", Children: []breadcrumb.Item{
-			{ID: "nested", Label: "Nested", URL: "https://example.com/never-nested", Children: []breadcrumb.Item{{ID: "target", Label: "Replacement", URL: "https://example.com/new?q=a%2Fb#part", Icon: icons.BookOpen()}}},
+			{ID: "nested", Label: "Nested", URL: "https://example.com/never-nested", Children: []breadcrumb.Item{{ID: "target", Label: "Replacement", URL: wantURL, Icon: icons.BookOpen()}}},
 			{ID: "empty", Label: "No destination"},
 			{ID: "disabled-parent", Label: "Disabled parent", Disabled: true, Children: []breadcrumb.Item{{ID: "blocked", Label: "Blocked", URL: "https://example.com/blocked"}}},
 		},
-	}, items[2]}
-	tt.Frame()
-	if tt.HasText("Removed destination") || !tt.HasText("Nested") {
+	}, prev[2]})
+	h.Frame()
+	if h.HasText("Removed destination") || !h.HasText("Nested") {
 		t.Fatal("reordered stable opener lost current menu ownership")
 	}
-	if info, ok := tt.AccessByRole(ui.RoleMenuItem, "No destination"); !ok || !info.Disabled {
+	if info := h.MustAccessByRole(ui.RoleMenuItem, "No destination"); !info.Disabled {
 		t.Fatalf("empty destination is not disabled: %+v", info)
 	}
-	if err := tt.Click("Disabled parent"); err != nil {
-		t.Fatal(err)
-	}
-	if tt.HasText("Blocked") {
+	disParent := h.MustAccessByRole(ui.RoleMenuItem, "Disabled parent")
+	h.ClickAt(ui.Point{X: disParent.Bounds.X + disParent.Bounds.W/2, Y: disParent.Bounds.Y + disParent.Bounds.H/2})
+	if h.HasText("Blocked") {
 		t.Fatal("disabled parent opened its subtree")
 	}
-	if err := tt.Click("Nested"); err != nil {
+	if err := h.Click("Nested"); err != nil {
 		t.Fatal(err)
 	}
-	if len(tt.OpenedURLs()) != 0 || !tt.HasText("Replacement") {
+	if len(h.OpenedURLs()) != 0 || !h.HasText("Replacement") {
 		t.Fatal("nested menu navigated its parent URL or used the old tree")
 	}
-	if err := tt.Click("Replacement"); err != nil {
+	if err := h.Click("Replacement"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	if got := tt.OpenedURLs(); !slices.Equal(got, []string{items[1].Children[0].Children[0].URL}) {
+	h.Frame()
+	if got := h.OpenedURLs(); !slices.Equal(got, []string{wantURL}) {
 		t.Fatalf("destination activation did not dispatch current original URL exactly once: %v", got)
 	}
 }
@@ -190,56 +204,60 @@ func TestBreadcrumbOriginalDestinationDispatch(t *testing.T) {
 					t.Run(presentation+"/"+target+"/"+dispatch+"/"+activation, func(t *testing.T) {
 						routed := dispatch == "router"
 						router := ui.NewRouter("/base/start")
-						router.Transition = ui.TransitionNone
-						build := func(c *ui.Context) {
+						router.Transition = ui.PageNone
+						build := func() {
 							ancestor := breadcrumb.Item{ID: "target", Label: "Destination", URL: target}
 							if presentation == "menu" {
 								ancestor = breadcrumb.Item{ID: "menu", Label: "Locations", URL: "/never", Children: []breadcrumb.Item{ancestor}}
 							}
-							breadcrumb.Breadcrumb(c, []breadcrumb.Item{
+							var opts breadcrumb.Options
+							if routed {
+								opts.Router = router
+							}
+							breadcrumb.Breadcrumb([]breadcrumb.Item{
 								ancestor,
 								{ID: "current", Label: "Current"},
-							}, breadcrumb.Options{})
+							}, opts)
 						}
-						tt := ui.NewTester(func(c *ui.Context) {
+						h := testkit.New(t, func() {
 							if routed {
-								router.View(c, func(*ui.Route) { build(c) })
+								router.View(func(*ui.Route) { build() })
 							} else {
-								build(c)
+								build()
 							}
-						}, 390, 360)
+						}, testkit.WithSize(390, 360))
 						if activation == "enter" {
-							tt.Key(0, ui.KeyTab)
-							tt.Key(0, ui.KeyEnter)
+							h.Key(0, ui.KeyTab)
+							h.Key(0, ui.KeyEnter)
 							if presentation == "menu" {
-								tt.Key(0, ui.KeyDown)
-								tt.Key(0, ui.KeyEnter)
+								h.Key(0, ui.KeyDown)
+								h.Key(0, ui.KeyEnter)
 							}
 						} else {
 							if presentation == "menu" {
-								if err := tt.Click("Locations"); err != nil {
+								if err := h.Click("Locations"); err != nil {
 									t.Fatal(err)
 								}
 							}
-							if err := tt.Click("Destination"); err != nil {
+							if err := h.Click("Destination"); err != nil {
 								t.Fatal(err)
 							}
 						}
-						tt.Frame()
+						h.Frame()
 						relative := target == "../next?q=a%2Fb#part" || target == "?q=a%2Fb"
 						if routed && relative {
 							want := "/next?q=a%2Fb"
 							if target[0] == '?' {
 								want = "/base/start?q=a%2Fb"
 							}
-							if router.Location() != want || len(tt.OpenedURLs()) != 0 {
-								t.Fatalf("Router dispatch: location %q, opened %v", router.Location(), tt.OpenedURLs())
+							if router.Location() != want || len(h.OpenedURLs()) != 0 {
+								t.Fatalf("Router dispatch: location %q, opened %v", router.Location(), h.OpenedURLs())
 							}
 							router.Back()
 							if router.Location() != "/base/start" || router.CanGoBack() {
 								t.Fatal("activation pushed more than one Router entry")
 							}
-						} else if got := tt.OpenedURLs(); !slices.Equal(got, []string{target}) || router.Location() != "/base/start" {
+						} else if got := h.OpenedURLs(); !slices.Equal(got, []string{target}) || router.Location() != "/base/start" {
 							t.Fatalf("service must receive original target once: location %q, opened %v", router.Location(), got)
 						}
 					})
@@ -250,44 +268,46 @@ func TestBreadcrumbOriginalDestinationDispatch(t *testing.T) {
 }
 
 func TestBreadcrumbNestedDisabledParentClosesSubmenuInRTL(t *testing.T) {
-	disabled := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		breadcrumb.Breadcrumb(c, []breadcrumb.Item{
-			{ID: "locations", Label: "Locations", Children: []breadcrumb.Item{
-				{ID: "nested", Label: "Nested", Disabled: disabled, Children: []breadcrumb.Item{{ID: "target", Label: "Destination", URL: "https://example.com/destination"}}},
-			}},
-			{ID: "current", Label: "Current"},
+	disabled := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+			return []breadcrumb.Item{
+				{ID: "locations", Label: "Locations", Children: []breadcrumb.Item{
+					{ID: "nested", Label: "Nested", Disabled: disabled.Get(), Children: []breadcrumb.Item{{ID: "target", Label: "Destination", URL: "https://example.com/destination"}}},
+				}},
+				{ID: "current", Label: "Current"},
+			}
 		}, breadcrumb.Options{})
-	}, 640, 360)
-	tt.SetDirection(ui.RightToLeft)
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyEnter)
-	tt.Key(0, ui.KeyDown)
-	tt.Key(0, ui.KeyLeft)
-	if !tt.HasText("Destination") || len(tt.OpenedURLs()) != 0 {
+	}, testkit.WithSize(640, 360))
+	h.SetDirection(ui.RightToLeft)
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyLeft)
+	if !h.HasText("Destination") || len(h.OpenedURLs()) != 0 {
 		t.Fatal("RTL submenu did not open without activation")
 	}
-	disabled = true
-	tt.Frame()
-	if tt.HasText("Destination") {
+	disabled.Set(true)
+	h.Frame()
+	if h.HasText("Destination") {
 		t.Fatal("newly disabled parent retained its destination submenu")
 	}
-	disabled = false
-	tt.Frame()
-	if tt.HasText("Destination") {
+	disabled.Set(false)
+	h.Frame()
+	if h.HasText("Destination") {
 		t.Fatal("reenabling parent resurrected its submenu")
 	}
-	tt.Key(0, ui.KeyDown)
-	tt.Key(0, ui.KeyLeft)
-	if !tt.HasText("Destination") {
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyLeft)
+	if !h.HasText("Destination") {
 		t.Fatal("reenabled RTL submenu cannot reopen")
 	}
-	tt.Key(0, ui.KeyEscape)
-	if tt.HasText("Destination") || !tt.HasText("Nested") {
+	h.Key(0, ui.KeyEscape)
+	if h.HasText("Destination") || !h.HasText("Nested") {
 		t.Fatal("first Escape did not dismiss only the nested level")
 	}
-	tt.Key(0, ui.KeyEscape)
-	if tt.HasText("Nested") || !tt.Focused("Locations") || len(tt.OpenedURLs()) != 0 {
+	h.Key(0, ui.KeyEscape)
+	if h.HasText("Nested") || !h.Focused("Locations") || len(h.OpenedURLs()) != 0 {
 		t.Fatal("final Escape did not restore opener focus without navigation")
 	}
 }
@@ -299,49 +319,54 @@ func TestBreadcrumbKeyedInstancesAndFoldReplacement(t *testing.T) {
 		{ID: "current", Label: "Current"},
 		{ID: "last", Label: "Last"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			c.Key("first")
-			breadcrumb.Breadcrumb(c, folded, breadcrumb.Options{MaxItems: 3})
-			c.Key("second")
-			breadcrumb.Breadcrumb(c, []breadcrumb.Item{
+	rev := ui.NewSignal(0)
+	bump := func() { rev.Set(rev.Peek() + 1) }
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			breadcrumb.Breadcrumb(func() []breadcrumb.Item { rev.Get(); return folded }, breadcrumb.Options{MaxItems: 3})
+			breadcrumb.Breadcrumb([]breadcrumb.Item{
 				{ID: "folded", Label: "Other locations", Children: []breadcrumb.Item{{ID: "folded", Label: "Other destination", URL: "https://example.com/other"}}},
 				{ID: "last", Label: "Other current"},
 			}, breadcrumb.Options{})
 		})
-	}, 640, 360)
-	if err := tt.Click("更多层级"); err != nil {
+	}, testkit.WithSize(640, 360))
+	if err := h.Click("更多层级"); err != nil {
 		t.Fatal(err)
 	}
 	folded[1], folded[2] = folded[2], breadcrumb.Item{ID: "folded", Label: "Replacement ancestor", URL: "https://example.com/replaced", Icon: icons.BookOpen()}
-	tt.Frame()
-	if tt.HasText("Ancestor") || tt.HasText("Other destination") || !tt.HasText("Replacement ancestor") {
-		t.Fatal("folded replacement retained old rows or crossed component keys")
+	bump()
+	h.Frame()
+	if h.HasText("Ancestor") || h.HasText("Other destination") || !h.HasText("Replacement ancestor") {
+		t.Fatal("folded replacement retained old rows or crossed component instances")
 	}
-	if err := tt.Click("Replacement ancestor"); err != nil {
+	if err := h.Click("Replacement ancestor"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Other locations"); err != nil {
+	if err := h.Click("Other locations"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Other destination"); err != nil {
+	if err := h.Click("Other destination"); err != nil {
 		t.Fatal(err)
 	}
-	if got := tt.OpenedURLs(); !slices.Equal(got, []string{"https://example.com/replaced", "https://example.com/other"}) {
-		t.Fatalf("keyed instances dispatched wrong targets: %v", got)
+	if got := h.OpenedURLs(); !slices.Equal(got, []string{"https://example.com/replaced", "https://example.com/other"}) {
+		t.Fatalf("instances dispatched wrong targets: %v", got)
 	}
 }
 
 func TestHiddenWindowRetiresBreadcrumbMenu(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		breadcrumb.Breadcrumb(c, []breadcrumb.Item{{ID: "branch", Label: "Branch", Children: []breadcrumb.Item{{ID: "child", Label: "Child"}}}, {ID: "end", Label: "End"}}, breadcrumb.Options{})
-	}, 320, 220)
-	if err := tt.Click("Branch"); err != nil || !tt.HasText("Child") {
+	h := testkit.New(t, func() {
+		breadcrumb.Breadcrumb([]breadcrumb.Item{
+			{ID: "branch", Label: "Branch", Children: []breadcrumb.Item{{ID: "child", Label: "Child"}}},
+			{ID: "end", Label: "End"},
+		}, breadcrumb.Options{})
+	}, testkit.WithSize(320, 220))
+	if err := h.Click("Branch"); err != nil || !h.HasText("Child") {
 		t.Fatal("menu did not open")
 	}
-	tt.SetWindowHidden(true)
-	tt.SetWindowHidden(false)
-	if tt.HasText("Child") {
+	h.SetWindowHidden(true)
+	h.SetWindowHidden(false)
+	if h.HasText("Child") {
 		t.Error("menu reopened with window")
 	}
 }

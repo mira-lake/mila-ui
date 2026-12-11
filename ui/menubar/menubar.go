@@ -2,8 +2,8 @@ package menubar
 
 import (
 	"strconv"
-	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -23,275 +23,805 @@ type MenuBarMenu struct {
 	Groups           []menupkg.MenuGroup
 }
 
-// Options describes an in-window application menu bar. Width/MaxHeight
+// Options describes an in-window application menu bar. Width and MaxHeight
 // bound its popups as in menu.Options. Commands and shortcut registration belong
-// to the host; displaying a shortcut does not register it.
+// to the host; displaying a shortcut does not register it. Optional *Func
+// fields override their static counterparts reactively when non-nil; OpenIDFunc
+// dynamically selects the bound open-ID signal.
 type Options struct {
-	Label            string
-	Disabled         bool
-	Width, MaxHeight float32
-	OnAction         func(string)
+	OpenIDFunc    func() *ui.Signal[string]
+	Label         string
+	LabelFunc     func() string
+	Disabled      bool
+	DisabledFunc  func() bool
+	Width         float32
+	WidthFunc     func() float32
+	MaxHeight     float32
+	MaxHeightFunc func() float32
+	OnAction      func(string)
+	OnActionFunc  func() func(string)
 }
 
-type menuBarInteraction struct {
-	owner          *string
-	active         string
-	id             string
-	pointer        [2]float32
-	keyboardReturn string
-	quietPointer   bool
+type menuSnapshot struct {
+	menus []MenuBarMenu
+	keys  []string
+	byKey map[string]MenuBarMenu
+	byID  map[string]int
 }
 
-type menuBarMountKey struct{}
-
-func closeMenuBar(openID *string) { *openID = "" }
+type triggerEntry struct {
+	id      string
+	parts   *ui.MenuParts
+	openSig *ui.Signal[bool]
+}
 
 // MenuBar builds one native horizontal focus group of native menu triggers.
 // Retain openID with the original window; empty means closed. Only one top-level
-// popup opens. The closed bar uses native roving focus; the open bar switches on
-// pointer entry, or Left/Right at the root (Right opens a highlighted submenu).
-// Native menus own item navigation, typeahead, checks, dismissal and focus return.
-// The returned bar and all native parts expire after this build.
-func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o Options) ui.Element {
-	bar := ui.ScrollHorizontal(c)
-	mount.Bind(c, bar, menuBarMountKey{}, openID, closeMenuBar)
-	if openID == nil {
-		bar.Hidden(true)
+// popup opens at a time. The closed bar uses native roving focus; the open bar
+// switches on actual pointer entry, or Left/Right at the root (into-direction
+// opens a highlighted submenu). Native menus own item navigation, typeahead,
+// checks, dismissal and focus return. Passing a nil openID without OpenIDFunc
+// renders nothing safely.
+func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o Options) ui.Element {
+	if openID == nil && o.OpenIDFunc == nil {
 		return ui.Element{}
 	}
-	tok := theme.TokensOf(c)
-	bar.FillWidth().MinWidth(0).Role(ui.RoleMenuBar).
-		Label(o.Label).FocusGroup(ui.Horizontal).Disabled(o.Disabled).
-		Padding(3).Radius(tok.Radius.Control).Border(1, tok.Border.Base)
-	wasVisible := ui.Local(bar, "visible", func() bool { return false })
-	visible := bar.InView()
-	*wasVisible = *wasVisible || visible
-	unavailable := c.WindowHidden() || bar.IsDisabled() || *wasVisible && !visible
-	interaction := ui.Local(bar, "interaction", func() menuBarInteraction { return menuBarInteraction{} })
-	if unavailable {
-		*openID = ""
+	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	var openIDReader ui.Reader[*ui.Signal[string]]
+	if o.OpenIDFunc != nil {
+		openIDReader = ui.NewMemo(o.OpenIDFunc)
+	} else {
+		openIDReader = ui.NewSignal(openID)
 	}
-	if unavailable || interaction.owner != openID {
-		*interaction = menuBarInteraction{owner: openID}
+
+	readMenus, _ := listSource[MenuBarMenu](menus)
+	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
+	readDisOpt, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
+	readWidth, _ := optFloat32(o.Width, o.WidthFunc)
+	readMaxHeight, _ := optFloat32(o.MaxHeight, o.MaxHeightFunc)
+	readOnAction := optActionFn(o.OnAction, o.OnActionFunc)
+
+	bar := ui.Box().Style(
+		s.Overflow(s.ScrollX),
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Padding(3),
+		s.BorderWidth(1),
+	).Role(ui.RoleMenuBar).FocusGroup(ui.Horizontal)
+	if labelDyn {
+		bar.Label(readLabel)
+	} else if o.Label != "" {
+		bar.Label(o.Label)
 	}
-	bar.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerDown {
-			interaction.keyboardReturn = ""
-			interaction.quietPointer = false
+	if disOptDyn {
+		bar.AccessDisabled(readDisOpt)
+	} else if o.Disabled {
+		bar.AccessDisabled(true)
+	}
+	if o.OpenIDFunc != nil {
+		bar.Hidden(func() bool { return openIDReader.Get() == nil })
+	}
+
+	barProbe := attachHostProbe(bar, nil)
+	tokens := barProbe.Tokens()
+	bar.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		return s.Of(s.Radius(tok.Radius.Control), s.BorderColor(tok.Border.Base))
+	}))
+
+	// Retire open state when the bar unmounts or OpenIDFunc swaps/detaches.
+	retireOpen := func(sig *ui.Signal[string]) {
+		if sig != nil && sig.Peek() != "" {
+			sig.Set("")
+		}
+	}
+	if o.OpenIDFunc != nil {
+		mount.BindReader(openIDReader, retireOpen)
+	} else {
+		mount.Bind(openID, retireOpen)
+	}
+
+	winHidden := c.WindowHidden()
+	barInView := bar.InView(ui.InViewOptions{})
+	seenVisible := ui.Untrack(barInView.Get)
+	unavailable := ui.NewMemo(func() bool {
+		iv := barInView.Get()
+		if iv {
+			seenVisible = true
+		}
+		if winHidden.Get() || readDisOpt() || barProbe.Disabled().Get() {
+			return true
+		}
+		return seenVisible && !iv
+	})
+	syncUnavailable := func() bool {
+		if winHidden.Peek() || ui.Untrack(readDisOpt) || barProbe.SyncDisabled() {
+			return true
+		}
+		if openIDReader.Peek() == nil {
+			return true
+		}
+		return seenVisible && !barInView.Peek()
+	}
+
+	snapMemo := ui.NewMemoFunc(func() menuSnapshot {
+		list := readMenus()
+		if len(list) == 0 {
+			return menuSnapshot{}
+		}
+		keys := make([]string, len(list))
+		byKey := make(map[string]MenuBarMenu, len(list))
+		byID := make(map[string]int, len(list))
+		counts := make(map[string]int, len(list))
+		for i, m := range list {
+			n := counts[m.ID]
+			counts[m.ID] = n + 1
+			k := m.ID
+			if k == "" || n > 0 {
+				k = m.ID + "\x00" + strconv.Itoa(n)
+			}
+			keys[i] = k
+			byKey[k] = m
+			if _, exists := byID[m.ID]; !exists {
+				byID[m.ID] = i
+			}
+		}
+		return menuSnapshot{menus: list, keys: keys, byKey: byKey, byID: byID}
+	}, nil)
+
+	keysMemo := ui.NewMemoFunc(func() []string {
+		return snapMemo.Get().keys
+	}, func(a, b []string) bool {
+		if len(a) != len(b) {
+			return false
+		}
+		for i := range a {
+			if a[i] != b[i] {
+				return false
+			}
+		}
+		return true
+	})
+
+	activeOpenID := ui.NewMemo(func() string {
+		sig := openIDReader.Get()
+		if sig == nil || unavailable.Get() {
+			return ""
+		}
+		id := sig.Get()
+		if id == "" {
+			return ""
+		}
+		sn := snapMemo.Get()
+		idx, ok := sn.byID[id]
+		if !ok || sn.menus[idx].Disabled {
+			return ""
+		}
+		return id
+	})
+
+	// Shared pointer/keyboard interaction state.
+	quietPointer := ui.NewSignal(false).OwnedWrite()
+	keyboardReturn := ui.NewSignal("").OwnedWrite()
+	var (
+		hasPtr         bool
+		lastPtrX       float32
+		lastPtrY       float32
+		hoverSwitchGen uint64
+		bindingGen     uint64
+		openGen        uint64
+		syncing        bool
+		prevSig        = ui.Untrack(openIDReader.Get)
+		slots          = map[string]*triggerEntry{}
+	)
+	ui.OnCleanup(func() {
+		hoverSwitchGen++
+		openGen++
+	})
+
+	bar.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerPress {
+			hoverSwitchGen++
+			keyboardReturn.Set("")
+			quietPointer.Set(false)
 		}
 	})
-	var partScratch [16]ui.MenuParts
-	var openScratch [len(partScratch)]bool
-	n := len(menus)
-	var parts []ui.MenuParts
-	var opened []bool
-	if n <= len(partScratch) {
-		parts, opened = partScratch[:n], openScratch[:n]
-	} else {
-		parts, opened = make([]ui.MenuParts, n), make([]bool, n)
-	}
-	type menubarOpenBinding struct {
-		openID *string
-		epoch  uint64
-	}
-	openBinding := ui.Local(bar, "menubar-open-binding", func() menubarOpenBinding { return menubarOpenBinding{openID: openID} })
-	if openBinding.openID != openID {
-		openBinding.openID = openID
-		openBinding.epoch++
-	}
-	itemsKey := "menubar-items-" + strconv.FormatUint(openBinding.epoch, 10)
-	previous := *openID
-	active, hovered := -1, ""
-	bar.Children(func() {
-		ui.Row(c.Key(itemsKey)).Gap(2).Children(func() {
-			for i, menu := range menus {
-				c.Key(menu.ID)
-				opened[i] = !unavailable && !menu.Disabled && menu.ID == previous
-				parts[i] = ui.MenuBase(c, &opened[i])
-				trigger := parts[i].Trigger
-				trigDisabled := o.Disabled || menu.Disabled
-				button.StyleButton(c, trigger, button.Style{Variant: button.Quiet, Size: button.Small, Disabled: trigDisabled, ReduceMotion: true}).
-					Role(ui.RoleMenuItem).Label(menu.Label).Gap(theme.SpaceInline).FocusRingOffset(-2)
-				var description string
-				if menu.IconBadge != nil {
-					description = badge.AccessibleSummary(c, *menu.IconBadge)
-				}
-				if menu.Badge != nil {
-					if summary := badge.AccessibleSummary(c, *menu.Badge); summary != "" && summary != description {
-						if description == "" {
-							description = summary
-						} else {
-							description += " · " + summary
-						}
-					}
-				}
-				if description != "" {
-					trigger.Description(description)
-				}
-				if unavailable || trigger.IsDisabled() {
-					opened[i] = false
-				}
-				if opened[i] {
-					active = i
-				}
-				if !unavailable && trigger.Hovered() && !trigger.IsDisabled() {
-					hovered = menu.ID
-				}
-			}
-		})
-		// Construct every native trigger before choosing the winner, so a click
-		// later in the row can replace an earlier open menu in the same pass.
-		for i, menu := range menus {
-			if opened[i] && menu.ID != previous {
-				active = i
+	bar.OnPointerMove(func(lx, ly float32) {
+		wx, wy := bar.LocalToWindow(lx, ly)
+		if !hasPtr || overlay.PointerMoved(wx, wy, lastPtrX, lastPtrY, 1e-3) {
+			lastPtrX, lastPtrY = wx, wy
+			hasPtr = true
+			if quietPointer.Peek() {
+				quietPointer.Set(false)
 			}
 		}
-		x, y, _ := bar.PointerPosition()
-		x, y = bar.LocalToWindow(x, y)
-		pointer := [2]float32{x, y}
-		moved := overlay.PointerMoved(x, y, interaction.pointer[0], interaction.pointer[1], 1e-3)
-		if moved {
-			interaction.quietPointer = false
-		}
-		if active >= 0 && c.Preferences().Hover() {
-			// Scrolling or reordering can move a different trigger beneath a
-			// stationary pointer. Only actual pointer entry takes over from keys.
-			if previous != "" && hovered != "" && hovered != interaction.id && moved {
-				for i, menu := range menus {
-					if menu.ID == hovered {
-						active = i
-						break
-					}
-				}
-			}
-		}
-		interaction.pointer = pointer
-		interaction.id = hovered
-		*openID = ""
-		for i, menu := range menus {
-			opened[i] = i == active
-			trigger := parts[i].Trigger
-			background := ui.Transparent
-			switch {
-			case opened[i] || (active < 0 && !trigger.IsDisabled() && trigger.Pressed()):
-				background = tok.Surface.Pressed
-			case active < 0 && !interaction.quietPointer && menu.ID == hovered:
-				background = tok.Surface.Hover
-			}
-			trigger.Background(background)
-			if active < 0 && menu.ID == interaction.keyboardReturn && trigger.Focused() && !trigger.FocusVisible() {
-				// Escape dismisses a pointer-opened native popup without
-				// setting native focus-visible. Mark the returned opener.
-				trigger.BorderColor(tok.Focus.Ring)
-			}
-			cutout := theme.Composite(background, tok.Surface.Canvas)
-			menuBarTriggerContent(c, trigger, menu, cutout)
-		}
-		if active < 0 {
-			interaction.active = ""
+	})
+
+	setHostOpen := func(id string) {
+		sig := openIDReader.Peek()
+		if sig == nil {
 			return
 		}
-		*openID = menus[active].ID
-		trigger := parts[active].Trigger
-		if *openID != interaction.active {
-			// Native overlays remember the focus at creation. This also covers
-			// a host changing openID while focus is in the outgoing popup.
-			trigger.Focus()
-			interaction.keyboardReturn = ""
-			interaction.active = *openID
+		if sig.Peek() != id {
+			sig.Set(id)
 		}
-		if *openID != previous {
-			// A hovered trigger initializes its native popup on the next pass.
-			c.After(time.Nanosecond)
+	}
+
+	// Open targetID cleanly: close any other open menu, focus & reveal target
+	// trigger so Escape returns to it, then open its native popup.
+	switchToMenu := func(targetID string, quiet bool) {
+		if !alive || syncUnavailable() {
+			return
 		}
-		trigger.ScrollIntoView()
-		activeID := menus[active].ID
-		navigate := func(panel ui.Element, submenu bool) {
-			panel.ObserveInput(func(ev ui.InputEvent) {
-				if ev.Kind == ui.InputKeyDown && ev.Mods == 0 && ev.Key == ui.KeyEscape {
-					interaction.keyboardReturn = activeID
-					interaction.quietPointer = true
+		sn := ui.Untrack(snapMemo.Get)
+		idx, ok := sn.byID[targetID]
+		if !ok || sn.menus[idx].Disabled {
+			return
+		}
+		entry := slots[sn.keys[idx]]
+		if entry == nil || entry.parts == nil || !entry.parts.Trigger.Valid() {
+			return
+		}
+		syncing = true
+		defer func() { syncing = false }()
+
+		hoverSwitchGen++
+		openGen++
+		if quiet {
+			quietPointer.Set(true)
+		}
+		keyboardReturn.Set("")
+		targetKey := sn.keys[idx]
+		for k, other := range slots {
+			if k != targetKey && other.openSig.Peek() {
+				other.openSig.Set(false)
+			}
+		}
+		setHostOpen(targetID)
+		entry.parts.Trigger.Focus(ui.FocusOptions{PreventScroll: true})
+		entry.parts.Trigger.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		if !entry.openSig.Peek() {
+			entry.openSig.Set(true)
+		}
+	}
+
+	// Reconcile host openID mutations, OpenIDFunc swaps (including A=file -> B=file),
+	// removals, disables, and unavailability in one unified pass.
+	type reconcileEnv struct {
+		sig     *ui.Signal[string]
+		raw     string
+		unavail bool
+		active  string
+	}
+	ui.Watch(func() reconcileEnv {
+		sig := openIDReader.Get()
+		var raw string
+		if sig != nil {
+			raw = sig.Get()
+		}
+		return reconcileEnv{
+			sig:     sig,
+			raw:     raw,
+			unavail: unavailable.Get(),
+			active:  activeOpenID.Get(),
+		}
+	}, func(_ reconcileEnv, _ reconcileEnv) {
+		if !alive || syncing {
+			return
+		}
+		sig := openIDReader.Peek()
+		swapped := sig != prevSig
+		if swapped {
+			prevSig = sig
+			bindingGen++
+			hoverSwitchGen++
+			openGen++
+			keyboardReturn.Set("")
+			quietPointer.Set(false)
+			syncing = true
+			for _, sl := range slots {
+				if sl.openSig.Peek() {
+					sl.openSig.Set(false)
 				}
-			})
-			if !panel.Focused() {
-				return
 			}
-			into, out := ui.KeyRight, ui.KeyLeft
-			if c.Direction() == ui.RightToLeft {
-				into, out = out, into
+			syncing = false
+		}
+
+		unavail := unavailable.Peek() && syncUnavailable()
+		if unavail {
+			hoverSwitchGen++
+			openGen++
+			keyboardReturn.Set("")
+			if sig != nil && sig.Peek() != "" {
+				sig.Set("")
 			}
-			step := 0
-			if panel.Shortcut(0, out) {
-				step = -1
-			} else if !submenu && panel.Shortcut(0, into) {
-				step = 1
+			syncing = true
+			for _, sl := range slots {
+				if sl.openSig.Peek() {
+					sl.openSig.Set(false)
+				}
 			}
-			if step == 0 {
-				return
-			}
-			for n := 1; n < len(menus); n++ {
-				i := (active + step*n + len(menus)) % len(menus)
-				if !menus[i].Disabled {
-					*openID = menus[i].ID
-					parts[i].Trigger.Focus()
-					return
+			syncing = false
+			return
+		}
+		sn := ui.Untrack(snapMemo.Get)
+		want := ""
+		if sig != nil && !syncUnavailable() {
+			if id := sig.Peek(); id != "" {
+				if idx, ok := sn.byID[id]; ok && !sn.menus[idx].Disabled {
+					want = id
 				}
 			}
 		}
-		menupkg.BuildPopupNavigation(c, parts[active], menus[active].Groups, menupkg.Options{
-			Label: menus[active].Label, Width: o.Width, MaxHeight: o.MaxHeight,
-			OnAction: o.OnAction,
-		}, true, navigate)
-		if *openID == activeID && !opened[active] {
-			*openID = ""
-			interaction.active = ""
-			if interaction.keyboardReturn == activeID {
-				// The native overlay restores focus after this build.
-				c.After(time.Nanosecond)
+		if sig != nil && sig.Peek() != want {
+			sig.Set(want)
+		}
+		wantKey := ""
+		if want != "" {
+			if idx, ok := sn.byID[want]; ok && idx < len(sn.keys) {
+				wantKey = sn.keys[idx]
 			}
 		}
+		syncing = true
+		changed := swapped
+		for k, sl := range slots {
+			if k != wantKey && sl.openSig.Peek() {
+				sl.openSig.Set(false)
+				changed = true
+			}
+		}
+		if wantKey != "" {
+			if sl := slots[wantKey]; sl != nil && sl.parts != nil && sl.parts.Trigger.Valid() {
+				if !sl.openSig.Peek() {
+					keyboardReturn.Set("")
+					sl.parts.Trigger.Focus(ui.FocusOptions{PreventScroll: true})
+					sl.parts.Trigger.ScrollIntoView(ui.ScrollIntoViewOptions{})
+					sl.openSig.Set(true)
+					changed = true
+				}
+			}
+		}
+		if changed {
+			hoverSwitchGen++
+			openGen++
+		}
+		syncing = false
 	})
+
+	bar.Children(func() {
+		itemsRow := ui.Row().Style(s.Gap(2))
+		if disOptDyn {
+			itemsRow.Disabled(readDisOpt)
+		} else if o.Disabled {
+			itemsRow.Disabled(true)
+		}
+		itemsRow.Children(func() {
+			ui.For(keysMemo, func(k string) string { return k }, func(rowKey string) {
+				readMenu := ui.NewMemoFunc(func() MenuBarMenu {
+					return snapMemo.Get().byKey[rowKey]
+				}, nil)
+				menuID := ui.Untrack(readMenu.Get).ID
+				menuDisabled := ui.NewMemo(func() bool {
+					return readDisOpt() || readMenu.Get().Disabled
+				})
+				effMenuDisabled := ui.NewMemo(func() bool {
+					return menuDisabled.Get() || barProbe.Disabled().Get()
+				})
+
+				initOpen := !syncUnavailable() && activeOpenID.Peek() == menuID && !menuDisabled.Peek()
+				itemOpenSig := ui.NewSignal(initOpen).OwnedWrite()
+				parts := ui.MenuBase(itemOpenSig)
+				trigger := parts.Trigger
+
+				entry := &triggerEntry{id: menuID, parts: parts, openSig: itemOpenSig}
+				slots[rowKey] = entry
+				ui.OnCleanup(func() {
+					if slots[rowKey] == entry {
+						delete(slots, rowKey)
+					}
+					if itemOpenSig.Peek() {
+						itemOpenSig.Set(false)
+					}
+				})
+
+				readMenuLabel := func() string { return readMenu.Get().Label }
+				button.StyleButton(trigger, button.Style{
+					Variant:      button.Quiet,
+					Size:         button.Small,
+					DisabledFunc: menuDisabled.Get,
+					ReduceMotion: true,
+				}).Role(ui.RoleMenuItem).Label(readMenuLabel).FocusRingOffset(-2).Style(s.Gap(theme.SpaceInline))
+
+				readDesc := func() string {
+					m := readMenu.Get()
+					var desc string
+					if m.IconBadge != nil {
+						desc = badge.AccessibleSummaryIn(c, *m.IconBadge)
+					}
+					if m.Badge != nil {
+						if sm := badge.AccessibleSummaryIn(c, *m.Badge); sm != "" && sm != desc {
+							if desc == "" {
+								desc = sm
+							} else {
+								desc += " · " + sm
+							}
+						}
+					}
+					return desc
+				}
+				trigger.Description(readDesc)
+
+				hoveredSig := ui.NewSignal(false).OwnedWrite()
+
+				// Track primary-press authorization and guard zero-frame disable /
+				// binding swap before native trigger/click dispatch.
+				var (
+					trigPrim  bool
+					trigGen   uint64
+					trigBlock bool
+				)
+				trigger.OnPointer(func(ev ui.PointerEvent) {
+					switch ev.Kind {
+					case ui.PointerPress:
+						hoverSwitchGen++
+						if ev.Button == 0 {
+							keyboardReturn.Set("")
+							quietPointer.Set(false)
+							if syncUnavailable() || menuDisabled.Peek() {
+								trigPrim = false
+								trigBlock = true
+								c.Post(func() {
+									if alive {
+										trigBlock = false
+									}
+								})
+								return
+							}
+							trigPrim = true
+							trigGen = bindingGen
+							trigBlock = false
+						} else {
+							trigPrim = false
+						}
+					case ui.PointerRelease:
+						if ev.Button == 0 {
+							if !trigPrim || trigGen != bindingGen || syncUnavailable() || menuDisabled.Peek() {
+								trigBlock = true
+								c.Post(func() {
+									if alive {
+										trigBlock = false
+									}
+								})
+							}
+							trigPrim = false
+						}
+					case ui.PointerCancel:
+						trigPrim = false
+						trigBlock = false
+					}
+				})
+
+				// Trigger background, active/hover/escape-return face,
+				// and composited badge cutout color.
+				triggerBg := ui.NewMemo(func() s.Color {
+					tok := tokens.Get()
+					dis := effMenuDisabled.Get()
+					anyOpen := activeOpenID.Get() != ""
+					isOpen := itemOpenSig.Get() && !dis
+					switch {
+					case isOpen:
+						return tok.Surface.Pressed
+					case !anyOpen && !dis && !quietPointer.Get() && hoveredSig.Get():
+						return tok.Surface.Hover
+					default:
+						return s.Transparent
+					}
+				})
+
+				trigger.Style(s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					bg := triggerBg.Get()
+					border := s.Transparent
+					anyOpen := activeOpenID.Get() != ""
+					if !anyOpen && keyboardReturn.Get() == menuID && trigger.Focused() && !trigger.FocusVisible() {
+						border = tok.Focus.Ring
+					}
+					return s.Of(
+						s.Background(bg),
+						s.BorderColor(border),
+						s.Hover(s.Background(bg), s.BorderColor(border)),
+						s.Pressed(s.Background(bg), s.BorderColor(border)),
+					)
+				}))
+
+				// Track hover and real pointer motion directly on the trigger
+				// so stationary pointers never steal ownership after scroll or reorder.
+				trigger.OnHover(func(in bool) { hoveredSig.Set(in) })
+				trigger.OnPointerMove(func(lx, ly float32) {
+					wx, wy := trigger.LocalToWindow(lx, ly)
+					moved := !hasPtr || overlay.PointerMoved(wx, wy, lastPtrX, lastPtrY, 1e-3)
+					if !moved {
+						return
+					}
+					lastPtrX, lastPtrY = wx, wy
+					hasPtr = true
+					if quietPointer.Peek() {
+						quietPointer.Set(false)
+					}
+					if !c.Preferences().Hover() || syncUnavailable() || menuDisabled.Peek() {
+						return
+					}
+					cur := activeOpenID.Peek()
+					if cur != "" && cur != menuID {
+						hoverSwitchGen++
+						gen := hoverSwitchGen
+						srcMenu := cur
+						srcOwner := openIDReader.Peek()
+						srcBindGen := bindingGen
+						srcOpenGen := openGen
+						c.Post(func() {
+							if !alive || gen != hoverSwitchGen || srcBindGen != bindingGen || srcOpenGen != openGen || openIDReader.Peek() != srcOwner || syncUnavailable() || menuDisabled.Peek() {
+								return
+							}
+							if curNow := activeOpenID.Peek(); curNow != "" && curNow == srcMenu && curNow != menuID {
+								switchToMenu(menuID, false)
+							}
+						})
+					}
+				})
+				trigger.Children(func() {
+					menuBarTriggerContent(readMenu, effMenuDisabled, triggerBg, tokens)
+				})
+
+				// Sync native MenuBase open transitions back to host openID.
+				ui.Watch(itemOpenSig.Get, func(open, prev bool) {
+					if !alive || syncing || open == prev {
+						return
+					}
+					if open {
+						if trigBlock || syncUnavailable() || menuDisabled.Peek() {
+							syncing = true
+							itemOpenSig.Set(false)
+							syncing = false
+							return
+						}
+						hoverSwitchGen++
+						openGen++
+						syncing = true
+						keyboardReturn.Set("")
+						for k, other := range slots {
+							if k != rowKey && other.openSig.Peek() {
+								other.openSig.Set(false)
+							}
+						}
+						setHostOpen(menuID)
+						trigger.ScrollIntoView(ui.ScrollIntoViewOptions{})
+						syncing = false
+						return
+					}
+					hoverSwitchGen++
+					openGen++
+					if sig := openIDReader.Peek(); sig != nil && sig.Peek() == menuID {
+						syncing = true
+						sig.Set("")
+						syncing = false
+					}
+				})
+
+				var (
+					latestSource   overlay.SubmenuSource[menupkg.MenuGroup]
+					secondarySteal bool
+					blockAction    bool
+				)
+				rootSourceProxy := func(gIdx, rIdx int) ([]menupkg.MenuGroup, overlay.SubmenuSource[menupkg.MenuGroup]) {
+					if latestSource == nil {
+						return nil, nil
+					}
+					return latestSource(gIdx, rIdx)
+				}
+				readGroups := func() []menupkg.MenuGroup {
+					m := readMenu.Get()
+					hasAction := readOnAction() != nil
+					proj, src := projectMenuLevel(m.Groups, hasAction, nil)
+					latestSource = src
+					return proj
+				}
+
+				var pendingIntoGen uint64
+				stepPeer := func(step int) bool {
+					sn := ui.Untrack(snapMemo.Get)
+					idx, ok := sn.byID[menuID]
+					if !ok || len(sn.menus) <= 1 {
+						return false
+					}
+					for n := 1; n < len(sn.menus); n++ {
+						nextIdx := (idx + step*n + len(sn.menus)) % len(sn.menus)
+						if !sn.menus[nextIdx].Disabled {
+							switchToMenu(sn.menus[nextIdx].ID, true)
+							return true
+						}
+					}
+					return false
+				}
+
+				overlay.WithSubmenuSource(parts.Trigger, rootSourceProxy, func() {
+					menupkg.BuildPopupNavigation(parts, readGroups, menupkg.Options{
+						LabelFunc:     readMenuLabel,
+						WidthFunc:     readWidth,
+						MaxHeightFunc: readMaxHeight,
+						OnAction: func(id string) {
+							if blockAction {
+								blockAction = false
+								return
+							}
+							if !alive || syncUnavailable() || menuDisabled.Peek() {
+								return
+							}
+							if fn := ui.Untrack(readOnAction); fn != nil {
+								fn(id)
+							}
+						},
+					}, true, func(panel ui.Element, _ bool) {
+						panel.ObserveInput(func(ev ui.InputEvent) {
+							if !alive {
+								return
+							}
+							switch ev.Kind {
+							case ui.InputPointerDown:
+								blockAction = false
+								secondarySteal = ev.Button != 0
+							case ui.InputPointerUp:
+								if ev.Button == 0 && secondarySteal {
+									secondarySteal = false
+									blockAction = true
+									c.Post(func() {
+										if alive {
+											blockAction = false
+										}
+									})
+								}
+							case ui.InputKeyDown:
+								secondarySteal = false
+								blockAction = false
+							}
+						})
+						ui.OnCleanup(func() {
+							secondarySteal = false
+							blockAction = false
+						})
+						panel.OnKey(func(k ui.KeyEvent) bool {
+							if k.Mods != 0 {
+								return false
+							}
+							if k.Key == ui.KeyEscape {
+								hoverSwitchGen++
+								openGen++
+								keyboardReturn.Set(menuID)
+								quietPointer.Set(true)
+								return false
+							}
+							if !ui.Untrack(panel.FocusWithin) {
+								return false
+							}
+							into, out := ui.KeyRight, ui.KeyLeft
+							if readElementDir(c, panel) == ui.RightToLeft {
+								into, out = out, into
+							}
+							switch k.Key {
+							case out:
+								return stepPeer(-1)
+							case into:
+								// Yield to MenuBase's native handler first: if the
+								// focused row opens a submenu, focus moves out of
+								// panel synchronously; otherwise switch to next peer.
+								pendingIntoGen++
+								gen := pendingIntoGen
+								c.Post(func() {
+									if !alive || gen != pendingIntoGen || !panel.Valid() {
+										return
+									}
+									if activeOpenID.Peek() == menuID && ui.Untrack(panel.FocusWithin) {
+										stepPeer(1)
+									}
+								})
+								return false
+							}
+							return false
+						})
+					})
+				})
+			})
+		})
+	})
+
 	return bar
 }
 
-func menuBarTriggerContent(c *ui.Context, trigger ui.Element, menu MenuBarMenu, cutout ui.Color) {
-	trigDisabled := trigger.IsDisabled()
-	trigger.Children(func() {
-		if menu.Icon != nil {
-			if menu.IconBadge != nil {
-				bo := *menu.IconBadge
-				bo.Size = badge.BadgeSmall
-				bo.Decorative = true
-				bo.Disabled = bo.Disabled || trigDisabled
-				if bo.CutoutColor.A == 0 && !bo.NoCutout {
-					bo.CutoutColor = cutout
-				}
-				c.Key("icon-badge")
-				badge.BadgeBox(c, bo, func() {
-					ui.Icon(c, menu.Icon).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
-				})
-			} else {
-				ui.Icon(c, menu.Icon).Size(theme.IconSmall, theme.IconSmall)
+func menuBarTriggerContent(
+	readMenu *ui.Memo[MenuBarMenu],
+	disabled ui.Reader[bool],
+	triggerBg ui.Reader[s.Color],
+	tokens ui.Reader[*theme.Tokens],
+) {
+	readIcon := ui.NewMemo(func() *ui.SVG { return readMenu.Get().Icon })
+	hasIcon := ui.NewMemo(func() bool { return readIcon.Get() != nil })
+	hasIconBadge := ui.NewMemo(func() bool { return readMenu.Get().IconBadge != nil })
+	hasIconWithBadge := ui.NewMemo(func() bool { return hasIcon.Get() && hasIconBadge.Get() })
+	hasIconNoBadge := ui.NewMemo(func() bool { return hasIcon.Get() && !hasIconBadge.Get() })
+	hasIconBadgeFallback := ui.NewMemo(func() bool { return !hasIcon.Get() && hasIconBadge.Get() })
+	hasBadge := ui.NewMemo(func() bool { return readMenu.Get().Badge != nil })
+
+	cutoutColor := ui.NewMemo(func() s.Color {
+		tok := tokens.Get()
+		return theme.Composite(triggerBg.Get(), tok.Surface.Canvas)
+	})
+
+	ui.Show(hasIconWithBadge, func() {
+		badgeOpts := func() badge.Options {
+			m := readMenu.Get()
+			if m.IconBadge == nil {
+				return badge.Options{}
 			}
+			bo := *m.IconBadge
+			bo.Size = badge.BadgeSmall
+			bo.Decorative = true
+			bo.Disabled = bo.Disabled || disabled.Get()
+			if bo.CutoutColor.A == 0 && !bo.NoCutout {
+				bo.CutoutColor = cutoutColor.Get()
+			}
+			return bo
 		}
-		ui.Text(c, menu.Label)
-		if menu.Icon == nil && menu.IconBadge != nil {
-			bo := *menu.IconBadge
+		badge.BadgeBox(badgeOpts, func() {
+			ui.DynamicOn(readIcon.Get, func(svg *ui.SVG) {
+				if svg == nil {
+					return
+				}
+				ui.Icon(svg).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall)).AccessHidden(true)
+			})
+		})
+	})
+
+	ui.Show(hasIconNoBadge, func() {
+		ui.DynamicOn(readIcon.Get, func(svg *ui.SVG) {
+			if svg == nil {
+				return
+			}
+			ui.Icon(svg).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall))
+		})
+	})
+
+	ui.Text(func() string { return readMenu.Get().Label })
+
+	ui.Show(hasIconBadgeFallback, func() {
+		badge.Badge(func() badge.Options {
+			m := readMenu.Get()
+			if m.IconBadge == nil {
+				return badge.Options{}
+			}
+			bo := *m.IconBadge
 			bo.Size = badge.BadgeSmall
 			bo.Decorative = true
 			bo.NoCutout = true
-			bo.Disabled = bo.Disabled || trigDisabled
-			c.Key("icon-badge-fallback")
-			badge.Badge(c, bo)
-		}
-		if menu.Badge != nil {
-			bo := *menu.Badge
+			bo.Disabled = bo.Disabled || disabled.Get()
+			return bo
+		})
+	})
+
+	ui.Show(hasBadge, func() {
+		badge.Badge(func() badge.Options {
+			m := readMenu.Get()
+			if m.Badge == nil {
+				return badge.Options{}
+			}
+			bo := *m.Badge
 			bo.Size = badge.BadgeSmall
 			bo.Decorative = true
 			bo.NoCutout = true
-			bo.Disabled = bo.Disabled || trigDisabled
-			c.Key("badge")
-			badge.Badge(c, bo)
-		}
+			bo.Disabled = bo.Disabled || disabled.Get()
+			return bo
+		})
 	})
 }

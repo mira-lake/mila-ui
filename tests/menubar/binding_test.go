@@ -3,35 +3,41 @@ package menubar_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menubar"
 )
 
 func TestMissingBindingRendersNoControl(t *testing.T) {
-	ui.NewTester(func(c *ui.Context) {
-		if menubar.MenuBar(c, nil, nil, menubar.Options{}).Valid() {
+	testkit.New(t, func() {
+		if menubar.MenuBar(nil, []menubar.MenuBarMenu(nil), menubar.Options{}).Valid() {
 			t.Error("unexpected control for missing binding")
 		}
-	}, 200, 120)
+	}, testkit.WithSize(200, 120))
 }
 
 func TestRemovingBindingRemovesLayoutSlot(t *testing.T) {
-	id := ""
-	binding := &id
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Gap(10).Children(func() {
-			ui.Text(c, "Before")
-			menubar.MenuBar(c.Key("menu"), binding, nil, menubar.Options{Label: "Commands"})
-			ui.Text(c, "After")
+	id := ui.NewSignal("")
+	binding := ui.NewSignal(id)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Gap(10)).Children(func() {
+			ui.Text("Before")
+			menubar.MenuBar(nil, []menubar.MenuBarMenu(nil), menubar.Options{
+				OpenIDFunc: binding.Get,
+				Label:      "Commands",
+			})
+			ui.Text("After")
 		})
-	}, 320, 200)
+	}, testkit.WithSize(320, 200))
+	tt := h.Tester
 	if _, ok := tt.AccessByRole(ui.RoleMenuBar, "Commands"); !ok {
 		t.Fatal("bound control is missing")
 	}
-	id = "file"
-	binding = nil
+	id.Set("file")
+	binding.Set(nil)
 	tt.Frame()
-	if id != "" {
+	if id.Peek() != "" {
 		t.Error("removing binding did not retire open state")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleMenuBar, ""); ok {

@@ -1,8 +1,10 @@
 package toolbar
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -18,25 +20,32 @@ func (item Item) accessibleLabel() string {
 	return toolbarcore.AccessibleLabel(item.Label, item.filterValue())
 }
 
-func measureTrailingBadge(c *ui.Context, item Item, b badge.Options) float32 {
+func measureTrailingBadge(c *ui.Context, mt *textmeasure.Table, tok *theme.Tokens, item Item, b badge.Options) float32 {
 	if value := item.filterValue(); value != "" {
-		w, _ := c.MeasureText(0, ui.Span{Text: value, Font: c.Theme().Font, Size: theme.TokensOf(c).Typography.Micro, Weight: 400, Features: "tnum"})
+		w := measureText(c, mt, value, nativeFont(tok), tok.Typography.Micro, s.Regular, "tnum")
 		return toolbarcore.FilterBadgeWidth(w)
 	}
-	return measureSmallBadgeWidth(c, b)
+	return measureSmallBadgeWidth(c, mt, tok, b)
 }
 
-func filterCounter(c *ui.Context, value string, disabled bool) {
-	tok := theme.TokensOf(c)
-	ink := tok.Text.Muted
-	if disabled {
-		ink = tok.Disabled.Text
-	}
-	ui.Text(c.Key("filter-value"), value).FontSize(tok.Typography.Micro).FontWeight(400).FontFeatures("tnum").
-		TextColor(ink).SingleLine().Shrink(0).AccessHidden(true)
+func filterCounter(readValue func() string, readDisabled func() bool, tokens ui.Reader[*theme.Tokens]) {
+	ui.Text(readValue).Style(
+		s.FontWeight(s.Regular),
+		s.FontFeatures("tnum"),
+		s.MaxLines(1),
+		s.NoShrink(true),
+		s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			ink := tok.Text.Muted
+			if readDisabled() {
+				ink = tok.Disabled.Text
+			}
+			return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(ink))
+		}),
+	).AccessHidden(true)
 }
 
-func filterWashColor(tok theme.Tokens, kind toolbarcore.FilterWashKind) ui.Color {
+func filterWashColor(tok *theme.Tokens, kind toolbarcore.FilterWashKind) s.Color {
 	switch kind {
 	case toolbarcore.FilterWashSelectionPressed:
 		return tok.Selection.SurfacePressed
@@ -51,55 +60,161 @@ func filterWashColor(tok theme.Tokens, kind toolbarcore.FilterWashKind) ui.Color
 	}
 }
 
-func styleFilter(tok theme.Tokens, elem ui.Element, selected, open bool) {
-	res := toolbarcore.ResolveFilterFace(toolbarcore.FilterFaceInput{
-		Disabled: elem.IsDisabled(), Selected: selected, Open: open,
-		Hovered: elem.Hovered(), Pressed: elem.Pressed(), Focused: elem.Focused(),
-		FocusVisible: elem.FocusVisible(), StrokeElevation: tok.Traits.StrokeElevation,
-		FocusOffset: tok.Focus.Offset, FocusWidth: tok.Focus.Width,
-		StrongBorderW: theme.BorderWidthStrong, ControlRadius: tok.Radius.Control,
+func resolveFilterResult(tok *theme.Tokens, elem ui.Element, selected, open, hovered, pressed, disabled bool) toolbarcore.FilterFaceResult {
+	focused := elem.Valid() && elem.Focused()
+	focusVis := elem.Valid() && elem.FocusVisible()
+	return toolbarcore.ResolveFilterFace(toolbarcore.FilterFaceInput{
+		Disabled:        disabled,
+		Selected:        selected,
+		Open:            open,
+		Hovered:         hovered,
+		Pressed:         pressed,
+		Focused:         focused,
+		FocusVisible:    focusVis,
+		StrokeElevation: tok.Traits.StrokeElevation,
+		FocusOffset:     tok.Focus.Offset,
+		FocusWidth:      tok.Focus.Width,
+		StrongBorderW:   theme.BorderWidthStrong,
+		ControlRadius:   tok.Radius.Control,
 	})
+}
+
+func filterStyleAttr(tok *theme.Tokens, elem ui.Element, selected, open, hovered, pressed, disabled bool) s.Attr {
+	res := resolveFilterResult(tok, elem, selected, open, hovered, pressed, disabled)
 	ink := tok.Text.Secondary
 	if res.DisabledInk {
 		ink = tok.Disabled.Text
 	} else if res.PrimaryInk {
 		ink = tok.Text.Primary
 	}
-	elem.Background(ui.Transparent).Border(1, ui.Transparent).TextColor(ink)
-	tok.ConfigureFocusRing(elem, false).FocusRingOffset(-3)
 	if tok.Traits.StrokeElevation {
-		styleBlackToolbarAction(tok, elem, open)
-	} else if res.Wash != toolbarcore.FilterWashNone {
-		wash, radius := filterWashColor(tok, res.Wash), tok.Radius.Control
-		elem.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 4, W: max(0, r.W-2), H: max(0, r.H-8)}, wash, radius)
-		})
-	}
-	if res.ShowUnderline {
-		mark := tok.Selection.Mark
-		if res.DisabledMark {
-			mark = tok.Disabled.Icon
+		bg := tok.Surface.Canvas
+		edge := s.Transparent
+		if !disabled && (open || hovered || pressed) {
+			edge = tok.Border.Strong
 		}
-		ring := tok.Focus.Ring
-		elem.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		ov := s.Of(s.Background(bg), s.BorderColor(edge), s.TextColor(ink))
+		return s.Of(
+			s.Background(bg),
+			s.BorderWidth(theme.BorderWidthBase),
+			s.BorderColor(edge),
+			s.TextColor(ink),
+			s.Hover(ov),
+			s.Pressed(ov),
+			s.Disabled(ov),
+		)
+	}
+	ov := s.Of(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.TextColor(ink))
+	return s.Of(
+		s.Background(s.Transparent),
+		s.BorderWidth(theme.BorderWidthBase),
+		s.BorderColor(s.Transparent),
+		s.TextColor(ink),
+		s.Hover(ov),
+		s.Pressed(ov),
+		s.Disabled(ov),
+	)
+}
+
+func configureFilterFocusRing(tok *theme.Tokens, elem ui.Element, disabled bool) {
+	if !elem.Valid() {
+		return
+	}
+	if tok.Traits.StrokeElevation {
+		elem.FocusRing(false)
+		return
+	}
+	tok.ConfigureFocusRing(elem, false).FocusRingOffset(-3)
+}
+
+func attachFilterPainters(
+	elem ui.Element,
+	faceMemo *ui.Memo[toolbarcore.InlineFaceResult[s.Color]],
+	readToggled func() bool,
+	readOpen func() bool,
+	readHovered func() bool,
+	readPressed func() bool,
+	readDisabled func() bool,
+	tokens ui.Reader[*theme.Tokens],
+) {
+	ui.Effect(func() {
+		if !elem.Valid() {
+			return
+		}
+		isFilter := faceMemo.Get().IsFilter
+		_ = tokens.Get()
+		if isFilter {
+			_ = readToggled()
+			_ = readOpen()
+			_ = readHovered()
+			_ = readPressed()
+			_ = readDisabled()
+			_ = elem.Focused()
+			_ = elem.FocusVisible()
+			elem.Repaint()
+		}
+	})
+
+	elem.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !faceMemo.Peek().IsFilter {
+			return
+		}
+		tok := tokens.Peek()
+		if tok.Traits.StrokeElevation {
+			return
+		}
+		dis := p.Disabled() || ui.Untrack(readDisabled)
+		res := ui.Untrack(func() toolbarcore.FilterFaceResult {
+			return resolveFilterResult(tok, elem, readToggled(), readOpen(), readHovered(), readPressed(), dis)
+		})
+		if res.Wash == toolbarcore.FilterWashNone {
+			return
+		}
+		wash := resolvePainterColor(p, tok, filterWashColor(tok, res.Wash))
+		p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 4, W: max(float32(0), r.W-2), H: max(float32(0), r.H-8)}, wash, tok.Radius.Control)
+	})
+
+	elem.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if !faceMemo.Peek().IsFilter {
+			return
+		}
+		tok := tokens.Peek()
+		dis := p.Disabled() || ui.Untrack(readDisabled)
+		res := ui.Untrack(func() toolbarcore.FilterFaceResult {
+			return resolveFilterResult(tok, elem, readToggled(), readOpen(), readHovered(), readPressed(), dis)
+		})
+		if res.ShowUnderline {
+			mark := tok.Selection.Mark
+			if res.DisabledMark {
+				mark = tok.Disabled.Icon
+			}
+			mark = resolvePainterColor(p, tok, mark)
 			if ux, uy, uw, uh, ur, ok := toolbarcore.FilterUnderlineGeometry(r.X, r.Y, r.W, r.H); ok {
 				p.Fill(ui.Rect{X: ux, Y: uy, W: uw, H: uh}, mark, ur)
 			}
-			if res.PaintOLEDFocus {
-				e := res.OLEDFocusExpand
-				p.Stroke(ui.Rect{X: r.X - e, Y: r.Y - e, W: r.W + 2*e, H: r.H + 2*e}, ring, res.OLEDFocusRadius, res.OLEDFocusWidth)
-			}
-		})
-	}
+		}
+		if res.PaintOLEDFocus {
+			ring := resolvePainterColor(p, tok, tok.Focus.Ring)
+			e := res.OLEDFocusExpand
+			p.Border(ui.Rect{X: r.X - e, Y: r.Y - e, W: r.W + 2*e, H: r.H + 2*e}, ring, res.OLEDFocusWidth, res.OLEDFocusRadius)
+		} else if tok.Traits.StrokeElevation && !dis && elem.Valid() && ui.Untrack(elem.FocusVisible) {
+			tok.PaintFocusRing(p, r, tok.Radius.Control, false)
+		}
+	})
 }
 
-func styleBlackToolbarAction(tok theme.Tokens, elem ui.Element, open bool) {
-	edge := ui.Transparent
-	if !elem.IsDisabled() && (open || elem.Hovered() || elem.Pressed()) {
+func blackToolbarActionAttr(tok *theme.Tokens, elem ui.Element, open, hovered, pressed, disabled bool) s.Attr {
+	edge := s.Transparent
+	if !disabled && (open || hovered || pressed) {
 		edge = tok.Border.Strong
 	}
-	elem.FocusRing(false).Background(tok.Surface.Canvas).Border(1, edge)
-	if !elem.IsDisabled() && elem.FocusVisible() {
-		tok.ApplyFocusRing(elem, false)
-	}
+	ov := s.Of(s.Background(tok.Surface.Canvas), s.BorderColor(edge))
+	return s.Of(
+		s.Background(tok.Surface.Canvas),
+		s.BorderWidth(theme.BorderWidthBase),
+		s.BorderColor(edge),
+		s.Hover(ov),
+		s.Pressed(ov),
+		s.Disabled(ov),
+	)
 }

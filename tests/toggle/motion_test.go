@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -14,39 +16,44 @@ import (
 func TestSwitchPressSwellAndSpringSettlePreserveLayout(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(fmt.Sprint(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := app.Tokens()
-			on := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-					toggle.Switch(c.Key("sw"), &on, toggle.SwitchOptions{Label: "Tactile"})
+			on := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				tokens := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.Height(s.Fill),
+					s.Padding(20),
+					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+				).Children(func() {
+					toggle.Switch(on, toggle.SwitchOptions{Label: "Tactile"})
 				})
-			}, 160, 96)
+			}, testkit.WithSize(160, 96), testkit.WithMode(mode))
 
-			rest := switchAccess(t, tt, "Tactile")
-			restImg := bytes.Clone(tt.Image().Pix)
+			rest := switchAccess(t, h, "Tactile")
+			restImg := bytes.Clone(h.Image().Pix)
 
 			// Press and hold without dragging: thumb stretches/swells visibly while layout stays fixed.
-			x, y := rest.Bounds.X+12, rest.Bounds.Y+rest.Bounds.H/2
-			tt.Press(x, y)
-			tt.Advance(90 * time.Millisecond)
+			pt := ui.Point{X: rest.Bounds.X + 12, Y: rest.Bounds.Y + rest.Bounds.H/2}
+			h.Press(pt, 0)
+			h.AssertBudget("press swell", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+				h.Advance(90 * time.Millisecond)
+			})
 
-			pressed := switchAccess(t, tt, "Tactile")
+			pressed := switchAccess(t, h, "Tactile")
 			if pressed.Bounds != rest.Bounds {
 				t.Fatalf("press altered layout bounds: %+v -> %+v", rest.Bounds, pressed.Bounds)
 			}
-			if bytes.Equal(restImg, tt.Image().Pix) {
+			if bytes.Equal(restImg, h.Image().Pix) {
 				t.Fatalf("mode %s press produced no visible thumb swell/stretch", mode)
 			}
 
 			// Release on the switch commits toggle cleanly once and settles with zero pending frames.
-			tt.Release(x, y)
-			if !on {
+			h.Release(pt)
+			if !on.Peek() {
 				t.Fatalf("mode %s press-release did not toggle", mode)
 			}
-			tt.Advance(time.Second)
-			if tt.FramePending() {
+			h.Advance(time.Second)
+			if motionPending(h) {
 				t.Fatalf("mode %s switch kept requesting frames after settle", mode)
 			}
 		})
@@ -56,15 +63,15 @@ func TestSwitchPressSwellAndSpringSettlePreserveLayout(t *testing.T) {
 func TestSwitchDragAcrossMidpointCommitsOnceInsideAndOutside(t *testing.T) {
 	for _, releaseOutside := range []bool{false, true} {
 		t.Run(fmt.Sprintf("outside=%t", releaseOutside), func(t *testing.T) {
-			on := false
+			on := ui.NewSignal(false)
 			changes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(24).Children(func() {
-					toggle.Switch(c.Key("sw"), &on, toggle.SwitchOptions{Label: "Power"}).OnChange(func() { changes++ })
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+					toggle.Switch(on, toggle.SwitchOptions{Label: "Power"}).OnChange(func() { changes++ })
 				})
-			}, 200, 96)
+			}, testkit.WithSize(200, 96))
 
-			r := switchAccess(t, tt, "Power").Bounds
+			r := switchAccess(t, h, "Power").Bounds
 			startX, y := r.X+12, r.Y+r.H/2
 			endX := r.X + 34
 			if releaseOutside {
@@ -72,18 +79,18 @@ func TestSwitchDragAcrossMidpointCommitsOnceInsideAndOutside(t *testing.T) {
 			}
 
 			// Drag OFF -> ON past midpoint.
-			tt.Press(startX, y)
-			tt.Move(startX+12, y)
-			tt.Advance(40 * time.Millisecond)
-			if on || changes != 0 {
-				t.Fatalf("drag mutated or notified before release: on=%v changes=%d", on, changes)
+			h.Press(ui.Point{X: startX, Y: y}, 0)
+			h.MoveTo(ui.Point{X: startX + 12, Y: y})
+			h.Advance(40 * time.Millisecond)
+			if on.Peek() || changes != 0 {
+				t.Fatalf("drag mutated or notified before release: on=%v changes=%d", on.Peek(), changes)
 			}
-			tt.Move(endX, y)
-			tt.Release(endX, y)
-			if !on || changes != 1 || !switchAccess(t, tt, "Power").Checked {
-				t.Fatalf("drag OFF->ON failed: on=%v changes=%d checked=%v", on, changes, switchAccess(t, tt, "Power").Checked)
+			h.MoveTo(ui.Point{X: endX, Y: y})
+			h.Release(ui.Point{X: endX, Y: y})
+			if !on.Peek() || changes != 1 || !switchAccess(t, h, "Power").Checked {
+				t.Fatalf("drag OFF->ON failed: on=%v changes=%d checked=%v", on.Peek(), changes, switchAccess(t, h, "Power").Checked)
 			}
-			tt.Advance(time.Second)
+			h.Advance(time.Second)
 
 			// Drag ON -> OFF past midpoint.
 			onStartX := r.X + 32
@@ -91,223 +98,224 @@ func TestSwitchDragAcrossMidpointCommitsOnceInsideAndOutside(t *testing.T) {
 			if releaseOutside {
 				onEndX = r.X - 18
 			}
-			tt.Press(onStartX, y)
-			tt.Move(onEndX, y)
-			tt.Release(onEndX, y)
-			if on || changes != 2 || switchAccess(t, tt, "Power").Checked {
-				t.Fatalf("drag ON->OFF failed: on=%v changes=%d checked=%v", on, changes, switchAccess(t, tt, "Power").Checked)
+			h.Press(ui.Point{X: onStartX, Y: y}, 0)
+			h.MoveTo(ui.Point{X: onEndX, Y: y})
+			h.Release(ui.Point{X: onEndX, Y: y})
+			if on.Peek() || changes != 2 || switchAccess(t, h, "Power").Checked {
+				t.Fatalf("drag ON->OFF failed: on=%v changes=%d checked=%v", on.Peek(), changes, switchAccess(t, h, "Power").Checked)
 			}
 		})
 	}
 }
 
 func TestSwitchDragBelowMidpointOrReturnedCancelsWithoutChange(t *testing.T) {
-	on := false
+	on := ui.NewSignal(false)
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			toggle.Switch(c.Key("sw"), &on, toggle.SwitchOptions{Label: "Cancel"}).OnChange(func() { changes++ })
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+			toggle.Switch(on, toggle.SwitchOptions{Label: "Cancel"}).OnChange(func() { changes++ })
 		})
-	}, 200, 96)
+	}, testkit.WithSize(200, 96))
 
-	r := switchAccess(t, tt, "Cancel").Bounds
+	r := switchAccess(t, h, "Cancel").Bounds
 	x, y := r.X+12, r.Y+r.H/2
-	restImg := bytes.Clone(tt.Image().Pix)
+	restImg := bytes.Clone(h.Image().Pix)
 
 	// Case 1: drag past 4-DIP deadzone (+7 DIP = 35% < 50%) and release inside.
-	tt.Press(x, y)
-	tt.Move(x+7, y)
-	tt.Advance(40 * time.Millisecond)
-	tt.Release(x+7, y)
-	if on || changes != 0 {
-		t.Fatalf("sub-midpoint drag toggled or notified: on=%v changes=%d", on, changes)
+	h.Press(ui.Point{X: x, Y: y}, 0)
+	h.MoveTo(ui.Point{X: x + 7, Y: y})
+	h.Advance(40 * time.Millisecond)
+	h.Release(ui.Point{X: x + 7, Y: y})
+	if on.Peek() || changes != 0 {
+		t.Fatalf("sub-midpoint drag toggled or notified: on=%v changes=%d", on.Peek(), changes)
 	}
-	tt.Advance(time.Second)
+	h.Advance(time.Second)
 
 	// Case 2: drag past midpoint (+18 DIP = 90%), then drag back to +5 DIP (25%) and release inside.
-	tt.Press(x, y)
-	tt.Move(x+18, y)
-	tt.Advance(30 * time.Millisecond)
-	tt.Move(x+5, y)
-	tt.Advance(30 * time.Millisecond)
-	tt.Release(x+5, y)
-	if on || changes != 0 {
-		t.Fatalf("returned drag toggled or notified: on=%v changes=%d", on, changes)
+	h.Press(ui.Point{X: x, Y: y}, 0)
+	h.MoveTo(ui.Point{X: x + 18, Y: y})
+	h.Advance(30 * time.Millisecond)
+	h.MoveTo(ui.Point{X: x + 5, Y: y})
+	h.Advance(30 * time.Millisecond)
+	h.Release(ui.Point{X: x + 5, Y: y})
+	if on.Peek() || changes != 0 {
+		t.Fatalf("returned drag toggled or notified: on=%v changes=%d", on.Peek(), changes)
 	}
-	tt.Move(180, 80)
-	tt.Advance(time.Second)
-	if !bytes.Equal(restImg, tt.Image().Pix) {
+	h.MoveTo(ui.Point{X: 180, Y: 80})
+	h.Advance(time.Second)
+	if !bytes.Equal(restImg, h.Image().Pix) {
 		t.Fatal("reverted drag did not spring cleanly back to rest")
 	}
 }
 
 func TestSwitchDragWorksInRTLAndSwitchRowRestrictsDragToTrack(t *testing.T) {
 	// RTL drag: OFF is on the right, ON is on the left.
-	rtlOn := false
+	rtlOn := ui.NewSignal(false)
 	rtlChanges := 0
-	ttRTL := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			toggle.Switch(c.Key("rtl"), &rtlOn, toggle.SwitchOptions{Label: "RTL"}).OnChange(func() { rtlChanges++ })
+	hRTL := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+			toggle.Switch(rtlOn, toggle.SwitchOptions{Label: "RTL"}).OnChange(func() { rtlChanges++ })
 		})
-	}, 200, 96)
-	ttRTL.SetDirection(ui.RightToLeft)
-	rr := switchAccess(t, ttRTL, "RTL").Bounds
-	ttRTL.Press(rr.X+rr.W-12, rr.Y+rr.H/2)
-	ttRTL.Move(rr.X+8, rr.Y+rr.H/2)
-	ttRTL.Release(rr.X+8, rr.Y+rr.H/2)
-	if !rtlOn || rtlChanges != 1 {
-		t.Fatalf("RTL drag right-to-left did not toggle once: on=%v changes=%d", rtlOn, rtlChanges)
+	}, testkit.WithSize(200, 96))
+	hRTL.SetDirection(ui.RightToLeft)
+	rr := switchAccess(t, hRTL, "RTL").Bounds
+	hRTL.Press(ui.Point{X: rr.X + rr.W - 12, Y: rr.Y + rr.H/2}, 0)
+	hRTL.MoveTo(ui.Point{X: rr.X + 8, Y: rr.Y + rr.H/2})
+	hRTL.Release(ui.Point{X: rr.X + 8, Y: rr.Y + rr.H/2})
+	if !rtlOn.Peek() || rtlChanges != 1 {
+		t.Fatalf("RTL drag right-to-left did not toggle once: on=%v changes=%d", rtlOn.Peek(), rtlChanges)
 	}
 
 	// SwitchRow: dragging across label text does not engage thumb drag; dragging track commits once.
-	rowOn := false
+	rowOn := ui.NewSignal(false)
 	rowChanges := 0
-	ttRow := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(300).Padding(16).Children(func() {
-			toggle.SwitchRow(c.Key("row"), &rowOn, toggle.SwitchRowOptions{
+	hRow := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300), s.Padding(16)).Children(func() {
+			toggle.SwitchRow(rowOn, toggle.SwitchRowOptions{
 				Title:       "Sync settings",
 				Description: "Keep configuration synchronized.",
 			}).OnChange(func() { rowChanges++ })
 		})
-	}, 340, 120)
+	}, testkit.WithSize(340, 120))
 
-	row := switchAccess(t, ttRow, "Sync settings").Bounds
-	// Dragging across the SwitchRow label must NOT drag the thumb across the track,
-	// and releasing off the label cancels cleanly without toggling.
-	ttRow.Press(row.X+20, row.Y+18)
-	ttRow.Move(row.X+70, row.Y+18)
-	ttRow.Advance(40 * time.Millisecond)
-	if rowOn || rowChanges != 0 {
-		t.Fatalf("dragging over SwitchRow label mutated state: on=%v changes=%d", rowOn, rowChanges)
+	row := switchAccess(t, hRow, "Sync settings").Bounds
+	hRow.Press(ui.Point{X: row.X + 20, Y: row.Y + 18}, 0)
+	hRow.MoveTo(ui.Point{X: row.X + 70, Y: row.Y + 18})
+	hRow.Advance(40 * time.Millisecond)
+	if rowOn.Peek() || rowChanges != 0 {
+		t.Fatalf("dragging over SwitchRow label mutated state: on=%v changes=%d", rowOn.Peek(), rowChanges)
 	}
-	ttRow.Move(row.X+70, row.Y+90)
-	ttRow.Release(row.X+70, row.Y+90)
-	if rowOn || rowChanges != 0 {
-		t.Fatalf("cancelled drag over SwitchRow label toggled switch: on=%v changes=%d", rowOn, rowChanges)
+	hRow.MoveTo(ui.Point{X: row.X + 70, Y: row.Y + 90})
+	hRow.Release(ui.Point{X: row.X + 70, Y: row.Y + 90})
+	if rowOn.Peek() || rowChanges != 0 {
+		t.Fatalf("cancelled drag over SwitchRow label toggled switch: on=%v changes=%d", rowOn.Peek(), rowChanges)
 	}
 
 	// Dragging across the track at the end of SwitchRow commits once.
 	trackStartX := row.X + row.W - 34
 	trackEndX := row.X + row.W - 8
 	trackY := row.Y + 18
-	ttRow.Press(trackStartX, trackY)
-	ttRow.Move(trackEndX, trackY)
-	ttRow.Release(trackEndX, trackY)
-	if !rowOn || rowChanges != 1 {
-		t.Fatalf("dragging SwitchRow track did not commit once: on=%v changes=%d", rowOn, rowChanges)
+	hRow.Press(ui.Point{X: trackStartX, Y: trackY}, 0)
+	hRow.MoveTo(ui.Point{X: trackEndX, Y: trackY})
+	hRow.Release(ui.Point{X: trackEndX, Y: trackY})
+	if !rowOn.Peek() || rowChanges != 1 {
+		t.Fatalf("dragging SwitchRow track did not commit once: on=%v changes=%d", rowOn.Peek(), rowChanges)
 	}
 
 	// Dragging SwitchRow track less than half reverts cleanly with zero extra OnChange.
-	ttRow.Press(trackEndX, trackY)
-	ttRow.Move(trackEndX-7, trackY)
-	ttRow.Release(trackEndX-7, trackY)
-	if !rowOn || rowChanges != 1 {
-		t.Fatalf("sub-midpoint SwitchRow track drag changed state: on=%v changes=%d", rowOn, rowChanges)
+	hRow.Press(ui.Point{X: trackEndX, Y: trackY}, 0)
+	hRow.MoveTo(ui.Point{X: trackEndX - 7, Y: trackY})
+	hRow.Release(ui.Point{X: trackEndX - 7, Y: trackY})
+	if !rowOn.Peek() || rowChanges != 1 {
+		t.Fatalf("sub-midpoint SwitchRow track drag changed state: on=%v changes=%d", rowOn.Peek(), rowChanges)
 	}
 }
 
 func TestSwitchBusyDisabledLockDragAndReduceMotionKeepsDragFunctional(t *testing.T) {
-	// Busy / Disabled lock drag completely.
 	for _, kind := range []string{"busy", "disabled"} {
-		on := false
+		on := ui.NewSignal(false)
 		changes := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(20).Children(func() {
-				toggle.Switch(c.Key("sw"), &on, toggle.SwitchOptions{
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+				toggle.Switch(on, toggle.SwitchOptions{
 					Label:    "Locked",
 					Busy:     kind == "busy",
 					Disabled: kind == "disabled",
 				}).OnChange(func() { changes++ })
 			})
-		}, 160, 96)
-		r := switchAccess(t, tt, "Locked").Bounds
-		tt.Press(r.X+12, r.Y+r.H/2)
-		tt.Move(r.X+36, r.Y+r.H/2)
-		tt.Release(r.X+36, r.Y+r.H/2)
-		if on || changes != 0 {
-			t.Fatalf("%s switch allowed drag commit: on=%v changes=%d", kind, on, changes)
+		}, testkit.WithSize(160, 96))
+		r := switchAccess(t, h, "Locked").Bounds
+		h.Press(ui.Point{X: r.X + 12, Y: r.Y + r.H/2}, 0)
+		h.MoveTo(ui.Point{X: r.X + 36, Y: r.Y + r.H/2})
+		h.Release(ui.Point{X: r.X + 36, Y: r.Y + r.H/2})
+		if on.Peek() || changes != 0 {
+			t.Fatalf("%s switch allowed drag commit: on=%v changes=%d", kind, on.Peek(), changes)
 		}
 	}
 
 	// ReduceMotion preserves drag-to-toggle while snapping with zero lingering frames.
-	on := false
+	on := ui.NewSignal(false)
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			toggle.Switch(c.Key("rm"), &on, toggle.SwitchOptions{Label: "Instant", ReduceMotion: true}).OnChange(func() { changes++ })
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			toggle.Switch(on, toggle.SwitchOptions{Label: "Instant", ReduceMotion: true}).OnChange(func() { changes++ })
 		})
-	}, 160, 96)
-	r := switchAccess(t, tt, "Instant").Bounds
-	tt.Press(r.X+12, r.Y+r.H/2)
-	tt.Move(r.X+34, r.Y+r.H/2)
-	tt.Release(r.X+34, r.Y+r.H/2)
-	if !on || changes != 1 || tt.FramePending() {
-		t.Fatalf("ReduceMotion drag: on=%v changes=%d pending=%v", on, changes, tt.FramePending())
+	}, testkit.WithSize(160, 96))
+	r := switchAccess(t, h, "Instant").Bounds
+	h.Press(ui.Point{X: r.X + 12, Y: r.Y + r.H/2}, 0)
+	h.MoveTo(ui.Point{X: r.X + 34, Y: r.Y + r.H/2})
+	h.Release(ui.Point{X: r.X + 34, Y: r.Y + r.H/2})
+	if !on.Peek() || changes != 1 || motionPending(h) {
+		t.Fatalf("ReduceMotion drag: on=%v changes=%d pending=%v", on.Peek(), changes, motionPending(h))
 	}
 }
 
 func TestSwitchDragSourceSwapAndHostMutationAbortUntilRelease(t *testing.T) {
-	// Case A: swapping the bound pointer mid-drag must abort the entire press
+	// Case A: swapping the bound signal mid-drag must abort the entire press
 	// until release so continuing to drag cannot mutate the new binding.
-	a, b := false, false
-	target := &a
+	a := ui.NewSignal(false)
+	b := ui.NewSignal(false)
+	target := ui.NewSignal[ui.Reader[bool]](a)
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			toggle.Switch(c.Key("sw"), target, toggle.SwitchOptions{Label: "Swap"}).OnChange(func() { changes++ })
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+			toggle.Switch(nil, toggle.SwitchOptions{
+				ValueFunc: target.Get,
+				Label:     "Swap",
+			}).OnChange(func() { changes++ })
 		})
-	}, 200, 96)
+	}, testkit.WithSize(200, 96))
 
-	r := switchAccess(t, tt, "Swap").Bounds
+	r := switchAccess(t, h, "Swap").Bounds
 	startX, y := r.X+12, r.Y+r.H/2
-	tt.Press(startX, y)
-	tt.Move(startX+7, y)
-	target = &b
-	tt.Frame()
-	tt.Move(startX+27, y)
-	tt.Release(startX+27, y)
-	if a || b || changes != 0 {
-		t.Fatalf("source swap mid-drag mutated target: a=%v b=%v changes=%d", a, b, changes)
+	h.Press(ui.Point{X: startX, Y: y}, 0)
+	h.MoveTo(ui.Point{X: startX + 7, Y: y})
+	target.Set(b)
+	h.Frame()
+	h.MoveTo(ui.Point{X: startX + 27, Y: y})
+	h.Release(ui.Point{X: startX + 27, Y: y})
+	if a.Peek() || b.Peek() || changes != 0 {
+		t.Fatalf("source swap mid-drag mutated target: a=%v b=%v changes=%d", a.Peek(), b.Peek(), changes)
 	}
 
 	// A fresh drag after release must work normally on the new binding.
-	tt.Press(startX, y)
-	tt.Move(startX+27, y)
-	tt.Release(startX+27, y)
-	if a || !b || changes != 1 {
-		t.Fatalf("fresh drag after swap failed: a=%v b=%v changes=%d", a, b, changes)
+	h.Press(ui.Point{X: startX, Y: y}, 0)
+	h.MoveTo(ui.Point{X: startX + 27, Y: y})
+	h.Release(ui.Point{X: startX + 27, Y: y})
+	if a.Peek() || !b.Peek() || changes != 1 {
+		t.Fatalf("fresh drag after swap failed: a=%v b=%v changes=%d", a.Peek(), b.Peek(), changes)
 	}
 
 	// Case B: host mutating the bound value mid-drag must not be overwritten on release.
-	cVal := false
+	cVal := ui.NewSignal(false)
 	cChanges := 0
-	ttMut := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			toggle.Switch(c.Key("sw"), &cVal, toggle.SwitchOptions{Label: "HostMut"}).OnChange(func() { cChanges++ })
+	hMut := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+			toggle.Switch(cVal, toggle.SwitchOptions{Label: "HostMut"}).OnChange(func() { cChanges++ })
 		})
-	}, 200, 96)
-	rm := switchAccess(t, ttMut, "HostMut").Bounds
+	}, testkit.WithSize(200, 96))
+	rm := switchAccess(t, hMut, "HostMut").Bounds
 	mx, my := rm.X+12, rm.Y+rm.H/2
-	ttMut.Press(mx, my)
-	ttMut.Move(mx+7, my)
-	cVal = true
-	ttMut.Frame()
-	ttMut.Release(mx+7, my)
-	if !cVal || cChanges != 0 {
-		t.Fatalf("release overwrote host mid-drag mutation: val=%v changes=%d", cVal, cChanges)
+	hMut.Press(ui.Point{X: mx, Y: my}, 0)
+	hMut.MoveTo(ui.Point{X: mx + 7, Y: my})
+	cVal.Set(true)
+	hMut.Frame()
+	hMut.Release(ui.Point{X: mx + 7, Y: my})
+	if !cVal.Peek() || cChanges != 0 {
+		t.Fatalf("release overwrote host mid-drag mutation: val=%v changes=%d", cVal.Peek(), cChanges)
 	}
 }
 
 func TestSwitchDragLateDisabledDoesNotMutateOrNotify(t *testing.T) {
 	for _, kind := range []string{"chained", "late ancestor"} {
 		t.Run(kind, func(t *testing.T) {
-			on := false
-			late := false
+			on := ui.NewSignal(false)
+			late := ui.NewSignal(false)
 			changes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				box := ui.Column(c).Fill().Padding(24)
+			h := testkit.New(t, func() {
+				box := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24))
 				box.Children(func() {
-					sw := toggle.Switch(c.Key("sw"), &on, toggle.SwitchOptions{Label: "LateDisable"})
+					sw := toggle.Switch(on, toggle.SwitchOptions{Label: "LateDisable"})
 					if kind == "chained" {
 						sw.Disabled(late)
 					}
@@ -316,20 +324,20 @@ func TestSwitchDragLateDisabledDoesNotMutateOrNotify(t *testing.T) {
 				if kind == "late ancestor" {
 					box.Disabled(late)
 				}
-			}, 200, 96)
+			}, testkit.WithSize(200, 96))
 
-			r := switchAccess(t, tt, "LateDisable").Bounds
+			r := switchAccess(t, h, "LateDisable").Bounds
 			x, y := r.X+12, r.Y+r.H/2
-			tt.Press(x, y)
-			tt.Move(x+28, y)
-			late = true
-			tt.Release(x+28, y)
-			if on || changes != 0 {
-				t.Fatalf("%s late disabled mutated or notified: on=%v changes=%d", kind, on, changes)
+			h.Press(ui.Point{X: x, Y: y}, 0)
+			h.MoveTo(ui.Point{X: x + 28, Y: y})
+			late.Set(true)
+			h.Release(ui.Point{X: x + 28, Y: y})
+			if on.Peek() || changes != 0 {
+				t.Fatalf("%s late disabled mutated or notified: on=%v changes=%d", kind, on.Peek(), changes)
 			}
-			tt.Frame()
-			tt.Advance(200 * time.Millisecond)
-			if tt.FramePending() {
+			h.Frame()
+			h.Advance(200 * time.Millisecond)
+			if motionPending(h) {
 				t.Fatalf("%s late disabled switch kept requesting frames", kind)
 			}
 		})
@@ -337,56 +345,62 @@ func TestSwitchDragLateDisabledDoesNotMutateOrNotify(t *testing.T) {
 }
 
 func TestSwitchDragAbortsWhenMovedOffscreen(t *testing.T) {
-	on := false
+	on := ui.NewSignal(false)
 	changes := 0
-	var left float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Children(func() {
-			toggle.Switch(c.Key("sw"), &on, toggle.SwitchOptions{Label: "Offscreen"}).
-				Absolute().Left(left).Top(20).
+	left := ui.NewSignal[float32](0)
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			toggle.Switch(on, toggle.SwitchOptions{Label: "Offscreen"}).
+				Style(
+					s.Position(s.Absolute),
+					s.Top(20),
+					s.Dynamic(func() s.Attr { return s.Left(left.Get()) }),
+				).
 				OnChange(func() { changes++ })
 		})
-	}, 200, 96)
+	}, testkit.WithSize(200, 96))
 
-	r := switchAccess(t, tt, "Offscreen").Bounds
+	r := switchAccess(t, h, "Offscreen").Bounds
 	x, y := r.X+12, r.Y+r.H/2
-	tt.Press(x, y)
-	tt.Move(x+28, y)
-	left = 320
-	tt.Frame()
-	tt.Frame()
-	tt.Release(x+28, y)
-	if on || changes != 0 {
-		t.Fatalf("offscreen switch committed drag on release: on=%v changes=%d", on, changes)
+	h.Press(ui.Point{X: x, Y: y}, 0)
+	h.MoveTo(ui.Point{X: x + 28, Y: y})
+	left.Set(320)
+	h.Frame()
+	h.Frame()
+	h.Release(ui.Point{X: x + 28, Y: y})
+	if on.Peek() || changes != 0 {
+		t.Fatalf("offscreen switch committed drag on release: on=%v changes=%d", on.Peek(), changes)
 	}
 }
 
 func TestSwitchRepeatedRemountStaysFunctionalAndIdle(t *testing.T) {
-	on := false
+	on := ui.NewSignal(false)
 	changes := 0
-	generation := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(300).Padding(16).Gap(8).Children(func() {
-			toggle.Switch(c.Key(fmt.Sprintf("sw-%d", generation)), &on, toggle.SwitchOptions{Label: "Plain"})
-			toggle.SwitchRow(c.Key(fmt.Sprintf("row-%d", generation)), &on, toggle.SwitchRowOptions{
-				Title: "RowSetting",
-			}).OnChange(func() { changes++ })
+	generation := ui.NewSignal(0)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300), s.Padding(16), s.Gap(8)).Children(func() {
+			ui.DynamicOn(generation.Get, func(_ int) {
+				toggle.Switch(on, toggle.SwitchOptions{Label: "Plain"})
+				toggle.SwitchRow(on, toggle.SwitchRowOptions{
+					Title: "RowSetting",
+				}).OnChange(func() { changes++ })
+			})
 		})
-	}, 340, 160)
+	}, testkit.WithSize(340, 160))
 
 	for i := 1; i <= 30; i++ {
-		generation = i
-		tt.Frame()
+		generation.Set(i)
+		h.Frame()
 	}
-	row := switchAccess(t, tt, "RowSetting").Bounds
-	tt.Press(row.X+row.W-34, row.Y+18)
-	tt.Move(row.X+row.W-8, row.Y+18)
-	tt.Release(row.X+row.W-8, row.Y+18)
-	if !on || changes != 1 {
-		t.Fatalf("remounted SwitchRow track drag failed: on=%v changes=%d", on, changes)
+	row := switchAccess(t, h, "RowSetting").Bounds
+	h.Press(ui.Point{X: row.X + row.W - 34, Y: row.Y + 18}, 0)
+	h.MoveTo(ui.Point{X: row.X + row.W - 8, Y: row.Y + 18})
+	h.Release(ui.Point{X: row.X + row.W - 8, Y: row.Y + 18})
+	if !on.Peek() || changes != 1 {
+		t.Fatalf("remounted SwitchRow track drag failed: on=%v changes=%d", on.Peek(), changes)
 	}
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	h.Advance(time.Second)
+	if motionPending(h) {
 		t.Fatal("remounted switches kept requesting frames after settle")
 	}
 }

@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
@@ -16,20 +18,25 @@ func TestToolbarThumbContrastDuringTravel(t *testing.T) {
 	presets := slices.Concat(theme.PresetsFor(theme.AppearanceLight), theme.PresetsFor(theme.AppearanceDark), []theme.PresetInfo{{Mode: theme.AppearanceBlack, Name: "OLED"}})
 	for _, preset := range presets {
 		for _, highContrast := range []bool{false, true} {
-			for _, accent := range []ui.Color{ui.Transparent, ui.Hex("#d928bc")} {
+			for _, accent := range []s.Color{s.Transparent, s.Hex("#d928bc")} {
 				o := theme.AppearanceOptions{Mode: preset.Mode, LightPreset: preset.ID, DarkPreset: preset.ID, HighContrast: highContrast, Accent: accent}
 				a := theme.NewAppearance(o)
 				t.Run(fmt.Sprintf("%s/hc=%t/accent=%v", preset.Name, highContrast, accent), func(t *testing.T) {
-					tok := a.Tokens()
-					on := false
+					on := ui.NewSignal(false)
 					const label = "Setting"
 					const thumbDiameter = 16
-					tt := ui.NewTester(func(c *ui.Context) {
-						theme.Adopt(c, a)
-						ui.Column(c).Fill().Padding(10).Background(tok.Surface.Canvas).Children(func() {
-							toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "setting", Label: label, Checked: &on, Switch: true}}}}, toolbar.Options{Width: 160})
+					h := testkit.New(t, func() {
+						tokens := theme.TokensOf()
+						ui.Column().Style(
+							s.Size(s.Fill, s.Fill),
+							s.Padding(10),
+							s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+						).Children(func() {
+							toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "setting", Label: label, Checked: on, Switch: true}}}}, toolbar.Options{Width: 160})
 						})
-					}, 200, 90)
+					}, testkit.WithSize(200, 90), testkit.WithAppearanceOptions(o), testkit.WithHighContrast(highContrast))
+					tok := h.Tokens().Peek()
+					tt := h.Tester
 					row := mustAccess(t, tt, ui.RoleSwitch, label).Bounds
 					const trackWidth, trackHeight = 36, 20
 					padding := a.Theme.Space(3)
@@ -65,22 +72,21 @@ func TestToolbarThumbContrastDuringTravel(t *testing.T) {
 						if best > 5 {
 							t.Errorf("travel %.2f: sampled track %v, want %v", pos, under, want)
 						}
-						ratio := theme.ContrastRatio(ui.RGB(thumb.R, thumb.G, thumb.B), ui.RGB(under.R, under.G, under.B))
+						ratio := theme.ContrastRatio(s.RGB(thumb.R, thumb.G, thumb.B), s.RGB(under.R, under.G, under.B))
 						if ratio < theme.ContrastNonText-.04 {
 							t.Errorf("travel %.2f: thumb contrast %.2f (thumb %v, track %v)", pos, ratio, thumb, under)
 						}
 					}
 					check(0)
-					on = true
-					tt.Frame()
+					start := h.Now()
+					on.Set(true)
 					spring := ui.SpringOptions{Duration: theme.DurationSpring, Bounce: 0.44, Precision: 0.003}
-					var elapsed time.Duration
 					for _, ms := range []int{20, 40, 60, 75, 85, 95, 110, 140, 180, 260, 450} {
-						at := time.Duration(ms) * time.Millisecond
-						tt.Advance(at - elapsed)
-						tt.Frame()
-						check(float32(spring.Progress(at)))
-						elapsed = at
+						target := start.Add(time.Duration(ms) * time.Millisecond)
+						if dt := target.Sub(h.Now()); dt > 0 {
+							tt.Advance(dt)
+						}
+						check(float32(spring.Progress(h.Now().Sub(start))))
 					}
 				})
 			}

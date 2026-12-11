@@ -1,14 +1,21 @@
 package checklist_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/checklist"
-	statusui "github.com/mira-lake/mila-ui/ui/status"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"slices"
 	"strings"
 	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/checklist"
+	statusui "github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func motionPending(h *testkit.Harness) bool {
+	return h.FrameRequested() || h.Animating() || h.Timers() > 0
+}
 
 func TestTaskChecklistKeepsOriginalActionsAndExplicitCounts(t *testing.T) {
 	items := []checklist.TaskChecklistItem{
@@ -16,89 +23,109 @@ func TestTaskChecklistKeepsOriginalActionsAndExplicitCounts(t *testing.T) {
 		{ID: "second", Title: "Second", Detail: "Original detail", State: statusui.StatusRunning, ActionLabel: "View"},
 		{ID: "unknown", Title: "Unknown", State: 255},
 	}
+	rev := ui.NewSignal(0)
+	bump := func() { rev.Set(rev.Peek() + 1) }
 	var opened []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(360).Children(func() {
-			c.Key("task-group-window")
-			checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: "Review", Items: items, ShowSummary: true, ReduceMotion: true, OnAction: func(id string) { opened = append(opened, id) }})
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360)).Children(func() {
+			checklist.TaskChecklist(checklist.TaskChecklistOptions{
+				Title:        "Review",
+				ItemsFunc:    func() []checklist.TaskChecklistItem { rev.Get(); return items },
+				ShowSummary:  true,
+				ReduceMotion: true,
+				OnAction:     func(id string) { opened = append(opened, id) },
+			})
 		})
-	}, 390, 600)
-	if !tt.HasText("当前清单：1 / 3 已完成") {
+	}, testkit.WithSize(390, 600))
+
+	if !h.HasText("当前清单：1 / 3 已完成") {
 		t.Fatal("summary inferred completion or counted an unknown state")
 	}
-	status, ok := tt.AccessByRole(ui.RoleStatus, "Second，处理中")
-	if !ok || status.Description != "Original detail" {
-		t.Fatalf("task detail is not associated with its status: %+v", status)
+	st := h.MustAccessByRole(ui.RoleStatus, "Second，处理中")
+	if st.Description != "Original detail" {
+		t.Fatalf("task detail is not associated with its status: %+v", st)
 	}
-	if err := tt.Click("View：Second"); err != nil {
+	if err := h.Click("View：Second"); err != nil {
 		t.Fatal(err)
 	}
 	slices.Reverse(items)
-	tt.Frame()
-	if !tt.Focused("View：Second") {
+	bump()
+	h.Frame()
+	if !h.Focused("View：Second") {
 		t.Fatal("reordering replaced the original row's native button identity")
 	}
-	tt.Key(0, ui.KeyEnter)
-	if !slices.Equal(opened, []string{"second", "second"}) || items[1].State != statusui.StatusRunning || !tt.HasText("当前清单：1 / 3 已完成") {
+	h.Key(0, ui.KeyEnter)
+	if !slices.Equal(opened, []string{"second", "second"}) || items[1].State != statusui.StatusRunning || !h.HasText("当前清单：1 / 3 已完成") {
 		t.Fatal("action followed order/selection or changed a task fact")
 	}
 	items[1].State, items[1].Detail = statusui.StatusDone, ""
-	tt.Frame()
-	if !tt.HasText("当前清单：2 / 3 已完成") {
+	bump()
+	h.Frame()
+	if !h.HasText("当前清单：2 / 3 已完成") {
 		t.Fatal("explicit caller completion did not update the current checklist count")
 	}
-	status, _ = tt.AccessByRole(ui.RoleStatus, "Second，已完成")
-	if status.Description != "" {
+	st = h.MustAccessByRole(ui.RoleStatus, "Second，已完成")
+	if st.Description != "" {
 		t.Fatal("hiding detail retained stale accessible description")
 	}
 }
 
 func TestTaskChecklistLongTextAndActionsFitTheirContainer(t *testing.T) {
-	for _, width := range []int{220, 300, 640} {
-		for _, dark := range []bool{false, true} {
+	for _, width := range []float32{220, 300, 640} {
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 			title := strings.Repeat("任务标题需要自然换行", 6)
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Width(float32(width)).Children(func() {
-					checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: "窄容器内的任务清单", Description: "说明不会覆盖任务或操作。", ShowSummary: true, ReduceMotion: true,
-						Items:    []checklist.TaskChecklistItem{{ID: "long", Title: title, Detail: strings.Repeat("说明跟随任务正文换行。", 4), ActionLabel: "查看", State: statusui.StatusFailed}},
-						OnAction: func(string) {},
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(width)).Children(func() {
+					checklist.TaskChecklist(checklist.TaskChecklistOptions{
+						Title:        "窄容器内的任务清单",
+						Description:  "说明不会覆盖任务或操作。",
+						ShowSummary:  true,
+						ReduceMotion: true,
+						Items:        []checklist.TaskChecklistItem{{ID: "long", Title: title, Detail: strings.Repeat("说明跟随任务正文换行。", 4), ActionLabel: "查看", State: statusui.StatusFailed}},
+						OnAction:     func(string) {},
 					})
 				})
-			}, width, 900)
-			status, ok := tt.AccessByRole(ui.RoleStatus, title+"，失败")
-			action, found := tt.AccessByRole(ui.RoleButton, "查看："+title)
-			if !ok || !found || status.Bounds.X < 0 || action.Bounds.X+action.Bounds.W > float32(width)+1 || status.Bounds.X+status.Bounds.W > action.Bounds.X || status.Bounds.H <= 28 {
-				t.Fatalf("task/action overlap or long title does not wrap at %d: status=%v action=%v", width, status.Bounds, action.Bounds)
+			}, testkit.WithSize(width, 900), testkit.WithMode(mode))
+			st := h.MustAccessByRole(ui.RoleStatus, title+"，失败")
+			action := h.MustAccessByRole(ui.RoleButton, "查看："+title)
+			if st.Bounds.X < 0 || action.Bounds.X+action.Bounds.W > width+1 || st.Bounds.X+st.Bounds.W > action.Bounds.X || st.Bounds.H <= 28 {
+				t.Fatalf("task/action overlap or long title does not wrap at %v: status=%v action=%v", width, st.Bounds, action.Bounds)
 			}
-			group, _ := tt.AccessByRole(ui.RoleGroup, "窄容器内的任务清单")
-			if group.Bounds.W > float32(width)+1 || group.Bounds.Y+group.Bounds.H > 900 {
-				t.Fatalf("composition exceeds parent at %d: %v", width, group.Bounds)
+			group := h.MustAccessByRole(ui.RoleGroup, "窄容器内的任务清单")
+			if group.Bounds.W > width+1 || group.Bounds.Y+group.Bounds.H > 900 {
+				t.Fatalf("composition exceeds parent at %v: %v", width, group.Bounds)
 			}
 		}
 	}
 }
 
 func TestTaskChecklistMissingCapabilityAndEmptyData(t *testing.T) {
-	items := []checklist.TaskChecklistItem{{ID: "first", Title: "First", ActionLabel: "View", State: statusui.StatusPending}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(300).Children(func() {
-			checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Items: items, ShowSummary: true, ReduceMotion: true})
-			ui.Button(c, "After")
+	items := ui.NewSignalFunc([]checklist.TaskChecklistItem{
+		{ID: "first", Title: "First", ActionLabel: "View", State: statusui.StatusPending},
+	}, nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300)).Children(func() {
+			checklist.TaskChecklist(checklist.TaskChecklistOptions{
+				ItemsFunc:    items.Get,
+				ShowSummary:  true,
+				ReduceMotion: true,
+			})
+			ui.Button("After")
 		})
-	}, 390, 500)
-	tt.SetLocale("en")
-	button, ok := tt.AccessByRole(ui.RoleButton, "View: First")
-	if !ok || !button.Disabled || !tt.HasText("This list: 0 of 1 completed") {
-		t.Fatalf("missing capability or translated summary is wrong: %+v", button)
+	}, testkit.WithSize(390, 500))
+	h.SetLocale("en")
+	btn := h.MustAccessByRole(ui.RoleButton, "View: First")
+	if !btn.Disabled || !h.HasText("This list: 0 of 1 completed") {
+		t.Fatalf("missing capability or translated summary is wrong: %+v", btn)
 	}
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("After") {
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("After") {
 		t.Fatal("read-only status or unavailable action added a Tab stop")
 	}
-	items = nil
-	tt.Frame()
-	if !tt.HasText("No checklist items supplied") || tt.HasText("0 of 0") {
+	items.Set(nil)
+	h.Frame()
+	if !h.HasText("No checklist items supplied") || h.HasText("0 of 0") {
 		t.Fatal("empty supplied data fabricated progress")
 	}
 }

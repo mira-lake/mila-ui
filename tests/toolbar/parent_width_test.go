@@ -5,12 +5,14 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
-// TestToolbarExplicitParentWidth checks the host-controlled budget on both SDKs.
+// TestToolbarExplicitParentWidth checks the host-controlled budget.
 func TestToolbarExplicitParentWidth(t *testing.T) {
 	testToolbarParentWidth(t, true, 0)
 }
@@ -19,43 +21,44 @@ func testToolbarParentWidth(t *testing.T, explicit bool, defaultWidth float32) {
 	for _, chrome := range []bool{false, true} {
 		for _, align := range []toolbar.Align{toolbar.AlignStart, toolbar.AlignEnd} {
 			t.Run(fmt.Sprintf("chrome=%v/align=%d", chrome, align), func(t *testing.T) {
-				width := float32(700)
-				builds := 0
+				width := ui.NewSignal[float32](700)
 				var state toolbar.State
-				tt := ui.NewTester(func(c *ui.Context) {
-					builds++
-					c.SetTheme(theme.Theme(true))
-					ui.Column(c).Width(width).Children(func() {
-						budget := defaultWidth
-						if explicit {
-							budget = width
-						}
-						toolbar.Toolbar(c, &state, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
+				h := testkit.New(t, func() {
+					ui.Current().SetTheme(theme.Theme(true))
+					ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+						toolbar.Toolbar(&state, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
 							{ID: "first", Label: "First long action"},
 							{ID: "second", Label: "Second long action"},
 							{ID: "third", Label: "Third long action"},
-						}}}, toolbar.Options{Label: "Parent actions", Width: budget, Chrome: chrome, Align: align, ReduceMotion: true})
+						}}}, toolbar.Options{
+							Label: "Parent actions",
+							WidthFunc: func() float32 {
+								if explicit {
+									return width.Get()
+								}
+								return defaultWidth
+							},
+							Chrome:       chrome,
+							Align:        align,
+							ReduceMotion: true,
+						})
 					})
-				}, 800, 400)
+				}, testkit.WithSize(800, 400))
+				tt := h.Tester
 				tt.SetLocale("en")
 				settle := func() {
 					t.Helper()
-					// Advance executes only frames actually scheduled by the framework,
-					// including timers; Frame here would inject an unrelated host event.
-					beforeSettle := builds
-					for i := 0; tt.FramePending() && i < 8; i++ {
+					for i := 0; tt.FrameRequested() && i < 8; i++ {
 						tt.Advance(time.Second / 60)
 					}
-					if builds-beforeSettle > 24 {
-						t.Fatalf("unbounded settling: %d builds", builds-beforeSettle)
-					}
-					if tt.FramePending() {
+					if tt.FrameRequested() {
 						t.Fatal("layout did not settle")
 					}
-					before := builds
-					tt.Advance(time.Second)
-					if builds != before {
-						t.Fatalf("idle rebuilt %d times", builds-before)
+					h.AssertBudget("settled-idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+						tt.Advance(time.Second)
+					})
+					if tt.Timers() != 0 {
+						t.Fatalf("idle left timers: %d", tt.Timers())
 					}
 				}
 				check := func(wantMore bool) {
@@ -63,7 +66,7 @@ func testToolbarParentWidth(t *testing.T, explicit bool, defaultWidth float32) {
 					settle()
 					_, more := tt.AccessByRole(ui.RoleMenuButton, "More actions")
 					if more != wantMore {
-						t.Fatalf("parent width=%g More=%v, want %v", width, more, wantMore)
+						t.Fatalf("parent width=%g More=%v, want %v", width.Peek(), more, wantMore)
 					}
 					bar := mustAccess(t, tt, ui.RoleToolbar, "Parent actions")
 					for _, label := range []string{"First long action", "Second long action", "Third long action", "More actions"} {
@@ -78,14 +81,9 @@ func testToolbarParentWidth(t *testing.T, explicit bool, defaultWidth float32) {
 				}
 				resize := func(w float32, wantMore bool) {
 					t.Helper()
-					before := builds
-					width = w
-					tt.Frame() // One host change; all subsequent frames must be requested.
+					width.Set(w)
+					tt.Frame()
 					check(wantMore)
-					if builds-before > 24 {
-						t.Fatalf("width %g exceeded build bound: %d", w, builds-before)
-					}
-					t.Logf("width=%g More=%v builds=%d pending=%v", w, wantMore, builds-before, tt.FramePending())
 				}
 				check(false)
 				first := mustAccess(t, tt, ui.RoleButton, "First long action")
@@ -104,11 +102,11 @@ func testToolbarParentWidth(t *testing.T, explicit bool, defaultWidth float32) {
 					t.Fatal("folded action focus not recovered")
 				}
 				mustClick(t, tt, "More actions")
-				if !state.MoreOpen {
+				if !state.IsMoreOpen() {
 					t.Fatal("More not open")
 				}
 				resize(700, false)
-				if state.MoreOpen {
+				if state.IsMoreOpen() {
 					t.Fatal("More remained open after widening")
 				}
 				if !tt.Focused("Third long action") {
@@ -127,29 +125,33 @@ func testToolbarParentWidth(t *testing.T, explicit bool, defaultWidth float32) {
 }
 
 func TestToolbarImplicitWidthUsesLayoutBeforeAncestorScale(t *testing.T) {
-	scale := float32(.9)
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		ui.Column(c).Width(320).Scale(scale, scale).Children(func() {
-			toolbar.Toolbar(c, nil, []toolbar.Group{{Items: []toolbar.Item{
+	scale := ui.NewSignal[float32](.9)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(320), s.Dynamic(func() s.Attr {
+			sc := scale.Get()
+			return s.Scale(sc)
+		})).Children(func() {
+			toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
 				{ID: "first", Label: "First action"},
 				{ID: "second", Label: "Second action"},
 			}}}, toolbar.Options{MoreLabel: "More", ReduceMotion: true})
 		})
-	}, 520, 200)
-	for _, scale = range []float32{.9, .4, 1, .9} {
+	}, testkit.WithSize(520, 200))
+	tt := h.Tester
+	for _, sc := range []float32{.9, .4, 1, .9} {
+		scale.Set(sc)
 		tt.Frame()
 		tt.Advance(250 * time.Millisecond)
 		mustAccess(t, tt, ui.RoleButton, "First action")
 		mustAccess(t, tt, ui.RoleButton, "Second action")
-		if _, ok := tt.AccessByRole(ui.RoleMenuButton, "More"); ok || tt.FramePending() {
-			t.Fatalf("scale %g changed the partition or left a pending frame", scale)
+		if _, ok := tt.AccessByRole(ui.RoleMenuButton, "More"); ok || tt.FrameRequested() {
+			t.Fatalf("scale %g changed the partition or left a pending frame", sc)
 		}
-		before := builds
-		tt.Advance(time.Second)
-		if builds != before || tt.FramePending() {
-			t.Fatalf("scale %g scheduled %d idle builds, pending=%t", scale, builds-before, tt.FramePending())
+		h.AssertBudget("scale-idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+			tt.Advance(time.Second)
+		})
+		if tt.Timers() != 0 {
+			t.Fatalf("scale %g left timers: %d", sc, tt.Timers())
 		}
 	}
 }

@@ -4,44 +4,52 @@ import (
 	"bytes"
 	"fmt"
 	"image"
-	"image/png"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTodoSegmentRailUsesEachItemStateAndOrder(t *testing.T) {
-	items := []checklist.TodoItem{{ID: "first", Title: "First"}, {ID: "second", Title: "Second", Status: checklist.TodoCompleted}, {ID: "third", Title: "Third"}}
-	var railBounds ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Width(360).Padding(20).Children(func() {
-			railBounds = checklist.TodoRail(c, checklist.TodoOptions{Items: items, ReduceMotion: true}).Bounds()
+	items := []checklist.TodoItem{
+		{ID: "first", Title: "First"},
+		{ID: "second", Title: "Second", Status: checklist.TodoCompleted},
+		{ID: "third", Title: "Third"},
+	}
+	rev := ui.NewSignal(0)
+	bump := func() { rev.Set(rev.Peek() + 1) }
+	var rail ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360), s.Padding(20)).Children(func() {
+			rail = checklist.TodoRail(checklist.TodoOptions{
+				ItemsFunc:    func() []checklist.TodoItem { rev.Get(); return items },
+				ReduceMotion: true,
+			})
 		})
-	}, 400, 80)
-	tt.Frame()
+	}, testkit.WithSize(400, 80), testkit.WithMode(theme.AppearanceDark))
+	h.Frame()
+	railBounds := rail.Bounds()
 	// Locate the decorative rail by its pixel pattern: three equal slots and
-	// two clear gaps, with the supplied middle item complete. This also rejects
-	// a continuous aggregate fraction, which would light the first third.
+	// two clear gaps, with the supplied middle item complete.
 	read := func(img *image.RGBA, x, y float32) uint8 { return img.RGBAAt(int(x), int(y)).R }
 	y := railBounds.Y + 1
-	left := read(tt.Image(), railBounds.X+railBounds.W/6, y)
-	middle := read(tt.Image(), railBounds.X+railBounds.W/2, y)
-	right := read(tt.Image(), railBounds.X+railBounds.W*5/6, y)
-	gap := read(tt.Image(), railBounds.X+railBounds.W/3, y)
+	left := read(h.Image(), railBounds.X+railBounds.W/6, y)
+	middle := read(h.Image(), railBounds.X+railBounds.W/2, y)
+	right := read(h.Image(), railBounds.X+railBounds.W*5/6, y)
+	gap := read(h.Image(), railBounds.X+railBounds.W/3, y)
 	if middle <= left+60 || middle <= right+60 || left <= gap+5 {
 		t.Fatal("no per-item segmented rail: the middle completion was not shown independently")
 	}
 	items[0], items[1] = items[1], items[0]
-	tt.Frame()
-	if read(tt.Image(), railBounds.X+railBounds.W/6, y) <= read(tt.Image(), railBounds.X+railBounds.W/2, y)+60 {
+	bump()
+	h.Frame()
+	if read(h.Image(), railBounds.X+railBounds.W/6, y) <= read(h.Image(), railBounds.X+railBounds.W/2, y)+60 {
 		t.Fatal("segments followed old visual indices after host reordering")
 	}
 }
@@ -53,119 +61,132 @@ func TestTodoPopoverExternalReadOnlyUpdatesAndDismissal(t *testing.T) {
 		{ID: "edit", Title: "Edit", ActiveTitle: "Editing", Detail: "Keep the selection", Status: checklist.TodoInProgress},
 		{ID: "verify", Title: "Verify"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(20).Justify(ui.End).Children(func() {
-			c.Key("plan")
-			checklist.TodoPopover(c, &popup, checklist.TodoOptions{Items: items, ReduceMotion: true})
-			ui.Button(c, "Outside")
+	rev := ui.NewSignal(0)
+	bump := func() { rev.Set(rev.Peek() + 1) }
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Justify(s.End)).Children(func() {
+			checklist.TodoPopover(&popup, checklist.TodoOptions{
+				ItemsFunc:    func() []checklist.TodoItem { rev.Get(); return items },
+				ReduceMotion: true,
+			})
+			ui.Button("Outside")
 		})
-	}, 500, 500)
-	tt.SetLocale("en")
-	if _, found := tt.AccessByRole(ui.RoleListItem, "Editing, In progress"); found {
+	}, testkit.WithSize(500, 500))
+	h.SetLocale("en")
+	if _, found := h.AccessByRole(ui.RoleListItem, "Editing, In progress"); found {
 		t.Fatal("closed external popup mounted task rows")
 	}
-	if err := tt.Click("Todos"); err != nil {
+	if err := h.Click("Todos"); err != nil {
 		t.Fatal(err)
 	}
-	if !popup.Open || !tt.HasText("1 / 3") {
+	if !popup.IsOpen() || !h.HasText("1 / 3") {
 		t.Fatal("trigger did not open a popup with an explicit completion count")
 	}
-	item, ok := tt.AccessByRole(ui.RoleListItem, "Editing, In progress")
-	if !ok || item.Description != "Keep the selection" {
+	item := h.MustAccessByRole(ui.RoleListItem, "Editing, In progress")
+	if item.Description != "Keep the selection" {
 		t.Fatalf("active title or detail semantics missing: %+v", item)
 	}
 	slices.Reverse(items)
 	items[1].Status = checklist.TodoCompleted
-	tt.Frame()
-	if !popup.Open || !tt.HasText("2 / 3") {
+	bump()
+	h.Frame()
+	if !popup.IsOpen() || !h.HasText("2 / 3") {
 		t.Fatal("host update/reorder closed the popup or lost the updated count")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleListItem, "Edit, Completed"); !ok {
-		t.Fatal("completed row retained its active title")
-	}
-	tt.Key(0, ui.KeyEscape)
-	if popup.Open || !tt.Focused("Todos") {
+	h.MustAccessByRole(ui.RoleListItem, "Edit, Completed")
+
+	h.Key(0, ui.KeyEscape)
+	if popup.IsOpen() || !h.Focused("Todos") {
 		t.Fatal("Escape did not dismiss and return focus to the trigger")
 	}
 	if items[0].Status != checklist.TodoPending {
 		t.Fatal("presentation changed a task fact")
 	}
-	if err := tt.Click("Todos"); err != nil {
+	if err := h.Click("Todos"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Close todos"); err != nil {
+	if err := h.Click("Close todos"); err != nil {
 		t.Fatal(err)
 	}
-	if popup.Open || !tt.Focused("Todos") {
+	if popup.IsOpen() || !h.Focused("Todos") {
 		t.Fatal("explicit close did not return focus")
 	}
-	if err := tt.Click("Todos"); err != nil {
+	if err := h.Click("Todos"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Outside"); err != nil {
+	if err := h.Click("Outside"); err != nil {
 		t.Fatal(err)
 	}
-	if popup.Open || !tt.Focused("Outside") {
+	if popup.IsOpen() || !h.Focused("Outside") {
 		t.Fatal("outside dismissal stole the outside button's focus")
 	}
 }
 
 func TestTodoPopoverEmptyLoadingUnknownAndCompleted(t *testing.T) {
-	state := checklist.TodoState{Open: true}
-	o := checklist.TodoOptions{Loading: true, ReduceMotion: true}
-	tt := ui.NewTester(func(c *ui.Context) { checklist.TodoPopover(c, &state, o) }, 420, 500)
-	tt.SetLocale("en")
-	if !tt.HasText("Updating plan…") || tt.HasText("0 / 0") || tt.HasText("All done") {
+	state := checklist.TodoState{Open: ui.NewSignal(true)}
+	items := ui.NewSignalFunc([]checklist.TodoItem(nil), nil)
+	loading := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		checklist.TodoPopover(&state, checklist.TodoOptions{
+			ItemsFunc:    items.Get,
+			LoadingFunc:  loading.Get,
+			ReduceMotion: true,
+		})
+	}, testkit.WithSize(420, 500))
+	h.SetLocale("en")
+	if !h.HasText("Updating plan…") || h.HasText("0 / 0") || h.HasText("All done") {
 		t.Fatal("empty loading plan claimed completion or rendered a zero denominator")
 	}
-	o.Items = []checklist.TodoItem{{ID: "done", Title: "Done", Status: checklist.TodoCompleted}, {ID: "unknown", Title: "Unknown", Status: 255}}
-	tt.Frame()
-	if !tt.HasText("1 / 2") || !tt.HasText("Updating plan…") {
+	items.Set([]checklist.TodoItem{
+		{ID: "done", Title: "Done", Status: checklist.TodoCompleted},
+		{ID: "unknown", Title: "Unknown", Status: 255},
+	})
+	h.Frame()
+	if !h.HasText("1 / 2") || !h.HasText("Updating plan…") {
 		t.Fatal("loading update hid the last supplied plan")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleListItem, "Unknown, Unknown status"); !ok {
-		t.Fatal("unsupported status was presented as an accepted plan state")
-	}
-	o.Loading, o.Items = false, o.Items[:1]
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RolePopup, "All done"); !ok {
-		t.Fatal("completed plan is not available for review")
-	}
-	o.Items = nil
-	tt.Frame()
-	if !tt.HasText("No execution steps yet") || tt.HasText("All done") {
+	h.MustAccessByRole(ui.RoleListItem, "Unknown, Unknown status")
+
+	loading.Set(false)
+	items.Set(items.Peek()[:1])
+	h.Frame()
+	h.MustAccessByRole(ui.RolePopup, "All done")
+
+	items.Set(nil)
+	h.Frame()
+	if !h.HasText("No execution steps yet") || h.HasText("All done") {
 		t.Fatal("cleared plan retained stale rows/completion")
 	}
 }
 
 func TestTodoPopoverBoundsAndLongListScrolling(t *testing.T) {
-	for _, size := range [][2]int{{280, 360}, {420, 700}} {
-		for _, dark := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%dx%d/dark=%t", size[0], size[1], dark), func(t *testing.T) {
-				state := checklist.TodoState{Open: true}
+	for _, size := range [][2]float32{{280, 360}, {420, 700}} {
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+			t.Run(fmt.Sprintf("%vx%v/%s", size[0], size[1], mode), func(t *testing.T) {
+				state := checklist.TodoState{Open: ui.NewSignal(true)}
 				var items []checklist.TodoItem
 				for i := range 30 {
 					items = append(items, checklist.TodoItem{ID: fmt.Sprint(i), Title: fmt.Sprintf("Task %d: %s", i, strings.Repeat("long wrapped title ", 3)), Detail: "Keep every task readable"})
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).Fill().Padding(16).Justify(ui.End).Children(func() {
-						checklist.TodoPopover(c, &state, checklist.TodoOptions{Items: items, ReduceMotion: true})
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
+						checklist.TodoPopover(&state, checklist.TodoOptions{Items: items, ReduceMotion: true})
 					})
-				}, size[0], size[1])
-				tt.SetLocale("en")
-				panel, found := tt.AccessByRole(ui.RolePopup, "Todos")
-				if !found || panel.Bounds.X < 0 || panel.Bounds.Y < 0 || panel.Bounds.X+panel.Bounds.W > float32(size[0]) || panel.Bounds.Y+panel.Bounds.H > float32(size[1]) {
+				}, testkit.WithSize(size[0], size[1]), testkit.WithMode(mode))
+				h.SetLocale("en")
+				panel := h.MustAccessByRole(ui.RolePopup, "Todos")
+				if panel.Bounds.X < 0 || panel.Bounds.Y < 0 || panel.Bounds.X+panel.Bounds.W > size[0] || panel.Bounds.Y+panel.Bounds.H > size[1] {
 					t.Fatalf("popup exceeds viewport: %+v", panel.Bounds)
 				}
 				lastName := items[29].Title + ", Pending"
-				last, ok := tt.AccessByRole(ui.RoleListItem, lastName)
-				if !ok || !last.Offscreen {
+				last := h.MustAccessByRole(ui.RoleListItem, lastName)
+				if !last.Offscreen {
 					t.Fatalf("long list did not use a bounded viewport: %+v", last)
 				}
-				tt.Wheel(panel.Bounds.X+panel.Bounds.W/2, panel.Bounds.Y+panel.Bounds.H-30, 0, 20000)
-				tt.Advance(time.Second)
-				last, _ = tt.AccessByRole(ui.RoleListItem, lastName)
+				h.Wheel(ui.Point{X: panel.Bounds.X + panel.Bounds.W/2, Y: panel.Bounds.Y + panel.Bounds.H - 30}, 0, 20000, false, 0)
+				h.Advance(time.Second)
+				last = h.MustAccessByRole(ui.RoleListItem, lastName)
 				if last.Offscreen {
 					t.Fatalf("last item cannot be reached by internal scrolling: panel=%+v last=%+v", panel.Bounds, last.Bounds)
 				}
@@ -176,152 +197,158 @@ func TestTodoPopoverBoundsAndLongListScrolling(t *testing.T) {
 
 func TestTodoPopoverDisabledUnmountAndSeparateOwners(t *testing.T) {
 	var first, second checklist.TodoState
-	show, disabled, hidden := true, false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			if show {
-				ui.Column(c).Disabled(disabled).Hidden(hidden).Children(func() {
-					c.Key("first")
-					checklist.TodoPopover(c, &first, checklist.TodoOptions{Title: "First"})
+	show := ui.NewSignal(true)
+	disabled := ui.NewSignal(false)
+	hidden := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Show(show, func() {
+				ui.Column().Disabled(disabled).Hidden(hidden).Children(func() {
+					checklist.TodoPopover(&first, checklist.TodoOptions{Title: "First"})
 				})
-			}
-			c.Key("second")
-			checklist.TodoPopover(c, &second, checklist.TodoOptions{Title: "Second"})
+			})
+			checklist.TodoPopover(&second, checklist.TodoOptions{Title: "Second"})
 		})
-	}, 500, 600)
-	if err := tt.Click("First"); err != nil {
+	}, testkit.WithSize(500, 600))
+	if err := h.Click("First"); err != nil {
 		t.Fatal(err)
 	}
-	if !first.Open || second.Open {
+	if !first.IsOpen() || second.IsOpen() {
 		t.Fatal("popup state leaked between plans")
 	}
-	disabled = true
-	tt.Frame()
-	if first.Open {
+	disabled.Set(true)
+	h.Frame()
+	h.Frame()
+	if first.IsOpen() {
 		t.Fatal("ancestor-disabled trigger left its popup interactive")
 	}
-	disabled = false
-	tt.Frame()
-	if err := tt.Click("First"); err != nil {
+	disabled.Set(false)
+	h.Frame()
+	if err := h.Click("First"); err != nil {
 		t.Fatal(err)
 	}
-	hidden = true
-	tt.Frame()
-	hidden = false
-	tt.Frame()
-	if first.Open {
+	hidden.Set(true)
+	h.Frame()
+	h.Frame()
+	hidden.Set(false)
+	h.Frame()
+	if first.IsOpen() {
 		t.Fatal("returning to a retained route reopened the plan")
 	}
-	if err := tt.Click("First"); err != nil {
+	if err := h.Click("First"); err != nil {
 		t.Fatal(err)
 	}
-	show = false
-	tt.Frame()
-	if first.Open {
+	show.Set(false)
+	h.Frame()
+	if first.IsOpen() {
 		t.Fatal("unmounted owner retained an open popup")
 	}
 }
 
 func TestTodoPopoverClosedAndSettledMotionIdle(t *testing.T) {
-	state := checklist.TodoState{Open: true}
+	state := checklist.TodoState{Open: ui.NewSignal(true)}
 	items := []checklist.TodoItem{{ID: "task", Title: "Task", Status: checklist.TodoCompleted}}
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		checklist.TodoPopover(c, &state, checklist.TodoOptions{Items: items})
-	}, 420, 500)
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	rev := ui.NewSignal(0)
+	bump := func() { rev.Set(rev.Peek() + 1) }
+
+	h := testkit.New(t, func() {
+		checklist.TodoPopover(&state, checklist.TodoOptions{
+			ItemsFunc: func() []checklist.TodoItem { rev.Get(); return items },
+		})
+	}, testkit.WithSize(420, 500))
+	h.Advance(time.Second)
+	if motionPending(h) {
 		t.Fatal("settled completed list continuously schedules frames")
 	}
 	items[0].Status = checklist.TodoInProgress
-	tt.Frame()
-	state.Open = false
-	tt.Frame()
-	tt.Advance(300 * time.Millisecond)
-	// Closed popup unmounts row spinners while the visible trigger ring keeps
-	// paint-only breathing with zero extra view builds until completion.
-	if _, ok := tt.AccessByRole(ui.RoleListItem, ""); ok {
+	bump()
+	h.Frame()
+	state.SetOpen(false)
+	h.Frame()
+	h.Advance(300 * time.Millisecond)
+	if _, ok := h.AccessByRole(ui.RoleListItem, ""); ok {
 		t.Fatal("closed popup still mounted TodoList item rows")
 	}
-	closedBuilds := builds
-	tt.Advance(time.Second)
-	if builds != closedBuilds {
-		t.Fatalf("closed popup triggered extra builds: %d -> %d", closedBuilds, builds)
-	}
+	h.AssertBudget("closed breathing ring", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		h.Advance(time.Second)
+	})
 	items[0].Status = checklist.TodoCompleted
-	tt.Frame()
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	bump()
+	h.Frame()
+	h.Advance(time.Second)
+	if motionPending(h) {
 		t.Fatal("completed closed trigger did not settle to idle")
 	}
 
-	// Independently isolate the trigger offscreen while keeping the task InProgress:
-	// closing the popup must stop all frame scheduling (no leaked hidden row spinner).
-	var offState checklist.TodoState
-	offState.Open = true
+	// Offscreen trigger with closed popup must stop all frame scheduling.
+	offState := checklist.TodoState{Open: ui.NewSignal(true)}
 	offItems := []checklist.TodoItem{{ID: "run", Title: "Run", Status: checklist.TodoInProgress}}
-	offTT := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Size(200, 60).Children(func() {
-			ui.Box(c).Height(200).Shrink(0)
-			checklist.TodoPopover(c, &offState, checklist.TodoOptions{Items: offItems})
+	offH := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Size(200, 60)).Children(func() {
+			ui.Box().Style(s.Height(200), s.NoShrink(true))
+			checklist.TodoPopover(&offState, checklist.TodoOptions{Items: offItems})
 		})
-	}, 200, 60)
-	offState.Open = false
-	offTT.Frame()
-	offTT.Advance(time.Second)
-	if offTT.FramePending() {
+	}, testkit.WithSize(200, 60))
+	offState.SetOpen(false)
+	offH.Frame()
+	offH.Advance(time.Second)
+	if motionPending(offH) {
 		t.Fatal("closed popup with offscreen trigger leaked hidden spinner frames while task stayed in progress")
 	}
 }
 
 func TestTodoRailBreathingWindowActiveAndTroughCompletion(t *testing.T) {
 	items := []checklist.TodoItem{{ID: "a", Title: "Active", Status: checklist.TodoInProgress}}
-	var railBounds ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Width(200).Padding(16).Children(func() {
-			railBounds = checklist.TodoRail(c, checklist.TodoOptions{Items: items}).Bounds()
+	rev := ui.NewSignal(0)
+	bump := func() { rev.Set(rev.Peek() + 1) }
+	var rail ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(200), s.Padding(16)).Children(func() {
+			rail = checklist.TodoRail(checklist.TodoOptions{
+				ItemsFunc: func() []checklist.TodoItem { rev.Get(); return items },
+			})
 		})
-	}, 240, 80)
-	if !tt.FramePending() {
+	}, testkit.WithSize(240, 80), testkit.WithMode(theme.AppearanceDark))
+	if !motionPending(h) {
 		t.Fatal("in-progress TodoRail did not start breathing")
 	}
+	railBounds := rail.Bounds()
 	rx, ry := int(railBounds.X+railBounds.W/2), int(railBounds.Y+1)
 
-	tt.SetWindowActive(false)
-	tt.Frame()
-	if tt.FramePending() {
+	h.SetWindowActive(false)
+	h.Frame()
+	if motionPending(h) {
 		t.Fatal("inactive window TodoRail kept scheduling frames")
 	}
-	inactiveSnap := bytes.Clone(tt.Image().Pix)
-	tt.Advance(500 * time.Millisecond)
-	if !bytes.Equal(inactiveSnap, tt.Image().Pix) || tt.FramePending() {
+	inactiveSnap := bytes.Clone(h.Image().Pix)
+	h.Advance(500 * time.Millisecond)
+	if !bytes.Equal(inactiveSnap, h.Image().Pix) || motionPending(h) {
 		t.Fatal("inactive window TodoRail mutated pixels or scheduled frames")
 	}
-	tt.SetWindowActive(true)
-	tt.Frame()
-	if !tt.FramePending() {
+	h.SetWindowActive(true)
+	h.Frame()
+	if !motionPending(h) {
 		t.Fatal("active window did not resume TodoRail breathing")
 	}
 
-	darkTok := theme.TokensFor(theme.Theme(true))
+	darkTok := h.Tokens().Peek()
 	for step := 0; step < 35; step++ {
-		if tt.Image().RGBAAt(rx, ry).R <= darkTok.Progress.ActiveDim.R+6 {
+		if h.Image().RGBAAt(rx, ry).R <= darkTok.Progress.ActiveDim.R+6 {
 			break
 		}
-		tt.Advance(50 * time.Millisecond)
+		h.Advance(50 * time.Millisecond)
 	}
-	beforeCompleteR := tt.Image().RGBAAt(rx, ry).R
+	beforeCompleteR := h.Image().RGBAAt(rx, ry).R
 	items[0].Status = checklist.TodoCompleted
-	tt.Frame()
+	bump()
+	h.Frame()
 	for step := 0; step < 8; step++ {
-		gotR := tt.Image().RGBAAt(rx, ry).R
+		gotR := h.Image().RGBAAt(rx, ry).R
 		if gotR > beforeCompleteR+2 {
 			t.Fatalf("TodoRail completing at trough flashed bright at step %d: R=%d > before=%d (Complete=%d, Active=%d)",
 				step, gotR, beforeCompleteR, darkTok.Progress.Complete.R, darkTok.Progress.Active.R)
 		}
-		tt.Advance(40 * time.Millisecond)
+		h.Advance(40 * time.Millisecond)
 	}
 }
 
@@ -331,173 +358,155 @@ func TestTodoRailAndTodoListInlineComposition(t *testing.T) {
 		{ID: "b", Title: "Second", ActiveTitle: "Running second", Detail: "Verify detail", Status: checklist.TodoInProgress},
 		{ID: "c", Title: "Third", Status: checklist.TodoPending},
 	}
-	loading := false
-	var railBounds ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Width(360).Padding(16).Gap(12).Children(func() {
-			railBounds = checklist.TodoRail(c, checklist.TodoOptions{Items: items, ReduceMotion: true}).Bounds()
-			checklist.TodoList(c, checklist.TodoOptions{Title: "Plan", Items: items, Loading: loading, ReduceMotion: true})
+	rev := ui.NewSignal(0)
+	bump := func() { rev.Set(rev.Peek() + 1) }
+	loading := ui.NewSignal(false)
+	var rail ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360), s.Padding(16), s.Gap(12)).Children(func() {
+			rail = checklist.TodoRail(checklist.TodoOptions{
+				ItemsFunc:    func() []checklist.TodoItem { rev.Get(); return items },
+				ReduceMotion: true,
+			})
+			checklist.TodoList(checklist.TodoOptions{
+				Title:        "Plan",
+				ItemsFunc:    func() []checklist.TodoItem { rev.Get(); return items },
+				LoadingFunc:  loading.Get,
+				ReduceMotion: true,
+			})
 		})
-	}, 400, 420)
-	tt.SetLocale("en")
+	}, testkit.WithSize(400, 420), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("en")
+	railBounds := rail.Bounds()
 	if railBounds.W <= 0 || railBounds.H != 2 {
 		t.Fatalf("inline TodoRail did not size to host: %+v", railBounds)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleList, "Plan"); !ok {
-		t.Fatal("inline TodoList did not expose named list role")
-	}
-	active, ok := tt.AccessByRole(ui.RoleListItem, "Running second, In progress")
-	if !ok || active.Description != "Verify detail" {
+	h.MustAccessByRole(ui.RoleList, "Plan")
+	active := h.MustAccessByRole(ui.RoleListItem, "Running second, In progress")
+	if active.Description != "Verify detail" {
 		t.Fatalf("inline TodoList missed active title or detail: %+v", active)
 	}
 	read := func(img *image.RGBA, x, y float32) uint8 { return img.RGBAAt(int(x), int(y)).R }
 	y := railBounds.Y + 1
-	if read(tt.Image(), railBounds.X+railBounds.W/6, y) <= read(tt.Image(), railBounds.X+railBounds.W*5/6, y)+60 {
+	if read(h.Image(), railBounds.X+railBounds.W/6, y) <= read(h.Image(), railBounds.X+railBounds.W*5/6, y)+60 {
 		t.Fatal("inline TodoRail did not highlight completed item before pending item")
 	}
 	slices.Reverse(items)
-	loading = true
-	tt.Frame()
-	if !tt.HasText("Updating plan…") {
+	loading.Set(true)
+	bump()
+	h.Frame()
+	if !h.HasText("Updating plan…") {
 		t.Fatal("inline TodoList did not show loading announcement")
 	}
-	if read(tt.Image(), railBounds.X+railBounds.W*5/6, y) <= read(tt.Image(), railBounds.X+railBounds.W/6, y)+60 {
+	if read(h.Image(), railBounds.X+railBounds.W*5/6, y) <= read(h.Image(), railBounds.X+railBounds.W/6, y)+60 {
 		t.Fatal("inline TodoRail did not follow reordered items")
 	}
-	loading, items = false, nil
-	tt.Frame()
-	if !tt.HasText("No execution steps yet") {
+	loading.Set(false)
+	items = nil
+	bump()
+	h.Frame()
+	if !h.HasText("No execution steps yet") {
 		t.Fatal("empty inline TodoList did not show empty message")
 	}
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	h.Advance(time.Second)
+	if motionPending(h) {
 		t.Fatal("empty inline TodoList did not settle")
 	}
 }
 
 func TestTodoPopoverProgressRingTriggerAndHeader(t *testing.T) {
 	var state checklist.TodoState
-	var items []checklist.TodoItem
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(20).Justify(ui.End).Children(func() {
-			checklist.TodoPopover(c, &state, checklist.TodoOptions{Items: items})
+	items := ui.NewSignalFunc([]checklist.TodoItem(nil), nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Justify(s.End)).Children(func() {
+			checklist.TodoPopover(&state, checklist.TodoOptions{ItemsFunc: items.Get})
 		})
-	}, 440, 500)
-	tt.SetLocale("en")
-	if tt.FramePending() {
+	}, testkit.WithSize(440, 500), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("en")
+	if motionPending(h) {
 		t.Fatal("empty TodoPopover started an unrequested animation")
 	}
-	emptyImg := bytes.Clone(tt.Image().Pix)
+	emptyImg := bytes.Clone(h.Image().Pix)
 
-	items = []checklist.TodoItem{
+	list := []checklist.TodoItem{
 		{ID: "a", Title: "First", Status: checklist.TodoCompleted},
 		{ID: "b", Title: "Second", Status: checklist.TodoInProgress},
 		{ID: "c", Title: "Third", Status: checklist.TodoPending},
 		{ID: "d", Title: "Fourth", Status: checklist.TodoPending},
 		{ID: "e", Title: "Fifth", Status: checklist.TodoPending},
 	}
-	tt.Frame()
-	tt.Advance(time.Second)
-	if !tt.FramePending() {
+	items.Set(list)
+	h.Frame()
+	h.Advance(time.Second)
+	if !motionPending(h) {
 		t.Fatal("in-progress TodoPopover trigger ring did not breathe")
 	}
-	if !tt.HasText("1 / 5") || bytes.Equal(emptyImg, tt.Image().Pix) {
+	if !h.HasText("1 / 5") || bytes.Equal(emptyImg, h.Image().Pix) {
 		t.Fatal("trigger did not switch from empty icon to segmented ProgressRing and ratio")
 	}
 
-	oneDoneTrigger := bytes.Clone(tt.Image().Pix)
-	items[1].Status = checklist.TodoCompleted
-	items[2].Status = checklist.TodoInProgress
-	tt.Frame()
-	tt.Advance(time.Second)
-	if !tt.FramePending() {
+	oneDoneTrigger := bytes.Clone(h.Image().Pix)
+	list2 := slices.Clone(list)
+	list2[1].Status = checklist.TodoCompleted
+	list2[2].Status = checklist.TodoInProgress
+	items.Set(list2)
+	h.Frame()
+	h.Advance(time.Second)
+	if !motionPending(h) {
 		t.Fatal("updated in-progress trigger ring did not breathe")
 	}
-	if !tt.HasText("2 / 5") || bytes.Equal(oneDoneTrigger, tt.Image().Pix) {
+	if !h.HasText("2 / 5") || bytes.Equal(oneDoneTrigger, h.Image().Pix) {
 		t.Fatal("trigger ring did not reflect progress update")
 	}
 
-	if err := tt.Click("Todos"); err != nil {
+	if err := h.Click("Todos"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Advance(250 * time.Millisecond)
-	if _, ok := tt.AccessByRole(ui.RolePopup, "Todos"); !ok || !tt.HasText("2") {
+	h.Advance(250 * time.Millisecond)
+	h.MustAccessByRole(ui.RolePopup, "Todos")
+	if !h.HasText("2") {
 		t.Fatal("open popup header did not render ProgressRing center count")
 	}
-	openTwoDone := bytes.Clone(tt.Image().Pix)
-	items[2].Status = checklist.TodoCompleted
-	tt.Frame()
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	openTwoDone := bytes.Clone(h.Image().Pix)
+	list3 := slices.Clone(list2)
+	list3[2].Status = checklist.TodoCompleted
+	items.Set(list3)
+	h.Frame()
+	h.Advance(time.Second)
+	if motionPending(h) {
 		t.Fatal("live popup update without running items did not settle")
 	}
-	if !tt.HasText("3 / 5") || bytes.Equal(openTwoDone, tt.Image().Pix) {
+	if !h.HasText("3 / 5") || bytes.Equal(openTwoDone, h.Image().Pix) {
 		t.Fatal("open popup header ring did not reflect progress update")
-	}
-
-	if dir := os.Getenv("MILA_TODO_EVIDENCE"); dir != "" {
-		save := func(name string, dark, open bool, list []checklist.TodoItem) {
-			st := checklist.TodoState{Open: open}
-			ev := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Fill().Padding(20).Justify(ui.End).AlignItems(ui.End).Children(func() {
-					checklist.TodoPopover(c, &st, checklist.TodoOptions{Items: list, ReduceMotion: true})
-				})
-			}, 440, 420)
-			ev.Frame()
-			f, err := os.Create(filepath.Join(dir, name+".png"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			err = png.Encode(f, ev.Image())
-			closeErr := f.Close()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if closeErr != nil {
-				t.Fatal(closeErr)
-			}
-		}
-		five := []checklist.TodoItem{
-			{ID: "1", Title: "检查现有界面", Status: checklist.TodoCompleted},
-			{ID: "2", Title: "调整布局与间距", Status: checklist.TodoCompleted},
-			{ID: "3", Title: "验证键盘交互", Status: checklist.TodoCompleted},
-			{ID: "4", Title: "运行回归检查", ActiveTitle: "正在运行回归检查", Status: checklist.TodoInProgress},
-			{ID: "5", Title: "整理交付说明", Status: checklist.TodoPending},
-		}
-		save("todo-trigger-empty-dark", true, false, nil)
-		save("todo-trigger-5-dark", true, false, five)
-		save("todo-trigger-5-light", false, false, five)
-		save("todo-popover-5-dark", true, true, five)
-		save("todo-popover-5-light", false, true, five)
 	}
 }
 
-func TestUnmountClosesReplacementStateAtStableKey(t *testing.T) {
-	first := checklist.TodoState{Open: true}
-	next := checklist.TodoState{Open: true}
-	owner := &first
-	mounted := true
-	var triggerID uint64
-	tt := ui.NewTester(func(c *ui.Context) {
-		if mounted {
-			triggerID = checklist.TodoPopover(c.Key("trigger"), owner, checklist.TodoOptions{ReduceMotion: true}).ID()
-		}
-	}, 640, 480)
-	firstID := triggerID
-	owner = &next
-	tt.Frame()
-	if firstID == 0 || triggerID != firstID || !next.Open {
+func TestUnmountClosesReplacementStateAtStableTrigger(t *testing.T) {
+	first := checklist.TodoState{Open: ui.NewSignal(true)}
+	next := checklist.TodoState{Open: ui.NewSignal(true)}
+	owner := ui.NewSignal(&first)
+	mounted := ui.NewSignal(true)
+	var trigger ui.Element
+	h := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			trigger = checklist.TodoPopover(nil, checklist.TodoOptions{
+				StateFunc:    owner.Get,
+				ReduceMotion: true,
+			})
+		})
+	}, testkit.WithSize(640, 480))
+	firstID := trigger.ID()
+	owner.Set(&next)
+	h.Frame()
+	if firstID == 0 || trigger.ID() != firstID || !next.IsOpen() {
 		t.Fatal("replacement did not mount open at the original trigger identity")
 	}
-	if first.Open {
+	if first.IsOpen() {
 		t.Error("the replaced owner stayed open")
 	}
-	mounted = false
-	tt.Frame()
-	if next.Open {
+	mounted.Set(false)
+	h.Frame()
+	if next.IsOpen() {
 		t.Fatal("the replacement owner stayed open after unmount")
 	}
 }
@@ -505,47 +514,43 @@ func TestUnmountClosesReplacementStateAtStableKey(t *testing.T) {
 func TestTodoRailPaintEligibility(t *testing.T) {
 	for _, mode := range []string{"option", "ancestor", "touching", "inactive"} {
 		t.Run(mode, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Size(200, 32).Clip().Children(func() {
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(200, 32), s.Overflow(s.Clip)).Disabled(mode == "ancestor").Children(func() {
 					if mode == "touching" {
-						ui.Box(c).Height(32).Shrink(0)
+						ui.Box().Style(s.Height(32), s.NoShrink(true))
 					}
-					checklist.TodoRail(c, checklist.TodoOptions{Disabled: mode == "option", Items: []checklist.TodoItem{{ID: "a", Status: checklist.TodoInProgress}}})
-				}).Disabled(mode == "ancestor")
-			}, 200, 64)
+					checklist.TodoRail(checklist.TodoOptions{
+						Disabled: mode == "option",
+						Items:    []checklist.TodoItem{{ID: "a", Status: checklist.TodoInProgress}},
+					})
+				})
+			}, testkit.WithSize(200, 64))
 			if mode == "inactive" {
-				tt.SetWindowActive(false)
+				h.SetWindowActive(false)
 			}
-			tt.Frame()
-			if tt.FramePending() {
-				t.Fatal("rail scheduled a breathing frame")
+			h.Frame()
+			if motionPending(h) {
+				t.Fatalf("%s: rail scheduled a breathing frame (frame=%v anim=%v timers=%d)", mode, h.FrameRequested(), h.Animating(), h.Timers())
 			}
 		})
 	}
 }
 
 func TestTodoPopoverOpensBelowWhenMidViewportAvoidingTopHeading(t *testing.T) {
-	state := checklist.TodoState{Open: true}
+	state := checklist.TodoState{Open: ui.NewSignal(true)}
 	var items []checklist.TodoItem
 	for i := range 20 {
 		items = append(items, checklist.TodoItem{ID: fmt.Sprint(i), Title: fmt.Sprintf("Step %d", i+1), Detail: "Supporting detail"})
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			ui.Box(c).Height(420)
-			c.Key("plan")
-			checklist.TodoPopover(c, &state, checklist.TodoOptions{Items: items, ReduceMotion: true})
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			ui.Box().Style(s.Height(420), s.NoShrink(true))
+			checklist.TodoPopover(&state, checklist.TodoOptions{Items: items, ReduceMotion: true})
 		})
-	}, 900, 900)
-	tt.SetLocale("en")
-	trigger, ok := tt.AccessByRole(ui.RoleButton, "Todos")
-	if !ok {
-		t.Fatal("missing trigger")
-	}
-	panel, ok := tt.AccessByRole(ui.RolePopup, "Todos")
-	if !ok {
-		t.Fatal("missing popup")
-	}
+	}, testkit.WithSize(900, 900))
+	h.SetLocale("en")
+	trigger := h.MustAccessByRole(ui.RoleButton, "Todos")
+	panel := h.MustAccessByRole(ui.RolePopup, "Todos")
 	if panel.Bounds.Y < trigger.Bounds.Y {
 		t.Fatalf("mid-viewport TodoPopover flipped upward over top content: trigger=%+v panel=%+v", trigger.Bounds, panel.Bounds)
 	}

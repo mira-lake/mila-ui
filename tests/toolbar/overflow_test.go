@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -27,11 +29,16 @@ func TestToolbarFoldedMenuFollowsGroupEdits(t *testing.T) {
 			{ID: "save", Label: "Save", Icon: icons.Play(), OnClick: func() { calls = append(calls, "old") }},
 		}},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		toolbar.Toolbar(c, nil, groups, toolbar.Options{Width: 76, MoreLabel: "More", ReduceMotion: true,
+	rev := ui.NewSignal(0)
+	h := testkit.New(t, func() {
+		toolbar.Toolbar(nil, func() []toolbar.Group {
+			_ = rev.Get()
+			return groups
+		}, toolbar.Options{Width: 76, MoreLabel: "More", ReduceMotion: true,
 			OnAction: func(id string) { calls = append(calls, id) },
 		})
-	}, 440, 440)
+	}, testkit.WithSize(440, 440))
+	tt := h.Tester
 	mustAccess(t, tt, ui.RoleButton, "Pin")
 	mustClick(t, tt, "More")
 	checkMenu := func(want []string) {
@@ -49,6 +56,7 @@ func TestToolbarFoldedMenuFollowsGroupEdits(t *testing.T) {
 	checkMenu([]string{"Edit", "Undo", "Redo", "Files", "Save"})
 	panelWidth := mustAccess(t, tt, ui.RoleMenu, "More").Bounds.W
 	groups[0].Items[1].Label = "Pinned action with a long accessible name that stays inline"
+	rev.Set(1)
 	tt.Frame()
 	if got := mustAccess(t, tt, ui.RoleMenu, "More").Bounds.W; got != panelWidth {
 		t.Fatalf("inline label changed menu width from %g to %g", panelWidth, got)
@@ -63,6 +71,7 @@ func TestToolbarFoldedMenuFollowsGroupEdits(t *testing.T) {
 	save.Badge = &badge.Options{Count: 3, Label: "Pending edits"}
 	save.Shortcut = &menu.MenuShortcut{Hint: "Shift+S", Modifiers: ui.Shift, Key: ui.KeyS}
 	save.OnClick = func() { calls = append(calls, "updated") }
+	rev.Set(2)
 	tt.Frame()
 	checkMenu([]string{"Files", "Undo", "Edit", "Save workspace changes", "Redo"})
 	if got := mustAccess(t, tt, ui.RoleMenu, "More").Bounds.W; got <= panelWidth {
@@ -78,6 +87,7 @@ func TestToolbarFoldedMenuFollowsGroupEdits(t *testing.T) {
 
 	before := bytes.Clone(tt.Image().Pix)
 	save.Icon = icons.Download()
+	rev.Set(3)
 	tt.Frame()
 	if bytes.Equal(before, tt.Image().Pix) {
 		t.Fatal("changing the folded icon did not update the open menu")
@@ -91,14 +101,15 @@ func TestToolbarFoldedMenuFollowsGroupEdits(t *testing.T) {
 func TestToolbarFoldedCallbackUsesBuiltItem(t *testing.T) {
 	var calls []string
 	groups := []toolbar.Group{{Items: make([]toolbar.Item, 1)}}
-	tt := ui.NewTester(func(c *ui.Context) {
+	h := testkit.New(t, func() {
 		groups[0].Items[0] = toolbar.Item{ID: "open", Label: "Open document", OnClick: func() { calls = append(calls, "built") }}
-		toolbar.Toolbar(c, nil, groups, toolbar.Options{Width: 28, MoreLabel: "More", ReduceMotion: true,
+		toolbar.Toolbar(nil, groups, toolbar.Options{Width: 28, MoreLabel: "More", ReduceMotion: true,
 			OnAction: func(id string) { calls = append(calls, id) },
 		})
-		// Reuse the slot in every build, including the pass that handles the click.
+		// Overwrite the caller slice immediately after Toolbar returns.
 		groups[0].Items[0] = toolbar.Item{ID: "other", OnClick: func() { calls = append(calls, "overwritten") }}
-	}, 400, 240)
+	}, testkit.WithSize(400, 240))
+	tt := h.Tester
 	mustClick(t, tt, "More")
 	mustClick(t, tt, "Open document")
 	if !slices.Equal(calls, []string{"built", "open"}) {
@@ -108,26 +119,36 @@ func TestToolbarFoldedCallbackUsesBuiltItem(t *testing.T) {
 
 func TestToolbarFoldedActivationAfterHostReplacement(t *testing.T) {
 	var state toolbar.State
-	owner := &state
+	owner := ui.NewSignal(&state)
 	var calls []string
 	groups := []toolbar.Group{{Items: []toolbar.Item{
 		{ID: "open", Label: "Open document", OnClick: func() { calls = append(calls, "old") }},
 	}}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		toolbar.Toolbar(c, owner, groups, toolbar.Options{Width: 28, MoreLabel: "More", ReduceMotion: true,
-			OnAction: func(id string) { calls = append(calls, id) },
+	rev := ui.NewSignal(0)
+	h := testkit.New(t, func() {
+		toolbar.Toolbar(nil, func() []toolbar.Group {
+			_ = rev.Get()
+			return groups
+		}, toolbar.Options{
+			StateFunc:    owner.Get,
+			Width:        28,
+			MoreLabel:    "More",
+			ReduceMotion: true,
+			OnAction:     func(id string) { calls = append(calls, id) },
 		})
-	}, 400, 240)
+	}, testkit.WithSize(400, 240))
+	tt := h.Tester
 	mustClick(t, tt, "More")
 	r := mustAccess(t, tt, ui.RoleMenuItem, "Open document").Bounds
-	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
-	owner = nil
+	pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+	tt.Press(pt, 0)
+	owner.Set(nil)
 	groups[0].Items[0].OnClick = func() { calls = append(calls, "new") }
+	rev.Set(1)
 	tt.Frame()
-	tt.Release(x, y)
-	if state.MoreOpen || len(calls) != 0 {
-		t.Fatalf("replaced host open=%t, calls=%q", state.MoreOpen, calls)
+	tt.Release(pt)
+	if state.IsMoreOpen() || len(calls) != 0 {
+		t.Fatalf("replaced host open=%t, calls=%q", state.IsMoreOpen(), calls)
 	}
 	mustClick(t, tt, "More")
 	mustClick(t, tt, "Open document")
@@ -143,22 +164,28 @@ func TestToolbarScrolledMenuActivatesUpdatedItemByKey(t *testing.T) {
 		id := fmt.Sprintf("Command %d", i)
 		items[i] = toolbar.Item{ID: id, Label: id, OnClick: func() { calls = append(calls, id) }}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		toolbar.Toolbar(c, nil, []toolbar.Group{{ID: "commands", Items: items}}, toolbar.Options{
+	rev := ui.NewSignal(0)
+	h := testkit.New(t, func() {
+		toolbar.Toolbar(nil, func() []toolbar.Group {
+			_ = rev.Get()
+			return []toolbar.Group{{ID: "commands", Items: items}}
+		}, toolbar.Options{
 			Width: 32, MenuMaxHeight: 124, MoreLabel: "More", ReduceMotion: true,
 			OnAction: func(id string) { calls = append(calls, id) },
 		})
-	}, 360, 240)
+	}, testkit.WithSize(360, 240))
+	tt := h.Tester
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnter)
 	panel := mustAccess(t, tt, ui.RoleMenu, "More").Bounds
-	tt.Scroll(panel.X+panel.W/2, panel.Y+panel.H/2, 0, 1000)
+	tt.Wheel(ui.Point{X: panel.X + panel.W/2, Y: panel.Y + panel.H/2}, 0, 1000, false, 0)
 	tt.Key(0, ui.KeyEnd)
 	last := len(items) - 1
 	id := items[last].ID
 	items[last], items[last-1] = items[last-1], items[last]
 	items[last-1].Label = "Updated command"
 	items[last-1].OnClick = func() { calls = append(calls, "updated") }
+	rev.Set(1)
 	tt.Frame()
 	row := mustAccess(t, tt, ui.RoleMenuItem, "Updated command")
 	if row.Offscreen || row.Bounds.H == 0 {
@@ -173,7 +200,7 @@ func TestToolbarScrolledMenuActivatesUpdatedItemByKey(t *testing.T) {
 func TestToolbarFoldedBadgePriorityAndManualOverride(t *testing.T) {
 	danger := badge.Options{Dot: true, Tone: badge.BadgeDanger}
 	warning := badge.Options{Dot: true, Tone: badge.BadgeWarning}
-	other := badge.Options{Dot: true, Tone: badge.BadgeWarning, Color: ui.Hex("#776655")}
+	other := badge.Options{Dot: true, Tone: badge.BadgeWarning, Color: s.Hex("#776655")}
 	groups := []toolbar.Group{{Items: []toolbar.Item{
 		{ID: "muted", Label: "Unavailable", Disabled: true, Badge: &danger},
 		{ID: "pin", Label: "Pin", Icon: icons.Lock(), Pinned: true, IconBadge: &danger},
@@ -181,21 +208,31 @@ func TestToolbarFoldedBadgePriorityAndManualOverride(t *testing.T) {
 		{ID: "check", Label: "Check", IconBadge: &warning, Badge: &other},
 		{ID: "later", Label: "Later", Badge: &other},
 	}}}
-	opts := toolbar.Options{Width: 76, MoreLabel: "More", ReduceMotion: true}
-	tt := ui.NewTester(func(c *ui.Context) { toolbar.Toolbar(c, nil, groups, opts) }, 400, 280)
+	moreBadge := ui.NewSignal[*badge.Options](nil)
+	summary := ui.NewSignal(toolbar.OverflowSummaryDot)
+	h := testkit.New(t, func() {
+		toolbar.Toolbar(nil, groups, toolbar.Options{
+			Width:               76,
+			MoreLabel:           "More",
+			MoreBadgeFunc:       moreBadge.Get,
+			OverflowSummaryFunc: summary.Get,
+			ReduceMotion:        true,
+		})
+	}, testkit.WithSize(400, 280))
+	tt := h.Tester
 	auto := bytes.Clone(tt.Image().Pix)
-	opts.MoreBadge = &warning
+	moreBadge.Set(&warning)
 	tt.Frame()
 	if !bytes.Equal(auto, tt.Image().Pix) {
 		t.Fatal("automatic summary differs from the first enabled folded warning")
 	}
-	opts.MoreBadge = &badge.Options{Text: "Manual", Label: "Override"}
-	opts.OverflowSummary = toolbar.OverflowSummaryNone
+	moreBadge.Set(&badge.Options{Text: "Manual", Label: "Override"})
+	summary.Set(toolbar.OverflowSummaryNone)
 	tt.Frame()
 	if !strings.Contains(mustAccess(t, tt, ui.RoleMenuButton, "More").Description, "Override") || !tt.HasText("Manual") {
 		t.Fatal("manual badge missing with automatic summary off")
 	}
-	opts.MoreBadge = nil
+	moreBadge.Set(nil)
 	tt.Frame()
 	if bytes.Equal(auto, tt.Image().Pix) || tt.HasText("Manual") {
 		t.Fatal("turning the summary off did not clear the More badge")

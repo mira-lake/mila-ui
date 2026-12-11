@@ -1,15 +1,18 @@
 package menubar_test
 
 import (
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/menubar"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"testing"
-	"time"
 )
 
-func barMenus(check *bool) []menubar.MenuBarMenu {
+func barMenus(check ui.Reader[bool]) []menubar.MenuBarMenu {
 	leaf := []menu.MenuGroup{{ID: "notes", Items: []menu.Entry{{ID: "notes", Label: "Notes"}}}}
 	recent := []menu.MenuGroup{{ID: "projects", Items: []menu.Entry{{ID: "project", Label: "Project", Children: leaf}}}}
 	return []menubar.MenuBarMenu{
@@ -24,39 +27,44 @@ func barMenus(check *bool) []menubar.MenuBarMenu {
 }
 
 func TestMenuBarSwitchFocusAndNativeSubmenus(t *testing.T) {
-	open, action, checked := "", "", false
-	disabled := false
-	menus := barMenus(&checked)
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.Options{Label: "Application", Disabled: disabled, OnAction: func(id string) { action = id }})
-			ui.Box(c).Height(260)
-			ui.Button(c, "Outside")
+	open := ui.NewSignal("")
+	action := ""
+	checked := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
+	menus := ui.NewSignalFunc(barMenus(checked), nil)
+	h := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
+			menubar.MenuBar(open, menus, menubar.Options{
+				Label:        "Application",
+				DisabledFunc: disabled.Get,
+				OnAction:     func(id string) { action = id },
+			})
+			ui.Box().Style(s.Height(260))
+			ui.Button("Outside")
 		})
-	}, 600, 420)
+	}, testkit.WithSize(600, 420))
+	tt := h.Tester
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("File") {
 		t.Fatal("bar is not one Tab stop")
 	}
 	tt.Key(0, ui.KeyRight)
-	if !tt.Focused("Edit") || open != "" {
-		t.Fatalf("closed roving focus %q", open)
+	if !tt.Focused("Edit") || open.Peek() != "" {
+		t.Fatalf("closed roving focus %q", open.Peek())
 	}
 	tt.Key(0, ui.KeyDown)
-	if open != "edit" || action != "" {
+	if open.Peek() != "edit" || action != "" {
 		t.Fatal("keyboard opening")
 	}
 	tt.Key(0, ui.KeyLeft)
-	if open != "file" {
-		t.Fatalf("root previous %q", open)
+	if open.Peek() != "file" {
+		t.Fatalf("root previous %q", open.Peek())
 	}
 	tt.Key(0, ui.KeyHome)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyRight)
-	if !tt.HasText("Project") || open != "file" {
+	if !tt.HasText("Project") || open.Peek() != "file" {
 		t.Fatal("native submenu navigation replaced by root switch")
 	}
 	tt.Key(0, ui.KeyRight)
@@ -64,117 +72,121 @@ func TestMenuBarSwitchFocusAndNativeSubmenus(t *testing.T) {
 		t.Fatal("second submenu")
 	}
 	tt.Key(0, ui.KeyLeft)
-	if tt.HasText("Notes") || open != "file" {
+	if tt.HasText("Notes") || open.Peek() != "file" {
 		t.Fatal("native submenu return")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Key(0, ui.KeyEscape)
-	if open != "" || !tt.Focused("File") {
+	if open.Peek() != "" || !tt.Focused("File") {
 		t.Fatal("Escape returns surviving opener")
 	}
 	menuClick(t, tt, "Edit")
 	menuClick(t, tt, "Show toolbar")
-	if !checked || open != "edit" || action != "check" {
+	if !checked.Peek() || open.Peek() != "edit" || action != "check" {
 		t.Fatal("shared native check")
 	}
 	tt.Key(0, ui.KeyEscape)
 	menuClick(t, tt, "File")
 	menuClick(t, tt, "Edit")
-	if open != "edit" {
-		t.Fatalf("pointer replaces open menu %q", open)
+	if open.Peek() != "edit" {
+		t.Fatalf("pointer replaces open menu %q", open.Peek())
 	}
 	tt.Key(0, ui.KeyEscape)
-	if open != "" || !tt.Focused("Edit") {
+	if open.Peek() != "" || !tt.Focused("Edit") {
 		t.Fatal("replacement retained removed opener")
 	}
 	menuClick(t, tt, "File")
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
-	if open != "" {
+	if open.Peek() != "" {
 		t.Fatal("disabled bar remains open")
 	}
-	disabled = false
+	disabled.Set(false)
 	tt.Frame()
 	menuClick(t, tt, "Edit")
 	menuClick(t, tt, "Copy")
-	if open != "" || action != "copy" {
+	if open.Peek() != "" || action != "copy" {
 		t.Fatal("leaf dispatch")
 	}
 	tt.Advance(time.Second)
-	before := builds
-	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
-		t.Fatal("bar never settles")
+	h.AssertBudget("settled-idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		tt.Advance(time.Second)
+	})
+	if tt.Timers() != 0 {
+		t.Fatalf("bar never settles: timers=%d", tt.Timers())
 	}
 }
 
 func TestMenuBarHoverKeyboardTakeoverAndRemovedMenus(t *testing.T) {
-	open, checked := "", false
-	menus := barMenus(&checked)
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
-			ui.Box(c).Height(200)
-			ui.Button(c, "Outside")
+	open := ui.NewSignal("")
+	checked := ui.NewSignal(false)
+	menus := ui.NewSignalFunc(barMenus(checked), nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
+			menubar.MenuBar(open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
+			ui.Box().Style(s.Height(200))
+			ui.Button("Outside")
 		})
-	}, 500, 400)
+	}, testkit.WithSize(500, 400))
+	tt := h.Tester
 	move := func(name string) {
 		b := menuAccess(t, tt, ui.RoleMenuItem, name).Bounds
-		tt.Move(b.X+b.W/2, b.Y+b.H/2)
+		tt.MoveTo(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 		tt.Advance(time.Millisecond)
 	}
 	move("Edit")
-	if open != "" {
+	if open.Peek() != "" {
 		t.Fatal("closed bar opens on hover")
 	}
 	menuClick(t, tt, "File")
 	move("Edit")
-	if open != "edit" || !tt.HasText("Copy") {
-		t.Fatalf("hover switch did not build menu: %q", open)
+	if open.Peek() != "edit" || !tt.HasText("Copy") {
+		t.Fatalf("hover switch did not build menu: %q", open.Peek())
 	}
 	tt.Key(0, ui.KeyLeft)
-	if open != "file" {
+	if open.Peek() != "file" {
 		t.Fatal("stationary pointer undid keyboard switch")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
-	if open != "" || !tt.Focused("File") {
+	if open.Peek() != "" || !tt.Focused("File") {
 		t.Fatal("Escape reopened under stationary pointer")
 	}
 	menuClick(t, tt, "Edit")
 	menuClick(t, tt, "Outside")
-	if open != "" || !tt.Focused("Outside") {
+	if open.Peek() != "" || !tt.Focused("Outside") {
 		t.Fatal("outside close stole focus")
 	}
-	open = "file"
+	open.Set("file")
 	tt.Frame()
-	menus = menus[1:]
+	menus.Set(menus.Peek()[1:])
 	tt.Frame()
-	if open != "" {
+	if open.Peek() != "" {
 		t.Fatal("removed active ID retained")
 	}
-	menus = nil
+	menus.Set(nil)
 	tt.Frame()
 	tt.Advance(time.Second)
-	before := builds
-	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
-		t.Fatal("removed menu retained scheduled work")
+	h.AssertBudget("removed-idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		tt.Advance(time.Second)
+	})
+	if tt.Timers() != 0 {
+		t.Fatalf("removed menu retained scheduled work: timers=%d", tt.Timers())
 	}
 }
 
 func TestMenuBarNarrowRTLAndTabExit(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
-		open, checked := "", false
-		menus := barMenus(&checked)
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(12).Children(func() {
-				menubar.MenuBar(c, &open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
-				ui.Button(c, "After")
+		open := ui.NewSignal("")
+		checked := ui.NewSignal(false)
+		menus := barMenus(checked)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
+				menubar.MenuBar(open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
+				ui.Button("After")
 			})
-		}, 180, 360)
+		}, testkit.WithSize(180, 360))
+		tt := h.Tester
 		if rtl {
 			tt.SetDirection(ui.RightToLeft)
 		}
@@ -192,11 +204,11 @@ func TestMenuBarNarrowRTLAndTabExit(t *testing.T) {
 			t.Fatalf("focused top-level item not revealed: %+v", b)
 		}
 		tt.Key(0, ui.KeyUp)
-		if open != "edit" {
+		if open.Peek() != "edit" {
 			t.Fatal("Up did not open")
 		}
 		tt.Key(0, ui.KeyTab)
-		if open != "" {
+		if open.Peek() != "" {
 			t.Fatal("Tab did not close")
 		}
 		// Native menu dismissal returns to the opener; another Tab leaves the group.
@@ -212,95 +224,104 @@ func TestMenuBarNarrowRTLAndTabExit(t *testing.T) {
 }
 
 func TestMenuBarNoHoverDynamicIdentityAndOpenIdle(t *testing.T) {
-	open, checked := "", false
-	menus := barMenus(&checked)
-	builds := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		builds++
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
+	open := ui.NewSignal("")
+	checked := ui.NewSignal(false)
+	menus := ui.NewSignalFunc(barMenus(checked), nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
+			menubar.MenuBar(open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
 		})
-	}, 500, 400, ui.TesterOptions{Preferences: ui.Preferences{NoHover: true, NoAnyHover: true}})
+	}, testkit.WithSize(500, 400), testkit.WithPreferences(ui.Preferences{NoHover: true, NoAnyHover: true}))
+	tt := h.Tester
 	menuClick(t, tt, "File")
 	a := menuAccess(t, tt, ui.RoleMenuItem, "Edit").Bounds
-	tt.Move(a.X+a.W/2, a.Y+a.H/2)
+	tt.MoveTo(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2})
 	tt.Advance(time.Second)
-	if open != "file" {
+	if open.Peek() != "file" {
 		t.Fatal("no-hover device switched")
 	}
-	before := builds
-	tt.Advance(2 * time.Second)
-	if builds != before || tt.FramePending() {
-		t.Fatal("open menu schedules continuous work")
+	h.AssertBudget("open-idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		tt.Advance(2 * time.Second)
+	})
+	if tt.Timers() != 0 {
+		t.Fatalf("open menu schedules continuous work: timers=%d", tt.Timers())
 	}
 	menuClick(t, tt, "Edit")
-	menus = []menubar.MenuBarMenu{menus[2], menus[0], menus[1]}
+	cur := menus.Peek()
+	reordered := []menubar.MenuBarMenu{cur[2], cur[0], cur[1]}
+	menus.Set(reordered)
 	tt.Frame()
-	if open != "edit" || !tt.HasText("Copy") {
+	if open.Peek() != "edit" || !tt.HasText("Copy") {
 		t.Fatal("reordering lost original open ID")
 	}
 	tt.SetLocale("en")
 	tt.SetDark(true)
-	tt.SetSize(390, 300)
-	if open != "edit" {
+	tt.Resize(390, 300)
+	if open.Peek() != "edit" {
 		t.Fatal("appearance replaced state")
 	}
-	menus[0].Disabled = true
+	reorderedCopy := append([]menubar.MenuBarMenu(nil), reordered...)
+	reorderedCopy[0].Disabled = true
+	menus.Set(reorderedCopy)
 	tt.Frame()
-	if open != "" {
+	if open.Peek() != "" {
 		t.Fatal("disabled active root remains open")
 	}
-	open = "missing"
+	open.Set("missing")
 	tt.Frame()
-	if open != "" {
+	if open.Peek() != "" {
 		t.Fatal("invalid requested root remains open")
 	}
 }
 
 func TestMenuBarStationaryPointerDoesNotSwitchAfterReorder(t *testing.T) {
-	open, checked, action := "", false, ""
-	menus := barMenus(&checked)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.Options{
+	open := ui.NewSignal("")
+	checked := ui.NewSignal(false)
+	action := ""
+	menus := ui.NewSignalFunc(barMenus(checked), nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
+			menubar.MenuBar(open, menus, menubar.Options{
 				Label: "Application", OnAction: func(id string) { action = id },
 			})
 		})
-	}, 600, 400)
+	}, testkit.WithSize(600, 400))
+	tt := h.Tester
 	menuClick(t, tt, "File")
 	tt.Key(0, ui.KeyRight)
-	if open != "edit" {
-		t.Fatalf("keyboard switch = %q, want edit", open)
+	if open.Peek() != "edit" {
+		t.Fatalf("keyboard switch = %q, want edit", open.Peek())
 	}
 	// The pointer remains over the first slot. Moving another trigger beneath it
 	// is not pointer entry and must not take ownership back from the keyboard.
-	menus = []menubar.MenuBarMenu{
-		{ID: "view", Label: "View", Groups: menus[0].Groups},
-		menus[2], menus[0], menus[1],
-	}
+	cur := menus.Peek()
+	menus.Set([]menubar.MenuBarMenu{
+		{ID: "view", Label: "View", Groups: cur[0].Groups},
+		cur[2], cur[0], cur[1],
+	})
 	tt.Frame()
 	tt.Advance(time.Second)
-	if open != "edit" || action != "" {
-		t.Fatalf("stationary pointer changed menu after reorder: open=%q action=%q", open, action)
+	if open.Peek() != "edit" || action != "" {
+		t.Fatalf("stationary pointer changed menu after reorder: open=%q action=%q", open.Peek(), action)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if open != "" || !tt.Focused("Edit") {
+	if open.Peek() != "" || !tt.Focused("Edit") {
 		t.Fatal("reordered menu did not return focus to its surviving trigger")
 	}
 	// Real pointer entry still switches an open bar after the layout change.
 	menuClick(t, tt, "Edit")
 	b := menuAccess(t, tt, ui.RoleMenuItem, "View").Bounds
-	tt.Move(b.X+b.W/2, b.Y+b.H/2)
+	tt.MoveTo(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 	tt.Advance(time.Millisecond)
-	if open != "view" || action != "" {
-		t.Fatalf("pointer entry after reorder: open=%q action=%q", open, action)
+	if open.Peek() != "view" || action != "" {
+		t.Fatalf("pointer entry after reorder: open=%q action=%q", open.Peek(), action)
 	}
 }
 
 func TestMenuBarKeyboardSwitchRevealsTriggerWithoutHoverTakeover(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ltr", true: "rtl"}[rtl], func(t *testing.T) {
-			open := ""
+			open := ui.NewSignal("")
 			groups := []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{{ID: "run", Label: "Run"}}}}
 			menus := []menubar.MenuBarMenu{
 				{ID: "file", Label: "File", Groups: groups},
@@ -308,11 +329,12 @@ func TestMenuBarKeyboardSwitchRevealsTriggerWithoutHoverTakeover(t *testing.T) {
 				{ID: "view", Label: "View", Groups: groups},
 				{ID: "help", Label: "Help", Groups: groups},
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(12).Children(func() {
-					menubar.MenuBar(c, &open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
+					menubar.MenuBar(open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
 				})
-			}, 160, 320)
+			}, testkit.WithSize(160, 320))
+			tt := h.Tester
 			back := ui.KeyLeft
 			if rtl {
 				tt.SetDirection(ui.RightToLeft)
@@ -323,15 +345,15 @@ func TestMenuBarKeyboardSwitchRevealsTriggerWithoutHoverTakeover(t *testing.T) {
 			// beneath the stationary pointer that opened File.
 			tt.Key(0, back)
 			tt.Advance(time.Second)
-			if open != "help" {
-				t.Fatalf("keyboard switch after scroll = %q, want help", open)
+			if open.Peek() != "help" {
+				t.Fatalf("keyboard switch after scroll = %q, want help", open.Peek())
 			}
 			b := menuAccess(t, tt, ui.RoleMenuItem, "Help").Bounds
 			if b.X < 0 || b.X+b.W > 160 {
 				t.Fatalf("keyboard-opened trigger not revealed: %+v", b)
 			}
 			tt.Key(0, ui.KeyEscape)
-			if open != "" || !tt.Focused("Help") {
+			if open.Peek() != "" || !tt.Focused("Help") {
 				t.Fatal("Escape did not retain keyboard-selected trigger")
 			}
 		})
@@ -339,101 +361,119 @@ func TestMenuBarKeyboardSwitchRevealsTriggerWithoutHoverTakeover(t *testing.T) {
 }
 
 func TestMenuBarUsesCurrentCheckedValueAndAction(t *testing.T) {
-	open, checked, replacement := "", false, false
-	menus := barMenus(&checked)
+	open := ui.NewSignal("")
+	checked := ui.NewSignal(false)
+	replacement := ui.NewSignal(false)
+	menus := barMenus(checked)
+	rev := ui.NewSignal(0)
 	oldCalls, action := 0, ""
-	onAction := func(string) { oldCalls++ }
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.Options{Label: "Application", OnAction: onAction})
+	onAction := ui.NewSignalFunc[func(string)](func(string) { oldCalls++ }, nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
+			menubar.MenuBar(open, func() []menubar.MenuBarMenu {
+				_ = rev.Get()
+				return menus
+			}, menubar.Options{
+				Label:        "Application",
+				OnActionFunc: onAction.Get,
+			})
 		})
-	}, 500, 400)
+	}, testkit.WithSize(500, 400))
+	tt := h.Tester
 	menuClick(t, tt, "Edit")
 	// Keep every ID and slice length unchanged; neither callback nor bool
 	// ownership may be cached from the preceding build.
-	menus[2].Groups[0].Items[1].Checked = &replacement
-	onAction = func(id string) { action = id }
+	menus[2].Groups[0].Items[1].Checked = replacement
+	rev.Set(1)
+	onAction.Set(func(id string) { action = id })
 	tt.Frame()
 	tt.Key(0, ui.KeyEnd)
 	tt.Key(0, ui.KeySpace)
-	if checked || !replacement || oldCalls != 0 || action != "check" || open != "edit" {
+	if checked.Peek() || !replacement.Peek() || oldCalls != 0 || action != "check" || open.Peek() != "edit" {
 		t.Fatalf("current leaf ownership: old=%t replacement=%t oldCalls=%d action=%q open=%q",
-			checked, replacement, oldCalls, action, open)
+			checked.Peek(), replacement.Peek(), oldCalls, action, open.Peek())
 	}
-	onAction = nil
+	onAction.Set(nil)
 	tt.Frame()
 	if !menuAccess(t, tt, ui.RoleMenuItem, "Copy").Disabled {
 		t.Fatal("ordinary leaf without a current command handler remains enabled")
 	}
 	tt.Key(0, ui.KeySpace)
-	if replacement || checked || oldCalls != 0 {
+	if replacement.Peek() || checked.Peek() || oldCalls != 0 {
 		t.Fatal("native checked activation lost current caller ownership without an action handler")
 	}
 }
 
 func TestMenuBarHostSwitchReturnsFocusToCurrentTrigger(t *testing.T) {
-	open, checked := "", false
-	menus := barMenus(&checked)
+	open := ui.NewSignal("")
+	checked := ui.NewSignal(false)
+	menus := barMenus(checked)
 	var actions []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.Options{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
+			menubar.MenuBar(open, menus, menubar.Options{
 				Label: "Application", OnAction: func(id string) { actions = append(actions, id) },
 			})
 		})
-	}, 500, 400)
+	}, testkit.WithSize(500, 400))
+	tt := h.Tester
 	menuClick(t, tt, "File")
 	tt.Key(0, ui.KeyEnd)
 	tt.Key(0, ui.KeyRight)
 	if !tt.HasText("Project") {
 		t.Fatal("File submenu did not open")
 	}
-	open = "edit"
+	open.Set("edit")
 	tt.Frame()
 	if !tt.HasText("Copy") || tt.HasText("Project") || len(actions) != 0 {
-		t.Fatalf("host switch did not replace the open menu: open=%q actions=%v", open, actions)
+		t.Fatalf("host switch did not replace the open menu: open=%q actions=%v", open.Peek(), actions)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if open != "" || !tt.Focused("Edit") {
-		t.Fatalf("Escape did not return focus to Edit: open=%q File focused=%t", open, tt.Focused("File"))
+	if open.Peek() != "" || !tt.Focused("Edit") {
+		t.Fatalf("Escape did not return focus to Edit: open=%q File focused=%t", open.Peek(), tt.Focused("File"))
 	}
 }
 
 func TestMenuBarRootArrowsKeepFocusWithOnlyOneEnabledMenu(t *testing.T) {
-	open, action, checked := "", "", false
-	menus := barMenus(&checked)[:2] // File and a disabled peer.
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.Options{
+	open := ui.NewSignal("")
+	action := ""
+	checked := ui.NewSignal(false)
+	menus := barMenus(checked)[:2] // File and a disabled peer.
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
+			menubar.MenuBar(open, menus, menubar.Options{
 				Label: "Application", OnAction: func(id string) { action = id },
 			})
 		})
-	}, 500, 400)
+	}, testkit.WithSize(500, 400))
+	tt := h.Tester
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyDown)
 	for _, key := range []ui.Key{ui.KeyLeft, ui.KeyRight} {
 		tt.Key(0, key)
-		if open != "file" || action != "" || menuAccess(t, tt, ui.RoleMenuItem, "File").Focused {
-			t.Fatalf("root arrow %v stole popup focus: open=%q action=%q", key, open, action)
+		if open.Peek() != "file" || action != "" || menuAccess(t, tt, ui.RoleMenuItem, "File").Focused {
+			t.Fatalf("root arrow %v stole popup focus: open=%q action=%q", key, open.Peek(), action)
 		}
 	}
 	tt.Key(0, ui.KeyEnter)
-	if open != "" || action != "new" || !menuAccess(t, tt, ui.RoleMenuItem, "File").Focused {
-		t.Fatalf("highlighted row did not activate and return focus: open=%q action=%q", open, action)
+	if open.Peek() != "" || action != "new" || !menuAccess(t, tt, ui.RoleMenuItem, "File").Focused {
+		t.Fatalf("highlighted row did not activate and return focus: open=%q action=%q", open.Peek(), action)
 	}
 }
 
 func TestMenuBarRootAndNestedPanelsStayInWindow(t *testing.T) {
 	for _, width := range []int{390, 1440} {
-		open, checked := "", false
+		open := ui.NewSignal("")
+		checked := ui.NewSignal(false)
 		action := ""
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Justify(ui.End).Padding(12).Children(func() {
-				menus := barMenus(&checked)
-				menus = append([]menubar.MenuBarMenu{{ID: "before", Label: "Before", Groups: menus[2].Groups}}, menus...)
-				menubar.MenuBar(c, &open, menus, menubar.Options{Label: "Application", OnAction: func(id string) { action = id }})
+		menus := barMenus(checked)
+		menus = append([]menubar.MenuBarMenu{{ID: "before", Label: "Before", Groups: menus[2].Groups}}, menus...)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Justify(s.End), s.Padding(12)).Children(func() {
+				menubar.MenuBar(open, menus, menubar.Options{Label: "Application", OnAction: func(id string) { action = id }})
 			})
-		}, width, 400)
+		}, testkit.WithSize(float32(width), 400))
+		tt := h.Tester
 		menuClick(t, tt, "File")
 		menuClick(t, tt, "Recent")
 		menuClick(t, tt, "Project")
@@ -444,13 +484,13 @@ func TestMenuBarRootAndNestedPanelsStayInWindow(t *testing.T) {
 			}
 		}
 		menuClick(t, tt, "Notes")
-		if open != "" || action != "notes" {
+		if open.Peek() != "" || action != "notes" {
 			t.Fatal("nested action did not dispatch original ID and close all levels")
 		}
 	}
 }
 
-func menuAccess(t *testing.T, tt *ui.Tester, role ui.Role, name string) ui.AccessInfo {
+func menuAccess(t *testing.T, tt *ui.Tester, role ui.AccessRole, name string) ui.AccessInfo {
 	t.Helper()
 	a, ok := tt.AccessByRole(role, name)
 	if !ok {
@@ -468,22 +508,23 @@ func menuClick(t *testing.T, tt *ui.Tester, name string) {
 
 func TestMenuBarPaintsOnlyActiveTriggerAfterKeyboardSwitch(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		open := ""
+		open := ui.NewSignal("")
 		style := theme.Theme(dark)
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(style)
-			ui.Column(c).Fill().Padding(20).Background(style.Background).Children(func() {
-				menubar.MenuBar(c, &open, barMenus(nil), menubar.Options{OnAction: func(string) {}})
+		h := testkit.New(t, func() {
+			ui.Current().SetTheme(style)
+			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20), s.Background(style.Background)).Children(func() {
+				menubar.MenuBar(open, barMenus(nil), menubar.Options{OnAction: func(string) {}})
 			})
-		}, 390, 320)
+		}, testkit.WithSize(390, 320))
+		tt := h.Tester
 		file := menuAccess(t, tt, ui.RoleMenuItem, "File").Bounds
 		face := func(r ui.Rect) (int, int) { return int(r.X + 5), int(r.Y + r.H/2) }
 		x, y := face(file)
 		idle := tt.Image().RGBAAt(x, y)
 		menuClick(t, tt, "File")
 		tt.Key(0, ui.KeyRight)
-		if open != "edit" {
-			t.Fatalf("keyboard switch opened %q", open)
+		if open.Peek() != "edit" {
+			t.Fatalf("keyboard switch opened %q", open.Peek())
 		}
 		img := tt.Image()
 		if img.RGBAAt(x, y) != idle {
@@ -499,15 +540,15 @@ func TestMenuBarPaintsOnlyActiveTriggerAfterKeyboardSwitch(t *testing.T) {
 			t.Fatal("closing the menu lost its keyboard target")
 		}
 		img = tt.Image()
-		if img.RGBAAt(x, y) != idle {
-			t.Fatal("stationary pointer stole emphasis after Escape")
+		if got := img.RGBAAt(x, y); got != idle {
+			t.Fatalf("stationary pointer stole emphasis after Escape (dark=%t): got=%v idle=%v hover=%v", dark, got, idle, style.SurfaceHover)
 		}
 		pixel := img.RGBAAt(int(edit.X+edit.W/2), int(edit.Y))
 		if pixel.R != style.Focus.R || pixel.G != style.Focus.G || pixel.B != style.Focus.B {
 			t.Fatalf("returned focus was not visible: %v", pixel)
 		}
 		// Moving the pointer restores normal closed-bar hover.
-		tt.Move(file.X+file.W/2+2, file.Y+file.H/2)
+		tt.MoveTo(ui.Point{X: file.X + file.W/2 + 2, Y: file.Y + file.H/2})
 		if tt.Image().RGBAAt(x, y) == idle {
 			t.Fatal("moving the pointer did not restore hover")
 		}
@@ -517,45 +558,54 @@ func TestMenuBarPaintsOnlyActiveTriggerAfterKeyboardSwitch(t *testing.T) {
 func TestMenuBarRetiresOpeningWithItsMount(t *testing.T) {
 	for _, interrupt := range []string{"window", "route", "unmount", "owner"} {
 		t.Run(interrupt, func(t *testing.T) {
-			open, replacement := "", ""
-			owner := &open
-			hidden, mounted := false, true
-			checked := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(20).Hidden(hidden).Children(func() {
-					if mounted {
-						menubar.MenuBar(c, owner, barMenus(&checked), menubar.Options{Label: "Application", OnAction: func(string) {}})
-					}
+			open := ui.NewSignal("")
+			replacement := ui.NewSignal("")
+			owner := ui.NewSignal(open)
+			hidden := ui.NewSignal(false)
+			mounted := ui.NewSignal(true)
+			checked := ui.NewSignal(false)
+			menus := barMenus(checked)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Hidden(hidden).Children(func() {
+					ui.Show(mounted, func() {
+						menubar.MenuBar(nil, menus, menubar.Options{
+							OpenIDFunc: owner.Get,
+							Label:      "Application",
+							OnAction:   func(string) {},
+						})
+					})
 				})
-			}, 500, 320)
+			}, testkit.WithSize(500, 320))
+			tt := h.Tester
 			menuClick(t, tt, "File")
 			tt.Key(0, ui.KeyEnd)
 			tt.Key(0, ui.KeyEnter)
-			if open != "file" || !tt.HasText("Project") {
+			if open.Peek() != "file" || !tt.HasText("Project") {
 				t.Fatal("submenu did not open")
 			}
 			switch interrupt {
 			case "window":
 				tt.SetWindowHidden(true)
 			case "route":
-				hidden = true
+				hidden.Set(true)
 				tt.Frame() // Commit the hidden route before reading its geometry.
 				tt.Frame()
 			case "unmount":
-				mounted = false
+				mounted.Set(false)
 				tt.Frame()
 			case "owner":
-				owner = &replacement
+				owner.Set(replacement)
 				tt.Frame()
 			}
-			if open != "" || tt.HasText("Project") {
-				t.Fatalf("old bar opening retained: open=%q submenu=%t", open, tt.HasText("Project"))
+			if open.Peek() != "" || tt.HasText("Project") {
+				t.Fatalf("old bar opening retained: open=%q submenu=%t", open.Peek(), tt.HasText("Project"))
 			}
-			hidden, mounted = false, true
+			hidden.Set(false)
+			mounted.Set(true)
 			tt.SetWindowHidden(false)
 			tt.Frame()
 			menuClick(t, tt, "File")
-			if *owner != "file" || tt.HasText("Project") || !tt.HasText("New file") {
+			if owner.Peek().Peek() != "file" || tt.HasText("Project") || !tt.HasText("New file") {
 				t.Fatal("fresh opening did not return to the root")
 			}
 		})
@@ -563,27 +613,30 @@ func TestMenuBarRetiresOpeningWithItsMount(t *testing.T) {
 }
 
 func TestMenuBarFractionalShiftDoesNotSwitchOpenMenuUnderStationaryPointer(t *testing.T) {
-	open := ""
-	inset := float32(12)
+	open := ui.NewSignal("")
+	inset := ui.NewSignal[float32](12)
 	menus := []menubar.MenuBarMenu{
 		{ID: "a", Label: "AAAAAAAA", Groups: []menu.MenuGroup{{ID: "g", Items: []menu.Entry{{ID: "ia", Label: "Item A"}}}}},
 		{ID: "b", Label: "BBBBBBBB", Groups: []menu.MenuGroup{{ID: "g", Items: []menu.Entry{{ID: "ib", Label: "Item B"}}}}},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12, inset).Children(func() {
-			menubar.MenuBar(c, &open, menus, menubar.Options{Label: "App", OnAction: func(string) {}})
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Dynamic(func() s.Attr {
+			return s.Padding(12, inset.Get())
+		})).Children(func() {
+			menubar.MenuBar(open, menus, menubar.Options{Label: "App", OnAction: func(string) {}})
 		})
-	}, 500, 320)
+	}, testkit.WithSize(500, 320))
+	tt := h.Tester
 	menuClick(t, tt, "BBBBBBBB")
-	if open != "b" {
-		t.Fatalf("expected menu b open, got %q", open)
+	if open.Peek() != "b" {
+		t.Fatalf("expected menu b open, got %q", open.Peek())
 	}
 	btnB := menuAccess(t, tt, ui.RoleMenuItem, "BBBBBBBB").Bounds
-	tt.Move(btnB.X+2.1, btnB.Y+btnB.H/2)
-	inset = 20.3
+	tt.MoveTo(ui.Point{X: btnB.X + 2.1, Y: btnB.Y + btnB.H/2})
+	inset.Set(20.3)
 	tt.Frame()
 	tt.Frame()
-	if open != "b" {
-		t.Fatalf("fractional layout shift switched open menu under stationary pointer: got %q, want b", open)
+	if open.Peek() != "b" {
+		t.Fatalf("fractional layout shift switched open menu under stationary pointer: got %q, want b", open.Peek())
 	}
 }

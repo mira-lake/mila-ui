@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
@@ -31,32 +33,32 @@ func TestBreadcrumbMenuTargetsInVeryNarrowHost(t *testing.T) {
 						options.MaxItems = 3
 						label = "更多层级"
 					}
-					tt := ui.NewTester(func(c *ui.Context) {
-						ui.Column(c).Width(width).MarginX(20).Children(func() {
-							breadcrumb.Breadcrumb(c, items, options)
+					h := testkit.New(t, func() {
+						ui.Column().Style(s.Width(width), s.MarginX(20)).Children(func() {
+							breadcrumb.Breadcrumb(items, options)
 						})
-					}, 640, 480)
-					tt.SetDirection(direction)
-					nav, _ := tt.AccessByRole(ui.RoleNavigation, "")
-					trigger, ok := tt.AccessByRole(ui.RoleMenuButton, label)
+					}, testkit.WithSize(640, 480))
+					h.SetDirection(direction)
+					nav := h.MustAccessByRole(ui.RoleNavigation, "")
+					trigger := h.MustAccessByRole(ui.RoleMenuButton, label)
 					const tolerance = .01
 					b := trigger.Bounds
-					if !ok || b.H != 28 || b.W <= 0 || b.X < nav.Bounds.X-tolerance ||
+					if b.H != 28 || b.W <= 0 || b.X < nav.Bounds.X-tolerance ||
 						b.X+b.W > nav.Bounds.X+width+tolerance || (folded && b.W != min(width, 28)) {
 						t.Fatalf("menu target %+v extends beyond navigation %v or lost its target size", b, nav.Bounds)
 					}
-					if err := tt.Click(label); err != nil {
+					if err := h.Click(label); err != nil {
 						t.Fatal(err)
 					}
 					if folded {
-						if err := tt.Click(longLabel); err != nil {
+						if err := h.Click(longLabel); err != nil {
 							t.Fatal(err)
 						}
 					}
-					if err := tt.Click("Destination"); err != nil {
+					if err := h.Click("Destination"); err != nil {
 						t.Fatal(err)
 					}
-					if got := tt.OpenedURLs(); len(got) != 1 || got[0] != destination {
+					if got := h.OpenedURLs(); len(got) != 1 || got[0] != destination {
 						t.Fatalf("narrow path dispatched %v", got)
 					}
 				})

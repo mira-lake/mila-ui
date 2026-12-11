@@ -1,8 +1,10 @@
 package toolbar
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,8 +24,8 @@ func coreVariant(v ItemVariant) toolbarcore.ItemVariant {
 	}
 }
 
-func coreSize(s theme.ControlSize) toolbarcore.ControlSize {
-	switch s {
+func coreSize(sz theme.ControlSize) toolbarcore.ControlSize {
+	switch sz {
 	case theme.ControlSmall:
 		return toolbarcore.SizeSmall
 	case theme.ControlLarge:
@@ -38,14 +40,16 @@ func badgeHasDisplayText(bo badge.Options) bool {
 }
 
 func itemMeta(item Item) toolbarcore.ItemMeta {
+	hasChecked := !isNilReader(item.Checked)
+	readOnlyChecked := hasChecked && !isWritableBoolReader(item.Checked)
 	meta := toolbarcore.ItemMeta{
 		Variant:      coreVariant(item.Variant),
 		HasIcon:      item.Icon != nil,
 		ShowLabel:    item.ShowLabel,
 		HasChildren:  len(item.Children) > 0,
-		HasChecked:   item.Checked != nil,
+		HasChecked:   hasChecked,
 		Switch:       item.Switch,
-		Disabled:     item.Disabled,
+		Disabled:     item.Disabled || (readOnlyChecked && len(item.Children) == 0),
 		Busy:         item.Busy,
 		Danger:       item.Danger,
 		HasIconBadge: item.IconBadge != nil,
@@ -77,18 +81,32 @@ func resolveItemBadges(item Item, slots toolbarcore.BadgeSlots) (corner, fallbac
 	return corner, fallbackIcon, trailing
 }
 
-func toolbarSizeSpacing(t *ui.Theme, s theme.ControlSize) (padding, gap float32) {
-	switch s {
+func nativeSpace(tok *theme.Tokens, units float32) float32 {
+	if tok != nil && tok.Native != nil {
+		return tok.Native.Space(units)
+	}
+	return 4 * units
+}
+
+func nativeFont(tok *theme.Tokens) string {
+	if tok != nil && tok.Native != nil {
+		return tok.Native.Font
+	}
+	return ""
+}
+
+func toolbarSizeSpacing(tok *theme.Tokens, sz theme.ControlSize) (padding, gap float32) {
+	switch sz {
 	case theme.ControlSmall:
-		return t.Space(2), t.Space(1)
+		return nativeSpace(tok, 2), nativeSpace(tok, 1)
 	case theme.ControlLarge:
-		return t.Space(4), t.Space(2)
+		return nativeSpace(tok, 4), nativeSpace(tok, 2)
 	default:
-		return t.Space(3), t.Space(1.5)
+		return nativeSpace(tok, 3), nativeSpace(tok, 1.5)
 	}
 }
 
-func measureSmallBadgeWidth(c *ui.Context, bo badge.Options) float32 {
+func measureSmallBadgeWidth(c *ui.Context, mt *textmeasure.Table, tok *theme.Tokens, bo badge.Options) float32 {
 	visible := badge.BadgeVisible(bo)
 	if !visible {
 		return 0
@@ -96,13 +114,12 @@ func measureSmallBadgeWidth(c *ui.Context, bo badge.Options) float32 {
 	text := badge.BadgeDisplayText(bo)
 	var measured float32
 	if !bo.Dot && text != "" {
-		tok := theme.TokensOf(c)
 		fontSize := max(float32(9), tok.Typography.Micro-1)
-		span := ui.Span{Text: text, Font: c.Theme().Font, Size: fontSize, Weight: 600}
+		features := ""
 		if bo.Text == "" && (bo.Count > 0 || (bo.Count == 0 && bo.ShowZero)) {
-			span.Features = "tnum"
+			features = "tnum"
 		}
-		measured, _ = c.MeasureText(0, span)
+		measured = measureText(c, mt, text, nativeFont(tok), fontSize, s.Semibold, features)
 	}
 	return toolbarcore.SmallBadgeWidth(toolbarcore.SmallBadgeMetrics{
 		Visible:       visible,
@@ -115,32 +132,31 @@ func measureSmallBadgeWidth(c *ui.Context, bo badge.Options) float32 {
 	})
 }
 
-func measureInlineItemWidth(c *ui.Context, item Item, o Options) float32 {
+func measureInlineItemWidth(c *ui.Context, mt *textmeasure.Table, tok *theme.Tokens, item Item, fontSize float32, size theme.ControlSize) float32 {
 	meta := itemMeta(item)
-	h := o.Size.Height()
+	h := size.Height()
 	if meta.IsInlineIconOnly() {
 		return h
 	}
-	t := c.Theme()
-	pad, gap := toolbarSizeSpacing(t, o.Size)
+	pad, gap := toolbarSizeSpacing(tok, size)
 	_, fallbackBadge, trailingBadge := resolveItemBadges(item, meta.ClassifyBadges())
 
 	var labelW, fallbackW, trailingW float32
 	if (item.ShowLabel || item.Icon == nil) && item.Label != "" {
-		labelW, _ = c.MeasureText(0, ui.Span{Text: item.Label, Font: t.Font, Size: o.FontSize, Weight: 500})
+		labelW = measureText(c, mt, item.Label, nativeFont(tok), fontSize, s.Medium, "")
 	}
 	if fallbackBadge != nil {
-		fallbackW = measureSmallBadgeWidth(c, *fallbackBadge)
+		fallbackW = measureSmallBadgeWidth(c, mt, tok, *fallbackBadge)
 	}
 	if trailingBadge != nil {
-		trailingW = measureTrailingBadge(c, item, *trailingBadge)
+		trailingW = measureTrailingBadge(c, mt, tok, item, *trailingBadge)
 	}
-	sw, _, _ := toolbarcore.SwitchTrackDims(coreSize(o.Size))
+	sw, _, _ := toolbarcore.SwitchTrackDims(coreSize(size))
 	return toolbarcore.InlineItemWidth(toolbarcore.InlineItemMetrics{
 		Height:          h,
 		PadX:            pad,
 		Gap:             gap,
-		IconSize:        o.Size.IconSize(),
+		IconSize:        size.IconSize(),
 		IconOnly:        false,
 		HasIcon:         meta.HasIcon,
 		ShowLabel:       meta.ShowLabel,
@@ -157,7 +173,7 @@ func measureInlineItemWidth(c *ui.Context, item Item, o Options) float32 {
 
 // partitionToolbar populates layout with each inline item's measured width and
 // priority-collapse decision without allocating in steady state.
-func partitionToolbar(c *ui.Context, layout *toolbarcore.Layout, groups []Group, budget, moreW float32, o Options) {
+func partitionToolbar(c *ui.Context, mt *textmeasure.Table, tok *theme.Tokens, layout *toolbarcore.Layout, groups []Group, budget, moreW, fontSize float32, size theme.ControlSize) {
 	totalItems := 0
 	for i := range groups {
 		totalItems += len(groups[i].Items)
@@ -173,7 +189,7 @@ func partitionToolbar(c *ui.Context, layout *toolbarcore.Layout, groups []Group,
 			it := &items[ii]
 			meta := itemMeta(*it)
 			layout.AddItem(toolbarcore.ItemFitInput{
-				Width:      measureInlineItemWidth(c, *it, o),
+				Width:      measureInlineItemWidth(c, mt, tok, *it, fontSize, size),
 				Pinned:     it.Pinned,
 				CanCompact: meta.CanCompact(),
 			})
@@ -182,6 +198,6 @@ func partitionToolbar(c *ui.Context, layout *toolbarcore.Layout, groups []Group,
 	layout.Partition(budget, moreW, func(gi, ii int) float32 {
 		compact := groups[gi].Items[ii]
 		compact.ShowLabel = false
-		return measureInlineItemWidth(c, compact, o)
+		return measureInlineItemWidth(c, mt, tok, compact, fontSize, size)
 	})
 }

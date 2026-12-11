@@ -1,25 +1,34 @@
 package toolbar
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func uiColorOps(tok *theme.Tokens) toolbarcore.ColorOps[ui.Color] {
-	return toolbarcore.ColorOps[ui.Color]{
-		Transparent:   ui.Transparent,
-		Alpha:         func(c ui.Color) uint8 { return c.A },
-		Composite:     theme.Composite,
-		ContrastInk:   theme.ContrastInk,
-		ContrastRatio: theme.ContrastRatio,
-		OnFillFor:     func(seed ui.Color) ui.Color { return tok.ToneFromSeed(seed).OnFill },
+func uiColorOps(tok *theme.Tokens) toolbarcore.ColorOps[s.Color] {
+	return toolbarcore.ColorOps[s.Color]{
+		Transparent: s.Transparent,
+		Alpha:       func(col s.Color) uint8 { return resolveColor(tok, col).A },
+		Composite: func(fg, bg s.Color) s.Color {
+			return theme.Composite(resolveColor(tok, fg), resolveColor(tok, bg))
+		},
+		ContrastInk: func(bg, light, dark s.Color) s.Color {
+			return theme.ContrastInk(resolveColor(tok, bg), resolveColor(tok, light), resolveColor(tok, dark))
+		},
+		ContrastRatio: func(fg, bg s.Color) float64 {
+			return theme.ContrastRatio(resolveColor(tok, fg), resolveColor(tok, bg))
+		},
+		OnFillFor: func(seed s.Color) s.Color {
+			return tok.ToneFromSeed(resolveColor(tok, seed)).OnFill
+		},
 	}
 }
 
-func inlineFacePalette(tok *theme.Tokens) toolbarcore.InlineFacePalette[ui.Color] {
-	return toolbarcore.InlineFacePalette[ui.Color]{
+func inlineFacePalette(tok *theme.Tokens) toolbarcore.InlineFacePalette[s.Color] {
+	return toolbarcore.InlineFacePalette[s.Color]{
 		SurfaceCanvas: tok.Surface.Canvas, SurfaceBase: tok.Surface.Base, SurfaceRaised: tok.Surface.Raised,
 		SurfaceHover: tok.Surface.Hover, SurfacePressed: tok.Surface.Pressed,
 		BorderSubtle: tok.Border.Subtle, TextPrimary: tok.Text.Primary,
@@ -44,33 +53,125 @@ func mapButtonVariant(v toolbarcore.ButtonVariant) button.Variant {
 	}
 }
 
-func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly, toggled, open bool, o Options) ui.Color {
-	tok := theme.TokensOf(c)
-	meta := itemMeta(item)
-	coreBtnVar := meta.ButtonVariant()
-	button.StyleButton(c, elem, button.Style{
-		Variant: mapButtonVariant(coreBtnVar), Size: o.Size, IconOnly: iconOnly,
-		Selected: toggled, Disabled: item.Disabled, Busy: item.Busy, ReduceMotion: o.ReduceMotion,
+func applyInlineToolbarFace(
+	elem ui.Element,
+	readItem func() Item,
+	readWidth func() float32,
+	readIconOnly func() bool,
+	readToggled func() bool,
+	readOpen func() bool,
+	readHovered func() bool,
+	readPressed func() bool,
+	readNativeDisabled func() bool,
+	readVisualDisabled func() bool,
+	readBusy func() bool,
+	readChrome func() bool,
+	readSize func() theme.ControlSize,
+	readFontSize func() float32,
+	reduced ui.Reader[bool],
+	tokens ui.Reader[*theme.Tokens],
+) ui.Reader[s.Color] {
+	initSize := ui.Untrack(readSize)
+	initIconOnly := ui.Untrack(readIconOnly)
+	button.StyleButton(elem, button.Style{
+		VariantFunc: func() button.Variant {
+			return mapButtonVariant(itemMeta(readItem()).ButtonVariant())
+		},
+		Size:             initSize,
+		IconOnly:         initIconOnly,
+		SelectedFunc:     readToggled,
+		DisabledFunc:     readNativeDisabled,
+		BusyFunc:         readBusy,
+		ReduceMotionFunc: reduced.Get,
 	}).FocusRingOffset(1)
 
-	res := toolbarcore.ResolveInlineFace(uiColorOps(&tok), inlineFacePalette(&tok), toolbarcore.InlineFaceInput{
-		Variant: meta.Variant, ButtonVariant: coreBtnVar, Danger: item.Danger,
-		Disabled: item.Disabled, Unavailable: meta.Unavailable(), IconOnly: iconOnly,
-		Toggled: toggled, Open: open, Hovered: elem.Hovered(), Pressed: elem.Pressed(),
-		Chrome: o.Chrome, DarkMode: tok.Mode == theme.AppearanceDark, StrokeElevation: tok.Traits.StrokeElevation,
+	faceMemo := ui.NewMemoFunc(func() toolbarcore.InlineFaceResult[s.Color] {
+		tok := tokens.Get()
+		item := readItem()
+		meta := itemMeta(item)
+		dis := readVisualDisabled()
+		busy := readBusy()
+		return toolbarcore.ResolveInlineFace(uiColorOps(tok), inlineFacePalette(tok), toolbarcore.InlineFaceInput{
+			Variant:         meta.Variant,
+			ButtonVariant:   meta.ButtonVariant(),
+			Danger:          item.Danger,
+			Disabled:        dis,
+			Unavailable:     dis || busy,
+			IconOnly:        readIconOnly(),
+			Toggled:         readToggled(),
+			Open:            readOpen(),
+			Hovered:         readHovered(),
+			Pressed:         readPressed(),
+			Chrome:          readChrome(),
+			DarkMode:        tok.Mode == theme.AppearanceDark,
+			StrokeElevation: tok.Traits.StrokeElevation,
+		})
+	}, nil)
+
+	// Filter items paint wash, underline, and OLED focus rings in pure paint passes.
+	attachFilterPainters(elem, faceMemo, readToggled, readOpen, readHovered, readPressed, readVisualDisabled, tokens)
+
+	elem.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		res := faceMemo.Get()
+		sz := readSize()
+		w := readWidth()
+		fs := readFontSize()
+		iconOnly := readIconOnly()
+
+		var padAttr s.Attr
+		if iconOnly {
+			padAttr = s.Of(s.Padding(0), s.Gap(0))
+		} else {
+			pad, gap := toolbarSizeSpacing(tok, sz)
+			padAttr = s.Of(s.Padding(0, pad), s.Gap(gap))
+		}
+		attrs := []s.Attr{
+			s.Width(w),
+			s.Height(sz.Height()),
+			s.NoShrink(true),
+			s.FontSize(fs),
+			padAttr,
+		}
+		if res.IsFilter {
+			attrs = append(attrs, filterStyleAttr(tok, elem, readToggled(), readOpen(), readHovered(), readPressed(), readVisualDisabled()))
+			return s.Of(attrs...)
+		}
+		var stateOverrides []s.Attr
+		if res.ApplyBg {
+			attrs = append(attrs, s.Background(res.Background))
+			stateOverrides = append(stateOverrides, s.Background(res.Background))
+		}
+		if res.ApplyBorder {
+			attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(res.Border))
+			stateOverrides = append(stateOverrides, s.BorderColor(res.Border))
+		}
+		if res.ApplyText {
+			attrs = append(attrs, s.TextColor(res.Text))
+			stateOverrides = append(stateOverrides, s.TextColor(res.Text))
+		}
+		if len(stateOverrides) > 0 {
+			ov := s.Of(stateOverrides...)
+			attrs = append(attrs, s.Hover(ov), s.Pressed(ov), s.Disabled(ov))
+		}
+		return s.Of(attrs...)
+	}))
+
+	// Sync FocusRing configuration when switching between filter / OLED / regular modes.
+	ui.Effect(func() {
+		if !elem.Valid() {
+			return
+		}
+		tok := tokens.Get()
+		res := faceMemo.Get()
+		if res.IsFilter {
+			configureFilterFocusRing(tok, elem, readVisualDisabled())
+		} else {
+			tok.ConfigureFocusRing(elem, false).FocusRingOffset(1)
+		}
 	})
-	if res.IsFilter {
-		styleFilter(tok, elem, toggled, open)
-		return res.Cutout
-	}
-	if res.ApplyBg {
-		elem.Background(res.Background)
-	}
-	if res.ApplyBorder {
-		elem.Border(1, res.Border)
-	}
-	if res.ApplyText {
-		elem.TextColor(res.Text)
-	}
-	return res.Cutout
+
+	return ui.NewMemo(func() s.Color {
+		return faceMemo.Get().Cutout
+	})
 }

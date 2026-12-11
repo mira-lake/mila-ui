@@ -5,7 +5,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -14,25 +16,26 @@ func TestTodoPopoverSemanticSurface(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%v/highContrast=%t", mode, highContrast), func(t *testing.T) {
-				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				tok := appearance.Tokens()
-				host := ui.RGB(93, 87, 80)
-				state := checklist.TodoState{Open: true}
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, appearance)
-					ui.Column(c).Fill().Background(host).Padding(16).Justify(ui.End).Children(func() {
-						checklist.TodoPopover(c, &state, checklist.TodoOptions{ReduceMotion: true})
+				host := s.RGB(93, 87, 80)
+				state := checklist.TodoState{Open: ui.NewSignal(true)}
+				h := testkit.New(t, func() {
+					ui.Column().Style(
+						s.Width(s.Fill),
+						s.Height(s.Fill),
+						s.Background(host),
+						s.Padding(16),
+						s.Justify(s.End),
+					).Children(func() {
+						checklist.TodoPopover(&state, checklist.TodoOptions{ReduceMotion: true})
 					})
-				}, 440, 440)
-				tt.SetLocale("en")
-				panel, ok := tt.AccessByRole(ui.RolePopup, "Todos")
-				if !ok {
-					t.Fatal("missing Todo popover")
-				}
+				}, testkit.WithSize(440, 440), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}), testkit.WithHighContrast(highContrast))
+				h.SetLocale("en")
+				tok := h.Tokens().Peek()
+				panel := h.MustAccessByRole(ui.RolePopup, "Todos")
 				r := panel.Bounds
 				x, y := int(r.X+r.W/2), int(r.Y)
-				img := tt.Image()
-				assertPixel := func(layer string, y int, ink ui.Color) {
+				img := h.Image()
+				assertPixel := func(layer string, y int, ink s.Color) {
 					t.Helper()
 					if got, want := img.RGBAAt(x, y), (color.RGBA{R: ink.R, G: ink.G, B: ink.B, A: ink.A}); got != want {
 						t.Errorf("%s = %v, want %v", layer, got, want)

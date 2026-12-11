@@ -4,7 +4,9 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -12,30 +14,38 @@ import (
 // The solid thumb is the visible position cue. An error outline must not
 // move it, whether the switch is on/off, LTR/RTL, or in a light/dark theme.
 func TestSwitchInvalidDecorationKeepsThumbPosition(t *testing.T) {
-	for _, dark := range []bool{false, true} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		for _, rtl := range []bool{false, true} {
 			for _, initial := range []bool{false, true} {
-				on, invalid := initial, false
-				th := theme.Theme(dark)
-				tok := theme.TokensFor(th)
-				thumb := tok.Border.Control
-				if on {
-					thumb = tok.Action.OnPrimary
-				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(th)
-					ui.Column(c).Fill().Padding(16).Background(c.Theme().Background).Children(func() {
-						c.Key("setting")
-						toggle.Switch(c, &on, toggle.SwitchOptions{Label: "Setting", Invalid: invalid, ReduceMotion: true})
+				on := ui.NewSignal(initial)
+				invalid := ui.NewSignal(false)
+				h := testkit.New(t, func() {
+					tokens := theme.TokensOf()
+					ui.Column().Style(
+						s.Width(s.Fill),
+						s.Height(s.Fill),
+						s.Padding(16),
+						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+					).Children(func() {
+						toggle.Switch(on, toggle.SwitchOptions{
+							Label:        "Setting",
+							InvalidFunc:  invalid.Get,
+							ReduceMotion: true,
+						})
 					})
-				}, 180, 100)
+				}, testkit.WithSize(180, 100), testkit.WithMode(mode))
 				if rtl {
-					tt.SetDirection(ui.RightToLeft)
+					h.SetDirection(ui.RightToLeft)
+				}
+				tok := h.Tokens().Peek()
+				thumb := tok.Border.Control
+				if initial {
+					thumb = tok.Action.OnPrimary
 				}
 				thumbBounds := func() image.Rectangle {
 					t.Helper()
-					a := switchAccess(t, tt, "Setting")
-					img := tt.Image()
+					a := switchAccess(t, h, "Setting")
+					img := h.Image()
 					bounds := image.Rectangle{}
 					for y := int(a.Bounds.Y) + 8; y < int(a.Bounds.Y+a.Bounds.H)-8; y++ {
 						for x := int(a.Bounds.X) + 2; x < int(a.Bounds.X+a.Bounds.W)-2; x++ {
@@ -55,11 +65,11 @@ func TestSwitchInvalidDecorationKeepsThumbPosition(t *testing.T) {
 					return bounds
 				}
 				before := thumbBounds()
-				invalid = true
-				tt.Frame()
+				invalid.Set(true)
+				h.Frame()
 				after := thumbBounds()
 				if before != after {
-					t.Fatalf("error outline moved thumb: dark=%t rtl=%t on=%t %v -> %v", dark, rtl, on, before, after)
+					t.Fatalf("error outline moved thumb: mode=%s rtl=%t on=%t %v -> %v", mode, rtl, initial, before, after)
 				}
 			}
 		}

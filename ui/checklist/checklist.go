@@ -1,6 +1,7 @@
 package checklist
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -18,97 +19,342 @@ type TaskChecklistItem struct {
 // TaskChecklistOptions composes a small finite checklist, not a task executor.
 // ShowSummary counts only explicit Done items in the supplied Items, never a
 // server total or inferred percentage. OnAction receives the original item ID;
-// an ActionLabel without OnAction renders a disabled native button.
+// an ActionLabel without OnAction renders a disabled native button. Optional
+// *Func fields override their static counterparts reactively when non-nil.
 type TaskChecklistOptions struct {
-	Title, Description        string
-	Items                     []TaskChecklistItem
-	ShowSummary, ReduceMotion bool
-	OnAction                  func(id string)
+	Title            string
+	TitleFunc        func() string
+	Description      string
+	DescriptionFunc  func() string
+	Items            []TaskChecklistItem
+	ItemsFunc        func() []TaskChecklistItem
+	ShowSummary      bool
+	ShowSummaryFunc  func() bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
+	OnAction         func(id string)
+	OnActionFunc     func() func(id string)
+}
+
+type checklistSnapshot struct {
+	keys  []string
+	byKey map[string]TaskChecklistItem
+	done  int
+	total int
 }
 
 // TaskChecklist composes shared task markers, buttons and native list semantics.
 // The host owns items, order, state and any work. Rendering, clicks and animation
-// never mutate those facts. Give the whole checklist a stable task-group/window
-// key. Every supplied item is constructed; large histories need a separately
-// designed virtualized view.
-func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	title := o.Title
-	if title == "" {
-		title = i18n.Text(c, "checklistLabel", nil)
-	}
-	actionKey := "action"
-	if o.OnAction == nil {
-		// Retiring the enabled button's identity cancels its pending press.
-		actionKey = "disabled-action"
-	}
-	return ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceSection).Role(ui.RoleGroup).Label(title).Children(func() {
-		c.Key("header")
-		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(theme.SpaceControl).Children(func() {
-				ui.Text(c, title).FontSize(tok.Typography.Section).FontWeight(600).MinWidth(0).Grow(1)
-				if o.ShowSummary && len(o.Items) > 0 {
-					done := 0
-					for _, item := range o.Items {
-						if item.State == statuspkg.StatusDone {
-							done++
-						}
-					}
-					ui.Text(c, i18n.Text(c, "checklistSummary", map[string]any{"done": done, "total": len(o.Items)})).
-						FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(tok.Text.Muted).MinWidth(0)
-				}
-			})
-			if o.Description != "" {
-				ui.Text(c, o.Description).FontSize(tok.Typography.Body).LineHeight(1.6).TextColor(tok.Text.Muted)
+// never mutate those facts. Every supplied item is constructed; large histories
+// need a separately designed virtualized view.
+func TaskChecklist(o TaskChecklistOptions) ui.Element {
+	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	readTitleRaw, _ := optString(o.Title, o.TitleFunc)
+	readDesc, _ := optString(o.Description, o.DescriptionFunc)
+	readItems, _ := optChecklistItems(o.Items, o.ItemsFunc)
+	readShowSummary, _ := optBool(o.ShowSummary, o.ShowSummaryFunc)
+	readReduceOpt, _ := optBool(o.ReduceMotion, o.ReduceMotionFunc)
+	readOnAction, _ := optActionFn(o.OnAction, o.OnActionFunc)
+
+	readTitle := ui.NewMemo(func() string {
+		if t := readTitleRaw(); t != "" {
+			return t
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "checklistLabel", nil)
+	})
+
+	snapMemo := ui.NewMemoFunc(func() checklistSnapshot {
+		items := readItems()
+		keys, byKey := uniqueItemKeys(items, func(it TaskChecklistItem) string { return it.ID })
+		done := 0
+		for _, it := range items {
+			if it.State == statuspkg.StatusDone {
+				done++
 			}
-		})
-		c.Key("items")
-		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Role(ui.RoleList).Label(title).Children(func() {
-			if len(o.Items) == 0 {
-				ui.Text(c, i18n.Text(c, "checklistEmpty", nil)).TextColor(tok.Text.Muted)
+		}
+		return checklistSnapshot{
+			keys:  keys,
+			byKey: byKey,
+			done:  done,
+			total: len(items),
+		}
+	}, nil)
+
+	keysMemo := ui.NewMemoFunc(func() []string {
+		return snapMemo.Get().keys
+	}, func(a, b []string) bool {
+		if len(a) != len(b) {
+			return false
+		}
+		for i := range a {
+			if a[i] != b[i] {
+				return false
 			}
-			for _, item := range o.Items {
-				c.Key(item.ID)
-				ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceMicro, 0).Gap(theme.SpaceMicro).Role(ui.RoleListItem).Children(func() {
-					var status ui.Element
-					c.Key("main")
-					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
-						c.Key("status")
-						status = ui.Row(c).Grow(1).MinWidth(0).MinHeight(button.Small.Height()).AlignItems(ui.Start).Gap(12).
-							Padding(3, 0).Role(ui.RoleStatus).
-							Label(i18n.Text(c, "indicatorAccessible", map[string]any{"label": item.Title, "state": item.State.Text(c)})).Children(func() {
-							c.Key("marker")
-							statuspkg.TaskMarker(c, statuspkg.TaskMarkerOptions{State: item.State, ReduceMotion: o.ReduceMotion}).Margin(3, 0, 0, 0)
-							label := ui.Text(c, item.Title).FontSize(tok.Typography.Body).LineHeight(1.55).MinWidth(0).Grow(1).AccessHidden(true)
-							switch item.State {
-							case statuspkg.StatusDone:
-								label.TextColor(tok.Text.Muted).Strikethrough()
-							case statuspkg.StatusRunning:
-								label.FontWeight(500)
-							case statuspkg.StatusFailed:
-								label.TextColor(tok.Status.Danger.Text)
-							default:
-								label.TextColor(tok.Text.Muted)
-							}
+		}
+		return true
+	})
+
+	hasActionCallback := ui.NewMemo(func() bool { return readOnAction() != nil })
+	var cbGen uint64
+	cbInit := false
+	ui.Watch(hasActionCallback.Get, func(_, _ bool) {
+		if cbInit {
+			cbGen++
+		}
+		cbInit = true
+	})
+
+	root := ui.Column().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Gap(theme.SpaceSection),
+	).Role(ui.RoleGroup).Label(readTitle.Get)
+	rootProbe := attachHostProbe(root, nil)
+	tokens := rootProbe.Tokens()
+
+	showSummary := ui.NewMemo(func() bool {
+		return readShowSummary() && snapMemo.Get().total > 0
+	})
+	hasDesc := ui.NewMemo(func() bool { return readDesc() != "" })
+	isEmpty := ui.NewMemo(func() bool { return snapMemo.Get().total == 0 })
+
+	root.Children(func() {
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Gap(theme.SpaceMicro),
+		).Children(func() {
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Wrap(true),
+				s.Align(s.Center),
+				s.Gap(theme.SpaceControl),
+			).Children(func() {
+				ui.Text(readTitle.Get).Style(
+					s.MinWidth(0),
+					s.Grow(1),
+					s.FontWeight(600),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(s.FontSize(tok.Typography.Section), s.TextColor(tok.Text.Primary))
+					}),
+				)
+				ui.Show(showSummary, func() {
+					ui.Text(func() string {
+						sn := snapMemo.Get()
+						return i18n.TextFor(i18n.ResolveLocaleIn(c), "checklistSummary", map[string]any{
+							"done":  sn.done,
+							"total": sn.total,
 						})
-						if item.ActionLabel != "" {
-							c.Key(actionKey)
-							button.Button(c, item.ActionLabel, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.OnAction == nil, ReduceMotion: o.ReduceMotion}}).
-								Label(i18n.Text(c, "checklistAction", map[string]any{"action": item.ActionLabel, "task": item.Title})).
-								OnClick(func() {
-									if o.OnAction != nil {
-										o.OnAction(item.ID)
-									}
-								})
-						}
-					})
-					if item.Detail != "" {
-						c.Key("detail")
-						status.DescribedBy(ui.Text(c, item.Detail).FontSize(tok.Typography.Caption).LineHeight(1.6).
-							TextColor(tok.Text.Muted).PaddingStart(statuspkg.TaskMarkerSize + theme.SpaceControl))
-					}
+					}).Style(
+						s.MinWidth(0),
+						s.LineHeight(1.6),
+						s.Dynamic(func() s.Attr {
+							tok := tokens.Get()
+							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+						}),
+					)
 				})
-			}
+			})
+			ui.Show(hasDesc, func() {
+				ui.Text(readDesc).Style(
+					s.LineHeight(1.6),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Muted))
+					}),
+				)
+			})
+		})
+
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Gap(theme.SpaceControl),
+		).Role(ui.RoleList).Label(readTitle.Get).Children(func() {
+			ui.Show(isEmpty, func() {
+				ui.Text(func() string {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "checklistEmpty", nil)
+				}).Style(s.Dynamic(func() s.Attr {
+					return s.TextColor(tokens.Get().Text.Muted)
+				}))
+			})
+
+			ui.For(keysMemo, func(k string) string { return k }, func(rowKey string) {
+				readItem := ui.NewMemo(func() TaskChecklistItem {
+					return snapMemo.Get().byKey[rowKey]
+				})
+				hasAction := ui.NewMemo(func() bool { return readItem.Get().ActionLabel != "" })
+				hasDetail := ui.NewMemo(func() bool { return readItem.Get().Detail != "" })
+
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.PaddingY(theme.SpaceMicro),
+					s.Gap(theme.SpaceMicro),
+				).Role(ui.RoleListItem).Children(func() {
+					var statusEl ui.Element
+					ui.Row().Style(
+						s.Width(s.Fill),
+						s.MinWidth(0),
+						s.Align(s.Start),
+						s.Gap(theme.SpaceControl),
+					).Children(func() {
+						statusEl = ui.Row().Style(
+							s.Grow(1),
+							s.MinWidth(0),
+							s.MinHeight(button.Small.Height()),
+							s.Align(s.Start),
+							s.Gap(12),
+							s.PaddingY(3),
+						).Role(ui.RoleStatus).Label(func() string {
+							it := readItem.Get()
+							return i18n.TextFor(i18n.ResolveLocaleIn(c), "indicatorAccessible", map[string]any{
+								"label": it.Title,
+								"state": it.State.TextIn(c),
+							})
+						}).Children(func() {
+							statuspkg.TaskMarker(statuspkg.TaskMarkerOptions{
+								StateFunc:        func() statuspkg.State { return readItem.Get().State },
+								ReduceMotionFunc: readReduceOpt,
+							}).Style(s.MarginTop(3))
+							ui.Text(func() string { return readItem.Get().Title }).Style(
+								s.LineHeight(1.55),
+								s.MinWidth(0),
+								s.Grow(1),
+								s.Dynamic(func() s.Attr {
+									tok := tokens.Get()
+									st := readItem.Get().State
+									switch st {
+									case statuspkg.StatusDone:
+										return s.Of(
+											s.FontSize(tok.Typography.Body),
+											s.FontWeight(400),
+											s.TextColor(tok.Text.Muted),
+											s.Strikethrough(true),
+										)
+									case statuspkg.StatusRunning:
+										return s.Of(
+											s.FontSize(tok.Typography.Body),
+											s.FontWeight(500),
+											s.TextColor(tok.Text.Primary),
+											s.Strikethrough(false),
+										)
+									case statuspkg.StatusFailed:
+										return s.Of(
+											s.FontSize(tok.Typography.Body),
+											s.FontWeight(400),
+											s.TextColor(tok.Status.Danger.Text),
+											s.Strikethrough(false),
+										)
+									default:
+										return s.Of(
+											s.FontSize(tok.Typography.Body),
+											s.FontWeight(400),
+											s.TextColor(tok.Text.Muted),
+											s.Strikethrough(false),
+										)
+									}
+								}),
+							).AccessHidden(true)
+						})
+
+						ui.Show(hasAction, func() {
+							actionDisabled := ui.NewMemo(func() bool { return !hasActionCallback.Get() })
+							btn := button.Button(
+								func() string { return readItem.Get().ActionLabel },
+								button.Options{
+									Style: button.Style{
+										Variant:          button.Quiet,
+										Size:             button.Small,
+										DisabledFunc:     actionDisabled.Get,
+										ReduceMotionFunc: readReduceOpt,
+									},
+								},
+							).Label(func() string {
+								it := readItem.Get()
+								return i18n.TextFor(i18n.ResolveLocaleIn(c), "checklistAction", map[string]any{
+									"action": it.ActionLabel,
+									"task":   it.Title,
+								})
+							})
+
+							var (
+								primaryDown    bool
+								pressCBGen     uint64
+								pressID        string
+								releaseBlocked bool
+							)
+							btn.OnKey(func(ui.KeyEvent) bool {
+								releaseBlocked = false
+								return false
+							})
+							btn.OnPointer(func(ev ui.PointerEvent) {
+								switch ev.Kind {
+								case ui.PointerPress:
+									if ev.Button == 0 {
+										primaryDown = true
+										pressCBGen = cbGen
+										pressID = ui.Untrack(readItem.Get).ID
+										releaseBlocked = false
+									} else {
+										primaryDown = false
+									}
+								case ui.PointerRelease:
+									if ev.Button == 0 {
+										curItem := ui.Untrack(readItem.Get)
+										stale := !primaryDown || pressCBGen != cbGen || curItem.ID != pressID ||
+											curItem.ActionLabel == "" || rootProbe.SyncDisabled() || ui.Untrack(readOnAction) == nil
+										primaryDown = false
+										if stale {
+											releaseBlocked = true
+											c.Post(func() {
+												if alive {
+													releaseBlocked = false
+												}
+											})
+										}
+									}
+								case ui.PointerCancel:
+									primaryDown = false
+									releaseBlocked = false
+								}
+							})
+							btn.OnClick(func() {
+								if releaseBlocked {
+									releaseBlocked = false
+									return
+								}
+								if rootProbe.SyncDisabled() {
+									return
+								}
+								fn := ui.Untrack(readOnAction)
+								it := ui.Untrack(readItem.Get)
+								if fn == nil || it.ActionLabel == "" {
+									return
+								}
+								fn(it.ID)
+							})
+						})
+					})
+
+					detailEl := ui.Text(func() string { return readItem.Get().Detail }).Style(
+						s.LineHeight(1.6),
+						s.PaddingStart(statuspkg.TaskMarkerSize+theme.SpaceControl),
+						s.Dynamic(func() s.Attr {
+							tok := tokens.Get()
+							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+						}),
+					).Hidden(func() bool { return !hasDetail.Get() })
+					statusEl.DescribedBy(detailEl)
+				})
+			})
 		})
 	})
+
+	return root
 }

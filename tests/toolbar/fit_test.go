@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -45,9 +46,9 @@ func benchmarkToolbarFrame(b *testing.B, count, groupSize int, width float32, op
 			groups[i].Items = append(groups[i].Items, toolbar.Item{ID: fmt.Sprint(groupSize*i + j), Label: "Run", Icon: icon})
 		}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		toolbar.Toolbar(c, nil, groups, toolbar.Options{Width: width, ReduceMotion: true})
-	}, max(320, int(width)), 240)
+	tt := ui.NewTester(func() {
+		toolbar.Toolbar(nil, groups, toolbar.Options{Width: width, ReduceMotion: true})
+	}, float32(max(320, int(width))), 240)
 	if open {
 		trigger, ok := tt.AccessByRole(ui.RoleMenuButton, "")
 		if !ok {
@@ -70,17 +71,21 @@ func TestToolbarPinnedLabelFitAfterFontChange(t *testing.T) {
 	for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
 		small, large := ui.LightTheme(), ui.LightTheme()
 		small.FontSize, large.FontSize = 12, 24
-		current := small
-		width := float32(700)
+		current := ui.NewSignal(small)
+		width := ui.NewSignal[float32](700)
 		groups := []toolbar.Group{{Items: []toolbar.Item{
 			{ID: "run", Label: "Run background process", Icon: icons.Play(), ShowLabel: true, Pinned: true},
 		}}}
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(current)
-			toolbar.Toolbar(c, nil, groups, toolbar.Options{Width: width, Size: size, MoreLabel: "More", ReduceMotion: true})
-		}, 760, 300)
+		h := testkit.New(t, func() {
+			ui.Themed(current).Children(func() {
+				toolbar.Toolbar(nil, groups, toolbar.Options{WidthFunc: width.Get, Size: size, MoreLabel: "More", ReduceMotion: true})
+			})
+		}, testkit.WithSize(760, 300))
+		tt := h.Tester
 		full := mustAccess(t, tt, ui.RoleButton, "Run background process").Bounds.W
-		width, current = full, large
+		width.Set(full)
+		current.Set(large)
+		tt.Frame()
 		tt.Frame()
 		compact := mustAccess(t, tt, ui.RoleButton, "Run background process")
 		if compact.Bounds.W != size.Height() || compact.Bounds.W >= full {
@@ -89,16 +94,18 @@ func TestToolbarPinnedLabelFitAfterFontChange(t *testing.T) {
 		if _, more := tt.AccessByRole(ui.RoleMenuButton, "More"); more {
 			t.Fatalf("size %d: More appeared with no folded actions", size)
 		}
-		width = size.Height()
+		width.Set(size.Height())
 		tt.Frame()
-		if got := mustAccess(t, tt, ui.RoleButton, "Run background process").Bounds.W; got != width {
-			t.Fatalf("size %d: icon width = %g, available %g", size, got, width)
+		if got := mustAccess(t, tt, ui.RoleButton, "Run background process").Bounds.W; got != size.Height() {
+			t.Fatalf("size %d: icon width = %g, available %g", size, got, size.Height())
 		}
-		width = size.Height() - 1
+		width.Set(size.Height() - 1)
 		tt.Frame()
 		mustClick(t, tt, "More")
 		mustAccess(t, tt, ui.RoleMenuItem, "Run background process")
-		width, current = full, small
+		width.Set(full)
+		current.Set(small)
+		tt.Frame()
 		tt.Frame()
 		if got := mustAccess(t, tt, ui.RoleButton, "Run background process").Bounds.W; got != full {
 			t.Fatalf("size %d: restored width = %g, want %g", size, got, full)
@@ -116,10 +123,15 @@ func TestToolbarPinnedLabelsCompactOnlyAsNeeded(t *testing.T) {
 			{ID: "redo", Label: "Redo", Icon: icons.Redo2(), Pinned: true},
 		}},
 	}
-	width := float32(600)
-	tt := ui.NewTester(func(c *ui.Context) {
-		toolbar.Toolbar(c, nil, groups, toolbar.Options{Label: "Actions", Width: width, Chrome: true, MoreLabel: "More", ReduceMotion: true})
-	}, 640, 180)
+	rev := ui.NewSignal(0)
+	width := ui.NewSignal[float32](600)
+	h := testkit.New(t, func() {
+		toolbar.Toolbar(nil, func() []toolbar.Group {
+			_ = rev.Get()
+			return groups
+		}, toolbar.Options{Label: "Actions", WidthFunc: width.Get, Chrome: true, MoreLabel: "More", ReduceMotion: true})
+	}, testkit.WithSize(640, 180))
+	tt := h.Tester
 
 	// The content-wrapped row includes Chrome, the divider and item spacing.
 	mixedWidth := mustAccess(t, tt, ui.RoleToolbar, "Actions").Bounds.W
@@ -129,36 +141,38 @@ func TestToolbarPinnedLabelsCompactOnlyAsNeeded(t *testing.T) {
 	for i := range groups[1].Items {
 		groups[1].Items[i].ShowLabel = true
 	}
+	rev.Set(1)
 	for _, tc := range []struct{ budget, wantSave float32 }{
 		{mixedWidth, saveWidth},
 		{iconsWidth, iconWidth},
 		{mixedWidth, saveWidth},
 	} {
-		width = tc.budget
+		width.Set(tc.budget)
 		tt.Frame()
 		if got := mustAccess(t, tt, ui.RoleButton, "Save").Bounds.W; got != tc.wantSave {
-			t.Fatalf("budget %g: Save width = %g, want %g", width, got, tc.wantSave)
+			t.Fatalf("budget %g: Save width = %g, want %g", tc.budget, got, tc.wantSave)
 		}
 		for _, label := range []string{"Undo", "Redo"} {
 			if got := mustAccess(t, tt, ui.RoleButton, label).Bounds.W; got != iconWidth {
-				t.Fatalf("budget %g: %s width = %g, want %g", width, label, got, iconWidth)
+				t.Fatalf("budget %g: %s width = %g, want %g", tc.budget, label, got, iconWidth)
 			}
 		}
 		if _, more := tt.AccessByRole(ui.RoleMenuButton, "More"); more {
-			t.Fatalf("budget %g: More appeared with every action inline", width)
+			t.Fatalf("budget %g: More appeared with every action inline", tc.budget)
 		}
 	}
 
 	// Once a command folds, the icon row also needs a gap and the More button.
 	groups[0].Items = append(groups[0].Items, toolbar.Item{ID: "settings", Label: "Document settings"})
-	width = iconsWidth + 4 + iconWidth
+	rev.Set(2)
+	width.Set(iconsWidth + 4 + iconWidth)
 	tt.Frame()
 	for _, label := range []string{"Save", "Undo", "Redo"} {
 		mustAccess(t, tt, ui.RoleButton, label)
 	}
 	mustClick(t, tt, "More")
 	mustAccess(t, tt, ui.RoleMenuItem, "Document settings")
-	width -= 0.25
+	width.Set(iconsWidth + 4 + iconWidth - 0.25)
 	tt.Frame()
 	mustAccess(t, tt, ui.RoleButton, "Undo")
 	mustAccess(t, tt, ui.RoleMenuItem, "Redo")
@@ -198,10 +212,10 @@ func TestToolbarFitAccountsForIconAndSubtleBadgeWidths(t *testing.T) {
 		groups := []toolbar.Group{{ID: "g", Items: []toolbar.Item{
 			{ID: "act", Label: label, Icon: icons.Sparkles(), ShowLabel: true, Badge: &boCopy},
 		}}}
-		tt := ui.NewTester(func(c *ui.Context) {
-			toolbar.Toolbar(c, nil, groups, toolbar.Options{Label: "Tools", Width: 500, MoreLabel: "More", ReduceMotion: true})
-		}, 560, 120)
-		return mustAccess(t, tt, ui.RoleButton, label).Bounds.W
+		h := testkit.New(t, func() {
+			toolbar.Toolbar(nil, groups, toolbar.Options{Label: "Tools", Width: 500, MoreLabel: "More", ReduceMotion: true})
+		}, testkit.WithSize(560, 120))
+		return mustAccess(t, h.Tester, ui.RoleButton, label).Bounds.W
 	}
 
 	if got, dot := measureRendered(t, "Verified", badge.Options{Icon: icons.Check(), Tone: badge.BadgeSuccess}), measureRendered(t, "Verified", badge.Options{Dot: true, Tone: badge.BadgeSuccess}); got < dot+7 {
@@ -223,23 +237,24 @@ func TestToolbarFitAccountsForIconAndSubtleBadgeWidths(t *testing.T) {
 			groups := []toolbar.Group{{ID: "g", Items: []toolbar.Item{
 				{ID: "act", Label: tc.label, Icon: icons.Sparkles(), ShowLabel: true, Badge: &bo},
 			}}}
-			width := float32(500)
-			tt := ui.NewTester(func(c *ui.Context) {
-				toolbar.Toolbar(c, nil, groups, toolbar.Options{Label: "Tools", Width: width, MoreLabel: "More", ReduceMotion: true})
-			}, 560, 180)
+			width := ui.NewSignal[float32](500)
+			h := testkit.New(t, func() {
+				toolbar.Toolbar(nil, groups, toolbar.Options{Label: "Tools", WidthFunc: width.Get, MoreLabel: "More", ReduceMotion: true})
+			}, testkit.WithSize(560, 180))
+			tt := h.Tester
 
 			btn := mustAccess(t, tt, ui.RoleButton, tc.label)
 			renderedW := btn.Bounds.W
 
 			// At exact rendered width, the item stays inline without overflowing or squeezing badge text.
-			width = renderedW
+			width.Set(renderedW)
 			tt.Frame()
 			inlineBtn := mustAccess(t, tt, ui.RoleButton, tc.label)
-			if inlineBtn.Bounds.X+inlineBtn.Bounds.W > width+0.5 {
-				t.Fatalf("inline button %+v overflowed toolbar width %g", inlineBtn.Bounds, width)
+			if inlineBtn.Bounds.X+inlineBtn.Bounds.W > renderedW+0.5 {
+				t.Fatalf("inline button %+v overflowed toolbar width %g", inlineBtn.Bounds, renderedW)
 			}
 			if _, more := tt.AccessByRole(ui.RoleMenuButton, "More"); more {
-				t.Fatalf("unexpected More trigger at exact fitted width %g", width)
+				t.Fatalf("unexpected More trigger at exact fitted width %g", renderedW)
 			}
 			if disp := badge.BadgeDisplayText(bo); disp != "" {
 				bdgRect, ok := tt.Find(disp)
@@ -252,10 +267,10 @@ func TestToolbarFitAccountsForIconAndSubtleBadgeWidths(t *testing.T) {
 			}
 
 			// Tightening the budget by 2 DIP must fold the item into More rather than overflowing.
-			width = renderedW - 2
+			width.Set(renderedW - 2)
 			tt.Frame()
 			if _, stillInline := tt.AccessByRole(ui.RoleButton, tc.label); stillInline {
-				t.Fatalf("item stayed inline and overflowed tight width %g (rendered %g)", width, renderedW)
+				t.Fatalf("item stayed inline and overflowed tight width %g (rendered %g)", renderedW-2, renderedW)
 			}
 			mustClick(t, tt, "More")
 			mustAccess(t, tt, ui.RoleMenuItem, tc.label)

@@ -4,57 +4,147 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
-func lockBusyInput(c *ui.Context, row ui.Element) {
-	// A release delivered to the previously editable switch can still be
-	// pending in this build. Suppress its callbacks for this input pass.
-	if row.Clicked() {
-		row.Disabled(true)
-		c.Services().Invalidate()
+var busyShieldStyle = s.Of(
+	s.Position(s.Absolute),
+	s.Insets(0),
+	s.ZIndex(100),
+)
+
+func mountBusyShield(readBusy func() bool, busyDyn, staticBusy bool) {
+	if staticBusy {
+		ui.ButtonBase().
+			Style(busyShieldStyle).
+			Disabled(true).
+			AccessHidden(true)
+		return
 	}
-	row.Children(func() {
-		if row.Focused() {
-			// The commit clears focus on an invisible node. The pointer
-			// shield keeps covering the switch throughout that handoff.
-			ui.Box(c.Key("release-focus")).Absolute().Invisible().Focus(ui.FocusOptions{PreventScroll: true})
-		}
-		// Absorb presses over the whole switch, including a clickable host
-		// behind it. The disabled hit target is separate from the moving face.
-		ui.ButtonBase(c.Key("busy-input")).Absolute().Left(0).Right(0).Top(0).Bottom(0).
-			ZIndex(1).Disabled(true).AccessHidden(true)
-	})
+	if !busyDyn {
+		return
+	}
+	ui.ButtonBase().
+		Style(busyShieldStyle).
+		Disabled(true).
+		AccessHidden(true).
+		Hidden(func() bool { return !readBusy() })
 }
 
-func busyArc(c *ui.Context, ink ui.Color) {
-	arc := ui.Box(c).Size(14, 14).Shrink(0).AccessHidden(true)
-	watch := paintutil.BindDisabledWatch(c, arc)
-	lastDisabled := ui.Local(arc, "busy-arc-disabled", func() bool { return false })
-	pace := motion.PaceOf(c, motion.CadenceAmbient)
+func busyArc(ink ui.Reader[s.Color], disabled ui.Reader[bool], reduced ui.Reader[bool]) ui.Element {
+	c := ui.Current()
+	pace := motion.PaceOf(motion.CadenceAmbient)
+	hidden := c.WindowHidden()
+	active := c.WindowActive()
+
+	arc := ui.Box().
+		Style(s.Width(14), s.Height(14), s.NoShrink(true)).
+		AccessHidden(true)
+	inView := arc.InView(ui.InViewOptions{})
+
+	alive := true
+	var (
+		stepCancel func()
+		stepAt     time.Time
+	)
+	cancelStep := func() {
+		if stepCancel != nil {
+			stepCancel()
+			stepCancel = nil
+			stepAt = time.Time{}
+		}
+	}
+	scheduleStep := func(now time.Time, delay time.Duration) {
+		const step = spinnerpaint.ArcPeriod / 16
+		if delay <= 0 {
+			delay = step
+		}
+		at := now.Add(delay)
+		if stepCancel != nil && !at.Before(stepAt) {
+			return
+		}
+		cancelStep()
+		stepAt = at
+		stepCancel = c.After(delay, func() {
+			stepCancel = nil
+			stepAt = time.Time{}
+			if alive && arc.Valid() {
+				arc.Repaint()
+			}
+		})
+	}
+	ui.OnCleanup(func() {
+		alive = false
+		cancelStep()
+	})
+
+	type arcEnv struct {
+		hidden   bool
+		active   bool
+		inView   bool
+		disabled bool
+		reduced  bool
+		ink      s.Color
+		pace     any
+	}
+	initEnv := false
+	ui.Watch(func() arcEnv {
+		return arcEnv{
+			hidden:   hidden.Get(),
+			active:   active.Get(),
+			inView:   inView.Get(),
+			disabled: disabled.Get(),
+			reduced:  reduced.Get(),
+			ink:      ink.Get(),
+			pace:     pace.Get(),
+		}
+	}, func(next, _ arcEnv) {
+		if next.hidden || !next.active || !next.inView || next.disabled || next.reduced {
+			cancelStep()
+		}
+		if initEnv && arc.Valid() {
+			arc.Repaint()
+		}
+		initEnv = true
+	})
+
 	arc.Draw(func(p *ui.Painter, r ui.Rect) {
 		clip := p.Visible()
 		if !paintutil.VisibleOverlap(r, clip) {
+			cancelStep()
 			return
 		}
 		head := -math.Pi / 2
-		if disabled, _ := watch.Sample(c, lastDisabled); !disabled && paintutil.PaintActive(c, r, clip) {
-			// Sixteen positions retain the busy thumb's 75 ms paint cadence.
+		dis := p.Disabled() || disabled.Peek()
+		red := reduced.Peek()
+		activeNow := !hidden.Peek() && active.Peek() && inView.Peek()
+		if !dis && !red && activeNow {
+			// Sixteen discrete positions retain the busy thumb's 75 ms cadence.
 			const step = spinnerpaint.ArcPeriod / 16
 			now := p.Now()
 			sample := now.Truncate(step)
 			head = spinnerpaint.ArcHead(sample, false)
-			if fps := pace.EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/step.Seconds() {
-				if delay := float64(time.Second) / float64(fps); delay < 1<<63 {
-					p.After(time.Duration(delay))
+			delay := sample.Add(step).Sub(now)
+			if fps := pace.Peek().EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/step.Seconds() {
+				if d := float64(time.Second) / float64(fps); d < 1<<63 {
+					delay = time.Duration(d)
 				}
-			} else {
-				p.After(sample.Add(step).Sub(now))
+			}
+			scheduleStep(now, delay)
+		} else {
+			cancelStep()
+		}
+		col := ink.Peek()
+		if col.Themed() {
+			if nt := p.Theme(); nt != nil {
+				col = nt.Resolve(col)
 			}
 		}
-		spinnerpaint.PaintArc(p, r, ink, ui.Transparent, head)
+		spinnerpaint.PaintArc(p, r, col, s.Transparent, head)
 	})
+	return arc
 }
