@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -53,8 +54,67 @@ func labels(c *ui.Context, l Labels) Labels {
 	return l
 }
 
-func localizedIssue(c *ui.Context, issue *conditionIssue) string {
-	return i18n.Text(c, issue.localeKey, nil)
+func localizedIssue(c *ui.Context, issue *filtercore.Issue) string {
+	return i18n.Text(c, issue.LocaleKey, nil)
+}
+
+func fieldHintText(c *ui.Context, h filtercore.FieldHint) string {
+	if h.LocaleKey != "" {
+		return i18n.Text(c, h.LocaleKey, nil)
+	}
+	return h.Summary
+}
+
+func rowHintText(c *ui.Context, r filtercore.Row) string {
+	if r.HintLocaleKey != "" {
+		return i18n.Text(c, r.HintLocaleKey, nil)
+	}
+	return r.Hint
+}
+
+type filterFrame struct {
+	s                 *State
+	fields            fieldCatalog
+	conditions        conditionCatalog
+	labels            Labels
+	onChange          func([]Condition)
+	sourceEpoch       uint64
+	effectiveDisabled bool
+	addDisabled       bool
+	hidden            bool
+}
+
+// Mutation actions supply detached snapshots. Finish the editor's response
+// before handing ownership to the host, which can reuse or edit the slice.
+func (env *filterFrame) emit(c *ui.Context, next []Condition, announcement string, focusRemove filtercore.ConditionKey) {
+	if env.onChange == nil || !env.s.core.CanEmit(env.sourceEpoch, env.effectiveDisabled, c.WindowHidden()) {
+		return
+	}
+	addFocusable := false
+	if !env.addDisabled && !env.hidden {
+		addEl := c.Resolve(env.s.addHandle)
+		addFocusable = addEl.Valid() && !addEl.IsDisabled()
+	}
+	if env.s.core.CommitEmit(env.sourceEpoch, announcement, focusRemove, addFocusable) {
+		env.s.addHandle.Focus(c)
+	}
+	env.onChange(next)
+}
+
+func (env *filterFrame) chooseValueByID(c *ui.Context, fieldID, optionID string) {
+	next, fieldLabel, optLabel, ok := env.s.core.SelectValueByID(&env.conditions, &env.fields, fieldID, optionID)
+	if !ok {
+		return
+	}
+	env.emit(c, fromCoreConditions(next), fieldLabel+": "+optLabel, filtercore.ConditionKey{})
+}
+
+func (env *filterFrame) removeCondition(c *ui.Context, key filtercore.ConditionKey, fieldLabel string) {
+	next, neighbor, ok := filtercore.RemoveCondition(&env.conditions, key)
+	if !ok {
+		return
+	}
+	env.emit(c, fromCoreConditions(next), env.labels.Remove+": "+fieldLabel, neighbor)
 }
 
 // Editor renders controlled finite facets with click-through or cascading menus.
@@ -68,30 +128,23 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	if s == nil {
 		panic("filter: Editor requires a non-nil *State")
 	}
-	wasOpen := s.open
-	conditionsEdited, sourceChanged := s.sync(o.Scope, o.Revision, conditions)
-	sourceEpoch := s.sourceEpoch
+	wasOpen := s.core.Open
+	cc := conditionCatalog(conditions)
+	conditionsEdited, sourceChanged := s.core.Sync(o.Scope, o.Revision, &cc)
+	sourceEpoch := s.core.SourceEpoch
 	mutation := "mut-" + s.keyID() + "-" + strconv.FormatUint(sourceEpoch, 10)
 	width, _ := c.Size()
-	menuStyle := o.MenuStyle
-	if menuStyle != CascadingMenu || width < 800 {
-		menuStyle = ClickMenu
-	}
-	if s.menuStyle != menuStyle {
-		s.open, s.field, s.menuStyle = false, "", menuStyle
-		if wasOpen {
-			s.focusAdd = true
-			s.focusAddEpoch = s.sourceEpoch
-		}
-	}
-	cascade := menuStyle == CascadingMenu
+	menuStyle := s.core.SyncMenuStyle(filtercore.MenuStyle(o.MenuStyle), width, wasOpen)
+	cascade := menuStyle == filtercore.CascadingMenu
 	l := labels(c, o.Labels)
 	tok := theme.TokensOf(c)
 	root := ui.Row(c).FillWidth().MinWidth(0).Gap(8).Padding(6, 8).Radius(tok.Radius.Panel).Background(tok.Surface.Base).Border(1, tok.Border.Subtle).Role(ui.RoleGroup).Label(l.All).Disabled(o.Disabled).Clip()
 	pool := handlepool.For(c)
 	mount.Bind(c, root, "filter-mount", s, func(s *State) {
 		pool.Put(s.addHandle)
-		*s = State{sourceEpoch: s.sourceEpoch + 1}
+		s.id = 0
+		s.addHandle = ui.Handle{}
+		s.core.ResetOnUnmount()
 	})
 	pool = handlepool.For(c)
 	if s.addHandle == (ui.Handle{}) {
@@ -101,10 +154,10 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	watch := paintutil.BindDisabledWatch(c, root)
 	root.Draw(func(_ *ui.Painter, _ ui.Rect) {
 		if disabled, changed := watch.Sample(c, lateDisabled); disabled {
-			s.focusAdd = false
+			s.core.FocusAdd = false
 			s.addHandle.CancelFocus(c)
 			if changed {
-				s.discardMenu()
+				s.core.DiscardMenu()
 			}
 		}
 	})
@@ -115,46 +168,30 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	effectiveDisabled := root.IsDisabled() || *lateDisabled
 	addDisabled := effectiveDisabled || len(fields) == 0
 	if sourceChanged || addDisabled || hidden {
-		s.focusAdd = false
+		s.core.FocusAdd = false
 		s.addHandle.CancelFocus(c)
 	}
 	if addDisabled || hidden {
-		s.discardMenu()
-	}
-	// Mutation actions supply detached snapshots. Finish the editor's response
-	// before handing ownership to the host, which can reuse or edit the slice.
-	emit := func(next []Condition, announcement string, focusRemove conditionKey) {
-		if s.sourceEpoch != sourceEpoch || effectiveDisabled || c.WindowHidden() {
-			return
-		}
-		s.open = false
-		s.field = ""
-		s.focusRemove = focusRemove
-		s.announcement = announcement
-		if !addDisabled && !hidden {
-			addEl := c.Resolve(s.addHandle)
-			if addEl.Valid() && !addEl.IsDisabled() {
-				s.focusAdd = true
-				s.focusAddEpoch = sourceEpoch
-				if focusRemove == (conditionKey{}) {
-					s.addHandle.Focus(c)
-				}
-			}
-		}
-		o.OnChange(next)
-	}
-	chooseValue := func(f Field, row facetRow) {
-		if next, ok := s.selectValue(conditions, f, row.id); ok {
-			emit(next, f.Label+": "+row.label, conditionKey{})
-		}
+		s.core.DiscardMenu()
 	}
 
-	layoutWidth := root.LayoutBounds().W
-	narrow := o.Stacked || (layoutWidth > 0 && layoutWidth < 520)
+	env := &filterFrame{
+		s:                 s,
+		fields:            fieldCatalog(fields),
+		conditions:        cc,
+		labels:            l,
+		onChange:          o.OnChange,
+		sourceEpoch:       sourceEpoch,
+		effectiveDisabled: effectiveDisabled,
+		addDisabled:       addDisabled,
+		hidden:            hidden,
+	}
+
+	narrow := filtercore.IsNarrow(o.Stacked, root.LayoutBounds().W)
 	if !o.Stacked {
 		services := c.Services()
 		root.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-			if (r.W > 0 && r.W < 520) != narrow {
+			if filtercore.IsNarrow(false, r.W) != narrow {
 				services.Invalidate()
 			}
 		})
@@ -164,18 +201,11 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	} else {
 		root.AlignItems(ui.Center)
 	}
-	var problems []*conditionIssue
-	validateConditions(fields, conditions, func(index int, issue *conditionIssue) {
-		if problems == nil {
-			problems = make([]*conditionIssue, len(conditions))
-		}
-		problems[index] = issue
-	})
-	keepActionFocus := conditionsEdited && !s.focusAdd
+	keepActionFocus := s.core.KeepActionFocus(conditionsEdited)
 	var add, focusAction ui.Element
 	var cascadeMenu ui.MenuParts
 	root.Children(func() {
-		focusAction = renderFilterChips(c, s, conditions, fields, problems, l, tok, mutation, narrow, effectiveDisabled, o.OnChange != nil, keepActionFocus, o.ReduceMotion, emit)
+		focusAction = renderFilterChips(c, env, tok, mutation, narrow, o.OnChange != nil, keepActionFocus, o.ReduceMotion)
 		actions := ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0)
 		if narrow {
 			actions.FillWidth().Justify(ui.SpaceBetween).Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline)
@@ -190,7 +220,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				Icon:  icons.Plus(),
 			}
 			if cascade {
-				cascadeMenu = ui.MenuBase(c, &s.open)
+				cascadeMenu = ui.MenuBase(c, &s.core.Open)
 				add = button.StyleButton(c, cascadeMenu.Trigger, addOptions.Style).Label(l.Add)
 				button.RenderContent(c, add, l.Add, addOptions)
 			} else {
@@ -204,7 +234,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					bg = tok.Surface.Raised
 				}
 				switch {
-				case s.open:
+				case s.core.Open:
 					bg, edge = tok.Selection.Surface, tok.Selection.Border
 				case add.Pressed():
 					bg, edge = tok.Surface.Pressed, tok.Border.Control
@@ -212,18 +242,18 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					bg, edge = tok.Surface.Hover, tok.Border.Control
 				}
 				add.Background(bg).Border(1, edge)
-				if len(conditions) == 0 && !s.open {
+				if len(conditions) == 0 && !s.core.Open {
 					tok.Shadow.Subtle.Apply(add)
 				}
 			}
 			if !cascade {
-				add.HasPopup(ui.PopupMenu).Expanded(s.open).OnClick(func() {
-					if s.open {
-						s.open = false
+				add.HasPopup(ui.PopupMenu).Expanded(s.core.Open).OnClick(func() {
+					if s.core.Open {
+						s.core.Open = false
 					} else {
-						s.begin(false)
+						s.core.Begin(false)
 					}
-				}).OnShortcut(0, ui.KeyDown, func() { s.begin(false); s.keyboard = true }).OnShortcut(0, ui.KeyUp, func() { s.begin(true); s.keyboard = true })
+				}).OnShortcut(0, ui.KeyDown, func() { s.core.Begin(false); s.core.Keyboard = true }).OnShortcut(0, ui.KeyUp, func() { s.core.Begin(true); s.core.Keyboard = true })
 			}
 			if len(conditions) > 0 {
 				c.Key(mutation)
@@ -236,87 +266,41 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				} else {
 					clearBtn.TextColor(tok.Text.Muted)
 				}
-				clearBtn.OnClick(func() { emit(nil, l.Clear, conditionKey{}) })
+				clearBtn.OnClick(func() { env.emit(c, nil, l.Clear, filtercore.ConditionKey{}) })
 			}
 		})
 	})
 	var available func() bool
-	if s.open {
+	if s.core.Open {
 		// MenuBase can close before dispatching a leaf. Check its anchor
 		// independently of the open flag when the action runs.
-		available = overlay.WatchAnchor(c, add, nil, s.discardMenu)
-		add.Expanded(s.open)
+		available = overlay.WatchAnchor(c, add, nil, s.core.DiscardMenu)
+		add.Expanded(s.core.Open)
 	}
-	if !s.open {
-		s.field = ""
+	if !s.core.Open {
+		s.core.Field = ""
+		s.core.ReleaseMenuRows()
 	}
-	validFocusAdd := s.focusAdd && !sourceChanged && !addDisabled && !hidden &&
-		(s.focusAddEpoch == s.sourceEpoch || (conditionsEdited && s.focusAddEpoch+1 == s.sourceEpoch))
-	if focusAction.Valid() && !focusAction.IsDisabled() {
+	shouldFocusAction, shouldFocusAdd := s.core.ConsumeFocusRecovery(
+		conditionsEdited, sourceChanged, addDisabled, hidden,
+		focusAction.Valid() && !focusAction.IsDisabled(),
+		keepActionFocus, root.FocusWithin(), add.Focused(),
+	)
+	if shouldFocusAction {
 		focusAction.Focus()
-	} else if (validFocusAdd || (keepActionFocus && root.FocusWithin() && !add.Focused())) && !addDisabled && !hidden {
+	} else if shouldFocusAdd {
 		add.Focus()
 	}
-	s.focusAdd = false
-	s.focusRemove = conditionKey{}
-	if s.announcement != "" {
-		c.Announce(s.announcement)
-		s.announcement = ""
+	if announcement := s.core.TakeAnnouncement(); announcement != "" {
+		c.Announce(announcement)
 	}
 	if cascade {
 		if available != nil {
-			cascadingPopup(c, tok, cascadeMenu, root, narrow, conditions, fields, effectiveDisabled, o.OnChange != nil, o.ReduceMotion, l, func(f Field, row facetRow) {
-				if available() {
-					chooseValue(f, row)
-				}
-			})
+			cascadingPopup(c, env, tok, cascadeMenu, root, narrow, o.OnChange != nil, o.ReduceMotion, available)
 		}
 		return root
 	}
 
-	renderClickMenu(c, s, root, add, conditions, fields, l, narrow, effectiveDisabled, o.OnChange != nil, o.ReduceMotion, available, chooseValue)
+	renderClickMenu(c, env, root, add, narrow, o.OnChange != nil, o.ReduceMotion, available)
 	return root
-}
-
-func fieldCondition(conditions []Condition, id string) (Condition, int) {
-	var result Condition
-	n := 0
-	for _, v := range conditions {
-		if v.Field == id {
-			result = v
-			n++
-		}
-	}
-	return result, n
-}
-func fieldHint(c *ui.Context, f Field, conditions []Condition) (string, bool) {
-	v, n := fieldCondition(conditions, f.ID)
-	if n > 1 {
-		return i18n.Text(c, "filterDuplicateField", nil), true
-	}
-	op, ok := primaryOperator(f)
-	if f.Kind != Choice || !ok || op.Unary {
-		return i18n.Text(c, "filterFiniteChoices", nil), true
-	}
-	if n == 1 && v.Operator != op.ID {
-		return i18n.Text(c, "filterDifferentOperator", nil), true
-	}
-	if n == 1 {
-		return valueSummary(f, v, localizedIssue(c, issueUnavailableValue)), false
-	}
-	return "", false
-}
-
-type facetRow struct {
-	id, label, hint    string
-	icon               *ui.SVG
-	disabled, selected bool
-}
-
-func valueRow(v Option, current Condition, disabled bool) facetRow {
-	return facetRow{
-		id: v.ID, label: v.Label, hint: v.Hint, icon: v.Icon,
-		selected: len(current.Values) == 1 && current.Values[0] == v.ID,
-		disabled: disabled || v.Disabled,
-	}
 }

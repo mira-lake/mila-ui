@@ -1,12 +1,10 @@
 package messagenav
 
 import (
-	"slices"
 	"sync/atomic"
-	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 )
 
 var nextMessageNavKeyToken atomic.Uint64
@@ -37,29 +35,13 @@ type Entry struct {
 // State retains native viewport, keyboard inspection and local search text.
 // Keep one state per mounted navigation surface/window; do not copy after use.
 type State struct {
-	Query          string
-	list           ui.ListState
-	viewport       ui.ScrollState
-	cursor         int
-	inspected      string
-	input          ui.Handle
-	revealed       string
-	revealedIndex  int
-	centerActive   bool
-	mounted        bool
-	lastQuery      string
-	preview        bool
-	pointerFocus   bool
-	keyboardFocus  bool
-	dismissedHover string
-	hoveredID      string
-	hoverSince     time.Time
-	lastPreviewAt  time.Time
-	previewShowing bool
-	previewEntry   Entry
-	leaveGrace     overlay.LeaveGrace
-	directory      directoryProjection
-	keyToken       uint64
+	Query      string
+	list       ui.ListState
+	viewport   ui.ScrollState
+	input      ui.Handle
+	keyToken   uint64
+	sourceView *entryView
+	core       messagenavcore.State
 }
 
 func (s *State) previewKeyToken() uint64 {
@@ -80,44 +62,117 @@ type Options struct {
 	OnNavigate                 func(string)
 }
 
-func (s *State) resetPreview() {
-	s.preview, s.previewShowing = false, false
-	s.dismissedHover, s.hoveredID = "", ""
-	s.hoverSince, s.lastPreviewAt = time.Time{}, time.Time{}
-	s.previewEntry = Entry{}
-	s.leaveGrace.Reset()
+func toCoreEntry(e Entry) messagenavcore.Entry {
+	return messagenavcore.Entry{
+		ID:       e.ID,
+		Label:    e.Label,
+		Detail:   e.Detail,
+		Meta:     e.Meta,
+		Kind:     messagenavcore.Kind(e.Kind),
+		Round:    e.Round,
+		Reverted: e.Reverted,
+	}
+}
+
+func fromCoreEntry(e messagenavcore.Entry) Entry {
+	return Entry{
+		ID:       e.ID,
+		Label:    e.Label,
+		Detail:   e.Detail,
+		Meta:     e.Meta,
+		Kind:     Kind(e.Kind),
+		Round:    e.Round,
+		Reverted: e.Reverted,
+	}
+}
+
+type entryCatalog []Entry
+
+// EntryCount returns the number of entries in the slice.
+func (c *entryCatalog) EntryCount() int { return len(*c) }
+
+// EntryAt returns the pure navigation anchor at index i.
+func (c *entryCatalog) EntryAt(i int) messagenavcore.Entry {
+	return toCoreEntry((*c)[i])
+}
+
+type entryView struct {
+	entries         []Entry
+	indices         []int
+	filtered        bool
+	excludeReverted bool
+}
+
+// EntryCount returns the number of visible entries in the view.
+func (v *entryView) EntryCount() int {
+	if v.filtered {
+		return len(v.indices)
+	}
+	return len(v.entries)
+}
+
+func (v *entryView) entryAt(i int) Entry {
+	if v.filtered {
+		return v.entries[v.indices[i]]
+	}
+	return v.entries[i]
+}
+
+// EntryAt returns the pure navigation anchor at view position i.
+func (v *entryView) EntryAt(i int) messagenavcore.Entry {
+	return toCoreEntry(v.entryAt(i))
+}
+
+type directoryDisplay struct {
+	projection *messagenavcore.DirectoryProjection
+	source     *entryView
+	filtered   bool
+}
+
+// EntryCount returns the number of displayed directory entries.
+func (d *directoryDisplay) EntryCount() int {
+	if d.filtered {
+		return d.projection.EntryCount()
+	}
+	if d.source == nil {
+		return 0
+	}
+	return d.source.EntryCount()
+}
+
+// EntryAt returns the pure displayed entry at position i.
+func (d *directoryDisplay) EntryAt(i int) messagenavcore.Entry {
+	if d.filtered {
+		return d.projection.EntryAt(i)
+	}
+	return d.source.EntryAt(i)
+}
+
+func (d *directoryDisplay) entryAt(i int) Entry {
+	if d.filtered {
+		return fromCoreEntry(d.projection.EntryAt(i))
+	}
+	return d.source.entryAt(i)
 }
 
 func (s *State) retireRail() {
-	s.resetPreview()
-	s.pointerFocus, s.keyboardFocus = false, false
+	s.core.RetireRail()
 	// The native list frame holds the row builder and its callbacks.
 	s.list = ui.ListState{}
-	s.revealed, s.revealedIndex = "", -1
 }
 
-func (s *State) inspect(entries []Entry, active string) int {
-	index := s.revealedIndex
-	if active == "" {
-		index = -1
-	} else if index < 0 || index >= len(entries) || entries[index].ID != active {
-		index = slices.IndexFunc(entries, func(e Entry) bool { return e.ID == active })
+func (s *State) inspect(entries messagenavcore.EntryCatalog, active string) int {
+	index, scroll := s.core.Inspect(entries, active)
+	switch scroll {
+	case messagenavcore.ScrollCenter:
+		s.list.ScrollTo(index, ui.Center)
+	case messagenavcore.ScrollIntoView:
+		s.list.ScrollIntoView(index)
 	}
-	if index >= 0 && (s.centerActive || active != s.revealed || s.revealedIndex < 0) {
-		if s.centerActive {
-			s.list.ScrollTo(index, ui.Center)
-		} else {
-			s.list.ScrollIntoView(index)
-		}
+	s.list.Selected = &s.core.Cursor
+	s.list.Label = func(i int) string {
+		e := entries.EntryAt(i)
+		return messagenavcore.RowLabel(e.Meta, e.Label)
 	}
-	s.centerActive = false
-	s.revealed, s.revealedIndex = active, index
-	if s.inspected == "" {
-		s.cursor = index
-	} else if s.cursor < 0 || s.cursor >= len(entries) || entries[s.cursor].ID != s.inspected {
-		s.cursor = slices.IndexFunc(entries, func(e Entry) bool { return e.ID == s.inspected })
-	}
-	s.list.Selected = &s.cursor
-	s.list.Label = func(i int) string { return entries[i].Meta + " · " + entries[i].Label }
 	return index
 }

@@ -1,0 +1,208 @@
+package messagenavcore
+
+import "math"
+
+const waveSigma2 = 2.2
+
+// TickRestTone identifies the semantic resting color slot for a rail tick.
+type TickRestTone uint8
+
+const (
+	// TickToneQuiet is the resting ink for distant turns.
+	TickToneQuiet TickRestTone = iota
+	// TickTonePrimary is the resting ink for the active turn.
+	TickTonePrimary
+	// TickToneNeighbor is the resting ink for turns adjacent (distance 1) to active.
+	TickToneNeighbor
+	// TickToneFarNeighbor is the resting ink for turns at distance 2 from active.
+	TickToneFarNeighbor
+	// TickToneChapter is the resting ink for the active chapter.
+	TickToneChapter
+	// TickToneChapterNear is the resting ink for chapters at distance 1.
+	TickToneChapterNear
+	// TickToneChapterMid is the resting ink for chapters at distance 2.
+	TickToneChapterMid
+	// TickToneChapterFar is the resting ink for distant chapters.
+	TickToneChapterFar
+	// TickTonePending is the resting ink for a pending navigation target.
+	TickTonePending
+)
+
+// TickPeakTone identifies the semantic peak color slot for an excited rail tick.
+type TickPeakTone uint8
+
+const (
+	// TickPeakPrimary is the wave peak ink for turns.
+	TickPeakPrimary TickPeakTone = iota
+	// TickPeakChapter is the wave peak ink for chapters and pending targets.
+	TickPeakChapter
+)
+
+// TickMetrics describes the target resting and wave-excited geometry and color
+// roles for one tick row on the navigation rail.
+type TickMetrics struct {
+	BaseW      float32
+	TargetW    float32
+	BaseH      float32
+	TargetH    float32
+	Glow       float32
+	RestTone   TickRestTone
+	PeakTone   TickPeakTone
+	ActiveWave bool
+}
+
+// RailDimensions returns the rail width, tick row pitch, and start inset for
+// fine or coarse pointers.
+func RailDimensions(coarsePointer bool) (width, pitch, inset float32) {
+	if coarsePointer {
+		return 44, 44, 14
+	}
+	return 36, 12, 8
+}
+
+// RailHeight bounds the rail's height to fit entryCount ticks without
+// exceeding the requested or default height.
+func RailHeight(optHeight float32, entryCount int, pitch float32) float32 {
+	height := DefaultHeight(optHeight)
+	pitch = max(float32(0), finiteOrZero(pitch))
+	if entryCount < 0 {
+		entryCount = 0
+	}
+	return min(height, max(pitch, float32(entryCount)*pitch))
+}
+
+// ComputeTickMetrics evaluates the resting staircase taper and Gaussian wave
+// response for one rail tick.
+func ComputeTickMetrics(rowIndex, activeIndex, cursor int, kind Kind, current, pending, over, keyboard, reduced bool, pointerY, pitch float32) TickMetrics {
+	pitch = finiteOrZero(pitch)
+	pointerY = finiteOrZero(pointerY)
+	distance := 0.0
+	activeWave := over
+	if keyboard {
+		distance = math.Abs(float64(rowIndex - cursor))
+		activeWave = true
+	} else if pitch > 0 {
+		distance = math.Abs(float64((pointerY - pitch/2) / pitch))
+	} else {
+		activeWave = false
+	}
+	influence := float32(0)
+	if activeWave && !reduced {
+		influence = float32(math.Exp(-distance * distance / waveSigma2))
+	}
+
+	restDist := -1
+	if activeIndex >= 0 {
+		restDist = rowIndex - activeIndex
+		if restDist < 0 {
+			restDist = -restDist
+		}
+	}
+	if current {
+		restDist = 0
+	}
+
+	restTone, peakTone := TickToneQuiet, TickPeakPrimary
+	baseW, peakW := float32(4), float32(25)
+	baseH, peakH := float32(1), float32(2.4)
+	switch restDist {
+	case 0:
+		restTone = TickTonePrimary
+		baseW, peakW = 16, 26
+		baseH, peakH = 1.5, 2.6
+	case 1:
+		restTone = TickToneNeighbor
+		baseW = 11
+	case 2:
+		restTone = TickToneFarNeighbor
+		baseW = 7
+	}
+	if kind == KindChapter {
+		peakTone = TickPeakChapter
+		peakW, peakH = 26, 2.6
+		switch restDist {
+		case 0:
+			restTone = TickToneChapter
+			baseW, baseH = 17, 1.6
+		case 1:
+			restTone = TickToneChapterNear
+			baseW, baseH = 13, 1.25
+		case 2:
+			restTone = TickToneChapterMid
+			baseW, baseH = 10, 1.25
+		default:
+			restTone = TickToneChapterFar
+			baseW, baseH = 8, 1.25
+		}
+	}
+	if pending {
+		restTone, peakTone = TickTonePending, TickPeakChapter
+		baseW, peakW = 17, 26
+		baseH, peakH = 1.6, 2.6
+	}
+	targetW := baseW + (peakW-baseW)*influence
+	targetH := baseH + (peakH-baseH)*influence*influence
+	glow := float32(math.Pow(float64(influence), 1.35))
+	if reduced && activeWave && distance < .55 {
+		glow = 1
+	}
+	return TickMetrics{
+		BaseW:      baseW,
+		TargetW:    targetW,
+		BaseH:      baseH,
+		TargetH:    targetH,
+		Glow:       glow,
+		RestTone:   restTone,
+		PeakTone:   peakTone,
+		ActiveWave: activeWave,
+	}
+}
+
+// TickDrawRect computes the start-aligned painted rectangle for one rail tick.
+// Snap 1 DIP resting hairlines onto an integer DIP row so thickness stays
+// uniform under fractional DPI and half-DIP parent offsets.
+func TickDrawRect(rectX, rectY, rectW, rectH, baseW, animW, animH, inset float32, rtl bool) (x, y, w, h float32) {
+	rectX = finiteOrZero(rectX)
+	rectY = finiteOrZero(rectY)
+	rectW = finiteOrZero(rectW)
+	rectH = finiteOrZero(rectH)
+	baseW = finiteOrZero(baseW)
+	animW = finiteOrZero(animW)
+	animH = finiteOrZero(animH)
+	inset = finiteOrZero(inset)
+
+	maxW := min(float32(28), max(baseW, rectW-inset-1))
+	drawW := min(maxW, max(float32(4), animW))
+	x = rectX + inset
+	if rtl {
+		x = rectX + rectW - inset - drawW
+	}
+	y = rectY + (rectH-animH)/2
+	if animH <= 1.05 {
+		y = float32(math.Floor(float64(rectY + rectH/2)))
+	}
+	return x, y, drawW, animH
+}
+
+// PreviewGeometry computes the rail preview tooltip width, maximum height, and
+// whether enough lateral space exists to attach beside the rail tick.
+func PreviewGeometry(winW, winH, anchorX, anchorW, edge, gap float32) (width, maxHeight float32, attachBeside bool) {
+	winW = finiteOrZero(winW)
+	winH = finiteOrZero(winH)
+	anchorX = finiteOrZero(anchorX)
+	anchorW = finiteOrZero(anchorW)
+	edge = finiteOrZero(edge)
+	gap = finiteOrZero(gap)
+
+	width = min(float32(288), max(float32(80), winW-80))
+	side := max(anchorX, winW-anchorX-anchorW) - edge - gap
+	if side >= 80 || width <= side {
+		attachBeside = true
+		width = min(width, side)
+	} else {
+		attachBeside = false
+		width = min(width, max(float32(1), winW-2*edge))
+	}
+	maxHeight = max(float32(1), winH-2*edge)
+	return width, maxHeight, attachBeside
+}

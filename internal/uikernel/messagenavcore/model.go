@@ -1,0 +1,120 @@
+package messagenavcore
+
+import (
+	"math"
+	"strconv"
+)
+
+// Kind distinguishes ordinary turns from independently anchored chapters.
+type Kind uint8
+
+const (
+	// KindTurn marks a user turn's original source position.
+	KindTurn Kind = iota
+	// KindChapter marks a named stage, including multiple stages within one turn.
+	KindChapter
+)
+
+// Entry is a UI-independent conversation navigation anchor in source order.
+type Entry struct {
+	ID       string
+	Label    string
+	Detail   string
+	Meta     string
+	Kind     Kind
+	Round    int
+	Reverted bool
+}
+
+// EntryCatalog provides zero-copy indexed access to caller-owned entries
+// without allocating mirror slices per frame.
+type EntryCatalog interface {
+	EntryCount() int
+	EntryAt(i int) Entry
+}
+
+// Prefs stores persistent user preferences for Navigator: pinned panel mode
+// and reverted-turn inclusion. Its zero value marshals to "{}".
+type Prefs struct {
+	Pinned          bool `json:"pinned,omitempty"`
+	IncludeReverted bool `json:"include_reverted,omitempty"`
+}
+
+// TogglePinned returns updated Prefs and whether Pinned changed.
+func TogglePinned(current Prefs, next bool) (Prefs, bool) {
+	if current.Pinned == next {
+		return current, false
+	}
+	current.Pinned = next
+	return current, true
+}
+
+// ToggleIncludeReverted returns updated Prefs and whether IncludeReverted changed.
+func ToggleIncludeReverted(current Prefs, next bool) (Prefs, bool) {
+	if current.IncludeReverted == next {
+		return current, false
+	}
+	current.IncludeReverted = next
+	return current, true
+}
+
+func findIndexByID(entries EntryCatalog, id string) int {
+	if entries == nil {
+		return -1
+	}
+	for i := range entries.EntryCount() {
+		if entries.EntryAt(i).ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// DefaultHeight resolves a positive height or falls back to the 320 DIP default.
+func DefaultHeight(height float32) float32 {
+	h := finiteOrZero(height)
+	if h <= 0 {
+		return 320
+	}
+	return h
+}
+
+// RowLabel formats the list item accessible label for a navigation entry.
+func RowLabel(meta, label string) string {
+	return meta + " · " + label
+}
+
+// RowDescription formats the accessible description for a directory row,
+// appending the localized reverted tag when reverted is true.
+func RowDescription(meta, detail, revertedLabel string, reverted bool) string {
+	description := meta + " · " + detail
+	if reverted {
+		description += " · " + revertedLabel
+	}
+	return description
+}
+
+// TurnNumberText formats a turn number for numbered directory rows, returning
+// an em dash when round is unavailable (<= 0).
+func TurnNumberText(round int) string {
+	if round > 0 {
+		return strconv.Itoa(round)
+	}
+	return "—"
+}
+
+// TurnNumberDigits returns the digit count needed to measure wide turn numbers
+// (>= 100), or 0 when the fixed 16 DIP column width suffices.
+func TurnNumberDigits(maxRound int) int {
+	if maxRound < 100 {
+		return 0
+	}
+	return len(strconv.Itoa(maxRound))
+}
+
+func finiteOrZero(v float32) float32 {
+	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
+		return 0
+	}
+	return v
+}

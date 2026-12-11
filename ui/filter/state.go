@@ -1,12 +1,11 @@
 package filter
 
 import (
-	"fmt"
-	"slices"
 	"strconv"
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
 )
 
 var filterStateSeq atomic.Uint64
@@ -60,58 +59,12 @@ type Condition struct {
 	Values                    []string
 }
 
-func findField(fields []Field, id string) (Field, bool) {
-	for _, f := range fields {
-		if f.ID == id {
-			return f, true
-		}
-	}
-	return Field{}, false
-}
-func findOperator(f Field, id string) (Operator, bool) {
-	for _, o := range f.Operators {
-		if o.ID == id {
-			return o, true
-		}
-	}
-	return Operator{}, false
-}
-func clone(v Condition) Condition { v.Values = slices.Clone(v.Values); return v }
-func copyConditions(v []Condition) []Condition {
-	out := slices.Clone(v)
-	for i := range out {
-		out[i] = clone(out[i])
-	}
-	return out
-}
-
 // State owns one transient editor. Use one State per mounted instance; never share
 // it concurrently. External scope/revision/value changes dismiss the menu.
 type State struct {
-	id                            uint64
-	fieldIndex, valueIndex        int
-	focusList, lastItem, keyboard bool
-	pointerX, pointerY            float32
-	pointerKnown                  bool
-
-	scope         string
-	revision      uint64
-	snapshot      []Condition
-	initialized   bool
-	sourceEpoch   uint64
-	open          bool
-	keepLayer     bool
-	menuStyle     MenuStyle
-	field         string
-	stage         uint64
-	scrollStage   uint64
-	scrollIndex   int
-	serial        uint64
-	addHandle     ui.Handle
-	focusRemove   conditionKey
-	focusAdd      bool
-	focusAddEpoch uint64
-	announcement  string
+	id        uint64
+	addHandle ui.Handle
+	core      filtercore.State
 }
 
 func (s *State) keyID() string {
@@ -121,100 +74,73 @@ func (s *State) keyID() string {
 	return strconv.FormatUint(s.id, 10)
 }
 
-// sync reports a condition edit within the same host and whether the host
-// switched scope or revision.
-func (s *State) sync(scope string, revision uint64, values []Condition) (conditionsEdited, sourceChanged bool) {
-	sameHost := s.initialized && s.scope == scope && s.revision == revision
-	if sameHost && sameConditions(s.snapshot, values) {
-		return false, false
-	}
-	sourceChanged = s.initialized && !sameHost
-	s.open = false
-	s.field = ""
-	s.scope = scope
-	s.revision = revision
-	s.snapshot = copyConditions(values)
-	s.initialized = true
-	s.sourceEpoch++
-	if sourceChanged {
-		s.focusAdd = false
-		s.focusRemove = conditionKey{}
-	}
-	return sameHost, sourceChanged
-}
+type fieldCatalog []Field
 
-func sameConditions(a, b []Condition) bool {
-	return (a == nil) == (b == nil) && slices.EqualFunc(a, b, func(x, y Condition) bool {
-		return x.ID == y.ID && x.Field == y.Field && x.Operator == y.Operator && x.Text == y.Text &&
-			(x.Values == nil) == (y.Values == nil) && slices.Equal(x.Values, y.Values)
-	})
-}
+// FieldCount returns the number of filter fields.
+func (fc *fieldCatalog) FieldCount() int { return len(*fc) }
 
-// discardMenu removes the motion owner too, so an unavailable anchor
-// cannot leave a panel painted for the duration of its exit transition.
-func (s *State) discardMenu() {
-	s.open = false
-	s.keepLayer = false
-}
-func (s *State) begin(last bool) {
-	s.open = true
-	s.field = ""
-	s.fieldIndex = 0
-	s.lastItem = last
-	s.focusList = true
-	s.stage++
-}
-func (s *State) enter(id string) {
-	s.field = id
-	s.valueIndex = 0
-	s.focusList = true
-	s.stage++
-}
-func (s *State) back() { s.field = ""; s.focusList = true; s.stage++ }
-func primaryOperator(f Field) (Operator, bool) {
-	if f.DefaultOperator != "" {
-		return findOperator(f, f.DefaultOperator)
-	}
-	if len(f.Operators) > 0 {
-		return f.Operators[0], true
-	}
-	return Operator{}, false
-}
-func (s *State) nextID(values []Condition) string {
-	for {
-		s.serial++
-		id := fmt.Sprintf("condition-%d", s.serial)
-		if !slices.ContainsFunc(values, func(v Condition) bool { return v.ID == id }) {
-			return id
-		}
+// FieldAt returns the pure metadata for field i.
+func (fc *fieldCatalog) FieldAt(i int) filtercore.FieldMeta {
+	f := &(*fc)[i]
+	return filtercore.FieldMeta{
+		ID:              f.ID,
+		Label:           f.Label,
+		Kind:            filtercore.Kind(f.Kind),
+		DefaultOperator: f.DefaultOperator,
 	}
 }
 
-// selectValue constructs only an explicit valid leaf choice and preserves all
-// other caller predicates, including invalid conditions requiring host review.
-func (s *State) selectValue(conditions []Condition, f Field, id string) ([]Condition, bool) {
-	op, ok := primaryOperator(f)
-	if !ok {
-		return nil, false
+// OperatorCount returns the number of operators on field fieldIndex.
+func (fc *fieldCatalog) OperatorCount(fieldIndex int) int { return len((*fc)[fieldIndex].Operators) }
+
+// OperatorAt returns operator opIndex on field fieldIndex.
+func (fc *fieldCatalog) OperatorAt(fieldIndex, opIndex int) filtercore.Operator {
+	op := (*fc)[fieldIndex].Operators[opIndex]
+	return filtercore.Operator{ID: op.ID, Label: op.Label, Unary: op.Unary}
+}
+
+// OptionCount returns the number of choice options on field fieldIndex.
+func (fc *fieldCatalog) OptionCount(fieldIndex int) int { return len((*fc)[fieldIndex].Options) }
+
+// OptionAt returns choice option optIndex on field fieldIndex.
+func (fc *fieldCatalog) OptionAt(fieldIndex, optIndex int) filtercore.Option {
+	o := &(*fc)[fieldIndex].Options[optIndex]
+	return filtercore.Option{ID: o.ID, Label: o.Label, Hint: o.Hint, Disabled: o.Disabled}
+}
+
+type conditionCatalog []Condition
+
+// ConditionCount returns the number of active conditions.
+func (cc *conditionCatalog) ConditionCount() int { return len(*cc) }
+
+// ConditionAt returns the pure snapshot of condition i.
+func (cc *conditionCatalog) ConditionAt(i int) filtercore.Condition {
+	v := (*cc)[i]
+	return filtercore.Condition{
+		ID:       v.ID,
+		Field:    v.Field,
+		Operator: v.Operator,
+		Text:     v.Text,
+		Values:   v.Values,
 	}
-	next := Condition{Field: f.ID, Operator: op.ID, Values: []string{id}}
-	if predicateIssue([]Field{f}, next) != nil {
-		return nil, false
+}
+
+// IsNil reports whether the caller supplied a nil condition slice.
+func (cc *conditionCatalog) IsNil() bool { return *cc == nil }
+
+func fromCoreConditions(src []filtercore.Condition) []Condition {
+	if src == nil {
+		return nil
 	}
-	out := copyConditions(conditions)
-	for i, v := range out {
-		if v.Field == f.ID {
-			next.ID = v.ID
-			out[i] = next
-			return out, true
+	out := make([]Condition, len(src))
+	for i, v := range src {
+		out[i] = Condition{
+			ID:       v.ID,
+			Field:    v.Field,
+			Operator: v.Operator,
+			Text:     v.Text,
+			Values:   v.Values,
 		}
 	}
-	next.ID = f.ID
-	for _, v := range out {
-		if v.ID == next.ID {
-			next.ID = s.nextID(out)
-			break
-		}
-	}
-	return append(out, next), true
+	return out
 }

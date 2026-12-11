@@ -1,20 +1,18 @@
 package messagenav
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
-	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -37,6 +35,54 @@ type DirectoryOptions struct {
 	OnDismiss func()
 }
 
+type directoryFrame struct {
+	s          *State
+	source     entryView
+	full       entryCatalog
+	display    directoryDisplay
+	query      string
+	numbered   bool
+	chapters   bool
+	onNavigate func(string)
+	onDismiss  func()
+}
+
+func (f *directoryFrame) chooseCursor() {
+	if f.s == nil {
+		return
+	}
+	if navID, ok := f.s.core.ChooseCursor(&f.display, &f.full, f.query, f.numbered, f.chapters, f.source.excludeReverted); ok && f.onNavigate != nil {
+		f.onNavigate(navID)
+	}
+}
+
+func (f *directoryFrame) clickEntryID(c *ui.Context, id string) {
+	if f.s == nil {
+		return
+	}
+	if navID, ok := f.s.core.SelectMatchingByID(&f.full, id, f.query, f.numbered, f.chapters, f.source.excludeReverted); ok {
+		f.s.list.Focus(c)
+		if f.onNavigate != nil {
+			f.onNavigate(navID)
+		}
+	}
+}
+
+func (f *directoryFrame) searchEnter(c *ui.Context) {
+	if f.s == nil {
+		return
+	}
+	navID, cursor, ok := f.s.core.SearchEnter(&f.display, &f.full, f.query, f.numbered, f.chapters, f.source.excludeReverted)
+	if !ok {
+		return
+	}
+	f.s.list.ScrollIntoView(cursor)
+	f.s.list.Focus(c)
+	if f.onNavigate != nil {
+		f.onNavigate(navID)
+	}
+}
+
 // Directory renders a virtual, bounded turn/chapter index with optional local
 // search. Typing never navigates. Click or native arrows navigate; Enter repeats
 // the inspected anchor. Escape returns focus from results to the query editor.
@@ -45,43 +91,46 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 	if s == nil {
 		return ui.Element{}
 	}
-	height := o.Height
-	if height <= 0 {
-		height = 320
-	}
+	height := messagenavcore.DefaultHeight(o.Height)
 	t := c.Theme()
 	tok := theme.TokensOf(c)
 	chapterInk := tok.Action.InlineText
 	reduced := motion.Reduced(c, o.ReduceMotion)
 	root := ui.Column(c).FillWidth().MinWidth(0).Height(height).Role(ui.RoleNavigation).Label(o.Label)
-	var visible []Entry
+	view := entryView{entries: entries}
+	if s.sourceView != nil {
+		view = *s.sourceView
+	}
+	frame := &directoryFrame{
+		s:          s,
+		source:     view,
+		full:       entryCatalog(view.entries),
+		numbered:   o.Numbered,
+		chapters:   o.ChaptersOnly,
+		onNavigate: o.OnNavigate,
+		onDismiss:  o.OnDismiss,
+	}
 	mount.Bind(c, root, "directory-mount", s, func(s *State) {
-		s.mounted = false
-		s.centerActive = false
-		s.directory = directoryProjection{}
+		s.core.ResetDirectory()
 		// The native list retains its row builder and labels after unmount.
-		visible = nil
+		*frame = directoryFrame{}
 		s.list.Key, s.list.Label = nil, nil
 	})
-	if !s.mounted {
-		s.mounted = true
-		if o.Numbered {
-			s.centerActive = true
-		}
-	}
+	s.core.BeginDirectoryMount(o.Numbered)
 	root.Children(func() {
 		var editor ui.Element
 		if o.Search {
 			editor = input.Input(c.Key("query"), &s.Query, input.Options{Label: i18n.Text(c, "messageNavSearch", nil), Placeholder: i18n.Text(c, "messageNavPlaceholder", nil), Icon: icons.Search()}).Bind(&s.input)
 		}
-		query := ""
-		if o.Search {
-			query = strings.ToLower(strings.TrimSpace(s.Query))
+		query, queryChanged := s.core.SyncQuery(o.Search, s.Query)
+		frame.query = query
+		filtered, maxRound := s.core.Directory.Apply(&frame.source, query, o.Numbered, o.ChaptersOnly)
+		frame.display = directoryDisplay{
+			projection: &s.core.Directory,
+			source:     &frame.source,
+			filtered:   filtered,
 		}
-		queryChanged := query != s.lastQuery
-		s.lastQuery = query
-		var maxRound int
-		visible, maxRound = s.directory.apply(entries, query, o.Numbered, o.ChaptersOnly)
+		visibleCount := frame.display.EntryCount()
 		var numberWidth float32
 		if o.Numbered {
 			numberWidth = turnNumberWidth(c, maxRound)
@@ -90,7 +139,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			ui.Row(c).FillWidth().Height(28).Shrink(0).Padding(6, 2, 4, 2).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, o.Summary).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Role(ui.RoleStatus)
 				if query != "" {
-					tag.Tag(c, i18n.Text(c, "messageNavMatches", map[string]any{"count": len(visible)}), tag.Options{
+					tag.Tag(c, i18n.Text(c, "messageNavMatches", map[string]any{"count": visibleCount}), tag.Options{
 						Size:       tag.TagMicro,
 						Borderless: true,
 					}).FontFeatures("tnum").Role(ui.RoleStatus)
@@ -101,9 +150,9 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			if o.Incomplete {
 				key = "messageNavPartial"
 			}
-			ui.Text(c, i18n.Text(c, key, map[string]any{"count": len(visible)})).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Height(28).Padding(6, 2, 4, 2).Role(ui.RoleStatus)
+			ui.Text(c, i18n.Text(c, key, map[string]any{"count": visibleCount})).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Height(28).Padding(6, 2, 4, 2).Role(ui.RoleStatus)
 		}
-		if len(visible) == 0 {
+		if visibleCount == 0 {
 			key := "messageNavEmpty"
 			if query != "" {
 				key = "messageNavNoMatches"
@@ -118,38 +167,24 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				}
 			})
 		}
-		s.inspect(visible, o.ActiveID)
-		if queryChanged && query != "" && len(visible) > 0 {
+		s.inspect(&frame.display, o.ActiveID)
+		if queryChanged && query != "" && visibleCount > 0 {
 			s.list.ScrollIntoView(0)
 		}
 		searchFocused := o.Search && editor.Valid() && editor.Focused()
-		choose := func() {
-			if s.cursor >= 0 && s.cursor < len(visible) {
-				s.inspected = visible[s.cursor].ID
-				if o.OnNavigate != nil {
-					o.OnNavigate(s.inspected)
-				}
-			}
-		}
 		if o.Search {
-			enter := func() {
-				if len(visible) == 0 {
-					return
-				}
-				if query != "" || s.cursor < 0 {
-					s.cursor = 0
-				}
-				s.list.ScrollIntoView(s.cursor)
-				s.list.Focus(c)
-				choose()
-			}
+			enter := func() { frame.searchEnter(c) }
 			keys := overlay.TrackPreedit(editor)
 			editor.OnTextKey(func(k ui.TextKey) bool { return k.Key == ui.KeyEnter && keys.Composing(k) }).OnSubmit(enter)
 			if keys.Shortcut(editor, 0, ui.KeyDown) {
 				editor.SetChanged().OnChange(enter)
 			}
 			if o.OnDismiss != nil && keys.Shortcut(editor, 0, ui.KeyEscape) {
-				editor.SetChanged().OnChange(o.OnDismiss)
+				editor.SetChanged().OnChange(func() {
+					if frame.onDismiss != nil {
+						frame.onDismiss()
+					}
+				})
 			}
 		}
 		// Keep the native list's row chrome transparent so each button owns one
@@ -159,16 +194,16 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		quiet.AccentText = tok.Text.Primary
 		quiet.SurfaceHover, quiet.SurfacePressed = ui.Transparent, ui.Transparent
 		ui.Themed(c.Key("results"), &quiet).Background(ui.Transparent).FillWidth().MinWidth(0).Grow(1).MinHeight(0).Children(func() {
-			list := ui.List(c.Key("entries"), &s.list, len(visible)).Background(ui.Transparent).Fill().MinHeight(0).Label(o.Label).ItemKey(func(i int) any { return visible[i].ID })
+			list := ui.List(c.Key("entries"), &s.list, visibleCount).Background(ui.Transparent).Fill().MinHeight(0).Label(o.Label).ItemKey(func(i int) any { return frame.display.entryAt(i).ID })
 			if o.Numbered {
 				s.list.Visible() // Rebuild the edge mask when filtering changes the viewport.
 				sourceEdges(c, list, &s.viewport, tok.Border.Control)
 			}
-			list.OnChange(choose).OnSubmit(choose)
+			list.OnChange(frame.chooseCursor).OnSubmit(frame.chooseCursor)
 			if o.Search {
 				list.OnShortcut(0, ui.KeyEscape, func() {
-					if o.OnDismiss != nil {
-						o.OnDismiss()
+					if frame.onDismiss != nil {
+						frame.onDismiss()
 					} else {
 						s.input.Focus(c)
 					}
@@ -178,19 +213,17 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				c := row.Context
 				ui.Themed(c, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
 					rowTok := tok
-					e := visible[row.Index]
-					current := e.ID == o.ActiveID
-					description := e.Meta + " · " + e.Detail
+					e := frame.display.entryAt(row.Index)
+					entryID := e.ID
+					current := o.ActiveID != "" && entryID == o.ActiveID
+					revertedText := ""
 					if e.Reverted {
-						description += " · " + i18n.Text(c, "messageNavReverted", nil)
+						revertedText = i18n.Text(c, "messageNavReverted", nil)
 					}
-					b := ui.ButtonBase(row.Context.Key(e.ID)).FillWidth().MinWidth(0).Radius(rowTok.Radius.Control).TabStop(false).KeepFocus().Label(e.Label).Description(description)
+					description := messagenavcore.RowDescription(e.Meta, e.Detail, revertedText, e.Reverted)
+					b := ui.ButtonBase(row.Context.Key(entryID)).FillWidth().MinWidth(0).Radius(rowTok.Radius.Control).TabStop(false).KeepFocus().Label(e.Label).Description(description)
 					if o.Numbered {
-						minHeight := float32(38)
-						if c.Preferences().Pointer == ui.PointerCoarse {
-							minHeight = 44
-						}
-						b.MinHeight(minHeight).Padding(8, 10, 8, 9)
+						b.MinHeight(messagenavcore.DirectoryMinRowHeight(c.Preferences().Pointer == ui.PointerCoarse)).Padding(8, 10, 8, 9)
 					} else {
 						b.Height(76).Padding(8, 10)
 					}
@@ -237,22 +270,16 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 						marker := rowTok.Selection.Mark
 						rtl := c.Direction() == ui.RightToLeft
 						b.DrawOver(func(p *ui.Painter, r ui.Rect) {
-							h := min(float32(16), max(float32(12), r.H-20))
-							x := r.X + 3
-							if rtl {
-								x = r.X + r.W - 3 - 2.5
-							}
-							p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-h)/2, W: 2.5, H: h}, marker, 1.25)
+							x, y, w, h := messagenavcore.ActiveMarkerRect(r.X, r.Y, r.W, r.H, rtl)
+							p.Fill(ui.Rect{X: x, Y: y, W: w, H: h}, marker, 1.25)
 						})
 					}
-					b.Busy(e.ID == o.PendingID && o.PendingID != "").OnClick(func() {
-						s.cursor = row.Index
-						s.list.Focus(c)
-						choose()
+					b.Busy(entryID == o.PendingID && o.PendingID != "").OnClick(func() {
+						frame.clickEntryID(c, entryID)
 					})
 					b.Children(func() {
 						if o.Numbered {
-							sourceRow(row.Context, e, query, current, numberWidth, chapterInk, &rowTok)
+							sourceRow(row.Context, &s.core.TextScratch, e, query, current, numberWidth, chapterInk, &rowTok)
 							return
 						}
 						ui.Column(row.Context).FillWidth().MinWidth(0).Gap(4).Children(func() {
@@ -260,10 +287,10 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 								if e.Kind == Chapter {
 									ui.Box(row.Context).Size(5, 5).Radius(rowTok.Radius.Micro).Background(chapterInk).Shrink(0)
 								}
-								highlight(row.Context, e.Meta, query, &rowTok).FontSize(rowTok.Typography.Micro).TextColor(rowTok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+								highlightText(row.Context, &s.core.TextScratch, e.Meta, query, &rowTok, false).FontSize(rowTok.Typography.Micro).TextColor(rowTok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 							})
-							highlight(row.Context, excerpt(e.Label, query), query, &rowTok).FontSize(rowTok.Typography.Label).FontWeight(500).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
-							highlight(row.Context, excerpt(e.Detail, query), query, &rowTok).FontSize(rowTok.Typography.Caption).TextColor(rowTok.Text.Muted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+							highlightText(row.Context, &s.core.TextScratch, e.Label, query, &rowTok, true).FontSize(rowTok.Typography.Label).FontWeight(500).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+							highlightText(row.Context, &s.core.TextScratch, e.Detail, query, &rowTok, true).FontSize(rowTok.Typography.Caption).TextColor(rowTok.Text.Muted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
 						})
 					})
 				})
@@ -275,19 +302,18 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 
 func sourceEdges(c *ui.Context, list ui.Element, viewport *ui.ScrollState, opaque ui.Color) {
 	list.TrackScroll(viewport)
-	height := viewport.Bounds(c).H
-	if height <= 0 || viewport.MaxY <= 0 {
+	topFade, bottomFade, edge, active := messagenavcore.ScrollEdgeStops(viewport.Y, viewport.MaxY, viewport.Bounds(c).H)
+	if !active {
 		return
 	}
 	// MyGo gradient masks use the alpha channel only.
 	top, bottom := opaque, opaque
-	if viewport.Y > 0 {
+	if topFade {
 		top = ui.Transparent
 	}
-	if viewport.Y < viewport.MaxY {
+	if bottomFade {
 		bottom = ui.Transparent
 	}
-	edge := min(float32(.5), 40/height)
 	list.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 		{Color: top, At: 0}, {Color: opaque, At: edge},
 		{Color: opaque, At: 1 - edge}, {Color: bottom, At: 1},
@@ -295,23 +321,21 @@ func sourceEdges(c *ui.Context, list ui.Element, viewport *ui.ScrollState, opaqu
 }
 
 func turnNumberWidth(c *ui.Context, maxRound int) float32 {
-	if maxRound < 100 {
+	digits := messagenavcore.TurnNumberDigits(maxRound)
+	if digits == 0 {
 		return 16
 	}
-	digits := len(strconv.Itoa(maxRound))
-	sample := ui.Span{Text: strings.Repeat("8", digits), Font: theme.TokensOf(c).Typography.MonoFont, Size: theme.TokensOf(c).Typography.Micro}
+	tok := theme.TokensOf(c)
+	sample := ui.Span{Text: strings.Repeat("8", digits), Font: tok.Typography.MonoFont, Size: tok.Typography.Micro}
 	regular, _ := c.MeasureText(0, sample)
 	sample.Weight = 600
 	bold, _ := c.MeasureText(0, sample)
 	return max(16, regular, bold) + 1
 }
 
-func sourceRow(c *ui.Context, e Entry, query string, current bool, numberWidth float32, chapterInk ui.Color, tok *theme.Tokens) {
+func sourceRow(c *ui.Context, scratch *messagenavcore.TextScratch, e Entry, query string, current bool, numberWidth float32, chapterInk ui.Color, tok *theme.Tokens) {
 	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
-		number := "—"
-		if e.Round > 0 {
-			number = strconv.Itoa(e.Round)
-		}
+		number := messagenavcore.TurnNumberText(e.Round)
 		numColor := tok.Text.Muted
 		numWeight := 400
 		if current {
@@ -338,11 +362,8 @@ func sourceRow(c *ui.Context, e Entry, query string, current bool, numberWidth f
 			ink = tok.Text.Muted
 			weight = 400
 		}
-		source := e.Label
-		if query != "" && !strings.Contains(strings.ToLower(e.Label), query) && strings.Contains(strings.ToLower(e.Detail), query) {
-			source = e.Detail
-		}
-		highlight(c, excerpt(source, query), query, tok).FontSize(tok.Typography.Label).FontWeight(weight).TextColor(ink).LineHeight(1.46).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
+		source := messagenavcore.SourceText(e.Label, e.Detail, query)
+		highlightText(c, scratch, source, query, tok, true).FontSize(tok.Typography.Label).FontWeight(weight).TextColor(ink).LineHeight(1.46).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
 		if e.Reverted {
 			ui.Box(c).Padding(1, 5).Margin(2, 0, 0, 0).Radius(tok.Radius.Control).Background(tok.Surface.Subtle).Shrink(0).Children(func() {
 				ui.Text(c, i18n.Text(c, "messageNavReverted", nil)).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
@@ -351,58 +372,28 @@ func sourceRow(c *ui.Context, e Entry, query string, current bool, numberWidth f
 	})
 }
 
-func excerpt(text, query string) string {
-	if query == "" {
-		return text
+func highlightText(c *ui.Context, scratch *messagenavcore.TextScratch, text, query string, tok *theme.Tokens, excerpt bool) ui.Element {
+	var display string
+	var hlSpans []messagenavcore.HighlightSpan
+	if excerpt {
+		display, hlSpans = messagenavcore.ExcerptHighlightSpans(text, query, scratch)
+	} else {
+		display = text
+		hlSpans = messagenavcore.HighlightSpans(text, query, scratch)
 	}
-	runes := []rune(text)
-	folded := string(foldRunes(runes))
-	at := strings.Index(folded, query)
-	if at < 0 {
-		return text
+	if len(hlSpans) == 0 {
+		return ui.RichText(c, ui.Span{})
 	}
-	start := max(0, utf8.RuneCountInString(folded[:at])-8)
-	if start == 0 {
-		return text
+	if len(hlSpans) == 1 && !hlSpans[0].Matched {
+		return ui.RichText(c, ui.Span{Text: display})
 	}
-	return "…" + string(runes[start:])
-}
-
-// Rune offsets avoid slicing UTF-8 using offsets into a lowercased byte string,
-// whose encoding length can differ from the original (for example İ and K).
-func highlight(c *ui.Context, text, query string, tok *theme.Tokens) ui.Element {
-	runes := []rune(text)
-	folded := foldRunes(runes)
-	needle := []rune(query)
-	spans := []ui.Span{}
-	start := 0
-	for i := 0; len(needle) > 0 && i+len(needle) <= len(runes); {
-		match := true
-		for j, r := range needle {
-			if folded[i+j] != r {
-				match = false
-				break
-			}
+	spans := make([]ui.Span, len(hlSpans))
+	for i, sp := range hlSpans {
+		if sp.Matched {
+			spans[i] = ui.Span{Text: display[sp.Start:sp.End], Background: tok.Selection.TextSurface, Color: tok.Text.Primary, Weight: 600}
+		} else {
+			spans[i] = ui.Span{Text: display[sp.Start:sp.End]}
 		}
-		if !match {
-			i++
-			continue
-		}
-		if start < i {
-			spans = append(spans, ui.Span{Text: string(runes[start:i])})
-		}
-		spans = append(spans, ui.Span{Text: string(runes[i : i+len(needle)]), Background: tok.Selection.TextSurface, Color: tok.Text.Primary, Weight: 600})
-		i += len(needle)
-		start = i
 	}
-	spans = append(spans, ui.Span{Text: string(runes[start:])})
 	return ui.RichText(c, spans...)
-}
-
-func foldRunes(runes []rune) []rune {
-	folded := append([]rune(nil), runes...)
-	for i, r := range folded {
-		folded[i] = unicode.ToLower(r)
-	}
-	return folded
 }

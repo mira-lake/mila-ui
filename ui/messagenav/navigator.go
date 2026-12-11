@@ -1,16 +1,17 @@
 package messagenav
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,19 +29,16 @@ type NavigatorPrefs struct {
 type NavigatorState struct {
 	Open            bool
 	Rail, Directory State
-	fallbackPrefs   NavigatorPrefs
 	trigger         ui.Handle
-	wasOpen         bool
-	returnFocus     bool
-	history         []Entry
+	core            messagenavcore.NavigatorState
 }
 
 func (s *NavigatorState) retire() {
-	s.Open, s.wasOpen, s.returnFocus = false, false, false
-	s.history = nil
-	s.Rail.resetPreview()
-	s.Directory.centerActive = false
-	s.Directory.directory = directoryProjection{}
+	s.core.Retire(&s.Open)
+	s.Rail.core.ResetPreview()
+	s.Directory.core.CenterActive = false
+	s.Directory.core.Directory.Reset()
+	s.Directory.core.TextScratch.Reset()
 }
 
 // NavigatorOptions configures the compact conversation navigator. TotalTurns
@@ -75,13 +73,34 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	if label == "" {
 		label = text("Title")
 	}
-	prefs := o.Prefs
-	if prefs == nil {
-		prefs = &s.fallbackPrefs
+	currentPrefs := func() messagenavcore.Prefs {
+		if o.Prefs != nil {
+			return messagenavcore.Prefs{Pinned: o.Prefs.Pinned, IncludeReverted: o.Prefs.IncludeReverted}
+		}
+		return s.core.FallbackPrefs
 	}
-	shown, indexed := s.sources(entries, prefs.IncludeReverted)
-	railWidth, _, _ := railDimensions(c)
+	applyPrefs := func(next messagenavcore.Prefs) {
+		if o.Prefs != nil {
+			o.Prefs.Pinned = next.Pinned
+			o.Prefs.IncludeReverted = next.IncludeReverted
+		} else {
+			s.core.FallbackPrefs = next
+		}
+		if o.OnPrefsChange != nil {
+			o.OnPrefsChange(NavigatorPrefs{Pinned: next.Pinned, IncludeReverted: next.IncludeReverted})
+		}
+	}
+	includeReverted := currentPrefs().IncludeReverted
+	src := entryCatalog(entries)
+	indices, filtered, indexed := s.core.FilterSources(&src, includeReverted)
+	shown := entryView{
+		entries:         entries,
+		indices:         indices,
+		filtered:        filtered,
+		excludeReverted: !includeReverted,
+	}
 	coarse := c.Preferences().Pointer == ui.PointerCoarse
+	railWidth, _, _ := messagenavcore.RailDimensions(coarse)
 	gap := float32(6)
 	if coarse {
 		gap = 4
@@ -90,8 +109,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	root := ui.Column(c).Width(railWidth).Shrink(0).Gap(gap).AlignItems(ui.Start).Role(ui.RoleNavigation).Label(label)
 	mount.Bind(c, root, "navigator-mount", s, (*NavigatorState).retire)
 	dismiss := func() {
-		s.Open = false
-		s.returnFocus = true
+		s.core.Dismiss(&s.Open)
 		s.trigger.Focus(c)
 	}
 	var anchor ui.Element
@@ -144,7 +162,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		railOptions.Label = label
 		var dismissFromRail func()
 		if s.Open {
-			s.Rail.preview = false
+			s.Rail.core.Preview = false
 			dismissFromRail = dismiss
 		}
 		rail(c.Key("rail"), &s.Rail, shown, railOptions, s.Open, dismissFromRail)
@@ -154,18 +172,16 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	}
 	layer := overlay.Owner(c, directoryOverlayKey(root.ID()))
 	if !s.Open {
-		if s.returnFocus || (s.wasOpen && !c.WindowHidden() && layer.FocusWithin()) {
+		if s.core.SyncClosed(c.WindowHidden(), layer.FocusWithin()) {
 			s.trigger.Focus(c)
-			s.returnFocus = false
 		}
-		s.wasOpen = false
-		s.Directory.directory = directoryProjection{}
+		s.Directory.core.Directory.Reset()
+		s.Directory.core.TextScratch.Reset()
 		return root
 	}
-	opening := !s.wasOpen
-	s.wasOpen = true
+	opening := s.core.BeginOpen()
 	if opening {
-		s.Directory.centerActive = true
+		s.Directory.core.CenterActive = true
 	}
 	// The window overlay lives outside the trigger's disabled subtree.
 	// Check its anchor after native input, including for bound toggles.
@@ -178,23 +194,13 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	}
 	closePanel := guard(dismiss)
 	w, h := c.Size()
-	width, height := o.Width, o.PanelHeight
-	if width <= 0 {
-		width = 380
-	}
-	if height <= 0 {
-		height = 500
-	}
-	width = min(width, max(1, w-24))
-	height = min(height, max(1, h-24))
+	width, height := messagenavcore.PanelSize(o.Width, o.PanelHeight, w, h)
 	layer.Children(func() {
 		// PopoverBase always dismisses outside presses. The same native overlay,
 		// anchor and dismissal primitives let a pinned directory remain nonmodal.
 		panel := ui.Column(c.Key("panel")).Width(width).Height(height).MinWidth(0).Padding(0).Gap(0).Role(ui.RolePopup).Label(label).AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorTopStart).MarginStart(10).AttachEdgeMargin(12).AttachedOrigin().Clip().OnClick(func() {})
 		bounds := anchor.Bounds()
-		if bounds.X+bounds.W+10+width > w-12 && bounds.X-10-width < 12 {
-			// Native placement flips beside an anchor but only slides along it.
-			// An aligned attachment allows narrow windows to slide fully inside.
+		if messagenavcore.PanelAlignStart(bounds.X, bounds.W, width, w) {
 			panel.AttachTo(anchor, ui.AnchorTopStart, ui.AnchorTopStart).MarginStart(0)
 		}
 		styleFloatingCard(panel, &tok, false)
@@ -216,31 +222,15 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 				if o.OnRefresh != nil {
 					button.IconButton(c.Key("refresh"), text("Refresh"), icons.RefreshCw(), style).Size(26, 26).Radius(tok.Radius.Control).Busy(o.Refreshing).Disabled(o.Refreshing).OnClick(guard(o.OnRefresh))
 				}
-				pinned := prefs.Pinned
+				pinned := currentPrefs().Pinned
 				button.ToggleButton(c.Key("pin"), &pinned, text("Pin"), button.Options{Icon: icons.Pin(), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}}).Size(26, 26).Radius(tok.Radius.Control).OnClick(guard(func() {
-					if prefs.Pinned == pinned {
-						return
-					}
-					prefs.Pinned = pinned
-					if o.OnPrefsChange != nil {
-						o.OnPrefsChange(*prefs)
+					if next, changed := messagenavcore.TogglePinned(currentPrefs(), pinned); changed {
+						applyPrefs(next)
 					}
 				}))
 				button.IconButton(c.Key("close"), text("Close"), icons.X(), style).Size(26, 26).Radius(tok.Radius.Control).OnClick(closePanel)
 			})
-			summary := i18n.Text(c, "messageNavIndex", map[string]any{"indexed": indexed, "total": o.TotalTurns, "saved": o.SavedTurns})
-			if o.TotalTurns < 0 || o.SavedTurns < 0 {
-				summary = i18n.Text(c, "messageNavIndexed", map[string]any{"indexed": indexed})
-			}
-			if o.Incomplete {
-				summary = i18n.Text(c, "messageNavPartialIndex", map[string]any{"indexed": indexed})
-			}
-			if o.Refreshing {
-				summary = text("Refreshing")
-			}
-			if o.Error != "" {
-				summary = o.Error
-			}
+			summary := formatNavigatorSummary(c, messagenavcore.ResolveSummary(indexed, o.TotalTurns, o.SavedTurns, o.Incomplete, o.Refreshing, o.Error))
 			directoryOptions := DirectoryOptions{Options: o.Options, Search: true, Numbered: true, Summary: summary}
 			directoryOptions.OnDismiss = closePanel
 			directoryOptions.Label = label
@@ -251,26 +241,24 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 				if o.OnNavigate != nil {
 					o.OnNavigate(id)
 				}
-				if !prefs.Pinned {
+				if !currentPrefs().Pinned {
 					dismiss()
 				}
 			}
 			ui.Column(c.Key("directory-body")).FillWidth().Grow(1).MinHeight(0).Padding(4, 14, 8, 14).Clip().Children(func() {
-				Directory(c.Key("source-directory"), &s.Directory, shown, directoryOptions).FillHeight().MinHeight(0)
+				s.Directory.sourceView = &shown
+				defer func() { s.Directory.sourceView = nil }()
+				Directory(c.Key("source-directory"), &s.Directory, nil, directoryOptions).FillHeight().MinHeight(0)
 				if opening {
 					s.Directory.input.Focus(c)
 				}
 			})
 			ui.Column(c.Key("footer")).FillWidth().Shrink(0).Padding(8, 10, 10, 10).Gap(4).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
 				ui.Box(c).FillWidth().Padding(0, 4).Children(func() {
-					include := prefs.IncludeReverted
+					include := currentPrefs().IncludeReverted
 					checkbox.Checkbox(c.Key("reverted"), &include, checkbox.Options{Label: text("IncludeReverted")}).OnClick(guard(func() {
-						if prefs.IncludeReverted == include {
-							return
-						}
-						prefs.IncludeReverted = include
-						if o.OnPrefsChange != nil {
-							o.OnPrefsChange(*prefs)
+						if next, changed := messagenavcore.ToggleIncludeReverted(currentPrefs(), include); changed {
+							applyPrefs(next)
 						}
 					}))
 				})
@@ -291,7 +279,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 					if o.OnLatest != nil {
 						o.OnLatest()
 					}
-					if !prefs.Pinned {
+					if !currentPrefs().Pinned {
 						dismiss()
 					}
 				}))
@@ -299,39 +287,26 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		})
 		if panel.OverlayShortcut(0, ui.KeyEscape) {
 			closePanel()
-		} else if !prefs.Pinned && panel.PressedOutside() {
+		} else if !currentPrefs().Pinned && panel.PressedOutside() {
 			s.Open = false
 		}
 	})
 	return root
 }
 
-type directoryOverlayKey uint64
-
-func (s *NavigatorState) sources(entries []Entry, includeReverted bool) ([]Entry, int) {
-	var filtered []Entry
-	indexed := 0
-	for i, e := range entries {
-		if e.Reverted {
-			if !includeReverted && filtered == nil {
-				filtered = resizeSource(s.history, len(entries))[:i]
-				copy(filtered, entries[:i])
-			}
-			continue
-		}
-		if e.Kind == Turn {
-			indexed++
-		}
-		if filtered != nil {
-			filtered = append(filtered, e)
-		}
+func formatNavigatorSummary(c *ui.Context, spec messagenavcore.SummarySpec) string {
+	switch spec.Kind {
+	case messagenavcore.SummaryError:
+		return spec.ErrorText
+	case messagenavcore.SummaryRefreshing:
+		return i18n.Text(c, "messageNavRefreshing", nil)
+	case messagenavcore.SummaryPartial:
+		return i18n.Text(c, "messageNavPartialIndex", map[string]any{"indexed": spec.Indexed})
+	case messagenavcore.SummaryIndexed:
+		return i18n.Text(c, "messageNavIndexed", map[string]any{"indexed": spec.Indexed})
+	default:
+		return i18n.Text(c, "messageNavIndex", map[string]any{"indexed": spec.Indexed, "total": spec.TotalTurns, "saved": spec.SavedTurns})
 	}
-	if len(filtered) < len(s.history) {
-		clear(s.history[len(filtered):])
-	}
-	s.history = filtered
-	if filtered == nil {
-		return entries, indexed
-	}
-	return filtered, indexed
 }
+
+type directoryOverlayKey uint64

@@ -22,6 +22,10 @@ func nativeFacetList(c *ui.Context, owner ui.Element) *ui.ListState {
 
 // Close returns the list handle when its owning page unmounts.
 func (l *facetList) Close() error {
-	l.pool.Put(l.state.Handle)
+	h := l.state.Handle
+	// Clear the native list state too so any retained frame builder or label
+	// closures release host filter rows immediately on menu dismissal.
+	l.state = ui.ListState{}
+	l.pool.Put(h)
 	return nil
 }

@@ -1,11 +1,11 @@
 package messagenav
 
 import (
-	"math"
 	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -29,15 +29,7 @@ const (
 	previewCloseDelay = overlay.HoverPreviewCloseDelay
 	previewWarmWindow = overlay.HoverWarmWindow
 	previewExitTime   = overlay.ExitDuration
-	waveSigma2        = 2.2
 )
-
-func railDimensions(c *ui.Context) (width, pitch, inset float32) {
-	if c.Preferences().Pointer == ui.PointerCoarse {
-		return 44, 44, 14
-	}
-	return 36, 12, 8
-}
 
 func quietTickColor(tok *theme.Tokens) ui.Color {
 	if tok.HighContrast {
@@ -49,6 +41,102 @@ func quietTickColor(tok *theme.Tokens) ui.Color {
 	return tok.Border.Control
 }
 
+type railPalette struct {
+	quiet       ui.Color
+	primary     ui.Color
+	neighbor    ui.Color
+	farNeighbor ui.Color
+	chapter     ui.Color
+	chapterNear ui.Color
+	chapterMid  ui.Color
+	chapterFar  ui.Color
+	chapterPeak ui.Color
+	pending     ui.Color
+}
+
+func makeRailPalette(tok *theme.Tokens) railPalette {
+	quietInk := quietTickColor(tok)
+	chapterInk := tok.Action.InlineText
+	return railPalette{
+		quiet:       quietInk,
+		primary:     tok.Text.Primary,
+		neighbor:    quietInk.Mix(tok.Text.Primary, .36),
+		farNeighbor: quietInk.Mix(tok.Text.Primary, .16),
+		chapter:     chapterInk,
+		chapterNear: quietInk.Mix(chapterInk, .88),
+		chapterMid:  quietInk.Mix(chapterInk, .78),
+		chapterFar:  quietInk.Mix(chapterInk, .72),
+		chapterPeak: tok.Action.InlineHover,
+		pending:     tok.Selection.Mark,
+	}
+}
+
+func (p *railPalette) colors(rest messagenavcore.TickRestTone, peak messagenavcore.TickPeakTone) (restInk, peakInk ui.Color) {
+	switch rest {
+	case messagenavcore.TickTonePrimary:
+		restInk = p.primary
+	case messagenavcore.TickToneNeighbor:
+		restInk = p.neighbor
+	case messagenavcore.TickToneFarNeighbor:
+		restInk = p.farNeighbor
+	case messagenavcore.TickToneChapter:
+		restInk = p.chapter
+	case messagenavcore.TickToneChapterNear:
+		restInk = p.chapterNear
+	case messagenavcore.TickToneChapterMid:
+		restInk = p.chapterMid
+	case messagenavcore.TickToneChapterFar:
+		restInk = p.chapterFar
+	case messagenavcore.TickTonePending:
+		restInk = p.pending
+	default:
+		restInk = p.quiet
+	}
+	if peak == messagenavcore.TickPeakChapter {
+		peakInk = p.chapterPeak
+	} else {
+		peakInk = p.primary
+	}
+	return restInk, peakInk
+}
+
+type railFrame struct {
+	services   ui.Services
+	s          *State
+	view       entryView
+	full       entryCatalog
+	hoveredID  string
+	onNavigate func(string)
+	dismiss    func()
+}
+
+func (f *railFrame) restoreKeyboardFocus() {
+	if f.s != nil && f.s.core.RestoreKeyboardFocus() {
+		f.services.Invalidate()
+	}
+}
+
+func (f *railFrame) chooseCursor() {
+	if f.s == nil {
+		return
+	}
+	if navID, ok := f.s.core.ChooseCursor(&f.view, &f.full, "", false, false, f.view.excludeReverted); ok && f.onNavigate != nil {
+		f.onNavigate(navID)
+	}
+}
+
+func (f *railFrame) clickEntryID(c *ui.Context, entryID string) {
+	if f.s == nil {
+		return
+	}
+	navID, ok := f.s.core.HandleRailClick(&f.full, entryID, f.view.excludeReverted)
+	if ok && f.onNavigate != nil {
+		f.onNavigate(navID)
+	}
+	f.s.list.Focus(c)
+	f.services.Invalidate()
+}
+
 // Rail renders a windowed column of quiet turn ticks and longer chapter marks.
 // Ticks anchor to the outer (start) edge and taper around the active reading
 // position at rest; hover extends nearby ticks inward toward the content without moving their hit
@@ -58,28 +146,22 @@ func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 	if s == nil {
 		return ui.Element{}
 	}
-	return rail(c, s, entries, o, false, nil)
+	return rail(c, s, entryView{entries: entries}, o, false, nil)
 }
 
-func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview bool, dismiss func()) ui.Element {
-	height := o.Height
-	if height <= 0 {
-		height = 320
-	}
-	railWidth, pitch, inset := railDimensions(c)
-	height = min(height, max(pitch, float32(len(entries))*pitch))
+func rail(c *ui.Context, s *State, view entryView, o Options, suppressPreview bool, dismiss func()) ui.Element {
+	prefs := c.Preferences()
+	railWidth, pitch, inset := messagenavcore.RailDimensions(prefs.Pointer == ui.PointerCoarse)
+	entryCount := view.EntryCount()
+	height := messagenavcore.RailHeight(o.Height, entryCount, pitch)
 	t := c.Theme()
 	tok := theme.TokensOf(c)
-	chapterInk := tok.Action.InlineText
-	quietInk := quietTickColor(&tok)
-	neighborInk := quietInk.Mix(tok.Text.Primary, .36)
-	farNeighborInk := quietInk.Mix(tok.Text.Primary, .16)
-	prefs := c.Preferences()
+	pal := makeRailPalette(&tok)
 	reduced := motion.Reduced(c, o.ReduceMotion)
 	rtl := c.Direction() == ui.RightToLeft
 	hidden := c.WindowHidden()
 	if hidden {
-		s.resetPreview()
+		s.core.ResetPreview()
 	}
 	canHover := prefs.AnyHover() && !hidden
 	quiet := *t
@@ -87,101 +169,73 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	quiet.Background = ui.Transparent
 	quiet.SurfaceHover, quiet.SurfacePressed = ui.Transparent, ui.Transparent
 	root := ui.Themed(c, &quiet).Column().Background(ui.Transparent).Width(railWidth).Height(height).Role(ui.RoleNavigation).Label(o.Label)
-	mount.Bind(c, root, "rail-mount", s, (*State).retireRail)
-	activeIndex := s.inspect(entries, o.ActiveID)
+	frame := &railFrame{
+		services:   c.Services(),
+		s:          s,
+		view:       view,
+		full:       entryCatalog(view.entries),
+		onNavigate: o.OnNavigate,
+		dismiss:    dismiss,
+	}
+	mount.Bind(c, root, "rail-mount", s, func(s *State) {
+		*frame = railFrame{}
+		s.retireRail()
+	})
+	activeIndex := s.inspect(&frame.view, o.ActiveID)
 	disabled := root.IsDisabled()
 	if disabled {
 		canHover = false
-		s.resetPreview()
+		s.core.ResetPreview()
 	}
 	var hoveredEntry, kbEntry, graceEntry Entry
 	var hoveredAnchor, kbAnchor, graceAnchor ui.Element
 	var over, keyboardActive bool
 	root.Children(func() {
-		list := ui.List(c.Key("ticks"), &s.list, len(entries)).Background(ui.Transparent).Fill().MinHeight(0).ItemKey(func(i int) any { return entries[i].ID }).Label(o.Label)
-		if !list.Focused() {
-			s.pointerFocus = false
-			s.keyboardFocus = false
-		}
+		list := ui.List(c.Key("ticks"), &s.list, entryCount).Background(ui.Transparent).Fill().MinHeight(0).ItemKey(func(i int) any { return frame.view.entryAt(i).ID }).Label(o.Label)
+		s.core.SyncListFocus(list.Focused())
 		tok.ConfigureFocusRing(list, false)
-		list.FocusRing(list.FocusVisible() && !s.pointerFocus)
-		if list.Focused() && !list.FocusVisible() && !s.pointerFocus && s.keyboardFocus {
+		list.FocusRing(s.core.ShouldShowNativeFocusRing(list.FocusVisible()))
+		if s.core.ShouldApplyKeyboardFocusRing(list.Focused(), list.FocusVisible()) {
 			tok.ApplyFocusRing(list, false)
-		}
-		services := c.Services()
-		restoreKeyboardFocus := func() {
-			if s.pointerFocus || !s.keyboardFocus {
-				s.pointerFocus = false
-				s.keyboardFocus = true
-				services.Invalidate()
-			}
 		}
 		list.ObserveInput(func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputKeyDown {
 				switch ev.Key {
 				case ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown, ui.KeyEnter, ui.KeySpace:
-					restoreKeyboardFocus()
+					frame.restoreKeyboardFocus()
 				}
 			}
 		})
-		choose := func() {
-			if s.cursor >= 0 && s.cursor < len(entries) {
-				s.inspected = entries[s.cursor].ID
-				if o.OnNavigate != nil {
-					o.OnNavigate(s.inspected)
-				}
-			}
-		}
-		list.OnChange(func() { restoreKeyboardFocus(); s.preview = true; choose() }).
-			OnSubmit(func() { restoreKeyboardFocus(); choose() }).
+		list.OnChange(func() { frame.restoreKeyboardFocus(); s.core.Preview = true; frame.chooseCursor() }).
+			OnSubmit(func() { frame.restoreKeyboardFocus(); frame.chooseCursor() }).
 			OnShortcut(0, ui.KeyEscape, func() {
-				s.preview = false
-				if hoveredEntry.ID != "" {
-					s.dismissedHover = hoveredEntry.ID
-				} else if s.previewEntry.ID != "" {
-					s.dismissedHover = s.previewEntry.ID
-				} else if s.hoveredID != "" {
-					s.dismissedHover = s.hoveredID
-				}
-				s.previewEntry = Entry{}
-				s.leaveGrace.Reset()
-				if dismiss != nil {
-					dismiss()
+				s.core.DismissRailPreview(frame.hoveredID)
+				if frame.dismiss != nil {
+					frame.dismiss()
 				}
 			})
 		if canHover {
 			_, _, over = list.PointerPosition()
 		}
-		if !over {
-			s.dismissedHover = ""
-		}
-		primary, chapterPeak, pendingInk := tok.Text.Primary, tok.Action.InlineHover, tok.Selection.Mark
+		s.core.SyncHoverPresence(over)
 		list.Rows(func(row ui.ListRow) {
 			c := row.Context
 			ui.Themed(c, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
-				keyboard := s.preview && row.ListFocused()
+				keyboard := s.core.Preview && row.ListFocused()
 				if keyboard {
 					keyboardActive = true
 				}
-				entry := entries[row.Index]
-				b := ui.ButtonBase(row.Context.Key(entry.ID)).FillWidth().Height(pitch).TabStop(false).KeepFocus().Label(entry.Label).Description(entry.Meta + " · " + entry.Detail)
-				current := entry.ID == o.ActiveID
-				pending := entry.ID == o.PendingID && o.PendingID != ""
+				entry := frame.view.entryAt(row.Index)
+				entryID := entry.ID
+				b := ui.ButtonBase(row.Context.Key(entryID)).FillWidth().Height(pitch).TabStop(false).KeepFocus().Label(entry.Label).Description(entry.Meta + " · " + entry.Detail)
+				current := o.ActiveID != "" && entryID == o.ActiveID
+				pending := entryID == o.PendingID && o.PendingID != ""
 				if current {
 					b.Current(ui.CurrentLocation)
 				}
 				b.Busy(pending)
 				b.OnClick(func() {
-					s.preview = false
-					s.dismissedHover = entry.ID
-					s.previewEntry = Entry{}
-					s.leaveGrace.Reset()
-					s.cursor = row.Index
-					s.pointerFocus = true
-					s.keyboardFocus = false
-					choose()
-					s.list.Focus(c)
-					services.Invalidate()
+					frame.clickEntryID(c, entryID)
 				})
 				var y float32
 				if over {
@@ -189,124 +243,55 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 					_, y, hovered = b.PointerPosition()
 					if hovered {
 						hoveredEntry, hoveredAnchor = entry, b
-						if entry.ID != s.dismissedHover {
-							s.dismissedHover = ""
-						}
+						frame.hoveredID = entryID
+						s.core.NoteHoveredID(entryID)
 					}
 				}
 				if keyboard && row.Selected() {
 					kbEntry = entry
 					kbAnchor = b
 				}
-				if s.previewShowing && s.previewEntry.ID != "" && entry.ID == s.previewEntry.ID {
+				if s.core.PreviewShowing && s.core.PreviewEntry.ID != "" && entryID == s.core.PreviewEntry.ID {
 					graceEntry = entry
 					graceAnchor = b
 				}
 
-				distance := math.Abs(float64((y - pitch/2) / pitch))
-				activeWave := over
-				if keyboard {
-					distance = math.Abs(float64(row.Index - s.cursor))
-					activeWave = true
-				}
-				influence := float32(0)
-				if activeWave && !reduced {
-					influence = float32(math.Exp(-distance * distance / waveSigma2))
-				}
-
-				restDist := -1
-				if activeIndex >= 0 {
-					restDist = row.Index - activeIndex
-					if restDist < 0 {
-						restDist = -restDist
-					}
-				}
-				if current {
-					restDist = 0
-				}
-
-				restInk, peakInk := quietInk, primary
-				baseW, peakW := float32(4), float32(25)
-				baseH, peakH := float32(1), float32(2.4)
-				switch restDist {
-				case 0:
-					restInk = primary
-					baseW, peakW = 16, 26
-					baseH, peakH = 1.5, 2.6
-				case 1:
-					restInk = neighborInk
-					baseW = 11
-				case 2:
-					restInk = farNeighborInk
-					baseW = 7
-				}
-				if entry.Kind == Chapter {
-					peakInk = chapterPeak
-					peakW, peakH = 26, 2.6
-					switch restDist {
-					case 0:
-						restInk = chapterInk
-						baseW, baseH = 17, 1.6
-					case 1:
-						restInk = quietInk.Mix(chapterInk, .88)
-						baseW, baseH = 13, 1.25
-					case 2:
-						restInk = quietInk.Mix(chapterInk, .78)
-						baseW, baseH = 10, 1.25
-					default:
-						restInk = quietInk.Mix(chapterInk, .72)
-						baseW, baseH = 8, 1.25
-					}
-				}
-				if pending {
-					restInk, peakInk = pendingInk, chapterPeak
-					baseW, peakW = 17, 26
-					baseH, peakH = 1.6, 2.6
-				}
-				targetW := baseW + (peakW-baseW)*influence
-				targetH := baseH + (peakH-baseH)*influence*influence
-				glow := float32(math.Pow(float64(influence), 1.35))
-				if reduced && activeWave && distance < .55 {
-					glow = 1
-				}
+				m := messagenavcore.ComputeTickMetrics(
+					row.Index, activeIndex, s.core.Cursor,
+					messagenavcore.Kind(entry.Kind),
+					current, pending, over, keyboard, reduced,
+					y, pitch,
+				)
+				restInk, peakInk := pal.colors(m.RestTone, m.PeakTone)
 
 				var w, h float32
 				var ink ui.Color
 				if reduced {
-					w = b.Jump("wave-w", baseW)
-					h = b.Jump("wave-h", baseH)
-					mix := b.Jump("wave-a", glow)
+					w = b.Jump("wave-w", m.BaseW)
+					h = b.Jump("wave-h", m.BaseH)
+					mix := b.Jump("wave-a", m.Glow)
 					ink = restInk.Mix(peakInk, mix)
 				} else {
 					wAnim, hAnim, aAnim := waveRest, thickRest, alphaRest
-					if activeWave {
+					if m.ActiveWave {
 						wAnim, hAnim, aAnim = waveFollow, thickFollow, alphaFollow
 					}
+					targetW := m.TargetW
 					if b.Pressed() {
 						targetW *= .92
 						wAnim = pressAnim
 					}
 					w = b.AnimateTo("wave-w", targetW, wAnim)
-					h = b.AnimateTo("wave-h", targetH, hAnim)
-					mix := b.AnimateTo("wave-a", glow, aAnim)
+					h = b.AnimateTo("wave-h", m.TargetH, hAnim)
+					mix := b.AnimateTo("wave-a", m.Glow, aAnim)
 					base := b.AnimateColor("wave-hue", restInk, inkAnim)
 					ink = base.Mix(peakInk, min(1, max(0, mix)))
 				}
 
+				baseW := m.BaseW
 				b.Draw(func(p *ui.Painter, r ui.Rect) {
-					maxW := min(float32(28), max(baseW, r.W-inset-1))
-					drawW := min(maxW, max(float32(4), w))
-					x := r.X + inset
-					if rtl {
-						x = r.X + r.W - inset - drawW
-					}
-					// Snap 1 DIP resting hairlines onto an integer DIP row so thickness stays
-					// uniform under fractional DPI and half-DIP parent offsets.
-					y := r.Y + (r.H-h)/2
-					if h <= 1.05 {
-						y = float32(math.Floor(float64(r.Y + r.H/2)))
-					}
-					p.Fill(ui.Rect{X: x, Y: y, W: drawW, H: h}, ink, h/2)
+					x, dy, drawW, drawH := messagenavcore.TickDrawRect(r.X, r.Y, r.W, r.H, baseW, w, h, inset, rtl)
+					p.Fill(ui.Rect{X: x, Y: dy, W: drawW, H: drawH}, ink, drawH/2)
 				})
 			})
 		})
@@ -314,58 +299,36 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	if hidden || disabled {
 		return root
 	}
-	if s.hoveredID != hoveredEntry.ID {
-		s.hoverSince = time.Time{}
+	decision := s.core.StepPreview(messagenavcore.PreviewInput{
+		Now:            c.Now(),
+		OpenDelay:      overlay.HoverDelay(c, previewOpenDelay, overlay.HoverPreviewFloor),
+		CloseDelay:     previewCloseDelay,
+		WarmWindow:     previewWarmWindow,
+		Suppress:       suppressPreview,
+		KeyboardActive: keyboardActive,
+		HasKB:          kbAnchor.Valid(),
+		KBEntry:        toCoreEntry(kbEntry),
+		HasHover:       hoveredAnchor.Valid(),
+		HoverEntry:     toCoreEntry(hoveredEntry),
+		HasGrace:       graceAnchor.Valid(),
+		GraceEntry:     toCoreEntry(graceEntry),
+	})
+	if decision.Wait > 0 {
+		c.After(decision.Wait)
 	}
-	s.hoveredID = hoveredEntry.ID
-	now := c.Now()
 	if suppressPreview {
-		if s.previewShowing {
-			s.previewShowing = false
-			s.lastPreviewAt = now
-		}
-		s.hoverSince = time.Time{}
-		s.previewEntry = Entry{}
-		s.leaveGrace.Reset()
 		return root
 	}
 	var previewAnchor ui.Element
-	var previewEntry Entry
-	switch {
-	case keyboardActive && kbAnchor.Valid():
-		s.leaveGrace.Reset()
-		s.previewEntry = Entry{}
-		previewAnchor, previewEntry = kbAnchor, kbEntry
-	case !keyboardActive && hoveredAnchor.Valid() && hoveredEntry.ID != s.dismissedHover:
-		s.leaveGrace.Reset()
-		warm := s.previewShowing || (!s.lastPreviewAt.IsZero() && now.Sub(s.lastPreviewAt) <= previewWarmWindow)
-		if s.hoverSince.IsZero() {
-			s.hoverSince = now
-		}
-		if wait := overlay.HoverDelay(c, previewOpenDelay, overlay.HoverPreviewFloor) - now.Sub(s.hoverSince); !warm && wait > 0 {
-			c.After(wait)
-		} else {
-			previewAnchor, previewEntry = hoveredAnchor, hoveredEntry
-			s.previewEntry = hoveredEntry
-		}
-	case !keyboardActive && s.previewShowing && s.previewEntry.ID != "" && s.previewEntry.ID != s.dismissedHover && graceAnchor.Valid():
-		if s.leaveGrace.Hold(c, now, previewCloseDelay) {
-			previewAnchor, previewEntry = graceAnchor, graceEntry
-			s.previewEntry = graceEntry
-		} else {
-			s.previewEntry = Entry{}
-		}
-	default:
-		s.leaveGrace.Reset()
-		s.previewEntry = Entry{}
+	switch decision.Mode {
+	case messagenavcore.PreviewKeyboard:
+		previewAnchor = kbAnchor
+	case messagenavcore.PreviewHover:
+		previewAnchor = hoveredAnchor
+	case messagenavcore.PreviewGrace:
+		previewAnchor = graceAnchor
 	}
-	if previewAnchor.Valid() {
-		s.previewShowing = true
-		s.lastPreviewAt = now
-	} else if s.previewShowing {
-		s.previewShowing = false
-		s.lastPreviewAt = now
-	}
+	previewEntry := fromCoreEntry(decision.Entry)
 	motionFlag := "anim"
 	if reduced {
 		motionFlag = "reduced"
@@ -375,10 +338,7 @@ func rail(c *ui.Context, s *State, entries []Entry, o Options, suppressPreview b
 	layer.AttachTo(root, ui.AnchorStart, ui.AnchorStart).AttachEdgeMargin(0)
 	layer.Children(func() {
 		if previewAnchor.Valid() && railPreview(c, previewAnchor, previewEntry, o.ActiveID, reduced) {
-			s.preview = false
-			s.dismissedHover = previewEntry.ID
-			s.previewEntry = Entry{}
-			s.leaveGrace.Reset()
+			s.core.DismissActivePreview(previewEntry.ID)
 		}
 	})
 	return root
@@ -389,16 +349,13 @@ func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string,
 	tip := ui.Column(c.Key("preview")).Absolute().IgnoreInput(true).Role(ui.RoleTooltip)
 	w, h := c.Size()
 	bounds := anchor.Bounds()
-	width := min(288, max(80, w-80))
-	side := max(bounds.X, w-bounds.X-bounds.W) - edge - gap
-	if side >= 80 || width <= side {
+	width, maxHeight, attachBeside := messagenavcore.PreviewGeometry(w, h, bounds.X, bounds.W, edge, gap)
+	if attachBeside {
 		tip.AttachTo(anchor, ui.AnchorEnd, ui.AnchorStart).MarginStart(gap)
-		width = min(width, side)
 	} else {
 		tip.AttachTo(anchor, ui.AnchorStart, ui.AnchorStart)
-		width = min(width, max(1, w-2*edge))
 	}
-	tip.AttachEdgeMargin(edge).AttachedOrigin().Width(width).MaxHeight(max(1, h-2*edge)).
+	tip.AttachEdgeMargin(edge).AttachedOrigin().Width(width).MaxHeight(maxHeight).
 		Padding(10, 13).Gap(5).Clip()
 	tok := theme.TokensOf(c)
 	styleFloatingCard(tip, &tok, true)
@@ -424,7 +381,7 @@ func railPreview(c *ui.Context, anchor ui.Element, entry Entry, activeID string,
 					metaColor = tok.Action.InlineText
 					ui.Box(c).Size(5, 5).Radius(tok.Radius.Micro).Background(metaColor).Shrink(0)
 					metaWeight = 500
-				} else if entry.ID == activeID {
+				} else if activeID != "" && entry.ID == activeID {
 					ui.Box(c).Size(4, 4).Radius(theme.RadiusPill).Background(tok.Selection.Mark).Shrink(0)
 				}
 				ui.Text(c, entry.Meta).FontSize(tok.Typography.Micro).FontWeight(metaWeight).TextColor(metaColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
