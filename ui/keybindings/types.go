@@ -100,28 +100,44 @@ type JSONEntry struct {
 
 // Options configures Panel presentation, conflict policy, and host callbacks.
 // Its zero value renders a standard desktop-adaptive panel using built-in
-// localized strings and default conflict checks.
+// localized strings and default conflict checks. Optional *Func fields override
+// their corresponding static fields reactively when non-nil.
 type Options struct {
+	// StateFunc optionally supplies a reactive *State override. When non-nil,
+	// it overrides the state argument passed to Panel; returning nil falls back
+	// to component-local state rather than the static state argument.
+	StateFunc func() *State
 	// Heading overrides the localized page heading ("Keybindings").
-	Heading string
+	Heading     string
+	HeadingFunc func() string
 	// Platform controls keycap formatting and spoken announcements.
-	Platform shortcut.Platform
+	Platform     shortcut.Platform
+	PlatformFunc func() shortcut.Platform
 	// MaxListHeight caps the scrollable group list height in DIP.
 	// Zero defaults to 520; negative values disable the height cap.
-	MaxListHeight float32
+	MaxListHeight     float32
+	MaxListHeightFunc func() float32
 	// NarrowWidth overrides the effective width used for the narrow (< 560 DIP)
 	// two-row layout threshold when positive. When zero, Panel uses its own
 	// measured width or the window width.
-	NarrowWidth float32
+	NarrowWidth     float32
+	NarrowWidthFunc func() float32
 	// ReplaceOnConflict allows reset actions to proceed when a conflicting binding
 	// exists, leaving the host callback to clear overlapping entries.
-	ReplaceOnConflict bool
+	ReplaceOnConflict     bool
+	ReplaceOnConflictFunc func() bool
 	// HideAddButton hides the "+ Add keybinding" toolbar button even when OnAdd is set.
-	HideAddButton bool
+	HideAddButton     bool
+	HideAddButtonFunc func() bool
 	// HideJSONButton hides the "{}" JSON overrides toolbar button.
-	HideJSONButton bool
+	HideJSONButton     bool
+	HideJSONButtonFunc func() bool
+	// Disabled prevents interactive edits, dialog actions, and shortcut capture.
+	Disabled     bool
+	DisabledFunc func() bool
 	// ReduceMotion disables animated transitions on nested controls.
-	ReduceMotion bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
 	// FormatJSON customizes the JSON text shown in the overrides modal.
 	// Defaults to FormatOverridesJSON when nil.
 	FormatJSON func([]Item) string
@@ -148,33 +164,312 @@ type Options struct {
 type rowSlotKey = keybindingscore.RowSlotKey
 
 type rowRecorder struct {
-	state shortcut.RecorderState
-	chord shortcut.Chord
+	state    shortcut.RecorderState
+	chordSig *ui.Signal[shortcut.Chord]
 }
 
 // State retains transient search, scroll, dialog, and per-row shortcut recorder state
 // for one keybindings Panel in one window. Keep it at a stable address; its zero value
-// is ready to use. Call Close when retiring the panel.
+// is ready to use and safe outside an active window. Call Close when retiring the panel.
 type State struct {
-	Query       string
-	Scroll      ui.ScrollState
-	AddOpen     bool
-	AddTitle    string
-	AddGroup    string
-	AddScope    string
-	AddChord    shortcut.Chord
+	// AddRecorder holds transient capture and conflict state for the Add dialog recorder.
 	AddRecorder shortcut.RecorderState
-	AddError    string
-	AddScroll   ui.ScrollState
-	JSONOpen    bool
-	JSONScroll  ui.ScrollState
 
-	recorders          map[rowSlotKey]*rowRecorder
-	searchFocus        ui.Handle
-	jsonClose          ui.Handle
-	addConfirmation    keybindingscore.AddConfirmation
-	addConflictBlocked bool
-	grouped            keybindingscore.GroupIndex
+	query              *ui.Signal[string]
+	addOpen            *ui.Signal[bool]
+	addTitle           *ui.Signal[string]
+	addGroup           *ui.Signal[string]
+	addScope           *ui.Signal[string]
+	addChord           *ui.Signal[shortcut.Chord]
+	addError           *ui.Signal[string]
+	addConflictBlocked *ui.Signal[bool]
+	jsonOpen           *ui.Signal[bool]
+
+	scroll     *ui.ScrollState
+	addScroll  *ui.ScrollState
+	jsonScroll *ui.ScrollState
+
+	recorders       map[rowSlotKey]*rowRecorder
+	searchEl        ui.Element
+	jsonCloseEl     ui.Element
+	boundCtx        *ui.Context
+	addConfirmation keybindingscore.AddConfirmation
+	grouped         keybindingscore.GroupIndex
+}
+
+// NewState allocates an initialized keybindings State ready to share across views.
+func NewState() *State {
+	st := &State{}
+	st.ensureSignals()
+	return st
+}
+
+func (s *State) ensureSignals() {
+	if s.query == nil {
+		s.query = ui.NewSignal("")
+	}
+	if s.addOpen == nil {
+		s.addOpen = ui.NewSignal(false)
+	}
+	if s.addTitle == nil {
+		s.addTitle = ui.NewSignal("")
+	}
+	if s.addGroup == nil {
+		s.addGroup = ui.NewSignal("")
+	}
+	if s.addScope == nil {
+		s.addScope = ui.NewSignal("")
+	}
+	if s.addChord == nil {
+		s.addChord = ui.NewSignal(shortcut.Chord{})
+	}
+	if s.addError == nil {
+		s.addError = ui.NewSignal("")
+	}
+	if s.addConflictBlocked == nil {
+		s.addConflictBlocked = ui.NewSignal(false)
+	}
+	if s.jsonOpen == nil {
+		s.jsonOpen = ui.NewSignal(false)
+	}
+}
+
+// QuerySignal returns the reactive search query signal, initializing it lazily.
+func (s *State) QuerySignal() *ui.Signal[string] {
+	if s == nil {
+		return nil
+	}
+	s.ensureSignals()
+	return s.query
+}
+
+// Query returns the current search query reactively.
+func (s *State) Query() string {
+	if s == nil {
+		return ""
+	}
+	return s.QuerySignal().Get()
+}
+
+// SetQuery updates the current search query.
+func (s *State) SetQuery(q string) {
+	if s == nil {
+		return
+	}
+	s.QuerySignal().Set(q)
+}
+
+// AddOpenSignal returns the reactive signal controlling Add dialog visibility.
+func (s *State) AddOpenSignal() *ui.Signal[bool] {
+	if s == nil {
+		return nil
+	}
+	s.ensureSignals()
+	return s.addOpen
+}
+
+// AddOpen reports whether the Add keybinding dialog is currently open.
+func (s *State) AddOpen() bool {
+	if s == nil {
+		return false
+	}
+	return s.AddOpenSignal().Get()
+}
+
+// SetAddOpen sets whether the Add keybinding dialog is open.
+func (s *State) SetAddOpen(open bool) {
+	if s == nil {
+		return
+	}
+	s.AddOpenSignal().Set(open)
+}
+
+// AddTitleSignal returns the reactive Add dialog command title signal.
+func (s *State) AddTitleSignal() *ui.Signal[string] {
+	if s == nil {
+		return nil
+	}
+	s.ensureSignals()
+	return s.addTitle
+}
+
+// AddTitle returns the current Add dialog command title reactively.
+func (s *State) AddTitle() string {
+	if s == nil {
+		return ""
+	}
+	return s.AddTitleSignal().Get()
+}
+
+// SetAddTitle updates the Add dialog command title.
+func (s *State) SetAddTitle(title string) {
+	if s == nil {
+		return
+	}
+	s.AddTitleSignal().Set(title)
+}
+
+// AddGroupSignal returns the reactive Add dialog group ID signal.
+func (s *State) AddGroupSignal() *ui.Signal[string] {
+	if s == nil {
+		return nil
+	}
+	s.ensureSignals()
+	return s.addGroup
+}
+
+// AddGroup returns the current Add dialog group ID reactively.
+func (s *State) AddGroup() string {
+	if s == nil {
+		return ""
+	}
+	return s.AddGroupSignal().Get()
+}
+
+// SetAddGroup updates the Add dialog group ID.
+func (s *State) SetAddGroup(group string) {
+	if s == nil {
+		return
+	}
+	s.AddGroupSignal().Set(group)
+}
+
+// AddScopeSignal returns the reactive Add dialog scope ID signal.
+func (s *State) AddScopeSignal() *ui.Signal[string] {
+	if s == nil {
+		return nil
+	}
+	s.ensureSignals()
+	return s.addScope
+}
+
+// AddScope returns the current Add dialog scope ID reactively.
+func (s *State) AddScope() string {
+	if s == nil {
+		return ""
+	}
+	return s.AddScopeSignal().Get()
+}
+
+// SetAddScope updates the Add dialog scope ID.
+func (s *State) SetAddScope(scope string) {
+	if s == nil {
+		return
+	}
+	s.AddScopeSignal().Set(scope)
+}
+
+// AddChordSignal returns the reactive Add dialog shortcut chord signal.
+func (s *State) AddChordSignal() *ui.Signal[shortcut.Chord] {
+	if s == nil {
+		return nil
+	}
+	s.ensureSignals()
+	return s.addChord
+}
+
+// AddChord returns the current Add dialog shortcut chord reactively.
+func (s *State) AddChord() shortcut.Chord {
+	if s == nil {
+		return shortcut.Chord{}
+	}
+	return s.AddChordSignal().Get()
+}
+
+// SetAddChord updates the Add dialog shortcut chord.
+func (s *State) SetAddChord(chord shortcut.Chord) {
+	if s == nil {
+		return
+	}
+	s.AddChordSignal().Set(chord)
+}
+
+// AddErrorSignal returns the reactive Add dialog inline validation error signal.
+func (s *State) AddErrorSignal() *ui.Signal[string] {
+	if s == nil {
+		return nil
+	}
+	s.ensureSignals()
+	return s.addError
+}
+
+// AddError returns the current Add dialog validation error text reactively.
+func (s *State) AddError() string {
+	if s == nil {
+		return ""
+	}
+	return s.AddErrorSignal().Get()
+}
+
+// SetAddError sets the Add dialog validation error text.
+func (s *State) SetAddError(msg string) {
+	if s == nil {
+		return
+	}
+	s.AddErrorSignal().Set(msg)
+}
+
+func (s *State) addConflictBlockedSignal() *ui.Signal[bool] {
+	s.ensureSignals()
+	return s.addConflictBlocked
+}
+
+// JSONOpenSignal returns the reactive signal controlling JSON overrides dialog visibility.
+func (s *State) JSONOpenSignal() *ui.Signal[bool] {
+	if s == nil {
+		return nil
+	}
+	s.ensureSignals()
+	return s.jsonOpen
+}
+
+// JSONOpen reports whether the JSON overrides dialog is currently open.
+func (s *State) JSONOpen() bool {
+	if s == nil {
+		return false
+	}
+	return s.JSONOpenSignal().Get()
+}
+
+// SetJSONOpen sets whether the JSON overrides dialog is open.
+func (s *State) SetJSONOpen(open bool) {
+	if s == nil {
+		return
+	}
+	s.JSONOpenSignal().Set(open)
+}
+
+// Scroll returns the main keybindings list ScrollState, creating it lazily.
+func (s *State) Scroll() *ui.ScrollState {
+	if s == nil {
+		return nil
+	}
+	if s.scroll == nil {
+		s.scroll = ui.NewScrollState()
+	}
+	return s.scroll
+}
+
+// AddScroll returns the Add keybinding dialog ScrollState, creating it lazily.
+func (s *State) AddScroll() *ui.ScrollState {
+	if s == nil {
+		return nil
+	}
+	if s.addScroll == nil {
+		s.addScroll = ui.NewScrollState()
+	}
+	return s.addScroll
+}
+
+// JSONScroll returns the JSON overrides dialog ScrollState, creating it lazily.
+func (s *State) JSONScroll() *ui.ScrollState {
+	if s == nil {
+		return nil
+	}
+	if s.jsonScroll == nil {
+		s.jsonScroll = ui.NewScrollState()
+	}
+	return s.jsonScroll
 }
 
 func (s *State) rowRecorder(key rowSlotKey) *rowRecorder {
@@ -183,7 +478,9 @@ func (s *State) rowRecorder(key rowSlotKey) *rowRecorder {
 	}
 	rec := s.recorders[key]
 	if rec == nil {
-		rec = &rowRecorder{}
+		rec = &rowRecorder{
+			chordSig: ui.NewSignal(shortcut.Chord{}),
+		}
 		s.recorders[key] = rec
 	}
 	return rec
@@ -277,8 +574,13 @@ func (s *State) Close() {
 	clear(s.recorders)
 	s.recorders = nil
 	s.clearAddConfirmation()
-	s.addConflictBlocked = false
+	if s.addConflictBlocked != nil {
+		s.addConflictBlocked.Set(false)
+	}
 	s.grouped.Clear()
+	s.boundCtx = nil
+	s.searchEl = ui.Element{}
+	s.jsonCloseEl = ui.Element{}
 }
 
 // OpenAddDialog resets the custom keybinding draft and opens the Add keybinding dialog.
@@ -286,17 +588,18 @@ func (s *State) OpenAddDialog(defaultGroup, defaultScope string) {
 	if s == nil {
 		return
 	}
+	s.ensureSignals()
 	s.AddRecorder.Cancel()
 	s.AddRecorder.DismissNotice()
-	s.AddTitle = ""
-	s.AddGroup = defaultGroup
-	s.AddScope = defaultScope
-	s.AddChord = shortcut.Chord{}
+	s.addTitle.Set("")
+	s.addGroup.Set(defaultGroup)
+	s.addScope.Set(defaultScope)
+	s.addChord.Set(shortcut.Chord{})
 	s.clearAddConfirmation()
-	s.addConflictBlocked = false
-	s.AddError = ""
-	s.AddScroll = ui.ScrollState{}
-	s.AddOpen = true
+	s.addConflictBlocked.Set(false)
+	s.addError.Set("")
+	s.AddScroll().ScrollTo(0, 0)
+	s.addOpen.Set(true)
 }
 
 // OpenJSONDialog resets the JSON dialog scroll position and opens the JSON overrides dialog.
@@ -304,35 +607,46 @@ func (s *State) OpenJSONDialog() {
 	if s == nil {
 		return
 	}
-	s.JSONScroll = ui.ScrollState{}
-	s.JSONOpen = true
+	s.ensureSignals()
+	s.JSONScroll().ScrollTo(0, 0)
+	s.jsonOpen.Set(true)
 }
 
 // SubmitAdd validates the Add keybinding dialog draft and invokes o.OnAdd on success.
 // It returns false immediately when s is nil or o.OnAdd is nil, and returns true when
-// the custom binding was accepted and the dialog closed.
-func (s *State) SubmitAdd(c *ui.Context, data Data, o Options) bool {
+// the custom binding was accepted and the dialog closed. Safe to call outside an active window.
+func (s *State) SubmitAdd(data Data, o Options) bool {
+	if s == nil {
+		return false
+	}
+	return s.submitAddIn(s.boundCtx, data, o)
+}
+
+func (s *State) submitAddIn(c *ui.Context, data Data, o Options) bool {
 	if s == nil || o.OnAdd == nil {
 		return false
 	}
-	title := strings.TrimSpace(s.AddTitle)
+	s.ensureSignals()
+	locale := i18n.ResolveLocaleIn(c)
+	title := strings.TrimSpace(s.addTitle.Peek())
 	if title == "" {
-		s.AddError = i18n.Text(c, "keybindingsAddErrorTitleRequired", nil)
+		s.addError.Set(i18n.TextFor(locale, "keybindingsAddErrorTitleRequired", nil))
 		return false
 	}
 	if s.AddRecorder.HasConflict() {
-		s.addConflictBlocked = true
+		s.addConflictBlocked.Set(true)
 		return false
 	}
-	group := effectiveAddGroup(s.AddGroup, data.Groups)
-	scope := effectiveAddScope(s.AddScope, data.Scopes)
-	currentConflicts := FindConflicts(data.Items, "", scope, s.AddChord, o.ScopesOverlap)
+	group := effectiveAddGroup(s.addGroup.Peek(), data.Groups)
+	scope := effectiveAddScope(s.addScope.Peek(), data.Scopes)
+	chord := s.addChord.Peek()
+	currentConflicts := FindConflicts(data.Items, "", scope, chord, o.ScopesOverlap)
 	confirmed := false
 	if len(currentConflicts) > 0 {
-		covered, uncoveredIdx := s.addConfirmation.Covers(scope, toCoreChord(s.AddChord), conflictIdentities(currentConflicts))
+		covered, uncoveredIdx := s.addConfirmation.Covers(scope, toCoreChord(chord), conflictIdentities(currentConflicts))
 		if !covered {
 			s.clearAddConfirmation()
-			s.AddError = conflictRejectedText(c, currentConflicts[uncoveredIdx].Title)
+			s.addError.Set(conflictRejectedTextFor(locale, currentConflicts[uncoveredIdx].Title))
 			return false
 		}
 		confirmed = true
@@ -341,36 +655,39 @@ func (s *State) SubmitAdd(c *ui.Context, data Data, o Options) bool {
 		Title:             title,
 		Group:             group,
 		Scope:             scope,
-		Chord:             s.AddChord,
+		Chord:             chord,
 		ConfirmedConflict: confirmed,
 	}); err != nil {
-		s.AddError = err.Error()
+		s.addError.Set(err.Error())
 		return false
 	}
 	s.AddRecorder.Cancel()
 	s.AddRecorder.DismissNotice()
 	s.clearAddConfirmation()
-	s.addConflictBlocked = false
-	s.AddOpen = false
-	s.AddError = ""
-	s.Query = ""
+	s.addConflictBlocked.Set(false)
+	s.addOpen.Set(false)
+	s.addError.Set("")
+	s.query.Set("")
 	return true
 }
 
-func (s *State) changeAddScope(c *ui.Context, data Data, o Options, scope string) {
+func (s *State) changeAddScopeIn(c *ui.Context, data Data, o Options, scope string) bool {
+	s.ensureSignals()
+	locale := i18n.ResolveLocaleIn(c)
 	scope = effectiveAddScope(scope, data.Scopes)
-	if conflicts := FindConflicts(data.Items, "", scope, s.AddChord, o.ScopesOverlap); len(conflicts) > 0 {
-		s.AddError = conflictRejectedText(c, conflicts[0].Title)
-		return
+	if conflicts := FindConflicts(data.Items, "", scope, s.addChord.Peek(), o.ScopesOverlap); len(conflicts) > 0 {
+		s.addError.Set(conflictRejectedTextFor(locale, conflicts[0].Title))
+		return false
 	}
 	s.AddRecorder.Cancel()
-	s.AddScope = scope
+	s.addScope.Set(scope)
 	s.clearAddConfirmation()
-	s.AddError = ""
+	s.addError.Set("")
+	return true
 }
 
-func conflictRejectedText(c *ui.Context, target string) string {
-	return i18n.Text(c, "keybindingsConflictRejected", map[string]any{"target": target})
+func conflictRejectedTextFor(locale, target string) string {
+	return i18n.TextFor(locale, "keybindingsConflictRejected", map[string]any{"target": target})
 }
 
 // ModifiedCount returns the number of custom or modified bindings in items.

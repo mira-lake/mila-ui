@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/stepper"
 )
@@ -15,10 +16,11 @@ func TestStepperBelowDetailsShareTitleAxis(t *testing.T) {
 		{ID: "two", Title: "Verify", Caption: "Identity", Detail: "Check owner", State: status.StatusPending},
 	}
 	for _, style := range []stepper.Style{stepper.StepperNumbers, stepper.StepperDots} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			stepper.Stepper(c, items, stepper.Options{Style: style, LabelsBelow: true, ReduceMotion: true})
-		}, 500, 300)
-		paint := tt.Image()
+		h := testkit.New(t, func() {
+			stepper.Stepper(items, stepper.Options{Style: style, LabelsBelow: true, ReduceMotion: true})
+		}, testkit.WithSize(500, 300))
+		h.SettleFrames(2)
+		paint := h.Image()
 		background := paint.RGBAAt(0, 0)
 		inkCenter := func(rect ui.Rect) float64 {
 			t.Helper()
@@ -36,12 +38,12 @@ func TestStepperBelowDetailsShareTitleAxis(t *testing.T) {
 			return float64(left+right) / 2
 		}
 		for _, item := range items {
-			title, ok := tt.Find(item.Title)
+			title, ok := h.Find(item.Title)
 			if !ok {
 				t.Fatal("missing title", item.Title)
 			}
 			for _, label := range []string{item.Caption, item.Detail} {
-				text, ok := tt.Find(label)
+				text, ok := h.Find(label)
 				if !ok || math.Abs(inkCenter(text)-inkCenter(title)) > 2.5 {
 					t.Fatalf("style=%v detail %q not centered under %q: detail=%v title=%v", style, label, item.Title, text, title)
 				}

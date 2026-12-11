@@ -6,38 +6,53 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestSliderEditKeepsSettingsChromeOnCommittedValue(t *testing.T) {
-	value := 60.0
+	value := ui.NewSignal(60.0)
 	var edit settings.SliderEdit
 	var saves []float64
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		modified := value != 60
-		count := 0
-		if modified {
-			count = 1
-		}
-		ui.Button(c, "Reset all").Disabled(!modified)
-		settings.Section(c.Key("general"), settings.SectionOptions{
-			Title: "General", ModifiedCount: count, ResetLabel: "Reset group", OnReset: func() { value = 60 },
-		}, func(s *settings.Scope) {
-			s.StackedRow(c.Key("budget"), settings.StackedRowOptions{
-				Title: "Budget", Value: fmt.Sprintf("%.0f%%", edit.Preview(value)),
-				Modified: modified, ResetLabel: "Reset budget", OnReset: func() { value = 60 },
+
+	h := testkit.New(t, func() {
+		modified := ui.NewMemo(func() bool { return value.Get() != 60 })
+		count := ui.NewMemo(func() int {
+			if modified.Get() {
+				return 1
+			}
+			return 0
+		})
+		ui.Button("Reset all").Disabled(func() bool { return !modified.Get() })
+		settings.Section(settings.SectionOptions{
+			Title:             "General",
+			ModifiedCountFunc: count.Get,
+			ResetLabel:        "Reset group",
+			ReduceMotion:      true,
+			OnReset:           func() { value.Set(60) },
+		}, func(sc *settings.Scope) {
+			sc.StackedRow(settings.StackedRowOptions{
+				Title:        "Budget",
+				ValueFunc:    func() string { return fmt.Sprintf("%.0f%%", edit.Preview(value.Get())) },
+				ModifiedFunc: modified.Get,
+				ResetLabel:   "Reset budget",
+				ReduceMotion: true,
+				OnReset:      func() { value.Set(60) },
 			}, func() {
-				edit.ElasticSlider(c.Key("slider"), &value, 20, 100, slider.ElasticSliderOptions{
-					Label: "Budget", Step: 5, ReduceMotion: true,
-					OnCommit: func() { saves = append(saves, value) },
+				edit.ElasticSlider(value, 20, 100, slider.ElasticSliderOptions{
+					Label:        "Budget",
+					Step:         5,
+					ReduceMotion: true,
+					OnCommit:     func() { saves = append(saves, value.Peek()) },
 				})
 			})
 		})
-	}, 600, 300)
-	a, ok := tt.AccessByRole(ui.RoleSlider, "Budget")
+	}, testkit.WithSize(600, 300), testkit.WithMode(theme.AppearanceLight))
+	h.SettleFrames(2)
+
+	a, ok := h.AccessByRole(ui.RoleSlider, "Budget")
 	if !ok {
 		t.Fatal("missing budget slider")
 	}
@@ -47,41 +62,42 @@ func TestSliderEditKeepsSettingsChromeOnCommittedValue(t *testing.T) {
 
 	check := func(live float32, committed float64, writes ...float64) {
 		t.Helper()
-		if value != committed || !slices.Equal(saves, writes) || !tt.HasText(fmt.Sprintf("%.0f%%", live)) {
-			t.Fatalf("draft=%v, committed=%v, saves=%v, texts=%v", edit.Preview(value), value, saves, tt.Texts())
+		h.Frame()
+		if value.Peek() != committed || !slices.Equal(saves, writes) || !h.HasText(fmt.Sprintf("%.0f%%", live)) {
+			t.Fatalf("draft=%v, committed=%v, saves=%v, texts=%v", edit.Preview(value.Peek()), value.Peek(), saves, h.Texts())
 		}
-		_, row := tt.AccessByRole(ui.RoleButton, "Budget · Reset budget")
-		_, group := tt.AccessByRole(ui.RoleButton, "Reset group")
-		page, ok := tt.AccessByRole(ui.RoleButton, "Reset all")
-		modified := committed != 60
-		if !ok || row != modified || group != modified || page.Disabled == modified {
+		_, row := h.AccessByRole(ui.RoleButton, "Budget · Reset budget")
+		_, group := h.AccessByRole(ui.RoleButton, "Reset group")
+		page, ok := h.AccessByRole(ui.RoleButton, "Reset all")
+		mod := committed != 60
+		if !ok || row != mod || group != mod || page.Disabled == mod {
 			t.Fatalf("at preview %v and committed %v: reset row=%t group=%t page disabled=%t", live, committed, row, group, page.Disabled)
 		}
 	}
 
-	tt.Press(x(60), y)
+	h.Press(ui.Point{X: x(60), Y: y}, 0)
 	for _, v := range []float32{75, 60, 45, 60, 80} {
-		tt.Move(x(v), y)
+		h.MoveTo(ui.Point{X: x(v), Y: y})
 		check(v, 60)
 	}
-	tt.Release(x(85), y)
+	h.Release(ui.Point{X: x(85), Y: y})
 	check(85, 85, 85)
-	tt.Press(x(85), y)
+	h.Press(ui.Point{X: x(85), Y: y}, 0)
 	for _, v := range []float32{60, 40, 80, 60} {
-		tt.Move(x(v), y)
+		h.MoveTo(ui.Point{X: x(v), Y: y})
 		check(v, 85, 85)
 	}
-	tt.Release(x(60), y)
+	h.Release(ui.Point{X: x(60), Y: y})
 	check(60, 60, 85, 60)
-	tt.ClickAt(x(35), y)
+	h.ClickAt(ui.Point{X: x(35), Y: y})
 	check(35, 35, 85, 60, 35)
-	tt.Key(0, ui.KeyRight)
+	h.Key(0, ui.KeyRight)
 	check(40, 40, 85, 60, 35, 40)
 
-	tt.Press(x(90), y)
+	h.Press(ui.Point{X: x(90), Y: y}, 0)
 	check(90, 40, 85, 60, 35, 40)
-	value = 60
-	tt.Frame()
-	tt.Release(x(95), y)
+	value.Set(60)
+	h.Frame()
+	h.Release(ui.Point{X: x(95), Y: y})
 	check(60, 60, 85, 60, 35, 40)
 }

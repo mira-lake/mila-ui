@@ -3,8 +3,9 @@
 // selection, capture-scoped shortcut recording, conflict banners, custom
 // binding creation, and JSON override export.
 //
-// The host owns the authoritative Groups, Scopes, and Items slice, persists
-// changes reported through Options callbacks, and retains one State per mounted
-// Panel. Call State.Close when retiring the panel so active shortcut capture
-// and native recorder mounts are released immediately.
+// The host owns the authoritative Groups, Scopes, and Items data (passed as a
+// static Data value or any reactive DataSource), persists changes reported
+// through Options callbacks, and retains one State per mounted Panel. Call
+// State.Close when retiring the panel so active shortcut capture and native
+// recorder mounts are released immediately.
 package keybindings

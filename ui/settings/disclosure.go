@@ -1,211 +1,485 @@
 package settings
 
 import (
-	"math"
+	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type disclosureLocal struct {
-	fallbackOpen bool
-}
+var disclosureRevealAnim = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
 
-func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, expanded *bool, o DisclosureRowOptions, content func()) ui.Element {
-	tok := theme.TokensOf(c)
-	pv, phStart, phEnd := rowPadding(surface, nested)
-	rtl := c.Direction() == ui.RightToLeft
+func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expanded *ui.Signal[bool], o DisclosureRowOptions, content func()) ui.Element {
+	c := ui.Current()
+	readTitle := optString(o.Title, o.TitleFunc)
+	readDesc := optString(o.Description, o.DescriptionFunc)
+	readSummary := optString(o.Summary, o.SummaryFunc)
+	readModified := optBool(o.Modified, o.ModifiedFunc)
+	readResetLabel := optString(o.ResetLabel, o.ResetLabelFunc)
+	readOwnDis := optBool(o.Disabled, o.DisabledFunc)
+	readReduce := optBool(o.ReduceMotion, o.ReduceMotionFunc)
 
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
-	disabled, sampleDisabled := effectiveDisabled(c, root, o.Disabled)
-	snap := disabled || !canAnimate(c, root, o.ReduceMotion)
-	local := ui.Local(root, "settings-disclosure", func() disclosureLocal { return disclosureLocal{} })
-	triggerHandle := handlepool.Local(c, root, "triggerHandle-handle")
-	if expanded == nil {
-		expanded = &local.fallbackOpen
+	ownDisabled := ui.NewMemo(readOwnDis)
+	reduced := combineReduce(readReduce)
+
+	localOpen := ui.NewSignal(false)
+	activeExpandedMemo := ui.NewMemo(func() *ui.Signal[bool] {
+		if o.ExpandedFunc != nil {
+			if sig := o.ExpandedFunc(); sig != nil {
+				return sig
+			}
+			return localOpen
+		}
+		if expanded != nil {
+			return expanded
+		}
+		return localOpen
+	})
+	isOpenMemo := ui.NewMemo(func() bool {
+		return activeExpandedMemo.Get().Get()
+	})
+
+	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0))
+	probe := attachHostProbe(root, ownDisabled.Get)
+	tokens := probe.Tokens()
+	dirMemo := probe.Direction()
+	hostDisabled := ui.NewMemo(func() bool {
+		return ownDisabled.Get() || probe.AncestorDisabled().Get()
+	})
+	root.AccessDisabled(hostDisabled)
+
+	rootInView := root.InView(ui.InViewOptions{})
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+	canAnimMemo := ui.NewMemo(func() bool {
+		return !hostDisabled.Get() && !reduced.Get() && !winHidden.Get() && winActive.Get() && rootInView.Get()
+	})
+
+	initTarget := float32(0)
+	if ui.Untrack(isOpenMemo.Get) {
+		initTarget = 1
 	}
+	progress := ui.NewAnimated(initTarget, disclosureRevealAnim)
 
-	return root.Children(func() {
-		header := ui.Column(c.Key("header")).FillWidth().MinWidth(0).Gap(0).Draw(sampleDisabled)
-		if !disabled && surface == SurfaceGrouped && !tok.Traits.FlatRestingSurfaces && header.Hovered() {
-			header.Background(tok.Surface.Hover)
+	// Drive open/close progress, checking live SyncDisabled so same-frame
+	// enable + open animates smoothly while guarded states snap cleanly.
+	openInit := false
+	ui.Watch(isOpenMemo.Get, func(open, _ bool) {
+		target := float32(0)
+		if open {
+			target = 1
 		}
+		if !openInit {
+			openInit = true
+			progress.Jump(target)
+			progress.Stop()
+			return
+		}
+		disNow := ownDisabled.Peek() || probe.SyncDisabled()
+		animNow := !disNow && !reduced.Peek() && !winHidden.Peek() && winActive.Peek() && rootInView.Peek()
+		if animNow {
+			progress.Set(target)
+		} else {
+			progress.Jump(target)
+			progress.Stop()
+		}
+	})
+
+	// Stop in-flight motion immediately whenever any guard engages.
+	ui.Watch(canAnimMemo.Get, func(ok, _ bool) {
+		if !ok && !ui.Untrack(progress.Settled) {
+			target := float32(0)
+			if isOpenMemo.Peek() {
+				target = 1
+			}
+			progress.Jump(target)
+			progress.Stop()
+		}
+	})
+
+	hasSummaryMemo := ui.NewMemo(func() bool { return readSummary() != "" })
+	hasDescMemo := ui.NewMemo(func() bool { return readDesc() != "" })
+	hasModMemo := ui.NewMemo(readModified)
+
+	root.Children(func() {
+		header := ui.Column().
+			Disabled(ownDisabled).
+			DimDisabled(false).
+			Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Gap(0),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					surf := readSurface()
+					if surf == SurfaceGrouped && !tok.Traits.FlatRestingSurfaces {
+						return s.Of(
+							s.Background(s.Color{}),
+							s.Hover(s.Background(tok.Surface.Hover)),
+							s.Disabled(s.Background(s.Color{})),
+						)
+					}
+					return s.Background(s.Color{})
+				}),
+			)
 		if !nested {
-			drawModifiedGutter(c, header, &tok, surface, o.Modified, disabled)
+			attachModifiedGutter(header, tokens, dirMemo, readSurface, readModified, ownDisabled)
 		}
-		rowActive := !disabled && (header.Hovered() || header.FocusWithin())
 
-		renderTrailingMeta := func(hidden bool, chevronProgress float32) {
-			right := ui.Row(c.Key("right")).Shrink(0).Gap(8).AlignItems(ui.Center)
+		headerHovered := ui.NewSignal(false)
+		header.OnHover(func(in bool) { headerHovered.Set(in) })
+		rowActiveMemo := ui.NewMemo(func() bool {
+			return !hostDisabled.Get() && (headerHovered.Get() || header.FocusWithin())
+		})
+
+		renderTrailingMeta := func(hidden bool) {
+			right := ui.Row().Style(s.NoShrink(true), s.Gap(8), s.Align(s.Center))
 			if hidden {
-				right.Opacity(0).AccessHidden(true).HitTest(passThroughHitTest)
+				right.AccessHidden(true).PassThrough(true).IgnoreInput(true).Style(s.Opacity(0))
 			}
 			right.Children(func() {
-				if o.Summary != "" {
-					sumInk := tok.Text.Tertiary
-					if disabled {
-						sumInk = tok.Disabled.Text
-					} else if o.Modified {
-						sumInk = tok.Selection.Text
-					}
-					sum := ui.Text(c, o.Summary).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").
-						TextColor(sumInk).MaxWidth(96).MinWidth(0).SingleLine().Ellipsis("…")
+				ui.Show(hasSummaryMemo, func() {
+					sum := ui.Text(readSummary).Style(
+						s.MaxWidth(96),
+						s.MinWidth(0),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+						s.FontWeight(500),
+						s.FontFeatures("tnum"),
+						s.Dynamic(func() s.Attr {
+							tok := tokens.Get()
+							ink := tok.Text.Tertiary
+							if readModified() {
+								ink = tok.Selection.Text
+							}
+							return s.Of(
+								s.FontSize(tok.Typography.Caption),
+								s.TextColor(ink),
+								s.Disabled(s.TextColor(tok.Disabled.Text)),
+							)
+						}),
+					)
 					if !hidden {
-						sum.Tooltip(o.Summary)
+						sum.Tooltip(readSummary)
 					} else {
-						sum.HitTest(passThroughHitTest)
+						sum.PassThrough(true).IgnoreInput(true)
 					}
-				}
-				chevron, rotation := icons.ChevronRight(), 90*chevronProgress
-				if rtl {
-					chevron, rotation = icons.ChevronLeft(), -90*chevronProgress
-				}
-				chevInk := tok.Text.Muted
-				if disabled {
-					chevInk = tok.Disabled.Icon
-				} else if rowActive {
-					chevInk = tok.Text.Secondary
-				}
-				ic := ui.Icon(c.Key("chevron"), chevron).Size(14, 14).Shrink(0).
-					TextColor(chevInk).Rotate(rotation).AccessHidden(true)
+				})
+
+				chevronIconMemo := ui.NewMemo(func() *ui.SVG {
+					if dirMemo.Get() == ui.RightToLeft {
+						return icons.ChevronLeft()
+					}
+					return icons.ChevronRight()
+				})
+				ic := ui.Icon(chevronIconMemo).AccessHidden(true).Style(
+					s.Width(14),
+					s.Height(14),
+					s.NoShrink(true),
+					s.Rotate(func() float32 {
+						p := progress.Get()
+						if dirMemo.Get() == ui.RightToLeft {
+							return -90 * p
+						}
+						return 90 * p
+					}),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						ink := tok.Text.Muted
+						if rowActiveMemo.Get() {
+							ink = tok.Text.Secondary
+						}
+						return s.Of(
+							s.TextColor(ink),
+							s.Disabled(s.TextColor(tok.Disabled.Icon)),
+						)
+					}),
+				)
 				if hidden {
-					ic.HitTest(passThroughHitTest)
+					ic.PassThrough(true).IgnoreInput(true)
 				}
 			})
 		}
 
-		var progress float32
+		var trigger ui.Element
+		var leadingSize ui.Reader[ui.Size]
+
 		header.Children(func() {
-			// Primary flow child: CollapsibleBase.Trigger owns full-row sizing,
-			// click/hover/focus ring, and comes FIRST in keyboard Tab order.
-			parts := ui.CollapsibleBase(c.Key("trigger"), expanded)
-			progress = parts.Progress()
-			if snap {
-				target := float32(0)
-				if *expanded {
-					target = 1
-				}
-				// CollapsibleBase drives Progress on the trigger's "open" channel.
-				progress = parts.Trigger.Jump("open", target)
-			}
-			trigger := parts.Trigger.Bind(triggerHandle).
-				FillWidth().MinWidth(0).Column().AlignItems(ui.Stretch).
-				Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(4).
+			// Primary flow child: trigger owns full-row sizing, click/hover/focus ring,
+			// and comes FIRST in keyboard Tab order.
+			trigger = ui.ButtonBase().
+				Role(ui.RoleDisclosure).
+				Expanded(isOpenMemo).
 				DimDisabled(false).
-				Disabled(o.Disabled)
-			tok.ConfigureFocusRing(trigger, false).FocusRingOffset(-max(tok.Focus.Width, theme.BorderWidthStrong) - 2)
-			if o.Title != "" {
-				trigger.Label(o.Title)
+				Disabled(ownDisabled).
+				Style(
+					s.Direction(s.Vertical),
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.Align(s.Stretch),
+					s.Gap(4),
+					s.Cursor(s.CursorPointer),
+					s.Disabled(s.Cursor(s.CursorDefault)),
+					s.Dynamic(func() s.Attr {
+						pv, phStart, phEnd := rowPadding(readSurface(), nested)
+						return s.Of(s.PaddingY(pv), s.PaddingStart(phStart), s.PaddingEnd(phEnd))
+					}),
+				)
+			if o.Title != "" || o.TitleFunc != nil {
+				trigger.Label(readTitle)
 			}
-			if !disabled {
-				trigger.Cursor(ui.CursorPointer)
-				if tok.Traits.StrokeElevation && !o.Modified && trigger.Hovered() {
-					// On OLED black, give interactive disclosure rows a subtle
-					// leading hover bar (matching ToolCall headers) without
-					// painting gray fills or clashing with the modified gutter.
-					hoverInk := tok.Border.Control
-					trigger.DrawOver(func(p *ui.Painter, r ui.Rect) {
-						insetY := min(pv, r.H*0.24)
-						h := max(float32(0), r.H-insetY*2)
-						if h <= 0 {
-							return
-						}
-						x := r.X + 1.5
-						if rtl {
-							x = r.X + r.W - 3
-						}
-						if surface == SurfaceFlat {
-							if rtl {
-								x = r.X + r.W - 1.5
-							} else {
-								x = r.X
-							}
-						}
-						p.Fill(ui.Rect{X: x, Y: r.Y + insetY, W: 1.5, H: h}, hoverInk, .75)
-					})
+
+			ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
+				if trigger.Valid() && tok != nil {
+					tok.ConfigureFocusRing(trigger, false).FocusRingOffset(-max(tok.Focus.Width, theme.BorderWidthStrong) - 2)
 				}
-			}
-			var leadingBounds ui.Rect
+			})
+
+			// On OLED black, paint a subtle leading hover bar when hovered & unmodified.
+			triggerHovered := ui.NewSignal(false)
+			trigger.OnHover(func(in bool) { triggerHovered.Set(in) })
+			ui.Watch(triggerHovered.Get, func(_, _ bool) {
+				if trigger.Valid() {
+					trigger.Repaint()
+				}
+			})
+			trigger.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				if p.Disabled() || ownDisabled.Peek() || ui.Untrack(readModified) {
+					return
+				}
+				if !trigger.Valid() || !triggerHovered.Peek() {
+					return
+				}
+				tok := paintTokens(p, tokens)
+				if !tok.Traits.StrokeElevation {
+					return
+				}
+				surf := ui.Untrack(readSurface)
+				pv, _, _ := rowPadding(surf, nested)
+				rtl := dirMemo.Peek() == ui.RightToLeft
+				insetY := min(pv, r.H*0.24)
+				h := max(float32(0), r.H-insetY*2)
+				if h <= 0 {
+					return
+				}
+				x := r.X + 1.5
+				if rtl {
+					x = r.X + r.W - 3
+				}
+				if surf == SurfaceFlat {
+					if rtl {
+						x = r.X + r.W - 1.5
+					} else {
+						x = r.X
+					}
+				}
+				p.Fill(ui.Rect{X: x, Y: r.Y + insetY, W: 1.5, H: h}, resolveColor(p, tok.Border.Control), 0.75)
+			})
+
+			triggerGuard := attachPressReleaseGuard(trigger, probe, hostDisabled.Peek, func() any {
+				return activeExpandedMemo.Peek()
+			})
+			trigger.OnClick(func() {
+				if !triggerGuard.AllowClick() {
+					return
+				}
+				sig := activeExpandedMemo.Peek()
+				sig.Set(!sig.Peek())
+			})
+
 			trigger.Children(func() {
 				// Top line: [Leading + Title (+ invisible reset spacer if Modified)] ... [Summary + Chevron].
-				// Description sits full-width below so changing Summary or Modified
-				// never squeezes description lines or alters row height.
-				ui.Row(c.Key("top")).FillWidth().MinWidth(0).MinHeight(20).Gap(10).
-					AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-					ui.Row(c.Key("meta")).Grow(1).MinWidth(0).Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Row().Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.MinHeight(20),
+					s.Gap(10),
+					s.Align(s.Center),
+					s.Justify(s.SpaceBetween),
+				).Children(func() {
+					ui.Row().Style(
+						s.Grow(1),
+						s.MinWidth(0),
+						s.Gap(10),
+						s.Align(s.Center),
+					).Children(func() {
 						if o.Leading != nil {
-							leading := ui.Row(c.Key("leading")).Shrink(0).Center().AccessHidden(true).
-								Disabled(o.Disabled).Children(o.Leading)
-							if o.Modified {
-								leadingBounds = leading.LayoutBounds()
-								services := c.Services()
-								leading.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-									if math.Abs(float64(r.W-leadingBounds.W)) > 0.5 || math.Abs(float64(r.H-leadingBounds.H)) > 0.5 {
-										services.Invalidate()
-									}
-								})
-							}
+							leading := ui.Row().
+								AccessHidden(true).
+								Disabled(ownDisabled).
+								Style(s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
+								Children(o.Leading)
+							leadingSize = leading.Size()
 						}
-						renderTitleLine(c, &tok, o.Title, "", ToneNeutral, o.Modified, o.ResetLabel, o.OnReset, disabled, rowActive, true, nested)
+						renderTitleLine(c, probe, tokens, readTitle, func() string { return "" }, func() Tone { return ToneNeutral }, readModified, readResetLabel, o.OnReset, nil, ownDisabled, hostDisabled, reduced, rowActiveMemo, true, nested)
 					})
-					renderTrailingMeta(false, progress)
+					renderTrailingMeta(false)
 				})
-				if o.Description != "" {
-					descInk := tok.Text.Tertiary
-					if disabled {
-						descInk = tok.Disabled.Text
-					}
-					ui.Text(c, o.Description).FillWidth().FontSize(tok.Typography.Caption).TextColor(descInk).LineHeight(1.45)
-				}
+
+				ui.Show(hasDescMemo, func() {
+					ui.Text(readDesc).Style(
+						s.Width(s.Fill),
+						s.LineHeight(1.45),
+						s.Dynamic(func() s.Attr {
+							tok := tokens.Get()
+							return s.Of(
+								s.FontSize(tok.Typography.Caption),
+								s.TextColor(tok.Text.Tertiary),
+								s.Disabled(s.TextColor(tok.Disabled.Text)),
+							)
+						}),
+					)
+				})
 			})
 
 			// Sibling overlay (mounted only when Modified): places the interactive
 			// inline reset button at the exact title-adjacent coordinate without
 			// nesting interactive controls inside trigger, keeping trigger 1st and
 			// reset 2nd in keyboard Tab order.
-			if o.Modified {
-				overlay := ui.Row(c.Key("reset-overlay")).
-					Absolute().Start(0).End(0).Top(0).
-					Padding(pv, 0).PaddingStart(phStart).PaddingEnd(phEnd).Gap(10).
-					MinHeight(20 + pv*2).AlignItems(ui.Start).Justify(ui.SpaceBetween).
-					ZIndex(1).HitTest(passThroughHitTest)
+			ui.Show(hasModMemo, func() {
+				overlay := ui.Row().
+					PassThrough(true).
+					Style(
+						s.Position(s.Absolute),
+						s.InsetStart(0),
+						s.InsetEnd(0),
+						s.Top(0),
+						s.Gap(10),
+						s.Align(s.Start),
+						s.Justify(s.SpaceBetween),
+						s.ZIndex(1),
+						s.Dynamic(func() s.Attr {
+							pv, phStart, phEnd := rowPadding(readSurface(), nested)
+							return s.Of(
+								s.PaddingY(pv),
+								s.PaddingStart(phStart),
+								s.PaddingEnd(phEnd),
+								s.MinHeight(20+pv*2),
+							)
+						}),
+					)
 				overlay.Children(func() {
-					ui.Row(c.Key("meta-mirror")).Grow(1).MinWidth(0).MinHeight(20).Gap(10).
-						AlignItems(ui.Center).HitTest(passThroughHitTest).Children(func() {
-						if o.Leading != nil {
-							// Reserve the slot without mounting its caller-owned controls twice.
-							ui.Box(c.Key("leading-mirror")).Size(leadingBounds.W, leadingBounds.H).
-								Shrink(0).AccessHidden(true).HitTest(passThroughHitTest)
+					ui.Row().
+						PassThrough(true).
+						Style(
+							s.Grow(1),
+							s.MinWidth(0),
+							s.MinHeight(20),
+							s.Gap(10),
+							s.Align(s.Center),
+						).Children(func() {
+						if o.Leading != nil && leadingSize != nil {
+							ui.Box().
+								AccessHidden(true).
+								PassThrough(true).
+								IgnoreInput(true).
+								Style(
+									s.NoShrink(true),
+									s.Width(func() s.Length { return s.Px(leadingSize.Get().Width) }),
+									s.Height(func() s.Length { return s.Px(leadingSize.Get().Height) }),
+								)
 						}
-						renderOverlayResetLine(c, &tok, o.Title, o.ResetLabel, o.OnReset, disabled, rowActive, nested)
+						renderOverlayResetLine(c, probe, tokens, readTitle, readResetLabel, o.OnReset, ownDisabled, hostDisabled, reduced, rowActiveMemo, nested)
 					})
-					renderTrailingMeta(true, progress)
+					renderTrailingMeta(true)
 				})
+			})
+		})
+
+		// Keep the hidden subtree mounted so editors retain native undo and selection.
+		bodyDisabledMemo := ui.NewMemo(func() bool {
+			return !isOpenMemo.Get() || ownDisabled.Get()
+		})
+		bodyDimDisabledMemo := ui.NewMemo(func() bool {
+			return isOpenMemo.Get() && ownDisabled.Get()
+		})
+		bodyAccessHiddenMemo := ui.NewMemo(func() bool {
+			return !isOpenMemo.Get()
+		})
+		bodyHiddenMemo := ui.NewMemo(func() bool {
+			return content == nil || (!isOpenMemo.Get() && progress.Get() == 0)
+		})
+
+		var inner ui.Element
+		var innerSize ui.Reader[ui.Size]
+
+		clip := ui.Column().
+			Disabled(bodyDisabledMemo).
+			DimDisabled(ui.Untrack(bodyDimDisabledMemo.Get)).
+			AccessHidden(bodyAccessHiddenMemo).
+			Hidden(bodyHiddenMemo).
+			Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.NoShrink(true),
+				s.Gap(0),
+				s.Overflow(s.Clip),
+				s.Dynamic(func() s.Attr {
+					p := progress.Get()
+					if p < 1 {
+						var h float32
+						if innerSize != nil {
+							h = p * innerSize.Get().Height
+						}
+						return s.Height(s.Px(h))
+					}
+					return s.Height(s.Auto)
+				}),
+			)
+
+		// Return focus to trigger when closing while focus sits inside body.
+		ui.Watch(bodyDimDisabledMemo.Get, func(dim, _ bool) {
+			if clip.Valid() {
+				clip.DimDisabled(dim)
+			}
+		})
+		ui.Watch(isOpenMemo.Get, func(open, prev bool) {
+			if prev && !open && !ownDisabled.Peek() && !probe.SyncDisabled() && clip.Valid() && ui.Untrack(clip.FocusWithin) && trigger.Valid() {
+				trigger.Focus()
 			}
 		})
 
-		closed := !*expanded
-		clip := ui.Column(c.Key("body-clip")).FillWidth().MinWidth(0).Shrink(0).Gap(0).ClipY().
-			Disabled(closed || o.Disabled).DimDisabled(!closed && o.Disabled).AccessHidden(closed).
-			Hidden(content == nil || (closed && progress == 0))
-		if closed && !disabled && clip.FocusWithin() {
-			triggerHandle.Focus(c)
-		}
-		// Keep the hidden subtree mounted so editors retain native undo and selection.
-		var inner ui.Element
 		clip.Children(func() {
-			inner = ui.Column(c.Key("body-inner")).FillWidth().MinWidth(0).Shrink(0).Gap(10).
-				Padding(8, 0, 10).PaddingStart(phStart + 14).PaddingEnd(phEnd)
-			railInk := tok.Border.Subtle
-			if surface == SurfaceGrouped {
-				inner.Background(tok.Surface.Inset)
-				seamInk := tok.Border.Hairline
-				inner.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			inner = ui.Column().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.NoShrink(true),
+				s.Gap(10),
+				s.Opacity(func() float32 {
+					p := progress.Get()
+					return max(0, min(1, (p-.18)/.82))
+				}),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					surf := readSurface()
+					_, phStart, phEnd := rowPadding(surf, nested)
+					attrs := []s.Attr{
+						s.PaddingTop(8),
+						s.PaddingBottom(10),
+						s.PaddingStart(phStart + 14),
+						s.PaddingEnd(phEnd),
+					}
+					if surf == SurfaceGrouped {
+						attrs = append(attrs, s.Background(tok.Surface.Inset))
+					} else {
+						attrs = append(attrs, s.Background(s.Color{}))
+					}
+					return s.Of(attrs...)
+				}),
+			)
+			innerSize = inner.Size()
+
+			inner.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				tok := paintTokens(p, tokens)
+				surf := ui.Untrack(readSurface)
+				_, phStart, _ := rowPadding(surf, nested)
+				rtl := dirMemo.Peek() == ui.RightToLeft
+				railInk := resolveColor(p, tok.Border.Subtle)
+				if surf == SurfaceGrouped {
 					// Full-bleed top seam aligns cleanly with the recessed band edges.
-					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, seamInk, 0)
-					// Structural indent guide rail anchors nested controls to the parent title edge.
+					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, resolveColor(p, tok.Border.Hairline), 0)
 					railH := max(float32(0), r.H-24)
 					if railH > 0 {
 						railX := r.X + phStart
@@ -214,9 +488,7 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 						}
 						p.Fill(ui.Rect{X: railX, Y: r.Y + 12, W: 2, H: railH}, railInk, 1)
 					}
-				})
-			} else {
-				inner.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				} else {
 					railH := max(float32(0), r.H-20)
 					if railH > 0 {
 						railX := r.X + phStart
@@ -225,13 +497,14 @@ func renderDisclosureRow(c *ui.Context, surface SectionSurface, nested bool, exp
 						}
 						p.Fill(ui.Rect{X: railX, Y: r.Y + 8, W: 2, H: railH}, railInk, 1)
 					}
-				})
+				}
+			})
+
+			if content != nil {
+				inner.Children(content)
 			}
-			inner.Children(content)
 		})
-		if progress < 1 {
-			clip.Height(progress * inner.LayoutBounds().H)
-		}
-		inner.Opacity(max(0, min(1, (progress-.18)/.82)))
 	})
+
+	return root
 }

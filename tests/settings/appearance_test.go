@@ -5,7 +5,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -13,29 +15,34 @@ import (
 func TestGroupedDividerReachesBothEdgesOnHover(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			var row ui.Handle
-			var bounds ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
-				bounds = row.Bounds(c)
-				ui.Column(c).Fill().Padding(24).Background(appearance.Theme.Background).Children(func() {
-					settings.Section(c, settings.SectionOptions{Title: "General"}, func(s *settings.Scope) {
-						s.Row(c.Key("autosave"), settings.RowOptions{Title: "Auto save"}, nil)
-						s.Row(c.Key("notifications"), settings.RowOptions{Title: "Notifications"}, nil).Bind(&row)
-						s.Row(c.Key("updates"), settings.RowOptions{Title: "Updates"}, nil)
+			var rowEl ui.Element
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.Height(s.Fill),
+					s.Padding(24),
+					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+				).Children(func() {
+					settings.Section(settings.SectionOptions{Title: "General"}, func(sc *settings.Scope) {
+						sc.Row(settings.RowOptions{Title: "Auto save"}, nil)
+						rowEl = sc.Row(settings.RowOptions{Title: "Notifications"}, nil)
+						sc.Row(settings.RowOptions{Title: "Updates"}, nil)
 					})
 				})
-			}, 460, 300)
-			tt.Frame()
+			}, testkit.WithSize(460, 300), testkit.WithMode(mode))
+			h.SettleFrames(2)
+
+			bounds := rowEl.Bounds()
 			if bounds.W == 0 || bounds.H == 0 {
 				t.Fatal("missing grouped notifications row")
 			}
 			center := int(bounds.X + bounds.W/2)
 			y := int(bounds.Y)
-			before := tt.Image().RGBAAt(center, y+4)
-			tt.Move(float32(center), bounds.Y+bounds.H/2)
-			img := tt.Image()
+			before := h.Image().RGBAAt(center, y+4)
+			h.MoveTo(ui.Point{X: float32(center), Y: bounds.Y + bounds.H/2})
+			h.Frame()
+			img := h.Image()
 			if mode != theme.AppearanceBlack && img.RGBAAt(center, y+4) == before {
 				t.Fatal("notifications row did not enter its hover state")
 			}
@@ -53,19 +60,24 @@ func TestGroupedDividerReachesBothEdgesOnHover(t *testing.T) {
 }
 
 func TestOLEDModifiedInactiveTabPaintsDotAndPerimeter(t *testing.T) {
-	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := appearance.Tokens()
-	active := "general"
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(appearance.Theme)
-		ui.Column(c).Fill().Padding(12).Background(tok.Surface.Canvas).Children(func() {
-			settings.SubNavLayout(c, &active, []settings.SubNavItem{
+	tok := theme.Resolve(theme.AppearanceBlack, false)
+	active := ui.NewSignal("general")
+	h := testkit.New(t, func() {
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Padding(12),
+			s.Background(tok.Surface.Canvas),
+		).Children(func() {
+			settings.SubNavLayout(active, []settings.SubNavItem{
 				{ID: "general", Label: "General"},
 				{ID: "account", Label: "Account", Modified: true},
-			}, settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, nil)
+			}, settings.SubNavOptions{Orientation: settings.SubNavHorizontal, ReduceMotion: true}, nil)
 		})
-	}, 420, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tab, ok := tt.AccessByRole(ui.RoleTab, "Account")
+	}, testkit.WithSize(420, 260), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+
+	tab, ok := h.AccessByRole(ui.RoleTab, "Account")
 	if !ok || tab.Selected {
 		t.Fatalf("expected an inactive Account tab, got %+v", tab)
 	}
@@ -73,9 +85,10 @@ func TestOLEDModifiedInactiveTabPaintsDotAndPerimeter(t *testing.T) {
 	x, y := r.X+r.W/2, r.Y+r.H/2
 	edgeX, edgeY := int(x), int(r.Y)
 	dotX, dotY := int(r.X+r.W-6), int(r.Y+7)
-	check := func(state string, wantEdge ui.Color) {
+	check := func(state string, wantEdge s.Color) {
 		t.Helper()
-		img := tt.Image()
+		h.Frame()
+		img := h.Image()
 		edge := img.RGBAAt(edgeX, edgeY)
 		dot := img.RGBAAt(dotX, dotY)
 		if want := (color.RGBA{R: wantEdge.R, G: wantEdge.G, B: wantEdge.B, A: wantEdge.A}); edge != want {
@@ -86,9 +99,9 @@ func TestOLEDModifiedInactiveTabPaintsDotAndPerimeter(t *testing.T) {
 			t.Errorf("%s modified dot pixel = %v, want %v", state, dot, want)
 		}
 	}
-	tt.Move(x, y)
+	h.MoveTo(ui.Point{X: x, Y: y})
 	check("hovered", tok.Action.GhostBorderHover)
-	tt.Press(x, y)
+	h.Press(ui.Point{X: x, Y: y}, 0)
 	check("pressed", tok.Action.GhostBorderPressed)
 }
 
@@ -96,67 +109,71 @@ func TestSettingsSemanticAppearance(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/highContrast=%t", mode, highContrast), func(t *testing.T) {
-				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				tok := appearance.Tokens()
+				tok := theme.Resolve(mode, highContrast)
 				host := tok.Surface.Canvas
 				if mode == theme.AppearanceBlack {
 					// A nonblack host exposes transparent OLED cards and shadow bleed.
-					host = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Raised
+					host = theme.Resolve(theme.AppearanceDark, false).Surface.Raised
 				}
-				active := "profile"
-				pinned := true
-				var stage ui.Handle
-				var previewBounds ui.Rect
-				var scroll ui.ScrollState
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					c.SetTheme(appearance.Theme)
-					previewBounds = stage.Bounds(c)
-					ui.Column(c).Fill().Padding(16).Gap(12).Background(host).Children(func() {
-						settings.PageHeader(c.Key("header"), settings.PageHeaderOptions{
-							Title: "Settings", Context: "Workspace", Divider: true,
+				active := ui.NewSignal("profile")
+				pinned := ui.NewSignal(true)
+				var stageEl ui.Element
+				scroll := ui.NewScrollState()
+
+				h := testkit.New(t, func() {
+					ui.Column().Style(
+						s.Width(s.Fill),
+						s.Height(s.Fill),
+						s.Padding(16),
+						s.Gap(12),
+						s.Background(host),
+					).Children(func() {
+						settings.PageHeader(settings.PageHeaderOptions{
+							Title: "Settings", Context: "Workspace", Divider: true, ReduceMotion: true,
 						})
-						settings.SubNavLayout(c.Key("nav"), &active, []settings.SubNavItem{
+						settings.SubNavLayout(active, []settings.SubNavItem{
 							{ID: "profile", Label: "Profile"},
 							{ID: "account", Label: "Account"},
-						}, settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, func(string) {
-							settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
-								Title: "Preview", UnpinLabel: "Unpin preview", Scroll: &scroll, ViewportHeight: 320,
+						}, settings.SubNavOptions{Orientation: settings.SubNavHorizontal, ReduceMotion: true}, func(string) {
+							settings.PinnedStage(pinned, settings.PinnedStageOptions{
+								Title: "Preview", UnpinLabel: "Unpin preview", Scroll: scroll, ViewportHeight: 320, ReduceMotion: true,
 							}, func() {
-								ui.Box(c).FillWidth().Height(20).Bind(&stage)
+								stageEl = ui.Box().Style(s.Width(s.Fill), s.Height(20))
 							}, func() {
-								settings.Section(c.Key("group"), settings.SectionOptions{
-									Title: "Runtime", Tone: settings.ToneDanger,
-								}, func(s *settings.Scope) {
-									s.Row(c.Key("row"), settings.RowOptions{
+								settings.Section(settings.SectionOptions{
+									Title: "Runtime", Tone: settings.ToneDanger, ReduceMotion: true,
+								}, func(sc *settings.Scope) {
+									sc.Row(settings.RowOptions{
 										Title: "Clear", Badge: "Destructive", BadgeTone: settings.ToneDanger,
-										Notice: "Restart required", NoticeTone: settings.ToneWarning, Modified: true,
+										Notice: "Restart required", NoticeTone: settings.ToneWarning, Modified: true, ReduceMotion: true,
 									}, nil)
-									s.Block(c.Key("space"), settings.BlockOptions{Flush: true}, func() {
-										ui.Box(c).FillWidth().Height(300)
+									sc.Block(settings.BlockOptions{Flush: true}, func() {
+										ui.Box().Style(s.Width(s.Fill), s.Height(300))
 									})
 								})
 							})
 						})
 					})
-				}, 460, 490, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-				tt.Frame()
-				bounds := func(role ui.Role, name string) ui.Rect {
+				}, testkit.WithSize(460, 490), testkit.WithMode(mode), testkit.WithHighContrast(highContrast), testkit.WithReduceMotion(true))
+				h.SettleFrames(3)
+
+				bounds := func(role ui.AccessRole, name string) ui.Rect {
 					t.Helper()
-					node, ok := tt.AccessByRole(role, name)
+					node, ok := h.AccessByRole(role, name)
 					if !ok {
 						t.Fatalf("missing %v %q", role, name)
 					}
 					return node.Bounds
 				}
-				assertPixel := func(part string, x, y int, want ui.Color) {
+				assertPixel := func(part string, x, y int, want s.Color) {
 					t.Helper()
-					got := tt.Image().RGBAAt(x, y)
-					// Source-over blending in the software renderer can round by one byte.
+					got := h.Image().RGBAAt(x, y)
 					dr, dg, db := int(got.R)-int(want.R), int(got.G)-int(want.G), int(got.B)-int(want.B)
 					if got.A != want.A || max(dr, dg, db) > 1 || min(dr, dg, db) < -1 {
 						t.Errorf("%s pixel at (%d,%d) = %v, want %v", part, x, y, got, want)
 					}
 				}
+				previewBounds := stageEl.Bounds()
 				tab := bounds(ui.RoleTab, "Profile")
 				tabX, tabY := int(tab.X+tab.W/2), int(tab.Y)
 				wantSelectedFace := theme.Composite(tok.Selection.Surface, tok.Surface.Raised)
@@ -181,14 +198,15 @@ func TestSettingsSemanticAppearance(t *testing.T) {
 				sectionFace := theme.Composite(tok.Status.Danger.Surface, tok.Surface.Base)
 				assertPixel("danger section face", int(group.X+group.W-14), int(notice.Y+notice.H/2), sectionFace)
 				assertPixel("modified gutter", int(group.X)+3, int(notice.Y+notice.H/2)-10, tok.Selection.Mark)
-				badge := bounds(ui.RoleText, "Destructive")
-				assertPixel("danger badge face", int(badge.X)-3, int(badge.Y+badge.H/2), theme.Composite(tok.Status.Danger.Surface, sectionFace))
+				badgeBounds := bounds(ui.RoleText, "Destructive")
+				assertPixel("danger badge face", int(badgeBounds.X)-3, int(badgeBounds.Y+badgeBounds.H/2), theme.Composite(tok.Status.Danger.Surface, sectionFace))
 
-				tt.Key(0, ui.KeyTab)
-				if !tt.Focused("Profile") {
+				h.Key(0, ui.KeyTab)
+				h.Frame()
+				if !h.Focused("Profile") {
 					t.Fatal("keyboard Tab did not focus the selected page")
 				}
-				img := tt.Image()
+				img := h.Image()
 				ring := color.RGBA{R: tok.Focus.Ring.R, G: tok.Focus.Ring.G, B: tok.Focus.Ring.B, A: tok.Focus.Ring.A}
 				ringWidth := 0
 				for y := tabY - 4; y < tabY+6; y++ {
@@ -199,12 +217,14 @@ func TestSettingsSemanticAppearance(t *testing.T) {
 				if ringWidth < int(tok.Focus.Width) {
 					t.Errorf("keyboard focus painted %d pixels, want at least %v", ringWidth, tok.Focus.Width)
 				}
-				tt.Key(0, ui.KeyRight)
-				if active != "account" || !tt.Focused("Account") {
+				h.Key(0, ui.KeyRight)
+				h.Frame()
+				if active.Peek() != "account" || !h.Focused("Account") {
 					t.Fatal("arrow navigation lost selection or keyboard focus")
 				}
 
-				tt.Move(tab.X+tab.W/2, tab.Y+tab.H/2)
+				h.MoveTo(ui.Point{X: tab.X + tab.W/2, Y: tab.Y + tab.H/2})
+				h.Frame()
 				if mode == theme.AppearanceBlack {
 					assertPixel("unselected OLED hover perimeter", tabX, tabY, tok.Action.GhostBorderHover)
 					assertPixel("unselected OLED hover face", tabX, tabY+5, tok.Surface.Canvas)
@@ -212,9 +232,9 @@ func TestSettingsSemanticAppearance(t *testing.T) {
 					assertPixel("unselected tab hover face", tabX, tabY+5, theme.Composite(tok.Surface.Hover, tok.Surface.Base))
 				}
 
-				scroll.Y = 40
-				tt.Frame()
-				if scroll.Y <= 2 {
+				scroll.ScrollTo(0, 40)
+				h.SettleFrames(2)
+				if scroll.Y() <= 2 {
 					t.Fatal("preview body did not scroll")
 				}
 				assertPixel("elevated preview card", px, py, tok.Surface.Raised)

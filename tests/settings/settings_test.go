@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/slider"
@@ -15,124 +17,140 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-func clickNode(t *testing.T, tt *ui.Tester, role ui.Role, name string) {
+func clickNode(t *testing.T, h *testkit.Harness, role ui.AccessRole, name string) {
 	t.Helper()
-	node, ok := tt.AccessByRole(role, name)
+	node, ok := h.AccessByRole(role, name)
 	if !ok {
-		t.Fatalf("missing %v %q in tree; texts=%v", role, name, tt.Texts())
+		t.Fatalf("missing %v %q in tree; texts=%v", role, name, h.Texts())
 	}
-	tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+	h.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
+	h.Frame()
+}
+
+func assertNear(t *testing.T, label string, got, want float32) {
+	t.Helper()
+	if math.Abs(float64(got-want)) > 0.5 {
+		t.Fatalf("%s shifted: got %.2f, want %.2f (delta %.2f)", label, got, want, got-want)
+	}
 }
 
 func TestSectionRowsInlineResetAndGroupReset(t *testing.T) {
-	enabled := true
-	intensity := 60.0
-	advancedOpen := false
-	surface := settings.SurfaceGrouped
+	enabled := ui.NewSignal(true)
+	intensity := ui.NewSignal(60.0)
+	advancedOpen := ui.NewSignal(false)
+	surface := ui.NewSignal(settings.SurfaceGrouped)
 	resetRowCount := 0
 	resetGroupCount := 0
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		settings.Page(c, settings.PageOptions{}, func() {
-			settings.PageHeader(c.Key("head"), settings.PageHeaderOptions{
-				Title:       "Preferences",
-				Context:     "Workspace · Default",
-				Description: "Adjust workspace behavior.",
-				Divider:     true,
+	h := testkit.New(t, func() {
+		modCount := ui.NewMemo(func() int {
+			n := 0
+			if !enabled.Get() {
+				n++
+			}
+			if intensity.Get() != 60 {
+				n++
+			}
+			return n
+		})
+		settings.Page(settings.PageOptions{}, func() {
+			settings.PageHeader(settings.PageHeaderOptions{
+				Title:        "Preferences",
+				Context:      "Workspace · Default",
+				Description:  "Adjust workspace behavior.",
+				Divider:      true,
+				ReduceMotion: true,
 			})
-			modCount := 0
-			if !enabled {
-				modCount++
-			}
-			if intensity != 60 {
-				modCount++
-			}
-			settings.Section(c.Key("general"), settings.SectionOptions{
-				Title:         "General",
-				Description:   "Core interaction options.",
-				Surface:       surface,
-				ModifiedCount: modCount,
+			settings.Section(settings.SectionOptions{
+				Title:             "General",
+				Description:       "Core interaction options.",
+				SurfaceFunc:       surface.Get,
+				ModifiedCountFunc: modCount.Get,
+				ReduceMotion:      true,
 				OnReset: func() {
 					resetGroupCount++
-					enabled = true
-					intensity = 60
+					enabled.Set(true)
+					intensity.Set(60)
 				},
-			}, func(s *settings.Scope) {
-				s.Row(c.Key("enabled"), settings.RowOptions{
-					Title:       "Auto save",
-					Description: "Save modified settings automatically.",
-					Modified:    !enabled,
+			}, func(sc *settings.Scope) {
+				sc.Row(settings.RowOptions{
+					Title:        "Auto save",
+					Description:  "Save modified settings automatically.",
+					ModifiedFunc: func() bool { return !enabled.Get() },
+					ReduceMotion: true,
 					OnReset: func() {
 						resetRowCount++
-						enabled = true
+						enabled.Set(true)
 					},
 				}, func() {
-					toggle.Switch(c.Key("sw"), &enabled, toggle.SwitchOptions{Label: "Auto save"})
+					toggle.Switch(enabled, toggle.SwitchOptions{Label: "Auto save", ReduceMotion: true})
 				})
-				s.StackedRow(c.Key("intensity"), settings.StackedRowOptions{
-					Title:    "Tint strength",
-					Value:    "60%",
-					Modified: intensity != 60,
-					OnReset:  func() { intensity = 60 },
+				sc.StackedRow(settings.StackedRowOptions{
+					Title:        "Tint strength",
+					Value:        "60%",
+					ModifiedFunc: func() bool { return intensity.Get() != 60 },
+					ReduceMotion: true,
+					OnReset:      func() { intensity.Set(60) },
 				}, func() {
-					slider.ElasticSlider(c.Key("sl"), &intensity, 20, 100, slider.ElasticSliderOptions{
-						Label: "Tint strength",
-						Step:  5,
-						Slim:  true,
+					slider.ElasticSlider(intensity, 20, 100, slider.ElasticSliderOptions{
+						Label:        "Tint strength",
+						Step:         5,
+						Slim:         true,
+						ReduceMotion: true,
 					})
 				})
-				s.DisclosureRow(c.Key("advanced"), &advancedOpen, settings.DisclosureRowOptions{
+				sc.DisclosureRow(advancedOpen, settings.DisclosureRowOptions{
 					Title:        "Advanced overrides",
 					Description:  "Per-rule toggles.",
 					Summary:      "2 active",
-					Modified:     !enabled,
-					OnReset:      func() { enabled = true },
+					ModifiedFunc: func() bool { return !enabled.Get() },
+					OnReset:      func() { enabled.Set(true) },
 					ReduceMotion: true,
 				}, func() {
-					ui.Text(c, "Hidden override details").FontSize(12)
+					ui.Text("Hidden override details").Style(s.FontSize(12))
 				})
-				s.Block(c.Key("note"), settings.BlockOptions{}, func() {
-					ui.Text(c, "Custom block content").FontSize(12)
+				sc.Block(settings.BlockOptions{}, func() {
+					ui.Text("Custom block content").Style(s.FontSize(12))
 				})
 			})
 		})
-	}, 800, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
+	}, testkit.WithSize(800, 760), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
 
 	// Untouched defaults: no inline reset button and no section reset button.
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Auto save · Reset to default"); ok {
+	if _, ok := h.AccessByRole(ui.RoleButton, "Auto save · Reset to default"); ok {
 		t.Fatal("untouched row must not expose an inline reset button")
 	}
-	if tt.HasText("Reset (1)") {
+	if h.HasText("Reset (1)") {
 		t.Fatal("untouched section must not expose group reset button")
 	}
 
 	// Folded disclosure keeps body inaccessible.
-	if tt.HasText("Hidden override details") {
+	if h.HasText("Hidden override details") {
 		t.Fatal("folded disclosure row must hide details")
 	}
 
 	// Toggle switch -> inline reset & section reset (1) appear immediately.
-	clickNode(t, tt, ui.RoleSwitch, "Auto save")
-	if enabled {
+	clickNode(t, h, ui.RoleSwitch, "Auto save")
+	if enabled.Peek() {
 		t.Fatal("switch did not toggle off")
 	}
-	if !tt.HasText("Reset (1)") {
-		t.Fatalf("expected section reset counter Reset (1), texts=%v", tt.Texts())
+	if !h.HasText("Reset (1)") {
+		t.Fatalf("expected section reset counter Reset (1), texts=%v", h.Texts())
 	}
 
 	// Clicking inline reset on disclosure row restores value without expanding disclosure,
 	// and sits consistently beside the title on the left (not pushed to the far right).
-	rowResetNode, ok := tt.AccessByRole(ui.RoleButton, "Auto save · Reset to default")
+	rowResetNode, ok := h.AccessByRole(ui.RoleButton, "Auto save · Reset to default")
 	if !ok {
 		t.Fatal("missing Auto save inline reset button")
 	}
-	discResetNode, ok := tt.AccessByRole(ui.RoleButton, "Advanced overrides · Reset to default")
+	discResetNode, ok := h.AccessByRole(ui.RoleButton, "Advanced overrides · Reset to default")
 	if !ok {
 		t.Fatal("missing Advanced overrides inline reset button")
 	}
-	discTriggerNode, ok := tt.AccessByRole(ui.RoleDisclosure, "Advanced overrides")
+	discTriggerNode, ok := h.AccessByRole(ui.RoleDisclosure, "Advanced overrides")
 	if !ok {
 		t.Fatal("missing Advanced overrides disclosure trigger")
 	}
@@ -142,47 +160,47 @@ func TestSectionRowsInlineResetAndGroupReset(t *testing.T) {
 	if math.Abs(float64(discResetNode.Bounds.H-rowResetNode.Bounds.H)) > 0.5 {
 		t.Fatalf("disclosure inline reset height mismatch: disc=%.1f row=%.1f", discResetNode.Bounds.H, rowResetNode.Bounds.H)
 	}
-	clickNode(t, tt, ui.RoleButton, "Advanced overrides · Reset to default")
-	if !enabled {
+	clickNode(t, h, ui.RoleButton, "Advanced overrides · Reset to default")
+	if !enabled.Peek() {
 		t.Fatal("disclosure inline reset did not fire")
 	}
-	if advancedOpen {
+	if advancedOpen.Peek() {
 		t.Fatal("clicking disclosure inline reset must not expand the disclosure row")
 	}
 
-	// Expand disclosure via trigger (clicking header area outside inline reset).
-	clickNode(t, tt, ui.RoleDisclosure, "Advanced overrides")
-	if !advancedOpen || !tt.HasText("Hidden override details") {
-		t.Fatalf("expected disclosure body after clicking header, open=%v texts=%v", advancedOpen, tt.Texts())
+	// Expand disclosure via trigger.
+	clickNode(t, h, ui.RoleDisclosure, "Advanced overrides")
+	if !advancedOpen.Peek() || !h.HasText("Hidden override details") {
+		t.Fatalf("expected disclosure body after clicking header, open=%v texts=%v", advancedOpen.Peek(), h.Texts())
 	}
 
 	// Modify both switch and slider, then test row reset and section reset.
-	clickNode(t, tt, ui.RoleSwitch, "Auto save")
-	intensity = 100
-	tt.Frame()
-	if !tt.HasText("Reset (2)") {
-		t.Fatalf("expected Reset (2), texts=%v", tt.Texts())
+	clickNode(t, h, ui.RoleSwitch, "Auto save")
+	intensity.Set(100)
+	h.Frame()
+	if !h.HasText("Reset (2)") {
+		t.Fatalf("expected Reset (2), texts=%v", h.Texts())
 	}
-	clickNode(t, tt, ui.RoleButton, "Auto save · Reset to default")
-	if resetRowCount != 1 || !enabled || !tt.HasText("Reset (1)") {
-		t.Fatalf("inline row reset failed: count=%d enabled=%v texts=%v", resetRowCount, enabled, tt.Texts())
+	clickNode(t, h, ui.RoleButton, "Auto save · Reset to default")
+	if resetRowCount != 1 || !enabled.Peek() || !h.HasText("Reset (1)") {
+		t.Fatalf("inline row reset failed: count=%d enabled=%v texts=%v", resetRowCount, enabled.Peek(), h.Texts())
 	}
-	clickNode(t, tt, ui.RoleButton, "Reset (1)")
-	if resetGroupCount != 1 || intensity != 60 {
-		t.Fatalf("section reset failed: count=%d intensity=%v", resetGroupCount, intensity)
+	clickNode(t, h, ui.RoleButton, "Reset (1)")
+	if resetGroupCount != 1 || intensity.Peek() != 60 {
+		t.Fatalf("section reset failed: count=%d intensity=%v", resetGroupCount, intensity.Peek())
 	}
 
 	// Switch to flat surface and verify it still renders cleanly.
-	surface = settings.SurfaceFlat
-	tt.Frame()
-	if !tt.HasText("General") || !tt.HasText("Custom block content") {
-		t.Fatalf("flat surface missing content: %v", tt.Texts())
+	surface.Set(settings.SurfaceFlat)
+	h.SettleFrames(2)
+	if !h.HasText("General") || !h.HasText("Custom block content") {
+		t.Fatalf("flat surface missing content: %v", h.Texts())
 	}
 }
 
 func TestSubNavOrientationsAndKeyboardNavigation(t *testing.T) {
-	active := "model"
-	orientation := settings.SubNavHorizontal
+	active := ui.NewSignal("model")
+	orientation := ui.NewSignal(settings.SubNavHorizontal)
 	changed := ""
 
 	items := []settings.SubNavItem{
@@ -192,42 +210,43 @@ func TestSubNavOrientationsAndKeyboardNavigation(t *testing.T) {
 		{ID: "cli", Label: "CLI"},
 	}
 
-	render := func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		settings.SubNavLayout(c.Key("subnav"), &active, items, settings.SubNavOptions{
-			Label:       "Provider sections",
-			Orientation: orientation,
-			OnChange:    func(id string) { changed = id },
+	render := func() {
+		settings.SubNavLayout(active, items, settings.SubNavOptions{
+			Label:           "Provider sections",
+			OrientationFunc: orientation.Get,
+			ReduceMotion:    true,
+			OnChange:        func(id string) { changed = id },
 		}, func(id string) {
-			ui.Text(c, "Panel:"+id).FontSize(14)
+			ui.Text("Panel:" + id).Style(s.FontSize(14))
 		})
 	}
 
-	tt := ui.NewTesterWith(render, 860, 400, ui.TesterOptions{})
-	if !tt.HasText("Panel:model") {
-		t.Fatalf("expected initial panel model, texts=%v", tt.Texts())
+	h := testkit.New(t, render, testkit.WithSize(860, 400), testkit.WithMode(theme.AppearanceDark))
+	h.SettleFrames(2)
+	if !h.HasText("Panel:model") {
+		t.Fatalf("expected initial panel model, texts=%v", h.Texts())
 	}
 
 	// Clicking a disabled tab does not switch selection.
-	clickNode(t, tt, ui.RoleTab, "Locked")
-	if active != "model" {
-		t.Fatalf("disabled tab changed active to %q", active)
+	clickNode(t, h, ui.RoleTab, "Locked")
+	if active.Peek() != "model" {
+		t.Fatalf("disabled tab changed active to %q", active.Peek())
 	}
 
 	// Clicking Account switches panel and invokes OnChange.
-	clickNode(t, tt, ui.RoleTab, "Account")
-	if active != "account" || changed != "account" || !tt.HasText("Panel:account") {
-		t.Fatalf("tab click failed: active=%q changed=%q texts=%v", active, changed, tt.Texts())
+	clickNode(t, h, ui.RoleTab, "Account")
+	if active.Peek() != "account" || changed != "account" || !h.HasText("Panel:account") {
+		t.Fatalf("tab click failed: active=%q changed=%q texts=%v", active.Peek(), changed, h.Texts())
 	}
 
 	// Vertical B-rail places tablist beside the content panel (panel X > rail right edge).
-	orientation = settings.SubNavVertical
-	tt.Frame()
-	rail, ok := tt.AccessByRole(ui.RoleTabList, "Provider sections")
+	orientation.Set(settings.SubNavVertical)
+	h.SettleFrames(2)
+	rail, ok := h.AccessByRole(ui.RoleTabList, "Provider sections")
 	if !ok {
 		t.Fatal("missing vertical tablist")
 	}
-	panel, ok := tt.AccessByRole(ui.RoleRegion, "Account")
+	panel, ok := h.AccessByRole(ui.RoleRegion, "Account")
 	if !ok {
 		t.Fatal("missing tab panel")
 	}
@@ -235,10 +254,10 @@ func TestSubNavOrientationsAndKeyboardNavigation(t *testing.T) {
 		t.Fatalf("vertical subnav should place panel beside rail: rail=%+v panel=%+v", rail.Bounds, panel.Bounds)
 	}
 
-	// Auto mode switches to horizontal in narrow width (< 720 DIP) and vertical in wide width (>= 720 DIP).
-	orientation = settings.SubNavAuto
-	narrow := ui.NewTesterWith(render, 520, 400, ui.TesterOptions{})
-	narrow.Frame()
+	// Auto mode switches to horizontal in narrow width (< 720 DIP).
+	orientation.Set(settings.SubNavAuto)
+	narrow := testkit.New(t, render, testkit.WithSize(520, 400), testkit.WithMode(theme.AppearanceDark))
+	narrow.SettleFrames(2)
 	nRail, ok := narrow.AccessByRole(ui.RoleTabList, "Provider sections")
 	if !ok {
 		t.Fatal("missing auto narrow tablist")
@@ -253,48 +272,49 @@ func TestSubNavOrientationsAndKeyboardNavigation(t *testing.T) {
 }
 
 func TestPinnedStageToggleBetweenPinnedAndFlow(t *testing.T) {
-	pinned := true
-	var scroll ui.ScrollState
+	pinned := ui.NewSignal(true)
+	scroll := ui.NewScrollState()
 	var toggles []bool
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+	h := testkit.New(t, func() {
+		settings.PinnedStage(pinned, settings.PinnedStageOptions{
 			Title:          "Live preview",
 			Status:         "Active",
-			Scroll:         &scroll,
+			Scroll:         scroll,
 			ViewportHeight: 360,
+			ReduceMotion:   true,
 			OnPinChange:    func(p bool) { toggles = append(toggles, p) },
 		}, func() {
-			ui.Text(c, "Pinned preview content").FontSize(13)
+			ui.Text("Pinned preview content").Style(s.FontSize(13))
 		}, func() {
-			for i := 0; i < 16; i++ {
-				ui.Box(c.Key(i)).FillWidth().Height(36).Children(func() {
-					ui.Text(c, "Setting row").FontSize(13)
+			for range 16 {
+				ui.Box().Style(s.Width(s.Fill), s.Height(36)).Children(func() {
+					ui.Text("Setting row").Style(s.FontSize(13))
 				})
 			}
 		})
-	}, 640, 400, ui.TesterOptions{})
-	tt.SetLocale("en")
+	}, testkit.WithSize(640, 400), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
+	h.SettleFrames(2)
 
 	// Start pinned: clicking unpin toggles pinned -> false.
-	clickNode(t, tt, ui.RoleButton, "Unpin preview")
-	if pinned || len(toggles) != 1 || toggles[0] {
-		t.Fatalf("unpin click failed: pinned=%v toggles=%v", pinned, toggles)
+	clickNode(t, h, ui.RoleButton, "Unpin preview")
+	if pinned.Peek() || len(toggles) != 1 || toggles[0] {
+		t.Fatalf("unpin click failed: pinned=%v toggles=%v", pinned.Peek(), toggles)
 	}
 
-	// After unpinning, scrolling moves the preview card with the body; re-pinning restores pinned state.
-	clickNode(t, tt, ui.RoleButton, "Pin preview to top")
-	if !pinned || len(toggles) != 2 || !toggles[1] {
-		t.Fatalf("re-pin click failed: pinned=%v toggles=%v", pinned, toggles)
+	// Re-pinning restores pinned state.
+	clickNode(t, h, ui.RoleButton, "Pin preview to top")
+	if !pinned.Peek() || len(toggles) != 2 || !toggles[1] {
+		t.Fatalf("re-pin click failed: pinned=%v toggles=%v", pinned.Peek(), toggles)
 	}
 
 	// Chinese locale exposes localized pin tooltip/label.
-	tt.SetLocale("zh-Hans")
-	tt.Frame()
-	pinBtn, ok := tt.AccessByRole(ui.RoleButton, "取消 Pin，随页面滚动")
+	h.SetLocale("zh-Hans")
+	h.SettleFrames(2)
+	pinBtn, ok := h.AccessByRole(ui.RoleButton, "取消 Pin，随页面滚动")
 	if !ok {
-		t.Fatalf("missing zh-Hans unpin button; texts=%v", tt.Texts())
+		t.Fatalf("missing zh-Hans unpin button; texts=%v", h.Texts())
 	}
 	if pinBtn.Bounds.H > 23 {
 		t.Fatalf("pin toggle height regressed: got %.1f, want <= 23", pinBtn.Bounds.H)
@@ -302,135 +322,140 @@ func TestPinnedStageToggleBetweenPinnedAndFlow(t *testing.T) {
 }
 
 func TestPinnedStageReportsAutomaticScrolling(t *testing.T) {
-	pinned := true
-	var scroll ui.ScrollState
-	height := float32(360)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
-			Title: "Preview", Scroll: &scroll, ViewportHeight: height,
+	pinned := ui.NewSignal(true)
+	scroll := ui.NewScrollState()
+	height := ui.NewSignal[float32](360)
+	h := testkit.New(t, func() {
+		settings.PinnedStage(pinned, settings.PinnedStageOptions{
+			Title:              "Preview",
+			Scroll:             scroll,
+			ViewportHeightFunc: height.Get,
+			ReduceMotion:       true,
 		}, func() {
-			ui.Box(c).FillWidth().Height(250)
+			ui.Box().Style(s.Width(s.Fill), s.Height(250))
 		}, func() {
-			ui.Box(c).FillWidth().Height(720)
+			ui.Box().Style(s.Width(s.Fill), s.Height(720))
 		})
-	}, 360, 720, ui.TesterOptions{})
-	tt.SetLocale("zh-Hans")
-	tt.Frame()
+	}, testkit.WithSize(360, 720))
+	h.SetLocale("zh-Hans")
+	h.SettleFrames(3)
+
 	label := "当前随页面滚动，点击取消自动 Pin"
-	before, ok := tt.AccessByRole(ui.RoleButton, label)
-	if !ok || !tt.HasText("随页滚动") || tt.HasText("已 Pin") || !pinned {
-		t.Fatal("short viewport should report scrolling and retain the pin preference")
+	before, ok := h.AccessByRole(ui.RoleButton, label)
+	if !ok || !h.HasText("随页滚动") || h.HasText("已 Pin") || !pinned.Peek() {
+		t.Fatalf("short viewport should report scrolling and retain the pin preference: ok=%v texts=%v", ok, h.Texts())
 	}
-	scroll.Y = 40
-	tt.Frame()
-	after, ok := tt.AccessByRole(ui.RoleButton, label)
+	scroll.ScrollTo(0, 40)
+	h.SettleFrames(2)
+	after, ok := h.AccessByRole(ui.RoleButton, label)
 	if !ok || after.Bounds.Y >= before.Bounds.Y {
 		t.Fatal("preview should move with the body at the short height")
 	}
-	height = 620
-	tt.Frame()
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "取消 Pin，随页面滚动"); !ok || !tt.HasText("已 Pin") || !pinned {
+	height.Set(620)
+	h.SettleFrames(3)
+	if _, ok := h.AccessByRole(ui.RoleButton, "取消 Pin，随页面滚动"); !ok || !h.HasText("已 Pin") || !pinned.Peek() {
 		t.Fatal("the existing pin preference should take effect at the taller height")
 	}
-	height = 360
-	tt.Frame()
-	tt.Frame()
-	scroll.Y = 0
-	tt.Frame()
-	clickNode(t, tt, ui.RoleButton, label)
-	if pinned {
+	height.Set(360)
+	h.SettleFrames(3)
+	scroll.ScrollTo(0, 0)
+	h.SettleFrames(2)
+	clickNode(t, h, ui.RoleButton, label)
+	if pinned.Peek() {
 		t.Fatal("the scrolling indicator should let the user cancel automatic pinning")
 	}
 }
 
-func assertNear(t *testing.T, label string, got, want float32) {
-	t.Helper()
-	if math.Abs(float64(got-want)) > 0.5 {
-		t.Fatalf("%s shifted: got %.2f, want %.2f (delta %.2f)", label, got, want, got-want)
-	}
-}
-
 func TestZeroLayoutShiftOnModifyAndReset(t *testing.T) {
-	enabled := true
-	intensity := 60.0
-	activeTab := "models"
+	enabled := ui.NewSignal(true)
+	intensity := ui.NewSignal(60.0)
+	activeTab := ui.NewSignal("models")
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		modCount := 0
-		if !enabled {
-			modCount++
-		}
-		if intensity != 60 {
-			modCount++
-		}
-		settings.Page(c, settings.PageOptions{MaxWidth: 780, Gap: 16}, func() {
-			settings.PageHeader(c.Key("head"), settings.PageHeaderOptions{
-				Title:       "Preferences",
-				Context:     "Auto-saved",
-				Description: "Changes take effect immediately.",
-			})
-			settings.SubNavLayout(c.Key("subnav"), &activeTab, []settings.SubNavItem{
-				{ID: "models", Label: "Models", Modified: modCount > 0},
+	h := testkit.New(t, func() {
+		modCount := ui.NewMemo(func() int {
+			n := 0
+			if !enabled.Get() {
+				n++
+			}
+			if intensity.Get() != 60 {
+				n++
+			}
+			return n
+		})
+		items := ui.NewMemoFunc(func() []settings.SubNavItem {
+			return []settings.SubNavItem{
+				{ID: "models", Label: "Models", Modified: modCount.Get() > 0},
 				{ID: "cli", Label: "CLI"},
-			}, settings.SubNavOptions{
-				Label:       "Subnav",
-				Orientation: settings.SubNavHorizontal,
+			}
+		}, nil)
+		settings.Page(settings.PageOptions{MaxWidth: 780, Gap: 16}, func() {
+			settings.PageHeader(settings.PageHeaderOptions{
+				Title:        "Preferences",
+				Context:      "Auto-saved",
+				Description:  "Changes take effect immediately.",
+				ReduceMotion: true,
+			})
+			settings.SubNavLayout(activeTab, items, settings.SubNavOptions{
+				Label:        "Subnav",
+				Orientation:  settings.SubNavHorizontal,
+				ReduceMotion: true,
 			}, func(string) {
-				settings.Section(c.Key("general"), settings.SectionOptions{
-					Title:         "General",
-					ModifiedCount: modCount,
+				settings.Section(settings.SectionOptions{
+					Title:             "General",
+					ModifiedCountFunc: modCount.Get,
+					ReduceMotion:      true,
 					OnReset: func() {
-						enabled = true
-						intensity = 60
+						enabled.Set(true)
+						intensity.Set(60)
 					},
-				}, func(s *settings.Scope) {
-					s.Row(c.Key("enabled"), settings.RowOptions{
-						Title:       "Auto save",
-						Description: "Save modified settings automatically.",
-						Modified:    !enabled,
-						OnReset:     func() { enabled = true },
+				}, func(sc *settings.Scope) {
+					sc.Row(settings.RowOptions{
+						Title:        "Auto save",
+						Description:  "Save modified settings automatically.",
+						ModifiedFunc: func() bool { return !enabled.Get() },
+						ReduceMotion: true,
+						OnReset:      func() { enabled.Set(true) },
 					}, func() {
-						toggle.Switch(c.Key("sw"), &enabled, toggle.SwitchOptions{Label: "Auto save"})
+						toggle.Switch(enabled, toggle.SwitchOptions{Label: "Auto save", ReduceMotion: true})
 					})
-					s.StackedRow(c.Key("intensity"), settings.StackedRowOptions{
-						Title:    "Tint strength",
-						Value:    "60%",
-						Modified: intensity != 60,
-						OnReset:  func() { intensity = 60 },
+					sc.StackedRow(settings.StackedRowOptions{
+						Title:        "Tint strength",
+						Value:        "60%",
+						ModifiedFunc: func() bool { return intensity.Get() != 60 },
+						ReduceMotion: true,
+						OnReset:      func() { intensity.Set(60) },
 					}, func() {
-						slider.ElasticSlider(c.Key("sl"), &intensity, 20, 100, slider.ElasticSliderOptions{
-							Label: "Tint strength",
-							Step:  5,
-							Slim:  true,
+						slider.ElasticSlider(intensity, 20, 100, slider.ElasticSliderOptions{
+							Label:        "Tint strength",
+							Step:         5,
+							Slim:         true,
+							ReduceMotion: true,
 						})
 					})
 				})
 			})
 		})
-	}, 780, 680, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
+	}, testkit.WithSize(780, 680), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
 
-	getBounds := func(role ui.Role, name string) ui.Rect {
+	getBounds := func(role ui.AccessRole, name string) ui.Rect {
 		t.Helper()
-		n, ok := tt.AccessByRole(role, name)
+		n, ok := h.AccessByRole(role, name)
 		if !ok {
 			t.Fatalf("missing %v %q", role, name)
 		}
 		return n.Bounds
 	}
 
-	// Capture baseline geometry when all settings are at defaults.
 	baseGroup := getBounds(ui.RoleGroup, "General")
 	baseSwitch := getBounds(ui.RoleSwitch, "Auto save")
 	baseSlider := getBounds(ui.RoleSlider, "Tint strength")
 	baseCLITab := getBounds(ui.RoleTab, "CLI")
 
-	// Modify both settings: section reset, inline reset, and horizontal modified dot appear.
-	enabled = false
-	intensity = 85
-	tt.Frame()
+	enabled.Set(false)
+	intensity.Set(85)
+	h.SettleFrames(2)
 
 	modGroup := getBounds(ui.RoleGroup, "General")
 	modSwitch := getBounds(ui.RoleSwitch, "Auto save")
@@ -444,7 +469,6 @@ func TestZeroLayoutShiftOnModifyAndReset(t *testing.T) {
 	assertNear(t, "Slider Y on modify", modSlider.Y, baseSlider.Y)
 	assertNear(t, "Neighbor horizontal tab X on modify", modCLITab.X, baseCLITab.X)
 
-	// Inline reset and section reset must remain compact (no default ui.Button bloat).
 	inlineReset := getBounds(ui.RoleButton, "Auto save · Reset to default")
 	if inlineReset.H > 21 {
 		t.Fatalf("inline reset height regressed: got %.1f, want <= 21", inlineReset.H)
@@ -454,8 +478,7 @@ func TestZeroLayoutShiftOnModifyAndReset(t *testing.T) {
 		t.Fatalf("section reset height regressed: got %.1f, want <= 23", sectionReset.H)
 	}
 
-	// Clicking section reset returns to exact baseline geometry.
-	clickNode(t, tt, ui.RoleButton, "Reset (2)")
+	clickNode(t, h, ui.RoleButton, "Reset (2)")
 	resetGroup := getBounds(ui.RoleGroup, "General")
 	resetSwitch := getBounds(ui.RoleSwitch, "Auto save")
 	resetSlider := getBounds(ui.RoleSlider, "Tint strength")
@@ -467,50 +490,54 @@ func TestZeroLayoutShiftOnModifyAndReset(t *testing.T) {
 
 func TestDisabledSectionBlocksEditsAcrossAllRows(t *testing.T) {
 	rowHits, stackedHits, discHits, actionHits := 0, 0, 0, 0
-	discOpen := true
+	discOpen := ui.NewSignal(true)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		settings.Section(c.Key("sec"), settings.SectionOptions{
+	h := testkit.New(t, func() {
+		settings.Section(settings.SectionOptions{
 			Title:         "Locked policy",
 			Disabled:      true,
 			ModifiedCount: 1,
+			ReduceMotion:  true,
 			OnReset:       func() { actionHits++ },
 			Actions: func() {
-				ui.Button(c.Key("extra"), "Extra").OnClick(func() { actionHits++ })
+				ui.Button("Extra").OnClick(func() { actionHits++ })
 			},
-		}, func(s *settings.Scope) {
-			s.Row(c.Key("r"), settings.RowOptions{
-				Title:    "Row item",
-				Modified: true,
-				OnReset:  func() { rowHits++ },
+		}, func(sc *settings.Scope) {
+			sc.Row(settings.RowOptions{
+				Title:        "Row item",
+				Modified:     true,
+				ReduceMotion: true,
+				OnReset:      func() { rowHits++ },
 			}, func() {
-				ui.Button(c.Key("row-btn"), "Row action").OnClick(func() { rowHits++ })
+				ui.Button("Row action").OnClick(func() { rowHits++ })
 			})
-			s.StackedRow(c.Key("sr"), settings.StackedRowOptions{
-				Title: "Stacked item",
+			sc.StackedRow(settings.StackedRowOptions{
+				Title:        "Stacked item",
+				ReduceMotion: true,
 			}, func() {
-				ui.Button(c.Key("stacked-btn"), "Stacked action").OnClick(func() { stackedHits++ })
+				ui.Button("Stacked action").OnClick(func() { stackedHits++ })
 			})
-			s.DisclosureRow(c.Key("dr"), &discOpen, settings.DisclosureRowOptions{
+			sc.DisclosureRow(discOpen, settings.DisclosureRowOptions{
 				Title:        "Expanded item",
 				ReduceMotion: true,
 			}, func() {
-				ui.Button(c.Key("disc-btn"), "Inner action").OnClick(func() { discHits++ })
+				ui.Button("Inner action").OnClick(func() { discHits++ })
 			})
 		})
-	}, 720, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
+	}, testkit.WithSize(720, 620), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
 
 	for _, name := range []string{"Extra", "Row action", "Stacked action", "Inner action"} {
-		node, ok := tt.AccessByRole(ui.RoleButton, name)
+		node, ok := h.AccessByRole(ui.RoleButton, name)
 		if !ok {
 			t.Fatalf("missing disabled button %q", name)
 		}
 		if !node.Disabled {
 			t.Fatalf("button %q inside disabled Section must report Disabled=true", name)
 		}
-		tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+		h.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
+		h.Frame()
 	}
 	if rowHits != 0 || stackedHits != 0 || discHits != 0 || actionHits != 0 {
 		t.Fatalf("disabled Section controls fired callbacks: row=%d stacked=%d disc=%d action=%d",
@@ -519,8 +546,8 @@ func TestDisabledSectionBlocksEditsAcrossAllRows(t *testing.T) {
 }
 
 func TestSubNavKeyboardNavigationRovingFocusAndNarrowCap(t *testing.T) {
-	active := "models"
-	orientation := settings.SubNavHorizontal
+	active := ui.NewSignal("models")
+	orientation := ui.NewSignal(settings.SubNavHorizontal)
 	var changes []string
 	items := []settings.SubNavItem{
 		{ID: "models", Label: "Models with an intentionally very long navigation label that must ellipsize inside narrow strips"},
@@ -529,22 +556,21 @@ func TestSubNavKeyboardNavigationRovingFocusAndNarrowCap(t *testing.T) {
 		{ID: "cli", Label: "CLI"},
 	}
 
-	render := func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-			settings.SubNavLayout(c.Key("subnav"), &active, items, settings.SubNavOptions{
-				Label:       "Topics",
-				Orientation: orientation,
-				OnChange:    func(id string) { changes = append(changes, id) },
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12)).Children(func() {
+			settings.SubNavLayout(active, items, settings.SubNavOptions{
+				Label:           "Topics",
+				OrientationFunc: orientation.Get,
+				ReduceMotion:    true,
+				OnChange:        func(id string) { changes = append(changes, id) },
 			}, func(id string) {
-				ui.Button(c.Key("inside"), "Inside "+id)
+				ui.Button("Inside " + id)
 			})
 		})
-	}
+	}, testkit.WithSize(360, 400), testkit.WithMode(theme.AppearanceDark))
+	h.SettleFrames(2)
 
-	// Narrow 360-DIP strip caps long horizontal tab within container width.
-	tt := ui.NewTesterWith(render, 360, 400, ui.TesterOptions{})
-	firstTab, ok := tt.AccessByRole(ui.RoleTab, items[0].Label)
+	firstTab, ok := h.AccessByRole(ui.RoleTab, items[0].Label)
 	if !ok {
 		t.Fatal("missing long horizontal tab")
 	}
@@ -552,172 +578,183 @@ func TestSubNavKeyboardNavigationRovingFocusAndNarrowCap(t *testing.T) {
 		t.Fatalf("long horizontal tab overflowed 360 DIP strip: width=%.1f", firstTab.Bounds.W)
 	}
 
-	// Horizontal keyboard navigation: focus active tab, Right skips Locked -> Account, End -> CLI, Home -> Models.
-	tt.ClickAt(firstTab.Bounds.X+16, firstTab.Bounds.Y+firstTab.Bounds.H/2)
-	tt.Key(0, ui.KeyRight)
-	if active != "account" {
-		t.Fatalf("Right arrow did not skip disabled tab to account: active=%q changes=%v", active, changes)
+	h.ClickAt(ui.Point{X: firstTab.Bounds.X + 16, Y: firstTab.Bounds.Y + firstTab.Bounds.H/2})
+	h.Frame()
+	h.Key(0, ui.KeyRight)
+	h.Frame()
+	if active.Peek() != "account" {
+		t.Fatalf("Right arrow did not skip disabled tab to account: active=%q changes=%v", active.Peek(), changes)
 	}
-	tt.Key(0, ui.KeyEnd)
-	if active != "cli" {
-		t.Fatalf("End key did not jump to cli: active=%q", active)
+	h.Key(0, ui.KeyEnd)
+	h.Frame()
+	if active.Peek() != "cli" {
+		t.Fatalf("End key did not jump to cli: active=%q", active.Peek())
 	}
-	tt.Key(0, ui.KeyHome)
-	if active != "models" {
-		t.Fatalf("Home key did not return to models: active=%q", active)
+	h.Key(0, ui.KeyHome)
+	h.Frame()
+	if active.Peek() != "models" {
+		t.Fatalf("Home key did not return to models: active=%q", active.Peek())
 	}
-	// Roving single Tab stop: pressing Tab leaves the tablist directly to the panel control.
-	tt.Key(0, ui.KeyTab)
-	insideBtn, ok := tt.AccessByRole(ui.RoleButton, "Inside models")
+	h.Key(0, ui.KeyTab)
+	h.Frame()
+	insideBtn, ok := h.AccessByRole(ui.RoleButton, "Inside models")
 	if !ok || !insideBtn.Focused {
 		t.Fatalf("Tab should leave roving tablist directly to panel button: ok=%v focused=%v", ok, insideBtn.Focused)
 	}
 
-	// Switch orientation to vertical while keeping active tab key intact; Down/Up switch tabs.
-	orientation = settings.SubNavVertical
-	tt.Frame()
-	modelsTab, ok := tt.AccessByRole(ui.RoleTab, items[0].Label)
+	orientation.Set(settings.SubNavVertical)
+	h.SettleFrames(2)
+	modelsTab, ok := h.AccessByRole(ui.RoleTab, items[0].Label)
 	if !ok {
 		t.Fatal("missing models tab in vertical rail")
 	}
-	tt.ClickAt(modelsTab.Bounds.X+16, modelsTab.Bounds.Y+modelsTab.Bounds.H/2)
-	tt.Key(0, ui.KeyDown)
-	if active != "account" {
-		t.Fatalf("Down arrow in vertical rail did not switch to account: active=%q", active)
+	h.ClickAt(ui.Point{X: modelsTab.Bounds.X + 16, Y: modelsTab.Bounds.Y + modelsTab.Bounds.H/2})
+	h.Frame()
+	h.Key(0, ui.KeyDown)
+	h.Frame()
+	if active.Peek() != "account" {
+		t.Fatalf("Down arrow in vertical rail did not switch to account: active=%q", active.Peek())
 	}
-	tt.Key(0, ui.KeyUp)
-	if active != "models" {
-		t.Fatalf("Up arrow in vertical rail did not return to models: active=%q", active)
+	h.Key(0, ui.KeyUp)
+	h.Frame()
+	if active.Peek() != "models" {
+		t.Fatalf("Up arrow in vertical rail did not return to models: active=%q", active.Peek())
 	}
 }
 
 func TestNarrowDisclosureZeroShiftTabOrderAndNilState(t *testing.T) {
-	modified := false
-	open := false
+	modified := ui.NewSignal(false)
+	open := ui.NewSignal(false)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		summary := "Default"
-		if modified {
-			summary = "Customized with an unusually long caller summary string"
-		}
-		settings.Page(c, settings.PageOptions{MaxWidth: 360}, func() {
-			// Titleless resettable section reserves header geometry so toggling
-			// ModifiedCount from 0 to 1 causes zero shift.
-			modCount := 0
-			if modified {
-				modCount = 1
+	h := testkit.New(t, func() {
+		summary := ui.NewMemo(func() string {
+			if modified.Get() {
+				return "Customized with an unusually long caller summary string"
 			}
-			settings.Section(c.Key("sec"), settings.SectionOptions{
-				ModifiedCount: modCount,
-				OnReset:       func() { modified = false },
-			}, func(s *settings.Scope) {
-				s.DisclosureRow(c.Key("adv"), &open, settings.DisclosureRowOptions{
+			return "Default"
+		})
+		modCount := ui.NewMemo(func() int {
+			if modified.Get() {
+				return 1
+			}
+			return 0
+		})
+		settings.Page(settings.PageOptions{MaxWidth: 360}, func() {
+			settings.Section(settings.SectionOptions{
+				ModifiedCountFunc: modCount.Get,
+				ReduceMotion:      true,
+				OnReset:           func() { modified.Set(false) },
+			}, func(sc *settings.Scope) {
+				sc.DisclosureRow(open, settings.DisclosureRowOptions{
 					Title:        "Advanced workspace overrides",
 					Description:  "Optional per-workspace toggles for diagnostics and save formatting.",
-					Summary:      summary,
-					Modified:     modified,
-					OnReset:      func() { modified = false },
+					SummaryFunc:  summary.Get,
+					ModifiedFunc: modified.Get,
+					OnReset:      func() { modified.Set(false) },
 					ReduceMotion: true,
 				}, func() {
-					ui.Text(c, "Expanded content").FontSize(12)
+					ui.Text("Expanded content").Style(s.FontSize(12))
 				})
-				// Nil expanded retains toggle state locally across builds.
-				s.DisclosureRow(c.Key("local-disc"), nil, settings.DisclosureRowOptions{
+				sc.DisclosureRow(nil, settings.DisclosureRowOptions{
 					Title:        "Local disclosure",
 					ReduceMotion: true,
 				}, func() {
-					ui.Text(c, "Local disclosure body").FontSize(12)
+					ui.Text("Local disclosure body").Style(s.FontSize(12))
 				})
 			})
 		})
-	}, 360, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
+	}, testkit.WithSize(360, 520), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
 
-	baseAdv, ok := tt.AccessByRole(ui.RoleDisclosure, "Advanced workspace overrides")
+	baseAdv, ok := h.AccessByRole(ui.RoleDisclosure, "Advanced workspace overrides")
 	if !ok {
 		t.Fatal("missing Advanced workspace overrides disclosure")
 	}
-	baseLocal, ok := tt.AccessByRole(ui.RoleDisclosure, "Local disclosure")
+	baseLocal, ok := h.AccessByRole(ui.RoleDisclosure, "Local disclosure")
 	if !ok {
 		t.Fatal("missing Local disclosure")
 	}
 
-	// Modify at 360 DIP: folded disclosure height and sibling Y must stay identical (0 shift).
-	modified = true
-	tt.Frame()
-	modAdv, _ := tt.AccessByRole(ui.RoleDisclosure, "Advanced workspace overrides")
-	modLocal, _ := tt.AccessByRole(ui.RoleDisclosure, "Local disclosure")
+	modified.Set(true)
+	h.SettleFrames(2)
+	modAdv, _ := h.AccessByRole(ui.RoleDisclosure, "Advanced workspace overrides")
+	modLocal, _ := h.AccessByRole(ui.RoleDisclosure, "Local disclosure")
 	assertNear(t, "360-DIP disclosure Y on modify", modAdv.Bounds.Y, baseAdv.Bounds.Y)
 	assertNear(t, "360-DIP disclosure H on modify", modAdv.Bounds.H, baseAdv.Bounds.H)
 	assertNear(t, "360-DIP sibling row Y on modify", modLocal.Bounds.Y, baseLocal.Bounds.Y)
 
 	// Tab order: disclosure trigger MUST come before its sibling inline Reset button.
-	tt.Key(0, ui.KeyTab) // Section Reset (1)
-	tt.Key(0, ui.KeyTab) // Disclosure trigger (first stop in row)
-	advFocused, _ := tt.AccessByRole(ui.RoleDisclosure, "Advanced workspace overrides")
+	h.Key(0, ui.KeyTab) // Section Reset (1)
+	h.Key(0, ui.KeyTab) // Disclosure trigger (first stop in row)
+	h.Frame()
+	advFocused, _ := h.AccessByRole(ui.RoleDisclosure, "Advanced workspace overrides")
 	if !advFocused.Focused {
 		t.Fatalf("expected disclosure trigger to receive Tab before inline Reset; adv=%+v", advFocused)
 	}
-	tt.Key(0, ui.KeyTab) // Inline Reset button (second stop in row)
-	resetFocused, ok := tt.AccessByRole(ui.RoleButton, "Advanced workspace overrides · Reset to default")
+	h.Key(0, ui.KeyTab) // Inline Reset button (second stop in row)
+	h.Frame()
+	resetFocused, ok := h.AccessByRole(ui.RoleButton, "Advanced workspace overrides · Reset to default")
 	if !ok || !resetFocused.Focused {
 		t.Fatalf("expected inline Reset button to receive Tab right after disclosure trigger; ok=%v reset=%+v", ok, resetFocused)
 	}
 
 	// Nil-expanded DisclosureRow retains its open state locally across frames.
-	clickNode(t, tt, ui.RoleDisclosure, "Local disclosure")
-	if !tt.HasText("Local disclosure body") {
-		t.Fatalf("nil-expanded DisclosureRow did not retain open state; texts=%v", tt.Texts())
+	clickNode(t, h, ui.RoleDisclosure, "Local disclosure")
+	if !h.HasText("Local disclosure body") {
+		t.Fatalf("nil-expanded DisclosureRow did not retain open state; texts=%v", h.Texts())
 	}
 }
 
 func TestPinnedStageUnboundedHidesToggleAndFocusPreserved(t *testing.T) {
-	pinned := true
-	unbounded := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
-			Title: "Preview",
+	pinned := ui.NewSignal(true)
+	unbounded := testkit.New(t, func() {
+		settings.PinnedStage(pinned, settings.PinnedStageOptions{
+			Title:        "Preview",
+			ReduceMotion: true,
 		}, func() {
-			ui.Text(c, "Stage preview").FontSize(12)
+			ui.Text("Stage preview").Style(s.FontSize(12))
 		}, func() {
-			ui.Text(c, "Stage body").FontSize(12)
+			ui.Text("Stage body").Style(s.FontSize(12))
 		})
-	}, 600, 400, ui.TesterOptions{})
+	}, testkit.WithSize(600, 400), testkit.WithMode(theme.AppearanceDark))
 	unbounded.SetLocale("en")
+	unbounded.SettleFrames(2)
 	if _, ok := unbounded.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
 		t.Fatal("unbounded PinnedStage must hide non-functional pin toggle")
 	}
 
-	// Bounded PinnedStage preserves focus on the toggle button and resets scroll to 0 on unpin.
-	var scroll ui.ScrollState
-	scroll.Y = 240
-	bounded := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+	scroll := ui.NewScrollState()
+	bounded := testkit.New(t, func() {
+		settings.PinnedStage(pinned, settings.PinnedStageOptions{
 			Title:          "Preview",
-			Scroll:         &scroll,
+			Scroll:         scroll,
 			ViewportHeight: 380,
+			ReduceMotion:   true,
 		}, func() {
-			ui.Box(c).FillWidth().Height(64).Children(func() {
-				ui.Text(c, "Compact preview").FontSize(12)
+			ui.Box().Style(s.Width(s.Fill), s.Height(64)).Children(func() {
+				ui.Text("Compact preview").Style(s.FontSize(12))
 			})
 		}, func() {
-			for i := 0; i < 14; i++ {
-				ui.Box(c.Key(i)).FillWidth().Height(40).Children(func() {
-					ui.Text(c, "Row").FontSize(12)
+			for range 14 {
+				ui.Box().Style(s.Width(s.Fill), s.Height(40)).Children(func() {
+					ui.Text("Row").Style(s.FontSize(12))
 				})
 			}
 		})
-	}, 600, 420, ui.TesterOptions{})
+	}, testkit.WithSize(600, 420), testkit.WithMode(theme.AppearanceDark))
 	bounded.SetLocale("en")
+	bounded.SettleFrames(2)
+	scroll.ScrollTo(0, 240)
+	bounded.SettleFrames(2)
 
 	clickNode(t, bounded, ui.RoleButton, "Unpin preview")
-	if pinned {
+	bounded.SettleFrames(2)
+	if pinned.Peek() {
 		t.Fatal("expected unpin to set pinned=false")
 	}
-	if scroll.Y != 0 {
-		t.Fatalf("unpinning should anchor scroll.Y to 0 so toggle stays visible, got %.1f", scroll.Y)
+	if scroll.Y() != 0 {
+		t.Fatalf("unpinning should anchor scroll.Y to 0 so toggle stays visible, got %.1f", scroll.Y())
 	}
 	pinBtn, ok := bounded.AccessByRole(ui.RoleButton, "Pin preview to top")
 	if !ok || !pinBtn.Focused || pinBtn.Bounds.Y < 0 {
@@ -726,45 +763,45 @@ func TestPinnedStageUnboundedHidesToggleAndFocusPreserved(t *testing.T) {
 }
 
 func TestDisclosureDescriptionStartAlignedAndPinnedStageHorizontalAlignment(t *testing.T) {
-	open := false
-	pinned := true
-	var scroll ui.ScrollState
+	open := ui.NewSignal(false)
+	pinned := ui.NewSignal(true)
+	scroll := ui.NewScrollState()
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		settings.Page(c, settings.PageOptions{MaxWidth: 780}, func() {
-			settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+	h := testkit.New(t, func() {
+		settings.Page(settings.PageOptions{MaxWidth: 780}, func() {
+			settings.PinnedStage(pinned, settings.PinnedStageOptions{
 				Title:          "Live preview",
 				Status:         "Ready",
-				Scroll:         &scroll,
+				Scroll:         scroll,
 				ViewportHeight: 420,
+				ReduceMotion:   true,
 			}, func() {
-				ui.Text(c, "Preview line").FontSize(13)
+				ui.Text("Preview line").Style(s.FontSize(13))
 			}, func() {
-				settings.Section(c.Key("sec"), settings.SectionOptions{
-					Title: "Overrides",
-				}, func(s *settings.Scope) {
-					s.DisclosureRow(c.Key("disc"), &open, settings.DisclosureRowOptions{
+				settings.Section(settings.SectionOptions{
+					Title:        "Overrides",
+					ReduceMotion: true,
+				}, func(sc *settings.Scope) {
+					sc.DisclosureRow(open, settings.DisclosureRowOptions{
 						Title:        "Workspace override rules",
 						Description:  "Short aligned description.",
 						Summary:      "Default",
 						ReduceMotion: true,
 					}, func() {
-						ui.Text(c, "Inner option").FontSize(13)
+						ui.Text("Inner option").Style(s.FontSize(13))
 					})
 				})
 			})
 		})
-	}, 780, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
+	}, testkit.WithSize(780, 560), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
 
-	discNode, ok := tt.AccessByRole(ui.RoleDisclosure, "Workspace override rules")
+	discNode, ok := h.AccessByRole(ui.RoleDisclosure, "Workspace override rules")
 	if !ok {
-		t.Fatalf("missing disclosure trigger; texts=%v", tt.Texts())
+		t.Fatalf("missing disclosure trigger; texts=%v", h.Texts())
 	}
-	// Verify the rendered description glyphs paint near the leading 18-DIP edge
-	// rather than horizontally centered inside the disclosure trigger.
-	img := tt.Image()
+	img := h.Image()
 	bg := img.RGBAAt(int(discNode.Bounds.X+4), int(discNode.Bounds.Y+discNode.Bounds.H-6))
 	descY0 := int(discNode.Bounds.Y + 34)
 	descY1 := int(discNode.Bounds.Y + discNode.Bounds.H - 6)
@@ -791,13 +828,13 @@ func TestDisclosureDescriptionStartAlignedAndPinnedStageHorizontalAlignment(t *t
 		t.Fatalf("disclosure description painted too far right (firstInkX=%d, triggerX=%.1f); expected leading alignment", firstInkX, discNode.Bounds.X)
 	}
 
-	// Stage preview text X must not step horizontally when switching between pinned and released flow.
-	pinnedPrev, ok := tt.AccessByRole(ui.RoleText, "Preview line")
+	pinnedPrev, ok := h.AccessByRole(ui.RoleText, "Preview line")
 	if !ok {
 		t.Fatal("missing preview text while pinned")
 	}
-	clickNode(t, tt, ui.RoleButton, "Unpin preview")
-	releasedPrev, ok := tt.AccessByRole(ui.RoleText, "Preview line")
+	clickNode(t, h, ui.RoleButton, "Unpin preview")
+	h.SettleFrames(2)
+	releasedPrev, ok := h.AccessByRole(ui.RoleText, "Preview line")
 	if !ok {
 		t.Fatal("missing preview text after unpin")
 	}
@@ -805,11 +842,10 @@ func TestDisclosureDescriptionStartAlignedAndPinnedStageHorizontalAlignment(t *t
 }
 
 func TestOLEDBlackSurfaceDisciplineAndNarrowSubNavWrap(t *testing.T) {
-	blackTheme := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
-	active := "models"
-	pinned := true
-	modified := true
-	var scroll ui.ScrollState
+	active := ui.NewSignal("models")
+	pinned := ui.NewSignal(true)
+	modified := ui.NewSignal(true)
+	scroll := ui.NewScrollState()
 	items := []settings.SubNavItem{
 		{ID: "models", Label: "Models & defaults", Badge: "3", Modified: true},
 		{ID: "appearance", Label: "Appearance preview"},
@@ -817,50 +853,60 @@ func TestOLEDBlackSurfaceDisciplineAndNarrowSubNavWrap(t *testing.T) {
 		{ID: "cli", Label: "CLI integration"},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(blackTheme)
-		ui.Column(c).Fill().Background(blackTheme.Background).Padding(12).Children(func() {
-			settings.Page(c, settings.PageOptions{MaxWidth: 360, Gap: 16}, func() {
-				settings.PageHeader(c.Key("head"), settings.PageHeaderOptions{
-					Title:   "Runtime",
-					Context: "Default · Connected",
+	h := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Padding(12),
+			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+		).Children(func() {
+			settings.Page(settings.PageOptions{MaxWidth: 360, Gap: 16}, func() {
+				settings.PageHeader(settings.PageHeaderOptions{
+					Title:        "Runtime",
+					Context:      "Default · Connected",
+					ReduceMotion: true,
 				})
-				settings.SubNavLayout(c.Key("subnav"), &active, items, settings.SubNavOptions{
-					Label:       "Runtime topics",
-					Orientation: settings.SubNavHorizontal,
+				settings.SubNavLayout(active, items, settings.SubNavOptions{
+					Label:        "Runtime topics",
+					Orientation:  settings.SubNavHorizontal,
+					ReduceMotion: true,
 				}, func(id string) {
-					settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+					settings.PinnedStage(pinned, settings.PinnedStageOptions{
 						Title:          "Live preview",
 						Status:         id,
-						Scroll:         &scroll,
+						Scroll:         scroll,
 						ViewportHeight: 360,
+						ReduceMotion:   true,
 					}, func() {
-						ui.Text(c, "Stage "+id).FontSize(13)
+						ui.Text("Stage " + id).Style(s.FontSize(13))
 					}, func() {
-						settings.Section(c.Key("sec"), settings.SectionOptions{
+						settings.Section(settings.SectionOptions{
 							Title:         "Sampling",
 							ModifiedCount: 1,
-							OnReset:       func() { modified = false },
-						}, func(s *settings.Scope) {
-							s.StackedRow(c.Key("temp"), settings.StackedRowOptions{
-								Title:    "Temperature",
-								Value:    "0.30",
-								Modified: modified,
-								OnReset:  func() { modified = false },
+							ReduceMotion:  true,
+							OnReset:       func() { modified.Set(false) },
+						}, func(sc *settings.Scope) {
+							sc.StackedRow(settings.StackedRowOptions{
+								Title:        "Temperature",
+								Value:        "0.30",
+								ModifiedFunc: modified.Get,
+								ReduceMotion: true,
+								OnReset:      func() { modified.Set(false) },
 							}, func() {
-								ui.Box(c).FillWidth().Height(20)
+								ui.Box().Style(s.Width(s.Fill), s.Height(20))
 							})
 						})
 					})
 				})
 			})
 		})
-	}, 384, 680, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
+	}, testkit.WithSize(384, 680), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
 
-	// Wrapped narrow tabs must stay within container bounds and allow clicking a row-2 tab.
 	for _, it := range items {
-		tab, ok := tt.AccessByRole(ui.RoleTab, it.Label)
+		tab, ok := h.AccessByRole(ui.RoleTab, it.Label)
 		if !ok {
 			t.Fatalf("missing wrapped tab %q", it.Label)
 		}
@@ -868,159 +914,165 @@ func TestOLEDBlackSurfaceDisciplineAndNarrowSubNavWrap(t *testing.T) {
 			t.Fatalf("tab %q overflowed narrow viewport: %+v", it.Label, tab.Bounds)
 		}
 	}
-	cliTab, _ := tt.AccessByRole(ui.RoleTab, "CLI integration")
-	modelsTab, _ := tt.AccessByRole(ui.RoleTab, "Models & defaults")
+	cliTab, _ := h.AccessByRole(ui.RoleTab, "CLI integration")
+	modelsTab, _ := h.AccessByRole(ui.RoleTab, "Models & defaults")
 	if cliTab.Bounds.Y <= modelsTab.Bounds.Y {
 		t.Fatalf("expected 4 tabs at 360 DIP to wrap onto multiple lines: models=%+v cli=%+v", modelsTab.Bounds, cliTab.Bounds)
 	}
-	clickNode(t, tt, ui.RoleTab, "CLI integration")
-	if active != "cli" || !tt.HasText("Stage cli") {
-		t.Fatalf("clicking wrapped row-2 tab failed: active=%q texts=%v", active, tt.Texts())
+	clickNode(t, h, ui.RoleTab, "CLI integration")
+	if active.Peek() != "cli" || !h.HasText("Stage cli") {
+		t.Fatalf("clicking wrapped row-2 tab failed: active=%q texts=%v", active.Peek(), h.Texts())
 	}
 
-	// OLED black section canvas stays pure #000000 (no gray card fill).
-	sec, ok := tt.AccessByRole(ui.RoleGroup, "Sampling")
+	sec, ok := h.AccessByRole(ui.RoleGroup, "Sampling")
 	if !ok {
 		t.Fatal("missing Sampling section in OLED black render")
 	}
-	img := tt.Image()
+	img := h.Image()
 	px := img.RGBAAt(int(sec.Bounds.X+sec.Bounds.W-10), int(sec.Bounds.Y+sec.Bounds.H-10))
 	if px.R != 0 || px.G != 0 || px.B != 0 {
 		t.Fatalf("expected pure #000000 interior inside OLED black Section card, got rgb(%d,%d,%d)", px.R, px.G, px.B)
 	}
 
-	// Scrolled PinnedStage keeps preview fixed and stays crisp under scroll.
-	scroll.Y = 36
-	tt.Frame()
-	if !tt.HasText("Stage cli") {
+	scroll.ScrollTo(0, 36)
+	h.SettleFrames(2)
+	if !h.HasText("Stage cli") {
 		t.Fatal("pinned stage preview missing while scrolled")
 	}
 }
 
 func TestBoundedSubNavContextSlotNestedAndSemanticTones(t *testing.T) {
-	blackTheme := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
-	active := "models"
-	profile := "Default"
-	open := true
-	subFlag := true
-	var scroll ui.ScrollState
+	active := ui.NewSignal("models")
+	profile := ui.NewSignal("Default")
+	open := ui.NewSignal(true)
+	subFlag := ui.NewSignal(true)
+	scroll := ui.NewScrollState()
 	items := []settings.SubNavItem{
 		{ID: "models", Label: "Models", Icon: icons.Sparkles()},
 		{ID: "danger", Label: "Danger", Icon: icons.ShieldAlert()},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(blackTheme)
-		ui.Column(c).Fill().Background(blackTheme.Background).Padding(12).Children(func() {
-			settings.Page(c, settings.PageOptions{MaxWidth: 820, Gap: 16}, func() {
-				settings.PageHeader(c.Key("head"), settings.PageHeaderOptions{
-					Title: "Runtime",
+	h := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Padding(12),
+			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+		).Children(func() {
+			settings.Page(settings.PageOptions{MaxWidth: 820, Gap: 16}, func() {
+				settings.PageHeader(settings.PageHeaderOptions{
+					Title:        "Runtime",
+					ReduceMotion: true,
 					ContextSlot: func() {
-						ui.Button(c.Key("ctx-btn"), "Profile: "+profile).OnClick(func() {
-							profile = "Isolated"
+						ui.Button(func() string { return "Profile: " + profile.Get() }).OnClick(func() {
+							profile.Set("Isolated")
 						})
 					},
 				})
-				settings.SubNavLayout(c.Key("subnav"), &active, items, settings.SubNavOptions{
+				settings.SubNavLayout(active, items, settings.SubNavOptions{
 					Label:          "Bounded sections",
 					Orientation:    settings.SubNavVertical,
 					ViewportHeight: 320,
-					Scroll:         &scroll,
+					Scroll:         scroll,
+					ReduceMotion:   true,
 				}, func(id string) {
 					if id == "danger" {
-						settings.Section(c.Key("danger-sec"), settings.SectionOptions{
-							Title:       "Danger zone",
-							Description: "Irreversible operations.",
-							Tone:        settings.ToneDanger,
-						}, func(s *settings.Scope) {
-							s.Row(c.Key("purge"), settings.RowOptions{
-								Title:      "Clear index",
-								Badge:      "Irreversible",
-								BadgeTone:  settings.ToneDanger,
-								Notice:     "Search pauses while rebuilding.",
-								NoticeTone: settings.ToneWarning,
+						settings.Section(settings.SectionOptions{
+							Title:        "Danger zone",
+							Description:  "Irreversible operations.",
+							Tone:         settings.ToneDanger,
+							ReduceMotion: true,
+						}, func(sc *settings.Scope) {
+							sc.Row(settings.RowOptions{
+								Title:        "Clear index",
+								Badge:        "Irreversible",
+								BadgeTone:    settings.ToneDanger,
+								Notice:       "Search pauses while rebuilding.",
+								NoticeTone:   settings.ToneWarning,
+								ReduceMotion: true,
 							}, func() {
-								ui.Button(c.Key("purge-btn"), "Purge")
+								ui.Button("Purge")
 							})
 						})
 						return
 					}
-					settings.Section(c.Key("models-sec"), settings.SectionOptions{
-						Title: "Models",
-					}, func(s *settings.Scope) {
-						s.DisclosureRow(c.Key("adv"), &open, settings.DisclosureRowOptions{
+					settings.Section(settings.SectionOptions{
+						Title:        "Models",
+						ReduceMotion: true,
+					}, func(sc *settings.Scope) {
+						sc.DisclosureRow(open, settings.DisclosureRowOptions{
 							Title:        "Gateway rules",
 							Summary:      "Custom",
-							Modified:     subFlag,
+							ModifiedFunc: subFlag.Get,
 							ReduceMotion: true,
 						}, func() {
-							settings.Nested(c.Key("nested-rules"), func(sub *settings.Scope) {
-								sub.Row(c.Key("sub-row"), settings.RowOptions{
-									Title:      "Enable custom gateway",
-									Badge:      "Workspace",
-									BadgeTone:  settings.ToneAccent,
-									Notice:     "Endpoint must start with https://",
-									NoticeTone: settings.ToneDanger,
-									Modified:   subFlag,
-									OnReset:    func() { subFlag = false },
+							settings.Nested(func(sub *settings.Scope) {
+								sub.Row(settings.RowOptions{
+									Title:        "Enable custom gateway",
+									Badge:        "Workspace",
+									BadgeTone:    settings.ToneAccent,
+									Notice:       "Endpoint must start with https://",
+									NoticeTone:   settings.ToneDanger,
+									ModifiedFunc: subFlag.Get,
+									ReduceMotion: true,
+									OnReset:      func() { subFlag.Set(false) },
 								}, func() {
-									toggle.Switch(c.Key("sub-sw"), &subFlag, toggle.SwitchOptions{Label: "Enable custom gateway"})
+									toggle.Switch(subFlag, toggle.SwitchOptions{Label: "Enable custom gateway", ReduceMotion: true})
 								})
 							})
 						})
-						for i := 0; i < 6; i++ {
-							s.Row(c.Key(i), settings.RowOptions{
-								Title:       "Model option",
-								Description: "Scrollable body content to verify sticky rail.",
+						for range 6 {
+							sc.Row(settings.RowOptions{
+								Title:        "Model option",
+								Description:  "Scrollable body content to verify sticky rail.",
+								ReduceMotion: true,
 							}, func() {
-								ui.Box(c).Size(24, 16)
+								ui.Box().Style(s.Width(24), s.Height(16))
 							})
 						}
 					})
 				})
 			})
 		})
-	}, 860, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
+	}, testkit.WithSize(860, 620), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
 
-	// ContextSlot renders an interactive button right beside Title.
-	clickNode(t, tt, ui.RoleButton, "Profile: Default")
-	if profile != "Isolated" || !tt.HasText("Profile: Isolated") {
-		t.Fatalf("PageHeader ContextSlot button did not trigger: profile=%q texts=%v", profile, tt.Texts())
+	clickNode(t, h, ui.RoleButton, "Profile: Default")
+	if profile.Peek() != "Isolated" || !h.HasText("Profile: Isolated") {
+		t.Fatalf("PageHeader ContextSlot button did not trigger: profile=%q texts=%v", profile.Peek(), h.Texts())
 	}
 
-	// Nested row inside DisclosureRow renders badge, danger notice, and independent inline reset.
-	if !tt.HasText("Workspace") || !tt.HasText("Endpoint must start with https://") {
-		t.Fatalf("missing nested badge or notice: %v", tt.Texts())
+	if !h.HasText("Workspace") || !h.HasText("Endpoint must start with https://") {
+		t.Fatalf("missing nested badge or notice: %v", h.Texts())
 	}
-	clickNode(t, tt, ui.RoleButton, "Enable custom gateway · Reset to default")
-	if subFlag {
+	clickNode(t, h, ui.RoleButton, "Enable custom gateway · Reset to default")
+	if subFlag.Peek() {
 		t.Fatal("nested row inline reset did not reset subFlag")
 	}
 
-	// Bounded vertical SubNav keeps rail pinned at identical Y while panel scrolls.
-	modelsTabBefore, ok := tt.AccessByRole(ui.RoleTab, "Models")
+	modelsTabBefore, ok := h.AccessByRole(ui.RoleTab, "Models")
 	if !ok {
 		t.Fatal("missing Models tab")
 	}
-	scroll.Y = 140
-	tt.Frame()
-	modelsTabAfter, ok := tt.AccessByRole(ui.RoleTab, "Models")
+	scroll.ScrollTo(0, 140)
+	h.SettleFrames(2)
+	modelsTabAfter, ok := h.AccessByRole(ui.RoleTab, "Models")
 	if !ok {
 		t.Fatal("missing Models tab after scroll")
 	}
 	assertNear(t, "Bounded vertical SubNav tab Y while panel scrolled", modelsTabAfter.Bounds.Y, modelsTabBefore.Bounds.Y)
 
-	// Switching to Danger tab renders ToneDanger section with pure #000000 interior in OLED black.
-	clickNode(t, tt, ui.RoleTab, "Danger")
-	if active != "danger" || !tt.HasText("Danger zone") || !tt.HasText("Search pauses while rebuilding.") {
-		t.Fatalf("failed to switch to Danger tab: active=%q texts=%v", active, tt.Texts())
+	clickNode(t, h, ui.RoleTab, "Danger")
+	if active.Peek() != "danger" || !h.HasText("Danger zone") || !h.HasText("Search pauses while rebuilding.") {
+		t.Fatalf("failed to switch to Danger tab: active=%q texts=%v", active.Peek(), h.Texts())
 	}
-	sec, ok := tt.AccessByRole(ui.RoleGroup, "Danger zone")
+	sec, ok := h.AccessByRole(ui.RoleGroup, "Danger zone")
 	if !ok {
 		t.Fatal("missing Danger zone section")
 	}
-	img := tt.Image()
+	img := h.Image()
 	px := img.RGBAAt(int(sec.Bounds.X+sec.Bounds.W-10), int(sec.Bounds.Y+sec.Bounds.H-10))
 	if px.R != 0 || px.G != 0 || px.B != 0 {
 		t.Fatalf("expected pure #000000 interior inside OLED black ToneDanger section, got rgb(%d,%d,%d)", px.R, px.G, px.B)
@@ -1028,164 +1080,181 @@ func TestBoundedSubNavContextSlotNestedAndSemanticTones(t *testing.T) {
 }
 
 func TestDisclosureLeadingIdentity(t *testing.T) {
-	var icon ui.Handle
-	width := float32(18)
-	open := false
+	width := ui.NewSignal[float32](18)
+	open := ui.NewSignal(false)
 	resets := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		settings.DisclosureRow(c, &open, settings.DisclosureRowOptions{
-			Title: "Options", Modified: true, ResetLabel: "Reset",
+	h := testkit.New(t, func() {
+		settings.DisclosureRow(open, settings.DisclosureRowOptions{
+			Title: "Options", Modified: true, ResetLabel: "Reset", ReduceMotion: true,
 			OnReset: func() { resets++ },
-			Leading: func() { ui.Box(c).Size(width, 18).Bind(&icon) },
+			Leading: func() {
+				ui.Box().Style(s.Width(func() s.Length { return s.Px(width.Get()) }), s.Height(18))
+			},
 		}, nil)
-	}, 320, 240)
-	before, ok := tt.AccessByRole(ui.RoleButton, "Options · Reset")
+	}, testkit.WithSize(320, 240))
+	h.SettleFrames(2)
+	before, ok := h.AccessByRole(ui.RoleButton, "Options · Reset")
 	if !ok {
 		t.Fatal("missing inline reset")
 	}
-	width += 16
-	tt.Frame()
-	after, _ := tt.AccessByRole(ui.RoleButton, "Options · Reset")
+	width.Set(34)
+	h.SettleFrames(2)
+	after, _ := h.AccessByRole(ui.RoleButton, "Options · Reset")
 	assertNear(t, "reset offset after leading slot resize", after.Bounds.X-before.Bounds.X, 16)
-	clickNode(t, tt, ui.RoleButton, "Options · Reset")
-	if open || resets != 1 {
-		t.Fatalf("inline reset: open=%v resets=%d", open, resets)
+	clickNode(t, h, ui.RoleButton, "Options · Reset")
+	if open.Peek() || resets != 1 {
+		t.Fatalf("inline reset: open=%v resets=%d", open.Peek(), resets)
 	}
 }
 
 func TestNestedDisclosureRetainsEditorUndo(t *testing.T) {
-	var draft, profile string
-	open := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			settings.PageHeader(c.Key("header"), settings.PageHeaderOptions{
-				Context: profile,
+	draft := ui.NewSignal("")
+	profile := ui.NewSignal("")
+	open := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			settings.PageHeader(settings.PageHeaderOptions{
+				ContextFunc:  profile.Get,
+				ReduceMotion: true,
 				ContextSlot: func() {
-					ui.Button(c.Key("control"), "Switch profile").OnClick(func() { profile = "Private" })
+					ui.Button("Switch profile").OnClick(func() { profile.Set("Private") })
 				},
 			})
-			settings.DisclosureRow(c.Key("options"), &open, settings.DisclosureRowOptions{Title: "Options"}, func() {
-				settings.Nested(c.Key("options"), func(s *settings.Scope) {
-					s.Block(c.Key("editor"), settings.BlockOptions{}, func() {
-						ui.TextArea(c.Key("control"), &draft).Label("Notes").Height(64)
+			settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: "Options"}, func() {
+				settings.Nested(func(sc *settings.Scope) {
+					sc.Block(settings.BlockOptions{}, func() {
+						ui.TextArea(draft).Label("Notes").Style(s.Height(64))
 					})
 				})
 			})
 		})
-	}, 480, 400)
-	clickNode(t, tt, ui.RoleTextField, "Notes")
-	tt.Type("Draft")
-	if draft != "Draft" {
-		t.Fatalf("typing produced %q", draft)
+	}, testkit.WithSize(480, 400))
+	h.SettleFrames(2)
+
+	clickNode(t, h, ui.RoleTextField, "Notes")
+	h.Type("Draft")
+	h.Frame()
+	if draft.Peek() != "Draft" {
+		t.Fatalf("typing produced %q", draft.Peek())
 	}
-	clickNode(t, tt, ui.RoleDisclosure, "Options")
-	if _, ok := tt.AccessByRole(ui.RoleTextField, "Notes"); ok {
+	clickNode(t, h, ui.RoleDisclosure, "Options")
+	if _, ok := h.AccessByRole(ui.RoleTextField, "Notes"); ok {
 		t.Fatal("closing editor is accessible")
 	}
-	tt.Advance(time.Second)
-	clickNode(t, tt, ui.RoleButton, "Switch profile")
-	if profile != "Private" || tt.FramePending() {
+	h.Advance(time.Second)
+	clickNode(t, h, ui.RoleButton, "Switch profile")
+	if profile.Peek() != "Private" || h.FrameRequested() || h.Animating() {
 		t.Fatal("profile switch or closed disclosure failed to settle")
 	}
-	clickNode(t, tt, ui.RoleDisclosure, "Options")
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	clickNode(t, h, ui.RoleDisclosure, "Options")
+	h.Advance(time.Second)
+	if h.FrameRequested() || h.Animating() {
 		t.Fatal("open disclosure failed to settle")
 	}
-	clickNode(t, tt, ui.RoleTextField, "Notes")
-	tt.Key(ui.Ctrl, ui.KeyZ)
-	if draft != "" {
-		t.Fatalf("reopened editor lost undo history: %q", draft)
+	clickNode(t, h, ui.RoleTextField, "Notes")
+	h.Key(ui.Ctrl, ui.KeyZ)
+	h.Frame()
+	if draft.Peek() != "" {
+		t.Fatalf("reopened editor lost undo history: %q", draft.Peek())
 	}
 }
 
 func TestPinnedStageShortensWithoutAnotherInput(t *testing.T) {
-	pinned := true
+	pinned := ui.NewSignal(true)
 	var changes []bool
-	height := float32(480)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Width(320).Height(height).Children(func() {
-			settings.PinnedStage(c, &pinned, settings.PinnedStageOptions{
-				FillHeight:  true,
-				OnPinChange: func(next bool) { changes = append(changes, next) },
+	height := ui.NewSignal[float32](480)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(320), s.Height(func() s.Length { return s.Px(height.Get()) })).Children(func() {
+			settings.PinnedStage(pinned, settings.PinnedStageOptions{
+				FillHeight:   true,
+				ReduceMotion: true,
+				OnPinChange:  func(next bool) { changes = append(changes, next) },
 			}, func() {
-				ui.Box(c).Height(126)
+				ui.Box().Style(s.Width(s.Fill), s.Height(126))
 			}, func() {
-				ui.Box(c).Height(600)
+				ui.Box().Style(s.Width(s.Fill), s.Height(600))
 			})
 		})
-	}, 400, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
-	tt.Key(0, ui.KeyTab)
-	height = 230
-	tt.Frame()
-	short, ok := tt.AccessByRole(ui.RoleButton, "Preview scrolls in this window. Turn off automatic pinning")
-	if !ok || !short.Focused || short.Checked || !pinned || len(changes) != 0 {
-		t.Fatalf("auto-flow on resize: toggle=%+v preference=%v changes=%v", short, pinned, changes)
+	}, testkit.WithSize(400, 600), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
+	h.Key(0, ui.KeyTab)
+	h.Frame()
+	height.Set(230)
+	h.SettleFrames(3)
+	short, ok := h.AccessByRole(ui.RoleButton, "Preview scrolls in this window. Turn off automatic pinning")
+	if !ok || !short.Focused || short.Checked || !pinned.Peek() || len(changes) != 0 {
+		t.Fatalf("auto-flow on resize: toggle=%+v preference=%v changes=%v", short, pinned.Peek(), changes)
 	}
-	tt.Key(0, ui.KeyEnter)
-	if pinned || !slices.Equal(changes, []bool{false}) {
-		t.Fatalf("cancel auto-pin: preference=%v changes=%v", pinned, changes)
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+	if pinned.Peek() || !slices.Equal(changes, []bool{false}) {
+		t.Fatalf("cancel auto-pin: preference=%v changes=%v", pinned.Peek(), changes)
 	}
 }
 
 func TestDisabledSettingsIncludeRawSectionContentAndLeadingSlots(t *testing.T) {
 	hits := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	h := testkit.New(t, func() {
 		leading := func(name string) func() {
-			// A decorative slot can still contain a native control. It must stay inert.
-			return func() { ui.Button(c, name).OnClick(func() { hits++ }) }
+			return func() { ui.Button(name).OnClick(func() { hits++ }) }
 		}
-		settings.Row(c.Key("row"), settings.RowOptions{Title: "Row", Disabled: true, Leading: leading("Row icon")}, nil)
-		settings.StackedRow(c.Key("stacked"), settings.StackedRowOptions{Title: "Stacked", Disabled: true, Leading: leading("Stacked icon")}, nil)
-		settings.Section(c.Key("section"), settings.SectionOptions{Title: "Section", Disabled: true}, func(*settings.Scope) {
-			ui.Button(c, "Direct section action").OnClick(func() { hits++ })
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			settings.Row(settings.RowOptions{Title: "Row", Disabled: true, ReduceMotion: true, Leading: leading("Row icon")}, nil)
+			settings.StackedRow(settings.StackedRowOptions{Title: "Stacked", Disabled: true, ReduceMotion: true, Leading: leading("Stacked icon")}, nil)
+			settings.Section(settings.SectionOptions{Title: "Section", Disabled: true, ReduceMotion: true}, func(*settings.Scope) {
+				ui.Button("Direct section action").OnClick(func() { hits++ })
+			})
+			ui.Button("After settings")
 		})
-		ui.Button(c, "After settings")
-	}, 460, 340)
+	}, testkit.WithSize(460, 340))
+	h.SettleFrames(2)
 	for _, name := range []string{"Row icon", "Stacked icon", "Direct section action"} {
-		bounds, ok := tt.Find(name)
+		bounds, ok := h.Find(name)
 		if !ok {
 			t.Fatalf("missing %q", name)
 		}
-		tt.ClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+		h.ClickAt(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
+		h.Frame()
 	}
 	if hits != 0 {
 		t.Errorf("disabled slots ran %d click actions", hits)
 	}
-	action, ok := tt.AccessByRole(ui.RoleButton, "Direct section action")
+	action, ok := h.AccessByRole(ui.RoleButton, "Direct section action")
 	if !ok || !action.Disabled {
 		t.Fatalf("section action did not expose disabled state: %+v", action)
 	}
 }
 
 func TestNarrowSettingRowsConstrainMetadataAndControls(t *testing.T) {
-	width := float32(420)
+	width := ui.NewSignal[float32](420)
 	const title = "A long workspace configuration title"
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(width).Children(func() {
-			settings.Row(c.Key("row"), settings.RowOptions{Title: title}, func() {
-				ui.Button(c.Key("first"), "First").Size(74, 26)
-				ui.Button(c.Key("second"), "Second").Size(74, 26)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(func() s.Length { return s.Px(width.Get()) })).Children(func() {
+			settings.Row(settings.RowOptions{Title: title, ReduceMotion: true}, func() {
+				ui.Button("First").Style(s.Width(74), s.Height(26))
+				ui.Button("Second").Style(s.Width(74), s.Height(26))
 			})
-			settings.StackedRow(c.Key("stacked"), settings.StackedRowOptions{
+			settings.StackedRow(settings.StackedRowOptions{
 				Title:          "Stacked workspace configuration",
-				HeaderTrailing: func() { ui.Button(c, "Details").Size(74, 26) },
+				ReduceMotion:   true,
+				HeaderTrailing: func() { ui.Button("Details").Style(s.Width(74), s.Height(26)) },
 			}, nil)
 		})
-	}, 460, 440)
+	}, testkit.WithSize(460, 440))
+	h.SettleFrames(2)
 
-	name, _ := tt.Find(title)
-	first, _ := tt.Find("First")
+	name, _ := h.Find(title)
+	first, _ := h.Find("First")
 	if first.Y > name.Y+10 {
 		t.Errorf("long metadata wrapped controls despite room for the preferred label width: title=%+v first=%+v", name, first)
 	}
 
-	width = 144
-	tt.Frame()
+	width.Set(144)
+	h.SettleFrames(2)
 	for _, label := range []string{title, "First", "Second", "Stacked workspace configuration", "Details"} {
-		r, ok := tt.Find(label)
-		if !ok || r.W <= 0 || r.X < 17.5 || r.X+r.W > width-17.5 {
+		r, ok := h.Find(label)
+		if !ok || r.W <= 0 || r.X < 17.5 || r.X+r.W > 144-17.5 {
 			t.Errorf("%q overflowed the narrow row padding: %+v", label, r)
 		}
 	}
@@ -1198,84 +1267,88 @@ func TestNarrowHeadersConstrainContextAndStageTitle(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const width = 210
-			pinned := true
+			pinned := ui.NewSignal(true)
 			actions := 0
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				ui.Column(c).Width(width).Gap(12).Children(func() {
-					settings.PageHeader(c.Key("page"), settings.PageHeaderOptions{
-						Title: "Settings", Context: tc.text + " · Account",
-						Actions: func() { ui.Button(c, "Reset").OnClick(func() { actions++ }) },
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(width), s.Gap(12)).Children(func() {
+					settings.PageHeader(settings.PageHeaderOptions{
+						Title: "Settings", Context: tc.text + " · Account", ReduceMotion: true,
+						Actions: func() { ui.Button("Reset").OnClick(func() { actions++ }) },
 					})
-					settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+					settings.PinnedStage(pinned, settings.PinnedStageOptions{
 						Title: tc.text + " · Preview", Status: "Ready", ViewportHeight: 360,
-						PinLabel: "Pin preview", UnpinLabel: "Unpin preview",
-						HeaderExtra: func() { ui.Button(c, "Details").OnClick(func() { actions++ }) },
-					}, func() { ui.Box(c).Height(24) }, nil)
+						PinLabel: "Pin preview", UnpinLabel: "Unpin preview", ReduceMotion: true,
+						HeaderExtra: func() { ui.Button("Details").OnClick(func() { actions++ }) },
+					}, func() { ui.Box().Style(s.Height(24)) }, nil)
 				})
-			}, 420, 510, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(420, 510), testkit.WithReduceMotion(true))
+			h.SettleFrames(2)
 
 			for _, label := range []string{tc.text + " · Account", tc.text + " · Preview", "Ready", "Reset", "Details", "Unpin preview"} {
-				r, ok := tt.Find(label)
+				r, ok := h.Find(label)
 				if !ok || r.W <= 0 || r.X < 0 || r.X+r.W > width {
 					t.Errorf("%q exceeded the header width: %+v", label, r)
 				}
 			}
 			for _, label := range []string{"Reset", "Details", "Unpin preview"} {
-				clickNode(t, tt, ui.RoleButton, label)
+				clickNode(t, h, ui.RoleButton, label)
 			}
-			if actions != 2 || pinned {
-				t.Fatalf("header actions are unreachable: actions = %d, pinned = %t", actions, pinned)
+			if actions != 2 || pinned.Peek() {
+				t.Fatalf("header actions are unreachable: actions = %d, pinned = %t", actions, pinned.Peek())
 			}
 		})
 	}
 }
 
 func TestNestedDisclosureUsesNestedRowInsets(t *testing.T) {
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		settings.Nested(c, func(s *settings.Scope) {
-			s.Row(c.Key("row"), settings.RowOptions{
-				Title: "Nested row", Leading: func() { ui.Box(c).Size(12, 12).Label("Row marker") },
+	h := testkit.New(t, func() {
+		settings.Nested(func(sc *settings.Scope) {
+			sc.Row(settings.RowOptions{
+				Title: "Nested row", ReduceMotion: true,
+				Leading: func() { ui.Box().Label("Row marker").Style(s.Width(12), s.Height(12)) },
 			}, nil)
-			s.DisclosureRow(c.Key("disclosure"), nil, settings.DisclosureRowOptions{
+			sc.DisclosureRow(nil, settings.DisclosureRowOptions{
 				Title: "Nested disclosure", Modified: true, ReduceMotion: true,
-				Leading: func() { ui.Box(c).Size(12, 12).Label("Disclosure marker") },
+				Leading: func() { ui.Box().Label("Disclosure marker").Style(s.Width(12), s.Height(12)) },
 			}, nil)
 		})
-	}, 420, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	row, rowOK := tt.Find("Row marker")
-	disclosure, disclosureOK := tt.Find("Disclosure marker")
+	}, testkit.WithSize(420, 220), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+	row, rowOK := h.Find("Row marker")
+	disclosure, disclosureOK := h.Find("Disclosure marker")
 	if !rowOK || !disclosureOK || disclosure.X != row.X {
 		t.Fatalf("nested disclosure did not align with its peers: row=%+v disclosure=%+v", row, disclosure)
 	}
 }
 
 func TestPinnedStageNilPreviewIgnoresViewportHeight(t *testing.T) {
-	pinned := true
-	var scroll ui.ScrollState
-	var stageHandle ui.Handle
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(12).Children(func() {
-			settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
+	pinned := ui.NewSignal(true)
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
+			settings.PinnedStage(pinned, settings.PinnedStageOptions{
 				Title:          "Live preview",
-				Scroll:         &scroll,
+				Scroll:         scroll,
 				ViewportHeight: 300,
+				ReduceMotion:   true,
 			}, nil, func() {
-				ui.Box(c).FillWidth().Height(520).Label("Tall body")
-			}).Bind(&stageHandle)
+				ui.Box().Label("Tall body").Style(s.Width(s.Fill), s.Height(520))
+			})
 		})
-	}, 640, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
-	tt.Frame()
+	}, testkit.WithSize(640, 800), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.SettleFrames(2)
 
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
+	if _, ok := h.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
 		t.Fatal("nil-preview PinnedStage must not show pin toggle")
 	}
-	body, ok := tt.Find("Tall body")
+	body, ok := h.Find("Tall body")
 	if !ok || body.H < 500 {
 		t.Fatalf("nil-preview PinnedStage did not render body at natural height: %+v", body)
 	}
-	tt.Wheel(body.X+20, body.Y+20, 0, 120)
-	if scroll.Y != 0 {
-		t.Fatalf("nil-preview PinnedStage unexpectedly created an internal scroll region: scroll.Y=%g", scroll.Y)
+	h.Scroll(ui.Point{X: body.X + 20, Y: body.Y + 20}, 0, 120)
+	h.Frame()
+	if scroll.Y() != 0 {
+		t.Fatalf("nil-preview PinnedStage unexpectedly created an internal scroll region: scroll.Y=%g", scroll.Y())
 	}
 }

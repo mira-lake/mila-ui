@@ -7,10 +7,13 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -21,44 +24,51 @@ import (
 func TestStepperRunningArcPaintsWithoutRebuilding(t *testing.T) {
 	for _, style := range []stepper.Style{stepper.StepperNumbers, stepper.StepperIcons, stepper.StepperDots} {
 		for _, reduced := range []bool{false, true} {
-			builds := 0
-			items := []stepper.StepItem{{ID: "run", Title: "Running", State: status.StatusRunning}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				stepper.Stepper(c, items, stepper.Options{Style: style, ReduceMotion: reduced})
-			}, 300, 100)
-			before := builds
-			pixels := bytes.Clone(tt.Image().Pix)
-			tt.Advance(300 * time.Millisecond)
-			if builds != before || bytes.Equal(pixels, tt.Image().Pix) || items[0].State != status.StatusRunning {
-				t.Fatalf("style=%v reduced=%v: orbit stopped, rebuilt or changed supplied facts", style, reduced)
+			items := ui.NewSignalFunc([]stepper.StepItem{{ID: "run", Title: "Running", State: status.StatusRunning}}, slices.Equal)
+			h := testkit.New(t, func() {
+				stepper.Stepper(items, stepper.Options{Style: style, ReduceMotion: reduced})
+			}, testkit.WithSize(300, 100))
+			h.SettleFrames(2)
+			pixels := bytes.Clone(h.Image().Pix)
+			h.AssertBudget("running-orbit", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+				h.Advance(300 * time.Millisecond)
+			})
+			if reduced {
+				if !bytes.Equal(pixels, h.Image().Pix) || h.Timers() != 0 || h.FrameRequested() {
+					t.Fatalf("style=%v reduced=true: expected static mark with zero timers/frames, timers=%d frame=%v", style, h.Timers(), h.FrameRequested())
+				}
+			} else {
+				if bytes.Equal(pixels, h.Image().Pix) || items.Peek()[0].State != status.StatusRunning {
+					t.Fatalf("style=%v reduced=false: orbit stopped or changed supplied facts", style)
+				}
 			}
-			if _, ok := tt.AccessByRole(ui.RoleProgress, "加载中"); ok {
+			if _, ok := h.AccessByRole(ui.RoleProgress, "加载中"); ok {
 				t.Fatal("decorative spinner announced a second status")
 			}
-			tt.SetWindowActive(false)
-			tt.Advance(time.Second)
-			pixels = bytes.Clone(tt.Image().Pix)
-			tt.Advance(time.Second)
-			if tt.FramePending() || !bytes.Equal(pixels, tt.Image().Pix) {
-				t.Fatal("inactive stepper kept painting")
+			h.SetWindowActive(false)
+			h.Advance(time.Second)
+			pixels = bytes.Clone(h.Image().Pix)
+			h.Advance(time.Second)
+			if h.FrameRequested() || h.Timers() != 0 || !bytes.Equal(pixels, h.Image().Pix) {
+				t.Fatalf("inactive stepper kept painting: frame=%v timers=%d", h.FrameRequested(), h.Timers())
 			}
-			items[0].State = status.StatusDone
-			tt.SetWindowActive(true)
-			tt.Frame()
-			tt.Advance(time.Second)
-			before = builds
-			pixels = bytes.Clone(tt.Image().Pix)
-			tt.Advance(time.Second)
-			if builds != before || tt.FramePending() || !bytes.Equal(pixels, tt.Image().Pix) {
-				t.Fatal("completed stepper did not settle")
+			items.Set([]stepper.StepItem{{ID: "run", Title: "Running", State: status.StatusDone}})
+			h.SetWindowActive(true)
+			h.Frame()
+			h.Advance(time.Second)
+			pixels = bytes.Clone(h.Image().Pix)
+			h.AssertBudget("done-settled", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+				h.Advance(time.Second)
+			})
+			if h.FrameRequested() || h.Timers() != 0 || !bytes.Equal(pixels, h.Image().Pix) {
+				t.Fatalf("completed stepper did not settle: frame=%v timers=%d", h.FrameRequested(), h.Timers())
 			}
 		}
 	}
 }
 
 func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
-	for _, dark := range []bool{false, true} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		for _, phase := range []struct {
 			state status.State
 			todo  checklist.TodoStatus
@@ -68,26 +78,25 @@ func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 			{status.StatusRunning, checklist.TodoInProgress, "Task，处理中"},
 			{status.StatusDone, checklist.TodoCompleted, "Task，已完成"},
 		} {
-			var rect ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Width(300).Gap(20).Children(func() {
-					rect = status.TaskMarker(c, status.TaskMarkerOptions{State: phase.state}).Bounds()
-					stepper.Stepper(c, []stepper.StepItem{{ID: "task", Title: "Task", State: phase.state}}, stepper.Options{Style: stepper.StepperIcons})
-					checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: "Checklist", Items: []checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: phase.state}}})
-					checklist.TodoList(c, checklist.TodoOptions{Items: []checklist.TodoItem{{ID: "task", Title: "Todo", Status: phase.todo}}})
+			var markerEl ui.Element
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(300), s.Gap(20)).Children(func() {
+					markerEl = status.TaskMarker(status.TaskMarkerOptions{State: phase.state})
+					stepper.Stepper([]stepper.StepItem{{ID: "task", Title: "Task", State: phase.state}}, stepper.Options{Style: stepper.StepperIcons})
+					checklist.TaskChecklist(checklist.TaskChecklistOptions{Title: "Checklist", Items: []checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: phase.state}}})
+					checklist.TodoList(checklist.TodoOptions{Items: []checklist.TodoItem{{ID: "task", Title: "Todo", Status: phase.todo}}})
 				})
-			}, 320, 400)
+			}, testkit.WithSize(320, 400), testkit.WithMode(mode))
+			h.SettleFrames(2)
 			if phase.state == status.StatusRunning {
-				// Compare the four arcs at a fixed point in the spinner's orbit.
-				// The tester starts at wall time and Advance may end between paints.
 				const orbit = 1200 * time.Millisecond
-				tt.Advance(orbit - time.Duration(tt.Now().UnixNano()%int64(orbit)))
-				tt.Frame()
+				h.Advance(orbit - time.Duration(h.Now().UnixNano()%int64(orbit)))
+				h.Frame()
 			} else {
-				tt.Advance(300 * time.Millisecond)
+				h.Advance(300 * time.Millisecond)
 			}
-			pixels := tt.Image()
+			rect := markerEl.Bounds()
+			pixels := h.Image()
 
 			crop := func(x, y float32) []byte {
 				var data []byte
@@ -100,13 +109,13 @@ func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 				return data
 			}
 			want := crop(rect.X, rect.Y)
-			step, ok := tt.AccessByRole(ui.RoleListItem, phase.name)
+			step, ok := h.AccessByRole(ui.RoleListItem, phase.name)
 			if !ok || !bytes.Equal(want, crop(step.Bounds.X+6, step.Bounds.Y+(button.Medium.Height()-16)/2)) {
-				t.Fatalf("dark=%v phase=%v: Stepper mark differs from shared task marker: ref=%v step=%v", dark, phase.state, rect, step.Bounds)
+				t.Fatalf("mode=%v phase=%v: Stepper mark differs from shared task marker: ref=%v step=%v", mode, phase.state, rect, step.Bounds)
 			}
-			row, ok := tt.AccessByRole(ui.RoleStatus, phase.name)
+			row, ok := h.AccessByRole(ui.RoleStatus, phase.name)
 			if !ok || !bytes.Equal(want, crop(row.Bounds.X, row.Bounds.Y+6)) {
-				t.Fatalf("dark=%v phase=%v: Checklist mark differs from shared task marker", dark, phase.state)
+				t.Fatalf("mode=%v phase=%v: Checklist mark differs from shared task marker", mode, phase.state)
 			}
 			todoName := "Todo，待办"
 			switch phase.todo {
@@ -115,12 +124,11 @@ func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 			case checklist.TodoCompleted:
 				todoName = "Todo，已完成"
 			}
-			todo, ok := tt.AccessByRole(ui.RoleListItem, todoName)
+			todo, ok := h.AccessByRole(ui.RoleListItem, todoName)
 			if !ok || !bytes.Equal(want, crop(todo.Bounds.X, todo.Bounds.Y+9)) {
-				t.Fatalf("dark=%v phase=%v: Todo mark differs: %+v", dark, phase.state, todo)
+				t.Fatalf("mode=%v phase=%v: Todo mark differs: %+v", mode, phase.state, todo)
 			}
-			saveStepperEvidence(t, phase.name+map[bool]string{true: "-dark", false: "-light"}[dark], pixels)
-
+			saveStepperEvidence(t, phase.name+"-"+string(mode), pixels)
 		}
 	}
 }
@@ -144,7 +152,9 @@ func saveStepperEvidence(t *testing.T, name string, img *image.RGBA) {
 
 func TestStepperDotStatusColors(t *testing.T) {
 	for _, o := range []theme.AppearanceOptions{
-		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
 		name := string(o.Mode)
@@ -152,31 +162,30 @@ func TestStepperDotStatusColors(t *testing.T) {
 			name += "-high-contrast"
 		}
 		t.Run(name, func(t *testing.T) {
-			a := theme.NewAppearance(o)
-			tok := a.Tokens()
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(a.Theme)
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					stepper.Stepper(c, []stepper.StepItem{
+			tok := theme.ResolveOptions(o, false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					stepper.Stepper([]stepper.StepItem{
 						{ID: "done", Title: "Done", State: status.StatusDone},
 						{ID: "failed", Title: "Failed", State: status.StatusFailed},
 					}, stepper.Options{Style: stepper.StepperDots, Vertical: true})
 				})
-			}, 320, 220)
-			tt.SetLocale("en")
+			}, testkit.WithSize(320, 220), testkit.WithAppearanceOptions(o))
+			h.SetLocale("en")
+			h.Frame()
 			for _, item := range []struct {
 				name string
-				mark ui.Color
+				mark s.Color
 			}{
 				{"Done, Completed", tok.Status.Success.Mark},
 				{"Failed, Failed", tok.Status.Danger.Mark},
 			} {
-				node, ok := tt.AccessByRole(ui.RoleListItem, item.name)
+				node, ok := h.AccessByRole(ui.RoleListItem, item.name)
 				if !ok {
-					t.Fatalf("missing %q status: %v", item.name, tt.Texts())
+					t.Fatalf("missing %q status: %v", item.name, h.Texts())
 				}
 				r := node.Bounds
-				p := tt.Image().RGBAAt(int(r.X+14), int(r.Y+button.Medium.Height()/2))
+				p := h.Image().RGBAAt(int(r.X+14), int(r.Y+button.Medium.Height()/2))
 				want := color.RGBA{R: item.mark.R, G: item.mark.G, B: item.mark.B, A: 255}
 				if p != want {
 					t.Errorf("%s marker = %v, want %v", item.name, p, want)

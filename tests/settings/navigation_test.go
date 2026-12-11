@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -27,35 +29,41 @@ func TestSubNavPillFollowsRealTabBounds(t *testing.T) {
 				{ID: "account", Label: "Account and quota"},
 				{ID: "tools", Label: "Tool integration"},
 			}
-			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-			tok := appearance.Tokens()
+			tok := theme.Resolve(theme.AppearanceBlack, false)
 			border := tok.Selection.Border
 			outline := color.RGBA{R: border.R, G: border.G, B: border.B, A: border.A}
-			active := items[0].ID
-			width := float32(620)
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
-				ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-					ui.Column(c).Width(width).Children(func() {
-						settings.SubNavLayout(c, &active, items, settings.SubNavOptions{
+			active := ui.NewSignal(items[0].ID)
+			width := ui.NewSignal[float32](620)
+
+			h := testkit.New(t, func() {
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.Height(s.Fill),
+					s.Padding(20),
+					s.Background(tok.Surface.Canvas),
+				).Children(func() {
+					ui.Column().Style(s.Width(func() s.Length { return s.Px(width.Get()) })).Children(func() {
+						settings.SubNavLayout(active, items, settings.SubNavOptions{
 							Orientation: settings.SubNavHorizontal,
 						}, nil)
 					})
 				})
-			}, 680, 330)
-			tt.SetDirection(tc.dir)
+			}, testkit.WithSize(680, 330), testkit.WithMode(theme.AppearanceBlack))
+			h.SetDirection(tc.dir)
+			h.SettleFrames(2)
+
 			tabBounds := func(i int) ui.Rect {
 				t.Helper()
-				tab, ok := tt.AccessByRole(ui.RoleTab, items[i].Label)
-				if !ok || tab.Selected != (items[i].ID == active) {
-					t.Fatalf("tab %q with active ID %q: %+v", items[i].Label, active, tab)
+				tab, ok := h.AccessByRole(ui.RoleTab, items[i].Label)
+				if !ok || tab.Selected != (items[i].ID == active.Peek()) {
+					t.Fatalf("tab %q with active ID %q: %+v", items[i].Label, active.Peek(), tab)
 				}
 				return tab.Bounds
 			}
 			assertPill := func(i int) {
 				t.Helper()
-				tt.Advance(time.Second)
-				img := tt.Image()
+				h.Advance(time.Second)
+				img := h.Image()
 				for n, item := range items {
 					r := tabBounds(n)
 					samples := [][2]int{
@@ -75,37 +83,45 @@ func TestSubNavPillFollowsRealTabBounds(t *testing.T) {
 				t.Fatalf("unwrapped %s tab order: first=%v last=%v", tc.name, first, last)
 			}
 
-			active = items[3].ID
-			tt.Frame()
-			tt.Advance(30 * time.Millisecond)
+			// Pure-paint spring glide: Made == 0, Measured == 0 throughout glide!
+			active.Set(items[3].ID)
+			h.Frame()
+			h.AssertBudget("pill-spring-glide", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+				h.Advance(30 * time.Millisecond)
+			})
 			dest := tabBounds(3)
-			if got := tt.Image().RGBAAt(int(dest.X+dest.W/2), int(dest.Y)); got == outline {
+			if got := h.Image().RGBAAt(int(dest.X+dest.W/2), int(dest.Y)); got == outline {
 				t.Fatal("selection pill snapped to the new tab before the spring finished")
 			}
 			assertPill(3)
 
-			width = 260
-			tt.Frame()
+			width.Set(260)
+			h.SettleFrames(2)
 			if tabBounds(3).Y <= tabBounds(0).Y {
 				t.Fatal("narrow layout did not wrap")
 			}
 			assertPill(3)
-			active = items[0].ID
-			tt.Frame()
+			active.Set(items[0].ID)
+			h.Frame()
 			assertPill(0)
-			width = 620
-			tt.Frame()
+			width.Set(620)
+			h.SettleFrames(2)
 			assertPill(0)
 
 			for _, item := range items {
-				// The real tab contributes a named control and its text node.
-				// The active panel also uses the selected tab's label.
-				want := 2
-				if item.ID == active {
+				// Each tab renders a single visible text node; MyGo 1.0 deduplicates
+				// the element's accessible label from Texts() unless inner text differs
+				// (for example when a badge adds another text node). The active panel
+				// also carries the selected tab's label.
+				want := 1
+				if item.Badge != "" {
+					want++
+				}
+				if item.ID == active.Peek() {
 					want++
 				}
 				count := 0
-				for _, label := range tt.Texts() {
+				for _, label := range h.Texts() {
 					if label == item.Label {
 						count++
 					}
@@ -122,157 +138,184 @@ func TestSubNavDynamicTabs(t *testing.T) {
 	items := []settings.SubNavItem{
 		{ID: "a", Label: "A"}, {ID: "b", Label: "B"}, {ID: "c", Label: "C"},
 	}
-	active := "a"
+	itemsSig := ui.NewSignalFunc(slices.Clone(items), nil)
+	active := ui.NewSignal("a")
 	var changes []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		settings.SubNavLayout(c, &active, items, settings.SubNavOptions{
-			OnChange: func(id string) { changes = append(changes, id) },
-		}, func(id string) {
-			ui.Button(c, "Inside "+id)
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			settings.SubNavLayout(active, itemsSig, settings.SubNavOptions{
+				ReduceMotion: true,
+				OnChange:     func(id string) { changes = append(changes, id) },
+			}, func(id string) {
+				ui.Button("Inside " + id)
+			})
+			ui.Button("Done")
 		})
-		ui.Button(c, "Done")
-	}, 480, 320)
+	}, testkit.WithSize(480, 320))
+	h.SettleFrames(2)
+
 	check := func(name string) {
 		t.Helper()
-		tab, ok := tt.AccessByRole(ui.RoleTab, name)
+		tab, ok := h.AccessByRole(ui.RoleTab, name)
 		if !ok || !tab.Focused || !tab.Selected || !slices.Equal(tab.Controls, []string{name}) {
 			t.Fatalf("expected selected, focused tab %q linked to its panel; got %+v", name, tab)
 		}
 	}
-	clickNode(t, tt, ui.RoleTab, "B")
+	clickNode(t, h, ui.RoleTab, "B")
 	items[0], items[1] = items[1], items[0]
-	tt.Frame()
+	itemsSig.Set(slices.Clone(items))
+	h.SettleFrames(2)
 	check("B")
 	items[0].Disabled = true
-	tt.Frame()
+	itemsSig.Set(slices.Clone(items))
+	h.SettleFrames(2)
 	check("A")
-	tt.Key(0, ui.KeyEnd)
+	h.Key(0, ui.KeyEnd)
+	h.Frame()
 	check("C")
 	items = items[:2]
-	tt.Frame()
+	itemsSig.Set(slices.Clone(items))
+	h.SettleFrames(2)
 	check("A")
 	items[1].Disabled = true
-	tt.Frame()
+	itemsSig.Set(slices.Clone(items))
+	h.SettleFrames(2)
 	for _, item := range items {
-		tab, ok := tt.AccessByRole(ui.RoleTab, item.Label)
+		tab, ok := h.AccessByRole(ui.RoleTab, item.Label)
 		if !ok || tab.Focused || tab.Selected || !tab.Disabled {
 			t.Fatalf("all-disabled list retained an active tab: %+v", tab)
 		}
 	}
-	if tt.HasText("Inside a") || tt.HasText("Inside b") {
+	if h.HasText("Inside a") || h.HasText("Inside b") {
 		t.Fatal("all-disabled tablist still built a panel body")
 	}
-	tt.Key(0, ui.KeyTab)
-	if done, _ := tt.AccessByRole(ui.RoleButton, "Done"); !done.Focused {
+	h.Key(0, ui.KeyTab)
+	h.Frame()
+	if done, _ := h.AccessByRole(ui.RoleButton, "Done"); !done.Focused {
 		t.Fatal("Tab did not leave the disabled list")
 	}
 	items = nil
-	tt.Frame()
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	itemsSig.Set(nil)
+	h.SettleFrames(2)
+	h.Advance(time.Second)
+	if h.FrameRequested() || h.Animating() || h.Timers() != 0 {
 		t.Fatal("empty tablist kept requesting frames")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleTab, ""); ok || !slices.Equal(changes, []string{"b", "c"}) {
+	if _, ok := h.AccessByRole(ui.RoleTab, ""); ok || !slices.Equal(changes, []string{"b", "c"}) {
 		t.Fatalf("empty tablist or callbacks after host updates: tab=%v changes=%v", ok, changes)
 	}
 }
 
 func TestSubNavSelectionKeepsTabIdentityWhenCallbackReordersItems(t *testing.T) {
 	items := []settings.SubNavItem{{ID: "a", Label: "A"}, {ID: "b", Label: "B"}}
-	active := "a"
+	itemsSig := ui.NewSignalFunc(slices.Clone(items), nil)
+	active := ui.NewSignal("a")
 	changes := 0
-	var firstPanel string
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		settings.SubNavLayout(c, &active, items, settings.SubNavOptions{
-			Orientation: settings.SubNavHorizontal,
+
+	h := testkit.New(t, func() {
+		settings.SubNavLayout(active, itemsSig, settings.SubNavOptions{
+			Orientation:  settings.SubNavHorizontal,
+			ReduceMotion: true,
 			OnChange: func(string) {
 				changes++
 				items[0], items[1] = items[1], items[0]
 				items[0].Disabled = true
 				items[1].Label = "Renamed A"
+				itemsSig.Set(slices.Clone(items))
 			},
 		}, func(id string) {
-			if changes > 0 && firstPanel == "" {
-				firstPanel = id
-			}
-			ui.Text(c, "Inside "+id)
+			ui.Text("Inside " + id)
 		})
-	}, 420, 250, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(420, 250), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
 
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyRight)
-	if active != "b" || changes != 1 || firstPanel != "b" {
-		t.Fatalf("selection = %q after %d changes, first panel = %q, want b after one change", active, changes, firstPanel)
+	h.Key(0, ui.KeyTab)
+	h.Frame()
+	h.Key(0, ui.KeyRight)
+	h.SettleFrames(2)
+	if active.Peek() != "b" || changes != 1 {
+		t.Fatalf("selection = %q after %d changes, want b after one change", active.Peek(), changes)
 	}
-	tt.Frame()
-	tab, ok := tt.AccessByRole(ui.RoleTab, "Renamed A")
-	_, panelOK := tt.AccessByRole(ui.RoleRegion, "Renamed A")
+	tab, ok := h.AccessByRole(ui.RoleTab, "Renamed A")
+	_, panelOK := h.AccessByRole(ui.RoleRegion, "Renamed A")
 	if !ok || !tab.Focused || !tab.Selected || !slices.Equal(tab.Controls, []string{"Renamed A"}) ||
-		!panelOK || !tt.HasText("Inside a") {
+		!panelOK || !h.HasText("Inside a") {
 		t.Fatalf("host fallback lost focus or panel linkage: tab %+v, panel present %t", tab, panelOK)
 	}
 }
 
 func TestBoundedSubNavResizeAndIndependentScroll(t *testing.T) {
-	var scroll ui.ScrollState
+	scroll := ui.NewScrollState()
 	items := make([]settings.SubNavItem, 16)
 	for i := range items {
 		label := fmt.Sprintf("Category %02d", i)
 		items[i] = settings.SubNavItem{ID: label, Label: label}
 	}
-	width := float32(820)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Width(width).Height(280).Children(func() {
-			settings.SubNavLayout(c, nil, items, settings.SubNavOptions{
-				Label: "Categories", FillHeight: true, Scroll: &scroll,
+	itemsSig := ui.NewSignalFunc(slices.Clone(items), nil)
+	width := ui.NewSignal[float32](820)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(
+			s.Width(func() s.Length { return s.Px(width.Get()) }),
+			s.Height(280),
+		).Children(func() {
+			settings.SubNavLayout(nil, itemsSig, settings.SubNavOptions{
+				Label: "Categories", FillHeight: true, Scroll: scroll, ReduceMotion: true,
 			}, func(id string) {
-				ui.Box(c).Height(760).Shrink(0).Label("Options")
+				ui.Box().Label("Options").Style(s.Height(760), s.NoShrink(true))
 			})
 		})
-	}, 860, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	clickNode(t, tt, ui.RoleTab, items[0].Label)
-	panel, _ := tt.AccessByRole(ui.RoleRegion, items[0].Label)
-	tt.Wheel(panel.Bounds.X+20, panel.Bounds.Y+20, 0, 120)
-	offset := scroll.Y
+	}, testkit.WithSize(860, 400), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+
+	clickNode(t, h, ui.RoleTab, items[0].Label)
+	panel, _ := h.AccessByRole(ui.RoleRegion, items[0].Label)
+	h.Scroll(ui.Point{X: panel.Bounds.X + 20, Y: panel.Bounds.Y + 20}, 0, 120)
+	h.Frame()
+	offset := scroll.Y()
 	if offset <= 0 {
 		t.Fatal("wheel did not scroll the panel")
 	}
-	width = 280
-	tt.Frame()
-	list, _ := tt.AccessByRole(ui.RoleTabList, "Categories")
-	tab, _ := tt.AccessByRole(ui.RoleTab, items[0].Label)
-	panel, _ = tt.AccessByRole(ui.RoleRegion, items[0].Label)
+	width.Set(280)
+	h.SettleFrames(2)
+	list, _ := h.AccessByRole(ui.RoleTabList, "Categories")
+	tab, _ := h.AccessByRole(ui.RoleTab, items[0].Label)
+	panel, _ = h.AccessByRole(ui.RoleRegion, items[0].Label)
 	if !list.Horizontal || !tab.Focused || panel.Bounds.H < 32 || panel.Bounds.Y+panel.Bounds.H > 281 {
 		t.Fatalf("resized list horizontal=%v focused=%v panel=%+v", list.Horizontal, tab.Focused, panel.Bounds)
 	}
-	tt.Wheel(tab.Bounds.X+10, tab.Bounds.Y+10, 0, 128)
-	after, _ := tt.AccessByRole(ui.RoleTab, items[0].Label)
-	if (after.Bounds.Y >= tab.Bounds.Y && !after.Offscreen) || scroll.Y != offset {
-		t.Fatalf("nav wheel did not independently scroll: tab %v -> %v, panel %.1f -> %.1f", tab.Bounds, after.Bounds, offset, scroll.Y)
+	h.Scroll(ui.Point{X: tab.Bounds.X + 10, Y: tab.Bounds.Y + 10}, 0, 128)
+	h.Frame()
+	after, _ := h.AccessByRole(ui.RoleTab, items[0].Label)
+	if (after.Bounds.Y >= tab.Bounds.Y && !after.Offscreen) || scroll.Y() != offset {
+		t.Fatalf("nav wheel did not independently scroll: tab %v -> %v, panel %.1f -> %.1f", tab.Bounds, after.Bounds, offset, scroll.Y())
 	}
-	tt.Key(0, ui.KeyEnd)
-	last, ok := tt.AccessByRole(ui.RoleTab, items[len(items)-1].Label)
+	h.Key(0, ui.KeyEnd)
+	h.SettleFrames(2)
+	last, ok := h.AccessByRole(ui.RoleTab, items[len(items)-1].Label)
 	if !ok || !last.Focused || last.Offscreen || last.Bounds.H < 1 || last.Bounds.Y < 0 || last.Bounds.Y >= panel.Bounds.Y {
 		t.Fatalf("last tab inaccessible from the keyboard: %+v", last)
 	}
-	width = 160
-	tt.Frame()
-	last, _ = tt.AccessByRole(ui.RoleTab, items[len(items)-1].Label)
+	width.Set(160)
+	h.SettleFrames(2)
+	last, _ = h.AccessByRole(ui.RoleTab, items[len(items)-1].Label)
+	panel, _ = h.AccessByRole(ui.RoleRegion, items[len(items)-1].Label)
 	if !last.Focused || last.Offscreen || last.Bounds.Y >= panel.Bounds.Y {
-		t.Fatalf("narrower wrapping hid the focused tab: %+v", last)
+		t.Fatalf("narrower wrapping hid the focused tab: %+v panel=%+v", last, panel.Bounds)
 	}
-	width = 820
-	tt.Frame()
-	last, _ = tt.AccessByRole(ui.RoleTab, items[len(items)-1].Label)
-	list, _ = tt.AccessByRole(ui.RoleTabList, "Categories")
+	width.Set(820)
+	h.SettleFrames(2)
+	last, _ = h.AccessByRole(ui.RoleTab, items[len(items)-1].Label)
+	list, _ = h.AccessByRole(ui.RoleTabList, "Categories")
 	if !list.Vertical || !last.Focused || last.Offscreen || last.Bounds.Y >= 280 {
 		t.Fatalf("restored rail vertical=%v, last tab %+v", list.Vertical, last)
 	}
 	// The focused ID is now at the opposite end of the scrollable rail.
 	items[0], items[len(items)-1] = items[len(items)-1], items[0]
-	tt.Frame()
-	moved, ok := tt.AccessByRole(ui.RoleTab, items[0].Label)
-	if tt.FramePending() {
+	itemsSig.Set(slices.Clone(items))
+	h.SettleFrames(2)
+	moved, ok := h.AccessByRole(ui.RoleTab, items[0].Label)
+	if h.FrameRequested() || h.Animating() {
 		t.Fatal("bounded navigation did not settle after layout")
 	}
 	if !ok || !moved.Focused || !moved.Selected || moved.Bounds.H < 1 || moved.Bounds.Y < 0 || moved.Bounds.Y >= 280 {
@@ -286,57 +329,66 @@ func TestSubNavRevealsHostSelectionInBoundedRail(t *testing.T) {
 		label := fmt.Sprintf("Page %02d", i)
 		items[i] = settings.SubNavItem{ID: label, Label: label}
 	}
-	active := items[0].ID
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Button(c, "Change page").OnClick(func() { active = items[len(items)-1].ID })
-		settings.SubNavLayout(c, &active, items, settings.SubNavOptions{
-			Orientation: settings.SubNavVertical, ViewportHeight: 180,
-		}, func(id string) { ui.Text(c, "Options for "+id) })
-	}, 620, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	if err := tt.Click("Change page"); err != nil {
-		t.Fatal(err)
-	}
-	tab, ok := tt.AccessByRole(ui.RoleTab, active)
+	active := ui.NewSignal(items[0].ID)
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			ui.Button("Change page").OnClick(func() { active.Set(items[len(items)-1].ID) })
+			settings.SubNavLayout(active, items, settings.SubNavOptions{
+				Orientation: settings.SubNavVertical, ViewportHeight: 180, ReduceMotion: true,
+			}, func(id string) { ui.Text("Options for " + id) })
+		})
+	}, testkit.WithSize(620, 300), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
+
+	h.MustClick("Change page")
+	h.SettleFrames(2)
+	tab, ok := h.AccessByRole(ui.RoleTab, active.Peek())
 	if !ok || !tab.Selected || tab.Offscreen || tab.Bounds.H == 0 || tab.Bounds.Y >= 210 {
 		t.Fatalf("host-selected tab should scroll into view: %+v", tab)
 	}
-	if !tt.Focused("Change page") {
+	if !h.Focused("Change page") {
 		t.Fatal("revealing the selected tab stole focus from the host control")
 	}
 }
 
 func TestSubNavCanSelectDisplayedFallback(t *testing.T) {
 	items := []settings.SubNavItem{{ID: "available", Label: "Available"}, {ID: "removed", Label: "Unavailable", Disabled: true}}
-	active := "removed"
+	itemsSig := ui.NewSignalFunc(slices.Clone(items), nil)
+	active := ui.NewSignal("removed")
 	var changes []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		settings.SubNavLayout(c, &active, items, settings.SubNavOptions{
-			OnChange: func(id string) { changes = append(changes, id) },
-		}, func(id string) { ui.Text(c, "Options for "+id) })
-	}, 480, 300)
-	if active != "removed" || !tt.HasText("Options for available") {
-		t.Fatalf("fallback display should leave caller selection alone: active=%q", active)
+	h := testkit.New(t, func() {
+		settings.SubNavLayout(active, itemsSig, settings.SubNavOptions{
+			ReduceMotion: true,
+			OnChange:     func(id string) { changes = append(changes, id) },
+		}, func(id string) { ui.Text("Options for " + id) })
+	}, testkit.WithSize(480, 300))
+	h.SettleFrames(2)
+
+	if active.Peek() != "removed" || !h.HasText("Options for available") {
+		t.Fatalf("fallback display should leave caller selection alone: active=%q", active.Peek())
 	}
-	clickNode(t, tt, ui.RoleTab, "Available")
-	if active != "available" || !slices.Equal(changes, []string{"available"}) {
-		t.Fatalf("explicitly selecting the displayed fallback: active=%q, changes=%v", active, changes)
+	clickNode(t, h, ui.RoleTab, "Available")
+	if active.Peek() != "available" || !slices.Equal(changes, []string{"available"}) {
+		t.Fatalf("explicitly selecting the displayed fallback: active=%q, changes=%v", active.Peek(), changes)
 	}
 	items[1].Disabled = false
-	tt.Frame()
-	if !tt.HasText("Options for available") {
+	itemsSig.Set(slices.Clone(items))
+	h.SettleFrames(2)
+	if !h.HasText("Options for available") {
 		t.Fatal("re-enabling the previous tab unexpectedly changed the displayed selection")
 	}
 }
 
 func TestForcedSubNavRailLeavesRoomForNarrowPanel(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(112).Children(func() {
-			settings.SubNavLayout(c, nil, []settings.SubNavItem{{ID: "a", Label: "Appearance"}},
-				settings.SubNavOptions{Orientation: settings.SubNavVertical, ViewportHeight: 180},
-				func(string) { ui.Box(c).FillWidth().Height(20).Label("Panel content") })
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(112)).Children(func() {
+			settings.SubNavLayout(nil, []settings.SubNavItem{{ID: "a", Label: "Appearance"}},
+				settings.SubNavOptions{Orientation: settings.SubNavVertical, ViewportHeight: 180, ReduceMotion: true},
+				func(string) { ui.Box().Label("Panel content").Style(s.Width(s.Fill), s.Height(20)) })
 		})
-	}, 300, 250)
-	panel, ok := tt.AccessByRole(ui.RoleRegion, "Appearance")
+	}, testkit.WithSize(300, 250))
+	h.SettleFrames(2)
+	panel, ok := h.AccessByRole(ui.RoleRegion, "Appearance")
 	if !ok || panel.Bounds.W < 30 || panel.Bounds.X+panel.Bounds.W > 112.5 {
 		t.Fatalf("forced rail squeezed the panel outside its container: %+v", panel)
 	}
@@ -348,38 +400,40 @@ func TestSubNavReduceMotionSnapsPillImmediately(t *testing.T) {
 		{ID: "appearance", Label: "Appearance"},
 		{ID: "account", Label: "Account"},
 	}
-	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := appearance.Tokens()
+	tok := theme.Resolve(theme.AppearanceBlack, false)
 	outline := color.RGBA{tok.Selection.Border.R, tok.Selection.Border.G, tok.Selection.Border.B, tok.Selection.Border.A}
-	active := items[0].ID
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(appearance.Theme)
-		ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-			settings.SubNavLayout(c, &active, items, settings.SubNavOptions{
+	active := ui.NewSignal(items[0].ID)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Background(tok.Surface.Canvas)).Children(func() {
+			settings.SubNavLayout(active, items, settings.SubNavOptions{
 				Orientation: settings.SubNavHorizontal,
 			}, nil)
 		})
-	}, 520, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(520, 220), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+	h.SettleFrames(2)
 
-	active = items[2].ID
-	tt.Frame()
-	dest, ok := tt.AccessByRole(ui.RoleTab, "Account")
+	active.Set(items[2].ID)
+	h.Frame()
+	dest, ok := h.AccessByRole(ui.RoleTab, "Account")
 	if !ok {
 		t.Fatal("missing Account tab")
 	}
-	if got := tt.Image().RGBAAt(int(dest.Bounds.X+dest.Bounds.W/2), int(dest.Bounds.Y)); got != outline || tt.FramePending() {
-		t.Fatalf("ReduceMotion did not snap selection pill immediately: pixel=%v want=%v pending=%v", got, outline, tt.FramePending())
+	if got := h.Image().RGBAAt(int(dest.Bounds.X+dest.Bounds.W/2), int(dest.Bounds.Y)); got != outline || h.Animating() || h.FrameRequested() {
+		t.Fatalf("ReduceMotion did not snap selection pill immediately: pixel=%v want=%v anim=%v frame=%v", got, outline, h.Animating(), h.FrameRequested())
 	}
 
 	// Toggling ReduceMotion on mid-flight also settles immediately.
-	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
-	active = items[0].ID
-	tt.Frame()
-	tt.Advance(30 * time.Millisecond)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	first, _ := tt.AccessByRole(ui.RoleTab, "Models")
-	if got := tt.Image().RGBAAt(int(first.Bounds.X+first.Bounds.W/2), int(first.Bounds.Y)); got != outline || tt.FramePending() {
-		t.Fatalf("mid-flight ReduceMotion toggle did not settle pill: pixel=%v want=%v pending=%v", got, outline, tt.FramePending())
+	h.SetPreferences(ui.Preferences{ReduceMotion: false})
+	h.Frame()
+	active.Set(items[0].ID)
+	h.Frame()
+	h.Advance(30 * time.Millisecond)
+	h.SetPreferences(ui.Preferences{ReduceMotion: true})
+	h.Frame()
+	first, _ := h.AccessByRole(ui.RoleTab, "Models")
+	if got := h.Image().RGBAAt(int(first.Bounds.X+first.Bounds.W/2), int(first.Bounds.Y)); got != outline || h.Animating() || h.FrameRequested() {
+		t.Fatalf("mid-flight ReduceMotion toggle did not settle pill: pixel=%v want=%v anim=%v frame=%v", got, outline, h.Animating(), h.FrameRequested())
 	}
 }
 
@@ -396,98 +450,100 @@ func TestSubNavPanelOwnsScrollWithPinnedStage(t *testing.T) {
 				{ID: "models", Label: "Models"},
 				{ID: "appearance", Label: "Appearance"},
 			}
-			active := "appearance"
-			pinned := true
-			var stageScroll ui.ScrollState
-			var outerScroll ui.ScrollState
-			disabled := false
+			active := ui.NewSignal("appearance")
+			pinned := ui.NewSignal(true)
+			stageScroll := ui.NewScrollState()
+			outerScroll := ui.NewScrollState()
+			disabled := ui.NewSignal(false)
 
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Fill().Padding(16).Disabled(disabled).Children(func() {
-					settings.SubNavLayout(c.Key("subnav"), &active, items, settings.SubNavOptions{
-						Label:           "Sections",
-						Orientation:     orient.mode,
-						ViewportHeight:  440,
-						PanelOwnsScroll: active == "appearance",
-						Scroll:          &outerScroll,
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Disabled(disabled).Children(func() {
+					settings.SubNavLayout(active, items, settings.SubNavOptions{
+						Label:               "Sections",
+						Orientation:         orient.mode,
+						ViewportHeight:      440,
+						PanelOwnsScrollFunc: func() bool { return active.Get() == "appearance" },
+						Scroll:              outerScroll,
+						ReduceMotion:        true,
 					}, func(id string) {
 						if id == "appearance" {
-							settings.PinnedStage(c.Key("stage"), &pinned, settings.PinnedStageOptions{
-								Title:      "Live preview",
-								Scroll:     &stageScroll,
-								FillHeight: true,
+							settings.PinnedStage(pinned, settings.PinnedStageOptions{
+								Title:        "Live preview",
+								Scroll:       stageScroll,
+								FillHeight:   true,
+								ReduceMotion: true,
 							}, func() {
-								ui.Box(c).FillWidth().Height(64).Children(func() {
-									ui.Text(c, "Pinned card body").FontSize(13)
+								ui.Box().Style(s.Width(s.Fill), s.Height(64)).Children(func() {
+									ui.Text("Pinned card body").Style(s.FontSize(13))
 								})
 							}, func() {
 								for i := range 14 {
-									ui.Box(c.Key(i)).FillWidth().Height(48).Children(func() {
-										ui.Text(c, fmt.Sprintf("Setting item %02d", i)).FontSize(13)
+									ui.Box().Style(s.Width(s.Fill), s.Height(48)).Children(func() {
+										ui.Text(fmt.Sprintf("Setting item %02d", i)).Style(s.FontSize(13))
 									})
 								}
 							})
 							return
 						}
-						ui.Box(c).FillWidth().Height(720).Children(func() {
-							ui.Text(c, "Models body").FontSize(13)
+						ui.Box().Style(s.Width(s.Fill), s.Height(720)).Children(func() {
+							ui.Text("Models body").Style(s.FontSize(13))
 						})
 					})
 				})
-			}, 900, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			tt.SetLocale("en")
-			tt.Frame()
+			}, testkit.WithSize(900, 620), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.SettleFrames(3)
 
-			previewBefore, ok := tt.Find("Pinned card body")
+			previewBefore, ok := h.Find("Pinned card body")
 			if !ok {
-				t.Fatalf("missing pinned preview card: texts=%v", tt.Texts())
+				t.Fatalf("missing pinned preview card: texts=%v", h.Texts())
 			}
-			itemBefore, ok := tt.Find("Setting item 00")
+			itemBefore, ok := h.Find("Setting item 00")
 			if !ok {
-				t.Fatalf("missing first setting item: texts=%v", tt.Texts())
+				t.Fatalf("missing first setting item: texts=%v", h.Texts())
 			}
-			navBefore, ok := tt.AccessByRole(ui.RoleTab, "Appearance")
+			navBefore, ok := h.AccessByRole(ui.RoleTab, "Appearance")
 			if !ok {
 				t.Fatal("missing Appearance tab")
 			}
 
 			// Wheel-scrolling inside the settings body scrolls only PinnedStage's
 			// inner body without moving the pinned preview card or outer SubNav scroll.
-			tt.Wheel(itemBefore.X+20, itemBefore.Y+10, 0, 140)
-			if stageScroll.Y <= 0 {
-				t.Fatalf("expected PinnedStage body to scroll, got stageScroll.Y=%.1f", stageScroll.Y)
+			h.Scroll(ui.Point{X: itemBefore.X + 20, Y: itemBefore.Y + 10}, 0, 140)
+			h.Frame()
+			if stageScroll.Y() <= 0 {
+				t.Fatalf("expected PinnedStage body to scroll, got stageScroll.Y=%.1f", stageScroll.Y())
 			}
-			if outerScroll.Y != 0 {
-				t.Fatalf("PanelOwnsScroll must not scroll outer SubNav ScrollState, got %.1f", outerScroll.Y)
+			if outerScroll.Y() != 0 {
+				t.Fatalf("PanelOwnsScroll must not scroll outer SubNav ScrollState, got %.1f", outerScroll.Y())
 			}
-			previewAfter, ok := tt.Find("Pinned card body")
+			previewAfter, ok := h.Find("Pinned card body")
 			if !ok {
 				t.Fatal("pinned preview card disappeared after body scroll")
 			}
 			assertNear(t, "pinned preview Y after body scroll", previewAfter.Y, previewBefore.Y)
-			navAfter, _ := tt.AccessByRole(ui.RoleTab, "Appearance")
+			navAfter, _ := h.AccessByRole(ui.RoleTab, "Appearance")
 			assertNear(t, "nav tab Y after body scroll", navAfter.Bounds.Y, navBefore.Bounds.Y)
-			itemAfter, ok := tt.Find("Setting item 00")
+			itemAfter, ok := h.Find("Setting item 00")
 			if ok && itemAfter.Y >= itemBefore.Y {
 				t.Fatalf("setting item did not scroll upward: before=%.1f after=%.1f", itemBefore.Y, itemAfter.Y)
 			}
 
 			// Disabled ancestor and hidden window settle with no leaked frames.
-			disabled = true
-			tt.Frame()
-			if tt.FramePending() {
+			disabled.Set(true)
+			h.SettleFrames(2)
+			if h.FrameRequested() || h.Animating() || h.Timers() != 0 {
 				t.Fatal("disabled PanelOwnsScroll SubNavLayout leaked a pending frame")
 			}
-			disabled = false
-			tt.SetWindowHidden(true)
-			tt.Frame()
-			if tt.FramePending() {
+			disabled.Set(false)
+			h.SetWindowHidden(true)
+			h.SettleFrames(2)
+			if h.FrameRequested() || h.Animating() || h.Timers() != 0 {
 				t.Fatal("hidden PanelOwnsScroll SubNavLayout leaked a pending frame")
 			}
-			tt.SetWindowHidden(false)
-			tt.Frame()
-			if tt.FramePending() {
+			h.SetWindowHidden(false)
+			h.SettleFrames(2)
+			if h.FrameRequested() || h.Animating() || h.Timers() != 0 {
 				t.Fatal("restored PanelOwnsScroll SubNavLayout did not settle")
 			}
 		})

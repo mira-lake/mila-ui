@@ -1,6 +1,7 @@
 package settings
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -43,26 +44,36 @@ const (
 // When ModifiedCount > 0 and OnReset is non-nil, a quiet group-level reset
 // action appears in the section header. Actions renders optional custom header
 // controls beside reset. Disabled propagates muted presentation to rows
-// created through Scope.
+// created through Scope. Optional *Func fields override their static
+// counterparts reactively when non-nil.
 type SectionOptions struct {
-	Title         string
-	Description   string
-	Surface       SectionSurface
-	Tone          Tone
-	ModifiedCount int
-	ResetLabel    string
-	OnReset       func()
-	Actions       func()
-	Disabled      bool
+	Title             string
+	TitleFunc         func() string
+	Description       string
+	DescriptionFunc   func() string
+	Surface           SectionSurface
+	SurfaceFunc       func() SectionSurface
+	Tone              Tone
+	ToneFunc          func() Tone
+	ModifiedCount     int
+	ModifiedCountFunc func() int
+	ResetLabel        string
+	ResetLabelFunc    func() string
+	OnReset           func()
+	Actions           func()
+	Disabled          bool
+	DisabledFunc      func() bool
+	ReduceMotion      bool
+	ReduceMotionFunc  func() bool
 }
 
 // Scope tracks row cadence inside a Section or Nested block so consecutive
 // rows receive consistent hairlines and surface padding without manual
 // bookkeeping.
 type Scope struct {
-	surface  SectionSurface
+	surface  func() SectionSurface
 	nested   bool
-	disabled bool
+	disabled func() bool
 	count    int
 }
 
@@ -71,9 +82,13 @@ type Scope struct {
 // Rows built through the provided *Scope omit outer card chrome and top rules,
 // keep trailing controls flush with enclosing section rows, and separate
 // consecutive items with quiet horizontal hairlines.
-func Nested(c *ui.Context, body func(s *Scope)) ui.Element {
-	scope := &Scope{surface: SurfaceFlat, nested: true}
-	return ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
+func Nested(body func(s *Scope)) ui.Element {
+	scope := &Scope{
+		surface:  func() SectionSurface { return SurfaceFlat },
+		nested:   true,
+		disabled: func() bool { return false },
+	}
+	return ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0)).Children(func() {
 		if body != nil {
 			body(scope)
 		}
@@ -84,90 +99,195 @@ func Nested(c *ui.Context, body func(s *Scope)) ui.Element {
 // Rows constructed through the provided *Scope automatically inherit the
 // section's surface style and disabled state and get consistent inter-row
 // dividers.
-func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
-	tok := theme.TokensOf(c)
-	if o.Tone > ToneDanger {
-		o.Tone = ToneNeutral
-	}
-	tone := statusTone(&tok, o.Tone)
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Role(ui.RoleGroup)
-	if o.Title != "" {
-		root.Label(o.Title)
-	}
-	return root.Children(func() {
-		showReset := o.ModifiedCount > 0 && o.OnReset != nil
-		// Reserve the header bar whenever OnReset is wired, even without Title,
-		// so toggling ModifiedCount from 0 to >0 never shifts content downward.
-		hasHeader := o.Title != "" || o.Description != "" || o.Actions != nil || o.OnReset != nil
-		if hasHeader {
-			ui.Column(c.Key("header")).FillWidth().MinWidth(0).Gap(4).Children(func() {
-				// MinHeight(22) aligns the section title and trailing reset
-				// micro-action on the same baseline with zero vertical jump
-				// when ModifiedCount toggles between 0 and > 0.
-				if o.Title != "" || o.Actions != nil || o.OnReset != nil {
-					ui.Row(c.Key("header-top")).FillWidth().MinWidth(0).MinHeight(22).Gap(10).
-						AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-						if o.Title != "" {
-							ink := tok.Text.Primary
-							if o.Disabled {
-								ink = tok.Disabled.Text
-							} else if o.Tone != ToneNeutral {
-								ink = tone.Text
-							}
-							ui.Text(c, o.Title).FontSize(tok.Typography.Subheading - 1).FontWeight(600).LineHeight(theme.LineHeightHeading).
-								TextColor(ink).Grow(1).MinWidth(0)
-						} else {
-							ui.Box(c).Grow(1)
-						}
-						if showReset || o.Actions != nil {
-							ui.Row(c.Key("actions")).Shrink(0).Gap(6).AlignItems(ui.Center).
-								Disabled(o.Disabled).Children(func() {
-								if o.Actions != nil {
-									o.Actions()
-								}
-								if showReset {
-									label := o.ResetLabel
-									if label == "" {
-										label = i18nui.Text(c, "settingsResetCount", map[string]any{"count": o.ModifiedCount})
-									}
-									renderSectionReset(c.Key("reset-section"), &tok, label, o.Disabled, o.OnReset)
-								}
-							})
-						}
-					})
-				}
-				if o.Description != "" {
-					ink := tok.Text.Tertiary
-					if o.Disabled {
-						ink = tok.Disabled.Text
-					}
-					ui.Text(c, o.Description).FontSize(tok.Typography.Caption + 0.5).TextColor(ink).LineHeight(1.48)
-				}
-			})
-		}
+func Section(o SectionOptions, body func(s *Scope)) ui.Element {
+	c := ui.Current()
+	readTitle := optString(o.Title, o.TitleFunc)
+	readDesc := optString(o.Description, o.DescriptionFunc)
+	readSurface := optSurface(o.Surface, o.SurfaceFunc)
+	readTone := optTone(o.Tone, o.ToneFunc)
+	readModCount := optInt(o.ModifiedCount, o.ModifiedCountFunc)
+	readResetLabel := optString(o.ResetLabel, o.ResetLabelFunc)
+	readOwnDis := optBool(o.Disabled, o.DisabledFunc)
+	readReduce := optBool(o.ReduceMotion, o.ReduceMotionFunc)
 
-		scope := &Scope{surface: o.Surface, disabled: o.Disabled}
-		container := ui.Column(c.Key("body")).FillWidth().MinWidth(0).Gap(0).
-			Disabled(o.Disabled).DimDisabled(false)
-		if o.Surface == SurfaceGrouped {
-			tok.ApplyPanel(container)
-			if o.Tone != ToneNeutral {
-				container.Background(theme.Composite(tone.Surface, tok.Surface.Base)).Border(theme.BorderWidthBase, tone.Border)
-			}
-			container.Clip()
-			if tok.Mode == theme.AppearanceLight {
-				tok.Shadow.Subtle.Apply(container)
-			}
-		} else {
-			edge := tok.Border.Hairline
-			if tok.HighContrast {
-				edge = tok.Border.Subtle
-			}
-			if o.Tone != ToneNeutral {
-				edge = tone.Border
-			}
-			container.BorderWidth(1, 0, 0, 0).BorderColor(edge)
+	ownDisabled := ui.NewMemo(readOwnDis)
+	reduced := combineReduce(readReduce)
+	surfaceMemo := ui.NewMemo(readSurface)
+	toneMemo := ui.NewMemo(func() Tone {
+		t := readTone()
+		if t > ToneDanger {
+			return ToneNeutral
 		}
+		return t
+	})
+
+	root := ui.Column().
+		Role(ui.RoleGroup).
+		DimDisabled(false).
+		Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10))
+
+	if o.Title != "" || o.TitleFunc != nil {
+		root.Label(readTitle)
+	}
+
+	probe := attachHostProbe(root, ownDisabled.Get)
+	tokens := probe.Tokens()
+	hostDisabled := ui.NewMemo(func() bool {
+		return ownDisabled.Get() || probe.AncestorDisabled().Get()
+	})
+	root.AccessDisabled(hostDisabled)
+
+	showResetMemo := ui.NewMemo(func() bool {
+		return o.OnReset != nil && readModCount() > 0
+	})
+	hasHeaderMemo := ui.NewMemo(func() bool {
+		return readTitle() != "" || readDesc() != "" || o.Actions != nil || o.OnReset != nil
+	})
+	hasHeaderTopMemo := ui.NewMemo(func() bool {
+		return readTitle() != "" || o.Actions != nil || o.OnReset != nil
+	})
+	hasTitleMemo := ui.NewMemo(func() bool {
+		return readTitle() != ""
+	})
+	hasDescMemo := ui.NewMemo(func() bool {
+		return readDesc() != ""
+	})
+	hasTrailingMemo := ui.NewMemo(func() bool {
+		return showResetMemo.Get() || o.Actions != nil
+	})
+
+	return root.Children(func() {
+		ui.Show(hasHeaderMemo, func() {
+			ui.Column().
+				Disabled(ownDisabled).
+				DimDisabled(false).
+				Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4)).
+				Children(func() {
+					ui.Show(hasHeaderTopMemo, func() {
+						// MinHeight(22) aligns the section title and trailing reset
+						// micro-action on the same baseline with zero vertical jump
+						// when ModifiedCount toggles between 0 and > 0.
+						ui.Row().Style(
+							s.Width(s.Fill),
+							s.MinWidth(0),
+							s.MinHeight(22),
+							s.Gap(10),
+							s.Align(s.Center),
+							s.Justify(s.SpaceBetween),
+						).Children(func() {
+							ui.Show(hasTitleMemo, func() {
+								ui.Text(readTitle).Style(
+									s.Grow(1),
+									s.MinWidth(0),
+									s.FontWeight(600),
+									s.LineHeight(theme.LineHeightHeading),
+									s.Dynamic(func() s.Attr {
+										tok := tokens.Get()
+										t := toneMemo.Get()
+										ink := tok.Text.Primary
+										if t != ToneNeutral {
+											ink = statusTone(tok, t).Text
+										}
+										return s.Of(
+											s.FontSize(tok.Typography.Subheading-1),
+											s.TextColor(ink),
+											s.Disabled(s.TextColor(tok.Disabled.Text)),
+										)
+									}),
+								)
+							}, func() {
+								ui.Box().Style(s.Grow(1))
+							})
+
+							ui.Show(hasTrailingMemo, func() {
+								ui.Row().
+									Disabled(ownDisabled).
+									Style(s.NoShrink(true), s.Gap(6), s.Align(s.Center)).
+									Children(func() {
+										if o.Actions != nil {
+											o.Actions()
+										}
+										ui.Show(showResetMemo, func() {
+											labelFn := func() string {
+												if l := readResetLabel(); l != "" {
+													return l
+												}
+												return i18nui.TextFor(i18nui.ResolveLocaleIn(c), "settingsResetCount", map[string]any{
+													"count": readModCount(),
+												})
+											}
+											renderSectionReset(probe, tokens, labelFn, ownDisabled, hostDisabled, reduced, o.OnReset)
+										})
+									})
+							})
+						})
+					})
+
+					ui.Show(hasDescMemo, func() {
+						ui.Text(readDesc).Style(
+							s.LineHeight(1.48),
+							s.Dynamic(func() s.Attr {
+								tok := tokens.Get()
+								return s.Of(
+									s.FontSize(tok.Typography.Caption+0.5),
+									s.TextColor(tok.Text.Tertiary),
+									s.Disabled(s.TextColor(tok.Disabled.Text)),
+								)
+							}),
+						)
+					})
+				})
+		})
+
+		scope := &Scope{
+			surface:  surfaceMemo.Get,
+			disabled: ownDisabled.Get,
+		}
+		container := ui.Column().
+			Disabled(ownDisabled).
+			DimDisabled(false).
+			Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Gap(0),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					surf := surfaceMemo.Get()
+					t := toneMemo.Get()
+					tone := statusTone(tok, t)
+					if surf == SurfaceGrouped {
+						attrs := []s.Attr{
+							tok.PanelStyle(),
+							s.Overflow(s.Clip),
+						}
+						if t != ToneNeutral {
+							attrs = append(attrs,
+								s.Background(theme.Composite(tone.Surface, tok.Surface.Base)),
+								s.BorderWidth(theme.BorderWidthBase),
+								s.BorderColor(tone.Border),
+							)
+						}
+						if tok.Mode == theme.AppearanceLight {
+							attrs = append(attrs, tok.Shadow.Subtle.Attr())
+						}
+						return s.Of(attrs...)
+					}
+					edge := tok.Border.Hairline
+					if tok.HighContrast {
+						edge = tok.Border.Subtle
+					}
+					if t != ToneNeutral {
+						edge = tone.Border
+					}
+					return s.Of(
+						s.Background(s.Color{}),
+						s.Radius(0),
+						s.Overflow(s.Visible),
+						s.BorderWidth(1, 0, 0, 0),
+						s.BorderColor(edge),
+					)
+				}),
+			)
 		container.Children(func() {
 			if body != nil {
 				body(scope)
@@ -176,94 +296,153 @@ func Section(c *ui.Context, o SectionOptions, body func(s *Scope)) ui.Element {
 	})
 }
 
-func (s *Scope) wrapItem(c *ui.Context, render func()) ui.Element {
-	if s == nil {
-		return ui.Column(c).FillWidth().MinWidth(0).Children(render)
+func (sc *Scope) wrapItem(render func()) ui.Element {
+	if sc == nil {
+		return ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(render)
 	}
-	showDivider := s.count > 0
-	s.count++
-	return ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+	showDivider := sc.count > 0
+	sc.count++
+	return ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
 		if showDivider {
-			divider.Divider(c.Key("sep"), divider.Options{Hairline: true, Decorative: true})
+			divider.Divider(divider.Options{Hairline: true, Decorative: true})
 		}
 		render()
 	})
 }
 
-func (s *Scope) resolve(disabled bool) (surface SectionSurface, nested bool, effectiveDisabled bool) {
-	if s == nil {
-		return SurfaceGrouped, false, disabled
+func (sc *Scope) resolve(optDis bool, optDisFn func() bool) (surface func() SectionSurface, nested bool, disabled func() bool) {
+	readLocal := optBool(optDis, optDisFn)
+	if sc == nil {
+		return func() SectionSurface { return SurfaceGrouped }, false, readLocal
 	}
-	return s.surface, s.nested, disabled || s.disabled
+	surf := sc.surface
+	if surf == nil {
+		surf = func() SectionSurface { return SurfaceGrouped }
+	}
+	scDis := sc.disabled
+	if scDis == nil {
+		return surf, sc.nested, readLocal
+	}
+	comb := ui.NewMemo(func() bool {
+		return readLocal() || scDis()
+	})
+	return surf, sc.nested, comb.Get
 }
 
 // Row adds a standard label-and-control setting row inside the section.
-func (s *Scope) Row(c *ui.Context, o RowOptions, control func()) ui.Element {
-	surface, nested, disabled := s.resolve(o.Disabled)
-	o.Disabled = disabled
-	return s.wrapItem(c, func() {
-		renderRow(c.Key("inner"), surface, nested, o, control)
+func (sc *Scope) Row(o RowOptions, control func()) ui.Element {
+	surface, nested, disabled := sc.resolve(o.Disabled, o.DisabledFunc)
+	o.Disabled = false
+	o.DisabledFunc = disabled
+	return sc.wrapItem(func() {
+		renderRow(surface, nested, o, control)
 	})
 }
 
 // StackedRow adds a header-over-control setting row inside the section, suited
 // for sliders, radio card grids, multi-line fields, or swatch matrices.
-func (s *Scope) StackedRow(c *ui.Context, o StackedRowOptions, control func()) ui.Element {
-	surface, nested, disabled := s.resolve(o.Disabled)
-	o.Disabled = disabled
-	return s.wrapItem(c, func() {
-		renderStackedRow(c.Key("inner"), surface, nested, o, control)
+func (sc *Scope) StackedRow(o StackedRowOptions, control func()) ui.Element {
+	surface, nested, disabled := sc.resolve(o.Disabled, o.DisabledFunc)
+	o.Disabled = false
+	o.DisabledFunc = disabled
+	return sc.wrapItem(func() {
+		renderStackedRow(surface, nested, o, control)
 	})
 }
 
 // DisclosureRow adds a progressive-disclosure row inside the section.
-func (s *Scope) DisclosureRow(c *ui.Context, expanded *bool, o DisclosureRowOptions, content func()) ui.Element {
-	surface, nested, disabled := s.resolve(o.Disabled)
-	o.Disabled = disabled
-	return s.wrapItem(c, func() {
-		renderDisclosureRow(c.Key("inner"), surface, nested, expanded, o, content)
+func (sc *Scope) DisclosureRow(expanded *ui.Signal[bool], o DisclosureRowOptions, content func()) ui.Element {
+	surface, nested, disabled := sc.resolve(o.Disabled, o.DisabledFunc)
+	o.Disabled = false
+	o.DisabledFunc = disabled
+	return sc.wrapItem(func() {
+		renderDisclosureRow(surface, nested, expanded, o, content)
 	})
 }
 
 // Block adds a custom full-width content slot inside the section.
-func (s *Scope) Block(c *ui.Context, o BlockOptions, content func()) ui.Element {
-	surface, nested, disabled := s.resolve(o.Disabled)
-	o.Disabled = disabled
-	return s.wrapItem(c, func() {
-		renderBlock(c.Key("inner"), surface, nested, o, content)
+func (sc *Scope) Block(o BlockOptions, content func()) ui.Element {
+	surface, nested, disabled := sc.resolve(o.Disabled, o.DisabledFunc)
+	o.Disabled = false
+	o.DisabledFunc = disabled
+	return sc.wrapItem(func() {
+		renderBlock(surface, nested, o, content)
 	})
 }
 
-func renderSectionReset(c *ui.Context, tok *theme.Tokens, label string, disabled bool, onReset func()) {
-	btn := button.Button(c, label, button.Options{
-		Style: button.Style{Size: button.Mini, Variant: button.Quiet, Disabled: disabled},
-		Icon:  icons.RotateCcw(),
-	}).Height(22).Padding(0, 7).Gap(4).Radius(tok.Radius.Control).
-		Tooltip(label).FontFeatures("tnum")
-	if !disabled {
-		btn.Cursor(ui.CursorPointer)
-	}
-	bg, edge, ink := ui.Transparent, ui.Transparent, tok.Status.Info.Text
-	switch {
-	case disabled:
-		ink = tok.Disabled.Text
-	case tok.Traits.StrokeElevation:
-		ink = tok.Text.Secondary
-		if btn.Pressed() {
-			edge = tok.Action.GhostBorderPressed
-			ink = tok.Action.OnGhost
-		} else if btn.Hovered() {
-			edge = tok.Action.GhostBorderHover
-			ink = tok.Action.OnGhost
+func renderSectionReset(
+	probe *hostProbe,
+	tokens ui.Reader[*theme.Tokens],
+	labelFn func() string,
+	ownDisabled *ui.Memo[bool],
+	hostDisabled *ui.Memo[bool],
+	reduced *ui.Memo[bool],
+	onReset func(),
+) {
+	btn := button.Button(labelFn, button.Options{
+		Style: button.Style{
+			Size:             button.Mini,
+			Variant:          button.Quiet,
+			DisabledFunc:     ownDisabled.Get,
+			ReduceMotionFunc: reduced.Get,
+		},
+		Icon: icons.RotateCcw(),
+	}).Tooltip(labelFn).Style(
+		s.Height(22),
+		s.Padding(0, 7),
+		s.Gap(4),
+		s.FontFeatures("tnum"),
+		s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			if tok.Traits.StrokeElevation {
+				return s.Of(
+					s.Radius(tok.Radius.Control),
+					s.Cursor(s.CursorPointer),
+					s.Background(s.Transparent),
+					s.BorderColor(s.Transparent),
+					s.TextColor(tok.Text.Secondary),
+					s.Hover(s.BorderColor(tok.Action.GhostBorderHover), s.TextColor(tok.Action.OnGhost)),
+					s.Pressed(s.BorderColor(tok.Action.GhostBorderPressed), s.TextColor(tok.Action.OnGhost)),
+					s.Disabled(
+						s.Background(s.Transparent),
+						s.BorderColor(s.Transparent),
+						s.TextColor(tok.Disabled.Text),
+						s.Cursor(s.CursorDefault),
+					),
+				)
+			}
+			return s.Of(
+				s.Radius(tok.Radius.Control),
+				s.Cursor(s.CursorPointer),
+				s.Background(tok.Status.Info.Surface),
+				s.BorderColor(s.Transparent),
+				s.TextColor(tok.Status.Info.Text),
+				s.Hover(
+					s.Background(tok.Selection.SurfaceHover),
+					s.BorderColor(tok.Selection.Border),
+					s.TextColor(tok.Selection.Text),
+				),
+				s.Pressed(
+					s.Background(tok.Selection.SurfacePressed),
+					s.BorderColor(tok.Selection.Border),
+					s.TextColor(tok.Selection.Text),
+				),
+				s.Disabled(
+					s.Background(s.Transparent),
+					s.BorderColor(s.Transparent),
+					s.TextColor(tok.Disabled.Text),
+					s.Cursor(s.CursorDefault),
+				),
+			)
+		}),
+	)
+	guard := attachPressReleaseGuard(btn, probe, hostDisabled.Peek, nil)
+	btn.OnClick(func() {
+		if !guard.AllowClick() || onReset == nil {
+			return
 		}
-	case btn.Pressed():
-		bg, edge, ink = tok.Selection.SurfacePressed, tok.Selection.Border, tok.Selection.Text
-	case btn.Hovered():
-		bg, edge, ink = tok.Selection.SurfaceHover, tok.Selection.Border, tok.Selection.Text
-	default:
-		bg = tok.Status.Info.Surface
-	}
-	btn.Background(bg).BorderColor(edge).TextColor(ink).OnClick(onReset)
+		onReset()
+	})
 }
 
 func statusTone(tok *theme.Tokens, tone Tone) theme.Tone {

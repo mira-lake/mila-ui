@@ -5,127 +5,147 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestDisclosureRowLocalReduceMotion(t *testing.T) {
-	var open bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		settings.DisclosureRow(c, &open, settings.DisclosureRowOptions{Title: "Advanced", ReduceMotion: true}, func() {
-			ui.Text(c, "Details")
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: "Advanced", ReduceMotion: true}, func() {
+			ui.Text("Details")
 		})
-	}, 320, 200)
-	tt.Key(0, ui.KeyTab)
+	}, testkit.WithSize(320, 200))
+	h.SettleFrames(2)
+	h.Key(0, ui.KeyTab)
+	h.Frame()
 	for _, want := range []bool{true, false} {
-		tt.Key(0, ui.KeySpace)
-		if open != want || tt.HasText("Details") != want || tt.FramePending() {
-			t.Fatalf("toggle to %t: open=%t visible=%t pending=%t", want, open, tt.HasText("Details"), tt.FramePending())
+		h.Key(0, ui.KeySpace)
+		h.Frame()
+		if open.Peek() != want || h.HasText("Details") != want || h.FrameRequested() || h.Animating() || h.Timers() != 0 {
+			t.Fatalf("toggle to %t: open=%t visible=%t frame=%t anim=%t timers=%d",
+				want, open.Peek(), h.HasText("Details"), h.FrameRequested(), h.Animating(), h.Timers())
 		}
 	}
 }
 
 func TestDisclosureRowScaledOpeningHeight(t *testing.T) {
-	var open bool
-	var heights [2]float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Padding(60).Gap(80).AlignItems(ui.Start).Children(func() {
+	open := ui.NewSignal(false)
+	var rows [2]ui.Element
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(60), s.Gap(80), s.Align(s.Start)).Children(func() {
 			for i, scale := range []float32{1, 1.5} {
-				ui.Column(c.Key(i)).Width(200).Scale(scale, scale).Children(func() {
-					row := settings.DisclosureRow(c, &open, settings.DisclosureRowOptions{Title: "Options"}, func() {
-						ui.Box(c).FillWidth().Height(120)
+				idx := i
+				ui.Column().Style(s.Width(200), s.Scale(scale)).Children(func() {
+					rows[idx] = settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: "Options"}, func() {
+						ui.Box().Style(s.Width(s.Fill), s.Height(120))
 					})
-					heights[i] = row.LayoutBounds().H
 				})
 			}
 		})
-	}, 640, 400)
-	tt.Frame()
-	closed := heights[0]
-	open = true
-	tt.Frame()
-	tt.Advance(80 * time.Millisecond)
-	tt.Frame()
-	mid := heights[0]
-	assertNear(t, "mid-opening layout height under scale", heights[1], mid)
-	tt.Advance(200 * time.Millisecond)
-	tt.Frame()
-	assertNear(t, "expanded layout height under scale", heights[1], heights[0])
-	if mid <= closed || mid >= heights[0] || heights[0]-closed < 120 || tt.FramePending() {
-		t.Fatalf("opening heights %.1f -> %.1f -> %.1f, pending=%t", closed, mid, heights[0], tt.FramePending())
+	}, testkit.WithSize(640, 400))
+	h.SettleFrames(2)
+	closed := rows[0].LayoutBounds().H
+	open.Set(true)
+	h.Frame()
+	h.Advance(80 * time.Millisecond)
+	mid0 := rows[0].LayoutBounds().H
+	mid1 := rows[1].LayoutBounds().H
+	assertNear(t, "mid-opening layout height under scale", mid1, mid0)
+	h.Advance(300 * time.Millisecond)
+	full0 := rows[0].LayoutBounds().H
+	full1 := rows[1].LayoutBounds().H
+	assertNear(t, "expanded layout height under scale", full1, full0)
+	if mid0 <= closed || mid0 >= full0 || full0-closed < 120 || h.FrameRequested() || h.Animating() {
+		t.Fatalf("opening heights %.1f -> %.1f -> %.1f, frame=%t anim=%t", closed, mid0, full0, h.FrameRequested(), h.Animating())
 	}
 }
 
 type motionHost struct {
-	disabled, lateDisabled bool
-	top                    float32
+	disabled     *ui.Signal[bool]
+	lateDisabled *ui.Signal[bool]
+	top          *ui.Signal[float32]
 }
 
-func (h *motionHost) build(c *ui.Context, content func()) {
-	parent := ui.Column(c).Absolute().Top(h.top).Width(340).Disabled(h.disabled).DimDisabled(false).Children(content)
-	if h.lateDisabled {
-		parent.Disabled(true)
+func newMotionHost() *motionHost {
+	return &motionHost{
+		disabled:     ui.NewSignal(false),
+		lateDisabled: ui.NewSignal(false),
+		top:          ui.NewSignal[float32](0),
 	}
 }
 
-func (h *motionHost) set(tt *ui.Tester, guard string, on bool) {
+func (m *motionHost) build(content func()) {
+	parent := ui.Column().
+		Style(
+			s.Position(s.Absolute),
+			s.Top(func() s.Length { return s.Px(m.top.Get()) }),
+			s.Width(340),
+		).
+		Disabled(func() bool { return m.disabled.Get() || m.lateDisabled.Get() }).
+		DimDisabled(false)
+	parent.Children(content)
+}
+
+func (m *motionHost) set(h *testkit.Harness, guard string, on bool) {
 	switch guard {
 	case "inactive":
-		tt.SetWindowActive(!on)
+		h.SetWindowActive(!on)
 	case "hidden":
-		tt.SetWindowHidden(on)
+		h.SetWindowHidden(on)
 	case "disabled":
-		h.disabled = on
+		m.disabled.Set(on)
 	case "late disabled":
-		h.lateDisabled = on
+		m.lateDisabled.Set(on)
 	case "offscreen":
-		h.top = 0
 		if on {
-			h.top = 400
+			m.top.Set(400)
+		} else {
+			m.top.Set(0)
 		}
 	}
-	tt.Frame()
+	h.SettleFrames(2)
 }
 
 func TestDisclosureRowStopsInFlight(t *testing.T) {
 	for _, guard := range []string{"inactive", "hidden", "disabled", "late disabled", "offscreen"} {
 		t.Run(guard, func(t *testing.T) {
-			var host motionHost
-			var open bool
-			var height float32
-			tt := ui.NewTester(func(c *ui.Context) {
-				host.build(c, func() {
-					row := settings.DisclosureRow(c, &open, settings.DisclosureRowOptions{Title: "Options"}, func() {
-						ui.Box(c).FillWidth().Height(100)
+			host := newMotionHost()
+			open := ui.NewSignal(false)
+			var rowEl ui.Element
+			h := testkit.New(t, func() {
+				host.build(func() {
+					rowEl = settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: "Options"}, func() {
+						ui.Box().Style(s.Width(s.Fill), s.Height(100))
 					})
-					height = row.LayoutBounds().H
 				})
-			}, 360, 240)
-			tt.Frame()
-			closed := height
-			open = true
-			tt.Frame()
-			tt.Advance(50 * time.Millisecond)
-			if !tt.FramePending() {
+			}, testkit.WithSize(360, 240))
+			h.SettleFrames(2)
+			closed := rowEl.LayoutBounds().H
+			open.Set(true)
+			h.Frame()
+			h.Advance(50 * time.Millisecond)
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("visible disclosure did not begin animating")
 			}
-			host.set(tt, guard, true)
-			if tt.FramePending() {
-				t.Fatal("opening continued under guard")
+			host.set(h, guard, true)
+			if h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+				t.Fatalf("opening continued under guard: anim=%v frame=%v timers=%d", h.Animating(), h.FrameRequested(), h.Timers())
 			}
-			tt.Frame()
-			if height < closed+100 {
-				t.Fatalf("opening stopped short at %.1f (closed %.1f)", height, closed)
+			if rowEl.LayoutBounds().H < closed+100 {
+				t.Fatalf("opening stopped short at %.1f (closed %.1f)", rowEl.LayoutBounds().H, closed)
 			}
-			open = false
-			tt.Frame()
-			if tt.FramePending() {
+			open.Set(false)
+			h.SettleFrames(2)
+			if h.Animating() || h.FrameRequested() || h.Timers() != 0 {
 				t.Fatal("closing under guard scheduled motion")
 			}
-			host.set(tt, guard, false)
-			assertNear(t, "closed height on return", height, closed)
-			if tt.FramePending() {
+			host.set(h, guard, false)
+			assertNear(t, "closed height on return", rowEl.LayoutBounds().H, closed)
+			if h.Animating() || h.FrameRequested() || h.Timers() != 0 {
 				t.Fatal("previous disclosure motion resumed")
 			}
 		})
@@ -135,46 +155,46 @@ func TestDisclosureRowStopsInFlight(t *testing.T) {
 func TestSubNavPillStopsInFlight(t *testing.T) {
 	for _, guard := range []string{"inactive", "hidden", "disabled", "late disabled", "offscreen"} {
 		t.Run(guard, func(t *testing.T) {
-			var host motionHost
+			host := newMotionHost()
 			items := []settings.SubNavItem{{ID: "one", Label: "General"}, {ID: "two", Label: "Appearance"}}
-			active := items[0].ID
-			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-			edge := appearance.Tokens().Selection.Border
+			active := ui.NewSignal(items[0].ID)
+			tok := theme.Resolve(theme.AppearanceBlack, false)
+			edge := tok.Selection.Border
 			outline := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: edge.A}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
-				host.build(c, func() {
-					settings.SubNavLayout(c, &active, items, settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, nil)
+			h := testkit.New(t, func() {
+				host.build(func() {
+					settings.SubNavLayout(active, items, settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, nil)
 				})
-			}, 360, 180)
-			active = items[1].ID
-			tt.Frame()
-			tt.Advance(50 * time.Millisecond)
-			if !tt.FramePending() {
+			}, testkit.WithSize(360, 180), testkit.WithMode(theme.AppearanceBlack))
+			h.SettleFrames(2)
+			active.Set(items[1].ID)
+			h.Frame()
+			h.Advance(50 * time.Millisecond)
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("visible selection did not begin animating")
 			}
-			host.set(tt, guard, true)
-			if tt.FramePending() {
-				t.Fatal("selection spring continued under guard")
+			host.set(h, guard, true)
+			if h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+				t.Fatalf("selection spring continued under guard: anim=%v frame=%v timers=%d", h.Animating(), h.FrameRequested(), h.Timers())
 			}
 			for _, item := range items {
-				active = item.ID
-				tt.Frame()
-				if tt.FramePending() {
-					t.Fatalf("selecting %q under guard scheduled motion", active)
+				active.Set(item.ID)
+				h.SettleFrames(2)
+				if h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+					t.Fatalf("selecting %q under guard scheduled motion", active.Peek())
 				}
 			}
-			host.set(tt, guard, false)
-			tab, ok := tt.AccessByRole(ui.RoleTab, items[1].Label)
+			host.set(h, guard, false)
+			tab, ok := h.AccessByRole(ui.RoleTab, items[1].Label)
 			if !ok || !tab.Selected {
 				t.Fatalf("lost selection: %+v", tab)
 			}
-			if pixel := tt.Image().RGBAAt(int(tab.Bounds.X+tab.Bounds.W/2), int(tab.Bounds.Y)); pixel != outline || tt.FramePending() {
-				t.Fatalf("returning to selection: outline=%v want %v, pending=%t", pixel, outline, tt.FramePending())
+			if pixel := h.Image().RGBAAt(int(tab.Bounds.X+tab.Bounds.W/2), int(tab.Bounds.Y)); pixel != outline || h.Animating() || h.FrameRequested() {
+				t.Fatalf("returning to selection: outline=%v want %v, anim=%t frame=%t", pixel, outline, h.Animating(), h.FrameRequested())
 			}
-			active = items[0].ID
-			tt.Frame()
-			if !tt.FramePending() {
+			active.Set(items[0].ID)
+			h.Frame()
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("new selection did not animate after the guard cleared")
 			}
 		})
@@ -184,33 +204,43 @@ func TestSubNavPillStopsInFlight(t *testing.T) {
 func TestNewMotionWhenSettingsBecomeEnabled(t *testing.T) {
 	for _, kind := range []string{"disclosure option", "disclosure ancestor", "subnav ancestor"} {
 		t.Run(kind, func(t *testing.T) {
-			host := motionHost{lateDisabled: true}
-			var localDisabled, open bool
-			active := "one"
-			tt := ui.NewTester(func(c *ui.Context) {
-				host.build(c, func() {
+			host := newMotionHost()
+			host.lateDisabled.Set(true)
+			localDisabled := ui.NewSignal(false)
+			open := ui.NewSignal(false)
+			active := ui.NewSignal("one")
+			h := testkit.New(t, func() {
+				host.build(func() {
 					if kind == "subnav ancestor" {
-						settings.SubNavLayout(c, &active, []settings.SubNavItem{{ID: "one", Label: "One"}, {ID: "two", Label: "Two"}},
+						settings.SubNavLayout(active, []settings.SubNavItem{{ID: "one", Label: "One"}, {ID: "two", Label: "Two"}},
 							settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, nil)
 					} else {
-						settings.DisclosureRow(c, &open, settings.DisclosureRowOptions{Title: "Options", Disabled: localDisabled},
-							func() { ui.Box(c).FillWidth().Height(100) })
+						settings.DisclosureRow(open, settings.DisclosureRowOptions{Title: "Options", DisabledFunc: localDisabled.Get},
+							func() { ui.Box().Style(s.Width(s.Fill), s.Height(100)) })
 					}
 				})
-			}, 360, 240)
-			host.lateDisabled = false
-			localDisabled = kind == "disclosure option"
-			host.disabled = !localDisabled
-			tt.Frame()
-			host.disabled, localDisabled = false, false
-			active, open = "two", true
-			tt.Frame()
-			if !tt.FramePending() {
+			}, testkit.WithSize(360, 240))
+			h.SettleFrames(2)
+
+			host.lateDisabled.Set(false)
+			if kind == "disclosure option" {
+				localDisabled.Set(true)
+			} else {
+				host.disabled.Set(true)
+			}
+			h.SettleFrames(2)
+
+			host.disabled.Set(false)
+			localDisabled.Set(false)
+			active.Set("two")
+			open.Set(true)
+			h.Frame()
+			if !h.Animating() && !h.FrameRequested() {
 				t.Fatal("fresh change snapped on the frame the host enabled the control")
 			}
-			tt.Advance(time.Second)
-			if tt.FramePending() {
-				t.Fatal("new motion did not settle")
+			h.Advance(time.Second)
+			if h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+				t.Fatalf("new motion did not settle: anim=%v frame=%v timers=%d", h.Animating(), h.FrameRequested(), h.Timers())
 			}
 		})
 	}
@@ -218,52 +248,54 @@ func TestNewMotionWhenSettingsBecomeEnabled(t *testing.T) {
 
 func TestScaledSubNavPillSettles(t *testing.T) {
 	items := []settings.SubNavItem{{ID: "one", Label: "General"}, {ID: "two", Label: "Appearance"}}
-	active := items[0].ID
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(80).Children(func() {
-			ui.Column(c).Width(280).Scale(1.5, 1.5).Children(func() {
-				settings.SubNavLayout(c, &active, items, settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, nil)
+	active := ui.NewSignal(items[0].ID)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(80)).Children(func() {
+			ui.Column().Style(s.Width(280), s.Scale(1.5)).Children(func() {
+				settings.SubNavLayout(active, items, settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, nil)
 			})
 		})
-	}, 560, 300)
+	}, testkit.WithSize(560, 300))
+	h.SettleFrames(2)
 	for _, item := range items {
-		active = item.ID
-		tt.Frame()
-		tt.Advance(time.Second)
-		tab, ok := tt.AccessByRole(ui.RoleTab, item.Label)
-		if !ok || !tab.Selected || tt.FramePending() {
-			t.Fatalf("scaled selection %q: selected=%t pending=%t", item.Label, tab.Selected, tt.FramePending())
+		active.Set(item.ID)
+		h.Frame()
+		h.Advance(time.Second)
+		tab, ok := h.AccessByRole(ui.RoleTab, item.Label)
+		if !ok || !tab.Selected || h.Animating() || h.FrameRequested() {
+			t.Fatalf("scaled selection %q: selected=%t anim=%t frame=%t", item.Label, tab.Selected, h.Animating(), h.FrameRequested())
 		}
 	}
 }
 
 func TestScrolledSubNavDeckStopsWhilePanelRemainsVisible(t *testing.T) {
 	items := []settings.SubNavItem{{ID: "one", Label: "General"}, {ID: "two", Label: "Appearance"}}
-	active := items[0].ID
-	var scroll ui.ScrollState
-	var rootVisible bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Fill().TrackScroll(&scroll).Children(func() {
-			root := settings.SubNavLayout(c, &active, items, settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, func(string) {
-				ui.Box(c).Height(760).Shrink(0)
+	active := ui.NewSignal(items[0].ID)
+	scroll := ui.NewScrollState()
+	var rootInView ui.Reader[bool]
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Children(func() {
+			root := settings.SubNavLayout(active, items, settings.SubNavOptions{Orientation: settings.SubNavHorizontal}, func(string) {
+				ui.Box().Style(s.Height(760), s.NoShrink(true))
 			})
-			rootVisible = root.InView()
+			rootInView = root.InView(ui.InViewOptions{})
 		})
-	}, 360, 180)
-	tt.Scroll(150, 100, 0, 240)
-	tt.Advance(time.Second)
-	if scroll.Y < 100 || !rootVisible || tt.FramePending() {
-		t.Fatalf("page scroll=%.1f root visible=%t pending=%t", scroll.Y, rootVisible, tt.FramePending())
+	}, testkit.WithSize(360, 180))
+	h.SettleFrames(2)
+	h.Scroll(ui.Point{X: 150, Y: 100}, 0, 240)
+	h.Advance(time.Second)
+	if scroll.Y() < 100 || !rootInView.Peek() || h.Animating() || h.FrameRequested() {
+		t.Fatalf("page scroll=%.1f root visible=%t anim=%t frame=%t", scroll.Y(), rootInView.Peek(), h.Animating(), h.FrameRequested())
 	}
-	active = items[1].ID
-	tt.Frame()
-	if tt.FramePending() {
+	active.Set(items[1].ID)
+	h.SettleFrames(2)
+	if h.Animating() || h.FrameRequested() {
 		t.Fatal("offscreen navigation animated while only the panel was visible")
 	}
-	tt.Scroll(150, 100, 0, -240)
-	tt.Advance(time.Second)
-	tab, ok := tt.AccessByRole(ui.RoleTab, items[1].Label)
-	if !ok || !tab.Selected || scroll.Y != 0 || tt.FramePending() {
-		t.Fatalf("returning to navigation: tab=%+v scroll=%.1f pending=%t", tab, scroll.Y, tt.FramePending())
+	h.Scroll(ui.Point{X: 150, Y: 100}, 0, -240)
+	h.Advance(time.Second)
+	tab, ok := h.AccessByRole(ui.RoleTab, items[1].Label)
+	if !ok || !tab.Selected || scroll.Y() != 0 || h.Animating() || h.FrameRequested() {
+		t.Fatalf("returning to navigation: tab=%+v scroll=%.1f anim=%t frame=%t", tab, scroll.Y(), h.Animating(), h.FrameRequested())
 	}
 }

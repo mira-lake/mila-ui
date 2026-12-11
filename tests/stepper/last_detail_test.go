@@ -4,10 +4,11 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/stepper"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestHorizontalInlineStepperLastStepDetailStaysWithinViewport(t *testing.T) {
@@ -18,22 +19,23 @@ func TestHorizontalInlineStepperLastStepDetailStaysWithinViewport(t *testing.T) 
 		{ID: "ship", Title: "Publish", Detail: "Roll out package to production channels", State: status.StatusPending},
 	}
 
-	var stepperBounds ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			stepperBounds = stepper.Stepper(c, items, stepper.Options{
+	var stepperEl ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			stepperEl = stepper.Stepper(items, stepper.Options{
 				Label:        "Release steps",
 				Style:        stepper.StepperNumbers,
 				ReduceMotion: true,
-			}).Bounds()
+			})
 		})
-	}, 720, 220)
-	if tt.FramePending() {
+	}, testkit.WithSize(720, 220))
+	h.SettleFrames(2)
+	if h.FrameRequested() {
 		t.Fatal("initial mount left pending frame after settling")
 	}
+	stepperBounds := stepperEl.Bounds()
 
-	detail, ok := tt.Find("Roll out package to production channels")
+	detail, ok := h.Find("Roll out package to production channels")
 	if !ok {
 		t.Fatal("missing last step detail text")
 	}
@@ -53,90 +55,89 @@ func TestHorizontalInlineStepperWidthCalibrationResizeHideAndIdle(t *testing.T) 
 		{ID: "ship", Title: "Publish", Detail: "Roll out package to production channels", State: status.StatusPending},
 	}
 
-	// Start with an initially hidden container, then reveal, then resize across
-	// minTotal (4 * 148 = 592) in both directions, and verify zero pending frames.
-	hidden := true
-	disabled := false
-	hostW := float32(720)
-	builds := 0
-	var stepperBounds ui.Rect
+	hidden := ui.NewSignal(true)
+	disabled := ui.NewSignal(false)
+	hostW := ui.NewSignal(float32(720))
+	var stepperEl ui.Element
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Hidden(hidden).Width(hostW).Padding(20).Children(func() {
-			stepperBounds = stepper.Stepper(c, items, stepper.Options{
+	h := testkit.New(t, func() {
+		ui.Column().Hidden(hidden).Style(
+			s.Width(func() s.Length { return s.Px(hostW.Get()) }),
+			s.Padding(20),
+		).Children(func() {
+			stepperEl = stepper.Stepper(items, stepper.Options{
 				Label:        "Release steps",
 				Style:        stepper.StepperNumbers,
-				Disabled:     disabled,
+				DisabledFunc: disabled.Get,
 				ReduceMotion: true,
-			}).Bounds()
+			})
 		})
-	}, 800, 220)
+	}, testkit.WithSize(800, 220))
 
 	// Hidden mount must not spin.
-	beforeIdle := builds
-	if tt.FramePending() {
+	if h.FrameRequested() {
 		t.Fatal("initially hidden stepper left a pending frame")
 	}
-	tt.Advance(200 * time.Millisecond)
-	if builds != beforeIdle || tt.FramePending() {
-		t.Fatalf("hidden stepper rebuilt while idle: before=%d after=%d pending=%v", beforeIdle, builds, tt.FramePending())
+	h.AssertBudget("hidden-idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		h.Advance(200 * time.Millisecond)
+	})
+	if h.FrameRequested() {
+		t.Fatal("hidden stepper spun while idle")
 	}
 
 	// Reveal at wide width (680 > minTotal 592): converges with no extra pending frame.
-	hidden = false
-	tt.Frame()
-	if tt.FramePending() {
+	hidden.Set(false)
+	h.SettleFrames(2)
+	if h.FrameRequested() {
 		t.Fatal("revealed stepper left a pending frame")
 	}
-	detail, ok := tt.Find("Roll out package to production channels")
+	stepperBounds := stepperEl.Bounds()
+	detail, ok := h.Find("Roll out package to production channels")
 	if !ok || detail.X+detail.W > stepperBounds.X+stepperBounds.W+1 {
 		t.Fatalf("revealed wide stepper detail out of bounds: detail=%+v stepper=%+v ok=%v", detail, stepperBounds, ok)
 	}
 
-	// Window hidden / disabled must not spin.
-	tt.SetWindowHidden(true)
-	beforeHidden := builds
-	if tt.FramePending() {
+	// Window hidden must not spin.
+	h.SetWindowHidden(true)
+	h.Frame()
+	if h.FrameRequested() {
 		t.Fatal("window-hidden stepper left a pending frame")
 	}
-	tt.Advance(200 * time.Millisecond)
-	if builds != beforeHidden || tt.FramePending() {
-		t.Fatalf("window-hidden stepper spun: before=%d after=%d", beforeHidden, builds)
-	}
-	tt.SetWindowHidden(false)
-	if tt.FramePending() {
+	h.AssertBudget("window-hidden-idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		h.Advance(200 * time.Millisecond)
+	})
+	h.SetWindowHidden(false)
+	h.Frame()
+	if h.FrameRequested() {
 		t.Fatal("window-shown stepper left a pending frame")
 	}
 
 	// Resize across critical width (below minTotal 592, then back above).
-	hostW = 460
-	tt.Frame()
-	if tt.FramePending() {
+	hostW.Set(460)
+	h.SettleFrames(2)
+	if h.FrameRequested() {
 		t.Fatal("narrowed stepper left a pending frame")
 	}
-	hostW = 740
-	tt.Frame()
-	if tt.FramePending() {
+	hostW.Set(740)
+	h.SettleFrames(2)
+	if h.FrameRequested() {
 		t.Fatal("widened stepper left a pending frame")
 	}
-	detail, ok = tt.Find("Roll out package to production channels")
+	stepperBounds = stepperEl.Bounds()
+	detail, ok = h.Find("Roll out package to production channels")
 	if !ok || detail.X+detail.W > stepperBounds.X+stepperBounds.W+1 {
 		t.Fatalf("widened stepper detail out of bounds: detail=%+v stepper=%+v ok=%v", detail, stepperBounds, ok)
 	}
 
 	// Disabled state remains settled with zero pending frames.
-	disabled = true
-	tt.Frame()
-	beforeDisabled := builds
-	if tt.FramePending() {
+	disabled.Set(true)
+	h.Frame()
+	if h.FrameRequested() {
 		t.Fatal("disabled stepper left a pending frame")
 	}
-	tt.Advance(200 * time.Millisecond)
-	if builds != beforeDisabled || tt.FramePending() {
-		t.Fatalf("disabled stepper rebuilt while idle: before=%d after=%d", beforeDisabled, builds)
-	}
+	h.AssertBudget("disabled-idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		h.Advance(200 * time.Millisecond)
+	})
 }
 
 func TestHorizontalInlineStepperDisabledSameFrameNarrowCalibratesWidth(t *testing.T) {
@@ -145,36 +146,35 @@ func TestHorizontalInlineStepperDisabledSameFrameNarrowCalibratesWidth(t *testin
 		{ID: "ship", Title: "Publish", Detail: "Roll out package to channels", State: status.StatusPending},
 	}
 
-	hostW := float32(750)
-	disabled := false
-	builds := 0
-	var stepperBounds ui.Rect
+	hostW := ui.NewSignal(float32(750))
+	disabled := ui.NewSignal(false)
+	var stepperEl ui.Element
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Width(hostW).Children(func() {
-			stepperBounds = stepper.Stepper(c, items, stepper.Options{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(func() s.Length { return s.Px(hostW.Get()) })).Children(func() {
+			stepperEl = stepper.Stepper(items, stepper.Options{
 				Label:        "Release steps",
 				Style:        stepper.StepperNumbers,
-				Disabled:     disabled,
+				DisabledFunc: disabled.Get,
 				ReduceMotion: true,
-			}).Bounds()
+			})
 		})
-	}, 800, 220)
-	if tt.FramePending() {
+	}, testkit.WithSize(800, 220))
+	h.SettleFrames(2)
+	if h.FrameRequested() {
 		t.Fatal("initial 750 DIP mount left a pending frame")
 	}
 
 	// Narrow from 750 DIP to 400 DIP on the exact same frame Disabled becomes true.
-	hostW = 400
-	disabled = true
-	tt.Frame()
-	if tt.FramePending() {
+	hostW.Set(400)
+	disabled.Set(true)
+	h.SettleFrames(2)
+	if h.FrameRequested() {
 		t.Fatal("same-frame narrow + disabled left a pending frame")
 	}
+	stepperBounds := stepperEl.Bounds()
 
-	detail, ok := tt.Find("Roll out package to channels")
+	detail, ok := h.Find("Roll out package to channels")
 	if !ok {
 		t.Fatal("missing last step detail text after narrowing while disabled")
 	}
@@ -188,10 +188,7 @@ func TestHorizontalInlineStepperDisabledSameFrameNarrowCalibratesWidth(t *testin
 		t.Fatalf("last step detail overflowed 400 DIP disabled stepper right edge: detail=%+v stepper=%+v", detail, stepperBounds)
 	}
 
-	// Remains idle once calibrated.
-	beforeIdle := builds
-	tt.Advance(200 * time.Millisecond)
-	if builds != beforeIdle || tt.FramePending() {
-		t.Fatalf("disabled calibrated stepper rebuilt while idle: before=%d after=%d pending=%v", beforeIdle, builds, tt.FramePending())
-	}
+	h.AssertBudget("disabled-calibrated-idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		h.Advance(200 * time.Millisecond)
+	})
 }

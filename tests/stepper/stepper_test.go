@@ -1,19 +1,25 @@
 package stepper_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/status"
-	"github.com/mira-lake/mila-ui/ui/stepper"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/stepper"
 )
 
 func TestStepperStateOriginalIDUpdatesAndAtomicReplace(t *testing.T) {
 	var model stepper.State
-	source := []stepper.StepItem{{ID: "login", Title: "Same", State: status.StatusDone}, {ID: "verify", Title: "Same", State: status.StatusPending}}
+	source := []stepper.StepItem{
+		{ID: "login", Title: "Same", State: status.StatusDone},
+		{ID: "verify", Title: "Same", State: status.StatusPending},
+	}
 	if err := model.Replace(source, "verify"); err != nil {
 		t.Fatal(err)
 	}
@@ -60,119 +66,157 @@ func TestStepperStateOriginalIDUpdatesAndAtomicReplace(t *testing.T) {
 		t.Fatal("clear snapshot")
 	}
 }
+
 func TestStepperReadOnlyFactsAndNativeSelection(t *testing.T) {
 	for _, vertical := range []bool{false, true} {
-		model := stepper.State{Items: []stepper.StepItem{{ID: "login", Title: "Login", State: status.StatusDone}, {ID: "verify", Title: "Verification", State: status.StatusRunning, Icon: icons.BadgeCheck()}, {ID: "pay", Title: "Pay", State: status.StatusPending, Disabled: true}}, CurrentID: "verify"}
-		interactive, disabled := false, false
+		model := stepper.State{
+			Items: []stepper.StepItem{
+				{ID: "login", Title: "Login", State: status.StatusDone},
+				{ID: "verify", Title: "Verification", State: status.StatusRunning, Icon: icons.BadgeCheck()},
+				{ID: "pay", Title: "Pay", State: status.StatusPending, Disabled: true},
+			},
+			CurrentID: "verify",
+		}
+		interactive := ui.NewSignal(false)
+		disabled := ui.NewSignal(false)
 		selected := ""
 		calls := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(12).Children(func() {
-				ui.Button(c, "Before")
-				o := stepper.Options{Vertical: vertical, Style: stepper.StepperIcons, CurrentID: model.CurrentID, ReduceMotion: true, Disabled: disabled}
-				if interactive {
-					o.OnSelect = func(id string) { selected = id; calls++ }
-				}
-				stepper.Stepper(c, model.Items, o)
-				ui.Button(c, "After")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+				ui.Button("Before")
+				stepper.Stepper(model.StepItems, stepper.Options{
+					Vertical:      vertical,
+					Style:         stepper.StepperIcons,
+					CurrentIDFunc: model.Current,
+					ReduceMotion:  true,
+					DisabledFunc:  disabled.Get,
+					OnSelectFunc: func() func(string) {
+						if !interactive.Get() {
+							return nil
+						}
+						return func(id string) {
+							selected = id
+							calls++
+						}
+					},
+				})
+				ui.Button("After")
 			})
-		}, 900, 600)
-		if _, ok := tt.AccessByRole(ui.RoleList, "步骤进度"); !ok {
+		}, testkit.WithSize(900, 600))
+		h.SettleFrames(2)
+		if _, ok := h.AccessByRole(ui.RoleList, "步骤进度"); !ok {
 			t.Fatal("native list missing")
 		}
-		tt.Key(0, ui.KeyTab)
-		tt.Key(0, ui.KeyTab)
-		if !tt.Focused("After") {
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyTab)
+		if !h.Focused("After") {
 			t.Fatal("read-only steps took a Tab stop")
 		}
 		if calls != 0 {
 			t.Fatal("render dispatched work")
 		}
-		interactive = true
-		tt.Frame()
-		if err := tt.Click("Login"); err != nil {
-			t.Fatal(err)
-		}
+		interactive.Set(true)
+		h.SettleFrames(2)
+		h.MustClick("Login")
 		if selected != "login" || calls != 1 || model.CurrentID != "verify" || model.Items[1].State != status.StatusRunning {
-			t.Fatal("selection changed facts")
+			t.Fatalf("selection changed facts: selected=%q calls=%d current=%q", selected, calls, model.CurrentID)
 		}
-		tt.Key(0, ui.KeyTab)
-		if !tt.Focused("Verification") {
+		h.Key(0, ui.KeyTab)
+		if !h.Focused("Verification") {
 			t.Fatal("native Tab navigation")
 		}
-		tt.Key(0, ui.KeySpace)
+		h.Key(0, ui.KeySpace)
 		if calls != 2 || selected != "verify" {
-			t.Fatal("native Space activation")
+			t.Fatalf("native Space activation: calls=%d selected=%q", calls, selected)
 		}
-		tt.Click("Pay")
+		_ = h.Click("Pay")
 		if calls != 2 {
 			t.Fatal("disabled step selected")
 		}
-		a, ok := tt.AccessByRole(ui.RoleButton, "Verification")
+		a, ok := h.AccessByRole(ui.RoleButton, "Verification")
 		if !ok || a.Current != ui.CurrentStep {
-			t.Fatal("current-step metadata")
+			t.Fatalf("current-step metadata: ok=%v a=%+v", ok, a)
 		}
-		disabled = true
-		tt.Frame()
-		tt.Click("Login")
-		tt.Key(0, ui.KeyEnter)
+		disabled.Set(true)
+		h.Frame()
+		_ = h.Click("Login")
+		h.Key(0, ui.KeyEnter)
 		if calls != 2 {
 			t.Fatal("disabled group selected")
 		}
 	}
 }
+
 func TestStepperHostChangesUnknownAndNarrowGeometry(t *testing.T) {
 	for _, style := range []stepper.Style{stepper.StepperNumbers, stepper.StepperIcons, stepper.StepperDots} {
 		for _, vertical := range []bool{false, true} {
 			var model stepper.State
-			model.Replace([]stepper.StepItem{{ID: "one", Title: strings.Repeat("原始步骤 ", 8), State: status.StatusDone, Icon: icons.UserRound()}, {ID: "two", Title: "Inspect", Detail: "Check original target", State: status.StatusPending}}, "two")
-			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				ui.Column(c).Fill().Padding(12).Children(func() {
-					stepper.Stepper(c, model.Items, stepper.Options{CurrentID: model.CurrentID, Style: style, Vertical: vertical, ReduceMotion: true})
+			if err := model.Replace([]stepper.StepItem{
+				{ID: "one", Title: strings.Repeat("原始步骤 ", 8), State: status.StatusDone, Icon: icons.UserRound()},
+				{ID: "two", Title: "Inspect", Detail: "Check original target", State: status.StatusPending},
+			}, "two"); err != nil {
+				t.Fatal(err)
+			}
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+					stepper.Stepper(model.StepItems, stepper.Options{
+						CurrentIDFunc: model.Current,
+						Style:         style,
+						Vertical:      vertical,
+						ReduceMotion:  true,
+					})
 				})
-			}, 390, 844)
+			}, testkit.WithSize(390, 844))
+			h.SettleFrames(2)
 			model.Update("two", status.StatusFailed, "New failure detail")
-			tt.Frame()
-			if !tt.HasText("New failure detail") {
+			h.SettleFrames(2)
+			if !h.HasText("New failure detail") {
 				t.Fatal("failed update did not reach original step")
 			}
 			model.Update("two", status.State(255), "")
-			tt.Frame()
-			a, ok := tt.AccessByRole(ui.RoleListItem, "Inspect，状态未知")
+			h.SettleFrames(2)
+			a, ok := h.AccessByRole(ui.RoleListItem, "Inspect，状态未知")
 			if !ok || a.Current != ui.CurrentStep {
-				t.Fatalf("unknown state/current facts: %+v", a)
+				t.Fatalf("unknown state/current facts: ok=%v %+v", ok, a)
 			}
-			tt.SetLocale("en")
-			tt.SetDirection(ui.RightToLeft)
-			tt.Advance(time.Second)
-			before := builds
-			tt.Advance(time.Second)
-			if builds != before || tt.FramePending() {
-				t.Fatal("reduced/static stepper does not settle")
+			h.SetLocale("en")
+			h.SetDirection(ui.RightToLeft)
+			h.Advance(time.Second)
+			h.AssertBudget("settled-static", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+				h.Advance(time.Second)
+			})
+			if h.FrameRequested() || h.Animating() || h.Timers() != 0 {
+				t.Fatalf("reduced/static stepper did not settle: frame=%v anim=%v timers=%d", h.FrameRequested(), h.Animating(), h.Timers())
 			}
 		}
 	}
 }
 
 func TestStepperBelowLabelsShareAvailableWidth(t *testing.T) {
-	for _, width := range []int{890, 390} {
+	for _, width := range []float32{890, 390} {
 		items := []stepper.StepItem{
 			{ID: "one", Title: "Login", Detail: "Sign into your account"},
 			{ID: "two", Title: "Verify", Detail: "Check account ownership"},
 			{ID: "three", Title: "Pay", Detail: "Choose a payment method"},
 			{ID: "four", Title: "Finish", Detail: "Confirm the action and next steps."},
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			stepper.Stepper(c, items, stepper.Options{LabelsBelow: true, ReduceMotion: true})
-		}, width, 400)
-		first, _ := tt.AccessByRole(ui.RoleListItem, "Login，状态未知")
-		last, ok := tt.AccessByRole(ui.RoleListItem, "Finish，状态未知")
-		if !ok || first.Bounds.W <= 0 || last.Bounds.W != first.Bounds.W {
-			t.Fatalf("width=%d first=%v last=%v ok=%v", width, first.Bounds, last.Bounds, ok)
+		h := testkit.New(t, func() {
+			stepper.Stepper(items, stepper.Options{LabelsBelow: true, ReduceMotion: true})
+		}, testkit.WithSize(width, 400))
+		h.SettleFrames(2)
+		first, okFirst := h.AccessByRole(ui.RoleListItem, "Login，状态未知")
+		if !okFirst || first.Bounds.W <= 0 {
+			t.Fatalf("width=%v first=%v ok=%v", width, first.Bounds, okFirst)
 		}
-		if width == 890 && last.Bounds.X+last.Bounds.W > float32(width)+1 {
+		if width == 390 {
+			h.Scroll(ui.Point{X: 100, Y: 20}, 400, 0)
+			h.Frame()
+		}
+		last, ok := h.AccessByRole(ui.RoleListItem, "Finish，状态未知")
+		if !ok || last.Bounds.W != first.Bounds.W {
+			t.Fatalf("width=%v first=%v last=%v ok=%v", width, first.Bounds, last.Bounds, ok)
+		}
+		if width == 890 && last.Bounds.X+last.Bounds.W > width+1 {
 			t.Fatalf("last step clipped at desktop width: %v", last.Bounds)
 		}
 	}
