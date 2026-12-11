@@ -1,11 +1,12 @@
 package working
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"sync"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 )
 
 // WorkingOrbPhase selects a decorative material and rhythm. The caller supplies
@@ -45,20 +46,20 @@ var workingOrbRings = sync.OnceValue(func() [2]*ui.Path {
 	}
 })
 
-func drawWorkingOrbHalo(p *ui.Painter, cx, cy float32, ink ui.Color, motion *workingOrbMotion) {
+func drawWorkingOrbHalo(p *ui.Painter, cx, cy float32, ink s.Color, motion *workingOrbMotion) {
 	aura := ui.Rect{X: cx - 14, Y: cy - 14, W: 28, H: 28}
 	strength := float32(motion.Profile.Aura)
 	auraStops := [...]ui.GradientStop{
 		{Color: ink.Alpha(.85 * strength), At: .65},
 		{Color: ink.Alpha(.42 * strength), At: .82},
-		{Color: ui.Transparent, At: 1},
+		{Color: s.Transparent, At: 1},
 	}
 	p.FillRadialGradient(aura, ui.RadialGradient{Radius: 14, Stops: auraStops[:]}, 14)
 	weight := float32(motion.Profile.Rings)
 	if weight == 0 {
 		return
 	}
-	p.Transform(ui.Translation(cx, cy), 0, 0, func() {
+	p.Transform(ui.Translation(cx, cy), func() {
 		for i, ring := range workingOrbRings() {
 			ringStops := [...]ui.GradientStop{
 				{Color: ink.Alpha(.09 * weight), At: 0},
@@ -73,11 +74,8 @@ func drawWorkingOrbHalo(p *ui.Painter, cx, cy float32, ink ui.Color, motion *wor
 	})
 }
 
-func drawWorkingOrb(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, pearl, shade, rim ui.Color, phase WorkingOrbPhase, active bool, animation *workingOrbMotion) {
+func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink, pearl, shade, rim s.Color, phase WorkingOrbPhase, active bool, animation *workingOrbMotion) {
 	animation.Step(p.Now(), phase, active)
-	if animation.Moving || animation.Glow > 0 {
-		motion.RequestFrame(p, pace)
-	}
 	const size float32 = 20
 	scale := size / 12
 	ball := ui.Rect{X: r.X + (r.W-size)/2, Y: r.Y + (r.H-size)/2, W: size, H: size}
@@ -92,7 +90,7 @@ func drawWorkingOrb(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, pearl,
 	p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .32, Y: .26}, Radius: 11 * scale,
 		Stops: baseStops[:]}, size/2)
 	p.Clip(ball, size/2, func() {
-		shadeStops := [...]ui.GradientStop{{Color: shade.Alpha(.6 * luster), At: 0}, {Color: ui.Transparent, At: 1}}
+		shadeStops := [...]ui.GradientStop{{Color: shade.Alpha(.6 * luster), At: 0}, {Color: s.Transparent, At: 1}}
 		p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .56, Y: .61}, Radius: 4.8 * scale,
 			Stops: shadeStops[:]}, size/2)
 		spread := float32(animation.Profile.Spread)
@@ -104,7 +102,7 @@ func drawWorkingOrb(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, pearl,
 				rotation = float32(math.Mod(-animation.Angle*.71+36, 360))
 			}
 			t := ui.Scaling(scale*spread, scale*(.85+.15*spread)).Then(ui.Rotation(rotation)).Then(ui.Translation(cx, cy))
-			p.Transform(t, 0, 0, func() {
+			p.Transform(t, func() {
 				foldStops := [...]ui.GradientStop{
 					{Color: pearl.Alpha(.12 * luster), At: 0},
 					{Color: pearl.Alpha(.95 * luster), At: .34},
@@ -116,9 +114,9 @@ func drawWorkingOrb(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, pearl,
 			})
 		}
 		// The light source stays put as the folds turn under its soft reflection.
-		reflectionStops := [...]ui.GradientStop{{Color: pearl.Alpha(.24 * luster), At: 0}, {Color: pearl.Alpha(.06 * luster), At: .42}, {Color: ui.Transparent, At: 1}}
+		reflectionStops := [...]ui.GradientStop{{Color: pearl.Alpha(.24 * luster), At: 0}, {Color: pearl.Alpha(.06 * luster), At: .42}, {Color: s.Transparent, At: 1}}
 		p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .29, Y: .22}, Radius: 5.3 * scale,
 			Stops: reflectionStops[:]}, size/2)
 	})
-	p.Stroke(ball, rim, size/2, .65)
+	p.Border(ball, rim, .65, size/2)
 }

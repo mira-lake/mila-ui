@@ -1,23 +1,22 @@
-//go:build mila_enhanced
-
 package working_test
 
 import (
 	"bytes"
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/working"
 	"image"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 )
 
-func TestWorkingStatusWaveStopsAndResumes(t *testing.T) {
-	checkWorkingMotion(t, func(c *ui.Context) ui.Element {
-		return working.WorkingBar(c, working.BarOptions{
+func TestWorkingStatusRippleStopsAndResumes(t *testing.T) {
+	checkWorkingMotion(t, func() ui.Element {
+		return working.WorkingBar(working.BarOptions{
 			Visible: true, Status: "Working", AnimateActivity: true, HideActivity: true,
 		})
 	})
@@ -28,35 +27,43 @@ func TestWorkingMotionGeometryAndStop(t *testing.T) {
 	snap := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Known: true, Label: "Token", Value: "100"}, {ID: "speed", Label: "速度", Missing: "未知"}}}
 	active := true
 	var detail ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		working.WorkingBar(c, working.BarOptions{MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref}, Visible: true, Status: "工作中", AnimateActivity: active})
+	observe := func() working.BarOptions {
+		return working.BarOptions{MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref}, Visible: true, Status: "工作中", AnimateActivity: active}
+	}
+	data := ui.NewSignalFunc(observe(), nil)
+	tt := newWindow(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		working.WorkingBar(data)
 	}, 390, 100)
 	detail, _ = tt.Find("详情")
 	snap.Metrics[0].Value = "101"
+	data.Set(observe())
 	tt.Frame()
 	next, _ := tt.Find("详情")
 	if detail != next {
 		t.Fatal("numeric update moved fixed detail")
 	}
 	active = false
+	data.Set(observe())
 	tt.Frame()
-	tt.Advance(2 * time.Second)
-	if tt.FramePending() {
+	tt.Advance(2*time.Second - refresh)
+	if pending(tt) {
 		t.Fatal("stopped wave still requests frames")
 	}
 	active = true
+	data.Set(observe())
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	tt.Advance(time.Second - refresh)
+	if pending(tt) {
 		t.Fatal("reduced wave")
 	}
 	tt.SetPreferences(ui.Preferences{})
 	snap.Terminal = true
+	data.Set(observe())
 	tt.Frame()
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	tt.Advance(time.Second - refresh)
+	if pending(tt) {
 		t.Fatal("terminal wave")
 	}
 }
@@ -72,20 +79,20 @@ func BenchmarkWorkingFrame13(b *testing.B) {
 				ids = append(ids, id)
 				snap.Metrics = append(snap.Metrics, working.Metric{ID: id, Known: true, Label: id, Value: "12345"})
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				working.WorkingBar(c, working.BarOptions{MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref, IDs: ids}, Visible: true, Status: "Working", AnimateActivity: active})
+			tt := newWindow(b, func() {
+				working.WorkingBar(working.BarOptions{MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref, IDs: ids}, Visible: true, Status: "Working", AnimateActivity: active})
 			}, 1280, 100)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
-				tt.Advance(34 * time.Millisecond)
+				tt.Advance(34*time.Millisecond - refresh)
 				tt.Frame()
 			}
 		})
 	}
 }
 
-func TestWorkingAllVariantsWaveOnlyStatus(t *testing.T) {
+func TestWorkingAllVariantsRippleOnlyStatus(t *testing.T) {
 	for variant := working.ActivityCodex; variant <= working.ActivityParticleRing; variant++ {
 		for _, dark := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d-dark-%v", variant, dark), func(t *testing.T) {
@@ -95,10 +102,14 @@ func TestWorkingAllVariantsWaveOnlyStatus(t *testing.T) {
 				if variant < working.ActivityOrb {
 					phase = working.OrbResting // Unused phases must not change non-orb presentations.
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
+				observe := func() working.BarOptions {
+					return working.BarOptions{Visible: true, Status: "Working", Activity: variant, OrbPhase: phase, AnimateActivity: active, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true}}}}}
+				}
+				data := ui.NewSignalFunc(observe(), nil)
+				tt := newWindow(t, func() {
 					builds++
-					c.SetTheme(theme.Theme(dark))
-					working.WorkingBar(c, working.BarOptions{Visible: true, Status: "Working", Activity: variant, OrbPhase: phase, AnimateActivity: active, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true}}}}})
+					ui.Current().SetTheme(theme.Theme(dark))
+					working.WorkingBar(data)
 				}, 640, 60)
 				status, ok := tt.Find("Working")
 				if !ok {
@@ -126,7 +137,7 @@ func TestWorkingAllVariantsWaveOnlyStatus(t *testing.T) {
 				statusChanged, metricChanged := false, false
 				edge := tt.Image().RGBAAt(0, 18)
 				for frame := range 76 {
-					tt.Advance(50 * time.Millisecond)
+					tt.Advance(50*time.Millisecond - refresh)
 					if path := os.Getenv("WORKING_TEXT_EVIDENCE"); path != "" && frame%10 == 0 {
 						writeWorkingTextFrame(t, tt.Image(), filepath.Join(path, fmt.Sprintf("wave-%d-dark-%v-%02d.png", variant, dark, frame)))
 					}
@@ -140,12 +151,13 @@ func TestWorkingAllVariantsWaveOnlyStatus(t *testing.T) {
 					t.Fatalf("status wave or stable readings failed: status=%v metric=%v builds=%d/%d", statusChanged, metricChanged, count, builds)
 				}
 				active = false
+				data.Set(observe())
 				tt.Frame()
-				tt.Advance(time.Second)
+				tt.Advance(time.Second - refresh)
 				still := image.NewRGBA(tt.Image().Bounds())
 				copy(still.Pix, tt.Image().Pix)
-				tt.Advance(time.Second)
-				if !bytes.Equal(still.Pix, tt.Image().Pix) || tt.FramePending() {
+				tt.Advance(time.Second - refresh)
+				if !bytes.Equal(still.Pix, tt.Image().Pix) || pending(tt) {
 					t.Fatal("quiet face or wave failed to settle")
 				}
 			})
@@ -155,15 +167,17 @@ func TestWorkingAllVariantsWaveOnlyStatus(t *testing.T) {
 
 func TestHiddenActivityMarkAllowsStatusHandoffAfterIdle(t *testing.T) {
 	o := working.BarOptions{Visible: true, Minimal: true, HideActivity: true, AnimateActivity: true, Execution: working.ExecutionWaiting, Status: "Waiting"}
-	tt := ui.NewTester(func(c *ui.Context) { working.WorkingBar(c, o) }, 240, 46)
-	tt.Advance(time.Second)
+	data := ui.NewSignalFunc(o, nil)
+	tt := newWindow(t, func() { working.WorkingBar(data) }, 240, 46)
+	tt.Advance(time.Second - refresh)
 	o.Status = "Ready"
+	data.Set(o)
 	tt.Frame()
-	if !tt.FramePending() {
+	if !pending(tt) {
 		t.Fatal("new status omitted its handoff frames")
 	}
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	tt.Advance(time.Second - refresh)
+	if pending(tt) {
 		t.Fatal("completed handoff continued repainting")
 	}
 }

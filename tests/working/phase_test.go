@@ -3,27 +3,20 @@ package working_test
 import (
 	"bytes"
 	"fmt"
-	"syscall/js"
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
 
 func TestWorkingActivityEquivalentPhases(t *testing.T) {
-	// Tester starts at the host's wall clock. Bind the browser clock to a real
-	// Date only for construction; Advance drives the painter from then on.
-	date := js.Global().Get("Date")
-	prototype := date.Get("prototype")
-	getTime := prototype.Get("getTime")
-	start := func(t *testing.T, at time.Time, variant working.ActivityVariant) *ui.Tester {
+	// Each window starts at the specified presentation time.
+	start := func(t *testing.T, at time.Time, variant working.ActivityVariant) *testkit.Harness {
 		t.Helper()
-		prototype.Set("getTime", getTime.Call("bind", date.New(at.UnixMilli())))
-		defer prototype.Set("getTime", getTime)
-		tt := ui.NewTester(func(c *ui.Context) {
-			working.WorkingActivity(c, working.ActivityOptions{Variant: variant, Active: true})
-		}, 28, 28)
+		tt := newWindow(t, func() {
+			working.WorkingActivity(working.ActivityOptions{Variant: variant, Active: true})
+		}, 28, 28, testkit.WithNow(at.Add(-refresh)))
 		if !tt.Now().Equal(at) {
 			t.Fatalf("painter clock started at %v, want %v", tt.Now(), at)
 		}
@@ -32,14 +25,23 @@ func TestWorkingActivityEquivalentPhases(t *testing.T) {
 	// 48 seconds is a whole number of cycles for every wall-clock marker.
 	for variant := working.ActivityCodex; variant <= working.ActivityRaster; variant++ {
 		t.Run(fmt.Sprint(variant), func(t *testing.T) {
-			before := start(t, time.Unix(-1, 0), variant)
-			after := start(t, time.Unix(47, 0), variant)
-			future := start(t, time.Date(2500, 1, 1, 0, 0, 47, 0, time.UTC), variant)
+			windows := []*testkit.Harness{
+				start(t, time.Unix(-1, 0), variant),
+				start(t, time.Unix(47, 0), variant),
+				start(t, time.Date(2500, 1, 1, 0, 0, 47, 0, time.UTC), variant),
+			}
 			for _, delta := range []time.Duration{0, 387 * time.Millisecond, 613*time.Millisecond - 1, 1, 200 * time.Millisecond} {
-				for _, tt := range []*ui.Tester{before, after, future} {
-					tt.Advance(delta)
-					tt.Frame()
+				for i, tt := range windows {
+					switch {
+					case delta >= 2*refresh:
+						sampleAt(t, tt, tt.Now().Add(delta))
+					case delta > 0:
+						// A nanosecond step straddles the epoch. Start an
+						// independent frame at that exact wall-clock phase.
+						windows[i] = start(t, tt.Now().Add(delta), variant)
+					}
 				}
+				before, after, future := windows[0], windows[1], windows[2]
 				if !bytes.Equal(after.Image().Pix, future.Image().Pix) {
 					t.Fatalf("unequal marker pixels at equivalent phases %v and %v", after.Now(), future.Now())
 				}

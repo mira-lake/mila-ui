@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
@@ -16,10 +17,11 @@ import (
 
 func TestWorkingFaceTransitionRetainsGeometryAndDetails(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		var handle ui.Handle
+		var handle ui.Element
 		ref := working.MetricsRef{Round: "1", Window: "face"}
 		o := working.BarOptions{Visible: true, Status: "Working", AnimateActivity: true, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "42", Known: true}}}}}
-		tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); working.WorkingBar(c, o).Bind(&handle) }, 390, 72)
+		data := ui.NewSignalFunc(o, nil)
+		tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.WorkingBar(data).Ref(&handle) }, 390, 72)
 		button, ok := tt.AccessByRole(ui.RoleButton, "详情")
 		if !ok {
 			t.Fatal("missing detail")
@@ -29,22 +31,23 @@ func TestWorkingFaceTransitionRetainsGeometryAndDetails(t *testing.T) {
 		o.AnimateActivity = false
 		o.Status = "上一轮"
 		o.Snapshot.Terminal = true
+		data.Set(o)
 		tt.Frame()
 		if tt.Image().RGBAAt(0, 18) != active {
 			t.Fatal("face snapped instead of transitioning")
 		}
-		tt.Advance(150 * time.Millisecond)
+		tt.Advance(150*time.Millisecond - refresh)
 		middle := tt.Image().RGBAAt(0, 18)
-		tt.Advance(250 * time.Millisecond)
+		tt.Advance(250*time.Millisecond - refresh)
 		quiet := tt.Image().RGBAAt(0, 18)
 		if quiet == active || middle == active || middle == quiet {
 			t.Fatal("active-to-quiet border did not progress continuously")
 		}
 		next, _ := tt.AccessByRole(ui.RoleButton, "详情")
-		if next.Bounds != bounds || tt.FramePending() {
+		if next.Bounds != bounds || pending(tt) {
 			t.Fatal("quiet transition moved detail or failed to settle")
 		}
-		tt.ClickAt(next.Bounds.X+next.Bounds.W/2, next.Bounds.Y+next.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: next.Bounds.X + next.Bounds.W/2, Y: next.Bounds.Y + next.Bounds.H/2})
 		if !tt.HasText("42") {
 			t.Fatal("quiet face lost the original details")
 		}
@@ -55,7 +58,7 @@ func TestWorkingStatesDistinguishFailedAndWaitingAndSoftOverflowEdges(t *testing
 	for _, dark := range []bool{false, true} {
 		renderState := func(exec working.ExecutionState, disconnected bool, status string) ([]byte, ui.Rect, [4]uint8) {
 			o := working.BarOptions{Visible: true, Execution: exec, Disconnected: disconnected, Status: status, ReduceMotion: true}
-			tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); working.WorkingBar(c, o) }, 390, 60)
+			tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.WorkingBar(o) }, 390, 60)
 			label := status
 			if disconnected {
 				label = "连接中断"
@@ -117,7 +120,7 @@ func TestWorkingStatesDistinguishFailedAndWaitingAndSoftOverflowEdges(t *testing
 		Visible: true, Status: "Connection interrupted", Execution: working.ExecutionWorking, ReduceMotion: true,
 		MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, o) }, 780, 60)
+	tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(true)); working.WorkingBar(o) }, 780, 60)
 	statusNode, ok := tt.AccessByRole(ui.RoleStatus, "Connection interrupted")
 	if !ok || statusNode.Bounds.W < 140 {
 		t.Fatalf("wide bar truncated long status beside metrics: ok=%v bounds=%v", ok, statusNode.Bounds)
@@ -153,7 +156,7 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 		return u, worst
 	}
 	sampleDot := func(img *image.RGBA) color.RGBA {
-		// Activity slot starts at x=10..38, y=0..36; Codex dot is centered at (24, 18).
+		// Activity slot starts at x=10..38, y=0..36; status dot is centered at (24, 18).
 		return img.RGBAAt(24, 18)
 	}
 
@@ -163,7 +166,7 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 				Visible: true, Execution: exec, Disconnected: disconnected,
 				AnimateActivity: false, ReduceMotion: true,
 			}
-			tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); working.WorkingBar(c, o) }, 390, 60)
+			tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.WorkingBar(o) }, 390, 60)
 			return tt.Image().RGBAAt(0, 18), sampleDot(tt.Image())
 		}
 		activeBorder, activeDot := steady(working.ExecutionWorking, false)
@@ -194,17 +197,19 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 				Visible: true, Execution: tc.fromExec, Disconnected: tc.fromDisconn,
 				AnimateActivity: false,
 			}
-			tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); working.WorkingBar(c, o) }, 390, 60)
+			data := ui.NewSignalFunc(o, nil)
+			tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.WorkingBar(data) }, 390, 60)
 			startBorder := tt.Image().RGBAAt(0, 18)
 			if startBorder != tc.fromBorder {
 				t.Fatalf("dark=%v %s: start border %v != steady %v", dark, tc.name, startBorder, tc.fromBorder)
 			}
 			o.Execution, o.Disconnected = tc.toExec, tc.toDisconn
+			data.Set(o)
 			tt.Frame()
 			if got := tt.Image().RGBAAt(0, 18); got != tc.fromBorder {
 				t.Fatalf("dark=%v %s: frame-0 border snapped to %v, want %v", dark, tc.name, got, tc.fromBorder)
 			}
-			tt.Advance(150 * time.Millisecond)
+			tt.Advance(150*time.Millisecond - refresh)
 			midBorder := tt.Image().RGBAAt(0, 18)
 			midDot := sampleDot(tt.Image())
 			uB, errB := segmentResidual(midBorder, tc.fromBorder, tc.toBorder)
@@ -213,7 +218,7 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 			}
 			uD, errD := segmentResidual(midDot, tc.fromDot, tc.toDot)
 			if uD <= 0.1 || uD >= 0.9 || errD > 3.5 {
-				t.Fatalf("dark=%v %s: midpoint codex dot %v strayed off [%v -> %v] (u=%.2f err=%.2f)", dark, tc.name, midDot, tc.fromDot, tc.toDot, uD, errD)
+				t.Fatalf("dark=%v %s: midpoint status dot %v strayed off [%v -> %v] (u=%.2f err=%.2f)", dark, tc.name, midDot, tc.fromDot, tc.toDot, uD, errD)
 			}
 			if tc.name == "WorkingToFailed" {
 				fwdMidBorder, fwdMidDot = midBorder, midDot
@@ -221,9 +226,9 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 			if tc.name == "FailedToWorking" {
 				revMidBorder, revMidDot = midBorder, midDot
 			}
-			tt.Advance(250 * time.Millisecond)
-			if got := tt.Image().RGBAAt(0, 18); got != tc.toBorder || tt.FramePending() {
-				t.Fatalf("dark=%v %s: failed to settle to %v (got %v pending=%v)", dark, tc.name, tc.toBorder, got, tt.FramePending())
+			tt.Advance(250*time.Millisecond - refresh)
+			if got := tt.Image().RGBAAt(0, 18); got != tc.toBorder || pending(tt) {
+				t.Fatalf("dark=%v %s: failed to settle to %v (got %v pending=%v)", dark, tc.name, tc.toBorder, got, pending(tt))
 			}
 		}
 		// Forward + reverse midpoint sums must equal active + failed (zero quiet-ink bias).
@@ -249,13 +254,16 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 
 		// Rapid retargeting mid-transition must stay continuous without snapping.
 		o := working.BarOptions{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: false}
-		tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); working.WorkingBar(c, o) }, 390, 60)
+		data := ui.NewSignalFunc(o, nil)
+		tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(dark)); working.WorkingBar(data) }, 390, 60)
 		o.Execution = working.ExecutionFailed
+		data.Set(o)
 		tt.Frame()
-		tt.Advance(100 * time.Millisecond)
+		tt.Advance(100*time.Millisecond - refresh)
 		at100Border := tt.Image().RGBAAt(0, 18)
 		at100Dot := sampleDot(tt.Image())
 		o.Disconnected = true
+		data.Set(o)
 		tt.Frame()
 		if got := tt.Image().RGBAAt(0, 18); got != at100Border {
 			t.Fatalf("dark=%v: rapid retarget border snapped from %v to %v", dark, at100Border, got)
@@ -263,31 +271,36 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 		if got := sampleDot(tt.Image()); got != at100Dot {
 			t.Fatalf("dark=%v: rapid retarget dot snapped from %v to %v", dark, at100Dot, got)
 		}
-		tt.Advance(150 * time.Millisecond)
+		tt.Advance(150*time.Millisecond - refresh)
 		midRetarget := tt.Image().RGBAAt(0, 18)
 		uR, errR := segmentResidual(midRetarget, at100Border, warnBorder)
 		if uR <= 0.1 || uR >= 0.9 || errR > 2.5 {
 			t.Fatalf("dark=%v: rapid retarget midpoint %v strayed off [%v -> %v] (u=%.2f err=%.2f)", dark, midRetarget, at100Border, warnBorder, uR, errR)
 		}
-		tt.Advance(250 * time.Millisecond)
-		if got := tt.Image().RGBAAt(0, 18); got != warnBorder || tt.FramePending() {
-			t.Fatalf("dark=%v: rapid retarget did not settle to warnBorder %v (got %v pending=%v)", dark, warnBorder, got, tt.FramePending())
+		tt.Advance(250*time.Millisecond - refresh)
+		if got := tt.Image().RGBAAt(0, 18); got != warnBorder || pending(tt) {
+			t.Fatalf("dark=%v: rapid retarget did not settle to warnBorder %v (got %v pending=%v)", dark, warnBorder, got, pending(tt))
 		}
 
 		// Same-mode theme palette change mid-fade must also retarget continuously without snapping.
 		custom := *theme.Theme(dark)
 		oTheme := working.BarOptions{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: false}
-		ttTheme := ui.NewTester(func(c *ui.Context) {
-			tCopy := custom
-			c.SetTheme(&tCopy)
-			working.WorkingBar(c, oTheme)
+		palette := ui.NewSignal(custom)
+		themeData := ui.NewSignalFunc(oTheme, nil)
+		ttTheme := newWindow(t, func() {
+			ctx := ui.Current()
+			ui.Watch(palette.Get, func(t, _ ui.Theme) { ctx.SetTheme(&t) })
+
+			working.WorkingBar(themeData)
 		}, 390, 60)
 		oTheme.Execution = working.ExecutionFailed
+		themeData.Set(oTheme)
 		ttTheme.Frame()
-		ttTheme.Advance(100 * time.Millisecond)
+		ttTheme.Advance(100*time.Millisecond - refresh)
 		beforeThemeBorder := ttTheme.Image().RGBAAt(0, 18)
 		beforeThemeDot := sampleDot(ttTheme.Image())
-		custom.Danger = ui.RGB(20, 200, 90)
+		custom.Danger = st.RGB(20, 200, 90)
+		palette.Set(custom)
 		ttTheme.Frame()
 		if got := ttTheme.Image().RGBAAt(0, 18); got != beforeThemeBorder {
 			t.Fatalf("dark=%v: same-mode theme change snapped border from %v to %v", dark, beforeThemeBorder, got)
@@ -295,8 +308,8 @@ func TestWorkingStateToStateCrossfadeHasNoQuietLeakAndStaysContinuous(t *testing
 		if got := sampleDot(ttTheme.Image()); got != beforeThemeDot {
 			t.Fatalf("dark=%v: same-mode theme change snapped dot from %v to %v", dark, beforeThemeDot, got)
 		}
-		ttTheme.Advance(400 * time.Millisecond)
-		if ttTheme.FramePending() {
+		ttTheme.Advance(400*time.Millisecond - refresh)
+		if pending(ttTheme) {
 			t.Fatalf("dark=%v: same-mode theme retarget did not settle", dark)
 		}
 	}
@@ -321,17 +334,19 @@ func TestWorkingMetricGroupsYieldWholeOnColdMountAndResize(t *testing.T) {
 				MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref},
 			}
 			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
+			data := ui.NewSignalFunc(o, nil)
+			o.Status = status
+			barWidthValue := ui.NewSignal(barWidth)
+			tt := newWindow(t, func() {
 				builds++
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Width(barWidth).Direction(dir).Children(func() {
-					o.Status = status
-					working.WorkingBar(c, o)
+				ui.Current().SetTheme(theme.Theme(true))
+				ui.Column().Style(st.Width(barWidthValue)).Direction(dir).Children(func() {
+					working.WorkingBar(data)
 				})
 			}, 780, 60)
 
 			// Cold mount at 316 DIP: settles in <=2 builds, shows complete first group, hides overflowing groups whole.
-			if tt.FramePending() {
+			if pending(tt) {
 				t.Fatal("idle bar kept frames pending after cold mount")
 			}
 			if builds > 2 {
@@ -347,9 +362,11 @@ func TestWorkingMetricGroupsYieldWholeOnColdMountAndResize(t *testing.T) {
 			// Long status in 316-DIP card: status keeps full natural width while readings yield to zero.
 			builds = 0
 			status = "Connection interrupted"
+			o.Status = status
+			data.Set(o)
 			tt.Frame()
-			if tt.FramePending() || builds > 2 {
-				t.Fatalf("long status did not settle cleanly: pending=%v builds=%d", tt.FramePending(), builds)
+			if pending(tt) || builds > 2 {
+				t.Fatalf("long status did not settle cleanly: pending=%v builds=%d", pending(tt), builds)
 			}
 			st, ok := tt.AccessByRole(ui.RoleStatus, status)
 			if !ok || st.Bounds.W < 140 {
@@ -365,9 +382,11 @@ func TestWorkingMetricGroupsYieldWholeOnColdMountAndResize(t *testing.T) {
 			// Resize to 780 DIP: all three groups return cleanly alongside the full long status.
 			builds = 0
 			barWidth = 780
+			barWidthValue.Set(barWidth)
 			tt.Frame()
-			if tt.FramePending() || builds > 2 {
-				t.Fatalf("resize to wide did not settle cleanly: pending=%v builds=%d", tt.FramePending(), builds)
+			tt.Frame()
+			if pending(tt) || builds > 2 {
+				t.Fatalf("resize to wide did not settle cleanly: pending=%v builds=%d", pending(tt), builds)
 			}
 			for _, summary := range []string{"耗时 1m 24s", "总计 24.8k Token", "速度 ≈ 42 Token/s"} {
 				if _, ok := tt.AccessByRole(ui.RoleGroup, summary); !ok {
@@ -378,9 +397,11 @@ func TestWorkingMetricGroupsYieldWholeOnColdMountAndResize(t *testing.T) {
 			// Resize back to 316 DIP: groups yield again cleanly without pending frames.
 			builds = 0
 			barWidth = 316
+			barWidthValue.Set(barWidth)
 			tt.Frame()
-			if tt.FramePending() || builds > 2 {
-				t.Fatalf("resize back to narrow did not settle: pending=%v builds=%d", tt.FramePending(), builds)
+			tt.Frame()
+			if pending(tt) || builds > 2 {
+				t.Fatalf("resize back to narrow did not settle: pending=%v builds=%d", pending(tt), builds)
 			}
 			if _, ok := tt.AccessByRole(ui.RoleGroup, "耗时 1m 24s"); ok {
 				t.Fatal("narrow resize kept readings beside long status")
@@ -402,16 +423,16 @@ func TestWorkingNarrowHostPreservesDetailsInLTRAndRTL(t *testing.T) {
 						{ID: "speed", Label: "速度", Value: "64", Unit: "Token/s", Known: true},
 					},
 				}
-				var scroll ui.ScrollState
+				scroll := ui.NewScrollState()
 				o := working.BarOptions{
 					Visible: true, Status: "Working on a very long status", Execution: working.ExecutionWorking,
 					AnimateActivity: true, ReduceMotion: true,
-					MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref, Scroll: &scroll},
+					MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref, Scroll: scroll},
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(true))
-					ui.Column(c).FillWidth().Direction(dir).Children(func() {
-						working.WorkingBar(c, o)
+				tt := newWindow(t, func() {
+					ui.Current().SetTheme(theme.Theme(true))
+					ui.Column().Style(st.Width(st.Fill)).Direction(dir).Children(func() {
+						working.WorkingBar(o)
 					})
 				}, width, 260)
 
@@ -437,14 +458,14 @@ func TestWorkingNarrowHostPreservesDetailsInLTRAndRTL(t *testing.T) {
 					t.Fatalf("status %v overlapped Details %v", status.Bounds, detail.Bounds)
 				}
 				// Metrics yield whole without horizontal scrolling in narrow hosts, leaving full data in Details.
-				if scroll.MaxX != 0 || scroll.X != 0 {
-					t.Fatalf("narrow host unexpectedly scrolled metrics: x=%v maxX=%v", scroll.X, scroll.MaxX)
+				if scroll.MaxX() != 0 || scroll.X() != 0 {
+					t.Fatalf("narrow host unexpectedly scrolled metrics: x=%v maxX=%v", scroll.X(), scroll.MaxX())
 				}
 				if _, ok := tt.AccessByRole(ui.RoleGroup, "耗时 12.4s"); ok {
 					t.Fatalf("narrow %d-DIP host showed clipped metrics beside long status", width)
 				}
 				// Details must remain operable via click.
-				tt.ClickAt(detail.Bounds.X+detail.Bounds.W/2, detail.Bounds.Y+detail.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: detail.Bounds.X + detail.Bounds.W/2, Y: detail.Bounds.Y + detail.Bounds.H/2})
 				if !tt.HasText("42,100") {
 					t.Fatal("narrow-host Details button did not open exact metrics popover")
 				}
@@ -483,12 +504,13 @@ func TestWorkingLightThemeUnitAndQualityMeetContrast(t *testing.T) {
 		Visible: true, Execution: working.ExecutionCompleted, ReduceMotion: true,
 		MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref, IDs: []string{"speed"}},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		working.WorkingBar(c, o)
+	tt := newWindow(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		working.WorkingBar(o)
 	}, 480, 60)
 
-	bg := tt.Image().RGBAAt(4, 18)
+	still := tt.Image()
+	bg := still.RGBAAt(4, 18)
 	for _, needle := range []string{"MMMM", "· MMMM"} {
 		r, ok := tt.Find(needle)
 		if !ok {
@@ -498,7 +520,7 @@ func TestWorkingLightThemeUnitAndQualityMeetContrast(t *testing.T) {
 		darkest := bg
 		for y := int(r.Y); y < int(r.Y+r.H); y++ {
 			for x := int(r.X); x < int(r.X+r.W); x++ {
-				p := tt.Image().RGBAAt(x, y)
+				p := still.RGBAAt(x, y)
 				if relLum(p) < relLum(darkest) {
 					darkest = p
 				}
@@ -510,10 +532,10 @@ func TestWorkingLightThemeUnitAndQualityMeetContrast(t *testing.T) {
 	}
 }
 
-func TestWorkingGeminiActivityCenteredInSlot(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		working.WorkingBar(c, working.BarOptions{
+func TestWorkingBrailleActivityCenteredInSlot(t *testing.T) {
+	tt := newWindow(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		working.WorkingBar(working.BarOptions{
 			Visible: true, Status: "Working", Execution: working.ExecutionWorking,
 			Activity: working.ActivityGemini, AnimateActivity: true,
 		})
@@ -545,20 +567,20 @@ func TestWorkingGeminiActivityCenteredInSlot(t *testing.T) {
 				}
 			}
 		}
-		tt.Advance(80 * time.Millisecond)
+		tt.Advance(80*time.Millisecond - refresh)
 	}
 	if minX > maxX || minY > maxY {
-		t.Fatal("WorkingGemini rendered no visible dots")
+		t.Fatal("WorkingBraille rendered no visible dots")
 	}
 	cx := float64(minX+maxX+1) / 2.0
 	cy := float64(minY+maxY+1) / 2.0
 	if math.Abs(cx-24.0) > 1.0 || math.Abs(cy-18.0) > 1.0 {
-		t.Fatalf("WorkingGemini dot grid off-center: bounds=[%d..%d, %d..%d] center=(%.2f, %.2f) want (24.0, 18.0)",
+		t.Fatalf("WorkingBraille dot grid off-center: bounds=[%d..%d, %d..%d] center=(%.2f, %.2f) want (24.0, 18.0)",
 			minX, maxX, minY, maxY, cx, cy)
 	}
 }
 
-func TestWorkingKimiLunarPhasesAndShading(t *testing.T) {
+func TestWorkingMoonLunarPhasesAndShading(t *testing.T) {
 	avgLum := func(img *image.RGBA, x0, y0, x1, y1 int) float64 {
 		sum, count := 0.0, 0
 		for y := y0; y < y1; y++ {
@@ -578,12 +600,16 @@ func TestWorkingKimiLunarPhasesAndShading(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			active := true
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
-				working.WorkingBar(c, working.BarOptions{
+			observe := func() working.BarOptions {
+				return working.BarOptions{
 					Visible: true, Status: "Working", Execution: working.ExecutionWorking,
 					Activity: working.ActivityKimi, AnimateActivity: active,
-				})
+				}
+			}
+			data := ui.NewSignalFunc(observe(), nil)
+			tt := newWindow(t, func() {
+				ui.Current().SetTheme(theme.Theme(dark))
+				working.WorkingBar(data)
 			}, 240, 60)
 
 			// Sweep one full 3200ms orbit (independent of wall-clock start phase)
@@ -592,7 +618,7 @@ func TestWorkingKimiLunarPhasesAndShading(t *testing.T) {
 			var bestWaxing, bestWaning, bestFullSpread float64
 			for step := range 16 {
 				if step > 0 {
-					tt.Advance(200 * time.Millisecond)
+					tt.Advance(200*time.Millisecond - refresh)
 				}
 				img := tt.Image()
 				left := avgLum(img, 17, 14, 22, 22)
@@ -639,14 +665,15 @@ func TestWorkingKimiLunarPhasesAndShading(t *testing.T) {
 
 			// Resting state settles immediately to the full moon with no pending frames.
 			active = false
+			data.Set(observe())
 			tt.Frame()
-			tt.Advance(400 * time.Millisecond)
-			if tt.FramePending() {
-				t.Fatal("static WorkingKimi kept scheduling frames")
+			tt.Advance(400*time.Millisecond - refresh)
+			if pending(tt) {
+				t.Fatal("static WorkingMoon kept scheduling frames")
 			}
 			resting := tt.Image()
 			if restCenter := avgLum(resting, 21, 16, 27, 20); restCenter < 160 {
-				t.Fatalf("static WorkingKimi lost bright resting moon: center=%.1f", restCenter)
+				t.Fatalf("static WorkingMoon lost bright resting moon: center=%.1f", restCenter)
 			}
 		})
 	}
@@ -660,7 +687,7 @@ func TestWorkingVisualHierarchyAndDetailsGrouping(t *testing.T) {
 			snap := working.MetricsSnapshot{
 				Ref: ref,
 				Metrics: []working.Metric{
-					{ID: "model", Label: "模型", Value: "Sol", Known: true, Group: "本轮身份"},
+					{ID: "model", Label: "模型", Value: "Pro", Known: true, Group: "本轮身份"},
 					{ID: "elapsed", Label: "耗时", Value: "1m 24s", Known: true, Group: "本轮读数"},
 					{ID: "total", Label: "总计", Value: "24.8k", Unit: "Token", Known: true, Group: "本轮读数"},
 					{ID: "speed", Label: "输出速度", Value: "≈ 42", Unit: "Token/s", Known: true, Group: "本轮读数"},
@@ -672,9 +699,9 @@ func TestWorkingVisualHierarchyAndDetailsGrouping(t *testing.T) {
 				AnimateActivity: true, ReduceMotion: true,
 				MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref},
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
-				working.WorkingBar(c, o)
+			tt := newWindow(t, func() {
+				ui.Current().SetTheme(theme.Theme(dark))
+				working.WorkingBar(o)
 			}, 780, 420)
 
 			img := tt.Image()
@@ -715,8 +742,8 @@ func TestWorkingVisualHierarchyAndDetailsGrouping(t *testing.T) {
 			}
 
 			// Open Details popover: verify grouped headers and clean formatted values.
-			tt.ClickAt(detailNode.Bounds.X+detailNode.Bounds.W/2, detailNode.Bounds.Y+detailNode.Bounds.H/2)
-			for _, want := range []string{"第 5 轮", "本轮身份", "本轮读数", "质量", "Sol", "1m 24s", "85.7 %"} {
+			tt.ClickAt(ui.Point{X: detailNode.Bounds.X + detailNode.Bounds.W/2, Y: detailNode.Bounds.Y + detailNode.Bounds.H/2})
+			for _, want := range []string{"第 5 轮", "本轮身份", "本轮读数", "质量", "Pro", "1m 24s", "85.7 %"} {
 				if !tt.HasText(want) {
 					t.Fatalf("grouped details popover missing %q", want)
 				}

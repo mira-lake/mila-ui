@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -16,27 +18,28 @@ func TestParticleSphereLightAcrossTurns(t *testing.T) {
 	for _, size := range []int{28, 144} {
 		for _, phase := range []working.WorkingOrbPhase{working.OrbWorking, working.OrbThinking} {
 			t.Run(fmt.Sprintf("%d/phase-%d", size, phase), func(t *testing.T) {
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(true))
-					working.ParticleOrb(c, working.ParticleOrbOptions{Size: float32(size), Phase: phase, Active: true})
-				}, size, size)
+				view := func() {
+					ui.Current().SetTheme(theme.Theme(true))
+					working.ParticleOrb(working.ParticleOrbOptions{Size: float32(size), Phase: phase, Active: true})
+				}
 				speed := 2.8
 				if phase == working.OrbThinking {
 					speed = 1.6
 				}
 				speed *= 1 - .7*math.Min(math.Max(float64(size-28)/116, 0), 1)
-				start := tt.Now()
+
 				// Exercise both a geometric turn and the light/geometry common
 				// period using the real public painter, not a ring surrogate.
 				for _, angle := range []float64{2 * math.Pi, 10 * math.Pi} {
-					turn := start.Add(time.Duration((angle - .35) / speed * float64(time.Second)))
-					tt.Advance(turn.Add(-time.Microsecond).Sub(tt.Now()))
-					tt.Frame()
-					before := append([]byte(nil), tt.Image().Pix...)
-					tt.Advance(2 * time.Microsecond)
-					tt.Frame()
+					turn := time.Duration((angle - .35) / speed * float64(time.Second))
+					sampleTurn := func(offset time.Duration) []byte {
+						tt := newWindow(t, view, size, size)
+						sampleAt(t, tt, tt.Now().Add(turn+offset))
+						return tt.Image().Pix
+					}
+					before, after := sampleTurn(-time.Microsecond), sampleTurn(time.Microsecond)
 					delta := 0
-					for i, v := range tt.Image().Pix {
+					for i, v := range after {
 						delta = max(delta, int(v)-int(before[i]), int(before[i])-int(v))
 					}
 					if delta > 2 {
@@ -51,51 +54,63 @@ func TestParticleSphereLightAcrossTurns(t *testing.T) {
 func TestParticleSphereKeyedMountsAndDensityChanges(t *testing.T) {
 	order := []string{"moving", "resting"}
 	size := float32(71)
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Row(c).Children(func() {
-			for _, id := range order {
-				c.Key(id)
+	sizeValue := ui.NewSignal(size)
+	keys := ui.NewSignalFunc(order, nil)
+	tt := newWindow(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		ui.Row().Children(func() {
+			ui.For(keys, func(k string) string { return k }, func(id string) {
 				phase := working.OrbWorking
 				if id == "resting" {
 					phase = working.OrbResting
 				}
-				working.ParticleOrb(c, working.ParticleOrbOptions{Size: size, Phase: phase, Active: true})
-			}
+				working.ParticleOrb(func() working.ParticleOrbOptions {
+					return working.ParticleOrbOptions{Size: sizeValue.Get(), Phase: phase, Active: true}
+				})
+			})
 		})
 	}, 144, 72)
 	capture := func(slot int) []byte {
 		return encodeSubImage(t, tt.Image(), ui.Rect{X: float32(slot) * size, W: size, H: size})
 	}
+	reference := newWindow(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		working.ParticleOrb(working.ParticleOrbOptions{Size: 71, Phase: working.OrbWorking, Active: true})
+	}, 144, 72)
 	initial := capture(0)
 	still := capture(1)
-	tt.Advance(600 * time.Millisecond)
-	// Flush the current instant before comparing against a forced rebuild.
-	tt.Frame()
-	moving := capture(0)
-	if bytes.Equal(initial, moving) || !bytes.Equal(still, capture(1)) {
+	sampleAt(t, tt, tt.Now().Add(600*time.Millisecond))
+	if bytes.Equal(initial, capture(0)) || !bytes.Equal(still, capture(1)) {
 		t.Fatal("independent spheres did not keep separate motion")
 	}
 	order = []string{"resting", "moving"}
-	tt.Frame()
-	if !bytes.Equal(still, capture(0)) || !bytes.Equal(moving, capture(1)) {
+	keys.Set(order)
+	tt.SetScale(1)
+	sampleAt(t, reference, tt.Now())
+	original := func() []byte { return encodeSubImage(t, reference.Image(), ui.Rect{W: 71, H: 71}) }
+	if !bytes.Equal(still, capture(0)) || !bytes.Equal(original(), capture(1)) {
 		t.Fatal("keyed reorder reset or exchanged sphere poses")
 	}
-	// Crossing the immutable point-set threshold must not replace numeric state.
+	// Crossing the density threshold must not replace the numeric state.
 	size = 72
-	tt.Frame()
+	sizeValue.Set(size)
+	tt.SetScale(1)
 	size = 71
-	tt.Frame()
-	if !bytes.Equal(still, capture(0)) || !bytes.Equal(moving, capture(1)) {
+	sizeValue.Set(size)
+	tt.SetScale(1)
+	sampleAt(t, reference, tt.Now())
+	if !bytes.Equal(still, capture(0)) || !bytes.Equal(original(), capture(1)) {
 		t.Fatal("density change reset a sphere pose or modified shared points")
 	}
 	order = []string{"resting"}
+	keys.Set(order)
 	tt.Frame()
-	tt.Advance(time.Second)
-	if !bytes.Equal(still, capture(0)) || tt.FramePending() {
+	tt.Advance(time.Second - refresh)
+	if !bytes.Equal(still, capture(0)) || pending(tt) {
 		t.Fatal("removed moving sphere retained a frame request or affected its sibling")
 	}
 	order = []string{"moving", "resting"}
+	keys.Set(order)
 	tt.Frame()
 	if !bytes.Equal(initial, capture(0)) || !bytes.Equal(still, capture(1)) {
 		t.Fatal("remount reused removed state or mutated shared point data")
@@ -107,14 +122,16 @@ func TestParticleSphereSchedulingAndLongHiddenResume(t *testing.T) {
 		t.Run(reason, func(t *testing.T) {
 			o := working.ParticleOrbOptions{Size: 144, Active: true}
 			hidden, builds := false, 0
-			tt := ui.NewTester(func(c *ui.Context) {
+			hiddenValue := ui.NewSignal(hidden)
+			data := ui.NewSignalFunc(o, nil)
+			tt := newWindow(t, func() {
 				builds++
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Hidden(hidden).Children(func() { working.ParticleOrb(c, o) })
+				ui.Current().SetTheme(theme.Theme(true))
+				ui.Column().Hidden(hiddenValue).Children(func() { working.ParticleOrb(data) })
 			}, 144, 144)
 			before := append([]byte(nil), tt.Image().Pix...)
 			count := builds
-			tt.Advance(600 * time.Millisecond)
+			tt.Advance(600*time.Millisecond - refresh)
 			if bytes.Equal(before, tt.Image().Pix) || builds != count {
 				t.Fatal("active sphere failed paint-only motion")
 			}
@@ -139,16 +156,19 @@ func TestParticleSphereSchedulingAndLongHiddenResume(t *testing.T) {
 			case "window-hidden":
 				tt.SetWindowHidden(true)
 			}
+			data.Set(o)
+			hiddenValue.Set(hidden)
 			tt.Frame()
-			tt.Advance(350 * time.Millisecond)
+			tt.Advance(350*time.Millisecond - refresh)
 			stopped := append([]byte(nil), tt.Image().Pix...)
 			count = builds
-			tt.Advance(time.Second)
-			if !bytes.Equal(stopped, tt.Image().Pix) || builds != count || tt.FramePending() {
+			tt.Advance(time.Second - refresh)
+			if !bytes.Equal(stopped, tt.Image().Pix) || builds != count || pending(tt) {
 				t.Fatal("quiet/hidden sphere did not stop requesting frames")
 			}
 			if reason == "hidden" || reason == "window-hidden" {
 				hidden = false
+				hiddenValue.Set(hidden)
 				tt.SetWindowHidden(false)
 				tt.Frame()
 				if !bytes.Equal(held, tt.Image().Pix) {
@@ -163,13 +183,13 @@ func TestParticleSphereFitsLayoutAtDeviceScale(t *testing.T) {
 	for _, bounds := range []struct{ width, height int }{{1, 1}, {4, 4}, {640, 8}, {8, 640}} {
 		t.Run(fmt.Sprintf("%dx%d", bounds.width, bounds.height), func(t *testing.T) {
 			const padding, scale = 16, 3
-			render := func(width, height int) *ui.Tester {
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(true))
-					ui.Column(c).Padding(padding).Children(func() {
-						working.ParticleOrb(c, working.ParticleOrbOptions{
+			render := func(width, height int) *testkit.Harness {
+				tt := newWindow(t, func() {
+					ui.Current().SetTheme(theme.Theme(true))
+					ui.Column().Style(st.Padding(padding)).Children(func() {
+						working.ParticleOrb(working.ParticleOrbOptions{
 							Size: float32(min(width, height)), Phase: working.OrbThinking,
-						}).Size(float32(width), float32(height))
+						}).Style(st.Size(float32(width), st.Px(float32(height))))
 					})
 				}, width+2*padding, height+2*padding)
 				tt.SetScale(scale)
@@ -213,40 +233,48 @@ func TestParticleSphereFitsLayoutAtDeviceScale(t *testing.T) {
 func TestParticleSphereStopsJustOutsideClipAndResumesHeldPose(t *testing.T) {
 	const size = 80
 	offset, builds := float32(0), 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	offsetValue := ui.NewSignal(offset)
+	tt := newWindow(t, func() {
 		builds++
-		c.SetTheme(theme.Theme(true))
-		ui.Box(c).Size(size, size).Clip().Children(func() {
-			working.ParticleOrb(c, working.ParticleOrbOptions{Size: size, Phase: working.OrbThinking, Active: true}).
-				Absolute().Left(offset).Top(0)
+		ui.Current().SetTheme(theme.Theme(true))
+		ui.Box().Style(st.Size(size, size), st.Overflow(st.Clip)).Children(func() {
+			working.ParticleOrb(working.ParticleOrbOptions{Size: size, Phase: working.OrbThinking, Active: true}).Style(st.Position(st.Absolute), st.Left(offsetValue), st.Top(0))
 		})
 	}, 180, size)
-	tt.Advance(time.Second)
-	tt.Frame()
-	held := append([]byte(nil), tt.Image().Pix...)
+	reference := newWindow(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		working.ParticleOrb(working.ParticleOrbOptions{Size: size, Phase: working.OrbThinking, Active: true})
+	}, 180, size)
+	tt.Advance(time.Second - refresh)
 	offset = size / 2
-	tt.Frame()
+	offsetValue.Set(offset)
+	tt.SetScale(1)
+	// Hold the last visible pose, including the partly clipped frame.
+	sampleAt(t, reference, tt.Now())
+	held := reference.Image().Pix
 	partial := append([]byte(nil), tt.Image().Pix...)
-	if !tt.FramePending() {
+	if !pending(tt) {
 		t.Fatal("partial clipping stopped visible motion")
 	}
 	offset = size + 2
+	offsetValue.Set(offset)
 	tt.Frame()
-	empty := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)) }, 180, size)
+	empty := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(true)) }, 180, size)
 	clipped, count := append([]byte(nil), tt.Image().Pix...), builds
 	if !bytes.Equal(clipped, empty.Image().Pix) || bytes.Equal(partial, clipped) {
 		t.Fatal("the parent did not clip the sphere correctly")
 	}
-	tt.Advance(time.Second)
-	if tt.FramePending() || builds != count || !bytes.Equal(clipped, tt.Image().Pix) {
+	tt.Advance(time.Second - refresh)
+	if pending(tt) || builds != count || !bytes.Equal(clipped, tt.Image().Pix) {
 		t.Fatal("the fully clipped sphere did not settle")
 	}
 	offset = 0
+	offsetValue.Set(offset)
 	tt.Frame()
 	if !bytes.Equal(held, tt.Image().Pix) {
 		t.Fatal("returning from the clip advanced or reset the held pose")
 	}
-	tt.Advance(time.Second)
+	tt.Advance(time.Second - refresh)
 	if bytes.Equal(held, tt.Image().Pix) {
 		t.Fatal("the visible sphere did not resume animation")
 	}
@@ -257,14 +285,19 @@ func TestParticleSphereRetainsLightWhenRunningResumes(t *testing.T) {
 		for _, quiet := range []time.Duration{150 * time.Millisecond, 600 * time.Millisecond} {
 			t.Run(fmt.Sprintf("phase-%d/%s", quietPhase, quiet), func(t *testing.T) {
 				phase := working.OrbWorking
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(true))
-					working.ParticleOrb(c, working.ParticleOrbOptions{Size: 28, Phase: phase, Active: true})
+				observe := func() working.ParticleOrbOptions {
+					return working.ParticleOrbOptions{Size: 28, Phase: phase, Active: true}
+				}
+				data := ui.NewSignalFunc(observe(), nil)
+				tt := newWindow(t, func() {
+					ui.Current().SetTheme(theme.Theme(true))
+					working.ParticleOrb(data)
 				}, 28, 28)
 				capture := func() []byte { return append([]byte(nil), tt.Image().Pix...) }
 				setPhase := func(next working.WorkingOrbPhase, before []byte) {
 					t.Helper()
 					phase = next
+					data.Set(observe())
 					tt.Frame()
 					delta := 0
 					for i, v := range tt.Image().Pix {
@@ -275,7 +308,7 @@ func TestParticleSphereRetainsLightWhenRunningResumes(t *testing.T) {
 					}
 				}
 				// Stop at the breath crest so a discontinuity is observable.
-				tt.Advance(time.Second)
+				tt.Advance(time.Second - refresh)
 				tt.Frame()
 				running := capture()
 				setPhase(quietPhase, running)
@@ -286,15 +319,15 @@ func TestParticleSphereRetainsLightWhenRunningResumes(t *testing.T) {
 					t.Fatal("quiet light did not fade")
 				}
 				setPhase(working.OrbWorking, held)
-				tt.Advance(60 * time.Millisecond)
+				tt.Advance(60*time.Millisecond - refresh)
 				tt.Frame()
 				resuming := capture()
-				if bytes.Equal(held, resuming) || !tt.FramePending() {
+				if bytes.Equal(held, resuming) || !pending(tt) {
 					t.Fatal("resumed sphere did not start moving")
 				}
 				setPhase(quietPhase, resuming)
-				tt.Advance(350 * time.Millisecond)
-				if tt.FramePending() {
+				tt.Advance(350*time.Millisecond - refresh)
+				if pending(tt) {
 					t.Fatal("interrupted restart did not settle after the exit fade")
 				}
 			})

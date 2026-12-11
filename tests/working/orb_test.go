@@ -3,14 +3,16 @@ package working_test
 import (
 	"bytes"
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/working"
 	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	st "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 )
 
 func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
@@ -18,23 +20,24 @@ func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 		for phase := working.OrbWorking; phase <= working.OrbPaused; phase++ {
 			t.Run(fmt.Sprintf("dark-%v-phase-%d", dark, phase), func(t *testing.T) {
 				builds := 0
-				tt := ui.NewTester(func(c *ui.Context) {
+				tt := newWindow(t, func() {
 					builds++
-					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).Fill().Padding(16).Children(func() {
-						ui.Row(c).FillWidth().Height(36).Padding(0, 10).AlignItems(ui.Center).Gap(7).Children(func() {
-							working.WorkingActivity(c, working.ActivityOptions{Variant: working.ActivityOrb, OrbPhase: phase, Active: true})
-							ui.Text(c, [...]string{"Working", "Thinking", "Ready", "Paused"}[phase])
+					ui.Current().SetTheme(theme.Theme(dark))
+					ui.Column().Style(st.Size(st.Fill), st.Padding(16)).Children(func() {
+						ui.Row().Style(st.Width(st.Fill), st.Height(36)).Style(st.Padding(0, 10), st.Align(st.Center)).Style(st.Gap(7)).Children(func() {
+							working.WorkingActivity(working.ActivityOptions{Variant: working.ActivityOrb, OrbPhase: phase, Active: true})
+							ui.Text([...]string{"Working", "Thinking", "Ready", "Paused"}[phase])
 						})
 					})
 				}, 320, 72)
 				initial := append([]byte(nil), tt.Image().Pix...)
-				background := tt.Image().RGBAAt(58, 34)
+				base := tt.Image()
+				background := base.RGBAAt(58, 34)
 				haloVisible := false
 				for y := 20; y < 48; y++ {
 					for x := 26; x < 54; x++ {
 						dx, dy := float64(x)+.5-40, float64(y)+.5-34
-						if dx*dx+dy*dy > 121 && tt.Image().RGBAAt(x, y) != background {
+						if dx*dx+dy*dy > 121 && base.RGBAAt(x, y) != background {
 							haloVisible = true
 						}
 					}
@@ -73,14 +76,14 @@ func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 							t.Fatal(err)
 						}
 					}
-					tt.Advance(50 * time.Millisecond)
+					tt.Advance(50*time.Millisecond - refresh)
 				}
 				if phase < working.OrbResting && !changed || builds != count {
 					t.Fatalf("paint-only motion failed: changed=%v builds=%d/%d", changed, count, builds)
 				}
 				if phase >= working.OrbResting {
-					tt.Advance(2 * time.Second)
-					if !bytes.Equal(initial, tt.Image().Pix) || tt.FramePending() {
+					tt.Advance(2*time.Second - refresh)
+					if !bytes.Equal(initial, tt.Image().Pix) || pending(tt) {
 						t.Fatal("static phase kept requesting frames")
 					}
 				}
@@ -92,14 +95,14 @@ func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 func BenchmarkWorkingActivityPaint(b *testing.B) {
 	for _, variant := range []working.ActivityVariant{working.ActivityCodex, working.ActivityOrb} {
 		b.Run(fmt.Sprint(variant), func(b *testing.B) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				working.WorkingActivity(c, working.ActivityOptions{Variant: variant, Active: true})
+			tt := newWindow(b, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				working.WorkingActivity(working.ActivityOptions{Variant: variant, Active: true})
 			}, 28, 28)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
-				tt.Advance(40 * time.Millisecond)
+				tt.Advance(40*time.Millisecond - refresh)
 			}
 		})
 	}
@@ -109,21 +112,21 @@ func BenchmarkWorkingActivityPaint(b *testing.B) {
 // and halo highlights. Compare consecutive paints across that first seam.
 func TestWorkingOrbPaintIsContinuousAcrossFrontFoldTurn(t *testing.T) {
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newWindow(t, func() {
 		builds++
-		c.SetTheme(theme.Theme(true))
-		working.WorkingBar(c, working.BarOptions{
+		ui.Current().SetTheme(theme.Theme(true))
+		working.WorkingBar(working.BarOptions{
 			Visible: true, Status: "Working", Execution: working.ExecutionWorking,
 			Activity: working.ActivityOrb, AnimateActivity: true,
 		})
 	}, 320, 72)
 	// The orb starts at -28 degrees and reaches 360 at 8.435 seconds.
-	tt.Advance(8350 * time.Millisecond)
+	tt.Advance(8350*time.Millisecond - refresh)
 	count := builds
 	previous := append([]byte(nil), tt.Image().Pix...)
 	var changes [3]int
 	for i := range changes {
-		tt.Advance(50 * time.Millisecond)
+		tt.Advance(50*time.Millisecond - refresh)
 		img := tt.Image()
 		// Restrict the comparison to the marker slot, independent of the word wave.
 		for y := 4; y < 32; y++ {
@@ -149,10 +152,10 @@ func TestWorkingOrbPaintIsContinuousAcrossFrontFoldTurn(t *testing.T) {
 func TestOLEDWorkingHighlights(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	for _, variant := range []working.ActivityVariant{working.ActivityOrb, working.ActivityCodex} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			ui.Box(c).Fill().Background(app.Theme.Background).Center().Children(func() {
-				working.WorkingActivity(c, working.ActivityOptions{Variant: variant, ReduceMotion: true})
+		tt := newWindow(t, func() {
+			theme.AdoptAppearance(app)
+			ui.Box().Style(st.Size(st.Fill), st.Background(app.Theme.Background)).Style(st.Align(st.Center), st.Justify(st.Center)).Children(func() {
+				working.WorkingActivity(working.ActivityOptions{Variant: variant, ReduceMotion: true})
 			})
 		}, 40, 40)
 		img := tt.Image()

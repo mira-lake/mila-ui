@@ -1,359 +1,250 @@
 package working
 
 import (
-	"math"
-	"strconv"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func metricsRoundDetailButton(c *ui.Context, open *bool, alertTone MetricTone, reduceMotion bool) ui.Element {
-	label := i18n.Text(c, "metricsDetails", nil)
-	tok := theme.TokensOf(c)
-	palette, hasAlert := metricTonePalette(tok, alertTone)
-	offsetX := float32(-3)
-	if c.Direction() == ui.RightToLeft {
-		offsetX = 3
-	}
+func metricsRoundDetailButton(open *ui.Signal[bool], opts ui.Reader[MetricsOptions]) ui.Element {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "metricsDetails", nil) }
+	alert := ui.NewMemo(func() MetricTone { return snapshotAlertTone(opts.Get().Snapshot.Metrics) })
 	var b ui.Element
-	c.Key("metrics-detail-wrap")
-	badge.BadgeBox(c, badge.Options{
-		Dot:          true,
-		Invisible:    !hasAlert,
-		NoCutout:     true,
-		Anchor:       badge.BadgeTopEnd,
-		Size:         badge.BadgeSmall,
-		Color:        palette.Mark,
-		Offset:       [2]float32{offsetX, 3},
-		Decorative:   true,
-		ReduceMotion: reduceMotion,
-	}, func() {
-		c.Key("metrics-detail")
-		b = button.IconButton(c, label, icons.ChartNoAxesColumn(), button.Style{
-			Size: button.Small, Variant: button.Quiet, ReduceMotion: reduceMotion,
-		}).Size(compactDetailButtonSize, compactDetailButtonSize).MinHeight(compactDetailButtonSize)
-		fg := tok.Text.Muted
-		if hasAlert {
-			fg = palette.Mark
-			if b.Hovered() || b.Pressed() || *open {
-				fg = palette.Text
-			}
-		} else if b.Hovered() || b.Pressed() || *open {
-			fg = tok.Text.Primary
+	badge.BadgeBox(func() badge.Options {
+		palette, hasAlert := metricTonePalette(tokens.Get(), alert.Get())
+		offsetX := float32(-3)
+		if c.Direction() == ui.RightToLeft {
+			offsetX = 3
 		}
-		b.TextColor(fg).OnClick(func() { *open = !*open })
+		return badge.Options{
+			Dot: true, Invisible: !hasAlert, NoCutout: true, Anchor: badge.BadgeTopEnd,
+			Size: badge.BadgeSmall, Color: palette.Mark, Offset: [2]float32{offsetX, 3}, Decorative: true,
+		}
+	}, func() {
+		b = button.IconButton(label, icons.ChartNoAxesColumn(), button.Style{Size: button.Small, Variant: button.Quiet}).
+			Style(s.Size(compactDetailButtonSize), s.MinHeight(compactDetailButtonSize), detailInk(open, alert))
 	})
 	return b
 }
 
-func measureRoundText(c *ui.Context, text string, size float32, weight int) float32 {
-	if text == "" {
-		return 0
+func roundReadings(c *ui.Context, t theme.TypographyTokens, o MetricsOptions, budget float32) []reading {
+	if budget <= 0 {
+		return nil
 	}
-	w, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: weight, Features: "tnum"})
-	return float32(math.Ceil(float64(w)))
-}
+	ids := o.IDs
+	if ids == nil {
+		ids = []string{MetricIDModel, MetricIDThinking, MetricIDElapsed, MetricIDTotal, MetricIDSpeed, MetricIDHit}
+	}
+	items := selectedMetrics(o.Snapshot.Metrics, ids)
+	normalJoin := 2*roundReadingSepGap + measureText(c, "·", t.Caption, 400)
+	widths := make([]float32, len(items))
+	keep := make([]bool, len(items))
+	for i, m := range items {
+		widths[i] = metricWidth(c, t, m, true)
+	}
+	outcomeW := float32(0)
+	if o.Snapshot.Outcome != "" {
+		outcomeW = measureText(c, o.Snapshot.Outcome, t.Caption, 500) + 1
+	}
 
-func measureRoundMetricWidth(c *ui.Context, m Metric) float32 {
-	tok := theme.TokensOf(c)
-	tone := m.effectiveTone()
-	hasPill := tone != MetricToneDefault
-	valWeight := 400
-	if hasPill {
-		valWeight = 500
-	}
-	total := measureRoundText(c, m.Label, tok.Typography.Caption, 400)
-	total += theme.SpaceMicro + measureRoundText(c, m.displayValue(true), tok.Typography.Caption, valWeight)
-	if m.Known && m.Unit != "" {
-		total += theme.SpaceMicro + measureRoundText(c, m.Unit, tok.Typography.Micro, 400)
-	}
-	if m.Quality != "" {
-		total += theme.SpaceMicro + measureRoundText(c, "· "+m.Quality, tok.Typography.Micro, 400)
-	}
-	if hasPill {
-		if metricToneIcon(tone) != nil {
-			total += 12 + theme.SpaceMicro
-		}
-		// 7 DIP horizontal padding on each side + 1 DIP border on each side.
-		total += 16
-	}
-	return total + 1
-}
-
-func renderRoundMetricItem(c *ui.Context, m Metric, occurrence int, tok theme.Tokens) {
-	c.Key("metric-" + strconv.Itoa(occurrence) + "-" + keyutil.KeyPart(m.ID))
-	tone := m.effectiveTone()
-	palette, hasTone := metricTonePalette(tok, tone)
-	if hasTone {
-		ui.Row(c).Height(22).Shrink(0).Padding(0, 7).Radius(theme.RadiusPill).
-			Background(palette.Surface).Border(1, palette.Border).
-			AlignItems(ui.Center).Gap(theme.SpaceMicro).
-			Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.tooltip()).Children(func() {
-			if icon := metricToneIcon(tone); icon != nil {
-				ui.Icon(c, icon).Size(12, 12).TextColor(palette.Mark).AccessHidden(true)
-			}
-			if m.Label != "" {
-				metricText(c, m.Label).TextColor(palette.Text)
-			}
-			metricText(c, m.displayValue(true)).FontWeight(500).TextColor(palette.Text)
-			if m.Known && m.Unit != "" {
-				metricText(c, m.Unit).FontSize(tok.Typography.Micro).TextColor(palette.Text)
-			}
-			if m.Quality != "" {
-				metricText(c, "· "+m.Quality).FontSize(tok.Typography.Micro).TextColor(palette.Text)
-			}
-		})
-		return
-	}
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).
-		Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.tooltip()).Children(func() {
-		if m.Label != "" {
-			metricText(c, m.Label).TextColor(tok.Text.Muted)
-		}
-		v := metricText(c, m.displayValue(true)).FontWeight(400)
-		if m.Known {
-			v.TextColor(tok.Text.Secondary)
-		} else {
-			v.TextColor(tok.Text.Muted)
-		}
-		if m.Known && m.Unit != "" {
-			metricText(c, m.Unit).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted)
-		}
-		if m.Quality != "" {
-			metricText(c, "· "+m.Quality).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted)
-		}
-	})
-}
-
-func renderRoundReadings(c *ui.Context, root ui.Element, s MetricsSnapshot, ids []string, tok theme.Tokens) {
-	slotBudget := ui.Local(root, "round-slot-width", func() float32 { return 0 })
-	items := selectedMetrics(s.Metrics, ids)
-	slot := ui.Row(c).Basis(0).Grow(1).MinWidth(0).Height(30).Gap(roundReadingSepGap).AlignItems(ui.Center).Justify(ui.End).Clip()
-
-	budget := *slotBudget
-	if budget > 0 && (s.Outcome != "" || len(items) > 0) {
-		sepW := measureRoundText(c, "·", tok.Typography.Caption, 400)
-		normalJoin := roundReadingSepGap + sepW + roundReadingSepGap
-		widths := make([]float32, len(items))
-		keep := make([]bool, len(items))
+	// Pass 1 (O(k)): reserve fitting danger then warning pills. Pills never
+	// carry "·" separators beside them, so each addition costs widths[i] +
+	// roundReadingSepGap (after the first).
+	var used float32
+	keptCount := 0
+	for _, priority := range []MetricTone{MetricToneDanger, MetricToneWarning} {
 		for i, m := range items {
-			widths[i] = measureRoundMetricWidth(c, m)
-		}
-		outcomeW := float32(0)
-		if s.Outcome != "" {
-			outcomeW = measureRoundText(c, s.Outcome, tok.Typography.Caption, 500) + 1
-		}
-
-		// Pass 1 (O(k)): reserve fitting danger then warning pills. Pills never
-		// carry "·" separators beside them, so each addition costs widths[i] +
-		// roundReadingSepGap (after the first).
-		var used float32
-		keptCount := 0
-		for _, priority := range []MetricTone{MetricToneDanger, MetricToneWarning} {
-			for i, m := range items {
-				if m.effectiveTone() != priority {
-					continue
-				}
-				add := widths[i]
-				if keptCount > 0 {
-					add += roundReadingSepGap
-				}
-				if used+add <= budget {
-					keep[i] = true
-					used += add
-					keptCount++
-				}
-			}
-		}
-
-		// Pass 2: include Outcome if it fits before any reserved pills.
-		keepOutcome := false
-		if outcomeW > 0 {
-			add := outcomeW
-			if keptCount > 0 {
-				add += roundReadingSepGap
-			}
-			if used+add <= budget {
-				keepOutcome = true
-				used += add
-				keptCount++
-			}
-		}
-
-		// Pass 3 (O(k)): fill remaining items in caller order. Precompute the
-		// index of the next already-kept pill for each position so adding a
-		// non-pill item updates width in O(1).
-		hasKeptAfter := make([]bool, len(items))
-		seen := false
-		for i := len(items) - 1; i >= 0; i-- {
-			hasKeptAfter[i] = seen
-			if keep[i] {
-				seen = true
-			}
-		}
-		prevKeptNormal := keepOutcome
-		hasKeptBefore := keepOutcome
-		for i, m := range items {
-			if keep[i] {
-				prevKeptNormal = false // Pass 1 only kept pills.
-				hasKeptBefore = true
+			if m.effectiveTone() != priority {
 				continue
 			}
-			isPill := m.effectiveTone() != MetricToneDefault
 			add := widths[i]
-			switch {
-			case hasKeptBefore && hasKeptAfter[i]:
-				// Replacing an existing gap between prev and a following pill:
-				// keep the gap to the following pill and add the join from prev.
-				if prevKeptNormal && !isPill {
-					add += normalJoin
-				} else {
-					add += roundReadingSepGap
-				}
-			case hasKeptBefore:
-				if prevKeptNormal && !isPill {
-					add += normalJoin
-				} else {
-					add += roundReadingSepGap
-				}
-			case hasKeptAfter[i]:
+			if keptCount > 0 {
 				add += roundReadingSepGap
 			}
 			if used+add <= budget {
 				keep[i] = true
 				used += add
-				prevKeptNormal = !isPill
-				hasKeptBefore = true
+				keptCount++
 			}
 		}
-
-		slot.Children(func() {
-			prevNormal := false
-			hasAny := false
-			if keepOutcome {
-				c.Key("outcome")
-				metricText(c, s.Outcome).FontWeight(500).TextColor(tok.Text.Secondary)
-				prevNormal = true
-				hasAny = true
-			}
-			for i, m := range items {
-				if !keep[i] {
-					continue
-				}
-				isPill := m.effectiveTone() != MetricToneDefault
-				if hasAny && prevNormal && !isPill {
-					c.Key("sep-" + strconv.Itoa(i))
-					metricText(c, "·").TextColor(tok.Text.Muted).AccessHidden(true)
-				}
-				renderRoundMetricItem(c, m, i, tok)
-				prevNormal = !isPill
-				hasAny = true
-			}
-		})
 	}
 
-	svc := c.Services()
-	slot.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-		if math.Abs(float64(r.W-*slotBudget)) <= 0.5 {
+	// Pass 2: include Outcome if it fits before any reserved pills.
+	keepOutcome := false
+	if outcomeW > 0 {
+		add := outcomeW
+		if keptCount > 0 {
+			add += roundReadingSepGap
+		}
+		if used+add <= budget {
+			keepOutcome = true
+			used += add
+			keptCount++
+		}
+	}
+
+	// Pass 3 (O(k)): fill remaining items in caller order. Precompute the
+	// index of the next already-kept pill for each position so adding a
+	// non-pill item updates width in O(1).
+	hasKeptAfter := make([]bool, len(items))
+	seen := false
+	for i := len(items) - 1; i >= 0; i-- {
+		hasKeptAfter[i] = seen
+		if keep[i] {
+			seen = true
+		}
+	}
+	prevKeptNormal := keepOutcome
+	hasKeptBefore := keepOutcome
+	for i, m := range items {
+		if keep[i] {
+			prevKeptNormal = false // Pass 1 only kept pills.
+			hasKeptBefore = true
+			continue
+		}
+		isPill := m.effectiveTone() != MetricToneDefault
+		add := widths[i]
+		switch {
+		case hasKeptBefore:
+			if prevKeptNormal && !isPill {
+				add += normalJoin
+			} else {
+				add += roundReadingSepGap
+			}
+		case hasKeptAfter[i]:
+			add += roundReadingSepGap
+		}
+		if used+add <= budget {
+			keep[i] = true
+			used += add
+			prevKeptNormal = !isPill
+			hasKeptBefore = true
+		}
+	}
+
+	var result []reading
+	if keepOutcome {
+		result = append(result, reading{metric: Metric{Value: o.Snapshot.Outcome}, outcome: true})
+	}
+	prevNormal := keepOutcome
+	for i, m := range items {
+		if !keep[i] {
+			continue
+		}
+		normal := m.effectiveTone() == MetricToneDefault
+		result = append(result, reading{metric: m, index: i, separator: prevNormal && normal})
+		prevNormal = normal
+	}
+	return result
+}
+
+// Reserve the actions' resting width. During hover or focus, an expanding
+// caption floats over the readings and stops short of the Details button.
+func roundActions(opts ui.Reader[MetricsOptions]) ui.Reader[float32] {
+	c := ui.Current()
+	rest := ui.NewSignal(float32(0))
+	type actionSlot struct {
+		show bool
+		key  string
+	}
+	ui.DynamicOn(func() actionSlot {
+		o := opts.Get()
+		return actionSlot{o.Actions != nil, o.ActionsKey}
+	}, func(k actionSlot) {
+		if !k.show {
 			return
 		}
-		*slotBudget = r.W
-		svc.Invalidate()
-	})
-}
-
-type roundActionWidth struct {
-	rest, current float32
-	interacting   bool
-	settle        time.Time
-}
-
-func (w *roundActionWidth) expanded() bool { return w.rest > 0 && w.current > w.rest+1 }
-
-func (w *roundActionWidth) measure(p *ui.Painter, width float32, interacting bool) bool {
-	if w.interacting && !interacting {
-		// Let a hover or focus label finish retracting before measuring its resting width.
-		w.settle = p.Now().Add(theme.DurationNormal)
-	}
-	w.interacting = interacting
-	wasExpanded, oldRest := w.expanded(), w.rest
-	w.current = width
-	if width > 0 {
-		switch {
-		case w.rest == 0 || width < w.rest:
-			w.rest = width
-		case !interacting && width > w.rest:
-			if delay := w.settle.Sub(p.Now()); delay > 0 {
-				p.After(delay)
-			} else {
-				w.rest = width
+		ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.InsetStart(0), s.InsetEnd(compactDetailButtonSize+theme.SpaceInline), s.Overflow(s.ClipX), s.ZIndex(2), s.Align(s.Center)).Children(func() {
+			over := ui.NewSignal(false)
+			row := ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceHairline)).OnHover(over.Set).Children(opts.Peek().Actions)
+			size := row.Size()
+			row.Style(theme.Style(func(t *theme.Tokens) s.Attr {
+				if w := rest.Get(); w > 0 && size.Get().Width > w+1 {
+					return s.Of(s.Background(t.Surface.Canvas), s.Radius(t.Radius.Control))
+				}
+				return s.Attr{}
+			}))
+			type observation struct {
+				width       float32
+				interacting bool
 			}
-		}
-	}
-	return w.rest != oldRest || w.expanded() != wasExpanded
+			var settle time.Time
+			ui.Watch(func() observation { return observation{size.Get().Width, over.Get() || row.FocusWithin()} }, func(now, prev observation) {
+				if prev.interacting && !now.interacting {
+					settle = c.Now().Add(theme.DurationNormal)
+				}
+				w := now.width
+				switch {
+				case w == 0 || rest.Peek() == 0 || w <= rest.Peek():
+					rest.Set(w)
+				case now.interacting:
+					return
+				case c.Now().Before(settle):
+					ui.OnCleanup(c.After(settle.Sub(c.Now()), func() { rest.Set(w) }))
+				default:
+					rest.Set(w)
+				}
+			})
+		})
+	})
+	return rest
 }
 
 // RoundMetrics renders only a caller-confirmed ending in the matching original
-// slot. Caller keys each instance by original ref and retains its snapshot.
-// Readings converge cleanly without wrapping or scrolling; flagged readings
-// stay prioritized in narrow widths while actions float cleanly without
-// shifting or reflowing the trailing readings and detail trigger.
-func RoundMetrics(c *ui.Context, o MetricsOptions) ui.Element {
-	if !o.Snapshot.Terminal || o.Slot != o.Snapshot.Ref {
-		return ui.Element{}
-	}
-	tok := theme.TokensOf(c)
-	root := ui.Box(c.Key("round-"+o.Snapshot.Ref.key())).Height(36).FillWidth().MinWidth(0).
-		BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline)
-	open := ui.Local(root, "metrics-open", func() bool { return false })
-	actions := ui.Local(root, "round-action-width", func() roundActionWidth { return roundActionWidth{} })
-	if o.Actions == nil {
-		*actions = roundActionWidth{}
-	}
+// slot. Readings stay on one line, with flagged readings prioritized when
+// space is limited. An observation for another round dismisses open details.
+func RoundMetrics[V MetricsValue](v V) ui.Element {
+	opts := source[MetricsOptions](v)
+	slot := ui.NewMemo(func() roundSlot {
+		o := opts.Get()
+		return roundSlot{o.Snapshot.Ref, o.Snapshot.Terminal && o.Snapshot.Ref == o.Slot}
+	})
+	root := ui.Box().Style(s.Height(36), s.Width(s.Fill), s.MinWidth(0), s.BorderWidth(1, 0, 0, 0)).
+		Hidden(func() bool { return !slot.Get().show })
 	return root.Children(func() {
-		if o.Actions != nil {
-			// Built first so keyboard Tab order matches visual order (actions ->
-			// details), elevated via ZIndex(2) so hover-expanding labels cover
-			// readings cleanly, and clipped before the trailing Details trigger.
-			endReserve := compactDetailButtonSize + theme.SpaceInline
-			ui.Row(c).Absolute().Top(0).Bottom(0).Start(0).End(endReserve).ClipX().ZIndex(2).AlignItems(ui.Center).Children(func() {
-				actionsRow := ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceHairline)
-				if actions.expanded() {
-					actionsRow.Background(tok.Surface.Canvas).Radius(tok.Radius.Control)
-				}
-				actionsRow.Children(o.Actions)
-				_, _, over := actionsRow.PointerPosition()
-				interacting := over || actionsRow.FocusWithin()
-				svc := c.Services()
-				actionsRow.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					if actions.measure(p, r.W, interacting) {
-						svc.Invalidate()
+		tokens := metricPalette()
+		root.Style(s.BorderColor(func() s.Color { return tokens.Get().Border.Hairline }))
+		ui.DynamicOn(slot.Get, func(k roundSlot) {
+			if !k.show {
+				return
+			}
+			c := ui.Current()
+			theme.WithTokens(tokens, func() {
+				open := ui.NewSignal(false)
+				rest := roundActions(opts)
+				width := root.Size()
+
+				reserve := ui.NewMemo(func() float32 {
+					if opts.Get().Actions == nil {
+						return 0
 					}
+					return rest.Get()
 				})
-			})
-		}
-		// Base row owns stable readings and detail geometry so expanding
-		// hover actions on the leading edge never shift or drop readings.
-		base := ui.Row(c).Fill().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center)
-		base.Children(func() {
-			if o.Actions != nil && actions.rest > 0 {
-				ui.Box(c).Width(actions.rest).Height(1).Shrink(0).AccessHidden(true)
-			}
-			ids := o.IDs
-			if ids == nil {
-				ids = []string{MetricIDModel, MetricIDThinking, MetricIDElapsed, MetricIDTotal, MetricIDSpeed, MetricIDHit}
-			}
-			renderRoundReadings(c, root, o.Snapshot, ids, tok)
-			alertTone := snapshotAlertTone(o.Snapshot.Metrics)
-			b := metricsRoundDetailButton(c, open, alertTone, false)
-			metricDetails(c, b, open, o, "round")
+				ui.Show(func() bool { return reserve.Get() > 0 }, func() {
+					ui.Box().Style(s.Width(reserve), s.Height(1), s.NoShrink(true)).AccessHidden(true)
+				})
+				ui.Row().Style(s.Basis(0), s.Grow(1), s.MinWidth(0), s.Height(30), s.Gap(roundReadingSepGap), s.Align(s.Center), s.Justify(s.End), s.Overflow(s.Clip)).Children(func() {
+					items := ui.NewMemoFunc(func() []reading {
+						budget := width.Get().Width - compactDetailButtonSize - theme.SpaceInline
+						if w := reserve.Get(); w > 0 {
+							budget -= w + theme.SpaceInline
+						}
+						_ = c.Locale()
+						return roundReadings(c, tokens.Get().Typography, opts.Get(), budget)
+					}, nil)
+					renderReadings(items, true, func() bool { return false })
+				})
+				anchor := metricsRoundDetailButton(open, opts)
+				metricDetails(anchor, open, opts, "round")
+			}).Style(s.Background(s.Transparent), s.Direction(s.Horizontal), s.Size(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center))
 		})
 	})
 }

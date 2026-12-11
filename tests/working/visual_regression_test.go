@@ -16,9 +16,9 @@ func TestParticleRingDimensionalBandThicknessAcrossAppearances(t *testing.T) {
 	for _, mode := range modes {
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				working.ParticleRing(c, working.ParticleRingOptions{
+			tt := newWindow(t, func() {
+				ui.Current().SetTheme(app.Theme)
+				working.ParticleRing(working.ParticleRingOptions{
 					Size:         size,
 					Phase:        working.OrbWorking,
 					Active:       true,

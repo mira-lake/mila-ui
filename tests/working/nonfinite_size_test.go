@@ -18,17 +18,17 @@ func TestParticleOrbAndRingNonFiniteSizeFallback(t *testing.T) {
 			name = "ring"
 		}
 		render := func(size float32) (ui.Rect, []byte) {
-			var bounds ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
+			var element ui.Element
+			tt := newWindow(t, func() {
 				opts := working.ParticleOrbOptions{Size: size, Phase: working.OrbResting, Active: false, ReduceMotion: true}
 				if ring {
-					bounds = working.ParticleRing(c, opts).Bounds()
+					element = working.ParticleRing(opts)
 				} else {
-					bounds = working.ParticleOrb(c, opts).Bounds()
+					element = working.ParticleOrb(opts)
 				}
 			}, 200, 200)
 			tt.Frame()
-			return bounds, bytes.Clone(tt.Image().Pix)
+			return element.Bounds(), bytes.Clone(tt.Image().Pix)
 		}
 		wantBounds, wantPix := render(144)
 		if wantBounds.W != 144 || wantBounds.H != 144 {

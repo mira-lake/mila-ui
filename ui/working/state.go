@@ -1,7 +1,6 @@
 package working
 
 import (
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 )
 
@@ -22,7 +21,7 @@ const (
 	ExecutionFailed
 )
 
-func executionLabel(c *ui.Context, state ExecutionState) string {
+func executionLabel(locale string, state ExecutionState) string {
 	key := ""
 	switch state {
 	case ExecutionWorking:
@@ -45,7 +44,7 @@ func executionLabel(c *ui.Context, state ExecutionState) string {
 	if key == "" {
 		return ""
 	}
-	return i18n.Text(c, key, nil)
+	return i18n.TextFor(locale, key, nil)
 }
 
 func (o BarOptions) presentation() (WorkingOrbPhase, bool) {

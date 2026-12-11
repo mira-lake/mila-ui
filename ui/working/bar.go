@@ -1,8 +1,7 @@
 package working
 
 import (
-	"math"
-
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -12,40 +11,6 @@ import (
 // DockedShoulderInset is the horizontal inset in DIPs used when seating a
 // docked WorkingBar cleanly inside a rounded 16-DIP composer top shoulder.
 const DockedShoulderInset float32 = 12
-
-type workingBarFitState struct {
-	barW           float32
-	trailingW      float32
-	compact        bool
-	wantFullDetail bool
-	detailKey      string
-	detailFont     ui.Font
-	detailW        float32
-}
-
-func (f *workingBarFitState) measure(c *ui.Context, detailLabel string) {
-	font := detailButtonFont(c, theme.TokensOf(c).Typography)
-	if f.detailKey != detailLabel || f.detailFont != font || f.detailW == 0 {
-		f.detailKey, f.detailFont = detailLabel, font
-		f.detailW = metricsDetailButtonWidth(c, detailLabel, font)
-	}
-}
-
-func (f *workingBarFitState) needsCompactDetail(padX, borderW, leadingFixed float32, hasTrailing bool) bool {
-	if f.barW <= 0 {
-		return false
-	}
-	inner := f.barW - 2*padX - borderW
-	trailing := float32(0)
-	if hasTrailing && f.trailingW > 0 {
-		// Trailing group + 1-DIP hairline divider + two 7-DIP row gaps.
-		trailing = f.trailingW + 15
-	}
-	// Decide compact Details solely from container and fixed-slot geometry so
-	// status wording transitions never shift the trailing Details control.
-	statusRoom := inner - leadingFixed - 7 - f.detailW - trailing
-	return statusRoom < workingMinFullDetailStatusWidth
-}
 
 type workingFaceKind uint8
 
@@ -58,39 +23,39 @@ const (
 )
 
 type workingFacePalette struct {
-	surface  ui.Color
-	border   ui.Color
-	codexInk ui.Color
-	sheen    float32
+	surface s.Color
+	border  s.Color
+	dot     s.Color
+	sheen   float32
 }
 
 func (a workingFacePalette) mix(b workingFacePalette, t float32) workingFacePalette {
 	return workingFacePalette{
-		surface:  a.surface.Mix(b.surface, t),
-		border:   a.border.Mix(b.border, t),
-		codexInk: a.codexInk.Mix(b.codexInk, t),
-		sheen:    a.sheen + (b.sheen-a.sheen)*t,
+		surface: a.surface.Mix(b.surface, t),
+		border:  a.border.Mix(b.border, t),
+		dot:     a.dot.Mix(b.dot, t),
+		sheen:   a.sheen + (b.sheen-a.sheen)*t,
 	}
 }
 
-func workingFacePaletteFor(tok theme.Tokens, kind workingFaceKind) workingFacePalette {
+func workingFacePaletteFor(tok *theme.Tokens, kind workingFaceKind) workingFacePalette {
 	face := workingFacePalette{
-		surface: tok.Surface.Subtle, border: tok.Border.Base, codexInk: tok.Text.Muted,
+		surface: tok.Surface.Subtle, border: tok.Border.Base, dot: tok.Text.Muted,
 	}
 	switch kind {
 	case workingFaceActive:
 		face.border = tok.Status.Info.Border
-		face.codexInk = workingActiveInk(tok)
+		face.dot = workingActiveInk(tok)
 		face.sheen = 1
 	case workingFaceWaiting:
 		face.border = tok.Border.Base
-		face.codexInk = tok.Text.Secondary
+		face.dot = tok.Text.Secondary
 	case workingFaceFailed:
 		face.border = tok.Status.Danger.Border
-		face.codexInk = tok.Status.Danger.Mark
+		face.dot = tok.Status.Danger.Mark
 	case workingFaceDisconnected:
 		face.border = tok.Status.Warning.Border
-		face.codexInk = tok.Status.Warning.Mark
+		face.dot = tok.Status.Warning.Mark
 	}
 	return face
 }
@@ -106,8 +71,8 @@ type BarOptions struct {
 	MetricsOptions
 	Visible bool
 	Status  string
-	// Execution is an explicit observed task state. Zero retains the legacy
-	// Status/AnimateActivity/OrbPhase contract. Explicit execution determines phase
+	// Execution is an explicit observed task state. Zero uses Status,
+	// AnimateActivity and OrbPhase. Explicit execution determines phase
 	// and running state instead of OrbPhase. AnimateActivity still gates motion.
 	// Waiting uses OrbResting.
 	// Status overrides the execution label unless Disconnected is set.
@@ -140,207 +105,186 @@ type BarOptions struct {
 	// Trailing renders optional host utility controls inside the trailing edge
 	// of the bar, sharing the same semantic surface and border transition.
 	Trailing func()
+	// TrailingKey remounts Trailing when its captured owner changes. Keep it
+	// stable for controls with their own bindings and local state.
+	TrailingKey string
+}
+
+type barState struct {
+	kind                                      workingFaceKind
+	status                                    string
+	active, thinking, animate, reduced        bool
+	docked, minimal, hideActivity, hasMetrics bool
+	variant                                   ActivityVariant
+	phase                                     WorkingOrbPhase
+}
+
+func presentation(o BarOptions, locale string) barState {
+	phase, running := o.presentation()
+	b := barState{
+		status: o.Status, active: running && o.AnimateActivity,
+		thinking: o.Execution == ExecutionThinking, animate: o.AnimateActivity && !o.Disconnected,
+		reduced: o.ReduceMotion, docked: o.Docked, minimal: o.Minimal,
+		hideActivity: o.HideActivity, hasMetrics: !o.Minimal && len(o.Snapshot.Metrics) > 0,
+		variant: o.Activity, phase: phase,
+	}
+	if b.status == "" {
+		b.status = executionLabel(locale, o.Execution)
+	}
+	switch {
+	case o.Disconnected:
+		b.kind = workingFaceDisconnected
+		b.status = i18n.TextFor(locale, "executionDisconnected", nil)
+	case running:
+		b.kind = workingFaceActive
+	case o.Execution == ExecutionFailed:
+		b.kind = workingFaceFailed
+	case o.Execution == ExecutionWaiting:
+		b.kind = workingFaceWaiting
+	}
+	return b
+}
+
+func (b barState) statusInk(t *theme.Tokens) s.Color {
+	switch b.kind {
+	case workingFaceDisconnected:
+		return t.Status.Warning.Text
+	case workingFaceActive:
+		return t.Text.Primary
+	case workingFaceFailed:
+		return t.Status.Danger.Text
+	}
+	return t.Text.Secondary
+}
+
+type roundSlot struct {
+	ref  MetricsRef
+	show bool
 }
 
 // WorkingBar keeps status prioritized on the leading edge, hides overflowing
 // metric groups whole without horizontal scrolling, and anchors the fixed
-// Details control at the trailing edge.
-func WorkingBar(c *ui.Context, o BarOptions) ui.Element {
-	barH := float32(36)
-	switch {
-	case o.Minimal:
-		barH = 28
-	case o.Docked:
-		barH = 32
-	}
-	slot := ui.Box(c).Height(barH).Shrink(0).FillWidth().MinWidth(0)
-	if o.Docked && o.ShoulderInset {
-		slot.Padding(0, DockedShoulderInset, 0, DockedShoulderInset)
-	}
-	if !o.Visible || o.Slot != o.Snapshot.Ref {
-		return slot
-	}
+// Details control at the trailing edge. Bind changing observations with a
+// signal, memo or function. The reserved slot survives hiding and round changes.
+func WorkingBar[V BarValue](v V) ui.Element {
+	opts := source[BarOptions](v)
+	slot := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Dynamic(func() s.Attr {
+		o := opts.Get()
+		h, inset := float32(36), float32(0)
+		if o.Docked {
+			h = 32
+			if o.ShoulderInset {
+				inset = DockedShoulderInset
+			}
+		}
+		if o.Minimal {
+			h = 28
+		}
+		return s.Of(s.Height(h), s.PaddingX(inset))
+	}))
 	return slot.Children(func() {
-		// Retain the caller's slot key and scope the mounted content to its round.
-		c.Key("ref-" + o.Snapshot.Ref.key())
-		renderWorkingBar(c, o)
+		ui.DynamicOn(func() roundSlot {
+			o := opts.Get()
+			return roundSlot{o.Snapshot.Ref, o.Visible && o.Slot == o.Snapshot.Ref}
+		}, func(k roundSlot) {
+			if k.show {
+				renderWorkingBar(opts)
+			}
+		})
 	})
 }
 
-func renderWorkingBar(c *ui.Context, o BarOptions) {
-	root := ui.Row(c).Fill().MinWidth(0).AlignItems(ui.Center).Gap(7)
-	open := ui.Local(root, "metrics-open", func() bool { return false })
-	face := ui.Local(root, "working-face-state", func() workingFaceTransition { return workingFaceTransition{} })
-	clock := ui.Local(root, "working-wave-clock", func() workingBarClock { return workingBarClock{} })
-	fit := ui.Local(root, "working-bar-fit", func() workingBarFitState { return workingBarFitState{} })
+func renderWorkingBar(opts ui.Reader[BarOptions]) {
+	c := ui.Current()
+	state := ui.NewMemo(func() barState { return presentation(opts.Get(), i18n.ResolveLocaleIn(c)) })
+	root := ui.Row().Style(s.Size(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(7), s.Dynamic(func() s.Attr {
+		b := state.Get()
+		switch {
+		case b.minimal && b.docked:
+			return s.PaddingX(4)
+		case b.minimal:
+			return s.PaddingX(6)
+		case b.docked:
+			return s.Padding(1, 11, 0, 11)
+		default:
+			return s.Padding(1, 10)
+		}
+	}))
+	var clock workingBarClock
+	var face workingFaceTransition
+	bindPaint(root, state, func() { face.ready = false; clock.moving = false }, face.paint)
 	root.Children(func() {
-		phase, running := o.presentation()
-		wasHidden := face.hidden
-		face.hidden = c.WindowHidden() || (face.ready && !root.InView())
-		settling := face.hidden || wasHidden
-		animate := workingWindowMotion(c, o.ReduceMotion) && !root.IsDisabled()
-		thinking := o.Execution == ExecutionThinking
-		wavePeriod := workingWavePeriod
-		if thinking {
-			wavePeriod = thinkingWavePeriod
+		tokens := metricPalette()
+		ui.Show(func() bool { return !state.Get().hideActivity }, func() {
+			activity(ui.NewMemo(func() activityState {
+				b := state.Get()
+				return activityState{ActivityOptions: ActivityOptions{Variant: b.variant, Active: b.active, OrbPhase: b.phase, ReduceMotion: b.reduced}, thinking: b.thinking, kind: b.kind, minimal: b.minimal}
+			}), &face, &clock)
+		})
+		preferred := workingStatusText(root, state, &clock, tokens)
+		trailingWidth := ui.NewSignal(float32(0))
+		ui.Show(func() bool { return state.Get().hasMetrics }, func() {
+			renderBarMetrics(root, opts, state, preferred, trailingWidth, tokens)
+		})
+		type trailingSlot struct {
+			show bool
+			key  string
 		}
-		status := o.Status
-		if status == "" {
-			status = executionLabel(c, o.Execution)
-		}
-		if o.Disconnected {
-			status = i18n.Text(c, "executionDisconnected", nil)
-		}
-		tok := theme.TokensOf(c)
-		secondary := tok.Text.Secondary
-		if o.Disconnected {
-			// Readings held over a lost connection are stale: mute them so they
-			// never read as live progress.
-			secondary = tok.Text.Muted
-		}
-		kind := workingFaceQuiet
-		switch {
-		case o.Disconnected:
-			kind = workingFaceDisconnected
-		case running:
-			kind = workingFaceActive
-		case o.Execution == ExecutionFailed:
-			kind = workingFaceFailed
-		case o.Execution == ExecutionWaiting:
-			kind = workingFaceWaiting
-		}
-		target := workingFacePaletteFor(tok, kind)
-		displayed := face.sample(c.Now(), tok.Mode, target, animate && !settling && !o.Minimal && !c.Instant())
-		if o.Minimal {
-			padX := float32(6)
-			if o.Docked {
-				padX = 4
-			}
-			root.Padding(0, padX)
-		} else {
-			if o.Docked {
-				root.Padding(0, 10).Radius(tok.Radius.Card, tok.Radius.Card, 0, 0).Background(displayed.surface).
-					BorderWidth(1, 1, 0, 1).BorderColor(displayed.border)
-			} else {
-				root.Padding(0, 9).Radius(tok.Radius.Card).Background(displayed.surface).Border(1, displayed.border)
-			}
-			face.paint(c, root, tok, displayed.sheen)
-		}
-		statusColor := tok.Text.Secondary
-		switch {
-		case o.Disconnected:
-			statusColor = tok.Status.Warning.Text
-		case running:
-			statusColor = tok.Text.Primary
-		case o.Execution == ExecutionFailed:
-			statusColor = tok.Status.Danger.Text
-		case o.Execution == ExecutionWaiting:
-			statusColor = tok.Text.Secondary
-		}
-		active := running && o.AnimateActivity
-		if !o.HideActivity {
-			c.Key("activity")
-			workingActivityInBar(c, ActivityOptions{Variant: o.Activity, Active: active, ReduceMotion: o.ReduceMotion || (settling && !active), OrbPhase: phase}, displayed.codexInk, clock, wavePeriod, tok)
-		}
-		c.Key("status")
-		statusMotion := animate && o.AnimateActivity && !o.Disconnected
-		animateStatus := statusMotion && (active || !settling)
-		transitionStatus := statusMotion && !settling
-		hasMetrics := !o.Minimal && len(o.Snapshot.Metrics) > 0
-		workingStatusText(c, status, statusColor, active, thinking, animateStatus, transitionStatus, hasMetrics, clock).
-			Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(status).FontSize(tok.Typography.Body).FontWeight(500).Role(ui.RoleStatus)
-		if o.Minimal {
-			*open = false
-			return
-		}
-		if len(o.Snapshot.Metrics) == 0 {
-			*open = false
-			fit.compact, fit.wantFullDetail = false, false
-			if o.Trailing != nil {
-				ui.Spacer(c).MinWidth(4)
-				c.Key("working-trailing")
-				ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
-					o.Trailing()
-				})
-			}
-			return
-		}
-		padX := float32(9)
-		if o.Docked {
-			padX = 10
-		}
-		const borderW float32 = 2
-		leadingFixed := float32(0)
-		if !o.HideActivity {
-			leadingFixed = 28 + 7
-		}
-		hasTrailing := o.Trailing != nil
-		fit.measure(c, i18n.Text(c, "metricsDetails", nil))
-		compactDetail := fit.needsCompactDetail(padX, borderW, leadingFixed, hasTrailing)
-		fit.compact = compactDetail
-		fit.wantFullDetail = !compactDetail
-		detailW := fit.detailW
-		if compactDetail {
-			detailW = compactDetailButtonSize
-		}
-		svc := c.Services()
-		root.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-			if math.Abs(float64(r.W-fit.barW)) <= 0.5 {
+		ui.DynamicOn(func() trailingSlot {
+			o := opts.Get()
+			return trailingSlot{!o.Minimal && o.Trailing != nil, o.TrailingKey}
+		}, func(k trailingSlot) {
+			if !k.show {
 				return
 			}
-			fit.barW = r.W
-			nextCompact := fit.needsCompactDetail(padX, borderW, leadingFixed, hasTrailing)
-			fit.wantFullDetail = !nextCompact
-			if nextCompact != fit.compact {
-				svc.Invalidate()
-			}
+			ui.Show(func() bool { return state.Get().hasMetrics }, func() {
+				divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 14, Decorative: true})
+			}, func() { ui.Spacer().Style(s.MinWidth(4)) })
+			row := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(opts.Peek().Trailing)
+			size := row.Size()
+			ui.Watch(size.Get, func(v, _ ui.Size) { trailingWidth.Set(v.Width) })
 		})
-
-		ids := o.IDs
-		if ids == nil {
-			ids = []string{MetricIDElapsed, MetricIDTotal, MetricIDSpeed}
-		}
-		c.Key("ref-" + o.Snapshot.Ref.key())
-		metricsRow := ui.Row(c).Basis(detailW).Grow(1).MinWidth(detailW).Shrink(0).Gap(0).Justify(ui.End).AlignItems(ui.Center)
-		metricsRow.Children(func() {
-			if renderWorkingReadings(c, metricsRow, o.Snapshot.Metrics, ids, secondary, compactDetail, fit) {
-				metricsRow.Gap(metricsReadingGap).Basis(detailW + metricsReadingGap).MinWidth(detailW + metricsReadingGap)
-				divider := tok.Border.Hairline
-				rtl := c.Direction() == ui.RightToLeft
-				dividerOffset := detailW + metricsReadingGap/2
-				metricsRow.Draw(func(p *ui.Painter, r ui.Rect) {
-					if r.W <= detailW+metricsReadingGap+4 {
-						return
-					}
-					x := r.X + r.W - dividerOffset
-					if rtl {
-						x = r.X + dividerOffset - 1
-					}
-					p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-14)/2, W: 1, H: 14}, divider, 0)
-				})
-			}
-			b := metricsDetailButton(c, open, compactDetail, detailW, o.ReduceMotion)
-			metricDetails(c, b, open, o.MetricsOptions, "working")
-		})
-		if o.Trailing != nil {
-			divider.Divider(c, divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 14, Decorative: true})
-			c.Key("working-trailing")
-			trailingEl := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
-				o.Trailing()
-			})
-			trailingEl.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-				if math.Abs(float64(r.W-fit.trailingW)) <= 0.5 {
-					return
-				}
-				fit.trailingW = r.W
-				nextCompact := fit.needsCompactDetail(padX, borderW, leadingFixed, true)
-				fit.wantFullDetail = !nextCompact
-				if nextCompact != fit.compact {
-					svc.Invalidate()
-				}
-			})
-		} else {
-			fit.trailingW = 0
-		}
 	})
+}
+
+type barFit struct {
+	compact             bool
+	detailWidth, budget float32
+}
+
+func renderBarMetrics(root ui.Element, opts ui.Reader[BarOptions], state ui.Reader[barState], preferred, trailingWidth ui.Reader[float32], tokens ui.Reader[*theme.Tokens]) {
+	c := ui.Current()
+	size := root.Size()
+	data := ui.NewMemoFunc(func() MetricsOptions { return opts.Get().MetricsOptions }, nil)
+	open := ui.NewSignal(false)
+	label := ui.NewMemo(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "metricsDetails", nil) })
+	fullWidth := ui.NewMemo(func() float32 {
+		font := tokens.Get().Typography
+		return metricsDetailButtonWidth(c, label.Get(), font)
+	})
+	fit := ui.NewMemo(func() barFit {
+		b := state.Get()
+		// Compression depends only on fixed slots, so wording changes
+		// cannot move the Details button.
+		room := size.Get().Width - 20 - 7
+		if b.docked {
+			room -= 2
+		}
+		if !b.hideActivity {
+			room -= 35
+		}
+		if opts.Get().Trailing != nil {
+			room -= trailingWidth.Get() + 15
+		}
+		w := fullWidth.Get()
+		if room-w < workingMinFullDetailStatusWidth {
+			return barFit{compact: true, detailWidth: compactDetailButtonSize}
+		}
+		return barFit{detailWidth: w, budget: room - w - preferred.Get() - metricsReadingGap}
+	})
+	theme.WithTokens(tokens, func() {
+		renderWorkingReadings(data, state, fit)
+		b := metricsDetailButton(open, label, fit, func() bool { return state.Get().reduced })
+		metricDetails(b, open, data, "working")
+	}).Style(s.Background(s.Transparent), s.Direction(s.Horizontal), s.Basis(func() s.Length { return s.Length(fit.Get().detailWidth) }), s.Grow(1), s.NoShrink(true), s.Justify(s.End), s.Align(s.Center))
 }

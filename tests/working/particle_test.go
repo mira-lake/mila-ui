@@ -3,17 +3,20 @@ package working_test
 import (
 	"bytes"
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/working"
 	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	st "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 )
 
-func saveParticleEvidence(t *testing.T, tt *ui.Tester, name string) {
+func saveParticleEvidence(t *testing.T, tt *testkit.Harness, name string) {
 	t.Helper()
 	if dir := os.Getenv("PARTICLE_ORB_EVIDENCE"); dir != "" {
 		file, err := os.Create(filepath.Join(dir, name+".png"))
@@ -39,28 +42,33 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 						if size == 144 {
 							height = 220
 						}
-						tt := ui.NewTester(func(c *ui.Context) {
+						activeValue := ui.NewSignal(active)
+						tt := newWindow(t, func() {
 							builds++
-							c.SetTheme(theme.Theme(dark))
+							ui.Current().SetTheme(theme.Theme(dark))
 							status := [...]string{"Working", "Thinking", "Ready", "Paused"}[phase]
-							ui.Column(c).Fill().Padding(16).AlignItems(ui.Center).Gap(14).Children(func() {
+							ui.Column().Style(st.Size(st.Fill), st.Padding(16)).Style(st.Align(st.Center), st.Gap(14)).Children(func() {
 								if size == 28 {
 									variant := working.ActivityParticles
 									if ring {
 										variant = working.ActivityParticleRing
 									}
-									ui.Row(c).FillWidth().Height(36).Padding(0, 10).AlignItems(ui.Center).Gap(7).Children(func() {
-										working.WorkingActivity(c, working.ActivityOptions{Variant: variant, OrbPhase: phase, Active: active})
-										ui.Text(c, status)
+									ui.Row().Style(st.Width(st.Fill), st.Height(36)).Style(st.Padding(0, 10), st.Align(st.Center)).Style(st.Gap(7)).Children(func() {
+										working.WorkingActivity(func() working.ActivityOptions {
+											return working.ActivityOptions{Variant: variant, OrbPhase: phase, Active: activeValue.Get()}
+										})
+										ui.Text(status)
 									})
 								} else {
-									opts := working.ParticleOrbOptions{Size: 144, Phase: phase, Active: active}
-									if ring {
-										working.ParticleRing(c, opts)
-									} else {
-										working.ParticleOrb(c, opts)
+									opts := func() working.ParticleOrbOptions {
+										return working.ParticleOrbOptions{Size: 144, Phase: phase, Active: activeValue.Get()}
 									}
-									ui.Text(c, status).FontSize(theme.TokensOf(c).Typography.Body).Role(ui.RoleStatus)
+									if ring {
+										working.ParticleRing(opts)
+									} else {
+										working.ParticleOrb(opts)
+									}
+									ui.Text(status).Style(st.FontSize(theme.TokensOf().Peek().Typography.Body)).Role(ui.RoleStatus)
 								}
 							})
 						}, 320, height)
@@ -89,26 +97,28 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 								}
 							}
 							saveParticleEvidence(t, tt, fmt.Sprintf("particles-ring-%v-%d-dark-%v-phase-%d-%02d", ring, size, dark, phase, frame))
-							tt.Advance(50 * time.Millisecond)
+							tt.Advance(50*time.Millisecond - refresh)
 						}
 						wantMotion := phase != working.OrbPaused && (ring || phase != working.OrbResting)
 						if changed != wantMotion || builds != before {
 							t.Fatal("particle motion failed or rebuilt the view")
 						}
 						active = false
+						activeValue.Set(active)
 						tt.Frame()
-						tt.Advance(350 * time.Millisecond)
+						tt.Advance(350*time.Millisecond - refresh)
 						still, count := append([]byte(nil), tt.Image().Pix...), builds
-						tt.Advance(2 * time.Second)
-						if !bytes.Equal(still, tt.Image().Pix) || builds != count || tt.FramePending() {
+						tt.Advance(2*time.Second - refresh)
+						if !bytes.Equal(still, tt.Image().Pix) || builds != count || pending(tt) {
 							t.Fatal("stopped particle field did not settle")
 						}
 						active = true
+						activeValue.Set(active)
 						tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 						tt.Frame()
 						still = append([]byte(nil), tt.Image().Pix...)
-						tt.Advance(time.Second)
-						if !bytes.Equal(still, tt.Image().Pix) || tt.FramePending() {
+						tt.Advance(time.Second - refresh)
+						if !bytes.Equal(still, tt.Image().Pix) || pending(tt) {
 							t.Fatal("reduced motion kept animating")
 						}
 					})
@@ -120,10 +130,10 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 
 func TestParticleRingKeepsAnOpenCenter(t *testing.T) {
 	for phase := working.OrbWorking; phase <= working.OrbPaused; phase++ {
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				working.ParticleRing(c, working.ParticleRingOptions{Size: 144, Phase: phase, Active: true})
+		tt := newWindow(t, func() {
+			ui.Current().SetTheme(theme.Theme(true))
+			ui.Column().Style(st.Size(st.Fill), st.Padding(16)).Children(func() {
+				working.ParticleRing(working.ParticleRingOptions{Size: 144, Phase: phase, Active: true})
 			})
 		}, 176, 176)
 		for range 10 {
@@ -136,7 +146,7 @@ func TestParticleRingKeepsAnOpenCenter(t *testing.T) {
 					}
 				}
 			}
-			tt.Advance(100 * time.Millisecond)
+			tt.Advance(100*time.Millisecond - refresh)
 		}
 	}
 }
@@ -144,14 +154,14 @@ func TestParticleRingKeepsAnOpenCenter(t *testing.T) {
 func BenchmarkParticleOrbPaint(b *testing.B) {
 	for _, size := range []int{28, 144} {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				working.ParticleOrb(c, working.ParticleOrbOptions{Size: float32(size), Active: true})
+			tt := newWindow(b, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				working.ParticleOrb(working.ParticleOrbOptions{Size: float32(size), Active: true})
 			}, size, size)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
-				tt.Advance(40 * time.Millisecond)
+				tt.Advance(40*time.Millisecond - refresh)
 			}
 		})
 	}
@@ -161,29 +171,35 @@ func TestParticleOrbRestingStopsAndResumes(t *testing.T) {
 	for _, size := range []int{28, 144} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
 			phase := working.OrbResting
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				working.ParticleOrb(c, working.ParticleOrbOptions{Size: float32(size), Phase: phase, Active: true})
+			observe := func() working.ParticleOrbOptions {
+				return working.ParticleOrbOptions{Size: float32(size), Phase: phase, Active: true}
+			}
+			data := ui.NewSignalFunc(observe(), nil)
+			tt := newWindow(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				working.ParticleOrb(data)
 			}, size, size)
 			held := append([]byte(nil), tt.Image().Pix...)
-			tt.Advance(time.Second)
-			if !bytes.Equal(held, tt.Image().Pix) || tt.FramePending() {
+			tt.Advance(time.Second - refresh)
+			if !bytes.Equal(held, tt.Image().Pix) || pending(tt) {
 				t.Fatal("resting sphere requested animation")
 			}
 			phase = working.OrbWorking
+			data.Set(observe())
 			tt.Frame()
 			for range 10 {
-				tt.Advance(50 * time.Millisecond)
+				tt.Advance(50*time.Millisecond - refresh)
 			}
 			if bytes.Equal(held, tt.Image().Pix) {
 				t.Fatal("working sphere did not restart")
 			}
 			phase = working.OrbResting
+			data.Set(observe())
 			tt.Frame()
-			tt.Advance(350 * time.Millisecond)
+			tt.Advance(350*time.Millisecond - refresh)
 			held = append(held[:0], tt.Image().Pix...)
-			tt.Advance(2 * time.Second)
-			if !bytes.Equal(held, tt.Image().Pix) || tt.FramePending() {
+			tt.Advance(2*time.Second - refresh)
+			if !bytes.Equal(held, tt.Image().Pix) || pending(tt) {
 				t.Fatal("working-to-resting transition did not settle")
 			}
 		})
@@ -194,9 +210,9 @@ func TestParticleOrbWholeFieldGrayBlueBreath(t *testing.T) {
 	for _, size := range []int{28, 144} {
 		for _, dark := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d-dark-%v", size, dark), func(t *testing.T) {
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(dark))
-					working.ParticleOrb(c, working.ParticleOrbOptions{Size: float32(size), Phase: working.OrbWorking, Active: true})
+				tt := newWindow(t, func() {
+					ui.Current().SetTheme(theme.Theme(dark))
+					working.ParticleOrb(working.ParticleOrbOptions{Size: float32(size), Phase: working.OrbWorking, Active: true})
 				}, size, size)
 				blueEnergy := func() int {
 					img := tt.Image()
@@ -211,7 +227,7 @@ func TestParticleOrbWholeFieldGrayBlueBreath(t *testing.T) {
 				}
 				gray := blueEnergy()
 				for range 20 {
-					tt.Advance(50 * time.Millisecond)
+					tt.Advance(50*time.Millisecond - refresh)
 				}
 				blue := blueEnergy()
 				if blue <= gray+size*4 {

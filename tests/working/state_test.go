@@ -1,11 +1,12 @@
 package working_test
 
 import (
+	"testing"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
-	"testing"
-	"time"
 )
 
 func TestWorkingExplicitStatesAndIndependentConnection(t *testing.T) {
@@ -13,18 +14,20 @@ func TestWorkingExplicitStatesAndIndependentConnection(t *testing.T) {
 	o := working.BarOptions{Visible: true, AnimateActivity: true, Activity: working.ActivityParticles, Execution: working.ExecutionWorking,
 		MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "总计", Value: "42", Known: true}}}},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, o) }, 640, 160)
+	data := ui.NewSignalFunc(o, nil)
+	tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(true)); working.WorkingBar(data) }, 640, 160)
 	for _, item := range []struct {
 		state working.ExecutionState
 		label string
 	}{{working.ExecutionThinking, "Thinking"}, {working.ExecutionWaiting, "等待回复"}, {working.ExecutionPaused, "已暂停"}, {working.ExecutionReady, "待机"}, {working.ExecutionCompleted, "已完成"}, {working.ExecutionStopped, "已停止"}, {working.ExecutionFailed, "失败"}} {
 		o.Execution = item.state
+		data.Set(o)
 		tt.Frame()
 		if !tt.HasText(item.label) {
 			t.Fatalf("missing observed state %s", item.label)
 		}
-		tt.Advance(400 * time.Millisecond)
-		if item.state != working.ExecutionThinking && tt.FramePending() {
+		tt.Advance(400*time.Millisecond - refresh)
+		if item.state != working.ExecutionThinking && pending(tt) {
 			t.Fatalf("quiet state %s kept animating", item.label)
 		}
 		if o.Snapshot.Terminal || o.Snapshot.Ref != ref {
@@ -33,6 +36,7 @@ func TestWorkingExplicitStatesAndIndependentConnection(t *testing.T) {
 	}
 	o.Snapshot.Terminal, o.Snapshot.Outcome = true, "失败"
 	o.Disconnected = true
+	data.Set(o)
 	tt.Frame()
 	if !tt.HasText("连接中断") || !o.Snapshot.Terminal || o.Execution != working.ExecutionFailed {
 		t.Fatal("connection interruption replaced the task result")
@@ -45,6 +49,7 @@ func TestWorkingExplicitStatesAndIndependentConnection(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	o.Disconnected = false
+	data.Set(o)
 	tt.Frame()
 	if !tt.HasText("失败") || tt.HasText("连接中断") {
 		t.Fatal("reconnection did not restore the authoritative task result")
@@ -56,7 +61,8 @@ func TestWorkingValuesKeepTheirAnchorsAcrossDigitChanges(t *testing.T) {
 		ref := working.MetricsRef{Round: "4", Window: "width"}
 		metrics := []working.Metric{{ID: "elapsed", Label: "耗时", Value: "9m 59s", Known: true}, {ID: "total", Label: "总计", Value: "9.9k", Unit: "Token", Known: true}, {ID: "speed", Label: "速度", Value: "≈ 9.9", Unit: "Token/s", Known: true}}
 		o := working.BarOptions{Visible: true, AnimateActivity: true, ReduceMotion: true, Execution: working.ExecutionWorking, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: metrics}}}
-		tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, o) }, width, 80)
+		data := ui.NewSignalFunc(o, nil)
+		tt := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(true)); working.WorkingBar(data) }, width, 80)
 		detail, _ := tt.AccessByRole(ui.RoleButton, "详情")
 		expected := []string{"耗时", "总计", "速度"}
 		if width < 520 {
@@ -72,6 +78,7 @@ func TestWorkingValuesKeepTheirAnchorsAcrossDigitChanges(t *testing.T) {
 			before = append(before, r)
 		}
 		metrics[0].Value, metrics[1].Value, metrics[2].Value = "10m 00s", "10.0k", "≈ 10"
+		data.Set(o)
 		tt.Frame()
 		for i, label := range expected {
 			r, ok := tt.Find(label)
@@ -88,24 +95,29 @@ func TestWorkingValuesKeepTheirAnchorsAcrossDigitChanges(t *testing.T) {
 
 func TestWorkingBarsKeepCallerKeysAcrossRemount(t *testing.T) {
 	visible := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key("first")
-		working.WorkingBar(c, working.BarOptions{Visible: visible, Status: "First task", Execution: working.ExecutionReady})
-		c.Key("second")
-		working.WorkingBar(c, working.BarOptions{Visible: true, Status: "Second task", Execution: working.ExecutionReady})
+	observe := func() working.BarOptions {
+		return working.BarOptions{Visible: visible, Status: "First task", Execution: working.ExecutionReady}
+	}
+	data := ui.NewSignalFunc(observe(), nil)
+	tt := newWindow(t, func() {
+		working.WorkingBar(data).Key("first")
+
+		working.WorkingBar(working.BarOptions{Visible: true, Status: "Second task", Execution: working.ExecutionReady}).Key("second")
 	}, 320, 100)
 	if !tt.HasText("First task") || !tt.HasText("Second task") {
 		t.Fatal("caller-keyed status bars did not mount independently")
 	}
 	visible = false
+	data.Set(observe())
 	tt.Frame()
-	tt.Advance(time.Second)
-	if tt.HasText("First task") || !tt.HasText("Second task") || tt.FramePending() {
+	tt.Advance(time.Second - refresh)
+	if tt.HasText("First task") || !tt.HasText("Second task") || pending(tt) {
 		t.Fatal("hidden slot retained content or disturbed the idle sibling")
 	}
 	visible = true
+	data.Set(observe())
 	tt.Frame()
-	if !tt.HasText("First task") || !tt.HasText("Second task") || tt.FramePending() {
+	if !tt.HasText("First task") || !tt.HasText("Second task") || pending(tt) {
 		t.Fatal("remounted slot did not display its own idle status")
 	}
 }
@@ -116,7 +128,8 @@ func TestWorkingDetailsCloseWhenReadingsAreRemoved(t *testing.T) {
 	o := working.BarOptions{Visible: true, Execution: working.ExecutionReady,
 		MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: readings}},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { working.WorkingBar(c, o) }, 400, 300)
+	data := ui.NewSignalFunc(o, nil)
+	tt := newWindow(t, func() { working.WorkingBar(data) }, 400, 300)
 	if err := tt.Click("详情"); err != nil {
 		t.Fatal(err)
 	}
@@ -124,11 +137,13 @@ func TestWorkingDetailsCloseWhenReadingsAreRemoved(t *testing.T) {
 		t.Fatal("detail did not open")
 	}
 	o.Snapshot.Metrics = nil
+	data.Set(o)
 	tt.Frame()
 	if tt.HasText("详情") || tt.HasText("第 4 轮") || !tt.HasText("待机") {
 		t.Fatal("status-only observation retained a detail target or lost its status")
 	}
 	o.Snapshot.Metrics = readings
+	data.Set(o)
 	tt.Frame()
 	if !tt.HasText("详情") || tt.HasText("第 4 轮") {
 		t.Fatal("restoring readings reopened a dismissed detail")

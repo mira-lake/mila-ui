@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/working"
@@ -14,56 +15,46 @@ import (
 func TestWorkingMotionStopsAndResumes(t *testing.T) {
 	for variant := working.ActivityCodex; variant <= working.ActivityParticleRing; variant++ {
 		t.Run(fmt.Sprintf("activity-%d", variant), func(t *testing.T) {
-			checkWorkingMotion(t, func(c *ui.Context) ui.Element {
-				return working.WorkingActivity(c, working.ActivityOptions{Variant: variant, Active: true})
+			checkWorkingMotion(t, func() ui.Element {
+				return working.WorkingActivity(working.ActivityOptions{Variant: variant, Active: true})
 			})
 		})
 	}
 	t.Run("sphere", func(t *testing.T) {
-		checkWorkingMotion(t, func(c *ui.Context) ui.Element {
-			return working.ParticleOrb(c, working.ParticleOrbOptions{Active: true, Size: 48})
+		checkWorkingMotion(t, func() ui.Element {
+			return working.ParticleOrb(working.ParticleOrbOptions{Active: true, Size: 48})
 		})
 	})
 	t.Run("ring", func(t *testing.T) {
-		checkWorkingMotion(t, func(c *ui.Context) ui.Element {
-			return working.ParticleRing(c, working.ParticleRingOptions{Active: true, Size: 48})
+		checkWorkingMotion(t, func() ui.Element {
+			return working.ParticleRing(working.ParticleRingOptions{Active: true, Size: 48})
 		})
 	})
 	t.Run("bar", func(t *testing.T) {
-		checkWorkingMotion(t, func(c *ui.Context) ui.Element {
-			return working.WorkingBar(c, working.BarOptions{Visible: true, Status: "Working", AnimateActivity: true})
+		checkWorkingMotion(t, func() ui.Element {
+			return working.WorkingBar(working.BarOptions{Visible: true, Status: "Working", AnimateActivity: true})
 		})
 	})
 }
 
-// A far-future paint deadline makes the observer participate in partial repaints
-// without waking the window during a sample. FramePending alone misses Painter.After.
-func observeWorkingPaints(c *ui.Context, paints *int) {
-	ui.Box(c).Size(1, 1).Absolute().Draw(func(p *ui.Painter, _ ui.Rect) {
-		*paints++
-		p.After(time.Hour)
-	})
-}
-
-func checkWorkingMotion(t *testing.T, draw func(*ui.Context) ui.Element) {
+func checkWorkingMotion(t *testing.T, draw func() ui.Element) {
 	t.Helper()
 	const width = 140
-	var disabledParent, disabledRoot, hidden bool
-	var offset float32
-	paints := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(width, 52).Clip().Children(func() {
-			ui.Box(c).Size(width, 52).Absolute().Left(offset).Disabled(disabledParent).Hidden(hidden).Children(func() {
-				draw(c).Disabled(disabledRoot)
+	disabledParent, disabledRoot, hidden := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	offset := ui.NewSignal(float32(0))
+
+	tt := newWindow(t, func() {
+		ui.Box().Style(st.Size(width, 52), st.Overflow(st.Clip)).Children(func() {
+			ui.Box().Style(st.Size(width, 52), st.Position(st.Absolute)).Style(st.Left(offset)).Disabled(disabledParent).Hidden(hidden).Children(func() {
+				draw().Disabled(disabledRoot)
 			})
 		})
-		observeWorkingPaints(c, &paints)
 	}, width+32, 56)
 	moving := func(t *testing.T) {
 		t.Helper()
 		before := bytes.Clone(tt.Image().Pix)
 		for range 8 {
-			tt.Advance(125 * time.Millisecond)
+			tt.Advance(125*time.Millisecond - refresh)
 			if !bytes.Equal(before, tt.Image().Pix) {
 				return
 			}
@@ -75,25 +66,31 @@ func checkWorkingMotion(t *testing.T, draw func(*ui.Context) ui.Element) {
 		t.Run(state, func(t *testing.T) {
 			switch state {
 			case "ancestor":
-				disabledParent = true
+				disabledParent.Set(true)
 			case "returned element":
-				disabledRoot = true
+				disabledRoot.Set(true)
 			case "clipped":
-				offset = width + 2
+				offset.Set(width + 2)
 			case "hidden":
-				hidden = true
+				hidden.Set(true)
 			case "inactive window":
 				tt.SetWindowActive(false)
 			case "hidden window":
 				tt.SetWindowHidden(true)
 			}
 			tt.Frame()
-			count := paints
-			tt.Advance(time.Second)
-			if tt.FramePending() || paints != count {
-				t.Errorf("component requested more frames: pending=%v, extra paints=%d", tt.FramePending(), paints-count)
+			if tt.Timers() != 0 {
+				t.Fatalf("interruption retained %d deadlines", tt.Timers())
 			}
-			disabledParent, disabledRoot, hidden, offset = false, false, false, 0
+			count := tt.Stats().Painted
+			tt.Advance(time.Second - refresh)
+			if pending(tt) || tt.Stats().Painted != count {
+				t.Errorf("component requested more frames: pending=%v, extra paints=%d", pending(tt), tt.Stats().Painted-count)
+			}
+			disabledParent.Set(false)
+			disabledRoot.Set(false)
+			hidden.Set(false)
+			offset.Set(0)
 			tt.SetWindowActive(true)
 			tt.SetWindowHidden(false)
 			tt.Frame()
@@ -106,38 +103,48 @@ func TestWorkingBarFaceStopsDuringCrossfade(t *testing.T) {
 	for _, reason := range []string{"ancestor", "returned element", "clipped", "transparent"} {
 		t.Run(reason, func(t *testing.T) {
 			o := working.BarOptions{Visible: true, Execution: working.ExecutionWorking, HideActivity: true}
-			var stop bool
-			paints := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Box(c).Size(180, 40).Clip().Disabled(stop && reason == "ancestor").Children(func() {
-					bar := working.WorkingBar(c, o).Disabled(stop && reason == "returned element")
-					if stop && reason == "clipped" {
-						bar.Absolute().Left(182)
-					}
-					if stop && reason == "transparent" {
-						bar.Opacity(0)
-					}
+			stop := ui.NewSignal(false)
+
+			data := ui.NewSignalFunc(o, nil)
+			tt := newWindow(t, func() {
+				ui.Box().Style(st.Size(180, 40), st.Overflow(st.Clip)).Disabled(func() bool { return stop.Get() && reason == "ancestor" }).Children(func() {
+					bar := working.WorkingBar(data).Disabled(func() bool { return stop.Get() && reason == "returned element" })
+					bar.Style(st.Dynamic(func() st.Attr {
+						if stop.Get() {
+							switch reason {
+							case "clipped":
+								return st.Of(st.Position(st.Absolute), st.Left(182))
+							case "transparent":
+								return st.Opacity(0)
+							}
+						}
+						return st.Attr{}
+					}))
 				})
-				observeWorkingPaints(c, &paints)
 			}, 240, 52)
 			o.Execution = working.ExecutionFailed
+			data.Set(o)
 			tt.Frame()
-			if !tt.FramePending() {
+			if !pending(tt) {
 				t.Fatal("visible face did not start its crossfade")
 			}
-			tt.Advance(50 * time.Millisecond)
-			stop = true
+			tt.Advance(50*time.Millisecond - refresh)
+			stop.Set(true)
 			tt.Frame()
-			count := paints
-			tt.Advance(time.Second)
-			if tt.FramePending() || count != paints {
-				t.Fatalf("interrupted crossfade kept painting: pending=%v, extra paints=%d", tt.FramePending(), paints-count)
+			if tt.Timers() != 0 {
+				t.Fatalf("interruption retained %d deadlines", tt.Timers())
 			}
-			stop = false
+			count := tt.Stats().Painted
+			tt.Advance(time.Second - refresh)
+			if pending(tt) || count != tt.Stats().Painted {
+				t.Fatalf("interrupted crossfade kept painting: pending=%v, extra paints=%d", pending(tt), tt.Stats().Painted-count)
+			}
+			stop.Set(false)
 			tt.Frame()
 			o.Execution = working.ExecutionWorking
+			data.Set(o)
 			tt.Frame()
-			if !tt.FramePending() {
+			if !pending(tt) {
 				t.Fatal("visible face did not resume transitions")
 			}
 		})
@@ -146,20 +153,14 @@ func TestWorkingBarFaceStopsDuringCrossfade(t *testing.T) {
 
 func TestPaintWakeupsRespectWindowPace(t *testing.T) {
 	for _, fps := range []float32{2, 30, 60} {
-
 		paints := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			motion.Adopt(c, motion.Policy{MaxFPS: fps})
-			ui.Box(c).Fill().Children(func() {
-				working.WorkingActivity(c, working.ActivityOptions{Variant: working.ActivityClaude, Active: true})
-			}).DrawOver(func(p *ui.Painter, _ ui.Rect) {
-				paints++
-				p.After(time.Hour)
-			})
+		tt := newWindow(t, func() {
+			motion.Adopt(motion.Policy{MaxFPS: fps})
+			working.WorkingActivity(working.ActivityOptions{Variant: working.ActivityClaude, Active: true}).DrawOver(func(p *ui.Painter, _ ui.Rect) { paints++ })
 		}, 400, 250)
-		tt.Advance(time.Second)
+		tt.Advance(time.Second - refresh)
 		before := paints
-		tt.Advance(time.Second)
+		tt.Advance(time.Second - refresh)
 		want := 5
 		if fps == 2 {
 			want = 2
@@ -168,4 +169,94 @@ func TestPaintWakeupsRespectWindowPace(t *testing.T) {
 			t.Errorf("MaxFPS=%v: got %d paints in one second, want %d", fps, got, want)
 		}
 	}
+}
+
+func TestWorkingDisableAnimations(t *testing.T) {
+	for _, part := range []string{"face", "text"} {
+		for _, when := range []string{"before change", "during transition", "during capped transition"} {
+			t.Run(part+"/"+when, func(t *testing.T) {
+				from := working.BarOptions{
+					Visible: true, HideActivity: true, Execution: working.ExecutionReady,
+					Status: "Pending", Minimal: part == "text", AnimateActivity: part == "text",
+				}
+				to := from
+				if part == "text" {
+					to.Status = "Complete"
+				} else {
+					to.Execution = working.ExecutionFailed
+				}
+				fresh := newWindow(t, func() { working.WorkingBar(to) }, 340, 48)
+				var ctx *ui.Context
+				data := ui.NewSignalFunc(from, nil)
+				tt := newWindow(t, func() {
+					ctx = ui.Current()
+					if when == "during capped transition" {
+						motion.Adopt(motion.Policy{MaxFPS: 2})
+					}
+					working.WorkingBar(data)
+				}, 340, 48)
+				initial := tt.Image().Pix
+				target := fresh.Image().Pix
+				if bytes.Equal(initial, target) {
+					t.Fatal("test needs visibly different states")
+				}
+				if when == "before change" {
+					ctx.DisableAnimations()
+					data.Set(to)
+				} else {
+					data.Set(to)
+					tt.Frame()
+					tt.Advance(32*time.Millisecond - refresh)
+					if !pending(tt) || bytes.Equal(tt.Image().Pix, target) {
+						t.Fatal("no transition in progress")
+					}
+					if when == "during transition" && bytes.Equal(tt.Image().Pix, initial) {
+						t.Fatal("transition did not leave its initial state")
+					}
+					// Instant is not reactive. Do not touch any input here.
+					ctx.DisableAnimations()
+				}
+				tt.Frame()
+				if !bytes.Equal(tt.Image().Pix, target) {
+					t.Error("immediate frame differs from a fresh target")
+				}
+				assertStopped(t, tt)
+				data.Set(from)
+				tt.Frame()
+				if !pending(tt) || bytes.Equal(tt.Image().Pix, initial) {
+					t.Fatal("subsequent ordinary change did not animate")
+				}
+				tt.Advance(time.Second - refresh)
+				if !bytes.Equal(tt.Image().Pix, initial) {
+					t.Fatal("subsequent transition did not reach its target")
+				}
+				assertStopped(t, tt)
+			})
+		}
+	}
+}
+
+func TestWorkingDisableAnimationsDuringExit(t *testing.T) {
+	var ctx *ui.Context
+	o := working.BarOptions{Visible: true, HideActivity: true, Minimal: true, Status: "Processing", Execution: working.ExecutionWorking, AnimateActivity: true}
+	data := ui.NewSignalFunc(o, nil)
+	tt := newWindow(t, func() {
+		ctx = ui.Current()
+		working.WorkingBar(data)
+	}, 340, 48)
+	tt.Advance(400*time.Millisecond - refresh)
+	// An unchanged word still has a finite fade when activity ends.
+	o.Execution = working.ExecutionReady
+	data.Set(o)
+	tt.Frame()
+	fresh := newWindow(t, func() { working.WorkingBar(o) }, 340, 48)
+	if !pending(tt) || bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
+		t.Fatal("no outgoing dots to interrupt")
+	}
+	ctx.DisableAnimations()
+	tt.Frame()
+	if !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
+		t.Error("activity exit kept moving after animations were disabled")
+	}
+	assertStopped(t, tt)
 }

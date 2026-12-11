@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
@@ -23,26 +24,27 @@ func TestParticleRingLightIsContinuousAcrossATurn(t *testing.T) {
 			if sample.bar {
 				width = 240
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
+			view := func() {
+				ui.Current().SetTheme(theme.Theme(true))
 				if sample.bar {
-					working.WorkingBar(c, working.BarOptions{Visible: true, Activity: working.ActivityParticleRing, Execution: working.ExecutionWorking, AnimateActivity: true})
+					working.WorkingBar(working.BarOptions{Visible: true, Activity: working.ActivityParticleRing, Execution: working.ExecutionWorking, AnimateActivity: true})
 				} else {
-					working.ParticleRing(c, working.ParticleRingOptions{Size: float32(sample.size), Phase: working.OrbWorking, Active: true})
+					working.ParticleRing(working.ParticleRingOptions{Size: float32(sample.size), Phase: working.OrbWorking, Active: true})
 				}
-			}, width, max(sample.size, 36))
+			}
 			// Working starts at .35 rad and moves at .7 rad/s. Sample the
 			// light just either side of a full geometric turn, not two
 			// ordinary frames whose dots have visibly moved.
 			turnSeconds := (2*math.Pi - .35) / .7
 			turn := time.Duration(turnSeconds * float64(time.Second))
-			tt.Advance(turn - time.Microsecond)
-			tt.Frame()
-			before := append([]byte(nil), tt.Image().Pix...)
-			tt.Advance(2 * time.Microsecond)
-			tt.Frame()
+			sampleTurn := func(offset time.Duration) []byte {
+				tt := newWindow(t, view, width, max(sample.size, 36))
+				sampleAt(t, tt, tt.Now().Add(turn+offset))
+				return tt.Image().Pix
+			}
+			before, after := sampleTurn(-time.Microsecond), sampleTurn(time.Microsecond)
 			maxDelta := 0
-			for i, v := range tt.Image().Pix {
+			for i, v := range after {
 				maxDelta = max(maxDelta, int(v)-int(before[i]), int(before[i])-int(v))
 			}
 			if maxDelta > 2 {
@@ -55,28 +57,32 @@ func TestParticleRingLightIsContinuousAcrossATurn(t *testing.T) {
 func TestParticleRingKeyedMountsKeepIndependentPoses(t *testing.T) {
 	order := []string{"ready", "paused", "working"}
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(true))
-		ui.Row(c).Children(func() {
-			for _, key := range order {
-				c.Key(key)
-				phase := working.OrbWorking
-				if key == "ready" {
-					phase = working.OrbResting
-				} else if key == "paused" {
-					phase = working.OrbPaused
-				}
-				working.ParticleRing(c, working.ParticleRingOptions{Size: 72, Phase: phase, Active: true})
-			}
-		})
-	}, 216, 72)
+	keys := ui.NewSignalFunc(order, nil)
+	view := func(keys *ui.Signal[[]string]) func() {
+		return func() {
+			builds++
+			ui.Current().SetTheme(theme.Theme(true))
+			ui.Row().Children(func() {
+				ui.For(keys, func(k string) string { return k }, func(key string) {
+					phase := working.OrbWorking
+					if key == "ready" {
+						phase = working.OrbResting
+					} else if key == "paused" {
+						phase = working.OrbPaused
+					}
+					working.ParticleRing(working.ParticleRingOptions{Size: 72, Phase: phase, Active: true})
+				})
+			})
+		}
+	}
+	tt := newWindow(t, view(keys), 216, 72)
+	reference := newWindow(t, view(ui.NewSignalFunc(order, nil)), 216, 72)
 	before := make([][]byte, 3)
 	for i := range before {
 		before[i] = encodeSubImage(t, tt.Image(), ui.Rect{X: float32(i * 72), W: 72, H: 72})
 	}
 	count := builds
-	tt.Advance(time.Second)
+	tt.Advance(time.Second - refresh)
 	for i := range before {
 		after := encodeSubImage(t, tt.Image(), ui.Rect{X: float32(i * 72), W: 72, H: 72})
 		if changed := !bytes.Equal(before[i], after); changed != (i != 1) {
@@ -87,14 +93,14 @@ func TestParticleRingKeyedMountsKeepIndependentPoses(t *testing.T) {
 	if builds != count {
 		t.Fatal("ring animation rebuilt its host")
 	}
-	// Sample the same presentation instant before and after the forced rebuild.
-	// A paced repaint may leave Image at the previous deadline after Advance.
-	tt.Frame()
-	for i := range before {
-		before[i] = encodeSubImage(t, tt.Image(), ui.Rect{X: float32(i * 72), W: 72, H: 72})
-	}
+	// Match against the original order at the same presentation instant.
 	order = []string{"working", "ready", "paused"}
-	tt.Frame()
+	keys.Set(order)
+	tt.SetScale(1)
+	sampleAt(t, reference, tt.Now())
+	for i := range before {
+		before[i] = encodeSubImage(t, reference.Image(), ui.Rect{X: float32(i * 72), W: 72, H: 72})
+	}
 	for i, original := range []int{2, 0, 1} {
 		after := encodeSubImage(t, tt.Image(), ui.Rect{X: float32(i * 72), W: 72, H: 72})
 		if !bytes.Equal(before[original], after) {
@@ -102,17 +108,19 @@ func TestParticleRingKeyedMountsKeepIndependentPoses(t *testing.T) {
 		}
 	}
 	order = nil
+	keys.Set(order)
 	tt.Frame()
 	count = builds
-	tt.Advance(time.Second)
-	if tt.FramePending() || builds != count {
+	tt.Advance(time.Second - refresh)
+	if pending(tt) || builds != count {
 		t.Fatal("removed rings retained animation requests")
 	}
 	order = []string{"working"}
+	keys.Set(order)
 	tt.Frame()
-	fresh := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		working.ParticleRing(c, working.ParticleRingOptions{Size: 72, Phase: working.OrbWorking, Active: true})
+	fresh := newWindow(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		working.ParticleRing(working.ParticleRingOptions{Size: 72, Phase: working.OrbWorking, Active: true})
 	}, 72, 72)
 	if !bytes.Equal(encodeSubImage(t, tt.Image(), ui.Rect{W: 72, H: 72}), encodeSubImage(t, fresh.Image(), ui.Rect{W: 72, H: 72})) {
 		t.Fatal("a new mount reused the removed ring's pose")
@@ -121,27 +129,31 @@ func TestParticleRingKeyedMountsKeepIndependentPoses(t *testing.T) {
 
 func TestParticleRingResizeKeepsPoseAcrossPointDensities(t *testing.T) {
 	size := float32(28)
-	view := func(resizing bool) func(*ui.Context) {
-		return func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			current := float32(144)
-			if resizing {
-				current = size
-			}
-			c.Key("ring")
-			working.ParticleRing(c, working.ParticleRingOptions{Size: current, Phase: working.OrbThinking, Active: true})
+	sizeValue := ui.NewSignal(size)
+	view := func(resizing bool) func() {
+		return func() {
+			ui.Current().SetTheme(theme.Theme(true))
+			working.ParticleRing(func() working.ParticleOrbOptions {
+				current := float32(144)
+				if resizing {
+					current = sizeValue.Get()
+				}
+
+				return working.ParticleRingOptions{Size: current, Phase: working.OrbThinking, Active: true}
+			})
 		}
 	}
-	resized, reference := ui.NewTester(view(true), 144, 144), ui.NewTester(view(false), 144, 144)
+	resized, reference := newWindow(t, view(true), 144, 144), newWindow(t, view(false), 144, 144)
 	for _, next := range []float32{144, 71, 72, 28, 144} {
-		resized.Advance(time.Second)
-		reference.Advance(time.Second)
+		resized.Advance(time.Second - refresh)
+		reference.Advance(time.Second - refresh)
 		size = next
-		resized.Frame()
+		sizeValue.Set(size)
+		resized.SetScale(1)
+		reference.SetScale(1)
 		if size != 144 {
 			continue
 		}
-		reference.Frame()
 		if !bytes.Equal(resized.Image().Pix, reference.Image().Pix) {
 			t.Fatalf("resize/density change reset or corrupted the retained pose at %g DIP", next)
 		}
@@ -152,11 +164,11 @@ func TestParticleRingFitsSmallAndWideBoundsAtDeviceScale(t *testing.T) {
 	for _, size := range []struct{ width, height int }{{4, 4}, {640, 8}} {
 		t.Run(fmt.Sprintf("%dx%d", size.width, size.height), func(t *testing.T) {
 			const padding, scale = 16, 3
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Padding(padding).Children(func() {
-					working.ParticleRing(c, working.ParticleRingOptions{Size: float32(size.height), Phase: working.OrbThinking}).
-						Width(float32(size.width))
+			tt := newWindow(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				ui.Column().Style(st.Padding(padding)).Children(func() {
+					working.ParticleRing(working.ParticleRingOptions{Size: float32(size.height), Phase: working.OrbThinking}).
+						Style(st.Width(float32(size.width)))
 				})
 			}, size.width+2*padding, size.height+2*padding)
 			tt.SetScale(scale)
@@ -190,38 +202,46 @@ func TestParticleRingFitsSmallAndWideBoundsAtDeviceScale(t *testing.T) {
 func TestParticleRingStopsJustOutsideClipAndResumesHeldPose(t *testing.T) {
 	const size = 80
 	offset, builds := float32(0), 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	offsetValue := ui.NewSignal(offset)
+	tt := newWindow(t, func() {
 		builds++
-		c.SetTheme(theme.Theme(true))
-		ui.Box(c).Size(size, size).Clip().Children(func() {
-			working.ParticleRing(c, working.ParticleRingOptions{Size: size, Phase: working.OrbThinking, Active: true}).
-				Absolute().Left(offset).Top(0)
+		ui.Current().SetTheme(theme.Theme(true))
+		ui.Box().Style(st.Size(size, size), st.Overflow(st.Clip)).Children(func() {
+			working.ParticleRing(working.ParticleRingOptions{Size: size, Phase: working.OrbThinking, Active: true}).Style(st.Position(st.Absolute), st.Left(offsetValue), st.Top(0))
 		})
 	}, 180, size)
 	region := ui.Rect{W: size, H: size}
-	tt.Advance(time.Second)
-	tt.Frame()
-	held := encodeSubImage(t, tt.Image(), region)
+	reference := newWindow(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		working.ParticleRing(working.ParticleOrbOptions{Size: size, Phase: working.OrbThinking, Active: true})
+	}, 180, size)
+	tt.Advance(time.Second - refresh)
 	offset = size / 2
-	tt.Frame()
+	offsetValue.Set(offset)
+	tt.SetScale(1)
+	// Hold the last visible pose, including the partly clipped frame.
+	sampleAt(t, reference, tt.Now())
+	held := encodeSubImage(t, reference.Image(), region)
 	partial := append([]byte(nil), tt.Image().Pix...)
 	offset = size + 2
+	offsetValue.Set(offset)
 	tt.Frame()
 	clipped, count := append([]byte(nil), tt.Image().Pix...), builds
-	empty := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)) }, 180, size)
+	empty := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(true)) }, 180, size)
 	if !bytes.Equal(clipped, empty.Image().Pix) || bytes.Equal(partial, clipped) {
 		t.Fatal("the parent did not clip the ring correctly")
 	}
-	tt.Advance(time.Second)
-	if tt.FramePending() || builds != count || !bytes.Equal(clipped, tt.Image().Pix) {
+	tt.Advance(time.Second - refresh)
+	if pending(tt) || builds != count || !bytes.Equal(clipped, tt.Image().Pix) {
 		t.Fatal("the fully clipped ring did not settle")
 	}
 	offset = 0
+	offsetValue.Set(offset)
 	tt.Frame()
 	if !bytes.Equal(held, encodeSubImage(t, tt.Image(), region)) {
 		t.Fatal("returning from the clip advanced or reset the held pose")
 	}
-	tt.Advance(time.Second)
+	tt.Advance(time.Second - refresh)
 	if bytes.Equal(held, encodeSubImage(t, tt.Image(), region)) {
 		t.Fatal("the visible ring did not resume animation")
 	}
@@ -231,9 +251,9 @@ func TestParticleRingRemainsCircularAndOpenInEveryPhase(t *testing.T) {
 	for _, size := range []int{28, 71, 72, 144} {
 		for phase := working.OrbWorking; phase <= working.OrbPaused; phase++ {
 			t.Run(fmt.Sprintf("%d/%d", size, phase), func(t *testing.T) {
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(true))
-					working.ParticleRing(c, working.ParticleRingOptions{Size: float32(size), Phase: phase, Active: true})
+				tt := newWindow(t, func() {
+					ui.Current().SetTheme(theme.Theme(true))
+					working.ParticleRing(working.ParticleRingOptions{Size: float32(size), Phase: phase, Active: true})
 				}, size, size)
 				for range 12 {
 					img := tt.Image()
@@ -252,7 +272,7 @@ func TestParticleRingRemainsCircularAndOpenInEveryPhase(t *testing.T) {
 					if width, height := right-left+1, bottom-top+1; width < size*2/3 || height < size*2/3 || width-height > 2 || height-width > 2 {
 						t.Fatalf("phase %d lost its circular silhouette: (%d,%d)-(%d,%d)", phase, left, top, right, bottom)
 					}
-					tt.Advance(100 * time.Millisecond)
+					tt.Advance(100*time.Millisecond - refresh)
 				}
 			})
 		}

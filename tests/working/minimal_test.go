@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
@@ -25,28 +26,31 @@ func TestWorkingBarMinimalModeAndOptionalActivity(t *testing.T) {
 	reduceMotion := true
 	trailingRendered := false
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
+	observe := func() working.BarOptions {
+		return working.BarOptions{
+			Visible:         visible,
+			Docked:          true,
+			Minimal:         minimal,
+			HideActivity:    hideActivity,
+			Execution:       working.ExecutionWorking,
+			Activity:        working.ActivityOrb,
+			AnimateActivity: true,
+			ReduceMotion:    reduceMotion,
+			MetricsOptions:  working.MetricsOptions{Snapshot: snap, Slot: ref},
+			Trailing: func() {
+				trailingRendered = true
+				ui.Text("Utility")
+			},
+		}
+	}
+	data := ui.NewSignalFunc(observe(), nil)
+	tt := newWindow(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
 		trailingRendered = false
-		ui.Column(c).FillWidth().Children(func() {
-			c.Key("bar")
-			working.WorkingBar(c, working.BarOptions{
-				Visible:         visible,
-				Docked:          true,
-				Minimal:         minimal,
-				HideActivity:    hideActivity,
-				Execution:       working.ExecutionWorking,
-				Activity:        working.ActivityOrb,
-				AnimateActivity: true,
-				ReduceMotion:    reduceMotion,
-				MetricsOptions:  working.MetricsOptions{Snapshot: snap, Slot: ref},
-				Trailing: func() {
-					trailingRendered = true
-					ui.Text(c, "Utility")
-				},
-			})
-			c.Key("below")
-			ui.Text(c, "Below bar")
+		ui.Column().Style(st.Width(st.Fill)).Children(func() {
+			working.WorkingBar(data)
+
+			ui.Text("Below bar")
 		})
 	}, 640, 200)
 	tt.SetLocale("en")
@@ -70,6 +74,7 @@ func TestWorkingBarMinimalModeAndOptionalActivity(t *testing.T) {
 
 	// HideActivity omits the leading mark so status text shifts to the leading edge.
 	hideActivity = true
+	data.Set(observe())
 	tt.Frame()
 	statusPureText, ok := tt.Find("Working")
 	if !ok || statusPureText.X >= statusWithMark.X {
@@ -78,6 +83,7 @@ func TestWorkingBarMinimalModeAndOptionalActivity(t *testing.T) {
 
 	// Invisible minimal bar still reserves its exact 28-DIP one-line slot so content never shifts.
 	visible = false
+	data.Set(observe())
 	tt.Frame()
 	belowHidden, ok := tt.Find("Below bar")
 	if !ok || belowHidden.Y != 28 {
@@ -89,14 +95,16 @@ func TestWorkingBarMinimalModeAndOptionalActivity(t *testing.T) {
 
 	// Static minimal bar requests zero extra animation frames.
 	visible = true
+	data.Set(observe())
 	tt.Frame()
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	tt.Advance(time.Second - refresh)
+	if pending(tt) {
 		t.Fatal("reduced-motion minimal WorkingBar kept requesting frames")
 	}
 
 	// Switching back to Workbench mode restores metrics, Details, and Trailing (while honoring HideActivity).
 	minimal = false
+	data.Set(observe())
 	tt.Frame()
 	belowWorkbench, ok := tt.Find("Below bar")
 	if !ok || belowWorkbench.Y != 32 {

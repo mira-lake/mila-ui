@@ -4,71 +4,59 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type workingFaceTransition struct {
-	ready, hidden bool
-	mode          theme.AppearanceMode
-	from, target  workingFacePalette
-	started       time.Time
+	ready                   bool
+	mode                    theme.AppearanceMode
+	from, target, displayed workingFacePalette
+	started                 time.Time
 }
 
-// The native border, surface and marker all read the same color sample during
-// build. Only a visible paint of the completed tree asks for the next sample.
-func (f *workingFaceTransition) sample(now time.Time, mode theme.AppearanceMode, target workingFacePalette, animate bool) workingFacePalette {
-	if !animate || !f.ready || f.mode != mode {
+// Retarget from the last presented colors, including when a palette changes
+// in the middle of a fade. The dot shares the parent's paint sample.
+func (f *workingFaceTransition) sample(now time.Time, mode theme.AppearanceMode, target workingFacePalette, animate bool) {
+	switch {
+	case !animate || !f.ready || f.mode != mode:
 		f.ready, f.mode = true, mode
-		f.from, f.target = target, target
-		return target
-	}
-	displayed := f.target
-	if f.from != f.target {
+		f.from, f.target, f.displayed = target, target, target
+	case f.target != target:
+		f.from, f.target, f.started = f.displayed, target, now
+	case f.from != f.target:
 		const duration = 300 * time.Millisecond
 		if elapsed := now.Sub(f.started); elapsed >= 0 && elapsed < duration {
-			displayed = f.from.mix(f.target, ui.EaseOut(float32(float64(elapsed)/float64(duration))))
+			f.displayed = f.from.mix(f.target, ui.EaseOut(float32(elapsed)/float32(duration)))
 		} else {
-			f.from = f.target
+			f.from, f.displayed = f.target, f.target
 		}
 	}
-	if f.target != target {
-		f.from, f.target, f.started = displayed, target, now
-	}
-	return displayed
 }
 
-func (f *workingFaceTransition) paint(c *ui.Context, root ui.Element, tok theme.Tokens, strength float32) {
-	sheen := ui.Transparent
-	if tok.Mode == theme.AppearanceDark {
-		sheen = tok.Border.Hairline.Alpha(strength)
+func (f *workingFaceTransition) paint(p *ui.Painter, r ui.Rect, tok *theme.Tokens, b barState, allowed bool) paintRate {
+	f.sample(p.Now(), tok.Mode, workingFacePaletteFor(tok, b.kind), allowed && !b.reduced && !b.minimal)
+	if b.minimal {
+		return quiet
 	}
-	if f.from == f.target && sheen.A == 0 {
-		return
+	draw := func() {
+		radius := tok.Radius.Card
+		box := r
+		if b.docked {
+			box.H += radius + 1
+		}
+		p.Fill(box, f.displayed.surface, radius)
+		p.Border(box, f.displayed.border, 1, radius)
 	}
-	windowHidden := c.WindowHidden()
-	services := c.Services()
-	builtAt := c.Now()
-	pace := motion.PaceOf(c, motion.CadenceInteractive)
-	root.Draw(func(p *ui.Painter, r ui.Rect) {
-		if windowHidden || !paintutil.VisibleOverlap(r, p.Visible()) {
-			return
-		}
-		if f.from != f.target && root.Valid() {
-			if root.IsDisabled() {
-				// Apply the final native colors once when disabled after build.
-				f.from = f.target
-				services.Invalidate()
-			} else if p.Now().After(builtAt) {
-				// Rebuild once when a paint-only animation frame advances the clock.
-				services.Invalidate()
-			} else {
-				motion.RequestFrame(p, pace)
-			}
-		}
-		if sheen.A != 0 && r.W > 20 {
-			p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + 1, W: r.W - 16, H: 1}, sheen, 0)
-		}
-	})
+	if b.docked {
+		p.Clip(r, 0, draw)
+	} else {
+		draw()
+	}
+	if tok.Mode == theme.AppearanceDark && f.displayed.sheen > 0 && r.W > 20 {
+		p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + 1, W: r.W - 16, H: 1}, tok.Border.Hairline.Alpha(f.displayed.sheen), 0)
+	}
+	if f.from != f.target {
+		return interactive
+	}
+	return quiet
 }

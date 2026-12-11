@@ -3,8 +3,8 @@ package working
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -79,7 +79,7 @@ type Metric struct {
 }
 
 func (m Metric) effectiveTone() MetricTone {
-	if !m.Known {
+	if !m.Known || m.Tone > MetricTonePositive {
 		return MetricToneDefault
 	}
 	return m.Tone
@@ -111,7 +111,7 @@ func (m Metric) tooltip() string {
 	return tip
 }
 
-func metricTonePalette(tok theme.Tokens, tone MetricTone) (theme.Tone, bool) {
+func metricTonePalette(tok *theme.Tokens, tone MetricTone) (theme.Tone, bool) {
 	switch tone {
 	case MetricToneWarning:
 		return tok.Status.Warning, true
@@ -255,128 +255,6 @@ func metricValueMinWidth(id string) float32 {
 	}
 }
 
-func renderMetricGroup(c *ui.Context, m Metric, width float32, valueColor ui.Color) {
-	tok := theme.TokensOf(c)
-	c.Key("metric-" + keyutil.KeyPart(m.ID))
-	// Reserve digit growth after the whole reading. The label and first
-	// digit stay anchored, and the unit sits beside the actual value.
-	ui.Row(c).MinWidth(width).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.summary()).Children(func() {
-		metricText(c, m.Label).TextColor(tok.Text.Muted)
-		v := metricText(c, m.displayValue(true)).FontWeight(400)
-		if m.Known {
-			v.TextColor(valueColor)
-		} else {
-			v.TextColor(tok.Text.Muted)
-		}
-		if m.Known && m.Unit != "" {
-			metricText(c, m.Unit).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted)
-		}
-		if m.Quality != "" {
-			metricText(c, "· "+m.Quality).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted)
-		}
-	})
-}
-
-func measureMetricGroupWidth(c *ui.Context, m Metric) float32 {
-	tok := theme.TokensOf(c)
-	measure := func(text string, size float32) float32 {
-		if text == "" {
-			return 0
-		}
-		w, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: 400, Features: "tnum"})
-		return float32(math.Ceil(float64(w)))
-	}
-	total := measure(m.Label, tok.Typography.Caption)
-	valW := max(measure(m.displayValue(true), tok.Typography.Caption), metricValueMinWidth(m.ID))
-	total += theme.SpaceMicro + valW
-	if m.Known && m.Unit != "" {
-		total += theme.SpaceMicro + measure(m.Unit, tok.Typography.Micro)
-	}
-	if m.Quality != "" {
-		total += theme.SpaceMicro + measure("· "+m.Quality, tok.Typography.Micro)
-	}
-	return total + 1
-}
-
-// renderWorkingReadings builds the fitting prefix in caller order. Each build
-// uses current data and text metrics with the last committed slot budget.
-func renderWorkingReadings(c *ui.Context, row ui.Element, metrics []Metric, ids []string, valueColor ui.Color, compactDetail bool, fit *workingBarFitState) bool {
-	slotBudget := ui.Local(row, "metric-slot-width", func() float32 { return 0 })
-	lookup := metricLookup{metrics: metrics}
-	var slot ui.Element
-	var used, nextWidth float32
-	for _, id := range ids {
-		m := lookup.find(id)
-		if m == nil {
-			continue
-		}
-		if !slot.Valid() {
-			slot = ui.Row(c).Basis(0).Grow(1).MinWidth(0).Height(30).Gap(metricGroupGap).AlignItems(ui.Center).Justify(ui.End).Clip()
-		}
-		if compactDetail {
-			break
-		}
-		width := measureMetricGroupWidth(c, *m)
-		end := used + width
-		if used > 0 {
-			end += metricGroupGap
-		}
-		if end > *slotBudget {
-			nextWidth = end
-			break
-		}
-		slot.Children(func() { renderMetricGroup(c, *m, width, valueColor) })
-		used = end
-	}
-	if !slot.Valid() {
-		return false
-	}
-	hasVisible := used > 0
-	svc := c.Services()
-	slot.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-		budget := r.W
-		if !hasVisible {
-			budget = max(0, r.W-metricsReadingGap)
-		}
-		if compactDetail && fit != nil && fit.wantFullDetail {
-			// Adjust for the wider full-text Details button before the next pass so
-			// narrow-to-wide resizes settle in at most two builds.
-			budget = max(0, budget-(fit.detailW-compactDetailButtonSize))
-		}
-		if budget == *slotBudget {
-			return
-		}
-		*slotBudget = budget
-		// A resize changes the prefix only if the last visible reading no
-		// longer fits or the first overflowing reading now fits.
-		if budget < used || (nextWidth > 0 && budget >= nextWidth) {
-			svc.Invalidate()
-		}
-	})
-	return hasVisible
-}
-
-// MetricStrip draws one horizontally scrolling row with quiet labels and
-// subdued regular-weight values. It performs no calculations and never owns
-// adjacent actions or detail controls.
-func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
-	row := ui.ScrollHorizontal(c).Height(30).Grow(1).MinWidth(0).Gap(metricGroupGap).AlignItems(ui.Center)
-	if o.Scroll != nil {
-		row.TrackScroll(o.Scroll)
-	}
-	secondary := theme.TokensOf(c).Text.Secondary
-	return row.Children(func() {
-		for _, m := range selectedMetrics(o.Metrics, o.IDs) {
-			renderMetricGroup(c, m, measureMetricGroupWidth(c, m), secondary)
-		}
-	})
-}
-
-func metricText(c *ui.Context, text string) ui.Element {
-	tok := theme.TokensOf(c)
-	return ui.Text(c, text).SingleLine().Shrink(0).FontSize(tok.Typography.Caption).FontFeatures("tnum")
-}
-
 // MetricsOptions binds a snapshot to its original local slot. Mismatched slots
 // display nothing. OnSettings sends original identity and location intent only;
 // location is "working" for WorkingBar and "round" for RoundMetrics. A nil
@@ -389,8 +267,209 @@ type MetricsOptions struct {
 	// DetailIDs selects and orders the readings in Details independently of
 	// IDs. Nil uses snapshot order in WorkingBar and structured sections in
 	// RoundMetrics. An empty slice keeps only the heading and available metadata.
-	DetailIDs  []string
-	Scroll     *ui.ScrollState
-	Actions    func()
+	DetailIDs []string
+	Scroll    *ui.ScrollState
+	Actions   func()
+	// ActionsKey changes when a different set of controls should mount.
+	// Updates to existing controls belong in the controls' bindings.
+	ActionsKey string
 	OnSettings func(MetricsRef, string)
+}
+
+type reading struct {
+	metric             Metric
+	index              int
+	width              float32
+	separator, outcome bool
+}
+
+type readingKey struct {
+	id      string
+	index   int
+	outcome bool
+}
+
+func (r reading) key() readingKey { return readingKey{r.metric.ID, r.index, r.outcome} }
+
+func measureText(c *ui.Context, text string, size float32, weight s.Weight) float32 {
+	if text == "" {
+		return 0
+	}
+	a := s.Of(s.FontSize(size), s.FontWeight(weight), s.FontFeatures("tnum"), s.SingleLine(true))
+	return float32(math.Ceil(float64(c.ShapeText(text, a, 0).Width)))
+}
+
+func metricWidth(c *ui.Context, t theme.TypographyTokens, m Metric, round bool) float32 {
+	weight := s.Weight(400)
+	pill := round && m.effectiveTone() != MetricToneDefault
+	if pill {
+		weight = 500
+	}
+	total := measureText(c, m.Label, t.Caption, 400)
+	value := measureText(c, m.displayValue(true), t.Caption, weight)
+	if !round {
+		value = max(value, metricValueMinWidth(m.ID))
+	}
+	total += theme.SpaceMicro + value
+	if m.Known && m.Unit != "" {
+		total += theme.SpaceMicro + measureText(c, m.Unit, t.Micro, 400)
+	}
+	if m.Quality != "" {
+		total += theme.SpaceMicro + measureText(c, "· "+m.Quality, t.Micro, 400)
+	}
+	if pill {
+		if metricToneIcon(m.effectiveTone()) != nil {
+			total += 12 + theme.SpaceMicro
+		}
+		total += 16
+	}
+	return total + 1
+}
+
+func metricText[V ui.StringValue](text V) ui.Element {
+	return ui.Text(text).Style(s.SingleLine(true), s.NoShrink(true), s.FontFeatures("tnum"), theme.Style(func(t *theme.Tokens) s.Attr {
+		return s.FontSize(t.Typography.Caption)
+	}))
+}
+
+// Render only the prefix that fits. Stop measuring when the next group
+// overflows, even for very long selections.
+func renderWorkingReadings(opts ui.Reader[MetricsOptions], state ui.Reader[barState], fit ui.Reader[barFit]) {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	items := ui.NewMemoFunc(func() []reading {
+		f := fit.Get()
+		if f.compact || f.budget <= 0 {
+			return nil
+		}
+		o := opts.Get()
+		t := tokens.Get().Typography
+		_ = c.Locale()
+		ids := o.IDs
+		if ids == nil {
+			ids = []string{MetricIDElapsed, MetricIDTotal, MetricIDSpeed}
+		}
+		lookup := metricLookup{metrics: o.Snapshot.Metrics}
+		var items []reading
+		room := f.budget
+		for i, id := range ids {
+			m := lookup.find(id)
+			if m == nil {
+				continue
+			}
+			w := metricWidth(c, t, *m, false)
+			if w > room {
+				break
+			}
+			items = append(items, reading{metric: *m, index: i, width: w})
+			room -= w + metricGroupGap
+		}
+		return items
+	}, nil)
+	ui.Show(func() bool { return len(items.Get()) > 0 }, func() {
+		ui.Row().Style(s.Basis(0), s.Grow(1), s.Height(30), s.MinWidth(0), s.Gap(metricGroupGap), s.Align(s.Center), s.Justify(s.End), s.Overflow(s.Clip)).Children(func() {
+			renderReadings(items, false, func() bool { return state.Get().kind == workingFaceDisconnected })
+		})
+		ui.Box().Style(s.Width(metricsReadingGap), s.Height(14), s.NoShrink(true), s.Align(s.Center)).AccessHidden(true).Children(func() {
+			ui.Box().Style(s.Width(1), s.Height(14), s.Background(theme.Color(func(t *theme.Tokens) s.Color { return t.Border.Hairline })))
+		})
+	})
+}
+
+func renderReadings(items *ui.Memo[[]reading], round bool, stale func() bool) {
+	tokens := theme.TokensOf()
+	ui.ForStore(items, reading.key, func(item *ui.Store[reading]) {
+		if item.Peek().outcome {
+			metricText(func() string { return item.Get().metric.Value }).Style(s.FontWeight(500), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Secondary })))
+			return
+		}
+		if round {
+			ui.Show(func() bool { return item.Get().separator }, func() {
+				metricText("·").Style(s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Muted }))).AccessHidden(true)
+			})
+		}
+		read := func() Metric { return item.Get().metric }
+		summary := func() string { return read().summary() }
+		tip := func() string {
+			if round {
+				return read().tooltip()
+			}
+			return summary()
+		}
+		pill := func() bool { return round && read().effectiveTone() != MetricToneDefault }
+		row := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceMicro), s.Dynamic(func() s.Attr {
+			if !pill() {
+				return s.MinWidth(item.Get().width)
+			}
+			pal, _ := metricTonePalette(tokens.Get(), read().effectiveTone())
+			return s.Of(s.Height(22), s.PaddingX(7), s.Radius(theme.RadiusPill), s.Background(pal.Surface), s.BorderWidth(1), s.BorderColor(pal.Border))
+		})).Role(ui.RoleGroup).Label(summary).Tooltip(tip)
+		row.Children(func() {
+			ink := func(value bool) s.Color {
+				t := tokens.Get()
+				m := read()
+				if pill() {
+					if pal, ok := metricTonePalette(t, m.effectiveTone()); ok {
+						return pal.Text
+					}
+				}
+				if value && m.Known && !stale() {
+					return t.Text.Secondary
+				}
+				return t.Text.Muted
+			}
+			if round {
+				ui.Show(func() bool { return read().isAlert() }, func() {
+					ui.Icon(func() *ui.SVG { return metricToneIcon(read().effectiveTone()) }).Style(s.Size(12), s.TextColor(func() s.Color {
+						pal, _ := metricTonePalette(tokens.Get(), read().effectiveTone())
+						return pal.Mark
+					})).AccessHidden(true)
+				})
+			}
+			labelInk := s.TextColor(func() s.Color { return ink(false) })
+			metricText(func() string { return read().Label }).Style(labelInk).Hidden(func() bool { return round && read().Label == "" })
+			metricText(func() string { return read().displayValue(true) }).Style(s.TextColor(func() s.Color { return ink(true) }), s.FontWeight(func() s.Weight {
+				if pill() {
+					return 500
+				}
+				return 400
+			}))
+			micro := s.FontSize(func() float32 { return tokens.Get().Typography.Micro })
+			ui.Show(func() bool { m := read(); return m.Known && m.Unit != "" }, func() {
+				metricText(func() string { return read().Unit }).Style(micro, labelInk)
+			})
+			ui.Show(func() bool { return read().Quality != "" }, func() {
+				metricText(func() string { return "· " + read().Quality }).Style(micro, labelInk)
+			})
+		})
+	})
+}
+
+// MetricStrip draws one horizontally scrolling row of selected readings.
+// Changing the scroll owner mounts a new scroll container.
+func MetricStrip[V StripValue](v V) ui.Element {
+	opts := source[MetricStripOptions](v)
+	c := ui.Current()
+	return ui.Box().Style(s.Height(30), s.Grow(1), s.MinWidth(0)).Children(func() {
+		tokens := metricPalette()
+		ui.DynamicOn(func() *ui.ScrollState { return opts.Get().Scroll }, func(scroll *ui.ScrollState) {
+			row := theme.WithTokens(tokens, func() {
+				items := ui.NewMemoFunc(func() []reading {
+					o := opts.Get()
+					t := tokens.Get().Typography
+					_ = c.Locale()
+					selected := selectedMetrics(o.Metrics, o.IDs)
+					out := make([]reading, len(selected))
+					for i, m := range selected {
+						out[i] = reading{metric: m, index: i, width: metricWidth(c, t, m, false)}
+					}
+					return out
+				}, nil)
+				renderReadings(items, false, func() bool { return false })
+			}).Style(s.Background(s.Transparent), s.Direction(s.Horizontal), s.Size(s.Fill), s.Overflow(s.ScrollX), s.Gap(metricGroupGap), s.Align(s.Center))
+			if scroll != nil {
+				row.TrackScroll(scroll)
+			}
+		})
+	})
 }

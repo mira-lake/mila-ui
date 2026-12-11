@@ -3,15 +3,17 @@ package working_test
 import (
 	"bytes"
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/working"
 	"image"
 	"image/color"
 	"image/png"
 	"math"
 	"testing"
 	"time"
+
+	st "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 )
 
 func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
@@ -19,10 +21,12 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 		t.Run(fmt.Sprint(variant), func(t *testing.T) {
 			o := working.ActivityOptions{Variant: variant, Active: true}
 			builds, hidden := 0, false
-			tt := ui.NewTester(func(c *ui.Context) {
+			hiddenValue := ui.NewSignal(hidden)
+			data := ui.NewSignalFunc(o, nil)
+			tt := newWindow(t, func() {
 				builds++
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Fill().Padding(8).Hidden(hidden).Children(func() { working.WorkingActivity(c, o) })
+				ui.Current().SetTheme(theme.Theme(true))
+				ui.Column().Style(st.Size(st.Fill), st.Padding(8)).Hidden(hiddenValue).Children(func() { working.WorkingActivity(data) })
 			}, 80, 50)
 			region := ui.Rect{X: 8, Y: 8, W: 28, H: 20}
 			if variant == working.ActivityOrb || variant == working.ActivityParticles || variant == working.ActivityParticleRing {
@@ -32,7 +36,7 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 			count := builds
 			changed := false
 			for range 10 {
-				tt.Advance(240 * time.Millisecond)
+				tt.Advance(240*time.Millisecond - refresh)
 				changed = changed || !bytes.Equal(before, encodeSubImage(t, tt.Image(), region))
 			}
 			if !changed {
@@ -57,15 +61,17 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 				case "hidden":
 					hidden = true
 				}
+				data.Set(o)
+				hiddenValue.Set(hidden)
 				tt.Frame()
 				if reason == "paused" {
-					tt.Advance(350 * time.Millisecond)
+					tt.Advance(350*time.Millisecond - refresh)
 				}
 				before = encodeSubImage(t, tt.Image(), region)
 				count = builds
-				tt.Advance(1100 * time.Millisecond)
+				tt.Advance(1100*time.Millisecond - refresh)
 				after := encodeSubImage(t, tt.Image(), region)
-				if !bytes.Equal(before, after) || builds != count || tt.FramePending() {
+				if !bytes.Equal(before, after) || builds != count || pending(tt) {
 					t.Fatalf("%s did not settle", reason)
 				}
 				if variant == working.ActivityKimi && reason == "paused" {
@@ -79,7 +85,7 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 	}
 }
 
-func TestActivityPrismAndStarUseAppearanceAccents(t *testing.T) {
+func TestActivityBrailleAndStarUseAppearanceAccents(t *testing.T) {
 	for _, opts := range []theme.AppearanceOptions{
 		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark},
 		{Mode: theme.AppearanceBlack}, {Mode: theme.AppearanceBlack, HighContrast: true},
@@ -87,14 +93,14 @@ func TestActivityPrismAndStarUseAppearanceAccents(t *testing.T) {
 		t.Run(fmt.Sprintf("%s/contrast=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
 			acc := app.Tokens().Accent
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				ui.Row(c).Children(func() {
-					working.WorkingActivity(c.Key("star"), working.ActivityOptions{Variant: working.ActivityClaude})
-					working.WorkingActivity(c.Key("prism"), working.ActivityOptions{Variant: working.ActivityGemini, Active: true})
+			tt := newWindow(t, func() {
+				ui.Current().SetTheme(app.Theme)
+				ui.Row().Children(func() {
+					working.WorkingActivity(working.ActivityOptions{Variant: working.ActivityClaude})
+					working.WorkingActivity(working.ActivityOptions{Variant: working.ActivityGemini, Active: true})
 				})
 			}, 56, 20)
-			assertInk := func(x0, x1 int, ink ui.Color) {
+			assertInk := func(x0, x1 int, ink st.Color) {
 				t.Helper()
 				img := tt.Image()
 				want := color.RGBA{R: ink.R, G: ink.G, B: ink.B, A: 255}
@@ -109,12 +115,10 @@ func TestActivityPrismAndStarUseAppearanceAccents(t *testing.T) {
 			}
 			assertInk(0, 28, acc.Brand.Mark)
 			const cycle = 4 * time.Second
-			tt.Advance(cycle - time.Duration(tt.Now().UnixNano()%int64(cycle)))
-			start := tt.Now()
-			for i, ink := range []ui.Color{acc.Purple.Mark, acc.Blue.Mark, acc.Teal.Mark, acc.Green.Mark, acc.Amber.Mark, acc.Rose.Mark} {
+			start := tt.Now().Truncate(cycle).Add(cycle)
+			for i, ink := range []st.Color{acc.Purple.Mark, acc.Blue.Mark, acc.Teal.Mark, acc.Green.Mark, acc.Amber.Mark, acc.Rose.Mark} {
 				target := start.Add(time.Duration(i) * cycle / 6)
-				tt.Advance(target.Sub(tt.Now()))
-				tt.Frame()
+				sampleAt(t, tt, target)
 				assertInk(28, 56, ink)
 			}
 		})
@@ -126,12 +130,13 @@ func TestWorkingBarDetailUpdateHideAndOriginalScope(t *testing.T) {
 	o := working.BarOptions{Visible: true, Status: "Working", AnimateActivity: true, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "999", Known: true}}}}}
 	for _, width := range []int{240, 390, 1280} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
-			var bar ui.Handle
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Fill().Children(func() {
-					working.WorkingBar(c, o).Bind(&bar)
-					ui.Button(c, "Host action")
+			var bar ui.Element
+			data := ui.NewSignalFunc(o, nil)
+			tt := newWindow(t, func() {
+				ui.Current().SetTheme(theme.Theme(false))
+				ui.Column().Style(st.Size(st.Fill)).Children(func() {
+					working.WorkingBar(data).Ref(&bar)
+					ui.Button("Host action")
 				})
 			}, width, 500)
 			detail, ok := tt.Find("详情")
@@ -143,6 +148,7 @@ func TestWorkingBarDetailUpdateHideAndOriginalScope(t *testing.T) {
 				t.Fatal(err)
 			}
 			o.Snapshot.Metrics[0].Value = "1000"
+			data.Set(o)
 			tt.Frame()
 			if !tt.HasText("1000") {
 				t.Fatal("value update closed original detail")
@@ -152,6 +158,7 @@ func TestWorkingBarDetailUpdateHideAndOriginalScope(t *testing.T) {
 				t.Fatal("value update moved detail")
 			}
 			o.Visible = false
+			data.Set(o)
 			tt.Frame()
 			next, _ = tt.Find("Host action")
 			if next != host || tt.HasText("详情") || tt.HasText("第 4 轮") {
@@ -159,11 +166,13 @@ func TestWorkingBarDetailUpdateHideAndOriginalScope(t *testing.T) {
 			}
 			o.Visible = true
 			o.Slot.Round = "other"
+			data.Set(o)
 			tt.Frame()
 			if tt.HasText("Working") || tt.HasText("详情") {
 				t.Fatal("wrong round showed original readings")
 			}
 			o.Slot = ref
+			data.Set(o)
 			tt.Frame()
 			if !tt.HasText("Working") {
 				t.Fatal("restored original scope did not show bar")
@@ -181,11 +190,11 @@ func TestWorkingDetailsCloseWhenWindowHides(t *testing.T) {
 		o := working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{
 			Ref: ref, Terminal: true, Metrics: []working.Metric{{ID: "total", Label: "Detail reading", Value: "999", Known: true}},
 		}}
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := newWindow(t, func() {
 			if round {
-				working.RoundMetrics(c, o)
+				working.RoundMetrics(o)
 			} else {
-				working.WorkingBar(c, working.BarOptions{Visible: true, ReduceMotion: true, MetricsOptions: o})
+				working.WorkingBar(working.BarOptions{Visible: true, ReduceMotion: true, MetricsOptions: o})
 			}
 		}, 390, 350)
 		if err := tt.Click("详情"); err != nil {
@@ -209,28 +218,33 @@ func TestWorkingBarHiddenRouteSkipsFaceTransition(t *testing.T) {
 	for _, hiddenByWindow := range []bool{false, true} {
 		hidden, builds := false, 0
 		o := working.BarOptions{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: true}
-		tt := ui.NewTester(func(c *ui.Context) {
+		hiddenValue := ui.NewSignal(hidden)
+		data := ui.NewSignalFunc(o, nil)
+		tt := newWindow(t, func() {
 			builds++
-			ui.Column(c).Hidden(hidden).Children(func() { working.WorkingBar(c, o) })
+			ui.Column().Hidden(hiddenValue).Children(func() { working.WorkingBar(data) })
 		}, 240, 100)
 		if hiddenByWindow {
 			tt.SetWindowHidden(true)
 		} else {
 			hidden = true
+			hiddenValue.Set(hidden)
 			tt.Frame()
 		}
 		o.Execution = working.ExecutionFailed
+		data.Set(o)
 		tt.Frame()
 		if hiddenByWindow {
 			tt.SetWindowHidden(false)
 		} else {
 			hidden = false
+			hiddenValue.Set(hidden)
 			tt.Frame()
 		}
 		before := builds
-		tt.Advance(32 * time.Millisecond)
-		if tt.FramePending() || builds != before {
-			t.Errorf("offscreen stage transition continued after show (window hidden = %v, builds = %d → %d, pending = %v)", hiddenByWindow, before, builds, tt.FramePending())
+		tt.Advance(32*time.Millisecond - refresh)
+		if pending(tt) || builds != before {
+			t.Errorf("offscreen stage transition continued after show (window hidden = %v, builds = %d → %d, pending = %v)", hiddenByWindow, before, builds, pending(tt))
 		}
 	}
 }
@@ -256,12 +270,12 @@ func TestWorkingClassicAndFluidMarkersStopJustOutsideClip(t *testing.T) {
 	for variant := working.ActivityCodex; variant <= working.ActivityOrb; variant++ {
 		t.Run(fmt.Sprint(variant), func(t *testing.T) {
 			offset, builds := float32(0), 0
-			tt := ui.NewTester(func(c *ui.Context) {
+			offsetValue := ui.NewSignal(offset)
+			tt := newWindow(t, func() {
 				builds++
-				c.SetTheme(theme.Theme(true))
-				ui.Box(c).Size(clipWidth, 40).Clip().Children(func() {
-					working.WorkingActivity(c, working.ActivityOptions{Variant: variant, Active: true}).
-						Absolute().Left(offset).Top(0)
+				ui.Current().SetTheme(theme.Theme(true))
+				ui.Box().Style(st.Size(clipWidth, 40), st.Overflow(st.Clip)).Children(func() {
+					working.WorkingActivity(working.ActivityOptions{Variant: variant, Active: true}).Style(st.Position(st.Absolute), st.Left(offsetValue), st.Top(0))
 				})
 			}, 160, 40)
 			// Two samples on opposite sides of a breath can have identical
@@ -269,35 +283,39 @@ func TestWorkingClassicAndFluidMarkersStopJustOutsideClip(t *testing.T) {
 			moves := func() bool {
 				before := bytes.Clone(tt.Image().Pix)
 				for range 8 {
-					tt.Advance(100 * time.Millisecond)
+					tt.Advance(100*time.Millisecond - refresh)
 					if !bytes.Equal(before, tt.Image().Pix) {
 						return true
 					}
 				}
 				return false
 			}
-			tt.Advance(time.Second)
+			tt.Advance(time.Second - refresh)
 			tt.Frame()
 			offset = clipWidth - 20
+			offsetValue.Set(offset)
 			tt.Frame()
 			if !moves() {
 				t.Fatal("the partially visible marker did not paint a new pose")
 			}
 			offset = 0
+			offsetValue.Set(offset)
 			tt.Frame()
 			held := append([]byte(nil), tt.Image().Pix...)
 			offset = clipWidth + 2
+			offsetValue.Set(offset)
 			tt.Frame()
-			empty := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)) }, 160, 40)
+			empty := newWindow(t, func() { ui.Current().SetTheme(theme.Theme(true)) }, 160, 40)
 			if !bytes.Equal(tt.Image().Pix, empty.Image().Pix) {
 				t.Fatal("the parent did not clip the marker")
 			}
 			count := builds
-			tt.Advance(100 * time.Millisecond)
-			if tt.FramePending() || builds != count || !bytes.Equal(tt.Image().Pix, empty.Image().Pix) {
+			tt.Advance(100*time.Millisecond - refresh)
+			if pending(tt) || builds != count || !bytes.Equal(tt.Image().Pix, empty.Image().Pix) {
 				t.Fatal("the fully clipped marker did not settle")
 			}
 			offset = 0
+			offsetValue.Set(offset)
 			tt.Frame()
 			if variant == working.ActivityOrb && !bytes.Equal(held, tt.Image().Pix) {
 				t.Fatal("the returning fluid orb changed its held pose")

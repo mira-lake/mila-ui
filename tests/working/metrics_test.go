@@ -1,13 +1,15 @@
 package working_test
 
 import (
+	"strings"
+	"testing"
+
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
-	"strings"
-	"testing"
 )
 
 func TestWorkingReadingAlignmentAndDetailGutter(t *testing.T) {
@@ -18,12 +20,16 @@ func TestWorkingReadingAlignmentAndDetailGutter(t *testing.T) {
 				{ID: "elapsed", Label: "Elapsed", Value: "3s", Known: true, Group: "Readings"},
 				{ID: "speed", Label: "Speed", Value: "9", Unit: "Token/s", Known: true, Group: "Readings"},
 			}}
-			tt := ui.NewTester(func(c *ui.Context) {
+			observe := func() working.BarOptions {
+				return working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
+					MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref}}
+			}
+			data := ui.NewSignalFunc(observe(), nil)
+			tt := newWindow(t, func() {
 				th := theme.Theme(false)
 				th.ScrollbarWidth = 14
-				c.SetTheme(th)
-				working.WorkingBar(c, working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
-					MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref}})
+				ui.Current().SetTheme(th)
+				working.WorkingBar(data)
 			}, 640, 144)
 			tt.SetLocale("en")
 			tt.SetDirection(dir)
@@ -37,6 +43,7 @@ func TestWorkingReadingAlignmentAndDetailGutter(t *testing.T) {
 			}
 			short, label := rect("9"), rect("Speed")
 			snap.Metrics[1].Value = "100"
+			data.Set(observe())
 			tt.Frame()
 			long, unit := rect("100"), rect("Token/s")
 			start, previousStart := long.X, short.X
@@ -76,9 +83,13 @@ func TestWorkingDetailsSelectionKeepsInlineReadings(t *testing.T) {
 		{ID: "speed", Label: "Speed", Value: "9", Known: true, Group: "Timing"},
 	}}
 	detailIDs := []string{"total", "speed", "unavailable"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		working.WorkingBar(c, working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
-			MetricsOptions: working.MetricsOptions{Snapshot: snapshot, Slot: ref, IDs: []string{"elapsed"}, DetailIDs: detailIDs}})
+	observe := func() working.BarOptions {
+		return working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
+			MetricsOptions: working.MetricsOptions{Snapshot: snapshot, Slot: ref, IDs: []string{"elapsed"}, DetailIDs: detailIDs}}
+	}
+	data := ui.NewSignalFunc(observe(), nil)
+	tt := newWindow(t, func() {
+		working.WorkingBar(data)
 	}, 640, 320)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -92,6 +103,7 @@ func TestWorkingDetailsSelectionKeepsInlineReadings(t *testing.T) {
 		t.Fatal("Details did not filter and order the snapshot groups")
 	}
 	detailIDs = []string{}
+	data.Set(observe())
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleList, "Tokens"); ok || !tt.HasText("Round 4") {
 		t.Fatal("empty Details selection did not preserve only the round information")
@@ -107,17 +119,22 @@ func TestMetricsEndSlotAndOriginalIdentity(t *testing.T) {
 	s := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Known: true, Value: "0"}}}
 	slot := ref
 	called := working.MetricsRef{}
-	view := func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Children(func() {
-			working.RoundMetrics(c, working.MetricsOptions{Snapshot: s, Slot: slot, OnSettings: func(r working.MetricsRef, _ string) { called = r }})
+	observe := func() working.MetricsOptions {
+		return working.MetricsOptions{Snapshot: s, Slot: slot, OnSettings: func(r working.MetricsRef, _ string) { called = r }}
+	}
+	data := ui.NewSignalFunc(observe(), nil)
+	view := func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		ui.Column().Style(st.Size(st.Fill)).Children(func() {
+			working.RoundMetrics(data)
 		})
 	}
-	tt := ui.NewTester(view, 390, 844)
+	tt := newWindow(t, view, 390, 844)
 	if _, ok := tt.Find("详情"); ok {
 		t.Fatal("intermediate response settled")
 	}
 	s.Terminal = true
+	data.Set(observe())
 	tt.Frame()
 	if err := tt.Click("详情"); err != nil {
 		t.Fatal(err)
@@ -126,6 +143,7 @@ func TestMetricsEndSlotAndOriginalIdentity(t *testing.T) {
 		t.Fatal("true zero missing")
 	}
 	s.Metrics[0].Value = "1000"
+	data.Set(observe())
 	tt.Frame()
 	if _, ok := tt.Find("1000"); !ok {
 		t.Fatal("update closed details")
@@ -137,12 +155,14 @@ func TestMetricsEndSlotAndOriginalIdentity(t *testing.T) {
 		t.Fatal("lost original identity")
 	}
 	slot.Window = "other"
+	data.Set(observe())
 	tt.Frame()
 	if _, ok := tt.Find("详情"); ok {
 		t.Fatal("wrong window displayed")
 	}
 	slot = ref
 	s.Ref.Round = "5"
+	data.Set(observe())
 	tt.Frame()
 	if _, ok := tt.Find("详情"); ok {
 		t.Fatal("wrong round displayed")
@@ -160,16 +180,20 @@ func TestWorkingGeometryAndHorizontalScroll(t *testing.T) {
 			ids := []string{"elapsed", "total", "speed", "input", "read", "write", "output", "reasoning"}
 			visible := true
 			status := "Working"
-			var scroll ui.ScrollState
-			var bar ui.Handle
-			view := func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Fill().Children(func() {
-					working.WorkingBar(c, working.BarOptions{MetricsOptions: working.MetricsOptions{Snapshot: s, Slot: ref, IDs: ids, Scroll: &scroll}, Visible: visible, Status: status}).Bind(&bar)
-					button.StyleButton(c, ui.Button(c, "Host"), button.Style{})
+			scroll := ui.NewScrollState()
+			var bar ui.Element
+			observe := func() working.BarOptions {
+				return working.BarOptions{MetricsOptions: working.MetricsOptions{Snapshot: s, Slot: ref, IDs: ids, Scroll: scroll}, Visible: visible, Status: status}
+			}
+			data := ui.NewSignalFunc(observe(), nil)
+			view := func() {
+				ui.Current().SetTheme(theme.Theme(dark))
+				ui.Column().Style(st.Size(st.Fill)).Children(func() {
+					working.WorkingBar(data).Ref(&bar)
+					button.StyleButton(ui.Button("Host"), button.Style{})
 				})
 			}
-			tt := ui.NewTester(view, width, 844)
+			tt := newWindow(t, view, width, 844)
 			before, _ := tt.Find("详情")
 			if width == 1280 {
 				tailGroup, ok := tt.AccessByRole(ui.RoleGroup, "reasoning 999")
@@ -188,20 +212,22 @@ func TestWorkingGeometryAndHorizontalScroll(t *testing.T) {
 				}
 			}
 			host, _ := tt.Find("Host")
-			tt.Scroll(190, 18, 500, 0)
+			tt.Scroll(ui.Point{X: 190, Y: 18}, 500, 0)
 			tt.Frame()
-			if scroll.X != 0 {
-				t.Fatalf("WorkingBar unexpectedly scrolled metrics horizontally: %v", scroll.X)
+			if scroll.X() != 0 {
+				t.Fatalf("WorkingBar unexpectedly scrolled metrics horizontally: %v", scroll.X())
 			}
 			status = "断线 · 末次"
 			s.Metrics[1].Value = "1000"
 			s.Metrics[1].Quality = "末次"
+			data.Set(observe())
 			tt.Frame()
 			after, _ := tt.Find("详情")
 			if before != after {
 				t.Fatalf("detail moved: %v %v", before, after)
 			}
 			visible = false
+			data.Set(observe())
 			tt.Frame()
 			next, _ := tt.Find("Host")
 			if host != next {
@@ -218,27 +244,32 @@ func TestRoundFooterNeverScrollsOrWraps(t *testing.T) {
 	for _, width := range []int{390, 1280} {
 		ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
 		snapshot := working.MetricsSnapshot{Ref: ref, Terminal: true, Metrics: []working.Metric{{ID: "model", Label: "Model", Known: true, Value: strings.Repeat("Long model ", 50)}, {ID: "speed", Label: "Speed", Known: true, Value: "≈ 42.2 Token/s"}}}
-		view := func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Fill().Children(func() {
-				working.RoundMetrics(c, working.MetricsOptions{Snapshot: snapshot, Slot: ref, Actions: func() { button.StyleButton(c, ui.Button(c, "Copy"), button.Style{Size: button.Small}) }})
-				ui.Text(c, "After footer")
+		observe := func() working.MetricsOptions {
+			return working.MetricsOptions{Snapshot: snapshot, Slot: ref, Actions: func() { button.StyleButton(ui.Button("Copy"), button.Style{Size: button.Small}) }}
+		}
+		data := ui.NewSignalFunc(observe(), nil)
+		view := func() {
+			ui.Current().SetTheme(theme.Theme(true))
+			ui.Column().Style(st.Size(st.Fill)).Children(func() {
+				working.RoundMetrics(data)
+				ui.Text("After footer")
 			})
 		}
-		tt := ui.NewTester(view, width, 844)
+		tt := newWindow(t, view, width, 844)
 		detail, _ := tt.Find("详情")
 		copyRect, _ := tt.Find("Copy")
 		after, _ := tt.Find("After footer")
 		if detail.Y+detail.H/2 != copyRect.Y+copyRect.H/2 || after.Y != 36 {
 			t.Fatalf("footer wrapped: detail %v copy %v after %v", detail, copyRect, after)
 		}
-		tt.Scroll(180, 18, 900, 0)
+		tt.Scroll(ui.Point{X: 180, Y: 18}, 900, 0)
 		tt.Frame()
 		next, _ := tt.Find("详情")
 		if detail != next {
 			t.Fatal("footer scroll moved detail")
 		}
 		snapshot.Metrics[0].Value = "Short"
+		data.Set(observe())
 		tt.Frame()
 		next, _ = tt.Find("详情")
 		if detail != next {
@@ -253,19 +284,19 @@ func TestStandaloneMetricStripRemainsScrollable(t *testing.T) {
 	for _, id := range ids {
 		metrics = append(metrics, working.Metric{ID: id, Label: id, Known: true, Value: "999"})
 	}
-	var scroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Row(c).FillWidth().Children(func() {
-			working.MetricStrip(c, working.MetricStripOptions{Metrics: metrics, IDs: ids, Scroll: &scroll})
+	scroll := ui.NewScrollState()
+	tt := newWindow(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		ui.Row().Style(st.Width(st.Fill)).Children(func() {
+			working.MetricStrip(working.MetricStripOptions{Metrics: metrics, IDs: ids, Scroll: scroll})
 		})
 	}, 260, 60)
-	if scroll.MaxX <= 0 {
-		t.Fatalf("standalone MetricStrip did not expose horizontal overflow: maxX=%v", scroll.MaxX)
+	if scroll.MaxX() <= 0 {
+		t.Fatalf("standalone MetricStrip did not expose horizontal overflow: maxX=%v", scroll.MaxX())
 	}
-	tt.Scroll(130, 15, 200, 0)
+	tt.Scroll(ui.Point{X: 130, Y: 15}, 200, 0)
 	tt.Frame()
-	if scroll.X <= 0 {
+	if scroll.X() <= 0 {
 		t.Fatal("standalone MetricStrip did not scroll")
 	}
 }
@@ -295,21 +326,21 @@ func TestRoundMetricsToneHighlightAndPopoverDiagnostics(t *testing.T) {
 					Terminal: true,
 					Outcome:  "Completed",
 					Metrics: []working.Metric{
-						{ID: "model", Label: "Model", Value: "Sol", Known: true},
+						{ID: "model", Label: "Model", Value: "Pro", Known: true},
 						{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Known: true},
 						{ID: "hit", Label: "Cache hit", Value: "18.2", Unit: "%", Known: true, Tone: tc.tone, AlertNote: tc.note},
 					},
 				}
 				copied := false
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: ap.mode})
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
-					ui.Column(c).Fill().Children(func() {
-						working.RoundMetrics(c, working.MetricsOptions{
+				tt := newWindow(t, func() {
+					ui.Current().SetTheme(app.Theme)
+					ui.Column().Style(st.Size(st.Fill)).Children(func() {
+						working.RoundMetrics(working.MetricsOptions{
 							Snapshot: snap,
 							Slot:     ref,
 							Actions: func() {
-								button.StyleButton(c, ui.Button(c, "Copy"), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() { copied = true })
+								button.StyleButton(ui.Button("Copy"), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() { copied = true })
 							},
 						})
 					})
@@ -331,7 +362,7 @@ func TestRoundMetricsToneHighlightAndPopoverDiagnostics(t *testing.T) {
 				if !ok || detailBtn.Bounds.W != 24 || detailBtn.Bounds.H != 24 {
 					t.Fatalf("expected 24x24 icon Details button, got ok=%t bounds=%v", ok, detailBtn.Bounds)
 				}
-				tt.ClickAt(detailBtn.Bounds.X+detailBtn.Bounds.W/2, detailBtn.Bounds.Y+detailBtn.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: detailBtn.Bounds.X + detailBtn.Bounds.W/2, Y: detailBtn.Bounds.Y + detailBtn.Bounds.H/2})
 				if !tt.HasText(tc.note) {
 					t.Fatalf("details popover did not show diagnostic note %q", tc.note)
 				}
@@ -358,10 +389,10 @@ func TestRoundMetricsUnknownMetricNeverHighlights(t *testing.T) {
 			},
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Children(func() {
-			working.RoundMetrics(c, working.MetricsOptions{Snapshot: snap, Slot: ref})
+	tt := newWindow(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		ui.Column().Style(st.Size(st.Fill)).Children(func() {
+			working.RoundMetrics(working.MetricsOptions{Snapshot: snap, Slot: ref})
 		})
 	}, 780, 320)
 	tt.SetLocale("en")
@@ -379,7 +410,7 @@ func TestRoundMetricsUnknownMetricNeverHighlights(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Details icon button")
 	}
-	tt.ClickAt(detailBtn.Bounds.X+detailBtn.Bounds.W/2, detailBtn.Bounds.Y+detailBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: detailBtn.Bounds.X + detailBtn.Bounds.W/2, Y: detailBtn.Bounds.Y + detailBtn.Bounds.H/2})
 	if !tt.HasText("Unknown") {
 		t.Fatal("details popover did not show Missing value")
 	}
@@ -395,7 +426,7 @@ func TestRoundMetricsNarrowPriorityKeepsAlertVisible(t *testing.T) {
 		Terminal: true,
 		Outcome:  "Completed",
 		Metrics: []working.Metric{
-			{ID: "model", Label: "Model", Value: "Sol", Known: true},
+			{ID: "model", Label: "Model", Value: "Pro", Known: true},
 			{ID: "thinking", Label: "Thinking", Value: "high", Known: true},
 			{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Known: true},
 			{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true},
@@ -404,19 +435,19 @@ func TestRoundMetricsNarrowPriorityKeepsAlertVisible(t *testing.T) {
 		},
 	}
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newWindow(t, func() {
 		builds++
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Children(func() {
-			working.RoundMetrics(c, working.MetricsOptions{
+		ui.Current().SetTheme(theme.Theme(true))
+		ui.Column().Style(st.Size(st.Fill)).Children(func() {
+			working.RoundMetrics(working.MetricsOptions{
 				Snapshot: snap,
 				Slot:     ref,
 				Actions: func() {
-					button.StyleButton(c, ui.Button(c, "Copy"), button.Style{Size: button.Small, Variant: button.Quiet})
-					button.StyleButton(c, ui.Button(c, "Fork"), button.Style{Size: button.Small, Variant: button.Quiet})
+					button.StyleButton(ui.Button("Copy"), button.Style{Size: button.Small, Variant: button.Quiet})
+					button.StyleButton(ui.Button("Fork"), button.Style{Size: button.Small, Variant: button.Quiet})
 				},
 			})
-			ui.Text(c, "Below footer")
+			ui.Text("Below footer")
 		})
 	}, 390, 240)
 	tt.SetLocale("en")
@@ -440,8 +471,8 @@ func TestRoundMetricsNarrowPriorityKeepsAlertVisible(t *testing.T) {
 	}
 	settled := builds
 	tt.Frame()
-	if builds != settled+1 || tt.FramePending() {
-		t.Fatalf("settled narrow RoundMetrics kept scheduling frames: pending=%t", tt.FramePending())
+	if builds != settled || pending(tt) {
+		t.Fatalf("settled narrow RoundMetrics kept scheduling frames: pending=%t", pending(tt))
 	}
 }
 
@@ -454,7 +485,7 @@ func TestRoundMetricsStructuredPopoverHierarchyAndClose(t *testing.T) {
 		Source:   "sample_stream",
 		Observed: "2026-11-12T19:00:00+08:00",
 		Metrics: []working.Metric{
-			{ID: "model", Label: "Model", Value: "Sol", Known: true},
+			{ID: "model", Label: "Model", Value: "Pro", Known: true},
 			{ID: "thinking", Label: "Thinking", Value: "high", Known: true},
 			{ID: "total", Label: "Total", Value: "24,800", Unit: "Token", Known: true},
 			{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Known: true},
@@ -465,10 +496,10 @@ func TestRoundMetricsStructuredPopoverHierarchyAndClose(t *testing.T) {
 			{ID: "hit", Label: "Cache hit", Value: "18.2", Unit: "%", Known: true, Tone: working.MetricToneWarning, AlertNote: "Prev input 24.8k → cache read 4.5k"},
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Children(func() {
-			working.RoundMetrics(c, working.MetricsOptions{Snapshot: snap, Slot: ref})
+	tt := newWindow(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.Column().Style(st.Size(st.Fill)).Children(func() {
+			working.RoundMetrics(working.MetricsOptions{Snapshot: snap, Slot: ref})
 		})
 	}, 780, 520)
 	tt.SetLocale("en")
@@ -478,8 +509,8 @@ func TestRoundMetricsStructuredPopoverHierarchyAndClose(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Details button")
 	}
-	tt.ClickAt(detailBtn.Bounds.X+detailBtn.Bounds.W/2, detailBtn.Bounds.Y+detailBtn.Bounds.H/2)
-	for _, want := range []string{"Round 4", "Sol · high", "24,800", "1m 24s", "≈ 42", "Token breakdown", "Prev input 24.8k → cache read 4.5k"} {
+	tt.ClickAt(ui.Point{X: detailBtn.Bounds.X + detailBtn.Bounds.W/2, Y: detailBtn.Bounds.Y + detailBtn.Bounds.H/2})
+	for _, want := range []string{"Round 4", "Pro · high", "24,800", "1m 24s", "≈ 42", "Token breakdown", "Prev input 24.8k → cache read 4.5k"} {
 		if !tt.HasText(want) {
 			t.Fatalf("structured popover missing %q", want)
 		}
@@ -499,24 +530,24 @@ func TestRoundMetricsExpandingActionDoesNotShiftRightReadings(t *testing.T) {
 		Terminal: true,
 		Outcome:  "Completed",
 		Metrics: []working.Metric{
-			{ID: "model", Label: "Model", Value: "Sol", Known: true},
+			{ID: "model", Label: "Model", Value: "Pro", Known: true},
 			{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Known: true},
 			{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true},
 			{ID: "hit", Label: "Cache hit", Value: "18.2", Unit: "%", Known: true, Tone: working.MetricToneWarning},
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Children(func() {
-			working.RoundMetrics(c, working.MetricsOptions{
+	tt := newWindow(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.Column().Style(st.Size(st.Fill)).Children(func() {
+			working.RoundMetrics(working.MetricsOptions{
 				Snapshot: snap,
 				Slot:     ref,
 				Actions: func() {
 					style := button.Style{Size: button.Small, Variant: button.Quiet, ReduceMotion: true}
-					c.Key("copy")
-					button.ExpandingIconButton(c, "Copy reply text", icons.Copy(), style)
-					c.Key("fork")
-					button.ExpandingIconButton(c, "Fork from round", icons.GitFork(), style)
+
+					button.ExpandingIconButton("Copy reply text", icons.Copy(), style)
+
+					button.ExpandingIconButton("Fork from round", icons.GitFork(), style)
 				},
 			})
 		})
@@ -544,7 +575,7 @@ func TestRoundMetricsExpandingActionDoesNotShiftRightReadings(t *testing.T) {
 	}
 
 	// Hover the expanding button so it widens; right readings must stay rock-solid.
-	tt.Move(copyBtn.Bounds.X+copyBtn.Bounds.W/2, copyBtn.Bounds.Y+copyBtn.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: copyBtn.Bounds.X + copyBtn.Bounds.W/2, Y: copyBtn.Bounds.Y + copyBtn.Bounds.H/2})
 	tt.Frame()
 
 	copyExpanded, _ := tt.AccessByRole(ui.RoleButton, "Copy reply text")
@@ -560,7 +591,7 @@ func TestRoundMetricsExpandingActionDoesNotShiftRightReadings(t *testing.T) {
 		t.Fatalf("hovering left action shifted Details button: before=%v after=%v", detailBefore.Bounds, detailAfter.Bounds)
 	}
 	// Details button stays clickable even while a leading action is expanded.
-	tt.ClickAt(detailAfter.Bounds.X+detailAfter.Bounds.W/2, detailAfter.Bounds.Y+detailAfter.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: detailAfter.Bounds.X + detailAfter.Bounds.W/2, Y: detailAfter.Bounds.Y + detailAfter.Bounds.H/2})
 	if !tt.HasText("Round 4") {
 		t.Fatal("Details button was blocked by expanded leading action")
 	}
@@ -578,10 +609,10 @@ func TestRoundMetricsKeyCollisionAndOversizedAlertFallback(t *testing.T) {
 			{ID: "hit", Label: "Hit", Value: "18%", Known: true, Tone: working.MetricToneWarning, AlertNote: "Cache drop"},
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Children(func() {
-			working.RoundMetrics(c, working.MetricsOptions{
+	tt := newWindow(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		ui.Column().Style(st.Size(st.Fill)).Children(func() {
+			working.RoundMetrics(working.MetricsOptions{
 				Snapshot: snap,
 				Slot:     ref,
 				IDs:      []string{"round-outcome", "round-outcome", "danger", "hit"},
@@ -601,10 +632,11 @@ func TestRoundMetricsKeyCollisionAndOversizedAlertFallback(t *testing.T) {
 func TestRoundMetricsReservesWiderRestingActions(t *testing.T) {
 	width := float32(24)
 	snap := working.MetricsSnapshot{Terminal: true, Outcome: "Completed"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		working.RoundMetrics(c, working.MetricsOptions{Snapshot: snap, Actions: func() { ui.Box(c).Width(width).Height(24) }})
+	widthValue := ui.NewSignal(width)
+	tt := newWindow(t, func() {
+		working.RoundMetrics(working.MetricsOptions{Snapshot: snap, Actions: func() { ui.Box().Style(st.Width(widthValue), st.Height(24)) }})
 	}, 240, 80)
-	tt.Move(230, 70)
+	tt.MoveTo(ui.Point{X: 230, Y: 70})
 	for range 3 {
 		tt.Frame()
 	}
@@ -612,6 +644,7 @@ func TestRoundMetricsReservesWiderRestingActions(t *testing.T) {
 		t.Fatal("outcome missing before action width change")
 	}
 	width = 190
+	widthValue.Set(width)
 	for range 3 {
 		tt.Frame()
 	}

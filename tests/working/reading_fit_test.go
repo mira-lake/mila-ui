@@ -7,12 +7,14 @@ import (
 	"strings"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
 
-func requireWorkingReadings(t testing.TB, tt *ui.Tester, want ...string) {
+func requireWorkingReadings(t testing.TB, tt *testkit.Harness, want ...string) {
 	t.Helper()
 	var got []string
 	for _, node := range tt.AccessAll() {
@@ -38,15 +40,16 @@ func TestWorkingReadingFitAtExactWidths(t *testing.T) {
 			}
 			clicks := 0
 			width := float32(narrow)
-			tt := ui.NewTester(func(c *ui.Context) {
+			widthValue := ui.NewSignal(width)
+			tt := newWindow(t, func() {
 				o.Trailing = func() {
-					ui.Button(c, "Pin").OnClick(func() { clicks++ })
+					ui.Button("Pin").OnClick(func() { clicks++ })
 				}
-				ui.Column(c).Width(width).Children(func() { working.WorkingBar(c, o) })
+				ui.Column().Style(st.Width(widthValue)).Children(func() { working.WorkingBar(o) })
 			}, wide, 280)
 			tt.SetDirection(dir)
 			tt.SetLocale("en")
-			bounds := func(role ui.Role, name string) ui.Rect {
+			bounds := func(role ui.AccessRole, name string) ui.Rect {
 				t.Helper()
 				node, ok := tt.AccessByRole(role, name)
 				if !ok {
@@ -61,6 +64,8 @@ func TestWorkingReadingFitAtExactWidths(t *testing.T) {
 				t.Fatalf("narrow host did not compress Details to icon-only: %v", narrowDetail)
 			}
 			width = wide
+			widthValue.Set(width)
+			tt.Frame()
 			tt.Frame()
 			requireWorkingReadings(t, tt, first, second)
 			a, b := bounds(ui.RoleGroup, first), bounds(ui.RoleGroup, second)
@@ -83,13 +88,15 @@ func TestWorkingReadingFitAtExactWidths(t *testing.T) {
 				{one - 1, nil}, {one, []string{first}}, {wide, []string{first, second}}, {narrow, nil},
 			} {
 				width = step.width
+				widthValue.Set(width)
+				tt.Frame()
 				tt.Frame()
 				requireWorkingReadings(t, tt, step.want...)
-				if tt.FramePending() {
+				if pending(tt) {
 					t.Fatalf("resize to %g did not settle", width)
 				}
 			}
-			tt.SetSize(narrow, 280)
+			tt.Resize(narrow, 280)
 			for _, label := range []string{"Details", "Pin"} {
 				r := bounds(ui.RoleButton, label)
 				if r.X < 0 || r.X+r.W > narrow {
@@ -118,15 +125,23 @@ func TestWorkingReadingsFollowSelectionAndRound(t *testing.T) {
 	ref := working.MetricsRef{Round: "1"}
 	var ids []string
 	appearance := theme.Theme(false)
-	window := func(name string) *ui.Tester {
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(appearance)
-			slot := ref
-			slot.Window = name
-			working.WorkingBar(c, working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
-				MetricsOptions: working.MetricsOptions{
-					Slot: slot, Snapshot: working.MetricsSnapshot{Ref: slot, Metrics: metrics}, IDs: ids,
-				}})
+	palette := ui.NewSignal(appearance)
+	observe := func(name string) working.BarOptions {
+		slot := ref
+		slot.Window = name
+		return working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready", MetricsOptions: working.MetricsOptions{Slot: slot, Snapshot: working.MetricsSnapshot{Ref: slot, Metrics: metrics}, IDs: ids}}
+	}
+	data := ui.NewSignalFunc(observe("main"), nil)
+	window := func(name string) *testkit.Harness {
+		tt := newWindow(t, func() {
+			ctx := ui.Current()
+			ctx.SetTheme(palette.Peek())
+			ui.Watch(palette.Get, func(t, _ *ui.Theme) { ctx.SetTheme(t) })
+			if name == "main" {
+				working.WorkingBar(data)
+			} else {
+				working.WorkingBar(observe(name))
+			}
 		}, 600, 320)
 		tt.SetLocale("en")
 		return tt
@@ -134,16 +149,20 @@ func TestWorkingReadingsFollowSelectionAndRound(t *testing.T) {
 	tt := window("main")
 	requireWorkingReadings(t, tt, "Elapsed 9 s", "Total 21")
 	ids = []string{}
+	data.Set(observe("main"))
 	tt.Frame()
 	requireWorkingReadings(t, tt)
 	ids = []string{"absent"}
+	data.Set(observe("main"))
 	tt.Frame()
 	requireWorkingReadings(t, tt)
 	ids = []string{"absent", "hit", "other", "elapsed"}
+	data.Set(observe("main"))
 	tt.Frame()
 	requireWorkingReadings(t, tt, "Hit Pending", "Elapsed 9 s")
 	slices.Reverse(ids)
 	metrics[1].Compact = strings.Repeat("9", 120)
+	data.Set(observe("main"))
 	tt.Frame()
 	requireWorkingReadings(t, tt)
 
@@ -151,6 +170,7 @@ func TestWorkingReadingsFollowSelectionAndRound(t *testing.T) {
 		t.Fatal(err)
 	}
 	metrics[1].Value, metrics[1].Quality = "10.2", "Estimated"
+	data.Set(observe("main"))
 	tt.Frame()
 	if !tt.HasText("10.2 s") || !tt.HasText("Estimated") {
 		t.Fatal("open Details did not update the hidden reading")
@@ -163,6 +183,8 @@ func TestWorkingReadingsFollowSelectionAndRound(t *testing.T) {
 	appearance = theme.Theme(true)
 	appearance.Font = "monospace"
 	metrics[1].Compact = "10"
+	data.Set(observe("main"))
+	palette.Set(appearance)
 	tt.Frame()
 	requireWorkingReadings(t, tt, "Elapsed 10 s · Estimated", "Hit Pending")
 	if tt.HasText("10.2 s") {
@@ -170,7 +192,8 @@ func TestWorkingReadingsFollowSelectionAndRound(t *testing.T) {
 	}
 	appearance = theme.Theme(false)
 	appearance.Font = "serif"
-	tt.Move(590, 310)
+	palette.Set(appearance)
+	tt.MoveTo(ui.Point{X: 590, Y: 310})
 	tt.Frame()
 	fresh := window("comparison")
 	if !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
@@ -190,13 +213,18 @@ func TestWorkingReadingsWithLongSelection(t *testing.T) {
 		ids = append(ids, id)
 	}
 	n := 3
-	tt := ui.NewTester(func(c *ui.Context) {
-		working.WorkingBar(c, working.BarOptions{Visible: true, ReduceMotion: true, Status: "Waiting for observations",
-			MetricsOptions: working.MetricsOptions{Snapshot: working.MetricsSnapshot{Metrics: metrics[:n]}, IDs: ids[:n]}})
+	observe := func() working.BarOptions {
+		return working.BarOptions{Visible: true, ReduceMotion: true, Status: "Waiting for observations",
+			MetricsOptions: working.MetricsOptions{Snapshot: working.MetricsSnapshot{Metrics: metrics[:n]}, IDs: ids[:n]}}
+	}
+	data := ui.NewSignalFunc(observe(), nil)
+	tt := newWindow(t, func() {
+		working.WorkingBar(data)
 	}, 230, 60)
 	requireWorkingReadings(t, tt)
 	short := testing.AllocsPerRun(12, tt.Frame)
 	n = len(ids)
+	data.Set(observe())
 	tt.Frame()
 	requireWorkingReadings(t, tt)
 	if long := testing.AllocsPerRun(12, tt.Frame); long > short+1 {
@@ -205,12 +233,15 @@ func TestWorkingReadingsWithLongSelection(t *testing.T) {
 	for i := range ids {
 		ids[i] = "removed-" + ids[i]
 	}
-	tt.SetSize(800, 60)
+	data.Set(observe())
+	tt.Resize(800, 60)
 	requireWorkingReadings(t, tt)
 	ids[n-2], ids[n-1] = "127", "0"
+	data.Set(observe())
 	tt.Frame()
 	requireWorkingReadings(t, tt, "Reading 127 127", "Reading 0 0")
 	metrics[n-1].ID = "replacement"
+	data.Set(observe())
 	tt.Frame()
 	requireWorkingReadings(t, tt, "Reading 0 0")
 }
@@ -227,7 +258,7 @@ func BenchmarkWorkingBarMissingReadings(b *testing.B) {
 			o := working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready"}
 			o.Snapshot.Metrics = metrics
 			o.IDs = missing[:n]
-			tt := ui.NewTester(func(c *ui.Context) { working.WorkingBar(c, o) }, 230, 60)
+			tt := newWindow(b, func() { working.WorkingBar(o) }, 230, 60)
 			tt.Frame()
 			requireWorkingReadings(b, tt)
 			b.ReportAllocs()
@@ -254,13 +285,14 @@ func TestWorkingBarNarrowCompressesDetailsBeforeTruncatingStatus(t *testing.T) {
 			width := float32(336)
 			builds := 0
 			var measuredStatus, measuredDetail float32
-			tt := ui.NewTester(func(c *ui.Context) {
+			widthValue := ui.NewSignal(width)
+			tt := newWindow(t, func() {
 				builds++
-				c.SetTheme(theme.Theme(true))
-				measuredStatus, _ = c.MeasureText(0, ui.Span{Text: "Completed", Size: theme.TokensOf(c).Typography.Body, Weight: 500})
-				measuredDetail, _ = c.MeasureText(0, ui.Span{Text: "Details", Size: theme.TokensOf(c).Typography.Caption, Weight: 400})
-				ui.Column(c).Width(width).Children(func() {
-					working.WorkingBar(c, working.BarOptions{
+				ui.Current().SetTheme(theme.Theme(true))
+				measuredStatus = ui.Current().ShapeText("Completed", st.Of(st.FontSize(theme.TokensOf().Peek().Typography.Body), st.FontWeight(500)), 0).Width
+				measuredDetail = ui.Current().ShapeText("Details", st.Of(st.FontSize(theme.TokensOf().Peek().Typography.Caption), st.FontWeight(400)), 0).Width
+				ui.Column().Style(st.Width(widthValue)).Children(func() {
+					working.WorkingBar(working.BarOptions{
 						Visible:         true,
 						Docked:          true,
 						Execution:       working.ExecutionCompleted,
@@ -271,8 +303,7 @@ func TestWorkingBarNarrowCompressesDetailsBeforeTruncatingStatus(t *testing.T) {
 								key string
 								w   float32
 							}{{"todos", 28}, {"goal", 58}, {"tasks", 48}} {
-								c.Key(item.key)
-								ui.ButtonBase(c).Size(item.w, 24).Label(item.key)
+								ui.ButtonBase().Style(st.Size(item.w, 24)).Label(item.key)
 							}
 						},
 						MetricsOptions: working.MetricsOptions{
@@ -287,7 +318,7 @@ func TestWorkingBarNarrowCompressesDetailsBeforeTruncatingStatus(t *testing.T) {
 			tt.SetLocale("en")
 			tt.Frame()
 
-			if tt.FramePending() {
+			if pending(tt) {
 				t.Fatal("narrow WorkingBar did not settle")
 			}
 			status, ok := tt.AccessByRole(ui.RoleStatus, "Completed")
@@ -307,20 +338,22 @@ func TestWorkingBarNarrowCompressesDetailsBeforeTruncatingStatus(t *testing.T) {
 			if status.Bounds.X < detail.Bounds.X+detail.Bounds.W && detail.Bounds.X < status.Bounds.X+status.Bounds.W {
 				t.Fatalf("status %v overlapped compact Details %v", status.Bounds, detail.Bounds)
 			}
-			tt.ClickAt(detail.Bounds.X+detail.Bounds.W/2, detail.Bounds.Y+detail.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: detail.Bounds.X + detail.Bounds.W/2, Y: detail.Bounds.Y + detail.Bounds.H/2})
 			if !tt.HasText("24,800") {
 				t.Fatal("compact Details button did not open metrics popover")
 			}
 			tt.Key(0, ui.KeyEscape)
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			tt.Frame()
 
 			// Widening restores full-text Details sized without clipping "Details" and settles cleanly.
 			builds = 0
 			width = 720
+			widthValue.Set(width)
 			tt.Frame()
-			if tt.FramePending() || builds > 2 {
-				t.Fatalf("widening did not settle cleanly: pending=%v builds=%d", tt.FramePending(), builds)
+			tt.Frame()
+			if pending(tt) || builds > 2 {
+				t.Fatalf("widening did not settle cleanly: pending=%v builds=%d", pending(tt), builds)
 			}
 			wideDetail, ok := tt.AccessByRole(ui.RoleButton, "Details")
 			if !ok {

@@ -8,22 +8,24 @@ import (
 	"testing"
 	"time"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
 
-func metricStripView(scroll *ui.ScrollState, dark bool) func(*ui.Context) {
+func metricStripView(scroll *ui.ScrollState, dark bool) func() {
 	ref := working.MetricsRef{Round: "4", Window: "w"}
 	snapshot := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{
 		{ID: "elapsed", Label: "Elapsed", Known: true, Value: "83.333", Compact: "1m 23s"},
 		{ID: "hit", Label: "缓存命中", Known: true, Value: "85.714", Compact: "85.7", Unit: "%"},
 	}}
 	appearance := theme.Theme(dark)
-	return func(c *ui.Context) {
-		c.SetTheme(appearance)
-		ui.Column(c).Fill().Children(func() {
-			working.WorkingBar(c, working.BarOptions{
+	return func() {
+		ui.Current().SetTheme(appearance)
+		ui.Column().Style(st.Size(st.Fill)).Children(func() {
+			working.WorkingBar(working.BarOptions{
 				MetricsOptions: working.MetricsOptions{
 					Snapshot: snapshot, Slot: ref, IDs: []string{"elapsed", "hit"}, Scroll: scroll,
 				},
@@ -36,13 +38,13 @@ func metricStripView(scroll *ui.ScrollState, dark bool) func(*ui.Context) {
 func TestWorkingMetricStripWholeReadings(t *testing.T) {
 	for _, name := range []string{"dark", "light"} {
 		t.Run(name, func(t *testing.T) {
-			var scroll ui.ScrollState
-			view := metricStripView(&scroll, name == "dark")
+			scroll := ui.NewScrollState()
+			view := metricStripView(scroll, name == "dark")
 			builds := 0
-			tt := ui.NewTesterWith(func(c *ui.Context) {
+			tt := newWindow(t, func() {
 				builds++
-				view(c)
-			}, 340, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				view()
+			}, 340, 360, testkit.WithReduceMotion(true))
 			// Allow one measurement pass to settle whole-group fit.
 			tt.Frame()
 			detail, ok := tt.AccessByRole(ui.RoleButton, "详情")
@@ -60,7 +62,7 @@ func TestWorkingMetricStripWholeReadings(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleGroup, hit); ok {
 				t.Fatalf("narrow bar should hide overflowing second metric %q whole", hit)
 			}
-			tt.ClickAt(detail.Bounds.X+detail.Bounds.W/2, detail.Bounds.Y+detail.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: detail.Bounds.X + detail.Bounds.W/2, Y: detail.Bounds.Y + detail.Bounds.H/2})
 			if _, ok := tt.Find("85.714 %"); !ok {
 				t.Fatal("pinned Details did not open the exact readings")
 			}
@@ -69,7 +71,7 @@ func TestWorkingMetricStripWholeReadings(t *testing.T) {
 			if _, ok := tt.Find("85.714 %"); ok {
 				t.Fatal("Escape did not dismiss Details")
 			}
-			tt.SetSize(720, 360)
+			tt.Resize(720, 360)
 			tt.Frame()
 			saveMetricStripImage(t, tt, name+"-wide")
 			for _, label := range []string{elapsed, hit} {
@@ -77,24 +79,24 @@ func TestWorkingMetricStripWholeReadings(t *testing.T) {
 					t.Errorf("wide bar did not paint %q", label)
 				}
 			}
-			tt.SetSize(340, 360)
+			tt.Resize(340, 360)
 			tt.Frame()
 			saveMetricStripImage(t, tt, name+"-renarrowed")
 			if _, ok := tt.AccessByRole(ui.RoleGroup, hit); ok {
 				t.Fatalf("re-narrowed bar did not yield %q whole", hit)
 			}
 			before := builds
-			tt.Advance(time.Second)
-			if builds != before || tt.FramePending() {
-				t.Fatalf("settled bar did not idle: %d extra builds, pending=%t", builds-before, tt.FramePending())
+			tt.Advance(time.Second - refresh)
+			if builds != before || pending(tt) {
+				t.Fatalf("settled bar did not idle: %d extra builds, pending=%t", builds-before, pending(tt))
 			}
 		})
 	}
 }
 
 func TestWorkingMetricStripWarmFrameAllocations(t *testing.T) {
-	var scroll ui.ScrollState
-	tt := ui.NewTester(metricStripView(&scroll, true), 370, 36)
+	scroll := ui.NewScrollState()
+	tt := newWindow(t, metricStripView(scroll, true), 370, 36)
 	tt.Frame()
 	const budget = 32
 	if allocs := testing.AllocsPerRun(100, tt.Frame); allocs > budget {
@@ -116,7 +118,7 @@ func metricStripHasInk(img *image.RGBA, bounds ui.Rect) bool {
 	return false
 }
 
-func saveMetricStripImage(t *testing.T, tt *ui.Tester, name string) {
+func saveMetricStripImage(t *testing.T, tt *testkit.Harness, name string) {
 	t.Helper()
 	dir := os.Getenv("WORKING_STRIP_EVIDENCE")
 	if dir == "" {

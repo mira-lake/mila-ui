@@ -3,20 +3,22 @@ package working_test
 import (
 	"bytes"
 	"fmt"
+	"testing"
+	"time"
+
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
-	"testing"
-	"time"
 )
 
 func TestParticleOrbSphericalSilhouetteAndSilentHold(t *testing.T) {
 	for phase := working.OrbWorking; phase <= working.OrbPaused; phase++ {
 		t.Run(fmt.Sprint(phase), func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					working.ParticleOrb(c, working.ParticleOrbOptions{Size: 144, Phase: phase, Active: true})
+			tt := newWindow(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				ui.Column().Style(st.Size(st.Fill), st.Padding(16)).Children(func() {
+					working.ParticleOrb(working.ParticleOrbOptions{Size: 144, Phase: phase, Active: true})
 				})
 			}, 176, 176)
 			before := append([]byte(nil), tt.Image().Pix...)
@@ -35,7 +37,7 @@ func TestParticleOrbSphericalSilhouetteAndSilentHold(t *testing.T) {
 				if width-height > 2 || height-width > 2 {
 					t.Fatalf("sphere became noncircular: width=%d height=%d phase=%d", width, height, phase)
 				}
-				tt.Advance(50 * time.Millisecond)
+				tt.Advance(50*time.Millisecond - refresh)
 			}
 			if phase == working.OrbResting && !bytes.Equal(before, tt.Image().Pix) {
 				t.Fatal("silent sphere moved instead of holding its pose")

@@ -2,13 +2,14 @@ package working
 
 import (
 	"cmp"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
-	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"slices"
 	"sync"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ParticleOrbOptions describes a decorative point field with a host status label.
@@ -23,8 +24,8 @@ type ParticleOrbOptions struct {
 
 // ParticleOrb retains a round sphere in every phase. Resting stays still;
 // working accelerates with whole-sphere breathing between gray and the accent.
-func ParticleOrb(c *ui.Context, o ParticleOrbOptions) ui.Element {
-	return particleFigureView(c, o, particleSphere)
+func ParticleOrb[V ParticleValue](o V) ui.Element {
+	return particleFigureView(source[ParticleOrbOptions](o), particleSphere)
 }
 
 // ParticleRingOptions shares size, phase and motion permission with the sphere.
@@ -32,8 +33,8 @@ type ParticleRingOptions = ParticleOrbOptions
 
 // ParticleRing draws an independent circular particle orbit with an open center.
 // Its shape never changes into a sphere when the phase changes.
-func ParticleRing(c *ui.Context, o ParticleRingOptions) ui.Element {
-	return particleFigureView(c, o, particleCircle)
+func ParticleRing[V ParticleValue](o V) ui.Element {
+	return particleFigureView(source[ParticleOrbOptions](o), particleCircle)
 }
 
 type particleFigure = workingcore.ParticleFigure
@@ -43,36 +44,42 @@ const (
 	particleCircle = workingcore.ParticleCircle
 )
 
-func particleFigureView(c *ui.Context, o ParticleOrbOptions, figure particleFigure) ui.Element {
-	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
-	size := o.Size
+func particleSize(size float32) float32 {
 	if size <= 0 || math.IsNaN(float64(size)) || math.IsInf(float64(size), 0) {
-		size = 144
+		return 144
 	}
-	root := ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true)
-	animation := ui.Local(root, figure, func() particleOrbMotion { return particleOrbMotion{} })
-	allowed := workingWindowMotion(c, o.ReduceMotion)
-	animation.SpeedScale = 1 - .7*float64(min(max((size-28)/116, 0), 1))
-	tok := theme.TokensOf(c)
-	ink, accent, light := tok.Text.Primary, tok.Action.Primary, workingSpecular(tok)
-	return root.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !workingPaintVisible(c, p, r) {
-			animation.Afterglow, animation.Moving = workingAfterglow{}, false
-			return
-		}
-		animate := allowed && workingPaintEnabled(root)
-		if !animate {
-			animation.Afterglow, animation.Moving = workingAfterglow{}, false
-		}
-		drawParticleOrb(p, ambientPace, r, ink, accent, light, o.Phase, o.Active && animate, figure, animation)
+	return size
+}
+
+func particleFigureView(opts ui.Reader[ParticleOrbOptions], figure particleFigure) ui.Element {
+	size := func() s.Length { return s.Length(particleSize(opts.Get().Size)) }
+	root := ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true)
+	var animation particleOrbMotion
+	bindPaint(root, opts, animation.pause, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, o ParticleOrbOptions, allowed bool) paintRate {
+		return animation.paint(p, r, tok, o, figure, allowed)
 	})
+	return root
+}
+
+func (a *particleOrbMotion) pause() {
+	a.Afterglow, a.Moving = workingAfterglow{}, false
+}
+
+func (a *particleOrbMotion) paint(p *ui.Painter, r ui.Rect, tok *theme.Tokens, o ParticleOrbOptions, figure particleFigure, allowed bool) paintRate {
+	animate := allowed && !o.ReduceMotion
+	if !animate {
+		a.pause()
+	}
+	a.SpeedScale = 1 - .7*float64(min(max((particleSize(o.Size)-28)/116, 0), 1))
+	drawParticleOrb(p, r, tok.Text.Primary, tok.Action.Primary, workingSpecular(tok), o.Phase, o.Active && animate, figure, a)
+	return glowRate(a.Moving, a.Glow)
 }
 
 type orbPoint struct{ x, y, z, orbit float64 }
 type orbProjection struct {
 	x, y, z, radius float32
 	alpha           float32
-	color           ui.Color
+	color           s.Color
 }
 
 var particleOrbPoints = sync.OnceValue(func() [2][]orbPoint {
@@ -94,12 +101,9 @@ type particleOrbMotion struct {
 	projected [256]orbProjection
 }
 
-func drawParticleOrb(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, accent, specular ui.Color, phase WorkingOrbPhase, active bool, figure particleFigure, animation *particleOrbMotion) {
+func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular s.Color, phase WorkingOrbPhase, active bool, figure particleFigure, animation *particleOrbMotion) {
 	size := min(r.W, r.H)
 	animation.Step(p.Now(), phase, active, figure)
-	if animation.Moving || animation.Glow > 0 {
-		motion.RequestFrame(p, pace)
-	}
 	// Leave room after the 38% projection radius for dots scaled by depth and beam.
 	maxDotFraction := .085
 	dot := min(max(.65, float64(size)/150), maxDotFraction*float64(size))
@@ -147,7 +151,7 @@ func drawParticleOrb(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, accen
 			{Color: ink.Alpha(float32(.01 * opacity)), At: 1},
 		}
 		p.FillRadialGradient(shell, ui.RadialGradient{Center: ui.Point{X: .35, Y: .28}, Radius: 2 * shellRadius, Stops: shellStops[:]}, shellRadius)
-		p.Stroke(shell, ink.Alpha(float32(.14*opacity)), shellRadius, max(.5, min(.75, size/200)))
+		p.Border(shell, ink.Alpha(float32(.14*opacity)), max(.5, min(.75, size/200)), shellRadius)
 	}
 	for i, point := range points {
 		var x, y, z, beam float64
@@ -215,7 +219,7 @@ func drawParticleOrb(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, accen
 		core := point.alpha * (1 - .32*detail*breath)
 		p.Fill(dot, point.color.Alpha(core), point.radius)
 		if detail > 0 {
-			p.Stroke(dot, point.color.Alpha(point.alpha*.62*detail), point.radius, min(.4, point.radius*.35))
+			p.Border(dot, point.color.Alpha(point.alpha*.62*detail), min(.4, point.radius*.35), point.radius)
 			glint := point.radius * .28
 			position := .28 + .44*breath
 			p.Fill(ui.Rect{X: dot.X + dot.W*position - glint, Y: dot.Y + dot.H*position - glint, W: 2 * glint, H: 2 * glint}, point.color.Mix(specular, .45).Alpha(point.alpha*.18*detail), glint)

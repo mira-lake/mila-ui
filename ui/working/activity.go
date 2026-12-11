@@ -2,15 +2,16 @@ package working
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"strings"
 	"sync"
 	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ActivityVariant selects a decorative activity presentation. It does
@@ -20,8 +21,11 @@ type ActivityVariant uint8
 const (
 	// ActivityCodex alternates between a solid and hollow dot with a soft internal sheen.
 	ActivityCodex ActivityVariant = iota
+	// ActivityKimi cycles through a shaded lunar orbit.
 	ActivityKimi
+	// ActivityClaude expands and contracts a warm starburst.
 	ActivityClaude
+	// ActivityGemini cycles through a two-column, six-dot grid.
 	ActivityGemini
 	// ActivityRaster retains Mila's original five-line activity mark.
 	ActivityRaster
@@ -46,83 +50,113 @@ type ActivityOptions struct {
 // WorkingActivity draws a 28-DIP-wide decorative mark: 28 DIP high for the orbs
 // and 20 for the other variants. Provide an adjacent truthful status label.
 // Enabled, visible markers request paint-only updates while animating.
-func WorkingActivity(c *ui.Context, o ActivityOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	return workingActivityInBar(c, o, workingActiveInk(tok), nil, workingWavePeriod, tok)
+func WorkingActivity[V ActivityValue](o V) ui.Element {
+	opts := source[ActivityOptions](o)
+	return activity(ui.NewMemo(func() activityState {
+		return activityState{ActivityOptions: opts.Get()}
+	}), nil, nil)
 }
 
-func workingActiveInk(tok theme.Tokens) ui.Color {
+func workingActiveInk(tok *theme.Tokens) s.Color {
 	return tok.Status.Info.Mark.Mix(tok.Text.Primary, .65)
 }
 
-func workingActivityInBar(c *ui.Context, o ActivityOptions, codexInk ui.Color, clock *workingBarClock, period time.Duration, tok theme.Tokens) ui.Element {
-	if o.Variant == ActivityParticles || o.Variant == ActivityParticleRing {
-		opts := ParticleOrbOptions{Size: 28, Phase: o.OrbPhase, Active: o.Active, ReduceMotion: o.ReduceMotion}
-		if o.Variant == ActivityParticleRing {
-			return ParticleRing(c, opts)
+type activityState struct {
+	ActivityOptions
+	thinking bool
+	// Face changes also repaint a stationary dot at the start of a fade.
+	kind    workingFaceKind
+	minimal bool
+}
+
+func activity(state ui.Reader[activityState], face *workingFaceTransition, clock *workingBarClock) ui.Element {
+	root := ui.Box().Style(s.Width(28), s.Height(func() s.Length {
+		switch state.Get().Variant {
+		case ActivityOrb, ActivityParticles, ActivityParticleRing:
+			return 28
 		}
-		return ParticleOrb(c, opts)
-	}
-	pace := motion.PaceOf(c, motion.CadenceAmbient)
-	if o.Variant == ActivityKimi {
-		pace = workingMoonPace(c)
-	}
-	allowed := workingWindowMotion(c, o.ReduceMotion)
-	light, rim := workingSpecular(tok), tok.Border.Hairline
-	root := ui.Box(c).Size(28, 20).Shrink(0).AccessHidden(true)
-	if o.Variant == ActivityOrb {
-		root.Height(28)
-		animation := ui.Local(root, "orb-motion", func() workingOrbMotion { return workingOrbMotion{} })
-		ink := tok.Text.Primary.Mix(tok.Surface.Base, .24)
-		shade := tok.Surface.Inset
-		if tok.Mode == theme.AppearanceLight {
-			shade = tok.Surface.Inverse
+		return 20
+	}), s.NoShrink(true)).AccessHidden(true)
+	var variant ActivityVariant
+	var dot workingDotMotion
+	var orb workingOrbMotion
+	var particles *particleOrbMotion
+	pause := func() {
+		orb.Afterglow, orb.Moving = workingAfterglow{}, false
+		dot.fade = workingAfterglow{}
+		if particles != nil {
+			particles.pause()
 		}
-		return root.Draw(func(p *ui.Painter, r ui.Rect) {
-			if !workingPaintVisible(c, p, r) {
-				animation.Afterglow, animation.Moving = workingAfterglow{}, false
-				return
-			}
-			animate := allowed && workingPaintEnabled(root)
-			if !animate {
-				animation.Afterglow, animation.Moving = workingAfterglow{}, false
-			}
-			drawWorkingOrb(p, pace, r, ink, light, shade, rim, o.OrbPhase, o.Active && animate, animation)
-		})
 	}
-	if o.Variant == ActivityCodex {
-		animation := ui.Local(root, "dot-motion", func() workingDotMotion { return workingDotMotion{} })
-		return root.Draw(func(p *ui.Painter, r ui.Rect) {
-			if !workingPaintVisible(c, p, r) {
-				animation.fade = workingAfterglow{}
-				return
+	bindPaint(root, state, pause, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, o activityState, allowed bool) paintRate {
+		if variant != o.Variant {
+			variant, dot, orb, particles = o.Variant, workingDotMotion{}, workingOrbMotion{}, nil
+		}
+		animate := allowed && !o.ReduceMotion
+		if !animate {
+			pause()
+		}
+		active := o.Active && animate
+		light, rim := workingSpecular(tok), tok.Border.Hairline
+		switch variant {
+		case ActivityParticles, ActivityParticleRing:
+			if particles == nil {
+				particles = new(particleOrbMotion)
 			}
+			figure := particleSphere
+			if variant == ActivityParticleRing {
+				figure = particleCircle
+			}
+			return particles.paint(p, r, tok, ParticleOrbOptions{Size: 28, Phase: o.OrbPhase, Active: active}, figure, animate)
+		case ActivityOrb:
+			ink := tok.Text.Primary.Mix(tok.Surface.Base, .24)
+			shade := tok.Surface.Inset
+			if tok.Mode == theme.AppearanceLight {
+				shade = tok.Surface.Inverse
+			}
+			drawWorkingOrb(p, r, ink, light, shade, rim, o.OrbPhase, active, &orb)
+			return glowRate(orb.Moving, orb.Glow)
+		case ActivityCodex:
 			now := p.Now()
-			if now.Sub(animation.last) > 250*time.Millisecond {
-				animation.fade = workingAfterglow{}
+			if now.Sub(dot.last) > 250*time.Millisecond {
+				dot.fade = workingAfterglow{}
 			}
-			animation.last = now
-			animate := allowed && workingPaintEnabled(root)
-			active := o.Active && animate
+			dot.last = now
+			ink := workingActiveInk(tok)
 			if clock != nil {
-				animation.phase = clock.step(now, period, active, animate)
+				period := workingRipplePeriod
+				if o.thinking {
+					period = thinkingRipplePeriod
+				}
+				dot.phase = clock.step(now, period, active, animate)
+				ink = face.displayed.dot
 			} else if active {
-				animation.phase = paintutil.CyclePhase(now, 2*time.Second)
+				dot.phase = paintutil.CyclePhase(now, 2*time.Second)
 			}
-			glow := animation.fade.Step(now, active, animate)
-			if active || glow > 0 {
-				motion.RequestFrame(p, pace)
+			glow := dot.fade.Step(now, active, animate)
+			drawWorkingDotFrame(p, r, ink, light, rim, workingcore.WorkingDotBreath(dot.phase)*glow)
+			if rate := glowRate(active, glow); rate != quiet {
+				return rate
 			}
-			drawWorkingDotFrame(p, r, codexInk, light, rim, workingcore.WorkingDotBreath(animation.phase)*glow)
-		})
-	}
-	dark, brand := tok.Mode != theme.AppearanceLight, tok.Accent.Brand.Mark
-	colors := [...]ui.Color{tok.Accent.Purple.Mark, tok.Accent.Blue.Mark, tok.Accent.Teal.Mark, tok.Accent.Green.Mark, tok.Accent.Amber.Mark, tok.Accent.Rose.Mark}
-	return root.Draw(func(p *ui.Painter, r ui.Rect) {
-		if workingPaintVisible(c, p, r) {
-			drawWorkingActivity(p, pace, r, o.Variant, dark, brand, colors, o.Active && allowed && workingPaintEnabled(root))
+			if face != nil && face.from != face.target {
+				return interactive
+			}
+		default:
+			colors := [...]s.Color{tok.Accent.Purple.Mark, tok.Accent.Blue.Mark, tok.Accent.Teal.Mark, tok.Accent.Green.Mark, tok.Accent.Amber.Mark, tok.Accent.Rose.Mark}
+			drawWorkingActivity(p, r, variant, tok.Mode != theme.AppearanceLight, tok.Accent.Brand.Mark, colors, active)
+			if active {
+				switch variant {
+				case ActivityKimi:
+					return moonRate
+				case ActivityClaude:
+					return starRate
+				}
+				return ambient
+			}
 		}
+		return quiet
 	})
+	return root
 }
 
 type workingDotMotion struct {
@@ -155,23 +189,16 @@ var workingStarGlyphs = sync.OnceValue(func() [10]*ui.SVG {
 	return glyphs
 })
 
-func drawWorkingActivity(p *ui.Painter, pace motion.FramePace, r ui.Rect, variant ActivityVariant, dark bool, brand ui.Color, colors [6]ui.Color, active bool) {
+func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant ActivityVariant, dark bool, brand s.Color, colors [6]s.Color, active bool) {
 	mark := ui.Rect{X: r.X + (r.W-20)/2, Y: r.Y + (r.H-20)/2, W: 20, H: 20}
 	now := p.Now()
 	switch variant {
 	case ActivityKimi:
-		drawWorkingMoon(p, pace, mark, dark, active)
+		drawWorkingMoon(p, mark, dark, active)
 	case ActivityClaude:
 		frame := 5
 		if active {
 			frame = int(paintutil.CyclePhase(now, 2*time.Second) * 10)
-			if fps := pace.EffectiveFPS(p.Accelerated()); fps > 0 && fps < 5 {
-				if delay := float64(time.Second) / float64(fps); delay < 1<<63 {
-					p.After(time.Duration(delay))
-				}
-			} else {
-				p.After(200 * time.Millisecond)
-			}
 		}
 		p.Icon(workingStarGlyphs()[frame], mark, brand)
 	case ActivityGemini:
@@ -183,7 +210,6 @@ func drawWorkingActivity(p *ui.Painter, pace motion.FramePace, r ui.Rect, varian
 			phase := paintutil.CyclePhase(now, 4*time.Second) * 6
 			index := int(phase)
 			ink = colors[index].Mix(colors[(index+1)%6], float32(phase-float64(index)))
-			motion.RequestFrame(p, pace)
 		}
 		// All 10 frames use the 6-dot (2x3) Braille spinner grid (bits 0..5):
 		// width = 5 + 2.5 = 7.5 DIP, height = 2*4 + 2.5 = 10.5 DIP.
@@ -203,7 +229,6 @@ func drawWorkingActivity(p *ui.Painter, pace motion.FramePace, r ui.Rect, varian
 		var cycle float64
 		if active {
 			cycle = paintutil.CyclePhase(now, 4800*time.Millisecond)
-			motion.RequestFrame(p, pace)
 		}
 		for i, height := range [5]float32{8, 14, 10, 14, 8} {
 			alpha, scale := float32(.65), float32(1)
@@ -219,13 +244,13 @@ func drawWorkingActivity(p *ui.Painter, pace motion.FramePace, r ui.Rect, varian
 
 // The dot's silhouette never changes. Only its interior fill and the position
 // of a clipped highlight vary, following the painter's shared two-second clock.
-func drawWorkingDotFrame(p *ui.Painter, r ui.Rect, ink, light, rim ui.Color, t float32) {
+func drawWorkingDotFrame(p *ui.Painter, r ui.Rect, ink, light, rim s.Color, t float32) {
 	dot := ui.Rect{X: r.X + (r.W-8)/2, Y: r.Y + (r.H-8)/2, W: 8, H: 8}
 	core := .76 - .66*t
 	stops := [...]ui.GradientStop{{Color: ink.Alpha(core), At: 0}, {Color: ink.Alpha(core), At: .76}, {Color: rim.Mix(ink, .65), At: 1}}
 	p.FillRadialGradient(dot, ui.RadialGradient{Center: ui.Point{X: .5, Y: .5}, Radius: 4, Stops: stops[:]}, 4)
-	p.Stroke(dot, rim, 4, .65)
-	sheen := [...]ui.GradientStop{{Color: light.Alpha(.24 + .12*t), At: 0}, {Color: ui.Transparent, At: 1}}
+	p.Border(dot, rim, .65, 4)
+	sheen := [...]ui.GradientStop{{Color: light.Alpha(.24 + .12*t), At: 0}, {Color: s.Transparent, At: 1}}
 	position := .28 + .44*t
 	p.FillRadialGradient(dot, ui.RadialGradient{Center: ui.Point{X: position, Y: position}, Radius: 3.3, Stops: sheen[:]}, 4)
 }
@@ -244,7 +269,7 @@ func workingRasterFrame(phase float64) (float32, float32) {
 }
 
 // The specular light uses the light face of each appearance's surface pair.
-func workingSpecular(tok theme.Tokens) ui.Color {
+func workingSpecular(tok *theme.Tokens) s.Color {
 	if tok.Mode == theme.AppearanceDark || tok.Traits.FlatRestingSurfaces {
 		return tok.Surface.Inverse
 	}

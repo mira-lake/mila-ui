@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
@@ -20,17 +21,21 @@ func TestWorkingBarDisconnectedReplacesStatusAndMutesReadings(t *testing.T) {
 		},
 	}
 	var disconnected bool
-	tt := ui.NewTester(func(c *ui.Context) {
+	observe := func() working.BarOptions {
+		return working.BarOptions{
+			MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref},
+			Visible:        true,
+			Execution:      working.ExecutionThinking,
+			Disconnected:   disconnected,
+			ReduceMotion:   true,
+		}
+	}
+	data := ui.NewSignalFunc(observe(), nil)
+	tt := newWindow(t, func() {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Background(app.Tokens().Surface.Canvas).Padding(16).Children(func() {
-			working.WorkingBar(c, working.BarOptions{
-				MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref},
-				Visible:        true,
-				Execution:      working.ExecutionThinking,
-				Disconnected:   disconnected,
-				ReduceMotion:   true,
-			})
+		theme.AdoptAppearance(app)
+		ui.Column().Style(st.Size(st.Fill), st.Background(app.Tokens().Surface.Canvas)).Style(st.Padding(16)).Children(func() {
+			working.WorkingBar(data)
 		})
 	}, 640, 120)
 	tt.SetLocale("en")
@@ -40,6 +45,7 @@ func TestWorkingBarDisconnectedReplacesStatusAndMutesReadings(t *testing.T) {
 	}
 
 	disconnected = true
+	data.Set(observe())
 	tt.Frame()
 	if !tt.HasText("Connection interrupted") {
 		t.Fatal("expected Connection interrupted status while disconnected")
@@ -62,11 +68,11 @@ func TestWorkingDetailPopoverCapsHeightWithScroll(t *testing.T) {
 		})
 	}
 	snap := working.MetricsSnapshot{Ref: ref, Metrics: metrics}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newWindow(t, func() {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Background(app.Tokens().Surface.Canvas).Padding(24).Children(func() {
-			working.WorkingBar(c, working.BarOptions{
+		theme.AdoptAppearance(app)
+		ui.Column().Style(st.Size(st.Fill), st.Background(app.Tokens().Surface.Canvas)).Style(st.Padding(24)).Children(func() {
+			working.WorkingBar(working.BarOptions{
 				MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref},
 				Visible:        true,
 				Execution:      working.ExecutionWorking,
@@ -81,7 +87,7 @@ func TestWorkingDetailPopoverCapsHeightWithScroll(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Details button")
 	}
-	tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	tt.Frame()
 
 	pop, ok := tt.AccessByRole(ui.RolePopup, "")
@@ -105,10 +111,10 @@ func TestParticleRingRestingSubtleDimBelowActive(t *testing.T) {
 			measureEnergy := func(phase working.WorkingOrbPhase) float64 {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 				bg := app.Tokens().Surface.Canvas
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, app)
-					ui.Column(c).Fill().Background(bg).Center().Children(func() {
-						working.ParticleRing(c, working.ParticleRingOptions{
+				tt := newWindow(t, func() {
+					theme.AdoptAppearance(app)
+					ui.Column().Style(st.Size(st.Fill), st.Background(bg)).Style(st.Align(st.Center), st.Justify(st.Center)).Children(func() {
+						working.ParticleRing(working.ParticleRingOptions{
 							Size:         144,
 							Phase:        phase,
 							Active:       true,
