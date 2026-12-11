@@ -2,62 +2,44 @@ package recorder
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
-func slidePlacement(c *ui.Context, root ui.Element, o Options, m *recorderMotion, phase Phase, width, amount float32, metrics recorderMetrics) (right bool, extent float32) {
+func toCoreRect(r ui.Rect) recordercore.Rect {
+	return recordercore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func fromCoreRect(r recordercore.Rect) ui.Rect {
+	return ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func slidePlacement(c *ui.Context, root ui.Element, o Options, m *recorderMotion, phase recordercore.Phase, width, amount float32, metrics recorderMetrics) (right bool, extent float32) {
 	window, _ := c.Size()
-	left, end := float32(0), window
-	if b := o.SlideBounds; b.W > 0 && uimath.IsFinite(b.X) && uimath.IsFinite(b.W) {
-		left, end = max(0, b.X), min(window, b.X+b.W)
-	}
-	// Bounds come from the committed frame. Remeasure once after mounting,
-	// window/split-pane resize, slot-size change, or anchor repositioning, without polling.
-	needsMeasure := !m.boundsSet || m.windowWidth != window || m.slideLeft != left || m.slideEnd != end || m.slot != metrics.slot
-	if needsMeasure {
-		m.boundsSet = true
-		m.windowWidth, m.slideLeft, m.slideEnd, m.slot = window, left, end, metrics.slot
+	res := m.core.ResolveSlidePlacement(recordercore.SlidePlacementInput{
+		WindowWidth:  window,
+		SlideBounds:  toCoreRect(o.SlideBounds),
+		AnchorBounds: toCoreRect(root.Bounds()),
+		Expansion:    recordercore.Expansion(o.Expansion),
+		Phase:        phase,
+		Width:        width,
+		Amount:       amount,
+		Metrics:      metrics.Metrics,
+	})
+	if res.NeedsMeasure {
 		c.After(0)
 	}
 	rootLayout := root.LayoutBounds()
 	services := c.Services()
 	root.DrawOver(func(_ *ui.Painter, pr ui.Rect) {
-		if !needsMeasure && pr != rootLayout {
+		if !res.NeedsMeasure && pr != rootLayout {
 			services.Invalidate()
 		}
 	})
-	anchor := root.Bounds()
-	if anchor.W <= 0 {
-		if phase != Idle {
-			root.Opacity(0)
-		}
-		return o.Expansion == SlideRight, width
+	if res.HideUnmeasured {
+		root.Opacity(0)
 	}
-	leftSpace := max(metrics.slot, anchor.X+metrics.slot-left)
-	rightSpace := max(metrics.slot, end-anchor.X)
-	right = o.Expansion == SlideRight
-	if o.Expansion == SlideAuto {
-		if !m.slideSet || m.phase == Idle && amount <= .001 {
-			m.slideRight = leftSpace < width && rightSpace > leftSpace
-			m.slideSet = true
-		}
-		right = m.slideRight
-	}
-	// A preferred direction must not strand Cancel beyond a nearby edge.
-	if right && rightSpace < metrics.minTwoActions && leftSpace >= metrics.minTwoActions {
-		right = false
-	} else if !right && leftSpace < metrics.minTwoActions && rightSpace >= metrics.minTwoActions {
-		right = true
-	}
-	if o.Expansion == SlideAuto {
-		m.slideRight = right
-	}
-	space := leftSpace
-	if right {
-		space = rightSpace
-	}
-	return right, min(width, space)
+	return res.Right, res.Extent
 }
 
 func rectVisible(p *ui.Painter, r ui.Rect) bool {

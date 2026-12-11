@@ -1,16 +1,15 @@
 package recorder
 
 import (
-	"fmt"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -111,127 +110,38 @@ type Options struct {
 }
 
 type recorderMetrics struct {
-	size            Size
-	slot            float32
-	inner           float32
-	activeDiameter  float32
-	cancelSize      float32
-	buttonSize      button.Size
-	stripPadX       float32
-	stripGap        float32
-	glyphBox        float32
-	iconSize        float32
-	ringRadius      float32
-	ringStroke      float32
-	waveformHeight  float32
-	waveformAmp     float32
-	timeFontSize    float32
-	timeMinWidth    float32
-	timeMaxWidth    float32
-	busyFontSize    float32
-	minTwoActions   float32
-	hideSignalWidth float32
-	hideTimeWidth   float32
-	minWidth        float32
+	recordercore.Metrics
+	buttonSize   button.Size
+	iconSize     float32
+	timeFontSize float32
+	busyFontSize float32
 }
 
 func metricsFor(size Size, typography theme.TypographyTokens) recorderMetrics {
-	switch size {
-	case SizeMedium:
-		const slot = float32(36)
+	core := recordercore.MetricsFor(recordercore.Size(size))
+	switch core.Size {
+	case recordercore.SizeSmall:
 		return recorderMetrics{
-			size:            SizeMedium,
-			slot:            slot,
-			inner:           slot - 2,
-			activeDiameter:  28,
-			cancelSize:      28,
-			buttonSize:      button.Medium,
-			stripPadX:       3,
-			stripGap:        6,
-			glyphBox:        20,
-			iconSize:        button.Medium.IconSize(),
-			ringRadius:      6.5,
-			ringStroke:      1.4,
-			waveformHeight:  24,
-			waveformAmp:     21,
-			timeFontSize:    typography.Caption,
-			timeMinWidth:    34,
-			timeMaxWidth:    54,
-			busyFontSize:    typography.Label,
-			minTwoActions:   slot * 2,
-			hideSignalWidth: slot*2 + 24,
-			hideTimeWidth:   144,
-			minWidth:        144,
-		}
-	case SizeSmall:
-		const slot = float32(28)
-		return recorderMetrics{
-			size:            SizeSmall,
-			slot:            slot,
-			inner:           slot - 2,
-			activeDiameter:  22,
-			cancelSize:      22,
-			buttonSize:      button.Small,
-			stripPadX:       2,
-			stripGap:        6,
-			glyphBox:        16,
-			iconSize:        button.Small.IconSize(),
-			ringRadius:      5.5,
-			ringStroke:      1.3,
-			waveformHeight:  18,
-			waveformAmp:     16,
-			timeFontSize:    typography.Micro,
-			timeMinWidth:    30,
-			timeMaxWidth:    48,
-			busyFontSize:    typography.Caption,
-			minTwoActions:   slot * 2,
-			hideSignalWidth: slot*2 + 24,
-			hideTimeWidth:   128,
-			minWidth:        128,
+			Metrics:      core,
+			buttonSize:   button.Small,
+			iconSize:     button.Small.IconSize(),
+			timeFontSize: typography.Micro,
+			busyFontSize: typography.Caption,
 		}
 	default:
-		const slot = float32(40)
 		return recorderMetrics{
-			size:            SizeDefault,
-			slot:            slot,
-			inner:           slot - 2,
-			activeDiameter:  32,
-			cancelSize:      32,
-			buttonSize:      button.Medium,
-			stripPadX:       3,
-			stripGap:        8,
-			glyphBox:        20,
-			iconSize:        button.Medium.IconSize(),
-			ringRadius:      7,
-			ringStroke:      1.4,
-			waveformHeight:  28,
-			waveformAmp:     25,
-			timeFontSize:    typography.Caption,
-			timeMinWidth:    36,
-			timeMaxWidth:    56,
-			busyFontSize:    typography.Label,
-			minTwoActions:   slot * 2,
-			hideSignalWidth: slot*2 + 24,
-			hideTimeWidth:   160,
-			minWidth:        160,
+			Metrics:      core,
+			buttonSize:   button.Medium,
+			iconSize:     button.Medium.IconSize(),
+			timeFontSize: typography.Caption,
+			busyFontSize: typography.Label,
 		}
 	}
 }
 
 type recorderMotion struct {
-	committedDisabled    bool
-	phase                Phase
-	exitPhase            Phase
-	exitElapsed          time.Duration
-	exitSamples          [waveformBars]float32
-	exitCount            int
-	processingAt         time.Time
-	hovered, suppressTip bool
-	slideRight, slideSet bool
-	boundsSet            bool
-	windowWidth          float32
-	slideLeft, slideEnd  float32
-	slot                 float32
+	core recordercore.StripState
+	recordercore.ActionSlots
 }
 
 // Recorder renders a microphone that expands into a recording capsule.
@@ -251,24 +161,17 @@ type recorderMotion struct {
 // and result handling, including when the presentation is hidden or removed.
 // System or explicit reduced motion removes expansion, smoothing and shimmer.
 func Recorder(c *ui.Context, o Options) ui.Element {
-	phase := o.Phase
-	if phase > Processing {
-		phase = Idle
-	}
+	corePhase := recordercore.NormalizePhase(recordercore.Phase(o.Phase))
+	phase := Phase(corePhase)
 	metrics := metricsFor(o.Size, theme.TokensOf(c).Typography)
 	reduced := motion.Reduced(c, o.ReduceMotion)
 	paused := c.WindowHidden() || !c.WindowActive()
 	if o.Expansion == InPlace {
 		return inPlaceRecorder(c, o, phase, metrics, reduced, paused)
 	}
-	active := phase != Idle
-	sliding := o.Expansion >= SlideLeft && o.Expansion <= SlideAuto
-	width := o.Width
-	if width <= 0 || !uimath.IsFinite(width) {
-		width = 320
-	}
-	width = max(metrics.minWidth, width)
-	root := ui.Row(c).Height(metrics.slot).MinWidth(metrics.slot).Shrink(1).
+	sliding := recordercore.IsSliding(recordercore.Expansion(o.Expansion))
+	width := recordercore.NormalizeWidth(o.Width, metrics.Metrics)
+	root := ui.Row(c).Height(metrics.Slot).MinWidth(metrics.Slot).Shrink(1).
 		AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleGroup).
 		Label(recorderLabel(c, o.Label, "recorderLabel")).Disabled(o.Disabled).Busy(phase == Processing)
 	m := ui.Local(root, "recorder-motion", func() recorderMotion { return recorderMotion{} })
@@ -277,19 +180,20 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 	cancelHandle := handlepool.Local(c, root, "recorder-cancel-handle")
 	root.Bind(scopeHandle)
 	bounds := root.LayoutBounds()
-	disabled := root.IsDisabled() || m.committedDisabled
-	unavailable := disabled || c.WindowHidden()
-	paused = paused || unavailable
-	phaseChanged := phase != m.phase
-	moveFocus := phaseChanged && scopeHandle.FocusWithin(c)
-	if phase == Processing && m.phase != Processing {
-		m.processingAt = c.Now()
-	}
-	amount := float32(0)
-	if active {
-		amount = 1
-	}
-	if reduced || unavailable {
+	disabled := root.IsDisabled() || m.core.CommittedDisabled()
+	frame := m.core.BeginFrame(corePhase, c.Now(), disabled, c.WindowHidden(), reduced)
+	moveFocus := frame.PhaseChanged && scopeHandle.FocusWithin(c)
+	paused = paused || frame.Unavailable
+	m.Refresh(recordercore.ActionAvailability{
+		Phase:       corePhase,
+		Unavailable: frame.Unavailable,
+		HasStart:    o.OnStart != nil,
+		HasConfirm:  o.OnConfirm != nil,
+		HasCancel:   o.OnCancel != nil,
+	}, o.OnStart, o.OnConfirm, o.OnCancel)
+
+	amount := frame.TargetAmount
+	if frame.SuppressMotion {
 		// Keep the spring in sync while its motion is suppressed.
 		root.Jump("recorder-expand", amount)
 	} else {
@@ -302,27 +206,16 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 	}
 	right := false
 	if sliding {
-		right, width = slidePlacement(c, root, o, m, phase, width, amount, metrics)
+		right, width = slidePlacement(c, root, o, m, corePhase, width, amount, metrics)
 	}
-	span := metrics.slot + (width-metrics.slot)*amount
-	if active {
-		m.exitPhase, m.exitElapsed = phase, o.Elapsed
-		if phase == Recording {
-			m.exitCount = min(len(o.Samples), waveformBars)
-			copy(m.exitSamples[:], o.Samples[len(o.Samples)-m.exitCount:])
-		}
-	}
-	visiblePhase, elapsed, samples := phase, o.Elapsed, o.Samples
-	showStrip := active || amount > .001
-	if !active && showStrip {
-		visiblePhase, elapsed, samples = m.exitPhase, m.exitElapsed, m.exitSamples[:m.exitCount]
-	}
+	span := recordercore.StripSpan(metrics.Slot, width, amount)
+	visiblePhase, elapsed, samples, showStrip := m.core.ResolveContent(corePhase, o.Elapsed, o.Samples, amount)
 	if sliding {
 		z := 1
 		if showStrip {
 			z = 2
 		}
-		root.Width(metrics.slot).MaxWidth(metrics.slot).Shrink(0).ZIndex(z)
+		root.Width(metrics.Slot).MaxWidth(metrics.Slot).Shrink(0).ZIndex(z)
 	} else {
 		root.Width(span).MaxWidth(width)
 	}
@@ -330,16 +223,12 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 	if !sliding && bounds.W > 0 {
 		signalWidth = min(width, bounds.W)
 	}
+	layout := recordercore.ResolveStripLayout(frame.Active, visiblePhase, signalWidth, amount, metrics.Metrics)
 	services := c.Services()
 	root.Draw(func(_ *ui.Painter, r ui.Rect) {
 		current := c.Resolve(*scopeHandle)
-		disabledChanged := current.Valid() && m.committedDisabled != current.IsDisabled()
-		if disabledChanged {
-			m.committedDisabled = current.IsDisabled()
-		}
-		crossedWidth := !sliding && showStrip &&
-			((signalWidth >= metrics.hideTimeWidth) != (r.W >= metrics.hideTimeWidth) ||
-				(signalWidth >= metrics.hideSignalWidth) != (r.W >= metrics.hideSignalWidth))
+		disabledChanged := current.Valid() && m.core.SetCommittedDisabled(current.IsDisabled())
+		crossedWidth := !sliding && showStrip && recordercore.CrossedStripThresholds(signalWidth, r.W, metrics.Metrics)
 		if disabledChanged || crossedWidth {
 			services.Invalidate()
 		}
@@ -354,16 +243,15 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 	}
 	fill = fill.Mix(tok.Surface.Raised, amount)
 	if o.Appearance == Quiet {
-		reveal := min(1, amount/.35)
-		if reveal <= 0 {
+		if layout.QuietReveal <= 0 {
 			fill, edge = ui.Transparent, ui.Transparent
 		} else {
-			fill, edge = fill.Alpha(reveal), edge.Alpha(reveal)
+			fill, edge = fill.Alpha(layout.QuietReveal), edge.Alpha(layout.QuietReveal)
 		}
 	}
 	root.Children(func() {
 		c.Key("capsule")
-		pane := ui.Row(c).FillWidth().MinWidth(0).Height(metrics.slot).Radius(metrics.slot/2).
+		pane := ui.Row(c).FillWidth().MinWidth(0).Height(metrics.Slot).Radius(metrics.Slot/2).
 			Background(fill).Border(1, edge)
 		if sliding {
 			pane.Absolute().Top(0).Width(span)
@@ -377,50 +265,53 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 		shadow.Color = shadow.Color.Alpha(amount)
 		shadow.Apply(pane)
 		pane.Children(func() {
-			if active && !unavailable && o.OnCancel != nil {
-				c.OnShortcut(0, ui.KeyEscape, o.OnCancel)
+			if m.CanDispatch(recordercore.ActionCancel) {
+				c.OnShortcut(0, ui.KeyEscape, m.CancelAction())
 			}
-			if showStrip {
+			if layout.ShowStrip {
 				// The clipped signal stays opaque through most of its travel.
 				// Its actions become inert immediately when the host closes it.
 				c.Key("strip")
-				strip := ui.Row(c).Direction(ui.LeftToRight).Absolute().Top(0).Height(metrics.inner).MinWidth(0).
-					Padding(0, metrics.stripPadX).Gap(metrics.stripGap).AlignItems(ui.Center).ClipX().
-					Opacity(min(1, amount/.25)).Disabled(!active).AccessHidden(!active)
+				strip := ui.Row(c).Direction(ui.LeftToRight).Absolute().Top(0).Height(metrics.Inner).MinWidth(0).
+					Padding(0, metrics.StripPadX).Gap(metrics.StripGap).AlignItems(ui.Center).ClipX().
+					Opacity(layout.StripOpacity).Disabled(!frame.Active).AccessHidden(!frame.Active)
 				if right {
-					strip.Left(metrics.inner).Right(0).Justify(ui.End)
+					strip.Left(metrics.Inner).Right(0).Justify(ui.End)
 				} else {
-					strip.Left(0).Right(metrics.inner)
+					strip.Left(0).Right(metrics.Inner)
 				}
 				strip.Children(func() {
 					cancel := func() {
 						c.Key("cancel")
-						b := recorderButton(c, recorderLabel(c, o.CancelLabel, "recorderCancel"), icons.X(), o.OnCancel, reduced, metrics).Bind(cancelHandle)
-						if moveFocus && (m.phase == Idle || phase == Processing) && !b.IsDisabled() && !cancelHandle.Focused(c) {
+						var cancelAct func()
+						if m.CanDispatch(recordercore.ActionCancel) {
+							cancelAct = m.CancelAction()
+						}
+						b := recorderButton(c, recorderLabel(c, o.CancelLabel, "recorderCancel"), icons.X(), o.OnCancel != nil, cancelAct, reduced, metrics).Bind(cancelHandle)
+						if recordercore.ResolveStripFocus(moveFocus, frame.PrevPhase, corePhase, o.OnCancel != nil, !b.IsDisabled(), false) == recordercore.FocusCancel && !cancelHandle.Focused(c) {
 							cancelHandle.Focus(c)
 						}
 					}
 					signal := func() {
-						if signalWidth < metrics.hideSignalWidth || visiblePhase == Processing && signalWidth < metrics.hideTimeWidth {
+						if !layout.ShowSignal {
 							return
 						}
 						c.Key("signal")
-						if visiblePhase == Processing {
-							processingLabel(c, recorderLabel(c, o.BusyLabel, "recorderBusy"), reduced, paused, m.processingAt, right, metrics, &tok)
+						if visiblePhase == recordercore.PhaseProcessing {
+							processingLabel(c, recorderLabel(c, o.BusyLabel, "recorderBusy"), reduced, paused, frame.ProcessingAt, right, metrics, &tok)
 						} else {
 							// A new recording can reopen before the old strip has finished closing.
-							waveform(c, samples, reduced, paused, phase == Recording && phaseChanged, metrics, &tok)
+							waveform(c, samples, reduced, paused, frame.ResetWaveform, metrics, &tok)
 						}
 					}
-					seconds := int64(max(0, elapsed) / time.Second)
-					reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
-					if active {
+					reading := m.core.FormatElapsed(elapsed)
+					if frame.Active {
 						root.Value(reading)
 					}
 					timeLabel := func() {
-						if signalWidth >= metrics.hideTimeWidth {
+						if layout.ShowTime {
 							ui.Text(c, reading).FontFeatures("tnum").FontSize(metrics.timeFontSize).TextColor(tok.Text.Muted).
-								MinWidth(metrics.timeMinWidth).MaxWidth(metrics.timeMaxWidth).Shrink(0).TextAlign(ui.End).
+								MinWidth(metrics.TimeMinWidth).MaxWidth(metrics.TimeMaxWidth).Shrink(0).TextAlign(ui.End).
 								SingleLine().Ellipsis("…").Tooltip(reading).AccessHidden(true)
 						}
 					}
@@ -438,23 +329,23 @@ func Recorder(c *ui.Context, o Options) ui.Element {
 			// One native target owns the anchor; old glyphs are decoration,
 			// never a second hit target over the returning microphone.
 			key := "start"
-			if active {
+			if frame.Active {
 				key = "confirm"
 			}
 			c.Key(key)
-			anchor := recorderAnchor(c, o, m, phase, visiblePhase, amount, reduced, paused, metrics, &tok).Absolute().Top(0)
+			anchor := recorderAnchor(c, o, m, corePhase, visiblePhase, frame.PhaseChanged, frame.ProcessingAt, amount, reduced, paused, metrics, &tok).Absolute().Top(0)
 			if right {
 				anchor.Left(0)
 			} else {
 				anchor.Right(0)
 			}
 			anchor.Bind(anchorHandle)
-			if moveFocus && !anchor.IsDisabled() && (!active || m.phase == Idle && o.OnCancel == nil) {
+			if recordercore.ResolveStripFocus(moveFocus, frame.PrevPhase, corePhase, o.OnCancel != nil, false, !anchor.IsDisabled()) == recordercore.FocusAnchor {
 				anchorHandle.Focus(c)
 			}
 		})
 	})
-	m.phase = phase
+	m.core.CommitPhase(corePhase)
 	return root
 }
 
@@ -465,10 +356,10 @@ func recorderLabel(c *ui.Context, value, key string) string {
 	return i18n.Text(c, key, nil)
 }
 
-func recorderButton(c *ui.Context, label string, icon *ui.SVG, action func(), reduced bool, metrics recorderMetrics) ui.Element {
+func recorderButton(c *ui.Context, label string, icon *ui.SVG, hasHandler bool, action func(), reduced bool, metrics recorderMetrics) ui.Element {
 	b := button.IconButton(c, label, icon, button.Style{
-		Variant: button.Quiet, Size: metrics.buttonSize, Disabled: action == nil, ReduceMotion: reduced,
-	}).Size(metrics.cancelSize, metrics.cancelSize).Radius(metrics.cancelSize / 2)
+		Variant: button.Quiet, Size: metrics.buttonSize, Disabled: !hasHandler, ReduceMotion: reduced,
+	}).Size(metrics.CancelSize, metrics.CancelSize).Radius(metrics.CancelSize / 2)
 	if action != nil {
 		b.OnClick(action)
 	}

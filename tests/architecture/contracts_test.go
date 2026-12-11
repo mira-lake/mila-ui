@@ -82,6 +82,7 @@ var responsibilityLayer = map[string]int{
 	"internal/uikernel/menucore":          0,
 	"internal/uikernel/pathcore":          0,
 	"internal/uikernel/pickercore":        0,
+	"internal/uikernel/recordercore":      0,
 	"internal/uikernel/tablecore":         0,
 	"internal/uikernel/tabscore":          0,
 	"internal/uikernel/textdiffcore":      0,

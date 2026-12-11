@@ -1,10 +1,10 @@
 package recorder
 
 import (
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -13,73 +13,67 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func recorderAnchor(c *ui.Context, o Options, m *recorderMotion, phase, visiblePhase Phase, amount float32, reduced, paused bool, metrics recorderMetrics, tok *theme.Tokens) ui.Element {
+func recorderAnchor(c *ui.Context, o Options, m *recorderMotion, phase, visiblePhase recordercore.Phase, phaseChanged bool, processingAt time.Time, amount float32, reduced, paused bool, metrics recorderMetrics, tok *theme.Tokens) ui.Element {
 	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
-	label, action := recorderLabel(c, o.StartLabel, "recorderStart"), o.OnStart
-	if phase != Idle {
-		label, action = recorderLabel(c, o.ConfirmLabel, "recorderConfirm"), o.OnConfirm
-		if phase == Processing {
-			action = nil
+	label := recorderLabel(c, o.StartLabel, "recorderStart")
+	actionKind := recordercore.ActionStart
+	if phase != recordercore.PhaseIdle {
+		label = recorderLabel(c, o.ConfirmLabel, "recorderConfirm")
+		actionKind = recordercore.ActionConfirm
+		if phase == recordercore.PhaseProcessing {
+			actionKind = recordercore.ActionNone
 		}
 	}
+	hasAction := recordercore.HasAnchorAction(phase, o.OnStart != nil, o.OnConfirm != nil)
 	b := button.StyleButton(c, ui.ButtonBase(c), button.Style{
-		Variant: button.Quiet, Size: metrics.buttonSize, IconOnly: true, Disabled: action == nil, ReduceMotion: reduced,
-	}).Size(metrics.inner, metrics.inner).Radius(metrics.inner/2).Padding(0).Center().Label(label).Description(label).
-		Background(ui.Transparent).Border(0, ui.Transparent).Busy(phase == Processing).
-		DimDisabled(phase != Processing || o.Disabled)
-	if action != nil {
-		b.OnClick(action)
-	}
-	if phase != m.phase && m.hovered {
-		m.suppressTip = true
+		Variant: button.Quiet, Size: metrics.buttonSize, IconOnly: true, Disabled: !hasAction, ReduceMotion: reduced,
+	}).Size(metrics.Inner, metrics.Inner).Radius(metrics.Inner/2).Padding(0).Center().Label(label).Description(label).
+		Background(ui.Transparent).Border(0, ui.Transparent).Busy(phase == recordercore.PhaseProcessing).
+		DimDisabled(phase != recordercore.PhaseProcessing || o.Disabled)
+	if m.CanDispatch(actionKind) {
+		switch actionKind {
+		case recordercore.ActionStart:
+			b.OnClick(m.StartAction())
+		case recordercore.ActionConfirm:
+			b.OnClick(m.ConfirmAction())
+		}
 	}
 	_, _, over := b.PointerPosition()
-	// A newly keyed target has no committed rectangle in the first build.
-	// Do not mistake that for a pointer leaving the fixed anchor.
-	if m.phase == phase && b.Bounds().W > 0 && !over {
-		m.suppressTip = false
-	}
-	if !m.suppressTip {
+	if m.core.SyncAnchorTooltip(phaseChanged, b.Bounds().W > 0, over) {
 		b.Tooltip(label)
 	}
-	if b.Bounds().W > 0 {
-		m.hovered = over
-	}
-	activation := min(1, amount/.35)
+	af := recordercore.ResolveAnchorFrame(amount, metrics.Metrics)
 	enabled := !b.IsDisabled()
-	face, edge := recorderAnchorColors(tok, activation, enabled && b.Hovered(), enabled && b.Pressed())
-	diameter := metrics.inner - (metrics.inner-metrics.activeDiameter)*activation
+	face, edge := recorderAnchorColors(tok, af.Activation, enabled && b.Hovered(), enabled && b.Pressed())
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		disc := ui.Rect{X: r.X + (r.W-diameter)/2, Y: r.Y + (r.H-diameter)/2, W: diameter, H: diameter}
+		disc := fromCoreRect(recordercore.CenteredSquare(toCoreRect(r), af.Diameter))
 		if face.A > 0 {
-			p.Fill(disc, face, diameter/2)
+			p.Fill(disc, face, af.Diameter/2)
 		}
 		if edge.A > 0 {
-			p.Stroke(disc, edge, diameter/2, theme.BorderWidthBase)
+			p.Stroke(disc, edge, af.Diameter/2, theme.BorderWidthBase)
 		}
 	})
-	micAlpha := max(0, 1-amount/.45)
-	finishAlpha := max(0, (amount-.4)/.6)
 	micInk := tok.Text.Primary
-	if activation > .5 {
+	if af.UseInverseMicInk {
 		micInk = tok.Text.OnInverse
 	}
-	inset := (metrics.glyphBox - metrics.iconSize) / 2
+	inset := (metrics.GlyphBox - metrics.iconSize) / 2
 	b.Children(func() {
-		ui.Box(c).Size(metrics.glyphBox, metrics.glyphBox).AccessHidden(true).Children(func() {
-			if micAlpha > 0 {
+		ui.Box(c).Size(metrics.GlyphBox, metrics.GlyphBox).AccessHidden(true).Children(func() {
+			if af.MicAlpha > 0 {
 				ui.Icon(c, icons.Mic()).Absolute().Top(inset).Left(inset).Size(metrics.iconSize, metrics.iconSize).
-					TextColor(micInk).Opacity(micAlpha).Scale(.88+.12*micAlpha, .88+.12*micAlpha)
+					TextColor(micInk).Opacity(af.MicAlpha).Scale(af.MicScale, af.MicScale)
 			}
-			if finishAlpha > 0 {
-				if visiblePhase == Processing {
+			if af.FinishAlpha > 0 {
+				if visiblePhase == recordercore.PhaseProcessing {
 					ink, track := tok.Text.OnInverse, tok.Border.Control
-					ui.Box(c).Size(metrics.glyphBox, metrics.glyphBox).Opacity(finishAlpha).Draw(func(p *ui.Painter, r ui.Rect) {
-						drawProcessingRing(p, ambientPace, r, ink, track, reduced, paused, m.processingAt, metrics)
+					ui.Box(c).Size(metrics.GlyphBox, metrics.GlyphBox).Opacity(af.FinishAlpha).Draw(func(p *ui.Painter, r ui.Rect) {
+						drawProcessingRing(p, ambientPace, r, ink, track, reduced, paused, processingAt, metrics)
 					})
 				} else {
 					ui.Icon(c, icons.Check()).Absolute().Top(inset).Left(inset).Size(metrics.iconSize, metrics.iconSize).
-						TextColor(tok.Text.OnInverse).Opacity(finishAlpha).Scale(.88+.12*finishAlpha, .88+.12*finishAlpha)
+						TextColor(tok.Text.OnInverse).Opacity(af.FinishAlpha).Scale(af.FinishScale, af.FinishScale)
 				}
 			}
 		})
@@ -106,34 +100,17 @@ func recorderAnchorColors(tok *theme.Tokens, activation float32, hovered, presse
 	return face.Mix(inverse, activation), edge
 }
 
-func makeProcessingArc(radius float32) [25][2]float32 {
-	var points [25][2]float32
-	for i := range points {
-		a := -math.Pi/2 + float64(i)/24*math.Pi*1.1
-		points[i] = [2]float32{radius * float32(math.Cos(a)), radius * float32(math.Sin(a))}
-	}
-	return points
-}
-
-var processingArcs = [3][25][2]float32{
-	SizeDefault: makeProcessingArc(7),
-	SizeMedium:  makeProcessingArc(6.5),
-	SizeSmall:   makeProcessingArc(5.5),
-}
-
 func drawProcessingRing(p *ui.Painter, pace motion.FramePace, r ui.Rect, ink, track ui.Color, reduced, paused bool, started time.Time, metrics recorderMetrics) {
 	if !rectVisible(p, r) {
 		return
 	}
-	radius := metrics.ringRadius
+	radius := metrics.RingRadius
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	p.Stroke(ui.Rect{X: cx - radius, Y: cy - radius, W: 2 * radius, H: 2 * radius}, track, radius, metrics.ringStroke)
-	angle := float32(0)
-	if !reduced && !paused {
-		angle = float32(max(0, p.Now().Sub(started))%spinnerpaint.ArcPeriod) / float32(spinnerpaint.ArcPeriod) * 360
-	}
+	p.Stroke(ui.Rect{X: cx - radius, Y: cy - radius, W: 2 * radius, H: 2 * radius}, track, radius, metrics.RingStroke)
+	angle := recordercore.ProcessingRingAngle(p.Now(), started, spinnerpaint.ArcPeriod, reduced, paused)
+	arc := recordercore.ProcessingArcPoints(metrics.Size)
 	p.Transform(ui.Rotation(angle).Then(ui.Translation(cx, cy)), 0, 0, func() {
-		p.StrokePolyline(processingArcs[metrics.size][:], metrics.ringStroke, ink)
+		p.StrokePolyline(arc[:], metrics.RingStroke, ink)
 	})
 	if !reduced && !paused {
 		motion.RequestFrame(p, pace)
