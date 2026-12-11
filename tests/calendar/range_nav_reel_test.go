@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,13 +25,13 @@ func TestCalendarDisabledDayInActiveRangePreservesFill(t *testing.T) {
 	}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := app.Tokens()
 			var st calendar.State
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
-					calendar.Calendar(c, &st, calendar.Options{
+			tt := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Get().Surface.Canvas), s.Padding(16))
+				})).Children(func() {
+					calendar.Calendar(&st, calendar.Options{
 						Label: "Schedule",
 						Mode:  calendar.CalendarRange,
 						Today: today,
@@ -39,15 +41,15 @@ func TestCalendarDisabledDayInActiveRangePreservesFill(t *testing.T) {
 						},
 					})
 				})
-			}, 360, 360)
+			}, testkit.WithSize(360, 360), testkit.WithMode(mode))
+			tt.SetLocale("en")
 			tt.Frame()
+			tok := tt.Tokens().Peek()
 
 			cell, ok := tt.AccessByRole(ui.RoleButton, "May 12, 2026")
 			if !ok || !cell.Disabled {
 				t.Fatalf("mode=%s May 12 not present+disabled: ok=%t disabled=%t", mode, ok, cell.Disabled)
 			}
-			// Sample top-left interior pixel of the disabled mid-range cell; it must retain
-			// a visible muted selection range fill rather than erasing back to plain Canvas.
 			canvas := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
 			got := tt.Image().RGBAAt(int(cell.Bounds.X+3), int(cell.Bounds.Y+3))
 			if got == canvas {
@@ -64,9 +66,8 @@ func TestCalendarNavigationArrowsRespectMinMax(t *testing.T) {
 
 	t.Run("day-single-month", func(t *testing.T) {
 		var st calendar.State
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			calendar.Calendar(c, &st, calendar.Options{
+		tt := testkit.New(t, func() {
+			calendar.Calendar(&st, calendar.Options{
 				Label: "Bounded",
 				Today: today,
 				Constraints: calendar.DateConstraints{
@@ -74,7 +75,7 @@ func TestCalendarNavigationArrowsRespectMinMax(t *testing.T) {
 					Max: maxDay,
 				},
 			})
-		}, 360, 360)
+		}, testkit.WithSize(360, 360), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
 
 		prev, okPrev := tt.AccessByRole(ui.RoleButton, "Previous page")
@@ -88,9 +89,7 @@ func TestCalendarNavigationArrowsRespectMinMax(t *testing.T) {
 		if next.Disabled {
 			t.Fatal("Next page should be enabled to reach Max month (June 2026)")
 		}
-		if err := tt.Click("Next page"); err != nil {
-			t.Fatalf("click Next page: %v", err)
-		}
+		tt.MustClick("Next page")
 		prev, _ = tt.AccessByRole(ui.RoleButton, "Previous page")
 		next, _ = tt.AccessByRole(ui.RoleButton, "Next page")
 		if prev.Disabled {
@@ -103,9 +102,8 @@ func TestCalendarNavigationArrowsRespectMinMax(t *testing.T) {
 
 	t.Run("two-month-grid-clamps-both-ends", func(t *testing.T) {
 		var st calendar.State
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			calendar.Calendar(c, &st, calendar.Options{
+		tt := testkit.New(t, func() {
+			calendar.Calendar(&st, calendar.Options{
 				Label:  "Range",
 				Mode:   calendar.CalendarRange,
 				Months: 2,
@@ -115,7 +113,7 @@ func TestCalendarNavigationArrowsRespectMinMax(t *testing.T) {
 					Max: maxDay,
 				},
 			})
-		}, 760, 380)
+		}, testkit.WithSize(760, 380), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
 		prev, _ := tt.AccessByRole(ui.RoleButton, "Previous page")
 		next, _ := tt.AccessByRole(ui.RoleButton, "Next page")
@@ -126,33 +124,33 @@ func TestCalendarNavigationArrowsRespectMinMax(t *testing.T) {
 }
 
 func TestDatePickerPlaceholderColorAndDisabledHidesClear(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tok := app.Tokens()
 	var st calendar.DateFieldState
-	val := time.Date(2026, time.May, 15, 0, 0, 0, 0, time.UTC)
-	disabled := true
+	val := ui.NewSignal(time.Date(2026, time.May, 15, 0, 0, 0, 0, time.UTC))
+	disabled := ui.NewSignal(true)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
-			calendar.DatePicker(c, &st, &val, calendar.DatePickerOptions{
-				Label:       "Due",
-				Placeholder: "Choose date",
-				Clearable:   true,
-				Disabled:    disabled,
+	tt := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Column().Style(s.Dynamic(func() s.Attr {
+			return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Get().Surface.Canvas), s.Padding(20))
+		})).Children(func() {
+			calendar.DatePicker(&st, val, calendar.DatePickerOptions{
+				Label:        "Due",
+				Placeholder:  "Choose date",
+				Clearable:    true,
+				DisabledFunc: disabled.Get,
 			})
 		})
-	}, 360, 140)
+	}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("en")
 	tt.Frame()
+	tok := tt.Tokens().Peek()
 
-	// Clear button must be hidden when disabled.
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Clear date"); ok {
 		t.Fatal("disabled DatePicker should hide clear button")
 	}
 
-	// Re-enable and clear; placeholder must render in muted ink rather than primary ink.
-	disabled = false
-	val = time.Time{}
+	disabled.Set(false)
+	val.Set(time.Time{})
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Clear date"); ok {
 		t.Fatal("cleared DatePicker should not show clear button")
@@ -161,7 +159,6 @@ func TestDatePickerPlaceholderColorAndDisabledHidesClear(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Due DatePicker trigger")
 	}
-	// Scan placeholder text area for muted ink pixels (approximate match allowing AA).
 	img := tt.Image()
 	muted := tok.Text.Muted
 	primary := tok.Text.Primary
@@ -184,18 +181,18 @@ func TestDatePickerPlaceholderColorAndDisabledHidesClear(t *testing.T) {
 
 func TestDateReelColonSeparatorAndDateTimeGap(t *testing.T) {
 	moment := time.Date(2026, time.May, 15, 9, 30, 0, 0, time.UTC)
+	val := ui.NewSignal(moment)
 	var st calendar.DateReelState
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			calendar.DateReel(c, &st, &moment, calendar.DateReelOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			calendar.DateReel(&st, val, calendar.DateReelOptions{
 				Label:        "Reminder",
 				Today:        moment,
 				Clock:        calendar.DateReelClock24,
 				ReduceMotion: true,
 			})
 		})
-	}, 520, 420)
+	}, testkit.WithSize(520, 420), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -232,19 +229,16 @@ func TestCalendarUnitGridKeyboardPagingRespectsMinMax(t *testing.T) {
 
 	t.Run("month-grid-clamped", func(t *testing.T) {
 		var st calendar.State
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			calendar.Calendar(c, &st, calendar.Options{
+		tt := testkit.New(t, func() {
+			calendar.Calendar(&st, calendar.Options{
 				Label:       "Month",
 				Mode:        calendar.CalendarMonth,
 				Today:       today,
 				Constraints: calendar.DateConstraints{Min: minDay, Max: maxDay},
 			})
-		}, 360, 360)
+		}, testkit.WithSize(360, 360), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
-		if err := tt.Click("May"); err != nil {
-			t.Fatalf("click May: %v", err)
-		}
+		tt.MustClick("May")
 		tt.Key(0, ui.KeyPageDown)
 		if !slices.Contains(tt.Texts(), "2026") {
 			t.Fatalf("PageDown left bounded year 2026: texts=%v", tt.Texts())
@@ -257,19 +251,16 @@ func TestCalendarUnitGridKeyboardPagingRespectsMinMax(t *testing.T) {
 
 	t.Run("year-grid-clamped", func(t *testing.T) {
 		var st calendar.State
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			calendar.Calendar(c, &st, calendar.Options{
+		tt := testkit.New(t, func() {
+			calendar.Calendar(&st, calendar.Options{
 				Label:       "Year",
 				Mode:        calendar.CalendarYear,
 				Today:       today,
 				Constraints: calendar.DateConstraints{Min: minDay, Max: maxDay},
 			})
-		}, 360, 360)
+		}, testkit.WithSize(360, 360), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
-		if err := tt.Click("2026"); err != nil {
-			t.Fatalf("click 2026: %v", err)
-		}
+		tt.MustClick("2026")
 		tt.Key(0, ui.KeyPageDown)
 		if _, ok := tt.AccessByRole(ui.RoleButton, "2026"); !ok {
 			t.Fatalf("PageDown left bounded decade containing 2026: texts=%v", tt.Texts())
@@ -282,20 +273,16 @@ func TestCalendarUnitGridKeyboardPagingRespectsMinMax(t *testing.T) {
 
 	t.Run("zoomed-day-grid-clamped", func(t *testing.T) {
 		var st calendar.State
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			calendar.Calendar(c, &st, calendar.Options{
+		tt := testkit.New(t, func() {
+			calendar.Calendar(&st, calendar.Options{
 				Label:       "Day",
 				Mode:        calendar.CalendarDay,
 				Today:       today,
 				Constraints: calendar.DateConstraints{Min: minDay, Max: maxDay},
 			})
-		}, 360, 360)
+		}, testkit.WithSize(360, 360), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
-		// Click month heading to zoom into year/month grid.
-		if err := tt.Click("May 2026"); err != nil {
-			t.Fatalf("click May 2026 heading to zoom: %v", err)
-		}
+		tt.MustClick("May 2026")
 		tt.Key(0, ui.KeyPageDown)
 		if !slices.Contains(tt.Texts(), "2026") {
 			t.Fatalf("zoomed PageDown left bounded year 2026: texts=%v", tt.Texts())
@@ -325,16 +312,15 @@ func TestDateRangePresetKeysAvoidAnonymousRepeatedAndHashCollisions(t *testing.T
 		{ID: hashLookalike, Label: "HashLookalike", Range: r},
 	}
 	var st calendar.DateFieldState
-	st.Open = true
-	var val calendar.DateRange
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		calendar.DateRangePicker(c, &st, &val, calendar.DateRangePickerOptions{
+	st.SetOpen(true)
+	val := ui.NewSignal(calendar.DateRange{})
+	tt := testkit.New(t, func() {
+		calendar.DateRangePicker(&st, val, calendar.DateRangePickerOptions{
 			Label:   "Period",
 			Today:   today,
 			Presets: presets,
 		})
-	}, 520, 560)
+	}, testkit.WithSize(520, 560), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 	tt.Frame()
 

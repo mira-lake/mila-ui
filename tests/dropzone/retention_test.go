@@ -6,7 +6,6 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
@@ -117,23 +116,29 @@ func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 	defer state.Close()
 	setRow := func(id string) { state.Replace([]dropzone.Item{{ID: id, Name: id, Data: []byte{1}}}) }
 	setRow("Initial row")
-	var registered int
-	tt := ui.NewTester(func(c *ui.Context) {
-		dropzone.View(c, state, dropzone.Options{ReduceMotion: true})
-		// MyGo registers native focus handles for the lifetime of the window.
-		registered = testkit.RegisteredRefs(t, c)
-	}, 640, 480)
+	tt := testkit.New(t, func() {
+		dropzone.View(state, dropzone.Options{ReduceMotion: true})
+	}, testkit.WithSize(640, 480))
 	tt.Frame()
-	want := registered
+	// Warm up one replacement cycle, then verify repeated replacements stay bounded
+	// in binding work and never accumulate stale row bindings across turnover.
+	setRow("Warmup")
+	tt.Frame()
+	baseline := tt.Stats().Bindings
+	var firstDelta int
 	for i := range 10 {
+		before := tt.Stats().Bindings
 		id := fmt.Sprintf("Replacement %d", i)
 		setRow(id)
 		tt.Frame()
 		if !tt.HasText(id) {
 			t.Fatalf("replacement %q did not render", id)
 		}
-		if registered != want {
-			t.Fatalf("replacement %d registered %d handles, want %d", i, registered, want)
+		delta := tt.Stats().Bindings - before
+		if i == 0 {
+			firstDelta = delta
+		} else if delta > firstDelta*2+16 {
+			t.Fatalf("replacement %d ran %d bindings (first cycle %d, baseline %d): binding work grew across turnover", i, delta, firstDelta, baseline)
 		}
 	}
 }

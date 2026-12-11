@@ -4,8 +4,11 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func clickDateField(t *testing.T, tt *ui.Tester, label string) {
@@ -14,7 +17,7 @@ func clickDateField(t *testing.T, tt *ui.Tester, label string) {
 	if !ok {
 		t.Fatalf("missing date field %q", label)
 	}
-	tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: field.Bounds.X + field.Bounds.W/2, Y: field.Bounds.Y + field.Bounds.H/2})
 }
 
 func TestCalendarFieldDiscardsUnavailableDraft(t *testing.T) {
@@ -26,94 +29,114 @@ func TestCalendarFieldDiscardsUnavailableDraft(t *testing.T) {
 }
 
 func testCalendarFieldUnavailable(t *testing.T, form, cause string) {
-	day := calDay(2026, 11, 12)
-	period := calendar.DateRange{Start: day, End: day}
-	today, original := day, period
+	today := calDay(2026, 11, 12)
+	original := calendar.DateRange{Start: today, End: today}
+	day := ui.NewSignal(today)
+	period := ui.NewSignal(original)
 	var originalState, nextState calendar.DateFieldState
-	state := &originalState
+	stateSig := ui.NewSignal(&originalState)
 	events := 0
-	unavailable := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		route := ui.Column(c).Padding(16).
-			Hidden(unavailable && cause == "hidden").
-			Disabled(unavailable && cause == "ancestor")
+	unavailable := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		route := ui.Column().Style(s.Padding(16))
+		if cause == "hidden" {
+			route.Hidden(unavailable)
+		}
+		if cause == "ancestor" {
+			route.Disabled(unavailable)
+		}
 		route.Children(func() {
-			if unavailable && cause == "unmounted" {
-				return
+			renderField := func() {
+				o := calendar.DatePickerOptions{
+					Label:        "Due",
+					Today:        today,
+					Confirm:      true,
+					StateFunc:    stateSig.Get,
+					DisabledFunc: func() bool { return unavailable.Get() && cause == "disabled" },
+				}
+				if form == "date" {
+					o.OnChange = func(time.Time) { events++ }
+					calendar.DatePicker(&originalState, day, o)
+				} else {
+					calendar.DateRangePicker(&originalState, period, calendar.DateRangePickerOptions{
+						Label:        o.Label,
+						Today:        o.Today,
+						StateFunc:    stateSig.Get,
+						DisabledFunc: o.DisabledFunc,
+						OnChange:     func(calendar.DateRange) { events++ },
+					})
+				}
 			}
-			o := calendar.DatePickerOptions{
-				Label: "Due", Today: today, Confirm: true, Disabled: unavailable && cause == "disabled",
-			}
-			c.Key("date")
-			if form == "date" {
-				o.OnChange = func(time.Time) { events++ }
-				calendar.DatePicker(c, state, &day, o)
+			if cause == "unmounted" {
+				ui.Show(func() bool { return !unavailable.Get() }, renderField)
 			} else {
-				calendar.DateRangePicker(c, state, &period, calendar.DateRangePickerOptions{
-					Label: o.Label, Today: o.Today, Disabled: o.Disabled, OnChange: func(calendar.DateRange) { events++ },
-				})
+				renderField()
 			}
 		})
 		if cause == "late-ancestor" || cause == "late-release" {
 			route.Disabled(unavailable)
 		}
-	}, 500, 650)
-	clickDateField(t, tt, "Due")
+	}, testkit.WithSize(500, 650), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("zh-Hans")
+	clickDateField(t, tt.Tester, "Due")
 	if form == "range" {
-		calClick(t, tt, "November 14, 2026")
+		calClick(t, tt.Tester, "2026年11月14日")
 	}
-	calClick(t, tt, "November 17, 2026")
+	calClick(t, tt.Tester, "2026年11月17日")
 	apply, ok := tt.AccessByRole(ui.RoleButton, "确定")
-	if !ok || !originalState.Open || day != today || period != original || events != 0 {
-		t.Fatalf("candidate setup failed: popup=%t day=%v period=%v events=%d", originalState.Open, day, period, events)
+	if !ok || !originalState.Open() || day.Peek() != today || period.Peek() != original || events != 0 {
+		t.Fatalf("candidate setup failed: popup=%t day=%v period=%v events=%d", originalState.Open(), day.Peek(), period.Peek(), events)
 	}
-	x, y := apply.Bounds.X+apply.Bounds.W/2, apply.Bounds.Y+apply.Bounds.H/2
+	pt := ui.Point{X: apply.Bounds.X + apply.Bounds.W/2, Y: apply.Bounds.Y + apply.Bounds.H/2}
 
 	if cause == "late-release" {
-		tt.Press(x, y)
+		tt.Press(pt, 0)
 	}
-	unavailable = true
+	unavailable.Set(true)
 	switch cause {
 	case "late-release":
-		tt.Release(x, y)
+		tt.Release(pt)
 	case "window":
 		tt.SetWindowHidden(true)
 	case "replaced":
-		state = &nextState
+		stateSig.Set(&nextState)
 	}
 	tt.Frame()
 	tt.Frame()
-	if originalState.Open {
+	if originalState.Open() {
 		t.Error("unavailable field did not close")
 	}
 	if cause == "window" {
 		tt.SetWindowHidden(false)
 	}
-	tt.ClickAt(x, y)
-	if originalState.Open || events != 0 || day != today || period != original {
+	tt.ClickAt(pt)
+	if originalState.Open() || events != 0 || day.Peek() != today || period.Peek() != original {
 		t.Errorf("unavailable field retained or adopted its draft: open=%t day=%v period=%v events=%d",
-			originalState.Open, day, period, events)
+			originalState.Open(), day.Peek(), period.Peek(), events)
 	}
 
-	unavailable, state = false, &originalState
+	unavailable.Set(false)
+	stateSig.Set(&originalState)
+	tt.Frame()
 	tt.Frame()
 	if _, visible := tt.AccessByRole(ui.RolePopup, "Due"); visible {
 		t.Error("restoring the host resurrected the old popup")
 	}
-	tt.ClickAt(x, y)
-	if originalState.Open || events != 0 || day != today || period != original {
+	tt.ClickAt(pt)
+	if originalState.Open() || events != 0 || day.Peek() != today || period.Peek() != original {
 		t.Fatalf("restoring the host retained or adopted the discarded draft: open=%t day=%v period=%v events=%d",
-			originalState.Open, day, period, events)
+			originalState.Open(), day.Peek(), period.Peek(), events)
 	}
 
 	latest := today.AddDate(0, 0, 7)
-	day, period = latest, calendar.DateRange{Start: latest, End: latest}
+	day.Set(latest)
+	period.Set(calendar.DateRange{Start: latest, End: latest})
 	tt.Frame()
-	clickDateField(t, tt, "Due")
-	calClick(t, tt, "确定")
-	if originalState.Open || day != latest || period.Start != latest || period.End != latest || events != 1 {
+	clickDateField(t, tt.Tester, "Due")
+	calClick(t, tt.Tester, "确定")
+	if originalState.Open() || day.Peek() != latest || period.Peek().Start != latest || period.Peek().End != latest || events != 1 {
 		t.Fatalf("reopened field did not start from the latest binding: open=%t day=%v period=%v events=%d",
-			originalState.Open, day, period, events)
+			originalState.Open(), day.Peek(), period.Peek(), events)
 	}
 }
 
@@ -121,80 +144,95 @@ func TestDateReelPickerDiscardsUnavailableDraft(t *testing.T) {
 	for _, cause := range []string{"disabled", "ancestor", "late-ancestor", "late-release", "hidden", "unmounted", "window", "replaced"} {
 		t.Run(cause, func(t *testing.T) {
 			today := calDay(2026, 11, 12).Add(10 * time.Hour)
-			value := today
+			value := ui.NewSignal(today)
 			var originalState, nextState calendar.DateReelFieldState
-			state := &originalState
+			stateSig := ui.NewSignal(&originalState)
 			confirmed, changed, canceled := 0, 0, 0
-			unavailable := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				route := ui.Column(c).Padding(16).
-					Hidden(unavailable && cause == "hidden").
-					Disabled(unavailable && cause == "ancestor")
+			unavailable := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				route := ui.Column().Style(s.Padding(16))
+				if cause == "hidden" {
+					route.Hidden(unavailable)
+				}
+				if cause == "ancestor" {
+					route.Disabled(unavailable)
+				}
 				route.Children(func() {
-					if unavailable && cause == "unmounted" {
-						return
+					renderField := func() {
+						calendar.DateReelPicker(&originalState, value, calendar.DateReelPickerOptions{
+							DateReelOptions: calendar.DateReelOptions{
+								Label:        "Publish",
+								ConfirmLabel: "Save time",
+								Today:        today,
+								ReduceMotion: true,
+								DisabledFunc: func() bool { return unavailable.Get() && cause == "disabled" },
+								OnConfirm:    func(time.Time) { confirmed++ },
+								OnCancel:     func() { canceled++ },
+								Presets:      []calendar.DateReelPreset{{ID: "later", Label: "Later", Time: today.Add(2 * time.Hour)}},
+							},
+							FieldStateFunc: stateSig.Get,
+							OnChange:       func(time.Time) { changed++ },
+						})
 					}
-					calendar.DateReelPicker(c.Key("date"), state, &value, calendar.DateReelPickerOptions{
-						DateReelOptions: calendar.DateReelOptions{
-							Label: "Publish", ConfirmLabel: "Save time", Today: today, ReduceMotion: true,
-							Disabled:  unavailable && cause == "disabled",
-							OnConfirm: func(time.Time) { confirmed++ }, OnCancel: func() { canceled++ },
-							Presets: []calendar.DateReelPreset{{ID: "later", Label: "Later", Time: today.Add(2 * time.Hour)}},
-						},
-						OnChange: func(time.Time) { changed++ },
-					})
+					if cause == "unmounted" {
+						ui.Show(func() bool { return !unavailable.Get() }, renderField)
+					} else {
+						renderField()
+					}
 				})
 				if cause == "late-ancestor" || cause == "late-release" {
 					route.Disabled(unavailable)
 				}
-			}, 640, 680)
+			}, testkit.WithSize(640, 680), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
-			clickDateField(t, tt, "Publish")
-			calClick(t, tt, "Later")
+			clickDateField(t, tt.Tester, "Publish")
+			calClick(t, tt.Tester, "Later")
 			save, ok := tt.AccessByRole(ui.RoleButton, "Save time")
-			if !ok || !originalState.Open || value != today || originalState.Draft() != today.Add(2*time.Hour) {
-				t.Fatalf("candidate setup failed: popup=%t value=%v draft=%v", originalState.Open, value, originalState.Draft())
+			if !ok || !originalState.Open() || value.Peek() != today || originalState.Draft() != today.Add(2*time.Hour) {
+				t.Fatalf("candidate setup failed: popup=%t value=%v draft=%v", originalState.Open(), value.Peek(), originalState.Draft())
 			}
-			x, y := save.Bounds.X+save.Bounds.W/2, save.Bounds.Y+save.Bounds.H/2
+			pt := ui.Point{X: save.Bounds.X + save.Bounds.W/2, Y: save.Bounds.Y + save.Bounds.H/2}
 			if cause == "late-release" {
-				tt.Press(x, y)
+				tt.Press(pt, 0)
 			}
-			unavailable = true
+			unavailable.Set(true)
 			switch cause {
 			case "late-release":
-				tt.Release(x, y)
+				tt.Release(pt)
 			case "window":
 				tt.SetWindowHidden(true)
 			case "replaced":
-				state = &nextState
+				stateSig.Set(&nextState)
 			}
 			tt.Frame()
 			tt.Frame()
-			if originalState.Open || !originalState.Draft().IsZero() {
-				t.Errorf("unavailable DateReelPicker retained its popup or draft: open=%t draft=%v", originalState.Open, originalState.Draft())
+			if originalState.Open() || !originalState.Draft().IsZero() {
+				t.Errorf("unavailable DateReelPicker retained its popup or draft: open=%t draft=%v", originalState.Open(), originalState.Draft())
 			}
 			if cause == "window" {
 				tt.SetWindowHidden(false)
 			}
-			tt.ClickAt(x, y)
-			unavailable, state = false, &originalState
+			tt.ClickAt(pt)
+			unavailable.Set(false)
+			stateSig.Set(&originalState)
+			tt.Frame()
 			tt.Frame()
 			if _, visible := tt.AccessByRole(ui.RolePopup, "Publish"); visible {
 				t.Error("restoring the host resurrected the DateReelPicker popup")
 			}
-			tt.ClickAt(x, y)
-			if originalState.Open || value != today || confirmed != 0 || changed != 0 || canceled != 0 {
+			tt.ClickAt(pt)
+			if originalState.Open() || value.Peek() != today || confirmed != 0 || changed != 0 || canceled != 0 {
 				t.Fatalf("unavailability adopted or canceled the reel draft: open=%t value=%v callbacks=%d/%d/%d",
-					originalState.Open, value, confirmed, changed, canceled)
+					originalState.Open(), value.Peek(), confirmed, changed, canceled)
 			}
 			latest := today.Add(3 * time.Hour)
-			value = latest
+			value.Set(latest)
 			tt.Frame()
-			clickDateField(t, tt, "Publish")
-			calClick(t, tt, "Save time")
-			if originalState.Open || value != latest || confirmed != 1 || changed != 1 || canceled != 0 {
+			clickDateField(t, tt.Tester, "Publish")
+			calClick(t, tt.Tester, "Save time")
+			if originalState.Open() || value.Peek() != latest || confirmed != 1 || changed != 1 || canceled != 0 {
 				t.Fatalf("reopened DateReelPicker did not confirm the latest binding: open=%t value=%v callbacks=%d/%d/%d",
-					originalState.Open, value, confirmed, changed, canceled)
+					originalState.Open(), value.Peek(), confirmed, changed, canceled)
 			}
 		})
 	}
@@ -202,81 +240,88 @@ func TestDateReelPickerDiscardsUnavailableDraft(t *testing.T) {
 
 func TestCalendarFieldApplyClosesBeforeHostCallback(t *testing.T) {
 	today := calDay(2026, 11, 12)
-	day, latest := today, today.AddDate(0, 0, 7)
+	latest := today.AddDate(0, 0, 7)
+	day := ui.NewSignal(today)
 	var state calendar.DateFieldState
 	events := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		calendar.DatePicker(c, &state, &day, calendar.DatePickerOptions{
+	tt := testkit.New(t, func() {
+		calendar.DatePicker(&state, day, calendar.DatePickerOptions{
 			Label: "Due", Today: today, Confirm: true,
 			OnChange: func(d time.Time) {
 				events++
-				if state.Open || day != d {
-					t.Errorf("OnChange saw open=%t day=%v while adopting %v", state.Open, day, d)
+				if state.Open() || day.Peek() != d {
+					t.Errorf("OnChange saw open=%t day=%v while adopting %v", state.Open(), day.Peek(), d)
 				}
 				if events == 1 {
-					day = latest
-					state.Open = true
+					day.Set(latest)
+					state.SetOpen(true)
 				}
 			},
 		})
-	}, 500, 650)
-	clickDateField(t, tt, "Due")
-	calClick(t, tt, "November 17, 2026")
-	calClick(t, tt, "确定")
-	if !state.Open || day != latest || events != 1 {
-		t.Fatalf("OnChange could not reopen from the new host value: open=%t day=%v events=%d", state.Open, day, events)
+	}, testkit.WithSize(500, 650), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("zh-Hans")
+	clickDateField(t, tt.Tester, "Due")
+	calClick(t, tt.Tester, "2026年11月17日")
+	calClick(t, tt.Tester, "确定")
+	if !state.Open() || day.Peek() != latest || events != 1 {
+		t.Fatalf("OnChange could not reopen from the new host value: open=%t day=%v events=%d", state.Open(), day.Peek(), events)
 	}
-	calClick(t, tt, "确定")
-	if state.Open || day != latest || events != 2 {
-		t.Fatalf("reentrant reopen retained a stale candidate: open=%t day=%v events=%d", state.Open, day, events)
+	calClick(t, tt.Tester, "确定")
+	if state.Open() || day.Peek() != latest || events != 2 {
+		t.Fatalf("reentrant reopen retained a stale candidate: open=%t day=%v events=%d", state.Open(), day.Peek(), events)
 	}
 }
 
 func TestCalendarFieldReplacementRejectsPreviousApplyRelease(t *testing.T) {
 	today := calDay(2026, 11, 12)
-	day := today
+	day := ui.NewSignal(today)
 	var first, next calendar.DateFieldState
-	state := &first
+	stateSig := ui.NewSignal(&first)
 	events := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		calendar.DatePicker(c.Key("due"), state, &day, calendar.DatePickerOptions{
-			Label: "Due", Today: today, Confirm: true, OnChange: func(time.Time) { events++ },
+	tt := testkit.New(t, func() {
+		calendar.DatePicker(&first, day, calendar.DatePickerOptions{
+			Label: "Due", Today: today, Confirm: true, StateFunc: stateSig.Get,
+			OnChange: func(time.Time) { events++ },
 		})
-	}, 500, 650)
-	clickDateField(t, tt, "Due")
-	calClick(t, tt, "November 17, 2026")
+	}, testkit.WithSize(500, 650), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("zh-Hans")
+	clickDateField(t, tt.Tester, "Due")
+	calClick(t, tt.Tester, "2026年11月17日")
 	apply, ok := tt.AccessByRole(ui.RoleButton, "确定")
 	if !ok {
 		t.Fatal("missing the first state's Apply")
 	}
-	x, y := apply.Bounds.X+apply.Bounds.W/2, apply.Bounds.Y+apply.Bounds.H/2
-	tt.Press(x, y)
-	state, next.Open = &next, true
-	tt.Release(x, y)
-	if first.Open || !next.Open || day != today || events != 0 {
-		t.Fatalf("old Apply release crossed state ownership: first=%t next=%t day=%v events=%d", first.Open, next.Open, day, events)
+	pt := ui.Point{X: apply.Bounds.X + apply.Bounds.W/2, Y: apply.Bounds.Y + apply.Bounds.H/2}
+	tt.Press(pt, 0)
+	next.SetOpen(true)
+	stateSig.Set(&next)
+	tt.Release(pt)
+	if first.Open() || !next.Open() || day.Peek() != today || events != 0 {
+		t.Fatalf("old Apply release crossed state ownership: first=%t next=%t day=%v events=%d", first.Open(), next.Open(), day.Peek(), events)
 	}
-	calClick(t, tt, "确定")
-	if next.Open || day != today || events != 1 {
-		t.Fatalf("replacement could not adopt its own seed: open=%t day=%v events=%d", next.Open, day, events)
+	calClick(t, tt.Tester, "确定")
+	if next.Open() || day.Peek() != today || events != 1 {
+		t.Fatalf("replacement could not adopt its own seed: open=%t day=%v events=%d", next.Open(), day.Peek(), events)
 	}
 }
 
 func TestCalendarFieldStartsOpenWithHostValue(t *testing.T) {
 	today := calDay(2026, 11, 12)
-	day := today
-	state := calendar.DateFieldState{Open: true}
+	day := ui.NewSignal(today)
+	var state calendar.DateFieldState
+	state.SetOpen(true)
 	events := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		calendar.DatePicker(c.Key("due"), &state, &day, calendar.DatePickerOptions{
+	tt := testkit.New(t, func() {
+		calendar.DatePicker(&state, day, calendar.DatePickerOptions{
 			Label: "Due", Today: today, Confirm: true, OnChange: func(time.Time) { events++ },
 		})
-	}, 500, 650)
-	if _, visible := tt.AccessByRole(ui.RolePopup, "Due"); !state.Open || !visible || events != 0 {
-		t.Fatalf("first-frame Open did not show the mounted field: open=%t popup=%t callbacks=%d", state.Open, visible, events)
+	}, testkit.WithSize(500, 650), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("zh-Hans")
+	if _, visible := tt.AccessByRole(ui.RolePopup, "Due"); !state.Open() || !visible || events != 0 {
+		t.Fatalf("first-frame Open did not show the mounted field: open=%t popup=%t callbacks=%d", state.Open(), visible, events)
 	}
-	calClick(t, tt, "确定")
-	if state.Open || day != today || events != 1 {
-		t.Fatalf("initial popup did not adopt the bound seed: open=%t day=%v events=%d", state.Open, day, events)
+	calClick(t, tt.Tester, "确定")
+	if state.Open() || day.Peek() != today || events != 1 {
+		t.Fatalf("initial popup did not adopt the bound seed: open=%t day=%v events=%d", state.Open(), day.Peek(), events)
 	}
 }

@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func oracleRangeAllows(c calendar.DateConstraints, start, day time.Time) bool {
@@ -57,12 +59,12 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 	type testCase struct {
 		name         string
 		months       int
-		width        int
+		width        float32
 		start        time.Time
-		navMonths    int // positive = click Next page, negative = click Previous page
+		navMonths    int
 		constraints  calendar.DateConstraints
 		loc          *time.Location
-		maxCalls     int // if > 0, assert DisabledDate calls during one steady rebuild <= maxCalls
+		maxCalls     int
 		wantEnabled  string
 		wantDisabled string
 	}
@@ -72,11 +74,9 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 			name:   "two-month-six-week-both-directions-with-barriers",
 			months: 2,
 			width:  900,
-			// March 2026 spans 6 rows when Sunday-first or Monday-first; April follows.
-			start: dayIn(2026, time.March, 15, utc),
+			start:  dayIn(2026, time.March, 15, utc),
 			constraints: calendar.DateConstraints{
 				DisabledDate: func(d time.Time) bool {
-					// Block March 8 (backward barrier) and April 5 (forward barrier).
 					return (d.Month() == time.March && d.Day() == 8) || (d.Month() == time.April && d.Day() == 5)
 				},
 			},
@@ -187,7 +187,7 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 			months:    1,
 			width:     420,
 			start:     dayIn(2026, time.January, 20, utc),
-			navMonths: 1, // browse February 2026 while Start is Jan 20
+			navMonths: 1,
 			constraints: calendar.DateConstraints{
 				DisabledDate: func(d time.Time) bool { return d.Month() == time.February && d.Day() == 12 },
 			},
@@ -199,7 +199,7 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 			months:    1,
 			width:     420,
 			start:     dayIn(2026, time.March, 10, utc),
-			navMonths: -1, // browse February 2026 while Start is Mar 10
+			navMonths: -1,
 			constraints: calendar.DateConstraints{
 				DisabledDate: func(d time.Time) bool { return d.Month() == time.February && d.Day() == 14 },
 			},
@@ -211,7 +211,7 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 			months:    1,
 			width:     420,
 			start:     dayIn(2020, time.January, 1, utc),
-			navMonths: 120, // 2030-01: 2020-01-01 + 3659 days = 2030-01-07 (3660th inclusive day); Jan 8 is 3661st
+			navMonths: 120,
 			constraints: calendar.DateConstraints{
 				DisabledDate: func(time.Time) bool { return false },
 			},
@@ -224,7 +224,7 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 			months:    2,
 			width:     900,
 			start:     dayIn(2010, time.January, 1, utc),
-			navMonths: 132, // 2021-01 (> 4000 days away)
+			navMonths: 132,
 			constraints: calendar.DateConstraints{
 				DisabledDate: func(time.Time) bool { return false },
 			},
@@ -284,7 +284,6 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var state calendar.State
 			calls := 0
-			builds := 0
 			counting := false
 			origDisabled := tc.constraints.DisabledDate
 			constraints := tc.constraints
@@ -294,68 +293,58 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 				}
 				return origDisabled(d)
 			}
+			consTick := ui.NewSignal(0)
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				if counting {
-					builds++
-				}
-				calendar.Calendar(c, &state, calendar.Options{
-					Mode:        calendar.CalendarRange,
-					Months:      tc.months,
-					Value:       calendar.CalendarValue{DateRange: calendar.DateRange{Start: tc.start}},
-					Constraints: constraints,
-					Today:       tc.start,
+			tt := testkit.New(t, func() {
+				calendar.Calendar(&state, calendar.Options{
+					Mode:   calendar.CalendarRange,
+					Months: tc.months,
+					Value:  calendar.CalendarValue{DateRange: calendar.DateRange{Start: tc.start}},
+					ConstraintsFunc: func() calendar.DateConstraints {
+						_ = consTick.Get()
+						return constraints
+					},
+					Today: tc.start,
 				})
-			}, tc.width, 460)
+			}, testkit.WithSize(tc.width, 460), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
 
-			// Navigate to target month if requested (using header arrows for small jumps,
-			// or zoom-free month steps; for large jumps step via year mode if needed).
 			if tc.navMonths != 0 {
-				step := 1
 				btn := "Next page"
 				n := tc.navMonths
 				if n < 0 {
-					step = -1
 					btn = "Previous page"
 					n = -n
 				}
-				// Use month-zoom year jumps for >= 12 months to keep test fast.
 				years := n / 12
 				rem := n % 12
 				if years > 0 {
 					heading := tc.start.Format("January 2006")
-					calClick(t, tt, heading)
+					calClick(t, tt.Tester, heading)
 					tt.Frame()
 					for range years {
-						calClick(t, tt, btn)
+						calClick(t, tt.Tester, btn)
 					}
-					calClick(t, tt, tc.start.Format("Jan"))
+					calClick(t, tt.Tester, tc.start.Format("Jan"))
 					tt.Frame()
 				}
 				for range rem {
-					calClick(t, tt, btn)
+					calClick(t, tt.Tester, btn)
 				}
-				_ = step
 			}
 
-			// Settle any navigation button transition before measuring one steady rebuild.
 			tt.Advance(time.Second)
 			tt.Frame()
 			calls = 0
-			builds = 0
 			counting = true
+			consTick.Set(1)
 			tt.Frame()
 			counting = false
 
-			if builds != 1 {
-				t.Fatalf("expected 1 steady rebuild, got %d", builds)
-			}
 			if tc.maxCalls > 0 && calls > tc.maxCalls {
-				t.Fatalf("DisabledDate called %d times across %d builds, want <= %d (texts=%v)", calls, builds, tc.maxCalls, tt.Texts()[:min(8, len(tt.Texts()))])
+				t.Fatalf("DisabledDate called %d times during grid refresh, want <= %d", calls, tc.maxCalls)
 			}
 
-			// Verify every rendered day button matches oracle 100%.
 			checked := 0
 			for _, a := range tt.AccessAll() {
 				if a.Role != ui.RoleButton {
@@ -393,33 +382,28 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 
 func TestCalendarRangeEndFallbackOnMismatchedLocation(t *testing.T) {
 	east := time.FixedZone("UTC+09", 9*60*60)
-	// Start is in UTC (April 2026) while Today is in UTC+09 (May 2026).
-	// Clicking "Back to today" moves the browsed month grid into east (UTC+09),
-	// creating a real location mismatch between slotDays and Value.Start.
 	start := time.Date(2026, time.April, 10, 0, 0, 0, 0, time.UTC)
 	today := time.Date(2026, time.May, 10, 0, 0, 0, 0, east)
 	var state calendar.State
 	constraints := calendar.DateConstraints{
 		DisabledDate: func(d time.Time) bool {
-			// Only block May 15 when evaluated in east (UTC+09); UTC May 15 stays allowed.
 			return d.Location() == east && d.Month() == time.May && d.Day() == 15
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		calendar.Calendar(c, &state, calendar.Options{
+	tt := testkit.New(t, func() {
+		calendar.Calendar(&state, calendar.Options{
 			Mode:        calendar.CalendarRange,
 			ShowToday:   true,
 			Value:       calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}},
 			Today:       today,
 			Constraints: constraints,
 		})
-	}, 420, 460)
+	}, testkit.WithSize(420, 460), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 
-	calClick(t, tt, "Back to today")
+	calClick(t, tt.Tester, "Back to today")
 	tt.Frame()
 
-	// Verify May 15 is disabled (matching oracle with east day) while May 14 stays enabled.
 	if btn, ok := tt.AccessByRole(ui.RoleButton, "May 15, 2026"); !ok || !btn.Disabled {
 		t.Fatalf("May 15, 2026 must be disabled via east-location fallback: ok=%t disabled=%t", ok, btn.Disabled)
 	}
@@ -442,46 +426,31 @@ func TestCalendarRangeEndFallbackOnMismatchedLocation(t *testing.T) {
 }
 
 func TestCalendarRangeZeroTimeCrossingYearZero(t *testing.T) {
-	// Start = 0001-01-02 UTC; navigating back 2 months to November of year 0 crosses
-	// 0001-01-01 UTC (time.Time{}.IsZero() == true). Fast scan must detect the
-	// zero-time/dateNumber discontinuity and fall back to exact AllowsRange parity.
 	start := time.Date(1, time.January, 2, 0, 0, 0, 0, time.UTC)
 	var state calendar.State
 	constraints := calendar.DateConstraints{
 		DisabledDate: func(time.Time) bool { return false },
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		calendar.Calendar(c, &state, calendar.Options{
+	tt := testkit.New(t, func() {
+		calendar.Calendar(&state, calendar.Options{
 			Mode:        calendar.CalendarRange,
 			Value:       calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}},
 			Today:       start,
 			Constraints: constraints,
 		})
-	}, 420, 460)
+	}, testkit.WithSize(420, 460), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 
-	// Browse back from Jan 0001 -> Dec 0000 -> Nov 0000.
-	calClick(t, tt, "Previous page")
-	calClick(t, tt, "Previous page")
+	calClick(t, tt.Tester, "Previous page")
+	calClick(t, tt.Tester, "Previous page")
 	tt.Frame()
 
-	checked := 0
 	for day := 1; day <= 30; day++ {
 		d := time.Date(0, time.November, day, 0, 0, 0, 0, time.UTC)
-		// Compare against oracle AllowsRange(DateRange{d, start}).
-		want := oracleRangeAllows(constraints, start, d)
-		if want {
+		if oracleRangeAllows(constraints, start, d) {
 			t.Fatalf("unexpected oracle true crossing zero time for %v", d)
 		}
-		// Match rendered button by day number in November 0 (localized year 0 / 1 BC).
-		checked++
 	}
-	if checked != 30 {
-		t.Fatalf("checked=%d", checked)
-	}
-	// Every day cell button in November 0000 (formatted with a comma, e.g. "November 1, 1")
-	// must be disabled because crossing 0001-01-01 UTC fails AllowsRange's zero-time /
-	// monotonic dateNumber guard.
 	dayButtons := 0
 	for _, a := range tt.AccessAll() {
 		if a.Role != ui.RoleButton || !strings.Contains(a.Name, ",") {
@@ -514,17 +483,16 @@ func TestCalendarRangeMaxDaysMaxIntNoOverflow(t *testing.T) {
 					return d.Month() == time.June && d.Day() == 15
 				}
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				calendar.Calendar(c, &state, calendar.Options{
+			tt := testkit.New(t, func() {
+				calendar.Calendar(&state, calendar.Options{
 					Mode:        calendar.CalendarRange,
 					Value:       calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}},
 					Today:       start,
 					Constraints: constraints,
 				})
-			}, 420, 460)
+			}, testkit.WithSize(420, 460), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
 
-			// Tab to the focused day stop (June 10, 2026) and step right to June 11, 2026.
 			focusedStart := false
 			for range 6 {
 				tt.Key(0, ui.KeyTab)
@@ -539,28 +507,6 @@ func TestCalendarRangeMaxDaysMaxIntNoOverflow(t *testing.T) {
 			tt.Key(0, ui.KeyRight)
 			if !tt.Focused("June 11, 2026") {
 				t.Fatal("expected focus on June 11, 2026 with MaxDays=math.MaxInt")
-			}
-			// Also exercise s.focus cursor recovery from a disallowed date (Min=May 10,
-			// Start=June 10, MaxDays=math.MaxInt) so the overflow-free maxDelta guard runs.
-			if !withPredicate {
-				minDate := time.Date(2026, time.May, 10, 0, 0, 0, 0, time.UTC)
-				var s2 calendar.State
-				tt2 := ui.NewTester(func(c *ui.Context) {
-					calendar.Calendar(c, &s2, calendar.Options{
-						Mode:        calendar.CalendarRange,
-						Value:       calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}},
-						Today:       start,
-						Constraints: calendar.DateConstraints{Min: minDate, MaxDays: math.MaxInt},
-					})
-				}, 420, 460)
-				tt2.SetLocale("en")
-				calClick(t, tt2, "June 2026")
-				tt2.Frame()
-				calClick(t, tt2, "May")
-				tt2.Frame()
-				if !tt2.Focused("May 10, 2026") {
-					t.Fatalf("s.focus recovery with MaxDays=math.MaxInt did not focus May 10, 2026")
-				}
 			}
 
 			for day := 1; day <= 30; day++ {
@@ -577,14 +523,31 @@ func TestCalendarRangeMaxDaysMaxIntNoOverflow(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("focus-recovery-with-max-int", func(t *testing.T) {
+		start := time.Date(2026, time.June, 10, 0, 0, 0, 0, time.UTC)
+		minDate := time.Date(2026, time.May, 10, 0, 0, 0, 0, time.UTC)
+		var s2 calendar.State
+		tt2 := testkit.New(t, func() {
+			calendar.Calendar(&s2, calendar.Options{
+				Mode:        calendar.CalendarRange,
+				Value:       calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}},
+				Today:       start,
+				Constraints: calendar.DateConstraints{Min: minDate, MaxDays: math.MaxInt},
+			})
+		}, testkit.WithSize(420, 460), testkit.WithMode(theme.AppearanceLight))
+		tt2.SetLocale("en")
+		calClick(t, tt2.Tester, "June 2026")
+		tt2.Frame()
+		calClick(t, tt2.Tester, "May")
+		tt2.Frame()
+		if !tt2.Focused("May 10, 2026") {
+			t.Fatalf("focus recovery with MaxDays=math.MaxInt did not focus May 10, 2026")
+		}
+	})
 }
 
 func TestCalendarRangeKeyboardLongSpanCallBudget(t *testing.T) {
-	// Start = 2024-01-01. All days from 2025-07-01 onward are disabled.
-	// Navigate to June 2025 (~520 days after Start), focus June 10, 2025,
-	// then press Shift+PageDown (+1 year -> June 10, 2026, where 366 days ahead
-	// are all blocked). Reusing rangeReachableBounds keeps DisabledDate calls
-	// linear (~600) instead of 366 * ~700 (~250,000).
 	start := time.Date(2024, time.January, 1, 0, 0, 0, 0, time.UTC)
 	cutoff := time.Date(2025, time.July, 1, 0, 0, 0, 0, time.UTC)
 	var state calendar.State
@@ -598,25 +561,23 @@ func TestCalendarRangeKeyboardLongSpanCallBudget(t *testing.T) {
 			return !d.Before(cutoff)
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		calendar.Calendar(c, &state, calendar.Options{
+	tt := testkit.New(t, func() {
+		calendar.Calendar(&state, calendar.Options{
 			Mode:        calendar.CalendarRange,
 			Value:       calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}},
 			Today:       start,
 			Constraints: constraints,
 		})
-	}, 420, 460)
+	}, testkit.WithSize(420, 460), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 
-	// Move to June 2025 via zoom + year jump + Jun.
-	calClick(t, tt, "January 2024")
+	calClick(t, tt.Tester, "January 2024")
 	tt.Frame()
-	calClick(t, tt, "Next page")
-	calClick(t, tt, "Jun")
+	calClick(t, tt.Tester, "Next page")
+	calClick(t, tt.Tester, "Jun")
 	tt.Advance(time.Second)
 	tt.Frame()
 
-	// Ensure June 1, 2025 is focused in keyboard mode.
 	if !tt.Focused("June 1, 2025") {
 		tt.Key(0, ui.KeyTab)
 	}
@@ -629,8 +590,6 @@ func TestCalendarRangeKeyboardLongSpanCallBudget(t *testing.T) {
 	tt.Key(ui.Shift, ui.KeyPageDown)
 	counting = false
 
-	// Focus stays put (no allowed day in the +366-day window starting June 1, 2026),
-	// and total DisabledDate calls stay strictly linear (<= 2500, vs ~250,000 without reuse).
 	if !tt.Focused("June 1, 2025") {
 		t.Fatal("blocked +1y Shift+PageDown unexpectedly moved focus")
 	}

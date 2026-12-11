@@ -27,12 +27,18 @@ type Rules struct {
 
 // State owns the local selection, validation feedback, preview bitmap lifetimes,
 // and in-flight upload attempt tokens for one FileDropzone instance.
-// The zero value is ready for use. Retain one State per component instance on
-// its owning window and call Close when disposed.
+// The zero value is ready for use. State is single-UI-owner: retain one State
+// per component instance on its owning window and invoke selection mutations and
+// reactive readers on the UI thread (or single-threaded headlessly). Off-UI-thread
+// file reading and image decoding use PreparePaths/PreparePNGBytes or the bounded
+// EnqueuePaths/EnqueuePNGBytes preparation queue, which posts ready batches back
+// to the UI thread via c.Post. Call Close when disposed.
 type State struct {
 	core     dropzonecore.Store[*ui.Bitmap, thumbnailSelection]
 	rules    Rules
 	inputGen uint64 // Explicit replacements supersede both queued input and preparation.
+	rev      uint64
+	revSig   *ui.Signal[uint64]
 
 	// Background file/image preparation queue draining onto the UI thread.
 	asyncDraining bool // UI-thread only, including calls from host callbacks.
@@ -41,6 +47,44 @@ type State struct {
 	asyncInFlight int
 	asyncBatches  []*asyncPreparedBatch // Admission order, including batches still preparing.
 	asyncCancel   chan struct{}
+}
+
+func (s *State) ensureRev() *ui.Signal[uint64] {
+	if s.revSig == nil {
+		s.revSig = ui.NewSignal(s.rev).OwnedWrite()
+	}
+	return s.revSig
+}
+
+func (s *State) observe() {
+	if s == nil {
+		return
+	}
+	_ = s.ensureRev().Get()
+}
+
+func (s *State) version() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.ensureRev().Get()
+}
+
+func (s *State) bump() {
+	if s == nil {
+		return
+	}
+	s.rev++
+	if s.revSig != nil {
+		s.revSig.Set(s.rev)
+	}
+}
+
+// Version returns a reactive revision counter that increments on every State
+// mutation. Reading Version inside a reactive binding, memo, or watch
+// subscribes it to selection, error, progress, announcement, and close changes.
+func (s *State) Version() uint64 {
+	return s.version()
 }
 
 // NewState returns a pointer to a zero-value State ready for use.
@@ -67,17 +111,34 @@ func (s *State) Configure(rules Rules) {
 
 // Sync updates State rules, upload hooks, and locale from c and o, then drains
 // any ready FIFO background preparation batches onto the UI thread without rendering View.
-// Headless hosts call Sync once per frame before reading items or rendering custom chrome.
+// Headless hosts call Sync with the active window context (or nil headlessly) to keep
+// rules synced and drain queued work.
 func (s *State) Sync(c *ui.Context, o Options) bool {
 	if s == nil || s.core.Closed() {
 		return false
 	}
-	locale := i18n.ResolveLocale(c)
+	locale := i18n.ResolveLocaleIn(c)
+	accept := o.Accept
+	if o.AcceptFunc != nil {
+		accept = o.AcceptFunc()
+	}
+	singleFile := o.SingleFile
+	if o.SingleFileFunc != nil {
+		singleFile = o.SingleFileFunc()
+	}
+	maxFiles := o.MaxFiles
+	if o.MaxFilesFunc != nil {
+		maxFiles = o.MaxFilesFunc()
+	}
+	maxSize := o.MaxSize
+	if o.MaxSizeFunc != nil {
+		maxSize = o.MaxSizeFunc()
+	}
 	s.Configure(Rules{
-		Accept:     o.Accept,
-		SingleFile: o.SingleFile,
-		MaxFiles:   o.MaxFiles,
-		MaxSize:    o.MaxSize,
+		Accept:     accept,
+		SingleFile: singleFile,
+		MaxFiles:   maxFiles,
+		MaxSize:    maxSize,
 		Locale:     locale,
 		OnUpload:   o.OnUpload,
 		OnChange:   o.OnChange,
@@ -92,6 +153,7 @@ func (s *State) Epoch() uint64 {
 	if s == nil {
 		return 0
 	}
+	s.observe()
 	return s.core.Epoch()
 }
 
@@ -100,6 +162,7 @@ func (s *State) Error() string {
 	if s == nil {
 		return ""
 	}
+	s.observe()
 	return s.core.Error()
 }
 
@@ -110,6 +173,7 @@ func (s *State) ErrorSeq() uint64 {
 	if s == nil {
 		return 0
 	}
+	s.observe()
 	return s.core.ErrorSeq()
 }
 
@@ -118,13 +182,22 @@ func (s *State) SetError(message string) {
 	if s == nil {
 		return
 	}
+	prevErr, prevSeq := s.core.Error(), s.core.ErrorSeq()
 	s.core.SetError(message)
+	if s.core.Error() != prevErr || s.core.ErrorSeq() != prevSeq {
+		s.bump()
+	}
 }
 
 // ClearError clears any dropzone-level refusal banner.
 func (s *State) ClearError() {
-	if s != nil {
-		s.core.ClearError()
+	if s == nil {
+		return
+	}
+	prevErr := s.core.Error()
+	s.core.ClearError()
+	if s.core.Error() != prevErr {
+		s.bump()
 	}
 }
 
@@ -134,7 +207,11 @@ func (s *State) SetItemError(id, reason string) bool {
 	if s == nil {
 		return false
 	}
-	return s.core.SetItemError(id, reason, s.msg("dropzoneFailedDefault", nil))
+	ok := s.core.SetItemError(id, reason, s.msg("dropzoneFailedDefault", nil))
+	if ok {
+		s.bump()
+	}
+	return ok
 }
 
 // Announcement returns the latest polite assistive status message.
@@ -142,6 +219,7 @@ func (s *State) Announcement() string {
 	if s == nil {
 		return ""
 	}
+	s.observe()
 	return s.core.Announcement()
 }
 
@@ -152,6 +230,7 @@ func (s *State) AnnounceSeq() uint64 {
 	if s == nil {
 		return 0
 	}
+	s.observe()
 	return s.core.AnnounceSeq()
 }
 
@@ -160,6 +239,7 @@ func (s *State) OwnedThumbnailCount() int {
 	if s == nil {
 		return 0
 	}
+	s.observe()
 	total := s.core.Aux().owned
 	s.core.ForEachStashedAux(func(aux *thumbnailSelection) {
 		total += aux.owned
@@ -191,6 +271,7 @@ func (s *State) Remove(id string) bool {
 	if onRemove != nil {
 		onRemove(itemFromEntry(removed.Clone()))
 	}
+	s.bump()
 	return true
 }
 
@@ -207,6 +288,7 @@ func (s *State) Replace(items []Item) {
 	s.setNormalizedItems(items)
 	dropzonecore.CancelUploads(oldCancels)
 	s.notifyChange()
+	s.bump()
 }
 
 // Clear directly empties the current attachment selection, canceling active uploads
@@ -230,6 +312,7 @@ func (s *State) Close() {
 	s.rules = Rules{}
 	dropzonecore.CancelUploads(s.core.DetachUploads())
 	s.discardAllStashed()
+	s.bump()
 }
 
 func (s *State) setAnnouncement(msg string) {
@@ -246,7 +329,7 @@ func (s *State) effectiveLocale() string {
 
 func (s *State) notifyChange() {
 	if s.rules.OnChange != nil {
-		s.rules.OnChange(s.Summaries())
+		s.rules.OnChange(s.summariesRaw())
 	}
 }
 

@@ -13,8 +13,10 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -120,12 +122,10 @@ func TestDropFilesThumbnailsAndLifecycleRelease(t *testing.T) {
 
 	st := dropzone.NewState()
 	defer st.Close()
-	appTheme := theme.Theme(true)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(appTheme)
-		ui.Column(c).Padding(24).FillWidth().Children(func() {
-			dropzone.View(c, st, dropzone.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(24), s.Width(s.Fill)).Children(func() {
+			dropzone.View(st, dropzone.Options{
 				Label:        "Add launch assets",
 				Accept:       ".pdf,image/*",
 				MaxFiles:     4,
@@ -133,10 +133,11 @@ func TestDropFilesThumbnailsAndLifecycleRelease(t *testing.T) {
 				ReduceMotion: true,
 			})
 		})
-	}, 640, 480)
+	}, testkit.WithSize(640, 480), testkit.WithMode(theme.AppearanceDark))
 	tt.SetLocale("en")
+	tt.Frame()
 
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("idle empty dropzone must not request animation frames")
 	}
 
@@ -144,7 +145,7 @@ func TestDropFilesThumbnailsAndLifecycleRelease(t *testing.T) {
 	if !ok {
 		t.Fatal("dropzone trigger not found")
 	}
-	if !tt.DropFiles(box.X+box.W/2, box.Y+box.H/2, imgPath, pdfPath) {
+	if !tt.DropFiles(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2}, imgPath, pdfPath) {
 		t.Fatal("DropFiles was not accepted by dropzone")
 	}
 	st.FlushAsync()
@@ -380,10 +381,9 @@ func TestExplicitIDCollisionAvoidanceWebPPixelCapAndDataOwnership(t *testing.T) 
 	}
 
 	// Render frame to ensure re-decoding the WebP bitmap after caller slice mutation succeeds cleanly.
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		dropzone.View(c, st, dropzone.Options{MaxFiles: 8, ReduceMotion: true})
-	}, 480, 360)
+	tt := testkit.New(t, func() {
+		dropzone.View(st, dropzone.Options{MaxFiles: 8, ReduceMotion: true})
+	}, testkit.WithSize(480, 360))
 	_ = tt.Image()
 }
 
@@ -394,22 +394,20 @@ func TestClipboardPasteFilesAndScreenshotsWithoutHijackingTextInput(t *testing.T
 
 	st := dropzone.NewState()
 	defer st.Close()
-	var textDraft string
+	textDraft := ui.NewSignal("")
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Padding(16).Gap(12).FillWidth().Children(func() {
-			c.Key("dz")
-			dropzone.View(c, st, dropzone.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16), s.Gap(12), s.Width(s.Fill)).Children(func() {
+			dropzone.View(st, dropzone.Options{
 				Label:        "Drop or paste assets",
 				MaxFiles:     5,
 				ReduceMotion: true,
 			})
-			c.Key("draft-input")
-			ui.TextInput(c, &textDraft).Label("Message body").FillWidth()
+			ui.TextInput(textDraft).Label("Message body").Style(s.Width(s.Fill))
 		})
-	}, 640, 480)
+	}, testkit.WithSize(640, 480))
 	tt.SetLocale("en")
+	tt.Frame()
 
 	// 1. Focus the text input and hover the dropzone: pasting files/text MUST NOT be hijacked by dropzone.
 	if err := tt.Click("Message body"); err != nil {
@@ -419,7 +417,7 @@ func TestClipboardPasteFilesAndScreenshotsWithoutHijackingTextInput(t *testing.T
 	if !ok {
 		t.Fatal("dropzone not found")
 	}
-	tt.Move(dzBox.X+20, dzBox.Y+20)
+	tt.MoveTo(ui.Point{X: dzBox.X + 20, Y: dzBox.Y + 20})
 	fileClip, err := transfer.FileData(docPath)
 	if err != nil {
 		t.Fatal(err)
@@ -435,8 +433,8 @@ func TestClipboardPasteFilesAndScreenshotsWithoutHijackingTextInput(t *testing.T
 	// Verify plain text paste into TextInput still works cleanly while hovering dropzone.
 	tt.SetClipboard("hello composer")
 	tt.Key(ui.Cmd, ui.KeyV)
-	if textDraft != "hello composer" {
-		t.Fatalf("TextInput did not receive pasted text: got %q", textDraft)
+	if textDraft.Peek() != "hello composer" {
+		t.Fatalf("TextInput did not receive pasted text: got %q", textDraft.Peek())
 	}
 
 	// 2. Move focus to dropzone trigger and paste file clipboard -> file is added off-thread!
@@ -483,10 +481,9 @@ func TestCompactFoldingAccessibilityAnnouncementsAndKeyboardFocus(t *testing.T) 
 	st := dropzone.NewState()
 	defer st.Close()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Padding(16).FillWidth().Children(func() {
-			dropzone.View(c, st, dropzone.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16), s.Width(s.Fill)).Children(func() {
+			dropzone.View(st, dropzone.Options{
 				Label:         "Add receipts",
 				Accept:        "image/*,.pdf",
 				MaxFiles:      3,
@@ -508,7 +505,7 @@ func TestCompactFoldingAccessibilityAnnouncementsAndKeyboardFocus(t *testing.T) 
 				},
 			})
 		})
-	}, 640, 560)
+	}, testkit.WithSize(640, 560), testkit.WithMode(theme.AppearanceDark))
 	tt.SetLocale("en")
 	tt.Frame()
 	_ = tt.Announcements()
@@ -597,7 +594,7 @@ func TestCompactFoldingAccessibilityAnnouncementsAndKeyboardFocus(t *testing.T) 
 	if !tt.HasText("Connection lost") {
 		t.Fatal("expected concise visible Connection lost reason")
 	}
-	if _, hasFailedAcc := tt.Access("Failed: Connection lost"); !hasFailedAcc {
+	if _, hasFailedAcc := tt.AccessNamed("Failed: Connection lost"); !hasFailedAcc {
 		t.Fatal("expected accessible Failed: Connection lost label")
 	}
 	if err := tt.Click("Retry receipt-02.pdf"); err != nil {
@@ -645,21 +642,20 @@ func TestNarrowContainersRTLMotionSettlementAndUnavailablePicker(t *testing.T) {
 	var ltrSizeBox, rtlSizeBox ui.Rect
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		for _, width := range []int{640, 380, 280} {
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).FillWidth().Padding(8).Children(func() {
-					dropzone.View(c, st, dropzone.Options{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Children(func() {
+					dropzone.View(st, dropzone.Options{
 						Label: "Add launch assets",
 						OnUpload: func(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
 							return nil
 						},
 					})
 				})
-			}, width, 420)
+			}, testkit.WithSize(float32(width), 420))
 			tt.SetLocale("en")
 			tt.SetDirection(dir)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatalf("seeded dropzone must not request idle frames (width=%d dir=%v)", width, dir)
 			}
 			retryBox, ok := tt.Find("Retry launch-cut-4k-master.mov")
@@ -696,11 +692,11 @@ func TestNarrowContainersRTLMotionSettlementAndUnavailablePicker(t *testing.T) {
 	// Clicking prompt when OnPickFiles is nil surfaces platform boundary message and settles shake cleanly.
 	stNoPicker := dropzone.NewState()
 	defer stNoPicker.Close()
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		dropzone.View(c, stNoPicker, dropzone.Options{Label: "Choose files"})
-	}, 480, 320)
+	tt := testkit.New(t, func() {
+		dropzone.View(stNoPicker, dropzone.Options{Label: "Choose files"})
+	}, testkit.WithSize(480, 320), testkit.WithMode(theme.AppearanceDark))
 	tt.SetLocale("en")
+	tt.Frame()
 	if err := tt.Click("Choose files"); err != nil {
 		t.Fatal(err)
 	}
@@ -709,26 +705,27 @@ func TestNarrowContainersRTLMotionSettlementAndUnavailablePicker(t *testing.T) {
 	}
 	// Advance clock past 420ms refusal shake and ensure zero permanent frame requests remain.
 	tt.Advance(600 * time.Millisecond)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("refusal shake animation must settle completely with zero lingering frame requests")
 	}
 }
 
 func TestDropzoneKeepsFallbackStateAcrossFrames(t *testing.T) {
 	path := writeTempFile(t, t.TempDir(), "notes.txt", []byte("notes"))
-	mounted := true
+	mounted := ui.NewSignal(true)
 	var changes [][]dropzone.ItemSummary
-	tt := ui.NewTester(func(c *ui.Context) {
-		if mounted {
-			dropzone.View(c.Key("files"), nil, dropzone.Options{
+	tt := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			dropzone.View(nil, dropzone.Options{
 				Label: "Attachments", ReduceMotion: true,
 				OnChange: func(items []dropzone.ItemSummary) { changes = append(changes, items) },
 			})
-		}
-	}, 640, 480)
+		})
+	}, testkit.WithSize(640, 480))
 	tt.SetLocale("en")
+	tt.Frame()
 	prompt, ok := tt.AccessByRole(ui.RoleButton, "Attachments")
-	if !ok || !tt.DropFiles(prompt.Bounds.X+prompt.Bounds.W/2, prompt.Bounds.Y+prompt.Bounds.H/2, path) {
+	if !ok || !tt.DropFiles(ui.Point{X: prompt.Bounds.X + prompt.Bounds.W/2, Y: prompt.Bounds.Y + prompt.Bounds.H/2}, path) {
 		t.Fatal("fallback prompt did not accept the drop")
 	}
 	deadline := time.Now().Add(time.Second)
@@ -739,9 +736,9 @@ func TestDropzoneKeepsFallbackStateAcrossFrames(t *testing.T) {
 	if len(changes) != 1 || len(changes[0]) != 1 || changes[0][0].Name != "notes.txt" || !tt.HasText("notes.txt") {
 		t.Fatalf("next frame did not adopt the fallback selection: %v", changes)
 	}
-	mounted = false
+	mounted.Set(false)
 	tt.Frame()
-	mounted = true
+	mounted.Set(true)
 	tt.Frame()
 	if tt.HasText("notes.txt") {
 		t.Fatal("remount retained the previous fallback selection")
@@ -749,23 +746,23 @@ func TestDropzoneKeepsFallbackStateAcrossFrames(t *testing.T) {
 }
 
 func TestClosedDropzoneCannotOpenPickerOrAcceptDrop(t *testing.T) {
-	s := dropzone.NewState()
+	st := dropzone.NewState()
 	picks := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		dropzone.View(c, s, dropzone.Options{
+	tt := testkit.New(t, func() {
+		dropzone.View(st, dropzone.Options{
 			Label: "Attachments", ReduceMotion: true,
 			OnPickFiles: func(dropzone.PickerRequest) { picks++ },
 		})
-	}, 640, 480)
-	s.Close()
+	}, testkit.WithSize(640, 480))
+	st.Close()
 	tt.Frame()
 	prompt, ok := tt.AccessByRole(ui.RoleButton, "Attachments")
 	if !ok {
 		t.Fatal("closed dropzone prompt missing")
 	}
-	x, y := prompt.Bounds.X+prompt.Bounds.W/2, prompt.Bounds.Y+prompt.Bounds.H/2
-	tt.ClickAt(x, y)
-	if !prompt.Disabled || picks != 0 || tt.DropFiles(x, y, "notes.txt") {
+	pt := ui.Point{X: prompt.Bounds.X + prompt.Bounds.W/2, Y: prompt.Bounds.Y + prompt.Bounds.H/2}
+	tt.ClickAt(pt)
+	if !prompt.Disabled || picks != 0 || tt.DropFiles(pt, "notes.txt") {
 		t.Fatalf("closed dropzone remained interactive: disabled=%v picks=%d", prompt.Disabled, picks)
 	}
 }
@@ -821,18 +818,19 @@ func TestDropzoneStateReplacementAnnouncesNewSelection(t *testing.T) {
 	a, b := dropzone.NewState(), dropzone.NewState()
 	defer a.Close()
 	defer b.Close()
-	current := a
-	tt := ui.NewTester(func(c *ui.Context) {
-		dropzone.View(c.Key("files"), current, dropzone.Options{ReduceMotion: true})
-	}, 640, 480)
+	current := ui.NewSignal(a)
+	tt := testkit.New(t, func() {
+		dropzone.View(nil, dropzone.Options{StateFunc: current.Get, ReduceMotion: true})
+	}, testkit.WithSize(640, 480))
 	tt.SetLocale("en")
+	tt.Frame()
 	a.AddCandidates([]dropzone.Candidate{{Name: "first.txt"}})
 	tt.Frame()
 	if len(tt.Announcements()) != 1 {
 		t.Fatal("first State did not announce its selection")
 	}
 	b.AddCandidates([]dropzone.Candidate{{Name: "second.txt"}})
-	current = b
+	current.Set(b)
 	tt.Frame()
 	if got := tt.Announcements(); len(got) != 1 {
 		t.Fatalf("new State's first announcement was suppressed: %v", got)
@@ -840,17 +838,18 @@ func TestDropzoneStateReplacementAnnouncesNewSelection(t *testing.T) {
 }
 
 func TestUploadRetryRestartsProgressAnimation(t *testing.T) {
-	s := dropzone.NewState()
-	defer s.Close()
+	st := dropzone.NewState()
+	defer st.Close()
 	var attempt dropzone.UploadAttempt
-	tt := ui.NewTester(func(c *ui.Context) {
-		dropzone.View(c, s, dropzone.Options{OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() {
+	tt := testkit.New(t, func() {
+		dropzone.View(st, dropzone.Options{OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() {
 			attempt = a
 			return nil
 		}})
-	}, 640, 480)
+	}, testkit.WithSize(640, 480))
 	tt.SetLocale("en")
-	id := s.AddCandidates([]dropzone.Candidate{{Name: "notes.txt"}})[0].ID
+	tt.Frame()
+	id := st.AddCandidates([]dropzone.Candidate{{Name: "notes.txt"}})[0].ID
 	tt.Frame()
 	attempt.SetProgress(80)
 	tt.Frame()
@@ -858,8 +857,8 @@ func TestUploadRetryRestartsProgressAnimation(t *testing.T) {
 	if bar, ok := tt.AccessByRole(ui.RoleProgress, "Uploading notes.txt"); !ok || bar.Now != 80 {
 		t.Fatalf("first upload did not reach 80%%: %+v", bar)
 	}
-	// Host callbacks can fail and restart an attempt before a view rebuild.
-	if !attempt.Fail("Try again", true) || !s.Retry(id) || !attempt.SetProgress(10) {
+	// Host callbacks can fail and restart an attempt before a view frame runs.
+	if !attempt.Fail("Try again", true) || !st.Retry(id) || !attempt.SetProgress(10) {
 		t.Fatal("could not start the next upload attempt")
 	}
 	tt.Frame()
@@ -875,22 +874,22 @@ func TestUploadRetryRestartsProgressAnimation(t *testing.T) {
 func TestPickerAcceptWildcardOverridesOtherRules(t *testing.T) {
 	for _, accept := range []string{".pdf, */*, image/png", "*.ignored, *, .pdf"} {
 		t.Run(accept, func(t *testing.T) {
-			s := dropzone.NewState()
-			defer s.Close()
+			st := dropzone.NewState()
+			defer st.Close()
 			var request dropzone.PickerRequest
-			tt := ui.NewTester(func(c *ui.Context) {
-				dropzone.View(c, s, dropzone.Options{
+			tt := testkit.New(t, func() {
+				dropzone.View(st, dropzone.Options{
 					Label: "Attachments", Accept: accept, ReduceMotion: true,
 					OnPickFiles: func(req dropzone.PickerRequest) { request = req },
 				})
-			}, 640, 480)
+			}, testkit.WithSize(640, 480))
 			if err := tt.Click("Attachments"); err != nil {
 				t.Fatal(err)
 			}
 			if request.Accept != accept || len(request.Filter.Extensions) != 0 || len(request.Filter.MIMETypes) != 0 {
 				t.Fatalf("picker restricted a wildcard accept rule: %+v", request)
 			}
-			if added := s.AddCandidates([]dropzone.Candidate{{Name: "notes.txt"}}); len(added) != 1 {
+			if added := st.AddCandidates([]dropzone.Candidate{{Name: "notes.txt"}}); len(added) != 1 {
 				t.Fatal("validator did not accept a file permitted by the wildcard")
 			}
 		})
@@ -902,35 +901,47 @@ func TestDropzoneStopsRefusalMotionWhenUnavailable(t *testing.T) {
 		t.Run(cause, func(t *testing.T) {
 			state := dropzone.NewState()
 			defer state.Close()
-			unavailable := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Disabled(unavailable && cause == "disabled").
-					Hidden(unavailable && cause == "route").Children(func() {
-					dropzone.View(c, state, dropzone.Options{Label: "Choose files"})
-				})
-			}, 500, 400)
+			unavailable := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill)).
+					Disabled(func() bool { return unavailable.Get() && cause == "disabled" }).
+					Hidden(func() bool { return unavailable.Get() && cause == "route" }).
+					Children(func() {
+						dropzone.View(state, dropzone.Options{Label: "Choose files"})
+					})
+			}, testkit.WithSize(500, 400))
 			if err := tt.Click("Choose files"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Move(499, 399)
+			tt.MoveTo(ui.Point{X: 499, Y: 399})
 			tt.Advance(40 * time.Millisecond)
-			if !tt.FramePending() {
+			if !tt.FrameRequested() {
 				t.Fatal("refusal shake did not start")
 			}
-			unavailable = true
+			unavailable.Set(true)
 			if cause == "window" {
 				tt.SetWindowHidden(true)
 			}
 			tt.Frame()
-			if tt.FramePending() {
+			if cause == "disabled" {
+				// Ancestor Disabled is sampled passively in Measure/Draw and published
+				// via c.Post so reactive subscribers never run inside layout or paint.
+				tt.Frame()
+			}
+			if tt.FrameRequested() {
 				t.Fatal("unavailable dropzone still requested motion frames")
 			}
-			unavailable = false
+			unavailable.Set(false)
 			if cause == "window" {
 				tt.SetWindowHidden(false)
 			}
 			tt.Frame()
-			if tt.FramePending() {
+			if cause == "disabled" {
+				// Ancestor Disabled is sampled passively in Measure/Draw and published
+				// via c.Post so reactive subscribers never run inside layout or paint.
+				tt.Frame()
+			}
+			if tt.FrameRequested() {
 				t.Fatal("dropzone resumed obsolete motion")
 			}
 		})

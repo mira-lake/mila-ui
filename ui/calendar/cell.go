@@ -1,13 +1,27 @@
 package calendar
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type calendarCellConfig struct {
+var calendarCellBase = s.Of(
+	s.Width(calendarDayCellWidth),
+	s.Height(calendarDayCellHeight),
+	s.MinWidth(0),
+	s.Shrink(1),
+	s.Padding(0),
+	s.Align(s.Center),
+	s.Justify(s.Center),
+)
+
+type calendarCellSnap struct {
+	hidden       bool
+	text         string
+	label        string
 	role         calendarcore.CellRole
 	previewStart bool
 	today        bool
@@ -15,12 +29,13 @@ type calendarCellConfig struct {
 	disabled     bool
 	readOnly     bool
 	keyNav       bool
+	stop         bool
 	col          int
 	rtl          bool
 }
 
 type calendarFocusRingStyle struct {
-	ring, sep ui.Color
+	ring, sep s.Color
 	width     float32
 }
 
@@ -40,16 +55,20 @@ func paintCalendarFocusRing(p *ui.Painter, style calendarFocusRingStyle, r ui.Re
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	p.Stroke(r, style.ring, radius, style.width)
+	t := p.Theme()
+	ring := resolveColor(t, style.ring)
+	p.Border(r, ring, style.width, radius)
 	if solid {
 		inner := ui.Rect{X: r.X + style.width, Y: r.Y + style.width, W: r.W - 2*style.width, H: r.H - 2*style.width}
 		if inner.W > 0 && inner.H > 0 {
-			p.Stroke(inner, style.sep, max(0, radius-style.width), 1.5)
+			sep := resolveColor(t, style.sep)
+			p.Border(inner, sep, 1.5, max(0, radius-style.width))
 		}
 	}
 }
 
-func paintCalendarTodayDot(p *ui.Painter, r ui.Rect, dotColor ui.Color) {
+func paintCalendarTodayDot(p *ui.Painter, r ui.Rect, dotColor s.Color) {
+	dotColor = resolveColor(p.Theme(), dotColor)
 	if r.W <= 0 || r.H <= 0 || dotColor.A == 0 {
 		return
 	}
@@ -62,22 +81,12 @@ func paintCalendarTodayDot(p *ui.Painter, r ui.Rect, dotColor ui.Color) {
 	}, dotColor, dot/2)
 }
 
-func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calendarCellConfig) ui.Element {
-	radii := calendarcore.CellRadii(tok.Radius.Control, cfg.role, cfg.previewStart, cfg.col, cfg.rtl)
-	b := ui.ButtonBase(c).Size(calendarDayCellWidth, calendarDayCellHeight).MinWidth(0).Shrink(1).Padding(0).Center().
-		Radius(radii[0], radii[1], radii[2], radii[3]).
-		Label(label).AccessSelected(cfg.role.AccessSelected()).Disabled(cfg.disabled).ReadOnly(cfg.readOnly).
-		FocusRing(false)
-
-	hovered := !cfg.readOnly && !cfg.keyNav && b.Hovered()
-	pressed := !cfg.readOnly && b.Pressed()
-	fg, bg := tok.Text.Primary, ui.Transparent
-	weight := 500
-	solid := false
-	var todayDot ui.Color
+func calendarCellResolved(tok theme.Tokens, native *ui.Theme, cfg calendarCellSnap, disabled, hovered, pressed bool) (bg, fg, todayDot s.Color, weight s.Weight, borderAttr s.Attr, solid bool) {
+	fg, bg = tok.Text.Primary, s.Transparent
+	weight = s.Medium
 
 	switch {
-	case b.IsDisabled():
+	case disabled:
 		fg = tok.Disabled.Text
 		if cfg.today {
 			todayDot = tok.Disabled.Icon
@@ -85,18 +94,18 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 		switch cfg.role {
 		case calendarcore.CellSelectedSingle, calendarcore.CellRangeStart, calendarcore.CellRangeEnd, calendarcore.CellPreviewEnd:
 			bg = tok.Selection.Surface
-			b.Border(1, tok.Disabled.Border)
+			borderAttr = s.Of(s.BorderWidth(1), s.BorderColor(tok.Disabled.Border))
 		case calendarcore.CellRangeMiddle, calendarcore.CellPreviewMiddle:
 			bg = tok.Selection.Surface
 			if tok.HighContrast {
-				b.BorderColor(tok.Selection.Border).BorderWidth(1, 0, 1, 0)
+				borderAttr = s.Of(s.BorderColor(tok.Selection.Border), s.BorderWidth(1, 0, 1, 0))
 			} else if tok.Traits.StrokeElevation {
-				b.BorderColor(tok.Border.Subtle).BorderWidth(1, 0, 1, 0)
+				borderAttr = s.Of(s.BorderColor(tok.Border.Subtle), s.BorderWidth(1, 0, 1, 0))
 			}
 		}
 	case cfg.role == calendarcore.CellSelectedSingle || cfg.role == calendarcore.CellRangeStart || cfg.role == calendarcore.CellRangeEnd:
 		solid = true
-		weight = 600
+		weight = s.Semibold
 		fg = tok.Action.OnPrimary
 		switch {
 		case pressed:
@@ -113,9 +122,9 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 		bg = calendarSelectionFace(tok, hovered, pressed)
 		fg = tok.Selection.Text
 		if tok.HighContrast {
-			b.BorderColor(tok.Selection.Border).BorderWidth(1, 0, 1, 0)
+			borderAttr = s.Of(s.BorderColor(tok.Selection.Border), s.BorderWidth(1, 0, 1, 0))
 		} else if tok.Traits.StrokeElevation {
-			b.BorderColor(tok.Border.Subtle).BorderWidth(1, 0, 1, 0)
+			borderAttr = s.Of(s.BorderColor(tok.Border.Subtle), s.BorderWidth(1, 0, 1, 0))
 		}
 	case cfg.role == calendarcore.CellPreviewMiddle:
 		bg = tok.Selection.Surface
@@ -123,7 +132,7 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 			fg = tok.Text.Tertiary
 		}
 		if tok.HighContrast {
-			b.BorderColor(tok.Border.Subtle).BorderWidth(1, 0, 1, 0)
+			borderAttr = s.Of(s.BorderColor(tok.Border.Subtle), s.BorderWidth(1, 0, 1, 0))
 		}
 	case cfg.role == calendarcore.CellPreviewEnd:
 		bg = tok.Selection.SurfaceHover
@@ -131,11 +140,11 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 			bg = tok.Selection.SurfacePressed
 		}
 		fg = tok.Selection.Text
-		b.Border(1, tok.Selection.Border)
+		borderAttr = s.Of(s.BorderWidth(1), s.BorderColor(tok.Selection.Border))
 	default:
 		if cfg.today {
 			fg = tok.Action.InlineText
-			weight = 600
+			weight = s.Semibold
 			todayDot = tok.Action.InlineText
 		} else if cfg.outside {
 			fg = tok.Text.Tertiary
@@ -148,36 +157,174 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 		}
 	}
 
-	if cfg.today && !b.IsDisabled() {
+	if cfg.today && !disabled {
 		switch cfg.role {
 		case calendarcore.CellRangeMiddle, calendarcore.CellPreviewMiddle, calendarcore.CellPreviewEnd:
-			overlay := theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas))
-			backdrop := theme.Composite(bg, overlay)
-			fg = paintutil.FitInk(tok.Action.InlineText, backdrop, theme.ContrastNormalText, tok.Selection.Text)
-			todayDot, weight = fg, 600
+			overlayBg := theme.Composite(resolveColor(native, tok.Surface.Overlay), theme.ContrastPole(resolveColor(native, tok.Surface.Canvas)))
+			backdrop := theme.Composite(resolveColor(native, bg), overlayBg)
+			fg = paintutil.FitInk(resolveColor(native, tok.Action.InlineText), backdrop, theme.ContrastNormalText, resolveColor(native, tok.Selection.Text))
+			todayDot, weight = fg, s.Semibold
 		}
 	}
+	return bg, fg, todayDot, weight, borderAttr, solid
+}
 
-	b.Background(bg).TextColor(fg)
-	if todayDot.A != 0 {
-		b.Draw(func(p *ui.Painter, r ui.Rect) {
-			paintCalendarTodayDot(p, r, todayDot)
-		})
-	}
-	if !b.IsDisabled() && b.Focused() && (b.FocusVisible() || cfg.keyNav) {
-		ringRadius := max(radii[0], radii[1], radii[2], radii[3])
-		ringStyle := resolveCalendarFocusRingStyle(tok)
-		b.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			paintCalendarFocusRing(p, ringStyle, r, ringRadius, solid)
-		})
-	}
-	b.Children(func() {
-		ui.Text(c, text).FontSize(tok.Typography.Body).FontWeight(weight).FontFeatures("tnum").TextColor(fg)
+func buildCalendarCell(
+	tokens ui.Reader[*theme.Tokens],
+	snapMemo ui.Reader[calendarCellSnap],
+	onHover func(bool),
+	onClick func(),
+) ui.Element {
+	b := ui.ButtonBase().
+		BaseStyle(calendarCellBase).
+		DimDisabled(false).
+		FocusRing(false).
+		Label(func() string { return snapMemo.Get().label }).
+		AccessSelected(func() bool { return snapMemo.Get().role.AccessSelected() }).
+		Disabled(func() bool {
+			sn := snapMemo.Get()
+			return sn.hidden || sn.disabled
+		}).
+		ReadOnly(func() bool { return snapMemo.Get().readOnly })
+
+	ui.Watch(func() bool {
+		sn := snapMemo.Get()
+		return !sn.hidden && sn.stop
+	}, func(stop, _ bool) {
+		if b.Valid() {
+			b.TabStop(stop)
+		}
 	})
+
+	b.Style(s.Dynamic(func() s.Attr {
+		sn := snapMemo.Get()
+		if sn.hidden {
+			return s.Of(
+				s.Opacity(0),
+				s.Background(s.Transparent),
+				s.BorderWidth(0),
+				s.BorderColor(s.Transparent),
+			)
+		}
+		tok := tokens.Get()
+		radii := calendarcore.CellRadii(tok.Radius.Control, sn.role, sn.previewStart, sn.col, sn.rtl)
+		restBg, restFg, _, _, restBorder, _ := calendarCellResolved(*tok, tok.Native, sn, sn.disabled, false, false)
+		disBg, disFg, _, _, disBorder, _ := calendarCellResolved(*tok, tok.Native, sn, true, false, false)
+
+		var hoverAttr, pressAttr s.Attr
+		if !sn.disabled && !sn.readOnly {
+			if !sn.keyNav {
+				hBg, hFg, _, _, _, _ := calendarCellResolved(*tok, tok.Native, sn, false, true, false)
+				hoverAttr = s.Hover(s.Background(hBg), s.TextColor(hFg))
+			}
+			pBg, pFg, _, _, _, _ := calendarCellResolved(*tok, tok.Native, sn, false, false, true)
+			pressAttr = s.Pressed(s.Background(pBg), s.TextColor(pFg))
+		}
+
+		return s.Of(
+			s.Opacity(1),
+			s.Radius(radii[0], radii[1], radii[2], radii[3]),
+			s.Background(restBg),
+			s.TextColor(restFg),
+			s.BorderWidth(0),
+			s.BorderColor(s.Transparent),
+			restBorder,
+			hoverAttr,
+			pressAttr,
+			s.Disabled(
+				s.Background(disBg),
+				s.TextColor(disFg),
+				s.BorderWidth(0),
+				s.BorderColor(s.Transparent),
+				disBorder,
+			),
+		)
+	}))
+
+	b.PassThrough(func() bool { return snapMemo.Get().hidden })
+	b.IgnoreInput(func() bool { return snapMemo.Get().hidden })
+	b.AccessHidden(func() bool { return snapMemo.Get().hidden })
+
+	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		sn := snapMemo.Peek()
+		if sn.hidden || !sn.today {
+			return
+		}
+		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		dis := sn.disabled || p.Disabled()
+		hov := !dis && !sn.readOnly && !sn.keyNav && p.Hovered()
+		prs := !dis && !sn.readOnly && p.Pressed()
+		_, _, dot, _, _, _ := calendarCellResolved(*tok, p.Theme(), sn, dis, hov, prs)
+		if dot.A != 0 {
+			paintCalendarTodayDot(p, r, dot)
+		}
+	})
+
+	b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		sn := snapMemo.Peek()
+		if sn.hidden || sn.disabled || p.Disabled() {
+			return
+		}
+		focused := ui.Untrack(b.Focused)
+		focusVis := ui.Untrack(b.FocusVisible)
+		if !focused || (!focusVis && !sn.keyNav) {
+			return
+		}
+		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		radii := calendarcore.CellRadii(tok.Radius.Control, sn.role, sn.previewStart, sn.col, sn.rtl)
+		ringRadius := max(radii[0], radii[1], radii[2], radii[3])
+		solid := sn.role == calendarcore.CellSelectedSingle || sn.role == calendarcore.CellRangeStart || sn.role == calendarcore.CellRangeEnd
+		paintCalendarFocusRing(p, resolveCalendarFocusRingStyle(*tok), r, ringRadius, solid)
+	})
+
+	type cellPaintWatch struct {
+		tok      *theme.Tokens
+		sn       calendarCellSnap
+		focused  bool
+		focusVis bool
+	}
+	ui.Watch(func() cellPaintWatch {
+		return cellPaintWatch{
+			tok:      tokens.Get(),
+			sn:       snapMemo.Get(),
+			focused:  b.Focused(),
+			focusVis: b.FocusVisible(),
+		}
+	}, func(_, _ cellPaintWatch) {
+		if b.Valid() {
+			b.Repaint()
+		}
+	})
+
+	b.Children(func() {
+		ui.Text(func() string {
+			sn := snapMemo.Get()
+			if sn.hidden {
+				return ""
+			}
+			return sn.text
+		}).Style(s.Dynamic(func() s.Attr {
+			sn := snapMemo.Get()
+			tok := tokens.Get()
+			_, _, _, weight, _, _ := calendarCellResolved(*tok, tok.Native, sn, sn.disabled, false, false)
+			return s.Of(
+				s.FontSize(tok.Typography.Body),
+				s.FontWeight(weight),
+				s.FontFeatures("tnum"),
+			)
+		}))
+	})
+
+	if onHover != nil {
+		b.OnHover(onHover)
+	}
+	if onClick != nil {
+		bindGuardedClick(b, nil, onClick)
+	}
 	return b
 }
 
-func calendarSelectionFace(tok theme.Tokens, hovered, pressed bool) ui.Color {
+func calendarSelectionFace(tok theme.Tokens, hovered, pressed bool) s.Color {
 	switch {
 	case pressed:
 		return tok.Selection.SurfacePressed

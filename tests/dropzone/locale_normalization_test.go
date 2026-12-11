@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
 
@@ -66,9 +67,13 @@ func TestLocaleNormalizationHandlesWhitespaceAndEmpty(t *testing.T) {
 
 	sSync := dropzone.NewState()
 	defer sSync.Close()
-	tt := ui.NewTester(func(c *ui.Context) {
-		sSync.Sync(c, dropzone.Options{MaxSize: 4})
-	}, 200, 100)
+	var ctx *ui.Context
+	tt := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.Watch(ctx.Locale, func(_, _ string) {
+			sSync.Sync(ctx, dropzone.Options{MaxSize: 4})
+		})
+	}, testkit.WithSize(200, 100))
 	tt.SetLocale("   ")
 	tt.Frame()
 	_ = sSync.AddCandidates([]dropzone.Candidate{{Name: "big.txt", Size: 16}})

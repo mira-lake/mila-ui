@@ -5,12 +5,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func newCalendarMonthRangeBenchTester() *ui.Tester {
+func newCalendarMonthRangeBenchTester(tb testing.TB) *testkit.Harness {
+	tb.Helper()
 	today := time.Date(2026, time.November, 12, 0, 0, 0, 0, time.UTC)
 	val := calendar.CalendarValue{
 		DateRange: calendar.DateRange{
@@ -19,23 +20,21 @@ func newCalendarMonthRangeBenchTester() *ui.Tester {
 		},
 	}
 	var state calendar.State
-	app := theme.NewAppearance(theme.AppearanceOptions{})
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		calendar.Calendar(c.Key("bench-cal"), &state, calendar.Options{
+	tt := testkit.New(tb, func() {
+		calendar.Calendar(&state, calendar.Options{
 			Label:  "Reporting period",
 			Mode:   calendar.CalendarRange,
 			Value:  val,
 			Today:  today,
 			Months: 2,
 		})
-	}, 680, 420)
+	}, testkit.WithSize(680, 420), testkit.WithMode(theme.AppearanceLight))
 	tt.Frame()
 	return tt
 }
 
 func BenchmarkCalendarMonthRangeFrame(b *testing.B) {
-	tt := newCalendarMonthRangeBenchTester()
+	tt := newCalendarMonthRangeBenchTester(b)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
@@ -44,7 +43,7 @@ func BenchmarkCalendarMonthRangeFrame(b *testing.B) {
 }
 
 func TestCalendarMonthRangeFrameAllocBudget(t *testing.T) {
-	tt := newCalendarMonthRangeBenchTester()
+	tt := newCalendarMonthRangeBenchTester(t)
 	const runs = 30
 	allocs := testing.AllocsPerRun(runs, tt.Frame)
 
@@ -56,7 +55,6 @@ func TestCalendarMonthRangeFrameAllocBudget(t *testing.T) {
 	runtime.ReadMemStats(&after)
 	bytesPerOp := (after.TotalAlloc - before.TotalAlloc) / runs
 
-	// Guard against per-cell closure capture bloat (steady state is ~18.7 KB/op, ~476 allocs/op).
 	const (
 		maxAllocsPerOp = 600
 		maxBytesPerOp  = 38 * 1024

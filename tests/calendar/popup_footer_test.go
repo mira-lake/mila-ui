@@ -5,21 +5,26 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCalendarConfirmedRangeFooterStaysVisible(t *testing.T) {
-	for _, viewport := range []struct{ width, height, offset int }{{1280, 900, 340}, {900, 500, 160}, {390, 650, 220}, {320, 650, 220}, {320, 400, 146}} {
-		t.Run(fmt.Sprintf("%dx%d", viewport.width, viewport.height), func(t *testing.T) {
+	for _, viewport := range []struct {
+		width, height, offset float32
+	}{{1280, 900, 340}, {900, 500, 160}, {390, 650, 220}, {320, 650, 220}, {320, 400, 146}} {
+		t.Run(fmt.Sprintf("%.0fx%.0f", viewport.width, viewport.height), func(t *testing.T) {
 			var state calendar.DateFieldState
 			today := calDay(2026, 11, 12)
-			value := calendar.DateRange{Start: calDay(2026, 11, 6), End: today}
-			original := value
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Padding(20).Children(func() {
-					ui.Box(c).Height(float32(viewport.offset)).Shrink(0)
-					calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
+			original := calendar.DateRange{Start: calDay(2026, 11, 6), End: today}
+			value := ui.NewSignal(original)
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(20)).Children(func() {
+					ui.Box().Style(s.Height(viewport.offset), s.NoShrink(true))
+					calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
 						Label: "Period", Today: today, ShowToday: true, Months: 2,
 						Presets: []calendar.DateRangePreset{
 							{ID: "today", Label: "Today", Range: calendar.DateRange{Start: today, End: today}},
@@ -28,9 +33,9 @@ func TestCalendarConfirmedRangeFooterStaysVisible(t *testing.T) {
 						},
 					})
 				})
-			}, viewport.width, viewport.height)
+			}, testkit.WithSize(viewport.width, viewport.height), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("zh-Hans")
-			calClick(t, tt, "Period")
+			calClick(t, tt.Tester, "Period")
 			popup, ok := tt.AccessByRole(ui.RolePopup, "Period")
 			if !ok {
 				t.Fatal("range popup did not open")
@@ -41,20 +46,20 @@ func TestCalendarConfirmedRangeFooterStaysVisible(t *testing.T) {
 					t.Fatalf("%s not fully visible on opening: action=%v popup=%v", label, action.Bounds, popup.Bounds)
 				}
 			}
-			calClick(t, tt, "Today")
-			if value != original {
+			calClick(t, tt.Tester, "Today")
+			if value.Peek() != original {
 				t.Fatal("preset adopted before confirmation")
 			}
 			apply, _ := tt.AccessByRole(ui.RoleButton, "确定")
-			tt.Wheel(popup.Bounds.X+100, popup.Bounds.Y+100, 0, 120)
+			tt.Wheel(ui.Point{X: popup.Bounds.X + 100, Y: popup.Bounds.Y + 100}, 0, 120, false, 0)
 			tt.Frame()
 			afterScroll, ok := tt.AccessByRole(ui.RoleButton, "确定")
 			if !ok || afterScroll.Bounds != apply.Bounds {
 				t.Fatalf("scroll moved the confirmation footer: before=%v after=%v", apply.Bounds, afterScroll.Bounds)
 			}
-			tt.ClickAt(apply.Bounds.X+apply.Bounds.W/2, apply.Bounds.Y+apply.Bounds.H/2)
-			if state.Open || value.Start != today || value.End != today {
-				t.Fatalf("visible confirmation action did not adopt the draft: open=%v value=%v today=%v apply=%v texts=%v", state.Open, value, today, apply.Bounds, tt.Texts())
+			tt.ClickAt(ui.Point{X: apply.Bounds.X + apply.Bounds.W/2, Y: apply.Bounds.Y + apply.Bounds.H/2})
+			if state.Open() || value.Peek().Start != today || value.Peek().End != today {
+				t.Fatalf("visible confirmation action did not adopt the draft: open=%v value=%v today=%v apply=%v texts=%v", state.Open(), value.Peek(), today, apply.Bounds, tt.Texts())
 			}
 		})
 	}
@@ -71,25 +76,26 @@ func TestCalendarNarrowPopupKeepsLastColumnUsable(t *testing.T) {
 	} {
 		t.Run(tc.cell, func(t *testing.T) {
 			var state calendar.DateFieldState
-			value := calDay(2026, 11, 12)
+			today := calDay(2026, 11, 12)
+			value := ui.NewSignal(today)
 			first := time.Sunday
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Padding(12).Children(func() {
-					calendar.DatePicker(c, &state, &value, calendar.DatePickerOptions{
-						Label: "Due", Today: value, Mode: tc.mode, WeekStartsOn: &first, ShowToday: true,
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(12)).Children(func() {
+					calendar.DatePicker(&state, value, calendar.DatePickerOptions{
+						Label: "Due", Today: today, Mode: tc.mode, WeekStartsOn: &first, ShowToday: true,
 					})
 				})
-			}, 320, 650)
+			}, testkit.WithSize(320, 650), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
-			calClick(t, tt, "Due")
+			calClick(t, tt.Tester, "Due")
 			popup, popupOK := tt.AccessByRole(ui.RolePopup, "Due")
 			cell, cellOK := tt.AccessByRole(ui.RoleButton, tc.cell)
 			if !popupOK || !cellOK || cell.Bounds.W < 32 || cell.Bounds.X+cell.Bounds.W > popup.Bounds.X+popup.Bounds.W-12 {
 				t.Fatalf("last column does not fit inside the popup padding: cell=%+v popup=%+v", cell.Bounds, popup.Bounds)
 			}
-			tt.ClickAt(cell.Bounds.X+cell.Bounds.W/2, cell.Bounds.Y+cell.Bounds.H/2)
-			if !value.Equal(tc.want) || state.Open {
-				t.Fatal("last column pick did not adopt and close", value, state.Open)
+			tt.ClickAt(ui.Point{X: cell.Bounds.X + cell.Bounds.W/2, Y: cell.Bounds.Y + cell.Bounds.H/2})
+			if !value.Peek().Equal(tc.want) || state.Open() {
+				t.Fatal("last column pick did not adopt and close", value.Peek(), state.Open())
 			}
 		})
 	}
@@ -105,18 +111,18 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 
 	t.Run("desktop-1440x900-six-weeks-visible", func(t *testing.T) {
 		var state calendar.DateFieldState
-		value := calendar.DateRange{Start: calDay(2026, 11, 6), End: today}
+		value := ui.NewSignal(calendar.DateRange{Start: calDay(2026, 11, 6), End: today})
 		first := time.Monday
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Padding(20).Children(func() {
-				ui.Box(c).Height(390).Shrink(0)
-				calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(20)).Children(func() {
+				ui.Box().Style(s.Height(390), s.NoShrink(true))
+				calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
 					Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: presets,
 				})
 			})
-		}, 1440, 900)
+		}, testkit.WithSize(1440, 900), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
-		clickDateField(t, tt, "Period")
+		clickDateField(t, tt.Tester, "Period")
 		popup, ok := tt.AccessByRole(ui.RolePopup, "Period")
 		if !ok {
 			t.Fatal("popup did not open")
@@ -133,7 +139,6 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 		if popup.Bounds.Y+popup.Bounds.H > 900-11 {
 			t.Fatalf("desktop popup clipped past bottom viewport edge: %+v", popup.Bounds)
 		}
-		// Footer divider sits 9 DIP above Apply; Nov 30 must sit completely above the footer with zero clipping.
 		if nov30.Bounds.Y+nov30.Bounds.H > apply.Bounds.Y-16 {
 			t.Fatalf("6th week row (Nov 30) clipped behind footer: nov30=%+v apply=%+v", nov30.Bounds, apply.Bounds)
 		}
@@ -150,18 +155,18 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				var state calendar.DateFieldState
-				value := calendar.DateRange{Start: calDay(2026, 11, 6), End: today}
+				value := ui.NewSignal(calendar.DateRange{Start: calDay(2026, 11, 6), End: today})
 				first := time.Monday
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c).Padding(16).Children(func() {
-						ui.Box(c).Height(tc.topOffset).Shrink(0)
-						calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
+				tt := testkit.New(t, func() {
+					ui.Column().Style(s.Padding(16)).Children(func() {
+						ui.Box().Style(s.Height(tc.topOffset), s.NoShrink(true))
+						calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
 							Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: presets,
 						})
 					})
-				}, 390, 844)
+				}, testkit.WithSize(390, 844), testkit.WithMode(theme.AppearanceLight))
 				tt.SetLocale("en")
-				clickDateField(t, tt, "Period")
+				clickDateField(t, tt.Tester, "Period")
 				trigger, _ := tt.AccessByRole(ui.RolePopUpButton, "Period")
 				popup, ok := tt.AccessByRole(ui.RolePopup, "Period")
 				if !ok {
@@ -180,18 +185,18 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 
 	t.Run("constrained-overflow-keeps-sticky-header", func(t *testing.T) {
 		var state calendar.DateFieldState
-		value := calendar.DateRange{Start: calDay(2026, 11, 6), End: today}
+		value := ui.NewSignal(calendar.DateRange{Start: calDay(2026, 11, 6), End: today})
 		first := time.Monday
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Padding(12).Children(func() {
-				ui.Box(c).Height(20).Shrink(0)
-				calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(12)).Children(func() {
+				ui.Box().Style(s.Height(20), s.NoShrink(true))
+				calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
 					Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: presets,
 				})
 			})
-		}, 390, 380)
+		}, testkit.WithSize(390, 380), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
-		clickDateField(t, tt, "Period")
+		clickDateField(t, tt.Tester, "Period")
 		popup, ok := tt.AccessByRole(ui.RolePopup, "Period")
 		if !ok {
 			t.Fatal("popup did not open")
@@ -201,8 +206,7 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 		if !ok || !ok30 {
 			t.Fatalf("missing heading (%v) or nov30 (%v)", ok, ok30)
 		}
-		// Scroll down inside the constrained calendar scroll region.
-		tt.Scroll(popup.Bounds.X+120, headingBefore.Bounds.Y+60, 0, 120)
+		tt.Scroll(ui.Point{X: popup.Bounds.X + 120, Y: headingBefore.Bounds.Y + 60}, 0, 120)
 		tt.Frame()
 		headingAfter, ok := tt.AccessByRole(ui.RoleButton, "November 2026")
 		nov30After, ok30 := tt.AccessByRole(ui.RoleButton, "November 30, 2026")
@@ -229,17 +233,17 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 
 		t.Run("390x900-reachable-calendar-and-apply", func(t *testing.T) {
 			var state calendar.DateFieldState
-			value := calendar.DateRange{Start: calDay(2026, 11, 6), End: today}
+			value := ui.NewSignal(calendar.DateRange{Start: calDay(2026, 11, 6), End: today})
 			first := time.Monday
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Padding(16).Children(func() {
-					calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(16)).Children(func() {
+					calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
 						Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: many,
 					})
 				})
-			}, 390, 900)
+			}, testkit.WithSize(390, 900), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
-			clickDateField(t, tt, "Period")
+			clickDateField(t, tt.Tester, "Period")
 			popup, ok := tt.AccessByRole(ui.RolePopup, "Period")
 			if !ok {
 				t.Fatal("popup did not open")
@@ -258,28 +262,28 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 			if heading.Bounds.Y < popup.Bounds.Y || heading.Bounds.Y+heading.Bounds.H > apply.Bounds.Y {
 				t.Fatalf("month heading pushed outside visible calendar area: heading=%+v apply=%+v popup=%+v", heading.Bounds, apply.Bounds, popup.Bounds)
 			}
-			calClick(t, tt, "November 10, 2026")
-			calClick(t, tt, "November 14, 2026")
+			calClick(t, tt.Tester, "November 10, 2026")
+			calClick(t, tt.Tester, "November 14, 2026")
 			apply, _ = tt.AccessByRole(ui.RoleButton, "Apply")
-			tt.ClickAt(apply.Bounds.X+apply.Bounds.W/2, apply.Bounds.Y+apply.Bounds.H/2)
-			if state.Open || !value.Start.Equal(calDay(2026, 11, 10)) || !value.End.Equal(calDay(2026, 11, 14)) {
-				t.Fatalf("could not select range and Apply with 60 presets: open=%v value=%+v", state.Open, value)
+			tt.ClickAt(ui.Point{X: apply.Bounds.X + apply.Bounds.W/2, Y: apply.Bounds.Y + apply.Bounds.H/2})
+			if state.Open() || !value.Peek().Start.Equal(calDay(2026, 11, 10)) || !value.Peek().End.Equal(calDay(2026, 11, 14)) {
+				t.Fatalf("could not select range and Apply with 60 presets: open=%v value=%+v", state.Open(), value.Peek())
 			}
 		})
 
 		t.Run("390x460-scroll-to-date-and-apply", func(t *testing.T) {
 			var state calendar.DateFieldState
-			value := calendar.DateRange{Start: calDay(2026, 11, 6), End: today}
+			value := ui.NewSignal(calendar.DateRange{Start: calDay(2026, 11, 6), End: today})
 			first := time.Monday
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Padding(12).Children(func() {
-					calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(12)).Children(func() {
+					calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
 						Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: many,
 					})
 				})
-			}, 390, 460)
+			}, testkit.WithSize(390, 460), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
-			clickDateField(t, tt, "Period")
+			clickDateField(t, tt.Tester, "Period")
 			popup, ok := tt.AccessByRole(ui.RolePopup, "Period")
 			if !ok {
 				t.Fatal("popup did not open")
@@ -292,40 +296,37 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 			if apply.Bounds.Y+apply.Bounds.H > popup.Bounds.Y+popup.Bounds.H {
 				t.Fatalf("Apply pushed outside constrained popup: apply=%+v popup=%+v", apply.Bounds, popup.Bounds)
 			}
-			// Scroll inside the calendar scroll area to bring week 6 (Nov 30) into view above Apply.
-			tt.Scroll(popup.Bounds.X+120, heading.Bounds.Y+60, 0, 180)
+			tt.Scroll(ui.Point{X: popup.Bounds.X + 120, Y: heading.Bounds.Y + 60}, 0, 180)
 			tt.Frame()
 			nov28, ok28 := tt.AccessByRole(ui.RoleButton, "November 28, 2026")
 			nov30, ok30 := tt.AccessByRole(ui.RoleButton, "November 30, 2026")
 			if !ok28 || !ok30 {
 				t.Fatalf("missing scrolled target dates nov28=%v nov30=%v", ok28, ok30)
 			}
-			tt.ClickAt(nov28.Bounds.X+nov28.Bounds.W/2, nov28.Bounds.Y+nov28.Bounds.H/2)
-			tt.ClickAt(nov30.Bounds.X+nov30.Bounds.W/2, nov30.Bounds.Y+nov30.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: nov28.Bounds.X + nov28.Bounds.W/2, Y: nov28.Bounds.Y + nov28.Bounds.H/2})
+			tt.ClickAt(ui.Point{X: nov30.Bounds.X + nov30.Bounds.W/2, Y: nov30.Bounds.Y + nov30.Bounds.H/2})
 			applyAfter, _ := tt.AccessByRole(ui.RoleButton, "Apply")
-			tt.ClickAt(applyAfter.Bounds.X+applyAfter.Bounds.W/2, applyAfter.Bounds.Y+applyAfter.Bounds.H/2)
-			if state.Open || !value.Start.Equal(calDay(2026, 11, 28)) || !value.End.Equal(calDay(2026, 11, 30)) {
-				t.Fatalf("scrolling calendar with 60 presets did not complete range selection: open=%v value=%+v", state.Open, value)
+			tt.ClickAt(ui.Point{X: applyAfter.Bounds.X + applyAfter.Bounds.W/2, Y: applyAfter.Bounds.Y + applyAfter.Bounds.H/2})
+			if state.Open() || !value.Peek().Start.Equal(calDay(2026, 11, 28)) || !value.Peek().End.Equal(calDay(2026, 11, 30)) {
+				t.Fatalf("scrolling calendar with 60 presets did not complete range selection: open=%v value=%+v", state.Open(), value.Peek())
 			}
 		})
 
 		t.Run("wrapping-presets-accounted-in-placement", func(t *testing.T) {
 			wrapped := many[:12]
 			var state calendar.DateFieldState
-			value := calendar.DateRange{Start: calDay(2026, 11, 6), End: today}
+			value := ui.NewSignal(calendar.DateRange{Start: calDay(2026, 11, 6), End: today})
 			first := time.Monday
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Padding(12).Children(func() {
-					// With viewport height 920: trigger sits around y=460..496, so above (~442) > below (~406),
-					// while a single-row preset height (~415) would have underestimated naturalH.
-					ui.Box(c).Height(424).Shrink(0)
-					calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(12)).Children(func() {
+					ui.Box().Style(s.Height(424), s.NoShrink(true))
+					calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
 						Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: wrapped,
 					})
 				})
-			}, 390, 920)
+			}, testkit.WithSize(390, 920), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
-			clickDateField(t, tt, "Period")
+			clickDateField(t, tt.Tester, "Period")
 			tt.Frame()
 			trigger, _ := tt.AccessByRole(ui.RolePopUpButton, "Period")
 			popup, ok := tt.AccessByRole(ui.RolePopup, "Period")

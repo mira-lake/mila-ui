@@ -5,19 +5,20 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/i18n"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func reelAlignToUI(a calendarcore.ReelAlign) ui.Align {
+func reelAlignToStyle(a calendarcore.ReelAlign) s.Alignment {
 	switch a {
 	case calendarcore.ReelAlignStart:
-		return ui.Start
+		return s.Start
 	case calendarcore.ReelAlignEnd:
-		return ui.End
+		return s.End
 	default:
-		return ui.Center
+		return s.Center
 	}
 }
 
@@ -41,6 +42,21 @@ type reelMetricsCache struct {
 	periodW     float32
 }
 
+func measureReelTextWidth(c *ui.Context, font string, txt string, fontSize float32, weight s.Weight, tabular bool) float32 {
+	if txt == "" || c == nil {
+		return 0
+	}
+	var fontAttr, featAttr s.Attr
+	if font != "" {
+		fontAttr = s.Font(font)
+	}
+	if tabular {
+		featAttr = s.FontFeatures("tnum")
+	}
+	w := c.ShapeText(txt, s.Of(fontAttr, s.FontSize(fontSize), s.FontWeight(weight), featAttr), 0).Width
+	return float32(math.Ceil(float64(w)))
+}
+
 func (m *reelMetricsCache) ensure(c *ui.Context, key reelLayoutKey, fontSize float32) {
 	if m.layoutKey.locale == key.locale && m.layoutKey.family == key.family && m.fontSize == fontSize && m.num2W > 0 {
 		return
@@ -49,8 +65,7 @@ func (m *reelMetricsCache) ensure(c *ui.Context, key reelLayoutKey, fontSize flo
 	m.fontSize = fontSize
 
 	measure := func(txt string) float32 {
-		w, _ := c.MeasureText(0, ui.Span{Text: txt, Size: fontSize, Weight: 500, Features: "tnum"})
-		return float32(math.Ceil(float64(w)))
+		return measureReelTextWidth(c, key.family, txt, fontSize, s.Medium, true)
 	}
 
 	m.monthW = 0
@@ -81,8 +96,8 @@ func (m *reelMetricsCache) ensure(c *ui.Context, key reelLayoutKey, fontSize flo
 		time.Date(2026, time.November, 28, 12, 0, 0, 0, time.UTC),
 		time.Date(2026, time.December, 23, 12, 0, 0, 0, time.UTC),
 	} {
-		s := formatReelDate(locale, sample, "MMMEd")
-		m.relDayW = max(m.relDayW, measure(s))
+		str := formatReelDate(locale, sample, "MMMEd")
+		m.relDayW = max(m.relDayW, measure(str))
 	}
 }
 
@@ -94,9 +109,17 @@ type reelLayoutKey struct {
 	twentyFour           bool
 }
 
-func (m *reelMetricsCache) measureColumns(c *ui.Context, p calendarcore.ReelDomain, availableWidth, fontSize float32) ([]calendarcore.ReelColSpec, float32, float32, float32) {
+func (m *reelMetricsCache) measureColumns(c *ui.Context, tok *theme.Tokens, p calendarcore.ReelDomain, availableWidth, fontSize float32) ([]calendarcore.ReelColSpec, float32, float32, float32) {
+	font := ""
+	if tok != nil {
+		if tok.Native != nil && tok.Native.Font != "" {
+			font = tok.Native.Font
+		} else {
+			font = tok.Typography.UIFont
+		}
+	}
 	key := reelLayoutKey{
-		locale: reelLocale(c), family: theme.TokensOf(c).Typography.UIFont, fontSize: fontSize, available: availableWidth,
+		locale: reelLocale(c), family: font, fontSize: fontSize, available: availableWidth,
 		minDay: calendarcore.DateNumber(p.MinDay), maxDay: calendarcore.DateNumber(p.MaxDay), step: p.MinuteStep,
 		layout: p.Layout, twentyFour: p.TwentyFour,
 	}

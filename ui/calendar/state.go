@@ -1,6 +1,7 @@
 package calendar
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/i18n"
@@ -32,6 +33,17 @@ type CalendarValue struct {
 	Days []time.Time
 }
 
+func calendarValueEqual(a, b CalendarValue) bool {
+	return a.Start == b.Start && a.End == b.End && slices.Equal(a.Days, b.Days)
+}
+
+func cloneCalendarValue(v CalendarValue) CalendarValue {
+	if len(v.Days) > 0 {
+		v.Days = slices.Clone(v.Days)
+	}
+	return v
+}
+
 // DateConstraints blocks days outside inclusive bounds or matching DisabledDate.
 // MaxDays limits inclusive range length; zero means unlimited. A range cannot
 // cross blocked days. Callbacks must be pure and inexpensive.
@@ -42,42 +54,142 @@ type DateConstraints struct {
 }
 
 // State retains only local navigation and focus for one calendar/window.
-// Give each instance its own state and stable key. Changing appearance does not
-// clear the selection, which remains caller-owned.
+// The zero value is ready. Give each instance its own state. Changing
+// appearance does not clear the selection, which remains caller-owned.
 // With no Start, Today or the window clock supplies the navigation location.
 // A location change preserves browsed civil dates that exist in the new location.
 type State struct {
-	nav     calendarcore.CalendarNav
-	labels  calendarLabels
-	units   [12]ui.Handle
-	headers [2]ui.Handle
-	days    [84]ui.Handle
+	nav    calendarcore.CalendarNav
+	labels calendarLabels
+	rev    *ui.Signal[uint64]
 }
 
-// DateFieldState retains a popup's candidate separately from the caller's value.
-// Dismissal or an unavailable trigger discards the candidate. Reopening starts
-// from the current caller value. Do not share across objects/windows.
+func (st *State) ensureSignals() {
+	if st.rev == nil {
+		st.rev = ui.NewSignal(uint64(0)).OwnedWrite()
+	}
+}
+
+func (st *State) bump() {
+	if st == nil {
+		return
+	}
+	st.ensureSignals()
+	st.rev.Set(st.rev.Peek() + 1)
+}
+
+func (st *State) version() uint64 {
+	if st == nil {
+		return 0
+	}
+	st.ensureSignals()
+	return st.rev.Get()
+}
+
+// DateFieldState retains a popup's open state and candidate separately from the
+// caller's value. The zero value is ready. Dismissal or an unavailable trigger
+// discards the candidate. Reopening starts from the current caller value. Do
+// not share across objects or windows.
 type DateFieldState struct {
-	Open          bool
-	presented     bool
-	draft         CalendarValue
-	calendar      State
-	presetsHeight float32
+	open      bool
+	presented bool
+	draft     CalendarValue
+	calendar  State
+	openSig   *ui.Signal[bool]
+	openSeq   *ui.Signal[uint64]
+	draftSig  *ui.Signal[CalendarValue]
 }
 
-func (s *DateFieldState) beginDraft(value CalendarValue, today time.Time, mode CalendarMode) {
-	s.presented, s.draft = true, value
-	s.presetsHeight = 0
-	// Reuse the window's bound handles across popup lifetimes.
-	s.calendar.nav.ResetForDraft(toCoreValue(value), today, calendarcore.Mode(mode))
+func (st *DateFieldState) ensureSignals() {
+	if st.openSig == nil {
+		st.openSig = ui.NewSignal(st.open).OwnedWrite()
+		st.openSeq = ui.NewSignal(uint64(0)).OwnedWrite()
+		st.draftSig = ui.NewSignalFunc(st.draft, calendarValueEqual).OwnedWrite()
+	}
 }
 
-func (s *DateFieldState) dismiss() {
-	s.Open = false
-	if s.presented {
-		s.presented, s.draft = false, CalendarValue{}
-		s.presetsHeight = 0
-		s.calendar.nav.DismissDraft()
+// Open reports reactively whether the picker popover is open.
+func (st *DateFieldState) Open() bool {
+	if st == nil {
+		return false
+	}
+	st.ensureSignals()
+	return st.openSig.Get()
+}
+
+func (st *DateFieldState) openPeek() bool {
+	if st == nil {
+		return false
+	}
+	if st.openSig != nil {
+		return st.openSig.Peek()
+	}
+	return st.open
+}
+
+// OpenSignal returns the reactive signal backing the popover's open state.
+func (st *DateFieldState) OpenSignal() *ui.Signal[bool] {
+	if st == nil {
+		return nil
+	}
+	st.ensureSignals()
+	return st.openSig
+}
+
+// SetOpen opens or closes the picker popover. Closing discards any uncommitted
+// draft. Opening seeds a fresh draft from the caller's current value.
+func (st *DateFieldState) SetOpen(open bool) {
+	if st == nil {
+		return
+	}
+	if !open {
+		st.dismiss()
+		return
+	}
+	st.open = true
+	st.ensureSignals()
+	st.openSig.Set(true)
+	st.openSeq.Set(st.openSeq.Peek() + 1)
+}
+
+func (st *DateFieldState) setDraft(value CalendarValue) {
+	if st == nil {
+		return
+	}
+	value = cloneCalendarValue(value)
+	st.draft = value
+	st.ensureSignals()
+	st.draftSig.Set(value)
+}
+
+func (st *DateFieldState) draftGet() CalendarValue {
+	if st == nil {
+		return CalendarValue{}
+	}
+	st.ensureSignals()
+	return st.draftSig.Get()
+}
+
+func (st *DateFieldState) beginDraft(value CalendarValue, today time.Time, mode CalendarMode) {
+	st.presented = true
+	st.setDraft(value)
+	st.calendar.nav.ResetForDraft(toCoreValue(value), today, calendarcore.Mode(mode))
+	st.calendar.bump()
+}
+
+func (st *DateFieldState) dismiss() {
+	if st == nil {
+		return
+	}
+	st.open = false
+	if st.openSig != nil {
+		st.openSig.Set(false)
+	}
+	if st.presented {
+		st.presented = false
+		st.setDraft(CalendarValue{})
+		st.calendar.nav.DismissDraft()
+		st.calendar.bump()
 	}
 }
 
@@ -150,7 +262,11 @@ func (l *calendarLabels) setLocale(locale string) {
 	if l.locale == locale && l.week[0] != "" {
 		return
 	}
-	*l = calendarLabels{locale: locale, week: i18n.Weekdays(locale, i18n.Short, true), months: i18n.Months(locale, i18n.Short, true)}
+	*l = calendarLabels{
+		locale: locale,
+		week:   i18n.Weekdays(locale, i18n.Short, true),
+		months: i18n.Months(locale, i18n.Short, true),
+	}
 }
 
 func (l *calendarLabels) monthTitle(slot int, month time.Time) string {

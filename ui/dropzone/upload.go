@@ -32,7 +32,11 @@ func (a UploadAttempt) SetProgress(percent float32) bool {
 	if a.state == nil {
 		return false
 	}
-	return a.state.core.SetAttemptProgress(a.token, percent)
+	ok := a.state.core.SetAttemptProgress(a.token, percent)
+	if ok {
+		a.state.bump()
+	}
+	return ok
 }
 
 // Complete marks the upload as StatusUploaded at 100% if this attempt is still active.
@@ -48,6 +52,7 @@ func (a UploadAttempt) Complete() bool {
 		s := a.state
 		s.setAnnouncement(s.msg("dropzoneAnnounceUploaded", map[string]any{"name": name}))
 		s.notifyChange()
+		s.bump()
 	}
 	return true
 }
@@ -65,6 +70,7 @@ func (a UploadAttempt) Fail(reason string, retryable bool) bool {
 	if live {
 		s.setAnnouncement(s.msg("dropzoneAnnounceFailed", map[string]any{"name": name, "reason": msg}))
 		s.notifyChange()
+		s.bump()
 	}
 	return true
 }
@@ -81,6 +87,7 @@ func (s *State) Retry(id string) bool {
 	s.setAnnouncement(s.msg("dropzoneAnnounceRetrying", map[string]any{"name": name}))
 	s.core.SetPendingFocus(id, false)
 	s.beginUpload(s.core.Epoch(), id, s.rules.OnUpload, true)
+	s.bump()
 	return true
 }
 

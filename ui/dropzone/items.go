@@ -196,6 +196,7 @@ func (s *State) Len() int {
 	if s == nil {
 		return 0
 	}
+	s.observe()
 	return s.core.Len()
 }
 
@@ -204,6 +205,7 @@ func (s *State) Items() []Item {
 	if s == nil {
 		return nil
 	}
+	s.observe()
 	items := s.core.LiveItems()
 	if len(items) == 0 {
 		return nil
@@ -227,6 +229,7 @@ func (s *State) ForEach(fn func(ItemSummary) bool) {
 	if s == nil || fn == nil {
 		return
 	}
+	s.observe()
 	gen := s.core.Gen()
 	items := s.core.LiveItems()
 	for i := 0; i < len(items); i++ {
@@ -242,6 +245,11 @@ func (s *State) Summaries() []ItemSummary {
 	if s == nil {
 		return nil
 	}
+	s.observe()
+	return s.summariesRaw()
+}
+
+func (s *State) summariesRaw() []ItemSummary {
 	items := s.core.LiveItems()
 	if len(items) == 0 {
 		return nil
@@ -259,5 +267,6 @@ func (s *State) ItemData(id string) ([]byte, bool) {
 	if s == nil {
 		return nil, false
 	}
+	s.observe()
 	return s.core.ItemData(id)
 }

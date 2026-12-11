@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,14 +24,14 @@ func TestDatePickersEmbedClearButtonInsideTrigger(t *testing.T) {
 	} {
 		t.Run(dir.name+"/DatePicker", func(t *testing.T) {
 			var st calendar.DateFieldState
-			val := today
-			tt := ui.NewTester(func(c *ui.Context) {
-				calendar.DatePicker(c, &st, &val, calendar.DatePickerOptions{
+			val := ui.NewSignal(today)
+			tt := testkit.New(t, func() {
+				calendar.DatePicker(&st, val, calendar.DatePickerOptions{
 					Label:     "Due date",
 					Today:     today,
 					Clearable: true,
 				})
-			}, 480, 200)
+			}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
 			tt.SetDirection(dir.val)
 			tt.Frame()
@@ -59,21 +61,21 @@ func TestDatePickersEmbedClearButtonInsideTrigger(t *testing.T) {
 			if err := tt.Click("Clear date"); err != nil {
 				t.Fatal(err)
 			}
-			if !val.IsZero() || st.Open {
-				t.Fatalf("%s clicking inline clear failed or opened popup: val=%v open=%v", dir.name, val, st.Open)
+			if !val.Peek().IsZero() || st.Open() {
+				t.Fatalf("%s clicking inline clear failed or opened popup: val=%v open=%v", dir.name, val.Peek(), st.Open())
 			}
 		})
 
 		t.Run(dir.name+"/DateRangePicker", func(t *testing.T) {
 			var st calendar.DateFieldState
-			val := calendar.DateRange{Start: today, End: today.AddDate(0, 0, 5)}
-			tt := ui.NewTester(func(c *ui.Context) {
-				calendar.DateRangePicker(c, &st, &val, calendar.DateRangePickerOptions{
+			val := ui.NewSignal(calendar.DateRange{Start: today, End: today.AddDate(0, 0, 5)})
+			tt := testkit.New(t, func() {
+				calendar.DateRangePicker(&st, val, calendar.DateRangePickerOptions{
 					Label:     "Period",
 					Today:     today,
 					Clearable: true,
 				})
-			}, 480, 200)
+			}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
 			tt.SetDirection(dir.val)
 			tt.Frame()
@@ -92,16 +94,16 @@ func TestDatePickersEmbedClearButtonInsideTrigger(t *testing.T) {
 			if err := tt.Click("Clear date"); err != nil {
 				t.Fatal(err)
 			}
-			if !val.Start.IsZero() || !val.End.IsZero() || st.Open {
-				t.Fatalf("%s clicking inline range clear failed or opened popup: val=%+v open=%v", dir.name, val, st.Open)
+			if !val.Peek().Start.IsZero() || !val.Peek().End.IsZero() || st.Open() {
+				t.Fatalf("%s clicking inline range clear failed or opened popup: val=%+v open=%v", dir.name, val.Peek(), st.Open())
 			}
 		})
 
 		t.Run(dir.name+"/DateReelPicker", func(t *testing.T) {
 			var st calendar.DateReelFieldState
-			val := today
-			tt := ui.NewTester(func(c *ui.Context) {
-				calendar.DateReelPicker(c, &st, &val, calendar.DateReelPickerOptions{
+			val := ui.NewSignal(today)
+			tt := testkit.New(t, func() {
+				calendar.DateReelPicker(&st, val, calendar.DateReelPickerOptions{
 					DateReelOptions: calendar.DateReelOptions{
 						Label:        "Schedule",
 						Today:        today,
@@ -109,7 +111,7 @@ func TestDatePickersEmbedClearButtonInsideTrigger(t *testing.T) {
 					},
 					Clearable: true,
 				})
-			}, 480, 200)
+			}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
 			tt.SetDirection(dir.val)
 			tt.Frame()
@@ -128,27 +130,27 @@ func TestDatePickersEmbedClearButtonInsideTrigger(t *testing.T) {
 			if err := tt.Click("Clear date and time"); err != nil {
 				t.Fatal(err)
 			}
-			if !val.IsZero() || st.Open {
-				t.Fatalf("%s clicking inline reel clear failed or opened popup: val=%v open=%v", dir.name, val, st.Open)
+			if !val.Peek().IsZero() || st.Open() {
+				t.Fatalf("%s clicking inline reel clear failed or opened popup: val=%v open=%v", dir.name, val.Peek(), st.Open())
 			}
 		})
 	}
 
 	t.Run("LongTruncatedTextStillHitsInlineClear", func(t *testing.T) {
 		var st calendar.DateFieldState
-		val := calendar.DateRange{
+		val := ui.NewSignal(calendar.DateRange{
 			Start: time.Date(2026, time.September, 28, 0, 0, 0, 0, time.UTC),
 			End:   time.Date(2026, time.December, 31, 0, 0, 0, 0, time.UTC),
-		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(220).Children(func() {
-				calendar.DateRangePicker(c, &st, &val, calendar.DateRangePickerOptions{
+		})
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Width(220)).Children(func() {
+				calendar.DateRangePicker(&st, val, calendar.DateRangePickerOptions{
 					Label:     "Long period",
 					Today:     today,
 					Clearable: true,
 				})
 			})
-		}, 260, 200)
+		}, testkit.WithSize(260, 200), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
 		tt.Frame()
 		trig, ok := tt.AccessByRole(ui.RolePopUpButton, "Long period")
@@ -162,10 +164,10 @@ func TestDatePickersEmbedClearButtonInsideTrigger(t *testing.T) {
 		if clr.Bounds.X < trig.Bounds.X || clr.Bounds.X+clr.Bounds.W > trig.Bounds.X+trig.Bounds.W {
 			t.Fatalf("narrow clear button escaped trigger: clear=%+v trigger=%+v", clr.Bounds, trig.Bounds)
 		}
-		tt.ClickAt(clr.Bounds.X+clr.Bounds.W/2, clr.Bounds.Y+clr.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: clr.Bounds.X + clr.Bounds.W/2, Y: clr.Bounds.Y + clr.Bounds.H/2})
 		tt.Frame()
-		if !val.Start.IsZero() || !val.End.IsZero() || st.Open {
-			t.Fatalf("clicking clear button in narrow truncated trigger failed: val=%+v open=%v", val, st.Open)
+		if !val.Peek().Start.IsZero() || !val.Peek().End.IsZero() || st.Open() {
+			t.Fatalf("clicking clear button in narrow truncated trigger failed: val=%+v open=%v", val.Peek(), st.Open())
 		}
 	})
 }
@@ -174,17 +176,17 @@ func TestDateReelCJKColumnOrderFocusPreservationAndLeapDay(t *testing.T) {
 	today := time.Date(2026, time.November, 12, 14, 30, 0, 0, time.UTC)
 
 	t.Run("CJK-YMD-order-and-focus-identity", func(t *testing.T) {
-		val := today
+		val := ui.NewSignal(today)
 		var state calendar.DateReelState
-		tt := ui.NewTester(func(c *ui.Context) {
-			calendar.DateReel(c, &state, &val, calendar.DateReelOptions{
+		tt := testkit.New(t, func() {
+			calendar.DateReel(&state, val, calendar.DateReelOptions{
 				Label:        "日期时间",
 				Layout:       calendar.DateReelCalendar,
 				Clock:        calendar.DateReelClock24,
 				Today:        today,
 				ReduceMotion: true,
 			})
-		}, 620, 460)
+		}, testkit.WithSize(620, 460), testkit.WithMode(theme.AppearanceLight))
 		// Start in English (M-D-Y) and focus the Month column.
 		tt.SetLocale("en")
 		tt.Frame()
@@ -250,24 +252,24 @@ func TestDateReelCJKColumnOrderFocusPreservationAndLeapDay(t *testing.T) {
 			{"en", "Year"},
 		} {
 			t.Run(tc.locale, func(t *testing.T) {
-				val := leap
+				val := ui.NewSignal(leap)
 				var state calendar.DateReelState
-				tt := ui.NewTester(func(c *ui.Context) {
-					calendar.DateReel(c, &state, &val, calendar.DateReelOptions{
+				tt := testkit.New(t, func() {
+					calendar.DateReel(&state, val, calendar.DateReelOptions{
 						Label:        "Leap",
 						Layout:       calendar.DateReelCalendar,
 						Clock:        calendar.DateReelClock24,
 						Today:        leap,
 						ReduceMotion: true,
 					})
-				}, 620, 460)
+				}, testkit.WithSize(620, 460), testkit.WithMode(theme.AppearanceLight))
 				tt.SetLocale(tc.locale)
 				tt.Frame()
 				yr, ok := tt.AccessByRole(ui.RoleStepper, tc.yearLabel)
 				if !ok {
 					t.Fatalf("missing %s column", tc.yearLabel)
 				}
-				tt.ClickAt(yr.Bounds.X+yr.Bounds.W/2, yr.Bounds.Y+yr.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: yr.Bounds.X + yr.Bounds.W/2, Y: yr.Bounds.Y + yr.Bounds.H/2})
 				tt.Frame()
 				// Step year 2024 -> 2025: Feb 29 must clamp cleanly to 2025-02-28.
 				tt.Key(0, ui.KeyDown)
@@ -286,21 +288,21 @@ func TestDateReelCJKColumnOrderFocusPreservationAndLeapDay(t *testing.T) {
 	})
 
 	t.Run("LensScopedFocusRing", func(t *testing.T) {
-		val := today
+		val := ui.NewSignal(today)
 		var state calendar.DateReelState
 		darkTheme := theme.Theme(true)
 		tok := theme.TokensFor(darkTheme)
-		ring := color.RGBA{R: tok.Focus.Ring.R, G: tok.Focus.Ring.G, B: tok.Focus.Ring.B, A: 255}
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(darkTheme)
-			calendar.DateReel(c, &state, &val, calendar.DateReelOptions{
+		resolvedRing := darkTheme.Resolve(tok.Focus.Ring)
+		ring := color.RGBA{R: resolvedRing.R, G: resolvedRing.G, B: resolvedRing.B, A: 255}
+		tt := testkit.New(t, func() {
+			calendar.DateReel(&state, val, calendar.DateReelOptions{
 				Label:        "Reel",
 				Layout:       calendar.DateReelCalendar,
 				Clock:        calendar.DateReelClock24,
 				Today:        today,
 				ReduceMotion: true,
 			})
-		}, 620, 460)
+		}, testkit.WithSize(620, 460), testkit.WithMode(theme.AppearanceDark))
 		tt.SetLocale("en")
 		tt.Frame()
 		tt.Key(0, ui.KeyTab)
@@ -340,7 +342,7 @@ func TestDateReelCJKColumnOrderFocusPreservationAndLeapDay(t *testing.T) {
 func TestInlineClearButtonLogicalEndCoordinatesUnderChainedRTL(t *testing.T) {
 	chosen := time.Date(2026, time.May, 15, 14, 30, 0, 0, time.UTC)
 
-	check := func(t *testing.T, name string, build func(c *ui.Context, dir ui.Direction) ui.Element, clearLabel string) {
+	check := func(t *testing.T, name, triggerLabel string, build func() ui.Element, clearLabel string) {
 		t.Helper()
 		for _, tc := range []struct {
 			mode       string
@@ -352,23 +354,25 @@ func TestInlineClearButtonLogicalEndCoordinatesUnderChainedRTL(t *testing.T) {
 			{"ChainedRTL", ui.LeftToRight, true},
 		} {
 			t.Run(name+"/"+tc.mode, func(t *testing.T) {
-				var triggerBounds ui.Rect
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(false))
-					container := ui.Column(c).Fill().Padding(20)
+				tt := testkit.New(t, func() {
+					container := ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20))
 					container.Children(func() {
-						trigger := build(c, tc.windowDir)
-						triggerBounds = trigger.Bounds()
+						build()
 					})
 					if tc.chainedRTL {
 						container.Direction(ui.RightToLeft)
 					}
-				}, 460, 140)
+				}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceLight))
 				tt.SetLocale("en")
 				tt.SetDirection(tc.windowDir)
 				tt.Frame()
 				tt.Frame()
 
+				trig, ok := tt.AccessByRole(ui.RolePopUpButton, triggerLabel)
+				if !ok {
+					t.Fatalf("%s/%s: missing trigger %q", name, tc.mode, triggerLabel)
+				}
+				triggerBounds := trig.Bounds
 				clearBtn, ok := tt.AccessByRole(ui.RoleButton, clearLabel)
 				if !ok {
 					t.Fatalf("%s/%s: missing clear button %q", name, tc.mode, clearLabel)
@@ -394,20 +398,20 @@ func TestInlineClearButtonLogicalEndCoordinatesUnderChainedRTL(t *testing.T) {
 		}
 	}
 
-	check(t, "DatePicker", func(c *ui.Context, _ ui.Direction) ui.Element {
+	check(t, "DatePicker", "Date", func() ui.Element {
 		var st calendar.DateFieldState
-		val := chosen
-		return calendar.DatePicker(c, &st, &val, calendar.DatePickerOptions{
+		val := ui.NewSignal(chosen)
+		return calendar.DatePicker(&st, val, calendar.DatePickerOptions{
 			Label:     "Date",
 			Clearable: true,
 			Today:     chosen,
 		})
 	}, "Clear date")
 
-	check(t, "DateReelPicker", func(c *ui.Context, _ ui.Direction) ui.Element {
+	check(t, "DateReelPicker", "Schedule", func() ui.Element {
 		var st calendar.DateReelFieldState
-		val := chosen
-		return calendar.DateReelPicker(c, &st, &val, calendar.DateReelPickerOptions{
+		val := ui.NewSignal(chosen)
+		return calendar.DateReelPicker(&st, val, calendar.DateReelPickerOptions{
 			DateReelOptions: calendar.DateReelOptions{
 				Label:        "Schedule",
 				Today:        chosen,

@@ -8,16 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 )
 
-func (d reelDrum) applySlot(rawSlot int, snapActive bool) {
-	d.state.core.ApplySlot(d.index, d.specs, rawSlot, snapActive, d.domain)
-}
-
-func (d reelDrum) step(delta int) {
-	d.state.core.StepColumn(d.index, d.specs, delta, d.domain)
-}
-
-func (d reelDrum) entry(c *ui.Context, idx int) (text string, dimmed bool) {
-	p, sp, m, draft := d.domain, d.spec, &d.state.metrics, d.state.core.Draft
+func reelEntry(c *ui.Context, p calendarcore.ReelDomain, sp calendarcore.ReelColSpec, m *reelMetricsCache, draft time.Time, idx int) (text string, dimmed bool) {
 	switch sp.Kind {
 	case calendarcore.ReelColRelativeDay:
 		day := calendarcore.AddCivilDays(p.MinDay, idx)

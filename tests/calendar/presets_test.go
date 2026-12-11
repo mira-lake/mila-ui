@@ -1,11 +1,15 @@
 package calendar_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type presetChoice struct {
@@ -14,14 +18,14 @@ type presetChoice struct {
 }
 
 type presetForm struct {
-	view        *ui.Tester
-	choices     []presetChoice
-	readOnly    bool
-	constraints calendar.DateConstraints
-	moment      time.Time
-	period      calendar.DateRange
+	view        *testkit.Harness
+	choices     *ui.Signal[[]presetChoice]
+	readOnly    *ui.Signal[bool]
+	constraints *ui.Signal[calendar.DateConstraints]
+	moment      *ui.Signal[time.Time]
+	period      *ui.Signal[calendar.DateRange]
 	events      int
-	draftMoment func() time.Time // The range picker exposes its draft through the calendar.
+	draftMoment func() time.Time
 }
 
 func presetDay(day int) time.Time {
@@ -34,48 +38,74 @@ func presetRange(day int) calendar.DateRange {
 
 func newPresetForm(t *testing.T, form string, choices ...presetChoice) *presetForm {
 	t.Helper()
-	f := &presetForm{choices: choices, moment: presetDay(4), period: presetRange(4)}
+	f := &presetForm{
+		choices:     ui.NewSignalFunc(slices.Clone(choices), nil),
+		readOnly:    ui.NewSignal(false),
+		constraints: ui.NewSignalFunc(calendar.DateConstraints{}, nil),
+		moment:      ui.NewSignal(presetDay(4)),
+		period:      ui.NewSignal(presetRange(4)),
+	}
 	var inline calendar.DateReelState
-	popup := calendar.DateReelFieldState{Open: true}
-	field := calendar.DateFieldState{Open: true}
+	var popup calendar.DateReelFieldState
+	popup.SetOpen(true)
+	var field calendar.DateFieldState
+	field.SetOpen(true)
+
 	recordMoment := func(value time.Time) {
 		f.events++
-		if value != f.moment {
-			t.Fatalf("callback %v preceded binding %v", value, f.moment)
+		if value != f.moment.Peek() {
+			t.Fatalf("callback %v preceded binding %v", value, f.moment.Peek())
 		}
 	}
-	f.view = ui.NewTester(func(c *ui.Context) {
-		c.DisableAnimations()
-		ui.Column(c).Fill().Padding(16).Children(func() {
+	f.view = testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 			if form == "range" {
-				var presets []calendar.DateRangePreset
-				for _, p := range f.choices {
-					presets = append(presets, calendar.DateRangePreset{ID: p.id, Label: p.label, Range: presetRange(p.day)})
-				}
-				calendar.DateRangePicker(c, &field, &f.period, calendar.DateRangePickerOptions{
-					Today: presetDay(4), Label: "Period", ReadOnly: f.readOnly, Constraints: f.constraints,
-					Presets: presets,
+				calendar.DateRangePicker(&field, f.period, calendar.DateRangePickerOptions{
+					Today:           presetDay(4),
+					Label:           "Period",
+					ReadOnlyFunc:    f.readOnly.Get,
+					ConstraintsFunc: f.constraints.Get,
+					PresetsFunc: func() []calendar.DateRangePreset {
+						cs := f.choices.Get()
+						presets := make([]calendar.DateRangePreset, len(cs))
+						for i, p := range cs {
+							presets[i] = calendar.DateRangePreset{ID: p.id, Label: p.label, Range: presetRange(p.day)}
+						}
+						return presets
+					},
 					OnChange: func(value calendar.DateRange) {
 						f.events++
-						if value != f.period {
-							t.Fatalf("callback %v preceded binding %v", value, f.period)
+						if value != f.period.Peek() {
+							t.Fatalf("callback %v preceded binding %v", value, f.period.Peek())
 						}
 					},
 				})
 				return
 			}
-			o := calendar.DateReelOptions{Today: presetDay(4), Label: "Schedule", ConfirmLabel: "Apply", ReadOnly: f.readOnly, Constraints: f.constraints}
-			for _, p := range f.choices {
-				o.Presets = append(o.Presets, calendar.DateReelPreset{ID: p.id, Label: p.label, Time: presetDay(p.day)})
+			o := calendar.DateReelOptions{
+				Today:           presetDay(4),
+				Label:           "Schedule",
+				ConfirmLabel:    "Apply",
+				ReduceMotion:    true,
+				ReadOnlyFunc:    f.readOnly.Get,
+				ConstraintsFunc: f.constraints.Get,
+				PresetsFunc: func() []calendar.DateReelPreset {
+					cs := f.choices.Get()
+					presets := make([]calendar.DateReelPreset, len(cs))
+					for i, p := range cs {
+						presets[i] = calendar.DateReelPreset{ID: p.id, Label: p.label, Time: presetDay(p.day)}
+					}
+					return presets
+				},
 			}
 			if form == "inline" {
 				o.OnConfirm = recordMoment
-				calendar.DateReel(c, &inline, &f.moment, o)
+				calendar.DateReel(&inline, f.moment, o)
 			} else {
-				calendar.DateReelPicker(c, &popup, &f.moment, calendar.DateReelPickerOptions{DateReelOptions: o, OnChange: recordMoment})
+				calendar.DateReelPicker(&popup, f.moment, calendar.DateReelPickerOptions{DateReelOptions: o, OnChange: recordMoment})
 			}
 		})
-	}, 960, 820)
+	}, testkit.WithSize(960, 820), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	switch form {
 	case "inline":
 		f.draftMoment = inline.Draft
@@ -88,8 +118,8 @@ func newPresetForm(t *testing.T, form string, choices ...presetChoice) *presetFo
 
 func (f *presetForm) checkDraft(t *testing.T, day int) {
 	t.Helper()
-	if f.moment != presetDay(4) || f.period != presetRange(4) || f.events != 0 {
-		t.Fatalf("preset committed before Apply: moment=%v range=%v callbacks=%d", f.moment, f.period, f.events)
+	if f.moment.Peek() != presetDay(4) || f.period.Peek() != presetRange(4) || f.events != 0 {
+		t.Fatalf("preset committed before Apply: moment=%v range=%v callbacks=%d", f.moment.Peek(), f.period.Peek(), f.events)
 	}
 	if f.draftMoment != nil {
 		if got := f.draftMoment(); got != presetDay(day) {
@@ -99,24 +129,24 @@ func (f *presetForm) checkDraft(t *testing.T, day int) {
 	}
 	for d := day - 1; d <= day+2; d++ {
 		cell, ok := f.view.AccessByRole(ui.RoleButton, presetDay(d).Format("January 2, 2006"))
-		if !ok || cell.Checked != (d == day || d == day+1) {
-			t.Fatalf("day %d selected=%t present=%t, want range %d–%d", d, cell.Checked, ok, day, day+1)
+		if !ok || cell.Selected != (d == day || d == day+1) {
+			t.Fatalf("day %d selected=%t present=%t, want range %d–%d", d, cell.Selected, ok, day, day+1)
 		}
 	}
 }
 
 func (f *presetForm) apply(t *testing.T, day int) {
 	t.Helper()
-	calClick(t, f.view, "Apply")
+	calClick(t, f.view.Tester, "Apply")
 	if f.events != 1 {
 		t.Fatalf("Apply called back %d times", f.events)
 	}
 	if f.draftMoment == nil {
-		if f.period != presetRange(day) {
-			t.Fatalf("committed range = %v, want %v", f.period, presetRange(day))
+		if f.period.Peek() != presetRange(day) {
+			t.Fatalf("committed range = %v, want %v", f.period.Peek(), presetRange(day))
 		}
-	} else if f.moment != presetDay(day) {
-		t.Fatalf("committed moment = %v, want %v", f.moment, presetDay(day))
+	} else if f.moment.Peek() != presetDay(day) {
+		t.Fatalf("committed moment = %v, want %v", f.moment.Peek(), presetDay(day))
 	}
 }
 
@@ -136,23 +166,26 @@ func TestPresetReleaseUsesCurrentOwner(t *testing.T) {
 		} {
 			t.Run(form+"/"+tc.name, func(t *testing.T) {
 				f := newPresetForm(t, form, presetChoice{tc.firstID, "First", 8}, presetChoice{tc.before, "Later", 6})
-				button, ok := f.view.AccessByRole(ui.RoleButton, "Later")
+				btn, ok := f.view.AccessByRole(ui.RoleButton, "Later")
 				if !ok {
 					t.Fatal("missing Later button")
 				}
-				x, y := button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2
-				f.view.Press(x, y)
-				f.choices[1] = presetChoice{tc.after, "Later", 18}
-				f.readOnly = tc.name == "read-only"
+				pt := ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2}
+				f.view.Press(pt, 0)
+				nextChoices := slices.Clone(f.choices.Peek())
+				nextChoices[1] = presetChoice{tc.after, "Later", 18}
+				f.choices.Set(nextChoices)
+				f.readOnly.Set(tc.name == "read-only")
 				if tc.name == "blocked" {
-					f.constraints.Max = presetDay(12)
+					f.constraints.Set(calendar.DateConstraints{Max: presetDay(12)})
 				}
-				f.view.Release(x, y)
+				f.view.Release(pt)
 				f.checkDraft(t, tc.wantDraft)
 
-				f.readOnly, f.constraints = false, calendar.DateConstraints{}
+				f.readOnly.Set(false)
+				f.constraints.Set(calendar.DateConstraints{})
 				f.view.Frame()
-				calClick(t, f.view, "Later")
+				calClick(t, f.view.Tester, "Later")
 				f.checkDraft(t, 18)
 				f.apply(t, 18)
 			})
@@ -163,13 +196,15 @@ func TestPresetReleaseUsesCurrentOwner(t *testing.T) {
 func TestPresetKeyboardFocusFollowsOccurrence(t *testing.T) {
 	for _, form := range []string{"inline", "popup", "range"} {
 		t.Run(form, func(t *testing.T) {
-			f := newPresetForm(t, form,
-				presetChoice{"", "Morning", 6}, presetChoice{"preset-0", "Evening", 8},
-				presetChoice{"", "Weekend", 10}, presetChoice{"work", "First shift", 12},
-				presetChoice{"work", "Second shift", 14})
-			calClick(t, f.view, "Morning")
+			initial := []presetChoice{
+				{"", "Morning", 6}, {"preset-0", "Evening", 8},
+				{"", "Weekend", 10}, {"work", "First shift", 12},
+				{"work", "Second shift", 14},
+			}
+			f := newPresetForm(t, form, initial...)
+			calClick(t, f.view.Tester, "Morning")
 			f.checkDraft(t, 6)
-			for _, p := range f.choices[1:] {
+			for _, p := range initial[1:] {
 				f.view.Key(0, ui.KeyTab)
 				if !f.view.Focused(p.label) {
 					t.Fatalf("Tab missed %q", p.label)
@@ -179,7 +214,7 @@ func TestPresetKeyboardFocusFollowsOccurrence(t *testing.T) {
 			}
 
 			// The second shift moves but remains the second occurrence of its ID.
-			f.choices = []presetChoice{{"work", "First shift", 12}, {"work", "Late shift", 18}, {"other", "Weekend", 10}}
+			f.choices.Set([]presetChoice{{"work", "First shift", 12}, {"work", "Late shift", 18}, {"other", "Weekend", 10}})
 			f.view.Frame()
 			if !f.view.Focused("Late shift") {
 				t.Fatal("second shift lost focus when it moved")
@@ -195,8 +230,8 @@ func TestPresetFocusAcrossHostUpdates(t *testing.T) {
 	for _, form := range []string{"inline", "popup", "range"} {
 		t.Run(form, func(t *testing.T) {
 			f := newPresetForm(t, form, presetChoice{"work", "Work", 6}, presetChoice{"", "Lunch", 8}, presetChoice{"end", "End", 10})
-			calClick(t, f.view, "Work")
-			f.choices = []presetChoice{{"", "Early", 12}, {"", "Lunch", 14}, {"work", "Work", 16}}
+			calClick(t, f.view.Tester, "Work")
+			f.choices.Set([]presetChoice{{"", "Early", 12}, {"", "Lunch", 14}, {"work", "Work", 16}})
 			f.view.Frame()
 			if !f.view.Focused("Work") {
 				t.Fatal("named preset lost focus when moved")
@@ -204,9 +239,11 @@ func TestPresetFocusAcrossHostUpdates(t *testing.T) {
 			f.view.Key(0, ui.KeySpace)
 			f.checkDraft(t, 16)
 
-			calClick(t, f.view, "Lunch")
-			f.choices[0].id = "early"
-			f.choices[1] = presetChoice{"", "Noon", 18}
+			calClick(t, f.view.Tester, "Lunch")
+			next := slices.Clone(f.choices.Peek())
+			next[0].id = "early"
+			next[1] = presetChoice{"", "Noon", 18}
+			f.choices.Set(next)
 			f.view.Frame()
 			if !f.view.Focused("Noon") {
 				t.Fatal("anonymous preset lost focus when an earlier slot gained an ID")

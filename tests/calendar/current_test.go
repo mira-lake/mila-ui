@@ -6,8 +6,11 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCalendarCurrentUnitShortcutAdoption(t *testing.T) {
@@ -31,53 +34,54 @@ func TestCalendarCurrentUnitShortcutAdoption(t *testing.T) {
 				} else if tc.mode == calendar.CalendarYear {
 					original = calDay(2025, 1, 1)
 				}
-				value, events := original, 0
+				value := ui.NewSignal(original)
+				events := 0
 				var state calendar.DateFieldState
 				first := time.Monday
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c).Padding(16).Children(func() {
-						calendar.DatePicker(c, &state, &value, calendar.DatePickerOptions{
+				tt := testkit.New(t, func() {
+					ui.Column().Style(s.Padding(16)).Children(func() {
+						calendar.DatePicker(&state, value, calendar.DatePickerOptions{
 							Label: "Due", Mode: tc.mode, Today: today, ShowToday: true,
 							WeekStartsOn: &first, Confirm: confirm,
 							OnChange: func(d time.Time) {
 								events++
-								if d != value {
+								if d != value.Peek() {
 									t.Fatal("callback before binding")
 								}
 							},
 						})
 					})
-				}, 390, 650)
+				}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
 				tt.SetLocale("en")
-				calClick(t, tt, "Due")
-				calClick(t, tt, tc.label)
+				calClick(t, tt.Tester, "Due")
+				calClick(t, tt.Tester, tc.label)
 				if confirm {
-					if value != original || events != 0 || !state.Open {
-						t.Fatal("shortcut adopted before confirmation", value, events, state.Open)
+					if value.Peek() != original || events != 0 || !state.Open() {
+						t.Fatal("shortcut adopted before confirmation", value.Peek(), events, state.Open())
 					}
-					calClick(t, tt, "Cancel")
-					calClick(t, tt, "Due")
-					calClick(t, tt, "Apply")
-					if value != original {
-						t.Fatal("cancelled shortcut survived reopening", value)
+					calClick(t, tt.Tester, "Cancel")
+					calClick(t, tt.Tester, "Due")
+					calClick(t, tt.Tester, "Apply")
+					if value.Peek() != original {
+						t.Fatal("cancelled shortcut survived reopening", value.Peek())
 					}
 					events = 0
-					calClick(t, tt, "Due")
-					calClick(t, tt, tc.label)
-					calClick(t, tt, "Apply")
+					calClick(t, tt.Tester, "Due")
+					calClick(t, tt.Tester, tc.label)
+					calClick(t, tt.Tester, "Apply")
 				}
 				want := calDay(2026, tc.month, tc.day)
-				if !value.Equal(want) || value.Location() != today.Location() || events != 1 || state.Open {
-					t.Fatal("current-unit shortcut did not adopt and close", value, want, events, state.Open)
+				if !value.Peek().Equal(want) || value.Peek().Location() != today.Location() || events != 1 || state.Open() {
+					t.Fatal("current-unit shortcut did not adopt and close", value.Peek(), want, events, state.Open())
 				}
 				// Explicit same-value adoption still notifies the host exactly once.
-				calClick(t, tt, "Due")
-				calClick(t, tt, tc.label)
+				calClick(t, tt.Tester, "Due")
+				calClick(t, tt.Tester, tc.label)
 				if confirm {
-					calClick(t, tt, "Apply")
+					calClick(t, tt.Tester, "Apply")
 				}
-				if !value.Equal(want) || events != 2 || state.Open {
-					t.Fatal("same-value adoption", value, events, state.Open)
+				if !value.Peek().Equal(want) || events != 2 || state.Open() {
+					t.Fatal("same-value adoption", value.Peek(), events, state.Open())
 				}
 			})
 		}
@@ -102,19 +106,19 @@ func TestCalendarCurrentShortcutValidatesWholeUnit(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var state calendar.State
 			events := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				calendar.Calendar(c, &state, calendar.Options{
+			tt := testkit.New(t, func() {
+				calendar.Calendar(&state, calendar.Options{
 					Mode: tc.mode, Today: calDay(2026, 11, 12), ShowToday: true,
 					Constraints: tc.constraints, ReadOnly: tc.readOnly, Disabled: tc.disabled,
 					OnChange: func(calendar.CalendarValue) { events++ },
 				})
-			}, 390, 650)
+			}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
 			b, ok := tt.AccessByRole(ui.RoleButton, tc.label)
 			if !ok || !b.Disabled {
 				t.Fatal("invalid current-unit shortcut is enabled", b, tt.Texts())
 			}
-			tt.ClickAt(b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2})
 			if events != 0 {
 				t.Fatal("disabled shortcut emitted a selection", events)
 			}
@@ -127,17 +131,18 @@ func TestCalendarCollectionCurrentActionOnlyNavigates(t *testing.T) {
 		t.Run(fmt.Sprint(mode), func(t *testing.T) {
 			var state calendar.State
 			original := calendar.CalendarValue{DateRange: calendar.DateRange{Start: calDay(2025, 1, 3)}, Days: []time.Time{calDay(2025, 1, 3)}}
-			value, events := original, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				calendar.Calendar(c, &state, calendar.Options{
-					Mode: mode, Value: value, Today: calDay(2026, 11, 12), ShowToday: true, Months: 2,
-					ReadOnly: true, OnChange: func(v calendar.CalendarValue) { value = v; events++ },
+			value := ui.NewSignalFunc(original, nil)
+			events := 0
+			tt := testkit.New(t, func() {
+				calendar.Calendar(&state, calendar.Options{
+					Mode: mode, ValueFunc: value.Get, Today: calDay(2026, 11, 12), ShowToday: true, Months: 2,
+					ReadOnly: true, OnChange: func(v calendar.CalendarValue) { value.Set(v); events++ },
 				})
-			}, 900, 500)
+			}, testkit.WithSize(900, 500), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
-			calClick(t, tt, "Back to today")
-			if value.DateRange != original.DateRange || !slices.Equal(value.Days, original.Days) || events != 0 {
-				t.Fatal("collection navigation changed a selection", value, events)
+			calClick(t, tt.Tester, "Back to today")
+			if value.Peek().DateRange != original.DateRange || !slices.Equal(value.Peek().Days, original.Days) || events != 0 {
+				t.Fatal("collection navigation changed a selection", value.Peek(), events)
 			}
 			if !tt.HasText("November 2026") {
 				t.Fatal("navigation did not return to today", tt.Texts())
@@ -146,7 +151,7 @@ func TestCalendarCollectionCurrentActionOnlyNavigates(t *testing.T) {
 			if !ok || !action.Disabled {
 				t.Fatal("already-visible navigation is still enabled", action)
 			}
-			calClick(t, tt, "Next page")
+			calClick(t, tt.Tester, "Next page")
 			action, ok = tt.AccessByRole(ui.RoleButton, "Back to today")
 			if !ok || action.Disabled {
 				t.Fatal("navigation stayed disabled after leaving today", action)
@@ -159,23 +164,23 @@ func TestCalendarCurrentShortcutWeekStartAndZoom(t *testing.T) {
 	for _, first := range []time.Weekday{time.Sunday, time.Monday} {
 		t.Run(first.String(), func(t *testing.T) {
 			var state calendar.State
-			var value calendar.CalendarValue
+			value := ui.NewSignalFunc(calendar.CalendarValue{}, nil)
 			today := calDay(2027, 1, 3) // Sunday; Monday-first week begins in 2026.
-			tt := ui.NewTester(func(c *ui.Context) {
-				calendar.Calendar(c, &state, calendar.Options{
+			tt := testkit.New(t, func() {
+				calendar.Calendar(&state, calendar.Options{
 					Mode: calendar.CalendarWeek, Today: today, ShowToday: true, WeekStartsOn: &first,
-					Value: value, OnChange: func(v calendar.CalendarValue) { value = v },
+					ValueFunc: value.Get, OnChange: func(v calendar.CalendarValue) { value.Set(v) },
 				})
-			}, 390, 650)
+			}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
-			calClick(t, tt, "January 2027") // The month navigation view must not change shortcut semantics.
-			calClick(t, tt, "This week")
+			calClick(t, tt.Tester, "January 2027") // The month navigation view must not change shortcut semantics.
+			calClick(t, tt.Tester, "This week")
 			want := today
 			if first == time.Monday {
 				want = calDay(2026, 12, 28)
 			}
-			if !value.Start.Equal(want) || !value.End.Equal(want.AddDate(0, 0, 6)) {
-				t.Fatal("wrong week boundary", value)
+			if !value.Peek().Start.Equal(want) || !value.Peek().End.Equal(want.AddDate(0, 0, 6)) {
+				t.Fatal("wrong week boundary", value.Peek())
 			}
 		})
 	}

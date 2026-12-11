@@ -1,6 +1,7 @@
 package calendar
 
 import (
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -16,109 +17,142 @@ var reelSnapSpring = ui.Animation{
 	},
 }
 
-func (d reelDrum) beginDrag(y float32) {
-	d.state.core.BeginDrag(d.index, y, d.domain)
+type reelDragSample struct {
+	at time.Time
+	y  float32
 }
 
-func (d reelDrum) trackDrag(e ui.Element) {
-	col := d.col
-	_, dy, held := e.Dragged()
-	if d.unavailable || d.options.ReadOnly {
-		return
+// reelDragTracker tracks pointer samples over a short trailing window so fling
+// release velocity matches native drag trackers without heap allocations.
+type reelDragTracker struct {
+	samples [8]reelDragSample
+	count   int
+	head    int
+	lastY   float32
+}
+
+func (t *reelDragTracker) reset(at time.Time, y float32) {
+	t.samples[0] = reelDragSample{at: at, y: y}
+	t.count = 1
+	t.head = 1
+	t.lastY = y
+}
+
+func (t *reelDragTracker) push(at time.Time, y float32) float32 {
+	dy := y - t.lastY
+	t.lastY = y
+	t.samples[t.head] = reelDragSample{at: at, y: y}
+	t.head = (t.head + 1) % len(t.samples)
+	if t.count < len(t.samples) {
+		t.count++
 	}
-	if e.PressCanceled() {
-		if col.Dragging {
-			d.state.core.AbortDrag(d.domain)
+	return dy
+}
+
+func (t *reelDragTracker) velocity(now time.Time) (vy float32, ok bool) {
+	if t.count < 2 {
+		return 0, false
+	}
+	latestIdx := (t.head - 1 + len(t.samples)) % len(t.samples)
+	latest := t.samples[latestIdx]
+	const window = 100 * time.Millisecond
+	if now.Sub(latest.at) > window {
+		return 0, false
+	}
+	oldest := latest
+	for i := 1; i < t.count; i++ {
+		idx := (latestIdx - i + len(t.samples)) % len(t.samples)
+		s := t.samples[idx]
+		if latest.at.Sub(s.at) > window {
+			break
 		}
-		col.WheelAcc = 0
-		return
+		oldest = s
 	}
-	// Capture follows the native key. Only the owner of the down event
-	// consumes its moves, including the last delta delivered after release.
-	if !col.Dragging {
-		return
+	dt := latest.at.Sub(oldest.at).Seconds()
+	if dt <= 1e-4 {
+		return 0, false
 	}
-	if held {
-		if rawSlot, ok := col.UpdateDrag(dy, d.rowH); ok {
-			d.applySlot(rawSlot, false)
+	v := float32(float64(latest.y-oldest.y) / dt)
+	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
+		return 0, false
+	}
+	return v, true
+}
+
+// reelColumnMotion owns one mounted column's paint-time Animated position and
+// mirrors its Settled state through a signal so Draw never calls Settled().
+type reelColumnMotion struct {
+	anim       *ui.Animated
+	settledSig *ui.Signal[bool]
+	lastTarget float32
+	hasTarget  bool
+}
+
+func newReelColumnMotion(initial float32, onSettle func(*reelColumnMotion)) *reelColumnMotion {
+	anim := ui.NewAnimated(initial, reelSnapSpring)
+	settledSig := ui.NewSignal(true).OwnedWrite()
+	m := &reelColumnMotion{
+		anim:       anim,
+		settledSig: settledSig,
+		lastTarget: initial,
+		hasTarget:  true,
+	}
+	initialized := false
+	ui.Watch(anim.Settled, func(settled, _ bool) {
+		settledSig.Set(settled)
+		if initialized && settled && onSettle != nil {
+			onSettle(m)
 		}
+		initialized = true
+	})
+	return m
+}
+
+func (m *reelColumnMotion) jumpAtRest(v float32) {
+	m.lastTarget = v
+	m.hasTarget = true
+	m.anim.Jump(v)
+	m.anim.Stop()
+}
+
+func (m *reelColumnMotion) sync(col *calendarcore.ReelColumnState, domain calendarcore.ReelDomain, spec calendarcore.ReelColSpec, draft time.Time, reduced, unavailable bool) {
+	if col == nil {
 		return
 	}
-	col.Dragging = false
-	if col.DragMoved {
-		d.finishDrag(e)
-	}
-}
-
-func (d reelDrum) finishDrag(e ui.Element) {
-	_, vy, ended := e.DragEnded()
-	slot := d.col.ComputeFlingTarget(vy, d.rowH, ended, d.reduced, ui.Project)
-	d.applySlot(slot, true)
-}
-
-func (d reelDrum) release(ev ui.InputEvent) bool {
-	col := d.col
-	if ev.Canceled {
-		col.WheelAcc = 0
-		if col.Dragging {
-			d.state.core.AbortDrag(d.domain)
-		}
-		return false
-	}
-	if ev.Button != 0 || !col.Dragging || d.unavailable || d.options.ReadOnly {
-		return false
-	}
-	if !col.ShouldTapRelease(ev.Y) {
-		return false
-	}
-	col.Dragging = false
-	if slot, ok := calendarcore.TapReelSlot(col.Shown, d.radius, d.rowH, ev.Y-d.height/2, d.spec); ok {
-		d.applySlot(slot, true)
-		return true
-	}
-	return false
-}
-
-func (d reelDrum) scroll(ev ui.InputEvent) bool {
-	// Keep vertical wheel input within the reel, including in read-only mode.
-	steps, consumed := d.col.AccumulateWheel(ev.DY, ev.Precise, d.options.ReadOnly, ev.Time, 260*time.Millisecond, d.rowH)
-	if steps != 0 {
-		d.step(steps)
-	}
-	return consumed
-}
-
-func (d reelDrum) position(elem ui.Element) bool {
-	col := d.col
-
-	var shown float32
+	still := reduced || unavailable
 	switch {
-	case col.Dragging && col.DragMoved && !col.ForceJump:
+	case col.Dragging && col.DragMoved && !col.ForceJump && !unavailable:
 		vis := col.DragRaw
-		if d.reduced {
-			vis = float32(calendarcore.NearestReelSlot(vis, d.domain.IndexFor(d.state.core.Draft, d.spec.Kind), d.spec))
-		} else if !d.spec.Cyclic {
-			_, hi := calendarcore.ColumnBoundsRange(d.spec, d.state.core.Draft)
+		if reduced {
+			vis = float32(calendarcore.NearestReelSlot(vis, domain.IndexFor(draft, spec.Kind), spec))
+		} else if !spec.Cyclic {
+			_, hi := calendarcore.ColumnBoundsRange(spec, draft)
 			vis = ui.Rubberband(vis, 0, float32(hi), 2.1)
 		}
-		shown = elem.Jump("pos", vis)
-	case d.reduced || col.ForceJump:
+		col.Shown = vis
+		m.jumpAtRest(vis)
+	case still || col.ForceJump:
 		col.ForceJump = false
 		col.UseFlingVel = false
-		shown = elem.Jump("pos", col.Target)
+		col.Shown = col.Target
+		if !m.hasTarget || m.lastTarget != col.Target || !m.settledSig.Peek() || m.anim.Peek() != col.Target {
+			m.jumpAtRest(col.Target)
+		}
 	default:
-		anim := reelSnapSpring
-		if col.UseFlingVel {
-			anim.Spring.Velocity = col.FlingVel
-			col.UseFlingVel = false
+		if !m.hasTarget || m.lastTarget != col.Target || col.UseFlingVel {
+			anim := reelSnapSpring
+			useFling := col.UseFlingVel
+			if useFling {
+				anim.Spring.Velocity = col.FlingVel
+				col.UseFlingVel = false
+			}
+			m.lastTarget = col.Target
+			m.hasTarget = true
+			if m.anim.Peek() != col.Target || useFling {
+				m.settledSig.Set(false)
+			}
+			m.anim.Animate(col.Target, anim)
 		}
-		shown = elem.AnimateTo("pos", col.Target, anim)
-		if canon, snapped := calendarcore.CanonicalCyclicTarget(shown, col.Target, d.spec.Count, d.spec.Cyclic, elem.Settled("pos")); snapped {
-			col.Target = canon
-			shown = elem.Jump("pos", canon)
-		}
+		col.Shown = m.anim.Peek()
 	}
-	col.Shown = shown
-
-	return calendarcore.IsReelColumnMoving(col.Dragging, elem.Settled("pos"), shown, col.Target)
 }

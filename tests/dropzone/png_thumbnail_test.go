@@ -10,7 +10,9 @@ import (
 	"runtime"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
 
@@ -31,9 +33,9 @@ func checkThumbnailColor(t *testing.T, bmp *ui.Bitmap, want color.RGBA) {
 	if bmp == nil {
 		t.Fatal("missing thumbnail")
 	}
-	view := ui.NewTester(func(c *ui.Context) {
-		ui.Image(c, bmp).Size(24, 24).Fit(ui.Cover)
-	}, 24, 24)
+	view := testkit.New(t, func() {
+		ui.Image(bmp).Fit(ui.Cover).Style(s.Size(24, 24))
+	}, testkit.WithSize(24, 24))
 	if got := view.Image().RGBAAt(12, 12); got != want {
 		t.Fatalf("painted thumbnail center = %v, want %v", got, want)
 	}
@@ -71,7 +73,7 @@ func addMemoryPNG(t *testing.T, s *dropzone.State, source string, original, repl
 			t.Fatal("PNG selection failed")
 		}
 	case "queued":
-		if !s.EnqueuePNGBytes(ui.Services{}, "image.png", input) {
+		if !s.EnqueuePNGBytes(nil, "image.png", input) {
 			t.Fatal("PNG preparation was not admitted")
 		}
 		copy(input, replacement)

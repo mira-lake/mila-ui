@@ -46,6 +46,7 @@ func (s *State) AddPNGBytes(name string, pngData []byte) (Item, bool) {
 
 // AddCandidates validates candidates against Accept, SingleFile, MaxFiles, and MaxSize,
 // assigns unique item identities, decodes bounded image thumbnails, and starts uploads when configured.
+// Call AddCandidates on the State's owning UI thread (or single-threaded headlessly).
 func (s *State) AddCandidates(incoming []Candidate) []Item {
 	return s.addCandidates(incoming, false)
 }
@@ -224,6 +225,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 			s.beginUpload(epoch, it.ID, upload, false)
 		}
 	}
+	s.bump()
 	if fromPreparationQueue {
 		return nil // The view observes State directly and needs no extra data copies.
 	}

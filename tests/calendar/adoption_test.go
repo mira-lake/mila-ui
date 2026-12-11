@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -18,15 +20,14 @@ func TestCalendarMultiplePayloadDoesNotAliasCallerDays(t *testing.T) {
 	value := calendar.CalendarValue{Days: backing}
 	var state calendar.State
 	var got calendar.CalendarValue
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		c.Key("multiple")
-		calendar.Calendar(c, &state, calendar.Options{
+	tt := testkit.New(t, func() {
+		calendar.Calendar(&state, calendar.Options{
 			Today: today, Mode: calendar.CalendarMultiple, Value: value,
 			OnChange: func(v calendar.CalendarValue) { got = v },
 		})
-	}, 390, 650)
-	calClick(t, tt, "November 12, 2026")
+	}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("en")
+	calClick(t, tt.Tester, "November 12, 2026")
 	if !slices.Equal(backing, original) || len(got.Days) != 1 || got.Days[0] != backing[0] {
 		t.Fatal("multiple removal mutated the caller's backing array", backing, got)
 	}
@@ -34,7 +35,7 @@ func TestCalendarMultiplePayloadDoesNotAliasCallerDays(t *testing.T) {
 	if !slices.Equal(backing, original) {
 		t.Fatal("emitted multiple payload aliases caller days")
 	}
-	calClick(t, tt, "November 13, 2026")
+	calClick(t, tt.Tester, "November 13, 2026")
 	if len(got.Days) != 3 || got.Days[0].Day() != 12 || got.Days[1].Day() != 13 || got.Days[2].Day() != 14 || !slices.Equal(backing, original) {
 		t.Fatal("multiple insertion failed detached sorting", backing, got)
 	}
@@ -43,27 +44,26 @@ func TestCalendarMultiplePayloadDoesNotAliasCallerDays(t *testing.T) {
 func TestCalendarRangeDraftSequence(t *testing.T) {
 	today := calDay(2026, 11, 12)
 	var state calendar.State
-	var value calendar.CalendarValue
+	value := ui.NewSignalFunc(calendar.CalendarValue{}, nil)
 	events := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		c.Key("range")
-		calendar.Calendar(c, &state, calendar.Options{
-			Today: today, Value: value, Mode: calendar.CalendarRange,
-			OnChange: func(v calendar.CalendarValue) { value = v; events++ },
+	tt := testkit.New(t, func() {
+		calendar.Calendar(&state, calendar.Options{
+			Today: today, ValueFunc: value.Get, Mode: calendar.CalendarRange,
+			OnChange: func(v calendar.CalendarValue) { value.Set(v); events++ },
 		})
-	}, 390, 650)
-	calClick(t, tt, "November 16, 2026")
-	if value.Start.Day() != 16 || !value.End.IsZero() {
-		t.Fatal("first range pick was not start-only", value)
+	}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
+	tt.SetLocale("en")
+	calClick(t, tt.Tester, "November 16, 2026")
+	if value.Peek().Start.Day() != 16 || !value.Peek().End.IsZero() {
+		t.Fatal("first range pick was not start-only", value.Peek())
 	}
-	calClick(t, tt, "November 12, 2026")
-	if value.Start.Day() != 12 || value.End.Day() != 16 {
-		t.Fatal("second range pick was not ordered", value)
+	calClick(t, tt.Tester, "November 12, 2026")
+	if value.Peek().Start.Day() != 12 || value.Peek().End.Day() != 16 {
+		t.Fatal("second range pick was not ordered", value.Peek())
 	}
-	calClick(t, tt, "November 19, 2026")
-	if value.Start.Day() != 19 || !value.End.IsZero() || events != 3 {
-		t.Fatal("third range pick did not start a new draft", value, events)
+	calClick(t, tt.Tester, "November 19, 2026")
+	if value.Peek().Start.Day() != 19 || !value.Peek().End.IsZero() || events != 3 {
+		t.Fatal("third range pick did not start a new draft", value.Peek(), events)
 	}
 }
 
@@ -71,37 +71,36 @@ func TestCalendarPickerRetainsCandidateAndReopensLatestHost(t *testing.T) {
 	for _, dismissal := range []string{"Cancel", "Escape", "outside", "Apply"} {
 		t.Run(dismissal, func(t *testing.T) {
 			today := calDay(2026, 11, 12)
-			day := today
+			day := ui.NewSignal(today)
 			var state calendar.DateFieldState
 			events := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Padding(16).Children(func() {
-					c.Key("date")
-					calendar.DatePicker(c, &state, &day, calendar.DatePickerOptions{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(16)).Children(func() {
+					calendar.DatePicker(&state, day, calendar.DatePickerOptions{
 						Label: "Due", Today: today, Confirm: true,
 						OnChange: func(d time.Time) {
 							events++
-							if d != day {
+							if d != day.Peek() {
 								t.Fatal("callback preceded binding")
 							}
 						},
 					})
 				})
-			}, 390, 650)
-			calClick(t, tt, "Due")
-			calClick(t, tt, "November 16, 2026")
-			day = today.AddDate(0, 0, 7) // A host update must not replace an open draft.
+			}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
+			tt.SetLocale("en")
+			calClick(t, tt.Tester, "Due")
+			calClick(t, tt.Tester, "November 16, 2026")
+			day.Set(today.AddDate(0, 0, 7)) // A host update must not replace an open draft.
 			tt.Frame()
 			switch dismissal {
 			case "Cancel":
-				calClick(t, tt, "取消")
+				calClick(t, tt.Tester, "Cancel")
 			case "Escape":
 				tt.Key(0, ui.KeyEscape)
 			case "outside":
-				tt.ClickAt(388, 4)
+				tt.ClickAt(ui.Point{X: 388, Y: 4})
 			case "Apply":
-				calClick(t, tt, "确定")
+				calClick(t, tt.Tester, "Apply")
 			}
 			tt.Frame()
 			tt.Frame()
@@ -109,13 +108,13 @@ func TestCalendarPickerRetainsCandidateAndReopensLatestHost(t *testing.T) {
 			if dismissal == "Apply" {
 				wantDay, wantEvents = 16, 1
 			}
-			if state.Open || day.Day() != wantDay || events != wantEvents {
-				t.Fatal("open draft/host ownership failed", day, state.Open, events)
+			if state.Open() || day.Peek().Day() != wantDay || events != wantEvents {
+				t.Fatal("open draft/host ownership failed", day.Peek(), state.Open(), events)
 			}
-			calClick(t, tt, "Due")
-			calClick(t, tt, "确定")
-			if day.Day() != wantDay || events != wantEvents+1 {
-				t.Fatal("reopening did not adopt latest host exactly once", day, events)
+			calClick(t, tt.Tester, "Due")
+			calClick(t, tt.Tester, "Apply")
+			if day.Peek().Day() != wantDay || events != wantEvents+1 {
+				t.Fatal("reopening did not adopt latest host exactly once", day.Peek(), events)
 			}
 		})
 	}
@@ -133,35 +132,34 @@ func TestCalendarRangeApplyUsesCurrentConstraints(t *testing.T) {
 		{"MaxDays", calendar.DateConstraints{MaxDays: 2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			value := calendar.DateRange{Start: today.AddDate(0, 0, -2), End: today}
-			host := value
-			current := calendar.DateConstraints{}
+			initial := calendar.DateRange{Start: today.AddDate(0, 0, -2), End: today}
+			value := ui.NewSignal(initial)
+			current := ui.NewSignalFunc(calendar.DateConstraints{}, nil)
 			var state calendar.DateFieldState
 			events := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Padding(16).Children(func() {
-					c.Key("range")
-					calendar.DateRangePicker(c, &state, &value, calendar.DateRangePickerOptions{
-						Label: "Period", Today: today, Constraints: current,
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(16)).Children(func() {
+					calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
+						Label: "Period", Today: today, ConstraintsFunc: current.Get,
 						OnChange: func(calendar.DateRange) { events++ },
 					})
 				})
-			}, 390, 650)
-			calClick(t, tt, "Period")
-			calClick(t, tt, "November 12, 2026")
-			calClick(t, tt, "November 14, 2026")
-			current = tc.constraints
+			}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
+			tt.SetLocale("en")
+			calClick(t, tt.Tester, "Period")
+			calClick(t, tt.Tester, "November 12, 2026")
+			calClick(t, tt.Tester, "November 14, 2026")
+			current.Set(tc.constraints)
 			tt.Frame()
-			_ = tt.Click("确定")
-			if value != host || events != 0 || !state.Open {
-				t.Fatal("current constraints failed to reject draft without erasing host", value, events)
+			_ = tt.Click("Apply")
+			if value.Peek() != initial || events != 0 || !state.Open() {
+				t.Fatal("current constraints failed to reject draft without erasing host", value.Peek(), events)
 			}
-			current = calendar.DateConstraints{}
+			current.Set(calendar.DateConstraints{})
 			tt.Frame()
-			calClick(t, tt, "确定")
-			if value.Start.Day() != 12 || value.End.Day() != 14 || events != 1 {
-				t.Fatal("constraint change erased retained draft", value, events)
+			calClick(t, tt.Tester, "Apply")
+			if value.Peek().Start.Day() != 12 || value.Peek().End.Day() != 14 || events != 1 {
+				t.Fatal("constraint change erased retained draft", value.Peek(), events)
 			}
 		})
 	}
@@ -174,22 +172,21 @@ func TestCalendarDatePickerCollectionModeFallback(t *testing.T) {
 	}{{"Multiple", calendar.CalendarMultiple}, {"Range", calendar.CalendarRange}} {
 		t.Run(tc.name, func(t *testing.T) {
 			today := calDay(2026, 11, 12)
-			day := today
+			day := ui.NewSignal(today)
 			var state calendar.DateFieldState
 			events := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Padding(16).Children(func() {
-					c.Key("date")
-					calendar.DatePicker(c, &state, &day, calendar.DatePickerOptions{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(16)).Children(func() {
+					calendar.DatePicker(&state, day, calendar.DatePickerOptions{
 						Label: "Due", Today: today, Mode: tc.mode, OnChange: func(time.Time) { events++ },
 					})
 				})
-			}, 390, 650)
-			calClick(t, tt, "Due")
-			calClick(t, tt, "November 16, 2026")
-			if state.Open || day.Day() != 16 || events != 1 {
-				t.Fatal("collection mode did not fall back to single day", day, events)
+			}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
+			tt.SetLocale("en")
+			calClick(t, tt.Tester, "Due")
+			calClick(t, tt.Tester, "November 16, 2026")
+			if state.Open() || day.Peek().Day() != 16 || events != 1 {
+				t.Fatal("collection mode did not fall back to single day", day.Peek(), events)
 			}
 		})
 	}

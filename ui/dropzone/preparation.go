@@ -37,11 +37,11 @@ func releasePreparedBatch(batch *asyncPreparedBatch) {
 }
 
 // EnqueuePaths admits paths into the bounded off-UI-thread preparation queue,
-// reading metadata and decoding bounded image previews before invalidating svc
-// so the next Sync or DrainAsync pass applies the batch in input order.
+// reading metadata and decoding bounded image previews before waking c (when
+// non-nil) so the UI thread applies ready batches in input order.
 // It reports whether the batch was admitted; busy or oversized batches surface
 // a localized error on State and return false.
-func (s *State) EnqueuePaths(svc ui.Services, paths []string) bool {
+func (s *State) EnqueuePaths(c *ui.Context, paths []string) bool {
 	if s == nil || s.core.Closed() || len(paths) == 0 {
 		return false
 	}
@@ -64,7 +64,7 @@ func (s *State) EnqueuePaths(svc ui.Services, paths []string) bool {
 	}
 	locale := s.effectiveLocale()
 	rules := Rules{Accept: s.rules.Accept, MaxSize: s.rules.MaxSize}
-	s.startPreparation(svc, lease, func() ([]Candidate, string) {
+	s.startPreparation(c, lease, func() ([]Candidate, string) {
 		cands, skippedDirs := preparePathsWithStats(copied, locale, rules, lease)
 		if len(cands) == 0 && skippedDirs > 0 {
 			return cands, "dropzoneFoldersUnsupported"
@@ -75,12 +75,12 @@ func (s *State) EnqueuePaths(svc ui.Services, paths []string) bool {
 }
 
 // EnqueuePNGBytes admits pngBytes into the bounded off-UI-thread preparation queue,
-// cloning the payload and decoding a bounded preview bitmap before invalidating svc
-// so the next Sync or DrainAsync pass applies the item in input order.
+// cloning the payload and decoding a bounded preview bitmap before waking c (when
+// non-nil) so the UI thread applies ready items in input order.
 // An empty name falls back to the localized clipboard screenshot filename.
 // It reports whether the batch was admitted; busy or oversized payloads surface
 // a localized error on State and return false.
-func (s *State) EnqueuePNGBytes(svc ui.Services, name string, pngBytes []byte) bool {
+func (s *State) EnqueuePNGBytes(c *ui.Context, name string, pngBytes []byte) bool {
 	if s == nil || s.core.Closed() || len(pngBytes) == 0 {
 		return false
 	}
@@ -93,7 +93,7 @@ func (s *State) EnqueuePNGBytes(svc ui.Services, name string, pngBytes []byte) b
 	copied := bytes.Clone(pngBytes)
 	locale := s.effectiveLocale()
 	rules := Rules{Accept: s.rules.Accept, MaxSize: s.rules.MaxSize}
-	s.startPreparation(svc, lease, func() ([]Candidate, string) {
+	s.startPreparation(c, lease, func() ([]Candidate, string) {
 		cand, ok, invalid := preparePNGBytes(copiedName, copied, locale, rules, lease)
 		if ok {
 			return []Candidate{cand}, ""
@@ -110,11 +110,11 @@ func (s *State) EnqueuePNGBytes(svc ui.Services, name string, pngBytes []byte) b
 // files or PNG image data without reading payload bytes or consuming plain-text paste.
 // When allowWithText is false and plain text is also offered alongside PNG data,
 // it returns false so text-editing controls keep ordinary text paste.
-func (s *State) HasClipboardAttachment(svc ui.Services, allowWithText bool) bool {
-	if s == nil || s.core.Closed() {
+func (s *State) HasClipboardAttachment(c *ui.Context, allowWithText bool) bool {
+	if s == nil || s.core.Closed() || c == nil {
 		return false
 	}
-	formats := svc.ClipboardFormats()
+	formats := c.Clipboard().Formats()
 	if slices.Contains(formats, transfer.FileList) || slices.Contains(formats, transfer.URIList) {
 		return true
 	}
@@ -131,11 +131,12 @@ func (s *State) HasClipboardAttachment(svc ui.Services, allowWithText bool) bool
 // returns true after a successful nonempty file list or PNG read, even if the
 // preparation queue refuses the payload. It prefers files and only reads PNG
 // when allowWithText is true or the clipboard does not also offer plain text.
-func (s *State) PasteClipboard(svc ui.Services, allowWithText bool) bool {
-	if s == nil || s.core.Closed() {
+func (s *State) PasteClipboard(c *ui.Context, allowWithText bool) bool {
+	if s == nil || s.core.Closed() || c == nil {
 		return false
 	}
-	formats := svc.ClipboardFormats()
+	cb := c.Clipboard()
+	formats := cb.Formats()
 	hasFiles := slices.Contains(formats, transfer.FileList) || slices.Contains(formats, transfer.URIList)
 	hasPNG := slices.Contains(formats, transfer.PNG)
 	hasText := slices.Contains(formats, transfer.Text)
@@ -143,23 +144,23 @@ func (s *State) PasteClipboard(svc ui.Services, allowWithText bool) bool {
 		return false
 	}
 	if hasFiles {
-		data := svc.ReadClipboardData(transfer.FileList, transfer.URIList)
+		data := cb.Data(transfer.FileList, transfer.URIList)
 		if paths, err := data.Files(); err == nil && len(paths) > 0 {
-			s.EnqueuePaths(svc, paths)
+			s.EnqueuePaths(c, paths)
 			return true
 		}
 	}
 	if hasPNG && (allowWithText || !hasText) {
-		data := svc.ReadClipboardData(transfer.PNG)
+		data := cb.Data(transfer.PNG)
 		if pngBytes, err := data.Read(transfer.PNG); err == nil && len(pngBytes) > 0 {
-			s.EnqueuePNGBytes(svc, "", pngBytes)
+			s.EnqueuePNGBytes(c, "", pngBytes)
 			return true
 		}
 	}
 	return false
 }
 
-func (s *State) startPreparation(svc ui.Services, lease *preparationLease, prepare func() ([]Candidate, string)) {
+func (s *State) startPreparation(c *ui.Context, lease *preparationLease, prepare func() ([]Candidate, string)) {
 	s.asyncMu.Lock()
 	if s.asyncCancel == nil {
 		s.asyncCancel = make(chan struct{})
@@ -184,7 +185,7 @@ func (s *State) startPreparation(svc ui.Services, lease *preparationLease, prepa
 			<-prepareWorkerSem
 		case <-lease.CancelChannel():
 		}
-		s.finishAsyncBatch(svc, batch, prepared, errorKey)
+		s.finishAsyncBatch(c, batch, prepared, errorKey)
 	}()
 }
 
@@ -252,7 +253,7 @@ func (s *State) cancelPreparation() {
 	}
 }
 
-func (s *State) finishAsyncBatch(svc ui.Services, batch *asyncPreparedBatch, prepared []Candidate, errorKey string) {
+func (s *State) finishAsyncBatch(c *ui.Context, batch *asyncPreparedBatch, prepared []Candidate, errorKey string) {
 	s.asyncMu.Lock()
 	current := !batch.lease.Canceled()
 	if current {
@@ -268,8 +269,10 @@ func (s *State) finishAsyncBatch(svc ui.Services, batch *asyncPreparedBatch, pre
 	s.asyncInFlight--
 	s.condLocked().Broadcast()
 	s.asyncMu.Unlock()
-	if current {
-		svc.Invalidate()
+	if current && c != nil {
+		c.Post(func() {
+			s.drainAsync()
+		})
 	}
 }
 

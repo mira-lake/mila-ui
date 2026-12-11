@@ -1,185 +1,371 @@
 package calendar
 
 import (
-	"math"
+	"slices"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (v *reelCard) footer(c *ui.Context, contentW float32, compact bool, tone theme.Tone, tok *theme.Tokens) {
-	o := v.options
-	inPopover := v.popupAction != nil
-	hasPresets := len(o.Presets) > 0
-	var bindingVal time.Time
-	if v.binding != nil {
-		bindingVal = *v.binding
-	}
-	_, showReset, stretch := calendarcore.ReelFooterFlags(
-		v.state.core.Draft,
-		bindingVal,
-		v.binding != nil,
-		inPopover,
-		o.ShowCancel,
-		o.OnCancel != nil,
-		o.ReadOnly,
-		compact,
-		v.domain.Layout,
-		v.domain.MinuteStep,
-	)
-	switch {
-	case hasPresets && (compact || !v.footerFits(c, contentW, showReset)):
-		ui.Column(c).FillWidth().Gap(10).Children(func() {
-			v.presets(c.Key("presets"), false, tone, tok)
-			v.actions(c.Key("actions"), showReset, true, stretch)
-		})
-	case compact:
-		v.actions(c.Key("actions"), showReset, true, stretch)
-	default:
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-			if hasPresets {
-				v.presets(c.Key("presets"), true, tone, tok)
-			} else {
-				ui.Box(c).Grow(1)
-			}
-			v.actions(c.Key("actions"), showReset, false, false)
-		})
-	}
+type reelPresetIndex struct {
+	keys  []string
+	byKey map[string]DateReelPreset
 }
 
-func (v *reelCard) footerFits(c *ui.Context, width float32, showReset bool) bool {
-	tok := theme.TokensOf(c)
-	measureBtnText := func(txt string, size float32) float32 {
-		w, _ := c.MeasureText(0, ui.Span{Text: txt, Size: size, Weight: 500})
-		return float32(math.Ceil(float64(w)))
+type reelFooterLayoutKind uint8
+
+const (
+	reelFooterDefault reelFooterLayoutKind = iota
+	reelFooterStackedPresets
+	reelFooterCompactOnly
+)
+
+func (ctrl *reelCardCtrl) footerFits(sn *reelCardSnap, tok *theme.Tokens, showReset bool) bool {
+	font := ""
+	if tok != nil {
+		if tok.Native != nil && tok.Native.Font != "" {
+			font = tok.Native.Font
+		} else {
+			font = tok.Typography.UIFont
+		}
 	}
-	confirmW := measureBtnText(v.confirmText, tok.Typography.Body)
+	confirmW := measureReelTextWidth(ctrl.c, font, sn.confirmText, tok.Typography.Body, s.Medium, false)
 	var cancelW float32
 	if showReset {
-		cancelW = measureBtnText(v.cancelText, tok.Typography.Body)
+		cancelW = measureReelTextWidth(ctrl.c, font, sn.cancelText, tok.Typography.Body, s.Medium, false)
 	}
-	presets := v.options.Presets
-	remaining := calendarcore.ReelFooterRemainingWidth(width, confirmW, cancelW, showReset, len(presets))
-	for _, preset := range presets {
+	remaining := calendarcore.ReelFooterRemainingWidth(sn.contentW, confirmW, cancelW, showReset, len(sn.presets))
+	for _, preset := range sn.presets {
 		if remaining < 0 {
 			return false
 		}
-		remaining -= measureBtnText(preset.Label, tok.Typography.Caption)
+		remaining -= measureReelTextWidth(ctrl.c, font, preset.Label, tok.Typography.Caption, s.Medium, false)
 	}
 	return remaining >= 0
 }
 
-func (v *reelCard) presetTarget(preset DateReelPreset) time.Time {
-	return calendarcore.ReelPresetTarget(preset.Time, v.now, v.state.core.Draft, v.domain.Layout, v.domain.MinuteStep)
-}
-
-func (v *reelCard) presets(c *ui.Context, singleLine bool, tone theme.Tone, tok *theme.Tokens) {
-	styleTokens := theme.TokensOf(c)
-	o, s := v.options, v.state
-
-	presetsGroup := ui.Row(c).
-		Role(ui.RoleGroup).
-		Label(reelText(c, "Presets", nil)).
-		MinWidth(0).
-		Gap(6).
-		AlignItems(ui.Center)
-	if singleLine {
-		presetsGroup.Grow(1)
-	} else {
-		presetsGroup.Wrap().FillWidth()
+func (ctrl *reelCardCtrl) renderFooter() {
+	type footerSpec struct {
+		kind       reelFooterLayoutKind
+		hasPresets bool
+		showReset  bool
+		stretch    bool
 	}
-	presetsGroup.Children(func() {
-		seen := make(presetOccurrences, len(o.Presets))
-		for idx, p := range o.Presets {
-			c.Key(seen.key(p.ID, idx))
-
-			target := v.presetTarget(p)
-			allowed := v.domain.Allowed(target)
-
-			active := calendarcore.SameWallMoment(s.core.Draft, target)
-			chip := button.Button(c, p.Label, button.Options{
-				Style: button.Style{
-					Variant:  button.Neutral,
-					Size:     button.Small,
-					Disabled: o.Disabled || o.ReadOnly || !allowed,
-				},
-				Content: func() {
-					ui.Text(c, p.Label).FontSize(styleTokens.Typography.Caption).FontWeight(500).SingleLine()
-				},
-			}).AccessSelected(active)
-			if !chip.IsDisabled() && active {
-				bg := tone.Surface
-				switch {
-				case chip.Pressed():
-					bg = tone.SurfacePressed
-				case chip.Hovered():
-					bg = tone.SurfaceHover
-				}
-				chip.Background(bg).TextColor(tone.Text).Border(1, tone.Border)
-			}
-
-			chip.OnClick(func() {
-				if o.Disabled || o.ReadOnly || !allowed {
-					return
-				}
-				s.keyCommits = nil
-				s.core.ApplyPreset(target, v.domain, v.reduced)
-			})
+	footerMemo := ui.NewMemo(func() footerSpec {
+		sn := ctrl.snapMemo.Get()
+		tok := ctrl.tokens.Get()
+		if sn == nil {
+			return footerSpec{}
+		}
+		inPopover := ctrl.popupAction != nil
+		hasPresets := len(sn.presets) > 0
+		_, showReset, stretch := calendarcore.ReelFooterFlags(
+			sn.draft,
+			sn.value,
+			sn.valueSig != nil,
+			inPopover,
+			sn.showCancel,
+			ctrl.onCancel != nil,
+			sn.readOnly,
+			sn.compact,
+			sn.domain.Layout,
+			sn.domain.MinuteStep,
+		)
+		kind := reelFooterDefault
+		switch {
+		case hasPresets && (sn.compact || !ctrl.footerFits(sn, tok, showReset)):
+			kind = reelFooterStackedPresets
+		case sn.compact:
+			kind = reelFooterCompactOnly
+		}
+		return footerSpec{
+			kind:       kind,
+			hasPresets: hasPresets,
+			showReset:  showReset,
+			stretch:    stretch,
 		}
 	})
-}
 
-func (v *reelCard) actions(c *ui.Context, showReset, fillRow, stretchConfirm bool) {
-	o := v.options
-	inPopover := v.popupAction != nil
+	presetIdxMemo := ui.NewMemoFunc(func() reelPresetIndex {
+		sn := ctrl.snapMemo.Get()
+		if sn == nil || len(sn.presets) == 0 {
+			return reelPresetIndex{}
+		}
+		seen := make(presetOccurrences, len(sn.presets))
+		keys := make([]string, len(sn.presets))
+		byKey := make(map[string]DateReelPreset, len(sn.presets))
+		for i, p := range sn.presets {
+			k := seen.key(p.ID, i)
+			keys[i] = k
+			byKey[k] = p
+		}
+		return reelPresetIndex{keys: keys, byKey: byKey}
+	}, nil)
 
-	row := ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center)
-	if fillRow {
-		row.FillWidth().Justify(ui.End)
-	}
-	row.Children(func() {
-		if showReset {
-			c.Key("cancel")
-			cancelBtn := button.Button(c, v.cancelText, button.Options{
-				Style: button.Style{
-					Variant:  button.Quiet,
-					Size:     button.Small,
-					Disabled: o.Disabled || (!inPopover && o.ReadOnly && o.OnCancel == nil),
-				},
-			})
-			if stretchConfirm && !inPopover {
-				cancelBtn.Height(36)
-			}
-			cancelBtn.OnClick(v.reset)
-		}
-		c.Key("confirm")
-		confirmBtn := button.Button(c, v.confirmText, button.Options{
-			Style: button.Style{
-				Variant:  button.Primary,
-				Size:     button.Small,
-				Disabled: !v.canConfirm,
-			},
-		})
-		if stretchConfirm {
-			confirmBtn.Grow(1).Height(38)
-		} else {
-			confirmBtn.MinWidth(88)
-		}
-		confirmBtn.OnClick(func() { v.commit(c, v.state.core.Draft) })
-		// HandleInput receives keys between builds. Apply each captured draft
-		// once the button and the popup anchor can check the completed tree.
-		if keys := v.state.keyCommits; len(keys) != 0 {
-			v.state.keyCommits = nil
-			confirmBtn.SetChanged().OnChange(func() {
-				for _, key := range keys {
-					if key.binding == v.binding && v.domain.Allowed(key.draft) {
-						v.commit(c, key.draft)
+	presetKeysMemo := ui.NewMemoFunc(func() []string {
+		return presetIdxMemo.Get().keys
+	}, slices.Equal)
+
+	renderPresets := func() {
+		group := ui.Row().
+			Role(ui.RoleGroup).
+			Label(func() string { return reelText(ctrl.c, "Presets", nil) }).
+			Style(s.Dynamic(func() s.Attr {
+				base := s.Of(s.MinWidth(0), s.Gap(6), s.Align(s.Center))
+				if footerMemo.Get().kind == reelFooterStackedPresets {
+					return s.Of(base, s.Wrap(true), s.Width(s.Fill))
+				}
+				return s.Of(base, s.Grow(1))
+			}))
+		group.Children(func() {
+			ui.For(presetKeysMemo, func(k string) string { return k }, func(k string) {
+				key := k
+				type chipSnap struct {
+					label    string
+					target   time.Time
+					allowed  bool
+					active   bool
+					disabled bool
+					accent   s.Color
+				}
+				chipMemo := ui.NewMemo(func() chipSnap {
+					sn := ctrl.snapMemo.Get()
+					p, ok := presetIdxMemo.Get().byKey[key]
+					if sn == nil || !ok {
+						return chipSnap{disabled: true}
 					}
+					target := calendarcore.ReelPresetTarget(p.Time, sn.now, sn.draft, sn.domain.Layout, sn.domain.MinuteStep)
+					allowed := sn.domain.Allowed(target)
+					active := calendarcore.SameWallMoment(sn.draft, target)
+					return chipSnap{
+						label:    p.Label,
+						target:   target,
+						allowed:  allowed,
+						active:   active,
+						disabled: sn.disabled || sn.readOnly || !allowed,
+						accent:   sn.accent,
+					}
+				})
+
+				chip := button.Button(
+					func() string { return chipMemo.Get().label },
+					button.Options{
+						Style: button.Style{
+							Variant:      button.Neutral,
+							Size:         button.Small,
+							DisabledFunc: func() bool { return chipMemo.Get().disabled },
+						},
+						Content: func() {
+							ui.Text(func() string { return chipMemo.Get().label }).Style(s.Dynamic(func() s.Attr {
+								tok := ctrl.tokens.Get()
+								return s.Of(
+									s.FontSize(tok.Typography.Caption),
+									s.FontWeight(s.Medium),
+									s.SingleLine(true),
+								)
+							}))
+						},
+					},
+				).AccessSelected(func() bool { return chipMemo.Get().active })
+
+				chip.Style(s.Dynamic(func() s.Attr {
+					cm := chipMemo.Get()
+					if cm.disabled || !cm.active {
+						return s.Attr{}
+					}
+					tok := ctrl.tokens.Get()
+					tone := theme.Tone{
+						Surface:        tok.Selection.Surface,
+						SurfaceHover:   tok.Selection.SurfaceHover,
+						SurfacePressed: tok.Selection.SurfacePressed,
+						Border:         tok.Selection.Border,
+						Text:           tok.Selection.Text,
+					}
+					if cm.accent != (s.Color{}) {
+						tone = tok.ToneFromSeed(resolveColor(tok.Native, cm.accent))
+					}
+					return s.Of(
+						s.Background(tone.Surface),
+						s.TextColor(tone.Text),
+						s.BorderWidth(1),
+						s.BorderColor(tone.Border),
+						s.Hover(s.Background(tone.SurfaceHover), s.BorderColor(tone.Border)),
+						s.Pressed(s.Background(tone.SurfacePressed), s.BorderColor(tone.Border)),
+					)
+				}))
+
+				type reelBtnSession struct {
+					has bool
+					gen uint64
+					st  *DateReelState
+					val *ui.Signal[time.Time]
+				}
+				var pressSess reelBtnSession
+				chip.OnPointer(func(ev ui.PointerEvent) {
+					switch ev.Kind {
+					case ui.PointerPress:
+						if ev.Button == 0 {
+							pressSess = reelBtnSession{
+								has: true,
+								gen: ctrl.sessionSig.Peek(),
+								st:  ctrl.stateMemo.Peek(),
+								val: ui.Untrack(ctrl.valSigRead),
+							}
+						}
+					case ui.PointerCancel:
+						pressSess = reelBtnSession{}
+					}
+				})
+				bindGuardedClick(chip, nil, func() {
+					ps := pressSess
+					pressSess = reelBtnSession{}
+					sn := ctrl.snapMemo.Peek()
+					cm := chipMemo.Peek()
+					if sn == nil || sn.state == nil || cm.disabled || !cm.allowed || ui.Untrack(ctrl.readOwnDis) || ctrl.probe.Peek() {
+						return
+					}
+					if ps.has && (ps.gen != ctrl.sessionSig.Peek() || ps.st != sn.state || ps.val != ui.Untrack(ctrl.valSigRead)) {
+						return
+					}
+					if ctrl.popupAction != nil && !ctrl.popupAction() {
+						return
+					}
+					sn.state.core.ApplyPreset(cm.target, sn.domain, sn.reduced)
+					sn.state.bump()
+				})
+			})
+		})
+	}
+
+	renderActions := func() {
+		inPopover := ctrl.popupAction != nil
+		showResetMemo := ui.NewMemo(func() bool { return footerMemo.Get().showReset })
+		row := ui.Row().Style(s.Dynamic(func() s.Attr {
+			base := s.Of(s.NoShrink(true), s.Gap(8), s.Align(s.Center))
+			kind := footerMemo.Get().kind
+			if kind == reelFooterStackedPresets || kind == reelFooterCompactOnly {
+				return s.Of(base, s.Width(s.Fill), s.Justify(s.End))
+			}
+			return base
+		}))
+		row.Children(func() {
+			ui.Show(showResetMemo, func() {
+				cancelBtn := button.Button(
+					func() string {
+						if sn := ctrl.snapMemo.Get(); sn != nil {
+							return sn.cancelText
+						}
+						return ""
+					},
+					button.Options{
+						Style: button.Style{
+							Variant: button.Quiet,
+							Size:    button.Small,
+							DisabledFunc: func() bool {
+								sn := ctrl.snapMemo.Get()
+								return sn == nil || sn.disabled || (!inPopover && sn.readOnly && ctrl.onCancel == nil)
+							},
+						},
+					},
+				)
+				cancelBtn.Style(s.Dynamic(func() s.Attr {
+					if footerMemo.Get().stretch && !inPopover {
+						return s.Height(36)
+					}
+					return s.Attr{}
+				}))
+				var cancelPressGen uint64
+				var cancelPressSt *DateReelState
+				var cancelPressVal *ui.Signal[time.Time]
+				cancelBtn.OnPointer(func(ev ui.PointerEvent) {
+					switch ev.Kind {
+					case ui.PointerPress:
+						if ev.Button == 0 {
+							cancelPressGen = ctrl.sessionSig.Peek()
+							cancelPressSt = ctrl.stateMemo.Peek()
+							cancelPressVal = ui.Untrack(ctrl.valSigRead)
+						}
+					case ui.PointerCancel:
+						cancelPressGen, cancelPressSt, cancelPressVal = 0, nil, nil
+					}
+				})
+				bindGuardedClick(cancelBtn, nil, func() {
+					pg, ps, pv := cancelPressGen, cancelPressSt, cancelPressVal
+					cancelPressGen, cancelPressSt, cancelPressVal = 0, nil, nil
+					ctrl.resetSession(pg, ps, pv)
+				})
+			})
+
+			confirmBtn := button.Button(
+				func() string {
+					if sn := ctrl.snapMemo.Get(); sn != nil {
+						return sn.confirmText
+					}
+					return ""
+				},
+				button.Options{
+					Style: button.Style{
+						Variant:      button.Primary,
+						Size:         button.Small,
+						DisabledFunc: func() bool { sn := ctrl.snapMemo.Get(); return sn == nil || !sn.canConfirm },
+					},
+				},
+			)
+			confirmBtn.Style(s.Dynamic(func() s.Attr {
+				if footerMemo.Get().stretch {
+					return s.Of(s.Grow(1), s.Height(38))
+				}
+				return s.MinWidth(88)
+			}))
+			var confirmPressGen uint64
+			var confirmPressSt *DateReelState
+			var confirmPressVal *ui.Signal[time.Time]
+			confirmBtn.OnPointer(func(ev ui.PointerEvent) {
+				switch ev.Kind {
+				case ui.PointerPress:
+					if ev.Button == 0 {
+						confirmPressGen = ctrl.sessionSig.Peek()
+						confirmPressSt = ctrl.stateMemo.Peek()
+						confirmPressVal = ui.Untrack(ctrl.valSigRead)
+					}
+				case ui.PointerCancel:
+					confirmPressGen, confirmPressSt, confirmPressVal = 0, nil, nil
 				}
 			})
+			bindGuardedClick(confirmBtn, nil, func() {
+				pg, ps, pv := confirmPressGen, confirmPressSt, confirmPressVal
+				confirmPressGen, confirmPressSt, confirmPressVal = 0, nil, nil
+				if sn := ctrl.snapMemo.Peek(); sn != nil && sn.state != nil {
+					ctrl.commit(pg, ps, pv, sn.state.core.Draft)
+				}
+			})
+		})
+	}
+
+	hasPresetsMemo := ui.NewMemo(func() bool { return footerMemo.Get().hasPresets })
+	showSpacerMemo := ui.NewMemo(func() bool {
+		fs := footerMemo.Get()
+		return !fs.hasPresets && fs.kind == reelFooterDefault
+	})
+
+	ui.Box().Style(s.Dynamic(func() s.Attr {
+		kind := footerMemo.Get().kind
+		if kind == reelFooterStackedPresets {
+			return s.Of(s.Direction(s.Vertical), s.Width(s.Fill), s.Gap(10))
 		}
+		if kind == reelFooterCompactOnly {
+			return s.Of(s.Direction(s.Vertical), s.Width(s.Fill))
+		}
+		return s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.Align(s.Center), s.Gap(12))
+	})).Children(func() {
+		ui.Show(hasPresetsMemo, renderPresets)
+		ui.Show(showSpacerMemo, func() {
+			ui.Box().Style(s.Grow(1))
+		})
+		renderActions()
 	})
 }

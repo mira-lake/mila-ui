@@ -1,106 +1,238 @@
 package dropzone
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderPromptIllustration(
-	c *ui.Context,
-	visible, hovered, dragging, reduced, rtl bool,
-	tok *theme.Tokens,
-	accent ui.Color,
-) {
-	openTarget := float32(0)
-	if visible {
-		openTarget = 1
+var (
+	illSlotBase = s.Of(
+		s.Align(s.Center),
+		s.Overflow(s.Clip),
+	)
+	illSpacerBase = s.Of(s.Height(10))
+	illStageBase  = s.Of(s.Size(76, 44))
+	illSheetBase  = s.Of(
+		s.Position(s.Absolute),
+		s.Left(20),
+		s.Top(0),
+		s.Size(36, 44),
+		s.BorderWidth(1),
+		s.Origin(0.5, 1.0),
+	)
+	illFrontSheetExtra = s.Of(
+		s.Align(s.Center),
+		s.Justify(s.End),
+		s.Padding(0, 0, 6, 0),
+	)
+	illArrowBoxBase = s.Of(
+		s.Size(14, 14),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+	)
+)
+
+type illVisibilityKey struct {
+	show    bool
+	settled bool
+}
+
+type sheetDrawKey struct {
+	tok *theme.Tokens
+	rtl bool
+}
+
+type sheetPoseTargets struct {
+	rot float32
+	x   float32
+	y   float32
+}
+
+func (v *dropzoneView) mountPromptIllustration() {
+	showIll := ui.NewMemo(func() bool {
+		comp := v.compact.Get()
+		drag := v.dragging.Get()
+		return !comp || drag
+	})
+	openTarget := func() float32 {
+		if showIll.Get() {
+			return 1
+		}
+		return 0
 	}
-	c.Key("illustration-slot")
-	slot := ui.Column(c).AlignItems(ui.Center).Clip()
-	open := dropzoneMotion(slot, "ill-open", openTarget, smoothSpring, reduced)
-	if open <= 0.01 {
-		return
-	}
-	slot.Height(68 * open).Opacity(uimath.Clamp[float32](open*1.2, 0, 1)).AccessHidden(true)
+	initOpen := ui.Untrack(openTarget)
+	openAnim := newTrackedAnimated(initOpen, smoothSpring, openTarget, v.effReduced.Get)
+	visible := ui.NewSignal(initOpen > 0.01).OwnedWrite()
+	ui.Watch(func() illVisibilityKey {
+		sh := showIll.Get()
+		st := openAnim.Settled()
+		return illVisibilityKey{show: sh, settled: st}
+	}, func(k, _ illVisibilityKey) {
+		if k.show {
+			visible.Set(true)
+		} else if k.settled {
+			visible.Set(false)
+		}
+	})
+
+	slot := ui.Column().BaseStyle(illSlotBase).
+		Hidden(func() bool { return !visible.Get() }).
+		AccessHidden(true).
+		Style(
+			s.Height(func() s.Length { return s.Px(68 * openAnim.Get()) }),
+			ui.LiveOpacity(func() float32 { return uimath.Clamp[float32](openAnim.Get()*1.2, 0, 1) }),
+		)
+
 	slot.Children(func() {
-		ui.Box(c).Height(10)
-		stage := ui.Box(c).Size(76, 44)
+		ui.Box().BaseStyle(illSpacerBase)
+		stage := ui.Box().BaseStyle(illStageBase)
 
-		dirSign := float32(1)
-		if rtl {
-			dirSign = -1
-		}
+		mountSheet := func(poseFn func(dragging, hovered bool) sheetPoseTargets, withArrow bool) {
+			type sheetWatchState struct {
+				rot     float32
+				x       float32
+				y       float32
+				rtl     bool
+				reduced bool
+			}
+			readSheet := func() sheetWatchState {
+				drag := v.dragging.Get()
+				hov := v.promptHovered.Get()
+				rtl := v.rtlReader.Get()
+				red := v.effReduced.Get()
+				p := poseFn(drag, hov)
+				if rtl {
+					p.rot = -p.rot
+					p.x = -p.x
+				}
+				return sheetWatchState{rot: p.rot, x: p.x, y: p.y, rtl: rtl, reduced: red}
+			}
+			initSheet := ui.Untrack(readSheet)
+			rotAnim := ui.NewAnimated(initSheet.rot, snappySpring)
+			txAnim := ui.NewAnimated(initSheet.x, snappySpring)
+			tyAnim := ui.NewAnimated(initSheet.y, snappySpring)
+			sheetInit := false
+			ui.Watch(readSheet, func(next, prev sheetWatchState) {
+				if !sheetInit || next.reduced || next.rtl != prev.rtl {
+					sheetInit = true
+					rotAnim.Jump(next.rot)
+					txAnim.Jump(next.x)
+					tyAnim.Jump(next.y)
+					return
+				}
+				rotAnim.Animate(next.rot, snappySpring)
+				txAnim.Animate(next.x, snappySpring)
+				tyAnim.Animate(next.y, snappySpring)
+			})
 
-		backAngle, backX, backY := float32(-10), float32(-9), float32(2)
-		sideAngle, sideX, sideY := float32(10), float32(9), float32(2)
-		frontY, arrowLift := float32(0), float32(0)
-		switch {
-		case dragging:
-			backAngle, backX, backY = -22, -20, -2
-			sideAngle, sideX, sideY = 22, 20, -2
-			frontY, arrowLift = -8, -3
-		case hovered:
-			backAngle, backX, backY = -15, -13, 2
-			sideAngle, sideX, sideY = 15, 13, 2
-			frontY = -2
-		}
+			card := ui.Box().BaseStyle(illSheetBase).Style(
+				s.Radius(func() float32 { return v.tokReader.Get().Radius.Card }),
+				s.Background(func() s.Color { return v.tokReader.Get().Surface.Raised }),
+				s.BorderColor(func() s.Color {
+					tok := v.tokReader.Get()
+					if v.dragging.Get() {
+						return resolveAccentColor(v.accentRead(), tok)
+					}
+					return tok.Border.Subtle
+				}),
+				s.Shadow(func() s.BoxShadow { return v.tokReader.Get().Shadow.Subtle.BoxShadow() }),
+				ui.LivePose(ui.AnimatedPose{X: txAnim, Y: tyAnim, Rotate: rotAnim}),
+			)
+			if withArrow {
+				card.Style(illFrontSheetExtra)
+			}
 
-		sheetFill, sheetEdge, sheetInk := tok.Surface.Raised, tok.Border.Subtle, tok.Text.Muted
-		if dragging {
-			sheetEdge, sheetInk = accent, tok.Text.Secondary
+			cardDrawInit := false
+			ui.Watch(func() sheetDrawKey {
+				return sheetDrawKey{tok: v.tokReader.Get(), rtl: v.rtlReader.Get()}
+			}, func(_, _ sheetDrawKey) {
+				if !cardDrawInit {
+					cardDrawInit = true
+					return
+				}
+				card.Repaint()
+			})
+
+			card.Draw(func(pt *ui.Painter, r ui.Rect) {
+				if r.W < 24 || r.H < 20 {
+					return
+				}
+				tok := resolvePaintTokens(v.tokReader.Peek(), pt.Theme())
+				ruleColor := resolveColor(pt.Theme(), tok.Border.Control)
+				rtl := v.rtlReader.Peek()
+				rx := r.X + 7
+				if rtl {
+					rx = r.X + r.W - 7 - 16
+				}
+				pt.Fill(ui.Rect{X: rx, Y: r.Y + 8, W: 16, H: 2}, ruleColor, 1)
+				rx2 := r.X + 7
+				if rtl {
+					rx2 = r.X + r.W - 7 - 11
+				}
+				pt.Fill(ui.Rect{X: rx2, Y: r.Y + 13, W: 11, H: 2}, ruleColor, 1)
+			})
+
+			if withArrow {
+				ayTarget := func() float32 {
+					if v.dragging.Get() {
+						return -3
+					}
+					return 0
+				}
+				ayAnim := newTrackedAnimated(ui.Untrack(ayTarget), snappySpring, ayTarget, v.effReduced.Get)
+				card.Children(func() {
+					ui.Box().BaseStyle(illArrowBoxBase).Style(
+						ui.LivePose(ui.AnimatedPose{Y: ayAnim}),
+					).Children(func() {
+						ui.Icon(icons.ArrowUp()).Style(
+							s.Size(14, 14),
+							s.TextColor(func() s.Color {
+								tok := v.tokReader.Get()
+								if v.dragging.Get() {
+									return resolveAccentColor(v.accentRead(), tok)
+								}
+								return tok.Text.Muted
+							}),
+						).AccessHidden(true)
+					})
+				})
+			}
 		}
 
 		stage.Children(func() {
-			drawSheet := func(key string, targetRot, targetX, targetY float32, withArrow bool) {
-				c.Key(key)
-				card := ui.Box(c).Absolute().Left(20).Top(0).Size(36, 44).
-					Radius(tok.Radius.Card).Background(sheetFill).Border(1, sheetEdge).
-					TransformOrigin(0.5, 1.0)
-				tok.Shadow.Subtle.Apply(card)
-				rot := dropzoneMotion(card, "rot", targetRot, snappySpring, reduced)
-				tx := dropzoneMotion(card, "tx", targetX, snappySpring, reduced)
-				ty := dropzoneMotion(card, "ty", targetY, snappySpring, reduced)
-				card.Translate(tx*dirSign, ty).Rotate(rot * dirSign)
-				ruleColor := tok.Border.Control
-				card.Draw(func(pt *ui.Painter, r ui.Rect) {
-					if r.W < 24 || r.H < 20 {
-						return
-					}
-					rx := r.X + 7
-					if rtl {
-						rx = r.X + r.W - 7 - 16
-					}
-					pt.Fill(ui.Rect{X: rx, Y: r.Y + 8, W: 16, H: 2}, ruleColor, 1)
-					rx2 := r.X + 7
-					if rtl {
-						rx2 = r.X + r.W - 7 - 11
-					}
-					pt.Fill(ui.Rect{X: rx2, Y: r.Y + 13, W: 11, H: 2}, ruleColor, 1)
-				})
-				if withArrow {
-					card.AlignItems(ui.Center).Justify(ui.End).Padding(0, 0, 6, 0).Children(func() {
-						c.Key("arrow")
-						arrowBox := ui.Box(c).Size(14, 14).Center()
-						ay := dropzoneMotion(arrowBox, "ay", arrowLift, snappySpring, reduced)
-						if ay != 0 {
-							arrowBox.Translate(0, ay)
-						}
-						arrowColor := sheetInk
-						if dragging {
-							arrowColor = accent
-						}
-						arrowBox.Children(func() {
-							ui.Icon(c, icons.ArrowUp()).Size(14, 14).TextColor(arrowColor).AccessHidden(true)
-						})
-					})
+			mountSheet(func(dragging, hovered bool) sheetPoseTargets {
+				switch {
+				case dragging:
+					return sheetPoseTargets{rot: -22, x: -20, y: -2}
+				case hovered:
+					return sheetPoseTargets{rot: -15, x: -13, y: 2}
+				default:
+					return sheetPoseTargets{rot: -10, x: -9, y: 2}
 				}
-			}
-
-			drawSheet("sheet-back", backAngle, backX, backY, false)
-			drawSheet("sheet-side", sideAngle, sideX, sideY, false)
-			drawSheet("sheet-front", 0, 0, frontY, true)
+			}, false)
+			mountSheet(func(dragging, hovered bool) sheetPoseTargets {
+				switch {
+				case dragging:
+					return sheetPoseTargets{rot: 22, x: 20, y: -2}
+				case hovered:
+					return sheetPoseTargets{rot: 15, x: 13, y: 2}
+				default:
+					return sheetPoseTargets{rot: 10, x: 9, y: 2}
+				}
+			}, false)
+			mountSheet(func(dragging, hovered bool) sheetPoseTargets {
+				switch {
+				case dragging:
+					return sheetPoseTargets{y: -8}
+				case hovered:
+					return sheetPoseTargets{y: -2}
+				default:
+					return sheetPoseTargets{}
+				}
+			}, true)
 		})
 	})
 }

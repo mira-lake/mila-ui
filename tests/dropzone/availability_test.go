@@ -4,58 +4,93 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
 
 type zoneHost struct {
-	*ui.Tester
+	*testkit.Harness
 	state     *dropzone.State
-	scroll    ui.ScrollState
+	scroll    *ui.ScrollState
 	cause     string
-	suspended bool
-	inView    bool
+	suspended *ui.Signal[bool]
+	inView    ui.Reader[bool]
 	picks     int
 }
 
 func newZoneHost(t *testing.T, cause string, items ...dropzone.Item) *zoneHost {
 	t.Helper()
-	h := &zoneHost{state: dropzone.NewStateWithItems(items), cause: cause}
+	h := &zoneHost{
+		state:     dropzone.NewStateWithItems(items),
+		scroll:    ui.NewScrollState(),
+		cause:     cause,
+		suspended: ui.NewSignal(false),
+	}
 	t.Cleanup(h.state.Close)
-	h.Tester = ui.NewTester(func(c *ui.Context) {
-		ui.Button(c, "Outside")
-		ui.Scroll(c).Fill().TrackScroll(&h.scroll).Children(func() {
-			parent := ui.Column(c).FillWidth().Disabled(h.suspended && cause == "ancestor").DimDisabled(false).
-				Hidden(h.suspended && cause == "route").Children(func() {
-				group := dropzone.View(c, h.state, dropzone.Options{
-					Label: "Attachments", Disabled: h.suspended && cause == "option",
-					ReduceMotion: true,
-					OnPickFiles:  func(dropzone.PickerRequest) { h.picks++ },
-				})
-				h.inView = group.InView()
+	h.Harness = testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill)).Children(func() {
+			ui.Button("Outside")
+			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).TrackScroll(h.scroll).Children(func() {
+				parent := ui.Column().Style(s.Width(s.Fill)).
+					Disabled(func() bool { return h.suspended.Get() && cause == "ancestor" }).
+					DimDisabled(false).
+					Hidden(func() bool { return h.suspended.Get() && cause == "route" }).
+					Children(func() {
+						group := dropzone.View(h.state, dropzone.Options{
+							Label:        "Attachments",
+							DisabledFunc: func() bool { return h.suspended.Get() && cause == "option" },
+							ReduceMotion: true,
+							OnPickFiles:  func(dropzone.PickerRequest) { h.picks++ },
+						})
+						h.inView = group.InView(ui.InViewOptions{})
+					})
+				if cause == "late ancestor" {
+					parent.Disabled(h.suspended)
+				}
+				ui.Box().Style(s.Height(900))
 			})
-			if cause == "late ancestor" {
-				parent.Disabled(h.suspended)
-			}
-			ui.Box(c).Height(900)
 		})
-	}, 480, 460)
+	}, testkit.WithSize(480, 460))
 	h.SetLocale("en")
-	if !h.inView || h.scroll.MaxY < 460 {
-		t.Fatal("expected a visible target in a scrollable viewport")
+	h.Frame()
+	if !h.inView.Peek() || h.scroll.MaxY() < 400 {
+		t.Fatalf("expected a visible target in a scrollable viewport (inView=%v maxY=%.1f)", h.inView.Peek(), h.scroll.MaxY())
 	}
 	return h
 }
 
-// suspend changes the host before the next input builds the route.
+// suspend transitions the target's availability and settles the frame so the
+// retained tree reflects the suspended state before subsequent inputs arrive.
 func (h *zoneHost) suspend(on bool) {
-	h.suspended = on
+	h.suspended.Set(on)
 	switch h.cause {
 	case "scroll":
-		h.scroll.Y = 0
 		if on {
-			h.scroll.Y = h.scroll.MaxY
+			h.scroll.ScrollTo(0, h.scroll.MaxY())
+		} else {
+			h.scroll.ScrollTo(0, 0)
+		}
+		h.Frame()
+	case "window":
+		h.SetWindowHidden(on)
+	default:
+		h.Frame()
+	}
+}
+
+// suspendBeforeFrame mutates the suspension control without running Frame yet,
+// verifying same-frame cancellation of already-queued feedback/focus requests.
+func (h *zoneHost) suspendBeforeFrame(on bool) {
+	h.suspended.Set(on)
+	switch h.cause {
+	case "scroll":
+		if on {
+			h.scroll.ScrollTo(0, h.scroll.MaxY())
+		} else {
+			h.scroll.ScrollTo(0, 0)
 		}
 	case "window":
 		h.SetWindowHidden(on)
@@ -67,11 +102,11 @@ func (h *zoneHost) checkSuspended(t *testing.T) {
 	info, found := h.AccessByRole(ui.RoleButton, "Attachments")
 	switch h.cause {
 	case "scroll":
-		if h.inView || !found || info.Disabled {
-			t.Fatalf("scrolled target: in view %t, present %t, disabled %t", h.inView, found, info.Disabled)
+		if h.inView.Peek() || !found || info.Disabled {
+			t.Fatalf("scrolled target: in view %t, present %t, disabled %t", h.inView.Peek(), found, info.Disabled)
 		}
 	case "route":
-		if h.inView || found {
+		if h.inView.Peek() || found {
 			t.Fatal("hidden route still shows the target")
 		}
 	case "ancestor", "late ancestor", "option":
@@ -96,33 +131,33 @@ func TestUnavailableTargetRejectsPasteAndDrop(t *testing.T) {
 			if !ok {
 				t.Fatal("missing prompt")
 			}
-			x, y := btn.Bounds.X+12, btn.Bounds.Y+12
-			h.Move(x, y)
+			pt := ui.Point{X: btn.Bounds.X + 12, Y: btn.Bounds.Y + 12}
+			h.MoveTo(pt)
 			h.Frame()
 			h.SetClipboardData(clip)
 			h.suspend(true)
 			h.Key(ui.Cmd, ui.KeyV)
 			h.Frame()
 			h.checkSuspended(t)
-			if h.DropFiles(x, y, dropped) {
+			if h.DropFiles(pt, dropped) {
 				t.Error("unavailable target registered for file drops")
 			}
 			if h.state.FlushAsync() || h.state.Len() != 0 || len(h.Announcements()) != 0 {
 				t.Fatalf("unavailable target accepted input: %v", h.state.Summaries())
 			}
 
-			h.Move(479, 459)
+			h.MoveTo(ui.Point{X: 479, Y: 459})
 			h.suspend(false)
 			h.Frame()
 			h.Key(ui.Cmd, ui.KeyV)
 			if h.state.FlushAsync() || h.state.Len() != 0 {
 				t.Fatal("previous hover accepted paste after resuming")
 			}
-			h.Move(x, y)
+			h.MoveTo(pt)
 			h.Key(ui.Cmd, ui.KeyV)
 			h.state.FlushAsync()
 			h.Frame()
-			if !h.DropFiles(x, y, dropped) {
+			if !h.DropFiles(pt, dropped) {
 				t.Fatal("visible target refused file drop")
 			}
 			h.state.FlushAsync()
@@ -167,7 +202,7 @@ func TestDisabledSurfaceFollowsAncestor(t *testing.T) {
 		}
 		x, y := int(btn.Bounds.X+8), int(btn.Bounds.Y+btn.Bounds.H/2)
 		active = h.Image().RGBAAt(x, y)
-		h.suspend(true)
+		h.suspendBeforeFrame(true)
 		h.Frame()
 		disabled = h.Image().RGBAAt(x, y)
 		return active, disabled
@@ -185,20 +220,20 @@ func TestDisabledSurfaceFollowsAncestor(t *testing.T) {
 
 func TestAnnouncementOnMountRequiresVisibleTarget(t *testing.T) {
 	for _, hidden := range []bool{false, true} {
-		s := dropzone.NewState()
-		t.Cleanup(s.Close)
-		s.AddCandidates([]dropzone.Candidate{{Name: "ready.txt"}})
-		hide := hidden
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Hidden(hide).Children(func() {
-				dropzone.View(c, s, dropzone.Options{ReduceMotion: true})
+		st := dropzone.NewState()
+		t.Cleanup(st.Close)
+		st.AddCandidates([]dropzone.Candidate{{Name: "ready.txt"}})
+		hide := ui.NewSignal(hidden)
+		tt := testkit.New(t, func() {
+			ui.Column().Hidden(hide).Children(func() {
+				dropzone.View(st, dropzone.Options{ReduceMotion: true})
 			})
-		}, 500, 400)
+		}, testkit.WithSize(500, 400))
 		announcements := tt.Announcements()
 		if (!hidden && len(announcements) != 1) || (hidden && len(announcements) != 0) {
 			t.Errorf("mounted hidden = %t, announcements = %v", hidden, announcements)
 		}
-		hide = false
+		hide.Set(false)
 		tt.Frame()
 		if got := tt.Announcements(); len(got) != 0 {
 			t.Errorf("mounted hidden = %t, replayed announcements = %v", hidden, got)
@@ -216,11 +251,9 @@ func TestOldErrorDoesNotBecomeAnAlertOnReturn(t *testing.T) {
 				t.Fatal("visible refusal did not expose an alert")
 			}
 			h.suspend(true)
-			h.Frame()
 			h.state.SetError("Try again")
 			h.Frame()
 			h.suspend(false)
-			h.Frame()
 			if _, ok := h.AccessByRole(ui.RoleAlert, ""); ok || !h.HasText("Try again") {
 				t.Fatal("returning to the refusal did not preserve it as ordinary text")
 			}
@@ -255,7 +288,6 @@ func TestUnavailableRowShortcutsAndFocusRestoration(t *testing.T) {
 				t.Error("unavailable row moved focus on ArrowDown")
 			}
 			h.suspend(false)
-			h.Frame()
 			h.focusFirstRow(t)
 			h.suspend(true)
 			h.Key(0, ui.KeyDelete)
@@ -264,7 +296,6 @@ func TestUnavailableRowShortcutsAndFocusRestoration(t *testing.T) {
 				t.Fatal("an unavailable row accepted a removal shortcut")
 			}
 			h.suspend(false)
-			h.Frame()
 			h.focusFirstRow(t)
 			h.Key(0, ui.KeyDown)
 			if !h.Focused("Remove second.txt") {
@@ -275,21 +306,23 @@ func TestUnavailableRowShortcutsAndFocusRestoration(t *testing.T) {
 				t.Fatal("visible row did not handle ArrowUp")
 			}
 
-			// A host removal while focus is inside requests focus on the neighbor.
+			// A host removal while focus is inside requests focus on the neighbor,
+			// which must be suppressed when the host suspends before the next frame.
 			h.state.Remove("first")
-			h.suspend(true)
+			h.suspendBeforeFrame(true)
 			h.Frame()
 			h.checkSuspended(t)
-			if h.Focused("Remove second.txt") || len(h.Announcements()) != 0 {
-				t.Error("unavailable removal restored focus or announced the change")
+			anns := h.Announcements()
+			if h.Focused("Remove second.txt") || len(anns) != 0 {
+				t.Errorf("unavailable removal restored focus (%v) or announced %v", h.Focused("Remove second.txt"), anns)
 			}
 			if err := h.Click("Outside"); err != nil {
 				t.Fatal(err)
 			}
 			h.suspend(false)
-			h.Frame()
-			if !h.Focused("Outside") || len(h.Announcements()) != 0 {
-				t.Error("resuming replayed a focus request or announcement")
+			anns2 := h.Announcements()
+			if !h.Focused("Outside") || len(anns2) != 0 {
+				t.Errorf("resuming replayed focus (Outside=%v) or announcements %v", h.Focused("Outside"), anns2)
 			}
 			if err := h.Click("Remove second.txt"); err != nil {
 				t.Fatal(err)

@@ -1,6 +1,7 @@
 package dropzone
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
@@ -9,124 +10,251 @@ import (
 
 type promptText struct{ heading, description, drop, note string }
 
-func promptLabels(c *ui.Context, s *State, o Options) promptText {
-	label := o.Label
+func computePromptLabels(
+	locale, label, desc, dropCopy, noteCopy, accept string,
+	singleFile bool,
+	maxFiles int,
+	hasUpload bool,
+) promptText {
 	if label == "" {
-		label = i18n.Text(c, "dropzoneLabel", nil)
+		label = i18n.TextFor(locale, "dropzoneLabel", nil)
 	}
-	desc := o.Description
 	if desc == "" {
-		desc = i18n.Text(c, "dropzoneDescription", nil)
+		desc = i18n.TextFor(locale, "dropzoneDescription", nil)
 	}
-	dropCopy := o.DropLabel
 	if dropCopy == "" {
 		switch {
-		case o.OnUpload != nil:
-			dropCopy = i18n.Text(c, "dropzoneDropUpload", nil)
-		case o.SingleFile:
-			dropCopy = i18n.Text(c, "dropzoneDropSingle", nil)
+		case hasUpload:
+			dropCopy = i18n.TextFor(locale, "dropzoneDropUpload", nil)
+		case singleFile:
+			dropCopy = i18n.TextFor(locale, "dropzoneDropSingle", nil)
 		default:
-			dropCopy = i18n.Text(c, "dropzoneDropMultiple", nil)
+			dropCopy = i18n.TextFor(locale, "dropzoneDropMultiple", nil)
 		}
 	}
-	maxFiles := s.effectiveMaxFiles()
-	noteCopy := o.Note
 	if noteCopy == "" {
 		switch {
-		case o.Accept != "":
-			noteCopy = i18n.Text(c, "dropzoneAccepted", map[string]any{"accept": o.Accept})
+		case accept != "":
+			noteCopy = i18n.TextFor(locale, "dropzoneAccepted", map[string]any{"accept": accept})
 		case maxFiles == 1:
-			noteCopy = i18n.Text(c, "dropzoneUpToSingle", nil)
+			noteCopy = i18n.TextFor(locale, "dropzoneUpToSingle", nil)
 		default:
-			noteCopy = i18n.Text(c, "dropzoneUpToCount", map[string]any{"count": maxFiles})
+			noteCopy = i18n.TextFor(locale, "dropzoneUpToCount", map[string]any{"count": maxFiles})
 		}
 	}
 	return promptText{heading: label, description: desc, drop: dropCopy, note: noteCopy}
 }
 
-func (v *view) renderPrompt(c *ui.Context, zoneRadius float32, dragging, rowsInside bool, tok theme.Tokens) bool {
-	c.Key("trigger")
-	padTopTarget := float32(26)
-	padBotTarget := float32(34)
-	if rowsInside {
-		padBotTarget = 24
-	}
-	if v.compact {
-		padTopTarget = 16
-		padBotTarget = 16
-		if rowsInside {
-			padBotTarget = 10
+var (
+	promptTriggerBase = s.Of(
+		s.Direction(s.Vertical),
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Background(s.Transparent),
+		s.PaddingLeft(20),
+		s.PaddingRight(20),
+	)
+	promptHeadingBase = s.Of(
+		s.FontWeight(500),
+		s.TextAlign(s.Center),
+		s.MaxWidth(s.Percent(100)),
+		s.SingleLine(true),
+		s.Ellipsis("\u2026"),
+	)
+	promptDescWrapBase = s.Of(
+		s.Padding(6, 0, 0, 0),
+		s.Align(s.Center),
+		s.MaxWidth(s.Percent(100)),
+	)
+	promptDescTextBase = s.Of(
+		s.LineHeight(1.45),
+		s.TextAlign(s.Center),
+	)
+	promptNoteSlotBase = s.Of(
+		s.Align(s.Center),
+		s.MaxWidth(s.Percent(100)),
+		s.Overflow(s.Clip),
+	)
+	promptNoteSpacerBase = s.Of(s.Height(6))
+	promptNoteTextBase   = s.Of(
+		s.LineHeight(1.35),
+		s.TextAlign(s.Center),
+		s.SingleLine(true),
+		s.Ellipsis("\u2026"),
+	)
+)
+
+type noteVisibilityKey struct {
+	compact bool
+	settled bool
+}
+
+func (v *dropzoneView) mountPrompt(zoneRadius *ui.Animated) {
+	rowsInside := ui.NewMemo(func() bool {
+		in := v.inside.Get()
+		cnt := v.itemCount.Get()
+		return in && cnt > 0
+	})
+
+	padTopTarget := func() float32 {
+		if v.compact.Get() {
+			return 16
 		}
+		return 26
 	}
+	padBotTarget := func() float32 {
+		ri := rowsInside.Get()
+		if v.compact.Get() {
+			if ri {
+				return 10
+			}
+			return 16
+		}
+		if ri {
+			return 24
+		}
+		return 34
+	}
+
+	initTop := ui.Untrack(padTopTarget)
+	initBot := ui.Untrack(padBotTarget)
+	padTop := newTrackedAnimated(initTop, smoothSpring, padTopTarget, v.effReduced.Get)
+	padBot := newTrackedAnimated(initBot, smoothSpring, padBotTarget, v.effReduced.Get)
 
 	// The entire prompt is the activation and file drop surface.
-	btn := ui.ButtonBase(c).Column().FillWidth().MinWidth(0).
-		AlignItems(ui.Center).Justify(ui.Center).
-		Radius(zoneRadius).Background(ui.Transparent).
-		Cursor(ui.CursorPointer).Disabled(v.options.Disabled).DimDisabled(false)
-	tok.ConfigureFocusRing(btn, false)
-	if dragging {
-		btn.Cursor(ui.CursorCopy)
-	}
-	btn.Bind(&v.local.trigger)
+	btn := ui.ButtonBase().BaseStyle(promptTriggerBase).DimDisabled(false)
+	v.triggerSlot.Bind(btn)
 
-	padTop := dropzoneMotion(btn, "pad-top", padTopTarget, smoothSpring, v.reduced)
-	padBot := dropzoneMotion(btn, "pad-bot", padBotTarget, smoothSpring, v.reduced)
-	btn.Padding(padTop, 20, padBot, 20)
+	ui.Watch(v.tokReader.Get, func(tok, _ *theme.Tokens) {
+		tok.ConfigureFocusRing(btn, false)
+	})
 
-	promptHover := v.available && btn.Hovered()
-	heading := v.prompt.heading
-	if dragging {
-		heading = v.prompt.drop
-	}
-	btn.Label(heading)
+	btn.Style(
+		s.Radius(func() float32 { return zoneRadius.Get() }),
+		s.PaddingTop(func() float32 { return padTop.Get() }),
+		s.PaddingBottom(func() float32 { return padBot.Get() }),
+		s.Cursor(func() s.CursorShape {
+			dis := v.effDisabled.Get()
+			drag := v.dragging.Get()
+			if dis {
+				return s.CursorDefault
+			}
+			if drag {
+				return s.CursorCopy
+			}
+			return s.CursorPointer
+		}),
+		s.Disabled(s.Cursor(s.CursorDefault)),
+	)
 
-	if v.available && btn.Clicked() {
-		v.queue(viewAction{kind: pickFiles})
-	}
+	headingText := ui.NewMemo(func() string {
+		p := v.promptMemo.Get()
+		if v.dragging.Get() {
+			return p.drop
+		}
+		return p.heading
+	})
+	btn.Label(headingText)
+
+	btn.OnHover(func(over bool) {
+		v.promptHovered.Set(over && v.availableNow())
+	})
+	bindGuardedClick(btn, nil, func() {
+		v.activatePicker()
+	})
 
 	var descElem, noteElem ui.Element
 	btn.Children(func() {
-		showIllustration := !v.compact || dragging
-		renderPromptIllustration(c, showIllustration, promptHover, dragging, v.reduced, v.rtl, &tok, v.accent)
+		v.mountPromptIllustration()
 
-		headingInk, descriptionInk, noteInk := tok.Text.Primary, tok.Text.Secondary, tok.Text.Muted
-		if btn.IsDisabled() {
-			headingInk, descriptionInk, noteInk = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Text
-		}
-		c.Key("heading")
-		ui.Text(c, heading).FontSize(tok.Typography.Body).FontWeight(500).
-			TextColor(headingInk).TextAlign(ui.Center).
-			MaxWidthPercent(100).SingleLine().Ellipsis("\u2026")
+		ui.Text(headingText).Style(
+			promptHeadingBase,
+			s.Dynamic(func() s.Attr {
+				tok := v.tokReader.Get()
+				ink := tok.Text.Primary
+				if v.effDisabled.Get() {
+					ink = tok.Disabled.Text
+				}
+				return s.Of(
+					s.FontSize(tok.Typography.Body),
+					s.TextColor(ink),
+					s.Disabled(s.TextColor(tok.Disabled.Text)),
+				)
+			}),
+		)
 
-		c.Key("description")
-		ui.Column(c).Padding(6, 0, 0, 0).AlignItems(ui.Center).MaxWidthPercent(100).Children(func() {
-			descElem = ui.Text(c, v.prompt.description).FontSize(tok.Typography.Body).LineHeight(1.45).
-				TextColor(descriptionInk).TextAlign(ui.Center)
+		ui.Column().BaseStyle(promptDescWrapBase).Children(func() {
+			descElem = ui.Text(func() string { return v.promptMemo.Get().description }).Style(
+				promptDescTextBase,
+				s.Dynamic(func() s.Attr {
+					tok := v.tokReader.Get()
+					ink := tok.Text.Secondary
+					if v.effDisabled.Get() {
+						ink = tok.Disabled.Text
+					}
+					return s.Of(
+						s.FontSize(tok.Typography.Body),
+						s.TextColor(ink),
+						s.Disabled(s.TextColor(tok.Disabled.Text)),
+					)
+				}),
+			)
 		})
 
-		noteOpenTarget := float32(1)
-		if v.compact {
-			noteOpenTarget = 0
+		noteTarget := func() float32 {
+			if v.compact.Get() {
+				return 0
+			}
+			return 1
 		}
-		c.Key("note-slot")
-		noteSlot := ui.Column(c).AlignItems(ui.Center).MaxWidthPercent(100).Clip()
-		noteOpen := dropzoneMotion(noteSlot, "note-open", noteOpenTarget, smoothSpring, v.reduced)
-		if noteOpen > 0.01 {
-			noteSlot.Height(22 * noteOpen).Opacity(uimath.Clamp[float32](noteOpen*1.25, 0, 1)).AccessHidden(v.compact)
-			noteSlot.Children(func() {
-				ui.Box(c).Height(6)
-				noteElem = ui.Text(c, v.prompt.note).FontSize(tok.Typography.Caption).LineHeight(1.35).
-					TextColor(noteInk).TextAlign(ui.Center).SingleLine().Ellipsis("\u2026")
-			})
-		}
+		initNote := ui.Untrack(noteTarget)
+		noteOpen := newTrackedAnimated(initNote, smoothSpring, noteTarget, v.effReduced.Get)
+		noteVisible := ui.NewSignal(initNote > 0.01).OwnedWrite()
+		ui.Watch(func() noteVisibilityKey {
+			c := v.compact.Get()
+			st := noteOpen.Settled()
+			return noteVisibilityKey{compact: c, settled: st}
+		}, func(k, _ noteVisibilityKey) {
+			if !k.compact {
+				noteVisible.Set(true)
+			} else if k.settled {
+				noteVisible.Set(false)
+			}
+		})
+
+		noteSlot := ui.Column().BaseStyle(promptNoteSlotBase).
+			Hidden(func() bool { return !noteVisible.Get() }).
+			AccessHidden(v.compact).
+			Style(
+				s.Height(func() s.Length { return s.Px(22 * noteOpen.Get()) }),
+				ui.LiveOpacity(func() float32 { return uimath.Clamp[float32](noteOpen.Get()*1.25, 0, 1) }),
+			)
+		noteSlot.Children(func() {
+			ui.Box().BaseStyle(promptNoteSpacerBase)
+			noteElem = ui.Text(func() string { return v.promptMemo.Get().note }).Style(
+				promptNoteTextBase,
+				s.Dynamic(func() s.Attr {
+					tok := v.tokReader.Get()
+					ink := tok.Text.Muted
+					if v.effDisabled.Get() {
+						ink = tok.Disabled.Text
+					}
+					return s.Of(
+						s.FontSize(tok.Typography.Caption),
+						s.TextColor(ink),
+						s.Disabled(s.TextColor(tok.Disabled.Text)),
+					)
+				}),
+			)
+		})
 	})
-	if descElem != (ui.Element{}) {
+
+	if descElem.Valid() {
 		btn.DescribedBy(descElem)
 	}
-	if !v.compact && noteElem != (ui.Element{}) {
+	if noteElem.Valid() {
 		btn.DescribedBy(noteElem)
 	}
-
-	return promptHover
 }

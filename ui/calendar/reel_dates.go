@@ -11,7 +11,7 @@ import (
 )
 
 func reelLocale(c *ui.Context) string {
-	return sharedi18n.NormalizeLocale(c.Locale())
+	return sharedi18n.ResolveLocaleIn(c)
 }
 
 func isReelYMDLocale(locale string) bool {
@@ -24,12 +24,12 @@ func isReelYMDLocale(locale string) bool {
 }
 
 func reelText(c *ui.Context, key string, args map[string]any) string {
-	return sharedi18n.Text(c, "calendarReel"+key, args)
+	return sharedi18n.TextFor(reelLocale(c), "calendarReel"+key, args)
 }
 
 func resolveTwentyFourHour(c *ui.Context, clock DateReelClock) bool {
 	coreClock := calendarcore.ReelClock(clock)
-	hourCycle := c.Region().HourCycle
+	hourCycle := c.Region().Get().HourCycle
 	sampleHas15 := false
 	if coreClock == calendarcore.ReelClockAuto && hourCycle != 12 && hourCycle != 24 {
 		sample := time.Date(2026, time.January, 1, 15, 0, 0, 0, time.UTC)

@@ -23,6 +23,7 @@ func (s *State) StashSelection() uint64 {
 		return 0
 	}
 	s.notifyChange()
+	s.bump()
 	return id
 }
 
@@ -49,6 +50,7 @@ func (s *State) RestoreSelection(id uint64) bool {
 	oldThumbnails.retire(s)
 	dropzonecore.CancelUploads(oldCancels)
 	s.notifyChange()
+	s.bump()
 	return true
 }
 
@@ -64,6 +66,7 @@ func (s *State) DiscardSelection(id uint64) {
 	}
 	thumbnails.retire(s)
 	dropzonecore.CancelUploads(cancels)
+	s.bump()
 }
 
 // StashedLen returns the number of items held by stashed selection id, or 0
@@ -72,6 +75,7 @@ func (s *State) StashedLen(id uint64) int {
 	if s == nil {
 		return 0
 	}
+	s.observe()
 	return s.core.StashedLen(id)
 }
 
@@ -80,6 +84,7 @@ func (s *State) HasItem(itemID string) bool {
 	if s == nil {
 		return false
 	}
+	s.observe()
 	return s.core.HasItem(itemID)
 }
 

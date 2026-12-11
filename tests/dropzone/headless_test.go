@@ -9,11 +9,12 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestHeadlessSyncEnqueueAndSequences(t *testing.T) {
@@ -25,7 +26,7 @@ func TestHeadlessSyncEnqueueAndSequences(t *testing.T) {
 	defer st.Close()
 
 	var uploaded []string
-	var svc ui.Services
+	var ctx *ui.Context
 	opts := dropzone.Options{
 		Accept:   "image/*,text/*",
 		MaxFiles: 4,
@@ -37,25 +38,26 @@ func TestHeadlessSyncEnqueueAndSequences(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		svc = c.Services()
+	tt := testkit.New(t, func() {
+		ctx = ui.Current()
 		// Headless host: Sync without rendering dropzone.View.
-		st.Sync(c, opts)
-	}, 480, 320)
+		ui.Watch(ctx.Locale, func(_, _ string) {
+			st.Sync(ctx, opts)
+		})
+	}, testkit.WithSize(480, 320))
 	tt.SetLocale("en")
 	tt.Frame()
 
-	if !st.EnqueuePaths(svc, []string{codePath}) {
+	if !st.EnqueuePaths(ctx, []string{codePath}) {
 		t.Fatal("EnqueuePaths rejected valid local file")
 	}
-	if !st.EnqueuePNGBytes(svc, "capture.png", shotPNG) {
+	if !st.EnqueuePNGBytes(ctx, "capture.png", shotPNG) {
 		t.Fatal("EnqueuePNGBytes rejected valid PNG bytes")
 	}
-	// Let background workers invalidate the window and Sync drain ready batches on UI frames.
+	// Let background workers post drain onto the UI thread and wake the window.
 	deadline := time.Now().Add(3 * time.Second)
 	for st.PendingAsync() {
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			tt.Frame()
 			continue
 		}
@@ -108,18 +110,21 @@ func TestTextSafeClipboardAttachmentHelpers(t *testing.T) {
 	st := dropzone.NewState()
 	defer st.Close()
 
-	var draft string
-	var svc ui.Services
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		svc = c.Services()
-		st.Sync(c, dropzone.Options{MaxFiles: 6})
+	draft := ui.NewSignal("")
+	var ctx *ui.Context
+	tt := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.Watch(ctx.Locale, func(_, _ string) {
+			st.Sync(ctx, dropzone.Options{MaxFiles: 6})
+		})
 		// Simulate a headless composer that checks clipboard attachments before text paste.
-		if c.Shortcut(ui.Cmd, ui.KeyV) && !c.ShortcutRepeated() && st.HasClipboardAttachment(svc, !c.FocusTakesText()) {
-			st.PasteClipboard(svc, !c.FocusTakesText())
-		}
-		ui.TextInput(c, &draft).Label("Prompt input").FillWidth()
-	}, 640, 320)
+		ui.Shortcut(ui.Cmd, ui.KeyV, func() {
+			if !ctx.ShortcutRepeated() && st.HasClipboardAttachment(ctx, !ctx.FocusTakesText()) {
+				st.PasteClipboard(ctx, !ctx.FocusTakesText())
+			}
+		})
+		ui.TextInput(draft).Label("Prompt input").Style(s.Width(s.Fill))
+	}, testkit.WithSize(640, 320))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -130,15 +135,15 @@ func TestTextSafeClipboardAttachmentHelpers(t *testing.T) {
 
 	// 1. Plain text only: HasClipboardAttachment and PasteClipboard return false; TextInput receives text.
 	tt.SetClipboard("plain prompt text")
-	if st.HasClipboardAttachment(svc, false) || st.HasClipboardAttachment(svc, true) {
+	if st.HasClipboardAttachment(ctx, false) || st.HasClipboardAttachment(ctx, true) {
 		t.Fatal("plain text clipboard must not report an attachment")
 	}
-	if st.PasteClipboard(svc, false) {
+	if st.PasteClipboard(ctx, false) {
 		t.Fatal("PasteClipboard must return false for plain text only")
 	}
 	tt.Key(ui.Cmd, ui.KeyV)
-	if draft != "plain prompt text" || st.Len() != 0 {
-		t.Fatalf("plain text paste failed: draft=%q items=%d", draft, st.Len())
+	if draft.Peek() != "plain prompt text" || st.Len() != 0 {
+		t.Fatalf("plain text paste failed: draft=%q items=%d", draft.Peek(), st.Len())
 	}
 
 	// 2. Clipboard with BOTH PNG and Text: allowWithText=false yields to text paste; allowWithText=true attaches PNG.
@@ -147,20 +152,20 @@ func TestTextSafeClipboardAttachmentHelpers(t *testing.T) {
 		transfer.Bytes(transfer.PNG, shotPNG),
 	))
 	tt.SetClipboardData(mixedClip)
-	if st.HasClipboardAttachment(svc, false) {
+	if st.HasClipboardAttachment(ctx, false) {
 		t.Fatal("PNG+Text clipboard with allowWithText=false must yield to text")
 	}
-	if !st.HasClipboardAttachment(svc, true) {
+	if !st.HasClipboardAttachment(ctx, true) {
 		t.Fatal("PNG+Text clipboard with allowWithText=true must detect PNG attachment")
 	}
-	if st.PasteClipboard(svc, false) {
+	if st.PasteClipboard(ctx, false) {
 		t.Fatal("PasteClipboard(allowWithText=false) must not consume PNG+Text clipboard")
 	}
 	tt.Key(ui.Cmd, ui.KeyV)
-	if draft != "plain prompt text + rich" || st.Len() != 0 {
-		t.Fatalf("PNG+Text paste should have gone to TextInput: draft=%q items=%d", draft, st.Len())
+	if draft.Peek() != "plain prompt text + rich" || st.Len() != 0 {
+		t.Fatalf("PNG+Text paste should have gone to TextInput: draft=%q items=%d", draft.Peek(), st.Len())
 	}
-	if !st.PasteClipboard(svc, true) {
+	if !st.PasteClipboard(ctx, true) {
 		t.Fatal("PasteClipboard(allowWithText=true) should enqueue PNG from mixed clipboard")
 	}
 	st.FlushAsync()
@@ -171,10 +176,10 @@ func TestTextSafeClipboardAttachmentHelpers(t *testing.T) {
 	// 3. Clipboard with PNG only: even with allowWithText=false (text focus active), PNG attaches!
 	pngOnly := transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, shotPNG)))
 	tt.SetClipboardData(pngOnly)
-	if !st.HasClipboardAttachment(svc, false) {
+	if !st.HasClipboardAttachment(ctx, false) {
 		t.Fatal("PNG-only clipboard must report attachment even when allowWithText=false")
 	}
-	if !st.PasteClipboard(svc, false) {
+	if !st.PasteClipboard(ctx, false) {
 		t.Fatal("PasteClipboard(allowWithText=false) must enqueue PNG-only clipboard")
 	}
 	st.FlushAsync()
@@ -192,10 +197,10 @@ func TestTextSafeClipboardAttachmentHelpers(t *testing.T) {
 		transfer.NewItem(transfer.Bytes(transfer.URIList, mustReadRep(t, fileClip, transfer.URIList))),
 	)
 	tt.SetClipboardData(fileAndText)
-	if !st.HasClipboardAttachment(svc, false) {
+	if !st.HasClipboardAttachment(ctx, false) {
 		t.Fatal("URIList+Text clipboard must report file attachment even when allowWithText=false")
 	}
-	if !st.PasteClipboard(svc, false) {
+	if !st.PasteClipboard(ctx, false) {
 		t.Fatal("PasteClipboard(allowWithText=false) must enqueue URIList clipboard")
 	}
 	st.FlushAsync()
@@ -356,7 +361,7 @@ func TestFolderOnlyDropSurfacesLocalizedRefusal(t *testing.T) {
 	headless := dropzone.NewState()
 	headless.Configure(dropzone.Rules{Locale: "en"})
 	headlessSeq := headless.ErrorSeq()
-	if !headless.EnqueuePaths(ui.Services{}, []string{subDirA}) {
+	if !headless.EnqueuePaths(nil, []string{subDirA}) {
 		t.Fatal("headless EnqueuePaths rejected directory path")
 	}
 	if !headless.FlushAsync() {
@@ -371,10 +376,9 @@ func TestFolderOnlyDropSurfacesLocalizedRefusal(t *testing.T) {
 	// 3. Asynchronous drop via dropzone.View with only a directory surfaces refusal banner and advances ErrorSeq.
 	st := dropzone.NewState()
 	defer st.Close()
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		dropzone.View(c, st, dropzone.Options{Label: "Drop target", ReduceMotion: true})
-	}, 640, 420)
+	tt := testkit.New(t, func() {
+		dropzone.View(st, dropzone.Options{Label: "Drop target", ReduceMotion: true})
+	}, testkit.WithSize(640, 420))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -383,7 +387,7 @@ func TestFolderOnlyDropSurfacesLocalizedRefusal(t *testing.T) {
 		t.Fatal("Drop target not found")
 	}
 	seqBefore := st.ErrorSeq()
-	if !tt.DropFiles(box.X+box.W/2, box.Y+box.H/2, subDirA) {
+	if !tt.DropFiles(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2}, subDirA) {
 		t.Fatal("DropFiles was not accepted")
 	}
 	st.FlushAsync()
@@ -396,7 +400,7 @@ func TestFolderOnlyDropSurfacesLocalizedRefusal(t *testing.T) {
 	}
 
 	// 4. Mixed batch (directory + file) skips the directory and attaches the file without error.
-	if !tt.DropFiles(box.X+box.W/2, box.Y+box.H/2, subDirA, filePath) {
+	if !tt.DropFiles(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2}, subDirA, filePath) {
 		t.Fatal("mixed DropFiles was not accepted")
 	}
 	st.FlushAsync()
@@ -502,13 +506,15 @@ func TestCorruptClipboardPNGRefusedWithNotice(t *testing.T) {
 	// oversized valid PNG still attaches without a thumbnail.
 	st := dropzone.NewState()
 	defer st.Close()
-	var svc ui.Services
-	draft := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		svc = c.Services()
-		st.Sync(c, dropzone.Options{})
-		ui.TextInput(c, &draft).Label("Composer input").FillWidth()
-	}, 640, 320)
+	var ctx *ui.Context
+	draft := ui.NewSignal("")
+	tt := testkit.New(t, func() {
+		ctx = ui.Current()
+		ui.Watch(ctx.Locale, func(_, _ string) {
+			st.Sync(ctx, dropzone.Options{})
+		})
+		ui.TextInput(draft).Label("Composer input").Style(s.Width(s.Fill))
+	}, testkit.WithSize(640, 320))
 	tt.SetLocale("en")
 	tt.Frame()
 	if err := tt.Click("Composer input"); err != nil {
@@ -518,7 +524,7 @@ func TestCorruptClipboardPNGRefusedWithNotice(t *testing.T) {
 	for _, payload := range [][]byte{garbagePNG, truncatedPNG} {
 		seqBefore := st.ErrorSeq()
 		tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, payload))))
-		if !st.PasteClipboard(svc, false) {
+		if !st.PasteClipboard(ctx, false) {
 			t.Fatal("PasteClipboard did not consume PNG-only clipboard")
 		}
 		if !st.FlushAsync() {
@@ -536,18 +542,18 @@ func TestCorruptClipboardPNGRefusedWithNotice(t *testing.T) {
 		transfer.Bytes(transfer.Text, []byte("fallback text")),
 		transfer.Bytes(transfer.PNG, garbagePNG),
 	)))
-	if st.HasClipboardAttachment(svc, false) || st.PasteClipboard(svc, false) {
+	if st.HasClipboardAttachment(ctx, false) || st.PasteClipboard(ctx, false) {
 		t.Fatal("mixed corrupt PNG+Text with allowWithText=false must yield to text paste")
 	}
 	tt.Key(ui.Cmd, ui.KeyV)
-	if draft != "fallback text" || st.Len() != 0 || st.Error() != "" {
+	if draft.Peek() != "fallback text" || st.Len() != 0 || st.Error() != "" {
 		t.Fatalf("mixed corrupt PNG+Text did not preserve clean text fallback: draft=%q len=%d err=%q",
-			draft, st.Len(), st.Error())
+			draft.Peek(), st.Len(), st.Error())
 	}
 
 	// Valid oversized PNG (dimensions above thumbnail decode cap) still attaches without a thumbnail.
 	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, oversizedValidPNG))))
-	if !st.PasteClipboard(svc, false) {
+	if !st.PasteClipboard(ctx, false) {
 		t.Fatal("PasteClipboard did not consume oversized valid PNG")
 	}
 	st.FlushAsync()

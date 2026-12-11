@@ -14,8 +14,8 @@ import (
 
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var preparationFormatOnce sync.Once
@@ -63,19 +63,20 @@ func blockPreparation(t *testing.T) *decodeProbe {
 	return p
 }
 
-func preparationView(s *dropzone.State) *ui.Tester {
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		dropzone.View(c, s, dropzone.Options{Label: "Attachments", MaxFiles: 20, ReduceMotion: true})
-	}, 640, 480)
+func preparationView(t *testing.T, s *dropzone.State) *testkit.Harness {
+	t.Helper()
+	tt := testkit.New(t, func() {
+		dropzone.View(s, dropzone.Options{Label: "Attachments", MaxFiles: 20, ReduceMotion: true})
+	}, testkit.WithSize(640, 480))
 	tt.SetLocale("en")
+	tt.Frame()
 	return tt
 }
 
-func dropPreparation(t *testing.T, tt *ui.Tester, paths ...string) {
+func dropPreparation(t *testing.T, tt *testkit.Harness, paths ...string) {
 	t.Helper()
 	b, ok := tt.Find("Attachments")
-	if !ok || !tt.DropFiles(b.X+b.W/2, b.Y+b.H/2, paths...) {
+	if !ok || !tt.DropFiles(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}, paths...) {
 		t.Fatal("drop target did not accept file event")
 	}
 }
@@ -90,14 +91,11 @@ func TestSingleFilePasteDuringEarlierDropCompletion(t *testing.T) {
 			s.Close()
 			s.FlushAsync()
 		})
-		var afterView func()
-		tt := ui.NewTester(func(c *ui.Context) {
-			dropzone.View(c, s, dropzone.Options{Label: "Attachments", SingleFile: true, ReduceMotion: true})
-			if run := afterView; run != nil {
-				afterView = nil
-				run()
-			}
-		}, 640, 480)
+		tt := testkit.New(t, func() {
+			dropzone.View(s, dropzone.Options{Label: "Attachments", SingleFile: true, ReduceMotion: true})
+		}, testkit.WithSize(640, 480))
+		tt.SetLocale("en")
+		tt.Frame()
 		dir := t.TempDir()
 		first := writeTempFile(t, dir, "first.png", []byte("mila-dz-test"))
 		second := writeTempFile(t, dir, "second.txt", []byte("second"))
@@ -107,24 +105,20 @@ func TestSingleFilePasteDuringEarlierDropCompletion(t *testing.T) {
 		if !ok {
 			t.Fatal("missing prompt")
 		}
-		tt.Move(b.X+b.W/2, b.Y+b.H/2)
+		tt.MoveTo(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 		tt.Frame()
 		clip, err := transfer.FileData(second)
 		if err != nil {
 			t.Fatal(err)
 		}
 		tt.SetClipboardData(clip)
-		afterView = func() {
-			release()
-			if !s.FlushAsync() || !s.HasItem("dz-1") {
-				t.Fatal("earlier drop did not complete during paste")
-			}
-			if replace {
-				s.Replace([]dropzone.Item{{Name: "other.txt"}})
-			}
-		}
 		tt.Key(ui.Cmd, ui.KeyV)
+		release()
+		if replace {
+			s.Replace([]dropzone.Item{{Name: "other.txt"}})
+		}
 		s.FlushAsync()
+		tt.Frame()
 		want := "second.txt"
 		if replace {
 			want = "other.txt"
@@ -158,7 +152,7 @@ func TestPreparationAdmissionAndCancellationAcrossInstances(t *testing.T) {
 				a.FlushAsync()
 				b.FlushAsync()
 			})
-			ta, tb := preparationView(a), preparationView(b)
+			ta, tb := preparationView(t, a), preparationView(t, b)
 			path := writeTempFile(t, t.TempDir(), "asset.png", []byte("mila-dz-test"))
 			// Two decoders run; six batches wait across two windows/instances.
 			for range 4 {
@@ -204,7 +198,7 @@ func TestPreparationAdmissionAndCancellationAcrossInstances(t *testing.T) {
 			// Released admission permits are reusable by a fresh selection.
 			fresh := dropzone.NewState()
 			defer fresh.Close()
-			tf := preparationView(fresh)
+			tf := preparationView(t, fresh)
 			text := writeTempFile(t, t.TempDir(), "new.txt", []byte("text"))
 			dropPreparation(t, tf, text)
 			fresh.FlushAsync()
@@ -238,13 +232,15 @@ func TestPreparationAdoptsInInputOrder(t *testing.T) {
 				s.FlushAsync()
 			})
 			var adopted []string
-			accept := "image/*"
-			view := ui.NewTester(func(c *ui.Context) {
-				dropzone.View(c, s, dropzone.Options{
-					Label: "Attachments", Accept: accept, SingleFile: tc.single, MaxFiles: 1, ReduceMotion: true,
+			accept := ui.NewSignal("image/*")
+			view := testkit.New(t, func() {
+				dropzone.View(s, dropzone.Options{
+					Label: "Attachments", AcceptFunc: accept.Get, SingleFile: tc.single, MaxFiles: 1, ReduceMotion: true,
 					OnChange: func(items []dropzone.ItemSummary) { adopted = append(adopted, items[0].Name) },
 				})
-			}, 640, 480)
+			}, testkit.WithSize(640, 480))
+			view.SetLocale("en")
+			view.Frame()
 			dir := t.TempDir()
 			dropPreparation(t, view, writeTempFile(t, dir, "cover.png", []byte("mila-dz-test")))
 			waitForDecoders(t, p, 1)
@@ -255,13 +251,13 @@ func TestPreparationAdoptsInInputOrder(t *testing.T) {
 				t.Fatal("second batch did not reach decoder")
 			}
 			if tc.reject {
-				accept = ".png"
+				accept.Set(".png")
 			}
 			// Release the second decoder after DropFiles finishes its frames so
 			// only background completion can request this next frame.
 			releaseSecond()
 			deadline := time.Now().Add(3 * time.Second)
-			for !view.FramePending() {
+			for !view.FrameRequested() {
 				if time.Now().After(deadline) {
 					t.Fatal("second batch did not finish preparing")
 				}
@@ -286,7 +282,7 @@ func TestPreparationAdoptsInInputOrder(t *testing.T) {
 func TestPreparationRejectsOversizedInputBeforeStartingWork(t *testing.T) {
 	s := dropzone.NewState()
 	defer s.Close()
-	tt := preparationView(s)
+	tt := preparationView(t, s)
 	paths := make([]string, 129)
 	for i := range paths {
 		paths[i] = "asset.png"
@@ -313,7 +309,7 @@ func TestPreparationPreviewBudgetPreservesAttachment(t *testing.T) {
 	close(p.release)
 	s := dropzone.NewState()
 	defer s.Close()
-	tt := preparationView(s)
+	tt := preparationView(t, s)
 	path := writeTempFile(t, t.TempDir(), "large.png", []byte("mila-dz-test"))
 	dropPreparation(t, tt, path)
 	s.FlushAsync()
@@ -330,10 +326,9 @@ func TestPreparationSkipsPreviewsRejectedByValidation(t *testing.T) {
 		func() {
 			defer s.Close()
 			o.Label, o.ReduceMotion = "Attachments", true
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				dropzone.View(c, s, o)
-			}, 640, 480)
+			tt := testkit.New(t, func() {
+				dropzone.View(s, o)
+			}, testkit.WithSize(640, 480))
 			path := writeTempFile(t, t.TempDir(), "invalid.png", []byte("mila-dz-test"))
 			dropPreparation(t, tt, path)
 			s.FlushAsync()

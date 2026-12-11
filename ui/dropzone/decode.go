@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	_ "golang.org/x/image/webp"
 )
 
 const maxThumbnailDecodeBytes = dropzonecore.MaxThumbnailDecodeBytes

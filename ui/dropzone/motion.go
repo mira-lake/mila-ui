@@ -15,34 +15,98 @@ var (
 		Spring: ui.SpringOptions{Duration: 210 * time.Millisecond, Bounce: 0.08},
 	}
 	// A refusal nudges toward the leading edge, then rebounds once and settles.
-	refusalNudge = []ui.Keyframe{
+	refusalNudgeLTR = []ui.Keyframe{
 		{At: 0},
 		{At: theme.DurationPress, Value: -theme.SpaceInline, Ease: ui.EaseOut},
 		{At: theme.DurationNormal, Value: theme.SpaceHairline, Ease: ui.EaseInOut},
 		{At: theme.DurationSlow, Ease: ui.EaseOut},
 	}
+	refusalNudgeRTL = []ui.Keyframe{
+		{At: 0},
+		{At: theme.DurationPress, Value: theme.SpaceInline, Ease: ui.EaseOut},
+		{At: theme.DurationNormal, Value: -theme.SpaceHairline, Ease: ui.EaseInOut},
+		{At: theme.DurationSlow, Ease: ui.EaseOut},
+	}
 )
 
-func applyRefusalNudge(e ui.Element, sequence uint64, skipped *uint64, reduced, rtl bool) {
-	if reduced {
-		*skipped = sequence
-		return
-	}
-	if sequence == 0 || sequence == *skipped {
-		return
-	}
-	dx := e.Keyframes("refusal", refusalNudge, ui.KeyframeOptions{Run: sequence})
-	if rtl {
-		dx = -dx
-	}
-	if dx != 0 {
-		e.Translate(dx, 0)
-	}
+type animTargetState struct {
+	target  float32
+	reduced bool
 }
 
-func dropzoneMotion(e ui.Element, key string, target float32, animation ui.Animation, reduced bool) float32 {
-	if reduced {
-		return e.Jump(key, target)
-	}
-	return e.AnimateTo(key, target, animation)
+// newTrackedAnimated creates an Animated value that starts settled at init,
+// smoothly animates when target changes while !reduced, and jumps immediately
+// to target (stopping any in-flight motion) whenever reduced becomes true.
+func newTrackedAnimated(init float32, anim ui.Animation, target func() float32, reduced func() bool) *ui.Animated {
+	x := ui.NewAnimated(init, anim)
+	initialized := false
+	ui.Watch(func() animTargetState {
+		t := target()
+		r := reduced()
+		return animTargetState{target: t, reduced: r}
+	}, func(next, _ animTargetState) {
+		if !initialized {
+			initialized = true
+			x.Jump(next.target)
+			return
+		}
+		if next.reduced {
+			x.Jump(next.target)
+			return
+		}
+		x.Animate(next.target, anim)
+	})
+	return x
+}
+
+type nudgeWatchState struct {
+	seq     uint64
+	reduced bool
+	rtl     bool
+}
+
+// newRefusalNudge returns an Animated horizontal offset playing the refusal
+// nudge whenever seq advances while !reduced, and immediately jumping to 0
+// (marking the current seq skipped) whenever reduced becomes true.
+func newRefusalNudge(seq func() uint64, reduced func() bool, rtl func() bool, playInitial bool) *ui.Animated {
+	x := ui.NewAnimated(0, ui.Animation{})
+	var skipped uint64
+	initialized := false
+	ui.Watch(func() nudgeWatchState {
+		sq := seq()
+		r := reduced()
+		d := rtl()
+		return nudgeWatchState{seq: sq, reduced: r, rtl: d}
+	}, func(next, _ nudgeWatchState) {
+		if !initialized {
+			initialized = true
+			if playInitial && !next.reduced && next.seq != 0 {
+				skipped = next.seq
+				if next.rtl {
+					x.Play(refusalNudgeRTL)
+				} else {
+					x.Play(refusalNudgeLTR)
+				}
+				return
+			}
+			skipped = next.seq
+			x.Jump(0)
+			return
+		}
+		if next.reduced {
+			skipped = next.seq
+			x.Jump(0)
+			return
+		}
+		if next.seq == 0 || next.seq == skipped {
+			return
+		}
+		skipped = next.seq
+		if next.rtl {
+			x.Play(refusalNudgeRTL)
+		} else {
+			x.Play(refusalNudgeLTR)
+		}
+	})
+	return x
 }

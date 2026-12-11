@@ -4,125 +4,292 @@ import (
 	"fmt"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func calendarUnits(c *ui.Context, s *State, o Options, month, today time.Time, pick func(time.Time)) {
-	s.nav.EnterUnitView()
-	right := horizontalStep(c)
-	mode := calendarcore.Mode(o.Mode)
-	first := calendarFirst(c, o.WeekStartsOn)
-	cons := toCoreConstraints(o.Constraints)
-	var grid calendarcore.UnitGrid
-	// This build's enabled units also choose the roving stop. Never retain a
-	// predicate result across builds: callers may change its captured inputs.
-	calendarcore.BuildUnitGrid(month, today, mode, s.nav.Zoom, toCoreValue(o.Value), cons, first, &grid)
-	s.nav.ApplyClampedUnitCursor(grid.Count, &grid.Enabled, func() bool {
-		for i := range s.units {
-			if s.units[i].Focused(c) {
-				return true
-			}
-		}
-		return false
+type calendarUnitSnap struct {
+	visible  bool
+	label    string
+	date     time.Time
+	selected bool
+	current  bool
+	disabled bool
+	readOnly bool
+	keyNav   bool
+	stop     bool
+	columns  int
+	zoom     bool
+}
+
+func buildCalendarUnits(
+	tokens ui.Reader[*theme.Tokens],
+	calMemo ui.Reader[*calendarViewSnap],
+	unitSlots *[calendarcore.MaxUnitCells]handlepool.Slot,
+	pick func(time.Time),
+	anchorPointer func(*State),
+) {
+	isQuarter := ui.NewMemo(func() bool {
+		sn := calMemo.Get()
+		return !sn.dayGrid && sn.unitGrid.Columns == 2
 	})
-	names := s.labels.months
-	tok := theme.TokensOf(c)
-	unitReadOnly := o.ReadOnly && !s.nav.Zoom
-	for row := 0; row < (grid.Count+grid.Columns-1)/grid.Columns; row++ {
-		c.Key(row)
-		ui.Row(c).Gap(theme.SpaceMicro).Children(func() {
-			for col := range grid.Columns {
-				n := row*grid.Columns + col
-				if n >= grid.Count {
-					break
-				}
-				d := grid.Dates[n]
-				label := names[n]
-				if o.Mode == CalendarYear {
-					label = fmt.Sprint(d.Year())
-				}
-				if o.Mode == CalendarQuarter {
-					label = fmt.Sprintf("Q%d", n+1)
-				}
-				selected := grid.Selected[n]
-				currentUnit := grid.Current[n]
-				c.Key(col)
-				b := button.Button(c, label, button.Options{Style: button.Style{Variant: button.Quiet, Disabled: o.Disabled || !grid.Enabled[n]}}).
-					Width((calendarMonthWidth - float32(grid.Columns-1)*theme.SpaceMicro) / float32(grid.Columns)).MinWidth(0).Shrink(1).Height(calendarUnitRowHeight).
-					AccessSelected(selected).Bind(&s.units[n]).TabStop(n == s.nav.UnitCursor).ReadOnly(unitReadOnly).
-					FocusRing(false)
-				solid := false
-				if !b.IsDisabled() {
-					hovered := !unitReadOnly && !s.nav.KeyNav && b.Hovered()
-					pressed := !unitReadOnly && b.Pressed()
-					if selected {
-						solid = true
-						bg := tok.Action.Primary
-						switch {
-						case pressed:
-							bg = tok.Action.PrimaryPressed
-						case hovered:
-							bg = tok.Action.PrimaryHover
+
+	renderGrid := func(cols, rows int) {
+		count := cols * rows
+		cellW := (calendarMonthWidth - float32(cols-1)*theme.SpaceMicro) / float32(cols)
+		ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceMicro)).Children(func() {
+			for row := range rows {
+				ui.Row().Style(s.Gap(theme.SpaceMicro)).Children(func() {
+					for col := range cols {
+						n := row*cols + col
+						if n >= count {
+							break
 						}
-						b.Background(bg).TextColor(tok.Action.OnPrimary).FontWeight(600).Border(theme.BorderWidthBase, bg)
-					} else if s.nav.KeyNav && !pressed {
-						b.Background(ui.Transparent).Border(theme.BorderWidthBase, ui.Transparent)
-					}
-					if currentUnit {
-						ink := tok.Action.InlineText
-						if solid {
-							ink = tok.Action.OnPrimary
-						}
-						b.TextColor(ink).FontWeight(600).Draw(func(p *ui.Painter, rect ui.Rect) {
-							paintCalendarTodayDot(p, rect, ink)
+						idx := n
+						unitSnap := ui.NewMemo(func() calendarUnitSnap {
+							sn := calMemo.Get()
+							if sn.dayGrid || idx >= sn.unitGrid.Count {
+								return calendarUnitSnap{columns: cols}
+							}
+							d := sn.unitGrid.Dates[idx]
+							label := sn.monthNames[idx]
+							if sn.mode == CalendarYear {
+								label = fmt.Sprint(d.Year())
+							} else if sn.mode == CalendarQuarter {
+								label = fmt.Sprintf("Q%d", idx+1)
+							}
+							return calendarUnitSnap{
+								visible:  true,
+								label:    label,
+								date:     d,
+								selected: sn.unitGrid.Selected[idx],
+								current:  sn.unitGrid.Current[idx],
+								disabled: sn.disabled || !sn.unitGrid.Enabled[idx],
+								readOnly: sn.readOnly && !sn.zoom,
+								keyNav:   sn.keyNav,
+								stop:     idx == sn.unitCursor,
+								columns:  sn.unitGrid.Columns,
+								zoom:     sn.zoom,
+							}
 						})
-					}
-					if b.Focused() && (b.FocusVisible() || s.nav.KeyNav) {
-						ringStyle := resolveCalendarFocusRingStyle(tok)
-						ringRadius := tok.Radius.Control
+
+						b := button.Button(
+							func() string { return unitSnap.Get().label },
+							button.Options{
+								Style: button.Style{
+									Variant:      button.Quiet,
+									DisabledFunc: func() bool { return unitSnap.Get().disabled },
+								},
+							},
+						).
+							AccessSelected(func() bool { return unitSnap.Get().selected }).
+							ReadOnly(func() bool { return unitSnap.Get().readOnly }).
+							FocusRing(false)
+
+						ui.Watch(func() bool { return unitSnap.Get().stop }, func(stop, _ bool) {
+							if b.Valid() {
+								b.TabStop(stop)
+							}
+						})
+
+						unitSlots[idx].Bind(b)
+
+						b.Style(s.Dynamic(func() s.Attr {
+							tok := tokens.Get()
+							un := unitSnap.Get()
+							base := s.Of(
+								s.Width(cellW),
+								s.MinWidth(0),
+								s.Shrink(1),
+								s.Height(calendarUnitRowHeight),
+							)
+							if un.disabled {
+								return base
+							}
+							var face s.Attr
+							if un.selected {
+								bg := tok.Action.Primary
+								var hov, prs s.Attr
+								if !un.readOnly {
+									if !un.keyNav {
+										hov = s.Hover(s.Background(tok.Action.PrimaryHover), s.BorderColor(tok.Action.PrimaryHover))
+									}
+									prs = s.Pressed(s.Background(tok.Action.PrimaryPressed), s.BorderColor(tok.Action.PrimaryPressed))
+								}
+								face = s.Of(
+									s.Background(bg),
+									s.TextColor(tok.Action.OnPrimary),
+									s.FontWeight(s.Semibold),
+									s.BorderWidth(theme.BorderWidthBase),
+									s.BorderColor(bg),
+									hov,
+									prs,
+								)
+							} else {
+								var hov, prs s.Attr
+								if un.readOnly {
+									hov = s.Hover(s.Background(s.Transparent), s.BorderColor(s.Transparent))
+									prs = s.Pressed(s.Background(s.Transparent), s.BorderColor(s.Transparent))
+								} else if un.keyNav {
+									hov = s.Hover(s.Background(s.Transparent), s.BorderColor(s.Transparent))
+								}
+								var curAttr s.Attr
+								if un.current {
+									curAttr = s.Of(s.TextColor(tok.Action.InlineText), s.FontWeight(s.Semibold))
+								}
+								face = s.Of(hov, prs, curAttr)
+							}
+							return s.Of(base, face)
+						}))
+
+						b.Draw(func(p *ui.Painter, rect ui.Rect) {
+							un := unitSnap.Peek()
+							if !un.visible || !un.current {
+								return
+							}
+							tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+							var dot s.Color
+							if un.disabled || p.Disabled() {
+								dot = tok.Disabled.Icon
+							} else if un.selected {
+								dot = tok.Action.OnPrimary
+							} else {
+								dot = tok.Action.InlineText
+							}
+							paintCalendarTodayDot(p, rect, dot)
+						})
+
 						b.DrawOver(func(p *ui.Painter, rect ui.Rect) {
-							paintCalendarFocusRing(p, ringStyle, rect, ringRadius, solid)
+							un := unitSnap.Peek()
+							if !un.visible || un.disabled || p.Disabled() {
+								return
+							}
+							focused := ui.Untrack(b.Focused)
+							focusVis := ui.Untrack(b.FocusVisible)
+							if !focused || (!focusVis && !un.keyNav) {
+								return
+							}
+							tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+							paintCalendarFocusRing(p, resolveCalendarFocusRingStyle(*tok), rect, tok.Radius.Control, un.selected)
 						})
-					}
-				} else if currentUnit {
-					disabledDot := tok.Disabled.Icon
-					b.Draw(func(p *ui.Painter, rect ui.Rect) {
-						paintCalendarTodayDot(p, rect, disabledDot)
-					})
-				}
-				if s.nav.ConsumeUnitFocus(n) {
-					s.units[n].Focus(c)
-				}
-				for _, key := range [...]struct {
-					k     ui.Key
-					delta int
-				}{{ui.KeyLeft, -right}, {ui.KeyRight, right}, {ui.KeyUp, -grid.Columns}, {ui.KeyDown, grid.Columns}} {
-					b.OnShortcut(0, key.k, func() {
-						if at, ok := calendarcore.StepUnitCursor(n, key.delta, grid.Count, &grid.Enabled); ok {
-							s.nav.FocusUnit(at)
+
+						type unitPaintWatch struct {
+							tok      *theme.Tokens
+							un       calendarUnitSnap
+							focused  bool
+							focusVis bool
 						}
-					})
-				}
-				for _, key := range [...]struct {
-					k     ui.Key
-					delta int
-				}{{ui.KeyPageUp, -1}, {ui.KeyPageDown, 1}} {
-					b.OnShortcut(0, key.k, func() {
-						s.nav.StepUnitPage(mode, cons, key.delta)
-					})
-				}
-				b.OnClick(func() {
-					if s.nav.Zoom {
-						s.nav.SelectZoomMonth(n, d)
-					} else {
-						s.nav.SelectUnit(n)
-						pick(d)
+						ui.Watch(func() unitPaintWatch {
+							return unitPaintWatch{
+								tok:      tokens.Get(),
+								un:       unitSnap.Get(),
+								focused:  b.Focused(),
+								focusVis: b.FocusVisible(),
+							}
+						}, func(_, _ unitPaintWatch) {
+							if b.Valid() {
+								b.FocusRing(false)
+								b.Repaint()
+							}
+						})
+
+						b.OnKey(func(ev ui.KeyEvent) bool {
+							if ev.Mods != 0 {
+								return false
+							}
+							sn := calMemo.Peek()
+							if sn == nil || sn.state == nil || sn.disabled {
+								return false
+							}
+							right := 1
+							if sn.rtl {
+								right = -1
+							}
+							switch ev.Key {
+							case ui.KeyLeft:
+								if at, ok := calendarcore.StepUnitCursor(idx, -right, sn.unitGrid.Count, &sn.unitGrid.Enabled); ok {
+									sn.state.nav.FocusUnit(at)
+									if anchorPointer != nil {
+										anchorPointer(sn.state)
+									}
+									sn.state.bump()
+								}
+								return true
+							case ui.KeyRight:
+								if at, ok := calendarcore.StepUnitCursor(idx, right, sn.unitGrid.Count, &sn.unitGrid.Enabled); ok {
+									sn.state.nav.FocusUnit(at)
+									if anchorPointer != nil {
+										anchorPointer(sn.state)
+									}
+									sn.state.bump()
+								}
+								return true
+							case ui.KeyUp:
+								if at, ok := calendarcore.StepUnitCursor(idx, -sn.unitGrid.Columns, sn.unitGrid.Count, &sn.unitGrid.Enabled); ok {
+									sn.state.nav.FocusUnit(at)
+									if anchorPointer != nil {
+										anchorPointer(sn.state)
+									}
+									sn.state.bump()
+								}
+								return true
+							case ui.KeyDown:
+								if at, ok := calendarcore.StepUnitCursor(idx, sn.unitGrid.Columns, sn.unitGrid.Count, &sn.unitGrid.Enabled); ok {
+									sn.state.nav.FocusUnit(at)
+									if anchorPointer != nil {
+										anchorPointer(sn.state)
+									}
+									sn.state.bump()
+								}
+								return true
+							case ui.KeyPageUp:
+								if sn.state.nav.StepUnitPage(calendarcore.Mode(sn.mode), sn.cons, -1) {
+									if anchorPointer != nil {
+										anchorPointer(sn.state)
+									}
+									sn.state.bump()
+								}
+								return true
+							case ui.KeyPageDown:
+								if sn.state.nav.StepUnitPage(calendarcore.Mode(sn.mode), sn.cons, 1) {
+									if anchorPointer != nil {
+										anchorPointer(sn.state)
+									}
+									sn.state.bump()
+								}
+								return true
+							}
+							return false
+						})
+
+						bindGuardedClick(b, nil, func() {
+							sn := calMemo.Peek()
+							if sn == nil || sn.state == nil || sn.disabled || idx >= sn.unitGrid.Count || !sn.unitGrid.Enabled[idx] {
+								return
+							}
+							d := sn.unitGrid.Dates[idx]
+							if sn.zoom {
+								sn.state.nav.SelectZoomMonth(idx, d)
+								sn.state.bump()
+							} else {
+								sn.state.nav.SelectUnit(idx)
+								sn.state.bump()
+								pick(d)
+							}
+						})
 					}
 				})
 			}
 		})
 	}
+
+	ui.Show(isQuarter, func() {
+		renderGrid(2, 2)
+	}, func() {
+		renderGrid(3, 4)
+	})
 }

@@ -5,7 +5,9 @@ import (
 	"hash/fnv"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,20 +17,19 @@ func TestDropzoneRowActionButtonsHaveAdequateSpacing(t *testing.T) {
 		attempt.Fail("Network error", true)
 		return nil
 	}
-	s := dropzone.NewState()
-	defer s.Close()
-	s.Configure(dropzone.Rules{OnUpload: upload})
-	s.AddCandidates([]dropzone.Candidate{{Name: "report.pdf", Size: 2048}})
+	st := dropzone.NewState()
+	defer st.Close()
+	st.Configure(dropzone.Rules{OnUpload: upload})
+	st.AddCandidates([]dropzone.Candidate{{Name: "report.pdf", Size: 2048}})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			dropzone.View(c, s, dropzone.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
+			dropzone.View(st, dropzone.Options{
 				Label:    "Upload",
 				OnUpload: upload,
 			})
 		})
-	}, 520, 280)
+	}, testkit.WithSize(520, 280))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -57,15 +58,14 @@ func TestDropzoneAdversarialSiblingItemIDsDoNotCollide(t *testing.T) {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte("bad\x00id"))
 	hashLookalike := fmt.Sprintf("h-%016x", h.Sum64())
-	s := dropzone.NewStateWithItems([]dropzone.Item{
+	st := dropzone.NewStateWithItems([]dropzone.Item{
 		{ID: "bad\x00id", Name: "first.txt", Size: 10, Status: dropzone.StatusUploaded},
 		{ID: hashLookalike, Name: "second.txt", Size: 20, Status: dropzone.StatusUploaded},
 	})
-	defer s.Close()
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		dropzone.View(c, s, dropzone.Options{Label: "Upload"})
-	}, 520, 300)
+	defer st.Close()
+	tt := testkit.New(t, func() {
+		dropzone.View(st, dropzone.Options{Label: "Upload"})
+	}, testkit.WithSize(520, 300))
 	tt.SetLocale("en")
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Remove first.txt"); !ok {

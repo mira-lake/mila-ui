@@ -5,22 +5,25 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCalendarAndPickersNilStateSafeNoOp(t *testing.T) {
-	now := time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC)
-	var rng calendar.DateRange
-	var calEl, pickEl, rangeEl ui.Element
-	tt := ui.NewTester(func(c *ui.Context) {
-		calEl = calendar.Calendar(c, nil, calendar.Options{})
-		pickEl = calendar.DatePicker(c, nil, &now, calendar.DatePickerOptions{})
-		rangeEl = calendar.DateRangePicker(c, nil, &rng, calendar.DateRangePickerOptions{})
-		_ = calendar.DatePicker(c, &calendar.DateFieldState{}, nil, calendar.DatePickerOptions{})
-		_ = calendar.DateRangePicker(c, &calendar.DateFieldState{}, nil, calendar.DateRangePickerOptions{})
-	}, 320, 240)
+	now := ui.NewSignal(time.Date(2026, 5, 10, 0, 0, 0, 0, time.UTC))
+	rng := ui.NewSignal(calendar.DateRange{})
+	var calEl, pickEl, rangeEl, nilValPickEl, nilValRangeEl ui.Element
+	tt := testkit.New(t, func() {
+		calEl = calendar.Calendar(nil, calendar.Options{})
+		pickEl = calendar.DatePicker(nil, now, calendar.DatePickerOptions{})
+		rangeEl = calendar.DateRangePicker(nil, rng, calendar.DateRangePickerOptions{})
+		nilValPickEl = calendar.DatePicker(&calendar.DateFieldState{}, nil, calendar.DatePickerOptions{})
+		nilValRangeEl = calendar.DateRangePicker(&calendar.DateFieldState{}, nil, calendar.DateRangePickerOptions{})
+	}, testkit.WithSize(320, 240), testkit.WithMode(theme.AppearanceLight))
 	tt.Frame()
-	if calEl.Valid() || pickEl.Valid() || rangeEl.Valid() {
-		t.Fatalf("nil state elements should be invalid: cal=%v pick=%v range=%v", calEl.Valid(), pickEl.Valid(), rangeEl.Valid())
+	if calEl.Valid() || pickEl.Valid() || rangeEl.Valid() || nilValPickEl.Valid() || nilValRangeEl.Valid() {
+		t.Fatalf("nil state/value elements should be invalid: cal=%v pick=%v range=%v nilPick=%v nilRange=%v",
+			calEl.Valid(), pickEl.Valid(), rangeEl.Valid(), nilValPickEl.Valid(), nilValRangeEl.Valid())
 	}
 }
