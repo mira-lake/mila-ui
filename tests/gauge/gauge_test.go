@@ -2,48 +2,82 @@ package gauge_test
 
 import (
 	"bytes"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/gauge"
-	themeui "github.com/mira-lake/mila-ui/ui/theme"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
 	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/gauge"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestGaugePaintOnlyRetargetAndSettled(t *testing.T) {
-	value, builds := 67.0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(themeui.Theme(false))
-		gauge.Gauge(c, gauge.Options{Label: "Usage", Value: value, Thresholds: []gauge.GaugeThreshold{{From: 0, Label: "Normal"}, {From: 70, Label: "High", Tone: gauge.GaugeWarning}}})
-	}, 240, 240)
-	a, ok := tt.AccessByRole(ui.RoleMeter, "Usage")
-	if !ok || a.Value != "67% · Normal" || a.Focusable {
-		t.Fatalf("incorrect meter fact: %+v", a)
-	}
-	before, pixels := builds, bytes.Clone(tt.Image().Pix)
-	tt.Advance(150 * time.Millisecond)
-	if bytes.Equal(pixels, tt.Image().Pix) || before != builds {
-		t.Fatal("animation should change pixels without rebuilding")
-	}
-	value = 95
-	tt.Frame()
-	a, _ = tt.AccessByRole(ui.RoleMeter, "Usage")
-	if a.Value != "95% · High" {
-		t.Fatal("accessible reading must expose current host fact")
-	}
-	tt.Advance(120 * time.Millisecond)
-	value = 20
-	tt.Frame()
-	tt.Advance(time.Second)
-	final := bytes.Clone(tt.Image().Pix)
-	before = builds
-	tt.Advance(5 * time.Second)
-	if !bytes.Equal(final, tt.Image().Pix) || before != builds || value != 20 {
-		t.Fatal("settled meter must neither repaint motion nor change host data")
+func gaugeScheduled(h *testkit.Harness) bool {
+	return h.Animating() || h.FrameRequested() || h.Timers() > 0
+}
+
+func drainGaugePacer(h *testkit.Harness) {
+	if h.Timers() > 0 {
+		h.Advance(40 * time.Millisecond)
 	}
 }
+
+func assertGaugeSettled(t *testing.T, h *testkit.Harness) {
+	t.Helper()
+	drainGaugePacer(h)
+	snap := bytes.Clone(h.Image().Pix)
+	h.AssertBudget("gauge idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		h.Advance(time.Second)
+	})
+	if gaugeScheduled(h) || !bytes.Equal(snap, h.Image().Pix) {
+		t.Fatalf("settled gauge kept scheduling or mutating pixels: scheduled=%v changed=%v", gaugeScheduled(h), !bytes.Equal(snap, h.Image().Pix))
+	}
+}
+
+func TestGaugePaintOnlyRetargetAndSettled(t *testing.T) {
+	value := ui.NewSignal(67.0)
+	h := testkit.New(t, func() {
+		gauge.Gauge(gauge.Options{
+			Label:     "Usage",
+			ValueFunc: value.Get,
+			Thresholds: []gauge.GaugeThreshold{
+				{From: 0, Label: "Normal"},
+				{From: 70, Label: "High", Tone: gauge.GaugeWarning},
+			},
+		})
+	}, testkit.WithSize(240, 240))
+
+	a := h.MustAccessByRole(ui.RoleMeter, "Usage")
+	if a.Value != "67% · Normal" || a.Focusable {
+		t.Fatalf("incorrect meter fact: %+v", a)
+	}
+	pixels := bytes.Clone(h.Image().Pix)
+	h.AssertBudget("gauge paint-only motion", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		h.Advance(150 * time.Millisecond)
+	})
+	if bytes.Equal(pixels, h.Image().Pix) {
+		t.Fatal("animation should change pixels without rebuilding")
+	}
+
+	value.Set(95)
+	h.Frame()
+	a = h.MustAccessByRole(ui.RoleMeter, "Usage")
+	if a.Value != "95% · High" {
+		t.Fatalf("accessible reading must expose current host fact: %+v", a)
+	}
+	h.Advance(120 * time.Millisecond)
+	value.Set(20)
+	h.Frame()
+	h.Advance(time.Second)
+	assertGaugeSettled(t, h)
+	if value.Peek() != 20 {
+		t.Fatalf("gauge mutated host value: %v", value.Peek())
+	}
+}
+
 func TestGaugeInvalidUnknownAndZero(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -59,13 +93,14 @@ func TestGaugeInvalidUnknownAndZero(t *testing.T) {
 		{"bounds", gauge.Options{Min: 5, Max: 5}, "", false},
 		{"reverse", gauge.Options{Min: 20, Max: 10}, "", false},
 		{"unknown", gauge.Options{Unknown: true}, "", false},
+		{"negative-size", gauge.Options{Value: 50, Size: -20}, "50%", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.o.Label = "Reading"
 			tc.o.ReduceMotion = true
-			tt := ui.NewTester(func(c *ui.Context) { gauge.Gauge(c, tc.o) }, 240, 240)
-			a, ok := tt.AccessByRole(ui.RoleMeter, "Reading")
+			h := testkit.New(t, func() { gauge.Gauge(tc.o) }, testkit.WithSize(240, 240))
+			a, ok := h.AccessByRole(ui.RoleMeter, "Reading")
 			if tc.known {
 				if !ok || a.Value != tc.want {
 					t.Fatalf("wrong reading: %+v", a)
@@ -74,89 +109,228 @@ func TestGaugeInvalidUnknownAndZero(t *testing.T) {
 				if ok {
 					t.Fatal("unavailable data must not claim a numerical meter")
 				}
-				a, ok = tt.AccessByRole(ui.RoleGroup, "Reading")
-				if !ok || a.Value == "" {
+				a = h.MustAccessByRole(ui.RoleGroup, "Reading")
+				if a.Value == "" {
 					t.Fatal("unavailable reading needs a named state")
 				}
 			}
-			before := bytes.Clone(tt.Image().Pix)
-			tt.Advance(time.Second)
-			if !bytes.Equal(before, tt.Image().Pix) {
-				t.Fatal("static reading animated")
+			assertGaugeSettled(t, h)
+		})
+	}
+}
+
+func TestGaugeCompactStableBoundsAndIndependentWindows(t *testing.T) {
+	valueA := ui.NewSignal(0.0)
+	valueB := ui.NewSignal(100.0)
+
+	a := testkit.New(t, func() {
+		gauge.Gauge(gauge.Options{Label: "Context", ValueFunc: valueA.Get, Compact: true, Decimals: 1, ReduceMotion: true})
+	}, testkit.WithSize(390, 80))
+	r := a.MustAccessNamed("Context")
+	a.AssertBudget("compact value change keeps bounds", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		valueA.Set(100)
+		a.Frame()
+	})
+	next := a.MustAccessNamed("Context")
+	if r.Bounds.W != next.Bounds.W || r.Bounds.H != next.Bounds.H || next.Value != "100.0%" {
+		t.Fatalf("compact reading shifted layout: %+v -> %+v", r.Bounds, next.Bounds)
+	}
+
+	b := testkit.New(t, func() {
+		gauge.Gauge(gauge.Options{Label: "Context", ValueFunc: valueB.Get, Compact: true, Decimals: 1, ReduceMotion: true})
+	}, testkit.WithSize(390, 80))
+	valueA.Set(25)
+	a.Frame()
+	aa := a.MustAccessNamed("Context")
+	bb := b.MustAccessNamed("Context")
+	if !strings.HasPrefix(aa.Value, "25.0") || bb.Value != "100.0%" {
+		t.Fatalf("window state leaked: a=%q b=%q", aa.Value, bb.Value)
+	}
+}
+
+func TestGaugeFullReadingCoversTrack(t *testing.T) {
+	tok := theme.Resolve(theme.AppearanceLight, false)
+	for _, compact := range []bool{false, true} {
+		t.Run(fmt.Sprintf("compact=%t", compact), func(t *testing.T) {
+			value := ui.NewSignal(0.0)
+			h := testkit.New(t, func() {
+				gauge.Gauge(gauge.Options{ValueFunc: value.Get, Compact: compact, ReduceMotion: true})
+			}, testkit.WithSize(240, 240), testkit.WithMode(theme.AppearanceLight))
+			trackPixels := func() int {
+				n := 0
+				p := h.Image().Pix
+				for i := 0; i < len(p); i += 4 {
+					if p[i] == tok.Border.Base.R && p[i+1] == tok.Border.Base.G && p[i+2] == tok.Border.Base.B {
+						n++
+					}
+				}
+				return n
+			}
+			if trackPixels() < 5 {
+				t.Fatal("empty ring has no visible track")
+			}
+			value.Set(100)
+			h.Frame()
+			if n := trackPixels(); n != 0 {
+				t.Fatalf("full ring left %d track pixels exposed", n)
 			}
 		})
 	}
 }
-func TestGaugeCompactStableBoundsAndIndependentWindows(t *testing.T) {
-	value := 0.0
-	view := func(c *ui.Context) {
-		gauge.Gauge(c, gauge.Options{Label: "Context", Value: value, Compact: true, Decimals: 1, ReduceMotion: true})
+
+func TestGaugeSystemReducedMotionAndDisabledStopAnimation(t *testing.T) {
+	value := ui.NewSignal(67.0)
+	h := testkit.New(t, func() {
+		gauge.Gauge(gauge.Options{Label: "Usage", ValueFunc: value.Get})
+	}, testkit.WithSize(240, 240))
+	h.Advance(80 * time.Millisecond)
+	h.SetReduceMotion(true)
+	h.Frame()
+	assertGaugeSettled(t, h)
+
+	value.Set(100)
+	h.Frame()
+	assertGaugeSettled(t, h)
+
+	// Ancestor disabled freezes motion without scheduling frames.
+	disabled := ui.NewSignal(false)
+	val2 := ui.NewSignal(67.0)
+	h2 := testkit.New(t, func() {
+		ui.Column().Style(s.Width(240), s.Height(240)).Disabled(disabled).Children(func() {
+			gauge.Gauge(gauge.Options{Label: "Usage", ValueFunc: val2.Get})
+		})
+	}, testkit.WithSize(240, 240))
+	h2.Advance(80 * time.Millisecond)
+	disabled.Set(true)
+	h2.Frame()
+	assertGaugeSettled(t, h2)
+	val2.Set(30)
+	h2.Frame()
+	assertGaugeSettled(t, h2)
+}
+
+func TestGaugeAppearancesLiveThemeSwitchAndScopedTokens(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, hc := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
+				h := testkit.New(t, func() {
+					gauge.Gauge(gauge.Options{
+						Label:        "Load",
+						Detail:       "Last 5m",
+						Value:        75,
+						Tone:         gauge.GaugeAccent,
+						ReduceMotion: true,
+					})
+				}, testkit.WithSize(240, 240), testkit.WithMode(mode), testkit.WithHighContrast(hc))
+				h.MustAccessByRole(ui.RoleMeter, "Load")
+				assertGaugeSettled(t, h)
+			})
+		}
 	}
-	a := ui.NewTester(view, 390, 80)
-	r, _ := a.Access("Context")
-	value = 100
-	a.Frame()
-	next, _ := a.Access("Context")
-	if r.Bounds.W != next.Bounds.W || r.Bounds.H != next.Bounds.H || next.Value != "100.0%" {
-		t.Fatal("compact reading shifted layout")
+
+	darkTok := theme.Resolve(theme.AppearanceDark, false)
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Gap(12), s.Padding(8)).Children(func() {
+			gauge.Gauge(gauge.Options{Label: "Root", Value: 60, Size: 100, ReduceMotion: true})
+			theme.WithTokens(ui.NewSignal(darkTok), func() {
+				gauge.Gauge(gauge.Options{Label: "Scoped", Value: 60, Size: 100, ReduceMotion: true})
+			})
+		})
+	}, testkit.WithSize(260, 160), testkit.WithMode(theme.AppearanceLight))
+
+	before := bytes.Clone(h.Image().Pix)
+	h.SetMode(theme.AppearanceBlack)
+	if bytes.Equal(before, h.Image().Pix) {
+		t.Fatal("live theme switch did not repaint gauge")
 	}
-	b := ui.NewTester(view, 390, 80)
-	value = 25
-	a.Frame()
-	aa, _ := a.Access("Context")
-	bb, _ := b.Access("Context")
-	if !strings.HasPrefix(aa.Value, "25.0") || bb.Value != "100.0%" {
-		t.Fatal("window state leaked")
+
+	// Dynamic native ui.Themed(signal) Light -> Dark updates gauge colors live.
+	subTheme := ui.NewSignal(ui.LightTheme())
+	hThemed := testkit.New(t, func() {
+		ui.Themed(subTheme).Style(s.Padding(8)).Children(func() {
+			gauge.Gauge(gauge.Options{Label: "Sub", Value: 0, Size: 100, ReduceMotion: true})
+		})
+	}, testkit.WithSize(140, 140), testkit.WithMode(theme.AppearanceLight))
+
+	lightPix := bytes.Clone(hThemed.Image().Pix)
+	subTheme.Set(ui.DarkTheme())
+	hThemed.Frame()
+	hThemed.Frame()
+	if bytes.Equal(lightPix, hThemed.Image().Pix) {
+		t.Fatal("dynamic ui.Themed Light -> Dark did not update gauge paint")
+	}
+	darkSubTok := theme.TokensFor(ui.DarkTheme())
+	foundDarkTrack := false
+	px := hThemed.Image().Pix
+	for i := 0; i < len(px); i += 4 {
+		if px[i] == darkSubTok.Border.Base.R && px[i+1] == darkSubTok.Border.Base.G && px[i+2] == darkSubTok.Border.Base.B {
+			foundDarkTrack = true
+			break
+		}
+	}
+	if !foundDarkTrack {
+		t.Fatalf("dynamic ui.Themed dark track %v not painted", darkSubTok.Border.Base)
 	}
 }
 
-// A complete reading must replace the track on the same circular centerline.
-// Rectangle strokes are inset whereas polyline strokes straddle their path.
-func TestGaugeFullReadingCoversTrack(t *testing.T) {
-	for _, compact := range []bool{false, true} {
-		value := 0.0
-		theme := themeui.Theme(false)
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme)
-			gauge.Gauge(c, gauge.Options{Value: value, Compact: compact, ReduceMotion: true})
-		}, 240, 240)
-		trackPixels := func() int {
-			n := 0
-			p := tt.Image().Pix
-			for i := 0; i < len(p); i += 4 {
-				if p[i] == theme.Border.R && p[i+1] == theme.Border.G && p[i+2] == theme.Border.B {
-					n++
-				}
-			}
-			return n
-		}
-		if trackPixels() < 5 {
-			t.Fatal("empty ring has no visible track")
-		}
-		value = 100
-		tt.Frame()
-		if n := trackPixels(); n != 0 {
-			t.Fatalf("full ring left %d track pixels exposed", n)
-		}
-	}
-}
+func TestGaugeMeterToGroupClearsRangeAndBoundaryLayoutWidths(t *testing.T) {
+	// 1. Meter -> Group clears stale Min/Max/Now to match a freshly mounted empty Group.
+	fresh := testkit.New(t, func() {
+		gauge.Gauge(gauge.Options{Label: "Reading", Unknown: true, ReduceMotion: true})
+	}, testkit.WithSize(240, 240))
+	wantEmpty := fresh.MustAccessByRole(ui.RoleGroup, "Reading")
 
-func TestGaugeSystemReducedMotionLandsDuringTransition(t *testing.T) {
-	value := 67.0
-	tt := ui.NewTester(func(c *ui.Context) { gauge.Gauge(c, gauge.Options{Label: "Usage", Value: value}) }, 240, 240)
-	tt.Advance(80 * time.Millisecond)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Frame()
-	pixels := bytes.Clone(tt.Image().Pix)
-	tt.Advance(time.Second)
-	if !bytes.Equal(pixels, tt.Image().Pix) || tt.FramePending() {
-		t.Fatal("system reduced motion kept animating")
+	val := ui.NewSignal(42.0)
+	h := testkit.New(t, func() {
+		gauge.Gauge(gauge.Options{Label: "Reading", ValueFunc: val.Get, Min: 10, Max: 90, ReduceMotion: true})
+	}, testkit.WithSize(240, 240))
+	meter := h.MustAccessByRole(ui.RoleMeter, "Reading")
+	if meter.Min != 10 || meter.Max != 90 || meter.Now != 42 {
+		t.Fatalf("initial meter range = (%v, %v, %v)", meter.Min, meter.Max, meter.Now)
 	}
-	value = 100
-	tt.Frame()
-	pixels = bytes.Clone(tt.Image().Pix)
-	tt.Advance(time.Second)
-	if !bytes.Equal(pixels, tt.Image().Pix) || tt.FramePending() {
-		t.Fatal("system reduced motion animated an update")
+	val.Set(math.NaN())
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleMeter, "Reading"); ok {
+		t.Fatal("NaN reading retained RoleMeter")
+	}
+	gotEmpty := h.MustAccessByRole(ui.RoleGroup, "Reading")
+	if gotEmpty.Min != wantEmpty.Min || gotEmpty.Max != wantEmpty.Max || gotEmpty.Now != wantEmpty.Now {
+		t.Fatalf("meter->group retained stale range: got (%v, %v, %v), want (%v, %v, %v)",
+			gotEmpty.Min, gotEmpty.Max, gotEmpty.Now, wantEmpty.Min, wantEmpty.Max, wantEmpty.Now)
+	}
+
+	// 2. Negative finite Size clamps to 80 DIP (zero/NaN/Inf default to 144 DIP).
+	hNeg := testkit.New(t, func() {
+		gauge.Gauge(gauge.Options{Label: "Small", Value: 50, Size: -20, ReduceMotion: true}).Style(s.AlignSelf(s.Start))
+	}, testkit.WithSize(240, 240))
+	if b := hNeg.MustAccessByRole(ui.RoleMeter, "Small").Bounds; b.W != 80 {
+		t.Fatalf("negative finite Size width = %v, want 80", b.W)
+	}
+
+	// 3. Compact gauge with finite bounds + Value=NaN reserves >= 100 DIP while
+	// ordinary finite value updates keep Measured == 0.
+	cVal := ui.NewSignal(10.0)
+	hCompact := testkit.New(t, func() {
+		gauge.Gauge(gauge.Options{
+			Label:        "Compact",
+			ValueFunc:    cVal.Get,
+			Min:          0,
+			Max:          100,
+			Compact:      true,
+			ReduceMotion: true,
+		}).Style(s.AlignSelf(s.Start))
+	}, testkit.WithSize(300, 80))
+
+	hCompact.AssertBudget("compact finite value update zero measure", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+	}, func() {
+		cVal.Set(75.0)
+		hCompact.Frame()
+	})
+	cVal.Set(math.NaN())
+	hCompact.Frame()
+	if b := hCompact.MustAccessByRole(ui.RoleGroup, "Compact").Bounds; b.W < 100 {
+		t.Fatalf("compact NaN with finite bounds width = %v, want >= 100", b.W)
 	}
 }

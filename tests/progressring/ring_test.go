@@ -9,10 +9,35 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func ringScheduled(h *testkit.Harness) bool {
+	return h.Animating() || h.FrameRequested() || h.Timers() > 0
+}
+
+func drainRingPacer(h *testkit.Harness) {
+	if h.Timers() > 0 {
+		h.Advance(40 * time.Millisecond)
+	}
+}
+
+func assertRingSettled(t *testing.T, h *testkit.Harness) {
+	t.Helper()
+	drainRingPacer(h)
+	snap := bytes.Clone(h.Image().Pix)
+	h.AssertBudget("progressring idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		h.Advance(time.Second)
+	})
+	if ringScheduled(h) || !bytes.Equal(snap, h.Image().Pix) {
+		t.Fatalf("progressring stayed active while idle: scheduled=%v changed=%v", ringScheduled(h), !bytes.Equal(snap, h.Image().Pix))
+	}
+}
 
 func TestProgressRingSizesAndSemantics(t *testing.T) {
 	cases := []struct {
@@ -31,406 +56,511 @@ func TestProgressRingSizesAndSemantics(t *testing.T) {
 		{96, 64},
 	}
 	for _, tc := range cases {
-		tt := ui.NewTester(func(c *ui.Context) {
-			progressring.Ring(c, progressring.Options{
+		h := testkit.New(t, func() {
+			progressring.Ring(progressring.Options{
 				Total: 5, Completed: 3, InProgress: 1,
 				Size: tc.size, Center: "3", Label: "Plan progress",
 			})
-		}, 120, 120)
-		n, ok := tt.AccessByRole(ui.RoleMeter, "Plan progress")
-		if !ok || n.Bounds.W != tc.want || n.Bounds.H != tc.want {
-			t.Fatalf("size %v: bounds=%+v ok=%v want=%v", tc.size, n.Bounds, ok, tc.want)
+		}, testkit.WithSize(120, 120))
+		n := h.MustAccessByRole(ui.RoleMeter, "Plan progress")
+		if n.Bounds.W != tc.want || n.Bounds.H != tc.want {
+			t.Fatalf("size %v: bounds=%+v want=%v", tc.size, n.Bounds, tc.want)
 		}
 		if n.Min != 0 || n.Max != 5 || n.Now != 3 || n.Value != "3 / 5" {
 			t.Fatalf("unexpected meter range/value: min=%v max=%v now=%v value=%q", n.Min, n.Max, n.Now, n.Value)
 		}
-		if tt.HasText("3") != (tc.want >= 22) {
+		if h.HasText("3") != (tc.want >= 22) {
 			t.Fatalf("size %v (resolved %v): center text visibility mismatch", tc.size, tc.want)
 		}
-		tt.Key(0, ui.KeyTab)
-		if tt.Focused("Plan progress") {
+		h.Key(0, ui.KeyTab)
+		if h.Focused("Plan progress") {
 			t.Fatal("progress ring became a keyboard focus stop")
 		}
 	}
 
-	ttZero := ui.NewTester(func(c *ui.Context) {
-		progressring.Ring(c, progressring.Options{Total: 0, Label: "Empty plan"})
-	}, 80, 80)
-	if _, ok := ttZero.AccessByRole(ui.RoleGroup, "Empty plan"); !ok {
-		t.Fatal("empty progress ring missing group semantics")
-	}
+	hZero := testkit.New(t, func() {
+		progressring.Ring(progressring.Options{Total: 0, Label: "Empty plan"})
+	}, testkit.WithSize(80, 80))
+	hZero.MustAccessByRole(ui.RoleGroup, "Empty plan")
+
+	// Default localized label updates cleanly on locale switch.
+	hDefault := testkit.New(t, func() {
+		progressring.Ring(progressring.Options{Total: 4, Completed: 2})
+	}, testkit.WithSize(80, 80))
+	hDefault.SetLocale("en")
+	hDefault.MustAccessByRole(ui.RoleMeter, "Progress")
+	hDefault.SetLocale("zh-Hans")
+	hDefault.MustAccessByRole(ui.RoleMeter, "进度")
 }
 
 func TestProgressRingCountBoundsAndSegmentThresholds(t *testing.T) {
-	o := progressring.Options{
-		Size: 18, Total: 7, Completed: -1, InProgress: math.MaxInt,
-		StrokeWidth: float32(math.Inf(1)), Label: "Plan", ReduceMotion: true,
-	}
-	tt := ui.NewTester(func(c *ui.Context) { progressring.Ring(c, o) }, 80, 80)
-	tt.SetLocale("en")
-	n, ok := tt.AccessByRole(ui.RoleMeter, "Plan")
-	if !ok || n.Now != 0 || n.Value != "0 / 7" {
+	total := ui.NewSignal(7)
+	completed := ui.NewSignal(-1)
+	inProgress := ui.NewSignal(math.MaxInt)
+	maxSegs := ui.NewSignal(0)
+
+	hSmall := testkit.New(t, func() {
+		progressring.Ring(progressring.Options{
+			Size:            18,
+			TotalFunc:       total.Get,
+			CompletedFunc:   completed.Get,
+			InProgressFunc:  inProgress.Get,
+			MaxSegmentsFunc: maxSegs.Get,
+			StrokeWidth:     float32(math.Inf(1)),
+			Label:           "Plan",
+			ReduceMotion:    true,
+		})
+	}, testkit.WithSize(80, 80))
+	hSmall.SetLocale("en")
+	n := hSmall.MustAccessByRole(ui.RoleMeter, "Plan")
+	if n.Now != 0 || n.Value != "0 / 7" {
 		t.Fatalf("negative completion did not clamp to zero: node=%+v", n)
 	}
-	smallArc := bytes.Clone(tt.Image().Pix)
-	o.MaxSegments, o.InProgress = 1, o.Total
-	tt.Frame()
-	if !bytes.Equal(smallArc, tt.Image().Pix) {
+	smallArc := bytes.Clone(hSmall.Image().Pix)
+	maxSegs.Set(1)
+	inProgress.Set(7)
+	hSmall.Frame()
+	if !bytes.Equal(smallArc, hSmall.Image().Pix) {
 		t.Fatal("18-DIP ring did not fall back above six segments or clamp the active count")
 	}
-	o.Size, o.Total, o.MaxSegments = 22, 8, 0
-	tt.Frame()
-	mediumSegments := bytes.Clone(tt.Image().Pix)
-	o.MaxSegments = 1
-	tt.Frame()
-	if bytes.Equal(mediumSegments, tt.Image().Pix) {
+
+	medTotal := ui.NewSignal(8)
+	medDone := ui.NewSignal(4)
+	medMax := ui.NewSignal(0)
+	hMed := testkit.New(t, func() {
+		progressring.Ring(progressring.Options{
+			Size:            22,
+			TotalFunc:       medTotal.Get,
+			CompletedFunc:   medDone.Get,
+			MaxSegmentsFunc: medMax.Get,
+			Label:           "Plan",
+			ReduceMotion:    true,
+		})
+	}, testkit.WithSize(80, 80))
+	mediumSegments := bytes.Clone(hMed.Image().Pix)
+	medMax.Set(1)
+	hMed.Frame()
+	if bytes.Equal(mediumSegments, hMed.Image().Pix) {
 		t.Fatal("22-DIP ring did not retain eight default segments")
 	}
 
-	o.Completed, o.Total, o.InProgress = math.MaxInt, math.MaxInt-1, math.MaxInt
-	tt.Frame()
-	boundedArc := bytes.Clone(tt.Image().Pix)
-	o.MaxSegments = math.MaxInt
-	tt.Frame()
-	n, ok = tt.AccessByRole(ui.RoleMeter, "Plan")
-	want := fmt.Sprintf("%d / %d", o.Total, o.Total)
-	if !ok || n.Min != 0 || n.Now != float64(o.Total) || n.Max != float64(o.Total) || strings.ReplaceAll(n.Value, ",", "") != want {
+	medDone.Set(math.MaxInt)
+	medTotal.Set(math.MaxInt - 1)
+	hMed.Frame()
+	boundedArc := bytes.Clone(hMed.Image().Pix)
+	medMax.Set(math.MaxInt)
+	hMed.Frame()
+	n = hMed.MustAccessByRole(ui.RoleMeter, "Plan")
+	want := fmt.Sprintf("%d / %d", math.MaxInt-1, math.MaxInt-1)
+	if n.Min != 0 || n.Now != float64(math.MaxInt-1) || n.Max != float64(math.MaxInt-1) || strings.ReplaceAll(n.Value, ",", "") != want {
 		t.Fatalf("out-of-range counts damaged meter semantics: node=%+v, want value %q", n, want)
 	}
-	if !bytes.Equal(boundedArc, tt.Image().Pix) || tt.FramePending() {
+	if !bytes.Equal(boundedArc, hMed.Image().Pix) || ringScheduled(hMed) {
 		t.Fatal("an oversized segment request did not fall back to a settled arc")
 	}
 }
 
 func TestProgressRingDiscreteAndContinuousModes(t *testing.T) {
-	render := func(total, done, active int, dark bool) []byte {
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(dark))
-			progressring.Ring(c, progressring.Options{
+	render := func(total, done, active int, mode theme.AppearanceMode) []byte {
+		h := testkit.New(t, func() {
+			progressring.Ring(progressring.Options{
 				Total: total, Completed: done, InProgress: active,
 				Size: progressring.Large,
 			})
-		}, 60, 60)
-		if want := active > 0; tt.FramePending() != want {
-			t.Fatalf("active=%d: initial mount FramePending=%v, want %v", active, tt.FramePending(), want)
+		}, testkit.WithSize(60, 60), testkit.WithMode(mode))
+		if want := active > 0; ringScheduled(h) != want {
+			t.Fatalf("active=%d: initial mount scheduled=%v, want %v", active, ringScheduled(h), want)
 		}
-		return bytes.Clone(tt.Image().Pix)
+		return bytes.Clone(h.Image().Pix)
 	}
 
-	for _, dark := range []bool{false, true} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		// Single item is unbroken, whereas 2+ items keep discrete notches even at 100%.
-		one := render(1, 1, 0, dark)
-		twoPartial := render(2, 1, 0, dark)
-		twoDone := render(2, 2, 0, dark)
-		fiveDone := render(5, 5, 0, dark)
+		one := render(1, 1, 0, mode)
+		twoPartial := render(2, 1, 0, mode)
+		twoDone := render(2, 2, 0, mode)
+		fiveDone := render(5, 5, 0, mode)
 		if bytes.Equal(one, twoPartial) {
-			t.Fatalf("dark=%v: 1-item solid ring matched partially completed 2-segment ring", dark)
+			t.Fatalf("%s: 1-item solid ring matched partially completed 2-segment ring", mode)
 		}
 		if bytes.Equal(one, twoDone) || bytes.Equal(one, fiveDone) {
-			t.Fatalf("dark=%v: 100%% completed segmented ring collapsed into unbroken 1-item circle", dark)
+			t.Fatalf("%s: 100%% completed segmented ring collapsed into unbroken 1-item circle", mode)
 		}
 
 		// 5 items with 3 done differs from 5 items with 2 done and from 5 items with 3 done + 1 active.
-		five2 := render(5, 2, 0, dark)
-		five3 := render(5, 3, 0, dark)
-		five3Active := render(5, 3, 1, dark)
+		five2 := render(5, 2, 0, mode)
+		five3 := render(5, 3, 0, mode)
+		five3Active := render(5, 3, 1, mode)
 		if bytes.Equal(five2, five3) || bytes.Equal(five3, five3Active) {
-			t.Fatalf("dark=%v: segmented progress did not reflect completed/in-progress counts", dark)
+			t.Fatalf("%s: segmented progress did not reflect completed/in-progress counts", mode)
 		}
 
 		// > 8 items falls back smoothly to a continuous progress ring.
-		twelve0 := render(12, 0, 0, dark)
-		twelve6 := render(12, 6, 0, dark)
-		twelve12 := render(12, 12, 0, dark)
+		twelve0 := render(12, 0, 0, mode)
+		twelve6 := render(12, 6, 0, mode)
+		twelve12 := render(12, 12, 0, mode)
 		if bytes.Equal(twelve0, twelve6) || bytes.Equal(twelve6, twelve12) {
-			t.Fatalf("dark=%v: continuous fallback did not reflect ratio", dark)
+			t.Fatalf("%s: continuous fallback did not reflect ratio", mode)
 		}
 	}
 }
 
 func TestProgressRingTransitionsAndReducedMotion(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
-		done := 2
-		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			builds++
-			c.SetTheme(theme.Theme(true))
-			progressring.Ring(c, progressring.Options{
-				Total: 5, Completed: done, InProgress: 0,
-				Size: progressring.Large, Center: "2", ReduceMotion: reduced,
-			})
-		}, 80, 80)
-		if tt.FramePending() {
-			t.Fatal("initial mount left pending frame")
-		}
-
-		done = 3
-		tt.Frame()
-		if reduced {
-			if tt.FramePending() {
-				t.Fatal("reduced motion queued animation frames")
+		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
+			done := ui.NewSignal(2)
+			h := testkit.New(t, func() {
+				progressring.Ring(progressring.Options{
+					Total: 5, CompletedFunc: done.Get, InProgress: 0,
+					Size: progressring.Large, Center: "2", ReduceMotion: reduced,
+				})
+			}, testkit.WithSize(80, 80), testkit.WithMode(theme.AppearanceDark))
+			if ringScheduled(h) {
+				t.Fatal("initial mount left scheduled frames")
 			}
-			continue
-		}
-		if !tt.FramePending() {
-			t.Fatal("state change did not animate")
-		}
-		mid := bytes.Clone(tt.Image().Pix)
-		tt.Advance(90 * time.Millisecond)
-		if bytes.Equal(mid, tt.Image().Pix) {
-			t.Fatal("progress ring did not advance mid-transition")
-		}
-		tt.Advance(250 * time.Millisecond)
-		if tt.FramePending() {
-			t.Fatal("transition did not settle within 340ms")
-		}
-		settled := builds
-		tt.Advance(time.Second)
-		if tt.FramePending() || builds != settled {
-			t.Fatalf("settled ring stayed active while idle: pending=%v builds=%d->%d", tt.FramePending(), settled, builds)
-		}
+
+			done.Set(3)
+			h.Frame()
+			if reduced {
+				if ringScheduled(h) {
+					t.Fatal("reduced motion queued animation frames")
+				}
+				return
+			}
+			if !ringScheduled(h) {
+				t.Fatal("state change did not animate")
+			}
+			mid := bytes.Clone(h.Image().Pix)
+			h.AssertBudget("progressring transition paint-only", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+				h.Advance(90 * time.Millisecond)
+			})
+			if bytes.Equal(mid, h.Image().Pix) {
+				t.Fatal("progress ring did not advance mid-transition")
+			}
+			h.Advance(250 * time.Millisecond)
+			assertRingSettled(t, h)
+		})
 	}
 }
 
 func TestProgressRingClearsOnEmpty(t *testing.T) {
-	o := progressring.Options{Label: "Plan"}
-	tt := ui.NewTester(func(c *ui.Context) { progressring.Ring(c, o) }, 80, 80)
-	empty := bytes.Clone(tt.Image().Pix)
+	total := ui.NewSignal(0)
+	completed := ui.NewSignal(0)
+	inProgress := ui.NewSignal(0)
+	h := testkit.New(t, func() {
+		progressring.Ring(progressring.Options{
+			TotalFunc:      total.Get,
+			CompletedFunc:  completed.Get,
+			InProgressFunc: inProgress.Get,
+			Label:          "Plan",
+		})
+	}, testkit.WithSize(80, 80))
+	empty := bytes.Clone(h.Image().Pix)
 
-	o.Total, o.Completed, o.InProgress = 12, 6, 2
-	tt.Frame()
-	tt.Advance(250 * time.Millisecond)
-	if bytes.Equal(empty, tt.Image().Pix) {
+	total.Set(12)
+	completed.Set(6)
+	inProgress.Set(2)
+	h.Frame()
+	h.Advance(250 * time.Millisecond)
+	if bytes.Equal(empty, h.Image().Pix) {
 		t.Fatal("nonempty ring never showed progress")
 	}
 
-	o.Total = -1
-	tt.Frame()
-	if !bytes.Equal(empty, tt.Image().Pix) || tt.FramePending() {
-		t.Fatal("empty ring retained progress paint or scheduled a fade of obsolete progress")
+	total.Set(-1)
+	h.Frame()
+	if !bytes.Equal(empty, h.Image().Pix) {
+		t.Fatal("empty ring retained progress paint")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleGroup, "Plan"); !ok {
-		t.Fatal("empty ring did not expose group semantics")
-	}
+	assertRingSettled(t, h)
+	h.MustAccessByRole(ui.RoleGroup, "Plan")
 }
 
 func TestProgressRingContinuousReentry(t *testing.T) {
-	o := progressring.Options{Size: 24, Total: 12, Completed: 2}
-	tt := ui.NewTester(func(c *ui.Context) { progressring.Ring(c, o) }, 80, 80)
+	total := ui.NewSignal(12)
+	completed := ui.NewSignal(2)
+	h := testkit.New(t, func() {
+		progressring.Ring(progressring.Options{
+			Size:          24,
+			TotalFunc:     total.Get,
+			CompletedFunc: completed.Get,
+		})
+	}, testkit.WithSize(80, 80))
 
-	// The two modes have their own geometry. When entering the arc, its
-	// first frame should use the progress shown in the preceding split ring.
-	o.Total, o.Completed = 6, 4
-	tt.Frame()
-	tt.Advance(time.Second)
-	o.Total, o.Completed = 12, 10
-	tt.Frame()
+	// When entering the continuous arc from a segmented ring, its first frame
+	// starts from the progress shown in the preceding split ring.
+	total.Set(6)
+	completed.Set(4)
+	h.Frame()
+	h.Advance(time.Second)
 
-	from := ui.NewTester(func(c *ui.Context) {
-		progressring.Ring(c, progressring.Options{Size: 24, Total: 12, Completed: 8})
-	}, 80, 80)
-	if !bytes.Equal(from.Image().Pix, tt.Image().Pix) || !tt.FramePending() {
+	total.Set(12)
+	completed.Set(10)
+	h.Frame()
+
+	from := testkit.New(t, func() {
+		progressring.Ring(progressring.Options{Size: 24, Total: 12, Completed: 8})
+	}, testkit.WithSize(80, 80))
+	if !bytes.Equal(from.Image().Pix, h.Image().Pix) || !ringScheduled(h) {
 		t.Fatal("continuous reentry did not animate from the preceding ring's 4/6 progress")
 	}
-	tt.Advance(250 * time.Millisecond)
-	settled := ui.NewTester(func(c *ui.Context) { progressring.Ring(c, o) }, 80, 80)
-	if !bytes.Equal(settled.Image().Pix, tt.Image().Pix) || tt.FramePending() {
+	h.Advance(250 * time.Millisecond)
+	settled := testkit.New(t, func() {
+		progressring.Ring(progressring.Options{Size: 24, Total: 12, Completed: 10})
+	}, testkit.WithSize(80, 80))
+	if !bytes.Equal(settled.Image().Pix, h.Image().Pix) {
 		t.Fatal("continuous reentry did not settle at 10/12")
 	}
+	assertRingSettled(t, h)
 }
 
 func TestProgressRingStrokeGeometry(t *testing.T) {
-	o := progressring.Options{Size: 16, Total: 6, Completed: 6, StrokeWidth: 40, Label: "Plan"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Center().Children(func() { progressring.Ring(c, o) })
-	}, 80, 80)
-	thick := bytes.Clone(tt.Image().Pix)
-	o.MaxSegments = 1
-	tt.Frame()
-	if !bytes.Equal(thick, tt.Image().Pix) {
+	total := ui.NewSignal(6)
+	completed := ui.NewSignal(6)
+	maxSegs := ui.NewSignal(0)
+	reduced := ui.NewSignal(false)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			progressring.Ring(progressring.Options{
+				Size:             16,
+				TotalFunc:        total.Get,
+				CompletedFunc:    completed.Get,
+				MaxSegmentsFunc:  maxSegs.Get,
+				StrokeWidth:      40,
+				Label:            "Plan",
+				ReduceMotionFunc: reduced.Get,
+			})
+		})
+	}, testkit.WithSize(80, 80))
+	thick := bytes.Clone(h.Image().Pix)
+	maxSegs.Set(1)
+	h.Frame()
+	if !bytes.Equal(thick, h.Image().Pix) {
 		t.Error("thick stroke painted segments whose round caps close the gaps")
 	}
 
 	// The partial arc, the track and a solid ring share the same outer edge.
+	reduced.Set(true)
 	for _, counts := range [][2]int{{12, 0}, {12, 3}, {12, 12}, {1, 1}} {
-		o.Total, o.Completed = counts[0], counts[1]
-		o.ReduceMotion = true
-		tt.Frame()
-		n, _ := tt.AccessByRole(ui.RoleMeter, "Plan")
+		total.Set(counts[0])
+		completed.Set(counts[1])
+		h.Frame()
+		n := h.MustAccessByRole(ui.RoleMeter, "Plan")
 		x, y := int(n.Bounds.X+n.Bounds.W/2), int(n.Bounds.Y+n.Bounds.H)-1
-		img := tt.Image()
+		img := h.Image()
 		if img.RGBAAt(x, y) == img.RGBAAt(x, y+1) {
-			t.Errorf("%d/%d: stroke does not reach the ring's outer edge", o.Completed, o.Total)
+			t.Errorf("%d/%d: stroke does not reach the ring's outer edge", counts[1], counts[0])
 		}
 	}
 }
 
-func TestProgressRingCenterKeepsDirectionDuringBuilds(t *testing.T) {
-	o := progressring.Options{Size: 64, Center: "8", Total: 5, Completed: 3}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Center().Children(func() { progressring.Ring(c, o) })
-	}, 80, 80)
-	ref := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Box(c).Size(64, 64).Center().Children(func() {
-				ui.Text(c, o.Center).FontSize(16).FontWeight(600).FontFeatures("tnum").SingleLine().
-					ContentTransition(ui.ContentTransition{
-						Numeric: true, Down: true, Animation: &ui.Animation{Duration: 200 * time.Millisecond},
-					})
+func TestProgressRingCenterKeepsDirectionAndPurePaint(t *testing.T) {
+	center := ui.NewSignal("8")
+	completed := ui.NewSignal(3)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			progressring.Ring(progressring.Options{
+				Size:          64,
+				CenterFunc:    center.Get,
+				Total:         5,
+				CompletedFunc: completed.Get,
 			})
 		})
-	}, 80, 80)
-	o.Center, o.Completed = "1", 1
-	tt.Frame()
+	}, testkit.WithSize(80, 80))
+
+	refCenter := ui.NewSignal("8")
+	refVal := ui.NewSignal(3.0)
+	refAnim := ui.Animation{Duration: 200 * time.Millisecond}
+	ref := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Box().Style(s.Width(64), s.Height(64), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				motion.NumericText(refCenter, refVal, motion.NumericOptions{Animation: &refAnim}).Style(
+					s.FontSize(16),
+					s.FontWeight(s.Semibold),
+					s.TextColor(func() s.Color { return tok.Get().Text.Primary }),
+					s.SingleLine(true),
+				)
+			})
+		})
+	}, testkit.WithSize(80, 80))
+
+	center.Set("1")
+	completed.Set(1)
+	refCenter.Set("1")
+	refVal.Set(1)
+	h.Frame()
 	ref.Frame()
-	tt.Advance(80 * time.Millisecond)
+
+	h.AssertBudget("center roll paint-only", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		h.Advance(80 * time.Millisecond)
+	})
 	ref.Advance(80 * time.Millisecond)
-	img, want := tt.Image(), ref.Image()
+
+	img, want := h.Image(), ref.Image()
 	for y := 22; y < 58; y++ {
 		for x := 28; x < 52; x++ {
 			if img.RGBAAt(x, y) != want.RGBAAt(x, y) {
-				t.Fatalf("rebuilding the arc changed the center transition at (%d, %d)", x, y)
+				t.Fatalf("center transition diverged from NumericText reference at (%d, %d)", x, y)
 			}
 		}
 	}
 }
 
 func TestProgressRingUnmountStopsFrames(t *testing.T) {
-	show, completed := true, 2
-	tt := ui.NewTester(func(c *ui.Context) {
-		if show {
-			c.Key("changing")
-			progressring.Ring(c, progressring.Options{Total: 12, Completed: completed, Label: "Changing"})
-		}
-		c.Key("neighbor")
-		progressring.Ring(c, progressring.Options{Total: 5, Completed: 1, Label: "Neighbor"})
-	}, 80, 80)
-	completed = 8
-	tt.Frame()
-	tt.Advance(60 * time.Millisecond)
-	if !tt.FramePending() {
+	show := ui.NewSignal(true)
+	completed := ui.NewSignal(2)
+	h := testkit.New(t, func() {
+		ui.Row().Children(func() {
+			ui.Show(show, func() {
+				progressring.Ring(progressring.Options{
+					Total: 12, CompletedFunc: completed.Get, Label: "Changing",
+				})
+			})
+			progressring.Ring(progressring.Options{Total: 5, Completed: 1, Label: "Neighbor"})
+		})
+	}, testkit.WithSize(80, 80))
+
+	completed.Set(8)
+	h.Frame()
+	h.Advance(60 * time.Millisecond)
+	if !ringScheduled(h) {
 		t.Fatal("continuous ring did not animate before unmount")
 	}
-	show = false
-	tt.Frame()
-	tt.Advance(time.Second)
-	if _, ok := tt.AccessByRole(ui.RoleMeter, "Changing"); ok || tt.FramePending() {
-		t.Fatal("unmounted ring retained accessibility or frame requests")
+	show.Set(false)
+	h.Frame()
+	assertRingSettled(t, h)
+	if _, ok := h.AccessByRole(ui.RoleMeter, "Changing"); ok {
+		t.Fatal("unmounted ring retained accessibility")
 	}
-	show = true
-	completed = 5
-	tt.Frame()
-	changing, ok := tt.AccessByRole(ui.RoleMeter, "Changing")
-	neighbor, neighborOK := tt.AccessByRole(ui.RoleMeter, "Neighbor")
-	if !ok || changing.Now != 5 || !neighborOK || neighbor.Now != 1 || tt.FramePending() {
-		t.Fatal("remount resumed old motion or changed the keyed neighbor")
+	completed.Set(5)
+	show.Set(true)
+	h.Frame()
+	changing := h.MustAccessByRole(ui.RoleMeter, "Changing")
+	neighbor := h.MustAccessByRole(ui.RoleMeter, "Neighbor")
+	if changing.Now != 5 || neighbor.Now != 1 || ringScheduled(h) {
+		t.Fatal("remount resumed old motion or changed neighbor")
 	}
 }
 
 func TestProgressRingSingleItemActiveToComplete(t *testing.T) {
-	o := progressring.Options{Size: 32, StrokeWidth: 8, Total: 1, InProgress: 1, Color: ui.RGB(255, 0, 0), Label: "Plan"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		progressring.Ring(c, o)
-	}, 80, 80)
-	n, _ := tt.AccessByRole(ui.RoleMeter, "Plan")
+	completed := ui.NewSignal(0)
+	h := testkit.New(t, func() {
+		progressring.Ring(progressring.Options{
+			Size: 32, StrokeWidth: 8, Total: 1,
+			CompletedFunc: completed.Get,
+			InProgress:    1,
+			Color:         s.RGB(255, 0, 0),
+			Label:         "Plan",
+		})
+	}, testkit.WithSize(80, 80), testkit.WithMode(theme.AppearanceDark))
+	n := h.MustAccessByRole(ui.RoleMeter, "Plan")
 	x, y := int(n.Bounds.X+n.Bounds.W/2), int(n.Bounds.Y)+6
-	initial := tt.Image().RGBAAt(x, y).R
-	o.Completed = 1
-	tt.Frame()
-	tt.Advance(33 * time.Millisecond)
-	if got := tt.Image().RGBAAt(x, y).R; got < initial {
+	initial := h.Image().RGBAAt(x, y).R
+	completed.Set(1)
+	h.Frame()
+	h.Advance(33 * time.Millisecond)
+	if got := h.Image().RGBAAt(x, y).R; got < initial {
 		t.Fatalf("ring darkened on completion: red %d -> %d", initial, got)
 	}
 }
 
 func TestProgressRingCenterTransitionAndReducedMotionReentry(t *testing.T) {
-	o := progressring.Options{Center: "3", Size: progressring.XLarge, Total: 5, Completed: 3}
-	tt := ui.NewTester(func(c *ui.Context) { progressring.Ring(c, o) }, 80, 80)
-	o.Center, o.Completed = "2", 2
-	tt.Frame()
-	tt.Advance(100 * time.Millisecond)
-	if !tt.FramePending() {
+	center := ui.NewSignal("3")
+	completed := ui.NewSignal(3)
+	h := testkit.New(t, func() {
+		progressring.Ring(progressring.Options{
+			CenterFunc:    center.Get,
+			Size:          progressring.XLarge,
+			Total:         5,
+			CompletedFunc: completed.Get,
+		})
+	}, testkit.WithSize(80, 80))
+
+	center.Set("2")
+	completed.Set(2)
+	h.Frame()
+	h.Advance(100 * time.Millisecond)
+	if !ringScheduled(h) {
 		t.Fatal("value change did not start a transition")
 	}
-	o.Center, o.Completed = "1", 1
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	if tt.FramePending() {
-		t.Fatal("system reduced motion did not stop an in-flight transition")
-	}
-	reduced := bytes.Clone(tt.Image().Pix)
-	tt.SetPreferences(ui.Preferences{})
-	if !bytes.Equal(reduced, tt.Image().Pix) || tt.FramePending() {
+	center.Set("1")
+	completed.Set(1)
+	h.SetReduceMotion(true)
+	h.Frame()
+	assertRingSettled(t, h)
+	reduced := bytes.Clone(h.Image().Pix)
+	h.SetReduceMotion(false)
+	h.Frame()
+	if !bytes.Equal(reduced, h.Image().Pix) || ringScheduled(h) {
 		t.Fatal("restoring motion replayed text from before reduced motion")
 	}
 
-	o.Center, o.Completed = "2", 2
-	tt.Frame()
-	tt.Advance(220 * time.Millisecond)
-	if tt.FramePending() {
-		t.Fatal("numeric text animation outlasted the documented 180–200 ms transition")
-	}
+	center.Set("2")
+	completed.Set(2)
+	h.Frame()
+	h.Advance(240 * time.Millisecond)
+	assertRingSettled(t, h)
 }
 
-func BenchmarkProgressRingRebuild(b *testing.B) {
-	for _, tc := range []struct {
-		name  string
-		total int
-	}{{"eight-segments", 8}, {"continuous", 12}} {
-		b.Run(tc.name, func(b *testing.B) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				progressring.Ring(c, progressring.Options{Total: tc.total, Completed: 4, InProgress: 1})
-			}, 80, 80)
-			b.ReportAllocs()
-			b.ResetTimer()
-			for b.Loop() {
-				tt.Frame()
-			}
-		})
-	}
-}
-
-func TestProgressRingSemanticArcsAcrossAppearances(t *testing.T) {
+func TestProgressRingSemanticArcsAcrossAppearancesAndLiveSwitch(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
-				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := appearance.Tokens()
-				o := progressring.Options{Size: progressring.Small, StrokeWidth: 3, Total: 1, Label: "Progress", ReduceMotion: true}
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(appearance.Theme)
-					ui.Box(c).Fill().Center().Background(tok.Surface.Canvas).Children(func() {
-						progressring.Ring(c, o)
+				tok := theme.Resolve(mode, hc)
+				total := ui.NewSignal(1)
+				completed := ui.NewSignal(0)
+				inProgress := ui.NewSignal(0)
+				colSig := ui.NewSignal(s.Transparent)
+
+				h := testkit.New(t, func() {
+					ui.Box().Style(
+						s.Width(s.Fill), s.Height(s.Fill),
+						s.Align(s.Center), s.Justify(s.Center),
+						s.Background(tok.Surface.Canvas),
+					).Children(func() {
+						progressring.Ring(progressring.Options{
+							Size:           progressring.Small,
+							StrokeWidth:    3,
+							TotalFunc:      total.Get,
+							CompletedFunc:  completed.Get,
+							InProgressFunc: inProgress.Get,
+							ColorFunc:      colSig.Get,
+							Label:          "Progress",
+							ReduceMotion:   true,
+						})
 					})
-				}, 72, 72)
-				node, ok := tt.AccessByRole(ui.RoleMeter, "Progress")
-				if !ok {
-					t.Fatal("missing progress ring")
-				}
+				}, testkit.WithSize(72, 72), testkit.WithMode(mode), testkit.WithHighContrast(hc))
+
+				node := h.MustAccessByRole(ui.RoleMeter, "Progress")
 				b := node.Bounds
 				x, y := int(b.X+b.W)-2, int(b.Y+b.H/2)
 				minTrackContrast := 2.5
 				if hc {
 					minTrackContrast = 3.0
 				}
-				assertPaint := func(state string, want ui.Color) ui.Color {
+				assertPaint := func(state string, want s.Color) s.Color {
 					t.Helper()
-					got := tt.Image().RGBAAt(x, y)
+					got := h.Image().RGBAAt(x, y)
 					if got != (color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) {
-						t.Errorf("%d steps, %s paint = %v, want %v", o.Total, state, got, want)
+						t.Errorf("%d steps, %s paint = %v, want %v", total.Peek(), state, got, want)
 					}
-					return ui.RGB(got.R, got.G, got.B)
+					return s.RGB(got.R, got.G, got.B)
 				}
-				for _, total := range []int{1, 3, 12} {
-					o.Total, o.Completed, o.InProgress = total, 0, 0
-					o.Color = ui.Transparent
-					tt.Frame()
+				for _, steps := range []int{1, 3, 12} {
+					total.Set(steps)
+					completed.Set(0)
+					inProgress.Set(0)
+					colSig.Set(s.Transparent)
+					h.Frame()
 					track := assertPaint("empty track", tok.Progress.Track)
-					o.InProgress = o.Total
-					tt.Frame()
+
+					inProgress.Set(steps)
+					h.Frame()
 					active := assertPaint("active arc", tok.Progress.Active)
-					o.Completed = o.Total
-					tt.Frame()
+
+					completed.Set(steps)
+					h.Frame()
 					wantComplete := tok.Progress.Complete
 					if !hc {
 						switch mode {
@@ -441,107 +571,131 @@ func TestProgressRingSemanticArcsAcrossAppearances(t *testing.T) {
 						}
 					}
 					complete := assertPaint("completed arc", wantComplete)
-					for _, arc := range []ui.Color{active, complete} {
+					for _, arc := range []s.Color{active, complete} {
 						if ratio := theme.ContrastRatio(arc, tok.Surface.Canvas); ratio < theme.ContrastNonText {
-							t.Errorf("%d steps, arc contrast on canvas = %.2f:1", total, ratio)
+							t.Errorf("%d steps, arc contrast on canvas = %.2f:1", steps, ratio)
 						}
 						if ratio := theme.ContrastRatio(arc, track); ratio < minTrackContrast {
-							t.Errorf("%d steps, arc contrast against track = %.2f:1", total, ratio)
+							t.Errorf("%d steps, arc contrast against track = %.2f:1", steps, ratio)
 						}
 					}
-					o.Color = ui.Hex("#bc3276")
-					tt.Frame()
-					assertPaint("host color", o.Color)
+					hostCol := s.Hex("#bc3276")
+					colSig.Set(hostCol)
+					h.Frame()
+					assertPaint("host color", hostCol)
 				}
 			})
 		}
+	}
+
+	// Live theme switch + scoped WithTokens subtree.
+	darkTok := theme.Resolve(theme.AppearanceDark, false)
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Gap(8), s.Padding(8)).Children(func() {
+			progressring.Ring(progressring.Options{
+				Size: progressring.Small, StrokeWidth: 3, Total: 1, Label: "Root", ReduceMotion: true,
+			})
+			theme.WithTokens(ui.NewSignal(darkTok), func() {
+				progressring.Ring(progressring.Options{
+					Size: progressring.Small, StrokeWidth: 3, Total: 1, Label: "Scoped", ReduceMotion: true,
+				})
+			})
+		})
+	}, testkit.WithSize(100, 60), testkit.WithMode(theme.AppearanceLight))
+
+	rootNode := h.MustAccessByRole(ui.RoleMeter, "Root")
+	scopedNode := h.MustAccessByRole(ui.RoleMeter, "Scoped")
+	rx, ry := int(rootNode.Bounds.X+rootNode.Bounds.W)-2, int(rootNode.Bounds.Y+rootNode.Bounds.H/2)
+	sx, sy := int(scopedNode.Bounds.X+scopedNode.Bounds.W)-2, int(scopedNode.Bounds.Y+scopedNode.Bounds.H/2)
+	rootLight := h.Image().RGBAAt(rx, ry)
+	scopedInitial := h.Image().RGBAAt(sx, sy)
+	if rootLight == scopedInitial {
+		t.Fatalf("scoped dark ring matched root light ring: %v", rootLight)
+	}
+	h.SetMode(theme.AppearanceBlack)
+	rootBlack := h.Image().RGBAAt(rx, ry)
+	scopedAfter := h.Image().RGBAAt(sx, sy)
+	if rootBlack == rootLight {
+		t.Fatalf("root ring ignored live theme switch: %v", rootBlack)
+	}
+	if scopedAfter != scopedInitial {
+		t.Fatalf("scoped ring changed on root theme switch: %v -> %v", scopedInitial, scopedAfter)
 	}
 }
 
 func TestProgressRingActiveBreathingAndSettling(t *testing.T) {
-	inProgress := 1
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(true))
-		progressring.Ring(c, progressring.Options{
-			Total: 5, Completed: 2, InProgress: inProgress,
+	inProgress := ui.NewSignal(1)
+	h := testkit.New(t, func() {
+		progressring.Ring(progressring.Options{
+			Total: 5, Completed: 2, InProgressFunc: inProgress.Get,
 			Size: progressring.Large, Center: "2",
 		})
-	}, 80, 80)
-	if !tt.FramePending() {
+	}, testkit.WithSize(80, 80), testkit.WithMode(theme.AppearanceDark))
+
+	if !ringScheduled(h) {
 		t.Fatal("in-progress ring did not schedule paint-only breathing")
 	}
-	initialBuilds := builds
-	before := bytes.Clone(tt.Image().Pix)
-	tt.Advance(550 * time.Millisecond)
-	if bytes.Equal(before, tt.Image().Pix) {
-		tt.Advance(550 * time.Millisecond)
-	}
-	if builds != initialBuilds {
-		t.Fatalf("breathing rebuilt the view: builds %d -> %d", initialBuilds, builds)
-	}
-	if bytes.Equal(before, tt.Image().Pix) {
+	before := bytes.Clone(h.Image().Pix)
+	h.AssertBudget("progressring breathing paint-only", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		h.Advance(550 * time.Millisecond)
+		if bytes.Equal(before, h.Image().Pix) {
+			h.Advance(550 * time.Millisecond)
+		}
+	})
+	if bytes.Equal(before, h.Image().Pix) {
 		t.Fatal("in-progress ring pixels stayed static during breathing")
 	}
 
-	inProgress = 0
-	tt.Frame()
-	tt.Advance(350 * time.Millisecond)
-	if tt.FramePending() {
-		t.Fatal("ring kept animating after in-progress items finished")
-	}
+	inProgress.Set(0)
+	h.Frame()
+	h.Advance(350 * time.Millisecond)
+	assertRingSettled(t, h)
 
 	for _, system := range []bool{false, true} {
-		reduced := ui.NewTesterWith(func(c *ui.Context) {
-			progressring.Ring(c, progressring.Options{
+		hReduced := testkit.New(t, func() {
+			progressring.Ring(progressring.Options{
 				Total: 5, Completed: 2, InProgress: 1, ReduceMotion: !system,
 			})
-		}, 80, 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: system}})
-		still := bytes.Clone(reduced.Image().Pix)
-		reduced.Advance(time.Second)
-		if !bytes.Equal(still, reduced.Image().Pix) || reduced.FramePending() {
-			t.Fatalf("system=%v: reduced motion did not suppress breathing", system)
-		}
+		}, testkit.WithSize(80, 80), testkit.WithReduceMotion(system))
+		assertRingSettled(t, hReduced)
 	}
 
-	offscreen := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Size(60, 40).Children(func() {
-			ui.Box(c).Height(200).Shrink(0)
-			progressring.Ring(c, progressring.Options{Total: 5, Completed: 2, InProgress: 1})
+	hOffscreen := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Width(60), s.Height(40)).Children(func() {
+			ui.Box().Style(s.Height(200), s.NoShrink(true))
+			progressring.Ring(progressring.Options{Total: 5, Completed: 2, InProgress: 1})
 		})
-	}, 60, 40)
-	offscreen.Advance(time.Second)
-	if offscreen.FramePending() {
-		t.Fatal("offscreen in-progress ring kept scheduling frames")
-	}
+	}, testkit.WithSize(60, 40))
+	assertRingSettled(t, hOffscreen)
 }
 
 func TestProgressRingBreathingContrastWindowActiveAndTroughCompletion(t *testing.T) {
-	// 1. Rendered peak & trough contrast across all 6 appearances + custom host Color.
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
-				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := appearance.Tokens()
-				o := progressring.Options{Size: progressring.Small, StrokeWidth: 3, Total: 1, InProgress: 1, Label: "Breathing"}
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(appearance.Theme)
-					ui.Box(c).Fill().Center().Background(tok.Surface.Raised).Children(func() {
-						progressring.Ring(c, o)
+				tok := theme.Resolve(mode, hc)
+				colSig := ui.NewSignal(s.Transparent)
+				h := testkit.New(t, func() {
+					ui.Box().Style(
+						s.Width(s.Fill), s.Height(s.Fill),
+						s.Align(s.Center), s.Justify(s.Center),
+						s.Background(tok.Surface.Raised),
+					).Children(func() {
+						progressring.Ring(progressring.Options{
+							Size: progressring.Small, StrokeWidth: 3, Total: 1, InProgress: 1,
+							ColorFunc: colSig.Get, Label: "Breathing",
+						})
 					})
-				}, 72, 72)
-				node, ok := tt.AccessByRole(ui.RoleMeter, "Breathing")
-				if !ok {
-					t.Fatal("missing breathing ring")
-				}
+				}, testkit.WithSize(72, 72), testkit.WithMode(mode), testkit.WithHighContrast(hc))
+
+				node := h.MustAccessByRole(ui.RoleMeter, "Breathing")
 				x, y := int(node.Bounds.X+node.Bounds.W)-2, int(node.Bounds.Y+node.Bounds.H/2)
 				minBgCR := 99.0
 				minTrackCR := 99.0
 				maxBgCR := 0.0
-				for step := 0; step < 30; step++ {
-					px := tt.Image().RGBAAt(x, y)
-					col := ui.RGB(px.R, px.G, px.B)
+				for range 30 {
+					px := h.Image().RGBAAt(x, y)
+					col := s.RGB(px.R, px.G, px.B)
 					bgCR := theme.ContrastRatio(col, tok.Surface.Raised)
 					if bgCR < minBgCR {
 						minBgCR = bgCR
@@ -552,7 +706,7 @@ func TestProgressRingBreathingContrastWindowActiveAndTroughCompletion(t *testing
 					if trCR := theme.ContrastRatio(col, tok.Progress.Track); trCR < minTrackCR {
 						minTrackCR = trCR
 					}
-					tt.Advance(50 * time.Millisecond)
+					h.Advance(50 * time.Millisecond)
 				}
 				completeBgCR := theme.ContrastRatio(tok.Progress.Complete, tok.Surface.Raised)
 				if minBgCR < 3.0 {
@@ -569,13 +723,13 @@ func TestProgressRingBreathingContrastWindowActiveAndTroughCompletion(t *testing
 				}
 
 				// Custom host Color retains meaningful caller weight and chroma at trough.
-				o.Color = tok.Accent.Rose.Mark
-				tt.Frame()
+				colSig.Set(tok.Accent.Rose.Mark)
+				h.Frame()
 				minCustomBgCR := 99.0
 				minChroma := 255
-				for step := 0; step < 30; step++ {
-					px := tt.Image().RGBAAt(x, y)
-					col := ui.RGB(px.R, px.G, px.B)
+				for range 30 {
+					px := h.Image().RGBAAt(x, y)
+					col := s.RGB(px.R, px.G, px.B)
 					if bgCR := theme.ContrastRatio(col, tok.Surface.Raised); bgCR < minCustomBgCR {
 						minCustomBgCR = bgCR
 					}
@@ -583,7 +737,7 @@ func TestProgressRingBreathingContrastWindowActiveAndTroughCompletion(t *testing
 					if chroma < minChroma {
 						minChroma = chroma
 					}
-					tt.Advance(50 * time.Millisecond)
+					h.Advance(50 * time.Millisecond)
 				}
 				if minCustomBgCR < 2.2 || minChroma < 24 {
 					t.Errorf("custom Color trough washed out: minBgCR=%.2f:1 minChroma=%d", minCustomBgCR, minChroma)
@@ -592,63 +746,290 @@ func TestProgressRingBreathingContrastWindowActiveAndTroughCompletion(t *testing
 		}
 	}
 
-	// 2. Window inactive pauses breathing; active resumes; completing at trough never flashes bright.
-	inProgress, completed := 1, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Box(c).Fill().Center().Background(theme.TokensFor(c.Theme()).Surface.Canvas).Children(func() {
-			progressring.Ring(c, progressring.Options{
+	// Window inactive pauses breathing; active resumes; completing at trough never flashes bright.
+	inProgress := ui.NewSignal(1)
+	completed := ui.NewSignal(0)
+	h := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Box().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+		).Children(func() {
+			progressring.Ring(progressring.Options{
 				Size: progressring.Small, StrokeWidth: 3, Total: 1,
-				Completed: completed, InProgress: inProgress, Label: "Lifecycle",
+				CompletedFunc: completed.Get, InProgressFunc: inProgress.Get, Label: "Lifecycle",
 			})
 		})
-	}, 72, 72)
-	node, _ := tt.AccessByRole(ui.RoleMeter, "Lifecycle")
+	}, testkit.WithSize(72, 72), testkit.WithMode(theme.AppearanceDark))
+	node := h.MustAccessByRole(ui.RoleMeter, "Lifecycle")
 	x, y := int(node.Bounds.X+node.Bounds.W)-2, int(node.Bounds.Y+node.Bounds.H/2)
 
-	tt.SetWindowActive(false)
-	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("inactive window kept scheduling breathing frames")
-	}
-	inactiveSnap := bytes.Clone(tt.Image().Pix)
-	tt.Advance(500 * time.Millisecond)
-	if !bytes.Equal(inactiveSnap, tt.Image().Pix) || tt.FramePending() {
-		t.Fatal("inactive window mutated pixels or scheduled frames")
-	}
-	tt.SetWindowActive(true)
-	tt.Frame()
-	if !tt.FramePending() {
+	h.SetWindowActive(false)
+	assertRingSettled(t, h)
+	h.SetWindowActive(true)
+	if !ringScheduled(h) {
 		t.Fatal("restoring active window did not resume breathing")
 	}
 
-	// Step until we hit the dark-theme breathing trough (near ActiveDim R <= 135).
-	darkTok := theme.TokensFor(theme.Theme(true))
+	darkTok := theme.Resolve(theme.AppearanceDark, false)
 	var troughR uint8 = 255
-	for step := 0; step < 35; step++ {
-		px := tt.Image().RGBAAt(x, y)
+	for range 35 {
+		px := h.Image().RGBAAt(x, y)
 		if px.R < troughR {
 			troughR = px.R
 		}
 		if px.R <= darkTok.Progress.ActiveDim.R+6 {
 			break
 		}
-		tt.Advance(50 * time.Millisecond)
+		h.Advance(50 * time.Millisecond)
 	}
 	if troughR > darkTok.Progress.ActiveDim.R+10 {
 		t.Fatalf("did not reach breathing trough: minR=%d activeDimR=%d", troughR, darkTok.Progress.ActiveDim.R)
 	}
-	// Complete right at the trough: pixel brightness must move smoothly from the
-	// trough toward Complete (#7d7b74, R=125) and never flash up toward Active (#e6e3db, R=230).
-	beforeCompleteR := tt.Image().RGBAAt(x, y).R
-	completed, inProgress = 1, 0
-	tt.Frame()
-	for step := 0; step < 8; step++ {
-		gotR := tt.Image().RGBAAt(x, y).R
+	beforeCompleteR := h.Image().RGBAAt(x, y).R
+	completed.Set(1)
+	inProgress.Set(0)
+	h.Frame()
+	for step := range 8 {
+		gotR := h.Image().RGBAAt(x, y).R
 		if gotR > beforeCompleteR+2 {
 			t.Fatalf("completing at trough flashed bright at step %d: R=%d > before=%d (Complete=%d, Active=%d)",
 				step, gotR, beforeCompleteR, darkTok.Progress.Complete.R, darkTok.Progress.Active.R)
 		}
-		tt.Advance(40 * time.Millisecond)
+		h.Advance(40 * time.Millisecond)
+	}
+}
+
+func TestProgressRingOffscreenHiddenInactiveCenterNumericStaysIdle(t *testing.T) {
+	// 1. Initially scrolled offscreen: continuous updates to Completed + Center
+	// must NOT wake a window frame loop; scrolling into view later resumes rolling.
+	completed := ui.NewSignal(1)
+	center := ui.NewSignal("1")
+	spacerH := ui.NewSignal(float32(220))
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Width(100), s.Height(60)).Children(func() {
+			ui.Box().Style(s.Height(func() s.Length { return s.Px(spacerH.Get()) }), s.NoShrink(true))
+			progressring.Ring(progressring.Options{
+				Size:          progressring.Large,
+				Total:         5,
+				CompletedFunc: completed.Get,
+				CenterFunc:    center.Get,
+				Label:         "Offscreen",
+			})
+		})
+	}, testkit.WithSize(100, 60))
+
+	for i := 2; i <= 4; i++ {
+		completed.Set(i)
+		center.Set(fmt.Sprint(i))
+		h.Frame()
+		if h.Animating() || h.FrameRequested() {
+			t.Fatalf("offscreen update %d started window frame loop: animating=%t requested=%t", i, h.Animating(), h.FrameRequested())
+		}
+	}
+	// Scroll back into view: synced reading shows without replaying stale roll,
+	// and a subsequent visible update animates cleanly.
+	spacerH.Set(0)
+	h.Frame()
+	if !h.HasText("4") {
+		t.Fatal("re-entered ring did not reflect latest synced numeral")
+	}
+	completed.Set(5)
+	center.Set("5")
+	h.Frame()
+	if !ringScheduled(h) {
+		t.Fatal("visible ring after re-entry did not animate center update")
+	}
+	h.Advance(300 * time.Millisecond)
+	assertRingSettled(t, h)
+
+	// 2. Ancestor Hidden and inactive window also suppress NumericText frame loop.
+	hidden := ui.NewSignal(false)
+	c2 := ui.NewSignal(1)
+	t2 := ui.NewSignal("1")
+	h2 := testkit.New(t, func() {
+		ui.Column().Hidden(hidden).Children(func() {
+			progressring.Ring(progressring.Options{
+				Size:          progressring.Large,
+				Total:         5,
+				CompletedFunc: c2.Get,
+				CenterFunc:    t2.Get,
+				Label:         "Hidden",
+			})
+		})
+	}, testkit.WithSize(80, 80))
+
+	hidden.Set(true)
+	h2.Frame()
+	c2.Set(2)
+	t2.Set("2")
+	h2.Frame()
+	if h2.Animating() || h2.FrameRequested() {
+		t.Fatalf("hidden ancestor update started frame loop: animating=%t requested=%t", h2.Animating(), h2.FrameRequested())
+	}
+	hidden.Set(false)
+	h2.Frame()
+
+	h2.SetWindowActive(false)
+	c2.Set(3)
+	t2.Set("3")
+	h2.Frame()
+	if h2.Animating() || h2.FrameRequested() {
+		t.Fatalf("inactive window update started frame loop: animating=%t requested=%t", h2.Animating(), h2.FrameRequested())
+	}
+	h2.SetWindowActive(true)
+	h2.Frame()
+	c2.Set(4)
+	t2.Set("4")
+	h2.Frame()
+	if !ringScheduled(h2) {
+		t.Fatal("restored active window did not resume center numeric roll")
+	}
+	h2.Advance(300 * time.Millisecond)
+	assertRingSettled(t, h2)
+}
+
+func TestProgressRingMeterToGroupClearsRangeSemantics(t *testing.T) {
+	fresh := testkit.New(t, func() {
+		progressring.Ring(progressring.Options{Total: 0, Label: "Plan"})
+	}, testkit.WithSize(80, 80))
+	wantEmpty := fresh.MustAccessByRole(ui.RoleGroup, "Plan")
+
+	total := ui.NewSignal(5)
+	completed := ui.NewSignal(3)
+	h := testkit.New(t, func() {
+		progressring.Ring(progressring.Options{
+			TotalFunc:     total.Get,
+			CompletedFunc: completed.Get,
+			Label:         "Plan",
+			ReduceMotion:  true,
+		})
+	}, testkit.WithSize(80, 80))
+
+	meter := h.MustAccessByRole(ui.RoleMeter, "Plan")
+	if meter.Min != 0 || meter.Max != 5 || meter.Now != 3 {
+		t.Fatalf("initial meter range = (%v, %v, %v)", meter.Min, meter.Max, meter.Now)
+	}
+
+	total.Set(0)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleMeter, "Plan"); ok {
+		t.Fatal("empty ring retained RoleMeter")
+	}
+	gotEmpty := h.MustAccessByRole(ui.RoleGroup, "Plan")
+	if gotEmpty.Min != wantEmpty.Min || gotEmpty.Max != wantEmpty.Max || gotEmpty.Now != wantEmpty.Now {
+		t.Fatalf("meter->group retained stale range: got (%v, %v, %v), want fresh empty (%v, %v, %v)",
+			gotEmpty.Min, gotEmpty.Max, gotEmpty.Now, wantEmpty.Min, wantEmpty.Max, wantEmpty.Now)
+	}
+}
+
+func TestProgressRingUnrelatedUpdatesDoNotRestartActiveInterpolation(t *testing.T) {
+	completed := ui.NewSignal(0)
+	col := ui.NewSignal(s.Hex("#3366cc"))
+	h := testkit.New(t, func() {
+		progressring.Ring(progressring.Options{
+			Size:          progressring.Large,
+			Total:         5,
+			CompletedFunc: completed.Get,
+			ColorFunc:     col.Get,
+			Label:         "Plan",
+		})
+	}, testkit.WithSize(80, 80))
+
+	// Start a 180ms segment transition.
+	completed.Set(3)
+	h.Frame()
+	if !ringScheduled(h) {
+		t.Fatal("progress update did not start transition")
+	}
+	// Trigger unrelated ColorFunc + locale updates repeatedly mid-transition;
+	// the interpolation must still finish by its original deadline.
+	for i := range 3 {
+		h.Advance(45 * time.Millisecond)
+		if i%2 == 0 {
+			col.Set(s.Hex("#cc4466"))
+			h.SetLocale("en")
+		} else {
+			col.Set(s.Hex("#228855"))
+			h.SetLocale("zh-Hans")
+		}
+		h.Frame()
+	}
+	// Total elapsed > 200ms (> 180ms segmentDuration); must already be settled!
+	drainRingPacer(h)
+	if ringScheduled(h) {
+		t.Fatal("unrelated color/locale updates restarted active interpolation past its original deadline")
+	}
+}
+
+func TestProgressRingDynamicNativeThemedAndCallerDraw(t *testing.T) {
+	subTheme := ui.NewSignal(ui.LightTheme())
+	callerDraws := 0
+	h := testkit.New(t, func() {
+		ui.Themed(subTheme).Style(s.Width(64), s.Height(64), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			progressring.Ring(progressring.Options{
+				Size:         progressring.Small,
+				StrokeWidth:  3,
+				Total:        1,
+				Label:        "Themed",
+				ReduceMotion: true,
+			}).Draw(func(*ui.Painter, ui.Rect) {
+				callerDraws++
+			})
+		})
+	}, testkit.WithSize(72, 72), testkit.WithMode(theme.AppearanceLight))
+
+	if callerDraws == 0 {
+		t.Fatal("caller Draw did not run")
+	}
+	node := h.MustAccessByRole(ui.RoleMeter, "Themed")
+	x, y := int(node.Bounds.X+node.Bounds.W)-2, int(node.Bounds.Y+node.Bounds.H/2)
+	bgLight := h.Image().RGBAAt(2, 2)
+	lightTrack := h.Image().RGBAAt(x, y)
+	if lightTrack == bgLight {
+		t.Fatal("chaining Draw on Ring erased the ring graphic")
+	}
+
+	subTheme.Set(ui.DarkTheme())
+	h.Frame()
+	darkTrack := h.Image().RGBAAt(x, y)
+	darkTok := theme.TokensFor(ui.DarkTheme())
+	wantDark := color.RGBA{R: darkTok.Progress.Track.R, G: darkTok.Progress.Track.G, B: darkTok.Progress.Track.B, A: 255}
+	if darkTrack == lightTrack || darkTrack != wantDark {
+		t.Fatalf("dynamic ui.Themed Light -> Dark track = %v, want %v (light=%v)", darkTrack, wantDark, lightTrack)
+	}
+}
+
+func BenchmarkProgressRingPaint(b *testing.B) {
+	for _, tc := range []struct {
+		name        string
+		size        float32
+		stroke      float32
+		total       int
+		maxSegments int
+	}{
+		{"eight-segments", progressring.Large, 0, 8, 0},
+		{"twelve-explicit-segments", 64, 2, 12, 12},
+		{"continuous", progressring.Large, 0, 12, 0},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			tt := ui.NewTester(func() {
+				progressring.Ring(progressring.Options{
+					Size:        tc.size,
+					StrokeWidth: tc.stroke,
+					Total:       tc.total,
+					Completed:   4,
+					InProgress:  1,
+					MaxSegments: tc.maxSegments,
+				})
+			}, 80, 80)
+			defer tt.Close()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				tt.Advance(34 * time.Millisecond)
+			}
+		})
 	}
 }

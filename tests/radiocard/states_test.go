@@ -6,60 +6,76 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestRadioCardsOptionDisabledBeforeRelease(t *testing.T) {
-	selected := "a"
+	selected := ui.NewSignal("a")
 	var changes []string
 	accept := false
-	options := []radiocard.Option{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		radiocard.RadioCards(c, &selected, options, radiocard.Options{
+	options := ui.NewSignalFunc([]radiocard.Option{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+	}, slices.Equal)
+
+	h := testkit.New(t, func() {
+		radiocard.RadioCards(selected, options, radiocard.Options{
 			Label: "Plan",
 			OnChange: func(id string) {
-				if selected != id {
-					t.Fatalf("callback ran before the binding updated: selected %q, callback %q", selected, id)
+				if selected.Peek() != id {
+					t.Fatalf("callback ran before the binding updated: selected %q, callback %q", selected.Peek(), id)
 				}
 				changes = append(changes, id)
 				if !accept {
-					selected = "a"
+					selected.Set("a")
 				}
 			},
 		})
-	}, 460, 150)
-	b := radioMotionBounds(t, tt, "Beta")
-	x, y := b.X+b.W/2, b.Y+b.H/2
-	tt.Press(x, y)
-	// Availability can change before the frame that handles the release.
-	options[1].DisabledReason = "No longer available"
-	tt.Release(x, y)
-	info, ok := tt.AccessByRole(ui.RoleRadio, "Beta")
-	if selected != "a" || len(changes) != 0 || !ok || !info.Disabled || info.Checked {
-		t.Fatalf("disabled option accepted release: selected %q, callbacks %v, radio %+v", selected, changes, info)
+	}, testkit.WithSize(460, 150))
+
+	b := radioMotionBounds(t, h, "Beta")
+	pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+	h.Press(pt, 0)
+
+	// Availability can change before the release.
+	next := slices.Clone(options.Peek())
+	next[1].DisabledReason = "No longer available"
+	options.Set(next)
+	h.Release(pt)
+
+	info := h.MustAccessByRole(ui.RoleRadio, "Beta")
+	if selected.Peek() != "a" || len(changes) != 0 || !info.Disabled || info.Checked {
+		t.Fatalf("disabled option accepted release: selected %q, callbacks %v, radio %+v", selected.Peek(), changes, info)
 	}
-	options[1].DisabledReason = ""
-	tt.Frame()
-	if err := tt.Click("Beta"); err != nil {
-		t.Fatal(err)
+
+	next = slices.Clone(options.Peek())
+	next[1].DisabledReason = ""
+	options.Set(next)
+	h.Frame()
+
+	h.MustClick("Beta")
+	h.Frame()
+	info = h.MustAccessByRole(ui.RoleRadio, "Beta")
+	if selected.Peek() != "a" || !slices.Equal(changes, []string{"b"}) || info.Checked || !h.Focused("Beta") {
+		t.Fatalf("host rejection did not preserve the model and focus: selected %q, callbacks %v, radio %+v", selected.Peek(), changes, info)
 	}
-	tt.Frame()
-	info, ok = tt.AccessByRole(ui.RoleRadio, "Beta")
-	if selected != "a" || !slices.Equal(changes, []string{"b"}) || !ok || info.Checked || !tt.Focused("Beta") {
-		t.Fatalf("host rejection did not preserve the model and focus: selected %q, callbacks %v, radio %+v", selected, changes, info)
-	}
+
 	accept = true
-	tt.Key(0, ui.KeySpace)
-	if selected != "b" || !slices.Equal(changes, []string{"b", "b"}) {
-		t.Fatalf("re-enabled option failed to accept Space: selected %q, callbacks %v", selected, changes)
+	h.Key(0, ui.KeySpace)
+	if selected.Peek() != "b" || !slices.Equal(changes, []string{"b", "b"}) {
+		t.Fatalf("re-enabled option failed to accept Space: selected %q, callbacks %v", selected.Peek(), changes)
 	}
 }
 
 func TestDisabledSelectionKeepsItsMarkWithoutAnActiveAccent(t *testing.T) {
 	for _, o := range []theme.AppearanceOptions{
-		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
 		name := string(o.Mode)
@@ -67,24 +83,24 @@ func TestDisabledSelectionKeepsItsMarkWithoutAnActiveAccent(t *testing.T) {
 			name += "-high-contrast"
 		}
 		t.Run(name, func(t *testing.T) {
-			a := theme.NewAppearance(o)
-			tok := a.Tokens()
-			selected, disabled := "a", false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(a.Theme)
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					radiocard.RadioCards(c, &selected, []radiocard.Option{
-						{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"},
-					}, radiocard.Options{Label: "Plan", Disabled: disabled, ReduceMotion: true})
+			tok := theme.Resolve(o.Mode, o.HighContrast)
+			selected := ui.NewSignal("a")
+			disabled := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					radiocard.RadioCards(selected, []radiocard.Option{
+						{ID: "a", Label: "Alpha"},
+						{ID: "b", Label: "Beta"},
+					}, radiocard.Options{Label: "Plan", DisabledFunc: disabled.Get, ReduceMotion: true})
 				})
-			}, 460, 150)
-			r := radioMotionBounds(t, tt, "Alpha")
-			b := radioMotionBounds(t, tt, "Beta")
-			check := func(label string, x, y float32, c ui.Color) {
+			}, testkit.WithSize(460, 150), testkit.WithAppearanceOptions(o))
+
+			r := radioMotionBounds(t, h, "Alpha")
+			b := radioMotionBounds(t, h, "Beta")
+			check := func(label string, x, y float32, c s.Color) {
 				t.Helper()
 				want := color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
-				got := tt.Image().RGBAAt(int(x), int(y))
-				// The software rasterizer can round source-over blending by one byte.
+				got := h.Image().RGBAAt(int(x), int(y))
 				dr, dg, db := int(got.R)-int(want.R), int(got.G)-int(want.G), int(got.B)-int(want.B)
 				if got.A != want.A || max(dr, dg, db) > 1 || min(dr, dg, db) < -1 {
 					t.Errorf("%s = %v, want %v", label, got, want)
@@ -93,19 +109,17 @@ func TestDisabledSelectionKeepsItsMarkWithoutAnActiveAccent(t *testing.T) {
 			check("unselected edge", b.X+b.W/2, b.Y, tok.Border.Control)
 			check("selected edge", r.X+r.W/2, r.Y, tok.Selection.Border)
 			check("selected face", r.X+r.W/2, r.Y+8, theme.Composite(tok.Selection.Surface, tok.Surface.Canvas))
-			disabled = true
-			tt.Frame()
+
+			disabled.Set(true)
+			h.Frame()
 			check("disabled edge", r.X+r.W/2, r.Y, theme.Composite(tok.Disabled.Border, tok.Disabled.Surface))
-			// The first child in the content row is the 16 DIP radio mark.
 			check("disabled mark", r.X+25, r.Y+27, tok.Disabled.Icon)
-			info, _ := tt.AccessByRole(ui.RoleRadio, "Alpha")
+			info := h.MustAccessByRole(ui.RoleRadio, "Alpha")
 			if !info.Disabled || !info.Checked {
 				t.Fatal("disabled presentation erased checked semantics")
 			}
-			if err := tt.Click("Beta"); err != nil {
-				t.Fatal(err)
-			}
-			if selected != "a" {
+			h.MustClick("Beta")
+			if selected.Peek() != "a" {
 				t.Fatal("disabled card group accepted a new choice")
 			}
 		})
@@ -120,27 +134,26 @@ func TestRadioCardDisabledTitleOutranksSupportAndMeta(t *testing.T) {
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
 		t.Run(fmt.Sprintf("%s/hc=%t", o.Mode, o.HighContrast), func(t *testing.T) {
-			app := theme.NewAppearance(o)
-			tok := app.Tokens()
-			selected := "a"
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					radiocard.RadioCards(c, &selected, []radiocard.Option{
+			tok := theme.Resolve(o.Mode, o.HighContrast)
+			selected := ui.NewSignal("a")
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					radiocard.RadioCards(selected, []radiocard.Option{
 						{ID: "a", Label: "Desktop plan", Description: "Immediate notifications", Meta: "Included"},
 						{ID: "b", Label: "Mobile push", Description: "Deliver reminders away", Meta: "Locked", DisabledReason: "Bind mobile device"},
 					}, radiocard.Options{Layout: radiocard.List, ReduceMotion: true})
 				})
-			}, 560, 260)
-			enabledCard := radioMotionBounds(t, tt, "Desktop plan")
-			disabledCard := radioMotionBounds(t, tt, "Mobile push")
-			img := tt.Image()
-			peakContrast := func(box ui.Rect, bg ui.Color) float64 {
+			}, testkit.WithSize(560, 260), testkit.WithAppearanceOptions(o))
+
+			enabledCard := radioMotionBounds(t, h, "Desktop plan")
+			disabledCard := radioMotionBounds(t, h, "Mobile push")
+			img := h.Image()
+			peakContrast := func(box ui.Rect, bg s.Color) float64 {
 				best := 1.0
 				for y := int(box.Y); y < int(box.Y+box.H); y++ {
 					for x := int(box.X); x < int(box.X+box.W); x++ {
 						px := img.RGBAAt(x, y)
-						best = max(best, theme.ContrastRatio(ui.RGB(px.R, px.G, px.B), bg))
+						best = max(best, theme.ContrastRatio(s.RGB(px.R, px.G, px.B), bg))
 					}
 				}
 				return best
@@ -162,7 +175,7 @@ func TestRadioCardDisabledTitleOutranksSupportAndMeta(t *testing.T) {
 }
 
 func TestRadioCardHoverStaysQuieterThanSelected(t *testing.T) {
-	colorDist := func(a color.RGBA, b ui.Color) int {
+	colorDist := func(a color.RGBA, b s.Color) int {
 		dr := int(a.R) - int(b.R)
 		dg := int(a.G) - int(b.G)
 		db := int(a.B) - int(b.B)
@@ -170,25 +183,27 @@ func TestRadioCardHoverStaysQuieterThanSelected(t *testing.T) {
 	}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := app.Tokens()
-			selected := "a"
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
-					radiocard.RadioCards(c, &selected, []radiocard.Option{
+			tok := theme.Resolve(mode, false)
+			selected := ui.NewSignal("a")
+			h := testkit.New(t, func() {
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Padding(16),
+					s.Background(tok.Surface.Canvas),
+				).Children(func() {
+					radiocard.RadioCards(selected, []radiocard.Option{
 						{ID: "a", Label: "Alpha"},
 						{ID: "b", Label: "Beta"},
 					}, radiocard.Options{Label: "Plan", ReduceMotion: true})
 				})
-			}, 460, 150)
+			}, testkit.WithSize(460, 150), testkit.WithMode(mode))
 
-			selBox := radioMotionBounds(t, tt, "Alpha")
-			hovBox := radioMotionBounds(t, tt, "Beta")
-			tt.Move(hovBox.X+hovBox.W/2, hovBox.Y+hovBox.H/2)
-			tt.Frame()
+			selBox := radioMotionBounds(t, h, "Alpha")
+			hovBox := radioMotionBounds(t, h, "Beta")
+			h.MoveTo(ui.Point{X: hovBox.X + hovBox.W/2, Y: hovBox.Y + hovBox.H/2})
+			h.Frame()
 
-			img := tt.Image()
+			img := h.Image()
 			selFace := img.RGBAAt(int(selBox.X+selBox.W/2), int(selBox.Y+8))
 			hovFace := img.RGBAAt(int(hovBox.X+hovBox.W/2), int(hovBox.Y+8))
 			if colorDist(hovFace, tok.Surface.Canvas) >= colorDist(selFace, tok.Surface.Canvas) {
@@ -204,5 +219,67 @@ func TestRadioCardHoverStaysQuieterThanSelected(t *testing.T) {
 				t.Fatalf("hovered unselected border %v must stay quieter than selected border %v", hovEdge, selEdge)
 			}
 		})
+	}
+}
+
+func TestRadioCardsLiveThemeSwitchAndScopedTokens(t *testing.T) {
+	darkTok := theme.Resolve(theme.AppearanceDark, false)
+	selA := ui.NewSignal("a")
+	selB := ui.NewSignal("a")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(12)).Children(func() {
+			radiocard.RadioCards(selA, []radiocard.Option{
+				{ID: "a", Label: "RootAlpha"},
+				{ID: "b", Label: "RootBeta"},
+			}, radiocard.Options{Label: "RootGroup", ReduceMotion: true})
+			theme.WithTokens(ui.NewSignal(darkTok), func() {
+				radiocard.RadioCards(selB, []radiocard.Option{
+					{ID: "a", Label: "ScopedAlpha"},
+					{ID: "b", Label: "ScopedBeta"},
+				}, radiocard.Options{Label: "ScopedGroup", ReduceMotion: true})
+			})
+		})
+	}, testkit.WithSize(460, 280), testkit.WithMode(theme.AppearanceLight))
+
+	rootBox := radioMotionBounds(t, h, "RootAlpha")
+	scopedBox := radioMotionBounds(t, h, "ScopedAlpha")
+	rx, ry := int(rootBox.X+rootBox.W/2), int(rootBox.Y+8)
+	sx, sy := int(scopedBox.X+scopedBox.W/2), int(scopedBox.Y+8)
+	rootLight := h.Image().RGBAAt(rx, ry)
+	scopedInitial := h.Image().RGBAAt(sx, sy)
+	if rootLight == scopedInitial {
+		t.Fatalf("scoped dark card matched root light card: %v", rootLight)
+	}
+	h.SetMode(theme.AppearanceBlack)
+	rootBlack := h.Image().RGBAAt(rx, ry)
+	scopedAfter := h.Image().RGBAAt(sx, sy)
+	if rootBlack == rootLight {
+		t.Fatalf("root card ignored live theme switch: %v", rootBlack)
+	}
+	if scopedAfter != scopedInitial {
+		t.Fatalf("scoped card mutated on root theme switch: %v -> %v", scopedInitial, scopedAfter)
+	}
+
+	// Dynamic native ui.Themed(signal) Light -> Dark updates card surfaces live.
+	subTheme := ui.NewSignal(ui.LightTheme())
+	selT := ui.NewSignal("a")
+	hThemed := testkit.New(t, func() {
+		ui.Themed(subTheme).Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
+			radiocard.RadioCards(selT, []radiocard.Option{
+				{ID: "a", Label: "ThemedAlpha"},
+				{ID: "b", Label: "ThemedBeta"},
+			}, radiocard.Options{Label: "ThemedGroup", ReduceMotion: true})
+		})
+	}, testkit.WithSize(460, 160), testkit.WithMode(theme.AppearanceLight))
+
+	box := radioMotionBounds(t, hThemed, "ThemedAlpha")
+	tx, ty := int(box.X+box.W/2), int(box.Y+8)
+	lightFace := hThemed.Image().RGBAAt(tx, ty)
+	subTheme.Set(ui.DarkTheme())
+	hThemed.Frame()
+	hThemed.Frame()
+	darkFace := hThemed.Image().RGBAAt(tx, ty)
+	if darkFace == lightFace {
+		t.Fatalf("dynamic ui.Themed Light -> Dark did not update radiocard face: %v", darkFace)
 	}
 }

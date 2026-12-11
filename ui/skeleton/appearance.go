@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -13,26 +14,111 @@ import (
 const cycle = 1600 * time.Millisecond
 
 type placeholderPaint struct {
-	base, shine ui.Color
-	animation   Animation
-	rtl         bool
-	watch       paintutil.DisabledWatch
-	disabled    *bool
-	pace        motion.FramePace
+	c          *ui.Context
+	tokens     ui.Reader[*theme.Tokens]
+	reduced    ui.Reader[bool]
+	pace       ui.Reader[motion.FramePace]
+	animation  Animation
+	canAnimate bool
+	rtl        bool
 }
 
 type placeholderFrame struct {
-	color ui.Color
+	color s.Color
 	// Only shimmer has a gradient angle (90 or 270); zero is a solid fill.
 	angle float32
 	stops [3]ui.GradientStop
 }
 
-func appearance(c *ui.Context, box ui.Element, style Style) placeholderPaint {
-	tok := theme.TokensOf(c)
+func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
+	if local {
+		return motion.Reduced(true)
+	}
+	if fn != nil {
+		return motion.Reduced(fn)
+	}
+	return motion.Reduced(false)
+}
+
+func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
+	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
+		return theme.TokensPtrFor(native)
+	}
+	return tok
+}
+
+func styleCanAnimate(style Style) bool {
+	if style.ReduceMotion {
+		return false
+	}
+	if style.AnimationFunc != nil {
+		return true
+	}
+	return style.Animation == Pulse || style.Animation == Shimmer
+}
+
+func newPlaceholderPaint(box, canvas ui.Element, style Style, needDirection bool) *placeholderPaint {
+	c := ui.Current()
+	canAnimate := styleCanAnimate(style)
+	st := &placeholderPaint{
+		c:          c,
+		tokens:     theme.TokensOf(),
+		animation:  style.Animation,
+		canAnimate: canAnimate,
+	}
+	if canAnimate {
+		st.reduced = combineReduce(style.ReduceMotion, style.ReduceMotionFunc)
+		st.pace = motion.PaceOf(motion.CadenceAmbient)
+		paintutil.RepaintOnWindowState(canvas)
+	}
+
+	trackDir := needDirection || (canAnimate && (style.AnimationFunc != nil || style.Animation == Shimmer))
+	if trackDir {
+		// Subscribe to window and subtree direction changes while querying box's
+		// effective subtree direction so explicit Direction overrides stay honored.
+		dirInit := false
+		ui.Watch(func() ui.Direction {
+			dir := c.Direction()
+			if box.Valid() {
+				box.Children(func() {
+					dir = ui.Untrack(c.Direction)
+				})
+			}
+			return dir
+		}, func(next, _ ui.Direction) {
+			st.rtl = next == ui.RightToLeft
+			if dirInit && canvas.Valid() {
+				canvas.Repaint()
+			}
+			dirInit = true
+		})
+	}
+
+	stateInit := false
+	ui.Effect(func() {
+		_ = st.tokens.Get()
+		_ = c.Theme()
+		if canAnimate {
+			_ = st.reduced.Get()
+			_ = st.pace.Get()
+			if style.AnimationFunc != nil {
+				st.animation = style.AnimationFunc()
+			}
+		}
+		if stateInit && canvas.Valid() {
+			canvas.Repaint()
+		}
+		stateInit = true
+	})
+
+	return st
+}
+
+func (st *placeholderPaint) palette(p *ui.Painter) (base, shine s.Color) {
+	tok := resolvePaintTokens(st.tokens.Peek(), p.Theme())
 	// Placeholder ink must remain visible on every resting surface,
 	// including OLED surfaces that all share the same black fill.
-	base, shine := tok.Border.Hairline, tok.Border.Subtle
+	base, shine = tok.Border.Hairline, tok.Border.Subtle
 	switch {
 	case tok.Mode == theme.AppearanceLight:
 		base, shine = shine, base
@@ -42,42 +128,41 @@ func appearance(c *ui.Context, box ui.Element, style Style) placeholderPaint {
 			shine = tok.Surface.Canvas.Mix(tok.Text.Primary, .195)
 		}
 	}
-	paint := placeholderPaint{base: base, shine: shine, animation: style.Animation, rtl: c.Direction() == ui.RightToLeft}
-	if !motion.Reduced(c, style.ReduceMotion) && (style.Animation == Pulse || style.Animation == Shimmer) {
-		paint.watch = paintutil.BindDisabledWatch(c, box)
-		paint.disabled = ui.Local(box, "skeleton-disabled", func() bool { return false })
-		paint.pace = motion.PaceOf(c, motion.CadenceAmbient)
-	}
-	return paint
+	return base, shine
 }
 
-func (paint placeholderPaint) frame(c *ui.Context, p *ui.Painter, r ui.Rect) placeholderFrame {
-	frame := placeholderFrame{color: paint.base}
-	if paint.disabled == nil {
+func (st *placeholderPaint) frame(p *ui.Painter, r ui.Rect, disabled bool) placeholderFrame {
+	base, shine := st.palette(p)
+	frame := placeholderFrame{color: base}
+	if !st.canAnimate {
 		return frame
 	}
-	if disabled, _ := paint.watch.Sample(c, paint.disabled); disabled || !paintutil.PaintActive(c, r, p.Visible()) {
+	anim := st.animation
+	if anim != Pulse && anim != Shimmer {
 		return frame
 	}
-	// A common clock keeps related shapes in phase without retained state,
-	// goroutines or a view rebuild. Resolve it once for all lines in a Draw.
+	if disabled || st.reduced.Peek() || p.ReduceMotion() || !paintutil.PaintActive(st.c, r, p.Visible()) {
+		return frame
+	}
+	// A common clock keeps related shapes in phase without retained timers,
+	// goroutines, or view rebuilds. Resolve it once for all lines in a Draw.
 	phase := paintutil.CyclePhase(p.Now(), cycle)
-	if paint.animation == Pulse {
+	if anim == Pulse {
 		strength := paintutil.CosineAtPhase(phase)
-		frame.color = paint.base.Mix(paint.shine, strength)
+		frame.color = base.Mix(shine, strength)
 	} else {
 		center := float32(phase)*1.6 - .3
 		frame.angle = 90
-		if paint.rtl {
+		if st.rtl {
 			frame.angle = 270
 		}
 		frame.stops = [3]ui.GradientStop{
-			{Color: paint.base, At: center - .3},
-			{Color: paint.shine, At: center},
-			{Color: paint.base, At: center + .3},
+			{Color: base, At: center - .3},
+			{Color: shine, At: center},
+			{Color: base, At: center + .3},
 		}
 	}
-	motion.RequestFrame(p, paint.pace)
+	motion.RequestFrame(p, st.pace.Peek())
 	return frame
 }
 
@@ -91,7 +176,7 @@ func (frame placeholderFrame) fill(p *ui.Painter, r ui.Rect, radius float32) {
 }
 
 func positive(value, fallback float32) float32 {
-	if value > 0 && !math.IsInf(float64(value), 0) {
+	if value > 0 && !math.IsInf(float64(value), 0) && !math.IsNaN(float64(value)) {
 		return value
 	}
 	return fallback

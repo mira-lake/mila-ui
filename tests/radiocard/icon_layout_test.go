@@ -4,18 +4,18 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestRadioCardsInlineIconGivesDescriptionFullContentWidth(t *testing.T) {
-	selected := "iconed"
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			radiocard.RadioCards(c, &selected, []radiocard.Option{
+	selected := ui.NewSignal("iconed")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			radiocard.RadioCards(selected, []radiocard.Option{
 				{ID: "iconed", Label: "Starter", Description: "Shared compute for small personal workflows.", Icon: icons.Sun()},
 				{ID: "plain", Label: "Team", Description: "Dedicated workers for collaborative workspaces."},
 			}, radiocard.Options{
@@ -23,17 +23,10 @@ func TestRadioCardsInlineIconGivesDescriptionFullContentWidth(t *testing.T) {
 				Layout: radiocard.List,
 			})
 		})
-	}, 420, 300)
-	tt.Frame()
+	}, testkit.WithSize(420, 300))
 
-	iconDesc, ok := tt.Find("Shared compute for small personal workflows.")
-	if !ok {
-		t.Fatal("missing Starter description")
-	}
-	plainDesc, ok := tt.Find("Dedicated workers for collaborative workspaces.")
-	if !ok {
-		t.Fatal("missing Team description")
-	}
+	iconDesc := h.MustFind("Shared compute for small personal workflows.")
+	plainDesc := h.MustFind("Dedicated workers for collaborative workspaces.")
 
 	if math.Abs(float64(iconDesc.X-plainDesc.X)) > 2 {
 		t.Fatalf("iconed radio card indented description below icon: iconDesc.X=%.1f plainDesc.X=%.1f", iconDesc.X, plainDesc.X)

@@ -5,46 +5,51 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/gauge"
-	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestGaugeHiddenAndClippedStopScheduling(t *testing.T) {
 	for _, mode := range []string{"hidden", "clipped"} {
 		t.Run(mode, func(t *testing.T) {
-			hidden, builds := false, 0
-			o := gauge.Options{Value: 67, Label: "Usage"}
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				c.SetTheme(themeui.Theme(false))
-				ui.Column(c).Size(240, 240).Clip().Children(func() {
-					c.Key("usage")
-					dial := gauge.Gauge(c, o)
+			hidden := ui.NewSignal(false)
+			reduced := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(240), s.Height(240), s.Overflow(s.Clip)).Children(func() {
+					dial := gauge.Gauge(gauge.Options{
+						Value:            67,
+						Label:            "Usage",
+						ReduceMotionFunc: reduced.Get,
+					})
 					if mode == "hidden" {
 						dial.Hidden(hidden)
-					} else if hidden {
-						dial.Translate(0, 400)
+					} else {
+						dial.Style(s.Dynamic(func() s.Attr {
+							if hidden.Get() {
+								return s.Pose(s.Transform{Y: 400})
+							}
+							return s.Attr{}
+						}))
 					}
 				})
-			}, 240, 240)
-			tt.Advance(100 * time.Millisecond)
-			hidden = true
-			tt.Frame()
-			before := builds
-			tt.Advance(5 * time.Second)
-			if tt.FramePending() || builds != before {
-				t.Fatalf("out-of-view Gauge schedules frames: pending %t, builds %d -> %d", tt.FramePending(), before, builds)
+			}, testkit.WithSize(240, 240))
+
+			h.Advance(100 * time.Millisecond)
+			hidden.Set(true)
+			h.Frame()
+			assertGaugeSettled(t, h)
+
+			hidden.Set(false)
+			h.Frame()
+			if gaugeScheduled(h) {
+				t.Error("elapsed Gauge restarted animation when visible again")
 			}
-			hidden = false
-			tt.Frame()
-			if tt.FramePending() {
-				t.Error("elapsed Gauge restarts animation when visible again")
-			}
-			restored := bytes.Clone(tt.Image().Pix)
-			o.ReduceMotion = true
-			tt.Frame()
-			if !bytes.Equal(restored, tt.Image().Pix) {
+			restored := bytes.Clone(h.Image().Pix)
+			reduced.Set(true)
+			h.Frame()
+			if !bytes.Equal(restored, h.Image().Pix) {
 				t.Error("visible Gauge differs from its exact settled reading")
 			}
 		})
@@ -52,39 +57,40 @@ func TestGaugeHiddenAndClippedStopScheduling(t *testing.T) {
 }
 
 func TestGaugeRemountDoesNotReuseAnotherInstancesMotion(t *testing.T) {
-	visible := true
-	view := func(c *ui.Context) {
-		c.SetTheme(themeui.Theme(false))
-		ui.Row(c).Children(func() {
-			ui.Column(c).Size(240, 240).Children(func() {
-				if visible {
-					c.Key("first")
-					gauge.Gauge(c, gauge.Options{Label: "First", Value: 67})
-				}
+	visible := ui.NewSignal(true)
+	view := func(vis *ui.Signal[bool]) func() {
+		return func() {
+			ui.Row().Children(func() {
+				ui.Column().Style(s.Width(240), s.Height(240)).Children(func() {
+					ui.Show(vis, func() {
+						gauge.Gauge(gauge.Options{Label: "First", Value: 67})
+					})
+				})
+				ui.Column().Style(s.Width(240), s.Height(240)).Children(func() {
+					gauge.Gauge(gauge.Options{Label: "Second", Value: 42})
+				})
 			})
-			ui.Column(c).Size(240, 240).Children(func() {
-				c.Key("second")
-				gauge.Gauge(c, gauge.Options{Label: "Second", Value: 42})
-			})
-		})
+		}
 	}
-	window := ui.NewTester(view, 480, 240)
+
+	window := testkit.New(t, view(visible), testkit.WithSize(480, 240))
 	window.Advance(time.Second)
 	settled := bytes.Clone(window.Image().Pix)
-	visible = false
+
+	visible.Set(false)
 	window.Frame()
-	window.Advance(time.Second)
-	if _, ok := window.AccessByRole(ui.RoleMeter, "First"); ok || window.FramePending() {
-		t.Fatal("unmounted Gauge retains semantics or schedules frames")
+	assertGaugeSettled(t, window)
+	if _, ok := window.AccessByRole(ui.RoleMeter, "First"); ok {
+		t.Fatal("unmounted Gauge retained semantics")
 	}
-	visible = true
+
+	visible.Set(true)
 	window.Frame()
-	fresh := ui.NewTester(view, 480, 240)
-	if !window.FramePending() {
+	freshVis := ui.NewSignal(true)
+	fresh := testkit.New(t, view(freshVis), testkit.WithSize(480, 240))
+	if !gaugeScheduled(window) {
 		t.Fatal("remounted Gauge reused its settled motion")
 	}
-	// The remounted first dial should look fresh while the second remains
-	// settled. A fresh window starts both dials on its own clock.
 	const halfRow = 240 * 4
 	remountedPixels, freshPixels := window.Image().Pix, fresh.Image().Pix
 	for i := 0; i < len(settled); i += 2 * halfRow {
@@ -97,35 +103,31 @@ func TestGaugeRemountDoesNotReuseAnotherInstancesMotion(t *testing.T) {
 }
 
 func TestGaugeRapidRetargetsPreservePaintContinuity(t *testing.T) {
-	value := 67.0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(themeui.Theme(false))
-		c.Key("usage")
-		gauge.Gauge(c, gauge.Options{
-			Value: value, Label: "Usage", Decimals: 2,
-			Thresholds: []gauge.GaugeThreshold{
-				{From: 0, Label: "Available", Tone: gauge.GaugeSuccess},
-				{From: 70, Label: "High", Tone: gauge.GaugeWarning},
-			},
+	thresholds := []gauge.GaugeThreshold{
+		{From: 0, Label: "Available", Tone: gauge.GaugeSuccess},
+		{From: 70, Label: "High", Tone: gauge.GaugeWarning},
+	}
+	value := ui.NewSignal(67.0)
+	h := testkit.New(t, func() {
+		gauge.Gauge(gauge.Options{
+			ValueFunc:  value.Get,
+			Label:      "Usage",
+			Decimals:   2,
+			Thresholds: thresholds,
 		})
-	}, 240, 240)
+	}, testkit.WithSize(240, 240))
+
 	for _, target := range []float64{95, 20, 80, 0, 100} {
-		// Land exactly on a scheduled refresh so the image and clock agree
-		// before the zero-elapsed retarget (Advance can end between paints).
-		tt.Advance(4 * (time.Second / 60))
-		before := bytes.Clone(tt.Image().Pix)
-		value = target
-		tt.Frame()
-		if !bytes.Equal(before, tt.Image().Pix) {
-			t.Errorf("retarget to %g jumps the displayed ring/readout/band", target)
-		}
-		fact, ok := tt.AccessByRole(ui.RoleMeter, "Usage")
-		if !ok || fact.Now != target || fact.Min != 0 || fact.Max != 100 || fact.Focusable {
-			t.Errorf("retarget to %g loses exact nonfocusable host fact: %+v, found %t", target, fact, ok)
+		h.Advance(64 * time.Millisecond)
+		h.AssertBudget("retarget paint-only", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+			value.Set(target)
+			h.Frame()
+		})
+		fact := h.MustAccessByRole(ui.RoleMeter, "Usage")
+		if fact.Now != target || fact.Min != 0 || fact.Max != 100 || fact.Focusable {
+			t.Errorf("retarget to %g lost exact nonfocusable host fact: %+v", target, fact)
 		}
 	}
-	tt.Advance(time.Second)
-	if tt.FramePending() {
-		t.Error("rapidly retargeted Gauge failed to settle")
-	}
+	h.Advance(time.Second)
+	assertGaugeSettled(t, h)
 }

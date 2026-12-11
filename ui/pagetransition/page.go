@@ -1,6 +1,9 @@
 package pagetransition
 
 import (
+	"slices"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
@@ -43,70 +46,282 @@ const (
 // Options configures a page region. The zero value is a peer-to-peer Fade.
 // Keep the effect and direction in host state beside the current page.
 type Options struct {
-	// Effect chooses the motion. Values outside the declared effects use
-	// Fade.
+	// Effect chooses the motion. Values outside the declared effects use Fade.
 	Effect Effect
-	// Direction chooses the side for Slide. The zero value is Forward;
-	// values outside the declared directions also use Forward.
+	// EffectFunc optionally supplies a reactive Effect reader (for example
+	// sig.Get). When non-nil, it takes precedence over Effect.
+	EffectFunc func() Effect
+	// Direction chooses the side for Slide. The zero value is Forward; values
+	// outside the declared directions also use Forward.
 	Direction Direction
+	// DirectionFunc optionally supplies a reactive Direction reader. When
+	// non-nil, it takes precedence over Direction.
+	DirectionFunc func() Direction
 	// ReduceMotion selects the reduced-motion fade for new swaps even when
 	// the desktop does not ask for less motion. An in-flight slide can finish.
 	// The system preference is always respected.
 	ReduceMotion bool
+	// ReduceMotionFunc optionally supplies a reactive per-instance
+	// reduced-motion predicate. When non-nil, true suppresses sliding/rising.
+	ReduceMotionFunc func() bool
 }
 
-type regionState struct {
-	page     any
-	layerKey bool
+type pageEntry[K comparable] struct {
+	seq  uint64
+	key  K
+	kind motionKind
+}
+
+type regionSnap[K comparable] struct {
+	page      K
+	effect    Effect
+	direction Direction
+	reduced   bool
+	layout    ui.Direction
+	visible   bool
+}
+
+func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
+	if local {
+		return motion.Reduced(true)
+	}
+	if fn != nil {
+		return motion.Reduced(fn)
+	}
+	return motion.Reduced(false)
+}
+
+func normalizeEffect(e Effect, reduced bool) Effect {
+	if e > None {
+		e = Fade
+	}
+	if e != None && reduced {
+		return Fade
+	}
+	return e
 }
 
 // Region builds the current page inside a clipped, growing region and
-// transitions it replacing the page the region showed in the frame before.
-// The caller keeps the current page, its direction, its content and any
-// history; page is only the stable identity that tells pages apart. Use a
-// comparable value and keep it stable while the page stays. Key the region
-// itself when its siblings can change; that key controls the region's
-// lifetime, while page controls the page inside it.
+// transitions it whenever page returns a new identity. The caller owns page
+// state, navigation direction, content, and history; Region owns only the
+// presentation.
 //
 // Give the region a bounded parent. The page fills the region, and scrolling,
-// focus and an opaque page surface remain the page's responsibility. Fade and
-// Rise finish the old page before the new one appears; Slide overlaps two
-// pages, so a page that does not paint its own background lets the page behind
-// show through. The region does not move keyboard focus by itself; keep focus
-// on navigation outside the region, or move it into the new page with a host
-// handle once the page is visible. In MyGo v0.10.0, the fade-through hold can
-// discard a focus request made on a descendant before it appears.
-//
-// The region owns only presentation: a rebuild that keeps the same page
-// identity does not start a transition.
-func Region(c *ui.Context, page any, o Options, body func()) ui.Element {
-	effect := o.Effect
-	if effect > None {
-		effect = Fade
+// focus, and an opaque page surface remain the page's responsibility. Fade and
+// Rise finish the outgoing page before mounting the incoming one so input and
+// assistive technology skip both pages during the exit; Slide overlaps two
+// opaque pages so a page without its own background lets the outgoing page show
+// through. Region does not move keyboard focus by itself. Hidden or offscreen
+// regions swap immediately without scheduling delayed exit timers.
+func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
+	c := ui.Current()
+	root := ui.Column().Style(
+		s.Grow(1),
+		s.MinWidth(0),
+		s.MinHeight(0),
+		s.Overflow(s.Clip),
+	)
+	if page == nil {
+		return root
 	}
-	if effect != None && motion.Reduced(c, o.ReduceMotion) {
-		effect = Fade
-	}
-	root := ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Clip()
-	state := ui.Local(root, "page-transition", func() regionState { return regionState{page: page} })
-	if effect == None && state.page != page {
-		// Exit timing belongs to the old page. Removing its motion parent also
-		// drops copies from earlier swaps, even if they were still moving.
-		state.layerKey = !state.layerKey
-	}
-	state.page = page
-	trans := transition(effect, o.Direction, c.Direction())
-	root.Children(func() {
-		layer := ui.Column(c.Key(state.layerKey)).Fill().MinWidth(0).MinHeight(0)
-		if trans.Exit != nil {
-			// The current navigation action supplies the outgoing motion.
-			layer.ChildExit(*trans.Exit)
+
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	inView := root.InView(ui.InViewOptions{})
+	winHidden := c.WindowHidden()
+
+	readEffect := func() Effect {
+		if o.EffectFunc != nil {
+			return o.EffectFunc()
 		}
-		layer.Children(func() {
-			view := ui.Column(c.Key(page)).Absolute().Top(0).Left(0).Fill().MinWidth(0).MinHeight(0)
-			view.Transition(trans)
-			view.Children(body)
+		return o.Effect
+	}
+	readDirection := func() Direction {
+		if o.DirectionFunc != nil {
+			return o.DirectionFunc()
+		}
+		return o.Direction
+	}
+	readLayoutDir := func() ui.Direction {
+		dir := c.Direction()
+		if root.Valid() {
+			root.Children(func() { dir = ui.Untrack(c.Direction) })
+		}
+		return dir
+	}
+
+	initPage := ui.Untrack(page)
+	initReduced := reduced.Peek()
+	initEffect := normalizeEffect(ui.Untrack(readEffect), initReduced)
+	initDir := ui.Untrack(readDirection)
+	initLayout := ui.Untrack(readLayoutDir)
+	initSpec := resolveMotion(initEffect, initDir, initLayout)
+
+	var seq uint64 = 1
+	firstEntry := pageEntry[K]{seq: seq, key: initPage, kind: initSpec.kind}
+
+	exitAttr := initSpec.exitAttr
+	initialEntries := []pageEntry[K]{firstEntry}
+	var layerEntries *ui.Signal[[]pageEntry[K]]
+	layerEpoch := ui.NewSignal(0).OwnedWrite()
+
+	var (
+		alive        = true
+		currentPage  = initPage
+		activeExit   = initSpec.exitDur
+		hasPending   = false
+		pendingEntry pageEntry[K]
+		cancelTimer  func()
+		timerGen     uint64
+	)
+
+	stopTimer := func() {
+		timerGen++
+		if cancelTimer != nil {
+			cancelTimer()
+			cancelTimer = nil
+		}
+		hasPending = false
+	}
+
+	ui.OnCleanup(func() {
+		alive = false
+		stopTimer()
+	})
+
+	root.Children(func() {
+		ui.DynamicOn(layerEpoch.Get, func(int) {
+			localEntries := ui.NewSignalFunc(initialEntries, slices.Equal).OwnedWrite()
+			layerEntries = localEntries
+
+			layer := ui.Column().Style(
+				s.Width(s.Fill),
+				s.Height(s.Fill),
+				s.MinWidth(0),
+				s.MinHeight(0),
+			).ChildExit(s.Dynamic(func() s.Attr {
+				return exitAttr
+			}))
+			layer.Children(func() {
+				ui.For(localEntries, func(it pageEntry[K]) uint64 { return it.seq }, func(it pageEntry[K]) {
+					spec := specForKind(it.kind)
+					attrs := []s.Attr{
+						s.Position(s.Absolute),
+						s.Top(0),
+						s.Right(0),
+						s.Bottom(0),
+						s.Left(0),
+						s.MinWidth(0),
+						s.MinHeight(0),
+					}
+					if spec.trans != nil {
+						attrs = append(attrs,
+							ui.Animate(spec.trans),
+							s.Enter(spec.enterAttr),
+							s.Exit(spec.exitAttr),
+						)
+					}
+					view := ui.Column().Style(attrs...)
+					if body != nil {
+						view.Children(func() { body(it.key) })
+					}
+				})
+			})
 		})
 	})
+
+	initialized := false
+	ui.Watch(func() regionSnap[K] {
+		red := reduced.Get()
+		return regionSnap[K]{
+			page:      page(),
+			effect:    normalizeEffect(readEffect(), red),
+			direction: readDirection(),
+			reduced:   red,
+			layout:    readLayoutDir(),
+			visible:   inView.Get() && !winHidden.Get(),
+		}
+	}, func(in, _ regionSnap[K]) {
+		if !alive {
+			return
+		}
+		spec := resolveMotion(in.effect, in.direction, in.layout)
+		exitAttr = spec.exitAttr
+
+		if !initialized {
+			initialized = true
+			return
+		}
+
+		// If the region became invisible while waiting for a sequential exit,
+		// cancel the timer and mount the pending page immediately.
+		if !in.visible && hasPending && in.page == currentPage {
+			entry := pendingEntry
+			stopTimer()
+			activeExit = specForKind(entry.kind).exitDur
+			initialEntries = []pageEntry[K]{entry}
+			layerEpoch.Set(layerEpoch.Peek() + 1)
+			return
+		}
+
+		if in.page == currentPage {
+			return
+		}
+		currentPage = in.page
+		seq++
+		next := pageEntry[K]{seq: seq, key: in.page, kind: spec.kind}
+
+		if in.effect == None || !in.visible {
+			stopTimer()
+			activeExit = spec.exitDur
+			if in.effect == None {
+				activeExit = 0
+			}
+			initialEntries = []pageEntry[K]{next}
+			layerEpoch.Set(layerEpoch.Peek() + 1)
+			return
+		}
+
+		if spec.sequential {
+			if hasPending {
+				// Outgoing page is already exiting; retarget what mounts next.
+				pendingEntry = next
+				return
+			}
+			wait := activeExit
+			activeExit = spec.exitDur
+			if wait <= 0 || c.Instant() {
+				if layerEntries != nil {
+					layerEntries.Set([]pageEntry[K]{next})
+				}
+				return
+			}
+			pendingEntry = next
+			hasPending = true
+			if layerEntries != nil {
+				layerEntries.Set(nil)
+			}
+			timerGen++
+			gen := timerGen
+			cancelTimer = c.After(wait, func() {
+				if !alive || !hasPending || gen != timerGen {
+					return
+				}
+				cancelTimer = nil
+				hasPending = false
+				if layerEntries != nil {
+					layerEntries.Set([]pageEntry[K]{pendingEntry})
+				}
+			})
+			return
+		}
+
+		// Slide overlaps opaque pages immediately.
+		stopTimer()
+		activeExit = spec.exitDur
+		if layerEntries != nil {
+			layerEntries.Set([]pageEntry[K]{next})
+		}
+	})
+
 	return root
 }

@@ -3,21 +3,20 @@ package gauge_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/gauge"
 )
 
-// BenchmarkGaugeSettledBuildPaint measures forced builds and software painting,
-// not idle scheduling, capture, paint-only animation, or native/GPU frame latency.
-func BenchmarkGaugeSettledBuildPaint(b *testing.B) {
+// BenchmarkGaugePaint measures pure-paint animation frames in software mode.
+func BenchmarkGaugePaint(b *testing.B) {
 	for _, compact := range []bool{false, true} {
 		b.Run(fmt.Sprintf("compact=%t", compact), func(b *testing.B) {
-			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				gauge.Gauge(c, gauge.Options{
-					Value: 67, Compact: compact, Decimals: 1, ReduceMotion: true,
+			val := ui.NewSignal(67.0)
+			tt := ui.NewTester(func() {
+				gauge.Gauge(gauge.Options{
+					ValueFunc: val.Get, Compact: compact, Decimals: 1,
 					Thresholds: []gauge.GaugeThreshold{
 						{From: 0, Label: "Available", Tone: gauge.GaugeSuccess},
 						{From: 70, Label: "Nearly full", Tone: gauge.GaugeWarning},
@@ -25,16 +24,16 @@ func BenchmarkGaugeSettledBuildPaint(b *testing.B) {
 					},
 				})
 			}, 240, 240)
-			tt.Frame()
-			before := builds
+			defer tt.Close()
 			b.ReportAllocs()
 			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				tt.Frame()
-			}
-			b.StopTimer()
-			if builds != before+b.N {
-				b.Fatalf("forced build/paint benchmark rebuilt %d times, want %d", builds-before, b.N)
+			for i := range b.N {
+				if i%2 == 0 {
+					val.Set(92)
+				} else {
+					val.Set(34)
+				}
+				tt.Advance(16 * time.Millisecond)
 			}
 		})
 	}

@@ -6,38 +6,48 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/link"
-	themeui "github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestLinkInlineTypographyMatchesNativeAfterReplacement(t *testing.T) {
-	fontSize := float32(16)
 	label := strings.Repeat("the complete project guide ", 3)
-	newTester := func(native bool) *ui.Tester {
-		return ui.NewTester(func(c *ui.Context) {
-			ui.RichText(c).Width(250).Margin(12).FontSize(fontSize).LineHeight(1.7).Children(func() {
-				ui.Text(c, "Read ")
-				c.Key("guide")
+	newHarness := func(native bool) (*testkit.Harness, *ui.Signal[float32]) {
+		fontSize := ui.NewSignal(float32(16))
+		h := testkit.New(t, func() {
+			ui.RichText(func() {
+				ui.Text("Read ")
 				if native {
-					ui.Link(c, label, "archive:guide")
+					ui.Link(label, "archive:guide")
 				} else {
-					link.Link(c, label, "archive:guide", link.Options{})
+					link.Link(label, "archive:guide", link.Options{})
 				}
-				ui.Text(c, " before continuing.")
-			})
-		}, 280, 500)
+				ui.Text(" before continuing.")
+			}).Style(
+				s.Width(250),
+				s.Margin(12),
+				s.LineHeight(1.7),
+				s.Dynamic(func() s.Attr { return s.FontSize(fontSize.Get()) }),
+			)
+		}, testkit.WithSize(280, 500))
+		return h, fontSize
 	}
-	native, styled := newTester(true), newTester(false)
+
+	native, nativeSize := newHarness(true)
+	styled, styledSize := newHarness(false)
 	var smallHeight float32
 	for _, size := range []float32{16, 28, 16} {
-		fontSize = size
+		nativeSize.Set(size)
+		styledSize.Set(size)
 		native.Frame()
 		styled.Frame()
-		want, nativeOK := native.AccessByRole(ui.RoleLink, label)
-		got, ok := styled.AccessByRole(ui.RoleLink, label)
-		if !nativeOK || !ok || got.Bounds != want.Bounds {
+		want := native.MustAccessByRole(ui.RoleLink, label)
+		got := styled.MustAccessByRole(ui.RoleLink, label)
+		if got.Bounds != want.Bounds {
 			t.Fatalf("font=%v: native=%+v library=%+v", size, want, got)
 		}
 		if size == 16 {
@@ -69,31 +79,27 @@ func TestLinkDecorationSlotsShareNativeFocusAndActivation(t *testing.T) {
 			{"both", icons.BookOpen(), true},
 		} {
 			t.Run(fmt.Sprintf("%v/%s", direction, decoration.name), func(t *testing.T) {
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c).Fill().Padding(20).Gap(16).Children(func() {
-						c.Key("guide")
-						link.Link(c, "Project guide", "archive:guide", link.Options{
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(16)).Children(func() {
+						link.Link("Project guide", "archive:guide", link.Options{
 							Icon: decoration.icon, External: decoration.external,
 						})
-						ui.Button(c, "Continue")
+						ui.Button("Continue")
 					})
-				}, 400, 160)
-				tt.SetDirection(direction)
-				tt.Key(0, ui.KeyTab)
-				if !tt.Focused("Project guide") {
+				}, testkit.WithSize(400, 160))
+				h.SetDirection(direction)
+				h.Key(0, ui.KeyTab)
+				if !h.Focused("Project guide") {
 					t.Fatal("native link did not receive keyboard focus")
 				}
-				tt.Key(0, ui.KeyTab)
-				if !tt.Focused("Continue") {
+				h.Key(0, ui.KeyTab)
+				if !h.Focused("Continue") {
 					t.Fatal("decoration introduced an extra tab stop")
 				}
-				a, ok := tt.AccessByRole(ui.RoleLink, "Project guide")
-				if !ok {
-					t.Fatal("decorated link lost native role")
-				}
+				a := h.MustAccessByRole(ui.RoleLink, "Project guide")
 				for i, x := range []float32{a.Bounds.X + 4, a.Bounds.X + a.Bounds.W - 4} {
-					tt.ClickAt(x, a.Bounds.Y+a.Bounds.H/2)
-					if got := tt.OpenedURLs(); len(got) != i+1 || got[i] != "archive:guide" {
+					h.ClickAt(ui.Point{X: x, Y: a.Bounds.Y + a.Bounds.H/2})
+					if got := h.OpenedURLs(); len(got) != i+1 || got[i] != "archive:guide" {
 						t.Fatalf("slot %d did not activate exactly once: %q", i, got)
 					}
 				}
@@ -102,62 +108,83 @@ func TestLinkDecorationSlotsShareNativeFocusAndActivation(t *testing.T) {
 	}
 }
 
-func TestNavigationUsesCurrentThemeAfterRebuild(t *testing.T) {
+func TestNavigationUsesCurrentThemeAndScopedTokens(t *testing.T) {
 	for _, muted := range []bool{false, true} {
 		t.Run(fmt.Sprintf("muted=%t", muted), func(t *testing.T) {
-			current := themeui.Theme(false)
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(current)
-				ui.Column(c).Fill().Padding(20).Children(func() {
-					c.Key("guide")
-					link.Navigation(c, "Project guide", "archive:guide", link.Options{
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+					link.Navigation("Project guide", "archive:guide", link.Options{
 						Icon: icons.BookOpen(), External: true, Underline: true,
-					}, muted).FontSize(28).Bold()
-					ui.Button(c, "Continue")
+					}, muted).Style(s.FontSize(28), s.FontWeight(s.Bold))
+					ui.Button("Continue")
 				})
-			}, 400, 180)
-			tt.Key(0, ui.KeyTab)
-			for _, mode := range []themeui.AppearanceMode{themeui.AppearanceLight, themeui.AppearanceDark, themeui.AppearanceBlack, themeui.AppearanceLight} {
+			}, testkit.WithSize(400, 180), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+
+			h.Key(0, ui.KeyTab)
+			for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack, theme.AppearanceLight} {
 				for _, highContrast := range []bool{false, true} {
-					a := themeui.NewAppearance(themeui.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-					tok := a.Tokens()
-					current = a.Theme
-					tt.Frame()
+					h.SetAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+					tok := theme.Resolve(mode, highContrast)
 					want := tok.Action.InlineText
 					if muted {
 						want = tok.Text.Muted
 					}
-					link, ok := tt.AccessByRole(ui.RoleLink, "Project guide")
-					if !ok || !link.Focused {
-						t.Fatalf("theme replacement lost native focus: %+v", link)
+					a := h.MustAccessByRole(ui.RoleLink, "Project guide")
+					if !a.Focused {
+						t.Fatalf("theme switch lost native focus: %+v", a)
 					}
-					if !containsLinkInk(tt.Image(), link.Bounds, want) {
+					if !containsLinkInk(h.Image(), a.Bounds, want) {
 						t.Fatalf("%s highContrast=%t muted=%t: missing foreground %v", mode, highContrast, muted, want)
 					}
-					ringArea := ui.Rect{X: link.Bounds.X, Y: link.Bounds.Y - 8, W: link.Bounds.W, H: 8}
-					if !containsLinkInk(tt.Image(), ringArea, tok.Focus.Ring) {
+					ringArea := ui.Rect{X: a.Bounds.X, Y: a.Bounds.Y - 8, W: a.Bounds.W, H: 8}
+					if !containsLinkInk(h.Image(), ringArea, tok.Focus.Ring) {
 						t.Fatalf("%s highContrast=%t: missing native focus ring %v", mode, highContrast, tok.Focus.Ring)
 					}
 				}
 			}
-			r, _ := tt.Find("Project guide")
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
-			tok := themeui.TokensFor(current)
+
+			r := h.MustFind("Project guide")
+			h.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+			tok := theme.Resolve(theme.AppearanceLight, true)
 			want := tok.Action.InlineHover
 			if muted {
 				want = tok.Text.Primary
 			}
-			if !containsLinkInk(tt.Image(), r, want) {
+			if !containsLinkInk(h.Image(), r, want) {
 				t.Fatalf("muted=%t: missing hover foreground %v", muted, want)
 			}
-			if len(tt.OpenedURLs()) != 0 {
-				t.Fatal("theme/focus rebuild navigated")
+			if len(h.OpenedURLs()) != 0 {
+				t.Fatal("theme/focus switch navigated")
 			}
 		})
 	}
+
+	// Dynamic native ui.Themed(signal) Light -> Dark updates link text & icon ink live.
+	subTheme := ui.NewSignal(ui.LightTheme())
+	hThemed := testkit.New(t, func() {
+		ui.Themed(subTheme).Style(s.Padding(20)).Children(func() {
+			link.Link("Project guide", "archive:guide", link.Options{
+				Icon: icons.BookOpen(), External: true, Underline: true,
+			}).Style(s.FontSize(24), s.FontWeight(s.Bold))
+		})
+	}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceLight))
+
+	lightTok := theme.TokensFor(ui.LightTheme())
+	a := hThemed.MustAccessByRole(ui.RoleLink, "Project guide")
+	if !containsLinkInk(hThemed.Image(), a.Bounds, lightTok.Action.InlineText) {
+		t.Fatalf("dynamic ui.Themed light ink %v missing", lightTok.Action.InlineText)
+	}
+	subTheme.Set(ui.DarkTheme())
+	hThemed.Frame()
+	hThemed.Frame()
+	darkTok := theme.TokensFor(ui.DarkTheme())
+	a = hThemed.MustAccessByRole(ui.RoleLink, "Project guide")
+	if !containsLinkInk(hThemed.Image(), a.Bounds, darkTok.Action.InlineText) {
+		t.Fatalf("dynamic ui.Themed Light -> Dark ink %v missing", darkTok.Action.InlineText)
+	}
 }
 
-func containsLinkInk(img *image.RGBA, bounds ui.Rect, ink ui.Color) bool {
+func containsLinkInk(img *image.RGBA, bounds ui.Rect, ink s.Color) bool {
 	for y := int(bounds.Y); y < int(bounds.Y+bounds.H); y++ {
 		for x := int(bounds.X); x < int(bounds.X+bounds.W); x++ {
 			p := img.RGBAAt(x, y)
@@ -169,29 +196,25 @@ func containsLinkInk(img *image.RGBA, bounds ui.Rect, ink ui.Color) bool {
 	return false
 }
 
-// BenchmarkLinkForcedBuild measures one settled software Tester build/paint,
-// not an idle frame, platform rendering, GPU time or browser launch latency.
-func BenchmarkLinkForcedBuild(b *testing.B) {
+func BenchmarkLinkPaint(b *testing.B) {
 	for _, kind := range []string{"native", "plain", "decorated", "muted"} {
 		b.Run(kind, func(b *testing.B) {
-			current := themeui.Theme(false)
 			icon := icons.BookOpen()
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(current)
-				ui.Column(c).Fill().Padding(12).Children(func() {
-					c.Key("guide")
+			tt := ui.NewTester(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
 					switch kind {
 					case "native":
-						ui.Link(c, "Project guide", "archive:guide")
+						ui.Link("Project guide", "archive:guide")
 					case "plain":
-						link.Link(c, "Project guide", "archive:guide", link.Options{})
+						link.Link("Project guide", "archive:guide", link.Options{})
 					default:
-						link.Navigation(c, "Project guide", "archive:guide", link.Options{
+						link.Navigation("Project guide", "archive:guide", link.Options{
 							Icon: icon, External: true,
 						}, kind == "muted")
 					}
 				})
 			}, 400, 180)
+			defer tt.Close()
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {

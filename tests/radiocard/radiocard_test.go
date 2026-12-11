@@ -4,135 +4,151 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestRadioCardsNativeSelectionIdentityAndDisabled(t *testing.T) {
-	selected := "b"
+	selected := ui.NewSignal("b")
 	changes := []string{}
-	options := []radiocard.Option{
+	options := ui.NewSignalFunc([]radiocard.Option{
 		{ID: "a", Label: "First", Description: "Long description", Icon: icons.Sun()},
 		{ID: "b", Label: "Second", Meta: "Recommended"},
 		{ID: "c", Label: "Blocked", DisabledReason: "Not available here"},
 		{ID: "d", Label: "Last"},
-	}
-	disabled := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(16).Gap(12).Children(func() {
-			ui.Button(c, "Before")
-			c.Key("cards")
-			radiocard.RadioCards(c, &selected, options, radiocard.Options{Label: "Plan", Disabled: disabled, OnChange: func(id string) { changes = append(changes, id) }})
-			ui.Button(c, "After")
+	}, slices.Equal)
+	disabled := ui.NewSignal(false)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
+			ui.Button("Before")
+			radiocard.RadioCards(selected, options, radiocard.Options{
+				Label:        "Plan",
+				DisabledFunc: disabled.Get,
+				OnChange:     func(id string) { changes = append(changes, id) },
+			})
+			ui.Button("After")
 		})
-	}, 720, 700)
-	if _, ok := tt.AccessByRole(ui.RoleRadioGroup, "Plan"); !ok {
-		t.Fatal("missing named native radio group")
-	}
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Second") {
+	}, testkit.WithSize(720, 700))
+
+	h.MustAccessByRole(ui.RoleRadioGroup, "Plan")
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Second") {
 		t.Fatal("Tab did not enter selected item")
 	}
-	tt.Key(0, ui.KeyRight)
-	if selected != "d" || !tt.Focused("Last") {
-		t.Fatalf("arrow did not skip disabled: %s", selected)
+	h.Key(0, ui.KeyRight)
+	if selected.Peek() != "d" || !h.Focused("Last") {
+		t.Fatalf("arrow did not skip disabled: %s", selected.Peek())
 	}
-	tt.Key(0, ui.KeyHome)
-	if selected != "a" || !tt.Focused("First") {
+	h.Key(0, ui.KeyHome)
+	if selected.Peek() != "a" || !h.Focused("First") {
 		t.Fatal("Home did not select first")
 	}
-	tt.Key(0, ui.KeyEnd)
-	if selected != "d" {
+	h.Key(0, ui.KeyEnd)
+	if selected.Peek() != "d" {
 		t.Fatal("End did not select last")
 	}
 	before := len(changes)
-	if err := tt.Click("Last"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	tt.Frame()
+	h.MustClick("Last")
+	h.Frame()
+	h.Frame()
 	if len(changes) != before {
 		t.Fatal("same selection or rebuild emitted callback")
 	}
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("After") {
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("After") {
 		t.Fatal("group has more than one Tab stop")
 	}
-	if err := tt.Click("Blocked"); err != nil {
-		t.Fatal(err)
-	}
-	if selected != "d" {
+	h.MustClick("Blocked")
+	if selected.Peek() != "d" {
 		t.Fatal("blocked card selected")
 	}
-	if !tt.HasText("Not available here") {
+	if !h.HasText("Not available here") {
 		t.Fatal("disabled reason hidden")
 	}
 	// Reordering retains native identity/focus by original ID.
-	if err := tt.Click("Second"); err != nil {
-		t.Fatal(err)
-	}
-	options[0], options[1] = options[1], options[0]
-	tt.Frame()
-	if selected != "b" || !tt.Focused("Second") {
+	h.MustClick("Second")
+	reordered := slices.Clone(options.Peek())
+	reordered[0], reordered[1] = reordered[1], reordered[0]
+	options.Set(reordered)
+	h.Frame()
+	if selected.Peek() != "b" || !h.Focused("Second") {
 		t.Fatal("reorder changed original selection/focus")
 	}
 	// Host values stay intact through missing/disabled options and group changes.
-	selected = "missing"
-	tt.Frame()
-	if selected != "missing" {
+	selected.Set("missing")
+	h.Frame()
+	if selected.Peek() != "missing" {
 		t.Fatal("unknown ID auto-selected a replacement")
 	}
-	selected = "c"
-	tt.Frame()
-	if selected != "c" {
+	selected.Set("c")
+	h.Frame()
+	if selected.Peek() != "c" {
 		t.Fatal("disabled current ID erased")
 	}
-	disabled = true
-	tt.Frame()
+	disabled.Set(true)
+	h.Frame()
 	before = len(changes)
-	if err := tt.Click("First"); err != nil {
-		t.Fatal(err)
-	}
-	if selected != "c" || len(changes) != before {
+	h.MustClick("First")
+	if selected.Peek() != "c" || len(changes) != before {
 		t.Fatal("disabled group accepted input")
 	}
-	disabled = false
-	selected = ""
-	tt.Frame()
-	if selected != "" {
+	disabled.Set(false)
+	selected.Set("")
+	h.Frame()
+	if selected.Peek() != "" {
 		t.Fatal("empty selection overwritten")
 	}
 }
 
+func TestRadioCardsReadOnlyNilAndEmptySafety(t *testing.T) {
+	var nilSel *ui.Signal[string]
+	var nilOpts *ui.Signal[[]radiocard.Option]
+	roSel := ui.NewMemo(func() string { return "a" })
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12), s.Gap(12)).Children(func() {
+			radiocard.RadioCards(nilSel, []radiocard.Option{{ID: "a", Label: "NilSel"}}, radiocard.Options{Label: "NilSelGroup", ReduceMotion: true})
+			radiocard.RadioCards(roSel, []radiocard.Option{{ID: "a", Label: "ReadOnly"}}, radiocard.Options{Label: "ROGroup", ReduceMotion: true})
+			radiocard.RadioCards(ui.NewSignal("a"), nilOpts, radiocard.Options{Label: "NilOptsGroup", ReduceMotion: true})
+			radiocard.RadioCards(ui.NewSignal("a"), []radiocard.Option(nil), radiocard.Options{Label: "EmptyGroup", ReduceMotion: true})
+		})
+	}, testkit.WithSize(400, 320))
+
+	h.MustAccessByRole(ui.RoleRadioGroup, "NilSelGroup")
+	h.MustAccessByRole(ui.RoleRadioGroup, "ROGroup")
+	h.MustAccessByRole(ui.RoleRadioGroup, "NilOptsGroup")
+	h.MustAccessByRole(ui.RoleRadioGroup, "EmptyGroup")
+	ro := h.MustAccessByRole(ui.RoleRadio, "ReadOnly")
+	if !ro.Checked {
+		t.Fatal("read-only selected radio did not reflect checked state")
+	}
+}
+
 func TestRadioCardsParentWidthLongContentAndSemantics(t *testing.T) {
-	for _, dark := range []bool{false, true} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, width := range []int{210, 390, 780} {
 			for _, layout := range []radiocard.Layout{radiocard.Grid, radiocard.List} {
-				t.Run(fmt.Sprint(dark, width, layout), func(t *testing.T) {
-					selected := "a"
-					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(theme.Theme(dark))
-						ui.Column(c).Width(float32(width)).Padding(12).Children(func() {
-							radiocard.RadioCards(c, &selected, []radiocard.Option{
+				t.Run(fmt.Sprintf("%s/%d/%d", mode, width, layout), func(t *testing.T) {
+					selected := ui.NewSignal("a")
+					h := testkit.New(t, func() {
+						ui.Column().Style(s.Width(float32(width)), s.Padding(12)).Children(func() {
+							radiocard.RadioCards(selected, []radiocard.Option{
 								{ID: "a", Label: "非常长的中文选项名称需要自然换行", Description: "这是足够长的说明，用来检查实际父容器宽度与文字换行。", Meta: "附加说明可以换行"},
 								{ID: "b", Label: "Other", DisabledReason: "当前区域不可用"},
 							}, radiocard.Options{Label: "Sizing", Layout: layout})
 						})
-					}, 1000, 900)
-					first, ok := tt.AccessByRole(ui.RoleRadio, "非常长的中文选项名称需要自然换行")
-					if !ok {
-						t.Fatal("missing native radio")
-					}
-					second, ok := tt.AccessByRole(ui.RoleRadio, "Other")
-					if !ok {
-						t.Fatal("missing disabled native radio")
-					}
+					}, testkit.WithSize(1000, 900), testkit.WithMode(mode))
+					first := h.MustAccessByRole(ui.RoleRadio, "非常长的中文选项名称需要自然换行")
+					second := h.MustAccessByRole(ui.RoleRadio, "Other")
 					for _, b := range []ui.Rect{first.Bounds, second.Bounds} {
 						if b.X < 12 || b.X+b.W > float32(width)-11 || b.W <= 0 {
 							t.Fatalf("card outside actual parent: %+v width %d", b, width)
@@ -148,40 +164,39 @@ func TestRadioCardsParentWidthLongContentAndSemantics(t *testing.T) {
 }
 
 func TestAppearanceCardsDirectBindingAndHostAdoption(t *testing.T) {
-	mode := theme.AppearanceDark
+	mode := ui.NewSignal(theme.AppearanceDark)
 	calls := 0
-	adopted := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(adopted.Theme)
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			radiocard.AppearanceCards(c, &mode, radiocard.AppearanceCardsOptions{
+	var h *testkit.Harness
+	h = testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			radiocard.AppearanceCards(mode, radiocard.AppearanceCardsOptions{
 				Label: "Appearance", LightLabel: "Light", DarkLabel: "Dark", BlackLabel: "Black",
 				OnChange: func(value theme.AppearanceMode) {
 					calls++
-					adopted = theme.NewAppearance(theme.AppearanceOptions{Mode: value})
+					h.SetMode(value)
 				},
 			})
 		})
-	}, 720, 400)
+	}, testkit.WithSize(720, 400), testkit.WithMode(theme.AppearanceDark))
+
 	if calls != 0 {
 		t.Fatal("render caused adoption")
 	}
-	if err := tt.Click("Light"); err != nil {
-		t.Fatal(err)
-	}
-	if mode != theme.AppearanceLight || adopted.Theme.Dark || calls != 1 {
+	h.MustClick("Light")
+	if mode.Peek() != theme.AppearanceLight || calls != 1 {
 		t.Fatal("direct named-string binding or adoption failed")
 	}
-	tt.Key(0, ui.KeyEnd)
-	if mode != theme.AppearanceBlack || adopted.Theme.Background != ui.Hex("#000000") || calls != 2 {
+	h.Key(0, ui.KeyEnd)
+	if mode.Peek() != theme.AppearanceBlack || calls != 2 {
 		t.Fatal("black mode did not adopt")
 	}
-	tt.Frame()
-	tt.Frame()
+	h.Frame()
+	h.Frame()
 	if calls != 2 {
 		t.Fatal("adoption repeated during rendering")
 	}
-	selFace := adopted.Tokens().Selection.Surface
+
+	selFace := theme.Resolve(theme.AppearanceBlack, false).Selection.Surface
 	wantSelected := color.RGBA{R: selFace.R, G: selFace.G, B: selFace.B, A: 255}
 	for _, tc := range []struct {
 		label string
@@ -190,13 +205,10 @@ func TestAppearanceCardsDirectBindingAndHostAdoption(t *testing.T) {
 		{"Black", wantSelected},
 		{"Dark", color.RGBA{A: 255}},
 	} {
-		row, ok := tt.AccessByRole(ui.RoleRadio, tc.label)
-		if !ok {
-			t.Fatalf("missing appearance option %q", tc.label)
-		}
+		row := h.MustAccessByRole(ui.RoleRadio, tc.label)
 		b := row.Bounds
 		x, y := int(b.X+b.W/2), int(b.Y+8)
-		if face := tt.Image().RGBAAt(x, y); face != tc.want {
+		if face := h.Image().RGBAAt(x, y); face != tc.want {
 			t.Errorf("option %q interior = %v, want %v", tc.label, face, tc.want)
 		}
 	}
@@ -204,11 +216,10 @@ func TestAppearanceCardsDirectBindingAndHostAdoption(t *testing.T) {
 
 func TestRadioCardsRejectsNonFiniteGeometryOptions(t *testing.T) {
 	measure := func(minWidth, descSize float32) (ui.Rect, ui.Rect) {
-		selected := "a"
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Width(420).Padding(16).Children(func() {
-				radiocard.RadioCards(c, &selected, []radiocard.Option{
+		selected := ui.NewSignal("a")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(420), s.Padding(16)).Children(func() {
+				radiocard.RadioCards(selected, []radiocard.Option{
 					{ID: "a", Label: "Alpha", Description: "First description line"},
 					{ID: "b", Label: "Beta", Description: "Second description line"},
 				}, radiocard.Options{
@@ -218,12 +229,9 @@ func TestRadioCardsRejectsNonFiniteGeometryOptions(t *testing.T) {
 					ReduceMotion:    true,
 				})
 			})
-		}, 460, 260)
-		a, okA := tt.AccessByRole(ui.RoleRadio, "Alpha")
-		b, okB := tt.AccessByRole(ui.RoleRadio, "Beta")
-		if !okA || !okB {
-			t.Fatalf("missing radio cards: okA=%t okB=%t", okA, okB)
-		}
+		}, testkit.WithSize(460, 260))
+		a := h.MustAccessByRole(ui.RoleRadio, "Alpha")
+		b := h.MustAccessByRole(ui.RoleRadio, "Beta")
 		return a.Bounds, b.Bounds
 	}
 	wantA, wantB := measure(0, 0)
@@ -254,42 +262,49 @@ func TestRadioCardsRejectsNonFiniteGeometryOptions(t *testing.T) {
 }
 
 func TestQueuedReleaseAfterGroupDisabled(t *testing.T) {
-	selected, disabled, changes := "a", false, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		radiocard.RadioCards(c, &selected, []radiocard.Option{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, radiocard.Options{Disabled: disabled, OnChange: func(string) { changes++ }})
-	}, 500, 200)
-	beta, ok := tt.AccessByRole(ui.RoleRadio, "Beta")
-	if !ok {
-		t.Fatal("missing Beta")
-	}
+	selected := ui.NewSignal("a")
+	disabled := ui.NewSignal(false)
+	changes := 0
+	h := testkit.New(t, func() {
+		radiocard.RadioCards(selected, []radiocard.Option{
+			{ID: "a", Label: "Alpha"},
+			{ID: "b", Label: "Beta"},
+		}, radiocard.Options{
+			DisabledFunc: disabled.Get,
+			OnChange:     func(string) { changes++ },
+		})
+	}, testkit.WithSize(500, 200))
+	beta := h.MustAccessByRole(ui.RoleRadio, "Beta")
 	b := beta.Bounds
-	x, y := b.X+b.W/2, b.Y+b.H/2
-	tt.Press(x, y)
-	disabled = true
-	tt.Release(x, y)
-	if selected != "a" || changes != 0 {
-		t.Fatalf("disabled release selected %q, callbacks %d", selected, changes)
+	pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+	h.Press(pt, 0)
+	disabled.Set(true)
+	h.Release(pt)
+	if selected.Peek() != "a" || changes != 0 {
+		t.Fatalf("disabled release selected %q, callbacks %d", selected.Peek(), changes)
 	}
 }
 
 func TestQueuedReleaseAfterAncestorDisabled(t *testing.T) {
-	selected, disabled, changes := "a", false, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Disabled(disabled).Children(func() {
-			radiocard.RadioCards(c, &selected, []radiocard.Option{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, radiocard.Options{OnChange: func(string) { changes++ }})
+	selected := ui.NewSignal("a")
+	disabled := ui.NewSignal(false)
+	changes := 0
+	h := testkit.New(t, func() {
+		ui.Column().Disabled(disabled).Children(func() {
+			radiocard.RadioCards(selected, []radiocard.Option{
+				{ID: "a", Label: "Alpha"},
+				{ID: "b", Label: "Beta"},
+			}, radiocard.Options{OnChange: func(string) { changes++ }})
 		})
-	}, 500, 200)
-	beta, ok := tt.AccessByRole(ui.RoleRadio, "Beta")
-	if !ok {
-		t.Fatal("missing Beta")
-	}
+	}, testkit.WithSize(500, 200))
+	beta := h.MustAccessByRole(ui.RoleRadio, "Beta")
 	b := beta.Bounds
-	x, y := b.X+b.W/2, b.Y+b.H/2
-	tt.Press(x, y)
-	disabled = true
-	tt.Release(x, y)
-	if selected != "a" || changes != 0 {
-		t.Fatalf("disabled release selected %q, callbacks %d", selected, changes)
+	pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+	h.Press(pt, 0)
+	disabled.Set(true)
+	h.Release(pt)
+	if selected.Peek() != "a" || changes != 0 {
+		t.Fatalf("disabled release selected %q, callbacks %d", selected.Peek(), changes)
 	}
 }
 
@@ -301,31 +316,24 @@ func TestRadioCardsCompactMode(t *testing.T) {
 		{ID: "ink", Label: "Paper Ink"},
 	}
 	measure := func(compact bool) (float32, string, []string) {
-		selected := "moon"
+		selected := ui.NewSignal("moon")
 		var changes []string
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			c.Key("preset-cards")
-			radiocard.RadioCards(c, &selected, options, radiocard.Options{
+		h := testkit.New(t, func() {
+			radiocard.RadioCards(selected, options, radiocard.Options{
 				Label:        "Theme preset",
 				Compact:      compact,
 				MinCardWidth: 140,
 				ReduceMotion: true,
 				Preview: func(_ string) {
-					ui.Box(c).FillWidth().Height(40)
+					ui.Box().Style(s.Width(s.Fill), s.Height(40))
 				},
 				OnChange: func(id string) { changes = append(changes, id) },
 			})
-		}, 720, 240)
-		first, ok := tt.AccessByRole(ui.RoleRadio, "Moon")
-		if !ok {
-			t.Fatalf("compact=%v: missing Moon radio", compact)
-		}
-		if err := tt.Click("Paper Slate"); err != nil {
-			t.Fatalf("compact=%v: click Paper Slate: %v", compact, err)
-		}
-		tt.Key(0, ui.KeyRight)
-		return first.Bounds.H, selected, changes
+		}, testkit.WithSize(720, 240))
+		first := h.MustAccessByRole(ui.RoleRadio, "Moon")
+		h.MustClick("Paper Slate")
+		h.Key(0, ui.KeyRight)
+		return first.Bounds.H, selected.Peek(), changes
 	}
 	stdH, _, _ := measure(false)
 	cmpH, selected, changes := measure(true)
@@ -334,5 +342,100 @@ func TestRadioCardsCompactMode(t *testing.T) {
 	}
 	if selected != "mist" || len(changes) != 2 || changes[0] != "slate" || changes[1] != "mist" {
 		t.Fatalf("compact selection/changes = %q / %v, want mist / [slate mist]", selected, changes)
+	}
+}
+
+func TestRadioCardsDynamicRovingTabStopAndArrows(t *testing.T) {
+	selected := ui.NewSignal("")
+	options := ui.NewSignalFunc([]radiocard.Option(nil), slices.Equal)
+	var changes []string
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
+			ui.Button("Before")
+			radiocard.RadioCards(selected, options, radiocard.Options{
+				Label:        "Dynamic",
+				ReduceMotion: true,
+				OnChange:     func(id string) { changes = append(changes, id) },
+			})
+			ui.Button("After")
+		})
+	}, testkit.WithSize(720, 400))
+
+	// 1. Empty -> non-empty async load keeps a single Tab stop and arrow selection.
+	options.Set([]radiocard.Option{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+	})
+	h.Frame()
+
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Before") {
+		t.Fatal("missing Before button focus")
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Alpha") {
+		t.Fatal("empty->non-empty group did not receive Tab focus on first option")
+	}
+	h.Key(0, ui.KeyRight)
+	if selected.Peek() != "b" || !h.Focused("Beta") {
+		t.Fatalf("arrow key in loaded group failed: selected=%q focusedBeta=%t", selected.Peek(), h.Focused("Beta"))
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("After") {
+		t.Fatal("empty->non-empty group exposed more than one Tab stop")
+	}
+
+	// 2. Append a new card and externally select it: Tab must enter directly
+	// on the newly selected card and still exit on the next Tab.
+	options.Set([]radiocard.Option{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+		{ID: "c", Label: "Gamma"},
+	})
+	selected.Set("c")
+	h.Frame()
+
+	h.MustFocus("Before")
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Gamma") {
+		t.Fatal("Tab did not enter appended externally selected card Gamma")
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("After") {
+		t.Fatal("appended card introduced an extra Tab stop")
+	}
+	h.MustFocus("Gamma")
+	h.Key(0, ui.KeyLeft)
+	if selected.Peek() != "b" || !h.Focused("Beta") {
+		t.Fatalf("KeyLeft from appended card failed: selected=%q focusedBeta=%t", selected.Peek(), h.Focused("Beta"))
+	}
+
+	// 3. Remove the currently focused and selected card: Tab still enters
+	// cleanly at the first remaining option as a single Tab stop and arrows work.
+	selected.Set("c")
+	h.Frame()
+	h.MustFocus("Gamma")
+	options.Set([]radiocard.Option{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+	})
+	h.Frame()
+
+	h.MustFocus("Before")
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Alpha") {
+		t.Fatal("after removing selected card, Tab did not enter remaining option Alpha")
+	}
+	h.Key(0, ui.KeyRight)
+	if selected.Peek() != "b" || !h.Focused("Beta") {
+		t.Fatalf("after removal, arrow key did not select Beta: selected=%q", selected.Peek())
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("After") {
+		t.Fatal("after removal, group exposed more than one Tab stop")
+	}
+	if len(changes) < 3 {
+		t.Fatalf("expected dynamic arrow changes to fire OnChange, got %v", changes)
 	}
 }

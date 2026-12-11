@@ -4,7 +4,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 )
@@ -12,56 +14,61 @@ import (
 func TestOrbitPaintAvailability(t *testing.T) {
 	for _, kind := range []string{"regular", "reduced"} {
 		t.Run(kind, func(t *testing.T) {
-			var paused string
-			build := func(c *ui.Context) ui.Element {
-				return spinner.Spinner(c, spinner.Options{ReduceMotion: kind == "reduced"})
-			}
+			paused := ui.NewSignal("")
+			left := ui.NewSignal(float32(0))
+			top := ui.NewSignal(float32(0))
 			const clipW, clipH = 160, 64
-			var left, top float32
 			paints := 0
-			tt := ui.NewTester(func(c *ui.Context) {
+
+			h := testkit.New(t, func() {
 				// Participate in paint-only frames without waking the window
 				// during the observation interval.
-				ui.Box(c).Fill().DrawOver(func(p *ui.Painter, _ ui.Rect) {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).DrawOver(func(p *ui.Painter, _ ui.Rect) {
 					paints++
-					p.After(time.Hour)
+					p.RepaintAfter(time.Hour)
 				}).Children(func() {
-					scroll := ui.ScrollBoth(c).Size(clipW, clipH).Scrollbars(false).Disabled(paused == "ancestor")
-					scroll.Children(func() {
-						el := build(c).Absolute().Left(left).Top(top)
-						if paused == "chained" {
-							el.Disabled(true)
-						}
+					scroll := ui.ScrollView().Style(s.Width(clipW), s.Height(clipH)).Scrollbars(false).Children(func() {
+						el := spinner.Spinner(spinner.Options{ReduceMotion: kind == "reduced"}).Style(
+							s.Position(s.Absolute),
+							s.Left(left),
+							s.Top(top),
+						)
+						el.Disabled(func() bool { return paused.Get() == "chained" })
 					})
-					if paused == "late ancestor" {
-						scroll.Disabled(true)
-					}
+					scroll.Disabled(func() bool {
+						r := paused.Get()
+						return r == "ancestor" || r == "late ancestor"
+					})
 				})
-			}, clipW+20, clipH+24)
+			}, testkit.WithSize(clipW+20, clipH+24))
+
 			for _, reason := range []string{"inactive", "hidden", "past right", "past bottom", "ancestor", "chained", "late ancestor"} {
-				paused = reason
+				paused.Set(reason)
 				switch reason {
 				case "inactive":
-					tt.SetWindowActive(false)
+					h.SetWindowActive(false)
 				case "hidden":
-					tt.SetWindowHidden(true)
+					h.SetWindowHidden(true)
 				case "past right":
-					left = clipW + 2
+					left.Set(clipW + 2)
 				case "past bottom":
-					top = clipH + 2
+					top.Set(clipH + 2)
 				}
-				tt.Frame()
+				h.Frame()
+				drainSpinnerPacer(h)
 				before := paints
-				tt.Advance(250 * time.Millisecond)
-				if paints != before || tt.FramePending() {
-					t.Fatalf("%s: %d further paints, pending=%t", reason, paints-before, tt.FramePending())
+				h.Advance(250 * time.Millisecond)
+				if paints != before || h.FrameRequested() || h.Animating() {
+					t.Fatalf("%s: %d further paints, animating=%t requested=%t", reason, paints-before, h.Animating(), h.FrameRequested())
 				}
-				paused, left, top = "", 0, 0
-				tt.SetWindowActive(true)
-				tt.SetWindowHidden(false)
-				tt.Frame()
+				paused.Set("")
+				left.Set(0)
+				top.Set(0)
+				h.SetWindowActive(true)
+				h.SetWindowHidden(false)
+				h.Frame()
 				before = paints
-				tt.Advance(250 * time.Millisecond)
+				h.Advance(250 * time.Millisecond)
 				if paints == before {
 					t.Fatalf("%s: visible indicator did not resume", reason)
 				}
@@ -72,26 +79,67 @@ func TestOrbitPaintAvailability(t *testing.T) {
 
 func TestPaintWakeupsRespectWindowPace(t *testing.T) {
 	for _, fps := range []float32{2, 30, 60} {
-
 		paints := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			motion.Adopt(c, motion.Policy{MaxFPS: fps})
-			ui.Box(c).Fill().Children(func() {
-				spinner.Spinner(c, spinner.Options{ReduceMotion: true})
+		h := testkit.New(t, func() {
+			motion.Adopt(motion.Policy{MaxFPS: fps})
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				spinner.Spinner(spinner.Options{ReduceMotion: true})
 			}).DrawOver(func(p *ui.Painter, _ ui.Rect) {
 				paints++
-				p.After(time.Hour)
+				p.RepaintAfter(time.Hour)
 			})
-		}, 400, 250)
-		tt.Advance(time.Second)
+		}, testkit.WithSize(400, 250))
+
+		h.Advance(time.Second)
 		before := paints
-		tt.Advance(time.Second)
+		h.Advance(time.Second)
 		want := 10
 		if fps == 2 {
 			want = 2
 		}
 		if got := paints - before; got != want {
 			t.Errorf("MaxFPS=%v: got %d paints in one second, want %d", fps, got, want)
+		}
+	}
+}
+
+func TestSpinnerInstantDisableCancelsTimersWithoutDrain(t *testing.T) {
+	// Initially disabled spinner schedules zero timers immediately on mount.
+	for _, reduced := range []bool{false, true} {
+		h := testkit.New(t, func() {
+			ui.Column().Disabled(true).Children(func() {
+				spinner.Spinner(spinner.Options{ReduceMotion: reduced})
+			})
+		}, testkit.WithSize(80, 80))
+		if h.Timers() != 0 || h.Animating() || h.FrameRequested() {
+			t.Fatalf("mounted-disabled reduced=%t left pending scheduling: timers=%d animating=%t requested=%t",
+				reduced, h.Timers(), h.Animating(), h.FrameRequested())
+		}
+	}
+
+	// Active reduced-motion spinner cancels its discrete-step timer immediately
+	// when disabled (chained or ancestor) without relying on draining stale timers.
+	for _, ancestor := range []bool{false, true} {
+		disabled := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			col := ui.Column().Children(func() {
+				sp := spinner.Spinner(spinner.Options{ReduceMotion: true})
+				if !ancestor {
+					sp.Disabled(disabled)
+				}
+			})
+			if ancestor {
+				col.Disabled(disabled)
+			}
+		}, testkit.WithSize(80, 80))
+		if h.Timers() == 0 {
+			t.Fatalf("ancestor=%t: active reduced spinner did not schedule step timer", ancestor)
+		}
+		disabled.Set(true)
+		h.Frame()
+		if h.Timers() != 0 || h.Animating() || h.FrameRequested() {
+			t.Fatalf("ancestor=%t: disabling left pending timers without drain: timers=%d animating=%t requested=%t",
+				ancestor, h.Timers(), h.Animating(), h.FrameRequested())
 		}
 	}
 }

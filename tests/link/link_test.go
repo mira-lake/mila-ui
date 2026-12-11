@@ -1,172 +1,200 @@
 package link_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/link"
-	themeui "github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"strings"
 	"testing"
 	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/link"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestLinkNativeActivationDisabledAndFocus(t *testing.T) {
-	disabled := false
-	target := "https://example.com/original"
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(themeui.Theme(true))
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			c.Key("link")
-			link.Link(c, "Project", target, link.Options{Underline: true, Disabled: disabled, Icon: icons.BookOpen(), External: true})
-			ui.Button(c, "Next")
+	disabled := ui.NewSignal(false)
+	target := ui.NewSignal("https://example.com/original")
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			ui.DynamicOn(target.Get, func(url string) {
+				link.Link("Project", url, link.Options{
+					Underline:    true,
+					DisabledFunc: disabled.Get,
+					Icon:         icons.BookOpen(),
+					External:     true,
+				})
+			})
+			ui.Button("Next")
 		})
-	}, 400, 280)
-	a, ok := tt.AccessByRole(ui.RoleLink, "Project")
-	if !ok || a.Disabled || a.Description == "" {
+	}, testkit.WithSize(400, 280), testkit.WithMode(theme.AppearanceDark))
+
+	a := h.MustAccessByRole(ui.RoleLink, "Project")
+	if a.Disabled || a.Description == "" {
 		t.Fatalf("native link semantics: %+v", a)
 	}
-	if len(tt.OpenedURLs()) != 0 {
+	if len(h.OpenedURLs()) != 0 {
 		t.Fatal("render opened destination")
 	}
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Project") {
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Project") {
 		t.Fatal("Tab entry")
 	}
-	tt.Key(0, ui.KeySpace)
-	if len(tt.OpenedURLs()) != 0 {
+	h.Key(0, ui.KeySpace)
+	if len(h.OpenedURLs()) != 0 {
 		t.Fatal("Space activated a link")
 	}
-	tt.Key(0, ui.KeyEnter)
-	if got := tt.OpenedURLs(); len(got) != 1 || got[0] != target {
-		t.Fatal("Enter changed original target")
+	h.Key(0, ui.KeyEnter)
+	if got := h.OpenedURLs(); len(got) != 1 || got[0] != "https://example.com/original" {
+		t.Fatalf("Enter changed original target: %q", got)
 	}
-	if err := tt.Click("Project"); err != nil {
-		t.Fatal(err)
-	}
-	if len(tt.OpenedURLs()) != 2 {
+	h.MustClick("Project")
+	if len(h.OpenedURLs()) != 2 {
 		t.Fatal("icon link opened twice or not at all")
 	}
-	disabled = true
-	tt.Frame()
-	a, _ = tt.AccessByRole(ui.RoleLink, "Project")
+	disabled.Set(true)
+	h.Frame()
+	a = h.MustAccessByRole(ui.RoleLink, "Project")
 	if !a.Disabled {
 		t.Fatal("disabled metadata")
 	}
-	if err := tt.Click("Project"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(0, ui.KeyEnter)
-	if len(tt.OpenedURLs()) != 2 {
+	h.MustClick("Project")
+	h.Key(0, ui.KeyEnter)
+	if len(h.OpenedURLs()) != 2 {
 		t.Fatal("disabled link navigated")
 	}
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Next") {
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Next") {
 		t.Fatal("disabled link retained a Tab stop")
 	}
-	disabled = false
-	target = ""
-	tt.Frame()
-	a, _ = tt.AccessByRole(ui.RoleLink, "Project")
+	disabled.Set(false)
+	target.Set("")
+	h.Frame()
+	a = h.MustAccessByRole(ui.RoleLink, "Project")
 	if !a.Disabled {
 		t.Fatal("missing destination masquerades as navigation")
 	}
-	target = "https://example.com/replaced"
-	tt.Frame()
-	if err := tt.Click("Project"); err != nil {
-		t.Fatal(err)
+	target.Set("https://example.com/replaced")
+	h.Frame()
+	h.MustClick("Project")
+	if got := h.OpenedURLs(); len(got) != 3 || got[2] != "https://example.com/replaced" {
+		t.Fatalf("updated URL used stale target: %q", got)
 	}
-	if got := tt.OpenedURLs(); len(got) != 3 || got[2] != target {
-		t.Fatal("updated URL used stale target")
-	}
-	tt.Advance(time.Second)
-	before := builds
-	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
-		t.Fatal("idle link continually rebuilds")
+	h.AssertBudget("idle link zero work", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		h.Advance(time.Second)
+	})
+	if h.Animating() || h.FrameRequested() || h.Timers() > 0 {
+		t.Fatal("idle link kept scheduling work")
 	}
 }
 
+func TestLinkTypedNilAndNamedStringLabelSafety(t *testing.T) {
+	type customLabel string
+	var nilSig *ui.Signal[string]
+	var nilFn func() string
+	labelSig := ui.NewSignal("Live label")
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
+			link.Link(nilSig, "https://example.com/nil-sig", link.Options{})
+			link.Link(nilFn, "https://example.com/nil-fn", link.Options{})
+			link.Link(customLabel("Named label"), "https://example.com/named", link.Options{})
+			link.Link(labelSig, "https://example.com/live", link.Options{})
+		})
+	}, testkit.WithSize(300, 180))
+
+	h.MustAccessByRole(ui.RoleLink, "Named label")
+	h.MustAccessByRole(ui.RoleLink, "Live label")
+	labelSig.Set("Renamed label")
+	h.Frame()
+	h.MustAccessByRole(ui.RoleLink, "Renamed label")
+}
+
 func TestLinkInlineWrapAndRouterOriginalTarget(t *testing.T) {
-	// Repeat the text so both system CJK fonts and CI fallback fonts wrap at 390 DIP.
 	label := strings.Repeat("阅读项目文档中的完整使用说明与交互约定", 2)
 	for _, width := range []int{180, 390} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.RichText(c).Width(float32(width) - 24).Margin(12).FontSize(16).Children(func() {
-				ui.Text(c, "请先 ")
-				link.Link(c, label, "https://example.com/guide", link.Options{Underline: true})
-				ui.Text(c, " 再继续。")
-			})
-		}, width, 240)
-		if !tt.HasText("请先 " + label + " 再继续。") {
+		h := testkit.New(t, func() {
+			ui.RichText(func() {
+				ui.Text("请先 ")
+				link.Link(label, "https://example.com/guide", link.Options{Underline: true})
+				ui.Text(" 再继续。")
+			}).Style(s.Width(float32(width)-24), s.Margin(12), s.FontSize(16))
+		}, testkit.WithSize(float32(width), 240))
+		if !h.HasText("请先 " + label + " 再继续。") {
 			t.Fatal("link split the native paragraph")
 		}
-		a, ok := tt.AccessByRole(ui.RoleLink, label)
-		if !ok || a.Bounds.H <= 20 || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width) {
+		a := h.MustAccessByRole(ui.RoleLink, label)
+		if a.Bounds.H <= 20 || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width) {
 			t.Fatalf("inline wrapping: %+v", a)
 		}
 		// The wrapped fragment at the last visible line must activate too.
-		tt.ClickAt(a.Bounds.X+6, a.Bounds.Y+a.Bounds.H-5)
-		if len(tt.OpenedURLs()) != 1 {
+		h.ClickAt(ui.Point{X: a.Bounds.X + 6, Y: a.Bounds.Y + a.Bounds.H - 5})
+		if len(h.OpenedURLs()) != 1 {
 			t.Fatal("wrapped fragment is not interactive")
 		}
 	}
+
 	router := ui.NewRouter("/")
-	tt := ui.NewTester(func(c *ui.Context) {
-		router.View(c, func(route *ui.Route) {
+	router.Transition = ui.PageNone
+	h := testkit.New(t, func() {
+		router.View(func(route *ui.Route) {
 			switch route.Path() {
 			case "/":
-				link.Link(c, "Notes", "/notes/42", link.Options{})
+				link.Link("Notes", "/notes/42", link.Options{})
 			case "/notes/42":
-				ui.Text(c, "Original note")
+				ui.Text("Original note")
 			}
 		})
-	}, 400, 240)
-	if err := tt.Click("Notes"); err != nil {
-		t.Fatal(err)
-	}
-	if !tt.HasText("Original note") || len(tt.OpenedURLs()) != 0 {
+	}, testkit.WithSize(400, 240))
+	h.MustClick("Notes")
+	if !h.HasText("Original note") || len(h.OpenedURLs()) != 0 {
 		t.Fatal("relative URL bypassed native router")
 	}
 }
 
 func TestLinkDecoratedGeometryDirectionAndLocale(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(12).Children(func() {
-				link.Link(c, "Long project destination", "https://example.com", link.Options{Icon: icons.BookOpen(), External: true})
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+				link.Link("Long project destination", "https://example.com", link.Options{
+					Icon: icons.BookOpen(), External: true,
+				})
 			})
-		}, 390, 200)
+		}, testkit.WithSize(390, 200))
 		if rtl {
-			tt.SetDirection(ui.RightToLeft)
+			h.SetDirection(ui.RightToLeft)
 		}
-		a, _ := tt.AccessByRole(ui.RoleLink, "Long project destination")
+		a := h.MustAccessByRole(ui.RoleLink, "Long project destination")
 		if a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > 390 {
 			t.Fatal("decorated link overflow")
 		}
-		tt.SetLocale("en")
-		a, _ = tt.AccessByRole(ui.RoleLink, "Long project destination")
+		h.SetLocale("en")
+		a = h.MustAccessByRole(ui.RoleLink, "Long project destination")
 		if !strings.Contains(a.Description, "External") {
 			t.Fatalf("external description not localized: %q", a.Description)
 		}
-		tt.ClickAt(a.Bounds.X+5, a.Bounds.Y+a.Bounds.H/2)
-		if len(tt.OpenedURLs()) != 1 {
+		h.ClickAt(ui.Point{X: a.Bounds.X + 5, Y: a.Bounds.Y + a.Bounds.H/2})
+		if len(h.OpenedURLs()) != 1 {
 			t.Fatal("decorative slot not part of the native link")
 		}
 	}
 }
 
 func TestLinkSpaceScrollsNativeContainer(t *testing.T) {
-	var scroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Fill().TrackScroll(&scroll).Children(func() { link.Link(c, "Docs", "https://example.com", link.Options{}); ui.Box(c).Height(1000) })
-	}, 400, 180)
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeySpace)
-	tt.Advance(time.Second)
-	if scroll.Y == 0 || len(tt.OpenedURLs()) != 0 {
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Children(func() {
+			link.Link("Docs", "https://example.com", link.Options{})
+			ui.Box().Style(s.Height(1000))
+		})
+	}, testkit.WithSize(400, 180))
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeySpace)
+	h.Advance(time.Second)
+	if scroll.Y() == 0 || len(h.OpenedURLs()) != 0 {
 		t.Fatal("Space lost native scroll behavior")
 	}
 }
@@ -182,16 +210,21 @@ func TestLinkForegroundContrastOnSharedSurfaces(t *testing.T) {
 		}
 		return .2126*channel(r) + .7152*channel(g) + .0722*channel(b)
 	}
-	for _, dark := range []bool{false, true} {
-		theme := themeui.Theme(dark)
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme)
-			ui.Column(c).Fill().Padding(20).Background(theme.Surface).Children(func() { link.Link(c, "Project", "https://example.com", link.Options{Underline: true}) })
-		}, 300, 120)
-		a, _ := tt.AccessByRole(ui.RoleLink, "Project")
-		bg := luminance(theme.Surface.R, theme.Surface.G, theme.Surface.B)
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		tok := theme.Resolve(mode, false)
+		h := testkit.New(t, func() {
+			ui.Column().Style(
+				s.Width(s.Fill), s.Height(s.Fill),
+				s.Padding(20),
+				s.Background(tok.Surface.Base),
+			).Children(func() {
+				link.Link("Project", "https://example.com", link.Options{Underline: true})
+			})
+		}, testkit.WithSize(300, 120), testkit.WithMode(mode))
+		a := h.MustAccessByRole(ui.RoleLink, "Project")
+		bg := luminance(tok.Surface.Base.R, tok.Surface.Base.G, tok.Surface.Base.B)
 		maximum := float64(0)
-		img := tt.Image()
+		img := h.Image()
 		for y := int(a.Bounds.Y); y < int(a.Bounds.Y+a.Bounds.H); y++ {
 			for x := int(a.Bounds.X); x < int(a.Bounds.X+a.Bounds.W); x++ {
 				pixel := img.RGBAAt(x, y)
@@ -201,7 +234,7 @@ func TestLinkForegroundContrastOnSharedSurfaces(t *testing.T) {
 			}
 		}
 		if maximum < 4.5 {
-			t.Fatalf("normal link foreground has insufficient contrast: dark=%t ratio=%.2f", dark, maximum)
+			t.Fatalf("normal link foreground has insufficient contrast: mode=%s ratio=%.2f", mode, maximum)
 		}
 	}
 }

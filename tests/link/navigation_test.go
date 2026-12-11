@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/link"
 )
@@ -14,96 +16,115 @@ import (
 func TestNavigationKeyedReplacementReorderAndRemoval(t *testing.T) {
 	for _, muted := range []bool{false, true} {
 		t.Run(fmt.Sprintf("muted=%t", muted), func(t *testing.T) {
-			type destination struct {
-				id, label, url string
-				external       bool
+			type destSignals struct {
+				id       string
+				label    *ui.Signal[string]
+				url      *ui.Signal[string]
+				external *ui.Signal[bool]
 			}
-			items := []destination{
-				{"guide", "Original guide", "https://example.com/old-guide", true},
-				{"archive", "Original archive", "archive:old", false},
+			guide := destSignals{
+				id:       "guide",
+				label:    ui.NewSignal("Original guide"),
+				url:      ui.NewSignal("https://example.com/old-guide"),
+				external: ui.NewSignal(true),
 			}
-			order := []int{0, 1}
-			showGuide := true
-			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				ui.Column(c).Fill().Padding(12).Gap(16).Children(func() {
-					for _, i := range order {
-						item := items[i]
-						if i == 0 && !showGuide {
-							continue
-						}
-						c.Key(item.id)
-						link.Navigation(c, item.label, item.url, link.Options{
-							Icon: icons.BookOpen(), External: item.external,
-						}, muted)
-					}
-					ui.Button(c, "Continue")
+			archive := destSignals{
+				id:       "archive",
+				label:    ui.NewSignal("Original archive"),
+				url:      ui.NewSignal("archive:old"),
+				external: ui.NewSignal(false),
+			}
+			byID := map[string]destSignals{"guide": guide, "archive": archive}
+			order := ui.NewSignalFunc([]string{"guide", "archive"}, slices.Equal)
+
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(16)).Children(func() {
+					ui.For(order, func(id string) string { return id }, func(id string) {
+						item := byID[id]
+						ui.DynamicOn(item.url.Get, func(u string) {
+							link.Navigation(item.label, u, link.Options{
+								Icon:         icons.BookOpen(),
+								ExternalFunc: item.external.Get,
+							}, muted)
+						})
+					})
+					ui.Button("Continue")
 				})
-			}, 500, 220)
-			tt.SetLocale("en")
-			tt.Key(0, ui.KeyTab)
-			if !tt.Focused(items[0].label) {
+			}, testkit.WithSize(500, 220))
+
+			h.SetLocale("en")
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Original guide") {
 				t.Fatal("initial keyed target did not receive focus")
 			}
-			items[0] = destination{"guide", "Current guide", "https://example.com/Guide%2fA?q=a+b&x=%2F", false}
-			items[1] = destination{"archive", "Current archive", "archive:current?x=%2f", true}
-			order = []int{1, 0}
-			tt.Frame()
+
+			guide.label.Set("Current guide")
+			guide.external.Set(false)
+			archive.label.Set("Current archive")
+			archive.external.Set(true)
+			order.Set([]string{"archive", "guide"})
+			h.Frame()
+
+			if !h.Focused("Current guide") {
+				t.Fatal("focus moved to a different destination after reorder")
+			}
+
+			guide.url.Set("https://example.com/Guide%2fA?q=a+b&x=%2F")
+			archive.url.Set("archive:current?x=%2f")
+			h.Frame()
+
 			for _, language := range []string{"zh-Hans", "en"} {
-				tt.SetLocale(language)
-				for _, item := range items {
-					a, ok := tt.AccessByRole(ui.RoleLink, item.label)
+				h.SetLocale(language)
+				for _, item := range []destSignals{guide, archive} {
+					a := h.MustAccessByRole(ui.RoleLink, item.label.Peek())
 					wantDescription := ""
-					if item.external {
+					if item.external.Peek() {
 						wantDescription = "External link"
 						if language == "zh-Hans" {
 							wantDescription = "外部链接"
 						}
 					}
-					if !ok || a.Description != wantDescription {
+					if a.Description != wantDescription {
 						t.Fatalf("replacement metadata in %s: %+v, want description %q", language, a, wantDescription)
 					}
 				}
 			}
-			if _, ok := tt.AccessByRole(ui.RoleLink, "Original guide"); ok {
+			if _, ok := h.AccessByRole(ui.RoleLink, "Original guide"); ok {
 				t.Fatal("old label survived replacement")
 			}
-			if !tt.Focused(items[0].label) {
-				t.Fatal("focus moved to a different destination after reorder")
+			if !h.Focused("Current guide") {
+				t.Fatal("focus lost after URL replacement")
 			}
-			tt.Key(0, ui.KeyEnter)
-			if err := tt.Click(items[1].label); err != nil {
-				t.Fatal(err)
-			}
-			if got, want := tt.OpenedURLs(), []string{items[0].url, items[1].url}; !slices.Equal(got, want) {
-				t.Fatalf("independent current destinations: got %q, want %q", got, want)
+			h.Key(0, ui.KeyEnter)
+			h.MustClick("Current archive")
+			wantURLs := []string{guide.url.Peek(), archive.url.Peek()}
+			if got := h.OpenedURLs(); !slices.Equal(got, wantURLs) {
+				t.Fatalf("independent current destinations: got %q, want %q", got, wantURLs)
 			}
 
-			a, _ := tt.AccessByRole(ui.RoleLink, items[0].label)
-			x, y := a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2
-			tt.Press(x, y)
-			showGuide = false
-			tt.Frame()
-			tt.Release(x, y)
-			tt.Key(0, ui.KeyEnter)
-			if got := tt.OpenedURLs(); len(got) != 2 {
+			a := h.MustAccessByRole(ui.RoleLink, "Current guide")
+			pt := ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2}
+			h.Press(pt, 0)
+			order.Set([]string{"archive"})
+			h.Frame()
+			h.Release(pt)
+			h.Key(0, ui.KeyEnter)
+			if got := h.OpenedURLs(); len(got) != 2 {
 				t.Fatalf("removed pressed/focused target activated: %q", got)
 			}
-			items[0].url = "archive:remounted?version=2"
-			showGuide = true
-			tt.Frame()
-			if err := tt.Click(items[0].label); err != nil {
-				t.Fatal(err)
-			}
-			if got := tt.OpenedURLs(); len(got) != 3 || got[2] != items[0].url {
+
+			guide.url.Set("archive:remounted?version=2")
+			order.Set([]string{"archive", "guide"})
+			h.Frame()
+			h.MustClick("Current guide")
+			if got := h.OpenedURLs(); len(got) != 3 || got[2] != "archive:remounted?version=2" {
 				t.Fatalf("remounted target used stale activation: %q", got)
 			}
-			tt.Advance(time.Second)
-			before := builds
-			tt.Advance(time.Second)
-			if builds != before || tt.FramePending() {
-				t.Fatalf("settled navigation rebuilt: before=%d after=%d pending=%t", before, builds, tt.FramePending())
+			h.AssertBudget("settled navigation idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+				h.Advance(time.Second)
+			})
+			if h.Animating() || h.FrameRequested() || h.Timers() > 0 {
+				t.Fatal("settled navigation kept scheduling work")
 			}
 		})
 	}
@@ -112,51 +133,55 @@ func TestNavigationKeyedReplacementReorderAndRemoval(t *testing.T) {
 func TestNavigationInheritedDisabledAndEmptyDestination(t *testing.T) {
 	for _, muted := range []bool{false, true} {
 		t.Run(fmt.Sprintf("muted=%t", muted), func(t *testing.T) {
-			parentDisabled, disabled := false, false
-			target := "archive:original"
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Children(func() {
-					ui.Column(c).Disabled(parentDisabled).Children(func() {
-						c.Key("destination")
-						link.Navigation(c, "Destination", target, link.Options{
-							Disabled: disabled, Icon: icons.BookOpen(), External: true,
-						}, muted)
+			parentDisabled := ui.NewSignal(false)
+			disabled := ui.NewSignal(false)
+			target := ui.NewSignal("archive:original")
+
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Column().Disabled(parentDisabled).Children(func() {
+						ui.DynamicOn(target.Get, func(u string) {
+							link.Navigation("Destination", u, link.Options{
+								DisabledFunc: disabled.Get,
+								Icon:         icons.BookOpen(),
+								External:     true,
+							}, muted)
+						})
 					})
-					ui.Button(c, "Continue")
+					ui.Button("Continue")
 				})
-			}, 400, 180)
-			tt.Key(0, ui.KeyTab)
+			}, testkit.WithSize(400, 180))
+
+			h.Key(0, ui.KeyTab)
 			for _, state := range []struct {
 				name             string
 				parent, disabled bool
 				url              string
 			}{
-				{"ancestor", true, false, target},
-				{"option", false, true, target},
+				{"ancestor", true, false, "archive:original"},
+				{"option", false, true, "archive:original"},
 				{"empty", false, false, ""},
 			} {
-				parentDisabled, disabled, target = state.parent, state.disabled, state.url
-				tt.Frame()
-				a, ok := tt.AccessByRole(ui.RoleLink, "Destination")
-				if !ok || !a.Disabled {
+				parentDisabled.Set(state.parent)
+				disabled.Set(state.disabled)
+				target.Set(state.url)
+				h.Frame()
+				a := h.MustAccessByRole(ui.RoleLink, "Destination")
+				if !a.Disabled {
 					t.Fatalf("%s did not expose inherited/native disabled state: %+v", state.name, a)
 				}
-				tt.Move(a.Bounds.X+4, a.Bounds.Y+4)
-				if err := tt.Click("Destination"); err != nil {
-					t.Fatal(err)
-				}
-				tt.Key(0, ui.KeyEnter)
-				tt.Key(0, ui.KeyTab)
-				if !tt.Focused("Continue") || len(tt.OpenedURLs()) != 0 {
-					t.Fatalf("%s activated or retained a tab stop: focus=%t URLs=%q", state.name, tt.Focused("Continue"), tt.OpenedURLs())
+				h.MoveTo(ui.Point{X: a.Bounds.X + 4, Y: a.Bounds.Y + 4})
+				h.MustClick("Destination")
+				h.Key(0, ui.KeyEnter)
+				h.Key(0, ui.KeyTab)
+				if !h.Focused("Continue") || len(h.OpenedURLs()) != 0 {
+					t.Fatalf("%s activated or retained a tab stop: focus=%t URLs=%q", state.name, h.Focused("Continue"), h.OpenedURLs())
 				}
 			}
-			target = "archive:enabled"
-			tt.Frame()
-			if err := tt.Click("Destination"); err != nil {
-				t.Fatal(err)
-			}
-			if got := tt.OpenedURLs(); !slices.Equal(got, []string{target}) {
+			target.Set("archive:enabled")
+			h.Frame()
+			h.MustClick("Destination")
+			if got := h.OpenedURLs(); !slices.Equal(got, []string{"archive:enabled"}) {
 				t.Fatalf("re-enabled target: %q", got)
 			}
 		})
@@ -184,32 +209,29 @@ func TestLinkDestinationDispatchMatchesNative(t *testing.T) {
 				results := make([]result, 2)
 				for i, native := range []bool{true, false} {
 					router := ui.NewRouter("/notes/current?old=1")
-					router.Transition = ui.TransitionNone
-					tt := ui.NewTester(func(c *ui.Context) {
+					router.Transition = ui.PageNone
+					h := testkit.New(t, func() {
 						render := func() {
-							c.Key("destination")
 							if native {
-								ui.Link(c, "Destination", target)
+								ui.Link("Destination", target)
 							} else {
-								link.Link(c, "Destination", target, link.Options{External: true})
+								link.Link("Destination", target, link.Options{External: true})
 							}
 						}
 						if inRouter {
-							router.View(c, func(*ui.Route) { render() })
+							router.View(func(*ui.Route) { render() })
 						} else {
 							render()
 						}
-					}, 400, 180)
-					if len(tt.OpenedURLs()) != 0 || router.CanGoBack() {
+					}, testkit.WithSize(400, 180))
+					if len(h.OpenedURLs()) != 0 || router.CanGoBack() {
 						t.Fatal("render performed navigation")
 					}
-					if err := tt.Click("Destination"); err != nil {
-						t.Fatal(err)
-					}
-					results[i] = result{router.Location(), slices.Clone(tt.OpenedURLs())}
+					h.MustClick("Destination")
+					results[i] = result{router.Location(), slices.Clone(h.OpenedURLs())}
 					if inRouter && router.CanGoBack() {
 						router.Back()
-						tt.Frame()
+						h.Frame()
 						if router.Location() != "/notes/current?old=1" || router.CanGoBack() {
 							t.Fatal("one activation created more than one history entry")
 						}
@@ -228,41 +250,100 @@ func TestLinkDestinationDispatchMatchesNative(t *testing.T) {
 
 func TestNavigationTracksCurrentRouterOwner(t *testing.T) {
 	first, second := ui.NewRouter("/first/current"), ui.NewRouter("/second/current")
-	first.Transition, second.Transition = ui.TransitionNone, ui.TransitionNone
-	active := first
-	target := "edit?mode=a+b&encoded=%2f"
-	tt := ui.NewTester(func(c *ui.Context) {
+	first.Transition, second.Transition = ui.PageNone, ui.PageNone
+	active := ui.NewSignal(0)
+	target := ui.NewSignal("edit?mode=a+b&encoded=%2f")
+
+	h := testkit.New(t, func() {
 		render := func() {
-			c.Key("destination")
-			link.Navigation(c, "Destination", target, link.Options{External: true}, true)
+			ui.DynamicOn(target.Get, func(u string) {
+				link.Navigation("Destination", u, link.Options{External: true}, true)
+			})
 		}
-		if active != nil {
-			active.View(c, func(*ui.Route) { render() })
-		} else {
-			render()
-		}
-	}, 400, 180)
-	if err := tt.Click("Destination"); err != nil {
-		t.Fatal(err)
-	}
+		ui.DynamicOn(active.Get, func(which int) {
+			switch which {
+			case 0:
+				first.View(func(*ui.Route) { render() })
+			case 1:
+				second.View(func(*ui.Route) { render() })
+			default:
+				render()
+			}
+		})
+	}, testkit.WithSize(400, 180))
+
+	h.MustClick("Destination")
 	if first.Location() != "/first/edit?mode=a+b&encoded=%2f" || second.CanGoBack() {
 		t.Fatal("first activation used a different router")
 	}
-	active = second
-	tt.Frame()
-	if err := tt.Click("Destination"); err != nil {
-		t.Fatal(err)
-	}
+	active.Set(1)
+	h.Frame()
+	h.MustClick("Destination")
 	if first.Location() != "/first/edit?mode=a+b&encoded=%2f" || second.Location() != "/second/edit?mode=a+b&encoded=%2f" {
 		t.Fatal("replacement retained the first router callback")
 	}
-	active = nil
-	target = "../outside%2fPath?mode=a+b"
-	tt.Frame()
-	if err := tt.Click("Destination"); err != nil {
-		t.Fatal(err)
-	}
-	if got := tt.OpenedURLs(); !slices.Equal(got, []string{target}) {
+	active.Set(2)
+	target.Set("../outside%2fPath?mode=a+b")
+	h.Frame()
+	h.MustClick("Destination")
+	if got := h.OpenedURLs(); !slices.Equal(got, []string{"../outside%2fPath?mode=a+b"}) {
 		t.Fatalf("unmounted router still captured the target: %q", got)
+	}
+}
+
+func TestLinkQueuedReleaseAfterAncestorDisabledNeverNavigates(t *testing.T) {
+	// 1. External URL target.
+	parentDisabled := ui.NewSignal(false)
+	hExt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16)).Disabled(parentDisabled).Children(func() {
+			link.Link("External docs", "https://example.com/docs", link.Options{External: true})
+		})
+	}, testkit.WithSize(320, 120))
+
+	extNode := hExt.MustAccessByRole(ui.RoleLink, "External docs")
+	extPt := ui.Point{X: extNode.Bounds.X + extNode.Bounds.W/2, Y: extNode.Bounds.Y + extNode.Bounds.H/2}
+	hExt.Press(extPt, 0)
+	parentDisabled.Set(true)
+	hExt.Release(extPt)
+	if got := hExt.OpenedURLs(); len(got) != 0 {
+		t.Fatalf("external link navigated on release after ancestor disabled: %q", got)
+	}
+	parentDisabled.Set(false)
+	hExt.Frame()
+	hExt.MustClick("External docs")
+	if got := hExt.OpenedURLs(); !slices.Equal(got, []string{"https://example.com/docs"}) {
+		t.Fatalf("re-enabled external link failed to navigate: %q", got)
+	}
+
+	// 2. Internal Router target.
+	router := ui.NewRouter("/start")
+	router.Transition = ui.PageNone
+	routerDisabled := ui.NewSignal(false)
+	hRouter := testkit.New(t, func() {
+		router.View(func(r *ui.Route) {
+			switch r.Path() {
+			case "/start":
+				ui.Column().Style(s.Padding(16)).Disabled(routerDisabled).Children(func() {
+					link.Link("Open detail", "/detail", link.Options{Icon: icons.BookOpen()})
+				})
+			case "/detail":
+				ui.Text("Detail page")
+			}
+		})
+	}, testkit.WithSize(320, 120))
+
+	rNode := hRouter.MustAccessByRole(ui.RoleLink, "Open detail")
+	rPt := ui.Point{X: rNode.Bounds.X + rNode.Bounds.W/2, Y: rNode.Bounds.Y + rNode.Bounds.H/2}
+	hRouter.Press(rPt, 0)
+	routerDisabled.Set(true)
+	hRouter.Release(rPt)
+	if router.Path() != "/start" || hRouter.HasText("Detail page") {
+		t.Fatalf("router link navigated on release after ancestor disabled: path=%q", router.Path())
+	}
+	routerDisabled.Set(false)
+	hRouter.Frame()
+	hRouter.MustClick("Open detail")
+	if router.Path() != "/detail" || !hRouter.HasText("Detail page") {
+		t.Fatalf("re-enabled router link failed to navigate: path=%q", router.Path())
 	}
 }

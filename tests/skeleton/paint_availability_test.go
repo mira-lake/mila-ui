@@ -4,71 +4,82 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/skeleton"
 )
 
 func TestPlaceholderPaintAvailability(t *testing.T) {
 	for _, kind := range []string{"block-pulse", "circle-shimmer", "paragraph-shimmer"} {
 		t.Run(kind, func(t *testing.T) {
-			var paused string
-			build := func(c *ui.Context) ui.Element {
-				style := skeleton.Style{Animation: skeleton.Shimmer}
+			paused := ui.NewSignal("")
+			left := ui.NewSignal(float32(0))
+			top := ui.NewSignal(float32(0))
+			const clipW, clipH = 160, 64
+			paints := 0
+
+			build := func() ui.Element {
+				st := skeleton.Style{Animation: skeleton.Shimmer}
 				switch kind {
 				case "block-pulse":
-					return skeleton.Block(c, skeleton.BlockOptions{Style: skeleton.Style{Animation: skeleton.Pulse}, Width: 80, Height: 16})
+					return skeleton.Block(skeleton.BlockOptions{
+						Style:  skeleton.Style{Animation: skeleton.Pulse},
+						Width:  80,
+						Height: 16,
+					})
 				case "circle-shimmer":
-					return skeleton.Circle(c, 28, style)
+					return skeleton.Circle(28, st)
 				default:
-					return skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style}).Width(90)
+					return skeleton.Paragraph(skeleton.ParagraphOptions{Style: st}).Style(s.Width(90))
 				}
 			}
-			const clipW, clipH = 160, 64
-			var left, top float32
-			paints := 0
-			tt := ui.NewTester(func(c *ui.Context) {
+
+			h := testkit.New(t, func() {
 				// Participate in paint-only frames without waking the window
 				// during the observation interval.
-				ui.Box(c).Fill().DrawOver(func(p *ui.Painter, _ ui.Rect) {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).DrawOver(func(p *ui.Painter, _ ui.Rect) {
 					paints++
-					p.After(time.Hour)
+					p.RepaintAfter(time.Hour)
 				}).Children(func() {
-					scroll := ui.ScrollBoth(c).Size(clipW, clipH).Scrollbars(false).Disabled(paused == "ancestor")
-					scroll.Children(func() {
-						el := build(c).Absolute().Left(left).Top(top)
-						if paused == "chained" {
-							el.Disabled(true)
-						}
+					scroll := ui.ScrollView().Style(s.Width(clipW), s.Height(clipH)).Scrollbars(false).Children(func() {
+						el := build().Style(s.Position(s.Absolute), s.Left(left), s.Top(top))
+						el.Disabled(func() bool { return paused.Get() == "chained" })
 					})
-					if paused == "late ancestor" {
-						scroll.Disabled(true)
-					}
+					scroll.Disabled(func() bool {
+						r := paused.Get()
+						return r == "ancestor" || r == "late ancestor"
+					})
 				})
-			}, clipW+20, clipH+24)
+			}, testkit.WithSize(clipW+20, clipH+24))
+
 			for _, reason := range []string{"inactive", "hidden", "past right", "past bottom", "ancestor", "chained", "late ancestor"} {
-				paused = reason
+				paused.Set(reason)
 				switch reason {
 				case "inactive":
-					tt.SetWindowActive(false)
+					h.SetWindowActive(false)
 				case "hidden":
-					tt.SetWindowHidden(true)
+					h.SetWindowHidden(true)
 				case "past right":
-					left = clipW + 2
+					left.Set(clipW + 2)
 				case "past bottom":
-					top = clipH + 2
+					top.Set(clipH + 2)
 				}
-				tt.Frame()
+				h.Frame()
+				drainSkeletonPacer(h)
 				before := paints
-				tt.Advance(250 * time.Millisecond)
-				if paints != before || tt.FramePending() {
-					t.Fatalf("%s: %d further paints, pending=%t", reason, paints-before, tt.FramePending())
+				h.Advance(250 * time.Millisecond)
+				if paints != before || h.Animating() || h.FrameRequested() {
+					t.Fatalf("%s: %d further paints, animating=%t requested=%t", reason, paints-before, h.Animating(), h.FrameRequested())
 				}
-				paused, left, top = "", 0, 0
-				tt.SetWindowActive(true)
-				tt.SetWindowHidden(false)
-				tt.Frame()
+				paused.Set("")
+				left.Set(0)
+				top.Set(0)
+				h.SetWindowActive(true)
+				h.SetWindowHidden(false)
+				h.Frame()
 				before = paints
-				tt.Advance(250 * time.Millisecond)
+				h.Advance(250 * time.Millisecond)
 				if paints == before {
 					t.Fatalf("%s: visible indicator did not resume", reason)
 				}

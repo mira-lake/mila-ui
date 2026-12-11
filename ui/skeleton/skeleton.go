@@ -1,6 +1,9 @@
 package skeleton
 
 import (
+	"reflect"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -19,27 +22,76 @@ const (
 )
 
 // Style configures placeholder motion. Share a value across a composition.
-// ReduceMotion or the system preference makes every animation static. Unknown
-// Animation values are static. Motion only repaints visible placeholders.
+// ReduceMotion (or ReduceMotionFunc) and the window/system preference make
+// every animation static. Unknown Animation values are static. Motion only
+// repaints visible placeholders.
 type Style struct {
-	Animation    Animation
-	ReduceMotion bool
+	Animation        Animation
+	AnimationFunc    func() Animation
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
+}
+
+func stringSource[S ui.StringValue](v S) (read func() string, dynamic bool, initial string) {
+	switch x := any(v).(type) {
+	case string:
+		return func() string { return x }, false, x
+	case func() string:
+		if x == nil {
+			return func() string { return "" }, false, ""
+		}
+		return x, true, ui.Untrack(x)
+	case *ui.Signal[string]:
+		if x == nil {
+			return func() string { return "" }, false, ""
+		}
+		return x.Get, true, x.Peek()
+	case *ui.Memo[string]:
+		if x == nil {
+			return func() string { return "" }, false, ""
+		}
+		return x.Get, true, x.Peek()
+	case *ui.Async[string]:
+		if x == nil {
+			return func() string { return "" }, false, ""
+		}
+		return x.Get, true, x.Peek()
+	default:
+		val := reflect.ValueOf(v).String()
+		return func() string { return val }, false, val
+	}
 }
 
 // Group presents one noninteractive loading status around decorative children.
 // An empty label uses the localized "Loading content". Children must contain
 // placeholders, not real interactive content: their accessibility subtree is
 // hidden. This function does not start work, delay a status announcement, infer
-// completion or mark the host's content region busy. Replace the group when the
-// caller has content, an empty result or an error. Returned elements last only
-// for the current build, as all MyGo elements do.
-func Group(c *ui.Context, label string, children func()) ui.Element {
-	if label == "" {
-		label = i18n.Text(c, "skeletonLoading", nil)
+// completion, or mark the host's content region busy. Replace the group when
+// the caller has content, an empty result, or an error.
+func Group[S ui.StringValue](label S, children func()) ui.Element {
+	c := ui.Current()
+	readLabel, dynamic, initLabel := stringSource(label)
+	group := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Role(ui.RoleStatus)
+	switch {
+	case dynamic:
+		group.Label(func() string {
+			if v := readLabel(); v != "" {
+				return v
+			}
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "skeletonLoading", nil)
+		})
+	case initLabel != "":
+		group.Label(initLabel)
+	default:
+		group.Label(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "skeletonLoading", nil)
+		})
 	}
-	group := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleStatus).Label(label)
 	group.Children(func() {
-		ui.Column(c).FillWidth().MinWidth(0).AccessHidden(true).Children(children)
+		inner := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).AccessHidden(true)
+		if children != nil {
+			inner.Children(children)
+		}
 	})
 	return group
 }
@@ -53,30 +105,38 @@ type BlockOptions struct {
 }
 
 // Block renders a decorative rectangle with no input or accessibility role.
-// Put it inside Group for an accessible loading announcement. Fluent sizing
+// Put it inside Group for an accessible loading announcement. Style overrides
 // may adapt the returned element; set the painted corner radius in Options.
-func Block(c *ui.Context, o BlockOptions) ui.Element {
+// Painting occurs on an internal child so callers may chain Draw or DrawOver
+// on the returned element without clobbering the placeholder.
+func Block(o BlockOptions) ui.Element {
 	height := positive(o.Height, 80)
 	width, radius := positive(o.Width, 0), positive(o.Radius, 0)
-	box := ui.Box(c).FillWidth().MinWidth(0).Height(height).AccessHidden(true)
+	wLen := s.Fill
 	if width > 0 {
-		box.Width(width)
+		wLen = s.Px(width)
 	}
-	paint := appearance(c, box, o.Style)
-	box.Draw(func(p *ui.Painter, r ui.Rect) {
+	box := ui.Box().Style(s.Width(wLen), s.MinWidth(0), s.Height(height)).AccessHidden(true)
+	var canvas ui.Element
+	box.Children(func() {
+		canvas = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).AccessHidden(true)
+	})
+	paint := newPlaceholderPaint(box, canvas, o.Style, false)
+	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+		disabled := p.Disabled()
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
-		paint.frame(c, p, r).fill(p, r, radius)
+		paint.frame(p, r, disabled).fill(p, r, radius)
 	})
 	return box
 }
 
 // Circle renders a decorative avatar or icon placeholder of diameter DIPs.
 // A nonpositive diameter defaults to 40. It does not shrink inside a row.
-func Circle(c *ui.Context, diameter float32, style Style) ui.Element {
+func Circle(diameter float32, style Style) ui.Element {
 	diameter = positive(diameter, 40)
-	return Block(c, BlockOptions{Style: style, Width: diameter, Height: diameter, Radius: diameter / 2}).Shrink(0)
+	return Block(BlockOptions{Style: style, Width: diameter, Height: diameter, Radius: diameter / 2}).Style(s.NoShrink(true))
 }
 
 // ParagraphOptions describes text-shaped lines. Lines defaults to 3 and is
@@ -93,8 +153,10 @@ type ParagraphOptions struct {
 // Paragraph renders full-width lines and a shorter final line in one paint
 // element. In right-to-left layouts the short line starts at the right edge.
 // If layout constrains the height, only the portion inside the element paints.
-// Put it inside Group to expose one status for the whole composition.
-func Paragraph(c *ui.Context, o ParagraphOptions) ui.Element {
+// Put it inside Group to expose one status for the whole composition. Painting
+// occurs on an internal child so callers may chain Draw or DrawOver on the
+// returned element without clobbering the placeholder.
+func Paragraph(o ParagraphOptions) ui.Element {
 	lines := o.Lines
 	if lines <= 0 {
 		lines = 3
@@ -109,10 +171,14 @@ func Paragraph(c *ui.Context, o ParagraphOptions) ui.Element {
 		total = float32(lines*defaultHeight + (lines-1)*defaultGap)
 	}
 	last := min(positive(o.LastLineWidth, .64), 1)
-	rtl := c.Direction() == ui.RightToLeft
-	box := ui.Box(c).FillWidth().MinWidth(0).Height(total).AccessHidden(true)
-	paint := appearance(c, box, o.Style)
-	return box.Draw(func(p *ui.Painter, r ui.Rect) {
+	box := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(total)).AccessHidden(true)
+	var canvas ui.Element
+	box.Children(func() {
+		canvas = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).AccessHidden(true)
+	})
+	paint := newPlaceholderPaint(box, canvas, o.Style, true)
+	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+		disabled := p.Disabled()
 		clip := p.Visible()
 		if !paintutil.VisibleOverlap(r, clip) {
 			return
@@ -120,6 +186,7 @@ func Paragraph(c *ui.Context, o ParagraphOptions) ui.Element {
 		var frame placeholderFrame
 		painted := false
 		var offset float32
+		rtl := paint.rtl
 		for i := range lines {
 			remaining := r.H - offset
 			if remaining <= 0 {
@@ -137,10 +204,11 @@ func Paragraph(c *ui.Context, o ParagraphOptions) ui.Element {
 				continue
 			}
 			if !painted {
-				frame = paint.frame(c, p, line)
+				frame = paint.frame(p, line, disabled)
 				painted = true
 			}
 			frame.fill(p, line, height/2)
 		}
 	})
+	return box
 }

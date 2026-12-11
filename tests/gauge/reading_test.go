@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/gauge"
-	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestGaugeSettledPaintPreservesExactReading(t *testing.T) {
@@ -41,28 +42,23 @@ func TestGaugeSettledPaintPreservesExactReading(t *testing.T) {
 					},
 				} {
 					t.Run(tc.name, func(t *testing.T) {
-						makeTester := func(o gauge.Options) *ui.Tester {
+						makeHarness := func(o gauge.Options) *testkit.Harness {
 							o.Compact, o.ReduceMotion = compact, reduced
-							// Keep compact custom-range width differences out of the
-							// comparison: the readout is left-aligned in a fixed parent.
-							return ui.NewTester(func(c *ui.Context) {
-								c.SetTheme(themeui.Theme(false))
-								gauge.Gauge(c, o).AlignSelf(ui.Start)
-							}, 480, 240)
+							return testkit.New(t, func() {
+								gauge.Gauge(o).Style(s.AlignSelf(s.Start))
+							}, testkit.WithSize(480, 240))
 						}
-						actual, painted := makeTester(tc.actual), makeTester(tc.painted)
+						actual, painted := makeHarness(tc.actual), makeHarness(tc.painted)
 						actual.Advance(time.Second)
 						painted.Advance(time.Second)
-						fact, ok := actual.AccessByRole(ui.RoleMeter, "")
-						if !ok || fact.Value != tc.fact {
-							t.Fatalf("Gauge fact = %+v, found %t; want %q", fact, ok, tc.fact)
+						fact := actual.MustAccessByRole(ui.RoleMeter, "")
+						if fact.Value != tc.fact {
+							t.Fatalf("Gauge fact = %+v; want %q", fact, tc.fact)
 						}
 						if !bytes.Equal(actual.Image().Pix, painted.Image().Pix) {
 							t.Error("settled Gauge paint differs from the exact supplied reading/band")
 						}
-						if actual.FramePending() {
-							t.Error("settled Gauge still requests frames")
-						}
+						assertGaugeSettled(t, actual)
 					})
 				}
 			})
@@ -87,14 +83,15 @@ func TestGaugeFiniteBoundsAndEqualThresholdStarts(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.o.Label, tc.o.ReduceMotion = "Reading", true
-			tt := ui.NewTester(func(c *ui.Context) { gauge.Gauge(c, tc.o) }, 240, 240)
-			fact, ok := tt.AccessByRole(ui.RoleMeter, "Reading")
+			h := testkit.New(t, func() { gauge.Gauge(tc.o) }, testkit.WithSize(240, 240))
+			fact, ok := h.AccessByRole(ui.RoleMeter, "Reading")
 			if tc.want == "" {
 				if ok {
 					t.Errorf("invalid Gauge exposes meter: %+v", fact)
 				}
-				if group, found := tt.AccessByRole(ui.RoleGroup, "Reading"); !found || group.Value == "" {
-					t.Errorf("invalid Gauge unavailable state = %+v, found %t", group, found)
+				group := h.MustAccessByRole(ui.RoleGroup, "Reading")
+				if group.Value == "" {
+					t.Errorf("invalid Gauge unavailable state = %+v", group)
 				}
 				return
 			}
@@ -106,17 +103,16 @@ func TestGaugeFiniteBoundsAndEqualThresholdStarts(t *testing.T) {
 }
 
 func TestGaugeAnimatedPercentFollowsRingAcrossFiniteRanges(t *testing.T) {
-	makeTester := func(lo, hi float64, compact bool) *ui.Tester {
-		return ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(themeui.Theme(false))
-			gauge.Gauge(c, gauge.Options{
+	makeHarness := func(lo, hi float64, compact bool) *testkit.Harness {
+		return testkit.New(t, func() {
+			gauge.Gauge(gauge.Options{
 				Value: hi, Min: lo, Max: hi, Decimals: 1, Compact: compact,
 				Thresholds: []gauge.GaugeThreshold{
 					{From: lo, Label: "Available", Tone: gauge.GaugeSuccess},
 					{From: hi, Label: "Full", Tone: gauge.GaugeWarning},
 				},
 			})
-		}, 240, 240)
+		}, testkit.WithSize(240, 240))
 	}
 	for _, limits := range []struct {
 		name   string
@@ -127,8 +123,8 @@ func TestGaugeAnimatedPercentFollowsRingAcrossFiniteRanges(t *testing.T) {
 	} {
 		for _, compact := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/compact=%t", limits.name, compact), func(t *testing.T) {
-				actual := makeTester(limits.lo, limits.hi, compact)
-				ordinary := makeTester(0, 100, compact)
+				actual := makeHarness(limits.lo, limits.hi, compact)
+				ordinary := makeHarness(0, 100, compact)
 				for _, step := range []time.Duration{80 * time.Millisecond, 120 * time.Millisecond, time.Second} {
 					actual.Advance(step)
 					ordinary.Advance(step)
@@ -136,13 +132,11 @@ func TestGaugeAnimatedPercentFollowsRingAcrossFiniteRanges(t *testing.T) {
 						t.Errorf("percent readout or threshold diverges from the ring after advancing %s", step)
 					}
 				}
-				fact, ok := actual.AccessByRole(ui.RoleMeter, "")
-				if !ok || fact.Min != limits.lo || fact.Max != limits.hi || fact.Now != limits.hi || fact.Value != "100.0% · Full" {
-					t.Errorf("extreme finite range fact = %+v, found %t", fact, ok)
+				fact := actual.MustAccessByRole(ui.RoleMeter, "")
+				if fact.Min != limits.lo || fact.Max != limits.hi || fact.Now != limits.hi || fact.Value != "100.0% · Full" {
+					t.Errorf("extreme finite range fact = %+v", fact)
 				}
-				if actual.FramePending() {
-					t.Error("extreme finite range still requests frames")
-				}
+				assertGaugeSettled(t, actual)
 			})
 		}
 	}
@@ -159,19 +153,21 @@ func TestGaugeSettledThresholdDoesNotFlashOnRetarget(t *testing.T) {
 		{"exact-upper-endpoint", -1e17, 1, 1, -1e17, "u"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			value := tc.from
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(themeui.Theme(false))
-				gauge.Gauge(c, gauge.Options{
-					Value: value, Min: tc.lo, Max: tc.hi, Unit: tc.unit,
+			value := ui.NewSignal(tc.from)
+			h := testkit.New(t, func() {
+				gauge.Gauge(gauge.Options{
+					ValueFunc:  value.Get,
+					Min:        tc.lo,
+					Max:        tc.hi,
+					Unit:       tc.unit,
 					Thresholds: []gauge.GaugeThreshold{{From: tc.from, Label: "Reached", Tone: gauge.GaugeWarning}},
 				})
-			}, 240, 240)
-			tt.Advance(time.Second)
-			before := bytes.Clone(tt.Image().Pix)
-			value = tc.next
-			tt.Frame()
-			if !bytes.Equal(before, tt.Image().Pix) {
+			}, testkit.WithSize(240, 240))
+			h.Advance(time.Second)
+			before := bytes.Clone(h.Image().Pix)
+			value.Set(tc.next)
+			h.Frame()
+			if !bytes.Equal(before, h.Image().Pix) {
 				t.Error("retarget changed the settled ring, readout or threshold before time advanced")
 			}
 		})

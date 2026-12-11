@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -29,76 +30,198 @@ const (
 	XLarge Size = 32
 )
 
-// Options configures one indeterminate loading circle. Color defaults to the
-// theme's muted text; pass the surrounding text color to match a status row.
-// HideTrack removes the faint full-circle track. ReduceMotion or the system
-// preference slows the orbit instead of implying that the work has stopped.
-// Label defaults to the library's localized Loading label. AccessHidden on the
-// returned element omits redundant semantics beside an existing status label.
+// Options configures one indeterminate loading circle. Color (or ColorFunc)
+// defaults to the active theme's muted text; pass the surrounding text color
+// to match a status row. HideTrack (or HideTrackFunc) removes the faint
+// full-circle track. ReduceMotion (or ReduceMotionFunc) and the window/system
+// preference slow the orbit into discrete steps instead of implying that work
+// has stopped. Label (or LabelFunc) defaults to the library's localized Loading
+// label. Chain AccessHidden(true) on the returned element beside an existing
+// status label.
 type Options struct {
-	Size                    Size
-	Color                   ui.Color
-	Label                   string
-	HideTrack, ReduceMotion bool
+	Size             Size
+	Color            s.Color
+	ColorFunc        func() s.Color
+	Label            string
+	LabelFunc        func() string
+	HideTrack        bool
+	HideTrackFunc    func() bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
 }
 
-// Spinner renders a thin arc with a crisp head. Dark appearances add two trailing glow layers.
-// It uses native paint scheduling, not timers, goroutines or view rebuilds.
-// Offscreen elements do not paint; hidden or inactive windows stop the orbit.
-// The returned progress role is indeterminate and never announces a percentage.
-func Spinner(c *ui.Context, o Options) ui.Element {
-	diameter := float32(o.Size)
-	switch o.Size {
+func resolveSize(sz Size) float32 {
+	switch sz {
 	case XSmall, Small, Medium, Large, XLarge:
+		return float32(sz)
 	default:
-		diameter = float32(Medium)
+		return float32(Medium)
 	}
-	tok := theme.TokensOf(c)
-	ink := o.Color
-	if ink == (ui.Color{}) {
-		ink = tok.Text.Muted
+}
+
+func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
+	if local {
+		return motion.Reduced(true)
 	}
-	track := tok.Border.Hairline
-	if o.HideTrack {
-		track = ui.Transparent
+	if fn != nil {
+		return motion.Reduced(fn)
 	}
-	label := o.Label
-	if label == "" {
-		label = i18n.Text(c, "spinnerLoading", nil)
+	return motion.Reduced(false)
+}
+
+func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
+	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
+		return theme.TokensPtrFor(native)
 	}
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	pace := motion.PaceOf(c, motion.CadenceAmbient)
-	box := ui.Box(c).Size(diameter, diameter).Shrink(0).Role(ui.RoleProgress).Range(0, 1, -1).Label(label)
-	watch := paintutil.BindDisabledWatch(c, box)
-	lastDisabled := ui.Local(box, "spinner-disabled", func() bool { return false })
-	return box.Draw(func(p *ui.Painter, r ui.Rect) {
+	return tok
+}
+
+// Spinner renders a thin arc with a crisp head. Dark appearances add two
+// trailing glow layers. It uses pure paint-time scheduling without goroutines,
+// layout passes, or view rebuilds. Offscreen, hidden, disabled, or inactive
+// indicators stop scheduling frames automatically. The returned progress role
+// is indeterminate and never announces a percentage. The spinner paints on an
+// internal child so callers may chain Draw or DrawOver on the returned element
+// without replacing the spinner graphic.
+func Spinner(o Options) ui.Element {
+	c := ui.Current()
+	diameter := resolveSize(o.Size)
+	tokens := theme.TokensOf()
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	pace := motion.PaceOf(motion.CadenceAmbient)
+
+	box := ui.Box().Style(
+		s.Width(diameter),
+		s.Height(diameter),
+		s.NoShrink(true),
+	).Role(ui.RoleProgress).Range(0, 1, -1)
+
+	switch {
+	case o.LabelFunc != nil:
+		labelFn := o.LabelFunc
+		box.Label(func() string {
+			if v := labelFn(); v != "" {
+				return v
+			}
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "spinnerLoading", nil)
+		})
+	case o.Label != "":
+		box.Label(o.Label)
+	default:
+		box.Label(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "spinnerLoading", nil)
+		})
+	}
+
+	alive := true
+	var (
+		stepCancel func()
+		stepAt     time.Time
+		canvas     ui.Element
+	)
+	cancelStep := func() {
+		if stepCancel != nil {
+			stepCancel()
+			stepCancel = nil
+			stepAt = time.Time{}
+		}
+	}
+	scheduleStep := func(now time.Time, delay time.Duration) {
+		if delay <= 0 {
+			delay = spinnerpaint.ArcReducedStep
+		}
+		at := now.Add(delay)
+		if stepCancel != nil && !at.Before(stepAt) {
+			return
+		}
+		cancelStep()
+		stepAt = at
+		stepCancel = c.After(delay, func() {
+			stepCancel = nil
+			stepAt = time.Time{}
+			if alive && canvas.Valid() {
+				canvas.Repaint()
+			}
+		})
+	}
+
+	ui.OnCleanup(func() {
+		alive = false
+		cancelStep()
+	})
+
+	box.Children(func() {
+		canvas = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).AccessHidden(true)
+	})
+	paintutil.RepaintOnWindowState(canvas)
+
+	curColor := o.Color
+	curHideTrack := o.HideTrack
+	initialized := false
+	ui.Effect(func() {
+		_ = tokens.Get()
+		_ = c.Theme()
+		_ = reduced.Get()
+		_ = pace.Get()
+		if o.ColorFunc != nil {
+			curColor = o.ColorFunc()
+		}
+		if o.HideTrackFunc != nil {
+			curHideTrack = o.HideTrackFunc()
+		}
+		if initialized && canvas.Valid() {
+			canvas.Repaint()
+		}
+		initialized = true
+	})
+
+	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+		disabled := p.Disabled()
 		// MyGo allows an extra paint margin around element bounds.
 		// The spinner has no ink outside its box that needs a frame.
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
+			cancelStep()
 			return
 		}
+		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		ink := curColor
+		if !ink.IsSet() {
+			ink = tok.Text.Muted
+		} else if t := p.Theme(); t != nil {
+			ink = t.Resolve(ink)
+		}
+		track := tok.Border.Hairline
+		if curHideTrack {
+			track = s.Transparent
+		}
 		head := -math.Pi / 2
-		disabled, _ := watch.Sample(c, lastDisabled)
+		isReduced := reduced.Peek() || p.ReduceMotion()
 		if !disabled && paintutil.PaintActive(c, r, p.Visible()) {
 			now := p.Now()
-			if reduced {
+			curPace := pace.Peek()
+			if isReduced {
 				const step = spinnerpaint.ArcReducedStep
-				// Other animations can repaint this window before After.
-				// Use the same phase until the next clock step.
+				// Other animations can repaint this window before the next step.
+				// Keep the same phase until the next discrete step boundary.
 				sample := now.Truncate(step)
-				if fps := pace.EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/step.Seconds() {
-					if delay := float64(time.Second) / float64(fps); delay < 1<<63 {
-						p.After(time.Duration(delay))
+				delay := sample.Add(step).Sub(now)
+				if fps := curPace.EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/step.Seconds() {
+					if paced := float64(time.Second) / float64(fps); paced < 1<<63 {
+						delay = time.Duration(paced)
 					}
-				} else {
-					p.After(sample.Add(step).Sub(now))
 				}
+				scheduleStep(now, delay)
 				now = sample
 			} else {
-				motion.RequestFrame(p, pace)
+				cancelStep()
+				motion.RequestFrame(p, curPace)
 			}
-			head = spinnerpaint.ArcHead(now, reduced)
+			head = spinnerpaint.ArcHead(now, isReduced)
+		} else {
+			cancelStep()
 		}
 		spinnerpaint.PaintArc(p, r, ink, track, head)
 	})
+
+	return box
 }
