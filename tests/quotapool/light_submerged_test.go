@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,19 +22,19 @@ func TestQuotaPoolLightSubmergedWaterVisibility(t *testing.T) {
 			pool := quotapool.Pool{
 				ID:      "p",
 				Label:   "Demo",
-				Icon:    brands.Claude(),
+				Icon:    icons.Flower(),
 				Primary: pct,
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(lightTheme)
-				ui.Row(c).Padding(12).Children(func() {
-					quotapool.Indicator(c.Key("pool"), pool, quotapool.IndicatorOptions{
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(lightTheme)
+				ui.Row().Style(s.Padding(12)).Children(func() {
+					quotapool.Indicator(pool, quotapool.IndicatorOptions{
 						Variant:      quotapool.VariantSubmergedLogo,
 						Size:         72,
 						ReduceMotion: true,
 					})
 				})
-			}, 120, 120)
+			}, testkit.WithSize(120, 120), testkit.WithoutTheme())
 			tt.Frame()
 			img := tt.Image()
 			// Sample lower-side liquid fill inside the basin away from the centered icon.
@@ -62,7 +64,7 @@ func TestQuotaPoolOuterRingProgressVsTrackContrast(t *testing.T) {
 			pool := quotapool.Pool{
 				ID:           "inactive",
 				Label:        "Provider",
-				Icon:         brands.Claude(),
+				Icon:         icons.Flower(),
 				Primary:      60,
 				HasSecondary: true,
 				Secondary:    50,
@@ -70,17 +72,17 @@ func TestQuotaPoolOuterRingProgressVsTrackContrast(t *testing.T) {
 			}
 			const pad = 12
 			const size = 64
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Row(c).Fill().Background(tok.Surface.Canvas).Padding(pad).Children(func() {
-					quotapool.Indicator(c.Key("pool"), pool, quotapool.IndicatorOptions{
+			tt := testkit.New(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
+					quotapool.Indicator(pool, quotapool.IndicatorOptions{
 						Variant:      quotapool.VariantSubmergedLogo,
 						Size:         size,
 						ReduceMotion: true,
 					})
 				})
-			}, 100, 100)
-			tt.Move(95, 95)
+			}, testkit.WithSize(100, 100), testkit.WithoutTheme())
+			tt.MoveTo(ui.Point{X: 95, Y: 95})
 			tt.Frame()
 			img := tt.Image()
 
@@ -96,7 +98,7 @@ func TestQuotaPoolOuterRingProgressVsTrackContrast(t *testing.T) {
 				diff = -diff
 			}
 			if diff < 120 {
-				t.Fatalf("resting inactive 7d outer ring lacks progress-vs-track separation: filled=%+v (sum=%d) empty=%+v (sum=%d) diff=%d",
+				t.Fatalf("resting inactive 7d outer ring lacks contrast between progress and track: filled=%+v (sum=%d) empty=%+v (sum=%d) diff=%d",
 					filled, filledSum, empty, emptySum, diff)
 			}
 		})

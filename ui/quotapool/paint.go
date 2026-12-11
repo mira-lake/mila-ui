@@ -3,6 +3,7 @@ package quotapool
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -12,7 +13,7 @@ import (
 // exception-based quiet Neutral tokens for healthy reserves (or WCAG-verified
 // ToneFromSeed when a custom brand tint is supplied), reserving Warning amber
 // and Danger coral for alert thresholds.
-func semanticToneSpec(tok theme.Tokens, tier metercore.HealthTier, custom ui.Color) theme.Tone {
+func semanticToneSpec(tok *theme.Tokens, tier metercore.HealthTier, custom s.Color) theme.Tone {
 	switch tier {
 	case metercore.HealthDanger:
 		return tok.Status.Danger
@@ -39,7 +40,7 @@ func semanticToneSpec(tok theme.Tokens, tier metercore.HealthTier, custom ui.Col
 	}
 }
 
-func detailBarTone(tok theme.Tokens, tier metercore.HealthTier, custom ui.Color) ui.Color {
+func detailBarTone(tok *theme.Tokens, tier metercore.HealthTier, custom s.Color) s.Color {
 	switch tier {
 	case metercore.HealthUnknown:
 		return tok.Disabled.Border
@@ -48,6 +49,10 @@ func detailBarTone(tok theme.Tokens, tier metercore.HealthTier, custom ui.Color)
 	case metercore.HealthWarn:
 		return tok.Status.Warning.Mark
 	default:
+		// Let the capacity bar resolve symbolic colors against its painter.
+		if custom.Themed() {
+			return custom
+		}
 		if custom.A > 0 {
 			return tok.ToneFromSeed(custom).Mark
 		}
@@ -55,7 +60,7 @@ func detailBarTone(tok theme.Tokens, tier metercore.HealthTier, custom ui.Color)
 	}
 }
 
-func refreshAccentTone(tok theme.Tokens, custom ui.Color) ui.Color {
+func refreshAccentTone(tok *theme.Tokens, custom s.Color) s.Color {
 	if custom.A > 0 {
 		return tok.ToneFromSeed(custom).Text
 	}
@@ -64,8 +69,8 @@ func refreshAccentTone(tok theme.Tokens, custom ui.Color) ui.Color {
 
 type poolPaintParams struct {
 	icon           *ui.SVG
-	color          ui.Color
-	secondaryColor ui.Color
+	color          s.Color
+	secondaryColor s.Color
 	hasSecondary   bool
 	active         bool
 	variant        Variant
@@ -87,12 +92,12 @@ type wavePaths struct {
 
 type poolColors struct {
 	primary                                                               theme.Tone
-	secondaryMark                                                         ui.Color
+	secondaryMark                                                         s.Color
 	light, black                                                          bool
-	borderHairline, borderBase, borderControl, borderStrong, borderSubtle ui.Color
-	disabledBorder, disabledIcon                                          ui.Color
-	surfaceCanvas, surfaceInset, surfaceRaised                            ui.Color
-	textMuted, textPrimary                                                ui.Color
+	borderHairline, borderBase, borderControl, borderStrong, borderSubtle s.Color
+	disabledBorder, disabledIcon                                          s.Color
+	surfaceCanvas, surfaceInset, surfaceRaised                            s.Color
+	textMuted, textPrimary                                                s.Color
 }
 
 func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColors, paths *wavePaths) {
@@ -134,14 +139,14 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 		if g.HasCornerBadge {
 			strokeArc(p, paths, g.CX, g.CY, g.RingR, g.RingStroke, g.ArcStart, g.ArcStart+g.ArcSpan, trackColor, false)
 		} else {
-			p.Stroke(ringRect, trackColor, (g.Side-1)/2, g.RingStroke)
+			p.Border(ringRect, trackColor, g.RingStroke, (g.Side-1)/2)
 		}
 		spec := metercore.ResolveSecondaryArc(g.ArcStart, g.ArcSpan, params.secondaryFrac, params.secondaryTier, g.HasCornerBadge)
 		switch spec.Kind {
 		case metercore.SecondaryArcDashedUnknown:
 			strokeArc(p, paths, g.CX, g.CY, g.RingR, max(1.2, g.RingStroke*0.76), spec.StartAngle, spec.EndAngle, colors.disabledBorder, true)
 		case metercore.SecondaryArcFullCircle:
-			p.Stroke(ringRect, ringFill, (g.Side-1)/2, g.RingStroke)
+			p.Border(ringRect, ringFill, g.RingStroke, (g.Side-1)/2)
 		case metercore.SecondaryArcPartial:
 			strokeArc(p, paths, g.CX, g.CY, g.RingR, g.RingStroke, spec.StartAngle, spec.EndAngle, ringFill, false)
 		case metercore.SecondaryArcDepletedDanger:
@@ -159,7 +164,7 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 		if g.HasCornerBadge {
 			strokeArc(p, paths, g.CX, g.CY, g.RingR, rimStroke, g.ArcStart, g.ArcStart+g.ArcSpan, rimColor, false)
 		} else {
-			p.Stroke(ringRect, rimColor, (g.Side-1)/2, rimStroke)
+			p.Border(ringRect, rimColor, rimStroke, (g.Side-1)/2)
 		}
 	}
 
@@ -249,10 +254,10 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 		p.Clip(innerRect, g.InnerR, func() {
 			p.Fill(ui.Rect{X: innerRect.X, Y: innerRect.Y + innerRect.H - g.DepletedBarH, W: innerRect.W, H: g.DepletedBarH}, priTone.Mark, 0)
 		})
-		p.Stroke(innerRect, priTone.Border, g.InnerR, 0.9)
+		p.Border(innerRect, priTone.Border, 0.9, g.InnerR)
 	}
 
-	// 3. Variant B: centered brand mark with crisp wet/dry dual-tone cut along the wave.
+	// 3. Centered brand mark with crisp wet/dry dual-tone cut along the wave.
 	if params.variant == VariantSubmergedLogo && params.icon != nil {
 		iconRect := fromCoreRect(g.LogoIconRect)
 		aboveColor := colors.disabledIcon
@@ -273,12 +278,12 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 		})
 	}
 
-	// 4. Variant A: upper-right provider corner badge sitting inside the reserved arc gap.
+	// 4. Upper-right provider corner badge sitting inside the reserved arc gap.
 	if g.HasCornerBadge {
 		p.Fill(fromCoreRect(g.BadgeHaloRect), colors.surfaceCanvas, g.BadgeHaloR)
 		badgeRect := fromCoreRect(g.BadgeRect)
 		p.Fill(badgeRect, colors.surfaceRaised, g.BadgeR)
-		p.Stroke(badgeRect, colors.borderBase, g.BadgeR, 0.85)
+		p.Border(badgeRect, colors.borderBase, 0.85, g.BadgeR)
 		p.Icon(params.icon, fromCoreRect(g.BadgeIconRect), colors.textPrimary)
 	}
 }
@@ -295,7 +300,7 @@ func closeWave(path *ui.Path, box metercore.Rect) {
 	path.LineTo(br[0], br[1]).LineTo(bl[0], bl[1]).Close()
 }
 
-func strokeArc(p *ui.Painter, paths *wavePaths, cx, cy, radius, stroke float32, startAngle, endAngle float64, color ui.Color, dashed bool) {
+func strokeArc(p *ui.Painter, paths *wavePaths, cx, cy, radius, stroke float32, startAngle, endAngle float64, color s.Color, dashed bool) {
 	paths.arcBuf = metercore.SampleArc(paths.arcBuf, cx, cy, radius, startAngle, endAngle, dashed)
 	if len(paths.arcBuf) == 0 {
 		return

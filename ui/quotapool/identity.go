@@ -1,35 +1,194 @@
 package quotapool
 
-import "github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+import (
+	"math"
+	"reflect"
+	"slices"
 
-func resolveRailPoolsInto(local *railLocal, pools []Pool) ([]metercore.ResolvedRailPool, []Pool) {
-	local.poolBuf = append(local.poolBuf[:0], pools...)
-	clear(local.poolBuf[len(pools):cap(local.poolBuf)])
-	local.inputBuf = local.inputBuf[:0]
-	for i := range local.poolBuf {
-		local.inputBuf = append(local.inputBuf, metercore.RailPoolInput{
-			ID:       local.poolBuf[i].ID,
-			Disabled: local.poolBuf[i].Disabled,
-		})
-	}
-	local.resolvedBuf, local.reservedMap = metercore.ResolveRailPools(local.resolvedBuf, local.reservedMap, local.inputBuf)
-	return local.resolvedBuf, local.poolBuf
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+)
+
+// PoolSource supplies a snapshot or a reactive quota reading.
+type PoolSource interface {
+	Pool | func() Pool | *ui.Signal[Pool] | *ui.Memo[Pool] | *ui.Async[Pool]
 }
 
-func (s *RailState) owns(key metercore.RailSource) bool {
-	return s.sel.Owns(s.OpenID, key)
+func option[T any](value T, read func() T) func() T {
+	if read != nil {
+		return read
+	}
+	return func() T { return value }
 }
 
-// reconcileOpen updates the public ID of a retained source, or closes the
-// card if its source is unavailable. Retirement also drops the exit layer.
-func (s *RailState) reconcileOpen(rows []metercore.ResolvedRailPool, o RailOptions, disabled bool) bool {
-	res := s.sel.ReconcileOpen(&s.OpenID, &s.Pinned, rows, o.OpenOnHover, disabled)
-	if res.ResetTimers {
-		s.hoverDwell.Reset()
-		s.leaveGrace.Reset()
+// Copy mutable host data at publication. Updates and callbacks can reuse their
+// own slices without changing the selected reading partway through an action.
+func clonePool(p Pool) Pool {
+	if p.Icon != nil {
+		icon := *p.Icon
+		p.Icon = &icon
 	}
-	if res.OpenChanged && o.OnOpenChange != nil {
-		o.OnOpenChange(s.OpenID, s.Pinned)
+	p.Groups = slices.Clone(p.Groups)
+	for i := range p.Groups {
+		wins := slices.Clone(p.Groups[i].Windows)
+		for j, w := range wins {
+			if w.Elapsed != nil {
+				v := *w.Elapsed
+				wins[j].Elapsed = &v
+			}
+		}
+		p.Groups[i].Windows = wins
 	}
-	return res.Retired
+	return p
+}
+
+type footerReader struct {
+	src ui.Reader[Pool]
+	id  string
+}
+
+func (r *footerReader) Get() Pool {
+	if r.src != nil {
+		if p := r.src.Get(); p.ID == r.id {
+			return clonePool(p)
+		}
+	}
+	return Pool{}
+}
+
+func (r *footerReader) Peek() Pool {
+	if r.src != nil {
+		if p := r.src.Peek(); p.ID == r.id {
+			return clonePool(p)
+		}
+	}
+	return Pool{}
+}
+
+func samePool(a, b Pool) bool {
+	return a.ID == b.ID && a.Label == b.Label && a.Account == b.Account && a.Updated == b.Updated &&
+		sameIcon(a.Icon, b.Icon) && a.Badge == b.Badge && equalNumber(a.Primary, b.Primary) && a.PrimaryUnknown == b.PrimaryUnknown &&
+		a.HasSecondary == b.HasSecondary && equalNumber(a.Secondary, b.Secondary) && a.SecondaryUnknown == b.SecondaryUnknown &&
+		equalNumber(a.WarnAt, b.WarnAt) && equalNumber(a.DangerAt, b.DangerAt) && a.Color == b.Color &&
+		a.SecondaryColor == b.SecondaryColor && a.Active == b.Active && a.Refreshing == b.Refreshing && a.Disabled == b.Disabled &&
+		sameGroups(a.Groups, b.Groups)
+}
+
+func sameIcon(a, b *ui.SVG) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+
+func sameGroups(a, b []Group) bool {
+	// The memo sees the same immutable group slice when a notification
+	// reused its previous snapshot. No second traversal is needed.
+	if len(a) > 0 && len(a) == len(b) && &a[0] == &b[0] {
+		return true
+	}
+	return slices.EqualFunc(a, b, func(x, y Group) bool {
+		return x.ID == y.ID && x.Title == y.Title && x.Subtitle == y.Subtitle && slices.EqualFunc(x.Windows, y.Windows, sameWindow)
+	})
+}
+
+// A repeated non-finite reading must not invalidate a mounted card.
+func equalNumber(a, b float64) bool { return a == b || math.IsNaN(a) && math.IsNaN(b) }
+
+func sameWindow(a, b Window) bool {
+	if a.Elapsed != b.Elapsed && (a.Elapsed == nil || b.Elapsed == nil || !equalNumber(*a.Elapsed, *b.Elapsed)) {
+		return false
+	}
+	return a.ID == b.ID && a.Label == b.Label && equalNumber(a.Remaining, b.Remaining) && a.Unknown == b.Unknown &&
+		a.ValueText == b.ValueText && a.ValueLabel == b.ValueLabel && a.Detail == b.Detail && a.Meta == b.Meta &&
+		a.Color == b.Color && equalNumber(a.WarnAt, b.WarnAt) && equalNumber(a.DangerAt, b.DangerAt)
+}
+
+func source[V PoolSource](v V) ui.Reader[Pool] {
+	var read func() Pool
+	switch x := any(v).(type) {
+	case Pool:
+		return ui.NewSignalFunc(clonePool(x), samePool)
+	case func() Pool:
+		read = x
+	case ui.Reader[Pool]:
+		if !reflect.ValueOf(x).IsNil() {
+			read = x.Get
+		}
+	}
+	if read == nil {
+		return ui.NewSignalFunc(Pool{}, samePool)
+	}
+	var published Pool
+	var initialized bool
+	return ui.NewMemoFunc(func() Pool {
+		next := read()
+		if !initialized || !samePool(published, next) {
+			published = clonePool(next)
+			initialized = true
+		}
+		return published
+	}, samePool)
+}
+
+type railSnapshot struct {
+	pools []Pool
+	rows  []metercore.ResolvedRailPool
+	keys  []metercore.RailSource
+	index map[metercore.RailSource]int
+}
+
+func snapshot(pools []Pool) *railSnapshot {
+	snap := &railSnapshot{
+		pools: make([]Pool, len(pools)),
+		keys:  make([]metercore.RailSource, len(pools)),
+		index: make(map[metercore.RailSource]int, len(pools)),
+	}
+	in := make([]metercore.RailPoolInput, len(pools))
+	for i, p := range pools {
+		snap.pools[i] = clonePool(p)
+		in[i] = metercore.RailPoolInput{ID: p.ID, Disabled: p.Disabled}
+	}
+	snap.rows, _ = metercore.ResolveRailPools(nil, nil, in)
+	for i, row := range snap.rows {
+		snap.index[row.Key] = i
+		snap.keys[i] = row.Key
+	}
+	return snap
+}
+
+func railSource[V ui.ListValue[Pool]](v V) ui.Reader[*railSnapshot] {
+	var read func() []Pool
+	switch x := any(v).(type) {
+	case []Pool:
+		return ui.NewSignal(snapshot(x))
+	case func() []Pool:
+		read = x
+	case ui.Reader[[]Pool]:
+		if !reflect.ValueOf(x).IsNil() {
+			read = x.Get
+		}
+	}
+	if read == nil {
+		return ui.NewSignal(snapshot(nil))
+	}
+	var published *railSnapshot
+	return ui.NewMemo(func() *railSnapshot {
+		pools := read()
+		if published == nil || !slices.EqualFunc(published.pools, pools, samePool) {
+			published = snapshot(pools)
+		}
+		return published
+	})
+}
+
+func (sn *railSnapshot) row(k metercore.RailSource) *metercore.ResolvedRailPool {
+	if i, ok := sn.index[k]; ok {
+		return &sn.rows[i]
+	}
+	return nil
+}
+
+func (sn *railSnapshot) pool(k metercore.RailSource) Pool {
+	if i, ok := sn.index[k]; ok {
+		return sn.pools[i]
+	}
+	return Pool{Disabled: true}
 }

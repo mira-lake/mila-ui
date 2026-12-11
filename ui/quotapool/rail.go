@@ -1,532 +1,435 @@
 package quotapool
 
 import (
-	"math"
-	"sync/atomic"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	hoverOpenDelay      = overlay.HoverOpenDelay
-	hoverRefreshDelay   = 140 * time.Millisecond
-	hoverCloseDelay     = overlay.HoverPanelCloseDelay
-	popoverExitDuration = overlay.ExitDuration
-)
+const hoverRefreshDelay = 140 * time.Millisecond
 
-var nextRailToken atomic.Uint64
-
-type railMountKey struct{}
-type railAnchorLayoutKey struct{}
-
-type railMountOwner struct {
+type railOwner struct {
 	state    *RailState
-	fallback *fallbackRailState
+	revision uint64
 }
 
-func retireRailOwner(owner railMountOwner) {
-	if owner.fallback != nil {
-		_ = owner.fallback.Close()
-		return
-	}
-	if owner.state != nil {
-		owner.state.Close()
-	}
+type railAction struct {
+	owner      railOwner
+	generation uint64
 }
 
-type fallbackRailState struct {
-	state RailState
-	pool  *handlepool.Pool
+type rail struct {
+	c                                *ui.Context
+	o                                RailOptions
+	root                             ui.Element
+	host                             *host
+	state                            *RailState
+	owner                            ui.Reader[railOwner]
+	data                             ui.Reader[*railSnapshot]
+	selected                         *ui.Selector[metercore.RailSource]
+	shown                            *ui.Signal[metercore.RailSource]
+	still                            ui.Reader[bool]
+	disabled, horizontal, preview    func() bool
+	onChange                         func() func(string, bool)
+	onRefresh                        func() func(Pool)
+	overRail, overCard, focusCard    *ui.Signal[bool]
+	hovered, focused, pressing       *railItem
+	dwell                            *overlay.HoverDwell
+	leave                            *overlay.LeaveGrace
+	cancelRefresh                    func()
+	alive, queued, keyboard, exiting bool
 }
 
-// Close resets fallback popover state and returns its borrowed scroll handle.
-func (f *fallbackRailState) Close() error {
-	f.state.Close()
-	if f.pool != nil {
-		f.pool.Put(f.state.Scroll.Handle)
-		f.state.Scroll.Handle = ui.Handle{}
-	}
-	return nil
+type railItem struct {
+	rail      *rail
+	key       metercore.RailSource
+	pool      ui.Reader[Pool]
+	face      ui.Element
+	visible   ui.Reader[bool]
+	pressed   *ui.Signal[bool]
+	auxiliary bool
 }
 
-type railLocal struct {
-	owner       motionOwner
-	lastHovered metercore.RailSource
-	token       uint64
-	bottom      metercore.BottomAlignState
-	exitUntil   time.Time
-	poolBuf     []Pool
-	inputBuf    []metercore.RailPoolInput
-	resolvedBuf []metercore.ResolvedRailPool
-	reservedMap map[string]int
-}
-
-// RailState retains scroll position and detail-card presentation state for one
-// mounted [Rail] instance. Keep one RailState per window/rail and call [Close]
-// when the owning surface is disposed.
-type RailState struct {
-	Scroll ui.ScrollState
-	// OpenID is the current public pool ID. An open card follows its
-	// anonymous position or explicit ID occurrence when its alias changes.
-	OpenID string
-	// Pinned identifies a click-selected or programmatically opened card
-	// with a close button. A click-selected card can still close on pointer exit.
-	Pinned bool
-
-	sel        metercore.RailSelection
-	hoverDwell overlay.HoverDwell
-	leaveGrace overlay.LeaveGrace
-}
-
-// Close resets open popover state and transient hover timers. Call it when the
-// owning view or window is disposed.
-func (s *RailState) Close() {
-	if s == nil {
-		return
-	}
-	s.sel.Close(&s.OpenID, &s.Pinned)
-	s.hoverDwell.Reset()
-	s.leaveGrace.Reset()
-}
-
-// Open opens and pins the card addressed by id in the next build, even if
-// the same public ID previously addressed a different pool.
-func (s *RailState) Open(id string) {
-	if s == nil {
-		return
-	}
-	s.sel.Open(&s.OpenID, &s.Pinned, id)
-	s.hoverDwell.Reset()
-	s.leaveGrace.Reset()
-}
-
-// Dismiss closes any open detail card, pinned or hovered.
-func (s *RailState) Dismiss() {
-	if s == nil {
-		return
-	}
-	s.sel.Dismiss(&s.OpenID, &s.Pinned)
-	s.hoverDwell.Reset()
-	s.leaveGrace.Reset()
-}
-
-// Rail renders a vertical subscription quota pool rail (52 DIP wide by default).
-// Give it a bounded height. In a vertical ui.Column with siblings, use
-// Rail(...).Grow(1).MinHeight(0) to take the remaining height, or place it in
-// a fixed-height container. Overflowing pools scroll within that height.
-// Click a pool to open its anchored detail card, then hover over another pool
-// to switch immediately. [RailOptions.OpenOnHover] also allows opening the
-// first card by hovering. A nil state uses element-local fallback state scoped
-// to the mounted rail lifetime.
-func Rail(c *ui.Context, state *RailState, pools []Pool, o RailOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	width := metercore.PositiveOr(o.Width, DefaultRailWidth)
-	poolSize := metercore.ClampPoolSize(o.PoolSize, DefaultSize)
-	gap := metercore.PositiveOr(o.Gap, 10)
-	cardWidth := metercore.PositiveOr(o.CardWidth, defaultCardWidth)
-	cardMaxH := metercore.PositiveOrZero(o.CardMaxHeight)
-
-	label := o.Label
-	if label == "" {
-		label = i18n.Text(c, "quotaPoolRailLabel", nil)
-	}
-
-	root := ui.Box(c).Width(width).FillHeight().MinHeight(0).Shrink(0).
-		Role(ui.RoleGroup).Label(label)
-
-	var owner railMountOwner
-	if state == nil {
-		pool := handlepool.For(c)
-		fallback := ui.Local(root, "quotapool-rail-fallback", func() fallbackRailState {
-			return fallbackRailState{pool: pool}
-		})
-		fallback.pool = pool
-		if fallback.state.Scroll.Handle == (ui.Handle{}) {
-			fallback.state.Scroll.Handle = pool.Take()
+// Rail builds a scrollable strip of quota indicators with an anchored detail
+// card. Give vertical rails a bounded height, horizontal rails a bounded width.
+// A nil state uses a private viewport and selection for the mount lifetime.
+func Rail[V ui.ListValue[Pool]](state *RailState, pools V, o RailOptions) ui.Element {
+	c := ui.Current()
+	data := railSource(pools)
+	readState := option(state, o.StateFunc)
+	fallback := &RailState{}
+	// A direct source can change away and back before the event flushes.
+	// Invalidate its outstanding presses without rebuilding a retained owner.
+	var revision uint64
+	owner := ui.NewMemoFunc(func() railOwner {
+		st := readState()
+		if st == nil {
+			st = fallback
 		}
-		state = &fallback.state
-		owner = railMountOwner{fallback: fallback}
-	} else {
-		owner = railMountOwner{state: state}
-	}
-
-	local := ui.Local(root, "quotapool-rail-local", func() railLocal {
-		return railLocal{
-			token:  nextRailToken.Add(1),
-			bottom: metercore.BottomAlignState{WasAtBottom: true},
+		revision++
+		return railOwner{st, revision}
+	}, nil)
+	horizontal := option(o.Horizontal, o.HorizontalFunc)
+	width := option(o.Width, o.WidthFunc)
+	label := option(o.Label, o.LabelFunc)
+	root := ui.Box().Style(s.NoShrink(true), s.MinWidth(0), s.MinHeight(0), s.Dynamic(func() s.Attr {
+		w := metercore.PositiveOr(width(), DefaultRailWidth)
+		if horizontal() {
+			return s.Of(s.Width(s.Fill), s.Height(w))
 		}
+		return s.Of(s.Width(w), s.Height(s.Fill))
+	})).Role(ui.RoleGroup).Label(func() string {
+		if l := label(); l != "" {
+			return l
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "quotaPoolRailLabel", nil)
 	})
-
-	resolved, snapPools := resolveRailPoolsInto(local, pools)
-	railDisabled := c.WindowHidden() || o.Disabled || root.IsDisabled() || local.owner.disabled
-	requestedOpen := state.OpenID != "" && state.OpenID != state.sel.BoundID
-	if state.reconcileOpen(resolved, o, railDisabled) {
-		local.exitUntil = time.Time{}
-	} else if requestedOpen {
-		// A stationary pointer must leave its trigger before it can switch
-		// away from the host's new selection.
-		state.sel.SuppressHover = local.lastHovered
-	}
-	local.lastHovered = metercore.RailSource{}
-
-	commitOpen := func(entry *metercore.ResolvedRailPool, pinned, browsing bool) bool {
-		res := state.sel.CommitOpen(&state.OpenID, &state.Pinned, entry, pinned, browsing)
-		if res.ResetTimers {
-			state.hoverDwell.Reset()
-			state.leaveGrace.Reset()
-		}
-		if o.OnOpenChange != nil && res.OpenChanged {
-			o.OnOpenChange(state.OpenID, state.Pinned)
-		}
-		return entry != nil && res.Switched && state.owns(entry.Key)
-	}
-	requestRefresh := func(entry *metercore.ResolvedRailPool) {
-		if entry != nil && state.owns(entry.Key) && o.OnRefresh != nil {
-			state.sel.PendingRefresh = metercore.RailRefresh{}
-			o.OnRefresh(snapPools[entry.Index])
-		}
-	}
-
-	now := c.Now()
-	prefs := c.Preferences()
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	live := !railDisabled && motionInView(c, root)
-	still := reduced || !live
-	if still {
-		local.exitUntil = time.Time{}
-	}
-	canHover := prefs.AnyHover() && live
-	dismissPopover := func() {
-		if !still {
-			local.exitUntil = c.Now().Add(popoverExitDuration)
-		}
-		commitOpen(nil, false, false)
-		c.Invalidate()
-	}
-	viewportH := root.Bounds().H
-	if o.AlignBottom {
-		alignRailBottom(c, state, local, viewportH, len(snapPools))
-	}
-
-	hasAbove, hasBelow := metercore.RailScrollIndicators(state.Scroll.Y, state.Scroll.MaxY)
-
-	var (
-		openAnchor         ui.Element
-		openRow            *metercore.ResolvedRailPool
-		hoveredRow         *metercore.ResolvedRailPool
-		hoveredAnchor      ui.Element
-		clickedAnyPool     bool
-		dismissedThisFrame bool
-		anyFocusVisible    bool
-		pointerOnRail      bool
-		poolPressed        bool
-		focusCard          bool
-	)
-
-	nudgeStep := poolSize + gap
-
+	h := observeHost(root)
+	disabled := option(o.Disabled, o.DisabledFunc)
+	root.AccessDisabled(disabled)
+	red := motion.Reduced(option(o.ReduceMotion, o.ReduceMotionFunc))
 	root.Children(func() {
-		c.Key("quotapool-rail-scroll")
-		sc := ui.Scroll(c).Fill().Scrollbars(false)
-		if !live && state.Scroll.Scrolling() {
-			// TrackScroll advances a glide and requests frames. Keep its destination
-			// in the caller's ScrollState until the rail has a visible layout.
-			sc.Bind(&state.Scroll.Handle)
-		} else {
-			sc.TrackScroll(&state.Scroll)
-		}
-		local.owner.watch = paintutil.WatchDisabledHandle(c, &state.Scroll.Handle)
-		sc.Draw(func(_ *ui.Painter, _ ui.Rect) { local.owner.disabledAtPaint(c) })
-		mount.Bind(c, sc, railMountKey{}, owner, retireRailOwner)
-		if grad, ok := railFadeMask(tok, hasAbove, hasBelow); ok {
-			sc.MaskLinearGradient(grad)
-		}
-
-		sc.Children(func() {
-			col := ui.Column(c).FillWidth().Padding(10, 0).Gap(gap).AlignItems(ui.Center)
-			if o.AlignBottom && viewportH > 0 {
-				col.MinHeight(viewportH).Justify(ui.End)
+		ui.DynamicOn(func() *RailState { return owner.Get().state }, func(st *RailState) {
+			inner := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Disabled(disabled)
+			r := &rail{
+				c: c, root: inner, host: h, state: st, owner: owner, data: data, o: o, alive: true,
+				disabled: disabled, horizontal: horizontal, preview: option(o.OpenOnHover, o.OpenOnHoverFunc),
+				onChange: option(o.OnOpenChange, o.OnOpenChangeFunc), onRefresh: option(o.OnRefresh, o.OnRefreshFunc),
+				overRail: ui.NewSignal(false), overCard: ui.NewSignal(false).OwnedWrite(), focusCard: ui.NewSignal(false).OwnedWrite(),
+				dwell: overlay.NewHoverDwell(), leave: overlay.NewLeaveGrace(),
+				shown: ui.NewSignal(metercore.RailSource{}).OwnedWrite(),
 			}
-			col.Children(func() {
-				for i := range resolved {
-					entry := &resolved[i]
-					pool := snapPools[entry.Index]
-					if railDisabled {
-						pool.Disabled = true
-					}
-					c.Key(poolItemKeyString(entry.Key.Native))
-					isOpen := state.owns(entry.Key)
-					btn := Indicator(c, pool, IndicatorOptions{
-						Variant:      o.Variant,
-						Size:         poolSize,
-						HidePercent:  o.HidePercent,
-						Selected:     isOpen,
-						Interactive:  true,
-						ReduceMotion: o.ReduceMotion,
-					})
-					itemDisabled := railDisabled || pool.Disabled || btn.IsDisabled()
-					btn.HasPopup(ui.PopupDialog).Expanded(isOpen && !itemDisabled)
-					btnHovered := !itemDisabled && btn.Hovered()
-					btnFocusVis := !itemDisabled && btn.FocusVisible()
-					if btnFocusVis {
-						anyFocusVisible = true
-					}
-					targetX := metercore.RailItemTargetX(itemDisabled, reduced, btnHovered, btnFocusVis, isOpen)
-					var tx float32
-					if still || itemDisabled || !btn.InView() {
-						tx = btn.Jump("qp-rail-x", targetX)
-					} else {
-						tx = btn.AnimateTo("qp-rail-x", targetX, hoverScaleSpring)
-					}
-					if math.Abs(float64(tx)) > 0.04 {
-						btn.Translate(tx, 0)
-					}
-					if entry.Key == state.sel.RestoreFocus && !itemDisabled && !railAnchorUnavailable(c, root, btn) {
-						btn.Focus()
-					}
-					if !itemDisabled {
-						if btnHovered {
-							local.lastHovered = entry.Key
-							hoveredRow = entry
-							hoveredAnchor = btn
-							poolPressed = btn.Pressed()
-						}
-						if btn.Clicked() {
-							clickedAnyPool = true
-							if state.owns(entry.Key) && state.Pinned {
-								state.sel.SuppressHover = entry.Key
-								dismissPopover()
-							} else {
-								focusCard = btnFocusVis
-								refreshPending := state.sel.PendingRefresh.Key == entry.Key
-								// Only pointer clicks enter hover-browsing auto-close;
-								// semantic press and keyboard activation stay open cleanly.
-								if commitOpen(entry, true, btnHovered) || refreshPending {
-									requestRefresh(entry)
-								}
-								c.Invalidate()
-							}
-						}
-					}
-					if state.owns(entry.Key) {
-						openAnchor = btn
-						openRow = entry
-					}
-				}
+			// Closing the previous host must not freeze a new mount.
+			mountedAt := st.value().Peek().generation
+			r.still = ui.NewMemo(func() bool {
+				sel := st.value().Get()
+				return sel.closed && sel.generation != mountedAt || red.Get() || !r.c.WindowActive().Get() || r.c.WindowHidden().Get() || h.disabled.Get() || disabled()
+			})
+			r.selected = ui.NewSelector(ui.NewMemo(func() metercore.RailSource { return st.value().Get().key }))
+			inner.OnHover(r.overRail.Set).ObserveInput(r.observePress).OnPressOutside(r.cancelPress)
+			inner.Children(r.strip)
+			r.watch()
+			ui.OnCleanup(func() {
+				r.alive = false
+				r.resetTimers()
+				st.Close()
 			})
 		})
-
-		pointerOnRail = !railDisabled && root.Hovered()
-		railHovered := live && (pointerOnRail || anyFocusVisible)
-		// Hover micro-nudge chevrons when pools overflow vertically.
-		if railHovered && hasAbove {
-			c.Key("quotapool-rail-nudge-up")
-			renderRailNudge(c, tok, true, width, i18n.Text(c, "quotaPoolScrollUp", nil), func() {
-				target := max(float32(0), state.Scroll.Y-nudgeStep)
-				scrollRailTo(&state.Scroll, target, reduced)
-				c.Invalidate()
-			})
-		}
-		if railHovered && hasBelow {
-			c.Key("quotapool-rail-nudge-down")
-			renderRailNudge(c, tok, false, width, i18n.Text(c, "quotaPoolScrollDown", nil), func() {
-				target := min(state.Scroll.MaxY, state.Scroll.Y+nudgeStep)
-				scrollRailTo(&state.Scroll, target, reduced)
-				c.Invalidate()
-			})
-		}
 	})
-
-	// Focus restoration applies to the first build after dismissal.
-	state.sel.RestoreFocus = metercore.RailSource{}
-
-	// Validate open anchor visibility and availability after item layout/build.
-	if openRow != nil && !state.owns(openRow.Key) {
-		openRow = nil
-	}
-	if openRow != nil && railAnchorUnavailable(c, root, openAnchor) {
-		commitOpen(nil, false, false)
-		local.exitUntil = time.Time{}
-		openRow = nil
-		dismissedThisFrame = true
-	}
-
-	pointerOnCard, cardFocused, dismissedByCard := renderRailPopover(c, root, openAnchor, state, local, snapPools, o, railPopoverInput{
-		row: openRow, hoveredRow: hoveredRow,
-		width: cardWidth, maxHeight: cardMaxH, now: now, still: still,
-		focus: focusCard, clickedPool: clickedAnyPool,
-	}, dismissPopover, requestRefresh)
-	dismissedThisFrame = dismissedThisFrame || dismissedByCard
-
-	// Clear hover suppression once the pointer leaves the explicitly dismissed icon.
-	state.sel.ClearStaleHoverSuppression(hoveredRow)
-
-	if state.OpenID != state.sel.BoundID {
-		// A host callback requested another public ID during this build.
-		c.Invalidate()
-		return root
-	}
-	if !canHover || railDisabled || clickedAnyPool || dismissedThisFrame {
-		state.sel.HoverCandidate = metercore.RailSource{}
-		state.hoverDwell.Reset()
-		state.leaveGrace.Reset()
-		state.sel.PendingRefresh = metercore.RailRefresh{}
-		return root
-	}
-
-	// Switch the displayed card immediately. Delay only the host refresh, so
-	// another switch or dismissal can discard requests for pass-through pools.
-	canSwitch := (state.OpenID != "" || o.OpenOnHover) && !poolPressed && !pointerOnCard && !cardFocused
-	switch {
-	case !canSwitch || hoveredRow == nil || state.owns(hoveredRow.Key) || hoveredRow.Key == state.sel.SuppressHover:
-		state.sel.HoverCandidate = metercore.RailSource{}
-		state.hoverDwell.Reset()
-	case state.OpenID != "":
-		if commitOpen(hoveredRow, state.Pinned, true) && o.OnRefresh != nil {
-			state.sel.PendingRefresh = metercore.RailRefresh{Key: hoveredRow.Key, At: now.Add(hoverRefreshDelay)}
-		}
-		c.Invalidate()
-	default:
-		if state.sel.HoverCandidate != hoveredRow.Key {
-			state.sel.HoverCandidate = hoveredRow.Key
-			state.hoverDwell.Reset()
-		}
-		if state.hoverDwell.ReadyOn(c, hoveredAnchor, overlay.HoverDelay(c, hoverOpenDelay, overlay.HoverOpenFloor)) {
-			if commitOpen(hoveredRow, false, false) {
-				requestRefresh(hoveredRow)
-			}
-			c.Invalidate()
-		}
-	}
-
-	// Keep the same card live while crossing the gap. Programmatic opens
-	// remain pinned until a user switches pools or dismisses them.
-	if state.sel.ShouldAutoClose(state.OpenID, state.Pinned, openRow, pointerOnRail, pointerOnCard, cardFocused, openAnchor.FocusVisible()) {
-		if !state.leaveGrace.Hold(c, now, hoverCloseDelay) {
-			dismissPopover()
-		}
-	} else {
-		state.leaveGrace.Reset()
-	}
-
-	switch action, wait := state.sel.StepPendingRefresh(state.OpenID, now, o.OnRefresh != nil); action {
-	case metercore.RefreshActionWait:
-		c.After(wait)
-	case metercore.RefreshActionFire:
-		requestRefresh(openRow)
-		c.Invalidate()
-	}
-
 	return root
 }
 
-func alignRailBottom(c *ui.Context, state *RailState, local *railLocal, viewportH float32, poolCount int) {
-	act := local.bottom.Step(viewportH, poolCount, state.Scroll.Y, state.Scroll.MaxY)
-	if act.ScheduleImmediate {
-		c.After(0)
-	}
-	if act.ShouldScroll {
-		scrollRailTo(&state.Scroll, act.ScrollToY, true)
-	}
-	if act.Invalidate {
-		c.Invalidate()
-	}
+func (r *rail) action() railAction {
+	return railAction{r.owner.Peek(), r.state.value().Peek().generation}
 }
 
-func railAnchorUnavailable(c *ui.Context, root, anchor ui.Element) bool {
-	if !anchor.Valid() || anchor.IsDisabled() {
-		return true
-	}
-	if metercore.RailAnchorClipped(toCoreRect(root.Bounds()), toCoreRect(anchor.Bounds())) {
-		return true
-	}
-	// InView reads the last committed layout. Give a newly built anchor
-	// one frame to acquire bounds, including when it starts hidden.
-	recheckAt := ui.Local(anchor, railAnchorLayoutKey{}, func() time.Time {
-		return c.Now().Add(time.Nanosecond)
-	})
-	if anchor.InView() {
-		*recheckAt = time.Time{}
-		return false
-	}
-	if wait := recheckAt.Sub(c.Now()); wait > 0 {
-		c.After(wait)
-		return false
-	}
-	return true
+func (r *rail) available() bool {
+	return r.alive && r.owner.Peek().state == r.state && !r.host.syncDisabled() && !ui.Untrack(r.disabled) && !r.c.WindowHidden().Peek()
 }
 
-func railFadeMask(tok theme.Tokens, hasAbove, hasBelow bool) (ui.LinearGradient, bool) {
-	if !hasAbove && !hasBelow {
-		return ui.LinearGradient{}, false
-	}
-	solid := tok.Text.Primary
-	clear := ui.Transparent
-	stops := make([]ui.GradientStop, 0, 4)
-	if hasAbove {
-		stops = append(stops,
-			ui.GradientStop{At: 0, Color: clear},
-			ui.GradientStop{At: 0.08, Color: solid},
-		)
-	} else {
-		stops = append(stops, ui.GradientStop{At: 0, Color: solid})
-	}
-	if hasBelow {
-		stops = append(stops,
-			ui.GradientStop{At: 0.92, Color: solid},
-			ui.GradientStop{At: 1, Color: clear},
-		)
-	} else {
-		stops = append(stops, ui.GradientStop{At: 1, Color: solid})
-	}
-	return ui.LinearGradient{Angle: 180, Stops: stops}, true
+func (r *rail) canHover() bool {
+	return r.available() && r.c.WindowActive().Peek() && ui.Untrack(r.c.Preferences).AnyHover()
 }
 
-func renderRailNudge(c *ui.Context, tok theme.Tokens, up bool, railWidth float32, label string, onClick func()) {
-	const btnW float32 = 26
-	start := max(float32(0), (railWidth-btnW)/2)
-	// The rail capsule scrolls the pool strip and owns its absolute hit target.
-	btn := ui.ButtonBase(c).Absolute().Start(start).Size(btnW, 14).Radius(theme.RadiusPill).
-		Background(tok.Surface.Overlay).Border(theme.BorderWidthBase, tok.Border.Base).
-		AlignItems(ui.Center).Justify(ui.Center).
-		Cursor(ui.CursorPointer).TabStop(false).KeepFocus().
-		Label(label)
-	tok.Shadow.Subtle.Apply(btn)
-	if up {
-		btn.Top(3)
-	} else {
-		btn.Bottom(3)
+func (r *rail) watch() {
+	type input struct {
+		snap                                             *railSnapshot
+		sel                                              selection
+		disabled, preview, active, hover, refresh, still bool
 	}
-	if btn.Hovered() {
-		btn.Background(tok.Surface.Hover)
-	}
-	btn.OnClick(onClick)
-	icon := icons.ChevronDown()
-	if up {
-		icon = icons.ChevronUp()
-	}
-	btn.Children(func() {
-		ui.Icon(c, icon).Size(10, 10).TextColor(tok.Text.Muted).AccessHidden(true)
-	})
-}
-
-func scrollRailTo(scroll *ui.ScrollState, y float32, reduced bool) {
-	if reduced {
-		if scroll.Scrolling() {
-			*scroll = ui.ScrollState{Handle: scroll.Handle, MaxX: scroll.MaxX, MaxY: scroll.MaxY}
+	ui.Watch(func() input {
+		return input{r.data.Get(), r.state.value().Get(),
+			r.disabled() || r.host.disabled.Get() || r.c.WindowHidden().Get(),
+			r.preview(), r.c.WindowActive().Get(), r.c.Preferences().AnyHover(), r.onRefresh() != nil, r.still.Get()}
+	}, func(in, prev input) {
+		if !r.alive {
+			return
 		}
-		scroll.X, scroll.Y = 0, y
+		cur := in.sel
+		core := &r.state.core
+		res := core.ReconcileOpen(&cur.id, &cur.pinned, in.snap.rows, in.preview, in.disabled)
+		cur.key = core.OpenKey
+		if res.ResetTimers || !in.active || !in.hover || in.sel.generation != prev.sel.generation {
+			r.resetTimers()
+			if in.sel.generation != prev.sel.generation && r.hovered != nil {
+				core.SuppressHover = r.hovered.key
+			}
+		}
+		if !in.refresh {
+			r.stopRefresh()
+		}
+		if in.disabled || in.still || res.Retired || cur.key.Present || in.sel.generation != prev.sel.generation {
+			r.exiting = false
+		}
+		if !r.exiting {
+			r.shown.Set(cur.key)
+		}
+		if cur != in.sel {
+			r.state.selection.Set(cur)
+		}
+		if res.OpenChanged {
+			r.notify(cur)
+		}
+		if in.preview != prev.preview || in.active != prev.active || in.hover != prev.hover {
+			r.queueHover()
+		}
+	})
+	ui.Watch(func() bool {
+		cur := r.state.value().Get()
+		if !cur.key.Present || !r.c.WindowActive().Get() || !r.c.Preferences().AnyHover() {
+			return false
+		}
+		return r.state.core.ShouldAutoClose(cur.id, cur.pinned, r.data.Get().row(cur.key), r.overRail.Get(), r.overCard.Get(), r.focusCard.Get(), r.root.FocusWithin() && r.focused != nil && r.focused.face.FocusVisible())
+	}, func(closeSoon, _ bool) {
+		if !closeSoon {
+			r.leave.Reset()
+			return
+		}
+		r.leave.Start(overlay.HoverPanelCloseDelay, func() {
+			if r.canHover() && !r.overRail.Peek() && !r.overCard.Peek() && !r.focusCard.Peek() {
+				r.dismiss(true)
+			}
+		})
+	})
+}
+
+func (r *rail) notify(cur selection) {
+	if fn := ui.Untrack(r.onChange); fn != nil {
+		fn(cur.id, cur.pinned)
+	}
+}
+
+func (r *rail) resetTimers() {
+	r.dwell.Reset()
+	r.leave.Reset()
+	r.stopRefresh()
+}
+
+func (r *rail) stopRefresh() {
+	if r.cancelRefresh != nil {
+		r.cancelRefresh()
+		r.cancelRefresh = nil
+	}
+	r.state.core.PendingRefresh = metercore.RailRefresh{}
+}
+
+func (r *rail) dismiss(fade bool) {
+	cur := r.state.selection.Peek()
+	if !cur.key.Present {
 		return
 	}
-	scroll.ScrollTo(0, y, ui.Smooth)
+	r.resetTimers()
+	r.exiting = fade && !r.still.Peek() && r.available()
+	if !r.exiting {
+		r.shown.Set(metercore.RailSource{})
+	}
+	r.state.core.CommitOpen(&cur.id, &cur.pinned, nil, false, false)
+	cur.key = metercore.RailSource{}
+	r.state.selection.Set(cur)
+	r.notify(cur)
+}
+
+func (item *railItem) available() bool {
+	r := item.rail
+	if !r.available() || !item.face.Valid() || !item.visible.Peek() {
+		return false
+	}
+	row := r.data.Peek().row(item.key)
+	return row != nil && !row.Disabled
+}
+
+func (item *railItem) owns() bool {
+	return item.available() && item.rail.state.selection.Peek().key == item.key
+}
+
+func (item *railItem) selectPool(pinned, browsing, delay bool) {
+	if !item.available() {
+		return
+	}
+	r := item.rail
+	sn := r.data.Peek()
+	row := sn.row(item.key)
+	st := r.state
+	cur := st.selection.Peek()
+	pending := st.core.PendingRefresh.Key == item.key
+	r.resetTimers()
+	result := st.core.CommitOpen(&cur.id, &cur.pinned, row, pinned, browsing)
+	cur.key = row.Key
+	cur.closed = false
+	r.exiting = false
+	st.selection.Set(cur)
+	if result.OpenChanged {
+		r.notify(cur)
+	}
+	if (!result.Switched && !pending) || !r.alive || st.selection.Peek() != cur || !r.available() {
+		return
+	}
+	if delay {
+		if ui.Untrack(r.onRefresh) != nil {
+			st.core.PendingRefresh = metercore.RailRefresh{Key: item.key, At: r.c.Now().Add(hoverRefreshDelay)}
+			item.stepRefresh()
+		}
+	} else if fn := ui.Untrack(r.onRefresh); fn != nil {
+		fn(clonePool(sn.pools[row.Index]))
+	}
+}
+
+func (item *railItem) refresh() {
+	if !item.owns() {
+		return
+	}
+	r := item.rail
+	r.stopRefresh()
+	if fn := ui.Untrack(r.onRefresh); fn != nil {
+		fn(clonePool(item.pool.Peek()))
+	}
+}
+
+func (item *railItem) stepRefresh() {
+	r := item.rail
+	if !item.owns() || !r.canHover() {
+		return
+	}
+	st := r.state
+	action, wait := st.core.StepPendingRefresh(st.selection.Peek().id, r.c.Now(), ui.Untrack(r.onRefresh) != nil)
+	switch action {
+	case metercore.RefreshActionWait:
+		r.cancelRefresh = r.c.After(wait, func() {
+			r.cancelRefresh = nil
+			if r.alive && st.core.PendingRefresh.Key == item.key {
+				item.stepRefresh()
+			}
+		})
+	case metercore.RefreshActionFire:
+		item.refresh()
+	}
+}
+
+// Another button can steal capture without sending a cancel to the
+// original trigger. End its pressed pose and suppress the incidental hover.
+func (r *rail) cancelPress() {
+	if r.pressing != nil {
+		r.pressing.pressed.Set(false)
+		r.pressing = nil
+	}
+}
+
+func (r *rail) observePress(ev ui.InputEvent) {
+	if ev.Kind != ui.InputPointerDown {
+		return
+	}
+	r.dwell.Reset()
+	r.cancelPress()
+
+}
+
+func (item *railItem) bind(face ui.Element, pressed *ui.Signal[bool]) {
+	r := item.rail
+	item.face, item.pressed = face, pressed
+	item.visible = face.InView(ui.InViewOptions{})
+	face.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerPress {
+			item.auxiliary = ev.Button != 0
+		} else if ev.Kind == ui.PointerCancel || ev.Kind == ui.PointerRelease && r.hovered != item {
+			r.c.Post(func() {
+				if r.hovered != item {
+					item.auxiliary = false
+				}
+			})
+		}
+	})
+	face.OnPress(func(down bool) {
+		pressed.Set(down)
+		if down {
+			r.pressing = item
+		} else if r.pressing == item {
+			r.pressing = nil
+		}
+	})
+	face.HasPopup(ui.PopupDialog).Expanded(func() bool { return r.selected.Is(item.key) })
+	face.OnFocus(func(in bool) {
+		if in {
+			r.focused = item
+		} else if r.focused == item {
+			r.focused = nil
+		}
+	})
+	bindAction(face, r.action, item.available, func(pointer bool) {
+		cur := r.state.selection.Peek()
+		if cur.key == item.key && cur.pinned {
+			r.state.core.SuppressHover = item.key
+			r.dismiss(true)
+			return
+		}
+		r.keyboard = !pointer && ui.Untrack(face.FocusVisible)
+		item.selectPool(true, pointer, false)
+	})
+	ui.OnCleanup(func() {
+		if r.hovered == item {
+			r.hovered = nil
+			r.dwell.Reset()
+		}
+		if r.focused == item {
+			r.focused = nil
+		}
+		if r.pressing == item {
+			r.pressing = nil
+		}
+	})
+	ui.Show(func() bool { return r.shown.Get() == item.key }, item.popover)
+}
+
+func (item *railItem) hover(in bool) {
+	r := item.rail
+	if in {
+		r.hovered = item
+	} else if r.hovered == item {
+		r.hovered = nil
+		item.auxiliary = false
+	}
+	r.queueHover()
+}
+
+// Coalesce the move and press of one click before applying hover handoff.
+func (r *rail) queueHover() {
+	if r.queued || !r.alive {
+		return
+	}
+	r.queued = true
+	r.c.Post(func() {
+		r.queued = false
+		if !r.alive {
+			return
+		}
+		item := r.hovered
+		core := &r.state.core
+		var row *metercore.ResolvedRailPool
+		if item != nil {
+			row = r.data.Peek().row(item.key)
+		}
+		core.ClearStaleHoverSuppression(row)
+		if item == nil || item.auxiliary || !item.available() || !r.canHover() || r.pressing != nil || r.overCard.Peek() || r.focusCard.Peek() || item.key == core.SuppressHover || item.key == core.OpenKey {
+			r.dwell.Reset()
+			return
+		}
+		cur := r.state.selection.Peek()
+		if cur.key.Present {
+			item.selectPool(cur.pinned, true, true)
+		} else if ui.Untrack(r.preview) {
+			if core.HoverCandidate != item.key {
+				r.dwell.Reset()
+				core.HoverCandidate = item.key
+			}
+			r.dwell.StartOn(item.face, overlay.HoverDelay(overlay.HoverOpenDelay, overlay.HoverOpenFloor), func() {
+				if r.hovered == item && r.canHover() && !item.pressed.Peek() && ui.Untrack(r.preview) && !r.state.selection.Peek().key.Present {
+					item.selectPool(false, false, false)
+				}
+			})
+		}
+	})
 }

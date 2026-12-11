@@ -1,480 +1,249 @@
 package quotapool
 
 import (
-	"math"
-	"strings"
-	"time"
-
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const defaultCardWidth float32 = 316
 
-type cardKeyScratch struct {
-	ids       []string
-	groupKeys []metercore.OccurrenceKey
-	groupSeen map[string]int
-	winKeys   []metercore.OccurrenceKey
-	winSeen   map[string]int
+type detail struct {
+	c     *ui.Context
+	host  *host
+	pool  ui.Reader[Pool]
+	still ui.Reader[bool]
+	mode  func() DisplayMode
+	o     DetailCardOptions
+	item  *railItem
 }
 
-// DetailCard renders the full multi-window breakdown for a subscription [Pool]
-// using compact ReadingRow-04 capacity bars (6-DIP tracks with optional elapsed
-// cycle reference markers). Multiple [Group] entries are separated cleanly so
-// dual-bucket providers (such as a primary pool plus a secondary Claude/GPT
-// bucket) remain scannable without crowding the compact rail icon.
-//
-// By default DetailCard sizes naturally to fit all groups without clipping or
-// scrollbars. Set [DetailCardOptions.MaxHeight] only when bounding the card to
-// a constrained container or viewport height.
-func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
-	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
-	tok := theme.TokensOf(c)
-	width := metercore.PositiveOr(o.Width, defaultCardWidth)
-	maxH := metercore.PositiveOrZero(o.MaxHeight)
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	refreshing := pool.Refreshing
-	refreshTone := refreshAccentTone(tok, pool.Color)
+func (card *detail) available() bool {
+	return !card.host.syncDisabled() && !card.pool.Peek().Disabled && (card.item == nil || card.item.owns())
+}
 
-	groups := resolvedGroups(c, pool)
-	card := ui.Column(c).Width(width).MinWidth(0).
-		Padding(14, 16).Gap(11)
-	tok.ApplyFloating(card)
-	keyScratch := ui.Local(card, "quotapool-card-keys", func() cardKeyScratch { return cardKeyScratch{} })
-	disabled := pool.Disabled || card.IsDisabled()
-	rowReduced := reduced || disabled || !motionInView(c, card)
-	if maxH > 0 {
-		card.MaxHeight(maxH).Clip()
+type cardAction struct {
+	id   string
+	rail railAction
+}
+
+func (card *detail) owner() cardAction {
+	v := cardAction{id: card.pool.Peek().ID}
+	if card.item != nil {
+		v.rail = card.item.rail.action()
 	}
+	return v
+}
 
-	var refreshOwner *motionOwner
-	if !reduced && (refreshing || o.ShowClose && o.OnClose != nil) {
-		owner := bindMotionOwner(c, card)
-		rowReduced = rowReduced || owner.disabled
-		if refreshing && !rowReduced {
-			refreshOwner = owner
-		}
-		radius := tok.Radius.Panel
-		card.Draw(func(p *ui.Painter, r ui.Rect) {
-			strip := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: min(2, r.H)}
-			if owner.disabledAtPaint(c) || refreshOwner == nil || !paintutil.VisibleOverlap(strip, p.Visible()) {
-				return
-			}
-			prog := float32(metercore.CyclePhase(p.Now(), 950*time.Millisecond))
-			p.Clip(r, radius, func() {
-				segW := r.W * 0.38
-				x0 := r.X - segW + (r.W+segW)*prog
-				bar := ui.Rect{X: x0, Y: r.Y, W: segW, H: 2}
-				grad := ui.LinearGradient{
-					Angle: 90,
-					Stops: []ui.GradientStop{
-						{At: 0, Color: ui.Transparent},
-						{At: 0.5, Color: refreshTone},
-						{At: 1, Color: ui.Transparent},
-					},
-				}
-				p.FillGradient(bar, grad, 1)
-			})
-			motion.RequestFrame(p, ambientPace)
-		})
-	}
+// DetailCard renders the grouped quota breakdown with compact capacity bars.
+// MaxHeight bounds the scrolling body while the header and footer stay visible.
+func DetailCard[V PoolSource](pool V, o DetailCardOptions) ui.Element {
+	return buildCard(source(pool), o, nil)
+}
 
-	renderGroups := func() {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(13).Children(func() {
-			multiGroup := len(groups) > 1
-			keyScratch.ids = keyScratch.ids[:0]
-			for i := range groups {
-				keyScratch.ids = append(keyScratch.ids, groups[i].ID)
+func buildCard(pool ui.Reader[Pool], o DetailCardOptions, item *railItem) ui.Element {
+	width := option(o.Width, o.WidthFunc)
+	height := option(o.MaxHeight, o.MaxHeightFunc)
+	bounded := func() bool { return metercore.PositiveOrZero(height()) > 0 }
+	root := ui.Column()
+	h := observeHost(root)
+	disabled := func() bool { return pool.Get().Disabled }
+	card := &detail{c: ui.Current(), item: item, host: h, pool: pool, o: o, mode: option(o.DisplayMode, o.DisplayModeFunc),
+		still: h.still(root, disabled, option(o.ReduceMotion, o.ReduceMotionFunc))}
+	root.Style(s.MinWidth(0), s.Width(func() s.Length { return s.Px(metercore.PositiveOr(width(), defaultCardWidth)) }),
+		s.Dynamic(func() s.Attr {
+			floating := h.tokens.Get().FloatingStyle()
+			if bounded() {
+				return s.Of(floating, s.MaxHeight(height()), s.Overflow(s.Clip))
 			}
-			keyScratch.groupKeys, keyScratch.groupSeen = metercore.ResolveOccurrenceKeys(keyScratch.groupKeys, keyScratch.groupSeen, keyScratch.ids)
-			for gi, grp := range groups {
-				if gi > 0 {
-					divider.Divider(c, divider.Options{Hairline: true, Decorative: true})
-				}
-				c.Key(cardOccurrenceKeyString("group", keyScratch.groupKeys[gi]))
-				ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-					if multiGroup || grp.Title != "" || grp.Subtitle != "" {
-						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(6).Children(func() {
-							if grp.Title != "" {
-								ui.Text(c, grp.Title).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").
-									FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary)
-							}
-							if grp.Subtitle != "" {
-								ui.Text(c, grp.Subtitle).Grow(1).Basis(0).MinWidth(0).SingleLine().Ellipsis("…").
-									TextAlign(ui.End).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-							}
-						})
-					}
-					keyScratch.ids = keyScratch.ids[:0]
-					for i := range grp.Windows {
-						keyScratch.ids = append(keyScratch.ids, grp.Windows[i].ID)
-					}
-					keyScratch.winKeys, keyScratch.winSeen = metercore.ResolveOccurrenceKeys(keyScratch.winKeys, keyScratch.winSeen, keyScratch.ids)
-					for wi, w := range grp.Windows {
-						c.Key(cardOccurrenceKeyString("window", keyScratch.winKeys[wi]))
-						renderWindowRow(c, pool, w, o.DisplayMode, rowReduced)
-					}
-				})
+			return floating
+		})).MaterialFunc(func() ui.Material { return h.tokens.Get().FloatingMaterial() })
+	root.Children(func() {
+		ui.Column().Disabled(disabled).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1), s.Padding(14, 16), s.Gap(11)).Children(func() {
+			card.header()
+			type bodyKey struct {
+				id     string
+				scroll bool
 			}
-		})
-	}
-
-	card.Children(func() {
-		// Header: brand icon, subscription title, optional account/status subtitle, refresh & close controls.
-		ui.Row(c).FillWidth().MinWidth(0).Shrink(0).AlignItems(ui.Center).Gap(8).Children(func() {
-			if pool.Icon != nil {
-				ui.Box(c).Size(24, 24).Shrink(0).Radius(tok.Radius.Control).Center().
-					Background(tok.Surface.Inset).
-					AccessHidden(true).
-					Children(func() {
-						ui.Icon(c, pool.Icon).Size(14, 14).TextColor(tok.Text.Primary).AccessHidden(true)
-					})
-			}
-
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(1).Children(func() {
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
-					title := pool.Label
-					if title == "" {
-						title = i18n.Text(c, "quotaPoolLabel", nil)
-					}
-					ui.Text(c, title).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").
-						FontSize(tok.Typography.Body).FontWeight(600).LineHeight(1.25)
-					if badgeText := metercore.ShortBadgeText(pool.Badge); badgeText != "" {
-						tag.Tag(c, badgeText, tag.Options{
-							Size:       tag.TagMicro,
-							Borderless: true,
-						})
-					}
-				})
-				statusMeta := pool.Updated
-				if refreshing {
-					statusMeta = i18n.Text(c, "quotaPoolRefreshing", nil)
-				}
-				if sub := metercore.JoinNonEmpty(" · ", pool.Account, statusMeta); sub != "" {
-					subColor := tok.Text.Muted
-					if refreshing {
-						subColor = refreshTone
-					}
-					txt := ui.Text(c, sub).FillWidth().MinWidth(0).SingleLine().Ellipsis("…").
-						FontSize(tok.Typography.Caption).TextColor(subColor).LineHeight(1.25)
-					if refreshing {
-						txt.Role(ui.RoleStatus)
-					}
+			ui.DynamicOn(func() bodyKey { return bodyKey{pool.Get().ID, bounded()} }, func(k bodyKey) {
+				if k.scroll {
+					ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1)).Scrollbars(false).Children(card.groups)
+				} else {
+					card.groups()
 				}
 			})
-
-			hasModeToggle := o.OnDisplayModeChange != nil
-			hasRefresh := o.OnRefresh != nil || refreshing
-			hasClose := o.ShowClose && o.OnClose != nil
-			if hasModeToggle || hasRefresh || hasClose {
-				ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(4).Children(func() {
-					if hasModeToggle {
-						c.Key("quotapool-card-display-mode")
-						renderCardDisplayModeTag(c, tok, o.DisplayMode, disabled, rowReduced, o.OnDisplayModeChange)
-					}
-					if hasRefresh || hasClose {
-						ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(2).Children(func() {
-							if hasRefresh {
-								c.Key("quotapool-card-refresh")
-								renderCardRefreshButton(c, tok, refreshTone, refreshing, refreshOwner, disabled, rowReduced, o.OnRefresh)
-							}
-							if hasClose {
-								c.Key("quotapool-card-close")
-								closeLabel := i18n.Text(c, "quotaPoolCloseDetail", nil)
-								button.IconButton(c, closeLabel, icons.X(), button.Style{
-									Variant:      button.Quiet,
-									Size:         button.Small,
-									ReduceMotion: rowReduced,
-								}).OnClick(o.OnClose)
-							}
-						})
-					}
-				})
-			}
+			card.footer()
 		})
-
-		// Body: generous full-height layout; only wraps in a scrollbar-free scroll
-		// container when explicitly height-bounded (such as viewport clamping).
-		if maxH > 0 {
-			ui.Scroll(c).FillWidth().MinWidth(0).MinHeight(0).Shrink(1).Scrollbars(false).Children(renderGroups)
-		} else {
-			renderGroups()
-		}
-
-		if o.RenderFooter != nil {
-			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(11).Children(func() {
-				divider.Divider(c, divider.Options{Hairline: true, Decorative: true})
-				o.RenderFooter(pool)
-			})
-		}
 	})
-
-	return card
+	card.sweep(root)
+	return root
 }
 
-func renderCardDisplayModeTag(c *ui.Context, tok theme.Tokens, mode DisplayMode, disabled, reduced bool, onChange func(DisplayMode)) {
-	isRemaining := mode == DisplayRemaining
-	nextMode := DisplayMode(metercore.NextDisplayMode(metercore.DisplayMode(mode)))
-	shortKey := "quotaPoolModeUsed"
-	actionKey := "quotaPoolModeSwitchToRemaining"
-	tone := tok.Status.Neutral
-	dotColor := tok.Text.Muted
-	if isRemaining {
-		shortKey = "quotaPoolModeRemaining"
-		actionKey = "quotaPoolModeSwitchToUsed"
-		tone = tok.Status.Info
-		dotColor = tone.Fill
-	}
-	shortText := i18n.Text(c, shortKey, nil)
-	actionLabel := i18n.Text(c, actionKey, nil)
-
-	btn := button.Button(c, shortText, button.Options{
-		Style: button.Style{
-			Size: button.Mini, Variant: button.Quiet,
-			Disabled: disabled || onChange == nil, ReduceMotion: reduced,
-		},
-	}).Height(22).Padding(0, 7).PaddingStart(16).
-		FontSize(tok.Typography.Micro).FontWeight(600).
-		Label(actionLabel).Tooltip(actionLabel).KeepFocus()
-
-	bg, fg, edge := tone.Surface, tone.Text, tone.Border
-	switch {
-	case btn.IsDisabled():
-		bg = tok.Disabled.Surface
-		fg = tok.Text.Muted
-		edge = tok.Disabled.Border
-		dotColor = tok.Text.Muted
-	case btn.Pressed():
-		bg = tone.SurfacePressed
-		if !isRemaining {
-			fg = tok.Text.Primary
-		}
-	case btn.Hovered():
-		bg = tone.SurfaceHover
-		if !isRemaining {
-			fg = tok.Text.Primary
-		}
-	}
-	if !btn.IsDisabled() {
-		btn.Cursor(ui.CursorPointer).OnClick(func() {
-			onChange(nextMode)
-		})
-	}
-	btn.Background(bg).BorderColor(edge).TextColor(fg)
-	rtl := c.Direction() == ui.RightToLeft
-	btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		const dotSize = 5
-		x := r.X + 6
-		if rtl {
-			x = r.X + r.W - 6 - dotSize
-		}
-		p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-dotSize)/2, W: dotSize, H: dotSize}, dotColor, theme.RadiusPill)
-	})
-}
-
-func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Color, refreshing bool, owner *motionOwner, disabled, reduced bool, onRefresh func()) {
-	label := i18n.Text(c, "quotaPoolRefreshDetail", nil)
-	glyph := icons.RefreshCw()
-	if refreshing {
-		glyph = nil
-	}
-	btn := button.IconButton(c, label, glyph, button.Style{
-		Size: button.Compact, Variant: button.Quiet,
-		Disabled: disabled || (onRefresh == nil && !refreshing), ReduceMotion: reduced,
-	}).KeepFocus().Busy(refreshing)
-	if onRefresh != nil && !btn.IsDisabled() {
-		btn.Cursor(ui.CursorPointer).OnClick(onRefresh)
-	}
-	if !refreshing {
-		if !btn.IsDisabled() && !btn.Hovered() && !btn.Pressed() {
-			btn.TextColor(tok.Text.Muted)
-		}
+func (card *detail) footer() {
+	o := card.o
+	if o.RenderFooter == nil && o.RenderFooterFunc == nil {
 		return
 	}
 
-	pace := motion.PaceOf(c, motion.CadenceAmbient)
-	track := tok.Border.Hairline
-	btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		const size = float32(spinner.XSmall)
-		arc := ui.Rect{X: r.X + (r.W-size)/2, Y: r.Y + (r.H-size)/2, W: size, H: size}
-		if !paintutil.VisibleOverlap(arc, p.Visible()) {
+	// A delivery can replace a closure with one from the same factory.
+	// Give each builder its own identity, independent of telemetry updates.
+	type builder struct{ render func(ui.Reader[Pool]) }
+	read := option(o.RenderFooter, o.RenderFooterFunc)
+	slot := ui.NewMemo(func() *builder {
+		if render := read(); render != nil {
+			return &builder{render}
+		}
+		return nil
+	})
+	type key struct {
+		id   string
+		slot *builder
+	}
+	ui.DynamicOn(func() key { return key{card.pool.Get().ID, slot.Get()} }, func(k key) {
+		if k.slot == nil {
 			return
 		}
-		head := -math.Pi / 2
-		if owner != nil && !owner.disabledAtPaint(c) {
-			head += metercore.CyclePhase(p.Now(), 720*time.Millisecond) * 2 * math.Pi
-			motion.RequestFrame(p, pace)
-		}
-		spinnerpaint.PaintArc(p, arc, refreshTone, track, head)
+		pool := &footerReader{src: card.pool, id: k.id}
+		ui.OnCleanup(func() { pool.src = nil })
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(11)).Children(func() {
+			divider.Divider(divider.Options{Hairline: true, Decorative: true})
+			k.slot.render(pool)
+		})
 	})
 }
 
-func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduced bool) {
-	tok := theme.TokensOf(c)
-	proj := metercore.ProjectWindow(metercore.WindowInput{
-		ID:         w.ID,
-		Label:      w.Label,
-		Remaining:  w.Remaining,
-		Unknown:    w.Unknown,
-		ValueText:  w.ValueText,
-		ValueLabel: w.ValueLabel,
-		Elapsed:    w.Elapsed,
-		Detail:     w.Detail,
-		Meta:       w.Meta,
-		WarnAt:     w.WarnAt,
-		DangerAt:   w.DangerAt,
-	}, pool.WarnAt, pool.DangerAt, metercore.DisplayMode(mode))
-
-	barColor := detailBarTone(tok, proj.Tier, w.Color)
-	var ref *float64
-	var elapsedText string
-	if proj.HasElapsed {
-		marker := proj.ReferenceMarker
-		ref = &marker
-		elapsedText = i18n.Text(c, "quotaPoolCycleElapsed", map[string]any{"percent": proj.ElapsedRounded})
-	}
-
-	var activeTip, otherTip, activeScale string
-	if proj.Tier != metercore.HealthUnknown {
-		if proj.IsRemaining {
-			activeScale = i18n.Text(c, "quotaPoolLeft", nil)
-			activeTip = i18n.Text(c, "quotaPoolRemainingTip", map[string]any{"value": proj.ActivePercentText})
-			otherTip = i18n.Text(c, "quotaPoolUsedTip", map[string]any{"value": proj.UsedPercentText})
-		} else {
-			activeScale = i18n.Text(c, "quotaPoolUsed", nil)
-			activeTip = i18n.Text(c, "quotaPoolUsedTip", map[string]any{"value": proj.ActivePercentText})
-			otherTip = i18n.Text(c, "quotaPoolRemainingTip", map[string]any{"value": proj.RemainingPercentText})
-		}
-	}
-
-	// Explicit semantic reading for CapacityBar so screen readers unambiguously
-	// match the plotted scale (used vs remaining) with its complement and cycle elapsed.
-	var readingBuf [3]string
-	readingParts := readingBuf[:0]
-	if proj.Tier == metercore.HealthUnknown {
-		readingParts = append(readingParts, i18n.Text(c, "quotaPoolUnknown", nil))
-	} else {
-		readingParts = append(readingParts, activeScale, otherTip)
-	}
-	if proj.HasElapsed {
-		readingParts = append(readingParts, elapsedText)
-	}
-	barText := strings.Join(readingParts, " · ")
-
-	var tipBuf [6]string
-	tipParts := tipBuf[:0]
-	if w.Label != "" {
-		tipParts = append(tipParts, w.Label)
-	}
-	if proj.Tier == metercore.HealthUnknown {
-		tipParts = append(tipParts, i18n.Text(c, "quotaPoolUnknown", nil))
-	} else {
-		tipParts = append(tipParts, activeTip, otherTip)
-	}
-	if proj.HasElapsed {
-		tipParts = append(tipParts, elapsedText)
-	}
-	if w.Detail != "" {
-		tipParts = append(tipParts, w.Detail)
-	}
-	if w.Meta != "" {
-		tipParts = append(tipParts, w.Meta)
-	}
-	barTip := strings.Join(tipParts, " · ")
-
-	ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(theme.SpaceControl).Children(func() {
-			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Clip().AlignItems(ui.Baseline).Gap(5).Children(func() {
-				ui.Text(c, w.Label).MinWidth(0).Shrink(2).SingleLine().Ellipsis("…").
-					FontSize(tok.Typography.Caption).FontWeight(500).LineHeight(theme.LineHeightCaption)
-				if proj.InlineNote != "" {
-					ui.Text(c, "·").Shrink(0).SingleLine().
-						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(theme.LineHeightCaption).
-						AccessHidden(true)
-					ui.Text(c, proj.InlineNote).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").
-						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(theme.LineHeightCaption)
-				}
-			})
-			ui.Row(c).MinWidth(0).Shrink(0).AlignItems(ui.Baseline).Gap(theme.SpaceInline).Children(func() {
-				if w.ValueLabel != "" {
-					ui.Text(c, w.ValueLabel).SingleLine().
-						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(theme.LineHeightCaption)
-				}
-				ui.Text(c, proj.ValueText).SingleLine().
-					FontSize(tok.Typography.Caption).FontWeight(600).FontFeatures("tnum").LineHeight(theme.LineHeightCaption)
-			})
+func (card *detail) header() {
+	tokens, pool, o := card.host.tokens, card.pool.Get, card.o
+	refresh, closeCard := option(o.OnRefresh, o.OnRefreshFunc), option(o.OnClose, o.OnCloseFunc)
+	showClose := option(o.ShowClose, o.ShowCloseFunc)
+	modeAction := option(o.OnDisplayModeChange, o.OnDisplayModeChangeFunc)
+	hasMode := func() bool { return modeAction() != nil }
+	hasRefresh := func() bool { return refresh() != nil || pool().Refreshing }
+	hasClose := func() bool { return showClose() && closeCard() != nil }
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Box().Style(s.Width(24), s.Height(24), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(s.Radius(tok.Radius.Control), s.Background(tok.Surface.Inset))
+			})).
+			Hidden(func() bool { return pool().Icon == nil }).AccessHidden(true).Children(func() {
+			ui.Icon(func() *ui.SVG { return pool().Icon }).Style(s.Width(14), s.Height(14), s.TextColor(func() s.Color { return tokens.Get().Text.Primary })).AccessHidden(true)
 		})
-
-		ui.Box(c).FillWidth().MinWidth(0).Children(func() {
-			bar := meter.CapacityBar(c, meter.CapacityBarOptions{
-				Label:        w.Label,
-				Text:         barText,
-				Value:        proj.BarValue,
-				Capacity:     100,
-				Unknown:      proj.Tier == metercore.HealthUnknown,
-				Reference:    ref,
-				Color:        barColor,
-				Size:         meter.CapacityBarCompact,
-				ReduceMotion: reduced,
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Text(func() string {
+					if title := pool().Label; title != "" {
+						return title
+					}
+					return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolLabel", nil)
+				}).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"), s.FontSize(func() float32 { return tokens.Get().Typography.Body }), s.FontWeight(600), s.LineHeight(1.25))
+				badge := func() string { return metercore.ShortBadgeText(pool().Badge) }
+				ui.Show(func() bool { return badge() != "" }, func() { tag.Tag(badge, tag.Options{Size: tag.TagMicro, Borderless: true}) })
 			})
-			bar.Tooltip(barTip)
-			if proj.HasElapsed {
-				tickTip := i18n.Text(c, "quotaPoolCycleElapsedTip", map[string]any{"percent": proj.ElapsedRounded})
-				const tickHitW float32 = 12
-				barW := bar.LayoutBounds().W
-				if barW <= 0 {
-					barW = bar.Bounds().W
+			status := func() string {
+				p := pool()
+				meta := p.Updated
+				if p.Refreshing {
+					meta = i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolRefreshing", nil)
 				}
-				c.Key("elapsed-tick")
-				tick := ui.Box(c).Absolute().Top(0).Bottom(0).Width(tickHitW).
-					Tooltip(tickTip).AccessHidden(true)
-				if left, ok := metercore.ElapsedTickLeft(barW, proj.ReferenceMarker, tickHitW); ok {
-					tick.Left(left)
-				} else {
-					tick.LeftPercent(float32(proj.ReferenceMarker)).Translate(-tickHitW/2, 0)
-				}
+				return metercore.JoinNonEmpty(" · ", p.Account, meta)
 			}
+			sub := ui.Text(status).Hidden(func() bool { return status() == "" }).Style(
+				s.Width(s.Fill), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.LineHeight(1.25),
+				s.FontSize(func() float32 { return tokens.Get().Typography.Caption }), s.TextColor(func() s.Color {
+					tok := tokens.Get()
+					if p := pool(); p.Refreshing {
+						return refreshAccentTone(tok, tok.Native.Resolve(p.Color))
+					}
+					return tok.Text.Muted
+				}))
+			ui.Watch(func() bool { return pool().Refreshing }, func(on, _ bool) {
+				if on {
+					sub.Role(ui.RoleStatus)
+				} else {
+					sub.Role(ui.RoleText)
+				}
+			})
+		})
+		ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Hidden(func() bool { return !hasMode() && !hasRefresh() && !hasClose() }).Children(func() {
+			ui.Show(hasMode, func() { card.modeButton(modeAction) })
+			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(2)).Hidden(func() bool { return !hasRefresh() && !hasClose() }).Children(func() {
+				ui.Show(hasRefresh, func() { card.refreshButton(refresh) })
+				ui.Show(hasClose, func() {
+					label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolCloseDetail", nil) }
+					btn := button.IconButton(label, icons.X(),
+						button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: card.still.Get}).Key("quotapool-card-close")
+					card.tooltip(btn, label)
+					bindAction(btn, card.owner, card.available, func(bool) {
+						if fn := ui.Untrack(closeCard); fn != nil && ui.Untrack(showClose) {
+							fn()
+						}
+					})
+				})
+			})
 		})
 	})
 }
 
-func resolvedGroups(c *ui.Context, pool Pool) []Group {
-	if len(pool.Groups) > 0 {
-		return pool.Groups
+func (card *detail) modeButton(action func() func(DisplayMode)) {
+	remaining := func() bool { return card.mode() == DisplayRemaining }
+	label := func() string {
+		if remaining() {
+			return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolModeSwitchToUsed", nil)
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolModeSwitchToRemaining", nil)
 	}
-	wins := []Window{
-		{
-			ID:        "primary",
-			Label:     i18n.Text(c, "quotaPoolPrimaryWindow", nil),
-			Remaining: pool.Primary,
-			Unknown:   pool.PrimaryUnknown,
-			Color:     pool.Color,
-			WarnAt:    pool.WarnAt,
-			DangerAt:  pool.DangerAt,
-		},
-	}
-	if pool.HasSecondary {
-		wins = append(wins, Window{
-			ID:        "secondary",
-			Label:     i18n.Text(c, "quotaPoolSecondaryWindow", nil),
-			Remaining: pool.Secondary,
-			Unknown:   pool.SecondaryUnknown,
-			Color:     pool.SecondaryColor,
-			WarnAt:    pool.WarnAt,
-			DangerAt:  pool.DangerAt,
-		})
-	}
-	return []Group{{ID: "default", Windows: wins}}
+	btn := button.Button(func() string {
+		if remaining() {
+			return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolModeRemaining", nil)
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolModeUsed", nil)
+	}, button.Options{Style: button.Style{Size: button.Mini, Variant: button.Quiet, ReduceMotionFunc: card.still.Get}}).
+		Key("quotapool-card-display-mode").Label(label).KeepFocus()
+	card.tooltip(btn, label)
+	btn.Style(s.Height(22), s.Padding(s.Pad(0, 7, 0, 16).Logical()), s.FontWeight(600), s.Dynamic(func() s.Attr {
+		tok := card.host.tokens.Get()
+		tone, highlight := tok.Status.Neutral, tok.Text.Primary
+		if remaining() {
+			tone = tok.Status.Info
+			highlight = tone.Text
+		}
+		return s.Of(s.FontSize(tok.Typography.Micro), s.Background(tone.Surface), s.BorderColor(tone.Border), s.TextColor(tone.Text),
+			s.Hover(s.Background(tone.SurfaceHover), s.TextColor(highlight)),
+			s.Pressed(s.Background(tone.SurfacePressed), s.TextColor(highlight)),
+			s.Disabled(s.Background(tok.Disabled.Surface), s.TextColor(tok.Text.Muted), s.BorderColor(tok.Disabled.Border)))
+	}))
+	bindAction(btn, card.owner, card.available, func(bool) {
+		if fn := ui.Untrack(action); fn != nil {
+			fn(DisplayMode(metercore.NextDisplayMode(metercore.DisplayMode(ui.Untrack(card.mode)))))
+		}
+	})
+	btn.Children(func() {
+		ui.Box().Style(s.Position(s.Absolute), s.InsetStart(6), s.Width(5), s.Height(5), s.Radius(theme.RadiusPill),
+			s.Dynamic(func() s.Attr {
+				tok := card.host.tokens.Get()
+				ink := tok.Text.Muted
+				if remaining() {
+					ink = tok.Status.Info.Fill
+				}
+				return s.Of(s.Background(ink), s.Disabled(s.Background(tok.Text.Muted)))
+			})).IgnoreInput(true).AccessHidden(true)
+	})
+}
+
+// A native tooltip is above the dialog in the Escape stack. Register the
+// same dismissal on its layer without changing the native tooltip layout.
+func (card *detail) tooltip(el ui.Element, label func() string) {
+	ui.TooltipBase(el, label, func(tip ui.Element) {
+		tip.Label(label)
+		if card.item != nil {
+			tip.OverlayShortcut(0, ui.KeyEscape, card.item.escape)
+		}
+	})
 }

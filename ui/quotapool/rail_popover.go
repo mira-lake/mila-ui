@@ -1,138 +1,232 @@
 package quotapool
 
 import (
-	"strconv"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type railPopoverInput struct {
-	row, hoveredRow           *metercore.ResolvedRailPool
-	width, maxHeight          float32
-	now                       time.Time
-	still, focus, clickedPool bool
-}
-
-func renderRailPopover(c *ui.Context, root, anchor ui.Element, state *RailState, local *railLocal, pools []Pool, o RailOptions, in railPopoverInput, dismissPopover func(), requestRefresh func(*metercore.ResolvedRailPool)) (pointerOnCard, cardFocused, dismissed bool) {
-	// Render anchored detail popover overlay inside a scoped overlay.Owner layer
-	// so native exit copies cleanly finish and never leak or lock pointer input.
-	if in.row != nil {
-		local.exitUntil = time.Time{}
-		layer := overlay.Owner(c, "quotapool-overlay-"+strconv.FormatUint(local.token, 10))
-		layer.Children(func() {
-			w, h := c.Size()
-			layout := metercore.ComputePopoverLayout(w, h, toCoreRect(root.Bounds()), toCoreRect(anchor.Bounds()), in.width, in.maxHeight, o.AlignBottom)
-
-			anchorFrom, anchorTo := ui.AnchorTopEnd, ui.AnchorTopStart
-			switch layout.Anchor {
-			case metercore.PopoverAnchorBottom:
-				anchorFrom, anchorTo = ui.AnchorBottomEnd, ui.AnchorBottomStart
-			case metercore.PopoverAnchorCenter:
-				anchorFrom, anchorTo = ui.AnchorEnd, ui.AnchorStart
+func (item *railItem) popover() {
+	r := item.rail
+	o := r.o
+	size := r.c.Size()
+	width := option(o.CardWidth, o.CardWidthFunc)
+	height := option(o.CardMaxHeight, o.CardMaxHeightFunc)
+	align := option(o.AlignBottom, o.AlignBottomFunc)
+	layout := ui.NewMemo(func() metercore.PopoverLayout {
+		v := size.Get()
+		item.face.Size().Get()
+		r.root.Size().Get()
+		a := item.face.Bounds()
+		if r.horizontal() {
+			a.X, a.W = 0, 0
+			room := max(a.Y, v.Height-a.Y-a.H) - 20
+			if room > 0 {
+				v.Height = room + 24
 			}
-
-			openPool := pools[in.row.Index]
-			c.Key("quotapool-rail-popover")
-			panel := ui.Box(c).Role(ui.RoleDialog).Label(openPool.Label).TabStop(false)
-			if layout.UseAnchored {
-				panel.
-					AttachTo(anchor, anchorFrom, anchorTo).
-					AttachedOrigin().
-					AttachEdgeMargin(layout.EdgeMargin).
-					MarginStart(layout.MarginStart)
-			} else {
-				panel.Absolute().Left(layout.AbsLeft).Top(layout.AbsTop)
-			}
-			if !in.still {
-				panel.Transition(ui.ElementTransition{
-					Duration:     150 * time.Millisecond,
-					Ease:         overlay.EnterEase,
-					ExitDuration: popoverExitDuration,
-					ExitEase:     ui.EaseIn,
-					Enter:        &ui.Motion{Opacity: 0, Scale: 0.96, X: -4, Flip: true},
-					Exit:         &ui.Motion{Opacity: 0, Scale: 0.98, X: -2, Flip: true},
-				})
-			} else {
-				// Keep the panel registered so stopping motion cannot start an exit copy.
-				panel.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
-			}
-
-			// Give keyboard users a starting point for Tab inside the card.
-			// Only keyboard focus on the bare panel counts as a focus hold.
-			if in.focus {
-				panel.Focus()
-			}
-			pointerOnCard = panel.Hovered()
-			cardFocused = panel.FocusWithin() && (!panel.Focused() || panel.FocusVisible())
-
-			var onRefresh func()
-			if o.OnRefresh != nil {
-				onRefresh = func() {
-					requestRefresh(in.row)
-					c.Invalidate()
-				}
-			}
-
-			var onDisplayModeChange func(DisplayMode)
-			if o.OnDisplayModeChange != nil {
-				onDisplayModeChange = func(mode DisplayMode) {
-					if !state.owns(in.row.Key) {
-						return
-					}
-					o.OnDisplayModeChange(mode)
-					c.Invalidate()
-				}
-			}
-
-			panel.Children(func() {
-				c.Key(poolItemKeyString(in.row.Key.Native))
-				DetailCard(c, openPool, DetailCardOptions{
-					Width:               layout.EffWidth,
-					MaxHeight:           layout.EffMaxHeight,
-					ShowClose:           state.Pinned,
-					ReduceMotion:        o.ReduceMotion,
-					DisplayMode:         o.DisplayMode,
-					OnDisplayModeChange: onDisplayModeChange,
-					OnClose: func() {
-						if !state.owns(in.row.Key) {
-							return
-						}
-						state.sel.SuppressHover = in.row.Key
-						dismissPopover()
-					},
-					OnRefresh:    onRefresh,
-					RenderFooter: o.RenderCardFooter,
-				})
-			})
-
-			if !state.owns(in.row.Key) {
+		}
+		return metercore.ComputePopoverLayout(v.Width, v.Height, toCoreRect(r.root.Bounds()), toCoreRect(a), metercore.PositiveOr(width(), defaultCardWidth), height(), align())
+	})
+	// An initial programmatic selection can precede the first layout.
+	ui.Watch(item.visible.Get, func(visible, prev bool) {
+		if visible {
+			return
+		}
+		retire := func() {
+			if !r.alive || item.visible.Peek() || r.shown.Peek() != item.key {
 				return
 			}
-
-			// Register the overlay fallback after the card's tooltips, so a
-			// pointer-opened preview closes on the first Escape as well.
-			c.Key("quotapool-rail-escape")
-			escape := ui.Box(c).Absolute().Size(0, 0).IgnoreInput(true).AccessHidden(true)
-			if panel.Shortcut(0, ui.KeyEscape) || root.Shortcut(0, ui.KeyEscape) || escape.OverlayShortcut(0, ui.KeyEscape) {
-				state.sel.RestoreFocus = in.row.Key
-				if in.hoveredRow != nil {
-					state.sel.SuppressHover = in.hoveredRow.Key
-				}
-				dismissPopover()
-				dismissed = true
-			} else if !in.clickedPool && panel.PressedOutside() && root.PressedOutside() {
-				dismissPopover()
-				dismissed = true
+			if r.exiting {
+				r.exiting = false
+				r.shown.Set(metercore.RailSource{})
+			} else {
+				r.dismiss(false)
 			}
+		}
+		if prev {
+			retire()
+			return
+		}
+		var first bool
+		ui.OnFrame(func(ui.Frame) bool {
+			if !first {
+				first = true
+				return true
+			}
+			retire()
+			return false
 		})
-	} else if !in.still && in.now.Before(local.exitUntil) {
-		// Keep the owner layer mounted briefly while the outgoing exit ghost finishes.
-		overlay.Owner(c, "quotapool-overlay-"+strconv.FormatUint(local.token, 10))
-		c.After(local.exitUntil.Sub(in.now))
-	}
+	})
+	ui.Show(item.visible.Get, func() {
+		ui.DynamicOn(func() ui.Placement {
+			l := layout.Get()
+			if !l.UseAnchored {
+				return ui.Placement{}
+			}
+			place := ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: l.MarginStart, EdgeMargin: l.EdgeMargin}
+			if r.horizontal() {
+				place.Side = ui.SideBottom
+				place.Align = s.Center
+				return place
+			}
+			if r.c.Direction() == ui.RightToLeft {
+				place.Side = ui.SideLeft
+			}
+			switch l.Anchor {
+			case metercore.PopoverAnchorBottom:
+				place.Align = s.End
+			case metercore.PopoverAnchorCenter:
+				place.Align = s.Center
+			}
+			return place
+		}, func(place ui.Placement) {
+			if place.Side == 0 {
+				// Neither side has room for a readable card. Use the bounded
+				// viewport coordinates, retaining the same trigger ownership.
+				ui.Overlay(func() {
+					panel := ui.Box().Style(s.Position(s.Absolute),
+						s.Left(func() s.Length { return s.Px(layout.Get().AbsLeft) }),
+						s.Top(func() s.Length { return s.Px(layout.Get().AbsTop) }))
+					panel.Children(func() { item.mountPanel(panel, layout, place) })
+				})
+				return
+			}
+			ui.AttachTo(item.face, place, func(panel ui.Element) {
+				item.mountPanel(panel, layout, place)
+			})
+		})
+	})
+}
 
-	return pointerOnCard, cardFocused, dismissed
+func (item *railItem) escape() {
+	r := item.rail
+	if !item.owns() {
+		return
+	}
+	if r.hovered != nil {
+		r.state.core.SuppressHover = r.hovered.key
+	}
+	r.dismiss(true)
+	if item.available() && r.state.selection.Peek().id == "" {
+		item.face.Focus(ui.FocusOptions{PreventScroll: true})
+	}
+}
+
+func (item *railItem) mountPanel(panel ui.Element, layout ui.Reader[metercore.PopoverLayout], place ui.Placement) {
+	r := item.rail
+	o := r.o
+	alive := true
+	closing := func() bool { return !r.selected.Is(item.key) }
+	current := func() bool { return alive && item.owns() }
+	panel.Key("quotapool-rail-popover").Role(ui.RoleDialog).Label(func() string { return item.pool.Get().Label }).TabStop(false).FocusRing(false).
+		AccessHidden(closing).IgnoreInput(closing).OnHover(func(over bool) {
+		if alive {
+			r.overCard.Set(over)
+		}
+	})
+	ui.Watch(func() bool { return panel.FocusWithin() && (!panel.Focused() || panel.FocusVisible()) }, func(f, _ bool) { r.focusCard.Set(f) })
+	ui.OnCleanup(func() {
+		alive = false
+		r.overCard.Set(false)
+		r.focusCard.Set(false)
+	})
+	panel.ObserveInput(func(ev ui.InputEvent) {
+		if !alive || current() {
+			return
+		}
+		panel.Disabled(true)
+		if r.alive && r.state.selection.Peek().key == item.key {
+			r.dismiss(false)
+		}
+	})
+	item.panelMotion(panel, place)
+	onMode := option(o.OnDisplayModeChange, o.OnDisplayModeChangeFunc)
+	theme.WithTokens(r.host.tokens, func() {
+		buildCard(item.pool, DetailCardOptions{
+			WidthFunc:        func() float32 { return layout.Get().EffWidth },
+			MaxHeightFunc:    func() float32 { return layout.Get().EffMaxHeight },
+			ShowCloseFunc:    func() bool { return r.state.Pinned() || closing() },
+			ReduceMotionFunc: func() bool { return r.still.Get() || closing() },
+			DisplayMode:      o.DisplayMode, DisplayModeFunc: o.DisplayModeFunc,
+			OnDisplayModeChangeFunc: func() func(DisplayMode) {
+				if onMode() == nil {
+					return nil
+				}
+				return func(next DisplayMode) {
+					if fn := ui.Untrack(onMode); current() && fn != nil {
+						fn(next)
+					}
+				}
+			},
+			OnRefreshFunc: func() func() {
+				if r.onRefresh() == nil {
+					return nil
+				}
+				return func() {
+					if current() {
+						item.refresh()
+					}
+				}
+			},
+			OnClose: func() {
+				if !current() {
+					return
+				}
+				r.state.core.SuppressHover = item.key
+				r.dismiss(true)
+			},
+			RenderFooter: o.RenderCardFooter, RenderFooterFunc: o.RenderCardFooterFunc,
+		}, item)
+	})
+	panel.OnPressOutside(func() {
+		if current() && !r.overRail.Peek() {
+			r.dismiss(true)
+		}
+	})
+	ui.Show(func() bool { return !closing() }, func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Width(0), s.Height(0)).PassThrough(true).AccessHidden(true).OverlayShortcut(0, ui.KeyEscape, item.escape)
+	})
+	if r.keyboard {
+		r.keyboard = false
+		panel.AutoFocus(ui.FocusOptions{PreventScroll: true})
+	}
+}
+
+// Keep the outgoing layer inert and disposable. A hidden or disabled owner
+// can immediately stop even a fade that has already begun.
+func (item *railItem) panelMotion(panel ui.Element, place ui.Placement) {
+	r := item.rail
+	anim := ui.NewAnimated(0, ui.Animation{Duration: 150 * time.Millisecond, Ease: overlay.EnterEase})
+	ui.OnCleanup(anim.Stop)
+	panel.Style(ui.LiveOpacity(anim.Get), ui.LivePose(func() s.Transform {
+		delta := 1 - anim.Get()
+		if !r.selected.Is(item.key) {
+			delta *= 0.5
+		}
+		pose := s.Transform{Scale: 1 - 0.04*delta, X: -4 * delta}
+		if place.Side == ui.SideLeft {
+			pose.X = -pose.X
+		}
+		if place.Side == ui.SideBottom {
+			pose.Y, pose.X = pose.X, 0
+		}
+		return pose
+	}))
+	ui.Watch(func() [2]bool { return [2]bool{r.selected.Is(item.key), r.still.Get()} }, func(state, _ [2]bool) {
+		if state[0] {
+			move(anim, 1, state[1])
+		} else if r.exiting {
+			anim.Animate(0, ui.Animation{Duration: overlay.ExitDuration, Ease: ui.EaseIn})
+		}
+	})
+	ui.Watch(func() bool { return anim.Settled() && anim.Get() == 0 && !r.selected.Is(item.key) }, func(done, _ bool) {
+		if done && r.exiting && r.shown.Peek() == item.key {
+			r.exiting = false
+			r.shown.Set(metercore.RailSource{})
+		}
+	})
 }

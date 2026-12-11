@@ -1,6 +1,7 @@
 package quotapool
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 )
@@ -53,7 +54,7 @@ const (
 )
 
 // Window describes a single quota window rendered inside the anchored detail
-// card using compact ReadingRow-04 capacity bars. Remaining is expressed on a
+// card using compact capacity bars. Remaining is expressed on a
 // 0..100 remaining-capacity scale. When Elapsed is non-nil (0..100), a cycle
 // elapsed reference marker is painted on the capacity track.
 //
@@ -71,7 +72,7 @@ type Window struct {
 	Elapsed    *float64
 	Detail     string
 	Meta       string
-	Color      ui.Color
+	Color      s.Color
 	WarnAt     float64
 	DangerAt   float64
 }
@@ -118,8 +119,8 @@ type Pool struct {
 	SecondaryUnknown bool
 	WarnAt           float64
 	DangerAt         float64
-	Color            ui.Color
-	SecondaryColor   ui.Color
+	Color            s.Color
+	SecondaryColor   s.Color
 	Active           bool
 	Refreshing       bool
 	Disabled         bool
@@ -127,16 +128,26 @@ type Pool struct {
 }
 
 // IndicatorOptions configures a standalone [Indicator] pool widget.
+// Non-nil Func fields override the corresponding static options.
 type IndicatorOptions struct {
-	Variant      Variant
-	Size         float32
-	HidePercent  bool
-	Selected     bool
-	Interactive  bool
-	Disabled     bool
-	ReduceMotion bool
-	Label        string
-	OnClick      func()
+	Variant          Variant
+	VariantFunc      func() Variant
+	Size             float32
+	SizeFunc         func() float32
+	HidePercent      bool
+	HidePercentFunc  func() bool
+	Selected         bool
+	SelectedFunc     func() bool
+	Interactive      bool
+	InteractiveFunc  func() bool
+	Disabled         bool
+	DisabledFunc     func() bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
+	Label            string
+	LabelFunc        func() string
+	OnClick          func()
+	OnClickFunc      func() func()
 }
 
 // DetailCardOptions configures a standalone or popover-hosted [DetailCard].
@@ -144,20 +155,36 @@ type IndicatorOptions struct {
 // interactive mode tag in the card header. DetailCard does not store the active
 // mode internally: hosts should persist the next mode delivered to
 // OnDisplayModeChange locally (alongside any pool visibility preferences) and
-// pass it back through DisplayMode across reopens rather than resetting it.
+// pass it back through DisplayMode across reopens.
+// Non-nil Func fields override the corresponding static options.
 type DetailCardOptions struct {
-	Width               float32
-	MaxHeight           float32
-	ShowClose           bool
-	ReduceMotion        bool
-	DisplayMode         DisplayMode
-	OnDisplayModeChange func(DisplayMode)
-	OnClose             func()
-	OnRefresh           func()
-	RenderFooter        func(pool Pool)
+	Width                   float32
+	WidthFunc               func() float32
+	MaxHeight               float32
+	MaxHeightFunc           func() float32
+	ShowClose               bool
+	ShowCloseFunc           func() bool
+	ReduceMotion            bool
+	ReduceMotionFunc        func() bool
+	DisplayMode             DisplayMode
+	DisplayModeFunc         func() DisplayMode
+	OnDisplayModeChange     func(DisplayMode)
+	OnDisplayModeChangeFunc func() func(DisplayMode)
+	OnClose                 func()
+	OnCloseFunc             func() func()
+	OnRefresh               func()
+	OnRefreshFunc           func() func()
+	// RenderFooter builds once per pool ID and builder. Bind display values
+	// with pool.Get and read pool.Peek in event handlers. Each read returns
+	// an independent snapshot. The reader returns a zero Pool after unmount.
+	RenderFooter func(pool ui.Reader[Pool])
+	// RenderFooterFunc supplies the builder reactively. Each new delivery
+	// replaces the footer, including when the builder becomes nil. Read
+	// changing quota values inside bindings in the returned builder.
+	RenderFooterFunc func() func(pool ui.Reader[Pool])
 }
 
-// RailOptions configures a vertical [Rail] of subscription quota pools and its
+// RailOptions configures a scrollable [Rail] of subscription quota pools and its
 // anchored detail popover. Click to open a card, then hover over another pool
 // to switch immediately. OpenOnHover also allows the first card to open on hover.
 // OnRefresh fires when a card first opens interactively, on a direct click
@@ -167,24 +194,53 @@ type DetailCardOptions struct {
 // Hosts should persist the selected DisplayMode (and any optional pool
 // visibility or bucket-splitting switches) locally so reopening a popover keeps
 // the user's preference.
+// Non-nil Func fields override the corresponding static options.
 type RailOptions struct {
-	Variant             Variant
-	HidePercent         bool
-	Width               float32
-	PoolSize            float32
-	Gap                 float32
-	AlignBottom         bool
-	OpenOnHover         bool
-	CardWidth           float32
-	CardMaxHeight       float32
-	DisplayMode         DisplayMode
-	Disabled            bool
-	ReduceMotion        bool
-	Label               string
-	OnDisplayModeChange func(DisplayMode)
-	OnOpenChange        func(id string, pinned bool)
-	OnRefresh           func(pool Pool)
-	RenderCardFooter    func(pool Pool)
+	// StateFunc overrides the state argument. A nil result uses local state.
+	StateFunc func() *RailState
+	// Horizontal lays out a row, using Width as the rail thickness and
+	// AlignBottom to align items to the logical end.
+	Horizontal              bool
+	HorizontalFunc          func() bool
+	Variant                 Variant
+	VariantFunc             func() Variant
+	HidePercent             bool
+	HidePercentFunc         func() bool
+	Width                   float32
+	WidthFunc               func() float32
+	PoolSize                float32
+	PoolSizeFunc            func() float32
+	Gap                     float32
+	GapFunc                 func() float32
+	AlignBottom             bool
+	AlignBottomFunc         func() bool
+	OpenOnHover             bool
+	OpenOnHoverFunc         func() bool
+	CardWidth               float32
+	CardWidthFunc           func() float32
+	CardMaxHeight           float32
+	CardMaxHeightFunc       func() float32
+	DisplayMode             DisplayMode
+	DisplayModeFunc         func() DisplayMode
+	Disabled                bool
+	DisabledFunc            func() bool
+	ReduceMotion            bool
+	ReduceMotionFunc        func() bool
+	Label                   string
+	LabelFunc               func() string
+	OnDisplayModeChange     func(DisplayMode)
+	OnDisplayModeChangeFunc func() func(DisplayMode)
+	OnOpenChange            func(id string, pinned bool)
+	OnOpenChangeFunc        func() func(id string, pinned bool)
+	OnRefresh               func(pool Pool)
+	OnRefreshFunc           func() func(pool Pool)
+	// RenderCardFooter follows [DetailCardOptions.RenderFooter]. Use pool.Get
+	// in bindings and pool.Peek in event handlers for the current selection.
+	// Each read returns an independent snapshot for the mounted footer.
+	RenderCardFooter func(pool ui.Reader[Pool])
+	// RenderCardFooterFunc supplies a replacement builder or nil to remove
+	// the footer, as in [DetailCardOptions.RenderFooterFunc].
+	RenderCardFooterFunc func() func(pool ui.Reader[Pool])
 }
 
 func toCoreRect(r ui.Rect) metercore.Rect {

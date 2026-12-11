@@ -1,0 +1,188 @@
+package quotapool
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func (r *rail) strip() {
+	o := r.o
+	scroll := r.state.Scroll()
+	align := option(o.AlignBottom, o.AlignBottomFunc)
+	size := option(o.PoolSize, o.PoolSizeFunc)
+	gap := option(o.Gap, o.GapFunc)
+	viewport := r.root.Size()
+	sc := ui.ScrollView().Key("quotapool-rail-scroll").Style(s.Width(s.Fill), s.Height(s.Fill), s.Dynamic(func() s.Attr {
+		if r.horizontal() {
+			return s.Of(s.Direction(s.Horizontal), s.Overflow(s.ScrollX))
+		}
+		return s.Of(s.Direction(s.Vertical), s.Overflow(s.Scroll))
+	})).Scrollbars(false)
+	// An unmounted host can queue a glide. Bind it once the window is active.
+	bound := false
+	ui.Watch(func() bool { return r.c.WindowActive().Get() && !r.c.WindowHidden().Get() }, func(active, _ bool) {
+		if active && !bound {
+			sc.TrackScroll(scroll)
+			bound = true
+		}
+	})
+	sc.Children(func() {
+		ui.Column().Style(s.Align(s.Center), s.NoShrink(true), s.Dynamic(func() s.Attr {
+			attrs := s.Of(s.Direction(s.Vertical), s.Width(s.Fill), s.Padding(10, 0))
+			if r.horizontal() {
+				attrs = s.Of(s.Direction(s.Horizontal), s.Height(s.Fill), s.Padding(0, 10))
+			}
+			if align() {
+				minSize := s.MinHeight(viewport.Get().Height)
+				if r.horizontal() {
+					minSize = s.MinWidth(viewport.Get().Width)
+				}
+				attrs = s.Of(attrs, minSize, s.Justify(s.End))
+			}
+			return s.Of(attrs, s.Gap(metercore.PositiveOr(gap(), 10)))
+		})).Children(func() {
+			ui.For(func() []metercore.RailSource { return r.data.Get().keys }, func(k metercore.RailSource) metercore.RailSource { return k }, func(k metercore.RailSource) {
+				item := &railItem{rail: r, key: k, pool: ui.NewMemoFunc(func() Pool { return r.data.Get().pool(k) }, samePool)}
+				options := IndicatorOptions{Interactive: true, DisabledFunc: r.disabled, SelectedFunc: func() bool { return r.selected.Is(k) },
+					SizeFunc: size, Variant: o.Variant, VariantFunc: o.VariantFunc, HidePercent: o.HidePercent, HidePercentFunc: o.HidePercentFunc,
+					ReduceMotionFunc: r.still.Get}
+				root := indicatorRoot(options).Key(poolItemKeyString(k.Native))
+				root.Children(func() { mountIndicator(root, item.pool, options, true, item) })
+			})
+		})
+	})
+	type metrics struct {
+		length, offset, end float32
+		count               int
+		horizontal, align   bool
+	}
+	position := ui.NewMemo(func() metrics {
+		v := viewport.Get()
+		if r.horizontal() {
+			return metrics{v.Width, scroll.X(), scroll.MaxX(), len(r.data.Get().rows), true, align()}
+		}
+		return metrics{v.Height, scroll.Y(), scroll.MaxY(), len(r.data.Get().rows), false, align()}
+	})
+	var bottom metercore.BottomAlignState
+	ui.Watch(position.Get, func(m, prev metrics) {
+		if m.horizontal != prev.horizontal || m.align != prev.align {
+			bottom = metercore.BottomAlignState{WasAtBottom: true}
+		}
+		if !m.align || m.length <= 0 {
+			return
+		}
+		if a := bottom.Step(m.length, m.count, m.offset, m.end); a.ShouldScroll {
+			r.scrollTo(a.ScrollToY, true)
+		}
+	})
+	edges := ui.NewMemo(func() [2]bool {
+		m := position.Get()
+		above, below := metercore.RailScrollIndicators(m.offset, m.end)
+		return [2]bool{above, below}
+	})
+	ui.Effect(func() {
+		e := edges.Get()
+		if !e[0] && !e[1] {
+			sc.Mask()
+			return
+		}
+		solid := r.host.tokens.Get().Text.Primary
+		start, end := solid, solid
+		if e[0] {
+			start = s.Transparent
+		}
+		if e[1] {
+			end = s.Transparent
+		}
+		angle := float32(180)
+		if r.horizontal() {
+			angle = 90
+			if r.c.Direction() == ui.RightToLeft {
+				start, end = end, start
+			}
+		}
+		sc.Mask(ui.Mask{Image: ui.LinearGradient{Angle: angle, Stops: []ui.GradientStop{
+			{At: 0, Color: start}, {At: 0.08, Color: solid}, {At: 0.92, Color: solid}, {At: 1, Color: end},
+		}}})
+	})
+	for i := range 2 {
+		ui.Show(func() bool {
+			return edges.Get()[i] && !r.disabled() && !r.host.disabled.Get() && (r.overRail.Get() || r.root.FocusWithin() && r.focused != nil && r.focused.face.FocusVisible())
+		}, func() {
+			r.nudge(i == 0, func() {
+				step := metercore.ClampPoolSize(size(), DefaultSize) + metercore.PositiveOr(gap(), 10)
+				if i == 0 {
+					step = -step
+				}
+				m := position.Peek()
+				r.scrollTo(min(m.end, max(float32(0), m.offset+step)), r.still.Peek())
+			})
+		})
+	}
+}
+
+func (r *rail) scrollTo(offset float32, snap bool) {
+	x, y := float32(0), offset
+	if ui.Untrack(r.horizontal) {
+		x, y = y, x
+	}
+	if snap {
+		r.state.Scroll().ScrollTo(x, y)
+	} else {
+		r.state.Scroll().ScrollTo(x, y, ui.Smooth)
+	}
+}
+
+func (r *rail) nudge(start bool, run func()) {
+	key, label := "quotapool-rail-nudge-down", "quotaPoolScrollDown"
+	if start {
+		key, label = "quotapool-rail-nudge-up", "quotaPoolScrollUp"
+	}
+	// The rail capsule owns its absolute hit target on the scrolling edge.
+	btn := ui.ButtonBase().Key(key).Label(func() string {
+		if r.horizontal() {
+			if start {
+				return i18n.TextFor(i18n.ResolveLocaleIn(r.c), "paginationPrevious", nil)
+			}
+			return i18n.TextFor(i18n.ResolveLocaleIn(r.c), "paginationNext", nil)
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(r.c), label, nil)
+	}).Style(s.Position(s.Absolute), s.Radius(theme.RadiusPill), s.Align(s.Center), s.Justify(s.Center),
+		s.Cursor(s.CursorPointer), s.Dynamic(func() s.Attr {
+			tok := r.host.tokens.Get()
+			return s.Of(s.Background(tok.Surface.Overlay), s.Hover(s.Background(tok.Surface.Hover)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Base), tok.Shadow.Subtle.Attr())
+		}), s.Dynamic(func() s.Attr {
+			v := r.root.Size().Get()
+			if r.horizontal() {
+				edge := s.InsetEnd(3)
+				if start {
+					edge = s.InsetStart(3)
+				}
+				return s.Of(edge, s.Top(max(0, (v.Height-26)/2)), s.Width(14), s.Height(26))
+			}
+			edge := s.Bottom(3)
+			if start {
+				edge = s.Top(3)
+			}
+			return s.Of(edge, s.InsetStart(max(0, (v.Width-26)/2)), s.Width(26), s.Height(14))
+		})).TabStop(false).KeepFocus()
+	bindAction(btn, r.action, r.available, func(bool) { run() })
+	btn.Children(func() {
+		ui.Icon(func() *ui.SVG {
+			if r.horizontal() {
+				if start != (r.c.Direction() == ui.RightToLeft) {
+					return icons.ChevronLeft()
+				}
+				return icons.ChevronRight()
+			}
+			if start {
+				return icons.ChevronUp()
+			}
+			return icons.ChevronDown()
+		}).Style(s.Width(10), s.Height(10), s.TextColor(func() s.Color { return r.host.tokens.Get().Text.Muted })).AccessHidden(true)
+	})
+}

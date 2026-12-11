@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,19 +24,20 @@ func TestDetailCardOLEDFrameAndFloatingSurface(t *testing.T) {
 			edge := tok.OLEDFrameBorder(theme.OLEDFrameRest)
 			host := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Base
 
-			var bounds ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				ui.Column(c).Fill().Background(host).Padding(24).Children(func() {
-					bounds = quotapool.DetailCard(c, pool, quotapool.DetailCardOptions{
+			var element ui.Element
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(app.Theme)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(24)).Children(func() {
+					element = quotapool.DetailCard(pool, quotapool.DetailCardOptions{
 						Width:        316,
 						ReduceMotion: true,
-					}).Bounds()
+					})
 				})
-			}, 420, 420)
+			}, testkit.WithSize(420, 420), testkit.WithoutTheme())
 			tt.Frame()
 			img := tt.Image()
 
+			bounds := element.Bounds()
 			midX := int(bounds.X + bounds.W/2)
 			topY := int(bounds.Y)
 			gotMid := img.RGBAAt(midX, topY)
@@ -76,28 +79,32 @@ func TestQuotaPoolDisabledSettlesIndicatorAndDetailCard(t *testing.T) {
 		t.Run("DetailCard/"+mode, func(t *testing.T) {
 			pool := samplePools()[0]
 			pool.Refreshing = true
-			disabled := false
+			disabled := ui.NewSignal(false)
+			reading := ui.NewSignalFunc(pool, nil)
 			refreshes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				p := pool
-				if !viaAncestor {
-					p.Disabled = disabled
+			tt := testkit.New(t, func() {
+				read := func() quotapool.Pool {
+					p := reading.Get()
+					if !viaAncestor {
+						p.Disabled = disabled.Get()
+					}
+					return p
 				}
-				ui.Column(c).Fill().Padding(16).Disabled(viaAncestor && disabled).Children(func() {
-					quotapool.DetailCard(c, p, quotapool.DetailCardOptions{
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Disabled(func() bool { return viaAncestor && disabled.Get() }).Children(func() {
+					quotapool.DetailCard(read, quotapool.DetailCardOptions{
 						OnRefresh: func() { refreshes++ },
 					})
 				})
-			}, 400, 420)
+			}, testkit.WithSize(400, 420), testkit.WithoutTheme())
 			tt.SetLocale("en")
 			tt.Frame()
-			if !tt.FramePending() {
+			if !pending(tt) {
 				t.Fatal("expected refreshing DetailCard to animate while enabled")
 			}
 
-			disabled = true
-			tt.Frame()
-			if tt.FramePending() {
+			disabled.Set(true)
+			tt.SettleFrames(2)
+			if pending(tt) {
 				t.Fatalf("DetailCard (%s) kept scheduling frames while disabled", mode)
 			}
 			if !tt.HasText("Ultra · Refreshing…") {
@@ -105,7 +112,7 @@ func TestQuotaPoolDisabledSettlesIndicatorAndDetailCard(t *testing.T) {
 			}
 			snap := bytes.Clone(tt.Image().Pix)
 			tt.Advance(250 * time.Millisecond)
-			if tt.FramePending() || !bytes.Equal(snap, tt.Image().Pix) {
+			if pending(tt) || !bytes.Equal(snap, tt.Image().Pix) {
 				t.Fatalf("DetailCard (%s) continued painting while disabled", mode)
 			}
 			_ = tt.Click("Refresh quota")
@@ -116,53 +123,118 @@ func TestQuotaPoolDisabledSettlesIndicatorAndDetailCard(t *testing.T) {
 
 		t.Run("Indicator/"+mode, func(t *testing.T) {
 			pool := quotapool.Pool{
-				ID:           "agy",
-				Label:        "Antigravity",
-				Icon:         brands.Gemini(),
+				ID:           "aurora",
+				Label:        "Aurora",
+				Icon:         icons.Sun(),
 				Primary:      74,
 				HasSecondary: true,
 				Secondary:    62,
 			}
-			disabled := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				p := pool
-				if !viaAncestor {
-					p.Disabled = disabled
+			disabled := ui.NewSignal(false)
+			reading := ui.NewSignalFunc(pool, nil)
+			tt := testkit.New(t, func() {
+				read := func() quotapool.Pool {
+					p := reading.Get()
+					if !viaAncestor {
+						p.Disabled = disabled.Get()
+					}
+					return p
 				}
-				ui.Column(c).Fill().Padding(16).Disabled(viaAncestor && disabled).Children(func() {
-					quotapool.Indicator(c, p, quotapool.IndicatorOptions{
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Disabled(func() bool { return viaAncestor && disabled.Get() }).Children(func() {
+					quotapool.Indicator(read, quotapool.IndicatorOptions{
 						Variant:     quotapool.VariantCornerBadge,
 						Size:        44,
 						Interactive: true,
 					})
 				})
-			}, 140, 140)
+			}, testkit.WithSize(140, 140), testkit.WithoutTheme())
 			tt.Advance(time.Second)
 
 			// Trigger level + ripple animation.
 			pool.Primary = 28
+			reading.Set(pool)
 			tt.Frame()
-			if !tt.FramePending() {
+			if !pending(tt) {
 				t.Fatal("expected Indicator to animate after telemetry change")
 			}
 
-			disabled = true
-			tt.Frame()
-			if tt.FramePending() {
+			disabled.Set(true)
+			tt.SettleFrames(2)
+			if pending(tt) {
 				t.Fatalf("Indicator (%s) kept scheduling frames while disabled", mode)
 			}
 			snap := bytes.Clone(tt.Image().Pix)
 			tt.Advance(250 * time.Millisecond)
-			if tt.FramePending() || !bytes.Equal(snap, tt.Image().Pix) {
+			if pending(tt) || !bytes.Equal(snap, tt.Image().Pix) {
 				t.Fatalf("Indicator (%s) continued painting while disabled", mode)
 			}
 
 			// Further telemetry updates while disabled also snap without scheduling frames.
 			pool.Primary = 52
+			reading.Set(pool)
 			tt.Frame()
-			if tt.FramePending() {
+			if pending(tt) {
 				t.Fatalf("Indicator (%s) started animating on update while disabled", mode)
 			}
 		})
 	}
 }
+
+func TestSymbolicPoolColorsOnThemeChange(t *testing.T) {
+	light := *theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Theme
+	dark := *theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Theme
+	black := *theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
+	light.Accent = s.RGB(224, 44, 44)
+	dark.Accent = s.RGB(35, 215, 48)
+	black.Accent = s.RGB(43, 100, 231)
+	native := ui.NewSignal(&light)
+	p := quotapool.Pool{Label: "Reserve", Primary: 80, Color: s.Palette.Accent, HasSecondary: true, Secondary: 75, SecondaryColor: s.Palette.Accent}
+	var symbolic, literal ui.Element
+	tt := testkit.New(t, func() {
+		ui.Themed(native).Children(func() {
+			ui.Row().Style(s.Gap(12)).Children(func() {
+				symbolic = quotapool.Indicator(p, quotapool.IndicatorOptions{ReduceMotion: true})
+				literal = quotapool.Indicator(func() quotapool.Pool {
+					next := p
+					next.Color = native.Get().Accent
+					next.SecondaryColor = next.Color
+					return next
+				}, quotapool.IndicatorOptions{ReduceMotion: true})
+			})
+			quotapool.DetailCard(p, quotapool.DetailCardOptions{DisplayMode: quotapool.DisplayRemaining, ReduceMotion: true})
+		})
+	}, testkit.WithSize(380, 350))
+	for _, next := range []*ui.Theme{&light, &dark, &black, &light} {
+		native.Set(next)
+		for frame := range 2 {
+			tt.Frame()
+			a, b := motionPixels(tt, symbolic.Bounds()), motionPixels(tt, literal.Bounds())
+			// Antialiasing rounds slightly differently at the two positions.
+			if len(a) == 0 || len(a) != len(b) {
+				t.Fatal("indicator bounds differ")
+			}
+			for i, v := range a {
+				if diff := absByte(v, b[i]); diff > 4 {
+					t.Fatalf("symbolic indicator diverged from literal accent %v at byte %d on frame %d, diff=%d", next.Accent, i, frame+1, diff)
+				}
+			}
+			var found bool
+			for _, node := range tt.AccessAll() {
+				if node.Role != ui.RoleMeter || node.Bounds.W < 100 {
+					continue
+				}
+				found = true
+				b := node.Bounds
+				pixel := tt.Image().RGBAAt(int(b.X+b.W/4), int(b.Y+b.H/2))
+				if delta := absByte(pixel.R, next.Accent.R) + absByte(pixel.G, next.Accent.G) + absByte(pixel.B, next.Accent.B); delta > 20 {
+					t.Fatalf("capacity color %v, want %v on frame %d", pixel, next.Accent, frame+1)
+				}
+			}
+			if !found {
+				t.Fatal("missing capacity bars")
+			}
+		}
+	}
+}
+
+func absByte(x, y uint8) int { return int(max(x, y) - min(x, y)) }

@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,11 +22,11 @@ func samplePools() []quotapool.Pool {
 	elapsedMonth := 71.0
 	return []quotapool.Pool{
 		{
-			ID:           "agy",
-			Label:        "Antigravity",
+			ID:           "aurora",
+			Label:        "Aurora",
 			Account:      "Ultra",
 			Updated:      "1m ago",
-			Icon:         brands.Gemini(),
+			Icon:         icons.Sun(),
 			Primary:      74,
 			HasSecondary: true,
 			Secondary:    62,
@@ -41,25 +43,25 @@ func samplePools() []quotapool.Pool {
 				{
 					ID:       "secondary-bucket",
 					Title:    "Secondary bucket",
-					Subtitle: "Opus · Codex",
+					Subtitle: "Opal · Beacon",
 					Windows: []quotapool.Window{
-						{ID: "opus-5h", Label: "5-hour window", Remaining: 18, Elapsed: &elapsedShort, Detail: "42% elapsed", Meta: "Resets in 2h 54m"},
+						{ID: "opal-5h", Label: "5-hour window", Remaining: 18, Elapsed: &elapsedShort, Detail: "42% elapsed", Meta: "Resets in 2h 54m"},
 					},
 				},
 			},
 		},
 		{
-			ID:           "codex",
-			Label:        "Codex",
+			ID:           "beacon",
+			Label:        "Beacon",
 			Account:      "Plus",
 			Updated:      "Just now",
-			Icon:         brands.OpenAI(),
+			Icon:         icons.Globe(),
 			Primary:      8,
 			HasSecondary: true,
 			Secondary:    22,
 			Groups: []quotapool.Group{
 				{
-					ID: "codex-main",
+					ID: "beacon-main",
 					Windows: []quotapool.Window{
 						{ID: "5h", Label: "5-hour window", Remaining: 8, Elapsed: &elapsedShort, Detail: "42% elapsed", Meta: "Resets in 48m"},
 						{ID: "7d", Label: "Weekly quota", Remaining: 22, Elapsed: &elapsedWeek, Detail: "64% elapsed", Meta: "Resets Thu"},
@@ -68,10 +70,10 @@ func samplePools() []quotapool.Pool {
 			},
 		},
 		{
-			ID:           "opencode",
-			Label:        "OpenCode",
+			ID:           "canyon",
+			Label:        "Canyon",
 			Account:      "Pro",
-			Icon:         brands.OpenCode(),
+			Icon:         icons.Layers(),
 			Primary:      86,
 			HasSecondary: true,
 			Secondary:    54,
@@ -87,15 +89,15 @@ func samplePools() []quotapool.Pool {
 			},
 		},
 		{
-			ID:      "kimi",
-			Label:   "Kimi",
-			Icon:    brands.Kimi(),
+			ID:      "delta",
+			Label:   "Delta",
+			Icon:    icons.Star(),
 			Primary: 68,
 		},
 		{
 			ID:             "offline",
-			Label:          "Claude",
-			Icon:           brands.Claude(),
+			Label:          "Estuary",
+			Icon:           icons.Flower(),
 			PrimaryUnknown: true,
 			HasSecondary:   true,
 			Secondary:      0,
@@ -105,10 +107,10 @@ func samplePools() []quotapool.Pool {
 
 func makeTwelvePools() []quotapool.Pool {
 	pools := make([]quotapool.Pool, 0, 12)
-	brandIcons := []*ui.SVG{brands.Gemini(), brands.OpenAI(), brands.OpenCode(), brands.Kimi(), brands.Claude(), brands.Qwen()}
+	brandIcons := []*ui.SVG{icons.Sun(), icons.Globe(), icons.Layers(), icons.Star(), icons.Flower(), icons.Moon()}
 	names := []string{
-		"Antigravity", "Codex", "OpenCode", "Kimi", "Claude", "Qwen",
-		"Codex Work", "AGY Team", "Kimi Backup", "Claude Studio", "OpenCode Lab", "Volcengine",
+		"Aurora", "Beacon", "Canyon", "Delta", "Estuary", "Fjord",
+		"Beacon Work", "Aurora Team", "Delta Backup", "Estuary Studio", "Canyon Lab", "Summit",
 	}
 	for i, name := range names {
 		pools = append(pools, quotapool.Pool{
@@ -150,11 +152,11 @@ func TestIndicatorVariantsSizesAndBoundaries(t *testing.T) {
 	}
 	for _, tc := range sizes {
 		for _, variant := range []quotapool.Variant{quotapool.VariantCornerBadge, quotapool.VariantSubmergedLogo} {
-			tt := ui.NewTester(func(c *ui.Context) {
-				quotapool.Indicator(c, quotapool.Pool{
-					ID:           "codex",
-					Label:        "Codex",
-					Icon:         brands.OpenAI(),
+			tt := testkit.New(t, func() {
+				quotapool.Indicator(quotapool.Pool{
+					ID:           "beacon",
+					Label:        "Beacon",
+					Icon:         icons.Globe(),
 					Primary:      72,
 					HasSecondary: true,
 					Secondary:    55,
@@ -162,8 +164,8 @@ func TestIndicatorVariantsSizesAndBoundaries(t *testing.T) {
 					Variant: variant,
 					Size:    tc.in,
 				})
-			}, 160, 160)
-			node, ok := tt.AccessByRole(ui.RoleMeter, "Codex")
+			}, testkit.WithSize(160, 160), testkit.WithoutTheme())
+			node, ok := tt.AccessByRole(ui.RoleMeter, "Beacon")
 			if !ok {
 				t.Fatalf("variant=%v size=%v: missing meter accessible node", variant, tc.in)
 			}
@@ -184,38 +186,38 @@ func TestIndicatorVariantsSizesAndBoundaries(t *testing.T) {
 	}
 
 	// Verify 100% compact formatting, known 0% depleted, unflagged NaN/±Inf automatic unknown detection, and badge label suffix.
-	ttSpecial := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Gap(8).Children(func() {
-			quotapool.Indicator(c, quotapool.Pool{
-				ID: "full", Label: "Full", Icon: brands.Kimi(), Primary: 100,
+	ttSpecial := testkit.New(t, func() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			quotapool.Indicator(quotapool.Pool{
+				ID: "full", Label: "Full", Icon: icons.Star(), Primary: 100,
 			}, quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
-			quotapool.Indicator(c, quotapool.Pool{
-				ID: "empty", Label: "Empty", Icon: brands.OpenAI(), Primary: 0,
+			quotapool.Indicator(quotapool.Pool{
+				ID: "empty", Label: "Empty", Icon: icons.Globe(), Primary: 0,
 			}, quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
-			quotapool.Indicator(c, quotapool.Pool{
-				ID: "nan", Label: "NaNPool", Icon: brands.Claude(), Primary: math.NaN(),
+			quotapool.Indicator(quotapool.Pool{
+				ID: "nan", Label: "NaNPool", Icon: icons.Flower(), Primary: math.NaN(),
 			}, quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
-			quotapool.Indicator(c, quotapool.Pool{
-				ID: "posinf", Label: "PosInfPool", Icon: brands.Claude(), Primary: math.Inf(1),
+			quotapool.Indicator(quotapool.Pool{
+				ID: "posinf", Label: "PosInfPool", Icon: icons.Flower(), Primary: math.Inf(1),
 			}, quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
-			quotapool.Indicator(c, quotapool.Pool{
-				ID: "neginf", Label: "NegInfPool", Icon: brands.Claude(), Primary: math.Inf(-1),
+			quotapool.Indicator(quotapool.Pool{
+				ID: "neginf", Label: "NegInfPool", Icon: icons.Flower(), Primary: math.Inf(-1),
 			}, quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
-			quotapool.Indicator(c, quotapool.Pool{
-				ID: "sub", Label: "Antigravity", Badge: "Opus", Icon: brands.Gemini(), Primary: 35,
+			quotapool.Indicator(quotapool.Pool{
+				ID: "sub", Label: "Aurora", Badge: "Opal", Icon: icons.Sun(), Primary: 35,
 			}, quotapool.IndicatorOptions{Variant: quotapool.VariantSubmergedLogo, Size: 36})
 		})
-	}, 360, 80)
+	}, testkit.WithSize(360, 80), testkit.WithoutTheme())
 
 	if !ttSpecial.HasText("100") || !ttSpecial.HasText("0%") || !ttSpecial.HasText("—") {
 		t.Fatalf("expected 100, 0%%, and em-dash for full/depleted/non-finite indicators")
 	}
 	for _, label := range []string{"NaNPool", "PosInfPool", "NegInfPool"} {
 		if _, ok := ttSpecial.AccessByRole(ui.RoleGroup, label); !ok {
-			t.Fatalf("non-finite %s (without PrimaryUnknown) should expose RoleGroup instead of fabricating a meter", label)
+			t.Fatalf("non-finite %s (without PrimaryUnknown) should expose RoleGroup", label)
 		}
 	}
-	if _, ok := ttSpecial.AccessByRole(ui.RoleMeter, "Antigravity · Op"); !ok {
+	if _, ok := ttSpecial.AccessByRole(ui.RoleMeter, "Aurora · Op"); !ok {
 		t.Fatalf("badge should truncate to 2 runes in accessible label")
 	}
 	if !ttSpecial.HasText("Op") {
@@ -225,13 +227,13 @@ func TestIndicatorVariantsSizesAndBoundaries(t *testing.T) {
 
 func TestDefaultDangerThresholdMatchesExplicitTenPercent(t *testing.T) {
 	renderIndicator := func(primary, secondary, dangerAt float64) *image.RGBA {
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Box(c).Fill().Center().Background(c.Theme().Background).Children(func() {
-				quotapool.Indicator(c, quotapool.Pool{
-					ID:           "codex",
-					Label:        "Codex",
-					Icon:         brands.OpenAI(),
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(true))
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Background)).Children(func() {
+				quotapool.Indicator(quotapool.Pool{
+					ID:           "beacon",
+					Label:        "Beacon",
+					Icon:         icons.Globe(),
 					Primary:      primary,
 					HasSecondary: true,
 					Secondary:    secondary,
@@ -242,7 +244,7 @@ func TestDefaultDangerThresholdMatchesExplicitTenPercent(t *testing.T) {
 					ReduceMotion: true,
 				})
 			})
-		}, 96, 96)
+		}, testkit.WithSize(96, 96), testkit.WithoutTheme())
 		tt.Frame()
 		return tt.Image()
 	}
@@ -269,11 +271,11 @@ func TestDefaultDangerThresholdMatchesExplicitTenPercent(t *testing.T) {
 
 	// Verify DetailCard window bars also honor default DangerAt=10 identically to explicit DangerAt=10.
 	renderCard := func(rem, dangerAt float64) *image.RGBA {
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			quotapool.DetailCard(c, quotapool.Pool{
-				ID:    "codex",
-				Label: "Codex",
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(true))
+			quotapool.DetailCard(quotapool.Pool{
+				ID:    "beacon",
+				Label: "Beacon",
 				Groups: []quotapool.Group{{
 					ID: "g",
 					Windows: []quotapool.Window{{
@@ -281,7 +283,7 @@ func TestDefaultDangerThresholdMatchesExplicitTenPercent(t *testing.T) {
 					}},
 				}},
 			}, quotapool.DetailCardOptions{Width: 280, ReduceMotion: true})
-		}, 300, 140)
+		}, testkit.WithSize(300, 140), testkit.WithoutTheme())
 		tt.Frame()
 		return tt.Image()
 	}
@@ -297,37 +299,37 @@ func TestDetailCardGroupsAndFallback(t *testing.T) {
 	pools := samplePools()
 	footerClicked := false
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		quotapool.DetailCard(c, pools[0], quotapool.DetailCardOptions{
+	tt := testkit.New(t, func() {
+		quotapool.DetailCard(pools[0], quotapool.DetailCardOptions{
 			Width:     320,
 			ShowClose: true,
 			OnClose:   func() {},
-			RenderFooter: func(p quotapool.Pool) {
-				ui.Button(c, "Refresh "+p.Label).OnClick(func() { footerClicked = true })
+			RenderFooter: func(p ui.Reader[quotapool.Pool]) {
+				ui.Button(func() string { return "Refresh " + p.Get().Label }).OnClick(func() { footerClicked = true })
 			},
 		})
-	}, 420, 520)
+	}, testkit.WithSize(420, 520), testkit.WithoutTheme())
 
-	for _, want := range []string{"Antigravity", "Primary pool", "Secondary bucket", "Opus · Codex", "5-hour window", "7-day cycle", "26%", "38%", "82%"} {
+	for _, want := range []string{"Aurora", "Primary pool", "Secondary bucket", "Opal · Beacon", "5-hour window", "7-day cycle", "26%", "38%", "82%"} {
 		if !tt.HasText(want) {
 			t.Fatalf("detail card missing expected text %q", want)
 		}
 	}
-	tt.Click("Refresh Antigravity")
+	tt.Click("Refresh Aurora")
 	if !footerClicked {
 		t.Fatal("footer action callback did not fire")
 	}
 
 	// Fallback when Groups is omitted: builds default primary + secondary rows in default DisplayUsed mode.
-	ttFallback := ui.NewTester(func(c *ui.Context) {
-		quotapool.DetailCard(c, quotapool.Pool{
+	ttFallback := testkit.New(t, func() {
+		quotapool.DetailCard(quotapool.Pool{
 			ID:           "plain",
 			Label:        "Plain",
 			Primary:      64,
 			HasSecondary: true,
 			Secondary:    31,
 		}, quotapool.DetailCardOptions{})
-	}, 400, 300)
+	}, testkit.WithSize(400, 300), testkit.WithoutTheme())
 	if !ttFallback.HasText("36%") || !ttFallback.HasText("69%") {
 		t.Fatal("fallback detail card should render primary and secondary rows in default used mode")
 	}
@@ -335,30 +337,32 @@ func TestDetailCardGroupsAndFallback(t *testing.T) {
 
 func TestDetailCardNarrowWidthAccessibilityAndReduceMotion(t *testing.T) {
 	elapsed := 42.0
-	remaining := 8.0
-	refreshing := true
+	remaining := ui.NewSignal(8.0)
+	refreshing := ui.NewSignal(true)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		quotapool.DetailCard(c, quotapool.Pool{
-			ID:         "codex",
-			Label:      "Codex",
-			Refreshing: refreshing,
-			Groups: []quotapool.Group{{
-				ID: "g",
-				Windows: []quotapool.Window{{
-					ID:        "5h",
-					Label:     "Extremely long enterprise subscription rolling capacity window name",
-					Remaining: remaining,
-					Elapsed:   &elapsed,
-					Detail:    "Burst pool",
-					Meta:      "Resets in 48m",
+	tt := testkit.New(t, func() {
+		quotapool.DetailCard(func() quotapool.Pool {
+			return quotapool.Pool{
+				ID:         "beacon",
+				Label:      "Beacon",
+				Refreshing: refreshing.Get(),
+				Groups: []quotapool.Group{{
+					ID: "g",
+					Windows: []quotapool.Window{{
+						ID:        "5h",
+						Label:     "Extremely long enterprise subscription rolling capacity window name",
+						Remaining: remaining.Get(),
+						Elapsed:   &elapsed,
+						Detail:    "Burst pool",
+						Meta:      "Resets in 48m",
+					}},
 				}},
-			}},
+			}
 		}, quotapool.DetailCardOptions{
 			Width:        200,
 			ReduceMotion: true,
 		})
-	}, 240, 180)
+	}, testkit.WithSize(240, 180), testkit.WithoutTheme())
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -378,7 +382,7 @@ func TestDetailCardNarrowWidthAccessibilityAndReduceMotion(t *testing.T) {
 		t.Fatalf("long window label overlapped percentage column: label=%+v pct=%+v", lblNode.Bounds, pctNode.Bounds)
 	}
 
-	// Screen-reader semantics: CapacityBar explicitly distinguishes 92.0% used vs 8% left vs 42% elapsed.
+	// Screen-reader semantics: CapacityBar distinguishes 92.0% used, 8% left and 42% elapsed.
 	wantLabel := "Extremely long enterprise subscription rolling capacity window name · 92.0% · used · 8% left · 42% elapsed"
 	barNode, ok := tt.AccessByRole(ui.RoleMeter, wantLabel)
 	if !ok {
@@ -389,22 +393,22 @@ func TestDetailCardNarrowWidthAccessibilityAndReduceMotion(t *testing.T) {
 	}
 
 	// Component-level ReduceMotion covers CapacityBar too: clearing Refreshing and changing value leaves zero pending frames.
-	refreshing = false
-	remaining = 65
+	refreshing.Set(false)
+	remaining.Set(65)
 	tt.Frame()
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("DetailCardOptions.ReduceMotion should settle CapacityBar immediately with zero pending frames")
 	}
 }
 
 func TestDetailCardDisplayModeUsedAndRemainingToggle(t *testing.T) {
 	elapsed := 42.0
-	var mode quotapool.DisplayMode
+	mode := ui.NewSignal(quotapool.DisplayUsed)
 	var changes []quotapool.DisplayMode
 
 	pool := quotapool.Pool{
-		ID:      "codex",
-		Label:   "Codex",
+		ID:      "beacon",
+		Label:   "Beacon",
 		Primary: 8,
 		Groups: []quotapool.Group{{
 			ID: "g",
@@ -418,17 +422,17 @@ func TestDetailCardDisplayModeUsedAndRemainingToggle(t *testing.T) {
 		}},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		quotapool.DetailCard(c, pool, quotapool.DetailCardOptions{
-			Width:        320,
-			ReduceMotion: true,
-			DisplayMode:  mode,
+	tt := testkit.New(t, func() {
+		quotapool.DetailCard(pool, quotapool.DetailCardOptions{
+			Width:           320,
+			ReduceMotion:    true,
+			DisplayModeFunc: mode.Get,
 			OnDisplayModeChange: func(next quotapool.DisplayMode) {
 				changes = append(changes, next)
-				mode = next
+				mode.Set(next)
 			},
 		})
-	}, 360, 220)
+	}, testkit.WithSize(360, 220), testkit.WithoutTheme())
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -447,9 +451,9 @@ func TestDetailCardDisplayModeUsedAndRemainingToggle(t *testing.T) {
 	if !ok {
 		t.Fatal("missing header display mode toggle tag in DisplayUsed mode")
 	}
-	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
-	if mode != quotapool.DisplayRemaining || len(changes) != 1 || changes[0] != quotapool.DisplayRemaining {
-		t.Fatalf("clicking mode tag did not switch to DisplayRemaining: mode=%v changes=%v", mode, changes)
+	tt.ClickAt(tagBtn.Bounds.Center())
+	if mode.Peek() != quotapool.DisplayRemaining || len(changes) != 1 || changes[0] != quotapool.DisplayRemaining {
+		t.Fatalf("clicking mode tag did not switch to DisplayRemaining: mode=%v changes=%v", mode.Peek(), changes)
 	}
 	if _, ok := tt.AccessByRole(ui.RoleText, "8%"); !ok {
 		t.Fatal("expected DisplayRemaining mode to display 8%")
@@ -468,9 +472,9 @@ func TestDetailCardDisplayModeUsedAndRemainingToggle(t *testing.T) {
 	if !ok {
 		t.Fatal("missing header display mode toggle tag in DisplayRemaining mode")
 	}
-	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
-	if mode != quotapool.DisplayUsed || len(changes) != 2 || changes[1] != quotapool.DisplayUsed {
-		t.Fatalf("second click did not switch back to DisplayUsed: mode=%v changes=%v", mode, changes)
+	tt.ClickAt(tagBtn.Bounds.Center())
+	if mode.Peek() != quotapool.DisplayUsed || len(changes) != 2 || changes[1] != quotapool.DisplayUsed {
+		t.Fatalf("second click did not switch back to DisplayUsed: mode=%v changes=%v", mode.Peek(), changes)
 	}
 	if _, ok := tt.AccessByRole(ui.RoleText, "92%"); !ok {
 		t.Fatal("expected returning to DisplayUsed mode to display 92%")
@@ -481,8 +485,8 @@ func TestDetailCardUnknownReadingKeepsElapsedAndHalfEvenRounding(t *testing.T) {
 	elapsed := 42.0
 	negZero := math.Copysign(0, -1)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		quotapool.DetailCard(c, quotapool.Pool{
+	tt := testkit.New(t, func() {
+		quotapool.DetailCard(quotapool.Pool{
 			ID:    "edge",
 			Label: "Edge",
 			Groups: []quotapool.Group{{
@@ -498,7 +502,7 @@ func TestDetailCardUnknownReadingKeepsElapsedAndHalfEvenRounding(t *testing.T) {
 			DisplayMode:  quotapool.DisplayRemaining,
 			ReduceMotion: true,
 		})
-	}, 360, 320)
+	}, testkit.WithSize(360, 320), testkit.WithoutTheme())
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -524,9 +528,9 @@ func TestDetailCardUnknownReadingKeepsElapsedAndHalfEvenRounding(t *testing.T) {
 
 func TestDetailCardElapsedReferenceTickCroppedBarPixels(t *testing.T) {
 	renderBarCrop := func(mode quotapool.DisplayMode, elapsed *float64, wantMeterLabel string) *image.RGBA {
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			quotapool.DetailCard(c, quotapool.Pool{
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(true))
+			quotapool.DetailCard(quotapool.Pool{
 				ID:    "tick",
 				Label: "Tick",
 				Groups: []quotapool.Group{{
@@ -543,7 +547,7 @@ func TestDetailCardElapsedReferenceTickCroppedBarPixels(t *testing.T) {
 				DisplayMode:  mode,
 				ReduceMotion: true,
 			})
-		}, 320, 160)
+		}, testkit.WithSize(320, 160), testkit.WithoutTheme())
 		tt.SetLocale("en")
 		tt.Frame()
 		node, ok := tt.AccessByRole(ui.RoleMeter, wantMeterLabel)
@@ -597,111 +601,118 @@ func TestRailStaleDisplayModeCallbackIgnoredAfterHostSwitchOrDismiss(t *testing.
 	var state quotapool.RailState
 	pools := samplePools()
 	calls := 0
-	dismissAfterBuild := false
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Children(func() {
-			quotapool.Rail(c, &state, pools, quotapool.RailOptions{
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			quotapool.Rail(&state, pools, quotapool.RailOptions{
 				ReduceMotion: true,
 				OnDisplayModeChange: func(quotapool.DisplayMode) {
 					calls++
 				},
 			})
-			ui.Box(c).Grow(1).FillHeight()
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-		if dismissAfterBuild {
-			state.Dismiss()
-		}
-	}, 640, 480)
+
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
 	tt.SetLocale("en")
-	state.Open("agy")
+	state.Open("aurora")
 	tt.Frame()
 
 	tagBtn, ok := tt.AccessByRole(ui.RoleButton, "Showing used percentage; click to switch to remaining")
 	if !ok {
 		t.Fatal("missing display mode tag in rail popover")
 	}
-	dismissAfterBuild = true
-	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
+	tt.Press(tagBtn.Bounds.Center(), 0)
+	state.Dismiss()
+	tt.Release(tagBtn.Bounds.Center())
 	if calls != 0 {
 		t.Fatalf("stale display mode callback fired %d times after host dismissed RailState", calls)
 	}
 }
 
-func hoverButton(t *testing.T, tt *ui.Tester, label string) {
+func clickPool(t *testing.T, tt *testkit.Harness, label string) {
+	t.Helper()
+	n, ok := tt.AccessByRole(ui.RoleButton, label)
+	if !ok {
+		t.Fatalf("missing button %q to click", label)
+	}
+	tt.ClickAt(n.Bounds.Center())
+}
+
+func hoverButton(t *testing.T, tt *testkit.Harness, label string) {
 	t.Helper()
 	n, ok := tt.AccessByRole(ui.RoleButton, label)
 	if !ok {
 		t.Fatalf("missing button %q to hover", label)
 	}
-	tt.Move(n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2)
+	tt.MoveTo(n.Bounds.Center())
 }
 
 func TestRailBrowseImmediatelyAndDebounceRefresh(t *testing.T) {
 	var state quotapool.RailState
 	var refreshes, changes []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Children(func() {
-			quotapool.Rail(c, &state, samplePools(), quotapool.RailOptions{
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			quotapool.Rail(&state, samplePools(), quotapool.RailOptions{
 				ReduceMotion: true,
 				OnRefresh:    func(pool quotapool.Pool) { refreshes = append(refreshes, pool.ID) },
 				OnOpenChange: func(id string, _ bool) { changes = append(changes, id) },
 			})
-			ui.Box(c).Grow(1).FillHeight()
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-	}, 640, 480)
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
 	tt.SetLocale("en")
 
-	for _, label := range []string{"Antigravity", "Codex", "OpenCode"} {
+	for _, label := range []string{"Aurora", "Beacon", "Canyon"} {
 		hoverButton(t, tt, label)
 		tt.Advance(200 * time.Millisecond)
 	}
-	if state.OpenID != "" || len(refreshes) != 0 {
-		t.Fatalf("closed rail opened or refreshed on hover: open=%q, refreshes=%v", state.OpenID, refreshes)
+	if state.OpenID() != "" || len(refreshes) != 0 {
+		t.Fatalf("closed rail opened or refreshed on hover: open=%q, refreshes=%v", state.OpenID(), refreshes)
 	}
-	if err := tt.Click("Antigravity"); err != nil {
+	if err := tt.Click("Aurora"); err != nil {
 		t.Fatal(err)
 	}
 	for _, pool := range samplePools()[1:4] {
 		hoverButton(t, tt, pool.Label)
-		if _, ok := tt.AccessByRole(ui.RoleDialog, pool.Label); !ok || state.OpenID != pool.ID || !state.Pinned {
-			t.Fatalf("hover over %q did not immediately switch: open=%q", pool.Label, state.OpenID)
+		if _, ok := tt.AccessByRole(ui.RoleDialog, pool.Label); !ok || state.OpenID() != pool.ID || !state.Pinned() {
+			t.Fatalf("hover over %q did not immediately switch: open=%q", pool.Label, state.OpenID())
 		}
 		tt.Advance(45 * time.Millisecond)
 	}
-	if !slices.Equal(changes, []string{"agy", "codex", "opencode", "kimi"}) || !slices.Equal(refreshes, []string{"agy"}) {
+	if !slices.Equal(changes, []string{"aurora", "beacon", "canyon", "delta"}) || !slices.Equal(refreshes, []string{"aurora"}) {
 		t.Fatalf("cards should follow the sweep without refreshing each pool: changes=%v, refreshes=%v", changes, refreshes)
 	}
 
 	// Entering the card keeps the pending refresh for that pool.
-	hoverButton(t, tt, "Codex")
+	hoverButton(t, tt, "Beacon")
 	tt.Advance(45 * time.Millisecond)
-	dialog, ok := tt.AccessByRole(ui.RoleDialog, "Codex")
+	dialog, ok := tt.AccessByRole(ui.RoleDialog, "Beacon")
 	if !ok {
-		t.Fatal("missing Codex detail card")
+		t.Fatal("missing Beacon detail card")
 	}
-	tt.Move(dialog.Bounds.X+20, dialog.Bounds.Y+20)
+	tt.MoveTo(ui.Point{X: dialog.Bounds.X + 20, Y: dialog.Bounds.Y + 20})
 	tt.Advance(130 * time.Millisecond)
-	if state.OpenID != "codex" || !slices.Equal(refreshes, []string{"agy", "codex"}) {
-		t.Fatalf("only the settled card should refresh: open=%q, refreshes=%v", state.OpenID, refreshes)
+	if state.OpenID() != "beacon" || !slices.Equal(refreshes, []string{"aurora", "beacon"}) {
+		t.Fatalf("only the settled card should refresh: open=%q, refreshes=%v", state.OpenID(), refreshes)
 	}
-	sibling, _ := tt.AccessByRole(ui.RoleButton, "OpenCode")
+	sibling, _ := tt.AccessByRole(ui.RoleButton, "Canyon")
 	x, y := sibling.Bounds.X+sibling.Bounds.W/2, sibling.Bounds.Y+sibling.Bounds.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Advance(210 * time.Millisecond)
-	if state.OpenID != "codex" || len(refreshes) != 2 {
+	if state.OpenID() != "beacon" || len(refreshes) != 2 {
 		t.Fatal("a held press must not turn into a hover switch before click release")
 	}
-	tt.Release(x, y)
-	if state.OpenID != "opencode" || !slices.Equal(refreshes, []string{"agy", "codex", "opencode"}) {
-		t.Fatalf("click did not switch and refresh immediately: open=%q, refreshes=%v", state.OpenID, refreshes)
+	tt.Release(ui.Point{X: x, Y: y})
+	if state.OpenID() != "canyon" || !slices.Equal(refreshes, []string{"aurora", "beacon", "canyon"}) {
+		t.Fatalf("click did not switch and refresh immediately: open=%q, refreshes=%v", state.OpenID(), refreshes)
 	}
 
-	hoverButton(t, tt, "Kimi")
+	hoverButton(t, tt, "Delta")
 	if err := tt.Click("Refresh quota"); err != nil {
 		t.Fatal(err)
 	}
-	wantRefreshes := []string{"agy", "codex", "opencode", "kimi"}
+	wantRefreshes := []string{"aurora", "beacon", "canyon", "delta"}
 	if !slices.Equal(refreshes, wantRefreshes) {
 		t.Fatalf("manual refresh should fire immediately: refreshes=%v", refreshes)
 	}
@@ -710,11 +721,11 @@ func TestRailBrowseImmediatelyAndDebounceRefresh(t *testing.T) {
 		t.Fatalf("manual refresh should consume the pending request: refreshes=%v", refreshes)
 	}
 
-	hoverButton(t, tt, "Antigravity")
+	hoverButton(t, tt, "Aurora")
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(200 * time.Millisecond)
-	if state.OpenID != "" || !slices.Equal(refreshes, wantRefreshes) {
-		t.Fatalf("closing a freshly switched card should cancel its pending refresh: open=%q, refreshes=%v", state.OpenID, refreshes)
+	if state.OpenID() != "" || !slices.Equal(refreshes, wantRefreshes) {
+		t.Fatalf("closing a freshly switched card should cancel its pending refresh: open=%q, refreshes=%v", state.OpenID(), refreshes)
 	}
 }
 
@@ -722,115 +733,116 @@ func TestRailHiddenRouteCancelsRefreshAtDeadline(t *testing.T) {
 	var state quotapool.RailState
 	var refreshes []string
 	pools := samplePools()
-	hidden := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Hidden(hidden).Children(func() {
-			quotapool.Rail(c, &state, pools, quotapool.RailOptions{
+	hidden := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Hidden(hidden).Children(func() {
+			quotapool.Rail(&state, pools, quotapool.RailOptions{
 				ReduceMotion: true,
 				OnRefresh:    func(pool quotapool.Pool) { refreshes = append(refreshes, pool.ID) },
 			})
-			ui.Box(c).Grow(1).FillHeight()
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-	}, 640, 480)
-	if err := tt.Click("Antigravity"); err != nil {
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
+	if err := tt.Click("Aurora"); err != nil {
 		t.Fatal(err)
 	}
-	hoverButton(t, tt, "Codex")
-	if state.OpenID != "codex" {
-		t.Fatalf("expected the Codex card to switch before refreshing: open=%q", state.OpenID)
+	hoverButton(t, tt, "Beacon")
+	if state.OpenID() != "beacon" {
+		t.Fatalf("expected the Beacon card to switch before refreshing: open=%q", state.OpenID())
 	}
-	tt.Advance(139 * time.Millisecond)
-	hidden = true
+	// MoveTo and Advance each include an extra 16 ms frame.
+	tt.Advance((139 - 32) * time.Millisecond)
+	hidden.Set(true)
 	tt.Advance(time.Millisecond)
 	tt.Advance(200 * time.Millisecond)
-	if !slices.Equal(refreshes, []string{"agy"}) || state.OpenID != "" {
-		t.Fatalf("hiding at the refresh deadline should retire the card and request: open=%q, refreshes=%v", state.OpenID, refreshes)
+	if !slices.Equal(refreshes, []string{"aurora"}) || state.OpenID() != "" {
+		t.Fatalf("hiding at the refresh deadline should retire the card and request: open=%q, refreshes=%v", state.OpenID(), refreshes)
 	}
 }
 
 func TestRailBrowseGapRefreshAndDelayedClose(t *testing.T) {
 	var state quotapool.RailState
 	refreshes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Children(func() {
-			quotapool.Rail(c, &state, samplePools(), quotapool.RailOptions{
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			quotapool.Rail(&state, samplePools(), quotapool.RailOptions{
 				ReduceMotion: true,
 				OnRefresh:    func(quotapool.Pool) { refreshes++ },
 			})
-			ui.Box(c).Grow(1).FillHeight()
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-	}, 220, 360)
+	}, testkit.WithSize(220, 360), testkit.WithoutTheme())
 	tt.SetLocale("en")
-	if err := tt.Click("Antigravity"); err != nil {
+	if err := tt.Click("Aurora"); err != nil {
 		t.Fatal(err)
 	}
-	hoverButton(t, tt, "Codex")
+	hoverButton(t, tt, "Beacon")
 	tt.Advance(200 * time.Millisecond)
-	dialog, ok := tt.AccessByRole(ui.RoleDialog, "Codex")
+	dialog, ok := tt.AccessByRole(ui.RoleDialog, "Beacon")
 	if !ok {
-		t.Fatal("missing Codex detail card")
+		t.Fatal("missing Beacon detail card")
 	}
 	if r := dialog.Bounds; r.X < 11.5 || r.X+r.W > 208.5 || r.Y < 11.5 || r.Y+r.H > 348.5 {
 		t.Fatalf("narrow-window card escaped viewport margins: %+v", r)
 	}
-	icon, _ := tt.AccessByRole(ui.RoleButton, "Codex")
-	sibling, _ := tt.AccessByRole(ui.RoleButton, "OpenCode")
-	tt.Move(icon.Bounds.X+icon.Bounds.W/2, (icon.Bounds.Y+icon.Bounds.H+sibling.Bounds.Y)/2)
+	icon, _ := tt.AccessByRole(ui.RoleButton, "Beacon")
+	sibling, _ := tt.AccessByRole(ui.RoleButton, "Canyon")
+	tt.MoveTo(ui.Point{X: icon.Bounds.X + icon.Bounds.W/2, Y: (icon.Bounds.Y + icon.Bounds.H + sibling.Bounds.Y) / 2})
 	tt.Advance(320 * time.Millisecond)
-	if state.OpenID != "codex" {
+	if state.OpenID() != "beacon" {
 		t.Fatal("the gap between pool icons should still count as rail hover")
 	}
 	gapX := (icon.Bounds.X + icon.Bounds.W + dialog.Bounds.X) / 2
-	tt.Move(gapX, icon.Bounds.Y+icon.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: gapX, Y: icon.Bounds.Y + icon.Bounds.H/2})
 	tt.Advance(60 * time.Millisecond)
-	if state.OpenID != "codex" {
+	if state.OpenID() != "beacon" {
 		t.Fatal("detail closed while crossing the gap")
 	}
 	if err := tt.Click("Refresh quota"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(320 * time.Millisecond)
-	if state.OpenID != "codex" || refreshes != 3 {
-		t.Fatalf("card didn't remain usable on entry: open=%q, refreshes=%d", state.OpenID, refreshes)
+	if state.OpenID() != "beacon" || refreshes != 3 {
+		t.Fatalf("card didn't remain usable on entry: open=%q, refreshes=%d", state.OpenID(), refreshes)
 	}
 
-	tt.Move(185, 330)
-	tt.Advance(130 * time.Millisecond)
-	if state.OpenID != "codex" {
+	tt.MoveTo(ui.Point{X: 185, Y: 330})
+	tt.Advance((130 - 32) * time.Millisecond)
+	if state.OpenID() != "beacon" {
 		t.Fatal("card closed before the pointer leave grace period")
 	}
 	tt.Advance(30 * time.Millisecond)
-	if state.OpenID != "" || state.Pinned {
+	if state.OpenID() != "" || state.Pinned() {
 		t.Fatal("card stayed open after leaving the rail and card")
 	}
 }
 
 func TestRailPointerExitFades(t *testing.T) {
 	var state quotapool.RailState
-	background := ui.RGBA(12, 22, 26, 1)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Background(background).Children(func() {
-			quotapool.Rail(c, &state, samplePools(), quotapool.RailOptions{})
-			ui.Box(c).Grow(1).FillHeight()
+	background := s.RGBA(12, 22, 26, 1)
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(background)).Children(func() {
+			quotapool.Rail(&state, samplePools(), quotapool.RailOptions{})
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-	}, 540, 360)
+	}, testkit.WithSize(540, 360), testkit.WithoutTheme())
 	tt.SetLocale("en")
 	canvas := tt.Image()
-	if err := tt.Click("Codex"); err != nil {
+	if err := tt.Click("Beacon"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(300 * time.Millisecond)
-	card, ok := tt.AccessByRole(ui.RoleDialog, "Codex")
+	card, ok := tt.AccessByRole(ui.RoleDialog, "Beacon")
 	if !ok {
-		t.Fatal("missing open Codex card")
+		t.Fatal("missing open Beacon card")
 	}
 	x, y := int(card.Bounds.X+8), int(card.Bounds.Y+card.Bounds.H/2)
 	open := tt.Image().RGBAAt(x, y)
 
-	tt.Move(480, 300)
+	tt.MoveTo(ui.Point{X: 480, Y: 300})
 	tt.Advance(195 * time.Millisecond)
-	if state.OpenID != "" {
-		t.Fatalf("pointer exit should already be fading: open=%q", state.OpenID)
+	if state.OpenID() != "" {
+		t.Fatalf("pointer exit should already be fading: open=%q", state.OpenID())
 	}
 	fading := tt.Image().RGBAAt(x, y)
 	tt.Advance(100 * time.Millisecond)
@@ -842,19 +854,19 @@ func TestRailPointerExitFades(t *testing.T) {
 
 func TestRailKeyboardFocusHoldsCardAndEscapeRestoresTrigger(t *testing.T) {
 	var state quotapool.RailState
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Children(func() {
-			quotapool.Rail(c, &state, samplePools(), quotapool.RailOptions{
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			quotapool.Rail(&state, samplePools(), quotapool.RailOptions{
 				ReduceMotion: true,
 				OnRefresh:    func(quotapool.Pool) {},
 			})
-			ui.Box(c).Grow(1).FillHeight()
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-	}, 640, 480)
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
 	tt.SetLocale("en")
-	tt.Move(450, 270)
+	tt.MoveTo(ui.Point{X: 450, Y: 270})
 	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Antigravity") {
+	if !tt.Focused("Aurora") {
 		t.Fatal("Tab did not focus the first pool")
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -863,108 +875,108 @@ func TestRailKeyboardFocusHoldsCardAndEscapeRestoresTrigger(t *testing.T) {
 	if !tt.Focused("Refresh quota") {
 		t.Fatal("Tab from the keyboard-opened card did not reach the refresh control")
 	}
-	hoverButton(t, tt, "Codex")
+	hoverButton(t, tt, "Beacon")
 	tt.Advance(350 * time.Millisecond)
-	tt.Move(450, 270)
+	tt.MoveTo(ui.Point{X: 450, Y: 270})
 	tt.Advance(350 * time.Millisecond)
-	if state.OpenID != "agy" || !tt.Focused("Refresh quota") {
+	if state.OpenID() != "aurora" || !tt.Focused("Refresh quota") {
 		t.Fatal("pointer activity displaced focus from the open card")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if state.OpenID != "" || !tt.Focused("Antigravity") {
-		t.Fatalf("Escape did not close and restore trigger focus: open=%q", state.OpenID)
+	if state.OpenID() != "" || !tt.Focused("Aurora") {
+		t.Fatalf("Escape did not close and restore trigger focus: open=%q", state.OpenID())
 	}
 }
 
 func TestRailClickPinHoverToggleAndEscape(t *testing.T) {
 	pools := samplePools()
 	var state quotapool.RailState
-	openOnHover := false
-	variant := quotapool.VariantCornerBadge
+	openOnHover := ui.NewSignal(false)
+	variant := ui.NewSignal(quotapool.VariantCornerBadge)
 	var lastID string
 	var lastPinned bool
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Background(c.Theme().Background).Children(func() {
-			quotapool.Rail(c, &state, pools, quotapool.RailOptions{
-				Variant:     variant,
-				AlignBottom: true,
-				OpenOnHover: openOnHover,
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+			quotapool.Rail(&state, pools, quotapool.RailOptions{
+				VariantFunc:     variant.Get,
+				AlignBottom:     true,
+				OpenOnHoverFunc: openOnHover.Get,
 				OnOpenChange: func(id string, pinned bool) {
 					lastID, lastPinned = id, pinned
 				},
 			})
-			ui.Box(c).Grow(1).FillHeight().Label("Workspace canvas")
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill)).Label("Workspace canvas")
 		})
-	}, 640, 480)
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
 	defer state.Close()
 
 	// Hover with OpenOnHover=false must NOT open the detail card.
-	hoverButton(t, tt, "Codex")
+	hoverButton(t, tt, "Beacon")
 	tt.Advance(400 * time.Millisecond)
-	if state.OpenID != "" || tt.HasText("Weekly quota") {
-		t.Fatalf("hover should not open detail card when OpenOnHover is false: open=%q", state.OpenID)
+	if state.OpenID() != "" || tt.HasText("Weekly quota") {
+		t.Fatalf("hover should not open detail card when OpenOnHover is false: open=%q", state.OpenID())
 	}
 
 	// Click always opens and pins the detail card.
-	tt.Click("Codex")
-	if state.OpenID != "codex" || !state.Pinned || lastID != "codex" || !lastPinned {
-		t.Fatalf("click should open and pin Codex: state=%+v last=(%q,%v)", state, lastID, lastPinned)
+	tt.Click("Beacon")
+	if state.OpenID() != "beacon" || !state.Pinned() || lastID != "beacon" || !lastPinned {
+		t.Fatalf("click should open and pin Beacon: state=%+v last=(%q,%v)", state, lastID, lastPinned)
 	}
 	if !tt.HasText("Weekly quota") || !tt.HasText("8%") {
-		t.Fatal("opened detail card missing Codex window readings")
+		t.Fatal("opened detail card missing Beacon window readings")
 	}
 
 	// Clicking another pool switches directly to it and keeps it pinned.
-	tt.Click("OpenCode")
-	if state.OpenID != "opencode" || !state.Pinned {
+	tt.Click("Canyon")
+	if state.OpenID() != "canyon" || !state.Pinned() {
 		t.Fatalf("clicking sibling pool should switch pinned card: state=%+v", state)
 	}
 	if !tt.HasText("Monthly quota") {
-		t.Fatal("OpenCode 3-window detail card missing Monthly quota")
+		t.Fatal("Canyon 3-window detail card missing Monthly quota")
 	}
 
 	// Escape dismisses and returns focus to the trigger.
 	tt.Key(0, ui.KeyEscape)
-	if state.OpenID != "" || state.Pinned {
+	if state.OpenID() != "" || state.Pinned() {
 		t.Fatalf("Escape should dismiss detail card: state=%+v", state)
 	}
-	if !tt.Focused("OpenCode") {
-		t.Fatal("Escape dismissal should return keyboard focus to the OpenCode pool trigger")
+	if !tt.Focused("Canyon") {
+		t.Fatal("Escape dismissal should return keyboard focus to the Canyon pool trigger")
 	}
 
 	// Enable OpenOnHover: hover opens an unpinned preview after a dwell.
-	openOnHover = true
-	variant = quotapool.VariantSubmergedLogo
-	hoverButton(t, tt, "Antigravity")
+	openOnHover.Set(true)
+	variant.Set(quotapool.VariantSubmergedLogo)
+	hoverButton(t, tt, "Aurora")
 	tt.Advance(220 * time.Millisecond)
-	if state.OpenID != "agy" || state.Pinned {
+	if state.OpenID() != "aurora" || state.Pinned() {
 		t.Fatalf("hover with OpenOnHover=true should open unpinned card: state=%+v", state)
 	}
 	if !tt.HasText("Secondary bucket") {
-		t.Fatal("Antigravity hover detail card missing Secondary bucket")
+		t.Fatal("Aurora hover detail card missing Secondary bucket")
 	}
 
 	// The open preview also follows a sibling hover immediately.
-	hoverButton(t, tt, "Codex")
-	if state.OpenID != "codex" || state.Pinned {
+	hoverButton(t, tt, "Beacon")
+	if state.OpenID() != "beacon" || state.Pinned() {
 		t.Fatalf("sibling hover should switch the preview immediately: state=%+v", state)
 	}
 
 	// Disabling OpenOnHover while an unpinned card is open closes it immediately.
-	openOnHover = false
+	openOnHover.Set(false)
 	tt.Frame()
-	if state.OpenID != "" {
-		t.Fatalf("disabling OpenOnHover should dismiss unpinned hover preview: open=%q", state.OpenID)
+	if state.OpenID() != "" {
+		t.Fatalf("disabling OpenOnHover should dismiss unpinned hover preview: open=%q", state.OpenID())
 	}
 
 	// Clicking the same pinned pool toggles it closed.
-	tt.Click("Kimi")
-	if state.OpenID != "kimi" || !state.Pinned {
-		t.Fatalf("expected Kimi pinned, got %+v", state)
+	clickPool(t, tt, "Delta")
+	if state.OpenID() != "delta" || !state.Pinned() {
+		t.Fatalf("expected Delta pinned, got %+v", state)
 	}
-	tt.Click("Kimi")
-	if state.OpenID != "" || state.Pinned {
+	clickPool(t, tt, "Delta")
+	if state.OpenID() != "" || state.Pinned() {
 		t.Fatalf("clicking active pinned pool should toggle closed, got %+v", state)
 	}
 }
@@ -975,88 +987,88 @@ func TestRailEscapeAndClickCloseSuppressHoverReopen(t *testing.T) {
 	defer state.Close()
 	refreshCalls := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Background(c.Theme().Background).Children(func() {
-			quotapool.Rail(c, &state, pools, quotapool.RailOptions{
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+			quotapool.Rail(&state, pools, quotapool.RailOptions{
 				AlignBottom: true,
 				OpenOnHover: true,
 				OnRefresh: func(p quotapool.Pool) {
 					refreshCalls++
 				},
 			})
-			ui.Box(c).Grow(1).FillHeight().Label("Workspace")
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill)).Label("Workspace")
 		})
-	}, 640, 480)
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
 	for range 4 {
 		tt.Advance(16 * time.Millisecond)
 	}
 
-	// 1. Hover-open Codex, keep pointer on Codex, press Escape -> must stay closed!
-	hoverButton(t, tt, "Codex")
+	// 1. Hover-open Beacon, keep pointer on Beacon, press Escape -> must stay closed!
+	hoverButton(t, tt, "Beacon")
 	tt.Advance(220 * time.Millisecond)
-	if state.OpenID != "codex" || state.Pinned {
-		t.Fatalf("expected hover-open Codex, got %+v", state)
+	if state.OpenID() != "beacon" || state.Pinned() {
+		t.Fatalf("expected hover-open Beacon, got %+v", state)
 	}
 	beforeEscRefresh := refreshCalls
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(400 * time.Millisecond)
-	if state.OpenID != "" || state.Pinned {
-		t.Fatalf("Escape while pointer stays on Codex must keep card closed: state=%+v", state)
+	if state.OpenID() != "" || state.Pinned() {
+		t.Fatalf("Escape while pointer stays on Beacon must keep card closed: state=%+v", state)
 	}
 	if refreshCalls != beforeEscRefresh {
 		t.Fatalf("Escape should not re-trigger refresh while pointer stays on icon: before=%d after=%d", beforeEscRefresh, refreshCalls)
 	}
 
-	// Moving directly to sibling OpenCode still allows quick switch.
-	hoverButton(t, tt, "OpenCode")
+	// Moving directly to sibling Canyon still allows quick switch.
+	hoverButton(t, tt, "Canyon")
 	tt.Advance(200 * time.Millisecond)
-	if state.OpenID != "opencode" {
+	if state.OpenID() != "canyon" {
 		t.Fatalf("moving to sibling after Escape should open sibling: state=%+v", state)
 	}
 
-	// 2. Pin Codex via click, click Codex again to close while pointer stays on Codex -> stays closed after 400ms!
-	tt.Click("Codex")
-	if state.OpenID != "codex" || !state.Pinned {
-		t.Fatalf("expected pinned Codex, got %+v", state)
+	// 2. Pin Beacon via click, click Beacon again to close while pointer stays on Beacon -> stays closed after 400ms!
+	tt.Click("Beacon")
+	if state.OpenID() != "beacon" || !state.Pinned() {
+		t.Fatalf("expected pinned Beacon, got %+v", state)
 	}
 	beforeToggleRefresh := refreshCalls
-	tt.Click("Codex")
+	clickPool(t, tt, "Beacon")
 	tt.Advance(400 * time.Millisecond)
-	if state.OpenID != "" || state.Pinned {
-		t.Fatalf("clicking pinned Codex to close while pointer stays on icon must not reopen: state=%+v", state)
+	if state.OpenID() != "" || state.Pinned() {
+		t.Fatalf("clicking pinned Beacon to close while pointer stays on icon must not reopen: state=%+v", state)
 	}
 	if refreshCalls != beforeToggleRefresh {
 		t.Fatalf("toggle close must not re-open/refresh after hover delay: before=%d after=%d", beforeToggleRefresh, refreshCalls)
 	}
 
-	// Moving pointer away and back onto Codex re-enables hover opening.
-	tt.Move(480, 240)
+	// Moving pointer away and back onto Beacon re-enables hover opening.
+	tt.MoveTo(ui.Point{X: 480, Y: 240})
 	tt.Frame()
-	hoverButton(t, tt, "Codex")
+	hoverButton(t, tt, "Beacon")
 	tt.Advance(220 * time.Millisecond)
-	if state.OpenID != "codex" {
-		t.Fatalf("re-entering Codex after leaving should allow hover open again: state=%+v", state)
+	if state.OpenID() != "beacon" {
+		t.Fatalf("re-entering Beacon after leaving should allow hover open again: state=%+v", state)
 	}
 }
 
 func TestRailEscapeClosesHoverPreviewWithVisibleTooltip(t *testing.T) {
 	var state quotapool.RailState
 	pools := samplePools()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Children(func() {
-			quotapool.Rail(c, &state, pools, quotapool.RailOptions{
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			quotapool.Rail(&state, pools, quotapool.RailOptions{
 				OpenOnHover:  true,
 				ReduceMotion: true,
 				OnRefresh:    func(quotapool.Pool) {},
 			})
-			ui.Box(c).Grow(1).FillHeight()
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-	}, 640, 480)
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
 	tt.SetLocale("en")
-	hoverButton(t, tt, "Codex")
+	hoverButton(t, tt, "Beacon")
 	tt.Advance(210 * time.Millisecond)
-	if state.OpenID != "codex" || state.Pinned {
-		t.Fatalf("expected the unfocused hover preview: open=%q pinned=%t", state.OpenID, state.Pinned)
+	if state.OpenID() != "beacon" || state.Pinned() {
+		t.Fatalf("expected the unfocused hover preview: open=%q pinned=%t", state.OpenID(), state.Pinned())
 	}
 	hoverButton(t, tt, "Refresh quota")
 	tt.Advance(700 * time.Millisecond)
@@ -1064,8 +1076,8 @@ func TestRailEscapeClosesHoverPreviewWithVisibleTooltip(t *testing.T) {
 		t.Fatal("expected the refresh tooltip to be visible before Escape")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if state.OpenID != "" || !tt.Focused("Codex") {
-		t.Fatalf("first Escape should bypass the tooltip, close the preview and restore focus: open=%q", state.OpenID)
+	if state.OpenID() != "" || !tt.Focused("Beacon") {
+		t.Fatalf("first Escape should bypass the tooltip, close the preview and restore focus: open=%q", state.OpenID())
 	}
 }
 
@@ -1075,94 +1087,98 @@ func TestRailLifecycleDisabledAncestorUnmountAndStateSwap(t *testing.T) {
 	defer state1.Close()
 	defer state2.Close()
 
-	activeState := &state1
-	mounted := true
-	ancestorDisabled := false
-	disableCodex := false
+	activeState := ui.NewSignal(&state1)
+	mounted := ui.NewSignal(true)
+	ancestorDisabled := ui.NewSignal(false)
+	disableBeacon := ui.NewSignal(false)
 	refreshCalls := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		viewPools := make([]quotapool.Pool, len(pools))
-		copy(viewPools, pools)
-		if disableCodex {
-			viewPools[1].Disabled = true
+	tt := testkit.New(t, func() {
+		viewPools := func() []quotapool.Pool {
+			viewPools := make([]quotapool.Pool, len(pools))
+			copy(viewPools, pools)
+			if disableBeacon.Get() {
+				viewPools[1].Disabled = true
+			}
+			return viewPools
 		}
-		ui.Row(c).Fill().Disabled(ancestorDisabled).Background(c.Theme().Background).Children(func() {
-			if mounted {
-				quotapool.Rail(c, activeState, viewPools, quotapool.RailOptions{
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(ancestorDisabled).Style(s.Background(s.Palette.Background)).Children(func() {
+			ui.Show(mounted, func() {
+				quotapool.Rail(nil, viewPools, quotapool.RailOptions{StateFunc: activeState.Get,
 					AlignBottom: true,
 					OnRefresh: func(p quotapool.Pool) {
 						refreshCalls++
 					},
 				})
-			}
-			ui.Box(c).Grow(1).FillHeight().Label("Canvas")
+			})
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill)).Label("Canvas")
 		})
-	}, 640, 480)
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
 	tt.SetLocale("en")
 	for range 4 {
 		tt.Advance(16 * time.Millisecond)
 	}
 
-	// Open Codex, then disable ancestor -> popover must close immediately and refresh button must not be clickable.
-	tt.Click("Codex")
-	if state1.OpenID != "codex" {
-		t.Fatalf("expected Codex open, got %q", state1.OpenID)
+	// Open Beacon, then disable ancestor -> popover must close immediately and refresh button must not be clickable.
+	tt.Click("Beacon")
+	if state1.OpenID() != "beacon" {
+		t.Fatalf("expected Beacon open, got %q", state1.OpenID())
 	}
-	ancestorDisabled = true
-	tt.Frame()
-	if state1.OpenID != "" {
-		t.Fatalf("disabling ancestor must dismiss open popover: open=%q", state1.OpenID)
+	ancestorDisabled.Set(true)
+	// Inherited native state is committed after paint.
+	tt.SettleFrames(2)
+	if state1.OpenID() != "" {
+		t.Fatalf("disabling ancestor must dismiss open popover: open=%q", state1.OpenID())
 	}
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Codex"); ok {
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Beacon"); ok {
 		t.Fatal("overlay dialog remained mounted after ancestor became disabled")
 	}
 
-	// Re-enable ancestor, open Codex, then disable Codex pool -> popover must close immediately.
-	ancestorDisabled = false
-	tt.Frame()
-	tt.Click("Codex")
-	if state1.OpenID != "codex" {
-		t.Fatalf("expected Codex re-opened, got %q", state1.OpenID)
+	// Re-enable ancestor, open Beacon, then disable Beacon pool -> popover must close immediately.
+	ancestorDisabled.Set(false)
+	tt.SettleFrames(2)
+	tt.Click("Beacon")
+	if state1.OpenID() != "beacon" {
+		t.Fatalf("expected Beacon re-opened, got %q", state1.OpenID())
 	}
-	disableCodex = true
+	disableBeacon.Set(true)
 	tt.Frame()
-	if state1.OpenID != "" {
-		t.Fatalf("disabling active pool must dismiss open popover: open=%q", state1.OpenID)
+	if state1.OpenID() != "" {
+		t.Fatalf("disabling active pool must dismiss open popover: open=%q", state1.OpenID())
 	}
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Codex"); ok {
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Beacon"); ok {
 		t.Fatal("overlay dialog remained mounted after active pool became disabled")
 	}
 
-	// Re-enable Codex, open it, unmount Rail -> mount.Bind must retire state so remounting does not resurrect old card.
-	disableCodex = false
+	// Re-enable Beacon, open it, unmount Rail -> unmount cleanup must retire state so remounting does not resurrect old card.
+	disableBeacon.Set(false)
 	tt.Frame()
-	tt.Click("Codex")
-	if state1.OpenID != "codex" {
-		t.Fatalf("expected Codex open before unmount, got %q", state1.OpenID)
+	tt.Click("Beacon")
+	if state1.OpenID() != "beacon" {
+		t.Fatalf("expected Beacon open before unmount, got %q", state1.OpenID())
 	}
-	mounted = false
+	mounted.Set(false)
 	tt.Frame()
-	if state1.OpenID != "" {
-		t.Fatalf("unmounting Rail must retire RailState via mount.Bind: open=%q", state1.OpenID)
+	if state1.OpenID() != "" {
+		t.Fatalf("unmounting Rail must retire RailState via unmount cleanup: open=%q", state1.OpenID())
 	}
-	mounted = true
+	mounted.Set(true)
 	tt.Frame()
-	if state1.OpenID != "" {
-		t.Fatalf("remounting Rail must not resurrect old open card: open=%q", state1.OpenID)
+	if state1.OpenID() != "" {
+		t.Fatalf("remounting Rail must not resurrect old open card: open=%q", state1.OpenID())
 	}
 
-	// Open with state1, swap to state2 -> mount.Bind retires state1; pre-open state2 must NOT falsely trigger OnRefresh.
-	tt.Click("Codex")
-	if state1.OpenID != "codex" {
-		t.Fatalf("expected state1 open before swap, got %q", state1.OpenID)
+	// Open with state1, swap to state2 -> unmount cleanup retires state1; pre-open state2 must NOT falsely trigger OnRefresh.
+	tt.Click("Beacon")
+	if state1.OpenID() != "beacon" {
+		t.Fatalf("expected state1 open before swap, got %q", state1.OpenID())
 	}
-	state2.Open("agy")
+	state2.Open("aurora")
 	beforeSwapRefresh := refreshCalls
-	activeState = &state2
+	activeState.Set(&state2)
 	tt.Frame()
-	if state1.OpenID != "" {
-		t.Fatalf("swapping RailState must close previous state1: open=%q", state1.OpenID)
+	if state1.OpenID() != "" {
+		t.Fatalf("swapping RailState must close previous state1: open=%q", state1.OpenID())
 	}
 	if refreshCalls != beforeSwapRefresh {
 		t.Fatalf("swapping in an already-open RailState must not fire OnRefresh: before=%d after=%d", beforeSwapRefresh, refreshCalls)
@@ -1177,9 +1193,9 @@ func TestRailCallbacksCloseButtonAndProgrammaticOpen(t *testing.T) {
 	var events []string
 	refreshCalls := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Background(c.Theme().Background).Children(func() {
-			quotapool.Rail(c, &state, pools, quotapool.RailOptions{
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+			quotapool.Rail(&state, pools, quotapool.RailOptions{
 				AlignBottom: true,
 				OnOpenChange: func(id string, pinned bool) {
 					if id == "" {
@@ -1192,22 +1208,22 @@ func TestRailCallbacksCloseButtonAndProgrammaticOpen(t *testing.T) {
 					refreshCalls++
 				},
 			})
-			ui.Box(c).Grow(1).FillHeight().Label("Canvas")
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill)).Label("Canvas")
 		})
-	}, 640, 480)
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
 	tt.SetLocale("en")
 	for range 4 {
 		tt.Advance(16 * time.Millisecond)
 	}
 
 	// Programmatic Open after mount must NOT trigger OnRefresh.
-	state.Open("codex")
-	tt.Move(480, 240)
+	state.Open("beacon")
+	tt.MoveTo(ui.Point{X: 480, Y: 240})
 	tt.Advance(350 * time.Millisecond)
 	if refreshCalls != 0 {
 		t.Fatalf("programmatic state.Open must not trigger OnRefresh, got %d", refreshCalls)
 	}
-	if state.OpenID != "codex" {
+	if state.OpenID() != "beacon" {
 		t.Fatal("programmatic opening should remain pinned outside the rail")
 	}
 
@@ -1217,8 +1233,8 @@ func TestRailCallbacksCloseButtonAndProgrammaticOpen(t *testing.T) {
 		t.Fatalf("click close button: %v", err)
 	}
 	tt.Frame()
-	if state.OpenID != "" {
-		t.Fatalf("expected closed after clicking X, got %q", state.OpenID)
+	if state.OpenID() != "" {
+		t.Fatalf("expected closed after clicking X, got %q", state.OpenID())
 	}
 	if len(events) != 1 || events[0] != "close" {
 		t.Fatalf("expected OnOpenChange close notification on X click, got %v", events)
@@ -1230,46 +1246,49 @@ func TestRailShortViewportClampAndScrollOutDismiss(t *testing.T) {
 	var state quotapool.RailState
 	defer state.Close()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Background(c.Theme().Background).Children(func() {
-			quotapool.Rail(c, &state, pools, quotapool.RailOptions{
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+			quotapool.Rail(&state, pools, quotapool.RailOptions{
 				Variant:     quotapool.VariantSubmergedLogo,
 				AlignBottom: false,
 			})
-			ui.Box(c).Grow(1).FillHeight().Label("Workspace")
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill)).Label("Workspace")
 		})
-	}, 180, 165)
+	}, testkit.WithSize(180, 165), testkit.WithoutTheme())
 	tt.SetLocale("en")
 	for range 4 {
 		tt.Advance(16 * time.Millisecond)
 	}
 
-	// Open the 2nd item (Codex) inside a tiny 180x165 viewport and verify dialog stays strictly inside bounds.
-	codex, ok := tt.AccessByRole(ui.RoleButton, "Codex")
+	// Open the 2nd item (Beacon) inside a tiny 180x165 viewport and verify dialog stays strictly inside bounds.
+	beacon, ok := tt.AccessByRole(ui.RoleButton, "Beacon")
 	if !ok {
-		t.Fatal("missing Codex button")
+		t.Fatal("missing Beacon button")
 	}
-	tt.ClickAt(codex.Bounds.X+codex.Bounds.W/2, codex.Bounds.Y+codex.Bounds.H/2)
+	tt.ClickAt(beacon.Bounds.Center())
 	for range 6 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	dlg, ok := tt.AccessByRole(ui.RoleDialog, "Codex")
+	dlg, ok := tt.AccessByRole(ui.RoleDialog, "Beacon")
 	if !ok {
-		t.Fatal("missing Codex dialog in short viewport")
+		t.Fatal("missing Beacon dialog in short viewport")
 	}
 	if dlg.Bounds.X < 0 || dlg.Bounds.Y < 0 || dlg.Bounds.X+dlg.Bounds.W > 180.5 || dlg.Bounds.Y+dlg.Bounds.H > 165.5 {
 		t.Fatalf("short-viewport detail card overflowed 180x165 window: dlg=%+v", dlg.Bounds)
 	}
 
-	// Scroll to the end of the 12-pool rail so Codex leaves the viewport -> detail card must close.
-	state.Scroll.Y = state.Scroll.MaxY
+	if math.Abs(float64(dlg.Bounds.X-12)) > 0.5 || math.Abs(float64(dlg.Bounds.Y-12)) > 0.5 {
+		t.Fatalf("narrow dialog lost the viewport inset: %+v", dlg.Bounds)
+	}
+	// Scroll to the end of the 12-pool rail so Beacon leaves the viewport -> detail card must close.
+	state.Scroll().ScrollTo(0, state.Scroll().MaxY())
 	for range 4 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	if state.OpenID != "" {
-		t.Fatalf("scrolling anchor out of view must dismiss detail card: open=%q scrollY=%v/%v", state.OpenID, state.Scroll.Y, state.Scroll.MaxY)
+	if state.OpenID() != "" {
+		t.Fatalf("scrolling anchor out of view must dismiss detail card: open=%q scrollY=%v/%v", state.OpenID(), state.Scroll().Y(), state.Scroll().MaxY())
 	}
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Codex"); ok {
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Beacon"); ok {
 		t.Fatal("dialog stayed mounted after anchor scrolled out of view")
 	}
 }
@@ -1279,7 +1298,7 @@ func TestDuplicateAndFallbackIDsNeverCollideOrPanic(t *testing.T) {
 		{
 			ID:      "",
 			Label:   "Anonymous First",
-			Icon:    brands.Gemini(),
+			Icon:    icons.Sun(),
 			Primary: 70,
 			Groups: []quotapool.Group{
 				{ID: "", Title: "Anon Group", Windows: []quotapool.Window{
@@ -1295,18 +1314,18 @@ func TestDuplicateAndFallbackIDsNeverCollideOrPanic(t *testing.T) {
 				}},
 			},
 		},
-		{ID: "pool-0", Label: "Explicit PoolZero", Icon: brands.OpenAI(), Primary: 50},
-		{ID: "pool-0", Label: "Duplicate PoolZero", Icon: brands.Kimi(), Primary: 30},
+		{ID: "pool-0", Label: "Explicit PoolZero", Icon: icons.Globe(), Primary: 50},
+		{ID: "pool-0", Label: "Duplicate PoolZero", Icon: icons.Star(), Primary: 30},
 	}
 	var state quotapool.RailState
 	defer state.Close()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Background(c.Theme().Background).Children(func() {
-			quotapool.Rail(c, &state, pools, quotapool.RailOptions{})
-			ui.Box(c).Grow(1).FillHeight()
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+			quotapool.Rail(&state, pools, quotapool.RailOptions{})
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-	}, 640, 480)
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
 	tt.Frame()
 
 	// Explicit state.Open("pool-0") must select pools[1] ("Explicit PoolZero"), not pools[0] (empty ID).
@@ -1348,7 +1367,7 @@ func TestRailSwitchPoolResetsCardScrollPosition(t *testing.T) {
 		return quotapool.Pool{
 			ID:      id,
 			Label:   label,
-			Icon:    brands.OpenAI(),
+			Icon:    icons.Globe(),
 			Primary: 70,
 			Groups:  []quotapool.Group{{ID: id + "-g", Windows: wins}},
 		}
@@ -1357,17 +1376,18 @@ func TestRailSwitchPoolResetsCardScrollPosition(t *testing.T) {
 		makeTallPool("pool-a", "Pool A", "Alpha"),
 		makeTallPool("pool-b", "Pool B", "Beta"),
 	}
+	data := ui.NewSignalFunc(pools, nil)
 	var state quotapool.RailState
 	defer state.Close()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Background(c.Theme().Background).Children(func() {
-			quotapool.Rail(c, &state, pools, quotapool.RailOptions{
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+			quotapool.Rail(&state, data, quotapool.RailOptions{
 				CardMaxHeight: 200,
 			})
-			ui.Box(c).Grow(1).FillHeight()
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-	}, 520, 320)
+	}, testkit.WithSize(520, 320), testkit.WithoutTheme())
 	for range 4 {
 		tt.Advance(16 * time.Millisecond)
 	}
@@ -1384,15 +1404,35 @@ func TestRailSwitchPoolResetsCardScrollPosition(t *testing.T) {
 	dlgA, _ := tt.AccessByRole(ui.RoleDialog, "Pool A")
 	aInitialOffset := aFirst.Bounds.Y - dlgA.Bounds.Y
 	x, y := dlgA.Bounds.X+dlgA.Bounds.W/2, dlgA.Bounds.Y+dlgA.Bounds.H/2
-	tt.Move(x, y)
-	tt.Wheel(x, y, 0, 240)
+	tt.MoveTo(ui.Point{X: x, Y: y})
+	tt.Scroll(ui.Point{X: x, Y: y}, 0, 240)
 	tt.Advance(350 * time.Millisecond)
-	if state.OpenID != "pool-a" {
+	if state.OpenID() != "pool-a" {
 		t.Fatal("the card closed while scrolling inside it")
 	}
 	aScrolled, _ := tt.AccessByRole(ui.RoleText, "Alpha Window 1")
 	if aScrolled.Bounds.Y-dlgA.Bounds.Y >= aInitialOffset-10 {
 		t.Fatalf("expected Pool A card to scroll down: initialOffset=%v afterWheelOffset=%v", aInitialOffset, aScrolled.Bounds.Y-dlgA.Bounds.Y)
+	}
+
+	visible := tt.MustAccessByRole(ui.RoleText, "Alpha Window 7")
+	if visible.Offscreen {
+		t.Fatal("scroll did not expose the later rows")
+	}
+	zero := 0
+	for _, change := range []bool{false, true} {
+		next := []quotapool.Pool{makeTallPool("pool-a", "Pool A", "Alpha"), makeTallPool("pool-b", "Pool B", "Beta")}
+		if change {
+			next[0].Groups[0].Windows[6].Remaining = 3
+		}
+		tt.AssertBudget("same pool reading", testkit.Budget{Made: &zero}, func() { data.Set(next); tt.Frame() })
+		row := tt.MustAccessByRole(ui.RoleText, "Alpha Window 7")
+		if row.Offscreen || row.Bounds.Y != visible.Bounds.Y {
+			t.Fatalf("same pool update reset scroll, changed=%t before=%v after=%v", change, visible.Bounds, row.Bounds)
+		}
+		if change && !tt.HasText("97%") {
+			t.Fatal("live reading did not update in place")
+		}
 	}
 
 	// Switch to Pool B -> Pool B must start fresh at scroll Y=0 (first row at top of Pool B's dialog, not scrolled out).
@@ -1414,67 +1454,70 @@ func TestRailSwitchPoolResetsCardScrollPosition(t *testing.T) {
 
 func TestRailAlignBottomStartsAtEndAndFollowsUntilUserScrollsUp(t *testing.T) {
 	pools := makeTwelvePools()
+	data := ui.NewSignalFunc(pools, nil)
 	var state quotapool.RailState
 	defer state.Close()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(52, 165).Background(c.Theme().Background).Children(func() {
-			quotapool.Rail(c, &state, pools, quotapool.RailOptions{
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Width(52), s.Height(165), s.Background(s.Palette.Background)).Children(func() {
+			quotapool.Rail(&state, data, quotapool.RailOptions{
 				Variant:     quotapool.VariantSubmergedLogo,
 				AlignBottom: true,
 			})
 		})
-	}, 260, 180)
+	}, testkit.WithSize(260, 180), testkit.WithoutTheme())
 	tt.SetLocale("en")
 	for range 6 {
 		tt.Advance(16 * time.Millisecond)
 	}
 
-	if state.Scroll.MaxY <= 0 {
-		t.Fatalf("expected overflow for 12 pools in 165 DIP rail, got MaxY=%v", state.Scroll.MaxY)
+	if state.Scroll().MaxY() <= 0 {
+		t.Fatalf("expected overflow for 12 pools in 165 DIP rail, got MaxY=%v", state.Scroll().MaxY())
 	}
-	if math.Abs(float64(state.Scroll.Y-state.Scroll.MaxY)) > 2 {
-		t.Fatalf("AlignBottom overflowing rail should start scrolled to bottom: Y=%v MaxY=%v", state.Scroll.Y, state.Scroll.MaxY)
+	if math.Abs(float64(state.Scroll().Y()-state.Scroll().MaxY())) > 2 {
+		t.Fatalf("AlignBottom overflowing rail should start scrolled to bottom: Y=%v MaxY=%v", state.Scroll().Y(), state.Scroll().MaxY())
 	}
-	volc, ok := tt.AccessByRole(ui.RoleButton, "Volcengine")
+	volc, ok := tt.AccessByRole(ui.RoleButton, "Summit")
 	if !ok || volc.Offscreen {
-		t.Fatalf("bottommost pool Volcengine should be visible at initial bottom scroll: ok=%v node=%+v", ok, volc)
+		t.Fatalf("bottommost pool Summit should be visible at initial bottom scroll: ok=%v node=%+v", ok, volc)
 	}
 
 	// Adding a 13th pool while at bottom keeps rail anchored to the new bottom.
-	prevMaxY := state.Scroll.MaxY
-	pools = append(pools, quotapool.Pool{ID: "p-m", Label: "Extra 13", Icon: brands.Gemini(), Primary: 55})
+	prevMaxY := state.Scroll().MaxY()
+	pools = append(pools, quotapool.Pool{ID: "p-m", Label: "Extra 13", Icon: icons.Sun(), Primary: 55})
+	data.Set(pools)
 	tt.Frame()
 	for range 4 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	if state.Scroll.MaxY <= prevMaxY {
-		t.Fatalf("expected MaxY to grow after appending 13th pool: prev=%v now=%v", prevMaxY, state.Scroll.MaxY)
+	if state.Scroll().MaxY() <= prevMaxY {
+		t.Fatalf("expected MaxY to grow after appending 13th pool: prev=%v now=%v", prevMaxY, state.Scroll().MaxY())
 	}
-	if math.Abs(float64(state.Scroll.Y-state.Scroll.MaxY)) > 2 {
-		t.Fatalf("AlignBottom should follow bottom on append when already at bottom: Y=%v MaxY=%v", state.Scroll.Y, state.Scroll.MaxY)
+	if math.Abs(float64(state.Scroll().Y()-state.Scroll().MaxY())) > 2 {
+		t.Fatalf("AlignBottom should follow bottom on append when already at bottom: Y=%v MaxY=%v", state.Scroll().Y(), state.Scroll().MaxY())
 	}
 
 	// User scrolls up -> reading position must be preserved when another pool is appended.
-	tt.Wheel(26, 80, 0, -180)
+	tt.Scroll(ui.Point{X: 26, Y: 80}, 0, -180)
 	tt.Advance(600 * time.Millisecond)
-	if state.Scroll.Y >= state.Scroll.MaxY-20 {
-		t.Fatalf("wheel up should move scroll away from bottom: Y=%v MaxY=%v", state.Scroll.Y, state.Scroll.MaxY)
+	if state.Scroll().Y() >= state.Scroll().MaxY()-20 {
+		t.Fatalf("wheel up should move scroll away from bottom: Y=%v MaxY=%v", state.Scroll().Y(), state.Scroll().MaxY())
 	}
-	savedY := state.Scroll.Y
-	pools = append(pools, quotapool.Pool{ID: "p-n", Label: "Extra 14", Icon: brands.OpenAI(), Primary: 45})
+	savedY := state.Scroll().Y()
+	pools = append(pools, quotapool.Pool{ID: "p-n", Label: "Extra 14", Icon: icons.Globe(), Primary: 45})
+	data.Set(pools)
 	tt.Frame()
 	for range 4 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	if math.Abs(float64(state.Scroll.Y-savedY)) > 2 {
-		t.Fatalf("AlignBottom should preserve user scroll position after scrolling up: savedY=%v nowY=%v MaxY=%v", savedY, state.Scroll.Y, state.Scroll.MaxY)
+	if math.Abs(float64(state.Scroll().Y()-savedY)) > 2 {
+		t.Fatalf("AlignBottom should preserve user scroll position after scrolling up: savedY=%v nowY=%v MaxY=%v", savedY, state.Scroll().Y(), state.Scroll().MaxY())
 	}
 }
 
 func TestRailScrollsManyPoolsAndThemesRenderCleanly(t *testing.T) {
 	pools := make([]quotapool.Pool, 0, 14)
-	icons := []*ui.SVG{brands.Gemini(), brands.OpenAI(), brands.Claude(), brands.Kimi(), brands.OpenCode(), brands.Qwen()}
+	icons := []*ui.SVG{icons.Sun(), icons.Globe(), icons.Flower(), icons.Star(), icons.Layers(), icons.Moon()}
 	for i := range 14 {
 		pools = append(pools, quotapool.Pool{
 			ID:           "p-" + string(rune('a'+i)),
@@ -1488,39 +1531,39 @@ func TestRailScrollsManyPoolsAndThemesRenderCleanly(t *testing.T) {
 
 	for _, dark := range []bool{false, true} {
 		var state quotapool.RailState
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := testkit.New(t, func() {
 			if dark {
-				c.SetTheme(theme.Theme(true))
+				ui.Current().SetTheme(theme.Theme(true))
 			} else {
-				c.SetTheme(theme.Theme(false))
+				ui.Current().SetTheme(theme.Theme(false))
 			}
-			ui.Box(c).Size(52, 240).Background(c.Theme().Background).Children(func() {
-				quotapool.Rail(c, &state, pools, quotapool.RailOptions{
+			ui.Box().Style(s.Width(52), s.Height(240), s.Background(s.Palette.Background)).Children(func() {
+				quotapool.Rail(&state, pools, quotapool.RailOptions{
 					Variant:     quotapool.VariantSubmergedLogo,
 					AlignBottom: true,
 				})
 			})
-		}, 400, 320)
+		}, testkit.WithSize(400, 320), testkit.WithoutTheme())
 		for range 5 {
 			tt.Advance(16 * time.Millisecond)
 		}
-		if state.Scroll.MaxY <= 0 {
-			t.Fatalf("dark=%v: expected 14 pools inside 240 DIP height to overflow and scroll (MaxY=%v)", dark, state.Scroll.MaxY)
+		if state.Scroll().MaxY() <= 0 {
+			t.Fatalf("dark=%v: expected 14 pools inside 240 DIP height to overflow and scroll (MaxY=%v)", dark, state.Scroll().MaxY())
 		}
-		if strings.TrimSpace(state.OpenID) != "" {
-			t.Fatalf("unexpected open state: %q", state.OpenID)
+		if strings.TrimSpace(state.OpenID()) != "" {
+			t.Fatalf("unexpected open state: %q", state.OpenID())
 		}
 		// Real wheel scroll upward reveals earlier items and settles with zero idle frames.
-		beforeY := state.Scroll.Y
-		tt.Wheel(26, 120, 0, -200)
+		beforeY := state.Scroll().Y()
+		tt.Scroll(ui.Point{X: 26, Y: 120}, 0, -200)
 		for range 4 {
 			tt.Advance(16 * time.Millisecond)
 		}
-		if state.Scroll.Y >= beforeY {
-			t.Fatalf("dark=%v: expected wheel input to scroll rail upward: before=%v after=%v", dark, beforeY, state.Scroll.Y)
+		if state.Scroll().Y() >= beforeY {
+			t.Fatalf("dark=%v: expected wheel input to scroll rail upward: before=%v after=%v", dark, beforeY, state.Scroll().Y())
 		}
 		tt.Advance(1 * time.Second)
-		if tt.FramePending() {
+		if pending(tt) {
 			t.Fatalf("dark=%v: idle quota rail should not schedule continuous frames", dark)
 		}
 		state.Close()
@@ -1532,14 +1575,14 @@ func TestRailAlignBottomAnchorsPoolsToLowerEdge(t *testing.T) {
 	var state quotapool.RailState
 	defer state.Close()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(52, 480).Background(c.Theme().Background).Children(func() {
-			quotapool.Rail(c, &state, pools, quotapool.RailOptions{
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Width(52), s.Height(480), s.Background(s.Palette.Background)).Children(func() {
+			quotapool.Rail(&state, pools, quotapool.RailOptions{
 				Variant:     quotapool.VariantCornerBadge,
 				AlignBottom: true,
 			})
 		})
-	}, 400, 480)
+	}, testkit.WithSize(400, 480), testkit.WithoutTheme())
 	tt.SetLocale("en")
 	for range 4 {
 		tt.Advance(16 * time.Millisecond)
@@ -1549,7 +1592,7 @@ func TestRailAlignBottomAnchorsPoolsToLowerEdge(t *testing.T) {
 	if !ok {
 		t.Fatal("missing quota rail group")
 	}
-	lastBtn, ok := tt.AccessByRole(ui.RoleButton, "OpenCode")
+	lastBtn, ok := tt.AccessByRole(ui.RoleButton, "Canyon")
 	if !ok {
 		t.Fatal("missing bottommost pool button")
 	}
@@ -1558,7 +1601,7 @@ func TestRailAlignBottomAnchorsPoolsToLowerEdge(t *testing.T) {
 		t.Fatalf("expected AlignBottom to anchor pools near rail bottom (gap ~10 DIP): rail=%+v lastBtn=%+v gap=%v",
 			rail.Bounds, lastBtn.Bounds, gapToBottom)
 	}
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("AlignBottom rail should settle with zero idle frames")
 	}
 }
@@ -1569,110 +1612,113 @@ func TestRailClickDismissAndReHoverNeverLocks(t *testing.T) {
 	defer state.Close()
 	refreshCalls := 0
 	var lastRefreshID string
-	refreshingID := ""
+	refreshingID := ui.NewSignal("")
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		viewPools := make([]quotapool.Pool, len(pools))
-		copy(viewPools, pools)
-		for i := range viewPools {
-			if viewPools[i].ID == refreshingID {
-				viewPools[i].Refreshing = true
+	tt := testkit.New(t, func() {
+		viewPools := func() []quotapool.Pool {
+			viewPools := make([]quotapool.Pool, len(pools))
+			copy(viewPools, pools)
+			for i := range viewPools {
+				if viewPools[i].ID == refreshingID.Get() {
+					viewPools[i].Refreshing = true
+				}
 			}
+			return viewPools
 		}
-		ui.Row(c).Fill().Background(c.Theme().Background).Children(func() {
-			quotapool.Rail(c, &state, viewPools, quotapool.RailOptions{
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+			quotapool.Rail(&state, viewPools, quotapool.RailOptions{
 				Variant:     quotapool.VariantCornerBadge,
 				AlignBottom: true,
 				OnRefresh: func(p quotapool.Pool) {
 					refreshCalls++
 					lastRefreshID = p.ID
-					refreshingID = p.ID
+					refreshingID.Set(p.ID)
 				},
 			})
-			ui.Box(c).Grow(1).FillHeight().Label("Workspace canvas")
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill)).Label("Workspace canvas")
 		})
-	}, 640, 480)
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
 	tt.SetLocale("en")
 	for range 4 {
 		tt.Advance(16 * time.Millisecond)
 	}
 
-	// Step 1: Click Codex -> opens and immediately triggers refresh.
-	codex, ok := tt.AccessByRole(ui.RoleButton, "Codex")
+	// Step 1: Click Beacon -> opens and immediately triggers refresh.
+	beacon, ok := tt.AccessByRole(ui.RoleButton, "Beacon")
 	if !ok {
-		t.Fatal("missing Codex button")
+		t.Fatal("missing Beacon button")
 	}
-	tt.ClickAt(codex.Bounds.X+codex.Bounds.W/2, codex.Bounds.Y+codex.Bounds.H/2)
+	tt.ClickAt(beacon.Bounds.Center())
 	tt.Advance(16 * time.Millisecond)
-	if state.OpenID != "codex" || refreshCalls != 1 || lastRefreshID != "codex" {
-		t.Fatalf("click should open Codex and fire OnRefresh once: open=%q calls=%d last=%q", state.OpenID, refreshCalls, lastRefreshID)
+	if state.OpenID() != "beacon" || refreshCalls != 1 || lastRefreshID != "beacon" {
+		t.Fatalf("click should open Beacon and fire OnRefresh once: open=%q calls=%d last=%q", state.OpenID(), refreshCalls, lastRefreshID)
 	}
 	if !tt.HasText("Refreshing…") {
 		t.Fatal("opened card should display Refreshing indicator while pool.Refreshing is true")
 	}
 	// Clear refreshing state and verify card settles.
-	refreshingID = ""
+	refreshingID.Set("")
 	for range 30 {
 		tt.Advance(16 * time.Millisecond)
 	}
 
 	// Step 2: Move outside and click canvas to dismiss.
-	tt.Move(480, 240)
+	tt.MoveTo(ui.Point{X: 480, Y: 240})
 	tt.Advance(16 * time.Millisecond)
-	tt.ClickAt(480, 240)
-	if state.OpenID != "" || state.Pinned {
+	tt.ClickAt(ui.Point{X: 480, Y: 240})
+	if state.OpenID() != "" || state.Pinned() {
 		t.Fatalf("outside click should dismiss without waiting for the leave timer: state=%+v", state)
 	}
 	for range 40 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	codexRest, _ := tt.AccessByRole(ui.RoleButton, "Codex")
-	if math.Abs(float64(codexRest.Bounds.W-quotapool.DefaultSize)) > 0.5 {
-		t.Fatalf("Codex should return to resting 36 DIP size after outside dismiss, got %+v", codexRest.Bounds)
+	beaconRest, _ := tt.AccessByRole(ui.RoleButton, "Beacon")
+	if math.Abs(float64(beaconRest.Bounds.W-quotapool.DefaultSize)) > 0.5 {
+		t.Fatalf("Beacon should return to resting 36 DIP size after outside dismiss, got %+v", beaconRest.Bounds)
 	}
 
-	// Step 3: Hover Codex again -> magnifies cleanly -> move away -> returns cleanly to 36 DIP (no lockup!).
-	tt.Move(codexRest.Bounds.X+codexRest.Bounds.W/2, codexRest.Bounds.Y+codexRest.Bounds.H/2)
+	// Step 3: Hover Beacon again -> magnifies cleanly -> move away -> returns cleanly to 36 DIP (no lockup!).
+	tt.MoveTo(beaconRest.Bounds.Center())
 	for range 20 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	codexHovered, _ := tt.AccessByRole(ui.RoleButton, "Codex")
-	if codexHovered.Bounds.W <= quotapool.DefaultSize+2 {
-		t.Fatalf("expected Codex to magnify on hover after dismiss, got %+v", codexHovered.Bounds)
+	beaconHovered, _ := tt.AccessByRole(ui.RoleButton, "Beacon")
+	if beaconHovered.Bounds.W <= quotapool.DefaultSize+2 {
+		t.Fatalf("expected Beacon to magnify on hover after dismiss, got %+v", beaconHovered.Bounds)
 	}
-	tt.Move(480, 240)
+	tt.MoveTo(ui.Point{X: 480, Y: 240})
 	for range 45 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	codexAfterLeave, _ := tt.AccessByRole(ui.RoleButton, "Codex")
-	if math.Abs(float64(codexAfterLeave.Bounds.W-quotapool.DefaultSize)) > 0.5 {
-		t.Fatalf("Codex locked magnified after leaving hover: got %+v", codexAfterLeave.Bounds)
+	beaconAfterLeave, _ := tt.AccessByRole(ui.RoleButton, "Beacon")
+	if math.Abs(float64(beaconAfterLeave.Bounds.W-quotapool.DefaultSize)) > 0.5 {
+		t.Fatalf("Beacon locked magnified after leaving hover: got %+v", beaconAfterLeave.Bounds)
 	}
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("rail should settle with zero idle frames after leaving hover")
 	}
 
-	// Step 4: Click Codex again, dismiss via X close button, move away -> must NOT stay stuck zoomed!
-	tt.ClickAt(codexAfterLeave.Bounds.X+codexAfterLeave.Bounds.W/2, codexAfterLeave.Bounds.Y+codexAfterLeave.Bounds.H/2)
+	// Step 4: Click Beacon again, dismiss via X close button, move away -> must NOT stay stuck zoomed!
+	tt.ClickAt(beaconAfterLeave.Bounds.Center())
 	for range 15 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	if state.OpenID != "codex" || refreshCalls != 2 {
-		t.Fatalf("re-clicking Codex after dismiss should re-open and refresh again: open=%q calls=%d", state.OpenID, refreshCalls)
+	if state.OpenID() != "beacon" || refreshCalls != 2 {
+		t.Fatalf("re-clicking Beacon after dismiss should re-open and refresh again: open=%q calls=%d", state.OpenID(), refreshCalls)
 	}
-	refreshingID = ""
+	refreshingID.Set("")
 	if err := tt.Click("Close quota details"); err != nil {
 		t.Fatalf("click X close button: %v", err)
 	}
-	tt.Move(480, 240)
+	tt.MoveTo(ui.Point{X: 480, Y: 240})
 	for range 45 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	codexAfterX, _ := tt.AccessByRole(ui.RoleButton, "Codex")
-	if math.Abs(float64(codexAfterX.Bounds.W-quotapool.DefaultSize)) > 0.5 {
-		t.Fatalf("Codex stayed stuck zoomed after X close: got %+v", codexAfterX.Bounds)
+	beaconAfterX, _ := tt.AccessByRole(ui.RoleButton, "Beacon")
+	if math.Abs(float64(beaconAfterX.Bounds.W-quotapool.DefaultSize)) > 0.5 {
+		t.Fatalf("Beacon stayed stuck zoomed after X close: got %+v", beaconAfterX.Bounds)
 	}
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("rail should settle with zero idle frames after X close")
 	}
 }
@@ -1683,83 +1729,83 @@ func TestRailPopoverTracksClickedPoolInTallTwelvePoolRail(t *testing.T) {
 	defer state.Close()
 
 	// Tall 720 DIP window where all 12 pools fit without scrolling (MaxY == 0).
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Background(c.Theme().Background).Children(func() {
-			quotapool.Rail(c, &state, pools, quotapool.RailOptions{
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+			quotapool.Rail(&state, pools, quotapool.RailOptions{
 				Variant:     quotapool.VariantSubmergedLogo,
 				AlignBottom: true,
 			})
-			ui.Box(c).Grow(1).FillHeight().Label("Workspace")
+			ui.Box().Style(s.Grow(1), s.Height(s.Fill)).Label("Workspace")
 		})
-	}, 640, 720)
+	}, testkit.WithSize(640, 720), testkit.WithoutTheme())
 	tt.SetLocale("en")
 	for range 4 {
 		tt.Advance(16 * time.Millisecond)
 	}
 
-	// 1. Click bottommost pool (Volcengine) -> popover bottom aligns near bottom.
-	volc, ok := tt.AccessByRole(ui.RoleButton, "Volcengine")
+	// 1. Click bottommost pool (Summit) -> popover bottom aligns near bottom.
+	volc, ok := tt.AccessByRole(ui.RoleButton, "Summit")
 	if !ok {
-		t.Fatal("missing Volcengine button")
+		t.Fatal("missing Summit button")
 	}
-	tt.ClickAt(volc.Bounds.X+volc.Bounds.W/2, volc.Bounds.Y+volc.Bounds.H/2)
+	tt.ClickAt(volc.Bounds.Center())
 	for range 10 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	dlgVolc, ok := tt.AccessByRole(ui.RoleDialog, "Volcengine")
+	dlgVolc, ok := tt.AccessByRole(ui.RoleDialog, "Summit")
 	if !ok {
-		t.Fatal("missing Volcengine dialog")
+		t.Fatal("missing Summit dialog")
 	}
 	volcBottomDiff := math.Abs(float64((dlgVolc.Bounds.Y + dlgVolc.Bounds.H) - (volc.Bounds.Y + volc.Bounds.H)))
 	if volcBottomDiff > 24 {
-		t.Fatalf("Volcengine popover should align near bottom trigger: trigger=%+v dlg=%+v", volc.Bounds, dlgVolc.Bounds)
+		t.Fatalf("Summit popover should align near bottom trigger: trigger=%+v dlg=%+v", volc.Bounds, dlgVolc.Bounds)
 	}
 
-	// 2. Switch to topmost pool (Antigravity), then 2nd pool (Codex) ->
-	// popover must stay right beside Codex at the top, never stuck at rail bottom.
-	agy, _ := tt.AccessByRole(ui.RoleButton, "Antigravity")
-	tt.ClickAt(agy.Bounds.X+agy.Bounds.W/2, agy.Bounds.Y+agy.Bounds.H/2)
+	// 2. Switch to topmost pool (Aurora), then 2nd pool (Beacon) ->
+	// popover must stay right beside Beacon at the top, never stuck at rail bottom.
+	aurora, _ := tt.AccessByRole(ui.RoleButton, "Aurora")
+	tt.ClickAt(aurora.Bounds.Center())
 	for range 8 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	codex, ok := tt.AccessByRole(ui.RoleButton, "Codex")
+	beacon, ok := tt.AccessByRole(ui.RoleButton, "Beacon")
 	if !ok {
-		t.Fatal("missing Codex button")
+		t.Fatal("missing Beacon button")
 	}
-	tt.ClickAt(codex.Bounds.X+codex.Bounds.W/2, codex.Bounds.Y+codex.Bounds.H/2)
+	tt.ClickAt(beacon.Bounds.Center())
 	for range 12 {
 		tt.Advance(16 * time.Millisecond)
 	}
-	dlgCodex, ok := tt.AccessByRole(ui.RoleDialog, "Codex")
+	dlgBeacon, ok := tt.AccessByRole(ui.RoleDialog, "Beacon")
 	if !ok {
-		t.Fatal("missing Codex dialog")
+		t.Fatal("missing Beacon dialog")
 	}
-	if math.Abs(float64(dlgCodex.Bounds.Y-codex.Bounds.Y)) > 36 {
-		t.Fatalf("Codex popover drifted away from 2nd icon: codex=%+v dlg=%+v", codex.Bounds, dlgCodex.Bounds)
+	if math.Abs(float64(dlgBeacon.Bounds.Y-beacon.Bounds.Y)) > 36 {
+		t.Fatalf("Beacon popover drifted away from 2nd icon: beacon=%+v dlg=%+v", beacon.Bounds, dlgBeacon.Bounds)
 	}
 }
 
 func TestIndicatorDefaultVariantAndHidePercentOption(t *testing.T) {
 	// Zero-value Variant defaults to VariantSubmergedLogo (no center numeral).
-	ttDefault := ui.NewTester(func(c *ui.Context) {
-		quotapool.Indicator(c, quotapool.Pool{
-			ID: "agy", Label: "Antigravity", Icon: brands.Gemini(), Primary: 75,
+	ttDefault := testkit.New(t, func() {
+		quotapool.Indicator(quotapool.Pool{
+			ID: "aurora", Label: "Aurora", Icon: icons.Sun(), Primary: 75,
 		}, quotapool.IndicatorOptions{Size: 36})
-	}, 120, 120)
+	}, testkit.WithSize(120, 120), testkit.WithoutTheme())
 	if ttDefault.HasText("75%") {
 		t.Fatal("default Variant should be VariantSubmergedLogo without center percentage")
 	}
 
 	// VariantCornerBadge with HidePercent: true suppresses the center percentage.
-	ttHidden := ui.NewTester(func(c *ui.Context) {
-		quotapool.Indicator(c, quotapool.Pool{
-			ID: "codex", Label: "Codex", Icon: brands.OpenAI(), Primary: 75,
+	ttHidden := testkit.New(t, func() {
+		quotapool.Indicator(quotapool.Pool{
+			ID: "beacon", Label: "Beacon", Icon: icons.Globe(), Primary: 75,
 		}, quotapool.IndicatorOptions{
 			Variant:     quotapool.VariantCornerBadge,
 			HidePercent: true,
 			Size:        36,
 		})
-	}, 120, 120)
+	}, testkit.WithSize(120, 120), testkit.WithoutTheme())
 	if ttHidden.HasText("75%") {
 		t.Fatal("VariantCornerBadge with HidePercent=true should omit center percentage")
 	}
@@ -1767,13 +1813,13 @@ func TestIndicatorDefaultVariantAndHidePercentOption(t *testing.T) {
 
 func TestIndicatorDisabledAccessibleAndBlocksInteraction(t *testing.T) {
 	t.Run("non-interactive-meter", func(t *testing.T) {
-		tt := ui.NewTester(func(c *ui.Context) {
-			quotapool.Indicator(c, quotapool.Pool{
-				ID: "claude", Label: "Claude", Primary: 64,
+		tt := testkit.New(t, func() {
+			quotapool.Indicator(quotapool.Pool{
+				ID: "estuary", Label: "Estuary", Primary: 64,
 			}, quotapool.IndicatorOptions{Size: 36, Disabled: true, ReduceMotion: true})
-		}, 120, 120)
+		}, testkit.WithSize(120, 120), testkit.WithoutTheme())
 		tt.Frame()
-		meter, ok := tt.AccessByRole(ui.RoleMeter, "Claude")
+		meter, ok := tt.AccessByRole(ui.RoleMeter, "Estuary")
 		if !ok {
 			t.Fatal("missing non-interactive RoleMeter node")
 		}
@@ -1784,9 +1830,9 @@ func TestIndicatorDisabledAccessibleAndBlocksInteraction(t *testing.T) {
 
 	t.Run("interactive-blocks-pointer-and-keyboard", func(t *testing.T) {
 		clicks := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			quotapool.Indicator(c, quotapool.Pool{
-				ID: "codex", Label: "Codex", Primary: 52,
+		tt := testkit.New(t, func() {
+			quotapool.Indicator(quotapool.Pool{
+				ID: "beacon", Label: "Beacon", Primary: 52,
 			}, quotapool.IndicatorOptions{
 				Size:         36,
 				Interactive:  true,
@@ -1794,16 +1840,16 @@ func TestIndicatorDisabledAccessibleAndBlocksInteraction(t *testing.T) {
 				ReduceMotion: true,
 				OnClick:      func() { clicks++ },
 			})
-		}, 120, 120)
+		}, testkit.WithSize(120, 120), testkit.WithoutTheme())
 		tt.Frame()
-		btn, ok := tt.AccessByRole(ui.RoleButton, "Codex")
+		btn, ok := tt.AccessByRole(ui.RoleButton, "Beacon")
 		if !ok {
 			t.Fatal("missing interactive RoleButton node")
 		}
 		if !btn.Disabled {
 			t.Fatal("expected interactive RoleButton to expose Disabled=true")
 		}
-		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.ClickAt(btn.Bounds.Center())
 		tt.Key(0, ui.KeyEnter)
 		tt.Key(0, ui.KeySpace)
 		tt.Frame()
