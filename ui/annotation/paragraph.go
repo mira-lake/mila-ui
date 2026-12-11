@@ -1,161 +1,718 @@
 package annotation
 
 import (
+	"slices"
+	"strconv"
+	"unicode/utf8"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// paragraphActionEnv is shared across marker callbacks within one build pass.
-type paragraphActionEnv struct {
-	state    *State
-	onLocate func(Note)
+type annotatedRunSpan struct {
+	startRune int
+	endRune   int
+	notes     []uint64
 }
 
-// paragraphRenderer is build-local configuration, not retained window state.
-type paragraphRenderer struct {
-	state            *State
-	doc              *Document
-	env              *paragraphActionEnv
-	current, compact bool
-	size, lineHeight float32
-	options          ReaderOptions
-	onTab            func()
+type paraLayoutKey struct {
+	font       string
+	fontSize   float32
+	lineHeight float32
+	heading    int
+	locale     string
+	zoom       float32
+	rtl        bool
+	version    uint64
+	doc        *Document
+	current    bool
 }
 
-func (v paragraphRenderer) render(c *ui.Context, p annotationcore.Paragraph, index int, tok theme.Tokens) (anchor ui.Element) {
-	s := v.state
-	stacked := v.compact || p.Heading > 0
-	var row ui.Element
-	if stacked {
-		row = ui.Column(c).Gap(4)
-	} else {
-		row = ui.Row(c).AlignItems(ui.Start).Gap(8)
+type paraRenderState struct {
+	current    bool
+	spans      []ui.Span
+	paraAttr   s.Attr
+	annotated  []annotatedRunSpan
+	hasDraft   bool
+	draftStart int
+	draftEnd   int
+	key        paraLayoutKey
+}
+
+type draftAnchorPlacer struct {
+	c        *ui.Context
+	state    *ui.Memo[paraRenderState]
+	anchorEl ui.Element
+}
+
+func (p *draftAnchorPlacer) ContentSize() (float32, float32) {
+	return 0, 0
+}
+
+func shapeSelectionFn(c *ui.Context, rtl bool, spans []ui.Span, attr s.Attr, width float32) func(start, end int) []ui.Rect {
+	w := max(width, 0.01)
+	if rtl {
+		lay := ui.ShapeRichTextWith(spans, attr, ui.TextShape{Width: w, RTL: true})
+		return func(start, end int) []ui.Rect {
+			raw := lay.Selection(start, end)
+			if len(raw) == 0 {
+				return nil
+			}
+			out := make([]ui.Rect, len(raw))
+			for i, r := range raw {
+				out[i] = ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+			}
+			return out
+		}
 	}
-	row.FillWidth().MinWidth(0).Children(func() {
-		text := ui.RichText(c.Key("text")).Grow(1).MinWidth(0).FontSize(v.size).LineHeight(v.lineHeight).Selectable()
-		if stacked {
-			text.FillWidth().Grow(0)
+	lay := c.ShapeRichText(spans, attr, w)
+	return func(start, end int) []ui.Rect {
+		raw := lay.Selection(start, end)
+		if len(raw) == 0 {
+			return nil
 		}
-		if p.Heading > 0 {
-			text.FontSize(annotationcore.HeadingFontSize(v.size, p.Heading)).FontWeight(600).Role(ui.RoleHeading).Level(p.Heading)
+		out := make([]ui.Rect, len(raw))
+		for i, r := range raw {
+			out[i] = ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
 		}
-		if v.current {
-			s.ids[text.ID()] = p.ID
-			if v.onTab != nil {
-				text.OnShortcut(0, ui.KeyTab, v.onTab)
-			}
-		}
-		hasAnnotated := false
-		sourceSpans := v.doc.spans[index]
-		text.Children(func() {
-			if !v.current {
-				ui.RichText(c, sourceSpans...)
-				return
-			}
-			selectedID := s.core.SelectedID()
-			baseWash := tok.Accent.Blue.Surface
+		return out
+	}
+}
+
+func (p *draftAnchorPlacer) Place(w, _ float32) {
+	if !p.anchorEl.Valid() {
+		return
+	}
+	st := p.state.Peek()
+	if !st.hasDraft || !st.current || w <= 0 || len(st.spans) == 0 {
+		// Keep a tiny invisible 1x1 anchor at paragraph origin while idle so
+		// InView reflects the paragraph's own visibility and a fresh floating
+		// selection mounts on Frame 1 before repositioning to the draft rect.
+		p.anchorEl.Place(0, 0, 1, 1)
+		return
+	}
+	rects := shapeSelectionFn(p.c, st.key.rtl, st.spans, st.paraAttr, w)(st.draftStart, st.draftEnd)
+	if len(rects) == 0 {
+		p.anchorEl.Place(0, 0, 1, 1)
+		return
+	}
+	// Anchor to the final visual rect of the draft run, matching inline span end.
+	r := rects[len(rects)-1]
+	if r.W <= 0 {
+		r.W = 1
+	}
+	if r.H <= 0 {
+		r.H = 1
+	}
+	p.anchorEl.Place(r.X, r.Y, r.W, r.H)
+}
+
+func buildParagraphAttr(font string, size, lineHeight float32, heading int) s.Attr {
+	var attrs [4]s.Attr
+	n := 0
+	if font != "" {
+		attrs[n] = s.Font(font)
+		n++
+	}
+	attrs[n] = s.FontSize(size)
+	n++
+	attrs[n] = s.LineHeight(lineHeight)
+	n++
+	if heading > 0 {
+		attrs[n] = s.FontWeight(600)
+		n++
+	}
+	return s.Of(attrs[:n]...)
+}
+
+func buildParagraphRuns(
+	st *State,
+	doc *Document,
+	index int,
+	current bool,
+	tok *theme.Tokens,
+) (spans []ui.Span, annotated []annotatedRunSpan, hasDraft bool, draftStart, draftEnd int) {
+	if doc == nil || index < 0 || index >= len(doc.spans) {
+		return nil, nil, false, 0, 0
+	}
+	sourceSpans := doc.spans[index]
+	if !current {
+		return slices.Clone(sourceSpans), nil, false, 0, 0
+	}
+	runs := st.core.ParagraphRuns(index)
+	spans = make([]ui.Span, 0, len(runs))
+	selectedID := st.core.SelectedID()
+	baseWash := tok.Accent.Blue.Surface
+	if tok.Traits.FlatRestingSurfaces {
+		baseWash = tok.Accent.Blue.SurfaceHover
+	}
+	runePos := 0
+	for _, run := range runs {
+		span := sourceSpans[run.SpanIndex]
+		span.Text = run.Text
+		var deco s.Attr
+		hasDeco := false
+		switch run.Emphasis(selectedID) {
+		case annotationcore.RunDraft:
+			deco = s.Background(baseWash)
+			hasDeco = true
+		case annotationcore.RunNote:
 			if tok.Traits.FlatRestingSurfaces {
-				baseWash = tok.Accent.Blue.SurfaceHover
+				deco = s.Of(s.Background(baseWash), s.DottedUnderline(true))
+			} else {
+				deco = s.Background(baseWash)
 			}
-			for j, run := range s.core.ParagraphRuns(index) {
-				span := sourceSpans[run.SpanIndex]
-				span.Text = run.Text
-				switch run.Emphasis(selectedID) {
-				case annotationcore.RunDraft:
-					span.Background = baseWash
-				case annotationcore.RunNote:
-					span.Background = baseWash
-					if tok.Traits.FlatRestingSurfaces {
-						span.DottedUnderline = true
-					}
-				case annotationcore.RunOverlap:
-					span.Background = baseWash
-					span.Underline, span.DottedUnderline = true, false
-				case annotationcore.RunSelected:
-					span.Background = tok.Accent.Blue.SurfacePressed
-					if tok.Traits.FlatRestingSurfaces {
-						span.Background = tok.Surface.Canvas.Mix(tok.Accent.Blue.Mark, 0.34)
-					}
-					span.Underline, span.DottedUnderline = true, false
-				}
-				if run.Draft {
-					span.DottedUnderline = true
-				}
-				part := ui.RichText(c.Key(j), span)
-				if len(run.Notes) > 0 && v.current {
-					hasAnnotated = true
-					noteIDs := run.Notes
-					part.Cursor(ui.CursorPointer).ObserveInput(func(ev ui.InputEvent) {
-						if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-							s.core.ArmClick(noteIDs)
-						}
-					})
-				}
-				if run.Draft {
-					anchor = part
-				}
+			hasDeco = true
+		case annotationcore.RunOverlap:
+			deco = s.Of(s.Background(baseWash), s.Underline(true), s.DottedUnderline(false))
+			hasDeco = true
+		case annotationcore.RunSelected:
+			bg := tok.Accent.Blue.SurfacePressed
+			if tok.Traits.FlatRestingSurfaces {
+				bg = tok.Surface.Canvas.Mix(tok.Accent.Blue.Mark, 0.34)
 			}
+			deco = s.Of(s.Background(bg), s.Underline(true), s.DottedUnderline(false))
+			hasDeco = true
+		}
+		if run.Draft {
+			if hasDeco {
+				deco = s.Of(deco, s.DottedUnderline(true))
+			} else {
+				deco = s.DottedUnderline(true)
+				hasDeco = true
+			}
+		}
+		if hasDeco {
+			span.Style = s.Of(span.Style, deco)
+		}
+		spans = append(spans, span)
+		n := utf8.RuneCountInString(run.Text)
+		if len(run.Notes) > 0 && n > 0 {
+			annotated = append(annotated, annotatedRunSpan{
+				startRune: runePos,
+				endRune:   runePos + n,
+				notes:     run.Notes,
+			})
+		}
+		if run.Draft && n > 0 {
+			hasDraft = true
+			draftStart = runePos
+			draftEnd = runePos + n
+		}
+		runePos += n
+	}
+	return spans, annotated, hasDraft, draftStart, draftEnd
+}
+
+type readerParaDeps struct {
+	c              *ui.Context
+	st             *State
+	docMemo        *ui.Memo[*Document]
+	currentMemo    *ui.Memo[bool]
+	versionSig     *ui.Signal[uint64]
+	locSeqSig      *ui.Signal[uint64]
+	compactMemo    *ui.Memo[bool]
+	sizeMemo       *ui.Memo[float32]
+	heightMemo     *ui.Memo[float32]
+	tokens         ui.Reader[*theme.Tokens]
+	dirReader      ui.Reader[ui.Direction]
+	reducedMemo    *ui.Memo[bool]
+	effectiveDis   *ui.Memo[bool]
+	winHidden      ui.Reader[bool]
+	disabledNow    func() bool
+	readOnLocate   func() func(Note)
+	onTabAvailable func() bool
+	onTab          func()
+	onPointerUp    func()
+	readerIDs      map[uint64]string
+	registerAnchor func(paraIdx int, el ui.Element)
+}
+
+func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
+	c := d.c
+	st := d.st
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	headingMemo := ui.NewMemo(func() int {
+		doc := d.docMemo.Get()
+		if doc == nil || index < 0 || index >= doc.coreDoc().ParagraphCount() {
+			return 0
+		}
+		return doc.coreDoc().Paragraph(index).Heading
+	})
+
+	stackedMemo := ui.NewMemo(func() bool {
+		return d.compactMemo.Get() || headingMemo.Get() > 0
+	})
+
+	paraMemo := ui.NewMemoFunc(func() paraRenderState {
+		ver := d.versionSig.Get()
+		doc := d.docMemo.Get()
+		cur := d.currentMemo.Get()
+		tok := d.tokens.Get()
+		baseSize := d.sizeMemo.Get()
+		lh := d.heightMemo.Get()
+		heading := headingMemo.Get()
+		pSize := annotationcore.HeadingFontSize(baseSize, heading)
+		font := tok.Typography.UIFont
+		if font == "" {
+			font = c.Theme().Font
+		}
+		rtl := d.dirReader.Get() == ui.RightToLeft
+		spans, annotated, hasDraft, dStart, dEnd := buildParagraphRuns(st, doc, index, cur, tok)
+		return paraRenderState{
+			current:    cur,
+			spans:      spans,
+			paraAttr:   buildParagraphAttr(font, pSize, lh, heading),
+			annotated:  annotated,
+			hasDraft:   hasDraft,
+			draftStart: dStart,
+			draftEnd:   dEnd,
+			key: paraLayoutKey{
+				font:       font,
+				fontSize:   pSize,
+				lineHeight: lh,
+				heading:    heading,
+				locale:     c.Locale(),
+				zoom:       c.Zoom(),
+				rtl:        rtl,
+				version:    ver,
+				doc:        doc,
+				current:    cur,
+			},
+		}
+	}, nil)
+
+	spansMemo := ui.NewMemoFunc(func() []ui.Span {
+		return paraMemo.Get().spans
+	}, nil)
+
+	row := ui.Box().
+		Key(annotationSafeKey("ann-p-", paraID)).
+		Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Dynamic(func() s.Attr {
+				if stackedMemo.Get() {
+					return s.Of(s.Direction(s.Vertical), s.Gap(4))
+				}
+				return s.Of(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(8))
+			}),
+		)
+
+	var (
+		textEl        ui.Element
+		anchorOverlay ui.Element
+		draftAnchorEl ui.Element
+	)
+
+	row.Children(func() {
+		textWrap := ui.Box().Style(
+			s.MinWidth(0),
+			s.Dynamic(func() s.Attr {
+				if stackedMemo.Get() {
+					return s.Of(s.Width(s.Fill), s.Grow(0))
+				}
+				return s.Grow(1)
+			}),
+		)
+
+		textWrap.Children(func() {
+			textEl = ui.Spans(spansMemo).
+				Key("text").
+				Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.Dynamic(func() s.Attr {
+						tok := d.tokens.Get()
+						ps := paraMemo.Get()
+						return s.Of(ps.paraAttr, s.TextColor(tok.Text.Primary))
+					}),
+				)
+
+			// Heading accessibility role/level tracks formatting-only document updates.
+			if h := headingMemo.Peek(); h > 0 {
+				textEl.Role(ui.RoleHeading).Level(h)
+			}
+			headInit := false
+			ui.Watch(headingMemo.Get, func(h, _ int) {
+				if !headInit {
+					headInit = true
+					return
+				}
+				if !alive || !textEl.Valid() {
+					return
+				}
+				if h > 0 {
+					textEl.Role(ui.RoleHeading).Level(h)
+				} else {
+					textEl.Role(ui.RoleNone).Level(0)
+				}
+			})
+
+			placer := &draftAnchorPlacer{c: c, state: paraMemo}
+			anchorOverlay = ui.Box().
+				Style(s.Position(s.Absolute), s.Insets(0)).
+				PassThrough(true).
+				IgnoreInput(true).
+				AccessHidden(true).
+				Placer(placer)
+			anchorOverlay.Children(func() {
+				draftAnchorEl = ui.Box().
+					PassThrough(true).
+					IgnoreInput(true).
+					AccessHidden(true)
+				placer.anchorEl = draftAnchorEl
+			})
 		})
-		if hasAnnotated && v.current {
-			text.ObserveInput(func(ev ui.InputEvent) {
+
+		// Register paragraph text element ID for native SelectedTexts resolution.
+		if textEl.Valid() {
+			elID := textEl.ID()
+			d.readerIDs[elID] = paraID
+			ui.OnCleanup(func() {
+				if cur, ok := d.readerIDs[elID]; ok && cur == paraID {
+					delete(d.readerIDs, elID)
+				}
+			})
+
+			// Tab from paragraph text enters an open selection draft.
+			textEl.OnKey(func(k ui.KeyEvent) bool {
+				if k.Key == ui.KeyTab && k.Mods == 0 && d.onTabAvailable != nil && d.onTabAvailable() {
+					if d.onTab != nil {
+						d.onTab()
+					}
+					return true
+				}
+				return false
+			})
+
+			// Cache shaped layout for exact highlight hit-testing across clicks.
+			type layoutCache struct {
+				key   paraLayoutKey
+				width float32
+				selFn func(start, end int) []ui.Rect
+			}
+			var cached layoutCache
+			hitNotes := func(x, y float32) []uint64 {
+				ps := paraMemo.Peek()
+				if !ps.current || len(ps.annotated) == 0 || len(ps.spans) == 0 {
+					return nil
+				}
+				w := textEl.Bounds().W
+				if w <= 0 {
+					return nil
+				}
+				if cached.selFn == nil || cached.key != ps.key || cached.width != w {
+					cached.selFn = shapeSelectionFn(c, ps.key.rtl, ps.spans, ps.paraAttr, w)
+					cached.key = ps.key
+					cached.width = w
+				}
+				for _, ar := range ps.annotated {
+					for _, r := range cached.selFn(ar.startRune, ar.endRune) {
+						if x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {
+							return ar.notes
+						}
+					}
+				}
+				return nil
+			}
+
+			textEl.ObserveInput(func(ev ui.InputEvent) {
 				if ev.Button != 0 {
 					return
 				}
 				switch ev.Kind {
 				case ui.InputPointerDown:
-					s.core.BeginClick(ev.X, ev.Y)
+					st.core.BeginClick(ev.X, ev.Y)
+					if notes := hitNotes(ev.X, ev.Y); len(notes) > 0 {
+						st.core.ArmClick(notes)
+					}
 				case ui.InputPointerUp:
-					s.core.EndClick(ev.X, ev.Y, ev.Canceled)
+					st.core.EndClick(ev.X, ev.Y, ev.Canceled)
+					if d.onPointerUp != nil {
+						d.onPointerUp()
+					}
 				}
 			})
 		}
-		// A stable wide rail and full-width narrow source both keep annotation
-		// numbers outside selectable text and keep collection from rewrapping it.
-		rail := ui.Row(c.Key("markers")).Wrap().Gap(4).Unselectable()
-		if !stacked {
-			rail.Width(68).Shrink(0).Justify(ui.End)
+
+		// Register draft anchor element without writing signals during mount,
+		// and relayout Placer whenever draft geometry changes.
+		if draftAnchorEl.Valid() {
+			if d.registerAnchor != nil {
+				d.registerAnchor(index, draftAnchorEl)
+			}
+			ui.OnCleanup(func() {
+				if d.registerAnchor != nil {
+					d.registerAnchor(index, ui.Element{})
+				}
+			})
+			type draftPlaceKey struct {
+				has   bool
+				start int
+				end   int
+				key   paraLayoutKey
+			}
+			placeInit := false
+			ui.Watch(func() draftPlaceKey {
+				ps := paraMemo.Get()
+				return draftPlaceKey{
+					has:   ps.hasDraft && ps.current,
+					start: ps.draftStart,
+					end:   ps.draftEnd,
+					key:   ps.key,
+				}
+			}, func(_, _ draftPlaceKey) {
+				if !alive {
+					return
+				}
+				if placeInit && anchorOverlay.Valid() {
+					anchorOverlay.Relayout()
+				}
+				placeInit = true
+			})
 		}
+
+		// A stable wide rail and full-width narrow row keep annotation numbers
+		// outside selectable text and prevent collection from rewrapping it.
+		rail := ui.Row().
+			Key("markers").
+			Unselectable().
+			Style(
+				s.Wrap(true),
+				s.Gap(4),
+				s.Dynamic(func() s.Attr {
+					if stackedMemo.Get() {
+						return s.Of(s.Width(s.Auto), s.Shrink(1), s.Justify(s.Start))
+					}
+					return s.Of(s.Width(68), s.Shrink(0), s.Justify(s.End))
+				}),
+			)
+
+		markerIDs := ui.NewMemoFunc(func() []uint64 {
+			_ = d.versionSig.Get()
+			if !d.currentMemo.Get() {
+				return nil
+			}
+			records := st.core.NoteRecords()
+			indices := st.core.ParagraphMarkers(index)
+			if len(indices) == 0 {
+				return nil
+			}
+			out := make([]uint64, 0, len(indices))
+			for _, idx := range indices {
+				if idx >= 0 && idx < len(records) {
+					out = append(out, records[idx].ID)
+				}
+			}
+			return out
+		}, slices.Equal)
+
 		rail.Children(func() {
-			if !v.current {
+			ui.For(markerIDs, func(id uint64) uint64 { return id }, func(noteID uint64) {
+				mountParagraphMarker(d, noteID)
+			})
+		})
+	})
+}
+
+func noteOrderNumber(st *State, noteID uint64) int {
+	for i, n := range st.core.NoteRecords() {
+		if n.ID == noteID {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+func mountParagraphMarker(d readerParaDeps, noteID uint64) {
+	c := d.c
+	st := d.st
+	u := st.noteUIFor(noteID)
+
+	numMemo := ui.NewMemo(func() int {
+		_ = d.versionSig.Get()
+		return noteOrderNumber(st, noteID)
+	})
+	numText := func() string {
+		n := numMemo.Get()
+		if n <= 0 {
+			return ""
+		}
+		return strconv.Itoa(n)
+	}
+	openLabel := func() string {
+		n := numMemo.Get()
+		if n <= 0 {
+			return ""
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationOpenNote", map[string]any{"number": n})
+	}
+	selectedMemo := ui.NewMemo(func() bool {
+		_ = d.versionSig.Get()
+		return st.core.SelectedID() == noteID
+	})
+
+	marker := button.Button(numText, button.Options{
+		Style: button.Style{
+			Size:             button.Small,
+			Variant:          button.Quiet,
+			Pill:             true,
+			SelectedFunc:     selectedMemo.Get,
+			ReduceMotionFunc: d.reducedMemo.Get,
+		},
+	}).
+		Key(noteID).
+		Label(openLabel).
+		Tooltip(openLabel).
+		Style(
+			s.MinWidth(28),
+			s.Padding(0, 6),
+			s.Dynamic(func() s.Attr {
+				if selectedMemo.Get() {
+					return s.Attr{}
+				}
+				tok := d.tokens.Get()
+				border := tok.Border.Subtle
+				if tok.Traits.StrokeElevation {
+					border = tok.Border.Base
+				}
+				return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(border))
+			}),
+		)
+
+	u.marker.Bind(marker)
+	attachGuardedClick(marker, func() bool {
+		return !d.winHidden.Peek() && !d.disabledNow() && d.currentMemo.Peek()
+	}, func() {
+		if st.LocateNote(noteID) {
+			if fn := ui.Untrack(d.readOnLocate); fn != nil {
+				if live, ok := st.core.NoteByID(noteID); ok {
+					fn(fromCoreNote(live))
+				}
+			}
+		}
+	})
+
+	attachLocationReveal(c, st, marker, noteID, true, d.locSeqSig, d.winHidden, d.effectiveDis, d.disabledNow, d.currentMemo)
+}
+
+func attachLocationReveal(
+	c *ui.Context,
+	st *State,
+	target ui.Element,
+	noteID uint64,
+	source bool,
+	locSeqSig *ui.Signal[uint64],
+	winHidden ui.Reader[bool],
+	effectiveDis *ui.Memo[bool],
+	disabledNow func() bool,
+	validReader ui.Reader[bool],
+) {
+	if !target.Valid() {
+		return
+	}
+	alive := true
+	var postGen uint64
+	ui.OnCleanup(func() {
+		alive = false
+		postGen++
+	})
+
+	isValidPeek := func() bool {
+		return validReader == nil || validReader.Peek()
+	}
+
+	tryReveal := func(initialMount bool) {
+		if !alive || !target.Valid() || !st.core.MatchesLocation(noteID, source) {
+			return
+		}
+		if winHidden.Peek() || disabledNow() || !isValidPeek() {
+			return
+		}
+		if initialMount {
+			// On fresh mount (for example when Reader remounts after being hidden),
+			// AutoFocus executes during beforeLayout in the same frame if visible.
+			target.AutoFocus()
+		}
+		if target.Bounds().H > 0 {
+			target.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			target.Focus()
+			if ui.Untrack(target.Focused) {
+				pending := st.core.BeginLocationPlacement()
+				if st.core.MarkLocationPlaced(pending) {
+					st.core.ConsumeLocationIfPlaced(noteID, source, true)
+				}
 				return
 			}
-			inactiveBorder := tok.Border.Subtle
-			if tok.Traits.StrokeElevation {
-				inactiveBorder = tok.Border.Base
+		}
+		st.core.BeginLocationPlacement()
+		target.Repaint()
+	}
+
+	// Handle a location request that was already pending before this target mounted.
+	tryReveal(true)
+
+	// React whenever a new LocateSource/LocateNote arrives or visibility/disabled changes.
+	type revealEnv struct {
+		locSeq uint64
+		hidden bool
+		dis    bool
+		valid  bool
+	}
+	watchInit := false
+	ui.Watch(func() revealEnv {
+		v := true
+		if validReader != nil {
+			v = validReader.Get()
+		}
+		return revealEnv{
+			locSeq: locSeqSig.Get(),
+			hidden: winHidden.Get(),
+			dis:    effectiveDis.Get(),
+			valid:  v,
+		}
+	}, func(_, _ revealEnv) {
+		if !watchInit {
+			watchInit = true
+			return
+		}
+		tryReveal(false)
+	})
+
+	// When a previously hidden or newly mounted target paints its first positive
+	// frame, consume the pending location request on the UI post queue (never
+	// focusing or mutating state synchronously inside DrawOver).
+	target.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {
+		if !alive || bounds.H <= 0 || !st.core.MatchesLocation(noteID, source) {
+			return
+		}
+		if winHidden.Peek() || disabledNow() || !isValidPeek() {
+			return
+		}
+		expected := annotationcore.LocationRequest{ID: noteID, Source: source}
+		postGen++
+		gen := postGen
+		c.Post(func() {
+			if !alive || gen != postGen || !target.Valid() {
+				return
 			}
-			records := s.core.NoteRecords()
-			selectedID := s.core.SelectedID()
-			env := v.env
-			for _, n := range s.core.ParagraphMarkers(index) {
-				note := records[n]
-				noteID := note.ID
-				u := s.noteUIFor(noteID)
-				selected := selectedID == noteID
-				marker := button.Button(c.Key(noteID), u.number, button.Options{
-					Style: button.Style{
-						Size:         button.Small,
-						Variant:      button.Quiet,
-						Pill:         true,
-						Selected:     selected,
-						ReduceMotion: v.options.ReduceMotion,
-					},
-				}).MinWidth(28).Padding(0, 6).Label(u.openLabel).Tooltip(u.openLabel)
-				s.bindNote(c, marker, &u.marker)
-				if !selected {
-					marker.Border(theme.BorderWidthBase, inactiveBorder)
-				}
-				marker.OnClick(func() {
-					if env.state.LocateNote(noteID) && env.onLocate != nil {
-						if live, ok := env.state.core.NoteByID(noteID); ok {
-							env.onLocate(fromCoreNote(live))
-						}
-					}
-				})
-				s.revealNote(c, marker, noteID, true)
+			if winHidden.Peek() || disabledNow() || !isValidPeek() {
+				return
+			}
+			if !st.core.MarkLocationPlaced(expected) {
+				return
+			}
+			if st.core.ConsumeLocationIfPlaced(noteID, source, target.Bounds().H > 0) {
+				target.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				target.Focus()
 			}
 		})
 	})
-	return anchor
 }

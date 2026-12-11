@@ -1,12 +1,16 @@
 package annotation
 
 import (
+	"slices"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type diffParagraph struct {
@@ -21,16 +25,18 @@ type revisionDiff struct {
 	rows     []diffParagraph
 }
 
-func (s *State) ensureDiff(next *Document) {
-	if s.doc == nil || next == nil {
-		s.diff = revisionDiff{}
-		return
+func (st *State) ensureDiff(next *Document) []diffParagraph {
+	if st == nil || st.doc == nil || next == nil {
+		if st != nil {
+			st.diff = revisionDiff{}
+		}
+		return nil
 	}
-	if s.diff.from == s.doc && s.diff.to == next {
-		return
+	if st.diff.from == st.doc && st.diff.to == next {
+		return st.diff.rows
 	}
-	old := s.doc
-	aligned := annotationcore.AlignRevision(old.coreDoc(), next.coreDoc(), s.diffScratch)
+	old := st.doc
+	aligned := annotationcore.AlignRevision(old.coreDoc(), next.coreDoc(), st.diffScratch)
 	rows := make([]diffParagraph, 0, len(aligned))
 	for _, row := range aligned {
 		switch row.Kind {
@@ -74,38 +80,136 @@ func (s *State) ensureDiff(next *Document) {
 		}
 	}
 	clear(aligned)
-	s.diffScratch = aligned[:0]
-	s.diff = revisionDiff{from: old, to: next, rows: rows}
+	st.diffScratch = aligned[:0]
+	st.diff = revisionDiff{from: old, to: next, rows: rows}
+	return rows
 }
 
-func renderRevisionBar(c *ui.Context, s *State, o ReaderOptions) {
-	ui.Row(c.Key("revision-bar")).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-		sourceChangedNotice(c.Key("notice")).Grow(1).MinWidth(180)
-		segmented.Segmented(c.Key("revision-view"), s.core.DiffViewModePtr(), []segmented.SegmentOption{
-			{ID: annotationcore.DiffViewDocument, Label: i18n.Text(c, "annotationViewNew", nil)},
-			{ID: annotationcore.DiffViewDiff, Label: i18n.Text(c, "annotationViewDiff", nil)},
-		}, segmented.Options{
-			Label:        i18n.Text(c, "annotationViewMode", nil),
-			Size:         button.Small,
-			ReduceMotion: o.ReduceMotion,
-		})
-	})
+func sourceChangedNotice(c *ui.Context) ui.Element {
+	return surface.Banner(surface.BannerOptions{
+		Tone: surface.BannerNeutral,
+		MessageFunc: func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationChanged", nil)
+		},
+		Borderless: true,
+		Wrap:       true,
+		Role:       ui.RoleStatus,
+	}).Style(s.Width(s.Fill), s.MinWidth(0))
 }
 
-func renderRevisionDiff(c *ui.Context, s *State, d *Document, size, lineHeight float32) {
-	s.ensureDiff(d)
-	for _, row := range s.diff.rows {
-		pSize := annotationcore.HeadingFontSize(size, row.heading)
-		if row.comparison != nil {
-			v := textdiff.View(c.Key(row.key), row.comparison, textdiff.Options{FontSize: pSize, LineHeight: lineHeight})
-			if row.heading > 0 {
-				v.FontWeight(600).Role(ui.RoleHeading).Level(row.heading)
-			}
-		} else {
-			v := ui.RichText(c.Key(row.key), row.spans...).FillWidth().MinWidth(0).FontSize(pSize).LineHeight(lineHeight).Selectable()
-			if row.heading > 0 {
-				v.FontWeight(600).Role(ui.RoleHeading).Level(row.heading)
-			}
+func sameSegmentOptions(a, b []segmented.SegmentOption) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID || a[i].Label != b[i].Label {
+			return false
 		}
 	}
+	return true
+}
+
+func renderRevisionBar(c *ui.Context, st *State, reducedMemo *ui.Memo[bool]) {
+	diffSig := st.diffViewSignal()
+	segOpts := ui.NewMemoFunc(func() []segmented.SegmentOption {
+		loc := i18n.ResolveLocaleIn(c)
+		return []segmented.SegmentOption{
+			{ID: annotationcore.DiffViewDocument, Label: i18n.TextFor(loc, "annotationViewNew", nil)},
+			{ID: annotationcore.DiffViewDiff, Label: i18n.TextFor(loc, "annotationViewDiff", nil)},
+		}
+	}, sameSegmentOptions)
+
+	ui.Row().
+		Key("revision-bar").
+		Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Wrap(true),
+			s.Align(s.Center),
+			s.Gap(8),
+		).
+		Children(func() {
+			sourceChangedNotice(c).Key("notice").Style(s.Grow(1), s.MinWidth(180))
+			segmented.Segmented(diffSig, segOpts, segmented.Options{
+				LabelFunc: func() string {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationViewMode", nil)
+				},
+				Size:             theme.ControlSmall,
+				ReduceMotionFunc: reducedMemo.Get,
+				OnChange: func(mode string) {
+					st.setDiffView(mode)
+				},
+			}).Key("revision-view")
+		})
+}
+
+func renderRevisionDiff(
+	st *State,
+	docMemo *ui.Memo[*Document],
+	versionSig *ui.Signal[uint64],
+	sizeMemo *ui.Memo[float32],
+	heightMemo *ui.Memo[float32],
+	tokens ui.Reader[*theme.Tokens],
+) {
+	type diffRowKey struct {
+		key string
+		idx int
+	}
+	rowsMemo := ui.NewMemoFunc(func() []diffParagraph {
+		_ = versionSig.Get()
+		d := docMemo.Get()
+		if d == nil {
+			return nil
+		}
+		return st.ensureDiff(d)
+	}, nil)
+
+	keysMemo := ui.NewMemoFunc(func() []diffRowKey {
+		rows := rowsMemo.Get()
+		out := make([]diffRowKey, len(rows))
+		for i, r := range rows {
+			out[i] = diffRowKey{key: r.key, idx: i}
+		}
+		return out
+	}, slices.Equal)
+
+	ui.For(keysMemo, func(k diffRowKey) diffRowKey { return k }, func(k diffRowKey) {
+		rows := rowsMemo.Peek()
+		if k.idx >= len(rows) {
+			return
+		}
+		row := rows[k.idx]
+		pSizeMemo := ui.NewMemo(func() float32 {
+			return annotationcore.HeadingFontSize(sizeMemo.Get(), row.heading)
+		})
+		if row.comparison != nil {
+			v := textdiff.View(row.comparison, textdiff.Options{
+				FontSizeReader:   pSizeMemo,
+				LineHeightReader: heightMemo,
+			}).Key(row.key)
+			if row.heading > 0 {
+				v.Style(s.FontWeight(600)).Role(ui.RoleHeading).Level(row.heading)
+			}
+		} else {
+			spans := row.spans
+			v := ui.Spans(spans).
+				Key(row.key).
+				Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(
+							s.FontSize(pSizeMemo.Get()),
+							s.LineHeight(heightMemo.Get()),
+							s.TextColor(tok.Text.Primary),
+						)
+					}),
+				).
+				Selectable()
+			if row.heading > 0 {
+				v.Style(s.FontWeight(600)).Role(ui.RoleHeading).Level(row.heading)
+			}
+		}
+	})
 }

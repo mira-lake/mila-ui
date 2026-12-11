@@ -3,6 +3,7 @@ package codeblock
 import (
 	"image/color"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
@@ -10,22 +11,22 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func isWideColor(c ui.Color) bool {
-	return c != c.SRGB()
+func isWideColor(c s.Color) bool {
+	return c.IsWide()
 }
 
-func toCoreRGBA(c ui.Color) color.RGBA {
+func toCoreRGBA(c s.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }
 
-func fromCoreRGBA(c color.RGBA) ui.Color {
-	var out ui.Color
+func fromCoreRGBA(c color.RGBA) s.Color {
+	var out s.Color
 	out.R, out.G, out.B = c.R, c.G, c.B
 	return theme.WithAlpha8(out, c.A)
 }
 
 // MyGo treats an all-zero color as a request for the default editor ink.
-func transparentEditorInk() ui.Color {
+func transparentEditorInk() s.Color {
 	return fromCoreRGBA(codeblockcore.TransparentSentinel())
 }
 
@@ -101,7 +102,7 @@ func applyNamedSyntaxFace(face *ui.Theme, style CodeStyle, dark bool) bool {
 	face.Focus = fromCoreRGBA(coreFace.Focus)
 	face.Selection = theme.WithAlpha8(face.Accent, codeblockcore.SelectionAlpha)
 	face.Scrollbar = theme.WithAlpha8(face.Text, codeblockcore.ScrollbarAlpha)
-	face.Inverse, face.InverseText = ui.Color{}, ui.Color{}
+	face.Inverse, face.InverseText = s.Color{}, s.Color{}
 	return true
 }
 
@@ -220,7 +221,7 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 	activeBg := theme.Composite(code.ActiveLine, code.Background)
 	// Keep a little headroom for highlighting and 8-bit compositing.
 	const syntaxContrast = theme.ContrastNormalText + 0.45
-	fit := func(ink ui.Color) ui.Color {
+	fit := func(ink s.Color) s.Color {
 		bg := code.Background
 		if theme.ContrastRatio(ink, activeBg) < theme.ContrastRatio(ink, bg) {
 			bg = activeBg
@@ -238,7 +239,7 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 	return code
 }
 
-func codeReadable(c, background, ink ui.Color) ui.Color {
+func codeReadable(c, background, ink s.Color) s.Color {
 	for range 25 {
 		if theme.ContrastRatio(c, background) >= theme.ContrastNormalText {
 			return c

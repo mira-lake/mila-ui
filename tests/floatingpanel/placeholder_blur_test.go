@@ -5,7 +5,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,21 +26,19 @@ func countInteriorInk(img *image.RGBA, bounds ui.Rect, bg color.RGBA) int {
 
 func TestTextPanelPlaceholderSurvivesFocusBlurAndCompositionCancel(t *testing.T) {
 	var state floatingpanel.State
-	var anchor ui.Handle
+	var anchor floatingpanel.Anchor
 	src := floatingpanel.Source{ID: "quick-note", Revision: 1, Value: ""}
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	tok := app.Tokens()
 	insetBg := color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: 255}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Box(c).Fill().Padding(24).Background(tok.Surface.Canvas).Children(func() {
-			ui.Button(c, "Open note").Bind(&anchor).OnClick(func() {
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Background(tok.Surface.Canvas)).Children(func() {
+			anchor.Bind(ui.Button("Open note").OnClick(func() {
 				state.OpenDraft(&anchor, src)
-			})
-			c.Key("note-panel")
-			floatingpanel.TextPanel(c, &state, src, floatingpanel.TextPanelOptions{
+			}))
+			floatingpanel.TextPanel(&state, src, floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
 					Title:        "Add note",
 					Width:        360,
@@ -50,9 +50,9 @@ func TestTextPanelPlaceholderSurvivesFocusBlurAndCompositionCancel(t *testing.T)
 				MinLines:    3,
 				MaxLines:    5,
 				CancelLabel: "Cancel",
-			})
+			}).Key("note-panel")
 		})
-	}, 720, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceDark), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -60,7 +60,6 @@ func TestTextPanelPlaceholderSurvivesFocusBlurAndCompositionCancel(t *testing.T)
 	if err := tt.Click("Open note"); err != nil {
 		t.Fatalf("open panel: %v", err)
 	}
-	tt.Frame()
 	tt.Frame()
 	ed, ok := tt.AccessByRole(ui.RoleTextField, "Note")
 	if !ok || !ed.Focused {
@@ -82,7 +81,7 @@ func TestTextPanelPlaceholderSurvivesFocusBlurAndCompositionCancel(t *testing.T)
 	}
 
 	// 3. Refocus editor, start IME composition, then cancel composition -> placeholder must return.
-	tt.ClickAt(edBlurred.Bounds.X+edBlurred.Bounds.W/2, edBlurred.Bounds.Y+edBlurred.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: edBlurred.Bounds.X + edBlurred.Bounds.W/2, Y: edBlurred.Bounds.Y + edBlurred.Bounds.H/2})
 	tt.Frame()
 	tt.Compose("ni", 2)
 	tt.Frame()

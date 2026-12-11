@@ -4,8 +4,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -30,7 +31,7 @@ func TestCodeAppearanceUsesCompositedCustomBackground(t *testing.T) {
 		t.Run(fmt.Sprintf("%t/%s", tc.parentDark, tc.background), func(t *testing.T) {
 			var appearance codeblock.AppearanceState
 			parent := theme.Theme(tc.parentDark)
-			custom := &editor.Theme{Background: ui.Hex(tc.background)}
+			custom := &editor.Theme{Background: s.Hex(tc.background)}
 			face, syntax := resolveFace(&appearance, parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, custom)
 			if face.Dark != tc.wantDark || face.Background != custom.Background || syntax != custom || parent.Dark != tc.parentDark {
 				t.Fatal("custom background resolved the wrong chrome mode or changed the supplied theme")
@@ -43,15 +44,17 @@ func TestCodeBlockTranslucentThemeFindControls(t *testing.T) {
 	for _, parentDark := range []bool{false, true} {
 		t.Run(fmt.Sprint(parentDark), func(t *testing.T) {
 			var state codeblock.State
-			parent := theme.Theme(parentDark)
+			mode := theme.AppearanceLight
+			if parentDark {
+				mode = theme.AppearanceDark
+			}
 			custom := codeblock.CodeTheme(theme.Theme(!parentDark))
 			custom.Background = custom.Background.Alpha(.8)
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(parent)
-				codeblock.CodeBlock(c, &state, "let value = 42;", codeblock.Options{
+			tt := testkit.New(t, func() {
+				codeblock.CodeBlock(&state, "let value = 42;", codeblock.Options{
 					Title: "custom.ts", Controls: true, Language: "typescript", Theme: custom,
 				})
-			}, 480, 300)
+			}, testkit.WithSize(480, 300), testkit.WithMode(mode))
 			if state.ResolvedTheme().Dark != !parentDark {
 				t.Fatal("translucent code theme left controls in the parent mode")
 			}
@@ -62,7 +65,7 @@ func TestCodeBlockTranslucentThemeFindControls(t *testing.T) {
 			if count, _ := state.Editor().FindMatches(); count != 1 {
 				t.Fatal("translucent local theme broke native find")
 			}
-			saveCodeBlockRender(t, tt, fmt.Sprintf("translucent-find-parent-dark-%t", parentDark))
+			saveCodeBlockRender(t, tt.Tester, fmt.Sprintf("translucent-find-parent-dark-%t", parentDark))
 		})
 	}
 }

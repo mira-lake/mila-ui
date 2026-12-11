@@ -8,25 +8,35 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestBlackCodeBlockHighlightsUseNativeGutter(t *testing.T) {
 	parent := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
-	var s codeblock.State
-	o := codeblock.Options{
-		Title: "sample.go", Language: "go", Controls: true, Height: 140,
-		Highlights: []codeblock.CodeLineRange{{First: 0, Last: 1}, {First: 2, Last: 3}, {First: 4, Last: 99}, {First: 5, Last: 5}},
-	}
+	var st codeblock.State
+	styleSig := ui.NewSignal(codeblock.CodeStyleAuto)
+	themeSig := ui.NewSignal[*editor.Theme](nil)
+	highlightsSig := ui.NewSignalFunc([]codeblock.CodeLineRange{
+		{First: 0, Last: 1}, {First: 2, Last: 3}, {First: 4, Last: 99}, {First: 5, Last: 5},
+	}, nil)
 	const source = "package sample\r\n\r\nvar answer = 42\r\n"
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(parent)
-		codeblock.CodeBlock(c, &s, source, o)
-	}, 440, 190)
-	e := s.Editor()
+	tt := testkit.New(t, func() {
+		codeblock.CodeBlock(&st, source, codeblock.Options{
+			Title:          "sample.go",
+			Language:       "go",
+			Controls:       true,
+			Height:         140,
+			StyleFunc:      styleSig.Get,
+			ThemeFunc:      themeSig.Get,
+			HighlightsFunc: highlightsSig.Get,
+		})
+	}, testkit.WithSize(440, 190), testkit.WithMode(theme.AppearanceBlack))
+	e := st.Editor()
 	if len(e.LineBackgrounds) != 0 || len(e.GutterMarks) != 3 {
 		t.Fatalf("OLED emphasis: row fills %v, marks %v", e.LineBackgrounds, e.GutterMarks)
 	}
@@ -53,20 +63,21 @@ func TestBlackCodeBlockHighlightsUseNativeGutter(t *testing.T) {
 	if !markPainted {
 		t.Error("native gutter mark did not paint on the blank line with line numbers hidden")
 	}
-	s.Select(0, len(source))
-	o.Style = codeblock.CodeStyleClassic
+	st.Select(0, len(source))
+	styleSig.Set(codeblock.CodeStyleClassic)
 	tt.Frame()
-	if len(e.GutterMarks) != 0 || len(e.LineBackgrounds) != 2 || s.SelectedSource() != source {
-		t.Fatalf("named style: row fills %v, marks %v, selection %q", e.LineBackgrounds, e.GutterMarks, s.SelectedSource())
+	if len(e.GutterMarks) != 0 || len(e.LineBackgrounds) != 2 || st.SelectedSource() != source {
+		t.Fatalf("named style: row fills %v, marks %v, selection %q", e.LineBackgrounds, e.GutterMarks, st.SelectedSource())
 	}
-	o.Style = codeblock.CodeStyleMila
-	o.Theme = &editor.Theme{Background: ui.Hex("#121315")}
+	custom := &editor.Theme{Background: s.Hex("#121315")}
+	styleSig.Set(codeblock.CodeStyleMila)
+	themeSig.Set(custom)
 	tt.Frame()
-	if len(e.GutterMarks) != 0 || len(e.LineBackgrounds) != 2 || e.Theme != o.Theme {
+	if len(e.GutterMarks) != 0 || len(e.LineBackgrounds) != 2 || e.Theme != custom {
 		t.Fatalf("custom style: row fills %v, marks %v, theme %p", e.LineBackgrounds, e.GutterMarks, e.Theme)
 	}
-	o.Theme = nil
-	o.Highlights = nil
+	themeSig.Set(nil)
+	highlightsSig.Set(nil)
 	tt.Frame()
 	if len(e.GutterMarks) != 0 || len(e.LineBackgrounds) != 0 {
 		t.Fatal("switching back to OLED with no highlights left stale emphasis")
@@ -79,20 +90,20 @@ func TestCodeBlockHighlightContinuityAndBrightContrast(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tok := theme.TokensFor(app.Theme)
-			s := codeblock.State{LineNumbers: true}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				codeblock.CodeBlock(c, &s, source, codeblock.Options{
+			var st codeblock.State
+			st.SetLineNumbers(true)
+			tt := testkit.New(t, func() {
+				codeblock.CodeBlock(&st, source, codeblock.Options{
 					HideHeader: true,
 					Height:     140,
 					Highlights: []codeblock.CodeLineRange{{First: 2, Last: 3}},
 				})
-			}, 440, 160)
-			if len(s.Editor().LineBackgrounds) != 1 {
-				t.Fatalf("expected 1 line background range, got %+v", s.Editor().LineBackgrounds)
+			}, testkit.WithSize(440, 160), testkit.WithMode(mode))
+			if len(st.Editor().LineBackgrounds) != 1 {
+				t.Fatalf("expected 1 line background range, got %+v", st.Editor().LineBackgrounds)
 			}
-			fill := s.Editor().LineBackgrounds[0].Color
-			bg := s.Editor().Theme.Background
+			fill := st.Editor().LineBackgrounds[0].Color
+			bg := st.Editor().Theme.Background
 			rowColor := fill.Over(bg)
 			if rowColor == bg {
 				t.Fatalf("highlight wash is indistinguishable from %v", bg)
@@ -103,9 +114,8 @@ func TestCodeBlockHighlightContinuityAndBrightContrast(t *testing.T) {
 			img := tt.Image()
 			wantRow := color.RGBA{R: rowColor.R, G: rowColor.G, B: rowColor.B, A: 255}
 			wantBg := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 255}
-			// Row 0 is unhighlighted; row 1 (line 2) is highlighted across both gutter and code column.
-			yUn := int(s.Editor().LineTop(0)) + 10
-			yHi := int(s.Editor().LineTop(1)) + 10
+			yUn := int(st.Editor().LineTop(0)) + 10
+			yHi := int(st.Editor().LineTop(1)) + 10
 			if got := img.RGBAAt(380, yUn); got != wantBg {
 				t.Fatalf("unhighlighted code row pixel = %v, want bg %v", got, wantBg)
 			}
@@ -115,8 +125,6 @@ func TestCodeBlockHighlightContinuityAndBrightContrast(t *testing.T) {
 			if got := img.RGBAAt(8, yHi); got != wantRow {
 				t.Fatalf("highlighted gutter pixel = %v, want continuous row color %v", got, wantRow)
 			}
-			// Sample right at the gutter seam (x=37..39 for 3-digit 40-DIP gutter) so
-			// any width shortfall leaves an unhighlighted vertical strip.
 			if got := img.RGBAAt(38, yHi); got != wantRow {
 				t.Fatalf("highlighted gutter seam pixel (x=38) = %v, want continuous row color %v", got, wantRow)
 			}
@@ -128,32 +136,27 @@ func TestCodeBlockHighlightContinuityAndBrightContrast(t *testing.T) {
 }
 
 func TestCodeBlockFindPanelClipsHighlightedGutterAndNumber(t *testing.T) {
-	// Line 1 wraps across multiple visual rows so the open Find panel intersects
-	// part of its gutter while Controls=false and HideHeader=true.
 	source := strings.Repeat("word ", 60) + "\nsecond line\nthird line\n"
-	s := codeblock.State{LineNumbers: true, Wrap: true}
-	s.SetSource(source)
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c, &s, source, codeblock.Options{
+	var st codeblock.State
+	st.SetLineNumbers(true)
+	st.SetWrap(true)
+	st.SetSource(source)
+	tt := testkit.New(t, func() {
+		codeblock.CodeBlock(&st, source, codeblock.Options{
 			HideHeader: true,
 			Controls:   false,
 			Height:     160,
 			Highlights: []codeblock.CodeLineRange{{First: 1, Last: 3}},
 		})
-	}, 260, 180)
-	s.Editor().Find("word")
+	}, testkit.WithSize(260, 180))
+	st.Editor().Find("word")
 	tt.Frame()
-	panel, ok := tt.AccessByRole(ui.RoleToolbar, "Find")
-	if !ok {
-		panel, ok = tt.AccessByRole(ui.RoleToolbar, "查找")
-	}
+	panel, ok := findBarPanel(tt.Tester)
 	if !ok || panel.Bounds.H <= 0 {
 		t.Fatalf("expected open native find panel, got %+v", panel)
 	}
 	img := tt.Image()
-	// Sample inside the panel interior overlapping the gutter column (x=12..36):
-	// neither the highlight row wash nor line-number ink may paint over the panel.
-	fill := s.Editor().LineBackgrounds[0].Color.Over(s.Editor().Theme.Background)
+	fill := st.Editor().LineBackgrounds[0].Color.Over(st.Editor().Theme.Background)
 	wantRow := color.RGBA{R: fill.R, G: fill.G, B: fill.B, A: 255}
 	rail := theme.TokensFor(theme.Theme(false)).Accent.Blue.Mark
 	wantRail := color.RGBA{R: rail.R, G: rail.G, B: rail.B, A: 255}
@@ -171,60 +174,59 @@ func TestCodeBlockScrollToRecomputesAfterWrapAndResize(t *testing.T) {
 		fmt.Fprintf(&b, "const longLine%04d = %q;\n", i, strings.Repeat("alpha ", 12))
 	}
 	source := b.String()
-	height := float32(220)
-	s := codeblock.State{LineNumbers: true, Wrap: false}
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c, &s, source, codeblock.Options{Height: height, HideHeader: true})
-	}, 320, 420)
-	// ScrollTo(300) followed immediately by toggling Wrap and resizing viewport before next frame.
-	s.ScrollTo(300)
-	s.Wrap = true
-	height = 300
+	height := ui.NewSignal[float32](220)
+	var st codeblock.State
+	st.SetLineNumbers(true)
+	tt := testkit.New(t, func() {
+		codeblock.CodeBlock(&st, source, codeblock.Options{HeightFunc: height.Get, HideHeader: true})
+	}, testkit.WithSize(320, 420))
+	st.ScrollTo(300)
+	st.SetWrap(true)
+	height.Set(300)
 	tt.Frame()
 	tt.Frame()
-	viewH := s.Editor().ViewportHeight()
-	lineY := s.Editor().LineTop(299) - s.Editor().ScrollY()
+	viewH := st.Editor().ViewportHeight()
+	lineY := st.Editor().LineTop(299) - st.Editor().ScrollY()
 	if viewH <= 0 || lineY < viewH*0.18 || lineY > viewH*0.48 {
 		t.Fatalf("ScrollTo(300) after wrap+resize landed at y=%v (viewH=%v), want upper third", lineY, viewH)
 	}
 	// User scrolling afterwards must stay free (pendingScrollLine cleared).
-	before := s.Editor().ScrollY()
-	s.Editor().SetScrollY(before + 120)
+	before := st.Editor().ScrollY()
+	st.Editor().SetScrollY(before + 120)
 	tt.Frame()
-	if got := s.Editor().ScrollY(); math.Abs(got-(before+120)) > 1 {
+	if got := st.Editor().ScrollY(); math.Abs(got-(before+120)) > 1 {
 		t.Fatalf("manual scroll after ScrollTo was overridden: got %v, want %v", got, before+120)
 	}
 }
 
 func TestCodeBlockPulseDoesNotRebuildStaticGutterMarksOnOLED(t *testing.T) {
-	parent := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
 	var b strings.Builder
 	for i := 1; i <= 500; i++ {
 		fmt.Fprintf(&b, "line %d\n", i)
 	}
 	source := b.String()
-	s := codeblock.State{LineNumbers: true}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(parent)
-		codeblock.CodeBlock(c, &s, source, codeblock.Options{
+	var st codeblock.State
+	st.SetLineNumbers(true)
+	tt := testkit.New(t, func() {
+		codeblock.CodeBlock(&st, source, codeblock.Options{
 			Height:     200,
 			HideHeader: true,
 			Highlights: []codeblock.CodeLineRange{{First: 1, Last: 500}},
 		})
-	}, 440, 240)
-	if len(s.Editor().GutterMarks) != 500 {
-		t.Fatalf("expected 500 static OLED gutter marks, got %d", len(s.Editor().GutterMarks))
+	}, testkit.WithSize(440, 240), testkit.WithMode(theme.AppearanceBlack))
+	if len(st.Editor().GutterMarks) != 500 {
+		t.Fatalf("expected 500 static OLED gutter marks, got %d", len(st.Editor().GutterMarks))
 	}
-	markPtr := &s.Editor().GutterMarks[0]
-	s.ScrollTo(250)
+	markPtr := &st.Editor().GutterMarks[0]
+	st.ScrollTo(250)
 	tt.Frame()
 	tt.Advance(theme.DurationSlow + 50*time.Millisecond)
-	if len(s.Editor().GutterMarks) != 500 || &s.Editor().GutterMarks[0] != markPtr {
+	if len(st.Editor().GutterMarks) != 500 || &st.Editor().GutterMarks[0] != markPtr {
 		t.Fatal("pulse animation rebuilt static OLED gutter marks")
 	}
 	tt.Advance(2*theme.DurationRelease + 50*time.Millisecond)
-	if len(s.Editor().LineBackgrounds) != 0 || len(s.Editor().GutterMarks) != 500 || tt.FramePending() {
-		t.Fatalf("pulse did not settle cleanly on OLED: bgs=%d marks=%d pending=%t", len(s.Editor().LineBackgrounds), len(s.Editor().GutterMarks), tt.FramePending())
+	if len(st.Editor().LineBackgrounds) != 0 || len(st.Editor().GutterMarks) != 500 || framePending(tt) {
+		t.Fatalf("pulse did not settle cleanly on OLED: bgs=%d marks=%d pending=%t", len(st.Editor().LineBackgrounds), len(st.Editor().GutterMarks), framePending(tt))
 	}
 }
 
@@ -241,31 +243,31 @@ func TestCodeBlockScrollToUpperThirdAndLocatePulse(t *testing.T) {
 			name = "reduced-motion"
 		}
 		t.Run(name, func(t *testing.T) {
-			s := codeblock.State{LineNumbers: true}
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				codeblock.CodeBlock(c, &s, source, codeblock.Options{Height: 240, HideHeader: true})
-			}, 480, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			var st codeblock.State
+			st.SetLineNumbers(true)
+			tt := testkit.New(t, func() {
+				codeblock.CodeBlock(&st, source, codeblock.Options{Height: 240, HideHeader: true})
+			}, testkit.WithSize(480, 260), testkit.WithReduceMotion(reduced))
 
-			s.ScrollTo(500)
+			st.ScrollTo(500)
 			tt.Frame()
-			viewH := s.Editor().ViewportHeight()
-			lineOffset := s.Editor().LineTop(499) - s.Editor().ScrollY()
+			viewH := st.Editor().ViewportHeight()
+			lineOffset := st.Editor().LineTop(499) - st.Editor().ScrollY()
 			if viewH <= 0 || lineOffset < viewH*0.20 || lineOffset > viewH*0.45 {
 				t.Fatalf("ScrollTo(500) landed at viewport y=%v (viewH=%v), want upper third", lineOffset, viewH)
 			}
-			if len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 499 {
-				t.Fatalf("ScrollTo(500) did not activate locate pulse on line 500: %+v", s.Editor().LineBackgrounds)
+			if len(st.Editor().LineBackgrounds) != 1 || st.Editor().LineBackgrounds[0].First != 499 {
+				t.Fatalf("ScrollTo(500) did not activate locate pulse on line 500: %+v", st.Editor().LineBackgrounds)
 			}
-			view := s.Editor()
+			view := st.Editor()
 			bg := view.Theme.Background
 			peak := theme.ContrastRatio(view.LineBackgrounds[0].Color, bg)
 			if peak <= 1 {
 				t.Fatal("locate pulse started without a visible wash")
 			}
-			// Advance into fade phase and verify pulse weakens then clears with zero pending frames.
 			if reduced {
 				tt.Advance(2 * theme.DurationRelease)
-				if len(s.Editor().LineBackgrounds) == 0 {
+				if len(st.Editor().LineBackgrounds) == 0 {
 					t.Fatal("reduced-motion pulse ended before hold completed")
 				}
 				tt.Advance(theme.DurationSlow + 50*time.Millisecond)
@@ -278,24 +280,24 @@ func TestCodeBlockScrollToUpperThirdAndLocatePulse(t *testing.T) {
 				}
 				tt.Advance(theme.DurationRelease + 100*time.Millisecond)
 			}
-			if len(s.Editor().LineBackgrounds) != 0 {
-				t.Fatalf("locate pulse did not clear after completion: %+v", s.Editor().LineBackgrounds)
+			if len(st.Editor().LineBackgrounds) != 0 {
+				t.Fatalf("locate pulse did not clear after completion: %+v", st.Editor().LineBackgrounds)
 			}
-			if tt.FramePending() {
+			if framePending(tt) {
 				t.Fatal("settled locate pulse left a pending animation frame")
 			}
 
 			// Boundary clamping: first line and last line clamp naturally and trigger pulse.
-			s.ScrollTo(1)
+			st.ScrollTo(1)
 			tt.Frame()
-			if s.Editor().ScrollY() != 0 || len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 0 {
-				t.Fatalf("ScrollTo(1) scroll=%v bgs=%+v", s.Editor().ScrollY(), s.Editor().LineBackgrounds)
+			if st.Editor().ScrollY() != 0 || len(st.Editor().LineBackgrounds) != 1 || st.Editor().LineBackgrounds[0].First != 0 {
+				t.Fatalf("ScrollTo(1) scroll=%v bgs=%+v", st.Editor().ScrollY(), st.Editor().LineBackgrounds)
 			}
-			s.ScrollTo(1000)
+			st.ScrollTo(1000)
 			tt.Frame()
-			first, last := s.Editor().VisibleLines()
-			if first > 999 || last < 999 || len(s.Editor().LineBackgrounds) != 1 || s.Editor().LineBackgrounds[0].First != 999 {
-				t.Fatalf("ScrollTo(1000) visible=%d..%d bgs=%+v", first, last, s.Editor().LineBackgrounds)
+			first, last := st.Editor().VisibleLines()
+			if first > 999 || last < 999 || len(st.Editor().LineBackgrounds) != 1 || st.Editor().LineBackgrounds[0].First != 999 {
+				t.Fatalf("ScrollTo(1000) visible=%d..%d bgs=%+v", first, last, st.Editor().LineBackgrounds)
 			}
 		})
 	}
@@ -305,35 +307,32 @@ func TestCodeBlockStaticSingleLineHighlightRailSurvivesPulseTailFrame(t *testing
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	tok := theme.TokensFor(app.Theme)
 	source := "line 1\nline 2\nline 3\nline 4\n"
-	s := codeblock.State{LineNumbers: true}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
-		codeblock.CodeBlock(c, &s, source, codeblock.Options{
+	var st codeblock.State
+	st.SetLineNumbers(true)
+	tt := testkit.New(t, func() {
+		codeblock.CodeBlock(&st, source, codeblock.Options{
 			HideHeader: true,
 			Height:     140,
 			Highlights: []codeblock.CodeLineRange{{First: 2, Last: 2}},
 		})
-	}, 440, 160)
-	s.ScrollTo(3)
+	}, testkit.WithSize(440, 160), testkit.WithMode(theme.AppearanceLight))
+	st.ScrollTo(3)
 	tt.Frame()
-	if len(s.Editor().LineBackgrounds) != 2 {
-		t.Fatalf("expected static + pulse backgrounds during peak, got %+v", s.Editor().LineBackgrounds)
+	if len(st.Editor().LineBackgrounds) != 2 {
+		t.Fatalf("expected static + pulse backgrounds during peak, got %+v", st.Editor().LineBackgrounds)
 	}
-	// Advance to the very tail of the fade where pulseStrength > 0 but pulseColor.A rounds to 0,
-	// so LineBackgrounds shrinks back to the single static highlight on line 2.
-	tailWait := theme.DurationSlow + 2*theme.DurationRelease - 5*time.Millisecond
+	tailWait := theme.DurationSlow + 2*theme.DurationRelease - 40*time.Millisecond
 	tt.Advance(tailWait)
-	if len(s.Editor().LineBackgrounds) != 1 {
-		t.Fatalf("expected only static background at pulse tail (A==0), got %+v", s.Editor().LineBackgrounds)
+	if len(st.Editor().LineBackgrounds) != 1 {
+		t.Fatalf("expected only static background at pulse tail (A==0), got %+v", st.Editor().LineBackgrounds)
 	}
-	if !tt.FramePending() {
+	if !framePending(tt) {
 		t.Fatal("expected pulse animation still active on tail frame")
 	}
 	img := tt.Image()
 	rail := tok.Accent.Blue.Mark
 	wantRail := color.RGBA{R: rail.R, G: rail.G, B: rail.B, A: 255}
-	yHi := int(s.Editor().LineTop(1)) + 10
-	// The 2-DIP static rail starts at the left edge of the editor body (inside the 1-DIP border).
+	yHi := int(st.Editor().LineTop(1)) + 10
 	if got := img.RGBAAt(1, yHi); got != wantRail {
 		t.Fatalf("static single-line highlight rail faded during pulse tail: pixel(1,%d)=%v, want %v", yHi, got, wantRail)
 	}
@@ -347,16 +346,17 @@ func TestCodeBlockWashPreservesResolvedSyntaxContrast(t *testing.T) {
 		}
 		for _, preset := range presets {
 			t.Run(fmt.Sprintf("%s/%s", mode, preset.ID), func(t *testing.T) {
-				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, LightPreset: preset.ID, DarkPreset: preset.ID})
-				state := codeblock.State{LineNumbers: true}
+				var state codeblock.State
+				state.SetLineNumbers(true)
 				const source = "package demo\n// note\nvar sample = 1\nvar other = 2"
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, app)
-					codeblock.CodeBlock(c, &state, source, codeblock.Options{
+				tt := testkit.New(t, func() {
+					codeblock.CodeBlock(&state, source, codeblock.Options{
 						HideHeader: true, Language: "go", Height: 116,
 						Highlights: []codeblock.CodeLineRange{{First: 2, Last: 2}, {First: 2, Last: 3}},
 					})
-				}, 360, 132)
+				}, testkit.WithSize(360, 132), testkit.WithAppearanceOptions(theme.AppearanceOptions{
+					Mode: mode, LightPreset: preset.ID, DarkPreset: preset.ID,
+				}))
 				view := state.Editor()
 				assertLine := func(line int) {
 					t.Helper()
@@ -367,8 +367,8 @@ func TestCodeBlockWashPreservesResolvedSyntaxContrast(t *testing.T) {
 							bg = theme.Composite(wash.Color, bg)
 						}
 					}
-					check := func(ink ui.Color, label string) {
-						for _, face := range []ui.Color{bg, theme.Composite(palette.ActiveLine, bg)} {
+					check := func(ink s.Color, label string) {
+						for _, face := range []s.Color{bg, theme.Composite(palette.ActiveLine, bg)} {
 							if got := theme.ContrastRatio(ink, face); got < theme.ContrastNormalText {
 								t.Errorf("line %d %s contrast %.4f against %v", line+1, label, got, face)
 							}
@@ -392,7 +392,7 @@ func TestCodeBlockWashPreservesResolvedSyntaxContrast(t *testing.T) {
 					tt.Frame()
 					assertLine(line)
 					if preset.ID == theme.PresetMoon && line == 1 {
-						saveCodeBlockRender(t, tt, fmt.Sprintf("locate-%s", mode))
+						saveCodeBlockRender(t, tt.Tester, fmt.Sprintf("locate-%s", mode))
 					}
 					tt.Advance(theme.DurationSlow + theme.DurationRelease)
 					assertLine(line)
@@ -413,21 +413,20 @@ func TestCodeThemeOLEDActiveLineCursorAndDarkHighlight(t *testing.T) {
 		t.Fatalf("OLED cursor contrast on active line %.2f < %.1f (cursor=%v activeBg=%v)", ratio, theme.ContrastNormalText, code.Cursor, activeBg)
 	}
 
-	dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Theme
-	s := codeblock.State{LineNumbers: true}
-	ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(dark)
-		codeblock.CodeBlock(c, &s, "line 1\nline 2\nline 3\n", codeblock.Options{
+	var st codeblock.State
+	st.SetLineNumbers(true)
+	testkit.New(t, func() {
+		codeblock.CodeBlock(&st, "line 1\nline 2\nline 3\n", codeblock.Options{
 			HideHeader: true,
 			Height:     120,
 			Highlights: []codeblock.CodeLineRange{{First: 2, Last: 2}},
 		})
-	}, 400, 140)
-	if len(s.Editor().LineBackgrounds) != 1 {
-		t.Fatalf("expected 1 dark highlight, got %+v", s.Editor().LineBackgrounds)
+	}, testkit.WithSize(400, 140), testkit.WithMode(theme.AppearanceDark))
+	if len(st.Editor().LineBackgrounds) != 1 {
+		t.Fatalf("expected 1 dark highlight, got %+v", st.Editor().LineBackgrounds)
 	}
-	bg := s.Editor().Theme.Background
-	row := s.Editor().LineBackgrounds[0].Color.Over(bg)
+	bg := st.Editor().Theme.Background
+	row := st.Editor().LineBackgrounds[0].Color.Over(bg)
 	diff := absInt(int(row.R)-int(bg.R)) + absInt(int(row.G)-int(bg.G)) + absInt(int(row.B)-int(bg.B))
 	if diff < 20 {
 		t.Fatalf("dark highlight tint is too faint: bg=%v row=%v delta=%d", bg, row, diff)
@@ -442,25 +441,23 @@ func absInt(v int) int {
 }
 
 func TestCodeBlockTrailingNewlineHidesPhantomLineNumber(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	const source = "first line\nsecond line\n"
-	s := codeblock.State{LineNumbers: true}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
-		codeblock.CodeBlock(c, &s, source, codeblock.Options{
+	var st codeblock.State
+	st.SetLineNumbers(true)
+	tt := testkit.New(t, func() {
+		codeblock.CodeBlock(&st, source, codeblock.Options{
 			HideHeader: true,
 			Height:     120,
 		})
-	}, 360, 140)
-	if s.Source() != source || s.Editor().Buffer.LineCount() != 3 {
-		t.Fatalf("trailing newline buffer contract changed: source=%q lines=%d", s.Source(), s.Editor().Buffer.LineCount())
+	}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceLight))
+	if st.Source() != source || st.Editor().Buffer.LineCount() != 3 {
+		t.Fatalf("trailing newline buffer contract changed: source=%q lines=%d", st.Source(), st.Editor().Buffer.LineCount())
 	}
 	img := tt.Image()
-	bg := s.Editor().Theme.Background
+	bg := st.Editor().Theme.Background
 	wantBg := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: 255}
-	// Line 2 (index 1) must have visible line number ink in the gutter.
-	yLine2Start := int(s.Editor().LineTop(1))
-	yLine2End := int(s.Editor().LineTop(2))
+	yLine2Start := int(st.Editor().LineTop(1))
+	yLine2End := int(st.Editor().LineTop(2))
 	sawLine2 := false
 	for y := yLine2Start + 2; y < yLine2End-2; y++ {
 		for x := 4; x < 34; x++ {
@@ -472,9 +469,8 @@ func TestCodeBlockTrailingNewlineHidesPhantomLineNumber(t *testing.T) {
 	if !sawLine2 {
 		t.Fatal("expected line 2 gutter number to paint")
 	}
-	// Trailing empty line (index 2) must not paint a phantom line number "3" in the gutter.
-	yTrailStart := int(s.Editor().LineTop(2))
-	yTrailEnd := int(s.Editor().LineTop(3))
+	yTrailStart := int(st.Editor().LineTop(2))
+	yTrailEnd := int(st.Editor().LineTop(3))
 	for y := yTrailStart + 2; y < yTrailEnd-2; y++ {
 		for x := 4; x < 34; x++ {
 			if got := img.RGBAAt(x, y); got != wantBg {
@@ -490,16 +486,16 @@ func TestCodeBlockTrailingNewlineHidesPhantomNumberWhenHighlightedPulsedOrMarked
 	t.Run("highlighted and pulsed", func(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		tok := theme.TokensFor(app.Theme)
-		s := codeblock.State{LineNumbers: true}
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
-			codeblock.CodeBlock(c, &s, source, codeblock.Options{
+		var st codeblock.State
+		st.SetLineNumbers(true)
+		tt := testkit.New(t, func() {
+			codeblock.CodeBlock(&st, source, codeblock.Options{
 				HideHeader: true,
 				Height:     120,
 				Highlights: []codeblock.CodeLineRange{{First: 2, Last: 3}},
 			})
-		}, 360, 140)
-		e := s.Editor()
+		}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceLight))
+		e := st.Editor()
 		bg := e.Theme.Background
 		rowColor := e.LineBackgrounds[0].Color.Over(bg)
 		wantRow := color.RGBA{R: rowColor.R, G: rowColor.G, B: rowColor.B, A: 255}
@@ -523,11 +519,9 @@ func TestCodeBlockTrailingNewlineHidesPhantomNumberWhenHighlightedPulsedOrMarked
 			}
 		}
 
-		// Static highlight covering the trailing empty line must keep the row wash and rail without painting "3".
 		checkTrailing("static highlight", wantRow, 5)
 
-		// Locate pulse on the trailing empty line must still hide "3" while keeping the pulsed row fill.
-		s.ScrollTo(3)
+		st.ScrollTo(3)
 		tt.Frame()
 		pulsedBg := bg
 		for _, lb := range e.LineBackgrounds {
@@ -541,16 +535,16 @@ func TestCodeBlockTrailingNewlineHidesPhantomNumberWhenHighlightedPulsedOrMarked
 
 	t.Run("gutter mark on OLED", func(t *testing.T) {
 		oled := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
-		s := codeblock.State{LineNumbers: true}
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(oled)
-			codeblock.CodeBlock(c, &s, source, codeblock.Options{
+		var st codeblock.State
+		st.SetLineNumbers(true)
+		tt := testkit.New(t, func() {
+			codeblock.CodeBlock(&st, source, codeblock.Options{
 				HideHeader: true,
 				Height:     120,
 				Highlights: []codeblock.CodeLineRange{{First: 1, Last: 3}},
 			})
-		}, 360, 140)
-		e := s.Editor()
+		}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceBlack))
+		e := st.Editor()
 		if len(e.GutterMarks) != 3 || e.GutterMarks[2].Line != 2 {
 			t.Fatalf("expected OLED gutter mark on trailing line 2, got %+v", e.GutterMarks)
 		}
@@ -567,7 +561,6 @@ func TestCodeBlockTrailingNewlineHidesPhantomNumberWhenHighlightedPulsedOrMarked
 					sawMark = true
 				}
 			}
-			// Right side of the gutter holds line numbers; "3" must not appear.
 			for x := 16; x < 36; x++ {
 				if got := img.RGBAAt(x, y); got != wantBg {
 					t.Fatalf("phantom trailing line number painted beside gutter mark at (%d,%d): got %v, want bg %v", x, y, got, wantBg)

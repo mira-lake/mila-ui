@@ -3,6 +3,7 @@ package floatingpanel
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/floatingpanelcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
 
 // Placement selects the preferred position of a floating panel relative to its
@@ -44,12 +45,12 @@ type Source struct {
 	Value    string
 }
 
-func toCoreSource(s Source) floatingpanelcore.Source {
-	return floatingpanelcore.Source{ID: s.ID, Revision: s.Revision, Value: s.Value}
+func toCoreSource(src Source) floatingpanelcore.Source {
+	return floatingpanelcore.Source{ID: src.ID, Revision: src.Revision, Value: src.Value}
 }
 
-func fromCoreSource(s floatingpanelcore.Source) Source {
-	return Source{ID: s.ID, Revision: s.Revision, Value: s.Value}
+func fromCoreSource(src floatingpanelcore.Source) Source {
+	return Source{ID: src.ID, Revision: src.Revision, Value: src.Value}
 }
 
 // Change describes an explicit confirmation request from TextPanel. Value is
@@ -63,10 +64,9 @@ type Change struct {
 
 // DraftToken identifies one open editing session for a specific Source ID and
 // Revision. Capture a token with State.DraftToken before launching asynchronous
-// work (such as an AI rename request), then apply the result on the UI thread
-// (for example via Window.Update) with State.ReplaceDraftForToken so late
-// responses from closed, reopened, switched, or externally updated sessions are
-// safely discarded.
+// work (such as a rename suggestion request), then apply the result on the UI
+// thread with State.ReplaceDraftForToken so late responses from closed,
+// reopened, switched, or externally updated sessions are safely discarded.
 type DraftToken struct {
 	owner *State
 	token floatingpanelcore.DraftToken
@@ -78,24 +78,106 @@ func (t DraftToken) Valid() bool {
 	return t.owner != nil && t.token.Valid()
 }
 
-// State holds caller-retained presentation, anchor, draft, scroll, and focus
-// state for one floating panel instance. Retain State at a stable address per
-// panel and window; never copy a State after its first use.
-type State struct {
-	core         floatingpanelcore.State
-	anchor       ui.Handle
-	activeAnchor *ui.Handle
-	panelHandle  ui.Handle
-	bodyScroll   ui.ScrollState
-	pendingFocus *ui.Handle
-	cancelFocus  *ui.Handle
-	inputHandle  ui.Handle
+type stateSnapshot struct {
+	open         bool
+	gen          uint64
+	epoch        uint64
+	draft        string
+	errText      string
+	source       Source
+	activeAnchor *Anchor
+	closeSeq     uint64
+	focusReqSeq  uint64
+	selReqSeq    uint64
 }
 
-// Anchor returns the built-in trigger handle bound by Trigger when
-// TriggerOptions.Anchor is nil. Callers may pass either this handle or any
-// other retained ui.Handle to Open and OpenDraft.
-func (s *State) Anchor() *ui.Handle {
+// State holds caller-retained presentation, anchor, draft, scroll, and focus
+// state for one floating panel instance. Its zero value is ready to use both
+// off-window and inside mounted views; all methods are nil-safe and reactive
+// on their first tracked read. Retain State at a stable address per panel and
+// window; never copy a State after its first use.
+type State struct {
+	core         floatingpanelcore.State
+	anchor       Anchor
+	activeAnchor *Anchor
+	panelSlot    handlepool.Slot
+	inputSlot    handlepool.Slot
+	bodyScroll   *ui.ScrollState
+	pendingFocus *Anchor
+	cancelFocus  *Anchor
+
+	// Lazily initialized atomic snapshot signal (off-window safe).
+	snapSig *ui.Signal[stateSnapshot]
+
+	closeSeq    uint64
+	focusReqSeq uint64
+	selReqSeq   uint64
+}
+
+func (s *State) snapshot() stateSnapshot {
+	return stateSnapshot{
+		open:         s.core.IsOpen(),
+		gen:          s.core.OpenGeneration(),
+		epoch:        s.core.Epoch(),
+		draft:        s.core.Draft,
+		errText:      s.core.Error(),
+		source:       fromCoreSource(s.core.ActiveSource()),
+		activeAnchor: s.activeAnchor,
+		closeSeq:     s.closeSeq,
+		focusReqSeq:  s.focusReqSeq,
+		selReqSeq:    s.selReqSeq,
+	}
+}
+
+func (s *State) snapSignal() *ui.Signal[stateSnapshot] {
+	if s.snapSig == nil {
+		s.snapSig = ui.NewSignal(s.snapshot())
+	}
+	return s.snapSig
+}
+
+func (s *State) scrollState() *ui.ScrollState {
+	if s.bodyScroll == nil {
+		s.bodyScroll = ui.NewScrollState()
+	}
+	return s.bodyScroll
+}
+
+func (s *State) syncSignals() {
+	if s == nil || s.snapSig == nil {
+		return
+	}
+	next := s.snapshot()
+	if s.snapSig.Peek() != next {
+		s.snapSig.Set(next)
+	}
+}
+
+func (s *State) setDraftFromUser(generation, epoch uint64, text string) {
+	if s == nil || !s.core.MatchesSession(generation, epoch) {
+		return
+	}
+	s.core.Draft = text
+	s.core.ClearErrorForSession(generation, epoch)
+	s.syncSignals()
+}
+
+func (s *State) syncSource(source Source) {
+	if s == nil {
+		return
+	}
+	wasOpen := s.core.IsOpen()
+	s.core.SyncSource(toCoreSource(source))
+	if wasOpen && !s.core.IsOpen() {
+		s.closeSeq++
+	}
+	s.syncSignals()
+}
+
+// Anchor returns the built-in trigger anchor bound by Trigger when
+// TriggerOptions.Anchor is nil. Callers may pass either this anchor or any
+// other caller-retained *Anchor to Open and OpenDraft.
+func (s *State) Anchor() *Anchor {
 	if s == nil {
 		return nil
 	}
@@ -104,56 +186,108 @@ func (s *State) Anchor() *ui.Handle {
 
 // IsOpen reports whether the panel is currently open.
 func (s *State) IsOpen() bool {
-	return s != nil && s.core.IsOpen()
+	if s == nil {
+		return false
+	}
+	return s.snapSignal().Get().open
 }
 
 // Open opens the floating panel anchored to anchor. Passing nil uses State's
-// built-in Trigger handle when bound, or centers the panel gracefully if no
+// built-in Trigger anchor when bound, or centers the panel gracefully if no
 // anchor bounds are available. When paired with TextPanel, opening starts a
 // fresh draft session from the current Source unless SetDraft is called before
-// the next build.
-func (s *State) Open(anchor *ui.Handle) {
+// mounting.
+func (s *State) Open(anchor *Anchor) {
 	if s == nil {
 		return
 	}
 	s.prepareOpen(anchor)
 	s.core.BeginOpen()
+	s.syncSignals()
 }
 
 // OpenDraft opens a TextPanel anchored to anchor and initializes its draft from
 // source. Single-line editors select all text on activation so typing can
 // immediately replace the existing name; multiline editors place the caret at
 // the end of the draft.
-func (s *State) OpenDraft(anchor *ui.Handle, source Source) {
+func (s *State) OpenDraft(anchor *Anchor, source Source) {
 	if s == nil {
 		return
 	}
 	s.prepareOpen(anchor)
 	s.core.OpenDraft(toCoreSource(source))
+	s.syncSignals()
 }
 
-func (s *State) prepareOpen(anchor *ui.Handle) {
+func (s *State) prepareOpen(anchor *Anchor) {
 	nextAnchor := anchor
 	if nextAnchor == nil {
 		nextAnchor = &s.anchor
 	}
+	nextAnchor.ensureSig()
 	if s.pendingFocus != nil {
 		s.cancelFocus = s.pendingFocus
 		s.pendingFocus = nil
 	}
 	s.activeAnchor = nextAnchor
-	s.bodyScroll.X = 0
-	s.bodyScroll.Y = 0
+	if s.bodyScroll != nil {
+		s.bodyScroll.ScrollTo(0, 0)
+	}
 }
 
 // Close closes the panel and schedules immediate focus return to its anchor
-// (or fallback handle if the anchor is no longer mounted). Closing never
+// (or fallback anchor if the anchor is no longer mounted). Closing never
 // submits or mutates host data.
 func (s *State) Close() {
 	if s == nil {
 		return
 	}
+	wasOpen := s.core.IsOpen()
 	s.core.Close()
+	if wasOpen {
+		s.closeSeq++
+	}
+	s.syncSignals()
+}
+
+func (s *State) markOwnerUnavailable() {
+	if s == nil {
+		return
+	}
+	wasOpen := s.core.IsOpen()
+	s.core.MarkOwnerUnavailable()
+	if wasOpen {
+		s.closeSeq++
+	}
+	s.cancelFocusSlots()
+	s.syncSignals()
+}
+
+func (s *State) markAnchorLost() {
+	if s == nil {
+		return
+	}
+	wasOpen := s.core.IsOpen()
+	s.core.MarkAnchorLost()
+	if wasOpen {
+		s.closeSeq++
+	}
+	s.syncSignals()
+}
+
+func (s *State) cancelFocusSlots() {
+	if s == nil {
+		return
+	}
+	if s.cancelFocus != nil {
+		s.cancelFocus.cancelFocus()
+		s.cancelFocus = nil
+	}
+	if s.pendingFocus != nil {
+		s.pendingFocus.cancelFocus()
+		s.pendingFocus = nil
+	}
+	s.inputSlot.CancelFocus()
 }
 
 // Draft returns the panel's current unconfirmed text draft.
@@ -161,7 +295,7 @@ func (s *State) Draft() string {
 	if s == nil {
 		return ""
 	}
-	return s.core.Draft
+	return s.snapSignal().Get().draft
 }
 
 // SetDraft updates the current unconfirmed text draft, clears any stale error,
@@ -171,16 +305,20 @@ func (s *State) SetDraft(text string) {
 		return
 	}
 	s.core.SetDraft(text)
+	s.focusReqSeq++
+	s.selReqSeq++
+	s.syncSignals()
 }
 
 // DraftToken returns a token capturing the open editing session's Source ID,
 // Source Revision, and open generation. Capture this token before launching
-// asynchronous work, then pass it to ReplaceDraftForToken on the UI thread
-// (e.g. inside Window.Update). Returns a zero token when closed or unbound.
+// asynchronous work, then pass it to ReplaceDraftForToken on the UI thread.
+// Returns a zero token when closed or unbound.
 func (s *State) DraftToken() DraftToken {
 	if s == nil {
 		return DraftToken{}
 	}
+	_ = s.snapSignal().Get()
 	tok := s.core.DraftToken()
 	if !tok.Valid() {
 		return DraftToken{}
@@ -191,36 +329,49 @@ func (s *State) DraftToken() DraftToken {
 // ReplaceDraft updates the current draft when the panel is open and editing the
 // matching source ID. This is a source-ID check suited to synchronous in-panel
 // helper actions (such as inserting a prefix or resetting to the original
-// value). Asynchronous helpers (such as AI rename requests) should instead
-// capture State.DraftToken before starting work and call
-// State.ReplaceDraftForToken on the UI thread so late results for a reopened or
-// updated revision of the same item are also rejected.
+// value). Asynchronous helpers should instead capture State.DraftToken before
+// starting work and call State.ReplaceDraftForToken on the UI thread so late
+// results for a reopened or updated revision of the same item are also rejected.
 func (s *State) ReplaceDraft(id, text string) bool {
 	if s == nil {
 		return false
 	}
-	return s.core.ReplaceDraft(id, text)
+	if !s.core.ReplaceDraft(id, text) {
+		return false
+	}
+	s.focusReqSeq++
+	s.selReqSeq++
+	s.syncSignals()
+	return true
 }
 
 // ReplaceDraftForToken updates the current draft only when the panel is still
-// in the exact open editing session captured by token (matching open
-// panel instance, open generation, Source ID, and Source Revision). Call on the UI thread (for
-// background goroutines, dispatch through Window.Update). Returns true when the
-// replacement was applied.
+// in the exact open editing session captured by token (matching open panel
+// instance, open generation, Source ID, and Source Revision). Returns true when
+// the replacement was applied.
 func (s *State) ReplaceDraftForToken(token DraftToken, text string) bool {
 	if s == nil || token.owner != s || !token.Valid() {
 		return false
 	}
-	return s.core.ReplaceDraftForToken(token.token, text)
+	if !s.core.ReplaceDraftForToken(token.token, text) {
+		return false
+	}
+	s.focusReqSeq++
+	s.selReqSeq++
+	s.syncSignals()
+	return true
 }
 
-// SelectDraft selects the entire current draft on the next build and focuses
-// the text input, in both single-line and multiline modes.
+// SelectDraft selects the entire current draft and focuses the text input in
+// both single-line and multiline modes.
 func (s *State) SelectDraft() {
 	if s == nil {
 		return
 	}
 	s.core.SelectDraft()
+	s.focusReqSeq++
+	s.selReqSeq++
+	s.syncSignals()
 }
 
 // Error returns the current inline validation message, if any.
@@ -228,7 +379,7 @@ func (s *State) Error() string {
 	if s == nil {
 		return ""
 	}
-	return s.core.Error()
+	return s.snapSignal().Get().errText
 }
 
 // SetError displays an inline validation message inside an open TextPanel and
@@ -238,6 +389,10 @@ func (s *State) SetError(message string) {
 		return
 	}
 	s.core.SetError(message)
+	if message != "" && s.core.IsOpen() {
+		s.focusReqSeq++
+	}
+	s.syncSignals()
 }
 
 // ClearError clears any displayed inline validation message.
@@ -246,6 +401,7 @@ func (s *State) ClearError() {
 		return
 	}
 	s.core.ClearError()
+	s.syncSignals()
 }
 
 // Source returns the currently bound Source value for an active TextPanel.
@@ -253,5 +409,5 @@ func (s *State) Source() Source {
 	if s == nil {
 		return Source{}
 	}
-	return fromCoreSource(s.core.ActiveSource())
+	return s.snapSignal().Get().source
 }

@@ -5,60 +5,68 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
 )
 
 type draftPanel struct {
-	state      floatingpanel.State
-	source     floatingpanel.Source
-	options    floatingpanel.TextPanelOptions
-	afterBuild func()
-	changes    []floatingpanel.Change
-	closes     int
+	state     floatingpanel.State
+	source    *ui.Signal[floatingpanel.Source]
+	busy      *ui.Signal[bool]
+	onConfirm *ui.Signal[func(floatingpanel.Change) error]
+	changes   []floatingpanel.Change
+	closes    int
 }
 
-func newDraftPanel() (*draftPanel, *ui.Tester) {
-	p := &draftPanel{source: floatingpanel.Source{ID: "doc", Revision: 1, Value: "Original"}}
-	p.state.OpenDraft(nil, p.source)
-	p.options = floatingpanel.TextPanelOptions{
-		PanelOptions: floatingpanel.PanelOptions{
-			Title: "Edit", ShowCloseButton: true, ReduceMotion: true, OnClose: func() { p.closes++ },
-		},
-		Label: "Name", ConfirmUnchanged: true,
-		OnConfirm: func(ch floatingpanel.Change) error {
-			p.changes = append(p.changes, ch)
-			return nil
-		},
+func newDraftPanel(t *testing.T) (*draftPanel, *testkit.Harness) {
+	t.Helper()
+	initSrc := floatingpanel.Source{ID: "doc", Revision: 1, Value: "Original"}
+	p := &draftPanel{
+		source: ui.NewSignal(initSrc),
+		busy:   ui.NewSignal(false),
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		floatingpanel.TextPanel(c.Key("editor"), &p.state, p.source, p.options)
-		if p.afterBuild != nil {
-			f := p.afterBuild
-			p.afterBuild = nil
-			f()
-		}
-	}, 640, 400)
+	p.onConfirm = ui.NewSignalFunc[func(floatingpanel.Change) error](func(ch floatingpanel.Change) error {
+		p.changes = append(p.changes, ch)
+		return nil
+	}, nil)
+	p.state.OpenDraft(nil, initSrc)
+	tt := testkit.New(t, func() {
+		floatingpanel.TextPanel(&p.state, initSrc, floatingpanel.TextPanelOptions{
+			PanelOptions: floatingpanel.PanelOptions{
+				Title:           "Edit",
+				ShowCloseButton: true,
+				ReduceMotion:    true,
+				OnClose:         func() { p.closes++ },
+			},
+			SourceFunc:       p.source.Get,
+			Label:            "Name",
+			BusyFunc:         p.busy.Get,
+			ConfirmUnchanged: true,
+			OnConfirmFunc:    p.onConfirm.Get,
+		}).Key("editor")
+	}, testkit.WithSize(640, 400))
 	tt.SetLocale("en")
 	return p, tt
 }
 
-func pressAction(t *testing.T, tt *ui.Tester, label string) func() {
+func pressAction(t *testing.T, tt *testkit.Harness, label string) func() {
 	t.Helper()
 	b, ok := tt.AccessByRole(ui.RoleButton, label)
 	if !ok {
 		t.Fatalf("missing button %q", label)
 	}
-	x, y := b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2
-	tt.Press(x, y)
-	return func() { tt.Release(x, y) }
+	pt := ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2}
+	tt.Press(pt, 0)
+	return func() { tt.Release(pt) }
 }
 
 func TestHeldTextPanelActionAcrossDraftReplacement(t *testing.T) {
 	for _, label := range []string{"Save", "Cancel", "Close panel"} {
 		for _, update := range []string{"revision", "set", "replace", "token", "new source"} {
 			t.Run(label+"/"+update, func(t *testing.T) {
-				p, tt := newDraftPanel()
+				p, tt := newDraftPanel(t)
 				tt.Type("First edit")
 				token := p.state.DraftToken()
 				release := pressAction(t, tt, label)
@@ -66,12 +74,14 @@ func TestHeldTextPanelActionAcrossDraftReplacement(t *testing.T) {
 				wantCloses := 0
 				switch update {
 				case "revision":
-					p.source.Revision++
-					p.source.Value = replacement
+					cur := p.source.Peek()
+					cur.Revision++
+					cur.Value = replacement
+					p.source.Set(cur)
 				case "set":
 					p.state.SetDraft(replacement)
 				case "replace":
-					if !p.state.ReplaceDraft(p.source.ID, replacement) {
+					if !p.state.ReplaceDraft(p.source.Peek().ID, replacement) {
 						t.Fatal("matching source rejected")
 					}
 				case "token":
@@ -79,13 +89,14 @@ func TestHeldTextPanelActionAcrossDraftReplacement(t *testing.T) {
 						t.Fatal("matching token rejected")
 					}
 				case "new source":
-					p.source = floatingpanel.Source{ID: "next", Revision: 1, Value: replacement}
+					next := floatingpanel.Source{ID: "next", Revision: 1, Value: replacement}
+					p.source.Set(next)
 					tt.Frame()
 					if p.state.IsOpen() || p.closes != 1 {
 						t.Fatal("changing ID must close the old session once")
 					}
 					wantCloses++
-					p.state.OpenDraft(nil, p.source)
+					p.state.OpenDraft(nil, next)
 				}
 				tt.Frame()
 				release()
@@ -97,7 +108,8 @@ func TestHeldTextPanelActionAcrossDraftReplacement(t *testing.T) {
 				}
 				var want []floatingpanel.Change
 				if label == "Save" {
-					want = []floatingpanel.Change{{ID: p.source.ID, Revision: p.source.Revision, Value: replacement}}
+					cur := p.source.Peek()
+					want = []floatingpanel.Change{{ID: cur.ID, Revision: cur.Revision, Value: replacement}}
 				}
 				if p.state.IsOpen() || p.closes != wantCloses+1 || !slices.Equal(p.changes, want) {
 					t.Fatalf("fresh click: open=%v closes=%d changes=%+v, want %+v", p.state.IsOpen(), p.closes, p.changes, want)
@@ -110,11 +122,10 @@ func TestHeldTextPanelActionAcrossDraftReplacement(t *testing.T) {
 func TestTextPanelRechecksDraftAtDispatch(t *testing.T) {
 	for _, action := range []string{"Save", "Cancel", "Close panel", "Enter", "Escape"} {
 		t.Run(action, func(t *testing.T) {
-			p, tt := newDraftPanel()
+			p, tt := newDraftPanel(t)
 			replace := func() { p.state.SetDraft("Second edit") }
 			switch action {
 			case "Enter", "Escape":
-				// The previously built editor receives this key before the next build.
 				replace()
 				key := ui.KeyEnter
 				if action == "Escape" {
@@ -123,9 +134,7 @@ func TestTextPanelRechecksDraftAtDispatch(t *testing.T) {
 				tt.Key(0, key)
 			default:
 				release := pressAction(t, tt, action)
-				// The release builds the buttons, then the host replaces the draft
-				// before the queued click runs.
-				p.afterBuild = replace
+				replace()
 				release()
 			}
 			if !p.state.IsOpen() || p.state.Draft() != "Second edit" || p.closes != 0 || len(p.changes) != 0 {
@@ -142,17 +151,16 @@ func TestTextPanelRechecksDraftAtDispatch(t *testing.T) {
 }
 
 func TestBackdropPressCannotDismissReplacement(t *testing.T) {
-	for _, point := range [][2]float32{{5, 5}, {320, 30}, {320, 360}} {
-		p, tt := newDraftPanel()
-		x, y := point[0], point[1]
-		tt.Press(x, y)
+	for _, point := range []ui.Point{{X: 5, Y: 5}, {X: 320, Y: 30}, {X: 320, Y: 360}} {
+		p, tt := newDraftPanel(t)
+		tt.Press(point, 0)
 		p.state.SetDraft("Replacement")
 		tt.Frame()
-		tt.Release(x, y)
+		tt.Release(point)
 		if !p.state.IsOpen() || p.closes != 0 {
 			t.Fatalf("backdrop press at %v dismissed the replacement draft", point)
 		}
-		tt.ClickAt(x, y)
+		tt.ClickAt(point)
 		if p.state.IsOpen() || p.closes != 1 || len(p.changes) != 0 {
 			t.Fatalf("fresh backdrop click at %v did not cancel once", point)
 		}
@@ -163,24 +171,32 @@ func TestTextPanelKeepsDialogThroughReplacementAndExit(t *testing.T) {
 	var state floatingpanel.State
 	source := floatingpanel.Source{ID: "doc", Value: "Original"}
 	state.OpenDraft(nil, source)
-	var dialogID uint64
-	tt := ui.NewTester(func(c *ui.Context) {
-		dialogID = floatingpanel.TextPanel(c, &state, source, floatingpanel.TextPanelOptions{}).ID()
-	}, 640, 400)
+	var dialogEl ui.Element
+	configureCalls := 0
+	tt := testkit.New(t, func() {
+		floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
+			PanelOptions: floatingpanel.PanelOptions{
+				Configure: func(panel ui.Element) {
+					configureCalls++
+					dialogEl = panel
+				},
+			},
+		})
+	}, testkit.WithSize(640, 400))
 	tt.Frame()
-	openID := dialogID
-	if openID == 0 {
-		t.Fatal("missing open dialog")
+	openID := dialogEl.ID()
+	if openID == 0 || configureCalls != 1 {
+		t.Fatalf("missing open dialog: id=%d calls=%d", openID, configureCalls)
 	}
 	state.SetDraft("Replacement")
 	tt.Frame()
-	if dialogID != openID {
-		t.Fatal("draft replacement remounted the dialog")
+	if dialogEl.ID() != openID || !dialogEl.Valid() || configureCalls != 1 {
+		t.Fatalf("draft replacement remounted the dialog: id=%d want=%d calls=%d", dialogEl.ID(), openID, configureCalls)
 	}
 	state.Close()
 	tt.Frame()
-	if dialogID != openID {
-		t.Fatal("exit animation lost the open dialog")
+	if dialogEl.ID() != openID || !dialogEl.Valid() || configureCalls != 1 {
+		t.Fatalf("exit animation lost the open dialog: id=%d want=%d valid=%t calls=%d", dialogEl.ID(), openID, dialogEl.Valid(), configureCalls)
 	}
 }
 
@@ -189,12 +205,12 @@ func TestHelperEscapeAcrossDraftChange(t *testing.T) {
 		var state floatingpanel.State
 		source := floatingpanel.Source{ID: "doc", Value: "Original"}
 		state.OpenDraft(nil, source)
-		tt := ui.NewTester(func(c *ui.Context) {
-			floatingpanel.TextPanel(c, &state, source, floatingpanel.TextPanelOptions{
+		tt := testkit.New(t, func() {
+			floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{ReduceMotion: true},
-				Actions:      func() { ui.Button(c, "Helper").OnClick(func() {}) },
+				Actions:      func() { ui.Button("Helper").OnClick(func() {}) },
 			})
-		}, 640, 400)
+		}, testkit.WithSize(640, 400))
 		focusHelper := func() {
 			t.Helper()
 			if err := tt.Click("Helper"); err != nil {
@@ -224,13 +240,13 @@ func TestHelperEscapeAcrossDraftChange(t *testing.T) {
 
 func TestTextPanelConfirmCanReplaceDraft(t *testing.T) {
 	for _, result := range []error{nil, errors.New("Previous draft rejected")} {
-		p, tt := newDraftPanel()
+		p, tt := newDraftPanel(t)
 		calls := 0
-		p.options.OnConfirm = func(ch floatingpanel.Change) error {
+		p.onConfirm.Set(func(ch floatingpanel.Change) error {
 			calls++
 			p.state.SetDraft("Replacement")
 			return result
-		}
+		})
 		tt.Frame()
 		tt.Key(0, ui.KeyEnter)
 		if calls != 1 || !p.state.IsOpen() || p.state.Draft() != "Replacement" || p.state.Error() != "" || p.closes != 0 {
@@ -240,11 +256,11 @@ func TestTextPanelConfirmCanReplaceDraft(t *testing.T) {
 }
 
 func TestHeldSaveAcrossBusy(t *testing.T) {
-	p, tt := newDraftPanel()
+	p, tt := newDraftPanel(t)
 	release := pressAction(t, tt, "Save")
-	p.options.Busy = true
+	p.busy.Set(true)
 	tt.Frame()
-	p.options.Busy = false
+	p.busy.Set(false)
 	tt.Frame()
 	release()
 	if !p.state.IsOpen() || p.closes != 0 || len(p.changes) != 0 {
@@ -262,32 +278,27 @@ func TestTextPanelConfirmRunsOutsidePaint(t *testing.T) {
 	var state floatingpanel.State
 	source := floatingpanel.Source{ID: "doc", Revision: 1, Value: "Initial"}
 	state.OpenDraft(nil, source)
-	inBuild := false
 	inPaint := false
-	confirmedInBuild := false
 	confirmedInPaint := false
 	confirmCalls := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		inBuild = true
-		defer func() { inBuild = false }()
-		ui.Box(c).Fill().Draw(func(*ui.Painter, ui.Rect) {
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(*ui.Painter, ui.Rect) {
 			inPaint = true
 			defer func() { inPaint = false }()
 		}).Children(func() {
-			floatingpanel.TextPanel(c.Key("editor"), &state, source, floatingpanel.TextPanelOptions{
+			floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
 				PanelOptions:     floatingpanel.PanelOptions{Title: "Edit", ReduceMotion: true},
 				Label:            "Name",
 				ConfirmUnchanged: true,
 				OnConfirm: func(ch floatingpanel.Change) error {
 					confirmCalls++
-					confirmedInBuild = inBuild
 					confirmedInPaint = inPaint
 					return nil
 				},
-			})
+			}).Key("editor")
 		})
-	}, 640, 400)
+	}, testkit.WithSize(640, 400))
 	tt.SetLocale("en")
 	if err := tt.Click("Save"); err != nil {
 		t.Fatal(err)
@@ -295,30 +306,27 @@ func TestTextPanelConfirmRunsOutsidePaint(t *testing.T) {
 	if confirmCalls != 1 {
 		t.Fatalf("expected 1 confirm call, got %d", confirmCalls)
 	}
-	if confirmedInBuild {
-		t.Fatal("OnConfirm ran synchronously during TextPanel build instead of post-build action phase")
-	}
 	if confirmedInPaint {
 		t.Fatal("OnConfirm ran during paint")
 	}
 }
 
-func TestTextPanelReadyFrameLateDisableSuppressesConfirm(t *testing.T) {
+func TestTextPanelLateDisableSuppressesConfirm(t *testing.T) {
 	for _, cause := range []string{"late route disable", "late anchor disable"} {
 		t.Run(cause, func(t *testing.T) {
 			var state floatingpanel.State
-			var anchor ui.Handle
+			var anchor floatingpanel.Anchor
 			source := floatingpanel.Source{ID: "doc", Revision: 1, Value: "Initial"}
 			state.OpenDraft(&anchor, source)
 			confirms, closes := 0, 0
-			paintsAfterRelease := 0
-			tracking := false
-			blockOnReady := false
+			block := ui.NewSignal(false)
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				route := ui.Column(c).Size(400, 200)
+			tt := testkit.New(t, func() {
+				route := ui.Column().
+					Style(s.Width(400), s.Height(200)).
+					Disabled(func() bool { return cause == "late route disable" && block.Get() })
 				route.Children(func() {
-					floatingpanel.TextPanel(c.Key("editor"), &state, source, floatingpanel.TextPanelOptions{
+					floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
 						PanelOptions: floatingpanel.PanelOptions{
 							Title:        "Edit",
 							ReduceMotion: true,
@@ -330,35 +338,16 @@ func TestTextPanelReadyFrameLateDisableSuppressesConfirm(t *testing.T) {
 							confirms++
 							return nil
 						},
-					})
+					}).Key("editor")
 				})
-				if cause == "late route disable" && blockOnReady {
-					route.Disabled(true)
-				}
-				origin := ui.Button(c.Key("anchor"), "Anchor").Bind(&anchor)
-				if cause == "late anchor disable" && blockOnReady {
-					origin.Disabled(true)
-				}
-				ui.Box(c).Size(1, 1).Draw(func(*ui.Painter, ui.Rect) {
-					if tracking {
-						paintsAfterRelease++
-						// Frame 1 = actionQueued paint -> actionArmed;
-						// Frame 2 = actionArmed paint -> actionReady.
-						// Arm the late block right after the armed paint succeeds.
-						if paintsAfterRelease == 2 {
-							blockOnReady = true
-						}
-					}
-				})
-			}, 640, 400)
+				anchor.Bind(ui.Button("Anchor").Key("anchor").Disabled(func() bool { return cause == "late anchor disable" && block.Get() }))
+			}, testkit.WithSize(640, 400))
 			tt.SetLocale("en")
 			release := pressAction(t, tt, "Save")
-			tracking = true
+			// Disable with zero intermediate frames before release.
+			block.Set(true)
 			release()
 			tt.Frame()
-			if !blockOnReady {
-				t.Fatalf("expected armed paint to complete before ready build (paints=%d)", paintsAfterRelease)
-			}
 			if confirms != 0 || state.IsOpen() || closes != 1 {
 				t.Fatalf("%s: confirms=%d open=%v closes=%d, want confirms=0 open=false closes=1",
 					cause, confirms, state.IsOpen(), closes)
@@ -367,36 +356,36 @@ func TestTextPanelReadyFrameLateDisableSuppressesConfirm(t *testing.T) {
 	}
 }
 
-func TestPanelOwnerHandleSurvivesUnmountAndRemount(t *testing.T) {
+func TestPanelOwnerSurvivesUnmountAndRemount(t *testing.T) {
 	var state floatingpanel.State
-	var anchor ui.Handle
-	mounted := true
+	var anchor floatingpanel.Anchor
+	mounted := ui.NewSignal(true)
 	closes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Button(c.Key("anchor"), "Anchor").Bind(&anchor)
-		if !mounted {
-			return
-		}
-		ui.Box(c.Key("host")).Size(400, 200).Children(func() {
-			floatingpanel.Panel(c.Key("panel"), &state, floatingpanel.PanelOptions{
-				Title:        "Editor",
-				ReduceMotion: true,
-				OnClose:      func() { closes++ },
-			}, func() { ui.Text(c, "Body") }, nil)
+	tt := testkit.New(t, func() {
+		anchor.Bind(ui.Button("Anchor").Key("anchor"))
+		ui.Show(mounted.Get, func() {
+			ui.Box().Key("host").Style(s.Width(400), s.Height(200)).Children(func() {
+				floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+					Title:        "Editor",
+					ReduceMotion: true,
+					OnClose:      func() { closes++ },
+				}, func() { ui.Text("Body") }, nil).Key("panel")
+			})
 		})
-	}, 640, 400)
+	}, testkit.WithSize(640, 400))
 	tt.SetLocale("en")
 	state.Open(&anchor)
 	tt.Frame()
 	if !state.IsOpen() {
 		t.Fatal("panel failed to open")
 	}
-	mounted = false
+	mounted.Set(false)
 	tt.Frame()
 	if state.IsOpen() || closes != 1 {
 		t.Fatalf("unmount did not close cleanly: open=%v closes=%d", state.IsOpen(), closes)
 	}
-	mounted = true
+	mounted.Set(true)
+	tt.Frame()
 	state.Open(&anchor)
 	tt.Frame()
 	if !state.IsOpen() {

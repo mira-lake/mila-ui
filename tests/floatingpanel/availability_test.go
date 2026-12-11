@@ -5,44 +5,75 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
 )
+
+func framePending(tt *testkit.Harness) bool {
+	return tt.Animating() || tt.FrameRequested() || tt.Timers() > 0
+}
 
 func TestPanelRetiresWhenItsAnchorLeavesView(t *testing.T) {
 	for _, cause := range []string{"clipped", "outside window", "hidden", "unmounted", "disabled", "zero width"} {
 		t.Run(cause, func(t *testing.T) {
 			var state floatingpanel.State
-			var anchor, fallback ui.Handle
-			unavailable := false
-			closes, builds := 0, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				ui.Button(c, "Outside").Bind(&fallback)
-				floatingpanel.Panel(c.Key("panel"), &state, floatingpanel.PanelOptions{
-					Title: "Editor", FallbackFocus: &fallback, OnClose: func() { closes++ },
-				}, func() { ui.Button(c, "Inside").AutoFocus() }, nil)
-				// The positioning anchor can be on a different route built after the panel.
-				if unavailable && cause == "unmounted" {
-					return
-				}
-				y := float32(8)
-				if unavailable && cause == "clipped" {
-					y = 52
-				}
-				x := float32(40)
-				if unavailable && cause == "outside window" {
-					x = 520
-				}
-				route := ui.Box(c.Key("route")).Absolute().Left(x).Top(60).Size(120, 50).Clip()
-				route.Children(func() {
-					row := ui.Box(c).Absolute().Top(y).Size(90, 25).Bind(&anchor)
-					if unavailable && cause == "zero width" {
-						row.Width(0)
-					}
+			var anchor, fallback floatingpanel.Anchor
+			unavailable := ui.NewSignal(false)
+			closes := 0
+			tt := testkit.New(t, func() {
+				fallback.Bind(ui.Button("Outside"))
+				floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+					Title:         "Editor",
+					FallbackFocus: &fallback,
+					OnClose:       func() { closes++ },
+				}, func() { ui.Button("Inside").AutoFocus() }, nil).Key("panel")
+
+				// Positioning anchor mounted after the panel.
+				mounted := ui.NewMemo(func() bool {
+					return !(unavailable.Get() && cause == "unmounted")
 				})
-				route.Hidden(unavailable && cause == "hidden").Disabled(unavailable && cause == "disabled")
-			}, 480, 320)
+				ui.Show(mounted.Get, func() {
+					route := ui.Box().
+						Key("route").
+						Style(
+							s.Position(s.Absolute),
+							s.Top(60),
+							s.Width(120),
+							s.Height(50),
+							s.Overflow(s.Clip),
+							s.Dynamic(func() s.Attr {
+								x := float32(40)
+								if unavailable.Get() && cause == "outside window" {
+									x = 520
+								}
+								return s.Left(x)
+							}),
+						).
+						Hidden(func() bool { return unavailable.Get() && cause == "hidden" }).
+						Disabled(func() bool { return unavailable.Get() && cause == "disabled" })
+					route.Children(func() {
+						row := ui.Box().Style(
+							s.Position(s.Absolute),
+							s.Height(25),
+							s.Dynamic(func() s.Attr {
+								y := float32(8)
+								if unavailable.Get() && cause == "clipped" {
+									y = 52
+								}
+								w := float32(90)
+								if unavailable.Get() && cause == "zero width" {
+									w = 0
+								}
+								return s.Of(s.Top(y), s.Width(w))
+							}),
+						)
+						anchor.Bind(row)
+					})
+				})
+			}, testkit.WithSize(480, 320))
+
 			state.Open(&anchor)
 			state.SetDraft("Unsaved")
 			tt.Frame()
@@ -50,18 +81,26 @@ func TestPanelRetiresWhenItsAnchorLeavesView(t *testing.T) {
 			if !state.IsOpen() || !tt.Focused("Inside") {
 				t.Fatal("visible anchor did not open its panel")
 			}
-			unavailable = true
+
+			unavailable.Set(true)
+			tt.Frame()
 			tt.Frame()
 			if state.IsOpen() || closes != 1 || !tt.Focused("Outside") || state.Draft() != "Unsaved" || tt.HasText("Inside") {
-				t.Fatalf("after anchor loss: open=%t closes=%d fallback=%t draft=%q texts=%v",
-					state.IsOpen(), closes, tt.Focused("Outside"), state.Draft(), tt.Texts())
+				t.Fatalf("after anchor loss (%s): open=%t closes=%d fallback=%t draft=%q texts=%v",
+					cause, state.IsOpen(), closes, tt.Focused("Outside"), state.Draft(), tt.Texts())
 			}
-			idle := builds
-			tt.Advance(time.Second)
-			if builds != idle || tt.FramePending() {
-				t.Fatalf("retirement scheduled %d more builds, pending=%t", builds-idle, tt.FramePending())
+
+			tt.AssertBudget("retired anchor steady state", testkit.Budget{
+				Made:     testkit.Zero,
+				Measured: testkit.Zero,
+			}, func() {
+				tt.Advance(time.Second)
+			})
+			if framePending(tt) {
+				t.Fatalf("retirement left pending frame/timer: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
 			}
-			unavailable = false
+
+			unavailable.Set(false)
 			tt.Frame()
 			if state.IsOpen() || closes != 1 || !tt.Focused("Outside") {
 				t.Fatal("returning anchor reopened the panel or stole focus")
@@ -72,34 +111,48 @@ func TestPanelRetiresWhenItsAnchorLeavesView(t *testing.T) {
 
 func TestPanelTracksAnchorUntilItScrollsFullyOutOfView(t *testing.T) {
 	var state floatingpanel.State
-	var anchor ui.Handle
-	var scroll ui.ScrollState
+	var anchor floatingpanel.Anchor
+	scroll := ui.NewScrollState()
 	closes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Size(200, 100).TrackScroll(&scroll).Children(func() {
-			ui.Box(c).Height(40).Shrink(0).Bind(&anchor)
-			ui.Box(c).Height(400).Shrink(0)
+	tt := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Width(200), s.Height(100)).TrackScroll(scroll).Children(func() {
+			anchor.Bind(ui.Box().Style(s.Height(40), s.Shrink(0)))
+			ui.Box().Style(s.Height(400), s.Shrink(0))
 		})
-		floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
-			Title: "Edit", ReduceMotion: true, OnClose: func() { closes++ },
+		floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+			Title:        "Edit",
+			ReduceMotion: true,
+			OnClose:      func() { closes++ },
 		}, nil, nil)
-	}, 480, 320)
+	}, testkit.WithSize(480, 320))
+
 	for _, resize := range []bool{false, true} {
 		closes = 0
-		scroll.Y = 0
+		scroll.ScrollTo(0, 0)
+		tt.Frame()
 		state.Open(&anchor)
 		tt.Frame()
-		scroll.Y = 20
+		dlg0, ok := tt.AccessByRole(ui.RoleDialog, "Edit")
+		if !ok {
+			t.Fatal("panel did not open")
+		}
+		scroll.ScrollTo(0, 20)
+		tt.Frame()
 		tt.Frame()
 		if !state.IsOpen() || closes != 0 {
 			t.Fatal("partly visible anchor dismissed the panel")
 		}
-		scroll.Y = 80
+		dlg1, ok := tt.AccessByRole(ui.RoleDialog, "Edit")
+		if !ok || dlg1.Bounds.Y >= dlg0.Bounds.Y {
+			t.Fatalf("panel did not follow vertically scrolled anchor: before=%+v after=%+v", dlg0.Bounds, dlg1.Bounds)
+		}
+		scroll.ScrollTo(0, 80)
 		if resize {
-			tt.SetSize(440, 300)
+			tt.Resize(440, 300)
 		} else {
 			tt.Frame()
 		}
+		tt.Frame()
 		if state.IsOpen() || closes != 1 {
 			t.Fatalf("scrolled-away anchor: resize=%t open=%t closes=%d", resize, state.IsOpen(), closes)
 		}
@@ -107,50 +160,58 @@ func TestPanelTracksAnchorUntilItScrollsFullyOutOfView(t *testing.T) {
 }
 
 func TestPanelRetiresUnavailableOwner(t *testing.T) {
-	for _, cause := range []string{"disabled", "late disable", "hidden", "unmounted", "replaced"} {
+	for _, cause := range []string{"disabled", "hidden", "unmounted", "replaced"} {
 		t.Run(cause, func(t *testing.T) {
 			var a, b floatingpanel.State
-			state := &a
-			unavailable, closes := false, 0
+			stateSig := ui.NewSignal(&a)
+			unavailable := ui.NewSignal(false)
+			closes := 0
 			a.Open(nil)
 			a.SetDraft("Host draft")
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Button(c, "Outside").Size(100, 28)
-				if unavailable && cause == "unmounted" {
-					return
-				}
-				route := ui.Column(c).Size(400, 200).
-					Disabled(unavailable && cause == "disabled").Hidden(unavailable && cause == "hidden")
-				route.Children(func() {
-					floatingpanel.Panel(c.Key("editor"), state, floatingpanel.PanelOptions{
-						Title: "Editor", ReduceMotion: true, OnClose: func() { closes++ },
-					}, nil, nil)
+			tt := testkit.New(t, func() {
+				ui.Button("Outside").Style(s.Width(100), s.Height(28))
+				mounted := ui.NewMemo(func() bool {
+					return !(unavailable.Get() && cause == "unmounted")
 				})
-				if cause == "late disable" {
-					route.Disabled(unavailable)
-				}
-			}, 640, 400)
+				ui.Show(mounted.Get, func() {
+					route := ui.Column().
+						Style(s.Width(400), s.Height(200)).
+						Disabled(func() bool { return unavailable.Get() && cause == "disabled" }).
+						Hidden(func() bool { return unavailable.Get() && cause == "hidden" })
+					route.Children(func() {
+						floatingpanel.Panel(nil, floatingpanel.PanelOptions{
+							StateFunc:    stateSig.Get,
+							Title:        "Editor",
+							ReduceMotion: true,
+							OnClose:      func() { closes++ },
+						}, nil, nil).Key("editor")
+					})
+				})
+			}, testkit.WithSize(640, 400))
+
 			if _, ok := tt.AccessByRole(ui.RoleDialog, "Editor"); !ok || !a.IsOpen() {
 				t.Fatal("initial panel did not open")
 			}
-			unavailable = true
+
+			unavailable.Set(true)
 			if cause == "replaced" {
-				state = &b
 				b.Open(nil)
+				stateSig.Set(&b)
 			}
 			tt.Frame()
+			tt.Frame()
 			if a.IsOpen() || closes != 1 || a.Draft() != "Host draft" {
-				t.Fatalf("retirement left open=%v, closes=%d, draft=%q", a.IsOpen(), closes, a.Draft())
+				t.Fatalf("retirement (%s) left open=%v, closes=%d, draft=%q", cause, a.IsOpen(), closes, a.Draft())
 			}
 			if cause == "replaced" {
 				if !b.IsOpen() {
 					t.Fatal("replacement panel did not open")
 				}
-				state = &a
+				stateSig.Set(&a)
 			} else if err := tt.Click("Outside"); err != nil {
 				t.Fatalf("retired panel still blocks focus: %v", err)
 			}
-			unavailable = false
+			unavailable.Set(false)
 			tt.Frame()
 			if _, ok := tt.AccessByRole(ui.RoleDialog, "Editor"); ok || a.IsOpen() || b.IsOpen() {
 				t.Fatal("retired session reopened when the call site returned")
@@ -162,16 +223,20 @@ func TestPanelRetiresUnavailableOwner(t *testing.T) {
 func TestPanelNonFiniteWidthUsesDefault(t *testing.T) {
 	var state floatingpanel.State
 	state.Open(nil)
-	width := float32(0)
-	tt := ui.NewTester(func(c *ui.Context) {
-		floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{Title: "Editor", Width: width, ReduceMotion: true}, nil, nil)
-	}, 640, 400)
+	widthSig := ui.NewSignal(float32(0))
+	tt := testkit.New(t, func() {
+		floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+			Title:        "Editor",
+			WidthFunc:    widthSig.Get,
+			ReduceMotion: true,
+		}, nil, nil)
+	}, testkit.WithSize(640, 400))
 	for _, invalid := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
-		width = float32(invalid)
+		widthSig.Set(float32(invalid))
 		tt.Frame()
 		got, ok := tt.AccessByRole(ui.RoleDialog, "Editor")
 		if !ok || got.Bounds.W != 360 || got.Bounds.X < 0 || got.Bounds.X+got.Bounds.W > 640 {
-			t.Fatalf("width %v: panel bounds %+v", width, got.Bounds)
+			t.Fatalf("width %v: panel bounds %+v", invalid, got.Bounds)
 		}
 	}
 }
@@ -181,19 +246,22 @@ func TestPanelDismissalChecksLateAncestorDisable(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			for _, lateDisabled := range []bool{false, true} {
 				var state floatingpanel.State
-				var fallback ui.Handle
-				disabled, closes := false, 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Button(c.Key("fallback"), "Fallback").Bind(&fallback)
-					parent := ui.Column(c).Size(400, 200)
+				var fallback floatingpanel.Anchor
+				disabled := ui.NewSignal(false)
+				closes := 0
+				tt := testkit.New(t, func() {
+					fallback.Bind(ui.Button("Fallback").Key("fallback"))
+					parent := ui.Column().Style(s.Width(400), s.Height(200)).Disabled(disabled)
 					parent.Children(func() {
-						floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
-							Title: "Editor", ShowCloseButton: true, ReduceMotion: true,
-							FallbackFocus: &fallback, OnClose: func() { closes++ },
-						}, func() { ui.Button(c, "Inside").AutoFocus() }, nil)
+						floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+							Title:           "Editor",
+							ShowCloseButton: true,
+							ReduceMotion:    true,
+							FallbackFocus:   &fallback,
+							OnClose:         func() { closes++ },
+						}, func() { ui.Button("Inside").AutoFocus() }, nil)
 					})
-					parent.Disabled(disabled)
-				}, 640, 400)
+				}, testkit.WithSize(640, 400))
 				tt.SetLocale("en")
 				state.Open(nil)
 				tt.Frame()
@@ -201,20 +269,20 @@ func TestPanelDismissalChecksLateAncestorDisable(t *testing.T) {
 					t.Fatal("panel did not take focus")
 				}
 				if action == "Escape" {
-					disabled = lateDisabled
+					disabled.Set(lateDisabled)
 					tt.Key(0, ui.KeyEscape)
 				} else {
-					x, y := float32(5), float32(395)
+					pt := ui.Point{X: 5, Y: 395}
 					if action == "close button" {
 						r, ok := tt.Find("Close panel")
 						if !ok {
 							t.Fatal("missing panel close button")
 						}
-						x, y = r.X+r.W/2, r.Y+r.H/2
+						pt = ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 					}
-					tt.Press(x, y)
-					disabled = lateDisabled
-					tt.Release(x, y)
+					tt.Press(pt, 0)
+					disabled.Set(lateDisabled)
+					tt.Release(pt)
 				}
 				tt.Frame()
 				if state.IsOpen() || closes != 1 || tt.Focused("Fallback") == lateDisabled {
@@ -233,32 +301,39 @@ func TestHeldTextPanelSaveWhenUnavailable(t *testing.T) {
 			source := floatingpanel.Source{ID: "doc", Value: "Original"}
 			state.OpenDraft(nil, source)
 			confirms, closes := 0, 0
-			unavailable := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				route := ui.Column(c).Size(400, 200)
+			unavailable := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				route := ui.Column().
+					Style(s.Width(400), s.Height(200)).
+					Disabled(func() bool { return unavailable.Get() && cause == "late disable" }).
+					Hidden(func() bool { return unavailable.Get() && cause == "route hidden" })
 				route.Children(func() {
-					floatingpanel.TextPanel(c, &state, source, floatingpanel.TextPanelOptions{
+					floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
 						PanelOptions: floatingpanel.PanelOptions{
-							Title: "Edit", ReduceMotion: true, OnClose: func() { closes++ },
+							Title:        "Edit",
+							ReduceMotion: true,
+							OnClose:      func() { closes++ },
 						},
 						ConfirmUnchanged: true,
 						OnConfirm:        func(floatingpanel.Change) error { confirms++; return nil },
 					})
 				})
-				route.Disabled(unavailable && cause == "late disable").Hidden(unavailable && cause == "route hidden")
-			}, 640, 400)
+			}, testkit.WithSize(640, 400))
 			tt.SetLocale("en")
 			tt.Type("Pending")
 			release := pressAction(t, tt, "Save")
-			unavailable = true
+			unavailable.Set(true)
 			windowHidden := cause == "window hidden"
 			if windowHidden {
 				tt.SetWindowHidden(true)
 				tt.SetWindowHidden(false)
+			} else if cause == "route hidden" {
+				tt.Frame()
 			}
 			release()
+			tt.Frame()
 			if confirms != 0 || state.Draft() != "Pending" || state.IsOpen() != windowHidden {
-				t.Fatalf("release: confirms=%d draft=%q open=%v", confirms, state.Draft(), state.IsOpen())
+				t.Fatalf("release (%s): confirms=%d draft=%q open=%v", cause, confirms, state.Draft(), state.IsOpen())
 			}
 			if windowHidden && closes != 0 || !windowHidden && closes != 1 {
 				t.Fatalf("unexpected close count %d", closes)

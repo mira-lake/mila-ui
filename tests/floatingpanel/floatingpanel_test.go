@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -15,72 +17,72 @@ import (
 
 type renameFixture struct {
 	state        floatingpanel.State
-	rowAnchor    ui.Handle
-	source       floatingpanel.Source
+	rowAnchor    floatingpanel.Anchor
+	source       *ui.Signal[floatingpanel.Source]
 	changes      []floatingpanel.Change
 	closedCount  int
-	busy         bool
-	busyText     string
+	busy         *ui.Signal[bool]
+	busyText     *ui.Signal[string]
 	multiline    bool
-	placement    floatingpanel.Placement
-	backdrop     floatingpanel.BackdropStyle
-	reduceMotion bool
+	placement    *ui.Signal[floatingpanel.Placement]
+	backdrop     *ui.Signal[floatingpanel.BackdropStyle]
+	reduceMotion *ui.Signal[bool]
 	adopt        bool
-	builds       int
 }
 
-func newRenameFixture(multiline bool) (*renameFixture, *ui.Tester) {
+func newRenameFixture(t *testing.T, multiline bool) (*renameFixture, *testkit.Harness) {
+	t.Helper()
+	initSrc := floatingpanel.Source{
+		ID:       "session-42/title",
+		Revision: 3,
+		Value:    "Fix login timeout",
+	}
 	f := &renameFixture{
-		source: floatingpanel.Source{
-			ID:       "session-42/title",
-			Revision: 3,
-			Value:    "Fix login timeout",
-		},
+		source:       ui.NewSignal(initSrc),
 		multiline:    multiline,
-		reduceMotion: true,
+		busy:         ui.NewSignal(false),
+		busyText:     ui.NewSignal(""),
+		placement:    ui.NewSignal(floatingpanel.PlacementAuto),
+		backdrop:     ui.NewSignal(floatingpanel.BackdropScrim),
+		reduceMotion: ui.NewSignal(true),
 		adopt:        true,
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		f.builds++
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Gap(16).Children(func() {
-			c.Key("row-trigger")
-			floatingpanel.Trigger(c, &f.state, "Rename session", floatingpanel.TriggerOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() {
+			floatingpanel.Trigger(&f.state, "Rename session", floatingpanel.TriggerOptions{
 				OnOpen: func() {
-					f.state.OpenDraft(f.state.Anchor(), f.source)
+					f.state.OpenDraft(f.state.Anchor(), f.source.Peek())
 				},
-			})
+			}).Key("row-trigger")
 
-			c.Key("custom-row")
-			ui.Button(c, "Session row").Width(240).Bind(&f.rowAnchor).OnClick(func() {
-				f.state.OpenDraft(&f.rowAnchor, f.source)
-			})
+			f.rowAnchor.Bind(ui.Button("Session row").Key("custom-row").Style(s.Width(240)).OnClick(func() {
+				f.state.OpenDraft(&f.rowAnchor, f.source.Peek())
+			}))
 
-			c.Key("rename-panel")
-			floatingpanel.TextPanel(c, &f.state, f.source, floatingpanel.TextPanelOptions{
+			floatingpanel.TextPanel(&f.state, initSrc, floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
-					Title:        "Rename session",
-					Subtitle:     "Atlas Workspace",
-					Placement:    f.placement,
-					Backdrop:     f.backdrop,
-					ReduceMotion: f.reduceMotion,
+					Title:            "Rename session",
+					Subtitle:         "Atlas Workspace",
+					PlacementFunc:    f.placement.Get,
+					BackdropFunc:     f.backdrop.Get,
+					ReduceMotionFunc: f.reduceMotion.Get,
 					OnClose: func() {
 						f.closedCount++
 					},
 				},
-				Label:       "Session name",
-				Placeholder: "Enter session name",
-				Multiline:   f.multiline,
-				Busy:        f.busy,
-				BusyText:    f.busyText,
+				SourceFunc:   f.source.Get,
+				Label:        "Session name",
+				Placeholder:  "Enter session name",
+				Multiline:    f.multiline,
+				BusyFunc:     f.busy.Get,
+				BusyTextFunc: f.busyText.Get,
 				Actions: func() {
-					c.Key("insert-prefix")
-					button.Button(c, "Insert prefix", button.Options{
-						Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: f.busy},
-					}).OnClick(func() {
+					button.Button("Insert prefix", button.Options{
+						Style: button.Style{Variant: button.Neutral, Size: button.Small, DisabledFunc: f.busy.Get},
+					}).Key("insert-prefix").OnClick(func() {
 						draft := f.state.Draft()
 						if !strings.HasPrefix(draft, "atlas-") {
-							f.state.ReplaceDraft(f.source.ID, "atlas-"+draft)
+							f.state.ReplaceDraft(f.source.Peek().ID, "atlas-"+draft)
 						}
 					})
 				},
@@ -90,25 +92,27 @@ func newRenameFixture(multiline bool) (*renameFixture, *ui.Tester) {
 					}
 					f.changes = append(f.changes, ch)
 					if f.adopt {
-						f.source.Value = ch.Value
-						f.source.Revision++
+						cur := f.source.Peek()
+						cur.Value = ch.Value
+						cur.Revision++
+						f.source.Set(cur)
 					}
 					return nil
 				},
-			})
+			}).Key("rename-panel")
 		})
-	}, 840, 560)
+	}, testkit.WithSize(840, 560), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 	return f, tt
 }
 
 func TestSingleLineRenameLifecycleAndHelpers(t *testing.T) {
-	f, tt := newRenameFixture(false)
+	f, tt := newRenameFixture(t, false)
 
 	if f.state.IsOpen() {
 		t.Fatal("panel should start closed")
 	}
-	if tt.FramePending() {
+	if framePending(tt) {
 		t.Fatal("closed idle panel must not request frames")
 	}
 
@@ -169,7 +173,7 @@ func TestSingleLineRenameLifecycleAndHelpers(t *testing.T) {
 }
 
 func TestValidationErrorRetainsDraftAndClearsOnEdit(t *testing.T) {
-	f, tt := newRenameFixture(false)
+	f, tt := newRenameFixture(t, false)
 
 	if err := tt.Click("Rename session"); err != nil {
 		t.Fatal(err)
@@ -183,7 +187,7 @@ func TestValidationErrorRetainsDraftAndClearsOnEdit(t *testing.T) {
 	if f.state.Error() != "Name is required" {
 		t.Fatalf("expected error message, got %q", f.state.Error())
 	}
-	if _, ok := tt.Access("Name is required"); !ok {
+	if _, ok := tt.AccessNamed("Name is required"); !ok {
 		t.Fatal("error alert should be visible in accessibility tree")
 	}
 	if !tt.Focused("Session name") {
@@ -195,7 +199,8 @@ func TestValidationErrorRetainsDraftAndClearsOnEdit(t *testing.T) {
 	if f.state.Error() != "" {
 		t.Fatalf("typing should clear stale error, got %q", f.state.Error())
 	}
-	want := floatingpanel.Change{ID: f.source.ID, Revision: f.source.Revision, Value: "   Valid title"}
+	src := f.source.Peek()
+	want := floatingpanel.Change{ID: src.ID, Revision: src.Revision, Value: "   Valid title"}
 	if err := tt.Click("Save"); err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +210,7 @@ func TestValidationErrorRetainsDraftAndClearsOnEdit(t *testing.T) {
 }
 
 func TestReplaceDraftRejectsStaleSourceID(t *testing.T) {
-	f, tt := newRenameFixture(false)
+	f, tt := newRenameFixture(t, false)
 
 	if err := tt.Click("Session row"); err != nil {
 		t.Fatal(err)
@@ -225,12 +230,11 @@ func TestReplaceDraftRejectsStaleSourceID(t *testing.T) {
 }
 
 func TestMultilineEnterAndShortcutConfirm(t *testing.T) {
-	f, tt := newRenameFixture(true)
+	f, tt := newRenameFixture(t, true)
 
 	if err := tt.Click("Rename session"); err != nil {
 		t.Fatal(err)
 	}
-	// Plain Enter inserts a newline rather than submitting.
 	tt.Key(0, ui.KeyEnter)
 	tt.Type("Second line")
 	if !f.state.IsOpen() {
@@ -240,7 +244,6 @@ func TestMultilineEnterAndShortcutConfirm(t *testing.T) {
 		t.Fatalf("expected newline in draft, got %q", f.state.Draft())
 	}
 
-	// Ctrl+Enter submits.
 	tt.Key(ui.Ctrl, ui.KeyEnter)
 	if f.state.IsOpen() {
 		t.Fatal("Ctrl+Enter did not submit multiline panel")
@@ -251,13 +254,13 @@ func TestMultilineEnterAndShortcutConfirm(t *testing.T) {
 }
 
 func TestEscapeDismissalAndBusyGuardsSubmit(t *testing.T) {
-	f, tt := newRenameFixture(false)
+	f, tt := newRenameFixture(t, false)
 
 	if err := tt.Click("Session row"); err != nil {
 		t.Fatal(err)
 	}
-	f.busy = true
-	f.busyText = "Generating title..."
+	f.busy.Set(true)
+	f.busyText.Set("Generating title...")
 	tt.Frame()
 
 	tt.Key(0, ui.KeyEnter)
@@ -268,7 +271,6 @@ func TestEscapeDismissalAndBusyGuardsSubmit(t *testing.T) {
 		t.Fatal("Busy state must block submission")
 	}
 
-	// Escape cancels even while Busy and returns focus to the custom anchor row.
 	tt.Key(0, ui.KeyEscape)
 	if f.state.IsOpen() {
 		t.Fatal("Escape did not close panel")
@@ -281,56 +283,53 @@ func TestEscapeDismissalAndBusyGuardsSubmit(t *testing.T) {
 	}
 }
 
-func TestPlacementRightAndAnimatedSettle(t *testing.T) {
-	f, tt := newRenameFixture(false)
-	f.placement = floatingpanel.PlacementEnd
-	f.reduceMotion = false
+func TestPlacementEndAndPurePaintAnimatedSettle(t *testing.T) {
+	f, tt := newRenameFixture(t, false)
+	f.placement.Set(floatingpanel.PlacementEnd)
+	f.reduceMotion.Set(false)
 	tt.Frame()
 
-	row, ok := tt.Access("Session row")
+	row, ok := tt.AccessNamed("Session row")
 	if !ok {
 		t.Fatal("missing custom row anchor")
 	}
 	if err := tt.Click("Session row"); err != nil {
 		t.Fatal(err)
 	}
-	buildsAfterClick := f.builds
-	// Step animation past open spring duration; paint-only AnimatePose should
-	// rebuild at most once (to seed the target pose), never on every frame.
-	for range 20 {
-		tt.Advance(30 * time.Millisecond)
-	}
-	if delta := f.builds - buildsAfterClick; delta > 2 {
-		t.Fatalf("animated entrance triggered %d view rebuilds over 20 frames; want <= 2 (paint-only motion)", delta)
-	}
+	// Let the initial layout frame commit, then verify pure-paint entrance motion.
+	tt.Frame()
+	tt.AssertBudget("pure-paint entrance glide", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+	}, func() {
+		tt.Advance(200 * time.Millisecond)
+	})
+	tt.Advance(400 * time.Millisecond)
 	panel, ok := tt.AccessByRole(ui.RoleDialog, "Rename session")
 	if !ok {
 		t.Fatal("missing open dialog panel")
 	}
 	if panel.Bounds.X < row.Bounds.X+row.Bounds.W-1 {
-		t.Fatalf("PlacementRight panel should open to the right of anchor: panel=%+v row=%+v", panel.Bounds, row.Bounds)
+		t.Fatalf("PlacementEnd panel should open to the right of anchor: panel=%+v row=%+v", panel.Bounds, row.Bounds)
 	}
 
-	// Close and step past exit duration; AnimatePose exit runs paint-only with
-	// at most 2 builds (unmount at closingUntil + focus-return frame), never per frame.
+	// Close and verify pure-paint exit glide (before unmount) and clean settle.
 	f.state.Close()
 	tt.Frame()
-	buildsAfterClose := f.builds
-	for range 12 {
-		tt.Advance(30 * time.Millisecond)
-	}
-	if delta := f.builds - buildsAfterClose; delta > 2 {
-		t.Fatalf("animated exit triggered %d view rebuilds; want <= 2 (paint-only exit + unmount/focus)", delta)
-	}
-	if tt.FramePending() {
-		t.Fatal("animated panel must settle with zero pending frames after closing")
+	tt.AssertBudget("pure-paint exit glide", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+	}, func() {
+		tt.Advance(60 * time.Millisecond)
+	})
+	tt.Advance(400 * time.Millisecond)
+	if framePending(tt) {
+		t.Fatalf("animated panel must settle with zero pending frames after closing: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
 	}
 }
 
 func TestIMECompositionGuardsEscapeAndSubmit(t *testing.T) {
-	// Single-line: Escape and Enter during active IME composition must neither
-	// confirm nor close the panel.
-	f, tt := newRenameFixture(false)
+	f, tt := newRenameFixture(t, false)
 	if err := tt.Click("Rename session"); err != nil {
 		t.Fatal(err)
 	}
@@ -356,16 +355,13 @@ func TestIMECompositionGuardsEscapeAndSubmit(t *testing.T) {
 		t.Fatalf("expected 1 confirmed change after composition ends, got %d", len(f.changes))
 	}
 
-	// Multiline: Escape, Ctrl+Enter, and Super+Enter during active IME composition
-	// must neither confirm nor close the panel.
-	fm, ttm := newRenameFixture(true)
+	fm, ttm := newRenameFixture(t, true)
 	if err := ttm.Click("Rename session"); err != nil {
 		t.Fatal(err)
 	}
 	ttm.Type(" note")
 	ttm.Compose("nihao", 5)
 	ttm.Key(0, ui.KeyEscape)
-	// The input method forwards modified keys to the editor while composing.
 	ttm.Key(ui.Ctrl, ui.KeyEscape)
 	if !fm.state.IsOpen() {
 		t.Fatal("Escape during active IME composition must not close multiline panel")
@@ -381,7 +377,7 @@ func TestIMECompositionGuardsEscapeAndSubmit(t *testing.T) {
 	ttm.Type("你好")
 	ttm.Key(ui.Ctrl, ui.KeyEnter)
 	if fm.state.IsOpen() {
-		t.Fatal("Ctrl+Enter after IME composition ends should submit and close multiline panel")
+		t.Fatalf("Ctrl+Enter after IME composition ends should submit and close multiline panel: draft=%q err=%q changes=%+v focused=%v", fm.state.Draft(), fm.state.Error(), fm.changes, ttm.Focused("Session name"))
 	}
 	if len(fm.changes) != 1 || fm.changes[0].Value != "Fix login timeout note你好" {
 		t.Fatalf("unexpected multiline change after composition commit: %+v", fm.changes)
@@ -390,84 +386,69 @@ func TestIMECompositionGuardsEscapeAndSubmit(t *testing.T) {
 
 func TestExitReleasesModalScopeFocusTabAndAllowsSecondModalAndReopen(t *testing.T) {
 	var state floatingpanel.State
-	var anchorA, anchorB ui.Handle
-	secondModalOpen := false
+	var anchorA, anchorB floatingpanel.Anchor
+	secondModalOpen := ui.NewSignal(false)
 	src := floatingpanel.Source{ID: "item-1", Revision: 1, Value: "Alpha"}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Gap(16).Children(func() {
-			c.Key("btn-a")
-			ui.Button(c, "Anchor A").Width(140).Bind(&anchorA).OnClick(func() {
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() {
+			anchorA.Bind(ui.Button("Anchor A").Key("btn-a").Style(s.Width(140)).OnClick(func() {
 				state.OpenDraft(&anchorA, src)
-			})
-			c.Key("btn-next")
-			ui.Button(c, "Next Control").Width(140)
-			c.Key("btn-b")
-			ui.Button(c, "Anchor B").Width(140).Bind(&anchorB).OnClick(func() {
+			}))
+			ui.Button("Next Control").Key("btn-next").Style(s.Width(140))
+			anchorB.Bind(ui.Button("Anchor B").Key("btn-b").Style(s.Width(140)).OnClick(func() {
 				state.OpenDraft(&anchorB, src)
+			}))
+
+			// Second modal mounted BEFORE floatingpanel.Panel: an exiting
+			// floatingpanel must never mask it.
+			ui.DialogBase(secondModalOpen, func(back, dlg ui.Element) {
+				back.Style(s.Background(s.RGBA(0, 0, 0, 0.2)))
+				dlg.Style(s.Width(240), s.Padding(12), s.Background(s.Palette.Surface)).Label("Second Modal").Children(func() {
+					ui.Button("Second Modal Action").AutoFocus()
+				})
 			})
 
-			// Second modal built BEFORE floatingpanel.Panel in build order:
-			// an exiting floatingpanel must NEVER mask it.
-			c.Key("second-modal")
-			ui.DialogBase(c, &secondModalOpen, func(back, dlg ui.Element) {
-				back.Background(ui.RGBA(0, 0, 0, 0.2))
-				dlg.Width(240).Padding(12).Background(c.Theme().Surface).Label("Second Modal")
-			}).Children(func() {
-				ui.Button(c, "Second Modal Action").AutoFocus()
-			})
-
-			c.Key("fp")
-			floatingpanel.TextPanel(c, &state, src, floatingpanel.TextPanelOptions{
+			floatingpanel.TextPanel(&state, src, floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
 					Title:        "Edit item",
 					ReduceMotion: false,
 				},
 				Label: "Item name",
-			})
+			}).Key("fp")
 		})
-	}, 840, 560)
+	}, testkit.WithSize(840, 560), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 
 	if err := tt.Click("Anchor A"); err != nil {
 		t.Fatal(err)
 	}
-	for range 10 {
-		tt.Advance(30 * time.Millisecond)
-	}
-	// While open, underlying controls are excluded from accessibility by modal scope.
-	if _, ok := tt.Access("Next Control"); ok {
+	tt.Advance(300 * time.Millisecond)
+	if _, ok := tt.AccessNamed("Next Control"); ok {
 		t.Fatal("open modal floating panel should hide underlying window from accessibility")
 	}
 
-	// Trigger close with Escape; exit animation lasts 115ms.
 	tt.Key(0, ui.KeyEscape)
 	if state.IsOpen() {
 		t.Fatal("Escape should immediately close state")
 	}
-	// Advance only 30ms (still mid-exit!).
 	tt.Advance(30 * time.Millisecond)
 
-	// 1. Focus must ALREADY be restored to Anchor A during exit.
 	if !tt.Focused("Anchor A") {
 		t.Fatal("focus should return to Anchor A immediately when close begins, not after exit finishes")
 	}
-	// 2. Accessibility tree must IMMEDIATELY expose underlying window controls and hide the exiting dialog.
-	if _, ok := tt.Access("Next Control"); !ok {
+	if _, ok := tt.AccessNamed("Next Control"); !ok {
 		t.Fatal("underlying window must be accessible immediately while exit glide plays")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleDialog, "Edit item"); ok {
 		t.Fatal("exiting panel must not remain in accessibility tree as a dialog")
 	}
-	// 3. Tab must immediately move through underlying window controls.
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("Next Control") {
 		t.Fatal("Tab during exit glide should move focus to Next Control")
 	}
 
-	// 4. Opening a second modal earlier in build order while exiting must NOT be masked.
-	secondModalOpen = true
+	secondModalOpen.Set(true)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleDialog, "Second Modal"); !ok {
 		t.Fatal("second modal opened during exit must remain accessible and unmasked")
@@ -475,13 +456,10 @@ func TestExitReleasesModalScopeFocusTabAndAllowsSecondModalAndReopen(t *testing.
 	if !tt.Focused("Second Modal Action") {
 		t.Fatal("second modal opened during exit must receive focus")
 	}
-	secondModalOpen = false
+	secondModalOpen.Set(false)
 	tt.Frame()
-	for range 6 {
-		tt.Advance(30 * time.Millisecond)
-	}
+	tt.Advance(200 * time.Millisecond)
 
-	// 5. Reopen on the SAME anchor partway through exit.
 	if err := tt.Click("Anchor A"); err != nil {
 		t.Fatal(err)
 	}
@@ -495,7 +473,6 @@ func TestExitReleasesModalScopeFocusTabAndAllowsSecondModalAndReopen(t *testing.
 		t.Fatal("reopening on same anchor during exit failed")
 	}
 
-	// 6. Reopen on a DIFFERENT anchor partway through exit.
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(30 * time.Millisecond)
 	if err := tt.Click("Anchor B"); err != nil {
@@ -504,8 +481,7 @@ func TestExitReleasesModalScopeFocusTabAndAllowsSecondModalAndReopen(t *testing.
 	if !state.IsOpen() || !tt.Focused("Item name") {
 		t.Fatal("reopening on different anchor during exit failed")
 	}
-	anchorBRect, _ := tt.Access("Anchor B")
-	// Finish closing and verify focus returns to Anchor B (not Anchor A).
+	anchorBRect, _ := tt.AccessNamed("Anchor B")
 	tt.Key(0, ui.KeyEscape)
 	if !tt.Focused("Anchor B") {
 		t.Fatalf("closing after reopen on Anchor B should return focus to Anchor B (rect=%+v)", anchorBRect.Bounds)
@@ -514,53 +490,59 @@ func TestExitReleasesModalScopeFocusTabAndAllowsSecondModalAndReopen(t *testing.
 
 func TestViewportPlacementScrollableBodyAndFooterReachable(t *testing.T) {
 	var state floatingpanel.State
-	var anchor ui.Handle
-	placement := floatingpanel.PlacementAbove
-	src := floatingpanel.Source{ID: "item-1", Revision: 1, Value: "Initial"}
-	anchorTop := float32(420)
-	extraHelpers := 0
+	var anchor floatingpanel.Anchor
+	placement := ui.NewSignal(floatingpanel.PlacementAbove)
+	initSrc := floatingpanel.Source{ID: "item-1", Revision: 1, Value: "Initial"}
+	srcSig := ui.NewSignal(initSrc)
+	anchorTop := ui.NewSignal(float32(420))
+	extraHelpers := ui.NewSignal(0)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Box(c).Fill().Children(func() {
-			c.Key("anchor")
-			ui.Button(c, "Target Row").Absolute().Left(24).Top(anchorTop).Width(180).Height(34).
-				Bind(&anchor).OnClick(func() {
-				state.OpenDraft(&anchor, src)
-			})
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			anchor.Bind(ui.Button("Target Row").Key("anchor").Style(
+				s.Position(s.Absolute),
+				s.Left(24),
+				s.Width(180),
+				s.Height(34),
+				s.Dynamic(func() s.Attr { return s.Top(anchorTop.Get()) }),
+			).OnClick(func() {
+				state.OpenDraft(&anchor, srcSig.Peek())
+			}))
 
-			c.Key("panel")
-			floatingpanel.TextPanel(c, &state, src, floatingpanel.TextPanelOptions{
+			floatingpanel.TextPanel(&state, initSrc, floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
-					Title:        "Rename item",
-					Subtitle:     "Workspace",
-					Placement:    placement,
-					ReduceMotion: true,
+					Title:         "Rename item",
+					Subtitle:      "Workspace",
+					PlacementFunc: placement.Get,
+					ReduceMotion:  true,
 				},
-				Label: "Item title",
+				SourceFunc: srcSig.Get,
+				Label:      "Item title",
 				Actions: func() {
-					for i := range extraHelpers {
-						c.Key(i)
-						button.Button(c, "Helper Action", button.Options{
-							Style: button.Style{Variant: button.Neutral, Size: button.Small},
-						})
-					}
+					ui.DynamicOn(extraHelpers.Get, func(n int) {
+						for i := range n {
+							button.Button("Helper Action", button.Options{
+								Style: button.Style{Variant: button.Neutral, Size: button.Small},
+							}).Key(i)
+						}
+					})
 				},
 				OnConfirm: func(ch floatingpanel.Change) error {
 					if strings.TrimSpace(ch.Value) == "" {
 						return errors.New("A very detailed validation message explaining why the session name cannot be left empty")
 					}
-					src.Value = ch.Value
-					src.Revision++
+					cur := srcSig.Peek()
+					cur.Value = ch.Value
+					cur.Revision++
+					srcSig.Set(cur)
 					return nil
 				},
-			})
+			}).Key("panel")
 		})
-	}, 640, 500)
+	}, testkit.WithSize(640, 500), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 
-	// 1. PlacementAbove near bottom-edge anchor.
-	rowNode, ok := tt.Access("Target Row")
+	rowNode, ok := tt.AccessNamed("Target Row")
 	if !ok {
 		t.Fatal("missing Target Row anchor")
 	}
@@ -575,17 +557,17 @@ func TestViewportPlacementScrollableBodyAndFooterReachable(t *testing.T) {
 		t.Fatalf("PlacementAbove should sit above anchor: dlg=%+v anchor=%+v", dlg.Bounds, rowNode.Bounds)
 	}
 
-	// 2. Bottom-edge anchor with PlacementAuto + validation growth must stay inside viewport.
 	state.Close()
 	tt.Frame()
-	placement = floatingpanel.PlacementAuto
-	anchorTop = 445
+	placement.Set(floatingpanel.PlacementAuto)
+	anchorTop.Set(445)
 	tt.Frame()
 	if err := tt.Click("Target Row"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("   ")
-	tt.Key(0, ui.KeyEnter) // triggers validation message growth
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
 	if !state.IsOpen() || state.Error() == "" {
 		t.Fatal("expected validation error keeping panel open")
 	}
@@ -596,14 +578,14 @@ func TestViewportPlacementScrollableBodyAndFooterReachable(t *testing.T) {
 	if dlg.Bounds.Y < 11 || dlg.Bounds.Y+dlg.Bounds.H > 500-11 {
 		t.Fatalf("panel overflowed viewport after validation growth: dlg=%+v winH=500", dlg.Bounds)
 	}
-	saveBtn, ok := tt.Access("Save")
+	saveBtn, ok := tt.AccessNamed("Save")
 	if !ok || saveBtn.Bounds.Y+saveBtn.Bounds.H > 500-11 {
 		t.Fatalf("footer Save button unreachable after validation growth: ok=%v bounds=%+v", ok, saveBtn.Bounds)
 	}
 
-	// 3. Short and narrow window with many wrapped helpers: body scrolls, footer remains reachable and clickable.
-	extraHelpers = 14
-	tt.SetSize(290, 220)
+	extraHelpers.Set(14)
+	tt.Resize(290, 220)
+	tt.Frame()
 	dlg, ok = tt.AccessByRole(ui.RoleDialog, "Rename item")
 	if !ok {
 		t.Fatal("missing dialog on short/narrow window")
@@ -614,7 +596,7 @@ func TestViewportPlacementScrollableBodyAndFooterReachable(t *testing.T) {
 	if dlg.Bounds.Y < 11 || dlg.Bounds.Y+dlg.Bounds.H > 220-11 {
 		t.Fatalf("panel overflowed short window height: dlg=%+v winH=220", dlg.Bounds)
 	}
-	cancelBtn, ok := tt.Access("Cancel")
+	cancelBtn, ok := tt.AccessNamed("Cancel")
 	if !ok || cancelBtn.Bounds.Y+cancelBtn.Bounds.H > 220-11 {
 		t.Fatalf("footer Cancel button unreachable on short window: ok=%v bounds=%+v", ok, cancelBtn.Bounds)
 	}
@@ -627,7 +609,7 @@ func TestViewportPlacementScrollableBodyAndFooterReachable(t *testing.T) {
 }
 
 func TestDraftTokenRejectsStaleSessionAndRevision(t *testing.T) {
-	f, tt := newRenameFixture(false)
+	f, tt := newRenameFixture(t, false)
 
 	if err := tt.Click("Session row"); err != nil {
 		t.Fatal(err)
@@ -637,7 +619,6 @@ func TestDraftTokenRejectsStaleSessionAndRevision(t *testing.T) {
 		t.Fatal("expected valid DraftToken while TextPanel is open")
 	}
 
-	// Case 1: Close and reopen the SAME item -> old token must be rejected.
 	tt.Key(0, ui.KeyEscape)
 	if err := tt.Click("Session row"); err != nil {
 		t.Fatal(err)
@@ -649,10 +630,11 @@ func TestDraftTokenRejectsStaleSessionAndRevision(t *testing.T) {
 		t.Fatalf("draft should remain intact after stale-session token, got %q", got)
 	}
 
-	// Case 2: Same item advances from Revision 3 -> 4 while open -> old token must be rejected.
 	tokB := f.state.DraftToken()
-	f.source.Revision++
-	f.source.Value = "Externally updated title"
+	cur := f.source.Peek()
+	cur.Revision++
+	cur.Value = "Externally updated title"
+	f.source.Set(cur)
 	tt.Frame()
 	if ok := f.state.ReplaceDraftForToken(tokB, "Stale from rev 3"); ok {
 		t.Fatal("ReplaceDraftForToken must reject token from earlier revision of same item")
@@ -661,7 +643,6 @@ func TestDraftTokenRejectsStaleSessionAndRevision(t *testing.T) {
 		t.Fatalf("draft should reflect rev 4 value, got %q", got)
 	}
 
-	// Case 3: Current token for rev 4 succeeds.
 	tokC := f.state.DraftToken()
 	if ok := f.state.ReplaceDraftForToken(tokC, "Fresh AI title"); !ok {
 		t.Fatal("ReplaceDraftForToken should accept matching active token")
@@ -673,41 +654,35 @@ func TestDraftTokenRejectsStaleSessionAndRevision(t *testing.T) {
 
 func TestAnchorIdentityFallbackFocusAndMultipleTriggers(t *testing.T) {
 	var state floatingpanel.State
-	var anchorA, anchorB, fallback ui.Handle
-	showB := false
+	var anchorA, anchorB, fallback floatingpanel.Anchor
+	showB := ui.NewSignal(false)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Box(c).Fill().Children(func() {
-			c.Key("trig-a")
-			floatingpanel.Trigger(c, &state, "Trigger A", floatingpanel.TriggerOptions{
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			floatingpanel.Trigger(&state, "Trigger A", floatingpanel.TriggerOptions{
 				Anchor: &anchorA,
-			}).Absolute().Left(24).Top(40).Width(120).Height(32)
+			}).Key("trig-a").Style(s.Position(s.Absolute), s.Left(24), s.Top(40), s.Width(120), s.Height(32))
 
-			c.Key("fallback")
-			ui.Button(c, "Fallback Button").Absolute().Left(24).Top(90).Width(140).Height(32).Bind(&fallback)
+			fallback.Bind(ui.Button("Fallback Button").Key("fallback").Style(s.Position(s.Absolute), s.Left(24), s.Top(90), s.Width(140), s.Height(32)))
 
-			if showB {
-				c.Key("trig-b")
-				floatingpanel.Trigger(c, &state, "Trigger B", floatingpanel.TriggerOptions{
+			ui.Show(showB.Get, func() {
+				floatingpanel.Trigger(&state, "Trigger B", floatingpanel.TriggerOptions{
 					Anchor: &anchorB,
-				}).Absolute().Left(420).Top(280).Width(120).Height(32)
-			}
+				}).Key("trig-b").Style(s.Position(s.Absolute), s.Left(420), s.Top(280), s.Width(120), s.Height(32))
+			})
 
-			c.Key("panel")
-			floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
+			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
 				Title:         "Multi-trigger panel",
 				Placement:     floatingpanel.PlacementBelow,
 				ReduceMotion:  true,
 				FallbackFocus: &fallback,
 			}, func() {
-				ui.Button(c, "Inside Action").AutoFocus()
-			}, nil)
+				ui.Button("Inside Action").AutoFocus()
+			}, nil).Key("panel")
 		})
-	}, 720, 480)
+	}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 
-	// Open beside A (left=24, top=40), caching A's rect.
 	if err := tt.Click("Trigger A"); err != nil {
 		t.Fatal(err)
 	}
@@ -719,7 +694,6 @@ func TestAnchorIdentityFallbackFocusAndMultipleTriggers(t *testing.T) {
 		t.Fatalf("panel beside A should align near X=24, got %+v", dlgA.Bounds)
 	}
 
-	// Reopen with B BEFORE B has ever been mounted/committed: must NOT reuse A's cached rect!
 	state.Open(&anchorB)
 	tt.Frame()
 	dlgUnmountedB, ok := tt.AccessByRole(ui.RoleDialog, "Multi-trigger panel")
@@ -732,8 +706,7 @@ func TestAnchorIdentityFallbackFocusAndMultipleTriggers(t *testing.T) {
 	state.Close()
 	tt.Frame()
 
-	// Mount B (verifying two keyed Triggers sharing one State with distinct Anchor handles do not panic).
-	showB = true
+	showB.Set(true)
 	tt.Frame()
 	if err := tt.Click("Trigger B"); err != nil {
 		t.Fatal(err)
@@ -742,15 +715,15 @@ func TestAnchorIdentityFallbackFocusAndMultipleTriggers(t *testing.T) {
 		t.Fatal("clicking Trigger B did not open panel")
 	}
 
-	// Unmount B while panel is open, then close -> focus must land on Fallback Button,
-	// and later remounting B must NOT steal focus!
-	showB = false
+	showB.Set(false)
 	tt.Frame()
-	tt.Key(0, ui.KeyEscape)
+	if state.IsOpen() {
+		t.Fatal("unmounting anchor B should close panel immediately")
+	}
 	if !tt.Focused("Fallback Button") {
 		t.Fatal("closing after anchor B disappears should focus FallbackFocus")
 	}
-	showB = true
+	showB.Set(true)
 	tt.Frame()
 	if !tt.Focused("Fallback Button") || tt.Focused("Trigger B") {
 		t.Fatal("remounting absent anchor B must not steal focus via a dangling focus request")
@@ -758,40 +731,38 @@ func TestAnchorIdentityFallbackFocusAndMultipleTriggers(t *testing.T) {
 }
 
 func TestOnCloseConsistentAcrossAllClosePaths(t *testing.T) {
-	f, tt := newRenameFixture(false)
-	f.adopt = true
-	// Also test header close button by rendering a fixture with ShowCloseButton.
 	var state floatingpanel.State
-	src := floatingpanel.Source{ID: "doc-1", Revision: 1, Value: "Alpha"}
+	initSrc := floatingpanel.Source{ID: "doc-1", Revision: 1, Value: "Alpha"}
+	srcSig := ui.NewSignal(initSrc)
 	closedCount := 0
 
-	tt2 := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			c.Key("trig")
-			floatingpanel.Trigger(c, &state, "Open", floatingpanel.TriggerOptions{
-				OnOpen: func() { state.OpenDraft(state.Anchor(), src) },
-			})
-			c.Key("panel")
-			floatingpanel.TextPanel(c, &state, src, floatingpanel.TextPanelOptions{
+	tt2 := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+			floatingpanel.Trigger(&state, "Open", floatingpanel.TriggerOptions{
+				OnOpen: func() { state.OpenDraft(state.Anchor(), srcSig.Peek()) },
+			}).Key("trig")
+			floatingpanel.TextPanel(&state, initSrc, floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
 					Title:           "Edit doc",
 					ShowCloseButton: true,
 					ReduceMotion:    true,
 					OnClose:         func() { closedCount++ },
 				},
-				Label: "Doc name",
+				SourceFunc: srcSig.Get,
+				Label:      "Doc name",
 				OnConfirm: func(ch floatingpanel.Change) error {
 					if strings.TrimSpace(ch.Value) == "" {
 						return errors.New("Required")
 					}
-					src.Value = ch.Value
-					src.Revision++
+					cur := srcSig.Peek()
+					cur.Value = ch.Value
+					cur.Revision++
+					srcSig.Set(cur)
 					return nil
 				},
-			})
+			}).Key("panel")
 		})
-	}, 720, 480)
+	}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceLight))
 	tt2.SetLocale("en")
 
 	expectClosed := func(step string, want int) {
@@ -811,27 +782,22 @@ func TestOnCloseConsistentAcrossAllClosePaths(t *testing.T) {
 		}
 	}
 
-	// 1. Cancel button.
 	mustClick("Open")
 	mustClick("Cancel")
 	expectClosed("cancel button", 1)
 
-	// 2. Header close button.
 	mustClick("Open")
 	mustClick("Close panel")
 	expectClosed("header close", 2)
 
-	// 3. Escape key.
 	mustClick("Open")
 	tt2.Key(0, ui.KeyEscape)
 	expectClosed("escape", 3)
 
-	// 4. Backdrop click.
 	mustClick("Open")
-	tt2.ClickAt(700, 460)
+	tt2.ClickAt(ui.Point{X: 700, Y: 460})
 	expectClosed("backdrop click", 4)
 
-	// 5. Validation error keeps panel open and MUST NOT call OnClose.
 	mustClick("Open")
 	tt2.Type("   ")
 	tt2.Key(0, ui.KeyEnter)
@@ -839,45 +805,33 @@ func TestOnCloseConsistentAcrossAllClosePaths(t *testing.T) {
 		t.Fatalf("validation error must keep panel open without calling OnClose: open=%v count=%d", state.IsOpen(), closedCount)
 	}
 
-	// 6. Accepted confirmation.
 	tt2.Type("Beta")
 	tt2.Key(0, ui.KeyEnter)
 	expectClosed("accepted confirm", 5)
 
-	// 7. Unchanged confirmation.
 	mustClick("Open")
 	tt2.Key(0, ui.KeyEnter)
 	expectClosed("unchanged confirm", 6)
 
-	// 8. Programmatic state.Close().
 	mustClick("Open")
 	state.Close()
 	tt2.Frame()
 	expectClosed("host Close()", 7)
 
-	// 9. Source.ID replacement while open.
 	mustClick("Open")
-	src = floatingpanel.Source{ID: "doc-2", Revision: 1, Value: "Gamma"}
+	srcSig.Set(floatingpanel.Source{ID: "doc-2", Revision: 1, Value: "Gamma"})
 	tt2.Frame()
 	expectClosed("Source.ID replacement", 8)
-
-	_ = f
-	_ = tt
 }
 
 func TestDefaultTriggerResetsCanceledDraftAndMultilineSelectDraft(t *testing.T) {
-	// Part 1: Default Trigger (no custom OnOpen) paired with TextPanel must not
-	// revive a canceled invalid draft or stale error on reopen.
 	var state floatingpanel.State
 	src := floatingpanel.Source{ID: "proj-1", Revision: 1, Value: "Original"}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			c.Key("trig")
-			floatingpanel.Trigger(c, &state, "Edit", floatingpanel.TriggerOptions{})
-			c.Key("panel")
-			floatingpanel.TextPanel(c, &state, src, floatingpanel.TextPanelOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+			floatingpanel.Trigger(&state, "Edit", floatingpanel.TriggerOptions{}).Key("trig")
+			floatingpanel.TextPanel(&state, src, floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
 					Title:        "Edit project",
 					ReduceMotion: true,
@@ -889,9 +843,9 @@ func TestDefaultTriggerResetsCanceledDraftAndMultilineSelectDraft(t *testing.T) 
 					}
 					return nil
 				},
-			})
+			}).Key("panel")
 		})
-	}, 640, 420)
+	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 
 	if err := tt.Click("Edit"); err != nil {
@@ -904,7 +858,6 @@ func TestDefaultTriggerResetsCanceledDraftAndMultilineSelectDraft(t *testing.T) 
 	}
 	tt.Key(0, ui.KeyEscape)
 
-	// Reopen via default Trigger: must start fresh with original value and empty error.
 	if err := tt.Click("Edit"); err != nil {
 		t.Fatal(err)
 	}
@@ -915,17 +868,14 @@ func TestDefaultTriggerResetsCanceledDraftAndMultilineSelectDraft(t *testing.T) 
 		t.Fatalf("reopening via default Trigger revived stale error: %q", state.Error())
 	}
 
-	// Part 2: Explicit SelectDraft() selects all text in multiline mode too.
-	fm, ttm := newRenameFixture(true)
+	fm, ttm := newRenameFixture(t, true)
 	if err := ttm.Click("Rename session"); err != nil {
 		t.Fatal(err)
 	}
-	// On open, multiline puts caret at end (typing appends).
 	ttm.Type(" v2")
 	if got := fm.state.Draft(); got != "Fix login timeout v2" {
 		t.Fatalf("multiline open should append at caret end, got %q", got)
 	}
-	// Explicit SelectDraft() must select entire multiline draft so typing replaces it.
 	fm.state.SelectDraft()
 	ttm.Frame()
 	ttm.Type("Replaced all")
@@ -936,31 +886,23 @@ func TestDefaultTriggerResetsCanceledDraftAndMultilineSelectDraft(t *testing.T) 
 
 func TestReduceMotionToggleWhileOpenAndDuringExit(t *testing.T) {
 	var state floatingpanel.State
-	reduceMotion := true
-	builds := 0
-	var transitioning bool
+	reduceMotion := ui.NewSignal(true)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			c.Key("trig")
-			floatingpanel.Trigger(c, &state, "Open panel", floatingpanel.TriggerOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+			floatingpanel.Trigger(&state, "Open panel", floatingpanel.TriggerOptions{
 				Style: button.Style{ReduceMotion: true},
-			})
-			c.Key("panel")
-			dlg := floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
-				Title:        "Motion panel",
-				ReduceMotion: reduceMotion,
+			}).Key("trig")
+			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+				Title:            "Motion panel",
+				ReduceMotionFunc: reduceMotion.Get,
 			}, func() {
-				ui.Button(c, "Panel Action").AutoFocus()
-			}, nil)
-			transitioning = dlg.Valid() && dlg.Transitioning()
+				ui.Button("Panel Action").AutoFocus()
+			}, nil).Key("panel")
 		})
-	}, 640, 420)
+	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 
-	// Open with ReduceMotion enabled.
 	if err := tt.Click("Open panel"); err != nil {
 		t.Fatal(err)
 	}
@@ -968,84 +910,69 @@ func TestReduceMotionToggleWhileOpenAndDuringExit(t *testing.T) {
 		t.Fatal("panel did not open")
 	}
 
-	// Disable ReduceMotion while already open: must NOT replay entrance animation.
-	reduceMotion = false
-	buildsBefore := builds
+	reduceMotion.Set(false)
 	tt.Frame()
-	if transitioning {
-		t.Fatal("disabling ReduceMotion on an already-open panel must not start entrance transition")
-	}
-	if tt.FramePending() {
-		t.Fatal("disabling ReduceMotion on an already-open panel must not schedule entrance frames")
-	}
-	if delta := builds - buildsBefore; delta > 1 {
-		t.Fatalf("disabling ReduceMotion while open triggered %d rebuilds; want 1", delta)
+	if framePending(tt) {
+		t.Fatalf("disabling ReduceMotion on an already-open panel must not start entrance frames: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
 	}
 
-	// Close with ReduceMotion disabled (starts 115ms exit glide), advance 30ms,
-	// then enable ReduceMotion mid-exit: must immediately settle with zero pending frames.
 	state.Close()
 	tt.Frame()
 	tt.Advance(30 * time.Millisecond)
-	reduceMotion = true
+	reduceMotion.Set(true)
 	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("enabling ReduceMotion partway through exit must immediately settle with zero pending frames")
+	if framePending(tt) {
+		t.Fatalf("enabling ReduceMotion partway through exit must immediately settle: anim=%t req=%t timers=%d", tt.Animating(), tt.FrameRequested(), tt.Timers())
 	}
 
-	// Repeat using OS preference (c.Preferences().ReduceMotion) while open and mid-exit.
-	reduceMotion = false
+	reduceMotion.Set(false)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	if err := tt.Click("Open panel"); err != nil {
 		t.Fatal(err)
 	}
 	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
-	if transitioning || tt.FramePending() {
+	if framePending(tt) {
 		t.Fatal("disabling OS ReduceMotion preference on an already-open panel must not replay entrance")
 	}
 	state.Close()
 	tt.Frame()
 	tt.Advance(30 * time.Millisecond)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	if tt.FramePending() {
+	if framePending(tt) {
 		t.Fatal("enabling OS ReduceMotion preference partway through exit must immediately settle")
 	}
 }
 
 func TestComposablePanelCustomForm(t *testing.T) {
 	var state floatingpanel.State
-	name := "Atlas"
-	prefix := "atlas-"
+	name := ui.NewSignal("Atlas")
+	prefix := ui.NewSignal("atlas-")
 	saved := false
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			c.Key("edit-project")
-			floatingpanel.Trigger(c, &state, "Edit project", floatingpanel.TriggerOptions{})
-
-			c.Key("project-panel")
-			floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			floatingpanel.Trigger(&state, "Edit project", floatingpanel.TriggerOptions{}).Key("edit-project")
+			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
 				Title:           "Project settings",
 				Subtitle:        "Name and prefix",
 				ShowCloseButton: true,
 				ReduceMotion:    true,
 			}, func() {
-				ui.TextInputBase(c, &name).Label("Project name")
-				ui.TextInputBase(c, &prefix).Label("Session prefix")
+				ui.TextInputBase(name).Label("Project name")
+				ui.TextInputBase(prefix).Label("Session prefix")
 			}, func() {
-				button.Button(c, "Close", button.Options{
+				button.Button("Close", button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Small},
 				}).OnClick(func() { state.Close() })
-				button.Button(c, "Apply", button.Options{
+				button.Button("Apply", button.Options{
 					Style: button.Style{Variant: button.Primary, Size: button.Small},
 				}).OnClick(func() {
 					saved = true
 					state.Close()
 				})
-			})
+			}).Key("project-panel")
 		})
-	}, 720, 480)
+	}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceDark))
 	tt.SetLocale("en")
 
 	if err := tt.Click("Edit project"); err != nil {
@@ -1066,16 +993,20 @@ func TestOLEDTextPanelPreservesBlackCanvasAndEditor(t *testing.T) {
 	for _, backdrop := range []floatingpanel.BackdropStyle{floatingpanel.BackdropScrim, floatingpanel.BackdropBlur, floatingpanel.BackdropNone} {
 		var state floatingpanel.State
 		source := floatingpanel.Source{ID: "title", Value: "Draft"}
-		window := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
 		state.OpenDraft(nil, source)
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(window)
-			ui.Box(c).Fill().Background(window.Background)
-			floatingpanel.TextPanel(c, &state, source, floatingpanel.TextPanelOptions{
-				PanelOptions: floatingpanel.PanelOptions{Title: "Edit", Backdrop: backdrop, ReduceMotion: true},
-				Label:        "Title",
+		tt := testkit.New(t, func() {
+			tok := theme.TokensOf()
+			ui.Box().Style(
+				s.Width(s.Fill),
+				s.Height(s.Fill),
+				s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
+			).Children(func() {
+				floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
+					PanelOptions: floatingpanel.PanelOptions{Title: "Edit", Backdrop: backdrop, ReduceMotion: true},
+					Label:        "Title",
+				})
 			})
-		}, 640, 480)
+		}, testkit.WithSize(640, 480), testkit.WithMode(theme.AppearanceBlack))
 		editor, ok := tt.AccessByRole(ui.RoleTextField, "Title")
 		if !ok {
 			t.Fatal("missing open editor")
@@ -1083,8 +1014,8 @@ func TestOLEDTextPanelPreservesBlackCanvasAndEditor(t *testing.T) {
 		b := editor.Bounds
 		pixels := tt.Image()
 		for _, px := range [][2]int{{5, 240}, {int(b.X+b.W) - 8, int(b.Y + b.H/2)}} {
-			if color := pixels.RGBAAt(px[0], px[1]); color.R != 0 || color.G != 0 || color.B != 0 {
-				t.Errorf("backdrop %v at %v = %v, want black", backdrop, px, color)
+			if c := pixels.RGBAAt(px[0], px[1]); c.R != 0 || c.G != 0 || c.B != 0 {
+				t.Errorf("backdrop %v at %v = %v, want black", backdrop, px, c)
 			}
 		}
 	}
@@ -1105,30 +1036,32 @@ func TestAnchoredPanelKeepsTriggerLegibleThroughBackdrop(t *testing.T) {
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					var state floatingpanel.State
-					var anchor ui.Handle
-					tt := ui.NewTester(func(c *ui.Context) {
-						theme.Adopt(c, app)
-						ui.Box(c).Fill().Background(tok.Surface.Canvas)
-						ui.Box(c).Absolute().Left(24).Top(24).Size(80, 40).Background(anchorFill).Bind(&anchor)
-						floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
-							Title: "Rename", Backdrop: tc.backdrop, ReduceMotion: true,
-						}, func() { ui.Text(c, "Name") }, nil)
-					}, 520, 340)
-					for _, tc := range []struct {
+					var anchor floatingpanel.Anchor
+					tt := testkit.New(t, func() {
+						ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
+							anchor.Bind(ui.Box().Style(s.Position(s.Absolute), s.Left(24), s.Top(24), s.Width(80), s.Height(40), s.Background(anchorFill)))
+							floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+								Title:        "Rename",
+								Backdrop:     tc.backdrop,
+								ReduceMotion: true,
+							}, func() { ui.Text("Name") }, nil)
+						})
+					}, testkit.WithSize(520, 340), testkit.WithMode(mode))
+					for _, sub := range []struct {
 						name   string
-						anchor *ui.Handle
-						scrim  ui.Color
+						anchor *floatingpanel.Anchor
+						scrim  s.Color
 					}{
 						{"Anchored", &anchor, tok.Surface.ScrimSubtle},
 						{"Centered", nil, tok.Surface.Scrim},
 					} {
-						t.Run(tc.name, func(t *testing.T) {
-							state.Open(tc.anchor)
+						t.Run(sub.name, func(t *testing.T) {
+							state.Open(sub.anchor)
 							tt.Frame()
 							if _, ok := tt.AccessByRole(ui.RoleDialog, "Rename"); !ok {
 								t.Fatal("missing floating panel")
 							}
-							composited := tc.scrim.Over(anchorFill)
+							composited := sub.scrim.Over(anchorFill)
 							want := color.RGBA{R: composited.R, G: composited.G, B: composited.B, A: composited.A}
 							if got := tt.Image().RGBAAt(64, 44); got != want {
 								t.Fatalf("trigger under backdrop = %v, want %v", got, want)
@@ -1144,19 +1077,20 @@ func TestAnchoredPanelKeepsTriggerLegibleThroughBackdrop(t *testing.T) {
 }
 
 func TestFloatingPanelHighContrastGlassOpacityAndBackdropBlurTint(t *testing.T) {
-	// Light High Contrast preserves the full border token.
 	hc := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true})
 	var stateHC floatingpanel.State
 	stateHC.Open(nil)
-	ttHC := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, hc)
-		ui.Box(c).Fill().Background(hc.Theme.Background)
-		floatingpanel.Panel(c, &stateHC, floatingpanel.PanelOptions{
-			Title:        "HC Panel",
-			Backdrop:     floatingpanel.BackdropNone,
-			ReduceMotion: true,
-		}, func() { ui.Text(c, "Body") }, nil)
-	}, 520, 360)
+	ttHC := testkit.New(t, func() {
+		theme.WithAppearance(hc, func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hc.Theme.Background)).Children(func() {
+				floatingpanel.Panel(&stateHC, floatingpanel.PanelOptions{
+					Title:        "HC Panel",
+					Backdrop:     floatingpanel.BackdropNone,
+					ReduceMotion: true,
+				}, func() { ui.Text("Body") }, nil)
+			})
+		}).Style(s.Width(s.Fill), s.Height(s.Fill))
+	}, testkit.WithSize(520, 360), testkit.WithMode(theme.AppearanceLight))
 	dlg, ok := ttHC.AccessByRole(ui.RoleDialog, "HC Panel")
 	if !ok {
 		t.Fatal("missing high-contrast floating panel")
@@ -1176,20 +1110,21 @@ func TestFloatingPanelHighContrastGlassOpacityAndBackdropBlurTint(t *testing.T) 
 			dlg.Bounds.Y, imgHC.RGBAAt(edgeX, int(dlg.Bounds.Y)), imgHC.RGBAAt(edgeX, int(dlg.Bounds.Y)+1), wantEdge)
 	}
 
-	// Translucent PanelMaterial values must produce distinct panel pixels.
 	samplePanel := func(material theme.PanelMaterial, backdrop floatingpanel.BackdropStyle) (panelPx, backPx color.RGBA) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, PanelMaterial: material})
 		var st floatingpanel.State
 		st.Open(nil)
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			ui.Box(c).Fill().Background(ui.RGB(210, 120, 40))
-			floatingpanel.Panel(c, &st, floatingpanel.PanelOptions{
-				Title:        "Glass Panel",
-				Backdrop:     backdrop,
-				ReduceMotion: true,
-			}, func() { ui.Box(c).Size(120, 60) }, nil)
-		}, 520, 360)
+		tt := testkit.New(t, func() {
+			theme.WithAppearance(app, func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(210, 120, 40))).Children(func() {
+					floatingpanel.Panel(&st, floatingpanel.PanelOptions{
+						Title:        "Glass Panel",
+						Backdrop:     backdrop,
+						ReduceMotion: true,
+					}, func() { ui.Box().Style(s.Width(120), s.Height(60)) }, nil)
+				})
+			}).Style(s.Width(s.Fill), s.Height(s.Fill))
+		}, testkit.WithSize(520, 360), testkit.WithMode(theme.AppearanceDark))
 		p, ok := tt.AccessByRole(ui.RoleDialog, "Glass Panel")
 		if !ok {
 			t.Fatal("missing translucent floating panel")
@@ -1200,7 +1135,7 @@ func TestFloatingPanelHighContrastGlassOpacityAndBackdropBlurTint(t *testing.T) 
 	lowPanel, _ := samplePanel(theme.PanelTranslucent, floatingpanel.BackdropNone)
 	highPanel, _ := samplePanel(theme.PanelSolid, floatingpanel.BackdropNone)
 	if lowPanel == highPanel {
-		t.Fatalf("floating panel ignored PanelMaterial: theme.PanelTranslucent=%v 0.9=%v", lowPanel, highPanel)
+		t.Fatalf("floating panel ignored PanelMaterial: translucent=%v solid=%v", lowPanel, highPanel)
 	}
 	_, blurBack := samplePanel(theme.PanelSolid, floatingpanel.BackdropBlur)
 	_, noneBack := samplePanel(theme.PanelSolid, floatingpanel.BackdropNone)
@@ -1214,14 +1149,18 @@ func TestIndependentPanelsCanOpenTogetherAtTheirFirstGeneration(t *testing.T) {
 	first.Open(nil)
 	second.Open(nil)
 	var ids [2]uint64
-	tt := ui.NewTester(func(c *ui.Context) {
-		ids[0] = floatingpanel.Panel(c, &first, floatingpanel.PanelOptions{
-			Title: "First panel", ReduceMotion: true,
-		}, nil, nil).ID()
-		ids[1] = floatingpanel.Panel(c, &second, floatingpanel.PanelOptions{
-			Title: "Second panel", ReduceMotion: true,
-		}, nil, nil).ID()
-	}, 640, 480)
+	tt := testkit.New(t, func() {
+		floatingpanel.Panel(&first, floatingpanel.PanelOptions{
+			Title:        "First panel",
+			ReduceMotion: true,
+			Configure:    func(p ui.Element) { ids[0] = p.ID() },
+		}, nil, nil)
+		floatingpanel.Panel(&second, floatingpanel.PanelOptions{
+			Title:        "Second panel",
+			ReduceMotion: true,
+			Configure:    func(p ui.Element) { ids[1] = p.ID() },
+		}, nil, nil)
+	}, testkit.WithSize(640, 480))
 	if ids[0] == 0 || ids[1] == 0 || ids[0] == ids[1] || !first.IsOpen() || !second.IsOpen() {
 		t.Fatalf("two first-open panels collided: ids %v", ids)
 	}
@@ -1260,14 +1199,17 @@ func TestFloatingPanelSemanticFaceAndElevation(t *testing.T) {
 			page := color.RGBA{R: 210, G: 120, B: 40, A: 255}
 			var state floatingpanel.State
 			state.Open(nil)
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Box(c).Fill().Background(ui.RGB(page.R, page.G, page.B))
-				floatingpanel.Panel(c, &state, floatingpanel.PanelOptions{
-					Title: "Edit", Backdrop: floatingpanel.BackdropNone, ReduceMotion: true,
-				}, func() { ui.Box(c).Height(80) }, nil)
-			}, 520, 360)
-			tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
+			tt := testkit.New(t, func() {
+				theme.WithAppearance(app, func() {
+					ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(page.R, page.G, page.B))).Children(func() {
+						floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+							Title:        "Edit",
+							Backdrop:     floatingpanel.BackdropNone,
+							ReduceMotion: true,
+						}, func() { ui.Box().Style(s.Height(80)) }, nil)
+					})
+				}).Style(s.Width(s.Fill), s.Height(s.Fill))
+			}, testkit.WithSize(520, 360), testkit.WithMode(mode), testkit.WithPreferences(ui.Preferences{ReduceTransparency: true}))
 			p, ok := tt.AccessByRole(ui.RoleDialog, "Edit")
 			if !ok {
 				t.Fatal("missing floating panel")

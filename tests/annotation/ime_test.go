@@ -3,64 +3,68 @@ package annotation_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/annotation"
 )
 
 type commentEditor struct {
-	*ui.Tester
+	*testkit.Harness
 	state         annotation.State
 	field, button string
 	review        bool
-	next          []func()
-	readOnly      bool
+	readOnly      *ui.Signal[bool]
 	unclaimed     int
 }
 
 func openComment(t *testing.T, surface string) *commentEditor {
 	t.Helper()
 	d := document(t, "v1")
-	f := &commentEditor{field: "Annotation comment", button: "Add annotation", review: surface == "review"}
+	f := &commentEditor{
+		field:    "Annotation comment",
+		button:   "Add annotation",
+		review:   surface == "review",
+		readOnly: ui.NewSignal(false),
+	}
 	if err := f.state.Select(d, selected("first", 0, 4)); err != nil {
 		t.Fatal(err)
 	}
-	f.state.Draft = "Draft"
+	f.state.SetDraft("Draft")
 	if f.review {
 		f.field, f.button = "Annotation 1", "Done"
 		if _, err := f.state.Collect(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	build := 0
-	f.Tester = ui.NewTester(func(c *ui.Context) {
-		build++
-		if f.review {
-			annotation.Review(c, &f.state, d, annotation.ReviewOptions{ReadOnly: f.readOnly, ReduceMotion: true})
-		} else {
-			annotation.Reader(c, &f.state, d, annotation.ReaderOptions{Embedded: surface == "embedded", ReadOnly: f.readOnly, ReduceMotion: true})
-		}
-		handle := ui.Box(c).Size(80, 30).KeepFocus().Label("Drag item").Drag("item")
-		if handle.OverlayShortcut(ui.Ctrl|ui.Alt, ui.KeyEnter) {
-			f.unclaimed++
-		}
-		if !f.readOnly {
-			unhandled := func() { t.Fatal("annotation shortcut reached the window") }
-			c.OnWindowShortcut(ui.Ctrl, ui.KeyEnter, unhandled)
-			c.OnWindowShortcut(ui.Super, ui.KeyEnter, unhandled)
-			c.OnWindowShortcut(0, ui.KeyEscape, unhandled)
-		}
-		// Clipboard completions dispatch these events against one built view.
-		frame := build
-		for _, send := range f.next {
-			c.WriteClipboardThen("", func(err error) {
-				if err != nil || frame != build {
-					t.Fatalf("input batch interrupted: builds %d, %d, error %v", frame, build, err)
-				}
-				send()
+	f.Harness = testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			if f.review {
+				annotation.Review(&f.state, d, annotation.ReviewOptions{
+					ReadOnlyFunc: f.readOnly.Get,
+					ReduceMotion: true,
+				})
+			} else {
+				annotation.Reader(&f.state, d, annotation.ReaderOptions{
+					Embedded:     surface == "embedded",
+					ReadOnlyFunc: f.readOnly.Get,
+					ReduceMotion: true,
+				})
+			}
+			handle := ui.Box().Style(s.Width(80), s.Height(30)).KeepFocus().Label("Drag item").Drag("item").OnClick(func() {})
+			handle.OverlayShortcut(ui.Ctrl|ui.Alt, ui.KeyEnter, func() {
+				f.unclaimed++
 			})
+		})
+		unhandled := func() {
+			if !f.readOnly.Peek() {
+				t.Fatal("annotation shortcut reached the window")
+			}
 		}
-		f.next = nil
-	}, 460, 720)
+		ui.Shortcut(ui.Ctrl, ui.KeyEnter, unhandled)
+		ui.Shortcut(ui.Super, ui.KeyEnter, unhandled)
+		ui.Shortcut(0, ui.KeyEscape, unhandled)
+	}, testkit.WithSize(460, 720))
 	f.SetLocale("en")
 	if err := f.Click(f.field); err != nil {
 		t.Fatal(err)
@@ -70,8 +74,9 @@ func openComment(t *testing.T, surface string) *commentEditor {
 }
 
 func (f *commentEditor) batch(events ...func()) {
-	f.next = events
-	f.Frame()
+	for _, send := range events {
+		send()
+	}
 }
 
 func (f *commentEditor) start()  { f.Compose("中文", 2) }
@@ -87,8 +92,8 @@ func (f *commentEditor) checkEditing(t *testing.T, text string) {
 		if notes := f.state.Notes(); len(notes) != 1 || notes[0].Comment != text {
 			t.Fatalf("editing notes = %+v, want a single comment %q", notes, text)
 		}
-	} else if f.state.Draft != text || len(f.state.Notes()) != 0 {
-		t.Fatalf("editing draft = %q, notes = %+v", f.state.Draft, f.state.Notes())
+	} else if f.state.Draft() != text || len(f.state.Notes()) != 0 {
+		t.Fatalf("editing draft = %q, notes = %+v", f.state.Draft(), f.state.Notes())
 	}
 }
 
@@ -109,8 +114,8 @@ func (f *commentEditor) checkFinished(t *testing.T, text string, collect bool) {
 		if len(notes) != 1 || notes[0].Comment != text {
 			t.Fatalf("notes = %+v, want a single comment %q", notes, text)
 		}
-	} else if len(notes) != 0 || f.state.Draft != "" {
-		t.Fatalf("cancel left notes = %+v, draft = %q", notes, f.state.Draft)
+	} else if len(notes) != 0 || f.state.Draft() != "" {
+		t.Fatalf("cancel left notes = %+v, draft = %q", notes, f.state.Draft())
 	}
 }
 
@@ -190,10 +195,10 @@ func TestCommentCompositionButtons(t *testing.T) {
 					if !ok {
 						t.Fatalf("missing %q", f.button)
 					}
-					x, y := r.X+r.W/2, r.Y+r.H/2
-					f.Press(x, y)
+					pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+					f.Press(pt, 0)
 					f.commit()
-					f.Release(x, y)
+					f.Release(pt)
 					f.checkEditing(t, "Draft中")
 					click()
 					f.checkFinished(t, "Draft中", true)
@@ -224,10 +229,10 @@ func TestCommentShortcutAfterDragCancel(t *testing.T) {
 		if !ok {
 			t.Fatal("missing drag source")
 		}
-		f.Press(r.X+4, r.Y+4)
-		f.Move(r.X+24, r.Y+4)
+		f.Press(ui.Point{X: r.X + 4, Y: r.Y + 4}, 0)
+		f.MoveTo(ui.Point{X: r.X + 24, Y: r.Y + 4})
 		f.Key(0, ui.KeyEscape)
-		f.Release(r.X+24, r.Y+4)
+		f.Release(ui.Point{X: r.X + 24, Y: r.Y + 4})
 		f.checkEditing(t, "Draft")
 		key := ui.KeyEnter
 		if mods == 0 {
@@ -245,24 +250,187 @@ func TestReadOnlyDiscardsPendingCommentAction(t *testing.T) {
 				f := openComment(t, surface)
 				f.start()
 				f.commit()
-				f.batch(func() {
-					if gesture == "shortcut" {
-						f.Key(ui.Ctrl, ui.KeyEnter)
-					} else if err := f.Click(f.button); err != nil {
-						t.Fatal(err)
+				if gesture == "button" {
+					r, ok := f.Find(f.button)
+					if !ok {
+						t.Fatalf("missing %q", f.button)
 					}
-				}, func() { f.readOnly = true })
-				f.readOnly = false
+					pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+					f.Press(pt, 0)
+					f.readOnly.Set(true)
+					f.Release(pt)
+				} else {
+					f.readOnly.Set(true)
+					f.Key(ui.Ctrl, ui.KeyEnter)
+				}
+				f.readOnly.Set(false)
 				f.Frame()
 				if f.review {
 					notes := f.state.Notes()
 					if len(notes) != 1 || notes[0].Comment != "Draft中" || f.Focused(f.field) {
 						t.Fatalf("read-only transition changed notes or focus: %+v", notes)
 					}
-				} else if f.state.Draft != "Draft中" || len(f.state.Notes()) != 0 {
-					t.Fatalf("unavailable reader accepted stale action: draft=%q notes=%+v", f.state.Draft, f.state.Notes())
+				} else if f.state.Draft() != "Draft中" || len(f.state.Notes()) != 0 {
+					t.Fatalf("unavailable reader accepted stale action: draft=%q notes=%+v", f.state.Draft(), f.state.Notes())
 				}
 			})
 		}
+	}
+}
+
+func TestCommentContentLayerCandidateKeysWithArrivalCount(t *testing.T) {
+	for _, surface := range []string{"floating", "embedded", "review"} {
+		t.Run(surface, func(t *testing.T) {
+			d := document(t, "v1")
+			var st annotation.State
+			if err := st.Select(d, selected("first", 0, 4)); err != nil {
+				t.Fatal(err)
+			}
+			st.SetDraft("Draft")
+			field := "Annotation comment"
+			review := surface == "review"
+			if review {
+				field = "Annotation 1"
+				if _, err := st.Collect(); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			arrived := 0
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputKeyDown && (ev.Key == ui.KeyEnter || ev.Key == ui.KeyEscape) {
+						arrived++
+					}
+				}).Children(func() {
+					if review {
+						annotation.Review(&st, d, annotation.ReviewOptions{ReduceMotion: true})
+					} else {
+						annotation.Reader(&st, d, annotation.ReaderOptions{
+							Embedded:     surface == "embedded",
+							ReduceMotion: true,
+						})
+					}
+				})
+			}, testkit.WithSize(460, 720))
+			tt.SetLocale("en")
+			if err := tt.Click(field); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(ui.Ctrl, ui.KeyEnd)
+			if !tt.Focused(field) {
+				t.Fatalf("precondition: %q not focused", field)
+			}
+
+			// Start IME composition and send unmodified Enter & Escape directly
+			// through KeyPress/KeyRelease (bypassing Tester.Key's platform filter).
+			tt.Compose("中文", 2)
+			for _, key := range []ui.Key{ui.KeyEnter, ui.KeyEscape} {
+				prev := arrived
+				tt.KeyPress(0, key)
+				tt.KeyRelease(0, key)
+				// Floating popovers live in an overlay layer above the root Column, so
+				// verify arrival via the non-floating surfaces and verify full state guard
+				// across all three surfaces.
+				if surface != "floating" && arrived != prev+1 {
+					t.Fatalf("unmodified %v did not reach content layer: arrived %d->%d", key, prev, arrived)
+				}
+				if _, ok := tt.AccessByRole(ui.RoleTextField, field); !ok || !tt.Focused(field) {
+					t.Fatalf("content-layer candidate %v lost focused editor", key)
+				}
+				if review {
+					if notes := st.Notes(); len(notes) != 1 || notes[0].Comment != "Draft" {
+						t.Fatalf("candidate %v mutated review comment: %+v", key, notes)
+					}
+				} else if st.Draft() != "Draft" || len(st.Notes()) != 0 {
+					t.Fatalf("candidate %v mutated draft or collected: draft=%q notes=%+v", key, st.Draft(), st.Notes())
+				}
+			}
+
+			// End composition: unmodified Enter must insert a newline, then Escape must finish/cancel.
+			tt.Compose("", 0)
+			tt.KeyPress(0, ui.KeyEnter)
+			tt.KeyRelease(0, ui.KeyEnter)
+			if review {
+				if notes := st.Notes(); len(notes) != 1 || notes[0].Comment != "Draft\n" {
+					t.Fatalf("post-composition Enter did not insert newline in review: %+v", notes)
+				}
+			} else if st.Draft() != "Draft\n" {
+				t.Fatalf("post-composition Enter did not insert newline in reader draft: %q", st.Draft())
+			}
+
+			tt.KeyPress(0, ui.KeyEscape)
+			tt.KeyRelease(0, ui.KeyEscape)
+			if _, ok := tt.AccessByRole(ui.RoleTextField, field); ok {
+				t.Fatal("post-composition Escape did not close comment editor")
+			}
+		})
+	}
+}
+
+func TestCommentSingleHandlerNoFrameCompositionSequencing(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		startBeforeKey bool
+		wantEditing    bool
+	}{
+		{"compose_then_escape_same_handler", true, true},
+		{"end_compose_then_escape_same_handler", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := document(t, "v1")
+			var st annotation.State
+			if err := st.Select(d, selected("first", 0, 4)); err != nil {
+				t.Fatal(err)
+			}
+			st.SetDraft("Draft")
+			order := make([]string, 0, 2)
+			arrived := 0
+			var tt *testkit.Harness
+			tt = testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputCompose {
+						order = append(order, "compose")
+					}
+					if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape {
+						order = append(order, "escape")
+						arrived++
+					}
+				}).Children(func() {
+					annotation.Reader(&st, d, annotation.ReaderOptions{
+						Embedded:     true,
+						ReduceMotion: true,
+					})
+					ui.Button("Drive").KeepFocus().OnClick(func() {
+						if tc.startBeforeKey {
+							tt.Compose("中文", 2)
+						} else {
+							tt.Compose("", 0)
+						}
+						tt.KeyPress(0, ui.KeyEscape)
+						tt.KeyRelease(0, ui.KeyEscape)
+					})
+				})
+			}, testkit.WithSize(460, 720))
+			tt.SetLocale("en")
+			if err := tt.Click("Annotation comment"); err != nil {
+				t.Fatal(err)
+			}
+			if !tc.startBeforeKey {
+				tt.Compose("中文", 2)
+			}
+			order = order[:0]
+			arrived = 0
+			if err := tt.Click("Drive"); err != nil {
+				t.Fatal(err)
+			}
+			if arrived != 1 || len(order) < 2 || order[0] != "compose" || order[1] != "escape" {
+				t.Fatalf("single-handler event order mismatch: arrived=%d order=%v", arrived, order)
+			}
+			_, stillOpen := tt.AccessByRole(ui.RoleTextField, "Annotation comment")
+			if stillOpen != tc.wantEditing {
+				t.Fatalf("single-handler editing=%t, want %t (draft=%q)", stillOpen, tc.wantEditing, st.Draft())
+			}
+		})
 	}
 }

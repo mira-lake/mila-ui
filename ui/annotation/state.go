@@ -45,32 +45,58 @@ type Feedback struct {
 }
 
 type noteUIState struct {
-	marker, editor, reading                          ui.Handle
-	number, label, openLabel, sourceLabel, cardLabel string
+	marker     handlepool.Slot
+	editor     handlepool.Slot
+	reading    handlepool.Slot
+	commentSig *ui.Signal[string]
+}
+
+func (u *noteUIState) release() {
+	if u == nil {
+		return
+	}
+	u.marker.Release()
+	u.editor.Release()
+	u.reading.Release()
+	u.commentSig = nil
 }
 
 var nextAnnotationStateID atomic.Uint64
 
 // State retains one document's notes, current selection comment and overall
-// message. Its zero value binds on the first Reader call, successful Select,
-// or Reset with a document. Keep one per document/window. Do not copy after use.
-// All mutations run on the owning UI thread. Hidden controls keep this state.
-// The host owns persistence and sending.
+// message. Its zero value is ready to use both off-window and inside mounted
+// views; all methods are nil-safe and reactive on their first tracked read.
+// State binds on the first Reader call, successful Select, or Reset with a
+// document. Keep one per document/window and do not copy after use. All
+// mutations run on the owning UI thread; hidden controls keep this state and
+// the host owns persistence and sending.
 type State struct {
-	Draft, Message  string
+	draft           string
+	message         string
 	core            annotationcore.State
 	doc             *Document
 	instanceID      uint64
-	ids             map[uint64]string
 	selectedScratch []annotationcore.SelectedSpan
 	diff            revisionDiff
 	diffScratch     []annotationcore.DiffRow
 	noteUI          map[uint64]*noteUIState
-	noteHandles     *handlepool.Pool
-	reader          ui.Handle
-	editor          ui.Handle
-	labelsLanguage  string
-	countLabel      string
+	readerSlot      handlepool.Slot
+	editorSlot      handlepool.Slot
+
+	version     uint64
+	draftGen    uint64
+	locSeq      uint64
+	commentVer  uint64
+	diffViewVal string
+
+	// Lazily initialized reactive signals (off-window safe).
+	versionSig    *ui.Signal[uint64]
+	draftSig      *ui.Signal[string]
+	messageSig    *ui.Signal[string]
+	draftGenSig   *ui.Signal[uint64]
+	locSeqSig     *ui.Signal[uint64]
+	commentVerSig *ui.Signal[uint64]
+	diffViewSig   *ui.Signal[string]
 }
 
 func mapCoreErr(err error) error {
@@ -107,6 +133,146 @@ func fromCoreFeedback(f annotationcore.Feedback) Feedback {
 	}
 }
 
+func (s *State) versionSignal() *ui.Signal[uint64] {
+	if s.versionSig == nil {
+		s.versionSig = ui.NewSignal(s.version)
+	}
+	return s.versionSig
+}
+
+func (s *State) draftSignal() *ui.Signal[string] {
+	if s.draftSig == nil {
+		s.draftSig = ui.NewSignal(s.draft)
+	}
+	return s.draftSig
+}
+
+func (s *State) messageSignal() *ui.Signal[string] {
+	if s.messageSig == nil {
+		s.messageSig = ui.NewSignal(s.message)
+	}
+	return s.messageSig
+}
+
+func (s *State) draftGenSignal() *ui.Signal[uint64] {
+	if s.draftGenSig == nil {
+		s.draftGenSig = ui.NewSignal(s.draftGen)
+	}
+	return s.draftGenSig
+}
+
+func (s *State) locSeqSignal() *ui.Signal[uint64] {
+	if s.locSeqSig == nil {
+		s.locSeqSig = ui.NewSignal(s.locSeq)
+	}
+	return s.locSeqSig
+}
+
+func (s *State) commentVerSignal() *ui.Signal[uint64] {
+	if s.commentVerSig == nil {
+		s.commentVerSig = ui.NewSignal(s.commentVer)
+	}
+	return s.commentVerSig
+}
+
+func (s *State) diffViewSignal() *ui.Signal[string] {
+	if s.diffViewSig == nil {
+		mode := *s.core.DiffViewModePtr()
+		s.diffViewVal = mode
+		s.diffViewSig = ui.NewSignal(mode)
+	}
+	return s.diffViewSig
+}
+
+func (s *State) setDiffView(mode string) {
+	if s == nil {
+		return
+	}
+	if mode == "" {
+		mode = annotationcore.DiffViewDocument
+	}
+	*s.core.DiffViewModePtr() = mode
+	s.diffViewVal = mode
+	if s.diffViewSig != nil && s.diffViewSig.Peek() != mode {
+		s.diffViewSig.Set(mode)
+	}
+	s.bumpVersion()
+}
+
+func (s *State) bumpVersion() {
+	if s == nil {
+		return
+	}
+	s.version++
+	if s.versionSig != nil {
+		s.versionSig.Set(s.version)
+	}
+}
+
+func (s *State) bumpDraftGen() {
+	if s == nil {
+		return
+	}
+	s.draftGen++
+	if s.draftGenSig != nil {
+		s.draftGenSig.Set(s.draftGen)
+	}
+}
+
+func (s *State) bumpLocSeq() {
+	if s == nil {
+		return
+	}
+	s.locSeq++
+	if s.locSeqSig != nil {
+		s.locSeqSig.Set(s.locSeq)
+	}
+}
+
+func (s *State) bumpCommentVer() {
+	if s == nil {
+		return
+	}
+	s.commentVer++
+	if s.commentVerSig != nil {
+		s.commentVerSig.Set(s.commentVer)
+	}
+}
+
+func (s *State) draftValue() string {
+	if s == nil {
+		return ""
+	}
+	if s.draftSig != nil {
+		return s.draftSig.Peek()
+	}
+	return s.draft
+}
+
+func (s *State) messageValue() string {
+	if s == nil {
+		return ""
+	}
+	if s.messageSig != nil {
+		return s.messageSig.Peek()
+	}
+	return s.message
+}
+
+func (s *State) setDraftInternal(text string) {
+	s.draft = text
+	if s.draftSig != nil && s.draftSig.Peek() != text {
+		s.draftSig.Set(text)
+	}
+}
+
+func (s *State) setMessageInternal(text string) {
+	s.message = text
+	if s.messageSig != nil && s.messageSig.Peek() != text {
+		s.messageSig.Set(text)
+	}
+}
+
 func (s *State) noteUIFor(id uint64) *noteUIState {
 	if s.noteUI == nil {
 		s.noteUI = make(map[uint64]*noteUIState)
@@ -119,29 +285,102 @@ func (s *State) noteUIFor(id uint64) *noteUIState {
 	return u
 }
 
+func (s *State) commentSignalFor(id uint64, initial string) *ui.Signal[string] {
+	u := s.noteUIFor(id)
+	if u.commentSig == nil {
+		u.commentSig = ui.NewSignal(initial)
+	}
+	return u.commentSig
+}
+
+// Draft returns the current uncollected selection comment text.
+func (s *State) Draft() string {
+	if s == nil {
+		return ""
+	}
+	return s.draftSignal().Get()
+}
+
+// SetDraft replaces the current uncollected selection comment text.
+func (s *State) SetDraft(text string) {
+	if s == nil {
+		return
+	}
+	s.setDraftInternal(text)
+}
+
+// Message returns the current overall feedback message.
+func (s *State) Message() string {
+	if s == nil {
+		return ""
+	}
+	return s.messageSignal().Get()
+}
+
+// SetMessage replaces the current overall feedback message.
+func (s *State) SetMessage(text string) {
+	if s == nil {
+		return
+	}
+	s.setMessageInternal(text)
+	s.bumpCommentVer()
+}
+
+// SelectedID returns the currently selected note ID, or zero when none.
+func (s *State) SelectedID() uint64 {
+	if s == nil {
+		return 0
+	}
+	_ = s.versionSignal().Get()
+	return s.core.SelectedID()
+}
+
+// HasSelection reports whether an uncollected selection input is currently open.
+func (s *State) HasSelection() bool {
+	if s == nil {
+		return false
+	}
+	_ = s.versionSignal().Get()
+	return s.core.HasOpenSelection()
+}
+
 // Reset explicitly replaces the current document and clears its notes/inputs.
 // Passing nil unbinds it. A later reader may bind another document. No history,
 // backup draft or automatic quote search is retained.
 func (s *State) Reset(d *Document) {
+	if s == nil {
+		return
+	}
 	for id, u := range s.noteUI {
-		s.releaseHandles(u)
+		u.release()
 		delete(s.noteUI, id)
 	}
 	s.doc = d
-	s.Draft, s.Message = "", ""
-	s.ids = nil
+	s.setDraftInternal("")
+	s.setMessageInternal("")
 	clear(s.selectedScratch[:cap(s.selectedScratch)])
 	s.selectedScratch = s.selectedScratch[:0]
 	s.diff = revisionDiff{}
 	clear(s.diffScratch[:cap(s.diffScratch)])
 	s.diffScratch = s.diffScratch[:0]
-	s.labelsLanguage = ""
 	s.core.Reset(d.coreDoc())
+	s.diffViewVal = annotationcore.DiffViewDocument
+	if s.diffViewSig != nil && s.diffViewSig.Peek() != annotationcore.DiffViewDocument {
+		s.diffViewSig.Set(annotationcore.DiffViewDocument)
+	}
+	s.bumpDraftGen()
+	s.bumpCommentVer()
+	s.bumpVersion()
 }
 
 // Notes returns a detached copy in document order. Equal ranges keep collection
 // order; displayed numbers may change when another note is inserted or removed.
 func (s *State) Notes() []Note {
+	if s == nil {
+		return nil
+	}
+	_ = s.versionSignal().Get()
+	_ = s.commentVerSignal().Get()
 	coreNotes := s.core.Notes()
 	if len(coreNotes) == 0 {
 		return nil
@@ -156,21 +395,35 @@ func (s *State) Notes() []Note {
 // Select replaces the current selection and draft. It never creates a numbered
 // note or starts a model request. A different document returns ErrDocumentChanged.
 func (s *State) Select(d *Document, r Range) error {
+	if s == nil {
+		return errors.New("annotation: state is required")
+	}
 	if err := s.core.Select(d.coreDoc(), toCoreRange(r)); err != nil {
 		return mapCoreErr(err)
 	}
 	if s.doc == nil {
 		s.doc = d
 	}
-	s.Draft = ""
+	s.setDraftInternal("")
+	s.bumpDraftGen()
+	s.bumpVersion()
 	return nil
 }
 
 // Cancel closes the uncollected selection comment. Existing notes and the overall
 // message remain with this document.
 func (s *State) Cancel() {
-	s.Draft = ""
+	if s == nil {
+		return
+	}
+	wasOpen := s.core.HasOpenSelection()
+	hadDraft := s.draftValue() != ""
+	s.setDraftInternal("")
 	s.core.Cancel()
+	if wasOpen || hadDraft {
+		s.bumpDraftGen()
+		s.bumpVersion()
+	}
 }
 
 // Add collects a nonblank comment against the bound document, without opening
@@ -178,81 +431,157 @@ func (s *State) Cancel() {
 // cross-paragraph ranges and keeps review/feedback in document order without
 // changing existing IDs.
 func (s *State) Add(r Range, comment string) (Note, error) {
+	if s == nil {
+		return Note{}, errors.New("annotation: state is required")
+	}
 	note, err := s.core.Add(toCoreRange(r), comment)
 	if err != nil {
 		return Note{}, err
 	}
-	s.labelsLanguage = ""
+	s.bumpCommentVer()
+	s.bumpVersion()
 	return fromCoreNote(note), nil
 }
 
 // Collect adds the current selection comment and closes its input only on success.
 func (s *State) Collect() (Note, error) {
-	note, err := s.core.Collect(s.Draft)
+	if s == nil {
+		return Note{}, errors.New("annotation: state is required")
+	}
+	note, err := s.core.Collect(s.draftValue())
 	if err != nil {
 		return Note{}, err
 	}
-	s.Draft = ""
-	s.labelsLanguage = ""
+	s.setDraftInternal("")
+	s.bumpDraftGen()
+	s.bumpCommentVer()
+	s.bumpVersion()
 	return fromCoreNote(note), nil
 }
 
 // Update replaces one current comment, including with blank text while editing.
 // Blank comments remain editable and are omitted from Feedback until filled.
 func (s *State) Update(id uint64, comment string) bool {
-	return s.core.Update(id, comment)
+	if s == nil {
+		return false
+	}
+	if !s.core.Update(id, comment) {
+		return false
+	}
+	if u := s.noteUI[id]; u != nil && u.commentSig != nil && u.commentSig.Peek() != comment {
+		u.commentSig.Set(comment)
+	}
+	s.bumpCommentVer()
+	return true
+}
+
+func (s *State) updateFromEditor(id uint64, comment string) {
+	if s == nil {
+		return
+	}
+	if s.core.Update(id, comment) {
+		s.bumpCommentVer()
+	}
 }
 
 // Remove deletes one note and its source highlight without renumbering its ID.
 func (s *State) Remove(id uint64) bool {
+	if s == nil {
+		return false
+	}
 	if !s.core.Remove(id) {
 		return false
 	}
 	if u := s.noteUI[id]; u != nil {
-		s.releaseHandles(u)
+		u.release()
 		delete(s.noteUI, id)
 	}
-	s.labelsLanguage = ""
+	s.bumpCommentVer()
+	s.bumpVersion()
 	return true
 }
 
-// LocateSource selects a note and requests its source marker when Reader is next
-// built. It does not replace the current draft or change document content.
-func (s *State) LocateSource(id uint64) bool { return s.core.LocateSource(id) }
+// LocateSource selects a note and requests its source marker in Reader. It does
+// not replace the current draft or change document content.
+func (s *State) LocateSource(id uint64) bool {
+	if s == nil {
+		return false
+	}
+	if !s.core.LocateSource(id) {
+		return false
+	}
+	s.bumpLocSeq()
+	s.bumpVersion()
+	return true
+}
 
-// LocateNote selects a note and requests its quote in the next Review build.
-func (s *State) LocateNote(id uint64) bool { return s.core.LocateNote(id) }
+// LocateNote selects a note and requests its quote in Review.
+func (s *State) LocateNote(id uint64) bool {
+	if s == nil {
+		return false
+	}
+	if !s.core.LocateNote(id) {
+		return false
+	}
+	s.bumpLocSeq()
+	s.bumpVersion()
+	return true
+}
+
+func (s *State) toggleExpanded(id uint64) bool {
+	if s == nil || !s.core.ToggleExpanded(id) {
+		return false
+	}
+	s.bumpVersion()
+	return true
+}
+
+func (s *State) beginEditing(id uint64) bool {
+	if s == nil || !s.core.BeginEditing(id) {
+		return false
+	}
+	s.bumpVersion()
+	return true
+}
+
+func (s *State) finishEditing() {
+	if s == nil {
+		return
+	}
+	if prev := s.core.FinishEditing(); prev != 0 {
+		if u := s.noteUI[prev]; u != nil {
+			u.editor.CancelFocus()
+		}
+		s.bumpVersion()
+	}
+}
 
 // Feedback snapshots nonblank notes and the overall message for this exact
 // document. It rejects an empty submission or changed source, and leaves all
 // edits intact. The host decides when a real receipt permits clearing them.
 func (s *State) Feedback(current *Document) (Feedback, error) {
-	f, err := s.core.Feedback(current.coreDoc(), s.Message)
+	if s == nil {
+		return Feedback{}, errors.New("annotation: state is required")
+	}
+	_ = s.versionSignal().Get()
+	_ = s.commentVerSignal().Get()
+	msg := s.messageSignal().Get()
+	f, err := s.core.Feedback(current.coreDoc(), msg)
 	if err != nil {
 		return Feedback{}, mapCoreErr(err)
 	}
 	return fromCoreFeedback(f), nil
 }
 
-func (s *State) bindNote(c *ui.Context, e ui.Element, handle *ui.Handle) ui.Element {
-	if *handle == (ui.Handle{}) {
-		s.noteHandles = handlepool.For(c)
-		*handle = s.noteHandles.Take()
-	}
-	return e.Bind(handle)
-}
-
-func (s *State) releaseHandles(u *noteUIState) {
-	if s.noteHandles != nil {
-		s.noteHandles.Put(u.marker)
-		s.noteHandles.Put(u.editor)
-		s.noteHandles.Put(u.reading)
-	}
-}
-
 func (s *State) unmountReader() {
+	if s == nil {
+		return
+	}
+	wasNotice := s.core.SetReaderNoticeVisible(false)
+	_ = wasNotice
 	s.core.UnmountReader()
 	s.diff = revisionDiff{}
 	clear(s.diffScratch[:cap(s.diffScratch)])
 	s.diffScratch = s.diffScratch[:0]
+	s.bumpVersion()
 }

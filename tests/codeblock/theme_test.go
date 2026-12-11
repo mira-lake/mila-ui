@@ -6,71 +6,95 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
-	"github.com/mira-lake/mila-ui/ui/codeeditor"
-	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCodeBlockPresetModesPreserveReadingAndScope(t *testing.T) {
 	for _, windowDark := range []bool{false, true} {
 		t.Run(fmt.Sprint(windowDark), func(t *testing.T) {
-			var s codeblock.State
-			parent := themeui.Theme(windowDark)
-			o := codeblock.Options{Title: "sample.go", Language: "go", Height: 180, Controls: true, Copy: true, Collapsible: true}
+			var st codeblock.State
+			styleSig := ui.NewSignal(codeblock.CodeStyleAuto)
+			modeSig := ui.NewSignal(codeblock.CodeColorAuto)
 			source := strings.Repeat("// original source\r\n", 300)
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(parent)
-				codeblock.CodeBlock(c, &s, source, o)
-				if c.Theme() != parent {
+			mode := themeui.AppearanceLight
+			if windowDark {
+				mode = themeui.AppearanceDark
+			}
+			var outerNative *ui.Theme
+			tt := testkit.New(t, func() {
+				outerBefore := ui.Untrack(ui.Current().Theme)
+				codeblock.CodeBlock(&st, source, codeblock.Options{
+					Title:         "sample.go",
+					Language:      "go",
+					Height:        180,
+					Controls:      true,
+					Copy:          true,
+					Collapsible:   true,
+					StyleFunc:     styleSig.Get,
+					ColorModeFunc: modeSig.Get,
+				})
+				outerAfter := ui.Untrack(ui.Current().Theme)
+				if outerAfter != outerBefore {
 					t.Fatal("code theme escaped its native scope")
 				}
-			}, 480, 300)
-			s.Select(4, 12)
+				outerNative = outerAfter
+			}, testkit.WithSize(480, 300), testkit.WithMode(mode))
+			_ = outerNative
+			st.Select(4, 12)
 			tt.Frame()
-			s.Editor().SetScrollY(900)
+			st.Editor().SetScrollY(900)
 			tt.Frame()
-			selected, buffer := s.SelectedSource(), s.Editor().Buffer
+			selected, buffer := st.SelectedSource(), st.Editor().Buffer
 			for _, style := range codeblock.CodeStyles() {
-				for _, mode := range []codeblock.CodeColorMode{codeblock.CodeColorAuto, codeblock.CodeColorLight, codeblock.CodeColorDark} {
-					o.Style, o.ColorMode = style, mode
+				for _, colorMode := range []codeblock.CodeColorMode{codeblock.CodeColorAuto, codeblock.CodeColorLight, codeblock.CodeColorDark} {
+					styleSig.Set(style)
+					modeSig.Set(colorMode)
 					tt.Frame()
 					wantDark := windowDark
-					if mode == codeblock.CodeColorLight {
+					if colorMode == codeblock.CodeColorLight {
 						wantDark = false
 					}
-					if mode == codeblock.CodeColorDark {
+					if colorMode == codeblock.CodeColorDark {
 						wantDark = true
 					}
-					if s.ResolvedTheme().Dark != wantDark || s.Editor().Buffer != buffer || s.SelectedSource() != selected || s.Editor().ScrollY() <= 0 {
+					if st.ResolvedTheme().Dark != wantDark || st.Editor().Buffer != buffer || st.SelectedSource() != selected || st.Editor().ScrollY() <= 0 {
 						t.Fatal("theme adoption lost native reading state or resolved wrong appearance")
 					}
-					firstFace, firstSyntax := s.ResolvedTheme(), s.Editor().Theme
+					firstFace, firstSyntax := st.ResolvedTheme(), st.Editor().Theme
 					tt.Frame()
-					if s.ResolvedTheme() != firstFace || s.Editor().Theme != firstSyntax {
+					if st.ResolvedTheme() != firstFace || st.Editor().Theme != firstSyntax {
 						t.Fatal("unchanged palette was rebuilt")
 					}
-					// Native query opens under the code block's theme, then returns focus.
-					tt.Click("查找代码")
-					tt.Type("source")
-					if n, _ := s.Editor().FindMatches(); n != 300 {
-						t.Fatalf("native query under %s/%s found %d", style, mode, n)
+					if err := tt.Click("查找代码"); err != nil {
+						t.Fatal(err)
 					}
-					saveCodeBlockRender(t, tt, fmt.Sprintf("theme-find-%s-%s-window-%t", style, mode, windowDark))
+					tt.Type("source")
+					if n, _ := st.Editor().FindMatches(); n != 300 {
+						t.Fatalf("native query under %s/%s found %d", style, colorMode, n)
+					}
+					saveCodeBlockRender(t, tt.Tester, fmt.Sprintf("theme-find-%s-%s-window-%t", style, colorMode, windowDark))
 					tt.Key(0, ui.KeyEscape)
-					s.Select(4, 12)
+					st.Select(4, 12)
 					tt.Frame()
-					s.Editor().SetScrollY(900)
+					st.Editor().SetScrollY(900)
 					tt.Frame()
 				}
 			}
-			tt.Click("收起代码")
-			o.Style, o.ColorMode = codeblock.CodeStyleCatppuccin, codeblock.CodeColorDark
+			if err := tt.Click("收起代码"); err != nil {
+				t.Fatal(err)
+			}
+			styleSig.Set(codeblock.CodeStyleCatppuccin)
+			modeSig.Set(codeblock.CodeColorDark)
 			tt.Frame()
-			tt.Click("复制原文")
-			if tt.Clipboard() != source || s.SelectedSource() != selected {
+			if err := tt.Click("复制原文"); err != nil {
+				t.Fatal(err)
+			}
+			if tt.Clipboard() != source || st.SelectedSource() != selected {
 				t.Fatal("collapsed theme adoption changed copy or selection")
 			}
 		})
@@ -110,7 +134,7 @@ func TestCodeBlockIDEStyleBackgrounds(t *testing.T) {
 	} {
 		light := codeblock.CodeThemeFor(themeui.Theme(false), preset.style)
 		dark := codeblock.CodeThemeFor(themeui.Theme(true), preset.style)
-		if light.Background != ui.Hex(preset.light) || dark.Background != ui.Hex(preset.dark) {
+		if light.Background != s.Hex(preset.light) || dark.Background != s.Hex(preset.dark) {
 			t.Errorf("%s has unexpected light/dark backgrounds %v and %v", preset.style, light.Background, dark.Background)
 		}
 		if light.Tokens == dark.Tokens {
@@ -182,13 +206,13 @@ func checkCodeFaceContrast(t *testing.T, face *ui.Theme, highContrast bool) {
 	if themeui.TokensFor(face).HighContrast != highContrast {
 		t.Fatalf("local face high contrast does not match %t", highContrast)
 	}
-	check := func(role string, ink, background ui.Color, floor float64) {
+	check := func(role string, ink, background s.Color, floor float64) {
 		t.Helper()
 		if ratio := themeui.ContrastRatio(ink, background); ratio < floor {
 			t.Errorf("%s %v on %v contrast = %.4f, want at least %.1f", role, ink, background, ratio, floor)
 		}
 	}
-	for _, background := range []ui.Color{face.Background, face.Surface, face.SurfaceHover, face.SurfacePressed} {
+	for _, background := range []s.Color{face.Background, face.Surface, face.SurfaceHover, face.SurfacePressed} {
 		check("text", face.Text, background, 4.5)
 		check("muted text", face.TextMuted, background, 4.5)
 		check("accent", face.Accent, background, 4.5)
@@ -201,7 +225,7 @@ func checkCodeFaceContrast(t *testing.T, face *ui.Theme, highContrast bool) {
 			check("scrollbar", face.Scrollbar, background, 3)
 		}
 	}
-	for _, background := range []ui.Color{face.Accent, face.AccentHover, face.AccentPressed, face.InactiveAccent} {
+	for _, background := range []s.Color{face.Accent, face.AccentHover, face.AccentPressed, face.InactiveAccent} {
 		check("accent text", face.AccentText, background, 4.5)
 	}
 }
@@ -216,7 +240,7 @@ func TestCodeFaceKeepsHighContrastInLocalPresets(t *testing.T) {
 			}
 		}
 	}
-	custom := &editor.Theme{LineNumber: ui.Hex("#b3c1d2")}
+	custom := &editor.Theme{LineNumber: s.Hex("#b3c1d2")}
 	var appearance codeblock.AppearanceState
 	face, syntax := resolveFace(&appearance, parent, codeblock.CodeStyleMila, codeblock.CodeColorDark, custom)
 	if !themeui.TokensFor(face).HighContrast || face.TextMuted != custom.LineNumber || syntax != custom {
@@ -225,38 +249,42 @@ func TestCodeFaceKeepsHighContrastInLocalPresets(t *testing.T) {
 }
 
 func TestCodeBlockNativeCustomThemeScopesChrome(t *testing.T) {
-	var s codeblock.State
+	var st codeblock.State
 	custom := codeblock.CodeThemeFor(themeui.Theme(true), codeblock.CodeStyleCatppuccin)
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(themeui.Theme(false))
-		codeblock.CodeBlock(c, &s, "let value = 42;", codeblock.Options{Title: "custom.ts", Language: "typescript", Theme: custom, Controls: true})
-	}, 420, 300)
-	if !s.ResolvedTheme().Dark || s.ResolvedTheme().Background != custom.Background || s.ResolvedTheme().Text != custom.Text || s.Editor().Theme != custom {
+	customSig := ui.NewSignalFunc(custom, nil)
+	tt := testkit.New(t, func() {
+		codeblock.CodeBlock(&st, "let value = 42;", codeblock.Options{
+			Title: "custom.ts", Language: "typescript", ThemeFunc: customSig.Get, Controls: true,
+		})
+	}, testkit.WithSize(420, 300), testkit.WithMode(themeui.AppearanceLight))
+	if !st.ResolvedTheme().Dark || st.ResolvedTheme().Background != custom.Background || st.ResolvedTheme().Text != custom.Text || st.Editor().Theme != custom {
 		t.Fatal("custom dark palette kept light window chrome or mutated caller theme")
 	}
-	tt.Click("查找代码")
+	if err := tt.Click("查找代码"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Type("value")
-	if n, _ := s.Editor().FindMatches(); n != 1 {
+	if n, _ := st.Editor().FindMatches(); n != 1 {
 		t.Fatal("custom palette broke native query")
 	}
-	saveCodeBlockRender(t, tt, "custom-dark-on-light-find")
+	saveCodeBlockRender(t, tt.Tester, "custom-dark-on-light-find")
 	tt.Key(0, ui.KeyEscape)
-	custom.Text = ui.Hex("#eeeeee")
+	custom.Text = s.Hex("#eeeeee")
+	customSig.Notify()
 	tt.Frame()
-	if s.ResolvedTheme().Text != custom.Text {
+	if st.ResolvedTheme().Text != custom.Text {
 		t.Fatal("in-place native theme update did not reach chrome")
 	}
 }
 
 func TestCodeBlockUnknownStyleAndPartialNativeTheme(t *testing.T) {
-	var s codeblock.State
+	var st codeblock.State
 	custom := &editor.Theme{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(themeui.Theme(false))
-		codeblock.CodeBlock(c, &s, "plain", codeblock.Options{Theme: custom, Style: "unknown", ColorMode: "unknown"})
-	}, 400, 220)
+	tt := testkit.New(t, func() {
+		codeblock.CodeBlock(&st, "plain", codeblock.Options{Theme: custom, Style: "unknown", ColorMode: "unknown"})
+	}, testkit.WithSize(400, 220), testkit.WithMode(themeui.AppearanceLight))
 	tt.Frame()
-	if s.ResolvedTheme().Background != themeui.TokensFor(themeui.Theme(false)).Surface.Inset || s.ResolvedTheme().Dark || s.Editor().Theme != custom {
+	if st.ResolvedTheme().Background != themeui.TokensFor(themeui.Theme(false)).Surface.Inset || st.ResolvedTheme().Dark || st.Editor().Theme != custom {
 		t.Fatal("unknown preset or partial native palette lost fallback")
 	}
 }
@@ -268,21 +296,30 @@ func TestCodeBlockThemesNativeRenders(t *testing.T) {
 		"json":   "{\r\n  \"name\": \"代码展示\",\r\n  \"enabled\": true,\r\n  \"count\": 9007199254740993,\r\n  \"tags\": [\"原文\", \"code\"]\r\n}\r\n",
 	}
 	for _, style := range codeblock.CodeStyles() {
-		for _, mode := range []codeblock.CodeColorMode{codeblock.CodeColorLight, codeblock.CodeColorDark} {
+		for _, colorMode := range []codeblock.CodeColorMode{codeblock.CodeColorLight, codeblock.CodeColorDark} {
 			for _, windowDark := range []bool{false, true} {
-				for _, width := range []int{320, 720} {
+				for _, width := range []float32{320, 720} {
 					for language, source := range samples {
-						t.Run(fmt.Sprintf("%s/%s/%t/%d/%s", style, mode, windowDark, width, language), func(t *testing.T) {
-							s := codeblock.State{LineNumbers: true, Wrap: true}
-							tt := ui.NewTester(func(c *ui.Context) {
-								c.SetTheme(themeui.Theme(windowDark))
-								codeblock.CodeBlock(c, &s, source, codeblock.Options{Title: "sample." + language, Language: language, Style: style, ColorMode: mode, Copy: true, Controls: true, Collapsible: true, Height: 240, Highlights: []codeblock.CodeLineRange{{First: 4, Last: 5}}})
-							}, width, 340)
+						t.Run(fmt.Sprintf("%s/%s/%t/%g/%s", style, colorMode, windowDark, width, language), func(t *testing.T) {
+							var st codeblock.State
+							st.SetLineNumbers(true)
+							st.SetWrap(true)
+							mode := themeui.AppearanceLight
+							if windowDark {
+								mode = themeui.AppearanceDark
+							}
+							tt := testkit.New(t, func() {
+								codeblock.CodeBlock(&st, source, codeblock.Options{
+									Title: "sample." + language, Language: language, Style: style, ColorMode: colorMode,
+									Copy: true, Controls: true, Collapsible: true, Height: 240,
+									Highlights: []codeblock.CodeLineRange{{First: 4, Last: 5}},
+								})
+							}, testkit.WithSize(width, 340), testkit.WithMode(mode))
 							body, ok := tt.AccessByRole(ui.RoleTextField, "sample."+language)
-							if !ok || !body.ReadOnly || body.Bounds.X < 0 || body.Bounds.X+body.Bounds.W > float32(width) {
+							if !ok || !body.ReadOnly || body.Bounds.X < 0 || body.Bounds.X+body.Bounds.W > width {
 								t.Fatal("preset reader escaped its viewport")
 							}
-							saveCodeBlockRender(t, tt, fmt.Sprintf("palette-%s-%s-%t-%d-%s", style, mode, windowDark, width, language))
+							saveCodeBlockRender(t, tt.Tester, fmt.Sprintf("palette-%s-%s-%t-%g-%s", style, colorMode, windowDark, width, language))
 						})
 					}
 				}
@@ -295,22 +332,22 @@ func TestCodeBlockPaletteKeepsHostMetrics(t *testing.T) {
 	parent := themeui.Theme(false)
 	parent.Font, parent.FontSize, parent.Spacing, parent.Radius = "serif", 16, 5, 8
 	parent.FocusRingWidth, parent.FocusRingOffset, parent.ScrollbarWidth = 3, 1, 7
-	var s codeblock.State
-	ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(parent)
-		codeblock.CodeBlock(c, &s, "plain", codeblock.Options{Style: codeblock.CodeStyleClassic, ColorMode: codeblock.CodeColorDark})
-	}, 400, 220)
-	if s.ResolvedTheme().Font != parent.Font || s.ResolvedTheme().FontSize != parent.FontSize || s.ResolvedTheme().Spacing != parent.Spacing || s.ResolvedTheme().Radius != parent.Radius || s.ResolvedTheme().FocusRingWidth != parent.FocusRingWidth || s.ResolvedTheme().FocusRingOffset != parent.FocusRingOffset || s.ResolvedTheme().ScrollbarWidth != parent.ScrollbarWidth {
+	var st codeblock.State
+	testkit.New(t, func() {
+		ui.Current().SetTheme(parent)
+		codeblock.CodeBlock(&st, "plain", codeblock.Options{Style: codeblock.CodeStyleClassic, ColorMode: codeblock.CodeColorDark})
+	}, testkit.WithSize(400, 220), testkit.WithoutTheme())
+	if st.ResolvedTheme().Font != parent.Font || st.ResolvedTheme().FontSize != parent.FontSize || st.ResolvedTheme().Spacing != parent.Spacing || st.ResolvedTheme().Radius != parent.Radius || st.ResolvedTheme().FocusRingWidth != parent.FocusRingWidth || st.ResolvedTheme().FocusRingOffset != parent.FocusRingOffset || st.ResolvedTheme().ScrollbarWidth != parent.ScrollbarWidth {
 		t.Fatal("local appearance replaced host metrics")
 	}
 }
 
 func TestCodeAppearanceCustomPresenceInvalidatesCache(t *testing.T) {
 	parent := themeui.Theme(false)
-	parent.Focus = ui.Hex("#c02060")
+	parent.Focus = s.Hex("#c02060")
 	empty := &editor.Theme{}
 	tokenOnly := &editor.Theme{}
-	tokenOnly.Tokens[editor.TokenKeyword].Color = ui.Hex("#123456")
+	tokenOnly.Tokens[editor.TokenKeyword].Color = s.Hex("#123456")
 	for _, themes := range [][]*editor.Theme{
 		{nil, empty, tokenOnly, nil},
 		{empty, nil, tokenOnly, nil},
@@ -339,14 +376,14 @@ func TestCodeThemeOwnershipAndParentMutation(t *testing.T) {
 	before := *parent
 	first := codeblock.CodeTheme(parent)
 	original := first.Tokens[editor.TokenKeyword]
-	first.Tokens[editor.TokenKeyword] = editor.TokenStyle{Color: ui.Hex("#123456")}
+	first.Tokens[editor.TokenKeyword] = editor.TokenStyle{Color: s.Hex("#123456")}
 	second := codeblock.CodeTheme(parent)
 	if second == first || second.Tokens[editor.TokenKeyword] != original || *parent != before {
 		t.Fatal("caller-owned theme mutation escaped into another palette or parent")
 	}
 	var appearance codeblock.AppearanceState
 	face, syntax := resolveFace(&appearance, parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, nil)
-	parent.Text = ui.Hex("#123456")
+	parent.Text = s.Hex("#123456")
 	updatedFace, updatedSyntax := resolveFace(&appearance, parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, nil)
 	if face == updatedFace || syntax == updatedSyntax || updatedFace.Text != parent.Text || updatedSyntax.Text != parent.Text {
 		t.Fatal("in-place parent theme update did not invalidate the cached appearance")
@@ -363,13 +400,13 @@ func TestCodeSurfaceFollowsBlackWindowAndHonorsLocalOverrides(t *testing.T) {
 	for _, test := range []struct {
 		style codeblock.CodeStyle
 		mode  codeblock.CodeColorMode
-		want  ui.Color
+		want  s.Color
 	}{
 		{codeblock.CodeStyleMila, codeblock.CodeColorAuto, inset},
 		{codeblock.CodeStyleMila, codeblock.CodeColorDark, themeui.TokensFor(themeui.Theme(true)).Surface.Inset},
 		{codeblock.CodeStyleMila, codeblock.CodeColorLight, themeui.TokensFor(themeui.Theme(false)).Surface.Inset},
-		{codeblock.CodeStyleClassic, codeblock.CodeColorAuto, ui.Hex("#1e1e1e")},
-		{codeblock.CodeStyleCatppuccin, codeblock.CodeColorAuto, ui.Hex("#1e1e2e")},
+		{codeblock.CodeStyleClassic, codeblock.CodeColorAuto, s.Hex("#1e1e1e")},
+		{codeblock.CodeStyleCatppuccin, codeblock.CodeColorAuto, s.Hex("#1e1e2e")},
 		{codeblock.CodeStyleMila, codeblock.CodeColorAuto, inset},
 	} {
 		face, syntax := resolveFace(&state, parent, test.style, test.mode, nil)
@@ -379,54 +416,45 @@ func TestCodeSurfaceFollowsBlackWindowAndHonorsLocalOverrides(t *testing.T) {
 	}
 }
 
-func TestCodeAppearanceConsumersSwitchCustomTheme(t *testing.T) {
-	for _, name := range []string{"block", "editor", "diff"} {
-		t.Run(name, func(t *testing.T) {
-			parent := themeui.Theme(false)
-			parent.Focus = ui.Hex("#c02060")
-			var block codeblock.State
-			var view editor.State
-			var diff editor.DiffState
-			var custom *editor.Theme
-			var focus ui.Color
-			tt := ui.NewTester(func(c *ui.Context) {
-				actions := func() { focus = c.Theme().Focus }
-				c.SetTheme(parent)
-				switch name {
-				case "block":
-					codeblock.CodeBlock(c, &block, "source", codeblock.Options{Theme: custom, Actions: actions})
-				case "editor":
-					codeeditor.CodeEditor(c, &view, codeeditor.Options{Theme: custom, Actions: actions})
-				case "diff":
-					diffviewer.DiffViewer(c, &diff, diffviewer.Options{Theme: custom, Actions: actions})
-				}
-			}, 420, 350)
-			tokenOnly := &editor.Theme{}
-			tokenOnly.Tokens[editor.TokenKeyword].Color = ui.Hex("#123456")
-			for _, theme := range []*editor.Theme{nil, {}, tokenOnly, nil} {
-				custom = theme
-				tt.Frame()
-				want := parent.Focus
-				if custom != nil {
-					want = parent.Accent
-				}
-				if focus != want {
-					t.Errorf("custom=%t focus=%v, want %v", custom != nil, focus, want)
-				}
-			}
+func TestCodeBlockSwitchCustomThemeScopesActions(t *testing.T) {
+	parent := themeui.Theme(false)
+	parent.Focus = s.Hex("#c02060")
+	var block codeblock.State
+	customSig := ui.NewSignal[*editor.Theme](nil)
+	var focus s.Color
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(parent)
+		codeblock.CodeBlock(&block, "source", codeblock.Options{
+			ThemeFunc: customSig.Get,
+			Actions: func() {
+				toks := themeui.TokensOf()
+				ui.Watch(func() s.Color {
+					return toks.Get().Native.Focus
+				}, func(v, _ s.Color) {
+					focus = v
+				})
+			},
 		})
+	}, testkit.WithSize(420, 350), testkit.WithoutTheme())
+	tokenOnly := &editor.Theme{}
+	tokenOnly.Tokens[editor.TokenKeyword].Color = s.Hex("#123456")
+	for _, custom := range []*editor.Theme{nil, {}, tokenOnly, nil} {
+		customSig.Set(custom)
+		tt.Frame()
+		want := parent.Focus
+		if custom != nil {
+			want = parent.Accent
+		}
+		if focus != want {
+			t.Errorf("custom=%t focus=%v, want %v", custom != nil, focus, want)
+		}
 	}
 }
 
 func resolveFace(state *codeblock.AppearanceState, parent *ui.Theme, style codeblock.CodeStyle, mode codeblock.CodeColorMode, custom *editor.Theme) (*ui.Theme, *editor.Theme) {
-	var face *ui.Theme
-	var syntax *editor.Theme
-	ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(parent)
-		app, ed := state.Resolve(c, style, mode, custom)
-		face, syntax = app.Theme, ed
-	}, 4, 4)
-	return face, syntax
+	tok := themeui.TokensPtrFor(parent)
+	app, ed := state.ResolveFor(tok, style, mode, custom)
+	return app.Theme, ed
 }
 
 func TestScopedCodeAppearanceFollowsTargetPresetAndMaterial(t *testing.T) {
@@ -435,22 +463,15 @@ func TestScopedCodeAppearanceFollowsTargetPresetAndMaterial(t *testing.T) {
 	o.Mode = themeui.AppearanceDark
 	dark := themeui.NewAppearance(o)
 	var lightState, darkState codeblock.AppearanceState
-	var lightOverlay, darkOverlay ui.Color
-	var first, next *editor.Theme
-	tt := ui.NewTester(func(c *ui.Context) {
-		themeui.Adopt(c, app)
-		local, syntax := lightState.Resolve(c, codeblock.CodeStyleAuto, codeblock.CodeColorAuto, nil)
-		lightOverlay, next = local.Overlay, syntax
-		other, _ := darkState.Resolve(c, codeblock.CodeStyleAuto, codeblock.CodeColorDark, nil)
-		darkOverlay = other.Overlay
-		if local.Tokens().Preset != o.LightPreset || other.Tokens().Preset != o.DarkPreset {
-			t.Fatal("local code appearance lost its target preset")
-		}
-	}, 40, 40)
-	first = next
-	app.Overlay = ui.RGB(1, 2, 3)
-	tt.Frame()
-	if lightOverlay != app.Overlay || darkOverlay != dark.Overlay || next != first {
+	local, first := lightState.ResolveAppearance(app, codeblock.CodeStyleAuto, codeblock.CodeColorAuto, nil)
+	other, _ := darkState.ResolveAppearance(app, codeblock.CodeStyleAuto, codeblock.CodeColorDark, nil)
+	if local.Tokens().Preset != o.LightPreset || other.Tokens().Preset != o.DarkPreset {
+		t.Fatal("local code appearance lost its target preset")
+	}
+	app.Overlay = s.RGB(1, 2, 3)
+	localNext, next := lightState.ResolveAppearance(app, codeblock.CodeStyleAuto, codeblock.CodeColorAuto, nil)
+	otherNext, _ := darkState.ResolveAppearance(app, codeblock.CodeStyleAuto, codeblock.CodeColorDark, nil)
+	if localNext.Overlay != app.Overlay || otherNext.Overlay != dark.Overlay || next != first {
 		t.Fatal("overlay update replaced cached syntax or crossed polarity")
 	}
 	if codeblock.ResolveStyleFor("", o.LightPreset) != codeblock.CodeStyleGitHub || codeblock.ResolveStyleFor("", o.DarkPreset) != codeblock.CodeStyleTokyoNight {

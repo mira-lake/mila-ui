@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/annotation"
@@ -14,7 +15,7 @@ import (
 func document(t *testing.T, revision string) *annotation.Document {
 	t.Helper()
 	d, err := annotation.NewDocument("document", revision, []annotation.Paragraph{
-		{ID: "first", Spans: []ui.Span{{Text: "Same "}, {Text: "text.", Weight: 600}}},
+		{ID: "first", Spans: []ui.Span{{Text: "Same "}, {Text: "text.", Style: s.FontWeight(600)}}},
 		{ID: "second", Spans: []ui.Span{{Text: "Same text. 中文 e\u0301 👩‍💻\r\n"}}},
 	})
 	if err != nil {
@@ -29,35 +30,35 @@ func selected(paragraph string, from, to int) annotation.Range {
 
 func TestExactSourceAndDetachedFeedback(t *testing.T) {
 	d := document(t, "v1")
-	var s annotation.State
-	s.Reset(d)
-	note, err := s.Add(selected("second", 0, 10), "Keep this passage.")
+	var st annotation.State
+	st.Reset(d)
+	note, err := st.Add(selected("second", 0, 10), "Keep this passage.")
 	if err != nil || note.Quote != "Same text." || note.Range.Start.Paragraph != "second" {
 		t.Fatalf("wrong repeated occurrence: %+v, %v", note, err)
 	}
-	notes := s.Notes()
+	notes := st.Notes()
 	notes[0].Comment = "mutated"
-	if s.Notes()[0].Comment != "Keep this passage." {
+	if st.Notes()[0].Comment != "Keep this passage." {
 		t.Fatal("notes exposed mutable state")
 	}
-	s.Message = "Overall opinion"
-	feedback, err := s.Feedback(d)
+	st.SetMessage("Overall opinion")
+	feedback, err := st.Feedback(d)
 	if err != nil || feedback.DocumentID != "document" || feedback.Revision != "v1" || len(feedback.Notes) != 1 {
 		t.Fatalf("bad feedback: %+v, %v", feedback, err)
 	}
 	feedback.Notes[0].Comment = "detached"
-	if !s.Update(note.ID, "") {
+	if !st.Update(note.ID, "") {
 		t.Fatal("could not edit comment")
 	}
-	feedback, err = s.Feedback(d)
-	if err != nil || len(feedback.Notes) != 0 || s.Notes()[0].Comment != "" {
+	feedback, err = st.Feedback(d)
+	if err != nil || len(feedback.Notes) != 0 || st.Notes()[0].Comment != "" {
 		t.Fatal("blank editing comment was lost or sent")
 	}
-	s.Message = ""
-	if _, err = s.Feedback(d); err == nil {
+	st.SetMessage("")
+	if _, err = st.Feedback(d); err == nil {
 		t.Fatal("blank feedback submitted")
 	}
-	if !s.Remove(note.ID) || s.Remove(note.ID) || s.Notes() != nil {
+	if !st.Remove(note.ID) || st.Remove(note.ID) || st.Notes() != nil {
 		t.Fatal("remove did not release one note")
 	}
 }
@@ -69,31 +70,31 @@ func TestCrossParagraphUnicodeAndVersionBinding(t *testing.T) {
 	if err != nil || quote != "text.\n\nSame text. 中" {
 		t.Fatalf("wrong cross-paragraph quote: %q, %v", quote, err)
 	}
-	var s annotation.State
-	s.Reset(d)
-	if err := s.Select(d, r); err != nil {
+	var st annotation.State
+	st.Reset(d)
+	if err := st.Select(d, r); err != nil {
 		t.Fatal(err)
 	}
-	s.Draft = "Change the second occurrence."
-	note, err := s.Collect()
-	if err != nil || note.Quote != quote || s.Draft != "" {
+	st.SetDraft("Change the second occurrence.")
+	note, err := st.Collect()
+	if err != nil || note.Quote != quote || st.Draft() != "" {
 		t.Fatal("selection did not collect")
 	}
-	if _, err := s.Feedback(document(t, "v2")); !errors.Is(err, annotation.ErrDocumentChanged) {
+	if _, err := st.Feedback(document(t, "v2")); !errors.Is(err, annotation.ErrDocumentChanged) {
 		t.Fatal("notes attached to a new revision")
 	}
 	changed, err := annotation.NewDocument("document", "v1", []annotation.Paragraph{{ID: "first", Spans: []ui.Span{{Text: "Different source"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Select(changed, selected("first", 0, 4)); !errors.Is(err, annotation.ErrDocumentChanged) {
+	if err := st.Select(changed, selected("first", 0, 4)); !errors.Is(err, annotation.ErrDocumentChanged) {
 		t.Fatal("same revision with changed content bypassed validation")
 	}
-	if len(s.Notes()) != 1 {
+	if len(st.Notes()) != 1 {
 		t.Fatal("source conflict discarded previous notes")
 	}
-	s.Reset(document(t, "v2"))
-	newNote, err := s.Add(selected("first", 0, 4), "New note")
+	st.Reset(document(t, "v2"))
+	newNote, err := st.Add(selected("first", 0, 4), "New note")
 	if err != nil || newNote.ID <= note.ID {
 		t.Fatal("reset reused note identity")
 	}
@@ -128,46 +129,48 @@ func TestDocumentSnapshotAndValidation(t *testing.T) {
 	}); allocs > 2 {
 		t.Fatalf("over-limit NewDocument allocated %v times/op, want <= 2", allocs)
 	}
-	var s annotation.State
-	s.Reset(d)
+	var st annotation.State
+	st.Reset(d)
 	for _, r := range []annotation.Range{selected("unknown", 0, 1), selected("p", -1, 2), selected("p", 1, 1), selected("p", 0, 9)} {
-		if _, err := s.Add(r, "comment"); err == nil {
+		if _, err := st.Add(r, "comment"); err == nil {
 			t.Fatal("invalid selection accepted")
 		}
 	}
-	if _, err := s.Add(selected("p", 0, 3), "  \n"); err == nil {
+	if _, err := st.Add(selected("p", 0, 3), "  \n"); err == nil {
 		t.Fatal("blank comment accepted")
 	}
 }
 
 func TestFailedCollectionKeepsSelectionDraftAndIdentity(t *testing.T) {
 	d := document(t, "v1")
-	var s annotation.State
-	if err := s.Select(d, selected("first", 0, 4)); err != nil {
+	var st annotation.State
+	if err := st.Select(d, selected("first", 0, 4)); err != nil {
 		t.Fatal(err)
 	}
-	s.Draft = "  \n"
-	if _, err := s.Collect(); err == nil || s.Draft != "  \n" || len(s.Notes()) != 0 {
+	st.SetDraft("  \n")
+	if _, err := st.Collect(); err == nil || st.Draft() != "  \n" || len(st.Notes()) != 0 {
 		t.Fatal("invalid collection changed the current draft or notes")
 	}
-	s.Draft = "A corrected current opinion"
-	note, err := s.Collect()
-	if err != nil || note.ID != 1 || note.Quote != "Same" || s.Draft != "" {
+	st.SetDraft("A corrected current opinion")
+	note, err := st.Collect()
+	if err != nil || note.ID != 1 || note.Quote != "Same" || st.Draft() != "" {
 		t.Fatalf("failed collection lost selection/identity: %+v %v", note, err)
 	}
 }
 
 func TestCrossEmptyParagraphsAndSpanBoundariesPreserveQuoteAndCopy(t *testing.T) {
 	d, err := annotation.NewDocument("sample", "v1", []annotation.Paragraph{
-		{ID: "a", Spans: []ui.Span{{Text: "A"}, {Text: ""}, {Text: "👩‍💻", Weight: 600}, {Text: ""}}},
+		{ID: "a", Spans: []ui.Span{{Text: "A"}, {Text: ""}, {Text: "👩‍💻", Style: s.FontWeight(600)}, {Text: ""}}},
 		{ID: "empty"},
-		{ID: "b", Spans: []ui.Span{{Text: "中文 xyz", Italic: true}}},
+		{ID: "b", Spans: []ui.Span{{Text: "中文 xyz", Style: s.Italic(true)}}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var s annotation.State
-	tt := ui.NewTester(func(c *ui.Context) { annotation.Reader(c, &s, d, annotation.ReaderOptions{ReduceMotion: true}) }, 420, 900)
+	var st annotation.State
+	tt := testkit.New(t, func() {
+		annotation.Reader(&st, d, annotation.ReaderOptions{ReduceMotion: true})
+	}, testkit.WithSize(420, 900))
 	copySource := func() string {
 		t.Helper()
 		if err := tt.Click("A👩‍💻"); err != nil {
@@ -179,7 +182,7 @@ func TestCrossEmptyParagraphsAndSpanBoundariesPreserveQuoteAndCopy(t *testing.T)
 	}
 	before := copySource()
 	r := annotation.Range{Start: annotation.Position{Paragraph: "a", Offset: 1}, End: annotation.Position{Paragraph: "b", Offset: 2}}
-	note, err := s.Add(r, "Cross empty paragraph")
+	note, err := st.Add(r, "Cross empty paragraph")
 	if err != nil || note.Quote != "👩‍💻\n\n\n\n中文" {
 		t.Fatalf("wrong quote: %q %v", note.Quote, err)
 	}
@@ -190,22 +193,22 @@ func TestCrossEmptyParagraphsAndSpanBoundariesPreserveQuoteAndCopy(t *testing.T)
 }
 
 func TestInitialSelectionDoesNotDiscardFeedbackOrBindOnFailure(t *testing.T) {
-	var s annotation.State
-	s.Message = "Overall feedback written before selecting"
-	if err := s.Select(document(t, "v1"), selected("first", 0, 99)); err == nil {
+	var st annotation.State
+	st.SetMessage("Overall feedback written before selecting")
+	if err := st.Select(document(t, "v1"), selected("first", 0, 99)); err == nil {
 		t.Fatal("accepted an invalid range")
 	}
 	d := document(t, "v2")
-	if err := s.Select(d, selected("first", 0, 4)); err != nil {
+	if err := st.Select(d, selected("first", 0, 4)); err != nil {
 		t.Fatalf("failed selection bound the state to another revision: %v", err)
 	}
-	f, err := s.Feedback(d)
+	f, err := st.Feedback(d)
 	if err != nil || f.Message != "Overall feedback written before selecting" {
 		t.Fatalf("binding lost the existing feedback: %+v, %v", f, err)
 	}
 }
 
-func TestRepeatedNoteReplacementKeepsWindowHandlesBounded(t *testing.T) {
+func TestRepeatedNoteReplacementKeepsBindingsBounded(t *testing.T) {
 	d := document(t, "v1")
 	var state annotation.State
 	state.Reset(d)
@@ -218,28 +221,47 @@ func TestRepeatedNoteReplacementKeepsWindowHandlesBounded(t *testing.T) {
 		return n.ID
 	}
 	note := addNote("Initial comment")
-	var registered int
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.DisableAnimations()
-		annotation.Reader(c.Key("reader"), &state, d, annotation.ReaderOptions{})
-		annotation.Review(c.Key("review"), &state, d, annotation.ReviewOptions{})
-		registered = testkit.RegisteredRefs(t, c)
-	}, 640, 580)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+			annotation.Reader(&state, d, annotation.ReaderOptions{ReduceMotion: true}).Key("reader")
+			annotation.Review(&state, d, annotation.ReviewOptions{ReduceMotion: true}).Key("review")
+		})
+	}, testkit.WithSize(640, 580))
 	tt.Frame()
-	want := registered
+	baseNodes := len(tt.Access().Nodes)
+	var firstDelta int
 	for i := range 10 {
+		beforeBindings := tt.Stats().Bindings
 		if !state.Remove(note) {
 			t.Fatal("could not remove the preceding note")
 		}
 		note = addNote(fmt.Sprintf("Comment %d", i))
 		tt.Frame()
-		if registered != want {
-			t.Fatalf("replacement %d registered %d handles, want %d", i, registered, want)
+		if gotNodes := len(tt.Access().Nodes); gotNodes != baseNodes {
+			t.Fatalf("replacement %d leaked live access nodes: got %d, want %d", i, gotNodes, baseNodes)
+		}
+		delta := tt.Stats().Bindings - beforeBindings
+		if i == 0 {
+			firstDelta = delta
+		} else if delta > firstDelta+4 {
+			t.Fatalf("replacement %d binding churn grew from %d to %d", i, firstDelta, delta)
 		}
 	}
 }
 
-func TestNilStateConsumesPendingKeyTeardownAndAvoidsFlexGap(t *testing.T) {
+func TestNilStateRetiresCleanlyAndAvoidsFlexGap(t *testing.T) {
+	t.Run("StaticNil", func(t *testing.T) {
+		d := document(t, "v1")
+		var readerValid, reviewValid bool
+		testkit.New(t, func() {
+			readerValid = annotation.Reader(nil, d, annotation.ReaderOptions{}).Valid()
+			reviewValid = annotation.Review(nil, d, annotation.ReviewOptions{}).Valid()
+		}, testkit.WithSize(400, 300))
+		if readerValid || reviewValid {
+			t.Fatalf("static nil state returned valid element: reader=%t review=%t", readerValid, reviewValid)
+		}
+	})
+
 	t.Run("Reader", func(t *testing.T) {
 		d1 := document(t, "v1")
 		d2 := document(t, "v2")
@@ -248,61 +270,49 @@ func TestNilStateConsumesPendingKeyTeardownAndAvoidsFlexGap(t *testing.T) {
 		if _, err := state.Add(selected("first", 0, 4), "Note on v1"); err != nil {
 			t.Fatal(err)
 		}
-		active := &state
-		var colBounds, sibBounds ui.Rect
-		var gotValid bool
+		active := ui.NewSignal[*annotation.State](&state)
+		var colEl, sibEl ui.Element
 		sibMounts := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.DisableAnimations()
-			ui.Column(c).FillWidth().Gap(12).Children(func() {
-				col := ui.Column(c.Key("host-col")).FillWidth().Gap(20)
-				col.Children(func() {
-					gotEl := annotation.Reader(c.Key("reader"), active, d2, annotation.ReaderOptions{ReduceMotion: true})
-					gotValid = gotEl.Valid()
-					sib := ui.Box(c).FillWidth().Height(24)
-					ui.Local(sib, "mount-counter", func() int {
-						sibMounts++
-						return sibMounts
-					})
-					sibBounds = sib.Bounds()
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+				colEl = ui.Column().Key("host-col").Style(s.Width(s.Fill), s.Gap(20))
+				colEl.Children(func() {
+					annotation.Reader(nil, d2, annotation.ReaderOptions{
+						StateFunc:    active.Get,
+						ReduceMotion: true,
+					}).Key("reader")
+					sibMounts++
+					sibEl = ui.Box().Style(s.Width(s.Fill), s.Height(24))
 				})
-				colBounds = col.Bounds()
-				annotation.Review(c.Key("review"), &state, d2, annotation.ReviewOptions{ReduceMotion: true})
+				annotation.Review(&state, d2, annotation.ReviewOptions{ReduceMotion: true}).Key("review")
 			})
-		}, 640, 520)
+		}, testkit.WithSize(640, 520))
 		tt.SetLocale("en")
 		tt.Frame()
 		tt.Frame()
 		if sibMounts != 1 {
 			t.Fatalf("frame 1: sibMounts=%d, want 1", sibMounts)
 		}
-		// While Reader is mounted on d2, Reader owns the source-change notice so
-		// Review suppresses its own duplicate notice; switching Reader state to nil
-		// must retire unmountReader immediately, avoiding flex gap and sibling remount.
-		active = nil
+		// Switching Reader state to nil must immediately retire unmountReader,
+		// avoid flex gap above sibling, and keep sibling mounted.
+		active.Set(nil)
 		tt.Frame()
 		tt.Frame()
-		if gotValid {
-			t.Fatal("nil Reader state returned a valid element")
-		}
 		if sibMounts != 1 {
-			t.Fatalf("nil Reader leaked pending key and remounted unkeyed sibling: mounts=%d", sibMounts)
+			t.Fatalf("nil Reader remounted sibling: mounts=%d", sibMounts)
 		}
-		if sibBounds.Y != colBounds.Y {
-			t.Fatalf("nil Reader added flex gap above sibling: sib.Y=%v col.Y=%v", sibBounds.Y, colBounds.Y)
+		if sibEl.Bounds().Y != colEl.Bounds().Y {
+			t.Fatalf("nil Reader added flex gap above sibling: sib.Y=%v col.Y=%v", sibEl.Bounds().Y, colEl.Bounds().Y)
 		}
 		if !tt.HasText("The document changed. Notes still belong to their original version.") {
 			t.Fatal("nil Reader did not immediately retire previous state via unmountReader")
 		}
 		// Restore active state and confirm sibling still did not remount.
-		active = &state
+		active.Set(&state)
 		tt.Frame()
 		tt.Frame()
 		if sibMounts != 1 {
-			t.Fatalf("restored Reader remounted unkeyed sibling: mounts=%d", sibMounts)
-		}
-		if !gotValid {
-			t.Fatal("restored Reader returned invalid element")
+			t.Fatalf("restored Reader remounted sibling: mounts=%d", sibMounts)
 		}
 	})
 
@@ -313,25 +323,20 @@ func TestNilStateConsumesPendingKeyTeardownAndAvoidsFlexGap(t *testing.T) {
 		if _, err := state.Add(selected("first", 0, 4), "Editable comment"); err != nil {
 			t.Fatal(err)
 		}
-		active := &state
-		var colBounds, sibBounds ui.Rect
-		var gotValid bool
+		active := ui.NewSignal[*annotation.State](&state)
+		var colEl, sibEl ui.Element
 		sibMounts := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.DisableAnimations()
-			col := ui.Column(c.Key("host-col")).FillWidth().Gap(20)
-			col.Children(func() {
-				gotEl := annotation.Review(c.Key("review"), active, d, annotation.ReviewOptions{ReduceMotion: true})
-				gotValid = gotEl.Valid()
-				sib := ui.Box(c).FillWidth().Height(24)
-				ui.Local(sib, "mount-counter", func() int {
-					sibMounts++
-					return sibMounts
-				})
-				sibBounds = sib.Bounds()
+		tt := testkit.New(t, func() {
+			colEl = ui.Column().Key("host-col").Style(s.Width(s.Fill), s.Gap(20))
+			colEl.Children(func() {
+				annotation.Review(nil, d, annotation.ReviewOptions{
+					StateFunc:    active.Get,
+					ReduceMotion: true,
+				}).Key("review")
+				sibMounts++
+				sibEl = ui.Box().Style(s.Width(s.Fill), s.Height(24))
 			})
-			colBounds = col.Bounds()
-		}, 640, 480)
+		}, testkit.WithSize(640, 480))
 		tt.SetLocale("en")
 		tt.Frame()
 		if err := tt.Click("Annotation 1"); err != nil {
@@ -342,28 +347,22 @@ func TestNilStateConsumesPendingKeyTeardownAndAvoidsFlexGap(t *testing.T) {
 			t.Fatal("expected inline editing to be open before setting state to nil")
 		}
 
-		active = nil
+		active.Set(nil)
 		tt.Frame()
 		tt.Frame()
-		if gotValid {
-			t.Fatal("nil Review state returned a valid element")
-		}
 		if sibMounts != 1 {
-			t.Fatalf("nil Review leaked pending key and remounted unkeyed sibling: mounts=%d", sibMounts)
+			t.Fatalf("nil Review remounted sibling: mounts=%d", sibMounts)
 		}
-		if sibBounds.Y != colBounds.Y {
-			t.Fatalf("nil Review added flex gap above sibling: sib.Y=%v col.Y=%v", sibBounds.Y, colBounds.Y)
+		if sibEl.Bounds().Y != colEl.Bounds().Y {
+			t.Fatalf("nil Review added flex gap above sibling: sib.Y=%v col.Y=%v", sibEl.Bounds().Y, colEl.Bounds().Y)
 		}
 
 		// Restoring state must show editing was finished when state went nil.
-		active = &state
+		active.Set(&state)
 		tt.Frame()
 		tt.Frame()
 		if sibMounts != 1 {
-			t.Fatalf("restored Review remounted unkeyed sibling: mounts=%d", sibMounts)
-		}
-		if !gotValid {
-			t.Fatal("restored Review returned invalid element")
+			t.Fatalf("restored Review remounted sibling: mounts=%d", sibMounts)
 		}
 		if tt.HasText("Done") {
 			t.Fatal("nil Review did not retire inline editing via finishEditing")

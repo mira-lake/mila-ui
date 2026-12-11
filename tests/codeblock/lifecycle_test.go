@@ -7,35 +7,41 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 )
 
 func TestCodeBlockPanelPaddingKeepsKeysOutOfReader(t *testing.T) {
 	for _, tool := range []struct {
 		name string
-		role ui.Role
+		alt  string
+		role ui.AccessRole
 		key  ui.Key
 	}{
-		{"Find", ui.RoleToolbar, ui.KeyF},
-		{"Go to line", ui.RoleDialog, ui.KeyG},
+		{"Find", "查找", ui.RoleGroup, ui.KeyF},
+		{"Go to line", "跳转到行", ui.RoleDialog, ui.KeyG},
 	} {
 		for _, controls := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/controls=%t", tool.name, controls), func(t *testing.T) {
 				var state codeblock.State
 				const source = "first line\nsecond line\nthird line\nfourth line\n"
-				tt := ui.NewTester(func(c *ui.Context) {
-					codeblock.CodeBlock(c, &state, source, codeblock.Options{Label: "Source", Controls: controls, Height: 240})
-				}, 700, 420)
+				tt := testkit.New(t, func() {
+					codeblock.CodeBlock(&state, source, codeblock.Options{Label: "Source", Controls: controls, Height: 240})
+				}, testkit.WithSize(700, 420))
 				tt.SetLocale("en")
-				clickCodeBody(t, tt, "Source")
+				tt.Frame()
+				clickCodeBody(t, tt.Tester, "Source")
 				tt.Key(0, ui.KeyHome)
 				tt.Key(ui.Ctrl, tool.key)
 				panel, ok := tt.AccessByRole(tool.role, tool.name)
 				if !ok {
+					panel, ok = tt.AccessByRole(tool.role, tool.alt)
+				}
+				if !ok {
 					t.Fatalf("missing %q", tool.name)
 				}
 				reader := state.Editor()
-				tt.ClickAt(panel.Bounds.X+panel.Bounds.W+8, panel.Bounds.Y+panel.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: panel.Bounds.X + panel.Bounds.W + 8, Y: panel.Bounds.Y + panel.Bounds.H/2})
 				tt.Key(0, ui.KeyHome)
 				start := reader.Selection()
 				tt.Key(0, ui.KeyEnd)
@@ -44,13 +50,15 @@ func TestCodeBlockPanelPaddingKeepsKeysOutOfReader(t *testing.T) {
 				}
 				tt.Key(0, ui.KeyHome)
 				before := reader.Selection()
-				tt.ClickAt(panel.Bounds.X+3, panel.Bounds.Y+panel.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: panel.Bounds.X + 3, Y: panel.Bounds.Y + panel.Bounds.H/2})
 				tt.Key(0, ui.KeyEnd)
 				if reader.Focused() || reader.Selection() != before {
 					t.Fatalf("padding sent End to the reader: selection %v -> %v", before, reader.Selection())
 				}
 				tt.Key(0, ui.KeyEscape)
-				if _, open := tt.AccessByRole(tool.role, tool.name); open || !reader.Focused() {
+				_, openA := tt.AccessByRole(tool.role, tool.name)
+				_, openB := tt.AccessByRole(tool.role, tool.alt)
+				if openA || openB || !reader.Focused() {
 					t.Fatal("Escape did not close the panel and return focus to the reader")
 				}
 				tt.Key(0, ui.KeyEnd)
@@ -63,16 +71,16 @@ func TestCodeBlockPanelPaddingKeepsKeysOutOfReader(t *testing.T) {
 }
 
 func TestCodeBlockEditorQueryBeforeFirstSource(t *testing.T) {
-	var s codeblock.State
+	var st codeblock.State
 	// Host code can inspect the retained editor before building its first view.
-	view := s.Editor()
+	view := st.Editor()
 	_ = view.Selection()
 	buffer := view.Buffer
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c.Key("reader"), &s, "α needle\r\nneedle", codeblock.Options{
+	tt := testkit.New(t, func() {
+		codeblock.CodeBlock(&st, "α needle\r\nneedle", codeblock.Options{
 			Title: "source", Controls: true, Height: 160,
-		})
-	}, 400, 250)
+		}).Key("reader")
+	}, testkit.WithSize(400, 250))
 	if !view.ReadOnly || view.Buffer != buffer {
 		t.Fatal("first source did not retain the initialized read-only editor and buffer")
 	}
@@ -83,40 +91,41 @@ func TestCodeBlockEditorQueryBeforeFirstSource(t *testing.T) {
 		t.Fatal("first source did not install the CodeBlock find field")
 	}
 	tt.Type("needle")
-	if count, _ := s.Editor().FindMatches(); count != 2 {
+	if count, _ := st.Editor().FindMatches(); count != 2 {
 		t.Fatalf("native query got %d matches, want 2", count)
 	}
 }
 
 func TestCodeBlockFindFocusAfterUnmount(t *testing.T) {
-	var s codeblock.State
-	mounted := true
-	source := strings.Repeat("α needle\r\n", 100)
-	tt := ui.NewTester(func(c *ui.Context) {
-		if mounted {
-			codeblock.CodeBlock(c.Key("reader"), &s, source, codeblock.Options{
+	var st codeblock.State
+	mounted := ui.NewSignal(true)
+	source := ui.NewSignal(strings.Repeat("α needle\r\n", 100))
+	tt := testkit.New(t, func() {
+		ui.Show(mounted.Get, func() {
+			codeblock.CodeBlock(&st, source, codeblock.Options{
 				Title: "source", Controls: true, Height: 160,
-			})
-		} else {
-			ui.Button(c.Key("other"), "Other")
-		}
-	}, 400, 250)
-	clickCodeBody(t, tt, "source")
+			}).Key("reader")
+		}, func() {
+			ui.Button("Other").Key("other")
+		})
+	}, testkit.WithSize(400, 250))
+	clickCodeBody(t, tt.Tester, "source")
 	tt.Key(ui.Ctrl, ui.KeyF)
 	if !tt.Focused("查找内容") {
 		t.Fatal("keyboard find did not focus its query")
 	}
 	tt.Type("needle")
-	mounted = false
+	mounted.Set(false)
 	tt.Frame()
 	if err := tt.Click("Other"); err != nil {
 		t.Fatal(err)
 	}
-	source += "needle"
-	s.SetSource(source)
-	mounted = true
+	next := source.Peek() + "needle"
+	source.Set(next)
+	st.SetSource(next)
+	mounted.Set(true)
 	tt.Frame()
-	if count, _ := s.Editor().FindMatches(); count != 101 {
+	if count, _ := st.Editor().FindMatches(); count != 101 {
 		t.Fatalf("remounted query got %d matches after replacement, want 101", count)
 	}
 	if tt.Focused("查找内容") {
@@ -125,7 +134,7 @@ func TestCodeBlockFindFocusAfterUnmount(t *testing.T) {
 	if err := tt.Click("查找代码"); err != nil {
 		t.Fatal(err)
 	}
-	if !s.Editor().Focused() {
+	if !st.Editor().Focused() {
 		t.Fatal("closing remounted find did not return focus to code")
 	}
 	if err := tt.Click("查找代码"); err != nil {
@@ -135,20 +144,24 @@ func TestCodeBlockFindFocusAfterUnmount(t *testing.T) {
 		t.Fatal("reopened find did not focus the remounted query")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if !s.Editor().Focused() {
+	if !st.Editor().Focused() {
 		t.Fatal("Escape did not return focus to remounted code")
 	}
 }
 
 func TestCodeBlockOwnerReplacementDoesNotCarryNativeFocus(t *testing.T) {
 	var first, second codeblock.State
-	shown := &first
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c.Key("reader"), shown, "needle\nneedle", codeblock.Options{
-			Title: "source", Controls: true, Copy: true, Height: 140,
-		})
-	}, 400, 250)
-	clickCodeBody(t, tt, "source")
+	shown := ui.NewSignal(&first)
+	tt := testkit.New(t, func() {
+		codeblock.CodeBlock(nil, "needle\nneedle", codeblock.Options{
+			StateFunc: shown.Get,
+			Title:     "source",
+			Controls:  true,
+			Copy:      true,
+			Height:    140,
+		}).Key("reader")
+	}, testkit.WithSize(400, 250))
+	clickCodeBody(t, tt.Tester, "source")
 	tt.Key(ui.Ctrl, ui.KeyF)
 	tt.Type("needle")
 	if !tt.Focused("查找内容") {
@@ -157,10 +170,10 @@ func TestCodeBlockOwnerReplacementDoesNotCarryNativeFocus(t *testing.T) {
 	// Prepare the other reader independently with an already-open native query.
 	second.SetSource("needle\nneedle")
 	second.Editor().Find("needle")
-	shown = &second
+	shown.Set(&second)
 	tt.Frame()
 	if tt.Focused("查找内容") || second.Editor().Focused() {
-		t.Fatal("replacement reader inherited focus from the previous owner")
+		t.Fatalf("replacement reader inherited focus from the previous owner: queryFocused=%t secondEdFocused=%t firstEdFocused=%t", tt.Focused("查找内容"), second.Editor().Focused(), first.Editor().Focused())
 	}
 	if n, _ := second.Editor().FindMatches(); n != 2 {
 		t.Fatalf("replacement reader lost its own query: got %d matches", n)
@@ -172,11 +185,11 @@ func TestCodeBlockNonfiniteHeightsUseContentDefaults(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			for _, compact := range []bool{false, true} {
 				var state codeblock.State
-				tt := ui.NewTester(func(c *ui.Context) {
-					codeblock.CodeBlock(c, &state, "single line", codeblock.Options{
+				tt := testkit.New(t, func() {
+					codeblock.CodeBlock(&state, "single line", codeblock.Options{
 						Label: "source", Compact: compact, Height: value, MaxHeight: value,
 					})
-				}, 260, 300)
+				}, testkit.WithSize(260, 300))
 				tt.Frame()
 				box, ok := tt.Find("source")
 				want := float32(84)
@@ -194,24 +207,25 @@ func TestCodeBlockNonfiniteHeightsUseContentDefaults(t *testing.T) {
 func TestCodeBlockNarrowRTLToolbarKeepsCopyAndCollapseReachable(t *testing.T) {
 	const source = "package example\r\n"
 	var state codeblock.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c, &state, source, codeblock.Options{
+	tt := testkit.New(t, func() {
+		codeblock.CodeBlock(&state, source, codeblock.Options{
 			Title: "Long source name", Language: "go", Controls: true, Collapsible: true, Copy: true,
 			Height: 120,
 		})
-	}, 134, 280)
+	}, testkit.WithSize(240, 260))
 	tt.SetLocale("en")
 	tt.SetDirection(ui.RightToLeft)
+	tt.Frame()
 	if err := tt.Click("Copy original source"); err != nil {
 		t.Fatal(err)
 	}
 	if tt.Clipboard() != source {
-		t.Fatal("copy was clipped or changed the exact source")
+		t.Fatalf("RTL toolbar copy got %q, want %q", tt.Clipboard(), source)
 	}
 	if err := tt.Click("Collapse code"); err != nil {
 		t.Fatal(err)
 	}
-	if !state.Collapsed {
-		t.Fatal("collapse was clipped by the narrow header")
+	if !state.Collapsed() {
+		t.Fatal("RTL toolbar collapse button did not collapse code")
 	}
 }

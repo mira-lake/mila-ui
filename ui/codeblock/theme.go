@@ -1,6 +1,7 @@
 package codeblock
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
@@ -26,8 +27,8 @@ const (
 func CodeStyles() []CodeStyle {
 	builtIn := codeblockcore.BuiltInStyles()
 	out := make([]CodeStyle, len(builtIn))
-	for i, s := range builtIn {
-		out[i] = CodeStyle(s)
+	for i, st := range builtIn {
+		out[i] = CodeStyle(st)
 	}
 	return out
 }
@@ -50,6 +51,9 @@ func CodeTheme(t *ui.Theme) *editor.Theme { return CodeThemeFor(t, CodeStyleMila
 // The IDE palettes adapt their upstream colors to MyGo's token classes.
 // Small token text is adjusted to at least 4.5:1 against the code surface.
 func CodeThemeFor(t *ui.Theme, style CodeStyle) *editor.Theme {
+	if t == nil {
+		t = theme.Theme(false)
+	}
 	style = ResolveStyleFor(style, theme.TokensFor(t).Preset)
 	return codeThemeFromFace(ApplyFace(t, style, t.Dark), style)
 }
@@ -68,6 +72,9 @@ func ResolveStyleFor(style CodeStyle, preset theme.PresetID) CodeStyle {
 // Host geometry and typography are preserved. Native menus, find controls and
 // tooltips inherit the returned theme; parent is never modified.
 func ApplyFace(parent *ui.Theme, style CodeStyle, dark bool) *ui.Theme {
+	if parent == nil {
+		parent = theme.Theme(dark)
+	}
 	face := *parent
 	highContrast := theme.TokensFor(parent).HighContrast
 	if dark != parent.Dark {
@@ -104,13 +111,13 @@ func ApplyFace(parent *ui.Theme, style CodeStyle, dark bool) *ui.Theme {
 
 func setScrollbarColors(face, parent *ui.Theme, highContrast bool) {
 	tok := theme.TokensFor(face)
-	style := parent.ScrollbarStyle
-	style.Track = ui.Transparent
-	style.Thumb, style.Hover, style.Active = face.Scrollbar, tok.Border.Strong, tok.Text.Muted
+	st := parent.ScrollbarStyle
+	st.Track = s.Transparent
+	st.Thumb, st.Hover, st.Active = face.Scrollbar, tok.Border.Strong, tok.Text.Muted
 	if highContrast {
-		style.Thumb, style.Hover, style.Active = tok.Text.Muted, tok.Text.Secondary, tok.Text.Primary
+		st.Thumb, st.Hover, st.Active = tok.Text.Muted, tok.Text.Secondary, tok.Text.Primary
 	}
-	face.ScrollbarStyle = style
+	face.ScrollbarStyle = st
 }
 
 type codeThemeKey struct {
@@ -118,7 +125,7 @@ type codeThemeKey struct {
 	window    ui.Theme
 	style     CodeStyle
 	mode      CodeColorMode
-	custom    [5]ui.Color
+	custom    [5]s.Color
 	hasCustom bool
 }
 
@@ -126,43 +133,177 @@ type codeThemeKey struct {
 // palettes. Retain it with the original code surface rather than sharing it
 // across independently styled controls.
 type AppearanceState struct {
-	themeKey codeThemeKey
-	local    theme.Appearance
-	theme    *editor.Theme
+	themeKey       codeThemeKey
+	local          theme.Appearance
+	theme          *editor.Theme
+	rawCustom      editor.Theme
+	customParent   ui.Theme
+	resolvedCustom *editor.Theme
 }
 
-// Resolve returns a shallow appearance snapshot and a syntax palette scoped to parent, style, mode and custom colors.
-// Custom backgrounds determine the local dark/light mode; translucent colors
-// are evaluated over parent.Background. A supplied custom syntax theme is
-// returned unchanged; its chrome colors are cached by value so in-place updates
-// reach native toolbars and find controls.
-func (s *AppearanceState) Resolve(c *ui.Context, style CodeStyle, mode CodeColorMode, custom *editor.Theme) (theme.Appearance, *editor.Theme) {
-	parent := c.Theme()
-	outer := theme.AppearanceOf(c)
-	var options theme.AppearanceOptions
-	if outer != nil {
-		options = outer.Options
+// Resolve returns a shallow appearance snapshot and a syntax palette scoped to
+// the active theme scope via theme.TokensOf(), style, mode and custom colors.
+// Under window-level theme.Adopt, Resolve tracks window appearance changes
+// reactively; inside a subtree theme.WithAppearance / theme.WithTokens scope,
+// capture tok := theme.TokensOf() once in the component body and call
+// ResolveFor(tok.Get(), ...) inside reactive memos, effects, or style bindings.
+// Bare ui.Themed scopes inherit their mount-time theme without reactive updates
+// on later signal changes, so consumers under a dynamic bare ui.Themed scope
+// should pass the observed theme or tokens into ResolveFor or ResolveAppearance
+// (as CodeBlock does via its paint probe).
+func (st *AppearanceState) Resolve(style CodeStyle, mode CodeColorMode, custom *editor.Theme) (theme.Appearance, *editor.Theme) {
+	return st.ResolveFor(theme.TokensOf().Get(), style, mode, custom)
+}
+
+// ResolveFor returns a shallow appearance snapshot and a syntax palette scoped
+// to tok, style, mode and custom colors. Custom backgrounds (including symbolic
+// style.Palette and style.LightDark colors resolved against the parent theme)
+// determine the local dark/light mode; translucent colors are evaluated over
+// the resolved parent background. A concrete custom syntax theme is returned
+// unchanged; when a custom syntax theme contains symbolic colors, a resolved
+// copy is returned without mutating the caller's value. Its chrome colors are
+// cached by value so in-place updates reach native toolbars and find controls.
+// Safe to call outside a window and with a nil receiver or nil tok.
+func (st *AppearanceState) ResolveFor(tok *theme.Tokens, style CodeStyle, mode CodeColorMode, custom *editor.Theme) (theme.Appearance, *editor.Theme) {
+	if tok == nil {
+		tok = theme.TokensPtrFor(theme.Theme(false))
+	}
+	parent := tok.Native
+	if parent == nil {
+		parent = theme.Theme(tok.Mode != theme.AppearanceLight)
+	}
+	options := theme.AppearanceOptions{
+		Mode:          tok.Mode,
+		Radius:        tok.Radius.Style,
+		PanelMaterial: tok.PanelMaterial,
+		Tint:          tok.DefaultTint,
+		HighContrast:  tok.HighContrast,
+		Typography: theme.TypographyOptions{
+			UIFont:   tok.Typography.UIFont,
+			MonoFont: tok.Typography.MonoFont,
+			BaseSize: tok.Typography.Body,
+		},
+	}
+	if parent.Dark {
+		options.DarkPreset = tok.Preset
 	} else {
-		tok := theme.TokensOf(c)
-		options.Mode, options.HighContrast, options.Radius = tok.Mode, tok.HighContrast, tok.Radius.Style
-		if parent.Dark {
-			options.DarkPreset = tok.Preset
-		} else {
-			options.LightPreset = tok.Preset
+		options.LightPreset = tok.Preset
+	}
+	return st.resolveWith(parent, options, tok.Surface.Overlay, style, mode, custom)
+}
+
+// ResolveAppearance returns a shallow appearance snapshot and a syntax palette
+// scoped to an explicit outer Appearance (preserving paired light/dark presets,
+// panel material, and overlay updates), style, mode and custom colors. Safe to
+// call outside a window and with a nil receiver or nil outer.
+func (st *AppearanceState) ResolveAppearance(outer *theme.Appearance, style CodeStyle, mode CodeColorMode, custom *editor.Theme) (theme.Appearance, *editor.Theme) {
+	if outer == nil || outer.Theme == nil {
+		return st.ResolveFor(nil, style, mode, custom)
+	}
+	return st.resolveWith(outer.Theme, outer.Options, outer.Overlay, style, mode, custom)
+}
+
+func resolveSymbolicColor(parent *ui.Theme, c s.Color) s.Color {
+	if c == (s.Color{}) || !c.Themed() || parent == nil {
+		return c
+	}
+	return parent.Resolve(c)
+}
+
+func editorThemeHasSymbolic(ct *editor.Theme) bool {
+	if ct == nil {
+		return false
+	}
+	for _, c := range [...]s.Color{
+		ct.Background, ct.Text, ct.LineNumber, ct.ActiveLineNumber, ct.ActiveLine,
+		ct.Selection, ct.InactiveSelection, ct.Cursor, ct.MatchingBracket,
+		ct.Match, ct.CurrentMatch, ct.Occurrence,
+		ct.IndentGuide, ct.ActiveIndentGuide, ct.WrapGuide, ct.Whitespace,
+		ct.Error, ct.Warning, ct.Info, ct.Hint,
+		ct.Added, ct.Deleted, ct.Modified,
+	} {
+		if c.Themed() {
+			return true
 		}
 	}
+	for i := range ct.Tokens {
+		if ct.Tokens[i].Color.Themed() {
+			return true
+		}
+	}
+	return false
+}
+
+func resolveEditorTheme(parent *ui.Theme, ct *editor.Theme) *editor.Theme {
+	out := *ct
+	res := func(c *s.Color) {
+		if c.Themed() {
+			*c = parent.Resolve(*c)
+		}
+	}
+	res(&out.Background)
+	res(&out.Text)
+	res(&out.LineNumber)
+	res(&out.ActiveLineNumber)
+	res(&out.ActiveLine)
+	res(&out.Selection)
+	res(&out.InactiveSelection)
+	res(&out.Cursor)
+	res(&out.MatchingBracket)
+	res(&out.Match)
+	res(&out.CurrentMatch)
+	res(&out.Occurrence)
+	res(&out.IndentGuide)
+	res(&out.ActiveIndentGuide)
+	res(&out.WrapGuide)
+	res(&out.Whitespace)
+	res(&out.Error)
+	res(&out.Warning)
+	res(&out.Info)
+	res(&out.Hint)
+	res(&out.Added)
+	res(&out.Deleted)
+	res(&out.Modified)
+	for i := range out.Tokens {
+		res(&out.Tokens[i].Color)
+	}
+	return &out
+}
+
+func (st *AppearanceState) resolveWith(
+	parent *ui.Theme,
+	options theme.AppearanceOptions,
+	parentOverlay s.Color,
+	style CodeStyle,
+	mode CodeColorMode,
+	custom *editor.Theme,
+) (theme.Appearance, *editor.Theme) {
+	if st == nil {
+		var tmp AppearanceState
+		return tmp.resolveWith(parent, options, parentOverlay, style, mode, custom)
+	}
+	if parent == nil {
+		parent = theme.Theme(false)
+	}
+	parentBg := resolveSymbolicColor(parent, parent.Background)
 	key := codeThemeKey{window: *parent, options: options, style: style, mode: mode}
 	if custom != nil {
 		key.hasCustom = true
-		key.custom = [5]ui.Color{custom.Background, custom.Text, custom.LineNumber, custom.Cursor, custom.Selection}
+		key.custom = [5]s.Color{
+			resolveSymbolicColor(parent, custom.Background),
+			resolveSymbolicColor(parent, custom.Text),
+			resolveSymbolicColor(parent, custom.LineNumber),
+			resolveSymbolicColor(parent, custom.Cursor),
+			resolveSymbolicColor(parent, custom.Selection),
+		}
 	}
-	if s.theme == nil || s.themeKey != key {
+	if st.theme == nil || st.themeKey != key {
 		var dark bool
-		if key.custom[0].A > 0 && (isWideColor(key.custom[0]) || isWideColor(parent.Background)) {
+		if key.custom[0].A > 0 && (isWideColor(key.custom[0]) || isWideColor(parentBg)) {
 			// Use the visible surface, rather than raw RGB or an opacity cutoff.
-			dark = theme.RelativeLuminance(key.custom[0].Over(parent.Background)) < .179
+			dark = theme.RelativeLuminance(key.custom[0].Over(parentBg)) < .179
 		} else {
-			dark = codeblockcore.ResolveDark(parent.Dark, codeblockcore.ColorMode(mode), toCoreRGBA(key.custom[0]), toCoreRGBA(parent.Background))
+			dark = codeblockcore.ResolveDark(parent.Dark, codeblockcore.ColorMode(mode), toCoreRGBA(key.custom[0]), toCoreRGBA(parentBg))
 		}
 		base := parent
 		cross := dark != parent.Dark
@@ -176,9 +317,9 @@ func (s *AppearanceState) Resolve(c *ui.Context, style CodeStyle, mode CodeColor
 			base.Font, base.FontSize, base.Spacing, base.Radius = parent.Font, parent.FontSize, parent.Spacing, parent.Radius
 			base.TooltipDelay, base.ScrollbarWidth = parent.TooltipDelay, parent.ScrollbarWidth
 			base.FocusRingWidth, base.FocusRingOffset = parent.FocusRingWidth, parent.FocusRingOffset
-			s.local.Overlay = other.Overlay
+			st.local.Overlay = other.Overlay
 		} else {
-			s.local.Overlay = theme.TokensOf(c).Surface.Overlay
+			st.local.Overlay = parentOverlay
 		}
 		preset := options.LightPreset
 		if dark {
@@ -195,8 +336,8 @@ func (s *AppearanceState) Resolve(c *ui.Context, style CodeStyle, mode CodeColor
 		}
 		if custom != nil {
 			highContrast := options.HighContrast
-			for i, field := range []*ui.Color{&face.Background, &face.Text, &face.TextMuted, &face.Accent, &face.Selection} {
-				if key.custom[i] != (ui.Color{}) {
+			for i, field := range []*s.Color{&face.Background, &face.Text, &face.TextMuted, &face.Accent, &face.Selection} {
+				if key.custom[i] != (s.Color{}) {
 					*field = key.custom[i]
 				}
 			}
@@ -208,20 +349,28 @@ func (s *AppearanceState) Resolve(c *ui.Context, style CodeStyle, mode CodeColor
 		if cross {
 			setScrollbarColors(face, parent, options.HighContrast)
 		}
-		s.themeKey, s.theme = key, codeThemeFromFace(face, effective)
+		st.themeKey, st.theme = key, codeThemeFromFace(face, effective)
 		options.Mode = theme.ModeOf(face)
-		s.local.Options, s.local.Theme = options, face
+		st.local.Options, st.local.Theme = options, face
 	}
-	if s.local.Theme.Dark == parent.Dark {
-		if outer != nil {
-			s.local.Overlay = outer.Overlay
-		} else {
-			s.local.Overlay = theme.TokensOf(c).Surface.Overlay
-		}
+	if st.local.Theme.Dark == parent.Dark {
+		st.local.Overlay = parentOverlay
 	}
-	s.local.Editor = s.theme
+	st.local.Editor = st.theme
 	if custom != nil {
-		s.local.Editor = custom
+		if editorThemeHasSymbolic(custom) {
+			if st.resolvedCustom == nil || st.rawCustom != *custom || st.customParent != *parent {
+				st.rawCustom = *custom
+				st.customParent = *parent
+				st.resolvedCustom = resolveEditorTheme(parent, custom)
+			}
+			st.local.Editor = st.resolvedCustom
+		} else {
+			st.resolvedCustom = nil
+			st.local.Editor = custom
+		}
+	} else {
+		st.resolvedCustom = nil
 	}
-	return s.local, s.local.Editor
+	return st.local, st.local.Editor
 }

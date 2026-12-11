@@ -6,21 +6,23 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/annotation"
 )
 
 func TestRepeatedSelectionReplacesTheFocusedDraft(t *testing.T) {
 	d := document(t, "v1")
-	var s annotation.State
-	s.Message = "Overall feedback"
-	tt := ui.NewTester(func(c *ui.Context) {
-		annotation.Reader(c, &s, d, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
-	}, 480, 600)
+	var st annotation.State
+	st.SetMessage("Overall feedback")
+	tt := testkit.New(t, func() {
+		annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
+	}, testkit.WithSize(480, 600))
 	tt.SetLocale("en")
 	selectText := func() {
 		t.Helper()
-		if err := s.Select(d, selected("first", 0, 4)); err != nil {
+		if err := st.Select(d, selected("first", 0, 4)); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -31,25 +33,25 @@ func TestRepeatedSelectionReplacesTheFocusedDraft(t *testing.T) {
 	}
 	tt.Type("First draft")
 	selectText()
-	if s.Draft != "" || !tt.Focused("Annotation comment") {
+	if st.Draft() != "" || !tt.Focused("Annotation comment") {
 		t.Fatal("selecting the same text did not clear the draft in the focused editor")
 	}
 	tt.Type("Replacement")
-	if s.Draft != "Replacement" {
-		t.Fatalf("typing after reselecting produced %q", s.Draft)
+	if st.Draft() != "Replacement" {
+		t.Fatalf("typing after reselecting produced %q", st.Draft())
 	}
 	tt.Key(0, ui.KeyEscape)
-	if tt.HasText("Annotation comment") || s.Draft != "" {
+	if tt.HasText("Annotation comment") || st.Draft() != "" {
 		t.Fatal("Escape kept the draft open")
 	}
 	selectText()
 	if _, ok := tt.Find("Annotation comment"); !ok || !tt.Focused("Annotation comment") {
 		t.Fatal("reselecting after Escape did not reopen and focus the editor")
 	}
-	s.Cancel()
-	s.Draft = "Uncollected input"
-	s.Cancel()
-	if s.Draft != "" || s.Message != "Overall feedback" || len(s.Notes()) != 0 {
+	st.Cancel()
+	st.SetDraft("Uncollected input")
+	st.Cancel()
+	if st.Draft() != "" || st.Message() != "Overall feedback" || len(st.Notes()) != 0 {
 		t.Fatal("cancel without a selection did not clear just the draft")
 	}
 }
@@ -64,29 +66,33 @@ func TestSelectionRestoresStyledOverlaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source[0].Spans = []ui.Span{{Text: "Résumé ", Weight: 700}, {Text: "中文", Italic: true}}
-	source[2].Spans = []ui.Span{{Text: "Another", Underline: true}, {Text: " passage", Weight: 600}}
+	source[0].Spans = []ui.Span{{Text: "Résumé ", Style: s.FontWeight(700)}, {Text: "中文", Style: s.Italic(true)}}
+	source[2].Spans = []ui.Span{{Text: "Another", Style: s.Underline(true)}, {Text: " passage", Style: s.FontWeight(600)}}
 	styled, err := annotation.NewDocument("document", "v1", source)
 	if err != nil {
 		t.Fatal(err)
 	}
-	shown := styled
-	var s annotation.State
-	s.Reset(shown)
+	shown := ui.NewSignal(styled)
+	var st annotation.State
+	st.Reset(styled)
 	across := annotation.Range{Start: annotation.Position{Paragraph: "first", Offset: 4}, End: annotation.Position{Paragraph: "last", Offset: 3}}
-	if _, err := s.Add(across, "Across paragraphs"); err != nil {
+	if _, err := st.Add(across, "Across paragraphs"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Add(selected("first", 2, 8), "Within the first paragraph"); err != nil {
+	if _, err := st.Add(selected("first", 2, 8), "Within the first paragraph"); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		annotation.Reader(c, &s, shown, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
-	}, 540, 600)
+	tt := testkit.New(t, func() {
+		annotation.Reader(&st, nil, annotation.ReaderOptions{
+			DocumentFunc: shown.Get,
+			Embedded:     true,
+			ReduceMotion: true,
+		})
+	}, testkit.WithSize(540, 600))
 	base := bytes.Clone(tt.Image().Pix)
 	move := func(r annotation.Range) {
 		t.Helper()
-		if err := s.Select(shown, r); err != nil {
+		if err := st.Select(shown.Peek(), r); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -94,12 +100,12 @@ func TestSelectionRestoresStyledOverlaps(t *testing.T) {
 	last := selected("last", 1, 9)
 	move(last)
 	onLast := bytes.Clone(tt.Image().Pix)
-	shown = plain
+	shown.Set(plain)
 	tt.Frame()
 	if bytes.Equal(onLast, tt.Image().Pix) {
 		t.Fatal("replacing the styled source did not update the reader")
 	}
-	shown = styled
+	shown.Set(styled)
 	tt.Frame()
 	if !bytes.Equal(onLast, tt.Image().Pix) {
 		t.Fatal("restoring the styled source changed the visible selection")
@@ -110,7 +116,7 @@ func TestSelectionRestoresStyledOverlaps(t *testing.T) {
 	if !bytes.Equal(onLast, tt.Image().Pix) {
 		t.Fatal("moving the draft left a different highlight on the same source")
 	}
-	s.Cancel()
+	st.Cancel()
 	tt.Frame()
 	if !bytes.Equal(base, tt.Image().Pix) {
 		t.Fatal("cancel did not restore the collected highlights and source styles")
@@ -126,11 +132,11 @@ func TestZeroWidthSelectionEndpointsKeepSourceMarkers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var s annotation.State
-	s.Reset(d)
+	var st annotation.State
+	st.Reset(d)
 	add := func(r annotation.Range, comment string) annotation.Note {
 		t.Helper()
-		n, err := s.Add(r, comment)
+		n, err := st.Add(r, comment)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -141,14 +147,14 @@ func TestZeroWidthSelectionEndpointsKeepSourceMarkers(t *testing.T) {
 	second := add(inner, "Second comment")
 	between := annotation.Range{Start: annotation.Position{Paragraph: "first", Offset: 5}, End: annotation.Position{Paragraph: "last"}}
 	outer := add(between, "Across paragraphs")
-	tt := ui.NewTester(func(c *ui.Context) {
-		annotation.Reader(c, &s, d, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
-	}, 720, 480)
+	tt := testkit.New(t, func() {
+		annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
+	}, testkit.WithSize(720, 480))
 	tt.SetLocale("en")
 	base := bytes.Clone(tt.Image().Pix)
 	move := func(r annotation.Range) []byte {
 		t.Helper()
-		if err := s.Select(d, r); err != nil {
+		if err := st.Select(d, r); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -167,31 +173,32 @@ func TestZeroWidthSelectionEndpointsKeepSourceMarkers(t *testing.T) {
 	if !bytes.Equal(move(wide), all) {
 		t.Fatal("extending the selection again did not restore the endpoint highlights")
 	}
-	s.Cancel()
+	st.Cancel()
 	tt.Frame()
 	if !bytes.Equal(base, tt.Image().Pix) {
 		t.Fatal("cancel left a draft highlight on the source")
 	}
 	want := []annotation.Note{outer, first, second}
-	f, err := s.Feedback(d)
+	f, err := st.Feedback(d)
 	if err != nil || !slices.Equal(f.Notes, want) {
 		t.Fatalf("feedback after moving the selection = %+v, %v", f, err)
 	}
 	for i, note := range want {
-		if !s.LocateSource(note.ID) {
+		if !st.LocateSource(note.ID) {
 			t.Fatalf("note %d lost its source", note.ID)
 		}
 		tt.Frame()
 		tt.Frame()
 		label := fmt.Sprintf("Open annotation %d", i+1)
-		marker, found := tt.Find(label)
+		markerNode, found := tt.AccessByRole(ui.RoleButton, label)
+		marker := markerNode.Bounds
 		source := "Aβ中D"
 		if note.ID == outer.ID {
 			source = "Start"
 		}
 		p, ok := tt.Find(source)
 		if !found || !ok || !tt.Focused(label) || marker.Y >= p.Y+p.H || p.Y >= marker.Y+marker.H {
-			t.Fatalf("note %d did not focus marker %q beside %q", note.ID, label, source)
+			t.Fatalf("note %d did not focus marker %q beside %q: found=%v ok=%v focused=%v marker=%+v p=%+v", note.ID, label, source, found, ok, tt.Focused(label), marker, p)
 		}
 	}
 }
