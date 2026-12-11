@@ -1,191 +1,179 @@
 package shortcut
 
 import (
-	"strconv"
-	"strings"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 )
 
-func keyFromCode(code ui.KeyCode) ui.Key {
-	if code >= ui.CodeKeyA && code <= ui.CodeKeyZ {
-		return ui.KeyA + ui.Key(code-ui.CodeKeyA)
+var uiKeyToCore, coreKeyToUI = func() ([ui.KeyForward + 1]shortcutcore.Key, [shortcutcore.KeyForward + 1]ui.Key) {
+	var toCore [ui.KeyForward + 1]shortcutcore.Key
+	var toUI [shortcutcore.KeyForward + 1]ui.Key
+	bind := func(uk ui.Key, ck shortcutcore.Key) {
+		toCore[uk] = ck
+		toUI[ck] = uk
 	}
-	if code >= ui.CodeDigit1 && code <= ui.CodeDigit9 {
-		return ui.Key1 + ui.Key(code-ui.CodeDigit1)
+	for i := range 26 {
+		bind(ui.KeyA+ui.Key(i), shortcutcore.KeyA+shortcutcore.Key(i))
 	}
-	if code >= ui.CodeNumpad1 && code <= ui.CodeNumpad9 {
-		return ui.Key1 + ui.Key(code-ui.CodeNumpad1)
+	for i := range 10 {
+		bind(ui.Key0+ui.Key(i), shortcutcore.Key0+shortcutcore.Key(i))
 	}
-	if code == ui.CodeDigit0 || code == ui.CodeNumpad0 {
-		return ui.Key0
+	for i := range 12 {
+		bind(ui.KeyF1+ui.Key(i), shortcutcore.KeyF1+shortcutcore.Key(i))
 	}
-	if code >= ui.CodeF1 && code <= ui.CodeF12 {
-		return ui.KeyF1 + ui.Key(code-ui.CodeF1)
+	for _, pair := range [...]struct {
+		u ui.Key
+		c shortcutcore.Key
+	}{
+		{ui.KeyEnter, shortcutcore.KeyEnter},
+		{ui.KeyEscape, shortcutcore.KeyEscape},
+		{ui.KeyBackspace, shortcutcore.KeyBackspace},
+		{ui.KeyTab, shortcutcore.KeyTab},
+		{ui.KeySpace, shortcutcore.KeySpace},
+		{ui.KeyDelete, shortcutcore.KeyDelete},
+		{ui.KeyInsert, shortcutcore.KeyInsert},
+		{ui.KeyHome, shortcutcore.KeyHome},
+		{ui.KeyEnd, shortcutcore.KeyEnd},
+		{ui.KeyPageUp, shortcutcore.KeyPageUp},
+		{ui.KeyPageDown, shortcutcore.KeyPageDown},
+		{ui.KeyLeft, shortcutcore.KeyLeft},
+		{ui.KeyRight, shortcutcore.KeyRight},
+		{ui.KeyUp, shortcutcore.KeyUp},
+		{ui.KeyDown, shortcutcore.KeyDown},
+		{ui.KeyMinus, shortcutcore.KeyMinus},
+		{ui.KeyEqual, shortcutcore.KeyEqual},
+		{ui.KeyComma, shortcutcore.KeyComma},
+		{ui.KeyPeriod, shortcutcore.KeyPeriod},
+		{ui.KeySlash, shortcutcore.KeySlash},
+		{ui.KeySemicolon, shortcutcore.KeySemicolon},
+		{ui.KeyQuote, shortcutcore.KeyQuote},
+		{ui.KeyBracketLeft, shortcutcore.KeyBracketLeft},
+		{ui.KeyBracketRight, shortcutcore.KeyBracketRight},
+		{ui.KeyBackslash, shortcutcore.KeyBackslash},
+		{ui.KeyBackquote, shortcutcore.KeyBackquote},
+		{ui.KeyContextMenu, shortcutcore.KeyContextMenu},
+		{ui.KeyBack, shortcutcore.KeyBack},
+		{ui.KeyForward, shortcutcore.KeyForward},
+	} {
+		bind(pair.u, pair.c)
 	}
-	switch code {
-	case ui.CodeEnter, ui.CodeNumpadEnter:
-		return ui.KeyEnter
-	case ui.CodeEscape:
-		return ui.KeyEscape
-	case ui.CodeBackspace:
-		return ui.KeyBackspace
-	case ui.CodeTab:
-		return ui.KeyTab
-	case ui.CodeSpace:
-		return ui.KeySpace
-	case ui.CodeMinus, ui.CodeNumpadSubtract:
-		return ui.KeyMinus
-	case ui.CodeEqual, ui.CodeNumpadEqual, ui.CodeNumpadAdd:
-		return ui.KeyEqual
-	case ui.CodeBracketLeft:
-		return ui.KeyBracketLeft
-	case ui.CodeBracketRight:
-		return ui.KeyBracketRight
-	case ui.CodeBackslash:
-		return ui.KeyBackslash
-	case ui.CodeSemicolon:
-		return ui.KeySemicolon
-	case ui.CodeQuote:
-		return ui.KeyQuote
-	case ui.CodeBackquote:
-		return ui.KeyBackquote
-	case ui.CodeComma:
-		return ui.KeyComma
-	case ui.CodePeriod, ui.CodeNumpadDecimal:
-		return ui.KeyPeriod
-	case ui.CodeSlash, ui.CodeNumpadDivide:
-		return ui.KeySlash
-	case ui.CodeDelete:
-		return ui.KeyDelete
-	case ui.CodeInsert:
-		return ui.KeyInsert
-	case ui.CodeHome:
-		return ui.KeyHome
-	case ui.CodeEnd:
-		return ui.KeyEnd
-	case ui.CodePageUp:
-		return ui.KeyPageUp
-	case ui.CodePageDown:
-		return ui.KeyPageDown
-	case ui.CodeArrowLeft:
-		return ui.KeyLeft
-	case ui.CodeArrowRight:
-		return ui.KeyRight
-	case ui.CodeArrowUp:
-		return ui.KeyUp
-	case ui.CodeArrowDown:
-		return ui.KeyDown
-	case ui.CodeContextMenu:
-		return ui.KeyContextMenu
+	return toCore, toUI
+}()
+
+func toCoreKey(key ui.Key) shortcutcore.Key {
+	if int(key) < len(uiKeyToCore) {
+		return uiKeyToCore[key]
+	}
+	return shortcutcore.KeyUnknown
+}
+
+func fromCoreKey(key shortcutcore.Key) ui.Key {
+	if int(key) < len(coreKeyToUI) {
+		return coreKeyToUI[key]
 	}
 	return ui.KeyUnknown
 }
 
-// A named key's storage token and cap are accepted by the
-// parser. Keep additional aliases here with their display and storage forms.
-var namedKeys = [ui.KeyForward + 1]struct {
-	token, cap, macCap, spoken, aliases string
-}{
-	ui.KeyEnter:        {"Enter", "↵", "", "", "return"},
-	ui.KeyEscape:       {"Escape", "Esc", "⎋", "", ""},
-	ui.KeyBackspace:    {"Backspace", "⌫", "", "", ""},
-	ui.KeyTab:          {"Tab", "⇥", "", "", ""},
-	ui.KeySpace:        {"Space", "", "", "", "spacebar"},
-	ui.KeyDelete:       {"Delete", "Del", "⌦", "", ""},
-	ui.KeyInsert:       {"Insert", "Ins", "", "", ""},
-	ui.KeyHome:         {"Home", "", "", "", ""},
-	ui.KeyEnd:          {"End", "", "", "", ""},
-	ui.KeyPageUp:       {"PageUp", "PgUp", "", "Page Up", ""},
-	ui.KeyPageDown:     {"PageDown", "PgDn", "", "Page Down", ""},
-	ui.KeyLeft:         {"ArrowLeft", "←", "", "Left Arrow", "left"},
-	ui.KeyRight:        {"ArrowRight", "→", "", "Right Arrow", "right"},
-	ui.KeyUp:           {"ArrowUp", "↑", "", "Up Arrow", "up"},
-	ui.KeyDown:         {"ArrowDown", "↓", "", "Down Arrow", "down"},
-	ui.KeyMinus:        {"Minus", "-", "", "", "_"},
-	ui.KeyEqual:        {"Equal", "=", "", "Equals", "+ plus"},
-	ui.KeyComma:        {"Comma", ",", "", "", ""},
-	ui.KeyPeriod:       {"Period", ".", "", "", "dot"},
-	ui.KeySlash:        {"Slash", "/", "", "", "?"},
-	ui.KeySemicolon:    {"Semicolon", ";", "", "", ":"},
-	ui.KeyQuote:        {"Quote", "'", "", "", `" apostrophe`},
-	ui.KeyBracketLeft:  {"BracketLeft", "[", "", "Left Bracket", "lbracket"},
-	ui.KeyBracketRight: {"BracketRight", "]", "", "Right Bracket", "rbracket"},
-	ui.KeyBackslash:    {"Backslash", `\`, "", "", ""},
-	ui.KeyBackquote:    {"Backquote", "`", "", "", "~ grave backtick"},
-	ui.KeyContextMenu:  {"ContextMenu", "Menu", "", "Context Menu", ""},
-	ui.KeyBack:         {"BrowserBack", "Back", "", "Back", ""},
-	ui.KeyForward:      {"BrowserForward", "Forward", "", "Forward", ""},
+func toCoreMods(mods ui.Modifiers) shortcutcore.Modifiers {
+	var out shortcutcore.Modifiers
+	if mods&ui.Shift != 0 {
+		out |= shortcutcore.ModShift
+	}
+	if mods&ui.Ctrl != 0 {
+		out |= shortcutcore.ModCtrl
+	}
+	if mods&ui.Alt != 0 {
+		out |= shortcutcore.ModAlt
+	}
+	if mods&ui.Super != 0 {
+		out |= shortcutcore.ModSuper
+	}
+	return out
 }
 
-func basicKeyName(key ui.Key) string {
-	switch {
-	case key >= ui.KeyA && key <= ui.KeyZ:
-		return string(rune('A' + key - ui.KeyA))
-	case key >= ui.Key0 && key <= ui.Key9:
-		return string(rune('0' + key - ui.Key0))
-	case IsFunctionKey(key):
-		return "F" + strconv.Itoa(int(key-ui.KeyF1)+1)
+func fromCoreMods(mods shortcutcore.Modifiers) ui.Modifiers {
+	var out ui.Modifiers
+	if mods&shortcutcore.ModShift != 0 {
+		out |= ui.Shift
 	}
-	return ""
+	if mods&shortcutcore.ModCtrl != 0 {
+		out |= ui.Ctrl
+	}
+	if mods&shortcutcore.ModAlt != 0 {
+		out |= ui.Alt
+	}
+	if mods&shortcutcore.ModSuper != 0 {
+		out |= ui.Super
+	}
+	return out
+}
+
+func toCorePlatform(p Platform) shortcutcore.Platform {
+	switch p {
+	case PlatformStandard:
+		return shortcutcore.PlatformStandard
+	case PlatformMac:
+		return shortcutcore.PlatformMac
+	default:
+		return shortcutcore.PlatformAuto
+	}
+}
+
+func fromCorePlatform(p shortcutcore.Platform) Platform {
+	switch p {
+	case shortcutcore.PlatformMac:
+		return PlatformMac
+	case shortcutcore.PlatformStandard:
+		return PlatformStandard
+	default:
+		return PlatformAuto
+	}
+}
+
+func toCoreChord(c Chord) shortcutcore.Chord {
+	return shortcutcore.Chord{Modifiers: toCoreMods(c.Modifiers), Key: toCoreKey(c.Key)}
+}
+
+func fromCoreChord(c shortcutcore.Chord) Chord {
+	return Chord{Modifiers: fromCoreMods(c.Modifiers), Key: fromCoreKey(c.Key)}
+}
+
+func toCoreInputKind(kind ui.InputKind) shortcutcore.InputKind {
+	switch kind {
+	case ui.InputKeyDown:
+		return shortcutcore.InputKeyDown
+	case ui.InputKeyUp:
+		return shortcutcore.InputKeyUp
+	case ui.InputCompose:
+		return shortcutcore.InputCompose
+	case ui.InputText:
+		return shortcutcore.InputText
+	case ui.InputCommand:
+		return shortcutcore.InputCommand
+	default:
+		return shortcutcore.InputOther
+	}
+}
+
+func toCoreInputEvent(ev ui.InputEvent) shortcutcore.InputEvent {
+	return shortcutcore.InputEvent{
+		Kind:        toCoreInputKind(ev.Kind),
+		Mods:        toCoreMods(ev.Mods),
+		UnknownMods: ev.Mods&^knownModifiers != 0,
+		Key:         toCoreKey(ev.Key),
+		PhysicalKey: toCoreKey(ev.PhysicalKey),
+		Code:        shortcutcore.KeyCode(ev.Code),
+		Repeat:      ev.Repeat,
+		Text:        ev.Text,
+	}
 }
 
 // KeyCap returns the compact visual cap label for key on platform.
 func KeyCap(key ui.Key, platform Platform) string {
-	if name := basicKeyName(key); name != "" {
-		return name
-	}
-	if key >= ui.Key(len(namedKeys)) || namedKeys[key].token == "" {
-		return "?"
-	}
-	names := namedKeys[key]
-	if names.macCap != "" && platform.Effective() == PlatformMac {
-		return names.macCap
-	}
-	if names.cap != "" {
-		return names.cap
-	}
-	return names.token
+	return shortcutcore.KeyCap(toCoreKey(key), toCorePlatform(platform), hostEnv())
 }
 
 // KeySpoken returns a screen-reader friendly English key name for key.
 func KeySpoken(key ui.Key) string {
-	if name := basicKeyName(key); name != "" {
-		return name
-	}
-	if key >= ui.Key(len(namedKeys)) || namedKeys[key].token == "" {
-		return "Key"
-	}
-	if spoken := namedKeys[key].spoken; spoken != "" {
-		return spoken
-	}
-	return namedKeys[key].token
-}
-
-func canonicalKeyName(key ui.Key) string {
-	if name := basicKeyName(key); name != "" {
-		return name
-	}
-	return namedKeys[key].token // The chord is already normalized.
-}
-
-var parsedKeys = func() map[string]ui.Key {
-	keys := make(map[string]ui.Key)
-	for k := ui.Key(1); k < ui.Key(len(namedKeys)); k++ {
-		names := namedKeys[k]
-		for _, name := range []string{basicKeyName(k), names.token, names.cap, names.macCap} {
-			if name != "" {
-				keys[strings.ToLower(name)] = k
-			}
-		}
-		for _, alias := range strings.Fields(names.aliases) {
-			keys[alias] = k
-		}
-	}
-	return keys
-}()
-
-func parseKeyToken(tok string) (ui.Key, bool) {
-	key, ok := parsedKeys[tok]
-	return key, ok
+	return shortcutcore.KeySpoken(toCoreKey(key))
 }

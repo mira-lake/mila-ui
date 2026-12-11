@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -68,21 +69,22 @@ func renderRecorderView(c *ui.Context, outer ui.Element, v recorderViewCtx) {
 				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
 			}).Size(actionSize, actionSize).Shrink(0).Tooltip(cancelLabel).KeepFocus()
 			btn.OnClick(func() {
-				state.Cancel()
-				state.focusTrigger = true
+				if state.Recording() && outer.Valid() && !outer.IsDisabled() && !c.WindowHidden() {
+					state.cancelRestoreFocus()
+				}
 			})
 		}
 
 		var triggerHovered, triggerFocused bool
 		var activeConflictMsg string
-		checkedInitialConflict := !state.recording && !state.HasConflict()
+		checkedInitialConflict := !state.Recording() && !state.HasConflict()
 		if checkedInitialConflict {
-			activeConflictMsg = activeConflictsText(c, resolveActiveConflicts(current, o))
+			activeConflictMsg = activeConflictsText(c, current, o)
 		}
 
 		bar.Children(func() {
 			if leadingActions && !o.Disabled {
-				if state.recording {
+				if state.Recording() {
 					renderCancelRecButton()
 				} else if !o.HideActionButtons {
 					if o.HasReset && !current.Equal(o.ResetValue) {
@@ -122,7 +124,7 @@ func renderRecorderView(c *ui.Context, outer ui.Element, v recorderViewCtx) {
 				}
 				trigger.MinHeight(v.controlHeight).Radius(tok.Radius.Control).Border(1, tok.Border.Control)
 				switch {
-				case state.recording:
+				case state.Recording():
 					trigger.Padding(padY, 10).MinWidth(recMinW).Justify(ui.Center)
 				case current.IsZero():
 					trigger.Padding(padY, 8).MinWidth(emptyMinW).Justify(ui.Center)
@@ -133,38 +135,31 @@ func renderRecorderView(c *ui.Context, outer ui.Element, v recorderViewCtx) {
 				trigger.MinHeight(v.controlHeight-2).MinWidth(0).Grow(1).Padding(2, 6, 2, 0).Justify(ui.Start)
 			}
 
-			if state.focusTrigger && !o.Disabled {
+			if state.core.TakeFocusTrigger(o.Disabled) {
 				trigger.Focus()
-				state.focusTrigger = false
 			}
 
-			wasRecording := state.recording
-			if state.recording {
-				if state.justStarted {
-					state.justStarted = false
-					if !trigger.Focused() && !o.Disabled {
-						trigger.Focus()
-					}
-				} else if !trigger.Focused() || trigger.FocusLeft() {
-					state.Cancel()
-					wasRecording = false
-				}
+			wasRecording, requestFocus := state.core.SyncRecordingFocus(trigger.Focused(), trigger.FocusLeft(), o.Disabled)
+			if requestFocus {
+				trigger.Focus()
+			}
+			if !state.HasConflict() {
+				state.pendingUI = nil
 			}
 
 			clicked := trigger.Clicked()
-			if v.interactive && !state.recording && clicked {
-				state.Start()
-				state.justStarted = false
-				state.focusTrigger = false
+			if v.interactive && !state.Recording() && clicked {
+				state.pendingUI = nil
+				state.core.StartImmediate()
 				trigger.Focus()
 				c.Announce(i18n.Text(c, "shortcutRecordingAnnounce", nil))
 			}
 
-			if state.recording && !overlay.WatchAnchorLayout(c, trigger, trigger, nil) {
+			if state.Recording() && !overlay.WatchAnchorLayout(c, trigger, trigger, nil) {
 				state.Cancel()
 			}
 			if v.interactive {
-				if state.recording {
+				if state.Recording() {
 					state.captureKeys(c, trigger, binding.value, o, wasRecording)
 				} else if o.Clearable && !current.IsZero() && trigger.Focused() {
 					if (trigger.Shortcut(0, ui.KeyBackspace) || trigger.Shortcut(0, ui.KeyDelete)) && !c.ShortcutRepeated() {
@@ -178,10 +173,10 @@ func renderRecorderView(c *ui.Context, outer ui.Element, v recorderViewCtx) {
 
 			// Resolve current visual state after handling clicks and shortcuts in the same frame.
 			activeCurrent := boundChord(binding.value)
-			if state.recording || state.HasConflict() {
+			if state.Recording() || state.HasConflict() {
 				activeConflictMsg = ""
 			} else if !checkedInitialConflict || activeCurrent != current {
-				activeConflictMsg = activeConflictsText(c, resolveActiveConflicts(activeCurrent, o))
+				activeConflictMsg = activeConflictsText(c, activeCurrent, o)
 			}
 			if leadingConflictBadge.Valid() {
 				if activeConflictMsg == "" {
@@ -202,38 +197,34 @@ func renderRecorderView(c *ui.Context, outer ui.Element, v recorderViewCtx) {
 			// Accessible description and persistent pressed state reflect current value and recording mode.
 			accessText := v.labelBase + ": "
 			switch {
-			case state.recording:
+			case state.Recording():
 				accessText += v.recordingPrompt
 			case activeCurrent.IsZero():
 				accessText += v.placeholder
 			default:
 				accessText += activeCurrent.Spoken(o.Platform)
 			}
-			trigger.Label(accessText).Checked(state.recording)
+			trigger.Label(accessText).Checked(state.Recording())
 
-			var heldMods ui.Modifiers
-			if state.recording {
-				curMods := c.Modifiers() & knownModifiers
-				if dropped := logicalModifiers(state.lastRuntimeMods) &^ logicalModifiers(curMods); dropped != 0 {
-					state.heldModCodes = state.heldModCodes.clearGroups(dropped)
-				}
-				state.lastRuntimeMods = curMods
-				heldMods = (curMods | state.heldModCodes.runtimeModifiers()) & knownModifiers
+			env := hostEnv()
+			var heldMods shortcutcore.Modifiers
+			if state.Recording() {
+				heldMods = state.core.SyncHeldModifiers(toCoreMods(c.Modifiers()), env)
 			}
 			switch {
-			case state.recording && heldMods != 0:
-				trigger.Description(modifierSpoken(heldMods, o.Platform))
+			case state.Recording() && heldMods != 0:
+				trigger.Description(shortcutcore.ModifierSpoken(heldMods, toCorePlatform(o.Platform), env))
 			case activeConflictMsg != "":
 				trigger.Description(activeConflictMsg)
 			}
-			renderRecorderTriggerBody(c, trigger, tok, state, o, activeCurrent, heldMods, v.placeholder, v.recordingPrompt, v.capSize)
+			renderRecorderTriggerBody(c, trigger, tok, state, o, activeCurrent, heldMods, env, v.placeholder, v.recordingPrompt, v.capSize)
 
 			if !o.Compact && activeConflictMsg != "" {
 				renderActiveConflictBadge(c, tok, small, activeConflictMsg)
 			}
 
 			if !o.Disabled && !leadingActions {
-				if state.recording {
+				if state.Recording() {
 					renderCancelRecButton()
 				} else if !o.HideActionButtons {
 					if o.Clearable && !activeCurrent.IsZero() {
@@ -264,7 +255,7 @@ func styleRecorderSurface(
 ) {
 	var bg, edge ui.Color
 	if o.Compact {
-		if activeCurrent.IsZero() && !state.recording && !state.HasConflict() {
+		if activeCurrent.IsZero() && !state.Recording() && !state.HasConflict() {
 			edge = tok.Border.Control
 			if small {
 				bg = tok.Surface.Inset
@@ -289,7 +280,7 @@ func styleRecorderSurface(
 		edge = tok.Status.Warning.Border
 		bg = tok.Status.Warning.Surface
 	}
-	if state.recording {
+	if state.Recording() {
 		edge = tok.Selection.Border
 		bg = tok.Selection.Surface
 	}
@@ -306,18 +297,19 @@ func renderRecorderTriggerBody(
 	state *RecorderState,
 	o RecorderOptions,
 	activeCurrent Chord,
-	heldMods ui.Modifiers,
+	heldMods shortcutcore.Modifiers,
+	env shortcutcore.HostEnv,
 	placeholder, recordingPrompt string,
 	capSize CapSize,
 ) {
 	emphasis := tok.Action.InlineText
-	animatePulse := state.recording && !motion.Reduced(c, o.ReduceMotion)
+	animatePulse := state.Recording() && !motion.Reduced(c, o.ReduceMotion)
 	var pulsePace motion.FramePace
 	if animatePulse {
 		pulsePace = motion.PaceOf(c, motion.CadenceAmbient)
 	}
 	trigger.Children(func() {
-		if state.recording {
+		if state.Recording() {
 			c.Key("recording-body")
 			dotSize := float32(7)
 			modGap := float32(5)
@@ -337,7 +329,8 @@ func renderRecorderTriggerBody(
 					}
 					p.Fill(r, emphasis.Alpha(alpha), min(r.W, r.H)/2)
 				})
-				modCaps := ModifierParts(heldMods, o.Platform)
+				var modBuf [4]string
+				modCaps := shortcutcore.AppendModifierParts(modBuf[:0], heldMods, toCorePlatform(o.Platform), env)
 				if len(modCaps) > 0 {
 					ui.Row(c).Gap(modGap).AlignItems(ui.Center).Shrink(0).Children(func() {
 						for idx, part := range modCaps {
@@ -375,15 +368,17 @@ func renderRecorderFooter(c *ui.Context, outer ui.Element, tok theme.Tokens, sta
 		if outer.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
 			state.cancelWithEscape(true)
 		}
-	} else if overlay.HoldEscapeUntilRelease(&state.escapeHeld, func() bool { return c.KeyDown(ui.KeyEscape) }) {
+	} else if state.core.EscapeHeld() && state.core.UpdateEscapeHeld(c.KeyDown(ui.KeyEscape)) {
 		// Repeats from the press that canceled capture or a conflict must
 		// not dismiss the enclosing overlay as soon as the recorder is idle.
 		outer.Shortcut(0, ui.KeyEscape)
 	}
-	if p := state.pending; p != nil && o.HideConflictBanner {
-		p.bindRecorder(c, outer, state)
-	} else if p != nil {
-		p.recorder = nil
+	if state.HasConflict() && o.HideConflictBanner {
+		state.bindPendingRecorder(c, outer)
+	} else if state.HasConflict() {
+		if state.pendingUI != nil {
+			state.pendingUI.recorder = nil
+		}
 		c.Key("conflict")
 		renderConflictBanner(c, state, o)
 	} else if state.Notice() != NoticeNone {

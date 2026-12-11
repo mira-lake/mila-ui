@@ -78,25 +78,32 @@ func boundChord(value *Chord) Chord {
 }
 
 func commitRecorderChange(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptions, next Chord, reason ChangeReason, conflict *Conflict, focusTrigger bool) {
-	next = next.Normalized()
 	prev := boundChord(value)
+	res := state.core.Commit(
+		toCoreChord(prev),
+		toCoreChord(next),
+		toCoreChangeReason(reason),
+		toCorePlatform(o.Platform),
+		hostEnv(),
+		o.SuppressReservedWarning,
+		focusTrigger,
+	)
+	state.pendingUI = nil
+	committed := fromCoreChord(res.Current)
 	if value != nil {
-		*value = next
+		*value = committed
 	}
-	state.Cancel()
-	state.focusTrigger = focusTrigger
-	state.applyReservedNotice(next, o.Platform, o.SuppressReservedWarning)
-	if next.IsZero() {
+	if committed.IsZero() {
 		c.Announce(i18n.Text(c, "shortcutCleared", nil))
 	} else {
-		c.Announce(i18n.Text(c, "shortcutRecordedAnnounce", map[string]any{"shortcut": next.Spoken(o.Platform)}))
+		c.Announce(i18n.Text(c, "shortcutRecordedAnnounce", map[string]any{"shortcut": committed.Spoken(o.Platform)}))
 	}
-	if o.OnChange != nil && (!prev.Equal(next) || reason == ChangeUseAnyway || reason == ChangeReset) {
+	if o.OnChange != nil && res.Notify {
 		o.OnChange(ChangeDetail{
 			ID:       o.BindingID,
 			Scope:    o.Scope,
-			Previous: prev,
-			Current:  next,
+			Previous: fromCoreChord(res.Previous),
+			Current:  committed,
 			Reason:   reason,
 			Conflict: conflict,
 		})
@@ -179,27 +186,26 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 	o.Disabled = outer.IsDisabled()
 	unavailable := o.Disabled || c.WindowHidden() || hiddenRoute
 	interactive := !unavailable && c.WindowActive()
-	pending := state.pending
-	if unavailable || state.recording && !interactive {
+	beforePending, hadPending := state.core.Pending()
+	if unavailable || state.core.Recording() && !interactive {
 		state.Cancel()
-	} else if pending != nil {
-		if pending.owns(value, o) {
-			pending.options = o
-			pending.refresh(c, state)
+	} else if hadPending {
+		if state.ownsPending(value, o) {
+			state.pendingUI.options = o
+			state.refreshPending(c)
 		} else {
 			state.Cancel()
 		}
 	}
-	if o.HideConflictBanner && state.pending != pending {
+	afterPending, hasPending := state.core.Pending()
+	if o.HideConflictBanner && (hadPending != hasPending || hadPending && beforePending.Gen != afterPending.Gen) {
 		// A footer built earlier in this pass may still show the retired prompt.
 		c.Invalidate()
 	}
-	if state.notice == NoticeReservedSystem || state.notice == NoticeReservedBrowser {
-		state.applyReservedNotice(current, o.Platform, o.SuppressReservedWarning)
-	}
+	state.core.SyncReservedNotice(toCoreChord(current), toCorePlatform(o.Platform), hostEnv(), o.SuppressReservedWarning)
 
 	commitChange := func(next Chord, reason ChangeReason, focusTrigger bool) {
-		if duplicateMount {
+		if duplicateMount || !interactive || !outer.Valid() || outer.IsDisabled() || c.WindowHidden() || !c.WindowActive() {
 			return
 		}
 		commitRecorderChange(c, value, state, o, next, reason, nil, focusTrigger)

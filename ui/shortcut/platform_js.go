@@ -5,6 +5,8 @@ package shortcut
 import (
 	"strings"
 	"syscall/js"
+
+	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 )
 
 var webMac = isWebMac()
@@ -21,10 +23,6 @@ func isWebMac() bool {
 	return p.Type() == js.TypeString && strings.HasPrefix(p.String(), "Mac")
 }
 
-func hostIsMac() bool {
-	return webMac
-}
-
-func webMacSwapsCmd() bool {
-	return webMac
+func hostEnv() shortcutcore.HostEnv {
+	return shortcutcore.HostEnv{IsMac: webMac, SwapCtrlSuper: webMac}
 }

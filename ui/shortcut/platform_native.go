@@ -2,12 +2,13 @@
 
 package shortcut
 
-import "runtime"
+import (
+	"runtime"
 
-func hostIsMac() bool {
-	return runtime.GOOS == "darwin"
-}
+	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
+)
 
-func webMacSwapsCmd() bool {
-	return false
+func hostEnv() shortcutcore.HostEnv {
+	isMac := runtime.GOOS == "darwin"
+	return shortcutcore.HostEnv{IsMac: isMac, DarwinEditCommands: isMac}
 }

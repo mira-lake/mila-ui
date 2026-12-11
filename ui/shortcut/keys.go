@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -102,7 +103,7 @@ func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Ele
 
 	spoken := o.SpokenLabel
 	if spoken == "" && !decorative {
-		spoken = defaultKbdSpokenLabel(text)
+		spoken = shortcutcore.DefaultKbdSpokenLabel(text)
 	}
 	if o.Muted {
 		capBox.Opacity(0.65)
@@ -125,44 +126,6 @@ func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Ele
 		}
 	})
 	return capBox
-}
-
-func defaultKbdSpokenLabel(text string) string {
-	switch text {
-	case "⌘":
-		return "Command"
-	case "⌥":
-		return "Option"
-	case "⌃", "Ctrl":
-		return "Control"
-	case "⇧":
-		return "Shift"
-	case "⏎", "↵", "⌤":
-		return "Enter"
-	case "⎋", "Esc":
-		return "Escape"
-	case "⌫":
-		return "Backspace"
-	case "⌦", "Del":
-		return "Delete"
-	case "⇥":
-		return "Tab"
-	case "←":
-		return "Left Arrow"
-	case "→":
-		return "Right Arrow"
-	case "↑":
-		return "Up Arrow"
-	case "↓":
-		return "Down Arrow"
-	case "Ins":
-		return "Insert"
-	case "PgUp":
-		return "Page Up"
-	case "PgDn":
-		return "Page Down"
-	}
-	return ""
 }
 
 // KeysOptions configures a keycap sequence for a normalized Chord.
@@ -199,35 +162,36 @@ func Keys(c *ui.Context, chord Chord, o KeysOptions) ui.Element {
 		return row
 	}
 
-	eff := o.Platform.Effective()
-	mods := logicalModifiers(n.Modifiers)
-
-	var heldMods ui.Modifiers
+	var heldMods shortcutcore.Modifiers
 	keyHeld := false
 	if o.LivePressed && !c.WindowHidden() {
-		heldMods = logicalModifiers(c.Modifiers())
+		heldMods = toCoreMods(c.Modifiers())
 		keyHeld = c.KeyDown(n.Key)
 	}
 
-	spoken := n.Spoken(o.Platform)
+	env := hostEnv()
+	plat := toCorePlatform(o.Platform)
+	coreChord := toCoreChord(n)
+	spoken := coreChord.Spoken(plat, env)
+	var capsBuf [5]shortcutcore.KeyCapItem
+	caps := shortcutcore.AppendKeyCaps(capsBuf[:0], coreChord, heldMods, keyHeld, plat, env)
+
 	capGap := float32(5)
 	if o.Size == CapSmall {
 		capGap = 4
 	}
 	group := ui.Row(c).Gap(capGap).AlignItems(ui.Center).Shrink(0).Role(ui.RoleGroup).Label(spoken)
 	group.Children(func() {
-		for _, m := range modifierNames {
-			if mods&m.bit != 0 {
-				c.Key("mod-" + strconv.Itoa(int(m.bit)))
-				renderKbd(c, m.cap(eff), KbdOptions{
-					Size: o.Size, Pressed: o.Pressed || heldMods&m.bit != 0, Muted: o.Muted,
-				}, true)
+		for _, item := range caps {
+			if item.ModBit != 0 {
+				c.Key("mod-" + strconv.Itoa(int(fromCoreMods(item.ModBit))))
+			} else {
+				c.Key("key")
 			}
+			renderKbd(c, item.Label, KbdOptions{
+				Size: o.Size, Pressed: o.Pressed || item.Held, Muted: o.Muted,
+			}, true)
 		}
-		c.Key("key")
-		renderKbd(c, KeyCap(n.Key, eff), KbdOptions{
-			Size: o.Size, Pressed: o.Pressed || keyHeld, Muted: o.Muted,
-		}, true)
 	})
 	return group
 }

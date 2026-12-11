@@ -1,6 +1,6 @@
 package shortcut
 
-import "github.com/egoist/mygo/ui"
+import "github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 
 // Binding describes a caller-owned shortcut entry for scope-aware conflict checks.
 type Binding struct {
@@ -35,6 +35,19 @@ const (
 	ChangeReset
 )
 
+func toCoreChangeReason(r ChangeReason) shortcutcore.ChangeReason {
+	switch r {
+	case ChangeUseAnyway:
+		return shortcutcore.ChangeUseAnyway
+	case ChangeCleared:
+		return shortcutcore.ChangeCleared
+	case ChangeReset:
+		return shortcutcore.ChangeReset
+	default:
+		return shortcutcore.ChangeRecorded
+	}
+}
+
 // ChangeDetail reports a completed shortcut change to the caller.
 type ChangeDetail struct {
 	ID       string
@@ -61,22 +74,27 @@ const (
 	NoticeReservedBrowser
 )
 
+func fromCoreNotice(n shortcutcore.Notice) RecorderNotice {
+	switch n {
+	case shortcutcore.NoticeModifierRequired:
+		return NoticeModifierRequired
+	case shortcutcore.NoticeReservedSystem:
+		return NoticeReservedSystem
+	case shortcutcore.NoticeReservedBrowser:
+		return NoticeReservedBrowser
+	default:
+		return NoticeNone
+	}
+}
+
 // RecorderState retains transient capture, pending conflict, and feedback state for one Recorder.
 // Retain it in caller state across frames; the zero value is ready to use.
 // Each mounted Recorder requires its own RecorderState instance; do not copy an active
 // RecorderState by value or share one pointer across multiple mounted controls or windows.
 type RecorderState struct {
-	recording       bool
-	justStarted     bool
-	focusTrigger    bool
-	escapeHeld      bool
-	composing       bool
-	heldModCodes    heldModifierCodes
-	lastRuntimeMods ui.Modifiers
-	presses         []recorderPress
-	pending         *pendingConflict
-	notice          RecorderNotice
-	mount           *recorderMount
+	core      shortcutcore.Recorder
+	pendingUI *pendingConflictUI
+	mount     *recorderMount
 }
 
 type recorderBinding struct {
@@ -115,7 +133,7 @@ func (s *RecorderState) Close() {
 
 // Recording reports whether the recorder is actively listening for a shortcut chord.
 func (s *RecorderState) Recording() bool {
-	return s != nil && s.recording
+	return s != nil && s.core.Recording()
 }
 
 // Start arms capture mode for the next build and requests focus on the recorder trigger.
@@ -123,10 +141,8 @@ func (s *RecorderState) Start() {
 	if s == nil {
 		return
 	}
-	s.Cancel()
-	s.recording = true
-	s.justStarted = true
-	s.focusTrigger = true
+	s.pendingUI = nil
+	s.core.Start()
 }
 
 // Cancel ends active capture, clears any pending focus request, and discards any unconfirmed
@@ -135,45 +151,53 @@ func (s *RecorderState) Cancel() {
 	if s == nil {
 		return
 	}
-	s.recording = false
-	s.justStarted = false
-	s.focusTrigger = false
-	s.escapeHeld = false
-	s.composing = false
-	s.heldModCodes = 0
-	s.lastRuntimeMods = 0
-	s.presses = nil
-	s.pending = nil
-	if s.notice == NoticeModifierRequired {
-		s.notice = NoticeNone
+	s.pendingUI = nil
+	s.core.Cancel()
+}
+
+func (s *RecorderState) cancelRestoreFocus() {
+	if s == nil {
+		return
 	}
+	s.pendingUI = nil
+	s.core.CancelRestoreFocus()
 }
 
 func (s *RecorderState) cancelWithEscape(restoreFocus bool) {
-	s.Cancel()
-	s.escapeHeld = true
-	s.focusTrigger = restoreFocus
+	if s == nil {
+		return
+	}
+	s.pendingUI = nil
+	s.core.CancelWithEscape(restoreFocus)
 }
 
 // HasConflict reports whether a recorded candidate is awaiting conflict confirmation.
 func (s *RecorderState) HasConflict() bool {
-	return s != nil && s.pending != nil
+	return s != nil && s.core.HasConflict()
 }
 
 // Candidate returns the unconfirmed chord awaiting conflict resolution, or a zero Chord.
 func (s *RecorderState) Candidate() Chord {
-	if !s.HasConflict() {
+	if s == nil {
 		return Chord{}
 	}
-	return s.pending.candidate
+	p, ok := s.core.Pending()
+	if !ok {
+		return Chord{}
+	}
+	return fromCoreChord(p.Candidate)
 }
 
 // Conflict returns the active conflict metadata and true when HasConflict is true.
 func (s *RecorderState) Conflict() (Conflict, bool) {
-	if !s.HasConflict() {
+	if s == nil {
 		return Conflict{}, false
 	}
-	return s.pending.conflict, true
+	p, ok := s.core.Pending()
+	if !ok {
+		return Conflict{}, false
+	}
+	return fromCoreConflict(p.Conflict), true
 }
 
 // Notice returns the current inline guidance or platform-reservation notice.
@@ -181,7 +205,7 @@ func (s *RecorderState) Notice() RecorderNotice {
 	if s == nil {
 		return NoticeNone
 	}
-	return s.notice
+	return fromCoreNotice(s.core.Notice())
 }
 
 // DismissNotice clears any transient guidance or reserved-shortcut notice.
@@ -189,23 +213,5 @@ func (s *RecorderState) DismissNotice() {
 	if s == nil {
 		return
 	}
-	s.notice = NoticeNone
-}
-
-func (s *RecorderState) applyReservedNotice(chord Chord, platform Platform, suppress bool) {
-	if s == nil {
-		return
-	}
-	if suppress || chord.IsZero() {
-		s.notice = NoticeNone
-		return
-	}
-	switch chord.Reserved(platform) {
-	case ReservedSystem:
-		s.notice = NoticeReservedSystem
-	case ReservedBrowser:
-		s.notice = NoticeReservedBrowser
-	default:
-		s.notice = NoticeNone
-	}
+	s.core.DismissNotice()
 }
