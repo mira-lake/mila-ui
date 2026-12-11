@@ -7,258 +7,87 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// A single resolved tone supplies the rail, advancing fill, grip and labels.
 type slidePalette struct {
-	trackTop      s.Color
-	trackMid      s.Color
-	trackBottom   s.Color
-	trackBorder   s.Color
-	trackBorderHi s.Color
-	railPattern   s.Color
-	railActive    s.Color
-	dockRing      s.Color
-	dockRingArmed s.Color
-	dockIcon      s.Color
-	wakeStart     s.Color
-	wakeMid       s.Color
-	wakeCrest     s.Color
-	wakeEdge      s.Color
-	restText      s.Color
-	activeText    s.Color
-	puckTop       s.Color
-	puckBottom    s.Color
-	puckArmedTop  s.Color
-	puckArmedBot  s.Color
-	puckBorder    s.Color
-	puckBorderArm s.Color
-	puckGlyph     s.Color
-	puckGlyphArm  s.Color
-	halo          s.Color
-	sheen         s.Color
-	shadow        theme.ShadowSpec
-	oled          bool
+	theme.Tone
+	base, light s.Color
+	shadow      s.Color
 }
 
-func resolveSlidePalette(tok theme.Tokens, native *ui.Theme, variant SlideVariant, disabled, done bool) slidePalette {
-	if native == nil {
-		native = tok.Native
-	}
+func resolveSlidePalette(tok *theme.Tokens, native *ui.Theme, variant SlideVariant, disabled, done bool) slidePalette {
 	res := func(c s.Color) s.Color { return resolveColor(native, c) }
-	mix := func(a, b s.Color, f float32) s.Color { return res(a).Mix(res(b), f) }
-
-	oled := tok.Traits.FlatRestingSurfaces
-	dark := tok.Mode == theme.AppearanceDark
-
-	if disabled {
-		trackBg := res(tok.RestingSurface(res(tok.Disabled.Surface)))
-		disBorder := res(tok.Disabled.Border)
-		disSurface := res(tok.Disabled.Surface)
-		disIcon := res(tok.Disabled.Icon)
-		disText := res(tok.Disabled.Text)
-		surfBase := res(tok.Surface.Base)
-		return slidePalette{
-			trackTop:      trackBg,
-			trackMid:      trackBg,
-			trackBottom:   trackBg,
-			trackBorder:   disBorder,
-			trackBorderHi: disBorder,
-			railPattern:   trackBg.Mix(disBorder, 0.28),
-			railActive:    disBorder,
-			dockRing:      disBorder,
-			dockRingArmed: disBorder,
-			dockIcon:      disIcon,
-			wakeStart:     disSurface,
-			wakeMid:       disSurface,
-			wakeCrest:     disSurface,
-			wakeEdge:      disBorder,
-			restText:      disText,
-			activeText:    disText,
-			puckTop:       surfBase,
-			puckBottom:    surfBase,
-			puckArmedTop:  surfBase,
-			puckArmedBot:  surfBase,
-			puckBorder:    disBorder,
-			puckBorderArm: disBorder,
-			puckGlyph:     disIcon,
-			puckGlyphArm:  disIcon,
-			oled:          oled,
-		}
-	}
-
-	var tone theme.Tone
-	var crestTint s.Color
+	var t theme.Tone
 	switch {
+	case disabled:
+		t = theme.Tone{
+			Text: tok.Disabled.Text, Mark: tok.Disabled.Icon, Border: tok.Disabled.Border,
+			Surface: tok.Disabled.Surface, Fill: tok.Disabled.Border, FillPressed: tok.Disabled.Border,
+			OnFill: tok.Disabled.Text,
+		}
 	case done:
-		tone = tok.Status.Success
-		crestTint = tone.Mark
+		t = tok.Status.Success
 	case variant == SlidePrimary:
-		primary := res(tok.Action.Primary)
-		tone = tok.ToneFromSeed(primary)
-		tone.Fill, tone.FillHover, tone.FillPressed = primary, res(tok.Action.PrimaryHover), res(tok.Action.PrimaryPressed)
-		tone.OnFill = res(tok.Action.OnPrimary)
-		crestTint = tone.Mark
+		// Follow custom accents, including monochrome themes.
+		t = tok.ToneFromSeed(res(tok.Action.Primary))
+		t.Fill, t.FillPressed, t.OnFill = tok.Action.Primary, tok.Action.PrimaryPressed, tok.Action.OnPrimary
 	case variant == SlideNeutral:
-		inv := res(tok.Surface.Inverse)
-		progAct := res(tok.Progress.Active)
-		tone = theme.Tone{
-			Text:           res(tok.Text.Primary),
-			Mark:           progAct,
-			Surface:        res(tok.Surface.Inset),
-			SurfaceHover:   res(tok.Surface.Hover),
-			SurfacePressed: res(tok.Surface.Pressed),
-			Border:         res(tok.Border.Control),
-			Fill:           inv,
-			FillHover:      inv.Mix(progAct, 0.14),
-			FillPressed:    inv.Mix(res(tok.Surface.Canvas), 0.10),
-			OnFill:         res(tok.Text.OnInverse),
+		t = theme.Tone{
+			Text: tok.Text.Primary, Mark: tok.Text.Secondary, Border: tok.Border.Control,
+			Surface: tok.Surface.Inset, Fill: tok.Surface.Inverse, OnFill: tok.Text.OnInverse,
+			FillPressed: mixResolved(native, tok.Surface.Inverse, tok.Surface.Canvas, .10),
 		}
-		crestTint = progAct
-	default: // SlideDanger
-		tone = tok.Status.Danger
-		crestTint = tok.Accent.Amber.Mark
+	default:
+		t = tok.Status.Danger
 	}
-
-	// Resolve all tone and crest colors up front so Mix/FitInk/ContrastRatio
-	// never evaluate symbolic Palette colors as black.
-	tone.Text = res(tone.Text)
-	tone.Mark = res(tone.Mark)
-	tone.Surface = res(tone.Surface)
-	tone.SurfaceHover = res(tone.SurfaceHover)
-	tone.SurfacePressed = res(tone.SurfacePressed)
-	tone.Border = res(tone.Border)
-	tone.Fill = res(tone.Fill)
-	tone.FillHover = res(tone.FillHover)
-	tone.FillPressed = res(tone.FillPressed)
-	tone.OnFill = res(tone.OnFill)
-	crestTint = res(crestTint)
-
-	p := slidePalette{
-		oled: oled,
+	t.Text, t.Mark, t.Border = res(t.Text), res(t.Mark), res(t.Border)
+	t.Surface, t.Fill, t.FillPressed, t.OnFill = res(t.Surface), res(t.Fill), res(t.FillPressed), res(t.OnFill)
+	base := theme.Composite(t.Surface, res(tok.Surface.Inset))
+	raised := res(tok.Surface.Raised)
+	light := theme.Composite(t.Surface, raised).Mix(raised, .56)
+	if tok.Traits.FlatRestingSurfaces {
+		base = res(tok.Surface.Canvas)
+		light = base
 	}
-
-	switch {
-	case oled:
-		canvas := res(tok.Surface.Canvas)
-		p.trackTop = canvas
-		p.trackMid = canvas
-		p.trackBottom = canvas
-		p.trackBorder = tone.Border
-		p.trackBorderHi = tone.Mark
-		p.railPattern = canvas.Mix(tone.Border, 0.24)
-		p.railActive = tone.Fill.Mix(tone.OnFill, 0.16)
-		p.dockRing = canvas.Mix(tone.Border, 0.55)
-		p.dockRingArmed = tone.Mark
-		p.dockIcon = canvas.Mix(tone.Mark, 0.65)
-		p.wakeStart = tone.FillPressed
-		p.wakeMid = tone.Fill
-		p.wakeCrest = tone.Fill.Mix(crestTint, 0.28)
-		p.wakeEdge = tone.Mark
-		if variant == SlideDanger {
-			p.restText = res(tok.Action.DangerText)
-		} else {
-			p.restText = res(tok.Text.Primary)
+	var shadow s.Color
+	if !disabled {
+		t.Text = paintutil.FitInk(t.Text, base.Mix(light, .5), theme.ContrastNormalText, res(tok.Text.Primary))
+		t.FillPressed = paintutil.FitInk(t.FillPressed, t.OnFill, theme.ContrastNormalText, t.Fill)
+		t.Fill = paintutil.FitInk(t.Fill, t.OnFill, theme.ContrastNormalText, t.FillPressed)
+		if !tok.Traits.SuppressShadows {
+			shadow = res(tok.Shadow.Card.Color)
 		}
-		p.puckTop = canvas
-		p.puckBottom = canvas
-		p.puckArmedTop = tone.Fill
-		p.puckArmedBot = tone.FillHover
-		p.puckBorder = tone.Mark
-		p.puckBorderArm = tone.OnFill
-		p.puckGlyph = tone.Mark
-		p.puckGlyphArm = tone.OnFill
-		p.halo = tone.Mark
-		p.sheen = tone.Mark
-		p.shadow = theme.ShadowSpec{}
-	case dark:
-		baseWell := res(tok.Surface.Inset)
-		if variant == SlideDanger {
-			baseWell = baseWell.Mix(tone.FillPressed, 0.18)
-		} else if variant == SlidePrimary {
-			baseWell = baseWell.Mix(tone.FillPressed, 0.12)
-		}
-		p.trackTop = mix(baseWell, tok.Surface.Scrim, 0.26)
-		p.trackMid = baseWell
-		p.trackBottom = mix(baseWell, tok.Surface.Base, 0.34)
-		p.trackBorder = tone.Border
-		p.trackBorderHi = tone.Mark
-		p.railPattern = baseWell.Mix(tone.Border, 0.20)
-		p.railActive = tone.Fill.Mix(tone.OnFill, 0.16)
-		p.dockRing = baseWell.Mix(tone.Border, 0.52)
-		p.dockRingArmed = tone.Mark
-		p.dockIcon = baseWell.Mix(tone.Mark, 0.62)
-		p.wakeStart = tone.FillPressed
-		p.wakeMid = tone.Fill
-		p.wakeCrest = tone.Fill.Mix(crestTint, 0.26)
-		p.wakeEdge = tone.Mark.Mix(tone.OnFill, 0.35)
-		if variant == SlideDanger {
-			p.restText = res(tok.Action.DangerText)
-		} else {
-			p.restText = res(tok.Text.Secondary)
-		}
-		p.puckTop = mix(tok.Surface.Raised, tok.Text.Primary, 0.10)
-		p.puckBottom = res(tok.Surface.Base)
-		p.puckArmedTop = tone.Fill.Mix(crestTint, 0.14)
-		p.puckArmedBot = tone.FillPressed
-		p.puckBorder = mix(tone.Border, tok.Border.Strong, 0.35)
-		p.puckBorderArm = tone.Mark.Mix(tone.OnFill, 0.40)
-		p.puckGlyph = tone.Mark
-		if variant == SlideDanger {
-			p.puckGlyph = res(tok.Action.DangerText)
-		} else if variant == SlideNeutral {
-			p.puckGlyph = res(tok.Text.Primary)
-		}
-		p.puckGlyphArm = tone.OnFill
-		p.halo = tone.Mark
-		p.sheen = mix(tone.Mark, tok.Text.Primary, 0.35)
-		p.shadow = tok.Shadow.Floating
-	default: // Light
-		baseWell := res(tok.Surface.Inset)
-		if variant == SlideDanger {
-			baseWell = baseWell.Mix(tone.Fill, 0.06)
-		} else if variant == SlidePrimary {
-			baseWell = baseWell.Mix(tone.Fill, 0.05)
-		}
-		p.trackTop = mix(baseWell, tok.Border.Base, 0.28)
-		p.trackMid = baseWell
-		p.trackBottom = mix(baseWell, tok.Surface.Overlay, 0.42)
-		p.trackBorder = mix(tone.Border, tok.Border.Control, 0.35)
-		p.trackBorderHi = tone.Fill
-		p.railPattern = baseWell.Mix(tone.Fill, 0.08)
-		p.railActive = tone.Fill.Mix(tone.OnFill, 0.16)
-		p.dockRing = baseWell.Mix(tone.Fill, 0.28)
-		p.dockRingArmed = tone.Fill
-		p.dockIcon = baseWell.Mix(tone.Fill, 0.48)
-		p.wakeStart = tone.FillPressed
-		p.wakeMid = tone.Fill
-		p.wakeCrest = tone.Fill.Mix(crestTint, 0.22)
-		p.wakeEdge = tone.Fill.Mix(tone.OnFill, 0.40)
-		if variant == SlideDanger {
-			p.restText = res(tok.Action.DangerText)
-		} else {
-			p.restText = res(tok.Text.Secondary)
-		}
-		p.puckTop = res(tok.Surface.Overlay)
-		p.puckBottom = mix(tok.Surface.Raised, tok.Surface.Base, 0.30)
-		p.puckArmedTop = tone.Fill
-		p.puckArmedBot = tone.FillPressed
-		p.puckBorder = mix(tok.Border.Control, tone.Border, 0.40)
-		p.puckBorderArm = tone.FillPressed
-		p.puckGlyph = tone.Fill
-		if variant == SlideNeutral {
-			p.puckGlyph = res(tok.Text.Primary)
-		}
-		p.puckGlyphArm = tone.OnFill
-		p.halo = tone.Fill
-		p.sheen = res(tok.Surface.Overlay)
-		p.shadow = tok.Shadow.Card
 	}
+	return slidePalette{Tone: t, base: base, light: light, shadow: shadow}
+}
 
-	if tok.Traits.SuppressShadows {
-		p.shadow = theme.ShadowSpec{}
+// The painter sees inherited disabled state and subtree theme changes in the
+// same frame, even before the corresponding bindings have caught up.
+func (ctrl *slideController) face(p *ui.Painter) slideFace {
+	base := ctrl.tokens.Peek()
+	tok := resolvePaintTokens(base, p.Theme())
+	variant := ui.Untrack(ctrl.readVariant)
+	busy := ui.Untrack(ctrl.readBusy)
+	done := !busy && ui.Untrack(ctrl.readDone)
+	disabled := ui.Untrack(ctrl.readExplicitDis) || p.Disabled()
+	pal := ctrl.palette.Peek()
+	if tok != base || disabled != ui.Untrack(ctrl.readDisabled) {
+		pal = resolveSlidePalette(tok, p.Theme(), variant, disabled, done)
 	}
-	p.activeText = tone.OnFill
-	// Keep the paired ink readable across the whole wake, including the crest.
-	p.wakeStart = paintutil.FitInk(p.wakeStart, p.activeText, theme.ContrastNormalText, p.wakeMid)
-	p.wakeCrest = paintutil.FitInk(p.wakeCrest, p.activeText, theme.ContrastNormalText, p.wakeMid)
-	p.wakeMid = paintutil.FitInk(p.wakeMid, p.activeText, theme.ContrastNormalText, p.wakeStart)
-	return p
+	st := ctrl.st
+	return slideFace{
+		tok: tok, slidePalette: pal,
+		danger: variant == SlideDanger && !done, disabled: disabled, busy: busy, done: done,
+		rtl: ctrl.rtlReader.Peek(), adjusting: st.draggingSig.Peek() || st.keyModeSig.Peek(), armed: st.armedSig.Peek(),
+		reduced:  ctrl.reduced.Peek() || disabled || !ctrl.winActive.Peek() || ctrl.winHidden.Peek() || ctrl.c.Instant(),
+		position: min(max(st.visualAnim.Peek(), 0), 1),
+		heat:     st.hoverAnim.Peek(), detent: st.armedAnim.Peek(),
+	}
+}
+
+type slideFace struct {
+	slidePalette
+	tok                            *theme.Tokens
+	danger, disabled, busy, done   bool
+	rtl, adjusting, armed, reduced bool
+	position, heat, detent         float32
 }

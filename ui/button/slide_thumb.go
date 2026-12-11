@@ -7,207 +7,153 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Layer 3: Sculpted machined thumb puck painted above the fading track labels,
-// plus orbital busy arc and keyboard focus ring.
-func attachSlideThumbDrawOver(
-	c *ui.Context,
-	canvas ui.Element,
-	ctrl *slideController,
-	pace ui.Reader[motion.FramePace],
-	busyPace ui.Reader[motion.FramePace],
-) {
-	st := ctrl.st
-	o := ctrl.o
-
-	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 0 || !paintutil.VisibleOverlap(r, p.Visible()) {
+func (ctrl *slideController) drawThumb(p *ui.Painter, r ui.Rect) {
+	if !paintutil.VisibleOverlap(r, p.Visible()) {
+		return
+	}
+	f := ctrl.face(p)
+	if !f.disabled && !f.busy && !f.done && ui.Untrack(ctrl.track.FocusVisible) {
+		f.tok.PaintFocusRing(p, r, r.H/2, false)
+	}
+	start, dir, span := slideRail(r, f.rtl)
+	x, y := start+dir*span*f.position, r.Y+r.H/2
+	pulse := float32(0)
+	if !f.reduced {
+		pulse = 4 * f.detent * (1 - f.detent)
+		x += dir * ctrl.st.nudgeAnim.Peek()
+	}
+	rad := slideGripRadius(r.W, r.H) - pulse*1.8
+	if rad < 1 {
+		return
+	}
+	circle := func(radius float32) ui.Rect {
+		return ui.Rect{X: x - radius, Y: y - radius, W: 2 * radius, H: 2 * radius}
+	}
+	if pulse > 0 {
+		outer := rad + 2 + 4*f.detent
+		p.Border(circle(outer), theme.ScaleAlpha(f.Mark, pulse), 1.5, outer)
+	}
+	grip := circle(rad)
+	if f.shadow.A != 0 {
+		p.Shadow(grip, rad, 0, 2, 4, 0, f.shadow)
+	}
+	top, bottom, ink := f.gripColors()
+	p.FillGradient(grip, ui.LinearGradient{From: top, To: bottom, Angle: 165}, rad)
+	p.Border(grip, bottom.Mix(f.Mark, .35), 1, rad)
+	if rad >= 10 {
+		p.Border(circle(rad-1), top.Mix(f.OnFill, .24), 1, rad-1)
+	}
+	if f.busy {
+		if rad < 2 {
 			return
 		}
-		tok := resolvePaintTokens(ctrl.tokens.Peek(), p.Theme())
-		variant := ui.Untrack(ctrl.readVariant)
-		busy := ui.Untrack(ctrl.readBusy)
-		done := ui.Untrack(ctrl.readDone)
-		pDis := p.Disabled()
-		disabled := ui.Untrack(ctrl.readExplicitDis) || (pDis && (!done || busy))
-		still := ctrl.reduced.Peek() || disabled || !ctrl.winActive.Peek() || ctrl.winHidden.Peek() || pDis && busy
-		rtl := ctrl.rtlReader.Peek()
-		armed := st.armedSig.Peek()
-		dragging := st.draggingSig.Peek()
-		visualProgress := min(max(st.visualAnim.Peek(), 0), 1)
-		hoverBlend := min(max(st.hoverAnim.Peek(), 0), 1)
-		armedBlend := min(max(st.armedAnim.Peek(), 0), 1)
-		focused := ui.Untrack(ctrl.track.FocusVisible) && !disabled && !busy && !pDis
-
-		pal := resolveSlidePalette(*tok, p.Theme(), variant, disabled, done && !busy)
-		trackR := r.H / 2
-		pad, thumbW, thumbH, span := slideThumbMetrics(r.W, r.H)
-		innerR := max(0, trackR-pad)
-		pNow := p.Now()
-		curPace := pace.Peek()
-
-		nudgeOffset := sampleSlideNudge(p, pNow, st.nudgeStart, visualProgress, rtl, still, curPace)
-		detentKick, detentPop, _ := sampleSlideDetent(p, pNow, st.detentStart, rtl, still, curPace)
-
-		thumbX := slideThumbX(r.X, r.W, pad, thumbW, span, visualProgress, rtl) + nudgeOffset + detentKick
-		thumbRect := ui.Rect{X: thumbX, Y: r.Y + pad, W: thumbW, H: thumbH}
-		thumbCX := thumbRect.X + thumbRect.W/2
-		thumbCY := thumbRect.Y + thumbRect.H/2
-
-		// Subtle physical compression on grab and subtle detent swell when armed.
-		puckScale := float32(1) + detentPop
-		if !still {
-			if dragging && !armed {
-				puckScale *= 0.965
-			} else if armed {
-				puckScale *= 1.03
-			} else if hoverBlend > 0.01 {
-				puckScale *= 1 + 0.015*hoverBlend
-			}
+		box := circle(min(slideArcRadius, rad))
+		head := -math.Pi / 2
+		if !f.reduced && paintutil.VisibleOverlap(box, p.Visible()) {
+			head = spinnerpaint.ArcHead(p.Now(), false)
+			ctrl.requestSpin(p)
 		}
+		spinnerpaint.PaintArc(p, box, ink, bottom.Mix(ink, .18), head)
+		return
+	}
+	if rad < 10 {
+		return
+	}
+	glyph := circle(min(11, rad))
+	if !f.reduced && !f.armed && !f.done {
+		glyph.X += dir * f.heat * 2
+	}
+	p.Icon(ctrl.glyph.Peek(), glyph, ink)
+}
 
-		var restIcon, armedIcon, confirmedIcon *ui.SVG
-		if o.IconFunc != nil {
-			restIcon = resolveSlideRestIcon(ui.Untrack(o.IconFunc), rtl)
-		} else {
-			restIcon = resolveSlideRestIcon(o.Icon, rtl)
-		}
-		if o.ArmedIconFunc != nil {
-			armedIcon = resolveSlideIcon(ui.Untrack(o.ArmedIconFunc), icons.LockOpen())
-		} else {
-			armedIcon = resolveSlideIcon(o.ArmedIcon, icons.LockOpen())
-		}
+func (f slideFace) gripColors() (top, bottom, ink s.Color) {
+	if f.disabled {
+		return f.Fill, f.Fill, f.Mark
+	}
+	// Invert the grip against the fill as it starts moving. Fit the glyph
+	// against the intermediate face as well as the two endpoints.
+	lift := min(1, f.position*6)
+	top = f.Fill.Mix(f.Mark, .36).Mix(f.OnFill, .14+.09*f.heat).Mix(f.OnFill, lift)
+	bottom = f.FillPressed.Mix(f.OnFill, lift*.87)
+	floor := theme.ContrastNonText
+	if f.tok.HighContrast {
+		floor = theme.ContrastNormalText
+		top = f.Fill.Mix(f.OnFill, lift)
+	}
+	ink = paintutil.FitAnimatedInk(top.Mix(bottom, .5), f.OnFill.Mix(f.Fill, .12), f.FillPressed, floor)
+	return top, bottom, ink
+}
+
+func (ctrl *slideController) icon() *ui.SVG {
+	o := ctrl.o
+	if ctrl.readDone() {
 		if o.ConfirmedIconFunc != nil {
-			confirmedIcon = resolveSlideIcon(ui.Untrack(o.ConfirmedIconFunc), icons.Check())
-		} else {
-			confirmedIcon = resolveSlideIcon(o.ConfirmedIcon, icons.Check())
+			o.ConfirmedIcon = o.ConfirmedIconFunc()
 		}
+		return resolveSlideIcon(o.ConfirmedIcon, icons.Check())
+	}
+	if ctrl.st.armedSig.Get() {
+		if o.ArmedIconFunc != nil {
+			o.ArmedIcon = o.ArmedIconFunc()
+		}
+		return resolveSlideIcon(o.ArmedIcon, icons.LockKeyholeOpen())
+	}
+	if o.IconFunc != nil {
+		o.Icon = o.IconFunc()
+	}
+	return resolveSlideRestIcon(o.Icon, ctrl.rtlReader.Get())
+}
 
-		p.Transform(ui.Scaling(puckScale, puckScale).Around(thumbCX, thumbCY), func() {
-			pal.shadow.Paint(p, thumbRect, innerR)
-
-			// Sculpted anodized thumb body transitions smoothly into armed/confirmed saturation.
-			puckTop, puckBot, glyphColor := slidePuckColors(resolveColor(p.Theme(), tok.Surface.Canvas), tok.HighContrast, pal, armedBlend, disabled)
-			puckEdge := pal.puckBorder.Mix(pal.puckBorderArm, armedBlend)
-			if puckTop == puckBot {
-				p.Fill(thumbRect, puckTop, innerR)
-			} else {
-				p.FillGradient(thumbRect, ui.LinearGradient{
-					From:  puckTop,
-					To:    puckBot,
-					Angle: 180,
-				}, innerR)
+// A scroll clip can hide the dock while the rest of the slider remains
+// visible. Observe the arc's footprint so a pose or scroll stops the timer
+// in that frame, without mutating animation state in Draw.
+func (ctrl *slideController) watchSpinVisibility() {
+	size := ctrl.thumb.Size()
+	dock := ui.Box().Style(s.Position(s.Absolute), s.Disabled(s.Invisible(true)),
+		s.Dynamic(func() s.Attr {
+			r := size.Get()
+			_, _, span := slideThumbMetrics(r.Width, r.Height)
+			rad := min(slideArcRadius, slideGripRadius(r.Width, r.Height))
+			if rad < 2 {
+				return s.Size(0)
 			}
-			edgeW := theme.BorderWidthBase
-			if pal.oled {
-				edgeW = 1.5
-			}
-			p.Border(thumbRect, puckEdge, edgeW, innerR)
-
-			// Subtle inner rim catch-light inside the sculpted puck (Light/Dark only).
-			if !pal.oled && !disabled {
-				bevelRect := ui.Rect{
-					X: thumbRect.X + 1.5,
-					Y: thumbRect.Y + 1.5,
-					W: max(0, thumbRect.W-3),
-					H: max(0, thumbRect.H-3),
-				}
-				bevelAlpha := float32(0.18) * (1 - 0.35*armedBlend)
-				p.Border(bevelRect, pal.sheen.Alpha(bevelAlpha), 1, max(0, innerR-1.5))
-			}
-
-			// Puck foreground glyph: directional chevrons -> LockOpen -> Check / Busy orbital.
-			glyphSize := min(float32(20), thumbH*0.44)
-			glyphNudge := float32(0)
-			if !still && !done && !busy && !armed {
-				dir := float32(1)
-				if rtl {
-					dir = -1
-				}
-				glyphNudge = dir * (hoverBlend*1.6 + min(visualProgress, 0.5)*2.0)
-			}
-			glyphRect := ui.Rect{
-				X: thumbCX - glyphSize/2 + glyphNudge,
-				Y: thumbCY - glyphSize/2,
-				W: glyphSize,
-				H: glyphSize,
-			}
-			switch {
-			case busy:
-				paintSlideBusyOrbital(c, p, thumbCX, thumbCY, glyphSize*0.52, glyphColor, pNow, still || pDis, busyPace.Peek())
-			case done:
-				p.Icon(confirmedIcon, glyphRect, glyphColor)
-			case armed:
-				p.Icon(armedIcon, glyphRect, glyphColor)
-			default:
-				p.Icon(restIcon, glyphRect, glyphColor)
-			}
-		})
-
-		// High-visibility keyboard focus ring around the full capsule.
-		if focused {
-			tok.PaintFocusRing(p, r, trackR, false)
+			return s.Of(s.Size(2*rad), s.InsetEnd((r.Width-span)/2-rad), s.Top(r.Height/2-rad))
+		})).
+		IgnoreInput(true).PassThrough(true).AccessHidden(true)
+	ctrl.spinInView = dock.InView(ui.InViewOptions{})
+	ui.Watch(ctrl.spinInView.Get, func(in, _ bool) {
+		if !in {
+			ctrl.stopSpin()
+		} else if ui.Untrack(ctrl.readBusy) && !ctrl.reduced.Peek() {
+			ctrl.thumb.Repaint()
 		}
 	})
 }
 
-func slidePuckColors(canvas s.Color, highContrast bool, pal slidePalette, blend float32, disabled bool) (top, bottom, glyph s.Color) {
-	top = pal.puckTop.Mix(pal.puckArmedTop, blend)
-	bottom = pal.puckBottom.Mix(pal.puckArmedBot, blend)
-	if pal.oled && blend < 0.05 {
-		bottom = top
+// A single cancelable wake repaints only the grip while the busy arc shows.
+func (ctrl *slideController) requestSpin(p *ui.Painter) {
+	if ctrl.cancelSpin != nil || !ctrl.spinInView.Peek() {
+		return
 	}
-	if disabled {
-		return top, bottom, pal.puckGlyph
-	}
-	backdrop := theme.Composite(top.Mix(bottom, 0.5), canvas)
-	floor := theme.ContrastNonText
-	if highContrast {
-		floor = theme.ContrastNormalText
-	}
-	// Keep the semantic endpoint inks when they already read on the puck.
-	preferred := pal.puckGlyph.Mix(pal.puckGlyphArm, blend)
-	if theme.ContrastRatio(preferred, backdrop) >= floor {
-		return top, bottom, preferred
-	}
-	return top, bottom, paintutil.FitAnimatedInk(backdrop, pal.puckGlyph, pal.puckGlyphArm, floor)
+	fps := ctrl.busyPace.Peek().Cap(motion.FPS30).EffectiveFPS(p.Accelerated())
+	delay := time.Duration(float64(time.Second) / float64(fps))
+	ctrl.cancelSpin = ctrl.c.After(delay, func() {
+		ctrl.cancelSpin = nil
+		if ctrl.thumb.Valid() {
+			ctrl.thumb.Repaint()
+		}
+	})
 }
 
-func paintSlideBusyOrbital(c *ui.Context, p *ui.Painter, cx, cy, radius float32, color s.Color, now time.Time, reduced bool, pace motion.FramePace) {
-	if radius <= 1 {
-		return
-	}
-	ringRect := ui.Rect{X: cx - radius, Y: cy - radius, W: radius * 2, H: radius * 2}
-	outer := radius + 1.1 // Half the orbital stroke extends beyond the path.
-	outerRect := ui.Rect{X: cx - outer, Y: cy - outer, W: 2 * outer, H: 2 * outer}
-	if !paintutil.VisibleOverlap(outerRect, p.Visible()) {
-		return
-	}
-	if reduced {
-		p.StrokeDashed(ringRect, color, radius, 2)
-		return
-	}
-	// Paint-driven rotation advances via motion cadence only while active and visible.
-	startAngle := paintutil.CyclePhase(now, slideBusyPeriod) * 2 * math.Pi
-	const sweep = 1.45 * math.Pi
-	const segs = 18
-	var path ui.Path
-	for i := 0; i <= segs; i++ {
-		ang := startAngle + sweep*float64(i)/float64(segs)
-		px := cx + radius*float32(math.Cos(ang))
-		py := cy + radius*float32(math.Sin(ang))
-		if i == 0 {
-			path.MoveTo(px, py)
-		} else {
-			path.LineTo(px, py)
-		}
-	}
-	p.StrokePath(&path, 2.2, color)
-	if paintutil.PaintActive(c, outerRect, p.Visible()) {
-		motion.RequestFrame(p, pace)
+func (ctrl *slideController) stopSpin() {
+	if ctrl.cancelSpin != nil {
+		ctrl.cancelSpin()
+		ctrl.cancelSpin = nil
 	}
 }

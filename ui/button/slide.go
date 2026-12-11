@@ -39,7 +39,7 @@ type SlideConfirmOptions struct {
 	Icon     *ui.SVG
 	IconFunc func() *ui.SVG
 	// ArmedIcon overrides the thumb glyph once past the confirmation threshold
-	// (defaults to icons.LockOpen()).
+	// (defaults to icons.LockKeyholeOpen()).
 	ArmedIcon     *ui.SVG
 	ArmedIconFunc func() *ui.SVG
 	// ConfirmedIcon overrides the thumb glyph in the confirmed state
@@ -78,7 +78,7 @@ type SlideConfirmOptions struct {
 	// native accessibility busy semantics without claiming completion.
 	Busy     bool
 	BusyFunc func() bool
-	// ReduceMotion suppresses decorative shimmer, spring bounce, detent impulse,
+	// ReduceMotion suppresses spring bounce, handle nudges, detent impulse,
 	// and orbital spin while keeping pointer dragging and keyboard confirmation
 	// fully functional. System ReduceMotion is always respected.
 	ReduceMotion     bool
@@ -87,19 +87,6 @@ type SlideConfirmOptions struct {
 	// mounted and enabled.
 	OnConfirm func()
 }
-
-var (
-	slideTrackCanvasStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.ZIndex(-1),
-	)
-	slideThumbCanvasStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.ZIndex(2),
-	)
-)
 
 // SlideConfirm builds a high-weight horizontal slide-to-confirm control.
 // Dragging the handle across the track past the confirmation threshold and
@@ -111,10 +98,8 @@ var (
 // Passing a nil confirmed signal renders disabled safely.
 func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o SlideConfirmOptions) ui.Element {
 	c := ui.Current()
-	tokens := theme.TokensOf()
 	readLabel, _, _ := stringSource(label)
 	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
-	pace := motion.PaceOf(motion.CadenceInteractive)
 	busyPace := motion.PaceOf(motion.CadenceAmbient)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -127,8 +112,6 @@ func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Slide
 		}
 		return confirmed
 	}
-	peekSig := func() *ui.Signal[bool] { return ui.Untrack(readSig) }
-
 	readVariant := func() SlideVariant {
 		if o.VariantFunc != nil {
 			return o.VariantFunc()
@@ -155,11 +138,9 @@ func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Slide
 		return dis || readSig() == nil
 	}
 	readBusy := constFalse
-	busyDyn := o.BusyFunc != nil
-	busyStatic := !busyDyn && o.Busy
-	if busyDyn {
+	if o.BusyFunc != nil {
 		readBusy = o.BusyFunc
-	} else if busyStatic {
+	} else if o.Busy {
 		readBusy = constTrue
 	}
 	readDone := func() bool {
@@ -167,213 +148,93 @@ func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Slide
 		return sig != nil && sig.Get()
 	}
 
-	track := ui.Box().
-		Role(ui.RoleSlider).
-		DimDisabled(false).
-		FocusRing(false)
-	if !busyStatic {
-		track.Focusable()
-	}
-
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	var trackCanvas, thumbCanvas ui.Element
-	repaintAll := func() {
-		if trackCanvas.Valid() {
-			trackCanvas.Repaint()
-		}
-		if thumbCanvas.Valid() {
-			thumbCanvas.Repaint()
-		}
-	}
-
-	ownDis := func() bool {
-		return readExplicitDis() || (readDone() && !readBusy())
-	}
-	probe := attachDisabledProbe(track, true, ownDis, func(dis bool) {
-		if dis {
-			repaintAll()
-		}
-	})
-	tokens = probe.Tokens()
-
-	readDisabled := func() bool {
-		return readExplicitDis() || probe.Get()
-	}
-	peekDisabled := func() bool {
-		return ui.Untrack(readExplicitDis) || probe.Peek()
-	}
-	readUnavailable := func() bool {
-		return readDisabled() || readBusy() || readDone()
-	}
-
-	// Set native Disabled for explicit Disabled, nil confirmed, or confirmed-done
-	// (when not Busy, matching busyHitTarget separation so Busy keeps ancestor
-	// Disabled detection via p.Disabled()).
-	track.Disabled(func() bool {
-		return readExplicitDis() || (readDone() && !readBusy())
-	})
-
-	attachBusyControl(track, readBusy, busyDyn, busyStatic, false, ui.KeyLeft, ui.KeyRight, ui.KeyHome, ui.KeyEnd)
-
-	rtlReader := watchElementRTL(c, track, func(bool) { repaintAll() })
+	// The public element owns layout, focus, Tab order and the slider role.
+	// Leave its native Disabled binding to the caller. Internal lockout takes
+	// the slider out of input and accessibility actions independently.
+	track := ui.Box().Role(ui.RoleSlider).Focusable().FocusRing(false).DimDisabled(false).Style(
+		s.Width(slideDefaultWidth), s.MinWidth(0), s.MaxWidth(s.Percent(100)),
+		s.Height(h), s.NoShrink(true), s.Radius(h/2),
+	)
+	probe := attachDisabledProbe(track, true, nil, nil)
+	readDisabled := func() bool { return readExplicitDis() || probe.Get() }
+	readUnavailable := func() bool { return readDisabled() || readBusy() || readDone() }
+	locked := ui.NewMemo(readUnavailable)
+	track.Busy(readBusy).AccessDisabled(locked).IgnoreInput(locked)
+	rtlReader := watchElementRTL(c, track)
 	inView := track.InView(ui.InViewOptions{})
-	seenInView := inView.Peek()
-
-	hoveredSig := ui.NewSignal(false).OwnedWrite()
-	hoverProbe := attachHoverProbe(track, hoveredSig.Set, nil)
-
-	initSig := peekSig()
-	initDone := initSig != nil && initSig.Peek()
+	attachSlideShield(track, locked, inView)
+	var rail ui.Element
+	track.Children(func() {
+		rail = ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).
+			PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
+	})
+	initSig := ui.Untrack(readSig)
 	initPos := float32(0)
-	if initDone || ui.Untrack(readBusy) {
+	if (initSig != nil && initSig.Peek()) || ui.Untrack(readBusy) {
 		initPos = 1
 	}
-
-	st := newSlideState(initSig, ui.Untrack(readTargetKey), initDone, initPos)
-
-	schedDis := boolReaderFunc{
-		get:  func() bool { return readExplicitDis() || readBusy() },
-		peek: func() bool { return ui.Untrack(readExplicitDis) || ui.Untrack(readBusy) },
-	}
-	sched := mount.NewScheduler(track, mount.SchedulerOptions{Disabled: schedDis})
-	ui.OnCleanup(sched.Close)
-
-	track.Style(s.Dynamic(func() s.Attr {
-		cur := s.CursorDefault
-		if !readUnavailable() {
-			if st.draggingSig.Get() {
-				cur = s.CursorGrabbing
-			} else {
-				cur = s.CursorGrab
-			}
-		}
-		return s.Of(
-			s.Width(slideDefaultWidth),
-			s.MinWidth(0),
-			s.MaxWidth(s.Percent(100)),
-			s.Height(h),
-			s.NoShrink(true),
-			s.Radius(h/2),
-			s.Cursor(cur),
-		)
-	}))
-
+	st := newSlideState(initSig, ui.Untrack(readTargetKey), initPos)
 	ctrl := &slideController{
-		c:               c,
-		track:           track,
-		hoverProbe:      hoverProbe,
-		st:              st,
-		sched:           sched,
-		o:               o,
-		h:               h,
-		tokens:          tokens,
-		reduced:         reduced,
-		rtlReader:       rtlReader,
-		inView:          inView,
-		seenInView:      &seenInView,
-		winHidden:       winHidden,
-		winActive:       winActive,
-		hoveredSig:      hoveredSig,
-		probe:           probe,
-		readSig:         readSig,
-		readVariant:     readVariant,
-		readThreshold:   readThreshold,
-		readTargetKey:   readTargetKey,
-		readExplicitDis: readExplicitDis,
-		readDisabled:    readDisabled,
-		peekDisabled:    peekDisabled,
-		readBusy:        readBusy,
-		readDone:        readDone,
+		c: c, track: track, st: st, o: o, h: h,
+		tokens: probe.Tokens(), reduced: reduced, rtlReader: rtlReader,
+		inView: inView, winHidden: winHidden, winActive: winActive,
+		busyPace: busyPace,
+		readSig:  readSig, readVariant: readVariant, readThreshold: readThreshold,
+		readTargetKey: readTargetKey, readExplicitDis: readExplicitDis,
+		readDisabled: readDisabled, readBusy: readBusy, readDone: readDone,
 		readUnavailable: readUnavailable,
-		repaint:         repaintAll,
-		alive:           &alive,
 	}
-
+	ctrl.palette = ui.NewMemo(func() slidePalette {
+		tok := ctrl.tokens.Get()
+		return resolveSlidePalette(tok, tok.Native, readVariant(), readDisabled(), readDone() && !readBusy())
+	})
+	ctrl.glyph = ui.NewMemo(ctrl.icon)
+	ctrl.sched = mount.NewScheduler(track, mount.SchedulerOptions{Disabled: boolReaderFunc{
+		get:  readUnavailable,
+		peek: func() bool { return ui.Untrack(readUnavailable) },
+	}})
+	ui.OnCleanup(ctrl.stopSpin)
 	ctrl.attachInput()
 	ctrl.attachMotionWatch()
-
+	paintutil.RepaintOnWindowState(rail)
+	rail.Draw(ctrl.drawTrack)
+	configureSlideAccessAndLabels(track, ctrl, readLabel)
 	track.Children(func() {
-		trackCanvas = ui.Box().
-			Style(slideTrackCanvasStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-		paintutil.RepaintOnWindowState(trackCanvas)
-		attachSlideTrackDraw(c, trackCanvas, ctrl, pace)
+		ctrl.thumb = ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(2)).
+			PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
+			Draw(ctrl.drawThumb)
+		paintutil.RepaintOnWindowState(ctrl.thumb)
+		if o.Busy || o.BusyFunc != nil {
+			ctrl.watchSpinVisibility()
+		}
 	})
 
-	configureSlideAccessAndLabels(ctrl, readLabel)
-
-	track.Children(func() {
-		thumbCanvas = ui.Box().
-			Style(slideThumbCanvasStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-		paintutil.RepaintOnWindowState(thumbCanvas)
-		attachSlideThumbDrawOver(c, thumbCanvas, ctrl, pace, busyPace)
-	})
-
-	// Repaint track and thumb layers whenever live animated floats, icons, or
-	// theme/focus/hover state update, keeping steady frames paint-only.
+	// The grip repaints independently for the busy arc. Motion updates use
+	// the same two retained paint layers without rebuilding the labels.
 	type slidePaintSnap struct {
-		tok           *theme.Tokens
-		variant       SlideVariant
-		done          bool
-		busy          bool
-		disabled      bool
-		reduced       bool
-		rtl           bool
-		focusVisible  bool
-		armed         bool
-		visual        float32
-		hover         float32
-		armedBlend    float32
-		icon          *ui.SVG
-		armedIcon     *ui.SVG
-		confirmedIcon *ui.SVG
+		tok                                 *theme.Tokens
+		variant                             SlideVariant
+		done, busy, disabled, reduced       bool
+		rtl, focusVisible, armed, adjusting bool
+		visual, hover, armedBlend, nudge    float32
+		icon                                *ui.SVG
 	}
-	paintWatchInit := false
 	ui.Watch(func() slidePaintSnap {
-		icon := o.Icon
-		if o.IconFunc != nil {
-			icon = o.IconFunc()
+		snap := slidePaintSnap{
+			tok: ctrl.tokens.Get(), variant: readVariant(), done: readDone(), busy: readBusy(),
+			disabled: readDisabled(), reduced: reduced.Get(), rtl: rtlReader.Get(),
+			focusVisible: track.FocusVisible(), armed: st.armedSig.Get(),
+			adjusting: st.draggingSig.Get() || st.keyModeSig.Get(),
+			visual:    st.visualAnim.Get(), hover: st.hoverAnim.Get(), armedBlend: st.armedAnim.Get(),
+			nudge: st.nudgeAnim.Get(),
 		}
-		armedIcon := o.ArmedIcon
-		if o.ArmedIconFunc != nil {
-			armedIcon = o.ArmedIconFunc()
+		if !snap.busy {
+			snap.icon = ctrl.glyph.Get()
 		}
-		confirmedIcon := o.ConfirmedIcon
-		if o.ConfirmedIconFunc != nil {
-			confirmedIcon = o.ConfirmedIconFunc()
-		}
-		return slidePaintSnap{
-			tok:           tokens.Get(),
-			variant:       readVariant(),
-			done:          readDone(),
-			busy:          readBusy(),
-			disabled:      readDisabled(),
-			reduced:       reduced.Get(),
-			rtl:           rtlReader.Get(),
-			focusVisible:  track.FocusVisible(),
-			armed:         st.armedSig.Get(),
-			visual:        st.visualAnim.Get(),
-			hover:         st.hoverAnim.Get(),
-			armedBlend:    st.armedAnim.Get(),
-			icon:          icon,
-			armedIcon:     armedIcon,
-			confirmedIcon: confirmedIcon,
-		}
+		return snap
 	}, func(_, _ slidePaintSnap) {
-		if paintWatchInit {
-			repaintAll()
-		}
-		paintWatchInit = true
+		rail.Repaint()
+		ctrl.thumb.Repaint()
 	})
-
 	return track
 }

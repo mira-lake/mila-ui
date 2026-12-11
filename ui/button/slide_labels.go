@@ -6,206 +6,102 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
-func resolveSlideLabels(loc string, o SlideConfirmOptions, keyMode bool) (armedLabel, confirmedLabel, busyLabel string) {
-	if keyMode {
-		if o.KeyArmedLabelFunc != nil {
-			armedLabel = o.KeyArmedLabelFunc()
-		} else {
-			armedLabel = o.KeyArmedLabel
-		}
-		if armedLabel == "" {
-			armedLabel = i18n.TextFor(loc, "slideConfirmKeyArmed", nil)
-		}
-	} else {
-		if o.ArmedLabelFunc != nil {
-			armedLabel = o.ArmedLabelFunc()
-		} else {
-			armedLabel = o.ArmedLabel
-		}
-		if armedLabel == "" {
-			armedLabel = i18n.TextFor(loc, "slideConfirmArmed", nil)
-		}
+func (ctrl *slideController) prompt(label string, read func() string, fallback string) string {
+	if read != nil {
+		label = read()
 	}
-	if o.ConfirmedLabelFunc != nil {
-		confirmedLabel = o.ConfirmedLabelFunc()
-	} else {
-		confirmedLabel = o.ConfirmedLabel
+	if label != "" {
+		return label
 	}
-	if confirmedLabel == "" {
-		confirmedLabel = i18n.TextFor(loc, "slideConfirmConfirmed", nil)
-	}
-	if o.BusyLabelFunc != nil {
-		busyLabel = o.BusyLabelFunc()
-	} else {
-		busyLabel = o.BusyLabel
-	}
-	if busyLabel == "" {
-		busyLabel = i18n.TextFor(loc, "slideConfirmBusy", nil)
-	}
-	return armedLabel, confirmedLabel, busyLabel
+	return i18n.TextFor(i18n.ResolveLocaleIn(ctrl.c), fallback, nil)
 }
 
-func configureSlideAccessAndLabels(ctrl *slideController, readLabel func() string) {
-	c := ctrl.c
-	o := ctrl.o
-	track := ctrl.track
-	st := ctrl.st
-
-	labelsMemo := ui.NewMemo(func() [3]string {
-		loc := i18n.ResolveLocaleIn(c)
-		a, cf, b := resolveSlideLabels(loc, o, st.keyModeSig.Get())
-		return [3]string{a, cf, b}
+func configureSlideAccessAndLabels(root ui.Element, ctrl *slideController, readLabel func() string) {
+	o, st := ctrl.o, ctrl.st
+	accessLabel := ui.NewMemo(func() string {
+		switch {
+		case ctrl.readBusy():
+			return ctrl.prompt(o.BusyLabel, o.BusyLabelFunc, "slideConfirmBusy")
+		case ctrl.readDone():
+			return ctrl.prompt(o.ConfirmedLabel, o.ConfirmedLabelFunc, "slideConfirmConfirmed")
+		default:
+			return readLabel()
+		}
 	})
-
-	accessLabel := func() string {
-		lbls := labelsMemo.Get()
-		if ctrl.readBusy() {
-			return lbls[2]
-		}
-		if ctrl.readDone() {
-			return lbls[1]
-		}
-		return readLabel()
-	}
-
-	track.Range(0, 100, func() float64 {
+	ctrl.track.Range(0, 100, func() float64 {
 		return math.Round(float64(ctrl.rawProgress()) * 100)
 	}).Step(float64(slideKeyboardStep * 100)).
 		Label(accessLabel).
 		Description(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "slideConfirmHint", nil)
+			return i18n.TextFor(i18n.ResolveLocaleIn(ctrl.c), "slideConfirmHint", nil)
 		})
 
-	// Text corridor padding keeps resting text optically centered between the
-	// home puck and destination lock receiver, and active/confirmed text cleanly
-	// centered in the filled wake without colliding with the docked puck.
-	_, nominalThumbW, _, _ := slideThumbMetrics(slideDefaultWidth, ctrl.h)
-	corridorPad := slideTrackPad + nominalThumbW + 12
-	restEndPad := float32(46)
-	activeStartPad := float32(18)
-
-	restAlpha := func() float32 {
-		if ctrl.readDone() || ctrl.readBusy() {
+	shown := ui.NewMemo(func() string {
+		if !st.armedSig.Get() || ctrl.readBusy() || ctrl.readDone() {
+			return accessLabel.Get()
+		}
+		if st.keyModeSig.Get() {
+			return ctrl.prompt(o.KeyArmedLabel, o.KeyArmedLabelFunc, "slideConfirmKeyArmed")
+		}
+		return ctrl.prompt(o.ArmedLabel, o.ArmedLabelFunc, "slideConfirmArmed")
+	})
+	latched := func() bool {
+		return ctrl.readBusy() || ctrl.readDone() || st.armedSig.Get()
+	}
+	opacity := func() float32 {
+		progress := min(max(st.visualAnim.Get(), 0), 1)
+		if latched() {
+			return min(1, max(0, (progress-.72)*4))
+		}
+		if st.keyModeSig.Get() {
 			return 0
 		}
-		if ctrl.reduced.Get() {
-			if st.armedSig.Get() {
-				return 0
+		return 1 - min(1, progress*3)
+	}
+	// Resolve ink alongside the rail so a subtree theme switch cannot
+	// display the previous label color on the new background.
+	root.Children(func() {
+		label := ui.Box().Style(s.Position(s.Absolute), s.Insets(0),
+			ui.LiveOpacity(opacity)).Label(shown).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		label.Draw(func(p *ui.Painter, r ui.Rect) {
+			if !paintutil.VisibleOverlap(r, p.Visible()) {
+				return
 			}
-			return 1
-		}
-		fade := min(max((st.visualAnim.Get()-0.02)/0.22, 0), 1)
-		return 1 - fade*fade*(3-2*fade)
-	}
-
-	restPose := func() s.Transform {
-		if ctrl.readDone() || ctrl.readBusy() || ctrl.reduced.Get() {
-			return s.Transform{}
-		}
-		fade := min(max((st.visualAnim.Get()-0.02)/0.22, 0), 1)
-		if fade == 0 {
-			return s.Transform{}
-		}
-		dir := float32(1)
-		if ctrl.rtlReader.Get() {
-			dir = -1
-		}
-		return s.Transform{X: dir * fade * 8}
-	}
-
-	activeAlpha := func() float32 {
-		if ctrl.readBusy() || ctrl.readDone() {
-			return 1
-		}
-		if !st.armedSig.Get() {
-			return 0
-		}
-		if ctrl.reduced.Get() {
-			return 1
-		}
-		clearT := min(max((st.visualAnim.Get()-0.78)/0.18, 0), 1)
-		return max(st.armedAnim.Get()*clearT, 0.01)
-	}
-
-	activeText := func() string {
-		lbls := labelsMemo.Get()
-		if ctrl.readBusy() {
-			return lbls[2]
-		}
-		if ctrl.readDone() {
-			return lbls[1]
-		}
-		return lbls[0]
-	}
-
-	readFontSize := func() float32 {
-		tok := ctrl.tokens.Get()
-		if o.Size == Small || o.Size == Compact || o.Size == Mini {
-			return tok.Typography.Label
-		}
-		return tok.Typography.Body
-	}
-
-	readPalette := func() slidePalette {
-		tok := ctrl.tokens.Get()
-		dis := ctrl.readDisabled()
-		done := ctrl.readDone() && !ctrl.readBusy()
-		return resolveSlidePalette(*tok, tok.Native, ctrl.readVariant(), dis, done)
-	}
-
-	track.Children(func() {
-		ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Insets(0),
-			s.ZIndex(0),
-			s.MinWidth(0),
-		).PassThrough(true).IgnoreInput(true).Unselectable().AccessHidden(true).Children(func() {
-			ui.Row().Style(
-				s.Position(s.Absolute),
-				s.Insets(0),
-				s.MinWidth(0),
-				s.PaddingStart(corridorPad),
-				s.PaddingEnd(restEndPad),
-				s.Align(s.Center),
-				s.Justify(s.Center),
-				ui.LiveOpacity(restAlpha),
-				ui.LivePose(restPose),
-			).Hidden(func() bool {
-				return ctrl.readDone() || ctrl.readBusy()
-			}).Children(func() {
-				ui.Text(readLabel).Style(
-					s.FontSize(readFontSize),
-					s.FontWeight(s.Semibold),
-					s.TextColor(func() s.Color { return readPalette().restText }),
-					s.MinWidth(0),
-					s.SingleLine(true),
-					s.Ellipsis("…"),
-				).AccessHidden(true)
-			})
-
-			ui.Row().Style(
-				s.Position(s.Absolute),
-				s.Insets(0),
-				s.MinWidth(0),
-				s.PaddingStart(activeStartPad),
-				s.PaddingEnd(corridorPad),
-				s.Align(s.Center),
-				s.Justify(s.Center),
-				ui.LiveOpacity(activeAlpha),
-			).Hidden(func() bool {
-				return !ctrl.readBusy() && !ctrl.readDone() && !st.armedSig.Get()
-			}).Children(func() {
-				ui.Text(activeText).Style(
-					s.FontSize(readFontSize),
-					s.FontWeight(s.Semibold),
-					s.TextColor(func() s.Color { return readPalette().activeText }),
-					s.MinWidth(0),
-					s.SingleLine(true),
-					s.Ellipsis("…"),
-				).AccessHidden(true)
-			})
+			f := ctrl.face(p)
+			size := f.tok.Typography.Body
+			if ctrl.h == slideHeightSmall || st.keyModeSig.Peek() {
+				size = f.tok.Typography.Label
+			}
+			// Keep short labels centered. Longer prompts can use the space
+			// vacated by the grip, leaving a gap next to the dock.
+			left, right := r.H+8, r.H+8
+			ink := f.Text
+			if f.busy || f.done || f.armed {
+				ink = f.OnFill
+				left = 18
+				if f.rtl {
+					left, right = right, left
+				}
+			}
+			width := r.W - left - right
+			if width <= 0 {
+				return
+			}
+			layout := p.ShapeText(shown.Peek(), s.Of(s.FontSize(size), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…")), width)
+			x := max(left, min((r.W-layout.Width)/2, r.W-right-layout.Width))
+			p.Text(layout, r.X+x, r.Y+(r.H-layout.Height)/2, ink)
+		})
+		ui.Effect(func() {
+			_ = shown.Get()
+			_ = ctrl.tokens.Get()
+			_ = ctrl.palette.Get()
+			_ = ctrl.rtlReader.Get()
+			_ = st.keyModeSig.Get()
+			_ = latched()
+			label.Repaint()
 		})
 	})
 }
