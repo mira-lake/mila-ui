@@ -3,7 +3,9 @@ package inlineedit_test
 import (
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/inlineedit"
 )
 
@@ -14,12 +16,12 @@ func TestEscapeDoesNotDismissReplyDeliveredAfterView(t *testing.T) {
 				var f actionFixture
 				selectText(t, &f.state, actionDocument, 0, 5)
 				r := begin(t, &f.state)
-				tt := f.tester(layout == "embedded")
+				tt := f.tester(t, layout == "embedded")
 				if !tt.Focused("Stop") {
 					t.Fatal("generating bar did not take focus")
 				}
 				want := inlineedit.Review
-				f.afterView = func(*ui.Context) {
+				f.inputBatch(t, tt, func() {
 					if result == "resolve" {
 						resolve(t, &f.state, r, "One")
 					} else {
@@ -28,8 +30,7 @@ func TestEscapeDoesNotDismissReplyDeliveredAfterView(t *testing.T) {
 							t.Fatal("current failure rejected")
 						}
 					}
-				}
-				tt.Key(0, ui.KeyEscape)
+				}, func() { tt.Key(0, ui.KeyEscape) })
 				if f.state.Phase() != want || len(f.canceled) != 0 {
 					t.Fatalf("Escape retired the reply: phase=%v canceled=%v", f.state.Phase(), f.canceled)
 				}
@@ -59,7 +60,7 @@ func TestInstructionCompositionPreservesCompletedProposal(t *testing.T) {
 					t.Fatal("current failure rejected")
 				}
 				proposal := s.Proposal()
-				tt := f.tester(layout == "embedded")
+				tt := f.tester(t, layout == "embedded")
 				if !tt.Focused("Rewrite instruction") {
 					t.Fatal("failed prompt did not focus the instruction")
 				}
@@ -92,14 +93,13 @@ func TestEnterKeepsSelectionReplacedDuringBuild(t *testing.T) {
 	var f actionFixture
 	s := &f.state
 	selectText(t, s, actionDocument, 0, 5)
-	tt := f.tester(true)
-	f.afterView = func(*ui.Context) {
+	tt := f.tester(t, true)
+	f.inputBatch(t, tt, func() {
 		selectText(t, s, actionDocument, 6, 12)
-		s.Instruction = "New instruction"
-	}
-	tt.Key(0, ui.KeyEnter)
-	if s.Phase() != inlineedit.Prompt || s.Instruction != "New instruction" || len(f.requests) != 0 {
-		t.Fatalf("old Enter reached new selection: phase=%v instruction=%q requests=%v", s.Phase(), s.Instruction, f.requests)
+		s.SetInstruction("New instruction")
+	}, func() { tt.Key(0, ui.KeyEnter) })
+	if s.Phase() != inlineedit.Prompt || s.Instruction() != "New instruction" || len(f.requests) != 0 {
+		t.Fatalf("old Enter reached new selection: phase=%v instruction=%q requests=%v", s.Phase(), s.Instruction(), f.requests)
 	}
 }
 
@@ -115,13 +115,13 @@ func TestEmbeddedFieldOwnsEnclosingShortcuts(t *testing.T) {
 			resolve(t, &s, begin(t, &s), "One")
 			s.Fail(begin(t, &s), "Try again")
 			outer, accepted := 0, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().OnShortcut(key.mods, key.key, func() { outer++ }).Children(func() {
-					inlineedit.View(c, &s, inlineedit.Options{Text: actionDocument, Embedded: true,
+			tt := testkit.New(t, func() {
+				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).OnShortcut(key.mods, key.key, func() { outer++ }).Children(func() {
+					inlineedit.View(&s, inlineedit.Options{Text: actionDocument, Embedded: true,
 						OnAccept: func(inlineedit.Change) { accepted++ },
 					})
 				})
-			}, 540, 480)
+			}, testkit.WithSize(540, 480)).Tester
 			tt.Compose("pin", 3)
 			tt.Key(key.mods, key.key)
 			if s.Phase() != inlineedit.Failed || outer != 0 || accepted != 0 {
@@ -147,21 +147,18 @@ func TestReviewShortcutKeepsProposalReplacedBeforeView(t *testing.T) {
 				var s inlineedit.State
 				selectText(t, &s, actionDocument, 0, 5)
 				resolve(t, &s, begin(t, &s), "One")
-				replace, accepted := false, 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					if replace {
-						replace = false
-						selectText(t, &s, actionDocument, 6, 12)
-						resolve(t, &s, begin(t, &s), "Two")
-					}
-					inlineedit.View(c, &s, inlineedit.Options{
+				var ctx *ui.Context
+				accepted := 0
+				replace := func() { selectText(t, &s, actionDocument, 6, 12); resolve(t, &s, begin(t, &s), "Two") }
+				tt := testkit.New(t, func() {
+					ctx = ui.Current()
+					inlineedit.View(&s, inlineedit.Options{
 						Text: actionDocument, Embedded: layout == "embedded", ReduceMotion: true,
 						OnAccept: func(inlineedit.Change) { accepted++ },
 					})
-				}, 540, 480)
+				}, testkit.WithSize(540, 480)).Tester
 				tt.SetLocale("en")
-				replace = true
-				tt.Key(key.mods, key.key)
+				ctx.Post(func() { replace(); tt.Key(key.mods, key.key) })
 				tt.Frame()
 				if s.Phase() != inlineedit.Review || s.Proposal().Replacement() != "Two" || accepted != 0 {
 					t.Fatalf("old shortcut reached new proposal: phase=%v accepted=%d", s.Phase(), accepted)
@@ -176,21 +173,21 @@ func TestHeldKeyDoesNotActivateReplacementControl(t *testing.T) {
 		t.Run(layout, func(t *testing.T) {
 			var f actionFixture
 			selectText(t, &f.state, actionDocument, 0, 5)
-			tt := f.tester(layout == "embedded")
-			tt.KeyDown(ui.KeyEnter)
+			tt := f.tester(t, layout == "embedded")
+			tt.KeyPress(0, ui.KeyEnter)
 			tt.Frame()
 			if f.state.Phase() != inlineedit.Generating || !tt.Focused("Stop") {
 				t.Fatal("Enter did not start the request and focus Stop")
 			}
 			tt.KeyRepeat(0, ui.KeyEnter)
-			tt.KeyUp(ui.KeyEnter)
+			tt.KeyUp(0, ui.KeyEnter)
 			if f.state.Phase() != inlineedit.Generating || len(f.requests) != 1 || len(f.canceled) != 0 {
 				t.Fatalf("held Enter activated Stop: phase=%v requests=%v canceled=%v", f.state.Phase(), f.requests, f.canceled)
 			}
-			tt.KeyDown(ui.KeyEscape)
+			tt.KeyPress(0, ui.KeyEscape)
 			tt.Frame()
 			tt.KeyRepeat(0, ui.KeyEscape)
-			tt.KeyUp(ui.KeyEscape)
+			tt.KeyUp(0, ui.KeyEscape)
 			if f.state.Phase() != inlineedit.Prompt || len(f.canceled) != 1 || !tt.Focused("Rewrite instruction") {
 				t.Fatalf("held Escape closed the restored prompt: phase=%v canceled=%v", f.state.Phase(), f.canceled)
 			}
@@ -210,25 +207,22 @@ func TestInstructionKeyBeforeBlurKeepsHostFocus(t *testing.T) {
 				selectText(t, &s, actionDocument, 0, 5)
 				resolve(t, &s, begin(t, &s), "One")
 				s.Fail(begin(t, &s), "Retry")
-				moveFocus := false
+				var other ui.Element
 				requests, changes := 0, 0
-				var host string
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c).FillWidth().Children(func() {
-						other := ui.TextInput(c.Key("host"), &host).Label("Other field")
-						if moveFocus {
-							other.Focus()
-							moveFocus = false
-						}
-						inlineedit.View(c, &s, inlineedit.Options{
+				host := ui.NewSignal("")
+				tt := testkit.New(t, func() {
+					ui.Column().Style(st.Width(st.Fill)).Children(func() {
+						other = ui.TextInput(host).Label("Other field")
+
+						inlineedit.View(&s, inlineedit.Options{
 							Text: actionDocument, Embedded: layout == "embedded", ReduceMotion: true,
-							OnRequest: func(inlineedit.Request) { requests++ },
-							OnAccept:  func(inlineedit.Change) { changes++ },
+							OnRequest: func(inlineedit.Request) { requests++; other.Focus() },
+							OnAccept:  func(inlineedit.Change) { changes++; other.Focus() },
 						})
 					})
-				}, 540, 480)
+				}, testkit.WithSize(540, 480)).Tester
 				tt.SetLocale("en")
-				moveFocus = true
+
 				tt.Key(mods, ui.KeyEnter)
 				tt.Frame()
 				wantRequests, wantChanges := 1, 0

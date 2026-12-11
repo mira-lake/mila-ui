@@ -1,6 +1,10 @@
 package inlineedit
 
-import "github.com/egoist/mygo/ui"
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
 
 type interaction struct {
 	owner  *State
@@ -10,94 +14,101 @@ type interaction struct {
 
 func (s *State) interaction() interaction { return interaction{s, s.serial, s.phase} }
 
-type barCommand uint8
-
-const (
-	requestRewrite barCommand = iota + 1
-	stopRewrite
-	acceptProposal
-	editInstruction
-	dismiss
-	dismissOutside
-)
-
-type barAction struct {
-	target      interaction
-	command     barCommand
-	instruction string
-	fromField   bool
+type controls struct {
+	*documentView
+	target           interaction
+	repeated, orphan bool
+	field            *ui.TextInputElement
 }
 
-// Commands run on the next build with the host's latest Text and callbacks.
-// A press belongs to the selection, attempt and phase that displayed it.
-type barActions struct {
-	target   interaction
-	pending  *barAction
-	repeated bool
+func (a *controls) live() bool {
+	return a.target == a.state.interaction() && a.interactive() && a.visible.Peek() && !a.repeated && !a.orphan
 }
 
-func (a barActions) queue(command barCommand, instruction string) bool {
-	if !a.repeated && a.target == a.target.owner.interaction() && a.pending.command == 0 {
-		*a.pending = barAction{target: a.target, command: command, instruction: instruction}
-		return true
+func (a *controls) click(b ui.Element, fn func()) {
+	var primary bool
+	b.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			primary = ev.Button == 0 && a.live()
+		case ui.InputPointerUp:
+			a.orphan = a.orphan || !primary
+			primary = false
+		}
+	}).OnClick(func() {
+		if a.live() {
+			fn()
+		}
+	})
+}
+
+func ignoreCancellation(Request) {}
+
+func (a *controls) submit(instruction string) {
+	fn := a.request()
+	if !a.live() || fn == nil || strings.TrimSpace(instruction) == "" {
+		return
 	}
-	return false
+	s := a.state
+	s.SetInstruction(instruction)
+	if !a.live() {
+		return
+	}
+	if r, err := s.Begin(); err == nil {
+		s.focusBar = a.panel.FocusWithin()
+		s.cancelJob = a.cancel()
+		if s.cancelJob == nil {
+			s.cancelJob = ignoreCancellation
+		}
+		fn(r)
+		if s.pending == r && !a.panel.FocusWithin() {
+			s.focusBar = false
+		}
+	}
 }
 
-func (a barActions) click(command barCommand) func() {
-	return func() { a.queue(command, "") }
+func (a *controls) stop() {
+	if a.live() {
+		s := a.state
+		s.cancellation(a.cancel())(s.Stop())
+	}
 }
 
-func (a barActions) submit(instruction string) { a.queue(requestRewrite, instruction) }
+func (a *controls) adopt() {
+	fn := a.accept()
+	if fn == nil || !a.live() {
+		return
+	}
+	if change, err := a.state.Accept(a.text()); err == nil {
+		if a.panel.FocusWithin() {
+			a.body.Focus()
+		}
+		fn(change)
+	}
+}
 
-func (a barActions) escape() {
+func (a *controls) dismiss(outside bool) {
+	if !a.live() {
+		return
+	}
+	s := a.state
+	notify := s.cancellation(a.cancel())
+	r, pending := s.Discard()
+	if outside {
+		// The same pointer press may already be selecting a fresh passage.
+		if a.drag == a.target {
+			a.drag = s.interaction()
+		}
+	} else if a.panel.FocusWithin() {
+		a.body.Focus()
+	}
+	notify(r, pending)
+}
+
+func (a *controls) escape() {
 	if a.target.phase == Generating {
-		a.queue(stopRewrite, "")
+		a.stop()
 	} else {
-		a.queue(dismiss, "")
-	}
-}
-
-func (action barAction) apply(c *ui.Context, s *State, o Options) {
-	moveFocus := !action.fromField || s.bar.FocusWithin(c)
-	switch action.command {
-	case requestRewrite:
-		if o.OnRequest == nil {
-			return
-		}
-		s.Instruction = action.instruction
-		if r, err := s.Begin(); err == nil {
-			s.focusBar = moveFocus
-			s.cancelJob = o.OnCancel
-			if s.cancelJob == nil {
-				s.cancelJob = ignoreCancellation
-			}
-			o.OnRequest(r)
-		}
-	case stopRewrite:
-		s.cancellation(o.OnCancel)(s.Stop())
-	case acceptProposal:
-		if o.OnAccept != nil {
-			if change, err := s.Accept(o.Text); err == nil {
-				if moveFocus {
-					s.body.Focus(c)
-				}
-				o.OnAccept(change)
-			}
-		}
-	case editInstruction:
-		s.EditInstruction()
-	case dismiss, dismissOutside:
-		notify := s.cancellation(o.OnCancel)
-		pressSource, capture := s.pressSource, s.capture
-		r, pending := s.Discard()
-		if action.command == dismissOutside {
-			// A press in the prose can dismiss the old popup and start a
-			// new native selection in the same gesture.
-			s.pressSource, s.capture = pressSource, capture
-		} else if moveFocus {
-			s.body.Focus(c)
-		}
-		notify(r, pending)
+		a.dismiss(false)
 	}
 }

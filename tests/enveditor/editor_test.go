@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/enveditor"
@@ -21,9 +22,11 @@ type fixture struct {
 	transform   func([]enveditor.Variable) []enveditor.Variable
 	onChange    func([]enveditor.Variable)
 	afterEditor func()
+	rows        *ui.Signal[[]enveditor.Variable]
+	mode        *ui.Signal[bool]
 }
 
-func setup() (*fixture, *ui.Tester) {
+func setup(t *testing.T) (*fixture, *ui.Tester) {
 	f := &fixture{values: []enveditor.Variable{{ID: "a", Key: "APP", Value: "first"}, {ID: "b", Key: "REGION", Value: "west"}}, env: true, adopt: true}
 	f.onChange = func(next []enveditor.Variable) {
 		f.changes++
@@ -34,26 +37,44 @@ func setup() (*fixture, *ui.Tester) {
 			f.values = next
 		}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		c.Key("editor")
-		enveditor.Editor(c, &f.state, f.values, enveditor.Options{Title: "Environment variables", Environment: f.env, OnChange: f.onChange})
-		if update := f.afterEditor; update != nil {
-			f.afterEditor = nil
-			update()
-		}
-	}, 680, 700)
+	f.rows = ui.NewSignalFunc(f.values, nil)
+	f.mode = ui.NewSignal(f.env)
+	tt := testkit.New(t, func() {
+		enveditor.Editor(&f.state, f.rows, enveditor.Options{Title: "Environment variables", EnvironmentFunc: f.mode.Get, OnChange: func(next []enveditor.Variable) {
+			f.onChange(next)
+			f.publish()
+		}}).ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerUp {
+				f.update()
+			} else if ev.Kind == ui.InputText && f.afterEditor != nil {
+				fn := f.afterEditor
+				f.afterEditor = nil
+				fn()
+			}
+		})
+	}, testkit.WithSize(680, 700)).Tester
 	tt.SetLocale("en")
 	return f, tt
 }
+
+func (f *fixture) publish() { f.rows.Set(f.values); f.mode.Set(f.env) }
+func (f *fixture) update() {
+	if fn := f.afterEditor; fn != nil {
+		f.afterEditor = nil
+		fn()
+		f.publish()
+	}
+}
+
 func click(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
 }
+
 func TestStableRowsFocusAndAdoption(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	click(t, tt, "Variable value 1")
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("edited")
@@ -67,7 +88,7 @@ func TestStableRowsFocusAndAdoption(t *testing.T) {
 	}
 
 	tt.Type("APP")
-	if _, ok := tt.Access("Duplicate name. Use a unique name."); !ok {
+	if _, ok := tt.AccessNamed("Duplicate name. Use a unique name."); !ok {
 		t.Fatal("duplicate not reported")
 	}
 	click(t, tt, "Remove: Variable name 3")
@@ -80,23 +101,26 @@ func TestStableRowsFocusAndAdoption(t *testing.T) {
 		t.Fatalf("unrelated changes lost undo: %+v", f.values)
 	}
 	f.values[1].Value = "east"
+	f.publish()
 	tt.Frame()
 	if !tt.Focused("Variable value 1") {
 		t.Fatal("external update remounted/stole focus")
 	}
 	f.adopt = false
 	tt.Type("rejected")
+	f.publish()
 	tt.Frame()
 	if f.values[0].Value != "first" {
 		t.Fatal("unadopted edit changed host")
 	}
-	got, _ := tt.Access("Variable value 1")
+	got, _ := tt.AccessNamed("Variable value 1")
 	if got.Value != "first" {
 		t.Fatalf("unadopted edit persisted: %+v", got)
 	}
 }
+
 func TestImportCancelErrorsAndAtomicAppend(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	click(t, tt, "Paste .env")
 	if !tt.Focused("Paste a .env file") {
 		t.Fatal("paste not focused")
@@ -136,22 +160,25 @@ func TestImportCancelErrorsAndAtomicAppend(t *testing.T) {
 		t.Fatal("import overwrote draft")
 	}
 }
+
 func TestOrdinaryPairsDoNotImposeEnvRules(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	f.env = false
 	f.values[0].Key = "content-type"
 	f.values[1].Key = "content-type"
+	f.publish()
 	tt.Frame()
-	if _, ok := tt.Access("Copy .env"); ok {
+	if _, ok := tt.AccessNamed("Copy .env"); ok {
 		t.Fatal("generic editor has env action")
 	}
-	if _, ok := tt.Access("Duplicate name. Use a unique name."); ok {
+	if _, ok := tt.AccessNamed("Duplicate name. Use a unique name."); ok {
 		t.Fatal("generic editor imposed env rules")
 	}
 	if field, ok := tt.AccessByRole(ui.RoleTextField, "Variable name 1"); !ok || field.Invalid || field.ReadOnly {
 		t.Fatalf("ordinary key should remain editable: %+v", field)
 	}
 	f.env = true
+	f.publish()
 	tt.Frame()
 	checkCopyBlocked(t, tt)
 	for _, label := range []string{"Variable name 1", "Variable name 2"} {
@@ -162,10 +189,11 @@ func TestOrdinaryPairsDoNotImposeEnvRules(t *testing.T) {
 }
 
 func TestSelectionCompositionAndReorder(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	click(t, tt, "Variable value 1")
 	tt.Key(ui.Ctrl, ui.KeyA)
 	f.values = append([]enveditor.Variable{{ID: "before", Key: "BEFORE", Value: "new"}}, f.values...)
+	f.publish()
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyC)
 	if tt.Clipboard() != "first" || !tt.Focused("Variable value 2") {
@@ -174,6 +202,7 @@ func TestSelectionCompositionAndReorder(t *testing.T) {
 	tt.Key(0, ui.KeyRight)
 	tt.Compose("中文", 2)
 	f.values[2].Value = "changed elsewhere"
+	f.publish()
 	tt.Frame()
 	tt.Compose("", 0)
 	tt.Type("中文")
@@ -181,6 +210,7 @@ func TestSelectionCompositionAndReorder(t *testing.T) {
 		t.Fatalf("composition moved to wrong row: %+v", f.values)
 	}
 	f.values[0], f.values[1] = f.values[1], f.values[0]
+	f.publish()
 	tt.Frame()
 	if !tt.Focused("Variable value 1") {
 		t.Fatal("reorder lost focus")
@@ -190,6 +220,7 @@ func TestSelectionCompositionAndReorder(t *testing.T) {
 		t.Fatal("reorder lost native undo")
 	}
 }
+
 func checkCopy(t *testing.T, tt *ui.Tester, want string) {
 	t.Helper()
 	tt.SetClipboard("previous clipboard")
@@ -206,7 +237,7 @@ func checkCopyBlocked(t *testing.T, tt *ui.Tester) {
 		t.Fatal("copy should be present and disabled")
 	}
 	tt.SetClipboard("previous clipboard")
-	tt.ClickAt(b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2})
 	if tt.Clipboard() != "previous clipboard" {
 		t.Fatalf("disabled copy wrote %q", tt.Clipboard())
 	}
@@ -219,8 +250,41 @@ func replaceField(t *testing.T, tt *ui.Tester, label, value string) {
 	tt.Type(value)
 }
 
+func TestCopyPressMovesFocusOnlyWhenAvailable(t *testing.T) {
+	_, tt := setup(t)
+	copyFrom := func(name, want string) {
+		t.Helper()
+		b, ok := tt.AccessByRole(ui.RoleButton, "Copy .env")
+		if !ok || b.Disabled || !tt.Focused(name) {
+			t.Fatalf("missing focused field or available copy button: %+v", b)
+		}
+		at := ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2}
+		tt.SetClipboard("previous")
+		tt.Press(at, 0)
+		if !tt.Focused("Copy .env") || tt.Clipboard() != "previous" || tt.HasText("Copied") {
+			t.Fatalf("press from %s did not focus Copy before activation", name)
+		}
+		tt.Release(at)
+		if !tt.Focused("Copy .env") || !tt.HasText("Copied") || tt.Clipboard() != want {
+			t.Fatalf("copy lost focus or receipt: focused=%v clipboard=%q", tt.Focused("Copy .env"), tt.Clipboard())
+		}
+	}
+
+	const initial = "APP=\"first\"\nREGION=\"west\"\n"
+	click(t, tt, "Variable value 1")
+	copyFrom("Variable value 1", initial)
+	click(t, tt, "Add variable")
+	checkCopyBlocked(t, tt)
+	field, ok := tt.AccessByRole(ui.RoleTextField, "Variable name 3")
+	if !ok || !field.Focused || !field.Invalid || tt.HasText("Copied") || tt.HasText("Copy failed") {
+		t.Fatalf("blocked copy changed focus, missed validation or retained feedback: %+v", field)
+	}
+	tt.Type("EXTRA")
+	copyFrom("Variable name 3", initial+"EXTRA=\"\"\n")
+}
+
 func TestCopyCurrentDataAndDraftBlocking(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	replaceField(t, tt, "Variable value 1", "a=b #c\nquoted \"x\"")
 	const edited = "APP=\"a=b #c\\nquoted \\\"x\\\"\"\nREGION=\"west\"\n"
 	checkCopy(t, tt, edited)
@@ -241,7 +305,7 @@ func TestCopyCurrentDataAndDraftBlocking(t *testing.T) {
 }
 
 func TestCopyFollowsRejectionAndInPlaceHostChanges(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	f.adopt = false
 	replaceField(t, tt, "Variable name 1", "3BAD")
 	if field, _ := tt.AccessByRole(ui.RoleTextField, "Variable name 1"); field.Value != "APP" || field.Invalid {
@@ -260,12 +324,13 @@ func TestCopyFollowsRejectionAndInPlaceHostChanges(t *testing.T) {
 	f.values[0], f.values[1] = f.values[1], f.values[0]
 	f.values[0].Key = "AREA"
 	f.values[0].Value = "east"
+	f.publish()
 	tt.Frame()
 	if tt.HasText("Copied") {
 		t.Fatal("previous copy feedback followed the changed source")
 	}
-	tt.FailClipboard(errors.New("write refused"))
 	tt.SetClipboard("previous clipboard")
+	tt.FailClipboard(errors.New("write refused"))
 	click(t, tt, "Copy .env")
 	if tt.Clipboard() != "previous clipboard" || !tt.HasText("Copy failed") {
 		t.Fatalf("refused copy: %q, %q", tt.Clipboard(), tt.Texts())
@@ -279,18 +344,20 @@ func TestCopyFollowsRejectionAndInPlaceHostChanges(t *testing.T) {
 
 func TestCopyAfterReturningToRetainedRoute(t *testing.T) {
 	router := ui.NewRouter("/settings")
-	router.Transition = ui.TransitionNone
-	var state enveditor.State
+	router.Transition = ui.PageNone
 	values := []enveditor.Variable{{ID: "region", Key: "REGION", Value: "west"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		router.View(c, func(*ui.Route) {
-			enveditor.Editor(c.Key("editor"), &state, values, enveditor.Options{Environment: true})
+	source := ui.NewSignalFunc(values, nil)
+	tt := testkit.New(t, func() {
+		router.View(func(*ui.Route) {
+			var state enveditor.State
+			enveditor.Editor(&state, source, enveditor.Options{Environment: true})
 		})
-	}, 500, 300)
+	}, testkit.WithSize(500, 300)).Tester
 	tt.SetLocale("en")
 	checkCopy(t, tt, "REGION=\"west\"\n")
 	router.Push("/details")
 	values[0].Value = "east"
+	source.Notify()
 	tt.Frame()
 	checkCopy(t, tt, "REGION=\"east\"\n")
 	router.Back()
@@ -307,8 +374,9 @@ func TestEmptyExportReceiptEndsAtInvalidDraft(t *testing.T) {
 		{feedback: "Copy failed", clipboard: "previous", writeErr: errors.New("write refused")},
 	} {
 		t.Run(tc.feedback, func(t *testing.T) {
-			f, tt := setup()
+			f, tt := setup(t)
 			f.values = nil
+			f.publish()
 			tt.Frame()
 			tt.SetClipboard("previous")
 			tt.FailClipboard(tc.writeErr)
@@ -316,6 +384,7 @@ func TestEmptyExportReceiptEndsAtInvalidDraft(t *testing.T) {
 			if !tt.HasText(tc.feedback) || tt.Clipboard() != tc.clipboard {
 				t.Fatalf("empty export: %q, clipboard %q", tt.Texts(), tt.Clipboard())
 			}
+			tt.FailClipboard(nil)
 			click(t, tt, "Add variable")
 			checkCopyBlocked(t, tt)
 			if tt.HasText(tc.feedback) {
@@ -331,30 +400,32 @@ func TestEmptyExportReceiptEndsAtInvalidDraft(t *testing.T) {
 }
 
 func TestInvalidIdentityAndReadOnly(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	f.values[1].ID = f.values[0].ID
+	f.publish()
 	tt.Frame()
-	if _, ok := tt.Access("Variable name 1"); ok {
+	if _, ok := tt.AccessNamed("Variable name 1"); ok {
 		t.Fatal("ambiguous editor mounted")
 	}
-	if b, _ := tt.Access("Add variable"); !b.Disabled {
+	if b, _ := tt.AccessNamed("Add variable"); !b.Disabled {
 		t.Fatal("ambiguous add enabled")
 	}
 	checkCopyBlocked(t, tt)
 	var state enveditor.State
 	values := []enveditor.Variable{{ID: "a", Key: "A", Value: "unchanged"}}
-	disabled := false
-	ro := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Disabled(disabled).Children(func() {
-			enveditor.Editor(c, &state, values, enveditor.Options{Environment: true})
+	source := ui.NewSignalFunc(values, nil)
+	disabled := ui.NewSignal(false)
+	ro := testkit.New(t, func() {
+		ui.Column().Disabled(disabled).Children(func() {
+			enveditor.Editor(&state, source, enveditor.Options{Environment: true})
 		})
-	}, 500, 300)
+	}, testkit.WithSize(500, 300)).Tester
 	ro.SetLocale("en")
 	if field, _ := ro.AccessByRole(ui.RoleTextField, "Variable value 1"); !field.ReadOnly || field.Password {
 		t.Fatal("nil callback must retain plaintext read-only editor")
 	}
 	checkCopy(t, ro, "A=\"unchanged\"\n")
-	disabled = true
+	disabled.Set(true)
 	ro.Frame()
 	checkCopyBlocked(t, ro)
 }
@@ -362,41 +433,43 @@ func TestInvalidIdentityAndReadOnly(t *testing.T) {
 func TestEditorIsQuietAtRestAndHidden(t *testing.T) {
 	var state enveditor.State
 	builds := 0
-	hidden := false
+	hidden := ui.NewSignal(false)
 	values := []enveditor.Variable{{ID: "a", Key: "A", Value: "value"}}
-	tt := ui.NewTester(func(c *ui.Context) {
+	source := ui.NewSignalFunc(values, nil)
+	tt := testkit.New(t, func() {
 		builds++
-		ui.Column(c).Hidden(hidden).Children(func() {
-			enveditor.Editor(c, &state, values, enveditor.Options{Environment: true, OnChange: func(next []enveditor.Variable) { values = next }})
+		ui.Column().Hidden(hidden).Children(func() {
+			enveditor.Editor(&state, source, enveditor.Options{Environment: true, OnChange: func(next []enveditor.Variable) { values = next }})
 		})
-	}, 500, 400)
+	}, testkit.WithSize(500, 400)).Tester
 	tt.Advance(1000000000)
 	before := builds
 	tt.Advance(1000000000)
-	if builds != before || tt.FramePending() {
+	if builds != before || (tt.FrameRequested() || tt.Animating()) {
 		t.Fatal("idle editor rebuilds")
 	}
-	hidden = true
+	hidden.Set(true)
 	tt.Frame()
 	before = builds
 	tt.Advance(1000000000)
-	if builds != before || tt.FramePending() {
+	if builds != before || (tt.FrameRequested() || tt.Animating()) {
 		t.Fatal("hidden editor rebuilds")
 	}
 }
 
 func TestImportRequiresHostAdoptionAndCanRetry(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	f.adopt = false
 	click(t, tt, "Paste .env")
 	tt.Type("NEW=value\nEMPTY=")
 	click(t, tt, "Import variables")
+	f.publish()
 	tt.Frame()
 	pasted, open := tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
 	if !open || pasted.Value != "NEW=value\nEMPTY=" || !pasted.Focused || len(f.values) != 2 || f.changes != 1 {
 		t.Fatalf("rejection lost draft or changed source: field=%+v open=%v values=%+v changes=%d", pasted, open, f.values, f.changes)
 	}
-	if _, ok := tt.Access("Import was not accepted. Your pasted text is unchanged."); !ok {
+	if _, ok := tt.AccessNamed("Import was not accepted. Your pasted text is unchanged."); !ok {
 		t.Fatal("non-adoption not explained")
 	}
 	f.adopt = true
@@ -415,7 +488,7 @@ func TestImportRequiresHostAdoptionAndCanRetry(t *testing.T) {
 }
 
 func TestEscapeDuringCompositionPreservesPasteDraft(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	click(t, tt, "Paste .env")
 	tt.Type("NEW=value")
 	tt.Compose("中文", 2)
@@ -432,8 +505,9 @@ func TestEscapeDuringCompositionPreservesPasteDraft(t *testing.T) {
 }
 
 func TestValueErrorBelongsToValueEditor(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	f.values[0].Value = "bad\x00"
+	f.publish()
 	tt.Frame()
 	key, _ := tt.AccessByRole(ui.RoleTextField, "Variable name 1")
 	value, _ := tt.AccessByRole(ui.RoleTextField, "Variable value 1")
@@ -442,6 +516,7 @@ func TestValueErrorBelongsToValueEditor(t *testing.T) {
 	}
 	f.values[0].Value = "fixed"
 	f.values[0].Key = "3BAD"
+	f.publish()
 	tt.Frame()
 	key, _ = tt.AccessByRole(ui.RoleTextField, "Variable name 1")
 	value, _ = tt.AccessByRole(ui.RoleTextField, "Variable value 1")
@@ -451,12 +526,13 @@ func TestValueErrorBelongsToValueEditor(t *testing.T) {
 }
 
 func TestDeleteLastDoesNotConfuseHostIDWithAdd(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	f.values = f.values[:1]
 	// The host removes the requested row and inserts a different row.
 	f.transform = func(next []enveditor.Variable) []enveditor.Variable {
 		return append(next, enveditor.Variable{ID: "@add", Key: "NEW"})
 	}
+	f.publish()
 	tt.Frame()
 	click(t, tt, "Remove: Variable name 1")
 	if len(f.values) != 1 || f.values[0].ID != "@add" || !tt.Focused("Add variable") {
@@ -465,7 +541,7 @@ func TestDeleteLastDoesNotConfuseHostIDWithAdd(t *testing.T) {
 }
 
 func TestRejectedRemovalKeepsActionFocus(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	f.adopt = false
 	click(t, tt, "Remove: Variable name 2")
 	if len(f.values) != 2 || !tt.Focused("Remove: Variable name 2") {
@@ -473,28 +549,34 @@ func TestRejectedRemovalKeepsActionFocus(t *testing.T) {
 	}
 }
 
-func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
+func TestRowTurnoverDropsFocusAndKeepsAccessCountStable(t *testing.T) {
 	var state enveditor.State
 	var rows []enveditor.Variable
 	setRow := func(id string) { rows = []enveditor.Variable{{ID: id, Key: id, Value: "value"}} }
 	setRow("Initial row")
-	var registered int
-	tt := ui.NewTester(func(c *ui.Context) {
-		enveditor.Editor(c, &state, rows, enveditor.Options{})
-		registered = testkit.RegisteredRefs(t, c)
-	}, 640, 480)
+	source := ui.NewSignalFunc(rows, nil)
+	tt := testkit.New(t, func() {
+		enveditor.Editor(&state, source, enveditor.Options{})
+	}, testkit.WithSize(640, 480)).Tester
 	tt.SetLocale("en")
-	want := registered
+	want := len(tt.AccessAll())
 	for i := range 10 {
+		if err := tt.Focus("Variable name 1"); err != nil || !tt.Focused("Variable name 1") {
+			t.Fatalf("could not focus old key: %v", err)
+		}
 		id := fmt.Sprintf("Replacement %d", i)
 		setRow(id)
+		source.Set(rows)
 		tt.Frame()
 		field, ok := tt.AccessByRole(ui.RoleTextField, "Variable name 1")
 		if !ok || field.Value != id {
 			t.Fatalf("replacement %q did not render", id)
 		}
-		if registered != want {
-			t.Fatalf("replacement %d registered %d handles, want %d", i, registered, want)
+		if field.Focused {
+			t.Fatalf("replacement %q inherited focus from the retired key", id)
+		}
+		if count := len(tt.AccessAll()); count != want {
+			t.Fatalf("replacement %d exposed %d accessible elements, want %d", i, count, want)
 		}
 	}
 }
@@ -516,20 +598,18 @@ func TestEnvEditorValidationUsesSemanticDangerTokens(t *testing.T) {
 			tok := app.Tokens()
 			var state enveditor.State
 			values := []enveditor.Variable{{ID: "a", Key: "APP", Value: "bad\x00"}}
+			source := ui.NewSignalFunc(values, nil)
 			refVal := "bad"
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				ui.Column(c).Fill().Padding(16).Gap(12).Background(tok.Surface.Canvas).Children(func() {
-					c.Key("ref-input")
-					input.Input(c, &refVal, input.Options{Label: "Reference invalid", Invalid: true})
-					c.Key("env")
-					enveditor.Editor(c, &state, values, enveditor.Options{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(16)).Style(st.Gap(12)).Style(st.Background(tok.Surface.Canvas)).Children(func() {
+					input.Input(ui.NewSignal(refVal), input.Options{Label: "Reference invalid", Invalid: true})
+					enveditor.Editor(&state, source, enveditor.Options{
 						Title:       "Environment variables",
 						Environment: true,
 						OnChange:    func(next []enveditor.Variable) { values = next },
 					})
 				})
-			}, 640, 560)
+			}, testkit.WithSize(640, 560), testkit.WithAppearanceOptions(ao)).Tester
 			tt.SetLocale("en")
 
 			refBox, ok := tt.AccessByRole(ui.RoleTextField, "Reference invalid")
@@ -590,6 +670,7 @@ func TestEnvEditorValidationUsesSemanticDangerTokens(t *testing.T) {
 			// Trigger duplicate ID banner and verify semantic danger text.
 			click(t, tt, "Cancel")
 			values = []enveditor.Variable{{ID: "dup", Key: "A", Value: "1"}, {ID: "dup", Key: "B", Value: "2"}}
+			source.Set(values)
 			tt.Frame()
 			idErr, ok := tt.AccessByRole(ui.RoleAlert, "")
 			if !ok {
@@ -600,35 +681,56 @@ func TestEnvEditorValidationUsesSemanticDangerTokens(t *testing.T) {
 	}
 }
 
-func TestEditorUnmountReusesWindowHandles(t *testing.T) {
+func TestEditorUnmountRetiresRootAndPasteDraft(t *testing.T) {
+	var root ui.Element
 	var state *enveditor.State
 	rows := []enveditor.Variable{{ID: "entry", Key: "ENTRY"}}
-	registered := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		if state != nil {
-			enveditor.Editor(c, state, rows, enveditor.Options{Environment: true, OnChange: func([]enveditor.Variable) {}})
-		}
-		registered = testkit.RegisteredRefs(t, c)
-	}, 640, 480)
+	owner := ui.NewSignal(state)
+	tt := testkit.New(t, func() {
+		ui.DynamicOn(owner.Get, func(state *enveditor.State) {
+			if state != nil {
+				root = enveditor.Editor(state, ui.NewSignalFunc(rows, nil), enveditor.Options{Environment: true, OnChange: func([]enveditor.Variable) {}})
+			}
+		})
+	}, testkit.WithSize(640, 480)).Tester
 	tt.SetLocale("en")
 	mount := func() {
 		state = new(enveditor.State)
+		owner.Set(state)
 		tt.Frame()
 		click(t, tt, "Paste .env")
 		tt.Type("NEW=value")
 	}
 	mount()
-	warm := registered
+	warm := len(tt.AccessAll())
 	for range 4 {
-		previous := state
-		state = nil
-		tt.Frame()
-		mount()
-		if registered != warm {
-			t.Fatalf("fresh mount registered %d window handles, want %d", registered, warm)
+		previous, oldRoot := state, root
+		if !oldRoot.Valid() {
+			t.Fatal("missing editor root before unmount")
 		}
-		state = previous
+		state = nil
+		owner.Set(nil)
 		tt.Frame()
+		if oldRoot.Valid() {
+			t.Fatal("editor root survived unmount")
+		}
+		if n := tt.Timers(); n != 0 {
+			t.Fatalf("unmounted paste editor retained %d timers", n)
+		}
+		mount()
+		if !root.Valid() || root.ID() == oldRoot.ID() || oldRoot.Valid() {
+			t.Fatal("fresh mount did not create a distinct editor root")
+		}
+		if count := len(tt.AccessAll()); count != warm {
+			t.Fatalf("fresh mount exposed %d accessible elements, want %d", count, warm)
+		}
+		replacement := root
+		state = previous
+		owner.Set(state)
+		tt.Frame()
+		if replacement.Valid() || oldRoot.Valid() || !root.Valid() {
+			t.Fatal("restoring the original owner kept a retired root alive")
+		}
 		if _, ok := tt.AccessByRole(ui.RoleTextField, "Paste a .env file"); ok {
 			t.Fatal("remounted owner retained a retired paste draft")
 		}
@@ -636,7 +738,7 @@ func TestEditorUnmountReusesWindowHandles(t *testing.T) {
 }
 
 func TestAddedBlankRowDefersValidationUntilBlurOrCopyAttempt(t *testing.T) {
-	_, tt := setup()
+	_, tt := setup(t)
 
 	// Initially valid: no blocked hint and Copy .env enabled.
 	if tt.HasText("Fix 1 item to copy") {
@@ -686,7 +788,7 @@ func TestAddedBlankRowDefersValidationUntilBlurOrCopyAttempt(t *testing.T) {
 		t.Fatalf("Copy .env should stay disabled: %+v", copyBtn4)
 	}
 	tt.SetClipboard("previous clipboard")
-	tt.RightClickAt(copyBtn4.Bounds.X+copyBtn4.Bounds.W/2, copyBtn4.Bounds.Y+copyBtn4.Bounds.H/2)
+	tt.RightClickAt(ui.Point{X: copyBtn4.Bounds.X + copyBtn4.Bounds.W/2, Y: copyBtn4.Bounds.Y + copyBtn4.Bounds.H/2})
 	key4, _ = tt.AccessByRole(ui.RoleTextField, "Variable name 4")
 	if !key4.Focused || key4.Invalid || tt.Clipboard() != "previous clipboard" {
 		t.Fatalf("secondary click on disabled Copy .env should not reveal or copy: field=%+v clip=%q", key4, tt.Clipboard())
@@ -694,7 +796,7 @@ func TestAddedBlankRowDefersValidationUntilBlurOrCopyAttempt(t *testing.T) {
 
 	// Primary-clicking disabled Copy .env keeps focus in row 4 (no blur) while
 	// revealing deferred validation via ObserveInput without writing clipboard.
-	tt.ClickAt(copyBtn4.Bounds.X+copyBtn4.Bounds.W/2, copyBtn4.Bounds.Y+copyBtn4.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: copyBtn4.Bounds.X + copyBtn4.Bounds.W/2, Y: copyBtn4.Bounds.Y + copyBtn4.Bounds.H/2})
 	key4, _ = tt.AccessByRole(ui.RoleTextField, "Variable name 4")
 	if !key4.Focused || !key4.Invalid {
 		t.Fatalf("primary click on disabled Copy .env did not reveal via ObserveInput while preserving focus: %+v", key4)

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/enveditor"
 )
 
@@ -15,8 +16,8 @@ func pressButton(t *testing.T, tt *ui.Tester, label string) func() {
 		t.Fatalf("button %q unavailable: %+v", label, b)
 	}
 	x, y := b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2
-	tt.Press(x, y)
-	return func() { tt.Release(x, y) }
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	return func() { tt.Release(ui.Point{X: x, Y: y}) }
 }
 
 func TestRemoveAfterHostUpdate(t *testing.T) {
@@ -43,10 +44,11 @@ func TestRemoveAfterHostUpdate(t *testing.T) {
 		{name: "rebuilt reorder", after: rows{b, a, c}, want: rows{b, a, c}, rebuild: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f, tt := setup()
+			f, tt := setup(t)
 			f.env = false
 			f.values = rows{a, b, c}
 			f.onChange = func([]enveditor.Variable) { t.Fatal("used the callback from the press") }
+			f.publish()
 			tt.Frame()
 			release := pressButton(t, tt, "Remove: Variable name 2")
 			f.onChange = func(next []enveditor.Variable) {
@@ -57,7 +59,10 @@ func TestRemoveAfterHostUpdate(t *testing.T) {
 				f.afterEditor = func() { copy(f.values, tc.after) }
 			}
 			if tc.rebuild {
+				f.update()
+				f.publish()
 				tt.Frame()
+				f.publish()
 				tt.Frame()
 			}
 			release()
@@ -74,9 +79,10 @@ func TestRemoveAfterHostUpdate(t *testing.T) {
 func TestInvalidIDsDuringRemovalCanBeRepaired(t *testing.T) {
 	for _, id := range []string{"", "a"} {
 		t.Run("id="+id, func(t *testing.T) {
-			f, tt := setup()
+			f, tt := setup(t)
 			// The invalid identity belongs to a sibling of the removal target.
 			f.values = append(f.values, enveditor.Variable{ID: "c"})
+			f.publish()
 			tt.Frame()
 			release := pressButton(t, tt, "Remove: Variable name 2")
 			f.afterEditor = func() { f.values[2].ID = id }
@@ -84,10 +90,11 @@ func TestInvalidIDsDuringRemovalCanBeRepaired(t *testing.T) {
 			if f.changes != 0 || len(f.values) != 3 || f.values[2].ID != id {
 				t.Fatalf("ambiguous list emitted a removal: %+v (%d changes)", f.values, f.changes)
 			}
-			if add, ok := tt.Access("Add variable"); !ok || !add.Disabled {
+			if add, ok := tt.AccessNamed("Add variable"); !ok || !add.Disabled {
 				t.Fatal("invalid identities did not disable the editor")
 			}
 			f.values[2].ID = "c"
+			f.publish()
 			tt.Frame()
 			click(t, tt, "Remove: Variable name 2")
 			if f.changes != 1 || len(f.values) != 2 || f.values[0].ID != "a" || f.values[1].ID != "c" {
@@ -100,8 +107,9 @@ func TestInvalidIDsDuringRemovalCanBeRepaired(t *testing.T) {
 func TestNativeEditPreservesHostFields(t *testing.T) {
 	for _, field := range []string{"Variable name 2", "Variable value 2"} {
 		t.Run(field, func(t *testing.T) {
-			f, tt := setup()
+			f, tt := setup(t)
 			f.env = false
+			f.publish()
 			tt.Frame()
 			click(t, tt, field)
 			tt.Key(ui.Ctrl, ui.KeyA)
@@ -125,7 +133,7 @@ func TestNativeEditPreservesHostFields(t *testing.T) {
 func TestAppendUsesCurrentHostRows(t *testing.T) {
 	for _, action := range []string{"Add variable", "Import variables"} {
 		t.Run(action, func(t *testing.T) {
-			f, tt := setup()
+			f, tt := setup(t)
 			var added enveditor.Variable
 			if action == "Import variables" {
 				click(t, tt, "Paste .env")
@@ -149,7 +157,7 @@ func TestAppendUsesCurrentHostRows(t *testing.T) {
 }
 
 func TestImportChecksCurrentHostNames(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	click(t, tt, "Paste .env")
 	tt.Type("EXTRA=value")
 	release := pressButton(t, tt, "Import variables")
@@ -167,22 +175,24 @@ func TestImportSuspendsWhenUnavailable(t *testing.T) {
 		t.Run(cause, func(t *testing.T) {
 			var state enveditor.State
 			var rows []enveditor.Variable
-			disabled := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				parent := ui.Column(c).Disabled(disabled && cause == "ancestor").Children(func() {
-					enveditor.Editor(c, &state, rows, enveditor.Options{Environment: true, OnChange: func(next []enveditor.Variable) { rows = next }}).
+			source := ui.NewSignalFunc(rows, nil)
+			disabled := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				parent := ui.Column().Disabled(func() bool { return disabled.Get() && cause == "ancestor" }).Children(func() {
+					enveditor.Editor(&state, source, enveditor.Options{Environment: true, OnChange: func(next []enveditor.Variable) { rows = next; source.Set(next) }}).
 						DrawOver(func(*ui.Painter, ui.Rect) {})
 				})
 				if cause == "late ancestor" {
 					parent.Disabled(disabled)
 				}
-				ui.Button(c, "Outside")
-			}, 640, 480)
+				ui.Button("Outside")
+			}, testkit.WithSize(640, 480)).Tester
 			tt.SetLocale("en")
 			click(t, tt, "Paste .env")
 			tt.Type("NAME=文")
 			if cause != "window" {
-				disabled = true
+				disabled.Set(true)
+				tt.Frame()
 				tt.Frame()
 			} else {
 				tt.SetWindowHidden(true)
@@ -192,7 +202,8 @@ func TestImportSuspendsWhenUnavailable(t *testing.T) {
 			}
 			if cause != "window" {
 				click(t, tt, "Outside")
-				disabled = false
+				disabled.Set(false)
+				tt.Frame()
 				tt.Frame()
 			} else {
 				tt.SetWindowHidden(false)
@@ -211,15 +222,16 @@ func TestImportSuspendsWhenUnavailable(t *testing.T) {
 
 func TestReplacementEditorRetiresHeldButton(t *testing.T) {
 	var first, second enveditor.State
-	owner := &first
+	owner := ui.NewSignal(&first)
 	rows := []enveditor.Variable{{ID: "same", Key: "NAME"}}
+	source := ui.NewSignalFunc(rows, nil)
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		enveditor.Editor(c, owner, rows, enveditor.Options{Environment: true, OnChange: func(next []enveditor.Variable) { calls++; rows = next }})
-	}, 640, 480)
+	tt := testkit.New(t, func() {
+		enveditor.Editor(nil, source, enveditor.Options{StateFunc: owner.Get, Environment: true, OnChange: func(next []enveditor.Variable) { calls++; rows = next; source.Set(next) }})
+	}, testkit.WithSize(640, 480)).Tester
 	tt.SetLocale("en")
 	release := pressButton(t, tt, "Remove: Variable name 1")
-	owner = &second
+	owner.Set(&second)
 	release()
 	if calls != 0 || len(rows) != 1 {
 		t.Fatal("a retired press removed the replacement owner's row")
@@ -227,5 +239,67 @@ func TestReplacementEditorRetiresHeldButton(t *testing.T) {
 	click(t, tt, "Remove: Variable name 1")
 	if calls != 1 || len(rows) != 0 {
 		t.Fatal("the replacement owner did not receive its own press")
+	}
+}
+
+func TestEditorMixedButtonRelease(t *testing.T) {
+	for _, secondary := range []int{1, 2} {
+		for _, target := range []string{"Copy .env", "Paste .env", "Remove: Variable name 1", "Add variable"} {
+			f, tt := setup(t)
+			point := func(name string) ui.Point {
+				b, ok := tt.AccessByRole(ui.RoleButton, name)
+				if !ok {
+					t.Fatal(name)
+				}
+				return ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2}
+			}
+			tt.SetClipboard("untouched")
+			at := point(target)
+			tt.Press(point("Remove: Variable name 2"), 0)
+			tt.PressButton(at, secondary, 1)
+			tt.Release(at)
+			tt.ReleaseButton(at, secondary)
+			if f.changes != 0 || tt.Clipboard() != "untouched" || tt.Focused("Paste a .env file") {
+				t.Fatalf("button %d stole primary release at %s", secondary, target)
+			}
+		}
+	}
+}
+
+func TestEditorSignalBindingsAndDisableLayers(t *testing.T) {
+	rows := ui.NewSignalFunc([]enveditor.Variable{{ID: "id", Key: "OLD", Value: "draft"}}, nil)
+	disabled, outer := ui.NewSignal(false), ui.NewSignal(false)
+	var state enveditor.State
+	calls := 0
+	h := testkit.New(t, func() {
+		enveditor.Editor(&state, rows, enveditor.Options{
+			DisabledFunc: disabled.Get, OnChange: func(next []enveditor.Variable) { calls++; rows.Set(next) },
+		}).Disabled(outer)
+	})
+	h.SetLocale("en")
+	h.AssertBudget("external row update", testkit.Budget{Made: testkit.Zero}, func() {
+		rows.Set([]enveditor.Variable{{ID: "id", Key: "NEW", Value: "draft"}})
+		h.Frame()
+	})
+	h.MustClick("Variable name 1")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("next")
+	h.Key(ui.Ctrl, ui.KeyZ)
+	if calls != 2 || rows.Peek()[0].Key != "NEW" {
+		t.Fatal("key undo did not reach host")
+	}
+	for _, sig := range []*ui.Signal[bool]{disabled, outer} {
+		release := pressButton(t, h.Tester, "Add variable")
+		sig.Set(true)
+		release()
+		if calls != 2 || !h.MustAccessNamed("Add variable").Disabled {
+			t.Fatal("disabled editor delivered a held press")
+		}
+		sig.Set(false)
+		h.Frame()
+	}
+	h.MustClick("Add variable")
+	if calls != 3 || !h.Focused("Variable name 2") {
+		t.Fatal("enable did not restore editing")
 	}
 }

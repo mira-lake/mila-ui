@@ -1,140 +1,72 @@
 package inlineedit
 
-import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-)
+import "github.com/egoist/mygo/ui"
 
-type instructionKey struct {
-	command   barCommand
-	text      string
-	mods      ui.Modifiers
-	composing bool
-	textKey   bool
-	live      bool
+func (v *documentView) canCapture() bool {
+	return v.interactive() && (v.state.phase == Idle || v.state.phase == Prompt)
 }
 
-type instructionBatch struct {
-	key                instructionKey
-	compositionChanged bool
-}
-
-func instructionCommand(mods ui.Modifiers, key ui.Key) barCommand {
-	switch {
-	case key == ui.KeyEscape && mods == 0:
-		return dismiss
-	case key == ui.KeyEnter && mods == 0:
-		return requestRewrite
-	case key == ui.KeyEnter && (mods == ui.Ctrl || mods == ui.Super):
-		return acceptProposal
-	}
-	return 0
-}
-
-type barInput struct {
-	command         barCommand
-	fresh, repeated bool
-}
-
-// The SDK can reroute a shortcut after a focused control is replaced. Keep
-// its original bar and distinguish a held activation key from a new press.
-func observeBar(content ui.Element) barInput {
-	seen := ui.Local(content, "bar-input", func() barInput { return barInput{} })
-	last := *seen
-	*seen = barInput{}
-	content.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerUp:
-			seen.fresh = true
-		case ui.InputKeyDown:
-			cmd := instructionCommand(ev.Mods, ev.Key)
-			if cmd == 0 && ev.Key != ui.KeySpace {
-				return
-			}
-			if ev.Repeat {
-				seen.repeated = true
-			} else {
-				seen.fresh = true
-				seen.command = cmd
-			}
-		}
-	})
-	return last
-}
-
-func barShortcuts(content ui.Element, actions barActions, command barCommand) {
-	escape := content.Shortcut(0, ui.KeyEscape)
-	ctrlEnter := content.Shortcut(ui.Ctrl, ui.KeyEnter)
-	superEnter := content.Shortcut(ui.Super, ui.KeyEnter)
-	if escape && command == dismiss {
-		actions.escape()
-	} else if (ctrlEnter || superEnter) && command == acceptProposal {
-		actions.queue(acceptProposal, "")
+func (v *documentView) capture() {
+	parts := v.scope.SelectedTexts()
+	if len(parts) == 1 && parts[0].Text == v.text() {
+		_ = v.state.Select(parts[0].Text, Selection{parts[0].Start, parts[0].End})
 	}
 }
 
-func instructionKeys(c *ui.Context, editor ui.Element, actions barActions, embedded bool) {
-	pending := ui.Local(editor, "instruction-keys", func() instructionBatch { return instructionBatch{} })
-	last := *pending
-	*pending = instructionBatch{}
-	focused := editor.Focused()
-	key := last.key
-	delivered := key.textKey
-	if focused || embedded && key.command != 0 {
-		// An in-flow field claims its shortcuts before enclosing controls.
-		// In a popup OnTextKey sees keys left to the overlay.
-		shortcut := editor.OverlayShortcut
-		if embedded {
-			shortcut = editor.Shortcut
-		}
-		escape := shortcut(0, ui.KeyEscape)
-		ctrlEnter := shortcut(ui.Ctrl, ui.KeyEnter)
-		superEnter := shortcut(ui.Super, ui.KeyEnter)
-		delivered = delivered || key.command == dismiss && escape ||
-			key.command == acceptProposal && (key.mods == ui.Ctrl && ctrlEnter || key.mods == ui.Super && superEnter)
-	}
-	marked := editor.Composing()
-	composingAtKey := marked
-	if key.live || last.compositionChanged {
-		composingAtKey = key.composing
-	}
-	if delivered && !composingAtKey && actions.queue(key.command, key.text) {
-		actions.pending.fromField = true
-		c.After(0)
-	}
-	if !focused {
-		return
-	}
-
-	// A surface delivers composition changes in input order. A direct native
-	// client can change only the editor itself between two builds.
-	var captured bool
-	editor.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputCompose, ui.InputText:
-			marked = ev.Kind == ui.InputCompose && ev.Text != ""
-			pending.compositionChanged = true
-		case ui.InputKeyDown:
-			command := instructionCommand(ev.Mods, ev.Key)
-			captured = !ev.Repeat && command != 0 && (pending.key.command == 0 || pending.key.composing)
-			if captured {
-				pending.key = instructionKey{command: command, mods: ev.Mods, composing: marked}
-			}
-		}
-	})
-	editor.OnTextKey(func(k ui.TextKey) bool {
-		command := instructionCommand(k.Mods, k.Key)
-		if command == 0 {
+func (v *documentView) selectionKeys() {
+	v.scope.OnKey(func(k ui.KeyEvent) bool {
+		if k.Key != ui.KeyK || (k.Mods != ui.Ctrl && k.Mods != ui.Super) || !v.canCapture() {
 			return false
 		}
-		if captured {
-			key := &pending.key
-			key.textKey = true
-			key.composing, key.live = overlay.TextKeyComposingState(k, marked)
-			if command == requestRewrite {
-				key.text = k.Text()
-			}
+		if !k.Repeat {
+			v.capture()
 		}
 		return true
 	})
+	v.scope.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			v.drag = interaction{}
+			if ev.Button == 0 && v.canCapture() {
+				v.drag = v.state.interaction()
+				v.dragSource = v.text()
+			}
+		case ui.InputPointerUp:
+			target, source := v.drag, v.dragSource
+			v.drag, v.dragSource = interaction{}, ""
+			if ev.Button == 0 && !ev.Canceled && target == v.state.interaction() && source == v.text() && v.canCapture() {
+				v.capture()
+			}
+		}
+	})
+}
+
+func (a *controls) key(k ui.KeyEvent) bool {
+	switch {
+	case k.Key == ui.KeyEscape && k.Mods == 0:
+		if !k.Repeat && !a.composing() {
+			a.escape()
+		}
+	case k.Key == ui.KeyEnter && (k.Mods == ui.Ctrl || k.Mods == ui.Super):
+		if !k.Repeat && !a.composing() {
+			a.adopt()
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+func (a *controls) composing() bool {
+	return a.field != nil && a.field.Focused() && a.field.Composing()
+}
+
+func (a *controls) instructionKey(k ui.KeyEvent) bool {
+	if k.Key == ui.KeyEnter && k.Mods == 0 {
+		if !k.Repeat && !a.composing() {
+			a.submit(a.state.instruction().Peek())
+		}
+		return true
+	}
+	return a.key(k)
 }

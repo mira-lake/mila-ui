@@ -2,9 +2,7 @@ package inlineedit
 
 import (
 	"errors"
-	"strconv"
 	"strings"
-	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
@@ -58,55 +56,72 @@ var ErrStaleRequest = errors.New("inlineedit: stale request")
 // ErrDocumentChanged means the selected source snapshot no longer matches.
 var ErrDocumentChanged = errors.New("inlineedit: document changed")
 
-var nextInlineEditID atomic.Uint64
-
 // State owns one document's current instruction, selection and proposal.
 // Its zero value is ready. Do not copy after use or share between documents or
 // windows. All methods run on the original UI thread; publish worker replies
 // through Window.Update. Prepare textdiff comparisons outside rendering.
 type State struct {
-	Instruction string
-	instanceID  uint64
-	phase       Phase
-	source      string
-	before      string
-	selected    string
-	after       string
-	selection   Selection
-	serial      uint64
-	attempt     int
-	pending     Request
-	cancelJob   func(Request)
-	proposal    *textdiff.Comparison
-	preview     *textdiff.Comparison
-	problem     string
-	pressSource string
-	capture     bool
-	conflict    bool
-	focusBar    bool
-	focusReply  bool
-	body        ui.Handle
-	bar         ui.Handle
+	draft     *ui.Signal[string]
+	changed   *ui.Signal[uint64]
+	view      *documentView
+	phase     Phase
+	source    string
+	before    string
+	selected  string
+	after     string
+	selection Selection
+	serial    uint64
+	attempt   int
+	pending   Request
+	cancelJob func(Request)
+	proposal  *textdiff.Comparison
+	preview   *textdiff.Comparison
+	problem   string
+
+	conflict bool
+	focusBar bool
 }
 
-func (s *State) stateID() string {
-	if s.instanceID == 0 {
-		s.instanceID = nextInlineEditID.Add(1)
+func (s *State) revision() *ui.Signal[uint64] {
+	if s.changed == nil {
+		s.changed = ui.NewSignal(uint64(0))
 	}
-	return strconv.FormatUint(s.instanceID, 16)
+	return s.changed
 }
+
+func (s *State) notify() {
+	if s.changed != nil {
+		s.changed.Set(s.changed.Peek() + 1)
+	}
+}
+
+func (s *State) instruction() *ui.Signal[string] {
+	if s.draft == nil {
+		s.draft = ui.NewSignal("")
+	}
+	return s.draft
+}
+
+// Instruction returns the current draft and tracks edits in bindings.
+func (s *State) Instruction() string { s.revision().Get(); return s.instruction().Get() }
+
+// SetInstruction updates the draft for the current selection.
+func (s *State) SetInstruction(text string) { s.instruction().Set(text) }
 
 // Phase returns the current interaction phase.
-func (s *State) Phase() Phase { return s.phase }
+func (s *State) Phase() Phase { s.revision().Get(); return s.phase }
 
 // Error returns the current caller-supplied or response-validation failure.
-func (s *State) Error() string { return s.problem }
+func (s *State) Error() string { s.revision().Get(); return s.problem }
 
 // Proposal returns the last completed immutable proposal, never a partial one.
-func (s *State) Proposal() *textdiff.Comparison { return s.proposal }
+func (s *State) Proposal() *textdiff.Comparison { s.revision().Get(); return s.proposal }
 
 // Selection returns the captured exact-source rune range, or false while idle.
-func (s *State) Selection() (Selection, bool) { return s.selection, s.phase != Idle }
+func (s *State) Selection() (Selection, bool) {
+	s.revision().Get()
+	return s.selection, s.phase != Idle
+}
 
 // EditInstruction returns to the current prompt without discarding a completed
 // proposal. It returns false while idle or while a request is still generating.
@@ -115,6 +130,7 @@ func (s *State) EditInstruction() bool {
 		return false
 	}
 	s.phase, s.focusBar = Prompt, true
+	s.notify()
 	return true
 }
 
@@ -141,11 +157,12 @@ func (s *State) Select(document string, selection Selection) error {
 		}
 		pos++
 	}
-	s.Discard()
+	s.clear()
 	s.source, s.selection = document, selection
 	s.before, s.selected, s.after = document[:start], document[start:end], document[end:]
 	s.phase, s.focusBar = Prompt, true
 	s.attempt = -1
+	s.notify()
 	return nil
 }
 
@@ -153,19 +170,30 @@ func (s *State) Select(document string, selection Selection) error {
 // a completed proposal until a new result arrives, so Stop can return to it.
 // Begin performs no external work; pass its Request to the host's provider.
 func (s *State) Begin() (Request, error) {
-	if s.phase == Idle || s.phase == Generating || strings.TrimSpace(s.Instruction) == "" {
+	if s.phase == Idle || s.phase == Generating || strings.TrimSpace(s.instruction().Peek()) == "" {
 		return Request{}, errors.New("inlineedit: select text and supply an instruction before starting")
 	}
 	s.serial++
-	s.pressSource, s.capture = "", false
+
 	s.attempt++
-	r := Request{ID: s.serial, Text: s.selected, Instruction: s.Instruction, Selection: s.selection, Attempt: s.attempt, owner: s}
+	r := Request{ID: s.serial, Text: s.selected, Instruction: s.instruction().Peek(), Selection: s.selection, Attempt: s.attempt, owner: s}
 	s.pending, s.phase, s.preview, s.problem = r, Generating, nil, ""
+	s.focusBar = s.focusBar || s.view != nil && ui.Untrack(s.view.panel.FocusWithin)
+	s.notify()
 	return r, nil
 }
 
 func (s *State) current(r Request) bool {
-	return s.phase == Generating && r.owner == s && r.ID == s.pending.ID
+	if s.phase != Generating || r.owner != s || r.ID != s.pending.ID {
+		return false
+	}
+	if s.view == nil {
+		return true
+	}
+	if s.cancelJob != nil {
+		return s.view.interactive() && s.view.visible.Peek()
+	}
+	return s.view.current() && !s.view.readOnly()
 }
 
 func (s *State) validate(r Request, comparison *textdiff.Comparison) error {
@@ -195,6 +223,7 @@ func (s *State) Preview(r Request, comparison *textdiff.Comparison) error {
 		return err
 	}
 	s.preview = comparison
+	s.notify()
 	return nil
 }
 
@@ -207,7 +236,8 @@ func (s *State) Resolve(r Request, comparison *textdiff.Comparison) error {
 	}
 	s.proposal, s.preview, s.pending, s.phase = comparison, nil, Request{}, Review
 	s.cancelJob = nil
-	s.focusReply = true
+	s.focusBar = s.focusBar || s.view != nil && ui.Untrack(s.view.panel.FocusWithin)
+	s.notify()
 	return nil
 }
 
@@ -219,7 +249,8 @@ func (s *State) Fail(r Request, message string) bool {
 	}
 	s.preview, s.pending, s.phase, s.problem = nil, Request{}, Failed, message
 	s.cancelJob = nil
-	s.focusReply = true
+	s.focusBar = s.focusBar || s.view != nil && ui.Untrack(s.view.panel.FocusWithin)
+	s.notify()
 	return true
 }
 
@@ -238,22 +269,24 @@ func (s *State) Stop() (Request, bool) {
 		s.phase = Review
 	}
 	s.focusBar = true
+	s.notify()
 	return r, true
 }
 
 // Discard clears the current interaction without changing the document. Its
-// return value identifies any pending work the host should cancel. Handles and
-// request identity survive; no old instruction or proposal history is retained.
-func (s *State) Discard() (Request, bool) {
+// return value identifies any pending work the host should cancel. Request
+// identity survives; no old instruction or proposal history is retained.
+func (s *State) Discard() (Request, bool) { r, pending := s.clear(); s.notify(); return r, pending }
+
+func (s *State) clear() (Request, bool) {
 	r, pending := s.pending, s.phase == Generating
 	s.serial++
-	s.Instruction, s.source, s.before, s.selected, s.after, s.problem = "", "", "", "", "", ""
+	s.source, s.before, s.selected, s.after, s.problem = "", "", "", "", ""
+	s.draft = nil
 	s.phase, s.selection, s.pending = Idle, Selection{}, Request{}
 	s.cancelJob = nil
 	s.proposal, s.preview = nil, nil
-	s.pressSource = ""
-	s.capture, s.conflict, s.focusBar = false, false, false
-	s.focusReply = false
+	s.conflict, s.focusBar = false, false
 	return r, pending
 }
 
@@ -270,8 +303,7 @@ func (s *State) cancellation(fallback func(Request)) func(Request, bool) {
 }
 
 func (s *State) retire() {
-	s.pressSource = ""
-	s.capture, s.focusBar, s.focusReply = false, false, false
+	s.focusBar = false
 	// A request begun directly by the host may continue across a detach.
 	// A request started by this view belongs to its mounted interaction.
 	if s.cancelJob != nil {

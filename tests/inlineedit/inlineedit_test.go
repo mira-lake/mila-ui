@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/inlineedit"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -27,7 +29,7 @@ func selectText(t *testing.T, s *inlineedit.State, document string, start, end i
 	if err := s.Select(document, inlineedit.Selection{Start: start, End: end}); err != nil {
 		t.Fatal(err)
 	}
-	s.Instruction = "Rewrite clearly"
+	s.SetInstruction("Rewrite clearly")
 }
 
 func begin(t *testing.T, s *inlineedit.State) inlineedit.Request {
@@ -75,7 +77,7 @@ func TestPartialStopRetryFailureAndDeletion(t *testing.T) {
 		t.Fatal("partial result was accepted")
 	}
 	canceled, ok := s.Stop()
-	if !ok || canceled.ID != r.ID || s.Phase() != inlineedit.Prompt || s.Instruction != "Rewrite clearly" {
+	if !ok || canceled.ID != r.ID || s.Phase() != inlineedit.Prompt || s.Instruction() != "Rewrite clearly" {
 		t.Fatal("stop lost current instruction")
 	}
 	if err := s.Resolve(r, comparison(t, r.Text, "late")); !errors.Is(err, inlineedit.ErrStaleRequest) || s.Fail(r, "late error") {
@@ -124,7 +126,7 @@ func TestInvalidSelectionAndMismatchedProposal(t *testing.T) {
 		t.Fatal("unrelated comparison was accepted")
 	}
 	selectText(t, &s, "abc", 1, 2)
-	if s.Instruction != "Rewrite clearly" || s.Proposal() != nil || s.Error() != "" {
+	if s.Instruction() != "Rewrite clearly" || s.Proposal() != nil || s.Error() != "" {
 		t.Fatal("new selection retained an old proposal or error")
 	}
 }
@@ -148,21 +150,21 @@ func TestProposalPreservesDocumentCapacity(t *testing.T) {
 }
 
 func TestNativePromptPreviewStopAndAccept(t *testing.T) {
-	for _, dark := range []bool{false, true} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		var s inlineedit.State
 		text := "我们明天发布新版。"
+		source := ui.NewSignal(text)
 		selectText(t, &s, text, 2, 4)
 		var requests, canceled []inlineedit.Request
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(dark))
-			ui.Column(c).Width(340).Padding(12).Children(func() {
-				inlineedit.View(c.Key("edit"), &s, inlineedit.Options{Text: text, Embedded: true,
+		tt := testkit.New(t, func() {
+			ui.Column().Style(st.Width(340)).Style(st.Padding(12)).Children(func() {
+				inlineedit.View(&s, inlineedit.Options{TextFunc: source.Get, Embedded: true,
 					OnRequest: func(r inlineedit.Request) { requests = append(requests, r) },
 					OnCancel:  func(r inlineedit.Request) { canceled = append(canceled, r) },
-					OnAccept:  func(change inlineedit.Change) { text = change.After },
+					OnAccept:  func(change inlineedit.Change) { text = change.After; source.Set(text) },
 				})
 			})
-		}, 390, 600)
+		}, testkit.WithSize(390, 600), testkit.WithMode(mode)).Tester
 		tt.SetLocale("en")
 		if !tt.HasText(text) {
 			t.Fatal("document lost continuous native text flow")
@@ -170,7 +172,7 @@ func TestNativePromptPreviewStopAndAccept(t *testing.T) {
 		if err := tt.Click("Make shorter"); err != nil {
 			t.Fatal(err)
 		}
-		if len(requests) != 1 || s.Phase() != inlineedit.Generating || s.Instruction == "Rewrite clearly" {
+		if len(requests) != 1 || s.Phase() != inlineedit.Generating || s.Instruction() == "Rewrite clearly" {
 			t.Fatal("preset did not replace instruction and start work")
 		}
 		r := requests[0]
@@ -198,8 +200,10 @@ func TestNativePromptPreviewStopAndAccept(t *testing.T) {
 		if !tt.HasText("我们明天下周发布新版。") {
 			t.Fatal("proposal is not inline with its document")
 		}
-		if _, ok := tt.AccessByRole(ui.RoleInsertion, "下周"); !ok {
-			t.Fatal("proposal lost native insertion semantics")
+		add, inserted := tt.AccessByRole(ui.RoleInsertion, "下周")
+		del, deleted := tt.AccessByRole(ui.RoleDeletion, "明天")
+		if !inserted || !deleted || del.Bounds.W <= 0 || add.Bounds.W <= 0 || del.Bounds.X+del.Bounds.W > add.Bounds.X+.5 {
+			t.Fatalf("incorrect inline change ranges: %v %v", del, add)
 		}
 		if err := tt.Click("Accept"); err != nil {
 			t.Fatal(err)
@@ -213,18 +217,20 @@ func TestNativePromptPreviewStopAndAccept(t *testing.T) {
 func TestExternalDocumentChangeCancelsOnlyOriginalRequest(t *testing.T) {
 	var s inlineedit.State
 	text := "same same"
+	source := ui.NewSignal(text)
 	selectText(t, &s, text, 5, 9)
 	r := begin(t, &s)
 	cancels := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		inlineedit.View(c, &s, inlineedit.Options{Text: text, Embedded: true, OnCancel: func(got inlineedit.Request) {
+	tt := testkit.New(t, func() {
+		inlineedit.View(&s, inlineedit.Options{TextFunc: source.Get, Embedded: true, OnCancel: func(got inlineedit.Request) {
 			if got.ID != r.ID {
 				t.Fatal("canceled unrelated request")
 			}
 			cancels++
 		}})
-	}, 390, 500)
+	}, testkit.WithSize(390, 500)).Tester
 	text = "new authoritative source"
+	source.Set(text)
 	tt.Frame()
 	tt.Frame()
 	if cancels != 1 || s.Phase() != inlineedit.Idle || !tt.HasText(text) {
@@ -242,13 +248,13 @@ func TestStreamKeepsReferenceAndLayoutStable(t *testing.T) {
 		selectText(t, &s, document, 0, len(document))
 		request := begin(t, &s)
 		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := testkit.New(t, func() {
 			builds++
-			ui.Column(c).Width(340).Children(func() {
-				inlineedit.View(c.Key("edit"), &s, inlineedit.Options{Text: document, Embedded: true, ReduceMotion: !systemReduced})
-				ui.Text(c, "Following content")
+			ui.Column().Style(st.Width(340)).Children(func() {
+				inlineedit.View(&s, inlineedit.Options{Text: document, Embedded: true, ReduceMotion: !systemReduced})
+				ui.Text("Following content")
 			})
-		}, 390, 620)
+		}, testkit.WithSize(390, 620)).Tester
 		tt.SetLocale("en")
 		if systemReduced {
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -266,7 +272,7 @@ func TestStreamKeepsReferenceAndLayoutStable(t *testing.T) {
 		}
 		count := builds
 		tt.Advance(time.Second)
-		if builds != count || tt.FramePending() {
+		if builds != count || (tt.FrameRequested() || tt.Animating()) {
 			t.Fatal("reduced-motion generation kept scheduling frames")
 		}
 		s.Stop()
@@ -304,16 +310,16 @@ func TestBarPlacementBelowAboveAndAuto(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var s inlineedit.State
 			selectText(t, &s, doc, 0, 8)
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(420).Padding(tc.topPad, 16, 16, 16).Children(func() {
-					inlineedit.View(c.Key("edit"), &s, inlineedit.Options{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(st.Width(420)).Style(st.Padding(tc.topPad, 16, 16, 16)).Children(func() {
+					inlineedit.View(&s, inlineedit.Options{
 						Text:         doc,
 						Placement:    tc.placement,
 						ReduceMotion: true,
 						OnRequest:    func(inlineedit.Request) {},
 					})
 				})
-			}, 480, 560)
+			}, testkit.WithSize(480, 560)).Tester
 			tt.SetLocale("en")
 			tt.Frame()
 			anchor, ok := tt.Find(doc)
@@ -343,9 +349,9 @@ func TestUnchangedReviewPromotesRetryAndKeepsSelectionHighlight(t *testing.T) {
 	const doc = "Keep this exact sentence."
 	var s inlineedit.State
 	var requests []inlineedit.Request
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(360).Padding(12).Children(func() {
-			inlineedit.View(c.Key("edit"), &s, inlineedit.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(st.Width(360)).Style(st.Padding(12)).Children(func() {
+			inlineedit.View(&s, inlineedit.Options{
 				Text:         doc,
 				Embedded:     true,
 				ReduceMotion: true,
@@ -353,7 +359,7 @@ func TestUnchangedReviewPromotesRetryAndKeepsSelectionHighlight(t *testing.T) {
 				OnAccept:     func(inlineedit.Change) {},
 			})
 		})
-	}, 400, 520)
+	}, testkit.WithSize(400, 520)).Tester
 	tt.SetLocale("en")
 	idlePix := bytes.Clone(tt.Image().Pix)
 

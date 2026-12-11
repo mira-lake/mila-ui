@@ -6,30 +6,29 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/enveditor"
 )
 
 func TestPastePreeditEscape(t *testing.T) {
 	var state enveditor.State
 	var tt *ui.Tester
-	var batch func()
+
 	var mark bool
-	tt = ui.NewTester(func(c *ui.Context) {
-		if run := batch; run != nil {
-			batch = nil
-			run()
-		}
-		enveditor.Editor(c, &state, nil, enveditor.Options{Environment: true, OnChange: func([]enveditor.Variable) { t.Fatal("Escape changed the host variables") }}).ObserveInput(func(ev ui.InputEvent) {
+	tt = testkit.New(t, func() {
+		enveditor.Editor(&state, nil, enveditor.Options{Environment: true, OnChange: func([]enveditor.Variable) { t.Fatal("Escape changed the host variables") }}).ObserveInput(func(ev ui.InputEvent) {
 			if mark && ev.Kind == ui.InputKeyDown {
 				mark = false
 				tt.Compose("ni", 2)
 			}
 		})
-	}, 640, 480)
+	}, testkit.WithSize(640, 480)).Tester
 	tt.SetLocale("en")
 	click(t, tt, "Paste .env")
 	tt.Type("NEW=")
-	batch = func() { mark = true; tt.Key(0, ui.KeyEscape); tt.Type("你") }
+	mark = true
+	tt.Key(0, ui.KeyEscape)
+	tt.Type("你")
 	tt.Frame()
 	field, open := tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
 	if mark || !open || !field.Focused || field.Value != "NEW=你" {
@@ -41,7 +40,8 @@ func TestPastePreeditEscape(t *testing.T) {
 		t.Fatalf("modified Escape lost the draft: %+v", field)
 	}
 	tt.Compose("x", 1)
-	batch = func() { tt.Compose("", 0); tt.Key(0, ui.KeyEscape) }
+	tt.Compose("", 0)
+	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTextField, "Paste a .env file"); ok || !tt.Focused("Paste .env") {
 		t.Fatal("ordinary Escape did not close and restore focus")
@@ -49,8 +49,9 @@ func TestPastePreeditEscape(t *testing.T) {
 }
 
 func TestPasteIntoOrdinaryValueIsOneEdit(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	f.env = false
+	f.publish()
 	tt.Frame()
 	click(t, tt, "Variable value 1")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -66,7 +67,7 @@ func TestPasteIntoOrdinaryValueIsOneEdit(t *testing.T) {
 }
 
 func TestReorderedImportProposalKeepsDraft(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	f.transform = func(next []enveditor.Variable) []enveditor.Variable {
 		next[2], next[3] = next[3], next[2]
 		return next
@@ -90,19 +91,21 @@ func TestReorderedImportProposalKeepsDraft(t *testing.T) {
 }
 
 func TestInvalidHostIDsSuspendPendingPaste(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	click(t, tt, "Paste .env")
 	tt.SetClipboard("EXTRA=示例")
 	tt.Key(ui.Ctrl, ui.KeyV)
 	f.values[1].ID = f.values[0].ID
+	f.publish()
 	tt.Frame()
-	if b, ok := tt.Access("Import variables"); ok && !b.Disabled {
+	if b, ok := tt.AccessNamed("Import variables"); ok && !b.Disabled {
 		click(t, tt, "Import variables")
 	}
 	if f.changes != 0 || len(f.values) != 2 {
 		t.Fatalf("invalid identities submitted a proposal: %+v", f.values)
 	}
 	f.values[1].ID = "b"
+	f.publish()
 	tt.Frame()
 	field, ok := tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
 	if !ok || field.Value != "EXTRA=示例" {
@@ -115,7 +118,7 @@ func TestInvalidHostIDsSuspendPendingPaste(t *testing.T) {
 }
 
 func TestCommentsOnlyImportReturnsToDraft(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	click(t, tt, "Paste .env")
 	tt.SetClipboard("# 注释\r\n")
 	tt.Command("paste")
@@ -127,11 +130,12 @@ func TestCommentsOnlyImportReturnsToDraft(t *testing.T) {
 }
 
 func TestBatchImportPreservesExistingIDsAndOrder(t *testing.T) {
-	f, tt := setup()
+	f, tt := setup(t)
 	f.values[0].ID, f.values[1].ID = "variable-1", "variable-37"
 	original := append([]enveditor.Variable(nil), f.values...)
 	var proposed []enveditor.Variable
 	f.onChange = func(next []enveditor.Variable) { f.changes++; proposed = next }
+	f.publish()
 	tt.Frame()
 	click(t, tt, "Paste .env")
 	var draft strings.Builder

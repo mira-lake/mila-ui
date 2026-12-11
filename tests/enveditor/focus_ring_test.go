@@ -8,12 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/enveditor"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func envAreaHasColor(img image.Image, r ui.Rect, want ui.Color) bool {
+func envAreaHasColor(img image.Image, r ui.Rect, want st.Color) bool {
 	b := img.Bounds()
 	target := color.RGBA{R: want.R, G: want.G, B: want.B, A: want.A}
 	for y := max(b.Min.Y, int(r.Y)); y < min(b.Max.Y, int(r.Y+r.H)); y++ {
@@ -41,16 +43,16 @@ func TestEnvEditorFocusRingAndAdversarialEntryKeys(t *testing.T) {
 				{ID: strings.Repeat("longid", 16), Key: "DEBUG", Value: "true"},
 			}
 			var state enveditor.State
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(24).Children(func() {
-					enveditor.Editor(c, &state, entries, enveditor.Options{
+			source := ui.NewSignalFunc(entries, nil)
+			tt := testkit.New(t, func() {
+				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Background(tok.Surface.Canvas)).Style(st.Padding(24)).Children(func() {
+					enveditor.Editor(&state, source, enveditor.Options{
 						OnChange: func(next []enveditor.Variable) {
-							entries = next
+							source.Set(next)
 						},
 					})
 				})
-			}, 640, 320)
+			}, testkit.WithSize(640, 320), testkit.WithMode(mode)).Tester
 
 			foundFocusedValue := false
 			for range 6 {

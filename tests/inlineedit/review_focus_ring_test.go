@@ -4,7 +4,9 @@ import (
 	"image/color"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/inlineedit"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -18,7 +20,7 @@ func TestInlineEditReviewAcceptFocusRingSymmetrical(t *testing.T) {
 			if err := state.Select(doc, inlineedit.Selection{Start: 0, End: 21}); err != nil {
 				t.Fatal(err)
 			}
-			state.Instruction = "Make it concise"
+			state.SetInstruction("Make it concise")
 			req, err := state.Begin()
 			if err != nil {
 				t.Fatal(err)
@@ -33,17 +35,16 @@ func TestInlineEditReviewAcceptFocusRingSymmetrical(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tok := app.Tokens()
 			ring := color.RGBA{R: tok.Focus.Ring.R, G: tok.Focus.Ring.G, B: tok.Focus.Ring.B, A: 255}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				ui.Column(c).Fill().Padding(24).Children(func() {
-					inlineedit.View(c.Key("ie"), &state, inlineedit.Options{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Children(func() {
+					inlineedit.View(&state, inlineedit.Options{
 						Text:         doc,
 						ReduceMotion: true,
 						OnRequest:    func(inlineedit.Request) {},
 						OnAccept:     func(inlineedit.Change) {},
 					})
 				})
-			}, 640, 420)
+			}, testkit.WithSize(640, 420), testkit.WithMode(mode)).Tester
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.Frame()
