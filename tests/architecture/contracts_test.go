@@ -72,6 +72,7 @@ var responsibilityLayer = map[string]int{
 	"internal/uikernel/backdropcore":      0,
 	"internal/uikernel/bellcore":          0,
 	"internal/uikernel/clustercore":       0,
+	"internal/uikernel/codeblockcore":     0,
 	"internal/uikernel/colorcore":         0,
 	"internal/uikernel/comparecore":       0,
 	"internal/uikernel/designcore":        0,

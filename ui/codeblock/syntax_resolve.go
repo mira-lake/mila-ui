@@ -1,66 +1,147 @@
 package codeblock
 
 import (
+	"image/color"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func syntaxPaletteFor(style CodeStyle, dark bool) *syntaxPalette {
-	switch style {
-	case CodeStyleClassic:
-		if dark {
-			return &classicDark
-		}
-		return &classicLight
-	case CodeStyleCatppuccin:
-		if dark {
-			return &catppuccinDark
-		}
-		return &catppuccinLight
-	case CodeStyleGitHub:
-		if dark {
-			return &githubDark
-		}
-		return &githubLight
-	case CodeStyleTokyoNight:
-		if dark {
-			return &tokyoNightDark
-		}
-		return &tokyoNightLight
-	case CodeStyleDracula:
-		if dark {
-			return &draculaDark
-		}
-		return &draculaLight
-	default:
-		return nil
+func isWideColor(c ui.Color) bool {
+	return c != c.SRGB()
+}
+
+func toCoreRGBA(c ui.Color) color.RGBA {
+	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
+}
+
+func fromCoreRGBA(c color.RGBA) ui.Color {
+	var out ui.Color
+	out.R, out.G, out.B = c.R, c.G, c.B
+	return theme.WithAlpha8(out, c.A)
+}
+
+// MyGo treats an all-zero color as a request for the default editor ink.
+func transparentEditorInk() ui.Color {
+	return fromCoreRGBA(codeblockcore.TransparentSentinel())
+}
+
+var editorTokenKinds = [codeblockcore.TokenCount]editor.TokenKind{
+	codeblockcore.TokenText:        editor.TokenText,
+	codeblockcore.TokenKeyword:     editor.TokenKeyword,
+	codeblockcore.TokenType:        editor.TokenType,
+	codeblockcore.TokenFunction:    editor.TokenFunction,
+	codeblockcore.TokenVariable:    editor.TokenVariable,
+	codeblockcore.TokenProperty:    editor.TokenProperty,
+	codeblockcore.TokenConstant:    editor.TokenConstant,
+	codeblockcore.TokenNumber:      editor.TokenNumber,
+	codeblockcore.TokenString:      editor.TokenString,
+	codeblockcore.TokenEscape:      editor.TokenEscape,
+	codeblockcore.TokenRegexp:      editor.TokenRegexp,
+	codeblockcore.TokenComment:     editor.TokenComment,
+	codeblockcore.TokenOperator:    editor.TokenOperator,
+	codeblockcore.TokenPunctuation: editor.TokenPunctuation,
+	codeblockcore.TokenTag:         editor.TokenTag,
+	codeblockcore.TokenAttribute:   editor.TokenAttribute,
+	codeblockcore.TokenMeta:        editor.TokenMeta,
+	codeblockcore.TokenHeading:     editor.TokenHeading,
+	codeblockcore.TokenEmphasis:    editor.TokenEmphasis,
+	codeblockcore.TokenStrong:      editor.TokenStrong,
+	codeblockcore.TokenLink:        editor.TokenLink,
+	codeblockcore.TokenCode:        editor.TokenCode,
+	codeblockcore.TokenInserted:    editor.TokenInserted,
+	codeblockcore.TokenDeleted:     editor.TokenDeleted,
+	codeblockcore.TokenInvalid:     editor.TokenInvalid,
+}
+
+func faceToCore(face *ui.Theme) codeblockcore.Face {
+	return codeblockcore.Face{
+		Background:     toCoreRGBA(face.Background),
+		Surface:        toCoreRGBA(face.Surface),
+		SurfaceHover:   toCoreRGBA(face.SurfaceHover),
+		SurfacePressed: toCoreRGBA(face.SurfacePressed),
+		Text:           toCoreRGBA(face.Text),
+		TextMuted:      toCoreRGBA(face.TextMuted),
+		Border:         toCoreRGBA(face.Border),
+		Accent:         toCoreRGBA(face.Accent),
+		AccentHover:    toCoreRGBA(face.AccentHover),
+		AccentPressed:  toCoreRGBA(face.AccentPressed),
+		AccentText:     toCoreRGBA(face.AccentText),
+		InactiveAccent: toCoreRGBA(face.InactiveAccent),
+		Focus:          toCoreRGBA(face.Focus),
+		Danger:         toCoreRGBA(face.Danger),
+		Warning:        toCoreRGBA(face.Warning),
+		Success:        toCoreRGBA(face.Success),
+		Scrollbar:      toCoreRGBA(face.Scrollbar),
 	}
 }
 
-func (p *syntaxPalette) applyFace(face *ui.Theme) {
-	face.Background, face.Surface, face.SurfaceHover, face.SurfacePressed = p.background, p.surface, p.hover, p.pressed
-	face.Text, face.TextMuted, face.Border, face.Accent = p.text, p.muted, p.border, p.accent
-	applyCodeChromeInk(face)
-	face.Focus = face.Accent
-	face.Selection = theme.WithAlpha8(face.Accent, editorSelectionAlpha)
-	face.Scrollbar = theme.WithAlpha8(face.Text, editorScrollbarAlpha)
+func applyNamedSyntaxFace(face *ui.Theme, style CodeStyle, dark bool) bool {
+	coreFace := faceToCore(face)
+	if !codeblockcore.ApplyNamedFace(&coreFace, codeblockcore.Style(style), dark) {
+		return false
+	}
+	// Only write the palette and chrome roles touched by ApplyNamedFace so
+	// unrelated host colors (such as wide-gamut status roles) remain intact.
+	face.Background = fromCoreRGBA(coreFace.Background)
+	face.Surface = fromCoreRGBA(coreFace.Surface)
+	face.SurfaceHover = fromCoreRGBA(coreFace.SurfaceHover)
+	face.SurfacePressed = fromCoreRGBA(coreFace.SurfacePressed)
+	face.Text = fromCoreRGBA(coreFace.Text)
+	face.TextMuted = fromCoreRGBA(coreFace.TextMuted)
+	face.Border = fromCoreRGBA(coreFace.Border)
+	face.Accent = fromCoreRGBA(coreFace.Accent)
+	face.AccentHover = fromCoreRGBA(coreFace.AccentHover)
+	face.AccentPressed = fromCoreRGBA(coreFace.AccentPressed)
+	face.AccentText = fromCoreRGBA(coreFace.AccentText)
+	face.InactiveAccent = fromCoreRGBA(coreFace.InactiveAccent)
+	face.Focus = fromCoreRGBA(coreFace.Focus)
+	face.Selection = theme.WithAlpha8(face.Accent, codeblockcore.SelectionAlpha)
+	face.Scrollbar = theme.WithAlpha8(face.Text, codeblockcore.ScrollbarAlpha)
 	face.Inverse, face.InverseText = ui.Color{}, ui.Color{}
+	return true
 }
 
 func applyCodeChromeInk(face *ui.Theme) {
+	if !isWideColor(face.SurfacePressed) && !isWideColor(face.Text) && !isWideColor(face.TextMuted) && !isWideColor(face.Accent) {
+		coreFace := faceToCore(face)
+		codeblockcore.ApplyChromeInk(&coreFace)
+		face.Text = fromCoreRGBA(coreFace.Text)
+		face.TextMuted = fromCoreRGBA(coreFace.TextMuted)
+		face.Accent = fromCoreRGBA(coreFace.Accent)
+		face.AccentHover = fromCoreRGBA(coreFace.AccentHover)
+		face.AccentPressed = fromCoreRGBA(coreFace.AccentPressed)
+		face.AccentText = fromCoreRGBA(coreFace.AccentText)
+		face.InactiveAccent = fromCoreRGBA(coreFace.InactiveAccent)
+		return
+	}
 	// Pressed surfaces are closest to the foreground luminance in each preset.
 	background := face.SurfacePressed
-	face.Text = codeReadable(face.Text, background, codeContrastInk(background))
+	face.Text = codeReadable(face.Text, background, theme.ContrastPole(background))
 	face.TextMuted = codeReadable(face.TextMuted, background, face.Text)
 	face.Accent = codeReadable(face.Accent, background, face.Text)
 	face.AccentHover, face.AccentPressed = face.Accent.Mix(face.Text, .1), face.Accent.Mix(face.Text, .2)
-	face.AccentText = codeContrastInk(face.Accent)
+	face.AccentText = theme.ContrastPole(face.Accent)
 	face.InactiveAccent = face.Accent
 }
 
 func applyHighContrastFace(face *ui.Theme) {
+	if !isWideColor(face.SurfacePressed) && !isWideColor(face.Text) && !isWideColor(face.TextMuted) &&
+		!isWideColor(face.Danger) && !isWideColor(face.Warning) && !isWideColor(face.Success) &&
+		!isWideColor(face.Focus) && !isWideColor(face.Border) {
+		coreFace := faceToCore(face)
+		codeblockcore.ApplyHighContrastFace(&coreFace)
+		face.Danger = fromCoreRGBA(coreFace.Danger)
+		face.Warning = fromCoreRGBA(coreFace.Warning)
+		face.Success = fromCoreRGBA(coreFace.Success)
+		face.Focus = fromCoreRGBA(coreFace.Focus)
+		face.Border = fromCoreRGBA(coreFace.Border)
+		face.Scrollbar = fromCoreRGBA(coreFace.Scrollbar)
+		return
+	}
 	background := face.SurfacePressed
 	face.Danger = codeReadable(face.Danger, background, face.Text)
 	face.Warning = codeReadable(face.Warning, background, face.Text)
@@ -72,22 +153,67 @@ func applyHighContrastFace(face *ui.Theme) {
 	face.Scrollbar = face.TextMuted
 }
 
+func syntaxToCore(t *editor.Theme) codeblockcore.SyntaxColors {
+	out := codeblockcore.SyntaxColors{
+		Background:       toCoreRGBA(t.Background),
+		Text:             toCoreRGBA(t.Text),
+		LineNumber:       toCoreRGBA(t.LineNumber),
+		ActiveLineNumber: toCoreRGBA(t.ActiveLineNumber),
+		ActiveLine:       toCoreRGBA(t.ActiveLine),
+		Cursor:           toCoreRGBA(t.Cursor),
+	}
+	for kind, ek := range editorTokenKinds {
+		out.Tokens[kind] = toCoreRGBA(t.Tokens[ek].Color)
+	}
+	return out
+}
+
+func editorPaletteHasWide(t *editor.Theme) bool {
+	if isWideColor(t.Background) || isWideColor(t.Text) || isWideColor(t.LineNumber) ||
+		isWideColor(t.ActiveLineNumber) || isWideColor(t.ActiveLine) || isWideColor(t.Cursor) {
+		return true
+	}
+	for _, tok := range t.Tokens {
+		if isWideColor(tok.Color) {
+			return true
+		}
+	}
+	return false
+}
+
 func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 	code := editor.DefaultTheme(face)
 	code.Background = face.Background
+	flatResting := theme.TraitsFor(theme.ModeOf(face), false).FlatRestingSurfaces
+	if !editorPaletteHasWide(code) && !isWideColor(face.Text) && !isWideColor(face.TextMuted) && !isWideColor(face.Focus) {
+		coreSyntax := syntaxToCore(code)
+		codeblockcore.ResolveSyntaxColors(
+			&coreSyntax,
+			codeblockcore.Style(style),
+			face.Dark,
+			flatResting,
+			toCoreRGBA(face.Text),
+			toCoreRGBA(face.TextMuted),
+			toCoreRGBA(face.Focus),
+		)
+		code.ActiveLine = fromCoreRGBA(coreSyntax.ActiveLine)
+		code.Cursor = fromCoreRGBA(coreSyntax.Cursor)
+		code.LineNumber = fromCoreRGBA(coreSyntax.LineNumber)
+		code.Text = fromCoreRGBA(coreSyntax.Text)
+		for kind, ek := range editorTokenKinds {
+			code.Tokens[ek].Color = fromCoreRGBA(coreSyntax.Tokens[kind])
+		}
+		return code
+	}
 
-	if p := syntaxPaletteFor(style, face.Dark); p != nil {
-		for kind, ink := range p.tokens {
-			if ink != (ui.Color{}) {
-				code.Tokens[kind].Color = ink
+	var seeds [codeblockcore.TokenCount]color.RGBA
+	if codeblockcore.SeedStyleTokens(&seeds, codeblockcore.Style(style), face.Dark) {
+		for kind, ek := range editorTokenKinds {
+			if seeds[kind] != (color.RGBA{}) {
+				code.Tokens[ek].Color = fromCoreRGBA(seeds[kind])
 			}
 		}
-	} else if !face.Dark {
-		code.Tokens[editor.TokenFunction].Color = lightSymbolInk
-		code.Tokens[editor.TokenMeta].Color = lightSymbolInk
-		code.Tokens[editor.TokenComment].Color = lightCommentInk
-		code.Tokens[editor.TokenInvalid].Color = lightInvalidInk
-	} else if theme.TraitsFor(theme.ModeOf(face), false).FlatRestingSurfaces {
+	} else if flatResting {
 		code.ActiveLine = code.Background.Mix(face.Text, 0.08)
 		code.Cursor = face.Focus
 	}
@@ -112,22 +238,15 @@ func codeThemeFromFace(face *ui.Theme, style CodeStyle) *editor.Theme {
 	return code
 }
 
-// MyGo treats an all-zero color as a request for the default editor ink.
-func transparentEditorInk() ui.Color { return transparentEditorInkColor }
-
-func codeReadable(color, background, ink ui.Color) ui.Color {
+func codeReadable(c, background, ink ui.Color) ui.Color {
 	for range 25 {
-		if theme.ContrastRatio(color, background) >= theme.ContrastNormalText {
-			return color
+		if theme.ContrastRatio(c, background) >= theme.ContrastNormalText {
+			return c
 		}
-		color = color.Mix(ink, .08)
+		c = c.Mix(ink, .08)
 	}
 	if theme.ContrastRatio(ink, background) >= theme.ContrastNormalText {
 		return ink
 	}
-	return codeContrastInk(background)
-}
-
-func codeContrastInk(background ui.Color) ui.Color {
-	return theme.ContrastInk(background, whiteInk, blackInk)
+	return theme.ContrastPole(background)
 }

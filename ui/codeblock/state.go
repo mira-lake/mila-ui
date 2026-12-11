@@ -1,15 +1,13 @@
 package codeblock
 
 import (
-	"sort"
 	"strings"
 	"sync/atomic"
-	"time"
-	"unicode/utf8"
 	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 )
 
@@ -40,11 +38,15 @@ type State struct {
 	derivedHunkInk               ui.Color
 	highlights                   []CodeLineRange
 	highlightLines               int
-	highlightPalette             editor.Theme
-	highlightWash                ui.Color
-	highlightBackdrop            ui.Color
-	locateWash, locateBackdrop   ui.Color
-	locatePulse                  *locatePulseColors
+	highlightCache               codeblockcore.HighlightCache
+	highlightNativePalette       highlightPaletteKey
+	highlightNativeValid         bool
+	highlightNativeWash          ui.Color
+	highlightNativeBackdrop      ui.Color
+	locateNativeWash             ui.Color
+	locateNativeBackdrop         ui.Color
+	locateNativeValid            bool
+	locateNativePulse            *wideLocatePulseColors
 	highlightColor               ui.Color
 	highlightMarks               bool
 	staticBgCount                int
@@ -53,10 +55,7 @@ type State struct {
 	readingScroll                float64
 	restoreReadingScroll         bool
 	pendingScrollLine            int
-	pulseLine                    int
-	pulseActive                  bool
-	pulsePending                 bool
-	pulseStarted                 time.Time
+	pulse                        codeblockcore.LocatePulse
 	hostWidth                    float32
 }
 
@@ -75,14 +74,13 @@ func (s *State) SetSource(source string) {
 }
 
 func (s *State) setSource(source string, prefixBytes int) {
-	if s.ready && s.source == source {
+	kind := codeblockcore.ClassifySourceUpdate(s.ready, s.source, source, prefixBytes)
+	if kind == codeblockcore.SourceUnchanged {
 		return
 	}
-	appended := s.ready && prefixBytes == 0 && s.source != "" && strings.HasPrefix(source, s.source)
-	unrelated := s.ready && prefixBytes == 0 && !appended
 	var selections []editor.Selection
 	scroll := s.view.ScrollY()
-	if s.ready {
+	if kind != codeblockcore.SourceInitial {
 		selections = s.view.Selections()
 		for i := range selections {
 			selections[i].Anchor = prefixBytes + s.rawOffset(selections[i].Anchor)
@@ -90,28 +88,24 @@ func (s *State) setSource(source string, prefixBytes int) {
 		}
 	}
 	prefixLines := 0
-	if !appended || !s.appendLF(source[len(s.source):]) {
+	if kind != codeblockcore.SourceAppended || !s.appendLF(source[len(s.source):]) {
 		prefixLines = s.resetSource(source, prefixBytes)
 		s.sourceBuffer = weak.Make(s.view.Buffer)
 	}
 	s.source, s.ready = source, true
 	s.bufferVersion = s.view.Buffer.Version()
 	s.revision++
-	if unrelated {
+	switch kind {
+	case codeblockcore.SourceUnrelated:
 		s.pendingScrollLine = 0
-		s.clearPulse()
-	} else {
-		if prefixLines > 0 {
-			if s.pulseActive && s.pulseLine >= 0 {
-				s.pulseLine += prefixLines
-			}
-			if s.pendingScrollLine > 0 {
-				s.pendingScrollLine = min(s.pendingScrollLine+prefixLines, s.lines)
-			}
+		s.pulse.Clear()
+	case codeblockcore.SourcePrefixed:
+		s.pulse.Shift(prefixLines, s.lines)
+		if s.pendingScrollLine > 0 && prefixLines > 0 {
+			s.pendingScrollLine = min(s.pendingScrollLine+prefixLines, s.lines)
 		}
-		if s.pulseActive && (s.pulseLine < 0 || s.pulseLine >= s.lines) {
-			s.clearPulse()
-		}
+	default:
+		s.pulse.Shift(0, s.lines)
 	}
 	if len(selections) > 0 {
 		for i := range selections {
@@ -127,46 +121,26 @@ func (s *State) setSource(source string, prefixBytes int) {
 // on append. Limit tail edits to complete UTF-8 in LF-only snapshots.
 func (s *State) appendLF(tail string) bool {
 	b := s.view.Buffer
-	if !s.pureLF || !s.validUTF8 || b == nil || b != s.sourceBuffer.Value() || b.Version() != s.bufferVersion ||
-		b.Modified() || b.CanUndo() || b.CanRedo() || b.LineEnding() != "\n" ||
-		strings.IndexByte(tail, '\r') >= 0 || !utf8.ValidString(tail) {
+	if b == nil || b != s.sourceBuffer.Value() || b.Version() != s.bufferVersion ||
+		b.Modified() || b.CanUndo() || b.CanRedo() || b.LineEnding() != "\n" {
+		return false
+	}
+	addedLines, ok := codeblockcore.AppendLFInfo(s.pureLF, s.validUTF8, tail)
+	if !ok {
 		return false
 	}
 	end := len(s.source)
 	// The buffer can retain this edit long after the next snapshot arrives.
 	b.EditRemote(editor.Edit{Start: end, End: end, Text: strings.Clone(tail)})
 	b.MarkSaved()
-	s.lines += strings.Count(tail, "\n")
+	s.lines += addedLines
 	return true
 }
 
 func (s *State) resetSource(source string, prefixBytes int) int {
-	s.breaks = s.breaks[:0]
-	s.lines = 1
-	s.pureLF, s.validUTF8 = true, utf8.ValidString(source)
-	prefixLines := 0
-	for i := 0; i < len(source); i++ {
-		switch source[i] {
-		case '\r':
-			s.pureLF = false
-			s.lines++
-			if i < prefixBytes {
-				prefixLines++
-			}
-			if i+1 < len(source) && source[i+1] == '\n' {
-				s.breaks = append(s.breaks, i-len(s.breaks))
-				i++
-			}
-		case '\n':
-			s.lines++
-			if i < prefixBytes {
-				prefixLines++
-			}
-		}
-	}
-	if cap(s.breaks) > 1024 && cap(s.breaks) > 4*len(s.breaks) {
-		s.breaks = append([]int(nil), s.breaks...)
-	}
+	var meta codeblockcore.SourceMeta
+	s.breaks, meta = codeblockcore.ScanSource(s.breaks, source, prefixBytes)
+	s.lines, s.pureLF, s.validUTF8 = meta.Lines, meta.PureLF, meta.ValidUTF8
 	if s.view.Buffer == nil {
 		s.view = editor.State{Buffer: editor.NewBuffer(source), ReadOnly: true,
 			NoFolding: true, NoActiveLine: true, NoIndentGuides: true,
@@ -176,15 +150,15 @@ func (s *State) resetSource(source string, prefixBytes int) int {
 	} else {
 		s.view.Buffer.Reset(source)
 	}
-	return prefixLines
+	return meta.PrefixLines
 }
 
 func (s *State) atEnd() bool {
-	return !s.ready || s.view.ViewportHeight() <= 0 || s.view.LineTop(s.lines)-s.view.ViewportHeight()-s.view.ScrollY() <= 1
+	return codeblockcore.AtEnd(s.ready, s.view.LineTop(s.lines), s.view.ViewportHeight(), s.view.ScrollY())
 }
 
 func (s *State) hasTrailingEmptyLine() bool {
-	return s.lines > 1 && len(s.source) > 0 && (s.source[len(s.source)-1] == '\n' || s.source[len(s.source)-1] == '\r')
+	return codeblockcore.HasTrailingEmptyLine(s.source, s.lines)
 }
 
 func (s *State) hasSelection() bool {
@@ -237,11 +211,8 @@ func (s *State) ScrollTo(line int) {
 	if !s.ready {
 		return
 	}
-	idx := min(max(line, 1)-1, s.lines-1)
-	s.pulseLine = idx
-	s.pulseActive = true
-	s.pulsePending = true
-	s.pulseStarted = time.Time{}
+	idx := codeblockcore.ClampLineIndex(line, s.lines)
+	s.pulse.Trigger(idx)
 	s.pendingScrollLine = idx + 1
 	if viewH := s.view.ViewportHeight(); viewH > 0 {
 		s.applyUpperThirdScroll(idx, viewH)
@@ -252,9 +223,7 @@ func (s *State) ScrollTo(line int) {
 }
 
 func (s *State) applyUpperThirdScroll(idx int, viewH float64) {
-	total := s.view.LineTop(s.lines)
-	maxScroll := max(0.0, total-viewH)
-	target := max(0.0, min(s.view.LineTop(idx)-viewH/3.0, maxScroll))
+	target := codeblockcore.UpperThirdScrollY(s.view.LineTop(idx), s.view.LineTop(s.lines), viewH)
 	s.view.SetScrollY(target)
 	s.readingScroll, s.restoreReadingScroll = s.view.ScrollY(), true
 }
@@ -264,30 +233,21 @@ func (s *State) scrollToEnd() {
 		return
 	}
 	s.pendingScrollLine = 0
-	s.clearPulse()
+	s.pulse.Clear()
 	if viewH := s.view.ViewportHeight(); viewH > 0 {
-		s.view.SetScrollY(max(0.0, s.view.LineTop(s.lines)-viewH))
+		s.view.SetScrollY(codeblockcore.EndScrollY(s.view.LineTop(s.lines), viewH))
 	} else {
 		s.view.ScrollTo(max(0, s.lines-1))
 	}
 	s.readingScroll, s.restoreReadingScroll = s.view.ScrollY(), true
 }
 
-func (s *State) clearPulse() {
-	s.pulseActive = false
-	s.pulsePending = false
-	s.pulseStarted = time.Time{}
-}
-
 func (s *State) rawOffset(offset int) int {
-	offset = max(0, min(offset, len(s.source)-len(s.breaks)))
-	return offset + sort.SearchInts(s.breaks, offset)
+	return codeblockcore.RawOffset(len(s.source), s.breaks, offset)
 }
 
 func (s *State) viewOffset(offset int) int {
-	offset = max(0, min(offset, len(s.source)))
-	removed := sort.Search(len(s.breaks), func(i int) bool { return s.breaks[i]+i >= offset })
-	return offset - removed
+	return codeblockcore.ViewOffset(len(s.source), s.breaks, offset)
 }
 
 // ViewOffset maps a raw source byte offset (including CRLF) to the normalized editor buffer byte offset.

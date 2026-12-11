@@ -1,12 +1,11 @@
 package codeblock
 
 import (
-	"math"
 	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
@@ -60,11 +59,8 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 	changed := !s.ready || source != s.source
 	follow := o.FollowOutput && changed && s.atEnd() && !s.hasSelection()
 	prefix := ""
-	if o.FollowOutput && changed && s.source != "" && !strings.HasPrefix(source, s.source) {
-		// A completion receipt can restore leading lines missed by the stream.
-		if before, after, ok := strings.Cut(source, s.source); ok && (strings.HasSuffix(before, "\n") || strings.HasSuffix(before, "\r") && !strings.HasPrefix(s.source, "\n")) && !strings.Contains(after, s.source) {
-			prefix = before
-		}
+	if o.FollowOutput && changed {
+		prefix = codeblockcore.RestoredPrefix(s.source, source)
 	}
 	s.setSource(source, len(prefix))
 	app, syntax := s.appearance.Resolve(c, o.Style, o.ColorMode, o.Theme)
@@ -85,29 +81,20 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 	if s.LineNumbers {
 		s.view.LineNumbers = editor.LineNumbersOn
 	}
-	s.view.Label = o.Label
-	if s.view.Label == "" {
-		s.view.Label = o.Title
+	var labelFallback string
+	if o.Label == "" && o.Title == "" {
+		labelFallback = i18n.Text(c, "codeBlockContent", nil)
 	}
-	if s.view.Label == "" {
-		s.view.Label = i18n.Text(c, "codeBlockContent", nil)
-	}
+	s.view.Label = codeblockcore.AccessibleLabel(o.Label, o.Title, labelFallback)
 	s.view.Placeholder = i18n.Text(c, "codeBlockEmpty", nil)
-	height, limit := o.Height, o.MaxHeight
-	if !(limit > 0 && limit <= math.MaxFloat32) {
-		limit = 320
+	var wrappedBottom float64
+	if codeblockcore.NeedsWrappedHeight(o.Height, o.Compact || o.Embedded, s.Wrap) {
+		wrappedBottom = s.view.LineTop(s.lines)
 	}
-	autoHeight := !(height > 0 && height <= math.MaxFloat32)
-	if autoHeight {
-		height = min(max(float32(s.lines)*s.view.Font.Size*s.view.LineHeight+12, 84), max(limit, 84))
-		if o.Compact || o.Embedded {
-			body := float32(s.lines) * s.view.Font.Size * s.view.LineHeight
-			if s.Wrap {
-				body = max(body, float32(s.view.LineTop(s.lines)))
-			}
-			height = min(body+12, limit)
-		}
-	}
+	height, limit, autoHeight := codeblockcore.ViewportHeight(
+		o.Height, o.MaxHeight, s.view.Font.Size, s.view.LineHeight,
+		s.lines, o.Compact || o.Embedded, wrappedBottom,
+	)
 	root := theme.WithAppearance(c, &app, nil).FillWidth().MinWidth(0).Border(theme.BorderWidthBase, tok.Border.Base).Radius(tok.Radius.Card).Clip()
 	if o.Compact {
 		root.BorderColor(tok.Border.Subtle)
@@ -118,12 +105,11 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 	focused := root.FocusWithin()
 	effectiveSyntax := syntax
 	if o.Theme == nil {
-		diffLang := strings.EqualFold(o.Language, "diff")
-		if !diffLang {
-			if l := s.view.Buffer.Language(); l != nil && strings.EqualFold(l.Name, "diff") {
-				diffLang = true
-			}
+		var bufferLang string
+		if l := s.view.Buffer.Language(); l != nil {
+			bufferLang = l.Name
 		}
+		diffLang := codeblockcore.IsDiffLanguage(o.Language, bufferLang)
 		if diffLang || !focused {
 			hunkInk := tok.Accent.Blue.Text
 			if s.derivedSyntax == nil || s.derivedBase != syntax || s.derivedDiff != diffLang || s.derivedFocused != focused || s.derivedHunkInk != hunkInk {
@@ -131,7 +117,13 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 				if diffLang {
 					// Keep diff @@ hunk headers in calm cool metadata ink so red stays
 					// reserved for deleted lines and failure semantics.
-					cloned.Tokens[editor.TokenKeyword].Color = codeReadable(hunkInk, theme.Composite(cloned.ActiveLine, cloned.Background), cloned.Text)
+					if isWideColor(hunkInk) || isWideColor(cloned.ActiveLine) || isWideColor(cloned.Background) || isWideColor(cloned.Text) {
+						cloned.Tokens[editor.TokenKeyword].Color = codeReadable(hunkInk, theme.Composite(cloned.ActiveLine, cloned.Background), cloned.Text)
+					} else {
+						cloned.Tokens[editor.TokenKeyword].Color = fromCoreRGBA(codeblockcore.DeriveDiffHunkInk(
+							toCoreRGBA(hunkInk), toCoreRGBA(cloned.ActiveLine), toCoreRGBA(cloned.Background), toCoreRGBA(cloned.Text),
+						))
+					}
 				}
 				if !focused {
 					// Suppress stray bracket-match outlines while the read-only block
@@ -151,7 +143,7 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 	s.view.Theme = effectiveSyntax
 	contrastSyntax := effectiveSyntax
 	maskTrailing := s.LineNumbers && s.hasTrailingEmptyLine()
-	if o.Theme != nil && (len(o.Highlights) > 0 || s.pulseActive || s.pendingScrollLine > 0 || maskTrailing) {
+	if o.Theme != nil && (len(o.Highlights) > 0 || s.pulse.Active() || s.pendingScrollLine > 0 || maskTrailing) {
 		resolved := codeHighlightPalette(t, effectiveSyntax, theme.TokensOf(c).Surface.Canvas)
 		contrastSyntax = &resolved
 	}
@@ -169,7 +161,7 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 			view, panels := codechrome.ViewWithPanels(c.Key("cb-view-"+stateKey), &s.view)
 			if (o.Compact || o.Embedded) && autoHeight && panels.FindOpen() {
 				// Leave space for the two find rows and a visible matching line.
-				height = min(max(height, 104), limit)
+				height = codeblockcore.ExpandHeightForFind(height, limit)
 			}
 			view.FillWidth().MinWidth(0).Height(height)
 			if o.Controls && !o.HideHeader {
@@ -199,7 +191,7 @@ func CodeBlock(c *ui.Context, s *State, source string, o Options) ui.Element {
 			if follow {
 				if s.Wrap {
 					// A wrapped last line can be taller than the viewport.
-					s.view.SetScrollY(s.view.LineTop(s.lines) - s.view.ViewportHeight())
+					s.view.SetScrollY(codeblockcore.EndScrollY(s.view.LineTop(s.lines), s.view.ViewportHeight()))
 				} else {
 					s.view.ScrollTo(max(0, s.lines-1))
 				}
@@ -237,13 +229,15 @@ func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showL
 			}
 		}
 		if !o.Compact || (o.Controls && s.view.Buffer.Language() != nil) {
-			language := o.Language
+			var detected string
 			if l := s.view.Buffer.Language(); l != nil {
-				language = l.Name
+				detected = l.Name
 			}
-			if language == "" {
-				language = i18n.Text(c, "codeBlockPlain", nil)
+			var plainFallback string
+			if detected == "" && o.Language == "" {
+				plainFallback = i18n.Text(c, "codeBlockPlain", nil)
 			}
+			language := codeblockcore.LanguageLabel(o.Language, detected, plainFallback)
 			langSize := tok.Typography.Caption
 			if o.Embedded {
 				langSize = tok.Typography.Micro
@@ -261,9 +255,7 @@ func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showL
 				return b
 			}
 			actionTool := func(key, label string, glyph *ui.SVG, on bool, action func()) ui.Element {
-				if o.Compact && o.Title != "" {
-					label += " · " + o.Title
-				}
+				label = codeblockcore.CompactToolLabel(label, o.Compact, o.Title)
 				return styleTool(codechrome.QuietTool(c.Key(key), label, glyph), on).OnClick(action)
 			}
 			choiceTool := func(key, label string, glyph *ui.SVG, checked *bool) {
@@ -271,9 +263,7 @@ func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showL
 					actionTool(key, label, glyph, *checked, func() { *checked = !*checked })
 					return
 				}
-				if o.Title != "" {
-					label += " · " + o.Title
-				}
+				label = codeblockcore.CompactToolLabel(label, true, o.Title)
 				b := choiceinput.Checkbox(c.Key(key), checked, false).Center().KeepFocus().Label(label).Tooltip(label)
 				style := button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true}
 				styleTool(button.StyleButton(c, b, style), *checked)
@@ -300,10 +290,7 @@ func codeBlockHeader(c *ui.Context, s *State, o Options, tok theme.Tokens, showL
 				ui.Row(c.Key("host")).Gap(2).Shrink(0).AlignItems(ui.Center).Children(func() { o.Actions() })
 			}
 			if o.Copy {
-				suffix := ""
-				if o.Compact && o.Title != "" {
-					suffix = " · " + o.Title
-				}
+				suffix := codeblockcore.CompactToolSuffix(o.Compact, o.Title)
 				source := struct {
 					*State
 					revision uint64

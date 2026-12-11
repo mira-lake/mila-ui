@@ -3,6 +3,7 @@ package codeblock
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,7 +24,12 @@ const (
 
 // CodeStyles returns the built-in code styles in display order as a caller-owned slice.
 func CodeStyles() []CodeStyle {
-	return []CodeStyle{CodeStyleMila, CodeStyleClassic, CodeStyleCatppuccin, CodeStyleGitHub, CodeStyleTokyoNight, CodeStyleDracula}
+	builtIn := codeblockcore.BuiltInStyles()
+	out := make([]CodeStyle, len(builtIn))
+	for i, s := range builtIn {
+		out[i] = CodeStyle(s)
+	}
+	return out
 }
 
 // CodeColorMode chooses the appearance of one code surface, without changing
@@ -50,25 +56,12 @@ func CodeThemeFor(t *ui.Theme, style CodeStyle) *editor.Theme {
 
 // ResolveStyle normalizes unknown and empty styles to CodeStyleMila.
 func ResolveStyle(style CodeStyle) CodeStyle {
-	switch style {
-	case CodeStyleMila, CodeStyleClassic, CodeStyleCatppuccin, CodeStyleGitHub, CodeStyleTokyoNight, CodeStyleDracula:
-		return style
-	default:
-		return CodeStyleMila
-	}
+	return CodeStyle(codeblockcore.ResolveStyle(codeblockcore.Style(style)))
 }
 
 // ResolveStyleFor selects the preset's paired syntax palette for the automatic style.
 func ResolveStyleFor(style CodeStyle, preset theme.PresetID) CodeStyle {
-	if style == CodeStyleAuto {
-		switch preset {
-		case theme.PresetMistSlate:
-			return CodeStyleGitHub
-		case theme.PresetMidnightSlate:
-			return CodeStyleTokyoNight
-		}
-	}
-	return ResolveStyle(style)
+	return CodeStyle(codeblockcore.ResolveStyleForPreset(codeblockcore.Style(style), string(preset)))
 }
 
 // ApplyFace returns a copy of parent with the selected code palette and mode.
@@ -92,9 +85,7 @@ func ApplyFace(parent *ui.Theme, style CodeStyle, dark bool) *ui.Theme {
 		face = *base
 	}
 	face.Dark = dark
-	if palette := syntaxPaletteFor(style, dark); palette != nil {
-		palette.applyFace(&face)
-	} else {
+	if !applyNamedSyntaxFace(&face, style, dark) {
 		tok := theme.TokensFor(&face)
 		face.Background = tok.Surface.Inset
 		face.Surface = tok.Surface.Base
@@ -166,16 +157,12 @@ func (s *AppearanceState) Resolve(c *ui.Context, style CodeStyle, mode CodeColor
 		key.custom = [5]ui.Color{custom.Background, custom.Text, custom.LineNumber, custom.Cursor, custom.Selection}
 	}
 	if s.theme == nil || s.themeKey != key {
-		dark := parent.Dark
-		switch mode {
-		case CodeColorLight:
-			dark = false
-		case CodeColorDark:
-			dark = true
-		}
-		// Use the visible surface, rather than raw RGB or an opacity cutoff.
-		if key.custom[0].A > 0 {
+		var dark bool
+		if key.custom[0].A > 0 && (isWideColor(key.custom[0]) || isWideColor(parent.Background)) {
+			// Use the visible surface, rather than raw RGB or an opacity cutoff.
 			dark = theme.RelativeLuminance(key.custom[0].Over(parent.Background)) < .179
+		} else {
+			dark = codeblockcore.ResolveDark(parent.Dark, codeblockcore.ColorMode(mode), toCoreRGBA(key.custom[0]), toCoreRGBA(parent.Background))
 		}
 		base := parent
 		cross := dark != parent.Dark

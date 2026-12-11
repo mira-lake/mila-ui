@@ -1,14 +1,15 @@
 package codeblock
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/codeblockcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -18,45 +19,103 @@ const (
 	locatePulseReducedHoldDuration = 900 * time.Millisecond
 )
 
-func advanceLocatePulse(c *ui.Context, s *State, hidden, reduceMotion bool) float32 {
-	if !s.pulseActive {
-		return 0
+type highlightPaletteKey struct {
+	background       ui.Color
+	text             ui.Color
+	lineNumber       ui.Color
+	activeLineNumber ui.Color
+	activeLine       ui.Color
+	tokens           [codeblockcore.TokenCount]ui.Color
+}
+
+func makeHighlightPaletteKey(t *editor.Theme) highlightPaletteKey {
+	out := highlightPaletteKey{
+		background:       t.Background,
+		text:             t.Text,
+		lineNumber:       t.LineNumber,
+		activeLineNumber: t.ActiveLineNumber,
+		activeLine:       t.ActiveLine,
 	}
-	if hidden || c.WindowHidden() || s.pulseLine < 0 || s.pulseLine >= s.lines {
-		s.clearPulse()
-		return 0
+	for kind, ek := range editorTokenKinds {
+		out.tokens[kind] = t.Tokens[ek].Color
 	}
-	now := c.Now()
-	if s.pulsePending || s.pulseStarted.IsZero() {
-		s.pulsePending = false
-		s.pulseStarted = now
+	return out
+}
+
+type wideLocatePulseColors struct {
+	cap    ui.Color
+	colors [256]ui.Color
+}
+
+func (p *wideLocatePulseColors) rebuild(syntax *editor.Theme, wash, base ui.Color) {
+	p.cap = theme.WithAlpha8(wash, 0)
+	p.colors = [256]ui.Color{}
+	var lastReadable ui.Color
+	for alpha := 1; alpha <= int(wash.A); alpha++ {
+		washAtAlpha := theme.WithAlpha8(wash, uint8(alpha))
+		bg := theme.Composite(washAtAlpha, base)
+		if codeWashReadableNative(syntax, bg) {
+			p.cap = washAtAlpha
+			lastReadable = bg
+		}
+		// Match capCodeWash's downward search for every quantized alpha.
+		p.colors[alpha] = lastReadable
 	}
-	elapsed := max(time.Duration(0), now.Sub(s.pulseStarted))
-	reduced := motion.Reduced(c, reduceMotion)
-	hold := theme.DurationSlow
-	fade := locatePulseFadeDuration
-	peak := float32(1.0)
-	if reduced {
-		hold = locatePulseReducedHoldDuration
-		fade = theme.DurationSlow
-		peak = 0.65
+}
+
+func paintedCodeWashNative(syntax *editor.Theme, wash, base ui.Color) ui.Color {
+	wash = capCodeWashNative(syntax, wash, base)
+	if wash.A == 0 {
+		return ui.Transparent
 	}
-	total := hold + fade
-	if elapsed >= total {
-		s.clearPulse()
-		return 0
+	return theme.Composite(wash, base)
+}
+
+func capCodeWashNative(syntax *editor.Theme, wash, base ui.Color) ui.Color {
+	for wash.A > 0 {
+		if codeWashReadableNative(syntax, theme.Composite(wash, base)) {
+			return wash
+		}
+		wash = theme.WithAlpha8(wash, wash.A-1)
 	}
-	if elapsed < hold {
-		c.After(hold - elapsed)
-		return peak
+	return wash
+}
+
+func codeWashReadableNative(syntax *editor.Theme, bg ui.Color) bool {
+	over := syntax.ActiveLine
+	return codePaletteReadableNative(syntax, bg) && (over.A == 0 || codePaletteReadableNative(syntax, theme.Composite(over, bg)))
+}
+
+func codePaletteReadableNative(syntax *editor.Theme, bg ui.Color) bool {
+	if theme.ContrastRatio(syntax.LineNumber, bg) < theme.ContrastNormalText ||
+		theme.ContrastRatio(syntax.ActiveLineNumber, bg) < theme.ContrastNormalText ||
+		theme.ContrastRatio(syntax.Text, bg) < theme.ContrastNormalText {
+		return false
 	}
-	u := float32(elapsed-hold) / float32(fade)
-	rem := 1 - u
-	motion.RequestContextFrame(c)
-	if reduced {
-		return peak * rem
+	for _, token := range syntax.Tokens {
+		if token.Color.A != 0 && theme.ContrastRatio(token.Color, bg) < theme.ContrastNormalText {
+			return false
+		}
 	}
-	return peak * rem * rem
+	return true
+}
+
+func advanceLocatePulse(c *ui.Context, s *State, hidden, reduceMotion bool) codeblockcore.PulseStep {
+	if !s.pulse.Active() {
+		return codeblockcore.PulseStep{Line: -1}
+	}
+	step := s.pulse.Advance(c.Now(), s.lines, hidden || c.WindowHidden(), motion.Reduced(c, reduceMotion), codeblockcore.PulseTiming{
+		Hold:        theme.DurationSlow,
+		Fade:        locatePulseFadeDuration,
+		ReducedHold: locatePulseReducedHoldDuration,
+		ReducedFade: theme.DurationSlow,
+	})
+	if step.WakeAfter > 0 {
+		c.After(step.WakeAfter)
+	} else if step.NeedsFrame {
+		motion.RequestContextFrame(c)
+	}
+	return step
 }
 
 func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *State, bg, fallbackInk, numInk, railColor, pulseBase ui.Color, pulseLine int, pulseStrength float32, panels codechrome.PanelParts) {
@@ -65,7 +124,7 @@ func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *St
 			return
 		}
 		if s.pendingScrollLine > 0 {
-			idx := min(max(s.pendingScrollLine, 1)-1, s.lines-1)
+			idx := codeblockcore.ClampLineIndex(s.pendingScrollLine, s.lines)
 			prevY := s.view.ScrollY()
 			s.applyUpperThirdScroll(idx, float64(r.H))
 			s.pendingScrollLine = 0
@@ -89,35 +148,19 @@ func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *St
 		}
 		lh := codechrome.LineHeight(s.view.Font, s.view.LineHeight, p.Scale())
 		firstVis, lastVis := s.view.VisibleLines()
-		if lastVis >= s.lines {
-			lastVis = s.lines - 1
-		}
-		if firstVis < 0 {
-			firstVis = 0
+		firstVis, lastVis, ok := codeblockcore.ClampVisibleLines(firstVis, lastVis, s.lines)
+		if !ok {
+			return
 		}
 		clipW := min(gutterW, r.W)
 		panelRect := panels.PanelBounds()
-		panelOverlap := panelRect.H > 0 && panelRect.X < r.X+clipW && panelRect.X+panelRect.W > r.X
-		var stripBuf [2][2]float32
-		strips := stripBuf[:0]
-		if panelOverlap {
-			panelTop := max(float32(0), panelRect.Y-r.Y)
-			panelBottom := min(r.H, panelRect.Y+panelRect.H-r.Y)
-			if panelTop > 0 {
-				strips = append(strips, [2]float32{0, panelTop})
-			}
-			if panelBottom < r.H {
-				strips = append(strips, [2]float32{panelBottom, r.H})
-			}
-		} else {
-			strips = append(strips, [2]float32{0, r.H})
-		}
-		if len(strips) == 0 {
+		strips, stripCount := codeblockcore.GutterClipStrips(r.X, r.Y, r.H, clipW, panelRect.X, panelRect.Y, panelRect.W, panelRect.H)
+		if stripCount == 0 {
 			return
 		}
 		scrollY := s.view.ScrollY()
 		bgs := s.view.LineBackgrounds
-		for _, strip := range strips {
+		for _, strip := range strips[:stripCount] {
 			stripTop, stripBot := strip[0], strip[1]
 			p.Clip(ui.Rect{X: r.X, Y: r.Y + stripTop, W: clipW, H: stripBot - stripTop}, 0, func() {
 				for line := firstVis; line <= lastVis; line++ {
@@ -128,7 +171,11 @@ func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *St
 						if line < b.First || line > b.Last {
 							continue
 						}
-						rowBg = theme.Composite(b.Color, rowBg)
+						if isWideColor(b.Color) || isWideColor(rowBg) {
+							rowBg = theme.Composite(b.Color, rowBg)
+						} else {
+							rowBg = fromCoreRGBA(codeblockcore.Composite(toCoreRGBA(b.Color), toCoreRGBA(rowBg)))
+						}
 						hasStatic = hasStatic || idx < s.staticBgCount
 					}
 					hideTrailingNumber := maskTrailing && line == s.lines-1
@@ -166,12 +213,17 @@ func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *St
 					if !s.LineNumbers || hideTrailingNumber {
 						continue
 					}
-					ink := numInk
-					if theme.ContrastRatio(ink, rowBg) < theme.ContrastNormalText {
-						ink = fallbackInk
-					}
-					if theme.ContrastRatio(ink, rowBg) < theme.ContrastNormalText {
-						ink = codeContrastInk(rowBg)
+					var ink ui.Color
+					if isWideColor(numInk) || isWideColor(fallbackInk) || isWideColor(rowBg) {
+						ink = numInk
+						if theme.ContrastRatio(ink, rowBg) < theme.ContrastNormalText {
+							ink = fallbackInk
+						}
+						if theme.ContrastRatio(ink, rowBg) < theme.ContrastNormalText {
+							ink = theme.ContrastPole(rowBg)
+						}
+					} else {
+						ink = fromCoreRGBA(codeblockcore.GutterNumberInk(toCoreRGBA(numInk), toCoreRGBA(fallbackInk), toCoreRGBA(rowBg)))
 					}
 					codechrome.PaintGutterNumber(p, r.X, gutterW, charW, r.Y+y0, lh, s.view.Font, line+1, ink)
 				}
@@ -183,8 +235,20 @@ func paintCodeBlockGutterHighlights(services ui.Services, view ui.Element, s *St
 // Match the editor's zero-value inheritance when evaluating a caller-owned
 // palette. The editor still receives the original palette.
 func codeHighlightPalette(face *ui.Theme, syntax *editor.Theme, host ui.Color) editor.Theme {
-	resolved := *syntax
 	defaults := editor.DefaultTheme(face)
+	resolved := *syntax
+	if !editorPaletteHasWide(syntax) && !editorPaletteHasWide(defaults) && !isWideColor(host) {
+		core := codeblockcore.ResolveHighlightPalette(syntaxToCore(syntax), syntaxToCore(defaults), toCoreRGBA(host))
+		resolved.Background = fromCoreRGBA(core.Background)
+		resolved.Text = fromCoreRGBA(core.Text)
+		resolved.LineNumber = fromCoreRGBA(core.LineNumber)
+		resolved.ActiveLineNumber = fromCoreRGBA(core.ActiveLineNumber)
+		resolved.ActiveLine = fromCoreRGBA(core.ActiveLine)
+		for kind, ek := range editorTokenKinds {
+			resolved.Tokens[ek].Color = fromCoreRGBA(core.Tokens[kind])
+		}
+		return resolved
+	}
 	if resolved.Background == (ui.Color{}) {
 		resolved.Background = defaults.Background
 	}
@@ -209,87 +273,39 @@ func codeHighlightPalette(face *ui.Theme, syntax *editor.Theme, host ui.Color) e
 	return resolved
 }
 
-// Use the resolved opaque color so overlapping static ranges cannot accumulate
-// opacity. The pulse is evaluated on the static face when their ranges overlap.
-func paintedCodeWash(syntax *editor.Theme, wash, base ui.Color) ui.Color {
-	wash = capCodeWash(syntax, wash, base)
-	if wash.A == 0 {
-		return ui.Transparent
-	}
-	return theme.Composite(wash, base)
-}
-
-func capCodeWash(syntax *editor.Theme, wash, base ui.Color) ui.Color {
-	for wash.A > 0 {
-		if codeWashReadable(syntax, theme.Composite(wash, base)) {
-			return wash
-		}
-		wash = theme.WithAlpha8(wash, wash.A-1)
-	}
-	return wash
-}
-
-func codeWashReadable(syntax *editor.Theme, bg ui.Color) bool {
-	over := syntax.ActiveLine
-	return codePaletteReadable(syntax, bg) && (over.A == 0 || codePaletteReadable(syntax, theme.Composite(over, bg)))
-}
-
-type locatePulseColors struct {
-	cap    ui.Color
-	colors [256]ui.Color
-}
-
-func newLocatePulseColors(syntax *editor.Theme, wash, base ui.Color) *locatePulseColors {
-	pulse := &locatePulseColors{cap: theme.WithAlpha8(wash, 0)}
-	var lastReadable ui.Color
-	for alpha := 1; alpha <= int(wash.A); alpha++ {
-		washAtAlpha := theme.WithAlpha8(wash, uint8(alpha))
-		bg := theme.Composite(washAtAlpha, base)
-		if codeWashReadable(syntax, bg) {
-			pulse.cap = washAtAlpha
-			lastReadable = bg
-		}
-		// Match capCodeWash's downward search for every quantized alpha.
-		pulse.colors[alpha] = lastReadable
-	}
-	return pulse
-}
-
-func codePaletteReadable(syntax *editor.Theme, bg ui.Color) bool {
-	passes := func(ink ui.Color) bool { return theme.ContrastRatio(ink, bg) >= theme.ContrastNormalText }
-	if !passes(syntax.LineNumber) || !passes(syntax.ActiveLineNumber) || !passes(syntax.Text) {
-		return false
-	}
-	for _, token := range syntax.Tokens {
-		if token.Color.A != 0 && !passes(token.Color) {
-			return false
-		}
-	}
-	return true
-}
-
 func updateCodeHighlights(c *ui.Context, s *State, o Options, tok theme.Tokens, style CodeStyle, contrastSyntax *editor.Theme) (pulseBase ui.Color, pulseLine int, pulseStrength float32) {
 	shade := tok.Accent.Blue.SurfacePressed
-	markLines := len(o.Highlights) > 0 && o.Theme == nil && style == CodeStyleMila &&
-		o.ColorMode != CodeColorDark && o.ColorMode != CodeColorLight && tok.Traits.FlatRestingSurfaces
+	markLines := codeblockcore.UseGutterMarks(len(o.Highlights) > 0, o.Theme != nil, codeblockcore.Style(style), codeblockcore.ColorMode(o.ColorMode), tok.Traits.FlatRestingSurfaces)
 	if tok.Traits.FlatRestingSurfaces {
 		shade = tok.Selection.TextSurface
 		if markLines {
 			shade = tok.Focus.Ring
 		}
 	}
-	pulseStrength = advanceLocatePulse(c, s, o.Collapsible && s.Collapsed, o.ReduceMotion)
-	if (len(o.Highlights) > 0 || pulseStrength > 0) && s.highlightPalette != *contrastSyntax {
-		s.highlightPalette = *contrastSyntax
-		s.highlightWash = ui.Transparent
-		s.locatePulse = nil
+	step := advanceLocatePulse(c, s, o.Collapsible && s.Collapsed, o.ReduceMotion)
+	pulseStrength = step.Strength
+	if len(o.Highlights) > 0 || pulseStrength > 0 {
+		paletteKey := makeHighlightPaletteKey(contrastSyntax)
+		if !s.highlightNativeValid || s.highlightNativePalette != paletteKey {
+			s.highlightNativePalette = paletteKey
+			s.highlightNativeValid = true
+			s.highlightNativeWash = ui.Transparent
+			s.highlightNativeBackdrop = ui.Transparent
+			s.locateNativeValid = false
+			coreSyntax := syntaxToCore(contrastSyntax)
+			s.highlightCache.SyncPalette(&coreSyntax)
+		}
 	}
 	if !markLines && len(o.Highlights) > 0 {
-		if s.highlightWash != shade {
-			s.highlightWash = shade
-			s.highlightBackdrop = paintedCodeWash(contrastSyntax, shade, contrastSyntax.Background)
+		if isWideColor(shade) || isWideColor(contrastSyntax.Background) {
+			if s.highlightNativeWash != shade {
+				s.highlightNativeWash = shade
+				s.highlightNativeBackdrop = paintedCodeWashNative(contrastSyntax, shade, contrastSyntax.Background)
+			}
+			shade = s.highlightNativeBackdrop
+		} else {
+			shade = fromCoreRGBA(s.highlightCache.ResolveStaticWash(toCoreRGBA(shade)))
 		}
-		shade = s.highlightBackdrop
 	}
 	pulseBase = tok.Accent.Blue.Mark
 	pulseWash := tok.Accent.Blue.SurfacePressed
@@ -301,23 +317,31 @@ func updateCodeHighlights(c *ui.Context, s *State, o Options, tok theme.Tokens, 
 	}
 	var pulseColor ui.Color
 	pulseLine = -1
-	if pulseStrength > 0 && s.pulseLine >= 0 && s.pulseLine < s.lines {
-		pulseLine = s.pulseLine
+	if pulseStrength > 0 && step.Line >= 0 && step.Line < s.lines {
+		pulseLine = step.Line
 		base := contrastSyntax.Background
 		if !markLines && shade.A != 0 {
 			for _, r := range o.Highlights {
-				if r.First > 0 && r.Last >= r.First && pulseLine+1 >= r.First && pulseLine+1 <= r.Last {
+				if codeblockcore.RangeContainsLine(r.First, r.Last, pulseLine) {
 					base = shade
 					break
 				}
 			}
 		}
-		wash := theme.WithAlpha8(pulseBase, pulseWash.A)
-		if s.locatePulse == nil || s.locateWash != wash || s.locateBackdrop != base {
-			s.locateWash, s.locateBackdrop = wash, base
-			s.locatePulse = newLocatePulseColors(contrastSyntax, wash, base)
+		if isWideColor(pulseBase) || isWideColor(base) {
+			wash := theme.WithAlpha8(pulseBase, pulseWash.A)
+			if !s.locateNativeValid || s.locateNativePulse == nil || s.locateNativeWash != wash || s.locateNativeBackdrop != base {
+				s.locateNativeWash, s.locateNativeBackdrop = wash, base
+				if s.locateNativePulse == nil {
+					s.locateNativePulse = &wideLocatePulseColors{}
+				}
+				s.locateNativePulse.rebuild(contrastSyntax, wash, base)
+				s.locateNativeValid = true
+			}
+			pulseColor = s.locateNativePulse.colors[s.locateNativePulse.cap.Alpha(pulseStrength).A]
+		} else {
+			pulseColor = fromCoreRGBA(s.highlightCache.ResolvePulseColor(toCoreRGBA(pulseBase), pulseWash.A, toCoreRGBA(base), pulseStrength))
 		}
-		pulseColor = s.locatePulse.colors[s.locatePulse.cap.Alpha(pulseStrength).A]
 	}
 	staticChanged := !slices.Equal(s.highlights, o.Highlights) || s.highlightLines != s.lines || s.highlightColor != shade || s.highlightMarks != markLines
 	if staticChanged {
@@ -328,8 +352,7 @@ func updateCodeHighlights(c *ui.Context, s *State, o Options, tok theme.Tokens, 
 		}
 		s.highlightMarks = markLines
 		for _, r := range o.Highlights {
-			if r.First > 0 && r.Last >= r.First && r.First <= s.lines {
-				first, last := r.First-1, min(r.Last, s.lines)-1
+			if first, last, ok := codeblockcore.ClampLineRange(r.First, r.Last, s.lines); ok {
 				if markLines {
 					for line := first; line <= last; line++ {
 						s.view.GutterMarks = append(s.view.GutterMarks, editor.GutterMark{Line: line, Color: shade})
