@@ -1,15 +1,14 @@
 package toolbar
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/badge"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -137,51 +136,8 @@ type Options struct {
 }
 
 type toolbarGuard struct {
-	firstSlots    map[string]int
-	measured      bool
-	lastWinW      float32
-	laidOut       bool
-	host          *State
-	hostGen       uint64
-	closeGen      uint64
-	localMoreOpen bool
-	wasMoreOpen   bool
-	inlineKey     toolbarItemKey
-	focusIndex    int
-	focusKey      toolbarItemKey
-	moreFocused   bool
-}
-
-type toolbarItemKey struct {
-	hostGen uint64
-	id      string
-	// An unnamed or repeated command uses its source slot and label.
-	slot  int
-	label string
-}
-
-func (k toolbarItemKey) elementKey() string {
-	switch {
-	case k.hostGen == 0 && k.slot == 0:
-		return "item:" + k.id
-	case k.slot == 0:
-		return fmt.Sprintf("item:%d:%s", k.hostGen, k.id)
-	case k.hostGen == 0:
-		return fmt.Sprintf("item:%s#%d:%s", k.id, k.slot, k.label)
-	default:
-		return fmt.Sprintf("item:%d:%s#%d:%s", k.hostGen, k.id, k.slot, k.label)
-	}
-}
-
-func toolbarMoreElementKey(hostGen uint64) string {
-	if hostGen == 0 {
-		return "more"
-	}
-	return fmt.Sprintf("more:%d", hostGen)
-}
-
-func toolbarScopedKey(prefix, id string, seq int) string {
-	return fmt.Sprintf("%s:%s#%d", prefix, id, seq)
+	host *State
+	core toolbarcore.State
 }
 
 // Toolbar renders a single-line native RoleToolbar with horizontal roving
@@ -191,22 +147,21 @@ func toolbarScopedKey(prefix, id string, seq int) string {
 // uses element-local fallback state scoped to the mounted toolbar lifetime.
 func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element {
 	tok := theme.TokensOf(c)
-	if !(o.FontSize > 0) {
-		o.FontSize = tok.Typography.Body
-	}
+	o.FontSize = toolbarcore.NormalizeFontSize(o.FontSize, tok.Typography.Body)
 	barLabel := o.Label
 	if barLabel == "" {
 		barLabel = i18n.Text(c, "toolbarLabel", nil)
 	}
 
+	explicitW := toolbarcore.SanitizePositiveWidth(o.Width)
 	windowHidden := c.WindowHidden()
-	root := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(toolbarItemGap).
+	root := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(toolbarcore.ItemGap).
 		FontSize(o.FontSize).Role(ui.RoleToolbar).Label(barLabel).FocusGroup(ui.Horizontal).Disabled(o.Disabled || windowHidden)
-	if o.Width > 0 {
+	if explicitW > 0 {
 		if o.Chrome && o.Align == AlignStart {
-			root.MaxWidth(o.Width).AlignSelf(ui.Start).Shrink(0)
+			root.MaxWidth(explicitW).AlignSelf(ui.Start).Shrink(0)
 		} else {
-			root.Width(o.Width).Shrink(0)
+			root.Width(explicitW).Shrink(0)
 		}
 	} else {
 		root.FillWidth()
@@ -219,73 +174,45 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 	}
 
 	mount.Bind(c, root, "toolbar-state", state, (*State).Close)
-	guard := ui.Local(root, "mila-toolbar-guard", func() toolbarGuard { return toolbarGuard{firstSlots: make(map[string]int)} })
-	if guard.host != state {
-		if guard.host != nil || state != nil {
-			guard.hostGen++
-		}
-		guard.host = state
-		guard.closeGen = 0
-		if state != nil {
-			guard.closeGen = state.closeGen
-		}
-		guard.inlineKey = toolbarItemKey{}
-		guard.wasMoreOpen = false
-		guard.localMoreOpen = false
-		guard.focusIndex = 0
-		guard.focusKey = toolbarItemKey{}
-		guard.moreFocused = false
-	} else if state != nil && guard.closeGen != state.closeGen {
-		guard.closeGen = state.closeGen
-		guard.inlineKey = toolbarItemKey{}
-		guard.wasMoreOpen = false
-		guard.localMoreOpen = false
+	guard := ui.Local(root, "mila-toolbar-guard", func() toolbarGuard { return toolbarGuard{} })
+	hostChanged := guard.host != state
+	hadHost := guard.host != nil
+	var hostCloseGen uint64
+	if state != nil {
+		hostCloseGen = state.closeGen
 	}
-	moreOpenPtr := &guard.localMoreOpen
+	guard.core.SyncHost(hostChanged, hadHost, state != nil, hostCloseGen)
+	guard.host = state
+
+	moreOpenPtr := &guard.core.LocalMoreOpen
 	if state != nil {
 		moreOpenPtr = &state.MoreOpen
 	}
 
 	bounds := root.LayoutBounds()
-	layoutHidden := guard.laidOut && bounds.H == 0
-	guard.laidOut = guard.laidOut || bounds.H > 0
+	layoutHidden := guard.core.UpdateLayoutHidden(bounds.H)
 	winW, _ := c.Size()
-	availW := o.Width
-	if availW <= 0 {
-		availW = bounds.W
-		if availW <= 0 {
-			availW = max(float32(0), winW)
-			if !guard.measured {
-				guard.measured = true
-				guard.lastWinW = winW
-				motion.RequestLayoutFrame(c)
-			}
-		} else {
-			guard.measured = true
-			if winW != guard.lastWinW {
-				guard.lastWinW = winW
-				motion.RequestLayoutFrame(c)
-			}
-		}
+	budgetRes := guard.core.ResolveBudget(toolbarcore.BudgetInput{
+		ExplicitWidth: explicitW,
+		BoundsW:       bounds.W,
+		WindowW:       winW,
+		ControlHeight: o.Size.Height(),
+		Chrome:        o.Chrome,
+	})
+	if budgetRes.NeedLayoutFrame {
+		motion.RequestLayoutFrame(c)
+	}
+	if explicitW <= 0 {
+		observeToolbarLayout(c, root, budgetRes.AvailW)
+	}
+	if budgetRes.CollapseChrome {
+		root.Padding(0).Border(0, tok.Border.Subtle)
 	}
 
-	if o.Width <= 0 {
-		observeToolbarLayout(c, root, availW)
-	}
+	partitionToolbar(c, &guard.core.Layout, groups, budgetRes.Budget, budgetRes.MoreW, o)
+	layout := &guard.core.Layout
+	hasMore := layout.HasOverflow()
 
-	budget := availW
-	if o.Chrome {
-		budget -= toolbarChromeInset
-		if budget <= 0 && availW > 0 {
-			// Leave room for the trigger even when Chrome's insets alone
-			// would consume the budget.
-			root.Padding(0).Border(0, tok.Border.Subtle)
-			budget = availW
-		}
-	}
-	moreW := min(o.Size.Height(), max(0, budget))
-	layout := partitionToolbar(c, groups, budget, moreW, o)
-	hasMore := layout.folded != nil
 	// A hidden layout can regain height without another host event. Observe
 	// that transition and late ancestor disables in the committed tree.
 	var collapsed *ui.Rect
@@ -300,93 +227,93 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 	}
 
 	hadFocusWithin := root.FocusWithin()
-	prevMoreOpen := guard.wasMoreOpen
-	prevInline := guard.inlineKey
-	prevMoreFocused := guard.moreFocused
-	guard.moreFocused = false
+	prevMoreOpen := guard.core.WasMoreOpen
+	prevInline := guard.core.InlineKey
+	prevMoreFocused := guard.core.MoreFocused
+	builtHostGen := guard.core.HostGen
+	builtCloseGen := guard.core.CloseGen
+	inlineHostValid := func() bool {
+		return guard.core.HostGen == builtHostGen && !c.WindowHidden()
+	}
+	popupEpochValid := func() bool {
+		var liveCloseGen uint64
+		if state != nil {
+			liveCloseGen = state.closeGen
+		}
+		return guard.core.CheckEpoch(builtHostGen, builtCloseGen, state != nil, liveCloseGen)
+	}
 
 	var (
-		anyChildFocused     bool
 		nearInline          ui.Element
 		lastInline          ui.Element
 		moreParts           ui.MenuParts
 		moreOpenLocal       bool
 		activeInline        *bool
-		activeKey           toolbarItemKey
+		activeKey           toolbarcore.ItemKey
 		activeItem          Item
 		activeParts         ui.MenuParts
 		prevInlineAvailable bool
 	)
 
 	root.Children(func() {
-		shownGroups := 0
-		focusIndex := guard.focusIndex
-		nearestDistance := 0
-		focusFolded := false
-		focusKey := guard.focusKey
-		if prevInline != (toolbarItemKey{}) {
-			focusKey = prevInline
-		}
-		firstSlots := guard.firstSlots
-		clear(firstSlots)
-		layout.indexInlineSlots(firstSlots, focusKey.id)
+		focusPass := guard.core.BeginFocusPass(prevInline)
+		guard.core.SlotIndex.IndexInlineSlots(layout, focusPass.PrevFocusKey.ID, func(gi, ii int) string {
+			return groups[gi].Items[ii].ID
+		})
+		defer guard.core.SlotIndex.Reset()
 
-		index := -1
-		for g := range layout.groups {
-			grp := g.source
-			if g.kept > 0 {
-				if shownGroups > 0 {
-					c.Key(toolbarScopedKey("sep", grp.ID, shownGroups))
-					divH := float32(16)
-					if o.Size != button.Small {
-						divH = 20
-					}
-					divider.Divider(c, divider.Options{
-						Orientation: ui.Vertical,
-						Hairline:    true,
-						Length:      divH,
-						Decorative:  true,
-					}).Margin(0, 2)
-				}
-				shownGroups++
+		var sepTracker toolbarcore.GroupSeparatorTracker
+		divLen := toolbarcore.DividerLength(coreSize(o.Size))
+
+		for gi := range layout.GroupCount() {
+			span := layout.Group(gi)
+			grp := &groups[gi]
+			if _, sep, seq := sepTracker.Next(span.Kept() > 0); sep {
+				c.Key(toolbarcore.ScopedKey("sep", grp.ID, seq))
+				divider.Divider(c, divider.Options{
+					Orientation: ui.Vertical,
+					Hairline:    true,
+					Length:      divLen,
+					Decorative:  true,
+				}).Margin(0, 2)
 			}
-			for ii, fit := range g.items {
-				index++
+
+			for ii := range span.Count {
+				flatIdx := span.Start + ii
+				fit := layout.Item(flatIdx)
 				source := &grp.Items[ii]
-				if !fit.kept && source.ID != focusKey.id {
+				if !fit.Kept && source.ID != focusPass.PrevFocusKey.ID {
 					continue
 				}
-				key := toolbarItemKey{hostGen: guard.hostGen, id: source.ID}
-				if source.ID == "" || firstSlots[source.ID] != index+1 {
-					key.slot, key.label = index+1, source.Label
-				}
-				if !fit.kept {
-					focusFolded = focusFolded || (focusKey == key && !source.Disabled && !source.Busy)
+				key := toolbarcore.InlineItemKey(builtHostGen, source.ID, source.Label, flatIdx, guard.core.SlotIndex.FirstSlot(source.ID))
+				if !fit.Kept {
+					focusPass.ObserveFolded(key, itemMeta(*source).Unavailable())
 					continue
 				}
-				c.Key(key.elementKey())
+				c.Key(key.ElementKey())
 				item := *source
 				item.Disabled = item.Disabled || o.Disabled
-				if fit.compact {
+				if fit.Compact {
 					item.ShowLabel = false
 				}
 
+				meta := itemMeta(item)
 				var elem ui.Element
-				switch {
-				case item.hasSubmenu():
-					wasOpen := key == prevInline
-					available := !item.unavailable()
+				switch meta.InlineKind() {
+				case toolbarcore.InlineSubmenu:
+					available := !meta.Unavailable()
+					wasOpen, open := toolbarcore.InlineSubmenuStep(key, prevInline, !available, *moreOpenPtr)
 					prevInlineAvailable = prevInlineAvailable || (wasOpen && available)
 					// MenuBase binds to this pass's open flag for this trigger.
-					open := wasOpen && available && !*moreOpenPtr
-					parts := renderInlineMenuTrigger(c, &open, item, fit.width, o)
+					parts := renderInlineMenuTrigger(c, &open, item, fit.Width, o)
 					elem = parts.Trigger
 					if !available || elem.IsDisabled() {
 						open = false
 					}
 					if open {
-						if activeInline == nil || !wasOpen {
-							if activeInline != nil {
+						take, clearPrev := toolbarcore.SelectActiveInline(activeInline != nil, wasOpen)
+						if take {
+							if clearPrev {
 								*activeInline = false
 							}
 							activeInline, activeKey, activeItem, activeParts = &open, key, item, parts
@@ -394,106 +321,106 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 							open = false
 						}
 					}
-				case item.isSwitch():
-					elem = renderInlineSwitch(c, item, fit.width, o)
+				case toolbarcore.InlineSwitch:
+					elem = renderInlineSwitch(c, item, fit.Width, o, inlineHostValid)
 				default:
-					elem = renderInlineActionOrToggle(c, item, fit.width, o)
+					elem = renderInlineActionOrToggle(c, item, fit.Width, o, inlineHostValid)
 				}
 
-				if !elem.IsDisabled() {
+				becameNearest, becameLast := focusPass.ObserveInline(flatIdx, key, elem.IsDisabled(), elem.Focused(), &guard.core)
+				if becameNearest {
+					nearInline = elem
+				}
+				if becameLast {
 					lastInline = elem
-					distance := max(index-focusIndex, focusIndex-index)
-					if !nearInline.Valid() || distance <= nearestDistance {
-						nearInline = elem
-						nearestDistance = distance
-					}
-					if elem.Focused() {
-						anyChildFocused = true
-						guard.focusIndex = index
-						guard.focusKey = key
-					}
 				}
 			}
 		}
 
 		if hasMore {
-			c.Key(toolbarMoreElementKey(guard.hostGen))
+			c.Key(toolbarcore.MoreElementKey(builtHostGen))
 			moreOpenLocal = !o.Disabled && *moreOpenPtr
-			moreParts = renderMoreTrigger(c, &moreOpenLocal, layout, moreW, o)
+			moreParts = renderMoreTrigger(c, &moreOpenLocal, groups, layout, budgetRes.MoreW, o)
 			if o.Disabled || moreParts.Trigger.IsDisabled() {
 				moreOpenLocal = false
 			}
-			if moreParts.Trigger.Focused() {
-				anyChildFocused = true
-				guard.moreFocused = true
-			}
+			focusPass.ObserveMore(moreParts.Trigger.Focused(), &guard.core)
 		}
 
-		// A newly opened More wins over the previous inline menu. An
-		// inline menu newly opened from More takes over its popup.
-		if activeInline != nil {
-			if moreOpenLocal && !prevMoreOpen {
-				*activeInline = false
-				activeInline = nil
-			} else {
-				moreOpenLocal = false
-			}
+		decision := toolbarcore.ArbitratePopups(prevInline, prevMoreOpen, activeInline != nil, activeKey, hasMore, moreOpenLocal)
+		if decision.ClearActiveInline && activeInline != nil {
+			*activeInline = false
+			activeInline = nil
 		}
-		guard.inlineKey = toolbarItemKey{}
-		if activeInline != nil {
-			guard.inlineKey = activeKey
+		guard.core.InlineKey = toolbarcore.ItemKey{}
+
+		switch decision.Mode {
+		case toolbarcore.PopupInline:
+			guard.core.InlineKey = activeKey
 			*moreOpenPtr = false
-			if prevInline != activeKey && prevMoreOpen {
+			if decision.FocusInlineTrigger {
 				activeParts.Trigger.Focus()
 				c.After(time.Nanosecond)
 			}
-			available := overlay.WatchAnchor(c, activeParts.Trigger, nil, func() {
+			anchorGuard := overlay.WatchAnchor(c, activeParts.Trigger, nil, func() {
 				*activeInline = false
-				guard.inlineKey = toolbarItemKey{}
+				guard.core.InlineKey = toolbarcore.ItemKey{}
+				guard.core.SubmenuActions.Reset()
 			})
-			if available != nil {
-				buildInlinePopup(c, activeParts, activeItem, o, available)
+			if anchorGuard != nil {
+				available := func() bool {
+					return popupEpochValid() && anchorGuard()
+				}
+				buildInlinePopup(c, activeParts, &guard.core, activeItem, o, available)
+			} else {
+				guard.core.SubmenuActions.Reset()
 			}
 			if !*activeInline {
-				guard.inlineKey = toolbarItemKey{}
+				guard.core.InlineKey = toolbarcore.ItemKey{}
 			}
-		} else if hasMore {
+		case toolbarcore.PopupMore:
+			guard.core.SubmenuActions.Reset()
+			moreOpenLocal = decision.MoreOpen
 			*moreOpenPtr = moreOpenLocal
 			// MyGo may close the menu before dispatching the selected item.
 			// Keep the guard independent of that normal close.
-			var popupGuard func() bool
+			var anchorGuard func() bool
 			if moreOpenLocal {
-				popupGuard = overlay.WatchAnchor(c, moreParts.Trigger, nil, func() { *moreOpenPtr = false })
+				anchorGuard = overlay.WatchAnchor(c, moreParts.Trigger, nil, func() { *moreOpenPtr = false })
 			}
-			if popupGuard != nil {
-				if !prevMoreOpen && prevInline != (toolbarItemKey{}) {
+			if anchorGuard != nil {
+				if decision.FocusMoreTrigger {
 					moreParts.Trigger.Focus()
 					c.After(time.Nanosecond)
 				}
-				built := buildOverflowPopup(c, moreParts, layout, o, popupGuard)
+				popupGuard := func() bool {
+					return popupEpochValid() && anchorGuard()
+				}
+				built := buildOverflowPopup(c, moreParts, groups, &guard.core, o, popupGuard)
 				*moreOpenPtr = moreOpenLocal && built
 			}
-		} else {
+		default:
+			guard.core.ResetOverflowScratch()
 			*moreOpenPtr = false
 		}
 
-		// Recover focus cleanly if a focused inline item folded into More, was
-		// removed/disabled, or More itself disappeared when widening.
-		if !o.Disabled && !*moreOpenPtr && activeInline == nil && !anyChildFocused {
-			if hadFocusWithin || (prevMoreOpen && !hasMore) || (prevInline != (toolbarItemKey{}) && !prevInlineAvailable) {
-				switch {
-				case hasMore && (focusFolded || !nearInline.Valid()):
-					moreParts.Trigger.Focus()
-					guard.moreFocused = true
-				case (prevMoreOpen || prevMoreFocused) && lastInline.Valid():
-					lastInline.Focus()
-				case nearInline.Valid():
-					nearInline.Focus()
-				}
+		switch target := focusPass.ResolveRecovery(
+			o.Disabled, *moreOpenPtr, activeInline != nil,
+			hadFocusWithin, prevMoreOpen, prevMoreFocused, hasMore,
+			prevInline, prevInlineAvailable,
+		); target.Kind {
+		case toolbarcore.FocusMore:
+			moreParts.Trigger.Focus()
+			guard.core.MoreFocused = true
+		case toolbarcore.FocusInline:
+			if target.UseLast && lastInline.Valid() {
+				lastInline.Focus()
+			} else if nearInline.Valid() {
+				nearInline.Focus()
 			}
 		}
 
-		guard.wasMoreOpen = *moreOpenPtr
+		guard.core.WasMoreOpen = *moreOpenPtr
 	})
 
 	return root

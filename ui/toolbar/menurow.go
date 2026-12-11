@@ -2,6 +2,7 @@ package toolbar
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -20,46 +21,50 @@ type overflowEntry struct {
 }
 
 func foldedEntry(item Item) overflowEntry {
+	meta := itemMeta(item)
 	return overflowEntry{
 		Entry: menu.Entry{
 			ID: item.ID, Label: item.Label, Description: item.Description,
 			Icon: item.Icon, IconBadge: item.IconBadge, Badge: item.Badge, Shortcut: item.Shortcut,
-			Disabled: item.unavailable(), Danger: item.Danger || item.Variant == VariantDanger,
+			Disabled: meta.Unavailable(), Danger: item.Danger || item.Variant == VariantDanger,
 			KeepOpen: item.KeepOpen, Checked: item.Checked, Children: item.Children,
 		},
-		isSwitch: item.isSwitch(), filterValue: item.filterValue(), onClick: item.OnClick,
+		isSwitch: meta.IsSwitch(), filterValue: item.filterValue(), onClick: item.OnClick,
 	}
 }
 
-func (m *overflowMenu) row(c *ui.Context, parts ui.MenuParts, entry overflowEntry, leadSlot bool, prefixWidth float32) {
-	hasSubmenu, isSwitch := len(entry.Children) != 0, entry.isSwitch
-	isToggle := entry.Checked != nil && !isSwitch && !hasSubmenu
+func (m *overflowMenu) row(
+	c *ui.Context, parts ui.MenuParts, entry overflowEntry, leadSlot bool, prefixWidth float32,
+	submenuRoot []menu.MenuGroup, submenuPath toolbarcore.MenuPath,
+) {
+	spec := toolbarcore.ClassifyOverflowRow(toolbarcore.OverflowRowInput{
+		HasChildren: len(entry.Children) != 0, HasChecked: entry.Checked != nil, CheckedValue: entry.Checked != nil && *entry.Checked,
+		IsSwitch: entry.isSwitch, HasSelected: entry.Selected != nil, SelectedValue: entry.Selected != nil && *entry.Selected,
+		HasIcon: entry.Icon != nil, HasAvatar: entry.Avatar != nil,
+		HasIconBadge: entry.IconBadge != nil, IconBadgeVisible: entry.IconBadge != nil && badge.BadgeVisible(*entry.IconBadge),
+		HasBadge: entry.Badge != nil, BadgeVisible: entry.Badge != nil && badge.BadgeVisible(*entry.Badge),
+		HasTrailingIcon: entry.TrailingIcon != nil, HasFilterValue: entry.filterValue != "",
+		KeepOpen: entry.KeepOpen, ToolbarDisabled: m.options.Disabled, EntryDisabled: entry.Disabled, LeadSlot: leadSlot,
+	})
 
 	var row ui.Element
-	switch {
-	case hasSubmenu:
+	switch spec.Kind {
+	case toolbarcore.RowSubmenu:
 		row = parts.SubmenuItem()
-	case isSwitch || isToggle:
+	case toolbarcore.RowCheck:
 		row = parts.CheckItem(*entry.Checked)
-	case entry.Selected != nil:
+	case toolbarcore.RowRadio:
 		row = parts.RadioItem(*entry.Selected)
 	default:
 		row = parts.Item()
 	}
 
-	disabled := m.options.Disabled || entry.Disabled
-	row.Disabled(disabled)
-	if entry.KeepOpen || isSwitch {
+	row.Disabled(spec.Disabled)
+	if spec.KeepOpen {
 		row.KeepOpen()
 	}
-
-	label := entry.Label
-	if entry.filterValue != "" {
-		label += " " + entry.filterValue
-	}
-	menu.StyleMenuItem(c, row).Label(label).Gap(theme.SpaceInline).MinHeight(34).AlignItems(ui.Center)
-	secondary, mark, cutout := styleOverflowFace(row, entry, disabled, &m.tokens)
-
+	menu.StyleMenuItem(c, row).Label(toolbarcore.AccessibleLabel(entry.Label, entry.filterValue)).Gap(theme.SpaceInline).MinHeight(34).AlignItems(ui.Center)
+	secondary, mark, cutout := styleOverflowFace(row, entry, spec.Disabled, &m.tokens)
 	if entry.Shortcut != nil {
 		row.KeyShortcuts(entry.Shortcut.Modifiers, entry.Shortcut.Key)
 	}
@@ -69,129 +74,132 @@ func (m *overflowMenu) row(c *ui.Context, parts ui.MenuParts, entry overflowEntr
 
 	reduced := motion.Reduced(c, m.options.ReduceMotion)
 	row.Children(func() {
-		if (!isSwitch && leadSlot) || (isSwitch && entry.Icon != nil) {
-			entry.leading(c, disabled, reduced, isToggle, mark, cutout)
+		if spec.ShowLeading {
+			entry.leading(c, spec, reduced, mark, cutout)
 		}
 		entry.label(c, &m.tokens, secondary, prefixWidth)
-
-		if entry.Avatar == nil && entry.Icon == nil && entry.IconBadge != nil && badge.BadgeVisible(*entry.IconBadge) {
-			bo := compactBadge(*entry.IconBadge, disabled, reduced, nil)
+		if spec.ShowFallbackIconBadge {
 			c.Key("icon-badge-fallback")
-			badge.Badge(c, bo)
+			badge.Badge(c, compactBadge(*entry.IconBadge, spec.Disabled, reduced, nil))
 		}
-		if value := entry.filterValue; value != "" {
-			filterCounter(c, value, disabled)
-		} else if entry.Badge != nil && badge.BadgeVisible(*entry.Badge) {
-			bo := compactBadge(*entry.Badge, disabled, reduced, nil)
+		if entry.filterValue != "" {
+			filterCounter(c, entry.filterValue, spec.Disabled)
+		} else if spec.ShowTrailingBadge {
 			c.Key("trailing-badge")
-			badge.Badge(c, bo)
+			badge.Badge(c, compactBadge(*entry.Badge, spec.Disabled, reduced, nil))
 		}
-		if isToggle && *entry.Checked && (entry.Icon != nil || entry.Avatar != nil) {
+		if spec.ShowToggleCheck {
 			c.Key("toggle-check")
 			ui.Icon(c, icons.Check()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(mark).AccessHidden(true)
 		}
-		if !hasSubmenu && !isToggle && !isSwitch && entry.Selected != nil && *entry.Selected {
+		if spec.ShowRadioCheck {
 			c.Key("radio-check")
 			ui.Icon(c, icons.Check()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
 		}
 		if entry.Shortcut != nil && entry.Shortcut.Hint != "" {
 			ui.Text(c, entry.Shortcut.Hint).FontSize(m.tokens.Typography.Caption).TextColor(secondary).Shrink(0).SingleLine().AccessHidden(true)
 		}
-		if isSwitch {
+		switch spec.Trailing {
+		case toolbarcore.TrailingSwitchTrack:
 			c.Key("menu-switch-track")
-			renderCompactSwitchTrack(c, row, cutout, *entry.Checked, button.Small, disabled, reduced)
-		} else if hasSubmenu {
+			renderCompactSwitchTrack(c, row, cutout, *entry.Checked, button.Small, spec.Disabled, reduced)
+		case toolbarcore.TrailingSubmenuChevron:
 			chev := icons.ChevronRight()
 			if c.Direction() == ui.RightToLeft {
 				chev = icons.ChevronLeft()
 			}
 			ui.Icon(c, chev).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
-		} else if entry.TrailingIcon != nil {
+		case toolbarcore.TrailingIcon:
 			ui.Icon(c, entry.TrailingIcon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(secondary).AccessHidden(true)
 		}
 	})
 
-	if hasSubmenu {
+	if spec.Kind == toolbarcore.RowSubmenu {
+		childRoot, childPrefix := submenuRoot, submenuPath
+		if childRoot == nil {
+			childRoot, childPrefix = entry.Children, toolbarcore.MenuPath{}
+		}
 		parts.Submenu(row, func(panel ui.Element) {
 			winW, _ := c.Size()
 			width, prefix := childMenuDimensions(c, entry.Children, m.options, m.options.FontSize)
-			width = min(width, max(0, winW-24))
+			width = toolbarcore.ClampPopupWidth(width, winW)
 			// Equal edge anchors let native layout shift the cascade when neither side fits.
 			panel.AttachTo(row, ui.AnchorTopEnd, ui.AnchorTopEnd)
-			m.stylePanel(c, panel, width, 120).MarginStart(width)
-			m.groups(c, parts, entry.Children, prefix)
+			m.stylePanel(c, panel, width, toolbarcore.SubmenuPanelFallbackMinWidth).MarginStart(width)
+			m.groups(c, parts, childRoot, entry.Children, childPrefix, prefix)
 		})
 		return
 	}
 
+	toolbarDisabled, onAction := m.options.Disabled, m.options.OnAction
+	if submenuRoot != nil {
+		liveRoot, livePath := submenuRoot, submenuPath
+		row.OnClick(func() {
+			if toolbarDisabled || !m.available() {
+				return
+			}
+			live, ancestorDisabled := toolbarcore.ResolveMenuPath(liveRoot, livePath, &menuSubmenuAdapter)
+			if live == nil {
+				return
+			}
+			toggle, invoke := toolbarcore.CanDispatchMenuEntry(ancestorDisabled, live.Disabled, len(live.Children) > 0, live.Checked != nil, onAction != nil)
+			if toggle {
+				*live.Checked = !*live.Checked
+			}
+			if invoke && live.ID != "" {
+				onAction(live.ID)
+			}
+		})
+		return
+	}
+
+	itemDisabled, itemID, checked, onClick := entry.Disabled, entry.ID, entry.Checked, entry.onClick
 	row.OnClick(func() {
-		if disabled || !m.available() {
+		if !m.available() {
 			return
 		}
-		if entry.Checked != nil {
-			*entry.Checked = !*entry.Checked
+		toggle, invoke := toolbarcore.CanDispatchOverflowItem(toolbarDisabled, itemDisabled, false, checked != nil)
+		if !invoke {
+			return
 		}
-		invokeItemCallbacks(entry.ID, entry.onClick, m.options.OnAction)
+		if toggle {
+			*checked = !*checked
+		}
+		invokeItemCallbacks(itemID, onClick, onAction)
 	})
 }
 
 func styleOverflowFace(row ui.Element, entry overflowEntry, disabled bool, tok *theme.Tokens) (ui.Color, ui.Color, ui.Color) {
-	fg, secondary := tok.Text.Primary, tok.Text.Muted
-	cutout := tok.Surface.Overlay
-	danger := entry.Danger && !entry.isSwitch
-	h := entry.Highlight
-	customHighlight := h != nil && (h.Background.A != 0 || h.Text.A != 0)
-	if danger {
-		fg = tok.Action.DangerText
+	var hBg, hText ui.Color
+	if entry.Highlight != nil {
+		hBg, hText = entry.Highlight.Background, entry.Highlight.Text
 	}
-	if row.Highlighted() && !disabled && !tok.Traits.FlatRestingSurfaces {
-		cutout = theme.Composite(tok.Surface.Hover, tok.Surface.Overlay)
-		if row.Pressed() {
-			cutout = theme.Composite(tok.Surface.Pressed, tok.Surface.Overlay)
-		}
-		if danger {
-			cutout = tok.Action.DangerFill
-			fg, secondary = tok.Action.OnDangerFill, tok.Action.OnDangerFill
-			row.Background(cutout)
-		}
-		if customHighlight {
-			if h.Background.A != 0 {
-				fill := h.Background
-				cutout = theme.Composite(fill, theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas))
-				// Give automatic ink a known background even on a translucent panel.
-				if h.Text.A == 0 {
-					fill = cutout
-					light := tok.Status.Danger.OnFill
-					dark := theme.ContrastInk(light, tok.Text.Primary, tok.Surface.Inset)
-					fg = theme.ContrastInk(cutout, light, dark)
-					if theme.ContrastRatio(fg, cutout) < theme.ContrastNormalText {
-						fg = theme.ContrastInk(cutout, light, tok.ToneFromSeed(light).OnFill)
-					}
-				}
-				row.Background(fill)
-			}
-			if h.Text.A != 0 {
-				fg = h.Text
-			}
-			secondary = fg
-		}
+	res := toolbarcore.ResolveOverflowFace(uiColorOps(tok), toolbarcore.OverflowFacePalette[ui.Color]{
+		TextPrimary: tok.Text.Primary, TextMuted: tok.Text.Muted,
+		SurfaceOverlay: tok.Surface.Overlay, SurfaceCanvas: tok.Surface.Canvas,
+		SurfaceHover: tok.Surface.Hover, SurfacePressed: tok.Surface.Pressed, SurfaceInset: tok.Surface.Inset,
+		DangerText: tok.Action.DangerText, DangerFill: tok.Action.DangerFill, OnDangerFill: tok.Action.OnDangerFill,
+		DangerOnFill: tok.Status.Danger.OnFill, SelectionMark: tok.Selection.Mark,
+		DisabledText: tok.Disabled.Text, DisabledIcon: tok.Disabled.Icon,
+	}, toolbarcore.OverflowFaceInput[ui.Color]{
+		Danger: entry.Danger, IsSwitch: entry.isSwitch, Disabled: disabled,
+		Highlighted: row.Highlighted(), Pressed: row.Pressed(), FlatResting: tok.Traits.FlatRestingSurfaces,
+		HasHighlight: entry.Highlight != nil, HighlightBg: hBg, HighlightText: hText,
+		ContrastNormalText: theme.ContrastNormalText,
+	})
+	if res.ApplyBackground {
+		row.Background(res.Background)
 	}
-	mark := tok.Selection.Mark
-	if disabled {
-		fg, secondary, mark = tok.Disabled.Text, tok.Disabled.Text, tok.Disabled.Icon
-	} else if (danger || customHighlight) && row.Highlighted() && !tok.Traits.FlatRestingSurfaces {
-		mark = fg
-	}
-	row.TextColor(fg)
-	return secondary, mark, cutout
+	row.TextColor(res.Foreground)
+	return res.Secondary, res.Mark, res.Cutout
 }
 
-func (entry overflowEntry) leading(c *ui.Context, disabled, reduced, isToggle bool, mark, cutout ui.Color) {
+func (entry overflowEntry) leading(c *ui.Context, spec toolbarcore.OverflowRowSpec, reduced bool, mark, cutout ui.Color) {
 	renderSlot := func() {
 		if entry.Avatar != nil {
 			avatar := *entry.Avatar
 			avatar.Size, avatar.Decorative = 28, true
-			avatar.Disabled = avatar.Disabled || disabled
+			avatar.Disabled = avatar.Disabled || spec.Disabled
 			avatar.ReduceMotion = avatar.ReduceMotion || reduced
 			avatar.CutoutColor = cutout
 			badge.PresenceAvatar(c, avatar)
@@ -201,16 +209,16 @@ func (entry overflowEntry) leading(c *ui.Context, disabled, reduced, isToggle bo
 			switch {
 			case entry.Icon != nil:
 				ic := ui.Icon(c, entry.Icon).Size(theme.IconDefault, theme.IconDefault)
-				if isToggle && *entry.Checked {
+				if spec.IsToggle && *entry.Checked {
 					ic.TextColor(mark)
 				}
-			case isToggle && *entry.Checked:
+			case spec.IsToggle && *entry.Checked:
 				ui.Icon(c, icons.Check()).Size(theme.IconDefault, theme.IconDefault).TextColor(mark)
 			}
 		})
 	}
-	if entry.IconBadge != nil && badge.BadgeVisible(*entry.IconBadge) && (entry.Icon != nil || entry.Avatar != nil) {
-		bo := compactBadge(*entry.IconBadge, disabled, reduced, &cutout)
+	if spec.OverlayLeadingIconBadge {
+		bo := compactBadge(*entry.IconBadge, spec.Disabled, reduced, &cutout)
 		if entry.Avatar != nil && entry.Avatar.Shape == badge.AvatarCircle {
 			bo.Overlap = badge.BadgeCircular
 		}
