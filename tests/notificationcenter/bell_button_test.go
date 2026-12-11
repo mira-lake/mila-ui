@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
@@ -12,25 +13,24 @@ import (
 )
 
 func TestBellButtonStandaloneToggleAndRollingNumericCount(t *testing.T) {
-	count := 0
-	active := false
+	count := ui.NewSignal(0)
+	active := ui.NewSignal(false)
 	clicks := 0
-	disabled := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Row(c).Padding(16).Children(func() {
-			c.Key("attn-bell")
-			notificationcenter.BellButton(c, notificationcenter.BellButtonOptions{
-				Count:    count,
-				Active:   active,
-				Label:    "待关注",
-				Tooltip:  "待关注会话",
-				Size:     button.Small,
-				Variant:  button.Quiet,
-				Disabled: disabled,
+	disabled := ui.NewSignal(false)
+	tt := tester(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.Row().Style(st.Padding(16)).Children(func() {
+			notificationcenter.BellButton(notificationcenter.BellButtonOptions{
+				CountFunc:    count.Get,
+				ActiveFunc:   active.Get,
+				Label:        "待关注",
+				Tooltip:      "待关注会话",
+				Size:         button.Small,
+				Variant:      button.Quiet,
+				DisabledFunc: disabled.Get,
 				OnClick: func() {
 					clicks++
-					active = !active
+					active.Set(!active.Peek())
 				},
 			})
 		})
@@ -49,7 +49,7 @@ func TestBellButtonStandaloneToggleAndRollingNumericCount(t *testing.T) {
 
 	// Increasing count from 0 -> 3 rings the vector bell and reveals the numeric badge.
 	beforePixels := cropRGBA(tt.Image(), int(btn.Bounds.X), int(btn.Bounds.Y), int(btn.Bounds.X+btn.Bounds.W), int(btn.Bounds.Y+btn.Bounds.H))
-	count = 3
+	count.Set(3)
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
 	midPixels := cropRGBA(tt.Image(), int(btn.Bounds.X), int(btn.Bounds.Y), int(btn.Bounds.X+btn.Bounds.W), int(btn.Bounds.Y+btn.Bounds.H))
@@ -63,7 +63,7 @@ func TestBellButtonStandaloneToggleAndRollingNumericCount(t *testing.T) {
 
 	// Positive-to-positive change (3 -> 4) rolls digits through an animated mid-frame distinct from both endpoints.
 	settled3 := cropRGBA(tt.Image(), int(btn.Bounds.X)-2, int(btn.Bounds.Y)-6, int(btn.Bounds.X+btn.Bounds.W)+8, int(btn.Bounds.Y+btn.Bounds.H))
-	count = 4
+	count.Set(4)
 	tt.Frame()
 	tt.Advance(70 * time.Millisecond)
 	midRoll := cropRGBA(tt.Image(), int(btn.Bounds.X)-2, int(btn.Bounds.Y)-6, int(btn.Bounds.X+btn.Bounds.W)+8, int(btn.Bounds.Y+btn.Bounds.H))
@@ -80,8 +80,8 @@ func TestBellButtonStandaloneToggleAndRollingNumericCount(t *testing.T) {
 	if err := tt.Click("待关注"); err != nil {
 		t.Fatalf("click BellButton: %v", err)
 	}
-	if clicks != 1 || !active {
-		t.Fatalf("clicks=%d active=%v, want 1/true", clicks, active)
+	if clicks != 1 || !active.Peek() {
+		t.Fatalf("clicks=%d active=%v, want 1/true", clicks, active.Peek())
 	}
 	tt.Advance(300 * time.Millisecond)
 	btn, ok = tt.AccessByRole(ui.RoleButton, "待关注")
@@ -92,7 +92,7 @@ func TestBellButtonStandaloneToggleAndRollingNumericCount(t *testing.T) {
 		t.Fatal("standalone BellButton must not open a notification center popup")
 	}
 	// Badge stays visible while active so live count decreases remain observable.
-	count = 1
+	count.Set(1)
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
 	if !tt.HasText("1") {
@@ -100,7 +100,7 @@ func TestBellButtonStandaloneToggleAndRollingNumericCount(t *testing.T) {
 	}
 
 	// Dropping count to 0 hides the badge cleanly after exit animation.
-	count = 0
+	count.Set(0)
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
 	if tt.HasText("1") {
@@ -108,7 +108,7 @@ func TestBellButtonStandaloneToggleAndRollingNumericCount(t *testing.T) {
 	}
 
 	// Disabled blocks activation cleanly.
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
 	_ = tt.Click("待关注")
 	if clicks != 1 {
@@ -120,18 +120,16 @@ func TestBellButtonSizesAndAppearances(t *testing.T) {
 	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
 	for _, mode := range modes {
 		for _, active := range []bool{false, true} {
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-				ui.Row(c).Padding(20).Gap(16).Children(func() {
-					c.Key("bell-default")
-					notificationcenter.BellButton(c, notificationcenter.BellButtonOptions{
+			tt := tester(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+				ui.Row().Style(st.Padding(20)).Style(st.Gap(16)).Children(func() {
+					notificationcenter.BellButton(notificationcenter.BellButtonOptions{
 						Count:        5,
 						Active:       active,
 						Label:        "Default bell",
 						ReduceMotion: true,
 					})
-					c.Key("bell-compact")
-					notificationcenter.BellButton(c, notificationcenter.BellButtonOptions{
+					notificationcenter.BellButton(notificationcenter.BellButtonOptions{
 						Count:        12,
 						Active:       active,
 						Label:        "Compact bell",
@@ -157,19 +155,17 @@ func TestBellButtonSizesAndAppearances(t *testing.T) {
 func TestBellButtonPrimaryAndDangerVariantsPreserveSemanticInkAndBorder(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		var tok theme.Tokens
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-			tok = theme.TokensOf(c)
-			ui.Row(c).Padding(20).Gap(16).Background(tok.Surface.Canvas).Children(func() {
-				c.Key("bell-primary")
-				notificationcenter.BellButton(c, notificationcenter.BellButtonOptions{
+		tt := tester(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+			tok = (*theme.TokensOf().Peek())
+			ui.Row().Style(st.Padding(20)).Style(st.Gap(16)).Style(st.Background(tok.Surface.Canvas)).Children(func() {
+				notificationcenter.BellButton(notificationcenter.BellButtonOptions{
 					Label:        "Primary bell",
 					Variant:      button.Primary,
 					Size:         button.Small,
 					ReduceMotion: true,
 				})
-				c.Key("bell-danger")
-				notificationcenter.BellButton(c, notificationcenter.BellButtonOptions{
+				notificationcenter.BellButton(notificationcenter.BellButtonOptions{
 					Label:        "Danger bell",
 					Variant:      button.Danger,
 					Size:         button.Small,

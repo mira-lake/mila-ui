@@ -1,0 +1,194 @@
+package notificationcenter_test
+
+import (
+	"runtime"
+	"testing"
+	"time"
+	"weak"
+
+	st "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/notificationcenter"
+)
+
+func buttonPoint(t *testing.T, tt *ui.Tester, name string) ui.Point {
+	t.Helper()
+	b, ok := tt.AccessByRole(ui.RoleButton, name)
+	if !ok || b.Offscreen || b.Disabled {
+		t.Fatalf("missing available button %q", name)
+	}
+	return ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2}
+}
+
+func TestBellCaptureAndDisableDuringPress(t *testing.T) {
+	disabled := ui.NewSignal(false)
+	var a, b int
+	tt := tester(t, func() {
+		ui.Row().Children(func() {
+			notificationcenter.BellButton(notificationcenter.BellButtonOptions{Label: "First", OnClick: func() { a++ }})
+			notificationcenter.BellButton(notificationcenter.BellButtonOptions{Label: "Second", DisabledFunc: disabled.Get, OnClick: func() { b++ }})
+		})
+	}, 400, 320)
+	first, second := buttonPoint(t, tt, "First"), buttonPoint(t, tt, "Second")
+	for _, other := range []int{1, 2} {
+		tt.PressButton(first, 0, 1)
+		tt.PressButton(second, other, 1)
+		tt.ReleaseButton(second, 0)
+		tt.ReleaseButton(second, other)
+	}
+	tt.Press(second, 0)
+	disabled.Set(true)
+	tt.Frame()
+	tt.Release(second)
+	disabled.Set(false)
+	tt.Frame()
+	if a != 0 || b != 0 {
+		t.Fatalf("retired press dispatched to %d, %d", a, b)
+	}
+	tt.ClickAt(second)
+	if a != 0 || b != 1 {
+		t.Fatalf("fresh primary activation sent %d, %d", a, b)
+	}
+}
+
+func TestBellRingsWithoutRebuildingAndStopsOnExit(t *testing.T) {
+	count := ui.NewSignal(1)
+	mounted := ui.NewSignal(true)
+	tt := tester(t, func() {
+		ui.Show(mounted, func() {
+			notificationcenter.BellButton(notificationcenter.BellButtonOptions{CountFunc: count.Get, Label: "Activity"})
+		})
+	}, 420, 360)
+	count.Set(2)
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	before := tt.Stats()
+	tt.Advance(40 * time.Millisecond)
+	after := tt.Stats()
+	if !tt.FrameRequested() || before.Made != after.Made || before.Measured != after.Measured || before.Arranged != after.Arranged {
+		t.Fatalf("bell motion changed layout or stopped early, before=%+v after=%+v", before, after)
+	}
+	mounted.Set(false)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("bell kept running with %d timers", tt.Timers())
+	}
+}
+
+func TestCenterOwnerSwapAtReleaseAndRepeatedDismiss(t *testing.T) {
+	old, next := notificationcenter.NewState(), notificationcenter.NewState()
+	for _, s := range []*notificationcenter.State{old, next} {
+		if err := s.SetItems([]notificationcenter.Item{{ID: "one", Title: "First"}}); err != nil {
+			t.Fatal(err)
+		}
+		s.Open.Set(true)
+	}
+	owner := ui.NewSignal(old)
+	var intents int
+	tt := tester(t, func() {
+		notificationcenter.Center(nil, notificationcenter.Options{StateFunc: owner.Get, OnIntent: func(notificationcenter.Intent) { intents++ }, Configure: func(p ui.Element) {
+			p.ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerUp {
+					owner.Set(next)
+				}
+			})
+		}})
+	}, 640, 540)
+	pt := buttonPoint(t, tt, "全部标为已读")
+	tt.Press(pt, 0)
+	tt.Release(pt)
+	if intents != 0 || old.Open.Peek() || !next.Open.Peek() {
+		t.Fatal("retired owner consumed a release")
+	}
+	tt.ClickAt(buttonPoint(t, tt, "全部标为已读"))
+	if intents != 1 {
+		t.Fatalf("fresh owner got %d intents", intents)
+	}
+	for range 5 {
+		tt.Key(0, ui.KeyEscape)
+		if next.Open.Peek() {
+			t.Fatal("Escape failed to dismiss")
+		}
+		next.Open.Set(true)
+		tt.Frame()
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.MoveTo(ui.Point{X: 560, Y: 460})
+	tt.Advance(time.Second)
+	if tt.Timers() != 0 || tt.FrameRequested() || intents != 1 {
+		t.Fatalf("dismissal left timers=%d intents=%d", tt.Timers(), intents)
+	}
+}
+
+func TestInitiallyUnavailableCenterDoesNotReopen(t *testing.T) {
+	for _, cause := range []string{"hidden", "clipped", "chained", "ancestor"} {
+		t.Run(cause, func(t *testing.T) {
+			hidden := ui.NewSignal(true)
+			state := notificationcenter.NewState()
+			state.Open.Set(true)
+			tt := tester(t, func() {
+				ui.Column().Style(st.Size(260, 160), st.Overflow(st.Clip)).Hidden(func() bool { return cause == "hidden" && hidden.Get() }).Disabled(func() bool { return cause == "ancestor" && hidden.Get() }).Children(func() {
+					ui.Box().Style(st.Height(func() float32 {
+						if cause == "clipped" && hidden.Get() {
+							return 192
+						}
+						return 0
+					}), st.NoShrink(true))
+					notificationcenter.Center(state, notificationcenter.Options{}).Disabled(func() bool { return cause == "chained" && hidden.Get() })
+				})
+			}, 640, 540)
+			tt.Frame()
+			if state.Open.Peek() {
+				t.Fatal("initially unavailable center stayed open")
+			}
+			hidden.Set(false)
+			tt.Frame()
+			if state.Open.Peek() {
+				t.Fatal("restoring the trigger replayed the popover")
+			}
+			tt.ClickAt(buttonPoint(t, tt, "通知，0 条未读"))
+			if !state.Open.Peek() {
+				t.Fatal("fresh trigger click did not open the center")
+			}
+		})
+	}
+}
+
+func TestRetiredNotificationReleasesItsContent(t *testing.T) {
+	s := notificationcenter.NewState()
+	s.Open.Set(true)
+	icon := ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24"><path d="M1 1H23V23H1Z"/></svg>`))
+	retired := weak.Make(icon)
+	if err := s.SetItems([]notificationcenter.Item{{ID: "a", Title: "Previous", Icon: icon}}); err != nil {
+		t.Fatal(err)
+	}
+	tt := tester(t, func() { notificationcenter.Center(s, notificationcenter.Options{ReduceMotion: true}) }, 640, 540)
+	for _, id := range []string{"b", "c"} {
+		if err := s.SetItems([]notificationcenter.Item{{ID: id, Title: "Current"}}); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	tt.Advance(time.Second)
+	runtime.GC()
+	if retired.Value() != nil {
+		t.Fatal("retired notification still holds its icon")
+	}
+	runtime.KeepAlive(tt)
+}
+
+func TestKeyboardActionConsumesHeldPress(t *testing.T) {
+	f := newActionCenter(t, notificationcenter.Item{ID: "a", Title: "First"}, notificationcenter.Item{ID: "b", Title: "Second", Read: true})
+	pt := buttonPoint(t, f.tester, "全部标为已读")
+	f.tester.Press(pt, 0)
+	f.tester.Key(0, ui.KeyEnter)
+	f.tester.Release(pt)
+	if len(f.intents) != 1 || !f.intents[0].Read {
+		t.Fatalf("keyboard action replayed by release, got %+v", f.intents)
+	}
+	f.tester.ClickAt(pt)
+	if len(f.intents) != 2 {
+		t.Fatalf("next primary click delivered %d intents in total", len(f.intents))
+	}
+}

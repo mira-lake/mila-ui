@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -229,37 +230,37 @@ func TestBellInitialMountHoverAndOwnerSwapStayIdle(t *testing.T) {
 	if err := second.SetItems(unreadSnapshot(5)); err != nil {
 		t.Fatal(err)
 	}
-	owner := &first
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			notificationcenter.Center(c.Key("bell"), owner, notificationcenter.Options{})
+	owner := ui.NewSignal(&first)
+	tt := tester(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Children(func() {
+			notificationcenter.Center(nil, notificationcenter.Options{StateFunc: owner.Get})
 		})
 	}, 480, 360)
 
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("initial mount with existing unread items must not ring")
 	}
 	rest := bellIconPixels(t, tt, 3)
 
 	// Hovering over the trigger must keep the bell still.
 	trigger, _ := tt.AccessByRole(ui.RoleButton, "通知，3 条未读")
-	tt.Move(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: trigger.Bounds.X + trigger.Bounds.W/2, Y: trigger.Bounds.Y + trigger.Bounds.H/2})
 	tt.Advance(60 * time.Millisecond)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("hovering over the bell started an animation")
 	}
 	// Move back away so button hover face returns to normal and compare bell glyph pixels.
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 	if !bytes.Equal(rest, bellIconPixels(t, tt, 3)) {
 		t.Fatal("hover altered resting bell glyph")
 	}
 
 	// Swapping to another State owner with more pre-existing unread items must not ring.
-	owner = &second
+	owner.Set(&second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("swapping state owner at a stable key rang for historical unread count")
 	}
 }
@@ -269,10 +270,10 @@ func TestBellRingsOnUnreadIncreaseAndSettlesCleanly(t *testing.T) {
 	if err := s.SetItems(unreadSnapshot(2)); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			notificationcenter.Center(c.Key("bell"), &s, notificationcenter.Options{})
+	tt := tester(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Children(func() {
+			notificationcenter.Center(&s, notificationcenter.Options{})
 		})
 	}, 480, 360)
 
@@ -283,7 +284,7 @@ func TestBellRingsOnUnreadIncreaseAndSettlesCleanly(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("unread increase did not schedule bell ring animation")
 	}
 
@@ -301,7 +302,7 @@ func TestBellRingsOnUnreadIncreaseAndSettlesCleanly(t *testing.T) {
 
 	// After the 600ms ring and badge pop settle, pixels return to rest with zero pending frames.
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("bell ring failed to settle")
 	}
 	if !bytes.Equal(rest, bellIconPixels(t, tt, 3)) {
@@ -318,7 +319,7 @@ func TestBellRingsOnUnreadIncreaseAndSettlesCleanly(t *testing.T) {
 		t.Fatal("unread decrease moved the bell glyph")
 	}
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("unread decrease left pending frames")
 	}
 
@@ -330,11 +331,11 @@ func TestBellRingsOnUnreadIncreaseAndSettlesCleanly(t *testing.T) {
 		tt.Frame()
 		tt.Advance(70 * time.Millisecond)
 	}
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("rapid unread bursts ended motion prematurely")
 	}
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("rapid unread bursts never settled")
 	}
 	if !bytes.Equal(rest, bellIconPixels(t, tt, 6)) {
@@ -343,18 +344,18 @@ func TestBellRingsOnUnreadIncreaseAndSettlesCleanly(t *testing.T) {
 }
 
 func TestBellRingsWhileOpenAndComposesMidFlightToggle(t *testing.T) {
-	s := notificationcenter.State{Open: true}
+	s := notificationcenter.State{Open: ui.NewSignal(true)}
 	if err := s.SetItems(unreadSnapshot(2)); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).AlignItems(ui.End).Children(func() {
-			notificationcenter.Center(c.Key("bell"), &s, notificationcenter.Options{})
+	tt := tester(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Style(st.Align(st.End)).Children(func() {
+			notificationcenter.Center(&s, notificationcenter.Options{})
 		})
 	}, 520, 440)
 
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("initial open mount scheduled idle frames")
 	}
 	openRest := bellIconPixels(t, tt, 2)
@@ -364,7 +365,7 @@ func TestBellRingsWhileOpenAndComposesMidFlightToggle(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("unread increase while open did not schedule ring")
 	}
 	moved := false
@@ -379,7 +380,7 @@ func TestBellRingsWhileOpenAndComposesMidFlightToggle(t *testing.T) {
 		t.Fatal("bell glyph did not ring while panel was open")
 	}
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("open-state ring never settled")
 	}
 	if !bytes.Equal(openRest, bellIconPixels(t, tt, 3)) {
@@ -387,10 +388,10 @@ func TestBellRingsWhileOpenAndComposesMidFlightToggle(t *testing.T) {
 	}
 
 	// Close, trigger ring, then reopen mid-flight; everything settles to open rest.
-	s.Open = false
+	s.Open.Set(false)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("closing tilt never settled")
 	}
 
@@ -399,10 +400,10 @@ func TestBellRingsWhileOpenAndComposesMidFlightToggle(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Advance(80 * time.Millisecond)
-	s.Open = true
+	s.Open.Set(true)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("mid-flight open during ring never settled")
 	}
 	if !bytes.Equal(openRest, bellIconPixels(t, tt, 4)) {
@@ -412,10 +413,10 @@ func TestBellRingsWhileOpenAndComposesMidFlightToggle(t *testing.T) {
 
 func TestBadgeEnterExitPopAndInterruptions(t *testing.T) {
 	var s notificationcenter.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			notificationcenter.Center(c.Key("bell"), &s, notificationcenter.Options{})
+	tt := tester(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Children(func() {
+			notificationcenter.Center(&s, notificationcenter.Options{})
 		})
 	}, 480, 360)
 
@@ -428,7 +429,7 @@ func TestBadgeEnterExitPopAndInterruptions(t *testing.T) {
 		return tr.Bounds
 	}
 
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("zero-unread initial mount scheduled frames")
 	}
 	if dark, _ := badgeInteriorPixels(tt.Image(), triggerBounds(0), false); dark != 0 {
@@ -440,7 +441,7 @@ func TestBadgeEnterExitPopAndInterruptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("0->1 enter did not schedule motion")
 	}
 	if dark, ink := badgeInteriorPixels(tt.Image(), triggerBounds(1), false); dark == 0 || ink == 0 {
@@ -453,7 +454,7 @@ func TestBadgeEnterExitPopAndInterruptions(t *testing.T) {
 		}
 	}
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("0->1 enter never settled")
 	}
 
@@ -462,7 +463,7 @@ func TestBadgeEnterExitPopAndInterruptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("1->0 exit did not schedule exit animation")
 	}
 	tt.Advance(40 * time.Millisecond)
@@ -470,7 +471,7 @@ func TestBadgeEnterExitPopAndInterruptions(t *testing.T) {
 		t.Fatalf("1->0 exit lost pill or last numeral before midpoint: dark=%d ink=%d", dark, ink)
 	}
 	tt.Advance(250 * time.Millisecond)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("1->0 exit never settled")
 	}
 	if dark, _ := badgeInteriorPixels(tt.Image(), triggerBounds(0), false); dark != 0 {
@@ -496,7 +497,7 @@ func TestBadgeEnterExitPopAndInterruptions(t *testing.T) {
 		t.Fatalf("interrupted exit->enter produced blank initial badge: dark=%d ink=%d", dark, ink)
 	}
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("interrupted exit->enter never settled")
 	}
 }
@@ -504,10 +505,10 @@ func TestBadgeEnterExitPopAndInterruptions(t *testing.T) {
 func TestBadgeMidEnterRollAndWidthExitInterruption(t *testing.T) {
 	t.Run("0-to-1-to-2-preserves-roll", func(t *testing.T) {
 		var s notificationcenter.State
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Padding(24).Children(func() {
-				notificationcenter.Center(c.Key("bell"), &s, notificationcenter.Options{})
+		tt := tester(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Children(func() {
+				notificationcenter.Center(&s, notificationcenter.Options{})
 			})
 		}, 480, 360)
 
@@ -557,7 +558,7 @@ func TestBadgeMidEnterRollAndWidthExitInterruption(t *testing.T) {
 			t.Fatal("1->2 during 0->1 enter snapped straight to settled 2 without rolling")
 		}
 		tt.Advance(time.Second)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("0->1->2 never settled")
 		}
 	})
@@ -567,10 +568,10 @@ func TestBadgeMidEnterRollAndWidthExitInterruption(t *testing.T) {
 		if err := s.SetItems(unreadSnapshot(9)); err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Padding(24).Children(func() {
-				notificationcenter.Center(c.Key("bell"), &s, notificationcenter.Options{})
+		tt := tester(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Children(func() {
+				notificationcenter.Center(&s, notificationcenter.Options{})
 			})
 		}, 480, 360)
 
@@ -628,7 +629,7 @@ func TestBadgeMidEnterRollAndWidthExitInterruption(t *testing.T) {
 			t.Fatalf("9->100->0->1 recovery blank: dark=%d ink=%d", dark, ink)
 		}
 		tt.Advance(time.Second)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("9->100->0->1 never settled")
 		}
 		_, _, finalRect := detectBadgePill(tt.Image(), trBounds(1), false, false)
@@ -654,14 +655,14 @@ func TestBellAndBadgeMotionDormancyAndNoStaleReplay(t *testing.T) {
 			if err := s.SetItems(unreadSnapshot(1)); err != nil {
 				t.Fatal(err)
 			}
-			blocked := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				route := ui.Column(c).Fill().Padding(24).Disabled(blocked && mode == "ancestor-disabled")
+			blocked := ui.NewSignal(false)
+			tt := tester(t, func() {
+				ui.Current().SetTheme(theme.Theme(false))
+				route := ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Disabled(func() bool { return blocked.Get() && mode == "ancestor-disabled" })
 				route.Children(func() {
-					notificationcenter.Center(c.Key("bell"), &s, notificationcenter.Options{
-						Disabled:     blocked && mode == "direct-disabled",
-						ReduceMotion: blocked && mode == "instance-reduce",
+					notificationcenter.Center(&s, notificationcenter.Options{
+						DisabledFunc:     func() bool { return blocked.Get() && mode == "direct-disabled" },
+						ReduceMotionFunc: func() bool { return blocked.Get() && mode == "instance-reduce" },
 					})
 				})
 				if mode == "late-ancestor-disabled" {
@@ -669,7 +670,7 @@ func TestBellAndBadgeMotionDormancyAndNoStaleReplay(t *testing.T) {
 				}
 			}, 480, 360)
 
-			blocked = true
+			blocked.Set(true)
 			switch mode {
 			case "system-reduce":
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -690,7 +691,7 @@ func TestBellAndBadgeMotionDormancyAndNoStaleReplay(t *testing.T) {
 				// Late ancestor disable settles on the follow-up convergence frame.
 				tt.Advance(20 * time.Millisecond)
 			}
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatalf("%s: suppressed unread increase retained pending frames", mode)
 			}
 
@@ -701,12 +702,12 @@ func TestBellAndBadgeMotionDormancyAndNoStaleReplay(t *testing.T) {
 			if mode == "late-ancestor-disabled" {
 				tt.Advance(20 * time.Millisecond)
 			}
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatalf("%s: suppressed zero transition retained pending frames", mode)
 			}
 
 			// Re-enable motion without changing count: must not replay stale ring or badge enter.
-			blocked = false
+			blocked.Set(false)
 			switch mode {
 			case "system-reduce":
 				tt.SetPreferences(ui.Preferences{})
@@ -721,7 +722,7 @@ func TestBellAndBadgeMotionDormancyAndNoStaleReplay(t *testing.T) {
 				// One convergence pass clears the watched late-disabled flag while badge is hidden.
 				tt.Frame()
 			}
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatalf("%s: restoring availability replayed stale motion", mode)
 			}
 
@@ -730,11 +731,11 @@ func TestBellAndBadgeMotionDormancyAndNoStaleReplay(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if !tt.FramePending() {
+			if !tt.FrameRequested() {
 				t.Fatalf("%s: fresh arrival after restoring availability failed to animate", mode)
 			}
 			tt.Advance(time.Second)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatalf("%s: fresh arrival after restoration failed to settle", mode)
 			}
 		})
@@ -747,12 +748,12 @@ func TestLateAncestorReenableWithSameFrameArrivalAnimates(t *testing.T) {
 		if err := s.SetItems(unreadSnapshot(1)); err != nil {
 			t.Fatal(err)
 		}
-		blocked := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			route := ui.Column(c).Fill().Padding(24)
+		blocked := ui.NewSignal(false)
+		tt := tester(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			route := ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24))
 			route.Children(func() {
-				notificationcenter.Center(c.Key("bell"), &s, notificationcenter.Options{})
+				notificationcenter.Center(&s, notificationcenter.Options{})
 			})
 			route.Disabled(blocked)
 		}, 480, 360)
@@ -760,7 +761,7 @@ func TestLateAncestorReenableWithSameFrameArrivalAnimates(t *testing.T) {
 		rest := bellIconPixels(t, tt, 1)
 
 		// Enter late-disabled state and drive count to zero while disabled.
-		blocked = true
+		blocked.Set(true)
 		if err := s.SetItems(unreadSnapshot(2)); err != nil {
 			t.Fatal(err)
 		}
@@ -771,17 +772,17 @@ func TestLateAncestorReenableWithSameFrameArrivalAnimates(t *testing.T) {
 		}
 		tt.Frame()
 		tt.Advance(20 * time.Millisecond)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("late-disabled state retained pending frames")
 		}
 
 		// Re-enable the late ancestor and deliver 0 -> 1 on the same frame.
-		blocked = false
+		blocked.Set(false)
 		if err := s.SetItems(unreadSnapshot(1)); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if !tt.FramePending() {
+		if !tt.FrameRequested() {
 			t.Fatal("same-frame late-ancestor re-enable + 0->1 did not schedule animation")
 		}
 		// Once the follow-up enter frame runs, both bell and badge animate smoothly.
@@ -794,7 +795,7 @@ func TestLateAncestorReenableWithSameFrameArrivalAnimates(t *testing.T) {
 			t.Fatal("same-frame late-ancestor re-enable + 0->1 dropped bell ring")
 		}
 		tt.Advance(time.Second)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("same-frame late-ancestor re-enable + 0->1 never settled")
 		}
 	})
@@ -804,12 +805,12 @@ func TestLateAncestorReenableWithSameFrameArrivalAnimates(t *testing.T) {
 		if err := s.SetItems(unreadSnapshot(9)); err != nil {
 			t.Fatal(err)
 		}
-		blocked := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			route := ui.Column(c).Fill().Padding(24)
+		blocked := ui.NewSignal(false)
+		tt := tester(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			route := ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24))
 			route.Children(func() {
-				notificationcenter.Center(c.Key("bell"), &s, notificationcenter.Options{})
+				notificationcenter.Center(&s, notificationcenter.Options{})
 			})
 			route.Disabled(blocked)
 		}, 480, 360)
@@ -818,7 +819,7 @@ func TestLateAncestorReenableWithSameFrameArrivalAnimates(t *testing.T) {
 		_, _, rect9 := detectBadgePill(tt.Image(), tr9.Bounds, false, false)
 
 		// Enter late-disabled state via a suppressed arrival, then stay at 9.
-		blocked = true
+		blocked.Set(true)
 		if err := s.SetItems(unreadSnapshot(10)); err != nil {
 			t.Fatal(err)
 		}
@@ -829,17 +830,17 @@ func TestLateAncestorReenableWithSameFrameArrivalAnimates(t *testing.T) {
 		}
 		tt.Frame()
 		tt.Advance(20 * time.Millisecond)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("late-disabled 9 state retained pending frames")
 		}
 
 		// Re-enable and increase 9 -> 10 on the same frame.
-		blocked = false
+		blocked.Set(false)
 		if err := s.SetItems(unreadSnapshot(10)); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if !tt.FramePending() {
+		if !tt.FrameRequested() {
 			t.Fatal("same-frame re-enable 9->10 did not schedule animation")
 		}
 		tt.Advance(45 * time.Millisecond)
@@ -849,7 +850,7 @@ func TestLateAncestorReenableWithSameFrameArrivalAnimates(t *testing.T) {
 			t.Fatalf("same-frame re-enable 9->10 badge blank: dark=%d ink=%d", dark, ink)
 		}
 		tt.Advance(time.Second)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("same-frame re-enable 9->10 never settled")
 		}
 		_, _, rect10 := detectBadgePill(tt.Image(), tr10.Bounds, false, false)
@@ -865,13 +866,13 @@ func TestOffscreenScrollClipAndMidRingUnmountSettle(t *testing.T) {
 		if err := s.SetItems(unreadSnapshot(1)); err != nil {
 			t.Fatal(err)
 		}
-		var scroll ui.ScrollState
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Scroll(c).Size(320, 160).TrackScroll(&scroll).Children(func() {
-				ui.Column(c).FillWidth().Padding(16).Gap(12).Children(func() {
-					notificationcenter.Center(c.Key("bell"), &s, notificationcenter.Options{})
-					ui.Box(c).Size(100, 600)
+		scroll := ui.NewScrollState()
+		tt := tester(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			ui.ScrollView().Style(st.Size(320, 160)).TrackScroll(scroll).Children(func() {
+				ui.Column().Style(st.Width(st.Fill)).Style(st.Padding(16)).Style(st.Gap(12)).Children(func() {
+					notificationcenter.Center(&s, notificationcenter.Options{})
+					ui.Box().Style(st.Size(100, 600))
 				})
 			})
 		}, 360, 200)
@@ -884,10 +885,10 @@ func TestOffscreenScrollClipAndMidRingUnmountSettle(t *testing.T) {
 		}
 		tt.Frame()
 		tt.Advance(40 * time.Millisecond)
-		scroll.Y = 300
+		scroll.ScrollTo(0, 300)
 		tt.Frame()
 		tt.Advance(20 * time.Millisecond)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("offscreen bell retained animation frames after scrolling out")
 		}
 
@@ -896,9 +897,9 @@ func TestOffscreenScrollClipAndMidRingUnmountSettle(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		scroll.Y = 0
+		scroll.ScrollTo(0, 0)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("scrolling bell back into view replayed stale offscreen ring")
 		}
 		if !bytes.Equal(rest, bellIconPixels(t, tt, 4)) {
@@ -910,11 +911,11 @@ func TestOffscreenScrollClipAndMidRingUnmountSettle(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if !tt.FramePending() {
+		if !tt.FrameRequested() {
 			t.Fatal("fresh arrival after scrolling back onscreen did not animate")
 		}
 		tt.Advance(time.Second)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("onscreen ring after scroll recovery never settled")
 		}
 	})
@@ -924,22 +925,22 @@ func TestOffscreenScrollClipAndMidRingUnmountSettle(t *testing.T) {
 		if err := s.SetItems(unreadSnapshot(2)); err != nil {
 			t.Fatal(err)
 		}
-		var scroll ui.ScrollState
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Scroll(c).Size(320, 160).TrackScroll(&scroll).Children(func() {
-				ui.Column(c).FillWidth().Padding(16).Gap(12).Children(func() {
-					notificationcenter.Center(c.Key("bell"), &s, notificationcenter.Options{})
-					ui.Box(c).Size(100, 600)
+		scroll := ui.NewScrollState()
+		tt := tester(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			ui.ScrollView().Style(st.Size(320, 160)).TrackScroll(scroll).Children(func() {
+				ui.Column().Style(st.Width(st.Fill)).Style(st.Padding(16)).Style(st.Gap(12)).Children(func() {
+					notificationcenter.Center(&s, notificationcenter.Options{})
+					ui.Box().Style(st.Size(100, 600))
 				})
 			})
 		}, 360, 200)
 
 		// Scroll just past the top badge (pill spans y=11..29) while leaving the
 		// lower edge of the 40-DIP trigger (ends at y=56) still inside the viewport.
-		scroll.Y = 40
+		scroll.ScrollTo(0, 40)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("static partially clipped trigger scheduled frames")
 		}
 
@@ -949,7 +950,7 @@ func TestOffscreenScrollClipAndMidRingUnmountSettle(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("clipped-off badge spun exit frames while only trigger lower edge remained visible")
 		}
 	})
@@ -959,13 +960,13 @@ func TestOffscreenScrollClipAndMidRingUnmountSettle(t *testing.T) {
 		if err := s.SetItems(unreadSnapshot(1)); err != nil {
 			t.Fatal(err)
 		}
-		mounted := true
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Padding(24).Children(func() {
-				if mounted {
-					notificationcenter.Center(c.Key("bell"), &s, notificationcenter.Options{})
-				}
+		mounted := ui.NewSignal(true)
+		tt := tester(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Children(func() {
+				ui.Show(mounted, func() {
+					notificationcenter.Center(&s, notificationcenter.Options{})
+				})
 			})
 		}, 480, 360)
 
@@ -976,15 +977,15 @@ func TestOffscreenScrollClipAndMidRingUnmountSettle(t *testing.T) {
 		tt.Frame()
 		tt.Advance(50 * time.Millisecond)
 
-		mounted = false
+		mounted.Set(false)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("unmounting ringing bell left pending frames")
 		}
 
-		mounted = true
+		mounted.Set(true)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Fatal("remounting bell after mid-ring unmount resumed stale animation")
 		}
 		if !bytes.Equal(rest, bellIconPixels(t, tt, 2)) {
@@ -1008,10 +1009,10 @@ func TestBellAndBadgeMotionAcrossAppearances(t *testing.T) {
 			if err := s.SetItems(unreadSnapshot(1)); err != nil {
 				t.Fatal(err)
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(24).Background(app.Tokens().Surface.Canvas).Children(func() {
-					notificationcenter.Center(c.Key("bell"), &s, notificationcenter.Options{})
+			tt := tester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Style(st.Background(app.Tokens().Surface.Canvas)).Children(func() {
+					notificationcenter.Center(&s, notificationcenter.Options{})
 				})
 			}, 480, 360)
 
@@ -1030,7 +1031,7 @@ func TestBellAndBadgeMotionAcrossAppearances(t *testing.T) {
 				t.Fatalf("mode %v: badge not visible during pop (pill=%d ink=%d)", tc.mode, pill, ink)
 			}
 			tt.Advance(time.Second)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatalf("mode %v: animation never settled", tc.mode)
 			}
 			if !bytes.Equal(rest, bellIconPixels(t, tt, 2)) {

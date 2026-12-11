@@ -3,35 +3,36 @@ package commandpalette_test
 import (
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCommandPaletteMultiTokenFilteringAndNoIconAlignment(t *testing.T) {
-	state := commandpalette.State{Open: true, Query: "dark theme"}
+	state := commandpalette.State{Open: ui.NewSignal(true), Query: ui.NewSignal("dark theme")}
 	items := []commandpalette.Item{
 		{ID: "theme-dark", Group: "Appearance", Label: "Switch Theme", Detail: "Enable dark workspace mode"},
 		{ID: "theme-light", Group: "Appearance", Label: "Switch Theme", Detail: "Enable light workspace mode"},
 		{ID: "open-file", Group: "Files", Label: "Open File", Detail: "Browse local workspace"},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		ui.Box(c).Fill().Background(theme.TokensOf(c).Surface.Canvas).Children(func() {
-			commandpalette.Palette(c, &state, items, commandpalette.Options{
+	tt := tester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		ui.Box().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Background((*theme.TokensOf().Peek()).Surface.Canvas)).Children(func() {
+			commandpalette.Palette(&state, items, commandpalette.Options{
 				Title: "Commands",
 			})
 		})
-	}, 720, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, 720, 480, true)
 	tt.Frame()
 	tt.Frame()
 
-	darkOpt, okDark := tt.AccessByRole(ui.RoleOption, "Switch Theme")
+	darkOpt, okDark := tt.AccessByRole(ui.RoleListItem, "Switch Theme")
 	if !okDark {
 		t.Fatal("multi-token query failed to match Switch Theme (dark)")
 	}
-	if _, okOpen := tt.AccessByRole(ui.RoleOption, "Open File"); okOpen {
+	if _, okOpen := tt.AccessByRole(ui.RoleListItem, "Open File"); okOpen {
 		t.Fatal("multi-token query unexpectedly kept Open File")
 	}
 	// Without leading icons on any visible item, text should start near the row's left padding rather than reserving a blank icon slot.
@@ -45,7 +46,7 @@ func TestCommandPaletteMultiTokenFilteringAndNoIconAlignment(t *testing.T) {
 }
 
 func TestCommandPaletteNarrowWrappedDetailsNoHalfClippedBottomRow(t *testing.T) {
-	state := commandpalette.State{Open: true}
+	state := commandpalette.State{Open: ui.NewSignal(true)}
 	items := []commandpalette.Item{
 		{ID: "a", Group: "Workspace Actions", Label: "Synchronize Workspace Configuration", Detail: "Applies pending workspace settings, refreshes cached token palettes, and validates local overrides across active views."},
 		{ID: "b", Group: "Workspace Actions", Label: "Inspect Active Keybindings", Detail: "Displays resolved keyboard chords, conflict status, and active scope filters for the current window."},
@@ -55,27 +56,27 @@ func TestCommandPaletteNarrowWrappedDetailsNoHalfClippedBottomRow(t *testing.T) 
 		{ID: "f", Group: "Navigation", Label: "Reset Layout Dimensions", Detail: "Restores sidebar, tool panel, and reading column widths back to their default desktop proportions."},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		ui.Box(c).Fill().Background(theme.TokensOf(c).Surface.Canvas).Children(func() {
-			commandpalette.Palette(c, &state, items, commandpalette.Options{
+	tt := tester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Box().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Background((*theme.TokensOf().Peek()).Surface.Canvas)).Children(func() {
+			commandpalette.Palette(&state, items, commandpalette.Options{
 				Title:     "Commands",
 				Width:     360,
 				MaxHeight: 340,
 			})
 		})
-	}, 420, 460, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, 420, 460, true)
 	tt.Frame()
 	tt.Frame()
 	tt.Frame()
 
-	list, ok := tt.AccessByRole(ui.RoleListBox, "Commands")
+	list, ok := tt.AccessByRole(ui.RoleList, "Commands")
 	if !ok {
 		t.Fatal("missing Commands listbox")
 	}
 	visibleCount := 0
 	for _, it := range items {
-		opt, ok := tt.AccessByRole(ui.RoleOption, it.Label)
+		opt, ok := tt.AccessByRole(ui.RoleListItem, it.Label)
 		if !ok || opt.Offscreen {
 			continue
 		}

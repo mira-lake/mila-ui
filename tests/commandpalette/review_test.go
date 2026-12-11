@@ -6,6 +6,7 @@ import (
 	"testing"
 	"weak"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 )
@@ -13,35 +14,38 @@ import (
 func TestSearchFieldsAndLiveReplacement(t *testing.T) {
 	for _, query := range []string{" ALPHA\tBeTa\nGAMMA delta DOC-42 ", "中文 beta"} {
 		t.Run(query, func(t *testing.T) {
-			s := commandpalette.State{Open: true, Query: query}
+			s := commandpalette.State{Open: ui.NewSignal(true), Query: ui.NewSignal(query)}
 			items := []commandpalette.Item{
 				{ID: "alpha", Label: "中文 Beta", Detail: "Gamma", Keywords: "Delta", Meta: "DOC-42"},
 				{ID: "other", Label: "Beta"},
 			}
 			var chosen []string
-			tt := ui.NewTester(func(c *ui.Context) {
-				commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands", OnChoose: func(id string) {
-					if s.Open {
+			revision := ui.NewSignal(0)
+			publish := func() { revision.Update(func(i int) int { return i + 1 }) }
+			tt := tester(t, func() {
+				commandpalette.Palette(&s, nil, commandpalette.Options{ItemsFunc: func() []commandpalette.Item { revision.Get(); return items }, Title: "Commands", OnChoose: func(id string) {
+					if s.Open.Peek() {
 						t.Error("callback preceded dismissal")
 					}
 					chosen = append(chosen, id)
 				}})
 			}, 600, 500)
-			if _, ok := tt.AccessByRole(ui.RoleOption, "中文 Beta"); !ok {
+			if _, ok := tt.AccessByRole(ui.RoleListItem, "中文 Beta"); !ok {
 				t.Fatal("searched fields did not match")
 			}
-			if _, ok := tt.AccessByRole(ui.RoleOption, "Beta"); ok {
+			if _, ok := tt.AccessByRole(ui.RoleListItem, "Beta"); ok {
 				t.Fatal("query words did not AND")
 			}
 			// Mutating the existing backing array must take effect without an identity change.
 			items[0].Meta = "removed"
 			items[0].Label = "Replaced"
+			publish()
 			tt.Frame()
 			tt.Key(0, ui.KeyEnter)
 			if len(chosen) != 0 {
 				t.Fatal("stale result invoked")
 			}
-			s.Query = "replaced"
+			s.Query.Set("replaced")
 			tt.Frame()
 			tt.Key(0, ui.KeyEnter)
 			tt.Frame()
@@ -63,35 +67,38 @@ func TestSameQueryTracksEditedSearchFields(t *testing.T) {
 	}
 	for field, set := range fields {
 		t.Run(field, func(t *testing.T) {
-			s := commandpalette.State{Open: true, Query: "café"}
+			s := commandpalette.State{Open: ui.NewSignal(true), Query: ui.NewSignal("café")}
 			items := []commandpalette.Item{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}
 			set(&items[0], "CAFÉ 1")
 			var chosen []string
-			tt := ui.NewTester(func(c *ui.Context) {
-				commandpalette.Palette(c, &s, items, commandpalette.Options{OnChoose: func(id string) { chosen = append(chosen, id) }})
+			revision := ui.NewSignal(0)
+			publish := func() { revision.Update(func(i int) int { return i + 1 }) }
+			tt := tester(t, func() {
+				commandpalette.Palette(&s, nil, commandpalette.Options{ItemsFunc: func() []commandpalette.Item { revision.Get(); return items }, OnChoose: func(id string) { chosen = append(chosen, id) }})
 			}, 600, 500)
-			if first, ok := tt.AccessByRole(ui.RoleOption, items[0].Label); !ok || !first.Selected {
+			if first, ok := tt.AccessByRole(ui.RoleListItem, items[0].Label); !ok || !first.Selected {
 				t.Fatal("initial match was not selected")
 			}
 			set(&items[0], "Retired")
 			set(&items[1], "CAFÉ 2")
+			publish()
 			tt.Frame()
-			if _, ok := tt.AccessByRole(ui.RoleOption, items[0].Label); ok {
+			if _, ok := tt.AccessByRole(ui.RoleListItem, items[0].Label); ok {
 				t.Fatal("edited nonmatching item remained visible")
 			}
-			if next, ok := tt.AccessByRole(ui.RoleOption, items[1].Label); !ok || !next.Selected {
+			if next, ok := tt.AccessByRole(ui.RoleListItem, items[1].Label); !ok || !next.Selected {
 				t.Fatal("new match was not selected")
 			}
 			tt.Key(0, ui.KeyEnter)
-			if s.Open || len(chosen) != 1 || chosen[0] != items[1].ID {
-				t.Fatalf("after editing %s: open=%t choices=%v", field, s.Open, chosen)
+			if s.Open.Peek() || len(chosen) != 1 || chosen[0] != items[1].ID {
+				t.Fatalf("after editing %s: open=%t choices=%v", field, s.Open.Peek(), chosen)
 			}
 		})
 	}
 }
 
 func TestHostResultsReadCurrentItemsAndAction(t *testing.T) {
-	s := commandpalette.State{Open: true, Query: "unrelated"}
+	s := commandpalette.State{Open: ui.NewSignal(true), Query: ui.NewSignal("unrelated")}
 	items := []commandpalette.Item{
 		{ID: "a", Label: "First", Group: "Actions", Shortcut: []string{"F2"}},
 		{ID: "b", Label: "Second", Group: "Actions"},
@@ -99,69 +106,78 @@ func TestHostResultsReadCurrentItemsAndAction(t *testing.T) {
 	o := commandpalette.Options{Title: "Commands", HostFiltered: true, OnChoose: func(id string) {
 		t.Errorf("retired handler received %q", id)
 	}}
-	tt := ui.NewTester(func(c *ui.Context) { commandpalette.Palette(c, &s, items, o) }, 640, 500)
+	opts, publish := bindCatalog(&items, &o)
+	tt := tester(t, func() { commandpalette.Palette(&s, nil, opts) }, 640, 500)
 	if !tt.HasText("F2") || !tt.HasText("Actions") {
 		t.Fatal("initial shortcut or heading missing")
 	}
 	// A host may supply a fresh slice with the same result membership.
 	items = append([]commandpalette.Item(nil), items...)
 	items[0].Shortcut = []string{"F6"}
+	publish()
 	tt.Frame()
 	if !tt.HasText("F6") || tt.HasText("F2") {
 		t.Fatal("shortcut read from previous catalog")
 	}
 	items[0].Shortcut[0] = "F8"
+	publish()
 	tt.Frame()
 	if !tt.HasText("F8") || tt.HasText("F6") {
 		t.Fatal("in-place shortcut edit did not reach the keycap")
 	}
 	items[0].Label, items[0].Detail, items[0].Meta = "Renamed", "New detail", "DOC-7"
 	items[0].Disabled = true
+	publish()
 	tt.Frame()
-	first, ok := tt.AccessByRole(ui.RoleOption, "Renamed")
+	first, ok := tt.AccessByRole(ui.RoleListItem, "Renamed")
 	if !ok || !first.Disabled || first.Selected || first.Description != "New detail" || !tt.HasText("DOC-7") || tt.HasText("First") {
 		t.Fatalf("edited row: %+v, text %v", first, tt.Texts())
 	}
-	if second, ok := tt.AccessByRole(ui.RoleOption, "Second"); !ok || !second.Selected || !tt.Focused("Commands") {
+	if second, ok := tt.AccessByRole(ui.RoleListItem, "Second"); !ok || !second.Selected || !tt.Focused("Commands") {
 		t.Fatal("disabling the active item lost the next choice or editor focus")
 	}
-	tt.ClickAt(first.Bounds.X+first.Bounds.W/2, first.Bounds.Y+first.Bounds.H/2)
-	if !s.Open {
+	tt.ClickAt(ui.Point{X: first.Bounds.X + first.Bounds.W/2, Y: first.Bounds.Y + first.Bounds.H/2})
+	if !s.Open.Peek() {
 		t.Fatal("disabled option dismissed the palette")
 	}
 	items[1].ID, items[1].Group = "updated", "Documents"
+	publish()
 	tt.Frame()
 	if !tt.HasText("Documents") {
 		t.Fatal("edited group heading missing")
 	}
 	var chosen []string
 	o.OnChoose = func(id string) { chosen = append(chosen, id) }
+	publish()
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
-	if s.Open || len(chosen) != 1 || chosen[0] != "updated" {
-		t.Fatalf("updated command: open=%t choices=%v", s.Open, chosen)
+	if s.Open.Peek() || len(chosen) != 1 || chosen[0] != "updated" {
+		t.Fatalf("updated command: open=%t choices=%v", s.Open.Peek(), chosen)
 	}
 }
 
 func TestFirstDuplicateOwnsSearchAndGroup(t *testing.T) {
-	s := commandpalette.State{Open: true, Query: "guide"}
+	s := commandpalette.State{Open: ui.NewSignal(true), Query: ui.NewSignal("guide")}
 	items := []commandpalette.Item{
 		{ID: "shared", Label: "Archived", Group: "Archive"},
 		{ID: "shared", Label: "Guide", Group: "Documents"},
 	}
 	var chosen []string
 	o := commandpalette.Options{OnChoose: func(id string) { chosen = append(chosen, id) }}
-	tt := ui.NewTester(func(c *ui.Context) { commandpalette.Palette(c, &s, items, o) }, 600, 500)
+	opts, publish := bindCatalog(&items, &o)
+	tt := tester(t, func() { commandpalette.Palette(&s, nil, opts) }, 600, 500)
 	if tt.HasText("Guide") || tt.HasText("Documents") || tt.HasText("Archive") {
 		t.Fatal("a filtered ID contributed a duplicate or a heading")
 	}
 	o.HostFiltered = true
+	publish()
 	tt.Frame()
 	if !tt.HasText("Archived") || !tt.HasText("Archive") || tt.HasText("Guide") {
 		t.Fatal("host-filtered results lost the first occurrence")
 	}
 	o.HostFiltered = false
 	items[0], items[1] = items[1], items[0]
+	publish()
 	tt.Frame()
 	if !tt.HasText("Guide") || !tt.HasText("Documents") || tt.HasText("Archive") {
 		t.Fatal("headings or results did not follow the reordered items")
@@ -169,15 +185,15 @@ func TestFirstDuplicateOwnsSearchAndGroup(t *testing.T) {
 	if err := tt.Click("Guide"); err != nil {
 		t.Fatal(err)
 	}
-	if s.Open || len(chosen) != 1 || chosen[0] != "shared" {
-		t.Fatalf("pointer choice after reorder: open=%t choices=%v", s.Open, chosen)
+	if s.Open.Peek() || len(chosen) != 1 || chosen[0] != "shared" {
+		t.Fatalf("pointer choice after reorder: open=%t choices=%v", s.Open.Peek(), chosen)
 	}
 }
 
 func TestRemovedCatalogReleasedWhileOpen(t *testing.T) {
 	for _, mode := range []string{"smaller", "miss", "empty", "loading", "error"} {
 		t.Run(mode, func(t *testing.T) {
-			s := commandpalette.State{Open: true, Query: "project"}
+			s := commandpalette.State{Open: ui.NewSignal(true), Query: ui.NewSignal("project")}
 			items := make([]commandpalette.Item, 1000)
 			for i := range items {
 				items[i] = commandpalette.Item{ID: fmt.Sprint(i), Label: "Open project"}
@@ -186,7 +202,8 @@ func TestRemovedCatalogReleasedWhileOpen(t *testing.T) {
 			items[len(items)-1].Shortcut = []string{"F2", "F3"}
 			shortcut := weak.Make(&items[len(items)-1].Shortcut[0])
 			o := commandpalette.Options{}
-			tt := ui.NewTester(func(c *ui.Context) { commandpalette.Palette(c, &s, items, o) }, 600, 500)
+			opts, publish := bindCatalog(&items, &o)
+			tt := tester(t, func() { commandpalette.Palette(&s, nil, opts) }, 600, 500)
 			if !tt.HasText("Open project") {
 				t.Fatal("catalog did not open")
 			}
@@ -201,6 +218,7 @@ func TestRemovedCatalogReleasedWhileOpen(t *testing.T) {
 			case "error":
 				o.Error = "Unavailable"
 			}
+			publish()
 			tt.Frame()
 			tt.Frame()
 			runtime.GC()
@@ -221,15 +239,15 @@ func BenchmarkPaletteFrame(b *testing.B) {
 	}
 	for _, mode := range []string{"closed", "miss", "match", "loading", "error", "host"} {
 		b.Run(mode, func(b *testing.B) {
-			s := commandpalette.State{Open: mode != "closed", Query: "PROJECT guide"}
+			s := commandpalette.State{Open: ui.NewSignal(mode != "closed"), Query: ui.NewSignal("PROJECT guide")}
 			o := commandpalette.Options{Title: "Commands", Loading: mode == "loading", HostFiltered: mode == "host"}
 			if mode == "miss" {
-				s.Query = "not-present"
+				s.Query.Set("not-present")
 			}
 			if mode == "error" {
 				o.Error = "Unavailable"
 			}
-			tt := ui.NewTester(func(c *ui.Context) { commandpalette.Palette(c, &s, items, o) }, 800, 640)
+			tt := tester(b, func() { commandpalette.Palette(&s, items, o) }, 800, 640)
 			tt.Frame()
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -247,16 +265,26 @@ func TestUnavailableResultsDoNotScanItems(t *testing.T) {
 	}
 	for _, mode := range []string{"closed", "loading", "error"} {
 		t.Run(mode, func(t *testing.T) {
-			s := commandpalette.State{Open: mode != "closed", Query: "PROJECT"}
+			s := commandpalette.State{Open: ui.NewSignal(mode != "closed"), Query: ui.NewSignal("PROJECT")}
 			o := commandpalette.Options{Loading: mode == "loading"}
 			if mode == "error" {
 				o.Error = "Unavailable"
 			}
 			var current []commandpalette.Item
-			tt := ui.NewTester(func(c *ui.Context) { commandpalette.Palette(c, &s, current, o) }, 800, 640)
+			reads := 0
+			revision := ui.NewSignal(0)
+			publish := func() { revision.Update(func(i int) int { return i + 1 }) }
+			tt := tester(t, func() {
+				commandpalette.Palette(&s, nil, commandpalette.Options{Loading: o.Loading, Error: o.Error, ItemsFunc: func() []commandpalette.Item { reads++; revision.Get(); return current }})
+			}, 800, 640)
 			empty := testing.AllocsPerRun(10, tt.Frame)
 			current = items
+			publish()
+			tt.Frame()
 			full := testing.AllocsPerRun(10, tt.Frame)
+			if reads != 0 {
+				t.Fatalf("unavailable results read the catalog %d times", reads)
+			}
 			if full > empty+10 {
 				t.Fatalf("unavailable results allocate with item count: empty=%g full=%g", empty, full)
 			}
@@ -264,21 +292,20 @@ func TestUnavailableResultsDoNotScanItems(t *testing.T) {
 	}
 }
 
-func TestWavePaletteScopeDismissal(t *testing.T) {
+func TestPaletteScopeDismissal(t *testing.T) {
 	for _, cause := range []string{"window", "route", "disabled", "unmount", "replacement"} {
 		t.Run(cause, func(t *testing.T) {
-			first := commandpalette.State{Open: true, Query: "alpha"}
-			second := commandpalette.State{Open: true, Query: "beta"}
-			current := &first
-			var hidden, disabled, unmounted bool
+			first := commandpalette.State{Open: ui.NewSignal(true), Query: ui.NewSignal("alpha")}
+			second := commandpalette.State{Open: ui.NewSignal(true), Query: ui.NewSignal("beta")}
+			current := ui.NewSignal(&first)
+			hidden, disabled, mounted := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(true)
 			calls := 0
 			items := []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Hidden(hidden).Disabled(disabled).Children(func() {
-					if !unmounted {
-						c.Key("commands")
-						commandpalette.Palette(c, current, items, commandpalette.Options{Title: "Commands", OnChoose: func(string) { calls++ }})
-					}
+			tt := tester(t, func() {
+				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Hidden(hidden).Disabled(disabled).Children(func() {
+					ui.Show(mounted, func() {
+						commandpalette.Palette(nil, items, commandpalette.Options{StateFunc: current.Get, Title: "Commands", OnChoose: func(string) { calls++ }})
+					})
 				})
 			}, 600, 450)
 			if !tt.Focused("Commands") {
@@ -287,23 +314,23 @@ func TestWavePaletteScopeDismissal(t *testing.T) {
 			switch cause {
 			case "window":
 				tt.SetWindowHidden(true)
-				if first.Open {
+				if first.Open.Peek() {
 					t.Fatal("window hide did not dismiss palette")
 				}
 				tt.SetWindowHidden(false)
 			case "route":
-				hidden = true
+				hidden.Set(true)
 			case "disabled":
-				disabled = true
+				disabled.Set(true)
 			case "unmount":
-				unmounted = true
+				mounted.Set(false)
 			case "replacement":
-				current = &second
+				current.Set(&second)
 			}
 			tt.Frame()
 			tt.Frame()
-			if first.Open || first.Query != "alpha" || calls != 0 {
-				t.Fatalf("retired palette open=%t query=%q callbacks=%d", first.Open, first.Query, calls)
+			if first.Open.Peek() || first.Query.Peek() != "alpha" || calls != 0 {
+				t.Fatalf("retired palette open=%t query=%q callbacks=%d", first.Open.Peek(), first.Query.Peek(), calls)
 			}
 			_, visible := tt.AccessByRole(ui.RoleDialog, "Commands")
 			if visible != (cause == "replacement") {
@@ -311,70 +338,70 @@ func TestWavePaletteScopeDismissal(t *testing.T) {
 			}
 			if cause == "replacement" {
 				tt.Key(0, ui.KeyEnter)
-				if second.Open || calls != 1 {
-					t.Fatalf("replacement did not receive input: open=%t callbacks=%d", second.Open, calls)
+				if second.Open.Peek() || calls != 1 {
+					t.Fatalf("replacement did not receive input: open=%t callbacks=%d", second.Open.Peek(), calls)
 				}
 			}
 		})
 	}
 }
 
-func TestWavePaletteReentrantReopen(t *testing.T) {
-	s := commandpalette.State{Open: true}
+func TestPaletteReentrantReopen(t *testing.T) {
+	s := commandpalette.State{Open: ui.NewSignal(true)}
 	var chosen []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		commandpalette.Palette(c, &s, []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}},
+	tt := tester(t, func() {
+		commandpalette.Palette(&s, []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}},
 			commandpalette.Options{Title: "Commands", OnChoose: func(id string) {
-				if s.Open {
+				if s.Open.Peek() {
 					t.Error("palette still open in callback")
 				}
 				chosen = append(chosen, id)
-				s.Open = len(chosen) == 1
+				s.Open.Set(len(chosen) == 1)
 			}})
 	}, 600, 450)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if len(chosen) != 1 || chosen[0] != "b" || !s.Open || !tt.Focused("Commands") {
-		t.Fatalf("reentrant reopening failed: chosen=%v open=%t", chosen, s.Open)
+	if len(chosen) != 1 || chosen[0] != "b" || !s.Open.Peek() || !tt.Focused("Commands") {
+		t.Fatalf("reentrant reopening failed: chosen=%v open=%t", chosen, s.Open.Peek())
 	}
 	tt.Key(0, ui.KeyEnter)
-	if len(chosen) != 2 || chosen[1] != "a" || s.Open {
-		t.Fatalf("new opening inherited previous navigation: chosen=%v open=%t", chosen, s.Open)
+	if len(chosen) != 2 || chosen[1] != "a" || s.Open.Peek() {
+		t.Fatalf("new opening inherited previous navigation: chosen=%v open=%t", chosen, s.Open.Peek())
 	}
 }
 
-func TestWavePaletteIMECommit(t *testing.T) {
-	s := commandpalette.State{Open: true}
+func TestPaletteIMECommit(t *testing.T) {
+	s := commandpalette.State{Open: ui.NewSignal(true)}
 	chosen := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		commandpalette.Palette(c, &s, []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}},
+	tt := tester(t, func() {
+		commandpalette.Palette(&s, []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}},
 			commandpalette.Options{Title: "Commands", OnChoose: func(id string) { chosen = id }})
 	}, 600, 450)
 	tt.Compose("Beta", 4)
 	tt.Key(0, ui.KeyEnter)
-	if !s.Open || s.Query != "" || chosen != "" {
+	if !s.Open.Peek() || s.Query.Peek() != "" || chosen != "" {
 		t.Fatal("composition Enter reached the command palette")
 	}
 	tt.Type("Beta")
-	if !s.Open || s.Query != "Beta" || chosen != "" {
-		t.Fatalf("IME commit invoked a command: open=%t query=%q chosen=%q", s.Open, s.Query, chosen)
+	if !s.Open.Peek() || s.Query.Peek() != "Beta" || chosen != "" {
+		t.Fatalf("IME commit invoked a command: open=%t query=%q chosen=%q", s.Open.Peek(), s.Query.Peek(), chosen)
 	}
 	tt.Key(0, ui.KeyEnter)
-	if s.Open || chosen != "b" {
-		t.Fatalf("explicit Enter failed: open=%t chosen=%q", s.Open, chosen)
+	if s.Open.Peek() || chosen != "b" {
+		t.Fatalf("explicit Enter failed: open=%t chosen=%q", s.Open.Peek(), chosen)
 	}
 }
 
-func TestWavePaletteInvalidIDs(t *testing.T) {
+func TestPaletteInvalidIDs(t *testing.T) {
 	defer func() {
 		if failure := recover(); failure != nil {
 			t.Errorf("invalid catalog panicked: %v", failure)
 		}
 	}()
-	s := commandpalette.State{Open: true}
+	s := commandpalette.State{Open: ui.NewSignal(true)}
 	chosen := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		commandpalette.Palette(c, &s, []commandpalette.Item{
+	tt := tester(t, func() {
+		commandpalette.Palette(&s, []commandpalette.Item{
 			{Label: "Missing ID"},
 			{ID: "a", Label: "Alpha", Disabled: true},
 			{ID: "a", Label: "Conflicting Alpha"},
@@ -385,7 +412,7 @@ func TestWavePaletteInvalidIDs(t *testing.T) {
 		t.Fatalf("invalid results remained available: %v", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnter)
-	if chosen != "b" || s.Open {
-		t.Fatalf("invalid item shadowed the available command: chosen=%q open=%t", chosen, s.Open)
+	if chosen != "b" || s.Open.Peek() {
+		t.Fatalf("invalid item shadowed the available command: chosen=%q open=%t", chosen, s.Open.Peek())
 	}
 }

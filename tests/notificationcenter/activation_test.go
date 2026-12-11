@@ -6,34 +6,38 @@ import (
 	"testing"
 	"time"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
 )
 
 type actionCenter struct {
-	state      notificationcenter.State
-	tester     *ui.Tester
-	afterBuild func()
-	actions    []string
-	intents    []notificationcenter.Intent
+	state     notificationcenter.State
+	tester    *ui.Tester
+	onRelease func()
+	actions   []string
+	intents   []notificationcenter.Intent
 }
 
 func newActionCenter(t *testing.T, a, b notificationcenter.Item) *actionCenter {
 	t.Helper()
 	f := &actionCenter{}
 	f.adopt(t, a, b)
-	f.tester = ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			notificationcenter.Center(c, &f.state, notificationcenter.Options{
-				ReduceMotion: true,
-				OnAction:     func(id string) { f.actions = append(f.actions, id) },
-				OnIntent:     func(i notificationcenter.Intent) { f.intents = append(f.intents, i) },
+	f.tester = tester(t, func() {
+		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Children(func() {
+			notificationcenter.Center(&f.state, notificationcenter.Options{
+				ReduceMotion: true, Configure: func(panel ui.Element) {
+					panel.ObserveInput(func(ev ui.InputEvent) {
+						if update := f.onRelease; update != nil && ev.Kind == ui.InputPointerUp {
+							f.onRelease = nil
+							update()
+						}
+					})
+				},
+				OnAction: func(id string) { f.actions = append(f.actions, id) },
+				OnIntent: func(i notificationcenter.Intent) { f.intents = append(f.intents, i) },
 			})
 		})
-		if update := f.afterBuild; update != nil {
-			f.afterBuild = nil
-			update()
-		}
 	}, 640, 720)
 	click(t, f.tester, "通知，1 条未读")
 	return f
@@ -49,8 +53,8 @@ func (f *actionCenter) adopt(t *testing.T, items ...notificationcenter.Item) {
 type adoptionTime string
 
 const (
-	whileHeld   adoptionTime = "while held"
-	afterCenter adoptionTime = "after release frame builds center"
+	whileHeld adoptionTime = "while held"
+	atRelease adoptionTime = "during release capture"
 )
 
 func (f *actionCenter) releaseWith(t *testing.T, label string, items []notificationcenter.Item, when adoptionTime) {
@@ -60,16 +64,16 @@ func (f *actionCenter) releaseWith(t *testing.T, label string, items []notificat
 		t.Fatalf("unavailable button %q", label)
 	}
 	x, y := b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2
-	f.tester.Press(x, y)
+	f.tester.Press(ui.Point{X: x, Y: y}, 0)
 	if when == whileHeld {
 		f.adopt(t, items...)
 		f.tester.Frame()
 	} else {
-		f.afterBuild = func() { f.adopt(t, items...) }
+		f.onRelease = func() { f.adopt(t, items...) }
 	}
-	f.tester.Release(x, y)
-	if f.afterBuild != nil {
-		t.Fatal("release did not build the center")
+	f.tester.Release(ui.Point{X: x, Y: y})
+	if f.onRelease != nil {
+		t.Fatal("release missed capture")
 	}
 	f.tester.Advance(time.Second)
 }
@@ -110,7 +114,7 @@ func TestRowActionsAtActivation(t *testing.T) {
 				click(t, f.tester, "未读")
 			}
 			click(t, f.tester, a.Title)
-			f.releaseWith(t, tc.button, tc.items, afterCenter)
+			f.releaseWith(t, tc.button, tc.items, atRelease)
 			if !slices.Equal(f.actions, tc.actions) || !reflect.DeepEqual(f.intents, tc.intents) {
 				t.Errorf("actions %v, intents %+v, want %v, %+v", f.actions, f.intents, tc.actions, tc.intents)
 			}
@@ -139,7 +143,7 @@ func TestHeldReadActionKeepsItsDirection(t *testing.T) {
 		}
 		changed := a
 		changed.Read = !startRead
-		for _, when := range []adoptionTime{whileHeld, afterCenter} {
+		for _, when := range []adoptionTime{whileHeld, atRelease} {
 			t.Run(before+"/"+string(when), func(t *testing.T) {
 				f := newActionCenter(t, a, b)
 				click(t, f.tester, a.Title)
@@ -169,7 +173,7 @@ func TestFilteredDisclosureKeepsItsExpansion(t *testing.T) {
 	b := notificationcenter.Item{ID: "b", Title: "Beta", Read: true}
 	read := a
 	read.Read = true
-	for _, when := range []adoptionTime{whileHeld, afterCenter} {
+	for _, when := range []adoptionTime{whileHeld, atRelease} {
 		t.Run(string(when), func(t *testing.T) {
 			f := newActionCenter(t, a, b)
 			click(t, f.tester, "未读")
@@ -200,7 +204,7 @@ func TestBatchActionsAtActivation(t *testing.T) {
 		{"current unread", "全部标为已读", []notificationcenter.Item{c, a, b}, []notificationcenter.Intent{{IDs: []string{"c", "a"}, Read: true}}},
 		{"current read", "清除已读", []notificationcenter.Item{{ID: c.ID, Read: true}, a}, []notificationcenter.Intent{{IDs: []string{"c"}, Remove: true}}},
 	} {
-		for _, when := range []adoptionTime{whileHeld, afterCenter} {
+		for _, when := range []adoptionTime{whileHeld, atRelease} {
 			t.Run(tc.name+"/"+string(when), func(t *testing.T) {
 				f := newActionCenter(t, a, b)
 				f.releaseWith(t, tc.button, tc.items, when)

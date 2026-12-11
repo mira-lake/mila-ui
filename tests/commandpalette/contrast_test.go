@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -14,26 +15,26 @@ func TestPaletteSelectedRowSupportingTextContrast(t *testing.T) {
 		app := theme.NewAppearance(opts)
 		tok := app.Tokens()
 		t.Run(fmt.Sprintf("%s/%s", opts.Mode, opts.LightPreset), func(t *testing.T) {
-			s := commandpalette.State{Open: true}
+			s := commandpalette.State{Open: ui.NewSignal(true)}
 			items := []commandpalette.Item{{ID: "a", Label: "Alpha", Detail: "Balanced default", Meta: "128k", Shortcut: []string{"Ctrl", "K"}}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Box(c).Fill().Background(tok.Surface.Canvas)
-				commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands"})
+			tt := tester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Box().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Background(tok.Surface.Canvas))
+				commandpalette.Palette(&s, items, commandpalette.Options{Title: "Commands"})
 			}, 480, 270)
 			tt.SetScale(3)
-			row, ok := tt.AccessByRole(ui.RoleOption, "Alpha")
+			row, ok := tt.AccessByRole(ui.RoleListItem, "Alpha")
 			if !ok || !row.Selected {
 				t.Fatal("missing active result")
 			}
 			r := row.Bounds
 			for _, pressed := range []bool{false, true} {
 				if pressed {
-					tt.Press(r.X+r.W/2, r.Y+r.H/2)
+					tt.Press(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0)
 				}
 				img := tt.Image()
 				p := img.RGBAAt(int(3*(r.X+r.W/2)), int(3*(r.Y+r.H/2)))
-				bg := ui.RGB(p.R, p.G, p.B)
+				bg := st.RGB(p.R, p.G, p.B)
 				checkTextContrast(t, tt, "Balanced default", bg)
 				checkTextContrast(t, tt, "128k", bg)
 				cap, ok := tt.Find("Ctrl")
@@ -41,7 +42,7 @@ func TestPaletteSelectedRowSupportingTextContrast(t *testing.T) {
 					t.Fatal("missing shortcut keycap")
 				}
 				p = img.RGBAAt(int(3*(cap.X+cap.W/2)), int(3*cap.Y)+1)
-				checkTextContrast(t, tt, "Ctrl", ui.RGB(p.R, p.G, p.B))
+				checkTextContrast(t, tt, "Ctrl", st.RGB(p.R, p.G, p.B))
 			}
 			tt.CancelPress()
 		})
@@ -58,7 +59,7 @@ func contrastAppearances() []theme.AppearanceOptions {
 	return options
 }
 
-func checkTextContrast(t *testing.T, tt *ui.Tester, label string, bg ui.Color) {
+func checkTextContrast(t *testing.T, tt *ui.Tester, label string, bg st.Color) {
 	t.Helper()
 	r, ok := tt.Find(label)
 	if !ok || r.W <= 0 || r.H <= 0 {
@@ -69,7 +70,7 @@ func checkTextContrast(t *testing.T, tt *ui.Tester, label string, bg ui.Color) {
 	for y := int(3*r.Y) + 1; y < int(3*(r.Y+r.H))-1; y++ {
 		for x := int(3*r.X) + 1; x < int(3*(r.X+r.W))-1; x++ {
 			p := img.RGBAAt(x, y)
-			peak = max(peak, theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), bg))
+			peak = max(peak, theme.ContrastRatio(st.RGB(p.R, p.G, p.B), bg))
 		}
 	}
 	if peak < theme.ContrastNormalText {

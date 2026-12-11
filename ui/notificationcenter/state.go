@@ -2,10 +2,8 @@ package notificationcenter
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
 
 // MaxItems is the explicit capacity of one center; oversized snapshots are rejected.
@@ -44,105 +42,94 @@ type Intent struct {
 	Read, Remove bool
 }
 
-type rowState struct {
-	expanded bool
-	root     ui.Handle
+// State owns one window's presentation and a copied, validated host snapshot.
+// The zero value initializes on mount or SetItems. Do not share a State between instances.
+type State struct {
+	Open, UnreadOnly *ui.Signal[bool]
+	snapshot         *ui.Signal[*snapshot]
 }
 
-// State owns one window's presentation and a copied, validated host snapshot.
-// The zero value is ready. Do not share a State between windows or instances.
-type State struct {
-	Open, UnreadOnly bool
-	wasOpen          bool
-	detailChanging   bool
-	items            []Item
-	rows             map[string]*rowState
-	rowPool          *handlepool.Pool
-	unread, readIDs  []string
-	trigger, filter  ui.Handle
-	markAll, clear   ui.Handle
-	header, footer   ui.Handle
-	viewport         ui.Handle
-	revealID         string
-	revealFinal      bool
-	scroll           ui.ScrollState
+type snapshot struct {
+	rows         map[string]entry
+	order        []*rowState
+	unread, read []string
+}
+
+type entry struct {
+	item Item
+	row  *rowState
+}
+
+type rowState struct {
+	id       string
+	expanded *ui.Signal[bool]
+}
+
+// NewState initializes the signals for use before mount.
+func NewState() *State {
+	st := &State{}
+	st.init()
+	return st
+}
+
+func (st *State) init() {
+	if st.Open == nil {
+		st.Open = ui.NewSignal(false)
+	}
+	if st.UnreadOnly == nil {
+		st.UnreadOnly = ui.NewSignal(false)
+	}
+	if st.snapshot == nil {
+		st.snapshot = ui.NewSignal(&snapshot{})
+	}
 }
 
 // SetItems atomically adopts a snapshot, preserving expansion by stable ID.
 // Invalid IDs or capacity leave the previous snapshot unchanged. Call on the UI
-// thread when data changes. The slice is copied; icons are shared read-only resources.
-func (s *State) SetItems(items []Item) error {
-	if s == nil {
+// thread when data changes. Items are copied and icons are shared read-only.
+func (st *State) SetItems(items []Item) error {
+	if st == nil {
 		return fmt.Errorf("notificationcenter: nil state")
 	}
-
 	if len(items) > MaxItems {
 		return fmt.Errorf("notificationcenter: %d items exceeds capacity %d", len(items), MaxItems)
 	}
-	rows := make(map[string]*rowState, len(items))
-	var unread, read []string
-	for _, item := range items {
-		if item.ID == "" {
+	st.init()
+	prev := st.snapshot.Peek()
+	next := &snapshot{rows: make(map[string]entry, len(items)), order: make([]*rowState, 0, len(items))}
+	for _, it := range items {
+		if it.ID == "" {
 			return fmt.Errorf("notificationcenter: empty ID")
 		}
-		if rows[item.ID] != nil {
-			return fmt.Errorf("notificationcenter: duplicate ID %q", item.ID)
+		if next.rows[it.ID].row != nil {
+			return fmt.Errorf("notificationcenter: duplicate ID %q", it.ID)
 		}
-		r := s.rows[item.ID]
-		if r == nil {
-			r = &rowState{}
+		row := prev.rows[it.ID].row
+		if row == nil {
+			row = &rowState{id: it.ID, expanded: ui.NewSignal(false)}
 		}
-		rows[item.ID] = r
-		if item.Read {
-			read = append(read, item.ID)
+		next.rows[it.ID] = entry{it, row}
+		next.order = append(next.order, row)
+		if it.Read {
+			next.read = append(next.read, it.ID)
 		} else {
-			unread = append(unread, item.ID)
+			next.unread = append(next.unread, it.ID)
 		}
 	}
-	if s.rowPool != nil {
-		for id, row := range s.rows {
-			if rows[id] == nil {
-				s.rowPool.Put(row.root)
-			}
-		}
-	}
-	s.items = slices.Clone(items)
-	s.rows = rows
-	s.unread = unread
-	s.readIDs = read
+	st.snapshot.Set(next)
 	return nil
 }
 
-// UnreadCount returns the accepted unread total, independently of panel visibility.
-func (s *State) UnreadCount() int {
-	if s == nil {
+// UnreadCount reports the accepted unread total independently of panel visibility.
+func (st *State) UnreadCount() int {
+	if st == nil {
 		return 0
 	}
-	return len(s.unread)
+	st.init()
+	return len(st.snapshot.Get().unread)
 }
 
-// visibleItem resolves a deferred row action against the accepted projection.
-func (s *State) visibleItem(id string) *Item {
-	for i := range s.items {
-		item := &s.items[i]
-		if item.ID == id && (!s.UnreadOnly || !item.Read) {
-			return item
-		}
-	}
-	return nil
-}
-
-func (s *State) resetPresentation() {
-	if s.rowPool != nil {
-		for _, row := range s.rows {
-			s.rowPool.Put(row.root)
-			row.root = ui.Handle{}
-		}
-		s.rowPool = nil
-	}
-	s.Open = false
-	s.wasOpen = false
-	s.detailChanging = false
-	s.revealID = ""
-	s.revealFinal = false
+func (st *State) visible(r *rowState) (Item, bool) {
+	e := st.snapshot.Peek().rows[r.id]
+	return e.item, e.row == r && !(st.UnreadOnly.Peek() && e.item.Read)
 }

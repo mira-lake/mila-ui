@@ -3,22 +3,19 @@ package notificationcenter
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-type triggerLateStateKey struct{}
 
 // Labels supplies localized interface copy. Empty fields use the current locale.
 type Labels struct {
@@ -32,13 +29,19 @@ type Labels struct {
 // Options configures presentation and host intent handlers. Nil handlers disable
 // their actions. OnAction receives an ID, never an old Item snapshot.
 type Options struct {
+	// Optional reactive sources override their corresponding static inputs.
+	StateFunc                      func() *State
+	LabelsFunc                     func() Labels
+	DisabledFunc, ReduceMotionFunc func() bool
+	// Configure runs when the popover panel mounts.
+	Configure              func(ui.Element)
 	Labels                 Labels
 	Disabled, ReduceMotion bool
 	OnIntent               func(Intent)
 	OnAction               func(string)
 }
 
-func labels(c *ui.Context, l Labels) Labels {
+func labels(locale string, l Labels) Labels {
 	for _, field := range []struct {
 		value *string
 		key   string
@@ -57,287 +60,345 @@ func labels(c *ui.Context, l Labels) Labels {
 		{&l.View, "notificationCenterView"},
 	} {
 		if *field.value == "" {
-			*field.value = i18n.Text(c, field.key, nil)
+			*field.value = i18n.TextFor(locale, field.key, nil)
 		}
 	}
 	return l
 }
 
-func countLabel(c *ui.Context, label, key string, count int) string {
+func countLabel(locale string, label, key string, count int) string {
 	if label != "" {
 		return strings.ReplaceAll(label, "{count}", fmt.Sprint(count))
 	}
-	return i18n.Text(c, key, map[string]any{"count": count})
+	return i18n.TextFor(locale, key, map[string]any{"count": count})
 }
 
-// Center builds a bell with unread badge and an anchored, internally scrolling
-// panel. Key each instance before calling. Open/UnreadOnly are presentation only;
-// opening, expanding and navigating never mark messages read. Native popover
-// dismissal handles outside presses and consumes Escape at this overlay. Passing
-// a nil state returns an empty element.
-func Center(c *ui.Context, s *State, o Options) ui.Element {
-	if s == nil {
+// Center builds a bell with an unread badge and an internally scrolling
+// popover. Opening, filtering and expanding leave the accepted facts intact.
+// A nil state with no StateFunc renders nothing.
+func Center(state *State, o Options) ui.Element {
+	if state == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
-	l := labels(c, o.Labels)
-	tok := theme.TokensOf(c)
-
-	label := i18n.Text(c, "notificationCenterTrigger", map[string]any{
-		"title": l.Title, "count": s.UnreadCount(), "unread": l.Unread,
-	})
-	wrap, anchor, available := renderBellTrigger(c, bellTriggerSpec{
-		owner:         s,
-		triggerHandle: &s.trigger,
-		onWrap: func(w ui.Element) {
-			mount.Bind(c, w, "mount", s, (*State).resetPresentation)
-		},
-		count:        s.UnreadCount(),
-		active:       s.Open,
-		popoverOpen:  &s.Open,
-		onReset:      s.resetPresentation,
-		label:        label,
-		tooltip:      label,
-		size:         button.Medium,
-		variant:      button.Neutral,
-		disabled:     o.Disabled,
-		reduceMotion: o.ReduceMotion,
-		onClick: func() {
-			s.Open = !s.Open
-		},
-	})
-	if available == nil {
-		if s.wasOpen && !anchor.IsDisabled() && !c.WindowHidden() && anchor.InView() {
-			s.trigger.Focus(c)
+	wrap := bellWrap(button.Medium)
+	mount := func(st *State) {
+		if st == nil {
+			return
 		}
-		s.resetPresentation()
-		return wrap
-	}
-
-	if onIntent := o.OnIntent; onIntent != nil {
-		o.OnIntent = func(intent Intent) {
-			if available() && len(intent.IDs) > 0 {
-				onIntent(intent)
+		st.init()
+		ui.OnCleanup(func() { st.Open.Set(false) })
+		c := ui.Current()
+		words := ui.NewMemo(func() Labels { return labels(i18n.ResolveLocaleIn(c), read(o.Labels, o.LabelsFunc)) })
+		current := func() bool { return o.StateFunc == nil || ui.Untrack(o.StateFunc) == st }
+		tr := renderBellTrigger(BellButtonOptions{
+			CountFunc: st.UnreadCount, ActiveFunc: st.Open.Get,
+			Disabled: o.Disabled, DisabledFunc: o.DisabledFunc, ReduceMotion: o.ReduceMotion, ReduceMotionFunc: o.ReduceMotionFunc,
+			LabelFunc: func() string {
+				l := words.Get()
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "notificationCenterTrigger", map[string]any{"title": l.Title, "count": st.UnreadCount(), "unread": l.Unread})
+			},
+			OnClick: func() {
+				if current() {
+					st.Open.Set(!st.Open.Peek())
+				}
+			},
+		}, st.Open)
+		visible := tr.anchor.InView(ui.InViewOptions{})
+		size := tr.probe.Size()
+		live := func() bool {
+			if !current() || !st.Open.Peek() {
+				return false
 			}
-		}
-	}
-	if onAction := o.OnAction; onAction != nil {
-		o.OnAction = func(id string) {
-			if available() {
-				onAction(id)
+			if tr.disabled() || !visible.Peek() {
+				st.Open.Set(false)
+				return false
 			}
+			return true
 		}
-	}
-	s.rowPool = handlepool.For(c)
-	markDisabled := len(s.unread) == 0 || o.OnIntent == nil
-	clearDisabled := len(s.readIDs) == 0 || o.OnIntent == nil
-	batchLostFocus := markDisabled && s.markAll.Focused(c) || clearDisabled && s.clear.Focused(c)
-	// The viewport still reports committed focus. Compare it with the rows
-	// about to render, even if the host refreshed several times since that frame.
-	checkRowFocus := s.viewport.FocusWithin(c)
-	keepsRowFocus := false
-	_, h := c.Size()
-	bounds := anchor.Bounds()
-	room := max(bounds.Y, h-bounds.Y-bounds.H) - 24
-	chrome := max(float32(150), s.header.Bounds(c).H+s.footer.Bounds(c).H+4)
-
-	panel := surface.PopoverWith(c.Key("nc-popover-"+strconv.FormatUint(anchor.ID(), 10)), anchor, &s.Open, surface.PopoverOptions{
-		Placement: surface.PlacementBelowEnd,
-		Width:     428,
-		MaxHeight: 596,
-		NoPadding: true,
-		NoScroll:  true,
-	}, func() {
-		ui.Column(c).Bind(&s.header).FillWidth().Shrink(0).Padding(14, 16, 12, 16).Gap(10).
-			BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					ui.Text(c, l.Title).FontSize(tok.Typography.Subheading).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
-					summary := l.CaughtUp
-					if count := s.UnreadCount(); count > 0 {
-						summary = countLabel(c, l.Summary, "notificationCenterSummary", count)
-					}
-					ui.Text(c, summary).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
-				})
-				button.IconButton(c, l.Close, icons.X(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Small,
-					ReduceMotion: o.ReduceMotion,
-				}).Size(26, 26).Radius(tok.Radius.Control).TextColor(tok.Text.Muted).OnClick(func() {
-					s.Open = false
-					s.trigger.Focus(c)
-				})
-			})
-
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				filter := ui.Row(c).Shrink(0).Padding(2).Gap(2)
-				tok.ApplyInset(filter).Children(func() {
-					renderViewFilter(c, s, &tok, false, l.All, o.ReduceMotion)
-					renderViewFilter(c, s, &tok, true, l.Unread, o.ReduceMotion)
-				})
-				ui.Box(c).Grow(1).MinWidth(0)
-				c.Key("mark-all")
-				markAll := button.Button(c, l.MarkAll, button.Options{
-					Icon: icons.CheckCheck(),
-					Style: button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Small,
-						Disabled:     markDisabled,
-						ReduceMotion: o.ReduceMotion,
-					},
-				}).Bind(&s.markAll).FontSize(tok.Typography.Caption).Radius(tok.Radius.Control).OnClick(func() {
-					o.OnIntent(Intent{IDs: slices.Clone(s.unread), Read: true})
-				})
-				if !markAll.IsDisabled() {
-					markAll.TextColor(tok.Text.Secondary)
+		ui.PopoverBase(tr.anchor, st.Open, func(panel ui.Element) {
+			// A panel with committed bounds can safely reject an anchor that
+			// never appeared, including a trigger clipped on its first frame.
+			laidOut := panel.Size()
+			ui.Watch(func() bool {
+				return read(o.Disabled, o.DisabledFunc) || c.WindowHidden().Get() || size.Get().Width > 1 || (!visible.Get() && laidOut.Get().Width > 0)
+			}, func(retire, _ bool) {
+				if retire {
+					st.Open.Set(false)
 				}
 			})
-		})
-
-		ui.Scroll(c).Bind(&s.viewport).Label(l.Title).Scrollbars(true).KeepScrollbars(true).
-			TrackScroll(&s.scroll).FillWidth().MinHeight(0).MaxHeight(max(24, min(432, room-chrome))).Children(func() {
-			ui.Column(c).FillWidth().Padding(8, 10).Gap(2).Children(func() {
-				n := 0
-				lastGroup := ""
-				moving := false
-				revealVisible := false
-				for _, item := range s.items {
-					if s.UnreadOnly && item.Read {
-						continue
+			surface.StylePopover(panel).Style(s.Padding(0), s.Gap(0), s.Overflow(s.Clip),
+				s.Width(func() float32 { return min(428, max(0, c.Size().Get().Width-24)) }),
+				s.MaxHeight(func() float32 { return min(596, max(0, c.Size().Get().Height-24)) }),
+				theme.Style(func(t *theme.Tokens) s.Attr {
+					if !t.Traits.StrokeElevation && (t.HighContrast || c.Preferences().HighContrast) {
+						return s.BorderColor(t.Border.Strong)
 					}
-					if item.Group != "" && (n == 0 || item.Group != lastGroup) {
-						c.Key("group:" + item.ID)
-						topPad := float32(10)
-						if n == 0 {
-							topPad = 4
-						}
-						ui.Row(c).FillWidth().Padding(topPad, 12, 4, 12).AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Text(c, item.Group).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Tertiary).SingleLine()
-							divider.Divider(c, divider.Options{Hairline: true, Decorative: true}).Width(0).Grow(1)
-						})
-					}
-					lastGroup = item.Group
-					n++
-					r := s.rows[item.ID]
-					if checkRowFocus && !keepsRowFocus {
-						keepsRowFocus = r.root.FocusWithin(c)
-					}
-					revealVisible = revealVisible || s.revealID == item.ID && r.expanded
-					c.Key("item:" + item.ID)
-					moving = renderRow(c, s, r, item, o, l, &tok) || moving
-				}
-				if !revealVisible {
-					s.revealID = ""
-					s.revealFinal = false
-				}
-				s.detailChanging = moving
-				if n == 0 {
-					renderEmptyState(c, s, &tok, l)
-				}
-			})
-		})
-
-		ui.Row(c).Bind(&s.footer).FillWidth().Shrink(0).Padding(8, 14, 8, 16).AlignItems(ui.Center).
-			BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
-			ui.Text(c, countLabel(c, l.ReadCount, "notificationCenterReadCount", len(s.readIDs))).
-				FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Grow(1)
-			clear := button.Button(c, l.Clear, button.Options{
-				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Small,
-					Disabled:     clearDisabled,
-					ReduceMotion: o.ReduceMotion,
-				},
-			}).Bind(&s.clear).FontSize(tok.Typography.Caption).Radius(tok.Radius.Control).OnClick(func() {
-				o.OnIntent(Intent{IDs: slices.Clone(s.readIDs), Remove: true})
-			})
-			if !clear.IsDisabled() {
-				clear.TextColor(tok.Text.Muted)
+					return s.Attr{}
+				})).Label(func() string { return words.Get().Title })
+			panel.ObserveInput(func(ui.InputEvent) { live() })
+			if o.Configure != nil {
+				o.Configure(panel)
 			}
-		})
+			v := inbox{state: st, opts: o, labels: words, anchor: tr.anchor, scroll: ui.NewScrollState(), live: live,
+				reduced: motion.Reduced(func() bool { return read(o.ReduceMotion, o.ReduceMotionFunc) }),
+				tokens:  theme.TokensOf(), rows: make(map[*rowState]*rowView)}
+			v.render()
+		}, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 6, EdgeMargin: 12})
+	}
+	wrap.Children(func() {
+		if o.StateFunc == nil {
+			mount(state)
+		} else {
+			ui.DynamicOn(o.StateFunc, mount)
+		}
 	})
-	if panel.Valid() {
-		panel.Gap(0).Label(l.Title)
-		if !tok.Traits.StrokeElevation && (tok.HighContrast || c.Preferences().HighContrast) {
-			panel.BorderColor(tok.Border.Strong)
-		}
-	}
-	s.wasOpen = s.Open
-	if panel.Valid() && panel.Dismissed() {
-		if !panel.PressedOutside() {
-			s.trigger.Focus(c)
-		}
-	} else if batchLostFocus || checkRowFocus && !keepsRowFocus {
-		s.filter.Focus(c)
-	}
 	return wrap
 }
 
-func renderViewFilter(c *ui.Context, s *State, tok *theme.Tokens, unread bool, name string, reduced bool) {
-	key := "view-all"
-	if unread {
-		key = "view-unread"
-	}
-	c.Key(key)
-	selected := s.UnreadOnly == unread
-	weight := 500
-	fg := tok.Text.Muted
-	if selected {
-		weight = 600
-		fg = tok.Selection.Text
-	}
-	b := button.Button(c, name, button.Options{
-		Style: button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Small,
-			Selected:     selected,
-			ReduceMotion: reduced,
-		},
-		Content: func() {
-			ui.Text(c, name).FontSize(tok.Typography.Caption).FontWeight(weight).TextColor(fg).SingleLine()
-			if unread && s.UnreadCount() > 0 {
-				tone := badge.BadgeNeutral
-				if selected {
-					tone = badge.BadgeAccent
-				}
-				badge.Badge(c, badge.Options{
-					Count:      s.UnreadCount(),
-					Subtle:     true,
-					Tone:       tone,
-					Size:       badge.BadgeSmall,
-					Decorative: true,
-				})
-			}
-		},
-	}).Height(26).MinWidth(52).Padding(0, 10).Gap(5).Radius(tok.Radius.Control).AccessSelected(selected)
-	if selected {
-		b.BorderColor(tok.Selection.Border)
-	}
-	if !unread {
-		b.Bind(&s.filter)
-	}
-	b.OnClick(func() {
-		s.UnreadOnly = unread
-		s.scroll.Y = 0
-		s.revealID = ""
+type inbox struct {
+	state                    *State
+	opts                     Options
+	labels                   ui.Reader[Labels]
+	tokens                   ui.Reader[*theme.Tokens]
+	reduced                  ui.Reader[bool]
+	live                     func() bool
+	anchor, filter, viewport ui.Element
+	rows                     map[*rowState]*rowView
+	scroll                   *ui.ScrollState
+	reveal                   *rowState
+	follow                   *ui.FrameLoop
+	final                    bool
+	moving                   *ui.Signal[int]
+}
+
+func (v *inbox) render() {
+	c := ui.Current()
+	st, l := v.state, v.labels
+	v.moving = ui.NewSignal(0).OwnedWrite()
+	v.trackReveal()
+	title := func() string { return l.Get().Title }
+	caption := theme.Style(func(t *theme.Tokens) s.Attr {
+		return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted), s.SingleLine(true))
+	})
+	chrome := theme.Style(func(t *theme.Tokens) s.Attr {
+		return s.Of(s.Width(s.Fill), s.NoShrink(true), s.BorderColor(t.Border.Hairline))
+	})
+	ui.Column().Style(chrome, s.Padding(14, 16, 12, 16), s.Gap(10), s.BorderWidth(0, 0, 1, 0)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Start)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Text(title).Style(s.FontWeight(600), s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
+					return s.Of(s.FontSize(t.Typography.Subheading), s.TextColor(t.Text.Primary))
+				}))
+				ui.Text(func() string {
+					if n := st.UnreadCount(); n > 0 {
+						return countLabel(i18n.ResolveLocaleIn(c), l.Get().Summary, "notificationCenterSummary", n)
+					}
+					return l.Get().CaughtUp
+				}).Style(caption)
+			})
+			closeBtn := button.IconButton(func() string { return l.Get().Close }, icons.X(), v.quiet()).
+				Style(s.Size(26), theme.Style(func(t *theme.Tokens) s.Attr {
+					return s.Of(s.Radius(t.Radius.Control), s.TextColor(t.Text.Muted))
+				}))
+			onActivate(closeBtn, v.live, func() { st.Open.Set(false); v.anchor.Focus() })
+		})
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.NoShrink(true), s.Padding(2), s.Gap(2), theme.Style(func(t *theme.Tokens) s.Attr { return t.InsetStyle() })).Children(func() {
+				v.filter = v.viewFilter(false)
+				v.viewFilter(true)
+			})
+			ui.Box().Style(s.Grow(1), s.MinWidth(0))
+			v.batch(false)
+		})
+	})
+	v.viewport = ui.ScrollView().Label(title).Scrollbars(true).KeepScrollbars(true).TrackScroll(v.scroll).Style(s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(432), s.Shrink(1))
+	v.viewport.Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(2)).Children(v.renderRows)
+	})
+	ui.Row().Style(chrome, s.Padding(8, 14, 8, 16), s.Align(s.Center), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+		ui.Text(func() string {
+			return countLabel(i18n.ResolveLocaleIn(c), l.Get().ReadCount, "notificationCenterReadCount", len(st.snapshot.Get().read))
+		}).Style(caption, s.Grow(1))
+		v.batch(true)
 	})
 }
 
-func renderEmptyState(c *ui.Context, s *State, tok *theme.Tokens, l Labels) {
-	text := l.Empty
-	glyph := icons.Inbox()
-	tone := tok.Status.Neutral
-	if s.UnreadOnly {
-		text = l.CaughtUp
-		if len(s.items) > 0 {
-			glyph = icons.CheckCircle2()
-			tone = tok.Status.Success
+func (v *inbox) quiet() button.Style {
+	return button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: v.reduced.Get}
+}
+
+func (v *inbox) batch(clear bool) {
+	st := v.state
+	ids := func() []string {
+		if clear {
+			return st.snapshot.Get().read
 		}
+		return st.snapshot.Get().unread
 	}
-	ui.Column(c).FillWidth().Padding(32, 20).AlignItems(ui.Center).Gap(10).Children(func() {
-		well := ui.Box(c).Size(36, 36).Center().AccessHidden(true)
-		theme.TokensOf(c).ApplyToneSurface(well, tone, false).Radius(tok.Radius.Card).Children(func() {
-			ui.Icon(c, glyph).Size(18, 18).TextColor(tone.Mark)
+	disabled := func() bool { return len(ids()) == 0 || v.opts.OnIntent == nil }
+	face := v.quiet()
+	opts := button.Options{}
+	if !clear {
+		opts.Icon = icons.CheckCheck()
+	}
+	var b ui.Element
+	ui.Watch(disabled, func(off, _ bool) {
+		if off && b.Valid() && b.Focused() && v.live() {
+			v.filter.Focus()
+		}
+	})
+	face.DisabledFunc = disabled
+	opts.Style = face
+	b = button.Button(func() string {
+		if clear {
+			return v.labels.Get().Clear
+		}
+		return v.labels.Get().MarkAll
+	}, opts).Style(theme.Style(func(t *theme.Tokens) s.Attr {
+		a := s.Of(s.FontSize(t.Typography.Caption), s.Radius(t.Radius.Control))
+		if disabled() {
+			return a
+		}
+		if clear {
+			return s.Of(a, s.TextColor(t.Text.Muted))
+		}
+		return s.Of(a, s.TextColor(t.Text.Secondary))
+	}))
+	onActivate(b, v.live, func() {
+		if !disabled() {
+			v.opts.OnIntent(Intent{IDs: slices.Clone(ids()), Read: !clear, Remove: clear})
+		}
+	})
+}
+
+func (v *inbox) viewFilter(unread bool) ui.Element {
+	st := v.state
+	selected := func() bool { return st.UnreadOnly.Get() == unread }
+	face := v.quiet()
+	face.SelectedFunc = selected
+	name := func() string {
+		if unread {
+			return v.labels.Get().Unread
+		}
+		return v.labels.Get().All
+	}
+	b := button.Button(name, button.Options{Style: face, Content: func() {
+		ui.Text(name).Style(s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
+			if selected() {
+				return s.Of(s.FontSize(t.Typography.Caption), s.FontWeight(600), s.TextColor(t.Selection.Text))
+			}
+			return s.Of(s.FontSize(t.Typography.Caption), s.FontWeight(500), s.TextColor(t.Text.Muted))
+		}))
+		if unread {
+			badge.Badge(func() badge.Options {
+				tone := badge.BadgeNeutral
+				if selected() {
+					tone = badge.BadgeAccent
+				}
+				return badge.Options{Count: st.UnreadCount(), Subtle: true, Tone: tone, Size: badge.BadgeSmall, Decorative: true, ReduceMotion: v.reduced.Get()}
+			})
+		}
+	}}).Style(s.Height(26), s.MinWidth(52), s.Padding(0, 10), s.Gap(5), theme.Style(func(t *theme.Tokens) s.Attr {
+		if selected() {
+			return s.Of(s.Radius(t.Radius.Control), s.BorderColor(t.Selection.Border))
+		}
+		return s.Radius(t.Radius.Control)
+	})).AccessSelected(selected)
+	onActivate(b, v.live, func() {
+		v.reveal = nil
+		st.UnreadOnly.Set(unread)
+		v.scroll.ScrollTo(0, 0)
+	})
+	return b
+}
+
+func (v *inbox) renderRows() {
+	st := v.state
+	type projection struct {
+		rows     []*rowState
+		headings map[*rowState]string
+	}
+	visible := ui.NewMemo(func() *projection {
+		snap, unread := st.snapshot.Get(), st.UnreadOnly.Get()
+		p := &projection{headings: make(map[*rowState]string)}
+		group := ""
+		for _, r := range snap.order {
+			it := snap.rows[r.id].item
+			if unread && it.Read {
+				continue
+			}
+			if group != it.Group {
+				group = it.Group
+				p.headings[r] = group
+			}
+			p.rows = append(p.rows, r)
+		}
+		return p
+	})
+	// Focus is still committed to the old controls before the keyed diff.
+	ui.Watch(visible.Get, func(_, _ *projection) {
+		for r, row := range v.rows {
+			it, ok := st.visible(r)
+			if !ok && v.reveal == r {
+				v.reveal = nil
+			}
+			if !row.root.FocusWithin() {
+				continue
+			}
+			if !ok {
+				v.filter.Focus()
+			} else if it.Action == "" && row.view.Focused() {
+				row.disclosure.Focus()
+			}
+		}
+	})
+	ui.For(func() []*rowState { return visible.Get().rows }, func(r *rowState) *rowState { return r }, func(r *rowState) {
+		heading := func() string { return visible.Get().headings[r] }
+		ui.Show(func() bool { return heading() != "" }, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Padding(10, 12, 4, 12), s.PaddingTop(func() float32 {
+				if rows := visible.Get().rows; len(rows) > 0 && rows[0] == r {
+					return 4
+				}
+				return 10
+			}), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(heading).Style(s.FontWeight(600), s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
+					return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Tertiary))
+				}))
+				divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Width(0), s.Grow(1))
+			})
 		})
-		ui.Text(c, text).FontSize(tok.Typography.Label).FontWeight(500).TextColor(tok.Text.Secondary).TextAlign(ui.Center)
+		v.renderRow(r)
+	})
+	ui.Show(func() bool { return len(visible.Get().rows) == 0 }, v.empty)
+}
+
+func (v *inbox) empty() {
+	done := func() bool { return v.state.UnreadOnly.Get() && len(v.state.snapshot.Get().order) > 0 }
+	tone := func(t *theme.Tokens) theme.Tone {
+		if done() {
+			return t.Status.Success
+		}
+		return t.Status.Neutral
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Padding(32, 20), s.Align(s.Center), s.Gap(10)).Children(func() {
+		ui.Box().Style(s.Size(36), s.Align(s.Center), s.Justify(s.Center),
+			theme.Style(func(t *theme.Tokens) s.Attr {
+				return s.Of(t.ToneSurfaceStyle(tone(t), false), s.Radius(t.Radius.Card))
+			})).AccessHidden(true).Children(func() {
+			ui.Icon(func() *ui.SVG {
+				if done() {
+					return icons.CheckCircle2()
+				}
+				return icons.Inbox()
+			}).Style(s.Size(18), s.TextColor(func() s.Color { return tone(v.tokens.Get()).Mark }))
+		})
+		ui.Text(func() string {
+			if v.state.UnreadOnly.Get() {
+				return v.labels.Get().CaughtUp
+			}
+			return v.labels.Get().Empty
+		}).Style(s.FontWeight(500), s.TextAlign(s.Center), theme.Style(func(t *theme.Tokens) s.Attr {
+			return s.Of(s.FontSize(t.Typography.Label), s.TextColor(t.Text.Secondary))
+		}))
 	})
 }

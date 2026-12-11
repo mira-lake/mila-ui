@@ -1,0 +1,202 @@
+package commandpalette_test
+
+import (
+	"testing"
+	"time"
+
+	st "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/commandpalette"
+)
+
+func optionPoint(t *testing.T, tt *ui.Tester, label string) ui.Point {
+	t.Helper()
+	el, ok := tt.AccessByRole(ui.RoleListItem, label)
+	if !ok || el.Offscreen || el.Disabled {
+		t.Fatalf("missing available option %q", label)
+	}
+	return ui.Point{X: el.Bounds.X + el.Bounds.W/2, Y: el.Bounds.Y + el.Bounds.H/2}
+}
+
+func TestChooseChecksCurrentProjectionAtDelivery(t *testing.T) {
+	for _, change := range []string{"scope", "query", "removed", "disabled", "loading", "owner", "reorder"} {
+		t.Run(change, func(t *testing.T) {
+			s := commandpalette.NewState()
+			s.Open.Set(true)
+			next := commandpalette.NewState()
+			next.Open.Set(true)
+			owner := ui.NewSignal(s)
+			items := []commandpalette.Item{{ID: "a", Label: "Alpha", Scope: "one"}, {ID: "b", Label: "Beta", Scope: "two"}}
+			var chosen []string
+			var update func()
+			o := commandpalette.Options{Title: "Commands", StateFunc: owner.Get, Scopes: []commandpalette.Scope{{Label: "All"}, {ID: "two", Label: "Second"}},
+				OnChoose: func(id string) { chosen = append(chosen, id) },
+				Configure: func(p ui.Element) {
+					p.ObserveInput(func(ev ui.InputEvent) {
+						if update != nil && ev.Kind == ui.InputPointerUp {
+							update()
+							update = nil
+						}
+					})
+				},
+			}
+			opts, publish := bindCatalog(&items, &o)
+			tt := tester(t, func() { commandpalette.Palette(nil, nil, opts) }, 680, 540)
+			pt := optionPoint(t, tt, "Alpha")
+			tt.Press(pt, 0)
+			if change == "reorder" {
+				items[0], items[1] = items[1], items[0]
+				publish()
+				tt.Frame()
+			} else {
+				update = func() {
+					switch change {
+					case "scope":
+						s.Scope.Set("two")
+					case "query":
+						s.Query.Set("beta")
+					case "removed":
+						items = items[1:]
+					case "disabled":
+						items[0].Disabled = true
+					case "loading":
+						o.Loading = true
+					case "owner":
+						owner.Set(next)
+					}
+					publish()
+				}
+			}
+			tt.Release(pt)
+			if update != nil || len(chosen) != 0 || !owner.Peek().Open.Peek() {
+				t.Fatalf("release after %s chose %v or lost the current panel", change, chosen)
+			}
+			if change == "loading" {
+				o.Loading = false
+				publish()
+				tt.Frame()
+			}
+			tt.ClickAt(optionPoint(t, tt, "Beta"))
+			if len(chosen) != 1 || chosen[0] != "b" || owner.Peek().Open.Peek() {
+				t.Fatalf("next pointer activation = %v", chosen)
+			}
+		})
+	}
+}
+
+func TestCapturedReleaseCannotChooseAnotherOption(t *testing.T) {
+	s := commandpalette.NewState()
+	s.Open.Set(true)
+	var chosen []string
+	tt := tester(t, func() {
+		commandpalette.Palette(s, []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, commandpalette.Options{OnChoose: func(id string) { chosen = append(chosen, id) }})
+	}, 680, 520)
+	for _, button := range []int{1, 2} {
+		a, b := optionPoint(t, tt, "Alpha"), optionPoint(t, tt, "Beta")
+		tt.PressButton(a, 0, 1)
+		tt.PressButton(b, button, 1)
+		tt.ReleaseButton(b, 0)
+		tt.ReleaseButton(b, button)
+		if !s.Open.Peek() || len(chosen) > 0 {
+			t.Fatalf("button %d redirected a click to %v", button, chosen)
+		}
+	}
+	tt.Key(0, ui.KeyEnter)
+	if len(chosen) != 1 || chosen[0] != "a" {
+		t.Fatalf("next Enter = %v", chosen)
+	}
+	for range 5 {
+		s.Open.Set(true)
+		tt.Frame()
+		tt.Key(0, ui.KeyEscape)
+	}
+	tt.Advance(time.Second)
+	if len(chosen) != 1 || s.Open.Peek() || tt.Timers() != 0 || tt.FrameRequested() {
+		t.Fatalf("dismissed palette replayed or stayed busy, choices=%v timers=%d", chosen, tt.Timers())
+	}
+}
+
+func TestEditorTakesNavigationBeforeWindowShortcut(t *testing.T) {
+	s := commandpalette.NewState()
+	s.Open.Set(true)
+	var calls, global int
+	tt := tester(t, func() {
+		for _, key := range []ui.Key{ui.KeyEnter, ui.KeyDown, ui.KeyTab} {
+			ui.Shortcut(0, key, func() { global++ })
+		}
+		commandpalette.Palette(s, []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, commandpalette.Options{
+			OnChoose: func(id string) {
+				if id != "b" {
+					t.Errorf("Enter got %q", id)
+				}
+				calls++
+				s.Open.Set(true)
+			},
+			OnSearch: func(string) { calls++ },
+		})
+	}, 680, 520)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if calls != 1 || global != 0 || !s.Open.Peek() {
+		t.Fatalf("reopen dispatched calls=%d shortcuts=%d", calls, global)
+	}
+	tt.Key(0, ui.KeyTab)
+	if calls != 2 || global != 0 || s.Open.Peek() {
+		t.Fatalf("handoff dispatched calls=%d shortcuts=%d", calls, global)
+	}
+	tt.Key(0, ui.KeyDown)
+	if global != 1 {
+		t.Fatalf("host shortcut failed after dismissal, got %d", global)
+	}
+}
+
+func TestPaletteChainedDisableAndTransform(t *testing.T) {
+	s := commandpalette.NewState()
+	s.Open.Set(true)
+	disabled := ui.NewSignal(false)
+	var count int
+	tt := tester(t, func() {
+		commandpalette.Palette(s, []commandpalette.Item{{ID: "a", Label: "Action"}}, commandpalette.Options{
+			Configure: func(panel ui.Element) { panel.Style(st.Scale(.87), st.X(9)) },
+			OnChoose:  func(string) { count++ },
+		}).Disabled(disabled)
+	}, 640, 480)
+	pt := optionPoint(t, tt, "Action")
+	tt.Press(pt, 0)
+	disabled.Set(true)
+	tt.Frame()
+	tt.Release(pt)
+	if s.Open.Peek() || count != 0 {
+		t.Fatalf("disabled release chose %d or retained the dialog", count)
+	}
+	disabled.Set(false)
+	tt.Frame()
+	s.Open.Set(true)
+	tt.Frame()
+	tt.ClickAt(optionPoint(t, tt, "Action"))
+	if count != 1 || s.Open.Peek() {
+		t.Fatalf("transformed option chose %d", count)
+	}
+}
+
+func TestReopeningAfterEnterRetiresHeldPrimaryPress(t *testing.T) {
+	s := commandpalette.NewState()
+	s.Open.Set(true)
+	var chosen []string
+	tt := tester(t, func() {
+		commandpalette.Palette(s, []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, commandpalette.Options{
+			OnChoose: func(id string) { chosen = append(chosen, id); s.Open.Set(true) },
+		})
+	}, 640, 520)
+	point := optionPoint(t, tt, "Beta")
+	tt.Press(point, 0)
+	tt.Key(0, ui.KeyEnter)
+	tt.Release(point)
+	if len(chosen) != 1 || chosen[0] != "a" {
+		t.Fatalf("old press was replayed across reopening, got %v", chosen)
+	}
+	tt.ClickAt(optionPoint(t, tt, "Beta"))
+	if len(chosen) != 2 || chosen[1] != "b" {
+		t.Fatalf("fresh press was suppressed, got %v", chosen)
+	}
+}

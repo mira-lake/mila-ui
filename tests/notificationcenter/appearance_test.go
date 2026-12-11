@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -13,22 +14,37 @@ import (
 type centerWindow struct {
 	appearance *theme.Appearance
 	host       *ui.Theme
+	refresh    *ui.Signal[int]
 }
 
 func (w *centerWindow) open(t *testing.T) *ui.Tester {
 	t.Helper()
-	s := notificationcenter.State{Open: true}
+	s := notificationcenter.State{Open: ui.NewSignal(true)}
 	if err := s.SetItems([]notificationcenter.Item{
 		{ID: "new", Title: "New update", Detail: "Update details"},
 		{ID: "read", Title: "Previous update", Read: true},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, w.appearance)
-		c.SetTheme(w.host)
-		ui.Column(c).Fill().Padding(24).AlignItems(ui.End).Background(ui.RGB(48, 96, 160)).Children(func() {
-			notificationcenter.Center(c.Key("center"), &s, notificationcenter.Options{
+	w.refresh = ui.NewSignal(0)
+	return tester(t, func() {
+		if w.appearance == nil {
+			c := ui.Current()
+			ui.Watch(w.refresh.Get, func(int, int) { c.SetTheme(w.host) })
+		} else if w.appearance.Theme != w.host {
+			theme.AdoptAppearance(w.appearance)
+			ui.Current().SetTheme(w.host)
+		} else {
+			theme.AdoptAppearance(func() *theme.Appearance {
+				w.refresh.Get()
+				if w.appearance != nil && w.appearance.Theme == w.host {
+					return w.appearance
+				}
+				return &theme.Appearance{Theme: w.host, Overlay: theme.TokensFor(w.host).Surface.Overlay}
+			})
+		}
+		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Style(st.Align(st.End)).Style(st.Background(st.RGB(48, 96, 160))).Children(func() {
+			notificationcenter.Center(&s, notificationcenter.Options{
 				ReduceMotion: true,
 			})
 		})
@@ -51,7 +67,7 @@ func panelPixel(t *testing.T, tt *ui.Tester, inset int) color.RGBA {
 	return tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y)+inset)
 }
 
-func opaquePixel(c ui.Color) color.RGBA {
+func opaquePixel(c st.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: 255}
 }
 
@@ -122,7 +138,9 @@ func TestOpenCenterFollowsWindowTheme(t *testing.T) {
 		t.Fatal("matched translucent panel painted the default opaque face")
 	}
 	window.host = theme.Theme(true)
+	window.refresh.Update(func(i int) int { return i + 1 })
 	reference.host = window.host
+	reference.refresh.Update(func(i int) int { return i + 1 })
 	tt.Frame()
 	control.Frame()
 	assertDefaultFrame(t, tt, control, window.host, "first frame after theme change")
@@ -132,7 +150,7 @@ func TestOpenCenterFollowsWindowTheme(t *testing.T) {
 }
 
 func TestCenterScopedOverlay(t *testing.T) {
-	tint := &theme.Appearance{Overlay: ui.RGB(38, 152, 108)}
+	tint := &theme.Appearance{Overlay: st.RGB(38, 152, 108)}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			host := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
@@ -156,6 +174,7 @@ func TestCenterScopedOverlay(t *testing.T) {
 				t.Errorf("scoped overlay face = %v, want %v", got, want)
 			}
 			window.appearance = &theme.Appearance{Theme: host, Overlay: theme.TokensFor(host).Surface.Overlay}
+			window.refresh.Update(func(i int) int { return i + 1 })
 			tt.Frame()
 			assertDefaultFrame(t, tt, control, host, "scoped overlay with the window fill")
 		})
@@ -186,6 +205,7 @@ func TestCenterMatchedAppearancePreferences(t *testing.T) {
 			// The host customizes the native focus ring independently of high contrast.
 			adopted.Theme.FocusRingWidth = 1
 			window.host, window.appearance = adopted.Theme, adopted
+			window.refresh.Update(func(i int) int { return i + 1 })
 			tt.Frame()
 			if got, want := panelPixel(t, tt, 0), opaquePixel(adopted.Tokens().Border.Strong); got != want {
 				t.Errorf("adopted high contrast border = %v, want %v", got, want)

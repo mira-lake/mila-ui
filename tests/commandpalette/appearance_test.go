@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -14,16 +15,31 @@ import (
 type paletteWindow struct {
 	appearance *theme.Appearance
 	host       *ui.Theme
+	refresh    *ui.Signal[int]
 }
 
-func (w *paletteWindow) open() *ui.Tester {
-	s := commandpalette.State{Open: true}
+func (w *paletteWindow) open(t *testing.T) *ui.Tester {
+	s := commandpalette.State{Open: ui.NewSignal(true)}
 	items := []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
-	return ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, w.appearance)
-		c.SetTheme(w.host)
-		ui.Box(c).Fill().Background(ui.RGB(24, 72, 160))
-		commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands"})
+	w.refresh = ui.NewSignal(0)
+	return tester(t, func() {
+		if w.appearance == nil {
+			c := ui.Current()
+			ui.Watch(w.refresh.Get, func(int, int) { c.SetTheme(w.host) })
+		} else if w.appearance.Theme != w.host {
+			theme.AdoptAppearance(w.appearance)
+			ui.Current().SetTheme(w.host)
+		} else {
+			theme.AdoptAppearance(func() *theme.Appearance {
+				w.refresh.Get()
+				if w.appearance != nil && w.appearance.Theme == w.host {
+					return w.appearance
+				}
+				return &theme.Appearance{Theme: w.host, Overlay: theme.TokensFor(w.host).Surface.Overlay}
+			})
+		}
+		ui.Box().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Background(st.RGB(24, 72, 160)))
+		commandpalette.Palette(&s, items, commandpalette.Options{Title: "Commands"})
 	}, 480, 320)
 }
 
@@ -38,7 +54,7 @@ func paletteTopPixel(t *testing.T, tt *ui.Tester, inset int) color.RGBA {
 	return tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y)+inset)
 }
 
-func opaquePixel(c ui.Color) color.RGBA {
+func opaquePixel(c st.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: 255}
 }
 
@@ -59,8 +75,8 @@ func TestPaletteIgnoresMismatchedAppearance(t *testing.T) {
 		{"equal theme at a different address", &otherLight, glass},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ref := (&paletteWindow{host: tc.host}).open()
-			tt := (&paletteWindow{host: tc.host, appearance: tc.app}).open()
+			ref := (&paletteWindow{host: tc.host}).open(t)
+			tt := (&paletteWindow{host: tc.host, appearance: tc.app}).open(t)
 			check := func(frame string) {
 				t.Helper()
 				want := opaquePixel(theme.TokensFor(tc.host).Surface.Overlay)
@@ -86,14 +102,16 @@ func TestOpenPaletteFollowsWindowTheme(t *testing.T) {
 	glass := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, PanelMaterial: theme.PanelTranslucent})
 	w := paletteWindow{host: glass.Theme, appearance: glass}
 	control := paletteWindow{host: glass.Theme}
-	tt, ref := w.open(), control.open()
+	tt, ref := w.open(t), control.open(t)
 	tt.Type("bet")
 	ref.Type("bet")
 	if paletteTopPixel(t, tt, 8) == paletteTopPixel(t, ref, 8) {
 		t.Fatal("matched translucent appearance painted the default opaque face")
 	}
 	w.host = theme.Theme(true)
+	w.refresh.Update(func(i int) int { return i + 1 })
 	control.host = w.host
+	control.refresh.Update(func(i int) int { return i + 1 })
 	tt.Frame()
 	ref.Frame()
 	if got, want := paletteTopPixel(t, tt, 8), opaquePixel(theme.TokensFor(w.host).Surface.Overlay); got != want {
@@ -109,12 +127,12 @@ func TestOpenPaletteFollowsWindowTheme(t *testing.T) {
 }
 
 func TestPaletteScopedOverlay(t *testing.T) {
-	tint := &theme.Appearance{Overlay: ui.RGB(28, 154, 107)}
+	tint := &theme.Appearance{Overlay: st.RGB(28, 154, 107)}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			host := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
 			tint.Theme = host
-			tt := (&paletteWindow{host: host, appearance: tint}).open()
+			tt := (&paletteWindow{host: host, appearance: tint}).open(t)
 			want := opaquePixel(tint.Overlay)
 			if mode == theme.AppearanceBlack {
 				want = color.RGBA{A: 255}
@@ -140,7 +158,7 @@ func TestPaletteMatchedAppearancePreferences(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			glass := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent})
 			w := paletteWindow{host: glass.Theme, appearance: glass}
-			tt := w.open()
+			tt := w.open(t)
 			translucent := paletteTopPixel(t, tt, 8)
 			tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
 			if got, want := paletteTopPixel(t, tt, 8), opaquePixel(glass.Overlay); got != want || got == translucent {
@@ -160,6 +178,7 @@ func TestPaletteMatchedAppearancePreferences(t *testing.T) {
 			// A host can customize the native ring independently of the adopted contrast setting.
 			adopted.Theme.FocusRingWidth = 1
 			w.host, w.appearance = adopted.Theme, adopted
+			w.refresh.Update(func(i int) int { return i + 1 })
 			tt.Frame()
 			if got, want := paletteTopPixel(t, tt, 0), opaquePixel(adopted.Theme.Border); got != want {
 				t.Errorf("adopted high contrast border = %v, want %v", got, want)
@@ -174,18 +193,18 @@ func TestPaletteSemanticMaterialAndKeyboardSelection(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/hc=%v", mode, hc), func(t *testing.T) {
 				opts := theme.AppearanceOptions{Mode: mode, HighContrast: hc, PanelMaterial: theme.PanelTranslucent}
 				app := theme.NewAppearance(opts)
-				s := commandpalette.State{Open: true}
+				s := commandpalette.State{Open: ui.NewSignal(true)}
 				items := []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, app)
-					ui.Box(c).Fill().Background(ui.RGB(210, 120, 40))
-					commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands"})
+				tt := tester(t, func() {
+					theme.AdoptAppearance(app)
+					ui.Box().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Background(st.RGB(210, 120, 40)))
+					commandpalette.Palette(&s, items, commandpalette.Options{Title: "Commands"})
 				}, 700, 380)
 				tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
 				opts.PanelMaterial = theme.PanelSolid
 				tok := theme.NewAppearance(opts).Tokens()
 				for _, label := range []string{"Alpha", "Beta"} {
-					row, ok := tt.AccessByRole(ui.RoleOption, label)
+					row, ok := tt.AccessByRole(ui.RoleListItem, label)
 					if !ok || !row.Selected {
 						t.Fatalf("missing selected option %s", label)
 					}

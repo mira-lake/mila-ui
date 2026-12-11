@@ -1,15 +1,13 @@
 package notificationcenter
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-type bellTriggerHandleKey struct{}
 
 type bellMetrics struct {
 	triggerSize    float32
@@ -58,8 +56,11 @@ func bellMetricsFor(size theme.ControlSize) bellMetrics {
 
 // BellButtonOptions configures a standalone animated bell button with a rolling
 // numeric count badge and no attached inbox popover.
-// Key each instance with c.Key before calling BellButton.
+// Optional *Func fields override their static counterparts reactively.
 type BellButtonOptions struct {
+	CountFunc                                  func() int
+	LabelFunc, TooltipFunc                     func() string
+	ActiveFunc, DisabledFunc, ReduceMotionFunc func() bool
 	// Count is the host-owned unread or attention count. Values <= 0 hide the
 	// numeric badge; positive increases ring the vector bell and pop the badge.
 	Count int
@@ -91,150 +92,108 @@ type BellButtonOptions struct {
 // as a reusable standalone trigger without mounting a notification inbox panel.
 // Pass Label, Tooltip, and OnClick via BellButtonOptions so they bind directly
 // to the inner button element rather than the outer badge wrapper.
-func BellButton(c *ui.Context, o BellButtonOptions) ui.Element {
-	label := o.Label
-	if label == "" {
-		label = i18n.Text(c, "notificationCenterTitle", nil)
-	}
-	tooltip := o.Tooltip
-	if tooltip == "" {
-		tooltip = label
-	}
-	wrap, _, _ := renderBellTrigger(c, bellTriggerSpec{
-		count:        o.Count,
-		active:       o.Active,
-		label:        label,
-		tooltip:      tooltip,
-		size:         o.Size,
-		variant:      o.Variant,
-		disabled:     o.Disabled,
-		reduceMotion: o.ReduceMotion,
-		onClick:      o.OnClick,
-	})
+func BellButton(o BellButtonOptions) ui.Element {
+	wrap := bellWrap(o.Size)
+	wrap.Children(func() { renderBellTrigger(o, nil) })
 	return wrap
 }
 
-type bellTriggerSpec struct {
-	owner         any
-	triggerHandle *ui.Handle
-	onWrap        func(ui.Element)
-	count         int
-	active        bool
-	popoverOpen   *bool
-	onReset       func()
-	label         string
-	tooltip       string
-	size          theme.ControlSize
-	variant       button.Variant
-	disabled      bool
-	reduceMotion  bool
-	onClick       func()
+func bellWrap(size theme.ControlSize) ui.Element {
+	m := bellMetricsFor(size)
+	return ui.Row().Style(s.Size(m.triggerSize), s.NoShrink(true), s.Justify(s.Center), s.Align(s.Center))
 }
 
-func renderBellTrigger(c *ui.Context, spec bellTriggerSpec) (wrap, anchor ui.Element, available func() bool) {
-	tok := theme.TokensOf(c)
-	count := max(0, spec.count)
-	metrics := bellMetricsFor(spec.size)
-
-	wrap = ui.Row(c).Size(metrics.triggerSize, metrics.triggerSize).Shrink(0).Center()
-	lateDisabled := ui.Local(wrap, triggerLateStateKey{}, func() bool { return false })
-	triggerHandle := spec.triggerHandle
-	if triggerHandle == nil {
-		triggerHandle = ui.Local(wrap, bellTriggerHandleKey{}, func() ui.Handle { return ui.Handle{} })
+func read[T any](v T, f func() T) T {
+	if f != nil {
+		return f()
 	}
-	if spec.onWrap != nil {
-		spec.onWrap(wrap)
+	return v
+}
+
+type trigger struct {
+	anchor, probe ui.Element
+	disabled      func() bool
+}
+
+func renderBellTrigger(o BellButtonOptions, open *ui.Signal[bool]) trigger {
+	c := ui.Current()
+	t := theme.TokensOf()
+	m := bellMetricsFor(o.Size)
+	label := func() string {
+		if v := read(o.Label, o.LabelFunc); v != "" {
+			return v
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "notificationCenterTitle", nil)
 	}
-	wrap.Children(func() {
-		style := button.Style{
-			Variant:      spec.variant,
-			Size:         spec.size,
-			IconOnly:     true,
-			Selected:     spec.popoverOpen == nil && spec.active,
-			Disabled:     spec.disabled,
-			ReduceMotion: spec.reduceMotion,
+	active := func() bool { return read(o.Active, o.ActiveFunc) }
+	disabled := func() bool { return read(o.Disabled, o.DisabledFunc) }
+	reduce := motion.Reduced(func() bool { return read(o.ReduceMotion, o.ReduceMotionFunc) })
+	face := button.Style{Variant: o.Variant, Size: o.Size, IconOnly: true, DisabledFunc: disabled, ReduceMotionFunc: reduce.Get}
+	if open == nil {
+		face.SelectedFunc = active
+	}
+	anchor := button.StyleButton(ui.ButtonBase(), face).Label(label).Tooltip(func() string {
+		if v := read(o.Tooltip, o.TooltipFunc); v != "" {
+			return v
 		}
-		anchor = button.StyleButton(c, ui.ButtonBase(c), style).
-			Label(spec.label).Bind(triggerHandle).
-			Size(metrics.triggerSize, metrics.triggerSize).Radius(tok.Radius.Control)
-		active := spec.active
-		if spec.popoverOpen != nil {
-			available = overlay.WatchAnchor(c, anchor, spec.popoverOpen, spec.onReset)
-			active = *spec.popoverOpen
-			anchor.Expanded(active)
-		}
-		anchor.Tooltip(spec.tooltip)
-
-		disabledNow := anchor.IsDisabled()
-		if disabledNow {
-			*lateDisabled = true
-		}
-		deferLate := *lateDisabled && !disabledNow
-
-		iconInk := tok.Action.OnSecondary
-		switch {
-		case disabledNow:
-			iconInk = tok.Disabled.Icon
-		case spec.variant == button.Primary:
-			iconInk = tok.Action.OnPrimary
-		case spec.variant == button.Danger:
-			iconInk = tok.Action.DangerText
-		case spec.variant == button.Quiet && active:
-			iconInk = tok.Selection.Text
-		case spec.variant == button.Quiet:
-			iconInk = tok.Action.OnGhost
-		case spec.popoverOpen == nil && active:
-			iconInk = tok.Selection.Text
-		}
-
-		var bellActive bool
-		var bellSync func() bool
-		anchor.Children(func() {
-			bellActive, bellSync = renderBellIcon(
-				c, spec.owner, triggerHandle, anchor,
-				metrics.iconSize, count, active, iconInk,
-				disabledNow, deferLate, spec.reduceMotion,
-			)
-		})
-		if spec.variant == button.Neutral {
-			switch {
-			case disabledNow:
-				anchor.BorderColor(tok.Disabled.Border)
-			case spec.popoverOpen != nil && active:
-				anchor.Background(tok.Action.Secondary).BorderColor(tok.Action.SecondaryBorderHover)
-			case !active && !anchor.Hovered() && !anchor.Pressed():
-				anchor.BorderColor(tok.Border.Control)
+		return label()
+	}).Style(s.Size(m.triggerSize), s.Radius(func() float32 { return t.Get().Radius.Control }))
+	if o.Variant == button.Neutral {
+		anchor.Style(s.Dynamic(func() s.Attr {
+			tok := t.Get()
+			if open != nil && open.Get() {
+				return s.Of(s.Background(tok.Action.Secondary), s.BorderColor(tok.Action.SecondaryBorderHover))
 			}
-		}
-		tok.ConfigureFocusRing(anchor, false)
-		anchor.OnClick(func() {
-			if !c.WindowHidden() && anchor.InView() && spec.onClick != nil {
-				spec.onClick()
+			if !active() {
+				return s.Of(s.BorderColor(tok.Border.Control), s.Hover(s.BorderColor(tok.Action.SecondaryBorderHover)), s.Disabled(s.BorderColor(tok.Disabled.Border)))
 			}
-		})
-		badgeActive, badgeSync := unreadBadge(
-			c, spec.owner, triggerHandle, &tok, metrics, count,
-			anchor.InView(), disabledNow, deferLate, spec.reduceMotion,
-		)
-		if deferLate || bellActive || badgeActive {
-			watch := paintutil.WatchDisabledHandle(c, triggerHandle)
-			services := c.Services()
-			wrap.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-				disabled, _ := watch.Sample(c, lateDisabled)
-				if disabled {
-					changed := false
-					if bellSync != nil {
-						changed = bellSync() || changed
-					}
-					if badgeSync != nil {
-						changed = badgeSync() || changed
-					}
-					if changed {
-						services.Invalidate()
-					}
-				}
-			})
+			return s.Attr{}
+		}))
+	}
+	var icon, probe ui.Element
+	anchor.Children(func() {
+		icon = ui.Box().Style(s.Size(m.iconSize), s.NoShrink(true)).AccessHidden(true)
+		// The singular pose exposes inherited disablement before the next paint.
+		probe = ui.Box().Style(s.Position(s.Absolute), s.Size(1), s.Disabled(s.Width(2), s.Skew(45, 45))).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+	})
+	unavailable := func() bool {
+		if !probe.Valid() || ui.Untrack(disabled) || c.WindowHidden().Peek() {
+			return true
+		}
+		_, _, ok := probe.WindowToLocal(0, 0)
+		return !ok
+	}
+	inView := anchor.InView(ui.InViewOptions{})
+	onActivate(anchor, func() bool { return !unavailable() && inView.Peek() }, func() {
+		if o.OnClick != nil {
+			o.OnClick()
 		}
 	})
-	return wrap, anchor, available
+	renderMotion(icon, m, o, t, active, reduce, inView, unavailable, open != nil)
+	return trigger{anchor, probe, unavailable}
+}
+
+// A release sent to the latest capture target belongs only to its own
+// primary press. A keyboard activation has no pointer prerequisite.
+func onActivate(el ui.Element, available func() bool, action func()) {
+	var held, blocked bool
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			held = ev.Button == 0 && available()
+			blocked = false
+		case ui.PointerCancel:
+			blocked = true
+			held = false
+		case ui.PointerRelease:
+			blocked = ev.Button != 0 || !held
+			held = false
+		}
+	}).OnKey(func(ui.KeyEvent) bool { blocked = false; return false }).OnClick(func() {
+		held = false
+		if !blocked && available() {
+			action()
+		}
+		blocked = false
+	})
 }

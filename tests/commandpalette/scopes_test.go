@@ -36,10 +36,10 @@ func TestPaletteScopesFilterPointerFocusAndReset(t *testing.T) {
 	items := sampleScopedItems()
 	scopes := sampleScopes()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		ui.Button(c, "Open").OnClick(func() { s.Open = true })
-		commandpalette.Palette(c, &s, items, commandpalette.Options{
+	tt := tester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Button("Open").OnClick(func() { s.Open.Set(true) })
+		commandpalette.Palette(&s, items, commandpalette.Options{
 			Title:         "Search",
 			Scopes:        scopes,
 			OnScopeChange: func(id string) { scopeChanges = append(scopeChanges, id) },
@@ -68,10 +68,10 @@ func TestPaletteScopesFilterPointerFocusAndReset(t *testing.T) {
 	allH, allTabY := dlgAll.Bounds.H, tab.Bounds.Y
 
 	// Clicking Sessions scope pill narrows items, keeps dialog height and footer Y locked, fires OnScopeChange once, and keeps editor focus.
-	tt.ClickAt(tab.Bounds.X+tab.Bounds.W/2, tab.Bounds.Y+tab.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: tab.Bounds.X + tab.Bounds.W/2, Y: tab.Bounds.Y + tab.Bounds.H/2})
 	tt.Frame()
-	if s.Scope != "sessions" || len(scopeChanges) != 1 || scopeChanges[0] != "sessions" {
-		t.Fatalf("after clicking Sessions: scope=%q changes=%v", s.Scope, scopeChanges)
+	if s.Scope.Peek() != "sessions" || len(scopeChanges) != 1 || scopeChanges[0] != "sessions" {
+		t.Fatalf("after clicking Sessions: scope=%q changes=%v", s.Scope.Peek(), scopeChanges)
 	}
 	if !tt.Focused("Search") {
 		t.Fatal("clicking scope pill stole focus from search editor")
@@ -87,7 +87,7 @@ func TestPaletteScopesFilterPointerFocusAndReset(t *testing.T) {
 	}
 
 	// Empty query match must also keep the exact same fixed dialog height and footer Y.
-	s.Query = "no-matching-entry"
+	s.Query.Set("no-matching-entry")
 	tt.Frame()
 	dlgEmpty, _ := tt.AccessByRole(ui.RoleDialog, "Search")
 	tabEmpty, _ := tt.AccessByRole(ui.RoleTab, "Sessions")
@@ -95,11 +95,11 @@ func TestPaletteScopesFilterPointerFocusAndReset(t *testing.T) {
 		t.Fatalf("scoped palette height/footer moved in empty state: got (h=%.1f y=%.1f), want (h=%.1f y=%.1f)",
 			dlgEmpty.Bounds.H, tabEmpty.Bounds.Y, allH, allTabY)
 	}
-	s.Query = ""
+	s.Query.Set("")
 	tt.Frame()
 
 	// Re-clicking active Sessions pill does not fire duplicate OnScopeChange.
-	tt.ClickAt(tab.Bounds.X+tab.Bounds.W/2, tab.Bounds.Y+tab.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: tab.Bounds.X + tab.Bounds.W/2, Y: tab.Bounds.Y + tab.Bounds.H/2})
 	tt.Frame()
 	if len(scopeChanges) != 1 {
 		t.Fatalf("re-clicking active scope fired OnScopeChange again: %v", scopeChanges)
@@ -113,20 +113,20 @@ func TestPaletteScopesFilterPointerFocusAndReset(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if s.Open || len(chosen) != 1 || chosen[0] != "sess-2" {
-		t.Fatalf("Enter in scoped palette: open=%v chosen=%v", s.Open, chosen)
+	if s.Open.Peek() || len(chosen) != 1 || chosen[0] != "sess-2" {
+		t.Fatalf("Enter in scoped palette: open=%v chosen=%v", s.Open.Peek(), chosen)
 	}
 	if !tt.Focused("Open") {
 		t.Fatal("confirming scoped choice did not return focus to opener")
 	}
 	// Scope survives dismissal just like Query.
-	if s.Scope != "sessions" {
-		t.Fatalf("Scope did not survive dismissal: got %q, want sessions", s.Scope)
+	if s.Scope.Peek() != "sessions" {
+		t.Fatalf("Scope did not survive dismissal: got %q, want sessions", s.Scope.Peek())
 	}
 }
 
 func TestPaletteScopesKeyboardNavigationAndDisabledSkip(t *testing.T) {
-	s := commandpalette.State{Open: true}
+	s := commandpalette.State{Open: ui.NewSignal(true)}
 	var scopeChanges []string
 	scopes := []commandpalette.Scope{
 		{ID: "", Label: "All"},
@@ -135,9 +135,9 @@ func TestPaletteScopesKeyboardNavigationAndDisabledSkip(t *testing.T) {
 		{ID: "actions", Label: "Actions"},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		commandpalette.Palette(c, &s, sampleScopedItems(), commandpalette.Options{
+	tt := tester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		commandpalette.Palette(&s, sampleScopedItems(), commandpalette.Options{
 			Title:         "Search",
 			Scopes:        scopes,
 			OnScopeChange: func(id string) { scopeChanges = append(scopeChanges, id) },
@@ -154,23 +154,23 @@ func TestPaletteScopesKeyboardNavigationAndDisabledSkip(t *testing.T) {
 	// Right arrow moves All -> Sessions -> (skips Disabled) -> Actions -> Home/End.
 	tt.Key(0, ui.KeyRight)
 	tt.Frame()
-	if s.Scope != "sessions" || !tt.Focused("Sessions") {
-		t.Fatalf("1st Right: scope=%q focused=%v", s.Scope, tt.Focused("Sessions"))
+	if s.Scope.Peek() != "sessions" || !tt.Focused("Sessions") {
+		t.Fatalf("1st Right: scope=%q focused=%v", s.Scope.Peek(), tt.Focused("Sessions"))
 	}
 	tt.Key(0, ui.KeyRight)
 	tt.Frame()
-	if s.Scope != "actions" || !tt.Focused("Actions") {
-		t.Fatalf("2nd Right did not skip disabled scope: scope=%q focused=%v", s.Scope, tt.Focused("Actions"))
+	if s.Scope.Peek() != "actions" || !tt.Focused("Actions") {
+		t.Fatalf("2nd Right did not skip disabled scope: scope=%q focused=%v", s.Scope.Peek(), tt.Focused("Actions"))
 	}
 	tt.Key(0, ui.KeyHome)
 	tt.Frame()
-	if s.Scope != "" || !tt.Focused("All") {
-		t.Fatalf("Home did not jump to first enabled scope: scope=%q focused=%v", s.Scope, tt.Focused("All"))
+	if s.Scope.Peek() != "" || !tt.Focused("All") {
+		t.Fatalf("Home did not jump to first enabled scope: scope=%q focused=%v", s.Scope.Peek(), tt.Focused("All"))
 	}
 	tt.Key(0, ui.KeyEnd)
 	tt.Frame()
-	if s.Scope != "actions" || !tt.Focused("Actions") {
-		t.Fatalf("End did not jump to last enabled scope: scope=%q focused=%v", s.Scope, tt.Focused("Actions"))
+	if s.Scope.Peek() != "actions" || !tt.Focused("Actions") {
+		t.Fatalf("End did not jump to last enabled scope: scope=%q focused=%v", s.Scope.Peek(), tt.Focused("Actions"))
 	}
 	// Tab wraps back to the search editor (single Tab stop for the entire scope bar).
 	tt.Key(0, ui.KeyTab)
@@ -185,17 +185,17 @@ func TestPaletteScopesKeyboardNavigationAndDisabledSkip(t *testing.T) {
 
 func TestPaletteScopesEdgeCasesHostFilteredAndAppearances(t *testing.T) {
 	// Duplicate IDs, blank labels, and stale/disabled State.Scope resolve safely without mutating State.Scope.
-	s := commandpalette.State{Open: true, Scope: "missing"}
+	s := commandpalette.State{Open: ui.NewSignal(true), Scope: ui.NewSignal("missing")}
 	var searchQueries []string
 	var hostScopeChanges []string
-	hostFiltered := false
-	mode := theme.AppearanceBlack
+	hostFiltered := ui.NewSignal(false)
+	mode := ui.NewSignal(theme.AppearanceBlack)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-		commandpalette.Palette(c, &s, sampleScopedItems(), commandpalette.Options{
-			Title:        "Search",
-			HostFiltered: hostFiltered,
+	tt := tester(t, func() {
+		theme.Adopt(mode)
+		commandpalette.Palette(&s, sampleScopedItems(), commandpalette.Options{
+			Title:            "Search",
+			HostFilteredFunc: hostFiltered.Get,
 			Scopes: []commandpalette.Scope{
 				{ID: "blank", Label: "   "},
 				{ID: "empty", Label: "Empty"},
@@ -207,9 +207,9 @@ func TestPaletteScopesEdgeCasesHostFilteredAndAppearances(t *testing.T) {
 		})
 	}, 320, 520)
 
-	// Stale s.Scope ("missing") falls back to first enabled scope ("empty"), showing empty state while keeping scope bar clickable.
-	if s.Scope != "missing" {
-		t.Fatalf("fallback mutated caller State.Scope to %q", s.Scope)
+	// Stale s.Scope.Peek() ("missing") falls back to first enabled scope ("empty"), showing empty state while keeping scope bar clickable.
+	if s.Scope.Peek() != "missing" {
+		t.Fatalf("fallback mutated caller State.Scope to %q", s.Scope.Peek())
 	}
 	if tt.HasText("Duplicate Empty") {
 		t.Fatal("duplicate Scope.ID was not deduplicated")
@@ -220,7 +220,7 @@ func TestPaletteScopesEdgeCasesHostFilteredAndAppearances(t *testing.T) {
 
 	// Render across Light, Dark, and OLED cleanly even at 320px width.
 	for _, m := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		mode = m
+		mode.Set(m)
 		tt.Frame()
 	}
 
@@ -229,14 +229,14 @@ func TestPaletteScopesEdgeCasesHostFilteredAndAppearances(t *testing.T) {
 	if !ok {
 		t.Fatal("Sessions scope tab missing in empty state")
 	}
-	tt.ClickAt(sessTab.Bounds.X+sessTab.Bounds.W/2, sessTab.Bounds.Y+sessTab.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sessTab.Bounds.X + sessTab.Bounds.W/2, Y: sessTab.Bounds.Y + sessTab.Bounds.H/2})
 	tt.Frame()
-	if s.Scope != "sessions" || !tt.HasText("Fix scroll clip") {
-		t.Fatalf("clicking Sessions from empty state failed: scope=%q", s.Scope)
+	if s.Scope.Peek() != "sessions" || !tt.HasText("Fix scroll clip") {
+		t.Fatalf("clicking Sessions from empty state failed: scope=%q", s.Scope.Peek())
 	}
 
 	// HostFiltered: true preserves all host-supplied items regardless of Item.Scope.
-	hostFiltered = true
+	hostFiltered.Set(true)
 	tt.Frame()
 	if !tt.HasText("New session") || !tt.HasText("Fix scroll clip") {
 		t.Fatal("HostFiltered: true unexpectedly filtered items by Scope")
@@ -246,11 +246,11 @@ func TestPaletteScopesEdgeCasesHostFilteredAndAppearances(t *testing.T) {
 	}
 
 	// With OnSearch configured, Tab still hands off to host search.
-	s.Query = "clip"
+	s.Query.Set("clip")
 	tt.Frame()
 	tt.Key(0, ui.KeyTab)
 	tt.Frame()
-	if s.Open || len(searchQueries) != 1 || searchQueries[0] != "clip" {
-		t.Fatalf("Tab search handoff broken with Scopes: open=%v queries=%v", s.Open, searchQueries)
+	if s.Open.Peek() || len(searchQueries) != 1 || searchQueries[0] != "clip" {
+		t.Fatalf("Tab search handoff broken with Scopes: open=%v queries=%v", s.Open.Peek(), searchQueries)
 	}
 }

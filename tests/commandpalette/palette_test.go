@@ -19,16 +19,16 @@ func TestShortcutColumnsAndFooterWrapping(t *testing.T) {
 	for _, width := range []int{320, 960} {
 		for _, locale := range []string{"en", "zh-Hans"} {
 			t.Run(fmt.Sprintf("%d-%s", width, locale), func(t *testing.T) {
-				s := commandpalette.State{Open: true}
+				s := commandpalette.State{Open: ui.NewSignal(true)}
 				items := []commandpalette.Item{
 					{ID: "home", Label: "Home", Shortcut: []string{"G", "H"}},
 					{ID: "inbox", Label: "Inbox", Shortcut: []string{"G", "I"}},
 					{ID: "notes", Label: "Notes", Shortcut: []string{"G", "N"}},
 					{ID: "workspace", Label: "Workspace", Shortcut: []string{"G", "W"}},
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					commandpalette.Palette(c, &s, items, commandpalette.Options{OnSearch: func(string) {}})
-				}, width, 500)
+				tt := tester(t, func() {
+					commandpalette.Palette(&s, items, commandpalette.Options{OnSearch: func(string) {}})
+				}, float32(width), 500)
 				tt.SetLocale(locale)
 				find := func(text string) ui.Rect {
 					t.Helper()
@@ -40,7 +40,7 @@ func TestShortcutColumnsAndFooterWrapping(t *testing.T) {
 				}
 				var firstX, lastCenter float32
 				for i, item := range items {
-					s.Query = item.ID
+					s.Query.Set(item.ID)
 					tt.Frame()
 					first, last := find("G"), find(item.Shortcut[1])
 					center := last.X + last.W/2
@@ -74,9 +74,9 @@ func TestTypingSelectionDismissalAndFocus(t *testing.T) {
 		{ID: "blocked", Label: "Unavailable", Group: "Actions", Disabled: true},
 		{ID: "doc", Label: "中文手册", Group: "Documents", Keywords: "guide", Meta: "DOC-109"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Button(c, "Open").OnClick(func() { s.Open = true })
-		commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands", OnChoose: func(id string) { chosen = append(chosen, id) }})
+	tt := tester(t, func() {
+		ui.Button("Open").OnClick(func() { s.Open.Set(true) })
+		commandpalette.Palette(&s, items, commandpalette.Options{Title: "Commands", OnChoose: func(id string) { chosen = append(chosen, id) }})
 	}, 800, 640)
 	if err := tt.Click("Open"); err != nil {
 		t.Fatal(err)
@@ -86,8 +86,8 @@ func TestTypingSelectionDismissalAndFocus(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if s.Open || len(chosen) != 1 || chosen[0] != "doc" {
-		t.Fatalf("skip/confirm: open=%t choices=%v", s.Open, chosen)
+	if s.Open.Peek() || len(chosen) != 1 || chosen[0] != "doc" {
+		t.Fatalf("skip/confirm: open=%t choices=%v", s.Open.Peek(), chosen)
 	}
 	if !tt.Focused("Open") {
 		t.Fatal("confirmation did not return focus")
@@ -100,11 +100,11 @@ func TestTypingSelectionDismissalAndFocus(t *testing.T) {
 		}
 	}
 	tt.Type("中文")
-	if s.Query != "中文" {
-		t.Fatalf("lost native input: %q", s.Query)
+	if s.Query.Peek() != "中文" {
+		t.Fatalf("lost native input: %q", s.Query.Peek())
 	}
 	tt.Key(0, ui.KeyEscape)
-	if s.Open || s.Query != "中文" || !tt.Focused("Open") {
+	if s.Open.Peek() || s.Query.Peek() != "中文" || !tt.Focused("Open") {
 		t.Fatal("escape lost query or focus")
 	}
 	tt.Click("Open")
@@ -113,14 +113,14 @@ func TestTypingSelectionDismissalAndFocus(t *testing.T) {
 		t.Fatalf("reopen: %v", chosen)
 	}
 	tt.Click("Open")
-	tt.ClickAt(2, 2)
-	if s.Open || len(chosen) != 2 || !tt.Focused("Open") {
+	tt.ClickAt(ui.Point{X: 2, Y: 2})
+	if s.Open.Peek() || len(chosen) != 2 || !tt.Focused("Open") {
 		t.Fatal("backdrop invoked or failed focus return")
 	}
 }
 
 func TestResultsChangesAndHostStates(t *testing.T) {
-	s := commandpalette.State{Open: true}
+	s := commandpalette.State{Open: ui.NewSignal(true)}
 	items := []commandpalette.Item{{ID: "a", Label: "Alpha", Keywords: "first"}, {ID: "b", Label: "Beta"}}
 	o := commandpalette.Options{Title: "Commands"}
 	chosen, searches := 0, 0
@@ -131,15 +131,17 @@ func TestResultsChangesAndHostStates(t *testing.T) {
 			t.Errorf("search query: %q", q)
 		}
 	}
-	tt := ui.NewTester(func(c *ui.Context) { commandpalette.Palette(c, &s, items, o) }, 600, 500)
+	opts, publish := bindCatalog(&items, &o)
+	tt := tester(t, func() { commandpalette.Palette(&s, nil, opts) }, 600, 500)
 	tt.SetLocale("en")
 	tt.Type("zzzzz")
 	tt.Key(0, ui.KeyEnter)
-	if !s.Open || chosen != 0 || !tt.HasText("No matching commands") {
+	if !s.Open.Peek() || chosen != 0 || !tt.HasText("No matching commands") {
 		t.Fatal("empty results invoked or missing empty copy")
 	}
-	s.Query = ""
+	s.Query.Set("")
 	o.Loading = true
+	publish()
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	if chosen != 0 || !tt.HasText("Loading commands…") {
@@ -147,6 +149,7 @@ func TestResultsChangesAndHostStates(t *testing.T) {
 	}
 	o.Loading = false
 	o.Error = "Failed to load"
+	publish()
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	if chosen != 0 || !tt.HasText(o.Error) {
@@ -154,22 +157,24 @@ func TestResultsChangesAndHostStates(t *testing.T) {
 	}
 	o.Error = ""
 	items = []commandpalette.Item{{ID: "b", Label: "Beta", Disabled: true}}
+	publish()
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	if chosen != 0 {
 		t.Fatal("disabled invoked")
 	}
 	items = []commandpalette.Item{{ID: "b", Label: "Beta"}}
-	s.Query = "alpha"
+	s.Query.Set("alpha")
 	o.HostFiltered = true
+	publish()
 	tt.Frame()
 	// Host results must remain selectable even if the local query does not match.
-	if _, ok := tt.AccessByRole(ui.RoleOption, "Beta"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Beta"); !ok {
 		t.Fatal("host-filtered result lost")
 	}
 	tt.Key(0, ui.KeyTab)
-	if s.Open || searches != 1 || chosen != 0 {
-		t.Fatalf("Tab handoff: open=%t search=%d chosen=%d", s.Open, searches, chosen)
+	if s.Open.Peek() || searches != 1 || chosen != 0 {
+		t.Fatalf("Tab handoff: open=%t search=%d chosen=%d", s.Open.Peek(), searches, chosen)
 	}
 	tt.Frame()
 	tt.Frame()
@@ -182,7 +187,7 @@ func TestLongListWrapScrollAndGeometry(t *testing.T) {
 	for _, size := range [][2]int{{320, 360}, {390, 680}, {1280, 900}} {
 		for _, dark := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d-dark-%t", size[0], dark), func(t *testing.T) {
-				s := commandpalette.State{Open: true}
+				s := commandpalette.State{Open: ui.NewSignal(true)}
 				items := make([]commandpalette.Item, 40)
 				for i := range items {
 					items[i] = commandpalette.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Command %02d", i), Group: fmt.Sprintf("Group %d", i/5), Icon: icons.FileText(), Meta: "DOC-109", Shortcut: []string{"G", "N"}}
@@ -190,22 +195,22 @@ func TestLongListWrapScrollAndGeometry(t *testing.T) {
 				items[3].Label = "A very long command title that must truncate without moving the metadata column"
 				items[4].Detail = "Supporting information remains readable and can wrap onto another line."
 				chosen := ""
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(dark))
-					commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands", OnChoose: func(id string) { chosen = id }})
-				}, size[0], size[1])
+				tt := tester(t, func() {
+					ui.Current().SetTheme(theme.Theme(dark))
+					commandpalette.Palette(&s, items, commandpalette.Options{Title: "Commands", OnChoose: func(id string) { chosen = id }})
+				}, float32(size[0]), float32(size[1]))
 				tt.SetLocale("en")
 				panel, ok := tt.AccessByRole(ui.RoleDialog, "Commands")
 				if !ok || panel.Bounds.X < 11 || panel.Bounds.Y < 11 || panel.Bounds.X+panel.Bounds.W > float32(size[0])-11 || panel.Bounds.Y+panel.Bounds.H > float32(size[1])-11 {
 					t.Fatalf("unbounded panel %+v", panel)
 				}
 				tt.Key(0, ui.KeyUp)
-				last, ok := tt.AccessByRole(ui.RoleOption, "Command 39")
+				last, ok := tt.AccessByRole(ui.RoleListItem, "Command 39")
 				if !ok || !last.Selected || last.Offscreen || last.Bounds.Y < panel.Bounds.Y+45 || last.Bounds.Y+last.Bounds.H > panel.Bounds.Y+panel.Bounds.H-35 {
 					t.Fatalf("last row not selected/visible: %+v", last)
 				}
 				tt.Key(0, ui.KeyDown)
-				first, ok := tt.AccessByRole(ui.RoleOption, "Command 00")
+				first, ok := tt.AccessByRole(ui.RoleListItem, "Command 00")
 				if !ok || !first.Selected || first.Offscreen {
 					t.Fatalf("wrap to first %+v", first)
 				}
@@ -232,28 +237,26 @@ func TestPointerAndInstanceIsolation(t *testing.T) {
 	var a, b commandpalette.State
 	chosen := 0
 	items := []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Button(c, "First").OnClick(func() { a.Open = true })
-		ui.Button(c, "Second").OnClick(func() { b.Open = true })
-		c.Key("first")
-		commandpalette.Palette(c, &a, items, commandpalette.Options{Title: "First palette", OnChoose: func(string) { chosen++ }})
-		c.Key("second")
-		commandpalette.Palette(c, &b, items, commandpalette.Options{Title: "Second palette", OnChoose: func(string) { chosen++ }})
+	tt := tester(t, func() {
+		ui.Button("First").OnClick(func() { a.Open.Set(true) })
+		ui.Button("Second").OnClick(func() { b.Open.Set(true) })
+		commandpalette.Palette(&a, items, commandpalette.Options{Title: "First palette", OnChoose: func(string) { chosen++ }})
+		commandpalette.Palette(&b, items, commandpalette.Options{Title: "Second palette", OnChoose: func(string) { chosen++ }})
 	}, 800, 640)
 	tt.Click("First")
 	tt.Type("beta")
-	target, ok := tt.AccessByRole(ui.RoleOption, "Beta")
+	target, ok := tt.AccessByRole(ui.RoleListItem, "Beta")
 	if !ok {
 		t.Fatal("missing Beta option")
 	}
-	tt.ClickAt(target.Bounds.X+target.Bounds.W/2, target.Bounds.Y+target.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: target.Bounds.X + target.Bounds.W/2, Y: target.Bounds.Y + target.Bounds.H/2})
 	tt.Frame()
 	tt.Frame()
-	if chosen != 1 || a.Open || a.Query != "beta" {
-		t.Fatalf("pointer action: chosen=%d open=%t query=%q", chosen, a.Open, a.Query)
+	if chosen != 1 || a.Open.Peek() || a.Query.Peek() != "beta" {
+		t.Fatalf("pointer action: chosen=%d open=%t query=%q", chosen, a.Open.Peek(), a.Query.Peek())
 	}
 	tt.Click("Second")
-	if b.Query != "" || !b.Open || !tt.Focused("Second palette") {
+	if b.Query.Peek() != "" || !b.Open.Peek() || !tt.Focused("Second palette") {
 		t.Fatal("instances share input/focus")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -263,32 +266,38 @@ func TestPointerAndInstanceIsolation(t *testing.T) {
 }
 
 func TestPreparedResultsKeepSelectionVisibleAfterReorder(t *testing.T) {
-	s := commandpalette.State{Open: true}
+	s := commandpalette.State{Open: ui.NewSignal(true)}
 	items := make([]commandpalette.Item, 30)
 	for i := range items {
 		items[i] = commandpalette.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Command %02d", i)}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands", HostFiltered: true})
+	revision := ui.NewSignal(0)
+	publish := func() { revision.Update(func(i int) int { return i + 1 }) }
+	tt := tester(t, func() {
+		commandpalette.Palette(&s, nil, commandpalette.Options{ItemsFunc: func() []commandpalette.Item { revision.Get(); return items }, Title: "Commands", HostFiltered: true})
 	}, 600, 400)
 	first := items[0]
 	items = append(items[1:], first)
+	publish()
 	tt.Frame()
-	selected, ok := tt.AccessByRole(ui.RoleOption, "Command 00")
+	selected, ok := tt.AccessByRole(ui.RoleListItem, "Command 00")
 	if !ok || !selected.Selected || selected.Offscreen {
 		t.Fatalf("retained selected ID scrolled out of view after result update: %+v", selected)
 	}
 }
 
 func TestLongErrorStaysWithinBody(t *testing.T) {
-	s := commandpalette.State{Open: true}
+	s := commandpalette.State{Open: ui.NewSignal(true)}
 	message := "Unavailable"
-	tt := ui.NewTester(func(c *ui.Context) {
-		commandpalette.Palette(c, &s, nil, commandpalette.Options{Title: "Commands", Error: message})
+	revision := ui.NewSignal(0)
+	publish := func() { revision.Update(func(i int) int { return i + 1 }) }
+	tt := tester(t, func() {
+		commandpalette.Palette(&s, nil, commandpalette.Options{Title: "Commands", ErrorFunc: func() string { revision.Get(); return message }})
 	}, 320, 360)
 	panel, _ := tt.AccessByRole(ui.RoleDialog, "Commands")
 	baseline := tt.Image()
 	message = strings.Repeat("The command directory is unavailable. ", 30)
+	publish()
 	tt.Frame()
 	actual := tt.Image()
 	// The footer and pixels outside the panel must not gain error text.
@@ -314,24 +323,29 @@ func TestLongErrorStaysWithinBody(t *testing.T) {
 }
 
 func TestQueryAndFocusSurvivePresentationChanges(t *testing.T) {
-	s := commandpalette.State{Open: true}
+	s := commandpalette.State{Open: ui.NewSignal(true)}
 	dark := false
 	o := commandpalette.Options{Title: "Commands"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(dark))
-		commandpalette.Palette(c, &s, []commandpalette.Item{{ID: "a", Label: "中文 Alpha"}}, o)
+	revision := ui.NewSignal(0)
+	publish := func() { revision.Update(func(i int) int { return i + 1 }) }
+	tt := tester(t, func() {
+		c := ui.Current()
+		ui.Watch(revision.Get, func(int, int) { c.SetTheme(theme.Theme(dark)) })
+		o.WidthFunc = func() float32 { revision.Get(); return o.Width }
+		commandpalette.Palette(&s, []commandpalette.Item{{ID: "a", Label: "中文 Alpha"}}, o)
 	}, 390, 680)
 	tt.Type("中文")
 	dark = true
 	o.Width = 360
 	tt.SetLocale("en")
+	publish()
 	tt.Frame()
-	if s.Query != "中文" || !tt.Focused("Commands") {
+	if s.Query.Peek() != "中文" || !tt.Focused("Commands") {
 		t.Fatal("presentation changes replaced editor/focus")
 	}
 	tt.Type(" alpha")
-	if s.Query != "中文 alpha" {
-		t.Fatalf("input continued in the wrong editor: %q", s.Query)
+	if s.Query.Peek() != "中文 alpha" {
+		t.Fatalf("input continued in the wrong editor: %q", s.Query.Peek())
 	}
 }
 
@@ -346,11 +360,12 @@ func TestTopAnchoredPositionStableWhileFiltering(t *testing.T) {
 	}
 	for _, size := range [][2]int{{1280, 900}, {600, 500}, {320, 360}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
-			s := commandpalette.State{Open: true}
+			s := commandpalette.State{Open: ui.NewSignal(true)}
 			o := commandpalette.Options{Title: "Commands"}
-			tt := ui.NewTester(func(c *ui.Context) {
-				commandpalette.Palette(c, &s, items, o)
-			}, size[0], size[1])
+			opts, publish := bindCatalog(&items, &o)
+			tt := tester(t, func() {
+				commandpalette.Palette(&s, nil, opts)
+			}, float32(size[0]), float32(size[1]))
 			tt.SetLocale("en")
 			panel0, ok := tt.AccessByRole(ui.RoleDialog, "Commands")
 			if !ok {
@@ -373,7 +388,9 @@ func TestTopAnchoredPositionStableWhileFiltering(t *testing.T) {
 				{"error", "", false, "Load failed"},
 				{"all-again", "", false, ""},
 			} {
-				s.Query, o.Loading, o.Error = step.query, step.loading, step.errText
+				s.Query.Set(step.query)
+				o.Loading, o.Error = step.loading, step.errText
+				publish()
 				tt.Frame()
 				panel, ok := tt.AccessByRole(ui.RoleDialog, "Commands")
 				if !ok {

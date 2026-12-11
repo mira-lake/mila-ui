@@ -16,8 +16,8 @@ func BenchmarkSnapshotRefresh(b *testing.B) {
 	for i := range read {
 		read[i].Read = true
 	}
-	var s notificationcenter.State
-	s.UnreadOnly = true
+	s := notificationcenter.NewState()
+	s.UnreadOnly.Set(true)
 	snapshots := [2][]notificationcenter.Item{unread, read}
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -32,16 +32,16 @@ func BenchmarkSnapshotRefresh(b *testing.B) {
 func BenchmarkCapacityFrame(b *testing.B) {
 	for _, panel := range []string{"Closed", "Open"} {
 		b.Run(panel, func(b *testing.B) {
-			s := notificationcenter.State{Open: panel == "Open"}
+			s := notificationcenter.State{Open: ui.NewSignal(panel == "Open")}
 			if err := s.SetItems(capacityItems()); err != nil {
 				b.Fatal(err)
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				notificationcenter.Center(c, &s, notificationcenter.Options{OnIntent: func(notificationcenter.Intent) {}, OnAction: func(string) {}})
+			tt := tester(b, func() {
+				ui.Current().SetTheme(theme.Theme(false))
+				notificationcenter.Center(&s, notificationcenter.Options{OnIntent: func(notificationcenter.Intent) {}, OnAction: func(string) {}})
 			}, 640, 720)
 			tt.Advance(time.Second)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				b.Fatal("stationary center requests frames")
 			}
 			b.ReportAllocs()

@@ -3,246 +3,13 @@ package notificationcenter
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Labels, tok *theme.Tokens) bool {
-	moving := false
-	tone := itemTone(&tok.Status, item.Tone)
-
-	if r.root == (ui.Handle{}) {
-		r.root = s.rowPool.Take()
-	}
-	root := ui.Column(c).Bind(&r.root).Role(ui.RoleGroup).Label(item.Title).
-		FillWidth().MinWidth(0).Padding(10, 12).Gap(0).Radius(tok.Radius.Card).
-		Border(1, ui.Transparent)
-
-	transition := ui.ElementTransition{
-		Position:     true,
-		Duration:     theme.DurationNormal,
-		Enter:        &ui.Motion{Y: 4, Opacity: 0},
-		Exit:         &ui.Motion{Opacity: 0},
-		ExitDuration: 100 * time.Millisecond,
-	}
-	if motion.Reduced(c, o.ReduceMotion) || s.detailChanging {
-		// Keep the transition registered while detail layout moves. Removing it
-		// would make the previous transition snapshot appear to leave the tree.
-		transition.Duration = -1
-		transition.ExitDuration = -1
-		transition.Enter = nil
-		transition.Exit = nil
-	}
-	root.Transition(transition)
-
-	root.Children(func() {
-		showActions := root.Hovered() || r.root.FocusWithin(c)
-		switch {
-		case r.expanded:
-			tok.ApplyPanel(root)
-		case showActions:
-			root.Background(tok.Surface.Hover).BorderColor(tok.Border.Hairline)
-		}
-
-		var b ui.Element
-		c.Key("header")
-		ui.Row(c).FillWidth().MinWidth(0).Children(func() {
-			c.Key("disclosure")
-			b = button.StyleFace(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet, ReduceMotion: o.ReduceMotion}).
-				FillWidth().MinWidth(0).MinHeight(38).Padding(0).Gap(12).AlignItems(ui.Center).
-				Label(item.Title).Background(ui.Transparent).BorderWidth(0).Expanded(r.expanded)
-			if item.Read {
-				b.Description(l.MarkUnread)
-			} else {
-				b.Description(l.Unread)
-			}
-			id, expand := item.ID, !r.expanded
-			b.OnClick(func() {
-				if !s.Open || s.visibleItem(id) == nil {
-					return
-				}
-				row := s.rows[id]
-				if row.expanded == expand {
-					return
-				}
-				row.expanded = expand
-				s.detailChanging = true
-				s.revealID = ""
-				s.revealFinal = false
-				if expand {
-					s.revealID = id
-				}
-			})
-			b.Children(func() {
-				renderItemWell(c, tok, tone, item)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
-						weight := 400
-						titleColor := tok.Text.Secondary
-						if !item.Read {
-							weight = 600
-							titleColor = tok.Text.Primary
-						}
-						title := ui.Text(c, item.Title).MinWidth(0).Shrink(1).FontSize(tok.Typography.Label).FontWeight(weight).TextColor(titleColor)
-						if !r.expanded {
-							title.SingleLine()
-						}
-						if !item.Read {
-							ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Shrink(0).Background(tok.Selection.Mark).AccessHidden(true)
-						}
-					})
-					if item.Preview != "" {
-						previewColor := tok.Text.Muted
-						if !item.Read {
-							previewColor = tok.Text.Secondary
-						}
-						ui.Text(c, item.Preview).SingleLine().MinWidth(0).FontSize(tok.Typography.Caption).TextColor(previewColor)
-					}
-				})
-				if r.expanded {
-					// Keep wrapped multi-line titles clear of the floating action pill.
-					ui.Box(c).Size(84, 24).Shrink(0).AccessHidden(true)
-				}
-				if item.Time != "" {
-					ui.Text(c, item.Time).Width(48).Shrink(0).SingleLine().FontSize(tok.Typography.Micro).TextAlign(ui.End).TextColor(tok.Text.Muted)
-				}
-			})
-
-			// Sibling quick-action pill, never nested inside the disclosure button.
-			c.Key("actions")
-			endOffset := float32(4)
-			if item.Time != "" {
-				endOffset = 56
-			}
-			toolbar := ui.Row(c).Absolute().End(endOffset).TopPercent(50).TranslatePercent(0, -50).
-				Gap(2).Padding(2).Radius(tok.Radius.Control).AlignItems(ui.Center).
-				DimDisabled(false)
-			visible := overlay.ApplyActionReveal(c, root, toolbar, overlay.ActionRevealOptions{IgnoreInputWhenHidden: true, ReduceMotion: true})
-			toolbar.Disabled(!visible).AccessHidden(!visible)
-			if visible {
-				toolbar.Background(tok.Surface.Raised).Border(1, tok.Border.Subtle)
-				tok.Shadow.Card.Apply(toolbar)
-			}
-			toolbar.Children(func() {
-				renderRowActions(c, s, toolbar, b, item, o, l, tok)
-			})
-		})
-
-		target := float32(0)
-		if r.expanded {
-			target = 1
-		}
-		var progress float32
-		if motion.Reduced(c, o.ReduceMotion) {
-			progress = b.Jump("detail-open", target)
-		} else {
-			progress = b.AnimateTo("detail-open", target, ui.Animation{Duration: theme.DurationNormal})
-		}
-		moving = progress != target
-		if item.Detail != "" && (r.expanded || progress > 0) {
-			c.Key("details")
-			clip := ui.Column(c).FillWidth().MinWidth(0).ClipY().Shrink(0).
-				Disabled(!r.expanded).DimDisabled(false).AccessHidden(!r.expanded)
-			var inner ui.Element
-			clip.Children(func() {
-				inner = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(8, 0, 2, 0).PaddingStart(44).PaddingEnd(4).Children(func() {
-					ui.Column(c).FillWidth().MinWidth(0).Padding(1, 0).PaddingStart(10).
-						BorderStartWidth(2).BorderColor(tone.Border).Children(func() {
-						ui.Text(c, item.Detail).FontSize(tok.Typography.Caption).LineHeight(1.6).TextColor(tok.Text.Secondary).Selectable()
-					})
-				})
-			})
-			if progress < 1 {
-				clip.Height(progress * inner.Bounds().H)
-			}
-			inner.Opacity(max(0, min(1, progress*1.5)))
-		}
-	})
-	if s.revealID == item.ID && r.expanded {
-		revealExpanded(c, s, r, moving)
-	}
-	return moving
-}
-
-func renderItemWell(c *ui.Context, tok *theme.Tokens, tone theme.Tone, item Item) {
-	glyph := item.Icon
-	if glyph == nil {
-		glyph = icons.Bell()
-	}
-	well := ui.Box(c).Size(32, 32).Shrink(0).Center().AccessHidden(true)
-	if item.Read {
-		// Read rows keep the status glyph but use a quieter well.
-		well.Background(tok.Surface.Inset).Border(1, tok.Border.Hairline).Radius(tok.Radius.Control)
-	} else {
-		theme.TokensOf(c).ApplyToneSurface(well, tone, false).Radius(tok.Radius.Control)
-	}
-	well.Children(func() {
-		ui.Icon(c, glyph).Size(16, 16).TextColor(tone.Mark)
-	})
-}
-
-func renderRowActions(c *ui.Context, s *State, toolbar, disclosure ui.Element, item Item, o Options, l Labels, tok *theme.Tokens) {
-	id, wantRead := item.ID, !item.Read
-	key, label := "mark-read", l.MarkRead
-	if item.Read {
-		key, label = "mark-unread", l.MarkUnread
-	}
-	read := rowIcon(c, tok, key, label, readIcon(item.Read), o.OnIntent == nil, o.ReduceMotion).OnClick(func() {
-		if current := s.visibleItem(id); current != nil && current.Read != wantRead {
-			o.OnIntent(Intent{IDs: []string{id}, Read: wantRead})
-		}
-	})
-	dismiss := rowIcon(c, tok, "dismiss", l.Dismiss, icons.X(), o.OnIntent == nil, o.ReduceMotion).OnClick(func() {
-		if s.visibleItem(id) != nil {
-			o.OnIntent(Intent{IDs: []string{id}, Remove: true})
-		}
-	})
-	label = item.Action
-	if label == "" {
-		label = l.View
-	}
-	view := rowIcon(c, tok, "view", label, icons.ArrowUpRight(), o.OnAction == nil || item.Action == "", o.ReduceMotion).OnClick(func() {
-		if current := s.visibleItem(id); current != nil && current.Action != "" {
-			o.OnAction(id)
-		}
-	})
-
-	if !toolbar.FocusWithin() {
-		return
-	}
-	// The two read directions have separate click targets but share a tab stop.
-	// Keep focus there when the old button is replaced during a press or refresh.
-	target := read
-	switch {
-	case dismiss.Focused():
-		target = dismiss
-	case view.Focused():
-		target = view
-	}
-	if target.IsDisabled() {
-		disclosure.Focus()
-	} else if !target.Focused() {
-		target.Focus(ui.FocusOptions{PreventScroll: true})
-	}
-}
-
-func rowIcon(c *ui.Context, tok *theme.Tokens, key, label string, glyph *ui.SVG, disabled, reduced bool) ui.Element {
-	c.Key(key)
-	b := button.IconButton(c, label, glyph, button.Style{
-		Variant:      button.Quiet,
-		Size:         button.Small,
-		Disabled:     disabled,
-		ReduceMotion: reduced,
-	}).Size(24, 24).Radius(tok.Radius.Control).Padding(0)
-	if !b.IsDisabled() && !b.Hovered() && !b.Focused() {
-		b.TextColor(tok.Text.Muted)
-	}
-	return b
-}
 
 func itemTone(status *theme.StatusTokens, tone Tone) theme.Tone {
 	switch tone {
@@ -262,4 +29,236 @@ func readIcon(read bool) *ui.SVG {
 		return icons.Mail()
 	}
 	return icons.Check()
+}
+
+type rowView struct {
+	root, disclosure, view ui.Element
+	item                   *ui.Memo[Item]
+}
+
+var rowTransition = &ui.Transition{Position: true, Animation: ui.Animation{Duration: theme.DurationNormal}, ExitDuration: 100 * time.Millisecond}
+
+func (v *inbox) renderRow(r *rowState) {
+	row := &rowView{item: ui.NewMemo(func() Item { return v.state.snapshot.Get().rows[r.id].item })}
+	v.rows[r] = row
+	ui.OnCleanup(func() { delete(v.rows, r) })
+	item := row.item.Get
+	title := func() string { return item().Title }
+	hover := ui.NewSignal(false)
+	root := ui.Column().Role(ui.RoleGroup).Label(title).OnHover(hover.Set)
+	row.root = root
+	root.Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10, 12), s.Gap(0), s.BorderWidth(1), s.BorderColor(s.Transparent),
+		theme.Style(func(t *theme.Tokens) s.Attr {
+			if r.expanded.Get() {
+				return t.PanelStyle()
+			}
+			a := s.Radius(t.Radius.Card)
+			if hover.Get() || root.FocusWithin() {
+				return s.Of(a, s.Background(t.Surface.Hover), s.BorderColor(t.Border.Hairline))
+			}
+			return a
+		}), s.Dynamic(func() s.Attr {
+			if v.reduced.Get() || v.moving.Get() > 0 {
+				return ui.Animate(nil)
+			}
+			return s.Of(ui.Animate(rowTransition), s.Enter(s.Y(4), s.Opacity(0)), s.Exit(s.Opacity(0)))
+		}))
+	available := func() bool {
+		_, ok := v.state.visible(r)
+		return ok && root.Valid() && v.live()
+	}
+	root.Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
+			b := button.StyleFace(ui.ButtonBase(), button.Style{Variant: button.Quiet, ReduceMotionFunc: v.reduced.Get}).
+				Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(38), s.Padding(0), s.Gap(12), s.Align(s.Center), s.Background(s.Transparent), s.BorderWidth(0)).
+				Label(title).Description(func() string {
+				if item().Read {
+					return v.labels.Get().MarkUnread
+				}
+				return v.labels.Get().Unread
+			}).Expanded(r.expanded)
+			row.disclosure = b
+			onActivate(b, available, func() {
+				expand := !r.expanded.Peek()
+				v.reveal = nil
+				r.expanded.Set(expand)
+				if expand {
+					v.reveal = r
+					v.final = false
+					v.follow.Start()
+				}
+			})
+			b.Children(func() { v.renderHeader(item, r.expanded) })
+			toolbar := ui.Row().Style(s.Position(s.Absolute), s.InsetEnd(func() float32 {
+				if item().Time != "" {
+					return 56
+				}
+				return 4
+			}), s.Top(s.Percent(50)), s.TranslatePercent(0, -50),
+				s.Gap(2), s.Padding(2), s.Align(s.Center), theme.Style(func(t *theme.Tokens) s.Attr {
+					return s.Of(s.Radius(t.Radius.Control), s.Background(t.Surface.Raised), s.BorderWidth(1), s.BorderColor(t.Border.Subtle), t.Shadow.Card.Attr())
+				})).DimDisabled(false)
+			visible := overlay.ApplyActionReveal(root, toolbar, overlay.ActionRevealOptions{HoveredReader: hover, IgnoreInputWhenHidden: true, ReduceMotion: true})
+			toolbar.AccessHidden(func() bool { return !visible.Get() })
+			toolbar.Children(func() { v.renderActions(r, row, func() bool { return visible.Peek() && available() }) })
+		})
+		ui.Show(func() bool { return item().Detail != "" }, func() { v.renderDetail(r, item) })
+	})
+}
+
+func (v *inbox) renderHeader(item func() Item, expanded ui.Reader[bool]) {
+	tone := func(t *theme.Tokens) theme.Tone { return itemTone(&t.Status, item().Tone) }
+	ui.Box().Style(s.Size(32), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), theme.Style(func(t *theme.Tokens) s.Attr {
+		if item().Read {
+			return s.Of(s.Background(t.Surface.Inset), s.BorderWidth(1), s.BorderColor(t.Border.Hairline), s.Radius(t.Radius.Control))
+		}
+		return s.Of(t.ToneSurfaceStyle(tone(t), false), s.Radius(t.Radius.Control))
+	})).AccessHidden(true).Children(func() {
+		ui.Icon(func() *ui.SVG {
+			if glyph := item().Icon; glyph != nil {
+				return glyph
+			}
+			return icons.Bell()
+		}).Style(s.Size(16), s.TextColor(func() s.Color { return tone(v.tokens.Get()).Mark }))
+	})
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Text(func() string { return item().Title }).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(func() bool { return !expanded.Get() }), theme.Style(func(t *theme.Tokens) s.Attr {
+				if item().Read {
+					return s.Of(s.FontSize(t.Typography.Label), s.FontWeight(400), s.TextColor(t.Text.Secondary))
+				}
+				return s.Of(s.FontSize(t.Typography.Label), s.FontWeight(600), s.TextColor(t.Text.Primary))
+			}))
+			ui.Box().Style(s.Size(6), s.Radius(theme.RadiusPill), s.NoShrink(true),
+				s.Background(func() s.Color { return v.tokens.Get().Selection.Mark })).Hidden(func() bool { return item().Read }).AccessHidden(true)
+		})
+		ui.Text(func() string { return item().Preview }).Hidden(func() bool { return item().Preview == "" }).
+			Style(s.SingleLine(true), s.MinWidth(0), theme.Style(func(t *theme.Tokens) s.Attr {
+				ink := t.Text.Secondary
+				if item().Read {
+					ink = t.Text.Muted
+				}
+				return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(ink))
+			}))
+	})
+	ui.Box().Style(s.Size(84, 24), s.NoShrink(true)).Hidden(func() bool { return !expanded.Get() }).AccessHidden(true)
+	ui.Text(func() string { return item().Time }).Hidden(func() bool { return item().Time == "" }).
+		Style(s.Width(48), s.NoShrink(true), s.SingleLine(true), s.TextAlign(s.End), theme.Style(func(t *theme.Tokens) s.Attr {
+			return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted))
+		}))
+}
+
+func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) {
+	item := row.item.Get
+	icon := func(label func() string, glyph func() *ui.SVG, disabled func() bool) ui.Element {
+		face := v.quiet()
+		face.IconOnly = true
+		face.DisabledFunc = disabled
+		return button.Button(label, button.Options{Style: face, IconFunc: glyph}).Style(s.Size(24), s.Padding(0), theme.Style(func(t *theme.Tokens) s.Attr {
+			return s.Of(s.Radius(t.Radius.Control), s.TextColor(t.Text.Muted),
+				s.Hover(s.TextColor(t.Text.Primary)), s.Focused(s.TextColor(t.Text.Primary)), s.Disabled(s.TextColor(t.Disabled.Icon)))
+		}))
+	}
+	noIntent := func() bool { return v.opts.OnIntent == nil }
+	mark := icon(func() string {
+		if item().Read {
+			return v.labels.Get().MarkUnread
+		}
+		return v.labels.Get().MarkRead
+	}, func() *ui.SVG { return readIcon(item().Read) }, noIntent)
+	// Hold the requested direction across pointer and Space presses.
+	var armed, read bool
+	mark.OnPress(func(down bool) {
+		if down {
+			armed = true
+			read = item().Read
+		}
+	})
+	mark.OnKey(func(k ui.KeyEvent) bool {
+		if k.Key == ui.KeyEnter {
+			armed = false
+		}
+		return false
+	})
+	onActivate(mark, available, func() {
+		current, _ := v.state.visible(r)
+		stale := armed && current.Read != read
+		armed = false
+		if !stale && !noIntent() {
+			v.opts.OnIntent(Intent{IDs: []string{r.id}, Read: !current.Read})
+		}
+	})
+	dismiss := icon(func() string { return v.labels.Get().Dismiss }, icons.X, noIntent)
+	onActivate(dismiss, available, func() {
+		if !noIntent() {
+			v.opts.OnIntent(Intent{IDs: []string{r.id}, Remove: true})
+		}
+	})
+	row.view = icon(func() string {
+		if action := item().Action; action != "" {
+			return action
+		}
+		return v.labels.Get().View
+	}, icons.ArrowUpRight, func() bool { return v.opts.OnAction == nil || item().Action == "" })
+	onActivate(row.view, available, func() {
+		if it, ok := v.state.visible(r); ok && it.Action != "" && v.opts.OnAction != nil {
+			v.opts.OnAction(r.id)
+		}
+	})
+}
+
+func (v *inbox) renderDetail(r *rowState, item func() Item) {
+	initial := float32(0)
+	if r.expanded.Peek() {
+		initial = 1
+	}
+	progress := ui.NewAnimated(initial, ui.Animation{Duration: theme.DurationNormal})
+	moving := false
+	setMoving := func(on bool) {
+		if moving == on {
+			return
+		}
+		moving = on
+		delta := -1
+		if on {
+			delta = 1
+		}
+		v.moving.Set(v.moving.Peek() + delta)
+	}
+	ui.OnCleanup(func() { setMoving(false); progress.Stop() })
+	ui.Watch(func() [2]bool { return [2]bool{r.expanded.Get(), v.reduced.Get()} }, func(next, _ [2]bool) {
+		target := float32(0)
+		if next[0] {
+			target = 1
+		}
+		if next[1] {
+			progress.Jump(target)
+		} else {
+			progress.Set(target)
+		}
+		setMoving(!progress.Settled())
+	})
+	ui.Watch(progress.Settled, func(done, _ bool) { setMoving(!done) })
+	hidden := func() bool { return !r.expanded.Get() }
+	ui.Show(func() bool { return r.expanded.Get() || progress.Get() > 0 }, func() {
+		clip := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip), s.NoShrink(true)).Disabled(hidden).DimDisabled(false).AccessHidden(hidden)
+		clip.Children(func() {
+			inner := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(8, 0, 2, 0), s.PaddingStart(44), s.PaddingEnd(4),
+				ui.LiveOpacity(func() float32 { return min(1, progress.Get()*1.5) }))
+			inner.Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(1, 0), s.PaddingStart(10),
+					s.BorderWidth(s.Pad(0, 0, 0, 2).Logical()), s.BorderColor(func() s.Color { return itemTone(&v.tokens.Get().Status, item().Tone).Border })).Children(func() {
+					ui.Text(func() string { return item().Detail }).Style(s.LineHeight(1.6), theme.Style(func(t *theme.Tokens) s.Attr {
+						return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Secondary))
+					})).Selectable()
+				})
+			})
+			clip.Style(s.Dynamic(func() s.Attr {
+				if progress.Get() >= 1 {
+					return s.Attr{}
+				}
+				return s.Height(progress.Get() * inner.Size().Get().Height)
+			}))
+		})
+	})
 }

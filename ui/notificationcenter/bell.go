@@ -5,10 +5,9 @@ import (
 	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/bellcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -117,7 +116,7 @@ func emitBellPath(dst *ui.Path, cmds []bellVecCmd, m bellAffine) {
 	}
 }
 
-func paintBell(p *ui.Painter, r ui.Rect, bodyDeg, clapperRelDeg float32, ink ui.Color) {
+func paintBell(p *ui.Painter, r ui.Rect, bodyDeg, clapperRelDeg float32, ink s.Color) {
 	if p == nil || r.W <= 0 || r.H <= 0 || ink.A == 0 {
 		return
 	}
@@ -142,85 +141,4 @@ func paintBell(p *ui.Painter, r ui.Rect, bodyDeg, clapperRelDeg float32, ink ui.
 
 	emitBellPath(scratch, bellClapperCmds[:], clapperMat)
 	p.StrokePath(scratch, sw, ink)
-}
-
-type bellStateKey struct{}
-
-type bellMotionState struct {
-	owner       any
-	initialized bool
-	lastUnread  int
-	motion      bellcore.BellMotion
-}
-
-func renderBellIcon(c *ui.Context, owner any, triggerHandle *ui.Handle, anchor ui.Element, iconSize float32, unread int, activePose bool, ink ui.Color, disabledNow, deferLate, reduced bool) (active bool, syncDisabled func() bool) {
-	c.Key("button-icon")
-	box := ui.Box(c).Size(iconSize, iconSize).Shrink(0).Center().AccessHidden(true)
-	st := ui.Local(box, bellStateKey{}, func() bellMotionState { return bellMotionState{} })
-
-	inView := anchor.InView()
-	pace := motion.PaceOf(c, motion.CadenceInteractive)
-	prefReduced := motion.Reduced(c, reduced)
-	hardInstant := !inView || prefReduced || c.Instant() || c.WindowHidden() || !c.WindowActive() || disabledNow
-	now := c.Now()
-
-	switch {
-	case !st.initialized || st.owner != owner:
-		st.owner = owner
-		st.initialized = true
-		st.lastUnread = unread
-		st.motion.Snap(activePose)
-	case hardInstant:
-		st.lastUnread = unread
-		st.motion.Snap(activePose)
-	case deferLate:
-		// Keep prior settled pose and unread baseline until the shared wrapper
-		// confirms committed disabled state in paint.
-		st.motion.Snap(st.motion.Open)
-	default:
-		if activePose != st.motion.Open {
-			st.motion.StartTilt(now, activePose, bellMotionConfig)
-		}
-		if unread > st.lastUnread {
-			st.motion.TriggerRing(now, activePose, bellMotionConfig)
-		}
-		st.lastUnread = unread
-		st.motion.PruneFinished(now, bellMotionConfig)
-	}
-
-	pendingUnread, pendingOpen := unread, activePose
-	syncDisabled = func() bool {
-		changed := st.lastUnread != pendingUnread || st.motion.Open != pendingOpen || st.motion.Animating()
-		st.lastUnread = pendingUnread
-		st.motion.Snap(pendingOpen)
-		return changed
-	}
-
-	if !st.motion.Animating() {
-		settled := st.motion.SettledTilt()
-		box.Draw(func(p *ui.Painter, r ui.Rect) {
-			paintBell(p, r, settled, 0, ink)
-		})
-		return false, syncDisabled
-	}
-
-	watch := paintutil.WatchDisabledHandle(c, triggerHandle)
-	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		clip := p.Visible()
-		if !paintutil.VisibleOverlap(r, clip) {
-			st.motion.Snap(st.motion.Open)
-			return
-		}
-		if watch.Disabled(c) || prefReduced || !paintutil.PaintActive(c, r, clip) {
-			st.motion.Snap(st.motion.Open)
-			paintBell(p, r, st.motion.SettledTilt(), 0, ink)
-			return
-		}
-		bodyDeg, clapperRelDeg, done := st.motion.Sample(p.Now(), bellMotionConfig)
-		if !done {
-			motion.RequestFrame(p, pace)
-		}
-		paintBell(p, r, bodyDeg, clapperRelDeg, ink)
-	})
-	return true, syncDisabled
 }
