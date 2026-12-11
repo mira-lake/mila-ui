@@ -2,6 +2,7 @@ package menu
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -23,6 +24,23 @@ type MenuFooterAction struct {
 	ID, Label string
 	Icon      *ui.SVG
 	Disabled  bool
+}
+
+type footerFrameEnv struct {
+	actions []MenuFooterAction
+	invoke  func(string)
+}
+
+func (e *footerFrameEnv) dispatch(key menucore.IdentityKey) {
+	idx := menucore.FindOccurrenceIndex(len(e.actions), key, func(i int) string { return e.actions[i].ID })
+	if idx < 0 {
+		return
+	}
+	live := &e.actions[idx]
+	if !menucore.CanDispatchFooterAction(live.Disabled, e.invoke != nil) {
+		return
+	}
+	e.invoke(live.ID)
 }
 
 func menuAvatar(c *ui.Context, avatar badge.PresenceAvatarOptions, size float32, disabled bool, cutout ui.Color) {
@@ -68,30 +86,32 @@ func menuFooter(c *ui.Context, tok *theme.Tokens, parts ui.MenuParts, actions []
 	if len(actions) == 0 {
 		return
 	}
+	stylePal := itemStylePalette(tok)
+	env := &footerFrameEnv{actions: actions, invoke: invoke}
+	var tracker menucore.OccurrenceTracker
+	defer tracker.Reset()
 	ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() {
 		menuSeparator(c)
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(4).Gap(8).Children(func() {
 			for _, action := range actions {
-				c.Key(action.ID)
-				item := parts.Item().Label(action.Label).Disabled(action.Disabled || invoke == nil)
-				_, cutout := styleMenuItem(c, item, *tok, false)
+				actionKey := tracker.Next(action.ID)
+				c.Key(menucore.EncodeWidgetKey(actionKey))
+				item := parts.Item().Label(action.Label).Disabled(!menucore.CanDispatchFooterAction(action.Disabled, invoke != nil))
+				style := styleMenuItem(item, &stylePal, tok.Radius.Control, false)
 				item.Grow(1).MinHeight(34).Justify(ui.Center).Gap(6).
 					Border(1, tok.Border.Control).FontSize(tok.Typography.Caption).FontWeight(500)
 				item.Children(func() {
 					if action.Icon != nil {
-						highlighted := item.Highlighted() && !item.IsDisabled()
-						ink := tok.Text.Muted
-						if item.IsDisabled() {
-							_, ink = menuDisabledInks(*tok, cutout)
-						} else if highlighted {
-							ink = tok.Text.Primary
-						}
+						disabled := item.IsDisabled()
+						highlighted := item.Highlighted() && !disabled
+						ink := menucore.ResolveFooterIconInk(&uiColorOps, &stylePal, style.Cutout, highlighted, disabled)
 						menuGlyph(c, action.Icon, 14, ink, highlighted)
 					}
 					ui.Text(c, action.Label).SingleLine().MinWidth(0)
 				})
-				if invoke != nil && !action.Disabled {
-					item.OnClick(func() { invoke(action.ID) })
+				if menucore.CanDispatchFooterAction(action.Disabled, invoke != nil) {
+					key := actionKey
+					item.OnClick(func() { env.dispatch(key) })
 				}
 			}
 		})

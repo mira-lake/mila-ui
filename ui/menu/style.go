@@ -2,27 +2,183 @@ package menu
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type menuPanelAnchorMemory struct {
-	set                  bool
-	askedAt, askedSelf   ui.Anchor
-	placedAt, placedSelf ui.Anchor
-	hasPlaced            bool
+var uiColorOps = menucore.ColorOps[ui.Color]{
+	Alpha:         func(c ui.Color) uint8 { return c.A },
+	Mix:           ui.Color.Mix,
+	Composite:     theme.Composite,
+	Luminance:     theme.RelativeLuminance,
+	ContrastRatio: theme.ContrastRatio,
+	ContrastPole:  theme.ContrastPole,
+	FitInk:        paintutil.FitInk,
+	Transparent:   ui.Transparent,
 }
 
-func menuAnchorAxis(at, self ui.Anchor) uint8 {
-	switch {
-	case (at == ui.AnchorBottomStart || at == ui.AnchorBottomEnd) && (self == ui.AnchorTopStart || self == ui.AnchorTopEnd),
-		(at == ui.AnchorTopStart || at == ui.AnchorTopEnd) && (self == ui.AnchorBottomStart || self == ui.AnchorBottomEnd):
-		return 1
-	case (at == ui.AnchorTopEnd && self == ui.AnchorTopStart) || (at == ui.AnchorTopStart && self == ui.AnchorTopEnd):
-		return 2
+func toCoreRect(r ui.Rect) menucore.Rect {
+	return menucore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func toCorePlacement(p Placement) menucore.Placement {
+	switch p {
+	case MenuBelowEnd:
+		return menucore.PlacementBelowEnd
+	case MenuAboveStart:
+		return menucore.PlacementAboveStart
+	case MenuAboveEnd:
+		return menucore.PlacementAboveEnd
+	case MenuAfter:
+		return menucore.PlacementAfter
+	case MenuBefore:
+		return menucore.PlacementBefore
 	default:
-		return 0
+		return menucore.PlacementBelowStart
+	}
+}
+
+func toCoreControl(c MenuControl) menucore.Control {
+	switch c {
+	case MenuControlSwitch:
+		return menucore.ControlSwitch
+	case MenuControlCheckbox:
+		return menucore.ControlCheckbox
+	case MenuControlVisibility:
+		return menucore.ControlVisibility
+	default:
+		return menucore.ControlDefault
+	}
+}
+
+func toCoreTrailingMode(m TrailingIconMode) menucore.TrailingIconMode {
+	switch m {
+	case TrailingIconHoverOnly:
+		return menucore.TrailingHoverOnly
+	case TrailingIconOff:
+		return menucore.TrailingOff
+	default:
+		return menucore.TrailingWatermark
+	}
+}
+
+func toCoreAnchor(a ui.Anchor) menucore.Anchor {
+	switch a {
+	case ui.AnchorBottomStart:
+		return menucore.AnchorBottomStart
+	case ui.AnchorBottomEnd:
+		return menucore.AnchorBottomEnd
+	case ui.AnchorTopStart:
+		return menucore.AnchorTopStart
+	case ui.AnchorTopEnd:
+		return menucore.AnchorTopEnd
+	case ui.AnchorStart:
+		return menucore.AnchorStart
+	case ui.AnchorEnd:
+		return menucore.AnchorEnd
+	default:
+		return menucore.AnchorNone
+	}
+}
+
+func fromCoreAnchor(a menucore.Anchor) ui.Anchor {
+	switch a {
+	case menucore.AnchorBottomStart:
+		return ui.AnchorBottomStart
+	case menucore.AnchorBottomEnd:
+		return ui.AnchorBottomEnd
+	case menucore.AnchorTopStart:
+		return ui.AnchorTopStart
+	case menucore.AnchorTopEnd:
+		return ui.AnchorTopEnd
+	case menucore.AnchorStart:
+		return ui.AnchorStart
+	case menucore.AnchorEnd:
+		return ui.AnchorEnd
+	default:
+		return ui.AnchorTopStart
+	}
+}
+
+func toCoreNavKey(k ui.Key) menucore.NavKey {
+	switch k {
+	case ui.KeyUp:
+		return menucore.KeyUp
+	case ui.KeyDown:
+		return menucore.KeyDown
+	case ui.KeyLeft:
+		return menucore.KeyLeft
+	case ui.KeyRight:
+		return menucore.KeyRight
+	case ui.KeyHome:
+		return menucore.KeyHome
+	case ui.KeyEnd:
+		return menucore.KeyEnd
+	case ui.KeyEnter:
+		return menucore.KeyEnter
+	case ui.KeySpace:
+		return menucore.KeySpace
+	case ui.KeyTab:
+		return menucore.KeyTab
+	case ui.KeyEscape:
+		return menucore.KeyEscape
+	default:
+		if (k >= ui.KeyA && k <= ui.KeyZ) || (k >= ui.Key0 && k <= ui.Key9) {
+			return menucore.KeyAlnum
+		}
+		return menucore.KeyOther
+	}
+}
+
+func itemStylePalette(tok *theme.Tokens) menucore.ItemStylePalette[ui.Color] {
+	return menucore.ItemStylePalette[ui.Color]{
+		SurfaceCanvas:      tok.Surface.Canvas,
+		SurfaceOverlay:     tok.Surface.Overlay,
+		SurfaceHover:       tok.Surface.Hover,
+		SurfacePressed:     tok.Surface.Pressed,
+		SelectionSurface:   tok.Selection.Surface,
+		SelectionHover:     tok.Selection.SurfaceHover,
+		SelectionPressed:   tok.Selection.SurfacePressed,
+		SelectionBorder:    tok.Selection.Border,
+		BorderStrong:       tok.Border.Strong,
+		TextPrimary:        tok.Text.Primary,
+		TextMuted:          tok.Text.Muted,
+		DisabledText:       tok.Disabled.Text,
+		DisabledIcon:       tok.Disabled.Icon,
+		StrokeElevation:    tok.Traits.StrokeElevation,
+		FlatRestingSurface: tok.Traits.FlatRestingSurfaces,
+	}
+}
+
+func entryVisualPalette(tok *theme.Tokens) menucore.EntryVisualPalette[ui.Color] {
+	return menucore.EntryVisualPalette[ui.Color]{
+		ItemStylePalette:         itemStylePalette(tok),
+		TextSecondary:            tok.Text.Secondary,
+		ActionDangerText:         tok.Action.DangerText,
+		ActionDangerSurfaceHover: tok.Action.DangerSurfaceHover,
+		StatusDangerSurfaceHover: tok.Status.Danger.SurfaceHover,
+		StatusDangerMark:         tok.Status.Danger.Mark,
+		StatusDangerOnFill:       tok.Status.Danger.OnFill,
+		StatusNeutralOnFill:      tok.Status.Neutral.OnFill,
+		StatusInfoText:           tok.Status.Info.Text,
+		SelectionText:            tok.Selection.Text,
+		SelectionMark:            tok.Selection.Mark,
+		SurfaceInset:             tok.Surface.Inset,
+	}
+}
+
+func applyMenuMargins(panel ui.Element, m menucore.Margins) {
+	panel.Margin(0)
+	if m.Top != 0 || m.Right != 0 || m.Bottom != 0 || m.Left != 0 {
+		panel.Margin(m.Top, m.Right, m.Bottom, m.Left)
+	}
+	if m.Start != 0 {
+		panel.MarginStart(m.Start)
+	}
+	if m.End != 0 {
+		panel.MarginEnd(m.End)
 	}
 }
 
@@ -39,117 +195,69 @@ func StyleMenuPanel(c *ui.Context, panel ui.Element) ui.Element {
 
 func stylePanel(c *ui.Context, panel ui.Element, tok *theme.Tokens) ui.Element {
 	w, _ := c.Size()
-	limit := max(float32(0), min(280, (w-48)/2))
+	minW, maxW := menucore.StylePanelWidthLimits(w)
 	at, self := panel.AttachedAnchors()
-	// Native parts and callers request anchors on build; on subsequent frames
-	// AttachedAnchors returns last frame's placed (possibly flipped) anchors
-	// when the requested AttachTo did not change, or the new requested anchors
-	// when AttachTo changed. Compare against last frame's post-layout placed
-	// anchors so native flips keep their 4 DIP gap while explicit same-axis
-	// placement changes update the gap immediately.
-	mem := ui.Local(panel, "menu-panel-anchors", func() menuPanelAnchorMemory { return menuPanelAnchorMemory{} })
-	axis := menuAnchorAxis(at, self)
-	readbackMatchesPlaced := mem.hasPlaced && at == mem.placedAt && self == mem.placedSelf
-	if !mem.set || axis == 0 || menuAnchorAxis(mem.askedAt, mem.askedSelf) != axis || !readbackMatchesPlaced {
-		mem.askedAt, mem.askedSelf = at, self
-		mem.set = axis != 0
-		mem.hasPlaced = false
-	} else {
-		at, self = mem.askedAt, mem.askedSelf
-	}
-	menuPanelGap(panel, at, self)
+	mem := ui.Local(panel, "menu-panel-anchors", func() menucore.AnchorMemory { return menucore.AnchorMemory{} })
+	resolvedAt, resolvedSelf := mem.Resolve(toCoreAnchor(at), toCoreAnchor(self))
+	applyMenuMargins(panel, menucore.PanelGap(resolvedAt, resolvedSelf))
 	tok.ApplyFloating(panel)
-	panel.MinWidth(min(120, limit)).MaxWidth(limit).Padding(6)
+	panel.MinWidth(minW).MaxWidth(maxW).Padding(6)
 	panel.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 		if panel.Valid() {
-			mem.placedAt, mem.placedSelf = panel.AttachedAnchors()
-			mem.hasPlaced = true
+			pAt, pSelf := panel.AttachedAnchors()
+			mem.RecordPlaced(toCoreAnchor(pAt), toCoreAnchor(pSelf))
 		}
 	})
 	return panel
-}
-
-func menuPanelGap(panel ui.Element, at, self ui.Anchor) {
-	panel.Margin(0)
-	switch {
-	case (at == ui.AnchorBottomStart || at == ui.AnchorBottomEnd) && (self == ui.AnchorTopStart || self == ui.AnchorTopEnd):
-		panel.Margin(4, 0, 0, 0)
-	case (at == ui.AnchorTopStart || at == ui.AnchorTopEnd) && (self == ui.AnchorBottomStart || self == ui.AnchorBottomEnd):
-		panel.Margin(0, 0, 4, 0)
-	case at == ui.AnchorTopEnd && self == ui.AnchorTopStart:
-		panel.MarginStart(4)
-	case at == ui.AnchorTopStart && self == ui.AnchorTopEnd:
-		panel.MarginEnd(4)
-	}
 }
 
 // StyleMenuItem styles an item created by native menu parts. Label supplies its
 // accessible name and typeahead text even when visible content is truncated.
 func StyleMenuItem(c *ui.Context, item ui.Element) ui.Element {
 	tok := theme.TokensOf(c)
-	styleMenuItem(c, item, tok, false)
+	p := itemStylePalette(&tok)
+	styleMenuItem(item, &p, tok.Radius.Control, false)
 	return item
 }
 
-func menuDisabledInks(tok theme.Tokens, backdrop ui.Color) (text, icon ui.Color) {
-	if tok.Surface.Overlay.A < 255 {
-		backdrop = theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas))
-	}
-	text = paintutil.FitInk(tok.Disabled.Text, backdrop, theme.ContrastNonText, tok.Text.Muted)
-	icon = paintutil.FitInk(tok.Disabled.Icon, backdrop, theme.ContrastNonText, tok.Text.Muted)
-	return text, icon
-}
-
-func styleMenuItem(c *ui.Context, item ui.Element, tok theme.Tokens, selected bool) (fill, cutout ui.Color) {
-	radius := tok.Radius.Control
+func styleMenuItem(item ui.Element, p *menucore.ItemStylePalette[ui.Color], radius float32, selected bool) menucore.ItemStyleResult[ui.Color] {
 	item.Padding(8, 10).Radius(radius).MinWidth(0)
 	disabled := item.IsDisabled()
-	highlighted := item.Highlighted() && !disabled
-	pressed := item.Pressed() && !disabled
-	if tok.Traits.StrokeElevation {
-		item.Background(tok.Surface.Canvas)
-		if pressed || highlighted {
-			edge := tok.Border.Strong
-			if pressed {
-				edge = tok.Selection.Border
-			}
-			item.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
-		}
-		fill, cutout = tok.Surface.Canvas, tok.Surface.Canvas
-	} else {
-		fill = tok.InteractiveSurface(selected, highlighted, pressed)
-		item.Background(fill)
-		if !selected {
-			item.Border(0, ui.Transparent)
-		}
-		if selected || highlighted || pressed {
-			cutout = theme.Composite(fill, tok.Surface.Overlay)
-		} else {
-			cutout = tok.Surface.Overlay
-		}
+	res := menucore.ResolveItemStyle(&uiColorOps, p, selected, item.Highlighted(), item.Pressed(), disabled)
+	item.Background(res.Fill)
+	if res.DrawStroke {
+		edge := res.StrokeEdge
+		item.DrawOver(func(pt *ui.Painter, r ui.Rect) { pt.Stroke(r, edge, radius, 1) })
+	}
+	if res.ClearBorder {
+		item.Border(0, ui.Transparent)
 	}
 	if disabled {
-		disabledText, _ := menuDisabledInks(tok, cutout)
-		item.DimDisabled(false).TextColor(disabledText)
+		item.DimDisabled(false).TextColor(res.TextColor)
 	} else {
-		item.TextColor(tok.Text.Primary)
+		item.TextColor(res.TextColor)
 	}
-	return fill, cutout
+	return res
 }
 
 func styleBlackMenuTrigger(c *ui.Context, trigger ui.Element, variant button.Variant, open bool) {
 	tok := theme.TokensOf(c)
-	if !tok.Traits.StrokeElevation || (variant != button.Neutral && variant != button.Quiet) {
+	isNeutralOrQuiet := variant == button.Neutral || variant == button.Quiet
+	activeOrFocus := open || trigger.Pressed() || trigger.FocusVisible()
+	border, applyBorder, clearFace := menucore.ResolveOLEDTriggerBorder(
+		tok.Traits.StrokeElevation,
+		isNeutralOrQuiet,
+		trigger.IsDisabled(),
+		activeOrFocus,
+		trigger.Hovered(),
+		tok.Focus.Ring,
+		tok.Border.Strong,
+	)
+	if !clearFace {
 		return
 	}
 	trigger.Background(ui.Transparent).FocusRing(false)
-	if trigger.IsDisabled() {
-		return
-	}
-	switch {
-	case open || trigger.Pressed() || trigger.FocusVisible():
-		trigger.BorderColor(tok.Focus.Ring)
-	case trigger.Hovered():
-		trigger.BorderColor(tok.Border.Strong)
+	if applyBorder {
+		trigger.BorderColor(border)
 	}
 }

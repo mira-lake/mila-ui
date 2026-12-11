@@ -1,151 +1,85 @@
 package menu
 
 import (
-	"math"
-	"strings"
-	"unicode/utf8"
-
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	menuItemGap    float32 = 10
-	menuCommandGap float32 = 14
-)
-
 // menuEntryContent owns the same visible columns for dropdown and object menus.
 // legacyIcon preserves existing ObjectAction icon callbacks without retaining UI.
-func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(), submenu, leadingSlot bool, prefixWidth float32, searchCategory string, trailingMode TrailingIconMode, tok *theme.Tokens, reduceMotion bool) {
+func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func(), submenu, leadingSlot bool, prefixWidth float32, searchCategory string, trailingMode TrailingIconMode, tok *theme.Tokens, pal *menucore.EntryVisualPalette[ui.Color], reduceMotion bool) {
 	disabled := item.IsDisabled()
 	selected := !disabled && e.Checked == nil && e.Selected != nil && *e.Selected
-	fill, cutout := styleMenuItem(c, item, *tok, selected)
-	item.Label(e.Label).Gap(menuItemGap).MinHeight(36).FontSize(tok.Typography.Body).AlignItems(ui.Center)
-	foreground, secondary := tok.Text.Primary, tok.Text.Muted
-	iconColor := tok.Text.Muted
+	style := styleMenuItem(item, &pal.ItemStylePalette, tok.Radius.Control, selected)
+	item.Label(e.Label).Gap(menucore.ItemGap).MinHeight(36).FontSize(tok.Typography.Body).AlignItems(ui.Center)
 	highlighted := !disabled && (item.Highlighted() || item.Hovered())
 	isVisHidden := e.Control == MenuControlVisibility && e.Checked != nil && !*e.Checked
-	if e.Danger {
-		foreground = tok.Action.DangerText
-		iconColor = foreground
-	} else if isVisHidden {
-		foreground = tok.Text.Muted
-		secondary = tok.Text.Muted
-		iconColor = tok.Text.Muted
-	} else if e.Active {
-		foreground = tok.Status.Info.Text
-		secondary = tok.Status.Info.Text
-		iconColor = tok.Status.Info.Text
+
+	visIn := menucore.EntryVisualInput[ui.Color]{
+		Selected:    selected,
+		Highlighted: highlighted,
+		Pressed:     item.Pressed(),
+		Disabled:    disabled,
+		Danger:      e.Danger,
+		Active:      e.Active,
+		IsVisHidden: isVisHidden,
 	}
-	if highlighted && !tok.Traits.FlatRestingSurfaces {
-		if e.Danger {
-			fill = resolveDangerRowSurface(*tok)
-			cutout = theme.Composite(fill, tok.Surface.Overlay)
-			foreground = tok.Action.DangerText
-			secondary = tok.Text.Secondary
-		}
-		if e.Highlight != nil {
-			base := fill
-			if selected && !e.Danger {
-				base = cutout
-			}
-			fill, foreground = resolveMenuHighlight(*tok, e.Highlight, base, foreground)
-			cutout = theme.Composite(fill, tok.Surface.Overlay)
-			if e.Highlight.Background.A > 0 || e.Highlight.Text.A > 0 {
-				secondary = foreground
-			}
-		}
-		item.Background(fill)
+	var pureBlackFn func() ui.Color
+	if e.Highlight != nil {
+		visIn.HasHighlight = true
+		visIn.HighlightBg = e.Highlight.Background
+		visIn.HighlightText = e.Highlight.Text
+		pureBlackFn = func() ui.Color { return menuPureBlack(tok) }
 	}
-	if highlighted {
-		if isVisHidden && !e.Danger && e.Highlight == nil {
-			foreground = tok.Text.Secondary
-			iconColor = tok.Text.Secondary
-		} else if !e.Active {
-			iconColor = foreground
-		}
+	vis := menucore.ResolveEntryVisuals(&uiColorOps, pal, style, visIn, pureBlackFn)
+	if vis.SetBackground {
+		item.Background(vis.Fill)
 	}
-	if disabled {
-		disabledText, disabledIcon := menuDisabledInks(*tok, cutout)
-		foreground, secondary, iconColor = disabledText, disabledText, disabledIcon
-	}
-	fitSupporting := !disabled && (selected || highlighted || item.Pressed())
-	backdrop := cutout
-	if fitSupporting && tok.Surface.Overlay.A < 255 {
-		overlay := theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas))
-		backdrop = theme.Composite(fill, overlay)
-	}
-	supportingInk := func(preferred ui.Color) ui.Color {
-		if fitSupporting {
-			return paintutil.FitInk(preferred, backdrop, theme.ContrastNormalText, tok.Selection.Text)
-		}
-		return preferred
-	}
-	secondary, iconColor = supportingInk(secondary), supportingInk(iconColor)
-	checkInk := tok.Selection.Mark
-	if disabled || highlighted && (e.Danger || e.Highlight != nil) {
-		checkInk = foreground
-	}
-	checkInk = supportingInk(checkInk)
+	cutout := vis.Cutout
+	foreground := vis.Foreground
+	secondary := vis.Secondary
+	iconColor := vis.IconColor
+	checkInk := vis.CheckInk
 	item.TextColor(foreground)
 	if e.Shortcut != nil {
 		item.KeyShortcuts(e.Shortcut.Modifiers, e.Shortcut.Key)
 	}
 
-	var metaParts []string
-	if e.Value != "" {
-		metaParts = append(metaParts, e.Value)
-	}
+	var presenceStatus, iconBadgeSummary, badgeSummary string
 	if e.Avatar != nil && e.Avatar.Presence != badge.PresenceNone && !e.Avatar.Invisible {
-		status := e.Avatar.StatusLabel
-		if status == "" {
-			status = badge.PresenceText(c, e.Avatar.Presence)
+		presenceStatus = e.Avatar.StatusLabel
+		if presenceStatus == "" {
+			presenceStatus = badge.PresenceText(c, e.Avatar.Presence)
 		}
-		metaParts = append(metaParts, status)
 	}
 	if e.IconBadge != nil {
-		if s := badge.AccessibleSummary(c, *e.IconBadge); s != "" {
-			metaParts = append(metaParts, s)
-		}
+		iconBadgeSummary = badge.AccessibleSummary(c, *e.IconBadge)
 	}
 	if e.Badge != nil {
-		if s := badge.AccessibleSummary(c, *e.Badge); s != "" && (len(metaParts) == 0 || metaParts[len(metaParts)-1] != s) {
-			metaParts = append(metaParts, s)
-		}
+		badgeSummary = badge.AccessibleSummary(c, *e.Badge)
 	}
-	if searchCategory != "" && (len(metaParts) == 0 || metaParts[len(metaParts)-1] != searchCategory) {
-		metaParts = append(metaParts, searchCategory)
-	}
-	badgeDesc := strings.Join(metaParts, " · ")
-	if e.Description == "" && badgeDesc != "" {
-		item.Description(badgeDesc)
+	badgeDesc := menucore.AccessibleMetaSummary(e.Value, presenceStatus, iconBadgeSummary, badgeSummary, searchCategory)
+	itemDesc, useDescribedBy := menucore.ResolveAccessibleDescription(e.Description, badgeDesc, e.InlineDescription)
+	if itemDesc != "" {
+		item.Description(itemDesc)
 	}
 
+	checkedVal := e.Checked != nil && *e.Checked
+	iconBadgePlace := menucore.ResolveIconBadgePlacement(
+		e.IconBadge != nil,
+		e.Avatar != nil,
+		e.Icon != nil,
+		legacyIcon != nil,
+		e.Checked != nil,
+		checkedVal,
+	)
+	coreTrailingMode := toCoreTrailingMode(trailingMode)
+
 	item.Children(func() {
-		renderSlot := func() {
-			if e.Avatar != nil {
-				menuAvatar(c, *e.Avatar, 28, disabled, cutout)
-				return
-			}
-			ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).Center().TextColor(iconColor).AccessHidden(true).Children(func() {
-				switch {
-				case e.Checked != nil && e.Control == MenuControlCheckbox:
-					renderMenuInlineCheckbox(c, item, *tok, *e.Checked, disabled, reduceMotion)
-				case e.Checked != nil && e.Control == MenuControlDefault && *e.Checked:
-					menuGlyph(c, icons.Check(), theme.IconDefault, checkInk, highlighted)
-				case e.Checked != nil && e.Control == MenuControlDefault && e.Avatar == nil && e.Icon == nil:
-					menuGlyph(c, icons.Square(), theme.IconDefault, iconColor, highlighted)
-				case e.Icon != nil:
-					menuGlyph(c, e.Icon, theme.IconDefault, iconColor, highlighted)
-				case legacyIcon != nil:
-					legacyIcon()
-				}
-			})
-		}
-		if e.IconBadge != nil && (e.Avatar != nil || e.Icon != nil || legacyIcon != nil || (e.Checked != nil && *e.Checked)) {
+		if iconBadgePlace == menucore.IconBadgeLeading {
 			bo := *e.IconBadge
 			if e.Avatar != nil && e.Avatar.Shape == badge.AvatarCircle {
 				bo.Overlap = badge.BadgeCircular
@@ -157,15 +91,17 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func()
 				bo.CutoutColor = cutout
 			}
 			c.Key("icon-badge")
-			badge.BadgeBox(c, bo, renderSlot)
+			badge.BadgeBox(c, bo, func() {
+				renderEntryLeadingSlot(c, item, e, legacyIcon, tok, iconColor, checkInk, cutout, highlighted, disabled, reduceMotion)
+			})
 		} else if leadingSlot {
-			renderSlot()
+			renderEntryLeadingSlot(c, item, e, legacyIcon, tok, iconColor, checkInk, cutout, highlighted, disabled, reduceMotion)
 		}
 
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 			rowGap := theme.SpaceInline
 			if e.Prefix != "" {
-				rowGap = menuCommandGap
+				rowGap = menucore.CommandGap
 			}
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(rowGap).Children(func() {
 				if e.Prefix != "" {
@@ -174,11 +110,6 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func()
 					})
 				}
 				if e.InlineDescription && e.Description != "" {
-					description := e.Description
-					if badgeDesc != "" {
-						description += " · " + badgeDesc
-					}
-					item.Description(description)
 					ui.RichText(c,
 						ui.Span{Text: e.Label, Weight: 600},
 						ui.Span{Text: "  " + e.Description, Weight: 400, Color: secondary},
@@ -188,19 +119,15 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func()
 				}
 			})
 			if e.Description != "" && !e.InlineDescription {
-				descText := e.Description
-				if badgeDesc != "" {
-					item.Description(descText + " · " + badgeDesc)
-				}
-				descNode := ui.Text(c, descText).FontSize(tok.Typography.Caption).FontWeight(400).TextColor(secondary).LineHeight(1.5)
-				if badgeDesc == "" {
+				descNode := ui.Text(c, e.Description).FontSize(tok.Typography.Caption).FontWeight(400).TextColor(secondary).LineHeight(1.5)
+				if useDescribedBy {
 					item.DescribedBy(descNode)
 				} else {
 					descNode.AccessHidden(true)
 				}
 			}
 		})
-		if e.Icon == nil && legacyIcon == nil && e.IconBadge != nil && e.Avatar == nil && (e.Checked == nil || !*e.Checked) {
+		if iconBadgePlace == menucore.IconBadgeFallback {
 			bo := *e.IconBadge
 			bo.Size = badge.BadgeSmall
 			bo.Decorative = true
@@ -239,9 +166,9 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func()
 		if e.Checked != nil && e.Control == MenuControlSwitch {
 			renderMenuInlineSwitch(c, item, *tok, cutout, *e.Checked, disabled, reduceMotion)
 		} else if e.Checked != nil && e.Control == MenuControlVisibility {
-			renderMenuVisibilityIcon(c, *tok, *e.Checked, e.Active, highlighted, disabled, supportingInk)
+			renderMenuVisibilityIcon(c, *tok, vis.Backdrop, vis.FitSupporting, *e.Checked, e.Active, highlighted, disabled)
 		} else if (e.Selected != nil && e.Checked == nil) || (e.Avatar != nil && e.Checked != nil) {
-			ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Children(func() {
+			ui.Box(c).Size(menucore.RadioCheckSlotSize, menucore.RadioCheckSlotSize).Shrink(0).Center().AccessHidden(true).Children(func() {
 				checked := e.Checked
 				if checked == nil {
 					checked = e.Selected
@@ -251,33 +178,57 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func()
 				}
 			})
 		}
-		if submenu {
+		switch menucore.ResolveTrailingPresentation(coreTrailingMode, submenu, e.TrailingIcon != nil, highlighted, disabled) {
+		case menucore.TrailingSubmenuChevron:
 			chevron := icons.ChevronRight()
 			if c.Direction() == ui.RightToLeft {
 				chevron = icons.ChevronLeft()
 			}
 			ui.Icon(c, chevron).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(iconColor).AccessHidden(true)
-		} else if e.TrailingIcon != nil && trailingMode != TrailingIconOff {
-			switch trailingMode {
-			case TrailingIconHoverOnly:
+		case menucore.TrailingReserveOnly:
+			ui.Box(c).Size(theme.IconSmall, theme.IconSmall).Shrink(0).Center().AccessHidden(true)
+		case menucore.TrailingGlyph:
+			ink := menucore.ResolveTrailingIconInk(
+				&uiColorOps,
+				coreTrailingMode,
+				pal.SurfaceOverlay,
+				pal.DisabledIcon,
+				pal.TextMuted,
+				vis.Foreground,
+				vis.Backdrop,
+				pal.SelectionText,
+				vis.FitSupporting,
+				highlighted,
+				disabled,
+			)
+			if trailingMode == TrailingIconHoverOnly {
 				ui.Box(c).Size(theme.IconSmall, theme.IconSmall).Shrink(0).Center().AccessHidden(true).Children(func() {
-					if highlighted && !disabled {
-						menuGlyph(c, e.TrailingIcon, theme.IconSmall, supportingInk(foreground), true)
-					}
+					menuGlyph(c, e.TrailingIcon, theme.IconSmall, ink, true)
 				})
-			default: // TrailingIconWatermark
-				var ink ui.Color
-				switch {
-				case disabled:
-					ink = tok.Surface.Overlay.Mix(tok.Disabled.Icon, 0.45)
-				case highlighted:
-					ink = supportingInk(foreground)
-				default:
-					// Hairline-subtle watermark at rest matching divider quietness.
-					ink = tok.Surface.Overlay.Mix(tok.Text.Muted, 0.34)
-				}
+			} else {
 				menuGlyph(c, e.TrailingIcon, theme.IconSmall, ink, highlighted)
 			}
+		}
+	})
+}
+
+func renderEntryLeadingSlot(c *ui.Context, item ui.Element, e Entry, legacyIcon func(), tok *theme.Tokens, iconColor, checkInk, cutout ui.Color, highlighted, disabled, reduceMotion bool) {
+	if e.Avatar != nil {
+		menuAvatar(c, *e.Avatar, menucore.AvatarSlotWidth, disabled, cutout)
+		return
+	}
+	ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).Center().TextColor(iconColor).AccessHidden(true).Children(func() {
+		switch {
+		case e.Checked != nil && e.Control == MenuControlCheckbox:
+			renderMenuInlineCheckbox(c, item, *tok, *e.Checked, disabled, reduceMotion)
+		case e.Checked != nil && e.Control == MenuControlDefault && *e.Checked:
+			menuGlyph(c, icons.Check(), theme.IconDefault, checkInk, highlighted)
+		case e.Checked != nil && e.Control == MenuControlDefault && e.Avatar == nil && e.Icon == nil:
+			menuGlyph(c, icons.Square(), theme.IconDefault, iconColor, highlighted)
+		case e.Icon != nil:
+			menuGlyph(c, e.Icon, theme.IconDefault, iconColor, highlighted)
+		case legacyIcon != nil:
+			legacyIcon()
 		}
 	})
 }
@@ -285,49 +236,36 @@ func menuEntryContent(c *ui.Context, item ui.Element, e Entry, legacyIcon func()
 func menuCommandWidth(c *ui.Context, command string) float32 {
 	tok := theme.TokensOf(c)
 	w, _ := c.MeasureText(0, ui.Span{Text: command, Font: tok.Typography.MonoFont, Size: tok.Typography.Caption})
-	return float32(math.Ceil(float64(w))) + 8
+	return menucore.CommandPrefixWidth(w)
 }
 
 func menuBadgeWidth(c *ui.Context, o *badge.Options) float32 {
-	if o == nil || !badge.BadgeVisible(*o) {
+	if o == nil {
+		return 0
+	}
+	visible := badge.BadgeVisible(*o)
+	if !visible {
 		return 0
 	}
 	text := badge.BadgeDisplayText(*o)
-	if o.Dot || (text == "" && o.Icon == nil) {
-		return 7
-	}
-	const (
-		pillH    float32 = 15
-		iconSize float32 = 9
-		iconGap  float32 = 2
-	)
-	hasIcon := o.Icon != nil
-	iconOnly := hasIcon && text == ""
-	padX := float32(4)
-	if iconOnly || (!hasIcon && utf8.RuneCountInString(text) <= 1) {
-		padX = 0
-	}
-	borderPad := float32(0)
-	if o.Subtle {
-		borderPad = 2 * theme.BorderWidthBase
-	}
-	var contentW float32
-	if text != "" {
+	var measured float32
+	if !o.Dot && text != "" {
 		tok := theme.TokensOf(c)
 		fontSize := max(float32(9), tok.Typography.Micro-1)
 		span := ui.Span{Text: text, Font: tok.Typography.UIFont, Size: fontSize, Weight: 600}
 		if o.Text == "" && (o.Count > 0 || (o.Count == 0 && o.ShowZero)) {
 			span.Features = "tnum"
 		}
-		w, _ := c.MeasureText(0, span)
-		contentW = float32(math.Ceil(float64(w)))
-		if hasIcon {
-			contentW += iconSize + iconGap
-		}
-	} else if hasIcon {
-		contentW = iconSize
+		measured, _ = c.MeasureText(0, span)
 	}
-	return max(pillH, contentW+2*padX+borderPad)
+	return menucore.BadgeWidth(menucore.BadgeMetrics{
+		Visible:       visible,
+		Dot:           o.Dot,
+		HasIcon:       o.Icon != nil,
+		Subtle:        o.Subtle,
+		Text:          text,
+		MeasuredTextW: measured,
+	})
 }
 
 func menuCategoryBadgeWidth(c *ui.Context, category string) float32 {
@@ -336,64 +274,42 @@ func menuCategoryBadgeWidth(c *ui.Context, category string) float32 {
 	}
 	tok := theme.TokensOf(c)
 	w, _ := c.MeasureText(0, ui.Span{Text: category, Font: tok.Typography.UIFont, Size: 10, Weight: 600})
-	return max(float32(15), float32(math.Ceil(float64(w)))+8)
-}
-
-func menuCommandMinPanelWidth(prefixWidth float32, leadingSlot bool) float32 {
-	if prefixWidth <= 0 {
-		return 0
-	}
-	// Panel padding/border (14) + row horizontal padding (20) + optional leading icon +
-	// full untruncated command + command gap + minimal room for trailing label.
-	w := float32(14) + 20 + prefixWidth + menuCommandGap + 68
-	if leadingSlot {
-		w += theme.IconDefault + menuItemGap
-	}
-	return w
+	return menucore.CategoryBadgeWidth(w)
 }
 
 func menuCommandRowWidth(c *ui.Context, e Entry, prefixWidth float32, leadingSlot bool, trailingMode TrailingIconMode) float32 {
 	tok := theme.TokensOf(c)
-	label, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: tok.Typography.UIFont, Size: tok.Typography.Body, Weight: 600})
-	// Row padding, optional leading slot, panel padding/border and scrollbar allowance.
-	w := float32(20) + float32(math.Ceil(float64(label))) + 24
-	if leadingSlot || e.Avatar != nil {
-		leading := theme.IconDefault
-		if e.Avatar != nil {
-			leading = 28
-		}
-		w += leading + menuItemGap
-	}
-	if e.Prefix != "" {
-		w += prefixWidth + menuCommandGap
-	}
+	labelW, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: tok.Typography.UIFont, Size: tok.Typography.Body, Weight: 600})
+	var inlineDescW, valueW, shortcutW float32
 	if e.InlineDescription && e.Description != "" {
-		desc, _ := c.MeasureText(0, ui.Span{Text: "  " + e.Description, Font: tok.Typography.UIFont, Size: tok.Typography.Body, Weight: 400})
-		w += min(float32(math.Ceil(float64(desc))), 180)
-	}
-	if bw := menuBadgeWidth(c, e.Badge); bw > 0 {
-		w += bw + menuItemGap
+		inlineDescW, _ = c.MeasureText(0, ui.Span{Text: "  " + e.Description, Font: tok.Typography.UIFont, Size: tok.Typography.Body, Weight: 400})
 	}
 	if e.Value != "" {
-		valW, _ := c.MeasureText(0, ui.Span{Text: e.Value, Font: tok.Typography.UIFont, Size: tok.Typography.Caption})
-		w += float32(math.Ceil(float64(valW))) + menuItemGap
+		valueW, _ = c.MeasureText(0, ui.Span{Text: e.Value, Font: tok.Typography.UIFont, Size: tok.Typography.Caption})
 	}
 	if e.Shortcut != nil && e.Shortcut.Hint != "" {
-		hint, _ := c.MeasureText(0, ui.Span{Text: e.Shortcut.Hint, Font: tok.Typography.UIFont, Size: tok.Typography.Caption})
-		w += float32(math.Ceil(float64(hint))) + menuItemGap
+		shortcutW, _ = c.MeasureText(0, ui.Span{Text: e.Shortcut.Hint, Font: tok.Typography.UIFont, Size: tok.Typography.Caption})
 	}
-	if e.Checked != nil && e.Control == MenuControlSwitch {
-		w += menuSwitchTrackW + menuItemGap
-	} else if e.Checked != nil && e.Control == MenuControlVisibility {
-		w += 18 + menuItemGap
-	}
-	if len(e.Children) > 0 || (e.TrailingIcon != nil && trailingMode != TrailingIconOff) {
-		w += theme.IconSmall + menuItemGap
-	}
-	if (e.Selected != nil && e.Checked == nil) || (e.Avatar != nil && e.Checked != nil) {
-		w += 16 + menuItemGap
-	}
-	return w
+	return menucore.CommandRowWidth(menucore.RowWidthInput{
+		MeasuredLabelW:      labelW,
+		PrefixWidth:         prefixWidth,
+		MeasuredInlineDescW: inlineDescW,
+		BadgeW:              menuBadgeWidth(c, e.Badge),
+		MeasuredValueW:      valueW,
+		MeasuredShortcutW:   shortcutW,
+		LeadingSlot:         leadingSlot,
+		HasAvatar:           e.Avatar != nil,
+		HasPrefix:           e.Prefix != "",
+		HasInlineDesc:       e.InlineDescription && e.Description != "",
+		HasValue:            e.Value != "",
+		HasShortcut:         e.Shortcut != nil && e.Shortcut.Hint != "",
+		HasChildren:         len(e.Children) > 0,
+		HasTrailingIcon:     e.TrailingIcon != nil,
+		HasChecked:          e.Checked != nil,
+		HasSelected:         e.Selected != nil,
+		Control:             toCoreControl(e.Control),
+		TrailingMode:        toCoreTrailingMode(trailingMode),
+	})
 }
 
 func menuPrefixWidth(c *ui.Context, groups []MenuGroup) float32 {

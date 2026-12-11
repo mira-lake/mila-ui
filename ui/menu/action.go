@@ -1,12 +1,11 @@
 package menu
 
 import (
-	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -36,25 +35,25 @@ type ActionItem struct {
 	OnInvoke     func(string)
 }
 
-func actionMenuItemKey(objectID, id string) string {
-	return "am-" + strconv.Itoa(len(objectID)) + ":" + objectID + ":" + id
+func actionItemMeta(a *ActionItem) menucore.ActionItemMeta {
+	return menucore.ActionItemMeta{
+		ID:          a.ID,
+		Section:     a.Section,
+		Disabled:    a.Disabled,
+		HasChildren: len(a.Children) > 0,
+		HasConfirm:  a.ConfirmLabel != "",
+		HasHold:     a.HoldDuration > 0,
+		HasOnInvoke: a.OnInvoke != nil,
+	}
 }
-
-type actionConfirmationInput struct {
-	pointerRepeat, keyRepeat bool
-}
-
-const actionSectionCount = 4
 
 // ActionMenuState is keyed by object ID and window, and stores no UI elements.
 // Dispatch suppresses repeated confirmation in one opening; close/reopen starts
 // a fresh user intent. Caller outcomes (including unknown) never retry themselves.
 type ActionMenuState struct {
 	Open, ContextOpen bool
-	armed, dispatched string
-	objectID          string
-	hasObject         bool
-	contextTargetID   uint64
+
+	core menucore.ActionState
 }
 
 // ArmedID returns the action awaiting confirmation, or an empty string.
@@ -62,7 +61,7 @@ func (s *ActionMenuState) ArmedID() string {
 	if s == nil {
 		return ""
 	}
-	return s.armed
+	return s.core.ArmedID()
 }
 
 // DispatchedID returns the action currently guarded against repeated dispatch, or an empty string.
@@ -70,12 +69,11 @@ func (s *ActionMenuState) DispatchedID() string {
 	if s == nil {
 		return ""
 	}
-	return s.dispatched
+	return s.core.DispatchedID()
 }
 
 func (s *ActionMenuState) close() {
-	s.Open, s.ContextOpen = false, false
-	s.armed, s.dispatched = "", ""
+	s.core.Close(&s.Open, &s.ContextOpen)
 }
 
 // ActionMenuOptions contains caller copy and authoritative actions/outcome.
@@ -98,6 +96,35 @@ type ActionMenuOptions struct {
 	ReduceMotion bool
 }
 
+type actionFrameEnv struct {
+	rootActions []ActionItem
+	state       *ActionMenuState
+	objectID    string
+}
+
+func resolveLiveAction(actions []ActionItem, path menucore.ActionPath) *ActionItem {
+	return menucore.ResolveActionPath(actions, path, func(a *ActionItem) (int, string, bool, []ActionItem) {
+		return a.Section, a.ID, a.Disabled, a.Children
+	})
+}
+
+func (e *actionFrameEnv) dispatchClick(path menucore.ActionPath, repeat *menucore.ConfirmRepeat, pointerRepeat bool) {
+	if repeat != nil && repeat.ConsumeRepeat(pointerRepeat) {
+		return
+	}
+	live := resolveLiveAction(e.rootActions, path)
+	if live == nil {
+		return
+	}
+	meta := actionItemMeta(live)
+	if !menucore.ActionItemCanClick(meta, e.state.core.DispatchedID()) {
+		return
+	}
+	if e.state.core.Activate(live.ID, path, meta.HasConfirm) == menucore.ActionInvoke {
+		live.OnInvoke(e.objectID)
+	}
+}
+
 // ActionMenu builds the same row-owned native menu for button and context input.
 // Call inside the row's Children to place the trigger. Menu opening does not
 // select the row. contextTarget is the current-build row or a zero Element.
@@ -110,24 +137,18 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 	}
 
 	windowHidden := c.WindowHidden()
-	if windowHidden || o.Disabled || s.hasObject && s.objectID != o.ObjectID {
-		s.close()
-	}
-	s.objectID, s.hasObject = o.ObjectID, true
 	targetID := contextTarget.ID()
-	contextEnabled := !o.Disabled && !windowHidden && !menuAnchorUnavailable(contextTarget)
-	if !contextEnabled || (s.contextTargetID != 0 && s.contextTargetID != targetID) {
-		// Context confirmation belongs to the native opener that received
-		// the original press. A different target needs its own opening.
-		s.ContextOpen = false
-	}
-	s.contextTargetID = targetID
-	hasContext := targetID != 0
-	showTrigger := !o.ContextOnly || !hasContext
-	buttonWasOpen, contextWasOpen := s.Open, s.ContextOpen
+	plan := s.core.BeginFrame(
+		&s.Open, &s.ContextOpen,
+		o.ObjectID, targetID,
+		windowHidden, o.Disabled,
+		menuAnchorUnavailable(contextTarget),
+		o.ContextOnly,
+	)
+
 	var m ui.MenuParts
 	var trigger ui.Element
-	if showTrigger {
+	if plan.ShowTrigger {
 		m = ui.MenuBase(c, &s.Open)
 		trigger = button.StyleButton(c, m.Trigger, button.Style{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}).Label(o.TriggerLabel)
 		mount.Bind(c, trigger, menuMountKey{}, s, (*ActionMenuState).close)
@@ -141,84 +162,60 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 		s.Open = false
 	}
 	var context ui.MenuParts
-	if contextEnabled {
+	if plan.ContextEnabled {
 		context = ui.ContextMenuBase(c, contextTarget, &s.ContextOpen)
 	}
-	// Both entry points describe one menu for this original object. A new
-	// opening replaces the other entry and starts a fresh confirmation intent.
-	// Give the new overlay a surviving opener, rather than the removed panel.
-	if showTrigger && s.Open && !buttonWasOpen {
-		if contextWasOpen && trigger.Valid() {
-			trigger.Focus()
-		}
-		s.ContextOpen = false
-		s.armed, s.dispatched = "", ""
-	} else if s.ContextOpen {
-		s.Open = false
-		if !contextWasOpen {
-			if buttonWasOpen && trigger.Valid() {
-				trigger.Focus()
-			}
-			s.armed, s.dispatched = "", ""
+	hasArmed := false
+	if armedID := s.core.ArmedID(); armedID != "" {
+		if live := resolveLiveAction(o.Actions, s.core.ArmedPath()); live != nil && live.ID == armedID && menucore.ActionItemIsConfirmable(actionItemMeta(live)) {
+			hasArmed = true
+		} else {
+			hasArmed = menucore.HasConfirmableAction(o.Actions, armedID, func(a *ActionItem) (menucore.ActionItemMeta, []ActionItem) {
+				return actionItemMeta(a), a.Children
+			})
 		}
 	}
-	if !s.Open && !s.ContextOpen {
-		s.armed, s.dispatched = "", ""
-	} else if s.armed != "" && !hasConfirmation(o.Actions, s.armed) {
-		s.armed = ""
+	if s.core.ReconcileOpen(&s.Open, &s.ContextOpen, plan, hasArmed) && trigger.Valid() {
+		trigger.Focus()
 	}
 
 	build := func(m ui.MenuParts, isButton bool) {
 		m.Popup(func(panel ui.Element) {
+			env := &actionFrameEnv{rootActions: o.Actions, state: s, objectID: o.ObjectID}
 			w, h := c.Size()
-			maxPanel := max(float32(0), h-24)
-			height := o.MaxHeight
-			if !(height > 0) {
-				height = maxPanel
-			}
-			nested := false
-			for _, a := range o.Actions {
-				if a.Section < 0 || a.Section >= actionSectionCount {
-					continue
-				}
-				nested = nested || len(a.Children) > 0
-			}
-			rootLeadingSlot := actionMenuHasLeadingSlot(o.Actions)
-			prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, o.Actions, rootLeadingSlot, o.TrailingIconMode)
-			width := menuPanelWidthWithFloor(c, max(float32(280), commandPanelWidth), menuCommandMinPanelWidth(prefixWidth, rootLeadingSlot), nested)
+			height := menucore.ActionMenuMaxHeight(h, o.MaxHeight)
+			summary := summarizeActionList(o.Actions)
+			prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, o.Actions, summary.LeadingSlot, o.TrailingIconMode)
+			width := menuPanelWidthWithFloor(c, max(float32(280), commandPanelWidth), menucore.CommandMinPanelWidth(prefixWidth, summary.LeadingSlot), summary.HasNested)
 			tok := theme.TokensOf(c)
+			pal := entryVisualPalette(&tok)
 			attachAfter := false
 			if isButton {
 				r := m.Trigger.Bounds()
-				track := ui.Local(panel, "action-menu-track", func() menuPopupTrack { return menuPopupTrack{} })
-				if track.size != [2]float32{w, h} || track.bounds != r {
-					track.size = [2]float32{w, h}
-					track.bounds = r
+				track := ui.Local(panel, "action-menu-track", func() menucore.PopupTrack { return menucore.PopupTrack{} })
+				if track.Update(w, h, toCoreRect(r)) {
 					c.Invalidate()
 				}
-				if r.W > 0 || r.H > 0 {
-					up, down := overlay.VerticalRoom(h, r, 12, 4)
-					capH := min(height, maxPanel)
-					estH := actionMenuEstimatedHeight(o, s.armed != "")
-					if min(estH, capH) > max(up, down) {
-						attachAfter = true
-					}
-				}
+				estH := menucore.ActionMenuEstimatedHeight(o.Title != "", o.Detail != "", s.core.ArmedID() != "", o.Outcome != "", summary.SectionMask, summary.ItemCount, summary.ReasonCount)
+				attachAfter = menucore.ShouldAttachActionMenuAfter(h, toCoreRect(r), o.MaxHeight, estH)
 			}
 			stylePopup(c, &tok, panel, width, height).Label(o.TriggerLabel)
 			if attachAfter {
 				attachMenu(panel, m.Trigger, width, MenuAfter)
 			}
 			menuHeader(c, panel, &tok, o.Title, o.Detail, o.HeaderIcon)
-			var actions func([]ActionItem, ui.Element, float32, theme.Tokens)
-			actions = func(list []ActionItem, panel ui.Element, prefixWidth float32, tok theme.Tokens) {
-				leadingSlot := actionMenuHasLeadingSlot(list)
+			var renderActions func([]ActionItem, ui.Element, float32, *theme.Tokens, *menucore.EntryVisualPalette[ui.Color], []menucore.ActionStep)
+			renderActions = func(list []ActionItem, panel ui.Element, prefixWidth float32, tok *theme.Tokens, pal *menucore.EntryVisualPalette[ui.Color], prefixSteps []menucore.ActionStep) {
+				leadingSlot := summarizeActionList(list).LeadingSlot
 				shown := false
-				for section := range actionSectionCount {
+				tracker := ui.Local(panel, "action-panel-tracker", func() menucore.OccurrenceTracker { return menucore.OccurrenceTracker{} })
+				defer tracker.Reset()
+				for section := range menucore.ActionSectionCount {
 					has := false
-					for _, a := range list {
-						if a.Section == section {
+					for i := range list {
+						if list[i].Section == section {
 							has = true
+							break
 						}
 					}
 					if !has {
@@ -228,206 +225,140 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 						menuSeparator(c)
 					}
 					shown = true
-					for _, a := range list {
+					tracker.Reset()
+					for i := range list {
+						a := list[i]
 						if a.Section != section {
 							continue
 						}
-						c.Key(actionMenuItemKey(o.ObjectID, a.ID))
+						key := tracker.Next(a.ID)
+						step := menucore.ActionStep{Section: section, Key: key}
+						c.Key(menucore.ActionItemKey(o.ObjectID, key))
 						var item ui.Element
 						if len(a.Children) > 0 {
 							item = m.SubmenuItem()
 						} else {
 							item = m.Item()
 						}
+						meta := actionItemMeta(&a)
 						label := a.Label
-						if a.HoldDuration <= 0 && s.armed == a.ID {
+						if a.HoldDuration <= 0 && s.core.ArmedID() == a.ID {
 							label = a.ConfirmLabel
 						}
-						if a.ConfirmLabel != "" || a.HoldDuration > 0 {
+						if menucore.ActionItemKeepOpen(meta) {
 							item.KeepOpen()
 						}
-						item.Disabled(a.Disabled || (a.OnInvoke == nil && len(a.Children) == 0) || s.dispatched == a.ID)
-						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, leadingSlot, prefixWidth, "", o.TrailingIconMode, &tok, o.ReduceMotion)
+						item.Disabled(menucore.ActionItemDisabled(meta, s.core.DispatchedID()))
+						menuEntryContent(c, item, Entry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, leadingSlot, prefixWidth, "", o.TrailingIconMode, tok, pal, o.ReduceMotion)
 						if len(a.Children) > 0 {
+							nextSteps := append(prefixSteps[:len(prefixSteps):len(prefixSteps)], step)
+							children := a.Children
 							m.Submenu(item, func(p ui.Element) {
-								subLeadingSlot := actionMenuHasLeadingSlot(a.Children)
-								prefixWidth, commandPanelWidth := objectMenuCommandLayout(c, a.Children, subLeadingSlot, o.TrailingIconMode)
-								width := menuPanelWidthWithFloor(c, max(float32(280), commandPanelWidth), menuCommandMinPanelWidth(prefixWidth, subLeadingSlot), true)
+								subLeadingSlot := summarizeActionList(children).LeadingSlot
+								subPrefixW, subCommandW := objectMenuCommandLayout(c, children, subLeadingSlot, o.TrailingIconMode)
+								subW := menuPanelWidthWithFloor(c, max(float32(280), subCommandW), menucore.CommandMinPanelWidth(subPrefixW, subLeadingSlot), true)
 								subTokens := theme.TokensOf(c)
-								stylePopup(c, &subTokens, p, width, height)
-								attachSubmenu(p, item, width, 4)
-								actions(a.Children, p, prefixWidth, subTokens)
+								subPal := entryVisualPalette(&subTokens)
+								stylePopup(c, &subTokens, p, subW, height)
+								attachSubmenu(p, item, subW, 4)
+								renderActions(children, p, subPrefixW, &subTokens, &subPal, nextSteps)
 							})
 						} else if a.HoldDuration > 0 {
-							if holdMenuItem(c, item, panel, a, &tok, o.ReduceMotion) {
-								s.armed, s.dispatched = "", a.ID
-								s.Open, s.ContextOpen = false, false
-								c.After(0)
-								if a.OnInvoke != nil {
-									a.OnInvoke(o.ObjectID)
+							path := menucore.AppendActionPath(prefixSteps, step)
+							if holdMenuItem(c, item, panel, a, tok, o.ReduceMotion) {
+								if live := resolveLiveAction(env.rootActions, path); live != nil &&
+									menucore.ActionItemCanHold(actionItemMeta(live), s.core.DispatchedID()) {
+									s.core.CompleteHold(&s.Open, &s.ContextOpen, live.ID)
+									c.After(0)
+									live.OnInvoke(o.ObjectID)
 								}
 							}
 						} else {
-							var keyRepeat *bool
+							var repeat *menucore.ConfirmRepeat
 							var pointerRepeat bool
 							if a.ConfirmLabel != "" && !item.IsDisabled() {
-								pointerRepeat, keyRepeat = confirmationRepeat(item, panel, s.armed == a.ID)
+								pointerRepeat, repeat = confirmationRepeat(item, panel, s.core.ArmedID() == a.ID)
 							}
+							path := menucore.AppendActionPath(prefixSteps, step)
 							item.OnClick(func() {
-								if keyRepeat != nil && (pointerRepeat || *keyRepeat) {
-									*keyRepeat = false
-									return
-								}
-								if a.ConfirmLabel != "" && s.armed != a.ID {
-									s.armed = a.ID
-									return
-								}
-								s.armed = ""
-								if a.ConfirmLabel != "" {
-									s.dispatched = a.ID
-								}
-								if a.OnInvoke != nil {
-									a.OnInvoke(o.ObjectID)
-								}
+								env.dispatchClick(path, repeat, pointerRepeat)
 							})
 						}
 					}
 				}
 			}
-			actions(o.Actions, panel, prefixWidth, tok)
-			if s.armed != "" {
+			renderActions(o.Actions, panel, prefixWidth, &tok, &pal, nil)
+			if s.core.ArmedID() != "" {
 				c.Key("am-cancel")
 				item := m.Item().KeepOpen()
-				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, rootLeadingSlot, 0, "", o.TrailingIconMode, &tok, o.ReduceMotion)
-				item.OnClick(func() { s.armed = "" })
+				menuEntryContent(c, item, Entry{Label: o.CancelLabel}, nil, false, summary.LeadingSlot, 0, "", o.TrailingIconMode, &tok, &pal, o.ReduceMotion)
+				item.OnClick(func() { s.core.CancelArmed() })
 			}
 			if o.Outcome != "" {
 				ui.Text(c, o.Outcome).Role(ui.RoleStatus).Padding(8, 10)
 			}
 		})
 	}
-	if showTrigger {
+	if plan.ShowTrigger {
 		build(m, true)
 	}
-	if contextEnabled {
+	if plan.ContextEnabled {
 		build(context, false)
 	}
 	return trigger
 }
 
-func confirmationRepeat(item, panel ui.Element, armed bool) (bool, *bool) {
-	input := ui.Local(item, "confirmation-input", func() actionConfirmationInput { return actionConfirmationInput{} })
-	// A release can miss the item. Only the build following it may apply
-	// its click count to a native click.
-	released := input.pointerRepeat
-	input.pointerRepeat = false
+func confirmationRepeat(item, panel ui.Element, armed bool) (bool, *menucore.ConfirmRepeat) {
+	input := ui.Local(item, "confirmation-input", func() menucore.ConfirmRepeat { return menucore.ConfirmRepeat{} })
+	released := input.BeginBuild()
 	item.HandleInput(func(ev ui.InputEvent) bool {
-		if ev.Kind == ui.InputPointerUp && ev.Button == 0 {
-			input.pointerRepeat = armed && !ev.Canceled && ev.Clicks > 1
-			input.keyRepeat = false
+		if ev.Kind == ui.InputPointerUp {
+			input.OnPointerUp(ev.Button == 0, ev.Canceled, armed, ev.Clicks)
 		}
 		return false // Keep native menu click, focus and pointer capture.
 	})
 	if item.Highlighted() {
 		panel.ObserveInput(func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputKeyDown && ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
-				input.keyRepeat = ev.Repeat
+			if ev.Kind == ui.InputKeyDown {
+				input.OnPanelKeyDown(ev.Mods == 0, ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace, ev.Repeat)
 			}
 		})
 	}
-	return released, &input.keyRepeat
+	return released, input
 }
 
-func hasConfirmation(actions []ActionItem, id string) bool {
-	for _, action := range actions {
-		if action.Disabled || action.Section < 0 || action.Section >= actionSectionCount {
-			continue
-		}
-		if len(action.Children) > 0 {
-			if hasConfirmation(action.Children, id) {
-				return true
-			}
-			continue
-		}
-		if action.ID == id && action.ConfirmLabel != "" && action.HoldDuration <= 0 && action.OnInvoke != nil {
-			return true
-		}
-	}
-	return false
-}
-
-func actionMenuEstimatedHeight(o ActionMenuOptions, armed bool) float32 {
-	h := float32(14) // panel top/bottom padding + border
-	if o.Title != "" || o.Detail != "" {
-		if o.Title != "" && o.Detail != "" {
-			h += 76
-		} else {
-			h += 56
-		}
-	}
-	var sectionSeen [actionSectionCount]bool
-	sections := 0
-	for _, a := range o.Actions {
-		if a.Section < 0 || a.Section >= actionSectionCount {
-			continue
-		}
-		if !sectionSeen[a.Section] {
-			sectionSeen[a.Section] = true
-			sections++
-		}
-		h += 36
-		if a.Reason != "" {
-			h += 24
-		}
-	}
-	if sections > 1 {
-		h += float32(sections-1) * 13
-	}
-	if armed {
-		h += 36
-	}
-	if o.Outcome != "" {
-		h += 36
-	}
-	return h
-}
-
-func actionMenuHasLeadingSlot(actions []ActionItem) bool {
-	for _, action := range actions {
-		if action.Section < 0 || action.Section >= actionSectionCount {
-			continue
-		}
-		if action.LeadingIcon != nil || action.Icon != nil {
-			return true
-		}
-	}
-	return false
+func summarizeActionList(actions []ActionItem) menucore.ActionSummary {
+	return menucore.SummarizeActions(actions, func(a *ActionItem) (int, bool, bool, bool) {
+		return a.Section, len(a.Children) > 0, a.LeadingIcon != nil || a.Icon != nil, a.Reason != ""
+	})
 }
 
 func objectMenuCommandLayout(c *ui.Context, actions []ActionItem, leadingSlot bool, trailingMode TrailingIconMode) (prefixWidth, panelWidth float32) {
-	for _, action := range actions {
-		if action.Section < 0 || action.Section >= actionSectionCount {
+	for i := range actions {
+		a := &actions[i]
+		if !menucore.ValidActionSection(a.Section) {
 			continue
 		}
-		if action.Command != "" {
-			prefixWidth = max(prefixWidth, menuCommandWidth(c, action.Command))
+		if a.Command != "" {
+			prefixWidth = max(prefixWidth, menuCommandWidth(c, a.Command))
 		}
 	}
 	if prefixWidth == 0 {
 		return
 	}
 	var childMarker [1]MenuGroup
-	for _, action := range actions {
-		if action.Section < 0 || action.Section >= actionSectionCount {
+	for i := range actions {
+		a := &actions[i]
+		if !menucore.ValidActionSection(a.Section) {
 			continue
 		}
-		e := Entry{Label: action.Label, Prefix: action.Command, Shortcut: action.Shortcut, TrailingIcon: action.TrailingIcon}
-		if len(action.Children) > 0 {
+		e := Entry{Label: a.Label, Prefix: a.Command, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon}
+		if len(a.Children) > 0 {
 			e.Children = childMarker[:]
 		}
 		panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, leadingSlot, trailingMode))
-		if action.ConfirmLabel != "" {
-			e.Label = action.ConfirmLabel
+		if a.ConfirmLabel != "" {
+			e.Label = a.ConfirmLabel
 			panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth, leadingSlot, trailingMode))
 		}
 	}

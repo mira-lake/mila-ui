@@ -2,6 +2,7 @@ package menu
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
@@ -33,10 +34,9 @@ func ContextMenu(c *ui.Context, target ui.Element, open *bool, groups []MenuGrou
 		return
 	}
 	targetID := target.ID()
-	previous := ui.Local(binding, "target", func() uint64 { return targetID })
-	if *previous != targetID {
+	tracker := ui.Local(binding, "target", func() menucore.TargetTracker { return menucore.TargetTracker{} })
+	if tracker.Sync(targetID) {
 		*open = false
-		*previous = targetID
 	}
 	if c.WindowHidden() || o.Disabled || menuAnchorUnavailable(target) {
 		*open = false
