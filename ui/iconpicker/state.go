@@ -7,142 +7,126 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// State retains presentation for one keyed instance and window. Query and the
-// optional host-controlled Category filter never change the authoritative value.
-// Empty Category browses all groups. Keep State outside the view.
-// The zero value is ready to use.
+// State retains presentation for one picker in one window. Query and Category
+// filter the candidates independently of the selected icon. An empty Category
+// includes every group. Picker initializes nil signals on mount. Keep their
+// identities stable for the lifetime of the state.
 type State struct {
-	Open                   bool
-	Query, Category        string
-	trigger, search, panel ui.Handle
-	active, displayValue   string
-	shown, hadFocus        bool
-	catalogGrid
+	Open            *ui.Signal[bool]
+	Query, Category *ui.Signal[string]
+	active          string
 }
 
-type catalogGrid struct {
-	catalog         *Catalog
-	query, category string
-	results         []int
-	groups          []groupRange
-	rows            []iconRow
-	itemRows        []int
-	columns, cursor int
-	reveal          bool
-	list            ui.ListState
+// NewState returns a closed picker state with initialized signals.
+func NewState() *State {
+	st := &State{}
+	st.init()
+	return st
 }
 
-type groupRange struct{ group, from, to int }
+func (st *State) init() {
+	if st.Open == nil {
+		st.Open = ui.NewSignal(false)
+	}
+	if st.Query == nil {
+		st.Query = ui.NewSignal("")
+	}
+	if st.Category == nil {
+		st.Category = ui.NewSignal("")
+	}
+}
+
+func (st *State) dismiss() { st.Open.Set(false) }
+
+// Rows contain just the display data needed by mounted cells. Keeping them
+// comparable lets the list reuse unchanged rows even across catalog swaps.
 type iconRow struct {
-	group, from, to int
-	header          bool
+	names   [maxColumns]string
+	columns int
+	group   int
+	heading string
+	other   bool
 }
+
+func (r iconRow) header() bool { return r.heading != "" }
+
 type rowKey struct {
-	group, first string
-	header       bool
+	headerGroup int
+	first       string
 }
 
-func (s *State) dismiss() {
-	s.Open, s.shown, s.hadFocus = false, false, false
+func (r iconRow) key() rowKey {
+	return rowKey{r.group, r.names[0]}
 }
 
-// displayName keeps text handed to the native field independent of host storage.
-func (s *State) displayName(value string) string {
-	if s.displayValue != value {
-		s.displayValue = canonicalName(value)
-		if s.displayValue == "" {
-			s.displayValue = strings.Clone(value)
-		}
+type gridData struct {
+	catalog   *Catalog
+	positions []int // One-based filtered positions by catalog index. Zero means absent.
+	rows      []iconRow
+	names     []string
+	itemRows  []int
+	rowStart  []int
+}
+
+func (g *gridData) index(name string) int {
+	i, ok := g.catalog.index[name]
+	if !ok {
+		return -1
 	}
-	return s.displayValue
+	return g.positions[i] - 1
 }
 
-func (s *State) reconcile(cat *Catalog) {
-	if s.catalog == cat && s.query == s.Query && s.category == s.Category {
-		return
-	}
-	s.catalog = cat
-	s.query = s.Query
-	s.category = s.Category
-	s.results = s.results[:0]
-	s.groups = s.groups[:0]
-	words := strings.Fields(strings.ToLower(s.Query))
+func project(cat *Catalog, query, category string, columns int) *gridData {
+	g := &gridData{catalog: cat, positions: make([]int, len(cat.entries))}
+	words := strings.Fields(strings.ToLower(query))
 	for group, members := range cat.members {
-		from := len(s.results)
+		count := 0
+	entries:
 		for _, i := range members {
 			e := cat.entries[i]
-			if s.Category != "" && !slices.Contains(e.Categories, s.Category) &&
-				!(s.Category == otherCategoryID && len(e.Categories) == 0) {
+			if category != "" && !slices.Contains(e.Categories, category) &&
+				!(category == otherCategoryID && len(e.Categories) == 0) {
 				continue
 			}
-			matched := true
 			for _, word := range words {
 				if !strings.Contains(cat.search[i], word) {
-					matched = false
-					break
+					continue entries
 				}
 			}
-			if matched {
-				s.results = append(s.results, i)
+			if count == 0 {
+				h := cat.categories[group]
+				g.rows = append(g.rows, iconRow{group: group, heading: h.Label, other: cat.derivedOther && h.ID == otherCategoryID})
+				g.rowStart = append(g.rowStart, len(g.names))
 			}
-		}
-		if len(s.results) > from {
-			s.groups = append(s.groups, groupRange{group, from, len(s.results)})
-		}
-	}
-	s.cursor = -1
-	for j, i := range s.results {
-		if cat.entries[i].Name == s.active {
-			s.cursor = j
-			break
-		}
-	}
-	s.columns = 0 // Rebuild only the current query's row projection.
-	s.list.ScrollTo(0, ui.Start)
-}
-
-func (s *State) layout(columns int) {
-	if s.columns == columns {
-		return
-	}
-	s.columns = columns
-	s.rows = s.rows[:0]
-	s.itemRows = slices.Grow(s.itemRows[:0], len(s.results))[:len(s.results)]
-	for _, g := range s.groups {
-		s.rows = append(s.rows, iconRow{group: g.group, header: true})
-		for from := g.from; from < g.to; from += columns {
-			to := min(from+columns, g.to)
-			for i := from; i < to; i++ {
-				s.itemRows[i] = len(s.rows)
+			if count%columns == 0 {
+				g.rows = append(g.rows, iconRow{columns: columns})
+				g.rowStart = append(g.rowStart, len(g.names))
 			}
-			s.rows = append(s.rows, iconRow{group: g.group, from: from, to: to})
+			row := len(g.rows) - 1
+			g.rows[row].names[count%columns] = e.Name
+			g.names = append(g.names, e.Name)
+			g.positions[i] = len(g.names)
+			g.itemRows = append(g.itemRows, row)
+			count++
 		}
 	}
-	if s.cursor >= 0 {
-		s.reveal = true
-	}
+	return g
 }
 
-func (s *State) highlight(c *ui.Context, at int) {
-	if len(s.results) == 0 {
-		return
-	}
-	s.cursor = max(0, min(at, len(s.results)-1))
-	s.active = s.catalog.entries[s.results[s.cursor]].Name
-	s.list.ScrollIntoView(s.itemRows[s.cursor])
-	s.list.Focus(c)
-}
-
-func (s *State) vertical(delta int) int {
-	if s.cursor < 0 {
+func (g *gridData) vertical(at, delta int) int {
+	if at < 0 {
 		return 0
 	}
-	row := s.itemRows[s.cursor]
-	column := s.cursor - s.rows[row].from
-	for r := row + delta; r >= 0 && r < len(s.rows); r += delta {
-		if !s.rows[r].header {
-			return min(s.rows[r].from+column, s.rows[r].to-1)
+	row := g.itemRows[at]
+	column := at - g.rowStart[row]
+	for r := row + delta; r >= 0 && r < len(g.rows); r += delta {
+		if !g.rows[r].header() {
+			end := len(g.names)
+			if r+1 < len(g.rows) {
+				end = g.rowStart[r+1]
+			}
+			return min(g.rowStart[r]+column, end-1)
 		}
 	}
-	return s.cursor
+	return at
 }

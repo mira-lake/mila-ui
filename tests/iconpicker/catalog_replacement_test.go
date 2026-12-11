@@ -9,7 +9,9 @@ import (
 	"weak"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
+	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
 func makeCatalog(t *testing.T, entries ...iconpicker.Entry) *iconpicker.Catalog {
@@ -39,14 +41,15 @@ func TestCatalogReplacementReleasesSnapshot(t *testing.T) {
 			tag := "folder" + strings.Repeat("x", 2<<20)
 			cat := makeCatalog(t, iconpicker.Entry{Name: tag[:len("folder")], Tags: []string{tag}})
 			oldCatalog, oldTag := weak.Make(cat), weak.Make(unsafe.StringData(tag))
+			source := ui.NewSignal(cat)
 			var s iconpicker.State
-			value, disabled := "", false
+			value, disabled := ui.NewSignal(""), ui.NewSignal(false)
 			if tc.close {
-				value = tag[:len("folder")]
+				value.Set(tag[:len("folder")])
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				iconpicker.Picker(c.Key("icon"), &value, &s, iconpicker.Options{Catalog: cat, Disabled: disabled})
-			}, 400, 450)
+			tt := testkit.New(t, func() {
+				iconpicker.Picker(value, &s, iconpicker.Options{CatalogFunc: source.Get, DisabledFunc: disabled.Get})
+			}, testkit.WithSize(400, 450)).Tester
 			if tc.open {
 				click(t, tt, ui.RolePopUpButton, "图标")
 				if !tc.close {
@@ -58,13 +61,14 @@ func TestCatalogReplacementReleasesSnapshot(t *testing.T) {
 			}
 			if tc.close {
 				tt.Key(0, ui.KeyEscape)
-				value = "" // The host releases its initial choice.
+				value.Set("") // The host releases its initial choice.
 			}
-			disabled, s.Query = tc.disable, tc.query
+			disabled.Set(tc.disable)
+			s.Query.Set(tc.query)
 			if tc.empty {
-				cat = makeCatalog(t)
+				source.Set(makeCatalog(t))
 			} else {
-				cat = makeCatalog(t, iconpicker.Entry{Name: "heart"})
+				source.Set(makeCatalog(t, iconpicker.Entry{Name: "heart"}))
 			}
 			for range 6 {
 				tt.Advance(250 * time.Millisecond)
@@ -72,8 +76,8 @@ func TestCatalogReplacementReleasesSnapshot(t *testing.T) {
 			}
 			wantOpen := tc.open && !tc.close && !tc.disable
 			_, heart := tt.AccessByRole(ui.RoleButton, "heart")
-			if s.Open != wantOpen || heart != (wantOpen && !tc.empty && tc.query == "") || value != "" {
-				t.Fatalf("replacement: open=%t, heart visible=%t, value=%q", s.Open, heart, value)
+			if s.Open.Peek() != wantOpen || heart != (wantOpen && !tc.empty && tc.query == "") || value.Peek() != "" {
+				t.Fatalf("replacement: open=%t, heart visible=%t, value=%q", s.Open.Peek(), heart, value.Peek())
 			}
 			runtime.GC()
 			if oldCatalog.Value() != nil || oldTag.Value() != nil {
@@ -101,15 +105,24 @@ func TestReplacedCatalogReleasesGroupKeysAndLabels(t *testing.T) {
 			}
 			id := "saved" + strings.Repeat("i", 2<<20)
 			label := "Saved" + strings.Repeat("l", 2<<20)
-			oldID, oldLabel := weak.Make(unsafe.StringData(id)), weak.Make(unsafe.StringData(label))
 			old := grouped(id[:len("saved")], label[:len("Saved")])
+			stored := old.Categories()[0]
+			// Slicing preserves the ID's backing store. A displayed label
+			// is copied so the text cache can keep it without pinning label.
+			if unsafe.StringData(stored.ID) != unsafe.StringData(id) ||
+				unsafe.StringData(stored.Label) == unsafe.StringData(label) {
+				t.Fatal("unexpected group storage")
+			}
+			oldCatalog := weak.Make(old)
+			oldID := weak.Make(unsafe.StringData(stored.ID))
+			callerLabel := weak.Make(unsafe.StringData(label))
 			next := grouped("saved", "Saved")
-			cat := old
+			source := ui.NewSignal(old)
 			var s iconpicker.State
-			value := ""
-			tt := ui.NewTester(func(c *ui.Context) {
-				iconpicker.Picker(c.Key("icon"), &value, &s, iconpicker.Options{Catalog: cat})
-			}, 400, 450)
+			value := ui.NewSignal("")
+			tt := testkit.New(t, func() {
+				iconpicker.Picker(value, &s, iconpicker.Options{CatalogFunc: source.Get})
+			}, testkit.WithSize(400, 450)).Tester
 			click(t, tt, ui.RolePopUpButton, "图标")
 			tt.Key(0, ui.KeyDown)
 			if _, ok := tt.AccessByRole(ui.RoleHeading, "Saved"); !ok {
@@ -121,24 +134,69 @@ func TestReplacedCatalogReleasesGroupKeysAndLabels(t *testing.T) {
 			case "empty":
 				next = makeCatalog(t)
 			case "same keys":
-				cat = next
+				source.Set(next)
 				tt.Frame()
-				cat = old
+				source.Set(old)
 				tt.Frame()
 			}
-			cat = next
+			source.Set(next)
 			for range 6 {
 				tt.Advance(250 * time.Millisecond)
 				tt.Frame()
 			}
 			runtime.GC()
-			if idHeld, labelHeld := oldID.Value() != nil, oldLabel.Value() != nil; idHeld || labelHeld {
-				t.Fatalf("replaced group retained: ID=%t, label=%t", idHeld, labelHeld)
+			if oldCatalog.Value() != nil || oldID.Value() != nil || callerLabel.Value() != nil {
+				t.Fatalf("replaced group retained: catalog=%t ID=%t caller label=%t",
+					oldCatalog.Value() != nil, oldID.Value() != nil, callerLabel.Value() != nil)
 			}
 			runtime.KeepAlive(tt)
 			runtime.KeepAlive(&s)
 		})
 	}
+}
+
+func TestReplacementReleasesUnrenderedGroupStorage(t *testing.T) {
+	// Project the last group but keep its heading beyond the virtual
+	// viewport so the text cache never receives the catalog's copy.
+	names := icons.Names()
+	id := strings.Repeat("hidden-group-", 8)
+	label := strings.Repeat("Further choices ", 8)
+	entries := make([]iconpicker.Entry, 201)
+	for i := range entries {
+		entries[i] = iconpicker.Entry{Name: names[i], Categories: []string{"first"}}
+	}
+	entries[len(entries)-1].Categories = []string{id}
+	old, err := iconpicker.NewCatalog(entries, []iconpicker.Category{
+		{ID: "first", Label: "First"}, {ID: id, Label: label},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := old.Categories()[1]
+	oldID := weak.Make(unsafe.StringData(group.ID))
+	oldLabel := weak.Make(unsafe.StringData(group.Label))
+	source := ui.NewSignal(old)
+	state := iconpicker.NewState()
+	state.Open.Set(true)
+	value := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		iconpicker.Picker(value, state, iconpicker.Options{CatalogFunc: source.Get, CountText: "results"})
+	}, testkit.WithSize(400, 450))
+	h.MustAccessByRole(ui.RoleStatus, "201 results")
+	h.MustAccessByRole(ui.RoleHeading, "First")
+	if _, ok := h.AccessByRole(ui.RoleHeading, label); ok {
+		t.Fatal("last heading entered the viewport")
+	}
+	source.Set(makeCatalog(t, iconpicker.Entry{Name: "star"}, iconpicker.Entry{Name: "heart"}))
+	h.Frame()
+	h.MustAccessByRole(ui.RoleButton, "star")
+	h.MustAccessByRole(ui.RoleStatus, "2 results")
+	runtime.GC()
+	if oldID.Value() != nil || oldLabel.Value() != nil {
+		t.Fatalf("catalog group storage retained: ID=%t label=%t", oldID.Value() != nil, oldLabel.Value() != nil)
+	}
+	runtime.KeepAlive(h)
+	runtime.KeepAlive(state)
 }
 
 func TestReplacementKeepsHighlightByNameUntilConfirmation(t *testing.T) {
@@ -147,66 +205,66 @@ func TestReplacementKeepsHighlightByNameUntilConfirmation(t *testing.T) {
 	}
 	original := makeCatalog(t, pinned("folder"), pinned("star"))
 	next := makeCatalog(t, pinned("star"), pinned("heart"))
-	cat := original
-	s := iconpicker.State{Category: "saved"}
-	value, changes, hidden := "folder", 0, false
+	source := ui.NewSignal(original)
+	s := iconpicker.State{Category: ui.NewSignal("saved")}
+	value, changes, hidden := ui.NewSignal("folder"), 0, ui.NewSignal(false)
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := testkit.New(t, func() {
 		builds++
-		ui.Column(c).Hidden(hidden).Children(func() {
-			iconpicker.Picker(c.Key("icon"), &value, &s, iconpicker.Options{
-				Catalog: cat, OnChange: func(string) { changes++ },
+		ui.Column().Hidden(hidden).Children(func() {
+			iconpicker.Picker(value, &s, iconpicker.Options{
+				CatalogFunc: source.Get, OnChange: func(string) { changes++ },
 			})
 		})
-	}, 400, 450)
+	}, testkit.WithSize(400, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "图标")
 	tt.Type("pin")
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnd)
-	value = "heart" // The host changes its choice while browsing.
+	value.Set("heart") // The host changes its choice while browsing.
 	for _, replacement := range []*iconpicker.Catalog{next, original, next} {
-		cat = replacement
+		source.Set(replacement)
 		tt.Frame()
 		star, ok := tt.AccessByRole(ui.RoleButton, "star")
-		if !ok || !star.Focused || star.Checked || value != "heart" || changes != 0 {
-			t.Fatalf("replacement highlight: star=%+v, value=%q, changes=%d", star, value, changes)
+		if !ok || !star.Focused || star.Selected || value.Peek() != "heart" || changes != 0 {
+			t.Fatalf("replacement highlight: star=%+v, value=%q, changes=%d", star, value.Peek(), changes)
 		}
 		heart, ok := tt.AccessByRole(ui.RoleButton, "heart")
-		if ok != (cat == next) || ok && !heart.Checked {
+		if ok != (source.Peek() == next) || ok && !heart.Selected {
 			t.Fatalf("host selection in replacement: %+v", heart)
 		}
 	}
 	// With grid focus and an unchanged catalog, idle time needs no rebuild.
 	before := builds
 	tt.Advance(time.Second)
-	if tt.FramePending() || builds != before {
+	if tt.FrameRequested() || builds != before {
 		t.Fatalf("idle grid requested a frame or rebuilt %d times", builds-before)
 	}
-	cat = makeCatalog(t, iconpicker.Entry{Name: "heart", Categories: []string{"saved"}})
+	source.Set(makeCatalog(t, iconpicker.Entry{Name: "heart", Categories: []string{"saved"}}))
 	tt.Frame()
-	if editing, _ := tt.TextInputActive(); !editing || !s.Open || !tt.HasText("没有匹配的图标") {
+	if editing, _ := tt.TextInputActive(); !editing || !s.Open.Peek() || !tt.HasText("没有匹配的图标") {
 		t.Fatal("filtering away the focused grid did not return focus to search")
 	}
-	cat = original
+	source.Set(original)
 	tt.Frame()
-	hidden = true
+	hidden.Set(true)
 	tt.Frame()
-	hidden = false
+	hidden.Set(false)
 	tt.Frame()
-	if s.Open {
+	if s.Open.Peek() {
 		t.Fatal("restoring the hidden anchor reopened the picker")
 	}
 	click(t, tt, ui.RolePopUpButton, "图标")
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if s.Open || s.Query != "pin" || s.Category != "saved" || value != "star" || changes != 1 {
+	if s.Open.Peek() || s.Query.Peek() != "pin" || s.Category.Peek() != "saved" || value.Peek() != "star" || changes != 1 {
 		t.Fatalf("confirmation after reopening: open=%t, filters=(%q,%q), value=%q, changes=%d",
-			s.Open, s.Query, s.Category, value, changes)
+			s.Open.Peek(), s.Query.Peek(), s.Category.Peek(), value.Peek(), changes)
 	}
-	cat = next
+	source.Set(next)
 	click(t, tt, ui.RolePopUpButton, "图标")
 	click(t, tt, ui.RoleButton, "heart")
-	if s.Open || value != "heart" || changes != 2 {
-		t.Fatalf("pointer confirmation after replacement: open=%t, value=%q, changes=%d", s.Open, value, changes)
+	if s.Open.Peek() || value.Peek() != "heart" || changes != 2 {
+		t.Fatalf("pointer confirmation after replacement: open=%t, value=%q, changes=%d", s.Open.Peek(), value.Peek(), changes)
 	}
 }

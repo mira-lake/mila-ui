@@ -1,6 +1,7 @@
 package iconpicker
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -11,12 +12,10 @@ const (
 	gridHeaderHeight = 28
 	gridCellSize     = 36
 	gridCellGap      = 8
+	maxColumns       = (panelMaxWidth - 2*(panelPadding+panelBorder) + gridCellGap) / (gridCellSize + gridCellGap)
 )
 
-// gridRingExtent returns the full outer focus paint extent (offset + stroke +
-// optional halo) around an icon tile so grid rows reserve unclipped headroom
-// along both axes, including High Contrast Light/Dark (7 DIP).
-func gridRingExtent(tok theme.Tokens) float32 {
+func gridRingExtent(tok *theme.Tokens) float32 {
 	width := tok.Focus.Width
 	if width <= 0 {
 		width = theme.BorderWidthStrong
@@ -28,143 +27,181 @@ func gridRingExtent(tok theme.Tokens) float32 {
 	return max(float32(6), extent)
 }
 
-func gridRowHeightFor(tok theme.Tokens) float32 {
+func gridRowHeightFor(tok *theme.Tokens) float32 {
 	return gridCellSize + 2*gridRingExtent(tok)
 }
 
-type iconGridStyle struct {
-	caption       float32
-	radius        float32
-	muted         ui.Color
-	headerSurface ui.Color
-	selection     theme.SelectionTokens
-	hoverBase     ui.Color
-	hoverEdge     ui.Color
-	hoverFill     ui.Color
-	focus         theme.FocusTokens
-	traits        theme.AppearanceTraits
+func paintTokens(p *ui.Painter, base *theme.Tokens) *theme.Tokens {
+	if native := p.Theme(); native != nil && native != base.Native && (base.Native == nil || *native != *base.Native) {
+		return theme.TokensPtrFor(native)
+	}
+	return base
 }
 
-func resolveIconGridStyle(tok theme.Tokens) iconGridStyle {
-	return iconGridStyle{
-		caption:       tok.Typography.Caption,
-		radius:        tok.Radius.Control,
-		muted:         tok.Text.Muted,
-		headerSurface: tok.Surface.Overlay,
-		selection:     tok.Selection,
-		hoverBase:     tok.Surface.Base,
-		hoverEdge:     tok.Action.GhostBorderHover,
-		hoverFill:     tok.Action.GhostHover,
-		focus:         tok.Focus,
-		traits:        tok.Traits,
-	}
-}
-
-// groupedGrid keeps headers and icon rows in one native virtual list. A header
-// is not an icon candidate; only visible rows and native overscan build SVGs.
-func groupedGrid(c *ui.Context, s *State, value string, width float32, label string, tok theme.Tokens, confirm func(string)) {
-	ringInset := gridRingExtent(tok)
-	rowHeight := gridRowHeightFor(tok)
-	usable := max(float32(gridCellSize), width-2*ringInset)
-	columns := max(1, int((usable+gridCellGap)/(gridCellSize+gridCellGap)))
-	s.layout(columns)
-	cat := s.catalog
-	s.list.Key = func(i int) any {
-		r := s.rows[i]
-		key := rowKey{group: cat.categories[r.group].ID, header: r.header}
-		if !r.header {
-			key.first = cat.entries[s.results[r.from]].Name
-		}
-		return key
-	}
-	s.list.Header = func(i int) bool { return s.rows[i].header }
-	var active ui.Element
-	style := resolveIconGridStyle(tok)
-	c.Key("grid")
-	list := ui.List(c, &s.list, len(s.rows), func(i int) {
-		r := s.rows[i]
-		if r.header {
-			group := cat.categories[r.group]
-			label := group.Label
-			if cat.derivedOther && group.ID == otherCategoryID {
-				label = i18n.Text(c, "iconPickerOther", nil)
-			}
-			ui.Text(c, label).Role(ui.RoleHeading).Level(3).
-				FillWidth().Height(gridHeaderHeight).Padding(5, ringInset).FontSize(style.caption).FontWeight(600).
-				TextColor(style.muted).Background(style.headerSurface)
+// groupedGrid mounts a single virtual list. Headers participate in scrolling
+// but have no candidate index. Only the visible rows and overscan load SVGs.
+func (p *popup) groupedGrid(empty ui.Reader[bool]) {
+	c := ui.Current()
+	selected := ui.NewSelector(p.value)
+	var current *ui.Selector[string]
+	p.list = ui.List(func() []iconRow { return p.data.Get().rows }, iconRow.key, func(row iconRow, _ ui.ListRow) {
+		if row.header() {
+			ui.Text(func() string {
+				if row.other {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "iconPickerOther", nil)
+				}
+				return row.heading
+			}).Role(ui.RoleHeading).Level(3).Style(s.Width(s.Fill), s.Height(gridHeaderHeight), s.FontWeight(600),
+				s.Dynamic(func() s.Attr {
+					t := p.tokens.Get()
+					return s.Of(s.Padding(5, gridRingExtent(t)), s.FontSize(t.Typography.Caption),
+						s.TextColor(t.Text.Muted), s.Background(t.Surface.Overlay))
+				}))
 			return
 		}
-		ui.Row(c).FillWidth().Height(rowHeight).Padding(0, ringInset).Gap(gridCellGap).AlignItems(ui.Center).Children(func() {
-			for j := r.from; j < r.to; j++ {
-				name := cat.entries[s.results[j]].Name
-				c.Key(name)
-				// The grid cell remains the full-slot hit target for the icon and highlight.
-				tile := ui.ButtonBase(c).Grow(1).Basis(0).MinWidth(0).Height(gridCellSize).Center().Radius(style.radius).
-					TabStop(false).Label(name).AccessSelected(name == value).OnClick(func() { confirm(name) })
-				if !s.list.Focused(c) {
-					tile.Tooltip(name)
+		ui.Row().Style(s.Width(s.Fill), s.Gap(gridCellGap), s.Align(s.Center), s.Dynamic(func() s.Attr {
+			t := p.tokens.Get()
+			return s.Of(s.Height(gridRowHeightFor(t)), s.Padding(0, gridRingExtent(t)))
+		})).Children(func() {
+			for _, name := range row.names[:row.columns] {
+				if name == "" {
+					ui.Box().Style(cellSlot)
+					continue
 				}
-				selected := name == value
-				hovered := !selected && tile.Hovered()
-				focused := j == s.cursor && s.list.Focused(c)
-				if j == s.cursor {
-					active = tile
-				}
-				var oledHoverStroke ui.Color
-				if selected {
-					tile.Background(style.selection.Surface).TextColor(style.selection.Text).Border(1, style.selection.Border)
-				} else if hovered {
-					if style.traits.StrokeElevation {
-						tile.Background(style.hoverBase)
-						oledHoverStroke = style.hoverEdge
-					} else {
-						tile.Background(style.hoverFill)
-					}
-				}
-				if oledHoverStroke.A != 0 || focused {
-					tile.DrawOver(func(p *ui.Painter, r ui.Rect) {
-						if oledHoverStroke.A != 0 {
-							p.Stroke(r, oledHoverStroke, style.radius, theme.BorderWidthBase)
-						}
-						if focused {
-							(theme.Tokens{Focus: style.focus, Traits: style.traits}).PaintFocusRing(p, r, style.radius, false)
-						}
-					})
-				}
-				tile.Children(func() {
-					glyph, _ := icons.ByName(name)
-					ui.Icon(c, glyph).Size(18, 18).AccessHidden(true)
-					if name == value {
-						ui.Icon(c, icons.Check()).Size(9, 9).Absolute().Right(1).Bottom(1).AccessHidden(true)
-					}
-				})
-			}
-			for j := r.to - r.from; j < columns; j++ {
-				ui.Box(c).Grow(1).Basis(0).MinWidth(0)
+				p.tile(name, selected, current)
 			}
 		})
-	}).FillWidth().Grow(1).MinHeight(0).Focusable().FocusRing(false).Label(label)
-	if active.Valid() {
-		list.ActiveDescendant(active)
-	}
-	left, right := ui.KeyLeft, ui.KeyRight
-	if c.Direction() == ui.RightToLeft {
-		left, right = right, left
-	}
-	list.OnShortcut(0, left, func() { s.highlight(c, s.cursor-1) }).
-		OnShortcut(0, right, func() { s.highlight(c, s.cursor+1) }).
-		OnShortcut(0, ui.KeyUp, func() { s.highlight(c, s.vertical(-1)) }).
-		OnShortcut(0, ui.KeyDown, func() { s.highlight(c, s.vertical(1)) }).
-		OnShortcut(0, ui.KeyHome, func() { s.highlight(c, 0) }).
-		OnShortcut(0, ui.KeyEnd, func() { s.highlight(c, len(s.results)-1) }).
-		OnShortcut(0, ui.KeyEnter, func() {
-			if s.cursor >= 0 && s.cursor < len(s.results) {
-				confirm(cat.entries[s.results[s.cursor]].Name)
+	}).Header(iconRow.header).Overscan(2).Label(p.title).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+	active := ui.NewMemo(func() string {
+		if p.list.Focused() {
+			g, i := p.data.Get(), p.cursor.Get()
+			if i >= 0 && i < len(g.names) {
+				return g.names[i]
 			}
+		}
+		return ""
+	})
+	current = ui.NewSelector(active)
+	p.list.Focusable().FocusRing(false).OnKey(p.gridKey)
+	ui.Watch(p.data.Get, func(g, _ *gridData) {
+		p.revision++
+		i := g.index(p.state.active)
+		p.cursor.Set(i)
+		if i < 0 {
+			p.list.ActiveDescendant(ui.Element{})
+		}
+		if len(g.names) == 0 {
+			if ui.Untrack(p.list.FocusWithin) {
+				p.search.Focus()
+			}
+			return
+		}
+		row := 0
+		if i >= 0 {
+			row = g.itemRows[i]
+		}
+		p.list.ScrollTo(row, s.Start)
+	})
+	p.list.Hidden(empty.Get)
+}
+
+var cellSlot = s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0))
+
+func (p *popup) tile(name string, selected, current *ui.Selector[string]) {
+	chosen := func() bool { return selected.Is(name) }
+	tile := ui.ButtonBase().TabStop(false).FocusRing(false).Label(name).AccessSelected(chosen).
+		Style(cellSlot, s.Height(gridCellSize)).
+		Tooltip(func() string {
+			if p.list.Focused() {
+				return ""
+			}
+			return name
 		})
-	if s.reveal && s.cursor >= 0 {
-		s.list.ScrollTo(s.itemRows[s.cursor], ui.Start)
-		s.reveal = false
-		c.Invalidate()
+	// The virtual list places replacement rows at layout. Retire filtered
+	// buttons from input and accessibility as soon as the edit is bound.
+	tile.Hidden(func() bool { return p.data.Get().index(name) < 0 })
+	bindClick(tile, &p.revision, func() { p.confirm(name) })
+	glyph, _ := icons.ByName(name)
+	check := icons.Check()
+	type tileState struct{ selected, focused bool }
+	var state tileState
+	ui.Watch(func() tileState {
+		return tileState{chosen(), current.Is(name)}
+	}, func(next, _ tileState) {
+		state = next
+		if state.focused {
+			p.list.ActiveDescendant(tile)
+		}
+		tile.Repaint()
+	})
+	tile.Draw(func(pt *ui.Painter, r ui.Rect) {
+		t := paintTokens(pt, p.tokens.Peek())
+		radius := t.Radius.Control
+		ink := t.Text.Primary
+		if state.selected {
+			ink = t.Selection.Text
+			pt.Fill(r, t.Selection.Surface, radius)
+			pt.Border(r, t.Selection.Border, theme.BorderWidthBase, radius)
+		} else if pt.Hovered() {
+			if t.Traits.StrokeElevation {
+				pt.Fill(r, t.Surface.Base, radius)
+				pt.Border(r, t.Action.GhostBorderHover, theme.BorderWidthBase, radius)
+			} else {
+				pt.Fill(r, t.Action.GhostHover, radius)
+			}
+		}
+		// Paint the glyph and its selection from the same frame's theme.
+		center := r.Center()
+		pt.Icon(glyph, ui.Rect{X: center.X - 9, Y: center.Y - 9, W: 18, H: 18}, ink)
+		if state.selected {
+			pt.Icon(check, ui.Rect{X: r.X + r.W - 10, Y: r.Y + r.H - 10, W: 9, H: 9}, ink)
+		}
+		if state.focused {
+			t.PaintFocusRing(pt, r, radius, false)
+		}
+	})
+}
+
+func (p *popup) highlight(at int) {
+	g := p.data.Peek()
+	if len(g.names) == 0 {
+		return
 	}
+	i := max(0, min(at, len(g.names)-1))
+	p.state.active = g.names[i]
+	p.cursor.Set(i)
+	p.list.ScrollTo(g.itemRows[i], 0)
+	p.list.Focus()
+}
+
+func (p *popup) gridKey(k ui.KeyEvent) bool {
+	if k.Mods != 0 || !p.act() || !ui.Untrack(p.list.Focused) {
+		return false
+	}
+	g, i := p.data.Peek(), p.cursor.Peek()
+	switch k.Key {
+	case ui.KeyLeft, ui.KeyRight:
+		if (k.Key == ui.KeyRight) != p.rtl.Peek() {
+			i++
+		} else {
+			i--
+		}
+	case ui.KeyUp:
+		i = g.vertical(i, -1)
+	case ui.KeyDown:
+		i = g.vertical(i, 1)
+	case ui.KeyHome:
+		i = 0
+	case ui.KeyEnd:
+		i = len(g.names) - 1
+	case ui.KeyEnter:
+		if i >= 0 && i < len(g.names) {
+			p.confirm(g.names[i])
+		}
+		return true
+	default:
+		return false
+	}
+	p.highlight(i)
+	return true
 }

@@ -8,20 +8,23 @@ import (
 	"testing"
 	"time"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func click(t *testing.T, tt *ui.Tester, role ui.Role, label string) {
+func click(t *testing.T, tt *ui.Tester, role ui.AccessRole, label string) {
 	t.Helper()
 	a, ok := tt.AccessByRole(role, label)
 	if !ok {
 		t.Fatalf("missing %s", label)
 	}
-	tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
 }
+
 func TestCatalogInventoryAndOwnership(t *testing.T) {
 	c := iconpicker.DefaultCatalog()
 	if c.Len() != len(icons.Names()) {
@@ -96,47 +99,47 @@ func TestExplicitConfirmationAndCancellation(t *testing.T) {
 		t.Run(fmt.Sprintf("%v/highContrast=%t", options.Mode, options.HighContrast), func(t *testing.T) {
 			appearance := theme.NewAppearance(options)
 			var s iconpicker.State
-			value := "folder"
+			value := ui.NewSignal("folder")
 			changes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, appearance)
-				ui.Column(c).Width(260).Children(func() {
-					c.Key("picker")
-					iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Project", OnChange: func(string) { changes++ }})
-					ui.Button(c, "Next")
+			tt := testkit.New(t, func() {
+				theme.AdoptAppearance(appearance)
+				ui.Column().Style(st.Width(260)).Children(func() {
+					iconpicker.Picker(value, &s, iconpicker.Options{Label: "Project", OnChange: func(string) { changes++ }})
+					ui.Button("Next")
 				})
-			}, 400, 550)
+			}, testkit.WithSize(400, 550), testkit.WithoutTheme()).Tester
 			click(t, tt, ui.RolePopUpButton, "Project")
-			if !s.Open {
+			if !s.Open.Peek() {
 				t.Fatal("not open")
 			}
-			s.Query = "alarm-clock-check"
+			s.Query.Set("alarm-clock-check")
 			tt.Frame()
-			if value != "folder" || changes != 0 {
+			if value.Peek() != "folder" || changes != 0 {
 				t.Fatal("search adopted")
 			}
 			tt.Key(0, ui.KeyEscape)
 			tt.Frame()
-			if s.Open || value != "folder" {
+			if s.Open.Peek() || value.Peek() != "folder" {
 				t.Fatal("escape adopted")
 			}
 			click(t, tt, ui.RolePopUpButton, "Project")
 			click(t, tt, ui.RoleButton, "alarm-clock-check")
-			if value != "alarm-clock-check" || changes != 1 || s.Open {
-				t.Fatalf("%q %d %v", value, changes, s.Open)
+			if value.Peek() != "alarm-clock-check" || changes != 1 || s.Open.Peek() {
+				t.Fatalf("%q %d %v", value.Peek(), changes, s.Open.Peek())
 			}
 		})
 	}
 }
+
 func TestReplacementAndBoundedGrid(t *testing.T) {
 	var s iconpicker.State
-	value := "folder"
+	value := ui.NewSignal("folder")
 	cat := iconpicker.DefaultCatalog()
+	source := ui.NewSignal(cat)
 	built := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key("picker")
-		iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Icon", Catalog: cat})
-	}, 380, 450)
+	tt := testkit.New(t, func() {
+		iconpicker.Picker(value, &s, iconpicker.Options{Label: "Icon", CatalogFunc: source.Get})
+	}, testkit.WithSize(380, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "Icon")
 	for _, e := range cat.Entries() {
 		if _, ok := tt.AccessByRole(ui.RoleButton, e.Name); ok {
@@ -153,42 +156,43 @@ func TestReplacementAndBoundedGrid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	source.Set(cat)
 	tt.Frame()
-	if editing, _ := tt.TextInputActive(); !s.Open || !editing || value != "folder" {
-		t.Fatalf("empty replacement stranded grid focus: open=%t, editing=%t, value=%q", s.Open, editing, value)
+	if editing, _ := tt.TextInputActive(); !s.Open.Peek() || !editing || value.Peek() != "folder" {
+		t.Fatalf("empty replacement stranded grid focus: open=%t, editing=%t, value=%q", s.Open.Peek(), editing, value.Peek())
 	}
 	cat, err = iconpicker.NewCatalog([]iconpicker.Entry{{Name: "heart", Categories: []string{"favorites"}}}, []iconpicker.Category{{ID: "favorites", Label: "Favorites"}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	source.Set(cat)
 	tt.Frame()
-	if value != "folder" {
+	if value.Peek() != "folder" {
 		t.Fatal("replacement selected")
 	}
-	s.Query = "heart"
+	s.Query.Set("heart")
 	tt.Frame()
 	click(t, tt, ui.RoleButton, "heart")
-	if value != "heart" {
-		t.Fatal(value)
+	if value.Peek() != "heart" {
+		t.Fatal(value.Peek())
 	}
 }
 
 func TestKeyboardFocusAndIME(t *testing.T) {
 	var s iconpicker.State
-	value := "folder"
+	value := ui.NewSignal("folder")
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(240).Children(func() {
-			c.Key("picker")
-			iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Project", Clearable: true, OnChange: func(string) { changes++ }})
-			ui.Button(c, "Next")
+	tt := testkit.New(t, func() {
+		ui.Column().Style(st.Width(240)).Children(func() {
+			iconpicker.Picker(value, &s, iconpicker.Options{Label: "Project", Clearable: true, OnChange: func(string) { changes++ }})
+			ui.Button("Next")
 		})
-	}, 320, 360)
+	}, testkit.WithSize(320, 360)).Tester
 	click(t, tt, ui.RolePopUpButton, "Project")
 	tt.Type("heart")
 	tt.Compose("心", 1)
 	tt.Key(0, ui.KeyEnter)
-	if value != "folder" || changes != 0 {
+	if value.Peek() != "folder" || changes != 0 {
 		t.Fatal("composition adopted")
 	}
 	tt.Compose("", 0)
@@ -197,32 +201,32 @@ func TestKeyboardFocusAndIME(t *testing.T) {
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyRight)
 	tt.Key(0, ui.KeyEnter)
-	if value == "folder" || changes != 1 || s.Open {
-		t.Fatalf("grid confirmation: %s %d %v", value, changes, s.Open)
+	if value.Peek() == "folder" || changes != 1 || s.Open.Peek() {
+		t.Fatalf("grid confirmation: %s %d %v", value.Peek(), changes, s.Open.Peek())
 	}
 	click(t, tt, ui.RolePopUpButton, "Project")
-	before := value
+	before := value.Peek()
 	// Tab cycles tools and grid, then leaves; it must not adopt a highlight.
-	for i := 0; i < 6 && s.Open; i++ {
+	for i := 0; i < 6 && s.Open.Peek(); i++ {
 		tt.Key(0, ui.KeyTab)
 	}
-	if s.Open || value != before || changes != 1 {
+	if s.Open.Peek() || value.Peek() != before || changes != 1 {
 		t.Fatal("tab did not dismiss without adoption")
 	}
 	click(t, tt, ui.RolePopUpButton, "Project")
-	tt.ClickAt(310, 350)
-	if s.Open || value != before {
+	tt.ClickAt(ui.Point{X: 310, Y: 350})
+	if s.Open.Peek() || value.Peek() != before {
 		t.Fatal("outside adopted")
 	}
 }
 
 func TestCategoryIntersectionAndIdle(t *testing.T) {
 	var s iconpicker.State
-	v := "folder"
-	tt := ui.NewTester(func(c *ui.Context) { c.Key("picker"); iconpicker.Picker(c, &v, &s, iconpicker.Options{Label: "Icon"}) }, 280, 240)
+	v := ui.NewSignal("folder")
+	tt := testkit.New(t, func() { iconpicker.Picker(v, &s, iconpicker.Options{Label: "Icon"}) }, testkit.WithSize(280, 240)).Tester
 	click(t, tt, ui.RolePopUpButton, "Icon")
-	s.Category = "time"
-	s.Query = "alarm-clock-check"
+	s.Category.Set("time")
+	s.Query.Set("alarm-clock-check")
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "alarm-clock-check"); !ok {
 		t.Fatal("inherited category missing")
@@ -230,11 +234,11 @@ func TestCategoryIntersectionAndIdle(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, "folder"); ok {
 		t.Fatal("intersection leaked")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("open idle keeps requesting frames")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("closed keeps requesting frames")
 	}
 }
@@ -243,10 +247,11 @@ func BenchmarkPicker(b *testing.B) {
 	for _, scenario := range []string{"closed", "open", "search", "category"} {
 		b.Run(scenario, func(b *testing.B) {
 			var s iconpicker.State
-			v := "folder"
-			tt := ui.NewTester(func(c *ui.Context) { c.Key("picker"); iconpicker.Picker(c, &v, &s, iconpicker.Options{Label: "Icon"}) }, 380, 450)
+			v := ui.NewSignal("folder")
+			tt := ui.NewTester(func() { iconpicker.Picker(v, &s, iconpicker.Options{Label: "Icon"}) }, 380, 450)
+			defer tt.Close()
 			if scenario != "closed" {
-				s.Open = true
+				s.Open.Set(true)
 				tt.Frame()
 			}
 			b.ReportAllocs()
@@ -255,15 +260,15 @@ func BenchmarkPicker(b *testing.B) {
 				switch scenario {
 				case "search":
 					if i%2 == 0 {
-						s.Query = "camera"
+						s.Query.Set("camera")
 					} else {
-						s.Query = "heart"
+						s.Query.Set("heart")
 					}
 				case "category":
 					if i%2 == 0 {
-						s.Category = "time"
+						s.Category.Set("time")
 					} else {
-						s.Category = "files"
+						s.Category.Set("files")
 					}
 				}
 				tt.Frame()
@@ -274,45 +279,43 @@ func BenchmarkPicker(b *testing.B) {
 
 func TestInstancesAndDisable(t *testing.T) {
 	var a, b iconpicker.State
-	av, bv := "folder", "heart"
-	disabled := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(200).Children(func() {
-			c.Key("a")
-			iconpicker.Picker(c, &av, &a, iconpicker.Options{Label: "A", Disabled: disabled})
-			c.Key("b")
-			iconpicker.Picker(c, &bv, &b, iconpicker.Options{Label: "B"})
+	av, bv := ui.NewSignal("folder"), ui.NewSignal("heart")
+	disabled := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(st.Width(200)).Children(func() {
+			iconpicker.Picker(av, &a, iconpicker.Options{Label: "A", DisabledFunc: disabled.Get})
+			iconpicker.Picker(bv, &b, iconpicker.Options{Label: "B"})
 		})
-	}, 280, 300)
+	}, testkit.WithSize(280, 300)).Tester
 	click(t, tt, ui.RolePopUpButton, "A")
 	tt.Type("camera-off")
 	click(t, tt, ui.RoleButton, "camera-off")
-	if av != "camera-off" || bv != "heart" || b.Query != "" {
-		t.Fatalf("state crossed instance: av=%s bv=%s query=%s open=%v", av, bv, b.Query, a.Open)
+	if av.Peek() != "camera-off" || bv.Peek() != "heart" || b.Query.Peek() != "" {
+		t.Fatalf("state crossed instance: av=%s bv=%s query=%s open=%v", av.Peek(), bv, b.Query.Peek(), a.Open.Peek())
 	}
 	click(t, tt, ui.RolePopUpButton, "A")
-	if a.Query != "camera-off" {
+	if a.Query.Peek() != "camera-off" {
 		t.Fatal("draft lost on reopen")
 	}
-	av = "star"
+	av.Set("star")
 	tt.Frame()
-	if a.Query != "camera-off" {
+	if a.Query.Peek() != "camera-off" {
 		t.Fatal("external value erased search")
 	}
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
 	click(t, tt, ui.RolePopUpButton, "A")
-	if a.Open || av != "star" {
+	if a.Open.Peek() || av.Peek() != "star" {
 		t.Fatal("disabled changed value")
 	}
 }
 
 func TestFullDirectoryEndAndViewport(t *testing.T) {
 	var s iconpicker.State
-	v := "folder"
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(180).Children(func() { c.Key("picker"); iconpicker.Picker(c, &v, &s, iconpicker.Options{Label: "Icon"}) })
-	}, 240, 240)
+	v := ui.NewSignal("folder")
+	tt := testkit.New(t, func() {
+		ui.Column().Style(st.Width(180)).Children(func() { iconpicker.Picker(v, &s, iconpicker.Options{Label: "Icon"}) })
+	}, testkit.WithSize(240, 240)).Tester
 	click(t, tt, ui.RolePopUpButton, "Icon")
 	input, ok := tt.AccessByRole(ui.RoleTextField, "搜索图标")
 	if !ok || input.Bounds.Y < 0 || input.Bounds.Y+input.Bounds.H > 240 {
@@ -325,8 +328,8 @@ func TestFullDirectoryEndAndViewport(t *testing.T) {
 		t.Fatal("last canonical icon not mounted after End")
 	}
 	tt.Key(0, ui.KeyEnter)
-	if v != last {
-		t.Fatalf("End confirmed %q instead of %q", v, last)
+	if v.Peek() != last {
+		t.Fatalf("End confirmed %q instead of %q", v.Peek(), last)
 	}
 }
 
@@ -336,14 +339,15 @@ func TestShortViewportFitsWrappedUnavailableNotice(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		t.Run(fmt.Sprint(direction), func(t *testing.T) {
 			var s iconpicker.State
-			value := "unavailable"
-			tt := ui.NewTester(func(c *ui.Context) {
-				iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Icon", Clearable: true, UnavailableText: notice})
-			}, width, height)
+			value := ui.NewSignal("unavailable")
+			tt := testkit.New(t, func() {
+				iconpicker.Picker(value, &s, iconpicker.Options{Label: "Icon", Clearable: true, UnavailableText: notice})
+			}, testkit.WithSize(width, height)).Tester
 			tt.SetDirection(direction)
 			click(t, tt, ui.RolePopUpButton, "Icon")
 			search, searchOK := tt.AccessByRole(ui.RoleTextField, "搜索图标")
-			message, noticeOK := tt.Find(notice)
+			info, noticeOK := tt.AccessNamed(notice)
+			message := info.Bounds
 			grid, gridOK := tt.AccessByRole(ui.RoleList, "Icon")
 			clear, clearOK := tt.AccessByRole(ui.RoleButton, "清除图标")
 			if !searchOK || !noticeOK || !gridOK || !clearOK {
@@ -357,8 +361,9 @@ func TestShortViewportFitsWrappedUnavailableNotice(t *testing.T) {
 				t.Fatalf("grid %+v or clear action %+v overflows the short viewport after notice %+v", grid.Bounds, clear, message)
 			}
 			const shorterHeight = 210
-			tt.SetSize(width, shorterHeight)
-			message, noticeOK = tt.Find(notice)
+			tt.Resize(width, shorterHeight)
+			info, noticeOK = tt.AccessNamed(notice)
+			message = info.Bounds
 			grid, gridOK = tt.AccessByRole(ui.RoleList, "Icon")
 			clear, clearOK = tt.AccessByRole(ui.RoleButton, "清除图标")
 			if !noticeOK || !gridOK || !clearOK || message.H <= 0 || grid.Bounds.H < 65 ||
@@ -367,7 +372,7 @@ func TestShortViewportFitsWrappedUnavailableNotice(t *testing.T) {
 				t.Fatalf("after resize notice %+v, grid %+v and clear action %+v exceed the available space", message, grid.Bounds, clear.Bounds)
 			}
 			before := tt.Image()
-			tt.Scroll(message.X+message.W/2, message.Y+message.H/2, 0, 100)
+			tt.Scroll(ui.Point{X: message.X + message.W/2, Y: message.Y + message.H/2}, 0, 100)
 			after := tt.Image()
 			// Scroll within the notice and verify that text changes away from the scrollbar.
 			scrolled := false
@@ -385,8 +390,8 @@ func TestShortViewportFitsWrappedUnavailableNotice(t *testing.T) {
 				t.Fatal("End did not reveal the last icon")
 			}
 			tt.Key(0, ui.KeyEnter)
-			if value != "waves-vertical" {
-				t.Fatalf("End and Enter selected %q", value)
+			if value.Peek() != "waves-vertical" {
+				t.Fatalf("End and Enter selected %q", value.Peek())
 			}
 		})
 	}
@@ -403,14 +408,13 @@ func TestInlineGroupsNavigationAndSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	var s iconpicker.State
-	value := "folder"
+	value := ui.NewSignal("folder")
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(160).Children(func() {
-			c.Key("picker")
-			iconpicker.Picker(c, &value, &s, iconpicker.Options{Catalog: cat, Label: "Icon", OnChange: func(string) { changes++ }})
+	tt := testkit.New(t, func() {
+		ui.Column().Style(st.Width(160)).Children(func() {
+			iconpicker.Picker(value, &s, iconpicker.Options{Catalog: cat, Label: "Icon", OnChange: func(string) { changes++ }})
 		})
-	}, 280, 400)
+	}, testkit.WithSize(280, 400)).Tester
 	click(t, tt, ui.RolePopUpButton, "Icon")
 	for _, label := range []string{"Files", "Favorites"} {
 		if _, ok := tt.AccessByRole(ui.RoleHeading, label); !ok {
@@ -423,11 +427,11 @@ func TestInlineGroupsNavigationAndSearch(t *testing.T) {
 	tt.Key(0, ui.KeyDown) // Search to the current candidate.
 	tt.Key(0, ui.KeyDown) // Cross the group title; titles never become candidates.
 	tt.Key(0, ui.KeyEnter)
-	if value != "heart" || changes != 1 {
-		t.Fatalf("cross-group confirmation %q (%d)", value, changes)
+	if value.Peek() != "heart" || changes != 1 {
+		t.Fatalf("cross-group confirmation %q (%d)", value.Peek(), changes)
 	}
 	click(t, tt, ui.RolePopUpButton, "Icon")
-	s.Query = "star"
+	s.Query.Set("star")
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleHeading, "Files"); ok {
 		t.Fatal("empty group retained")
@@ -435,29 +439,28 @@ func TestInlineGroupsNavigationAndSearch(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleHeading, "Favorites"); !ok {
 		t.Fatal("matching group lost")
 	}
-	tt.SetSize(220, 240)
+	tt.Resize(220, 240)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if value != "star" || changes != 2 {
-		t.Fatal("resize changed candidate identity", value)
+	if value.Peek() != "star" || changes != 2 {
+		t.Fatal("resize changed candidate identity", value.Peek())
 	}
 }
 
 func TestScrollThenClickUsesCanonicalName(t *testing.T) {
 	var s iconpicker.State
-	value := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key("picker")
-		iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Icon"})
-	}, 380, 450)
+	value := ui.NewSignal("")
+	tt := testkit.New(t, func() {
+		iconpicker.Picker(value, &s, iconpicker.Options{Label: "Icon"})
+	}, testkit.WithSize(380, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "Icon")
 	tt.Type("camera")
 	for step := 0; step < 20; step++ {
 		tile, ok := tt.AccessByRole(ui.RoleButton, "camera")
 		if ok && !tile.Offscreen {
 			click(t, tt, ui.RoleButton, "camera")
-			if value != "camera" {
-				t.Fatal("wrong original name", value)
+			if value.Peek() != "camera" {
+				t.Fatal("wrong original name", value.Peek())
 			}
 			return
 		}
@@ -465,7 +468,7 @@ func TestScrollThenClickUsesCanonicalName(t *testing.T) {
 		if !ok {
 			t.Fatal("grid missing")
 		}
-		tt.Wheel(grid.Bounds.X+grid.Bounds.W/2, grid.Bounds.Y+grid.Bounds.H/2, 0, 60)
+		tt.Wheel(ui.Point{X: grid.Bounds.X + grid.Bounds.W/2, Y: grid.Bounds.Y + grid.Bounds.H/2}, 0, 60, false, 0)
 	}
 	t.Fatal("camera not reachable by scrolling grouped results")
 }
@@ -475,23 +478,21 @@ func TestScrollThenClickUsesCanonicalName(t *testing.T) {
 func BenchmarkPickerFirstMount(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		s := iconpicker.State{Open: true}
-		value := "folder"
-		ui.NewTester(func(c *ui.Context) {
-			c.Key("picker")
-			iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Icon"})
-		}, 380, 450)
+		s := iconpicker.State{Open: ui.NewSignal(true)}
+		value := ui.NewSignal("folder")
+		ui.NewTester(func() {
+			iconpicker.Picker(value, &s, iconpicker.Options{Label: "Icon"})
+		}, 380, 450).Close()
 	}
 }
 
 func TestSearchClearAndValueClearAreDistinct(t *testing.T) {
 	var s iconpicker.State
-	value := "folder"
+	value := ui.NewSignal("folder")
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key("picker")
-		iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Icon", Clearable: true, OnChange: func(string) { changes++ }})
-	}, 380, 450)
+	tt := testkit.New(t, func() {
+		iconpicker.Picker(value, &s, iconpicker.Options{Label: "Icon", Clearable: true, OnChange: func(string) { changes++ }})
+	}, testkit.WithSize(380, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "Icon")
 	tt.Type("zzzzzz")
 	empty, ok := tt.AccessByRole(ui.RoleStatus, "没有匹配的图标")
@@ -503,29 +504,28 @@ func TestSearchClearAndValueClearAreDistinct(t *testing.T) {
 		t.Fatal("empty status dropped below blank grid")
 	}
 	click(t, tt, ui.RoleButton, "清除搜索")
-	if s.Query != "" || value != "folder" || changes != 0 || !s.Open {
+	if s.Query.Peek() != "" || value.Peek() != "folder" || changes != 0 || !s.Open.Peek() {
 		t.Fatal("clearing query changed value or closed picker")
 	}
 	click(t, tt, ui.RoleButton, "清除图标")
-	if value != "" || changes != 1 || s.Open {
+	if value.Peek() != "" || changes != 1 || s.Open.Peek() {
 		t.Fatal("value clear failed")
 	}
 }
 
 func TestKeyboardCurrentNameAndInitialRows(t *testing.T) {
 	var s iconpicker.State
-	value := "folder"
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key("picker")
-		iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Icon"})
-	}, 380, 450)
+	value := ui.NewSignal("folder")
+	tt := testkit.New(t, func() {
+		iconpicker.Picker(value, &s, iconpicker.Options{Label: "Icon"})
+	}, testkit.WithSize(380, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "Icon")
 	grid, _ := tt.AccessByRole(ui.RoleList, "Icon")
 	tile, ok := tt.AccessByRole(ui.RoleButton, "folder")
 	if !ok || tile.Offscreen || tile.Bounds.Y < grid.Bounds.Y+28 {
 		t.Fatal("selected icon hidden by sticky heading")
 	}
-	tt.Move(tile.Bounds.X+tile.Bounds.W/2, tile.Bounds.Y+tile.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: tile.Bounds.X + tile.Bounds.W/2, Y: tile.Bounds.Y + tile.Bounds.H/2})
 	tt.Advance(700 * time.Millisecond)
 	if !tt.HasText("2,020 个图标") {
 		t.Fatalf("missing localized count: %q", tt.Texts())
@@ -538,7 +538,7 @@ func TestKeyboardCurrentNameAndInitialRows(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleTooltip, "folder"); ok {
 		t.Fatal("old pointer tooltip labels new keyboard candidate")
 	}
-	if value != "folder" {
+	if value.Peek() != "folder" {
 		t.Fatal("navigation adopted highlight")
 	}
 }
@@ -546,11 +546,12 @@ func TestKeyboardCurrentNameAndInitialRows(t *testing.T) {
 func TestPickerLabelsFollowLocale(t *testing.T) {
 	catalog := makeCatalog(t, iconpicker.Entry{Name: "heart"}, iconpicker.Entry{Name: "star"})
 	var state iconpicker.State
-	var value string
-	options := iconpicker.Options{Catalog: catalog, Clearable: true}
-	tt := ui.NewTester(func(c *ui.Context) {
-		iconpicker.Picker(c, &value, &state, options)
-	}, 380, 450)
+	value := ui.NewSignal("")
+	source, unit, title := ui.NewSignal(catalog), ui.NewSignal(""), ui.NewSignal("")
+	options := iconpicker.Options{CatalogFunc: source.Get, CountTextFunc: unit.Get, LabelFunc: title.Get, Clearable: true}
+	tt := testkit.New(t, func() {
+		iconpicker.Picker(value, &state, options)
+	}, testkit.WithSize(380, 450)).Tester
 	for _, tc := range []struct {
 		locale, label, placeholder, search, other, count, empty, clearSearch, clearIcon, unavailable string
 	}{
@@ -570,14 +571,14 @@ func TestPickerLabelsFollowLocale(t *testing.T) {
 			t.Fatalf("%s: missing empty message %q", tc.locale, tc.empty)
 		}
 		click(t, tt, ui.RoleButton, tc.clearSearch)
-		value = "folder"
+		value.Set("folder")
 		tt.Frame()
 		if !tt.HasText(tc.unavailable) {
 			t.Fatalf("%s: missing unavailable notice %q", tc.locale, tc.unavailable)
 		}
 		click(t, tt, ui.RoleButton, tc.clearIcon)
-		if value != "" || state.Open {
-			t.Fatalf("%s: clearing icon left value=%q open=%t", tc.locale, value, state.Open)
+		if value.Peek() != "" || state.Open.Peek() {
+			t.Fatalf("%s: clearing icon left value=%q open=%t", tc.locale, value.Peek(), state.Open.Peek())
 		}
 	}
 
@@ -588,9 +589,11 @@ func TestPickerLabelsFollowLocale(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	options.Catalog, options.CountText, options.Label = host, "choices", "Symbol"
+	source.Set(host)
+	unit.Set("choices")
+	title.Set("Symbol")
 	tt.SetLocale("zh-Hans")
-	click(t, tt, ui.RolePopUpButton, options.Label)
+	click(t, tt, ui.RolePopUpButton, title.Peek())
 	if !tt.HasText("Other") || !tt.HasText("1 choices") {
 		t.Fatalf("missing host category or count unit: %q", tt.Texts())
 	}
@@ -602,18 +605,18 @@ func TestUncategorizedIconCanBeSearchedAndFilteredAsOther(t *testing.T) {
 		t.Fatal(err)
 	}
 	var s iconpicker.State
-	var value string
-	tt := ui.NewTester(func(c *ui.Context) {
-		iconpicker.Picker(c, &value, &s, iconpicker.Options{Catalog: cat})
-	}, 380, 450)
+	value := ui.NewSignal("")
+	tt := testkit.New(t, func() {
+		iconpicker.Picker(value, &s, iconpicker.Options{Catalog: cat})
+	}, testkit.WithSize(380, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "图标")
-	s.Query = "other"
+	s.Query.Set("other")
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "heart"); !ok {
 		t.Error("search for Other lost the uncategorized icon")
 	}
-	s.Query = ""
-	s.Category = "other"
+	s.Query.Set("")
+	s.Category.Set("other")
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "heart"); !ok {
 		t.Error("Other filter lost the uncategorized icon")
@@ -623,26 +626,26 @@ func TestUncategorizedIconCanBeSearchedAndFilteredAsOther(t *testing.T) {
 func TestSearchCompositionKeepsFocusAndPanel(t *testing.T) {
 	for _, key := range []ui.Key{ui.KeyDown, ui.KeyEscape} {
 		var s iconpicker.State
-		value := "folder"
-		tt := ui.NewTester(func(c *ui.Context) {
-			iconpicker.Picker(c, &value, &s, iconpicker.Options{})
-		}, 380, 450)
+		value := ui.NewSignal("folder")
+		tt := testkit.New(t, func() {
+			iconpicker.Picker(value, &s, iconpicker.Options{})
+		}, testkit.WithSize(380, 450)).Tester
 		click(t, tt, ui.RolePopUpButton, "图标")
 		tt.Type("heart")
 		tt.Compose("心", 1)
 		tt.Key(0, key)
 		editing, _ := tt.TextInputActive()
-		if !s.Open || !editing || s.Query != "heart" || value != "folder" {
+		if !s.Open.Peek() || !editing || s.Query.Peek() != "heart" || value.Peek() != "folder" {
 			t.Errorf("key %v interrupted composition: open=%t, editing=%t, query=%q, value=%q",
-				key, s.Open, editing, s.Query, value)
+				key, s.Open.Peek(), editing, s.Query.Peek(), value.Peek())
 			continue
 		}
 		tt.Type("心")
-		if s.Query != "heart心" {
-			t.Errorf("key %v lost the composition commit: %q", key, s.Query)
+		if s.Query.Peek() != "heart心" {
+			t.Errorf("key %v lost the composition commit: %q", key, s.Query.Peek())
 		}
 		tt.Key(0, ui.KeyEscape)
-		if s.Open || !tt.Focused("图标") {
+		if s.Open.Peek() || !tt.Focused("图标") {
 			t.Errorf("Escape after composition did not close and focus the trigger")
 		}
 	}
@@ -650,34 +653,34 @@ func TestSearchCompositionKeepsFocusAndPanel(t *testing.T) {
 
 func TestTabOntoTriggerDismissesAndPointerStillToggles(t *testing.T) {
 	var s iconpicker.State
-	value := "folder"
-	tt := ui.NewTester(func(c *ui.Context) {
-		iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Project"})
-	}, 380, 450)
+	value := ui.NewSignal("folder")
+	tt := testkit.New(t, func() {
+		iconpicker.Picker(value, &s, iconpicker.Options{Label: "Project"})
+	}, testkit.WithSize(380, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "Project")
 	click(t, tt, ui.RolePopUpButton, "Project")
-	if s.Open {
+	if s.Open.Peek() {
 		t.Fatal("second trigger click did not close")
 	}
 	click(t, tt, ui.RolePopUpButton, "Project")
 	tt.Key(ui.Shift, ui.KeyTab)
 	editing, _ := tt.TextInputActive()
-	if s.Open || !tt.Focused("Project") || editing || value != "folder" {
+	if s.Open.Peek() || !tt.Focused("Project") || editing || value.Peek() != "folder" {
 		t.Fatalf("Shift+Tab did not close onto trigger: open=%t, focused=%t, editing=%t, value=%q",
-			s.Open, tt.Focused("Project"), editing, value)
+			s.Open.Peek(), tt.Focused("Project"), editing, value)
 	}
 }
 
 func TestTwoOpenPickersKeepIndependentPopupIdentities(t *testing.T) {
-	a, b := iconpicker.State{Open: true}, iconpicker.State{Open: true}
-	av, bv := "folder", "heart"
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Gap(30).Children(func() {
-			iconpicker.Picker(c.Key("a"), &av, &a, iconpicker.Options{Label: "First"})
-			iconpicker.Picker(c.Key("b"), &bv, &b, iconpicker.Options{Label: "Second"})
+	a, b := iconpicker.State{Open: ui.NewSignal(true)}, iconpicker.State{Open: ui.NewSignal(true)}
+	av, bv := ui.NewSignal("folder"), ui.NewSignal("heart")
+	tt := testkit.New(t, func() {
+		ui.Row().Style(st.Gap(30)).Children(func() {
+			iconpicker.Picker(av, &a, iconpicker.Options{Label: "First"})
+			iconpicker.Picker(bv, &b, iconpicker.Options{Label: "Second"})
 		})
-	}, 720, 520)
-	if !a.Open || !b.Open {
+	}, testkit.WithSize(720, 520)).Tester
+	if !a.Open.Peek() || !b.Open.Peek() {
 		t.Fatal("opening the second picker closed the first")
 	}
 	if _, ok := tt.AccessByRole(ui.RolePopup, "First"); !ok {
@@ -692,8 +695,8 @@ func TestIconPickerPopupRetiresOnUnavailableOwnerAndBlocksAdoption(t *testing.T)
 	for _, mode := range []string{"ancestor-disabled", "late-ancestor-disabled", "late-action-adopt", "late-action-clear", "route-hidden", "window-hidden"} {
 		t.Run(mode, func(t *testing.T) {
 			var s iconpicker.State
-			value := "folder"
-			unavailable := false
+			value := ui.NewSignal("folder")
+			unavailable := ui.NewSignal(false)
 			changes, builds := 0, 0
 			cat, err := iconpicker.NewCatalog([]iconpicker.Entry{
 				{Name: "folder", Categories: []string{"files"}},
@@ -705,14 +708,13 @@ func TestIconPickerPopupRetiresOnUnavailableOwnerAndBlocksAdoption(t *testing.T)
 			if err != nil {
 				t.Fatal(err)
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := testkit.New(t, func() {
 				builds++
-				route := ui.Column(c).Width(260).
-					Hidden(unavailable && mode == "route-hidden").
-					Disabled(unavailable && mode == "ancestor-disabled")
+				route := ui.Column().Style(st.Width(260)).
+					Hidden(func() bool { return unavailable.Get() && mode == "route-hidden" }).
+					Disabled(func() bool { return unavailable.Get() && mode == "ancestor-disabled" })
 				route.Children(func() {
-					c.Key("picker")
-					iconpicker.Picker(c, &value, &s, iconpicker.Options{
+					iconpicker.Picker(value, &s, iconpicker.Options{
 						Label:     "Project",
 						Catalog:   cat,
 						Clearable: true,
@@ -722,11 +724,11 @@ func TestIconPickerPopupRetiresOnUnavailableOwnerAndBlocksAdoption(t *testing.T)
 				if mode == "late-ancestor-disabled" || mode == "late-action-adopt" || mode == "late-action-clear" {
 					route.Disabled(unavailable)
 				}
-			}, 400, 480)
+			}, testkit.WithSize(400, 480)).Tester
 			tt.SetLocale("en")
 
 			click(t, tt, ui.RolePopUpButton, "Project")
-			if !s.Open {
+			if !s.Open.Peek() {
 				t.Fatal("icon picker did not open")
 			}
 			if _, ok := tt.AccessByRole(ui.RolePopup, "Project"); !ok {
@@ -735,29 +737,32 @@ func TestIconPickerPopupRetiresOnUnavailableOwnerAndBlocksAdoption(t *testing.T)
 
 			heartTile, _ := tt.AccessByRole(ui.RoleButton, "heart")
 			clearBtn, _ := tt.AccessByRole(ui.RoleButton, "Clear icon")
-			unavailable = true
+			unavailable.Set(true)
 			switch mode {
 			case "window-hidden":
 				tt.SetWindowHidden(true)
 				tt.Frame()
 			case "late-action-adopt":
 				// Attempt immediate tile adoption on the same frame the ancestor becomes disabled late.
-				tt.ClickAt(heartTile.Bounds.X+heartTile.Bounds.W/2, heartTile.Bounds.Y+heartTile.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: heartTile.Bounds.X + heartTile.Bounds.W/2, Y: heartTile.Bounds.Y + heartTile.Bounds.H/2})
 				tt.Frame()
 			case "late-action-clear":
-				tt.ClickAt(clearBtn.Bounds.X+clearBtn.Bounds.W/2, clearBtn.Bounds.Y+clearBtn.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: clearBtn.Bounds.X + clearBtn.Bounds.W/2, Y: clearBtn.Bounds.Y + clearBtn.Bounds.H/2})
 				tt.Frame()
 			default:
 				tt.Frame()
 			}
 
-			if s.Open || value != "folder" || changes != 0 {
-				t.Fatalf("%s: open=%t value=%q changes=%d, want closed/folder/0", mode, s.Open, value, changes)
+			if s.Open.Peek() || value.Peek() != "folder" || changes != 0 {
+				t.Fatalf("%s: open=%t value=%q changes=%d, want closed/folder/0", mode, s.Open.Peek(), value.Peek(), changes)
 			}
 			if _, ok := tt.AccessByRole(ui.RolePopup, "Project"); ok {
 				t.Fatalf("%s: popup remained mounted after becoming unavailable", mode)
 			}
-			if tt.FramePending() {
+			if n := tt.Timers(); n != 0 {
+				t.Fatalf("%s: retired icon picker left %d timers", mode, n)
+			}
+			if tt.FrameRequested() {
 				t.Fatalf("%s: retired icon picker left frame pending", mode)
 			}
 			idle := builds
@@ -767,18 +772,18 @@ func TestIconPickerPopupRetiresOnUnavailableOwnerAndBlocksAdoption(t *testing.T)
 			}
 
 			// Restoring availability keeps the popup closed until user explicitly opens it again.
-			unavailable = false
+			unavailable.Set(false)
 			if mode == "window-hidden" {
 				tt.SetWindowHidden(false)
 			}
 			tt.Frame()
-			if s.Open {
+			if s.Open.Peek() {
 				t.Fatalf("%s: popup resurrected on restore", mode)
 			}
 			click(t, tt, ui.RolePopUpButton, "Project")
 			click(t, tt, ui.RoleButton, "heart")
-			if value != "heart" || changes != 1 || s.Open {
-				t.Fatalf("%s: fresh adoption after restore failed: value=%q changes=%d open=%t", mode, value, changes, s.Open)
+			if value.Peek() != "heart" || changes != 1 || s.Open.Peek() {
+				t.Fatalf("%s: fresh adoption after restore failed: value=%q changes=%d open=%t", mode, value.Peek(), changes, s.Open.Peek())
 			}
 		})
 	}
@@ -803,17 +808,16 @@ func TestIconPickerFocusRingUnclippedAndCoexistsWithSelection(t *testing.T) {
 			app := theme.NewAppearance(opts)
 			tok := app.Tokens()
 			var s iconpicker.State
-			value := "folder"
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
-					c.Key("picker")
-					iconpicker.Picker(c, &value, &s, iconpicker.Options{
+			value := ui.NewSignal("folder")
+			tt := testkit.New(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Padding(16), st.Background(tok.Surface.Canvas)).Children(func() {
+					iconpicker.Picker(value, &s, iconpicker.Options{
 						Label:   "Icon",
 						Catalog: cat,
 					})
 				})
-			}, 400, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(400, 420), testkit.WithoutTheme(), testkit.WithReduceMotion(true)).Tester
 
 			click(t, tt, ui.RolePopUpButton, "Icon")
 			tt.Key(0, ui.KeyDown) // focus grid on first-column selected tile "folder"
@@ -864,16 +868,15 @@ func TestIconPickerOLEDHoverKeepsTileBoundsStableAndCoexistsWithFocus(t *testing
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tok := app.Tokens()
 	var s iconpicker.State
-	value := "folder"
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
-			c.Key("picker")
-			iconpicker.Picker(c, &value, &s, iconpicker.Options{
+	value := ui.NewSignal("folder")
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(app)
+		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Padding(16), st.Background(tok.Surface.Canvas)).Children(func() {
+			iconpicker.Picker(value, &s, iconpicker.Options{
 				Label: "Icon",
 			})
 		})
-	}, 400, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(400, 360), testkit.WithoutTheme(), testkit.WithReduceMotion(true)).Tester
 
 	click(t, tt, ui.RolePopUpButton, "Icon")
 	target, ok := tt.AccessByRole(ui.RoleButton, "folders")
@@ -887,7 +890,7 @@ func TestIconPickerOLEDHoverKeepsTileBoundsStableAndCoexistsWithFocus(t *testing
 	beforeTarget, beforeNeighbor := target.Bounds, neighbor.Bounds
 
 	// Hovering an unselected OLED tile must not shift its own or its neighbor's bounds.
-	tt.Move(beforeTarget.X+beforeTarget.W/2, beforeTarget.Y+beforeTarget.H/2)
+	tt.MoveTo(ui.Point{X: beforeTarget.X + beforeTarget.W/2, Y: beforeTarget.Y + beforeTarget.H/2})
 	afterTarget, _ := tt.AccessByRole(ui.RoleButton, "folders")
 	afterNeighbor, _ := tt.AccessByRole(ui.RoleButton, "folder")
 	if afterTarget.Bounds != beforeTarget || afterNeighbor.Bounds != beforeNeighbor {
@@ -917,16 +920,15 @@ func TestIconPickerHighContrastFocusRingUnclippedAtScrollEdges(t *testing.T) {
 			app := theme.NewAppearance(opts)
 			tok := app.Tokens()
 			var s iconpicker.State
-			value := "folder"
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Children(func() {
-					c.Key("picker")
-					iconpicker.Picker(c, &value, &s, iconpicker.Options{
+			value := ui.NewSignal("folder")
+			tt := testkit.New(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Padding(16), st.Background(tok.Surface.Canvas)).Children(func() {
+					iconpicker.Picker(value, &s, iconpicker.Options{
 						Label: "Icon",
 					})
 				})
-			}, 400, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(400, 320), testkit.WithoutTheme(), testkit.WithReduceMotion(true)).Tester
 
 			click(t, tt, ui.RolePopUpButton, "Icon")
 			tt.Key(0, ui.KeyDown)
@@ -1019,15 +1021,14 @@ func TestIconPickerInitialViewportFitsWholeRowsWithoutBottomSliver(t *testing.T)
 		t.Run(fmt.Sprintf("highContrast=%t", hc), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: hc})
 			tok := app.Tokens()
-			value := "folder"
+			value := ui.NewSignal("folder")
 			var state iconpicker.State
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(40).Children(func() {
-					c.Key("picker")
-					iconpicker.Picker(c, &value, &state, iconpicker.Options{Label: "Icon", Clearable: true})
+			tt := testkit.New(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Padding(40)).Children(func() {
+					iconpicker.Picker(value, &state, iconpicker.Options{Label: "Icon", Clearable: true})
 				})
-			}, 640, 640)
+			}, testkit.WithSize(640, 640), testkit.WithoutTheme()).Tester
 			if err := tt.Click("Icon"); err != nil {
 				t.Fatal(err)
 			}

@@ -4,38 +4,70 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
 )
 
+// sameFrame checks both a painted frame and a clock-only Tester step.
+func sameFrame(t *testing.T, tt *ui.Tester, ctx *ui.Context) func() {
+	t.Helper()
+	frame, now := tt.Stats().Frames, ctx.Now()
+	return func() {
+		t.Helper()
+		got, elapsed := tt.Stats().Frames, ctx.Now().Sub(now)
+		t.Logf("input frames %d to %d, elapsed %v", frame, got, elapsed)
+		if got != frame || elapsed != 0 {
+			t.Fatalf("input advanced from frame %d to %d, elapsed %v", frame, got, elapsed)
+		}
+	}
+}
+
 func TestEscapeAfterCompositionBetweenBuildsReturnsFocus(t *testing.T) {
 	var state iconpicker.State
-	value, changes := "folder", 0
+	value, changes := ui.NewSignal("folder"), 0
 	builds := 0
-	endComposition := false
-	var tt *ui.Tester
-	tt = ui.NewTester(func(c *ui.Context) {
+	var ctx *ui.Context
+	tt := testkit.New(t, func() {
+		ctx = ui.Current()
+		_ = ui.Untrack(ctx.KeysDown)
 		builds++
-		iconpicker.Picker(c, &value, &state, iconpicker.Options{
+		iconpicker.Picker(value, &state, iconpicker.Options{
 			Label: "Project", OnChange: func(string) { changes++ },
 		})
-		if endComposition {
-			endComposition = false
-			frame := builds
-			c.WriteClipboardThen("", func(error) { tt.Compose("", 0) })
-			c.WriteClipboardThen("", func(error) {
-				if builds != frame {
-					t.Fatal("unexpected build before Escape")
-				}
-				tt.Key(0, ui.KeyEscape)
-			})
-		}
-	}, 380, 450)
+	}, testkit.WithSize(380, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "Project")
 	tt.Compose("star", 4)
-	endComposition = true
+	before := builds
+	client := tt.TextInputState().Client
+	if client == nil {
+		t.Fatal("no active input client")
+	}
+	if _, marked := client.MarkedRange(); !marked {
+		t.Fatal("composition did not start")
+	}
+	check := sameFrame(t, tt, ctx)
+	client.SetMarkedText(nil, "", ui.TextInputRange{})
+	client.UnmarkText()
+	if _, marked := client.MarkedRange(); marked {
+		t.Fatal("composition did not end")
+	}
+	// The Tester drains posts after key dispatch, before the clock or layout.
+	delivered := false
+	ctx.Post(func() {
+		check()
+		delivered = ctx.KeyDown(ui.KeyEscape)
+	})
+	tt.KeyPress(0, ui.KeyEscape)
+	tt.KeyRelease(0, ui.KeyEscape)
+	if !delivered {
+		t.Fatal("Escape did not reach the window")
+	}
+	if before != builds {
+		t.Fatal("unexpected build before Escape")
+	}
 	tt.Frame()
-	if state.Open || !tt.Focused("Project") || value != "folder" || changes != 0 {
-		t.Fatalf("Escape after composition: open=%t trigger focused=%t value=%q changes=%d", state.Open, tt.Focused("Project"), value, changes)
+	if state.Open.Peek() || !tt.Focused("Project") || value.Peek() != "folder" || changes != 0 {
+		t.Fatalf("Escape after composition: open=%t trigger focused=%t value=%q changes=%d", state.Open.Peek(), tt.Focused("Project"), value.Peek(), changes)
 	}
 }
 
@@ -43,44 +75,49 @@ func TestSearchPreeditKeysBetweenBuilds(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		key  ui.Key
-	}{{"Down", ui.KeyDown}, {"Escape", ui.KeyEscape}} {
+	}{{"Enter", ui.KeyEnter}, {"Down", ui.KeyDown}, {"Escape", ui.KeyEscape}} {
 		t.Run(tc.name, func(t *testing.T) {
 			cat := makeCatalog(t, iconpicker.Entry{Name: "star"}, iconpicker.Entry{Name: "folder"})
-			s := iconpicker.State{Open: true}
-			value, changes := "folder", 0
-			var tt *ui.Tester
-			var batch func()
-			markOnKey := false
-			tt = ui.NewTester(func(c *ui.Context) {
-				c.Root().ObserveInput(func(ev ui.InputEvent) {
-					if markOnKey && ev.Kind == ui.InputKeyDown {
-						// Inject the mark after Tester's platform IME filter.
-						markOnKey = false
-						tt.Compose("ta", 2)
-					}
-				}).DrawOver(func(*ui.Painter, ui.Rect) {
-					if send := batch; send != nil {
-						batch = nil
-						send()
-					}
-				})
-				iconpicker.Picker(c, &value, &s, iconpicker.Options{Catalog: cat, OnChange: func(string) { changes++ }})
-			}, 380, 450)
+			s := iconpicker.State{Open: ui.NewSignal(true)}
+			value, changes := ui.NewSignal("folder"), 0
+			var ctx *ui.Context
+			tt := testkit.New(t, func() {
+				ctx = ui.Current()
+				_ = ui.Untrack(ctx.KeysDown)
+				iconpicker.Picker(value, &s, iconpicker.Options{Catalog: cat, OnChange: func(string) { changes++ }})
+			}, testkit.WithSize(380, 450)).Tester
 			tt.Type("s")
-			markOnKey = true
-			batch = func() { tt.Key(0, tc.key); tt.Compose("", 0) }
-			tt.Frame()
-			tt.Frame()
-			if markOnKey || !s.Open || !tt.Focused("搜索图标") || s.Query != "s" || changes != 0 || value != "folder" {
-				t.Fatalf("candidate key delivered=%t open=%t editing=%t query=%q changes=%d value=%q",
-					!markOnKey, s.Open, tt.Focused("搜索图标"), s.Query, changes, value)
+			client := tt.TextInputState().Client
+			if client == nil {
+				t.Fatal("no active input client")
 			}
-			batch = func() { tt.Type("ta"); tt.Key(0, ui.KeyDown) }
+			check := sameFrame(t, tt, ctx)
+			client.SetMarkedText(nil, "ta", ui.TextInputRange{Start: 2, End: 2})
+			delivered := false
+			ctx.Post(func() {
+				check()
+				delivered = ctx.KeyDown(tc.key)
+				if _, marked := client.MarkedRange(); !marked {
+					t.Fatal("key lost the active preedit")
+				}
+				client.SetMarkedText(nil, "", ui.TextInputRange{})
+				client.UnmarkText()
+			})
+			tt.KeyPress(0, tc.key)
+			tt.KeyRelease(0, tc.key)
+			if !delivered || !s.Open.Peek() || !tt.Focused("搜索图标") || s.Query.Peek() != "s" || changes != 0 || value.Peek() != "folder" {
+				t.Fatalf("candidate key delivered=%t open=%t editing=%t query=%q changes=%d value=%q",
+					delivered, s.Open.Peek(), tt.Focused("搜索图标"), s.Query.Peek(), changes, value)
+			}
+			check = sameFrame(t, tt, ctx)
+			client.ReplaceText(nil, "ta")
+			ctx.Post(check)
+			tt.Key(0, ui.KeyDown)
 			tt.Frame()
 			tt.Frame()
 			tt.Key(0, ui.KeyEnter)
-			if s.Open || s.Query != "sta" || value != "star" || changes != 1 || !tt.Focused("图标") {
-				t.Fatalf("ordinary confirmation: open=%t query=%q value=%q changes=%d", s.Open, s.Query, value, changes)
+			if s.Open.Peek() || s.Query.Peek() != "sta" || value.Peek() != "star" || changes != 1 || !tt.Focused("图标") {
+				t.Fatalf("ordinary confirmation: open=%t query=%q value=%q changes=%d", s.Open.Peek(), s.Query.Peek(), value.Peek(), changes)
 			}
 		})
 	}

@@ -1,315 +1,337 @@
 package iconpicker
 
 import (
-	"fmt"
-	"strconv"
+	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Options configures the field and localized tool labels. Nil Catalog uses the
-// full embedded vocabulary. OnChange fires once for a changed explicit choice
-// or clear, never for browsing. Empty labels use the current locale.
-// ClearSearchLabel names query-only clearing. A non-empty CountText is a
-// caller-supplied unit appended after the result count.
-// The host owns adoption and persistence.
+// Options configures the trigger, catalog and localized tool labels. A nil
+// Catalog uses the embedded vocabulary. Empty labels use the current locale.
+// ClearSearchLabel names query-only clearing. CountText supplies an optional
+// unit appended after the count. Non-nil Func fields override the corresponding
+// options or Picker arguments reactively. Replacing the value signal or State
+// retires the previous popup. OnChange runs once after a changed explicit
+// choice or clear, never for browsing.
 type Options struct {
 	Label, Placeholder, SearchLabel, EmptyText, ClearLabel, UnavailableText string
 	ClearSearchLabel, CountText                                             string
 	Catalog                                                                 *Catalog
 	Disabled, Clearable, IconOnly                                           bool
 	OnChange                                                                func(string)
+
+	LabelFunc, PlaceholderFunc, SearchLabelFunc, EmptyTextFunc               func() string
+	ClearLabelFunc, UnavailableTextFunc, ClearSearchLabelFunc, CountTextFunc func() string
+	CatalogFunc                                                              func() *Catalog
+	DisabledFunc, ClearableFunc, IconOnlyFunc                                func() bool
+	StateFunc                                                                func() *State
+	ValueFunc                                                                func() *ui.Signal[string]
 }
 
-type iconPickerOwner struct {
+func option[T any](v T, read func() T) T {
+	if read != nil {
+		return read()
+	}
+	return v
+}
+
+func label(v string, read func() string, key string) func() string {
+	c := ui.Current()
+	return func() string {
+		if text := option(v, read); text != "" {
+			return text
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
+	}
+}
+
+type owner struct {
 	state *State
-	gen   uint64
+	value *ui.Signal[string]
 }
 
-// Picker edits a caller-owned canonical icon name through a native popover and
-// windowed grouped icon list. Key before construction. Arrows move a separate highlight;
-// click or grid Enter confirms. Search Enter never selects (including IME).
-// Escape, outside press and Tab away dismiss without adoption. Missing values
-// remain readable; candidate replacement never silently chooses another icon.
-func Picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
-	if s == nil {
-		panic("iconpicker: Picker requires a non-nil *State")
+// Picker edits a caller-owned canonical icon name through a native popover.
+// Arrows move the highlight. A click or grid Enter confirms. Search Enter
+// never selects, including during IME composition. Escape, outside press and
+// Tab away dismiss without adoption. Missing values remain readable.
+// A nil value disables the picker. A nil state uses local presentation.
+func Picker(value *ui.Signal[string], state *State, o Options) ui.Element {
+	if o.CatalogFunc != nil {
+		o.Catalog = nil
 	}
-	frame := ui.Row(c).MinWidth(0)
-	mount.Bind(c, frame, "icon-picker", s, (*State).dismiss)
-	owner := ui.Local(frame, "icon-picker-owner", func() iconPickerOwner { return iconPickerOwner{state: s, gen: 1} })
-	if owner.state != s {
-		owner.state = s
-		owner.gen++
+	if o.ValueFunc != nil {
+		value = nil
 	}
-	if o.IconOnly {
-		frame.Width(36)
+	if o.StateFunc != nil {
+		state = nil
 	}
-	frame.Children(func() { picker(c, value, s, o, owner.gen).Grow(1) })
-	return frame
-}
-
-func picker(c *ui.Context, value *string, s *State, o Options, ownerGen uint64) ui.Element {
-	cat := o.Catalog
-	if cat == nil {
-		cat = DefaultCatalog()
-	}
-	if s.catalog != nil && s.catalog != cat {
-		// The native frame keeps its row builder even while the panel is closed.
-		// Retire it with its projection, keeping the grid's window focus identity.
-		s.catalogGrid = catalogGrid{list: ui.ListState{Handle: s.list.Handle}, cursor: -1}
-	}
-	text := func(v, key string) string {
-		if v != "" {
-			return v
-		}
-		return i18n.Text(c, key, nil)
-	}
-	label := text(o.Label, "iconPickerLabel")
-	display := s.displayName(*value)
-	tok := theme.TokensOf(c)
-	// The popover trigger hosts both icon-only and labeled dropdown faces.
-	b := button.Button(c.Key("iconpicker-trigger-"+strconv.FormatUint(ownerGen, 10)), label, button.Options{
-		Style: button.Style{Variant: button.Neutral, Size: button.Medium, Disabled: o.Disabled, ReduceMotion: true},
-		Content: func() {
-			glyph, ok := icons.ByName(display)
-			if !ok {
-				glyph = icons.CircleHelp()
-				if *value == "" {
-					glyph = icons.Plus()
-				}
+	root := ui.Row().Style(s.MinWidth(0))
+	if o.IconOnlyFunc != nil {
+		root.Style(s.Dynamic(func() s.Attr {
+			if o.IconOnlyFunc() {
+				return s.Width(button.Medium.Height())
 			}
-			ui.Icon(c, glyph).Size(16, 16).AccessHidden(true)
-			if !o.IconOnly {
-				v := display
-				if v == "" {
-					v = text(o.Placeholder, "iconPickerPlaceholder")
-				}
-				ui.Text(c, v).SingleLine().MinWidth(0).Grow(1).AccessHidden(true)
-				ui.Icon(c, icons.ChevronsUpDown()).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
-			}
-		},
-	}).Bind(&s.trigger).MinWidth(0).Shrink(1).Padding(0, 12).Gap(8).
-		Value(display).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog)
-	// Let a pointer press on the trigger finish its toggle. Tab to the trigger
-	// is a focus exit, just like Tab to any other control outside the panel.
-	wasOpen := s.Open
-	if s.Open && s.shown && s.hadFocus && !s.panel.FocusWithin(c) && !b.Pressed() {
-		s.Open = false
+			return s.Width(s.Auto)
+		}))
+	} else if o.IconOnly {
+		root.Style(s.Width(button.Medium.Height()))
 	}
-	var act func() bool
-	if s.Open {
-		act = overlay.WatchAnchor(c, b, &s.Open, func() {
-			s.dismiss()
-			root := c.Root()
-			if b.FocusWithin() || s.panel.FocusWithin(c) || !root.FocusWithin() {
-				// Keep native focus restoration from scrolling back to a retired trigger.
-				root.TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
-			}
-		})
-	}
-	b.Expanded(s.Open)
-	if o.IconOnly {
-		b.Width(button.Medium.Height()).Padding(0).Center()
-		if *value == "" {
-			b.BorderStyle(ui.BorderDashed).TextColor(tok.Text.Muted)
-		}
-		if s.Open {
-			b.Tooltip("")
-		} else {
-			b.Tooltip(label)
-		}
-	}
-	b.OnClick(func() {
-		if !c.WindowHidden() {
-			s.Open = !wasOpen
-		}
-	}).OnShortcut(0, ui.KeyDown, func() {
-		if !c.WindowHidden() {
-			s.Open = true
-		}
-	})
-	confirm := func(name string) {
-		if o.Disabled || act == nil || !act() {
+	root.Children(func() {
+		if o.StateFunc == nil && o.ValueFunc == nil {
+			mountPicker(owner{state, value}, o)
 			return
 		}
-		if name != "" {
-			if _, ok := cat.index[name]; !ok {
+		ui.DynamicOn(func() owner {
+			return owner{option(state, o.StateFunc), option(value, o.ValueFunc)}
+		}, func(src owner) { mountPicker(src, o) })
+	})
+	return root
+}
+
+type field struct {
+	owner
+	opts     Options
+	trigger  ui.Element
+	tokens   ui.Reader[*theme.Tokens]
+	title    func() string
+	disabled *ui.Memo[bool]
+	guard    ui.Element
+	pressing bool
+	revision uint64
+	visible  ui.Reader[bool]
+	panel    ui.Element
+}
+
+func mountPicker(src owner, o Options) {
+	if src.state == nil {
+		src.state = NewState()
+	}
+	st := src.state
+	st.init()
+	mount.Bind(src, func(old owner) { old.state.dismiss() })
+	writable := src.value != nil
+	if !writable {
+		src.value = ui.NewSignal("")
+	}
+	c := ui.Current()
+	f := &field{owner: src, opts: o, title: label(o.Label, o.LabelFunc, "iconPickerLabel")}
+	f.disabled = ui.NewMemo(func() bool {
+		return !writable || option(o.Disabled, o.DisabledFunc) || !c.WindowActive().Get()
+	})
+	base := theme.TokensOf()
+	override := ui.NewSignal[*ui.Theme](nil)
+	f.tokens = ui.NewMemo(func() *theme.Tokens {
+		if nt := override.Get(); nt != nil {
+			return theme.TokensPtrFor(nt)
+		}
+		return base.Get()
+	})
+	f.trigger = f.mountTrigger()
+	bounds := f.observeAnchor(base, override)
+	ui.PopoverBase(f.trigger, st.Open, func(panel ui.Element) {
+		f.panel = panel
+		ui.OnCleanup(func() { f.panel = ui.Element{} })
+		f.mountPanel(panel, bounds)
+	}, ui.Placement{EdgeMargin: edgeMargin})
+}
+
+// observeAnchor keeps the popup aligned with the painted trigger, including
+// transforms and local themes. Only an open popup needs position updates.
+func (f *field) observeAnchor(base ui.Reader[*theme.Tokens], override *ui.Signal[*ui.Theme]) ui.Reader[ui.Rect] {
+	c := ui.Current()
+	bounds := ui.NewSignal(ui.Rect{})
+	var probe ui.Element
+	var latest ui.Rect
+	var native *ui.Theme
+	var queued bool
+	f.trigger.Children(func() {
+		// The disabled pose is singular so input can check inherited
+		// disablement synchronously. Size reports changes after layout.
+		f.guard = ui.Box().Style(s.Position(s.Absolute), s.Width(0), s.Height(0),
+			s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).
+			PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		probe = ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).PassThrough(true).IgnoreInput(true).AccessHidden(true).
+			Draw(func(p *ui.Painter, _ ui.Rect) {
+				latest = ui.Rect{}
+				if f.state.Open.Peek() {
+					latest = f.trigger.Bounds()
+				}
+				native = p.Theme()
+				if t := base.Peek().Native; t == native || (t != nil && native != nil && *t == *native) {
+					native = nil
+				}
+				if queued || (latest == bounds.Peek() && native == override.Peek()) {
+					return
+				}
+				queued = true
+				c.Post(func() {
+					queued = false
+					if f.trigger.Valid() {
+						if f.state.Open.Peek() {
+							bounds.Set(latest)
+						}
+						override.Set(native)
+					}
+				})
+			})
+	})
+	f.visible = f.trigger.InView(ui.InViewOptions{})
+	f.trigger.ObserveInput(func(e ui.InputEvent) {
+		if e.Kind == ui.InputPointerDown && e.Button == 0 {
+			f.pressing = true
+			c.Post(func() { f.pressing = false })
+		}
+	})
+	size := f.guard.Size()
+	type availability struct{ open, blocked bool }
+	ui.Watch(func() availability {
+		_ = size.Get()
+		_ = bounds.Get()
+		blocked := c.WindowHidden().Get() || f.disabled.Get() || !f.guardEnabled() ||
+			(!f.visible.Get() && f.trigger.LayoutBounds().H > 0)
+		return availability{f.state.Open.Get(), blocked}
+	}, func(next, prev availability) {
+		if next.blocked {
+			f.revision++
+			if next.open {
+				f.releaseFocus()
+				f.state.dismiss()
+			}
+		} else if next.open && !prev.open {
+			probe.Repaint()
+		}
+		if !next.open && prev.open {
+			bounds.Set(ui.Rect{})
+		}
+	})
+	return bounds
+}
+
+func (f *field) mountTrigger() ui.Element {
+	o := f.opts
+	compact := ui.NewMemo(func() bool { return option(o.IconOnly, o.IconOnlyFunc) })
+	display := ui.NewMemo(func() string {
+		v := f.value.Get()
+		if name := canonicalName(v); name != "" {
+			return name
+		}
+		return strings.Clone(v)
+	})
+	placeholder := label(o.Placeholder, o.PlaceholderFunc, "iconPickerPlaceholder")
+	b := button.Button(f.title, button.Options{
+		Style: button.Style{Variant: button.Neutral, Size: button.Medium, DisabledFunc: f.disabled.Get, ReduceMotion: true},
+		Content: func() {
+			ui.Icon(func() *ui.SVG {
+				name := display.Get()
+				if name == "" {
+					return icons.Plus()
+				}
+				if glyph, ok := icons.ByName(name); ok {
+					return glyph
+				}
+				return icons.CircleHelp()
+			}).Style(s.Width(16), s.Height(16)).AccessHidden(true)
+			ui.Show(func() bool { return !compact.Get() }, func() {
+				ui.Text(func() string {
+					if text := display.Get(); text != "" {
+						return text
+					}
+					return placeholder()
+				}).Style(s.SingleLine(true), s.MinWidth(0), s.Grow(1)).AccessHidden(true)
+				ui.Icon(icons.ChevronsUpDown()).Style(s.Width(14), s.Height(14),
+					s.TextColor(func() s.Color { return f.tokens.Get().Text.Muted })).AccessHidden(true)
+			})
+		},
+	}).Style(s.Grow(1), s.MinWidth(0), s.Shrink(1), s.Gap(8), s.Dynamic(func() s.Attr {
+		if !compact.Get() {
+			return s.Padding(0, 12)
+		}
+		a := s.Of(s.Padding(0), s.Justify(s.Center))
+		if display.Get() == "" {
+			return s.Of(a, s.TextColor(f.tokens.Get().Text.Muted), s.BorderColor(s.Transparent))
+		}
+		return a
+	})).Value(display).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog)
+	b.Tooltip(func() string {
+		if compact.Get() && !f.state.Open.Get() {
+			return f.title()
+		}
+		return ""
+	})
+	b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if compact.Peek() && display.Peek() == "" {
+			t := paintTokens(p, f.tokens.Peek())
+			edge := t.Border.Control
+			if p.Disabled() {
+				edge = t.Disabled.Border
+			}
+			p.StrokeDashed(r, edge, t.Radius.Control, theme.BorderWidthBase)
+		}
+	})
+	bindClick(b, &f.revision, func() {
+		if f.enabled() {
+			f.state.Open.Set(!f.state.Open.Peek())
+		}
+	})
+	b.OnShortcut(0, ui.KeyDown, func() {
+		if f.enabled() {
+			f.state.Open.Set(true)
+		}
+	})
+	return b
+}
+
+func (f *field) guardEnabled() bool {
+	_, _, ok := f.guard.WindowToLocal(0, 0)
+	return ok
+}
+
+func (f *field) enabled() bool {
+	ui.Flush()
+	return f.guard.Valid() && !f.disabled.Peek() && !ui.Current().WindowHidden().Peek() && f.guardEnabled()
+}
+
+func (f *field) releaseFocus() {
+	if ui.Untrack(f.panel.FocusWithin) || ui.Untrack(f.trigger.FocusWithin) {
+		ui.Current().Root().TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
+	}
+}
+
+// A secondary press can take capture from a primary press. The native
+// release still calls OnClick when button zero comes up over the new target.
+func bindClick(el ui.Element, revision *uint64, action func()) {
+	c := ui.Current()
+	var primary, hadFocus, blocked bool
+	var pressed uint64
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			primary = ev.Button == 0
+			hadFocus = ui.Untrack(el.Focused)
+			blocked = false
+			pressed = *revision
+		case ui.PointerCancel:
+			primary = false
+		case ui.PointerRelease:
+			if ev.Button != 0 {
 				return
 			}
+			ui.Flush()
+			if !primary || pressed != *revision || (hadFocus && !ui.Untrack(el.Focused)) {
+				blocked = true
+				c.Post(func() { blocked = false })
+			}
+			primary = false
 		}
-		s.active = name
-		s.cursor = -1
-		for j, i := range s.results {
-			if cat.entries[i].Name == name {
-				s.cursor = j
-				break
-			}
+	}).OnClick(func() {
+		if !blocked && el.Valid() {
+			action()
 		}
-		s.reveal = s.cursor >= 0
-		s.Open = false
-		s.trigger.Focus(c)
-		if *value != name {
-			*value = name
-			if o.OnChange != nil {
-				o.OnChange(name)
-			}
-		}
-	}
-	var p ui.Element
-	if act != nil {
-		c.Key("iconpicker-popover-" + strconv.FormatUint(b.ID(), 10))
-		p = ui.PopoverBase(c, b, &s.Open, func(panel ui.Element) {
-			const (
-				edgeMargin     = 12
-				panelPadding   = 8
-				panelBorder    = 1
-				panelGap       = 8
-				panelMaxHeight = 380
-				searchHeight   = theme.ControlHeightSmall
-				footerHeight   = 28
-				emptyHeight    = 112
-			)
-			theme.TokensOf(c).ApplyFloating(panel).Bind(&s.panel).Column().
-				Padding(panelPadding).Gap(panelGap).
-				AttachEdgeMargin(edgeMargin).Label(label)
-			searchLabel := text(o.SearchLabel, "iconPickerSearch")
-			var edit ui.Element
-			// The editor and its clear action share one Tab stop. Text editing
-			// keeps its horizontal caret keys inside the group.
-			ui.Row(c.Key("search-header")).FillWidth().Gap(theme.SpaceMicro).AlignItems(ui.Center).
-				FocusGroup(ui.Horizontal).Children(func() {
-				ui.Box(c.Key("search-slot")).Grow(1).MinWidth(0).Children(func() {
-					edit = input.Input(c.Key("search"), &s.Query, input.Options{
-						Label: searchLabel, Placeholder: searchLabel, Size: button.Small,
-					}).Bind(&s.search)
-				})
-				if s.Query != "" {
-					clear := text(o.ClearSearchLabel, "iconPickerClearSearch")
-					button.IconButton(c.Key("clear-query"), clear, icons.X(), button.Style{
-						Size: button.Small, Variant: button.Quiet,
-					}).KeepFocus().OnClick(func() {
-						if act() {
-							s.Query = ""
-							s.search.Focus(c)
-						}
-					})
-				}
-			})
-			keys := overlay.TrackPreedit(edit)
-			down := keys.Shortcut(edit, 0, ui.KeyDown)
-			if keys.Shortcut(edit, 0, ui.KeyEscape) && act() {
-				s.Open = false
-				if !panel.PressedOutside() {
-					s.trigger.Focus(c)
-				}
-			}
-			s.reconcile(cat)
-			w, h := c.Size()
-			width := max(0, min(344, w-2*edgeMargin))
-			innerWidth := max(0, width-2*(panelPadding+panelBorder))
-			chromeHeight := float32(2*(panelPadding+panelBorder) + 2*panelGap + searchHeight + footerHeight)
-			var notice string
-			var noticeHeight float32
-			if _, ok := cat.index[*value]; *value != "" && !ok {
-				notice = text(o.UnavailableText, "iconPickerUnavailable")
-				_, noticeHeight = c.MeasureText(max(1, innerWidth), ui.Span{Text: notice, Size: tok.Typography.Micro})
-				chromeHeight += panelGap
-			}
-			bounds := s.trigger.Bounds(c)
-			room := max(h-bounds.Y-bounds.H-edgeMargin, bounds.Y-edgeMargin)
-			height := min(panelMaxHeight, room)
-			rowHeight := gridRowHeightFor(tok)
-			minBody := float32(gridHeaderHeight) + rowHeight
-			if len(s.results) == 0 {
-				minBody = 42
-			}
-			if room < min(panelMaxHeight, max(160, chromeHeight+noticeHeight+minBody)) {
-				height = min(panelMaxHeight, h-2*edgeMargin)
-				panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart)
-			}
-			height = max(0, height)
-			if len(s.results) == 0 {
-				height = min(height, chromeHeight+noticeHeight+emptyHeight)
-			} else if bodyAvail := height - chromeHeight - noticeHeight; bodyAvail >= minBody {
-				// Fit an exact integer count of icon rows beneath the sticky
-				// category header so the resting viewport never clips a partial
-				// row above the footer.
-				visibleRows := int((bodyAvail - float32(gridHeaderHeight)) / rowHeight)
-				height = chromeHeight + noticeHeight + float32(gridHeaderHeight) + float32(visibleRows)*rowHeight
-			}
-			panel.Size(width, height)
-			if notice != "" {
-				c.Key("unavailable")
-				renderNotice := func() {
-					ui.Text(c, notice).FillWidth().FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted)
-				}
-				// Keep a row reachable even when the notice is taller than the available space.
-				available := max(0, height-chromeHeight-minBody)
-				if noticeHeight > available {
-					ui.Scroll(c).FillWidth().Height(available).MinHeight(0).Shrink(0).Children(renderNotice)
-				} else {
-					renderNotice()
-				}
-			}
-			if len(s.results) == 0 {
-				if s.list.Handle.FocusWithin(c) {
-					s.search.Focus(c)
-				}
-				c.Key("empty")
-				ui.Box(c).FillWidth().Grow(1).MinHeight(0).Clip().Center().Children(func() {
-					ui.Text(c, text(o.EmptyText, "iconPickerEmpty")).Role(ui.RoleStatus).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-				})
-			} else {
-				groupedGrid(c, s, display, innerWidth, label, tok, confirm)
-				if down && act() {
-					s.highlight(c, max(0, s.cursor))
-				}
-			}
-			c.Key("footer")
-			ui.Row(c).FillWidth().Height(footerHeight).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
-				var reading string
-				if s.list.Focused(c) && s.cursor >= 0 && s.cursor < len(s.results) {
-					reading = cat.entries[s.results[s.cursor]].Name
-				} else if o.CountText != "" {
-					reading = fmt.Sprintf("%d %s", len(s.results), o.CountText)
-				} else {
-					reading = i18n.Text(c, "iconPickerCount", map[string]any{"count": len(s.results)})
-				}
-				ui.Text(c, reading).Role(ui.RoleStatus).FontSize(tok.Typography.Micro).SingleLine().MinWidth(0).Grow(1).Tooltip(reading).TextColor(tok.Text.Muted)
-				if o.Clearable && *value != "" {
-					clear := text(o.ClearLabel, "iconPickerClear")
-					button.Button(c, clear, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).
-						OnClick(func() { confirm("") })
-				}
-			})
-		})
-	}
-	b.Expanded(s.Open)
-	if s.Open && !s.shown {
-		if s.active == "" {
-			s.active = canonicalName(*value)
-			for j, i := range s.results {
-				if cat.entries[i].Name == s.active {
-					s.cursor = j
-					s.reveal = true
-					break
-				}
-			}
-		}
-		s.search.Focus(c)
-	}
-	if p.Valid() && p.Dismissed() && !p.PressedOutside() && !b.IsDisabled() && b.InView() && !c.WindowHidden() {
-		s.trigger.Focus(c)
-	}
-	s.hadFocus = s.Open && s.panel.FocusWithin(c)
-	s.shown = s.Open
-	return b
+	})
 }
