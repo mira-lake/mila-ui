@@ -1,8 +1,7 @@
 package pathpicker
 
 import (
-	"strconv"
-
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -14,168 +13,77 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderPathCompletionPopover(
-	c *ui.Context,
-	anchor ui.Element,
-	state *State,
-	maxVis int,
-	inputOpts Options,
-	tok theme.Tokens,
-	sess *pickerSession,
-	reduced bool,
-	highContrast bool,
-) {
-	popupAvailable := overlay.WatchAnchor(c, anchor, &state.popupOpen, nil)
-	if popupAvailable == nil {
-		return
+func renderPathCompletionPopover(h *binding, anchor ui.Element) {
+	c, state := h.c, h.state
+	layout := overlay.WatchAnchorLayout(anchor)
+	type bounds struct {
+		w, height float32
+		place     surface.Placement
 	}
-
-	if maxVis <= 0 {
-		maxVis = defaultMaxSuggest
-	}
-	estH := float32(38) + float32(maxVis)*34
-	if estH > popoverMaxHeight {
-		estH = popoverMaxHeight
-	}
-	hasQuickPlaces := sess.parts.Query == "" && (len(inputOpts.Favorites) > 0 || len(inputOpts.Recent) > 0)
-	chromeH := float32(38)
-	if hasQuickPlaces {
-		chromeH += 34
-	}
-	winW, winH := c.Size()
-	anchorRect := anchor.Bounds()
-	const (
-		edgeMargin = float32(12)
-		anchorGap  = float32(6)
-		minPanelH  = float32(96)
-	)
-	placement := surface.PlacementBelowStart
-	availH := estH
-	if anchorRect.H > 0 && winH > 0 {
-		above, below := overlay.VerticalRoom(winH, anchorRect, edgeMargin, anchorGap)
-		if below < estH && above > below {
-			placement = surface.PlacementAboveStart
-			availH = min(estH, above)
-		} else {
-			availH = min(estH, below)
+	room := ui.NewMemo(func() bounds {
+		v := h.view.Get()
+		size := c.Size().Get()
+		r := layout.Bounds().Get()
+		maxVis := v.MaxSuggestions
+		if maxVis <= 0 {
+			maxVis = defaultMaxSuggest
 		}
-		availH = max(min(estH, minPanelH), availH)
-	}
-	listMaxH := max(float32(64), availH-chromeH-2)
-
-	popupW := anchorRect.W
-	if popupW < popoverMinWidth {
-		popupW = min(popoverMinWidth, max(0, winW-24))
-	}
-
-	type popoverOwnerGen struct {
-		open *bool
-		gen  uint64
-	}
-	popOwner := ui.Local(anchor, "pathpicker-pop-owner", func() popoverOwnerGen {
-		return popoverOwnerGen{open: &state.popupOpen, gen: 1}
+		height := min(popoverMaxHeight, 38+float32(maxVis)*34)
+		above, below := overlay.VerticalRoom(size.Height, r, 12, 6)
+		place := surface.PlacementBelowStart
+		if below < height && above > below {
+			place = surface.PlacementAboveStart
+			below = above
+		}
+		return bounds{min(max(r.W, popoverMinWidth), max(0, size.Width-24)), min(height, max(1, below)), place}
 	})
-	if popOwner.open != &state.popupOpen {
-		popOwner.open = &state.popupOpen
-		popOwner.gen++
-	}
-	c.Key("pathpicker-pop-" + strconv.FormatUint(popOwner.gen, 10))
-	panel := surface.PopoverWith(c, anchor, &state.popupOpen, surface.PopoverOptions{
-		Placement: placement,
-		Width:     popupW,
-		MaxHeight: availH,
-		NoPadding: true,
+	popupAvailable := func() bool { return h.popup.Peek() && h.allowed() && !source(h.opts.ReadOnly, h.opts.ReadOnlyFunc) }
+	surface.PopoverWith(anchor, h.popup, surface.PopoverOptions{
+		WidthFunc: func() float32 { return room.Get().w }, MaxHeightFunc: func() float32 { return room.Get().height },
+		PlacementFunc: func() surface.Placement { return room.Get().place }, NoPadding: true, NoScroll: true,
+		LabelFunc: func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerPopupLabel", nil) },
+		Configure: func(panel ui.Element) {
+			panel.KeepFocus().ObserveInput(func(ui.InputEvent) {
+				if !popupAvailable() {
+					h.popup.Set(false)
+				}
+			})
+		},
+		OnDismiss: func() {
+			state.popupOpen = false
+			state.popupDismissed = true
+			state.dismissedText = state.inputText
+			state.changed()
+		},
 	}, func() {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
-			// Compact scope header inside popover: current directory + dotfiles indicator.
-			c.Key("popup-header")
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).
-				Padding(7, 10).
-				BorderWidth(0, 0, 1, 0).BorderColor(dividerColor(tok, highContrast)).
-				Children(func() {
-					ui.Icon(c, icons.FolderOpen()).Size(12.5, 12.5).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Align(s.Center), s.Gap(6), s.Padding(7, 10), s.BorderWidth(0, 0, 1, 0), s.BorderColor(func() s.Color { v := h.view.Get(); return dividerColor(*v.tok, v.high) })).Children(func() {
+				ui.DynamicOn(h.view.Get, func(v *view) {
+					tok, sess, inputOpts, reduced := *v.tok, &v.sess, v.Options, v.reduced
+					ui.Icon(icons.FolderOpen()).Style(s.Width(12.5), s.Height(12.5), s.TextColor(tok.Text.Muted), s.Shrink(0)).AccessHidden(true)
 					displayDir := pathcore.CompactHome(sess.parts.Dir, inputOpts.HomePath, sess.style)
-					ui.Text(c, displayDir).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontWeight(600).
-						TextColor(tok.Text.Secondary).SingleLine().MinWidth(0).Grow(1).Ellipsis("…")
+					ui.Text(displayDir).Style(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.TextColor(tok.Text.Secondary), s.SingleLine(true), s.MinWidth(0), s.Grow(1), s.Ellipsis("…"))
 
 					// Dotfiles quick toggle inside popover (unified icon + dot pill grammar).
 					autoDot := !state.showHidden && pathcore.ShouldRevealHidden(false, sess.parts.Query)
-					dotBtn := renderDotfilesToggle(c.Key("popup-dotfiles"), state, tok, autoDot, reduced, false, true)
-					onVisibleClick(dotBtn, func() {
+					dotBtn := renderDotfilesToggle(c, state, tok, autoDot, reduced, false, true)
+					h.click(dotBtn, func() {
 						if !popupAvailable() {
 							return
 						}
 						state.showHidden = !state.showHidden
-						state.inputHandle.Focus(c)
+						h.focus()
 					})
-
-					// Compact read-only hover help trigger keeps the popover crisp
-					// without dismissing the enclosing completion popover.
-					helpBtn := renderPathPickerHelpTip(c, state, inputOpts, reduced, 20, helptip.TriggerHover, helptip.PlacementBelowEnd)
-					if state.keyboardHelpOpen {
-						renderInlineKeyboardHelpCard(c, helpBtn, state, inputOpts, tok)
-					}
 				})
-
-			// Quick-jump Favorites / Recent strip when query is empty and places exist.
-			if hasQuickPlaces {
-				renderPopoverQuickPlaces(c, state, inputOpts, tok, sess, popupAvailable, highContrast)
-			}
-
-			// Directory entry rows (reusing the exact shared viewport renderer).
-			renderDirectoryViewport(c, state, inputOpts, tok, sess, reduced, true, listMaxH, popupAvailable)
-		})
-	})
-	if panel != (ui.Element{}) {
-		tok.ApplyFloating(panel)
-		panel.Role(ui.RolePopup).Label(i18n.Text(c, "pathPickerPopupLabel", nil)).KeepFocus()
-	}
-}
-
-func renderInlineKeyboardHelpCard(
-	c *ui.Context,
-	anchor ui.Element,
-	state *State,
-	o Options,
-	tok theme.Tokens,
-) {
-	if !anchor.Valid() || o.Disabled || c.WindowHidden() {
-		state.keyboardHelpOpen = false
-		state.helpOpen = false
-		return
-	}
-	state.ensureHelpContent(c)
-	winW, _ := c.Size()
-	cardW := float32(268)
-	if winW > 0 {
-		cardW = min(cardW, max(float32(180), winW-24))
-	}
-
-	layer := overlay.Owner(c, "pathpicker-help-"+strconv.FormatUint(anchor.ID(), 10))
-	layer.Children(func() {
-		card := ui.Scroll(c).
-			Role(ui.RoleTooltip).
-			Label(state.helpTitle).
-			KeepFocus().
-			Width(cardW).MaxHeight(360).MinWidth(0).MinHeight(0).
-			AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).
-			AttachEdgeMargin(12).
-			Margin(6, 0, 0, 0).
-			Clip()
-		tok.ApplyFloating(card)
-		card.Children(func() {
-			helptip.RenderContent(c, helptip.Options{
-				Trigger:  helptip.TriggerHover,
-				Title:    state.helpTitle,
-				Markdown: state.helpSummary,
-				Sections: state.helpSections,
+				ui.DynamicOn(func() string { return i18n.ResolveLocaleIn(c) }, func(string) { h.completionHelp() })
 			})
+			ui.DynamicOn(h.view.Get, func(v *view) {
+				if v.sess.parts.Query == "" && (len(v.Favorites) > 0 || len(v.Recent) > 0) {
+					renderPopoverQuickPlaces(c, state, v.Options, *v.tok, &v.sess, popupAvailable, v.high)
+				}
+			})
+			renderDirectoryViewport(h, true, popupAvailable)
 		})
-		if card.OverlayShortcut(0, ui.KeyEscape) || card.PressedOutside() {
-			state.keyboardHelpOpen = false
-			state.helpOpen = false
-			c.Invalidate()
-		}
 	})
 }
 
@@ -217,18 +125,17 @@ func renderPopoverQuickPlaces(
 	if len(quick) == 0 {
 		return
 	}
-	c.Key("popup-quick-places")
-	ui.ScrollHorizontal(c).FillWidth().MinWidth(0).Scrollbars(false).
-		Padding(5, 8).BorderWidth(0, 0, 1, 0).BorderColor(dividerColor(tok, highContrast)).
+
+	ui.ScrollView().Style(s.Overflow(s.ScrollX), s.Width(s.Fill), s.MinWidth(0)).Scrollbars(false).Style(s.Padding(5, 8), s.BorderWidth(0, 0, 1, 0), s.BorderColor(dividerColor(tok, highContrast))).
 		Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
-				for i, q := range quick {
+			ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+				for _, q := range quick {
 					place := q.place
 					label := place.Label
 					if label == "" {
 						label = pathcore.BaseName(place.Path, sess.style)
 					}
-					c.Key(formatPlaceKey("quick", i, place.Path))
+
 					glyph := place.Icon
 					if glyph == nil {
 						glyph = icons.Clock()
@@ -236,10 +143,10 @@ func renderPopoverQuickPlaces(
 							glyph = icons.Star()
 						}
 					}
-					chip := button.Button(c, label, button.Options{Icon: glyph, Style: button.Style{
+					chip := button.Button(label, button.Options{Icon: glyph, Style: button.Style{
 						Variant: button.Neutral, Size: button.Compact, ReduceMotion: o.ReduceMotion,
 					}}).Tooltip(place.Path).KeepFocus().TabStop(false)
-					onVisibleClick(chip, func() {
+					o.host.click(chip, func() {
 						if !popupAvailable() {
 							return
 						}
@@ -248,9 +155,44 @@ func renderPopoverQuickPlaces(
 						state.inputText = next
 						state.lastInputText = next
 						state.setCaretToEnd(next)
-						state.inputHandle.Focus(c)
+						o.host.focus()
 					})
 				}
 			})
 		})
+}
+
+// The help panel is nested in the completion popover. Keep its native
+// preview and keyboard popover in the anchor's theme scope.
+func (h *binding) completionHelp() {
+	st := h.state
+	st.ensureHelpContent(h.c)
+	trigger := button.IconButton(st.helpTitle, icons.CircleHelp(), button.Style{
+		Variant: button.Quiet, Size: button.Mini, ReduceMotionFunc: func() bool { return h.view.Get().reduced },
+	}).Style(s.Size(20)).KeepFocus().TabStop(false)
+	hover := ui.NewSignal(false)
+	ui.Watch(func() bool { return h.help.Get() || hover.Get() }, func(open, _ bool) { st.helpOpen = open })
+	ui.Watch(h.help.Get, func(open, _ bool) {
+		if open {
+			hover.Set(false)
+		}
+	})
+	h.click(trigger, func() { h.help.Set(!h.help.Peek()) })
+	content := func() {
+		helptip.RenderContent(helptip.Options{Title: st.helpTitle, Markdown: st.helpSummary, Sections: st.helpSections})
+	}
+	ui.Show(func() bool { return !h.help.Get() }, func() {
+		ui.PreviewCardBase(trigger, func(panel ui.Element) {
+			panel.AccessHidden(false).Role(ui.RoleTooltip).Label(st.helpTitle).Style(
+				s.Width(268), s.MaxHeight(360), s.Overflow(s.Scroll), s.Padding(12), s.Dynamic(func() s.Attr {
+					tok := *h.view.Get().tok
+					tok.Surface.Overlay = theme.WithAlpha8(tok.Surface.Overlay, 255)
+					return tok.FloatingStyle()
+				})).Children(content)
+		}, ui.PreviewCardOptions{Open: hover, Delay: overlay.HoverOpenDelay, CloseDelay: overlay.HoverPanelCloseDelay, Placement: ui.Placement{Align: s.End}})
+	})
+	surface.PopoverWith(trigger, h.help, surface.PopoverOptions{
+		Width: 268, MaxHeight: 360, Placement: surface.PlacementBelowEnd, Role: ui.RoleTooltip,
+		Label: st.helpTitle, Configure: func(p ui.Element) { p.KeepFocus() },
+	}, content)
 }

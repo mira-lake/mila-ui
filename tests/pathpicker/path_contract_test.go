@@ -29,7 +29,7 @@ func TestPathPickerTypedPathNavigation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			state := pathpicker.NewState(tt.root)
 			defer state.Close()
-			value := tt.value
+			value := ui.NewSignal(tt.value)
 			load := func(req pathpicker.LoadRequest) {
 				res := pathpicker.DirectoryResult{RequestID: req.RequestID, Path: req.Path, Status: pathpicker.LoadReady}
 				if req.Path == tt.root {
@@ -37,8 +37,8 @@ func TestPathPickerTypedPathNavigation(t *testing.T) {
 				}
 				state.ApplyDirectoryResult(res)
 			}
-			view := newEnTester(func(c *ui.Context) {
-				pathpicker.PathInput(c, &value, state, pathpicker.InputOptions{Options: pathpicker.Options{
+			view := newEnTester(t, func() {
+				pathpicker.PathInput(value, state, pathpicker.InputOptions{Options: pathpicker.Options{
 					Mode: pathpicker.ModeFile, PathStyle: tt.style, OnLoadDirectory: load,
 				}})
 			}, 660, 480)
@@ -48,7 +48,7 @@ func TestPathPickerTypedPathNavigation(t *testing.T) {
 				view.Key(0, tt.key)
 			}
 			view.Type(tt.typed)
-			if value != tt.want {
+			if value.Peek() != tt.want {
 				t.Fatalf("path=%q, want %q", value, tt.want)
 			}
 		})
@@ -61,15 +61,15 @@ func TestPathPickerHighlightedFolderGlyph(t *testing.T) {
 	state.ApplyDirectoryResult(pathpicker.DirectoryResult{
 		Path: "/workspace", Entries: []pathpicker.Entry{{Name: "src", IsDir: true}, {Name: "main.go"}},
 	})
-	view := newEnTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		pathpicker.Browser(c, state, pathpicker.Options{
+	view := newEnTester(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		pathpicker.Browser(state, pathpicker.Options{
 			Mode: pathpicker.ModeFile, IconTint: theme.TintPercent(100), ReduceMotion: true,
 		})
 	}, 660, 480)
 	focusOmnibar(t, view)
 	shape := func(wantActive bool) []byte {
-		row, ok := view.AccessByRole(ui.RoleOption, "src")
+		row, ok := view.AccessByRole(ui.RoleListItem, "src")
 		if !ok || row.Selected != wantActive {
 			t.Fatalf("active=%t, src row=%+v", wantActive, row)
 		}
@@ -121,7 +121,7 @@ func TestPathPickerFreshHighlightAndPaste(t *testing.T) {
 			} else {
 				f.Command(paste)
 			}
-			if f.value != "~/workspaces/back>" || f.state.CurrentPath() != "~/workspaces" {
+			if f.value.Peek() != "~/workspaces/back>" || f.state.CurrentPath() != "~/workspaces" {
 				t.Fatalf("paste produced %q at %q", f.value, f.state.CurrentPath())
 			}
 		})
@@ -133,16 +133,16 @@ func TestPathPickerStepUpWaitsForParentReceipt(t *testing.T) {
 	fs.deferL = true
 	state := pathpicker.NewState("~/workspaces/mila-ui/ui")
 	defer state.Close()
-	value := "~/workspaces/mila-ui/ui/"
-	view := newEnTester(func(c *ui.Context) {
-		pathpicker.PathInput(c, &value, state, pathpicker.InputOptions{Options: pathpicker.Options{
+	value := ui.NewSignal("~/workspaces/mila-ui/ui/")
+	view := newEnTester(t, func() {
+		pathpicker.PathInput(value, state, pathpicker.InputOptions{Options: pathpicker.Options{
 			OnLoadDirectory: fs.load(state),
 		}})
 	}, 660, 480)
 	focusOmnibar(t, view)
 	view.Key(0, ui.KeyEnd)
 	view.Key(0, ui.KeyBackspace)
-	if value != "~/workspaces/mila-ui/" || len(fs.reqs) != 2 {
+	if value.Peek() != "~/workspaces/mila-ui/" || len(fs.reqs) != 2 {
 		t.Fatalf("step up path=%q, requests=%+v", value, fs.reqs)
 	}
 	old, parent := fs.reqs[0], fs.reqs[1]
@@ -174,14 +174,14 @@ func TestPathPickerRootAndNativeCaret(t *testing.T) {
 		t.Run(raw, func(t *testing.T) {
 			state := pathpicker.NewState(raw)
 			defer state.Close()
-			value := raw
-			view := newEnTester(func(c *ui.Context) {
-				pathpicker.PathInput(c, &value, state, pathpicker.InputOptions{})
+			value := ui.NewSignal(raw)
+			view := newEnTester(t, func() {
+				pathpicker.PathInput(value, state, pathpicker.InputOptions{})
 			}, 660, 480)
 			focusOmnibar(t, view)
 			view.Key(0, ui.KeyEnd)
 			view.Key(0, ui.KeyBackspace)
-			if value != want {
+			if value.Peek() != want {
 				t.Fatalf("root Backspace=%q, want %q", value, want)
 			}
 		})
@@ -195,7 +195,7 @@ func TestPathPickerRootAndNativeCaret(t *testing.T) {
 		f.Key(0, ui.KeyRight)
 		f.Key(ui.Shift, ui.KeyLeft)
 		f.Type("e")
-		if f.value != "~/workspaces/bace" {
+		if f.value.Peek() != "~/workspaces/bace" {
 			t.Fatalf("caret editing with dismissed popup=%t produced %q", dismiss, f.value)
 		}
 	}
@@ -205,26 +205,26 @@ func TestPathPickerPathCompositionAndUndo(t *testing.T) {
 	for _, text := range []string{"/", ">"} {
 		f := newCompositionField(t, "input")
 		f.batch(func() { f.Compose("ni", 2) }, func() { f.Type(text) })
-		if f.value != "~/workspaces/back"+text {
+		if f.value.Peek() != "~/workspaces/back"+text {
 			t.Fatalf("composition commit %q drilled to %q", text, f.value)
 		}
 	}
 	t.Run("end before commit", func(t *testing.T) {
 		f := newCompositionField(t, "input")
 		f.batch(func() { f.Compose("ni", 2) }, func() { f.Compose("", 0) }, func() { f.Type(">") })
-		if f.value != "~/workspaces/back>" {
+		if f.value.Peek() != "~/workspaces/back>" {
 			t.Fatalf("ended composition drilled to %q", f.value)
 		}
 		f.Key(0, ui.KeyBackspace)
 		f.Type(">")
-		if f.value != "~/workspaces/backend-api/" {
+		if f.value.Peek() != "~/workspaces/backend-api/" {
 			t.Fatalf("ordinary input after composition produced %q", f.value)
 		}
 	})
 	f := newCompositionField(t, "input")
-	f.batch(func() { f.Compose("e", 1) }, func() { f.Command("copy") })
+	f.batch(func() { f.Compose("e", 1) }, func() { f.Compose("", 0); f.Command("copy") })
 	f.Key(0, ui.KeyTab)
-	if f.value != "~/workspaces/backend-api/" {
+	if f.value.Peek() != "~/workspaces/backend-api/" {
 		t.Fatalf("command left stale composition state: %q", f.value)
 	}
 	for _, gesture := range []string{"continuous", "paused", "Tab"} {
@@ -242,7 +242,7 @@ func TestPathPickerPathCompositionAndUndo(t *testing.T) {
 		} else {
 			f.Type(">")
 		}
-		if f.value != "~/workspaces/backend-api/" {
+		if f.value.Peek() != "~/workspaces/backend-api/" {
 			t.Fatalf("drill produced %q", f.value)
 		}
 		f.Command("undo")
@@ -250,7 +250,7 @@ func TestPathPickerPathCompositionAndUndo(t *testing.T) {
 		if gesture != "continuous" {
 			want += "back"
 		}
-		if f.value != want {
+		if f.value.Peek() != want {
 			t.Fatalf("Undo after %s = %q, want %q", gesture, f.value, want)
 		}
 	}
@@ -268,13 +268,15 @@ func TestPathInputCompositionCommitAcrossBuilds(t *testing.T) {
 			f.Compose("", 0)
 			f.Frame()
 			f.Type(tc.delimiter)
-			if want := "~/workspaces/back" + tc.delimiter; f.value != want {
+			if want := "~/workspaces/back" + tc.delimiter; f.value.Peek() != want {
 				t.Fatalf("composition committed %q, want %q", f.value, want)
 			}
 			f.Key(ui.Shift, ui.KeyLeft)
 			f.Key(0, ui.KeyBackspace)
-			f.TypeKey(tc.mods, tc.key, tc.delimiter)
-			if f.value != "~/workspaces/backend-api/" {
+			f.KeyPress(tc.mods, tc.key)
+			f.Type(tc.delimiter)
+			f.KeyRelease(tc.mods, tc.key)
+			if f.value.Peek() != "~/workspaces/backend-api/" {
 				t.Fatalf("typed delimiter completed to %q", f.value)
 			}
 		})

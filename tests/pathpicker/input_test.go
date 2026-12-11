@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 )
@@ -13,20 +14,20 @@ func TestPathInputPublishesResolvedEdit(t *testing.T) {
 		t.Run(gesture, func(t *testing.T) {
 			state := pathpicker.NewState("~/workspaces")
 			defer state.Close()
-			value := "~/workspaces/"
+			value := ui.NewSignal("~/workspaces/")
 			load := newFakeFS().load(state)
 			var changes []string
 			var replace bool
-			tt := newEnTester(func(c *ui.Context) {
-				pathpicker.PathInput(c, &value, state, pathpicker.InputOptions{
+			tt := newEnTester(t, func() {
+				pathpicker.PathInput(value, state, pathpicker.InputOptions{
 					Options: pathpicker.Options{OnLoadDirectory: load},
 					OnChange: func(next string) {
-						if next != value {
+						if next != value.Peek() {
 							t.Fatalf("OnChange(%q) saw bound path %q", next, value)
 						}
 						changes = append(changes, next)
 						if replace {
-							value = "~/documents/"
+							value.Set("~/documents/")
 						}
 					},
 				})
@@ -43,7 +44,9 @@ func TestPathInputPublishesResolvedEdit(t *testing.T) {
 			case "slash text":
 				tt.Type("/")
 			case "slash key":
-				tt.TypeKey(0, ui.KeySlash, "/")
+				tt.KeyPress(0, ui.KeySlash)
+				tt.Type("/")
+				tt.KeyRelease(0, ui.KeySlash)
 			case "Tab":
 				tt.Key(0, ui.KeyTab)
 			case "Enter":
@@ -51,12 +54,12 @@ func TestPathInputPublishesResolvedEdit(t *testing.T) {
 				want = "~/workspaces/mila-ui"
 			}
 			tt.Frame()
-			if !slices.Equal(changes, []string{want}) || value != "~/documents/" || state.CurrentPath() != "~/documents" {
+			if !slices.Equal(changes, []string{want}) || value.Peek() != "~/documents/" || state.CurrentPath() != "~/documents" {
 				t.Fatalf("changes=%q bound=%q dir=%q", changes, value, state.CurrentPath())
 			}
-			value = ""
+			value.Set("")
 			tt.Frame()
-			if value != "" || len(changes) != 1 {
+			if value.Peek() != "" || len(changes) != 1 {
 				t.Fatalf("clearing the host binding produced %q, changes=%q", value, changes)
 			}
 		})
@@ -66,33 +69,33 @@ func TestPathInputPublishesResolvedEdit(t *testing.T) {
 func TestPathInputHonorsHostWritesDuringCompletion(t *testing.T) {
 	state := pathpicker.NewState("~/workspaces")
 	defer state.Close()
-	value := "~/workspaces/mila"
+	value := ui.NewSignal("~/workspaces/mila")
 	load := newFakeFS().load(state)
 	var changes []string
-	tt := newEnTester(func(c *ui.Context) {
-		pathpicker.PathInput(c, &value, state, pathpicker.InputOptions{
+	tt := newEnTester(t, func() {
+		pathpicker.PathInput(value, state, pathpicker.InputOptions{
 			Options: pathpicker.Options{OnLoadDirectory: func(req pathpicker.LoadRequest) {
 				load(req)
 				if req.Path == "~/workspaces/mila-ui" {
-					value = "~/documents/"
+					value.Set("~/documents/")
 				}
 			}},
 			OnChange: func(next string) { changes = append(changes, next) },
 		})
 	}, 780, 540)
 
-	value = "~/workspaces/mila/"
+	value.Set("~/workspaces/mila/")
 	tt.Frame()
 	if state.CurrentPath() != "~/workspaces/mila" || len(changes) != 0 {
 		t.Fatalf("host separator changed directory to %q, changes=%q", state.CurrentPath(), changes)
 	}
-	value = "~/workspaces/mila"
+	value.Set("~/workspaces/mila")
 	tt.Frame()
 	focusOmnibar(t, tt)
 	tt.Key(0, ui.KeyEnd)
 	tt.Type("/")
 	tt.Frame()
-	if value != "~/documents/" || state.CurrentPath() != "~/documents" || len(changes) != 0 {
+	if value.Peek() != "~/documents/" || state.CurrentPath() != "~/documents" || len(changes) != 0 {
 		t.Fatalf("load replaced binding, got %q, directory %q, changes %q", value, state.CurrentPath(), changes)
 	}
 }
@@ -100,33 +103,21 @@ func TestPathInputHonorsHostWritesDuringCompletion(t *testing.T) {
 func TestPathInputPublishesBeforeHostSubmit(t *testing.T) {
 	state := pathpicker.NewState("~/workspaces")
 	defer state.Close()
-	value := "~/workspaces/mila"
+	value := ui.NewSignal("~/workspaces/mila")
 	var changes []string
 	var saved string
 	var events []func()
-	var build int
 	load := newFakeFS().load(state)
-	tt := newEnTester(func(c *ui.Context) {
-		build++
-		ui.Column(c).Fill().Children(func() {
-			ui.ButtonBase(c).Size(80, 28).Label("Save").KeepFocus().OnClick(func() { saved = value })
+	tt := newEnTester(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			ui.Button("Save").Style(s.Width(80), s.Height(28)).KeepFocus().OnClick(func() { saved = value.Peek() })
 			if saved == "" {
-				pathpicker.PathInput(c, &value, state, pathpicker.InputOptions{
+				pathpicker.PathInput(value, state, pathpicker.InputOptions{
 					Options:  pathpicker.Options{OnLoadDirectory: load},
 					OnChange: func(next string) { changes = append(changes, next) },
 				})
 			}
 		})
-		pass := build
-		for _, event := range events {
-			c.WriteClipboardThen("", func(err error) {
-				if err != nil || build != pass {
-					t.Fatalf("edit and save spanned builds %d and %d, error %v", pass, build, err)
-				}
-				event()
-			})
-		}
-		events = nil
 	}, 780, 540)
 	focusOmnibar(t, tt)
 	tt.Key(0, ui.KeyEnd)
@@ -137,8 +128,11 @@ func TestPathInputPublishesBeforeHostSubmit(t *testing.T) {
 	x, y := save.Bounds.X+8, save.Bounds.Y+8
 	events = []func(){
 		func() { tt.Type("/") },
-		func() { tt.Press(x, y) },
-		func() { tt.Release(x, y) },
+		func() { tt.PressButton(ui.Point{X: x, Y: y}, 0, 1) },
+		func() { tt.ReleaseButton(ui.Point{X: x, Y: y}, 0) },
+	}
+	for _, ev := range events {
+		ev()
 	}
 	tt.Frame()
 	want := "~/workspaces/mila-ui/"
@@ -152,13 +146,13 @@ func TestPathInputReanchorsRelativePathsAfterHostReset(t *testing.T) {
 		t.Run("reset="+replacement, func(t *testing.T) {
 			state := pathpicker.NewState("~/workspaces")
 			defer state.Close()
-			value := "mila-ui/u"
-			tt := newEnTester(func(c *ui.Context) {
-				pathpicker.PathInput(c, &value, state, pathpicker.InputOptions{})
+			value := ui.NewSignal("mila-ui/u")
+			tt := newEnTester(t, func() {
+				pathpicker.PathInput(value, state, pathpicker.InputOptions{})
 			}, 780, 540)
-			value = replacement
+			value.Set(replacement)
 			tt.Frame()
-			value = "next/child"
+			value.Set("next/child")
 			tt.Frame()
 			want := "~/workspaces/mila-ui/next"
 			if replacement != "" {
@@ -174,12 +168,12 @@ func TestPathInputReanchorsRelativePathsAfterHostReset(t *testing.T) {
 func TestPathInputDisablingDropsUnpublishedEdit(t *testing.T) {
 	state := pathpicker.NewState("~/workspaces")
 	defer state.Close()
-	value := "~/workspaces/"
-	disabled := false
-	tt := newEnTester(func(c *ui.Context) {
-		route := ui.Column(c).Fill()
+	value := ui.NewSignal("~/workspaces/")
+	disabled := ui.NewSignal(false)
+	tt := newEnTester(t, func() {
+		route := ui.Column().Style(s.Size(s.Fill))
 		route.Children(func() {
-			pathpicker.PathInput(c, &value, state, pathpicker.InputOptions{
+			pathpicker.PathInput(value, state, pathpicker.InputOptions{
 				OnChange: func(path string) { t.Fatalf("disabled field published %q", path) },
 			})
 		})
@@ -187,11 +181,11 @@ func TestPathInputDisablingDropsUnpublishedEdit(t *testing.T) {
 	}, 780, 540)
 	focusOmnibar(t, tt)
 	tt.Key(0, ui.KeyEnd)
-	disabled = true
+	disabled.Set(true)
 	tt.Type("new")
-	disabled = false
+	disabled.Set(false)
 	tt.Frame()
-	if value != "~/workspaces/" {
+	if value.Peek() != "~/workspaces/" {
 		t.Fatalf("disabled edit changed binding to %q", value)
 	}
 }

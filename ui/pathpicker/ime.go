@@ -1,71 +1,143 @@
 package pathpicker
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// bindEditorKeys lets the native single-line editor commit a candidate with
-// Enter, without interpreting its submit notice as a picker action.
-func bindEditorKeys(ed ui.Element, pending *enterBatch, popupOpen *bool, key func(ui.TextKey) bool, submit func(), edit func(bool)) {
-	suppress := *pending == candidateEnter
-	*pending = noEnter
-	if clipped(ed) {
-		// A clipped editor can retain keyboard focus.
-		ed.ReadOnly(true)
-		return
+func (v *view) size() theme.ControlSize {
+	if v.Compact {
+		return button.Small
 	}
-	if ed.IsDisabled() {
-		return
+	return button.Medium
+}
+
+func (h *binding) mountEditor(auto bool) {
+	inline := h.value != nil
+	placeholder := func() string {
+		v := h.view.Get()
+		if v.Placeholder != "" {
+			return v.Placeholder
+		}
+		key := "pathPickerInputPlaceholder"
+		if inline {
+			key = "pathPickerPathInputPlaceholder"
+		}
+		if v.Mode == ModeFile {
+			key += "File"
+		} else {
+			key += "Dir"
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(h.c), key, nil)
 	}
-	popupOpenAtText := ui.Local(ed, "path-editor-popup-open", func() bool { return false })
-	editSource := overlay.TrackEditSourceOn(ed, ed, func(ev ui.InputEvent, _ bool, directChar bool) {
-		switch ev.Kind {
-		case ui.InputText:
-			*popupOpenAtText = directChar && (popupOpen == nil || *popupOpen)
-		case ui.InputCommand, ui.InputCompose:
-			*popupOpenAtText = false
+	ed := input.Input(h.text, input.Options{
+		SizeFunc: func() theme.ControlSize { return h.view.Get().size() }, Appearance: input.Borderless,
+		LabelFunc: func() string {
+			if l := h.view.Get().Label; l != "" {
+				return l
+			}
+			return placeholder()
+		},
+		PlaceholderFunc: placeholder, ReadOnlyFunc: func() bool { return h.view.Get().ReadOnly },
+		InvalidFunc: func() bool { v := h.view.Get(); return v.Invalid || v.sess.target.NotFound },
+	})
+	h.editor = ed
+	// Undo and redo restore the editor signal without an OnChange notice.
+	ui.Watch(h.text.Get, func(text, _ string) {
+		if text != h.state.inputText && h.allowed() {
+			h.state.inputText = text
+			h.state.resolveLiteralEdit(inline)
+			h.commit()
 		}
 	})
-	preedit := editSource.Preedit()
-	if edit != nil {
-		ed.OnChange(func() {
-			allowDrill := editSource.ConsumeDirectChar() && *popupOpenAtText
-			*popupOpenAtText = false
-			edit(allowDrill)
-		})
+	ed.AutoComplete(ui.AutoCompleteList).Element.Role(ui.RoleComboBox).Style(s.Dynamic(func() s.Attr {
+		tok := h.view.Get().tok
+		return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Label), s.SelectionColor(tok.Selection.TextSurface))
+	}))
+	if inline {
+		ed.Expanded(h.popup)
 	}
-	ed.OnTextKey(func(k ui.TextKey) bool {
-		composing := preedit.Composing(k)
-		// Only Enter and Shift+Enter can produce a native submit. A later
-		// candidate chord must leave an earlier queued submit intact.
-		if k.Key == ui.KeyEnter && k.Mods&^ui.Shift == 0 {
-			if !composing {
-				*pending = ordinaryEnter
-			} else if *pending == noEnter {
-				*pending = candidateEnter
+	if auto {
+		ed.AutoFocus()
+	}
+	ui.Watch(h.view.Get, func(*view, *view) { h.state.applyPendingSelection(ed) })
+	h.keys(ed, func(k ui.TextKey) bool {
+		v := h.view.Peek()
+		a, b := ed.TextSelection()
+		handled := v.sess.handleTextKey(k, h.state, v.Options, a, b, inline)
+		if handled {
+			h.commit()
+		}
+		return handled
+	}, func() {
+		v := h.view.Peek()
+		v.sess.submit(h.state, v.Options, inline)
+		h.commit()
+	}, func(direct bool) {
+		v := h.view.Peek()
+		h.state.inputText = h.text.Peek()
+		v.sess.resolveEditorEdit(ed, h.state, v.Options, inline, direct && (!inline || h.popup.Peek()))
+		h.commit()
+	})
+}
+
+// Observe the target editor itself. Preedit can begin between capture and
+// key delivery, even in a single dispatch.
+func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submit func(), edit func(bool)) {
+	hub := overlay.NewInputHub()
+	ed.ObserveInput(hub.Dispatch)
+	src := overlay.TrackEditSourceOn(ed, hub, nil)
+	visible := ed.InView(ui.InViewOptions{})
+	available := func() bool { return h.allowed() && visible.Peek() && !source(h.opts.ReadOnly, h.opts.ReadOnlyFunc) }
+	ed.OnKey(func(k ui.KeyEvent) bool {
+		if !h.allowed() || !visible.Peek() {
+			return true
+		}
+		if source(h.opts.ReadOnly, h.opts.ReadOnlyFunc) {
+			return false
+		}
+		if ed.Composing() || src.Preedit().Marked() {
+			switch k.Key {
+			case ui.KeyEnter, ui.KeyEscape, ui.KeyTab, ui.KeyBackspace, ui.KeyDown, ui.KeyUp, ui.KeyF1:
+				return true
 			}
 		}
-		if composing {
-			// A key delivered during preedit must not move focus or close
-			// an enclosing popup or dialog.
-			return k.Key == ui.KeyTab || k.Key == ui.KeyEscape
+		if ed == h.editor && k.Key == ui.KeyF1 && k.Mods == 0 {
+			if h.value != nil && !h.popup.Peek() {
+				h.state.popupDismissed = false
+				h.state.changed()
+			}
+			h.state.helpOpen = !h.help.Peek()
+			h.help.Set(h.state.helpOpen)
+			return true
+		}
+		return false
+	})
+	ed.OnTextKey(func(k ui.TextKey) bool {
+		if !available() {
+			return !source(h.opts.ReadOnly, h.opts.ReadOnlyFunc)
+		}
+		if src.Preedit().Composing(k) {
+			return true
 		}
 		return key(k)
 	})
 	ed.OnSubmit(func() {
-		if !suppress {
+		if available() && !ed.Composing() {
 			submit()
 		}
 	})
+	ed.OnChange(func() {
+		direct := src.ConsumeDirectChar()
+		if available() {
+			edit(direct)
+		} else if ed == h.editor {
+			h.text.Set(h.state.inputText)
+		}
+	})
 }
-
-// Native submit notices coalesce within an input batch. Any ordinary Enter
-// in that batch keeps its submission, regardless of candidate key ordering.
-type enterBatch uint8
-
-const (
-	noEnter enterBatch = iota
-	candidateEnter
-	ordinaryEnter
-)

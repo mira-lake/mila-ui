@@ -36,55 +36,76 @@ type State struct {
 	refreshLoader func(LoadRequest)
 	cache         pathcore.FilterCache[Entry]
 
-	activeRowPath       string
-	activeRowManual     bool
-	pendingReturnPath   string
-	pendingReturnDir    string
-	pendingTab          directoryShortcut
-	lastHoverPath       string
-	scrollToActive      bool
-	viewportHeight      float32
-	popupViewportHeight float32
+	activeRowPath     string
+	activeRowManual   bool
+	pendingReturnPath string
+	pendingReturnDir  string
+	lastHoverPath     string
+	scrollToActive    bool
 
 	// Inline new-folder draft state.
-	create          pathcore.CreateTracker
-	createAutoFocus bool
+	create pathcore.CreateTracker
 
 	// Popover, dialog, and contextual help coordination.
-	dialogOpen       bool
-	dialogWasOpen    bool
-	dialogAutoFocus  bool
-	dialogSeeded     bool
-	dialogDraft      *State
-	popupOpen        bool
-	popupWasOpen     bool
-	popupDismissed   bool
-	dismissedText    string
-	helpOpen         bool
-	keyboardHelpOpen bool
-	helpLocale       string
-	helpTitle        string
-	helpSummary      string
-	helpSections     []helptip.Section
-	compositionEnter enterBatch
-	createCompEnter  enterBatch
-	pendingSelSet    bool
-	pendingSelStart  int
-	pendingSelEnd    int
+	dialogOpen bool
 
-	// Persistent window-scoped handles and scroll state.
-	omnibarHandle ui.Handle
-	dialogOwner   ui.Handle
-	inputHandle   ui.Handle
-	createHandle  ui.Handle
-	listScroll    ui.ScrollState
-	placesScroll  ui.ScrollState
-	crumbScroll   ui.ScrollState
-	popupScroll   ui.ScrollState
+	dialogSeeded bool
+	dialogDraft  *State
+	popupOpen    bool
+
+	popupDismissed  bool
+	dismissedText   string
+	helpOpen        bool
+	helpLocale      string
+	helpTitle       string
+	helpSummary     string
+	helpSections    []helptip.Section
+	pendingSelSet   bool
+	pendingSelStart int
+	pendingSelEnd   int
+
+	// A mount may overlap its replacement during DynamicOn. The generation
+	// identifies which cleanup still owns the pending requests.
+	generation uint64
+	mounted    bool
+	revision   *ui.Signal[uint64]
+	done       chan struct{}
+	closed     bool
+}
+
+func (s *State) version() *ui.Signal[uint64] {
+	if s.revision == nil {
+		s.revision = ui.NewSignal(uint64(0))
+	}
+	return s.revision
+}
+
+func (s *State) changed() {
+	if s != nil && s.revision != nil {
+		s.revision.Set(s.revision.Peek() + 1)
+	}
+}
+
+func (s *State) stopRead() {
+	if s.done != nil {
+		close(s.done)
+		s.done = nil
+	}
+}
+
+func (s *State) retire() {
+	s.dismissTransient()
+	if s.dir.ActiveLoadReq != 0 {
+		s.invalidateLoad()
+		if s.dir.Status == pathcore.LoadLoading {
+			s.dir.Reset()
+		}
+	}
+	s.refreshLoader = nil
 }
 
 // NewState returns a State initialized at initialPath. The initial directory
-// load is requested automatically on the first build when OnLoadDirectory is
+// load is requested automatically on mount when OnLoadDirectory is
 // provided.
 func NewState(initialPath string) *State {
 	s := &State{}
@@ -95,13 +116,14 @@ func NewState(initialPath string) *State {
 // Close releases directory snapshots, transient overlays and request guards when
 // permanently retiring the picker state. Any outstanding non-zero LoadRequest or
 // CreateRequest tokens are invalidated so delayed replies cannot mutate a
-// closed state. Bound native handles are retained so window-scoped handle pools
-// stay bounded if reused.
+// closed state. SetPath or remount to reuse the state.
 func (s *State) Close() {
 	if s == nil {
 		return
 	}
-	s.dismissTransient()
+	s.closed = true
+	s.retire()
+	defer s.changed()
 	s.popupDismissed = false
 	s.dismissedText = ""
 	s.relativeBaseDir = ""
@@ -116,6 +138,7 @@ func (s *State) CurrentPath() string {
 	if s == nil {
 		return ""
 	}
+	s.version().Get()
 	return s.currentDir
 }
 
@@ -125,6 +148,7 @@ func (s *State) SelectedPath() string {
 	if s == nil {
 		return ""
 	}
+	s.version().Get()
 	if s.activeRowPath != "" {
 		return s.activeRowPath
 	}
@@ -136,6 +160,7 @@ func (s *State) ShowHidden() bool {
 	if s == nil {
 		return false
 	}
+	s.version().Get()
 	return s.showHidden
 }
 
@@ -144,11 +169,14 @@ func (s *State) SetShowHidden(show bool) {
 	if s == nil {
 		return
 	}
-	s.showHidden = show
+	if s.showHidden != show {
+		s.showHidden = show
+		s.changed()
+	}
 }
 
 // SetPath updates the picker's current directory and omnibar text without
-// invoking host callbacks. The next build triggers OnLoadDirectory if the
+// invoking host callbacks. A mounted picker requests a load if the
 // directory has not yet been loaded.
 func (s *State) SetPath(raw string) {
 	if s == nil {
@@ -159,6 +187,8 @@ func (s *State) SetPath(raw string) {
 	if norm == "" {
 		return
 	}
+	s.closed = false
+	defer s.changed()
 	s.style = style
 	s.currentDir = norm
 	s.relativeBaseDir = ""
@@ -168,7 +198,8 @@ func (s *State) SetPath(raw string) {
 	s.activeRowManual = false
 	s.pendingReturnPath, s.pendingReturnDir = "", ""
 	s.invalidateCreate(true)
-	if !pathcore.EqualPath(s.dir.LoadedDir, norm, style) {
+	if !pathcore.EqualPath(s.dir.LoadedDir, norm, style) || (s.dir.ActiveLoadReq != 0 && !pathcore.EqualPath(s.dir.RequestedDir, norm, style)) {
+		s.stopRead()
 		s.dir.Reset()
 		s.refreshLoader = nil
 		s.setEntries(nil, style)
@@ -185,6 +216,8 @@ func (s *State) Navigate(dir string, load func(LoadRequest)) {
 	if norm == "" {
 		return
 	}
+	s.closed = false
+	defer s.changed()
 	s.navigateTo(norm, style, true, false, load)
 }
 
@@ -230,6 +263,12 @@ func (s *State) navigateTo(dir string, style pathcore.Style, updateInput bool, f
 		return
 	}
 	sameDir := pathcore.EqualPath(s.currentDir, norm, style)
+	if !sameDir && s.dir.ActiveLoadReq != 0 && !pathcore.EqualPath(s.dir.RequestedDir, norm, style) {
+		s.invalidateLoad()
+		if s.dir.Status == pathcore.LoadLoading {
+			s.dir.Reset()
+		}
+	}
 	s.style = style
 	s.currentDir = norm
 	s.relativeBaseDir = ""
@@ -238,8 +277,6 @@ func (s *State) navigateTo(dir string, style pathcore.Style, updateInput bool, f
 	s.pendingReturnPath, s.pendingReturnDir = "", ""
 	s.lastHoverPath = ""
 	s.invalidateCreate(true)
-	s.listScroll = ui.ScrollState{Handle: s.listScroll.Handle}
-	s.popupScroll = ui.ScrollState{Handle: s.popupScroll.Handle}
 	if updateInput {
 		next := pathcore.WithTrailingSep(norm, style)
 		s.inputText = next
@@ -268,7 +305,7 @@ func (s *State) setCaretToEnd(text string) {
 	s.pendingSelEnd = n
 }
 
-func (s *State) applyPendingSelection(ed ui.Element) {
+func (s *State) applyPendingSelection(ed *ui.TextInputElement) {
 	if s.pendingSelSet {
 		ed.SetTextSelection(s.pendingSelStart, s.pendingSelEnd)
 		s.pendingSelSet = false
@@ -277,17 +314,15 @@ func (s *State) applyPendingSelection(ed ui.Element) {
 
 func (s *State) dismissTransient() {
 	s.pendingSelSet = false
-	s.pendingTab = directoryShortcut{}
-	s.compositionEnter = noEnter
 	s.popupOpen = false
-	s.popupWasOpen = false
+
 	s.dialogOpen = false
-	s.dialogWasOpen = false
+
 	s.dialogSeeded = false
 	s.helpOpen = false
-	s.keyboardHelpOpen = false
 	s.invalidateCreate(true)
 	if s.dialogDraft != nil {
-		s.dialogDraft.Close()
+		s.dialogDraft.retire()
+		s.dialogDraft = nil
 	}
 }

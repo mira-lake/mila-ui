@@ -1,8 +1,9 @@
 package pathpicker
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,88 +24,70 @@ const (
 	popoverMaxHeight     float32 = 360
 )
 
-func neutralFace(tok theme.Tokens, face ui.Color) ui.Color {
+func neutralFace(tok theme.Tokens, face s.Color) s.Color {
 	return tok.RestingSurface(face)
 }
 
-func dividerColor(tok theme.Tokens, highContrast bool) ui.Color {
+func dividerColor(tok theme.Tokens, highContrast bool) s.Color {
 	if tok.Traits.StrongBorders || highContrast {
 		return tok.Border.Base
 	}
 	return tok.Border.Hairline
 }
 
-func compactFocusWidth(tok theme.Tokens) float32 {
-	if tok.Focus.Width > theme.BorderWidthStrong {
-		return tok.Focus.Width
-	}
-	return theme.BorderWidthBase
-}
-
-func oledControl(tok theme.Tokens, e ui.Element, framed, active bool, radius float32) {
-	if !tok.Traits.FlatRestingSurfaces && !tok.Traits.StrokeElevation {
-		return
-	}
-	if tok.Traits.FlatRestingSurfaces {
-		e.Background(tok.Surface.Canvas)
-	}
-	if !tok.Traits.StrokeElevation {
-		return
-	}
-	edge := ui.Transparent
-	if framed {
-		edge = tok.Border.Control
-	}
-	if active {
-		edge = tok.Selection.Border
-	} else if !e.IsDisabled() && (e.Hovered() || e.Focused() || e.Pressed()) {
-		edge = tok.Border.Strong
-	}
-	width := theme.BorderWidthBase
-	if !e.IsDisabled() && e.FocusVisible() {
-		edge = tok.Focus.Ring
-		width = compactFocusWidth(tok)
-	}
-	e.BorderColor(ui.Transparent).FocusRing(false)
-	if edge.A != 0 {
-		paintutil.InsideStroke(e, width, edge, radius)
-	}
-}
-
-func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active, hovered, pressed, disabled bool) {
-	row.Radius(tok.Radius.Control)
-	if disabled {
-		row.Background(ui.Transparent).Border(theme.BorderWidthBase, ui.Transparent)
-		return
-	}
-	if tok.Traits.FlatRestingSurfaces || tok.Traits.StrokeElevation {
-		if tok.Traits.FlatRestingSurfaces {
-			row.Background(tok.Surface.Canvas)
+func (h *binding) control(frame ui.Element) {
+	frame.Style(s.Dynamic(func() s.Attr {
+		v := h.view.Get()
+		tok := v.tok
+		edge, bg := tok.Border.Control, tok.Surface.Base
+		if v.ReadOnly {
+			bg = s.Transparent
 		}
-		if tok.Traits.StrokeElevation {
-			row.Border(theme.BorderWidthBase, ui.Transparent)
-			if active {
-				paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Selection.Border, tok.Radius.Control)
-				mark := tok.Selection.Mark
-				rtl := c.Direction() == ui.RightToLeft
-				row.Draw(func(p *ui.Painter, r ui.Rect) {
-					if r.W <= 0 || r.H <= 0 {
-						return
-					}
+		switch {
+		case v.Disabled:
+			edge = tok.Disabled.Border
+			bg = tok.Disabled.Surface
+		case v.Invalid:
+			edge = tok.Status.Danger.Mark
+		case v.sess.target.NotFound:
+			edge = tok.Status.Warning.Border
+		case v.sess.target.WillCreate:
+			edge = tok.Status.Info.Border
+		case v.high:
+			edge = tok.Border.Strong
+		}
+		return s.Of(tok.ControlStyle(), s.BorderColor(edge), s.Background(neutralFace(*tok, bg)))
+	}))
+	overlay.ApplySearchRowFocus(frame, 0)
+}
+
+func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active, pressed func() bool, disabled bool) {
+	row.Style(s.Radius(tok.Radius.Control))
+	if disabled {
+		return
+	}
+	if tok.Traits.StrokeElevation {
+		row.Style(s.Background(tok.Surface.Canvas), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(s.Transparent), s.Hover(s.BorderColor(tok.Border.Strong)), s.When(pressed, s.BorderColor(tok.Text.Primary)))
+		row.Children(func() {
+			ui.Show(active, func() {
+				marker := ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Selection.Border), s.Radius(tok.Radius.Control)).PassThrough(true).AccessHidden(true)
+				rtl := ui.Untrack(c.Direction) == ui.RightToLeft
+				marker.Draw(func(p *ui.Painter, r ui.Rect) {
+					nt := p.Theme()
 					x := r.X + 3
 					if rtl {
 						x = r.X + r.W - 6
 					}
-					vPad := min(float32(5), r.H*0.22)
-					p.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: 3, H: max(0, r.H-2*vPad)}, mark, 1.5)
+					p.Fill(ui.Rect{X: x, Y: r.Y + 5, W: 3, H: max(0, r.H-10)}, nt.Resolve(theme.TokensPtrFor(nt).Selection.Mark), 1.5)
 				})
-			} else if hovered || pressed {
-				paintutil.InsideStroke(row, theme.BorderWidthBase, tok.Border.Strong, tok.Radius.Control)
-			}
-		}
+			})
+		})
 		return
 	}
-	tok.ApplyInteractiveIn(c, row, active, hovered, pressed)
+	row.Style(s.Dynamic(func() s.Attr {
+		on, down := active(), pressed()
+		return s.Of(tok.InteractiveStyle(on, false, down), s.Hover(tok.InteractiveStyle(on, true, down)))
+	}))
 }
 
 func forwardChevron(dir ui.Direction) *ui.SVG {

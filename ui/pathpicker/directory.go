@@ -3,6 +3,7 @@ package pathpicker
 import "github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 
 func (s *State) invalidateLoad() {
+	s.stopRead()
 	s.dir.InvalidateLoad()
 	s.refreshLoader = nil
 }
@@ -13,6 +14,7 @@ func (s *State) Refresh(load func(LoadRequest)) {
 		return
 	}
 	style := pathcore.ResolveStyle(s.style, s.currentDir)
+	defer s.changed()
 	s.requestDirectory(s.currentDir, style, s.showHidden, true, load)
 }
 
@@ -26,6 +28,7 @@ func (s *State) startDirectoryRequest(dir string, style pathcore.Style, includeH
 	if !ok {
 		return
 	}
+	s.stopRead()
 	s.refreshLoader = nil
 	if refresh && retained {
 		s.refreshLoader = load
@@ -34,7 +37,8 @@ func (s *State) startDirectoryRequest(dir string, style pathcore.Style, includeH
 		s.setEntries(nil, style)
 	}
 	if load != nil {
-		load(LoadRequest{
+		s.done = make(chan struct{})
+		load(LoadRequest{Done: s.done,
 			RequestID:     reqID,
 			Path:          norm,
 			IncludeHidden: includeHidden,
@@ -78,6 +82,10 @@ func (s *State) ApplyDirectoryResult(res DirectoryResult) bool {
 	}, s.currentDir, s.style)
 	if !outcome.Accepted {
 		return false
+	}
+	defer s.changed()
+	if s.dir.ActiveLoadReq == 0 {
+		s.stopRead()
 	}
 	if outcome.KeepRetained {
 		return true

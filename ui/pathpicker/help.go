@@ -15,26 +15,26 @@ var (
 )
 
 func (s *State) ensureHelpContent(c *ui.Context) {
-	locale := c.Locale()
+	locale := i18n.ResolveLocaleIn(c)
 	if s.helpLocale == locale && len(s.helpSections) == 2 {
 		return
 	}
 	s.helpLocale = locale
-	s.helpTitle = i18n.Text(c, "pathPickerHelpTitle", nil)
-	s.helpSummary = i18n.Text(c, "pathPickerHelpSummary", nil)
+	s.helpTitle = i18n.TextFor(locale, "pathPickerHelpTitle", nil)
+	s.helpSummary = i18n.TextFor(locale, "pathPickerHelpSummary", nil)
 	if len(s.helpSections) != 2 {
 		s.helpSections = []helptip.Section{
 			{Shortcuts: make([]helptip.ShortcutItem, 3)},
 			{Shortcuts: make([]helptip.ShortcutItem, 3)},
 		}
 	}
-	s.helpSections[0].Heading = i18n.Text(c, "pathPickerHelpGroupNav", nil)
-	s.helpSections[0].Shortcuts[0] = helptip.ShortcutItem{Label: i18n.Text(c, "pathPickerHelpMove", nil), Keys: helpKeysMove}
-	s.helpSections[0].Shortcuts[1] = helptip.ShortcutItem{Label: i18n.Text(c, "pathPickerHelpDrill", nil), Keys: helpKeysDrill}
-	s.helpSections[0].Shortcuts[2] = helptip.ShortcutItem{Label: i18n.Text(c, "pathPickerHelpUp", nil), Keys: helpKeysUp}
+	s.helpSections[0].Heading = i18n.TextFor(locale, "pathPickerHelpGroupNav", nil)
+	s.helpSections[0].Shortcuts[0] = helptip.ShortcutItem{Label: i18n.TextFor(locale, "pathPickerHelpMove", nil), Keys: helpKeysMove}
+	s.helpSections[0].Shortcuts[1] = helptip.ShortcutItem{Label: i18n.TextFor(locale, "pathPickerHelpDrill", nil), Keys: helpKeysDrill}
+	s.helpSections[0].Shortcuts[2] = helptip.ShortcutItem{Label: i18n.TextFor(locale, "pathPickerHelpUp", nil), Keys: helpKeysUp}
 
-	s.helpSections[1].Heading = i18n.Text(c, "pathPickerHelpGroupConfirm", nil)
-	s.helpSections[1].Shortcuts[0] = helptip.ShortcutItem{Label: i18n.Text(c, "pathPickerHelpConfirm", nil), Keys: helpKeysConfirm}
-	s.helpSections[1].Shortcuts[1] = helptip.ShortcutItem{Label: i18n.Text(c, "pathPickerHelpHidden", nil), Note: i18n.Text(c, "pathPickerHelpHiddenKey", nil)}
-	s.helpSections[1].Shortcuts[2] = helptip.ShortcutItem{Label: i18n.Text(c, "pathPickerHelpCancel", nil), Keys: helpKeysCancel}
+	s.helpSections[1].Heading = i18n.TextFor(locale, "pathPickerHelpGroupConfirm", nil)
+	s.helpSections[1].Shortcuts[0] = helptip.ShortcutItem{Label: i18n.TextFor(locale, "pathPickerHelpConfirm", nil), Keys: helpKeysConfirm}
+	s.helpSections[1].Shortcuts[1] = helptip.ShortcutItem{Label: i18n.TextFor(locale, "pathPickerHelpHidden", nil), Note: i18n.TextFor(locale, "pathPickerHelpHiddenKey", nil)}
+	s.helpSections[1].Shortcuts[2] = helptip.ShortcutItem{Label: i18n.TextFor(locale, "pathPickerHelpCancel", nil), Keys: helpKeysCancel}
 }

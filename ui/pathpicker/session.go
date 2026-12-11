@@ -20,7 +20,7 @@ type pickerSession struct {
 	buildText   string
 }
 
-func (sess *pickerSession) resolveEditorEdit(ed ui.Element, state *State, o Options, inline, allowDrill bool) {
+func (sess *pickerSession) resolveEditorEdit(ed *ui.TextInputElement, state *State, o Options, inline, allowDrill bool) {
 	if state.inputText == state.lastInputText {
 		return
 	}
@@ -78,8 +78,6 @@ func prepareSession(state *State, o Options, isInlineInput bool) pickerSession {
 		state.activeRowPath = ""
 		state.activeRowManual = false
 		state.invalidateCreate(true)
-		state.listScroll = ui.ScrollState{Handle: state.listScroll.Handle}
-		state.popupScroll = ui.ScrollState{Handle: state.popupScroll.Handle}
 	}
 
 	// Request directory load when the browsed directory is unloaded or when hidden
@@ -180,7 +178,7 @@ func resolveTarget(
 
 func confirmItem(state *State, o Options, style pathcore.Style, targetPath string, isDir bool, willCreate bool, isInlineInput bool) {
 	norm := pathcore.Normalize(targetPath, style)
-	if norm == "" {
+	if norm == "" || !o.host.allowed() {
 		return
 	}
 	state.relativeBaseDir = ""
@@ -188,7 +186,7 @@ func confirmItem(state *State, o Options, style pathcore.Style, targetPath strin
 		state.inputText = norm
 		state.lastInputText = norm
 		state.popupOpen = false
-		state.popupWasOpen = false
+
 		state.popupDismissed = true
 		state.dismissedText = norm
 	} else if state.currentDir != "" {

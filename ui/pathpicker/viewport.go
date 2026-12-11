@@ -1,6 +1,7 @@
 package pathpicker
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -8,138 +9,81 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderDirectoryViewport(
-	c *ui.Context,
-	state *State,
-	o Options,
-	tok theme.Tokens,
-	sess *pickerSession,
-	reduced bool,
-	compact bool,
-	compactMaxHeight float32,
-	popupAvailable func() bool,
-) {
-	virtualize := state.dir.Status == pathcore.LoadReady && len(sess.items) > virtualRowThreshold
-	scroll := &state.listScroll
-	vpHeight := &state.viewportHeight
-	rowH := entryRowHeight
-	defaultVpH := float32(360)
-	topPadding, bottomPadding := float32(6), float32(6)
+func renderDirectoryViewport(h *binding, compact bool, popupAvailable func() bool) {
+	c, state := h.c, h.state
+	rowH, pad, side := entryRowHeight, float32(6), float32(8)
 	if compact {
-		scroll = &state.popupScroll
-		vpHeight = &state.popupViewportHeight
-		rowH = compactRowHeight
-		defaultVpH = 220
-		topPadding = 4
-		if compactMaxHeight > 0 {
-			defaultVpH = compactMaxHeight
-		}
+		rowH, pad, side = compactRowHeight, 4, 6
 	}
-
-	c.Key("entry-viewport")
-	var container ui.Element
+	container := ui.ScrollView().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(pad, side, 6, side), s.Gap(entryRowGap)).TrackScroll(h.list).Role(ui.RoleListBox).Label(func() string { return h.view.Get().sess.parts.Dir })
 	if compact {
-		if virtualize {
-			maxH := compactMaxHeight
-			if maxH <= 0 {
-				maxH = defaultVpH
-			}
-			container = ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(maxH).TrackScroll(scroll).
-				Padding(topPadding, 6, bottomPadding, 6).Gap(entryRowGap).
-				Role(ui.RoleListBox).Label(sess.parts.Dir)
-		} else {
-			// surface.PopoverWith already owns the scrolling host container for small lists.
-			container = ui.Column(c).FillWidth().MinWidth(0).Padding(topPadding, 6, bottomPadding, 6).Gap(entryRowGap).
-				Role(ui.RoleListBox).Label(sess.parts.Dir)
-		}
-	} else {
-		container = ui.Scroll(c).Grow(1).MinWidth(0).MinHeight(0).TrackScroll(scroll).
-			Padding(topPadding, 8, bottomPadding, 8).Gap(entryRowGap).
-			Role(ui.RoleListBox).Label(sess.parts.Dir)
+		container.Style(s.Width(s.Fill), s.Grow(0), s.Shrink(1))
 	}
-
-	if bh := container.LayoutBounds().H; bh > 0 {
-		*vpHeight = bh
-	}
-
-	focusBack := func() {
-		if compact {
-			state.inputHandle.Focus(c)
-		} else {
-			state.omnibarHandle.Focus(c)
-		}
-	}
+	size := container.Size()
 	container.Children(func() {
-		// Inline folder creation row sits right at the top of the directory listing.
-		var createPitch float32
-		if !compact && state.create.Open && o.CreatePolicy != CreateForbidden {
-			row := renderInlineCreateRow(c, state, o, tok, sess.style, reduced, focusBack)
-			createPitch = max(row.LayoutBounds().H, createInputHeight+2*createRowPadding) + entryRowGap
+		if !compact {
+			ui.Show(func() bool { v := h.view.Get(); return state.create.Open && v.CreatePolicy != CreateForbidden }, func() { renderInlineCreateRow(h) })
 		}
-
-		if renderDirectoryStatus(c, state, o, tok, sess, reduced, compact, focusBack, popupAvailable) {
-			return
+		// The filter cache replaces its rows only when their contents change.
+		// Keep the native press target mounted across selection-only changes so
+		// the system click count survives the first click.
+		type window struct {
+			status           *view
+			first            *rankedItem
+			tok              *theme.Tokens
+			disabled, reduce bool
+			tint             theme.Tint
+			dir              ui.Direction
+			start, end       int
 		}
-		// Render matched rows (virtualized window when entry count exceeds threshold).
-		acts := directoryRowActions(state, o, sess, compact, popupAvailable, focusBack)
-		startIdx, endIdx := 0, len(sess.items)
 		pitch := rowH + entryRowGap
-		if virtualize {
-			visH := *vpHeight
-			if visH <= 0 {
-				visH = defaultVpH
-			}
-			innerH := max(1, visH-topPadding-bottomPadding)
-			contentH := createPitch + float32(len(sess.items))*pitch - entryRowGap
-			if state.scrollToActive && sess.activeIdx >= 0 {
-				rowTop := createPitch + float32(sess.activeIdx)*pitch
-				rowBot := rowTop + rowH
-				if rowTop < scroll.Y {
-					scroll.Y = rowTop
-				} else if rowBot > scroll.Y+innerH {
-					scroll.Y = max(0, rowBot-innerH)
+		ui.DynamicOn(func() window {
+			v := h.view.Get()
+			sess := &v.sess
+			start, end := 0, len(sess.items)
+
+			if end > virtualRowThreshold {
+				height := size.Get().Height
+				if height <= 0 {
+					height = defaultBrowserHeight
 				}
-			}
-			scroll.Y = min(max(0, scroll.Y), max(0, contentH-innerH))
-			firstVis := max(0, int((scroll.Y-createPitch)/pitch))
-			visCount := int(visH/pitch) + 2
-			startIdx = max(0, firstVis-virtualOverscan)
-			endIdx = min(len(sess.items), firstVis+visCount+virtualOverscan)
-
-			if startIdx > 0 {
-				topH := float32(startIdx)*pitch - entryRowGap
-				if topH > 0 {
-					c.Key("virt-top")
-					ui.Box(c).FillWidth().Height(topH).Shrink(0).AccessHidden(true)
+				extra := float32(0)
+				if state.create.Open && !compact {
+					extra = createInputHeight + 2*createRowPadding + entryRowGap + 2
 				}
-			}
-		}
-
-		iconPalette := icons.NewFileTypePalette(tok, tok.Text.Muted)
-		var hoveredPath string
-		for i := startIdx; i < endIdx; i++ {
-			item := sess.items[i]
-			isActive := i == sess.activeIdx
-			if renderEntryRow(c, state, o, tok, iconPalette, item, isActive, compact, acts) {
-				hoveredPath = item.Entry.Path
-				if compact && hoveredPath != state.lastHoverPath && !isActive {
-					state.activeRowPath = hoveredPath
-					state.activeRowManual = true
+				inner := max(1, height-pad-6)
+				y := min(h.list.Y(), max(0, extra+float32(end)*pitch-entryRowGap-inner))
+				if state.scrollToActive && sess.activeIdx >= 0 {
+					top := extra + float32(sess.activeIdx)*pitch
+					y = min(top, max(y, top+rowH-inner))
+					h.list.ScrollTo(0, y)
 				}
+				first := max(0, int((y-extra)/pitch))
+				start = max(0, first-virtualOverscan)
+				end = min(end, first+int(height/pitch)+2+virtualOverscan)
 			}
-		}
-
-		if virtualize && endIdx < len(sess.items) {
-			rem := len(sess.items) - endIdx
-			botH := float32(rem)*pitch - entryRowGap
-			if botH > 0 {
-				c.Key("virt-bottom")
-				ui.Box(c).FillWidth().Height(botH).Shrink(0).AccessHidden(true)
+			if len(sess.items) == 0 {
+				return window{status: v}
 			}
-		}
-
-		state.lastHoverPath = hoveredPath
-		state.scrollToActive = false
+			return window{first: &sess.items[0], tok: v.tok, disabled: v.Disabled, reduce: v.reduced, tint: v.IconTint, dir: c.Direction(), start: start, end: end}
+		}, func(w window) {
+			v, start, end := h.view.Peek(), w.start, w.end
+			o, tok, sess := v.Options, *v.tok, &v.sess
+			if renderDirectoryStatus(c, state, o, tok, sess, v.reduced, compact, h.focus, popupAvailable) {
+				return
+			}
+			acts := directoryRowActions(state, o, sess, compact, popupAvailable, h.focus)
+			if start > 0 {
+				ui.Box().Style(s.Height(float32(start)*pitch-entryRowGap), s.Shrink(0)).AccessHidden(true)
+			}
+			palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
+			for i := start; i < end; i++ {
+				renderEntryRow(c, state, o, tok, palette, sess.items[i], i, compact, acts)
+			}
+			if rem := len(sess.items) - end; rem > 0 {
+				ui.Box().Style(s.Height(float32(rem)*pitch-entryRowGap), s.Shrink(0)).AccessHidden(true)
+			}
+		})
 	})
 }
 
@@ -157,12 +101,12 @@ func noMatchStatus(
 		spec := statusCardSpec{
 			icon:        icons.FolderPlus(),
 			tone:        tok.Status.Info,
-			title:       i18n.Text(c, "pathPickerNotFound", nil),
-			detail:      i18n.Text(c, "pathPickerWillCreateHint", nil),
+			title:       i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNotFound", nil),
+			detail:      i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerWillCreateHint", nil),
 			pathPreview: sess.target.Path,
 		}
 		if compact {
-			spec.primaryLabel = i18n.Text(c, "pathPickerCreateAndSelect", map[string]any{"name": sess.target.Name})
+			spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateAndSelect", map[string]any{"name": sess.target.Name})
 			spec.primaryAction = func() {
 				confirmItem(state, o, sess.style, sess.target.Path, true, true, true)
 			}
@@ -173,21 +117,21 @@ func noMatchStatus(
 	spec := statusCardSpec{
 		icon:        icons.FolderX(),
 		tone:        tok.Status.Warning,
-		title:       i18n.Text(c, "pathPickerNotFound", nil),
-		detail:      i18n.Text(c, "pathPickerEmptyFiltered", map[string]any{"query": query}),
+		title:       i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNotFound", nil),
+		detail:      i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerEmptyFiltered", map[string]any{"query": query}),
 		pathPreview: sess.parts.FullTarget,
 	}
 	if o.Mode == ModeDirectory && o.CreatePolicy == CreateExplicit {
 		if !compact && !o.Disabled && o.OnCreateDirectory != nil && state.validateCreateName(query, sess.style) == pathcore.NameOK {
-			spec.detail = i18n.Text(c, "pathPickerCreateExplicitHint", nil)
-			spec.primaryLabel = i18n.Text(c, "pathPickerCreateInlineAction", map[string]any{"name": query})
+			spec.detail = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateExplicitHint", nil)
+			spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateInlineAction", map[string]any{"name": query})
 			spec.primaryAction = func() {
 				state.BeginCreateFolder(query)
 			}
 		}
 	}
 	if spec.secondAction == nil {
-		spec.secondLabel = i18n.Text(c, "pathPickerClearFilter", nil)
+		spec.secondLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerClearFilter", nil)
 		spec.secondAction = func() {
 			next := pathcore.WithTrailingSep(sess.parts.Dir, sess.style)
 			state.relativeBaseDir = ""
@@ -212,17 +156,17 @@ func emptyDirectoryStatus(
 	spec := statusCardSpec{
 		icon:  icons.FolderOpen(),
 		tone:  tok.Status.Neutral,
-		title: i18n.Text(c, "pathPickerEmptyDir", nil),
+		title: i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerEmptyDir", nil),
 	}
 	if sess.hiddenCount > 0 {
-		spec.detail = i18n.Text(c, "pathPickerEmptyHiddenHint", map[string]any{"count": sess.hiddenCount})
-		spec.primaryLabel = i18n.Text(c, "pathPickerShowHidden", nil)
+		spec.detail = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerEmptyHiddenHint", map[string]any{"count": sess.hiddenCount})
+		spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerShowHidden", nil)
 		spec.primaryAction = func() {
 			state.showHidden = true
 			focusBack()
 		}
 	} else if !compact && o.CreatePolicy != CreateForbidden && o.OnCreateDirectory != nil && !o.Disabled {
-		spec.primaryLabel = i18n.Text(c, "pathPickerNewFolder", nil)
+		spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNewFolder", nil)
 		spec.primaryAction = func() {
 			state.BeginCreateFolder("")
 		}
@@ -232,36 +176,36 @@ func emptyDirectoryStatus(
 
 func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tokens, sess *pickerSession, reduced, compact bool, focusBack func(), popupAvailable func() bool) bool {
 	showStatus := func(spec statusCardSpec) {
-		renderStatusCard(c, tok, spec, reduced, compact, popupAvailable)
+		renderStatusCard(o, c, tok, spec, reduced, compact, popupAvailable)
 	}
 
 	// Handle non-ready async directory states first.
 	switch state.dir.Status {
 	case pathcore.LoadLoading:
-		renderLoadingSkeleton(c, tok, reduced, compact)
+		renderLoadingSkeleton(o.host, tok, compact)
 		return true
 	case pathcore.LoadPermissionDenied:
 		parentPath, canGoUp := pathcore.Parent(sess.parts.Dir, sess.style)
 		detail := state.dir.ErrorMessage
 		if detail == "" {
-			detail = i18n.Text(c, "pathPickerPermissionHint", nil)
+			detail = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerPermissionHint", nil)
 		}
 		spec := statusCardSpec{
 			icon:        icons.Lock(),
 			tone:        tok.Status.Danger,
-			title:       i18n.Text(c, "pathPickerPermissionDenied", nil),
+			title:       i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerPermissionDenied", nil),
 			detail:      detail,
 			pathPreview: sess.parts.Dir,
 		}
 		if canGoUp {
-			spec.primaryLabel = i18n.Text(c, "pathPickerGoParent", nil)
+			spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerGoParent", nil)
 			spec.primaryAction = func() {
 				state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
 				focusBack()
 			}
 		}
 		if o.OnLoadDirectory != nil {
-			spec.secondLabel = i18n.Text(c, "pathPickerRetry", nil)
+			spec.secondLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRetry", nil)
 			spec.secondAction = func() {
 				state.requestDirectory(sess.parts.Dir, sess.style, state.showHidden, true, o.OnLoadDirectory)
 				focusBack()
@@ -278,8 +222,8 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 		spec := statusCardSpec{
 			icon:        icons.FolderX(),
 			tone:        tok.Status.Warning,
-			title:       i18n.Text(c, "pathPickerNotFound", nil),
-			detail:      i18n.Text(c, "pathPickerNotFoundHint", nil),
+			title:       i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNotFound", nil),
+			detail:      i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNotFoundHint", nil),
 			pathPreview: sess.parts.FullTarget,
 		}
 		if state.dir.ErrorMessage != "" {
@@ -289,18 +233,18 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 		case o.Mode == ModeDirectory && o.CreatePolicy == CreateAuto:
 			spec.icon = icons.FolderPlus()
 			spec.tone = tok.Status.Info
-			spec.detail = i18n.Text(c, "pathPickerWillCreateHint", nil)
+			spec.detail = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerWillCreateHint", nil)
 			if canGoUp {
-				spec.primaryLabel = i18n.Text(c, "pathPickerGoParent", nil)
+				spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerGoParent", nil)
 				spec.primaryAction = func() {
 					state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
 					focusBack()
 				}
 			}
 		case canExplicitCreate:
-			spec.detail = i18n.Text(c, "pathPickerCreateExplicitHint", nil)
+			spec.detail = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateExplicitHint", nil)
 			spec.errorText = state.create.Error
-			spec.primaryLabel = i18n.Text(c, "pathPickerCreateInlineAction", map[string]any{"name": baseName})
+			spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateInlineAction", map[string]any{"name": baseName})
 			spec.primaryBusy = state.create.Pending
 			spec.primaryDisabled = state.create.Pending
 			spec.primaryAction = func() {
@@ -310,17 +254,17 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 				state.submitCreate(parentPath, baseName, sess.parts.Dir, sess.style, o.OnCreateDirectory)
 				focusBack()
 			}
-			spec.secondLabel = i18n.Text(c, "pathPickerGoParent", nil)
+			spec.secondLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerGoParent", nil)
 			spec.secondAction = func() {
 				state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
 				focusBack()
 			}
 		default:
 			if state.dir.ErrorMessage == "" && canGoUp {
-				spec.detail = i18n.Text(c, "pathPickerNotFoundExistingHint", nil)
+				spec.detail = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNotFoundExistingHint", nil)
 			}
 			if canGoUp {
-				spec.primaryLabel = i18n.Text(c, "pathPickerGoParent", nil)
+				spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerGoParent", nil)
 				spec.primaryAction = func() {
 					state.navigateUp(parentPath, sess.parts.Dir, sess.style, true, o.OnLoadDirectory)
 					focusBack()
@@ -332,17 +276,17 @@ func renderDirectoryStatus(c *ui.Context, state *State, o Options, tok theme.Tok
 	case pathcore.LoadError:
 		detail := state.dir.ErrorMessage
 		if detail == "" {
-			detail = i18n.Text(c, "pathPickerLoadFailed", nil)
+			detail = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerLoadFailed", nil)
 		}
 		spec := statusCardSpec{
 			icon:        icons.CircleAlert(),
 			tone:        tok.Status.Danger,
-			title:       i18n.Text(c, "pathPickerLoadFailed", nil),
+			title:       i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerLoadFailed", nil),
 			detail:      detail,
 			pathPreview: sess.parts.Dir,
 		}
 		if o.OnLoadDirectory != nil {
-			spec.primaryLabel = i18n.Text(c, "pathPickerRetry", nil)
+			spec.primaryLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRetry", nil)
 			spec.primaryAction = func() {
 				state.requestDirectory(sess.parts.Dir, sess.style, state.showHidden, true, o.OnLoadDirectory)
 				focusBack()

@@ -1,6 +1,10 @@
 package pathpicker
 
 import (
+	"strings"
+	"unicode/utf8"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -19,35 +23,27 @@ func renderFooterBar(
 	highContrast bool,
 	onDismiss func(),
 ) {
-	c.Key("browser-footer")
 	footerBg := neutralFace(tok, tok.Surface.Subtle)
-	ui.Column(c).FillWidth().MinWidth(0).Shrink(0).
-		Background(footerBg).
-		BorderWidth(1, 0, 0, 0).BorderColor(dividerColor(tok, highContrast)).
-		Padding(10, 14).Gap(8).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Background(footerBg), s.BorderWidth(1, 0, 0, 0), s.BorderColor(dividerColor(tok, highContrast)), s.Padding(10, 14), s.Gap(8)).Children(func() {
 		// Resolved target readout on the left + Cancel & Primary CTA on the right.
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(12).Wrap().Children(func() {
-			ui.Column(c).Grow(1).MinWidth(140).Gap(2).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-					label := i18n.Text(c, "pathPickerTargetLabel", nil)
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(140), s.Gap(2)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+					label := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerTargetLabel", nil)
 					ink := tok.Text.Muted
 					if sess.target.WillCreate {
 						ink = tok.Status.Info.Text
-						ui.Icon(c, icons.FolderPlus()).Size(12, 12).TextColor(tok.Status.Info.Mark).Shrink(0).AccessHidden(true)
+						ui.Icon(icons.FolderPlus()).Style(s.Width(12), s.Height(12), s.TextColor(tok.Status.Info.Mark), s.Shrink(0)).AccessHidden(true)
 					} else if sess.target.NotFound {
 						ink = tok.Status.Warning.Text
-						ui.Icon(c, icons.TriangleAlert()).Size(12, 12).TextColor(tok.Status.Warning.Mark).Shrink(0).AccessHidden(true)
+						ui.Icon(icons.TriangleAlert()).Style(s.Width(12), s.Height(12), s.TextColor(tok.Status.Warning.Mark), s.Shrink(0)).AccessHidden(true)
 					}
-					ui.Text(c, label).FontSize(tok.Typography.Micro).FontWeight(600).TextColor(ink).SingleLine()
+					ui.Text(label).Style(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.TextColor(ink), s.SingleLine(true))
 
 					if sess.target.WillCreate {
-						ui.Text(c, "· "+i18n.Text(c, "pathPickerWillCreateHint", nil)).
-							FontSize(tok.Typography.Micro).TextColor(tok.Status.Info.Text).
-							SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
+						ui.Text("· "+i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerWillCreateHint", nil)).Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Status.Info.Text), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
 					} else if sess.target.NotFound {
-						ui.Text(c, "· "+i18n.Text(c, "pathPickerNotFound", nil)).
-							FontSize(tok.Typography.Micro).TextColor(tok.Status.Warning.Text).
-							SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
+						ui.Text("· "+i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNotFound", nil)).Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Status.Warning.Text), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
 					}
 				})
 
@@ -59,14 +55,12 @@ func renderFooterBar(
 				if !sess.target.CanConfirm {
 					pathInk = tok.Text.Muted
 				}
-				ui.Text(c, targetPath).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).FontWeight(500).
-					TextColor(pathInk).SingleLine().MinWidth(0).Ellipsis("…")
+				ui.Text(targetPath).Style(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(pathInk), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
 			})
 
-			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Row().Style(s.Shrink(0), s.Align(s.Center), s.Gap(8)).Children(func() {
 				if inDialog || o.OnCancel != nil {
-					c.Key("footer-cancel")
-					cancelButton := button.Button(c, i18n.Text(c, "pathPickerCancel", nil), button.Options{
+					cancelButton := button.Button(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCancel", nil), button.Options{
 						Style: button.Style{
 							Variant:      button.Quiet,
 							Size:         button.Small,
@@ -74,7 +68,7 @@ func renderFooterBar(
 							ReduceMotion: reduced,
 						},
 					})
-					onVisibleClick(cancelButton, func() {
+					o.host.click(cancelButton, func() {
 						if onDismiss != nil {
 							onDismiss()
 						} else if o.OnCancel != nil {
@@ -84,19 +78,22 @@ func renderFooterBar(
 				}
 
 				confirmLabel := resolveConfirmButtonLabel(c, o, sess.target)
-				c.Key("footer-confirm")
+
 				glyph := icons.Check()
 				if sess.target.WillCreate {
 					glyph = icons.FolderPlus()
 				}
-				confirmBtn := button.Button(c, confirmLabel, button.Options{Icon: glyph, Style: button.Style{
+				confirmBtn := button.Button(confirmLabel, button.Options{Icon: glyph, Style: button.Style{
 					Variant: button.Primary, Size: button.Small, Disabled: o.Disabled || !sess.target.CanConfirm, ReduceMotion: reduced,
-				}}).Padding(0, 12)
+				}}).Style(s.Padding(0, 12))
 				if sess.target.WillCreate || tok.Traits.FlatRestingSurfaces {
-					fill, ink, edge := confirmCTAFace(tok, sess.target.WillCreate, confirmBtn.IsDisabled(), confirmBtn.Hovered(), confirmBtn.Pressed())
-					confirmBtn.Background(fill).TextColor(ink).BorderColor(edge)
+					face := func(hover, press bool) s.Attr {
+						fill, ink, edge := confirmCTAFace(tok, sess.target.WillCreate, o.Disabled || !sess.target.CanConfirm, hover, press)
+						return s.Of(s.Background(fill), s.TextColor(ink), s.BorderColor(edge))
+					}
+					confirmBtn.Style(face(false, false), s.Hover(face(true, false)), s.Pressed(face(true, true)))
 				}
-				onVisibleClick(confirmBtn, func() {
+				o.host.click(confirmBtn, func() {
 					if sess.target.CanConfirm {
 						confirmItem(state, o, sess.style, sess.target.Path, sess.target.IsDir, sess.target.WillCreate, false)
 					}
@@ -106,7 +103,7 @@ func renderFooterBar(
 	})
 }
 
-func confirmCTAFace(tok theme.Tokens, willCreate, disabled, hovered, pressed bool) (fill, ink, edge ui.Color) {
+func confirmCTAFace(tok theme.Tokens, willCreate, disabled, hovered, pressed bool) (fill, ink, edge s.Color) {
 	if disabled {
 		return tok.Disabled.Surface, tok.Disabled.Text, tok.Disabled.Border
 	}
@@ -153,23 +150,43 @@ func resolveConfirmButtonLabel(c *ui.Context, o Options, target resolvedTarget) 
 	name := truncateLabel(target.Name, 22)
 	if target.WillCreate {
 		if name != "" {
-			return i18n.Text(c, "pathPickerCreateAndSelect", map[string]any{"name": name})
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateAndSelect", map[string]any{"name": name})
 		}
-		return i18n.Text(c, "pathPickerCreateAndSelectGeneric", nil)
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateAndSelectGeneric", nil)
 	}
 	if o.ConfirmLabel != "" {
 		return o.ConfirmLabel
 	}
 	if name != "" {
-		return i18n.Text(c, "pathPickerConfirmNamed", map[string]any{"name": name})
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerConfirmNamed", map[string]any{"name": name})
 	}
-	return i18n.Text(c, "pathPickerConfirmDir", nil)
+	return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerConfirmDir", nil)
 }
 
 func truncateLabel(s string, maxRunes int) string {
-	r := []rune(s)
-	if len(r) <= maxRunes {
-		return s
+	if maxRunes <= 0 {
+		return ""
 	}
-	return string(r[:maxRunes-1]) + "…"
+	// Keep the last rune unless there is another one beyond the limit.
+	count, cut := 0, 0
+	for offset := range s {
+		if count == maxRunes {
+			prefix := s[:cut]
+			if utf8.ValidString(prefix) {
+				return prefix + "…"
+			}
+			// Each malformed byte used to contribute one replacement rune.
+			var label strings.Builder
+			for _, r := range prefix {
+				label.WriteRune(r)
+			}
+			label.WriteRune('…')
+			return label.String()
+		}
+		count++
+		if count == maxRunes {
+			cut = offset
+		}
+	}
+	return s
 }

@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -95,12 +97,16 @@ func focusOmnibar(t *testing.T, tt *ui.Tester) {
 	if !ok {
 		t.Fatal("expected path omnibar combobox")
 	}
-	tt.ClickAt(ed.Bounds.X+ed.Bounds.W-12, ed.Bounds.Y+ed.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: ed.Bounds.X + ed.Bounds.W - 12, Y: ed.Bounds.Y + ed.Bounds.H/2})
 }
 
-func newEnTester(view func(*ui.Context), w, h int) *ui.Tester {
-	tt := ui.NewTester(view, w, h)
+func newEnTester(t testing.TB, view func(), w, h int) *ui.Tester {
+	t.Helper()
+	ready := ui.NewSignal(false)
+	tt := testkit.New(t, func() { ui.Show(ready, view) }, testkit.WithSize(float32(w), float32(h)), testkit.WithoutTheme()).Tester
 	tt.SetLocale("en")
+	ready.Set(true)
+	tt.Frame()
 	tt.Frame()
 	return tt
 }
@@ -111,9 +117,8 @@ func TestStalenessGuardDiscardsOlderDirectoryResponses(t *testing.T) {
 	state := pathpicker.NewState("~/workspaces")
 	defer state.Close()
 
-	tt := newEnTester(func(c *ui.Context) {
-		c.Key("browser")
-		pathpicker.Browser(c, state, pathpicker.Options{
+	tt := newEnTester(t, func() {
+		pathpicker.Browser(state, pathpicker.Options{
 			HomePath:        "~",
 			OnLoadDirectory: fs.load(state),
 		})
@@ -160,9 +165,8 @@ func TestKeyboardFlowMatchesComposerMuscleMemory(t *testing.T) {
 	defer state.Close()
 	var confirmed []pathpicker.ConfirmEvent
 
-	tt := newEnTester(func(c *ui.Context) {
-		c.Key("browser")
-		pathpicker.Browser(c, state, pathpicker.Options{
+	tt := newEnTester(t, func() {
+		pathpicker.Browser(state, pathpicker.Options{
 			HomePath:        "~",
 			OnLoadDirectory: fs.load(state),
 			OnConfirm:       func(ev pathpicker.ConfirmEvent) { confirmed = append(confirmed, ev) },
@@ -231,9 +235,8 @@ func TestHiddenDotfilesToggleAndLeadingDotReveal(t *testing.T) {
 	state := pathpicker.NewState("~/workspaces/mila-ui")
 	defer state.Close()
 
-	tt := newEnTester(func(c *ui.Context) {
-		c.Key("browser")
-		pathpicker.Browser(c, state, pathpicker.Options{
+	tt := newEnTester(t, func() {
+		pathpicker.Browser(state, pathpicker.Options{
 			HomePath:        "~",
 			OnLoadDirectory: fs.load(state),
 		})
@@ -259,7 +262,7 @@ func TestHiddenDotfilesToggleAndLeadingDotReveal(t *testing.T) {
 	tt.Key(0, ui.KeyBackspace)
 	tt.Key(0, ui.KeyBackspace)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleOption, ".git"); ok {
+	if _, ok := tt.AccessByRole(ui.RoleListItem, ".git"); ok {
 		t.Fatal("expected .git option to hide immediately once leading dot query is cleared")
 	}
 	tt.Advance(200 * time.Millisecond)
@@ -272,7 +275,7 @@ func TestHiddenDotfilesToggleAndLeadingDotReveal(t *testing.T) {
 	if !ok {
 		t.Fatal("expected Show hidden items button")
 	}
-	tt.ClickAt(toggle.Bounds.X+toggle.Bounds.W/2, toggle.Bounds.Y+toggle.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: toggle.Bounds.X + toggle.Bounds.W/2, Y: toggle.Bounds.Y + toggle.Bounds.H/2})
 	tt.Frame()
 	if !state.ShowHidden() || !tt.HasText(".git") {
 		t.Fatal("expected explicit dotfiles toggle to reveal .git")
@@ -284,9 +287,8 @@ func TestDirectoryContextFilesAndSingleFileExtensionFilter(t *testing.T) {
 	stateDir := pathpicker.NewState("~/workspaces/mila-ui")
 	defer stateDir.Close()
 
-	ttDir := newEnTester(func(c *ui.Context) {
-		c.Key("dir-ctx")
-		pathpicker.Browser(c, stateDir, pathpicker.Options{
+	ttDir := newEnTester(t, func() {
+		pathpicker.Browser(stateDir, pathpicker.Options{
 			Mode:                     pathpicker.ModeDirectory,
 			ShowFilesInDirectoryMode: true,
 			HomePath:                 "~",
@@ -310,9 +312,8 @@ func TestDirectoryContextFilesAndSingleFileExtensionFilter(t *testing.T) {
 	stateFile := pathpicker.NewState("~/workspaces/mila-ui")
 	defer stateFile.Close()
 	var picked pathpicker.ConfirmEvent
-	ttFile := newEnTester(func(c *ui.Context) {
-		c.Key("file-mode")
-		pathpicker.Browser(c, stateFile, pathpicker.Options{
+	ttFile := newEnTester(t, func() {
+		pathpicker.Browser(stateFile, pathpicker.Options{
 			Mode:              pathpicker.ModeFile,
 			AllowedExtensions: []string{".mod"},
 			HomePath:          "~",
@@ -342,9 +343,8 @@ func TestThreeCreatePoliciesAndInlineCreationValidation(t *testing.T) {
 		state := pathpicker.NewState("~/workspaces")
 		defer state.Close()
 		confirmed := false
-		tt := newEnTester(func(c *ui.Context) {
-			c.Key("forbid")
-			pathpicker.Browser(c, state, pathpicker.Options{
+		tt := newEnTester(t, func() {
+			pathpicker.Browser(state, pathpicker.Options{
 				CreatePolicy:    pathpicker.CreateForbidden,
 				HomePath:        "~",
 				OnLoadDirectory: fs.load(state),
@@ -373,9 +373,8 @@ func TestThreeCreatePoliciesAndInlineCreationValidation(t *testing.T) {
 		defer state.Close()
 		var created []pathpicker.CreateRequest
 		confirmed := false
-		tt := newEnTester(func(c *ui.Context) {
-			c.Key("explicit")
-			pathpicker.Browser(c, state, pathpicker.Options{
+		tt := newEnTester(t, func() {
+			pathpicker.Browser(state, pathpicker.Options{
 				CreatePolicy:    pathpicker.CreateExplicit,
 				HomePath:        "~",
 				OnLoadDirectory: fs.load(state),
@@ -407,7 +406,7 @@ func TestThreeCreatePoliciesAndInlineCreationValidation(t *testing.T) {
 		if !ok {
 			t.Fatal("expected New Folder button under CreateExplicit")
 		}
-		tt.ClickAt(nfBtn.Bounds.X+nfBtn.Bounds.W/2, nfBtn.Bounds.Y+nfBtn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: nfBtn.Bounds.X + nfBtn.Bounds.W/2, Y: nfBtn.Bounds.Y + nfBtn.Bounds.H/2})
 		tt.Frame()
 		tt.Type("mila-ui")
 		tt.Frame()
@@ -432,9 +431,8 @@ func TestThreeCreatePoliciesAndInlineCreationValidation(t *testing.T) {
 		state := pathpicker.NewState("~/workspaces")
 		defer state.Close()
 		var got pathpicker.ConfirmEvent
-		tt := newEnTester(func(c *ui.Context) {
-			c.Key("auto")
-			pathpicker.Browser(c, state, pathpicker.Options{
+		tt := newEnTester(t, func() {
+			pathpicker.Browser(state, pathpicker.Options{
 				CreatePolicy:    pathpicker.CreateAuto,
 				HomePath:        "~",
 				OnLoadDirectory: fs.load(state),
@@ -460,9 +458,8 @@ func TestPermissionDeniedEmptyAndWindowsPaths(t *testing.T) {
 	state := pathpicker.NewState("~/restricted")
 	defer state.Close()
 
-	tt := newEnTester(func(c *ui.Context) {
-		c.Key("perm")
-		pathpicker.Browser(c, state, pathpicker.Options{
+	tt := newEnTester(t, func() {
+		pathpicker.Browser(state, pathpicker.Options{
 			HomePath:        "~",
 			OnLoadDirectory: fs.load(state),
 		})
@@ -476,7 +473,7 @@ func TestPermissionDeniedEmptyAndWindowsPaths(t *testing.T) {
 	if !ok {
 		t.Fatal("expected Go to parent recovery action")
 	}
-	tt.ClickAt(goParent.Bounds.X+goParent.Bounds.W/2, goParent.Bounds.Y+goParent.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: goParent.Bounds.X + goParent.Bounds.W/2, Y: goParent.Bounds.Y + goParent.Bounds.H/2})
 	tt.Frame()
 	if state.CurrentPath() != "~" {
 		t.Fatalf("after Go to parent, CurrentPath = %q, want ~", state.CurrentPath())
@@ -485,9 +482,8 @@ func TestPermissionDeniedEmptyAndWindowsPaths(t *testing.T) {
 	// Windows drive path support.
 	winState := pathpicker.NewState(`C:\Projects`)
 	defer winState.Close()
-	ttWin := newEnTester(func(c *ui.Context) {
-		c.Key("win")
-		pathpicker.Browser(c, winState, pathpicker.Options{
+	ttWin := newEnTester(t, func() {
+		pathpicker.Browser(winState, pathpicker.Options{
 			PathStyle: pathpicker.PathStyleWindows,
 			OnLoadDirectory: func(req pathpicker.LoadRequest) {
 				if req.Path == `C:\Projects` {
@@ -528,14 +524,13 @@ func TestPathPickerDialogAndPathInputCompletionAndBrowse(t *testing.T) {
 	fs := newFakeFS()
 	state := pathpicker.NewState("~/workspaces")
 	defer state.Close()
-	value := "~/workspaces/"
+	value := ui.NewSignal("~/workspaces/")
 	var changed []string
 	var confirmed []pathpicker.ConfirmEvent
 
-	tt := newEnTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			c.Key("path-input")
-			pathpicker.PathInput(c, &value, state, pathpicker.InputOptions{
+	tt := newEnTester(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+			pathpicker.PathInput(value, state, pathpicker.InputOptions{
 				Label: "Workspace directory",
 				Options: pathpicker.Options{
 					HomePath:        "~",
@@ -554,7 +549,7 @@ func TestPathPickerDialogAndPathInputCompletionAndBrowse(t *testing.T) {
 	if !ok {
 		t.Fatal("expected PathInput combobox")
 	}
-	tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: field.Bounds.X + field.Bounds.W/2, Y: field.Bounds.Y + field.Bounds.H/2})
 	tt.Frame()
 	if !tt.HasText("backend-api") {
 		t.Fatal("expected completion popover to open on focus and show backend-api")
@@ -565,7 +560,7 @@ func TestPathPickerDialogAndPathInputCompletionAndBrowse(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if value != "~/workspaces/backend-api" {
+	if value.Peek() != "~/workspaces/backend-api" {
 		t.Fatalf("after Enter in PathInput completion, value = %q, want ~/workspaces/backend-api", value)
 	}
 	if len(confirmed) != 1 || confirmed[0].Path != "~/workspaces/backend-api" {
@@ -577,7 +572,7 @@ func TestPathPickerDialogAndPathInputCompletionAndBrowse(t *testing.T) {
 	if !ok {
 		t.Fatal("expected trailing Browse button on PathInput")
 	}
-	tt.ClickAt(browseBtn.Bounds.X+browseBtn.Bounds.W/2, browseBtn.Bounds.Y+browseBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: browseBtn.Bounds.X + browseBtn.Bounds.W/2, Y: browseBtn.Bounds.Y + browseBtn.Bounds.H/2})
 	tt.Frame()
 	if !tt.HasText("Select Directory") {
 		t.Fatal("expected PathPickerDialog to open from Browse trigger")
@@ -600,13 +595,12 @@ func TestAllThreeAppearancesAndReduceMotion(t *testing.T) {
 		fs := newFakeFS()
 		state := pathpicker.NewState("~/workspaces")
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-		open := true
-		tt := newEnTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			c.Key("dlg")
-			pathpicker.PathPickerDialog(c, &open, state, pathpicker.DialogOptions{
-				Options: pathpicker.Options{
+		open := ui.NewSignal(true)
+		tt := newEnTester(t, func() {
+			theme.AdoptOptions(ui.NewSignal(app.Options))
 
+			pathpicker.PathPickerDialog(open, state, pathpicker.DialogOptions{
+				Options: pathpicker.Options{
 					ContextSubtitle: "Remote · ~/workspaces",
 					HomePath:        "~",
 					Favorites:       []pathpicker.Place{{Label: "mila-ui", Path: "~/workspaces/mila-ui"}},
@@ -630,9 +624,8 @@ func TestMouseBreadcrumbPlacesAndFavoriteInteractions(t *testing.T) {
 	defer state.Close()
 	var favToggles []string
 
-	tt := newEnTester(func(c *ui.Context) {
-		c.Key("browser")
-		pathpicker.Browser(c, state, pathpicker.Options{
+	tt := newEnTester(t, func() {
+		pathpicker.Browser(state, pathpicker.Options{
 			HomePath:        "~",
 			Shortcuts:       []pathpicker.Place{{Label: "Home", Path: "~"}},
 			Favorites:       []pathpicker.Place{{Label: "mila-ui", Path: "~/workspaces/mila-ui"}},
@@ -649,11 +642,11 @@ func TestMouseBreadcrumbPlacesAndFavoriteInteractions(t *testing.T) {
 	}, 780, 540)
 
 	// Single click selects "docs" without drilling in.
-	docsOpt, ok := tt.AccessByRole(ui.RoleOption, "docs")
+	docsOpt, ok := tt.AccessByRole(ui.RoleListItem, "docs")
 	if !ok {
 		t.Fatal("expected docs folder option")
 	}
-	tt.ClickAt(docsOpt.Bounds.X+docsOpt.Bounds.W/2, docsOpt.Bounds.Y+docsOpt.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: docsOpt.Bounds.X + docsOpt.Bounds.W/2, Y: docsOpt.Bounds.Y + docsOpt.Bounds.H/2})
 	tt.Frame()
 	if state.CurrentPath() != "~/workspaces/mila-ui" {
 		t.Fatalf("single click should select rather than drill; CurrentPath = %q", state.CurrentPath())
@@ -667,7 +660,7 @@ func TestMouseBreadcrumbPlacesAndFavoriteInteractions(t *testing.T) {
 	if !ok {
 		t.Fatal("expected favorite star button on active row")
 	}
-	tt.ClickAt(favBtn.Bounds.X+favBtn.Bounds.W/2, favBtn.Bounds.Y+favBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: favBtn.Bounds.X + favBtn.Bounds.W/2, Y: favBtn.Bounds.Y + favBtn.Bounds.H/2})
 	tt.Frame()
 	if len(favToggles) != 1 || favToggles[0] != "~/workspaces/mila-ui/docs:on" {
 		t.Fatalf("favorite toggles = %v, want [~/workspaces/mila-ui/docs:on]", favToggles)
@@ -678,7 +671,7 @@ func TestMouseBreadcrumbPlacesAndFavoriteInteractions(t *testing.T) {
 	if !ok {
 		t.Fatal("expected workspaces breadcrumb button")
 	}
-	tt.ClickAt(crumb.Bounds.X+crumb.Bounds.W/2, crumb.Bounds.Y+crumb.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: crumb.Bounds.X + crumb.Bounds.W/2, Y: crumb.Bounds.Y + crumb.Bounds.H/2})
 	tt.Frame()
 	if state.CurrentPath() != "~/workspaces" {
 		t.Fatalf("breadcrumb click CurrentPath = %q, want ~/workspaces", state.CurrentPath())
@@ -689,7 +682,7 @@ func TestMouseBreadcrumbPlacesAndFavoriteInteractions(t *testing.T) {
 	if !ok {
 		t.Fatal("expected backend-api in Places rail")
 	}
-	tt.ClickAt(placeBtn.Bounds.X+placeBtn.Bounds.W/2, placeBtn.Bounds.Y+placeBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: placeBtn.Bounds.X + placeBtn.Bounds.W/2, Y: placeBtn.Bounds.Y + placeBtn.Bounds.H/2})
 	tt.Frame()
 	if state.CurrentPath() != "~/workspaces/backend-api" {
 		t.Fatalf("places click CurrentPath = %q, want ~/workspaces/backend-api", state.CurrentPath())
@@ -700,14 +693,13 @@ func TestHiddenRouteAndDisabledAncestorSuspendDialog(t *testing.T) {
 	fs := newFakeFS()
 	state := pathpicker.NewState("~/workspaces")
 	defer state.Close()
-	open := true
-	hidden := false
-	disabled := false
+	open := ui.NewSignal(true)
+	hidden := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
 
-	tt := newEnTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Hidden(hidden).Disabled(disabled).Children(func() {
-			c.Key("dlg")
-			pathpicker.PathPickerDialog(c, &open, state, pathpicker.DialogOptions{
+	tt := newEnTester(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Hidden(hidden).Disabled(disabled).Children(func() {
+			pathpicker.PathPickerDialog(open, state, pathpicker.DialogOptions{
 				Options: pathpicker.Options{
 					HomePath:        "~",
 					OnLoadDirectory: fs.load(state),
@@ -719,19 +711,20 @@ func TestHiddenRouteAndDisabledAncestorSuspendDialog(t *testing.T) {
 		t.Fatal("expected dialog visible initially")
 	}
 
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
-	if open || tt.HasText("Select Directory") {
+	tt.Frame()
+	if open.Peek() || tt.HasText("Select Directory") {
 		t.Fatal("disabled ancestor must close dialog")
 	}
 
-	disabled = false
-	open = true
+	disabled.Set(false)
+	open.Set(true)
 	tt.Frame()
 	if !tt.HasText("Select Directory") {
 		t.Fatal("expected dialog to reopen cleanly after ancestor re-enabled")
 	}
-	hidden = true
+	hidden.Set(true)
 	tt.Frame()
 	tt.Frame()
 	if tt.HasText("Select Directory") {
@@ -768,9 +761,8 @@ func TestRelativePathInputDoesNotDriftAcrossRebuilds(t *testing.T) {
 		})
 	}
 
-	tt := newEnTester(func(c *ui.Context) {
-		c.Key("browser")
-		pathpicker.Browser(c, state, pathpicker.Options{
+	tt := newEnTester(t, func() {
+		pathpicker.Browser(state, pathpicker.Options{
 			OnLoadDirectory: load,
 		})
 	}, 780, 540)
@@ -809,15 +801,14 @@ func TestPathInputEmptyMountAndDialogCancelIsolation(t *testing.T) {
 	var state pathpicker.State
 	defer state.Close()
 
-	value := ""
+	value := ui.NewSignal("")
 	var changes []string
 	var confirms []pathpicker.ConfirmEvent
 	cancels := 0
 
-	tt := newEnTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			c.Key("path-input")
-			pathpicker.PathInput(c, &value, &state, pathpicker.InputOptions{
+	tt := newEnTester(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+			pathpicker.PathInput(value, &state, pathpicker.InputOptions{
 				Label: "Workspace directory",
 				Options: pathpicker.Options{
 					HomePath:        "~",
@@ -834,7 +825,7 @@ func TestPathInputEmptyMountAndDialogCancelIsolation(t *testing.T) {
 	tt.Frame()
 
 	// Empty *value mount must NEVER pollute *value or fire OnChange.
-	if value != "" {
+	if value.Peek() != "" {
 		t.Fatalf("empty PathInput mount polluted value = %q", value)
 	}
 	if len(changes) != 0 {
@@ -846,7 +837,7 @@ func TestPathInputEmptyMountAndDialogCancelIsolation(t *testing.T) {
 	if !ok {
 		t.Fatal("expected Browse button")
 	}
-	tt.ClickAt(browseBtn.Bounds.X+browseBtn.Bounds.W/2, browseBtn.Bounds.Y+browseBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: browseBtn.Bounds.X + browseBtn.Bounds.W/2, Y: browseBtn.Bounds.Y + browseBtn.Bounds.H/2})
 	tt.Frame()
 	if !tt.HasText("Select Directory") {
 		t.Fatal("expected PathPickerDialog to open")
@@ -862,7 +853,7 @@ func TestPathInputEmptyMountAndDialogCancelIsolation(t *testing.T) {
 	if tt.HasText("Select Directory") {
 		t.Fatal("expected Escape to close dialog")
 	}
-	if value != "" {
+	if value.Peek() != "" {
 		t.Fatalf("cancelling browse dialog mutated outer value to %q", value)
 	}
 	if len(changes) != 0 || len(confirms) != 0 || cancels != 1 {
@@ -874,18 +865,18 @@ func TestPathInputEmptyMountAndDialogCancelIsolation(t *testing.T) {
 	if !ok {
 		t.Fatal("expected Browse button")
 	}
-	tt.ClickAt(browseBtn.Bounds.X+browseBtn.Bounds.W/2, browseBtn.Bounds.Y+browseBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: browseBtn.Bounds.X + browseBtn.Bounds.W/2, Y: browseBtn.Bounds.Y + browseBtn.Bounds.H/2})
 	tt.Frame()
 	wsPlace, ok := tt.AccessByRole(ui.RoleButton, "workspaces")
 	if !ok {
 		t.Fatal("expected workspaces shortcut in dialog")
 	}
-	tt.ClickAt(wsPlace.Bounds.X+wsPlace.Bounds.W/2, wsPlace.Bounds.Y+wsPlace.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: wsPlace.Bounds.X + wsPlace.Bounds.W/2, Y: wsPlace.Bounds.Y + wsPlace.Bounds.H/2})
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 
-	if value != "~/workspaces" {
+	if value.Peek() != "~/workspaces" {
 		t.Fatalf("confirmed dialog value = %q, want ~/workspaces", value)
 	}
 	if len(changes) != 1 || changes[0] != "~/workspaces" || len(confirms) != 1 || confirms[0].Path != "~/workspaces" {
@@ -898,9 +889,8 @@ func TestCloseAndTerminalLoadTokenConsumption(t *testing.T) {
 	fs := newFakeFS()
 	fs.deferL = true
 	s1 := pathpicker.NewState("~/workspaces")
-	tt1 := newEnTester(func(c *ui.Context) {
-		c.Key("b1")
-		pathpicker.Browser(c, s1, pathpicker.Options{
+	tt1 := newEnTester(t, func() {
+		pathpicker.Browser(s1, pathpicker.Options{
 			HomePath:        "~",
 			OnLoadDirectory: fs.load(s1),
 		})
@@ -921,9 +911,8 @@ func TestCloseAndTerminalLoadTokenConsumption(t *testing.T) {
 	fs2.deferL = true
 	s2 := pathpicker.NewState("~/workspaces")
 	defer s2.Close()
-	tt2 := newEnTester(func(c *ui.Context) {
-		c.Key("b2")
-		pathpicker.Browser(c, s2, pathpicker.Options{
+	tt2 := newEnTester(t, func() {
+		pathpicker.Browser(s2, pathpicker.Options{
 			HomePath:        "~",
 			OnLoadDirectory: fs2.load(s2),
 		})
@@ -980,11 +969,10 @@ func TestCreateTokenInvalidatedOnCloseDirChangeAndReopen(t *testing.T) {
 	state := pathpicker.NewState("~/workspaces")
 	defer state.Close()
 	var createReqs []pathpicker.CreateRequest
-	open := true
+	open := ui.NewSignal(true)
 
-	tt := newEnTester(func(c *ui.Context) {
-		c.Key("dlg")
-		pathpicker.PathPickerDialog(c, &open, state, pathpicker.DialogOptions{
+	tt := newEnTester(t, func() {
+		pathpicker.PathPickerDialog(open, state, pathpicker.DialogOptions{
 			Options: pathpicker.Options{
 				HomePath:        "~",
 				CreatePolicy:    pathpicker.CreateExplicit,
@@ -1003,7 +991,7 @@ func TestCreateTokenInvalidatedOnCloseDirChangeAndReopen(t *testing.T) {
 	if !ok {
 		t.Fatal("expected Create button")
 	}
-	tt.ClickAt(createBtn.Bounds.X+createBtn.Bounds.W/2, createBtn.Bounds.Y+createBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: createBtn.Bounds.X + createBtn.Bounds.W/2, Y: createBtn.Bounds.Y + createBtn.Bounds.H/2})
 	tt.Frame()
 	if len(createReqs) != 1 {
 		t.Fatalf("expected 1 create request, got %d", len(createReqs))
@@ -1030,7 +1018,7 @@ func TestCreateTokenInvalidatedOnCloseDirChangeAndReopen(t *testing.T) {
 	if !ok {
 		t.Fatal("expected Create button for second draft")
 	}
-	tt.ClickAt(createBtn.Bounds.X+createBtn.Bounds.W/2, createBtn.Bounds.Y+createBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: createBtn.Bounds.X + createBtn.Bounds.W/2, Y: createBtn.Bounds.Y + createBtn.Bounds.H/2})
 	tt.Frame()
 	if len(createReqs) != 2 {
 		t.Fatalf("expected 2 create requests, got %d", len(createReqs))
@@ -1056,7 +1044,7 @@ func TestCreateTokenInvalidatedOnCloseDirChangeAndReopen(t *testing.T) {
 	if !ok {
 		t.Fatal("expected Create button for third draft")
 	}
-	tt.ClickAt(createBtn.Bounds.X+createBtn.Bounds.W/2, createBtn.Bounds.Y+createBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: createBtn.Bounds.X + createBtn.Bounds.W/2, Y: createBtn.Bounds.Y + createBtn.Bounds.H/2})
 	tt.Frame()
 	if len(createReqs) != 3 {
 		t.Fatalf("expected 3 create requests, got %d", len(createReqs))
@@ -1065,7 +1053,7 @@ func TestCreateTokenInvalidatedOnCloseDirChangeAndReopen(t *testing.T) {
 
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if open {
+	if open.Peek() {
 		t.Fatal("expected Escape to close dialog")
 	}
 	if state.ApplyCreateResult(pathpicker.CreateResult{
@@ -1106,9 +1094,8 @@ func TestRemoteIncludeHiddenReloadOnToggleAndLeadingDot(t *testing.T) {
 	sDot := pathpicker.NewState("~/repo")
 	defer sDot.Close()
 	var dotReqs []pathpicker.LoadRequest
-	ttDot := newEnTester(func(c *ui.Context) {
-		c.Key("b-dot")
-		pathpicker.Browser(c, sDot, pathpicker.Options{
+	ttDot := newEnTester(t, func() {
+		pathpicker.Browser(sDot, pathpicker.Options{
 			HomePath:        "~",
 			OnLoadDirectory: makeRemoteLoader(sDot, &dotReqs),
 		})
@@ -1133,9 +1120,8 @@ func TestRemoteIncludeHiddenReloadOnToggleAndLeadingDot(t *testing.T) {
 	sToggle := pathpicker.NewState("~/repo")
 	defer sToggle.Close()
 	var toggleReqs []pathpicker.LoadRequest
-	ttToggle := newEnTester(func(c *ui.Context) {
-		c.Key("b-toggle")
-		pathpicker.Browser(c, sToggle, pathpicker.Options{
+	ttToggle := newEnTester(t, func() {
+		pathpicker.Browser(sToggle, pathpicker.Options{
 			HomePath:        "~",
 			OnLoadDirectory: makeRemoteLoader(sToggle, &toggleReqs),
 		})
@@ -1144,7 +1130,7 @@ func TestRemoteIncludeHiddenReloadOnToggleAndLeadingDot(t *testing.T) {
 	if !ok {
 		t.Fatal("expected Show hidden items button")
 	}
-	ttToggle.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	ttToggle.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	ttToggle.Frame()
 	if len(toggleReqs) != 2 || !toggleReqs[1].IncludeHidden {
 		t.Fatalf("toggle hidden should re-request with IncludeHidden=true, got %+v", toggleReqs)
@@ -1158,13 +1144,13 @@ func TestRemoteIncludeHiddenReloadOnToggleAndLeadingDot(t *testing.T) {
 	if !ok {
 		t.Fatal("expected Hide dotfiles button")
 	}
-	ttToggle.ClickAt(hideBtn.Bounds.X+hideBtn.Bounds.W/2, hideBtn.Bounds.Y+hideBtn.Bounds.H/2)
+	ttToggle.ClickAt(ui.Point{X: hideBtn.Bounds.X + hideBtn.Bounds.W/2, Y: hideBtn.Bounds.Y + hideBtn.Bounds.H/2})
 	ttToggle.Frame()
 	showBtn, ok := ttToggle.AccessByRole(ui.RoleButton, "Show hidden items")
 	if !ok {
 		t.Fatal("expected Show hidden items button again")
 	}
-	ttToggle.ClickAt(showBtn.Bounds.X+showBtn.Bounds.W/2, showBtn.Bounds.Y+showBtn.Bounds.H/2)
+	ttToggle.ClickAt(ui.Point{X: showBtn.Bounds.X + showBtn.Bounds.W/2, Y: showBtn.Bounds.Y + showBtn.Bounds.H/2})
 	ttToggle.Frame()
 	if len(toggleReqs) != 2 {
 		t.Fatalf("expected no redundant remote reload once full snapshot is loaded, got %d requests", len(toggleReqs))
@@ -1181,9 +1167,8 @@ func TestCreateAutoNeverMarksExistingFileOrDisabledDirAsWillCreate(t *testing.T)
 	for _, showFiles := range []bool{false, true} {
 		state := pathpicker.NewState("~/workspaces")
 		var confirmed []pathpicker.ConfirmEvent
-		tt := newEnTester(func(c *ui.Context) {
-			c.Key("browser")
-			pathpicker.Browser(c, state, pathpicker.Options{
+		tt := newEnTester(t, func() {
+			pathpicker.Browser(state, pathpicker.Options{
 				Mode:                     pathpicker.ModeDirectory,
 				ShowFilesInDirectoryMode: showFiles,
 				CreatePolicy:             pathpicker.CreateAuto,
@@ -1250,9 +1235,8 @@ func TestPOSIXTrailingSpaceSiblingsStayDistinct(t *testing.T) {
 	defer state.Close()
 	var picked pathpicker.ConfirmEvent
 
-	tt := newEnTester(func(c *ui.Context) {
-		c.Key("browser")
-		pathpicker.Browser(c, state, pathpicker.Options{
+	tt := newEnTester(t, func() {
+		pathpicker.Browser(state, pathpicker.Options{
 			PathStyle: pathpicker.PathStylePOSIX,
 			OnLoadDirectory: func(req pathpicker.LoadRequest) {
 				state.ApplyDirectoryResult(pathpicker.DirectoryResult{
@@ -1269,10 +1253,10 @@ func TestPOSIXTrailingSpaceSiblingsStayDistinct(t *testing.T) {
 		})
 	}, 780, 540)
 
-	if _, ok := tt.AccessByRole(ui.RoleOption, "log"); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "log"); !ok {
 		t.Fatal("expected 'log' option")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleOption, "log "); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "log "); !ok {
 		t.Fatal("expected distinct 'log ' option")
 	}
 
@@ -1299,9 +1283,8 @@ func TestLargeDirectoryVirtualizationAndPerformance(t *testing.T) {
 	// 1. Browser virtualizes 10k entries and supports keyboard wrap to the far end.
 	state := pathpicker.NewState("~/big")
 	defer state.Close()
-	tt := newEnTester(func(c *ui.Context) {
-		c.Key("big-browser")
-		pathpicker.Browser(c, state, pathpicker.Options{
+	tt := newEnTester(t, func() {
+		pathpicker.Browser(state, pathpicker.Options{
 			HomePath: "~",
 			OnLoadDirectory: func(req pathpicker.LoadRequest) {
 				state.ApplyDirectoryResult(pathpicker.DirectoryResult{
@@ -1342,11 +1325,10 @@ func TestLargeDirectoryVirtualizationAndPerformance(t *testing.T) {
 	// 2. PathInput completion popover also virtualizes 10k entries.
 	inState := pathpicker.NewState("~/big")
 	defer inState.Close()
-	val := "~/big/"
-	ttIn := newEnTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			c.Key("big-input")
-			pathpicker.PathInput(c, &val, inState, pathpicker.InputOptions{
+	val := ui.NewSignal("~/big/")
+	ttIn := newEnTester(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+			pathpicker.PathInput(val, inState, pathpicker.InputOptions{
 				Label: "Big directory",
 				Options: pathpicker.Options{
 					HomePath: "~",
@@ -1366,7 +1348,7 @@ func TestLargeDirectoryVirtualizationAndPerformance(t *testing.T) {
 	if !ok {
 		t.Fatal("expected Big directory combobox")
 	}
-	ttIn.ClickAt(cb.Bounds.X+cb.Bounds.W/2, cb.Bounds.Y+cb.Bounds.H/2)
+	ttIn.ClickAt(ui.Point{X: cb.Bounds.X + cb.Bounds.W/2, Y: cb.Bounds.Y + cb.Bounds.H/2})
 	ttIn.Frame()
 	if !ttIn.HasText("dir-0000") {
 		t.Fatal("expected popover to display dir-0000")
@@ -1383,20 +1365,17 @@ func TestIdleZeroFrameChurnDistinguishingCaretBlink(t *testing.T) {
 	defer bState.Close()
 	inState := pathpicker.NewState("~/workspaces")
 	defer inState.Close()
-	val := "~/workspaces"
+	val := ui.NewSignal("~/workspaces")
 
-	builds := 0
-	ttIdle := newEnTester(func(c *ui.Context) {
-		builds++
-		ui.Column(c).Fill().Gap(12).Padding(12).Children(func() {
-			c.Key("idle-browser")
-			pathpicker.Browser(c, bState, pathpicker.Options{
+	ttIdle := newEnTester(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Gap(12), s.Padding(12)).Children(func() {
+			pathpicker.Browser(bState, pathpicker.Options{
 				HomePath:        "~",
 				OnLoadDirectory: fs.load(bState),
 				Height:          360,
 			})
-			c.Key("idle-input")
-			pathpicker.PathInput(c, &val, inState, pathpicker.InputOptions{
+
+			pathpicker.PathInput(val, inState, pathpicker.InputOptions{
 				Label: "Idle path",
 				Options: pathpicker.Options{
 					HomePath:        "~",
@@ -1406,10 +1385,10 @@ func TestIdleZeroFrameChurnDistinguishingCaretBlink(t *testing.T) {
 		})
 	}, 820, 640)
 	ttIdle.Advance(500 * time.Millisecond)
-	before := builds
+	before := ttIdle.Stats().Frames
 	ttIdle.Advance(3 * time.Second)
-	if builds != before || ttIdle.FramePending() {
-		t.Fatalf("unfocused idle Browser/PathInput requested spontaneous frames: before=%d after=%d pending=%v", before, builds, ttIdle.FramePending())
+	if ttIdle.Stats().Frames != before || ttIdle.Timers() != 0 {
+		t.Fatalf("unfocused idle Browser/PathInput requested spontaneous frames: before=%d after=%d pending=%v", before, ttIdle.Stats().Frames, ttIdle.Timers() != 0)
 	}
 
 	// 2. Open PathPickerDialog:
@@ -1417,12 +1396,9 @@ func TestIdleZeroFrameChurnDistinguishingCaretBlink(t *testing.T) {
 	//    (b) Once focus moves to a non-text button (Cancel), ZERO frames occur over 3s.
 	dlgState := pathpicker.NewState("~/workspaces")
 	defer dlgState.Close()
-	open := true
-	dlgBuilds := 0
-	ttDlg := newEnTester(func(c *ui.Context) {
-		dlgBuilds++
-		c.Key("idle-dlg")
-		pathpicker.PathPickerDialog(c, &open, dlgState, pathpicker.DialogOptions{
+	open := ui.NewSignal(true)
+	ttDlg := newEnTester(t, func() {
+		pathpicker.PathPickerDialog(open, dlgState, pathpicker.DialogOptions{
 			Options: pathpicker.Options{
 				HomePath:        "~",
 				OnLoadDirectory: fs.load(dlgState),
@@ -1430,11 +1406,11 @@ func TestIdleZeroFrameChurnDistinguishingCaretBlink(t *testing.T) {
 		})
 	}, 900, 640)
 	ttDlg.Advance(300 * time.Millisecond)
-	focusedBefore := dlgBuilds
+	focusedBefore := ttDlg.Stats().Frames
 	ttDlg.Advance(3 * time.Second)
-	focusedDelta := dlgBuilds - focusedBefore
+	focusedDelta := ttDlg.Stats().Frames - focusedBefore
 	if focusedDelta > 15 {
-		t.Fatalf("focused dialog spun beyond SDK caret-blink cadence: %d builds in 3s", focusedDelta)
+		t.Fatalf("focused dialog spun beyond SDK caret-blink cadence: %d frames in 3s", focusedDelta)
 	}
 
 	// Move focus away from the text input (Tab to non-text control / clear caret) and verify 0 frames.
@@ -1446,10 +1422,10 @@ func TestIdleZeroFrameChurnDistinguishingCaretBlink(t *testing.T) {
 		}
 	}
 	ttDlg.Advance(300 * time.Millisecond)
-	unfocusedBefore := dlgBuilds
+	unfocusedBefore := ttDlg.Stats().Frames
 	ttDlg.Advance(3 * time.Second)
-	if dlgBuilds != unfocusedBefore || ttDlg.FramePending() {
-		t.Fatalf("open dialog without text caret requested spontaneous frames: before=%d after=%d pending=%v", unfocusedBefore, dlgBuilds, ttDlg.FramePending())
+	if ttDlg.Stats().Frames != unfocusedBefore || ttDlg.Timers() != 0 {
+		t.Fatalf("open dialog without text caret requested spontaneous frames: before=%d after=%d pending=%v", unfocusedBefore, ttDlg.Stats().Frames, ttDlg.Timers() != 0)
 	}
 }
 
@@ -1472,9 +1448,8 @@ func BenchmarkLargeDirectoryBrowserRebuild(b *testing.B) {
 			})
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key("bench-browser")
-		pathpicker.Browser(c, state, opts)
+	tt := newEnTester(b, func() {
+		pathpicker.Browser(state, opts)
 	}, 780, 540)
 	tt.Frame()
 
@@ -1490,12 +1465,11 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 	fs := newFakeFS()
 	state := pathpicker.NewState("~/workspaces")
 	defer state.Close()
-	open := true
+	open := ui.NewSignal(true)
 	cancels := 0
 
-	tt := newEnTester(func(c *ui.Context) {
-		c.Key("dlg")
-		pathpicker.PathPickerDialog(c, &open, state, pathpicker.DialogOptions{
+	tt := newEnTester(t, func() {
+		pathpicker.PathPickerDialog(open, state, pathpicker.DialogOptions{
 			Options: pathpicker.Options{
 				HomePath:        "~",
 				OnLoadDirectory: fs.load(state),
@@ -1512,7 +1486,7 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 	if !ok {
 		t.Fatal("expected top-right '?' HelpTip trigger in PathPickerDialog")
 	}
-	tt.ClickAt(helpBtn.Bounds.X+helpBtn.Bounds.W/2, helpBtn.Bounds.Y+helpBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: helpBtn.Bounds.X + helpBtn.Bounds.W/2, Y: helpBtn.Bounds.Y + helpBtn.Bounds.H/2})
 	tt.Frame()
 
 	for _, want := range []string{"Navigation & Shortcuts", "Navigation", "Selection & Tips", "Move selection", "Open folder", "Reveal hidden dotfiles"} {
@@ -1527,7 +1501,7 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 	if tt.HasText("Move selection") {
 		t.Fatal("first Escape must close HelpTip popover")
 	}
-	if !open || cancels != 0 {
+	if !open.Peek() || cancels != 0 {
 		t.Fatalf("first Escape must not dismiss PathPickerDialog: open=%v cancels=%d", open, cancels)
 	}
 
@@ -1539,23 +1513,22 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if tt.HasText("Move selection") || !open || cancels != 0 {
+	if tt.HasText("Move selection") || !open.Peek() || cancels != 0 {
 		t.Fatalf("Escape after F1 must close only HelpTip: open=%v cancels=%d", open, cancels)
 	}
 
 	// Second Escape now cancels PathPickerDialog exactly once.
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if open || cancels != 1 {
+	if open.Peek() || cancels != 1 {
 		t.Fatalf("second Escape must cancel dialog once: open=%v cancels=%d", open, cancels)
 	}
 
 	// 2. Titleless Browser fallback places '?' in breadcrumb toolbar and Esc closes only HelpTip.
 	stInline := pathpicker.NewState("~/workspaces")
 	defer stInline.Close()
-	ttInline := newEnTester(func(c *ui.Context) {
-		c.Key("inline-browser")
-		pathpicker.Browser(c, stInline, pathpicker.Options{
+	ttInline := newEnTester(t, func() {
+		pathpicker.Browser(stInline, pathpicker.Options{
 			HomePath:        "~",
 			OnLoadDirectory: fs.load(stInline),
 		})
@@ -1564,7 +1537,7 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 	if !ok {
 		t.Fatal("expected trailing breadcrumb '?' HelpTip in titleless Browser")
 	}
-	ttInline.ClickAt(inlineHelp.Bounds.X+inlineHelp.Bounds.W/2, inlineHelp.Bounds.Y+inlineHelp.Bounds.H/2)
+	ttInline.ClickAt(ui.Point{X: inlineHelp.Bounds.X + inlineHelp.Bounds.W/2, Y: inlineHelp.Bounds.Y + inlineHelp.Bounds.H/2})
 	ttInline.Frame()
 	if !ttInline.HasText("Move selection") {
 		t.Fatal("expected titleless Browser HelpTip to open")
@@ -1576,13 +1549,12 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 	}
 
 	// 3. PathInput completion popover: hover '?' + Esc closes ONLY help; F1 opens keyboard help.
-	val := "~/workspaces/"
+	val := ui.NewSignal("~/workspaces/")
 	stInput := pathpicker.NewState("~/workspaces")
 	defer stInput.Close()
-	ttInput := newEnTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			c.Key("path-in")
-			pathpicker.PathInput(c, &val, stInput, pathpicker.InputOptions{
+	ttInput := newEnTester(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
+			pathpicker.PathInput(val, stInput, pathpicker.InputOptions{
 				Label: "Workspace Path",
 				Options: pathpicker.Options{
 					HomePath:        "~",
@@ -1596,7 +1568,7 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 	if !ok {
 		t.Fatal("expected PathInput combobox")
 	}
-	ttInput.ClickAt(cb.Bounds.X+cb.Bounds.W-16, cb.Bounds.Y+cb.Bounds.H/2)
+	ttInput.ClickAt(ui.Point{X: cb.Bounds.X + cb.Bounds.W - 16, Y: cb.Bounds.Y + cb.Bounds.H/2})
 	ttInput.Frame()
 	if !ttInput.HasText("mila-ui") {
 		t.Fatal("expected completion popover open with entries")
@@ -1605,7 +1577,7 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 	if !ok {
 		t.Fatal("expected compact '?' HelpTip inside PathInput popover header")
 	}
-	ttInput.Move(popHelp.Bounds.X+popHelp.Bounds.W/2, popHelp.Bounds.Y+popHelp.Bounds.H/2)
+	ttInput.MoveTo(ui.Point{X: popHelp.Bounds.X + popHelp.Bounds.W/2, Y: popHelp.Bounds.Y + popHelp.Bounds.H/2})
 	ttInput.Advance(250 * time.Millisecond)
 	if !ttInput.HasText("Move selection") {
 		t.Fatal("hovering '?' inside PathInput completion popover must open help card")
@@ -1620,7 +1592,7 @@ func TestHelpTipDisclosureInBrowserAndDialog(t *testing.T) {
 		t.Fatal("first Escape must keep PathInput completion popover open")
 	}
 	// Keyboard F1 opens help inside PathInput without closing completion popover, and Esc returns to input.
-	ttInput.Move(4, 4)
+	ttInput.MoveTo(ui.Point{X: 4, Y: 4})
 	ttInput.Frame()
 	ttInput.Key(0, ui.KeyF1)
 	ttInput.Frame()
@@ -1650,9 +1622,8 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 		var created []pathpicker.CreateRequest
 		var confirmed []pathpicker.ConfirmEvent
 
-		tt := newEnTester(func(c *ui.Context) {
-			c.Key("browser")
-			pathpicker.Browser(c, state, pathpicker.Options{
+		tt := newEnTester(t, func() {
+			pathpicker.Browser(state, pathpicker.Options{
 				CreatePolicy:    pathpicker.CreateExplicit,
 				HomePath:        "~",
 				OnLoadDirectory: fs.load(state),
@@ -1693,7 +1664,7 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 		if !ok || createBtn.Disabled {
 			t.Fatalf("expected enabled Create folder \"nope\" button on missing path card: ok=%v btn=%+v", ok, createBtn)
 		}
-		tt.ClickAt(createBtn.Bounds.X+createBtn.Bounds.W/2, createBtn.Bounds.Y+createBtn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: createBtn.Bounds.X + createBtn.Bounds.W/2, Y: createBtn.Bounds.Y + createBtn.Bounds.H/2})
 		tt.Frame()
 		if len(created) != 1 || created[0].ParentPath != "~/workspaces" || created[0].Name != "nope" || created[0].FullPath != "~/workspaces/nope" {
 			t.Fatalf("explicit create request mismatch: %+v", created)
@@ -1721,9 +1692,8 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 				fs := newFakeFS()
 				state := pathpicker.NewState("~/workspaces")
 				defer state.Close()
-				tt := newEnTester(func(c *ui.Context) {
-					c.Key("browser")
-					pathpicker.Browser(c, state, pathpicker.Options{
+				tt := newEnTester(t, func() {
+					pathpicker.Browser(state, pathpicker.Options{
 						CreatePolicy:    tc.policy,
 						HomePath:        "~",
 						OnLoadDirectory: fs.load(state),
@@ -1748,9 +1718,8 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 		state := pathpicker.NewState("~/workspaces")
 		defer state.Close()
 
-		tt := newEnTester(func(c *ui.Context) {
-			c.Key("browser")
-			pathpicker.Browser(c, state, pathpicker.Options{
+		tt := newEnTester(t, func() {
+			pathpicker.Browser(state, pathpicker.Options{
 				HomePath:        "~",
 				OnLoadDirectory: fs.load(state),
 			})
@@ -1766,7 +1735,7 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 		if !ok {
 			t.Fatal("missing Up to parent directory button")
 		}
-		tt.ClickAt(upBtn.Bounds.X+upBtn.Bounds.W/2, upBtn.Bounds.Y+upBtn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: upBtn.Bounds.X + upBtn.Bounds.W/2, Y: upBtn.Bounds.Y + upBtn.Bounds.H/2})
 		tt.Frame()
 		if state.CurrentPath() != "~/workspaces" {
 			t.Fatalf("after Up, CurrentPath = %q, want ~/workspaces", state.CurrentPath())
@@ -1782,9 +1751,8 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 		defer state.Close()
 		var created []pathpicker.CreateRequest
 
-		tt := newEnTester(func(c *ui.Context) {
-			c.Key("browser")
-			pathpicker.Browser(c, state, pathpicker.Options{
+		tt := newEnTester(t, func() {
+			pathpicker.Browser(state, pathpicker.Options{
 				CreatePolicy:    pathpicker.CreateExplicit,
 				PathStyle:       pathpicker.PathStylePOSIX,
 				HomePath:        "~",
@@ -1811,7 +1779,7 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 		if !ok || createBtn.Disabled {
 			t.Fatalf("expected enabled Create folder \"new \" button: ok=%v btn=%+v", ok, createBtn)
 		}
-		tt.ClickAt(createBtn.Bounds.X+createBtn.Bounds.W/2, createBtn.Bounds.Y+createBtn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: createBtn.Bounds.X + createBtn.Bounds.W/2, Y: createBtn.Bounds.Y + createBtn.Bounds.H/2})
 		tt.Frame()
 		if len(created) != 1 || created[0].Name != "new " || created[0].FullPath != "~/workspaces/new " {
 			t.Fatalf("trailing-space POSIX create request trimmed unexpectedly: %+v", created)
@@ -1835,9 +1803,8 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 				var pendingCreates []pathpicker.CreateRequest
 				holdLoads := false
 
-				tt := newEnTester(func(c *ui.Context) {
-					c.Key("browser")
-					pathpicker.Browser(c, state, pathpicker.Options{
+				tt := newEnTester(t, func() {
+					pathpicker.Browser(state, pathpicker.Options{
 						CreatePolicy: pathpicker.CreateExplicit,
 						HomePath:     "~",
 						OnLoadDirectory: func(req pathpicker.LoadRequest) {
@@ -1860,7 +1827,7 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 				if !ok || createBtn.Disabled {
 					t.Fatalf("expected enabled Create folder button: ok=%v btn=%+v", ok, createBtn)
 				}
-				tt.ClickAt(createBtn.Bounds.X+createBtn.Bounds.W/2, createBtn.Bounds.Y+createBtn.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: createBtn.Bounds.X + createBtn.Bounds.W/2, Y: createBtn.Bounds.Y + createBtn.Bounds.H/2})
 				tt.Frame()
 				if len(pendingCreates) != 1 {
 					t.Fatalf("expected 1 in-flight create request, got %d", len(pendingCreates))
@@ -1872,7 +1839,7 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 				if !ok || refreshBtn.Disabled {
 					t.Fatalf("expected enabled Refresh button: ok=%v btn=%+v", ok, refreshBtn)
 				}
-				tt.ClickAt(refreshBtn.Bounds.X+refreshBtn.Bounds.W/2, refreshBtn.Bounds.Y+refreshBtn.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: refreshBtn.Bounds.X + refreshBtn.Bounds.W/2, Y: refreshBtn.Bounds.Y + refreshBtn.Bounds.H/2})
 				tt.Frame()
 				if len(pendingLoads) != 1 {
 					t.Fatalf("expected 1 in-flight refresh load request, got %d", len(pendingLoads))
@@ -1939,13 +1906,12 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 				state := pathpicker.NewState("~/workspaces")
 				defer state.Close()
 				var pendingCreates []pathpicker.CreateRequest
-				disabled := false
-				hidden := false
+				disabled := ui.NewSignal(false)
+				hidden := ui.NewSignal(false)
 
-				tt := newEnTester(func(c *ui.Context) {
-					ui.Box(c).Disabled(disabled).Hidden(hidden).Children(func() {
-						c.Key("browser")
-						pathpicker.Browser(c, state, pathpicker.Options{
+				tt := newEnTester(t, func() {
+					ui.Box().Disabled(disabled).Hidden(hidden).Children(func() {
+						pathpicker.Browser(state, pathpicker.Options{
 							CreatePolicy:    pathpicker.CreateExplicit,
 							HomePath:        "~",
 							OnLoadDirectory: fs.load(state),
@@ -1963,7 +1929,7 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 				if !ok || createBtn.Disabled {
 					t.Fatalf("expected enabled Create folder button: ok=%v btn=%+v", ok, createBtn)
 				}
-				tt.ClickAt(createBtn.Bounds.X+createBtn.Bounds.W/2, createBtn.Bounds.Y+createBtn.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: createBtn.Bounds.X + createBtn.Bounds.W/2, Y: createBtn.Bounds.Y + createBtn.Bounds.H/2})
 				tt.Frame()
 				if len(pendingCreates) != 1 {
 					t.Fatalf("expected 1 in-flight create request, got %d", len(pendingCreates))
@@ -1971,13 +1937,14 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 
 				switch mode {
 				case "disabled_ancestor":
-					disabled = true
+					disabled.Set(true)
+					tt.Frame()
 					tt.Frame()
 				case "window_hidden":
 					tt.SetWindowHidden(true)
 					tt.Frame()
 				case "hidden_route":
-					hidden = true
+					hidden.Set(true)
 					tt.Frame()
 					tt.Frame()
 				}
@@ -1993,8 +1960,8 @@ func TestMissingPathExplicitCreationAndParentHighlightRestore(t *testing.T) {
 					t.Fatalf("%s did not invalidate in-flight missing-directory create request", mode)
 				}
 
-				disabled = false
-				hidden = false
+				disabled.Set(false)
+				hidden.Set(false)
 				tt.SetWindowHidden(false)
 				tt.Frame()
 				if !tt.HasText("Path does not exist") {

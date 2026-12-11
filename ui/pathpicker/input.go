@@ -1,14 +1,13 @@
 package pathpicker
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,217 +16,151 @@ import (
 // completion popover and a joined trailing browse trigger that
 // opens [PathPickerDialog].
 //
-// Bind value to a caller-owned *string and retain state on the window model.
-// An edit writes its resolved path to *value before notifying OnChange.
+// Bind value to a caller-owned *ui.Signal[string] and retain state on the window model.
+// An edit writes its resolved path to value before notifying OnChange.
 // A separator that completes a directory reports the completed path once.
-// Mounting with an empty *value leaves the form field untouched while keeping
+// Mounting with an empty value leaves the form field untouched while keeping
 // the default browse directory ready for completion or the modal dialog.
 // Navigating inside the browse dialog operates on an isolated draft state so
-// cancelling never mutates *value; only explicit confirmation writes back.
-// Passing a nil value or nil state returns an empty element.
-func PathInput(c *ui.Context, value *string, state *State, o InputOptions) ui.Element {
-	if value == nil || state == nil {
+// cancelling never mutates value; only explicit confirmation writes back.
+// ValueFunc and StateFunc take precedence, including when they return nil.
+// A missing source leaves the picker unmounted.
+func PathInput(value *ui.Signal[string], state *State, o InputOptions) ui.Element {
+	if state == nil && o.StateFunc == nil || value == nil && o.ValueFunc == nil {
 		return ui.Element{}
 	}
-	tok := theme.TokensOf(c)
-	highContrast := tok.HighContrast || c.Preferences().HighContrast
-	reduced := motion.Reduced(c, o.ReduceMotion)
-
-	state.readInput(*value)
-
-	// Wrap OnConfirm so selecting an item writes straight back to *value and notifies host.
-	inputOpts := o.Options
-	inputOpts.OnConfirm = func(ev ConfirmEvent) {
-		state.inputText = ev.Path
-		state.lastInputText = ev.Path
-		state.relativeBaseDir = ""
-		state.publishInput(value, o.OnChange)
-		if o.OnConfirm != nil {
-			o.OnConfirm(ev)
-		}
-	}
-
-	size := button.Medium
-	if o.Compact {
-		size = button.Small
-	}
-
-	controlH := size.Height()
-	frame := ui.Row(c).FillWidth().MinWidth(0).Height(controlH).AlignItems(ui.Center).Gap(0)
-	frame.Disabled(o.Disabled || c.WindowHidden() || clipped(frame)).DimDisabled(false)
-	mount.Bind(c, frame, "pathinput-owner", state, (*State).dismissTransient)
-	o.Disabled = frame.IsDisabled()
-	inputOpts.Disabled = o.Disabled
-	if o.Disabled || o.ReadOnly {
-		state.inputText, state.lastInputText = *value, *value
-	}
-	sess := prepareSession(state, inputOpts, true)
-	// A directory loader can also replace the binding during preparation.
-	if !o.Disabled && !o.ReadOnly {
-		state.publishEdit(value, o.OnChange)
-	}
-	tok.ApplyControl(frame)
-
-	if o.ReadOnly {
-		frame.Background(ui.Transparent)
-	}
-	isInvalid := o.Invalid || (sess.target.NotFound && *value != "")
-	edge := tok.Border.Control
-	switch {
-	case frame.IsDisabled():
-		edge = tok.Disabled.Border
-		if !o.ReadOnly {
-			frame.Background(tok.Disabled.Surface)
-		}
-	case o.Invalid:
-		edge = tok.Status.Danger.Mark
-	case sess.target.NotFound && *value != "":
-		edge = tok.Status.Warning.Border
-	case sess.target.WillCreate && *value != "":
-		edge = tok.Status.Info.Border
-	case highContrast:
-		edge = tok.Border.Strong
-	}
-	frame.BorderColor(edge)
-	oledControl(tok, frame, true, frame.FocusWithin(), tok.Radius.Control)
-
-	var editorFocused bool
-	var composing bool
-
-	frame.Children(func() {
-		// Leading semantic icon.
-		leadIcon := icons.FolderOpen()
-		leadColor := tok.Text.Muted
-		if frame.IsDisabled() {
-			leadColor = tok.Disabled.Icon
-		} else if sess.target.WillCreate && *value != "" {
-			leadIcon = icons.FolderPlus()
-			leadColor = tok.Status.Info.Mark
-		} else if sess.target.NotFound && *value != "" {
-			leadIcon = icons.FolderX()
-			leadColor = tok.Status.Warning.Mark
-		} else if o.Mode == ModeFile {
-			leadIcon = icons.File()
-		}
-		ui.Box(c).PaddingStart(10).PaddingEnd(6).Shrink(0).Center().AccessHidden(true).Children(func() {
-			ui.Icon(c, leadIcon).Size(15, 15).TextColor(leadColor)
+	root := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0))
+	g := mountGate(root)
+	key, current := trackOwner(func() owner { return owner{state: source(state, o.StateFunc), value: source(value, o.ValueFunc)} })
+	root.Children(func() {
+		ui.DynamicOn(key.Get, func(id owner) {
+			if id.value == nil || id.state == nil {
+				return
+			}
+			h := bind(g, id, current, o)
+			h.field()
 		})
-
-		placeholder := o.Placeholder
-		if placeholder == "" {
-			if o.Mode == ModeFile {
-				placeholder = i18n.Text(c, "pathPickerPathInputPlaceholderFile", nil)
-			} else {
-				placeholder = i18n.Text(c, "pathPickerPathInputPlaceholderDir", nil)
-			}
-		}
-		label := o.Label
-		if label == "" {
-			label = placeholder
-		}
-
-		c.Key("path-field")
-		// Promote native text only when its change notice is delivered.
-		// A late ancestor disable can discard the edit before that point.
-		editText := state.inputText
-		ed := input.Input(c, &editText, input.Options{
-			Size: size, Appearance: input.Borderless, Label: label, Placeholder: placeholder,
-			Disabled: o.Disabled, ReadOnly: o.ReadOnly, Invalid: isInvalid,
-		}).Bind(&state.inputHandle).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Label).
-			SelectionColor(tok.Selection.TextSurface).Role(ui.RoleComboBox).
-			AutoComplete(ui.AutoCompleteList).Expanded(state.popupOpen)
-		if frame.IsDisabled() {
-			ed.TextColor(tok.Disabled.Text)
-		}
-		state.applyPendingSelection(ed)
-		editorFocused = ed.Focused()
-		composing = ed.Composing()
-		selStart, selEnd := ed.TextSelection()
-		if o.ReadOnly {
-			state.compositionEnter = noEnter
-			state.pendingTab = directoryShortcut{}
-		} else {
-			sess.applyPendingTab(ed, &editText, state, inputOpts)
-			bindEditorKeys(ed, &state.compositionEnter, &state.popupOpen, func(k ui.TextKey) bool {
-				return sess.handleTextKey(k, state, inputOpts, selStart, selEnd, true)
-			}, func() {
-				if *value == state.externalValue {
-					sess.submit(state, inputOpts, true)
-				}
-			}, func(allowDrill bool) {
-				if *value == state.externalValue && !ed.IsDisabled() && !clipped(ed) {
-					state.inputText = editText
-					sess.resolveEditorEdit(ed, state, inputOpts, true, allowDrill)
-					state.publishEdit(value, o.OnChange)
-				}
-			})
-		}
-
-		// Compact inline status indicator inside the field when creating or missing.
-		if !frame.IsDisabled() && *value != "" {
-			if sess.target.WillCreate {
-				c.Key("create-pill")
-				tag.Tag(c, i18n.Text(c, "pathPickerCreateConfirm", nil), tag.Options{
-					Size:  tag.TagMicro,
-					Icon:  icons.Plus(),
-					Color: tok.Status.Info.Mark,
-				}).Height(20).Padding(0, 6).MarginEnd(4).Gap(3).
-					Background(neutralFace(tok, tok.Status.Info.Surface)).
-					Border(theme.BorderWidthBase, tok.Status.Info.Border).
-					Tooltip(i18n.Text(c, "pathPickerWillCreateHint", nil))
-			} else if sess.target.NotFound {
-				c.Key("missing-pill")
-				ui.Box(c).Size(20, 20).MarginEnd(4).Shrink(0).Center().
-					Tooltip(i18n.Text(c, "pathPickerNotFound", nil)).Children(func() {
-					ui.Icon(c, icons.TriangleAlert()).Size(13, 13).TextColor(tok.Status.Warning.Mark).AccessHidden(true)
-				})
-			}
-		}
-
-		// Joined trailing browse button launching PathPickerDialog.
-		if !o.HideBrowseButton {
-			divider.Divider(c, divider.Options{Orientation: ui.Vertical, Hairline: true, Length: controlH - 12, Decorative: true}).
-				Background(dividerColor(tok, highContrast))
-			c.Key("browse-trigger")
-			browseLabel := i18n.Text(c, "pathPickerBrowse", nil)
-			btn := button.Button(c, browseLabel, button.Options{Icon: icons.FolderOpen(), Style: button.Style{
-				Size: button.Compact, Variant: button.Quiet, IconOnly: o.Compact, Disabled: o.Disabled, ReduceMotion: reduced,
-			}}).Tooltip(browseLabel).Height(controlH - 2)
-			onVisibleClick(btn, state.OpenDialog)
-		}
-		state.renderBrowseDialog(c, frame, *value, o, sess.style, inputOpts.OnConfirm)
 	})
+	return root
+}
 
-	if !frame.IsDisabled() && frame.FocusWithin() && !tok.Traits.StrokeElevation {
-		tok.ApplyFocusRing(frame.ZIndex(1), isInvalid)
-	}
+func (h *binding) field() {
+	c, state, value := h.c, h.state, h.value
+	frame := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(func() float32 { return h.view.Get().size().Height() }), s.Align(s.Center)).Disabled(func() bool { return h.view.Get().Disabled }).DimDisabled(false)
+	h.control(frame)
+	frame.Children(func() {
+		ui.DynamicOn(h.view.Get, func(v *view) {
+			o, sess, tok := v.InputOptions, &v.sess, *v.tok
+			// Leading semantic icon.
+			leadIcon := icons.FolderOpen()
+			leadColor := tok.Text.Muted
+			if o.Disabled {
+				leadColor = tok.Disabled.Icon
+			} else if sess.target.WillCreate && value.Peek() != "" {
+				leadIcon = icons.FolderPlus()
+				leadColor = tok.Status.Info.Mark
+			} else if sess.target.NotFound && value.Peek() != "" {
+				leadIcon = icons.FolderX()
+				leadColor = tok.Status.Warning.Mark
+			} else if o.Mode == ModeFile {
+				leadIcon = icons.File()
+			}
+			ui.Box().Style(s.PaddingStart(10), s.PaddingEnd(6), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(func() {
+				ui.Icon(leadIcon).Style(s.Width(15), s.Height(15), s.TextColor(leadColor))
+			})
+		})
+		h.mountEditor(false)
+		ui.DynamicOn(h.view.Get, func(v *view) {
+			o, sess, tok := v.InputOptions, &v.sess, *v.tok
+			controlH, highContrast, reduced := v.size().Height(), v.high, v.reduced
+			// Compact inline status indicator inside the field when creating or missing.
+			if !o.Disabled && value.Peek() != "" {
+				if sess.target.WillCreate {
+					tag.Tag(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateConfirm", nil), tag.Options{
+						Size:  tag.TagMicro,
+						Icon:  icons.Plus(),
+						Color: tok.Status.Info.Mark,
+					}).Style(s.Height(20), s.Padding(0, 6), s.MarginEnd(4), s.Gap(3), s.Background(neutralFace(tok, tok.Status.Info.Surface)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Status.Info.Border)).
+						Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerWillCreateHint", nil))
+				} else if sess.target.NotFound {
+					ui.Box().Style(s.Width(20), s.Height(20), s.MarginEnd(4), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).
+						Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNotFound", nil)).Children(func() {
+						ui.Icon(icons.TriangleAlert()).Style(s.Width(13), s.Height(13), s.TextColor(tok.Status.Warning.Mark)).AccessHidden(true)
+					})
+				}
+			}
 
-	// Reconcile completion popover open/dismiss lifecycle.
-	canOpenPopup := !o.Disabled && !o.ReadOnly && !state.dialogOpen && (!composing || state.popupOpen) && editorFocused && frame.InView()
-	if !canOpenPopup {
-		state.popupOpen = false
-		state.popupWasOpen = false
-		state.helpOpen = false
-		state.keyboardHelpOpen = false
-	} else {
-		// Detect outside-click dismissal from native PopoverBase.
-		if state.popupWasOpen && !state.popupOpen && state.inputText == state.lastInputText {
+			// Joined trailing browse button launching PathPickerDialog.
+			if !o.HideBrowseButton {
+				divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: controlH - 12, Decorative: true}).Style(s.Background(dividerColor(tok, highContrast)))
+
+				browseLabel := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerBrowse", nil)
+				btn := button.Button(browseLabel, button.Options{Icon: icons.FolderOpen(), Style: button.Style{
+					Size: button.Compact, Variant: button.Quiet, IconOnly: o.Compact, Disabled: o.Disabled, ReduceMotion: reduced,
+				}}).Tooltip(browseLabel).Style(s.Height(controlH - 2))
+				o.host.click(btn, state.OpenDialog)
+			}
+		})
+	})
+	ui.Watch(func() bool {
+		v := h.view.Get()
+		return h.editor.Focused() && !v.Disabled && !v.ReadOnly && !h.browse.Get() && !(state.popupDismissed && state.dismissedText == state.inputText)
+	}, func(open, _ bool) {
+		state.popupOpen = open
+		h.popup.Set(open)
+		if !open {
+			state.helpOpen = false
+			h.help.Set(false)
+		}
+	})
+	renderPathCompletionPopover(h, frame)
+	h.attached()
+}
+
+func (h *binding) attached() {
+	state := h.state
+	ui.Show(h.browse, func() {
+		v := h.view.Peek()
+		draft := state.ensureDialogDraft(h.value.Peek(), v.sess.style)
+		opts := h.opts.Options
+		opts.TitleFunc = func() string {
+			v := h.view.Get()
+			if v.DialogTitle != "" {
+				return v.DialogTitle
+			}
+			return v.Title
+		}
+		opts.OnCancel = func() {
+			if h.allowed() {
+				state.CloseDialog()
+				if h.opts.OnCancel != nil {
+					h.opts.OnCancel()
+				}
+			}
+		}
+		opts.OnConfirm = func(ev ConfirmEvent) {
+			if !h.allowed() {
+				return
+			}
+			state.showHidden = draft.showHidden
+			state.currentDir = ev.Path
+			if !ev.IsDir {
+				if parent, ok := pathcore.Parent(ev.Path, draft.style); ok {
+					state.currentDir = parent
+				}
+			}
 			state.popupDismissed = true
-			state.dismissedText = state.inputText
+			state.dismissedText = ev.Path
+			state.CloseDialog()
+			h.confirm(ev)
 		}
-		if state.popupDismissed && state.dismissedText == state.inputText {
-			state.popupOpen = false
-			state.popupWasOpen = false
-		} else {
-			state.popupOpen = true
-			state.popupWasOpen = true
+		id := owner{state: draft, open: h.browse}
+		current := func() owner {
+			if h.current() != h.owner || !state.dialogOpen || h.value.Peek() != state.externalValue {
+				return owner{}
+			}
+			return id
 		}
-	}
-
-	// Render anchored completion popover.
-	if state.popupOpen {
-		renderPathCompletionPopover(c, frame, state, o.MaxSuggestions, inputOpts, tok, &sess, reduced, highContrast)
-	}
-
-	return frame
+		mountDialog(h.gate, id, current, DialogOptions{Options: opts})
+	})
 }

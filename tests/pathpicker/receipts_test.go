@@ -14,8 +14,8 @@ func TestDirectoryResultsStayWithRequestingPicker(t *testing.T) {
 		state := pathpicker.NewState(dir)
 		t.Cleanup(state.Close)
 		var req pathpicker.LoadRequest
-		tt := newEnTester(func(c *ui.Context) {
-			pathpicker.Browser(c, state, pathpicker.Options{
+		tt := newEnTester(t, func() {
+			pathpicker.Browser(state, pathpicker.Options{
 				OnLoadDirectory: func(r pathpicker.LoadRequest) { req = r },
 			})
 		}, 780, 540)
@@ -56,8 +56,8 @@ func TestCreateResultsStayWithRequestingPicker(t *testing.T) {
 		t.Cleanup(state.Close)
 		var req pathpicker.CreateRequest
 		fs := newFakeFS()
-		tt := newEnTester(func(c *ui.Context) {
-			pathpicker.Browser(c, state, pathpicker.Options{
+		tt := newEnTester(t, func() {
+			pathpicker.Browser(state, pathpicker.Options{
 				OnLoadDirectory:   fs.load(state),
 				OnCreateDirectory: func(r pathpicker.CreateRequest) { req = r },
 			})
@@ -110,8 +110,8 @@ func TestCreateAndRefreshReceiptsPreserveConfirmedFolder(t *testing.T) {
 			var loads []pathpicker.LoadRequest
 			load := func(req pathpicker.LoadRequest) { loads = append(loads, req) }
 			var create pathpicker.CreateRequest
-			tt := newEnTester(func(c *ui.Context) {
-				pathpicker.Browser(c, state, pathpicker.Options{
+			tt := newEnTester(t, func() {
+				pathpicker.Browser(state, pathpicker.Options{
 					OnLoadDirectory:   load,
 					OnCreateDirectory: func(req pathpicker.CreateRequest) { create = req },
 				})
@@ -148,7 +148,7 @@ func TestCreateAndRefreshReceiptsPreserveConfirmedFolder(t *testing.T) {
 			checkListing := func(sibling string) {
 				t.Helper()
 				tt.Frame()
-				row, ok := tt.AccessByRole(ui.RoleOption, "archive")
+				row, ok := tt.AccessByRole(ui.RoleListItem, "archive")
 				if !ok || !row.Selected || !tt.HasText(sibling) {
 					t.Fatalf("expected selected archive beside %q, texts=%v", sibling, tt.Texts())
 				}
@@ -185,11 +185,11 @@ func TestPathInputRoutesBrowseDialogResults(t *testing.T) {
 			const dir = "~/workspaces"
 			state := pathpicker.NewState(dir)
 			defer state.Close()
-			value := dir + "/"
+			value := ui.NewSignal(dir + "/")
 			var loads []pathpicker.LoadRequest
 			var create pathpicker.CreateRequest
-			tt := newEnTester(func(c *ui.Context) {
-				pathpicker.PathInput(c, &value, state, pathpicker.InputOptions{
+			tt := newEnTester(t, func() {
+				pathpicker.PathInput(value, state, pathpicker.InputOptions{
 					Options: pathpicker.Options{
 						OnLoadDirectory:   func(r pathpicker.LoadRequest) { loads = append(loads, r) },
 						OnCreateDirectory: func(r pathpicker.CreateRequest) { create = r },
@@ -268,7 +268,7 @@ func TestPathInputRoutesBrowseDialogResults(t *testing.T) {
 				t.Fatal("parent did not forward the dialog's create result")
 			}
 			tt.Frame()
-			if !tt.HasText("archive") || tt.HasText("Create") || value != dir+"/" {
+			if !tt.HasText("archive") || tt.HasText("Create") || value.Peek() != dir+"/" {
 				t.Fatal("dialog did not display the new folder without changing the form value")
 			}
 			created.RequestID = create.RequestID
@@ -286,8 +286,8 @@ func TestPathlessReceiptAndSpacedFolderName(t *testing.T) {
 	defer state.Close()
 	var loads int
 	var req pathpicker.CreateRequest
-	tt := newEnTester(func(c *ui.Context) {
-		pathpicker.Browser(c, state, pathpicker.Options{OnLoadDirectory: func(r pathpicker.LoadRequest) {
+	tt := newEnTester(t, func() {
+		pathpicker.Browser(state, pathpicker.Options{OnLoadDirectory: func(r pathpicker.LoadRequest) {
 			loads++
 			if !state.ApplyDirectoryResult(pathpicker.DirectoryResult{RequestID: r.RequestID, Entries: []pathpicker.Entry{{Name: "readme", IsDir: true}}}) {
 				t.Fatal("receipt refused")
@@ -316,7 +316,7 @@ func TestBrowserReloadsDirectoryWhenReturningBeforeReceipt(t *testing.T) {
 	fs.dirs[a] = []pathpicker.Entry{{Name: "first", IsDir: true}}
 	s := pathpicker.NewState(a)
 	defer s.Close()
-	tt := newEnTester(func(c *ui.Context) { pathpicker.Browser(c, s, pathpicker.Options{OnLoadDirectory: fs.load(s)}) }, 780, 540)
+	tt := newEnTester(t, func() { pathpicker.Browser(s, pathpicker.Options{OnLoadDirectory: fs.load(s)}) }, 780, 540)
 	if len(fs.reqs) != 1 || !fs.deliver(s, fs.reqs[0]) {
 		t.Fatal("missing initial request")
 	}

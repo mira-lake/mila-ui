@@ -22,16 +22,16 @@ func TestBrowserRendersRowsOnFirstFrameAfterFilterShrink(t *testing.T) {
 		entries[i] = pathpicker.Entry{Name: fmt.Sprintf("file-%03d%s", i, ext)}
 	}
 	state.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: dir, Entries: entries})
-	var extensions []string
-	tt := newEnTester(func(c *ui.Context) {
-		pathpicker.Browser(c, state, pathpicker.Options{Mode: pathpicker.ModeFile, AllowedExtensions: extensions})
+	extensions := ui.NewSignalFunc([]string(nil), nil)
+	tt := newEnTester(t, func() {
+		pathpicker.Browser(state, pathpicker.Options{Mode: pathpicker.ModeFile, AllowedExtensionsFunc: extensions.Get})
 	}, 780, 540)
 	focusOmnibar(t, tt)
 	tt.Key(0, ui.KeyUp)
 	if !tt.HasText("file-599.txt") {
 		t.Fatal("expected to reach the bottom of the long list")
 	}
-	extensions = []string{".md"}
+	extensions.Set([]string{".md"})
 	tt.Frame()
 	if !tt.HasText("file-049.md") || tt.HasText("file-599.txt") {
 		t.Fatalf("filtered rows were not visible immediately: %v", tt.Texts())
@@ -47,15 +47,15 @@ func TestBrowserRevealsActiveRowBelowInlineCreation(t *testing.T) {
 		entries[i] = pathpicker.Entry{Name: fmt.Sprintf("folder-%03d", i), IsDir: true}
 	}
 	state.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: dir, Entries: entries})
-	tt := newEnTester(func(c *ui.Context) {
-		pathpicker.Browser(c, state, pathpicker.Options{OnCreateDirectory: func(pathpicker.CreateRequest) {}})
+	tt := newEnTester(t, func() {
+		pathpicker.Browser(state, pathpicker.Options{OnCreateDirectory: func(pathpicker.CreateRequest) {}})
 	}, 780, 540)
 	state.BeginCreateFolder(strings.Repeat("invalid/", 8))
 	tt.Frame()
 	focusOmnibar(t, tt)
 	tt.Key(0, ui.KeyUp)
-	row, ok := tt.AccessByRole(ui.RoleOption, "folder-099")
-	viewport, visible := tt.AccessByRole(ui.RoleListBox, dir)
+	row, ok := tt.AccessByRole(ui.RoleListItem, "folder-099")
+	viewport, visible := tt.AccessByRole(ui.RoleList, dir)
 	if !ok || !row.Selected || !visible || row.Bounds.H == 0 ||
 		row.Bounds.Y+row.Bounds.H > viewport.Bounds.Y+viewport.Bounds.H {
 		t.Fatalf("last folder should be visible and selected with the create row mounted: row=%+v viewport=%+v", row, viewport)
@@ -66,18 +66,19 @@ func TestBrowserRefreshesCachedFiltersAndSiblingNames(t *testing.T) {
 	state := pathpicker.NewState("~/workspaces")
 	defer state.Close()
 	fs := newFakeFS()
-	extensions := []string{".md", ".go"}
+	extensions := ui.NewSignalFunc([]string{".md", ".go"}, nil)
 	opts := pathpicker.Options{
-		Mode:              pathpicker.ModeFile,
-		AllowedExtensions: extensions,
-		OnLoadDirectory:   fs.load(state),
-		OnCreateDirectory: func(pathpicker.CreateRequest) {},
+		Mode:                  pathpicker.ModeFile,
+		AllowedExtensionsFunc: extensions.Get,
+		OnLoadDirectory:       fs.load(state),
+		OnCreateDirectory:     func(pathpicker.CreateRequest) {},
 	}
-	tt := newEnTester(func(c *ui.Context) { pathpicker.Browser(c, state, opts) }, 780, 540)
+	tt := newEnTester(t, func() { pathpicker.Browser(state, opts) }, 780, 540)
 	if !tt.HasText("README.md") || tt.HasText("config.json") {
 		t.Fatal("initial extension filter did not select the Markdown file")
 	}
-	extensions[0] = ".json"
+	extensions.Peek()[0] = ".json"
+	extensions.Notify()
 	tt.Frame()
 	if tt.HasText("README.md") || !tt.HasText("config.json") {
 		t.Fatal("changing an extension in place left stale file matches")
@@ -112,7 +113,7 @@ func BenchmarkFolderDraftRebuild(b *testing.B) {
 	state.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "/projects", Entries: entries})
 	state.BeginCreateFolder("archive")
 	opts := pathpicker.Options{Mode: pathpicker.ModeFile, AllowedExtensions: []string{".md", ".go"}}
-	tt := ui.NewTester(func(c *ui.Context) { pathpicker.Browser(c, state, opts) }, 780, 540)
+	tt := newEnTester(b, func() { pathpicker.Browser(state, opts) }, 780, 540)
 	b.ReportAllocs()
 	for b.Loop() {
 		tt.Frame()
@@ -123,12 +124,13 @@ func TestPathStyleChangeReindexesLoadedSnapshot(t *testing.T) {
 	state := pathpicker.NewState("~")
 	defer state.Close()
 	state.ApplyDirectoryResult(pathpicker.DirectoryResult{Path: "~", Entries: []pathpicker.Entry{{Name: "Demo", IsDir: true}}})
+	style := ui.NewSignal(pathpicker.PathStylePOSIX)
 	opts := pathpicker.Options{
-		PathStyle:        pathpicker.PathStylePOSIX,
+		PathStyleFunc:    style.Get,
 		Favorites:        []pathpicker.Place{{Path: "~/demo"}},
 		OnToggleFavorite: func(string, bool) {},
 	}
-	tt := newEnTester(func(c *ui.Context) { pathpicker.Browser(c, state, opts) }, 780, 540)
+	tt := newEnTester(t, func() { pathpicker.Browser(state, opts) }, 780, 540)
 	favorite := func() bool {
 		_, ok := tt.AccessByRole(ui.RoleButton, "Remove from favorites Demo")
 		return ok
@@ -136,12 +138,12 @@ func TestPathStyleChangeReindexesLoadedSnapshot(t *testing.T) {
 	if favorite() {
 		t.Fatal("POSIX paths with different case matched")
 	}
-	opts.PathStyle = pathpicker.PathStyleWindows
+	style.Set(pathpicker.PathStyleWindows)
 	tt.Frame()
 	if !favorite() {
 		t.Fatal("switching to Windows kept the old case-sensitive index")
 	}
-	opts.PathStyle = pathpicker.PathStylePOSIX
+	style.Set(pathpicker.PathStylePOSIX)
 	tt.Frame()
 	if favorite() {
 		t.Fatal("switching back to POSIX kept the case-insensitive index")
@@ -152,14 +154,15 @@ func TestBrowserReloadsRetiredSnapshotOnReuse(t *testing.T) {
 	state := pathpicker.NewState("~/workspaces")
 	defer state.Close()
 	fs := newFakeFS()
-	tt := newEnTester(func(c *ui.Context) {
-		pathpicker.Browser(c, state, pathpicker.Options{OnLoadDirectory: fs.load(state)})
+	tt := newEnTester(t, func() {
+		pathpicker.Browser(state, pathpicker.Options{OnLoadDirectory: fs.load(state)})
 	}, 780, 540)
 	if !tt.HasText("mila-ui") {
 		t.Fatal("initial snapshot was missing")
 	}
 	state.Close()
 	fs.dirs["~/workspaces"] = []pathpicker.Entry{{Name: "other", IsDir: true}}
+	state.SetPath(state.CurrentPath())
 	tt.Frame()
 	if state.CurrentPath() != "~/workspaces" || tt.HasText("mila-ui") || !tt.HasText("other") {
 		t.Fatal("reused browser did not reload the directory after Close")
@@ -178,13 +181,13 @@ func TestWindowsReturnSelectionAndFavoritesUseFoldedPaths(t *testing.T) {
 					fs := newFakeFS()
 					fs.dirs[path] = nil
 					fs.dirs[parent] = []pathpicker.Entry{{Name: "aaa", IsDir: true}, {Name: entry, IsDir: true}}
-					tt := newEnTester(func(c *ui.Context) {
-						pathpicker.Browser(c, s, pathpicker.Options{PathStyle: pathpicker.PathStyleWindows, OnLoadDirectory: fs.load(s), Favorites: []pathpicker.Place{{Path: path}}, OnToggleFavorite: func(string, bool) {}})
+					tt := newEnTester(t, func() {
+						pathpicker.Browser(s, pathpicker.Options{PathStyle: pathpicker.PathStyleWindows, OnLoadDirectory: fs.load(s), Favorites: []pathpicker.Place{{Path: path}}, OnToggleFavorite: func(string, bool) {}})
 					}, 780, 540)
 					focusOmnibar(t, tt)
 					tt.Key(0, ui.KeyEnd)
 					tt.Key(0, ui.KeyBackspace)
-					row, ok := tt.AccessByRole(ui.RoleOption, entry)
+					row, ok := tt.AccessByRole(ui.RoleListItem, entry)
 					if !ok || !row.Selected {
 						t.Fatalf("selected path = %q, want %q", s.SelectedPath(), entry)
 					}
@@ -206,14 +209,14 @@ func TestWindowsDistinctFilesConfirmTheirOriginalPaths(t *testing.T) {
 			fs := newFakeFS()
 			fs.dirs[dir] = []pathpicker.Entry{{Name: "İ.txt"}, {Name: "i.txt"}}
 			var got string
-			tt := newEnTester(func(c *ui.Context) {
-				pathpicker.Browser(c, s, pathpicker.Options{Mode: pathpicker.ModeFile, PathStyle: pathpicker.PathStyleWindows, OnLoadDirectory: fs.load(s), OnConfirm: func(e pathpicker.ConfirmEvent) { got = e.Path }})
+			tt := newEnTester(t, func() {
+				pathpicker.Browser(s, pathpicker.Options{Mode: pathpicker.ModeFile, PathStyle: pathpicker.PathStyleWindows, OnLoadDirectory: fs.load(s), OnConfirm: func(e pathpicker.ConfirmEvent) { got = e.Path }})
 			}, 780, 540)
-			row, ok := tt.AccessByRole(ui.RoleOption, name)
+			row, ok := tt.AccessByRole(ui.RoleListItem, name)
 			if !ok {
 				t.Fatal("missing row")
 			}
-			tt.ClickAt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 			tt.Frame()
 			tt.Key(0, ui.KeyEnter)
 			if got != dir+`\`+name {

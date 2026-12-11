@@ -3,6 +3,7 @@ package pathpicker_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -11,14 +12,14 @@ import (
 func TestPathPickerPopoverClampsAndFlipsNearBottomEdge(t *testing.T) {
 	state := pathpicker.NewState("~/workspaces")
 	defer state.Close()
-	value := "~/workspaces/"
+	value := ui.NewSignal("~/workspaces/")
 	load := newFakeFS().load(state)
 
 	const winW, winH = 560, 320
-	tt := newEnTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(16).Justify(ui.End).Children(func() {
-			pathpicker.PathInput(c, &value, state, pathpicker.InputOptions{
+	tt := newEnTester(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
+			pathpicker.PathInput(value, state, pathpicker.InputOptions{
 				Options: pathpicker.Options{
 					OnLoadDirectory: load,
 					ReduceMotion:    true,
@@ -43,7 +44,7 @@ func TestPathPickerPopoverClampsAndFlipsNearBottomEdge(t *testing.T) {
 
 	foundOption := false
 	for _, info := range tt.AccessAll() {
-		if info.Role == ui.RoleOption {
+		if info.Role == ui.RoleListItem {
 			foundOption = true
 			if info.Bounds.Y < 0 || info.Bounds.Y+info.Bounds.H > winH {
 				t.Fatalf("popover option %q overflowed viewport [0, %d]: bounds=%+v", info.Name, winH, info.Bounds)

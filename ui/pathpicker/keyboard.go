@@ -17,13 +17,16 @@ func applyKeyboardDirJump(
 ) {
 	nextText := pathcore.WithTrailingSep(targetDir, style)
 	state.navigateTo(targetDir, style, false, false, o.OnLoadDirectory)
+	if !o.host.allowed() {
+		return
+	}
 	state.inputText = nextText
 	state.lastInputText = nextText
-	k.SetText(nextText)
+	o.host.editor.ReplaceText(0, utf8.RuneCountInString(k.Text()), nextText)
 	state.setCaretToEnd(nextText)
 	if isInlineInput {
 		state.popupOpen = true
-		state.popupWasOpen = true
+
 		state.popupDismissed = false
 		state.dismissedText = ""
 	}
@@ -41,37 +44,14 @@ func (sess *pickerSession) handleTextKey(
 		return false
 	}
 
-	// F1 opens or toggles contextual keyboard shortcut help without stealing
-	// Tab drill-down or disrupting path editing.
-	if k.Key == ui.KeyF1 && k.Mods == 0 {
-		if isInlineInput {
-			if state.keyboardHelpOpen {
-				state.keyboardHelpOpen = false
-				state.helpOpen = false
-			} else {
-				state.popupDismissed = false
-				state.dismissedText = ""
-				state.popupOpen = true
-				state.popupWasOpen = true
-				state.keyboardHelpOpen = true
-				state.helpOpen = true
-			}
-			return true
-		}
-		state.helpOpen = !state.helpOpen
-		return true
-	}
-
 	if k.Key == ui.KeyEscape && k.Mods == 0 {
 		if state.helpOpen {
-			// Yield Escape to the top-most HelpTip overlay (PopoverBase or
-			// HoverCard) first so the dialog or completion popover stays open.
 			return false
 		}
 		if isInlineInput {
 			if state.popupOpen {
 				state.popupOpen = false
-				state.popupWasOpen = false
+
 				state.popupDismissed = true
 				state.dismissedText = k.Text()
 				return true
@@ -92,7 +72,6 @@ func (sess *pickerSession) handleTextKey(
 			state.popupDismissed = false
 			state.dismissedText = ""
 			state.popupOpen = true
-			state.popupWasOpen = true
 		}
 		if len(sess.items) == 0 {
 			return true
@@ -118,7 +97,7 @@ func (sess *pickerSession) handleTextKey(
 			return false
 		}
 		if folder := sess.activeFolder(); folder != "" && k.Text() == sess.buildText {
-			state.pendingTab = directoryShortcut{before: sess.buildText, folder: folder}
+			applyKeyboardDirJump(k, state, o, sess.style, folder, isInlineInput)
 			return true
 		}
 		return false
@@ -144,26 +123,6 @@ func (sess *pickerSession) handleTextKey(
 	return false
 }
 
-type directoryShortcut struct {
-	before string
-	folder string
-}
-
-func (sess *pickerSession) applyPendingTab(ed ui.Element, text *string, state *State, o Options) {
-	tab := state.pendingTab
-	state.pendingTab = directoryShortcut{}
-	if tab.folder == "" || o.Disabled || ed.IsDisabled() || clipped(ed) || ed.Composing() || *text != tab.before {
-		return
-	}
-	ed.Changed()
-	if *text != tab.before {
-		return
-	}
-	next := pathcore.WithTrailingSep(tab.folder, sess.style)
-	ed.ReplaceText(0, utf8.RuneCountInString(tab.before), next)
-	state.navigateTo(tab.folder, sess.style, true, false, o.OnLoadDirectory)
-}
-
 func (sess *pickerSession) activeFolder() string {
 	if i := sess.activeIdx; i >= 0 && i < len(sess.items) && sess.items[i].Entry.IsDir {
 		return sess.items[i].Entry.Path
@@ -175,17 +134,23 @@ func (sess *pickerSession) activeFolder() string {
 // the notice runs, the binding includes that edit and the rows may be stale.
 func (sess *pickerSession) submit(state *State, o Options, isInlineInput bool) {
 	if state.inputText != sess.buildText {
-		*sess = prepareSession(state, o, isInlineInput)
+		next := prepareSession(state, o, isInlineInput)
+		if !o.host.allowed() {
+			return
+		}
+		*sess = next
 	}
 	if sess.target.EnterDrills && sess.target.DrillPath != "" {
 		nextText := pathcore.WithTrailingSep(sess.target.DrillPath, sess.style)
 		state.navigateTo(sess.target.DrillPath, sess.style, false, false, o.OnLoadDirectory)
+		if !o.host.allowed() {
+			return
+		}
 		state.inputText = nextText
 		state.lastInputText = nextText
 		state.setCaretToEnd(nextText)
 		if isInlineInput {
 			state.popupOpen = true
-			state.popupWasOpen = true
 		}
 		return
 	}

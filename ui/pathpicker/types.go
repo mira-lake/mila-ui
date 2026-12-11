@@ -144,6 +144,8 @@ type Place struct {
 // Echo RequestID back in [DirectoryResult] so stale out-of-order responses are
 // ignored automatically.
 type LoadRequest struct {
+	// Done closes on completion, replacement, unmount or Close. Hosts may stop pending reads when it closes.
+	Done          <-chan struct{}
 	RequestID     uint64
 	Path          string
 	IncludeHidden bool
@@ -196,7 +198,12 @@ type ConfirmEvent struct {
 // Options configures directory browsing, filtering, creation policy, places,
 // and host callbacks shared by [Browser], [PathPickerDialog], and [PathInput].
 // Zero values resolve to ModeDirectory, CreateExplicit, and PathStyleAuto.
+// Each non-nil Func field supplies the current value in place of its static
+// counterpart. Use signal reads in these functions to follow live changes.
 type Options struct {
+	host *binding
+	// StateFunc selects the live state, including nil, ahead of the constructor argument.
+	StateFunc                func() *State
 	Mode                     Mode
 	ShowFilesInDirectoryMode bool
 	AllowedExtensions        []string
@@ -229,6 +236,27 @@ type Options struct {
 	// The zero value uses theme.DefaultTintPercent (40%). Disabled and
 	// non-selectable context rows remain monochrome.
 	IconTint theme.Tint
+
+	// Reactive overrides take precedence over their static counterparts.
+	ModeFunc                     func() Mode
+	ShowFilesInDirectoryModeFunc func() bool
+	AllowedExtensionsFunc        func() []string
+	CreatePolicyFunc             func() CreatePolicy
+	PathStyleFunc                func() PathStyle
+	TitleFunc                    func() string
+	ContextSubtitleFunc          func() string
+	PlaceholderFunc              func() string
+	ConfirmLabelFunc             func() string
+	HomePathFunc                 func() string
+	ShortcutsFunc                func() []Place
+	FavoritesFunc                func() []Place
+	RecentFunc                   func() []Place
+	WidthFunc                    func() float32
+	HeightFunc                   func() float32
+	HideFooterFunc               func() bool
+	DisabledFunc                 func() bool
+	ReduceMotionFunc             func() bool
+	IconTintFunc                 func() theme.Tint
 }
 
 // DialogOptions configures [PathPickerDialog]. Width defaults to 720 DIP and
@@ -236,6 +264,10 @@ type Options struct {
 type DialogOptions struct {
 	Options
 	MaxHeight float32
+
+	// Reactive overrides take precedence over their static counterparts.
+	OpenFunc      func() *ui.Signal[bool]
+	MaxHeightFunc func() float32
 }
 
 // InputOptions configures the inline [PathInput] form field and its anchored
@@ -250,4 +282,49 @@ type InputOptions struct {
 	HideBrowseButton bool
 	MaxSuggestions   int
 	OnChange         func(path string)
+
+	// Reactive overrides take precedence over their static counterparts.
+	ValueFunc            func() *ui.Signal[string]
+	LabelFunc            func() string
+	DialogTitleFunc      func() string
+	CompactFunc          func() bool
+	ReadOnlyFunc         func() bool
+	InvalidFunc          func() bool
+	HideBrowseButtonFunc func() bool
+	MaxSuggestionsFunc   func() int
+}
+
+func (o Options) resolve() Options {
+	o.Mode = source(o.Mode, o.ModeFunc)
+	o.ShowFilesInDirectoryMode = source(o.ShowFilesInDirectoryMode, o.ShowFilesInDirectoryModeFunc)
+	o.AllowedExtensions = source(o.AllowedExtensions, o.AllowedExtensionsFunc)
+	o.CreatePolicy = source(o.CreatePolicy, o.CreatePolicyFunc)
+	o.PathStyle = source(o.PathStyle, o.PathStyleFunc)
+	o.Title = source(o.Title, o.TitleFunc)
+	o.ContextSubtitle = source(o.ContextSubtitle, o.ContextSubtitleFunc)
+	o.Placeholder = source(o.Placeholder, o.PlaceholderFunc)
+	o.ConfirmLabel = source(o.ConfirmLabel, o.ConfirmLabelFunc)
+	o.HomePath = source(o.HomePath, o.HomePathFunc)
+	o.Shortcuts = source(o.Shortcuts, o.ShortcutsFunc)
+	o.Favorites = source(o.Favorites, o.FavoritesFunc)
+	o.Recent = source(o.Recent, o.RecentFunc)
+	o.Width = source(o.Width, o.WidthFunc)
+	o.Height = source(o.Height, o.HeightFunc)
+	o.HideFooter = source(o.HideFooter, o.HideFooterFunc)
+	o.Disabled = source(o.Disabled, o.DisabledFunc)
+	o.ReduceMotion = source(o.ReduceMotion, o.ReduceMotionFunc)
+	o.IconTint = source(o.IconTint, o.IconTintFunc)
+	return o
+}
+
+func (o InputOptions) resolve() InputOptions {
+	o.Options = o.Options.resolve()
+	o.Label = source(o.Label, o.LabelFunc)
+	o.DialogTitle = source(o.DialogTitle, o.DialogTitleFunc)
+	o.Compact = source(o.Compact, o.CompactFunc)
+	o.ReadOnly = source(o.ReadOnly, o.ReadOnlyFunc)
+	o.Invalid = source(o.Invalid, o.InvalidFunc)
+	o.HideBrowseButton = source(o.HideBrowseButton, o.HideBrowseButtonFunc)
+	o.MaxSuggestions = source(o.MaxSuggestions, o.MaxSuggestionsFunc)
+	return o
 }

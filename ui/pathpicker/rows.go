@@ -4,14 +4,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/skeleton"
-	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -31,98 +30,86 @@ func renderEntryRow(
 	tok theme.Tokens,
 	iconPalette icons.FileTypePalette,
 	item rankedItem,
-	isActive bool,
+	index int,
 	compact bool,
 	act rowActions,
-) bool {
+) {
 	entry := item.Entry
+	active := ui.NewMemo(func() bool { return o.host.view.Get().sess.activeIdx == index })
 	disabled := o.Disabled || !item.Selectable
-	rawKey := entry.Path
-	if rawKey == "" {
-		rawKey = entry.Name
-	}
-	rowKey := keyutil.HashKey("entry-", rawKey)
-
-	c.Key(rowKey)
 	rowH := entryRowHeight
 	if compact {
 		rowH = compactRowHeight
 	}
-	row := ui.Row(c).FillWidth().MinWidth(0).Height(rowH).Shrink(0).
-		Padding(3, 8, 3, 10).AlignItems(ui.Center).Gap(6).KeepFocus()
-	rowHovered := row.Hovered()
-	rowPressed := row.Pressed()
-
-	styleSelectableRow(c, tok, row, isActive && item.Selectable, rowHovered, rowPressed, disabled)
-	if isActive && state.scrollToActive {
-		row.ScrollIntoView()
-	}
-
-	// Track whether a double-click fired during this frame so the single-click
-	// handler does not revert a drill-down or immediate file confirmation.
-	handledDouble := false
-
-	row.Children(func() {
-		c.Key("main")
-		// One hit target selects the entry across its name and metadata.
-		mainBtn := ui.ButtonBase(c).
-			Grow(1).MinWidth(0).MinHeight(26).
-			AlignItems(ui.Center).Justify(ui.Start).Gap(8).
-			Role(ui.RoleOption).Label(entry.Name).
-			AccessSelected(isActive && item.Selectable).
-			Disabled(disabled).DimDisabled(false).
-			KeepFocus().TabStop(false)
-		if !disabled {
-			mainBtn.Cursor(ui.CursorPointer)
+	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(rowH), s.Shrink(0), s.Padding(3, 8, 3, 10), s.Align(s.Center), s.Gap(6)).KeepFocus()
+	hover := ui.NewSignal(false)
+	pressed := ui.NewSignal(false)
+	row.OnHover(func(in bool) {
+		hover.Set(in)
+		if !in {
+			pressed.Set(false)
 		}
+		if compact && in && !disabled && !active.Peek() && state.lastHoverPath != entry.Path && o.host.allowed() {
+			state.lastHoverPath = entry.Path
+			state.activeRowPath = entry.Path
+			state.activeRowManual = true
+			state.changed()
+		}
+	})
+	styleSelectableRow(c, tok, row, active.Get, pressed.Get, disabled)
+	ui.Watch(active.Get, func(on, _ bool) {
+		if on && state.scrollToActive {
+			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			state.scrollToActive = false
+		}
+	})
+	row.Children(func() {
+		// One hit target selects the entry across its name and metadata.
+		mainBtn := button.Button(entry.Name, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, Disabled: disabled, ReduceMotion: o.ReduceMotion}, Content: func() {
+			ui.DynamicOn(active.Get, func(isActive bool) {
+				// Context rows are non-selectable, so disabled covers both disabled
+				// and context rows and keeps their icons at 0% neutral monochrome.
+				iconTint := o.IconTint
+				if disabled {
+					iconTint = theme.TintPercent(0)
+				}
+				if entry.IsDir {
+					iconPalette.DrawFolder(isActive && !disabled, 15, iconTint)
+				} else {
+					iconPalette.DrawFile(entry.Name, 15, iconTint)
+				}
+
+				renderHighlightedName(c, tok, entry.Name, item.Spans, isActive, disabled)
+
+				if entry.IsDir && (entry.GitRepo || entry.GitBranch != "") {
+					renderGitBadge(c, tok, entry.GitBranch, isActive)
+				}
+
+				if item.ContextRow {
+					ui.Text(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerContextFileHint", nil)).Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Tertiary), s.SingleLine(true), s.Shrink(0)).AccessHidden(true)
+				}
+			})
+		}}).Style(s.Padding(0), s.BorderWidth(0), s.Background(s.Transparent), s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(8)).
+			Role(ui.RoleOption).AccessSelected(active.Get).DimDisabled(false).KeepFocus().TabStop(false)
 		if entry.GitBranch != "" {
 			mainBtn.Description(entry.GitBranch)
 		}
-
-		// Check double-click on folders (drill in) and files (confirm in ModeFile).
-		if !disabled && !clipped(mainBtn) && mainBtn.DoubleClicked() {
-			if act.available == nil || act.available() {
-				handledDouble = true
-				if entry.IsDir {
-					if act.onDrill != nil {
-						act.onDrill(item)
-					}
-				} else if o.Mode == ModeFile && act.onConfirm != nil {
-					act.onConfirm(item)
-				}
-			}
-		}
-
-		mainBtn.Children(func() {
-			// Context rows are non-selectable, so disabled covers both disabled
-			// and context rows and keeps their icons at 0% neutral monochrome.
-			iconTint := o.IconTint
+		// The whole row supplies hover and press feedback. The embedded
+		// button only carries the native hit target and click count.
+		mainBtn.Style(s.Hover(s.Background(s.Transparent)), s.Pressed(s.Background(s.Transparent), s.Scale(1)))
+		o.host.activation(mainBtn, pressed, func(clicks int) {
 			if disabled {
-				iconTint = theme.TintPercent(0)
-			}
-			if entry.IsDir {
-				iconPalette.DrawFolder(c, isActive && !disabled, 15, iconTint)
-			} else {
-				iconPalette.DrawFile(c, entry.Name, 15, iconTint)
-			}
-
-			renderHighlightedName(c, tok, entry.Name, item.Spans, isActive && item.Selectable, disabled)
-
-			if entry.IsDir && (entry.GitRepo || entry.GitBranch != "") {
-				renderGitBadge(c, tok, entry.GitBranch, isActive || rowHovered)
-			}
-
-			if item.ContextRow {
-				ui.Text(c, i18n.Text(c, "pathPickerContextFileHint", nil)).
-					FontSize(tok.Typography.Micro).TextColor(tok.Text.Tertiary).SingleLine().Shrink(0).AccessHidden(true)
-			}
-		})
-
-		onVisibleClick(mainBtn, func() {
-			if handledDouble || disabled {
 				return
 			}
 			if act.available != nil && !act.available() {
+				return
+			}
+			if clicks == 2 {
+				if entry.IsDir {
+					act.onDrill(item)
+				} else if o.Mode == ModeFile {
+					act.onConfirm(item)
+				}
 				return
 			}
 			if act.onSelect != nil {
@@ -133,17 +120,15 @@ func renderEntryRow(
 		// Compact tabular file size in file-selection mode.
 		if !entry.IsDir && o.Mode == ModeFile && (entry.Size > 0 || entry.SizeKnown) {
 			if sz := pathcore.FormatCompactSize(entry.Size); sz != "" {
-				ui.Text(c, sz).FontSize(tok.Typography.Micro).FontFeatures("tnum").
-					TextColor(tok.Text.Muted).SingleLine().Shrink(0).AccessHidden(true)
+				ui.Text(sz).Style(s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.Shrink(0)).AccessHidden(true)
 			}
 		}
 
 		// Restrained favorite star toggle on directories: visible at rest when
 		// starred, otherwise revealed only on row hover or active highlight.
 		if entry.IsDir && o.OnToggleFavorite != nil && !o.Disabled {
-			showStar := item.Favorite || rowHovered || isActive
-			if showStar {
-				renderFavoriteButton(c, entry.Name, item.Favorite, o.ReduceMotion, func() {
+			ui.Show(func() bool { return hover.Get() || item.Favorite || active.Get() }, func() {
+				renderFavoriteButton(o, c, entry.Name, item.Favorite, o.ReduceMotion, func() {
 					if act.available != nil && !act.available() {
 						return
 					}
@@ -151,21 +136,21 @@ func renderEntryRow(
 						act.onFavorite(item)
 					}
 				})
-			}
+			})
 		}
 
 		// Inline Tab▸ drill-in button on directory rows.
 		if entry.IsDir && !disabled && act.onDrill != nil {
-			renderDrillButton(c, isActive, o.ReduceMotion, func() {
-				if act.available != nil && !act.available() {
-					return
-				}
-				act.onDrill(item)
+			ui.DynamicOn(active.Get, func(isActive bool) {
+				renderDrillButton(o, c, isActive, o.ReduceMotion, func() {
+					if act.available != nil && !act.available() {
+						return
+					}
+					act.onDrill(item)
+				})
 			})
 		}
 	})
-
-	return rowHovered && item.Selectable
 }
 
 func renderHighlightedName(
@@ -177,7 +162,7 @@ func renderHighlightedName(
 	muted bool,
 ) {
 	baseColor := tok.Text.Primary
-	baseWeight := 500
+	baseWeight := s.Weight(500)
 	if muted {
 		baseColor = tok.Text.Muted
 		baseWeight = 400
@@ -186,8 +171,7 @@ func renderHighlightedName(
 	}
 
 	if len(spans) == 0 {
-		ui.Text(c, name).FontSize(tok.Typography.Label).FontWeight(baseWeight).
-			TextColor(baseColor).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…").AccessHidden(true)
+		ui.Text(name).Style(s.FontSize(tok.Typography.Label), s.FontWeight(baseWeight), s.TextColor(baseColor), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).AccessHidden(true)
 		return
 	}
 
@@ -214,19 +198,17 @@ func renderHighlightedName(
 		end := byteOffset(sp.End)
 		if start > pos {
 			rich = append(rich, ui.Span{
-				Text:   name[pos:start],
-				Color:  baseColor,
-				Weight: baseWeight,
+				Text:  name[pos:start],
+				Style: s.Of(s.TextColor(baseColor), s.FontWeight(s.Weight(baseWeight))),
 			})
 		}
 		if end > start {
 			spn := ui.Span{
-				Text:   name[start:end],
-				Color:  matchInk,
-				Weight: 700,
+				Text:  name[start:end],
+				Style: s.Of(s.TextColor(matchInk), s.FontWeight(s.Weight(700))),
 			}
 			if !tok.Traits.FlatRestingSurfaces && !muted {
-				spn.Background = tok.Selection.TextSurface
+				spn.Style = s.Of(spn.Style, s.Background(tok.Selection.TextSurface))
 			}
 			rich = append(rich, spn)
 		}
@@ -234,13 +216,11 @@ func renderHighlightedName(
 	}
 	if pos < len(name) {
 		rich = append(rich, ui.Span{
-			Text:   name[pos:],
-			Color:  baseColor,
-			Weight: baseWeight,
+			Text:  name[pos:],
+			Style: s.Of(s.TextColor(baseColor), s.FontWeight(s.Weight(baseWeight))),
 		})
 	}
-	ui.RichText(c, rich...).FontSize(tok.Typography.Label).
-		SingleLine().MinWidth(0).Shrink(1).Ellipsis("…").AccessHidden(true)
+	ui.Spans(rich).Style(s.FontSize(tok.Typography.Label), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).AccessHidden(true)
 }
 
 func renderGitBadge(c *ui.Context, tok theme.Tokens, branch string, emphasized bool) {
@@ -258,68 +238,62 @@ func renderGitBadge(c *ui.Context, tok theme.Tokens, branch string, emphasized b
 		edge = tone.Border
 		ink = tone.Text
 	}
-	c.Key("git-badge")
-	ui.Row(c).Shrink(0).MaxWidth(120).Height(20).Padding(0, 6).Gap(3).
-		AlignItems(ui.Center).Radius(tok.Radius.Small).
-		Background(bg).Border(theme.BorderWidthBase, edge).AccessHidden(true).Children(func() {
-		ui.Icon(c, icons.GitBranch()).Size(10.5, 10.5).TextColor(iconInk).Shrink(0)
-		ui.Text(c, label).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontWeight(500).
-			TextColor(ink).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
+
+	ui.Row().Style(s.Shrink(0), s.MaxWidth(120), s.Height(20), s.Padding(0, 6), s.Gap(3), s.Align(s.Center), s.Radius(tok.Radius.Small), s.Background(bg), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(edge)).AccessHidden(true).Children(func() {
+		ui.Icon(icons.GitBranch()).Style(s.Width(10.5), s.Height(10.5), s.TextColor(iconInk), s.Shrink(0))
+		ui.Text(label).Style(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.FontWeight(500), s.TextColor(ink), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
 	})
 }
 
-func renderFavoriteButton(c *ui.Context, name string, favorited, reduced bool, onClick func()) {
-	c.Key("favorite")
+func renderFavoriteButton(o Options, c *ui.Context, name string, favorited, reduced bool, onClick func()) {
 	labelKey := "pathPickerAddFavorite"
 	if favorited {
 		labelKey = "pathPickerRemoveFavorite"
 	}
-	label := i18n.Text(c, labelKey, nil)
-	btn := button.IconButton(c, label+" "+name, icons.Star(), button.Style{
+	label := i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
+	btn := button.IconButton(label+" "+name, icons.Star(), button.Style{
 		Variant: button.Quiet, Size: button.Compact, Selected: favorited, ReduceMotion: reduced,
 	}).AccessSelected(favorited).Tooltip(label).KeepFocus().TabStop(false)
-	onVisibleClick(btn, onClick)
+	o.host.click(btn, onClick)
 }
 
-func renderDrillButton(c *ui.Context, isActive, reduced bool, onClick func()) {
-	c.Key("open-folder")
-	label := i18n.Text(c, "pathPickerOpenFolder", nil)
+func renderDrillButton(o Options, c *ui.Context, isActive, reduced bool, onClick func()) {
+	label := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerOpenFolder", nil)
 	style := button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced}
 	var drill ui.Element
 	if isActive {
-		drill = button.Button(c, "Tab", button.Options{EndIcon: forwardChevron(c.Direction()), Style: style}).Label(label)
+		drill = button.Button("Tab", button.Options{EndIcon: forwardChevron(ui.Untrack(c.Direction)), Style: style}).Label(label)
 	} else {
-		drill = button.IconButton(c, label, forwardChevron(c.Direction()), style)
+		drill = button.IconButton(label, forwardChevron(ui.Untrack(c.Direction)), style)
 	}
 	drill.Tooltip(label).KeepFocus().TabStop(false)
-	onVisibleClick(drill, onClick)
+	o.host.click(drill, onClick)
 }
 
-func renderLoadingSkeleton(c *ui.Context, tok theme.Tokens, reduced bool, compact bool) {
+func renderLoadingSkeleton(h *binding, tok theme.Tokens, compact bool) {
+	c := h.c
 	rows := 5
 	if compact {
 		rows = 3
 	}
-	c.Key("loading-state")
-	ui.Column(c).FillWidth().Padding(8, 8).Gap(6).Role(ui.RoleStatus).
-		Label(i18n.Text(c, "pathPickerLoading", nil)).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(2, 4, 6, 4).Children(func() {
-			spinner.Spinner(c, spinner.Options{Size: spinner.Small, ReduceMotion: reduced}).AccessHidden(true)
-			ui.Text(c, i18n.Text(c, "pathPickerLoading", nil)).
-				FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
+
+	ui.Column().Style(s.Width(s.Fill), s.Padding(8, 8), s.Gap(6)).Role(ui.RoleStatus).
+		Label(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerLoading", nil)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(2, 4, 6, 4)).Children(func() {
+			h.loadingIndicator()
+			ui.Text(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerLoading", nil)).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 		})
 		widths := []float32{168, 220, 144, 196, 158}
-		skelStyle := skeleton.Style{Animation: skeleton.Shimmer, ReduceMotion: reduced}
+		skelStyle := skeleton.Style{Animation: skeleton.Static}
 		for i := range rows {
-			c.Key(i)
-			ui.Row(c).FillWidth().Height(entryRowHeight).Padding(0, 8).AlignItems(ui.Center).Gap(10).Children(func() {
-				skeleton.Block(c, skeleton.BlockOptions{
+			ui.Row().Style(s.Width(s.Fill), s.Height(entryRowHeight), s.Padding(0, 8), s.Align(s.Center), s.Gap(10)).Children(func() {
+				skeleton.Block(skeleton.BlockOptions{
 					Style:  skelStyle,
 					Width:  16,
 					Height: 16,
 					Radius: tok.Radius.Small,
-				}).Shrink(0)
-				skeleton.Block(c, skeleton.BlockOptions{
+				}).Style(s.Shrink(0))
+				skeleton.Block(skeleton.BlockOptions{
 					Style:  skelStyle,
 					Width:  widths[i%len(widths)],
 					Height: 12,
@@ -345,14 +319,13 @@ type statusCardSpec struct {
 	secondAction    func()
 }
 
-func renderStatusCard(c *ui.Context, tok theme.Tokens, spec statusCardSpec, reduced, compact bool, available func() bool) {
+func renderStatusCard(o Options, c *ui.Context, tok theme.Tokens, spec statusCardSpec, reduced, compact bool, available func() bool) {
 	padV := float32(28)
 	if compact {
 		padV = 14
 	}
-	c.Key("status-card")
-	ui.Column(c).FillWidth().MinWidth(0).Padding(padV, 16).Gap(10).
-		AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleStatus).Children(func() {
+
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(padV, 16), s.Gap(10), s.Align(s.Center), s.Justify(s.Center)).Role(ui.RoleStatus).Children(func() {
 		if spec.icon != nil {
 			wellSize := float32(36)
 			iconSize := float32(18)
@@ -360,53 +333,48 @@ func renderStatusCard(c *ui.Context, tok theme.Tokens, spec statusCardSpec, redu
 				wellSize = 30
 				iconSize = 15
 			}
-			well := ui.Box(c).Size(wellSize, wellSize).Center().Radius(tok.Radius.Card).AccessHidden(true)
-			tok.ApplyIconWell(well, spec.tone.Mark)
+			well := ui.Box().Style(s.Width(wellSize), s.Height(wellSize), s.Align(s.Center), s.Justify(s.Center), s.Radius(tok.Radius.Card)).AccessHidden(true)
+			well.Style(tok.IconWellStyle(spec.tone.Mark))
 			well.Children(func() {
-				ui.Icon(c, spec.icon).Size(iconSize, iconSize).TextColor(tok.IconWellGlyph(spec.tone.Mark))
+				ui.Icon(spec.icon).Style(s.Width(iconSize), s.Height(iconSize), s.TextColor(tok.IconWellGlyph(spec.tone.Mark)))
 			})
 		}
 
-		ui.Column(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, spec.title).FontSize(tok.Typography.Label).FontWeight(600).
-				TextColor(tok.Text.Primary).TextAlign(ui.Center)
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.Align(s.Center)).Children(func() {
+			ui.Text(spec.title).Style(s.FontSize(tok.Typography.Label), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.TextAlign(s.Center))
 			if spec.detail != "" {
-				ui.Text(c, spec.detail).FontSize(tok.Typography.Caption).
-					TextColor(tok.Text.Muted).LineHeight(theme.LineHeightCaption).TextAlign(ui.Center)
+				ui.Text(spec.detail).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.LineHeight(theme.LineHeightCaption), s.TextAlign(s.Center))
 			}
 			if spec.pathPreview != "" {
-				tag.Tag(c, spec.pathPreview, tag.Options{
+				tag.Tag(spec.pathPreview, tag.Options{
 					Size:      tag.TagMicro,
 					Monospace: true,
 					Color:     spec.tone.Mark,
-				}).MaxWidthPercent(96).Padding(3, 8).
-					Background(neutralFace(tok, spec.tone.Surface)).
-					Border(theme.BorderWidthBase, spec.tone.Border)
+				}).Style(s.MaxWidth(s.Percent(96)), s.Padding(3, 8), s.Background(neutralFace(tok, spec.tone.Surface)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(spec.tone.Border))
 			}
 			if spec.errorText != "" {
-				ui.Text(c, spec.errorText).Role(ui.RoleAlert).FontSize(tok.Typography.Caption).
-					TextColor(tok.Status.Danger.Text).LineHeight(theme.LineHeightCaption).TextAlign(ui.Center)
+				ui.Text(spec.errorText).Role(ui.RoleAlert).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Status.Danger.Text), s.LineHeight(theme.LineHeightCaption), s.TextAlign(s.Center))
 			}
 		})
 
 		if spec.primaryAction != nil || spec.secondAction != nil {
-			ui.Row(c).Wrap().Gap(8).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-				action := func(key, label string, variant button.Variant, busy, disabled bool, run func()) {
+			ui.Row().Style(s.Wrap(true), s.Gap(8), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
+				action := func(label string, variant button.Variant, busy, disabled bool, run func()) {
 					if run == nil {
 						return
 					}
-					c.Key(key)
-					btn := button.Button(c, label, button.Options{Style: button.Style{
+
+					btn := button.Button(label, button.Options{Style: button.Style{
 						Variant: variant, Size: button.Small, Busy: busy, Disabled: disabled, ReduceMotion: reduced,
 					}})
-					onVisibleClick(btn, func() {
+					o.host.click(btn, func() {
 						if available == nil || available() {
 							run()
 						}
 					})
 				}
-				action("status-primary", spec.primaryLabel, button.Neutral, spec.primaryBusy, spec.primaryDisabled, spec.primaryAction)
-				action("status-secondary", spec.secondLabel, button.Quiet, false, false, spec.secondAction)
+				action(spec.primaryLabel, button.Neutral, spec.primaryBusy, spec.primaryDisabled, spec.primaryAction)
+				action(spec.secondLabel, button.Quiet, false, false, spec.secondAction)
 			})
 		}
 	})

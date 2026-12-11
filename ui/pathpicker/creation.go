@@ -6,7 +6,6 @@ func (s *State) invalidateCreate(closeRow bool) {
 	s.create.Invalidate(closeRow)
 	if closeRow {
 		s.cache.InvalidateCreateValidation()
-		s.createCompEnter = noEnter
 	}
 }
 
@@ -17,7 +16,8 @@ func (s *State) BeginCreateFolder(initialName string) {
 		return
 	}
 	s.create.BeginDraft(initialName, s.style)
-	s.createAutoFocus = true
+
+	s.changed()
 }
 
 // CancelCreateFolder closes the inline folder-creation row and invalidates any
@@ -27,6 +27,7 @@ func (s *State) CancelCreateFolder() {
 		return
 	}
 	s.invalidateCreate(true)
+	s.changed()
 }
 
 func creationName(name string, style pathcore.Style) string {
@@ -77,6 +78,9 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 		ErrorMessage: res.ErrorMessage,
 	}, &s.dir, s.currentDir, s.style)
 
+	if outcome.Kind != pathcore.CreateIgnored {
+		defer s.changed()
+	}
 	switch outcome.Kind {
 	case pathcore.CreateIgnored:
 		return false
@@ -87,6 +91,7 @@ func (s *State) ApplyCreateResult(res CreateResult) bool {
 		// before creation completed so a stale LoadNotFound cannot overwrite
 		// the newly created directory.
 		s.refreshLoader = nil
+		s.stopRead()
 		s.dir.MarkCreatedDir(outcome.CreatedPath, s.showHidden)
 		s.setEntries(nil, outcome.Style)
 		s.activeRowPath = ""

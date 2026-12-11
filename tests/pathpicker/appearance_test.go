@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -15,7 +16,7 @@ import (
 
 type pickerOverlay struct {
 	name string
-	role ui.Role
+	role ui.AccessRole
 }
 
 var pickerOverlays = []pickerOverlay{
@@ -26,7 +27,9 @@ var pickerOverlays = []pickerOverlay{
 }
 
 type pickerHost struct {
+	revision   *ui.Signal[int]
 	appearance *theme.Appearance
+	foreign    *theme.Appearance
 	window     *ui.Theme
 }
 
@@ -35,19 +38,33 @@ func (p pickerOverlay) open(t *testing.T, host *pickerHost) *ui.Tester {
 	state := pathpicker.NewState("~/workspaces")
 	t.Cleanup(state.Close)
 	load := newFakeFS().load(state)
-	value, open := "~/workspaces/", true
-	tt := newEnTester(func(c *ui.Context) {
-		theme.Adopt(c, host.appearance)
-		c.SetTheme(host.window)
-		ui.Column(c).Fill().Padding(24).Background(ui.RGB(47, 104, 156)).Children(func() {
-			opts := pathpicker.Options{OnLoadDirectory: load, HomePath: "~", ReduceMotion: true}
-			c.Key("picker")
-			if p.role == ui.RoleDialog {
-				pathpicker.PathPickerDialog(c, &open, state, pathpicker.DialogOptions{Options: opts})
-			} else {
-				pathpicker.PathInput(c, &value, state, pathpicker.InputOptions{Options: opts})
-			}
+	value, open := ui.NewSignal("~/workspaces/"), ui.NewSignal(true)
+	host.revision = ui.NewSignal(0)
+	tt := newEnTester(t, func() {
+		// The window and the picker have independent retained theme scopes.
+		// Popovers and dialogs must inherit the scope of their anchor.
+		theme.AdoptAppearance(func() *theme.Appearance {
+			host.revision.Get()
+			return host.foreign
 		})
+		theme.WithAppearance(func() *theme.Appearance {
+			host.revision.Get()
+			if host.appearance == nil {
+				return &theme.Appearance{Theme: host.window, Overlay: theme.TokensFor(host.window).Surface.Overlay}
+			}
+			return host.appearance
+		}, func() {
+
+			ui.Column().Style(s.Size(s.Fill), s.Padding(24), s.Background(s.RGB(47, 104, 156))).Children(func() {
+				opts := pathpicker.Options{OnLoadDirectory: load, HomePath: "~", ReduceMotion: true}
+
+				if p.role == ui.RoleDialog {
+					pathpicker.PathPickerDialog(open, state, pathpicker.DialogOptions{Options: opts})
+				} else {
+					pathpicker.PathInput(value, state, pathpicker.InputOptions{Options: opts})
+				}
+			})
+		}).Style(s.Size(s.Fill))
 	}, 820, 620)
 	if p.role != ui.RoleDialog {
 		focusOmnibar(t, tt)
@@ -59,7 +76,7 @@ func (p pickerOverlay) open(t *testing.T, host *pickerHost) *ui.Tester {
 			if !ok {
 				t.Fatal("missing help trigger")
 			}
-			tt.Move(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: button.Bounds.X + button.Bounds.W/2, Y: button.Bounds.Y + button.Bounds.H/2})
 			tt.Advance(250 * time.Millisecond)
 		}
 	}
@@ -82,7 +99,7 @@ func (p pickerOverlay) pixels(t *testing.T, tt *ui.Tester) (face, edge color.RGB
 	return img.RGBAAt(x+3, y), img.RGBAAt(x, y)
 }
 
-func opaquePixel(tint ui.Color) color.RGBA {
+func opaquePixel(tint s.Color) color.RGBA {
 	return color.RGBA{R: tint.R, G: tint.G, B: tint.B, A: 255}
 }
 
@@ -95,9 +112,9 @@ func TestCreateConfirmLabelAndIconUseInfoInk(t *testing.T) {
 			state := pathpicker.NewState("~/workspaces")
 			defer state.Close()
 			load := newFakeFS().load(state)
-			tt := newEnTester(func(c *ui.Context) {
-				theme.Adopt(c, a)
-				pathpicker.Browser(c, state, pathpicker.Options{
+			tt := newEnTester(t, func() {
+				theme.AdoptOptions(ui.NewSignal(a.Options))
+				pathpicker.Browser(state, pathpicker.Options{
 					CreatePolicy: pathpicker.CreateAuto, HomePath: "~", OnLoadDirectory: load,
 					OnConfirm: func(pathpicker.ConfirmEvent) {}, ReduceMotion: true,
 				})
@@ -130,7 +147,7 @@ func TestCreateConfirmLabelAndIconUseInfoInk(t *testing.T) {
 					t.Errorf("create action %s is missing info ink %v", part.name, want)
 				}
 			}
-			checkFace := func(fill ui.Color) {
+			checkFace := func(fill s.Color) {
 				t.Helper()
 				if tok.Mode == theme.AppearanceBlack {
 					fill = tok.Surface.Canvas
@@ -141,9 +158,9 @@ func TestCreateConfirmLabelAndIconUseInfoInk(t *testing.T) {
 				}
 			}
 			checkFace(tok.Status.Info.Fill)
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			checkFace(tok.Status.Info.FillHover)
-			tt.Press(r.X+r.W/2, r.Y+r.H/2)
+			tt.PressButton(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, 1)
 			checkFace(tok.Status.Info.FillPressed)
 		})
 	}
@@ -171,7 +188,8 @@ func TestOpenPickerIgnoresForeignAppearance(t *testing.T) {
 				{"equal light themes at different addresses", &otherLight, light},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					host.window, host.appearance = tc.window, tc.foreign
+					host.window, host.foreign, host.appearance = tc.window, tc.foreign, nil
+					host.revision.Notify()
 					tt.Frame()
 					face, _ := p.pixels(t, tt)
 					want := theme.TokensFor(tc.window).Surface.Overlay
@@ -179,7 +197,8 @@ func TestOpenPickerIgnoresForeignAppearance(t *testing.T) {
 						t.Errorf("first frame after theme change: face = %v, want %v", face, want)
 					}
 					foreign := bytes.Clone(tt.Image().Pix)
-					host.appearance = nil
+					host.foreign = nil
+					host.revision.Notify()
 					tt.Frame()
 					p.pixels(t, tt)
 					if !bytes.Equal(foreign, tt.Image().Pix) {
@@ -198,7 +217,8 @@ func TestPickerOverlayMaterial(t *testing.T) {
 			host := pickerHost{window: app.Theme, appearance: app}
 			tt := p.open(t, &host)
 			face, _ := p.pixels(t, tt)
-			app.Overlay = ui.RGB(30, 153, 82).Alpha(float32(app.Overlay.A) / 255)
+			app.Overlay = s.RGB(30, 153, 82).Alpha(float32(app.Overlay.A) / 255)
+			host.revision.Notify()
 			tt.Frame()
 			tinted, _ := p.pixels(t, tt)
 			if tinted == face {
@@ -218,6 +238,7 @@ func TestPickerOverlayMaterial(t *testing.T) {
 			hc := theme.NewAppearance(options)
 			hc.Overlay = app.Overlay
 			host.window, host.appearance = hc.Theme, hc
+			host.revision.Notify()
 			tt.Frame()
 			_, edge := p.pixels(t, tt)
 			border := hc.Tokens().Border.Floating
@@ -229,6 +250,7 @@ func TestPickerOverlayMaterial(t *testing.T) {
 			black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 			black.Overlay = app.Overlay
 			host.window, host.appearance = black.Theme, black
+			host.revision.Notify()
 			tt.Frame()
 			if face, _ := p.pixels(t, tt); face != (color.RGBA{A: 255}) {
 				t.Errorf("matched OLED face = %v, want opaque black", face)
@@ -242,10 +264,11 @@ func TestPickerScopedOverlayTint(t *testing.T) {
 		t.Run(p.name, func(t *testing.T) {
 			host := pickerHost{window: theme.Theme(false)}
 			tt := p.open(t, &host)
-			tint := ui.RGB(24, 145, 96)
+			tint := s.RGB(24, 145, 96)
 			for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 				host.window = theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
 				host.appearance = &theme.Appearance{Theme: host.window, Overlay: tint}
+				host.revision.Notify()
 				tt.Frame()
 				face, _ := p.pixels(t, tt)
 				want := opaquePixel(tint)
@@ -257,6 +280,7 @@ func TestPickerScopedOverlayTint(t *testing.T) {
 				}
 
 				host.appearance = nil
+				host.revision.Notify()
 				tt.Frame()
 				face, _ = p.pixels(t, tt)
 				if face != opaquePixel(theme.TokensFor(host.window).Surface.Overlay) {
@@ -276,9 +300,9 @@ func TestPathPickerIconTintAndContextMonochrome(t *testing.T) {
 			Status:  pathpicker.LoadReady,
 			Entries: entries,
 		})
-		tt := newEnTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			pathpicker.Browser(c, state, pathpicker.Options{
+		tt := newEnTester(t, func() {
+			ui.Current().SetTheme(theme.Theme(true))
+			pathpicker.Browser(state, pathpicker.Options{
 				Mode:                     mode,
 				ShowFilesInDirectoryMode: showFiles,
 				IconTint:                 tint,
