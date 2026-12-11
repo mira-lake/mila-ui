@@ -1,11 +1,11 @@
 package table
 
 import (
-	"math"
 	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/tablecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -30,22 +30,18 @@ type CollectionStatus struct {
 
 // CollectionNotice renders availability without hiding or clearing caller rows.
 func CollectionNotice(c *ui.Context, s CollectionStatus) {
-	switch {
-	case s.Error != "":
-		key := "collectionError"
-		if s.Count > 0 {
-			key = "collectionErrorRetained"
-		}
-		ui.Text(c, i18n.Text(c, key, map[string]any{"error": s.Error})).Role(ui.RoleStatus).TextColor(theme.TokensOf(c).Status.Danger.Text)
-	case s.Loading:
-		key := "collectionLoading"
-		if s.Count > 0 {
-			key = "collectionLoadingRetained"
-		}
-		ui.Text(c, i18n.Text(c, key, nil)).Role(ui.RoleStatus)
-	case s.Unknown:
+	switch tablecore.ResolveCollectionNotice(s.Count, s.Unknown, s.Loading, s.Error) {
+	case tablecore.NoticeError:
+		ui.Text(c, i18n.Text(c, "collectionError", map[string]any{"error": s.Error})).Role(ui.RoleStatus).TextColor(theme.TokensOf(c).Status.Danger.Text)
+	case tablecore.NoticeErrorRetained:
+		ui.Text(c, i18n.Text(c, "collectionErrorRetained", map[string]any{"error": s.Error})).Role(ui.RoleStatus).TextColor(theme.TokensOf(c).Status.Danger.Text)
+	case tablecore.NoticeLoading:
+		ui.Text(c, i18n.Text(c, "collectionLoading", nil)).Role(ui.RoleStatus)
+	case tablecore.NoticeLoadingRetained:
+		ui.Text(c, i18n.Text(c, "collectionLoadingRetained", nil)).Role(ui.RoleStatus)
+	case tablecore.NoticeUnknown:
 		ui.Text(c, i18n.Text(c, "collectionUnknown", nil)).Role(ui.RoleStatus)
-	case s.Count == 0:
+	case tablecore.NoticeEmpty:
 		ui.Text(c, i18n.Text(c, "collectionEmpty", nil)).Role(ui.RoleStatus).TextColor(theme.TokensOf(c).Text.Muted)
 	}
 }
@@ -60,11 +56,74 @@ type PageOptions struct {
 	OnPrevious, OnNext            func()
 }
 
+// paginationLive holds the current build's pagination plan and callbacks in
+// ui.Local so deferred OnClick closures re-validate live availability instead
+// of capturing stale page bounds or handlers. Bound click callbacks are cached
+// once per instance so repeated builds allocate no replacement closures.
+type paginationLive struct {
+	plan          tablecore.PaginationPlan
+	onPrevious    func()
+	onNext        func()
+	previousClick func()
+	nextClick     func()
+}
+
+func (l *paginationLive) triggerPrevious() {
+	if l.plan.CanPrevious && l.onPrevious != nil {
+		l.onPrevious()
+	}
+}
+
+func (l *paginationLive) triggerNext() {
+	if l.plan.CanNext && l.onNext != nil {
+		l.onNext()
+	}
+}
+
+func (l *paginationLive) prevAction() func() {
+	if l.previousClick == nil {
+		l.previousClick = l.triggerPrevious
+	}
+	return l.previousClick
+}
+
+func (l *paginationLive) nextAction() func() {
+	if l.nextClick == nil {
+		l.nextClick = l.triggerNext
+	}
+	return l.nextClick
+}
+
 // Pagination presents explicit previous/next or load-more intentions. It never
 // infers network page size from the viewport or mutates selection/query/scroll.
 func Pagination(c *ui.Context, o PageOptions) ui.Element {
 	tok := theme.TokensOf(c)
-	return button.ActionGroup(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Busy(o.Busy).Disabled(o.Disabled).Children(func() {
+	root := button.ActionGroup(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Busy(o.Busy).Disabled(o.Disabled)
+	plan := tablecore.ResolvePagination(tablecore.PaginationInput{
+		Page:              o.Page,
+		Total:             o.Total,
+		HasMore:           o.HasMore,
+		More:              o.More,
+		Busy:              o.Busy,
+		Disabled:          o.Disabled,
+		InheritedDisabled: root.IsDisabled(),
+		HasPreviousCB:     o.OnPrevious != nil,
+		HasNextCB:         o.OnNext != nil,
+	})
+	live := ui.Local(root, "pagination-live", func() paginationLive { return paginationLive{} })
+	live.plan = plan
+	if plan.CanPrevious {
+		live.onPrevious = o.OnPrevious
+	} else {
+		live.onPrevious = nil
+	}
+	if plan.CanNext {
+		live.onNext = o.OnNext
+	} else {
+		live.onNext = nil
+	}
+
+	return root.Children(func() {
 		statusKey := "paginationStatusTotal"
 		args := map[string]any{
 			"page":     o.Page,
@@ -72,7 +131,7 @@ func Pagination(c *ui.Context, o PageOptions) ui.Element {
 			"loaded":   o.Loaded,
 			"total":    o.Total,
 		}
-		if o.Total < 0 {
+		if plan.TotalUnknown {
 			statusKey = "paginationStatusUnknown"
 		}
 		ui.Row(c.Key("status")).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
@@ -84,31 +143,31 @@ func Pagination(c *ui.Context, o PageOptions) ui.Element {
 		})
 		c.Key("actions")
 		button.ActionGroup(c).Shrink(0).Children(func() {
-			if !o.More {
+			if plan.ShowPrevious {
 				c.Key("previous")
 				prev := button.Button(c, i18n.Text(c, "paginationPrevious", nil), button.Options{
 					Style: button.Style{
 						Busy:     o.Busy,
-						Disabled: o.Disabled || (!o.Busy && (o.Page <= 1 || o.OnPrevious == nil)),
+						Disabled: plan.PreviousDisabled,
 					},
 				})
-				if !o.Disabled && !o.Busy && o.Page > 1 && o.OnPrevious != nil {
-					prev.OnClick(o.OnPrevious)
+				if plan.CanPrevious {
+					prev.OnClick(live.prevAction())
 				}
 			}
 			nextKey := "paginationNext"
-			if o.More {
+			if plan.NextIsLoadMore {
 				nextKey = "paginationLoadMore"
 			}
 			c.Key("next")
 			next := button.LoadingButton(c, i18n.Text(c, nextKey, nil), button.Options{
 				Style: button.Style{
 					Busy:     o.Busy,
-					Disabled: o.Disabled || (!o.Busy && (!o.HasMore || o.OnNext == nil)),
+					Disabled: plan.NextDisabled,
 				},
 			})
-			if !o.Disabled && !o.Busy && o.HasMore && o.OnNext != nil {
-				next.OnClick(o.OnNext)
+			if plan.CanNext {
+				next.OnClick(live.nextAction())
 			}
 		})
 	})
@@ -127,20 +186,63 @@ type PageNavOptions struct {
 	OnPageChange                 func(page int)
 }
 
-const (
-	pageNavSlotSize  float32 = 34
-	pageNavSlotGap   float32 = 2
-	pageNavPitch     float32 = pageNavSlotSize + pageNavSlotGap
-	pageNavMaxWindow int     = 5
-	pageNavFadeSpan  float32 = 22
-	pageNavClipPadX  float32 = 14
-	pageNavClipPadY  float32 = 4
-)
-
 var (
 	pageNavMarkSpring = ui.SpringOptions{Duration: theme.DurationSpring, Bounce: 0.06, Precision: 0.05}
 	pageNavBeltSpring = ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.04, Precision: 0.05}
 )
+
+// pageNavLive holds the current build's page-nav plan and callback in ui.Local
+// so deferred OnClick closures re-validate live bounds and enabled status
+// through tablecore.ResolvePageNavAction at dispatch time. Bound callbacks are
+// cached once per instance so repeated builds avoid per-render closure allocs.
+type pageNavLive struct {
+	plan          tablecore.PageNavPlan
+	onChange      func(int)
+	previousClick func()
+	nextClick     func()
+	slotPages     [tablecore.PageNavMaxWindow]int
+	slotClicks    [tablecore.PageNavMaxWindow]func()
+}
+
+func (l *pageNavLive) triggerPrevious() {
+	if next, ok := tablecore.ResolvePageNavAction(l.plan, tablecore.PageNavPrevious, 0); ok && l.onChange != nil {
+		l.onChange(next)
+	}
+}
+
+func (l *pageNavLive) triggerNext() {
+	if next, ok := tablecore.ResolvePageNavAction(l.plan, tablecore.PageNavNext, 0); ok && l.onChange != nil {
+		l.onChange(next)
+	}
+}
+
+func (l *pageNavLive) triggerJump(page int) {
+	if next, ok := tablecore.ResolvePageNavAction(l.plan, tablecore.PageNavJump, page); ok && l.onChange != nil {
+		l.onChange(next)
+	}
+}
+
+func (l *pageNavLive) prevAction() func() {
+	if l.previousClick == nil {
+		l.previousClick = l.triggerPrevious
+	}
+	return l.previousClick
+}
+
+func (l *pageNavLive) nextAction() func() {
+	if l.nextClick == nil {
+		l.nextClick = l.triggerNext
+	}
+	return l.nextClick
+}
+
+func (l *pageNavLive) slotAction(index int) func() {
+	if l.slotClicks[index] == nil {
+		idx := index
+		l.slotClicks[index] = func() { l.triggerJump(l.slotPages[idx]) }
+	}
+	return l.slotClicks[index]
+}
 
 // PageNav renders compact 1-based page navigation with previous/next arrows,
 // a centered five-page sliding window and a spring-animated current-page mark.
@@ -152,27 +254,34 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 	if label == "" {
 		label = i18n.Text(c, "paginationLabel", nil)
 	}
-	root := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(pageNavSlotGap).
+	root := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(tablecore.PageNavSlotGap).
 		Role(ui.RoleNavigation).Label(label).Disabled(o.Disabled).Busy(o.Busy).DimDisabled(false)
 	if o.Busy && !o.Disabled {
 		root.Opacity(.72)
 	}
 	wasVisible := ui.Local(root, "visible", func() bool { return false })
-	if o.PageCount <= 0 {
+	live := ui.Local(root, "nav-live", func() pageNavLive { return pageNavLive{} })
+
+	disabled := o.Disabled || root.IsDisabled()
+	plan := tablecore.ResolvePageNav(tablecore.PageNavInput{
+		Page:        o.Page,
+		PageCount:   o.PageCount,
+		Disabled:    disabled,
+		Busy:        o.Busy,
+		HasOnChange: o.OnPageChange != nil,
+	})
+	live.plan = plan
+	if plan.Interactive {
+		live.onChange = o.OnPageChange
+	} else {
+		live.onChange = nil
+	}
+	if plan.Empty {
 		*wasVisible = false
+		live.slotPages = [tablecore.PageNavMaxWindow]int{}
 		return root
 	}
 
-	pageCount := o.PageCount
-	page := min(max(o.Page, 1), pageCount)
-	visible := min(pageNavMaxWindow, pageCount)
-	maxStart := max(1, pageCount-visible+1)
-	windowStart := min(max(page-2, 1), maxStart)
-	windowEnd := windowStart + (visible - 1)
-
-	disabled := o.Disabled || root.IsDisabled()
-	interactive := !disabled && !o.Busy && o.OnPageChange != nil
-	onChange := o.OnPageChange
 	inView := root.InView()
 	*wasVisible = *wasVisible || inView
 	tok := theme.TokensOf(c)
@@ -180,10 +289,10 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 
 	root.Children(func() {
 		// Both springs measure distance from the viewport's logical start.
-		markX := float32(page-windowStart) * pageNavPitch
+		markX := plan.MarkTargetX
 		var beltX float32
 		if !still {
-			beltX, markX = pageNavMotionOffsets(c, pageCount, windowStart, maxStart, markX)
+			beltX, markX = pageNavMotionOffsets(c, plan)
 		}
 
 		prevIcon, nextIcon := icons.ChevronLeft(), icons.ChevronRight()
@@ -191,103 +300,69 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 			prevIcon, nextIcon = nextIcon, prevIcon
 		}
 		c.Key("previous")
-		prevTarget := page - 1
-		prevBoundary := page <= 1
-		pageNavArrowButton(c, i18n.Text(c, "paginationPrevious", nil), prevIcon, !interactive || prevBoundary, disabled || prevBoundary || onChange == nil, still, func() {
-			onChange(prevTarget)
-		})
+		pageNavArrowButton(c, i18n.Text(c, "paginationPrevious", nil), prevIcon, plan.PrevDisabled, plan.PrevDim, still, live.prevAction())
 
-		viewportW := float32(visible)*pageNavSlotSize + float32(visible-1)*pageNavSlotGap
-		maxSlotX := float32(visible-1) * pageNavPitch
-		beltSettled := pageNavAbs(beltX) <= 0.05
+		var transitBuf [tablecore.PageNavMaxTransit]tablecore.PageNavTransitSlot
+		var windowBuf [tablecore.PageNavMaxWindow]tablecore.PageNavWindowSlot
+		transitN, windowN := tablecore.LayoutPageNavSlots(plan, beltX, disabled, &transitBuf, &windowBuf)
+		live.slotPages = [tablecore.PageNavMaxWindow]int{}
 
 		c.Key("viewport")
-		viewport := ui.Box(c).Shrink(0).Size(viewportW, pageNavSlotSize).ZIndex(0)
+		viewport := ui.Box(c).Shrink(0).Size(plan.ViewportW, tablecore.PageNavSlotSize).ZIndex(0)
 		viewport.Children(func() {
 			c.Key("active-mark")
 			pageNavActiveMark(c, &tok, markX, disabled)
 
 			c.Key("belt")
-			clipW := viewportW + pageNavClipPadX*2
-			clipH := pageNavSlotSize + pageNavClipPadY*2
-			belt := ui.Box(c).Absolute().Start(-pageNavClipPadX).Top(-pageNavClipPadY).
-				Size(clipW, clipH).Clip().HitTest(pageNavNoHitTest)
+			belt := ui.Box(c).Absolute().Start(-tablecore.PageNavClipPadX).Top(-tablecore.PageNavClipPadY).
+				Size(plan.ClipW, plan.ClipH).Clip().HitTest(pageNavNoHitTest)
 			belt.Children(func() {
-				if !beltSettled {
-					visMin := max(1-windowStart, int(math.Floor(float64(beltX-pageNavFadeSpan)/float64(pageNavPitch))))
-					visMax := min(pageCount-windowStart, int(math.Ceil(float64(beltX+maxSlotX+pageNavFadeSpan)/float64(pageNavPitch))))
-					for offset := visMin; offset <= visMax; offset++ {
-						p := windowStart + offset
-						if p >= windowStart && p <= windowEnd {
-							continue
-						}
-						slotX := float32(offset)*pageNavPitch - beltX
-						alpha := pageNavEdgeAlpha(slotX, maxSlotX)
-						if alpha <= 0.01 {
-							continue
-						}
-						c.Key("transit-" + strconv.Itoa(p))
-						pageNavTransitItem(c, &tok, p, slotX, alpha, disabled)
-					}
+				for i := range transitN {
+					slot := transitBuf[i]
+					c.Key("transit-" + strconv.Itoa(slot.Page))
+					pageNavTransitItem(c, &tok, slot)
 				}
-
-				for offset := range visible {
-					targetPage := windowStart + offset
-					slotX := float32(offset)*pageNavPitch - beltX
-					alpha := float32(1)
-					if !beltSettled {
-						alpha = pageNavEdgeAlpha(slotX, maxSlotX)
-						slotX = min(max(slotX, -pageNavPitch*2), viewportW+pageNavPitch*2)
-					}
-					c.Key("page-" + strconv.Itoa(targetPage))
-					pageNavPageButton(c, &tok, targetPage, targetPage == page, slotX, alpha, interactive, disabled, still, onChange)
+				for i := range windowN {
+					slot := windowBuf[i]
+					live.slotPages[i] = slot.Page
+					c.Key("page-" + strconv.Itoa(slot.Page))
+					pageNavPageButton(c, &tok, slot, i, plan.Interactive, disabled, still, live)
 				}
 			})
 		})
 
 		c.Key("next")
-		nextTarget := min(page, pageCount-1) + 1
-		nextBoundary := page >= pageCount
-		pageNavArrowButton(c, i18n.Text(c, "paginationNext", nil), nextIcon, !interactive || nextBoundary, disabled || nextBoundary || onChange == nil, still, func() {
-			onChange(nextTarget)
-		})
+		pageNavArrowButton(c, i18n.Text(c, "paginationNext", nil), nextIcon, plan.NextDisabled, plan.NextDim, still, live.nextAction())
 	})
 	return root
 }
 
-func pageNavMotionOffsets(c *ui.Context, pageCount, windowStart, maxStart int, markTarget float32) (beltX, markX float32) {
+func pageNavMotionOffsets(c *ui.Context, plan tablecore.PageNavPlan) (beltX, markX float32) {
 	// Retire the tracks when structure or motion preference changes. A fresh
 	// native spring starts at its target, with no velocity from a previous jump.
-	track := ui.Box(c.Key("motion-"+strconv.Itoa(pageCount))).Absolute().Size(0, 0).Invisible()
-	previousStart := ui.Local(track, "window-start", func() int { return windowStart })
-	delta := windowStart - *previousStart
-	*previousStart = windowStart
+	track := ui.Box(c.Key("motion-"+strconv.Itoa(plan.PageCount))).Absolute().Size(0, 0).Invisible()
+	previousStart := ui.Local(track, "window-start", func() int { return plan.WindowStart })
+	step := tablecore.PlanPageNavBeltStep(*previousStart, plan.WindowStart, plan.MaxStart)
+	*previousStart = plan.WindowStart
 
 	// The belt is always relative to the target window, never the global page.
 	const beltTarget float32 = 0
-	switch {
-	case delta > 2 || delta < -2:
-		// Far jumps enter near the destination instead of sweeping unrelated pages.
-		entry := -1.5 * pageNavPitch
-		if delta < 0 {
-			entry = 1.5 * pageNavPitch
-		}
-		// Clamp in local units before adding any global page numbers.
-		entry = min(max(entry, -float32(min(windowStart-1, 2))*pageNavPitch), float32(min(maxStart-windowStart, 2))*pageNavPitch)
-		track.Jump("belt-x", entry)
-	case delta != 0:
+	switch step.Op {
+	case tablecore.PageNavBeltFarJump:
+		track.Jump("belt-x", step.Offset)
+	case tablecore.PageNavBeltRebase:
 		// Sample at this frame's time before rebasing. Jump at the same time
 		// preserves the spring velocity, including a mid-flight reversal.
 		x := track.Spring("belt-x", beltTarget, pageNavBeltSpring)
-		track.Jump("belt-x", x-float32(delta)*pageNavPitch)
+		track.Jump("belt-x", tablecore.RebasePageNavBelt(x, step))
 	}
-	return track.Spring("belt-x", beltTarget, pageNavBeltSpring), track.Spring("mark-x", markTarget, pageNavMarkSpring)
+	return track.Spring("belt-x", beltTarget, pageNavBeltSpring), track.Spring("mark-x", plan.MarkTargetX, pageNavMarkSpring)
 }
 
 func pageNavArrowButton(c *ui.Context, label string, icon *ui.SVG, disabled, dim, reduced bool, onClick func()) {
 	btn := button.IconButton(c, label, icon, button.Style{
 		Size: button.Small, Variant: button.Quiet, Pill: true, Disabled: disabled, ReduceMotion: reduced,
-	}).Size(pageNavSlotSize, pageNavSlotSize).ZIndex(2).FocusRingOffset(-2)
+	}).Size(tablecore.PageNavSlotSize, tablecore.PageNavSlotSize).ZIndex(2).FocusRingOffset(-2)
 	if dim {
 		btn.Opacity(.6)
 	}
@@ -302,7 +377,7 @@ func pageNavActiveMark(c *ui.Context, tok *theme.Tokens, markX float32, disabled
 		bg, border = tok.Disabled.Surface, tok.Disabled.Border
 	}
 	mark := ui.Box(c).Absolute().Start(markX).Top(0).
-		Size(pageNavSlotSize, pageNavSlotSize).Radius(theme.RadiusPill).
+		Size(tablecore.PageNavSlotSize, tablecore.PageNavSlotSize).Radius(theme.RadiusPill).
 		Background(bg).Border(1, border).ZIndex(-1).
 		AccessHidden(true).HitTest(pageNavNoHitTest)
 	if !disabled {
@@ -310,28 +385,25 @@ func pageNavActiveMark(c *ui.Context, tok *theme.Tokens, markX float32, disabled
 	}
 }
 
-func pageNavPageButton(c *ui.Context, tok *theme.Tokens, page int, active bool, slotX, alpha float32, interactive, groupDisabled, reduced bool, onChange func(int)) {
-	btn := button.Button(c, strconv.Itoa(page), button.Options{
+func pageNavPageButton(c *ui.Context, tok *theme.Tokens, slot tablecore.PageNavWindowSlot, slotIndex int, interactive, groupDisabled, reduced bool, live *pageNavLive) {
+	btn := button.Button(c, strconv.Itoa(slot.Page), button.Options{
 		Style: button.Style{
 			Size: button.Small, Variant: button.Quiet, Pill: true,
-			Selected: active, Disabled: !interactive, ReduceMotion: reduced,
+			Selected: slot.Active, Disabled: !interactive, ReduceMotion: reduced,
 		},
-	}).Absolute().Start(slotX+pageNavClipPadX).Top(pageNavClipPadY).
-		Size(pageNavSlotSize, pageNavSlotSize).Padding(0).Center().FocusRingOffset(-2).
-		Label(i18n.Text(c, "paginationPage", map[string]any{"page": page})).
-		FontSize(pageNavFontSize(page, tok.Typography)).FontFeatures("tnum").FontWeight(400)
-	if alpha <= 0 {
+	}).Absolute().Start(slot.StartX).Top(slot.TopY).
+		Size(tablecore.PageNavSlotSize, tablecore.PageNavSlotSize).Padding(0).Center().FocusRingOffset(-2).
+		Label(i18n.Text(c, "paginationPage", map[string]any{"page": slot.Page})).
+		FontSize(pageNavFontSize(slot.FontTier, tok.Typography)).FontFeatures("tnum").FontWeight(400)
+	if slot.IgnoreInput {
 		// Opacity alone leaves native input active. Keep the host's current
 		// page readable to assistive technology even while its numeral enters.
-		btn.IgnoreInput(true).AccessHidden(!active)
+		btn.IgnoreInput(true).AccessHidden(slot.AccessHidden)
 	}
-	if groupDisabled && !active {
-		alpha *= .55
+	if slot.HasOpacity {
+		btn.Opacity(slot.Alpha)
 	}
-	if alpha < 0.999 {
-		btn.Opacity(alpha)
-	}
-	if active {
+	if slot.Active {
 		// The sliding mark paints the selected face beneath the numeral.
 		ink := tok.Text.Primary
 		if groupDisabled {
@@ -340,54 +412,36 @@ func pageNavPageButton(c *ui.Context, tok *theme.Tokens, page int, active bool, 
 		btn.Current(ui.CurrentPage).Background(ui.Transparent).BorderColor(ui.Transparent).
 			TextColor(ink).FontWeight(600)
 	} else if !btn.IsDisabled() {
-		btn.Cursor(ui.CursorPointer).OnClick(func() { onChange(page) })
+		if !slot.IgnoreInput {
+			btn.Cursor(ui.CursorPointer).OnClick(live.slotAction(slotIndex))
+		}
 		if !btn.Hovered() && !btn.Pressed() {
 			btn.TextColor(tok.Text.Muted)
 		}
 	}
 }
 
-func pageNavTransitItem(c *ui.Context, tok *theme.Tokens, page int, slotX, alpha float32, groupDisabled bool) {
-	if groupDisabled {
-		alpha *= .45
-	}
+func pageNavTransitItem(c *ui.Context, tok *theme.Tokens, slot tablecore.PageNavTransitSlot) {
 	ui.Box(c).
-		Absolute().Start(slotX+pageNavClipPadX).Top(pageNavClipPadY).
-		Size(pageNavSlotSize, pageNavSlotSize).Center().
-		Opacity(alpha).AccessHidden(true).HitTest(pageNavNoHitTest).
+		Absolute().Start(slot.StartX).Top(slot.TopY).
+		Size(tablecore.PageNavSlotSize, tablecore.PageNavSlotSize).Center().
+		Opacity(slot.Alpha).AccessHidden(true).HitTest(pageNavNoHitTest).
 		Children(func() {
-			ui.Text(c, strconv.Itoa(page)).
-				SingleLine().FontSize(pageNavFontSize(page, tok.Typography)).FontWeight(400).
+			ui.Text(c, strconv.Itoa(slot.Page)).
+				SingleLine().FontSize(pageNavFontSize(slot.FontTier, tok.Typography)).FontWeight(400).
 				FontFeatures("tnum").TextColor(tok.Text.Muted).AccessHidden(true)
 		})
 }
 
-func pageNavFontSize(page int, typography theme.TypographyTokens) float32 {
-	switch {
-	case page >= 10000:
+func pageNavFontSize(tier tablecore.PageNavFontTier, typography theme.TypographyTokens) float32 {
+	switch tier {
+	case tablecore.PageNavFontMicro:
 		return typography.Micro
-	case page >= 1000:
+	case tablecore.PageNavFontCaption:
 		return typography.Caption
 	default:
 		return typography.Body
 	}
-}
-
-func pageNavEdgeAlpha(slotX, maxSlotX float32) float32 {
-	if slotX < 0 {
-		return min(max(1+slotX/pageNavFadeSpan, 0), 1)
-	}
-	if slotX > maxSlotX {
-		return min(max(1-(slotX-maxSlotX)/pageNavFadeSpan, 0), 1)
-	}
-	return 1
-}
-
-func pageNavAbs(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
 }
 
 func pageNavNoHitTest(float32, float32, ui.Rect) bool { return false }

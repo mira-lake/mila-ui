@@ -1,0 +1,279 @@
+package tablecore
+
+import "math"
+
+const (
+	valueBarDefaultMinHeight float32 = 26
+	valueBarInsetY           float32 = 1
+	valueBarMinPositiveW     float32 = 3
+)
+
+// Rect describes an axis-aligned rectangle in DIP coordinates.
+type Rect struct {
+	X float32
+	Y float32
+	W float32
+	H float32
+}
+
+// ValueBarInput holds the UI-independent inputs for one numeric value bar cell.
+type ValueBarInput struct {
+	Value       float64
+	Scale       float64
+	Unknown     bool
+	UnknownText string
+	AnchorEnd   bool
+	MinHeight   float32
+	RTL         bool
+}
+
+// ValueBarPlan captures the normalized classification, target bar ratio,
+// resolved height, anchor direction, and fallback unknown text for one cell.
+type ValueBarPlan struct {
+	IsUnknown      bool
+	IsZero         bool
+	HasPositiveBar bool
+	TargetRatio    float32
+	MinHeight      float32
+	AnchorRight    bool
+	UnknownText    string
+}
+
+// ValueBarScale returns the largest finite nonnegative value across n rows for
+// a shared metric column scale, skipping unknown, nonfinite, or negative
+// observations. It returns 0 when no positive observation exists.
+func ValueBarScale(n int, at func(i int) (value float64, known bool)) float64 {
+	if at == nil || n <= 0 {
+		return 0
+	}
+	var scale float64
+	for i := range n {
+		v, ok := at(i)
+		if !ok || !isFinite64(v) || v <= 0 {
+			continue
+		}
+		if v > scale {
+			scale = v
+		}
+	}
+	return scale
+}
+
+// ResolveValueBar classifies a numeric value bar cell and normalizes its target
+// ratio, height floor, horizontal anchor side, and unknown fallback readout.
+func ResolveValueBar(in ValueBarInput) ValueBarPlan {
+	isUnknown := in.Unknown || !isFinite64(in.Value) || in.Value < 0
+	isZero := !isUnknown && in.Value == 0
+	hasValidScale := isFinite64(in.Scale) && in.Scale > 0
+	hasPositiveBar := !isUnknown && in.Value > 0 && hasValidScale
+
+	var targetRatio float32
+	if hasPositiveBar {
+		ratio := in.Value / in.Scale
+		if ratio > 1 {
+			ratio = 1
+		}
+		if ratio > 0 {
+			targetRatio = float32(ratio)
+		}
+	}
+
+	minH := in.MinHeight
+	if !(minH > 0 && minH <= math.MaxFloat32) {
+		minH = valueBarDefaultMinHeight
+	}
+
+	unknownText := in.UnknownText
+	if unknownText == "" {
+		unknownText = "—"
+	}
+
+	return ValueBarPlan{
+		IsUnknown:      isUnknown,
+		IsZero:         isZero,
+		HasPositiveBar: hasPositiveBar,
+		TargetRatio:    targetRatio,
+		MinHeight:      minH,
+		AnchorRight:    in.AnchorEnd != in.RTL,
+		UnknownText:    unknownText,
+	}
+}
+
+// ValueBarRatioOp selects whether the ratio animation channel should jump
+// immediately or ease smoothly to its target.
+type ValueBarRatioOp uint8
+
+const (
+	// ValueBarRatioJump pins the bar ratio channel immediately to target.
+	ValueBarRatioJump ValueBarRatioOp = iota
+	// ValueBarRatioAnimate eases a settled positive-to-positive value change.
+	ValueBarRatioAnimate
+)
+
+// ValueBarRatioState tracks mount, entrance-generation, and bar-presence state
+// for a single value bar cell.
+type ValueBarRatioState struct {
+	mounted     bool
+	entranceKey string
+	hasBar      bool
+}
+
+// Step decides whether the bar ratio channel jumps or animates on the current
+// build pass and updates s accordingly.
+func (s *ValueBarRatioState) Step(hasPositiveBar bool, targetRatio, entranceP float32, entranceKey string, instant, inView bool) (op ValueBarRatioOp, target float32) {
+	ratio := clamp01Finite32(targetRatio)
+	p := clamp01Finite32(entranceP)
+	if s == nil {
+		if !hasPositiveBar {
+			return ValueBarRatioJump, 0
+		}
+		return ValueBarRatioJump, ratio
+	}
+
+	switch {
+	case !hasPositiveBar:
+		// Entering unknown, measured zero, or invalid scale clears any prior bar
+		// immediately instead of decaying a stale positive bar behind the readout.
+		s.mounted = true
+		s.entranceKey = entranceKey
+		s.hasBar = false
+		return ValueBarRatioJump, 0
+	case p < 1:
+		// During entrance, entranceP is the single progress source for both bar
+		// width and numeric count-up; keep the update channel pinned to targetRatio
+		// so data updates mid-entrance stay synchronized with the row delay/curve.
+		s.mounted = true
+		s.entranceKey = entranceKey
+		s.hasBar = true
+		return ValueBarRatioJump, ratio
+	case instant || !inView || !s.mounted || s.entranceKey != entranceKey || !s.hasBar:
+		// Newly materialized settled rows (for example via virtualized scroll)
+		// and reduced-motion updates jump straight to targetRatio.
+		s.mounted = true
+		s.entranceKey = entranceKey
+		s.hasBar = true
+		return ValueBarRatioJump, ratio
+	default:
+		// Settled positive-to-positive data update eases smoothly to the new ratio.
+		return ValueBarRatioAnimate, ratio
+	}
+}
+
+// ValueBarRect holds the painted bar rectangle and clamped corner radius.
+type ValueBarRect struct {
+	Rect   Rect
+	Radius float32
+}
+
+// ResolveValueBarRect computes the painted bar rectangle and corner radius
+// inside bounds for one frame. It returns ok=false when no bar should paint.
+func ResolveValueBarRect(bounds Rect, plan ValueBarPlan, drawnRatio, entranceP, cornerRadius float32) (ValueBarRect, bool) {
+	if plan.IsUnknown || plan.IsZero || !plan.HasPositiveBar {
+		return ValueBarRect{}, false
+	}
+	if !isFinite32(bounds.X) || !isFinite32(bounds.Y) || !isFinite32(bounds.W) || !isFinite32(bounds.H) {
+		return ValueBarRect{}, false
+	}
+	if bounds.W <= 0 || bounds.H <= 0 {
+		return ValueBarRect{}, false
+	}
+	barH := bounds.H - valueBarInsetY*2
+	if !isFinite32(barH) || barH <= 0 {
+		return ValueBarRect{}, false
+	}
+	ratio := clamp01Finite32(drawnRatio)
+	progress := clamp01Finite32(entranceP)
+	if progress <= 0 {
+		return ValueBarRect{}, false
+	}
+
+	sliver := min(bounds.W, valueBarMinPositiveW)
+	baseW := max(bounds.W*ratio, sliver)
+	baseW = min(baseW, bounds.W)
+	barW := baseW * progress
+	if !isFinite32(barW) || barW <= 0 {
+		return ValueBarRect{}, false
+	}
+
+	x := bounds.X
+	if plan.AnchorRight {
+		x = bounds.X + bounds.W - barW
+		if !isFinite32(x) {
+			x = float32(float64(bounds.X) + float64(bounds.W) - float64(barW))
+			if !isFinite32(x) {
+				return ValueBarRect{}, false
+			}
+		}
+	}
+	y := bounds.Y + valueBarInsetY
+
+	maxRadius := min(barW, barH) / 2
+	radius := maxRadius
+	if isFinite32(cornerRadius) {
+		if cornerRadius < 0 {
+			radius = 0
+		} else if cornerRadius < maxRadius {
+			radius = cornerRadius
+		}
+	} else {
+		radius = 0
+	}
+
+	return ValueBarRect{
+		Rect:   Rect{X: x, Y: y, W: barW, H: barH},
+		Radius: radius,
+	}, true
+}
+
+// Cubic-bezier(0.22, 1, 0.36, 1) coefficients matching the value-bar ease-out curve.
+const (
+	valueBarEaseCX = 3 * float64(float32(0.22))
+	valueBarEaseBX = 3*float64(float32(0.36)-float32(0.22)) - valueBarEaseCX
+	valueBarEaseAX = 1 - valueBarEaseCX - valueBarEaseBX
+	valueBarEaseCY = 3 * float64(float32(1))
+	valueBarEaseBY = 3*float64(float32(1)-float32(1)) - valueBarEaseCY
+	valueBarEaseAY = 1 - valueBarEaseCY - valueBarEaseBY
+)
+
+// ValueBarEase evaluates the cubic-bezier(0.22, 1, 0.36, 1) ease-out curve on
+// [0, 1]. Non-finite or non-positive inputs return 0; inputs >= 1 return 1.
+func ValueBarEase(x float32) float32 {
+	if !(x > 0) {
+		return 0
+	}
+	if x >= 1 {
+		return 1
+	}
+	curveX := func(t float64) float64 {
+		return ((valueBarEaseAX*t+valueBarEaseBX)*t + valueBarEaseCX) * t
+	}
+	// Newton's method, then bisection where the slope is too flat.
+	X := float64(x)
+	t := X
+	for range 8 {
+		dx := (3*valueBarEaseAX*t+2*valueBarEaseBX)*t + valueBarEaseCX
+		if math.Abs(dx) < 1e-6 {
+			break
+		}
+		e := curveX(t) - X
+		if math.Abs(e) < 1e-7 {
+			return clamp01Finite32(float32(((valueBarEaseAY*t+valueBarEaseBY)*t + valueBarEaseCY) * t))
+		}
+		t -= e / dx
+	}
+	lo, hi := 0.0, 1.0
+	t = X
+	for range 40 {
+		v := curveX(t)
+		if math.Abs(v-X) < 1e-7 {
+			break
+		}
+		if v < X {
+			lo = t
+		} else {
+			hi = t
+		}
+		t = (lo + hi) / 2
+	}
+	return clamp01Finite32(float32(((valueBarEaseAY*t+valueBarEaseBY)*t + valueBarEaseCY) * t))
+}

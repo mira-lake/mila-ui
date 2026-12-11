@@ -1,13 +1,13 @@
 package table
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/tablecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -107,23 +107,9 @@ type ValueBarOptions struct {
 	ReduceMotion bool
 }
 
-const (
-	valueBarDefaultMinHeight float32 = 26
-	valueBarInsetY           float32 = 1
-	valueBarMinPositiveW     float32 = 3
-	valueBarUpdateDuration           = 260 * time.Millisecond
-)
+const valueBarUpdateDuration = 260 * time.Millisecond
 
-var (
-	valueBarEase       = ui.CubicBezier(0.22, 1, 0.36, 1)
-	valueBarUpdateAnim = ui.Animation{Duration: valueBarUpdateDuration, Ease: valueBarEase}
-)
-
-type valueBarRatioLocal struct {
-	mounted     bool
-	entranceKey string
-	hasBar      bool
-}
+var valueBarUpdateAnim = ui.Animation{Duration: valueBarUpdateDuration, Ease: tablecore.ValueBarEase}
 
 type valueBarMotion struct {
 	inView, windowInstant, cellInstant bool
@@ -179,20 +165,7 @@ func (m valueBarMotion) observe(c *ui.Context, host ui.Element, moving bool) fun
 // a shared metric column scale, skipping unknown, nonfinite, or negative
 // observations. It returns 0 when no positive observation exists.
 func ValueBarScale(n int, at func(i int) (value float64, known bool)) float64 {
-	if at == nil || n <= 0 {
-		return 0
-	}
-	var scale float64
-	for i := range n {
-		v, ok := at(i)
-		if !ok || math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 {
-			continue
-		}
-		if v > scale {
-			scale = v
-		}
-	}
-	return scale
+	return tablecore.ValueBarScale(n, at)
 }
 
 // ValueBarCell renders a right-aligned tabular numeric readout integrated with
@@ -212,32 +185,18 @@ func ValueBarScale(n int, at func(i int) (value float64, known bool)) float64 {
 // no animation frames.
 func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 	tok := theme.TokensOf(c)
-	isUnknown := o.Unknown || math.IsNaN(o.Value) || math.IsInf(o.Value, 0) || o.Value < 0
-	isZero := !isUnknown && o.Value == 0
-	hasValidScale := !math.IsNaN(o.Scale) && !math.IsInf(o.Scale, 0) && o.Scale > 0
-	hasPositiveBar := !isUnknown && o.Value > 0 && hasValidScale
-
-	var targetRatio float32
-	if hasPositiveBar {
-		ratio := o.Value / o.Scale
-		if ratio > 1 {
-			ratio = 1
-		}
-		if ratio > 0 {
-			targetRatio = float32(ratio)
-		}
-	}
-
-	minH := o.MinHeight
-	if !(minH > 0 && minH <= math.MaxFloat32) {
-		minH = valueBarDefaultMinHeight
-	}
-
-	rtl := c.Direction() == ui.RightToLeft
-	anchorRight := (o.Anchor == ValueBarEnd) != rtl
+	plan := tablecore.ResolveValueBar(tablecore.ValueBarInput{
+		Value:       o.Value,
+		Scale:       o.Scale,
+		Unknown:     o.Unknown,
+		UnknownText: o.UnknownText,
+		AnchorEnd:   o.Anchor == ValueBarEnd,
+		MinHeight:   o.MinHeight,
+		RTL:         c.Direction() == ui.RightToLeft,
+	})
 	fill := valueBarColors(tok, o.Tone)
 
-	root := ui.Row(c).FillWidth().MinWidth(0).MinHeight(minH).
+	root := ui.Row(c).FillWidth().MinWidth(0).MinHeight(plan.MinHeight).
 		Padding(0, 6).AlignItems(ui.Center).Justify(ui.End).Gap(4)
 	m := valueBarMotionFor(c, root, o.ReduceMotion)
 
@@ -249,37 +208,19 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 		ReduceMotion: m.cellInstant,
 	}, m.windowInstant)
 
-	ratioState := ui.Local(root, "mila-value-bar-ratio-state", func() valueBarRatioLocal {
-		return valueBarRatioLocal{}
+	ratioState := ui.Local(root, "mila-value-bar-ratio-state", func() tablecore.ValueBarRatioState {
+		return tablecore.ValueBarRatioState{}
 	})
+	ratioOp, ratioTarget := ratioState.Step(
+		plan.HasPositiveBar, plan.TargetRatio, entranceP,
+		o.EntranceKey, m.windowInstant || m.cellInstant, m.inView,
+	)
 
 	var drawnRatio float32
-	switch {
-	case !hasPositiveBar:
-		// Entering unknown, measured zero, or invalid scale clears any prior bar
-		// immediately instead of decaying a stale positive bar behind the readout.
-		drawnRatio = root.Jump("mila-value-bar-ratio", 0)
-		ratioState.mounted = true
-		ratioState.entranceKey = o.EntranceKey
-		ratioState.hasBar = false
-	case entranceP < 1:
-		// During entrance, entranceP is the single progress source for both bar
-		// width and numeric count-up; keep the update channel pinned to targetRatio
-		// so data updates mid-entrance stay synchronized with the row delay/curve.
-		drawnRatio = root.Jump("mila-value-bar-ratio", targetRatio)
-		ratioState.mounted = true
-		ratioState.entranceKey = o.EntranceKey
-		ratioState.hasBar = true
-	case m.windowInstant || m.cellInstant || !m.inView || !ratioState.mounted || ratioState.entranceKey != o.EntranceKey || !ratioState.hasBar:
-		// Newly materialized settled rows (for example via virtualized scroll)
-		// and reduced-motion updates jump straight to targetRatio.
-		drawnRatio = root.Jump("mila-value-bar-ratio", targetRatio)
-		ratioState.mounted = true
-		ratioState.entranceKey = o.EntranceKey
-		ratioState.hasBar = true
-	default:
-		// Settled positive-to-positive data update eases smoothly to the new ratio.
-		drawnRatio = root.AnimateTo("mila-value-bar-ratio", targetRatio, valueBarUpdateAnim)
+	if ratioOp == tablecore.ValueBarRatioAnimate {
+		drawnRatio = root.AnimateTo("mila-value-bar-ratio", ratioTarget, valueBarUpdateAnim)
+	} else {
+		drawnRatio = root.Jump("mila-value-bar-ratio", ratioTarget)
 	}
 
 	barRadius := tok.Radius.Control
@@ -288,56 +229,34 @@ func ValueBarCell(c *ui.Context, o ValueBarOptions) ui.Element {
 		if sample != nil {
 			sample(p, r)
 		}
-		if isUnknown || r.W <= 0 || r.H <= 0 {
-			return
+		if bar, ok := tablecore.ResolveValueBarRect(
+			tablecore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H},
+			plan, drawnRatio, entranceP, barRadius,
+		); ok {
+			p.Fill(ui.Rect{X: bar.Rect.X, Y: bar.Rect.Y, W: bar.Rect.W, H: bar.Rect.H}, fill, bar.Radius)
 		}
-		barH := max(0, r.H-valueBarInsetY*2)
-		if barH <= 0 {
-			return
-		}
-		if isZero || !hasPositiveBar {
-			return
-		}
-		sliver := min(r.W, valueBarMinPositiveW)
-		baseW := max(r.W*drawnRatio, sliver)
-		baseW = min(baseW, r.W)
-		barW := baseW * entranceP
-		if barW <= 0 {
-			return
-		}
-		x := r.X
-		if anchorRight {
-			x = r.X + r.W - barW
-		}
-		barRect := ui.Rect{X: x, Y: r.Y + valueBarInsetY, W: barW, H: barH}
-		radius := min(barRadius, min(barW, barH)/2)
-		p.Fill(barRect, fill, radius)
 	})
 
-	moving := drawnRatio != targetRatio
+	moving := drawnRatio != plan.TargetRatio
 	root.Children(func() {
-		if isUnknown {
-			unknownText := o.UnknownText
-			if unknownText == "" {
-				unknownText = "—"
-			}
-			ui.Text(c, unknownText).FontSize(tok.Typography.Body).FontWeight(400).
+		if plan.IsUnknown {
+			ui.Text(c, plan.UnknownText).FontSize(tok.Typography.Body).FontWeight(400).
 				FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
 			return
 		}
 		valueColor := tok.Text.Primary
 		valueWeight := 500
 		unitColor := tok.Text.Tertiary
-		if isZero {
+		if plan.IsZero {
 			valueColor = tok.Text.Secondary
 			valueWeight = 400
 			unitColor = tok.Text.Muted
 		}
 		displayText := o.Text
-		if entranceP < 1 && !isZero {
+		if entranceP < 1 && !plan.IsZero {
 			var animates bool
-			displayText, animates = formatValueBarEntranceText(o, entranceP)
-			moving = hasPositiveBar || animates
+			displayText, animates = tablecore.FormatValueBarEntranceText(o.Text, o.Value, entranceP, o.FormatValue)
+			moving = plan.HasPositiveBar || animates
 			if m.inView && moving {
 				requestValueBarFrame(c, delay)
 			}

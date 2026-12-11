@@ -53,3 +53,50 @@ func BenchmarkTableUnadoptedScroll(b *testing.B) {
 		tt.Scroll(200, 140, 0, delta)
 	}
 }
+
+func BenchmarkPaginationRepeatedRender(b *testing.B) {
+	opts := table.PageOptions{
+		Page:       3,
+		PageSize:   25,
+		Loaded:     25,
+		Total:      200,
+		HasMore:    true,
+		OnPrevious: func() {},
+		OnNext:     func() {},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			table.Pagination(c.Key("pagination"), opts)
+		})
+	}, 640, 120)
+	for range 4 {
+		tt.Frame()
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		tt.Frame()
+	}
+}
+
+func BenchmarkPageNavRepeatedRender(b *testing.B) {
+	opts := table.PageNavOptions{
+		Page:         5,
+		PageCount:    20,
+		ReduceMotion: true,
+		OnPageChange: func(int) {},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			table.PageNav(c.Key("pager"), opts)
+		})
+	}, 480, 120)
+	for range 4 {
+		tt.Frame()
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		tt.Frame()
+	}
+}
