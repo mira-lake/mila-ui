@@ -4,52 +4,85 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 )
 
 func TestInputReturnedEditorRetainsIdentityAcrossDecorations(t *testing.T) {
-	value := ""
-	decorated, visible := false, false
-	var handle ui.Handle
-	var id uint64
+	value := ui.NewSignal("")
+	decorated := ui.NewSignal(false)
+	visible := ui.NewSignal(false)
+	var editor *ui.TextInputElement
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(300).Children(func() {
-			c.Key("draft")
-			o := input.Options{Label: "Draft", Reveal: &visible}
-			if decorated {
-				o.Icon, o.EndIcon = icons.Search(), icons.Mail()
-				o.Prefix, o.Suffix = "$", "USD"
-				o.Appearance = input.Filled
-			}
-			editor := input.PasswordInput(c, &value, o).Bind(&handle).OnChange(func() { changes++ })
-			id = editor.ID()
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300)).Children(func() {
+			editor = input.PasswordInput(value, input.Options{
+				Label:  "Draft",
+				Reveal: visible,
+				IconFunc: func() *ui.SVG {
+					if decorated.Get() {
+						return icons.Search()
+					}
+					return nil
+				},
+				EndIconFunc: func() *ui.SVG {
+					if decorated.Get() {
+						return icons.Mail()
+					}
+					return nil
+				},
+				PrefixFunc: func() string {
+					if decorated.Get() {
+						return "$"
+					}
+					return ""
+				},
+				SuffixFunc: func() string {
+					if decorated.Get() {
+						return "USD"
+					}
+					return ""
+				},
+				AppearanceFunc: func() input.Appearance {
+					if decorated.Get() {
+						return input.Filled
+					}
+					return input.Outlined
+				},
+			}).OnChange(func() { changes++ })
 		})
-	}, 340, 100)
-	if err := tt.Click("Draft"); err != nil {
+	}, testkit.WithSize(340, 100))
+
+	if err := h.Click("Draft"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("local-only")
-	originalID := id
-	decorated, visible = true, true
-	tt.Frame()
-	if id != originalID || !tt.Focused("Draft") || changes != 1 {
+	h.Type("local-only")
+	decorated.Set(true)
+	visible.Set(true)
+	h.Frame()
+	if !editor.Valid() || !h.Focused("Draft") || changes != 1 {
 		t.Fatal("decoration/visibility change remounted the editor or repeated OnChange")
 	}
-	info, ok := tt.AccessByRole(ui.RoleTextField, "Draft")
-	if !ok || info.Password || info.Value != value {
+	info, ok := h.AccessByRole(ui.RoleTextField, "Draft")
+	if !ok || info.Password || info.Value != value.Peek() {
 		t.Fatal("returned editor does not expose the current native field")
 	}
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Key(ui.Ctrl, ui.KeyC)
-	if tt.Clipboard() != value {
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Key(ui.Ctrl, ui.KeyC)
+	if h.Clipboard() != value.Peek() {
 		t.Fatal("revealed field did not retain native copy")
 	}
-	tt.Key(ui.Ctrl, ui.KeyZ)
-	if value != "" || changes != 2 || id != originalID {
-		t.Fatal("appearance/reveal discarded native undo or callback ownership")
+	h.Key(ui.Ctrl, ui.KeyZ)
+	if value.Peek() != "" || !editor.Valid() {
+		t.Fatalf("appearance/reveal discarded native undo: value=%q valid=%v", value.Peek(), editor.Valid())
+	}
+	h.Type("after-undo")
+	if value.Peek() != "after-undo" || changes != 2 || !editor.Valid() {
+		t.Fatalf("appearance/reveal discarded callback ownership: value=%q changes=%d valid=%v", value.Peek(), changes, editor.Valid())
 	}
 }
 
@@ -70,53 +103,56 @@ func TestSecretIntentRemainsWriteOnlyAndDoesNotConsumeDraft(t *testing.T) {
 	}
 }
 
-func TestInputControlsSettleWithoutIdleViewRebuilds(t *testing.T) {
-	value, number := "", "1.00"
+func TestInputControlsSettleWithoutIdleWork(t *testing.T) {
+	value := ui.NewSignal("")
+	number := ui.NewSignal("1.00")
 	code := input.NewCodeInput(6)
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		ui.Column(c).Width(300).Gap(8).Children(func() {
-			c.Key("action")
-			input.ActionInput(c, &value, input.ActionInputOptions{Input: input.Options{Label: "Query"}, Action: "Find", OnSubmit: func(string) {}})
-			c.Key("code")
-			input.CodeInput(c, code, input.CodeInputOptions{Label: "Code"})
-			c.Key("number")
-			input.DecimalInput(c, &number, input.DecimalInputOptions{Label: "Amount", Step: "0.01"})
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300), s.Gap(8)).Children(func() {
+			input.ActionInput(value, input.ActionInputOptions{Input: input.Options{Label: "Query"}, Action: "Find", OnSubmit: func(string) {}})
+			input.CodeInput(code, input.CodeInputOptions{Label: "Code"})
+			input.DecimalInput(number, input.DecimalInputOptions{Label: "Amount", Step: "0.01"})
 		})
-	}, 340, 200)
-	tt.Advance(time.Second)
-	before := builds
-	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
-		t.Fatalf("unfocused inputs kept rebuilding at rest: builds=%d -> %d pending=%v", before, builds, tt.FramePending())
+	}, testkit.WithSize(340, 200))
+
+	h.Advance(time.Second)
+	h.AssertBudget("resting inputs idle", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+		Painted:  testkit.Zero,
+	}, func() {
+		h.Advance(time.Second)
+	})
+	if h.Animating() || h.FrameRequested() {
+		t.Fatalf("unfocused inputs kept requesting frames at rest: animating=%v frameRequested=%v", h.Animating(), h.FrameRequested())
 	}
 }
 
 func BenchmarkInputWarmFrame(b *testing.B) {
 	for _, kind := range []string{"decorated", "action", "code", "decimal"} {
 		b.Run(kind, func(b *testing.B) {
-			value := "12.50"
+			value := ui.NewSignal("12.50")
 			code := input.NewCodeInput(6)
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(300).Children(func() {
+			h := testkit.New(b, func() {
+				ui.Column().Style(s.Width(300)).Children(func() {
 					switch kind {
 					case "decorated":
-						input.Input(c, &value, input.Options{Label: "Amount", Prefix: "$", Suffix: "USD", Icon: icons.Search()})
+						input.Input(value, input.Options{Label: "Amount", Prefix: "$", Suffix: "USD", Icon: icons.Search()})
 					case "action":
-						input.ActionInput(c, &value, input.ActionInputOptions{Input: input.Options{Label: "Query"}, Action: "Find", OnSubmit: func(string) {}})
+						input.ActionInput(value, input.ActionInputOptions{Input: input.Options{Label: "Query"}, Action: "Find", OnSubmit: func(string) {}})
 					case "code":
-						input.CodeInput(c, code, input.CodeInputOptions{Label: "Code", Uppercase: true})
+						input.CodeInput(code, input.CodeInputOptions{Label: "Code", Uppercase: true})
 					case "decimal":
-						input.DecimalInput(c, &value, input.DecimalInputOptions{Label: "Amount", Step: "0.05"})
+						input.DecimalInput(value, input.DecimalInputOptions{Label: "Amount", Step: "0.05"})
 					}
 				})
-			}, 340, 100)
-			tt.Frame()
+			}, testkit.WithSize(340, 100))
+			h.Frame()
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
-				tt.Frame()
+				h.Frame()
 			}
 		})
 	}

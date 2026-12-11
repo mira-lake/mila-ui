@@ -1,10 +1,13 @@
 package input_test
 
 import (
-	"github.com/egoist/mygo/i18n"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/input"
 	"testing"
+
+	"github.com/egoist/mygo/i18n"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/input"
 )
 
 func TestComponentCatalogAndLocalePreserveEditing(t *testing.T) {
@@ -12,39 +15,39 @@ func TestComponentCatalogAndLocalePreserveEditing(t *testing.T) {
 	if got := i18n.Languages(); len(got) != 0 {
 		t.Fatalf("library registered application languages: %v", got)
 	}
-	secret, reveal := "local-only", false
+	secret := ui.NewSignal("local-only")
+	reveal := ui.NewSignal(false)
 	code := input.NewCodeInput(6)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(300).Gap(12).Children(func() {
-			c.Key("secret")
-			input.PasswordInput(c, &secret, input.Options{Label: "Secret", Reveal: &reveal})
-			c.Key("code")
-			input.CodeInput(c, code, input.CodeInputOptions{Label: "Code"})
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300), s.Gap(12)).Children(func() {
+			input.PasswordInput(secret, input.Options{Label: "Secret", Reveal: reveal})
+			input.CodeInput(code, input.CodeInputOptions{Label: "Code"})
 		})
-	}, 390, 200)
-	if err := tt.Click("Code第1位"); err != nil {
+	}, testkit.WithSize(390, 200))
+	h.SetLocale("zh-Hans")
+	if err := h.Click("Code第1位"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("1")
-	tt.SetLocale("en")
-	if !tt.Focused("Code, digit 2") {
+	h.Type("1")
+	h.SetLocale("en")
+	if !h.Focused("Code, digit 2") {
 		t.Fatal("translation replaced code focus/identity")
 	}
-	tt.Type("2")
+	h.Type("2")
 	if code.Value() != "12" {
 		t.Fatal("language switch changed code cells")
 	}
-	if err := tt.Click("Show password"); err != nil {
+	if err := h.Click("Show password"); err != nil {
 		t.Fatal(err)
 	}
-	if field, _ := tt.Access("Secret"); field.Password || secret != "local-only" {
+	if field, _ := h.AccessNamed("Secret"); field.Password || secret.Peek() != "local-only" {
 		t.Fatal("localized reveal lost secret")
 	}
-	tt.SetLocale("zh-Hans")
-	if err := tt.Click("隐藏密码"); err != nil {
+	h.SetLocale("zh-Hans")
+	if err := h.Click("隐藏密码"); err != nil {
 		t.Fatal(err)
 	}
-	if field, _ := tt.Access("Secret"); !field.Password {
+	if field, _ := h.AccessNamed("Secret"); !field.Password {
 		t.Fatal("localized conceal failed")
 	}
 }

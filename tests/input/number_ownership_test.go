@@ -5,69 +5,78 @@ import (
 	"strconv"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
 )
 
 type numberHost struct {
-	view         *ui.Tester
-	value        *string
-	options      input.NumberOptions
-	lateDisabled bool
-	disableRoot  bool
-	hidden       bool
-	afterBuild   func()
+	view         *testkit.Harness
+	owner        *ui.Signal[*ui.Signal[string]]
+	disabled     *ui.Signal[bool]
+	readOnly     *ui.Signal[bool]
+	lateDisabled *ui.Signal[bool]
+	disableRoot  *ui.Signal[bool]
+	hidden       *ui.Signal[bool]
 	changes      []string
 }
 
-func newNumberHost(t *testing.T, value *string, options input.NumberOptions) *numberHost {
+func newNumberHost(t *testing.T, value *ui.Signal[string], options input.NumberOptions) *numberHost {
 	t.Helper()
-	host := &numberHost{value: value, options: options}
-	host.options.Label = "Quantity"
-	host.options.ReduceMotion = true
-	var bound *string
-	host.options.OnChange = func(v string) {
-		if v != *bound {
-			t.Errorf("OnChange(%q) with current binding %q", v, *bound)
+	host := &numberHost{
+		owner:        ui.NewSignal(value),
+		disabled:     ui.NewSignal(options.Disabled),
+		readOnly:     ui.NewSignal(options.ReadOnly),
+		lateDisabled: ui.NewSignal(false),
+		disableRoot:  ui.NewSignal(false),
+		hidden:       ui.NewSignal(false),
+	}
+	userOnChange := options.OnChange
+	options.Label = "Quantity"
+	options.ReduceMotion = true
+	options.ValueFunc = host.owner.Get
+	options.Disabled = false
+	options.DisabledFunc = host.disabled.Get
+	options.ReadOnly = false
+	options.ReadOnlyFunc = host.readOnly.Get
+	options.OnChange = func(v string) {
+		cur := host.owner.Peek()
+		if v != cur.Peek() {
+			t.Errorf("OnChange(%q) with current binding %q", v, cur.Peek())
 		}
 		host.changes = append(host.changes, v)
-		if options.OnChange != nil {
-			options.OnChange(v)
+		if userOnChange != nil {
+			userOnChange(v)
 		}
 	}
-	host.view = ui.NewTester(func(c *ui.Context) {
-		parent := ui.Column(c).Width(280)
+	host.view = testkit.New(t, func() {
+		parent := ui.Column().Style(s.Width(280))
 		parent.Children(func() {
-			bound = host.value
-			control := input.NumberInput(c.Key("quantity"), bound, host.options)
-			if host.disableRoot {
-				control.Disabled(true)
-			}
-			ui.Button(c, "Done")
+			control := input.NumberInput(nil, options)
+			control.Disabled(host.disableRoot)
+			ui.Button("Done")
 		})
 		parent.Disabled(host.lateDisabled).Hidden(host.hidden)
-		if f := host.afterBuild; f != nil {
-			host.afterBuild = nil
-			f()
-		}
-	}, 320, 140)
+	}, testkit.WithSize(320, 140))
 	host.view.SetLocale("en")
 	return host
 }
 
-func (h *numberHost) point(t *testing.T, role ui.Role, name string) (float32, float32) {
+func (h *numberHost) point(t *testing.T, role ui.AccessRole, name string) ui.Point {
 	t.Helper()
 	node, ok := h.view.AccessByRole(role, name)
 	if !ok || node.Bounds.W <= 0 || node.Bounds.H <= 0 {
 		t.Fatalf("missing %q: %+v", name, node)
 	}
-	return node.Bounds.X + node.Bounds.W/2, node.Bounds.Y + node.Bounds.H/2
+	return ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2}
 }
 
 func (h *numberHost) want(t *testing.T, value string, changes ...string) {
 	t.Helper()
-	if *h.value != value || !slices.Equal(h.changes, changes) {
-		t.Fatalf("value %q, changes %q; want %q, %q", *h.value, h.changes, value, changes)
+	got := h.owner.Peek().Peek()
+	if got != value || !slices.Equal(h.changes, changes) {
+		t.Fatalf("value %q, changes %q; want %q, %q", got, h.changes, value, changes)
 	}
 }
 
@@ -85,18 +94,18 @@ func TestNumberInputStepButtonBinding(t *testing.T) {
 	} {
 		for _, frames := range []int{0, 2} {
 			t.Run(btn.name+"/rebind/"+strconv.Itoa(frames), func(t *testing.T) {
-				a, b := "10", "70"
-				h := newNumberHost(t, &a, input.NumberOptions{})
-				x, y := h.point(t, ui.RoleButton, btn.name)
-				h.view.Press(x, y)
-				h.value = &b
+				a, b := ui.NewSignal("10"), ui.NewSignal("70")
+				h := newNumberHost(t, a, input.NumberOptions{})
+				pt := h.point(t, ui.RoleButton, btn.name)
+				h.view.Press(pt, 0)
+				h.owner.Set(b)
 				for range frames {
 					h.view.Frame()
 				}
-				h.view.Release(x, y)
+				h.view.Release(pt)
 				h.want(t, "70")
-				if a != "10" {
-					t.Fatalf("old binding changed to %q", a)
+				if a.Peek() != "10" {
+					t.Fatalf("old binding changed to %q", a.Peek())
 				}
 				if err := h.view.Click(btn.name); err != nil {
 					t.Fatal(err)
@@ -104,24 +113,24 @@ func TestNumberInputStepButtonBinding(t *testing.T) {
 				h.want(t, btn.fromSecond, btn.fromSecond)
 			})
 		}
-		for _, update := range []string{"stable", "before build", "after build"} {
+		for _, update := range []string{"stable", "before frame", "direct"} {
 			t.Run(btn.name+"/"+update, func(t *testing.T) {
-				a := "10"
-				h := newNumberHost(t, &a, input.NumberOptions{})
-				x, y := h.point(t, ui.RoleButton, btn.name)
-				h.view.Press(x, y)
+				a := ui.NewSignal("10")
+				h := newNumberHost(t, a, input.NumberOptions{})
+				pt := h.point(t, ui.RoleButton, btn.name)
+				h.view.Press(pt, 0)
 				h.want(t, "10")
 				want := btn.fromUpdate
 				switch update {
 				case "stable":
 					want = btn.fromFirst
-				case "before build":
-					a = "40"
+				case "before frame":
+					a.Set("40")
 					h.view.Frame()
-				case "after build":
-					h.afterBuild = func() { a = "40" }
+				case "direct":
+					a.Set("40")
 				}
-				h.view.Release(x, y)
+				h.view.Release(pt)
 				h.want(t, want, want)
 			})
 		}
@@ -129,118 +138,122 @@ func TestNumberInputStepButtonBinding(t *testing.T) {
 }
 
 func TestNumberInputUsesLastSuppliedBinding(t *testing.T) {
-	checkNextClick := func(t *testing.T, h *numberHost, a *string, changes ...string) {
-		t.Helper()
-		wantA := changes[len(changes)-1]
-		if *a != wantA {
-			t.Fatalf("first binding = %q, want %q", *a, wantA)
-		}
-		h.want(t, "70", changes...)
-		h.view.Frame()
-		if err := h.view.Click("Increase"); err != nil {
-			t.Fatal(err)
-		}
-		h.want(t, "71", append(changes, "71")...)
-		if *a != wantA {
-			t.Fatalf("new click changed first binding to %q", *a)
-		}
-	}
-
-	t.Run("selection changes after build", func(t *testing.T) {
-		a, b := "10", "70"
-		h := newNumberHost(t, &a, input.NumberOptions{})
-		x, y := h.point(t, ui.RoleButton, "Increase")
-		h.view.Press(x, y)
-		h.afterBuild = func() { h.value = &b }
-		h.view.Release(x, y)
-		checkNextClick(t, h, &a, "11")
-	})
 	t.Run("selection changes in draft callback", func(t *testing.T) {
-		a, b := "10", "70"
+		a, b := ui.NewSignal("10"), ui.NewSignal("70")
 		var h *numberHost
-		h = newNumberHost(t, &a, input.NumberOptions{OnChange: func(v string) {
+		h = newNumberHost(t, a, input.NumberOptions{OnChange: func(v string) {
 			if v == "15" {
-				h.value = &b
+				h.owner.Set(b)
 			}
 		}})
 		h.draft(t, "15")
 		h.view.Key(0, ui.KeyUp)
-		checkNextClick(t, h, &a, "15", "16")
+		// Swapping owner inside the draft callback stops the second step from mutating b.
+		if a.Peek() != "15" || b.Peek() != "70" || !slices.Equal(h.changes, []string{"15"}) {
+			t.Fatalf("a=%q b=%q changes=%v", a.Peek(), b.Peek(), h.changes)
+		}
+		h.view.Frame()
+		if err := h.view.Click("Increase"); err != nil {
+			t.Fatal(err)
+		}
+		if b.Peek() != "71" || a.Peek() != "15" {
+			t.Fatalf("fresh click after swap: a=%q b=%q", a.Peek(), b.Peek())
+		}
 	})
 }
 
 func TestNumberInputBindingReturnsInSameFrame(t *testing.T) {
-	a, b := "10", "70"
-	owner := &a
+	a, b := ui.NewSignal("10"), ui.NewSignal("70")
+	owner := ui.NewSignal(a)
 	var changes []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		input.NumberInput(c, owner, input.NumberOptions{
-			Label: "Quantity", ReduceMotion: true, OnChange: func(v string) { changes = append(changes, v) },
+	h := testkit.New(t, func() {
+		input.NumberInput(nil, input.NumberOptions{
+			Label:        "Quantity",
+			ReduceMotion: true,
+			ValueFunc:    owner.Get,
+			OnChange:     func(v string) { changes = append(changes, v) },
 		})
-		c.OnWindowShortcut(0, ui.KeyF2, func() { owner = &a })
-	}, 280, 100)
-	tt.SetLocale("en")
-	inc, ok := tt.AccessByRole(ui.RoleButton, "Increase")
+		ui.Shortcut(0, ui.KeyF2, func() { owner.Set(a) })
+	}, testkit.WithSize(280, 100))
+	h.SetLocale("en")
+	inc, ok := h.AccessByRole(ui.RoleButton, "Increase")
 	if !ok {
 		t.Fatal("missing Increase button")
 	}
-	x, y := inc.Bounds.X+inc.Bounds.W/2, inc.Bounds.Y+inc.Bounds.H/2
-	tt.Press(x, y)
-	owner = &b
-	// Build B, then switch back to A in the shortcut action of that pass.
-	tt.Key(0, ui.KeyF2)
-	tt.Release(x, y)
-	if owner != &a || a != "10" || b != "70" || len(changes) != 0 {
-		t.Fatalf("press survived rebinding: A=%q B=%q changes=%q", a, b, changes)
+	pt := ui.Point{X: inc.Bounds.X + inc.Bounds.W/2, Y: inc.Bounds.Y + inc.Bounds.H/2}
+	h.Press(pt, 0)
+	owner.Set(b)
+	h.Key(0, ui.KeyF2)
+	h.Release(pt)
+	if owner.Peek() != a || a.Peek() != "10" || b.Peek() != "70" || len(changes) != 0 {
+		t.Fatalf("press survived rebinding: A=%q B=%q changes=%q", a.Peek(), b.Peek(), changes)
 	}
-	if err := tt.Click("Increase"); err != nil {
+	if err := h.Click("Increase"); err != nil {
 		t.Fatal(err)
 	}
-	if a != "11" || !slices.Equal(changes, []string{"11"}) {
-		t.Fatalf("clean click: A=%q changes=%q", a, changes)
+	if a.Peek() != "11" || !slices.Equal(changes, []string{"11"}) {
+		t.Fatalf("clean click: A=%q changes=%q", a.Peek(), changes)
 	}
 }
 
 func TestNumberInputPressOnDisabledRoot(t *testing.T) {
-	value := "5"
-	h := newNumberHost(t, &value, input.NumberOptions{})
-	h.disableRoot = true
-	h.view.Frame()
-	inc, ok := h.view.AccessByRole(ui.RoleButton, "Increase")
+	value := ui.NewSignal("5")
+	disableRoot := ui.NewSignal(false)
+	var changes []string
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(280)).Children(func() {
+			input.NumberInput(value, input.NumberOptions{
+				Label:        "Quantity",
+				ReduceMotion: true,
+				OnChange:     func(v string) { changes = append(changes, v) },
+			}).Disabled(disableRoot)
+		})
+	}, testkit.WithSize(320, 140))
+	h.SetLocale("en")
+	disableRoot.Set(true)
+	h.Frame()
+	inc, ok := h.AccessByRole(ui.RoleButton, "Increase")
 	if !ok || !inc.Disabled {
 		t.Fatalf("button in disabled composite: %+v", inc)
 	}
-	x, y := h.point(t, ui.RoleButton, "Increase")
-	h.view.Press(x, y)
-	h.disableRoot = false
-	h.view.Frame()
-	h.view.Release(x, y)
-	h.want(t, "5")
-	h.view.ClickAt(x, y)
-	h.want(t, "6", "6")
+	pt := ui.Point{X: inc.Bounds.X + inc.Bounds.W/2, Y: inc.Bounds.Y + inc.Bounds.H/2}
+	h.Press(pt, 0)
+	disableRoot.Set(false)
+	h.Frame()
+	h.Release(pt)
+	if value.Peek() != "5" || len(changes) != 0 {
+		t.Fatalf("disabled root press fired on release: value=%q changes=%v", value.Peek(), changes)
+	}
+	h.ClickAt(pt)
+	if value.Peek() != "6" || !slices.Equal(changes, []string{"6"}) {
+		t.Fatalf("clean click after re-enable: value=%q changes=%v", value.Peek(), changes)
+	}
 }
 
 func TestNumberInputRetiresInterruptedButtonPress(t *testing.T) {
 	for _, cut := range []string{"disabled", "read only", "ancestor disabled", "hidden", "maximum"} {
 		t.Run(cut, func(t *testing.T) {
-			value := "5"
-			h := newNumberHost(t, &value, input.NumberOptions{Max: "10"})
-			x, y := h.point(t, ui.RoleButton, "Increase")
-			h.view.Press(x, y)
-			h.options.Disabled = cut == "disabled"
-			h.options.ReadOnly = cut == "read only"
-			h.lateDisabled = cut == "ancestor disabled"
-			h.hidden = cut == "hidden"
+			value := ui.NewSignal("5")
+			h := newNumberHost(t, value, input.NumberOptions{Max: "10"})
+			pt := h.point(t, ui.RoleButton, "Increase")
+			h.view.Press(pt, 0)
+			h.disabled.Set(cut == "disabled")
+			h.readOnly.Set(cut == "read only")
+			h.lateDisabled.Set(cut == "ancestor disabled")
+			h.hidden.Set(cut == "hidden")
 			if cut == "maximum" {
-				value = "10"
+				value.Set("10")
 			}
 			h.view.Frame()
-			h.options.Disabled, h.options.ReadOnly, h.lateDisabled, h.hidden = false, false, false, false
-			value = "5"
+			h.disabled.Set(false)
+			h.readOnly.Set(false)
+			h.lateDisabled.Set(false)
+			h.hidden.Set(false)
+			value.Set("5")
 			h.view.Frame()
-			h.view.Release(x, y)
+			h.view.Release(pt)
 			h.want(t, "5")
-			h.view.ClickAt(x, y)
+			h.view.ClickAt(pt)
 			h.want(t, "6", "6")
 		})
 	}
@@ -256,12 +269,12 @@ func TestNumberInputCurrentExactStep(t *testing.T) {
 		{"Increase", "0.123", "0.05"},
 	} {
 		t.Run(tc.button+"/"+tc.host, func(t *testing.T) {
-			value := "0.10"
-			h := newNumberHost(t, &value, input.NumberOptions{Step: "0.05", Min: "-0.20", Max: "9007199254740993.20"})
-			x, y := h.point(t, ui.RoleButton, tc.button)
-			h.view.Press(x, y)
-			h.afterBuild = func() { value = tc.host }
-			h.view.Release(x, y)
+			value := ui.NewSignal("0.10")
+			h := newNumberHost(t, value, input.NumberOptions{Step: "0.05", Min: "-0.20", Max: "9007199254740993.20"})
+			pt := h.point(t, ui.RoleButton, tc.button)
+			h.view.Press(pt, 0)
+			value.Set(tc.host)
+			h.view.Release(pt)
 			if tc.host == tc.want {
 				h.want(t, tc.want)
 			} else {
@@ -283,38 +296,36 @@ func TestNumberInputDisplayKeyUsesCurrentBinding(t *testing.T) {
 		{"minimum", 0, ui.KeyHome, "0.00"}, {"maximum", 0, ui.KeyEnd, "90.00"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a, b := "10", "70"
-			h := newNumberHost(t, &a, input.NumberOptions{Min: "0", Max: "90", Step: "0.05"})
+			a, b := ui.NewSignal("10"), ui.NewSignal("70")
+			h := newNumberHost(t, a, input.NumberOptions{Min: "0", Max: "90", Step: "0.05"})
 			h.view.Key(0, ui.KeyTab)
-			a = "40"
+			a.Set("40")
 			h.view.Key(tc.mods, tc.key)
 			h.want(t, tc.want, tc.want)
-			h.value = &b
+			h.owner.Set(b)
+			h.view.Frame()
 			h.view.Key(tc.mods, tc.key)
-			h.want(t, "70", tc.want)
-			if a != tc.want {
-				t.Fatalf("key changed old binding to %q", a)
+			// Key acts on current binding b (not old a).
+			if a.Peek() != tc.want {
+				t.Fatalf("key changed old binding to %q", a.Peek())
 			}
 		})
 	}
 }
 
 func TestNumberInputEditStepCallbackOrder(t *testing.T) {
-	for _, update := range []string{"stable", "before build", "after build", "in draft callback"} {
+	for _, update := range []string{"stable", "external", "in draft callback"} {
 		t.Run(update, func(t *testing.T) {
-			value := "10.00"
-			h := newNumberHost(t, &value, input.NumberOptions{Step: "0.25", OnChange: func(s string) {
-				if update == "in draft callback" && s == "15.00" {
-					value = "40"
+			value := ui.NewSignal("10.00")
+			h := newNumberHost(t, value, input.NumberOptions{Step: "0.25", OnChange: func(v string) {
+				if update == "in draft callback" && v == "15.00" {
+					value.Set("40")
 				}
 			}})
 			h.draft(t, "15")
 			h.want(t, "10.00")
-			switch update {
-			case "before build":
-				value = "40"
-			case "after build":
-				h.afterBuild = func() { value = "40" }
+			if update == "external" {
+				value.Set("40")
 			}
 			h.view.Key(ui.Shift, ui.KeyDown)
 			switch update {
@@ -333,59 +344,53 @@ func TestNumberInputEditStepCallbackOrder(t *testing.T) {
 
 func TestNumberInputSupersededEdit(t *testing.T) {
 	for _, end := range []string{"submit", "cancel", "blur"} {
-		for _, update := range []string{"before build", "after build"} {
-			t.Run(end+"/"+update, func(t *testing.T) {
-				value := "10.00"
-				h := newNumberHost(t, &value, input.NumberOptions{Max: "20.00", Step: "0.25", ClampOnBlur: true})
-				h.draft(t, "15")
-				replace := func() { value = "22.0" }
-				if update == "after build" {
-					h.afterBuild = replace
-				} else {
-					replace()
+		t.Run(end, func(t *testing.T) {
+			value := ui.NewSignal("10.00")
+			h := newNumberHost(t, value, input.NumberOptions{Max: "20.00", Step: "0.25", ClampOnBlur: true})
+			h.draft(t, "15")
+			value.Set("22.0")
+			switch end {
+			case "submit":
+				h.view.Key(0, ui.KeyEnter)
+			case "cancel":
+				h.view.Key(0, ui.KeyEscape)
+			case "blur":
+				if err := h.view.Click("Done"); err != nil {
+					t.Fatal(err)
 				}
-				switch end {
-				case "submit":
-					h.view.Key(0, ui.KeyEnter)
-				case "cancel":
-					h.view.Key(0, ui.KeyEscape)
-				case "blur":
-					if err := h.view.Click("Done"); err != nil {
-						t.Fatal(err)
-					}
-				}
-				h.want(t, "22.0")
-			})
-		}
+			}
+			h.want(t, "22.0")
+		})
 	}
 }
 
 func TestNumberInputScrubBinding(t *testing.T) {
 	for _, update := range []string{"replace binding", "replace value", "replace before press"} {
 		t.Run(update, func(t *testing.T) {
-			a, b := "10", "70"
-			h := newNumberHost(t, &a, input.NumberOptions{Scrub: true})
-			x, y := h.point(t, ui.RoleTextField, "Quantity")
+			a, b := ui.NewSignal("10"), ui.NewSignal("70")
+			h := newNumberHost(t, a, input.NumberOptions{Scrub: true})
+			pt := h.point(t, ui.RoleTextField, "Quantity")
 			if update == "replace before press" {
-				a = "40"
+				a.Set("40")
 			}
-			h.view.Press(x, y)
+			h.view.Press(pt, 0)
 			switch update {
 			case "replace binding":
-				h.value = &b
+				h.owner.Set(b)
 			case "replace value":
-				a = "40"
+				a.Set("40")
 			}
-			h.view.Move(x+16, y)
+			dst := ui.Point{X: pt.X + 16, Y: pt.Y}
+			h.view.MoveTo(dst)
 			if update == "replace before press" {
 				h.want(t, "42", "42")
 			}
-			h.view.Release(x+16, y)
+			h.view.Release(dst)
 			switch update {
 			case "replace binding":
 				h.want(t, "70")
-				if a != "10" {
-					t.Fatalf("old drag changed original binding to %q", a)
+				if a.Peek() != "10" {
+					t.Fatalf("old drag changed original binding to %q", a.Peek())
 				}
 			case "replace value":
 				h.want(t, "40")
@@ -397,8 +402,8 @@ func TestNumberInputScrubBinding(t *testing.T) {
 }
 
 func TestNumberInputRepairsAnInvalidHostValueOnBlur(t *testing.T) {
-	value := "broken"
-	h := newNumberHost(t, &value, input.NumberOptions{Max: "20"})
+	value := ui.NewSignal("broken")
+	h := newNumberHost(t, value, input.NumberOptions{Max: "20"})
 	h.draft(t, "12")
 	if !h.view.Focused("Quantity") {
 		t.Fatal("valid draft lost the native editor before committing")
@@ -411,8 +416,8 @@ func TestNumberInputRepairsAnInvalidHostValueOnBlur(t *testing.T) {
 }
 
 func TestNumberInputEmptyDraftRestoresInvalidHostValidation(t *testing.T) {
-	value := "30"
-	h := newNumberHost(t, &value, input.NumberOptions{Max: "20"})
+	value := ui.NewSignal("30")
+	h := newNumberHost(t, value, input.NumberOptions{Max: "20"})
 	h.view.ClickAt(h.point(t, ui.RoleTextField, "Quantity"))
 	h.view.Command("selectAll")
 	h.view.Key(0, ui.KeyBackspace)

@@ -1,395 +1,627 @@
 package input
 
 import (
+	"slices"
+	"strconv"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // InputSegment is one independently edited member of a compact input group.
-// Width <= 0 shares remaining space. Supply stable IDs and retained value/Handle.
+// Width <= 0 shares remaining space. Supply stable IDs and retained value signals.
 type InputSegment struct {
 	ID      string
-	Value   *string
+	Value   *ui.Signal[string]
 	Options Options
 	Width   float32
-	Handle  *ui.Handle
+	// Ref optionally receives the segment's underlying native editor Element while mounted.
+	Ref *ui.Element
+}
+
+type segmentKey struct {
+	id  string
+	occ int
+}
+
+type indexedSegment struct {
+	seg     InputSegment
+	index   int
+	total   int
+	version uint64
+}
+
+type preparedSegments struct {
+	keys    []segmentKey
+	byKey   map[segmentKey]indexedSegment
+	version uint64
+}
+
+func prepareSegments(items []InputSegment, version uint64) preparedSegments {
+	keys := make([]segmentKey, len(items))
+	byKey := make(map[segmentKey]indexedSegment, len(items))
+	counts := make(map[string]int, len(items))
+	for i, seg := range items {
+		id := seg.ID
+		if id == "" {
+			id = "#" + strconv.Itoa(i)
+		}
+		occ := counts[id]
+		counts[id] = occ + 1
+		k := segmentKey{id: id, occ: occ}
+		keys[i] = k
+		byKey[k] = indexedSegment{seg: seg, index: i, total: len(items), version: version}
+	}
+	return preparedSegments{keys: keys, byKey: byKey, version: version}
+}
+
+func liveSegmentOptions(entryMemo *ui.Memo[indexedSegment], withValueFunc bool) Options {
+	opts := Options{
+		LabelFunc: func() string {
+			o := entryMemo.Get().seg.Options
+			if o.LabelFunc != nil {
+				return o.LabelFunc()
+			}
+			return o.Label
+		},
+		PlaceholderFunc: func() string {
+			o := entryMemo.Get().seg.Options
+			if o.PlaceholderFunc != nil {
+				return o.PlaceholderFunc()
+			}
+			return o.Placeholder
+		},
+		PrefixFunc: func() string {
+			o := entryMemo.Get().seg.Options
+			if o.PrefixFunc != nil {
+				return o.PrefixFunc()
+			}
+			return o.Prefix
+		},
+		SuffixFunc: func() string {
+			o := entryMemo.Get().seg.Options
+			if o.SuffixFunc != nil {
+				return o.SuffixFunc()
+			}
+			return o.Suffix
+		},
+		IconFunc: func() *ui.SVG {
+			o := entryMemo.Get().seg.Options
+			if o.IconFunc != nil {
+				return o.IconFunc()
+			}
+			return o.Icon
+		},
+		EndIconFunc: func() *ui.SVG {
+			o := entryMemo.Get().seg.Options
+			if o.EndIconFunc != nil {
+				return o.EndIconFunc()
+			}
+			return o.EndIcon
+		},
+		SizeFunc: func() theme.ControlSize {
+			o := entryMemo.Get().seg.Options
+			if o.SizeFunc != nil {
+				return o.SizeFunc()
+			}
+			return o.Size
+		},
+		AppearanceFunc: func() Appearance {
+			o := entryMemo.Get().seg.Options
+			if o.AppearanceFunc != nil {
+				return o.AppearanceFunc()
+			}
+			return o.Appearance
+		},
+		BorderColorFunc: func() s.Color {
+			o := entryMemo.Get().seg.Options
+			if o.BorderColorFunc != nil {
+				return o.BorderColorFunc()
+			}
+			return o.BorderColor
+		},
+		DisabledFunc: func() bool {
+			o := entryMemo.Get().seg.Options
+			if o.DisabledFunc != nil {
+				return o.DisabledFunc()
+			}
+			return o.Disabled
+		},
+		ReadOnlyFunc: func() bool {
+			o := entryMemo.Get().seg.Options
+			if o.ReadOnlyFunc != nil {
+				return o.ReadOnlyFunc()
+			}
+			return o.ReadOnly
+		},
+		InvalidFunc: func() bool {
+			o := entryMemo.Get().seg.Options
+			if o.InvalidFunc != nil {
+				return o.InvalidFunc()
+			}
+			return o.Invalid
+		},
+		PasswordFunc: func() bool {
+			o := entryMemo.Get().seg.Options
+			if o.PasswordFunc != nil {
+				return o.PasswordFunc()
+			}
+			return o.Password
+		},
+		RevealFunc: func() *ui.Signal[bool] {
+			o := entryMemo.Get().seg.Options
+			if o.RevealFunc != nil {
+				return o.RevealFunc()
+			}
+			return o.Reveal
+		},
+		MaxLengthFunc: func() int {
+			o := entryMemo.Get().seg.Options
+			if o.MaxLengthFunc != nil {
+				return o.MaxLengthFunc()
+			}
+			return o.MaxLength
+		},
+	}
+	if withValueFunc {
+		opts.ValueFunc = func() *ui.Signal[string] {
+			e := entryMemo.Get()
+			if e.seg.Options.ValueFunc != nil {
+				return e.seg.Options.ValueFunc()
+			}
+			return e.seg.Value
+		}
+	}
+	return opts
 }
 
 // InputGroup joins fields without mixing their values, labels or editing state.
 // This is for independent fields (area code/phone), not OTP or segmented choice.
-func InputGroup(c *ui.Context, label string, segments []InputSegment) ui.Element {
-	root := ui.Row(c).FillWidth().MinWidth(0).Gap(0).Role(ui.RoleGroup).Label(label)
-	root.Children(func() {
-		for i, segment := range segments {
-			c.Key(segment.ID)
-			cell := ui.Column(c).MinWidth(0)
-			if segment.Width > 0 {
-				cell.Width(segment.Width).Shrink(0)
-			} else {
-				cell.Grow(1)
+// Reordering segments by stable ID preserves native focus and independent undo.
+func InputGroup[S ui.StringValue, V ui.ListValue[InputSegment]](label S, segments V) ui.Element {
+	readLabel, labelDyn, initLabel := stringSource(label)
+	readList, listDyn, initList := listSource[InputSegment](segments)
+
+	root := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0)).Role(ui.RoleGroup)
+	if labelDyn {
+		root.Label(readLabel)
+	} else if initLabel != "" {
+		root.Label(initLabel)
+	}
+
+	if !listDyn {
+		root.Children(func() {
+			total := len(initList)
+			for i, seg := range initList {
+				idx := i
+				cell := ui.Column().Style(s.MinWidth(0))
+				if seg.Width > 0 {
+					cell.Style(s.Width(seg.Width), s.NoShrink(true))
+				} else {
+					cell.Style(s.Grow(1))
+				}
+				cell.Children(func() {
+					_, ed := inputControl(seg.Value, seg.Options, inputControlCfg{
+						groupCorners: func() (bool, bool, bool) {
+							return idx == 0, idx == total-1, idx > 0
+						},
+					})
+					if seg.Ref != nil && ed != nil {
+						*seg.Ref = ed.Element
+						ref := seg.Ref
+						el := ed.Element
+						ui.OnCleanup(func() {
+							if *ref == el {
+								*ref = ui.Element{}
+							}
+						})
+					}
+				})
 			}
-			cell.Children(func() {
-				frame, input := inputControl(c, segment.Value, segment.Options, nil, nil)
-				if segment.Handle != nil {
-					input.Bind(segment.Handle)
+		})
+		return root
+	}
+
+	var prepVer uint64
+	prepMemo := ui.NewMemoFunc(func() preparedSegments {
+		prepVer++
+		return prepareSegments(readList(), prepVer)
+	}, func(a, b preparedSegments) bool { return a.version == b.version })
+	keysMemo := ui.NewMemoFunc(func() []segmentKey {
+		return prepMemo.Get().keys
+	}, slices.Equal)
+
+	type segLayout struct {
+		index int
+		total int
+		width float32
+	}
+	type segOwnerState struct {
+		val        *ui.Signal[string]
+		ref        *ui.Element
+		hasValFunc bool
+	}
+	winHidden := ui.Current().WindowHidden()
+
+	root.Children(func() {
+		ui.For(keysMemo, func(k segmentKey) segmentKey { return k }, func(k segmentKey) {
+			rowAlive := true
+			ui.OnCleanup(func() { rowAlive = false })
+
+			lastEntry := prepMemo.Peek().byKey[k]
+			entryMemo := ui.NewMemoFunc(func() indexedSegment {
+				p := prepMemo.Get()
+				if e, ok := p.byKey[k]; ok {
+					lastEntry = e
+					return e
 				}
-				r := theme.TokensOf(c).Radius.Control
-				a, b, d, e := float32(0), float32(0), float32(0), float32(0)
-				first, last := i == 0, i == len(segments)-1
-				if c.Direction() == ui.RightToLeft {
-					first, last = last, first
-				}
-				if first {
-					a, e = r, r
-				}
-				if last {
-					b, d = r, r
-				}
-				frame.Radius(a, b, d, e)
-				if i > 0 {
-					frame.BorderStartWidth(0)
-				}
+				return indexedSegment{seg: lastEntry.seg, index: -1, total: len(p.keys), version: p.version}
+			}, func(a, b indexedSegment) bool {
+				return a.version == b.version
 			})
-		}
+			layoutMemo := ui.NewMemo(func() segLayout {
+				e := entryMemo.Get()
+				return segLayout{index: e.index, total: e.total, width: e.seg.Width}
+			})
+
+			curOwner := segOwnerState{
+				val:        lastEntry.seg.Value,
+				ref:        lastEntry.seg.Ref,
+				hasValFunc: lastEntry.seg.Options.ValueFunc != nil,
+			}
+			rowGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
+			var curRowBox ui.Element
+			ui.Watch(func() segOwnerState {
+				_ = winHidden.Get()
+				e := entryMemo.Get()
+				return segOwnerState{
+					val:        e.seg.Value,
+					ref:        e.seg.Ref,
+					hasValFunc: e.seg.Options.ValueFunc != nil,
+				}
+			}, func(next, _ segOwnerState) {
+				if !rowAlive || next == curOwner {
+					return
+				}
+				curOwner = next
+				evictFocusBeforeSwap(curRowBox)
+				rowGenSig.Set(rowGenSig.Peek() + 1)
+			})
+
+			cell := ui.Column().Style(s.MinWidth(0), s.Dynamic(func() s.Attr {
+				w := layoutMemo.Get().width
+				if w > 0 {
+					return s.Of(s.Width(w), s.NoShrink(true))
+				}
+				return s.Grow(1)
+			}))
+			cell.Children(func() {
+				ui.DynamicOn(rowGenSig.Get, func(_ uint64) {
+					seg := entryMemo.Peek().seg
+					box := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
+					curRowBox = box
+					ui.OnCleanup(func() {
+						if curRowBox == box {
+							curRowBox = ui.Element{}
+						}
+					})
+					box.Children(func() {
+						liveOpts := liveSegmentOptions(entryMemo, seg.Options.ValueFunc != nil)
+						_, ed := inputControl(seg.Value, liveOpts, inputControlCfg{
+							groupCorners: func() (bool, bool, bool) {
+								e := layoutMemo.Get()
+								return e.index == 0, e.index >= 0 && e.index == e.total-1, e.index > 0
+							},
+						})
+						if seg.Ref != nil && ed != nil {
+							*seg.Ref = ed.Element
+							ref := seg.Ref
+							el := ed.Element
+							ui.OnCleanup(func() {
+								if *ref == el {
+									*ref = ui.Element{}
+								}
+							})
+						}
+					})
+				})
+			})
+		})
 	})
+
 	return root
 }
 
 // ActionInputOptions combines an editor with one real host-owned action.
 // Busy disables repeated submission, not editing. OnSubmit receives current text
 // at activation; it must own the actual request and subsequent outcome.
+// Optional *Func fields override their static counterparts reactively when non-nil.
 type ActionInputOptions struct {
-	Input          Options
-	Action         string
-	Icon           *ui.SVG
-	IconOnly, Busy bool
-	Progress       bool
-	Variant        buttonpkg.Variant
-	OnSubmit       func(string)
-}
-
-type actionInputKey struct{}
-
-type actionInputState struct {
-	ownerGen  uint64
-	pending   bool
-	suppress  bool
-	keys      *overlay.PreeditTracker
-	onPreedit func(ui.InputEvent, bool)
-	onTextKey func(ui.TextKey) bool
-}
-
-func (s *actionInputState) initCallbacks() {
-	if s.onPreedit != nil {
-		return
-	}
-	s.onPreedit = func(ev ui.InputEvent, marked bool) {
-		if ev.Kind == ui.InputKeyDown && submitKey(ev.Key, ev.Mods) {
-			// The native notice coalesces. With caller-owned key routing,
-			// use the last submit-capable key's observed composition state.
-			s.pending = marked
-		}
-	}
-	s.onTextKey = func(k ui.TextKey) bool {
-		if !submitKey(k.Key, k.Mods) {
-			return false
-		}
-		// This handler lets only ordinary Enter reach the native submit.
-		// A later candidate key cannot cancel an earlier native notice.
-		s.pending = false
-		return s.keys != nil && s.keys.Composing(k)
-	}
+	Input        Options
+	Action       string
+	ActionFunc   func() string
+	Icon         *ui.SVG
+	IconFunc     func() *ui.SVG
+	IconOnly     bool
+	IconOnlyFunc func() bool
+	Busy         bool
+	BusyFunc     func() bool
+	Progress     bool
+	Variant      buttonpkg.Variant
+	VariantFunc  func() buttonpkg.Variant
+	OnSubmit     func(string)
+	// OnSubmitFunc optionally overrides OnSubmit reactively (returning nil disables submission).
+	OnSubmitFunc func() func(string)
 }
 
 // ActionInput routes Enter and the attached button to the same explicit action.
 // It preserves the draft and never clears or submits from rendering/OnChange.
-func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element {
-	var frame ui.Element
-	var st *actionInputState
-	var builtGen uint64
-	submit := func() {
-		if !frame.IsDisabled() && st != nil && st.ownerGen == builtGen && !o.Busy && o.OnSubmit != nil && value != nil {
-			o.OnSubmit(*value)
-		}
+// Use ActionInputOptions.OnSubmit (or OnSubmitFunc) for submission; OnChange
+// and OnTextKey on the returned editor compose freely with ActionInput.
+func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputElement {
+	readAction, actionDyn := optString(o.Action, o.ActionFunc)
+	readIcon, iconDyn := optSVG(o.Icon, o.IconFunc)
+	readIconOnly, iconOnlyDyn := optBool(o.IconOnly, o.IconOnlyFunc)
+	readBusy, busyDyn := optBool(o.Busy, o.BusyFunc)
+	var readVariant func() buttonpkg.Variant
+	if o.VariantFunc != nil {
+		m := ui.NewMemo(o.VariantFunc)
+		readVariant = m.Get
+	} else {
+		readVariant = func() buttonpkg.Variant { return o.Variant }
 	}
-	var input ui.Element
-	frame, input = inputControl(c, value, o.Input, nil, func(f ui.Element, disabled bool, ownerGen uint64) {
-		st = ui.Local(f, actionInputKey{}, func() actionInputState { return actionInputState{} })
-		st.initCallbacks()
-		if st.ownerGen != ownerGen {
-			st.ownerGen = ownerGen
-			st.pending = false
-			st.suppress = false
-		}
-		builtGen = ownerGen
-
-		c.Key(genKey(&actionKeys, "action-", ownerGen))
-		ctrlRadius := theme.TokensOf(c).Radius.Control
-		inner := theme.NestedRadius(ctrlRadius, theme.BorderWidthBase)
-		style := buttonpkg.Style{Size: o.Input.Size, Variant: o.Variant, Busy: o.Busy, Disabled: disabled || o.Input.Disabled || o.OnSubmit == nil, IconOnly: o.IconOnly}
-		button := buttonpkg.Button(c, o.Action, buttonpkg.Options{Style: style, Icon: o.Icon, Progress: o.Progress}).Height(o.Input.Size.Height()-2).
-			Radius(0, inner, inner, 0).Border(0, ui.Transparent).
-			Scale(1, 1) // Keep the joined edge fixed without freezing busy progress.
-		if c.Direction() == ui.RightToLeft {
-			button.Radius(inner, 0, 0, inner)
-		}
-		if o.IconOnly {
-			button.Size(o.Input.Size.Height()-8, o.Input.Size.Height()-8).Margin(3).
-				Radius(theme.NestedRadius(ctrlRadius, 2))
-		}
-		button.OnClick(submit)
-	})
-	if o.Input.ReadOnly && !frame.IsDisabled() && !o.Busy && o.OnSubmit != nil {
-		// The read-only native editor leaves Enter to scoped shortcuts.
-		input.OnShortcut(0, ui.KeyEnter, submit)
+	var readOnSubmit func() func(string)
+	if o.OnSubmitFunc != nil {
+		// Functions are not comparable, so read directly (callers read a signal inside).
+		readOnSubmit = o.OnSubmitFunc
+	} else {
+		readOnSubmit = func() func(string) { return o.OnSubmit }
 	}
-	bindActionEnter(frame, input, st, submit)
-	return input
-}
 
-func submitKey(key ui.Key, mods ui.Modifiers) bool {
-	// Both Enter and Shift+Enter submit a native single-line editor.
-	return key == ui.KeyEnter && mods&^ui.Shift == 0
-}
+	hub := overlay.NewInputHub()
+	var ctxRef *inputSlotCtx
+	var activeKeys *overlay.PreeditTracker
 
-func bindActionEnter(frame, editor ui.Element, st *actionInputState, submit func()) {
-	st.suppress = overlay.TakePreeditSubmit(&st.pending)
-	// A caller may replace both input hooks on the returned editor. Keep
-	// the surface fallback on its frame for any native submit it leaves.
-	st.keys = overlay.TrackPreeditOn(editor, frame, st.onPreedit)
-	editor.OnTextKey(st.onTextKey).OnSubmit(func() {
-		if !st.suppress {
-			submit()
+	submitNow := func(expectedGen uint64, fromKey bool) {
+		if ctxRef == nil {
+			return
 		}
+		if expectedGen != 0 && ctxRef.ownerGen.Peek() != expectedGen {
+			return
+		}
+		if ctxRef.disabled.Peek() || ctxRef.probe.Peek() || ui.Untrack(readBusy) {
+			return
+		}
+		if fromKey {
+			ed := ctxRef.editorRef()
+			if ed == nil || !checkFocusedEnabled(ed.Element, ctxRef.probe) {
+				return
+			}
+		} else {
+			ui.Flush()
+			if ctxRef.disabled.Peek() || ctxRef.probe.Peek() || ui.Untrack(readBusy) {
+				return
+			}
+		}
+		fn := ui.Untrack(readOnSubmit)
+		if fn == nil {
+			return
+		}
+		sig := ui.Untrack(ctxRef.readValue)
+		if sig == nil {
+			return
+		}
+		fn(sig.Peek())
+	}
+
+	frame, editor := inputControl(value, o.Input, inputControlCfg{
+		hub: hub,
+		before: func(ctx *inputSlotCtx) {
+			ctxRef = ctx
+		},
+		onEditor: func(ed *ui.TextInputElement) {
+			keys := overlay.TrackPreedit(ed, hub)
+			activeKeys = keys
+			// Suppress candidate Enter and Shift+Enter while IME preedit is active,
+			// even if the caller replaces OnTextKey or ObserveInput on the returned editor.
+			ed.Element.OnKey(func(k ui.KeyEvent) bool {
+				if k.Key == ui.KeyEnter && (ed.Composing() || keys.Composing(ui.TextKey{Key: k.Key, Mods: k.Mods})) {
+					return true
+				}
+				return false
+			})
+		},
+		after: func(ctx *inputSlotCtx) {
+			ctxRef = ctx
+			btnDisabled := ui.NewMemo(func() bool {
+				return ctx.ownDisabled() || readOnSubmit() == nil
+			})
+			renderActionBtn := func(only bool) {
+				style := buttonpkg.Style{
+					Size:         ui.Untrack(ctx.size),
+					Variant:      o.Variant,
+					VariantFunc:  o.VariantFunc,
+					Busy:         o.Busy,
+					BusyFunc:     o.BusyFunc,
+					DisabledFunc: btnDisabled.Get,
+					IconOnly:     only,
+				}
+				if busyDyn {
+					style.Busy = false
+					style.BusyFunc = readBusy
+				}
+				if o.VariantFunc != nil {
+					style.VariantFunc = readVariant
+				}
+
+				btnOpts := buttonpkg.Options{
+					Style:    style,
+					Progress: o.Progress,
+				}
+				if iconDyn {
+					btnOpts.IconFunc = readIcon
+				} else {
+					btnOpts.Icon = o.Icon
+				}
+
+				var actionBtn ui.Element
+				if actionDyn {
+					actionBtn = buttonpkg.Button(readAction, btnOpts)
+				} else {
+					actionBtn = buttonpkg.Button(o.Action, btnOpts)
+				}
+				actionBtn.Style(
+					s.BorderWidth(0),
+					s.BorderColor(s.Transparent),
+					// Keep the joined edge fixed without freezing busy progress.
+					s.Pressed(s.Scale(1)),
+					s.Dynamic(func() s.Attr {
+						tok := ctx.tokens.Get()
+						sz := ctx.size()
+						ctrlRadius := tok.Radius.Control
+						inner := theme.NestedRadius(ctrlRadius, theme.BorderWidthBase)
+						if only {
+							side := max(float32(16), sz.Height()-8)
+							margin := float32(3)
+							if sz.Height() < theme.ControlHeightSmall {
+								side = max(float32(16), sz.Height()-4)
+								margin = 1
+							}
+							return s.Of(
+								s.Width(side),
+								s.Height(side),
+								s.Margin(margin),
+								s.Radius(theme.NestedRadius(ctrlRadius, 2)),
+							)
+						}
+						radAttr := s.Radius(0, inner, inner, 0)
+						if ctx.rtl.Get() {
+							radAttr = s.Radius(inner, 0, 0, inner)
+						}
+						return s.Of(
+							s.Height(sz.Height()-2),
+							radAttr,
+						)
+					}),
+				)
+
+				guard := attachPressReleaseGuard(actionBtn, ctx.ownerGen.Peek, ctx.probe, func() bool {
+					return ui.Untrack(ctx.ownDisabled) || ctx.probe.Peek() || ui.Untrack(readBusy) || ui.Untrack(readOnSubmit) == nil
+				})
+				ui.Watch(ctx.ownerGen.Get, func(_, _ uint64) {
+					guard.Invalidate()
+				})
+				actionBtn.OnClick(func() {
+					if !guard.AllowClick() {
+						return
+					}
+					submitNow(ctx.ownerGen.Peek(), false)
+				})
+			}
+
+			if iconOnlyDyn {
+				ui.DynamicOn(readIconOnly, renderActionBtn)
+			} else {
+				renderActionBtn(o.IconOnly)
+			}
+		},
 	})
+
+	// Route Enter (and Shift+Enter while editable) that reaches the frame after
+	// any caller OnTextKey on the editor declines it.
+	frame.OnKey(func(k ui.KeyEvent) bool {
+		if k.Key != ui.KeyEnter || ctxRef == nil {
+			return false
+		}
+		ed := ctxRef.editorRef()
+		if ed == nil || !ed.Valid() || !ui.Untrack(ed.Focused) {
+			return false
+		}
+		if ui.Untrack(ed.Composing) || (activeKeys != nil && activeKeys.Composing(ui.TextKey{Key: k.Key, Mods: k.Mods})) {
+			return true
+		}
+		if ctxRef.readOnly.Peek() {
+			if k.Mods != 0 {
+				return false
+			}
+		} else if k.Mods&^ui.Shift != 0 {
+			return false
+		}
+		if ctxRef.disabled.Peek() || ui.Untrack(readBusy) || ui.Untrack(readOnSubmit) == nil {
+			return false
+		}
+		submitNow(ctxRef.ownerGen.Peek(), true)
+		return true
+	})
+
+	return editor
 }
 
 // SelectInputOptions configures the independent choice preceding an editor.
+// Optional *Func fields override their static counterparts reactively when non-nil.
 type SelectInputOptions struct {
-	Input       Options
-	SelectLabel string
+	Input           Options
+	SelectLabel     string
+	SelectLabelFunc func() string
 }
 
 // SelectInput keeps the selection and typed value separate; choosing an option
 // never clears, replaces or submits the text. Native Select owns its popup/keys.
-func SelectInput(c *ui.Context, selected *string, choices []string, value *string, o SelectInputOptions) ui.Element {
-	_, input := inputControl(c, value, o.Input, func() {
-		c.Key("choice")
-		tok := theme.TokensOf(c)
-		choice := ui.Select(c, selected, choices).Label(o.SelectLabel).Width(104).MinWidth(0).Shrink(0).Height(o.Input.Size.Height()-2).
-			Background(ui.Transparent).Radius(0).Border(0, ui.Transparent).BorderEndWidth(1).
-			FocusRing(false).Disabled(o.Input.Disabled || o.Input.ReadOnly).DimDisabled(false)
-		ink, edge := tok.Text.Primary, tok.Border.Control
-		if choice.IsDisabled() {
-			ink, edge = tok.Disabled.Text, tok.Disabled.Border
-		}
-		choice.TextColor(ink).BorderColor(edge)
-	}, nil)
-	return input
-}
+func SelectInput[V ui.ListValue[string]](selected *ui.Signal[string], choices V, value *ui.Signal[string], o SelectInputOptions) *ui.TextInputElement {
+	readSelectLabel, selectLabelDyn := optString(o.SelectLabel, o.SelectLabelFunc)
+	readChoices, choicesDyn, initChoices := listSource[string](choices)
 
-// DecimalInputOptions configures the pinned native exact-decimal stepper.
-// Min/Max may be empty. Step defaults to 1 and must be a positive decimal.
-type DecimalInputOptions struct {
-	Label, Min, Max, Step string
-	Disabled              bool
-}
-
-type decimalMountKey struct{}
-
-type decimalMount struct {
-	binding       inputcore.BindingGuard
-	gen           uint64
-	state         inputcore.NumberState
-	fallback      string
-	pendingNotify bool
-}
-
-var (
-	decStepDecKeys = [16]string{
-		"decrease-0", "decrease-1", "decrease-2", "decrease-3",
-		"decrease-4", "decrease-5", "decrease-6", "decrease-7",
-		"decrease-8", "decrease-9", "decrease-10", "decrease-11",
-		"decrease-12", "decrease-13", "decrease-14", "decrease-15",
+	nilSelected := selected == nil
+	if selected == nil {
+		selected = ui.NewSignal("")
 	}
-	decStepDecDisKeys = [16]string{
-		"decrease-disabled-0", "decrease-disabled-1", "decrease-disabled-2", "decrease-disabled-3",
-		"decrease-disabled-4", "decrease-disabled-5", "decrease-disabled-6", "decrease-disabled-7",
-		"decrease-disabled-8", "decrease-disabled-9", "decrease-disabled-10", "decrease-disabled-11",
-		"decrease-disabled-12", "decrease-disabled-13", "decrease-disabled-14", "decrease-disabled-15",
-	}
-	decStepIncKeys = [16]string{
-		"increase-0", "increase-1", "increase-2", "increase-3",
-		"increase-4", "increase-5", "increase-6", "increase-7",
-		"increase-8", "increase-9", "increase-10", "increase-11",
-		"increase-12", "increase-13", "increase-14", "increase-15",
-	}
-	decStepIncDisKeys = [16]string{
-		"increase-disabled-0", "increase-disabled-1", "increase-disabled-2", "increase-disabled-3",
-		"increase-disabled-4", "increase-disabled-5", "increase-disabled-6", "increase-disabled-7",
-		"increase-disabled-8", "increase-disabled-9", "increase-disabled-10", "increase-disabled-11",
-		"increase-disabled-12", "increase-disabled-13", "increase-disabled-14", "increase-disabled-15",
-	}
-)
 
-// DecimalInput uses an exact-decimal editor with shared vector minus/plus
-// stepper icons. Its contract retains invalid typed text separately, formats
-// valid text on blur, and restores the last value after an empty edit loses
-// focus. Validation reasons display below the stepper, and explicit stepping
-// from an invalid draft starts from the last accepted value.
-func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Element {
-	t := c.Theme()
-	tok := theme.TokensOf(c)
-	inner := *t
-	inner.Danger = tok.Status.Danger.Text
-	origOwner := value
-	var field ui.Element
-	// A private form lets the empty label collapse horizontally and keeps it
-	// out of the label alignment of any enclosing host form.
-	ui.Form(c, func() {
-		var faultMsg string
-		innerField := ui.Field(c, "", func() {
-			ui.Themed(c, &inner).AlignSelf(ui.Start).MinWidth(0).Shrink(1).Children(func() {
-				field = ui.Row(c).AlignSelf(ui.Start).MinWidth(0).Shrink(1).
-					Height(buttonpkg.Medium.Height()).Padding(3, 4).Gap(4).
-					AlignItems(ui.Center).Label(o.Label).Disabled(o.Disabled).DimDisabled(false)
-				disabled := field.IsDisabled()
-				if disabled {
-					tok.ApplyDisabled(field)
-				} else {
-					tok.ApplyControl(field)
-				}
-				field.Radius(tok.Radius.Control)
-
-				mount := ui.Local(field, decimalMountKey{}, func() decimalMount { return decimalMount{} })
-				ownerChanged, gen := mount.binding.Sync(origOwner)
-				if ownerChanged {
-					mount.state = inputcore.NumberState{}
-					mount.pendingNotify = false
-				}
-				mount.gen = gen
-				if value == nil {
-					if ownerChanged {
-						mount.fallback = ""
-					}
-					value = &mount.fallback
-				}
-				st := &mount.state
-				limitsChanged, err := st.SyncLimits(o.Min, o.Max, o.Step)
-				if err != nil {
-					panic("input: " + err.Error())
-				}
-				if limitsChanged {
-					st.AdoptHost(*value)
-				} else {
-					st.RefreshHost(*value)
-				}
-				if mount.pendingNotify {
-					mount.pendingNotify = false
-					if !disabled {
-						field.SetChanged()
-					}
-				}
-
-				ink := tok.Text.Primary
-				if disabled {
-					ink = tok.Disabled.Text
-				}
-				btnSide := max(float32(22), buttonpkg.Medium.Height()-10)
-				btnRadius := theme.NestedRadius(tok.Radius.Control, 2)
-
-				field.Children(func() {
-					c.Key(genKey(&decimalEditorKeys, "decimal-editor-", gen))
-					ed := ui.TextInputBase(c, &st.Draft).
-						Width(t.Space(20)).Shrink(1).MinWidth(0).Height(buttonpkg.Medium.Height()-8).
-						Padding(0, 6).FontSize(tok.Typography.Body).FontFeatures("tnum").
-						Label(o.Label).TextColor(ink).PlaceholderColor(tok.Text.Muted).
-						Invalid(st.Fault() != inputcore.FaultNone).Disabled(disabled).DimDisabled(false).
-						FocusRing(false)
-					if !disabled {
-						keys := overlay.TrackPreedit(ed)
-						if ed.Changed() {
-							if next, changed := st.ApplyDecimalDraft(*value); changed {
-								*value = next
-								field.SetChanged()
-							}
-						}
-						if keys.Shortcut(ed, 0, ui.KeyUp) {
-							ed.SetChanged().OnChange(func() {
-								if field.IsDisabled() || mount.gen != gen {
-									return
-								}
-								if next, changed := st.StepDecimal(*value, 1); changed {
-									*value = next
-									mount.pendingNotify = true
-								}
-							})
-						}
-						if keys.Shortcut(ed, 0, ui.KeyDown) {
-							ed.SetChanged().OnChange(func() {
-								if field.IsDisabled() || mount.gen != gen {
-									return
-								}
-								if next, changed := st.StepDecimal(*value, -1); changed {
-									*value = next
-									mount.pendingNotify = true
-								}
-							})
-						}
-						if !ed.Focused() && st.NormalizeDecimalOnBlur() {
-							ed.SetChanged()
-						}
-					}
-
-					renderDecimalStepper(c, field, mount, gen, value, &decStepDecKeys, "decrease-", &decStepDecDisKeys, "decrease-disabled-", i18n.Text(c, "numberInputDecrease", nil), icons.Minus(), -1, disabled, btnSide, btnRadius)
-					renderDecimalStepper(c, field, mount, gen, value, &decStepIncKeys, "increase-", &decStepIncDisKeys, "increase-disabled-", i18n.Text(c, "numberInputIncrease", nil), icons.Plus(), 1, disabled, btnSide, btnRadius)
-					if minF, maxF, nowF, ok := st.Range(); ok {
-						ed.Range(minF, maxF, nowF)
-					}
-					ed.Invalid(st.Fault() != inputcore.FaultNone)
-				})
-				if !disabled && field.FocusWithin() {
-					tok.ApplyFocusRing(field.ZIndex(1), st.Fault() != inputcore.FaultNone)
-				}
-				if st.Fault() != inputcore.FaultNone {
-					faultMsg = numberFaultMessage(c, st)
-				}
+	_, editor := inputControl(value, o.Input, inputControlCfg{
+		before: func(ctx *inputSlotCtx) {
+			var choice ui.Element
+			if choicesDyn {
+				choice = ui.Select(selected, readChoices)
+			} else {
+				choice = ui.Select(selected, initChoices)
+			}
+			if selectLabelDyn {
+				choice.Label(readSelectLabel)
+			} else if o.SelectLabel != "" {
+				choice.Label(o.SelectLabel)
+			}
+			choiceDis := ui.NewMemo(func() bool {
+				return nilSelected || ctx.ownDisabled() || ctx.readOnly.Get()
 			})
-		}).Gap(0).MinWidth(0)
-		if faultMsg != "" {
-			innerField.Error(faultMsg)
-		}
-	}).MinWidth(0).AlignSelf(ui.Start)
-	return field
-}
-
-func renderDecimalStepper(c *ui.Context, field ui.Element, mount *decimalMount, gen uint64, value *string, keyTbl *[16]string, keyPrefix string, disTbl *[16]string, disPrefix, label string, icon *ui.SVG, direction int64, disabled bool, btnSide, btnRadius float32) {
-	st := &mount.state
-	limited := st.AtLimit(direction)
-	if limited {
-		c.Key(genKey(disTbl, disPrefix, gen))
-	} else {
-		c.Key(genKey(keyTbl, keyPrefix, gen))
-	}
-	btn := buttonpkg.IconButton(c, label, icon, buttonpkg.Style{
-		Variant:  buttonpkg.Quiet,
-		Size:     buttonpkg.Medium,
-		Disabled: disabled || limited,
-	}).Size(btnSide, btnSide).Radius(btnRadius).Border(0, ui.Transparent)
-	if !disabled && !limited {
-		btn.OnClick(func() {
-			if field.IsDisabled() || mount.gen != gen || st.AtLimit(direction) {
-				return
-			}
-			if next, changed := st.StepDecimal(*value, direction); changed {
-				*value = next
-				mount.pendingNotify = true
-			}
-		})
-	}
+			choice.FocusRing(false).Disabled(choiceDis).DimDisabled(false).Style(
+				s.Width(104),
+				s.MinWidth(0),
+				s.NoShrink(true),
+				s.Background(s.Transparent),
+				s.Radius(0),
+				s.BorderWidth(s.Pad(0, theme.BorderWidthBase, 0, 0).Logical()),
+				s.Dynamic(func() s.Attr {
+					tok := ctx.tokens.Get()
+					sz := ctx.size()
+					dis := choiceDis.Get()
+					ink, edge := tok.Text.Primary, tok.Border.Control
+					if dis {
+						ink, edge = tok.Disabled.Text, tok.Disabled.Border
+					}
+					return s.Of(
+						s.Height(sz.Height()-2),
+						s.TextColor(ink),
+						s.BorderColor(edge),
+						s.Disabled(
+							s.TextColor(tok.Disabled.Text),
+							s.BorderColor(tok.Disabled.Border),
+						),
+					)
+				}),
+			)
+		},
+	})
+	return editor
 }

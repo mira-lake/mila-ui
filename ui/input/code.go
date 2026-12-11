@@ -1,9 +1,10 @@
 package input
 
 import (
-	"strconv"
+	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -11,26 +12,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var codeCellKeys = [...]string{
-	"code-cell-0", "code-cell-1", "code-cell-2", "code-cell-3",
-	"code-cell-4", "code-cell-5", "code-cell-6", "code-cell-7",
-	"code-cell-8", "code-cell-9", "code-cell-10", "code-cell-11",
-	"code-cell-12", "code-cell-13", "code-cell-14", "code-cell-15",
-}
-
-func codeCellKey(i int) string {
-	if i >= 0 && i < len(codeCellKeys) {
-		return codeCellKeys[i]
-	}
-	return "code-cell-" + strconv.Itoa(i)
-}
-
-// CodeInputState retains one current set of slots and native focus handles.
-// Keep one per original field/window. No previous drafts or timers are created.
+// CodeInputState retains one reactive set of verification-code slots.
+// Keep one per original field/window. All methods are nil-receiver and
+// zero-value safe. No previous drafts or timers are created.
 type CodeInputState struct {
-	Cells   []string
-	handles []ui.Handle
-	focused int
+	cells   []*ui.Signal[string]
+	cellVer []uint64
+	count   *ui.Signal[int]
+	rev     *ui.Signal[uint64]
 }
 
 // NewCodeInput returns an empty code with length slots. Length must be positive.
@@ -38,216 +27,753 @@ func NewCodeInput(length int) *CodeInputState {
 	if length < 1 {
 		panic("mila: code input length must be positive")
 	}
-	return &CodeInputState{Cells: make([]string, length), handles: make([]ui.Handle, length), focused: -1}
+	cells := make([]*ui.Signal[string], length)
+	for i := range cells {
+		cells[i] = ui.NewSignal("")
+	}
+	return &CodeInputState{
+		cells:   cells,
+		cellVer: make([]uint64, length),
+		count:   ui.NewSignal(length),
+		rev:     ui.NewSignal(uint64(1)),
+	}
 }
 
-// Value joins the current slots; Complete distinguishes a full code from holes.
-func (s *CodeInputState) Value() string { return strings.Join(s.Cells, "") }
+func (st *CodeInputState) ensureInit() bool {
+	if st == nil {
+		return false
+	}
+	if st.count == nil {
+		st.count = ui.NewSignal(len(st.cells))
+	}
+	if st.rev == nil {
+		st.rev = ui.NewSignal(uint64(1))
+	}
+	for len(st.cellVer) < len(st.cells) {
+		st.cellVer = append(st.cellVer, 0)
+	}
+	return true
+}
 
-// Complete reports whether there is at least one slot and every slot contains
-// exactly one byte. CodeInput normalizes interactive input to ASCII; directly
-// assigned Cells remain caller-owned and are not validated as digits here.
-func (s *CodeInputState) Complete() bool {
-	return inputcore.CodeComplete(s.Cells)
+func (st *CodeInputState) bumpCellVer(i int) uint64 {
+	if !st.ensureInit() || i < 0 || i >= len(st.cells) {
+		return 0
+	}
+	st.cellVer[i]++
+	return st.cellVer[i]
+}
+
+func (st *CodeInputState) bumpAllCellVers() {
+	if !st.ensureInit() {
+		return
+	}
+	for i := range st.cellVer {
+		st.cellVer[i]++
+	}
+}
+
+func (st *CodeInputState) getCellVer(i int) uint64 {
+	if st == nil || i < 0 || i >= len(st.cellVer) {
+		return 0
+	}
+	return st.cellVer[i]
+}
+
+func (st *CodeInputState) peekLen() int {
+	if st == nil || st.count == nil {
+		return 0
+	}
+	n := st.count.Peek()
+	if n < 0 {
+		return 0
+	}
+	if n > len(st.cells) {
+		return len(st.cells)
+	}
+	return n
+}
+
+func (st *CodeInputState) cellSignal(i int) *ui.Signal[string] {
+	if st == nil || i < 0 || i >= len(st.cells) {
+		return nil
+	}
+	return st.cells[i]
+}
+
+// Len returns the active slot count (tracked). Returns 0 for nil or zero-value state.
+func (st *CodeInputState) Len() int {
+	if !st.ensureInit() {
+		return 0
+	}
+	n := st.count.Get()
+	if n < 0 {
+		return 0
+	}
+	if n > len(st.cells) {
+		return len(st.cells)
+	}
+	return n
+}
+
+// Cell returns the value in slot i (tracked), or "" if nil or out of bounds.
+func (st *CodeInputState) Cell(i int) string {
+	if !st.ensureInit() {
+		return ""
+	}
+	n := st.count.Get()
+	if i < 0 || i >= n || i >= len(st.cells) {
+		return ""
+	}
+	return st.cells[i].Get()
+}
+
+// Cells returns a snapshot copy of all active slots (tracked).
+func (st *CodeInputState) Cells() []string {
+	if !st.ensureInit() {
+		return nil
+	}
+	n := st.Len()
+	if n == 0 {
+		return nil
+	}
+	out := make([]string, n)
+	for i := range n {
+		out[i] = st.cells[i].Get()
+	}
+	return out
+}
+
+func (st *CodeInputState) peekCells() []string {
+	n := st.peekLen()
+	if n == 0 {
+		return nil
+	}
+	out := make([]string, n)
+	for i := range n {
+		out[i] = st.cells[i].Peek()
+	}
+	return out
+}
+
+// SetCell sets slot i to v when i is within the active slot range.
+func (st *CodeInputState) SetCell(i int, v string) {
+	if st == nil || st.count == nil {
+		return
+	}
+	n := st.peekLen()
+	if i < 0 || i >= n || i >= len(st.cells) {
+		return
+	}
+	st.cells[i].Set(v)
+	st.bumpCellVer(i)
+	if st.rev != nil {
+		st.rev.Set(st.rev.Peek() + 1)
+	}
+}
+
+// SetCells replaces the active slots and contents.
+func (st *CodeInputState) SetCells(cells []string) {
+	if !st.ensureInit() {
+		return
+	}
+	oldLen := st.peekLen()
+	n := len(cells)
+	for len(st.cells) < n {
+		st.cells = append(st.cells, ui.NewSignal(""))
+		st.cellVer = append(st.cellVer, 0)
+	}
+	for i := range n {
+		st.cells[i].Set(cells[i])
+	}
+	for i := n; i < oldLen && i < len(st.cells); i++ {
+		st.cells[i].Set("")
+	}
+	st.bumpAllCellVers()
+	st.count.Set(n)
+	st.rev.Set(st.rev.Peek() + 1)
+}
+
+// Resize changes the active slot count while preserving existing prefix values.
+func (st *CodeInputState) Resize(length int) {
+	if !st.ensureInit() {
+		return
+	}
+	if length < 0 {
+		length = 0
+	}
+	oldLen := st.peekLen()
+	for len(st.cells) < length {
+		st.cells = append(st.cells, ui.NewSignal(""))
+		st.cellVer = append(st.cellVer, 0)
+	}
+	for i := length; i < oldLen && i < len(st.cells); i++ {
+		st.cells[i].Set("")
+	}
+	st.bumpAllCellVers()
+	st.count.Set(length)
+	st.rev.Set(st.rev.Peek() + 1)
+}
+
+// Clear empties all active slots without changing the slot count.
+func (st *CodeInputState) Clear() {
+	if st == nil || st.count == nil {
+		return
+	}
+	n := st.peekLen()
+	for i := range n {
+		st.cells[i].Set("")
+	}
+	st.bumpAllCellVers()
+	if st.rev != nil {
+		st.rev.Set(st.rev.Peek() + 1)
+	}
+}
+
+func (st *CodeInputState) writeCells(cells []string) {
+	n := min(len(cells), st.peekLen())
+	for i := range n {
+		if st.cells[i].Peek() != cells[i] {
+			st.cells[i].Set(cells[i])
+			st.bumpCellVer(i)
+		}
+	}
+	if st.rev != nil {
+		st.rev.Set(st.rev.Peek() + 1)
+	}
+}
+
+// Value joins the current active slots (tracked); Complete distinguishes a full
+// code from holes.
+func (st *CodeInputState) Value() string {
+	cells := st.Cells()
+	if len(cells) == 0 {
+		return ""
+	}
+	return strings.Join(cells, "")
+}
+
+// Complete reports whether there is at least one active slot and every slot
+// contains exactly one byte (tracked). CodeInput normalizes interactive input
+// to ASCII; directly assigned cells remain caller-owned and are not validated
+// as digits here.
+func (st *CodeInputState) Complete() bool {
+	return inputcore.CodeComplete(st.Cells())
 }
 
 // CodeInputOptions selects decimal digits or ASCII letters/digits. Uppercase
 // implies alphanumeric. The component never sends, verifies or automatically
 // submits a completed code. Disabled/read-only suppress editing and focus moves.
+// Optional *Func fields override their static counterparts reactively when non-nil.
 type CodeInputOptions struct {
-	Label                                       string
-	Alphanumeric, Uppercase, Disabled, ReadOnly bool
+	Label            string
+	LabelFunc        func() string
+	Alphanumeric     bool
+	AlphanumericFunc func() bool
+	Uppercase        bool
+	UppercaseFunc    func() bool
+	Disabled         bool
+	DisabledFunc     func() bool
+	ReadOnly         bool
+	ReadOnlyFunc     func() bool
+	// StateFunc optionally swaps the bound *CodeInputState reactively while mounted.
+	StateFunc func() *CodeInputState
 }
 
-type codeMountKey struct{}
-
-// codeMount binds pending paste and live availability to the mounted CodeInput
-// instance rather than CodeInputState, so unmounting or switching owners
-// discards queued pastes while resizing slots on the same instance preserves them.
-type codeMount struct {
-	owner    *CodeInputState
-	paste    inputcore.CodePasteQueue
-	disabled bool
-	readOnly bool
-}
-
-type codeCellLocalKey struct{}
-
-type codeCellLocal struct {
-	deferred   inputcore.DeferredCodeEdit
-	hadPreedit bool
-	mount      *codeMount
-	owner      *CodeInputState
-	index      int
-	cell       *string
-	opts       inputcore.CodeOptions
-	disabled   bool
-	readOnly   bool
-	onPaste    func(string) bool
-	onPreedit  func(ui.InputEvent, bool)
-}
-
-func (l *codeCellLocal) initCallbacks() {
-	if l.onPaste != nil {
-		return
-	}
-	l.onPaste = func(text string) bool {
-		if l.disabled || l.readOnly || l.mount == nil || l.mount.owner != l.owner || l.mount.disabled || l.mount.readOnly {
-			return true
-		}
-		l.mount.paste.Queue(text, l.index, l.opts)
-		return true
-	}
-	l.onPreedit = func(ev ui.InputEvent, marked bool) {
-		l.hadPreedit = l.hadPreedit || marked
-		if ev.Kind == ui.InputText {
-			l.deferred.RecordSameCharCommit(l.cell, l.hadPreedit, ev.Text)
-			l.hadPreedit = false
-		}
-	}
-}
+var codeRootBase = s.Of(
+	s.Direction(s.Horizontal),
+	s.Gap(8),
+	s.MinWidth(0),
+)
 
 // CodeInput composes real native editors. Paste distributes a normalized code;
 // a full-length paste starts at the first slot, a short paste at the current one.
 // Typing advances, empty Backspace clears/returns to the prior slot, and arrows
 // move between slots. Native editors retain selection/clipboard/undo per slot;
 // programmatic distribution is not advertised as one atomic cross-slot undo.
-func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element {
-	if s == nil {
-		panic("input: CodeInput requires a non-nil *CodeInputState")
+// Passing a nil state renders a disabled empty group without panicking.
+func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
+	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	var readState func() *CodeInputState
+	if o.StateFunc != nil {
+		m := ui.NewMemo(o.StateFunc)
+		readState = m.Get
+	} else {
+		readState = func() *CodeInputState { return state }
 	}
-	if len(s.Cells) > len(s.handles) {
-		s.handles = append(s.handles, make([]ui.Handle, len(s.Cells)-len(s.handles))...)
+
+	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
+	readAlpha, _ := optBool(o.Alphanumeric, o.AlphanumericFunc)
+	readUpper, _ := optBool(o.Uppercase, o.UppercaseFunc)
+	readOwnDis, ownDisDyn := optBool(o.Disabled, o.DisabledFunc)
+	readRO, _ := optBool(o.ReadOnly, o.ReadOnlyFunc)
+
+	ownerGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
+	curOwner := ui.Untrack(readState)
+	var curOwnerBox ui.Element
+	winHidden := c.WindowHidden()
+
+	if o.StateFunc != nil {
+		ui.Watch(func() *CodeInputState {
+			_ = winHidden.Get()
+			return readState()
+		}, func(next, _ *CodeInputState) {
+			if !alive || next == curOwner {
+				return
+			}
+			curOwner = next
+			evictFocusBeforeSwap(curOwnerBox)
+			ownerGenSig.Set(ownerGenSig.Peek() + 1)
+		})
 	}
-	tok := theme.TokensOf(c)
-	handles := s.handles[:len(s.Cells)]
-	for i := len(handles); i < len(s.handles); i++ {
-		s.handles[i].CancelFocus(c)
+
+	root := ui.Row().BaseStyle(codeRootBase).Role(ui.RoleGroup).DimDisabled(false)
+	if labelDyn {
+		root.Label(readLabel)
+	} else if o.Label != "" {
+		root.Label(o.Label)
 	}
-	focused := -1
-	for i := range handles {
-		if handles[i].Focused(c) {
-			focused = i
-			break
+	if ownDisDyn || o.StateFunc != nil {
+		root.Disabled(func() bool {
+			return readOwnDis() || readState() == nil
+		})
+	} else if o.Disabled || state == nil {
+		root.Disabled(true)
+	}
+
+	probe := attachDisabledProbe(root, true, func() bool {
+		return readOwnDis() || readState() == nil
+	}, nil)
+	tokens := probe.Tokens()
+	rtlReader := watchElementRTL(c, root)
+
+	disabledMemo := ui.NewMemo(func() bool {
+		return readOwnDis() || readState() == nil || probe.Get()
+	})
+	isDisabledNow := func() bool {
+		return ui.Untrack(readOwnDis) || ui.Untrack(readState) == nil || probe.Peek()
+	}
+	readOnlyMemo := ui.NewMemo(readRO)
+
+	renderState := func(gen uint64) {
+		st := ui.Untrack(readState)
+		if st == nil {
+			return
 		}
+		var pasteQueue inputcore.CodePasteQueue
+		cellInputs := map[int]*ui.TextInputElement{}
+		cellLastVal := map[int]string{}
+		focusedIdx := -1
+
+		focusAndSelect := func(target int, reselect bool) {
+			if target < 0 || !alive || ownerGenSig.Peek() != gen || isDisabledNow() {
+				return
+			}
+			targetIn := cellInputs[target]
+			if targetIn == nil || !targetIn.Valid() {
+				return
+			}
+			wasAlready := ui.Untrack(targetIn.Element.Focused)
+			targetIn.Element.Focus()
+			focusedIdx = target
+			if !wasAlready || reselect {
+				if sig := st.cellSignal(target); sig != nil {
+					txt := sig.Peek()
+					targetIn.SetTextSelection(0, len([]rune(txt)))
+				}
+			}
+		}
+
+		syncLastVals := func() {
+			n := st.peekLen()
+			for j := range n {
+				if sig := st.cellSignal(j); sig != nil {
+					cellLastVal[j] = sig.Peek()
+				}
+			}
+		}
+
+		distributeNow := func(code string, at int) {
+			if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || readOnlyMemo.Peek() {
+				return
+			}
+			cells := st.peekCells()
+			if len(cells) == 0 {
+				return
+			}
+			target, reselect := inputcore.DistributeCode(cells, code, at, focusedIdx)
+			if target < 0 {
+				return
+			}
+			st.writeCells(cells)
+			syncLastVals()
+			focusAndSelect(target, reselect)
+		}
+
+		// Slot indices memo so ui.For mounts/unmounts only added/removed cells
+		// without recreating existing slots on Resize.
+		indicesMemo := ui.NewMemoFunc(func() []int {
+			n := st.Len()
+			if n <= 0 {
+				return nil
+			}
+			out := make([]int, n)
+			for i := range n {
+				out[i] = i
+			}
+			return out
+		}, slices.Equal)
+
+		ui.For(indicesMemo, func(i int) int { return i }, func(i int) {
+			cellSig := st.cellSignal(i)
+			if cellSig == nil {
+				return
+			}
+			cellLastVal[i] = cellSig.Peek()
+
+			hub := overlay.NewInputHub()
+			var cellIn *ui.TextInputElement
+
+			// Mount cell inside InputHub so IME preedit is tracked cleanly
+			// without touching caller ObserveInput.
+			hubWrap := hub.Wrap(func() {
+				cellIn = StyleInput(ui.TextInputBase(cellSig))
+				cellIn.Element.Label(func() string {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codePosition", map[string]any{
+						"label":    readLabel(),
+						"position": i + 1,
+					})
+				}).FocusRing(false).DimDisabled(false)
+				cellIn.ReadOnly(readOnlyMemo)
+
+				cellIn.Element.Style(
+					s.Width(40),
+					s.Padding(0, 6),
+					s.TextAlign(s.Center),
+					s.FontFeatures("tnum"),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						dis := disabledMemo.Get()
+						ro := readOnlyMemo.Get()
+						foc := !dis && cellIn.Element.Focused()
+						z := 0
+						if foc {
+							z = 1
+						}
+						var bg, edge s.Attr
+						if ro && !dis {
+							bg = s.Background(tok.Disabled.Surface)
+							edge = s.BorderColor(tok.Disabled.Border)
+						}
+						return s.Of(s.ZIndex(z), bg, edge)
+					}),
+				)
+
+				cellInputs[i] = cellIn
+				ui.OnCleanup(func() {
+					if cellInputs[i] == cellIn {
+						delete(cellInputs, i)
+					}
+					delete(cellLastVal, i)
+					if focusedIdx == i {
+						focusedIdx = -1
+					}
+				})
+
+				// Select cell content on focus entry so typing replaces the digit.
+				// Post selection so native PointerDown caret placement completes first.
+				wasFocused := false
+				ui.Watch(cellIn.Element.Focused, func(now, _ bool) {
+					if !alive || ownerGenSig.Peek() != gen {
+						return
+					}
+					if now && !wasFocused {
+						focusedIdx = i
+						c.Post(func() {
+							if !alive || ownerGenSig.Peek() != gen || !cellIn.Valid() || !ui.Untrack(cellIn.Element.Focused) {
+								return
+							}
+							if txt := cellSig.Peek(); len(txt) > 0 {
+								cellIn.SetTextSelection(0, len([]rune(txt)))
+							}
+						})
+					} else if !now && focusedIdx == i {
+						focusedIdx = -1
+					}
+					wasFocused = now
+				})
+
+				// Per-cell edit version & IME deferred commit tracking.
+				hadPreedit := false
+				var lastUserEditVer uint64
+				var deferredVal string
+				var deferredVer uint64
+				hasDeferred := false
+
+				// Track external programmatic mutations to cellSig (including while
+				// focused) without clobbering prevVal during a pending user edit.
+				ui.Watch(cellSig.Get, func(v, _ string) {
+					if !alive || ownerGenSig.Peek() != gen {
+						return
+					}
+					if st.getCellVer(i) != lastUserEditVer {
+						cellLastVal[i] = v
+					}
+				})
+
+				applyCellEdit := func(expectedVer uint64) {
+					if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || readOnlyMemo.Peek() {
+						return
+					}
+					if i >= st.peekLen() || st.getCellVer(i) != expectedVer {
+						return
+					}
+					// Separate content normalization from focus advance: if focus moved
+					// away before c.Post ran, still normalize invalid natively-typed
+					// text in this slot without stealing focus back.
+					stillFocused := cellIn.Valid() && ui.Untrack(cellIn.Element.Focused)
+					if stillFocused {
+						if !checkFocusedEnabled(cellIn.Element, probe) {
+							return
+						}
+					} else {
+						ui.Flush()
+						if isDisabledNow() || readOnlyMemo.Peek() || i >= st.peekLen() || st.getCellVer(i) != expectedVer {
+							return
+						}
+					}
+					prevVal := cellLastVal[i]
+					cells := st.peekCells()
+					coreOpts := inputcore.CodeOptions{
+						Alphanumeric: ui.Untrack(readAlpha),
+						Uppercase:    ui.Untrack(readUpper),
+					}
+					res := inputcore.ApplyCodeCellChange(cells, i, prevVal, coreOpts, stillFocused)
+					st.writeCells(cells)
+					syncLastVals()
+					if stillFocused && res.FocusTarget >= 0 {
+						focusAndSelect(res.FocusTarget, res.Reselect)
+					}
+				}
+
+				keys := overlay.TrackPreeditOn(cellIn, hub, func(ev ui.InputEvent, marked bool) {
+					if !alive || ownerGenSig.Peek() != gen {
+						return
+					}
+					hadPreedit = hadPreedit || marked
+					if ev.Kind == ui.InputText {
+						sameChar := hadPreedit && len(ev.Text) == 1 && ev.Text == cellSig.Peek()
+						hadPreedit = false
+						if sameChar {
+							// Replacing a selected digit with the same digit coalesces
+							// without firing OnChange; schedule focus advance once
+							// preedit finishes, invalidated by any newer cell version.
+							val := ev.Text
+							sameVer := st.getCellVer(i)
+							c.Post(func() {
+								if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || readOnlyMemo.Peek() {
+									return
+								}
+								if st.getCellVer(i) != sameVer {
+									return
+								}
+								if cellIn.Valid() && !ui.Untrack(cellIn.Composing) && cellSig.Peek() == val {
+									applyCellEdit(sameVer)
+								}
+							})
+						}
+					}
+				})
+
+				// Replay deferred commit once composition ends on this cell,
+				// provided no host write or newer edit superseded deferredVer.
+				ui.Watch(cellIn.Composing, func(composing, _ bool) {
+					if !alive || ownerGenSig.Peek() != gen {
+						return
+					}
+					if !composing && hasDeferred {
+						want := deferredVal
+						wantVer := deferredVer
+						hasDeferred = false
+						deferredVal = ""
+						deferredVer = 0
+						if st.getCellVer(i) == wantVer && cellSig.Peek() == want && want != "" {
+							applyCellEdit(wantVer)
+						}
+					}
+				})
+
+				// Preedit key guard: prevent candidate navigation/backspace keys
+				// from moving focus or clearing neighbors during IME composition.
+				cellIn.Element.OnKey(func(ev ui.KeyEvent) bool {
+					if !cellIn.Composing() && !keys.Composing(ui.TextKey{Key: ev.Key, Mods: ev.Mods}) {
+						return false
+					}
+					switch ev.Key {
+					case ui.KeyBackspace, ui.KeyLeft, ui.KeyRight:
+						return true
+					}
+					return false
+				})
+
+				cellIn.OnPaste(func(text string) bool {
+					if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || readOnlyMemo.Peek() {
+						return true
+					}
+					if !checkFocusedEnabled(cellIn.Element, probe) {
+						return true
+					}
+					coreOpts := inputcore.CodeOptions{
+						Alphanumeric: ui.Untrack(readAlpha),
+						Uppercase:    ui.Untrack(readUpper),
+					}
+					if !pasteQueue.Queue(text, i, coreOpts) {
+						return true
+					}
+					if code, at, ok := pasteQueue.Take(); ok {
+						distributeNow(code, at)
+					}
+					return true
+				})
+
+				cellIn.OnTextKey(func(k ui.TextKey) bool {
+					if !alive || ownerGenSig.Peek() != gen || isDisabledNow() {
+						return false
+					}
+					if readOnlyMemo.Peek() {
+						// Preserve native read-only selection/copy while suppressing
+						// unmodified cross-cell navigation and backspace keys.
+						if k.Mods == 0 && (k.Key == ui.KeyLeft || k.Key == ui.KeyRight || k.Key == ui.KeyBackspace) {
+							return true
+						}
+						return false
+					}
+					if !checkFocusedEnabled(cellIn.Element, probe) {
+						return false
+					}
+					if i >= st.peekLen() {
+						return false
+					}
+					towardPrev, towardNext := ui.KeyLeft, ui.KeyRight
+					if rtlReader.Peek() {
+						towardPrev, towardNext = towardNext, towardPrev
+					}
+					keyKind := inputcore.CodeKeyOther
+					switch k.Key {
+					case ui.KeyBackspace:
+						keyKind = inputcore.CodeKeyBackspace
+					case towardPrev:
+						keyKind = inputcore.CodeKeyPrevious
+					case towardNext:
+						keyKind = inputcore.CodeKeyNext
+					}
+					cells := st.peekCells()
+					res := inputcore.EvaluateCodeTextKey(cells, i, keyKind, k.Mods != 0, keys.Composing(k) || ui.Untrack(cellIn.Composing), k.Text() == "")
+					if res.Consumed && keyKind == inputcore.CodeKeyBackspace && res.FocusTarget >= 0 {
+						st.writeCells(cells)
+						syncLastVals()
+					}
+					if res.FocusTarget >= 0 {
+						focusAndSelect(res.FocusTarget, false)
+					}
+					return res.Consumed
+				})
+
+				cellIn.Element.OnChange(func() {
+					if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || readOnlyMemo.Peek() {
+						return
+					}
+					// Capture cell content and bump the monotonic edit version BEFORE
+					// any reactive flush so synchronous watchers calling st.SetCell or
+					// moving focus during this batch are never confused with user input.
+					// Defer normalization and focus advance until the frame turn so an
+					// immediately following IME TextComposition in the same event batch
+					// keeps focus on this cell until preedit finishes.
+					editVer := st.bumpCellVer(i)
+					lastUserEditVer = editVer
+					capturedVal := cellSig.Peek()
+					c.Post(func() {
+						if !alive || ownerGenSig.Peek() != gen || isDisabledNow() || readOnlyMemo.Peek() {
+							return
+						}
+						if !cellIn.Valid() || i >= st.peekLen() {
+							return
+						}
+						if st.getCellVer(i) != editVer || cellSig.Peek() != capturedVal {
+							return
+						}
+						if ui.Untrack(cellIn.Composing) {
+							if capturedVal != "" {
+								hasDeferred = true
+								deferredVal = capturedVal
+								deferredVer = editVer
+							} else {
+								cellLastVal[i] = ""
+							}
+							return
+						}
+						applyCellEdit(editVer)
+					})
+				})
+			})
+
+			// Paint the outer focus ring on an unclipped passive overlay canvas on
+			// hubWrap so Light, Dark, and Pure-Black OLED rings remain crisp and
+			// never touch caller DrawOver on cellIn.
+			if hubWrap.Valid() && cellIn != nil && cellIn.Valid() {
+				hubWrap.DimDisabled(false)
+				type cellRingSnap struct {
+					tok     *theme.Tokens
+					focused bool
+				}
+				var ringSnap cellRingSnap
+				ringCanvas, _ := tryMountPassiveCanvas(hubWrap, fullCanvasStyle)
+				if ringCanvas.Valid() {
+					ringCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
+						if p.Disabled() || !ringSnap.focused {
+							return
+						}
+						tok := resolvePaintTokens(ringSnap.tok, p.Theme())
+						tok.PaintFocusRing(p, r, tok.Radius.Control, false)
+					})
+				}
+				ringInit := false
+				ui.Watch(func() cellRingSnap {
+					return cellRingSnap{
+						tok:     tokens.Get(),
+						focused: !disabledMemo.Get() && cellIn.Element.Focused(),
+					}
+				}, func(next, _ cellRingSnap) {
+					ringSnap = next
+					if ringInit && ringCanvas.Valid() {
+						ringCanvas.Repaint()
+					}
+					ringInit = true
+				})
+			}
+		})
 	}
-	newlyFocused := focused != s.focused
-	s.focused = focused
-	towardPrevious, towardNext := ui.KeyLeft, ui.KeyRight
-	if c.Direction() == ui.RightToLeft {
-		towardPrevious, towardNext = towardNext, towardPrevious
-	}
-	coreOpts := inputcore.CodeOptions{Alphanumeric: o.Alphanumeric, Uppercase: o.Uppercase}
-	root := ui.Row(c).Gap(8).MinWidth(0).Role(ui.RoleGroup).Label(o.Label).Disabled(o.Disabled).DimDisabled(false)
-	mount := ui.Local(root, codeMountKey{}, func() codeMount { return codeMount{} })
-	if mount.owner != s {
-		mount.paste.Clear()
-		mount.owner = s
-	}
-	rootDisabled := root.IsDisabled()
-	mount.disabled = rootDisabled
-	mount.readOnly = o.ReadOnly
+
 	root.Children(func() {
-		for i := range s.Cells {
-			prevVal := s.Cells[i]
-			c.Key(codeCellKey(i))
-			label := i18n.Text(c, "codePosition", map[string]any{"label": o.Label, "position": i + 1})
-			input := StyleInput(c, ui.TextInputBase(c, &s.Cells[i])).Width(40).Padding(0, 6).TextAlign(ui.Center).
-				FontFeatures("tnum").FocusRing(false).
-				Label(label).Bind(&handles[i]).Disabled(o.Disabled).ReadOnly(o.ReadOnly)
-			cellDisabled := input.IsDisabled()
-			if o.ReadOnly && !cellDisabled {
-				input.Background(tok.Disabled.Surface).BorderColor(tok.Disabled.Border)
-			}
-			if !cellDisabled && input.Focused() {
-				tok.ApplyFocusRing(input.ZIndex(1), false)
-			}
-			if newlyFocused && focused == i {
-				input.SetTextSelection(0, len([]rune(s.Cells[i])))
-			}
-			s.bindCell(c, mount, input, i, prevVal, coreOpts, cellDisabled, o.ReadOnly, towardPrevious, towardNext)
+		if o.StateFunc != nil {
+			ui.DynamicOn(ownerGenSig.Get, func(gen uint64) {
+				box := ui.Row().BaseStyle(codeRootBase).DimDisabled(false)
+				curOwnerBox = box
+				ui.OnCleanup(func() {
+					if curOwnerBox == box {
+						curOwnerBox = ui.Element{}
+					}
+				})
+				box.Children(func() {
+					renderState(gen)
+				})
+			})
+		} else {
+			renderState(1)
 		}
 	})
-	if text, at, ok := mount.paste.Take(); ok && len(s.Cells) > 0 && !root.IsDisabled() && !o.ReadOnly {
-		s.distribute(c, text, at, focused)
-	}
+
 	return root
-}
-
-func (s *CodeInputState) distribute(c *ui.Context, text string, at, focused int) {
-	target, reselect := inputcore.DistributeCode(s.Cells, text, at, focused)
-	if target < 0 {
-		return
-	}
-	if reselect {
-		// Select the pasted character after its native editor reloads.
-		s.focused = -1
-	}
-	if target < len(s.handles) {
-		s.handles[target].Focus(c)
-	}
-	c.After(0)
-}
-
-func (s *CodeInputState) bindCell(c *ui.Context, mount *codeMount, editor ui.Element, i int, prevVal string, coreOpts inputcore.CodeOptions, cellDisabled, readOnly bool, previous, next ui.Key) {
-	cell := &s.Cells[i]
-	marked := editor.Composing()
-	local := ui.Local(editor, codeCellLocalKey{}, func() codeCellLocal { return codeCellLocal{} })
-	local.initCallbacks()
-	local.mount = mount
-	local.owner = s
-	local.index = i
-	local.cell = cell
-	local.opts = coreOpts
-	local.disabled = cellDisabled
-	local.readOnly = readOnly
-	local.hadPreedit = marked
-
-	if local.deferred.Resolve(cell, marked) {
-		editor.SetChanged()
-	}
-	editor.OnPaste(local.onPaste)
-	keys := overlay.TrackPreeditOn(editor, editor, local.onPreedit)
-	editor.OnTextKey(func(k ui.TextKey) bool {
-		if local.disabled || mount.owner != s || mount.disabled || mount.readOnly || readOnly || i >= len(s.Cells) || &s.Cells[i] != cell {
-			return false
-		}
-		keyKind := inputcore.CodeKeyOther
-		switch k.Key {
-		case ui.KeyBackspace:
-			keyKind = inputcore.CodeKeyBackspace
-		case previous:
-			keyKind = inputcore.CodeKeyPrevious
-		case next:
-			keyKind = inputcore.CodeKeyNext
-		}
-		res := inputcore.EvaluateCodeTextKey(s.Cells, i, keyKind, k.Mods != 0, keys.Composing(k), k.Text() == "")
-		if res.FocusTarget >= 0 && res.FocusTarget < min(len(s.handles), len(s.Cells)) {
-			s.handles[res.FocusTarget].Focus(c)
-		}
-		return res.Consumed
-	}).OnChange(func() {
-		if editor.IsDisabled() || mount.owner != s || mount.disabled || mount.readOnly || readOnly || i >= len(s.Cells) || &s.Cells[i] != cell {
-			return
-		}
-		if editor.Composing() {
-			local.deferred.DeferComposing(cell)
-			return
-		}
-		res := inputcore.ApplyCodeCellChange(s.Cells, i, prevVal, coreOpts, editor.Focused())
-		if res.Distributed {
-			if res.Reselect {
-				// Select the pasted character after its native editor reloads.
-				s.focused = -1
-			}
-			if res.FocusTarget >= 0 && res.FocusTarget < min(len(s.handles), len(s.Cells)) {
-				s.handles[res.FocusTarget].Focus(c)
-			}
-			c.After(0)
-			return
-		}
-		if res.FocusTarget >= 0 && res.FocusTarget < min(len(s.handles), len(s.Cells)) {
-			s.handles[res.FocusTarget].Focus(c)
-		}
-	})
 }

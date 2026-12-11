@@ -11,7 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -84,20 +86,23 @@ func TestScopedPackagesAvoidBareEditorAndPointerKeys(t *testing.T) {
 func TestCodeInputMultiCharDistributionAndFocusRing(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := app.Tokens()
 			state := input.NewCodeInput(4)
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(24).Children(func() {
-					input.CodeInput(c, state, input.CodeInputOptions{Label: "Code"})
+			h := testkit.New(t, func() {
+				toks := theme.TokensOf()
+				ui.Column().Style(
+					s.Size(s.Fill),
+					s.Padding(24),
+					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
+				).Children(func() {
+					input.CodeInput(state, input.CodeInputOptions{Label: "Code"})
 				})
-			}, 360, 120)
+			}, testkit.WithSize(360, 120), testkit.WithMode(mode))
 
-			tt.SetLocale("en")
-			tt.Key(0, ui.KeyTab)
+			tok := h.Tokens().Peek()
+			h.SetLocale("en")
+			h.Key(0, ui.KeyTab)
 			var cell ui.AccessInfo
-			for _, info := range tt.AccessAll() {
+			for _, info := range h.AccessAll() {
 				if info.Role == ui.RoleTextField && info.Focused {
 					cell = info
 					break
@@ -108,25 +113,25 @@ func TestCodeInputMultiCharDistributionAndFocusRing(t *testing.T) {
 			}
 			r := cell.Bounds
 			ringArea := ui.Rect{X: r.X + 4, Y: r.Y - 8, W: r.W - 8, H: 7}
-			if !inputContainsColor(tt.Image(), ringArea, tok.Focus.Ring) {
+			if !inputContainsColor(h.Image(), ringArea, tok.Focus.Ring) {
 				t.Fatalf("mode=%s focused code cell missing outer focus ring above %+v", mode, r)
 			}
 
 			// Multi-character input distributes cleanly across all cells.
-			tt.Type("4829")
+			h.Type("4829")
 			if got := state.Value(); got != "4829" {
 				t.Fatalf("mode=%s multi-char input gave %q, want %q", mode, got, "4829")
 			}
 
 			// Final cell replaces its digit cleanly when another digit is typed.
-			tt.Type("7")
+			h.Type("7")
 			if got := state.Value(); got != "4827" {
 				t.Fatalf("mode=%s final-cell replacement gave %q, want %q", mode, got, "4827")
 			}
 
 			// Multi-character/IME commit on an occupied final cell must not be dropped.
-			tt.Key(0, ui.KeyRight) // deselect so the commit appends to the occupied cell
-			tt.Type("65")
+			h.Key(0, ui.KeyRight) // deselect so the commit appends to the occupied cell
+			h.Type("65")
 			if got := state.Value(); got != "4826" {
 				t.Fatalf("mode=%s occupied final-cell multi-char commit gave %q, want %q", mode, got, "4826")
 			}
@@ -135,89 +140,94 @@ func TestCodeInputMultiCharDistributionAndFocusRing(t *testing.T) {
 }
 
 func TestNumberInputStableEditWidthAndShiftStep(t *testing.T) {
-	val := "42"
-	var frameBounds ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).AlignItems(ui.Center).Children(func() {
-			el := input.NumberInput(c, &val, input.NumberOptions{
+	val := ui.NewSignal("42")
+	var el ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24), s.Align(s.Center)).Children(func() {
+			el = input.NumberInput(val, input.NumberOptions{
 				Label: "Amount",
 				Step:  "1",
 				Min:   "0",
 				Max:   "200",
 			})
-			frameBounds = el.Bounds()
 		})
-	}, 420, 140)
-	tt.Frame()
+	}, testkit.WithSize(420, 140))
+
+	h.Frame()
+	frameBounds := el.Bounds()
 	displayW := frameBounds.W
 	if displayW <= 0 {
 		t.Fatalf("invalid display width %v", displayW)
 	}
 
 	// Shift+Up steps by 10x step while focused in display mode.
-	tt.Key(0, ui.KeyTab)
-	tt.Key(ui.Shift, ui.KeyUp)
-	if val != "52" {
-		t.Fatalf("Shift+Up gave %q, want 52", val)
+	h.Key(0, ui.KeyTab)
+	h.Key(ui.Shift, ui.KeyUp)
+	if val.Peek() != "52" {
+		t.Fatalf("Shift+Up gave %q, want 52", val.Peek())
 	}
-	tt.Key(ui.Shift, ui.KeyDown)
-	if val != "42" {
-		t.Fatalf("Shift+Down gave %q, want 42", val)
+	h.Key(ui.Shift, ui.KeyDown)
+	if val.Peek() != "42" {
+		t.Fatalf("Shift+Down gave %q, want 42", val.Peek())
 	}
 
 	// Clicking the center display slot enters edit mode without jumping width.
-	tt.ClickAt(frameBounds.X+frameBounds.W/2, frameBounds.Y+frameBounds.H/2)
-	tt.Frame()
-	editW := frameBounds.W
+	h.ClickAt(ui.Point{X: frameBounds.X + frameBounds.W/2, Y: frameBounds.Y + frameBounds.H/2})
+	h.Frame()
+	editW := el.Bounds().W
 	if math.Abs(float64(editW-displayW)) > 6 {
 		t.Fatalf("NumberInput width jumped from %.1f to %.1f on edit mode", displayW, editW)
 	}
 }
 
 func TestReadOnlyActionInputKeepsCopyAndActiveAction(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tok := app.Tokens()
-	val := "https://example.com/token"
+	val := ui.NewSignal("https://example.com/token")
 	submitted := ""
-	var fieldRect ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(24).Children(func() {
-			el := input.ActionInput(c, &val, input.ActionInputOptions{
+	var ed *ui.TextInputElement
+
+	h := testkit.New(t, func() {
+		toks := theme.TokensOf()
+		ui.Column().Style(
+			s.Size(s.Fill),
+			s.Padding(24),
+			s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
+		).Children(func() {
+			ed = input.ActionInput(val, input.ActionInputOptions{
 				Input:    input.Options{Label: "Endpoint", ReadOnly: true},
 				Action:   "Copy",
 				Variant:  button.Primary,
 				OnSubmit: func(v string) { submitted = v },
 			})
-			fieldRect = el.Bounds()
 		})
-	}, 420, 120)
-	tt.Frame()
+	}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceLight))
+
+	h.Frame()
+	tok := h.Tokens().Peek()
+	fieldRect := ed.Bounds()
 
 	// Quiet Disabled surface token is reused on the ReadOnly input interior.
 	wantFill := theme.Composite(tok.Disabled.Surface, tok.Surface.Canvas)
-	gotFill := tt.Image().RGBAAt(int(fieldRect.X+fieldRect.W-12), int(fieldRect.Y+fieldRect.H/2))
+	gotFill := h.Image().RGBAAt(int(fieldRect.X+fieldRect.W-12), int(fieldRect.Y+fieldRect.H/2))
 	if gotFill != (color.RGBA{R: wantFill.R, G: wantFill.G, B: wantFill.B, A: 255}) {
 		t.Fatalf("ReadOnly ActionInput interior = %v, want quiet disabled fill %v", gotFill, wantFill)
 	}
 
 	// Adjacent action button stays enabled and clickable even when Input is ReadOnly.
-	btn, ok := tt.AccessByRole(ui.RoleButton, "Copy")
+	btn, ok := h.AccessByRole(ui.RoleButton, "Copy")
 	if !ok || btn.Disabled {
 		t.Fatalf("adjacent Copy button disabled=%t ok=%t, want enabled", btn.Disabled, ok)
 	}
-	if err := tt.Click("Copy"); err != nil {
+	if err := h.Click("Copy"); err != nil {
 		t.Fatalf("click Copy: %v", err)
 	}
-	if submitted != val {
-		t.Fatalf("Copy submitted %q, want %q", submitted, val)
+	if submitted != val.Peek() {
+		t.Fatalf("Copy submitted %q, want %q", submitted, val.Peek())
 	}
 
 	// ReadOnly editor remains focusable and rejects text mutation.
-	tt.Key(0, ui.KeyTab)
-	tt.Type("mutated")
-	if val != "https://example.com/token" {
-		t.Fatalf("ReadOnly input mutated to %q", val)
+	h.Key(0, ui.KeyTab)
+	h.Type("mutated")
+	if val.Peek() != "https://example.com/token" {
+		t.Fatalf("ReadOnly input mutated to %q", val.Peek())
 	}
 }

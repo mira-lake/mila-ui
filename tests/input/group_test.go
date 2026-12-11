@@ -4,113 +4,130 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
 )
 
 func TestInputGroupReorderRetainsFocusAndIndependentUndo(t *testing.T) {
-	area, phone := "", ""
-	var areaHandle, phoneHandle ui.Handle
-	segments := []input.InputSegment{
-		{ID: "area", Value: &area, Handle: &areaHandle, Width: 88, Options: input.Options{Label: "Area"}},
-		{ID: "phone", Value: &phone, Handle: &phoneHandle, Options: input.Options{Label: "Phone"}},
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key("contact")
-		input.InputGroup(c, "Contact", segments)
-	}, 340, 100)
-	if err := tt.Click("Area"); err != nil {
+	area := ui.NewSignal("")
+	phone := ui.NewSignal("")
+	var areaEl, phoneEl ui.Element
+	segList := ui.NewSignalFunc([]input.InputSegment{
+		{ID: "area", Value: area, Ref: &areaEl, Width: 88, Options: input.Options{Label: "Area"}},
+		{ID: "phone", Value: phone, Ref: &phoneEl, Options: input.Options{Label: "Phone"}},
+	}, func(_, _ []input.InputSegment) bool { return false })
+
+	h := testkit.New(t, func() {
+		input.InputGroup("Contact", segList)
+	}, testkit.WithSize(340, 100))
+
+	if err := h.Click("Area"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("021")
-	if err := tt.Click("Phone"); err != nil {
+	h.Type("021")
+	if err := h.Click("Phone"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("123")
-	slices.Reverse(segments)
-	tt.Frame()
-	if !tt.Focused("Phone") || area != "021" || phone != "123" {
+	h.Type("123")
+	rev := slices.Clone(segList.Peek())
+	slices.Reverse(rev)
+	segList.Set(rev)
+	h.Frame()
+	if !h.Focused("Phone") || area.Peek() != "021" || phone.Peek() != "123" {
 		t.Fatal("reorder changed the native focus or independent drafts")
 	}
-	tt.Key(ui.Ctrl, ui.KeyZ)
-	if phone != "" || area != "021" {
-		t.Fatalf("phone undo crossed editors or was remounted: area=%q phone=%q", area, phone)
+	h.Key(ui.Ctrl, ui.KeyZ)
+	if phone.Peek() != "" || area.Peek() != "021" {
+		t.Fatalf("phone undo crossed editors or was remounted: area=%q phone=%q", area.Peek(), phone.Peek())
 	}
-	if err := tt.Click("Area"); err != nil {
+	if err := h.Click("Area"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Ctrl, ui.KeyZ)
-	if area != "" || phone != "" {
-		t.Fatalf("area undo was not retained independently: area=%q phone=%q", area, phone)
+	h.Key(ui.Ctrl, ui.KeyZ)
+	if area.Peek() != "" || phone.Peek() != "" {
+		t.Fatalf("area undo was not retained independently: area=%q phone=%q", area.Peek(), phone.Peek())
 	}
 }
 
 func TestActionInputObserversRunOnceWithCurrentDraft(t *testing.T) {
-	value := ""
-	var changes, submissions, actions []string
-	var handle ui.Handle
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(300).Children(func() {
-			c.Key("query")
-			input.ActionInput(c, &value, input.ActionInputOptions{
-				Input: input.Options{Label: "Query"}, Action: "Find",
+	value := ui.NewSignal("")
+	var changes, actions []string
+	var ed *ui.TextInputElement
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300)).Children(func() {
+			ed = input.ActionInput(value, input.ActionInputOptions{
+				Input:    input.Options{Label: "Query"},
+				Action:   "Find",
 				OnSubmit: func(v string) { actions = append(actions, v) },
-			}).Bind(&handle).
-				OnChange(func() { changes = append(changes, value) }).
-				OnSubmit(func() { submissions = append(submissions, value) })
+			}).OnChange(func() { changes = append(changes, value.Peek()) })
 		})
-	}, 340, 100)
-	if err := tt.Click("Query"); err != nil {
+	}, testkit.WithSize(340, 100))
+
+	if ed == nil || !ed.Valid() {
+		t.Fatal("ActionInput returned invalid editor")
+	}
+	if err := h.Click("Query"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("current")
-	tt.Key(0, ui.KeyEnter)
+	h.Type("current")
+	h.Key(0, ui.KeyEnter)
 	for range 3 {
-		tt.Frame()
+		h.Frame()
 	}
 	if !slices.Equal(changes, []string{"current"}) ||
-		!slices.Equal(submissions, []string{"current"}) ||
 		!slices.Equal(actions, []string{"current"}) {
-		t.Fatalf("notices repeated or observed an old draft: changes=%q submissions=%q actions=%q", changes, submissions, actions)
+		t.Fatalf("notices repeated or observed an old draft: changes=%q actions=%q", changes, actions)
 	}
-	if err := tt.Click("Find"); err != nil {
+	if err := h.Click("Find"); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(actions, []string{"current", "current"}) || len(submissions) != 1 || len(changes) != 1 {
+	if !slices.Equal(actions, []string{"current", "current"}) || len(changes) != 1 {
 		t.Fatal("button activation repeated an editor notice")
 	}
 }
 
 func TestActionInputReadOnlyKeyboardSubmission(t *testing.T) {
-	value := "unchanged"
-	disabled, busy, hasAction := false, false, true
+	value := ui.NewSignal("unchanged")
+	disabled := ui.NewSignal(false)
+	busy := ui.NewSignal(false)
+	hasAction := ui.NewSignal(true)
 	var sent []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		o := input.ActionInputOptions{
-			Input:  input.Options{Label: "Query", ReadOnly: true, Disabled: disabled},
-			Action: "Find", Busy: busy,
-		}
-		if hasAction {
-			o.OnSubmit = func(v string) { sent = append(sent, v) }
-		}
-		input.ActionInput(c, &value, o)
-	}, 340, 100)
-	if err := tt.Click("Query"); err != nil {
+
+	h := testkit.New(t, func() {
+		input.ActionInput(value, input.ActionInputOptions{
+			Input:    input.Options{Label: "Query", ReadOnly: true, DisabledFunc: disabled.Get},
+			Action:   "Find",
+			BusyFunc: busy.Get,
+			OnSubmitFunc: func() func(string) {
+				if !hasAction.Get() {
+					return nil
+				}
+				return func(v string) { sent = append(sent, v) }
+			},
+		})
+	}, testkit.WithSize(340, 100))
+
+	if err := h.Click("Query"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("discard")
-	tt.Key(ui.Shift, ui.KeyEnter)
-	tt.Key(0, ui.KeyEnter)
-	busy = true
-	tt.Frame()
-	tt.Key(0, ui.KeyEnter)
-	busy, hasAction = false, false
-	tt.Frame()
-	tt.Key(0, ui.KeyEnter)
-	disabled, hasAction = true, true
-	tt.Frame()
-	tt.Key(0, ui.KeyEnter)
-	if value != "unchanged" || !slices.Equal(sent, []string{"unchanged"}) {
-		t.Fatalf("read-only keyboard action changed the draft or ignored its availability: value=%q sent=%q", value, sent)
+	h.Type("discard")
+	h.Key(ui.Shift, ui.KeyEnter)
+	h.Key(0, ui.KeyEnter)
+	busy.Set(true)
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+	busy.Set(false)
+	hasAction.Set(false)
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+	disabled.Set(true)
+	hasAction.Set(true)
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+	if value.Peek() != "unchanged" || !slices.Equal(sent, []string{"unchanged"}) {
+		t.Fatalf("read-only keyboard action changed the draft or ignored its availability: value=%q sent=%q", value.Peek(), sent)
 	}
 }

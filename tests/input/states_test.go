@@ -6,7 +6,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,30 +17,30 @@ func TestDisabledInputUsesTokenInkAndRetainsItsValue(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/highContrast=%t", mode, highContrast), func(t *testing.T) {
-				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				tok := a.Tokens()
-				value, disabled := "MMMM", false
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, a)
-					ui.Column(c).Fill().Padding(20).Children(func() {
-						input.Input(c, &value, input.Options{Label: "Draft", Disabled: disabled})
+				value := ui.NewSignal("MMMM")
+				disabled := ui.NewSignal(false)
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
+						input.Input(value, input.Options{Label: "Draft", DisabledFunc: disabled.Get})
 					})
-				}, 320, 100)
-				info, _ := tt.Access("Draft")
-				if !inputContainsColor(tt.Image(), info.Bounds, tok.Text.Primary) {
+				}, testkit.WithSize(320, 100), testkit.WithMode(mode), testkit.WithHighContrast(highContrast))
+
+				tok := h.Tokens().Peek()
+				info, _ := h.AccessNamed("Draft")
+				if !inputContainsColor(h.Image(), info.Bounds, tok.Text.Primary) {
 					t.Fatal("enabled editor did not paint the primary text token")
 				}
-				disabled = true
-				tt.Frame()
-				info, _ = tt.Access("Draft")
-				if !info.Disabled || !inputContainsColor(tt.Image(), info.Bounds, tok.Disabled.Text) {
+				disabled.Set(true)
+				h.Frame()
+				info, _ = h.AccessNamed("Draft")
+				if !info.Disabled || !inputContainsColor(h.Image(), info.Bounds, tok.Disabled.Text) {
 					t.Fatal("disabled editor did not paint the disabled text token")
 				}
-				if err := tt.Click("Draft"); err != nil {
+				if err := h.Click("Draft"); err != nil {
 					t.Fatal(err)
 				}
-				tt.Type("changed")
-				if value != "MMMM" {
+				h.Type("changed")
+				if value.Peek() != "MMMM" {
 					t.Fatal("disabled editor accepted input")
 				}
 			})
@@ -46,14 +48,18 @@ func TestDisabledInputUsesTokenInkAndRetainsItsValue(t *testing.T) {
 	}
 }
 
-func inputColor(c ui.Color) color.RGBA {
+func inputColor(c s.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }
 
-func inputContainsColor(img *image.RGBA, r ui.Rect, c ui.Color) bool {
+func inputContainsColor(img *image.RGBA, r ui.Rect, c s.Color) bool {
 	want := inputColor(c)
-	for y := int(r.Y); y < int(r.Y+r.H); y++ {
-		for x := int(r.X); x < int(r.X+r.W); x++ {
+	x0 := max(img.Bounds().Min.X, int(r.X))
+	y0 := max(img.Bounds().Min.Y, int(r.Y))
+	x1 := min(img.Bounds().Max.X, int(r.X+r.W))
+	y1 := min(img.Bounds().Max.Y, int(r.Y+r.H))
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
 			if img.RGBAAt(x, y) == want {
 				return true
 			}
@@ -67,16 +73,21 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			for _, face := range []input.Appearance{input.Outlined, input.Filled, input.Underlined} {
 				t.Run(fmt.Sprintf("%s/highContrast=%t/face=%d", mode, highContrast, face), func(t *testing.T) {
-					a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-					tok := a.Tokens()
-					value, invalid := "", false
-					tt := ui.NewTester(func(c *ui.Context) {
-						theme.Adopt(c, a)
-						ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
-							input.Input(c, &value, input.Options{Label: "Draft", Appearance: face, Invalid: invalid})
+					value := ui.NewSignal("")
+					invalid := ui.NewSignal(false)
+					h := testkit.New(t, func() {
+						toks := theme.TokensOf()
+						ui.Column().Style(
+							s.Size(s.Fill),
+							s.Padding(20),
+							s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
+						).Children(func() {
+							input.Input(value, input.Options{Label: "Draft", Appearance: face, InvalidFunc: invalid.Get})
 						})
-					}, 320, 100)
-					info, _ := tt.Access("Draft")
+					}, testkit.WithSize(320, 100), testkit.WithMode(mode), testkit.WithHighContrast(highContrast))
+
+					tok := h.Tokens().Peek()
+					info, _ := h.AccessNamed("Draft")
 					r := info.Bounds
 					x, y := int(r.X+r.W/2), int(r.Y)-1
 					backdrop := tok.Surface.Inset
@@ -94,16 +105,16 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 						y = int(r.Y + r.H + .5)
 						backdrop = tok.Surface.Canvas
 					}
-					checkBoundary := func(want ui.Color) {
+					checkBoundary := func(want s.Color) {
 						t.Helper()
-						if got := tt.Image().RGBAAt(x, y); got != inputColor(want) {
+						if got := h.Image().RGBAAt(x, y); got != inputColor(want) {
 							t.Fatalf("input boundary at (%d,%d) = %v, want %v", x, y, got, want)
 						}
 					}
-					checkRing := func(want ui.Color) {
+					checkRing := func(want s.Color) {
 						t.Helper()
 						area := ui.Rect{X: float32(x), Y: r.Y - 9, W: 1, H: 8}
-						if !inputContainsColor(tt.Image(), area, want) {
+						if !inputContainsColor(h.Image(), area, want) {
 							t.Fatalf("missing outer focus ring %v above %v", want, r)
 						}
 					}
@@ -116,39 +127,39 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 					} else {
 						checkBoundary(activeBoundary)
 					}
-					if got := tt.Image().RGBAAt(x, int(r.Y+r.H/2)); got != inputColor(backdrop) {
+					if got := h.Image().RGBAAt(x, int(r.Y+r.H/2)); got != inputColor(backdrop) {
 						t.Fatalf("input backdrop = %v, want %v", got, backdrop)
 					}
 					if contrast := theme.ContrastRatio(activeBoundary, backdrop); contrast < theme.ContrastNonText {
 						t.Fatalf("input boundary contrast = %.2f", contrast)
 					}
-					tt.Key(0, ui.KeyTab)
-					if !tt.Focused("Draft") {
+					h.Key(0, ui.KeyTab)
+					if !h.Focused("Draft") {
 						t.Fatal("native input did not take keyboard focus")
 					}
 					if face == input.Underlined {
 						topArea := ui.Rect{X: float32(x), Y: r.Y - 9, W: 1, H: 8}
-						if inputContainsColor(tt.Image(), topArea, tok.Focus.Ring) {
+						if inputContainsColor(h.Image(), topArea, tok.Focus.Ring) {
 							t.Fatalf("underlined input must not draw outer focus ring above %v", r)
 						}
 						underlineArea := ui.Rect{X: float32(x), Y: r.Y + r.H - 2, W: 1, H: 6}
-						if !inputContainsColor(tt.Image(), underlineArea, tok.Focus.Ring) {
+						if !inputContainsColor(h.Image(), underlineArea, tok.Focus.Ring) {
 							t.Fatalf("underlined input missing bottom focus highlight %v near %v", tok.Focus.Ring, r)
 						}
-						invalid = true
-						tt.Frame()
-						if inputContainsColor(tt.Image(), topArea, tok.Focus.InvalidRing) {
+						invalid.Set(true)
+						h.Frame()
+						if inputContainsColor(h.Image(), topArea, tok.Focus.InvalidRing) {
 							t.Fatalf("invalid underlined input must not draw outer focus ring above %v", r)
 						}
-						if !inputContainsColor(tt.Image(), underlineArea, tok.Focus.InvalidRing) {
+						if !inputContainsColor(h.Image(), underlineArea, tok.Focus.InvalidRing) {
 							t.Fatalf("invalid underlined input missing bottom focus highlight %v near %v", tok.Focus.InvalidRing, r)
 						}
 						return
 					}
 					checkBoundary(activeBoundary)
 					checkRing(tok.Focus.Ring)
-					invalid = true
-					tt.Frame()
+					invalid.Set(true)
+					h.Frame()
 					checkBoundary(tok.Status.Danger.Mark)
 					checkRing(tok.Focus.InvalidRing)
 				})
@@ -158,26 +169,27 @@ func TestInputBoundaryAndFocusAreIndependentAcrossAppearances(t *testing.T) {
 }
 
 func TestReadonlyInputKeepsSelectionAndFocus(t *testing.T) {
-	value, readOnly := "Retained draft", true
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			input.Input(c, &value, input.Options{Label: "Draft", ReadOnly: readOnly, Invalid: true})
+	value := ui.NewSignal("Retained draft")
+	readOnly := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
+			input.Input(value, input.Options{Label: "Draft", ReadOnlyFunc: readOnly.Get, Invalid: true})
 		})
-	}, 320, 100)
-	if err := tt.Click("Draft"); err != nil {
+	}, testkit.WithSize(320, 100), testkit.WithMode(theme.AppearanceDark))
+
+	if err := h.Click("Draft"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Key(ui.Ctrl, ui.KeyC)
-	tt.Type("replacement")
-	if value != "Retained draft" || tt.Clipboard() != value {
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Key(ui.Ctrl, ui.KeyC)
+	h.Type("replacement")
+	if value.Peek() != "Retained draft" || h.Clipboard() != value.Peek() {
 		t.Fatal("readonly presentation blocked copying or allowed editing")
 	}
-	readOnly = false
-	tt.Frame()
-	info, _ := tt.Access("Draft")
-	if !info.Invalid || !tt.Focused("Draft") {
+	readOnly.Set(false)
+	h.Frame()
+	info, _ := h.AccessNamed("Draft")
+	if !info.Invalid || !h.Focused("Draft") {
 		t.Fatal("invalid field lost native error or focus")
 	}
 }

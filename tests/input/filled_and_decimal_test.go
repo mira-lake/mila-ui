@@ -4,7 +4,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -12,18 +14,20 @@ import (
 func TestInputFilledDistinctFromOutlinedAcrossAppearances(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			vOut, vFill := "", ""
-			var outRect, fillRect ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(16).Gap(16).Children(func() {
-					outRect = input.Input(c, &vOut, input.Options{Label: "Outlined", Appearance: input.Outlined}).Bounds()
-					fillRect = input.Input(c, &vFill, input.Options{Label: "Filled", Appearance: input.Filled}).Bounds()
+			vOut := ui.NewSignal("")
+			vFill := ui.NewSignal("")
+			var outEl, fillEl *ui.TextInputElement
+
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(16)).Children(func() {
+					outEl = input.Input(vOut, input.Options{Label: "Outlined", Appearance: input.Outlined})
+					fillEl = input.Input(vFill, input.Options{Label: "Filled", Appearance: input.Filled})
 				})
-			}, 340, 180)
-			tt.Frame()
-			img := tt.Image()
+			}, testkit.WithSize(340, 180), testkit.WithMode(mode))
+
+			h.Frame()
+			img := h.Image()
+			outRect, fillRect := outEl.Bounds(), fillEl.Bounds()
 
 			outBg := img.RGBAAt(int(outRect.X+outRect.W-10), int(outRect.Y+outRect.H/2))
 			fillBg := img.RGBAAt(int(fillRect.X+fillRect.W-10), int(fillRect.Y+fillRect.H/2))
@@ -41,29 +45,27 @@ func TestInputFilledDistinctFromOutlinedAcrossAppearances(t *testing.T) {
 }
 
 func TestDecimalInputRendersVectorStepperButtons(t *testing.T) {
-	val := "1.50"
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			input.DecimalInput(c, &val, input.DecimalInputOptions{
+	val := ui.NewSignal("1.50")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			input.DecimalInput(val, input.DecimalInputOptions{
 				Label: "Amount",
 				Step:  "0.25",
 			})
 		})
-	}, 320, 120)
-	tt.SetLocale("en")
-	tt.Frame()
-	img := tt.Image()
+	}, testkit.WithSize(320, 120))
+	h.SetLocale("en")
+	h.Frame()
+	img := h.Image()
 
 	for _, name := range []string{"Decrease", "Increase"} {
-		btn, ok := tt.AccessByRole(ui.RoleButton, name)
+		btn, ok := h.AccessByRole(ui.RoleButton, name)
 		if !ok {
 			t.Fatalf("missing %s stepper button", name)
 		}
 		if btn.Bounds.W <= 0 || btn.Bounds.H <= 0 {
 			t.Fatalf("%s button has empty bounds %+v", name, btn.Bounds)
 		}
-		// Ensure vector icon strokes paint distinct foreground pixels inside the button bounds.
 		bg := img.RGBAAt(int(btn.Bounds.X+2), int(btn.Bounds.Y+2))
 		inkPixels := 0
 		for y := int(btn.Bounds.Y + 4); y < int(btn.Bounds.Y+btn.Bounds.H-4); y++ {
@@ -78,89 +80,87 @@ func TestDecimalInputRendersVectorStepperButtons(t *testing.T) {
 		}
 	}
 
-	if err := tt.Click("Increase"); err != nil {
+	if err := h.Click("Increase"); err != nil {
 		t.Fatal(err)
 	}
-	if val != "1.75" {
-		t.Fatalf("Increase stepped value to %q, want 1.75", val)
+	if val.Peek() != "1.75" {
+		t.Fatalf("Increase stepped value to %q, want 1.75", val.Peek())
 	}
-	if err := tt.Click("Decrease"); err != nil {
+	if err := h.Click("Decrease"); err != nil {
 		t.Fatal(err)
 	}
-	if val != "1.50" {
-		t.Fatalf("Decrease stepped value to %q, want 1.50", val)
+	if val.Peek() != "1.50" {
+		t.Fatalf("Decrease stepped value to %q, want 1.50", val.Peek())
 	}
 }
 
 func TestDecimalInputFirstFrameDisplayBlurStepLocaleAndFocusRing(t *testing.T) {
 	t.Run("blur normalization and stepping update display on first frame", func(t *testing.T) {
-		val := "0.10"
+		val := ui.NewSignal("0.10")
 		var changes []string
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(16).Gap(8).Children(func() {
-				c.Key("amount")
-				input.DecimalInput(c, &val, input.DecimalInputOptions{
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+				input.DecimalInput(val, input.DecimalInputOptions{
 					Label: "Amount", Min: "0.00", Max: "1.00", Step: "0.05",
-				}).OnChange(func() { changes = append(changes, val) })
-				ui.Button(c, "Other")
+				}).OnChange(func() { changes = append(changes, val.Peek()) })
+				ui.Button("Other")
 			})
-		}, 360, 140)
-		tt.SetLocale("en")
-		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		}, testkit.WithSize(360, 140), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
 
-		ed, ok := tt.AccessByRole(ui.RoleTextField, "Amount")
+		ed, ok := h.AccessByRole(ui.RoleTextField, "Amount")
 		if !ok {
 			t.Fatal("inner editor missing Label from DecimalInputOptions")
 		}
-		tt.ClickAt(ed.Bounds.X+10, ed.Bounds.Y+10)
+		h.ClickAt(ui.Point{X: ed.Bounds.X + 10, Y: ed.Bounds.Y + 10})
 
 		// Typing a valid non-canonical decimal and blurring via Tab must format
 		// on the first frame without waiting for an extra frame.
-		tt.Key(ui.Ctrl, ui.KeyA)
-		tt.Type("0.2")
-		tt.Key(0, ui.KeyTab)
-		if tt.FramePending() {
-			t.Fatal("blur normalization left an unexpected pending frame")
+		h.Key(ui.Ctrl, ui.KeyA)
+		h.Type("0.2")
+		h.Key(0, ui.KeyTab)
+		if h.Animating() {
+			t.Fatal("blur normalization left an unexpected animation")
 		}
-		ed, _ = tt.AccessByRole(ui.RoleTextField, "Amount")
-		if ed.Value != "0.20" || val != "0.20" {
-			t.Fatalf("blur normalization lagged: editor=%q value=%q", ed.Value, val)
+		ed, _ = h.AccessByRole(ui.RoleTextField, "Amount")
+		if ed.Value != "0.20" || val.Peek() != "0.20" {
+			t.Fatalf("blur normalization lagged: editor=%q value=%q", ed.Value, val.Peek())
 		}
 
 		// Empty edit restores last canonical value on first blur frame.
-		tt.ClickAt(ed.Bounds.X+10, ed.Bounds.Y+10)
-		tt.Key(ui.Ctrl, ui.KeyA)
-		tt.Key(0, ui.KeyBackspace)
-		tt.Key(0, ui.KeyTab)
-		if tt.FramePending() {
-			t.Fatal("empty-blur restore left an unexpected pending frame")
+		h.ClickAt(ui.Point{X: ed.Bounds.X + 10, Y: ed.Bounds.Y + 10})
+		h.Key(ui.Ctrl, ui.KeyA)
+		h.Key(0, ui.KeyBackspace)
+		h.Key(0, ui.KeyTab)
+		if h.Animating() {
+			t.Fatal("empty-blur restore left an unexpected animation")
 		}
-		ed, _ = tt.AccessByRole(ui.RoleTextField, "Amount")
-		if ed.Value != "0.20" || val != "0.20" {
-			t.Fatalf("empty blur did not restore on first frame: editor=%q value=%q", ed.Value, val)
+		ed, _ = h.AccessByRole(ui.RoleTextField, "Amount")
+		if ed.Value != "0.20" || val.Peek() != "0.20" {
+			t.Fatalf("empty blur did not restore on first frame: editor=%q value=%q", ed.Value, val.Peek())
 		}
 
 		// Keyboard stepping updates display immediately on the same frame.
-		tt.ClickAt(ed.Bounds.X+10, ed.Bounds.Y+10)
-		tt.Key(0, ui.KeyUp)
-		if tt.FramePending() {
-			t.Fatal("KeyUp step left an unexpected pending frame")
+		h.ClickAt(ui.Point{X: ed.Bounds.X + 10, Y: ed.Bounds.Y + 10})
+		h.Key(0, ui.KeyUp)
+		if h.Animating() {
+			t.Fatal("KeyUp step left an unexpected animation")
 		}
-		ed, _ = tt.AccessByRole(ui.RoleTextField, "Amount")
-		if ed.Value != "0.25" || val != "0.25" {
-			t.Fatalf("KeyUp step lagged: editor=%q value=%q", ed.Value, val)
+		ed, _ = h.AccessByRole(ui.RoleTextField, "Amount")
+		if ed.Value != "0.25" || val.Peek() != "0.25" {
+			t.Fatalf("KeyUp step lagged: editor=%q value=%q", ed.Value, val.Peek())
 		}
 
 		// Stepper button click updates display immediately without extra frame.
-		if err := tt.Click("Increase"); err != nil {
+		if err := h.Click("Increase"); err != nil {
 			t.Fatal(err)
 		}
-		if tt.FramePending() {
-			t.Fatal("Increase click left an unexpected pending frame")
+		if h.Animating() {
+			t.Fatal("Increase click left an unexpected animation")
 		}
-		ed, _ = tt.AccessByRole(ui.RoleTextField, "Amount")
-		if ed.Value != "0.30" || val != "0.30" {
-			t.Fatalf("Increase click lagged: editor=%q value=%q", ed.Value, val)
+		ed, _ = h.AccessByRole(ui.RoleTextField, "Amount")
+		if ed.Value != "0.30" || val.Peek() != "0.30" {
+			t.Fatalf("Increase click lagged: editor=%q value=%q", ed.Value, val.Peek())
 		}
 		if len(changes) != 3 {
 			t.Fatalf("changes = %v, want 3 entries", changes)
@@ -168,54 +168,56 @@ func TestDecimalInputFirstFrameDisplayBlurStepLocaleAndFocusRing(t *testing.T) {
 	})
 
 	t.Run("zh-Hans stepper labels", func(t *testing.T) {
-		val := "1.00"
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				input.DecimalInput(c, &val, input.DecimalInputOptions{Label: "金额", Step: "0.50"})
+		val := ui.NewSignal("1.00")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+				input.DecimalInput(val, input.DecimalInputOptions{Label: "金额", Step: "0.50"})
 			})
-		}, 320, 120)
-		tt.SetLocale("zh-Hans")
-		if _, ok := tt.AccessByRole(ui.RoleButton, "减少"); !ok {
+		}, testkit.WithSize(320, 120))
+		h.SetLocale("zh-Hans")
+		if _, ok := h.AccessByRole(ui.RoleButton, "减少"); !ok {
 			t.Fatal("missing zh-Hans decrease button label")
 		}
-		if _, ok := tt.AccessByRole(ui.RoleButton, "增加"); !ok {
+		if _, ok := h.AccessByRole(ui.RoleButton, "增加"); !ok {
 			t.Fatal("missing zh-Hans increase button label")
 		}
-		if err := tt.Click("增加"); err != nil {
+		if err := h.Click("增加"); err != nil {
 			t.Fatal(err)
 		}
-		if val != "1.50" {
-			t.Fatalf("zh-Hans Increase stepped to %q, want 1.50", val)
+		if val.Peek() != "1.50" {
+			t.Fatalf("zh-Hans Increase stepped to %q, want 1.50", val.Peek())
 		}
 	})
 
 	t.Run("outer focus ring on valid and invalid states", func(t *testing.T) {
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-		tok := app.Tokens()
-		val := "1.00"
-		var frameHandle ui.Handle
-		var frameRect ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(24).Children(func() {
-				input.DecimalInput(c, &val, input.DecimalInputOptions{
+		val := ui.NewSignal("1.00")
+		var frameEl ui.Element
+		h := testkit.New(t, func() {
+			toks := theme.TokensOf()
+			ui.Column().Style(
+				s.Size(s.Fill),
+				s.Padding(24),
+				s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
+			).Children(func() {
+				frameEl = input.DecimalInput(val, input.DecimalInputOptions{
 					Label: "Amount", Min: "0.00", Max: "5.00", Step: "0.50",
-				}).Bind(&frameHandle)
-				frameRect = frameHandle.Bounds(c)
+				})
 			})
-		}, 360, 140)
-		tt.SetLocale("en")
-		tt.Frame()
+		}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceLight))
+		h.SetLocale("en")
+		h.Frame()
 
-		ed, ok := tt.AccessByRole(ui.RoleTextField, "Amount")
+		tok := h.Tokens().Peek()
+		frameRect := frameEl.Bounds()
+		ed, ok := h.AccessByRole(ui.RoleTextField, "Amount")
 		if !ok {
 			t.Fatal("missing Amount editor")
 		}
-		tt.ClickAt(ed.Bounds.X+10, ed.Bounds.Y+10)
-		tt.Frame()
+		h.ClickAt(ui.Point{X: ed.Bounds.X + 10, Y: ed.Bounds.Y + 10})
+		h.Frame()
 
-		hasOuterColor := func(want ui.Color) bool {
-			img := tt.Image()
+		hasOuterColor := func(want s.Color) bool {
+			img := h.Image()
 			target := color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}
 			midX := int(frameRect.X + frameRect.W/2)
 			for dy := 1; dy <= 6; dy++ {
@@ -229,9 +231,9 @@ func TestDecimalInputFirstFrameDisplayBlurStepLocaleAndFocusRing(t *testing.T) {
 		if !hasOuterColor(tok.Focus.Ring) {
 			t.Fatalf("focused DecimalInput missing outer focus ring %v above %+v", tok.Focus.Ring, frameRect)
 		}
-		tt.Key(ui.Ctrl, ui.KeyA)
-		tt.Type("abc")
-		tt.Frame()
+		h.Key(ui.Ctrl, ui.KeyA)
+		h.Type("abc")
+		h.Frame()
 		if !hasOuterColor(tok.Focus.InvalidRing) {
 			t.Fatalf("invalid focused DecimalInput missing outer invalid focus ring %v above %+v", tok.Focus.InvalidRing, frameRect)
 		}
@@ -241,63 +243,65 @@ func TestDecimalInputFirstFrameDisplayBlurStepLocaleAndFocusRing(t *testing.T) {
 func TestInputFilledReadOnlyKeepsVisibleControlBorderAcrossAppearances(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := app.Tokens()
-			compositeFill := theme.Composite(tok.Disabled.Surface, tok.Surface.Canvas)
-			wantFill := color.RGBA{R: compositeFill.R, G: compositeFill.G, B: compositeFill.B, A: 255}
-			compositeEdge := theme.Composite(tok.Disabled.Border, compositeFill)
-			wantEdge := color.RGBA{R: compositeEdge.R, G: compositeEdge.G, B: compositeEdge.B, A: 255}
+			vInput := ui.NewSignal("Alpha")
+			vFloatNotch := ui.NewSignal("Beta")
+			vFloatInside := ui.NewSignal("Gamma")
+			vNumber := ui.NewSignal("42")
+			var inputEl, floatNotchEl, floatInsideEl *ui.TextInputElement
+			var numberEl ui.Element
 
-			vInput := "Alpha"
-			vFloatNotch := "Beta"
-			vFloatInside := "Gamma"
-			vNumber := "42"
-			var inputRect, floatNotchRect, floatInsideRect, numberRect ui.Rect
-
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Gap(16).Children(func() {
-					inputRect = input.Input(c, &vInput, input.Options{
+			h := testkit.New(t, func() {
+				toks := theme.TokensOf()
+				ui.Column().Style(
+					s.Size(s.Fill),
+					s.Padding(16),
+					s.Gap(16),
+					s.Dynamic(func() s.Attr { return s.Background(toks.Get().Surface.Canvas) }),
+				).Children(func() {
+					inputEl = input.Input(vInput, input.Options{
 						Label:      "ReadOnlyInput",
 						Appearance: input.Filled,
 						ReadOnly:   true,
-					}).Bounds()
-					floatNotchRect = input.FloatInput(c, &vFloatNotch, input.FloatOptions{
+					})
+					floatNotchEl = input.FloatInput(vFloatNotch, input.FloatOptions{
 						Label:        "ReadOnlyNotch",
 						Appearance:   input.Filled,
 						Style:        input.FloatNotch,
 						ReadOnly:     true,
 						ReduceMotion: true,
-					}).Bounds()
-					floatInsideRect = input.FloatInput(c, &vFloatInside, input.FloatOptions{
+					})
+					floatInsideEl = input.FloatInput(vFloatInside, input.FloatOptions{
 						Label:        "ReadOnlyInside",
 						Appearance:   input.Filled,
 						Style:        input.FloatInside,
 						ReadOnly:     true,
 						ReduceMotion: true,
-					}).Bounds()
-					numberRect = input.NumberInput(c, &vNumber, input.NumberOptions{
+					})
+					numberEl = input.NumberInput(vNumber, input.NumberOptions{
 						Label:      "ReadOnlyNumber",
 						Appearance: input.Filled,
 						ReadOnly:   true,
-					}).Bounds()
+					})
 				})
-			}, 360, 320)
-			tt.Frame()
-			img := tt.Image()
+			}, testkit.WithSize(360, 320), testkit.WithMode(mode))
+			h.Frame()
 
-			// Each unfocused InputFilled + ReadOnly control reuses the quiet Disabled
-			// box surface and border tokens across all 3 appearances.
+			tok := h.Tokens().Peek()
+			compositeFill := theme.Composite(tok.Disabled.Surface, tok.Surface.Canvas)
+			wantFill := color.RGBA{R: compositeFill.R, G: compositeFill.G, B: compositeFill.B, A: 255}
+			compositeEdge := theme.Composite(tok.Disabled.Border, compositeFill)
+			wantEdge := color.RGBA{R: compositeEdge.R, G: compositeEdge.G, B: compositeEdge.B, A: 255}
+			img := h.Image()
+
 			for _, tc := range []struct {
 				name string
 				rect ui.Rect
 			}{
-				{"Input", inputRect},
-				{"FloatInput(Notch)", floatNotchRect},
-				{"FloatInput(Inside)", floatInsideRect},
-				{"NumberInput", numberRect},
+				{"Input", inputEl.Bounds()},
+				{"FloatInput(Notch)", floatNotchEl.Bounds()},
+				{"FloatInput(Inside)", floatInsideEl.Bounds()},
+				{"NumberInput", numberEl.Bounds()},
 			} {
-				// Probe bottom border along the horizontal center of each control frame.
 				midX := int(tc.rect.X + tc.rect.W/2)
 				foundBorder := false
 				for dy := -2; dy <= 14; dy++ {

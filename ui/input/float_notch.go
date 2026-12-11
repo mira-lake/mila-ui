@@ -1,14 +1,15 @@
 package input
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type floatNotchSpec struct {
-	labelHandle *ui.Handle
-	core        inputcore.FloatNotchSpec
+	labelEl ui.Element
+	core    inputcore.FloatNotchSpec
 }
 
 func toCoreRect(r ui.Rect) inputcore.Rect {
@@ -19,32 +20,37 @@ func fromCoreRect(r inputcore.Rect) ui.Rect {
 	return ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
 }
 
-func (s floatNotchSpec) gapBounds(c *ui.Context, r ui.Rect) (start, end float32, ok bool) {
-	if s.core.Open <= 0 || s.labelHandle == nil || r.W <= 0 {
+func (sp floatNotchSpec) gapBounds(r ui.Rect) (start, end float32, ok bool) {
+	if sp.core.Open <= 0 || !sp.labelEl.Valid() || r.W <= 0 {
 		return 0, 0, false
 	}
-	// Read the committed layout width of the actual floating label node so the
-	// cutout follows inherited Font(), LetterSpacing(), locale shaping, and
-	// single-line ellipsis truncation without re-shaping text in Draw/DrawOver.
-	laidW := s.labelHandle.Bounds(c).W
-	return s.core.GapBounds(toCoreRect(r), laidW)
+	// Read the untransformed committed layout width of the floating label node
+	// so the cutout follows inherited Font(), LetterSpacing(), locale shaping,
+	// and single-line ellipsis truncation without double-scaling or re-shaping
+	// text during paint.
+	laidW := sp.labelEl.LayoutBounds().W
+	return sp.core.GapBounds(toCoreRect(r), laidW)
 }
 
-func paintFloatNotchedBorder(c *ui.Context, p *ui.Painter, r ui.Rect, edge ui.Color, spec floatNotchSpec, path *ui.Path) {
-	gapStart, gapEnd, notched := spec.gapBounds(c, r)
-	if !notched {
-		p.Stroke(r, edge, spec.core.Radius, theme.BorderWidthBase)
+func paintFloatNotchedBorder(p *ui.Painter, r ui.Rect, edge s.Color, spec floatNotchSpec, path *ui.Path) {
+	col := resolveColor(p.Theme(), edge)
+	if col.A == 0 {
 		return
 	}
-	strokeNotchedRoundedRect(p, path, r, spec.core.Radius, theme.BorderWidthBase, edge, ui.ButtCap, gapStart, gapEnd)
+	gapStart, gapEnd, notched := spec.gapBounds(r)
+	if !notched {
+		p.Border(r, col, theme.BorderWidthBase, spec.core.Radius)
+		return
+	}
+	strokeNotchedRoundedRect(p, path, r, spec.core.Radius, theme.BorderWidthBase, col, ui.ButtCap, gapStart, gapEnd)
 }
 
 type floatFocusStyle struct {
-	ring, halo    ui.Color
+	ring, halo    s.Color
 	width, offset float32
 }
 
-func resolveFloatFocusStyle(tok theme.Tokens, invalid bool) floatFocusStyle {
+func resolveFloatFocusStyle(tok *theme.Tokens, invalid bool) floatFocusStyle {
 	ring, halo := tok.PaintedFocusColors(invalid)
 	width := tok.Focus.Width
 	if width <= 0 {
@@ -58,31 +64,38 @@ func resolveFloatFocusStyle(tok theme.Tokens, invalid bool) floatFocusStyle {
 	}
 }
 
-func paintFloatNotchedFocusRing(c *ui.Context, p *ui.Painter, r ui.Rect, style floatFocusStyle, spec floatNotchSpec, path *ui.Path) {
+func paintFloatNotchedFocusRing(p *ui.Painter, r ui.Rect, style floatFocusStyle, spec floatNotchSpec, path *ui.Path) {
+	ring := resolveColor(p.Theme(), style.ring)
+	halo := resolveColor(p.Theme(), style.halo)
 	geom := inputcore.ComputeFloatFocusRingGeometry(toCoreRect(r), spec.core.Radius, style.offset, style.width)
 	outer := fromCoreRect(geom.OuterRect)
 	haloRect := fromCoreRect(geom.HaloRect)
 
-	gapStart, gapEnd, notched := spec.gapBounds(c, r)
+	gapStart, gapEnd, notched := spec.gapBounds(r)
 	if !notched {
-		if style.halo.A > 0 {
-			p.Stroke(haloRect, style.halo, geom.HaloRadius, geom.HaloWidth)
+		if halo.A > 0 {
+			p.Border(haloRect, halo, geom.HaloWidth, geom.HaloRadius)
 		}
-		p.Stroke(outer, style.ring, geom.RingRadius, style.width)
+		if ring.A > 0 {
+			p.Border(outer, ring, style.width, geom.RingRadius)
+		}
 		return
 	}
 
-	if style.halo.A > 0 {
-		strokeNotchedRoundedRect(p, path, haloRect, geom.HaloRadius, geom.HaloWidth, style.halo, ui.RoundCap, gapStart-geom.HaloCapInset, gapEnd+geom.HaloCapInset)
+	if halo.A > 0 {
+		strokeNotchedRoundedRect(p, path, haloRect, geom.HaloRadius, geom.HaloWidth, halo, ui.RoundCap, gapStart-geom.HaloCapInset, gapEnd+geom.HaloCapInset)
 	}
-	strokeNotchedRoundedRect(p, path, outer, geom.RingRadius, style.width, style.ring, ui.RoundCap, gapStart-geom.RingCapInset, gapEnd+geom.RingCapInset)
+	if ring.A > 0 {
+		strokeNotchedRoundedRect(p, path, outer, geom.RingRadius, style.width, ring, ui.RoundCap, gapStart-geom.RingCapInset, gapEnd+geom.RingCapInset)
+	}
 }
 
 // strokeNotchedRoundedRect paints an inset-aligned rounded rectangle outline
 // with a horizontal opening along its top edge between gapStart and gapEnd.
 // Callers may pass a per-instance reusable path buffer to reduce steady-state
 // allocations; StrokePath synchronously flattens path before returning.
-func strokeNotchedRoundedRect(p *ui.Painter, path *ui.Path, r ui.Rect, radius, width float32, col ui.Color, capStyle ui.LineCap, gapStart, gapEnd float32) {
+func strokeNotchedRoundedRect(p *ui.Painter, path *ui.Path, r ui.Rect, radius, width float32, col s.Color, capStyle ui.LineCap, gapStart, gapEnd float32) {
+	col = resolveColor(p.Theme(), col)
 	if col.A == 0 {
 		return
 	}
@@ -91,7 +104,7 @@ func strokeNotchedRoundedRect(p *ui.Painter, path *ui.Path, r ui.Rect, radius, w
 		return
 	}
 	if built.UseFallback {
-		p.Stroke(r, col, radius, width)
+		p.Border(r, col, width, radius)
 		return
 	}
 
