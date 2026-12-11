@@ -3,10 +3,10 @@ package meter
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -16,19 +16,35 @@ import (
 type UsageSegment struct {
 	ID, Label string
 	Value     float64
-	Color     ui.Color
+	Color     s.Color
 }
 
 // UsageMeterOptions describes capacity, not task completion. Unknown preserves
 // missing observations separately from an actual zero. Segments must sum to Used;
 // independent estimates belong in ContextUsage instead. Compact hides legends.
+// Reactive *Func overrides take precedence over their static counterparts.
 type UsageMeterOptions struct {
-	Label, Unit                    string
-	Used, Limit                    float64
-	Unknown, Compact, ReduceMotion bool
-	Segments                       []UsageSegment
+	Label            string
+	LabelFunc        func() string
+	Unit             string
+	UnitFunc         func() string
+	Used             float64
+	UsedFunc         func() float64
+	Limit            float64
+	LimitFunc        func() float64
+	Unknown          bool
+	UnknownFunc      func() bool
+	Compact          bool
+	CompactFunc      func() bool
+	Disabled         bool
+	DisabledFunc     func() bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
+	Segments         []UsageSegment
+	SegmentsFunc     func() []UsageSegment
 	// WarnAt defaults to 0.9; it is a fraction of Limit.
-	WarnAt float64
+	WarnAt     float64
+	WarnAtFunc func() float64
 	// Layout optionally places the overview and breakdown in separate regions.
 	// Build overview once and breakdown at most once, synchronously in this call;
 	// retain neither function. Both share hover, focus and pinned inspection.
@@ -42,7 +58,7 @@ var defaultUsageAccent = theme.NewAppearance(theme.AppearanceOptions{Mode: theme
 
 // UsageColor returns a categorical slot from the Light appearance.
 // Use UsageColorFor to resolve the same slot for the current theme.
-func UsageColor(index int) ui.Color {
+func UsageColor(index int) s.Color {
 	return usageColor(defaultUsageAccent, index)
 }
 
@@ -50,179 +66,305 @@ func UsageColor(index int) ui.Color {
 // for t. Resolve a stable index with c.Theme() while building the view so the
 // slot follows appearance changes. Like UsageColor, negative indices use the
 // first slot and indices beyond the palette wrap. A nil theme uses Light.
-func UsageColorFor(t *ui.Theme, index int) ui.Color {
+func UsageColorFor(t *ui.Theme, index int) s.Color {
 	if t == nil {
 		return UsageColor(index)
 	}
 	return usageColor(theme.TokensFor(t).Accent, index)
 }
 
-func usageColor(accent theme.AccentTokens, index int) ui.Color {
+func usageColor(accent theme.AccentTokens, index int) s.Color {
 	colors := usageColors(accent)
 	return colors[metercore.ColorSlotIndex(index, len(colors))]
 }
 
-func usageColors(accent theme.AccentTokens) [7]ui.Color {
-	return [...]ui.Color{accent.Brand.Mark, accent.Amber.Mark, accent.Blue.Mark, accent.Green.Mark, accent.Purple.Mark, accent.Teal.Mark, accent.Indigo.Mark}
-}
-
-type usageMeterLocal struct {
-	inspection metercore.InspectionState
-	segBuf     []metercore.UsageSegmentInput
-	itemBuf    []metercore.TrackItem
-	colorBuf   []ui.Color
-	seen       map[string]struct{}
+func usageColors(accent theme.AccentTokens) [7]s.Color {
+	return [...]s.Color{accent.Brand.Mark, accent.Amber.Mark, accent.Blue.Mark, accent.Green.Mark, accent.Purple.Mark, accent.Teal.Mark, accent.Indigo.Mark}
 }
 
 // UsageMeter shows the actual used/limit pair with optional colored categories.
 // Overage uses a total-sized track and a visible limit marker, preserving amounts
 // above 100%. Invalid breakdowns fall back to the total with an explicit notice.
-func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	muted, caption := tok.Text.Tertiary, tok.Typography.Caption
-	ink, radius := tok.Border.Control, tok.Radius.Control
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
-	local := ui.Local(root, "usage-inspection", func() usageMeterLocal {
-		return usageMeterLocal{seen: make(map[string]struct{})}
-	})
-	return root.Children(func() {
-		label := func() {
-			if o.Label != "" {
-				ui.Text(c, o.Label).FontWeight(500).MinWidth(0)
-			}
+func UsageMeter(o UsageMeterOptions) ui.Element {
+	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	readLabel, _ := optString(o.Label, o.LabelFunc)
+	readUnit, _ := optString(o.Unit, o.UnitFunc)
+	readUsed, _ := optFloat64(o.Used, o.UsedFunc)
+	readLimit, _ := optFloat64(o.Limit, o.LimitFunc)
+	readUnknown, _ := optBool(o.Unknown, o.UnknownFunc)
+	readCompact, _ := optBool(o.Compact, o.CompactFunc)
+	readOwnDisabled, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
+	readSegments, _ := optUsageSegments(o.Segments, o.SegmentsFunc)
+	readWarnAt, _ := optFloat64(o.WarnAt, o.WarnAtFunc)
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+
+	root := ui.Column().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Gap(theme.SpaceControl),
+	)
+	if disOptDyn {
+		root.AccessDisabled(readOwnDisabled)
+	} else if o.Disabled {
+		root.AccessDisabled(true)
+	}
+
+	probe := attachHostProbe(root, nil)
+	tokens := probe.Tokens()
+	inView := root.InView(ui.InViewOptions{})
+	effectiveDisabled := boolReaderFunc{
+		get: func() bool {
+			own := readOwnDisabled()
+			anc := probe.Disabled().Get()
+			return own || anc
+		},
+		peek: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
+	}
+	syncUnavailable := func() bool {
+		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() || winHidden.Peek()
+	}
+	instantMemo := boolReaderFunc{
+		get: func() bool {
+			red := reduced.Get()
+			dis := effectiveDisabled.Get()
+			wh := winHidden.Get()
+			wa := winActive.Get()
+			iv := inView.Get()
+			return red || dis || wh || !wa || !iv
+		},
+		peek: func() bool {
+			return reduced.Peek() || effectiveDisabled.Peek() || winHidden.Peek() || !winActive.Peek() || !inView.Peek()
+		},
+	}
+
+	ic := newInspectionController()
+
+	type usagePlanSnap struct {
+		plan     metercore.UsageMeterPlan
+		colors   []s.Color
+		status   string
+		tone     s.Color
+		segments []UsageSegment
+	}
+	planMemo := ui.NewMemoFunc(func() usagePlanSnap {
+		tok := tokens.Get()
+		loc := i18n.ResolveLocaleIn(c)
+		segs := readSegments()
+		segIn := make([]metercore.UsageSegmentInput, len(segs))
+		for i, seg := range segs {
+			segIn[i] = metercore.UsageSegmentInput{ID: seg.ID, Label: seg.Label, Value: seg.Value}
 		}
-		local.segBuf = local.segBuf[:0]
-		for i := range o.Segments {
-			s := o.Segments[i]
-			local.segBuf = append(local.segBuf, metercore.UsageSegmentInput{ID: s.ID, Label: s.Label, Value: s.Value})
-		}
+		seen := make(map[string]struct{}, len(segs))
 		plan := metercore.PlanUsageMeter(
-			local.itemBuf, local.seen, o.Used, o.Limit, o.WarnAt, o.Unknown,
-			local.segBuf, i18n.Text(c, "usageUsed", nil), i18n.Text(c, "usageFree", nil),
+			nil, seen, readUsed(), readLimit(), readWarnAt(), readUnknown(),
+			segIn, i18n.TextFor(loc, "usageUsed", nil), i18n.TextFor(loc, "usageFree", nil),
 		)
-		local.itemBuf = plan.Items
 		if !plan.Classification.Valid {
-			overview := func() {
-				label()
-				ui.Text(c, i18n.Text(c, "usageUnknown", nil)).TextColor(muted)
-				capacityTrack(c, usageTrackHeight).Draw(func(p *ui.Painter, r ui.Rect) {
-					paintUnknownTrack(p, r, ink, radius)
-				})
-			}
-			if o.Layout == nil {
-				overview()
-			} else {
-				o.Layout(overview, func() {})
-			}
-			return
+			return usagePlanSnap{plan: plan, segments: segs}
 		}
 		cls := plan.Classification
-		status := i18n.Text(c, "usageRemaining", map[string]any{"amount": metercore.FormatUsageQuantity(cls.Remaining, o.Unit)})
+		unit := readUnit()
+		statusStr := i18n.TextFor(loc, "usageRemaining", map[string]any{"amount": metercore.FormatUsageQuantity(cls.Remaining, unit)})
 		tone := tok.Text.Tertiary
 		switch cls.Severity {
 		case metercore.UsageOver:
-			status = i18n.Text(c, "usageOver", map[string]any{"amount": metercore.FormatUsageQuantity(cls.Overage, o.Unit)})
+			statusStr = i18n.TextFor(loc, "usageOver", map[string]any{"amount": metercore.FormatUsageQuantity(cls.Overage, unit)})
 			tone = tok.Status.Danger.Text
 		case metercore.UsageNear:
-			status = i18n.Text(c, "usageNear", nil)
+			statusStr = i18n.TextFor(loc, "usageNear", nil)
 			tone = tok.Status.Warning.Text
 		}
-		comparable := plan.Validation.Comparable
-		items := plan.Items
-		local.colorBuf = resolveUsageTrackColors(local.colorBuf, tok, o.Segments, items)
-		itemColors := local.colorBuf
-		state := &local.inspection
-		state.Reconcile(items)
-		disabled, observe := watchDisabled(c, root)
-		defer observe()
-		reduced := motion.Reduced(c, o.ReduceMotion) || disabled || motionPaused(c, root)
-		clearInspection := func() {
-			if o.Layout != nil && !state.HasPinned() {
-				return
-			}
-			c.OnShortcut(0, ui.KeyEscape, func() { state.ClearPinned() })
+		cols := resolveUsageTrackColors(nil, *tok, segs, plan.Items)
+		return usagePlanSnap{
+			plan:     plan,
+			colors:   cols,
+			status:   statusStr,
+			tone:     tone,
+			segments: segs,
 		}
-		hovered, focused := -1, -1
-		// Both regions build in this pass; apply inspection after both queried input.
-		// No element or slot function enters retained state.
-		var headline ui.Element
-		var cells, legends, backgrounds []ui.Element
-		overview := func() {
-			clearInspection()
-			if o.Label != "" {
-				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-					label()
-					headline = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(theme.SpaceInline)
+	}, nil)
+
+	ui.WatchFunc(func() []metercore.TrackItem {
+		return planMemo.Get().plan.Items
+	}, func(items, _ []metercore.TrackItem) {
+		if alive {
+			ic.Reconcile(items)
+		}
+	}, nil)
+
+	trackDataMemo := ui.NewMemoFunc(func() usageTrackData {
+		ps := planMemo.Get()
+		if !ps.plan.Classification.Valid {
+			return usageTrackData{}
+		}
+		lbl := readLabel()
+		cls := ps.plan.Classification
+		comparable := ps.plan.Validation.Comparable
+		return usageTrackData{
+			items:       ps.plan.Items,
+			colors:      ps.colors,
+			denominator: ps.plan.Denominator,
+			used:        readUsed(),
+			limit:       readLimit(),
+			label:       lbl + " · " + fmt.Sprintf("%.1f%%", cls.Ratio*100) + " · " + ps.status,
+			unit:        readUnit(),
+			keyboard:    readCompact() || o.Layout != nil || len(ps.segments) == 0 || !comparable,
+			saturate:    false,
+		}
+	}, nil)
+
+	activeIdxMemo := ui.NewMemo(func() int {
+		ps := planMemo.Get()
+		if !ps.plan.Classification.Valid {
+			return -1
+		}
+		return ic.ActiveIndex(ps.plan.Items, effectiveDisabled.Get())
+	})
+
+	validMemo := ui.NewMemo(func() bool { return planMemo.Get().plan.Classification.Valid })
+
+	// Escape clears pinned inspection; bubble cleanly when nothing is pinned.
+	root.OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Mods != 0 || ev.Key != ui.KeyEscape {
+			return false
+		}
+		if syncUnavailable() || !ic.core.HasPinned() {
+			return false
+		}
+		ic.ClearPinned()
+		return true
+	})
+
+	renderLabel := func() {
+		ui.Text(readLabel).Style(s.FontWeight(s.Medium), s.MinWidth(0)).Hidden(func() bool { return readLabel() == "" })
+	}
+
+	overview := func() {
+		ui.Show(validMemo.Get, func() {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
+				renderLabel()
+				mountUsageInspectionHeadline(c, &alive, probe, readUsed, readLimit, readUnit, trackDataMemo, activeIdxMemo, tokens, instantMemo)
+			})
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
+				mountUsageTrack(c, &alive, trackDataMemo, ic, activeIdxMemo, tokens, effectiveDisabled, syncUnavailable, instantMemo, usageTrackConfig{
+					height:     usageTrackHeight,
+					gap:        usageTrackGap,
+					watchWidth: true,
+					dimFade:    .72,
+					probe:      probe,
 				})
-			} else {
-				headline = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(theme.SpaceInline)
-			}
-			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
-				_, cells = usageTrack(c, items, itemColors, plan.Denominator, state, &hovered, &focused, usageTrackOptions{
-					Height: usageTrackHeight, Gap: usageTrackGap, Used: o.Used, Limit: o.Limit,
-					Label: o.Label + " · " + fmt.Sprintf("%.1f%%", cls.Ratio*100) + " · " + status,
-					Unit:  o.Unit, Keyboard: o.Compact || o.Layout != nil || len(o.Segments) == 0 || !comparable,
-					WatchWidth: true, ReduceMotion: reduced,
-				})
-				ui.Text(c, status).FontSize(caption).TextColor(tone).Role(ui.RoleStatus)
-				if len(o.Segments) > 0 && !comparable {
-					key := "usageMismatch"
-					if plan.Validation.Aligned {
-						key = "usageUnidentifiedSegments"
+				ui.Text(func() string { return planMemo.Get().status }).Style(
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(planMemo.Get().tone))
+					}),
+				).Role(ui.RoleStatus)
+
+				mismatchKey := ui.NewMemo(func() string {
+					ps := planMemo.Get()
+					if len(ps.segments) == 0 || ps.plan.Validation.Comparable {
+						return ""
 					}
-					ui.Text(c, i18n.Text(c, key, nil)).FontSize(caption).TextColor(muted)
+					if ps.plan.Validation.Aligned {
+						return "usageUnidentifiedSegments"
+					}
+					return "usageMismatch"
+				})
+				ui.Text(func() string {
+					k := mismatchKey.Get()
+					if k == "" {
+						return ""
+					}
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), k, nil)
+				}).Style(
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
+					}),
+				).Hidden(func() bool { return mismatchKey.Get() == "" })
+			})
+		}, func() {
+			renderLabel()
+			ui.Text(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageUnknown", nil) }).Style(
+				s.TextColor(func() s.Color { return tokens.Get().Text.Tertiary }),
+			)
+			unkTrack := capacityTrack(func() float32 { return usageTrackHeight }, tokens)
+			unkTrack.Draw(func(p *ui.Painter, r ui.Rect) {
+				tok := resolvePaintTokens(p.Theme(), tokens.Peek())
+				paintUnknownTrack(p, r, resolvePainterColor(p, tok, tok.Border.Control), tok.Radius.Control)
+			})
+			ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
+				if alive && unkTrack.Valid() {
+					unkTrack.Repaint()
 				}
 			})
-		}
-		colors := usageColors(tok.Accent)
-		breakdown := func() {
-			if o.Compact || len(o.Segments) == 0 {
-				return
-			}
-			if o.Layout != nil {
-				clearInspection()
-			}
-			if comparable {
-				legends, backgrounds = usageInteractiveLegend(c, items, itemColors, o, state, &hovered, &focused)
-			} else {
+		})
+	}
+
+	breakdown := func() {
+		showBreakdown := ui.NewMemo(func() bool {
+			ps := planMemo.Get()
+			return ps.plan.Classification.Valid && !readCompact() && len(ps.segments) > 0
+		})
+		ui.Show(showBreakdown.Get, func() {
+			isComp := ui.NewMemo(func() bool { return planMemo.Get().plan.Validation.Comparable })
+			ui.Show(isComp.Get, func() {
+				mountUsageInteractiveLegend(c, &alive, probe, trackDataMemo, ic, activeIdxMemo, tokens, syncUnavailable, instantMemo)
+			}, func() {
 				// Invalid estimates stay readable; they cannot select fabricated geometry.
-				for i, segment := range o.Segments {
-					c.Key(itemKeyString(metercore.ItemKey{Fallback: i + 1}))
-					value := i18n.Text(c, "usageUnknown", nil)
-					if metercore.IsFinite(segment.Value) && segment.Value >= 0 {
-						value = metercore.FormatUsageQuantity(segment.Value, o.Unit)
+				ui.Dynamic(func() {
+					ps := planMemo.Get()
+					tok := tokens.Get()
+					colors := usageColors(tok.Accent)
+					loc := i18n.ResolveLocaleIn(c)
+					unit := readUnit()
+					for i, seg := range ps.segments {
+						val := i18n.TextFor(loc, "usageUnknown", nil)
+						if metercore.IsFinite(seg.Value) && seg.Value >= 0 {
+							val = metercore.FormatUsageQuantity(seg.Value, unit)
+						}
+						col := seg.Color
+						if !col.Themed() && (col == s.Transparent || !col.IsSet()) {
+							col = colors[i%len(colors)]
+						}
+						usageLegend(seg.Label, val, col, tokens)
 					}
-					color := segment.Color
-					if color == ui.Transparent {
-						color = colors[i%len(colors)]
-					}
-					usageLegend(c, segment.Label, value, color)
-				}
+				})
+			})
+		})
+	}
+
+	root.Children(func() {
+		inner := ui.Column().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Gap(theme.SpaceControl),
+		)
+		if disOptDyn {
+			inner.Disabled(readOwnDisabled)
+		} else if o.Disabled {
+			inner.Disabled(true)
+		}
+		inner.Children(func() {
+			if o.Layout == nil {
+				overview()
+				breakdown()
+			} else {
+				o.Layout(overview, breakdown)
 			}
-		}
-		if o.Layout == nil {
-			overview()
-			breakdown()
-		} else {
-			o.Layout(overview, breakdown)
-		}
-		active := state.Active(items, hovered, focused)
-		usageInspectionHeadline(c, headline, o, items, active, reduced)
-		for i, cell := range cells {
-			usageHighlight(cell, active >= 0 && i != active, reduced)
-		}
-		for i, legend := range legends {
-			usageHighlight(legend, active >= 0 && i != active, reduced)
-			fade := float32(1)
-			if i == active {
-				fade = 0
-			}
-			usageFade(backgrounds[i], fade, reduced)
-		}
+		})
 	})
+
+	return root
 }
 
-func resolveUsageTrackColors(dst []ui.Color, tok theme.Tokens, segments []UsageSegment, items []metercore.TrackItem) []ui.Color {
+func resolveUsageTrackColors(dst []s.Color, tok theme.Tokens, segments []UsageSegment, items []metercore.TrackItem) []s.Color {
 	dst = dst[:0]
 	for i := range items {
 		item := items[i]
@@ -232,11 +374,11 @@ func resolveUsageTrackColors(dst []ui.Color, tok theme.Tokens, segments []UsageS
 		case metercore.ItemFree:
 			dst = append(dst, meterEmptyTrackColor(tok, false))
 		default:
-			color := ui.Transparent
+			color := s.Transparent
 			if item.SourceIndex >= 0 && item.SourceIndex < len(segments) {
 				color = segments[item.SourceIndex].Color
 			}
-			if color == ui.Transparent {
+			if !color.Themed() && (color == s.Transparent || !color.IsSet()) {
 				color = usageColor(tok.Accent, item.ColorSlot)
 			}
 			dst = append(dst, color)
@@ -245,11 +387,36 @@ func resolveUsageTrackColors(dst []ui.Color, tok theme.Tokens, segments []UsageS
 	return dst
 }
 
-func usageLegend(c *ui.Context, label, value string, color ui.Color) {
-	tok := theme.TokensOf(c)
-	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
-		ui.Box(c).Size(7, 7).Radius(tok.Radius.Micro).Background(color).Shrink(0)
-		ui.Text(c, label).MinWidth(0).Grow(1).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
-		ui.Text(c, value).MinWidth(0).MaxWidth(140).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Tertiary)
+func usageLegend(label, value string, color s.Color, tokens ui.Reader[*theme.Tokens]) {
+	ui.Row().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Align(s.Center),
+		s.Gap(theme.SpaceInline),
+	).Children(func() {
+		ui.Box().Style(
+			s.Width(7),
+			s.Height(7),
+			s.NoShrink(true),
+			s.Radius(func() float32 { return tokens.Get().Radius.Micro }),
+			s.Background(color),
+		)
+		ui.Text(label).Style(
+			s.MinWidth(0),
+			s.Grow(1),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
+			}),
+		)
+		ui.Text(value).Style(
+			s.MinWidth(0),
+			s.MaxWidth(140),
+			s.FontFeatures("tnum"),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
+			}),
+		)
 	})
 }

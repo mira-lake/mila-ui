@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,28 +17,32 @@ func TestExpandableCardSemanticSurfaces(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%v/highContrast=%t", mode, highContrast), func(t *testing.T) {
-				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+				opts := theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}
+				appearance := theme.NewAppearance(opts)
 				tok := appearance.Tokens()
 				host := tok.Surface.Canvas
 				if mode == theme.AppearanceBlack {
 					// A nonblack host exposes a shadow that would disappear on the OLED canvas.
 					host = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Base
 				}
-				open, flatOpen := false, false
-				var frame, strip, body ui.Rect
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					c.SetTheme(appearance.Theme)
-					ui.Column(c).Fill().Background(host).Padding(16).Gap(16).Children(func() {
-						frame = card.ExpandableCard(c.Key("framed"), &open, card.ExpandableCardOptions{
+				open := ui.NewSignal(false)
+				flatOpen := ui.NewSignal(false)
+				var frameEl, stripEl, bodyEl ui.Element
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(16), s.Gap(16)).Children(func() {
+						frameEl = card.ExpandableCard(open, card.ExpandableCardOptions{
 							Title: "Resources", OverviewStyle: card.OverviewStrip,
-							Overview: func() { strip = ui.Box(c).FillWidth().Height(20).Bounds() },
-						}, func() { body = ui.Box(c).FillWidth().Height(24).Bounds() }).Bounds()
-						card.ExpandableCard(c.Key("flat"), &flatOpen, card.ExpandableCardOptions{Title: "Flat", Flat: true}, func() {
-							ui.Text(c, "Flat details")
+							Overview: func() { stripEl = ui.Box().Style(s.Width(s.Fill), s.Height(20)) },
+						}, func() { bodyEl = ui.Box().Style(s.Width(s.Fill), s.Height(24)) })
+						card.ExpandableCard(flatOpen, card.ExpandableCardOptions{Title: "Flat", Flat: true}, func() {
+							ui.Text("Flat details")
 						})
 					})
-				}, 320, 270, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				}, testkit.WithSize(320, 270), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
+				tt := h.Tester
 				tt.Frame()
+				frame := frameEl.Bounds()
+				strip := stripEl.Bounds()
 				disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, "Resources")
 				if !ok {
 					t.Fatal("missing framed disclosure")
@@ -47,7 +53,7 @@ func TestExpandableCardSemanticSurfaces(t *testing.T) {
 				}
 				midX := int(frame.X + frame.W/2)
 				headerY := int(disclosure.Bounds.Y + disclosure.Bounds.H/2)
-				assertPixel := func(layer string, x, y int, ink ui.Color) {
+				assertPixel := func(layer string, x, y int, ink s.Color) {
 					t.Helper()
 					if got, want := tt.Image().RGBAAt(x, y), cardPixel(ink); got != want {
 						t.Errorf("%s pixel at (%d,%d) = %v, want %v", layer, x, y, got, want)
@@ -70,11 +76,11 @@ func TestExpandableCardSemanticSurfaces(t *testing.T) {
 					assertPixel("high-contrast frame edge", midX, int(frame.Y), tok.Border.Base)
 				}
 
-				tt.Move(float32(midX), float32(headerY))
+				tt.MoveTo(ui.Point{X: float32(midX), Y: float32(headerY)})
 				tt.Advance(time.Second)
 				assertPixel("hovered disclosure", midX, headerY, tok.Surface.Hover)
 				assertPixel("independent overview", midX, int(strip.Y+strip.H/2), tok.Surface.Inset)
-				tt.Move(1, 1)
+				tt.MoveTo(ui.Point{X: 1, Y: 1})
 				tt.Key(0, ui.KeyTab)
 				if !tt.Focused("Resources") {
 					t.Fatal("Tab did not focus the disclosure")
@@ -91,14 +97,12 @@ func TestExpandableCardSemanticSurfaces(t *testing.T) {
 				}
 				tt.Key(0, ui.KeySpace)
 				tt.Frame()
-				if !open || body.H == 0 {
+				body := bodyEl.Bounds()
+				if !open.Peek() || body.H == 0 {
 					t.Fatal("keyboard disclosure did not reveal the details")
 				}
 				assertPixel("detail face", midX, int(body.Y+body.H/2), tok.Surface.Subtle)
 
-				// In Moon Light and Moon Dark, the three regions must maintain a clear
-				// Header > Details > OverviewStrip luminance ladder so the persistent
-				// summary trough reads unmistakably on both themes.
 				if mode != theme.AppearanceBlack {
 					headerLum := theme.RelativeLuminance(wantFrame)
 					detailLum := theme.RelativeLuminance(tok.Surface.Subtle)
@@ -112,42 +116,44 @@ func TestExpandableCardSemanticSurfaces(t *testing.T) {
 	}
 }
 
-func cardPixel(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
+func cardPixel(c s.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
 
 func TestExpandableCardLightSurfaceScopedToNonNilStrip(t *testing.T) {
 	for _, hc := range []bool{false, true} {
 		t.Run(fmt.Sprintf("highContrast=%t", hc), func(t *testing.T) {
-			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: hc})
+			opts := theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: hc}
+			appearance := theme.NewAppearance(opts)
 			tok := appearance.Tokens()
-			openEmpty, openInline, openStrip := false, false, false
-			var rEmpty, rInline, rStrip ui.Rect
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(12).Gap(12).Children(func() {
-					rEmpty = card.ExpandableCard(c.Key("empty-strip"), &openEmpty, card.ExpandableCardOptions{
+			openEmpty := ui.NewSignal(false)
+			openInline := ui.NewSignal(false)
+			openStrip := ui.NewSignal(false)
+			var elEmpty, elInline, elStrip ui.Element
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(12), s.Gap(12)).Children(func() {
+					elEmpty = card.ExpandableCard(openEmpty, card.ExpandableCardOptions{
 						Title: "EmptyStrip", OverviewStyle: card.OverviewStrip,
-					}, func() { ui.Text(c, "Details") }).Bounds()
-					rInline = card.ExpandableCard(c.Key("inline"), &openInline, card.ExpandableCardOptions{
+					}, func() { ui.Text("Details") })
+					elInline = card.ExpandableCard(openInline, card.ExpandableCardOptions{
 						Title: "Inline", OverviewStyle: card.OverviewInline,
-						Overview: func() { ui.Box(c).FillWidth().Height(14) },
-					}, func() { ui.Text(c, "Details") }).Bounds()
-					rStrip = card.ExpandableCard(c.Key("strip"), &openStrip, card.ExpandableCardOptions{
+						Overview: func() { ui.Box().Style(s.Width(s.Fill), s.Height(14)) },
+					}, func() { ui.Text("Details") })
+					elStrip = card.ExpandableCard(openStrip, card.ExpandableCardOptions{
 						Title: "WithStrip", OverviewStyle: card.OverviewStrip,
-						Overview: func() { ui.Box(c).FillWidth().Height(14) },
-					}, func() { ui.Text(c, "Details") }).Bounds()
+						Overview: func() { ui.Box().Style(s.Width(s.Fill), s.Height(14)) },
+					}, func() { ui.Text("Details") })
 				})
-			}, 320, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			tt.Frame()
-			check := func(name string, r ui.Rect, want ui.Color) {
+			}, testkit.WithSize(320, 320), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
+			h.Frame()
+			check := func(name string, r ui.Rect, want s.Color) {
 				t.Helper()
-				got := tt.Image().RGBAAt(int(r.X+r.W-12), int(r.Y+12))
+				got := h.Image().RGBAAt(int(r.X+r.W-12), int(r.Y+12))
 				if got != cardPixel(want) {
 					t.Errorf("%s header pixel = %v, want %v", name, got, cardPixel(want))
 				}
 			}
-			check("Overview==nil with OverviewStrip", rEmpty, tok.Surface.Base)
-			check("Overview!=nil with OverviewInline", rInline, tok.Surface.Base)
-			check("Overview!=nil with OverviewStrip", rStrip, tok.Surface.Raised)
+			check("Overview==nil with OverviewStrip", elEmpty.Bounds(), tok.Surface.Base)
+			check("Overview!=nil with OverviewInline", elInline.Bounds(), tok.Surface.Base)
+			check("Overview!=nil with OverviewStrip", elStrip.Bounds(), tok.Surface.Raised)
 		})
 	}
 }

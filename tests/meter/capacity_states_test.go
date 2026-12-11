@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -19,7 +21,7 @@ func TestContextCapacityTrackKnownZeroOverageAndUnknown(t *testing.T) {
 		name         string
 		used, window float64
 		known        bool
-		want         ui.Color
+		want         s.Color
 		notice       string
 	}{
 		{"zero", 0, 100, true, rail, ""},
@@ -33,8 +35,9 @@ func TestContextCapacityTrackKnownZeroOverageAndUnknown(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: tc.known, Amount: tc.used}, Window: meter.ContextAmount{Known: true, Amount: tc.window}}
-			tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(skin); meter.ContextCapacityTrack(c, v) }, 100, 80)
-			tt.Move(99, 79)
+			h := testkit.New(t, func() { meter.ContextCapacityTrack(v) }, testkit.WithSize(100, 80), testkit.WithMode(theme.AppearanceLight))
+			tt := h.Tester
+			tt.MoveTo(ui.Point{X: 99, Y: 79})
 			tt.Advance(time.Second)
 			img := tt.Image()
 			r, g, b, _ := img.At(50, 4).RGBA()
@@ -50,19 +53,19 @@ func TestContextCapacityTrackKnownZeroOverageAndUnknown(t *testing.T) {
 		})
 	}
 	v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: true, Amount: 50}, Window: meter.ContextAmount{Known: true, Amount: 100}, CategoriesComparable: true, Categories: []meter.ContextCategory{{ID: "bad", Value: meter.ContextAmount{Known: true, Amount: 101}}}}
-	tt := ui.NewTester(func(c *ui.Context) { meter.ContextCapacityTrack(c, v) }, 300, 80)
-	if !tt.HasText("分类组成不可用") {
+	h := testkit.New(t, func() { meter.ContextCapacityTrack(v) }, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight))
+	if !h.HasText("分类组成不可用") {
 		t.Fatal("invalid comparable composition silently clamped")
 	}
 }
 
 func TestContextCapacityPopupLocaleTruthToneAndUpdates(t *testing.T) {
 	v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: true, Amount: 95, Text: "95.0"}, Window: meter.ContextAmount{Known: true, Amount: 100, Text: "100"}, Remaining: meter.ContextAmount{Known: true, Amount: 5, Text: "5.0"}}
-	s := meter.NewContextCapacityState(v)
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Padding(12).Children(func() { meter.ContextCapacity(c, s, nil) })
-	}, 390, 500)
+	st := meter.NewContextCapacityState(v)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12)).Children(func() { meter.ContextCapacity(st, nil) })
+	}, testkit.WithSize(390, 500), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	tt.SetLocale("en")
 	if err := tt.Click("Context capacity 95.0%"); err != nil {
 		t.Fatal(err)
@@ -100,33 +103,33 @@ func TestContextCapacityPopupLocaleTruthToneAndUpdates(t *testing.T) {
 		t.Fatalf("expanded details missing localized Remaining row: %v", tt.Texts())
 	}
 	for _, used := range []float64{110, 0} {
-		next := s.Snapshot()
+		next := st.Snapshot()
 		next.Used.Amount = used
 		next.Used.Text = fmt.Sprintf("%.1f", used)
 		next.Remaining.Amount = max(0, 100-used)
 		next.Remaining.Text = fmt.Sprintf("%.1f", next.Remaining.Amount)
-		if !s.Update(next.Ref, next) {
+		if !st.Update(next.Ref, next) {
 			t.Fatal("host update rejected")
 		}
 		tt.Frame()
-		if !tt.HasText(next.Used.Text+" / 100") || !s.Open() {
+		if !tt.HasText(next.Used.Text+" / 100") || !st.Open() {
 			t.Fatalf("update lost actual overage/zero or closed popup: %v", tt.Texts())
 		}
 		if used > 100 && !tt.HasText("Over limit") {
 			t.Fatalf("overflow missing Over limit badge: %v", tt.Texts())
 		}
 	}
-	next := s.Snapshot()
+	next := st.Snapshot()
 	next.Used.Known = false
 	next.Remaining.Known = false
-	s.Update(next.Ref, next)
+	st.Update(next.Ref, next)
 	tt.Frame()
 	if !tt.HasText("—") || !tt.HasText("Occupancy unavailable") || tt.HasText("0.0 / 100") {
 		t.Fatalf("unknown presented as zero: %v", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
-	if s.Open() {
+	if st.Open() {
 		t.Fatal("Escape did not dismiss updated popup")
 	}
 }
@@ -141,27 +144,28 @@ func TestContextCapacityCompositionKeepsSmallAmountsAndSharedColors(t *testing.T
 	rail := theme.Composite(tok.Border.Subtle, tok.Surface.Canvas)
 	for _, width := range []int{306, 1000} {
 		for _, scale := range []float32{1, 1.25, 2} {
-			tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(false)); meter.ContextCapacityTrack(c, v) }, width, 100)
+			h := testkit.New(t, func() { meter.ContextCapacityTrack(v) }, testkit.WithSize(float32(width), 100), testkit.WithMode(theme.AppearanceLight))
+			tt := h.Tester
 			tt.SetScale(scale)
 			img := tt.Image()
 			y := int(4 * scale)
 			for _, tc := range []struct {
 				x     int
-				color ui.Color
+				color s.Color
 			}{{int(float32(width) * .1 * scale), meter.UsageColor(1)}, {int(float32(width) * .8 * scale), rail}} {
 				r, g, b, _ := img.At(tc.x, y).RGBA()
 				if math.Abs(float64(int(r>>8)-int(tc.color.R))) > 1 || math.Abs(float64(int(g>>8)-int(tc.color.G))) > 1 || math.Abs(float64(int(b>>8)-int(tc.color.B))) > 1 {
 					t.Fatal("category stretched or assigned a different palette")
 				}
 			}
-			// A0.4% category occupies1.22DIP at the real popup width; it must
+			// A 0.4% category occupies 1.22 DIP at the real popup width; it must
 			// survive without adding a fabricated minimum span or a hard gutter.
 			r, g, b, _ := img.At(0, y).RGBA()
-			distance := func(c ui.Color) float64 {
+			distance := func(c s.Color) float64 {
 				return math.Abs(float64(int(r>>8)-int(c.R))) + math.Abs(float64(int(g>>8)-int(c.G))) + math.Abs(float64(int(b>>8)-int(c.B)))
 			}
 			if distance(meter.UsageColor(0)) >= distance(rail) {
-				t.Fatalf("tiny category erased at width%d scale%g", width, scale)
+				t.Fatalf("tiny category erased at width %d scale %g", width, scale)
 			}
 		}
 	}
@@ -170,9 +174,10 @@ func TestContextCapacityCompositionKeepsSmallAmountsAndSharedColors(t *testing.T
 func TestContextCapacityDefaultAmountsPreserveFractions(t *testing.T) {
 	v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: true, Amount: .2}, Window: meter.ContextAmount{Known: true, Amount: 1}, Remaining: meter.ContextAmount{Known: true, Amount: .8}, CategoriesComparable: true, Categories: []meter.ContextCategory{{ID: "trace", Name: "Trace", Value: meter.ContextAmount{Known: true, Amount: .2}}}}
 	state := meter.NewContextCapacityState(v)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Padding(12).Children(func() { meter.ContextCapacity(c, state, nil) })
-	}, 390, 600)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12)).Children(func() { meter.ContextCapacity(state, nil) })
+	}, testkit.WithSize(390, 600), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	tt.SetLocale("en")
 	if err := tt.Click("Context capacity 20.0%"); err != nil {
 		t.Fatal(err)

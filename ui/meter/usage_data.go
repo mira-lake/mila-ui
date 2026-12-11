@@ -1,6 +1,7 @@
 package meter
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -11,32 +12,43 @@ type contextUsageNotices struct {
 	detail, overflow string
 }
 
-type contextUsageViewScratch struct {
-	catBuf   []metercore.ContextCategoryInput
-	plan     metercore.ContextUsageScratch
-	colors   []ui.Color
-	rowColor []ui.Color
+type contextUsagePlanResult struct {
+	plan     metercore.ContextUsagePlan
+	itemCols []s.Color
+	rowCols  []s.Color
+	notices  contextUsageNotices
 }
 
-func contextUsagePlanFor(c *ui.Context, scratch *contextUsageViewScratch, v ContextSnapshot, o ContextUsageOptions, reserveLabel, mismatchKey, overKey string) (metercore.ContextUsagePlan, []ui.Color, []ui.Color, contextUsageNotices) {
-	tok := theme.TokensOf(c)
-	snap, catBuf := toCoreSnapshot(v, scratch.catBuf)
-	scratch.catBuf = catBuf
+func computeContextUsagePlan(
+	c *ui.Context,
+	tok theme.Tokens,
+	v ContextSnapshot,
+	buf *ContextAmount,
+	reserveLabel, mismatchKey, overKey string,
+) contextUsagePlanResult {
+	loc := i18n.ResolveLocaleIn(c)
+	snap, _ := toCoreSnapshot(v, nil)
 	resLabel := reserveLabel
 	if resLabel == "" {
-		resLabel = i18n.Text(c, "usageBuffer", nil)
+		resLabel = i18n.TextFor(loc, "usageBuffer", nil)
 	}
-	plan := metercore.PlanContextUsage(&scratch.plan, snap, toCoreAmountPtr(o.Buffer), metercore.ContextUsageLabels{
-		Used:    i18n.Text(c, "usageUsed", nil),
-		Free:    i18n.Text(c, "usageFree", nil),
+	var scratch metercore.ContextUsageScratch
+	plan := metercore.PlanContextUsage(&scratch, snap, toCoreAmountPtr(buf), metercore.ContextUsageLabels{
+		Used:    i18n.TextFor(loc, "usageUsed", nil),
+		Free:    i18n.TextFor(loc, "usageFree", nil),
 		Reserve: resLabel,
 	})
-	scratch.colors = resolveContextItemColors(scratch.colors, tok, v.Categories, plan.Items, tok.Accent.Blue.Mark, false)
-	scratch.rowColor = resolveContextRowColors(scratch.rowColor, tok, v.Categories, plan.Rows)
-	return plan, scratch.colors, scratch.rowColor, localizeContextNotices(c, plan.Notices, mismatchKey, overKey)
+	itemCols := resolveContextItemColors(nil, tok, v.Categories, plan.Items, tok.Accent.Blue.Mark, false)
+	rowCols := resolveContextRowColors(nil, tok, v.Categories, plan.Rows)
+	return contextUsagePlanResult{
+		plan:     plan,
+		itemCols: itemCols,
+		rowCols:  rowCols,
+		notices:  localizeContextNotices(c, plan.Notices, mismatchKey, overKey),
+	}
 }
 
-func resolveContextItemColors(dst []ui.Color, tok theme.Tokens, cats []ContextCategory, items []metercore.TrackItem, usedColor ui.Color, subtleEmpty bool) []ui.Color {
+func resolveContextItemColors(dst []s.Color, tok theme.Tokens, cats []ContextCategory, items []metercore.TrackItem, usedColor s.Color, subtleEmpty bool) []s.Color {
 	dst = dst[:0]
 	for i := range items {
 		item := items[i]
@@ -49,7 +61,7 @@ func resolveContextItemColors(dst []ui.Color, tok theme.Tokens, cats []ContextCa
 			dst = append(dst, tok.Text.Tertiary)
 		default:
 			if item.SourceIndex >= 0 && item.SourceIndex < len(cats) {
-				dst = append(dst, contextCapacityCategoryColor(tok.Accent, item.ColorSlot, cats[item.SourceIndex]))
+				dst = append(dst, contextCapacityCategoryColor(tok, item.ColorSlot, cats[item.SourceIndex]))
 			} else {
 				dst = append(dst, usageColor(tok.Accent, item.ColorSlot))
 			}
@@ -58,7 +70,7 @@ func resolveContextItemColors(dst []ui.Color, tok theme.Tokens, cats []ContextCa
 	return dst
 }
 
-func resolveContextRowColors(dst []ui.Color, tok theme.Tokens, cats []ContextCategory, rows []metercore.ContextUsageRow) []ui.Color {
+func resolveContextRowColors(dst []s.Color, tok theme.Tokens, cats []ContextCategory, rows []metercore.ContextUsageRow) []s.Color {
 	dst = dst[:0]
 	for i := range rows {
 		row := rows[i]
@@ -69,7 +81,7 @@ func resolveContextRowColors(dst []ui.Color, tok theme.Tokens, cats []ContextCat
 			dst = append(dst, tok.Text.Tertiary)
 		default:
 			if row.SourceIndex >= 0 && row.SourceIndex < len(cats) {
-				dst = append(dst, contextCapacityCategoryColor(tok.Accent, row.ColorSlot, cats[row.SourceIndex]))
+				dst = append(dst, contextCapacityCategoryColor(tok, row.ColorSlot, cats[row.SourceIndex]))
 			} else {
 				dst = append(dst, usageColor(tok.Accent, row.ColorSlot))
 			}
@@ -79,26 +91,27 @@ func resolveContextRowColors(dst []ui.Color, tok theme.Tokens, cats []ContextCat
 }
 
 func localizeContextNotices(c *ui.Context, n metercore.ContextUsageNotices, mismatchKey, overKey string) contextUsageNotices {
+	loc := i18n.ResolveLocaleIn(c)
 	var out contextUsageNotices
 	switch n.Overflow {
 	case metercore.NoticeObservedOver:
-		out.overflow = i18n.Text(c, "usageObservedOver", nil)
+		out.overflow = i18n.TextFor(loc, "usageObservedOver", nil)
 	case metercore.NoticeOver:
-		out.overflow = i18n.Text(c, overKey, nil)
+		out.overflow = i18n.TextFor(loc, overKey, nil)
 	}
 	switch n.Detail {
 	case metercore.NoticeReadableUnavailable:
-		out.detail = i18n.Text(c, "usageReadableUnavailable", nil)
+		out.detail = i18n.TextFor(loc, "usageReadableUnavailable", nil)
 	case metercore.NoticeContextUnknown:
-		out.detail = i18n.Text(c, "usageContextUnknown", nil)
+		out.detail = i18n.TextFor(loc, "usageContextUnknown", nil)
 	case metercore.NoticeMismatch:
-		out.detail = i18n.Text(c, mismatchKey, nil)
+		out.detail = i18n.TextFor(loc, mismatchKey, nil)
 	}
 	if n.BudgetUnknown {
 		if out.detail != "" {
 			out.detail += " "
 		}
-		out.detail += i18n.Text(c, "usageContextBudgetUnknown", nil)
+		out.detail += i18n.TextFor(loc, "usageContextBudgetUnknown", nil)
 	}
 	return out
 }

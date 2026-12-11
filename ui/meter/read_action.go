@@ -1,6 +1,7 @@
 package meter
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -9,57 +10,198 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Key native input to the displayed target. The host can also update the
-// state after this button is built, before MyGo dispatches its click.
-func (s *ContextCapacityState) readButton(c *ui.Context, target ContextRead, read func(ContextRead)) ui.Element {
-	b := ui.ButtonBase(c.Key(s.readKey(target)))
-	if b.Focused() {
-		b.Bind(&s.focusedRead)
+func (st *ContextCapacityState) canRead(target ContextRead) bool {
+	if st == nil {
+		return false
 	}
-	return b.OnClick(func() {
-		if s.canRead(target) {
-			read(target)
-		}
-	})
-}
-
-func (s *ContextCapacityState) canRead(target ContextRead) bool {
-	cats := s.snapshot.Categories
-	return s.core.CanRead(
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	cats := st.snapshot.Categories
+	return st.core.CanRead(
 		metercore.ContextRead{Ref: toCoreRef(target.Ref), Category: target.Category},
-		s.snapshot.Readable,
+		st.snapshot.Readable,
 		len(cats),
 		func(i int) (string, bool) { return cats[i].ID, cats[i].Readable },
 	)
 }
 
-func contextCategoryReadRow(c *ui.Context, s *ContextCapacityState, ref ContextRef, cat ContextCategory, row metercore.CapacityCategoryRow, read func(ContextRead)) (ui.Element, bool) {
-	tok := theme.TokensOf(c)
-	if !row.Addressable || !cat.Readable || read == nil {
-		return ui.Row(c.Key(itemKeyString(row.Key))).FillWidth().MinWidth(0).MinHeight(24).Radius(tok.Radius.Control), false
-	}
-	label := metercore.CategoryReadLabel(cat.Name, row.Amount, cat.Value.Quality, row.Share)
-	return s.readButton(c, ContextRead{Ref: ref, Category: cat.ID}, read).
-		FillWidth().MinWidth(0).MinHeight(24).Padding(0).Radius(tok.Radius.Control).Label(label).Cursor(ui.CursorPointer), true
-}
-
-func contextFullReadButton(c *ui.Context, s *ContextCapacityState, ref ContextRef, read func(ContextRead), tok *theme.Tokens) {
-	target := ContextRead{Ref: ref}
-	label := i18n.Text(c, "capacityRead", nil)
-	c.Key(s.readKey(target))
-	b := button.IconButton(c, label, icons.Maximize2(), button.Style{
-		Variant: button.Quiet,
-		Size:    button.Small,
-	})
-	if b.Focused() {
-		b.Bind(&s.focusedRead)
-	}
-	if !b.Pressed() && !b.Hovered() && !b.Focused() {
-		b.TextColor(tok.Text.Tertiary)
-	}
-	b.OnClick(func() {
-		if s.canRead(target) {
-			read(target)
+func mountContextCategoryReadButton(
+	c *ui.Context,
+	alive *bool,
+	stateVersioned ui.Reader[versionedOwner[*ContextCapacityState]],
+	expectedOwner *ContextCapacityState,
+	target ContextRead,
+	labelFn func() string,
+	readCb func() func(ContextRead),
+	tokens ui.Reader[*theme.Tokens],
+	popoverUnavailable func() bool,
+	onReadFocus func(bool),
+	restoreTriggerFocus func(),
+) ui.Element {
+	btnFocused := false
+	ui.OnCleanup(func() {
+		if btnFocused {
+			btnFocused = false
+			if onReadFocus != nil {
+				onReadFocus(false)
+			}
+			if restoreTriggerFocus != nil {
+				restoreTriggerFocus()
+			}
 		}
 	})
+	btn := ui.ButtonBase().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.MinHeight(24),
+		s.Padding(0),
+		s.Cursor(s.CursorPointer),
+		s.Radius(func() float32 { return tokens.Get().Radius.Control }),
+	).Label(labelFn)
+	btn.OnFocus(func(in bool) {
+		btnFocused = in
+		if onReadFocus != nil {
+			onReadFocus(in)
+		}
+	})
+	bindGuardedClickWithStale(
+		c,
+		btn,
+		alive,
+		stateVersioned,
+		func(cur *ContextCapacityState) bool {
+			return cur != nil && cur == expectedOwner && cur.canRead(target) && ui.Untrack(readCb) != nil
+		},
+		popoverUnavailable,
+		func(cur *ContextCapacityState) {
+			if cur != expectedOwner || !cur.canRead(target) {
+				return
+			}
+			if fn := ui.Untrack(readCb); fn != nil {
+				fn(target)
+			}
+		},
+		restoreTriggerFocus,
+		nil,
+	)
+	return btn
+}
+
+func mountContextFullReadButton(
+	c *ui.Context,
+	alive *bool,
+	stateVersioned ui.Reader[versionedOwner[*ContextCapacityState]],
+	expectedOwner *ContextCapacityState,
+	ref ContextRef,
+	readCb func() func(ContextRead),
+	tokens ui.Reader[*theme.Tokens],
+	effectiveDisabled ui.Reader[bool],
+	popoverUnavailable func() bool,
+	onReadFocus func(bool),
+	restoreTriggerFocus func(),
+) {
+	target := ContextRead{Ref: ref}
+	labelFn := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "capacityRead", nil) }
+
+	btnHovered := ui.NewSignal(false).OwnedWrite()
+	btnFocused := ui.NewSignal(false).OwnedWrite()
+	btnPressed := ui.NewSignal(false).OwnedWrite()
+	winHidden := c.WindowHidden()
+
+	ui.OnCleanup(func() {
+		if btnFocused.Peek() {
+			btnFocused.Set(false)
+			if onReadFocus != nil {
+				onReadFocus(false)
+			}
+			if restoreTriggerFocus != nil {
+				restoreTriggerFocus()
+			}
+		}
+	})
+
+	b := button.IconButton(labelFn, icons.Maximize2(), button.Style{
+		Variant: button.Quiet,
+		Size:    button.Small,
+	}).Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		pressed := btnPressed.Get()
+		hovered := btnHovered.Get()
+		focused := btnFocused.Get()
+		var attrs []s.Attr
+		if !pressed && !hovered && !focused {
+			attrs = append(attrs, s.TextColor(tok.Text.Tertiary))
+		}
+		if !pressed {
+			bg := s.Transparent
+			edge := s.Transparent
+			if hovered {
+				bg = tok.Action.GhostHover
+				if tok.Traits.StrongBorders {
+					edge = tok.Action.GhostBorderHover
+				}
+			}
+			attrs = append(attrs, s.Pressed(s.Background(bg), s.BorderColor(edge), s.Scale(1)))
+		}
+		return s.Of(attrs...)
+	}))
+
+	b.OnHover(func(in bool) {
+		if !*alive {
+			return
+		}
+		if btnHovered.Peek() != in {
+			btnHovered.Set(in)
+		}
+		if !in && btnPressed.Peek() {
+			btnPressed.Set(false)
+		}
+	})
+	b.OnFocus(func(in bool) {
+		if *alive {
+			if btnFocused.Peek() != in {
+				btnFocused.Set(in)
+			}
+			if !in && btnPressed.Peek() {
+				btnPressed.Set(false)
+			}
+		}
+		if onReadFocus != nil {
+			onReadFocus(in)
+		}
+	})
+	ui.Watch(func() bool {
+		dis := effectiveDisabled.Get()
+		hid := winHidden.Get()
+		return dis || hid
+	}, func(unavail, _ bool) {
+		if *alive && unavail && btnPressed.Peek() {
+			btnPressed.Set(false)
+		}
+	})
+
+	bindGuardedClickWithStale(
+		c,
+		b,
+		alive,
+		stateVersioned,
+		func(cur *ContextCapacityState) bool {
+			return cur != nil && cur == expectedOwner && cur.canRead(target) && ui.Untrack(readCb) != nil
+		},
+		popoverUnavailable,
+		func(cur *ContextCapacityState) {
+			if cur != expectedOwner || !cur.canRead(target) {
+				return
+			}
+			if fn := ui.Untrack(readCb); fn != nil {
+				fn(target)
+			}
+		},
+		restoreTriggerFocus,
+		func(on bool) {
+			if *alive && btnPressed.Peek() != on {
+				btnPressed.Set(on)
+			}
+		},
+	)
 }

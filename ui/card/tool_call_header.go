@@ -1,394 +1,143 @@
 package card
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ToolCallHeader builds the shared single-line tool heading for hosts that
-// compose their own body or adjacent action. A non-nil expanded value enables
-// disclosure. The returned element can be bound for keyboard focus when
-// OnOpenSummary, TrailingAction, and ResultMark are nil.
-func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
-	openness := float32(-1)
-	if expanded == nil {
-		openness = 0
+// compose their own body or adjacent action. A non-nil expanded signal (or
+// ExpandedFunc) enables disclosure. The returned element can be focused
+// directly when OnOpenSummary, TrailingAction, ResultMark, and their reactive
+// *Func overrides are all nil.
+func ToolCallHeader(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
+	c := ui.Current()
+	var (
+		expVersioned         ui.Reader[versionedOwner[*ui.Signal[bool]]]
+		expReader            ui.Reader[*ui.Signal[bool]]
+		actionOwnerVersioned ui.Reader[versionedOwner[actionOwnerKey]]
+	)
+	if o.ExpandedFunc != nil {
+		expVersioned = newVersionedOwner(o.ExpandedFunc)
+		expReader = ui.NewMemo(func() *ui.Signal[bool] { return expVersioned.Get().val })
+		actionOwnerVersioned = newVersionedOwner(func() actionOwnerKey {
+			return actionOwnerKey{exp: expVersioned.Get().val}
+		})
+	} else {
+		expVersioned = staticVersionedOwner(expanded)
+		expReader = ui.NewSignal(expanded)
+		actionOwnerVersioned = staticVersionedOwner(actionOwnerKey{exp: expanded})
 	}
-	box, _, _ := toolCallHeader(c, ui.Element{}, ui.Element{}, expanded, o, openness, toolHeadLayout{}, theme.TokensOf(c), toolCallMotion{})
+	readOwnDisabled, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+
+	box, _ := buildToolCallHeader(toolCallHeaderParams{
+		hasStateOwner:        false,
+		activityOnParent:     false,
+		expandedReader:       expReader,
+		expandedVersioned:    expVersioned,
+		actionOwnerVersioned: actionOwnerVersioned,
+		canEverDisclose:      expanded != nil || o.ExpandedFunc != nil,
+		o:                    o,
+		standalone:           true,
+		standaloneReduce:     reduced,
+		ownDisabled:          readOwnDisabled,
+		disOptDyn:            disOptDyn,
+		c:                    c,
+	})
 	return box
 }
 
-type toolHeadLayout struct {
-	mode         cardcore.HeadMode
-	suppressBusy bool
-	failureText  string
-	filters      func()
+type actionOwnerKey struct {
+	exp   *ui.Signal[bool]
+	group *ToolGroupState
 }
 
-type metadataWidthState struct {
-	width float32
-	draw  func(*ui.Painter, ui.Rect)
+type toolCallHeaderParams struct {
+	c                    *ui.Context
+	hasStateOwner        bool
+	activityOnParent     bool
+	standalone           bool
+	standaloneReduce     ui.Reader[bool]
+	expandedReader       ui.Reader[*ui.Signal[bool]]
+	expandedVersioned    ui.Reader[versionedOwner[*ui.Signal[bool]]]
+	actionOwnerVersioned ui.Reader[versionedOwner[actionOwnerKey]]
+	canEverDisclose      bool
+	openness             ui.Reader[float32]
+	mode                 cardcore.HeadMode
+	modeFunc             func() cardcore.HeadMode
+	suppressBusy         func() bool
+	failureText          func() string
+	hasFilters           bool
+	filters              func()
+	o                    ToolCallOptions
+	env                  toolCallActivityEnv
+	ownDisabled          func() bool
+	disOptDyn            bool
 }
 
-type toolCallHeaderActionHost struct {
-	core               cardcore.HeaderActionSlots
-	disclosure         cardcore.DisclosureActions
-	disclosureMirror   bool
-	disclosureHandle   *ui.Handle
-	disclosureToggleFn func()
-	disclosureEscapeFn func()
-	summaryHandle      *ui.Handle
-	trailingHandle     *ui.Handle
-	summaryFn          func()
-	trailingFn         func()
+type toolHeaderColors struct {
+	tone       theme.Tone
+	iconInk    s.Color
+	nameInk    s.Color
+	chevronInk s.Color
+	summaryInk s.Color
+	busyInk    s.Color
 }
 
-func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *bool, o ToolCallOptions, openness float32, layout toolHeadLayout, tok theme.Tokens, activity toolCallMotion) (ui.Element, ui.Element, func()) {
-	activityOnParent := viewOwner != (ui.Element{})
-	filters, failureText := layout.filters, layout.failureText
-	hasDiffInput := o.DiffStats != nil && cardcore.HasDiffStats(o.DiffStats.Added, o.DiffStats.Deleted)
-	hs := cardcore.ResolveHeaderState(cardcore.HeaderStateInput{
-		Mode:             layout.mode,
-		SuppressBusy:     layout.suppressBusy,
-		Busy:             o.Busy,
-		Attention:        o.Attention,
-		SoftAttention:    o.SoftAttention,
-		Failed:           o.Failed,
-		Succeeded:        o.Succeeded,
-		HideStatusText:   o.HideStatusText,
-		HasExpanded:      expanded != nil,
-		Expanded:         expanded != nil && *expanded,
-		HasDetail:        o.Detail != nil,
-		HasFilters:       filters != nil,
-		HasStateOwner:    stateOwner != (ui.Element{}),
-		HasOnOpenSummary: o.OnOpenSummary != nil,
-		HasTrailing:      o.TrailingAction != nil && o.TrailingAction.OnClick != nil && o.TrailingAction.Icon != nil,
-		HasResultMark:    o.ResultMark != nil,
-		HasStatusIcon:    o.StatusIcon != nil,
-		HasStatusColor:   o.StatusColor.A != 0,
-		HasDiffStats:     hasDiffInput,
-		Openness:         openness,
-		Summary:          o.Summary,
-		ExpandedSummary:  o.ExpandedSummary,
-		Status:           o.Status,
-		FailureText:      failureText,
-	})
-	box, face, head, actionHost := toolHeaderElements(c, stateOwner, expanded, hs.SplitLayer)
-	if stateOwner == (ui.Element{}) {
-		stateOwner = box
-		activity = watchStandaloneHeader(c, box, o.ReduceMotion)
-	}
-	if actionHost == nil {
-		actionHost = ui.Local(stateOwner, "tool-call-header-actions", func() toolCallHeaderActionHost { return toolCallHeaderActionHost{} })
-	}
-	headerUnavailable := stateOwner.IsDisabled() || box.IsDisabled() || head.IsDisabled() || c.WindowHidden()
-	actionHost.disclosure.Refresh(expanded, hs.Disclose, headerUnavailable)
-	if hs.Disclose {
-		if actionHost.disclosureHandle == nil {
-			actionHost.disclosureHandle = handlepool.Local(c, stateOwner, "disclosure-handle")
-		}
-		if actionHost.disclosureToggleFn == nil {
-			actionHost.disclosureToggleFn = func() {
-				if h := actionHost.disclosureHandle; h != nil {
-					if el := c.Resolve(*h); !el.Valid() || el.IsDisabled() {
-						return
-					}
-				}
-				actionHost.disclosure.Toggle()
-			}
-		}
-		if actionHost.disclosureEscapeFn == nil {
-			actionHost.disclosureEscapeFn = func() {
-				if h := actionHost.disclosureHandle; h != nil {
-					if el := c.Resolve(*h); !el.Valid() || el.IsDisabled() {
-						return
-					}
-				}
-				if actionHost.disclosure.CloseEscape() {
-					actionHost.disclosureHandle.Focus(c)
-				}
-			}
-		}
-		head.Bind(actionHost.disclosureHandle).OnClick(actionHost.disclosureToggleFn)
-	}
-	if viewOwner == (ui.Element{}) {
-		viewOwner = box
-	}
-	instantMotion := activity.paused() || !viewOwner.InView()
-	openness = configureHeaderDisclosure(head, expanded, openness, instantMotion, tok)
-	statusLabel := o.Status
-	if hs.NeedsUnknownStatus {
-		statusLabel = status.SessionStatusText(c, status.SessionUnknown)
-	}
-	hovered := hs.Disclose && !head.IsDisabled() && (head.Hovered() || (filters == nil && box.Hovered()))
-	head.Label(cardcore.FormatHeaderLabel(o.Name, hs.FullSummary, statusLabel, o.Elapsed))
-	applyToolHeadRadius(head, face, layout.mode, openness, hs.ShowingDetail, tok.Radius.Card)
-	face.FillWidth().MinWidth(0).MinHeight(30).Padding(4, 8).PaddingStart(10).Gap(6).AlignItems(ui.Center)
-	if tok.Traits.StrokeElevation && hs.Disclose {
-		// Mark the active heading, including when its card encloses an open detail.
-		// A short leading stroke stays distinct from the perimeter of the whole card.
-		head.FocusRing(false)
-		if hovered || head.FocusVisible() {
-			ink, width := tok.Border.Strong, theme.BorderWidthBase
-			if head.FocusVisible() {
-				ink, width = tok.Focus.Ring, max(theme.BorderWidthStrong, tok.Focus.Width)
-			}
-			head.Children(func() {
-				ui.Box(c.Key("heading-mark")).Absolute().Start(4).Top(5).Bottom(5).Width(width).
-					Background(ink).Radius(tok.Radius.Micro).PassThrough().AccessHidden(true)
-			})
-		}
-	} else if hovered {
-		head.Background(tok.Surface.Hover)
-	}
-	retry := o.RetryField
-	switch {
-	case o.RecapBeam && hs.VisualBusy:
-		toolCallRecapBeam(c, head, tok, activity)
-	case retry && hs.VisualBusy:
-		button.RetryFieldWithMotion(c, head, o.ReduceMotion)
-	case o.CompactionField && !retry:
-		button.SummaryFieldWithMotion(c, head, hs.VisualBusy, o.ReduceMotion)
-	case hs.VisualBusy && hs.ShowingDetail && !o.ActivityMarkerOnly && !activityOnParent:
-		toolCallActivity(c, head, tok, true, activity)
-	}
-	tone, iconInk, nameInk, chevronInk, summaryInk, busyInk := resolveToolHeaderColors(tok, &o, hovered, hs.ShowingDetail, hs.VisualBusy, retry)
-	availW := resolveAvailableWidth(c, box)
-	compactGroup := hs.IsGroup && cardcore.IsNarrowGroup(availW)
-	var metadataState *metadataWidthState
-	if o.HeaderMetadata != nil {
-		metadataState = ui.Local(stateOwner, "metadata-width", func() metadataWidthState { return metadataWidthState{} })
-	}
-	var rowPlan cardcore.RowPlan
-	if !hs.IsGroup && filters == nil {
-		var reserved float32
-		if metadataState != nil {
-			reserved = metadataState.width
-		}
-		rowPlan = cachedToolCallRowPlan(c, stateOwner, tok, availW, o, hs.Summary, hs.ShowStatusPill, hs.HasDiffStats, hs.ShowFailure, failureText, reserved)
-		face.Padding(rowPlan.PadTop, rowPlan.PadEnd).PaddingStart(rowPlan.PadStart).Gap(rowPlan.Gap)
-	} else if compactGroup {
-		face.Padding(4, 6).PaddingStart(8).Gap(4)
-	}
-	displayStatus := o.Status
-	if !hs.IsGroup && filters == nil && rowPlan.DisplayStatus != "" {
-		displayStatus = rowPlan.DisplayStatus
-	}
-	outcome := classifyToolCallOutcome(o, failureText, o.Busy)
-	reduceMotion := motion.Reduced(c, o.ReduceMotion)
-	iconHovered := !head.IsDisabled() && (head.Hovered() || box.Hovered())
-	statusHandoff := ui.Local(stateOwner, "tool-call-status-handoff", func() toolCallStatusHandoff { return toolCallStatusHandoff{} })
-	handoffActive, handoffProgress, completedNow, reclassified := statusHandoff.step(c, stateOwner, o.Busy, hs.VisualBusy, outcome, o.ResultMark != nil, instantMotion, busyInk)
-
-	expandTrack := ui.Local(stateOwner, "tool-call-summary-expand", func() cardcore.SummaryExpandState { return cardcore.SummaryExpandState{} })
-	expandSummaryChanged := expandTrack.Step(hs.ExpandedView, o.ExpandedSummary)
-	suppressSummaryRoll := !completedNow || expandSummaryChanged
-
-	var trailingOnClick func()
-	if hs.HasTrailing {
-		trailingOnClick = o.TrailingAction.OnClick
-	}
-	actionHost.core.Refresh(cardcore.HeaderActionAvailability{
-		Unavailable:        headerUnavailable,
-		InteractiveSummary: hs.InteractiveSummary,
-		HasTrailing:        hs.HasTrailing,
-	}, o.OnOpenSummary, trailingOnClick)
-	if hs.InteractiveSummary && actionHost.summaryHandle == nil {
-		actionHost.summaryHandle = handlepool.Local(c, stateOwner, "summary-handle")
-	}
-	if hs.HasTrailing && actionHost.trailingHandle == nil {
-		actionHost.trailingHandle = handlepool.Local(c, stateOwner, "trailing-handle")
-	}
-	if hs.InteractiveSummary && actionHost.summaryFn == nil {
-		actionHost.summaryFn = func() {
-			if h := actionHost.summaryHandle; h != nil {
-				if el := c.Resolve(*h); !el.Valid() || el.IsDisabled() {
-					return
-				}
-			}
-			actionHost.core.TriggerSummary()
-		}
-	}
-	if hs.HasTrailing && actionHost.trailingFn == nil {
-		actionHost.trailingFn = func() {
-			if h := actionHost.trailingHandle; h != nil {
-				if el := c.Resolve(*h); !el.Valid() || el.IsDisabled() {
-					return
-				}
-			}
-			actionHost.core.TriggerTrailing()
-		}
-	}
-
-	summaryRollInk := summaryInk
-	if hs.InteractiveSummary {
-		summaryRollInk = tok.Action.InlineText
-	}
-	summaryRollState := ui.Local(stateOwner, "tool-call-summary-roll", func() motion.TextSwapState { return motion.TextSwapState{} })
-	var summaryRoll motion.TextSwapFrame
-	if !hs.IsGroup && filters == nil {
-		summaryRoll = summaryRollState.Step(c, stateOwner, "summary-roll", hs.Summary, motion.TextSwapStepOptions{
-			Color:        summaryRollInk,
-			Visible:      hs.Summary != "",
-			Suppress:     suppressSummaryRoll,
-			Cancel:       instantMotion || o.Busy || expandSummaryChanged || reclassified,
-			ReduceMotion: reduceMotion,
-		})
-	}
-	statusRollState := ui.Local(stateOwner, "tool-call-status-roll", func() motion.TextSwapState { return motion.TextSwapState{} })
-	statusRoll := statusRollState.Step(c, stateOwner, "status-roll", displayStatus, motion.TextSwapStepOptions{
-		Color:                tone.Text,
-		Visible:              hs.ShowStatusPill,
-		Suppress:             !completedNow,
-		AllowEnterFromHidden: completedNow,
-		Cancel:               instantMotion || o.Busy || reclassified,
-		ReduceMotion:         reduceMotion,
-	})
-
-	face.Children(func() {
-		nameWidth := o.NameWidth
-		if !cardcore.IsValidWidth(nameWidth) {
-			nameWidth = cardcore.DefaultNameWidth
-		}
-		if !hs.IsGroup && filters == nil && rowPlan.HideName && o.Name != "" {
-			iconWrap := ui.Box(c.Key("tool-icon-tip")).Size(14, 14).IgnoreInput(hs.SplitLayer).Shrink(0).Center().Tooltip(o.Name)
-			iconWrap.Children(func() {
-				renderToolCallIcon(c, stateOwner, o.Icon, iconInk, hs.VisualBusy, iconHovered, hs.SplitLayer, instantMotion, activity)
-			})
-		} else {
-			renderToolCallIcon(c, stateOwner, o.Icon, iconInk, hs.VisualBusy, iconHovered, hs.SplitLayer, instantMotion, activity)
-		}
-		var name ui.Element
-		if hs.IsGroup || filters != nil || !rowPlan.HideName {
-			name = ui.Text(c, o.Name).IgnoreInput(hs.SplitLayer).FontSize(tok.Typography.Label).FontWeight(600).TextColor(nameInk).
-				MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
-			if !hs.IsGroup && filters == nil {
-				switch {
-				case rowPlan.NameShrink:
-					name.Shrink(1).MaxWidth(rowPlan.NameMaxWidth)
-				case rowPlan.NameWidth > 0:
-					name.Width(rowPlan.NameWidth).Shrink(0)
-				default:
-					name.Width(nameWidth).MaxWidthPercent(30)
-				}
-			} else {
-				name.Width(nameWidth).MaxWidthPercent(30)
-			}
-		}
-		renderToolHeaderSummary(c, face, name, o, tok, layout, rowPlan, hs, summaryInk, summaryRoll, compactGroup, actionHost)
-		if hs.ShowStatusPill {
-			pillPadX := float32(6)
-			if !hs.IsGroup && filters == nil && rowPlan.PillPadX > 0 {
-				pillPadX = rowPlan.PillPadX
-			}
-			pill := ui.Row(c.Key("status-pill")).IgnoreInput(hs.SplitLayer).Padding(1, pillPadX).Shrink(0)
-			tok.ApplyToneSurface(pill, tone, false)
-			if tok.Traits.FlatRestingSurfaces {
-				pill.Background(tok.Surface.Canvas)
-			}
-			if hs.IsGroup || filters != nil {
-				pill.MaxWidthPercent(28).MinWidth(0)
-			} else if rowPlan.StatusMaxWidth > 0 {
-				pill.MaxWidth(rowPlan.StatusMaxWidth).MinWidth(0)
-			}
-			pill.AlignItems(ui.Center).Tooltip(o.Status).Children(func() {
-				renderToolCallRollText(c.Key("status-roll"), statusRoll, displayStatus, tone.Text, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
-					return ui.Text(c, text).FontSize(tok.Typography.Micro).FontWeight(500).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
-				})
-			})
-		}
-		if o.Elapsed != "" {
-			// Reserve space for typical sub-minute clocks ("12.8 s") on wide
-			// rows while releasing extra blank padding on narrow rows.
-			elapsedMin := cardcore.MinElapsedReserve
-			if !hs.IsGroup && filters == nil {
-				elapsedMin = rowPlan.ElapsedMinWidth
-			}
-			elapsedText := ui.Text(c, o.Elapsed).IgnoreInput(hs.SplitLayer).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).
-				TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
-			if elapsedMin > 0 {
-				elapsedText.MinWidth(elapsedMin).MaxWidthPercent(35)
-			} else {
-				elapsedText.MinWidth(0)
-			}
-		}
-		if o.HeaderMetadata != nil {
-			metadata := ui.Row(c.Key("metadata")).IgnoreInput(true).Shrink(0).Gap(4).AlignItems(ui.Center).Children(o.HeaderMetadata)
-			if metadataState.draw == nil {
-				services := c.Services()
-				mw := metadataState
-				mw.draw = func(_ *ui.Painter, r ui.Rect) {
-					w := cardcore.CeilNonNegWidth(r.W)
-					if w != mw.width {
-						mw.width = w
-						services.Invalidate()
-					}
-				}
-			}
-			metadata.Draw(metadataState.draw)
-		}
-		renderToolHeaderStatusSlot(
-			c, stateOwner, box, head, o, tok, tone, statusHandoff,
-			statusLabel, failureText, busyInk, handoffProgress,
-			hs, handoffActive, instantMotion, reduceMotion, actionHost,
-		)
-		if hs.Disclose {
-			useDown, angle := cardcore.DisclosureChevron(openness)
-			arrow := icons.ChevronRight()
-			if useDown {
-				arrow = icons.ChevronDown()
-			}
-			ui.Icon(c, arrow).IgnoreInput(hs.SplitLayer).Size(13, 13).Shrink(0).TextColor(chevronInk).Rotate(angle).AccessHidden(true)
-		} else {
-			ui.Box(c).Size(13, 13).Shrink(0).AccessHidden(true)
-		}
-	})
-	return box, head, actionHost.disclosureEscapeFn
-}
-
-func resolveToolHeaderColors(tok theme.Tokens, o *ToolCallOptions, hovered, showingDetail, visualBusy, retry bool) (tone theme.Tone, iconInk, nameInk, chevronInk, summaryInk, busyInk ui.Color) {
-	if o.IconColor.A == 0 && o.IconTone != ToolIconNeutral {
-		o.IconColor = toolIconTint(tok, o.IconTone, o.IconTint)
+func resolveToolHeaderColors(
+	tok *theme.Tokens,
+	iconColor, statusColor s.Color,
+	iconTone ToolIconTone,
+	iconTint theme.Tint,
+	failed, attention, busyIconAccent, hovered, showingDetail, visualBusy, retry bool,
+) toolHeaderColors {
+	ic := resolveColor(tok, iconColor)
+	sc := resolveColor(tok, statusColor)
+	if ic.A == 0 && iconTone != ToolIconNeutral {
+		ic = toolIconTint(*tok, iconTone, iconTint)
 	}
 	pres := cardcore.ResolveHeaderPresentation(cardcore.HeaderPresentationInput{
-		Failed:         o.Failed,
-		Attention:      o.Attention,
-		HasStatusColor: o.StatusColor.A != 0,
-		HasIconColor:   o.IconColor.A != 0,
-		BusyIconAccent: o.BusyIconAccent,
+		Failed:         failed,
+		Attention:      attention,
+		HasStatusColor: sc.A != 0,
+		HasIconColor:   ic.A != 0,
+		BusyIconAccent: busyIconAccent,
 		Hovered:        hovered,
 		ShowingDetail:  showingDetail,
 		VisualBusy:     visualBusy,
 		Retry:          retry,
 	})
+	var tone theme.Tone
 	switch pres.Tone {
 	case cardcore.HeaderToneDanger:
 		tone = tok.Status.Danger
 	case cardcore.HeaderToneWarning:
 		tone = tok.Status.Warning
 	case cardcore.HeaderToneCustom:
-		tone = tok.ToneFromSeed(o.StatusColor)
+		tone = tok.ToneFromSeed(sc)
 	default:
 		tone = tok.Status.Neutral
 	}
-	nameInk, chevronInk = tok.Text.Secondary, tok.Text.Muted
+	nameInk, chevronInk := tok.Text.Secondary, tok.Text.Muted
 	if pres.ActiveCopy {
 		nameInk, chevronInk = tok.Text.Primary, tok.Text.Secondary
 	}
+	var iconInk s.Color
 	switch pres.IconInk {
 	case cardcore.IconInkActive:
 		iconInk = tok.Text.Secondary
 	case cardcore.IconInkCustom:
-		iconInk = o.IconColor
+		iconInk = ic
 	case cardcore.IconInkCustomMixed:
-		iconInk = o.IconColor.Mix(tok.Text.Primary, .14)
+		iconInk = ic.Mix(tok.Text.Primary, .14)
 	case cardcore.IconInkWarning:
 		iconInk = tok.Status.Warning.Mark
 	case cardcore.IconInkDanger:
@@ -398,345 +147,1668 @@ func resolveToolHeaderColors(tok theme.Tokens, o *ToolCallOptions, hovered, show
 	default:
 		iconInk = tok.Text.Tertiary
 	}
-	summaryInk = tok.Text.Tertiary
-	busyInk = tok.Status.Info.Mark
+	busyInk := tok.Status.Info.Mark
 	if pres.RetryBusyInk {
 		busyInk = tok.Text.Muted
 	}
-	return tone, iconInk, nameInk, chevronInk, summaryInk, busyInk
+	return toolHeaderColors{
+		tone:       tone,
+		iconInk:    iconInk,
+		nameInk:    nameInk,
+		chevronInk: chevronInk,
+		summaryInk: tok.Text.Tertiary,
+		busyInk:    busyInk,
+	}
 }
 
-func renderToolHeaderSummary(
-	c *ui.Context,
-	face, name ui.Element,
-	o ToolCallOptions,
-	tok theme.Tokens,
-	layout toolHeadLayout,
-	rowPlan cardcore.RowPlan,
-	hs cardcore.HeaderState,
-	summaryInk ui.Color,
-	summaryRoll motion.TextSwapFrame,
-	compactGroup bool,
-	actionHost *toolCallHeaderActionHost,
-) {
-	if hs.IsGroup || layout.filters != nil {
-		renderToolGroupSummary(c, face, name, o, tok, layout, hs.Summary, hs.FullSummary, hs.ShowFailure, compactGroup, hs.SplitLayer)
-		return
+func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
+	c := p.c
+	if c == nil {
+		c = ui.Current()
 	}
-	if rowPlan.HideSummary {
-		// Summary has zero remaining budget; omit the slot to avoid a
-		// phantom inter-item gap while head.Label retains full summary.
-		return
-	}
-	if !hs.InteractiveSummary && !hs.HasDiffStats && !hs.ShowFailure {
-		renderToolCallRollText(c.Key("summary-roll"), summaryRoll, hs.Summary, summaryInk, true, hs.Summary, func(text string, ink ui.Color, ghost bool) ui.Element {
-			return ui.Text(c, text).IgnoreInput(hs.SplitLayer).FontSize(tok.Typography.Caption).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
-		}).IgnoreInput(hs.SplitLayer)
-		return
-	}
-	summaryRow := ui.Row(c.Key("summary-row")).Basis(0).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center)
-	if hs.SplitLayer {
-		summaryRow.HitTest(filterStripHitTest)
-	}
-	if !hs.InteractiveSummary {
-		tip := hs.Summary
-		if hs.ShowFailure {
-			tip = hs.FullSummary
-		}
-		summaryRow.Tooltip(tip)
-	}
-	dangerInk := tok.Status.Danger.Text
-	summaryRow.Children(func() {
-		if hs.Summary != "" {
-			if hs.InteractiveSummary {
-				renderSummaryLink(c, o, tok, hs.Summary, summaryRoll, actionHost)
-			} else {
-				renderToolCallRollText(c.Key("summary-roll"), summaryRoll, hs.Summary, summaryInk, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
-					return ui.Text(c, text).IgnoreInput(hs.SplitLayer).FontSize(tok.Typography.Caption).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
-				}).IgnoreInput(hs.SplitLayer)
-			}
-		}
-		if hs.HasDiffStats {
-			renderDiffStats(c, rowPlan.DiffAddedText, rowPlan.DiffDeletedText, tok, hs.SplitLayer)
-		}
-		if hs.ShowFailure {
-			if hs.Summary != "" || hs.HasDiffStats {
-				ui.Text(c, "·").IgnoreInput(hs.SplitLayer).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Shrink(0)
-			}
-			ui.Text(c, layout.failureText).IgnoreInput(hs.SplitLayer).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(dangerInk).Shrink(0).SingleLine()
-		}
-	})
-}
+	alive := true
+	ui.OnCleanup(func() { alive = false })
 
-func renderToolHeaderStatusSlot(
-	c *ui.Context,
-	stateOwner, box, head ui.Element,
-	o ToolCallOptions,
-	tok theme.Tokens,
-	tone theme.Tone,
-	statusHandoff *toolCallStatusHandoff,
-	statusLabel, failureText string,
-	busyInk ui.Color,
-	handoffProgress float32,
-	hs cardcore.HeaderState,
-	handoffActive, instantMotion, reduceMotion bool,
-	actionHost *toolCallHeaderActionHost,
-) {
-	renderSettledMark := func() { renderToolSettledMark(c, o, tok, tone, hs.Success, failureText) }
+	o := p.o
+	readName, _ := optString(o.Name, o.NameFunc)
+	readSummary, _ := optString(o.Summary, o.SummaryFunc)
+	readStatus, _ := optString(o.Status, o.StatusFunc)
+	readElapsed, _ := optString(o.Elapsed, o.ElapsedFunc)
+	readCompactStatus, _ := optString(o.CompactStatus, o.CompactStatusFunc)
+	readExpandedSummary, _ := optString(o.ExpandedSummary, o.ExpandedSummaryFunc)
+	readOnOpenSummary, _ := optCallback(o.OnOpenSummary, o.OnOpenSummaryFunc)
+	readOpenSummaryLabel, _ := optString(o.OpenSummaryLabel, o.OpenSummaryLabelFunc)
+	readDiffStats, _ := optDiffStats(o.DiffStats, o.DiffStatsFunc)
+	readTrailingAction, _ := optTrailingAction(o.TrailingAction, o.TrailingActionFunc)
+	readHeaderMetadata, metaDyn := optSlotFunc(o.HeaderMetadata, o.HeaderMetadataFunc)
+	readNameWidth, _ := optFloat32(o.NameWidth, o.NameWidthFunc)
+	readIcon, _ := optSVG(o.Icon, o.IconFunc)
+	readStatusIcon, _ := optSVG(o.StatusIcon, o.StatusIconFunc)
+	readIconColor, _ := optColor(o.IconColor, o.IconColorFunc)
+	readStatusColor, _ := optColor(o.StatusColor, o.StatusColorFunc)
+	readIconTone, _ := optToolIconTone(o.IconTone, o.IconToneFunc)
+	readIconTint, _ := optTint(o.IconTint, o.IconTintFunc)
+	readBusyIconAccent, _ := optBool(o.BusyIconAccent, o.BusyIconAccentFunc)
+	readBusy, _ := optBool(o.Busy, o.BusyFunc)
+	readAttention, _ := optBool(o.Attention, o.AttentionFunc)
+	readSoftAttention, _ := optBool(o.SoftAttention, o.SoftAttentionFunc)
+	readFailed, _ := optBool(o.Failed, o.FailedFunc)
+	readSucceeded, _ := optBool(o.Succeeded, o.SucceededFunc)
+	readHideStatusText, _ := optBool(o.HideStatusText, o.HideStatusTextFunc)
+	readActivityMarkerOnly, _ := optBool(o.ActivityMarkerOnly, o.ActivityMarkerOnlyFunc)
+	readCompactionField, compactionDyn := optBool(o.CompactionField, o.CompactionFieldFunc)
+	readRecapBeam, _ := optBool(o.RecapBeam, o.RecapBeamFunc)
+	readRetryField, retryDyn := optBool(o.RetryField, o.RetryFieldFunc)
+	readDetail, _ := optSlotFunc(o.Detail, o.DetailFunc)
+	readResultMark, resultMarkDyn := optSlotFunc(o.ResultMark, o.ResultMarkFunc)
 
-	slot := ui.Box(c.Key("status-slot")).Size(16, 16).Shrink(0).Center()
-	if hs.HasTrailing {
-		if hs.SplitLayer {
-			slot.HitTest(filterStripHitTest)
+	readMode := func() cardcore.HeadMode {
+		if p.modeFunc != nil {
+			return p.modeFunc()
+		}
+		return p.mode
+	}
+	readSuppressBusy := func() bool {
+		if p.suppressBusy != nil {
+			return p.suppressBusy()
+		}
+		return false
+	}
+	readFailureText := func() string {
+		if p.failureText != nil {
+			return p.failureText()
+		}
+		return ""
+	}
+	readOwnDisabled := p.ownDisabled
+	if readOwnDisabled == nil {
+		readOwnDisabled = func() bool { return false }
+	}
+
+	hasInteractiveOrResultMark := o.OnOpenSummary != nil || o.OnOpenSummaryFunc != nil ||
+		o.TrailingAction != nil || o.TrailingActionFunc != nil ||
+		o.ResultMark != nil || o.ResultMarkFunc != nil
+
+	// Decide split-layer once at mount so dynamic TrailingAction / OnOpenSummary
+	// never reparents the status slot or remounts ResultMark mid-handoff, while
+	// plain standalone headers stay directly focusable on the returned element.
+	splitLayer := p.hasFilters || (p.canEverDisclose && (p.hasStateOwner || hasInteractiveOrResultMark))
+
+	var face ui.Element
+	if splitLayer {
+		box = ui.Box().Style(
+			s.Columns(s.Repeat(1, s.Fr(1))),
+			s.Width(s.Fill),
+			s.MinWidth(0),
+		)
+	} else if p.canEverDisclose {
+		head = ui.Row().Focusable().Role(ui.RoleDisclosure)
+		face = head
+		box = head
+	} else {
+		head = ui.Row()
+		face = head
+		box = head
+	}
+
+	env := p.env
+	if p.standalone {
+		if p.disOptDyn {
+			box.AccessDisabled(readOwnDisabled)
+		} else if o.Disabled {
+			box.AccessDisabled(true)
+		}
+		probe := attachHostProbe(box, nil)
+		ownDisReader := ui.NewMemo(readOwnDisabled)
+		syncDisabled := func() bool {
+			return ui.Untrack(readOwnDisabled) || probe.SyncDisabled()
+		}
+		env = toolCallActivityEnv{
+			c:               c,
+			tokens:          probe.Tokens(),
+			reduced:         p.standaloneReduce,
+			ownDisabled:     ownDisReader,
+			syncDisabled:    syncDisabled,
+			inView:          box.InView(ui.InViewOptions{}),
+			winHidden:       c.WindowHidden(),
+			winActive:       c.WindowActive(),
+			ambientPace:     motion.PaceOf(motion.CadenceAmbient),
+			interactivePace: motion.PaceOf(motion.CadenceInteractive),
+		}
+		if !splitLayer && (p.disOptDyn || o.Disabled) {
+			// Plain standalone header cannot wrap an inner disabled box without
+			// breaking direct caller Focus(); isolate internal Disabled via
+			// IgnoreInput + AccessDisabled + visual dimming so caller-chained
+			// .Disabled(true) remains independent. When p.canEverDisclose is
+			// true, IgnoreInput is bound once below combining ownDisabled and
+			// !discloseMemo.
+			if !p.canEverDisclose {
+				if p.disOptDyn {
+					head.IgnoreInput(readOwnDisabled)
+				} else {
+					head.IgnoreInput(true)
+				}
+			}
+			head.Style(s.Opacity(func() float32 {
+				if readOwnDisabled() && !probe.SyncDisabled() {
+					return 0.45
+				}
+				return 1
+			}))
 		}
 	} else {
-		slot.IgnoreInput(hs.SplitLayer).AccessHidden(true).Tooltip(statusLabel)
+		// Scope header-local activity/handoff visibility to the header box itself
+		// so a scrolled-off header of an open card with a visible body stays idle.
+		env.inView = box.InView(ui.InViewOptions{})
 	}
-	slot.Children(func() {
-		var reveal float32
-		if hs.HasTrailing {
-			a := o.TrailingAction
-			tip := a.Tooltip
-			if tip == "" {
-				tip = a.Label
-			}
-			// Keep the glyph legible inside the 22-DIP target over the status slot.
-			act := button.IconButton(c.Key("trailing-action"), tip, a.Icon, button.Style{
-				Variant: button.Quiet, Size: button.Small, ReduceMotion: reduceMotion,
-			}).Absolute().Top(-3).Start(-3).Size(22, 22).ZIndex(1).
-				Cursor(ui.CursorPointer).Label(a.Label).FocusRingOffset(-1).
-				Bind(actionHost.trailingHandle).OnClick(actionHost.trailingFn)
-			if a.Description != "" {
-				act.Description(a.Description)
-			}
 
-			actActive := !act.IsDisabled() && (act.Hovered() || act.Focused() || act.Pressed())
-			rowHovered := !box.IsDisabled() && (head.Hovered() || box.Hovered())
-			wantReveal := rowHovered || head.FocusVisible() || actActive
-			revSt := ui.Local(stateOwner, "tool-call-trailing-reveal", func() cardcore.TrailingRevealState { return cardcore.TrailingRevealState{} })
-			target, jump := revSt.Step(wantReveal, instantMotion, reduceMotion)
-			if jump {
-				reveal = stateOwner.Jump("trailing-reveal", target)
+	tokens := env.tokens
+	winHidden := env.winHidden
+	syncUnavailable := func() bool {
+		return env.syncDisabled() || winHidden.Peek()
+	}
+
+	boxHovered := ui.NewSignal(false).OwnedWrite()
+	headHovered := ui.NewSignal(false).OwnedWrite()
+	trailingActive := ui.NewSignal(false).OwnedWrite()
+
+	if splitLayer {
+		box.OnHover(func(in bool) {
+			if alive && boxHovered.Peek() != in {
+				boxHovered.Set(in)
+			}
+		})
+		box.Children(func() {
+			if p.canEverDisclose {
+				head = ui.Row().Focusable().Style(s.ColumnStart(1), s.RowStart(1)).Role(ui.RoleDisclosure)
+				if p.standalone {
+					if p.disOptDyn {
+						head.Disabled(readOwnDisabled)
+					} else if o.Disabled {
+						head.Disabled(true)
+					}
+				}
 			} else {
-				reveal = stateOwner.AnimateTo("trailing-reveal", target, toolCallHoverMotion)
+				head = ui.Row().Style(s.ColumnStart(1), s.RowStart(1))
 			}
-
-			if !act.IsDisabled() {
-				switch {
-				case act.FocusVisible():
-					act.TextColor(tok.Text.Primary)
-				case !act.Hovered() && !act.Pressed():
-					act.TextColor(tok.Text.Secondary)
+			head.OnHover(func(in bool) {
+				if alive && headHovered.Peek() != in {
+					headHovered.Set(in)
+				}
+			})
+			face = ui.Row().Style(s.ColumnStart(1), s.RowStart(1)).HitTest(filterStripHitTest)
+			if p.standalone {
+				if p.disOptDyn {
+					face.Disabled(readOwnDisabled)
+				} else if o.Disabled {
+					face.Disabled(true)
 				}
 			}
-			act.Opacity(reveal)
-		}
+		})
+	} else {
+		head.OnHover(func(in bool) {
+			if alive {
+				if boxHovered.Peek() != in {
+					boxHovered.Set(in)
+				}
+				if headHovered.Peek() != in {
+					headHovered.Set(in)
+				}
+			}
+		})
+	}
 
-		markLayer := ui.Box(c.Key("status-mark-layer")).Absolute().Top(0).Start(0).Size(16, 16).Center().
-			IgnoreInput(true).AccessHidden(true)
-		if hs.HasTrailing && reveal > 0 {
-			markOpacity, markScale := cardcore.MarkLayerTransform(reveal)
-			markLayer.Opacity(markOpacity).Scale(markScale, markScale)
+	var disWatcher *syncDisableWatcher
+	armDisWatcher := func() {
+		if disWatcher != nil {
+			disWatcher.Start()
 		}
-		markLayer.Children(func() {
-			if hs.VisualBusy {
-				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: busyInk, ReduceMotion: reduceMotion}).AccessHidden(true)
+	}
+
+	// Disclosure chevron openness channel when not externally supplied (single ToolCall).
+	var chevronAnim *ui.Animated
+	var chevronState cardcore.ChevronMotionState
+	var opennessReader ui.Reader[float32]
+	if p.openness != nil {
+		opennessReader = p.openness
+	} else {
+		initOpen := float32(0)
+		if exp := ui.Untrack(p.expandedReader.Get); exp != nil && exp.Peek() {
+			initOpen = 1
+		}
+		chevronAnim = ui.NewAnimated(initOpen, toolCallChevronMotion)
+		ui.OnCleanup(chevronAnim.Stop)
+		opennessReader = chevronAnim
+
+		type chevIn struct {
+			expanded bool
+			instant  bool
+		}
+		ui.Watch(func() chevIn {
+			exp := p.expandedReader.Get()
+			return chevIn{
+				expanded: exp != nil && exp.Get(),
+				instant:  env.paused(),
+			}
+		}, func(in, _ chevIn) {
+			if !alive {
 				return
 			}
-			renderToolCallStatusSlot(c, statusHandoff, handoffActive, handoffProgress, tok, renderSettledMark)
+			target, jump := chevronState.Step(in.expanded, in.instant || env.syncDisabled())
+			if jump {
+				snapAnimated(chevronAnim, target)
+			} else if chevronAnim.Target() != target || (ui.Untrack(chevronAnim.Settled) && chevronAnim.Peek() != target) {
+				chevronAnim.Animate(target, toolCallChevronMotion)
+				armDisWatcher()
+			}
+		})
+	}
+
+	hsMemo := ui.NewMemo(func() cardcore.HeaderState {
+		exp := p.expandedReader.Get()
+		isExp := exp != nil && exp.Get()
+		ds, hasDS := readDiffStats()
+		hasDiffInput := hasDS && cardcore.HasDiffStats(ds.Added, ds.Deleted)
+		ta := readTrailingAction()
+		hasTrailing := ta != nil && ta.OnClick != nil && ta.Icon != nil
+		openVal := float32(-1)
+		if p.openness != nil {
+			openVal = p.openness.Get()
+		}
+		sc := resolveColor(tokens.Get(), readStatusColor())
+		return cardcore.ResolveHeaderState(cardcore.HeaderStateInput{
+			Mode:             readMode(),
+			SuppressBusy:     readSuppressBusy(),
+			Busy:             readBusy(),
+			Attention:        readAttention(),
+			SoftAttention:    readSoftAttention(),
+			Failed:           readFailed(),
+			Succeeded:        readSucceeded(),
+			HideStatusText:   readHideStatusText(),
+			HasExpanded:      exp != nil,
+			Expanded:         isExp,
+			HasDetail:        readDetail().fn != nil,
+			HasFilters:       p.hasFilters,
+			HasStateOwner:    p.hasStateOwner,
+			HasOnOpenSummary: readOnOpenSummary() != nil,
+			HasTrailing:      hasTrailing,
+			HasResultMark:    readResultMark().fn != nil,
+			HasStatusIcon:    readStatusIcon() != nil,
+			HasStatusColor:   sc.A != 0,
+			HasDiffStats:     hasDiffInput,
+			Openness:         openVal,
+			Summary:          readSummary(),
+			ExpandedSummary:  readExpandedSummary(),
+			Status:           readStatus(),
+			FailureText:      readFailureText(),
 		})
 	})
-}
 
-func applyToolHeadRadius(head, face ui.Element, mode cardcore.HeadMode, openness float32, showingDetail bool, cardRadius float32) {
-	r := theme.NestedRadius(cardRadius, theme.BorderWidthBase)
-	tl, tr, br, bl := r, r, r, r
-	if cardcore.SquareHeadBottomCorners(mode, openness, showingDetail) {
-		bl, br = 0, 0
-	}
-	head.Radius(tl, tr, br, bl)
-	face.Radius(tl, tr, br, bl)
-}
+	visualBusyMemo := ui.NewMemo(func() bool { return hsMemo.Get().VisualBusy })
+	discloseMemo := ui.NewMemo(func() bool { return hsMemo.Get().Disclose })
 
-func renderToolSettledMark(c *ui.Context, o ToolCallOptions, tok theme.Tokens, tone theme.Tone, success bool, failureText string) {
-	kind := cardcore.ResolveSettledMark(
-		success,
-		o.ResultMark != nil,
-		o.StatusIcon != nil,
-		o.Failed,
-		o.Attention,
-		o.SoftAttention,
-		failureText != "",
-		o.StatusColor.A != 0,
-		o.Status != "",
-	)
-	switch kind {
-	case cardcore.SettledMarkResult:
-		o.ResultMark()
-	case cardcore.SettledMarkStatusIcon:
-		ui.Icon(c, o.StatusIcon).Size(13, 13).TextColor(tone.Mark).AccessHidden(true)
-	case cardcore.SettledMarkSoftAttentionDot:
-		// Subdued amber indicator dot for deferrable/optional questions
-		// without escalating the card surface or status pill to warning.
-		ui.Box(c).Size(7, 7).Radius(theme.RadiusPill).Background(tok.Status.Warning.Mark.Mix(tok.Text.Muted, .32))
-	case cardcore.SettledMarkStatusColorDot:
-		ui.Box(c).Size(7, 7).Radius(theme.RadiusPill).Background(tone.Mark)
-	case cardcore.SettledMarkUnknownIcon:
-		ui.Icon(c, icons.CircleDashed()).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
-	case cardcore.SettledMarkSessionWaiting:
-		status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionWaiting, Label: o.Status}).AccessHidden(true)
-	case cardcore.SettledMarkSessionError:
-		status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionError, Label: o.Status}).AccessHidden(true)
-	default:
-		status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionIdle, Label: o.Status}).AccessHidden(true)
-	}
-}
-
-func renderSummaryLink(c *ui.Context, o ToolCallOptions, tok theme.Tokens, summary string, summaryRoll motion.TextSwapFrame, actionHost *toolCallHeaderActionHost) {
-	summaryLabel := o.OpenSummaryLabel
-	if summaryLabel == "" {
-		summaryLabel = summary
-	}
-	// The summary target is a disclosure surface with selectable text layered beside it.
-	btn := ui.ButtonBase(c.Key("summary-target")).MinWidth(0).Shrink(1).MinHeight(20).Padding(0).
-		AlignItems(ui.Center).Radius(tok.Radius.Small).Cursor(ui.CursorPointer).
-		Label(summaryLabel).Tooltip(summaryLabel).Bind(actionHost.summaryHandle).OnClick(actionHost.summaryFn)
-	tok.ConfigureFocusRing(btn, false).FocusRingOffset(1)
-	ink := tok.Action.InlineText
-	if btn.Pressed() || btn.Hovered() || btn.FocusVisible() {
-		ink = tok.Action.InlineHover
-	}
-	btn.Children(func() {
-		renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, ink, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
-			txt := ui.Text(c, text).FontSize(tok.Typography.Caption).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
-			if !ghost && (btn.Hovered() || btn.FocusVisible()) {
-				txt.Underline()
-			}
-			return txt
+	if p.canEverDisclose {
+		head.Expanded(func() bool {
+			exp := p.expandedReader.Get()
+			return exp != nil && exp.Get()
 		})
-	})
-}
-
-func renderDiffStats(c *ui.Context, addedText, deletedText string, tok theme.Tokens, splitLayer bool) {
-	ui.Row(c.Key("diff-stats")).IgnoreInput(splitLayer).Shrink(0).Gap(4).AlignItems(ui.Center).Children(func() {
-		if addedText != "" {
-			ui.Text(c, addedText).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").
-				TextColor(tok.Diff.AddedText).Shrink(0).SingleLine()
-		}
-		if deletedText != "" {
-			ui.Text(c, deletedText).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").
-				TextColor(tok.Diff.DeletedText).Shrink(0).SingleLine()
-		}
-	})
-}
-
-func renderToolGroupSummary(c *ui.Context, face, name ui.Element, o ToolCallOptions, tok theme.Tokens, layout toolHeadLayout, summary, fullSummary string, showFailure, compactGroup, splitLayer bool) {
-	filters, failureText := layout.filters, layout.failureText
-	metrics := cardcore.ResolveGroupSummaryMetrics(filters != nil, showFailure, compactGroup)
-	if metrics.OverrideFacePad {
-		face.Padding(0, metrics.PadEnd).PaddingStart(metrics.PadStart)
-	}
-	measuredName := toolGroupNameWidth(c, name, tok, o.Name)
-	if cardcore.IsValidWidth(o.NameWidth) {
-		measuredName = min(o.NameWidth, measuredName)
-	}
-	name.Width(measuredName).MaxWidthPercent(metrics.MaxNamePct)
-	if summary != "" || showFailure {
-		tip := summary
-		if showFailure {
-			tip = fullSummary
-		}
-		count := ui.Row(c.Key("group-count")).IgnoreInput(splitLayer).Padding(1.5, 6).Radius(tok.Radius.Small).Background(tok.Surface.Inset)
-		if tok.Traits.StrokeElevation {
-			count.Border(theme.BorderWidthBase, tok.Border.Subtle)
-		}
-		count.MaxWidthPercent(metrics.CountMaxPct).MinWidth(0).Gap(4).AlignItems(ui.Center).Tooltip(tip).Children(func() {
-			if summary != "" {
-				ui.Text(c, summary).FontSize(tok.Typography.Micro).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Tertiary).MinWidth(0).SingleLine().Ellipsis("…")
-			}
-			if showFailure {
-				if summary != "" {
-					ui.Text(c, "·").FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).Shrink(0)
+		if splitLayer {
+			head.IgnoreInput(func() bool { return !discloseMemo.Get() })
+			head.AccessHidden(func() bool { return !discloseMemo.Get() })
+		} else {
+			// Standalone header merges self-disabled and dynamic non-disclosable
+			// into one IgnoreInput binding and clears disclosure role/tab stop
+			// while keeping child text readable when ExpandedFunc returns nil.
+			head.IgnoreInput(func() bool {
+				dis := readOwnDisabled()
+				disc := discloseMemo.Get()
+				return dis || !disc
+			})
+			ui.Effect(func() {
+				disc := discloseMemo.Get()
+				if disc {
+					head.Role(ui.RoleDisclosure)
+					head.TabStop(true)
+				} else {
+					head.Role(ui.RoleNone)
+					head.TabStop(false)
 				}
-				ui.Text(c, failureText).FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").TextColor(tok.Status.Danger.Text).Shrink(0).SingleLine()
+				// Role() does not mark dirtyAccess on its own; mark access tree dirty
+				// while keeping child text accessible.
+				head.AccessHidden(false)
+			})
+		}
+		ui.Effect(func() {
+			tok := tokens.Get()
+			if !discloseMemo.Get() || tok.Traits.StrokeElevation {
+				head.FocusRing(false)
+				return
 			}
+			tok.ConfigureFocusRing(head, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
+		})
+		expVer := p.expandedVersioned
+		if expVer == nil {
+			expVer = newVersionedOwner(p.expandedReader.Get)
+		}
+		bindGuardedClick(
+			c,
+			head,
+			&alive,
+			expVer,
+			func(sig *ui.Signal[bool]) bool { return sig != nil && ui.Untrack(discloseMemo.Get) },
+			syncUnavailable,
+			func(sig *ui.Signal[bool]) {
+				sig.Set(!sig.Peek())
+			},
+			nil,
+		)
+	}
+
+	statusLabelMemo := ui.NewMemo(func() string {
+		if hsMemo.Get().NeedsUnknownStatus {
+			return status.SessionStatusTextIn(c, status.SessionUnknown)
+		}
+		return readStatus()
+	})
+	head.Label(func() string {
+		hs := hsMemo.Get()
+		return cardcore.FormatHeaderLabel(readName(), hs.FullSummary, statusLabelMemo.Get(), readElapsed())
+	})
+
+	hoveredMemo := ui.NewMemo(func() bool {
+		if !hsMemo.Get().Disclose || env.ownDisabled.Get() {
+			return false
+		}
+		return headHovered.Get() || (!p.hasFilters && boxHovered.Get())
+	})
+	iconHoveredMemo := ui.NewMemo(func() bool {
+		if env.ownDisabled.Get() {
+			return false
+		}
+		return headHovered.Get() || boxHovered.Get()
+	})
+
+	colorsMemo := ui.NewMemo(func() toolHeaderColors {
+		tok := tokens.Get()
+		hs := hsMemo.Get()
+		return resolveToolHeaderColors(
+			tok,
+			readIconColor(),
+			readStatusColor(),
+			readIconTone(),
+			readIconTint(),
+			readFailed(),
+			readAttention(),
+			readBusyIconAccent(),
+			hoveredMemo.Get(),
+			hs.ShowingDetail,
+			hs.VisualBusy,
+			readRetryField(),
+		)
+	})
+
+	// Head radius, hover surface, cursor, and color transitions.
+	head.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		hs := hsMemo.Get()
+		openVal := opennessReader.Get()
+		r := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
+		tl, tr, br, bl := r, r, r, r
+		if cardcore.SquareHeadBottomCorners(readMode(), openVal, hs.ShowingDetail) {
+			bl, br = 0, 0
+		}
+		attrs := []s.Attr{s.Radius(tl, tr, br, bl)}
+		if hs.Disclose && !env.ownDisabled.Get() {
+			attrs = append(attrs, s.Cursor(s.CursorPointer))
+			if !env.reduced.Get() && !env.winHidden.Get() {
+				attrs = append(attrs, ui.Animate(&ui.Transition{Animation: toolCallHoverMotion, Colors: true}))
+			}
+		} else {
+			attrs = append(attrs, s.Cursor(s.CursorDefault))
+		}
+		if !tok.Traits.StrokeElevation && hoveredMemo.Get() {
+			attrs = append(attrs, s.Background(tok.Surface.Hover))
+		} else {
+			attrs = append(attrs, s.Background(s.Transparent))
+		}
+		return s.Of(attrs...)
+	}))
+
+	// OLED leading active heading stroke mark.
+	head.Children(func() {
+		ui.Box().Style(
+			s.Position(s.Absolute),
+			s.InsetStart(4),
+			s.Top(5),
+			s.Bottom(5),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				ink, width := tok.Border.Strong, theme.BorderWidthBase
+				if head.Valid() && head.FocusVisible() {
+					ink, width = tok.Focus.Ring, max(theme.BorderWidthStrong, tok.Focus.Width)
+				}
+				return s.Of(s.Width(width), s.Background(ink), s.Radius(tok.Radius.Micro))
+			}),
+		).PassThrough(true).IgnoreInput(true).AccessHidden(true).Hidden(func() bool {
+			tok := tokens.Get()
+			if !tok.Traits.StrokeElevation || !hsMemo.Get().Disclose || env.ownDisabled.Get() {
+				return true
+			}
+			return !hoveredMemo.Get() && !(head.Valid() && head.FocusVisible())
+		})
+	})
+
+	// Background activity/recap/retry/compaction visual treatments on head.
+	fieldReduced := ui.NewMemo(func() bool {
+		r := env.reduced.Get()
+		d := env.ownDisabled.Get()
+		return r || d
+	})
+	if o.RecapBeam || o.RecapBeamFunc != nil {
+		recapActive := ui.NewMemo(func() bool {
+			return readRecapBeam() && visualBusyMemo.Get()
+		})
+		mountToolCallRecapBeam(head, recapActive, env)
+	}
+	if o.RetryField || retryDyn {
+		retryActive := ui.NewMemo(func() bool {
+			return !readRecapBeam() && readRetryField() && visualBusyMemo.Get()
+		})
+		head.Children(func() {
+			ui.Show(retryActive.Get, func() {
+				layer := ui.Box().Style(
+					s.Position(s.Absolute),
+					s.Insets(0),
+					s.ZIndex(-1),
+				).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
+				button.RetryFieldWithMotion(layer, fieldReduced.Get)
+			})
 		})
 	}
+	if o.CompactionField || compactionDyn {
+		if !compactionDyn && !retryDyn && o.CompactionField && !o.RetryField && !o.RecapBeam && o.RecapBeamFunc == nil {
+			button.SummaryFieldWithMotion(head, visualBusyMemo.Get, fieldReduced.Get)
+		} else {
+			compActive := ui.NewMemo(func() bool {
+				return !readRecapBeam() && readCompactionField() && !readRetryField()
+			})
+			head.Children(func() {
+				ui.Show(compActive.Get, func() {
+					layer := ui.Box().Style(
+						s.Position(s.Absolute),
+						s.Insets(0),
+						s.ZIndex(-1),
+					).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
+					button.SummaryFieldWithMotion(layer, visualBusyMemo.Get, fieldReduced.Get)
+				})
+			})
+		}
+	}
+	if !p.activityOnParent {
+		expandedOutlineActive := ui.NewMemo(func() bool {
+			hs := hsMemo.Get()
+			return !readRecapBeam() && !readRetryField() && !readCompactionField() &&
+				hs.VisualBusy && hs.ShowingDetail && !readActivityMarkerOnly()
+		})
+		mountToolCallActivityOutline(head, expandedOutlineActive, true, env)
+	}
+
+	// Layout measurement & row plan (pre-transform box size, immune to s.Scale).
+	boxSize := box.Size()
+	availW := func() float32 { return resolveAvailableWidth(c, boxSize) }
+	compactGroupMemo := ui.NewMemo(func() bool {
+		return hsMemo.Get().IsGroup && cardcore.IsNarrowGroup(availW())
+	})
+	metadataWidthSig := ui.NewSignal[float32](0).OwnedWrite()
+
+	rowPlanMemo := makeRowPlanMemo(
+		c,
+		tokens,
+		availW,
+		readName,
+		readNameWidth,
+		readIcon,
+		func() string { return hsMemo.Get().Summary },
+		readStatus,
+		readCompactStatus,
+		readElapsed,
+		func() bool { return hsMemo.Get().ShowStatusPill },
+		func() bool { return readHeaderMetadata().fn != nil },
+		metadataWidthSig.Get,
+		readDiffStats,
+		func() bool { return hsMemo.Get().HasDiffStats },
+		func() bool { return hsMemo.Get().ShowFailure },
+		readFailureText,
+	)
+
+	displayStatusMemo := ui.NewMemo(func() string {
+		if !hsMemo.Get().IsGroup && !p.hasFilters {
+			if ds := rowPlanMemo.Get().DisplayStatus; ds != "" {
+				return ds
+			}
+		}
+		return readStatus()
+	})
+
+	// Status handoff + text swap controllers (handoff watch created BEFORE TextSwap
+	// watches so single-edge completion/reclassification flags propagate in the same flush).
+	handoff := newToolCallStatusHandoff(c)
+	type handoffWatchIn struct {
+		actuallyBusy    bool
+		visualBusy      bool
+		outcome         cardcore.Outcome
+		hasResultMark   bool
+		instant         bool
+		busyInk         s.Color
+		expandedView    bool
+		expandedSummary string
+	}
+	ui.Watch(func() handoffWatchIn {
+		hs := hsMemo.Get()
+		busy := readBusy()
+		return handoffWatchIn{
+			actuallyBusy:    busy,
+			visualBusy:      hs.VisualBusy,
+			outcome:         classifyToolCallOutcome(busy, readAttention(), readSoftAttention(), readFailed(), readSucceeded(), readStatusIcon(), readFailureText()),
+			hasResultMark:   readResultMark().fn != nil,
+			instant:         env.paused(),
+			busyInk:         colorsMemo.Get().busyInk,
+			expandedView:    hs.ExpandedView,
+			expandedSummary: readExpandedSummary(),
+		}
+	}, func(in, _ handoffWatchIn) {
+		if !alive {
+			return
+		}
+		handoff.step(
+			c.Now(),
+			in.actuallyBusy,
+			in.visualBusy,
+			in.outcome,
+			in.hasResultMark,
+			in.instant || env.syncDisabled(),
+			in.busyInk,
+			in.expandedView,
+			in.expandedSummary,
+		)
+		if handoff.isActive() {
+			armDisWatcher()
+		}
+	})
+
+	var summarySwap *motion.TextSwapController
+	if !p.hasFilters && p.mode == cardcore.HeadCall && p.modeFunc == nil {
+		summarySwap = motion.NewTextSwap(box, func() string { return hsMemo.Get().Summary }, motion.TextSwapStepOptions{
+			ColorFunc: func() s.Color {
+				if hsMemo.Get().InteractiveSummary {
+					return tokens.Get().Action.InlineText
+				}
+				return colorsMemo.Get().summaryInk
+			},
+			Visible:          func() bool { return hsMemo.Get().Summary != "" },
+			Suppress:         func() bool { return !handoff.summaryAllowSig.Get() },
+			Cancel:           handoff.summaryCancel.Get,
+			ReduceMotionFunc: env.reduced.Get,
+		})
+		summarySwap.WatchDisabled(box)
+	}
+
+	statusSwap := motion.NewTextSwap(box, displayStatusMemo.Get, motion.TextSwapStepOptions{
+		ColorFunc:                func() s.Color { return colorsMemo.Get().tone.Text },
+		Visible:                  func() bool { return hsMemo.Get().ShowStatusPill },
+		Suppress:                 func() bool { return !handoff.statusAllowSig.Get() },
+		AllowEnterFromHiddenFunc: handoff.statusAllowSig.Get,
+		Cancel:                   handoff.statusCancel.Get,
+		ReduceMotionFunc:         env.reduced.Get,
+	})
+	statusSwap.WatchDisabled(box)
+
+	var revealAnim *ui.Animated
+	disWatcher = newSyncDisableWatcher(
+		&alive,
+		func() bool {
+			if handoff.isActive() || statusSwap.Active().Peek() {
+				return true
+			}
+			if summarySwap != nil && summarySwap.Active().Peek() {
+				return true
+			}
+			if chevronAnim != nil && !ui.Untrack(chevronAnim.Settled) {
+				return true
+			}
+			if revealAnim != nil && !ui.Untrack(revealAnim.Settled) {
+				return true
+			}
+			return false
+		},
+		env.syncDisabled,
+		func() {
+			handoff.cancelOnDisabled()
+			if chevronAnim != nil {
+				snapAnimated(chevronAnim, chevronAnim.Target())
+			}
+			if revealAnim != nil {
+				snapAnimated(revealAnim, revealAnim.Target())
+			}
+		},
+	)
+	ui.Watch(func() bool {
+		if statusSwap.Active().Get() {
+			return true
+		}
+		return summarySwap != nil && summarySwap.Active().Get()
+	}, func(rolling, _ bool) {
+		if alive && rolling {
+			armDisWatcher()
+		}
+	})
+
+	// Face styling (shared padding, gap, alignment, corner rounding).
+	face.Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.MinHeight(30),
+		s.Align(s.Center),
+		s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			hs := hsMemo.Get()
+			openVal := opennessReader.Get()
+			r := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
+			tl, tr, br, bl := r, r, r, r
+			if cardcore.SquareHeadBottomCorners(readMode(), openVal, hs.ShowingDetail) {
+				bl, br = 0, 0
+			}
+			var padTop, padEnd, padStart, gap float32 = 4, 8, 10, 6
+			if !hs.IsGroup && !p.hasFilters {
+				rp := rowPlanMemo.Get()
+				padTop, padEnd, padStart, gap = rp.PadTop, rp.PadEnd, rp.PadStart, rp.Gap
+			} else {
+				if compactGroupMemo.Get() {
+					padTop, padEnd, padStart, gap = 4, 6, 8, 4
+				}
+				metrics := cardcore.ResolveGroupSummaryMetrics(p.hasFilters, hs.ShowFailure, compactGroupMemo.Get())
+				if metrics.OverrideFacePad {
+					padTop, padEnd, padStart = 0, metrics.PadEnd, metrics.PadStart
+				}
+			}
+			return s.Of(
+				s.Radius(tl, tr, br, bl),
+				s.Padding(padTop, padEnd, padTop, padStart),
+				s.PaddingStart(padStart),
+				s.PaddingEnd(padEnd),
+				s.Gap(gap),
+			)
+		}),
+	)
+
+	var nameMeasure textmeasure.Single
+
+	face.Children(func() {
+		// Leading 14x14 semantic tool icon (with tooltip fallback when narrow rows hide Name).
+		iconWrap := ui.Box().Style(
+			s.Width(14),
+			s.Height(14),
+			s.NoShrink(true),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+		).IgnoreInput(splitLayer).Tooltip(func() string {
+			hs := hsMemo.Get()
+			if !hs.IsGroup && !p.hasFilters && rowPlanMemo.Get().HideName {
+				return readName()
+			}
+			return ""
+		})
+		iconWrap.Children(func() {
+			resolvePaintIconInk := func(pt *ui.Painter, tok *theme.Tokens) s.Color {
+				hs := ui.Untrack(hsMemo.Get)
+				rawIC := ui.Untrack(readIconColor)
+				rawSC := ui.Untrack(readStatusColor)
+				ic := resolvePainterColor(pt, tok, rawIC)
+				sc := resolvePainterColor(pt, tok, rawSC)
+				tone := ui.Untrack(readIconTone)
+				if ic.A == 0 && tone != ToolIconNeutral {
+					ic = toolIconTint(*tok, tone, ui.Untrack(readIconTint))
+				}
+				pres := cardcore.ResolveHeaderPresentation(cardcore.HeaderPresentationInput{
+					Failed:         ui.Untrack(readFailed),
+					Attention:      ui.Untrack(readAttention),
+					HasStatusColor: sc.A != 0,
+					HasIconColor:   ic.A != 0,
+					BusyIconAccent: ui.Untrack(readBusyIconAccent),
+					Hovered:        ui.Untrack(hoveredMemo.Get),
+					ShowingDetail:  hs.ShowingDetail,
+					VisualBusy:     hs.VisualBusy,
+					Retry:          ui.Untrack(readRetryField),
+				})
+				switch pres.IconInk {
+				case cardcore.IconInkActive:
+					return tok.Text.Secondary
+				case cardcore.IconInkCustom:
+					return ic
+				case cardcore.IconInkCustomMixed:
+					return ic.Mix(tok.Text.Primary, .14)
+				case cardcore.IconInkWarning:
+					return tok.Status.Warning.Mark
+				case cardcore.IconInkDanger:
+					return tok.Status.Danger.Mark
+				case cardcore.IconInkBusyInfo:
+					return tok.Status.Info.Mark
+				default:
+					return tok.Text.Tertiary
+				}
+			}
+			mountToolCallIcon(
+				readIcon,
+				func() s.Color { return colorsMemo.Get().iconInk },
+				resolvePaintIconInk,
+				visualBusyMemo.Get,
+				iconHoveredMemo.Get,
+				splitLayer,
+				env,
+			)
+		})
+
+		// Tool name column.
+		ui.Text(readName).Style(
+			s.MinWidth(0),
+			s.SingleLine(true),
+			s.Ellipsis("…"),
+			s.FontWeight(s.Semibold),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				col := colorsMemo.Get()
+				hs := hsMemo.Get()
+				base := s.Of(s.FontSize(tok.Typography.Label), s.TextColor(col.nameInk))
+				if hs.IsGroup || p.hasFilters {
+					metrics := cardcore.ResolveGroupSummaryMetrics(p.hasFilters, hs.ShowFailure, compactGroupMemo.Get())
+					measured := cardcore.CeilNonNegWidth(nameMeasure.MeasureIn(c, textmeasure.Key{
+						Text:   readName(),
+						Font:   tok.Typography.UIFont,
+						Size:   tok.Typography.Label,
+						Weight: s.Semibold,
+					})) + 2
+					if nw := readNameWidth(); cardcore.IsValidWidth(nw) {
+						measured = min(nw, measured)
+					}
+					return s.Of(base, s.Width(measured), s.MaxWidth(s.Percent(metrics.MaxNamePct)))
+				}
+				rp := rowPlanMemo.Get()
+				nw := readNameWidth()
+				if !cardcore.IsValidWidth(nw) {
+					nw = cardcore.DefaultNameWidth
+				}
+				switch {
+				case rp.NameShrink:
+					return s.Of(base, s.Width(s.Auto), s.Shrink(1), s.MaxWidth(rp.NameMaxWidth))
+				case rp.NameWidth > 0:
+					return s.Of(base, s.Width(rp.NameWidth), s.NoShrink(true), s.MaxWidth(s.Auto))
+				default:
+					return s.Of(base, s.Width(nw), s.MaxWidth(s.Percent(30)))
+				}
+			}),
+		).IgnoreInput(splitLayer).TooltipTruncated().Hidden(func() bool {
+			hs := hsMemo.Get()
+			return !hs.IsGroup && !p.hasFilters && rowPlanMemo.Get().HideName
+		})
+
+		actionOwnerVer := p.actionOwnerVersioned
+		if actionOwnerVer == nil {
+			actionOwnerVer = staticVersionedOwner(actionOwnerKey{})
+		}
+
+		// Summary / Group count + Filters.
+		if p.hasFilters || p.mode != cardcore.HeadCall || p.modeFunc != nil {
+			renderToolGroupSummary1(hsMemo, readFailureText, compactGroupMemo, tokens, p.hasFilters, p.filters, splitLayer)
+		} else {
+			renderToolCallSummary1(
+				c, &alive, hsMemo, rowPlanMemo, colorsMemo, tokens,
+				summarySwap, readOnOpenSummary, readOpenSummaryLabel, readFailureText,
+				actionOwnerVer, env, syncUnavailable, splitLayer,
+			)
+		}
+
+		// Status pill.
+		pill := ui.Row().Style(
+			s.NoShrink(true),
+			s.Align(s.Center),
+			s.MinWidth(0),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				hs := hsMemo.Get()
+				col := colorsMemo.Get()
+				pillPadX := float32(6)
+				if !hs.IsGroup && !p.hasFilters {
+					if px := rowPlanMemo.Get().PillPadX; px > 0 {
+						pillPadX = px
+					}
+				}
+				attrs := []s.Attr{
+					s.Padding(1, pillPadX),
+					tok.ToneSurfaceStyle(col.tone, false),
+				}
+				if tok.Traits.FlatRestingSurfaces {
+					attrs = append(attrs, s.Background(tok.Surface.Canvas))
+				}
+				if hs.IsGroup || p.hasFilters {
+					attrs = append(attrs, s.MaxWidth(s.Percent(28)))
+				} else if maxW := rowPlanMemo.Get().StatusMaxWidth; maxW > 0 {
+					attrs = append(attrs, s.MaxWidth(maxW))
+				} else {
+					attrs = append(attrs, s.MaxWidth(s.Auto))
+				}
+				return s.Of(attrs...)
+			}),
+		).IgnoreInput(splitLayer).Tooltip(func() string {
+			if displayStatusMemo.Get() != readStatus() {
+				return readStatus()
+			}
+			return ""
+		}).TooltipTruncated().Hidden(func() bool { return !hsMemo.Get().ShowStatusPill })
+		pill.Children(func() {
+			renderToolCallRollText(
+				statusSwap,
+				func() s.Color { return colorsMemo.Get().tone.Text },
+				false,
+				nil,
+				func(text string, ink s.Color, _ bool) ui.Element {
+					return ui.Text(text).Style(
+						s.FontSize(func() float32 { return tokens.Get().Typography.Micro }),
+						s.FontWeight(s.Medium),
+						s.TextColor(ink),
+						s.MinWidth(0),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+					)
+				},
+			)
+		})
+
+		// Elapsed duration readout.
+		ui.Text(readElapsed).Style(
+			s.FontFeatures("tnum"),
+			s.TextAlign(s.End),
+			s.SingleLine(true),
+			s.Ellipsis("…"),
+			s.NoShrink(true),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				hs := hsMemo.Get()
+				elapsedMin := cardcore.MinElapsedReserve
+				if !hs.IsGroup && !p.hasFilters {
+					elapsedMin = rowPlanMemo.Get().ElapsedMinWidth
+				}
+				attrs := []s.Attr{
+					s.Font(tok.Typography.MonoFont),
+					s.FontSize(tok.Typography.Micro),
+					s.TextColor(tok.Text.Muted),
+				}
+				if elapsedMin > 0 {
+					attrs = append(attrs, s.MinWidth(elapsedMin), s.MaxWidth(s.Percent(35)))
+				} else {
+					attrs = append(attrs, s.MinWidth(0), s.MaxWidth(s.Auto))
+				}
+				return s.Of(attrs...)
+			}),
+		).IgnoreInput(splitLayer).TooltipTruncated().Hidden(func() bool { return readElapsed() == "" })
+
+		// Optional HeaderMetadata slot (width tracked reactively via Size()).
+		if o.HeaderMetadata != nil || o.HeaderMetadataFunc != nil {
+			metadata := ui.Row().Style(
+				s.NoShrink(true),
+				s.Gap(4),
+				s.Align(s.Center),
+			).IgnoreInput(true).Hidden(func() bool { return readHeaderMetadata().fn == nil })
+			metadata.Children(func() {
+				mountVersionedSlot(readHeaderMetadata, metaDyn)
+			})
+			metaSize := metadata.Size()
+			ui.Watch(func() float32 {
+				if readHeaderMetadata().fn == nil {
+					return 0
+				}
+				return cardcore.CeilNonNegWidth(metaSize.Get().Width)
+			}, func(w, _ float32) {
+				if alive && metadataWidthSig.Peek() != w {
+					metadataWidthSig.Set(w)
+				}
+			})
+		}
+
+		// Status slot (16x16) with optional in-place TrailingAction and permanently
+		// mounted settled-mark layer.
+		revealAnim = mountToolHeaderStatusSlot(
+			c, &alive, box, head,
+			boxHovered, headHovered, trailingActive,
+			hsMemo, visualBusyMemo, colorsMemo, readRetryField,
+			handoff, statusLabelMemo,
+			readTrailingAction, readStatusIcon, readStatusColor, readStatus,
+			readFailed, readAttention, readSoftAttention, readFailureText,
+			readResultMark, resultMarkDyn,
+			actionOwnerVer,
+			o.TrailingAction != nil || o.TrailingActionFunc != nil,
+			splitLayer, env, syncUnavailable, armDisWatcher,
+		)
+
+		// Disclosure chevron (or 13x13 spacer when non-disclosable).
+		if p.canEverDisclose {
+			ui.Icon(func() *ui.SVG {
+				useDown, _ := cardcore.DisclosureChevron(opennessReader.Get())
+				if useDown {
+					return icons.ChevronDown()
+				}
+				return icons.ChevronRight()
+			}).Style(
+				s.Width(13),
+				s.Height(13),
+				s.NoShrink(true),
+				s.TextColor(func() s.Color { return colorsMemo.Get().chevronInk }),
+				ui.LivePose(func() s.Transform {
+					_, angle := cardcore.DisclosureChevron(opennessReader.Get())
+					return s.Transform{Rotate: angle}
+				}),
+			).IgnoreInput(splitLayer).AccessHidden(true).Hidden(func() bool { return !discloseMemo.Get() })
+
+			ui.Box().Style(s.Width(13), s.Height(13), s.NoShrink(true)).AccessHidden(true).Hidden(discloseMemo.Get)
+		} else {
+			ui.Box().Style(s.Width(13), s.Height(13), s.NoShrink(true)).AccessHidden(true)
+		}
+	})
+
+	return box, head
+}
+
+func renderToolCallSummary1(
+	c *ui.Context,
+	alive *bool,
+	hsMemo ui.Reader[cardcore.HeaderState],
+	rowPlanMemo ui.Reader[cardcore.RowPlan],
+	colorsMemo ui.Reader[toolHeaderColors],
+	tokens ui.Reader[*theme.Tokens],
+	summarySwap *motion.TextSwapController,
+	readOnOpenSummary func() func(),
+	readOpenSummaryLabel func() string,
+	readFailureText func() string,
+	actionOwner ui.Reader[versionedOwner[actionOwnerKey]],
+	env toolCallActivityEnv,
+	syncUnavailable func() bool,
+	splitLayer bool,
+) {
+	summaryRow := ui.Row().Style(
+		s.Basis(0),
+		s.Grow(1),
+		s.MinWidth(0),
+		s.Gap(6),
+		s.Align(s.Center),
+	).Hidden(func() bool { return rowPlanMemo.Get().HideSummary })
+	if splitLayer {
+		summaryRow.HitTest(filterStripHitTest)
+	}
+	summaryRow.TooltipTruncated()
+
+	summaryRow.Children(func() {
+		// Interactive clickable summary link vs passive summary text.
+		interactiveMemo := ui.NewMemo(func() bool { return hsMemo.Get().InteractiveSummary })
+		ui.Show(interactiveMemo.Get, func() {
+			labelMemo := ui.NewMemo(func() string {
+				if lbl := readOpenSummaryLabel(); lbl != "" {
+					return lbl
+				}
+				return hsMemo.Get().Summary
+			})
+			btnHovered := ui.NewSignal(false).OwnedWrite()
+			btnPressed := ui.NewSignal(false).OwnedWrite()
+			btn := ui.ButtonBase().Style(
+				s.MinWidth(0),
+				s.Shrink(1),
+				s.MinHeight(20),
+				s.Padding(0),
+				s.Align(s.Center),
+				s.Cursor(s.CursorPointer),
+				s.Radius(func() float32 { return tokens.Get().Radius.Small }),
+			).Label(labelMemo).Tooltip(labelMemo)
+			ui.Effect(func() {
+				tokens.Get().ConfigureFocusRing(btn, false).FocusRingOffset(1)
+			})
+			btn.OnHover(func(in bool) {
+				if !*alive {
+					return
+				}
+				if btnHovered.Peek() != in {
+					btnHovered.Set(in)
+				}
+				if !in && btnPressed.Peek() {
+					btnPressed.Set(false)
+				}
+			})
+			btn.OnFocus(func(in bool) {
+				if *alive && !in && btnPressed.Peek() {
+					btnPressed.Set(false)
+				}
+			})
+			ui.Watch(func() bool {
+				dis := env.ownDisabled.Get()
+				hid := env.winHidden.Get()
+				return dis || hid
+			}, func(unavail, _ bool) {
+				if *alive && unavail && btnPressed.Peek() {
+					btnPressed.Set(false)
+				}
+			})
+			linkActive := ui.NewMemo(func() bool {
+				return btnHovered.Get() || (btn.Valid() && btn.FocusVisible())
+			})
+			linkColor := func() s.Color {
+				tok := tokens.Get()
+				if btnPressed.Get() || linkActive.Get() {
+					return tok.Action.InlineHover
+				}
+				return tok.Action.InlineText
+			}
+			// Bind guarded click (real host/disclosure identity + secondary/middle capture + zero-frame disable + live callback hot-swap).
+			bindGuardedClick(
+				c,
+				btn,
+				alive,
+				actionOwner,
+				func(actionOwnerKey) bool {
+					return ui.Untrack(hsMemo.Get).InteractiveSummary && ui.Untrack(readOnOpenSummary) != nil
+				},
+				syncUnavailable,
+				func(actionOwnerKey) {
+					if !ui.Untrack(hsMemo.Get).InteractiveSummary {
+						return
+					}
+					if fn := ui.Untrack(readOnOpenSummary); fn != nil {
+						fn()
+					}
+				},
+				func(on bool) {
+					if *alive && btnPressed.Peek() != on {
+						btnPressed.Set(on)
+					}
+				},
+			)
+			btn.Children(func() {
+				renderToolCallRollText(summarySwap, linkColor, false, nil, func(text string, col s.Color, ghost bool) ui.Element {
+					txt := ui.Text(text).Style(
+						s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+						s.TextColor(col),
+						s.MinWidth(0),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+					)
+					if !ghost {
+						txt.Style(s.Underline(linkActive.Get))
+					}
+					return txt
+				})
+			})
+		}, func() {
+			wrap := renderToolCallRollText(
+				summarySwap,
+				func() s.Color { return colorsMemo.Get().summaryInk },
+				false,
+				nil,
+				func(text string, col s.Color, _ bool) ui.Element {
+					return ui.Text(text).Style(
+						s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+						s.TextColor(col),
+						s.MinWidth(0),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+					).IgnoreInput(splitLayer)
+				},
+			)
+			wrap.IgnoreInput(splitLayer).Hidden(func() bool { return hsMemo.Get().Summary == "" })
+		})
+
+		// DiffStats inline addition / deletion counts.
+		diffRow := ui.Row().Style(
+			s.NoShrink(true),
+			s.Gap(4),
+			s.Align(s.Center),
+		).IgnoreInput(splitLayer).Hidden(func() bool { return !hsMemo.Get().HasDiffStats })
+		diffRow.Children(func() {
+			ui.Text(func() string { return rowPlanMemo.Get().DiffAddedText }).Style(
+				s.FontWeight(s.Medium),
+				s.FontFeatures("tnum"),
+				s.NoShrink(true),
+				s.SingleLine(true),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Diff.AddedText))
+				}),
+			).Hidden(func() bool { return rowPlanMemo.Get().DiffAddedText == "" })
+			ui.Text(func() string { return rowPlanMemo.Get().DiffDeletedText }).Style(
+				s.FontWeight(s.Medium),
+				s.FontFeatures("tnum"),
+				s.NoShrink(true),
+				s.SingleLine(true),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Diff.DeletedText))
+				}),
+			).Hidden(func() bool { return rowPlanMemo.Get().DiffDeletedText == "" })
+		})
+
+		// Failure summary suffix.
+		ui.Text("·").Style(
+			s.NoShrink(true),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+			}),
+		).IgnoreInput(splitLayer).Hidden(func() bool {
+			hs := hsMemo.Get()
+			return !hs.ShowFailure || (hs.Summary == "" && !hs.HasDiffStats)
+		})
+		ui.Text(readFailureText).Style(
+			s.FontWeight(s.Medium),
+			s.NoShrink(true),
+			s.SingleLine(true),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Status.Danger.Text))
+			}),
+		).IgnoreInput(splitLayer).Hidden(func() bool { return !hsMemo.Get().ShowFailure })
+	})
+}
+
+func renderToolGroupSummary1(
+	hsMemo ui.Reader[cardcore.HeaderState],
+	readFailureText func() string,
+	compactGroupMemo ui.Reader[bool],
+	tokens ui.Reader[*theme.Tokens],
+	hasFilters bool,
+	filters func(),
+	splitLayer bool,
+) {
+	countRow := ui.Row().Style(
+		s.Padding(1.5, 6),
+		s.MinWidth(0),
+		s.Gap(4),
+		s.Align(s.Center),
+		s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			hs := hsMemo.Get()
+			metrics := cardcore.ResolveGroupSummaryMetrics(hasFilters, hs.ShowFailure, compactGroupMemo.Get())
+			attrs := []s.Attr{
+				s.Radius(tok.Radius.Small),
+				s.Background(tok.Surface.Inset),
+				s.MaxWidth(s.Percent(metrics.CountMaxPct)),
+			}
+			if tok.Traits.StrokeElevation {
+				attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Subtle))
+			} else {
+				attrs = append(attrs, s.BorderWidth(0))
+			}
+			return s.Of(attrs...)
+		}),
+	).IgnoreInput(splitLayer).Tooltip(func() string {
+		hs := hsMemo.Get()
+		if hs.ShowFailure {
+			return hs.FullSummary
+		}
+		return hs.Summary
+	}).Hidden(func() bool {
+		hs := hsMemo.Get()
+		return hs.Summary == "" && !hs.ShowFailure
+	})
+
+	countRow.Children(func() {
+		ui.Text(func() string { return hsMemo.Get().Summary }).Style(
+			s.FontWeight(s.Medium),
+			s.FontFeatures("tnum"),
+			s.MinWidth(0),
+			s.SingleLine(true),
+			s.Ellipsis("…"),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Tertiary))
+			}),
+		).Hidden(func() bool { return hsMemo.Get().Summary == "" })
+
+		ui.Text("·").Style(
+			s.NoShrink(true),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
+			}),
+		).Hidden(func() bool {
+			hs := hsMemo.Get()
+			return !hs.ShowFailure || hs.Summary == ""
+		})
+
+		ui.Text(readFailureText).Style(
+			s.FontWeight(s.Semibold),
+			s.FontFeatures("tnum"),
+			s.NoShrink(true),
+			s.SingleLine(true),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Status.Danger.Text))
+			}),
+		).Hidden(func() bool { return !hsMemo.Get().ShowFailure })
+	})
+
 	if filters != nil {
 		filters()
 	} else {
-		ui.Spacer(c)
+		ui.Spacer()
 	}
 }
 
-func toolHeaderElements(c *ui.Context, stateOwner ui.Element, expanded *bool, splitLayer bool) (box, face, head ui.Element, actionHost *toolCallHeaderActionHost) {
-	if stateOwner != (ui.Element{}) {
-		actionHost = ui.Local(stateOwner, "tool-call-header-actions", func() toolCallHeaderActionHost { return toolCallHeaderActionHost{} })
-	}
-	if splitLayer {
-		// Interactive children (group filters or clickable summary target) and the
-		// disclosure are keyboard siblings. Passive header text and spare space
-		// pass through to the full-row disclosure underneath.
-		box = ui.Grid(c).Columns(1).FillWidth().MinWidth(0)
-		if actionHost == nil {
-			actionHost = ui.Local(box, "tool-call-header-actions", func() toolCallHeaderActionHost { return toolCallHeaderActionHost{} })
+func mountToolHeaderStatusSlot(
+	c *ui.Context,
+	alive *bool,
+	box, head ui.Element,
+	boxHovered, headHovered, trailingActive *ui.Signal[bool],
+	hsMemo ui.Reader[cardcore.HeaderState],
+	visualBusyMemo ui.Reader[bool],
+	colorsMemo ui.Reader[toolHeaderColors],
+	readRetryField func() bool,
+	handoff *toolCallStatusHandoff,
+	statusLabelMemo ui.Reader[string],
+	readTrailingAction func() *ToolCallAction,
+	readStatusIcon func() *ui.SVG,
+	readStatusColor func() s.Color,
+	readStatus func() string,
+	readFailed func() bool,
+	readAttention func() bool,
+	readSoftAttention func() bool,
+	readFailureText func() string,
+	readResultMark func() versionedSlot,
+	resultMarkDyn bool,
+	actionOwner ui.Reader[versionedOwner[actionOwnerKey]],
+	canHaveTrailing bool,
+	splitLayer bool,
+	env toolCallActivityEnv,
+	syncUnavailable func() bool,
+	armDisWatcher func(),
+) *ui.Animated {
+	tokens := env.tokens
+
+	revealAnim := ui.NewAnimated(0, toolCallHoverMotion)
+	ui.OnCleanup(revealAnim.Stop)
+
+	var revealState cardcore.TrailingRevealState
+	if canHaveTrailing {
+		type revealIn struct {
+			hasTrailing bool
+			wantReveal  bool
+			instant     bool
+			reduced     bool
 		}
-		box.Children(func() {
-			if expanded != nil {
-				// Bind CollapsibleBase to a per-frame mirror synced from *expanded so
-				// build-time toggleInput never mutates caller state before post-build
-				// ancestor Disabled modifiers and live DisclosureActions validation run.
-				actionHost.disclosureMirror = *expanded
-				head = ui.CollapsibleBase(c.Key("disclose"), &actionHost.disclosureMirror).Trigger.ColumnStart(1).RowStart(1)
-			} else {
-				head = ui.Row(c.Key("disclose")).ColumnStart(1).RowStart(1)
+		ui.Watch(func() revealIn {
+			hs := hsMemo.Get()
+			dis := env.ownDisabled.Get()
+			rowHovered := !dis && (headHovered.Get() || boxHovered.Get())
+			headFocusVis := head.Valid() && head.FocusVisible()
+			want := hs.HasTrailing && !dis && (rowHovered || headFocusVis || trailingActive.Get())
+			return revealIn{
+				hasTrailing: hs.HasTrailing,
+				wantReveal:  want,
+				instant:     env.paused(),
+				reduced:     env.reduced.Get(),
 			}
-			face = ui.Row(c.Key("content")).ColumnStart(1).RowStart(1).HitTest(filterStripHitTest)
+		}, func(in, _ revealIn) {
+			if !*alive {
+				return
+			}
+			if !in.hasTrailing {
+				snapAnimated(revealAnim, 0)
+				return
+			}
+			target, jump := revealState.Step(in.wantReveal, in.instant || env.syncDisabled(), in.reduced)
+			if jump {
+				snapAnimated(revealAnim, target)
+			} else if revealAnim.Target() != target || (ui.Untrack(revealAnim.Settled) && revealAnim.Peek() != target) {
+				revealAnim.Animate(target, toolCallHoverMotion)
+				armDisWatcher()
+			}
 		})
-	} else if expanded != nil {
-		var mirror *bool
-		if actionHost != nil {
-			actionHost.disclosureMirror = *expanded
-			mirror = &actionHost.disclosureMirror
-		} else {
-			m := *expanded
-			mirror = &m
-		}
-		head = ui.CollapsibleBase(c, mirror).Trigger
-		face = head
-		box = head
-	} else {
-		head = ui.Row(c)
-		face = head
-		box = head
 	}
-	return box, face, head, actionHost
+
+	slot := ui.Box().Style(
+		s.Width(16),
+		s.Height(16),
+		s.NoShrink(true),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+	)
+	if canHaveTrailing {
+		if splitLayer {
+			slot.HitTest(filterStripHitTest)
+		}
+		slot.IgnoreInput(func() bool { return splitLayer && !hsMemo.Get().HasTrailing })
+		slot.AccessHidden(func() bool { return !hsMemo.Get().HasTrailing })
+		slot.Tooltip(func() string {
+			if hsMemo.Get().HasTrailing {
+				return ""
+			}
+			return statusLabelMemo.Get()
+		})
+	} else {
+		slot.IgnoreInput(splitLayer).AccessHidden(true).Tooltip(statusLabelMemo.Get)
+	}
+
+	slot.Children(func() {
+		if canHaveTrailing {
+			hasTrailingMemo := ui.NewMemo(func() bool { return hsMemo.Get().HasTrailing })
+			ui.Show(hasTrailingMemo.Get, func() {
+				tipFn := func() string {
+					if a := readTrailingAction(); a != nil {
+						if a.Tooltip != "" {
+							return a.Tooltip
+						}
+						return a.Label
+					}
+					return ""
+				}
+				labelFn := func() string {
+					if a := readTrailingAction(); a != nil {
+						return a.Label
+					}
+					return ""
+				}
+				descFn := func() string {
+					if a := readTrailingAction(); a != nil {
+						return a.Description
+					}
+					return ""
+				}
+				iconFn := func() *ui.SVG {
+					if a := readTrailingAction(); a != nil {
+						return a.Icon
+					}
+					return nil
+				}
+
+				actHovered := ui.NewSignal(false).OwnedWrite()
+				actFocused := ui.NewSignal(false).OwnedWrite()
+				actPressed := ui.NewSignal(false).OwnedWrite()
+				ui.Watch(func() bool {
+					return !env.ownDisabled.Get() && (actHovered.Get() || actFocused.Get() || actPressed.Get())
+				}, func(v, _ bool) {
+					if *alive && trailingActive.Peek() != v {
+						trailingActive.Set(v)
+					}
+				})
+				ui.OnCleanup(func() {
+					if *alive && trailingActive.Peek() {
+						trailingActive.Set(false)
+					}
+				})
+
+				act := button.Button(tipFn, button.Options{
+					Style: button.Style{
+						Variant:          button.Quiet,
+						Size:             button.Small,
+						IconOnly:         true,
+						ReduceMotionFunc: env.reduced.Get,
+					},
+					IconFunc: iconFn,
+					Progress: true,
+				})
+				act.Style(
+					s.Position(s.Absolute),
+					s.Top(s.Offset(-3)),
+					s.InsetStart(s.Offset(-3)),
+					s.Width(22),
+					s.Height(22),
+					s.ZIndex(1),
+					s.Cursor(s.CursorPointer),
+					ui.LiveOpacity(revealAnim),
+					s.Dynamic(func() s.Attr {
+						if env.ownDisabled.Get() {
+							return s.Attr{}
+						}
+						tok := tokens.Get()
+						focused := actFocused.Get()
+						if (act.Valid() && act.FocusVisible()) || focused {
+							return s.TextColor(tok.Text.Primary)
+						}
+						if !actHovered.Get() && !actPressed.Get() {
+							return s.TextColor(tok.Text.Secondary)
+						}
+						return s.Attr{}
+					}),
+				).Label(labelFn).Description(descFn).Tooltip(tipFn).FocusRingOffset(-1)
+
+				act.OnHover(func(in bool) {
+					if !*alive {
+						return
+					}
+					if actHovered.Peek() != in {
+						actHovered.Set(in)
+					}
+					if !in && actPressed.Peek() {
+						actPressed.Set(false)
+					}
+				})
+				act.OnFocus(func(in bool) {
+					if !*alive {
+						return
+					}
+					if actFocused.Peek() != in {
+						actFocused.Set(in)
+					}
+					if !in && actPressed.Peek() {
+						actPressed.Set(false)
+					}
+				})
+				ui.Watch(func() bool {
+					dis := env.ownDisabled.Get()
+					hid := env.winHidden.Get()
+					return dis || hid
+				}, func(unavail, _ bool) {
+					if *alive && unavail && actPressed.Peek() {
+						actPressed.Set(false)
+					}
+				})
+
+				bindGuardedClick(
+					c,
+					act,
+					alive,
+					actionOwner,
+					func(actionOwnerKey) bool {
+						if !ui.Untrack(hsMemo.Get).HasTrailing {
+							return false
+						}
+						a := ui.Untrack(readTrailingAction)
+						return a != nil && a.OnClick != nil && a.Icon != nil
+					},
+					syncUnavailable,
+					func(actionOwnerKey) {
+						if !ui.Untrack(hsMemo.Get).HasTrailing {
+							return
+						}
+						if a := ui.Untrack(readTrailingAction); a != nil && a.OnClick != nil && a.Icon != nil {
+							a.OnClick()
+						}
+					},
+					func(on bool) {
+						if *alive && actPressed.Peek() != on {
+							actPressed.Set(on)
+						}
+					},
+				)
+			})
+		}
+
+		// Status mark layer (busy arc + status handoff + permanently mounted settled mark).
+		markLayer := ui.Box().Style(
+			s.Position(s.Absolute),
+			s.Top(0),
+			s.InsetStart(0),
+			s.Width(16),
+			s.Height(16),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+			ui.LiveOpacity(func() float32 {
+				r := revealAnim.Get()
+				if r <= 0 {
+					return 1
+				}
+				op, _ := cardcore.MarkLayerTransform(r)
+				return op
+			}),
+			ui.LivePose(func() s.Transform {
+				r := revealAnim.Get()
+				if r <= 0 {
+					return s.Transform{}
+				}
+				_, sc := cardcore.MarkLayerTransform(r)
+				return s.Transform{Scale: sc}
+			}),
+		).IgnoreInput(true).AccessHidden(true)
+
+		markLayer.Children(func() {
+			mountBusyStatusArc(visualBusyMemo, readRetryField, env)
+			mountToolCallStatusSlot(handoff, visualBusyMemo, tokens, func() {
+				renderToolSettledMark1(
+					hsMemo, colorsMemo, tokens,
+					readStatusIcon, readStatusColor, readStatus,
+					readFailed, readAttention, readSoftAttention, readFailureText,
+					readResultMark, resultMarkDyn,
+				)
+			})
+		})
+	})
+	return revealAnim
 }
 
-func configureHeaderDisclosure(head ui.Element, expanded *bool, openness float32, instantMotion bool, tok theme.Tokens) float32 {
-	if expanded != nil {
-		openTarget := float32(0)
-		if *expanded {
-			openTarget = 1
-		}
-		head.Jump("open", openTarget)
-		head.Cursor(ui.CursorPointer)
-		tok.ConfigureFocusRing(head, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
-		if !instantMotion {
-			head.Transition(ui.ElementTransition{Colors: true, Animation: &toolCallHoverMotion})
-		}
+func renderToolSettledMark1(
+	hsMemo ui.Reader[cardcore.HeaderState],
+	colorsMemo ui.Reader[toolHeaderColors],
+	tokens ui.Reader[*theme.Tokens],
+	readStatusIcon func() *ui.SVG,
+	readStatusColor func() s.Color,
+	readStatus func() string,
+	readFailed func() bool,
+	readAttention func() bool,
+	readSoftAttention func() bool,
+	readFailureText func() string,
+	readResultMark func() versionedSlot,
+	resultMarkDyn bool,
+) {
+	type markKey struct {
+		kind      cardcore.SettledMarkKind
+		resultVer uint64
 	}
-	// When the caller did not supply an external disclosure progress (e.g.
-	// single ToolCall), animate only chevron rotation after the initial build so
-	// resting cards never request extra frames.
-	if openness < 0 {
-		st := ui.Local(head, "chevron-motion", func() cardcore.ChevronMotionState { return cardcore.ChevronMotionState{} })
-		target, jump := st.Step(expanded != nil && *expanded, instantMotion)
-		if jump {
-			openness = head.Jump("chevron", target)
-		} else {
-			openness = head.AnimateTo("chevron", target, toolCallChevronMotion)
+	keyMemo := ui.NewMemo(func() markKey {
+		hs := hsMemo.Get()
+		rm := readResultMark()
+		sc := resolveColor(tokens.Get(), readStatusColor())
+		kind := cardcore.ResolveSettledMark(
+			hs.Success,
+			rm.fn != nil,
+			readStatusIcon() != nil,
+			readFailed(),
+			readAttention(),
+			readSoftAttention(),
+			readFailureText() != "",
+			sc.A != 0,
+			readStatus() != "",
+		)
+		var ver uint64
+		if kind == cardcore.SettledMarkResult && resultMarkDyn {
+			ver = rm.ver
 		}
+		return markKey{kind: kind, resultVer: ver}
+	})
+
+	ui.DynamicOn(keyMemo.Get, func(k markKey) {
+		switch k.kind {
+		case cardcore.SettledMarkResult:
+			if fn := ui.Untrack(readResultMark).fn; fn != nil {
+				fn()
+			}
+		case cardcore.SettledMarkStatusIcon:
+			iconCanvas := ui.Box().Style(
+				s.Width(13),
+				s.Height(13),
+			).AccessHidden(true)
+			iconCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
+				svg := ui.Untrack(readStatusIcon)
+				if svg == nil {
+					return
+				}
+				tok := resolvePaintTokens(p.Theme(), tokens.Peek())
+				ink := resolvePaintStatusToneMark(p, tok, ui.Untrack(readFailed), ui.Untrack(readAttention), ui.Untrack(readStatusColor))
+				p.Icon(svg, r, ink)
+			})
+			type statusIconWatchKey struct {
+				svg  *ui.SVG
+				mark s.Color
+			}
+			initIconWatch := false
+			ui.Watch(func() statusIconWatchKey {
+				return statusIconWatchKey{svg: readStatusIcon(), mark: colorsMemo.Get().tone.Mark}
+			}, func(_, _ statusIconWatchKey) {
+				if initIconWatch && iconCanvas.Valid() {
+					iconCanvas.Repaint()
+				}
+				initIconWatch = true
+			})
+		case cardcore.SettledMarkSoftAttentionDot:
+			// Subdued amber indicator dot for deferrable/optional questions
+			// without escalating the card surface or status pill to warning.
+			ui.Box().Style(
+				s.Width(7),
+				s.Height(7),
+				s.Radius(theme.RadiusPill),
+				s.Background(func() s.Color {
+					tok := tokens.Get()
+					return tok.Status.Warning.Mark.Mix(tok.Text.Muted, .32)
+				}),
+			)
+		case cardcore.SettledMarkStatusColorDot:
+			dotCanvas := ui.Box().Style(
+				s.Width(7),
+				s.Height(7),
+			)
+			dotCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
+				tok := resolvePaintTokens(p.Theme(), tokens.Peek())
+				ink := resolvePaintStatusToneMark(p, tok, ui.Untrack(readFailed), ui.Untrack(readAttention), ui.Untrack(readStatusColor))
+				p.Fill(r, ink, min(r.W, r.H)/2)
+			})
+			initDotWatch := false
+			ui.Watch(func() s.Color {
+				return colorsMemo.Get().tone.Mark
+			}, func(_, _ s.Color) {
+				if initDotWatch && dotCanvas.Valid() {
+					dotCanvas.Repaint()
+				}
+				initDotWatch = true
+			})
+		case cardcore.SettledMarkUnknownIcon:
+			ui.Icon(icons.CircleDashed()).Style(
+				s.Width(13),
+				s.Height(13),
+				s.TextColor(func() s.Color { return tokens.Get().Text.Muted }),
+			).AccessHidden(true)
+		case cardcore.SettledMarkSessionWaiting:
+			status.SessionStatusDot(status.SessionStatusOptions{Tone: status.SessionWaiting, LabelFunc: readStatus}).AccessHidden(true)
+		case cardcore.SettledMarkSessionError:
+			status.SessionStatusDot(status.SessionStatusOptions{Tone: status.SessionError, LabelFunc: readStatus}).AccessHidden(true)
+		default:
+			status.SessionStatusDot(status.SessionStatusOptions{Tone: status.SessionIdle, LabelFunc: readStatus}).AccessHidden(true)
+		}
+	})
+}
+
+func resolvePaintStatusToneMark(p *ui.Painter, tok *theme.Tokens, failed, attention bool, statusColor s.Color) s.Color {
+	switch {
+	case failed:
+		return tok.Status.Danger.Mark
+	case attention:
+		return tok.Status.Warning.Mark
+	default:
+		if sc := resolvePainterColor(p, tok, statusColor); sc.A != 0 {
+			return tok.ToneFromSeed(sc).Mark
+		}
+		return tok.Status.Neutral.Mark
 	}
-	return openness
 }

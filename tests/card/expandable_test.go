@@ -2,46 +2,50 @@ package card_test
 
 import (
 	"fmt"
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"testing"
-	"time"
 )
 
 func TestExpandableCardIndependentActionsKeysAndRetainedEditor(t *testing.T) {
 	for _, flat := range []bool{false, true} {
 		t.Run(fmt.Sprintf("flat=%t", flat), func(t *testing.T) {
-			open, other, actions := false, false, 0
-			draft := "first"
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(360).Gap(12).Children(func() {
-					c.Key("first")
-					card.ExpandableCard(c, &open, card.ExpandableCardOptions{Flat: flat, Title: "First", Actions: func() {
-						button.Button(c, "Refresh", button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { actions++ })
-					}}, func() { ui.TextInput(c, &draft).Label("Draft") })
-					c.Key("second")
-					card.ExpandableCard(c, &other, card.ExpandableCardOptions{Flat: flat, Title: "Second"}, func() { ui.Text(c, "Other details") })
+			open := ui.NewSignal(false)
+			other := ui.NewSignal(false)
+			actions := 0
+			draft := ui.NewSignal("first")
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(360), s.Gap(12)).Children(func() {
+					card.ExpandableCard(open, card.ExpandableCardOptions{Flat: flat, Title: "First", Actions: func() {
+						button.Button("Refresh", button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { actions++ })
+					}}, func() { ui.TextInput(draft).Label("Draft") })
+					card.ExpandableCard(other, card.ExpandableCardOptions{Flat: flat, Title: "Second"}, func() { ui.Text("Other details") })
 				})
-			}, 500, 500)
+			}, testkit.WithSize(500, 500))
+			tt := h.Tester
 			if tt.HasText("Draft") {
 				t.Fatal("folded details are exposed")
 			}
 			if err := tt.Click("Refresh"); err != nil {
 				t.Fatal(err)
 			}
-			if open || actions != 1 {
+			if open.Peek() || actions != 1 {
 				t.Fatal("independent action also changed the disclosure")
 			}
 			if err := tt.Click("First"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Advance(time.Second)
-			if !open || other || !tt.HasText("Draft") {
+			if !open.Peek() || other.Peek() || !tt.HasText("Draft") {
 				t.Fatal("disclosure crossed card identities or failed to open")
 			}
 			if err := tt.Click("Draft"); err != nil {
@@ -49,12 +53,12 @@ func TestExpandableCardIndependentActionsKeysAndRetainedEditor(t *testing.T) {
 			}
 			tt.Key(ui.Ctrl, ui.KeyA)
 			tt.Type("edited")
-			if draft != "edited" {
+			if draft.Peek() != "edited" {
 				t.Fatal("native editor did not receive input")
 			}
 			tt.Key(0, ui.KeyEscape)
 			tt.Advance(time.Second)
-			if open || !tt.Focused("First") || tt.HasText("Draft") {
+			if open.Peek() || !tt.Focused("First") || tt.HasText("Draft") {
 				t.Fatal("Escape did not fold details and return native focus")
 			}
 			tt.Key(0, ui.KeySpace)
@@ -63,14 +67,14 @@ func TestExpandableCardIndependentActionsKeysAndRetainedEditor(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Key(ui.Ctrl, ui.KeyZ)
-			if draft != "first" {
+			if draft.Peek() != "first" {
 				t.Fatal("folding discarded native undo state")
 			}
 			if err := tt.Click("Second"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Advance(time.Second)
-			if !open || !other {
+			if !open.Peek() || !other.Peek() {
 				t.Fatal("opening another card closed its neighbor")
 			}
 		})
@@ -80,20 +84,25 @@ func TestExpandableCardIndependentActionsKeysAndRetainedEditor(t *testing.T) {
 func TestExpandableCardFixedWidthOverviewAndReducedMotion(t *testing.T) {
 	for _, flat := range []bool{false, true} {
 		t.Run(fmt.Sprintf("flat=%t", flat), func(t *testing.T) {
-			open, count := false, 2
-			var bounds ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(360).Children(func() {
-					e := card.ExpandableCard(c, &open, card.ExpandableCardOptions{Flat: flat, Title: "Plan", Summary: func() { ui.Text(c, "Summary") }, Overview: func() { ui.Text(c, "Always visible") }}, func() {
-						ui.Text(c, "Details")
-						ui.Text(c, fmt.Sprint(count))
+			open := ui.NewSignal(false)
+			count := ui.NewSignal(2)
+			var cardEl ui.Element
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(360)).Children(func() {
+					cardEl = card.ExpandableCard(open, card.ExpandableCardOptions{
+						Flat:     flat,
+						Title:    "Plan",
+						Summary:  func() { ui.Text("Summary") },
+						Overview: func() { ui.Text("Always visible") },
+					}, func() {
+						ui.Text("Details")
+						ui.Text(func() string { return fmt.Sprint(count.Get()) })
 					})
-					bounds = e.Bounds()
 				})
-			}, 500, 400)
-			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
+			tt := h.Tester
 			tt.Frame()
-			before := bounds
+			before := cardEl.Bounds()
 			if !tt.HasText("Always visible") || tt.HasText("Details") {
 				t.Fatal("overview and details have the same lifetime")
 			}
@@ -102,17 +111,17 @@ func TestExpandableCardFixedWidthOverviewAndReducedMotion(t *testing.T) {
 			}
 			tt.Frame()
 			tt.Frame()
-			if bounds.X != before.X || bounds.W != before.W || !tt.HasText("Details") {
-				t.Fatalf("fixed-width reduced-motion expansion: before=%+v after=%+v details=%v pending=%v", before, bounds, tt.HasText("Details"), tt.FramePending())
+			afterBounds := cardEl.Bounds()
+			if afterBounds.X != before.X || afterBounds.W != before.W || !tt.HasText("Details") {
+				t.Fatalf("fixed-width reduced-motion expansion: before=%+v after=%+v details=%v req=%v", before, afterBounds, tt.HasText("Details"), tt.FrameRequested())
 			}
-			// Native reduced motion still permits a finite hover-color transition.
 			tt.Advance(time.Second)
-			if tt.FramePending() {
-				t.Fatal("reduced-motion panel did not settle")
+			if tt.FrameRequested() || tt.Timers() != 0 {
+				t.Fatalf("reduced-motion panel did not settle: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 			}
-			count = 3
+			count.Set(3)
 			tt.Frame()
-			if !open || !tt.HasText("3") {
+			if !open.Peek() || !tt.HasText("3") {
 				t.Fatal("snapshot update replaced the open preference")
 			}
 		})
@@ -120,58 +129,62 @@ func TestExpandableCardFixedWidthOverviewAndReducedMotion(t *testing.T) {
 }
 
 func TestExpandableCardMorphClampsAndReverses(t *testing.T) {
-	open := false
-	var bounds ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(12).Children(func() {
-			e := card.ExpandableCard(c, &open, card.ExpandableCardOptions{Title: "Morph", Width: 260, ExpandedWidth: 420}, func() { ui.Text(c, "Details") })
-			bounds = e.Bounds()
+	open := ui.NewSignal(false)
+	var cardEl ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
+			cardEl = card.ExpandableCard(open, card.ExpandableCardOptions{Title: "Morph", Width: 260, ExpandedWidth: 420}, func() { ui.Text("Details") })
 		})
-	}, 500, 400)
+	}, testkit.WithSize(500, 400))
+	tt := h.Tester
 	tt.Advance(time.Second)
 	tt.Frame()
-	before := bounds.W
+	before := cardEl.Bounds().W
 	if err := tt.Click("Morph"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(60 * time.Millisecond)
 	tt.Frame()
-	if bounds.W <= before || bounds.W >= 420 {
-		t.Fatalf("missing native intermediate width: %v", bounds)
+	mid := cardEl.Bounds()
+	if mid.W <= before || mid.W >= 420 {
+		t.Fatalf("missing native intermediate width: %v (before=%v)", mid, before)
 	}
 	if err := tt.Click("Morph"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
 	tt.Frame()
-	if open || bounds.W != before || tt.FramePending() {
-		t.Fatal("reversal did not settle at its closed size")
+	closed := cardEl.Bounds()
+	if open.Peek() || closed.W != before || tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("reversal did not settle at its closed size: open=%v w=%v before=%v req=%v timers=%d", open.Peek(), closed.W, before, tt.FrameRequested(), tt.Timers())
 	}
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	open = true
+	tt.SetReduceMotion(true)
+	open.Set(true)
 	tt.Frame()
-	tt.SetSize(240, 400)
+	tt.Resize(240, 400)
 	tt.Frame()
-	if bounds.X < 12 || bounds.X+bounds.W > 228 || bounds.W <= 0 {
-		t.Fatalf("morph escaped its narrow host: %+v", bounds)
+	narrow := cardEl.Bounds()
+	if narrow.X < 12 || narrow.X+narrow.W > 228 || narrow.W <= 0 {
+		t.Fatalf("morph escaped its narrow host: %+v", narrow)
 	}
 }
 
 func TestExpandableCardLeadingSlot(t *testing.T) {
-	open := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(360).Children(func() {
-			card.ExpandableCard(c, &open, card.ExpandableCardOptions{
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360)).Children(func() {
+			card.ExpandableCard(open, card.ExpandableCardOptions{
 				Title: "Execution Plan",
 				Leading: func() {
-					progressring.Ring(c, progressring.Options{
+					progressring.Ring(progressring.Options{
 						Total: 5, Completed: 3, InProgress: 1,
 						Size: progressring.Large, Center: "3",
 					})
 				},
-			}, func() { ui.Text(c, "Details") })
+			}, func() { ui.Text("Details") })
 		})
-	}, 420, 300)
+	}, testkit.WithSize(420, 300))
+	tt := h.Tester
 	if !tt.HasText("3") || !tt.HasText("Execution Plan") {
 		t.Fatal("leading progress ring center numeral or title missing")
 	}
@@ -181,56 +194,57 @@ func TestExpandableCardLeadingSlot(t *testing.T) {
 	if err := tt.Click("Execution Plan"); err != nil {
 		t.Fatal(err)
 	}
-	if !open {
+	if !open.Peek() {
 		t.Fatal("header with custom leading slot failed to toggle")
 	}
 }
 
 func BenchmarkExpandableCardRebuild(b *testing.B) {
-	for _, open := range []bool{false, true} {
+	for _, initOpen := range []bool{false, true} {
 		name := "closed"
-		if open {
+		if initOpen {
 			name = "open"
 		}
 		b.Run(name, func(b *testing.B) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(360).Children(func() {
-					card.ExpandableCard(c, &open, card.ExpandableCardOptions{Title: "Environment", Description: "Local node"}, func() {
-						ui.Text(c, "Model")
-						ui.Text(c, "CLI")
-						ui.Text(c, "Workspace")
+			open := ui.NewSignal(initOpen)
+			h := testkit.New(b, func() {
+				ui.Column().Style(s.Width(360)).Children(func() {
+					card.ExpandableCard(open, card.ExpandableCardOptions{Title: "Environment", Description: "Local node"}, func() {
+						ui.Text("Model")
+						ui.Text("CLI")
+						ui.Text("Workspace")
 					})
 				})
-			}, 500, 400)
-			tt.Advance(time.Second)
+			}, testkit.WithSize(500, 400))
+			h.Advance(time.Second)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
-				tt.Frame()
+				h.Frame()
 			}
 		})
 	}
 }
 
 func TestExpandableCardFoldStopsHiddenBodySpinner(t *testing.T) {
-	open := true
+	open := ui.NewSignal(true)
 	items := []checklist.TodoItem{
 		{ID: "run", Title: "Running step", Status: checklist.TodoInProgress},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		card.ExpandableCard(c.Key("plan"), &open, card.ExpandableCardOptions{Title: "Plan"}, func() {
-			checklist.TodoList(c, checklist.TodoOptions{Title: "Steps", Items: items})
+	h := testkit.New(t, func() {
+		card.ExpandableCard(open, card.ExpandableCardOptions{Title: "Plan"}, func() {
+			checklist.TodoList(checklist.TodoOptions{Title: "Steps", Items: items})
 		})
-	}, 360, 220)
-	if !tt.FramePending() {
+	}, testkit.WithSize(360, 220), testkit.WithMode(theme.AppearanceDark))
+	tt := h.Tester
+	if !tt.FrameRequested() && tt.Timers() == 0 {
 		t.Fatal("open card with running TodoList did not schedule spinner frames")
 	}
-	open = false
+	open.Set(false)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
-		t.Fatal("folded card retained running body spinner while task stayed in progress")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("folded card retained running body spinner while task stayed in progress: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 	}
 	if _, ok := tt.AccessByRole(ui.RoleList, "Steps"); ok {
 		t.Fatal("folded card still mounted TodoList rows")
@@ -238,18 +252,19 @@ func TestExpandableCardFoldStopsHiddenBodySpinner(t *testing.T) {
 }
 
 func TestExpandableCardClicksThroughHeaderGlyphs(t *testing.T) {
-	var open [2]bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(360).Gap(12).Children(func() {
+	open := [2]*ui.Signal[bool]{ui.NewSignal(false), ui.NewSignal(false)}
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360), s.Gap(12)).Children(func() {
 			for i, title := range []string{"With action", "Without action"} {
 				o := card.ExpandableCardOptions{Flat: true, Icon: icons.FileText(), Title: title}
 				if i == 0 {
-					o.Actions = func() { button.Button(c, "Refresh", button.Options{}) }
+					o.Actions = func() { button.Button("Refresh", button.Options{}) }
 				}
-				card.ExpandableCard(c.Key(title), &open[i], o, func() { ui.Text(c, "Details") })
+				card.ExpandableCard(open[i], o, func() { ui.Text("Details") })
 			}
 		})
-	}, 400, 320)
+	}, testkit.WithSize(400, 320))
+	tt := h.Tester
 	var priorX int
 	for i, title := range []string{"With action", "Without action"} {
 		row, ok := tt.AccessByRole(ui.RoleDisclosure, title)
@@ -257,7 +272,6 @@ func TestExpandableCardClicksThroughHeaderGlyphs(t *testing.T) {
 			t.Fatal(title)
 		}
 		cy := int(row.Bounds.Y + row.Bounds.H/2)
-		// Locate painted glyphs inside the leading and trailing padding.
 		glyphX := func(start, end int) int {
 			img := tt.Image()
 			for x := start; x < end; x++ {
@@ -277,15 +291,15 @@ func TestExpandableCardClicksThroughHeaderGlyphs(t *testing.T) {
 		}
 		priorX = arrow
 		icon := glyphX(left+8, left+22)
-		tt.ClickAt(float32(arrow), float32(cy))
-		if !open[i] {
+		tt.ClickAt(ui.Point{X: float32(arrow), Y: float32(cy)})
+		if !open[i].Peek() {
 			t.Fatal("chevron swallowed click", title)
 		}
-		tt.ClickAt(float32(icon), float32(cy))
-		if open[i] {
+		tt.ClickAt(ui.Point{X: float32(icon), Y: float32(cy)})
+		if open[i].Peek() {
 			t.Fatal("leading icon swallowed click", title)
 		}
-		tt.Move(0, 0)
+		tt.MoveTo(ui.Point{X: 0, Y: 0})
 		tt.Advance(time.Second)
 	}
 }
@@ -293,13 +307,10 @@ func TestExpandableCardClicksThroughHeaderGlyphs(t *testing.T) {
 func TestExpandableCardExplicitReduceMotionInstantWithoutSystemPref(t *testing.T) {
 	for _, flat := range []bool{false, true} {
 		t.Run(fmt.Sprintf("flat=%t", flat), func(t *testing.T) {
-			open := false
-			var bounds ui.Rect
-			builds := 0
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				builds++
-				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-				ui.Column(c).Width(420).Padding(8).Children(func() {
+			open := ui.NewSignal(false)
+			var cardEl ui.Element
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(420), s.Padding(8)).Children(func() {
 					o := card.ExpandableCardOptions{
 						Flat:              flat,
 						LeadingDisclosure: flat,
@@ -310,30 +321,30 @@ func TestExpandableCardExplicitReduceMotionInstantWithoutSystemPref(t *testing.T
 						o.Width = 260
 						o.ExpandedWidth = 380
 					}
-					e := card.ExpandableCard(c, &open, o, func() {
-						ui.Text(c, "Detail line 1").Height(24)
-						ui.Text(c, "Detail line 2").Height(24)
+					cardEl = card.ExpandableCard(open, o, func() {
+						ui.Text("Detail line 1").Style(s.Height(24))
+						ui.Text("Detail line 2").Style(s.Height(24))
 					})
-					bounds = e.Bounds()
 				})
-			}, 460, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
+			}, testkit.WithSize(460, 320), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(false))
+			tt := h.Tester
 			tt.Frame()
 			tt.Frame()
-			closedH := bounds.H
+			closedH := cardEl.Bounds().H
 
 			// Click to expand: must settle immediately on the click frame with
-			// zero pending disclosure/arrow animation frames.
+			// zero pending disclosure/arrow animation frames or timers.
 			if err := tt.Click("Section"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if !open {
+			if !open.Peek() {
 				t.Fatal("explicit ReduceMotion disclosure did not open on click")
 			}
 			if !tt.HasText("Detail line 1") || !tt.HasText("Detail line 2") {
 				t.Fatal("details were not immediately visible after click")
 			}
-			immediateBounds := bounds
+			immediateBounds := cardEl.Bounds()
 			immediateImg := *tt.Image()
 			immediatePixels := append([]uint8(nil), immediateImg.Pix...)
 			if immediateBounds.H <= closedH+30 {
@@ -342,20 +353,19 @@ func TestExpandableCardExplicitReduceMotionInstantWithoutSystemPref(t *testing.T
 			if !flat && immediateBounds.W != 380 {
 				t.Fatalf("expected immediate expanded width 380, got %.1f", immediateBounds.W)
 			}
-			if tt.FramePending() {
-				t.Fatal("explicit ReduceMotion disclosure scheduled pending animation frames")
+			if tt.FrameRequested() || tt.Timers() != 0 {
+				t.Fatalf("explicit ReduceMotion disclosure scheduled pending work: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 			}
-			beforeAdvance := builds
-			// Intermediate step (60ms into what would be a 200ms CollapsibleBase animation)
-			// must trigger zero animation rebuilds and produce identical pixels/bounds.
+			before := tt.Stats()
 			tt.Advance(60 * time.Millisecond)
-			if builds != beforeAdvance {
-				t.Fatalf("explicit ReduceMotion triggered %d intermediate animation rebuilds", builds-beforeAdvance)
+			after := tt.Stats()
+			if after.Made != before.Made || after.Measured != before.Measured {
+				t.Fatalf("explicit ReduceMotion triggered intermediate layout/element work: Made=%d Measured=%d", after.Made-before.Made, after.Measured-before.Measured)
 			}
 			tt.Advance(time.Second)
 			tt.Frame()
-			if bounds != immediateBounds {
-				t.Fatalf("bounds changed after settling: immediate=%+v settled=%+v", immediateBounds, bounds)
+			if settledBounds := cardEl.Bounds(); settledBounds != immediateBounds {
+				t.Fatalf("bounds changed after settling: immediate=%+v settled=%+v", immediateBounds, settledBounds)
 			}
 			settledPix := tt.Image().Pix
 			if len(settledPix) != len(immediatePixels) {
@@ -363,7 +373,7 @@ func TestExpandableCardExplicitReduceMotionInstantWithoutSystemPref(t *testing.T
 			}
 			for i := range settledPix {
 				if settledPix[i] != immediatePixels[i] {
-					t.Fatalf("pixel mismatch at byte %d: immediate frame differed from settled frame (arrow or height still animating)", i)
+					t.Fatalf("pixel mismatch at byte %d: immediate frame differed from settled frame", i)
 				}
 			}
 
@@ -374,11 +384,11 @@ func TestExpandableCardExplicitReduceMotionInstantWithoutSystemPref(t *testing.T
 			}
 			tt.Key(0, ui.KeySpace)
 			tt.Frame()
-			if open || tt.HasText("Detail line 1") {
-				t.Fatalf("Space did not immediately close disclosure: open=%v", open)
+			if open.Peek() || tt.HasText("Detail line 1") {
+				t.Fatalf("Space did not immediately close disclosure: open=%v", open.Peek())
 			}
-			if tt.FramePending() {
-				t.Fatal("closing under explicit ReduceMotion scheduled pending animation frames")
+			if tt.FrameRequested() || tt.Timers() != 0 {
+				t.Fatalf("closing under explicit ReduceMotion scheduled work: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 			}
 			disc, ok = tt.AccessByRole(ui.RoleDisclosure, "Section")
 			if !ok || disc.Expanded {
@@ -386,13 +396,13 @@ func TestExpandableCardExplicitReduceMotionInstantWithoutSystemPref(t *testing.T
 			}
 			tt.Key(0, ui.KeyEnter)
 			tt.Frame()
-			if !open || !tt.HasText("Detail line 1") {
-				t.Fatalf("Enter did not immediately reopen disclosure: open=%v", open)
+			if !open.Peek() || !tt.HasText("Detail line 1") {
+				t.Fatalf("Enter did not immediately reopen disclosure: open=%v", open.Peek())
 			}
 			tt.Key(0, ui.KeyEscape)
 			tt.Frame()
-			if open || !tt.Focused("Section") {
-				t.Fatalf("Escape did not close and focus disclosure: open=%v focused=%v", open, tt.Focused("Section"))
+			if open.Peek() || !tt.Focused("Section") {
+				t.Fatalf("Escape did not close and focus disclosure: open=%v focused=%v", open.Peek(), tt.Focused("Section"))
 			}
 		})
 	}

@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,7 +27,7 @@ func TestUsageColorForAppearance(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			a := theme.NewAppearance(tc.opts)
 			accent := a.Tokens().Accent
-			want := [...]ui.Color{accent.Brand.Mark, accent.Amber.Mark, accent.Blue.Mark, accent.Green.Mark, accent.Purple.Mark, accent.Teal.Mark, accent.Indigo.Mark}
+			want := [...]s.Color{accent.Brand.Mark, accent.Amber.Mark, accent.Blue.Mark, accent.Green.Mark, accent.Purple.Mark, accent.Teal.Mark, accent.Indigo.Mark}
 			for index, color := range want {
 				for _, i := range []int{index, index + len(want)} {
 					if got := meter.UsageColorFor(a.Theme, i); got != color {
@@ -53,12 +55,23 @@ func TestUsageMeterKnownUnknownAndOverage(t *testing.T) {
 		unknown     bool
 		want        string
 	}{
-		{"zero", 0, 20, false, "0.0%"}, {"ordinary", 12.4, 20, false, "62.0%"}, {"near", 18.6, 20, false, "接近额度上限"}, {"over", 24, 20, false, "120.0%"}, {"unknown", 0, 20, true, "用量未知"}, {"bad-limit", 10, 0, false, "用量未知"}, {"negative", -1, 20, false, "用量未知"}, {"nan", math.NaN(), 20, false, "用量未知"}, {"infinite", 10, math.Inf(1), false, "用量未知"},
+		{"zero", 0, 20, false, "0.0%"},
+		{"ordinary", 12.4, 20, false, "62.0%"},
+		{"near", 18.6, 20, false, "接近额度上限"},
+		{"over", 24, 20, false, "120.0%"},
+		{"unknown", 0, 20, true, "用量未知"},
+		{"bad-limit", 10, 0, false, "用量未知"},
+		{"negative", -1, 20, false, "用量未知"},
+		{"nan", math.NaN(), 20, false, "用量未知"},
+		{"infinite", 10, math.Inf(1), false, "用量未知"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				meter.UsageMeter(c, meter.UsageMeterOptions{Label: "Storage", Unit: "GB", Used: tc.used, Limit: tc.limit, Unknown: tc.unknown})
-			}, 320, 250)
+			h := testkit.New(t, func() {
+				meter.UsageMeter(meter.UsageMeterOptions{
+					Label: "Storage", Unit: "GB", Used: tc.used, Limit: tc.limit, Unknown: tc.unknown,
+				})
+			}, testkit.WithSize(320, 250), testkit.WithMode(theme.AppearanceLight))
+			tt := h.Tester
 			if !tt.HasText(tc.want) {
 				t.Fatalf("missing %q", tc.want)
 			}
@@ -71,12 +84,22 @@ func TestUsageMeterKnownUnknownAndOverage(t *testing.T) {
 
 func TestUsageMeterUnknownRailDiffersFromKnownZero(t *testing.T) {
 	for _, dark := range []bool{false, true} {
+		mode := theme.AppearanceLight
+		if dark {
+			mode = theme.AppearanceDark
+		}
 		skin := theme.Theme(dark)
-		o := meter.UsageMeterOptions{Label: "Storage", Limit: 20, Unknown: true}
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(skin)
-			ui.Column(c).Padding(12).Children(func() { meter.UsageMeter(c, o) })
-		}, 230, 120)
+		unknownSig := ui.NewSignal(true)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
+				meter.UsageMeter(meter.UsageMeterOptions{
+					Label:       "Storage",
+					Limit:       20,
+					UnknownFunc: unknownSig.Get,
+				})
+			})
+		}, testkit.WithSize(230, 120), testkit.WithMode(mode))
+		tt := h.Tester
 		label, ok := tt.Find("用量未知")
 		if !ok {
 			t.Fatal("missing unknown reading")
@@ -98,7 +121,7 @@ func TestUsageMeterUnknownRailDiffersFromKnownZero(t *testing.T) {
 		if dashes == 0 || gaps == 0 || unknown.RGBAAt(100, top+int(theme.CapacityTrackHeight)/2) != background {
 			t.Fatalf("dark=%t: unavailable rail needs a dashed edge and empty center (dashes=%d gaps=%d)", dark, dashes, gaps)
 		}
-		o.Unknown = false
+		unknownSig.Set(false)
 		tt.Frame()
 		rail, ok := tt.AccessByRole(ui.RoleMeter, "Storage · 0.0% · 剩余 20.0")
 		if !ok {
@@ -112,23 +135,42 @@ func TestUsageMeterUnknownRailDiffersFromKnownZero(t *testing.T) {
 }
 
 func TestUsageMeterBreakdownMismatchFallback(t *testing.T) {
-	parts := []meter.UsageSegment{{ID: "docs", Label: "Documents", Value: 4}, {ID: "cache", Label: "Cache", Value: 2}}
-	o := meter.UsageMeterOptions{Label: "Storage", Unit: "GB", Used: 6, Limit: 10, Segments: parts}
-	tt := ui.NewTester(func(c *ui.Context) { meter.UsageMeter(c, o) }, 320, 350)
+	parts := ui.NewSignalFunc([]meter.UsageSegment{
+		{ID: "docs", Label: "Documents", Value: 4},
+		{ID: "cache", Label: "Cache", Value: 2},
+	}, nil)
+	compact := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		meter.UsageMeter(meter.UsageMeterOptions{
+			Label:        "Storage",
+			Unit:         "GB",
+			Used:         6,
+			Limit:        10,
+			SegmentsFunc: parts.Get,
+			CompactFunc:  compact.Get,
+		})
+	}, testkit.WithSize(320, 350), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	if tt.HasText("分类合计与总用量不一致") || !tt.HasText("Documents") {
 		t.Fatal("valid breakdown rejected")
 	}
-	parts[1].Value = 3
+	parts.Set([]meter.UsageSegment{
+		{ID: "docs", Label: "Documents", Value: 4},
+		{ID: "cache", Label: "Cache", Value: 3},
+	})
 	tt.Frame()
 	if !tt.HasText("分类合计与总用量不一致") || !tt.HasText("60.0%") || !tt.HasText("3.0 GB") {
 		t.Fatal("mismatch hid actual amounts or fabricated a new total")
 	}
-	parts[1].Value = math.NaN()
+	parts.Set([]meter.UsageSegment{
+		{ID: "docs", Label: "Documents", Value: 4},
+		{ID: "cache", Label: "Cache", Value: math.NaN()},
+	})
 	tt.Frame()
 	if !tt.HasText("用量未知") || !tt.HasText("60.0%") {
 		t.Fatal("invalid part corrupted total")
 	}
-	o.Compact = true
+	compact.Set(true)
 	tt.Frame()
 	if tt.HasText("Documents") {
 		t.Fatal("compact meter retained legends")
@@ -136,9 +178,20 @@ func TestUsageMeterBreakdownMismatchFallback(t *testing.T) {
 }
 
 func TestContextUsageIndependentEstimatesDisclosureAndUpdates(t *testing.T) {
-	v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: true, Amount: 67, Text: "67"}, Window: meter.ContextAmount{Known: true, Amount: 100, Text: "100"}, CategoriesComparable: true, Categories: []meter.ContextCategory{{ID: "tools", Name: "Tools", Value: meter.ContextAmount{Known: true, Amount: 15, Text: "15", Quality: "≈"}}, {ID: "messages", Name: "Messages", Value: meter.ContextAmount{Known: true, Amount: 40, Text: "40", Quality: "≈"}}}}
-	expanded := true
-	tt := ui.NewTester(func(c *ui.Context) { meter.ContextUsage(c, v, &expanded) }, 340, 650)
+	v := ui.NewSignalFunc(meter.ContextSnapshot{
+		Used:                 meter.ContextAmount{Known: true, Amount: 67, Text: "67"},
+		Window:               meter.ContextAmount{Known: true, Amount: 100, Text: "100"},
+		CategoriesComparable: true,
+		Categories: []meter.ContextCategory{
+			{ID: "tools", Name: "Tools", Value: meter.ContextAmount{Known: true, Amount: 15, Text: "15", Quality: "≈"}},
+			{ID: "messages", Name: "Messages", Value: meter.ContextAmount{Known: true, Amount: 40, Text: "40", Quality: "≈"}},
+		},
+	}, nil)
+	expanded := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		meter.ContextUsage(v, expanded)
+	}, testkit.WithSize(340, 650), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	if !tt.HasText("67.0%") || !tt.HasText("≈ 15") || !tt.HasText("分类与总量未对齐") {
 		t.Fatal("missing separate observed and estimated scopes")
 	}
@@ -146,28 +199,34 @@ func TestContextUsageIndependentEstimatesDisclosureAndUpdates(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if expanded {
+	if expanded.Peek() {
 		t.Fatal("native disclosure did not close")
 	}
-	v.Used.Amount = 20
-	v.Used.Text = "20"
+	next := v.Peek()
+	next.Used.Amount = 20
+	next.Used.Text = "20"
+	v.Set(next)
 	tt.Frame()
-	if expanded || !tt.HasText("20.0%") {
+	if expanded.Peek() || !tt.HasText("20.0%") {
 		t.Fatal("numeric update replaced presentation state")
 	}
 	if err := tt.Click("上下文"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !expanded || !tt.HasText("≈ 40") {
+	if !expanded.Peek() || !tt.HasText("≈ 40") {
 		t.Fatal("category values changed with observed usage")
 	}
-	v.CategoriesComparable = false
+	next = v.Peek()
+	next.CategoriesComparable = false
+	v.Set(next)
 	tt.Frame()
 	if !tt.HasText("分类与总量未对齐") || !tt.HasText("≈ 40") {
 		t.Fatal("incomparable estimates hidden or charted")
 	}
-	v.Used.Known = false
+	next = v.Peek()
+	next.Used.Known = false
+	v.Set(next)
 	tt.Frame()
 	if !tt.HasText("总量未知") || !tt.HasText("≈ 40") {
 		t.Fatal("unknown total removed independent categories")
@@ -176,12 +235,18 @@ func TestContextUsageIndependentEstimatesDisclosureAndUpdates(t *testing.T) {
 
 func TestUsageMeterTrackGeometryAndNativeRange(t *testing.T) {
 	for _, width := range []int{210, 390} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Width(float32(width)).Padding(12).Children(func() {
-				meter.UsageMeter(c, meter.UsageMeterOptions{Label: "Storage", Unit: "GB", Used: 6, Limit: 10, Segments: []meter.UsageSegment{{ID: "a", Label: "Long category label with wrapping", Value: 4, Color: meter.UsageColor(0)}, {ID: "b", Label: "Other", Value: 2, Color: meter.UsageColor(1)}}})
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(float32(width)), s.Padding(12)).Children(func() {
+				meter.UsageMeter(meter.UsageMeterOptions{
+					Label: "Storage", Unit: "GB", Used: 6, Limit: 10,
+					Segments: []meter.UsageSegment{
+						{ID: "a", Label: "Long category label with wrapping", Value: 4, Color: meter.UsageColor(0)},
+						{ID: "b", Label: "Other", Value: 2, Color: meter.UsageColor(1)},
+					},
+				})
 			})
-		}, 700, 500)
+		}, testkit.WithSize(700, 500), testkit.WithMode(theme.AppearanceLight))
+		tt := h.Tester
 		node, ok := tt.AccessByRole(ui.RoleMeter, "Storage · 60.0% · 剩余 4.0 GB")
 		if !ok {
 			t.Fatal("missing native meter metadata")
@@ -193,7 +258,7 @@ func TestUsageMeterTrackGeometryAndNativeRange(t *testing.T) {
 		img := tt.Image()
 		for _, sample := range []struct {
 			x     float32
-			color ui.Color
+			color s.Color
 		}{{.2, meter.UsageColor(0)}, {.5, meter.UsageColor(1)}, {.8, theme.Theme(false).Border}} {
 			r, g, bl, _ := img.At(int(b.X+b.W*sample.x), int(b.Y+b.H/2)).RGBA()
 			if uint8(r>>8) != sample.color.R || uint8(g>>8) != sample.color.G || uint8(bl>>8) != sample.color.B {
@@ -204,18 +269,26 @@ func TestUsageMeterTrackGeometryAndNativeRange(t *testing.T) {
 }
 
 func TestUsageMeterFloatingPointBreakdownAtLimit(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		meter.UsageMeter(c, meter.UsageMeterOptions{Used: .3, Limit: .3, Segments: []meter.UsageSegment{{ID: "a", Value: .1}, {ID: "b", Value: .2}}})
-	}, 320, 300)
+	h := testkit.New(t, func() {
+		meter.UsageMeter(meter.UsageMeterOptions{
+			Used: .3, Limit: .3,
+			Segments: []meter.UsageSegment{{ID: "a", Value: .1}, {ID: "b", Value: .2}},
+		})
+	}, testkit.WithSize(320, 300), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	if tt.HasText("用量未知") || tt.HasText("分类合计与总用量不一致") || !tt.HasText("100.0%") {
 		t.Fatal("floating point sum hid a known at-limit track")
 	}
 }
 
 func TestUsageMeterZeroDoesNotAcceptTinyNonzeroComposition(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		meter.UsageMeter(c, meter.UsageMeterOptions{Used: 0, Limit: 1e-12, Segments: []meter.UsageSegment{{ID: "a", Value: 1e-10}}})
-	}, 320, 300)
+	h := testkit.New(t, func() {
+		meter.UsageMeter(meter.UsageMeterOptions{
+			Used: 0, Limit: 1e-12,
+			Segments: []meter.UsageSegment{{ID: "a", Value: 1e-10}},
+		})
+	}, testkit.WithSize(320, 300), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	if !tt.HasText("分类合计与总用量不一致") || !tt.HasText("0.0%") {
 		t.Fatal("tiny nonzero composition fabricated a full bar for zero usage")
 	}

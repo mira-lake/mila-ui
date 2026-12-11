@@ -1,12 +1,14 @@
 package card
 
 import (
+	"slices"
+	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
-	"github.com/mira-lake/mila-ui/ui/badge"
-	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
@@ -28,23 +30,97 @@ const (
 )
 
 // ToolGroupState tracks one stage across streamed updates and navigation.
-// Keep one state for each stage's lifetime.
+// Keep one state for each stage's lifetime. A zero ToolGroupState is safe to
+// use outside a window and initializes its reactive signals lazily.
 type ToolGroupState struct {
-	core      cardcore.GroupState
-	bar       toolbar.State
-	filterBuf []cardcore.GroupFilter
-	ordered   []cardcore.OrderedFilter
-	items     []toolbar.Item
-	checked   []bool
-	badges    []badge.Options
-	groups    [1]toolbar.Group
+	mu          sync.Mutex
+	core        cardcore.GroupState
+	bar         toolbar.State
+	openSig     *ui.Signal[bool]
+	filterSig   *ui.Signal[string]
+	revSig      *ui.Signal[uint64]
+	filterBuf   []cardcore.GroupFilter
+	ordered     []cardcore.OrderedFilter
+	checkedSigs map[string]*ui.Signal[bool]
+}
+
+// NewToolGroupState constructs a ready-to-use ToolGroupState with initialized
+// reactive signals. Safe to call outside an active window.
+func NewToolGroupState() *ToolGroupState {
+	return &ToolGroupState{
+		bar:       *toolbar.NewState(),
+		openSig:   ui.NewSignal(false),
+		filterSig: ui.NewSignal(""),
+		revSig:    ui.NewSignal[uint64](0),
+	}
+}
+
+func (st *ToolGroupState) ensureOpenSigLocked() *ui.Signal[bool] {
+	if st.openSig == nil {
+		st.openSig = ui.NewSignal(st.core.Open)
+	}
+	return st.openSig
+}
+
+func (st *ToolGroupState) ensureFilterSigLocked() *ui.Signal[string] {
+	if st.filterSig == nil {
+		st.filterSig = ui.NewSignal(st.core.Filter())
+	}
+	return st.filterSig
+}
+
+func (st *ToolGroupState) ensureRevSigLocked() *ui.Signal[uint64] {
+	if st.revSig == nil {
+		st.revSig = ui.NewSignal[uint64](0)
+	}
+	return st.revSig
+}
+
+func (st *ToolGroupState) ensureOpenSig() *ui.Signal[bool] {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.ensureOpenSigLocked()
+}
+
+func (st *ToolGroupState) ensureFilterSig() *ui.Signal[string] {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.ensureFilterSigLocked()
+}
+
+func (st *ToolGroupState) ensureRevSig() *ui.Signal[uint64] {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.ensureRevSigLocked()
+}
+
+// IsOpen reports whether the tool group is currently expanded and registers a
+// reactive dependency on the first tracked read. Safe on nil or outside a window.
+func (st *ToolGroupState) IsOpen() bool {
+	if st == nil {
+		return false
+	}
+	return st.ensureOpenSig().Get()
+}
+
+// SetOpen updates whether the tool group should be expanded. Safe on nil or
+// outside a window.
+func (st *ToolGroupState) SetOpen(open bool) {
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	sig := st.ensureOpenSigLocked()
+	st.mu.Unlock()
+	sig.Set(open)
 }
 
 // Close dismisses the category overflow menu. Hosts can call it before
 // unmounting and reuse the state with its disclosure and filter preserved.
-func (s *ToolGroupState) Close() {
-	if s != nil {
-		s.bar.Close()
+// Safe on nil or outside a window.
+func (st *ToolGroupState) Close() {
+	if st != nil {
+		st.bar.Close()
 	}
 }
 
@@ -52,182 +128,604 @@ func (s *ToolGroupState) Close() {
 // FollowingText becomes true when user-facing assistant prose arrives after
 // the stage. Reading protects an expanded child. Reveal brings an actionable
 // request or newly opened result into view and protects it while outstanding.
+// Reactive *Func overrides take precedence over their static counterparts and
+// never fall back to static values when returning nil.
 type ToolGroupOptions struct {
+	// StateFunc optionally supplies the active *ToolGroupState reactively when
+	// non-nil, overriding the state argument passed to ToolGroup. Returning nil
+	// hides the group without falling back to state.
+	StateFunc func() *ToolGroupState
+
 	Header ToolCallOptions
 	// Style selects unified-container (ToolGroupContained, default) or
 	// separated-cards (ToolGroupSeparated) framing.
-	Style ToolGroupStyle
+	Style     ToolGroupStyle
+	StyleFunc func() ToolGroupStyle
 	// FailureText optionally surfaces a localized failure summary (such as
 	// "1 failed") in danger ink on the collapsed header and tints the settled
 	// group dot red without framing the whole group header in red.
-	FailureText                    string
-	FollowingText, Reading, Reveal bool
+	FailureText       string
+	FailureTextFunc   func() string
+	FollowingText     bool
+	FollowingTextFunc func() bool
+	Reading           bool
+	ReadingFunc       func() bool
+	Reveal            bool
+	RevealFunc        func() bool
 	// RevealIDs contains stable row IDs currently requesting attention.
 	// Newly arrived IDs open the group. Includes admits those rows through
 	// the current filter until the reader next changes it.
-	RevealIDs []string
-	Rows      func()
+	RevealIDs     []string
+	RevealIDsFunc func() []string
+	Rows          func()
+	RowsFunc      func() func()
 	// Filters are nonempty categories in host-defined display order. Rows
 	// uses state.Includes for each chronological row.
-	Filters                []ToolGroupFilter
-	FilterLabel, MoreLabel string
-}
-
-type groupRailPainter struct {
-	contained, compact, rtl bool
-	ink                     ui.Color
-	draw                    func(*ui.Painter, ui.Rect)
+	Filters         []ToolGroupFilter
+	FiltersFunc     func() []ToolGroupFilter
+	FilterLabel     string
+	FilterLabelFunc func() string
+	MoreLabel       string
+	MoreLabelFunc   func() string
+	// Disabled makes the group, its header disclosure, and its category filters unavailable.
+	Disabled     bool
+	DisabledFunc func() bool
 }
 
 // ToolGroup presents a parent heading and chronological child rows.
 // A new stage opens as rows arrive and folds once when the next prose starts.
 // A manually reopened group, an active reader or an outstanding request keeps
-// its place when that boundary is crossed. If state is nil, ToolGroup returns
-// the zero ui.Element.
-func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Element {
-	if state == nil {
+// its place when that boundary is crossed. If state is nil and StateFunc is
+// nil, ToolGroup returns the zero ui.Element.
+func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
+	if state == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
-	root := ui.Column(c).Role(ui.RoleGroup).FillWidth().MinWidth(0)
-	coreFilters := state.copyCoreFilters(o.Filters)
-	syncRes := state.core.Sync(cardcore.GroupSyncInput{
-		FollowingText: o.FollowingText,
-		Reading:       o.Reading,
-		Reveal:        o.Reveal,
-		MoreOpen:      state.bar.MoreOpen,
-		Unavailable:   root.IsDisabled() || c.WindowHidden(),
-		RevealIDs:     o.RevealIDs,
-		Filters:       coreFilters,
-	})
-	if syncRes.CloseOverflow {
-		state.Close()
-	}
-	activity := watchToolCallMotion(c, root, o.Header.ReduceMotion)
-	target, motion := float32(0), groupCloseMotion
-	if state.core.Open {
-		target, motion = 1, groupOpenMotion
-	}
-	instant := activity.paused()
-	var progress float32
-	if instant {
-		progress = root.Jump("disclosure", target)
+	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	var (
+		stateVersioned       ui.Reader[versionedOwner[*ToolGroupState]]
+		stateReader          ui.Reader[*ToolGroupState]
+		actionOwnerVersioned ui.Reader[versionedOwner[actionOwnerKey]]
+	)
+	if o.StateFunc != nil {
+		stateVersioned = newVersionedOwner(o.StateFunc)
+		stateReader = ui.NewMemo(func() *ToolGroupState { return stateVersioned.Get().val })
+		actionOwnerVersioned = newVersionedOwner(func() actionOwnerKey {
+			return actionOwnerKey{group: stateVersioned.Get().val}
+		})
 	} else {
-		progress = root.AnimateTo("disclosure", target, motion)
+		stateVersioned = staticVersionedOwner(state)
+		stateReader = ui.NewSignal(state)
+		actionOwnerVersioned = staticVersionedOwner(actionOwnerKey{group: state})
 	}
-	state.core.SettleFold(progress)
-	tok := theme.TokensOf(c)
-	panelVisible := o.Rows != nil && (state.core.Open || progress > 0)
-	frameFill := tok.Surface.Base
-	containerFill := tok.Surface.Subtle
-	if tok.Traits.FlatRestingSurfaces {
-		containerFill = tok.Surface.Base
+
+	readStyle, styleDyn := optToolGroupStyle(o.Style, o.StyleFunc)
+	readFailureText, _ := optString(o.FailureText, o.FailureTextFunc)
+	readFollowingText, _ := optBool(o.FollowingText, o.FollowingTextFunc)
+	readReading, _ := optBool(o.Reading, o.ReadingFunc)
+	readReveal, _ := optBool(o.Reveal, o.RevealFunc)
+	readRevealIDs, _ := optStringSlice(o.RevealIDs, o.RevealIDsFunc)
+	readRows, rowsDyn := optSlotFunc(o.Rows, o.RowsFunc)
+	readFilters, _ := optFilters(o.Filters, o.FiltersFunc)
+	readFilterLabel, _ := optString(o.FilterLabel, o.FilterLabelFunc)
+	readMoreLabel, _ := optString(o.MoreLabel, o.MoreLabelFunc)
+	readGroupDis, groupDisDyn := optBool(o.Disabled, o.DisabledFunc)
+	readHeaderDis, headerDisDyn := optBool(o.Header.Disabled, o.Header.DisabledFunc)
+	readHeaderBusy, _ := optBool(o.Header.Busy, o.Header.BusyFunc)
+	readHeaderAttention, _ := optBool(o.Header.Attention, o.Header.AttentionFunc)
+	readHeaderStatusColor, _ := optColor(o.Header.StatusColor, o.Header.StatusColorFunc)
+	reduced := combineReduce(o.Header.ReduceMotion, o.Header.ReduceMotionFunc)
+
+	disOptDyn := groupDisDyn || headerDisDyn
+	staticDisabled := o.Disabled || o.Header.Disabled
+	readOwnDisabled := func() bool { return readGroupDis() || readHeaderDis() }
+
+	root := ui.Column().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+	).Role(ui.RoleGroup)
+	if o.StateFunc != nil {
+		root.Hidden(func() bool { return stateReader.Get() == nil })
 	}
-	containerEdge := tok.PanelBorder()
-	if o.Header.Attention && !state.core.Open {
-		// Once open, the pending request card inside leads the emphasis.
-		containerEdge = tok.Status.Warning.Border
+	if disOptDyn {
+		root.AccessDisabled(readOwnDisabled)
+	} else if staticDisabled {
+		root.AccessDisabled(true)
 	}
-	groupW := resolveAvailableWidth(c, root)
-	compactGroup := cardcore.IsNarrowGroup(groupW)
+
+	probe := attachHostProbe(root, nil)
+	tokens := probe.Tokens()
+	dirReader := watchElementDir(c, root)
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+	inView := root.InView(ui.InViewOptions{})
+	ambientPace := motion.PaceOf(motion.CadenceAmbient)
+	interactivePace := motion.PaceOf(motion.CadenceInteractive)
+
+	ownDisReader := ui.NewMemo(readOwnDisabled)
+	syncDisabled := func() bool {
+		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled()
+	}
+	syncUnavailable := func() bool {
+		return syncDisabled() || winHidden.Peek()
+	}
+
+	env := toolCallActivityEnv{
+		c:               c,
+		tokens:          tokens,
+		reduced:         reduced,
+		ownDisabled:     ownDisReader,
+		syncDisabled:    syncDisabled,
+		inView:          inView,
+		winHidden:       winHidden,
+		winActive:       winActive,
+		ambientPace:     ambientPace,
+		interactivePace: interactivePace,
+	}
+
+	// Sync cardcore.GroupState reactively inside a Watch (apply runs outside owned scope).
+	type groupSyncSnap struct {
+		st            *ToolGroupState
+		open          bool
+		followingText bool
+		reading       bool
+		reveal        bool
+		moreOpen      bool
+		unavailable   bool
+		revealIDs     []string
+		filters       []ToolGroupFilter
+	}
+	ui.WatchFunc(func() groupSyncSnap {
+		st := stateReader.Get()
+		if st == nil {
+			return groupSyncSnap{}
+		}
+		return groupSyncSnap{
+			st:            st,
+			open:          st.ensureOpenSig().Get(),
+			followingText: readFollowingText(),
+			reading:       readReading(),
+			reveal:        readReveal(),
+			moreOpen:      st.bar.IsMoreOpen(),
+			unavailable:   ownDisReader.Get() || winHidden.Get(),
+			revealIDs:     readRevealIDs(),
+			filters:       readFilters(),
+		}
+	}, func(in, prev groupSyncSnap) {
+		if !alive || in.st == nil {
+			return
+		}
+		st := in.st
+		st.mu.Lock()
+		prevFilter := st.core.Filter()
+		st.core.Open = in.open
+		coreFilters := st.copyCoreFiltersLocked(in.filters)
+		syncRes := st.core.Sync(cardcore.GroupSyncInput{
+			FollowingText: in.followingText,
+			Reading:       in.reading,
+			Reveal:        in.reveal,
+			MoreOpen:      in.moreOpen,
+			Unavailable:   in.unavailable,
+			RevealIDs:     in.revealIDs,
+			Filters:       coreFilters,
+		})
+		nextOpen := st.core.Open
+		nextFilter := st.core.Filter()
+		openSig := st.ensureOpenSigLocked()
+		filterSig := st.ensureFilterSigLocked()
+		revSig := st.ensureRevSigLocked()
+		st.mu.Unlock()
+
+		if syncRes.CloseOverflow {
+			st.Close()
+		}
+		revealChanged := !slices.Equal(in.revealIDs, prev.revealIDs)
+		st.syncCheckedSigs(in.filters)
+
+		if openSig.Peek() != nextOpen {
+			openSig.Set(nextOpen)
+		}
+		if filterSig.Peek() != nextFilter {
+			filterSig.Set(nextFilter)
+		}
+		if nextFilter != prevFilter || (revealChanged && nextFilter != "") {
+			revSig.Set(revSig.Peek() + 1)
+		}
+	}, nil)
+
+	openMemo := ui.NewMemo(func() bool {
+		st := stateReader.Get()
+		return st != nil && st.IsOpen()
+	})
+	openSigVersioned := newVersionedOwner(func() *ui.Signal[bool] {
+		st := stateVersioned.Get().val
+		if st == nil {
+			return nil
+		}
+		return st.ensureOpenSig()
+	})
+	openSigReader := ui.NewMemo(func() *ui.Signal[bool] {
+		return openSigVersioned.Get().val
+	})
+
+	initProgress := float32(0)
+	if ui.Untrack(openMemo.Get) {
+		initProgress = 1
+	}
+	progressAnim := ui.NewAnimated(initProgress, groupOpenMotion)
+	ui.OnCleanup(progressAnim.Stop)
+
+	var snapPanelHeight func()
+	var panelHeightActive func() bool
+	groupDisWatch := newSyncDisableWatcher(
+		&alive,
+		func() bool {
+			if !ui.Untrack(progressAnim.Settled) {
+				return true
+			}
+			return panelHeightActive != nil && panelHeightActive()
+		},
+		syncDisabled,
+		func() {
+			snapAnimated(progressAnim, progressAnim.Target())
+			if snapPanelHeight != nil {
+				snapPanelHeight()
+			}
+		},
+	)
+
+	type progIn struct {
+		open    bool
+		instant bool
+	}
+	progInit := false
+	ui.Watch(func() progIn {
+		return progIn{
+			open:    openMemo.Get(),
+			instant: env.paused(),
+		}
+	}, func(in, _ progIn) {
+		if !alive {
+			return
+		}
+		target, anim := float32(0), groupCloseMotion
+		if in.open {
+			target, anim = 1, groupOpenMotion
+		}
+		if !progInit || in.instant || syncDisabled() {
+			progInit = true
+			snapAnimated(progressAnim, target)
+			return
+		}
+		if progressAnim.Target() != target || (ui.Untrack(progressAnim.Settled) && progressAnim.Peek() != target) {
+			progressAnim.Animate(target, anim)
+			groupDisWatch.Start()
+		}
+	})
+
+	// Clear active category filter once a fold finishes at progress == 0.
+	type settleIn struct {
+		st       *ToolGroupState
+		open     bool
+		progress float32
+	}
+	ui.Watch(func() settleIn {
+		return settleIn{
+			st:       stateReader.Get(),
+			open:     openMemo.Get(),
+			progress: progressAnim.Get(),
+		}
+	}, func(in, _ settleIn) {
+		if !alive || in.st == nil || in.open || in.progress != 0 {
+			return
+		}
+		st := in.st
+		st.mu.Lock()
+		prevFilter := st.core.Filter()
+		st.core.SettleFold(0)
+		nextFilter := st.core.Filter()
+		filterSig := st.ensureFilterSigLocked()
+		revSig := st.ensureRevSigLocked()
+		st.mu.Unlock()
+		if prevFilter != nextFilter {
+			st.reconcileCheckedSigs()
+			if filterSig.Peek() != nextFilter {
+				filterSig.Set(nextFilter)
+			}
+			revSig.Set(revSig.Peek() + 1)
+		}
+	})
+
+	panelVisibleMemo := ui.NewMemo(func() bool {
+		return readRows().fn != nil && (openMemo.Get() || progressAnim.Get() > 0)
+	})
+
+	rootSize := root.Size()
+	compactGroupMemo := ui.NewMemo(func() bool {
+		return cardcore.IsNarrowGroup(resolveAvailableWidth(c, rootSize))
+	})
+
+	hasFiltersEver := len(o.Filters) > 0 || o.FiltersFunc != nil
+
 	renderHeader := func() ui.Element {
-		var filters func()
-		if len(o.Filters) != 0 {
-			label, more := o.FilterLabel, o.MoreLabel
-			filters = func() { state.renderFilters(c, root, coreFilters, label, more, compactGroup) }
+		headerOpts := o.Header
+		// When open and busy, visible child invocations own running motion;
+		// keep aggregate status readable in info text ink while preserving Busy.
+		headerOpts.StatusColorFunc = func() s.Color {
+			if openMemo.Get() && readHeaderBusy() {
+				return tokens.Get().Status.Info.Text
+			}
+			return readHeaderStatusColor()
 		}
-		header := o.Header
-		suppressBusyVisual := state.core.Open && header.Busy
-		if suppressBusyVisual {
-			// The visible invocations own the motion. Keep the aggregate
-			// status readable even when a filter hides the running rows while
-			// preserving header.Busy as execution truth.
-			header.StatusColor = tok.Status.Info.Text
+		var filtersSlot func()
+		if hasFiltersEver {
+			filtersSlot = func() {
+				mountToolGroupFilters(
+					stateReader, readFilters, readFilterLabel, readMoreLabel,
+					compactGroupMemo, tokens, syncUnavailable,
+					reduced.Get, readOwnDisabled, disOptDyn, staticDisabled,
+				)
+			}
 		}
-		mode := cardcore.HeadGroupContained
-		if o.Style == ToolGroupSeparated {
-			mode = cardcore.HeadGroupSeparated
+		modeFn := func() cardcore.HeadMode {
+			if readStyle() == ToolGroupSeparated {
+				return cardcore.HeadGroupSeparated
+			}
+			return cardcore.HeadGroupContained
 		}
-		layout := toolHeadLayout{mode: mode, suppressBusy: suppressBusyVisual, failureText: o.FailureText, filters: filters}
-		_, head, _ := toolCallHeader(c.Key("head"), root, ui.Element{}, &state.core.Open, header, progress, layout, tok, activity)
+		_, head := buildToolCallHeader(toolCallHeaderParams{
+			c:                    c,
+			hasStateOwner:        true,
+			activityOnParent:     false,
+			expandedReader:       openSigReader,
+			expandedVersioned:    openSigVersioned,
+			actionOwnerVersioned: actionOwnerVersioned,
+			canEverDisclose:      true,
+			openness:             progressAnim,
+			mode:                 cardcore.HeadGroupContained,
+			modeFunc:             modeFn,
+			suppressBusy:         func() bool { return openMemo.Get() && readHeaderBusy() },
+			failureText:          readFailureText,
+			hasFilters:           hasFiltersEver,
+			filters:              filtersSlot,
+			o:                    headerOpts,
+			env:                  env,
+			ownDisabled:          readOwnDisabled,
+			disOptDyn:            disOptDyn,
+		})
 		return head
 	}
+
 	renderPanel := func(head ui.Element, contained bool) {
-		// The gap belongs to the moving panel. At zero height the next
-		// paragraph lands at its final baseline without a last-frame hop.
-		panel := ui.Column(c.Key("panel")).FillWidth().MinWidth(0).Shrink(0).ClipY()
-		if !state.core.Open && panel.FocusWithin() {
-			head.Focus()
-		}
-		if !panelVisible {
-			panel.Jump("height", 0)
-			panel.Hidden(true)
-			return
-		}
-		panel.Disabled(!state.core.Open).DimDisabled(false).AccessHidden(!state.core.Open)
-		railInk := tok.Border.Hairline
-		rtl := c.Direction() == ui.RightToLeft
-		panel.Children(func() {
-			rows := ui.Column(c.Key("rows")).FillWidth().MinWidth(0).Shrink(0)
-			top, end, bottom, start, gap := cardcore.GroupRowsPadding(contained, compactGroup)
-			rows.Padding(top, end, bottom).PaddingStart(start).Gap(gap)
-			// Draw a quiet vertical tree rail aligned beneath the parent header's
-			// leading icon center at desktop widths, tightened on narrow viewports
-			// to avoid nested double-indentation on child cards.
-			rp := ui.Local(rows, "rail-painter", func() groupRailPainter { return groupRailPainter{} })
-			rp.contained = contained
-			rp.compact = compactGroup
-			rp.rtl = rtl
-			rp.ink = railInk
-			if rp.draw == nil {
-				rp.draw = func(p *ui.Painter, r ui.Rect) {
-					rx, ry, rw, rh, ok := cardcore.GroupRailRect(r.X, r.Y, r.W, r.H, rp.contained, rp.compact, rp.rtl)
-					if !ok {
-						return
-					}
-					p.Fill(ui.Rect{X: rx, Y: ry, W: rw, H: rh}, rp.ink, .5)
-				}
-			}
-			rows.Draw(rp.draw)
-			rows.Children(o.Rows)
-			natural := rows.LayoutBounds().H
-			if instant || state.core.Open && progress == 1 && panel.Settled("height") {
-				// At rest the rows own layout, including streamed output and wrapping.
-				panel.Jump("height", natural)
+		panel := ui.Column().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.NoShrink(true),
+			s.Overflow(s.ClipY),
+		).DimDisabled(false).
+			AccessHidden(func() bool { return !openMemo.Get() }).
+			Hidden(func() bool { return !panelVisibleMemo.Get() })
+
+		// Return keyboard focus to the header when folded while focus is inside rows.
+		var hadFocusInPanel bool
+		ui.Watch(func() [2]bool {
+			return [2]bool{!openMemo.Get(), panel.FocusWithin()}
+		}, func(next, prev [2]bool) {
+			closed, inPanel := next[0], next[1]
+			wasClosed := prev[0]
+			if !closed {
+				hadFocusInPanel = inPanel
 				return
 			}
-			// Animate actual occupied space. A long output arriving during a fold
-			// must not multiply the partially revealed height or shift the prose.
-			height, jumpNatural := cardcore.GroupPanelHeightTarget(state.core.Open, progress, natural)
-			if jumpNatural {
-				panel.Jump("height", natural)
-			}
-			panel.Height(panel.AnimateTo("height", height, motion))
-			if opacity, apply := cardcore.GroupPanelOpacity(progress); apply {
-				rows.Opacity(opacity)
+			if !wasClosed && (inPanel || hadFocusInPanel) {
+				hadFocusInPanel = false
+				if alive && head.Valid() && !syncUnavailable() {
+					head.Focus()
+				}
 			}
 		})
-	}
-	return root.Children(func() {
-		frame := ui.Column(c.Key("frame")).FillWidth().MinWidth(0).Radius(tok.Radius.Card).Border(1, containerEdge)
-		activity.observe(c, root, frame)
-		if o.Style == ToolGroupSeparated {
-			var head ui.Element
-			frame.Background(frameFill).Children(func() {
-				head = renderHeader()
+		panel.Disabled(func() bool { return !openMemo.Get() })
+
+		heightAnim := ui.NewAnimated(0, groupOpenMotion)
+		ui.OnCleanup(heightAnim.Stop)
+
+		var rows ui.Element
+		panel.Children(func() {
+			rows = ui.Column().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.NoShrink(true),
+				s.Dynamic(func() s.Attr {
+					top, end, bottom, start, gap := cardcore.GroupRowsPadding(contained, compactGroupMemo.Get())
+					return s.Of(
+						s.Padding(top, end, bottom, start),
+						s.PaddingStart(start),
+						s.PaddingEnd(end),
+						s.Gap(gap),
+					)
+				}),
+				ui.LiveOpacity(func() float32 {
+					if op, apply := cardcore.GroupPanelOpacity(progressAnim.Get()); apply {
+						return op
+					}
+					return 1
+				}),
+			)
+			rows.Draw(func(p *ui.Painter, r ui.Rect) {
+				rx, ry, rw, rh, ok := cardcore.GroupRailRect(
+					r.X, r.Y, r.W, r.H,
+					contained,
+					compactGroupMemo.Peek(),
+					dirReader.Peek() == ui.RightToLeft,
+				)
+				if !ok {
+					return
+				}
+				tok := resolvePaintTokens(p.Theme(), tokens.Peek())
+				ink := resolvePainterColor(p, tok, tok.Border.Hairline)
+				p.Fill(ui.Rect{X: rx, Y: ry, W: rw, H: rh}, ink, .5)
 			})
-			renderPanel(head, false)
-			return
-		}
-		frame.Clip().Background(containerFill).Children(func() {
-			var head ui.Element
-			headBar := ui.Column(c.Key("head-bar")).FillWidth().MinWidth(0).Background(frameFill)
-			if panelVisible {
-				headBar.BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline)
+			ui.Watch(func() [2]any { return [2]any{tokens.Get(), dirReader.Get()} }, func(_, _ [2]any) {
+				if alive && rows.Valid() {
+					rows.Repaint()
+				}
+			})
+			rows.Children(func() {
+				mountVersionedSlot(readRows, rowsDyn)
+			})
+		})
+
+		rowsSize := rows.Size()
+		panelHeightActive = func() bool { return !ui.Untrack(heightAnim.Settled) }
+		snapPanelHeight = func() {
+			if !ui.Untrack(panelVisibleMemo.Get) {
+				snapAnimated(heightAnim, 0)
+				return
 			}
-			headBar.Children(func() {
-				head = renderHeader()
-			})
-			renderPanel(head, true)
+			if ui.Untrack(openMemo.Get) {
+				snapAnimated(heightAnim, rowsSize.Peek().Height)
+			} else {
+				snapAnimated(heightAnim, 0)
+			}
+		}
+		ui.OnCleanup(func() {
+			panelHeightActive = nil
+			snapPanelHeight = nil
+		})
+		type heightIn struct {
+			visible  bool
+			open     bool
+			progress float32
+			natural  float32
+			instant  bool
+		}
+		ui.Watch(func() heightIn {
+			return heightIn{
+				visible:  panelVisibleMemo.Get(),
+				open:     openMemo.Get(),
+				progress: progressAnim.Get(),
+				natural:  rowsSize.Get().Height,
+				instant:  env.paused(),
+			}
+		}, func(in, _ heightIn) {
+			if !alive {
+				return
+			}
+			if !in.visible {
+				snapAnimated(heightAnim, 0)
+				return
+			}
+			if in.instant || syncDisabled() || (in.open && in.progress == 1 && ui.Untrack(heightAnim.Settled)) {
+				snapAnimated(heightAnim, in.natural)
+				return
+			}
+			targetH, jumpNatural := cardcore.GroupPanelHeightTarget(in.open, in.progress, in.natural)
+			if jumpNatural {
+				snapAnimated(heightAnim, in.natural)
+			}
+			anim := groupCloseMotion
+			if in.open {
+				anim = groupOpenMotion
+			}
+			if heightAnim.Target() != targetH || (ui.Untrack(heightAnim.Settled) && heightAnim.Peek() != targetH) {
+				heightAnim.Animate(targetH, anim)
+				groupDisWatch.Start()
+			}
+		})
+
+		panel.Style(s.Height(func() s.Length {
+			if !panelVisibleMemo.Get() {
+				return s.Px(0)
+			}
+			if openMemo.Get() && progressAnim.Get() == 1 && heightAnim.Settled() {
+				return s.Auto
+			}
+			return s.Px(heightAnim.Get())
+		}))
+	}
+
+	root.Children(func() {
+		outer := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
+		if disOptDyn {
+			outer.Disabled(readOwnDisabled)
+		} else if staticDisabled {
+			outer.Disabled(true)
+		}
+		outer.Children(func() {
+			buildVariant := func(separated bool) {
+				frame := ui.Column().Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.BorderWidth(1),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						edge := tok.PanelBorder()
+						if readHeaderAttention() && !openMemo.Get() {
+							edge = tok.Status.Warning.Border
+						}
+						bg := tok.Surface.Base
+						if !separated {
+							bg = tok.Surface.Subtle
+							if tok.Traits.FlatRestingSurfaces {
+								bg = tok.Surface.Base
+							}
+						}
+						attrs := []s.Attr{
+							s.Radius(tok.Radius.Card),
+							s.BorderColor(edge),
+							s.Background(bg),
+						}
+						if !separated {
+							attrs = append(attrs, s.Overflow(s.Clip))
+						}
+						return s.Of(attrs...)
+					}),
+				)
+				if separated {
+					var head ui.Element
+					frame.Children(func() {
+						head = renderHeader()
+					})
+					renderPanel(head, false)
+					return
+				}
+				frame.Children(func() {
+					var head ui.Element
+					headBar := ui.Column().Style(
+						s.Width(s.Fill),
+						s.MinWidth(0),
+						s.Dynamic(func() s.Attr {
+							tok := tokens.Get()
+							attrs := []s.Attr{s.Background(tok.Surface.Base)}
+							if panelVisibleMemo.Get() {
+								attrs = append(attrs, s.BorderWidth(0, 0, 1, 0), s.BorderColor(tok.Border.Hairline))
+							} else {
+								attrs = append(attrs, s.BorderWidth(0))
+							}
+							return s.Of(attrs...)
+						}),
+					)
+					headBar.Children(func() {
+						head = renderHeader()
+					})
+					renderPanel(head, true)
+				})
+			}
+
+			if styleDyn {
+				ui.Show(func() bool { return readStyle() == ToolGroupSeparated }, func() {
+					buildVariant(true)
+				}, func() {
+					buildVariant(false)
+				})
+			} else {
+				buildVariant(o.Style == ToolGroupSeparated)
+			}
 		})
 	})
+
+	return root
 }

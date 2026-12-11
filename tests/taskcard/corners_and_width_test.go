@@ -8,7 +8,9 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
@@ -18,12 +20,12 @@ import (
 func TestSentTaskCardNonFiniteMaxWidthFallback(t *testing.T) {
 	badVals := []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1)), 0, -40}
 	for _, bad := range badVals {
-		var bounds ui.Rect
-		state := taskcard.State{Expanded: true}
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				bounds = taskcard.Card(c, &state, taskcard.Options{
+		var cardEl ui.Element
+		state := taskcard.NewState()
+		state.SetExpanded(true)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				cardEl = taskcard.Card(state, taskcard.Options{
 					Side:         taskcard.Sent,
 					Style:        card.ToolCallOutlined,
 					ToolName:     "Dispatch",
@@ -31,11 +33,12 @@ func TestSentTaskCardNonFiniteMaxWidthFallback(t *testing.T) {
 					ReduceMotion: true,
 					Attempt:      taskcard.Attempt{Title: "Implement fix", Instruction: "Run tests"},
 					Observation:  taskcard.Observation{Phase: taskcard.Dispatched},
-				}).Bounds()
+				})
 			})
-		}, 480, 320)
-		tt.Frame()
-		_ = tt.Image()
+		}, testkit.WithSize(480, 320), testkit.WithMode(theme.AppearanceLight))
+		h.Frame()
+		_ = h.Image()
+		bounds := cardEl.Bounds()
 		if math.IsNaN(float64(bounds.W)) || math.IsInf(float64(bounds.W), 0) || bounds.W < 200 ||
 			math.IsNaN(float64(bounds.H)) || math.IsInf(float64(bounds.H), 0) || bounds.H <= 0 {
 			t.Fatalf("sent TaskCard MaxWidth=%v produced invalid bounds %+v", bad, bounds)
@@ -56,28 +59,25 @@ func TestTaskCardConcentricInnerCorners(t *testing.T) {
 	t.Run("sent card lower body corner", func(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		tok := app.Tokens()
-		state := taskcard.State{Expanded: true}
-		var cardBounds ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
-			ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
-				cardBounds = taskcard.Card(c, &state, taskcard.Options{
+		state := taskcard.NewState()
+		state.SetExpanded(true)
+		var cardEl ui.Element
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
+				cardEl = taskcard.Card(state, taskcard.Options{
 					Side:         taskcard.Sent,
 					Style:        card.ToolCallOutlined,
 					ToolName:     "Dispatch",
 					ReduceMotion: true,
 					Attempt:      taskcard.Attempt{Title: "Concentric check", Instruction: "Body text"},
 					Observation:  taskcard.Observation{Phase: taskcard.Returned},
-				}).Bounds()
+				})
 			})
-		}, 420, 320)
-		tt.Frame()
-		img := tt.Image()
+		}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight))
+		h.Frame()
+		cardBounds := cardEl.Bounds()
+		img := h.Image()
 
-		// For outer RadiusCard=8 with 1 DIP border, inner body starts at (X+1, Y+H-1)
-		// with concentric innerRadius=7. At pixel (X+3, Y+H-2), distance to the 7-DIP
-		// arc center (X+8, Y+H-8) is sqrt(4.5^2+5.5^2)=7.11 > 7 (outside curve, so
-		// blended rather than solid Surface.Inset; old literal 6-DIP radius gave dist 5.70 < 6).
 		inset := color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: tok.Surface.Inset.A}
 		arcPixel := img.RGBAAt(int(cardBounds.X)+3, int(cardBounds.Y+cardBounds.H)-2)
 		if arcPixel == inset {
@@ -92,43 +92,42 @@ func TestTaskCardConcentricInnerCorners(t *testing.T) {
 	t.Run("ordinary card header trigger matches NestedRadius focus geometry", func(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		tok := app.Tokens()
-		state := taskcard.State{Expanded: false}
-		var cardBounds ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
-			ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
-				cardBounds = taskcard.Card(c, &state, taskcard.Options{
+		state := taskcard.NewState()
+		var cardEl ui.Element
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
+				cardEl = taskcard.Card(state, taskcard.Options{
 					Side:         taskcard.Sent,
 					ReduceMotion: true,
 					Attempt:      taskcard.Attempt{Title: "Received task", Instruction: "Details"},
 					Observation:  taskcard.Observation{Phase: taskcard.Dispatched},
-				}).Bounds()
+				})
 			})
-		}, 420, 200)
-		tt.Frame()
-		tt.Key(0, ui.KeyTab)
-		if !tt.Focused("Received task") {
+		}, testkit.WithSize(420, 200), testkit.WithMode(theme.AppearanceLight))
+		h.Frame()
+		cardBounds := cardEl.Bounds()
+		h.Key(0, ui.KeyTab)
+		if !h.Focused("Received task") {
 			t.Fatal("Tab did not focus ordinary TaskCard trigger")
 		}
-		actualCorner := cropRGBA(tt.Image(), int(cardBounds.X)-2, int(cardBounds.Y)-2, 16, 16)
+		actualCorner := cropRGBA(h.Image(), int(cardBounds.X)-2, int(cardBounds.Y)-2, 16, 16)
 
 		renderRef := func(radius float32) []byte {
-			var b ui.Rect
-			refTT := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
-					panel := ui.Column(c).Width(cardBounds.W).Height(cardBounds.H)
-					tok.ApplyPanel(panel)
+			var panelEl ui.Element
+			refH := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
+					panel := ui.Column().Style(s.Width(cardBounds.W), s.Height(cardBounds.H), tok.PanelStyle())
 					panel.Children(func() {
-						trig := ui.ButtonBase(c).FillWidth().MinHeight(40).Radius(radius).Label("Ref")
+						trig := ui.ButtonBase().Label("Ref").Style(s.Width(s.Fill), s.MinHeight(40), s.Radius(radius))
 						tok.ConfigureFocusRing(trig, false)
 					})
-					b = panel.Bounds()
+					panelEl = panel
 				})
-			}, 420, 200)
-			refTT.Frame()
-			refTT.Key(0, ui.KeyTab)
-			return cropRGBA(refTT.Image(), int(b.X)-2, int(b.Y)-2, 16, 16)
+			}, testkit.WithSize(420, 200), testkit.WithMode(theme.AppearanceLight))
+			refH.Frame()
+			b := panelEl.Bounds()
+			refH.Key(0, ui.KeyTab)
+			return cropRGBA(refH.Image(), int(b.X)-2, int(b.Y)-2, 16, 16)
 		}
 
 		wantCorner := renderRef(theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase))
@@ -151,42 +150,47 @@ func TestSentToolCallColumnAlignment(t *testing.T) {
 }
 
 func checkSentColumns(t *testing.T, mode theme.AppearanceMode, dir ui.Direction) {
-	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 	for _, observation := range []taskcard.Observation{
 		{Phase: taskcard.Returned},
 		{Phase: taskcard.Returned, Unread: true},
 		{Phase: taskcard.Returned, Unread: true, Attention: true},
 		{Phase: taskcard.Dispatched, Unread: true, Attention: true},
 	} {
-		var state taskcard.State
-		var open bool
+		state := taskcard.NewState()
+		openSig := ui.NewSignal(false)
 		var got taskcard.Intent
-		var rows [2]ui.Rect
-		width := 580
+		var rowEls [2]ui.Element
+		width := float32(580)
 		if observation.Phase == taskcard.Dispatched {
 			width = 344
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(appearance.Theme)
-			ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
-				ref := card.ToolCallOptions{Name: "Read", Status: "Done", Succeeded: true, Style: card.ToolCallOutlined, ReduceMotion: true, Detail: func() { ui.Text(c, "File") }}
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
+				ref := card.ToolCallOptions{Name: "Read", Status: "Done", Succeeded: true, Style: card.ToolCallOutlined, ReduceMotion: true, Detail: func() { ui.Text("File") }}
 				if observation.Phase == taskcard.Dispatched {
 					ref.Succeeded = false
 					ref.StatusIcon = icons.Circle()
 				}
-				rows[0] = card.ToolCall(c.Key("read"), &open, ref).Bounds()
-				rows[1] = taskcard.Card(c.Key("dispatch"), &state, taskcard.Options{ToolName: "Dispatch task", Style: card.ToolCallOutlined, ReduceMotion: true, Attempt: taskcard.Attempt{ID: "attempt", TaskID: "task", TargetID: "target", Title: "Review"}, Observation: observation, Actions: taskcard.Actions{Session: "Open session", OnIntent: func(intent taskcard.Intent) { got = intent }}}).Bounds()
+				rowEls[0] = card.ToolCall(openSig, ref)
+				rowEls[1] = taskcard.Card(state, taskcard.Options{
+					ToolName:     "Dispatch task",
+					Style:        card.ToolCallOutlined,
+					ReduceMotion: true,
+					Attempt:      taskcard.Attempt{ID: "attempt", TaskID: "task", TargetID: "target", Title: "Review"},
+					Observation:  observation,
+					Actions:      taskcard.Actions{Session: "Open session", OnIntent: func(intent taskcard.Intent) { got = intent }},
+				})
 			})
-		}, width, 170)
+		}, testkit.WithSize(width, 170), testkit.WithMode(mode))
+		tt := h.Tester
 		tt.SetLocale("en")
 		tt.SetDirection(dir)
 		tt.Frame()
+		rows := [2]ui.Rect{rowEls[0].Bounds(), rowEls[1].Bounds()}
 		jump, ok := tt.AccessByRole(ui.RoleButton, "Open session")
 		if !ok || rows[0].W == 0 || rows[0].X != rows[1].X || rows[0].W != rows[1].W {
 			t.Fatalf("row bounds %v, action %v", rows, jump)
 		}
-		// Decorative glyphs are hidden from accessibility. Measure their painted
-		// bounds in the final two columns against the unpainted row background.
 		img := tt.Image()
 		inkBounds := func(r ui.Rect, left, right int) image.Rectangle {
 			var bounds image.Rectangle
@@ -213,7 +217,6 @@ func checkSentColumns(t *testing.T, mode theme.AppearanceMode, dir ui.Direction)
 			}
 		}
 		y := int(jump.Bounds.Y + 3)
-		// Compare glyph silhouettes so a background-only hover cannot pass.
 		silhouette := func(img *image.RGBA) [256]bool {
 			var mask [256]bool
 			for dy := range 16 {
@@ -224,13 +227,13 @@ func checkSentColumns(t *testing.T, mode theme.AppearanceMode, dir ui.Direction)
 			return mask
 		}
 		before := silhouette(img)
-		tt.Move(rows[1].X+60, rows[1].Y+12)
+		tt.MoveTo(ui.Point{X: rows[1].X + 60, Y: rows[1].Y + 12})
 		if before == silhouette(tt.Image()) {
 			t.Fatal("hover did not reveal the session action")
 		}
-		tt.ClickAt(jump.Bounds.X+jump.Bounds.W/2, jump.Bounds.Y+jump.Bounds.H/2)
-		if got != (taskcard.Intent{TaskID: "task", AttemptID: "attempt", Kind: taskcard.OpenSession}) || state.Expanded {
-			t.Fatalf("action emitted %+v, expanded %v", got, state.Expanded)
+		tt.ClickAt(ui.Point{X: jump.Bounds.X + jump.Bounds.W/2, Y: jump.Bounds.Y + jump.Bounds.H/2})
+		if got != (taskcard.Intent{TaskID: "task", AttemptID: "attempt", Kind: taskcard.OpenSession}) || state.IsExpanded() {
+			t.Fatalf("action emitted %+v, expanded %v", got, state.IsExpanded())
 		}
 	}
 }

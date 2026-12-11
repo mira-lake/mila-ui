@@ -3,102 +3,152 @@ package card
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type toolCallIconMotion struct {
-	core            cardcore.IconMotion
-	icon            *ui.SVG
-	anim            *icons.Animated
-	ink             ui.Color
-	activity        toolCallMotion
-	ambientPace     motion.FramePace
-	interactivePace motion.FramePace
-	draw            func(*ui.Painter, ui.Rect)
-}
+// mountToolCallIcon renders the leading 14-DIP semantic tool icon on a
+// persistent paint-only canvas. At rest, for icons without a dedicated motion
+// recipe, under ReduceMotion, or when the window is hidden/inactive/disabled,
+// it paints the static glyph with zero timer scheduling overhead.
+func mountToolCallIcon(
+	readIcon func() *ui.SVG,
+	readInkKey func() s.Color,
+	resolvePaintInk func(*ui.Painter, *theme.Tokens) s.Color,
+	readRunning func() bool,
+	readHovered func() bool,
+	splitLayer bool,
+	env toolCallActivityEnv,
+) ui.Element {
+	canvas := ui.Box().Style(
+		s.Width(14),
+		s.Height(14),
+		s.NoShrink(true),
+	).IgnoreInput(splitLayer).AccessHidden(true)
 
-// renderToolCallIcon renders the leading 14-DIP semantic tool icon. At rest,
-// for icons without a dedicated motion recipe, under ReduceMotion, or when the
-// window is hidden/inactive, it renders the standard static ui.Icon with zero
-// animation scheduling overhead.
-func renderToolCallIcon(
-	c *ui.Context,
-	stateOwner ui.Element,
-	icon *ui.SVG,
-	ink ui.Color,
-	running, hovered, splitLayer, instant bool,
-	activity toolCallMotion,
-) {
-	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
-	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
-	st := ui.Local(stateOwner, "tool-call-icon-motion", func() toolCallIconMotion { return toolCallIconMotion{} })
-	iconChanged := st.icon != icon
-	st.icon = icon
+	fp := newFramePacer(env.c, canvas)
+	alive := true
+	ui.OnCleanup(func() { alive = false })
 
-	if icon == nil {
-		st.core.Step(false, false, instant, iconChanged, running, hovered, time.Time{}, 0, 0, 0)
-		ui.Box(c).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).AccessHidden(true)
-		return
-	}
-	anim, hasMotion := icons.AnimatedFor(icon)
-	if !hasMotion || instant {
-		st.core.Step(true, hasMotion, instant, iconChanged, running, hovered, time.Time{}, 0, 0, 0)
-		ui.Icon(c, icon).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).TextColor(ink).AccessHidden(true)
-		return
+	var (
+		core    cardcore.IconMotion
+		curIcon *ui.SVG
+		curAnim *icons.Animated
+	)
+
+	type iconStepKey struct {
+		icon    *ui.SVG
+		ink     s.Color
+		running bool
+		hovered bool
+		instant bool
+		tok     *theme.Tokens
 	}
 
-	now := c.Now()
-	loopPeriod := anim.LoopPeriod()
-	hoverDur := anim.HoverDuration()
-	var settleDur time.Duration
-	if phase, needSettle := st.core.PrepareSettle(true, true, false, iconChanged, running, now, loopPeriod); needSettle {
-		settleDur = anim.SettleDuration(phase)
-	}
-	phase := st.core.Step(true, true, false, iconChanged, running, hovered, now, loopPeriod, hoverDur, settleDur)
-	if phase == cardcore.IconIdle {
-		ui.Icon(c, icon).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).TextColor(ink).AccessHidden(true)
-		return
-	}
-
-	st.anim = anim
-	st.ink = ink
-	st.activity = activity
-	st.ambientPace = ambientPace
-	st.interactivePace = interactivePace
-	if st.draw == nil {
-		st.draw = func(p *ui.Painter, r ui.Rect) {
-			clip := p.Visible()
-			if !st.activity.paintActive(c, r, clip) {
-				st.core.Pause()
-				if paintutil.VisibleOverlap(r, clip) && st.icon != nil {
-					p.Icon(st.icon, r, st.ink)
-				}
-				return
-			}
-			sample := st.core.Sample(p.Now(), st.anim.LoopPeriod(), st.anim.HoverDuration())
-			switch sample.Phase {
-			case cardcore.IconRunning:
-				st.anim.Paint(p, r, st.ink, sample.PhaseVal, false)
-			case cardcore.IconSettling:
-				st.anim.PaintSettle(p, r, st.ink, sample.SettleFrom, sample.Progress)
-			case cardcore.IconHovering:
-				st.anim.Paint(p, r, st.ink, sample.PhaseVal, true)
-			default:
-				if st.icon != nil {
-					p.Icon(st.icon, r, st.ink)
-				}
-				return
-			}
-			if sample.RequestAmbient {
-				motion.RequestFrame(p, st.ambientPace)
-			} else if sample.RequestInteractive {
-				motion.RequestFrame(p, st.interactivePace)
-			}
+	initialized := false
+	prevPhase := cardcore.IconIdle
+	ui.Watch(func() iconStepKey {
+		return iconStepKey{
+			icon:    readIcon(),
+			ink:     readInkKey(),
+			running: readRunning(),
+			hovered: readHovered(),
+			instant: env.paused(),
+			tok:     env.tokens.Get(),
 		}
-	}
-	ui.Box(c.Key("tool-icon")).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).AccessHidden(true).Draw(st.draw)
+	}, func(k, prev iconStepKey) {
+		if !alive {
+			return
+		}
+		iconChanged := curIcon != k.icon
+		curIcon = k.icon
+		visualChanged := iconChanged || k.ink != prev.ink || k.tok != prev.tok
+		if k.icon == nil {
+			curAnim = nil
+			core.Step(false, false, k.instant, iconChanged, k.running, k.hovered, time.Time{}, 0, 0, 0)
+			fp.Cancel()
+			if initialized && env.inView.Peek() && !env.winHidden.Peek() && (visualChanged || prevPhase != cardcore.IconIdle) && canvas.Valid() {
+				canvas.Repaint()
+			}
+			prevPhase = cardcore.IconIdle
+			initialized = true
+			return
+		}
+		anim, hasMotion := icons.AnimatedFor(k.icon)
+		curAnim = anim
+		if !hasMotion || k.instant || (env.syncDisabled != nil && env.syncDisabled()) {
+			core.Step(true, hasMotion, true, iconChanged, k.running, k.hovered, time.Time{}, 0, 0, 0)
+			fp.Cancel()
+			if initialized && env.inView.Peek() && !env.winHidden.Peek() && (visualChanged || prevPhase != cardcore.IconIdle) && canvas.Valid() {
+				canvas.Repaint()
+			}
+			prevPhase = cardcore.IconIdle
+			initialized = true
+			return
+		}
+		now := env.c.Now()
+		loopPeriod := anim.LoopPeriod()
+		hoverDur := anim.HoverDuration()
+		var settleDur time.Duration
+		if phase, needSettle := core.PrepareSettle(true, true, false, iconChanged, k.running, now, loopPeriod); needSettle {
+			settleDur = anim.SettleDuration(phase)
+		}
+		phase := core.Step(true, true, false, iconChanged, k.running, k.hovered, now, loopPeriod, hoverDur, settleDur)
+		if phase == cardcore.IconIdle {
+			fp.Cancel()
+		}
+		if initialized && env.inView.Peek() && !env.winHidden.Peek() && (visualChanged || phase != cardcore.IconIdle || prevPhase != cardcore.IconIdle) && canvas.Valid() {
+			canvas.Repaint()
+		}
+		prevPhase = phase
+		initialized = true
+	})
+
+	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+		icon := curIcon
+		if icon == nil {
+			fp.Cancel()
+			return
+		}
+		tok := resolvePaintTokens(p.Theme(), env.tokens.Peek())
+		ink := resolvePaintInk(p, tok)
+		clip := p.Visible()
+		if !paintutil.VisibleOverlap(r, clip) {
+			fp.Cancel()
+			core.Pause()
+			return
+		}
+		if curAnim == nil || p.Disabled() || env.pausedPeek() || !paintutil.PaintActive(env.c, r, clip) {
+			fp.Cancel()
+			core.Pause()
+			p.Icon(icon, r, ink)
+			return
+		}
+		sample := core.Sample(p.Now(), curAnim.LoopPeriod(), curAnim.HoverDuration())
+		switch sample.Phase {
+		case cardcore.IconRunning:
+			curAnim.Paint(p, r, ink, sample.PhaseVal, false)
+		case cardcore.IconSettling:
+			curAnim.PaintSettle(p, r, ink, sample.SettleFrom, sample.Progress)
+		case cardcore.IconHovering:
+			curAnim.Paint(p, r, ink, sample.PhaseVal, true)
+		default:
+			fp.Cancel()
+			p.Icon(icon, r, ink)
+			return
+		}
+		if sample.RequestAmbient {
+			fp.Request(p, env.ambientPace.Peek())
+		} else if sample.RequestInteractive {
+			fp.Request(p, env.interactivePace.Peek())
+		} else {
+			fp.Cancel()
+		}
+	})
+
+	return canvas
 }

@@ -4,7 +4,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,20 +17,20 @@ func TestMeterOLEDEmptyTracksUseSubduedCharcoal(t *testing.T) {
 	want := tok.Surface.Canvas.Mix(tok.Text.Primary, .13)
 	wantRGBA := color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}
 
-	var barRect ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Padding(20).Gap(16).Children(func() {
-			barRect = meter.CapacityBar(c, meter.CapacityBarOptions{
+	var barEl ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(16)).Children(func() {
+			barEl = meter.CapacityBar(meter.CapacityBarOptions{
 				Label:        "Quota",
 				Value:        20,
 				Capacity:     100,
 				ReduceMotion: true,
-			}).Bounds()
+			})
 		})
-	}, 360, 120)
-	tt.Frame()
-	img := tt.Image()
+	}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceBlack))
+	h.Frame()
+	barRect := barEl.Bounds()
+	img := h.Image()
 
 	// Sample the unfilled trailing region of the bar (around 80% along the track).
 	probeX := int(barRect.X + barRect.W*0.8)

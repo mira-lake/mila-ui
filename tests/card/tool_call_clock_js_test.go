@@ -5,26 +5,26 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func toolCallTesterAt(t *testing.T, at time.Time, recap bool) *ui.Tester {
+func toolCallTesterAt(t *testing.T, at time.Time, recap bool) *testkit.Harness {
 	t.Helper()
-	var state card.RecapState
-	return testkit.NewTesterAt(t, at, func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(8).Children(func() {
+	state := card.NewRecapState()
+	return testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8)).Children(func() {
 			o := card.ToolCallOptions{Name: "Read", Busy: true}
 			if recap {
-				card.Recap(c, &state, o).Label("Card")
+				card.Recap(state, o).Label("Card")
 			} else {
-				card.ToolCall(c, nil, o).Label("Card")
+				card.ToolCall(nil, o).Label("Card")
 			}
 		})
-	}, 320, 60)
+	}, testkit.WithSize(320, 60), testkit.WithMode(theme.AppearanceDark), testkit.WithNow(at))
 }
 
 func TestToolCallActivityClock(t *testing.T) {
@@ -55,12 +55,12 @@ func TestToolCallActivityClock(t *testing.T) {
 				}
 				var first []byte
 				for _, delta := range []time.Duration{0, 650 * time.Millisecond} {
-					for _, tt := range []*ui.Tester{before, after} {
-						tt.Advance(delta)
-						tt.Frame()
+					for _, h := range []*testkit.Harness{before, after} {
+						h.Advance(delta)
+						h.Frame()
 					}
-					got := edge(before)
-					if !bytes.Equal(got, edge(after)) {
+					got := edge(before.Tester)
+					if !bytes.Equal(got, edge(after.Tester)) {
 						t.Fatalf("edge geometry or opacity differs at equal phases %v and %v", before.Now(), after.Now())
 					}
 					if bytes.Equal(got, first) {

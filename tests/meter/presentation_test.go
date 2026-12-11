@@ -2,10 +2,13 @@ package meter_test
 
 import (
 	"math"
+	"slices"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	meterui "github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,23 +25,26 @@ func TestContextUsageReservationRoundingAtWindow(t *testing.T) {
 				Window:    meterui.ContextAmount{Known: true, Amount: .3, Text: "0.3"},
 				Remaining: meterui.ContextAmount{Known: true},
 			}
-			buffer := meterui.ContextAmount{Known: true, Amount: .2, Text: "0.2"}
-			tt := ui.NewTester(func(c *ui.Context) {
-				o := meterui.ContextUsageOptions{Buffer: &buffer}
+			buf := ui.NewSignal(meterui.ContextAmount{Known: true, Amount: .2, Text: "0.2"})
+			h := testkit.New(t, func() {
+				o := meterui.ContextUsageOptions{BufferFunc: func() *meterui.ContextAmount {
+					b := buf.Get()
+					return &b
+				}}
 				if advanced {
-					meterui.ContextWindow(c, v, meterui.ContextWindowOptions{Usage: o})
+					meterui.ContextWindow(v, meterui.ContextWindowOptions{Usage: o})
 				} else {
-					meterui.ContextUsagePanel(c, v, o)
+					meterui.ContextUsagePanel(v, o)
 				}
-			}, 360, 600)
+			}, testkit.WithSize(360, 600), testkit.WithMode(theme.AppearanceLight))
+			tt := h.Tester
 			if tt.HasText("留白不代表实际余量") {
 				t.Fatal("rounding in a complete used/reserved partition made its budget unknown")
 			}
 			if _, ok := tt.AccessByRole(ui.RoleToggleButton, "预留缓冲, 0.2, 66.7%"); !ok && !advanced {
 				t.Fatal("known reservation was omitted from native inspection")
 			}
-			buffer.Amount = .21
-			buffer.Text = "0.21"
+			buf.Set(meterui.ContextAmount{Known: true, Amount: .21, Text: "0.21"})
 			tt.Frame()
 			if !tt.HasText("留白不代表实际余量") {
 				t.Fatal("a genuinely overcommitted reservation was accepted")
@@ -48,33 +54,43 @@ func TestContextUsageReservationRoundingAtWindow(t *testing.T) {
 }
 
 func TestUsageMeterNativeFocusFollowsCurrentCategory(t *testing.T) {
-	o := usageMotionOptions()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(400).Children(func() {
-			meterui.UsageMeter(c, o)
-			ui.Button(c, "Outside")
+	type usageState struct {
+		used float64
+		segs []meterui.UsageSegment
+	}
+	base := usageMotionOptions()
+	st := ui.NewSignalFunc(usageState{used: base.Used, segs: slices.Clone(base.Segments)}, nil)
+	base.UsedFunc = func() float64 { return st.Get().used }
+	base.Segments = nil
+	base.SegmentsFunc = func() []meterui.UsageSegment { return st.Get().segs }
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(400)).Children(func() {
+			meterui.UsageMeter(base)
+			ui.Button("Outside")
 		})
-	}, 500, 500)
+	}, testkit.WithSize(500, 500), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyRight)
-	o.Segments[0], o.Segments[1] = o.Segments[1], o.Segments[0]
-	o.Segments[0].Label = "Current cache"
-	o.Segments[0].Value = 3
-	o.Used = 7
+	nextSegs := slices.Clone(st.Peek().segs)
+	nextSegs[0], nextSegs[1] = nextSegs[1], nextSegs[0]
+	nextSegs[0].Label = "Current cache"
+	nextSegs[0].Value = 3
+	st.Set(usageState{used: 7, segs: nextSegs})
 	tt.Frame()
 	if !tt.Focused("Current cache, 3.0 GB") || !tt.HasText("Current cache · 占额度 30.0%") {
-		t.Fatal("reordered native focus did not retain the category ID and current facts")
+		t.Fatalf("reordered native focus did not retain the category ID and current facts: focused=%t hasText=%t texts=%v",
+			tt.Focused("Current cache, 3.0 GB"), tt.HasText("Current cache · 占额度 30.0%"), tt.Texts())
 	}
 	tt.Key(0, ui.KeySpace)
 	if err := tt.Click("Outside"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Move(499, 499)
+	tt.MoveTo(ui.Point{X: 499, Y: 499})
 	if !tt.HasText("Current cache · 占额度 30.0%") {
 		t.Fatal("native activation used a stale category callback")
 	}
-	o.Segments = o.Segments[1:]
-	o.Used = 4
+	st.Set(usageState{used: 4, segs: slices.Clone(st.Peek().segs[1:])})
 	tt.Frame()
 	if !tt.HasText("40.0% 已使用") || tt.HasText("Current cache · 占额度 30.0%") {
 		t.Fatal("removed category retained its pin despite a valid replacement decomposition")
@@ -89,9 +105,10 @@ func TestContextUsageIndependentInvalidAmounts(t *testing.T) {
 		v.Remaining.Amount = amount
 		v.Remaining.Text = "stale remainder"
 		buffer := meterui.ContextAmount{Known: true, Amount: amount, Text: "stale reservation"}
-		tt := ui.NewTester(func(c *ui.Context) {
-			meterui.ContextUsagePanel(c, v, meterui.ContextUsageOptions{Buffer: &buffer})
-		}, 360, 600)
+		h := testkit.New(t, func() {
+			meterui.ContextUsagePanel(v, meterui.ContextUsageOptions{Buffer: &buffer})
+		}, testkit.WithSize(360, 600), testkit.WithMode(theme.AppearanceLight))
+		tt := h.Tester
 		if !tt.HasText("分类与总量未对齐") || !tt.HasText("留白不代表实际余量") || !tt.HasText("60 / 100") || !tt.HasText("20") {
 			t.Fatal("invalid estimates corrupted the independent total or known category")
 		}
@@ -104,12 +121,18 @@ func TestContextUsageIndependentInvalidAmounts(t *testing.T) {
 }
 
 func TestUsageMeterCompactOverageAndOverflowingSegments(t *testing.T) {
-	o := usageMotionOptions()
-	o.Compact, o.Used = true, 12
-	o.Segments[0].Value, o.Segments[1].Value = 8, 4
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(400).Children(func() { meterui.UsageMeter(c, o) })
-	}, 500, 400)
+	base := usageMotionOptions()
+	base.Compact = true
+	base.Used = 12
+	initSegs := slices.Clone(base.Segments)
+	initSegs[0].Value, initSegs[1].Value = 8, 4
+	segs := ui.NewSignalFunc(initSegs, nil)
+	base.Segments = nil
+	base.SegmentsFunc = segs.Get
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(400)).Children(func() { meterui.UsageMeter(base) })
+	}, testkit.WithSize(500, 400), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	node, ok := tt.AccessByRole(ui.RoleMeter, "Storage · 120.0% · 超出额度 2.0 GB · 竖线为额度上限")
 	if !ok || node.Min != 0 || node.Max != 12 || node.Now != 12 {
 		t.Fatalf("overage lost its real value or produced an invalid native range: %+v", node)
@@ -128,7 +151,9 @@ func TestUsageMeterCompactOverageAndOverflowingSegments(t *testing.T) {
 		t.Fatal("compact native inspection lost actual category quantities")
 	}
 	tt.Key(0, ui.KeyEscape)
-	o.Segments[0].Value, o.Segments[1].Value = math.MaxFloat64, math.MaxFloat64
+	overflow := slices.Clone(segs.Peek())
+	overflow[0].Value, overflow[1].Value = math.MaxFloat64, math.MaxFloat64
+	segs.Set(overflow)
 	tt.Frame()
 	if !tt.HasText("分类合计与总用量不一致") || !tt.HasText("120.0% 已使用") {
 		t.Fatal("an overflowing finite segment sum corrupted the real total")
@@ -140,30 +165,37 @@ func TestUsageMeterCompactOverageAndOverflowingSegments(t *testing.T) {
 }
 
 func TestContextUsagePreservesIndependentFormattingAndZero(t *testing.T) {
-	v := contextPanelSnapshot()
-	v.Used.Quality, v.Window.Quality = "≈", "≤"
-	v.Categories[0].Value.Text, v.Categories[0].Value.Quality = "forty", "≈"
-	v.Categories[0].Percent = "40%"
-	buffer := meterui.ContextAmount{Known: true, Amount: 10, Text: "ten", Quality: "≤"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		meterui.ContextUsagePanel(c, v, meterui.ContextUsageOptions{Buffer: &buffer})
-	}, 360, 600)
+	initSnap := contextPanelSnapshot()
+	initSnap.Used.Quality, initSnap.Window.Quality = "≈", "≤"
+	initSnap.Categories[0].Value.Text, initSnap.Categories[0].Value.Quality = "forty", "≈"
+	initSnap.Categories[0].Percent = "40%"
+	v := ui.NewSignalFunc(initSnap, nil)
+	buf := ui.NewSignal(meterui.ContextAmount{Known: true, Amount: 10, Text: "ten", Quality: "≤"})
+	h := testkit.New(t, func() {
+		meterui.ContextUsagePanel(v, meterui.ContextUsageOptions{BufferFunc: func() *meterui.ContextAmount {
+			b := buf.Get()
+			return &b
+		}})
+	}, testkit.WithSize(360, 600), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	for _, text := range []string{"≈ 60 / ≤ 100", "≈ forty", "40%", "≤ ten"} {
 		if !tt.HasText(text) {
 			t.Fatalf("lost caller formatting or precision: %q", text)
 		}
 	}
-	v.CategoriesComparable = false
+	next := v.Peek()
+	next.CategoriesComparable = false
+	v.Set(next)
 	tt.Frame()
 	if !tt.HasText("分类与总量未对齐") || tt.HasText("40%") || !tt.HasText("≈ forty") {
 		t.Fatal("independently scoped estimates acquired a common-window share")
 	}
-	v = meterui.ContextSnapshot{
+	v.Set(meterui.ContextSnapshot{
 		Used: meterui.ContextAmount{Known: true}, Window: meterui.ContextAmount{Known: true, Amount: 100},
 		Remaining: meterui.ContextAmount{Known: true, Amount: 100}, CategoriesComparable: true,
 		Categories: []meterui.ContextCategory{{ID: "zero", Name: "Zero category", Value: meterui.ContextAmount{Known: true}}},
-	}
-	buffer = meterui.ContextAmount{Known: true}
+	})
+	buf.Set(meterui.ContextAmount{Known: true})
 	tt.Frame()
 	if !tt.HasText("0 / 100") {
 		t.Fatal("explicit zero total became unknown")
@@ -171,8 +203,11 @@ func TestContextUsagePreservesIndependentFormattingAndZero(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleToggleButton, "Zero category, 0, 0.0%"); !ok {
 		t.Fatal("explicit zero category became unknown")
 	}
-	v.Categories[0].Value.Known = false
-	v.Categories[0].Value.Text = "stale"
+	nextZero := v.Peek()
+	nextZero.Categories = slices.Clone(nextZero.Categories)
+	nextZero.Categories[0].Value.Known = false
+	nextZero.Categories[0].Value.Text = "stale"
+	v.Set(nextZero)
 	tt.Frame()
 	if !tt.HasText("分类与总量未对齐") || !tt.HasText("0 / 100") || tt.HasText("stale") {
 		t.Fatal("unavailable category became zero or erased known total")
@@ -188,10 +223,11 @@ func BenchmarkContextUsagePresentation(b *testing.B) {
 		b.Run(name, func(b *testing.B) {
 			v := contextPanelSnapshot()
 			buffer := meterui.ContextAmount{Known: true, Amount: 10}
-			o := meterui.ContextUsageOptions{Expanded: &expanded, Buffer: &buffer}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Width(360).Children(func() { meterui.ContextUsagePanel(c, v, o) })
+			expSig := ui.NewSignal(expanded)
+			o := meterui.ContextUsageOptions{Expanded: expSig, Buffer: &buffer}
+			tt := ui.NewTester(func() {
+				theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+				ui.Column().Style(s.Width(360)).Children(func() { meterui.ContextUsagePanel(v, o) })
 			}, 500, 600)
 			tt.Advance(time.Second)
 			b.ReportAllocs()
@@ -206,8 +242,9 @@ func BenchmarkContextUsagePresentation(b *testing.B) {
 func BenchmarkUsageMeterCompactRebuild(b *testing.B) {
 	o := usageMotionOptions()
 	o.Compact = true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(400).Children(func() { meterui.UsageMeter(c, o) })
+	tt := ui.NewTester(func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		ui.Column().Style(s.Width(400)).Children(func() { meterui.UsageMeter(o) })
 	}, 500, 400)
 	tt.Advance(time.Second)
 	b.ReportAllocs()

@@ -2,24 +2,36 @@ package meter_test
 
 import (
 	"bytes"
-	"github.com/egoist/mygo/ui"
-	meterui "github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"image"
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	meterui "github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func usageMotionOptions() meterui.UsageMeterOptions {
-	return meterui.UsageMeterOptions{Label: "Storage", Unit: "GB", Used: 6, Limit: 10, Segments: []meterui.UsageSegment{{ID: "docs", Label: "Documents", Value: 4, Color: meterui.UsageColor(0)}, {ID: "cache", Label: "Cache", Value: 2, Color: meterui.UsageColor(1)}}}
+	return meterui.UsageMeterOptions{
+		Label: "Storage", Unit: "GB", Used: 6, Limit: 10,
+		Segments: []meterui.UsageSegment{
+			{ID: "docs", Label: "Documents", Value: 4, Color: meterui.UsageColor(0)},
+			{ID: "cache", Label: "Cache", Value: 2, Color: meterui.UsageColor(1)},
+		},
+	}
 }
+
 func usagePixel(img image.Image, x, y float32) [4]uint32 {
 	r, g, b, a := img.At(int(x), int(y)).RGBA()
 	return [4]uint32{r, g, b, a}
 }
+
 func usageImageBytes(t *testing.T, img image.Image) []byte {
 	t.Helper()
 	var b bytes.Buffer
@@ -28,6 +40,7 @@ func usageImageBytes(t *testing.T, img image.Image) []byte {
 	}
 	return b.Bytes()
 }
+
 func usageEvidence(t *testing.T, name string, img image.Image) {
 	t.Helper()
 	if dir := os.Getenv("MILA_USAGE_MOTION_EVIDENCE"); dir != "" {
@@ -40,19 +53,21 @@ func usageEvidence(t *testing.T, name string, img image.Image) {
 func TestUsageMeterGuttersHoverAndPaintOnlyMotion(t *testing.T) {
 	for _, width := range []int{210, 460} {
 		for _, dark := range []bool{false, true} {
+			mode := theme.AppearanceLight
+			if dark {
+				mode = theme.AppearanceDark
+			}
 			options := usageMotionOptions()
-			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Width(float32(width)).Padding(12).Children(func() { meterui.UsageMeter(c, options) })
-			}, 700, 600)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(float32(width)), s.Padding(12)).Children(func() { meterui.UsageMeter(options) })
+			}, testkit.WithSize(700, 600), testkit.WithMode(mode))
+			tt := h.Tester
 			tt.Advance(time.Second)
-			meter, ok := tt.AccessByRole(ui.RoleMeter, "Storage · 60.0% · 剩余 4.0 GB")
+			mNode, ok := tt.AccessByRole(ui.RoleMeter, "Storage · 60.0% · 剩余 4.0 GB")
 			if !ok {
 				t.Fatal("missing total meter metadata")
 			}
-			b := meter.Bounds
+			b := mNode.Bounds
 			boundary := b.X + b.W*.4
 			y := b.Y + b.H/2
 			before := tt.Image()
@@ -63,15 +78,16 @@ func TestUsageMeterGuttersHoverAndPaintOnlyMotion(t *testing.T) {
 			if !ok {
 				t.Fatal("missing native category inspection control")
 			}
-			tt.Move(legend.X+legend.W/2, legend.Y+legend.H/2)
+			tt.MoveTo(ui.Point{X: legend.X + legend.W/2, Y: legend.Y + legend.H/2})
 			if !tt.HasText("Documents · 占额度 40.0%") || !tt.HasText("4.0 GB") {
 				t.Fatal("legend hover did not switch the headline to its category")
 			}
-			beforePaint := builds
+			beforeStats := tt.Stats()
 			tt.Advance(60 * time.Millisecond)
 			middle := tt.Image()
-			if builds != beforePaint {
-				t.Fatal("paint-only inspection rebuilt the view")
+			afterStats := tt.Stats()
+			if afterStats.Made != beforeStats.Made || afterStats.Measured != beforeStats.Measured {
+				t.Fatalf("paint-only inspection mutated elements or layout: Made=%d Measured=%d", afterStats.Made-beforeStats.Made, afterStats.Measured-beforeStats.Measured)
 			}
 			tt.Advance(time.Second)
 			after := tt.Image()
@@ -89,18 +105,19 @@ func TestUsageMeterGuttersHoverAndPaintOnlyMotion(t *testing.T) {
 				usageEvidence(t, "hover-middle", middle)
 				usageEvidence(t, "hover-settled", after)
 			}
-			tt.Move(b.X+b.W*.5, y)
+			tt.MoveTo(ui.Point{X: b.X + b.W*.5, Y: y})
 			if !tt.HasText("Cache · 占额度 20.0%") {
 				t.Fatal("track hover did not inspect its original category")
 			}
-			tt.Move(699, 599)
+			tt.MoveTo(ui.Point{X: 699, Y: 599})
 			tt.Advance(time.Second)
 			if !tt.HasText("60.0% 已使用") {
 				t.Fatal("leaving the unpinned meter did not restore total usage")
 			}
-			beforePaint = builds
+			settledStats := tt.Stats()
 			tt.Advance(time.Second)
-			if builds != beforePaint || tt.FramePending() {
+			postStats := tt.Stats()
+			if postStats.Made != settledStats.Made || hasPendingWork(tt) {
 				t.Fatal("settled meter keeps scheduling frames")
 			}
 		}
@@ -108,10 +125,14 @@ func TestUsageMeterGuttersHoverAndPaintOnlyMotion(t *testing.T) {
 }
 
 func TestUsageMeterPinNativeKeysAndStableID(t *testing.T) {
-	o := usageMotionOptions()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(460).Children(func() { meterui.UsageMeter(c, o); ui.Button(c, "Outside") })
-	}, 700, 600)
+	base := usageMotionOptions()
+	segs := ui.NewSignalFunc(slices.Clone(base.Segments), nil)
+	base.Segments = nil
+	base.SegmentsFunc = segs.Get
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(460)).Children(func() { meterui.UsageMeter(base); ui.Button("Outside") })
+	}, testkit.WithSize(700, 600), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("Documents, 4.0 GB") {
 		t.Fatal("legend is not the native group's first Tab stop")
@@ -125,11 +146,13 @@ func TestUsageMeterPinNativeKeysAndStableID(t *testing.T) {
 	if err := tt.Click("Outside"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Move(699, 599)
+	tt.MoveTo(ui.Point{X: 699, Y: 599})
 	if !tt.HasText("Documents · 占额度 40.0%") {
 		t.Fatal("pinned category was lost after mouse and focus left")
 	}
-	o.Segments[0], o.Segments[1] = o.Segments[1], o.Segments[0]
+	swapped := slices.Clone(segs.Peek())
+	swapped[0], swapped[1] = swapped[1], swapped[0]
+	segs.Set(swapped)
 	tt.Frame()
 	if !tt.HasText("Documents · 占额度 40.0%") {
 		t.Fatal("pin followed row index instead of original ID")
@@ -137,7 +160,7 @@ func TestUsageMeterPinNativeKeysAndStableID(t *testing.T) {
 	if err := tt.Click("Documents, 4.0 GB"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Move(699, 599)
+	tt.MoveTo(ui.Point{X: 699, Y: 599})
 	tt.Key(0, ui.KeyEscape)
 	if !tt.HasText("60.0% 已使用") {
 		t.Fatal("Escape did not clear inspection while preserving native focus")
@@ -148,8 +171,8 @@ func TestUsageMeterPinNativeKeysAndStableID(t *testing.T) {
 	if err := tt.Click("Outside"); err != nil {
 		t.Fatal(err)
 	}
-	o.Segments = o.Segments[:1]
-	tt.Move(699, 599)
+	segs.Set(slices.Clone(segs.Peek()[:1]))
+	tt.MoveTo(ui.Point{X: 699, Y: 599})
 	tt.Frame()
 	if !tt.HasText("60.0% 已使用") || tt.HasText("Documents · 占额度 40.0%") {
 		t.Fatal("removed category retained a stale pin")
@@ -157,38 +180,49 @@ func TestUsageMeterPinNativeKeysAndStableID(t *testing.T) {
 }
 
 func TestUsageMeterReducedMotionReflow(t *testing.T) {
-	o := usageMotionOptions()
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Width(400).Children(func() { meterui.UsageMeter(c, o) })
-	}, 500, 400)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	base := usageMotionOptions()
+	used := ui.NewSignal(base.Used)
+	segs := ui.NewSignalFunc(slices.Clone(base.Segments), nil)
+	base.UsedFunc = used.Get
+	base.Segments = nil
+	base.SegmentsFunc = segs.Get
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(400)).Children(func() { meterui.UsageMeter(base) })
+	}, testkit.WithSize(500, 400), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt := h.Tester
 	tt.Advance(time.Second)
-	o.Used = 8
-	o.Segments[1].Value = 4
+	used.Set(8)
+	nextSegs := slices.Clone(segs.Peek())
+	nextSegs[1].Value = 4
+	segs.Set(nextSegs)
 	tt.Frame()
-	meter, ok := tt.AccessByRole(ui.RoleMeter, "Storage · 80.0% · 剩余 2.0 GB")
+	mNode, ok := tt.AccessByRole(ui.RoleMeter, "Storage · 80.0% · 剩余 2.0 GB")
 	if !ok {
 		t.Fatal("updated observed total is missing")
 	}
-	b := meter.Bounds
+	b := mNode.Bounds
 	r, g, bl, _ := tt.Image().At(int(b.X+b.W*.7), int(b.Y+b.H/2)).RGBA()
 	want := meterui.UsageColor(1)
 	if uint8(r>>8) != want.R || uint8(g>>8) != want.G || uint8(bl>>8) != want.B {
 		t.Fatal("reduced-motion widths did not settle directly")
 	}
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if hasPendingWork(tt) {
 		t.Fatal("reduced-motion meter did not settle")
 	}
 }
 
 func TestUsageMeterAmountReflowHasIntermediateGeometry(t *testing.T) {
-	o := usageMotionOptions()
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Width(400).Children(func() { meterui.UsageMeter(c, o) })
-	}, 500, 400)
+	base := usageMotionOptions()
+	used := ui.NewSignal(base.Used)
+	segs := ui.NewSignalFunc(slices.Clone(base.Segments), nil)
+	base.UsedFunc = used.Get
+	base.Segments = nil
+	base.SegmentsFunc = segs.Get
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(400)).Children(func() { meterui.UsageMeter(base) })
+	}, testkit.WithSize(500, 400), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	tt.Advance(time.Second)
 	node, ok := tt.AccessByRole(ui.RoleMeter, "Storage · 60.0% · 剩余 4.0 GB")
 	if !ok {
@@ -197,8 +231,10 @@ func TestUsageMeterAmountReflowHasIntermediateGeometry(t *testing.T) {
 	b := node.Bounds
 	x, y := b.X+b.W*.7, b.Y+b.H/2
 	before := usagePixel(tt.Image(), x, y)
-	o.Used = 8
-	o.Segments[1].Value = 4
+	used.Set(8)
+	nextSegs := slices.Clone(segs.Peek())
+	nextSegs[1].Value = 4
+	segs.Set(nextSegs)
 	tt.Frame()
 	tt.Advance(25 * time.Millisecond)
 	if usagePixel(tt.Image(), x, y) != before {
@@ -208,14 +244,24 @@ func TestUsageMeterAmountReflowHasIntermediateGeometry(t *testing.T) {
 	if usagePixel(tt.Image(), x, y) == before {
 		t.Fatal("category width never reached the new value")
 	}
-	if tt.FramePending() {
+	if hasPendingWork(tt) {
 		t.Fatal("width spring never settled")
 	}
 }
 
 func BenchmarkUsageMeterRebuild(b *testing.B) {
-	o := meterui.UsageMeterOptions{Label: "Storage", Unit: "GB", Used: 12.4, Limit: 20, Segments: []meterui.UsageSegment{{ID: "docs", Label: "Documents", Value: 4.2}, {ID: "media", Label: "Media", Value: 6.1}, {ID: "backup", Label: "Backups", Value: 2.1}}}
-	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Width(460).Children(func() { meterui.UsageMeter(c, o) }) }, 600, 400)
+	o := meterui.UsageMeterOptions{
+		Label: "Storage", Unit: "GB", Used: 12.4, Limit: 20,
+		Segments: []meterui.UsageSegment{
+			{ID: "docs", Label: "Documents", Value: 4.2},
+			{ID: "media", Label: "Media", Value: 6.1},
+			{ID: "backup", Label: "Backups", Value: 2.1},
+		},
+	}
+	tt := ui.NewTester(func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		ui.Column().Style(s.Width(460)).Children(func() { meterui.UsageMeter(o) })
+	}, 600, 400)
 	tt.Advance(time.Second)
 	b.ReportAllocs()
 	b.ResetTimer()

@@ -4,19 +4,23 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	meterui "github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestContextWindowCategoriesKeepMapActionAndIndependentPreferences(t *testing.T) {
-	v := windowSnapshot(false)
-	outer, categories := true, true
-	o := windowOptions(&outer)
-	o.CategoriesExpanded = &categories
+	v := ui.NewSignalFunc(windowSnapshot(false), nil)
+	outer := ui.NewSignal(true)
+	categories := ui.NewSignal(true)
+	o := windowOptions(outer)
+	o.CategoriesExpanded = categories
 	calls := 0
 	o.OnCompact = func() { calls++ }
-	tt := windowTester(&v, &o)
+	h := windowTester(t, v, o)
+	tt := h.Tester
 	before, _ := tt.AccessByRole(ui.RoleMeter, "")
 	trigger, ok := tt.AccessByRole(ui.RoleDisclosure, "分类明细")
 	if !ok || !trigger.Expanded || trigger.Bounds.W < before.Bounds.W {
@@ -28,8 +32,8 @@ func TestContextWindowCategoriesKeepMapActionAndIndependentPreferences(t *testin
 	tt.Advance(time.Second)
 	buttonBefore, _ := tt.AccessByRole(ui.RoleButton, "压缩上下文")
 	// The caption's leading text, far from its trailing arrow, is also a target.
-	tt.ClickAt(trigger.Bounds.X+4, trigger.Bounds.Y+trigger.Bounds.H/2)
-	if categories || !outer {
+	tt.ClickAt(ui.Point{X: trigger.Bounds.X + 4, Y: trigger.Bounds.Y + trigger.Bounds.H/2})
+	if categories.Peek() || !outer.Peek() {
 		t.Fatal("category collapse changed another disclosure preference")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleToggleButton, "Messages, 257.0k, 54.1%"); ok {
@@ -49,10 +53,10 @@ func TestContextWindowCategoriesKeepMapActionAndIndependentPreferences(t *testin
 	if err := tt.Click("压缩上下文"); err != nil || calls != 1 {
 		t.Fatal("compaction action became unavailable with the categories hidden")
 	}
-	v = windowSnapshot(true)
+	v.Set(windowSnapshot(true))
 	tt.Frame()
 	tt.Advance(time.Second)
-	if categories || !tt.HasText("122.0k") || !tt.HasText("325.0k 可用") {
+	if categories.Peek() || !tt.HasText("122.0k") || !tt.HasText("325.0k 可用") {
 		t.Fatal("a new snapshot replaced the category preference")
 	}
 	for range 2 {
@@ -61,14 +65,14 @@ func TestContextWindowCategoriesKeepMapActionAndIndependentPreferences(t *testin
 		}
 		tt.Advance(time.Second)
 	}
-	if categories {
+	if categories.Peek() {
 		t.Fatal("outer folding replaced the independent category preference")
 	}
 	if err := tt.Click("分类明细"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !categories || !tt.HasText("Messages, 42.0k, 8.8%") {
+	if !categories.Peek() || !tt.HasText("Messages, 42.0k, 8.8%") {
 		t.Fatal("reopening did not restore current categories")
 	}
 }
@@ -76,20 +80,19 @@ func TestContextWindowCategoriesKeepMapActionAndIndependentPreferences(t *testin
 func TestContextWindowCategoryDisclosureKeyboardLocalityAndReducedMotion(t *testing.T) {
 	for _, mode := range []string{"animated", "instance-reduced", "system-reduced"} {
 		t.Run(mode, func(t *testing.T) {
-			v := windowSnapshot(false)
+			v := ui.NewSignalFunc(windowSnapshot(false), nil)
 			o := windowOptions(nil)
 			o.ReduceMotion = mode == "instance-reduced"
-			object := "first"
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(360).Children(func() {
-					c.Key(object)
-					meterui.ContextWindow(c, v, o)
-					ui.Button(c, "After")
+			object := ui.NewSignal("first")
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(360)).Children(func() {
+					ui.DynamicOn(object.Get, func(_ string) {
+						meterui.ContextWindow(v, o)
+					})
+					ui.Button("After")
 				})
-			}, 500, 900)
-			if mode == "system-reduced" {
-				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-			}
+			}, testkit.WithSize(500, 900), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(mode == "system-reduced"))
+			tt := h.Tester
 			if err := tt.Click("分类明细"); err != nil {
 				t.Fatal(err)
 			}
@@ -104,17 +107,17 @@ func TestContextWindowCategoryDisclosureKeyboardLocalityAndReducedMotion(t *test
 				tt.Advance(time.Second)
 			}
 			trigger, ok := tt.AccessByRole(ui.RoleDisclosure, "分类明细")
-			if !ok || trigger.Expanded || !tt.Focused("分类明细") || tt.FramePending() {
+			if !ok || trigger.Expanded || !tt.Focused("分类明细") || hasPendingWork(tt) {
 				t.Fatal("Enter/Space failed to toggle and settle the local disclosure")
 			}
-			v = windowSnapshot(true)
+			v.Set(windowSnapshot(true))
 			tt.Frame()
 			tt.Advance(time.Second)
 			trigger, _ = tt.AccessByRole(ui.RoleDisclosure, "分类明细")
 			if trigger.Expanded {
 				t.Fatal("window-local category preference followed a snapshot revision")
 			}
-			object = "second"
+			object.Set("second")
 			tt.Frame()
 			trigger, _ = tt.AccessByRole(ui.RoleDisclosure, "分类明细")
 			if !trigger.Expanded {
@@ -126,14 +129,18 @@ func TestContextWindowCategoryDisclosureKeyboardLocalityAndReducedMotion(t *test
 
 func TestContextWindowCategoryDisclosureNarrowHoverAndFocusRecovery(t *testing.T) {
 	for _, dark := range []bool{false, true} {
+		mode := theme.AppearanceLight
+		if dark {
+			mode = theme.AppearanceDark
+		}
 		v := windowSnapshot(false)
-		categories := true
+		categories := ui.NewSignal(true)
 		o := windowOptions(nil)
-		o.CategoriesExpanded = &categories
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(dark))
-			ui.Column(c).Width(260).Padding(12).Children(func() { meterui.ContextWindow(c, v, o) })
-		}, 300, 1000)
+		o.CategoriesExpanded = categories
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(260), s.Padding(12)).Children(func() { meterui.ContextWindow(v, o) })
+		}, testkit.WithSize(300, 1000), testkit.WithMode(mode))
+		tt := h.Tester
 		tt.SetLocale("en")
 		trigger, ok := tt.AccessByRole(ui.RoleDisclosure, "Context categories")
 		threshold, thresholdPresent := tt.Find("Compaction threshold: 80%")
@@ -142,7 +149,7 @@ func TestContextWindowCategoryDisclosureNarrowHoverAndFocusRecovery(t *testing.T
 		}
 		x, y := int(trigger.Bounds.X+trigger.Bounds.W/2), int(trigger.Bounds.Y+trigger.Bounds.H-2)
 		before := tt.Image().RGBAAt(x, y)
-		tt.Move(trigger.Bounds.X+2, trigger.Bounds.Y+trigger.Bounds.H/2)
+		tt.MoveTo(ui.Point{X: trigger.Bounds.X + 2, Y: trigger.Bounds.Y + trigger.Bounds.H/2})
 		tt.Advance(time.Second)
 		if tt.Image().RGBAAt(x, y) == before {
 			t.Fatal("hovering the leading caption did not tint the complete row")
@@ -150,7 +157,7 @@ func TestContextWindowCategoryDisclosureNarrowHoverAndFocusRecovery(t *testing.T
 		if err := tt.Click("Messages, 257.0k, 54.1%"); err != nil {
 			t.Fatal(err)
 		}
-		categories = false
+		categories.Set(false)
 		tt.Frame()
 		tt.Advance(time.Second)
 		if !tt.Focused("Context categories") {
@@ -160,19 +167,21 @@ func TestContextWindowCategoryDisclosureNarrowHoverAndFocusRecovery(t *testing.T
 }
 
 func TestContextWindowCategoryDisclosureAbsentWithoutDetails(t *testing.T) {
-	v := windowSnapshot(false)
-	v.Categories = nil
+	empty := windowSnapshot(false)
+	empty.Categories = nil
+	v := ui.NewSignalFunc(empty, nil)
 	o := windowOptions(nil)
-	categories := false
-	o.CategoriesExpanded = &categories
-	tt := windowTester(&v, &o)
+	categories := ui.NewSignal(false)
+	o.CategoriesExpanded = categories
+	h := windowTester(t, v, o)
+	tt := h.Tester
 	if _, ok := tt.AccessByRole(ui.RoleDisclosure, "分类明细"); ok || !tt.HasText("每格约 2.4k") {
 		t.Fatal("an empty list gained a meaningless disclosure or lost the map caption")
 	}
-	v = windowSnapshot(false)
+	v.Set(windowSnapshot(false))
 	tt.Frame()
 	trigger, ok := tt.AccessByRole(ui.RoleDisclosure, "分类明细")
-	if !ok || trigger.Expanded || categories {
+	if !ok || trigger.Expanded || categories.Peek() {
 		t.Fatal("arriving categories replaced the caller's closed preference")
 	}
 }

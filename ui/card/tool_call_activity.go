@@ -1,205 +1,310 @@
 package card
 
 import (
+	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type toolCallMotion struct {
-	watch    paintutil.DisabledWatch
-	disabled *bool
-	state    *toolCallAvailability
+type toolCallActivityEnv struct {
+	c               *ui.Context
+	tokens          ui.Reader[*theme.Tokens]
+	reduced         ui.Reader[bool]
+	ownDisabled     ui.Reader[bool]
+	syncDisabled    func() bool
+	inView          ui.Reader[bool]
+	winHidden       ui.Reader[bool]
+	winActive       ui.Reader[bool]
+	ambientPace     ui.Reader[motion.FramePace]
+	interactivePace ui.Reader[motion.FramePace]
 }
 
-type toolCallAvailability struct {
-	watching, disabled bool
-	watch              paintutil.DisabledWatch
-	observeDraw        func(*ui.Painter, ui.Rect)
+func (e toolCallActivityEnv) paused() bool {
+	r := e.reduced.Get()
+	d := e.ownDisabled.Get()
+	h := e.winHidden.Get()
+	a := e.winActive.Get()
+	iv := e.inView.Get()
+	return r || d || h || !a || !iv
 }
 
-func watchToolCallMotion(c *ui.Context, owner ui.Element, reduced bool) toolCallMotion {
-	state := ui.Local(owner, "tool-call-availability", func() toolCallAvailability { return toolCallAvailability{} })
-	if motion.Reduced(c, reduced) || c.WindowHidden() || !c.WindowActive() || !owner.InView() {
-		state.watching = false
-		return toolCallMotion{}
+func (e toolCallActivityEnv) pausedPeek() bool {
+	if e.reduced.Peek() || ui.Untrack(e.ownDisabled.Get) || e.winHidden.Peek() || !e.winActive.Peek() || !e.inView.Peek() {
+		return true
 	}
-	// The tree may have changed while painting was paused. Once drawing
-	// resumes, the completed tree accounts for modifiers applied after build.
-	if !state.watching {
-		state.disabled = owner.IsDisabled()
-		state.watching = true
-	}
-	watch := paintutil.BindDisabledWatch(c, owner)
-	state.watch = watch
-	return toolCallMotion{
-		watch:    watch,
-		disabled: &state.disabled,
-		state:    state,
-	}
+	return e.syncDisabled != nil && e.syncDisabled()
 }
 
-// observe samples the completed tree on an existing private surface when
-// visible. A standalone or clipped heading can still have a visible card
-// edge; cover the owner there without taking either of its paint callbacks.
-func (m toolCallMotion) observe(c *ui.Context, owner, surface ui.Element) {
-	if m.disabled == nil || m.state == nil {
+// mountToolCallActivityOutline paints only the running outline on a passive
+// overlay child canvas. The fill stays transparent so the reader's attention
+// can return to the adjacent conversation, and stopping cancels frame pacing
+// immediately with zero tail timers.
+func mountToolCallActivityOutline(owner ui.Element, active ui.Reader[bool], expandedHeader bool, env toolCallActivityEnv) {
+	if !owner.Valid() {
 		return
 	}
-	if !surface.InView() {
-		owner.Children(func() {
-			surface = ui.Box(c.Key("motion-watch")).Absolute().Top(0).Bottom(0).Start(0).End(0).PassThrough().AccessHidden(true)
+	var canvas ui.Element
+	owner.Children(func() {
+		canvas = ui.Box().Style(
+			s.Position(s.Absolute),
+			s.Insets(0),
+			s.ZIndex(2),
+		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
+			Hidden(func() bool { return !active.Get() })
+	})
+	if !canvas.Valid() {
+		return
+	}
+
+	fp := newFramePacer(env.c, canvas)
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	type watchKey struct {
+		act    bool
+		paused bool
+		tok    *theme.Tokens
+	}
+	initialized := false
+	ui.Watch(func() watchKey {
+		return watchKey{
+			act:    active.Get(),
+			paused: env.paused(),
+			tok:    env.tokens.Get(),
+		}
+	}, func(k, prev watchKey) {
+		if !alive {
+			return
+		}
+		if !k.act || k.paused {
+			fp.Cancel()
+		}
+		if initialized && env.inView.Peek() && !env.winHidden.Peek() && (k.act || prev.act) && (k.act != prev.act || k.paused != prev.paused || k.tok != prev.tok) && canvas.Valid() {
+			canvas.Repaint()
+		}
+		initialized = true
+	})
+
+	const breath = 4 * time.Second
+	const orbit = 5200 * time.Millisecond
+	var path ui.Path
+
+	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !active.Peek() || r.W <= 2 || r.H <= 2 || p.Disabled() || env.pausedPeek() || !paintutil.PaintActive(env.c, r, p.Visible()) {
+			fp.Cancel()
+			return
+		}
+		now := p.Now()
+		wave := paintutil.CosinePulse(now, breath)
+		head := float32(paintutil.CyclePhase(now, orbit))
+		frame := cardcore.SampleActivityOutline(r.X, r.Y, r.W, r.H, expandedHeader, wave, head)
+		if !frame.Valid {
+			fp.Cancel()
+			return
+		}
+		tok := resolvePaintTokens(p.Theme(), env.tokens.Peek())
+		ink := resolvePainterColor(p, tok, tok.Status.Info.Mark)
+		tip := ink
+		if tok.Mode != theme.AppearanceLight {
+			tip = resolvePainterColor(p, tok, tok.Status.Info.Text)
+		}
+		x, y, right, bottom, rad := frame.X, frame.Y, frame.Right, frame.Bottom, frame.Radius
+		path.Reset().MoveTo(x+rad, y).LineTo(right-rad, y).QuadTo(right, y, right, y+rad)
+		if expandedHeader {
+			path.LineTo(right, bottom).LineTo(x, bottom).LineTo(x, y+rad).QuadTo(x, y, x+rad, y).Close()
+		} else {
+			path.LineTo(right, bottom-rad).QuadTo(right, bottom, right-rad, bottom).
+				LineTo(x+rad, bottom).QuadTo(x, bottom, x, bottom-rad).
+				LineTo(x, y+rad).QuadTo(x, y, x+rad, y).Close()
+		}
+		p.StrokePath(&path, 1, ink.Alpha(frame.BaseAlpha))
+		for i := range frame.Segments {
+			seg := frame.Segments[i]
+			segColor := ink.Alpha(seg.Alpha)
+			if seg.IsTip {
+				segColor = tip
+			}
+			p.StrokePath(path.Trim(seg.A1, seg.B1), 1, segColor)
+			if seg.Split {
+				p.StrokePath(path.Trim(seg.A2, seg.B2), 1, segColor)
+			}
+		}
+		fp.Request(p, env.ambientPace.Peek())
+	})
+}
+
+// mountToolCallRecapBeam paints a narrow light band across the lower edge of
+// the header while a conversation recap is generating.
+func mountToolCallRecapBeam(head ui.Element, active ui.Reader[bool], env toolCallActivityEnv) {
+	if !head.Valid() {
+		return
+	}
+	var canvas ui.Element
+	head.Children(func() {
+		canvas = ui.Box().Style(
+			s.Position(s.Absolute),
+			s.Insets(0),
+			s.ZIndex(2),
+		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
+			Hidden(func() bool { return !active.Get() })
+	})
+	if !canvas.Valid() {
+		return
+	}
+
+	fp := newFramePacer(env.c, canvas)
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	type watchKey struct {
+		act    bool
+		paused bool
+		tok    *theme.Tokens
+	}
+	initialized := false
+	ui.Watch(func() watchKey {
+		return watchKey{
+			act:    active.Get(),
+			paused: env.paused(),
+			tok:    env.tokens.Get(),
+		}
+	}, func(k, prev watchKey) {
+		if !alive {
+			return
+		}
+		if !k.act || k.paused {
+			fp.Cancel()
+		}
+		if initialized && env.inView.Peek() && !env.winHidden.Peek() && (k.act || prev.act) && (k.act != prev.act || k.paused != prev.paused || k.tok != prev.tok) && canvas.Valid() {
+			canvas.Repaint()
+		}
+		initialized = true
+	})
+
+	const period = 3600 * time.Millisecond
+
+	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !active.Peek() || r.W <= 2 || r.H <= 2 || p.Disabled() || env.pausedPeek() || !paintutil.PaintActive(env.c, r, p.Visible()) {
+			fp.Cancel()
+			return
+		}
+		phase := float32(paintutil.CyclePhase(p.Now(), period))
+		frame := cardcore.SampleRecapBeam(r.X, r.W, r.H, phase)
+		if !frame.Valid {
+			fp.Cancel()
+			return
+		}
+		tok := resolvePaintTokens(p.Theme(), env.tokens.Peek())
+		cool := resolvePainterColor(p, tok, tok.Accent.Blue.Mark)
+		warm := resolvePainterColor(p, tok, tok.Accent.Teal.Mark)
+		tip := resolvePainterColor(p, tok, tok.Accent.Blue.Text)
+		radius := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
+		envelope := frame.Envelope
+		stops := [...]ui.GradientStop{
+			{At: 0, Color: s.Transparent},
+			{At: .28, Color: cool.Alpha(.42 * envelope)},
+			{At: .56, Color: tip.Alpha(.86 * envelope)},
+			{At: .76, Color: warm.Alpha(.54 * envelope)},
+			{At: 1, Color: s.Transparent},
+		}
+		haloStops := [...]ui.GradientStop{
+			{At: 0, Color: s.Transparent},
+			{At: .55, Color: cool.Alpha(.20 * envelope)},
+			{At: 1, Color: s.Transparent},
+		}
+		halo := ui.LinearGradient{Angle: 90, Stops: haloStops[:]}
+		beam := ui.LinearGradient{Angle: 90, Stops: stops[:]}
+		p.Clip(r, radius, func() {
+			p.FillGradient(ui.Rect{X: frame.X, Y: r.Y + r.H - 3, W: frame.W, H: 3}, halo, 0)
+			p.FillGradient(ui.Rect{X: frame.X, Y: r.Y + r.H - 1.5, W: frame.W, H: 1.5}, beam, 0)
 		})
-	}
-	if m.state.observeDraw == nil {
-		st := m.state
-		st.observeDraw = func(_ *ui.Painter, _ ui.Rect) { st.watch.Sample(c, &st.disabled) }
-	}
-	surface.Draw(m.state.observeDraw)
+		fp.Request(p, env.ambientPace.Peek())
+	})
 }
 
-func watchStandaloneHeader(c *ui.Context, owner ui.Element, reduced bool) toolCallMotion {
-	m := watchToolCallMotion(c, owner, reduced)
-	m.observe(c, owner, ui.Element{})
-	return m
-}
+// mountBusyStatusArc paints the 16-DIP busy spinner arc inside the status slot
+// with a cancelable frame pacer so stopping or hiding cancels timers at once.
+func mountBusyStatusArc(active ui.Reader[bool], readRetryField func() bool, env toolCallActivityEnv) {
+	canvas := ui.Box().Style(
+		s.Position(s.Absolute),
+		s.Top(0),
+		s.InsetStart(0),
+		s.Width(16),
+		s.Height(16),
+		s.NoShrink(true),
+	).IgnoreInput(true).AccessHidden(true).Hidden(func() bool { return !active.Get() })
 
-func (m toolCallMotion) paused() bool { return m.disabled == nil || *m.disabled }
+	fp := newFramePacer(env.c, canvas)
+	alive := true
+	ui.OnCleanup(func() { alive = false })
 
-func (m toolCallMotion) paintActive(c *ui.Context, r, clip ui.Rect) bool {
-	if m.disabled == nil || !paintutil.PaintActive(c, r, clip) {
-		return false
+	type watchKey struct {
+		act       bool
+		dis       bool
+		inView    bool
+		winHidden bool
+		winActive bool
+		reduced   bool
+		retry     bool
+		tok       *theme.Tokens
 	}
-	disabled, _ := m.watch.Sample(c, m.disabled)
-	return !disabled
-}
+	initialized := false
+	ui.Watch(func() watchKey {
+		return watchKey{
+			act:       active.Get(),
+			dis:       env.ownDisabled.Get(),
+			inView:    env.inView.Get(),
+			winHidden: env.winHidden.Get(),
+			winActive: env.winActive.Get(),
+			reduced:   env.reduced.Get(),
+			retry:     readRetryField(),
+			tok:       env.tokens.Get(),
+		}
+	}, func(k, prev watchKey) {
+		if !alive {
+			return
+		}
+		if !k.act || k.dis || !k.inView || k.winHidden || !k.winActive || k.reduced {
+			fp.Cancel()
+		}
+		if initialized && k.inView && !k.winHidden && (k.act || prev.act) && canvas.Valid() {
+			canvas.Repaint()
+		}
+		initialized = true
+	})
 
-type activityOutlinePainter struct {
-	path           ui.Path
-	ink, tip       ui.Color
-	expandedHeader bool
-	animation      toolCallMotion
-	ambientPace    motion.FramePace
-	draw           func(*ui.Painter, ui.Rect)
-}
-
-// toolCallActivity paints only the running outline. The fill stays transparent
-// so the reader's attention can return to the adjacent conversation.
-func toolCallActivity(c *ui.Context, root ui.Element, tok theme.Tokens, expandedHeader bool, animation toolCallMotion) {
-	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
-	if animation.paused() {
-		return
-	}
-	ink := tok.Status.Info.Mark
-	tip := ink
-	if tok.Mode != theme.AppearanceLight {
-		tip = tok.Status.Info.Text
-	}
-	st := ui.Local(root, "running-outline", func() activityOutlinePainter { return activityOutlinePainter{} })
-	st.ink = ink
-	st.tip = tip
-	st.expandedHeader = expandedHeader
-	st.animation = animation
-	st.ambientPace = ambientPace
-	if st.draw == nil {
-		const breath = 4 * time.Second
-		const orbit = 5200 * time.Millisecond
-		st.draw = func(p *ui.Painter, r ui.Rect) {
-			if r.W <= 2 || r.H <= 2 || !st.animation.paintActive(c, r, p.Visible()) {
-				return
-			}
+	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !active.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
+			fp.Cancel()
+			return
+		}
+		tok := resolvePaintTokens(p.Theme(), env.tokens.Peek())
+		rawInk := tok.Status.Info.Mark
+		if ui.Untrack(readRetryField) {
+			rawInk = tok.Text.Muted
+		}
+		ink := resolvePainterColor(p, tok, rawInk)
+		if !ink.IsSet() {
+			ink = resolvePainterColor(p, tok, tok.Text.Muted)
+		}
+		track := resolvePainterColor(p, tok, tok.Border.Hairline)
+		disabled := p.Disabled() || ui.Untrack(env.ownDisabled.Get) || (env.syncDisabled != nil && env.syncDisabled())
+		head := -math.Pi / 2
+		isReduced := env.reduced.Peek() || p.ReduceMotion()
+		if !disabled && !isReduced && env.inView.Peek() && paintutil.PaintActive(env.c, r, p.Visible()) {
 			now := p.Now()
-			wave := paintutil.CosinePulse(now, breath)
-			head := float32(paintutil.CyclePhase(now, orbit))
-			frame := cardcore.SampleActivityOutline(r.X, r.Y, r.W, r.H, st.expandedHeader, wave, head)
-			if !frame.Valid {
-				return
-			}
-			x, y, right, bottom, rad := frame.X, frame.Y, frame.Right, frame.Bottom, frame.Radius
-			st.path.Reset().MoveTo(x+rad, y).LineTo(right-rad, y).QuadTo(right, y, right, y+rad)
-			if st.expandedHeader {
-				st.path.LineTo(right, bottom).LineTo(x, bottom).LineTo(x, y+rad).QuadTo(x, y, x+rad, y).Close()
-			} else {
-				st.path.LineTo(right, bottom-rad).QuadTo(right, bottom, right-rad, bottom).
-					LineTo(x+rad, bottom).QuadTo(x, bottom, x, bottom-rad).
-					LineTo(x, y+rad).QuadTo(x, y, x+rad, y).Close()
-			}
-			p.StrokePath(&st.path, 1, st.ink.Alpha(frame.BaseAlpha))
-			for i := range frame.Segments {
-				seg := frame.Segments[i]
-				segColor := st.ink.Alpha(seg.Alpha)
-				if seg.IsTip {
-					segColor = st.tip
-				}
-				p.StrokePath(st.path.Trim(seg.A1, seg.B1), 1, segColor)
-				if seg.Split {
-					p.StrokePath(st.path.Trim(seg.A2, seg.B2), 1, segColor)
-				}
-			}
-			motion.RequestFrame(p, st.ambientPace)
+			fp.Request(p, env.ambientPace.Peek())
+			head = spinnerpaint.ArcHead(now, false)
+		} else {
+			fp.Cancel()
 		}
-	}
-	root.DrawOver(st.draw)
-}
-
-type recapBeamPainter struct {
-	cool, warm, tip ui.Color
-	radius          float32
-	animation       toolCallMotion
-	ambientPace     motion.FramePace
-	draw            func(*ui.Painter, ui.Rect)
-}
-
-// toolCallRecapBeam leaves the reading surface untouched. A short band of
-// light crosses the bottom edge and fades as it clears each rounded corner.
-func toolCallRecapBeam(c *ui.Context, head ui.Element, tok theme.Tokens, animation toolCallMotion) {
-	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
-	if animation.paused() {
-		return
-	}
-	st := ui.Local(head, "recap-beam", func() recapBeamPainter { return recapBeamPainter{} })
-	st.cool = tok.Accent.Blue.Mark
-	st.warm = tok.Accent.Teal.Mark
-	st.tip = tok.Accent.Blue.Text
-	st.radius = theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
-	st.animation = animation
-	st.ambientPace = ambientPace
-	if st.draw == nil {
-		const period = 3600 * time.Millisecond
-		st.draw = func(p *ui.Painter, r ui.Rect) {
-			if r.W <= 2 || r.H <= 2 || !st.animation.paintActive(c, r, p.Visible()) {
-				return
-			}
-			phase := float32(paintutil.CyclePhase(p.Now(), period))
-			frame := cardcore.SampleRecapBeam(r.X, r.W, r.H, phase)
-			if !frame.Valid {
-				return
-			}
-			envelope := frame.Envelope
-			stops := [...]ui.GradientStop{
-				{At: 0, Color: ui.Transparent},
-				{At: .28, Color: st.cool.Alpha(.42 * envelope)},
-				{At: .56, Color: st.tip.Alpha(.86 * envelope)},
-				{At: .76, Color: st.warm.Alpha(.54 * envelope)},
-				{At: 1, Color: ui.Transparent},
-			}
-			haloStops := [...]ui.GradientStop{
-				{At: 0, Color: ui.Transparent},
-				{At: .55, Color: st.cool.Alpha(.20 * envelope)},
-				{At: 1, Color: ui.Transparent},
-			}
-			halo := ui.LinearGradient{Angle: 90, Stops: haloStops[:]}
-			beam := ui.LinearGradient{Angle: 90, Stops: stops[:]}
-			p.Clip(r, st.radius, func() {
-				p.FillGradient(ui.Rect{X: frame.X, Y: r.Y + r.H - 3, W: frame.W, H: 3}, halo, 0)
-				p.FillGradient(ui.Rect{X: frame.X, Y: r.Y + r.H - 1.5, W: frame.W, H: 1.5}, beam, 0)
-			})
-			motion.RequestFrame(p, st.ambientPace)
-		}
-	}
-	head.DrawOver(st.draw)
+		spinnerpaint.PaintArc(p, r, ink, track, head)
+	})
 }

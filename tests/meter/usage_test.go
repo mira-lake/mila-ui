@@ -1,38 +1,53 @@
 package meter_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	meterui "github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"testing"
 	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	meterui "github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var _ func(*ui.Context, meterui.ContextSnapshot, *bool) ui.Element = meterui.ContextUsage
+var _ func(meterui.ContextSnapshot, *ui.Signal[bool]) ui.Element = meterui.ContextUsage[meterui.ContextSnapshot]
 
 func contextPanelSnapshot() meterui.ContextSnapshot {
-	return meterui.ContextSnapshot{Used: meterui.ContextAmount{Known: true, Amount: 60, Text: "60"}, Window: meterui.ContextAmount{Known: true, Amount: 100, Text: "100"}, Remaining: meterui.ContextAmount{Known: true, Amount: 30, Text: "30"}, CategoriesComparable: true, Categories: []meterui.ContextCategory{
-		{ID: "tools", Name: "系统工具的较长分类名称", Value: meterui.ContextAmount{Known: true, Amount: 40, Text: "40"}, Color: meterui.UsageColor(2)},
-		{ID: "files", Name: "记忆文件", Value: meterui.ContextAmount{Known: true, Amount: 20, Text: "20"}, Color: meterui.UsageColor(4)},
-	}}
+	return meterui.ContextSnapshot{
+		Used:                 meterui.ContextAmount{Known: true, Amount: 60, Text: "60"},
+		Window:               meterui.ContextAmount{Known: true, Amount: 100, Text: "100"},
+		Remaining:            meterui.ContextAmount{Known: true, Amount: 30, Text: "30"},
+		CategoriesComparable: true,
+		Categories: []meterui.ContextCategory{
+			{ID: "tools", Name: "系统工具的较长分类名称", Value: meterui.ContextAmount{Known: true, Amount: 40, Text: "40"}, Color: meterui.UsageColor(2)},
+			{ID: "files", Name: "记忆文件", Value: meterui.ContextAmount{Known: true, Amount: 20, Text: "20"}, Color: meterui.UsageColor(4)},
+		},
+	}
 }
 
 func TestContextUsagePanelColumnsAndReserveGeometry(t *testing.T) {
 	for _, width := range []int{220, 360} {
 		for _, dark := range []bool{false, true} {
+			mode := theme.AppearanceLight
+			if dark {
+				mode = theme.AppearanceDark
+			}
 			v := contextPanelSnapshot()
 			buffer := meterui.ContextAmount{Known: true, Amount: 10, Text: "10"}
-			open := true
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Width(float32(width)).Children(func() { meterui.ContextUsagePanel(c, v, meterui.ContextUsageOptions{Expanded: &open, Buffer: &buffer}) })
-			}, 700, 600)
-			meter, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 60.0% · 60 / 100")
+			open := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(float32(width))).Children(func() {
+					meterui.ContextUsagePanel(v, meterui.ContextUsageOptions{Expanded: open, Buffer: &buffer})
+				})
+			}, testkit.WithSize(700, 600), testkit.WithMode(mode))
+			tt := h.Tester
+			m, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 60.0% · 60 / 100")
 			if !ok {
 				t.Fatal("buffer changed the observed usage percentage")
 			}
-			b := meter.Bounds
+			b := m.Bounds
 			if b.X < 12 || b.X+b.W > float32(width)-11 || b.H != 6 {
 				t.Fatalf("compact track outside parent: %+v", b)
 			}
@@ -58,7 +73,7 @@ func TestContextUsagePanelColumnsAndReserveGeometry(t *testing.T) {
 			y := b.Y + b.H/2
 			for _, sample := range []struct {
 				x     float32
-				color ui.Color
+				color s.Color
 			}{{.2, meterui.UsageColor(2)}, {.5, meterui.UsageColor(4)}, {.65, theme.Theme(dark).Border}, {.85, theme.Theme(dark).Border}} {
 				r, g, bl, _ := img.At(int(b.X+b.W*sample.x), int(y)).RGBA()
 				if uint8(r>>8) != sample.color.R || uint8(g>>8) != sample.color.G || uint8(bl>>8) != sample.color.B {
@@ -87,56 +102,77 @@ func TestContextUsagePanelColumnsAndReserveGeometry(t *testing.T) {
 }
 
 func TestContextUsagePanelUnknownMismatchAndNoFabricatedRemainder(t *testing.T) {
-	v := contextPanelSnapshot()
-	buffer := meterui.ContextAmount{Known: true, Amount: 10, Text: "10"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Width(360).Children(func() { meterui.ContextUsagePanel(c, v, meterui.ContextUsageOptions{Buffer: &buffer}) })
-	}, 500, 500)
-	v.Categories[0].Value = meterui.ContextAmount{Known: true, Amount: 35, Text: "35", Quality: "≈"}
+	v := ui.NewSignalFunc(contextPanelSnapshot(), nil)
+	buffer := ui.NewSignal(meterui.ContextAmount{Known: true, Amount: 10, Text: "10"})
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360)).Children(func() {
+			meterui.ContextUsagePanel(v, meterui.ContextUsageOptions{
+				BufferFunc: func() *meterui.ContextAmount {
+					b := buffer.Get()
+					return &b
+				},
+			})
+		})
+	}, testkit.WithSize(500, 500), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
+	next := v.Peek()
+	next.Categories = append([]meterui.ContextCategory(nil), next.Categories...)
+	next.Categories[0].Value = meterui.ContextAmount{Known: true, Amount: 35, Text: "35", Quality: "≈"}
+	v.Set(next)
 	tt.Frame()
 	if !tt.HasText("分类与总量未对齐") || !tt.HasText("≈ 35") {
 		t.Fatal("mismatch hid the estimate or stretched it to the observed total")
 	}
-	meter, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 60.0% · 60 / 100")
+	m, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 60.0% · 60 / 100")
 	if !ok {
 		t.Fatal("actual total changed with an estimate")
 	}
-	b := meter.Bounds
+	b := m.Bounds
 	r, g, bl, _ := tt.Image().At(int(b.X+b.W*.5), int(b.Y+b.H/2)).RGBA()
 	want := theme.Theme(false).Accent
 	if uint8(r>>8) != want.R || uint8(g>>8) != want.G || uint8(bl>>8) != want.B {
 		t.Fatal("mismatched categories were still charted as a decomposition")
 	}
-	v.Used.Known = false
-	v.Remaining.Known = false
+	next = v.Peek()
+	next.Used.Known = false
+	next.Remaining.Known = false
+	v.Set(next)
 	tt.Frame()
 	if !tt.HasText("总量未知") || !tt.HasText("≈ 35") || !tt.HasText("— / 100") {
 		t.Fatal("unknown totals erased independent known categories")
 	}
-	v.Used.Known = true
-	v.Categories[0].Value = meterui.ContextAmount{Known: true, Amount: 40, Text: "40"}
+	next = v.Peek()
+	next.Used.Known = true
+	next.Categories = append([]meterui.ContextCategory(nil), next.Categories...)
+	next.Categories[0].Value = meterui.ContextAmount{Known: true, Amount: 40, Text: "40"}
+	v.Set(next)
 	tt.Frame()
 	if !tt.HasText("留白不代表实际余量") {
 		t.Fatal("missing remainder was inferred instead of disclosed")
 	}
-	meter, ok = tt.AccessByRole(ui.RoleMeter, "上下文 · 60.0% · 60 / 100")
+	m, ok = tt.AccessByRole(ui.RoleMeter, "上下文 · 60.0% · 60 / 100")
 	if !ok {
 		t.Fatal("missing total during a partial budget")
 	}
-	b = meter.Bounds
+	b = m.Bounds
 	r, g, bl, _ = tt.Image().At(int(b.X+b.W*.96), int(b.Y+b.H/2)).RGBA()
 	bg := theme.Theme(false).Surface
 	if uint8(r>>8) == bg.R && uint8(g>>8) == bg.G && uint8(bl>>8) == bg.B {
 		t.Fatal("known reserve was lost or moved beside used content during a partial budget")
 	}
-	buffer.Known = false
-	v.Remaining = meterui.ContextAmount{Known: true, Amount: 30, Text: "30"}
+	nb := buffer.Peek()
+	nb.Known = false
+	buffer.Set(nb)
+	next = v.Peek()
+	next.Remaining = meterui.ContextAmount{Known: true, Amount: 30, Text: "30"}
+	v.Set(next)
 	tt.Frame()
 	if !tt.HasText("留白不代表实际余量") || !tt.HasText("30.0%") {
 		t.Fatal("unknown reserve removed independent supplied remainder values")
 	}
-	v.Window.Amount = math.NaN()
+	next = v.Peek()
+	next.Window.Amount = math.NaN()
+	v.Set(next)
 	tt.Frame()
 	if !tt.HasText("总量未知") || tt.HasText("40.0%") {
 		t.Fatal("nonfinite window produced category percentages")
@@ -144,71 +180,84 @@ func TestContextUsagePanelUnknownMismatchAndNoFabricatedRemainder(t *testing.T) 
 }
 
 func TestContextUsagePanelViewingOnlyAndRetainedDisclosure(t *testing.T) {
-	v := contextPanelSnapshot()
+	v := ui.NewSignalFunc(contextPanelSnapshot(), nil)
 	buffer := meterui.ContextAmount{Known: true, Amount: 10, Text: "10"}
-	expanded := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(360).Children(func() {
-			meterui.ContextUsagePanel(c, v, meterui.ContextUsageOptions{Expanded: &expanded, Buffer: &buffer})
+	expanded := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360)).Children(func() {
+			meterui.ContextUsagePanel(v, meterui.ContextUsageOptions{Expanded: expanded, Buffer: &buffer})
 		})
-	}, 500, 600)
+	}, testkit.WithSize(500, 600), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	if err := tt.Click("系统工具的较长分类名称, 40, 40.0%"); err != nil {
 		t.Fatal(err)
 	}
-	if v.Used.Amount != 60 || v.Categories[0].Value.Amount != 40 || buffer.Amount != 10 {
+	cur := v.Peek()
+	if cur.Used.Amount != 60 || cur.Categories[0].Value.Amount != 40 || buffer.Amount != 10 {
 		t.Fatal("inspection mutated host observations")
 	}
 	if err := tt.Click("上下文"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if expanded {
+	if expanded.Peek() {
 		t.Fatal("outer disclosure did not fold")
 	}
 	if !tt.HasText("60.0") || !tt.HasText("60 / 100") {
 		t.Fatal("folding hid the actual summary")
 	}
-	v.Used.Amount = 50
-	v.Used.Text = "50"
+	next := v.Peek()
+	next.Used.Amount = 50
+	next.Used.Text = "50"
+	v.Set(next)
 	tt.Frame()
 	if err := tt.Click("上下文"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !expanded || !tt.HasText("50.0%") {
+	if !expanded.Peek() || !tt.HasText("50.0%") {
 		t.Fatal("snapshot update lost disclosure preferences or the actual total")
 	}
 }
 
 func TestContextUsageInspectionEscapeBeforeFolding(t *testing.T) {
-	v, open := contextPanelSnapshot(), true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(360).Children(func() { meterui.ContextUsage(c, v, &open) })
-	}, 500, 600)
+	v := contextPanelSnapshot()
+	open := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360)).Children(func() {
+			meterui.ContextUsage(v, open)
+		})
+	}, testkit.WithSize(500, 600), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	if err := tt.Click("系统工具的较长分类名称, 40, 40.0%"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if !open {
+	if !open.Peek() {
 		t.Fatal("clearing pinned inspection folded the panel")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
-	if open || !tt.Focused("上下文") {
+	if open.Peek() || !tt.Focused("上下文") {
 		t.Fatal("second Escape did not fold and restore header focus")
 	}
 }
 
 func TestContextUsageSummaryStripHoverLinksAndFoldedInput(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		v, open := contextPanelSnapshot(), true
+		mode := theme.AppearanceLight
+		if dark {
+			mode = theme.AppearanceDark
+		}
+		v := contextPanelSnapshot()
+		open := ui.NewSignal(true)
 		buffer := meterui.ContextAmount{Known: true, Amount: 10}
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(dark))
-			ui.Column(c).Width(360).Children(func() {
-				meterui.ContextUsagePanel(c, v, meterui.ContextUsageOptions{Expanded: &open, Buffer: &buffer})
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(360)).Children(func() {
+				meterui.ContextUsagePanel(v, meterui.ContextUsageOptions{Expanded: open, Buffer: &buffer})
 			})
-		}, 400, 500)
+		}, testkit.WithSize(400, 500), testkit.WithMode(mode))
+		tt := h.Tester
 		tt.Advance(time.Second)
 		header, ok := tt.AccessByRole(ui.RoleDisclosure, "上下文")
 		if !ok {
@@ -221,7 +270,7 @@ func TestContextUsageSummaryStripHoverLinksAndFoldedInput(t *testing.T) {
 		b := track.Bounds
 		sx, sy := b.X+2, b.Y-3
 		stripIdle := usagePixel(tt.Image(), sx, sy)
-		tt.Move(header.Bounds.X+header.Bounds.W/2, header.Bounds.Y+header.Bounds.H/2)
+		tt.MoveTo(ui.Point{X: header.Bounds.X + header.Bounds.W/2, Y: header.Bounds.Y + header.Bounds.H/2})
 		tt.Advance(time.Second)
 		if usagePixel(tt.Image(), sx, sy) != stripIdle {
 			t.Fatal("header hover painted the independent summary strip")
@@ -234,7 +283,7 @@ func TestContextUsageSummaryStripHoverLinksAndFoldedInput(t *testing.T) {
 		rowIdle := usagePixel(tt.Image(), rx, ry)
 		toolX, toolY := b.X+b.W*.2, b.Y+b.H/2
 		toolIdle := usagePixel(tt.Image(), toolX, toolY)
-		tt.Move(toolX, toolY)
+		tt.MoveTo(ui.Point{X: toolX, Y: toolY})
 		tt.Advance(time.Second)
 		if usagePixel(tt.Image(), rx, ry) == rowIdle {
 			t.Fatal("summary span hover did not highlight its category row")
@@ -243,7 +292,7 @@ func TestContextUsageSummaryStripHoverLinksAndFoldedInput(t *testing.T) {
 		if !ok {
 			t.Fatal("missing file category")
 		}
-		tt.Move(files.Bounds.X+files.Bounds.W/2, files.Bounds.Y+files.Bounds.H/2)
+		tt.MoveTo(ui.Point{X: files.Bounds.X + files.Bounds.W/2, Y: files.Bounds.Y + files.Bounds.H/2})
 		tt.Advance(time.Second)
 		if usagePixel(tt.Image(), toolX, toolY) == toolIdle {
 			t.Fatal("category hover did not dim unrelated summary spans")
@@ -258,11 +307,11 @@ func TestContextUsageSummaryStripHoverLinksAndFoldedInput(t *testing.T) {
 		if err := tt.Click("记忆文件, 20"); err != nil {
 			t.Fatal(err)
 		}
-		if !tt.Focused("记忆文件, 20") || open {
+		if !tt.Focused("记忆文件, 20") || open.Peek() {
 			t.Fatal("folded summary lost independent native inspection input")
 		}
 		tt.Key(0, ui.KeyEscape)
-		if open || v.Used.Amount != 60 || v.Categories[1].Value.Amount != 20 {
+		if open.Peek() || v.Used.Amount != 60 || v.Categories[1].Value.Amount != 20 {
 			t.Fatal("summary Escape toggled disclosure or changed observed data")
 		}
 	}

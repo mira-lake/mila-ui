@@ -4,12 +4,14 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func colorDistance(px [3]uint8, want ui.Color) int {
+func colorDistance(px [3]uint8, want s.Color) int {
 	d := 0
 	for i, v := range [3]uint8{want.R, want.G, want.B} {
 		diff := int(px[i]) - int(v)
@@ -18,7 +20,7 @@ func colorDistance(px [3]uint8, want ui.Color) int {
 	return d
 }
 
-func nearestTo(img *image.RGBA, r ui.Rect, want ui.Color) int {
+func nearestTo(img *image.RGBA, r ui.Rect, want s.Color) int {
 	best := 1 << 30
 	for y := int(r.Y); y < int(r.Y+r.H); y++ {
 		for x := int(r.X); x < int(r.X+r.W); x++ {
@@ -36,26 +38,26 @@ func TestCompactingRingSweepContrastsWithOccupancyTone(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tok := app.Tokens()
-			s := meter.NewContextCapacityState(meter.ContextSnapshot{
+			st := meter.NewContextCapacityState(meter.ContextSnapshot{
 				Used:   meter.ContextAmount{Known: true, Amount: 150000},
 				Window: meter.ContextAmount{Known: true, Amount: 200000},
 			})
-			var bounds ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
-					bounds = meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{
+			var el ui.Element
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
+					el = meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
 						Compact:      true,
 						ReduceMotion: true,
 						Compaction:   meter.ContextCompaction{Phase: meter.ContextCompactionRunning},
-					}).Bounds()
+					})
 				})
-			}, 120, 80)
-			tt.Frame()
+			}, testkit.WithSize(120, 80), testkit.WithMode(mode))
+			h.Frame()
+			bounds := el.Bounds()
 			if bounds.W <= 0 {
 				t.Fatal("missing capacity trigger")
 			}
-			sweep := nearestTo(tt.Image(), bounds, tok.Accent.Blue.Text)
+			sweep := nearestTo(h.Image(), bounds, tok.Accent.Blue.Text)
 			if sweep > 40*40 {
 				t.Fatalf("compacting ring shows no sweep ink near %v (nearest distance² %d)", tok.Accent.Blue.Text, sweep)
 			}

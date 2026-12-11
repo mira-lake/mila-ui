@@ -6,7 +6,10 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,23 +18,24 @@ func TestCapacityRailFamilyCornersAndReference(t *testing.T) {
 	for _, scale := range []float32{1, 1.25, 2} {
 		t.Run(fmt.Sprint(scale), func(t *testing.T) {
 			ref := 50.0
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Width(400).Padding(8).Gap(20).Children(func() {
-					meter.UsageMeter(c, meter.UsageMeterOptions{Label: "Usage", Used: 100, Limit: 50})
-					meter.CapacityBar(c, meter.CapacityBarOptions{Label: "Bare", Value: 100, Capacity: 100, Reference: &ref})
-					meter.ReadingRow(c, meter.ReadingRowOptions{Label: "Row", ValueText: "100", Bar: meter.CapacityBarOptions{Value: 100, Capacity: 100, Reference: &ref}})
-					meter.CapacityReading(c, meter.CapacityReadingOptions{Label: "Reading", ValueText: "100", Bar: meter.CapacityBarOptions{Value: 100, Capacity: 100, Reference: &ref}})
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(400), s.Padding(8), s.Gap(20)).Children(func() {
+					meter.UsageMeter(meter.UsageMeterOptions{Label: "Usage", Used: 100, Limit: 50})
+					meter.CapacityBar(meter.CapacityBarOptions{Label: "Bare", Value: 100, Capacity: 100, Reference: &ref})
+					meter.ReadingRow(meter.ReadingRowOptions{Label: "Row", ValueText: "100", Bar: meter.CapacityBarOptions{Value: 100, Capacity: 100, Reference: &ref}})
+					meter.CapacityReading(meter.CapacityReadingOptions{Label: "Reading", ValueText: "100", Bar: meter.CapacityBarOptions{Value: 100, Capacity: 100, Reference: &ref}})
 				})
-			}, 420, 500)
+			}, testkit.WithSize(420, 500), testkit.WithMode(theme.AppearanceLight))
+			tt := h.Tester
 			tt.SetScale(scale)
-			tt.Move(415, 495)
+			tt.MoveTo(ui.Point{X: 415, Y: 495})
 			tt.Advance(time.Second)
 			img := tt.Image()
-			matches := func(x, y float32, color ui.Color) bool {
+			matches := func(x, y float32, color s.Color) bool {
 				r, g, b, _ := img.At(int(math.Round(float64(x*scale))), int(math.Round(float64(y*scale)))).RGBA()
 				return uint8(r>>8) == color.R && uint8(g>>8) == color.G && uint8(b>>8) == color.B
 			}
+			light := theme.Theme(false)
 			for _, tc := range []struct {
 				label string
 				top   float32
@@ -47,14 +51,14 @@ func TestCapacityRailFamilyCornersAndReference(t *testing.T) {
 				}
 				b := info.Bounds
 				y := b.Y + tc.top
-				if matches(b.X, y, theme.Theme(false).Accent) || !matches(b.X+5, y+1, theme.Theme(false).Accent) || !matches(b.X, y+8, theme.Theme(false).Accent) {
+				if matches(b.X, y, light.Accent) || !matches(b.X+5, y+1, light.Accent) || !matches(b.X, y+8, light.Accent) {
 					t.Fatalf("%q has a different outer corner or rail height", tc.label)
 				}
 				x := float32(math.Round(float64((b.X+b.W/2)*scale))) / scale
-				if !matches(x, y-2, theme.Theme(false).Text) || !matches(x, y+18, theme.Theme(false).Text) {
+				if !matches(x, y-2, light.Text) || !matches(x, y+18, light.Text) {
 					t.Fatalf("%q clips its projecting reference", tc.label)
 				}
-				if !matches(x-2, y+8, theme.Theme(false).Accent) || !matches(x+2, y+8, theme.Theme(false).Accent) || matches(x-1, y+8, theme.Theme(false).Accent) {
+				if !matches(x-2, y+8, light.Accent) || !matches(x+2, y+8, light.Accent) || matches(x-1, y+8, light.Accent) {
 					t.Fatalf("%q lost reference clearance or changed measured fill", tc.label)
 				}
 			}
@@ -69,11 +73,21 @@ func TestReadingRowDefaultFitsOverageAndCompactRemainsAvailable(t *testing.T) {
 			fontSize = 12
 		}
 		var naturalWidth float32
-		tt := ui.NewTester(func(c *ui.Context) {
-			naturalWidth, _ = c.MeasureText(0, ui.Span{Text: "112 / 100 GB", Size: fontSize, Features: "tnum"})
-			meter.ReadingRow(c, meter.ReadingRowOptions{Label: "Media", ValueText: "112 / 100 GB", Bar: meter.CapacityBarOptions{Value: 112, Capacity: 100, Size: size}})
-		}, 460, 100)
-		value, ok := tt.Find("112 / 100 GB")
+		h := testkit.New(t, func() {
+			c := ui.Current()
+			naturalWidth = ui.Untrack(func() float32 {
+				var single textmeasure.Single
+				return single.MeasureIn(c, textmeasure.Key{
+					Text:     "112 / 100 GB",
+					Font:     c.Theme().Font,
+					Size:     fontSize,
+					Weight:   s.Regular,
+					Features: "tnum",
+				})
+			})
+			meter.ReadingRow(meter.ReadingRowOptions{Label: "Media", ValueText: "112 / 100 GB", Bar: meter.CapacityBarOptions{Value: 112, Capacity: 100, Size: size}})
+		}, testkit.WithSize(460, 100), testkit.WithMode(theme.AppearanceLight))
+		value, ok := h.Find("112 / 100 GB")
 		if !ok || value.W < naturalWidth {
 			t.Fatalf("size %d truncates an ordinary overage reading: slot %g, text %g", size, value.W, naturalWidth)
 		}

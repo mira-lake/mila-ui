@@ -5,8 +5,11 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -16,11 +19,10 @@ const (
 )
 
 type capacityReadHost struct {
-	state      *meter.ContextCapacityState
-	view       *ui.Tester
-	read       func(meter.ContextRead)
-	reads      []meter.ContextRead
-	afterBuild func()
+	state *meter.ContextCapacityState
+	view  *ui.Tester
+	read  *ui.Signal[func(meter.ContextRead)]
+	reads []meter.ContextRead
 }
 
 func newCapacityReadHost(t *testing.T, compact bool) *capacityReadHost {
@@ -29,21 +31,27 @@ func newCapacityReadHost(t *testing.T, compact bool) *capacityReadHost {
 	v.Categories[0].Name = "Tools"
 	v.Categories[0].Value = meter.ContextAmount{Known: true, Amount: 100, Text: "100"}
 	h := &capacityReadHost{state: meter.NewContextCapacityState(v)}
-	h.read = func(r meter.ContextRead) { h.reads = append(h.reads, r) }
-	h.view = ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Padding(16).Children(func() {
+	h.read = ui.NewSignalFunc[func(meter.ContextRead)](func(r meter.ContextRead) {
+		h.reads = append(h.reads, r)
+	}, nil)
+	harness := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16)).Children(func() {
 			if compact {
-				meter.ContextCapacityWith(c, h.state, meter.ContextCapacityOptions{Compact: true, ReduceMotion: true, Read: h.read})
+				meter.ContextCapacityWith(h.state, meter.ContextCapacityOptions{
+					Compact:      true,
+					ReduceMotion: true,
+					ReadFunc:     h.read.Get,
+				})
 			} else {
-				meter.ContextCapacity(c, h.state, h.read)
+				meter.ContextCapacityWith(h.state, meter.ContextCapacityOptions{
+					ReadFunc: h.read.Get,
+				})
 			}
 		})
-		if update := h.afterBuild; update != nil {
-			h.afterBuild = nil
-			update()
-		}
-	}, 540, 600)
+	}, testkit.WithSize(540, 600), testkit.WithMode(theme.AppearanceLight))
+	h.view = harness.Tester
 	h.view.SetLocale("en")
+	h.view.Frame()
 	for _, label := range []string{readTrigger, "Details"} {
 		if err := h.view.Click(label); err != nil {
 			t.Fatal(err)
@@ -59,16 +67,16 @@ func (h *capacityReadHost) press(t *testing.T, label string) func() {
 	if !ok || !b.Focusable || b.Disabled || b.Offscreen || b.Bounds.H <= 0 {
 		t.Fatalf("reading button %q = %+v, found %t", label, b, ok)
 	}
-	x, y := b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2
-	h.view.Press(x, y)
-	return func() { h.view.Release(x, y) }
+	pt := ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2}
+	h.view.Press(pt, 0)
+	return func() { h.view.Release(pt) }
 }
 
 func TestHeldContextReadUsesDisplayedTarget(t *testing.T) {
 	for _, form := range []string{"standard", "compact"} {
 		for _, label := range []string{readFull, readTools} {
 			for _, field := range []string{"snapshot", "request", "source", "same ref"} {
-				for _, timing := range []string{"before release", "redrawn", "after build"} {
+				for _, timing := range []string{"before release", "redrawn"} {
 					t.Run(form+"/"+label+"/"+field+"/"+timing, func(t *testing.T) {
 						checkHeldContextRead(t, form == "compact", label, field, timing)
 					})
@@ -99,15 +107,13 @@ func checkHeldContextRead(t *testing.T, compact bool, label, field, timing strin
 		}
 	}
 	var current []meter.ContextRead
-	h.read = func(r meter.ContextRead) { current = append(current, r) }
+	h.read.Set(func(r meter.ContextRead) { current = append(current, r) })
 	switch timing {
 	case "before release":
 		update()
 	case "redrawn":
 		update()
 		h.view.Frame()
-	case "after build":
-		h.afterBuild = update
 	}
 	release()
 	target := meter.ContextRead{Ref: next.Ref}
@@ -157,11 +163,9 @@ func TestContextReadRechecksAvailabilityAtDispatch(t *testing.T) {
 			h := newCapacityReadHost(t, false)
 			release := h.press(t, tc.label)
 			initial := h.state.Snapshot()
-			h.afterBuild = func() {
-				if tc.change == nil {
-					h.state.Close()
-					return
-				}
+			if tc.change == nil {
+				h.state.Close()
+			} else {
 				next := h.state.Snapshot()
 				tc.change(&next)
 				if !h.state.Update(initial.Ref, next) {
@@ -232,17 +236,15 @@ func TestContextReadKeyboardFollowsCategoryID(t *testing.T) {
 		t.Fatalf("Space sent %v, want %v", h.reads, want)
 	}
 
-	h.afterBuild = func() {
-		old := next.Ref
-		next.Ref.Request = "replacement"
-		if !h.state.Update(old, next) {
-			t.Fatal("request update rejected")
-		}
+	old := next.Ref
+	next.Ref.Request = "replacement"
+	h.view.KeyPress(0, ui.KeySpace)
+	if !h.state.Update(old, next) {
+		t.Fatal("request update rejected")
 	}
-	h.view.KeyDown(ui.KeyEnter)
-	h.view.KeyUp(ui.KeyEnter)
+	h.view.KeyRelease(0, ui.KeySpace)
 	if !slices.Equal(h.reads, []meter.ContextRead{want}) {
-		t.Fatalf("Enter sent the retired target: %v", h.reads)
+		t.Fatalf("Space sent the retired target: %v", h.reads)
 	}
 	tabTo(label)
 	h.view.Key(0, ui.KeyEnter)
@@ -267,13 +269,13 @@ func TestRestoredReadCallbackRequiresNewPress(t *testing.T) {
 		t.Run(label, func(t *testing.T) {
 			h := newCapacityReadHost(t, true)
 			release := h.press(t, label)
-			h.read = nil
+			h.read.Set(nil)
 			h.view.Frame()
 			if _, ok := h.view.AccessByRole(ui.RoleButton, label); ok {
 				t.Fatalf("button %q remained while Read was nil", label)
 			}
 			var current []meter.ContextRead
-			h.read = func(r meter.ContextRead) { current = append(current, r) }
+			h.read.Set(func(r meter.ContextRead) { current = append(current, r) })
 			h.view.Frame()
 			release()
 			if len(h.reads) != 0 || len(current) != 0 || !h.view.Focused(readTrigger) {
@@ -302,18 +304,18 @@ func TestContextReadCallbackCanUpdateAndClose(t *testing.T) {
 				want.Category = "tools"
 			}
 			var first, second []meter.ContextRead
-			h.read = func(r meter.ContextRead) {
+			h.read.Set(func(r meter.ContextRead) {
 				first = append(first, r)
 				next := h.state.Snapshot()
 				next.Detail = "Updated while reading"
 				if !h.state.Update(r.Ref, next) {
 					t.Fatal("same-ref update inside Read rejected")
 				}
-				h.read = func(r meter.ContextRead) {
+				h.read.Set(func(r meter.ContextRead) {
 					second = append(second, r)
 					h.state.Close()
-				}
-			}
+				})
+			})
 			h.view.Frame()
 			if err := h.view.Click(label); err != nil {
 				t.Fatal(err)

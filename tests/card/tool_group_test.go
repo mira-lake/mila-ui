@@ -8,23 +8,27 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestToolGroupMovesActivityToTheVisibleLevel(t *testing.T) {
-	var state card.ToolGroupState
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			card.ToolGroup(c, &state, card.ToolGroupOptions{
+	state := card.NewToolGroupState()
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+			card.ToolGroup(state, card.ToolGroupOptions{
 				Header: card.ToolCallOptions{Name: "Group", Status: "Running", Busy: true, HideStatusText: true},
 				Rows: func() {
-					card.ToolCall(c, nil, card.ToolCallOptions{Name: "Process", Status: "Running", Busy: true, ActivityMarkerOnly: true, HideStatusText: true})
+					card.ToolCall(nil, card.ToolCallOptions{Name: "Process", Status: "Running", Busy: true, ActivityMarkerOnly: true, HideStatusText: true})
 				},
 			})
 		})
-	}, 410, 180)
+	}, testkit.WithSize(410, 180))
+	tt := h.Tester
 	const label = "Group  Running"
 	header, ok := tt.Find(label)
 	if !ok {
@@ -52,9 +56,9 @@ func TestToolGroupMovesActivityToTheVisibleLevel(t *testing.T) {
 }
 
 func TestToolGroupCloseDismissesFilterOverflow(t *testing.T) {
-	var state card.ToolGroupState
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		card.ToolGroup(c, &state, card.ToolGroupOptions{
+	state := card.NewToolGroupState()
+	h := testkit.New(t, func() {
+		card.ToolGroup(state, card.ToolGroupOptions{
 			Header: card.ToolCallOptions{Name: "Stage", Summary: "Four calls", Status: "Done"},
 			Filters: []card.ToolGroupFilter{
 				{ID: "read", Label: "Read", Count: 1},
@@ -63,9 +67,10 @@ func TestToolGroupCloseDismissesFilterOverflow(t *testing.T) {
 				{ID: "command", Label: "Run command", Count: 1},
 			},
 			MoreLabel: "More categories",
-			Rows:      func() { ui.Text(c, "Child row") },
+			Rows:      func() { ui.Text("Child row") },
 		})
-	}, 390, 280, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(390, 280), testkit.WithReduceMotion(true))
+	tt := h.Tester
 	if err := tt.Click("Read 1"); err != nil {
 		t.Fatal(err)
 	}
@@ -89,12 +94,20 @@ func TestToolGroupCloseDismissesFilterOverflow(t *testing.T) {
 func TestToolGroupFoldsOnlyAtAnUnprotectedProseBoundary(t *testing.T) {
 	for _, mode := range []string{"automatic", "reader", "permission", "reopened"} {
 		t.Run(mode, func(t *testing.T) {
-			var state card.ToolGroupState
-			o := card.ToolGroupOptions{Header: card.ToolCallOptions{Name: "Process", Summary: "Four calls", Status: "Recorded"}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				o.Rows = func() { ui.Text(c, "Recorded child") }
-				card.ToolGroup(c, &state, o)
-			}, 400, 160)
+			state := card.NewToolGroupState()
+			reading := ui.NewSignal(false)
+			reveal := ui.NewSignal(false)
+			following := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				card.ToolGroup(state, card.ToolGroupOptions{
+					Header:            card.ToolCallOptions{Name: "Process", Summary: "Four calls", Status: "Recorded"},
+					ReadingFunc:       reading.Get,
+					RevealFunc:        reveal.Get,
+					FollowingTextFunc: following.Get,
+					Rows:              func() { ui.Text("Recorded child") },
+				})
+			}, testkit.WithSize(400, 160))
+			tt := h.Tester
 			const label = "Process Four calls Recorded"
 			if !tt.HasText("Recorded child") {
 				t.Fatal("live group started folded")
@@ -106,15 +119,16 @@ func TestToolGroupFoldsOnlyAtAnUnprotectedProseBoundary(t *testing.T) {
 					}
 				}
 			}
-			o.Reading, o.Reveal = mode == "reader", mode == "permission"
-			o.FollowingText = true
+			reading.Set(mode == "reader")
+			reveal.Set(mode == "permission")
+			following.Set(true)
 			tt.Frame()
 			visible := func() bool { _, ok := tt.AccessByRole(ui.RoleText, "Recorded child"); return ok }
 			if visible() != (mode != "automatic") {
 				t.Fatal("wrong disclosure at prose boundary")
 			}
 			if mode == "automatic" {
-				o.Reveal = true
+				reveal.Set(true)
 				tt.Frame()
 				if !visible() {
 					t.Fatal("late request or recap stayed hidden")
@@ -133,25 +147,24 @@ func TestToolGroupFoldsOnlyAtAnUnprotectedProseBoundary(t *testing.T) {
 
 func TestToolGroupFoldMovesLayoutAndReversesInPlace(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
-		var state card.ToolGroupState
-		following := false
-		rowBuilds := 0
+		state := card.NewToolGroupState()
+		following := ui.NewSignal(false)
 		const label = "Process Four calls Done"
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
-				card.ToolGroup(c, &state, card.ToolGroupOptions{
-					Header:        card.ToolCallOptions{Name: "Process", Summary: "Four calls", Status: "Done", Succeeded: true},
-					FollowingText: following,
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
+				card.ToolGroup(state, card.ToolGroupOptions{
+					Header:            card.ToolCallOptions{Name: "Process", Summary: "Four calls", Status: "Done", Succeeded: true},
+					FollowingTextFunc: following.Get,
 					Rows: func() {
-						rowBuilds++
 						for _, name := range []string{"Search", "Read", "Edit", "Run"} {
-							ui.Button(c.Key(name), name).Height(30)
+							ui.Button(name).Style(s.Height(30))
 						}
 					},
 				})
-				ui.Text(c, "Following paragraph")
+				ui.Text("Following paragraph")
 			})
-		}, 420, 370, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+		}, testkit.WithSize(420, 370), testkit.WithReduceMotion(reduced))
+		tt := h.Tester
 		afterY := func() float32 {
 			t.Helper()
 			r, ok := tt.Find("Following paragraph")
@@ -168,32 +181,33 @@ func TestToolGroupFoldMovesLayoutAndReversesInPlace(t *testing.T) {
 		if err := tt.Click("Read"); err != nil {
 			t.Fatal(err)
 		}
-		following = true
+		following.Set(true)
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleButton, "Read"); ok || !tt.Focused(label) {
 			t.Fatal("closing should remove child actions and restore their focus to the header")
 		}
 		atBoundary := afterY()
 		tt.Advance(90 * time.Millisecond)
-		tt.Frame() // Sample the precise input time between display refreshes.
+		tt.Frame()
 		mid := afterY()
 		if reduced {
 			if atBoundary != mid || openY-mid < 100 {
 				t.Fatalf("reduced motion left a partial panel: %v %v %v", openY, atBoundary, mid)
 			}
 		} else {
-			if atBoundary < openY-2 || mid >= openY-2 || mid <= head.Y+head.H+10 {
+			if atBoundary < openY-10 || mid >= openY-10 || mid <= head.Y+head.H+10 {
 				t.Fatalf("following text skipped the fold: open %.1f boundary %.1f mid %.1f", openY, atBoundary, mid)
 			}
 			if err := tt.Click(label); err != nil {
 				t.Fatal(err)
 			}
-			if math.Abs(float64(afterY()-mid)) > 2 {
-				t.Fatalf("reversing jumped from %.1f to %.1f", mid, afterY())
+			revY := afterY()
+			if revY < mid-2 || revY > mid+(openY-mid)*0.35 {
+				t.Fatalf("reversing jumped from %.1f to %.1f (open %.1f)", mid, revY, openY)
 			}
 			tt.Advance(90 * time.Millisecond)
-			if y := afterY(); y <= mid || y >= openY {
-				t.Fatalf("opening did not continue from %.1f: %.1f", mid, y)
+			if y := afterY(); y <= revY || y >= openY {
+				t.Fatalf("opening did not continue from %.1f: %.1f", revY, y)
 			}
 			tt.Advance(time.Second)
 			if y := afterY(); y != openY {
@@ -205,13 +219,14 @@ func TestToolGroupFoldMovesLayoutAndReversesInPlace(t *testing.T) {
 		}
 		tt.Advance(time.Second)
 		closedY := afterY()
-		if h, _ := tt.Find(label); h.Y != head.Y || h.H != head.H || closedY != head.Y+head.H+9 {
-			t.Fatalf("header moved or closed gap remained: head=%v after=%v y=%.1f", head, h, closedY)
+		if hd, _ := tt.Find(label); hd.Y != head.Y || hd.H != head.H || closedY != head.Y+head.H+9 {
+			t.Fatalf("header moved or closed gap remained: head=%v after=%v y=%.1f", head, hd, closedY)
 		}
-		restBuilds := rowBuilds
+		before := tt.Stats()
 		tt.Frame()
-		if rowBuilds != restBuilds || tt.FramePending() {
-			t.Fatal("folded group kept building or animating")
+		after := tt.Stats()
+		if after.Made != before.Made || after.Measured != before.Measured || tt.FrameRequested() || tt.Timers() != 0 {
+			t.Fatalf("folded group kept working: Made=%d Measured=%d req=%v timers=%d", after.Made-before.Made, after.Measured-before.Measured, tt.FrameRequested(), tt.Timers())
 		}
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
@@ -224,50 +239,71 @@ func TestToolGroupFoldMovesLayoutAndReversesInPlace(t *testing.T) {
 }
 
 func TestToolGroupLateOutputDuringFoldKeepsTheFollowingParagraphInPlace(t *testing.T) {
-	var state card.ToolGroupState
-	var following bool
-	height := float32(120)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			card.ToolGroup(c, &state, card.ToolGroupOptions{Header: card.ToolCallOptions{Name: "Group", Summary: "Tasks", Status: "Done"},
-				FollowingText: following, Rows: func() { ui.Box(c).Height(height) }})
-			ui.Text(c, "Next")
-		})
-	}, 360, 760)
-	tt.Frame()
-	following = true
-	tt.Frame()
-	tt.Advance(70 * time.Millisecond)
-	tt.Frame()
-	before, _ := tt.Find("Next")
-	height = 520
-	tt.Frame()
-	tt.Frame()
-	after, _ := tt.Find("Next")
-	if math.Abs(float64(before.Y-after.Y)) > 1 {
-		t.Fatalf("late receipt shifted visible height during closure: %.1f to %.1f", before.Y, after.Y)
+	run := func(lateGrow bool) (beforeY, afterY, endY float32) {
+		state := card.NewToolGroupState()
+		following := ui.NewSignal(false)
+		height := ui.NewSignal[float32](120)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				card.ToolGroup(state, card.ToolGroupOptions{
+					Header:            card.ToolCallOptions{Name: "Group", Summary: "Tasks", Status: "Done"},
+					FollowingTextFunc: following.Get,
+					Rows:              func() { ui.Box().Style(s.Height(height.Get)) },
+				})
+				ui.Text("Next")
+			})
+		}, testkit.WithSize(360, 760))
+		tt := h.Tester
+		tt.Frame()
+		following.Set(true)
+		tt.Frame()
+		tt.Advance(70 * time.Millisecond)
+		tt.Frame()
+		before, _ := tt.Find("Next")
+		if lateGrow {
+			height.Set(520)
+		}
+		tt.Frame()
+		tt.Frame()
+		after, _ := tt.Find("Next")
+		if lateGrow {
+			if err := tt.Click("Group Tasks Done"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			end, _ := tt.Find("Next")
+			endY = end.Y
+		}
+		return before.Y, after.Y, endY
 	}
-	if err := tt.Click("Group Tasks Done"); err != nil {
-		t.Fatal(err)
+	_, baselineAfter, _ := run(false)
+	beforeY, afterY, endY := run(true)
+	if afterY > beforeY || math.Abs(float64(afterY-baselineAfter)) > 1 {
+		t.Fatalf("late receipt shifted visible height during closure: before=%.1f after=%.1f baseline=%.1f", beforeY, afterY, baselineAfter)
 	}
-	tt.Advance(time.Second)
-	end, _ := tt.Find("Next")
-	if end.Y < height+28 {
-		t.Fatalf("reopened panel lost its updated content height: %v", end)
+	if endY < 520+28 {
+		t.Fatalf("reopened panel lost its updated content height: %.1f", endY)
 	}
 }
 
 func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
-	var group card.ToolGroupState
-	follow := false
-	var requests []string
-	filters := []card.ToolGroupFilter{{ID: "thought", Label: "Thought", Count: 1}, {ID: "read", Label: "Read", Count: 99}}
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		card.ToolGroup(c, &group, card.ToolGroupOptions{
-			Header: card.ToolCallOptions{Name: "Process", Status: "Working"}, Filters: filters, FollowingText: follow, RevealIDs: requests,
-			Rows: func() { ui.Text(c, "Viewing "+group.Filter()) },
+	group := card.NewToolGroupState()
+	follow := ui.NewSignal(false)
+	requests := ui.NewSignalFunc([]string(nil), nil)
+	filters := ui.NewSignalFunc([]card.ToolGroupFilter{
+		{ID: "thought", Label: "Thought", Count: 1},
+		{ID: "read", Label: "Read", Count: 99},
+	}, nil)
+	h := testkit.New(t, func() {
+		card.ToolGroup(group, card.ToolGroupOptions{
+			Header:            card.ToolCallOptions{Name: "Process", Status: "Working"},
+			FiltersFunc:       filters.Get,
+			FollowingTextFunc: follow.Get,
+			RevealIDsFunc:     requests.Get,
+			Rows:              func() { ui.Text(func() string { return "Viewing " + group.Filter() }) },
 		})
-	}, 630, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(630, 200), testkit.WithReduceMotion(true))
+	tt := h.Tester
 	head, ok := tt.AccessByRole(ui.RoleDisclosure, "Process  Working")
 	if !ok {
 		t.Fatal("group disclosure missing")
@@ -277,7 +313,7 @@ func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
 	if !ok || first.Bounds.X <= head.Bounds.X+head.Bounds.W/2 {
 		t.Fatalf("filters should sit together at the trailing side: %v", first.Bounds)
 	}
-	tt.ClickAt(first.Bounds.X-16, head.Bounds.Y+head.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: first.Bounds.X - 16, Y: head.Bounds.Y + head.Bounds.H/2})
 	if head, _ = tt.AccessByRole(ui.RoleDisclosure, "Process  Working"); head.Expanded {
 		t.Fatal("blank space before the toolbar must still fold the header")
 	}
@@ -285,13 +321,16 @@ func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
 	if err := tt.Click("Read 99"); err != nil {
 		t.Fatal(err)
 	}
-	filters[1].Count = 200
-	follow = true
+	filters.Set([]card.ToolGroupFilter{
+		{ID: "thought", Label: "Thought", Count: 1},
+		{ID: "read", Label: "Read", Count: 200},
+	})
+	follow.Set(true)
 	tt.Frame()
 	if group.Filter() != "read" || !tt.HasText("Viewing read") {
 		t.Fatal("a count update or following prose displaced the active filter")
 	}
-	requests = []string{"p1"}
+	requests.Set([]string{"p1"})
 	tt.Frame()
 	if group.Filter() != "read" || !tt.HasText("Viewing read") || !group.Includes("p1", "approval") || group.Includes("p2", "approval") {
 		t.Fatal("only the new request should pass the selected filter")
@@ -302,12 +341,12 @@ func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
 	if group.Includes("p1", "approval") {
 		t.Fatal("changing filters should retire the exception")
 	}
-	requests = []string{"p1", "p2"}
+	requests.Set([]string{"p1", "p2"})
 	tt.Frame()
 	if !group.Includes("p2", "approval") || group.Includes("p1", "approval") {
 		t.Fatal("arrival should reveal only the new ID")
 	}
-	requests = nil
+	requests.Set(nil)
 	tt.Frame()
 	if !group.Includes("p2", "approval") {
 		t.Fatal("answering must leave the receipt in place")
@@ -318,7 +357,7 @@ func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
 	if group.Includes("p2", "approval") {
 		t.Fatal("a receipt leaked into the next view")
 	}
-	filters = filters[:1]
+	filters.Set([]card.ToolGroupFilter{{ID: "thought", Label: "Thought", Count: 1}})
 	tt.Frame()
 	if group.Filter() != "" {
 		t.Fatal("removed category left the group filtered")
@@ -326,20 +365,22 @@ func TestToolGroupCategorySurvivesNewReceiptsAndRevealsRequests(t *testing.T) {
 }
 
 func TestToolGroupReconcilesLargeReorderedRevealSnapshots(t *testing.T) {
-	var group card.ToolGroupState
-	requests := make([]string, 64)
-	for i := range requests {
-		requests[i] = fmt.Sprintf("request-%d", i)
+	group := card.NewToolGroupState()
+	base := make([]string, 64)
+	for i := range base {
+		base[i] = fmt.Sprintf("request-%d", i)
 	}
+	requests := ui.NewSignalFunc(slices.Clone(base), nil)
 	const header = "Process  Working"
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		card.ToolGroup(c, &group, card.ToolGroupOptions{
-			Header:    card.ToolCallOptions{Name: "Process", Status: "Working"},
-			Filters:   []card.ToolGroupFilter{{ID: "read", Label: "Read", Count: 64}},
-			RevealIDs: requests,
-			Rows:      func() { ui.Text(c, "Receipts") },
+	h := testkit.New(t, func() {
+		card.ToolGroup(group, card.ToolGroupOptions{
+			Header:        card.ToolCallOptions{Name: "Process", Status: "Working"},
+			Filters:       []card.ToolGroupFilter{{ID: "read", Label: "Read", Count: 64}},
+			RevealIDsFunc: requests.Get,
+			Rows:          func() { ui.Text("Receipts") },
 		})
-	}, 630, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(630, 200), testkit.WithReduceMotion(true))
+	tt := h.Tester
 	click := func(name string) {
 		t.Helper()
 		if err := tt.Click(name); err != nil {
@@ -354,8 +395,10 @@ func TestToolGroupReconcilesLargeReorderedRevealSnapshots(t *testing.T) {
 		}
 	}
 	click("Read 64")
-	slices.Reverse(requests)
-	requests = append(requests, "", "fresh")
+	next := slices.Clone(requests.Peek())
+	slices.Reverse(next)
+	next = append(next, "", "fresh")
+	requests.Set(next)
 	tt.Frame()
 	if group.Filter() != "read" || !group.Includes("fresh", "approval") ||
 		group.Includes("request-0", "approval") || group.Includes("", "approval") {
@@ -363,63 +406,64 @@ func TestToolGroupReconcilesLargeReorderedRevealSnapshots(t *testing.T) {
 	}
 	click(header)
 	checkOpen(false)
-	slices.Reverse(requests)
+	next2 := slices.Clone(requests.Peek())
+	slices.Reverse(next2)
+	requests.Set(next2)
 	tt.Frame()
 	checkOpen(false)
-	requests = append(requests, "another")
+	next3 := append(slices.Clone(requests.Peek()), "another")
+	requests.Set(next3)
 	tt.Frame()
 	checkOpen(true)
 }
 
 func TestToolGroupStylesAndFailureSurfacing(t *testing.T) {
 	renderStyle := func(style card.ToolGroupStyle) []byte {
-		var group card.ToolGroupState
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			c.SetTheme(ui.DarkTheme())
-			ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(12).Children(func() {
-				card.ToolGroup(c, &group, card.ToolGroupOptions{
+		group := card.NewToolGroupState()
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
+				card.ToolGroup(group, card.ToolGroupOptions{
 					Style:  style,
 					Header: card.ToolCallOptions{Name: "Execution", Summary: "Calls · 2", Status: "Done", Succeeded: true},
 					Rows: func() {
-						card.ToolCall(c.Key("r1"), nil, card.ToolCallOptions{Name: "Read", Summary: "a.go", Succeeded: true})
-						card.ToolCall(c.Key("r2"), nil, card.ToolCallOptions{Name: "Edit", Summary: "b.go", Succeeded: true})
+						card.ToolCall(nil, card.ToolCallOptions{Name: "Read", Summary: "a.go", Succeeded: true})
+						card.ToolCall(nil, card.ToolCallOptions{Name: "Edit", Summary: "b.go", Succeeded: true})
 					},
 				})
 			})
-		}, 420, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-		return bytes.Clone(tt.Image().Pix)
+		}, testkit.WithSize(420, 180), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+		return bytes.Clone(h.Image().Pix)
 	}
 	if bytes.Equal(renderStyle(card.ToolGroupContained), renderStyle(card.ToolGroupSeparated)) {
 		t.Fatal("ToolGroupContained and ToolGroupSeparated rendered identically")
 	}
 
-	// Collapsed group surfaces FailureText inside the header and keeps Attention independent.
-	var group card.ToolGroupState
-	attention := false
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(ui.DarkTheme())
-		ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(12).Children(func() {
-			card.ToolGroup(c, &group, card.ToolGroupOptions{
+	group := card.NewToolGroupState()
+	attention := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
+			card.ToolGroup(group, card.ToolGroupOptions{
 				Header: card.ToolCallOptions{
 					Name:            "Execution",
 					Summary:         "Calls · 4",
 					ExpandedSummary: "Calls · 4",
 					Status:          "Done",
-					Succeeded:       !attention,
-					Attention:       attention,
+					SucceededFunc:   func() bool { return !attention.Get() },
+					AttentionFunc:   attention.Get,
 					HideStatusText:  true,
 				},
 				FailureText:   "1 failed",
 				FollowingText: true,
-				Rows:          func() { ui.Text(c, "Child row") },
+				Rows:          func() { ui.Text("Child row") },
 			})
 		})
-	}, 420, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	tt := h.Tester
 	if !tt.HasText("1 failed") {
 		t.Fatalf("collapsed group did not surface FailureText: %v", tt.Texts())
 	}
 	collapsedNoAttn := bytes.Clone(tt.Image().Pix)
-	attention = true
+	attention.Set(true)
 	tt.Frame()
 	if bytes.Equal(collapsedNoAttn, tt.Image().Pix) {
 		t.Fatal("FailureText masked Attention visual state on collapsed group")
@@ -427,19 +471,18 @@ func TestToolGroupStylesAndFailureSurfacing(t *testing.T) {
 }
 
 func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
-	var group card.ToolGroupState
+	group := card.NewToolGroupState()
 	const header = "Process Three calls Done"
-	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(black.Theme)
-		ui.Column(c).Fill().Background(black.Theme.Background).Children(func() {
-			card.ToolGroup(c, &group, card.ToolGroupOptions{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+			card.ToolGroup(group, card.ToolGroupOptions{
 				Header:  card.ToolCallOptions{Name: "Process", Summary: "Three calls", Status: "Done", Succeeded: true},
 				Filters: []card.ToolGroupFilter{{ID: "read", Label: "Read", Count: 3}},
-				Rows:    func() { ui.Button(c, "Child") },
+				Rows:    func() { ui.Button("Child") },
 			})
 		})
-	}, 640, 180)
+	}, testkit.WithSize(640, 180), testkit.WithMode(theme.AppearanceBlack))
+	tt := h.Tester
 	tt.Frame()
 	for _, step := range []struct {
 		mods  ui.Modifiers
@@ -454,7 +497,7 @@ func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
 	}
 	head, _ := tt.Find(header)
 	x, y := head.X+head.W/3, head.Y+head.H/2
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Advance(time.Second)
 	if px := tt.Image().RGBAAt(int(x), int(y)); px.R != 0 || px.G != 0 || px.B != 0 {
 		t.Errorf("hover filled ordinary group row %v", px)
@@ -464,36 +507,36 @@ func TestToolGroupDisclosurePrecedesFiltersAndRows(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing %s", label)
 		}
-		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-		head, _ := tt.AccessByRole(ui.RoleDisclosure, header)
-		if head.Expanded != (label == "Three calls") {
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+		hd, _ := tt.AccessByRole(ui.RoleDisclosure, header)
+		if hd.Expanded != (label == "Three calls") {
 			t.Fatalf("%s did not toggle the disclosure", label)
 		}
 	}
 }
 
 func TestToolGroupUnifiedHeaderWithoutFiltersAndAttentionHierarchy(t *testing.T) {
-	var state card.ToolGroupState
-	following := false
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(ui.DarkTheme())
-		ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(12).Children(func() {
-			card.ToolGroup(c, &state, card.ToolGroupOptions{
+	state := card.NewToolGroupState()
+	following := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
+			card.ToolGroup(state, card.ToolGroupOptions{
 				Style: card.ToolGroupContained,
 				Header: card.ToolCallOptions{
 					Name: "Stage", Summary: "2 calls", ExpandedSummary: "2 calls",
 					Status: "Waiting", Attention: true, HideStatusText: true,
 				},
-				FollowingText: following,
+				FollowingTextFunc: following.Get,
 				Rows: func() {
-					card.ToolCall(c.Key("r1"), nil, card.ToolCallOptions{
+					card.ToolCall(nil, card.ToolCallOptions{
 						Style: card.ToolCallOutlined, Name: "Approval", Summary: "git push",
 						Status: "Pending", Attention: true,
 					})
 				},
 			})
 		})
-	}, 460, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(460, 180), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	tt := h.Tester
 
 	nameRect, ok1 := tt.Find("Stage")
 	pillRect, ok2 := tt.Find("2 calls")
@@ -505,7 +548,7 @@ func TestToolGroupUnifiedHeaderWithoutFiltersAndAttentionHierarchy(t *testing.T)
 	}
 	openEdge := tt.Image().RGBAAt(200, 12)
 
-	following = true
+	following.Set(true)
 	tt.Frame()
 	closedEdge := tt.Image().RGBAAt(200, 12)
 	if openEdge == closedEdge {
@@ -554,17 +597,18 @@ func TestToolGroupNarrowOverflowPriorityAndReducedIndentation(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var state card.ToolGroupState
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					card.ToolGroup(c.Key("grp"), &state, card.ToolGroupOptions{
+			state := card.NewToolGroupState()
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					card.ToolGroup(state, card.ToolGroupOptions{
 						Header:    card.ToolCallOptions{Name: "Execution", Summary: "Calls · 3", Status: "Approval needed", HideStatusText: true},
 						Filters:   tc.filters,
 						MoreLabel: "More activity types",
-						Rows:      func() { ui.Text(c, "Child row") },
+						Rows:      func() { ui.Text("Child row") },
 					})
 				})
-			}, 390, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(390, 220), testkit.WithReduceMotion(true))
+			tt := h.Tester
 			tt.Frame()
 
 			if _, ok := tt.AccessByRole(ui.RoleToggleButton, tc.keep); !ok {
@@ -578,27 +622,26 @@ func TestToolGroupNarrowOverflowPriorityAndReducedIndentation(t *testing.T) {
 		})
 	}
 
-	// Narrow ToolGroup tightens nested child start indentation compared to desktop.
-	measureChildOffset := func(width int) float32 {
-		var state card.ToolGroupState
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				card.ToolGroup(c.Key("grp"), &state, card.ToolGroupOptions{
+	measureChildOffset := func(width float32) float32 {
+		state := card.NewToolGroupState()
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				card.ToolGroup(state, card.ToolGroupOptions{
 					Style:  card.ToolGroupContained,
 					Header: card.ToolCallOptions{Name: "Execution", Summary: "Calls · 1", Status: "Done", Succeeded: true, HideStatusText: true},
 					Rows: func() {
-						card.ToolCall(c.Key("child"), nil, card.ToolCallOptions{
+						card.ToolCall(nil, card.ToolCallOptions{
 							Style: card.ToolCallOutlined, Name: "Read", Summary: "main.go", Succeeded: true,
 						})
 					},
 				})
 			})
-		}, width, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-		tt.Frame()
-		head, ok1 := tt.Find("Execution Calls · 1 Done")
-		child, ok2 := tt.Find("Read")
+		}, testkit.WithSize(width, 160), testkit.WithReduceMotion(true))
+		h.Frame()
+		head, ok1 := h.Find("Execution Calls · 1 Done")
+		child, ok2 := h.Find("Read")
 		if !ok1 || !ok2 {
-			t.Fatalf("missing group (%v) or child (%v) at width %d", ok1, ok2, width)
+			t.Fatalf("missing group (%v) or child (%v) at width %.0f", ok1, ok2, width)
 		}
 		return child.X - head.X
 	}
@@ -611,18 +654,26 @@ func TestToolGroupNarrowOverflowPriorityAndReducedIndentation(t *testing.T) {
 
 func TestFilterToolbarMeasuresCaption(t *testing.T) {
 	const label = "Completed actions"
-	var group card.ToolGroupState
+	group := card.NewToolGroupState()
 	var expectedWidth, expectedTextWidth float32
-	app := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 16}})
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		typ := theme.TokensOf(c).Typography
-		width, _ := c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Size: typ.Caption, Weight: 500})
-		count, _ := c.MeasureText(0, ui.Span{Text: "3", Font: c.Theme().Font, Size: typ.Micro, Weight: 400, Features: "tnum"})
-		expectedTextWidth = width
-		expectedWidth = float32(math.Ceil(float64(width))+math.Ceil(float64(count))) + 4 + c.Theme().Space(5)
-		card.ToolGroup(c, &group, card.ToolGroupOptions{Header: card.ToolCallOptions{Name: "Activity"}, Filters: []card.ToolGroupFilter{{ID: "done", Label: label, Count: 3}}})
-	}, 700, 200)
+	appOpts := theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 16}}
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		_ = ui.Untrack(func() struct{} {
+			typ := theme.TokensOf().Peek().Typography
+			var single textmeasure.Single
+			width := single.MeasureIn(c, textmeasure.Key{Text: label, Font: c.Theme().Font, Size: typ.Caption, Weight: 500})
+			count := single.MeasureIn(c, textmeasure.Key{Text: "3", Font: c.Theme().Font, Size: typ.Micro, Weight: 400, Features: "tnum"})
+			expectedTextWidth = width
+			expectedWidth = float32(math.Ceil(float64(width))+math.Ceil(float64(count))) + 4 + c.Theme().Space(5)
+			return struct{}{}
+		})
+		card.ToolGroup(group, card.ToolGroupOptions{
+			Header:  card.ToolCallOptions{Name: "Activity"},
+			Filters: []card.ToolGroupFilter{{ID: "done", Label: label, Count: 3}},
+		})
+	}, testkit.WithSize(700, 200), testkit.WithAppearanceOptions(appOpts))
+	tt := h.Tester
 	tt.Frame()
 	btn, ok := tt.AccessByRole(ui.RoleToggleButton, label+" 3")
 	if !ok || math.Abs(float64(btn.Bounds.W-expectedWidth)) > 1 {

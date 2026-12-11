@@ -1,6 +1,7 @@
 package meter
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -11,61 +12,205 @@ import (
 // optionally supply leading and trailing single-line captions below the track,
 // such as elapsed cycle progress and reset timing. Bar defaults to regular
 // size; explicit compact size remains available. Values and reference meaning
-// stay host-owned, including consumed versus remaining terminology.
+// stay host-owned, including consumed versus remaining terminology. Reactive
+// *Func overrides take precedence over their static counterparts.
 type CapacityReadingOptions struct {
-	Label, ValueText, ValueLabel string
-	Detail, Meta                 string
-	Bar                          CapacityBarOptions
+	Label          string
+	LabelFunc      func() string
+	ValueText      string
+	ValueTextFunc  func() string
+	ValueLabel     string
+	ValueLabelFunc func() string
+	Detail         string
+	DetailFunc     func() string
+	Meta           string
+	MetaFunc       func() string
+	Bar            CapacityBarOptions
+	Disabled       bool
+	DisabledFunc   func() bool
 }
 
 // CapacityReading places aligned label/value text above a full-width track,
 // with optional single-line Detail and Meta captions below. Text remains
 // single-line with native full-text tooltips. Unknown or invalid observations
 // replace the value with a dash while preserving any qualifier.
-func CapacityReading(c *ui.Context, o CapacityReadingOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	bar := o.Bar
-	_, known := capacityRatio(bar)
-	value, reading := metercore.FormatReadingValue(o.ValueText, o.ValueLabel, known)
-	bar.Label = o.Label
-	if bar.Text == "" {
-		bar.Text = reading
+func CapacityReading(o CapacityReadingOptions) ui.Element {
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	readLabel, _ := optString(o.Label, o.LabelFunc)
+	readValueText, _ := optString(o.ValueText, o.ValueTextFunc)
+	readValueLabel, _ := optString(o.ValueLabel, o.ValueLabelFunc)
+	readDetail, _ := optString(o.Detail, o.DetailFunc)
+	readMeta, _ := optString(o.Meta, o.MetaFunc)
+	readReadDis, readDisDyn := optBool(o.Disabled, o.DisabledFunc)
+	readBarDis, barDisDyn := optBool(o.Bar.Disabled, o.Bar.DisabledFunc)
+	readBarSize, _ := optCapacityBarSize(o.Bar.Size, o.Bar.SizeFunc)
+	readBarVal, _ := optFloat64(o.Bar.Value, o.Bar.ValueFunc)
+	readBarCap, _ := optFloat64(o.Bar.Capacity, o.Bar.CapacityFunc)
+	readBarUnk, _ := optBool(o.Bar.Unknown, o.Bar.UnknownFunc)
+	readBarText, _ := optString(o.Bar.Text, o.Bar.TextFunc)
+
+	disOptDyn := readDisDyn || barDisDyn
+	staticDisabled := o.Disabled || o.Bar.Disabled
+	readOwnDisabled := func() bool { return readReadDis() || readBarDis() }
+
+	root := ui.Column().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+	)
+	if disOptDyn {
+		root.AccessDisabled(readOwnDisabled)
+	} else if staticDisabled {
+		root.AccessDisabled(true)
 	}
-	compact := bar.Size == CapacityBarCompact
-	gap := theme.SpaceMicro * 2
-	fontSize := tok.Typography.Body
-	if compact {
-		gap = theme.SpaceMicro
-		fontSize = tok.Typography.Caption
+
+	probe := attachHostProbe(root, nil)
+	tokens := probe.Tokens()
+	effectiveDisabled := boolReaderFunc{
+		get:  func() bool { return readOwnDisabled() || probe.Disabled().Get() },
+		peek: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(gap)
-	disabled, observe := watchDisabled(c, root)
-	defer observe()
-	bar.ReduceMotion = bar.ReduceMotion || disabled
-	hovered := root.Hovered()
-	return root.Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(theme.SpaceControl).Children(func() {
-			ui.Text(c, o.Label).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(o.Label).FontSize(fontSize).FontWeight(500).LineHeight(theme.LineHeightCaption)
-			ui.Row(c).MinWidth(0).MaxWidthPercent(65).Shrink(1).AlignItems(ui.Baseline).Gap(theme.SpaceInline).Children(func() {
-				if o.ValueLabel != "" {
-					ui.Text(c, o.ValueLabel).MinWidth(0).Shrink(1).SingleLine().Tooltip(reading).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
-				}
-				ui.Text(c, value).MinWidth(0).Shrink(1).SingleLine().Tooltip(reading).TextAlign(ui.End).FontSize(fontSize).FontWeight(600).FontFeatures("tnum")
-			})
-		})
-		capacityBar(c, ui.Box(c), bar, hovered)
-		if o.Detail != "" || o.Meta != "" {
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.End).Gap(theme.SpaceControl).Children(func() {
-				if o.Detail != "" {
-					ui.Text(c, o.Detail).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(o.Detail).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Tertiary)
-				}
-				if o.Meta != "" {
-					meta := ui.Text(c, o.Meta).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.Meta).TextAlign(ui.End).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Tertiary)
-					if o.Detail != "" {
-						meta.MaxWidthPercent(65)
-					}
-				}
-			})
+
+	hoveredSig := ui.NewSignal(false).OwnedWrite()
+	root.OnHover(func(in bool) {
+		if alive && hoveredSig.Peek() != in {
+			hoveredSig.Set(in)
 		}
 	})
+	activeHover := ui.NewMemo(func() bool {
+		return !effectiveDisabled.Get() && hoveredSig.Get()
+	})
+
+	compactMemo := ui.NewMemo(func() bool { return readBarSize() == CapacityBarCompact })
+	fontSizeMemo := ui.NewMemo(func() float32 {
+		tok := tokens.Get()
+		if compactMemo.Get() {
+			return tok.Typography.Caption
+		}
+		return tok.Typography.Body
+	})
+	formattedMemo := ui.NewMemo(func() [2]string {
+		_, known := metercore.CapacityRatio(readBarVal(), readBarCap(), readBarUnk())
+		val, reading := metercore.FormatReadingValue(readValueText(), readValueLabel(), known)
+		return [2]string{val, reading}
+	})
+
+	barOpts := o.Bar
+	barOpts.LabelFunc = readLabel
+	barOpts.TextFunc = func() string {
+		if t := readBarText(); t != "" {
+			return t
+		}
+		return formattedMemo.Get()[1]
+	}
+	barOpts.Disabled = false
+	barOpts.DisabledFunc = nil
+
+	root.Children(func() {
+		inner := ui.Column().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Gap(func() float32 {
+				if compactMemo.Get() {
+					return theme.SpaceMicro
+				}
+				return theme.SpaceMicro * 2
+			}),
+		)
+		if disOptDyn {
+			inner.Disabled(readOwnDisabled)
+		} else if staticDisabled {
+			inner.Disabled(true)
+		}
+
+		inner.Children(func() {
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Align(s.Baseline),
+				s.Gap(theme.SpaceControl),
+			).Children(func() {
+				ui.Text(readLabel).Style(
+					s.Grow(1),
+					s.Basis(0),
+					s.MinWidth(0),
+					s.SingleLine(true),
+					s.FontWeight(s.Medium),
+					s.LineHeight(theme.LineHeightCaption),
+					s.FontSize(fontSizeMemo.Get),
+				).Tooltip(readLabel)
+
+				ui.Row().Style(
+					s.MinWidth(0),
+					s.MaxWidth(s.Percent(65)),
+					s.Shrink(1),
+					s.Align(s.Baseline),
+					s.Gap(theme.SpaceInline),
+				).Children(func() {
+					ui.Text(readValueLabel).Style(
+						s.MinWidth(0),
+						s.Shrink(1),
+						s.SingleLine(true),
+						s.Dynamic(func() s.Attr {
+							tok := tokens.Get()
+							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
+						}),
+					).Tooltip(func() string { return formattedMemo.Get()[1] }).Hidden(func() bool { return readValueLabel() == "" })
+
+					ui.Text(func() string { return formattedMemo.Get()[0] }).Style(
+						s.MinWidth(0),
+						s.Shrink(1),
+						s.SingleLine(true),
+						s.TextAlign(s.End),
+						s.FontWeight(s.Semibold),
+						s.FontFeatures("tnum"),
+						s.FontSize(fontSizeMemo.Get),
+					).Tooltip(func() string { return formattedMemo.Get()[1] })
+				})
+			})
+
+			buildCapacityBar(barOpts, activeHover, effectiveDisabled)
+
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Align(s.Center),
+				s.Justify(s.End),
+				s.Gap(theme.SpaceControl),
+			).Hidden(func() bool { return readDetail() == "" && readMeta() == "" }).Children(func() {
+				ui.Text(readDetail).Style(
+					s.Grow(1),
+					s.Basis(0),
+					s.MinWidth(0),
+					s.SingleLine(true),
+					s.FontFeatures("tnum"),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
+					}),
+				).Tooltip(readDetail).Hidden(func() bool { return readDetail() == "" })
+
+				ui.Text(readMeta).Style(
+					s.MinWidth(0),
+					s.Shrink(1),
+					s.SingleLine(true),
+					s.TextAlign(s.End),
+					s.FontFeatures("tnum"),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						attrs := []s.Attr{s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary)}
+						if readDetail() != "" {
+							attrs = append(attrs, s.MaxWidth(s.Percent(65)))
+						} else {
+							attrs = append(attrs, s.MaxWidth(s.Auto))
+						}
+						return s.Of(attrs...)
+					}),
+				).Tooltip(readMeta).Hidden(func() bool { return readMeta() == "" })
+			})
+		})
+	})
+
+	return root
 }

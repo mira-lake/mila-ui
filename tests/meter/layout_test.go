@@ -1,27 +1,32 @@
 package meter_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	meterui "github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestUsageMeterSplitLayoutLinksInspectionAcrossDisclosure(t *testing.T) {
-	open := true
+	open := ui.NewSignal(true)
 	o := usageMotionOptions()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(380).Padding(16).Children(func() {
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(380), s.Padding(16)).Children(func() {
 			o.Layout = func(overview, breakdown func()) {
-				card.ExpandableCard(c, &open, card.ExpandableCardOptions{
+				card.ExpandableCard(open, card.ExpandableCardOptions{
 					Title: "Resources", OverviewStyle: card.OverviewStrip, Overview: overview,
 				}, breakdown)
 			}
-			meterui.UsageMeter(c, o)
+			meterui.UsageMeter(o)
 		})
-	}, 420, 450)
+	}, testkit.WithSize(420, 450), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	tt.Advance(time.Second)
 	track, ok := tt.AccessByRole(ui.RoleMeter, "")
 	if !ok {
@@ -42,23 +47,23 @@ func TestUsageMeterSplitLayoutLinksInspectionAcrossDisclosure(t *testing.T) {
 	idleTrack := usagePixel(tt.Image(), docPointX, docPointY)
 	dx, dy := d.X-2, d.Y+d.H/2
 	idleLegend := usagePixel(tt.Image(), dx, dy)
-	tt.Move(docPointX, docPointY)
+	tt.MoveTo(ui.Point{X: docPointX, Y: docPointY})
 	tt.Advance(time.Second)
 	if !tt.HasText("Documents · 占额度 40.0%") || usagePixel(tt.Image(), dx, dy) == idleLegend {
 		t.Fatal("track hover did not highlight its breakdown and reading")
 	}
-	tt.Move(k.X+k.W/2, k.Y+k.H/2)
+	tt.MoveTo(ui.Point{X: k.X + k.W/2, Y: k.Y + k.H/2})
 	tt.Advance(time.Second)
 	if !tt.HasText("Cache · 占额度 20.0%") || usagePixel(tt.Image(), docPointX, docPointY) == idleTrack {
 		t.Fatal("breakdown hover did not update the summary and dim the other track")
 	}
-	tt.ClickAt(k.X+k.W/2, k.Y+k.H/2)
+	tt.ClickAt(ui.Point{X: k.X + k.W/2, Y: k.Y + k.H/2})
 	if err := tt.Click("Resources"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Move(410, 440)
+	tt.MoveTo(ui.Point{X: 410, Y: 440})
 	tt.Advance(time.Second)
-	if open || !tt.HasText("Cache · 占额度 20.0%") {
+	if open.Peek() || !tt.HasText("Cache · 占额度 20.0%") {
 		t.Fatal("folding lost pinned breakdown inspection")
 	}
 	if span, ok := tt.AccessByRole(ui.RoleToggleButton, "Cache, 2.0 GB"); !ok || !span.Focusable || !span.Checked {
@@ -71,31 +76,37 @@ func TestUsageMeterSplitLayoutLinksInspectionAcrossDisclosure(t *testing.T) {
 	if cache, ok := tt.AccessByRole(ui.RoleToggleButton, "Cache, 2.0 GB"); !ok || !cache.Checked {
 		t.Fatal("opening details lost the native checked inspection state")
 	}
-	tt.ClickAt(k.X+k.W/2, k.Y+k.H/2)
-	tt.ClickAt(k.X+k.W/2, k.Y+k.H/2)
-	tt.Move(410, 440)
+	tt.ClickAt(ui.Point{X: k.X + k.W/2, Y: k.Y + k.H/2})
+	tt.ClickAt(ui.Point{X: k.X + k.W/2, Y: k.Y + k.H/2})
+	tt.MoveTo(ui.Point{X: 410, Y: 440})
 	tt.Key(0, ui.KeyEscape)
-	if !open || !tt.HasText("60.0% 已使用") {
+	if !open.Peek() || !tt.HasText("60.0% 已使用") {
 		t.Fatal("first Escape did not clear pinned inspection in its own region")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
-	if open || !tt.Focused("Resources") {
+	if open.Peek() || !tt.Focused("Resources") {
 		t.Fatal("second Escape did not fold and restore disclosure focus")
 	}
 }
 
 func TestUsageMeterSplitLayoutKeepsUnknownAndMismatchSemantics(t *testing.T) {
-	o := usageMotionOptions()
-	o.Unknown = true
+	base := usageMotionOptions()
+	unknown := ui.NewSignal(true)
+	segs := ui.NewSignalFunc(slices.Clone(base.Segments), nil)
 	placements := 0
-	o.Layout = func(overview, breakdown func()) { placements++; overview(); breakdown() }
-	tt := ui.NewTester(func(c *ui.Context) { meterui.UsageMeter(c, o) }, 400, 400)
+	base.UnknownFunc = unknown.Get
+	base.SegmentsFunc = segs.Get
+	base.Layout = func(overview, breakdown func()) { placements++; overview(); breakdown() }
+	h := testkit.New(t, func() { meterui.UsageMeter(base) }, testkit.WithSize(400, 400), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	if placements == 0 || !tt.HasText("用量未知") || tt.HasText("0.0") {
 		t.Fatal("unknown data bypassed layout or fabricated a numeric amount")
 	}
-	o.Unknown = false
-	o.Segments[0].Value = 7
+	unknown.Set(false)
+	nextSegs := slices.Clone(segs.Peek())
+	nextSegs[0].Value = 7
+	segs.Set(nextSegs)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleToggleButton, "Documents, 7.0 GB"); ok {
 		t.Fatal("mismatched categories acquired fabricated comparable geometry")

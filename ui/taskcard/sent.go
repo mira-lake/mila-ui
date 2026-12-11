@@ -4,14 +4,15 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+const dispatchTraceDuration = 740 * time.Millisecond
 
 type dispatchSignal struct {
 	seen  bool
@@ -19,120 +20,450 @@ type dispatchSignal struct {
 	start time.Time
 }
 
-func sentCall(c *ui.Context, state *State, o Options) ui.Element {
-	l := defaults(c, o.Labels)
-	tok := theme.TokensOf(c)
-	var expanded *bool
-	if state != nil {
-		expanded = &state.Expanded
+type sentIdentityKey struct {
+	state     *State
+	taskID    string
+	attemptID string
+	targetID  string
+}
+
+func sentCall(state *State, o Options) ui.Element {
+	c := ui.Current()
+	rawReadState := o.StateFunc
+	if rawReadState == nil {
+		rawReadState = func() *State { return state }
 	}
-	phase := o.Observation.Phase
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	heading := card.ToolCallOptions{
-		Name:         o.ToolName,
-		NameWidth:    o.NameWidth,
-		Summary:      o.Attempt.Title,
-		Icon:         icons.Send(),
-		IconColor:    o.IconColor,
-		Status:       phaseLabel(o.Observation, l),
-		ReduceMotion: reduced,
+	rawReadAttempt := o.AttemptFunc
+	if rawReadAttempt == nil {
+		rawReadAttempt = func() Attempt { return o.Attempt }
 	}
-	if o.Attempt.Target != "" {
-		heading.ExpandedSummary = l.To + " " + o.Attempt.Target
+	stateDyn := o.StateFunc != nil
+	attemptDyn := o.AttemptFunc != nil
+	sentOwnerVer := newVersionedOwner(func() sentIdentityKey {
+		st := rawReadState()
+		att := rawReadAttempt()
+		return sentIdentityKey{
+			state:     st,
+			taskID:    att.TaskID,
+			attemptID: att.ID,
+			targetID:  att.TargetID,
+		}
+	})
+	sentKeyMemo := ui.NewMemo(func() sentIdentityKey {
+		return sentOwnerVer.Get().val
+	})
+	readState := ui.NewMemo(func() *State { return sentKeyMemo.Get().state }).Get
+	readAttempt, _ := optAttempt(o.Attempt, o.AttemptFunc)
+	readObs, obsDyn := optObservation(o.Observation, o.ObservationFunc)
+	readActions, actionsDyn := optActions(o.Actions, o.ActionsFunc)
+	readLabelsRaw, _ := optLabels(o.Labels, o.LabelsFunc)
+	readBodyHeight, _ := optFloat32(o.BodyHeight, o.BodyHeightFunc)
+	readMaxWidth, maxWDyn := optFloat32(o.MaxWidth, o.MaxWidthFunc)
+	readOwnDisabled, ownDisDyn := optBool(o.Disabled, o.DisabledFunc)
+	readContent, contentDyn := optSlotFunc(o.Content, o.ContentFunc)
+	readToolName, _ := optString(o.ToolName, o.ToolNameFunc)
+	readNameWidth, _ := optFloat32(o.NameWidth, o.NameWidthFunc)
+	readIconColor, _ := optColor(o.IconColor, o.IconColorFunc)
+	readStyle, _ := optToolCallStyle(o.Style, o.StyleFunc)
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+
+	tokensBase := theme.TokensOf()
+	var initOv *ui.Theme
+	if nt := ui.Untrack(c.Theme); nt != nil {
+		if base := tokensBase.Peek(); !nativeThemeMatchesTokens(nt, base) {
+			cp := *nt
+			initOv = &cp
+		}
 	}
-	switch phase {
-	case Dispatched:
-		heading.StatusIcon = icons.Circle()
-	case Queued:
-		heading.StatusIcon = icons.Clock()
-	case Running:
-		heading.HideStatusText = true
-		if reduced {
-			heading.StatusIcon = icons.LoaderCircle()
-			heading.StatusColor = tok.Status.Info.Mark
+	overrideSig := ui.NewSignal[*ui.Theme](initOv).OwnedWrite()
+	tokens := ui.NewMemo(func() *theme.Tokens {
+		base := tokensBase.Get()
+		if ov := overrideSig.Get(); ov != nil {
+			return theme.TokensPtrFor(ov)
+		}
+		return base
+	})
+
+	labelsMemo := ui.NewMemo(func() Labels {
+		return resolveLabels(c, readLabelsRaw())
+	})
+
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	root := ui.Box().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.AlignSelf(s.Start),
+	)
+	if maxWDyn {
+		root.Style(s.Dynamic(func() s.Attr {
+			mw := readMaxWidth()
+			if mw > 0 && !math.IsNaN(float64(mw)) && !math.IsInf(float64(mw), 0) {
+				return s.MaxWidth(mw)
+			}
+			return s.MaxWidth(s.Auto)
+		}))
+	} else if o.MaxWidth > 0 && !math.IsNaN(float64(o.MaxWidth)) && !math.IsInf(float64(o.MaxWidth), 0) {
+		root.Style(s.MaxWidth(o.MaxWidth))
+	}
+
+	var probeOwnDis func() bool
+	if ownDisDyn {
+		probeOwnDis = readOwnDisabled
+	}
+	probe := attachHostProbeWithOverride(c, root, probeOwnDis, tokensBase, overrideSig)
+	syncUnavailable := func() bool {
+		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled()
+	}
+
+	mountSentTool := func(id sentIdentityKey) {
+		mountedSnap := ui.Untrack(sentOwnerVer.Get)
+		var expSig *ui.Signal[bool]
+		var expFn func() *ui.Signal[bool]
+		if stateDyn || attemptDyn {
+			expFn = func() *ui.Signal[bool] {
+				snap := sentOwnerVer.Get()
+				if snap.val.state == nil {
+					return nil
+				}
+				return snap.val.state.expandedSignal()
+			}
+		} else if id.state != nil {
+			expSig = id.state.expandedSignal()
+		}
+
+		heading := card.ToolCallOptions{
+			ExpandedFunc: expFn,
+			NameFunc:     readToolName,
+			NameWidthFunc: func() float32 {
+				return readNameWidth()
+			},
+			SummaryFunc: func() string { return readAttempt().Title },
+			ExpandedSummaryFunc: func() string {
+				target := readAttempt().Target
+				if target == "" {
+					return ""
+				}
+				return labelsMemo.Get().To + " " + target
+			},
+			Icon:          icons.Send(),
+			IconColorFunc: readIconColor,
+			StatusFunc: func() string {
+				return phaseLabel(readObs(), labelsMemo.Get())
+			},
+			StatusIconFunc: func() *ui.SVG {
+				switch readObs().Phase {
+				case Dispatched:
+					return icons.Circle()
+				case Queued:
+					return icons.Clock()
+				case Running:
+					if reduced.Get() {
+						return icons.LoaderCircle()
+					}
+					return nil
+				case Returned, Failed:
+					return nil
+				case Interrupted:
+					return icons.CirclePause()
+				case Canceled:
+					return icons.CircleSlash()
+				default:
+					return icons.CircleDashed()
+				}
+			},
+			StatusColorFunc: func() s.Color {
+				if readObs().Phase == Running && reduced.Get() {
+					return tokens.Get().Status.Info.Mark
+				}
+				return s.Color{}
+			},
+			BusyFunc: func() bool {
+				return readObs().Phase == Running && !reduced.Get()
+			},
+			SucceededFunc: func() bool {
+				return readObs().Phase == Returned
+			},
+			FailedFunc: func() bool {
+				return readObs().Phase == Failed
+			},
+			HideStatusTextFunc: func() bool {
+				return readObs().Phase == Running
+			},
+			StyleFunc:          readStyle,
+			AttentionFrameFunc: func() bool { return readObs().Attention },
+			Disabled:           o.Disabled,
+			DisabledFunc:       o.DisabledFunc,
+			ReduceMotionFunc:   reduced.Get,
+		}
+
+		mountHeaderMeta := func() {
+			showAtt := ui.NewMemo(func() bool { return readObs().Attention })
+			showUnread := ui.NewMemo(func() bool { return readObs().Unread })
+			ui.Show(showAtt.Get, func() {
+				renderAttentionChip(tokens, func() string { return labelsMemo.Get().Waiting })
+			})
+			ui.Show(showUnread.Get, func() {
+				ui.Box().Role(ui.RoleStatus).
+					Label(func() string { return labelsMemo.Get().Unread }).
+					Tooltip(func() string { return labelsMemo.Get().Unread }).
+					Style(s.Width(12), s.Height(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
+					Children(func() {
+						mountUnreadDot(tokens)
+					})
+			})
+		}
+		if obsDyn {
+			hasMeta := ui.NewMemo(func() bool {
+				obs := readObs()
+				return obs.Attention || obs.Unread
+			})
+			heading.HeaderMetadataFunc = func() func() {
+				if !hasMeta.Get() {
+					return nil
+				}
+				return mountHeaderMeta
+			}
+		} else if o.Observation.Attention || o.Observation.Unread {
+			heading.HeaderMetadata = mountHeaderMeta
+		}
+
+		buildTrailingAction := func() *card.ToolCallAction {
+			att := readAttempt()
+			act := readActions()
+			if id.targetID == "" || att.TargetID == "" || act.Session == "" || act.OnIntent == nil {
+				return nil
+			}
+			return &card.ToolCallAction{
+				Icon:        icons.ArrowUpRight(),
+				Label:       act.Session,
+				Description: att.Target,
+				OnClick: func() {
+					if !alive || syncUnavailable() {
+						return
+					}
+					if ui.Untrack(sentOwnerVer.Get) != mountedSnap {
+						return
+					}
+					liveAtt := ui.Untrack(readAttempt)
+					liveAct := ui.Untrack(readActions)
+					if liveAtt.TargetID == "" || liveAct.Session == "" || liveAct.OnIntent == nil {
+						return
+					}
+					if liveAtt.TaskID != id.taskID || liveAtt.ID != id.attemptID || liveAtt.TargetID != id.targetID {
+						return
+					}
+					liveAct.OnIntent(Intent{TaskID: id.taskID, AttemptID: id.attemptID, Kind: OpenSession})
+				},
+			}
+		}
+		if attemptDyn || actionsDyn {
+			heading.TrailingActionFunc = buildTrailingAction
 		} else {
-			heading.Busy = true
+			heading.TrailingAction = buildTrailingAction()
 		}
-	case Returned:
-		heading.Succeeded = true
-	case Failed:
-		heading.Failed = true
-	case Interrupted:
-		heading.StatusIcon = icons.CirclePause()
-	case Canceled:
-		heading.StatusIcon = icons.CircleSlash()
-	default:
-		heading.StatusIcon = icons.CircleDashed()
-	}
-	heading.Style = o.Style
-	heading.AttentionFrame = o.Observation.Attention
-	if o.Observation.Attention || o.Observation.Unread {
-		heading.HeaderMetadata = func() {
-			if o.Observation.Attention {
-				renderAttentionChip(c.Key("attention"), l.Waiting, tok)
-			}
-			if o.Observation.Unread {
-				ui.Box(c.Key("unread")).Size(12, 14).Shrink(0).Center().Role(ui.RoleStatus).Label(l.Unread).Tooltip(l.Unread).Children(func() {
-					ui.Box(c).Size(5, 5).Radius(theme.RadiusPill).Background(status.SessionUnreadColorForTokens(tok))
+
+		heading.Detail = func() {
+			hasTitle := ui.NewMemo(func() bool { return readAttempt().Title != "" })
+			ui.Show(hasTitle.Get, func() {
+				ui.Text(func() string { return readAttempt().Title }).Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.FontWeight(500),
+					s.Dynamic(func() s.Attr {
+						return s.FontSize(tokens.Get().Typography.Body)
+					}),
+				)
+			})
+			mountDispatchBody(tokens, readState, stateDyn, readAttempt, labelsMemo.Get, readBodyHeight, readContent, contentDyn)
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Text(func() string { return labelsMemo.Get().Instruction }).Style(
+					s.Grow(1),
+					s.MinWidth(0),
+					s.Dynamic(func() s.Attr {
+						tok := *tokens.Get()
+						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+					}),
+				)
+				mountGuardedCopyButton(
+					c,
+					&alive,
+					rawReadState,
+					func() Side { return Sent },
+					rawReadAttempt,
+					func() string { return labelsMemo.Get().Copy },
+					reduced,
+					readOwnDisabled,
+					probe,
+					syncUnavailable,
+				)
+				showDetails := ui.NewMemo(func() bool {
+					return readActions().Details != "" && readActions().OnIntent != nil
 				})
-			}
+				ui.Show(showDetails.Get, func() {
+					mountIntentAction(
+						&alive,
+						OpenDetails,
+						rawReadState,
+						func() Side { return Sent },
+						rawReadAttempt,
+						readActions,
+						func() string { return readActions().Details },
+						reduced,
+						readOwnDisabled,
+						syncUnavailable,
+					)
+				})
+			})
 		}
+
+		card.ToolCall(expSig, heading)
 	}
-	if o.Attempt.TargetID != "" && o.Actions.Session != "" && o.Actions.OnIntent != nil {
-		heading.TrailingAction = &card.ToolCallAction{Icon: icons.ArrowUpRight(), Label: o.Actions.Session, Description: o.Attempt.Target, OnClick: func() {
-			o.Actions.OnIntent(Intent{TaskID: o.Attempt.TaskID, AttemptID: o.Attempt.ID, Kind: OpenSession})
-		}}
-	}
-	heading.Detail = func() {
-		if o.Attempt.Title != "" {
-			ui.Text(c, o.Attempt.Title).FillWidth().MinWidth(0).FontSize(tok.Typography.Body).FontWeight(500)
+
+	root.Children(func() {
+		if stateDyn || attemptDyn {
+			ui.DynamicOn(sentKeyMemo.Get, mountSentTool)
+		} else {
+			mountSentTool(ui.Untrack(sentKeyMemo.Get))
 		}
-		dispatchBody(c, state, o, l, tok.Text.Muted)
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Text(c, l.Instruction).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-			button.CopyButton(c, l.Copy, o.Attempt.Instruction, button.CopyButtonOptions{Style: button.Style{ReduceMotion: o.ReduceMotion, Size: button.Small, Variant: button.Quiet, IconOnly: true}})
-			action(c, o, OpenDetails, o.Actions.Details)
-		})
-	}
-	root := card.ToolCall(c, expanded, heading).AlignSelf(ui.Start)
-	if o.MaxWidth > 0 && !math.IsInf(float64(o.MaxWidth), 0) {
-		root.MaxWidth(o.MaxWidth)
-	}
-	if state != nil {
-		state.signal.paint(c, root, o, tok.Status.Info.Mark)
-	}
+	})
+
+	mountDispatchTrace(c, root, readState, readObs, reduced, probe, readOwnDisabled, tokens)
 	return root
 }
 
-// A single short trace travels away from the dispatch icon when delivery is
-// observed. Reading, opening a session and unrelated updates do not restart it.
-func (s *dispatchSignal) paint(c *ui.Context, row ui.Element, o Options, ink ui.Color) {
-	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
-	phase := o.Observation.Phase
-	if !s.seen || s.phase != phase {
-		s.seen, s.phase, s.start = true, phase, time.Time{}
-		if phase == Dispatched {
-			s.start = c.Now()
+// mountDispatchTrace paints a single short trace away from the dispatch icon
+// when delivery is observed. Reading, opening a session, and unrelated updates
+// do not restart it. Animation frames are paced with a cancelable timer so
+// stopping (disable, hide, inactive, offscreen, reduced motion, or completion)
+// cancels immediately with zero tail frames.
+func mountDispatchTrace(
+	c *ui.Context,
+	row ui.Element,
+	readState func() *State,
+	readObs func() Observation,
+	reduced ui.Reader[bool],
+	probe *hostProbe,
+	readOwnDisabled func() bool,
+	tokens ui.Reader[*theme.Tokens],
+) {
+	interactivePace := motion.PaceOf(motion.CadenceInteractive)
+	winActive := c.WindowActive()
+	winHidden := c.WindowHidden()
+	inView := row.InView(ui.InViewOptions{})
+	dirReader := watchElementDir(c, row)
+	pacer := newFramePacer(c, row)
+
+	alive := true
+	ui.OnCleanup(func() {
+		alive = false
+		pacer.Cancel()
+	})
+
+	startSig := ui.NewSignal(time.Time{}).OwnedWrite()
+	paintedTrace := false
+
+	type traceIn struct {
+		st      *State
+		phase   Phase
+		reduced bool
+		dis     bool
+		active  bool
+		hidden  bool
+		inView  bool
+		dir     ui.Direction
+	}
+	ui.Watch(func() traceIn {
+		return traceIn{
+			st:      readState(),
+			phase:   readObs().Phase,
+			reduced: reduced.Get(),
+			dis: func() bool {
+				pd := probe.Disabled().Get()
+				od := readOwnDisabled()
+				return pd || od
+			}(),
+			active: winActive.Get(),
+			hidden: winHidden.Get(),
+			inView: inView.Get(),
+			dir:    dirReader.Get(),
 		}
-	}
-	const duration = 740 * time.Millisecond
-	if s.start.IsZero() || c.Now().Sub(s.start) >= duration || motion.Reduced(c, o.ReduceMotion) || !c.WindowActive() || c.WindowHidden() {
-		return
-	}
-	rtl := c.Direction() == ui.RightToLeft
-	start := s.start
+	}, func(in, _ traceIn) {
+		if !alive {
+			return
+		}
+		var start time.Time
+		if in.st != nil {
+			in.st.mu.Lock()
+			if !in.st.signal.seen || in.st.signal.phase != in.phase {
+				in.st.signal.seen = true
+				in.st.signal.phase = in.phase
+				in.st.signal.start = time.Time{}
+				if in.phase == Dispatched {
+					in.st.signal.start = c.Now()
+				}
+			}
+			start = in.st.signal.start
+			in.st.mu.Unlock()
+		}
+		if startSig.Peek() != start {
+			startSig.Set(start)
+		}
+		canRun := !start.IsZero() &&
+			c.Now().Sub(start) < dispatchTraceDuration &&
+			!in.reduced &&
+			!in.dis &&
+			in.active &&
+			!in.hidden &&
+			in.inView
+		if !canRun {
+			pacer.Cancel()
+			if paintedTrace && in.inView && !in.hidden && row.Valid() {
+				row.Repaint()
+			}
+			return
+		}
+		if in.inView && !in.hidden && row.Valid() {
+			row.Repaint()
+		}
+	})
+
 	row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if !row.Valid() || row.IsDisabled() {
+		if !alive || !row.Valid() || p.Disabled() || p.ReduceMotion() {
+			paintedTrace = false
+			pacer.Cancel()
+			return
+		}
+		start := startSig.Peek()
+		if start.IsZero() {
+			paintedTrace = false
+			pacer.Cancel()
+			return
+		}
+		if reduced.Peek() || probe.Disabled().Peek() || ui.Untrack(readOwnDisabled) || !winActive.Peek() || winHidden.Peek() || !inView.Peek() {
+			paintedTrace = false
+			pacer.Cancel()
 			return
 		}
 		v := p.Visible()
 		if max(v.X, r.X) >= min(v.X+v.W, r.X+r.W) || max(v.Y, r.Y) >= min(v.Y+v.H, r.Y+r.H) {
+			paintedTrace = false
+			pacer.Cancel()
 			return
 		}
-		f := p.Now().Sub(start).Seconds() / duration.Seconds()
-		if f < 0 || f >= 1 {
+		elapsed := p.Now().Sub(start)
+		if elapsed < 0 || elapsed >= dispatchTraceDuration {
+			paintedTrace = false
+			pacer.Cancel()
 			return
 		}
+		paintedTrace = true
+		f := elapsed.Seconds() / dispatchTraceDuration.Seconds()
+		tok := resolvePaintTokens(p.Theme(), tokens.Peek())
+		ink := resolveColor(tok, tok.Status.Info.Mark)
+		rtl := dirReader.Peek() == ui.RightToLeft
+
 		end := r.X + 10 + float32(f)*min(float32(72), r.W/3)
 		for i := range 4 {
 			x := end - float32(i*3)
@@ -143,6 +474,6 @@ func (s *dispatchSignal) paint(c *ui.Context, row ui.Element, o Options, ink ui.
 				p.Fill(ui.Rect{X: x, Y: r.Y + 1, W: 3, H: 1}, ink.Alpha(float32(math.Sin(math.Pi*f))*.42*(1-float32(i)/4)), .5)
 			}
 		}
-		motion.RequestFrame(p, interactivePace)
+		pacer.Schedule(interactivePace.Peek(), p.Accelerated(), dispatchTraceDuration-elapsed)
 	})
 }

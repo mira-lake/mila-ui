@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
@@ -16,20 +18,28 @@ func TestToolCardRunningMotionStopsAndResumes(t *testing.T) {
 		"header", "trailing header", "folded group", "open group", "separated group",
 	} {
 		t.Run(kind, func(t *testing.T) {
-			var group card.ToolGroupState
-			var recap card.RecapState
-			expanded := true
-			var pause string
-			var enableAfterChildren bool
-			paints := 0
+			group := card.NewToolGroupState()
+			recap := card.NewRecapState()
+			expanded := ui.NewSignal(true)
+			pause := ui.NewSignal("")
 			const clipHeight = 96
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Box(c).Size(360, clipHeight).Clip().Children(func() {
-					var top float32
-					if pause == "clip margin" {
-						top = clipHeight + 1
-					}
-					parent := ui.Column(c).Absolute().Top(top).Width(360).Disabled(pause == "ancestor" || enableAfterChildren)
+			h := testkit.New(t, func() {
+				ui.Box().Style(s.Width(360), s.Height(clipHeight), s.Overflow(s.Clip)).Children(func() {
+					parent := ui.Column().
+						Disabled(func() bool {
+							p := pause.Get()
+							return p == "ancestor" || p == "late parent"
+						}).
+						Style(
+							s.Position(s.Absolute),
+							s.Width(360),
+							s.Dynamic(func() s.Attr {
+								if pause.Get() == "clip margin" {
+									return s.Top(clipHeight + 1)
+								}
+								return s.Top(0)
+							}),
+						)
 					parent.Children(func() {
 						o := card.ToolCallOptions{Name: "Read", Status: "Running", Icon: icons.Terminal(), Busy: true}
 						var el ui.Element
@@ -37,45 +47,36 @@ func TestToolCardRunningMotionStopsAndResumes(t *testing.T) {
 						case "call", "retry", "compaction":
 							o.RetryField = kind == "retry"
 							o.CompactionField = kind == "compaction"
-							el = card.ToolCall(c, nil, o)
+							el = card.ToolCall(nil, o)
 						case "expanded call":
-							o.Detail = func() { ui.Text(c, "Details") }
-							el = card.ToolCall(c, &expanded, o)
+							o.Detail = func() { ui.Text("Details") }
+							el = card.ToolCall(expanded, o)
 						case "recap":
-							el = card.Recap(c, &recap, o)
+							el = card.Recap(recap, o)
 						case "header":
-							el = card.ToolCallHeader(c, nil, o)
+							el = card.ToolCallHeader(nil, o)
 						case "trailing header":
 							o.TrailingAction = &card.ToolCallAction{Label: "Copy", Icon: icons.Copy(), OnClick: func() {}}
-							el = card.ToolCallHeader(c, &expanded, o)
+							el = card.ToolCallHeader(expanded, o)
 						default:
 							style := card.ToolGroupContained
 							if kind == "separated group" {
 								style = card.ToolGroupSeparated
 							}
-							el = card.ToolGroup(c, &group, card.ToolGroupOptions{
+							el = card.ToolGroup(group, card.ToolGroupOptions{
 								Header: o, Style: style, FollowingText: kind == "folded group",
 								Rows: func() {
 									child := o
 									child.Name = "Child"
-									card.ToolCall(c, nil, child)
+									card.ToolCall(nil, child)
 								},
 							})
 						}
-						el.Disabled(pause == "chained")
+						el.Disabled(func() bool { return pause.Get() == "chained" })
 					})
-					if pause == "late parent" {
-						parent.Disabled(true)
-					} else if enableAfterChildren {
-						parent.Disabled(false)
-					}
 				})
-				// Count retained repaints as well as immediate frame requests.
-				ui.Box(c).Absolute().Size(1, 1).Draw(func(p *ui.Painter, _ ui.Rect) {
-					paints++
-					p.After(time.Hour)
-				})
-			}, 380, 128)
+			}, testkit.WithSize(380, 128))
+			tt := h.Tester
 			moving := func(t *testing.T) {
 				t.Helper()
 				label := "Read  Running"
@@ -86,14 +87,13 @@ func TestToolCardRunningMotionStopsAndResumes(t *testing.T) {
 				if !ok {
 					t.Fatalf("missing running heading %q", label)
 				}
-				// Isolate the field or leading icon from the status spinner.
 				pixels := toolIconRegion
 				attempts := 3
 				if kind == "retry" || kind == "compaction" {
 					pixels = func(tt *ui.Tester, r ui.Rect) []byte {
 						return regionPixels(tt, int(r.X)+30, int(r.Y)+2, int(r.X+r.W)-12, int(r.Y)+8)
 					}
-					attempts = 26 // Include the interval between compaction passes.
+					attempts = 26
 				}
 				before := pixels(tt, head)
 				for range attempts {
@@ -107,22 +107,31 @@ func TestToolCardRunningMotionStopsAndResumes(t *testing.T) {
 			moving(t)
 			for _, stop := range []string{"ancestor", "late parent", "chained", "inactive", "hidden", "clip margin"} {
 				t.Run(stop, func(t *testing.T) {
-					pause, enableAfterChildren = stop, false
+					pause.Set(stop)
 					tt.SetWindowActive(stop != "inactive")
 					tt.SetWindowHidden(stop == "hidden")
 					tt.Frame()
-					before := paints
+					if (kind == "retry" || kind == "compaction") && stop == "hidden" {
+						// Delegated pixel field in ui/button uses Painter.RepaintAfter(41ms);
+						// allow its single non-renewing tail tick to expire on hide.
+						if tt.FrameRequested() {
+							t.Errorf("paused pixel field requested immediate frame on hide")
+						}
+						tt.Advance(60 * time.Millisecond)
+					}
+					if tt.FrameRequested() || tt.Timers() != 0 {
+						t.Errorf("paused card scheduled work at first observation point: req=%t timers=%d", tt.FrameRequested(), tt.Timers())
+					}
 					still := bytes.Clone(tt.Image().Pix)
 					tt.Advance(time.Second)
-					if tt.FramePending() || paints != before {
-						t.Errorf("paused card scheduled work: pending=%t, extra paints=%d", tt.FramePending(), paints-before)
+					if tt.FrameRequested() || tt.Timers() != 0 {
+						t.Errorf("paused card renewed work after advance: req=%t timers=%d", tt.FrameRequested(), tt.Timers())
 					}
 					tt.Frame()
 					if !bytes.Equal(still, tt.Image().Pix) {
 						t.Error("unrelated redraw moved a paused card")
 					}
-					// A host may enable the parent after building its children.
-					pause, enableAfterChildren = "", stop == "ancestor"
+					pause.Set("")
 					tt.SetWindowActive(true)
 					tt.SetWindowHidden(false)
 					tt.Frame()
@@ -134,60 +143,64 @@ func TestToolCardRunningMotionStopsAndResumes(t *testing.T) {
 }
 
 func TestToolCallIconFinishesOnWindowActivation(t *testing.T) {
-	busy := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		card.ToolCall(c, nil, card.ToolCallOptions{
-			Name: "Read", Status: "Ready", Icon: icons.Layers(), Busy: busy, ActivityMarkerOnly: true,
+	busy := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		card.ToolCall(nil, card.ToolCallOptions{
+			Name: "Read", Status: "Ready", Icon: icons.Layers(), BusyFunc: busy.Get, ActivityMarkerOnly: true,
 		})
-	}, 310, 60)
+	}, testkit.WithSize(310, 60))
+	tt := h.Tester
 	tt.SetWindowActive(false)
 	tt.Advance(470 * time.Millisecond)
-	busy = false
+	busy.Set(false)
 	tt.SetWindowActive(true)
-	if tt.FramePending() {
-		t.Fatal("a running icon that was resting in the background started a settle animation")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("a running icon that was resting in the background started a settle animation: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 	}
 }
 
 func TestToolCallDisclosureResumesWithEnabledAncestor(t *testing.T) {
-	disabled, open := true, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Disabled(disabled).Children(func() {
-			card.ToolCall(c, &open, card.ToolCallOptions{Name: "Read", Detail: func() { ui.Text(c, "Details") }})
+	disabled := ui.NewSignal(true)
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(disabled).Children(func() {
+			card.ToolCall(open, card.ToolCallOptions{Name: "Read", Detail: func() { ui.Text("Details") }})
 		})
-	}, 310, 80)
+	}, testkit.WithSize(310, 80))
+	tt := h.Tester
 	tt.SetWindowActive(false)
-	disabled = false
+	disabled.Set(false)
 	tt.Frame()
-	open = true
+	open.Set(true)
 	tt.SetWindowActive(true)
-	if !tt.HasText("Details") || !tt.FramePending() {
+	if !tt.HasText("Details") || (!tt.FrameRequested() && tt.Timers() == 0 && !tt.Animating()) {
 		t.Fatal("opening on window activation skipped the detail transition")
 	}
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("resumed detail transition did not finish")
 	}
 }
 
 func TestToolCallOutlineResumesWithClippedHeader(t *testing.T) {
-	var disabled bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(300, 55).Clip().Children(func() {
-			// Only the sides and bottom edge of the card show in the clip.
-			card.ToolCall(c, nil, card.ToolCallOptions{Name: "Read", Busy: true}).
-				Absolute().Top(-100).Width(290).Height(140).Disabled(disabled)
+	disabled := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(300), s.Height(55), s.Overflow(s.Clip)).Children(func() {
+			card.ToolCall(nil, card.ToolCallOptions{Name: "Read", Busy: true}).
+				Style(s.Position(s.Absolute), s.Top(-100), s.Width(290), s.Height(140)).
+				Disabled(disabled)
 		})
-	}, 310, 70)
-	if !tt.FramePending() {
+	}, testkit.WithSize(310, 70))
+	tt := h.Tester
+	if !tt.FrameRequested() && tt.Timers() == 0 {
 		t.Fatal("visible outline did not animate")
 	}
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("disabled outline still requested frames")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("disabled outline still requested frames/timers: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 	}
-	disabled = false
+	disabled.Set(false)
 	tt.Frame()
 	before := bytes.Clone(tt.Image().Pix)
 	for range 4 {
@@ -202,50 +215,66 @@ func TestToolCallOutlineResumesWithClippedHeader(t *testing.T) {
 func TestToolCardTransitionsSettleWhenDisabled(t *testing.T) {
 	for _, kind := range []string{"call", "header", "group"} {
 		t.Run(kind, func(t *testing.T) {
-			var open, disabled bool
-			var group card.ToolGroupState
-			busy := true
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(8).Children(func() {
+			open := ui.NewSignal(false)
+			disabled := ui.NewSignal(false)
+			group := card.NewToolGroupState()
+			busy := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8)).Children(func() {
 					o := card.ToolCallOptions{
-						Name: "Read", Icon: icons.Terminal(), Busy: busy, Succeeded: !busy,
-						Summary: "Waiting", Status: "Running", Detail: func() { ui.Text(c, "Details") },
-					}
-					if !busy {
-						o.Summary, o.Status = "Saved", "Done"
+						Name:          "Read",
+						Icon:          icons.Terminal(),
+						BusyFunc:      busy.Get,
+						SucceededFunc: func() bool { return !busy.Get() },
+						SummaryFunc: func() string {
+							if busy.Get() {
+								return "Waiting"
+							}
+							return "Saved"
+						},
+						StatusFunc: func() string {
+							if busy.Get() {
+								return "Running"
+							}
+							return "Done"
+						},
+						Detail: func() { ui.Text("Details") },
 					}
 					var e ui.Element
 					switch kind {
 					case "call":
-						e = card.ToolCall(c, &open, o)
+						e = card.ToolCall(open, o)
 					case "header":
-						e = card.ToolCallHeader(c, &open, o)
+						e = card.ToolCallHeader(open, o)
 					case "group":
-						e = card.ToolGroup(c, &group, card.ToolGroupOptions{
-							Header: o, FollowingText: !busy, Rows: o.Detail,
+						e = card.ToolGroup(group, card.ToolGroupOptions{
+							Header:            o,
+							FollowingTextFunc: func() bool { return !busy.Get() },
+							Rows:              o.Detail,
 						})
 					}
 					e.Disabled(disabled).DimDisabled(false)
 				})
-			}, 420, 136)
+			}, testkit.WithSize(420, 136))
+			tt := h.Tester
 			tt.Advance(200 * time.Millisecond)
-			busy, open = false, true
+			busy.Set(false)
+			open.Set(true)
 			tt.Frame()
 			tt.Advance(40 * time.Millisecond)
-			if !tt.FramePending() {
+			if !tt.FrameRequested() && tt.Timers() == 0 && !tt.Animating() {
 				t.Fatal("completion did not start a transition")
 			}
-			disabled = true
+			disabled.Set(true)
 			tt.Frame()
-			if tt.FramePending() || !tt.HasText("Saved") || kind == "group" && tt.HasText("Details") {
-				t.Fatalf("disabled transition did not settle: pending=%t, labels=%v", tt.FramePending(), tt.Texts())
+			if tt.FrameRequested() || tt.Timers() != 0 || !tt.HasText("Saved") || (kind == "group" && tt.HasText("Details")) {
+				t.Fatalf("disabled transition did not settle: req=%t timers=%d labels=%v", tt.FrameRequested(), tt.Timers(), tt.Texts())
 			}
-			// Re-enable before the original transitions would have completed.
 			still := bytes.Clone(tt.Image().Pix)
-			disabled = false
+			disabled.Set(false)
 			tt.Frame()
-			if tt.FramePending() || !bytes.Equal(still, tt.Image().Pix) {
-				t.Fatal("re-enabling replayed an interrupted transition")
+			if tt.FrameRequested() || tt.Timers() != 0 || !bytes.Equal(still, tt.Image().Pix) {
+				t.Fatalf("re-enabling replayed an interrupted transition: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 			}
 		})
 	}

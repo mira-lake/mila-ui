@@ -5,41 +5,44 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestSummaryStripIndependentInspectionAndRetainedDetails(t *testing.T) {
-	open := false
-	draft := "original"
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(360).Padding(12).Children(func() {
-			card.ExpandableCard(c, &open, card.ExpandableCardOptions{
+	open := ui.NewSignal(false)
+	draft := ui.NewSignal("original")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360), s.Padding(12)).Children(func() {
+			card.ExpandableCard(open, card.ExpandableCardOptions{
 				Title: "Resources", OverviewStyle: card.OverviewStrip,
 				Overview: func() {
-					meter.UsageMeter(c, meter.UsageMeterOptions{
+					meter.UsageMeter(meter.UsageMeterOptions{
 						Unit: "GB", Used: 6, Limit: 10, Compact: true,
 						Segments: []meter.UsageSegment{{ID: "docs", Label: "Documents", Value: 4}, {ID: "cache", Label: "Cache", Value: 2}},
 					})
 				},
-			}, func() { ui.TextInput(c, &draft).Label("Notes") })
+			}, func() { ui.TextInput(draft).Label("Notes") })
 		})
-	}, 400, 450)
+	}, testkit.WithSize(400, 450))
+	tt := h.Tester
 	if err := tt.Click("Documents, 4.0 GB"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Move(390, 440)
+	tt.MoveTo(ui.Point{X: 390, Y: 440})
 	tt.Advance(time.Second)
-	if open || tt.HasText("Notes") || !tt.HasText("Documents · 占额度 40.0%") {
+	if open.Peek() || tt.HasText("Notes") || !tt.HasText("Documents · 占额度 40.0%") {
 		t.Fatal("strip inspection folded the card or failed to pin its reading")
 	}
 	if err := tt.Click("Resources"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !open || !tt.HasText("Notes") || !tt.HasText("Documents · 占额度 40.0%") {
+	if !open.Peek() || !tt.HasText("Notes") || !tt.HasText("Documents · 占额度 40.0%") {
 		t.Fatal("opening details discarded the summary inspection")
 	}
 	if err := tt.Click("Notes"); err != nil {
@@ -49,14 +52,14 @@ func TestSummaryStripIndependentInspectionAndRetainedDetails(t *testing.T) {
 	tt.Type("edited")
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
-	if open || !tt.Focused("Resources") || tt.HasText("Notes") {
+	if open.Peek() || !tt.Focused("Resources") || tt.HasText("Notes") {
 		t.Fatal("detail Escape did not fold and restore header focus")
 	}
 	if err := tt.Click("Cache, 2.0 GB"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if open || !tt.Focused("Cache, 2.0 GB") {
+	if open.Peek() || !tt.Focused("Cache, 2.0 GB") {
 		t.Fatal("summary Escape crossed its own scope")
 	}
 	if err := tt.Click("Resources"); err != nil {
@@ -67,37 +70,43 @@ func TestSummaryStripIndependentInspectionAndRetainedDetails(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Ctrl, ui.KeyZ)
-	if draft != "original" {
+	if draft.Peek() != "original" {
 		t.Fatal("folding replaced the retained editor's undo history")
 	}
 }
 
 func TestSummaryStripHoverBoundariesAndReducedMotion(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		for _, width := range []int{240, 420} {
-			t.Run(fmt.Sprintf("dark=%t/width=%d", dark, width), func(t *testing.T) {
-				open, selected := false, false
-				var strip ui.Rect
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).FillWidth().Padding(16).Children(func() {
-						card.ExpandableCard(c, &open, card.ExpandableCardOptions{
+		mode := theme.AppearanceLight
+		if dark {
+			mode = theme.AppearanceDark
+		}
+		for _, width := range []float32{240, 420} {
+			t.Run(fmt.Sprintf("dark=%t/width=%.0f", dark, width), func(t *testing.T) {
+				open := ui.NewSignal(false)
+				selected := ui.NewSignal(false)
+				var stripEl ui.Element
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+						card.ExpandableCard(open, card.ExpandableCardOptions{
 							Title: "Panel", Description: "Current resources", OverviewStyle: card.OverviewStrip,
 							Overview: func() {
-								e := ui.ToggleBase(c, &selected).FillWidth().Height(24).Label("Inspect").Children(func() { ui.Text(c, "Inspect") })
-								if e.Hovered() {
-									e.Background(c.Theme().SurfaceHover)
-								}
-								strip = e.Bounds()
+								e := ui.ToggleBase(selected).Label("Inspect").Style(
+									s.Width(s.Fill),
+									s.Height(24),
+									s.Hover(s.Background(s.Palette.SurfaceHover)),
+								).Children(func() { ui.Text("Inspect") })
+								stripEl = e
 							},
-						}, func() { ui.Text(c, "Details") })
+						}, func() { ui.Text("Details") })
 					})
-				}, width, 260)
-				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+				}, testkit.WithSize(width, 260), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+				tt := h.Tester
 				tt.Advance(time.Second)
 				tt.Frame()
+				strip := stripEl.Bounds()
 				header, ok := tt.Find("Panel")
-				if !ok || strip.X < 16 || strip.X+strip.W > float32(width)-16 || strip.Y < header.Y+header.H {
+				if !ok || strip.X < 16 || strip.X+strip.W > width-16 || strip.Y < header.Y+header.H {
 					t.Fatalf("strip overlaps header or escapes host: header=%+v strip=%+v", header, strip)
 				}
 				pixel := func(x, y float32) [4]uint32 {
@@ -106,12 +115,12 @@ func TestSummaryStripHoverBoundariesAndReducedMotion(t *testing.T) {
 				}
 				hx, hy, sx, sy := header.X+4, header.Y+header.H/2, strip.X+4, strip.Y+strip.H-2
 				headerIdle, stripIdle := pixel(hx, hy), pixel(sx, sy)
-				tt.Move(header.X+header.W/2, hy)
+				tt.MoveTo(ui.Point{X: header.X + header.W/2, Y: hy})
 				tt.Advance(time.Second)
 				if pixel(hx, hy) == headerIdle || pixel(sx, sy) != stripIdle {
 					t.Fatal("header hover failed or painted the independent strip")
 				}
-				tt.Move(strip.X+strip.W/2, sy)
+				tt.MoveTo(ui.Point{X: strip.X + strip.W/2, Y: sy})
 				tt.Advance(time.Second)
 				if pixel(hx, hy) != headerIdle || pixel(sx, sy) == stripIdle {
 					t.Fatal("strip hover painted the header or lost its own feedback")
@@ -119,18 +128,18 @@ func TestSummaryStripHoverBoundariesAndReducedMotion(t *testing.T) {
 				if err := tt.Click("Inspect"); err != nil {
 					t.Fatal(err)
 				}
-				if open || !selected {
+				if open.Peek() || !selected.Peek() {
 					t.Fatal("strip click also toggled disclosure")
 				}
 				tt.Key(0, ui.KeySpace)
-				if open || selected {
+				if open.Peek() || selected.Peek() {
 					t.Fatal("strip lost independent native keyboard input")
 				}
 				if err := tt.Click("Panel"); err != nil {
 					t.Fatal(err)
 				}
 				tt.Advance(time.Second)
-				if !open || !tt.HasText("Details") || tt.FramePending() {
+				if !open.Peek() || !tt.HasText("Details") || tt.FrameRequested() || tt.Timers() != 0 {
 					t.Fatal("reduced-motion disclosure failed to settle")
 				}
 			})
@@ -139,83 +148,94 @@ func TestSummaryStripHoverBoundariesAndReducedMotion(t *testing.T) {
 }
 
 func TestExpandableCardCallerOwnedDisclosureAcrossSessionAndLocation(t *testing.T) {
-	type preferences struct{ open bool }
-	bySession := map[string]*preferences{"first": {open: true}, "second": {open: true}}
-	session, location := "first", "sidebar"
-	visible := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		if !visible {
-			ui.Text(c, "Another destination")
-			return
-		}
-		c.Key(session + "/" + location)
-		card.ExpandableCard(c, &bySession[session].open, card.ExpandableCardOptions{Title: "Details"}, func() { ui.Text(c, session) })
-	}, 400, 300)
+	bySession := map[string]*ui.Signal[bool]{
+		"first":  ui.NewSignal(true),
+		"second": ui.NewSignal(true),
+	}
+	type dest struct {
+		session  string
+		location string
+		visible  bool
+	}
+	destSig := ui.NewSignal(dest{session: "first", location: "sidebar", visible: true})
+	h := testkit.New(t, func() {
+		ui.DynamicOn(destSig.Get, func(d dest) {
+			if !d.visible {
+				ui.Text("Another destination")
+				return
+			}
+			card.ExpandableCard(bySession[d.session], card.ExpandableCardOptions{Title: "Details"}, func() {
+				ui.Text(d.session)
+			})
+		})
+	}, testkit.WithSize(400, 300))
+	tt := h.Tester
 	if err := tt.Click("Details"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	session = "second"
+	destSig.Set(dest{session: "second", location: "sidebar", visible: true})
 	tt.Frame()
-	if !bySession[session].open || !tt.HasText("second") {
+	if !bySession["second"].Peek() || !tt.HasText("second") {
 		t.Fatal("one session's preference leaked into another")
 	}
-	visible = false
+	destSig.Set(dest{session: "second", location: "sidebar", visible: false})
 	tt.Frame()
-	session, location, visible = "first", "inspector", true
+	destSig.Set(dest{session: "first", location: "inspector", visible: true})
 	tt.Frame()
 	tt.Advance(time.Second)
-	if bySession[session].open || tt.HasText("first") {
+	if bySession["first"].Peek() || tt.HasText("first") {
 		t.Fatal("remounting the same session at another location reset its disclosure")
 	}
 }
 
 func TestSummaryStripCallerFoldRestoresFocus(t *testing.T) {
-	open, selected, mounted := true, false, true
-	draft := "original"
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Button(c, "Outside")
-		if !mounted {
-			return
-		}
-		c.Key("resources")
-		card.ExpandableCard(c, &open, card.ExpandableCardOptions{
-			Title: "Resources", OverviewStyle: card.OverviewStrip,
-			Overview: func() { ui.Checkbox(c, &selected, "Inspect") },
-		}, func() { ui.TextInput(c, &draft).Label("Notes") })
-	}, 400, 450)
+	open := ui.NewSignal(true)
+	selected := ui.NewSignal(false)
+	mounted := ui.NewSignal(true)
+	draft := ui.NewSignal("original")
+	h := testkit.New(t, func() {
+		ui.Button("Outside")
+		ui.Show(mounted.Get, func() {
+			card.ExpandableCard(open, card.ExpandableCardOptions{
+				Title: "Resources", OverviewStyle: card.OverviewStrip,
+				Overview: func() { ui.Checkbox(selected, "Inspect") },
+			}, func() { ui.TextInput(draft).Label("Notes") })
+		})
+	}, testkit.WithSize(400, 450))
+	tt := h.Tester
 
 	if err := tt.Click("Notes"); err != nil {
 		t.Fatal(err)
 	}
-	open = false
+	open.Set(false)
 	tt.Frame()
-	_, detailsAccessible := tt.Access("Notes")
+	_, detailsAccessible := tt.AccessNamed("Notes")
 	if !tt.Focused("Resources") || detailsAccessible {
 		t.Fatalf("caller fold: header focused=%t, details accessible=%t", tt.Focused("Resources"), detailsAccessible)
 	}
 	tt.Advance(time.Second)
 	tt.Key(0, ui.KeySpace)
 	tt.Advance(time.Second)
-	if !open || !tt.HasText("Notes") {
+	if !open.Peek() || !tt.HasText("Notes") {
 		t.Fatal("focused disclosure could not reopen the details")
 	}
 	if err := tt.Click("Inspect"); err != nil {
 		t.Fatal(err)
 	}
-	open = false
+	open.Set(false)
 	tt.Frame()
 	tt.Advance(time.Second)
 	if !tt.Focused("Inspect") {
 		t.Fatal("folding stole focus from the always-visible summary")
 	}
 
-	mounted = false
+	mounted.Set(false)
 	tt.Frame()
 	if err := tt.Click("Outside"); err != nil {
 		t.Fatal(err)
 	}
-	mounted = true
+	mounted.Set(true)
 	tt.Frame()
 	if !tt.Focused("Outside") || tt.HasText("Notes") {
 		t.Fatal("a remounted folded card stole focus or showed details")
@@ -223,27 +243,33 @@ func TestSummaryStripCallerFoldRestoresFocus(t *testing.T) {
 }
 
 func TestSummaryStripWithoutDetailsDoesNotConsumeEscape(t *testing.T) {
-	open, selected, showDetails, escapes := true, false, false, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.OnWindowShortcut(0, ui.KeyEscape, func() { escapes++ })
-		var details func()
-		if showDetails {
-			details = func() { ui.Text(c, "Details") }
-		}
-		card.ExpandableCard(c, &open, card.ExpandableCardOptions{
+	open := ui.NewSignal(true)
+	selected := ui.NewSignal(false)
+	showDetails := ui.NewSignal(false)
+	escapes := 0
+	h := testkit.New(t, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() { escapes++ })
+		card.ExpandableCard(open, card.ExpandableCardOptions{
 			Title: "Resources", OverviewStyle: card.OverviewStrip,
-			Overview: func() { ui.Checkbox(c, &selected, "Inspect") },
-		}, details)
-	}, 400, 450)
+			Overview: func() { ui.Checkbox(selected, "Inspect") },
+			ContentFunc: func() func() {
+				if !showDetails.Get() {
+					return nil
+				}
+				return func() { ui.Text("Details") }
+			},
+		}, nil)
+	}, testkit.WithSize(400, 450))
+	tt := h.Tester
 
 	if err := tt.Click("Inspect"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if !open || escapes != 1 || !tt.Focused("Inspect") {
-		t.Fatalf("static summary took Escape: open=%t escapes=%d focused=%t", open, escapes, tt.Focused("Inspect"))
+	if !open.Peek() || escapes != 1 || !tt.Focused("Inspect") {
+		t.Fatalf("static summary took Escape: open=%t escapes=%d focused=%t", open.Peek(), escapes, tt.Focused("Inspect"))
 	}
-	showDetails = true
+	showDetails.Set(true)
 	tt.Frame()
 	if !tt.Focused("Inspect") || !tt.HasText("Details") {
 		t.Fatal("mounting the disclosure moved focus or lost the caller's open value")
@@ -251,16 +277,17 @@ func TestSummaryStripWithoutDetailsDoesNotConsumeEscape(t *testing.T) {
 }
 
 func TestSummaryStripDisclosureKeepsVisibleKeyboardFocus(t *testing.T) {
-	open := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		palette := theme.Theme(false)
-		palette.Focus = ui.Hex("#ff00ff")
-		c.SetTheme(palette)
-		card.ExpandableCard(c, &open, card.ExpandableCardOptions{
+	open := ui.NewSignal(false)
+	palette := *theme.Theme(false)
+	palette.Focus = s.Hex("#ff00ff")
+	h := testkit.New(t, func() {
+		ui.Current().SetTheme(&palette)
+		card.ExpandableCard(open, card.ExpandableCardOptions{
 			Title: "Resources", OverviewStyle: card.OverviewStrip,
-			Overview: func() { ui.Text(c, "Usage") },
-		}, func() { ui.Text(c, "Details") })
-	}, 320, 240)
+			Overview: func() { ui.Text("Usage") },
+		}, func() { ui.Text("Details") })
+	}, testkit.WithSize(320, 240), testkit.WithoutTheme())
+	tt := h.Tester
 
 	tt.Key(0, ui.KeyTab)
 	disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, "Resources")

@@ -7,24 +7,28 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCardLabelsFollowLocale(t *testing.T) {
-	var state taskcard.State
+	state := taskcard.NewState()
 	const original = "Keep the full instruction."
-	options := taskcard.Options{
-		Attempt:      taskcard.Attempt{Title: "Send report", Instruction: original},
-		Observation:  taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true},
-		ReduceMotion: true,
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		taskcard.Card(c, &state, options)
-	}, 440, 400)
-	if err := tt.Click(options.Attempt.Title); err != nil {
+	labelsSig := ui.NewSignal(taskcard.Labels{})
+	h := testkit.New(t, func() {
+		taskcard.Card(state, taskcard.Options{
+			Attempt:      taskcard.Attempt{Title: "Send report", Instruction: original},
+			Observation:  taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true},
+			LabelsFunc:   labelsSig.Get,
+			ReduceMotion: true,
+		})
+	}, testkit.WithSize(440, 400))
+	tt := h.Tester
+	if err := tt.Click("Send report"); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ locale, summary, copy, instruction string }{
@@ -44,7 +48,7 @@ func TestCardLabelsFollowLocale(t *testing.T) {
 		}
 	}
 
-	options.Labels = taskcard.Labels{Copy: "Copy request", Running: "In progress"}
+	labelsSig.Set(taskcard.Labels{Copy: "Copy request", Running: "In progress"})
 	tt.SetLocale("zh-Hans")
 	if _, ok := tt.Find("In progress · 等待处理 · 未读更新"); !ok {
 		t.Fatal("status override was not rendered")
@@ -57,9 +61,13 @@ func TestCardLabelsFollowLocale(t *testing.T) {
 func TestNilReadingStateShowsOriginalWithoutInertDisclosure(t *testing.T) {
 	const title = "Original dispatch"
 	const original = "Keep the entire instruction 中文 🧭."
-	tt := ui.NewTester(func(c *ui.Context) {
-		taskcard.Card(c, nil, taskcard.Options{Attempt: taskcard.Attempt{Title: title, Instruction: original}})
-	}, 440, 400)
+	h := testkit.New(t, func() {
+		taskcard.Card(nil, taskcard.Options{
+			Attempt:      taskcard.Attempt{Title: title, Instruction: original},
+			ReduceMotion: true,
+		})
+	}, testkit.WithSize(440, 400))
+	tt := h.Tester
 	if !tt.HasText(original) {
 		t.Fatal("nil reading state must keep the original open")
 	}
@@ -77,34 +85,46 @@ func TestNilReadingStateShowsOriginalWithoutInertDisclosure(t *testing.T) {
 func TestEndpointsRetainReadingAndOriginalCopy(t *testing.T) {
 	original := strings.Repeat("原文 🧭 é — preserve the complete instruction.\n", 40)
 	attempt := taskcard.Attempt{TaskID: "task", ID: "attempt-1", Title: "Keyboard navigation", Instruction: original, Source: "Planning", Target: "Implementation"}
-	states := [2]taskcard.State{}
-	fact := taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true}
-	side := 0
+	states := [2]*taskcard.State{taskcard.NewState(), taskcard.NewState()}
+	factSig := ui.NewSignal(taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true})
+	sideSig := ui.NewSignal(0)
 	var adopted taskcard.Intent
-	view := func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(16).Children(func() {
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 			for i := range states {
-				c.Key(i)
-				ui.Column(c).FillWidth().Hidden(i != side).Children(func() {
-					taskcard.Card(c, &states[i], taskcard.Options{Attempt: attempt, Observation: fact, Side: taskcard.Side(i), ReduceMotion: true, Actions: taskcard.Actions{Session: "Other endpoint", Details: "Details", OnIntent: func(v taskcard.Intent) { adopted = v; side = 1 - side }}})
+				idx := i
+				ui.Column().Style(s.Width(s.Fill)).Hidden(func() bool { return idx != sideSig.Get() }).Children(func() {
+					taskcard.Card(states[idx], taskcard.Options{
+						Attempt:         attempt,
+						ObservationFunc: factSig.Get,
+						Side:            taskcard.Side(idx),
+						ReduceMotion:    true,
+						Actions: taskcard.Actions{
+							Session: "Other endpoint",
+							Details: "Details",
+							OnIntent: func(v taskcard.Intent) {
+								adopted = v
+								sideSig.Set(1 - sideSig.Peek())
+							},
+						},
+					})
 				})
 			}
 		})
-	}
-	tt := ui.NewTester(view, 440, 600)
+	}, testkit.WithSize(440, 600), testkit.WithMode(theme.AppearanceDark))
+	tt := h.Tester
 	if err := tt.Click(attempt.Title); err != nil {
 		t.Fatal(err)
 	}
-	if !states[0].Expanded || states[1].Expanded {
+	if !states[0].IsExpanded() || states[1].IsExpanded() {
 		t.Fatal("disclosure was shared")
 	}
-	states[0].Scroll.Y = 160
+	states[0].ScrollState().ScrollTo(0, 160)
 	tt.Frame()
-	if states[0].Scroll.MaxY <= 160 {
-		t.Fatalf("instruction not independently scrollable: %+v", states[0].Scroll)
+	if states[0].ScrollState().MaxY() <= 160 {
+		t.Fatalf("instruction not independently scrollable: y=%v maxY=%v", states[0].ScrollState().Y(), states[0].ScrollState().MaxY())
 	}
-	before := states[0].Scroll.Y
+	before := states[0].ScrollState().Y()
 	if err := tt.Click("复制指令"); err != nil {
 		t.Fatal(err)
 	}
@@ -114,10 +134,10 @@ func TestEndpointsRetainReadingAndOriginalCopy(t *testing.T) {
 	if err := tt.Click("Other endpoint"); err != nil {
 		t.Fatal(err)
 	}
-	if adopted.TaskID != "task" || adopted.AttemptID != "attempt-1" || adopted.Kind != taskcard.OpenSession || side != 1 {
-		t.Fatalf("wrong intent: %+v", adopted)
+	if adopted.TaskID != "task" || adopted.AttemptID != "attempt-1" || adopted.Kind != taskcard.OpenSession || sideSig.Peek() != 1 {
+		t.Fatalf("wrong intent: %+v side=%d", adopted, sideSig.Peek())
 	}
-	if states[1].Expanded || !states[0].Expanded {
+	if states[1].IsExpanded() || !states[0].IsExpanded() {
 		t.Fatal("navigation toggled disclosure")
 	}
 	if err := tt.Click("复制指令"); err != nil {
@@ -126,17 +146,19 @@ func TestEndpointsRetainReadingAndOriginalCopy(t *testing.T) {
 	if tt.Clipboard() != original {
 		t.Fatal("receiver lost original")
 	}
-	side = 0
+	sideSig.Set(0)
+	fact := factSig.Peek()
 	fact.Phase = taskcard.Returned
+	factSig.Set(fact)
 	tt.Frame()
-	if !states[0].Expanded || states[0].Scroll.Y != before || !fact.Unread {
-		t.Fatal("fact update stole reading state or acknowledged unread")
+	if !states[0].IsExpanded() || states[0].ScrollState().Y() != before || !factSig.Peek().Unread {
+		t.Fatalf("fact update stole reading state or acknowledged unread: exp=%v y=%v before=%v unread=%v", states[0].IsExpanded(), states[0].ScrollState().Y(), before, factSig.Peek().Unread)
 	}
 	if err := tt.Click("复制指令"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if states[0].Expanded {
+	if states[0].IsExpanded() {
 		t.Fatal("Escape did not close")
 	}
 	if tt.HasText(original) {
@@ -146,52 +168,63 @@ func TestEndpointsRetainReadingAndOriginalCopy(t *testing.T) {
 
 func TestSelectionFocusAndOperationsSurviveFactUpdate(t *testing.T) {
 	original := "中文 🧭 é\n\nPreserve the original instructions."
-	state := taskcard.State{Expanded: true}
-	fact := taskcard.Observation{Phase: taskcard.Running}
+	state := taskcard.NewState()
+	state.SetExpanded(true)
+	factSig := ui.NewSignal(taskcard.Observation{Phase: taskcard.Running})
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			taskcard.Card(c, &state, taskcard.Options{Attempt: taskcard.Attempt{TaskID: "t", ID: "a", Title: "Task", Instruction: original}, Observation: fact, ReduceMotion: true, Actions: taskcard.Actions{Details: "Inspect", OnIntent: func(taskcard.Intent) { calls++ }}})
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			taskcard.Card(state, taskcard.Options{
+				Attempt:         taskcard.Attempt{TaskID: "t", ID: "a", Title: "Task", Instruction: original},
+				ObservationFunc: factSig.Get,
+				ReduceMotion:    true,
+				Actions:         taskcard.Actions{Details: "Inspect", OnIntent: func(taskcard.Intent) { calls++ }},
+			})
 		})
-	}, 460, 500)
+	}, testkit.WithSize(460, 500))
+	tt := h.Tester
 	r, ok := tt.Find(original)
 	if !ok {
 		t.Fatal("missing original")
 	}
-	for range 3 {
-		tt.ClickAt(r.X+10, r.Y+10)
-	}
+	pt := ui.Point{X: r.X + 10, Y: r.Y + 10}
+	tt.ClickCount(pt, 3)
 	tt.Key(ui.Cmd, ui.KeyA)
+	fact := factSig.Peek()
 	fact.Attention = true
+	factSig.Set(fact)
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyC)
-	if tt.Clipboard() != original || !state.Expanded {
+	if tt.Clipboard() != original || !state.IsExpanded() {
 		t.Fatalf("update lost selection or body click folded: %q", tt.Clipboard())
 	}
 	if err := tt.Click("Inspect"); err != nil {
 		t.Fatal(err)
 	}
+	fact = factSig.Peek()
 	fact.Phase = taskcard.Failed
+	factSig.Set(fact)
 	tt.Frame()
 	tt.Key(0, ui.KeySpace)
-	if calls != 2 || !state.Expanded {
-		t.Fatal("update lost operation focus or action folded body")
+	if calls != 2 || !state.IsExpanded() {
+		t.Fatalf("update lost operation focus or action folded body: calls=%d expanded=%v", calls, state.IsExpanded())
 	}
 }
 
 func TestAttentionGroupsWithExecutionAndUnreadStaysTrailing(t *testing.T) {
 	for _, side := range []taskcard.Side{taskcard.Sent, taskcard.Received} {
-		state := taskcard.State{}
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(12).Children(func() {
-				taskcard.Card(c, &state, taskcard.Options{
+		state := taskcard.NewState()
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+				taskcard.Card(state, taskcard.Options{
 					Attempt:      taskcard.Attempt{Title: "Task"},
 					Observation:  taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true},
 					Side:         side,
 					ReduceMotion: true,
 				})
 			})
-		}, 320, 200)
+		}, testkit.WithSize(320, 200))
+		tt := h.Tester
 		phase, phaseOK := tt.Find("运行中 · 等待处理 · 未读更新")
 		attention, attentionOK := tt.Find("等待处理")
 		unread, unreadOK := tt.Find("未读更新")
@@ -205,68 +238,81 @@ func TestAttentionGroupsWithExecutionAndUnreadStaysTrailing(t *testing.T) {
 }
 
 func TestNarrowAndIdleLifecycle(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		for _, width := range []int{240, 360, 700} {
-			state := taskcard.State{Expanded: true}
-			hidden := false
-			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Fill().Padding(12).Hidden(hidden).Children(func() {
-					taskcard.Card(c, &state, taskcard.Options{Attempt: taskcard.Attempt{Title: "A long but stable task title", Instruction: strings.Repeat("Long text 中文 🧭\n", 30), Source: "Project planning", Target: "Implementation"}, Observation: taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true}, Actions: taskcard.Actions{Session: "Open conversation", Details: "View details", OnIntent: func(taskcard.Intent) {}}, ReduceMotion: false})
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		for _, width := range []float32{240, 360, 700} {
+			state := taskcard.NewState()
+			state.SetExpanded(true)
+			hiddenSig := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Hidden(hiddenSig).Children(func() {
+					taskcard.Card(state, taskcard.Options{
+						Attempt:      taskcard.Attempt{Title: "A long but stable task title", Instruction: strings.Repeat("Long text 中文 🧭\n", 30), Source: "Project planning", Target: "Implementation"},
+						Observation:  taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true},
+						Actions:      taskcard.Actions{Session: "Open conversation", Details: "View details", OnIntent: func(taskcard.Intent) {}},
+						ReduceMotion: false,
+					})
 				})
-			}, width, 800)
+			}, testkit.WithSize(width, 800), testkit.WithMode(mode))
+			tt := h.Tester
 			for _, label := range []string{"复制指令", "Open conversation", "View details"} {
 				r, ok := tt.Find(label)
-				if !ok || r.X < 12 || r.X+r.W > float32(width-12)+1 {
-					t.Fatalf("%d clipped %s: %+v", width, label, r)
+				if !ok || r.X < 12 || r.X+r.W > width-12+1 {
+					t.Fatalf("%v clipped %s: %+v", width, label, r)
 				}
 			}
 			tt.Advance(time.Second)
-			n := builds
+			before := tt.Stats()
 			tt.Advance(2 * time.Second)
-			if builds != n {
-				t.Fatal("static running view rebuilt at idle")
+			after := tt.Stats()
+			if after.Made != before.Made || after.Measured != before.Measured {
+				t.Fatalf("static running view rebuilt/remeasured at idle: Made=%d Measured=%d", after.Made-before.Made, after.Measured-before.Measured)
 			}
-			hidden = true
+			hiddenSig.Set(true)
 			tt.Frame()
 			tt.Advance(time.Second)
-			n = builds
+			before = tt.Stats()
 			tt.Advance(time.Second)
-			if builds != n {
-				t.Fatal("hidden card kept rebuilding")
+			after = tt.Stats()
+			if after.Made != before.Made || after.Measured != before.Measured || tt.FrameRequested() || tt.Timers() != 0 {
+				t.Fatalf("hidden card kept working: Made=%d Measured=%d req=%v timers=%d", after.Made-before.Made, after.Measured-before.Measured, tt.FrameRequested(), tt.Timers())
 			}
 		}
 	}
 }
 
 func BenchmarkLongInstructionRebuild(b *testing.B) {
-	state := taskcard.State{Expanded: true}
+	state := taskcard.NewState()
+	state.SetExpanded(true)
 	attempt := taskcard.Attempt{Title: "Review navigation", Instruction: strings.Repeat("Review 中文 instructions and retain them.\n", 200)}
-	tt := ui.NewTester(func(c *ui.Context) {
-		taskcard.Card(c, &state, taskcard.Options{Attempt: attempt, Observation: taskcard.Observation{Phase: taskcard.Returned}})
-	}, 500, 500)
+	h := testkit.New(b, func() {
+		taskcard.Card(state, taskcard.Options{Attempt: attempt, Observation: taskcard.Observation{Phase: taskcard.Returned}})
+	}, testkit.WithSize(500, 500))
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		tt.Frame()
+		h.Frame()
 	}
 }
 
 func TestSynchronousContentKeepsIntentAndOriginal(t *testing.T) {
-	state := taskcard.State{Expanded: true}
+	state := taskcard.NewState()
+	state.SetExpanded(true)
 	bodyCalls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		taskcard.Card(c, &state, taskcard.Options{Attempt: taskcard.Attempt{Title: "Instructions", Instruction: "完整原文 🧭"}, Content: func() {
-			ui.Text(c, "Rich instruction").Selectable()
-			ui.Button(c, "Body action").OnClick(func() { bodyCalls++ })
-		}})
-	}, 400, 420)
+	h := testkit.New(t, func() {
+		taskcard.Card(state, taskcard.Options{
+			Attempt: taskcard.Attempt{Title: "Instructions", Instruction: "完整原文 🧭"},
+			Content: func() {
+				ui.Text("Rich instruction").Selectable()
+				ui.Button("Body action").OnClick(func() { bodyCalls++ })
+			},
+			ReduceMotion: true,
+		})
+	}, testkit.WithSize(400, 420))
+	tt := h.Tester
 	if err := tt.Click("Body action"); err != nil {
 		t.Fatal(err)
 	}
-	if bodyCalls != 1 || !state.Expanded {
+	if bodyCalls != 1 || !state.IsExpanded() {
 		t.Fatal("content action crossed disclosure")
 	}
 	if err := tt.Click("复制指令"); err != nil {
@@ -278,23 +324,28 @@ func TestSynchronousContentKeepsIntentAndOriginal(t *testing.T) {
 }
 
 func TestReceivedInstructionsOccupyTrailingInputSide(t *testing.T) {
-	var sent, received ui.Rect
-	states := [2]taskcard.State{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(20).Children(func() {
+	var sentEl, receivedEl ui.Element
+	states := [2]*taskcard.State{taskcard.NewState(), taskcard.NewState()}
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			for side := taskcard.Sent; side <= taskcard.Received; side++ {
-				c.Key(side)
-				card := taskcard.Card(c, &states[side], taskcard.Options{Side: side, Attempt: taskcard.Attempt{Title: "Same task", Instruction: "Same full original", Source: "Planning", Target: "Implementation"}})
+				el := taskcard.Card(states[side], taskcard.Options{
+					Side:         side,
+					Attempt:      taskcard.Attempt{Title: "Same task", Instruction: "Same full original", Source: "Planning", Target: "Implementation"},
+					ReduceMotion: true,
+				})
 				if side == taskcard.Sent {
-					sent = card.Bounds()
+					sentEl = el
 				} else {
-					received = card.Bounds()
+					receivedEl = el
 				}
 			}
 		})
-	}, 700, 500)
-	tt.Frame()
-	tt.Frame()
+	}, testkit.WithSize(700, 500))
+	h.Frame()
+	h.Frame()
+	sent := sentEl.Bounds()
+	received := receivedEl.Bounds()
 	if sent.X != 20 || sent.W != 560 {
 		t.Fatalf("sent card left its assistant column: %+v", sent)
 	}
@@ -304,16 +355,20 @@ func TestReceivedInstructionsOccupyTrailingInputSide(t *testing.T) {
 }
 
 func TestCompactDispatchRetainsOriginalDetails(t *testing.T) {
-	state := taskcard.State{}
-	var bounds ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			card := taskcard.Card(c, &state, taskcard.Options{Attempt: taskcard.Attempt{Title: "Task", Instruction: "Original instructions", Target: "Implementation"}, Observation: taskcard.Observation{Phase: taskcard.Dispatched}, Actions: taskcard.Actions{Session: "Open conversation", Details: "View details", OnIntent: func(taskcard.Intent) {}}})
-			bounds = card.Bounds()
+	state := taskcard.NewState()
+	var cardEl ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			cardEl = taskcard.Card(state, taskcard.Options{
+				Attempt:     taskcard.Attempt{Title: "Task", Instruction: "Original instructions", Target: "Implementation"},
+				Observation: taskcard.Observation{Phase: taskcard.Dispatched},
+				Actions:     taskcard.Actions{Session: "Open conversation", Details: "View details", OnIntent: func(taskcard.Intent) {}},
+			})
 		})
-	}, 700, 700)
+	}, testkit.WithSize(700, 700))
+	tt := h.Tester
 	tt.Frame()
-	tt.Frame()
+	bounds := cardEl.Bounds()
 	if bounds.H > 88 {
 		t.Fatalf("ordinary dispatch grew into a caption stack: %+v", bounds)
 	}
@@ -327,10 +382,15 @@ func TestCompactDispatchRetainsOriginalDetails(t *testing.T) {
 
 func TestSentToolRowWithoutDestinationCanReadAndCopyOriginal(t *testing.T) {
 	const original = "Inspect α.\n保留换行。"
-	state := taskcard.State{}
-	o := taskcard.Options{ToolName: "Dispatch", Attempt: taskcard.Attempt{TaskID: "task", ID: "attempt", Title: "Prepare report", Instruction: original},
-		Observation: taskcard.Observation{Phase: taskcard.Dispatched, Unread: true, Attention: true}, Actions: taskcard.Actions{Session: "Open target", OnIntent: func(taskcard.Intent) { t.Fatal("unresolved destination") }}}
-	tt := ui.NewTester(func(c *ui.Context) { taskcard.Card(c, &state, o) }, 320, 400)
+	state := taskcard.NewState()
+	o := taskcard.Options{
+		ToolName:    "Dispatch",
+		Attempt:     taskcard.Attempt{TaskID: "task", ID: "attempt", Title: "Prepare report", Instruction: original},
+		Observation: taskcard.Observation{Phase: taskcard.Dispatched, Unread: true, Attention: true},
+		Actions:     taskcard.Actions{Session: "Open target", OnIntent: func(taskcard.Intent) { t.Fatal("unresolved destination") }},
+	}
+	h := testkit.New(t, func() { taskcard.Card(state, o) }, testkit.WithSize(320, 400))
+	tt := h.Tester
 	const name = "Dispatch Prepare report 已派发"
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Open target"); ok {
 		t.Fatal("unresolved destination was actionable")
@@ -348,20 +408,25 @@ func TestSentToolRowWithoutDestinationCanReadAndCopyOriginal(t *testing.T) {
 	if !tt.Focused(name) {
 		t.Fatal("Escape did not refocus the dispatch disclosure")
 	}
-	if state.Expanded || tt.HasText(original) || !o.Observation.Attention || !o.Observation.Unread {
+	if state.IsExpanded() || tt.HasText(original) || !o.Observation.Attention || !o.Observation.Unread {
 		t.Fatal("folding altered the receipt")
 	}
 }
 
 func TestSentDispatchTraceSettlesAndHonorsReducedMotion(t *testing.T) {
 	for _, mode := range []struct{ local, system bool }{{false, false}, {true, false}, {false, true}} {
-		state := taskcard.State{}
-		phase := taskcard.Unknown
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			taskcard.Card(c, &state, taskcard.Options{ToolName: "Dispatch", Attempt: taskcard.Attempt{Title: "Review"},
-				Observation: taskcard.Observation{Phase: phase}, ReduceMotion: mode.local})
-		}, 320, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.system}})
-		phase = taskcard.Dispatched
+		state := taskcard.NewState()
+		phaseSig := ui.NewSignal(taskcard.Unknown)
+		h := testkit.New(t, func() {
+			taskcard.Card(state, taskcard.Options{
+				ToolName:        "Dispatch",
+				Attempt:         taskcard.Attempt{Title: "Review"},
+				ObservationFunc: func() taskcard.Observation { return taskcard.Observation{Phase: phaseSig.Get()} },
+				ReduceMotion:    mode.local,
+			})
+		}, testkit.WithSize(320, 160), testkit.WithReduceMotion(mode.system))
+		tt := h.Tester
+		phaseSig.Set(taskcard.Dispatched)
 		tt.Frame()
 		first := bytes.Clone(tt.Image().Pix)
 		tt.Advance(300 * time.Millisecond)
@@ -372,19 +437,24 @@ func TestSentDispatchTraceSettlesAndHonorsReducedMotion(t *testing.T) {
 		tt.Advance(time.Second)
 		still := bytes.Clone(tt.Image().Pix)
 		tt.Advance(time.Second)
-		if tt.FramePending() || !bytes.Equal(still, tt.Image().Pix) {
-			t.Fatal("dispatch trace continued after delivery")
+		if tt.FrameRequested() || tt.Timers() != 0 || !bytes.Equal(still, tt.Image().Pix) {
+			t.Fatalf("dispatch trace continued after delivery: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 		}
 	}
 }
 
 func TestSentToolRowStylesAndCompactRunningHeader(t *testing.T) {
-	renderStyle := func(th *ui.Theme, style card.ToolCallStyle, phase taskcard.Phase) (*ui.Tester, []byte) {
-		var st taskcard.State
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			c.SetTheme(th)
-			ui.Column(c).Fill().Background(th.Background).Padding(12).Children(func() {
-				taskcard.Card(c, &st, taskcard.Options{
+	renderStyle := func(opts theme.AppearanceOptions, style card.ToolCallStyle, phase taskcard.Phase) (*testkit.Harness, []byte) {
+		st := taskcard.NewState()
+		h := testkit.New(t, func() {
+			tok := theme.TokensOf()
+			ui.Column().Style(
+				s.Width(s.Fill),
+				s.Height(s.Fill),
+				s.Padding(12),
+				s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
+			).Children(func() {
+				taskcard.Card(st, taskcard.Options{
 					ToolName:    "Dispatch",
 					Style:       style,
 					Attempt:     taskcard.Attempt{TaskID: "t", ID: "a", Title: "Audit styling", Instruction: "Check alignment", Target: "Worker"},
@@ -392,23 +462,23 @@ func TestSentToolRowStylesAndCompactRunningHeader(t *testing.T) {
 					Actions:     taskcard.Actions{Session: "Open target", OnIntent: func(taskcard.Intent) {}},
 				})
 			})
-		}, 420, 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-		return tt, bytes.Clone(tt.Image().Pix)
+		}, testkit.WithSize(420, 80), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
+		return h, bytes.Clone(h.Image().Pix)
 	}
-	dark := ui.DarkTheme()
-	_, quiet := renderStyle(dark, card.ToolCallQuiet, taskcard.Dispatched)
-	_, soft := renderStyle(dark, card.ToolCallSoft, taskcard.Dispatched)
-	_, outlined := renderStyle(dark, card.ToolCallOutlined, taskcard.Dispatched)
+	darkOpts := theme.AppearanceOptions{Mode: theme.AppearanceDark}
+	_, quiet := renderStyle(darkOpts, card.ToolCallQuiet, taskcard.Dispatched)
+	_, soft := renderStyle(darkOpts, card.ToolCallSoft, taskcard.Dispatched)
+	_, outlined := renderStyle(darkOpts, card.ToolCallOutlined, taskcard.Dispatched)
 	if bytes.Equal(quiet, soft) || bytes.Equal(quiet, outlined) || bytes.Equal(soft, outlined) {
 		t.Fatal("sent task card styles should produce distinct resting appearances")
 	}
 
 	// Running sent card hides redundant status text while keeping it in the disclosure label.
-	runningTT, _ := renderStyle(dark, card.ToolCallOutlined, taskcard.Running)
-	if _, ok := runningTT.AccessByRole(ui.RoleDisclosure, "Dispatch Audit styling 运行中"); !ok {
+	runningH, _ := renderStyle(darkOpts, card.ToolCallOutlined, taskcard.Running)
+	if _, ok := runningH.AccessByRole(ui.RoleDisclosure, "Dispatch Audit styling 运行中"); !ok {
 		t.Fatal("running sent card lost accessible status in disclosure name")
 	}
-	if r, ok := runningTT.Find("运行中"); ok && r.W > 16 {
+	if r, ok := runningH.Find("运行中"); ok && r.W > 16 {
 		t.Fatalf("running sent card should use the spinner alone instead of visible text: %+v", r)
 	}
 
@@ -420,14 +490,14 @@ func TestSentToolRowStylesAndCompactRunningHeader(t *testing.T) {
 		tok := app.Tokens()
 		t.Run(fmt.Sprintf("%s/contrast=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
 			for _, phase := range []taskcard.Phase{taskcard.Dispatched, taskcard.Failed} {
-				tt, _ := renderStyle(app.Theme, card.ToolCallSoft, phase)
+				h, _ := renderStyle(opts, card.ToolCallSoft, phase)
 				want := tok.Surface.Subtle
 				if phase == taskcard.Failed && opts.Mode != theme.AppearanceBlack {
 					want = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Canvas)
 				}
 				// Sample the card's clear top resting face (inside Y=[13..43], above the
 				// centered single-line text band) so glyph kerning never collides with it.
-				got := tt.Image().RGBAAt(240, 16)
+				got := h.Image().RGBAAt(240, 16)
 				if got.R != want.R || got.G != want.G || got.B != want.B || got.A != 255 {
 					t.Fatalf("phase %v resting face = %v, want opaque %v", phase, got, want)
 				}
@@ -437,13 +507,17 @@ func TestSentToolRowStylesAndCompactRunningHeader(t *testing.T) {
 }
 
 func TestSentRunningHonorsReducedMotion(t *testing.T) {
-	dark := ui.DarkTheme()
-	render := func(phase taskcard.Phase, local, system bool) *ui.Tester {
-		var st taskcard.State
-		return ui.NewTesterWith(func(c *ui.Context) {
-			c.SetTheme(dark)
-			ui.Column(c).Fill().Background(dark.Background).Padding(12).Children(func() {
-				taskcard.Card(c, &st, taskcard.Options{
+	render := func(phase taskcard.Phase, local, system bool) *testkit.Harness {
+		st := taskcard.NewState()
+		return testkit.New(t, func() {
+			tok := theme.TokensOf()
+			ui.Column().Style(
+				s.Width(s.Fill),
+				s.Height(s.Fill),
+				s.Padding(12),
+				s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
+			).Children(func() {
+				taskcard.Card(st, taskcard.Options{
 					ToolName:     "Dispatch",
 					Style:        card.ToolCallOutlined,
 					ReduceMotion: local,
@@ -452,7 +526,7 @@ func TestSentRunningHonorsReducedMotion(t *testing.T) {
 					Actions:      taskcard.Actions{Session: "Open target", OnIntent: func(taskcard.Intent) {}},
 				})
 			})
-		}, 420, 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: system}})
+		}, testkit.WithSize(420, 80), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(system))
 	}
 	instance := render(taskcard.Running, true, false)
 	system := render(taskcard.Running, false, true)
@@ -460,11 +534,11 @@ func TestSentRunningHonorsReducedMotion(t *testing.T) {
 	if !bytes.Equal(system.Image().Pix, instance.Image().Pix) || bytes.Equal(system.Image().Pix, returned.Image().Pix) {
 		t.Fatal("system and instance preferences must show the same distinct static running mark")
 	}
-	for _, tt := range []*ui.Tester{instance, system} {
-		still := bytes.Clone(tt.Image().Pix)
-		tt.Advance(500 * time.Millisecond)
-		if tt.FramePending() || !bytes.Equal(still, tt.Image().Pix) {
-			t.Fatal("reduced running mark kept animating")
+	for _, h := range []*testkit.Harness{instance, system} {
+		still := bytes.Clone(h.Image().Pix)
+		h.Advance(500 * time.Millisecond)
+		if h.FrameRequested() || h.Timers() != 0 || !bytes.Equal(still, h.Image().Pix) {
+			t.Fatalf("reduced running mark kept animating: req=%v timers=%d", h.FrameRequested(), h.Timers())
 		}
 	}
 	normal := render(taskcard.Running, false, false)
@@ -475,34 +549,38 @@ func TestSentRunningHonorsReducedMotion(t *testing.T) {
 	}
 
 	// Toggling instance ReduceMotion on an already-running card must stop immediately
-	// with zero scheduled handoff or view rebuilds.
-	var toggleSt taskcard.State
-	reduced := false
-	builds := 0
-	toggleTT := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(dark)
-		ui.Column(c).Fill().Background(dark.Background).Padding(12).Children(func() {
-			taskcard.Card(c, &toggleSt, taskcard.Options{
-				ToolName:     "Dispatch",
-				Style:        card.ToolCallOutlined,
-				ReduceMotion: reduced,
-				Attempt:      taskcard.Attempt{TaskID: "t", ID: "a", Title: "Audit styling", Instruction: "Check alignment", Target: "Worker"},
-				Observation:  taskcard.Observation{Phase: taskcard.Running},
-				Actions:      taskcard.Actions{Session: "Open target", OnIntent: func(taskcard.Intent) {}},
+	// with zero timers and zero element/layout churn.
+	toggleSt := taskcard.NewState()
+	reducedSig := ui.NewSignal(false)
+	toggleH := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Padding(12),
+			s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
+		).Children(func() {
+			taskcard.Card(toggleSt, taskcard.Options{
+				ToolName:         "Dispatch",
+				Style:            card.ToolCallOutlined,
+				ReduceMotionFunc: reducedSig.Get,
+				Attempt:          taskcard.Attempt{TaskID: "t", ID: "a", Title: "Audit styling", Instruction: "Check alignment", Target: "Worker"},
+				Observation:      taskcard.Observation{Phase: taskcard.Running},
+				Actions:          taskcard.Actions{Session: "Open target", OnIntent: func(taskcard.Intent) {}},
 			})
 		})
-	}, 420, 80)
-	toggleTT.Advance(80 * time.Millisecond)
-	reduced = true
-	toggleTT.Frame()
-	if toggleTT.FramePending() {
-		t.Fatal("toggling instance ReduceMotion on a running taskcard still scheduled frames")
+	}, testkit.WithSize(420, 80), testkit.WithMode(theme.AppearanceDark))
+	toggleH.Advance(80 * time.Millisecond)
+	reducedSig.Set(true)
+	toggleH.Frame()
+	if toggleH.FrameRequested() || toggleH.Timers() != 0 {
+		t.Fatalf("toggling instance ReduceMotion on a running taskcard still scheduled frames/timers: req=%v timers=%d", toggleH.FrameRequested(), toggleH.Timers())
 	}
-	buildsAfterToggle := builds
-	toggleTT.Advance(200 * time.Millisecond)
-	if builds != buildsAfterToggle {
-		t.Fatalf("toggling instance ReduceMotion on a running taskcard rebuilt %d times over 200ms", builds-buildsAfterToggle)
+	before := toggleH.Stats()
+	toggleH.Advance(200 * time.Millisecond)
+	after := toggleH.Stats()
+	if after.Made != before.Made || after.Measured != before.Measured || toggleH.Timers() != 0 {
+		t.Fatalf("toggling instance ReduceMotion kept mutating/scheduling: Made=%d Measured=%d timers=%d", after.Made-before.Made, after.Measured-before.Measured, toggleH.Timers())
 	}
 }
 
@@ -526,26 +604,26 @@ func TestAttentionWarningFramingSentAndReceivedIncludingOLED(t *testing.T) {
 				{"Received", taskcard.Received, ""},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					var st taskcard.State
-					var bounds ui.Rect
-					tt := ui.NewTesterWith(func(c *ui.Context) {
-						c.SetTheme(app.Theme)
-						ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
-							bounds = taskcard.Card(c, &st, taskcard.Options{
+					st := taskcard.NewState()
+					var cardEl ui.Element
+					h := testkit.New(t, func() {
+						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+							cardEl = taskcard.Card(st, taskcard.Options{
 								Side:        tc.side,
 								ToolName:    tc.toolName,
 								Style:       card.ToolCallOutlined,
 								Attempt:     taskcard.Attempt{TaskID: "t", ID: "a", Title: "Review task", Instruction: "Check details", Source: "Lead", Target: "Worker"},
 								Observation: taskcard.Observation{Phase: taskcard.Running, Attention: true},
-							}).Bounds()
+							})
 						})
-					}, 460, 140, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-					tt.Frame()
+					}, testkit.WithSize(460, 140), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
+					h.Frame()
+					bounds := cardEl.Bounds()
 
-					if !tt.HasText("等待处理") {
+					if !h.HasText("等待处理") {
 						t.Fatalf("%s attention card must visibly render attention text", tc.name)
 					}
-					img := tt.Image()
+					img := h.Image()
 					wantFace := tok.Surface.Canvas
 					if opts.Mode != theme.AppearanceBlack {
 						if tc.toolName != "" {
@@ -575,21 +653,21 @@ func TestAttentionWarningFramingSentAndReceivedIncludingOLED(t *testing.T) {
 				{"SentToolRow", "Dispatch"},
 				{"SentPlain", ""},
 			} {
-				var st taskcard.State
-				var bounds ui.Rect
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
-					ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
-						bounds = taskcard.Card(c, &st, taskcard.Options{
+				st := taskcard.NewState()
+				var cardEl ui.Element
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+						cardEl = taskcard.Card(st, taskcard.Options{
 							Side:        taskcard.Sent,
 							ToolName:    tc.toolName,
 							Style:       card.ToolCallOutlined,
 							Attempt:     taskcard.Attempt{TaskID: "t", ID: "a", Title: "Broken build", Instruction: "Check logs", Target: "Worker"},
 							Observation: taskcard.Observation{Phase: taskcard.Failed, Attention: true},
-						}).Bounds()
+						})
 					})
-				}, 460, 140, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-				tt.Frame()
+				}, testkit.WithSize(460, 140), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
+				h.Frame()
+				bounds := cardEl.Bounds()
 				wantDangerFace := tok.Surface.Canvas
 				if opts.Mode != theme.AppearanceBlack {
 					if tc.toolName != "" {
@@ -598,12 +676,12 @@ func TestAttentionWarningFramingSentAndReceivedIncludingOLED(t *testing.T) {
 						wantDangerFace = theme.Composite(tok.Status.Danger.Surface, tok.Surface.Base)
 					}
 				}
-				borderPx := tt.Image().RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y))
+				borderPx := h.Image().RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y))
 				wantDanger := theme.Composite(tok.Status.Danger.Border, wantDangerFace)
 				if borderPx.R != wantDanger.R || borderPx.G != wantDanger.G || borderPx.B != wantDanger.B {
 					t.Fatalf("%s failed+attention border = %v, want danger border %v", tc.name, borderPx, wantDanger)
 				}
-				facePx := tt.Image().RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y)+3)
+				facePx := h.Image().RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y)+3)
 				if facePx.R != wantDangerFace.R || facePx.G != wantDangerFace.G || facePx.B != wantDangerFace.B {
 					t.Fatalf("%s failed+attention face = %v, want %v", tc.name, facePx, wantDangerFace)
 				}
@@ -621,37 +699,36 @@ func TestReceivedFailedAvoidsFullRedFrame(t *testing.T) {
 		app := theme.NewAppearance(opts)
 		tok := app.Tokens()
 		t.Run(string(opts.Mode), func(t *testing.T) {
-			renderReceived := func(phase taskcard.Phase) (*ui.Tester, ui.Rect) {
-				var st taskcard.State
-				var bounds ui.Rect
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
-					ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
-						bounds = taskcard.Card(c, &st, taskcard.Options{
+			renderReceived := func(phase taskcard.Phase) (*testkit.Harness, ui.Rect) {
+				st := taskcard.NewState()
+				var cardEl ui.Element
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+						cardEl = taskcard.Card(st, taskcard.Options{
 							Side:        taskcard.Received,
 							Attempt:     taskcard.Attempt{TaskID: "t", ID: "a", Title: "Worker job", Instruction: "Run tests", Source: "Lead"},
 							Observation: taskcard.Observation{Phase: phase},
-						}).Bounds()
+						})
 					})
-				}, 460, 140, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-				tt.Frame()
-				return tt, bounds
+				}, testkit.WithSize(460, 140), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
+				h.Frame()
+				return h, cardEl.Bounds()
 			}
 
-			failedTT, failedBounds := renderReceived(taskcard.Failed)
-			returnedTT, returnedBounds := renderReceived(taskcard.Returned)
+			failedH, failedBounds := renderReceived(taskcard.Failed)
+			returnedH, returnedBounds := renderReceived(taskcard.Returned)
 
-			if !failedTT.HasText("失败") {
+			if !failedH.HasText("失败") {
 				t.Fatal("received failed card should show concise failure label")
 			}
 
-			failedBorder := failedTT.Image().RGBAAt(int(failedBounds.X+failedBounds.W/2), int(failedBounds.Y))
-			returnedBorder := returnedTT.Image().RGBAAt(int(returnedBounds.X+returnedBounds.W/2), int(returnedBounds.Y))
+			failedBorder := failedH.Image().RGBAAt(int(failedBounds.X+failedBounds.W/2), int(failedBounds.Y))
+			returnedBorder := returnedH.Image().RGBAAt(int(returnedBounds.X+returnedBounds.W/2), int(returnedBounds.Y))
 			if failedBorder != returnedBorder {
 				t.Fatalf("received failed border = %v, want neutral border %v (must not use full red frame)", failedBorder, returnedBorder)
 			}
-			failedFace := failedTT.Image().RGBAAt(int(failedBounds.X+failedBounds.W/2), int(failedBounds.Y)+3)
-			returnedFace := returnedTT.Image().RGBAAt(int(returnedBounds.X+returnedBounds.W/2), int(returnedBounds.Y)+3)
+			failedFace := failedH.Image().RGBAAt(int(failedBounds.X+failedBounds.W/2), int(failedBounds.Y)+3)
+			returnedFace := returnedH.Image().RGBAAt(int(returnedBounds.X+returnedBounds.W/2), int(returnedBounds.Y)+3)
 			if failedFace != returnedFace {
 				t.Fatalf("received failed face = %v, want neutral face %v (must not use full red fill)", failedFace, returnedFace)
 			}
@@ -660,27 +737,35 @@ func TestReceivedFailedAvoidsFullRedFrame(t *testing.T) {
 }
 
 func TestDisabledDispatchTraceStaysStill(t *testing.T) {
-	var state taskcard.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		taskcard.Card(c, &state, taskcard.Options{ToolName: "Dispatch", Observation: taskcard.Observation{Phase: taskcard.Dispatched}}).Disabled(true)
-	}, 320, 160)
+	state := taskcard.NewState()
+	h := testkit.New(t, func() {
+		taskcard.Card(state, taskcard.Options{
+			ToolName:    "Dispatch",
+			Observation: taskcard.Observation{Phase: taskcard.Dispatched},
+		}).Disabled(true)
+	}, testkit.WithSize(320, 160))
+	tt := h.Tester
 	first := bytes.Clone(tt.Image().Pix)
 	tt.Advance(300 * time.Millisecond)
-	if tt.FramePending() || !bytes.Equal(first, tt.Image().Pix) {
-		t.Fatal("disabled dispatch trace animated")
+	if tt.FrameRequested() || tt.Timers() != 0 || !bytes.Equal(first, tt.Image().Pix) {
+		t.Fatalf("disabled dispatch trace animated: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 	}
 }
 
 func TestDispatchTraceFollowsReadingDirection(t *testing.T) {
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-		var state taskcard.State
-		phase := taskcard.Unknown
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Direction(dir).Children(func() {
-				taskcard.Card(c, &state, taskcard.Options{ToolName: "Dispatch", Observation: taskcard.Observation{Phase: phase}})
+		state := taskcard.NewState()
+		phaseSig := ui.NewSignal(taskcard.Unknown)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Direction(dir).Children(func() {
+				taskcard.Card(state, taskcard.Options{
+					ToolName:        "Dispatch",
+					ObservationFunc: func() taskcard.Observation { return taskcard.Observation{Phase: phaseSig.Get()} },
+				})
 			})
-		}, 320, 160)
-		phase = taskcard.Dispatched
+		}, testkit.WithSize(320, 160))
+		tt := h.Tester
+		phaseSig.Set(taskcard.Dispatched)
 		tt.Frame()
 		first := bytes.Clone(tt.Image().Pix)
 		tt.Advance(300 * time.Millisecond)
@@ -708,17 +793,17 @@ func TestDispatchTraceFollowsReadingDirection(t *testing.T) {
 func TestSentAttentionPreservesPhaseMark(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	for _, phase := range []taskcard.Phase{taskcard.Returned, taskcard.Running} {
-		var state taskcard.State
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
-			taskcard.Card(c, &state, taskcard.Options{
+		state := taskcard.NewState()
+		h := testkit.New(t, func() {
+			taskcard.Card(state, taskcard.Options{
 				ToolName: "Dispatch", ReduceMotion: true,
 				Labels:      taskcard.Labels{Returned: "Returned", Running: "Running", Waiting: "Needs attention"},
 				Attempt:     taskcard.Attempt{TargetID: "target"},
 				Observation: taskcard.Observation{Phase: phase, Attention: true},
 				Actions:     taskcard.Actions{Session: "Open", OnIntent: func(taskcard.Intent) {}},
 			})
-		}, 440, 140)
+		}, testkit.WithSize(440, 140), testkit.WithMode(theme.AppearanceLight))
+		tt := h.Tester
 		if !tt.HasText("Needs attention") {
 			t.Fatal("missing attention badge")
 		}

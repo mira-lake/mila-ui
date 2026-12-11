@@ -3,10 +3,9 @@ package card
 import (
 	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
-	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -39,133 +38,241 @@ type ToolGroupFilter struct {
 	Priority  ToolGroupFilterPriority
 }
 
-// Filter returns the selected category ID. An empty ID shows all rows.
-func (s *ToolGroupState) Filter() string { return s.core.Filter() }
-
-// Includes reports whether the current filter or a temporary reveal admits
-// this row. Hosts render admitted rows in their original order and count
-// each only in its own category.
-func (s *ToolGroupState) Includes(id, category string) bool {
-	return s.core.Includes(id, category)
+// Filter returns the selected category ID and registers a reactive dependency
+// on the first tracked read. An empty ID shows all rows. Safe on nil or outside
+// a window.
+func (st *ToolGroupState) Filter() string {
+	if st == nil {
+		return ""
+	}
+	return st.ensureFilterSig().Get()
 }
 
-func (s *ToolGroupState) copyCoreFilters(filters []ToolGroupFilter) []cardcore.GroupFilter {
-	oldLen := len(s.filterBuf)
-	s.filterBuf = s.filterBuf[:0]
+// Includes reports whether the current filter or a temporary reveal admits
+// this row, registering a reactive dependency on filter and temporary reveal
+// changes on the first tracked read. Hosts render admitted rows in their
+// original order and count each only in its own category. Safe on nil or
+// outside a window.
+func (st *ToolGroupState) Includes(id, category string) bool {
+	if st == nil {
+		return true
+	}
+	_ = st.ensureRevSig().Get()
+	st.mu.Lock()
+	ok := st.core.Includes(id, category)
+	st.mu.Unlock()
+	return ok
+}
+
+func (st *ToolGroupState) copyCoreFiltersLocked(filters []ToolGroupFilter) []cardcore.GroupFilter {
+	oldLen := len(st.filterBuf)
+	st.filterBuf = st.filterBuf[:0]
 	for _, f := range filters {
-		s.filterBuf = append(s.filterBuf, cardcore.GroupFilter{
+		st.filterBuf = append(st.filterBuf, cardcore.GroupFilter{
 			ID:       f.ID,
 			Label:    f.Label,
 			Count:    f.Count,
 			Priority: cardcore.FilterPriority(f.Priority),
 		})
 	}
-	if len(s.filterBuf) < oldLen {
-		clear(s.filterBuf[len(s.filterBuf):oldLen])
+	if len(st.filterBuf) < oldLen {
+		clear(st.filterBuf[len(st.filterBuf):oldLen])
 	}
-	if cap(s.filterBuf) > 64 && len(s.filterBuf) < cap(s.filterBuf)/4 {
-		s.filterBuf = slices.Clone(s.filterBuf)
+	if cap(st.filterBuf) > 64 && len(st.filterBuf) < cap(st.filterBuf)/4 {
+		st.filterBuf = slices.Clone(st.filterBuf)
 	}
-	return s.filterBuf
+	return st.filterBuf
 }
 
-func (s *ToolGroupState) buildGroupFilterItems(filters []cardcore.GroupFilter) []toolbar.Item {
-	s.ordered = cardcore.OrderFilters(s.ordered, filters, s.core.Filter())
-	n := len(s.ordered)
-	oldItems := len(s.items)
-	if cap(s.items) < n {
-		s.items = make([]toolbar.Item, n)
-	} else {
-		s.items = s.items[:n]
+func (st *ToolGroupState) syncCheckedSigs(filters []ToolGroupFilter) {
+	if st == nil {
+		return
 	}
-	if cap(s.checked) < n {
-		s.checked = make([]bool, n)
-	} else {
-		s.checked = s.checked[:n]
+	st.mu.Lock()
+	selected := st.core.Filter()
+	if st.checkedSigs == nil && len(filters) > 0 {
+		st.checkedSigs = make(map[string]*ui.Signal[bool], len(filters))
 	}
-	if cap(s.badges) < n {
-		s.badges = make([]badge.Options, n)
-	} else {
-		s.badges = s.badges[:n]
-	}
-	for i, f := range s.ordered {
-		s.checked[i] = f.Checked
-		s.badges[i] = badge.Options{Count: f.Count, Max: badge.BadgeNoMax, Tone: badge.BadgeNeutral}
-		s.items[i] = toolbar.Item{
-			ID:      f.ID,
-			Label:   f.Label,
-			Checked: &s.checked[i],
-			Pinned:  f.Pinned,
-			Variant: toolbar.VariantFilter,
-			Badge:   &s.badges[i],
+	live := make(map[string]struct{}, len(filters))
+	updates := make([]struct {
+		sig *ui.Signal[bool]
+		val bool
+	}, 0, len(filters))
+	for _, f := range filters {
+		if f.ID == "" || f.Count <= 0 {
+			continue
+		}
+		live[f.ID] = struct{}{}
+		want := f.ID == selected
+		sig := st.checkedSigs[f.ID]
+		if sig == nil {
+			st.checkedSigs[f.ID] = ui.NewSignal(want)
+		} else if sig.Peek() != want {
+			updates = append(updates, struct {
+				sig *ui.Signal[bool]
+				val bool
+			}{sig: sig, val: want})
 		}
 	}
-	if n < oldItems {
-		clear(s.items[n:oldItems])
-	}
-	if cap(s.items) > 64 && n < cap(s.items)/4 {
-		s.items = slices.Clone(s.items)
-		s.checked = slices.Clone(s.checked)
-		s.badges = slices.Clone(s.badges)
-		for i := range s.items {
-			s.items[i].Checked = &s.checked[i]
-			s.items[i].Badge = &s.badges[i]
+	for id := range st.checkedSigs {
+		if _, ok := live[id]; !ok {
+			delete(st.checkedSigs, id)
 		}
 	}
-	return s.items
+	st.mu.Unlock()
+	for _, u := range updates {
+		u.sig.Set(u.val)
+	}
 }
 
-func toolGroupNameWidth(c *ui.Context, owner ui.Element, tok theme.Tokens, label string) float32 {
-	cache := ui.Local(owner, "tool-group-name-width", func() textmeasure.Single { return textmeasure.Single{} })
-	w := cache.Measure(c, textmeasure.Key{
-		Text:   label,
-		Font:   tok.Typography.UIFont,
-		Size:   tok.Typography.Label,
-		Weight: 600,
+func (st *ToolGroupState) reconcileCheckedSigs() {
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	selected := st.core.Filter()
+	updates := make([]struct {
+		sig *ui.Signal[bool]
+		val bool
+	}, 0, len(st.checkedSigs))
+	for id, sig := range st.checkedSigs {
+		want := id == selected
+		if sig.Peek() != want {
+			updates = append(updates, struct {
+				sig *ui.Signal[bool]
+				val bool
+			}{sig: sig, val: want})
+		}
+	}
+	st.mu.Unlock()
+	for _, u := range updates {
+		u.sig.Set(u.val)
+	}
+}
+
+func mountToolGroupFilters(
+	stateReader ui.Reader[*ToolGroupState],
+	readFilters func() []ToolGroupFilter,
+	readFilterLabel func() string,
+	readMoreLabel func() string,
+	compactGroup ui.Reader[bool],
+	tokens ui.Reader[*theme.Tokens],
+	syncUnavailable func() bool,
+	readReduce func() bool,
+	readOwnDisabled func() bool,
+	disOptDyn bool,
+	staticDisabled bool,
+) {
+	slot := ui.Column().Style(
+		s.Align(s.End),
+		s.Background(s.Transparent),
+		s.Basis(0),
+		s.Grow(1),
+		s.MinWidth(0),
+		s.ZIndex(1),
+		s.MarginStart(func() float32 {
+			return cardcore.FilterStripMarginStart(compactGroup.Get())
+		}),
+	).HitTest(filterStripHitTest).Hidden(func() bool {
+		return stateReader.Get() == nil || len(readFilters()) == 0
 	})
-	return cardcore.CeilNonNegWidth(w) + 2
-}
 
-type toolGroupFilterHost struct {
-	state      *ToolGroupState
-	slotHandle *ui.Handle
-	actionFn   func(string)
-}
+	slotSize := slot.Size()
 
-func (s *ToolGroupState) renderFilters(c *ui.Context, root ui.Element, filters []cardcore.GroupFilter, label, more string, compact bool) {
-	tok := theme.TokensOf(c)
-	marginStart := cardcore.FilterStripMarginStart(compact)
-	slot := ui.Column(c.Key("filters")).AlignItems(ui.End).MarginStart(marginStart).Background(ui.Transparent).Basis(0).Grow(1).MinWidth(0).ZIndex(1).HitTest(filterStripHitTest)
-	host := ui.Local(root, "tool-group-filter-host", func() toolGroupFilterHost { return toolGroupFilterHost{} })
-	host.state = s
-	if host.slotHandle == nil {
-		host.slotHandle = handlepool.Local(c, root, "filter-slot-handle")
+	// Memo builds toolbar groups from reactive filter state. Checked signal
+	// reconciliation happens in ToolGroup's sync watch and OnAction so memos
+	// never write external signals in owned scope.
+	groupsMemo := ui.NewMemoFunc(func() []toolbar.Group {
+		st := stateReader.Get()
+		if st == nil {
+			return nil
+		}
+		_ = st.ensureFilterSig().Get()
+		_ = st.ensureRevSig().Get()
+		filters := readFilters()
+		if len(filters) == 0 {
+			return nil
+		}
+		st.mu.Lock()
+		coreFilters := st.copyCoreFiltersLocked(filters)
+		ordered := cardcore.OrderFilters(nil, coreFilters, st.core.Filter())
+		items := make([]toolbar.Item, len(ordered))
+		for i, f := range ordered {
+			sig := st.checkedSigs[f.ID]
+			b := badge.Options{Count: f.Count, Max: badge.BadgeNoMax, Tone: badge.BadgeNeutral}
+			items[i] = toolbar.Item{
+				ID:      f.ID,
+				Label:   f.Label,
+				Checked: sig,
+				Pinned:  f.Pinned,
+				Variant: toolbar.VariantFilter,
+				Badge:   &b,
+			}
+		}
+		st.mu.Unlock()
+		if len(items) == 0 {
+			return nil
+		}
+		return []toolbar.Group{{ID: "categories", Items: items}}
+	}, nil)
+
+	barStateFunc := func() *toolbar.State {
+		st := stateReader.Get()
+		if st == nil {
+			return nil
+		}
+		return &st.bar
 	}
-	slot.Bind(host.slotHandle)
-	if host.actionFn == nil {
-		host.actionFn = func(id string) {
-			if host.state == nil {
+
+	opts := toolbar.Options{
+		StateFunc:        barStateFunc,
+		FontSizeFunc:     func() float32 { return tokens.Get().Typography.Caption },
+		WidthFunc:        func() float32 { return cardcore.FilterStripWidth(slotSize.Get().Width) },
+		LabelFunc:        readFilterLabel,
+		MoreLabelFunc:    readMoreLabel,
+		MoreIcon:         icons.Ellipsis(),
+		Size:             button.Small,
+		Align:            toolbar.AlignEnd,
+		OverflowSummary:  toolbar.OverflowSummaryNone,
+		ReduceMotionFunc: readReduce,
+		OnAction: func(id string) {
+			st := ui.Untrack(stateReader.Get)
+			if st == nil {
 				return
 			}
-			if h := host.slotHandle; h != nil {
-				if el := c.Resolve(*h); !el.Valid() || el.IsDisabled() {
-					return
-				}
+			if syncUnavailable() {
+				st.reconcileCheckedSigs()
+				return
 			}
-			host.state.core.ApplyFilterAction(id)
-		}
+			st.mu.Lock()
+			changed := st.core.ApplyFilterAction(id)
+			nextOpen := st.core.Open
+			nextFilter := st.core.Filter()
+			openSig := st.ensureOpenSigLocked()
+			filterSig := st.ensureFilterSigLocked()
+			revSig := st.ensureRevSigLocked()
+			st.mu.Unlock()
+
+			if changed {
+				if openSig.Peek() != nextOpen {
+					openSig.Set(nextOpen)
+				}
+				if filterSig.Peek() != nextFilter {
+					filterSig.Set(nextFilter)
+				}
+				revSig.Set(revSig.Peek() + 1)
+			}
+			st.reconcileCheckedSigs()
+		},
 	}
+	if disOptDyn {
+		opts.DisabledFunc = readOwnDisabled
+	} else {
+		opts.Disabled = staticDisabled
+	}
+
 	slot.Children(func() {
-		items := s.buildGroupFilterItems(filters)
-		s.groups[0] = toolbar.Group{ID: "categories", Items: items}
-		// Bound the strip even in a wide transcript so the categories stay
-		// together and the disclosure retains a generous click target.
-		toolbar.Toolbar(c, &s.bar, s.groups[:], toolbar.Options{
-			FontSize: tok.Typography.Caption,
-			Width:    cardcore.FilterStripWidth(slot.LayoutBounds().W), Label: label, MoreLabel: more, MoreIcon: icons.Ellipsis(),
-			Size: button.Small, Align: toolbar.AlignEnd, OverflowSummary: toolbar.OverflowSummaryNone,
-			OnAction: host.actionFn,
-		}).HitTest(filterStripHitTest)
+		toolbar.Toolbar(nil, groupsMemo, opts).HitTest(filterStripHitTest)
 	})
 }
 

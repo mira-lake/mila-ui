@@ -6,7 +6,10 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -14,22 +17,24 @@ import (
 
 func TestToolCallMotionIsConfinedToTheRunningOutlineAndMark(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
-		busy := true
-		builds := 0
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			builds++
-			ui.Column(c).Fill().Padding(12).Children(func() {
-				card.ToolCall(c, nil, card.ToolCallOptions{Name: "Read", Summary: "report.txt", Busy: busy, Succeeded: !busy})
+		busy := ui.NewSignal(true)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+				card.ToolCall(nil, card.ToolCallOptions{
+					Name:          "Read",
+					Summary:       "report.txt",
+					BusyFunc:      busy.Get,
+					SucceededFunc: func() bool { return !busy.Get() },
+				})
 			})
-		}, 420, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+		}, testkit.WithSize(420, 100), testkit.WithReduceMotion(reduced))
+		tt := h.Tester
 		image := tt.Image()
 		before := bytes.Clone(image.Pix)
-		beforeBuilds := builds
+		beforeStats := tt.Stats()
 		edgeChanged := false
 		interiorChanged := false
-		// Sample across one full 3600ms outline orbit so wall-clock start phase
-		// never leaves both samples on the opposite edge of the card.
-		for step := 0; step < 4; step++ {
+		for range 4 {
 			tt.Advance(900 * time.Millisecond)
 			image = tt.Image()
 			for y := 11; y < 15; y++ {
@@ -40,35 +45,37 @@ func TestToolCallMotionIsConfinedToTheRunningOutlineAndMark(t *testing.T) {
 			i := image.PixOffset(200, 26)
 			interiorChanged = interiorChanged || !bytes.Equal(before[i:i+4], image.Pix[i:i+4])
 		}
-		if edgeChanged == reduced || interiorChanged || builds != beforeBuilds {
-			t.Fatalf("reduced=%v edge changed=%v interior changed=%v view builds=%d, expected %d", reduced, edgeChanged, interiorChanged, builds, beforeBuilds)
+		afterStats := tt.Stats()
+		if edgeChanged == reduced || interiorChanged || afterStats.Made != beforeStats.Made || afterStats.Measured != beforeStats.Measured {
+			t.Fatalf("reduced=%v edgeChanged=%v interiorChanged=%v Made=%d Measured=%d", reduced, edgeChanged, interiorChanged, afterStats.Made-beforeStats.Made, afterStats.Measured-beforeStats.Measured)
 		}
-		busy = false
+		busy.Set(false)
 		tt.Frame()
 		if !reduced {
-			// Allow the brief running->succeeded status handoff to settle.
 			tt.Advance(800 * time.Millisecond)
 		}
 		still := bytes.Clone(tt.Image().Pix)
 		tt.Advance(time.Second)
-		if !bytes.Equal(still, tt.Image().Pix) || tt.FramePending() {
-			t.Fatal("completed card continued animating")
+		if !bytes.Equal(still, tt.Image().Pix) || tt.FrameRequested() || tt.Timers() != 0 {
+			t.Fatalf("completed card continued animating: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 		}
 	}
 }
 
 func TestToolCallExpandedOutputStaysStillDuringExecution(t *testing.T) {
-	open := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			card.ToolCall(c, &open, card.ToolCallOptions{Name: "Run", Summary: "go test", Status: "Running", Busy: true,
-				Detail: func() { ui.Text(c, "Output").Height(100) },
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+			card.ToolCall(open, card.ToolCallOptions{
+				Name: "Run", Summary: "go test", Status: "Running", Busy: true,
+				Detail: func() { ui.Text("Output").Style(s.Height(100)) },
 			})
 		})
-	}, 420, 175)
+	}, testkit.WithSize(420, 175))
+	tt := h.Tester
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeySpace)
-	if !open {
+	if !open.Peek() {
 		t.Fatal("keyboard did not open the running call")
 	}
 	tt.Advance(220 * time.Millisecond)
@@ -82,27 +89,30 @@ func TestToolCallExpandedOutputStaysStillDuringExecution(t *testing.T) {
 }
 
 func TestRetryFieldLivesAcrossTheHeaderUntilTheWaitEnds(t *testing.T) {
-	for _, open := range []bool{false, true} {
+	for _, initOpen := range []bool{false, true} {
 		for _, reduced := range []bool{false, true} {
-			busy, builds := false, 0
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				builds++
-				ui.Column(c).Fill().Padding(12).Children(func() {
-					card.ToolCall(c, &open, card.ToolCallOptions{Name: "Retry", Summary: "Attempt 2", Status: "Retrying", HideStatusText: true, Busy: busy, RetryField: true,
-						Detail: func() { ui.Text(c, "HTTP 503").Height(60) }})
+			open := ui.NewSignal(initOpen)
+			busy := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+					card.ToolCall(open, card.ToolCallOptions{
+						Name: "Retry", Summary: "Attempt 2", Status: "Retrying", HideStatusText: true,
+						BusyFunc: busy.Get, RetryField: true,
+						Detail: func() { ui.Text("HTTP 503").Style(s.Height(60)) },
+					})
 				})
-			}, 320, 130, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			}, testkit.WithSize(320, 130), testkit.WithReduceMotion(reduced))
+			tt := h.Tester
+			tt.Frame()
 			header, ok := tt.Find("Retry Attempt 2 Retrying")
 			if !ok {
 				t.Fatal("missing retry header")
 			}
 			rest := bytes.Clone(tt.Image().Pix)
-			busy = true
+			busy.Set(true)
 			tt.Frame()
 			first := bytes.Clone(tt.Image().Pix)
-			busyBuilds := builds
-			// Sample the interior above and below the glyphs, clear of the border
-			// and spinner. The wave should reach every third of the header.
+			beforeStats := tt.Stats()
 			var changed [2][3]bool
 			for range 10 {
 				tt.Advance(400 * time.Millisecond)
@@ -129,18 +139,19 @@ func TestRetryFieldLivesAcrossTheHeaderUntilTheWaitEnds(t *testing.T) {
 			for _, row := range changed {
 				for _, moved := range row {
 					if moved == reduced {
-						t.Fatalf("open=%t reduced=%t, interior motion %v", open, reduced, changed)
+						t.Fatalf("open=%t reduced=%t, interior motion %v", initOpen, reduced, changed)
 					}
 				}
 			}
-			if builds != busyBuilds {
-				t.Fatal("animating rebuilt the view")
+			afterStats := tt.Stats()
+			if afterStats.Made != beforeStats.Made || afterStats.Measured != beforeStats.Measured {
+				t.Fatalf("animating retry field mutated layout/elements: Made=%d Measured=%d", afterStats.Made-beforeStats.Made, afterStats.Measured-beforeStats.Measured)
 			}
-			busy = false
+			busy.Set(false)
 			tt.Frame()
 			tt.Advance(2 * time.Second)
-			if tt.FramePending() || !bytes.Equal(rest, tt.Image().Pix) {
-				t.Fatal("retry field did not settle")
+			if tt.FrameRequested() || tt.Timers() != 0 || !bytes.Equal(rest, tt.Image().Pix) {
+				t.Fatalf("retry field did not settle: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 			}
 		}
 	}
@@ -148,21 +159,20 @@ func TestRetryFieldLivesAcrossTheHeaderUntilTheWaitEnds(t *testing.T) {
 
 func TestRecapBeamStaysAtTheBottomOfTheGeneratingHeader(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
-		var reading card.RecapState
-		busy := true
-		builds := 0
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			builds++
-			ui.Column(c).Fill().Padding(12).Children(func() {
-				card.Recap(c, &reading, card.ToolCallOptions{Name: "/recap", Summary: "Codex", Busy: busy})
+		reading := card.NewRecapState()
+		busy := ui.NewSignal(true)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+				card.Recap(reading, card.ToolCallOptions{Name: "/recap", Summary: "Codex", BusyFunc: busy.Get})
 			})
-		}, 420, 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+		}, testkit.WithSize(420, 80), testkit.WithReduceMotion(reduced))
+		tt := h.Tester
 		row, ok := tt.Find("/recap Codex")
 		if !ok {
 			t.Fatal("missing header")
 		}
 		first := bytes.Clone(tt.Image().Pix)
-		buildCount := builds
+		beforeStats := tt.Stats()
 		bottom := int(row.Y + row.H)
 		moved := false
 		for range 9 {
@@ -177,51 +187,53 @@ func TestRecapBeamStaysAtTheBottomOfTheGeneratingHeader(t *testing.T) {
 				moved = moved || changed
 			}
 		}
-		if reduced == moved || builds != buildCount {
-			t.Fatalf("reduced=%t moving=%t builds=%d want %d", reduced, moved, builds, buildCount)
+		afterStats := tt.Stats()
+		if reduced == moved || afterStats.Made != beforeStats.Made || afterStats.Measured != beforeStats.Measured {
+			t.Fatalf("reduced=%t moving=%t Made=%d Measured=%d", reduced, moved, afterStats.Made-beforeStats.Made, afterStats.Measured-beforeStats.Measured)
 		}
-		busy = false
+		busy.Set(false)
 		tt.Frame()
 		tt.Advance(time.Second)
-		if tt.FramePending() {
-			t.Fatal("settled recap kept requesting frames")
+		if tt.FrameRequested() || tt.Timers() != 0 {
+			t.Fatalf("settled recap kept requesting work: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 		}
 	}
 }
 
 func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
-	var cur card.ToolCallOptions
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			card.ToolCall(c, nil, cur)
-		})
-	}, 360, 72, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	render := func(o card.ToolCallOptions) []byte {
-		cur = o
-		tt.Frame()
-		return bytes.Clone(tt.Image().Pix)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+				card.ToolCall(nil, o)
+			})
+		}, testkit.WithSize(360, 72), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		return bytes.Clone(h.Image().Pix)
 	}
 	tint := card.ToolIconColor(ui.LightTheme(), card.ToolIconExecute)
 	if tint.A == 0 || card.ToolIconColor(ui.LightTheme(), card.ToolIconNeutral).A != 0 {
 		t.Fatal("unexpected ToolIconColor zero/non-zero behavior")
 	}
-	ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(ui.LightTheme())
-		if got := card.ToolIconTint(c, card.ToolIconExecute, theme.TintAmount(0)); got != theme.TokensOf(c).Text.Tertiary {
-			t.Fatalf("zero intensity should return tertiary ink, got %v", got)
-		}
-		if got := card.ToolIconTint(c, card.ToolIconExecute, theme.TintAmount(1.5)); got != tint {
-			t.Fatalf("intensity >= 1 should clamp to ToolIconColor, got %v want %v", got, tint)
-		}
-		mid := card.ToolIconTint(c, card.ToolIconExecute, theme.TintAmount(0.5))
-		if mid.A == 0 || mid == tint || mid == theme.TokensOf(c).Text.Tertiary {
-			t.Fatalf("intermediate intensity should blend between tertiary ink and the base tone, got %v", mid)
-		}
-	}, 40, 40)
+	testkit.New(t, func() {
+		_ = ui.Untrack(func() struct{} {
+			tok := theme.TokensOf().Get()
+			if got := card.ToolIconTint(card.ToolIconExecute, theme.TintAmount(0)); got != tok.Text.Tertiary {
+				t.Fatalf("zero intensity should return tertiary ink, got %v", got)
+			}
+			if got := card.ToolIconTint(card.ToolIconExecute, theme.TintAmount(1.5)); got != tint {
+				t.Fatalf("intensity >= 1 should clamp to ToolIconColor, got %v want %v", got, tint)
+			}
+			mid := card.ToolIconTint(card.ToolIconExecute, theme.TintAmount(0.5))
+			if mid.A == 0 || mid == tint || mid == tok.Text.Tertiary {
+				t.Fatalf("intermediate intensity should blend between tertiary ink and the base tone, got %v", mid)
+			}
+			return struct{}{}
+		})
+	}, testkit.WithSize(40, 40), testkit.WithMode(theme.AppearanceLight))
+
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-			seen := map[ui.Color]bool{}
+			seen := map[s.Color]bool{}
 			tones := card.ToolIconTones()
 			if len(tones) != 8 {
 				t.Fatalf("expected 8 curated tones, got %d", len(tones))
@@ -249,8 +261,6 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 	if !bytes.Equal(render(category), tinted) {
 		t.Fatal("explicit icon color lost priority over the category tint")
 	}
-	// Running cards preserve a supplied IconColor by default and switch to the
-	// info running accent when BusyIconAccent is enabled (or IconColor is zero).
 	busyPlain := render(card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), Busy: true})
 	busyPreserved := render(card.ToolCallOptions{Name: "Command", Summary: "go test", Icon: icons.Terminal(), IconColor: tint, Busy: true})
 	if bytes.Equal(busyPlain, busyPreserved) {
@@ -274,25 +284,40 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 		}
 	}
 
-	// RetryField preserves its dedicated neutral wait icon treatment regardless
-	// of IconColor or BusyIconAccent.
-	retryNeutral := render(card.ToolCallOptions{Name: "Retry", Summary: "Attempt 2", Icon: icons.RotateCw(), Busy: true, RetryField: true})
-	retryTinted := render(card.ToolCallOptions{Name: "Retry", Summary: "Attempt 2", Icon: icons.RotateCw(), IconColor: tint, Busy: true, RetryField: true})
-	retryAccent := render(card.ToolCallOptions{Name: "Retry", Summary: "Attempt 2", Icon: icons.RotateCw(), IconColor: tint, Busy: true, RetryField: true, BusyIconAccent: true})
+	// Reuse one mounted RetryField instance so its per-mount pixel seed stays
+	// identical across IconColor and BusyIconAccent updates.
+	retryColor := ui.NewSignal(s.Color{})
+	retryBusyAccent := ui.NewSignal(false)
+	retryH := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+			card.ToolCall(nil, card.ToolCallOptions{
+				Name:               "Retry",
+				Summary:            "Attempt 2",
+				Icon:               icons.RotateCw(),
+				IconColorFunc:      retryColor.Get,
+				BusyIconAccentFunc: retryBusyAccent.Get,
+				Busy:               true,
+				RetryField:         true,
+			})
+		})
+	}, testkit.WithSize(360, 72), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	retryH.Frame()
+	retryNeutral := bytes.Clone(retryH.Image().Pix)
+	retryColor.Set(tint)
+	retryH.Frame()
+	retryTinted := bytes.Clone(retryH.Image().Pix)
+	retryBusyAccent.Set(true)
+	retryH.Frame()
+	retryAccent := bytes.Clone(retryH.Image().Pix)
 	if !bytes.Equal(retryNeutral, retryTinted) || !bytes.Equal(retryNeutral, retryAccent) {
 		t.Fatal("RetryField should keep its dedicated neutral icon treatment regardless of IconColor or BusyIconAccent")
 	}
 
-	// Collapsed busy ToolGroup headers honor IconColor by default and switch to
-	// the info accent with BusyIconAccent; expanded ToolGroup headers yield
-	// running visuals to their visible child rows.
-	renderGroupIcon := func(openGroup, accent bool, color ui.Color) []byte {
-		state := card.ToolGroupState{}
-		var out []byte
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(ui.LightTheme())
-			ui.Column(c).Fill().Background(c.Theme().Background).Padding(12).Children(func() {
-				card.ToolGroup(c.Key("grp"), &state, card.ToolGroupOptions{
+	renderGroupIcon := func(openGroup, accent bool, color s.Color) []byte {
+		state := card.NewToolGroupState()
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
+				card.ToolGroup(state, card.ToolGroupOptions{
 					FollowingText: !openGroup,
 					Header: card.ToolCallOptions{
 						Name:           "Tools",
@@ -304,23 +329,22 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 						HideStatusText: true,
 					},
 					Rows: func() {
-						card.ToolCall(c.Key("child"), nil, card.ToolCallOptions{
+						card.ToolCall(nil, card.ToolCallOptions{
 							Name: "Command", Summary: "go test", Icon: icons.Terminal(), Busy: true,
 						})
 					},
 				})
 			})
-		}, 280, 140)
-		head, ok := tt.Find("Tools 1 call")
+		}, testkit.WithSize(280, 140), testkit.WithMode(theme.AppearanceLight))
+		head, ok := h.Find("Tools 1 call")
 		if !ok {
 			t.Fatal("missing ToolGroup header")
 		}
 		left := int(head.X) + 8
 		top := int(head.Y + (head.H-14)/2 - 1)
-		out = regionPixels(tt, left, top, left+18, top+16)
-		return out
+		return regionPixels(h.Tester, left, top, left+18, top+16)
 	}
-	groupCollapsedMono := renderGroupIcon(false, false, ui.Color{})
+	groupCollapsedMono := renderGroupIcon(false, false, s.Color{})
 	groupCollapsedTinted := renderGroupIcon(false, false, tint)
 	groupCollapsedAccent := renderGroupIcon(false, true, tint)
 	if bytes.Equal(groupCollapsedMono, groupCollapsedTinted) {
@@ -337,62 +361,55 @@ func TestToolCallIconColorTintsRestingIconsOnly(t *testing.T) {
 }
 
 func TestToolCallStylesFrameSettledAndActiveStates(t *testing.T) {
-	var cur card.ToolCallOptions
-	ttt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(ui.DarkTheme())
-		ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(12).Children(func() {
-			card.ToolCall(c, nil, cur)
-		})
-	}, 360, 72, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	render := func(o card.ToolCallOptions) []byte {
-		cur = o
-		ttt.Frame()
-		return bytes.Clone(ttt.Image().Pix)
+	render := func(o card.ToolCallOptions) (*testkit.Harness, []byte) {
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12)).Children(func() {
+				card.ToolCall(nil, o)
+			})
+		}, testkit.WithSize(360, 72), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+		return h, bytes.Clone(h.Image().Pix)
 	}
-	quiet := render(card.ToolCallOptions{Style: card.ToolCallQuiet, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true})
-	soft := render(card.ToolCallOptions{Style: card.ToolCallSoft, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true})
-	outlined := render(card.ToolCallOptions{Style: card.ToolCallOutlined, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true})
+	quietH, quiet := render(card.ToolCallOptions{Style: card.ToolCallQuiet, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true})
+	_, soft := render(card.ToolCallOptions{Style: card.ToolCallSoft, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true})
+	_, outlined := render(card.ToolCallOptions{Style: card.ToolCallOutlined, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true})
 	if bytes.Equal(quiet, soft) || bytes.Equal(quiet, outlined) || bytes.Equal(soft, outlined) {
 		t.Fatal("ToolCallQuiet, ToolCallSoft and ToolCallOutlined should produce distinct resting surfaces")
 	}
-	// Quiet settled rows should blend seamlessly with the canvas along their top border edge.
-	cur = card.ToolCallOptions{Style: card.ToolCallQuiet, Name: "Read", Summary: "main.go", Icon: icons.FileText(), Succeeded: true}
-	ttt.Frame()
-	img := ttt.Image()
+	img := quietH.Image()
 	bg := img.RGBAAt(4, 4)
 	if img.RGBAAt(180, 12) != bg {
 		t.Fatalf("ToolCallQuiet settled row painted a resting top border: got %v want bg %v", img.RGBAAt(180, 12), bg)
 	}
-	// Active/failed states must still paint a frame even under ToolCallQuiet.
-	cur = card.ToolCallOptions{Style: card.ToolCallQuiet, Name: "Command", Summary: "go test", Icon: icons.Terminal(), Failed: true}
-	ttt.Frame()
-	if ttt.Image().RGBAAt(180, 12) == bg {
+	failedH, _ := render(card.ToolCallOptions{Style: card.ToolCallQuiet, Name: "Command", Summary: "go test", Icon: icons.Terminal(), Failed: true})
+	if failedH.Image().RGBAAt(180, 12) == bg {
 		t.Fatal("failed ToolCallQuiet row lost its resting frame")
 	}
 }
 
 func TestToolCallDisclosureTransitionAndEscape(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
-		firstOpen, secondOpen := false, true
+		firstOpen := ui.NewSignal(false)
+		secondOpen := ui.NewSignal(true)
 		copies := 0
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
-				card.ToolCall(c.Key("first"), &firstOpen, card.ToolCallOptions{
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
+				card.ToolCall(firstOpen, card.ToolCallOptions{
 					Style: card.ToolCallOutlined, Name: "Read", Summary: "first.go", Status: "Done", Succeeded: true,
-					Detail: func() { ui.Button(c.Key("inner-first"), "Copy first").OnClick(func() { copies++ }) },
+					Detail: func() { ui.Button("Copy first").OnClick(func() { copies++ }) },
 				})
-				card.ToolCall(c.Key("second"), &secondOpen, card.ToolCallOptions{
+				card.ToolCall(secondOpen, card.ToolCallOptions{
 					Style: card.ToolCallOutlined, Name: "Edit", Summary: "second.go", Status: "Done", Succeeded: true,
-					Detail: func() { ui.Button(c.Key("inner-second"), "Copy second") },
+					Detail: func() { ui.Button("Copy second") },
 				})
 			})
-		}, 420, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+		}, testkit.WithSize(420, 260), testkit.WithReduceMotion(reduced))
+		tt := h.Tester
 
 		const firstHead = "Read first.go Done"
 		if err := tt.Click(firstHead); err != nil {
 			t.Fatal(err)
 		}
-		if !firstOpen {
+		if !firstOpen.Peek() {
 			t.Fatal("clicking first card did not open it")
 		}
 		btn, ok := tt.Find("Copy first")
@@ -406,7 +423,7 @@ func TestToolCallDisclosureTransitionAndEscape(t *testing.T) {
 		}
 		atOpen := cropDetail()
 		if reduced {
-			if tt.FramePending() {
+			if tt.FrameRequested() || tt.Timers() != 0 {
 				t.Fatal("reduced motion scheduled enter frames on ToolCall disclosure")
 			}
 			tt.Advance(220 * time.Millisecond)
@@ -421,12 +438,11 @@ func TestToolCallDisclosureTransitionAndEscape(t *testing.T) {
 			if bytes.Equal(atOpen, mid) || bytes.Equal(mid, settled) {
 				t.Fatal("ToolCall detail 160 ms enter transition did not animate between frame 0, mid-frame and settled")
 			}
-			if tt.FramePending() {
+			if tt.FrameRequested() || tt.Timers() != 0 {
 				t.Fatal("ToolCall disclosure did not settle after enter transition")
 			}
 		}
 
-		// Focus inside first card and press Escape: only first card folds and focus returns to its header.
 		if err := tt.Click("Copy first"); err != nil {
 			t.Fatal(err)
 		}
@@ -434,17 +450,16 @@ func TestToolCallDisclosureTransitionAndEscape(t *testing.T) {
 			t.Fatalf("Copy first clicks = %d, want 1", copies)
 		}
 		tt.Key(0, ui.KeyEscape)
-		if firstOpen {
+		if firstOpen.Peek() {
 			t.Fatal("Escape did not fold the focused ToolCall")
 		}
-		if !secondOpen {
+		if !secondOpen.Peek() {
 			t.Fatal("Escape folded an unrelated sibling ToolCall")
 		}
 		if !tt.Focused(firstHead) {
 			t.Fatal("Escape did not return focus to the folded ToolCall header")
 		}
 
-		// Reopen and click the inner button immediately at t=0 without waiting for the transition.
 		if err := tt.Click(firstHead); err != nil {
 			t.Fatal(err)
 		}
@@ -458,21 +473,20 @@ func TestToolCallDisclosureTransitionAndEscape(t *testing.T) {
 }
 
 func TestToolCallSummaryTargetDiffStatsAndTrailingAction(t *testing.T) {
-	open := false
+	open := ui.NewSignal(false)
 	openedFile, openedDiff := 0, 0
 	const (
 		disclosureLabel = "Edit VERSION-PLAN.md Done 0.2 s"
 		openFileLabel   = "Open VERSION-PLAN.md"
 		openDiffLabel   = "Open diff"
 	)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(ui.DarkTheme())
-		ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(12).Gap(8).Children(func() {
-			card.ToolCall(c.Key("plain"), nil, card.ToolCallOptions{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(12), s.Gap(8)).Children(func() {
+			card.ToolCall(nil, card.ToolCallOptions{
 				Style: card.ToolCallOutlined, Name: "Search", NameWidth: 84, Summary: "plain.go",
 				Icon: icons.Search(), Status: "Done", Elapsed: "0.1 s", Succeeded: true,
 			})
-			card.ToolCall(c.Key("edit"), &open, card.ToolCallOptions{
+			card.ToolCall(open, card.ToolCallOptions{
 				Style: card.ToolCallOutlined, Name: "Edit", NameWidth: 84, Summary: "VERSION-PLAN.md",
 				OpenSummaryLabel: openFileLabel,
 				OnOpenSummary:    func() { openedFile++ },
@@ -482,12 +496,12 @@ func TestToolCallSummaryTargetDiffStatsAndTrailingAction(t *testing.T) {
 					OnClick: func() { openedDiff++ },
 				},
 				Icon: icons.FilePenLine(), Status: "Done", Elapsed: "0.2 s", Succeeded: true,
-				Detail: func() { ui.Button(c.Key("inner"), "Inspect hunk") },
+				Detail: func() { ui.Button("Inspect hunk") },
 			})
 		})
-	}, 520, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(520, 220), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	tt := h.Tester
 
-	// Clickable summary starts at the exact same X column as an adjacent plain summary.
 	plainSummary, ok := tt.Find("plain.go")
 	if !ok {
 		t.Fatal("missing plain summary")
@@ -506,7 +520,6 @@ func TestToolCallSummaryTargetDiffStatsAndTrailingAction(t *testing.T) {
 	if !ok1 || !ok2 || !ok3 || !ok4 {
 		t.Fatalf("missing elements: +24=%v −3=%v diffBtn=%v elapsed=%v", ok1, ok2, ok3, ok4)
 	}
-	// Diff stats sit immediately after the filename, before the trailing clock and in-place trailing action.
 	if addedRect.X <= fileLink.Bounds.X+fileLink.Bounds.W || deletedRect.X <= addedRect.X+addedRect.W {
 		t.Fatalf("diff stats out of order: file=%v +24=%v −3=%v", fileLink.Bounds, addedRect, deletedRect)
 	}
@@ -514,14 +527,13 @@ func TestToolCallSummaryTargetDiffStatsAndTrailingAction(t *testing.T) {
 		t.Fatalf("trailing action should sit at the tail after elapsed/status: elapsed=%v diffBtn=%v", elapsedRect, diffBtn.Bounds)
 	}
 
-	// Moving pointer across the header, filename, and trailing button must never shift any bounds.
 	snapshot := []ui.Rect{fileLink.Bounds, addedRect, deletedRect, elapsedRect, diffBtn.Bounds}
-	for _, pt := range [][2]float32{
-		{fileLink.Bounds.X + 8, fileLink.Bounds.Y + fileLink.Bounds.H/2},
-		{addedRect.X + 4, addedRect.Y + addedRect.H/2},
-		{diffBtn.Bounds.X + diffBtn.Bounds.W/2, diffBtn.Bounds.Y + diffBtn.Bounds.H/2},
+	for _, pt := range []ui.Point{
+		{X: fileLink.Bounds.X + 8, Y: fileLink.Bounds.Y + fileLink.Bounds.H/2},
+		{X: addedRect.X + 4, Y: addedRect.Y + addedRect.H/2},
+		{X: diffBtn.Bounds.X + diffBtn.Bounds.W/2, Y: diffBtn.Bounds.Y + diffBtn.Bounds.H/2},
 	} {
-		tt.Move(pt[0], pt[1])
+		tt.MoveTo(pt)
 		tt.Frame()
 		f2, _ := tt.AccessByRole(ui.RoleButton, openFileLabel)
 		a2, _ := tt.Find("+24")
@@ -536,50 +548,45 @@ func TestToolCallSummaryTargetDiffStatsAndTrailingAction(t *testing.T) {
 		}
 	}
 
-	// Clicking the filename opens the source file without toggling disclosure.
 	if err := tt.Click(openFileLabel); err != nil {
 		t.Fatal(err)
 	}
-	if openedFile != 1 || openedDiff != 0 || open {
-		t.Fatalf("filename click: openedFile=%d openedDiff=%d open=%v", openedFile, openedDiff, open)
+	if openedFile != 1 || openedDiff != 0 || open.Peek() {
+		t.Fatalf("filename click: openedFile=%d openedDiff=%d open=%v", openedFile, openedDiff, open.Peek())
 	}
 
-	// Clicking the in-place trailing action opens the diff without toggling disclosure.
 	if err := tt.Click(openDiffLabel); err != nil {
 		t.Fatal(err)
 	}
-	if openedFile != 1 || openedDiff != 1 || open {
-		t.Fatalf("trailing button click: openedFile=%d openedDiff=%d open=%v", openedFile, openedDiff, open)
+	if openedFile != 1 || openedDiff != 1 || open.Peek() {
+		t.Fatalf("trailing button click: openedFile=%d openedDiff=%d open=%v", openedFile, openedDiff, open.Peek())
 	}
 
-	// Clicking passive regions (tool name, read-only diff stats, empty space) toggles disclosure only.
 	nameRect, ok := tt.Find("Edit")
 	if !ok {
 		t.Fatal("missing Edit name")
 	}
-	tt.ClickAt(nameRect.X+nameRect.W/2, nameRect.Y+nameRect.H/2)
-	if !open || openedFile != 1 || openedDiff != 1 {
-		t.Fatalf("clicking tool name failed to open disclosure cleanly: open=%v file=%d diff=%d", open, openedFile, openedDiff)
+	tt.ClickAt(ui.Point{X: nameRect.X + nameRect.W/2, Y: nameRect.Y + nameRect.H/2})
+	if !open.Peek() || openedFile != 1 || openedDiff != 1 {
+		t.Fatalf("clicking tool name failed to open disclosure cleanly: open=%v file=%d diff=%d", open.Peek(), openedFile, openedDiff)
 	}
-	tt.ClickAt(addedRect.X+addedRect.W/2, addedRect.Y+addedRect.H/2)
-	if open || openedFile != 1 || openedDiff != 1 {
-		t.Fatalf("clicking read-only +24 stat should toggle disclosure, not trigger actions: open=%v file=%d diff=%d", open, openedFile, openedDiff)
+	tt.ClickAt(ui.Point{X: addedRect.X + addedRect.W/2, Y: addedRect.Y + addedRect.H/2})
+	if open.Peek() || openedFile != 1 || openedDiff != 1 {
+		t.Fatalf("clicking read-only +24 stat should toggle disclosure, not trigger actions: open=%v file=%d diff=%d", open.Peek(), openedFile, openedDiff)
 	}
-	tt.ClickAt(deletedRect.X+deletedRect.W+24, deletedRect.Y+deletedRect.H/2)
-	if !open || openedFile != 1 || openedDiff != 1 {
-		t.Fatalf("clicking blank header space should toggle disclosure: open=%v file=%d diff=%d", open, openedFile, openedDiff)
+	tt.ClickAt(ui.Point{X: deletedRect.X + deletedRect.W + 24, Y: deletedRect.Y + deletedRect.H/2})
+	if !open.Peek() || openedFile != 1 || openedDiff != 1 {
+		t.Fatalf("clicking blank header space should toggle disclosure: open=%v file=%d diff=%d", open.Peek(), openedFile, openedDiff)
 	}
 
-	// Escape inside expanded detail folds the card and returns focus to the disclosure trigger.
 	if err := tt.Click("Inspect hunk"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if open || !tt.Focused(disclosureLabel) {
-		t.Fatalf("Escape should fold and return focus to disclosure: open=%v focused=%v", open, tt.Focused(disclosureLabel))
+	if open.Peek() || !tt.Focused(disclosureLabel) {
+		t.Fatalf("Escape should fold and return focus to disclosure: open=%v focused=%v", open.Peek(), tt.Focused(disclosureLabel))
 	}
 
-	// Tab order: disclosure -> filename link -> trailing diff button (and Shift+Tab back).
 	for _, step := range []struct {
 		mods  ui.Modifiers
 		label string
@@ -598,11 +605,9 @@ func TestToolCallSummaryTargetDiffStatsAndTrailingAction(t *testing.T) {
 
 func TestToolCallSummaryTargetAndTrailingActionNarrowAndNonExpandable(t *testing.T) {
 	fileClicks, diffClicks := 0, 0
-	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(black.Theme)
-		ui.Column(c).Fill().Background(black.Theme.Background).Padding(8).Gap(6).Children(func() {
-			card.ToolCall(c.Key("long"), nil, card.ToolCallOptions{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8), s.Gap(6)).Children(func() {
+			card.ToolCall(nil, card.ToolCallOptions{
 				Style: card.ToolCallOutlined, Name: "Edit", NameWidth: 64,
 				Summary:          "internal/gallery/very_long_component_filename_for_narrow_viewport.go",
 				OpenSummaryLabel: "Open long file",
@@ -614,14 +619,15 @@ func TestToolCallSummaryTargetAndTrailingActionNarrowAndNonExpandable(t *testing
 				},
 				Icon: icons.FilePenLine(), Status: "Done", Elapsed: "0.4 s", Succeeded: true,
 			})
-			card.ToolCall(c.Key("zero"), nil, card.ToolCallOptions{
+			card.ToolCall(nil, card.ToolCallOptions{
 				Style: card.ToolCallOutlined, Name: "Edit", NameWidth: 64,
 				Summary:   "empty.go",
 				DiffStats: &card.ToolCallDiffStats{Added: 0, Deleted: 0},
 				Icon:      icons.FilePenLine(), Status: "Done", Succeeded: true,
 			})
 		})
-	}, 320, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
+	tt := h.Tester
 
 	if !tt.HasText("+128") || tt.HasText("−0") || tt.HasText("+0") {
 		t.Fatalf("unexpected diff stats formatting: texts=%v", tt.Texts())
@@ -649,39 +655,39 @@ func TestToolCallSummaryTargetAndTrailingActionNarrowAndNonExpandable(t *testing
 func TestInstanceReducedBusyFields(t *testing.T) {
 	for _, field := range []string{"outline", "recap", "retry", "compaction"} {
 		for _, grouped := range []bool{false, true} {
-			for _, open := range []bool{false, true} {
-				t.Run(fmt.Sprintf("%s/group=%t/open=%t", field, grouped, open), func(t *testing.T) {
-					var group card.ToolGroupState
-					tt := ui.NewTesterWith(func(c *ui.Context) {
+			for _, initOpen := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/group=%t/open=%t", field, grouped, initOpen), func(t *testing.T) {
+					group := card.NewToolGroupState()
+					open := ui.NewSignal(initOpen)
+					h := testkit.New(t, func() {
 						render := func() {
-							card.ToolCall(c.Key("call"), &open, card.ToolCallOptions{
+							card.ToolCall(open, card.ToolCallOptions{
 								Name: "Call", Busy: true, ReduceMotion: true,
 								RecapBeam: field == "recap", RetryField: field == "retry", CompactionField: field == "compaction",
-								Detail: func() { ui.Text(c, "Output") },
+								Detail: func() { ui.Text("Output") },
 							})
 						}
 						if grouped {
-							card.ToolGroup(c, &group, card.ToolGroupOptions{Header: card.ToolCallOptions{Name: "Group"}, Rows: render})
+							card.ToolGroup(group, card.ToolGroupOptions{Header: card.ToolCallOptions{Name: "Group"}, Rows: render})
 						} else {
 							render()
 						}
-					}, 450, 210, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
+					}, testkit.WithSize(450, 210), testkit.WithReduceMotion(false))
+					tt := h.Tester
 					if !tt.HasText("Call") {
 						t.Fatal("missing call")
 					}
 					before := bytes.Clone(tt.Image().Pix)
 					tt.Advance(time.Second)
 					img := tt.Image()
-					// The trailing status spinner advances in discrete reduced-motion steps.
-					// The rest of the header includes the outline, recap beam and pixel fields.
 					for y := range img.Bounds().Dy() {
 						i, j := img.PixOffset(0, y), img.PixOffset(img.Bounds().Dx()/2, y)
 						if !bytes.Equal(before[i:j], img.Pix[i:j]) {
 							t.Fatalf("busy field moved at y=%d", y)
 						}
 					}
-					if tt.FramePending() {
-						t.Fatal("busy field requested continuous frames")
+					if tt.FrameRequested() || tt.Timers() != 0 {
+						t.Fatalf("busy field requested continuous work: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 					}
 				})
 			}
@@ -694,25 +700,24 @@ func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
 		t.Run(fmt.Sprintf("%v", mode), func(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tok := appearance.Tokens()
-			open := false
-			var groupState card.ToolGroupState
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(12).Gap(8).Children(func() {
-					card.ToolCall(c.Key("plain"), nil, card.ToolCallOptions{
+			open := ui.NewSignal(false)
+			groupState := card.NewToolGroupState()
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(12), s.Gap(8)).Children(func() {
+					card.ToolCall(nil, card.ToolCallOptions{
 						Style: card.ToolCallOutlined, Name: "Read", NameWidth: 80, Summary: "export/order.go",
 						Icon: icons.FileText(), Status: "Done", Elapsed: "0.2 s", Succeeded: true,
 					})
-					card.ToolCall(c.Key("diff"), &open, card.ToolCallOptions{
+					card.ToolCall(open, card.ToolCallOptions{
 						Style: card.ToolCallOutlined, Name: "Edit", NameWidth: 80,
 						Summary:          "ui/card/tool_call.go",
 						OpenSummaryLabel: "Open tool_call.go",
 						OnOpenSummary:    func() {},
 						DiffStats:        &card.ToolCallDiffStats{Added: 14, Deleted: 13},
 						Icon:             icons.FilePenLine(), Status: "Failed", Elapsed: "1.4 s", Failed: true,
-						Detail: func() { ui.Text(c, "Details") },
+						Detail: func() { ui.Text("Details") },
 					})
-					card.ToolGroup(c.Key("grp"), &groupState, card.ToolGroupOptions{
+					card.ToolGroup(groupState, card.ToolGroupOptions{
 						FollowingText: true,
 						FailureText:   "1 failed",
 						Header: card.ToolCallOptions{
@@ -720,13 +725,14 @@ func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
 							Status: "Failed", Elapsed: "2.1 s",
 						},
 						Rows: func() {
-							card.ToolCall(c.Key("child"), nil, card.ToolCallOptions{
+							card.ToolCall(nil, card.ToolCallOptions{
 								Name: "Command", Summary: "go test ./tests/card", Icon: icons.Terminal(), Failed: true,
 							})
 						},
 					})
 				})
-			}, 460, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(460, 220), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+			tt := h.Tester
 
 			nameRect, okName := tt.Find("Edit")
 			linkBtn, okLink := tt.AccessByRole(ui.RoleButton, "Open tool_call.go")
@@ -739,8 +745,6 @@ func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
 					okName, okLink, okAdd, okDel, okStatus, okElapsed)
 			}
 
-			// Verify vertical optical centering across FontLabel name, FontCaption summary/diff,
-			// and FontMicro status/elapsed within the single-line header.
 			mid := func(r ui.Rect) float32 { return r.Y + r.H/2 }
 			diffCenter := mid(addedRect)
 			for label, r := range map[string]ui.Rect{
@@ -754,12 +758,10 @@ func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
 					t.Errorf("%s vertical center %.2f drifted from +14 center %.2f (delta=%.2f)", label, mid(r), diffCenter, d)
 				}
 			}
-			// Diff stats share identical FontCaption height.
 			if addedRect.H != delRect.H {
 				t.Errorf("diff stats heights diverged: +14=%.2f −13=%.2f", addedRect.H, delRect.H)
 			}
 
-			// Collapsed group header badge keeps summary, separator and failure text aligned.
 			grpSummary, okGS := tt.Find("4 calls")
 			grpFail, okGF := tt.Find("1 failed")
 			if !okGS || !okGF {
@@ -769,14 +771,12 @@ func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
 				t.Errorf("group badge baseline drifted: summary=%.2f failure=%.2f", mid(grpSummary), mid(grpFail))
 			}
 
-			// Verify summary typography matches the caption role and truncates
-			// cleanly with an independent summary click target on narrow widths.
 			summaryClicks := 0
-			narrowTT := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(8).Gap(6).Children(func() {
-					ui.Text(c, "caption-ref").FontSize(theme.TokensOf(c).Typography.Caption).SingleLine()
-					card.ToolCall(c.Key("narrow-edit"), &open, card.ToolCallOptions{
+			narrowOpen := ui.NewSignal(false)
+			narrowH := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(8), s.Gap(6)).Children(func() {
+					ui.Text("caption-ref").Style(s.FontSize(tok.Typography.Caption), s.SingleLine(true))
+					card.ToolCall(narrowOpen, card.ToolCallOptions{
 						Style:            card.ToolCallOutlined,
 						Name:             "Edit",
 						NameWidth:        56,
@@ -788,7 +788,8 @@ func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
 						Elapsed:          "0.8 s",
 					})
 				})
-			}, 300, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(300, 120), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+			narrowTT := narrowH.Tester
 			capRef, okCap := narrowTT.Find("caption-ref")
 			narrowAdd, okNA := narrowTT.Find("+12")
 			narrowBtn, okNB := narrowTT.AccessByRole(ui.RoleButton, "Open long path")
@@ -804,8 +805,8 @@ func TestToolCallSemanticTypographyAlignmentAndTruncation(t *testing.T) {
 			if err := narrowTT.Click("Open long path"); err != nil {
 				t.Fatalf("clicking truncated summary target failed: %v", err)
 			}
-			if summaryClicks != 1 || open {
-				t.Fatalf("narrow summary click leaked card toggle: clicks=%d open=%v", summaryClicks, open)
+			if summaryClicks != 1 || narrowOpen.Peek() {
+				t.Fatalf("narrow summary click leaked card toggle: clicks=%d open=%v", summaryClicks, narrowOpen.Peek())
 			}
 		})
 	}
@@ -816,27 +817,26 @@ func TestToolCallSoftAttentionDistinctFromBlockingAttention(t *testing.T) {
 		t.Run(fmt.Sprintf("%v", mode), func(t *testing.T) {
 			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tok := appearance.Tokens()
-			renderCard := func(o card.ToolCallOptions) (*ui.Tester, []byte) {
-				open := true
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					c.SetTheme(appearance.Theme)
-					ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(12).Children(func() {
-						o.Detail = func() { ui.Text(c, "Prompt body") }
-						card.ToolCall(c.Key("q"), &open, o)
+			renderCard := func(o card.ToolCallOptions) (*testkit.Harness, []byte) {
+				open := ui.NewSignal(true)
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(12)).Children(func() {
+						o.Detail = func() { ui.Text("Prompt body") }
+						card.ToolCall(open, o)
 					})
-				}, 420, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-				return tt, bytes.Clone(tt.Image().Pix)
+				}, testkit.WithSize(420, 120), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+				return h, bytes.Clone(h.Image().Pix)
 			}
 
-			neutralTT, _ := renderCard(card.ToolCallOptions{
+			neutralH, _ := renderCard(card.ToolCallOptions{
 				Style: card.ToolCallOutlined, Name: "Ask question", Summary: "Theme",
 				Icon: icons.MessageCircle(), Status: "Can answer later",
 			})
-			softTT, softPix := renderCard(card.ToolCallOptions{
+			softH, softPix := renderCard(card.ToolCallOptions{
 				Style: card.ToolCallOutlined, Name: "Ask question", Summary: "Theme",
 				Icon: icons.MessageCircle(), Status: "Can answer later", SoftAttention: true,
 			})
-			blockTT, blockPix := renderCard(card.ToolCallOptions{
+			blockH, blockPix := renderCard(card.ToolCallOptions{
 				Style: card.ToolCallOutlined, Name: "Ask question", Summary: "Theme",
 				Icon: icons.MessageCircle(), Status: "Can answer later", Attention: true,
 			})
@@ -844,17 +844,14 @@ func TestToolCallSoftAttentionDistinctFromBlockingAttention(t *testing.T) {
 			if bytes.Equal(softPix, blockPix) {
 				t.Fatal("SoftAttention rendered identically to blocking Attention")
 			}
-			// Top card border and body surface of SoftAttention stay neutral (matching
-			// an ordinary open card) instead of escalating to amber Warning chrome.
-			if softTT.Image().RGBAAt(210, 12) != neutralTT.Image().RGBAAt(210, 12) {
+			if softH.Image().RGBAAt(210, 12) != neutralH.Image().RGBAAt(210, 12) {
 				t.Fatalf("SoftAttention top border %v diverged from neutral open border %v",
-					softTT.Image().RGBAAt(210, 12), neutralTT.Image().RGBAAt(210, 12))
+					softH.Image().RGBAAt(210, 12), neutralH.Image().RGBAAt(210, 12))
 			}
-			if softTT.Image().RGBAAt(210, 12) == blockTT.Image().RGBAAt(210, 12) {
-				t.Fatalf("SoftAttention top border matched blocking amber border %v", blockTT.Image().RGBAAt(210, 12))
+			if softH.Image().RGBAAt(210, 12) == blockH.Image().RGBAAt(210, 12) {
+				t.Fatalf("SoftAttention top border matched blocking amber border %v", blockH.Image().RGBAAt(210, 12))
 			}
-			// Trailing indicator dot distinguishes SoftAttention from an ordinary neutral idle dot.
-			if bytes.Equal(neutralTT.Image().Pix, softPix) {
+			if bytes.Equal(neutralH.Image().Pix, softPix) {
 				t.Fatal("SoftAttention did not render a distinct subdued indicator dot")
 			}
 		})
@@ -863,24 +860,33 @@ func TestToolCallSoftAttentionDistinctFromBlockingAttention(t *testing.T) {
 
 func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 	measureLabel := func(c *ui.Context, text, font string, size float32, weight int, features string) float32 {
-		w, _ := c.MeasureText(0, ui.Span{Text: text, Font: font, Size: size, Weight: weight, Features: features})
-		return w
+		return ui.Untrack(func() float32 {
+			var single textmeasure.Single
+			return single.MeasureIn(c, textmeasure.Key{
+				Text:     text,
+				Font:     font,
+				Size:     size,
+				Weight:   s.Weight(weight),
+				Features: features,
+			})
+		})
 	}
 
 	t.Run("390px nested approval keeps full status badge unclipped", func(t *testing.T) {
 		for _, statusText := range []string{"Approval needed", "Allowed · Once"} {
-			var group card.ToolGroupState
-			open := false
+			group := card.NewToolGroupState()
+			open := ui.NewSignal(false)
 			var wantStatusW float32
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(ui.DarkTheme())
-				wantStatusW = measureLabel(c, statusText, c.Theme().Font, theme.TokensOf(c).Typography.Micro, 500, "")
-				ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(16).Children(func() {
-					card.ToolGroup(c.Key("grp"), &group, card.ToolGroupOptions{
+			h := testkit.New(t, func() {
+				c := ui.Current()
+				tok := theme.TokensOf().Peek()
+				wantStatusW = ui.Untrack(func() float32 { return measureLabel(c, statusText, c.Theme().Font, tok.Typography.Micro, 500, "") })
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(16)).Children(func() {
+					card.ToolGroup(group, card.ToolGroupOptions{
 						Style:  card.ToolGroupContained,
 						Header: card.ToolCallOptions{Name: "Execution", Summary: "Calls · 1", Status: "Pending", Attention: true, HideStatusText: true},
 						Rows: func() {
-							card.ToolCall(c.Key("perm"), &open, card.ToolCallOptions{
+							card.ToolCall(open, card.ToolCallOptions{
 								Style:         card.ToolCallOutlined,
 								Name:          "Permission",
 								NameWidth:     96,
@@ -889,12 +895,13 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 								Status:        statusText,
 								CompactStatus: "Approve",
 								Attention:     statusText == "Approval needed",
-								Detail:        func() { ui.Text(c, "Details") },
+								Detail:        func() { ui.Text("Details") },
 							})
 						},
 					})
 				})
-			}, 390, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(390, 220), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+			tt := h.Tester
 			tt.Frame()
 
 			cardNode, okCard := tt.AccessByRole(ui.RoleDisclosure, "Permission Run a 6-line command "+statusText)
@@ -916,14 +923,15 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 	})
 
 	t.Run("tight width switches cleanly to CompactStatus and keeps Elapsed", func(t *testing.T) {
-		open := false
+		open := ui.NewSignal(false)
 		var wantCompactW, wantElapsedW float32
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			c.SetTheme(ui.DarkTheme())
-			wantCompactW = measureLabel(c, "Approve", c.Theme().Font, theme.TokensOf(c).Typography.Micro, 500, "")
-			wantElapsedW = measureLabel(c, "0.7 s", theme.TokensOf(c).Typography.MonoFont, theme.TokensOf(c).Typography.Micro, 400, "tnum")
-			ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(8).Children(func() {
-				card.ToolCall(c.Key("tight"), &open, card.ToolCallOptions{
+		h := testkit.New(t, func() {
+			c := ui.Current()
+			tok := theme.TokensOf().Peek()
+			wantCompactW = ui.Untrack(func() float32 { return measureLabel(c, "Approve", c.Theme().Font, tok.Typography.Micro, 500, "") })
+			wantElapsedW = measureLabel(c, "0.7 s", tok.Typography.MonoFont, tok.Typography.Micro, 400, "tnum")
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
+				card.ToolCall(open, card.ToolCallOptions{
 					Style:         card.ToolCallOutlined,
 					Name:          "Permission",
 					NameWidth:     96,
@@ -933,10 +941,11 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 					CompactStatus: "Approve",
 					Elapsed:       "0.7 s",
 					Attention:     true,
-					Detail:        func() { ui.Text(c, "Details") },
+					Detail:        func() { ui.Text("Details") },
 				})
 			})
-		}, 260, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}, testkit.WithSize(260, 100), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+		tt := h.Tester
 		tt.Frame()
 
 		cardNode, okCard := tt.AccessByRole(ui.RoleDisclosure, "Permission Run a 6-line command Approval needed 0.7 s")
@@ -960,14 +969,17 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 	})
 
 	t.Run("very tight width degrades title to icon-only before clipping status badge", func(t *testing.T) {
-		open := false
+		open := ui.NewSignal(false)
 		var wantStatusW, wantElapsedW float32
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			c.SetTheme(ui.DarkTheme())
-			wantStatusW = measureLabel(c, "Approval needed", c.Theme().Font, theme.TokensOf(c).Typography.Micro, 500, "")
-			wantElapsedW = measureLabel(c, "0.7 s", theme.TokensOf(c).Typography.MonoFont, theme.TokensOf(c).Typography.Micro, 400, "tnum")
-			ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(8).Children(func() {
-				card.ToolCall(c.Key("icon-only"), &open, card.ToolCallOptions{
+		h := testkit.New(t, func() {
+			c := ui.Current()
+			tok := theme.TokensOf().Peek()
+			wantStatusW = ui.Untrack(func() float32 {
+				return measureLabel(c, "Approval needed", c.Theme().Font, tok.Typography.Micro, 500, "")
+			})
+			wantElapsedW = measureLabel(c, "0.7 s", tok.Typography.MonoFont, tok.Typography.Micro, 400, "tnum")
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
+				card.ToolCall(open, card.ToolCallOptions{
 					Style:     card.ToolCallOutlined,
 					Name:      "Permission",
 					NameWidth: 96,
@@ -976,10 +988,11 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 					Status:    "Approval needed",
 					Elapsed:   "0.7 s",
 					Attention: true,
-					Detail:    func() { ui.Text(c, "Details") },
+					Detail:    func() { ui.Text("Details") },
 				})
 			})
-		}, 240, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}, testkit.WithSize(240, 100), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+		tt := h.Tester
 		tt.Frame()
 
 		cardNode, okCard := tt.AccessByRole(ui.RoleDisclosure, "Permission Run a 6-line command Approval needed 0.7 s")
@@ -1007,14 +1020,17 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 
 	t.Run("empty Name narrow row accounts cleanly for Status and Elapsed", func(t *testing.T) {
 		for _, explicitWidth := range []float32{0, 92} {
-			open := false
+			open := ui.NewSignal(false)
 			var wantStatusW, wantElapsedW float32
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(ui.DarkTheme())
-				wantStatusW = measureLabel(c, "Approval needed", c.Theme().Font, theme.TokensOf(c).Typography.Micro, 500, "")
-				wantElapsedW = measureLabel(c, "0.7 s", theme.TokensOf(c).Typography.MonoFont, theme.TokensOf(c).Typography.Micro, 400, "tnum")
-				ui.Column(c).Fill().Background(ui.DarkTheme().Background).Padding(8).Children(func() {
-					card.ToolCall(c.Key("empty-name"), &open, card.ToolCallOptions{
+			h := testkit.New(t, func() {
+				c := ui.Current()
+				tok := theme.TokensOf().Peek()
+				wantStatusW = ui.Untrack(func() float32 {
+					return measureLabel(c, "Approval needed", c.Theme().Font, tok.Typography.Micro, 500, "")
+				})
+				wantElapsedW = measureLabel(c, "0.7 s", tok.Typography.MonoFont, tok.Typography.Micro, 400, "tnum")
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(8)).Children(func() {
+					card.ToolCall(open, card.ToolCallOptions{
 						Style:     card.ToolCallOutlined,
 						Name:      "",
 						NameWidth: explicitWidth,
@@ -1023,10 +1039,11 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 						Status:    "Approval needed",
 						Elapsed:   "0.7 s",
 						Attention: true,
-						Detail:    func() { ui.Text(c, "Details") },
+						Detail:    func() { ui.Text("Details") },
 					})
 				})
-			}, 260, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(260, 100), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+			tt := h.Tester
 			tt.Frame()
 
 			cardNode, okCard := tt.AccessByRole(ui.RoleDisclosure, "Run a 6-line command Approval needed 0.7 s")
@@ -1052,51 +1069,45 @@ func TestToolCallNarrowCompressionPriorityAndUnclippedStatus(t *testing.T) {
 }
 
 func TestTrailingActionAlignsStatusColumnAndRevealsOnHover(t *testing.T) {
-	// Symmetric header corners in both LTR and RTL because TrailingAction lives
-	// inside the status-dot slot instead of appending a squared-off tail strip.
-	for _, open := range []bool{false, true} {
+	for _, initOpen := range []bool{false, true} {
 		for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Fill().Padding(16).Direction(direction).Children(func() {
-					card.ToolCallHeader(c, &open, card.ToolCallOptions{
+			open := ui.NewSignal(initOpen)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Direction(direction).Children(func() {
+					card.ToolCallHeader(open, card.ToolCallOptions{
 						Name: "Read", Status: "Ready", ReduceMotion: true,
 						TrailingAction: &card.ToolCallAction{Icon: icons.Copy(), Label: "Copy", OnClick: func() {}},
 					})
 				})
-			}, 320, 120)
-			head, ok := tt.Access("Read  Ready")
+			}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
+			tt := h.Tester
+			head, ok := tt.AccessNamed("Read  Ready")
 			if !ok {
 				t.Fatalf("missing disclosure: %v", tt.AccessAll())
 			}
 			r := head.Bounds
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			img := tt.Image()
 			left, right, y := int(r.X+1), int(r.X+r.W-2), int(r.Y+1)
 			face := img.RGBAAt(int(r.X+r.W/2), y)
 			if img.RGBAAt(left, y) == face || img.RGBAAt(right, y) == face {
 				t.Fatalf("expected symmetric rounded top corners direction=%v open=%v left=%v right=%v face=%v",
-					direction, open, img.RGBAAt(left, y), img.RGBAAt(right, y), face)
+					direction, initOpen, img.RGBAAt(left, y), img.RGBAAt(right, y), face)
 			}
 		}
 	}
 
-	// Sibling rows with and without TrailingAction keep identical Elapsed X
-	// alignment, render byte-for-byte identical resting status dots, and swap in
-	// place to the action icon on row hover (verified without hover background
-	// contamination) or keyboard focus.
-	open := false
+	open := ui.NewSignal(false)
 	clickedPlain, clickedExpandable := 0, 0
 	darkApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	tok := darkApp.Tokens()
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, darkApp)
-		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(12).Gap(8).Children(func() {
-			card.ToolCall(c.Key("plain"), nil, card.ToolCallOptions{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(12), s.Gap(8)).Children(func() {
+			card.ToolCall(nil, card.ToolCallOptions{
 				Style: card.ToolCallOutlined, Name: "Read", NameWidth: 72, Summary: "a.go",
 				Icon: icons.FileText(), Status: "Done", Elapsed: "0.1 s", Succeeded: true,
 			})
-			card.ToolCall(c.Key("edit-static"), nil, card.ToolCallOptions{
+			card.ToolCall(nil, card.ToolCallOptions{
 				Style: card.ToolCallOutlined, Name: "Edit", NameWidth: 72, Summary: "b.go",
 				Icon: icons.FilePenLine(), Status: "Done", Elapsed: "0.2 s", Succeeded: true,
 				TrailingAction: &card.ToolCallAction{
@@ -1104,17 +1115,18 @@ func TestTrailingActionAlignsStatusColumnAndRevealsOnHover(t *testing.T) {
 					OnClick: func() { clickedPlain++ },
 				},
 			})
-			card.ToolCall(c.Key("edit-open"), &open, card.ToolCallOptions{
+			card.ToolCall(open, card.ToolCallOptions{
 				Style: card.ToolCallOutlined, Name: "Edit", NameWidth: 72, Summary: "c.go",
 				Icon: icons.FilePenLine(), Status: "Done", Elapsed: "0.3 s", Succeeded: true,
 				TrailingAction: &card.ToolCallAction{
 					Icon: icons.FileDiff(), Label: "Open diff",
 					OnClick: func() { clickedExpandable++ },
 				},
-				Detail: func() { ui.Text(c, "body") },
+				Detail: func() { ui.Text("body") },
 			})
 		})
-	}, 420, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(420, 180), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+	tt := h.Tester
 
 	plainElapsed, ok1 := tt.Find("0.1 s")
 	staticElapsed, ok2 := tt.Find("0.2 s")
@@ -1149,7 +1161,7 @@ func TestTrailingActionAlignsStatusColumnAndRevealsOnHover(t *testing.T) {
 		}
 		return out
 	}
-	countNear := func(r ui.Rect, want ui.Color, tol int) int {
+	countNear := func(r ui.Rect, want s.Color, tol int) int {
 		im := tt.Image()
 		x0, y0 := max(0, int(r.X)), max(0, int(r.Y))
 		x1, y1 := min(im.Rect.Dx(), int(r.X+r.W)), min(im.Rect.Dy(), int(r.Y+r.H))
@@ -1157,18 +1169,9 @@ func TestTrailingActionAlignsStatusColumnAndRevealsOnHover(t *testing.T) {
 		for y := y0; y < y1; y++ {
 			for x := x0; x < x1; x++ {
 				px := im.RGBAAt(x, y)
-				dr := int(px.R) - int(want.R)
-				dg := int(px.G) - int(want.G)
-				db := int(px.B) - int(want.B)
-				if dr < 0 {
-					dr = -dr
-				}
-				if dg < 0 {
-					dg = -dg
-				}
-				if db < 0 {
-					db = -db
-				}
+				dr := abs(int(px.R) - int(want.R))
+				dg := abs(int(px.G) - int(want.G))
+				db := abs(int(px.B) - int(want.B))
 				if dr <= tol && dg <= tol && db <= tol {
 					n++
 				}
@@ -1177,13 +1180,11 @@ func TestTrailingActionAlignsStatusColumnAndRevealsOnHover(t *testing.T) {
 		return n
 	}
 
-	// Build exact 16x16 status-slot rects for the plain row and static TrailingAction row.
 	slotOffsetX := staticDiffBtn.Bounds.X + 3
 	plainSlotRect := ui.Rect{X: slotOffsetX, Y: plainElapsed.Y + plainElapsed.H/2 - 8, W: 16, H: 16}
 	staticSlotRect := ui.Rect{X: slotOffsetX, Y: staticDiffBtn.Bounds.Y + 3, W: 16, H: 16}
 
-	// Capture resting status-slot pixels (pointer outside all cards).
-	tt.Move(4, 4)
+	tt.MoveTo(ui.Point{X: 4, Y: 4})
 	tt.Frame()
 	plainResting := crop(plainSlotRect)
 	staticResting := crop(staticSlotRect)
@@ -1196,8 +1197,7 @@ func TestTrailingActionAlignsStatusColumnAndRevealsOnHover(t *testing.T) {
 	bgSamplePt := [2]int{int(staticSlotRect.X - 3), int(staticSlotRect.Y + 8)}
 	bgBefore := tt.Image().RGBAAt(bgSamplePt[0], bgSamplePt[1])
 
-	// Hover the non-expandable Edit row's summary: row background stays constant while the dot swaps to FileDiff.
-	tt.Move(staticName.X+staticName.W/2, staticName.Y+staticName.H/2)
+	tt.MoveTo(ui.Point{X: staticName.X + staticName.W/2, Y: staticName.Y + staticName.H/2})
 	tt.Frame()
 	bgAfter := tt.Image().RGBAAt(bgSamplePt[0], bgSamplePt[1])
 	if bgBefore != bgAfter {
@@ -1207,15 +1207,12 @@ func TestTrailingActionAlignsStatusColumnAndRevealsOnHover(t *testing.T) {
 		t.Fatalf("hovering row did not render FileDiff icon ink inside status slot: got %d matching pixels, want >= 12", got)
 	}
 
-	// Moving pointer away restores the exact resting status dot pixels.
-	tt.Move(4, 4)
+	tt.MoveTo(ui.Point{X: 4, Y: 4})
 	tt.Frame()
 	if !bytes.Equal(plainResting, crop(staticSlotRect)) {
 		t.Fatal("leaving ToolCall row did not restore resting status dot pixels")
 	}
 
-	// Keyboard focus on the expandable row's diff button reveals the icon strictly inside the inner 14x14 glyph box
-	// (excluding the outer focus ring) even while the pointer remains outside the card.
 	innerGlyphRect := ui.Rect{X: expandDiffBtn.Bounds.X + 4, Y: expandDiffBtn.Bounds.Y + 4, W: 14, H: 14}
 	if got := countNear(innerGlyphRect, tok.Text.Primary, 24); got != 0 {
 		t.Fatalf("unfocused expandable status slot unexpectedly had %d bright icon pixels", got)
@@ -1230,7 +1227,7 @@ func TestTrailingActionAlignsStatusColumnAndRevealsOnHover(t *testing.T) {
 		t.Fatalf("keyboard focus on TrailingAction did not render FileDiff glyph pixels inside slot: got %d, want >= 12", got)
 	}
 	tt.Key(0, ui.KeyEnter)
-	if clickedExpandable != 1 || open {
-		t.Fatalf("activating focused TrailingAction: clicked=%d open=%v", clickedExpandable, open)
+	if clickedExpandable != 1 || open.Peek() {
+		t.Fatalf("activating focused TrailingAction: clicked=%d open=%v", clickedExpandable, open.Peek())
 	}
 }

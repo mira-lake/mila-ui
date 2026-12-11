@@ -4,49 +4,61 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCapacityBarRegularProportionAndProtrudingMark(t *testing.T) {
-	ref := 80.0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		meter.CapacityBar(c, meter.CapacityBarOptions{Value: 49, Capacity: 100, Reference: &ref, Size: meter.CapacityBarRegular, Label: "Storage"})
-	}, 300, 100)
-	tt.Move(299, 90)
+	ref := ui.NewSignal(80.0)
+	h := testkit.New(t, func() {
+		meter.CapacityBar(meter.CapacityBarOptions{
+			Value:    49,
+			Capacity: 100,
+			ReferenceFunc: func() *float64 {
+				v := ref.Get()
+				return &v
+			},
+			Size:  meter.CapacityBarRegular,
+			Label: "Storage",
+		})
+	}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
+	tt.MoveTo(ui.Point{X: 299, Y: 90})
 	tt.Advance(time.Second)
 	reading, _ := tt.AccessByRole(ui.RoleMeter, "Storage · 49.0%")
 	if reading.Bounds.H != 28 {
 		t.Fatal("regular track did not reserve marker clearance")
 	}
+	light := theme.Theme(false)
 	for _, sample := range []struct {
 		x, y int
-		want ui.Color
+		want s.Color
 	}{
-		{140, 14, theme.Theme(false).Accent},
-		{150, 14, theme.Theme(false).Border},
-		{240, 3, theme.Theme(false).Text},
-		{240, 14, theme.Theme(false).Text},
-		{240, 24, theme.Theme(false).Text},
-		{239, 14, theme.Theme(false).Background},
-		{241, 14, theme.Theme(false).Background},
+		{140, 14, light.Accent},
+		{150, 14, light.Border},
+		{240, 3, light.Text},
+		{240, 14, light.Text},
+		{240, 24, light.Text},
+		{239, 14, light.Background},
+		{241, 14, light.Background},
 	} {
 		r, g, b, _ := tt.Image().At(sample.x, sample.y).RGBA()
 		if uint8(r>>8) != sample.want.R || uint8(g>>8) != sample.want.G || uint8(b>>8) != sample.want.B {
-			t.Fatalf("regular fill, projecting reference or side gap wrong at%d,%d", sample.x, sample.y)
+			t.Fatalf("regular fill, projecting reference or side gap wrong at %d,%d", sample.x, sample.y)
 		}
 	}
 	for _, edge := range []float64{0, 100} {
-		ref = edge
+		ref.Set(edge)
 		tt.Frame()
 		x := 0
 		if edge == 100 {
 			x = 299
 		}
 		r, g, b, _ := tt.Image().At(x, 14).RGBA()
-		ink := theme.Theme(false).Text
+		ink := light.Text
 		if uint8(r>>8) != ink.R || uint8(g>>8) != ink.G || uint8(b>>8) != ink.B {
 			t.Fatal("regular reference lost its shared-coordinate boundary")
 		}
@@ -56,15 +68,30 @@ func TestCapacityBarRegularProportionAndProtrudingMark(t *testing.T) {
 func TestCapacityReadingHeaderTrackAndTruth(t *testing.T) {
 	for _, width := range []int{220, 600} {
 		const label = "Monthly storage and archived media"
-		o := meter.CapacityReadingOptions{Label: label, ValueText: "49 / 100 GB", Bar: meter.CapacityBarOptions{Value: 49, Capacity: 100}}
-		views := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			views++
-			ui.Column(c).Width(float32(width)).Children(func() { meter.CapacityReading(c, o) })
-		}, 650, 160)
-		tt.Move(649, 159)
+		val := ui.NewSignal(49.0)
+		valText := ui.NewSignal("49 / 100 GB")
+		valLabel := ui.NewSignal("")
+		unknown := ui.NewSignal(false)
+		barSize := ui.NewSignal(meter.CapacityBarDefault)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(float32(width))).Children(func() {
+				meter.CapacityReading(meter.CapacityReadingOptions{
+					Label:          label,
+					ValueLabelFunc: valLabel.Get,
+					ValueTextFunc:  valText.Get,
+					Bar: meter.CapacityBarOptions{
+						ValueFunc:   val.Get,
+						Capacity:    100,
+						UnknownFunc: unknown.Get,
+						SizeFunc:    barSize.Get,
+					},
+				})
+			})
+		}, testkit.WithSize(650, 160), testkit.WithMode(theme.AppearanceLight))
+		tt := h.Tester
+		tt.MoveTo(ui.Point{X: 649, Y: 159})
 		title, _ := tt.Find(label)
-		value, _ := tt.Find(o.ValueText)
+		value, _ := tt.Find(valText.Peek())
 		bar, ok := tt.AccessByRole(ui.RoleMeter, label+" · 49.0% · 49 / 100 GB")
 		if !ok || bar.Bounds.X != title.X || bar.Bounds.W != float32(width) || bar.Bounds.H != 28 || value.X+value.W != bar.Bounds.X+bar.Bounds.W || bar.Bounds.Y < title.Y+title.H+8 {
 			t.Fatal("header and full-width track lost the reference proportions")
@@ -72,17 +99,20 @@ func TestCapacityReadingHeaderTrackAndTruth(t *testing.T) {
 		if title.H > 24 || title.X+title.W > value.X {
 			t.Fatal("long heading wrapped or overlapped its reading")
 		}
-		o.Bar.Value, o.ValueText = 112, "112 / 100 GB"
+		val.Set(112)
+		valText.Set("112 / 100 GB")
 		tt.Frame()
-		before := views
+		beforeStats := tt.Stats()
 		tt.Advance(time.Second)
-		if views != before {
-			t.Fatal("regular fill animation rebuilt the host View")
+		afterStats := tt.Stats()
+		if afterStats.Made != beforeStats.Made || afterStats.Measured != beforeStats.Measured {
+			t.Fatalf("regular fill animation mutated elements/layout: Made=%d Measured=%d", afterStats.Made-beforeStats.Made, afterStats.Measured-beforeStats.Measured)
 		}
 		if over, ok := tt.AccessByRole(ui.RoleMeter, label+" · 112.0% · 112 / 100 GB"); !ok || over.Now != 112 {
 			t.Fatal("full-width reading lost actual overage")
 		}
-		o.Bar.Unknown, o.ValueLabel = true, "Left"
+		unknown.Set(true)
+		valLabel.Set("Left")
 		tt.Frame()
 		if !tt.HasText("Left") || tt.HasText("112 / 100 GB") {
 			t.Fatal("unknown heading retained a stale numeric value")
@@ -90,8 +120,10 @@ func TestCapacityReadingHeaderTrackAndTruth(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleGroup, label+" · — · Left —"); !ok {
 			t.Fatal("unknown full-width reading invented a numeric meter")
 		}
-		o.Bar.Unknown, o.Bar.Value, o.ValueText = false, 0, "0 / 100 GB"
-		o.Bar.Size = meter.CapacityBarCompact
+		unknown.Set(false)
+		val.Set(0)
+		valText.Set("0 / 100 GB")
+		barSize.Set(meter.CapacityBarCompact)
 		tt.Frame()
 		zero, ok := tt.AccessByRole(ui.RoleMeter, label+" · 0.0% · Left 0 / 100 GB")
 		if !ok || zero.Now != 0 || zero.Bounds.H != 14 {
@@ -103,12 +135,25 @@ func TestCapacityReadingHeaderTrackAndTruth(t *testing.T) {
 func TestCapacityBarUnknownDashedDistinctFromZero(t *testing.T) {
 	for _, size := range []meter.CapacityBarSize{meter.CapacityBarRegular, meter.CapacityBarCompact} {
 		for _, dark := range []bool{false, true} {
+			mode := theme.AppearanceLight
+			if dark {
+				mode = theme.AppearanceDark
+			}
 			skin := theme.Theme(dark)
-			o := meter.CapacityBarOptions{Capacity: 100, Unknown: true, Size: size, Label: "Storage"}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(skin)
-				ui.Column(c).Padding(12).Children(func() { meter.CapacityBar(c, o) })
-			}, 240, 80)
+			unknown := ui.NewSignal(true)
+			ref := ui.NewSignal[*float64](nil)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(12)).Children(func() {
+					meter.CapacityBar(meter.CapacityBarOptions{
+						Capacity:      100,
+						UnknownFunc:   unknown.Get,
+						ReferenceFunc: ref.Get,
+						Size:          size,
+						Label:         "Storage",
+					})
+				})
+			}, testkit.WithSize(240, 80), testkit.WithMode(mode))
+			tt := h.Tester
 			group, ok := tt.AccessByRole(ui.RoleGroup, "Storage · —")
 			if !ok {
 				t.Fatalf("size=%d dark=%t: missing unknown group", size, dark)
@@ -133,15 +178,15 @@ func TestCapacityBarUnknownDashedDistinctFromZero(t *testing.T) {
 				t.Fatalf("size=%d dark=%t: unknown bar should draw a hollow dashed rail (dashes=%d gaps=%d)", size, dark, dashes, gaps)
 			}
 			// A known reference still has its own coordinate while use is unknown.
-			ref := 75.0
-			o.Reference = &ref
+			r75 := 75.0
+			ref.Set(&r75)
 			tt.Frame()
 			x := int(group.Bounds.X + group.Bounds.W*.75)
 			pixel := tt.Image().RGBAAt(x, mid)
 			if pixel.R != skin.Text.R || pixel.G != skin.Text.G || pixel.B != skin.Text.B {
 				t.Fatalf("size=%d dark=%t: unknown use hid its known reference: %v", size, dark, pixel)
 			}
-			o.Unknown = false
+			unknown.Set(false)
 			tt.Frame()
 			meterNode, ok := tt.AccessByRole(ui.RoleMeter, "Storage · 0.0%")
 			if !ok {
@@ -162,9 +207,10 @@ func TestCapacityReadingFooterDetailMetaAndCompactDensity(t *testing.T) {
 		Detail: "30% of 7-day cycle elapsed", Meta: "Resets in 4.9 days",
 		Bar: meter.CapacityBarOptions{Value: 95.8, Capacity: 100, Reference: &elapsed, Size: meter.CapacityBarCompact},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(360).Children(func() { meter.CapacityReading(c, o) })
-	}, 400, 120)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360)).Children(func() { meter.CapacityReading(o) })
+	}, testkit.WithSize(400, 120), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	bar, ok := tt.AccessByRole(ui.RoleMeter, "Weekly · 95.8% · Left 4.2%")
 	if !ok || bar.Bounds.H != 14 {
 		t.Fatalf("compact cycle reading lost slim lane height: %+v", bar)
@@ -191,9 +237,10 @@ func TestCapacityReadingVeryNarrowKeepsTextInItsLane(t *testing.T) {
 			Detail: "30% of 7-day cycle elapsed", Meta: "Resets in 4.9 days",
 			Bar: meter.CapacityBarOptions{Value: 65, Capacity: 100, Size: size},
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(96).Children(func() { meter.CapacityReading(c, o) })
-		}, 400, 140)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(96)).Children(func() { meter.CapacityReading(o) })
+		}, testkit.WithSize(400, 140), testkit.WithMode(theme.AppearanceLight))
+		tt := h.Tester
 		bar, ok := tt.AccessByRole(ui.RoleMeter, "Weekly storage · 65.0% · Remaining 123,456,789.0 GB")
 		if !ok || bar.Bounds.W != 96 {
 			t.Fatalf("size %d lost full native meter at constrained width: %+v", size, bar)

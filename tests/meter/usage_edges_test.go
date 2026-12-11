@@ -2,35 +2,44 @@ package meter_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	meterui "github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"testing"
 	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	meterui "github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestContextUsagePixelEdgesAndTinySpans(t *testing.T) {
 	for _, scale := range []float32{1, 1.25, 1.5, 2} {
 		for _, dark := range []bool{false, true} {
 			t.Run(fmt.Sprintf("scale-%g-dark-%t", scale, dark), func(t *testing.T) {
+				mode := theme.AppearanceLight
+				if dark {
+					mode = theme.AppearanceDark
+				}
 				values := []float64{43900, 15600, 54000, 3500, 400}
 				v := meterui.ContextSnapshot{Used: meterui.ContextAmount{Known: true, Amount: 117400}, Window: meterui.ContextAmount{Known: true, Amount: 786400}, Remaining: meterui.ContextAmount{Known: true, Amount: 636000}, CategoriesComparable: true}
 				for i, value := range values {
 					v.Categories = append(v.Categories, meterui.ContextCategory{ID: fmt.Sprint(i), Name: fmt.Sprint("Category ", i), Value: meterui.ContextAmount{Known: true, Amount: value}, Color: meterui.UsageColor(i)})
 				}
 				buffer := meterui.ContextAmount{Known: true, Amount: 33000}
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).Width(360).Padding(0.375).Background(c.Theme().Surface).Children(func() { meterui.ContextUsagePanel(c, v, meterui.ContextUsageOptions{Buffer: &buffer}) })
-				}, 500, 400)
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(360), s.Padding(0.375), s.Background(s.Palette.Surface)).Children(func() {
+						meterui.ContextUsagePanel(v, meterui.ContextUsageOptions{Buffer: &buffer})
+					})
+				}, testkit.WithSize(500, 400), testkit.WithMode(mode))
+				tt := h.Tester
 				tt.SetScale(scale)
 				tt.Advance(time.Second)
-				meter, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 14.9% · 117.4k / 786.4k")
+				mNode, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 14.9% · 117.4k / 786.4k")
 				if !ok {
 					t.Fatal("missing context track")
 				}
-				b := meter.Bounds
+				b := mNode.Bounds
 				img := tt.Image()
 				y := int((b.Y + b.H/2) * scale)
 				// Gutters reveal the summary band, not the outer card surface.

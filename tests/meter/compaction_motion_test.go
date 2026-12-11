@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -14,42 +16,45 @@ func TestCompactionMotionAvailability(t *testing.T) {
 	for _, form := range []string{"ring", "grid", "folded track", "busy button"} {
 		t.Run(form, func(t *testing.T) {
 			v := windowSnapshot(false)
-			s := meter.NewContextCapacityState(v)
-			open := form != "folded track"
-			o := windowOptions(&open)
+			st := meter.NewContextCapacityState(v)
+			open := ui.NewSignal(form != "folded track")
+			o := windowOptions(open)
 			o.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionRunning}
 			if form == "busy button" {
 				o.OnCompact = func() { t.Fatal("busy action activated") }
 			} else {
 				o.Compaction.Targets = []meter.ContextCompactionTarget{{CategoryID: "messages", Amount: 215000}}
 			}
-			var scroll ui.ScrollState
-			var disabled, lateDisabled, hidden bool
-			var handle ui.Handle
+			scroll := ui.NewScrollState()
+			disabled := ui.NewSignal(false)
+			lateDisabled := ui.NewSignal(false)
+			hidden := ui.NewSignal(false)
 			draws := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Scroll(c).Fill().TrackScroll(&scroll).Scrollbars(false).Children(func() {
-					ui.Column(c).Width(336).Shrink(0).Disabled(disabled).Hidden(hidden).Children(func() {
+			h := testkit.New(t, func() {
+				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Scrollbars(false).Children(func() {
+					col := ui.Column().Style(s.Width(336), s.NoShrink(true)).Disabled(disabled).Hidden(hidden)
+					col.Children(func() {
 						var control ui.Element
 						if form == "ring" {
-							control = meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{Compaction: o.Compaction})
+							control = meter.ContextCapacityWith(st, meter.ContextCapacityOptions{Compaction: o.Compaction})
 						} else {
-							control = meter.ContextWindow(c, v, o)
+							control = meter.ContextWindow(v, o)
 						}
-						control.Bind(&handle).Draw(func(*ui.Painter, ui.Rect) { draws++ })
-					}).Disabled(disabled || lateDisabled)
-					ui.Box(c).Height(600).Shrink(0)
+						control.Draw(func(*ui.Painter, ui.Rect) { draws++ })
+					})
+					col.Disabled(func() bool { return disabled.Get() || lateDisabled.Get() })
+					ui.Box().Style(s.Height(600), s.NoShrink(true))
 				})
-			}, 360, 520)
+			}, testkit.WithSize(360, 520), testkit.WithMode(theme.AppearanceLight))
+			tt := h.Tester
 			if draws == 0 {
 				t.Fatal("host drawing callback did not run")
 			}
 
 			check := func(state string, moving bool) {
 				t.Helper()
-				if tt.FramePending() != moving {
-					t.Fatalf("%s: pending frame = %v, want %v", state, tt.FramePending(), moving)
+				if hasPendingWork(tt) != moving {
+					t.Fatalf("%s: pending = %v, want %v (req=%v timers=%d anim=%v)", state, hasPendingWork(tt), moving, tt.FrameRequested(), tt.Timers(), tt.Animating())
 				}
 				before := bytes.Clone(tt.Image().Pix)
 				changed := false
@@ -57,21 +62,21 @@ func TestCompactionMotionAvailability(t *testing.T) {
 					tt.Advance(180 * time.Millisecond)
 					changed = changed || !bytes.Equal(before, tt.Image().Pix)
 				}
-				if changed != moving || tt.FramePending() != moving {
-					t.Fatalf("%s: pixels changed = %v, want %v", state, changed, moving)
+				if changed != moving || hasPendingWork(tt) != moving {
+					t.Fatalf("%s: pixels changed = %v, want %v (pending=%v)", state, changed, moving, hasPendingWork(tt))
 				}
 			}
 			check("visible", true)
-			disabled = true
+			disabled.Set(true)
 			tt.Frame()
 			check("disabled ancestor", false)
-			disabled = false
+			disabled.Set(false)
 			tt.Frame()
 			check("enabled", true)
-			lateDisabled = true
+			lateDisabled.Set(true)
 			tt.Frame()
 			check("disabled after children", false)
-			lateDisabled = false
+			lateDisabled.Set(false)
 			tt.Frame()
 			check("enabled after children", true)
 			tt.SetWindowActive(false)
@@ -79,19 +84,31 @@ func TestCompactionMotionAvailability(t *testing.T) {
 			tt.SetWindowActive(true)
 			check("active window", true)
 			tt.SetWindowHidden(true)
+			if form == "busy button" {
+				// PixelButton's summary glyph and pixel face schedule Painter.RepaintAfter(41ms);
+				// drain that single non-renewing SDK tail tick before asserting zero timers.
+				tt.Advance(60 * time.Millisecond)
+			}
 			check("hidden window", false)
 			tt.SetWindowHidden(false)
 			check("shown window", true)
-			hidden = true
+			hidden.Set(true)
 			tt.Frame()
+			if form == "busy button" {
+				// Drain PixelButton's single non-renewing Painter.RepaintAfter(41ms) tick.
+				tt.Advance(60 * time.Millisecond)
+			}
 			check("hidden ancestor", false)
-			hidden = false
+			hidden.Set(false)
 			tt.Frame()
 			check("shown ancestor", true)
-			scroll.Y = scroll.MaxY
+			scroll.ScrollTo(0, scroll.MaxY())
 			tt.Frame()
+			if form == "busy button" {
+				tt.Advance(60 * time.Millisecond)
+			}
 			check("scrolled out", false)
-			scroll.Y = 0
+			scroll.ScrollTo(0, 0)
 			tt.Frame()
 			check("scrolled in", true)
 		})
@@ -102,26 +119,27 @@ func TestContextWindowClippedTargetStopsFrames(t *testing.T) {
 	v := windowSnapshot(false)
 	o := windowOptions(nil)
 	o.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionRunning, Targets: []meter.ContextCompactionTarget{{CategoryID: "system", Amount: 12000}}}
-	var scroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Fill().Scrollbars(false).TrackScroll(&scroll).Children(func() {
-			meter.ContextWindow(c, v, o)
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Scrollbars(false).TrackScroll(scroll).Children(func() {
+			meter.ContextWindow(v, o)
 		})
-	}, 360, 150)
+	}, testkit.WithSize(360, 150), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	m, ok := tt.AccessByRole(ui.RoleMeter, "")
-	if !ok || !tt.FramePending() {
+	if !ok || !hasPendingWork(tt) {
 		t.Fatal("visible target did not animate")
 	}
 	// The affected cells occupy the first row. Leave the lower half of the
 	// grid on screen while clipping that row.
-	scroll.Y = m.Bounds.Y + m.Bounds.H/2
+	scroll.ScrollTo(0, m.Bounds.Y+m.Bounds.H/2)
 	tt.Frame()
-	if tt.FramePending() {
+	if hasPendingWork(tt) {
 		t.Fatal("cells above the viewport kept the visible half of the grid animating")
 	}
-	scroll.Y = 0
+	scroll.ScrollTo(0, 0)
 	tt.Frame()
-	if !tt.FramePending() {
+	if !hasPendingWork(tt) {
 		t.Fatal("scrolling the affected cells back into view did not resume their pulse")
 	}
 }
@@ -130,39 +148,41 @@ func TestContextWindowClippedBusyButtonStopsFrames(t *testing.T) {
 	o := windowOptions(nil)
 	o.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionRunning}
 	o.OnCompact = func() {}
-	height := float32(580)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Width(360).Height(height).Scrollbars(false).Children(func() {
-			meter.ContextWindow(c, windowSnapshot(false), o)
+	height := ui.NewSignal[float32](580)
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Width(360), s.Height(height.Get)).Scrollbars(false).Children(func() {
+			meter.ContextWindow(windowSnapshot(false), o)
 		})
-	}, 400, 600)
+	}, testkit.WithSize(400, 600), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	busy, ok := tt.AccessByRole(ui.RoleButton, "正在生成摘要")
-	if !ok || !tt.FramePending() {
+	if !ok || !hasPendingWork(tt) {
 		t.Fatal("visible busy button did not animate")
 	}
-	height = busy.Bounds.Y - 1
+	height.Set(busy.Bounds.Y - 1)
 	tt.Frame()
-	if tt.FramePending() {
+	if hasPendingWork(tt) {
 		t.Fatal("busy button just below the visible grid kept animating")
 	}
-	height = 580
+	height.Set(580)
 	tt.Frame()
-	if !tt.FramePending() {
+	if !hasPendingWork(tt) {
 		t.Fatal("revealing the busy button did not restart its animation")
 	}
 }
 
 func TestContextWindowDisabledGridInspection(t *testing.T) {
 	v := windowSnapshot(false)
-	open, categories := true, true
-	o := windowOptions(&open)
-	o.CategoriesExpanded = &categories
+	open := ui.NewSignal(true)
+	categories := ui.NewSignal(true)
+	o := windowOptions(open)
+	o.CategoriesExpanded = categories
 	o.OnCompact = func() { t.Fatal("disabled compact button invoked the host") }
-	disabled := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Width(360).Disabled(disabled).Children(func() { meter.ContextWindow(c, v, o) })
-	}, 420, 580)
+	disabled := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360)).Disabled(disabled).Children(func() { meter.ContextWindow(v, o) })
+	}, testkit.WithSize(420, 580), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 	m, ok := tt.AccessByRole(ui.RoleMeter, "")
 	if !ok {
 		t.Fatal("missing occupancy map")
@@ -171,40 +191,40 @@ func TestContextWindowDisabledGridInspection(t *testing.T) {
 	x, y := cell.X+cell.W/2, cell.Y+cell.H/2
 	const caption = "System · 12.0k"
 	tt.SetWindowActive(false)
-	tt.Move(x, y)
-	if !tt.HasText(caption) || tt.Cursor() != ui.CursorPointer {
+	tt.MoveTo(ui.Point{X: x, Y: y})
+	if !tt.HasText(caption) || tt.Cursor() != s.CursorPointer {
 		t.Fatal("inactive window lost hover inspection")
 	}
-	tt.ClickAt(x, y)
-	tt.Move(410, 570)
+	tt.ClickAt(ui.Point{X: x, Y: y})
+	tt.MoveTo(ui.Point{X: 410, Y: 570})
 	if !tt.HasText(caption) {
 		t.Fatal("map lost its click target while inactive")
 	}
 	tt.SetWindowActive(true)
 	tt.Key(0, ui.KeyEscape)
-	tt.Move(x, y)
-	disabled = true
+	tt.MoveTo(ui.Point{X: x, Y: y})
+	disabled.Set(true)
 	tt.Frame()
-	if tt.HasText(caption) || tt.Cursor() == ui.CursorPointer {
+	if tt.HasText(caption) || tt.Cursor() == s.CursorPointer {
 		t.Fatal("disabled map still offers pointer inspection")
 	}
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	for _, label := range []string{"上下文", "分类明细", "压缩上下文"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if !open || !categories {
+	if !open.Peek() || !categories.Peek() {
 		t.Fatal("disabled disclosure changed a host preference")
 	}
-	tt.Move(410, 570)
-	disabled = false
+	tt.MoveTo(ui.Point{X: 410, Y: 570})
+	disabled.Set(false)
 	tt.Frame()
 	if tt.HasText(caption) {
 		t.Fatal("click on disabled map pinned a category")
 	}
-	tt.ClickAt(x, y)
-	tt.Move(410, 570)
+	tt.ClickAt(ui.Point{X: x, Y: y})
+	tt.MoveTo(ui.Point{X: 410, Y: 570})
 	if !tt.HasText(caption) {
 		t.Fatal("enabled map did not resume click inspection")
 	}
@@ -212,29 +232,30 @@ func TestContextWindowDisabledGridInspection(t *testing.T) {
 
 func TestFoldedContextWindowClipsCompactionPrefix(t *testing.T) {
 	v := windowSnapshot(false)
-	open := false
-	o := windowOptions(&open)
+	open := ui.NewSignal(false)
+	o := windowOptions(open)
 	o.Compaction = meter.ContextCompaction{
 		Phase: meter.ContextCompactionRunning, Targets: []meter.ContextCompactionTarget{{CategoryID: "messages", Amount: 10000}},
 	}
-	var scroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.ScrollHorizontal(c).Fill().TrackScroll(&scroll).Scrollbars(false).Children(func() {
-			ui.Column(c).Width(420).Shrink(0).Children(func() { meter.ContextWindow(c, v, o) })
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Scrollbars(false).Children(func() {
+			ui.Column().Style(s.Width(420), s.NoShrink(true)).Children(func() { meter.ContextWindow(v, o) })
 		})
-	}, 150, 120)
-	if !tt.FramePending() {
+	}, testkit.WithSize(150, 120), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
+	if !hasPendingWork(tt) {
 		t.Fatal("visible compaction prefix did not pulse")
 	}
 	// The rest of Messages still fills the viewport beyond its short prefix.
-	scroll.X = 150
+	scroll.ScrollTo(150, 0)
 	tt.Frame()
-	if tt.FramePending() {
+	if hasPendingWork(tt) {
 		t.Fatal("clipped prefix kept the rest of its segment animating")
 	}
-	scroll.X = 0
+	scroll.ScrollTo(0, 0)
 	tt.Frame()
-	if !tt.FramePending() {
+	if !hasPendingWork(tt) {
 		t.Fatal("revealing the prefix did not restart its pulse")
 	}
 }
@@ -243,31 +264,33 @@ func TestContextWindowReceiptWakesOnlyVisibleAction(t *testing.T) {
 	for _, state := range []string{"visible", "compact disabled", "folded", "late disabled", "inactive", "clipped footer"} {
 		t.Run(state, func(t *testing.T) {
 			v := windowSnapshot(true)
-			open := state != "folded"
-			o := windowOptions(&open)
+			open := ui.NewSignal(state != "folded")
+			compaction := ui.NewSignalFunc(meter.ContextCompaction{}, nil)
+			o := windowOptions(open)
 			o.OnCompact = func() {}
 			o.CompactDisabled = state == "compact disabled"
-			builds := 0
-			height := 600
+			o.CompactionFunc = compaction.Get
+			height := float32(600)
 			if state == "clipped footer" {
 				height = 100
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				ui.Scroll(c).Fill().Children(func() {
-					meter.ContextWindow(c, v, o).Disabled(state == "late disabled")
+			h := testkit.New(t, func() {
+				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					meter.ContextWindow(v, o).Disabled(state == "late disabled")
 				})
-			}, 360, height)
+			}, testkit.WithSize(360, height), testkit.WithMode(theme.AppearanceLight))
+			tt := h.Tester
+			tt.Frame()
 			if state == "inactive" {
 				tt.SetWindowActive(false)
 			}
-			o.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionDone}
+			compaction.Set(meter.ContextCompaction{Phase: meter.ContextCompactionDone})
 			tt.Frame()
-			before := builds
+			woke := hasPendingWork(tt)
 			tt.Advance(time.Second)
 			wantWake := state == "visible" || state == "compact disabled"
-			if woke := builds != before; woke != wantWake || tt.FramePending() {
-				t.Fatalf("receipt expiry: builds %d -> %d, pending = %v", before, builds, tt.FramePending())
+			if woke != wantWake || hasPendingWork(tt) {
+				t.Fatalf("receipt expiry: woke=%v want=%v, settledPending=%v", woke, wantWake, hasPendingWork(tt))
 			}
 		})
 	}

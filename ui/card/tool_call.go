@@ -3,8 +3,10 @@ package card
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -74,7 +76,7 @@ func ToolIconTones() []ToolIconTone {
 	}
 }
 
-func toolIconColorFromTokens(tok theme.Tokens, tone ToolIconTone) ui.Color {
+func toolIconColorFromTokens(tok theme.Tokens, tone ToolIconTone) s.Color {
 	accent := tok.Accent
 	switch tone {
 	case ToolIconInspect:
@@ -95,27 +97,37 @@ func toolIconColorFromTokens(tok theme.Tokens, tone ToolIconTone) ui.Color {
 		// Keep moss a yellow-green distinct from execution green and sand.
 		return accent.Green.Mark.Mix(accent.Amber.Mark, .45)
 	default:
-		return ui.Color{}
+		return s.Color{}
 	}
 }
 
 // ToolIconColor returns a theme-aware vivid (100%) base tint for a ToolIconTone.
-func ToolIconColor(t *ui.Theme, tone ToolIconTone) ui.Color {
+func ToolIconColor(t *ui.Theme, tone ToolIconTone) s.Color {
 	if t == nil {
-		return ui.Color{}
+		return s.Color{}
 	}
 	return toolIconColorFromTokens(theme.TokensFor(t), tone)
 }
 
-// ToolIconTint resolves the category ink against the current appearance.
-func ToolIconTint(c *ui.Context, tone ToolIconTone, tint theme.Tint) ui.Color {
-	return toolIconTint(theme.TokensOf(c), tone, tint)
+// ToolIconTintForTokens resolves the category ink against tok without
+// accessing a window context.
+func ToolIconTintForTokens(tok theme.Tokens, tone ToolIconTone, tint theme.Tint) s.Color {
+	return toolIconTint(tok, tone, tint)
 }
 
-func toolIconTint(tok theme.Tokens, tone ToolIconTone, tint theme.Tint) ui.Color {
+// ToolIconTint resolves the category ink against the active window appearance,
+// or the default theme tokens when called outside a window.
+func ToolIconTint(tone ToolIconTone, tint theme.Tint) s.Color {
+	if currentContextOrNil() != nil {
+		return toolIconTint(*theme.TokensOf().Get(), tone, tint)
+	}
+	return toolIconTint(theme.TokensFor(nil), tone, tint)
+}
+
+func toolIconTint(tok theme.Tokens, tone ToolIconTone, tint theme.Tint) s.Color {
 	base := toolIconColorFromTokens(tok, tone)
 	if base.A == 0 {
-		return ui.Color{}
+		return s.Color{}
 	}
 	return tok.TintColor(base, tok.Text.Tertiary, tint)
 }
@@ -123,14 +135,12 @@ func toolIconTint(tok theme.Tokens, tone ToolIconTone, tint theme.Tint) ui.Color
 var (
 	toolCallHoverMotion   = ui.Animation{Duration: theme.DurationFast}
 	toolCallChevronMotion = ui.Animation{Duration: theme.DurationNormal, Ease: ui.CubicBezier(.22, .68, .28, 1)}
+	toolCallDetailMotion  = ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.CubicBezier(.22, .68, .28, 1)}
 )
 
-type toolCallLocal struct {
-	initialized bool
-}
-
 // ToolCallOptions describes a single invocation. All displayed strings are
-// caller-localized. Detail and Actions build synchronously on this frame.
+// caller-localized. Reactive *Func overrides take precedence over their static
+// counterparts and never fall back to static values when returning nil.
 // Busy enables a small activity marker; Attention tints a blocking pending
 // decision with warning emphasis; SoftAttention marks a deferrable or optional
 // pending decision with neutral card framing, a quiet neutral status pill, and
@@ -157,37 +167,68 @@ type toolCallLocal struct {
 // Attention and failure retain their theme colors.
 // Elapsed is formatted by the caller and can be omitted while unknown.
 type ToolCallOptions struct {
-	Name, Summary, Status, Elapsed string
+	// ExpandedFunc optionally supplies the disclosure signal reactively when
+	// non-nil, overriding the expanded argument passed to ToolCall or
+	// ToolCallHeader. Returning nil disables disclosure.
+	ExpandedFunc func() *ui.Signal[bool]
+
+	Name        string
+	NameFunc    func() string
+	Summary     string
+	SummaryFunc func() string
+	Status      string
+	StatusFunc  func() string
+	Elapsed     string
+	ElapsedFunc func() string
+
 	// CompactStatus optionally provides a complete shorter status label used on
 	// narrow rows when full Status would clip or crowd the header. Hover text
 	// and accessible labels always retain the full Status.
-	CompactStatus string
+	CompactStatus     string
+	CompactStatusFunc func() string
 	// ExpandedSummary replaces the visible header summary while reading the detail.
 	// The disclosure keeps the original summary in its accessible name.
-	ExpandedSummary string
+	ExpandedSummary     string
+	ExpandedSummaryFunc func() string
 	// OnOpenSummary, when non-nil, renders the visible summary text as an
 	// independently clickable, keyboard-focusable link-toned target while
 	// keeping the rest of the header row as the disclosure trigger.
-	OnOpenSummary func()
+	OnOpenSummary     func()
+	OnOpenSummaryFunc func() func()
 	// OpenSummaryLabel optionally supplies the accessible label and hover
 	// tooltip for the clickable summary target when OnOpenSummary is set.
 	// When empty, the visible summary text is used.
-	OpenSummaryLabel string
+	OpenSummaryLabel     string
+	OpenSummaryLabelFunc func() string
 	// DiffStats optionally displays read-only inline addition and deletion
 	// counts immediately beside the summary text.
-	DiffStats *ToolCallDiffStats
+	DiffStats     *ToolCallDiffStats
+	DiffStatsFunc func() *ToolCallDiffStats
 	// TrailingAction optionally mounts a compact icon button in place over the
 	// settled status-dot slot, revealed on header hover or keyboard focus while
 	// keeping resting rows aligned as a single quiet column of status dots
 	// without shifting layout.
-	TrailingAction *ToolCallAction
+	TrailingAction     *ToolCallAction
+	TrailingActionFunc func() *ToolCallAction
 	// HeaderMetadata renders passive information before the fixed status and disclosure slots.
-	HeaderMetadata         func()
-	NameWidth              float32
-	Icon, StatusIcon       *ui.SVG
-	IconColor, StatusColor ui.Color
-	IconTone               ToolIconTone
-	IconTint               theme.Tint
+	HeaderMetadata     func()
+	HeaderMetadataFunc func() func()
+
+	NameWidth       float32
+	NameWidthFunc   func() float32
+	Icon            *ui.SVG
+	IconFunc        func() *ui.SVG
+	StatusIcon      *ui.SVG
+	StatusIconFunc  func() *ui.SVG
+	IconColor       s.Color
+	IconColorFunc   func() s.Color
+	StatusColor     s.Color
+	StatusColorFunc func() s.Color
+	IconTone        ToolIconTone
+	IconToneFunc    func() ToolIconTone
+	IconTint        theme.Tint
+	IconTintFunc    func() theme.Tint
+
 	// BusyIconAccent switches the leading tool icon to the info running accent
 	// whenever the header renders active running visuals (Busy is true, excluding
 	// RetryField's neutral wait treatment and expanded ToolGroup headers whose
@@ -195,29 +236,56 @@ type ToolCallOptions struct {
 	// (the default), a non-zero IconColor keeps its category tint while running,
 	// while monochrome icons (zero IconColor) still use the info accent.
 	// Attention and Failed always retain their status tints.
-	BusyIconAccent                                    bool
-	Busy, Attention, SoftAttention, Failed, Succeeded bool
-	HideStatusText                                    bool
+	BusyIconAccent     bool
+	BusyIconAccentFunc func() bool
+	Busy               bool
+	BusyFunc           func() bool
+	Attention          bool
+	AttentionFunc      func() bool
+	SoftAttention      bool
+	SoftAttentionFunc  func() bool
+	Failed             bool
+	FailedFunc         func() bool
+	Succeeded          bool
+	SucceededFunc      func() bool
+	HideStatusText     bool
+	HideStatusTextFunc func() bool
 	// AttentionFrame applies warning framing while preserving the header execution status.
-	AttentionFrame bool
+	AttentionFrame     bool
+	AttentionFrameFunc func() bool
 	// ActivityMarkerOnly suppresses the ordinary animated outline around a
 	// running call. The status spinner still identifies the active row.
-	ActivityMarkerOnly bool
+	ActivityMarkerOnly     bool
+	ActivityMarkerOnlyFunc func() bool
+	// Disabled makes the card and its interactive slots unavailable.
+	Disabled     bool
+	DisabledFunc func() bool
 	// ReduceMotion disables animated transitions on this invocation in
 	// addition to the system reduce-motion preference.
-	ReduceMotion bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
 	// CompactionField gives the disclosure the pixel surface used for context compaction.
-	CompactionField bool
+	CompactionField     bool
+	CompactionFieldFunc func() bool
 	// RecapBeam gives a generating conversation recap a narrow light along the lower header edge.
-	RecapBeam bool
+	RecapBeam     bool
+	RecapBeamFunc func() bool
 	// RetryField paints a continuous neutral pixel sweep across the busy header.
-	RetryField bool
+	RetryField     bool
+	RetryFieldFunc func() bool
 	// Style controls resting framing for settled rows (ToolCallQuiet default).
-	Style                       ToolCallStyle
-	Detail, Actions, ResultMark func()
+	Style     ToolCallStyle
+	StyleFunc func() ToolCallStyle
+
+	Detail         func()
+	DetailFunc     func() func()
+	Actions        func()
+	ActionsFunc    func() func()
+	ResultMark     func()
+	ResultMarkFunc func() func()
 }
 
-func resolveCallSurfaceColor(tok theme.Tokens, role cardcore.CallSurfaceRole) ui.Color {
+func resolveCallSurfaceColor(tok theme.Tokens, role cardcore.CallSurfaceRole) s.Color {
 	switch role {
 	case cardcore.SurfaceSubtle:
 		return tok.Surface.Subtle
@@ -228,11 +296,11 @@ func resolveCallSurfaceColor(tok theme.Tokens, role cardcore.CallSurfaceRole) ui
 	case cardcore.SurfaceDanger:
 		return tok.Status.Danger.Surface
 	default:
-		return ui.Color{}
+		return s.Color{}
 	}
 }
 
-func resolveCallBorderColor(tok theme.Tokens, role cardcore.CallBorderRole) ui.Color {
+func resolveCallBorderColor(tok theme.Tokens, role cardcore.CallBorderRole) s.Color {
 	switch role {
 	case cardcore.BorderHairline:
 		return tok.Border.Hairline
@@ -245,113 +313,362 @@ func resolveCallBorderColor(tok theme.Tokens, role cardcore.CallBorderRole) ui.C
 	case cardcore.BorderDanger:
 		return tok.Status.Danger.Border
 	default:
-		return ui.Color{}
+		return s.Color{}
 	}
 }
 
 // ToolCall renders one disclosure row. Keep expanded with the invocation so
 // streaming content and result updates preserve the reader's choice. Actions
 // stay visible while folded. The caller owns execution, timing and approvals.
-func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	showingDetail := o.Detail != nil && (expanded == nil || *expanded)
-	root := ui.Column(c).FillWidth().MinWidth(0).Radius(tok.Radius.Card).Role(ui.RoleGroup)
-	activity := watchToolCallMotion(c, root, o.ReduceMotion)
-	framePlan := cardcore.ResolveCallFrame(cardcore.CallFrameInput{
-		Style:              cardcore.CallStyle(o.Style),
-		Busy:               o.Busy,
-		SoftAttention:      o.SoftAttention,
-		Attention:          o.Attention,
-		AttentionFrame:     o.AttentionFrame,
-		Failed:             o.Failed,
-		CompactionField:    o.CompactionField,
-		RecapBeam:          o.RecapBeam,
-		RetryField:         o.RetryField,
-		ActivityMarkerOnly: o.ActivityMarkerOnly,
-		HasDetail:          o.Detail != nil,
-		ShowingDetail:      showingDetail,
-		HasActions:         o.Actions != nil,
-		Hovered:            root.Hovered(),
-		Disabled:           root.IsDisabled(),
-		StrokeElevation:    tok.Traits.StrokeElevation,
-	})
-	fill := resolveCallSurfaceColor(tok, framePlan.Fill)
-	edge := resolveCallBorderColor(tok, framePlan.Edge)
-	divider := resolveCallBorderColor(tok, framePlan.Divider)
-	switch {
-	case framePlan.CompositeOverBase:
-		fill = theme.Composite(fill, tok.Surface.Base)
-	case framePlan.CompositeOverCanvas:
-		fill = theme.Composite(fill, tok.Surface.Canvas)
-	}
-	fill = tok.RestingSurface(fill)
-	root.Background(fill).Border(theme.BorderWidthBase, edge)
-	if framePlan.ShowShadow {
-		tok.Shadow.Subtle.Apply(root)
-	}
-	if framePlan.ShowActivityOutline {
-		toolCallActivity(c, root, tok, false, activity)
-	} else if framePlan.OLEDState != cardcore.OLEDNone {
-		state := theme.OLEDFrameRest
-		switch framePlan.OLEDState {
-		case cardcore.OLEDFocus:
-			state = theme.OLEDFrameFocus
-		case cardcore.OLEDHover:
-			state = theme.OLEDFrameHover
-		}
-		tok.ApplyOLEDFrame(root, tok.Radius.Card, state)
-	}
-	local := ui.Local(root, "tool-call-local", func() toolCallLocal { return toolCallLocal{} })
-	animateDetail := local.initialized && !activity.paused()
-	local.initialized = true
-	var disclosure *bool
-	if o.Detail != nil {
-		disclosure = expanded
-	}
-	return root.Children(func() {
-		row, _, escapeFn := toolCallHeader(c.Key("head"), root, ui.Element{}, disclosure, o, -1, toolHeadLayout{}, tok, activity)
-		// Keep the pixel field’s paint callback on the header.
-		if o.RetryField || o.CompactionField {
-			row = ui.Element{}
-		}
-		activity.observe(c, root, row)
+func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
+	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
 
-		if o.Detail != nil {
-			// Keep the clipped slot mounted across frames so body enters under
-			// an existing parent and triggers its 160 ms reveal transition.
-			detail := ui.Column(c.Key("detail")).FillWidth().MinWidth(0).Clip()
-			if showingDetail {
-				detail.BorderWidth(1, 0, 0, 0).BorderColor(divider).Background(tok.Surface.Inset).Padding(10, 12, 12)
-				if o.Actions == nil {
-					inner := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
-					detail.Radius(0, 0, inner, inner)
-				}
-				detail.Children(func() {
-					body := ui.Column(c.Key("body")).FillWidth().MinWidth(0).Gap(8)
-					if animateDetail {
-						body.Transition(ui.ElementTransition{
-							Duration: 160 * time.Millisecond,
-							Ease:     ui.CubicBezier(.22, .68, .28, 1),
-							Enter:    &ui.Motion{Y: -3, Opacity: .25},
-						})
-					}
-					body.Children(o.Detail)
-				})
-				if disclosure != nil && escapeFn != nil {
-					c.OnShortcut(0, ui.KeyEscape, escapeFn)
-				}
-			}
+	var (
+		rawExpandedVersioned ui.Reader[versionedOwner[*ui.Signal[bool]]]
+		rawExpandedReader    ui.Reader[*ui.Signal[bool]]
+		actionOwnerVersioned ui.Reader[versionedOwner[actionOwnerKey]]
+	)
+	if o.ExpandedFunc != nil {
+		rawExpandedVersioned = newVersionedOwner(o.ExpandedFunc)
+		rawExpandedReader = ui.NewMemo(func() *ui.Signal[bool] { return rawExpandedVersioned.Get().val })
+		actionOwnerVersioned = newVersionedOwner(func() actionOwnerKey {
+			return actionOwnerKey{exp: rawExpandedVersioned.Get().val}
+		})
+	} else {
+		rawExpandedVersioned = staticVersionedOwner(expanded)
+		rawExpandedReader = ui.NewSignal(expanded)
+		actionOwnerVersioned = staticVersionedOwner(actionOwnerKey{exp: expanded})
+	}
+
+	readDetail, detailDyn := optSlotFunc(o.Detail, o.DetailFunc)
+	readActions, actionsDyn := optSlotFunc(o.Actions, o.ActionsFunc)
+	readStyle, _ := optToolCallStyle(o.Style, o.StyleFunc)
+	readBusy, _ := optBool(o.Busy, o.BusyFunc)
+	readSoftAttention, _ := optBool(o.SoftAttention, o.SoftAttentionFunc)
+	readAttention, _ := optBool(o.Attention, o.AttentionFunc)
+	readAttentionFrame, _ := optBool(o.AttentionFrame, o.AttentionFrameFunc)
+	readFailed, _ := optBool(o.Failed, o.FailedFunc)
+	readCompactionField, _ := optBool(o.CompactionField, o.CompactionFieldFunc)
+	readRecapBeam, _ := optBool(o.RecapBeam, o.RecapBeamFunc)
+	readRetryField, _ := optBool(o.RetryField, o.RetryFieldFunc)
+	readActivityMarkerOnly, _ := optBool(o.ActivityMarkerOnly, o.ActivityMarkerOnlyFunc)
+	readOwnDisabled, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+
+	// Disclosure is enabled only while Detail is available.
+	disclosureVersioned := newVersionedOwner(func() *ui.Signal[bool] {
+		if readDetail().fn == nil {
+			return nil
 		}
-		if o.Actions != nil {
-			c.Key("actions")
-			inner := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
-			actions := ui.Row(c).FillWidth().Wrap().Justify(ui.End).Gap(6).Radius(0, 0, inner, inner)
-			if showingDetail {
-				actions.BorderWidth(1, 0, 0, 0).BorderColor(divider).Padding(8, 12, 10)
-			} else {
-				actions.Padding(4, 10, 8)
-			}
-			actions.Children(o.Actions)
+		return rawExpandedVersioned.Get().val
+	})
+	disclosureReader := ui.NewMemo(func() *ui.Signal[bool] {
+		return disclosureVersioned.Get().val
+	})
+	showingDetailMemo := ui.NewMemo(func() bool {
+		if readDetail().fn == nil {
+			return false
+		}
+		exp := rawExpandedReader.Get()
+		return exp == nil || exp.Get()
+	})
+
+	root := ui.Column().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+	).Role(ui.RoleGroup)
+	if disOptDyn {
+		root.AccessDisabled(readOwnDisabled)
+	} else if o.Disabled {
+		root.AccessDisabled(true)
+	}
+
+	probe := attachHostProbe(root, nil)
+	tokens := probe.Tokens()
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+	inView := root.InView(ui.InViewOptions{})
+	ambientPace := motion.PaceOf(motion.CadenceAmbient)
+	interactivePace := motion.PaceOf(motion.CadenceInteractive)
+
+	ownDisReader := ui.NewMemo(readOwnDisabled)
+	syncDisabled := func() bool {
+		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled()
+	}
+
+	env := toolCallActivityEnv{
+		c:               c,
+		tokens:          tokens,
+		reduced:         reduced,
+		ownDisabled:     ownDisReader,
+		syncDisabled:    syncDisabled,
+		inView:          inView,
+		winHidden:       winHidden,
+		winActive:       winActive,
+		ambientPace:     ambientPace,
+		interactivePace: interactivePace,
+	}
+
+	rootHovered := ui.NewSignal(false).OwnedWrite()
+	root.OnHover(func(in bool) {
+		if alive && rootHovered.Peek() != in {
+			rootHovered.Set(in)
 		}
 	})
+
+	framePlanMemo := ui.NewMemo(func() cardcore.CallFramePlan {
+		tok := tokens.Get()
+		return cardcore.ResolveCallFrame(cardcore.CallFrameInput{
+			Style:              cardcore.CallStyle(readStyle()),
+			Busy:               readBusy(),
+			SoftAttention:      readSoftAttention(),
+			Attention:          readAttention(),
+			AttentionFrame:     readAttentionFrame(),
+			Failed:             readFailed(),
+			CompactionField:    readCompactionField(),
+			RecapBeam:          readRecapBeam(),
+			RetryField:         readRetryField(),
+			ActivityMarkerOnly: readActivityMarkerOnly(),
+			HasDetail:          readDetail().fn != nil,
+			ShowingDetail:      showingDetailMemo.Get(),
+			HasActions:         readActions().fn != nil,
+			Hovered:            rootHovered.Get(),
+			Disabled:           ownDisReader.Get(),
+			StrokeElevation:    tok.Traits.StrokeElevation,
+		})
+	})
+
+	root.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		fp := framePlanMemo.Get()
+		fill := resolveCallSurfaceColor(*tok, fp.Fill)
+		edge := resolveCallBorderColor(*tok, fp.Edge)
+		switch {
+		case fp.CompositeOverBase:
+			fill = theme.Composite(fill, tok.Surface.Base)
+		case fp.CompositeOverCanvas:
+			fill = theme.Composite(fill, tok.Surface.Canvas)
+		}
+		fill = tok.RestingSurface(fill)
+
+		var attrs []s.Attr
+		if !fp.ShowActivityOutline && fp.OLEDState != cardcore.OLEDNone {
+			state := theme.OLEDFrameRest
+			switch fp.OLEDState {
+			case cardcore.OLEDFocus:
+				state = theme.OLEDFrameFocus
+			case cardcore.OLEDHover:
+				state = theme.OLEDFrameHover
+			}
+			attrs = append(attrs, tok.OLEDFrameStyle(tok.Radius.Card, state))
+		} else {
+			attrs = append(attrs,
+				s.Radius(tok.Radius.Card),
+				s.Background(fill),
+				s.BorderWidth(theme.BorderWidthBase),
+				s.BorderColor(edge),
+			)
+			if fp.ShowShadow {
+				attrs = append(attrs, tok.Shadow.Subtle.Attr())
+			} else {
+				attrs = append(attrs, s.Shadow(s.BoxShadow{}))
+			}
+		}
+		return s.Of(attrs...)
+	}))
+
+	showOutlineMemo := ui.NewMemo(func() bool {
+		return framePlanMemo.Get().ShowActivityOutline
+	})
+	mountToolCallActivityOutline(root, showOutlineMemo, false, env)
+
+	var headTrigger ui.Element
+	root.OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Mods != 0 || ev.Key != ui.KeyEscape {
+			return false
+		}
+		if syncDisabled() || winHidden.Peek() {
+			return false
+		}
+		exp := ui.Untrack(disclosureReader.Get)
+		if exp == nil || !ui.Untrack(showingDetailMemo.Get) || !exp.Peek() {
+			return false
+		}
+		exp.Set(false)
+		if headTrigger.Valid() {
+			headTrigger.Focus()
+		}
+		return true
+	})
+
+	mounted := false
+	hasStaticOrDynamicDetail := o.Detail != nil || o.DetailFunc != nil
+	hasStaticOrDynamicActions := o.Actions != nil || o.ActionsFunc != nil
+
+	root.Children(func() {
+		frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
+		if disOptDyn {
+			frame.Disabled(readOwnDisabled)
+		} else if o.Disabled {
+			frame.Disabled(true)
+		}
+		frame.Children(func() {
+			_, headTrigger = buildToolCallHeader(toolCallHeaderParams{
+				hasStateOwner:        true,
+				activityOnParent:     false,
+				expandedReader:       disclosureReader,
+				expandedVersioned:    disclosureVersioned,
+				actionOwnerVersioned: actionOwnerVersioned,
+				canEverDisclose:      (expanded != nil || o.ExpandedFunc != nil) && hasStaticOrDynamicDetail,
+				o:                    o,
+				env:                  env,
+				ownDisabled:          readOwnDisabled,
+				disOptDyn:            disOptDyn,
+			})
+
+			if hasStaticOrDynamicDetail {
+				detail := ui.Column().Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.Overflow(s.Clip),
+					s.Dynamic(func() s.Attr {
+						if !showingDetailMemo.Get() {
+							return s.Of(s.BorderWidth(0), s.Padding(0), s.Background(s.Transparent), s.Radius(0))
+						}
+						tok := tokens.Get()
+						fp := framePlanMemo.Get()
+						divider := resolveCallBorderColor(*tok, fp.Divider)
+						radAttr := s.Radius(0)
+						if readActions().fn == nil {
+							innerR := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
+							radAttr = s.Radius(0, 0, innerR, innerR)
+						}
+						return s.Of(
+							s.BorderWidth(1, 0, 0, 0),
+							s.BorderColor(divider),
+							s.Background(tok.Surface.Inset),
+							s.Padding(10, 12, 12),
+							radAttr,
+						)
+					}),
+				)
+
+				detail.Children(func() {
+					ui.Show(showingDetailMemo.Get, func() {
+						initP := float32(1)
+						pendingEnter := false
+						if mounted && !env.reduced.Peek() && !env.syncDisabled() && !winHidden.Peek() {
+							initP = 0
+							if !winActive.Peek() {
+								pendingEnter = true
+							}
+						}
+						enterAnim := ui.NewAnimated(initP, toolCallDetailMotion)
+						ui.OnCleanup(enterAnim.Stop)
+						bodyAlive := true
+						ui.OnCleanup(func() { bodyAlive = false })
+						enterDisWatch := newSyncDisableWatcher(
+							&bodyAlive,
+							func() bool { return pendingEnter || !ui.Untrack(enterAnim.Settled) },
+							env.syncDisabled,
+							func() {
+								pendingEnter = false
+								snapAnimated(enterAnim, 1)
+							},
+						)
+						if initP == 0 && !pendingEnter {
+							enterAnim.Animate(1, toolCallDetailMotion)
+							enterDisWatch.Start()
+						}
+						type enterWatchIn struct {
+							reduced bool
+							dis     bool
+							hidden  bool
+							active  bool
+						}
+						ui.Watch(func() enterWatchIn {
+							return enterWatchIn{
+								reduced: env.reduced.Get(),
+								dis:     ownDisReader.Get(),
+								hidden:  winHidden.Get(),
+								active:  winActive.Get(),
+							}
+						}, func(in, _ enterWatchIn) {
+							if !bodyAlive {
+								return
+							}
+							if in.reduced || in.dis || in.hidden || env.syncDisabled() {
+								pendingEnter = false
+								snapAnimated(enterAnim, 1)
+								return
+							}
+							if pendingEnter && in.active {
+								pendingEnter = false
+								enterAnim.Animate(1, toolCallDetailMotion)
+								enterDisWatch.Start()
+							}
+						})
+						body := ui.Column().Style(
+							s.Width(s.Fill),
+							s.MinWidth(0),
+							s.Gap(8),
+							ui.LivePose(func() s.Transform {
+								p := enterAnim.Get()
+								if p >= 1 {
+									return s.Transform{}
+								}
+								return s.Transform{Y: -3 * (1 - p)}
+							}),
+							ui.LiveOpacity(func() float32 {
+								p := enterAnim.Get()
+								if p >= 1 {
+									return 1
+								}
+								return 0.25 + 0.75*p
+							}),
+						)
+						body.Children(func() {
+							mountVersionedSlot(readDetail, detailDyn)
+						})
+					})
+				})
+			}
+
+			if hasStaticOrDynamicActions {
+				actions := ui.Row().Style(
+					s.Width(s.Fill),
+					s.Wrap(true),
+					s.Justify(s.End),
+					s.Gap(6),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						innerR := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
+						if showingDetailMemo.Get() {
+							fp := framePlanMemo.Get()
+							divider := resolveCallBorderColor(*tok, fp.Divider)
+							return s.Of(
+								s.Radius(0, 0, innerR, innerR),
+								s.BorderWidth(1, 0, 0, 0),
+								s.BorderColor(divider),
+								s.Padding(8, 12, 10),
+							)
+						}
+						return s.Of(
+							s.Radius(0, 0, innerR, innerR),
+							s.BorderWidth(0),
+							s.Padding(4, 10, 8),
+						)
+					}),
+				).Hidden(func() bool { return readActions().fn == nil })
+				actions.Children(func() {
+					mountVersionedSlot(readActions, actionsDyn)
+				})
+			}
+		})
+	})
+
+	mounted = true
+	return root
 }

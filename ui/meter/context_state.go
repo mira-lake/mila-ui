@@ -2,7 +2,9 @@ package meter
 
 import (
 	"slices"
+	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 )
@@ -29,7 +31,7 @@ type ContextAmount struct {
 type ContextCategory struct {
 	ID, Name, Percent string
 	Value             ContextAmount
-	Color             ui.Color
+	Color             s.Color
 	Readable          bool
 }
 
@@ -64,45 +66,150 @@ type ContextRead struct {
 
 // ContextCapacityState belongs to one original object/window. Retain it while
 // hidden. Updates preserve category disclosure; disposal belongs to the host.
-// No Context or Element is retained.
+// No Context or Element is retained. A zero ContextCapacityState is safe to use
+// outside a window and initializes its reactive signals lazily.
 type ContextCapacityState struct {
-	snapshot    ContextSnapshot
-	core        metercore.ContextStateCore
-	anchor      ui.Handle
-	focusedRead ui.Handle
+	mu             sync.Mutex
+	snapshot       ContextSnapshot
+	core           metercore.ContextStateCore
+	snapSig        *ui.Signal[ContextSnapshot]
+	openSig        *ui.Signal[bool]
+	expandedSig    *ui.Signal[bool]
+	refGenSig      *ui.Signal[uint64]
+	anchorFocusSig *ui.Signal[bool]
 }
 
-// NewContextCapacityState initializes once outside rendering.
+// NewContextCapacityState initializes once outside rendering. Safe to call
+// outside an active window.
 func NewContextCapacityState(snapshot ContextSnapshot) *ContextCapacityState {
-	snapshot.Categories = slices.Clone(snapshot.Categories)
+	snap := cloneContextSnapshot(snapshot)
 	return &ContextCapacityState{
-		snapshot: snapshot,
-		core:     metercore.ContextStateCore{Ref: toCoreRef(snapshot.Ref)},
+		snapshot:       snap,
+		core:           metercore.ContextStateCore{Ref: toCoreRef(snap.Ref)},
+		snapSig:        ui.NewSignalFunc(snap, nil),
+		openSig:        ui.NewSignal(false),
+		expandedSig:    ui.NewSignal(false),
+		refGenSig:      ui.NewSignal[uint64](0),
+		anchorFocusSig: ui.NewSignal(false),
 	}
 }
 
-// Snapshot returns a detached value, including detached categories.
-func (s *ContextCapacityState) Snapshot() ContextSnapshot {
-	v := s.snapshot
-	v.Categories = slices.Clone(v.Categories)
-	return v
+func (st *ContextCapacityState) ensureSnapSigLocked() *ui.Signal[ContextSnapshot] {
+	if st.snapSig == nil {
+		st.snapSig = ui.NewSignalFunc(cloneContextSnapshot(st.snapshot), nil)
+	}
+	return st.snapSig
 }
 
-// Update replaces observations on the owning UI thread, normally through the
-// original Window.Update. expected must still be current, and the original
-// program/session/window cannot change. The host additionally rejects obsolete
-// source revisions and requests before publishing. No selection is consulted.
-func (s *ContextCapacityState) Update(expected ContextRef, next ContextSnapshot) bool {
-	if !s.core.Update(toCoreRef(expected), toCoreRef(next.Ref)) {
+func (st *ContextCapacityState) ensureOpenSigLocked() *ui.Signal[bool] {
+	if st.openSig == nil {
+		st.openSig = ui.NewSignal(st.core.Open)
+	}
+	return st.openSig
+}
+
+func (st *ContextCapacityState) ensureExpandedSigLocked() *ui.Signal[bool] {
+	if st.expandedSig == nil {
+		st.expandedSig = ui.NewSignal(st.core.Expanded)
+	}
+	return st.expandedSig
+}
+
+func (st *ContextCapacityState) ensureRefGenSigLocked() *ui.Signal[uint64] {
+	if st.refGenSig == nil {
+		st.refGenSig = ui.NewSignal(st.core.RefGen)
+	}
+	return st.refGenSig
+}
+
+func (st *ContextCapacityState) ensureAnchorFocusSigLocked() *ui.Signal[bool] {
+	if st.anchorFocusSig == nil {
+		st.anchorFocusSig = ui.NewSignal(false)
+	}
+	return st.anchorFocusSig
+}
+
+func (st *ContextCapacityState) ensureSnapSig() *ui.Signal[ContextSnapshot] {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.ensureSnapSigLocked()
+}
+
+func (st *ContextCapacityState) ensureOpenSig() *ui.Signal[bool] {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.ensureOpenSigLocked()
+}
+
+func (st *ContextCapacityState) ensureExpandedSig() *ui.Signal[bool] {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.ensureExpandedSigLocked()
+}
+
+func (st *ContextCapacityState) ensureRefGenSig() *ui.Signal[uint64] {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.ensureRefGenSigLocked()
+}
+
+func (st *ContextCapacityState) ensureAnchorFocusSig() *ui.Signal[bool] {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.ensureAnchorFocusSigLocked()
+}
+
+// Snapshot returns a detached value, including detached categories, and
+// registers a reactive dependency on the first tracked read. Safe on nil or
+// outside a window.
+func (st *ContextCapacityState) Snapshot() ContextSnapshot {
+	if st == nil {
+		return ContextSnapshot{}
+	}
+	return cloneContextSnapshot(st.ensureSnapSig().Get())
+}
+
+// Update replaces observations on the owning UI thread. expected must still be
+// current, and the original program/session/window cannot change. The host
+// additionally rejects obsolete source revisions and requests before publishing.
+// No selection is consulted. Safe on nil or outside a window.
+func (st *ContextCapacityState) Update(expected ContextRef, next ContextSnapshot) bool {
+	if st == nil {
 		return false
 	}
-	next.Categories = slices.Clone(next.Categories)
-	s.snapshot = next
+	st.mu.Lock()
+	if !st.core.Update(toCoreRef(expected), toCoreRef(next.Ref)) {
+		st.mu.Unlock()
+		return false
+	}
+	cloned := cloneContextSnapshot(next)
+	st.snapshot = cloned
+	refGen := st.core.RefGen
+	snapSig := st.ensureSnapSigLocked()
+	refGenSig := st.ensureRefGenSigLocked()
+	st.mu.Unlock()
+
+	snapSig.Set(cloned)
+	if refGenSig.Peek() != refGen {
+		refGenSig.Set(refGen)
+	}
 	return true
 }
 
 // Close dismisses only local presentation, preserving disclosure preference.
-func (s *ContextCapacityState) Close() { s.core.Close() }
+// Safe on nil or outside a window.
+func (st *ContextCapacityState) Close() {
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	st.core.Close()
+	openSig := st.ensureOpenSigLocked()
+	st.mu.Unlock()
+	if openSig.Peek() {
+		openSig.Set(false)
+	}
+}
 
 // ContextRatio returns used capacity divided by the window capacity.
 // The boolean is false for unknown, non-finite or invalid amounts. Valid ratios
@@ -111,14 +218,81 @@ func ContextRatio(v ContextSnapshot) (float64, bool) {
 	return metercore.ContextRatio(toCoreAmount(v.Used), toCoreAmount(v.Window))
 }
 
-// Open reports whether the capacity popover is currently open.
-func (s *ContextCapacityState) Open() bool { return s.core.Open }
+// Open reports whether the capacity popover is currently open and registers a
+// reactive dependency on the first tracked read. Safe on nil or outside a window.
+func (st *ContextCapacityState) Open() bool {
+	if st == nil {
+		return false
+	}
+	return st.ensureOpenSig().Get()
+}
 
-// Expanded reports whether category details are currently expanded inside the popover.
-func (s *ContextCapacityState) Expanded() bool { return s.core.Expanded }
+// SetOpen updates whether the capacity popover is open. Safe on nil or outside
+// a window.
+func (st *ContextCapacityState) SetOpen(open bool) {
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	st.core.Open = open
+	openSig := st.ensureOpenSigLocked()
+	st.mu.Unlock()
+	if openSig.Peek() != open {
+		openSig.Set(open)
+	}
+}
 
-// AnchorFocused reports whether focus currently resides on the capacity trigger button.
-func (s *ContextCapacityState) AnchorFocused(c *ui.Context) bool { return s.anchor.Focused(c) }
+// Expanded reports whether category details are currently expanded inside the
+// popover and registers a reactive dependency on the first tracked read. Safe
+// on nil or outside a window.
+func (st *ContextCapacityState) Expanded() bool {
+	if st == nil {
+		return false
+	}
+	return st.ensureExpandedSig().Get()
+}
+
+// SetExpanded updates whether category details are expanded inside the popover.
+// Safe on nil or outside a window.
+func (st *ContextCapacityState) SetExpanded(expanded bool) {
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	st.core.Expanded = expanded
+	expSig := st.ensureExpandedSigLocked()
+	st.mu.Unlock()
+	if expSig.Peek() != expanded {
+		expSig.Set(expanded)
+	}
+}
+
+// AnchorFocused reports whether focus currently resides on the capacity trigger
+// button and registers a reactive dependency on the first tracked read. Safe on
+// nil or outside a window.
+func (st *ContextCapacityState) AnchorFocused() bool {
+	if st == nil {
+		return false
+	}
+	return st.ensureAnchorFocusSig().Get()
+}
+
+func (st *ContextCapacityState) setAnchorFocused(focused bool) {
+	if st == nil {
+		return
+	}
+	sig := st.ensureAnchorFocusSig()
+	if sig.Peek() != focused {
+		sig.Set(focused)
+	}
+}
+
+func (st *ContextCapacityState) refGen() uint64 {
+	if st == nil {
+		return 0
+	}
+	return st.ensureRefGenSig().Get()
+}
 
 func toCoreRef(r ContextRef) metercore.ContextRef {
 	return metercore.ContextRef{
@@ -194,3 +368,6 @@ func toCoreCompactionTargets(targets []ContextCompactionTarget, dst []metercore.
 	}
 	return dst
 }
+
+// Keep unused slices import satisfied when future helpers need it.
+var _ = slices.Clone[[]ContextCategory]

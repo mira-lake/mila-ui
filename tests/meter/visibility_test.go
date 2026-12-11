@@ -4,49 +4,55 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestContextPercentUpdatesJustBeyondClip(t *testing.T) {
-	v := windowSnapshot(false)
-	y := float32(0)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(140, 32).Clip().Children(func() {
-			meter.ContextPercent(c, v).Absolute().Top(y)
+	v := ui.NewSignalFunc(windowSnapshot(false), nil)
+	y := ui.NewSignal[float32](0)
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(140), s.Height(32), s.Overflow(s.Clip)).Children(func() {
+			meter.ContextPercent(v).Style(s.Position(s.Absolute), s.Top(y.Get))
 		})
-	}, 300, 160)
-	y = 33
+	}, testkit.WithSize(300, 160), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
+	y.Set(33)
 	tt.Frame()
-	v = windowSnapshot(true)
+	v.Set(windowSnapshot(true))
 	tt.Frame()
-	if tt.FramePending() {
+	if hasPendingWork(tt) {
 		t.Fatal("fully clipped percentage started rolling")
 	}
-	y = 0
+	y.Set(0)
 	tt.Frame()
-	if tt.FramePending() || !tt.HasText("25.7%") {
+	if hasPendingWork(tt) || !tt.HasText("25.7%") {
 		t.Fatal("returning to view did not present the current percentage at rest")
 	}
-	v = windowSnapshot(false)
+	v.Set(windowSnapshot(false))
 	tt.Frame()
-	if !tt.FramePending() {
+	if !hasPendingWork(tt) {
 		t.Fatal("visible percentage did not resume rolling on the next change")
 	}
 }
 
 func TestUsageMeterPinnedHighlightSurvivesClipping(t *testing.T) {
 	o := usageMotionOptions()
-	var scroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			ui.Button(c, "Outside")
-			ui.Scroll(c).Fill().TrackScroll(&scroll).Scrollbars(false).Children(func() {
-				ui.Column(c).FillWidth().Shrink(0).Children(func() { meter.UsageMeter(c, o) })
-				ui.Box(c).Height(400).Shrink(0)
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Button("Outside")
+			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(0)).TrackScroll(scroll).Scrollbars(false).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() { meter.UsageMeter(o) })
+				ui.Box().Style(s.Height(400), s.NoShrink(true))
 			})
 		})
-	}, 420, 240)
+	}, testkit.WithSize(420, 240), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
+	tt.Frame()
 	node, ok := tt.AccessByRole(ui.RoleMeter, "")
 	if !ok {
 		t.Fatal("missing usage track")
@@ -59,20 +65,20 @@ func TestUsageMeterPinnedHighlightSurvivesClipping(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tt.Move(419, 239)
+	tt.MoveTo(ui.Point{X: 419, Y: 239})
 	tt.Advance(time.Second)
 	pinned := usagePixel(tt.Image(), x, y)
 	if initial == pinned || !tt.HasText("Documents · 占额度 40.0%") {
 		t.Fatal("pin did not dim the other segment")
 	}
-	scroll.Y = scroll.MaxY
+	scroll.ScrollTo(0, scroll.MaxY())
 	tt.Frame()
-	if tt.FramePending() || usagePixel(tt.Image(), x, y) == pinned {
+	if hasPendingWork(tt) || usagePixel(tt.Image(), x, y) == pinned {
 		t.Fatal("pinned track did not scroll out of view at rest")
 	}
-	scroll.Y = 0
+	scroll.ScrollTo(0, 0)
 	tt.Frame()
-	if tt.FramePending() || usagePixel(tt.Image(), x, y) != pinned || !tt.HasText("Documents · 占额度 40.0%") {
+	if hasPendingWork(tt) || usagePixel(tt.Image(), x, y) != pinned || !tt.HasText("Documents · 占额度 40.0%") {
 		t.Fatal("pinned highlight did not return at its settled opacity")
 	}
 }
@@ -80,67 +86,77 @@ func TestUsageMeterPinnedHighlightSurvivesClipping(t *testing.T) {
 func TestMeterUpdatesSettleWhileUnavailable(t *testing.T) {
 	for _, form := range []string{"ring", "percent", "window", "usage", "context usage", "bar", "reading", "capacity reading"} {
 		t.Run(form, func(t *testing.T) {
-			var disabled, lateDisabled, updated bool
-			var scroll ui.ScrollState
+			disabled := ui.NewSignal(false)
+			lateDisabled := ui.NewSignal(false)
+			updated := ui.NewSignal(false)
+			scroll := ui.NewScrollState()
 			initial, next := windowSnapshot(false), windowSnapshot(true)
-			tt := ui.NewTester(func(c *ui.Context) {
-				v := initial
-				if updated {
-					v = next
+			snapFn := func() meter.ContextSnapshot {
+				if updated.Get() {
+					return next
 				}
-				ui.Scroll(c).Fill().TrackScroll(&scroll).Scrollbars(false).Children(func() {
-					ui.Column(c).FillWidth().Shrink(0).Disabled(disabled).Children(func() {
+				return initial
+			}
+			usedFn := func() float64 { return snapFn().Used.Amount }
+			winFn := func() float64 { return snapFn().Window.Amount }
+			h := testkit.New(t, func() {
+				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Scrollbars(false).Children(func() {
+					col := ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Disabled(disabled)
+					col.Children(func() {
 						switch form {
 						case "ring":
-							meter.ContextRing(c, v)
+							meter.ContextRing(snapFn)
 						case "percent":
-							meter.ContextPercent(c, v)
+							meter.ContextPercent(snapFn)
 						case "window":
-							meter.ContextWindow(c, v, meter.ContextWindowOptions{})
+							meter.ContextWindow(snapFn, meter.ContextWindowOptions{})
 						case "usage":
-							meter.UsageMeter(c, meter.UsageMeterOptions{Used: v.Used.Amount, Limit: v.Window.Amount})
+							meter.UsageMeter(meter.UsageMeterOptions{UsedFunc: usedFn, LimitFunc: winFn})
 						case "context usage":
-							meter.ContextUsage(c, v, nil)
+							meter.ContextUsage(snapFn, nil)
 						case "reading":
-							meter.ReadingRow(c, meter.ReadingRowOptions{Bar: meter.CapacityBarOptions{Value: v.Used.Amount, Capacity: v.Window.Amount}})
+							meter.ReadingRow(meter.ReadingRowOptions{Bar: meter.CapacityBarOptions{ValueFunc: usedFn, CapacityFunc: winFn}})
 						case "bar":
-							meter.CapacityBar(c, meter.CapacityBarOptions{Value: v.Used.Amount, Capacity: v.Window.Amount})
+							meter.CapacityBar(meter.CapacityBarOptions{ValueFunc: usedFn, CapacityFunc: winFn})
 						case "capacity reading":
-							meter.CapacityReading(c, meter.CapacityReadingOptions{Bar: meter.CapacityBarOptions{Value: v.Used.Amount, Capacity: v.Window.Amount}})
+							meter.CapacityReading(meter.CapacityReadingOptions{Bar: meter.CapacityBarOptions{ValueFunc: usedFn, CapacityFunc: winFn}})
 						}
-					}).Disabled(disabled || lateDisabled)
-					ui.Box(c).Height(600).Shrink(0)
+					})
+					col.Disabled(func() bool { return disabled.Get() || lateDisabled.Get() })
+					ui.Box().Style(s.Height(600), s.NoShrink(true))
 				})
-			}, 360, 500)
+			}, testkit.WithSize(360, 500), testkit.WithMode(theme.AppearanceLight))
+			tt := h.Tester
+			tt.Frame()
 			change := func(state string, moving bool) {
 				t.Helper()
-				updated = !updated
+				updated.Set(!updated.Peek())
 				tt.Frame()
-				if tt.FramePending() != moving {
-					t.Fatalf("%s update: pending = %v, want %v", state, tt.FramePending(), moving)
+				if hasPendingWork(tt) != moving {
+					t.Fatalf("%s update: pending = %v, want %v (req=%v timers=%d anim=%v)", state, hasPendingWork(tt), moving, tt.FrameRequested(), tt.Timers(), tt.Animating())
 				}
 			}
 			checkSettled := func(state string) {
 				t.Helper()
-				if tt.FramePending() {
-					t.Fatalf("%s retained a transition", state)
+				if hasPendingWork(tt) {
+					t.Fatalf("%s retained a transition (req=%v timers=%d anim=%v)", state, tt.FrameRequested(), tt.Timers(), tt.Animating())
 				}
 			}
 			change("visible", true)
 			tt.Advance(50 * time.Millisecond)
-			disabled = true
+			disabled.Set(true)
 			tt.Frame()
 			checkSettled("disabled mid-transition")
 			change("disabled", false)
-			disabled = false
+			disabled.Set(false)
 			tt.Frame()
 			checkSettled("enabled")
 			change("enabled", true)
-			lateDisabled = true
+			lateDisabled.Set(true)
 			tt.Frame()
 			checkSettled("disabled after children")
 			change("disabled after children", false)
-			lateDisabled = false
+			lateDisabled.Set(false)
 			tt.Frame()
 			checkSettled("enabled after children")
 			change("enabled after children", true)
@@ -153,10 +169,10 @@ func TestMeterUpdatesSettleWhileUnavailable(t *testing.T) {
 			change("hidden", false)
 			tt.SetWindowHidden(false)
 			checkSettled("shown")
-			scroll.Y = scroll.MaxY
+			scroll.ScrollTo(0, scroll.MaxY())
 			tt.Frame()
 			change("offscreen", false)
-			scroll.Y = 0
+			scroll.ScrollTo(0, 0)
 			tt.Frame()
 			checkSettled("back in view")
 			change("back in view", true)
