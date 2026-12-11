@@ -5,24 +5,25 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestFitInk(t *testing.T) {
-	white, black := ui.RGB(255, 255, 255), ui.RGB(0, 0, 0)
-	blue := ui.Hex("#71c1f7")
+	white, black := s.RGB(255, 255, 255), s.RGB(0, 0, 0)
+	blue := s.Hex("#71c1f7")
 	for _, tc := range []struct {
 		name                          string
-		preferred, backdrop, fallback ui.Color
+		preferred, backdrop, fallback s.Color
 		floor                         float64
-		want                          ui.Color
+		want                          s.Color
 	}{
 		{"passing alpha preserved", black.Alpha(.9), white, black, 4.5, black.Alpha(.9)},
 		{"weak alpha repaired", black.Alpha(.1), white, black, 4.5, black},
-		{"hue preserved", blue, white, black, 4.5, ui.Color{}},
-		{"fallback endpoint", blue, white, ui.Hex("#405267"), 4.5, ui.Color{}},
-		{"unreachable floor", blue, ui.Hex("#777777"), black, 7, black},
+		{"hue preserved", blue, white, black, 4.5, s.Color{}},
+		{"fallback endpoint", blue, white, s.Hex("#405267"), 4.5, s.Color{}},
+		{"unreachable floor", blue, s.Hex("#777777"), black, 7, black},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := FitInk(tc.preferred, tc.backdrop, tc.floor, tc.fallback)
@@ -38,9 +39,9 @@ func TestFitInk(t *testing.T) {
 }
 
 func TestFitAnimatedInk(t *testing.T) {
-	off, on := ui.Hex("#d4e2ef"), ui.Hex("#202d3c")
-	dark, light := ui.RGB(0, 0, 0), ui.RGB(255, 255, 255)
-	for _, tc := range []struct{ surface, want ui.Color }{{dark, off}, {light, on}} {
+	off, on := s.Hex("#d4e2ef"), s.Hex("#202d3c")
+	dark, light := s.RGB(0, 0, 0), s.RGB(255, 255, 255)
+	for _, tc := range []struct{ surface, want s.Color }{{dark, off}, {light, on}} {
 		if got := FitAnimatedInk(tc.surface, off, on, 4.5); got != tc.want {
 			t.Errorf("FitAnimatedInk on %v = %v, want %v", tc.surface, got, tc.want)
 		}
@@ -59,7 +60,8 @@ func TestFitAnimatedInk(t *testing.T) {
 	}
 }
 
-func TestApplyInverseFloating(t *testing.T) {
+func TestInverseFloatingStyle(t *testing.T) {
+	ui.TakeTurn(t)
 	for _, tc := range []struct {
 		name        string
 		mode        theme.AppearanceMode
@@ -77,21 +79,31 @@ func TestApplyInverseFloating(t *testing.T) {
 			} else if ratio := theme.ContrastRatio(tok.Surface.Inverse, tok.Surface.Canvas); ratio < theme.ContrastNonText {
 				t.Fatalf("inverse face contrast = %.2f:1", ratio)
 			}
-			render := func(style func(ui.Element)) *ui.Tester {
-				return ui.NewTester(func(c *ui.Context) {
-					ui.Box(c).Fill().Background(tok.Surface.Canvas).Center().Children(func() {
-						el := ui.Box(c).Size(60, 36).Center().Children(func() { ui.Text(c, "Ink") })
-						style(el)
+			render := func(attr s.Attr) *ui.Tester {
+				return ui.NewTester(func() {
+					ui.Box().Style(s.Size(s.Fill), s.Background(tok.Surface.Canvas), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Box().Style(s.Size(60, 36), s.Align(s.Center), s.Justify(s.Center), attr).Children(func() {
+							ui.Text("Ink")
+						})
 					})
 				}, 100, 72)
 			}
-			got := render(func(el ui.Element) { ApplyInverseFloating(tok, el) }).Image()
-			want := render(func(el ui.Element) {
-				tok.Shadow.Card.Apply(el.Background(tok.Surface.Inverse).TextColor(tok.Text.OnInverse))
-				if tc.lowContrast {
-					el.Border(theme.BorderWidthBase, tok.Border.Floating)
-				}
-			}).Image()
+			gotTester := render(InverseFloatingStyle(tok))
+			defer gotTester.Close()
+			got := gotTester.Image()
+
+			wantBorder := s.Attr{}
+			if tc.lowContrast {
+				wantBorder = s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Floating))
+			}
+			wantTester := render(s.Of(
+				s.Background(tok.Surface.Inverse),
+				s.TextColor(tok.Text.OnInverse),
+				tok.Shadow.Card.Attr(),
+				wantBorder,
+			))
+			defer wantTester.Close()
+			want := wantTester.Image()
 			if !bytes.Equal(got.Pix, want.Pix) {
 				t.Fatal("inverse floating paint differs from its paired face, ink, shadow, and border")
 			}
@@ -103,12 +115,14 @@ func TestApplyInverseFloating(t *testing.T) {
 }
 
 func TestTransparentGradientStopKeepsHue(t *testing.T) {
-	red, white := ui.RGB(255, 0, 0), ui.RGB(255, 255, 255)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(white).Children(func() {
-			ui.Box(c).Fill().LinearGradient(ui.LinearGradient{From: red, To: ui.Transparent, Angle: 90})
+	ui.TakeTurn(t)
+	red, white := s.RGB(255, 0, 0), s.RGB(255, 255, 255)
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Size(s.Fill), s.Background(white)).Children(func() {
+			ui.Box().Style(s.Size(s.Fill), ui.GradientFill(ui.LinearGradient{From: red, To: s.Transparent, Angle: 90}))
 		})
 	}, 101, 20)
+	t.Cleanup(tt.Close)
 	img := tt.Image()
 	// Halfway across, premultiplied alpha blends pure red at half opacity.
 	// Interpolating the transparent endpoint's RGB would instead darken red.

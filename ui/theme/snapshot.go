@@ -3,6 +3,7 @@ package theme
 import (
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,36 +21,36 @@ type snapshotEntry[K comparable] struct {
 
 type snapshotCache[K comparable] struct {
 	mu          sync.Mutex
-	entries     [4]snapshotEntry[K]
+	entries     [16]snapshotEntry[K]
 	count, next int
 }
 
-func (s *snapshotCache[K]) entry(key *K, resolve func(*K) Tokens) *snapshotEntry[K] {
-	for i := range s.count {
-		e := &s.entries[i]
+func (c *snapshotCache[K]) entry(key *K, resolve func(*K) Tokens) *snapshotEntry[K] {
+	for i := range c.count {
+		e := &c.entries[i]
 		if e.key == *key {
 			return e
 		}
 	}
-	e := &s.entries[s.next]
-	s.next = (s.next + 1) % len(s.entries)
-	s.count = min(s.count+1, len(s.entries))
+	e := &c.entries[c.next]
+	c.next = (c.next + 1) % len(c.entries)
+	c.count = min(c.count+1, len(c.entries))
 	e.key = *key
 	e.value = resolve(&e.key)
 	e.frozen = nil
 	return e
 }
 
-func (s *snapshotCache[K]) value(key *K, resolve func(*K) Tokens) Tokens {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.entry(key, resolve).value
+func (c *snapshotCache[K]) value(key *K, resolve func(*K) Tokens) Tokens {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.entry(key, resolve).value
 }
 
-func (s *snapshotCache[K]) snapshot(key *K, resolve func(*K) Tokens) *tokenSnapshot[K] {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	e := s.entry(key, resolve)
+func (c *snapshotCache[K]) snapshot(key *K, resolve func(*K) Tokens) *tokenSnapshot[K] {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.entry(key, resolve)
 	if e.frozen == nil {
 		frozen := e.tokenSnapshot
 		e.frozen = &frozen
@@ -57,54 +58,73 @@ func (s *snapshotCache[K]) snapshot(key *K, resolve func(*K) Tokens) *tokenSnaps
 	return e.frozen
 }
 
-// Each window retains its recent snapshots across passes. Other windows may
-// replace entries in the shared cache without displacing this working set.
-type windowSnapshots[K comparable] struct {
-	recent [4]*tokenSnapshot[K]
-	next   int
+type nativeKey struct {
+	theme              ui.Theme
+	forceHighContrast  bool
+	reduceTransparency bool
 }
 
-func (w *windowSnapshots[K]) lookup(key *K, cache *snapshotCache[K], resolve func(*K) Tokens) *Tokens {
-	for i, snapshot := range w.recent {
-		if snapshot != nil && snapshot.key == *key {
-			if w.next == i {
-				w.next = (i + 1) % len(w.recent)
-			}
-			return &snapshot.value
-		}
-	}
-	snapshot := cache.snapshot(key, resolve)
-	w.recent[w.next] = snapshot
-	w.next = (w.next + 1) % len(w.recent)
-	return &snapshot.value
+type optionsKey struct {
+	options            AppearanceOptions
+	reduceTransparency bool
 }
 
 var (
 	nativeSnapshots     snapshotCache[ui.Theme]
+	nativePrefSnapshots snapshotCache[nativeKey]
 	appearanceSnapshots snapshotCache[appearanceKey]
+	optionsSnapshots    snapshotCache[optionsKey]
 )
 
 type appearanceKey struct {
-	theme   ui.Theme
-	options AppearanceOptions
-	overlay ui.Color
-	editor  diffPalette
+	theme              ui.Theme
+	options            AppearanceOptions
+	overlay            s.Color
+	editor             diffPalette
+	reduceTransparency bool
 }
 
 func (a *Appearance) snapshotKey(reduceTransparency bool) appearanceKey {
 	overlay := a.Overlay
 	if reduceTransparency {
-		if overlay == (ui.Color{}) {
+		if !overlay.IsSet() || overlay == s.Transparent {
 			overlay = overlaySurfaceColor(a.Theme)
 		}
-		overlay.A = 255
+		overlay = WithAlpha8(overlay, 255)
 	}
-	return appearanceKey{theme: *a.Theme, options: a.Options, overlay: overlay, editor: editorDiffPalette(a.Editor)}
+	return appearanceKey{
+		theme:              *a.Theme,
+		options:            a.Options,
+		overlay:            overlay,
+		editor:             editorDiffPalette(a.Editor),
+		reduceTransparency: reduceTransparency,
+	}
 }
 
 func (key *appearanceKey) resolve() Tokens {
 	t := &key.theme
 	mode := ModeOf(t)
 	o := key.options
-	return buildTokens(t, o.preset(mode), mode, o.HighContrast, key.overlay, key.editor, o)
+	return buildTokens(t, o.preset(mode), mode, o.HighContrast, key.reduceTransparency, key.overlay, key.editor, o)
+}
+
+func normalizeOptions(o AppearanceOptions) AppearanceOptions {
+	o.Mode = o.Mode.normalized()
+	o.Radius = RadiusTokensFor(o.Radius).Style
+	o.Typography = o.Typography.normalized()
+	if o.Accent.A != 0 {
+		o.Accent = s.RGB(o.Accent.R, o.Accent.G, o.Accent.B)
+	} else {
+		o.Accent = s.Color{}
+	}
+	if o.Tint.IsSet() {
+		o.Tint = TintAmount(o.Tint.Amount(DefaultTintAmount))
+	}
+	return o
+}
+
+func (key *optionsKey) resolve() Tokens {
+	app := NewAppearance(key.options)
+	ak := app.snapshotKey(key.reduceTransparency)
+	return ak.resolve()
 }

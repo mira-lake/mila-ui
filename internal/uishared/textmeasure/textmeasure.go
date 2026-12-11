@@ -1,7 +1,10 @@
 // Package textmeasure caches single-line text widths measured through MyGo.
 package textmeasure
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // DefaultCap is the default maximum number of entries retained by a Table
 // before it clears and refills.
@@ -12,25 +15,59 @@ type Key struct {
 	Text     string
 	Font     string
 	Size     float32
-	Weight   int
+	Weight   s.Weight
 	Italic   bool
 	Features string
 	Tracking float32
-	Lang     string
 }
 
-// Span converts k into the MyGo rich-text span passed to Context.MeasureText.
+// Attr converts k's typography fields into a style.Attr suitable for
+// Context.ShapeText and ui.Span.Style.
+func (k Key) Attr() s.Attr {
+	var attrs [6]s.Attr
+	n := 0
+	if k.Font != "" {
+		attrs[n] = s.Font(k.Font)
+		n++
+	}
+	if k.Size > 0 {
+		attrs[n] = s.FontSize(k.Size)
+		n++
+	}
+	if k.Weight > 0 {
+		attrs[n] = s.FontWeight(k.Weight)
+		n++
+	}
+	if k.Italic {
+		attrs[n] = s.Italic(true)
+		n++
+	}
+	if k.Features != "" {
+		attrs[n] = s.FontFeatures(k.Features)
+		n++
+	}
+	if k.Tracking != 0 {
+		attrs[n] = s.LetterSpacing(k.Tracking)
+		n++
+	}
+	return s.Of(attrs[:n]...)
+}
+
+// Span converts k into a MyGo rich-text span.
 func (k Key) Span() ui.Span {
 	return ui.Span{
-		Text:          k.Text,
-		Font:          k.Font,
-		Size:          k.Size,
-		Weight:        k.Weight,
-		Italic:        k.Italic,
-		Features:      k.Features,
-		LetterSpacing: k.Tracking,
-		Lang:          k.Lang,
+		Text:  k.Text,
+		Style: k.Attr(),
 	}
+}
+
+// MeasureWidth shapes key once in the current window and returns its intrinsic
+// single-line width without caching, honoring the active theme subtree's font
+// and size when key omits them.
+func MeasureWidth(key Key) float32 {
+	c := ui.Current()
+	_, eff := resolveMeasurement(c, key)
+	return measureContext(c, eff)
 }
 
 type envKey struct {
@@ -48,7 +85,10 @@ func (e envKey) hasNaN() bool {
 	return e.zoom != e.zoom || e.fontSize != e.fontSize
 }
 
-func contextEnv(c *ui.Context) envKey {
+func resolveMeasurement(c *ui.Context, key Key) (envKey, Key) {
+	if c == nil {
+		return envKey{}, key
+	}
 	env := envKey{
 		locale: c.Locale(),
 		zoom:   c.Zoom(),
@@ -57,12 +97,25 @@ func contextEnv(c *ui.Context) envKey {
 		env.font = t.Font
 		env.fontSize = t.FontSize
 	}
-	return env
+	eff := key
+	if eff.Font == "" {
+		eff.Font = env.font
+	}
+	if eff.Size == 0 {
+		eff.Size = env.fontSize
+	}
+	return env, eff
 }
 
 func measureContext(c *ui.Context, key Key) float32 {
-	w, _ := c.MeasureText(0, key.Span())
-	return w
+	if c == nil {
+		return 0
+	}
+	layout := c.ShapeText(key.Text, key.Attr(), 0)
+	if layout == nil {
+		return 0
+	}
+	return layout.Width
 }
 
 // Single caches the most recent measured width in an inline struct with no map
@@ -74,40 +127,46 @@ type Single struct {
 	width float32
 }
 
-// Measure returns the intrinsic single-line width of key in c, reusing the
-// cached width when key and the window typography environment are unchanged.
-func (s *Single) Measure(c *ui.Context, key Key) float32 {
-	return s.measure(c, key, measureContext)
+// Measure returns the intrinsic single-line width of key in the current window,
+// reusing the cached width when key and the typography environment are unchanged.
+func (m *Single) Measure(key Key) float32 {
+	return m.MeasureIn(ui.Current(), key)
 }
 
-func (s *Single) measure(c *ui.Context, key Key, fn func(*ui.Context, Key) float32) float32 {
+// MeasureIn returns the intrinsic single-line width of key in c, reusing the
+// cached width when key and the window typography environment are unchanged.
+func (m *Single) MeasureIn(c *ui.Context, key Key) float32 {
+	return m.measure(c, key, measureContext)
+}
+
+func (m *Single) measure(c *ui.Context, key Key, fn func(*ui.Context, Key) float32) float32 {
 	if c == nil {
 		return 0
 	}
-	if s == nil {
-		return fn(c, key)
+	env, eff := resolveMeasurement(c, key)
+	if m == nil {
+		return fn(c, eff)
 	}
-	env := contextEnv(c)
-	if key.hasNaN() || env.hasNaN() {
-		return fn(c, key)
+	if eff.hasNaN() || env.hasNaN() {
+		return fn(c, eff)
 	}
-	if s.valid && s.env == env && s.key == key {
-		return s.width
+	if m.valid && m.env == env && m.key == eff {
+		return m.width
 	}
-	w := fn(c, key)
-	s.valid = true
-	s.env = env
-	s.key = key
-	s.width = w
+	w := fn(c, eff)
+	m.valid = true
+	m.env = env
+	m.key = eff
+	m.width = w
 	return w
 }
 
 // Reset discards the cached measurement.
-func (s *Single) Reset() {
-	if s == nil {
+func (m *Single) Reset() {
+	if m == nil {
 		return
 	}
-	*s = Single{}
+	*m = Single{}
 }
 
 // Table caches single-line measured widths in a bounded map. When the table
@@ -131,9 +190,15 @@ func (t *Table) limit() int {
 	return DefaultCap
 }
 
-// Measure returns the intrinsic single-line width of key in c, caching up to
+// Measure returns the intrinsic single-line width of key in the current window,
+// caching up to the table's capacity for the current typography environment.
+func (t *Table) Measure(key Key) float32 {
+	return t.MeasureIn(ui.Current(), key)
+}
+
+// MeasureIn returns the intrinsic single-line width of key in c, caching up to
 // the table's capacity for the current window typography environment.
-func (t *Table) Measure(c *ui.Context, key Key) float32 {
+func (t *Table) MeasureIn(c *ui.Context, key Key) float32 {
 	return t.measure(c, key, measureContext)
 }
 
@@ -141,12 +206,12 @@ func (t *Table) measure(c *ui.Context, key Key, fn func(*ui.Context, Key) float3
 	if c == nil {
 		return 0
 	}
+	env, eff := resolveMeasurement(c, key)
 	if t == nil {
-		return fn(c, key)
+		return fn(c, eff)
 	}
-	env := contextEnv(c)
-	if key.hasNaN() || env.hasNaN() {
-		return fn(c, key)
+	if eff.hasNaN() || env.hasNaN() {
+		return fn(c, eff)
 	}
 	limit := t.limit()
 	if !t.hasEnv || t.env != env {
@@ -155,7 +220,7 @@ func (t *Table) measure(c *ui.Context, key Key, fn func(*ui.Context, Key) float3
 		clear(t.entries)
 	} else if len(t.entries) > limit {
 		clear(t.entries)
-	} else if w, ok := t.entries[key]; ok {
+	} else if w, ok := t.entries[eff]; ok {
 		return w
 	}
 	if t.entries == nil {
@@ -163,8 +228,8 @@ func (t *Table) measure(c *ui.Context, key Key, fn func(*ui.Context, Key) float3
 	} else if len(t.entries) >= limit {
 		clear(t.entries)
 	}
-	w := fn(c, key)
-	t.entries[key] = w
+	w := fn(c, eff)
+	t.entries[eff] = w
 	return w
 }
 

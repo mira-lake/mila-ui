@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,33 +39,38 @@ func TestArcHead(t *testing.T) {
 func BenchmarkTransparentArc(b *testing.B) {
 	b.ReportAllocs()
 	measured := false
-	ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(20, 20).Draw(func(p *ui.Painter, r ui.Rect) {
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Size(20)).Draw(func(p *ui.Painter, r ui.Rect) {
 			if measured {
 				return
 			}
 			measured = true
 			for b.Loop() {
-				PaintArc(p, r, ui.Color{R: 7}, ui.Transparent, 0)
+				PaintArc(p, r, s.RGBA(7, 0, 0, 0), s.Transparent, 0)
 			}
 		})
 	}, 32, 32)
+	defer tt.Close()
 }
 
 func TestPaintArcRejectsInvalidGeometry(t *testing.T) {
+	ui.TakeTurn(t)
 	base := ui.Rect{X: 4, Y: 5, W: 20, H: 20}
 	testPaint := func(t *testing.T, rect ui.Rect, head float64) {
 		t.Helper()
 		paint := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Fill().Background(ui.Hex("#333333")).DrawOver(func(p *ui.Painter, _ ui.Rect) {
+		var box ui.Element
+		tt := ui.NewTester(func() {
+			box = ui.Box().Style(s.Size(s.Fill), s.Background(s.Hex("#333333"))).DrawOver(func(p *ui.Painter, _ ui.Rect) {
 				if paint {
-					PaintArc(p, rect, ui.Hex("#ffffff"), ui.Hex("#ff0000"), head)
+					PaintArc(p, rect, s.Hex("#ffffff"), s.Hex("#ff0000"), head)
 				}
 			})
 		}, 32, 32)
+		defer tt.Close()
 		before := tt.Image()
 		paint = true
+		box.Repaint()
 		tt.Frame()
 		if changed := !bytes.Equal(before.Pix, tt.Image().Pix); changed != (rect == base && head == 0) {
 			t.Errorf("paint changed pixels = %t for rect %+v, head %v", changed, rect, head)
@@ -103,14 +109,16 @@ func TestPaintArcRejectsInvalidGeometry(t *testing.T) {
 }
 
 func TestInsetTrackPreservesFractionalPixelSnapping(t *testing.T) {
+	ui.TakeTurn(t)
 	box := ui.Rect{X: 15.4, Y: 15.4, W: 20, H: 20}
-	track := ui.Hex("#ff0000")
+	track := s.Hex("#ff0000")
 	render := func(draw func(*ui.Painter)) []byte {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Fill().DrawOver(func(p *ui.Painter, _ ui.Rect) { draw(p) })
+		tt := ui.NewTester(func() {
+			ui.Box().Style(s.Size(s.Fill)).DrawOver(func(p *ui.Painter, _ ui.Rect) { draw(p) })
 		}, 48, 48)
+		defer tt.Close()
 		tt.SetScale(1.25)
-		return tt.Image().Pix
+		return append([]byte(nil), tt.Image().Pix...)
 	}
 	diameter := box.W
 	stroke := diameter * .075
@@ -123,16 +131,16 @@ func TestInsetTrackPreservesFractionalPixelSnapping(t *testing.T) {
 	var tracks [2][]byte
 	for i, tc := range []struct {
 		name  string
-		paint func(*ui.Painter, ui.Rect, ui.Color, ui.Color, float64)
+		paint func(*ui.Painter, ui.Rect, s.Color, s.Color, float64)
 		rect  ui.Rect
 	}{{"centered", PaintArc, centered}, {"inset", PaintArcWithInsetTrack, insetRect}} {
-		paint := func(track ui.Color) []byte {
-			return render(func(p *ui.Painter) { tc.paint(p, box, ui.Color{R: 7}, track, 0) })
+		paint := func(track s.Color) []byte {
+			return render(func(p *ui.Painter) { tc.paint(p, box, s.RGBA(7, 0, 0, 0), track, 0) })
 		}
-		if !bytes.Equal(paint(ui.Transparent), empty) {
+		if !bytes.Equal(paint(s.Transparent), empty) {
 			t.Errorf("%s: transparent ink and track changed the image", tc.name)
 		}
-		want := render(func(p *ui.Painter) { p.Stroke(tc.rect, track, size/2, stroke) })
+		want := render(func(p *ui.Painter) { p.Border(tc.rect, track, stroke, size/2) })
 		tracks[i] = paint(track)
 		if bytes.Equal(want, empty) || !bytes.Equal(tracks[i], want) {
 			t.Errorf("%s: transparent arc differs from the visible track alone", tc.name)

@@ -3,7 +3,7 @@ module github.com/mira-lake/mila-ui
 go 1.27.4
 
 require (
-	github.com/egoist/mygo v0.10.0
+	github.com/egoist/mygo v1.0.0-beta.10
 	github.com/go-text/typesetting v0.3.5
 	github.com/sergi/go-diff v1.4.0
 )

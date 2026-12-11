@@ -6,7 +6,7 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // DefaultTintPercent is the restrained default semantic color concentration
@@ -70,13 +70,13 @@ func (t Tint) MarshalJSON() ([]byte, error) {
 	// Prefer the shortest clean float32 percentage representation when it
 	// decodes back to the exact float32 amount (e.g. 40, 12.5, 12.345).
 	pct32 := float32(float64(amount) * 100)
-	if s := strconv.FormatFloat(float64(pct32), 'g', -1, 32); tintPercentRoundTrips(s, amount) {
-		return []byte(s), nil
+	if enc := strconv.FormatFloat(float64(pct32), 'g', -1, 32); tintPercentRoundTrips(enc, amount) {
+		return []byte(enc), nil
 	}
 	pct64 := float64(amount) * 100
 	for prec := 6; prec <= 17; prec++ {
-		if s := strconv.FormatFloat(pct64, 'g', prec, 64); tintPercentRoundTrips(s, amount) {
-			return []byte(s), nil
+		if enc := strconv.FormatFloat(pct64, 'g', prec, 64); tintPercentRoundTrips(enc, amount) {
+			return []byte(enc), nil
 		}
 	}
 	return []byte(strconv.FormatFloat(pct64, 'g', -1, 64)), nil
@@ -154,7 +154,7 @@ func (tok Tokens) TintTone(base Tone, tint Tint) Tone {
 	states := fitSolidStates(solidStates{
 		Fill: neutral.Fill.MixOklab(base.Fill, amount),
 		Ink:  neutral.OnFill.MixOklab(base.OnFill, amount),
-	}, tok.Mode != AppearanceLight, ui.Color{}, 0)
+	}, tok.Mode != AppearanceLight, s.Color{}, 0)
 	out.Fill, out.FillHover, out.FillPressed, out.OnFill = states.Fill, states.Hover, states.Pressed, states.Ink
 
 	if tok.Mode == AppearanceBlack {
@@ -165,7 +165,7 @@ func (tok Tokens) TintTone(base Tone, tint Tint) Tone {
 
 // TintColor scales a semantic foreground or icon color from neutral (at 0)
 // toward base (at 1) using the resolved concentration.
-func (tok Tokens) TintColor(base, neutral ui.Color, tint Tint) ui.Color {
+func (tok Tokens) TintColor(base, neutral s.Color, tint Tint) s.Color {
 	amount := tint.Amount(tok.DefaultTint.Amount(DefaultTintAmount))
 	if amount <= 0 {
 		return neutral

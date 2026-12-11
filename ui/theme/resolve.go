@@ -1,10 +1,11 @@
 package theme
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast bool, overlay ui.Color, ed diffPalette, o AppearanceOptions) Tokens {
+func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContrast, reduceTransparency bool, overlay s.Color, ed diffPalette, o AppearanceOptions) Tokens {
 	p := spec.palette(t)
 	white := rgbFFFFFF
 	index := 0
@@ -21,7 +22,7 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	text := roles.text
 	text.Primary = t.Text
 	text.OnInverse = t.InverseText
-	if text.OnInverse == (ui.Color{}) {
+	if !text.OnInverse.IsSet() {
 		text.OnInverse = t.Background
 	}
 	disabled := roles.disabled
@@ -99,6 +100,7 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 		traitsMode:         mode,
 		traitsHighContrast: highContrast,
 		HighContrast:       highContrast,
+		ReduceTransparency: reduceTransparency,
 		hasAccentSeed:      true,
 		accentSeed:         t.Accent,
 		Surface:            surface,
@@ -118,5 +120,12 @@ func buildTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, highContra
 	tokens.adjustNeutralText()
 	tokens.Chart = roles.chart
 	tokens.Chart.Axis, tokens.Chart.Live, tokens.Chart.Threshold = tokens.Text.Tertiary, status.Success.Mark, status.Warning.Mark
+	nativeCopy := *t
+	nativeCopy.DisableAutoDimming = true
+	if !nativeCopy.BorderStrong.IsSet() {
+		nativeCopy.BorderStrong = tokens.Border.Control
+	}
+	tokens.Native = &nativeCopy
+	tokens.Recipes = buildRecipes(&tokens)
 	return tokens
 }

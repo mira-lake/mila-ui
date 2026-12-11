@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/internal/uikernel/designcore"
 )
 
@@ -20,24 +20,26 @@ const (
 	ContrastAAA float64 = 7.0
 )
 
-func channels(c ui.Color) designcore.RGBA {
+func channels(c s.Color) designcore.RGBA {
 	return designcore.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }
 
-func nativeColor(c designcore.RGBA) ui.Color {
-	return ui.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+func nativeColor(c designcore.RGBA) s.Color {
+	out := s.RGB(c.R, c.G, c.B)
+	out.A = c.A
+	return out
 }
 
-var nativeFitter = designcore.Fitter[ui.Color]{
+var nativeFitter = designcore.Fitter[s.Color]{
 	Channels: channels, FromRGBA: nativeColor, WithAlpha: WithAlpha8,
 }
 
-func adjustContrast(col, backdrop ui.Color, floor float64, lighten bool) ui.Color {
+func adjustContrast(col, backdrop s.Color, floor float64, lighten bool) s.Color {
 	return nativeFitter.AdjustContrast(col, backdrop, floor, lighten)
 }
 
 // Composite blends a straight-alpha foreground color onto an opaque background.
-func Composite(foreground, background ui.Color) ui.Color {
+func Composite(foreground, background s.Color) s.Color {
 	if foreground.A == 255 {
 		return foreground // Preserve the native gamut of an opaque foreground.
 	}
@@ -49,13 +51,13 @@ func Composite(foreground, background ui.Color) ui.Color {
 // composited onto background first; callers evaluating a translucent backing
 // surface must composite that backing surface onto its underlying canvas via
 // Composite before passing it as background.
-func ContrastRatio(foreground, background ui.Color) float64 {
+func ContrastRatio(foreground, background s.Color) float64 {
 	return designcore.ContrastRatio(channels(foreground), channels(background))
 }
 
 // ContrastInk selects whichever of lightInk or darkInk yields the higher WCAG
 // contrast ratio on an opaque background.
-func ContrastInk(background, lightInk, darkInk ui.Color) ui.Color {
+func ContrastInk(background, lightInk, darkInk s.Color) s.Color {
 	if ContrastRatio(lightInk, background) >= ContrastRatio(darkInk, background) {
 		return lightInk
 	}
@@ -64,7 +66,7 @@ func ContrastInk(background, lightInk, darkInk ui.Color) ui.Color {
 
 // ContrastPole returns the opaque black or white endpoint with greater
 // contrast on the effective backdrop.
-func ContrastPole(backdrop ui.Color) ui.Color {
+func ContrastPole(backdrop s.Color) s.Color {
 	return nativeColor(designcore.Pole(channels(backdrop)))
 }
 
@@ -119,7 +121,7 @@ func ContrastGradeFor(ratio float64, kind ContrastKind) string {
 
 // FormatHex formats a color as lowercase #rrggbb, appending opacity percentage
 // when alpha is less than opaque.
-func FormatHex(color ui.Color) string {
+func FormatHex(color s.Color) string {
 	hex := fmt.Sprintf("#%02x%02x%02x", color.R, color.G, color.B)
 	if color.A < 255 {
 		pct := int(math.Round(float64(color.A) / 255 * 100))

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
@@ -101,168 +101,85 @@ func TestCosinePulse(t *testing.T) {
 	}
 }
 
-func TestDisabledWatchRebuildsOnlyOnTransitions(t *testing.T) {
-	var early, late, chained, last, atBuild, atPaint bool
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		parent := ui.Box(c).Fill().Disabled(early)
-		parent.Children(func() {
-			child := ui.Box(c).Fill()
-			atBuild = child.IsDisabled()
-			watch := paintutil.BindDisabledWatch(c, child)
-			child.Draw(func(_ *ui.Painter, _ ui.Rect) { atPaint, _ = watch.Sample(c, &last) })
-			child.Disabled(chained)
-		})
-		if late {
-			parent.Disabled(true)
-		}
-	}, 32, 32)
-
-	check := func(wantBuild, wantPaint bool, wantPasses int) {
-		t.Helper()
-		before := builds
-		tt.Frame()
-		if atBuild != wantBuild || atPaint != wantPaint || last != wantPaint {
-			t.Fatalf("build=%t paint=%t remembered=%t, want %t/%t/%t", atBuild, atPaint, last, wantBuild, wantPaint, wantPaint)
-		}
-		if got := builds - before; got != wantPasses || tt.FramePending() {
-			t.Fatalf("builds=%d pending=%t, want %d builds then idle", got, tt.FramePending(), wantPasses)
-		}
-	}
-	check(false, false, 1)
-	early = true
-	check(true, true, 2)
-	early, late = false, true
-	check(false, true, 1)
-	late = false
-	check(false, false, 2)
-	chained = true
-	check(false, true, 2)
-	check(false, true, 1)
-	chained = false
-	check(false, false, 2)
-	check(false, false, 1)
-}
-
-func TestDisabledWatchReleasesHandleOnUnmount(t *testing.T) {
-	mounted := true
-	var stale paintutil.DisabledWatch
-	var recycled ui.Handle
-	var last, disabled, changed bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		if mounted {
-			child := ui.Box(c.Key("watched")).Fill()
-			stale = paintutil.BindDisabledWatch(c, child)
-			return
-		}
-		replacement := ui.Box(c.Key("replacement")).Fill()
-		if recycled == (ui.Handle{}) {
-			recycled = handlepool.For(c).Take()
-		}
-		if recycled != (ui.Handle{}) {
-			replacement.Bind(&recycled)
-		}
-		replacement.Draw(func(_ *ui.Painter, _ ui.Rect) { disabled, changed = stale.Sample(c, &last) })
-	}, 32, 32)
-	mounted = false
-	tt.Frame()
-	tt.Frame()
-	if recycled == (ui.Handle{}) || !disabled || changed || last || tt.FramePending() {
-		t.Fatalf("recycled=%t stale disabled=%t changed=%t remembered=%t pending=%t", recycled != (ui.Handle{}), disabled, changed, last, tt.FramePending())
-	}
-}
-
-func TestDisabledWatchMissingTargetDoesNotCommitPeerState(t *testing.T) {
-	for _, missing := range []string{"renderer", "owner"} {
-		t.Run(missing, func(t *testing.T) {
-			var renderer, owner paintutil.DisabledWatch
-			var retire, last, disabled bool
-			changes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				root := ui.Row(c).Fill()
-				root.Children(func() {
-					if !retire || missing != "renderer" {
-						el := ui.Box(c.Key("renderer")).Size(8, 8).Disabled(retire)
-						renderer = paintutil.BindDisabledWatch(c, el)
-					}
-					if !retire || missing != "owner" {
-						el := ui.Box(c.Key("owner")).Size(8, 8).Disabled(retire)
-						owner = paintutil.BindDisabledWatch(c, el)
-					}
-				})
-				root.Draw(func(_ *ui.Painter, _ ui.Rect) {
-					var changed bool
-					disabled, changed = renderer.Sample(c, &last, owner)
-					if changed {
-						changes++
-					}
-				})
-			}, 32, 32)
-			retire = true
-			tt.Frame()
-			if !disabled || last || changes != 0 || tt.FramePending() {
-				t.Fatalf("retired %s: disabled=%t last=%t changes=%d pending=%t", missing, disabled, last, changes, tt.FramePending())
-			}
-		})
-	}
-}
-
-func TestPaintActive(t *testing.T) {
+func TestPaintActiveAndRepaintOnWindowState(t *testing.T) {
+	ui.TakeTurn(t)
 	bounds := ui.Rect{X: 8, W: 8, H: 8}
 	clip := ui.Rect{W: 12, H: 8}
 	var active bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		active = paintutil.PaintActive(c, bounds, clip)
+	paints := 0
+	var box ui.Element
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		box = ui.Box().Style(s.Size(s.Fill)).Draw(func(_ *ui.Painter, _ ui.Rect) {
+			paints++
+			active = paintutil.PaintActive(c, bounds, clip)
+		})
+		paintutil.RepaintOnWindowState(box)
 	}, 32, 32)
-	check := func(want bool) {
+	t.Cleanup(tt.Close)
+
+	if paintutil.PaintActive(nil, bounds, clip) {
+		t.Fatal("PaintActive(nil, ...) = true, want false")
+	}
+
+	check := func(want bool, forceRepaint bool) {
 		t.Helper()
+		if forceRepaint {
+			box.Repaint()
+		}
 		tt.Frame()
-		if active != want || tt.FramePending() {
-			t.Fatalf("PaintActive=%t pending=%t, want %t then idle", active, tt.FramePending(), want)
+		if active != want {
+			t.Fatalf("PaintActive=%t, want %t", active, want)
 		}
 	}
-	check(true)
+	check(true, false)
+	before := paints
 	tt.SetWindowActive(false)
-	check(false)
+	check(false, false)
+	if paints <= before {
+		t.Fatalf("RepaintOnWindowState did not repaint on WindowActive=false (paints=%d)", paints)
+	}
 	tt.SetWindowActive(true)
 	tt.SetWindowHidden(true)
-	check(false)
+	check(false, false)
 	tt.SetWindowHidden(false)
-	check(true)
+	check(true, false)
 	clip.W = bounds.X
-	check(false)
+	check(false, true)
 	clip.W = float32(math.NaN())
-	check(false)
+	check(false, true)
+	if len(tt.Untracked()) != 0 || len(tt.OwnedWrites()) != 0 || len(tt.StaticEffects()) != 0 {
+		t.Fatalf("reactivity issues: untracked=%v ownedWrites=%v static=%v",
+			tt.Untracked(), tt.OwnedWrites(), tt.StaticEffects())
+	}
 }
 
 func TestInsideStrokePaintsInsideBoundsAndIgnoresZero(t *testing.T) {
-	strokeColor := ui.RGB(0xFF, 0x00, 0x00)
-	bgColor := ui.RGB(0x00, 0x00, 0x00)
-	var boxBounds, noopBounds ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Background(bgColor).Padding(10).Gap(10).AlignItems(ui.Start).Children(func() {
-			box := ui.Box(c).Size(20, 20).Background(bgColor)
-			paintutil.InsideStroke(box, 2, strokeColor, 4)
-			boxBounds = box.Bounds()
+	ui.TakeTurn(t)
+	strokeColor := s.RGB(0xFF, 0x00, 0x00)
+	bgColor := s.RGB(0x00, 0x00, 0x00)
+	var boxEl, noopEl ui.Element
+	tt := ui.NewTester(func() {
+		ui.Row().Style(s.Size(s.Fill), s.Background(bgColor), s.Padding(10), s.Gap(10), s.Align(s.Start)).Children(func() {
+			boxEl = ui.Box().Style(s.Size(20), s.Background(bgColor))
+			paintutil.InsideStroke(boxEl, 2, strokeColor, 4)
 
-			noop := ui.Box(c).Size(20, 20).Background(bgColor)
-			paintutil.InsideStroke(noop, 0, strokeColor, 4)
-			paintutil.InsideStroke(noop, 2, ui.Transparent, 4)
-			noopBounds = noop.Bounds()
+			noopEl = ui.Box().Style(s.Size(20), s.Background(bgColor))
+			paintutil.InsideStroke(noopEl, 0, strokeColor, 4)
+			paintutil.InsideStroke(noopEl, 2, s.Transparent, 4)
 		})
 	}, 80, 60)
-	tt.Frame()
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	img := tt.Image()
 	if img == nil {
 		t.Fatal("expected rendered image")
 	}
+	boxBounds := boxEl.Bounds()
+	noopBounds := noopEl.Bounds()
 	if boxBounds.W != 20 || boxBounds.H != 20 {
 		t.Fatalf("unexpected box bounds: %+v", boxBounds)
 	}
-	// Top-center pixel strictly inside boxBounds must be stroked, while pixel
-	// strictly outside above the top edge and the noop box remain background.
 	cx := int(boxBounds.X + boxBounds.W/2)
 	inside := img.RGBAAt(cx, int(boxBounds.Y+1))
 	outside := img.RGBAAt(cx, int(boxBounds.Y-2))
@@ -278,42 +195,46 @@ func TestInsideStrokePaintsInsideBoundsAndIgnoresZero(t *testing.T) {
 	}
 }
 
-func TestDisabledReadLeavesCompletedTreeIdle(t *testing.T) {
-	var disabled, retired, suppressed bool
-	var owner paintutil.DisabledWatch
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		renderer := ui.Box(c.Key("renderer")).Size(8, 8)
-		watch := paintutil.BindDisabledWatch(c, renderer)
-		if !retired {
-			el := ui.Box(c.Key("owner")).Size(8, 8)
-			owner = paintutil.BindDisabledWatch(c, el)
-			el.Disabled(disabled)
-		}
-		renderer.Draw(func(_ *ui.Painter, _ ui.Rect) { suppressed = watch.Disabled(c, owner) })
-	}, 32, 32)
-	for _, step := range []struct{ disabled, retired bool }{{}, {disabled: true}, {}, {retired: true}} {
-		disabled, retired = step.disabled, step.retired
-		before := builds
-		tt.Frame()
-		if suppressed != (disabled || retired) || builds != before+1 || tt.FramePending() {
-			t.Fatalf("disabled=%t retired=%t: suppressed=%t builds=%d pending=%t", disabled, retired, suppressed, builds-before, tt.FramePending())
-		}
+func TestInsideStrokeStylePaintsInsideBounds(t *testing.T) {
+	ui.TakeTurn(t)
+	strokeColor := s.RGB(0xFF, 0x00, 0x00)
+	bgColor := s.RGB(0x00, 0x00, 0x00)
+	var boxEl, noopEl ui.Element
+	tt := ui.NewTester(func() {
+		ui.Row().Style(s.Size(s.Fill), s.Background(bgColor), s.Padding(10), s.Gap(10), s.Align(s.Start)).Children(func() {
+			boxEl = ui.Box().Style(s.Size(20), s.Background(bgColor), s.Radius(4), paintutil.InsideStrokeStyle(2, strokeColor))
+			noopEl = ui.Box().Style(s.Size(20), s.Background(bgColor), paintutil.InsideStrokeStyle(0, strokeColor), paintutil.InsideStrokeStyle(2, s.Transparent))
+		})
+	}, 80, 60)
+	t.Cleanup(tt.Close)
+	img := tt.Image()
+	boxBounds := boxEl.Bounds()
+	noopBounds := noopEl.Bounds()
+	cx := int(boxBounds.X + boxBounds.W/2)
+	if got := img.RGBAAt(cx, int(boxBounds.Y+1)); got.R < 200 {
+		t.Fatalf("expected inset shadow stroke inside bounds at (%d,%d), got %+v", cx, int(boxBounds.Y+1), got)
+	}
+	if got := img.RGBAAt(cx, int(boxBounds.Y-2)); got.R > 10 {
+		t.Fatalf("expected outside pixel to remain background, got %+v", got)
+	}
+	if got := img.RGBAAt(int(noopBounds.X+noopBounds.W/2), int(noopBounds.Y+1)); got.R > 10 {
+		t.Fatalf("expected noop InsideStrokeStyle to remain background, got %+v", got)
 	}
 }
 
 func TestStrokeArcSweepsClockwiseAndIgnoresNonPositiveSpan(t *testing.T) {
-	arcInk := ui.RGB(0xFF, 0x00, 0x00)
-	bg := ui.RGB(0x00, 0x00, 0x00)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(bg).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.TakeTurn(t)
+	arcInk := s.RGB(0xFF, 0x00, 0x00)
+	bg := s.RGB(0x00, 0x00, 0x00)
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Size(s.Fill), s.Background(bg)).Draw(func(p *ui.Painter, r ui.Rect) {
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
 			paintutil.StrokeArc(p, cx, cy, 18, 4, -math.Pi/2, 0, arcInk)
 			// Non-positive span must be a no-op and not paint the left side.
 			paintutil.StrokeArc(p, cx, cy, 18, 4, math.Pi, math.Pi/2, arcInk)
 		})
 	}, 60, 60)
+	t.Cleanup(tt.Close)
 	img := tt.Image()
 	if got := img.RGBAAt(48, 30); got.R < 200 {
 		t.Fatalf("expected clockwise quarter arc pixel at 3 o'clock, got %+v", got)
@@ -324,8 +245,9 @@ func TestStrokeArcSweepsClockwiseAndIgnoresNonPositiveSpan(t *testing.T) {
 }
 
 func TestStrokeArcGuardsInvalidAndTransparentInputs(t *testing.T) {
-	arcInk := ui.RGB(0xFF, 0x00, 0x00)
-	bg := ui.RGB(0x00, 0x00, 0x00)
+	ui.TakeTurn(t)
+	arcInk := s.RGB(0xFF, 0x00, 0x00)
+	bg := s.RGB(0x00, 0x00, 0x00)
 	nan32 := float32(math.NaN())
 	inf32 := float32(math.Inf(1))
 	nan64 := math.NaN()
@@ -335,7 +257,7 @@ func TestStrokeArcGuardsInvalidAndTransparentInputs(t *testing.T) {
 		name                   string
 		cx, cy, radius, stroke float32
 		start, end             float64
-		col                    ui.Color
+		col                    s.Color
 	}{
 		{"nan cx", nan32, 30, 18, 4, 0, math.Pi, arcInk},
 		{"nan cy", 30, nan32, 18, 4, 0, math.Pi, arcInk},
@@ -347,16 +269,17 @@ func TestStrokeArcGuardsInvalidAndTransparentInputs(t *testing.T) {
 		{"nan start", 30, 30, 18, 4, nan64, math.Pi, arcInk},
 		{"inf end", 30, 30, 18, 4, 0, inf64, arcInk},
 		{"span overflow", 30, 30, 18, 4, -math.MaxFloat64, math.MaxFloat64, arcInk},
-		{"transparent color", 30, 30, 18, 4, 0, math.Pi, ui.Transparent},
+		{"transparent color", 30, 30, 18, 4, 0, math.Pi, s.Transparent},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Box(c).Fill().Background(bg).Draw(func(p *ui.Painter, _ ui.Rect) {
+			tt := ui.NewTester(func() {
+				ui.Box().Style(s.Size(s.Fill), s.Background(bg)).Draw(func(p *ui.Painter, _ ui.Rect) {
 					paintutil.StrokeArc(p, tc.cx, tc.cy, tc.radius, tc.stroke, tc.start, tc.end, tc.col)
 				})
 			}, 60, 60)
+			defer tt.Close()
 			pix := tt.Image().Pix
 			for i := 0; i < len(pix); i += 4 {
 				if pix[i] != 0 || pix[i+1] != 0 || pix[i+2] != 0 {

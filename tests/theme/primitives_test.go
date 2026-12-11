@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -36,12 +37,12 @@ func TestControlSize(t *testing.T) {
 func TestWithAlpha8(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		color ui.Color
+		color s.Color
 		alpha uint8
 	}{
-		{"opaque to transparent", ui.RGB(12, 34, 56), 0},
-		{"transparent to opaque", ui.RGBA(90, 80, 70, 0), 255},
-		{"replace partial", ui.RGBA(1, 2, 3, 90), 17},
+		{"opaque to transparent", s.RGB(12, 34, 56), 0},
+		{"transparent to opaque", s.RGBA(90, 80, 70, 0), 255},
+		{"replace partial", s.RGBA(1, 2, 3, 0.35), 17},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := theme.WithAlpha8(tc.color, tc.alpha)
@@ -91,11 +92,12 @@ func TestDefaultAccent(t *testing.T) {
 }
 
 func TestTransparentOverlayContracts(t *testing.T) {
+	ui.TakeTurn(t)
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			app.Overlay = ui.Transparent
-			want := ui.Transparent
+			app.Overlay = s.Transparent
+			want := s.Transparent
 			if mode == theme.AppearanceBlack {
 				want = app.Theme.Background
 			}
@@ -103,17 +105,24 @@ func TestTransparentOverlayContracts(t *testing.T) {
 				t.Errorf("transparent overlay resolved to %v, want %v", got, want)
 			}
 
-			ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				reducedWant := want
-				if mode != theme.AppearanceBlack {
-					reducedWant = theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Overlay
-					reducedWant.A = 255
-				}
-				if got := theme.TokensOf(c).Surface.Overlay; got != reducedWant {
-					t.Errorf("reduced-transparency overlay resolved to %v, want %v", got, reducedWant)
-				}
+			var gotOverlay s.Color
+			tt := ui.NewTesterWith(func() {
+				theme.AdoptAppearance(app)
+				tok := theme.TokensOf()
+				ui.Box().Style(s.Size(10)).Draw(func(_ *ui.Painter, _ ui.Rect) {
+					gotOverlay = tok.Peek().Surface.Overlay
+				})
 			}, 80, 60, ui.TesterOptions{Preferences: ui.Preferences{ReduceTransparency: true}})
+			tt.Frame()
+			tt.Close()
+
+			reducedWant := want
+			if mode != theme.AppearanceBlack {
+				reducedWant = theme.WithAlpha8(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Overlay, 255)
+			}
+			if gotOverlay != reducedWant {
+				t.Errorf("reduced-transparency overlay resolved to %v, want %v", gotOverlay, reducedWant)
+			}
 		})
 	}
 }
@@ -124,8 +133,8 @@ func TestPrimaryBordersMatchActionFaceAlgorithm(t *testing.T) {
 			tok := theme.NewAppearance(options).Tokens()
 			for _, tc := range []struct {
 				name string
-				bg   ui.Color
-				got  ui.Color
+				bg   s.Color
+				got  s.Color
 			}{
 				{"rest", tok.Action.Primary, tok.Action.PrimaryBorder},
 				{"hover", tok.Action.PrimaryHover, tok.Action.PrimaryBorderHover},
@@ -140,7 +149,7 @@ func TestPrimaryBordersMatchActionFaceAlgorithm(t *testing.T) {
 	}
 }
 
-func expectedPrimaryBorder(tok theme.Tokens, bg ui.Color) ui.Color {
+func expectedPrimaryBorder(tok theme.Tokens, bg s.Color) s.Color {
 	surround := tok.Surface.Inset
 	switch tok.Mode {
 	case theme.AppearanceDark:
@@ -159,8 +168,8 @@ func expectedPrimaryBorder(tok theme.Tokens, bg ui.Color) ui.Color {
 	return expectedFitInk(bg, surround, floor, tok.Border.Strong)
 }
 
-func expectedFitInk(preferred, backdrop ui.Color, minContrast float64, fallback ui.Color) ui.Color {
-	passes := func(c ui.Color) bool { return theme.ContrastRatio(c, backdrop) >= minContrast }
+func expectedFitInk(preferred, backdrop s.Color, minContrast float64, fallback s.Color) s.Color {
+	passes := func(c s.Color) bool { return theme.ContrastRatio(c, backdrop) >= minContrast }
 	if passes(preferred) {
 		return preferred
 	}
@@ -168,7 +177,7 @@ func expectedFitInk(preferred, backdrop ui.Color, minContrast float64, fallback 
 	if !passes(pole) {
 		return pole
 	}
-	preferred.A = 255
+	preferred = theme.WithAlpha8(preferred, 255)
 	if passes(preferred) {
 		return preferred
 	}

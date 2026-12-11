@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -70,113 +71,113 @@ func (m *PanelMaterial) UnmarshalJSON(data []byte) error {
 		*m = PanelSolid
 		return nil
 	}
-	var s string
-	if err := json.Unmarshal(trimmed, &s); err != nil {
+	var raw string
+	if err := json.Unmarshal(trimmed, &raw); err != nil {
 		return err
 	}
-	switch s {
+	switch raw {
 	case "", "solid":
 		*m = PanelSolid
 	case "translucent":
 		*m = PanelTranslucent
 	default:
-		return fmt.Errorf("theme: unknown panel material %q", s)
+		return fmt.Errorf("theme: unknown panel material %q", raw)
 	}
 	return nil
 }
 
 type paletteSpec struct {
 	PresetInfo
-	canvas, subtle, base, inset, raised, overlay                    ui.Color
-	text, secondary, muted, control, action, onAction, brand, focus ui.Color
-	actionShades                                                    [2]ui.Color
+	canvas, subtle, base, inset, raised, overlay                    s.Color
+	text, secondary, muted, control, action, onAction, brand, focus s.Color
+	actionShades                                                    [2]s.Color
 	accents                                                         *accentFamilies
 	native                                                          ui.Theme
 	highContrastAction                                              solidStates
-	hcText, hcMuted, hcBorder                                       ui.Color
-	invalidRing, scrim, scrimSubtle, inlineText, inlineHover        ui.Color
+	hcText, hcMuted, hcBorder                                       s.Color
+	invalidRing, scrim, scrimSubtle, inlineText, inlineHover        s.Color
 	translucentAlpha                                                float32
 	shadow                                                          ShadowTokens
 	roles                                                           [2]paletteRoles
 }
 
-var cobaltActionShades = [2]ui.Color{ui.Hex("#326CAA"), ui.Hex("#2C639D")}
+var cobaltActionShades = [2]s.Color{s.Hex("#326CAA"), s.Hex("#2C639D")}
 
 var builtinSpecs = func() [8]paletteSpec {
 	specs := [...]paletteSpec{
 		{PresetInfo: PresetInfo{ID: PresetMoon, Mode: AppearanceLight, Name: "Warm Stone"},
-			canvas: ui.Hex("#F7F6F2"), subtle: ui.Hex("#F3F2ED"),
-			base: ui.Hex("#EEEDE8"), inset: ui.Hex("#EEECE6"),
-			raised: ui.Hex("#FCFBF9"), overlay: ui.Hex("#FFFFFF"),
-			text: ui.Hex("#292822"), secondary: ui.Hex("#525049"),
-			muted: ui.Hex("#69665E"), control: ui.Hex("#8C877C"),
-			action: ui.Hex("#2867A8"), onAction: ui.Hex("#FFFFFF"),
-			brand: ui.Hex("#A64E35"), focus: ui.Hex("#2867A8"),
+			canvas: s.Hex("#F7F6F2"), subtle: s.Hex("#F3F2ED"),
+			base: s.Hex("#EEEDE8"), inset: s.Hex("#EEECE6"),
+			raised: s.Hex("#FCFBF9"), overlay: s.Hex("#FFFFFF"),
+			text: s.Hex("#292822"), secondary: s.Hex("#525049"),
+			muted: s.Hex("#69665E"), control: s.Hex("#8C877C"),
+			action: s.Hex("#2867A8"), onAction: s.Hex("#FFFFFF"),
+			brand: s.Hex("#A64E35"), focus: s.Hex("#2867A8"),
 			accents: &moonAccents},
 		{PresetInfo: PresetInfo{ID: PresetPaperSlate, Mode: AppearanceLight, Name: "Paper Slate"},
-			canvas: ui.Hex("#F3F1EC"), subtle: ui.Hex("#EEECE6"),
-			base: ui.Hex("#EAE8E2"), inset: ui.Hex("#EBE8E2"),
-			raised: ui.Hex("#FAF9F6"), overlay: ui.Hex("#FFFFFF"),
-			text: ui.Hex("#292B30"), secondary: ui.Hex("#44484F"),
-			muted: ui.Hex("#686865"), control: ui.Hex("#817E78"),
-			action: ui.Hex("#3A4FD1"), onAction: ui.Hex("#FFFFFF"),
-			brand: ui.Hex("#BC5215"), focus: ui.Hex("#3A4FD1"),
+			canvas: s.Hex("#F3F1EC"), subtle: s.Hex("#EEECE6"),
+			base: s.Hex("#EAE8E2"), inset: s.Hex("#EBE8E2"),
+			raised: s.Hex("#FAF9F6"), overlay: s.Hex("#FFFFFF"),
+			text: s.Hex("#292B30"), secondary: s.Hex("#44484F"),
+			muted: s.Hex("#686865"), control: s.Hex("#817E78"),
+			action: s.Hex("#3A4FD1"), onAction: s.Hex("#FFFFFF"),
+			brand: s.Hex("#BC5215"), focus: s.Hex("#3A4FD1"),
 			accents: &inkAccents},
 		{PresetInfo: PresetInfo{ID: PresetMistSlate, Mode: AppearanceLight, Name: "Mist Slate"},
-			canvas: ui.Hex("#EAEFF5"), subtle: ui.Hex("#E6ECF2"),
-			base: ui.Hex("#E3E9EF"), inset: ui.Hex("#E1E7EE"),
-			raised: ui.Hex("#FAFCFE"), overlay: ui.Hex("#FFFFFF"),
-			text: ui.Hex("#242F3D"), secondary: ui.Hex("#424F60"),
-			muted: ui.Hex("#5F6974"), control: ui.Hex("#778392"),
-			action: ui.Hex("#242F3D"), onAction: ui.Hex("#FFFFFF"),
-			brand: ui.Hex("#BC5215"), focus: ui.Hex("#2867A8"),
+			canvas: s.Hex("#EAEFF5"), subtle: s.Hex("#E6ECF2"),
+			base: s.Hex("#E3E9EF"), inset: s.Hex("#E1E7EE"),
+			raised: s.Hex("#FAFCFE"), overlay: s.Hex("#FFFFFF"),
+			text: s.Hex("#242F3D"), secondary: s.Hex("#424F60"),
+			muted: s.Hex("#5F6974"), control: s.Hex("#778392"),
+			action: s.Hex("#242F3D"), onAction: s.Hex("#FFFFFF"),
+			brand: s.Hex("#BC5215"), focus: s.Hex("#2867A8"),
 			accents: &inkAccents},
 		{PresetInfo: PresetInfo{ID: PresetPaperInk, Mode: AppearanceLight, Name: "Paper Ink"},
-			canvas: ui.Hex("#FFFCF0"), subtle: ui.Hex("#F7F5EB"),
-			base: ui.Hex("#F2F0E5"), inset: ui.Hex("#E6E4D9"),
-			raised: ui.Hex("#FFFDF6"), overlay: ui.Hex("#FFFFFF"),
-			text: ui.Hex("#100F0F"), secondary: ui.Hex("#575653"),
-			muted: ui.Hex("#686762"), control: ui.Hex("#837F75"),
-			action: ui.Hex("#205EA6"), onAction: ui.Hex("#FFFFFF"),
-			brand: ui.Hex("#BC5215"), focus: ui.Hex("#205EA6"),
+			canvas: s.Hex("#FFFCF0"), subtle: s.Hex("#F7F5EB"),
+			base: s.Hex("#F2F0E5"), inset: s.Hex("#E6E4D9"),
+			raised: s.Hex("#FFFDF6"), overlay: s.Hex("#FFFFFF"),
+			text: s.Hex("#100F0F"), secondary: s.Hex("#575653"),
+			muted: s.Hex("#686762"), control: s.Hex("#837F75"),
+			action: s.Hex("#205EA6"), onAction: s.Hex("#FFFFFF"),
+			brand: s.Hex("#BC5215"), focus: s.Hex("#205EA6"),
 			accents: &inkAccents},
 		{PresetInfo: PresetInfo{ID: PresetMoon, Mode: AppearanceDark, Name: "Warm Charcoal"},
-			canvas: ui.Hex("#1E1E1C"), subtle: ui.Hex("#232320"),
-			base: ui.Hex("#272725"), inset: ui.Hex("#191918"),
-			raised: ui.Hex("#2A2A27"), overlay: ui.Hex("#2A2A27"),
-			text: ui.Hex("#E8E6E0"), secondary: ui.Hex("#C2BFB6"),
-			muted: ui.Hex("#9D9A91"), control: ui.Hex("#78766E"),
-			action: ui.Hex("#3875B8"), onAction: ui.Hex("#FFFFFF"),
+			canvas: s.Hex("#1E1E1C"), subtle: s.Hex("#232320"),
+			base: s.Hex("#272725"), inset: s.Hex("#191918"),
+			raised: s.Hex("#2A2A27"), overlay: s.Hex("#2A2A27"),
+			text: s.Hex("#E8E6E0"), secondary: s.Hex("#C2BFB6"),
+			muted: s.Hex("#9D9A91"), control: s.Hex("#78766E"),
+			action: s.Hex("#3875B8"), onAction: s.Hex("#FFFFFF"),
 			actionShades: cobaltActionShades,
-			brand:        ui.Hex("#D97757"), focus: ui.Hex("#88B9F0"),
+			brand:        s.Hex("#D97757"), focus: s.Hex("#88B9F0"),
 			accents: &moonAccents},
 		{PresetInfo: PresetInfo{ID: PresetQuietNoir, Mode: AppearanceDark, Name: "Quiet Noir"},
-			canvas: ui.Hex("#0E0E10"), subtle: ui.Hex("#141417"),
-			base: ui.Hex("#1A1A1E"), inset: ui.Hex("#111114"),
-			raised: ui.Hex("#212126"), overlay: ui.Hex("#242429"),
-			text: ui.Hex("#EDEDEF"), secondary: ui.Hex("#B0B0B8"),
-			muted: ui.Hex("#8E8E98"), control: ui.Hex("#767680"),
-			action: ui.Hex("#EDEDEF"), onAction: ui.Hex("#0E0E10"),
-			brand: ui.Hex("#C4C4CC"), focus: ui.Hex("#D4D4DC"),
+			canvas: s.Hex("#0E0E10"), subtle: s.Hex("#141417"),
+			base: s.Hex("#1A1A1E"), inset: s.Hex("#111114"),
+			raised: s.Hex("#212126"), overlay: s.Hex("#242429"),
+			text: s.Hex("#EDEDEF"), secondary: s.Hex("#B0B0B8"),
+			muted: s.Hex("#8E8E98"), control: s.Hex("#767680"),
+			action: s.Hex("#EDEDEF"), onAction: s.Hex("#0E0E10"),
+			brand: s.Hex("#C4C4CC"), focus: s.Hex("#D4D4DC"),
 			accents: &inkAccents},
 		{PresetInfo: PresetInfo{ID: PresetGraphiteEmber, Mode: AppearanceDark, Name: "Graphite Ember"},
-			canvas: ui.Hex("#1A1917"), subtle: ui.Hex("#201F1D"),
-			base: ui.Hex("#242320"), inset: ui.Hex("#171614"),
-			raised: ui.Hex("#2A2926"), overlay: ui.Hex("#2C2B29"),
-			text: ui.Hex("#E8E6E2"), secondary: ui.Hex("#C1BFB9"),
-			muted: ui.Hex("#9F9C96"), control: ui.Hex("#7C7A77"),
-			action: ui.Hex("#3D76BC"), onAction: ui.Hex("#FFFFFF"),
-			actionShades: [2]ui.Color{ui.Hex("#376AA9"), ui.Hex("#32619A")},
-			brand:        ui.Hex("#DA702C"), focus: ui.Hex("#88B9F0"),
+			canvas: s.Hex("#1A1917"), subtle: s.Hex("#201F1D"),
+			base: s.Hex("#242320"), inset: s.Hex("#171614"),
+			raised: s.Hex("#2A2926"), overlay: s.Hex("#2C2B29"),
+			text: s.Hex("#E8E6E2"), secondary: s.Hex("#C1BFB9"),
+			muted: s.Hex("#9F9C96"), control: s.Hex("#7C7A77"),
+			action: s.Hex("#3D76BC"), onAction: s.Hex("#FFFFFF"),
+			actionShades: [2]s.Color{s.Hex("#376AA9"), s.Hex("#32619A")},
+			brand:        s.Hex("#DA702C"), focus: s.Hex("#88B9F0"),
 			accents: &inkAccents},
 		{PresetInfo: PresetInfo{ID: PresetMidnightSlate, Mode: AppearanceDark, Name: "Midnight Slate"},
-			canvas: ui.Hex("#11161D"), subtle: ui.Hex("#151B22"),
-			base: ui.Hex("#1A2028"), inset: ui.Hex("#10141A"),
-			raised: ui.Hex("#1F262E"), overlay: ui.Hex("#222831"),
-			text: ui.Hex("#E6EBF0"), secondary: ui.Hex("#B6C2CF"),
-			muted: ui.Hex("#98A5B2"), control: ui.Hex("#788590"),
-			action: ui.Hex("#71C1F7"), onAction: ui.Hex("#071727"),
-			brand: ui.Hex("#DA702C"), focus: ui.Hex("#9BD5F7"),
+			canvas: s.Hex("#11161D"), subtle: s.Hex("#151B22"),
+			base: s.Hex("#1A2028"), inset: s.Hex("#10141A"),
+			raised: s.Hex("#1F262E"), overlay: s.Hex("#222831"),
+			text: s.Hex("#E6EBF0"), secondary: s.Hex("#B6C2CF"),
+			muted: s.Hex("#98A5B2"), control: s.Hex("#788590"),
+			action: s.Hex("#71C1F7"), onAction: s.Hex("#071727"),
+			brand: s.Hex("#DA702C"), focus: s.Hex("#9BD5F7"),
 			accents: &inkAccents},
 	}
 
@@ -210,7 +211,7 @@ func PresetsFor(mode AppearanceMode) []PresetInfo {
 
 // DefaultAccent returns the built-in preset's resolved primary accent.
 // Unknown modes and presets use the same fallbacks as NewAppearance.
-func DefaultAccent(mode AppearanceMode, preset PresetID, highContrast bool) ui.Color {
+func DefaultAccent(mode AppearanceMode, preset PresetID, highContrast bool) s.Color {
 	return resolveSpec(mode.normalized(), preset).primaryStates(highContrast).Fill
 }
 

@@ -1,10 +1,11 @@
 package theme
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-var darkChartSeries = [8]ui.Color{
+var darkChartSeries = [8]s.Color{
 	rgb6BA6EB, // Sky
 	rgb64B487, // Mint
 	rgbD97757, // Clay
@@ -85,7 +86,7 @@ func buildDisabledTokens(t *ui.Theme, surface SurfaceTokens, mode AppearanceMode
 	}
 }
 
-func buildShadowTokens(mode AppearanceMode, black ui.Color) ShadowTokens {
+func buildShadowTokens(mode AppearanceMode, black s.Color) ShadowTokens {
 	if mode == AppearanceBlack {
 		// OLED Pure Black uses crisp neutral borders instead of shadows.
 		return ShadowTokens{}
@@ -150,7 +151,7 @@ func buildChartTokens(mode AppearanceMode, highContrast bool, status StatusToken
 			Baseline:  rgb8C877C,
 			Live:      status.Success.Mark,
 			Threshold: status.Warning.Mark,
-			Series: [8]ui.Color{
+			Series: [8]s.Color{
 				rgb2867A8, // Sky
 				rgb2A754F, // Mint
 				rgbA64E35, // Clay
@@ -164,12 +165,11 @@ func buildChartTokens(mode AppearanceMode, highContrast bool, status StatusToken
 	}
 }
 
-func buildSurfaceTokens(t *ui.Theme, spec *paletteSpec, p palette, mode AppearanceMode, overlay ui.Color) SurfaceTokens {
+func buildSurfaceTokens(t *ui.Theme, spec *paletteSpec, p palette, mode AppearanceMode, overlay s.Color) SurfaceTokens {
 	white := rgbFFFFFF
-	// MyGo resolves exact ui.Transparent (zero value) Inverse/InverseText to
-	// Text/Background at paint time.
+	// MyGo resolves unset Inverse/InverseText to Text/Background at paint time.
 	inverseBg := t.Inverse
-	if inverseBg == (ui.Color{}) {
+	if !inverseBg.IsSet() {
 		inverseBg = t.Text
 	}
 
@@ -267,7 +267,7 @@ func buildBorderTokens(t *ui.Theme, spec *paletteSpec, mode AppearanceMode, high
 
 func buildTextTokens(t *ui.Theme, p palette, mode AppearanceMode, highContrast bool) TextTokens {
 	inverseFg := t.InverseText
-	if inverseFg == (ui.Color{}) {
+	if !inverseFg.IsSet() {
 		inverseFg = t.Background
 	}
 	// Select the preset hierarchy. Its ink is checked against the resolved
@@ -411,13 +411,13 @@ func buildFocusTokens(t *ui.Theme, spec *paletteSpec, traits AppearanceTraits, h
 	return focus
 }
 
-func buildSelectionTokens(t *ui.Theme, mode AppearanceMode, highContrast bool, surface SurfaceTokens, text TextTokens, primaryFill ui.Color) SelectionTokens {
+func buildSelectionTokens(t *ui.Theme, mode AppearanceMode, highContrast bool, surface SurfaceTokens, text TextTokens, primaryFill s.Color) SelectionTokens {
 	// Separate inline text selection (TextSurface) from persistent row/item
 	// selection (Surface/SurfaceHover/SurfacePressed). In OLED Pure Black,
 	// resting surfaces remain #000000 while Selection.Surface uses a restrained
 	// charcoal fill (#202020) stepping cleanly to hover (#2c2c2c) and pressed
 	// (#383838) alongside Border + Mark.
-	var selRow, selHover, selPress, selBorder, selMark, selText, selTrack ui.Color
+	var selRow, selHover, selPress, selBorder, selMark, selText, selTrack s.Color
 	switch mode {
 	case AppearanceBlack:
 		selRow = rgb202020

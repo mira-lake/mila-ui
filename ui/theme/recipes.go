@@ -2,17 +2,149 @@ package theme
 
 import (
 	"github.com/egoist/mygo/plugins/glass"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
+// Recipes holds precompiled style bundles built once per immutable Tokens
+// snapshot. Returning a recipe from theme.Style lets MyGo intern one style ID
+// across matching elements and handle hover, press, focus-visible, checked,
+// invalid, and disabled states with zero reactive bindings.
+type Recipes struct {
+	Panel          s.Attr
+	Inset          s.Attr
+	Control        s.Attr
+	Floating       s.Attr
+	Disabled       s.Attr
+	ButtonNeutral  s.Attr
+	ButtonPrimary  s.Attr
+	ButtonQuiet    s.Attr
+	ButtonDanger   s.Attr
+	ButtonSelected s.Attr
+	MenuItem       s.Attr
+	InputSurface   s.Attr
+	TreeRow        s.Attr
+}
+
+func buildRecipes(tok *Tokens) Recipes {
+	disabledState := s.Disabled(
+		s.Background(tok.Disabled.Surface),
+		s.BorderColor(tok.Disabled.Border),
+		s.TextColor(tok.Disabled.Text),
+	)
+	quietDisabledState := s.Disabled(
+		s.Background(tok.RestingSurface(s.Transparent)),
+		s.BorderColor(s.Transparent),
+		s.TextColor(tok.Disabled.Text),
+	)
+	return Recipes{
+		Panel:    tok.PanelStyle(),
+		Inset:    tok.InsetStyle(),
+		Control:  tok.ControlStyle(),
+		Floating: tok.FloatingStyle(),
+		Disabled: tok.DisabledStyle(),
+		ButtonNeutral: s.Of(
+			s.Background(tok.Action.Secondary),
+			s.BorderWidth(BorderWidthBase),
+			s.BorderColor(tok.Action.SecondaryBorder),
+			s.TextColor(tok.Action.OnSecondary),
+			s.Radius(tok.Radius.Control),
+			s.Hover(s.Background(tok.Action.SecondaryHover), s.BorderColor(tok.Action.SecondaryBorderHover)),
+			s.Pressed(s.Background(tok.Action.SecondaryPressed), s.BorderColor(tok.Action.SecondaryBorderPressed)),
+			disabledState,
+		),
+		ButtonPrimary: s.Of(
+			s.Background(tok.Action.Primary),
+			s.BorderWidth(BorderWidthBase),
+			s.BorderColor(tok.Action.PrimaryBorder),
+			s.TextColor(tok.Action.OnPrimary),
+			s.Radius(tok.Radius.Control),
+			s.Hover(s.Background(tok.Action.PrimaryHover), s.BorderColor(tok.Action.PrimaryBorderHover)),
+			s.Pressed(s.Background(tok.Action.PrimaryPressed), s.BorderColor(tok.Action.PrimaryBorderPressed)),
+			disabledState,
+		),
+		ButtonQuiet: s.Of(
+			s.Background(tok.RestingSurface(s.Transparent)),
+			s.BorderWidth(BorderWidthBase),
+			s.BorderColor(s.Transparent),
+			s.TextColor(tok.Action.OnGhost),
+			s.Radius(tok.Radius.Control),
+			s.Hover(s.Background(tok.Action.GhostHover), s.BorderColor(tok.Action.GhostBorderHover)),
+			s.Pressed(s.Background(tok.Action.GhostPressed), s.BorderColor(tok.Action.GhostBorderPressed)),
+			disabledState,
+		),
+		ButtonDanger: s.Of(
+			s.Background(tok.Action.DangerSurface),
+			s.BorderWidth(BorderWidthBase),
+			s.BorderColor(tok.Action.DangerBorder),
+			s.TextColor(tok.Action.DangerText),
+			s.Radius(tok.Radius.Control),
+			s.Hover(s.Background(tok.Action.DangerSurfaceHover)),
+			s.Pressed(s.Background(tok.Action.DangerSurfacePressed)),
+			disabledState,
+		),
+		ButtonSelected: s.Of(
+			s.Background(tok.Selection.Surface),
+			s.BorderWidth(BorderWidthBase),
+			s.BorderColor(tok.Selection.Border),
+			s.TextColor(tok.Selection.Text),
+			s.Radius(tok.Radius.Control),
+			s.Hover(s.Background(tok.Selection.SurfaceHover)),
+			s.Pressed(s.Background(tok.Selection.SurfacePressed)),
+			disabledState,
+		),
+		MenuItem: s.Of(
+			s.Background(tok.RestingSurface(s.Transparent)),
+			s.BorderWidth(BorderWidthBase),
+			s.BorderColor(s.Transparent),
+			s.TextColor(tok.Text.Primary),
+			s.Radius(tok.Radius.Control),
+			s.Hover(s.Background(tok.Surface.Hover), s.BorderColor(tok.Action.GhostBorderHover)),
+			s.Pressed(s.Background(tok.Surface.Pressed), s.BorderColor(tok.Action.GhostBorderPressed)),
+			s.FocusVisible(s.Background(tok.Surface.Hover), s.BorderColor(tok.Focus.Ring)),
+			quietDisabledState,
+		),
+		InputSurface: s.Of(
+			s.Background(tok.Surface.Inset),
+			s.BorderWidth(BorderWidthBase),
+			s.BorderColor(tok.Border.Control),
+			s.TextColor(tok.Text.Primary),
+			s.PlaceholderColor(tok.Text.Muted),
+			s.CaretColor(tok.Text.Primary),
+			s.SelectionColor(tok.Selection.TextSurface),
+			s.Radius(tok.Radius.Control),
+			s.Hover(s.BorderColor(tok.Border.Strong)),
+			s.FocusWithin(s.BorderColor(tok.Focus.Ring)),
+			s.Invalid(s.BorderColor(tok.Focus.InvalidRing)),
+			disabledState,
+		),
+		TreeRow: s.Of(
+			s.Background(tok.RestingSurface(s.Transparent)),
+			s.BorderWidth(BorderWidthBase),
+			s.BorderColor(s.Transparent),
+			s.TextColor(tok.Text.Primary),
+			s.Radius(tok.Radius.Control),
+			s.Hover(s.Background(tok.Surface.Hover), s.BorderColor(tok.Action.GhostBorderHover)),
+			s.Pressed(s.Background(tok.Surface.Pressed), s.BorderColor(tok.Action.GhostBorderPressed)),
+			s.Checked(
+				s.Background(tok.Selection.Surface),
+				s.BorderColor(tok.SelectionOutline()),
+				s.TextColor(tok.Selection.Text),
+			),
+			s.FocusVisible(s.BorderColor(tok.Focus.Ring)),
+			quietDisabledState,
+		),
+	}
+}
+
 type floatingBlurMaterial struct {
 	radius float32
-	tint   ui.Color
+	tint   s.Color
 }
 
 // RestingSurface returns the resting face for a container or idle row.
 // Flat surfaces use Canvas even when the supplied fill is transparent.
-func (tok Tokens) RestingSurface(fill ui.Color) ui.Color {
+func (tok Tokens) RestingSurface(fill s.Color) s.Color {
 	if tok.appearanceTraits().FlatRestingSurfaces {
 		return tok.Surface.Canvas
 	}
@@ -20,7 +152,7 @@ func (tok Tokens) RestingSurface(fill ui.Color) ui.Color {
 }
 
 // PanelBorder returns the perimeter color of a resting card or grouped panel.
-func (tok Tokens) PanelBorder() ui.Color {
+func (tok Tokens) PanelBorder() s.Color {
 	if tok.appearanceTraits().StrokeElevation {
 		return tok.OLEDFrameBorder(OLEDFrameRest)
 	}
@@ -28,7 +160,7 @@ func (tok Tokens) PanelBorder() ui.Color {
 }
 
 // InsetBorder returns the quiet perimeter of a decorative well or row divider.
-func (tok Tokens) InsetBorder() ui.Color {
+func (tok Tokens) InsetBorder() s.Color {
 	if tok.appearanceTraits().StrongBorders {
 		return tok.Border.Base
 	}
@@ -37,7 +169,7 @@ func (tok Tokens) InsetBorder() ui.Color {
 
 // ControlInsetBorder returns the quiet perimeter of an inset control track,
 // badge, or recessed cue that promotes to Border.Control under StrongBorders.
-func (tok Tokens) ControlInsetBorder() ui.Color {
+func (tok Tokens) ControlInsetBorder() s.Color {
 	if tok.appearanceTraits().StrongBorders {
 		return tok.Border.Control
 	}
@@ -45,17 +177,17 @@ func (tok Tokens) ControlInsetBorder() ui.Color {
 }
 
 // SelectionOutline returns the extra perimeter for a selected row or badge.
-func (tok Tokens) SelectionOutline() ui.Color {
+func (tok Tokens) SelectionOutline() s.Color {
 	if tok.appearanceTraits().StrongBorders {
 		return tok.Selection.Border
 	}
-	return ui.Transparent
+	return s.Transparent
 }
 
 // CheckFill returns the default checked fill and mark foreground colors for a
 // selection indicator. Flat resting surfaces pair Text.Primary with
 // Surface.Canvas; other appearances use Action.Primary with Action.OnPrimary.
-func (tok Tokens) CheckFill() (fill, ink ui.Color) {
+func (tok Tokens) CheckFill() (fill, ink s.Color) {
 	if tok.appearanceTraits().FlatRestingSurfaces {
 		return tok.Text.Primary, tok.Surface.Canvas
 	}
@@ -67,9 +199,7 @@ func (tok Tokens) CheckFill() (fill, ink ui.Color) {
 // ReduceTransparency.
 func (m floatingBlurMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	if p.Preferences().ReduceTransparency {
-		opaque := m.tint
-		opaque.A = 255
-		p.FillRadii(box, radii, opaque)
+		p.FillRadii(box, radii, WithAlpha8(m.tint, 255))
 		return
 	}
 	glass.Blur{Radius: m.radius}.PaintMaterial(p, box, radii)
@@ -78,93 +208,138 @@ func (m floatingBlurMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4
 	}
 }
 
-// ApplyPanel styles el as a resting card or grouped container using the active
-// appearance's surface and border hierarchy. In OLED Pure Black it keeps a pure
-// #000000 face with a quiet 1-DIP dark-gray perimeter border and zero shadow.
-func (tok Tokens) ApplyPanel(el ui.Element) ui.Element {
+// PanelStyle returns a style.Attr for a resting card or grouped container using
+// the active appearance's surface and border hierarchy. In OLED Pure Black it
+// keeps a pure #000000 face with a quiet 1-DIP dark-gray perimeter border and
+// zero shadow.
+func (tok Tokens) PanelStyle() s.Attr {
 	if tok.appearanceTraits().StrokeElevation {
-		return tok.ApplyOLEDFrame(el, tok.Radius.Card, OLEDFrameRest)
+		return tok.OLEDFrameStyle(tok.Radius.Card, OLEDFrameRest)
 	}
-	return el.Background(tok.Surface.Base).Border(BorderWidthBase, tok.PanelBorder()).Radius(tok.Radius.Card)
+	return s.Of(
+		s.Background(tok.Surface.Base),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(tok.PanelBorder()),
+		s.Radius(tok.Radius.Card),
+		s.Shadow(s.BoxShadow{}),
+	)
 }
 
-// ApplyInset styles el as a recessed decorative well or code cavity using
-// Surface.Inset and a quiet perimeter border. For interactive inputs whose
-// border is the sole visible boundary, use ApplyControl instead.
-func (tok Tokens) ApplyInset(el ui.Element) ui.Element {
-	return el.Background(tok.Surface.Inset).Border(BorderWidthBase, tok.InsetBorder()).Radius(tok.Radius.Control)
+// InsetStyle returns a style.Attr for a recessed decorative well or code cavity
+// using Surface.Inset and a quiet perimeter border. For interactive inputs
+// whose border is the sole visible boundary, use ControlStyle instead.
+func (tok Tokens) InsetStyle() s.Attr {
+	return s.Of(
+		s.Background(tok.Surface.Inset),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(tok.InsetBorder()),
+		s.Radius(tok.Radius.Control),
+	)
 }
 
-// ApplyControl styles el as an interactive input, field, or control container
-// whose border serves as its primary visual boundary. It uses Border.Control
-// (WCAG 1.4.11 >= 3.0:1 against Canvas, Base, and Inset across all appearances).
-func (tok Tokens) ApplyControl(el ui.Element) ui.Element {
-	return el.Background(tok.Surface.Inset).Border(BorderWidthBase, tok.Border.Control).Radius(tok.Radius.Control)
+// ControlStyle returns a style.Attr for an interactive input, field, or control
+// container whose border serves as its primary visual boundary. It uses
+// Border.Control (WCAG 1.4.11 >= 3.0:1 against Canvas, Base, and Inset across
+// all appearances).
+func (tok Tokens) ControlStyle() s.Attr {
+	return s.Of(
+		s.Background(tok.Surface.Inset),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(tok.Border.Control),
+		s.Radius(tok.Radius.Control),
+	)
 }
 
-// ApplyFloating styles el as a floating popover, menu or dialog surface.
-//
-// Elevation (Light dual-layer shadows, Dark 1-DIP top inner highlight +
-// directional shadow, and OLED NoShadow) is delegated to ApplyFloatingElevation.
-// In OLED Pure Black, resting floating panels always render opaque #000000 with
-// a quiet 1-DIP dark-gray perimeter border. Other modes follow PanelMaterial.
-func (tok Tokens) ApplyFloating(el ui.Element) ui.Element {
+// FloatingStyle returns a style.Attr for a floating popover, menu, or dialog
+// surface. Pair it with Element.MaterialFunc returning tok.FloatingMaterial()
+// so translucent Light/Dark overlays enable backdrop blur while PanelSolid,
+// OLED Pure Black, and ReduceTransparency render solid backgrounds cleanly.
+func (tok Tokens) FloatingStyle() s.Attr {
 	if tok.appearanceTraits().StrokeElevation {
-		return tok.ApplyOLEDFrame(el, tok.Radius.Panel, OLEDFrameRest)
+		return tok.OLEDFrameStyle(tok.Radius.Panel, OLEDFrameRest)
 	}
-	return tok.ApplyFloatingMaterial(el).Border(BorderWidthBase, tok.Border.Floating).Radius(tok.Radius.Panel)
+	return s.Of(
+		s.Background(tok.Surface.Overlay),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(tok.Border.Floating),
+		s.Radius(tok.Radius.Panel),
+		tok.FloatingElevationStyle(),
+	)
 }
 
-// ApplyFloatingMaterial applies the floating surface fill and shadow using
-// the caller's border and corner geometry. Translucent Light and Dark fills
-// use a ReduceTransparency-aware blur. OLED Black uses opaque #000000 and
-// clears stale shadows.
-func (tok Tokens) ApplyFloatingMaterial(el ui.Element) ui.Element {
-	tok.ApplyFloatingFill(el, tok.Surface.Overlay)
-	return tok.ApplyFloatingElevation(el)
+// OpaqueFloating reports whether floating surfaces must render opaque without
+// backdrop blur — true for OLED Pure Black (Traits.OpaqueFloating), PanelSolid,
+// or when ReduceTransparency is enabled.
+func (tok Tokens) OpaqueFloating() bool {
+	return tok.appearanceTraits().OpaqueFloating || tok.PanelMaterial != PanelTranslucent || tok.ReduceTransparency
 }
 
-// ApplyFloatingFill applies the caller's fill color with a ReduceTransparency-aware
-// blur when translucent. OLED Black always uses opaque black. The caller owns
-// elevation, borders, and corner geometry.
-func (tok Tokens) ApplyFloatingFill(el ui.Element, bg ui.Color) ui.Element {
+// FloatingMaterial returns the ReduceTransparency-aware backdrop blur material
+// for tok.Surface.Overlay when translucent, or nil for opaque floating surfaces
+// (PanelSolid, OLED Pure Black, or ReduceTransparency).
+func (tok Tokens) FloatingMaterial() ui.Material {
+	return tok.FloatingMaterialFor(tok.Surface.Overlay)
+}
+
+// FloatingMaterialFor returns a ReduceTransparency-aware backdrop blur material
+// for translucent bg, or nil when OpaqueFloating reports true (OLED Pure Black,
+// PanelSolid, or ReduceTransparency) or bg is already opaque. Pair with
+// s.Background(tok.FloatingFillFor(bg)) so custom translucent backgrounds
+// become opaque whenever backdrop blur is disabled.
+func (tok Tokens) FloatingMaterialFor(bg s.Color) ui.Material {
+	if tok.OpaqueFloating() || bg.A >= 255 {
+		return nil
+	}
+	return floatingBlurMaterial{radius: 12, tint: bg}
+}
+
+// FloatingFillFor returns the effective floating background color for bg under
+// the active appearance's material policy. Under OLED Pure Black it returns
+// Surface.Overlay (#000000); under PanelSolid or ReduceTransparency it makes
+// translucent bg opaque (or falls back to opaque Surface.Overlay when bg is
+// empty/transparent); under PanelTranslucent with transparency allowed it
+// returns bg unchanged.
+func (tok Tokens) FloatingFillFor(bg s.Color) s.Color {
 	if tok.appearanceTraits().OpaqueFloating {
-		bg = rgb000000
+		return tok.Surface.Overlay
 	}
-	if bg.A < 255 {
-		return el.Material(floatingBlurMaterial{radius: 12, tint: bg})
+	if tok.OpaqueFloating() {
+		if !bg.IsSet() || bg == s.Transparent {
+			return tok.Surface.Overlay
+		}
+		if bg.A < 255 {
+			return WithAlpha8(bg, 255)
+		}
 	}
-	// MyGo's Background replaces gradients but leaves an attached material
-	// active. Set the fill kind through LinearGradient before the solid fill.
-	return el.LinearGradient(ui.LinearGradient{}).Background(bg)
+	return bg
 }
 
-// ApplyFloatingElevation applies layered floating elevation to el without
-// changing its fill, border, or corner radius. Moon Light layers a tight
-// contact shadow with an ambient drop shadow; Moon Dark adds a subtle 1-DIP
-// top inner highlight above a deep directional drop shadow; OLED Pure Black
-// clears all shadows via NoShadow so perimeter strokes carry separation.
-func (tok Tokens) ApplyFloatingElevation(el ui.Element) ui.Element {
-	el.NoShadow()
+// FloatingElevationStyle returns layered floating elevation shadows without
+// altering fill, border, or corner radius. Light layers a tight contact shadow
+// with an ambient drop shadow; Dark adds a subtle 1-DIP top inner highlight
+// above a deep directional drop shadow; OLED Pure Black clears all shadows.
+func (tok Tokens) FloatingElevationStyle() s.Attr {
 	switch {
 	case tok.appearanceTraits().SuppressShadows:
-		return el
+		return s.Shadow(s.BoxShadow{})
 	case tok.Mode == AppearanceDark:
-		return el.
-			InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .05)).
-			Shadow(0, 12, 28, -4, ui.RGBA(0, 0, 0, .34))
+		return s.Shadow(
+			s.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, .05), Inset: true},
+			s.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: -4, Color: s.RGBA(0, 0, 0, .34)},
+		)
 	default:
-		return el.
-			Shadow(0, 2, 6, 0, ui.RGBA(0, 0, 0, .04)).
-			Shadow(0, 12, 28, -4, ui.RGBA(0, 0, 0, .09))
+		return s.Shadow(
+			s.BoxShadow{X: 0, Y: 2, Blur: 6, Spread: 0, Color: s.RGBA(0, 0, 0, .04)},
+			s.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: -4, Color: s.RGBA(0, 0, 0, .09)},
+		)
 	}
 }
 
-func (tok Tokens) iconWellSurface(tint ui.Color) (bg, border, opaque, overlayRef ui.Color) {
+func (tok Tokens) iconWellSurface(tint s.Color) (bg, border, opaque, overlayRef s.Color) {
 	if tint.A == 0 {
 		tint = tok.Text.Secondary
 	}
-	opaque = ui.Color{R: tint.R, G: tint.G, B: tint.B, A: 255}
+	opaque = s.RGB(tint.R, tint.G, tint.B)
 	black := rgb000000
 	switch {
 	case tok.appearanceTraits().FlatRestingSurfaces:
@@ -195,22 +370,24 @@ func (tok Tokens) iconWellSurface(tint ui.Color) (bg, border, opaque, overlayRef
 	return bg, border, opaque, overlayRef
 }
 
-// ApplyIconWell styles el as a soft tinted icon plinth for a leading glyph of
-// tint color (such as preview-card emblems). Pair it with IconWellGlyph(tint)
-// so the glyph and plinth resolve from the same opaque hue (falling back to
-// Text.Secondary when tint has zero alpha) and preserve WCAG icon contrast
-// (>= 3:1 normal, >= 4.5:1 HighContrast) across Moon Light, Moon Dark, and
-// OLED Pure Black.
-func (tok Tokens) ApplyIconWell(el ui.Element, tint ui.Color) ui.Element {
+// IconWellStyle returns a style.Attr for a soft tinted icon plinth for a
+// leading glyph of tint color. Pair it with IconWellGlyph(tint) so the glyph
+// and plinth resolve from the same opaque hue and preserve WCAG icon contrast
+// (>= 3:1 normal, >= 4.5:1 HighContrast) across Light, Dark, and OLED Pure Black.
+func (tok Tokens) IconWellStyle(tint s.Color) s.Attr {
 	bg, border, _, _ := tok.iconWellSurface(tint)
-	return el.Background(bg).Border(BorderWidthBase, border)
+	return s.Of(
+		s.Background(bg),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(border),
+	)
 }
 
 // IconWellGlyph returns the contrast-verified foreground glyph color paired
-// with ApplyIconWell for tint. Zero-alpha tints fall back to Text.Secondary;
+// with IconWellStyle for tint. Zero-alpha tints fall back to Text.Secondary;
 // non-zero tints normalize to their opaque hue so translucent seeds cannot
 // yield a visible well with a faint glyph.
-func (tok Tokens) IconWellGlyph(tint ui.Color) ui.Color {
+func (tok Tokens) IconWellGlyph(tint s.Color) s.Color {
 	bg, _, opaque, overlayRef := tok.iconWellSurface(tint)
 	target := ContrastNonText
 	if tok.HighContrast {
@@ -220,18 +397,50 @@ func (tok Tokens) IconWellGlyph(tint ui.Color) ui.Color {
 	return adjustContrast(opaque, wellSurface, target, tok.Mode != AppearanceLight)
 }
 
-// ApplyToneSurface applies a resting semantic face with the current small radius.
-func (tok Tokens) ApplyToneSurface(el ui.Element, tone Tone, solid bool) ui.Element {
-	return tok.ApplyToneInteractive(el, tone, solid, false, false)
+// ToneSurfaceStyle returns a resting semantic surface style with the current
+// small corner radius.
+func (tok Tokens) ToneSurfaceStyle(tone Tone, solid bool) s.Attr {
+	return tok.ToneInteractiveStateStyle(tone, solid, false, false)
 }
 
-// ApplyToneBorder applies the semantic perimeter and current small radius.
-func (tok Tokens) ApplyToneBorder(el ui.Element, tone Tone) ui.Element {
-	return el.Border(BorderWidthBase, tone.Border).Radius(tok.Radius.Small)
+// ToneBorderStyle returns a semantic perimeter border with the current small
+// corner radius.
+func (tok Tokens) ToneBorderStyle(tone Tone) s.Attr {
+	return s.Of(
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(tone.Border),
+		s.Radius(tok.Radius.Small),
+	)
 }
 
-// ApplyToneInteractive styles a semantic control for its current interaction state.
-func (tok Tokens) ApplyToneInteractive(el ui.Element, tone Tone, solid, hovered, pressed bool) ui.Element {
+// ToneInteractiveStyle returns a semantic control style with native s.Hover and
+// s.Pressed state layers using concrete colors (zero reactive hover bindings).
+func (tok Tokens) ToneInteractiveStyle(tone Tone, solid bool) s.Attr {
+	if solid {
+		return s.Of(
+			s.Background(tone.Fill),
+			s.BorderWidth(BorderWidthBase),
+			s.BorderColor(tone.Fill),
+			s.TextColor(tone.OnFill),
+			s.Radius(tok.Radius.Small),
+			s.Hover(s.Background(tone.FillHover), s.BorderColor(tone.FillHover)),
+			s.Pressed(s.Background(tone.FillPressed), s.BorderColor(tone.FillPressed)),
+		)
+	}
+	return s.Of(
+		s.Background(tone.Surface),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(tone.Border),
+		s.TextColor(tone.Text),
+		s.Radius(tok.Radius.Small),
+		s.Hover(s.Background(tone.SurfaceHover)),
+		s.Pressed(s.Background(tone.SurfacePressed)),
+	)
+}
+
+// ToneInteractiveStateStyle returns a semantic control style for explicitly
+// supplied interaction flags.
+func (tok Tokens) ToneInteractiveStateStyle(tone Tone, solid, hovered, pressed bool) s.Attr {
 	if solid {
 		fill := tone.Fill
 		switch {
@@ -240,7 +449,13 @@ func (tok Tokens) ApplyToneInteractive(el ui.Element, tone Tone, solid, hovered,
 		case hovered:
 			fill = tone.FillHover
 		}
-		return el.Background(fill).Border(BorderWidthBase, fill).Radius(tok.Radius.Small)
+		return s.Of(
+			s.Background(fill),
+			s.BorderWidth(BorderWidthBase),
+			s.BorderColor(fill),
+			s.TextColor(tone.OnFill),
+			s.Radius(tok.Radius.Small),
+		)
 	}
 	bg := tone.Surface
 	switch {
@@ -249,7 +464,13 @@ func (tok Tokens) ApplyToneInteractive(el ui.Element, tone Tone, solid, hovered,
 	case hovered:
 		bg = tone.SurfaceHover
 	}
-	return el.Background(bg).Border(BorderWidthBase, tone.Border).Radius(tok.Radius.Small)
+	return s.Of(
+		s.Background(bg),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(tone.Border),
+		s.TextColor(tone.Text),
+		s.Radius(tok.Radius.Small),
+	)
 }
 
 // ConfigureFocusRing configures MyGo's native keyboard focus ring color and
@@ -263,26 +484,6 @@ func (tok Tokens) ConfigureFocusRing(el ui.Element, invalid bool) ui.Element {
 	return el.FocusRing(true).FocusRingColor(ring).FocusRingOffset(tok.Focus.Offset)
 }
 
-// ApplyFocusRing paints an outer keyboard focus or invalid-field ring around el
-// using tok.Focus.Width and tok.Focus.Offset via DrawOver, so it composes
-// cleanly with ApplyInteractive, ApplyControl, and underlined inputs without
-// overwriting borders or leading selection marks. It replaces any existing
-// DrawOver painter on el.
-func (tok Tokens) ApplyFocusRing(el ui.Element, invalid bool) ui.Element {
-	return tok.ApplyFocusRingRadius(el, tok.Radius.Control, invalid)
-}
-
-// ApplyFocusRingRadius paints the outer focus or invalid ring around el via
-// DrawOver, using radius as the corner radius of the element it surrounds.
-func (tok Tokens) ApplyFocusRingRadius(el ui.Element, radius float32, invalid bool) ui.Element {
-	ring, halo := tok.PaintedFocusColors(invalid)
-	width, offset := tok.Focus.Width, tok.Focus.Offset
-	el.FocusRingColor(ring).FocusRingOffset(offset)
-	return el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		paintFocusRing(p, r, radius, width, offset, ring, halo)
-	})
-}
-
 // PaintFocusRing paints the outer focus or invalid ring around r using its
 // corner radius and the theme's focus width and offset. OLED Black omits the halo.
 func (tok Tokens) PaintFocusRing(p *ui.Painter, r ui.Rect, radius float32, invalid bool) {
@@ -292,18 +493,18 @@ func (tok Tokens) PaintFocusRing(p *ui.Painter, r ui.Rect, radius float32, inval
 
 // PaintedFocusColors returns the ring and outer halo colors used when painting
 // a focus or invalid indicator. Appearances with StrokeElevation omit the halo.
-func (tok Tokens) PaintedFocusColors(invalid bool) (ring, halo ui.Color) {
+func (tok Tokens) PaintedFocusColors(invalid bool) (ring, halo s.Color) {
 	ring, halo = tok.Focus.Ring, tok.Focus.Halo
 	if invalid {
 		ring, halo = tok.Focus.InvalidRing, tok.Focus.InvalidHalo
 	}
 	if tok.appearanceTraits().StrokeElevation {
-		halo = ui.Color{}
+		halo = s.Color{}
 	}
 	return ring, halo
 }
 
-func paintFocusRing(p *ui.Painter, r ui.Rect, radius, width, offset float32, ring, halo ui.Color) {
+func paintFocusRing(p *ui.Painter, r ui.Rect, radius, width, offset float32, ring, halo s.Color) {
 	if width <= 0 {
 		width = BorderWidthStrong
 	}
@@ -323,15 +524,15 @@ func paintFocusRing(p *ui.Painter, r ui.Rect, radius, width, offset float32, rin
 			W: outer.W + 2*haloWidth,
 			H: outer.H + 2*haloWidth,
 		}
-		p.Stroke(haloRect, halo, ringRadius+haloWidth, haloWidth)
+		p.Border(haloRect, halo, haloWidth, ringRadius+haloWidth)
 	}
-	p.Stroke(outer, ring, ringRadius, width)
+	p.Border(outer, ring, width, ringRadius)
 }
 
 // InteractiveSurface returns the fill for a selectable row. A press takes
 // precedence over hover or keyboard highlight within each selection state.
 // Idle, unselected rows show their host surface, or the canvas in OLED Black.
-func (tok Tokens) InteractiveSurface(selected, highlighted, pressed bool) ui.Color {
+func (tok Tokens) InteractiveSurface(selected, highlighted, pressed bool) s.Color {
 	switch {
 	case selected && pressed:
 		return tok.Selection.SurfacePressed
@@ -344,51 +545,45 @@ func (tok Tokens) InteractiveSurface(selected, highlighted, pressed bool) ui.Col
 	case highlighted:
 		return tok.Surface.Hover
 	default:
-		return tok.RestingSurface(ui.Transparent)
+		return tok.RestingSurface(s.Transparent)
 	}
 }
 
-// ApplyInteractive styles a selectable row with the left-to-right placement
-// of its selection mark. Use [Tokens.ApplyInteractiveIn] for a row that
-// follows the window or a local direction override.
-func (tok Tokens) ApplyInteractive(el ui.Element, selected, hovered, pressed bool) ui.Element {
-	return tok.applyInteractive(el, selected, hovered, pressed, ui.LeftToRight)
+// InteractiveStyle returns the surface, transparent 1-DIP border, and control
+// radius for a selectable row. Pair with PaintSelectionMark inside Draw when
+// selected to paint the leading selection indicator.
+func (tok Tokens) InteractiveStyle(selected, hovered, pressed bool) s.Attr {
+	return s.Of(
+		s.Radius(tok.Radius.Control),
+		s.Background(tok.InteractiveSurface(selected, hovered, pressed)),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(s.Transparent),
+	)
 }
 
-// ApplyInteractiveIn styles a selectable row and paints Selection.Mark on
-// its reading-start side, inside the border. It uses Draw so an outer focus
-// ring can be applied independently. Pass the row's current build context.
-func (tok Tokens) ApplyInteractiveIn(c *ui.Context, el ui.Element, selected, hovered, pressed bool) ui.Element {
-	dir := ui.LeftToRight
-	if selected && c != nil {
-		// Enter the row to include a direction set directly on the element.
-		el.Children(func() { dir = c.Direction() })
+// PaintSelectionMark paints tok.Selection.Mark on the reading-start side of r,
+// inset inside the element's border.
+func (tok Tokens) PaintSelectionMark(p *ui.Painter, r ui.Rect, dir ui.Direction) {
+	if r.W <= 0 || r.H <= 0 {
+		return
 	}
-	return tok.applyInteractive(el, selected, hovered, pressed, dir)
-}
-
-func (tok Tokens) applyInteractive(el ui.Element, selected, hovered, pressed bool, dir ui.Direction) ui.Element {
-	el.Radius(tok.Radius.Control).Background(tok.InteractiveSurface(selected, hovered, pressed)).Border(BorderWidthBase, ui.Transparent)
-	if selected {
-		mark := tok.Selection.Mark
-		el.Draw(func(p *ui.Painter, r ui.Rect) {
-			if r.W <= 0 || r.H <= 0 {
-				return
-			}
-			const inset, width = 3, 3.0
-			x := r.X + inset
-			if dir == ui.RightToLeft {
-				x = r.X + r.W - inset - width
-			}
-			vPad := min(float32(4), r.H*0.22)
-			p.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: width, H: r.H - 2*vPad}, mark, width/2)
-		})
+	const inset, width = float32(3), float32(3)
+	x := r.X + inset
+	if dir == ui.RightToLeft {
+		x = r.X + r.W - inset - width
 	}
-	return el
+	vPad := min(float32(4), r.H*0.22)
+	p.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: width, H: r.H - 2*vPad}, tok.Selection.Mark, width/2)
 }
 
-// ApplyDisabled styles an unavailable control container using the dedicated
-// Disabled surface and border tokens across all three appearances.
-func (tok Tokens) ApplyDisabled(el ui.Element) ui.Element {
-	return el.Background(tok.Disabled.Surface).Border(BorderWidthBase, tok.Disabled.Border).Radius(tok.Radius.Control)
+// DisabledStyle returns a style.Attr for an unavailable control container using
+// the dedicated Disabled surface, border, and text tokens across all appearances.
+func (tok Tokens) DisabledStyle() s.Attr {
+	return s.Of(
+		s.Background(tok.Disabled.Surface),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(tok.Disabled.Border),
+		s.TextColor(tok.Disabled.Text),
+		s.Radius(tok.Radius.Control),
+	)
 }

@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -21,7 +22,7 @@ const (
 
 // IconSheenColors resolves resting and specular highlight stroke inks for
 // PaintIconSheen from tok without capturing theme.Tokens inside Draw callbacks.
-func IconSheenColors(tok theme.Tokens) (baseInk, highlightInk ui.Color) {
+func IconSheenColors(tok theme.Tokens) (baseInk, highlightInk s.Color) {
 	switch tok.Mode {
 	case theme.AppearanceLight:
 		return tok.Text.Secondary, tok.Surface.Raised
@@ -37,7 +38,7 @@ func IconSheenColors(tok theme.Tokens) (baseInk, highlightInk ui.Color) {
 // animation frames at its motion pace. During the calm rest phase it paints
 // the icon once in baseInk and returns active=false with nextWake set to the
 // remaining idle time so the caller can schedule a single p.After(nextWake).
-func PaintIconSheen(p *ui.Painter, icon *ui.SVG, bounds ui.Rect, now time.Time, baseInk, highlightInk ui.Color, rtl bool) (active bool, nextWake time.Duration) {
+func PaintIconSheen(p *ui.Painter, icon *ui.SVG, bounds ui.Rect, now time.Time, baseInk, highlightInk s.Color, rtl bool) (active bool, nextWake time.Duration) {
 	if p == nil || icon == nil ||
 		!finite32(bounds.X) || !finite32(bounds.Y) || !finite32(bounds.W) || !finite32(bounds.H) ||
 		!finite32(bounds.X+bounds.W) || !finite32(bounds.Y+bounds.H) ||

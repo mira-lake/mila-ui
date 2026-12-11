@@ -1,14 +1,15 @@
 package theme
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
 
 // palette adds roles not represented separately by ui.Theme.
 type palette struct {
-	Brand, Secondary, Tertiary, Muted, Inset ui.Color
-	DestructiveFill, OnDestructive           ui.Color
+	Brand, Secondary, Tertiary, Muted, Inset s.Color
+	DestructiveFill, OnDestructive           s.Color
 }
 
 // colors returns the warm neutral and clay roles for an appearance.
@@ -80,7 +81,7 @@ func ModeOf(t *ui.Theme) AppearanceMode {
 	if t == nil || !t.Dark {
 		return AppearanceLight
 	}
-	if t.Background == rgb000000 {
+	if t.Background.R == 0 && t.Background.G == 0 && t.Background.B == 0 && t.Background.A == 255 {
 		return AppearanceBlack
 	}
 	return AppearanceDark
@@ -93,7 +94,7 @@ type AppearanceOptions struct {
 	// LightPreset and DarkPreset select palettes independently by polarity.
 	LightPreset, DarkPreset PresetID
 	// Accent overrides the primary action using opaque RGB when alpha is nonzero.
-	Accent ui.Color
+	Accent s.Color
 	// Radius selects the control, card and panel corner ladder.
 	Radius RadiusStyle
 	// Tint sets the default semantic tint. An unset tint uses DefaultTintPercent.
@@ -109,12 +110,12 @@ type AppearanceOptions struct {
 }
 
 // Appearance owns one coherent native UI, overlay face and native editor theme.
-// Adopt it at the start of a window build. Construct another appearance to
-// change Options. Theme, Overlay and Editor may be updated between passes.
+// Adopt it at the start of a window view via AdoptAppearance. Construct another
+// appearance to change Options.
 type Appearance struct {
 	Options AppearanceOptions
 	Theme   *ui.Theme
-	Overlay ui.Color
+	Overlay s.Color
 	Editor  *editor.Theme
 }
 
@@ -132,6 +133,7 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 	t.Font, t.FontSize = typography.UIFont, typography.Body
 	if o.HighContrast {
 		t.Text, t.TextMuted, t.Border = spec.hcText, spec.hcMuted, spec.hcBorder
+		t.BorderStrong = spec.roles[1].border.Control
 		t.Scrollbar = t.TextMuted
 		t.FocusRingWidth = 3
 		spec.highContrastAction.apply(t)
@@ -169,7 +171,7 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 
 // overlaySurfaceColor returns the adopted theme's opaque floating surface.
 // Black panels use the canvas color and a visible perimeter.
-func overlaySurfaceColor(t *ui.Theme) ui.Color {
+func overlaySurfaceColor(t *ui.Theme) s.Color {
 	if ModeOf(t) == AppearanceBlack {
 		return t.Background
 	}

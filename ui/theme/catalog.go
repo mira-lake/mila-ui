@@ -3,6 +3,7 @@ package theme
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -62,8 +63,8 @@ type TokenSpec struct {
 	Name        string
 	GoExpr      string
 	Role        string
-	Color       ui.Color
-	Against     ui.Color
+	Color       s.Color
+	Against     s.Color
 	AgainstName string
 	Contrast    ContrastKind
 	IsStroke    bool
@@ -75,6 +76,14 @@ type TokenSpec struct {
 func Catalog(t *ui.Theme) []TokenSpec {
 	return catalogFromTokens(TokensFor(t))
 }
+
+// Catalog enumerates every semantic color token in tok in deterministic group order.
+func (tok Tokens) Catalog() []TokenSpec {
+	return catalogFromTokens(tok)
+}
+
+// Catalog returns the resolved color catalog for this appearance.
+func (a *Appearance) Catalog() []TokenSpec { return catalogFromTokens(a.Tokens()) }
 
 func catalogFromTokens(tok Tokens) []TokenSpec {
 	canvas := tok.Surface.Canvas

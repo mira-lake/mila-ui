@@ -25,33 +25,39 @@ func TestNormalizeLocale(t *testing.T) {
 }
 
 func TestResolveLocale(t *testing.T) {
-	if got := i18nui.ResolveLocale(nil); got != "zh-Hans" {
+	ui.TakeTurn(t)
+	if got := i18nui.ResolveLocaleIn(nil); got != "zh-Hans" {
 		t.Fatalf("nil context locale = %q", got)
 	}
+	var resolved, formatted string
+	tt := ui.NewTester(func() {
+		ui.Text(func() string {
+			resolved = i18nui.ResolveLocale()
+			formatted = i18nui.Text("copyCopied", nil)
+			return resolved
+		})
+	}, 40, 20)
+	t.Cleanup(tt.Close)
+
 	for _, tc := range []struct {
 		locale, want string
 	}{
 		{"en", "en"},
 		{"", "zh-Hans"},
+		{"zh-Hans", "zh-Hans"},
 	} {
-		t.Run(tc.locale, func(t *testing.T) {
-			var raw, resolved string
-			called := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Text(c, "locale")
-				raw = c.Locale()
-				resolved = i18nui.ResolveLocale(c)
-				called = true
-			}, 20, 20)
-			tt.SetLocale(tc.locale)
-			tt.Frame()
-			if !called {
-				t.Fatal("ResolveLocale was not called")
-			}
-			if resolved != tc.want {
-				t.Errorf("ResolveLocale(%q) = %q (raw %q), want %q", tc.locale, resolved, raw, tc.want)
-			}
-		})
+		tt.SetLocale(tc.locale)
+		tt.Frame()
+		if resolved != tc.want {
+			t.Errorf("ResolveLocale(%q) = %q, want %q", tc.locale, resolved, tc.want)
+		}
+		if wantText := i18nui.TextFor(tc.locale, "copyCopied", nil); formatted != wantText {
+			t.Errorf("Text(%q) = %q, want %q", tc.locale, formatted, wantText)
+		}
+	}
+	if len(tt.Untracked()) != 0 || len(tt.OwnedWrites()) != 0 || len(tt.StaticEffects()) != 0 {
+		t.Fatalf("reactivity issues: untracked=%v ownedWrites=%v static=%v",
+			tt.Untracked(), tt.OwnedWrites(), tt.StaticEffects())
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -70,7 +71,7 @@ func (s *RevealSweep) ActiveFor(target string, now time.Time, duration time.Dura
 // caller can request the next frame when the surface is active and enabled.
 // Expired, negative, transparent, or degenerate inputs paint nothing and return
 // false.
-func PaintRevealSweep(p *ui.Painter, bounds ui.Rect, radius float32, elapsed, duration time.Duration, ink ui.Color, peakAlpha float32, rtl bool) bool {
+func PaintRevealSweep(p *ui.Painter, bounds ui.Rect, radius float32, elapsed, duration time.Duration, ink s.Color, peakAlpha float32, rtl bool) bool {
 	if p == nil || duration <= 0 || elapsed < 0 || elapsed >= duration ||
 		!finite32(bounds.X) || !finite32(bounds.Y) || !finite32(bounds.W) || !finite32(bounds.H) ||
 		!finite32(bounds.X+bounds.W) || !finite32(bounds.Y+bounds.H) ||

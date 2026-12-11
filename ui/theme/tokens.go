@@ -1,6 +1,7 @@
 package theme
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -12,29 +13,29 @@ import (
 // Pure Black every resting surface collapses to #000000 so hierarchy relies on
 // spacing and neutral lines.
 type SurfaceTokens struct {
-	Canvas  ui.Color
-	Subtle  ui.Color
-	Base    ui.Color
-	Inset   ui.Color
-	Raised  ui.Color
-	Hover   ui.Color
-	Pressed ui.Color
-	Overlay ui.Color
-	Scrim   ui.Color
-	Inverse ui.Color
+	Canvas  s.Color
+	Subtle  s.Color
+	Base    s.Color
+	Inset   s.Color
+	Raised  s.Color
+	Hover   s.Color
+	Pressed s.Color
+	Overlay s.Color
+	Scrim   s.Color
+	Inverse s.Color
 	// ScrimSubtle dims the backdrop of an anchored overlay while keeping the trigger legible.
-	ScrimSubtle ui.Color
+	ScrimSubtle s.Color
 }
 
 // BorderTokens define the neutral hairline, decorative, interactive control
 // boundary (WCAG 1.4.11 >= 3:1), strong emphasis, and floating perimeter ladder.
 type BorderTokens struct {
-	Hairline ui.Color
-	Subtle   ui.Color
-	Base     ui.Color
-	Control  ui.Color
-	Strong   ui.Color
-	Floating ui.Color
+	Hairline s.Color
+	Subtle   s.Color
+	Base     s.Color
+	Control  s.Color
+	Strong   s.Color
+	Floating s.Color
 }
 
 // TextTokens define the neutral foreground ink hierarchy and the inks for
@@ -44,66 +45,66 @@ type BorderTokens struct {
 // resting decorative glyphs, disclosure arrows, and low-weight chrome that
 // brighten on hover or focus. Use Disabled.Text for unavailable controls.
 type TextTokens struct {
-	Primary       ui.Color
-	Secondary     ui.Color
-	Tertiary      ui.Color
-	Muted         ui.Color
-	Faint         ui.Color
-	OnAccent      ui.Color
-	OnInverse     ui.Color
-	OnDestructive ui.Color
+	Primary       s.Color
+	Secondary     s.Color
+	Tertiary      s.Color
+	Muted         s.Color
+	Faint         s.Color
+	OnAccent      s.Color
+	OnInverse     s.Color
+	OnDestructive s.Color
 }
 
 // DisabledTokens define dedicated unavailable-state text, icon, surface and
 // border colors so components stop inventing ad-hoc Text.Alpha(0.38) washes and
 // never conflate disabled controls with ordinary muted metadata.
 type DisabledTokens struct {
-	Text    ui.Color
-	Icon    ui.Color
-	Surface ui.Color
-	Border  ui.Color
+	Text    s.Color
+	Icon    s.Color
+	Surface s.Color
+	Border  s.Color
 }
 
 // BrandTokens define the restrained editorial identity family. Brand
 // identifies product craft and never competes with primary action emphasis.
 type BrandTokens struct {
-	Primary ui.Color
-	Surface ui.Color
-	Border  ui.Color
-	Text    ui.Color
+	Primary s.Color
+	Surface s.Color
+	Border  s.Color
+	Text    s.Color
 }
 
 // ActionTokens define emphasis fills, hover/press states, OLED-safe neutral
 // strokes, readable inline links, and destructive actions.
 type ActionTokens struct {
-	Primary                ui.Color
-	PrimaryHover           ui.Color
-	PrimaryPressed         ui.Color
-	PrimaryBorder          ui.Color
-	PrimaryBorderHover     ui.Color
-	PrimaryBorderPressed   ui.Color
-	OnPrimary              ui.Color
-	InlineText             ui.Color
-	InlineHover            ui.Color
-	Secondary              ui.Color
-	SecondaryHover         ui.Color
-	SecondaryPressed       ui.Color
-	SecondaryBorder        ui.Color
-	SecondaryBorderHover   ui.Color
-	SecondaryBorderPressed ui.Color
-	OnSecondary            ui.Color
-	GhostHover             ui.Color
-	GhostPressed           ui.Color
-	GhostBorderHover       ui.Color
-	GhostBorderPressed     ui.Color
-	OnGhost                ui.Color
-	DangerSurface          ui.Color
-	DangerSurfaceHover     ui.Color
-	DangerSurfacePressed   ui.Color
-	DangerBorder           ui.Color
-	DangerText             ui.Color
-	DangerFill             ui.Color
-	OnDangerFill           ui.Color
+	Primary                s.Color
+	PrimaryHover           s.Color
+	PrimaryPressed         s.Color
+	PrimaryBorder          s.Color
+	PrimaryBorderHover     s.Color
+	PrimaryBorderPressed   s.Color
+	OnPrimary              s.Color
+	InlineText             s.Color
+	InlineHover            s.Color
+	Secondary              s.Color
+	SecondaryHover         s.Color
+	SecondaryPressed       s.Color
+	SecondaryBorder        s.Color
+	SecondaryBorderHover   s.Color
+	SecondaryBorderPressed s.Color
+	OnSecondary            s.Color
+	GhostHover             s.Color
+	GhostPressed           s.Color
+	GhostBorderHover       s.Color
+	GhostBorderPressed     s.Color
+	OnGhost                s.Color
+	DangerSurface          s.Color
+	DangerSurfaceHover     s.Color
+	DangerSurfacePressed   s.Color
+	DangerBorder           s.Color
+	DangerText             s.Color
+	DangerFill             s.Color
+	OnDangerFill           s.Color
 }
 
 // Tone groups the ten coordinated semantic roles for a single color family
@@ -113,16 +114,16 @@ type ActionTokens struct {
 // clears WCAG AA (4.5:1) on the standard Canvas, Base, and Inset backdrops
 // across all appearances.
 type Tone struct {
-	Text           ui.Color
-	Mark           ui.Color
-	Surface        ui.Color
-	SurfaceHover   ui.Color
-	SurfacePressed ui.Color
-	Border         ui.Color
-	Fill           ui.Color
-	FillHover      ui.Color
-	FillPressed    ui.Color
-	OnFill         ui.Color
+	Text           s.Color
+	Mark           s.Color
+	Surface        s.Color
+	SurfaceHover   s.Color
+	SurfacePressed s.Color
+	Border         s.Color
+	Fill           s.Color
+	FillHover      s.Color
+	FillPressed    s.Color
+	OnFill         s.Color
 }
 
 // StatusTokens hold the five coordinated semantic status families used by
@@ -155,10 +156,10 @@ type AccentTokens struct {
 // Painted rings use a single stroke by default. High Contrast adds an outer
 // halo in Light and Dark. Hosts can supply their own Halo and InvalidHalo.
 type FocusTokens struct {
-	Ring        ui.Color
-	Halo        ui.Color
-	InvalidRing ui.Color
-	InvalidHalo ui.Color
+	Ring        s.Color
+	Halo        s.Color
+	InvalidRing s.Color
+	InvalidHalo s.Color
 	Width       float32
 	Offset      float32
 }
@@ -170,14 +171,14 @@ type FocusTokens struct {
 // through SurfaceHover and SurfacePressed, and TextSurface retains the
 // translucent text selection wash.
 type SelectionTokens struct {
-	TextSurface    ui.Color
-	Surface        ui.Color
-	SurfaceHover   ui.Color
-	SurfacePressed ui.Color
-	Border         ui.Color
-	Mark           ui.Color
-	Text           ui.Color
-	Track          ui.Color
+	TextSurface    s.Color
+	Surface        s.Color
+	SurfaceHover   s.Color
+	SurfacePressed s.Color
+	Border         s.Color
+	Mark           s.Color
+	Text           s.Color
+	Track          s.Color
 }
 
 // ProgressTokens define unfilled, active, breathing-trough, and completed
@@ -185,34 +186,34 @@ type SelectionTokens struct {
 // (Active > ActiveDim > Complete >= 3:1) on Canvas, Base, Inset, and Raised;
 // High Contrast strengthens Track while keeping all three tones >= 3:1 against Track.
 type ProgressTokens struct {
-	Track     ui.Color
-	Active    ui.Color
-	ActiveDim ui.Color
-	Complete  ui.Color
+	Track     s.Color
+	Active    s.Color
+	ActiveDim s.Color
+	Complete  s.Color
 }
 
 // ChartTokens define structural data-visualization ink and an eight-color
 // categorical series tuned for WCAG >= 3.0:1 visibility (and >= 4.5:1 for Axis
 // tick labels) against Canvas and Base surfaces.
 type ChartTokens struct {
-	Axis      ui.Color
-	Grid      ui.Color
-	Cursor    ui.Color
-	Baseline  ui.Color
-	Live      ui.Color
-	Threshold ui.Color
-	Series    [8]ui.Color
+	Axis      s.Color
+	Grid      s.Color
+	Cursor    s.Color
+	Baseline  s.Color
+	Live      s.Color
+	Threshold s.Color
+	Series    [8]s.Color
 }
 
 // DiffTokens define semantic added, deleted and modified text and line washes
 // for code and prose diff surfaces.
 type DiffTokens struct {
-	AddedText       ui.Color
-	AddedSurface    ui.Color
-	DeletedText     ui.Color
-	DeletedSurface  ui.Color
-	ModifiedText    ui.Color
-	ModifiedSurface ui.Color
+	AddedText       s.Color
+	AddedSurface    s.Color
+	DeletedText     s.Color
+	DeletedSurface  s.Color
+	ModifiedText    s.Color
+	ModifiedSurface s.Color
 }
 
 // ChartOf returns the resolved chart palette for data graphics. It uses the
@@ -242,8 +243,10 @@ func AccentOf(tok *Tokens) AccentTokens {
 	return tok.Accent
 }
 
-// Tokens contains the semantic colors, sizes and material settings for an appearance.
-// Use TokensOf to share a resolved set throughout a window build pass.
+// Tokens contains the immutable semantic colors, sizes, material settings,
+// native 20-color theme bridge, and precompiled Recipes for a resolved
+// appearance. Distribute snapshots via Adopt/TokensOf rather than mutating
+// shared instances in place.
 type Tokens struct {
 	Mode AppearanceMode
 	// Traits holds the visual treatments resolved from Mode and HighContrast.
@@ -254,10 +257,11 @@ type Tokens struct {
 	DefaultTint        Tint
 	PanelMaterial      PanelMaterial
 	HighContrast       bool
+	ReduceTransparency bool
 	traitsMode         AppearanceMode
 	traitsHighContrast bool
 	hasAccentSeed      bool
-	accentSeed         ui.Color
+	accentSeed         s.Color
 	Surface            SurfaceTokens
 	Border             BorderTokens
 	Text               TextTokens
@@ -272,6 +276,36 @@ type Tokens struct {
 	Chart              ChartTokens
 	Diff               DiffTokens
 	Progress           ProgressTokens
+	// Native is the bridged native MyGo theme covering the 20 base palette colors
+	// and metrics for built-in widgets and window chrome.
+	Native *ui.Theme
+	// Recipes holds precompiled style bundles built once per immutable Tokens
+	// snapshot so components share interned style IDs with zero per-hover bindings.
+	Recipes Recipes
+}
+
+// EqualValues reports whether t and other have identical semantic token and
+// bridged native theme values, ignoring pointer identity on Native and
+// precompiled Recipes bundles.
+func (t Tokens) EqualValues(other Tokens) bool {
+	sameNative := (t.Native == nil && other.Native == nil) || (t.Native != nil && other.Native != nil && *t.Native == *other.Native)
+	t.Native, other.Native = nil, nil
+	t.Recipes, other.Recipes = Recipes{}, Recipes{}
+	return sameNative && t == other
+}
+
+func cloneNative(tok Tokens) Tokens {
+	if tok.Native != nil {
+		cp := *tok.Native
+		tok.Native = &cp
+	}
+	return tok
+}
+
+// ColorRoleCount returns the total number of concrete RGBA semantic color roles
+// exposed by Tokens (all cataloged semantic roles plus elevation shadow colors).
+func ColorRoleCount() int {
+	return len(catalogFromTokens(fallbackTokens)) + 4
 }
 
 // AccentSeed returns the raw theme accent color that these Tokens were resolved
@@ -279,7 +313,7 @@ type Tokens struct {
 // via ToneFromSeed use this seed so live Theme.Accent overrides remain faithful
 // without reading c.Theme() directly. For manually constructed Tokens that did
 // not resolve a native theme, it falls back to Action.Primary.
-func (t Tokens) AccentSeed() ui.Color {
+func (t Tokens) AccentSeed() s.Color {
 	if t.hasAccentSeed || t.accentSeed.A != 0 {
 		return t.accentSeed
 	}
@@ -287,45 +321,93 @@ func (t Tokens) AccentSeed() ui.Color {
 }
 
 var fallbackLightTheme = Theme(false)
-var fallbackTokens = nativeTokens(fallbackLightTheme)
+var fallbackTokensPtr = &nativeSnapshots.snapshot(fallbackLightTheme, nativeTokens).value
+var fallbackTokens = *fallbackTokensPtr
 
-// TokensFor resolves roles derivable from a native theme, including its UI font,
-// base size, corner radius and recognizable preset colors. It infers high contrast
-// from native styling. Use Adopt or WithAppearance with TokensOf, or call
-// app.Tokens(), to retain PanelMaterial, Tint, custom MonoFont and ReadingFont,
-// and explicit HighContrast and HighContrastDiff settings.
+// TokensFor resolves an isolated editable Tokens copy derivable from a native
+// theme, including its UI font, base size, corner radius, recognizable preset
+// colors, and a deep-copied Native theme. Use TokensPtrFor for zero-allocation
+// read-only snapshot reads, or Adopt/AdoptOptions/AdoptAppearance with TokensOf
+// (or app.TokensPtr()) to retain PanelMaterial, Tint, custom MonoFont and
+// ReadingFont, and explicit HighContrast and HighContrastDiff settings.
 func TokensFor(t *ui.Theme) Tokens {
 	if t == nil {
-		return fallbackTokens
+		return cloneNative(fallbackTokens)
 	}
-	return nativeSnapshots.value(t, nativeTokens)
+	return cloneNative(nativeSnapshots.value(t, nativeTokens))
+}
+
+// TokensPtrFor returns a shared, read-only immutable snapshot resolved from
+// native theme t without heap allocation while the entry remains resident in
+// the 16-slot snapshot cache.
+func TokensPtrFor(t *ui.Theme) *Tokens {
+	if t == nil {
+		return fallbackTokensPtr
+	}
+	return &nativeSnapshots.snapshot(t, nativeTokens).value
+}
+
+func nativeTokensPtr(t *ui.Theme, forceHighContrast, reduceTransparency bool) *Tokens {
+	if t == nil {
+		return ResolveOptions(AppearanceOptions{
+			Mode:         AppearanceLight,
+			HighContrast: forceHighContrast,
+		}, reduceTransparency)
+	}
+	if !forceHighContrast && !reduceTransparency {
+		return &nativeSnapshots.snapshot(t, nativeTokens).value
+	}
+	key := nativeKey{
+		theme:              *t,
+		forceHighContrast:  forceHighContrast,
+		reduceTransparency: reduceTransparency,
+	}
+	return &nativePrefSnapshots.snapshot(&key, nativePrefTokens).value
 }
 
 func nativeTokens(t *ui.Theme) Tokens {
+	return resolveNativeTokens(t, false, false)
+}
+
+func nativePrefTokens(key *nativeKey) Tokens {
+	return resolveNativeTokens(&key.theme, key.forceHighContrast, key.reduceTransparency)
+}
+
+func resolveNativeTokens(t *ui.Theme, forceHighContrast, reduceTransparency bool) Tokens {
 	mode := ModeOf(t)
 	// Avoid misclassifying a host-widened focus ring alone as High Contrast;
 	// NewAppearance(HighContrast: true) pairs FocusRingWidth >= 3 with matching
 	// high-contrast Scrollbar == TextMuted.
-	highContrast := t.FocusRingWidth >= 3 && t.Scrollbar == t.TextMuted
+	highContrast := forceHighContrast || (t.FocusRingWidth >= 3 && t.Scrollbar == t.TextMuted)
 	spec := specForTheme(t)
-	return buildTokens(t, spec, mode, highContrast, spec.overlay, diffPalette{}, AppearanceOptions{})
+	overlay := spec.overlay
+	if mode == AppearanceBlack {
+		overlay = t.Background
+	}
+	if reduceTransparency {
+		overlay = WithAlpha8(overlay, 255)
+	}
+	return buildTokens(t, spec, mode, highContrast, reduceTransparency, overlay, diffPalette{}, AppearanceOptions{})
 }
 
-// Tokens resolves live appearance roles without heap allocation.
+// Tokens resolves an isolated editable copy of the live appearance roles,
+// including a deep-copied Native theme so caller mutations never affect cached
+// snapshots. Use TokensPtr for zero-allocation read-only snapshot reads.
 func (a *Appearance) Tokens() Tokens {
 	if a == nil || a.Theme == nil {
-		return fallbackTokens
+		return cloneNative(fallbackTokens)
 	}
 	key := a.snapshotKey(false)
-	return appearanceSnapshots.value(&key, (*appearanceKey).resolve)
+	return cloneNative(appearanceSnapshots.value(&key, (*appearanceKey).resolve))
 }
 
-// TokensPtr returns a shared, read-only snapshot of the current appearance.
-// The snapshot stays valid across later appearance changes. Call Tokens when
-// a caller needs its own editable copy.
+// TokensPtr returns a shared, read-only snapshot of the current appearance
+// without heap allocation while resident in the 16-slot snapshot cache. The
+// snapshot stays valid across later appearance changes. Call Tokens when a
+// caller needs its own editable copy.
 func (a *Appearance) TokensPtr() *Tokens {
 	if a == nil || a.Theme == nil {
-		return &fallbackTokens
+		return fallbackTokensPtr
 	}
 	key := a.snapshotKey(false)
 	return &appearanceSnapshots.snapshot(&key, (*appearanceKey).resolve).value

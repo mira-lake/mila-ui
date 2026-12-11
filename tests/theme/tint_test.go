@@ -4,7 +4,9 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -29,7 +31,7 @@ func TestTintResolution(t *testing.T) {
 	for _, hc := range []bool{false, true} {
 		tok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: hc}).Tokens()
 		for i := 0; i <= 100; i++ {
-			if got := tok.TintTone(tok.Accent.Blue, theme.TintPercent(float32(i))).Surface; got != ui.RGB(0, 0, 0) {
+			if got := tok.TintTone(tok.Accent.Blue, theme.TintPercent(float32(i))).Surface; got != s.RGB(0, 0, 0) {
 				t.Fatalf("tint %d yielded %v", i, got)
 			}
 		}
@@ -39,16 +41,26 @@ func TestTintResolution(t *testing.T) {
 func TestTintFollowsAppearanceScope(t *testing.T) {
 	root := theme.NewAppearance(theme.AppearanceOptions{Tint: theme.TintPercent(100)})
 	child := theme.NewAppearance(theme.AppearanceOptions{Tint: theme.TintPercent(0)})
-	ui.NewTester(func(c *ui.Context) {
-		check := func(want float32) {
-			t.Helper()
-			if got := theme.TokensOf(c).DefaultTint.Amount(-1); got != want {
-				t.Fatalf("scoped tint %g, want %g", got, want)
-			}
-		}
-		theme.Adopt(c, root)
-		check(1)
-		theme.WithAppearance(c, child, func() { check(0) })
-		check(1)
-	}, 100, 100)
+	var rootBefore, innerTint, rootAfter float32
+	h := testkit.New(t, func() {
+		theme.AdoptAppearance(root)
+		rootTok := theme.TokensOf()
+		ui.Box().Style(s.Size(10)).Draw(func(_ *ui.Painter, _ ui.Rect) {
+			rootBefore = rootTok.Peek().DefaultTint.Amount(-1)
+		})
+		theme.WithAppearance(child, func() {
+			childTok := theme.TokensOf()
+			ui.Box().Style(s.Size(10)).Draw(func(_ *ui.Painter, _ ui.Rect) {
+				innerTint = childTok.Peek().DefaultTint.Amount(-1)
+			})
+		})
+		afterTok := theme.TokensOf()
+		ui.Box().Style(s.Size(10)).Draw(func(_ *ui.Painter, _ ui.Rect) {
+			rootAfter = afterTok.Peek().DefaultTint.Amount(-1)
+		})
+	}, testkit.WithSize(100, 100), testkit.WithoutTheme())
+	h.Frame()
+	if rootBefore != 1 || innerTint != 0 || rootAfter != 1 {
+		t.Fatalf("scoped tints = (%g, %g, %g), want (1, 0, 1)", rootBefore, innerTint, rootAfter)
+	}
 }

@@ -3,7 +3,7 @@ package theme_test
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -21,7 +21,7 @@ func TestScaleAlphaPreservesExistingTransparency(t *testing.T) {
 		{128, -1, 0},
 		{0, 2, 0},
 	} {
-		color := ui.Color{R: 80, G: 120, B: 160, A: tc.alpha}
+		color := theme.WithAlpha8(s.RGB(80, 120, 160), tc.alpha)
 		got := theme.ScaleAlpha(color, tc.scale)
 		if got.A != tc.want || got.R != color.R || got.G != color.G || got.B != color.B {
 			t.Errorf("ScaleAlpha(%v, %v) = %v, want original RGB and alpha %d", color, tc.scale, got, tc.want)
@@ -32,7 +32,7 @@ func TestScaleAlphaPreservesExistingTransparency(t *testing.T) {
 func TestOpacityPreferenceSurvivesBlackMode(t *testing.T) {
 	opts := theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true, HighContrastDiff: true, PanelMaterial: theme.PanelTranslucent}
 	black := theme.NewAppearance(opts)
-	if black.Options != opts || black.Overlay != ui.RGB(0, 0, 0) {
+	if black.Options != opts || black.Overlay != s.RGB(0, 0, 0) {
 		t.Fatal("black material or retained preference changed")
 	}
 	opts = black.Options

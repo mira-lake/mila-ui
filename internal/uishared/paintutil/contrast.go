@@ -1,7 +1,7 @@
 package paintutil
 
 import (
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -10,8 +10,8 @@ import (
 // of the preferred hue as possible. The fallback can supply a closer endpoint
 // on that side of the backdrop. If the requested ratio is impossible, the
 // higher-contrast black or white pole is returned.
-func FitInk(preferred, backdrop ui.Color, minContrast float64, fallback ui.Color) ui.Color {
-	passes := func(c ui.Color) bool { return theme.ContrastRatio(c, backdrop) >= minContrast }
+func FitInk(preferred, backdrop s.Color, minContrast float64, fallback s.Color) s.Color {
+	passes := func(c s.Color) bool { return theme.ContrastRatio(c, backdrop) >= minContrast }
 	if passes(preferred) {
 		return preferred
 	}
@@ -44,19 +44,23 @@ func FitInk(preferred, backdrop ui.Color, minContrast float64, fallback ui.Color
 
 // FitAnimatedInk chooses the more readable of offInk and onInk against the
 // current opaque animation surface, fitting its hue when both inks miss the floor.
-func FitAnimatedInk(surface, offInk, onInk ui.Color, minContrast float64) ui.Color {
+func FitAnimatedInk(surface, offInk, onInk s.Color, minContrast float64) s.Color {
 	preferred := theme.ContrastInk(surface, offInk, onInk)
-	return FitInk(preferred, surface, minContrast, ui.Transparent)
+	return FitInk(preferred, surface, minContrast, s.Transparent)
 }
 
-// ApplyInverseFloating paints an inverse floating element with its paired ink
-// and card shadow. It adds the floating border when the fill alone cannot
-// distinguish the element from its canvas.
-func ApplyInverseFloating(tok theme.Tokens, el ui.Element) ui.Element {
-	el.Background(tok.Surface.Inverse).TextColor(tok.Text.OnInverse)
-	tok.Shadow.Card.Apply(el)
+// InverseFloatingStyle returns a style.Attr painting an inverse floating
+// element with its paired ink and card shadow. It adds the floating border
+// when the fill alone cannot distinguish the element from its canvas.
+func InverseFloatingStyle(tok theme.Tokens) s.Attr {
+	border := s.Attr{}
 	if theme.ContrastRatio(tok.Surface.Inverse, tok.Surface.Canvas) < theme.ContrastNonText {
-		el.Border(theme.BorderWidthBase, tok.Border.Floating)
+		border = s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Floating))
 	}
-	return el
+	return s.Of(
+		s.Background(tok.Surface.Inverse),
+		s.TextColor(tok.Text.OnInverse),
+		tok.Shadow.Card.Attr(),
+		border,
+	)
 }

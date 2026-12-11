@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,7 +24,7 @@ func TestAppearancePrefsZeroValueMarshalsEmptyObject(t *testing.T) {
 	if opts.Mode != theme.AppearanceLight {
 		t.Fatalf("zero ToOptions().Mode = %q, want %q", opts.Mode, theme.AppearanceLight)
 	}
-	if opts.Accent != (ui.Color{}) || opts.Radius != theme.RadiusCompact || opts.PanelMaterial != theme.PanelSolid || opts.Tint.IsSet() {
+	if opts.Accent != (s.Color{}) || opts.Radius != theme.RadiusCompact || opts.PanelMaterial != theme.PanelSolid || opts.Tint.IsSet() {
 		t.Fatalf("zero ToOptions() drifted: %+v", opts)
 	}
 	if got := theme.AppearancePrefsFrom(theme.AppearanceOptions{}); got != zero {
@@ -222,7 +222,7 @@ func TestAppearancePrefsFullRoundTripAndOptionsConversion(t *testing.T) {
 		Mode:          theme.AppearanceDark,
 		LightPreset:   theme.PresetPaperSlate,
 		DarkPreset:    theme.PresetMidnightSlate,
-		Accent:        ui.Hex("#3A4FD1"),
+		Accent:        s.Hex("#3A4FD1"),
 		Radius:        theme.RadiusSoft,
 		Tint:          theme.TintPercent(65),
 		PanelMaterial: theme.PanelTranslucent,
@@ -281,14 +281,14 @@ func TestAppearancePrefsFullRoundTripAndOptionsConversion(t *testing.T) {
 }
 
 func TestAppearancePrefsAccentHexEdgeCases(t *testing.T) {
-	if got := (theme.AppearancePrefs{AccentHex: "#0f8"}).ToOptions().Accent; got != ui.RGB(0x00, 0xff, 0x88) {
+	if got := (theme.AppearancePrefs{AccentHex: "#0f8"}).ToOptions().Accent; got != s.RGB(0x00, 0xff, 0x88) {
 		t.Fatalf("#0f8 Accent = %+v, want RGB(0,255,136)", got)
 	}
-	if got := (theme.AppearancePrefs{AccentHex: " #AABBCC "}).ToOptions().Accent; got != ui.RGB(0xaa, 0xbb, 0xcc) {
+	if got := (theme.AppearancePrefs{AccentHex: " #AABBCC "}).ToOptions().Accent; got != s.RGB(0xaa, 0xbb, 0xcc) {
 		t.Fatalf("#AABBCC Accent = %+v, want RGB(170,187,204)", got)
 	}
 	for _, bad := range []string{"", "#", "#12", "#1234", "#12345", "#1234567", "#12345678", "#gggggg", "blue"} {
-		if got := (theme.AppearancePrefs{AccentHex: bad}).ToOptions().Accent; got != (ui.Color{}) {
+		if got := (theme.AppearancePrefs{AccentHex: bad}).ToOptions().Accent; got != (s.Color{}) {
 			t.Errorf("invalid AccentHex %q produced %+v, want zero color", bad, got)
 		}
 	}

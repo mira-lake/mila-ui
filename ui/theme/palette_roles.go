@@ -1,6 +1,9 @@
 package theme
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 type paletteRoles struct {
 	text     TextTokens
@@ -21,11 +24,13 @@ func (p *paletteSpec) initialize() {
 	}
 	p.native = *t
 	t = &p.native
+	t.DisableAutoDimming = true
 	t.Background, t.Surface, t.Text, t.TextMuted = p.canvas, p.base, p.text, p.muted
 	t.Accent, t.AccentText, t.Focus = p.action, p.onAction, p.focus
 	t.SurfaceHover = p.base.Mix(end, .06)
 	t.SurfacePressed = p.base.Mix(end, .10)
 	t.Border = p.base.Mix(end, .18)
+	t.BorderStrong = p.control
 	t.AccentHover, t.AccentPressed = p.action, p.action
 	if dark {
 		p.invalidRing = rgbEB7A82
@@ -92,11 +97,11 @@ func (p *paletteSpec) initialize() {
 	}
 }
 
-func (p *paletteSpec) makeRoles(t *ui.Theme, s SurfaceTokens, hc bool) paletteRoles {
+func (p *paletteSpec) makeRoles(t *ui.Theme, surf SurfaceTokens, hc bool) paletteRoles {
 	col := p.palette(t)
 	a := p.accents.forMode(p.Mode, hc)
 	text := buildTextTokens(t, col, p.Mode, hc)
-	disabled := buildDisabledTokens(t, s, p.Mode, hc)
+	disabled := buildDisabledTokens(t, surf, p.Mode, hc)
 	border := buildBorderTokens(t, p, p.Mode, hc)
 	status := buildStatusTokens(t, col, a, p.Mode, hc, rgbFFFFFF)
 	progress := buildProgressTokens(p.Mode, hc)
@@ -114,13 +119,13 @@ func (p *paletteSpec) makeRoles(t *ui.Theme, s SurfaceTokens, hc bool) paletteRo
 		}
 		progress.Track = p.base.Mix(p.text, .18)
 		if hc {
-			progress.Track = adjustContrast(progress.Track, s.contrastReference(t.Dark), 2.05, t.Dark)
+			progress.Track = adjustContrast(progress.Track, surf.contrastReference(t.Dark), 2.05, t.Dark)
 		}
 		status.Neutral.Text, status.Neutral.Mark = text.Secondary, text.Tertiary
 		status.Warning = a.Amber
 		status.Danger = inkDanger(p.Mode, hc)
 		chart.Grid, chart.Cursor, chart.Baseline = t.Border.Alpha(.6), p.control, p.control
-		chart.Series = [8]ui.Color{a.Brand.Mark, a.Blue.Mark, a.Indigo.Mark, a.Purple.Mark, a.Teal.Mark, a.Green.Mark, a.Amber.Mark, a.Rose.Mark}
+		chart.Series = [8]s.Color{a.Brand.Mark, a.Blue.Mark, a.Indigo.Mark, a.Purple.Mark, a.Teal.Mark, a.Green.Mark, a.Amber.Mark, a.Rose.Mark}
 		if p.ID == PresetQuietNoir && !hc {
 			disabled = quietDisabled
 		}

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // AppearancePrefs is a pure-value, JSON-serializable persistence snapshot for
@@ -25,7 +25,7 @@ type AppearancePrefs struct {
 
 // ToOptions converts persistent AppearancePrefs into runtime AppearanceOptions.
 // An empty or unknown Mode normalizes to AppearanceLight; an empty or invalid
-// AccentHex yields a zero ui.Color.
+// AccentHex yields a zero style.Color.
 func (p AppearancePrefs) ToOptions() AppearanceOptions {
 	return AppearanceOptions{
 		Mode:             p.Mode.normalized(),
@@ -63,23 +63,23 @@ func AppearancePrefsFrom(o AppearanceOptions) AppearancePrefs {
 	}
 }
 
-func parseAccentHex(raw string) ui.Color {
+func parseAccentHex(raw string) s.Color {
 	h := strings.TrimPrefix(strings.TrimSpace(raw), "#")
 	if len(h) != 3 && len(h) != 6 {
-		return ui.Color{}
+		return s.Color{}
 	}
 	var digits [6]uint8
 	for i := range len(h) {
 		d, ok := accentHexDigit(h[i])
 		if !ok {
-			return ui.Color{}
+			return s.Color{}
 		}
 		digits[i] = d
 	}
 	if len(h) == 3 {
-		return ui.RGB(digits[0]*17, digits[1]*17, digits[2]*17)
+		return s.RGB(digits[0]*17, digits[1]*17, digits[2]*17)
 	}
-	return ui.RGB(digits[0]<<4|digits[1], digits[2]<<4|digits[3], digits[4]<<4|digits[5])
+	return s.RGB(digits[0]<<4|digits[1], digits[2]<<4|digits[3], digits[4]<<4|digits[5])
 }
 
 func accentHexDigit(c byte) (uint8, bool) {

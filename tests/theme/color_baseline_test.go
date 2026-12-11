@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,8 +17,8 @@ func tokenColorDigest(sets ...theme.Tokens) string {
 	var visit func(reflect.Value)
 	visit = func(v reflect.Value) {
 		switch {
-		case v.Type() == reflect.TypeFor[ui.Color]():
-			c := v.Interface().(ui.Color)
+		case v.Type() == reflect.TypeFor[s.Color]():
+			c := v.Interface().(s.Color)
 			h.Write([]byte{c.R, c.G, c.B, c.A})
 		case v.Kind() == reflect.Array:
 			for i := range v.Len() {

@@ -4,28 +4,30 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestNativeTooltipAndToastOnBlack(t *testing.T) {
 	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(a.Theme)
-		ui.Column(c).Fill().Padding(40).Background(a.Theme.Background).Children(func() {
-			if ui.Button(c, "Save").Tooltip("Save the note").Clicked() {
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		ui.Column().Style(s.Size(s.Fill), s.Padding(40), s.Background(a.Theme.Background)).Children(func() {
+			ui.Button("Save").Tooltip("Save the note").OnClick(func() {
 				c.Toast("Saved")
-			}
+			})
 		})
-	}, 400, 300)
-	check := func(label string) {
+	}, testkit.WithSize(400, 300), testkit.WithMode(theme.AppearanceBlack))
+	check := func(label string, sampleDX int) {
 		t.Helper()
-		r, ok := tt.Find(label)
+		r, ok := h.Find(label)
 		if !ok {
 			t.Fatalf("missing %q", label)
 		}
-		img := tt.Image()
-		face := img.RGBAAt(int(r.X)-3, int(r.Y+r.H/2))
+		img := h.Image()
+		face := img.RGBAAt(int(r.X)+sampleDX, int(r.Y+r.H/2))
 		if face != rgbaOf(a.Theme.Inverse) {
 			t.Errorf("%q face = %v, want %v", label, face, a.Theme.Inverse)
 		}
@@ -39,18 +41,14 @@ func TestNativeTooltipAndToastOnBlack(t *testing.T) {
 			t.Errorf("%q has no legible dark text (minimum %d)", label, ink)
 		}
 	}
-	r, ok := tt.Find("Save")
-	if !ok {
-		t.Fatal("missing action")
-	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
-	tt.Advance(time.Second)
-	check("Save the note")
-	if err := tt.Click("Save"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(300 * time.Millisecond)
-	check("Saved")
+	r := h.MustFind("Save")
+	h.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	h.Advance(time.Second)
+	h.Advance(time.Second)
+	check("Save the note", -3)
+	h.MustClick("Save")
+	h.Advance(time.Second)
+	check("Saved", 4)
 }
 
 func TestAppearanceWindowRoles(t *testing.T) {
@@ -69,10 +67,10 @@ func TestAppearanceWindowRoles(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
-			if a.Theme.Dark != tc.dark || a.Theme.Background != ui.Hex(tc.background) {
+			if a.Theme.Dark != tc.dark || a.Theme.Background != s.Hex(tc.background) {
 				t.Errorf("window dark/background = %t/%v, want %t/%s", a.Theme.Dark, a.Theme.Background, tc.dark, tc.background)
 			}
-			if want := ui.Hex(tc.overlay); a.Overlay != want {
+			if want := s.Hex(tc.overlay); a.Overlay != want {
 				t.Errorf("overlay = %v, want %v", a.Overlay, want)
 			}
 			if a.Editor.Background != a.Theme.Background || a.Editor.Text != a.Theme.Text || a.Editor.Selection != a.Theme.Selection {
@@ -97,7 +95,7 @@ func TestAppearanceContrastOptionsAreIndependent(t *testing.T) {
 			}
 			for _, pair := range []struct {
 				name                             string
-				regular, high, regularBg, highBg ui.Color
+				regular, high, regularBg, highBg s.Color
 			}{
 				{"body text", base.Theme.Text, window.Theme.Text, base.Theme.Background, window.Theme.Background},
 				{"muted text", base.Theme.TextMuted, window.Theme.TextMuted, base.Theme.SurfacePressed, window.Theme.SurfacePressed},
@@ -128,9 +126,9 @@ func TestThemeInstancesAreIndependent(t *testing.T) {
 			first := theme.NewAppearance(options)
 			wantUI, wantEditor, wantOverlay := *first.Theme, *first.Editor, first.Overlay
 			second := theme.NewAppearance(options)
-			first.Theme.Surface = ui.RGB(51, 101, 151)
-			first.Editor.Added = ui.RGB(52, 102, 152)
-			first.Overlay = ui.Transparent
+			first.Theme.Surface = s.RGB(51, 101, 151)
+			first.Editor.Added = s.RGB(52, 102, 152)
+			first.Overlay = s.Transparent
 			third := theme.NewAppearance(options)
 			for _, a := range []*theme.Appearance{second, third} {
 				if *a.Theme != wantUI || *a.Editor != wantEditor || a.Overlay != wantOverlay {
@@ -143,14 +141,14 @@ func TestThemeInstancesAreIndependent(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		custom := theme.Theme(dark)
 		want := *custom
-		custom.Surface = ui.RGB(51, 101, 151)
+		custom.Surface = s.RGB(51, 101, 151)
 		if got := theme.Theme(dark); *got != want {
 			t.Errorf("customizing Theme(%t) changed the next instance", dark)
 		}
 	}
 }
 
-func contrastRatio(foreground, background ui.Color) float64 {
+func contrastRatio(foreground, background s.Color) float64 {
 	fg := theme.RelativeLuminance(foreground)
 	bg := theme.RelativeLuminance(background)
 	return (max(fg, bg) + .05) / (min(fg, bg) + .05)
@@ -165,13 +163,13 @@ func TestBlackAppearanceUsesOneCanvasWithVisibleEdges(t *testing.T) {
 		t.Fatal("black appearance changed action or status colors")
 	}
 	p := theme.TokensFor(b)
-	for _, col := range []ui.Color{b.Background, b.Surface, b.SurfaceHover, b.SurfacePressed, b.Text, b.TextMuted, b.Border, black.Overlay, p.Surface.Inset, p.Text.Secondary, p.Text.Tertiary, p.Text.Muted, p.Text.Faint} {
+	for _, col := range []s.Color{b.Background, b.Surface, b.SurfaceHover, b.SurfacePressed, b.Text, b.TextMuted, b.Border, black.Overlay, p.Surface.Inset, p.Text.Secondary, p.Text.Tertiary, p.Text.Muted, p.Text.Faint} {
 		if col.R != col.G || col.G != col.B || col.A != 255 {
 			t.Errorf("non-neutral or transparent black appearance role: %v", col)
 		}
 	}
-	for _, face := range []ui.Color{b.Background, b.Surface, black.Overlay, p.Surface.Inset, black.Editor.Background} {
-		if face != ui.RGB(0, 0, 0) {
+	for _, face := range []s.Color{b.Background, b.Surface, black.Overlay, p.Surface.Inset, black.Editor.Background} {
+		if face != s.RGB(0, 0, 0) {
 			t.Errorf("ordinary surface = %v, want opaque black", face)
 		}
 	}
@@ -184,7 +182,7 @@ func TestBlackAppearanceUsesOneCanvasWithVisibleEdges(t *testing.T) {
 	if b.Focus.R != b.Focus.G || b.Focus.G != b.Focus.B || contrastRatio(b.Focus, b.Border) < 3 {
 		t.Errorf("focus line %v is indistinct from the resting edge %v", b.Focus, b.Border)
 	}
-	for _, pair := range [][2]ui.Color{{b.Border, b.Surface}, {black.Tokens().Border.Floating, black.Overlay}, {b.Focus, p.Surface.Inset}} {
+	for _, pair := range [][2]s.Color{{b.Border, b.Surface}, {black.Tokens().Border.Floating, black.Overlay}, {b.Focus, p.Surface.Inset}} {
 		if contrastRatio(pair[0], pair[1]) < 3 {
 			t.Errorf("control boundary contrast below 3:1: %v over %v", pair[0], pair[1])
 		}
@@ -203,7 +201,7 @@ func TestBlackAppearanceUsesOneCanvasWithVisibleEdges(t *testing.T) {
 
 func TestNilThemeUsesLightAppearance(t *testing.T) {
 	light := theme.Theme(false)
-	if theme.ModeOf(nil) != theme.AppearanceLight || theme.TokensFor(nil) != theme.TokensFor(light) {
+	if theme.ModeOf(nil) != theme.AppearanceLight || !theme.TokensFor(nil).EqualValues(theme.TokensFor(light)) {
 		t.Fatal("nil theme diverged from light appearance")
 	}
 }

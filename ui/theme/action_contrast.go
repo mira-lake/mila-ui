@@ -1,17 +1,18 @@
 package theme
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/designcore"
 )
 
-func (s SurfaceTokens) resting() [6]ui.Color {
-	return [6]ui.Color{s.Canvas, s.Subtle, s.Base, s.Inset, s.Raised, Composite(s.Overlay, s.Canvas)}
+func (st SurfaceTokens) resting() [6]s.Color {
+	return [6]s.Color{st.Canvas, st.Subtle, st.Base, st.Inset, st.Raised, Composite(st.Overlay, st.Canvas)}
 }
 
-func (s SurfaceTokens) contrastReference(dark bool) ui.Color {
-	ref := s.Canvas
-	for _, bg := range s.resting() {
+func (st SurfaceTokens) contrastReference(dark bool) s.Color {
+	ref := st.Canvas
+	for _, bg := range st.resting() {
 		if dark && RelativeLuminance(bg) > RelativeLuminance(ref) || !dark && RelativeLuminance(bg) < RelativeLuminance(ref) {
 			ref = bg
 		}
@@ -19,21 +20,21 @@ func (s SurfaceTokens) contrastReference(dark bool) ui.Color {
 	return ref
 }
 
-type solidStates designcore.SolidStates[ui.Color]
+type solidStates designcore.SolidStates[s.Color]
 
 func nativeSolidStates(t *ui.Theme) solidStates {
-	opaqueFill := func(c ui.Color) ui.Color {
+	opaqueFill := func(c s.Color) s.Color {
 		if c.A != 0 && c.A != 255 {
-			return ui.RGB(c.R, c.G, c.B)
+			return s.RGB(c.R, c.G, c.B)
 		}
 		return c
 	}
 	return solidStates{opaqueFill(t.Accent), opaqueFill(t.AccentHover), opaqueFill(t.AccentPressed), t.AccentText}
 }
 
-func (s solidStates) apply(t *ui.Theme) {
-	t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = s.Fill, s.Hover, s.Pressed, s.Ink
-	t.InactiveAccent = s.Fill
+func (st solidStates) apply(t *ui.Theme) {
+	t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = st.Fill, st.Hover, st.Pressed, st.Ink
+	t.InactiveAccent = st.Fill
 }
 
 func (p *paletteSpec) primaryStates(highContrast bool) solidStates {
@@ -43,8 +44,8 @@ func (p *paletteSpec) primaryStates(highContrast bool) solidStates {
 	return nativeSolidStates(&p.native)
 }
 
-func fitSolidStates(s solidStates, dark bool, ref ui.Color, floor float64) solidStates {
-	return solidStates(nativeFitter.FitSolidStates(designcore.SolidStates[ui.Color](s), dark, ref, floor))
+func fitSolidStates(st solidStates, dark bool, ref s.Color, floor float64) solidStates {
+	return solidStates(nativeFitter.FitSolidStates(designcore.SolidStates[s.Color](st), dark, ref, floor))
 }
 
 func controlBoundaryFloor(hc bool) float64 {
@@ -54,7 +55,7 @@ func controlBoundaryFloor(hc bool) float64 {
 	return ContrastNonText
 }
 
-func primaryActionBorderBackdrops(mode AppearanceMode, highContrast bool, surface SurfaceTokens) (baseBg, overlayBg ui.Color, minRatio float64) {
+func primaryActionBorderBackdrops(mode AppearanceMode, highContrast bool, surface SurfaceTokens) (baseBg, overlayBg s.Color, minRatio float64) {
 	baseBg = surface.Inset
 	switch mode {
 	case AppearanceDark:
@@ -74,8 +75,8 @@ func fitNativePrimary(t *ui.Theme, surface SurfaceTokens, hc bool) {
 	fitSolidStates(nativeSolidStates(t), t.Dark, surface.contrastReference(t.Dark), controlBoundaryFloor(hc)).apply(t)
 }
 
-func applyAccent(t *ui.Theme, seed ui.Color, surface SurfaceTokens, hc bool) {
-	seed = ui.RGB(seed.R, seed.G, seed.B)
+func applyAccent(t *ui.Theme, seed s.Color, surface SurfaceTokens, hc bool) {
+	seed = s.RGB(seed.R, seed.G, seed.B)
 	if seed != t.Accent {
 		t.Accent, t.AccentHover, t.AccentPressed = seed, seed, seed
 		t.AccentText = ContrastPole(seed)
@@ -91,9 +92,9 @@ func applyAccent(t *ui.Theme, seed ui.Color, surface SurfaceTokens, hc bool) {
 	}
 }
 
-func resolveAccentInks(t *ui.Theme, s SurfaceTokens, action *ActionTokens, selection *SelectionTokens, hc bool) {
-	ref := s.contrastReference(t.Dark)
-	selected := Composite(selection.Surface, s.Base)
+func resolveAccentInks(t *ui.Theme, surf SurfaceTokens, action *ActionTokens, selection *SelectionTokens, hc bool) {
+	ref := surf.contrastReference(t.Dark)
+	selected := Composite(selection.Surface, surf.Base)
 	inlineFloor := 4.75
 	if hc {
 		inlineFloor = 7

@@ -1,19 +1,19 @@
 package theme
 
 import (
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/internal/uikernel/designcore"
 )
 
 // overlayInkBackdrop returns the end of the blurred host range that is
 // closest to the usual ink polarity. ReduceTransparency uses the opaque tint,
 // whose luminance lies between the black-host and white-host extremes.
-func (s SurfaceTokens) overlayInkBackdrop(lightInk bool) ui.Color {
-	return Composite(s.Overlay, textInkEndpoint(lightInk))
+func (surf SurfaceTokens) overlayInkBackdrop(lightInk bool) s.Color {
+	return Composite(surf.Overlay, textInkEndpoint(lightInk))
 }
 
-func (s SurfaceTokens) inkContrastReference(lightInk bool) ui.Color {
-	ref, overlay := s.contrastReference(lightInk), s.overlayInkBackdrop(lightInk)
+func (surf SurfaceTokens) inkContrastReference(lightInk bool) s.Color {
+	ref, overlay := surf.contrastReference(lightInk), surf.overlayInkBackdrop(lightInk)
 	if (RelativeLuminance(overlay) > RelativeLuminance(ref)) == lightInk {
 		return overlay
 	}
@@ -29,39 +29,39 @@ func (t Tokens) floatingTextFloor() float64 {
 }
 
 func (t *Tokens) adjustNeutralText() {
-	s := t.Surface
+	surf := t.Surface
 	lightInk := t.Mode != AppearanceLight
 	var surfaces [9]designcore.Backdrop
-	rest := appendTextBackdrops(surfaces[:0], s.Canvas, s.Canvas, s.Base, s.Inset, s.Subtle, s.Raised, s.Overlay)
-	worstOverlay := s.overlayInkBackdrop(lightInk)
-	if s.Overlay.A < 255 {
-		rest = appendTextBackdrops(rest, s.Canvas, worstOverlay)
+	rest := appendTextBackdrops(surfaces[:0], surf.Canvas, surf.Canvas, surf.Base, surf.Inset, surf.Subtle, surf.Raised, surf.Overlay)
+	worstOverlay := surf.overlayInkBackdrop(lightInk)
+	if surf.Overlay.A < 255 {
+		rest = appendTextBackdrops(rest, surf.Canvas, worstOverlay)
 	}
-	interactive := appendTextBackdrops(rest, s.Canvas, s.Hover, s.Pressed)
+	interactive := appendTextBackdrops(rest, surf.Canvas, surf.Hover, surf.Pressed)
 
 	t.Text.Primary = fitTextInk(t.Text.Primary, rest, lightInk)
 	t.adjustSupportingText(rest, interactive, lightInk)
 	t.Text.Faint = nativeFitter.FitInk(t.Text.Faint, rest, lightInk, controlBoundaryFloor(t.HighContrast))
 	floatingFloor := t.floatingTextFloor()
 	if floatingFloor > ContrastNormalText {
-		for _, ink := range [...]*ui.Color{&t.Text.Primary, &t.Text.Secondary, &t.Text.Tertiary, &t.Text.Muted} {
+		for _, ink := range [...]*s.Color{&t.Text.Primary, &t.Text.Secondary, &t.Text.Tertiary, &t.Text.Muted} {
 			*ink = adjustContrast(*ink, worstOverlay, floatingFloor, lightInk)
 		}
 		t.Text.Faint = adjustContrast(t.Text.Faint, worstOverlay, ContrastNormalText, lightInk)
 	}
 
 	var actionFaces [3]designcore.Backdrop
-	inverse := appendTextBackdrops(actionFaces[:0], s.Canvas, s.Inverse)
+	inverse := appendTextBackdrops(actionFaces[:0], surf.Canvas, surf.Inverse)
 	t.Text.OnInverse = fitTextInk(t.Text.OnInverse, inverse, !lightInk)
-	secondary := appendTextBackdrops(actionFaces[:0], s.Canvas, t.Action.Secondary, t.Action.SecondaryHover, t.Action.SecondaryPressed)
+	secondary := appendTextBackdrops(actionFaces[:0], surf.Canvas, t.Action.Secondary, t.Action.SecondaryHover, t.Action.SecondaryPressed)
 	t.Action.OnSecondary = fitTextInk(t.Action.OnSecondary, secondary, lightInk)
 	t.Action.OnGhost = fitTextInk(t.Action.OnGhost, interactive, lightInk)
 
 	var layered [28]designcore.Backdrop
 	neutral := t.Status.Neutral
-	neutralFaces := appendTextWashes(layered[:0], rest, [3]ui.Color{neutral.Surface, neutral.SurfaceHover, neutral.SurfacePressed})
+	neutralFaces := appendTextWashes(layered[:0], rest, [3]s.Color{neutral.Surface, neutral.SurfaceHover, neutral.SurfacePressed})
 	t.Status.Neutral.Text = fitTextInk(neutral.Text, neutralFaces, lightInk)
-	if lightInk && s.Overlay.A < 255 {
+	if lightInk && surf.Overlay.A < 255 {
 		sel := &t.Selection
 		ink := rgbFFFFFF
 		if floatingFloor > ContrastNormalText {
@@ -74,14 +74,14 @@ func (t *Tokens) adjustNeutralText() {
 		sel.SurfacePressed = sel.SurfacePressed.Alpha(opacity)
 	}
 	sel := t.Selection
-	selectionFaces := appendTextWashes(layered[:0], rest, [3]ui.Color{sel.Surface, sel.SurfaceHover, sel.SurfacePressed})
+	selectionFaces := appendTextWashes(layered[:0], rest, [3]s.Color{sel.Surface, sel.SurfaceHover, sel.SurfacePressed})
 	t.Selection.Text = fitTextInk(sel.Text, selectionFaces, lightInk)
 	selectionFaces = append(selectionFaces, rest...)
 	floor := controlBoundaryFloor(t.HighContrast)
 	t.Selection.Border = nativeFitter.FitInk(sel.Border, selectionFaces, lightInk, floor)
 	t.Selection.Mark = nativeFitter.FitInk(sel.Mark, selectionFaces, lightInk, floor)
 
-	if s.Overlay.A < 255 {
+	if surf.Overlay.A < 255 {
 		t.adjustTranslucentToneText(rest, lightInk)
 	}
 }
@@ -93,10 +93,10 @@ func (t *Tokens) adjustTranslucentToneText(bases []designcore.Backdrop, lightInk
 		&t.Accent.Teal, &t.Accent.Green, &t.Accent.Amber, &t.Accent.Rose,
 		&t.Status.Info, &t.Status.Success, &t.Status.Warning, &t.Status.Danger,
 	} {
-		faces := appendTextWashes(layered[:0], bases, [3]ui.Color{tone.Surface, tone.SurfaceHover, tone.SurfacePressed})
+		faces := appendTextWashes(layered[:0], bases, [3]s.Color{tone.Surface, tone.SurfaceHover, tone.SurfacePressed})
 		tone.Text = fitTextInk(tone.Text, faces, lightInk)
 	}
-	faces := appendTextWashes(layered[:0], bases, [3]ui.Color{t.Brand.Surface})
+	faces := appendTextWashes(layered[:0], bases, [3]s.Color{t.Brand.Surface})
 	t.Brand.Text = fitTextInk(t.Brand.Text, faces, lightInk)
 	t.Action.DangerText = t.Status.Danger.Text
 }
@@ -127,29 +127,29 @@ func (t *Tokens) adjustSupportingText(rest, interactive []designcore.Backdrop, l
 	t.Text.Muted = fitTextInk(t.Text.Muted, rest, lightInk)
 }
 
-func appendTextBackdrops(dst []designcore.Backdrop, underlay ui.Color, fills ...ui.Color) []designcore.Backdrop {
+func appendTextBackdrops(dst []designcore.Backdrop, underlay s.Color, fills ...s.Color) []designcore.Backdrop {
 	for _, fill := range fills {
 		dst = designcore.AppendBackdrop(dst, channels(underlay), channels(fill))
 	}
 	return dst
 }
 
-func appendTextWashes(dst, bases []designcore.Backdrop, washes [3]ui.Color) []designcore.Backdrop {
+func appendTextWashes(dst, bases []designcore.Backdrop, washes [3]s.Color) []designcore.Backdrop {
 	for _, wash := range washes {
 		dst = designcore.AppendWash(dst, bases, channels(wash))
 	}
 	return dst
 }
 
-func meetsTextContrast(ink ui.Color, backdrops []designcore.Backdrop) bool {
+func meetsTextContrast(ink s.Color, backdrops []designcore.Backdrop) bool {
 	return designcore.MeetsContrast(channels(ink), backdrops, ContrastNormalText)
 }
 
-func fitTextInk(ink ui.Color, backdrops []designcore.Backdrop, lightInk bool) ui.Color {
+func fitTextInk(ink s.Color, backdrops []designcore.Backdrop, lightInk bool) s.Color {
 	return nativeFitter.FitInk(ink, backdrops, lightInk, ContrastNormalText)
 }
 
-func textInkEndpoint(lightInk bool) ui.Color {
+func textInkEndpoint(lightInk bool) s.Color {
 	if lightInk {
 		return rgbFFFFFF
 	}

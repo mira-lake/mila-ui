@@ -1,6 +1,6 @@
 package theme
 
-import "github.com/egoist/mygo/ui"
+import s "github.com/egoist/mygo/style"
 
 // OLEDFrameState selects the border luminance tier of an OLED pure-black
 // container across resting, hovered, and focused states.
@@ -16,15 +16,15 @@ const (
 )
 
 var (
-	oledEdgeRest  = ui.Hex("#2e2e2e")
-	oledEdgeHover = ui.Hex("#454545")
-	oledEdgeFocus = ui.Hex("#5c5c5c")
+	oledEdgeRest  = s.Hex("#2e2e2e")
+	oledEdgeHover = s.Hex("#454545")
+	oledEdgeFocus = s.Hex("#5c5c5c")
 )
 
 // OLEDFrameBorder returns the 1-DIP perimeter border color for an OLED
 // pure-black container in standard or high-contrast appearances with zero
 // per-call allocations.
-func (tok Tokens) OLEDFrameBorder(state OLEDFrameState) ui.Color {
+func (tok Tokens) OLEDFrameBorder(state OLEDFrameState) s.Color {
 	if tok.HighContrast {
 		switch state {
 		case OLEDFrameHover:
@@ -45,14 +45,16 @@ func (tok Tokens) OLEDFrameBorder(state OLEDFrameState) ui.Color {
 	}
 }
 
-// ApplyOLEDFrame styles el as a pure #000000 OLED container with a uniform
-// 1-DIP perimeter border, the requested corner radius, and zero shadow.
-// It clears any active material before applying the solid black fill.
-func (tok Tokens) ApplyOLEDFrame(el ui.Element, radius float32, state OLEDFrameState) ui.Element {
-	return el.
-		LinearGradient(ui.LinearGradient{}).
-		Background(rgb000000).
-		Border(BorderWidthBase, tok.OLEDFrameBorder(state)).
-		Radius(radius).
-		NoShadow()
+// OLEDFrameStyle returns a style.Attr styling a pure #000000 OLED container
+// with a uniform 1-DIP perimeter border, the requested corner radius, and zero
+// shadow. Pair with Element.Material(nil) when switching away from a translucent
+// floating material.
+func (tok Tokens) OLEDFrameStyle(radius float32, state OLEDFrameState) s.Attr {
+	return s.Of(
+		s.Background(rgb000000),
+		s.BorderWidth(BorderWidthBase),
+		s.BorderColor(tok.OLEDFrameBorder(state)),
+		s.Radius(radius),
+		s.Shadow(s.BoxShadow{}),
+	)
 }

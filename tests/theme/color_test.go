@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,7 +23,7 @@ func TestRelativeLuminanceUsesStraightSRGB(t *testing.T) {
 		{"#80808000", .215860500114},
 		{"#80808080", .215860500114},
 	} {
-		if got := theme.RelativeLuminance(ui.Hex(tc.hex)); math.IsNaN(got) || math.Abs(got-tc.want) > 1e-10 {
+		if got := theme.RelativeLuminance(s.Hex(tc.hex)); math.IsNaN(got) || math.Abs(got-tc.want) > 1e-10 {
 			t.Errorf("RelativeLuminance(%s) = %.12f, want %.12f", tc.hex, got, tc.want)
 		}
 	}

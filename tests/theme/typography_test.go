@@ -2,10 +2,12 @@ package theme_test
 
 import (
 	"bytes"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTypographyResolution(t *testing.T) {
@@ -36,25 +38,34 @@ func TestTypographyResolution(t *testing.T) {
 }
 
 func TestTypographyRoleAndLiteralRendering(t *testing.T) {
+	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 16, ReadingSize: 21, ReadingFont: "serif"}})
 	typ := app.Tokens().Typography
 	for role := theme.TextBody; role <= theme.TextMono; role++ {
-		style := typ.Style(role)
-		if (role == theme.TextCode || role == theme.TextMono) && style.Font != typ.MonoFont {
-			t.Fatalf("role %d has style %+v", role, style)
+		ts := typ.Style(role)
+		if (role == theme.TextCode || role == theme.TextMono) && ts.Font != typ.MonoFont {
+			t.Fatalf("role %d has style %+v", role, ts)
 		}
-		render := func(apply func(ui.Element)) []byte {
-			return ui.NewTester(func(c *ui.Context) { theme.Adopt(c, app); apply(ui.Text(c, "Sample 123")) }, 180, 60).Image().Pix
+		render := func(attr func() s.Attr) []byte {
+			tt := ui.NewTester(func() {
+				theme.AdoptAppearance(app)
+				ui.Text("Sample 123").Style(attr())
+			}, 180, 60)
+			defer tt.Close()
+			return append([]byte(nil), tt.Image().Pix...)
 		}
-		explicit := render(func(el ui.Element) {
-			el.Font(style.Font).FontSize(style.Size).LineHeight(style.LineHeight).FontWeight(style.Weight)
+		explicit := render(func() s.Attr {
+			return s.Of(s.Font(ts.Font), s.FontSize(ts.Size), s.LineHeight(ts.LineHeight), s.FontWeight(ts.Weight))
 		})
-		if !bytes.Equal(explicit, render(func(el ui.Element) { typ.Apply(el, role) })) {
-			t.Fatalf("role %d rendering", role)
+		if !bytes.Equal(explicit, render(func() s.Attr { return typ.Attr(role) })) {
+			t.Fatalf("role %d rendering via TypographyTokens.Attr", role)
 		}
-		style.Size = 11
-		if !bytes.Equal(render(func(el ui.Element) { typ.ApplyStyle(el, style) }), render(func(el ui.Element) {
-			el.Font(style.Font).FontSize(11).LineHeight(style.LineHeight).FontWeight(style.Weight)
+		if !bytes.Equal(explicit, render(func() s.Attr { return theme.TextRoleStyle(role) })) {
+			t.Fatalf("role %d rendering via TextRoleStyle", role)
+		}
+		ts.Size = 11
+		if !bytes.Equal(render(func() s.Attr { return ts.Attr() }), render(func() s.Attr {
+			return s.Of(s.Font(ts.Font), s.FontSize(11), s.LineHeight(ts.LineHeight), s.FontWeight(ts.Weight))
 		})) {
 			t.Fatalf("literal style ignored for %d", role)
 		}

@@ -1,13 +1,14 @@
 package theme
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/designcore"
 )
 
 // ToneFromSeed derives a coordinated tone for the resolved appearance.
-func (tok Tokens) ToneFromSeed(seed ui.Color) Tone {
+func (tok Tokens) ToneFromSeed(seed s.Color) Tone {
 	ref := tok.Surface.inkContrastReference(tok.Mode != AppearanceLight)
 	tone := toneFromSeed(seed, tok.Mode, tok.HighContrast, ref)
 	if floor := tok.floatingTextFloor(); floor > ContrastNormalText {
@@ -20,12 +21,12 @@ func (tok Tokens) ToneFromSeed(seed ui.Color) Tone {
 	return tone
 }
 
-func toneFromSeed(seed ui.Color, mode AppearanceMode, highContrast bool, baseRef ui.Color) Tone {
+func toneFromSeed(seed s.Color, mode AppearanceMode, highContrast bool, baseRef s.Color) Tone {
 	white, black := rgbFFFFFF, rgb000000
-	opaque := ui.Color{R: seed.R, G: seed.G, B: seed.B, A: 255}
+	opaque := s.RGB(seed.R, seed.G, seed.B)
 	mark := adjustContrast(opaque, baseRef, ContrastNonText, mode != AppearanceLight)
 
-	var surf, surfHover, surfPress, border ui.Color
+	var surf, surfHover, surfPress, border s.Color
 	switch mode {
 	case AppearanceBlack:
 		surf = black
@@ -62,7 +63,7 @@ func toneFromSeed(seed ui.Color, mode AppearanceMode, highContrast bool, baseRef
 	textCol := adjustContrast(mark, worstBg, ContrastNormalText+0.25, mode != AppearanceLight)
 
 	mark = adjustContrast(mark, worstBg, ContrastNonText, mode != AppearanceLight)
-	states := fitSolidStates(solidStates{Fill: opaque, Ink: ContrastPole(opaque)}, mode != AppearanceLight, ui.Color{}, 0)
+	states := fitSolidStates(solidStates{Fill: opaque, Ink: ContrastPole(opaque)}, mode != AppearanceLight, s.Color{}, 0)
 
 	return Tone{
 		Text:           textCol,
@@ -82,7 +83,7 @@ func toneFromSeed(seed ui.Color, mode AppearanceMode, highContrast bool, baseRef
 // appearance mode, and optional *editor.Theme. Zero fields in ed inherit the
 // appearance's verified defaults (matching MyGo editor.Theme resolution) so
 // partial custom editor themes never produce zero-alpha diff text.
-func DiffTokensFor(backdrop ui.Color, mode AppearanceMode, ed *editor.Theme) DiffTokens {
+func DiffTokensFor(backdrop s.Color, mode AppearanceMode, ed *editor.Theme) DiffTokens {
 	spec := resolveSpec(mode, PresetMoon)
 	for i := range builtinSpecs {
 		p := &builtinSpecs[i]
@@ -96,7 +97,7 @@ func DiffTokensFor(backdrop ui.Color, mode AppearanceMode, ed *editor.Theme) Dif
 
 // Only these editor colors contribute to the resolved tokens and snapshot key.
 type diffPalette struct {
-	added, deleted, modified, background ui.Color
+	added, deleted, modified, background s.Color
 }
 
 func editorDiffPalette(ed *editor.Theme) diffPalette {
@@ -106,10 +107,10 @@ func editorDiffPalette(ed *editor.Theme) diffPalette {
 	return diffPalette{ed.Added, ed.Deleted, ed.Modified, ed.Background}
 }
 
-func diffTokensFor(backdrop, base ui.Color, mode AppearanceMode, ed diffPalette) DiffTokens {
+func diffTokensFor(backdrop, base s.Color, mode AppearanceMode, ed diffPalette) DiffTokens {
 	// Default verified diff markers (matching MyGo editor defaults, tuned for >= 4.5:1
 	// across both Canvas and Base surfaces).
-	var added, deleted, modified ui.Color
+	var added, deleted, modified s.Color
 	switch mode {
 	case AppearanceBlack:
 		added = rgb7BE08F
@@ -124,19 +125,19 @@ func diffTokensFor(backdrop, base ui.Color, mode AppearanceMode, ed diffPalette)
 		deleted = rgbA82431
 		modified = rgb1D5FA3
 	}
-	if ed.added != (ui.Color{}) {
+	if ed.added.A != 0 {
 		added = ed.added
 	}
-	if ed.deleted != (ui.Color{}) {
+	if ed.deleted.A != 0 {
 		deleted = ed.deleted
 	}
-	if ed.modified != (ui.Color{}) {
+	if ed.modified.A != 0 {
 		modified = ed.modified
 	}
-	if ed.background != (ui.Color{}) {
+	if ed.background.A != 0 {
 		backdrop = ed.background
 	}
-	if backdrop == (ui.Color{}) {
+	if backdrop.A == 0 {
 		backdrop = base
 	}
 
@@ -155,7 +156,7 @@ func diffTokensFor(backdrop, base ui.Color, mode AppearanceMode, ed diffPalette)
 
 	lighten := mode != AppearanceLight
 	// Guarantee >= 4.5:1 on both the composited diff wash and standard Base surface.
-	ensure := func(c, surf ui.Color) ui.Color {
+	ensure := func(c, surf s.Color) s.Color {
 		c = adjustContrast(c, Composite(surf, backdrop), ContrastNormalText+0.1, lighten)
 		c = adjustContrast(c, Composite(surf, base), ContrastNormalText+0.1, lighten)
 		return c
@@ -170,14 +171,14 @@ func diffTokensFor(backdrop, base ui.Color, mode AppearanceMode, ed diffPalette)
 	}
 }
 
-func buildMoonAccents(p palette, mode AppearanceMode, highContrast bool, white ui.Color) AccentTokens {
+func buildMoonAccents(p palette, mode AppearanceMode, highContrast bool, white s.Color) AccentTokens {
 	switch mode {
 	case AppearanceDark:
 		bAlpha := float32(.38)
 		if highContrast {
 			bAlpha = .74
 		}
-		mkTone := func(txt, mark, fill, fillHover, fillPress ui.Color) Tone {
+		mkTone := func(txt, mark, fill, fillHover, fillPress s.Color) Tone {
 			return Tone{
 				Text:           txt,
 				Mark:           mark,
@@ -217,7 +218,7 @@ func buildMoonAccents(p palette, mode AppearanceMode, highContrast bool, white u
 		if highContrast {
 			bAlpha = .74
 		}
-		mkTone := func(txt, mark, fill, fillHover, fillPress ui.Color) Tone {
+		mkTone := func(txt, mark, fill, fillHover, fillPress s.Color) Tone {
 			return Tone{
 				Text:           txt,
 				Mark:           mark,
@@ -244,7 +245,7 @@ func buildMoonAccents(p palette, mode AppearanceMode, highContrast bool, white u
 	}
 }
 
-func buildStatusTokens(t *ui.Theme, p palette, accent AccentTokens, mode AppearanceMode, highContrast bool, white ui.Color) StatusTokens {
+func buildStatusTokens(t *ui.Theme, p palette, accent AccentTokens, mode AppearanceMode, highContrast bool, white s.Color) StatusTokens {
 	// Status.Info shares Blue's verified palette and Status.Success shares
 	// Green's verified palette while remaining distinct semantic roles.
 	var status StatusTokens

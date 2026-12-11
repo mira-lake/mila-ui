@@ -11,9 +11,13 @@ import (
 type Status uint8
 
 const (
+	// Idle indicates no copy attempt is currently in flight or displaying feedback.
 	Idle Status = iota
+	// Pending indicates a platform clipboard write is awaiting confirmation.
 	Pending
+	// Succeeded indicates the last clipboard write succeeded within its feedback window.
 	Succeeded
+	// Failed indicates the last clipboard write was refused within its feedback window.
 	Failed
 )
 
@@ -29,96 +33,143 @@ func (s Status) FeedbackKey() string {
 	}
 }
 
-// Bind handles native activation on a current-build button and returns its
-// feedback state. Use a comparable identity for the source snapshot, including
-// the buffer and version for editable text. It calls text only on activation.
-// A new source, a new attempt or removing the button retires the old receipt.
-// Feedback lasts for duration after delivery.
-func Bind[T comparable](c *ui.Context, b ui.Element, source T, text func() string, duration time.Duration) Status {
-	return BindWhen(c, b, source, text, duration, nil)
+// Options configures a reactive clipboard copy binding.
+type Options[T comparable] struct {
+	// Source optionally tracks the comparable identity of the copied payload
+	// (for example a document ID or revision). Changing Source retires any
+	// in-flight or displayed receipt.
+	Source ui.Reader[T]
+	// Duration is how long Succeeded or Failed feedback persists before
+	// returning to Idle. Non-positive values transition straight to Idle.
+	Duration time.Duration
+	// Disabled optionally reports whether the caller has disabled the bound
+	// element. Bind combines it with Pending so in-flight writes disable
+	// activation without overwriting caller disabled state.
+	Disabled ui.Reader[bool]
+	// Allow is an optional guard evaluated on activation before reading text.
+	Allow func() bool
+	// OnCopied is invoked once after the platform confirms a write succeeded
+	// for a still-mounted, unretired attempt.
+	OnCopied func(string)
 }
 
-type copyAttempt[T comparable] struct {
-	source   T
-	value    string
-	status   Status
-	until    time.Time
-	notified bool
-}
+// Bind wires click and Enter activation on b to platform clipboard writes and
+// returns a reactive Status reader. It evaluates text only on activation, marks
+// b Busy and Disabled while a write is pending, retires stale receipts on
+// Source change or unmount, and cancels feedback timers cleanly on cleanup.
+func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Reader[Status] {
+	c := ui.Current()
+	status := ui.NewSignal(Idle)
 
-type copyBinding[T comparable] struct {
-	active *copyAttempt[T]
-}
+	var attempt uint64
+	var unmounted bool
+	var restoreFocusPending bool
+	var cancelTimer func()
 
-// Close retires any in-flight clipboard receipt when the bound element unmounts.
-func (b *copyBinding[T]) Close() error {
-	b.active = nil
-	return nil
-}
-
-// BindWhen runs a copy action only if its optional activation guard allows it.
-// The guard is evaluated at activation, before retrieving the text.
-func BindWhen[T comparable](c *ui.Context, b ui.Element, source T, text func() string, duration time.Duration, allow func() bool) Status {
-	return BindWhenNotify(c, b, source, text, duration, allow, nil)
-}
-
-// BindWhenNotify behaves like BindWhen and optionally invokes onCopied after
-// the platform confirms the write succeeded for the still-current, still-mounted
-// source. Refused writes, replaced sources, newer attempts, and unmounted
-// elements never invoke onCopied.
-func BindWhenNotify[T comparable](c *ui.Context, b ui.Element, source T, text func() string, duration time.Duration, allow func() bool, onCopied func(string)) Status {
-	binding := ui.Local(b, "mila-copy", func() copyBinding[T] { return copyBinding[T]{} })
-	a := binding.active
-	if a != nil && a.source != source {
-		a, binding.active = nil, nil
+	cancelPendingTimer := func() {
+		if cancelTimer != nil {
+			cancelTimer()
+			cancelTimer = nil
+		}
 	}
-	started := false
+
+	retire := func() {
+		attempt++
+		restoreFocusPending = false
+		cancelPendingTimer()
+		status.Set(Idle)
+	}
+
+	if opts.Source != nil {
+		initialized := false
+		ui.Watch(opts.Source.Get, func(_, _ T) {
+			if initialized {
+				retire()
+			}
+			initialized = true
+		})
+	}
+
+	ui.OnCleanup(func() {
+		unmounted = true
+		attempt++
+		cancelPendingTimer()
+	})
+
 	start := func() {
-		if started || b.IsDisabled() || (binding.active != nil && binding.active.status == Pending) || (allow != nil && !allow()) {
+		if unmounted || status.Peek() == Pending {
 			return
 		}
-		started = true
-		val := text()
-		next := &copyAttempt[T]{source: source, value: val, status: Pending}
-		binding.active = next
-		// Each callback holds only its own attempt, even after a replacement or unmount.
+		if opts.Disabled != nil && opts.Disabled.Peek() {
+			return
+		}
+		if opts.Allow != nil && !opts.Allow() {
+			return
+		}
+		cancelPendingTimer()
+		restoreFocusPending = b.Focused()
+		attempt++
+		myAttempt := attempt
+		var val string
+		if text != nil {
+			val = text()
+		}
+		status.Set(Pending)
 		c.WriteClipboardThen(val, func(err error) {
+			if unmounted || myAttempt != attempt {
+				return
+			}
 			if err != nil {
-				next.status = Failed
+				if opts.Duration <= 0 {
+					status.Set(Idle)
+					return
+				}
+				status.Set(Failed)
+				cancelTimer = c.After(opts.Duration, func() {
+					if !unmounted && myAttempt == attempt {
+						cancelTimer = nil
+						status.Set(Idle)
+					}
+				})
+				return
+			}
+			if opts.Duration <= 0 {
+				status.Set(Idle)
 			} else {
-				next.status = Succeeded
+				status.Set(Succeeded)
+				cancelTimer = c.After(opts.Duration, func() {
+					if !unmounted && myAttempt == attempt {
+						cancelTimer = nil
+						status.Set(Idle)
+					}
+				})
+			}
+			if opts.OnCopied != nil {
+				opts.OnCopied(val)
 			}
 		})
 	}
-	// Defer activation to post-build actions so chained or late ancestor
-	// Disabled(true) calls can block the write before it runs, while keeping
-	// Enter priority ahead of enclosing lists.
+
 	b.OnClick(start).OnShortcut(0, ui.KeyEnter, start)
-	if a == nil {
-		return Idle
-	}
-	if a.status == Pending {
-		if !b.IsDisabled() {
-			b.DimDisabled(false)
+	b.Busy(func() bool { return status.Get() == Pending })
+	b.Disabled(func() bool {
+		return status.Get() == Pending || (opts.Disabled != nil && opts.Disabled.Get())
+	})
+	// Register after b.Disabled so Disabled clears before focus is restored
+	// when a keyboard-activated copy finishes.
+	ui.Watch(status.Get, func(next, prev Status) {
+		if prev == Pending && next != Pending && restoreFocusPending {
+			restoreFocusPending = false
+			if !unmounted && !(opts.Disabled != nil && opts.Disabled.Peek()) {
+				b.Focus()
+			}
 		}
-		b.Busy(true).Disabled(true)
-		return Pending
-	}
-	if a.status == Succeeded && !a.notified && onCopied != nil {
-		a.notified = true
-		copiedValue := a.value
-		ui.Box(c.Key("mila-copy-notify")).Absolute().Size(0, 0).AccessHidden(true).
-			SetChanged().OnChange(func() {
-			onCopied(copiedValue)
-		})
-	}
-	if a.until.IsZero() {
-		a.until = c.Now().Add(duration)
-	}
-	if !c.Now().Before(a.until) {
-		binding.active = nil
-		return Idle
-	}
-	c.After(a.until.Sub(c.Now()))
-	return a.status
+	})
+	return status
+}
+
+// BindSimple wires click and Enter activation on b for a static source without
+// extra guards or callbacks.
+func BindSimple(b ui.Element, text func() string, duration time.Duration) ui.Reader[Status] {
+	return Bind(b, text, Options[struct{}]{Duration: duration})
 }

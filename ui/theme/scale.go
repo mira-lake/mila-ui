@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -162,25 +163,36 @@ type ShadowSpec struct {
 	Y      float32
 	Blur   float32
 	Spread float32
-	Color  ui.Color
+	Color  s.Color
 }
 
 // Paint draws the shadow around box using radius for each corner.
-func (s ShadowSpec) Paint(p *ui.Painter, box ui.Rect, radius float32) {
-	if s.Color.A != 0 {
-		p.Shadow(box, radius, s.X, s.Y, s.Blur, s.Spread, s.Color)
+func (sh ShadowSpec) Paint(p *ui.Painter, box ui.Rect, radius float32) {
+	if sh.Color.A != 0 {
+		p.Shadow(box, radius, sh.X, sh.Y, sh.Blur, sh.Spread, sh.Color)
 	}
 }
 
-// Apply replaces any previously attached shadow on el with s. When s.Color has
-// zero alpha (such as Shadow.None or every shadow in OLED Pure Black), Apply
-// explicitly strips existing shadows via el.NoShadow().
-func (s ShadowSpec) Apply(el ui.Element) ui.Element {
-	el.NoShadow()
-	if s.Color.A == 0 {
-		return el
+// BoxShadow converts sh to a style.BoxShadow. When sh.Color has zero alpha, it
+// returns a zero BoxShadow so s.Shadow clears previously applied shadows.
+func (sh ShadowSpec) BoxShadow() s.BoxShadow {
+	if sh.Color.A == 0 {
+		return s.BoxShadow{}
 	}
-	return el.Shadow(s.X, s.Y, s.Blur, s.Spread, s.Color)
+	return s.BoxShadow{
+		X:      sh.X,
+		Y:      sh.Y,
+		Blur:   sh.Blur,
+		Spread: sh.Spread,
+		Color:  sh.Color,
+	}
+}
+
+// Attr returns a style.Attr applying sh. When sh.Color has zero alpha (such as
+// Shadow.None or every shadow in OLED Pure Black), it explicitly clears
+// previously applied shadows via s.Shadow(s.BoxShadow{}).
+func (sh ShadowSpec) Attr() s.Attr {
+	return s.Shadow(sh.BoxShadow())
 }
 
 // ShadowTokens define the five-step elevation shadow ladder across appearances.

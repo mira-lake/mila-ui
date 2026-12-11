@@ -15,6 +15,7 @@ import (
 //go:embed locales/*.json
 var LocaleFiles embed.FS
 
+// Catalog holds the embedded component localization catalog.
 var Catalog = func() *i18n.Catalog {
 	files, err := fs.Sub(LocaleFiles, "locales")
 	if err != nil {
@@ -36,9 +37,14 @@ func NormalizeLocale(locale string) string {
 	return locale
 }
 
-// ResolveLocale returns the normalized context locale, or the catalog source
+// ResolveLocale returns the normalized locale of the current MyGo window.
+func ResolveLocale() string {
+	return ResolveLocaleIn(ui.Current())
+}
+
+// ResolveLocaleIn returns the normalized locale of c, or the catalog source
 // locale when c is nil.
-func ResolveLocale(c *ui.Context) string {
+func ResolveLocaleIn(c *ui.Context) string {
 	if c == nil {
 		return Catalog.Source()
 	}
@@ -52,6 +58,15 @@ func IsChineseLocale(locale string) bool {
 	return l == "zh" || strings.HasPrefix(l, "zh-") || strings.HasPrefix(l, "zh_")
 }
 
-func Text(c *ui.Context, key string, args map[string]any) string {
-	return Catalog.Format(ResolveLocale(c), key, args)
+// Text formats key for the current MyGo window's locale. Call it inside a
+// reactive text binding (e.g. func() string { return i18n.Text(...) }) so
+// localized strings update automatically on locale switches.
+func Text(key string, args map[string]any) string {
+	return TextFor(ResolveLocale(), key, args)
+}
+
+// TextFor formats key for an explicit locale tag without requiring an active
+// MyGo window.
+func TextFor(locale, key string, args map[string]any) string {
+	return Catalog.Format(NormalizeLocale(locale), key, args)
 }

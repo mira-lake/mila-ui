@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -28,7 +28,7 @@ const (
 type TextStyle struct {
 	Size       float32
 	LineHeight float32
-	Weight     int
+	Weight     s.Weight
 	Font       string
 }
 
@@ -165,48 +165,55 @@ func (o TypographyOptions) tokens() TypographyTokens {
 func (t TypographyTokens) Style(r TextRole) TextStyle {
 	switch r {
 	default:
-		return TextStyle{Size: t.Body, LineHeight: LineHeightBody, Weight: 400, Font: t.UIFont}
+		return TextStyle{Size: t.Body, LineHeight: LineHeightBody, Weight: s.Regular, Font: t.UIFont}
 	case TextDisplay:
-		return TextStyle{Size: t.Display, LineHeight: LineHeightDisplay, Weight: 600, Font: t.UIFont}
+		return TextStyle{Size: t.Display, LineHeight: LineHeightDisplay, Weight: s.Semibold, Font: t.UIFont}
 	case TextTitle:
-		return TextStyle{Size: t.Title, LineHeight: LineHeightHeading, Weight: 600, Font: t.UIFont}
+		return TextStyle{Size: t.Title, LineHeight: LineHeightHeading, Weight: s.Semibold, Font: t.UIFont}
 	case TextHeading:
-		return TextStyle{Size: t.Heading, LineHeight: LineHeightHeading, Weight: 600, Font: t.UIFont}
+		return TextStyle{Size: t.Heading, LineHeight: LineHeightHeading, Weight: s.Semibold, Font: t.UIFont}
 	case TextSection:
-		return TextStyle{Size: t.Section, LineHeight: LineHeightHeading, Weight: 600, Font: t.UIFont}
+		return TextStyle{Size: t.Section, LineHeight: LineHeightHeading, Weight: s.Semibold, Font: t.UIFont}
 	case TextSubheading:
-		return TextStyle{Size: t.Subheading, LineHeight: LineHeightCompact, Weight: 600, Font: t.UIFont}
+		return TextStyle{Size: t.Subheading, LineHeight: LineHeightCompact, Weight: s.Semibold, Font: t.UIFont}
 	case TextReading:
-		return TextStyle{Size: t.ReadingSize, LineHeight: LineHeightReading, Weight: 400, Font: t.ReadingFont}
+		return TextStyle{Size: t.ReadingSize, LineHeight: LineHeightReading, Weight: s.Regular, Font: t.ReadingFont}
 	case TextLabel:
-		return TextStyle{Size: t.Label, LineHeight: LineHeightCaption, Weight: 500, Font: t.UIFont}
+		return TextStyle{Size: t.Label, LineHeight: LineHeightCaption, Weight: s.Medium, Font: t.UIFont}
 	case TextCaption:
-		return TextStyle{Size: t.Caption, LineHeight: LineHeightCaption, Weight: 400, Font: t.UIFont}
+		return TextStyle{Size: t.Caption, LineHeight: LineHeightCaption, Weight: s.Regular, Font: t.UIFont}
 	case TextCode:
-		return TextStyle{Size: t.Caption, LineHeight: LineHeightCompact, Weight: 400, Font: t.MonoFont}
+		return TextStyle{Size: t.Caption, LineHeight: LineHeightCompact, Weight: s.Regular, Font: t.MonoFont}
 	case TextMono:
-		return TextStyle{Size: t.Micro, LineHeight: LineHeightCompact, Weight: 400, Font: t.MonoFont}
+		return TextStyle{Size: t.Micro, LineHeight: LineHeightCompact, Weight: s.Regular, Font: t.MonoFont}
 	}
 }
 
-// Apply sets the resolved style for a semantic role on el.
-func (t TypographyTokens) Apply(el ui.Element, r TextRole) ui.Element {
-	return t.ApplyStyle(el, t.Style(r))
+// Attr returns a style.Attr bundle setting the font size, line-height multiplier,
+// weight, and font family specified by ts.
+func (ts TextStyle) Attr() s.Attr {
+	var attrs [4]s.Attr
+	n := 0
+	if ts.Size > 0 {
+		attrs[n] = s.FontSize(ts.Size)
+		n++
+	}
+	if ts.LineHeight > 0 {
+		attrs[n] = s.LineHeight(ts.LineHeight)
+		n++
+	}
+	if ts.Weight > 0 {
+		attrs[n] = s.FontWeight(ts.Weight)
+		n++
+	}
+	if ts.Font != "" {
+		attrs[n] = s.Font(ts.Font)
+		n++
+	}
+	return s.Of(attrs[:n]...)
 }
 
-// ApplyStyle applies the literal style to el.
-func (t TypographyTokens) ApplyStyle(el ui.Element, s TextStyle) ui.Element {
-	if s.Size > 0 {
-		el.FontSize(s.Size)
-	}
-	if s.LineHeight > 0 {
-		el.LineHeight(s.LineHeight)
-	}
-	if s.Weight > 0 {
-		el.FontWeight(s.Weight)
-	}
-	if s.Font != "" {
-		el.Font(s.Font)
-	}
-	return el
+// Attr returns the resolved style.Attr bundle for a semantic text role.
+func (t TypographyTokens) Attr(r TextRole) s.Attr {
+	return t.Style(r).Attr()
 }

@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -19,6 +20,35 @@ func VisibleOverlap(r, visible ui.Rect) bool {
 		max(r.X, visible.X) < min(right, clipRight) && max(r.Y, visible.Y) < min(bottom, clipBottom)
 }
 
+// PaintActive reports whether the window is active and visible with a
+// positive-area overlap. It samples window state via Peek so Draw callbacks do
+// not register reactive dependencies; pair animated surfaces with
+// RepaintOnWindowState so they wake when activity or visibility changes.
+func PaintActive(c *ui.Context, r, clip ui.Rect) bool {
+	if c == nil {
+		return false
+	}
+	return !c.WindowHidden().Peek() && c.WindowActive().Peek() && VisibleOverlap(r, clip)
+}
+
+// RepaintOnWindowState repaints el whenever the window's active or hidden
+// state changes. Call it once at mount time for animated surfaces that gate
+// frame pacing with PaintActive.
+func RepaintOnWindowState(el ui.Element) {
+	c := ui.Current()
+	active := c.WindowActive()
+	hidden := c.WindowHidden()
+	initialized := false
+	ui.Watch(func() [2]bool {
+		return [2]bool{active.Get(), hidden.Get()}
+	}, func(_, _ [2]bool) {
+		if initialized {
+			el.Repaint()
+		}
+		initialized = true
+	})
+}
+
 // CosinePulse returns a 0-to-1-to-0 wave over each period, aligned to Unix time.
 // A nonpositive period returns the resting value of zero.
 func CosinePulse(now time.Time, period time.Duration) float32 {
@@ -30,10 +60,20 @@ func CosineAtPhase(phase float64) float32 {
 	return float32((1 - math.Cos(phase*2*math.Pi)) / 2)
 }
 
+// InsideStrokeStyle returns an inset box-shadow attribute drawing a stroke
+// strictly inside an element's border box without altering layout geometry.
+// Non-positive widths or zero-alpha colors return an empty attribute.
+func InsideStrokeStyle(width float32, color s.Color) s.Attr {
+	if width <= 0 || color.A == 0 {
+		return s.Attr{}
+	}
+	return s.Shadow(s.BoxShadow{Spread: width, Color: color, Inset: true})
+}
+
 // InsideStroke paints a rounded stroke strictly inside e's bounds by insetting
 // the stroke rectangle and radius by half the stroke width. Non-positive widths
 // or fully transparent colors are ignored.
-func InsideStroke(e ui.Element, width float32, color ui.Color, radius float32) {
+func InsideStroke(e ui.Element, width float32, color s.Color, radius float32) {
 	if width <= 0 || color.A == 0 {
 		return
 	}
@@ -48,7 +88,7 @@ func InsideStroke(e ui.Element, width float32, color ui.Color, radius float32) {
 			W: max(0, r.W-width),
 			H: max(0, r.H-width),
 		}
-		p.Stroke(box, color, max(0, radius-inset), width)
+		p.Border(box, color, width, max(0, radius-inset))
 	})
 }
 
@@ -56,7 +96,7 @@ func InsideStroke(e ui.Element, width float32, color ui.Color, radius float32) {
 // clockwise in screen coordinates) centered at (cx, cy) with the given radius
 // and stroke width. Degenerate, transparent, non-finite, or non-positive spans
 // are ignored.
-func StrokeArc(p *ui.Painter, cx, cy, radius, stroke float32, startAngle, endAngle float64, color ui.Color) {
+func StrokeArc(p *ui.Painter, cx, cy, radius, stroke float32, startAngle, endAngle float64, color s.Color) {
 	if p == nil || radius <= 0 || stroke <= 0 || color.A == 0 ||
 		!finite32(cx) || !finite32(cy) || !finite32(radius) || !finite32(stroke) ||
 		!finite64(startAngle) || !finite64(endAngle) {
@@ -88,6 +128,6 @@ func finite64(v float64) bool {
 
 // TransparentOf returns color with zero alpha while preserving its RGB channels
 // so linear and radial gradient endpoints do not interpolate through black.
-func TransparentOf(color ui.Color) ui.Color {
+func TransparentOf(color s.Color) s.Color {
 	return theme.WithAlpha8(color, 0)
 }
