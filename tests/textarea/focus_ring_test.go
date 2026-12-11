@@ -5,12 +5,14 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func areaHasColor(img image.Image, r ui.Rect, want ui.Color) bool {
+func areaHasColor(img image.Image, r ui.Rect, want s.Color) bool {
 	b := img.Bounds()
 	target := color.RGBA{R: want.R, G: want.G, B: want.B, A: want.A}
 	for y := max(b.Min.Y, int(r.Y)); y < min(b.Max.Y, int(r.Y+r.H)); y++ {
@@ -26,25 +28,31 @@ func areaHasColor(img image.Image, r ui.Rect, want ui.Color) bool {
 func TestTextAreaFocusRingAndReadOnlyAcrossAppearances(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := app.Tokens()
-			val := "Notes"
-			invalid := false
-			readOnly := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(24).Children(func() {
-					textarea.TextArea(c, &val, textarea.Options{
-						Label:    "Notes",
-						Invalid:  invalid,
-						ReadOnly: readOnly,
+			val := ui.NewSignal("Notes")
+			invalid := ui.NewSignal(false)
+			readOnly := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Style(
+					s.Size(s.Fill),
+					s.Padding(24),
+					s.Dynamic(func() s.Attr {
+						return s.Background(tok.Get().Surface.Canvas)
+					}),
+				).Children(func() {
+					textarea.TextArea(val, textarea.Options{
+						Label:        "Notes",
+						InvalidFunc:  invalid.Get,
+						ReadOnlyFunc: readOnly.Get,
 					})
 				})
-			}, 360, 180)
+			}, testkit.WithSize(360, 180), testkit.WithMode(mode))
+
+			tok := tt.Tokens().Peek()
 
 			tt.Key(0, ui.KeyTab)
-			info, ok := tt.AccessByRole(ui.RoleTextField, "Notes")
-			if !ok || !info.Focused {
+			info := tt.MustAccessByRole(ui.RoleTextField, "Notes")
+			if !info.Focused {
 				t.Fatalf("mode=%s TextArea not focused", mode)
 			}
 			r := info.Bounds
@@ -53,14 +61,14 @@ func TestTextAreaFocusRingAndReadOnlyAcrossAppearances(t *testing.T) {
 				t.Fatalf("mode=%s TextArea missing outer focus ring %v above %+v", mode, tok.Focus.Ring, r)
 			}
 
-			invalid = true
+			invalid.Set(true)
 			tt.Frame()
 			if !areaHasColor(tt.Image(), ringArea, tok.Focus.InvalidRing) {
 				t.Fatalf("mode=%s invalid TextArea missing outer invalid focus ring %v above %+v", mode, tok.Focus.InvalidRing, r)
 			}
 
-			invalid = false
-			readOnly = true
+			invalid.Set(false)
+			readOnly.Set(true)
 			tt.Frame()
 			wantFill := theme.Composite(tok.Disabled.Surface, tok.Surface.Canvas)
 			gotFill := color.RGBAModel.Convert(tt.Image().At(int(r.X+r.W-16), int(r.Y+r.H-16))).(color.RGBA)

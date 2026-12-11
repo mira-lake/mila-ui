@@ -5,7 +5,9 @@ import (
 	"strconv"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -53,11 +55,11 @@ func TestGutterWidthsAtDecimalBoundaries(t *testing.T) {
 }
 
 func TestGutterGeometryHelpers(t *testing.T) {
-	font := codechrome.EditorFont(ui.Font{})
+	font := codechrome.EditorFont(editor.Font{})
 	if font.Family != "monospace" || font.Size != 13 {
 		t.Fatalf("default EditorFont = %+v, want monospace 13", font)
 	}
-	if lh := codechrome.LineHeight(ui.Font{}, 0, 1); lh != 20 {
+	if lh := codechrome.LineHeight(editor.Font{}, 0, 1); lh != 20 {
 		t.Fatalf("LineHeight(default, scale=1) = %v, want 20", lh)
 	}
 	if gw := codechrome.GutterWidth(8, 10); gw != 40 {
@@ -75,13 +77,27 @@ func TestGutterGeometryHelpers(t *testing.T) {
 }
 
 func TestMeasureCharSizeMatchesWidth(t *testing.T) {
+	ui.TakeTurn(t)
 	var charW, charH, onlyW float32
-	ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(120, 40).Draw(func(p *ui.Painter, _ ui.Rect) {
-			charW, charH = codechrome.MeasureCharSize(p, ui.Font{})
-			onlyW = codechrome.MeasureCharWidth(p, ui.Font{})
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Width(120), s.Height(40)).Draw(func(p *ui.Painter, _ ui.Rect) {
+			charW, charH = codechrome.MeasureCharSize(p, editor.Font{})
+			onlyW = codechrome.MeasureCharWidth(p, editor.Font{})
+			codechrome.PaintGutterNumber(p, 0, 40, charW, 0, 20, editor.Font{}, 1, s.Palette.TextMuted)
 		})
 	}, 160, 80)
+	t.Cleanup(func() {
+		if u := tt.Untracked(); len(u) != 0 {
+			t.Errorf("untracked reads: %v", u)
+		}
+		if ow := tt.OwnedWrites(); len(ow) != 0 {
+			t.Errorf("owned writes: %v", ow)
+		}
+		if se := tt.StaticEffects(); len(se) != 0 {
+			t.Errorf("static effects: %v", se)
+		}
+		tt.Close()
+	})
 	if !(charW > 0) || !(charH > 0) {
 		t.Fatalf("MeasureCharSize returned non-positive size (%v, %v)", charW, charH)
 	}
@@ -103,7 +119,7 @@ func TestSolveDiffGutterTintMatchesCodeRowFill(t *testing.T) {
 	for _, tc := range modes {
 		t.Run(tc.name, func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
-			tok := theme.TokensFor(app.Theme)
+			tok := app.Tokens()
 			bg := tok.Surface.Inset
 			if got := codechrome.IsDarkBackground(bg); got != tc.dark {
 				t.Fatalf("IsDarkBackground(%v) = %t, want %t", bg, got, tc.dark)
@@ -112,7 +128,7 @@ func TestSolveDiffGutterTintMatchesCodeRowFill(t *testing.T) {
 			if tc.dark {
 				lineT, gutterT = 0.20, 0.15
 			}
-			for _, ink := range []ui.Color{tok.Diff.AddedText, tok.Diff.DeletedText} {
+			for _, ink := range []s.Color{tok.Diff.AddedText, tok.Diff.DeletedText} {
 				want := bg.MixOklab(ink, lineT)
 				base := bg.MixOklab(ink, gutterT)
 				tint := codechrome.SolveDiffGutterTint(bg, ink, tc.dark)
@@ -132,5 +148,51 @@ func TestSolveDiffGutterTintMatchesCodeRowFill(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDiffGutterTintSymbolicAndWideGamutOklch(t *testing.T) {
+	// Symbolic style.Palette colors resolved via *InTheme must match concrete colors.
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+		nt := app.Tokens().Native
+		concreteBg := nt.Resolve(s.Palette.Background)
+		concreteInk := nt.Resolve(s.Palette.Success)
+
+		gotDark := codechrome.IsDarkBackgroundInTheme(nt, s.Palette.Background)
+		wantDark := codechrome.IsDarkBackground(concreteBg)
+		if gotDark != wantDark {
+			t.Fatalf("%s: IsDarkBackgroundInTheme(Palette.Background)=%t, want %t", mode, gotDark, wantDark)
+		}
+		gotTint := codechrome.SolveDiffGutterTintInTheme(nt, s.Palette.Background, s.Palette.Success, gotDark)
+		wantTint := codechrome.SolveDiffGutterTint(concreteBg, concreteInk, wantDark)
+		if gotTint != wantTint {
+			t.Fatalf("%s: SolveDiffGutterTintInTheme=%v, want %v", mode, gotTint, wantTint)
+		}
+	}
+
+	// Out-of-gamut s.Oklch colors whose clamped sRGB bytes collide must still
+	// produce a non-zero extended-sRGB tint whose composite matches lineCol.
+	wideBg := s.Oklch(0.70, 0.34, 145)
+	wideInk := s.Oklch(0.86, 0.37, 145)
+	if !wideBg.IsWide() || !wideInk.IsWide() {
+		t.Fatalf("expected wide-gamut Oklch inputs, got bg.IsWide=%t ink.IsWide=%t", wideBg.IsWide(), wideInk.IsWide())
+	}
+	dark := codechrome.IsDarkBackground(wideBg)
+	tint := codechrome.SolveDiffGutterTint(wideBg, wideInk, dark)
+	if tint.A == 0 {
+		t.Fatalf("SolveDiffGutterTint returned transparent for wide-gamut Oklch inputs")
+	}
+	lineT, gutterT := float32(0.12), float32(0.09)
+	if dark {
+		lineT, gutterT = 0.20, 0.15
+	}
+	want := wideBg.MixOklab(wideInk, lineT)
+	base := wideBg.MixOklab(wideInk, gutterT)
+	got := tint.Over(base)
+	wr, wg, wb, _ := want.Wide()
+	gr, gg, gb, _ := got.Wide()
+	if math.Abs(float64(gr-wr)) > 0.03 || math.Abs(float64(gg-wg)) > 0.03 || math.Abs(float64(gb-wb)) > 0.03 {
+		t.Fatalf("wide-gamut composited gutter (%.3f,%.3f,%.3f) differs from row (%.3f,%.3f,%.3f)", gr, gg, gb, wr, wg, wb)
 	}
 }

@@ -5,189 +5,229 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTextAreaKeepsInsetsClearWhileScrolled(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		value := strings.Repeat("Scrollable text with ascenders and descenders\n", 20)
-		var scroll ui.ScrollState
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(dark))
-			ui.Column(c).Width(320).Padding(12).Children(func() {
-				textarea.TextArea(c, &value, textarea.Options{
-					Label: "Draft", MinLines: 3, MaxLines: 4,
-				}).TrackScroll(&scroll)
-			})
-		}, 340, 170)
-		box, _ := tt.Find("Draft")
-		tt.Scroll(box.X+50, box.Y+20, 0, 32)
-		if scroll.Y <= 0 {
-			t.Fatal("expected an internally scrolled draft")
-		}
-		inset := theme.TokensFor(theme.Theme(dark)).Surface.Inset
-		want := color.RGBA{R: inset.R, G: inset.G, B: inset.B, A: 255}
-		img := tt.Image()
-		for dy := 1; dy <= 8; dy++ {
-			for x := int(box.X) + 12; x < int(box.X+box.W)-12; x++ {
-				for _, y := range []int{int(box.Y) + dy, int(box.Y+box.H) - 1 - dy} {
-					if got := img.RGBAAt(x, y); got != want {
-						t.Fatalf("dark=%v scroll=%v: text spilled into the inset at (%d,%d): got %v, want %v", dark, scroll.Y, x, y, got, want)
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		t.Run(string(mode), func(t *testing.T) {
+			value := ui.NewSignal(strings.Repeat("Scrollable text with ascenders and descenders\n", 20))
+			var lines ui.Reader[ui.TextLines]
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(320), s.Padding(12)).Children(func() {
+					ta := textarea.TextArea(value, textarea.Options{
+						Label: "Draft", MinLines: 3, MaxLines: 4,
+					})
+					lines = ta.TrackLines()
+				})
+			}, testkit.WithSize(340, 170), testkit.WithMode(mode))
+			box := tt.MustFind("Draft")
+			tt.Scroll(ui.Point{X: box.X + 50, Y: box.Y + 20}, 0, 32)
+			if lines.Peek().ScrollY <= 0 {
+				t.Fatal("expected an internally scrolled draft")
+			}
+			inset := tt.Tokens().Peek().Surface.Inset
+			want := color.RGBA{R: inset.R, G: inset.G, B: inset.B, A: 255}
+			img := tt.Image()
+			for dy := 1; dy <= 8; dy++ {
+				for x := int(box.X) + 12; x < int(box.X+box.W)-12; x++ {
+					for _, y := range []int{int(box.Y) + dy, int(box.Y+box.H) - 1 - dy} {
+						if got := img.RGBAAt(x, y); got != want {
+							t.Fatalf("mode=%s scroll=%v: text spilled into the inset at (%d,%d): got %v, want %v", mode, lines.Peek().ScrollY, x, y, got, want)
+						}
 					}
 				}
 			}
-		}
+		})
 	}
 }
 
 func TestTextAreaGrowsForWrappedTextCapsScrollsAndShrinks(t *testing.T) {
-	value := ""
-	width := float32(320)
-	var scroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(width).Children(func() {
-			c.Key("draft")
-			textarea.TextArea(c, &value, textarea.Options{Label: "Draft"}).TrackScroll(&scroll)
+	value := ui.NewSignal("")
+	width := ui.NewSignal[float32](320)
+	var lines ui.Reader[ui.TextLines]
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(width)).Children(func() {
+			ta := textarea.TextArea(value, textarea.Options{Label: "Draft"})
+			lines = ta.TrackLines()
 		})
-	}, 600, 600)
-	initial, _ := tt.Find("Draft")
-	value = strings.Repeat("多行文字自动折行 ", 12)
+	}, testkit.WithSize(600, 600))
+
+	initial := tt.MustFind("Draft")
+	value.Set(strings.Repeat("多行文字自动折行 ", 12))
 	tt.Frame()
-	wrapped, _ := tt.Find("Draft")
-	if wrapped.H <= initial.H || strings.Contains(value, "\n") {
+	wrapped := tt.MustFind("Draft")
+	if wrapped.H <= initial.H || strings.Contains(value.Peek(), "\n") {
 		t.Fatalf("unbroken paragraph did not grow: initial=%v wrapped=%v", initial, wrapped)
 	}
-	value = strings.Repeat("正文\n", 40)
+
+	value.Set(strings.Repeat("正文\n", 40))
 	tt.Frame()
-	capped, _ := tt.Find("Draft")
-	if capped.H < wrapped.H || scroll.MaxY <= 0 {
-		t.Fatalf("long draft did not scroll at its cap: bounds=%v scroll=%+v", capped, scroll)
+	capped := tt.MustFind("Draft")
+	if capped.H < wrapped.H || lines.Peek().Height() <= capped.H {
+		t.Fatalf("long draft did not scroll at its cap: bounds=%v contentH=%v", capped, lines.Peek().Height())
 	}
-	value += strings.Repeat("extra\n", 40)
+
+	value.Set(value.Peek() + strings.Repeat("extra\n", 40))
 	tt.Frame()
-	longer, _ := tt.Find("Draft")
+	longer := tt.MustFind("Draft")
 	if longer.H != capped.H {
 		t.Fatalf("height kept growing: %v -> %v", capped.H, longer.H)
 	}
-	if err := tt.Click("Draft"); err != nil {
-		t.Fatal(err)
-	}
+
+	tt.MustClick("Draft")
 	tt.Key(ui.Ctrl, ui.KeyHome)
-	tt.Scroll(capped.X+capped.W/2, capped.Y+capped.H/2, 0, 150)
-	if scroll.Y <= 0 {
+	tt.Scroll(ui.Point{X: capped.X + capped.W/2, Y: capped.Y + capped.H/2}, 0, 150)
+	if lines.Peek().ScrollY <= 0 {
 		t.Fatal("wheel did not scroll the text inside the editor")
 	}
-	value = "短文"
+
+	value.Set("短文")
 	tt.Frame()
-	short, _ := tt.Find("Draft")
+	short := tt.MustFind("Draft")
 	if short.H != initial.H {
 		t.Fatalf("deletion did not shrink: %v, want %v", short.H, initial.H)
 	}
-	value = strings.Repeat("word ", 24)
+
+	value.Set(strings.Repeat("word ", 24))
 	tt.Frame()
-	wide, _ := tt.Find("Draft")
-	width = 160
+	wide := tt.MustFind("Draft")
+	width.Set(160)
 	tt.Frame()
-	narrow, _ := tt.Find("Draft")
+	narrow := tt.MustFind("Draft")
 	if narrow.H <= wide.H || narrow.H > capped.H {
 		t.Fatalf("width did not reflow within bounds: wide=%v narrow=%v cap=%v", wide, narrow, capped.H)
 	}
 }
 
 func TestTextAreaNativeNewlineUndoAndReadOnly(t *testing.T) {
-	value := ""
-	o := textarea.Options{Label: "Draft", Placeholder: "Write here", MinLines: 4, MaxLines: 4}
-	var handle ui.Handle
+	value := ui.NewSignal("")
+	minLines := ui.NewSignal(4)
+	maxLines := ui.NewSignal(4)
+	readOnly := ui.NewSignal(false)
+	invalid := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
 	submits := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(300).Children(func() {
-			c.Key("draft")
-			textarea.TextArea(c, &value, o).Bind(&handle).OnSubmit(func() { submits++ })
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300)).Children(func() {
+			ta := textarea.TextArea(value, textarea.Options{
+				Label:        "Draft",
+				Placeholder:  "Write here",
+				MinLinesFunc: minLines.Get,
+				MaxLinesFunc: maxLines.Get,
+				ReadOnlyFunc: readOnly.Get,
+				InvalidFunc:  invalid.Get,
+				DisabledFunc: disabled.Get,
+			})
+			ta.OnSubmit(func() { submits++ })
 		})
-	}, 390, 400)
-	initial, _ := tt.Access("Draft")
-	if !initial.Multiline || initial.Placeholder != "Write here" || value != "" {
+	}, testkit.WithSize(390, 400))
+
+	initial := tt.MustAccessNamed("Draft")
+	if !initial.Multiline || initial.Placeholder != "Write here" || value.Peek() != "" {
 		t.Fatalf("missing native multiline semantics: %+v", initial)
 	}
-	if err := tt.Click("Draft"); err != nil {
-		t.Fatal(err)
-	}
+
+	tt.MustClick("Draft")
 	tt.Type("中文")
 	tt.Key(0, ui.KeyEnter)
 	tt.Type("second")
-	if value != "中文\nsecond" || submits != 0 {
-		t.Fatalf("Enter submitted instead of inserting newline: %q, submits=%d", value, submits)
+	if value.Peek() != "中文\nsecond" || submits != 0 {
+		t.Fatalf("Enter submitted instead of inserting newline: %q, submits=%d", value.Peek(), submits)
 	}
+
 	// Changing bounds must keep the same editor, focus and native undo history.
-	o.MinLines, o.MaxLines = 3, 8
+	minLines.Set(3)
+	maxLines.Set(8)
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyZ)
-	if value == "中文\nsecond" {
+	if value.Peek() == "中文\nsecond" {
 		t.Fatal("sizing change discarded native undo")
 	}
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
-	if value != "中文\nsecond" {
-		t.Fatalf("native redo lost content: %q", value)
+	if value.Peek() != "中文\nsecond" {
+		t.Fatalf("native redo lost content: %q", value.Peek())
 	}
-	o.ReadOnly, o.Invalid = true, true
+
+	readOnly.Set(true)
+	invalid.Set(true)
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Key(ui.Ctrl, ui.KeyC)
 	tt.Type("replace")
-	readOnly, _ := tt.Access("Draft")
-	if !readOnly.ReadOnly || !readOnly.Invalid || tt.Clipboard() != value || value != "中文\nsecond" {
-		t.Fatalf("read-only copy/edit contract failed: %+v, %q", readOnly, value)
+	roInfo := tt.MustAccessNamed("Draft")
+	if !roInfo.ReadOnly || !roInfo.Invalid || tt.Clipboard() != value.Peek() || value.Peek() != "中文\nsecond" {
+		t.Fatalf("read-only copy/edit contract failed: %+v, clip=%q val=%q", roInfo, tt.Clipboard(), value.Peek())
 	}
-	o.Disabled = true
+
+	disabled.Set(true)
 	tt.Frame()
-	disabled, _ := tt.Access("Draft")
-	if !disabled.Disabled {
+	disInfo := tt.MustAccessNamed("Draft")
+	if !disInfo.Disabled {
 		t.Fatal("disabled state was not exposed")
 	}
+
 	// An explicit caller replacement works even when current text is nonempty.
-	o.Disabled = false
-	value = "调用方替换正文"
+	disabled.Set(false)
+	value.Set("调用方替换正文")
 	tt.Frame()
-	replaced, _ := tt.Access("Draft")
-	if replaced.Value != value {
+	replaced := tt.MustAccessNamed("Draft")
+	if replaced.Value != value.Peek() {
 		t.Fatalf("host replacement was blocked: %+v", replaced)
 	}
 }
 
 func TestTextAreaFixedHeightKeepsFullDraft(t *testing.T) {
-	value := "short"
-	o := textarea.Options{Label: "Draft", MinLines: 4, MaxLines: 4}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(300).Children(func() { textarea.TextArea(c, &value, o) })
-	}, 390, 400)
-	before, _ := tt.Find("Draft")
-	value = strings.Repeat("long draft\n", 50)
+	value := ui.NewSignal("short")
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300)).Children(func() {
+			textarea.TextArea(value, textarea.Options{Label: "Draft", MinLines: 4, MaxLines: 4})
+		})
+	}, testkit.WithSize(390, 400))
+
+	before := tt.MustFind("Draft")
+	longText := strings.Repeat("long draft\n", 50)
+	value.Set(longText)
 	tt.Frame()
-	after, _ := tt.Access("Draft")
-	if before.H != after.Bounds.H || after.Value != value {
-		t.Fatal("fixed height grew or truncated the draft")
+	after := tt.MustAccessNamed("Draft")
+	if before.H != after.Bounds.H || after.Value != longText {
+		t.Fatalf("fixed height grew or truncated the draft: before=%v after=%v", before, after.Bounds)
 	}
 }
 
 func TestTextAreaLineBounds(t *testing.T) {
-	opts := textarea.Options{Label: "Draft"}
-	value := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(300).Children(func() { textarea.TextArea(c, &value, opts) })
-	}, 390, 500)
-	height := func(t *testing.T, valueToSet string, minLines, maxLines int) float32 {
+	value := ui.NewSignal("")
+	minLines := ui.NewSignal(0)
+	maxLines := ui.NewSignal(0)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300)).Children(func() {
+			textarea.TextArea(value, textarea.Options{
+				Label:        "Draft",
+				MinLinesFunc: minLines.Get,
+				MaxLinesFunc: maxLines.Get,
+			})
+		})
+	}, testkit.WithSize(390, 500))
+
+	height := func(t *testing.T, valueToSet string, lo, hi int) float32 {
 		t.Helper()
-		value, opts.MinLines, opts.MaxLines = valueToSet, minLines, maxLines
+		value.Set(valueToSet)
+		minLines.Set(lo)
+		maxLines.Set(hi)
 		tt.Frame()
-		editor, ok := tt.Access("Draft")
-		if !ok || editor.Value != valueToSet || value != valueToSet {
-			t.Fatalf("line bounds changed the host's draft: editor=%+v value=%q", editor, value)
+		editor := tt.MustAccessNamed("Draft")
+		if editor.Value != valueToSet || value.Peek() != valueToSet {
+			t.Fatalf("line bounds changed the host's draft: editor=%+v value=%q", editor, value.Peek())
 		}
 		return editor.Bounds.H
 	}
+
 	draft := strings.Repeat("e\u0301 👩‍💻\n", 20)
 	for _, tc := range []struct {
 		name               string
@@ -213,118 +253,128 @@ func TestTextAreaLineBounds(t *testing.T) {
 
 func TestTextAreaHostValueAndComposition(t *testing.T) {
 	const initial = "e\u0301 👩‍💻"
-	value := initial
+	value := ui.NewSignal(initial)
+	invalid := ui.NewSignal(false)
+	maxLines := ui.NewSignal(0)
 	var changes []string
-	var composing bool
-	opts := textarea.Options{Label: "Draft", MinLines: 1}
-	tt := ui.NewTester(func(c *ui.Context) {
-		editor := textarea.TextArea(c.Key("draft"), &value, opts)
-		composing = editor.Composing()
-		editor.OnChange(func() { changes = append(changes, value) })
-	}, 420, 400)
-	if err := tt.Click("Draft"); err != nil {
-		t.Fatal(err)
-	}
+	var ed *ui.TextAreaElement
+
+	tt := testkit.New(t, func() {
+		ed = textarea.TextArea(value, textarea.Options{
+			Label:        "Draft",
+			MinLines:     1,
+			MaxLinesFunc: maxLines.Get,
+			InvalidFunc:  invalid.Get,
+		})
+		ed.OnChange(func() { changes = append(changes, value.Peek()) })
+	}, testkit.WithSize(420, 400))
+
+	tt.MustClick("Draft")
 	tt.Key(ui.Ctrl, ui.KeyEnd)
 	tt.Compose("zhong", 5)
-	opts.Invalid, opts.MaxLines = true, 4
+	invalid.Set(true)
+	maxLines.Set(4)
 	tt.Frame()
-	if !composing || !tt.Focused("Draft") || value != initial || len(changes) != 0 {
-		t.Fatalf("preedit leaked into the host or lost focus: composing=%t value=%q changes=%q", composing, value, changes)
+	if !ed.Composing() || !tt.Focused("Draft") || value.Peek() != initial || len(changes) != 0 {
+		t.Fatalf("preedit leaked into the host or lost focus: composing=%t value=%q changes=%q", ed.Composing(), value.Peek(), changes)
 	}
+
 	tt.Type("中")
-	if composing || value != initial+"中" || len(changes) != 1 || changes[0] != value {
-		t.Fatalf("commit did not notify once: composing=%t value=%q changes=%q", composing, value, changes)
+	if ed.Composing() || value.Peek() != initial+"中" || len(changes) != 1 || changes[0] != value.Peek() {
+		t.Fatalf("commit did not notify once: composing=%t value=%q changes=%q", ed.Composing(), value.Peek(), changes)
 	}
+
 	tt.Key(ui.Ctrl, ui.KeyZ)
-	if value != initial {
-		t.Fatalf("one undo did not restore the previous draft: %q", value)
+	if value.Peek() != initial {
+		t.Fatalf("one undo did not restore the previous draft: %q", value.Peek())
 	}
 
 	tt.Compose("wen", 3)
 	changes = nil
-	value = "宿主替换\n第二行"
+	value.Set("宿主替换\n第二行")
 	tt.Frame()
-	if composing || !tt.Focused("Draft") || value != "宿主替换\n第二行" || len(changes) != 0 {
-		t.Fatalf("host replacement lost ownership: composing=%t value=%q changes=%q", composing, value, changes)
+	if ed.Composing() || !tt.Focused("Draft") || value.Peek() != "宿主替换\n第二行" || len(changes) != 0 {
+		t.Fatalf("host replacement lost ownership: composing=%t value=%q changes=%q", ed.Composing(), value.Peek(), changes)
 	}
 }
 
 func TestTextAreaEditorStopsTakingInputWhenDisabledOrUnmounted(t *testing.T) {
-	first, second := "first", "second"
-	showFirst := true
-	firstOpts := textarea.Options{Label: "First"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		if showFirst {
-			textarea.TextArea(c.Key("first"), &first, firstOpts)
-		}
-		textarea.TextArea(c.Key("second"), &second, textarea.Options{Label: "Second"})
-	}, 400, 400)
-	if err := tt.Click("First"); err != nil {
-		t.Fatal(err)
-	}
+	first := ui.NewSignal("first")
+	second := ui.NewSignal("second")
+	showFirst := ui.NewSignal(true)
+	firstDisabled := ui.NewSignal(false)
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(380), s.Gap(8)).Children(func() {
+			ui.Show(showFirst, func() {
+				textarea.TextArea(first, textarea.Options{
+					Label:        "First",
+					DisabledFunc: firstDisabled.Get,
+				})
+			})
+			textarea.TextArea(second, textarea.Options{Label: "Second"})
+		})
+	}, testkit.WithSize(400, 400))
+
+	tt.MustClick("First")
 	tt.Key(ui.Ctrl, ui.KeyEnd)
 	tt.Compose("pending", 7)
-	firstOpts.Disabled = true
+	firstDisabled.Set(true)
 	tt.Frame()
 	if active, _ := tt.TextInputActive(); active {
 		t.Fatal("disabled editor still owns native input")
 	}
 	tt.Type("blocked")
-	firstOpts.Disabled = false
+
+	firstDisabled.Set(false)
 	tt.Frame()
-	if err := tt.Click("First"); err != nil {
-		t.Fatal(err)
-	}
+	tt.MustClick("First")
 	tt.Key(ui.Ctrl, ui.KeyEnd)
 	tt.Compose("pending", 7)
-	showFirst = false
+	showFirst.Set(false)
 	tt.Frame()
 	tt.Frame()
 	tt.Type("unmounted")
-	if first != "first" || second != "second" {
-		t.Fatalf("input reached a disabled, absent or unfocused editor: first=%q second=%q", first, second)
+	if first.Peek() != "first" || second.Peek() != "second" {
+		t.Fatalf("input reached a disabled, absent or unfocused editor: first=%q second=%q", first.Peek(), second.Peek())
 	}
-	showFirst = true
+
+	showFirst.Set(true)
 	tt.Frame()
-	if err := tt.Click("Second"); err != nil {
-		t.Fatal(err)
-	}
+	tt.MustClick("Second")
 	tt.Key(ui.Ctrl, ui.KeyEnd)
 	tt.Type("!")
-	if first != "first" || second != "second!" {
-		t.Fatalf("editor identity leaked after remount: first=%q second=%q", first, second)
+	if first.Peek() != "first" || second.Peek() != "second!" {
+		t.Fatalf("editor identity leaked after remount: first=%q second=%q", first.Peek(), second.Peek())
 	}
 }
 
 func TestTextAreaBorderlessTransparentNoMaskAutoGrowScrollAndHooks(t *testing.T) {
-	surface := ui.Hex("#203040")
+	surface := s.Hex("#203040")
 	wantSurface := color.RGBA{R: surface.R, G: surface.G, B: surface.B, A: 255}
-	highlight := ui.Hex("#f59e0b")
+	highlight := s.Hex("#f59e0b")
 
-	value := ""
-	invalid := false
-	var handle ui.Handle
-	var scroll ui.ScrollState
+	value := ui.NewSignal("")
+	invalid := ui.NewSignal(false)
+	showRanges := ui.NewSignal(false)
+	var lines ui.Reader[ui.TextLines]
 	var changes []string
 	var pasted []string
 	var enterIntercepted int
-	var composing bool
-	var ranges []ui.TextRange
+	var ed *ui.TextAreaElement
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Width(300).Padding(16).Background(surface).Children(func() {
-			c.Key("embedded")
-			ed := textarea.TextArea(c, &value, textarea.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300), s.Padding(16), s.Background(surface)).Children(func() {
+			ed = textarea.TextArea(value, textarea.Options{
 				Label:       "Prompt",
 				Placeholder: "Ask anything",
 				MinLines:    1,
 				MaxLines:    4,
-				Invalid:     invalid,
+				InvalidFunc: invalid.Get,
 				Borderless:  true,
-			}).Bind(&handle).TrackScroll(&scroll).
-				OnChange(func() { changes = append(changes, value) }).
+			})
+			lines = ed.TrackLines()
+			ed.OnChange(func() { changes = append(changes, value.Peek()) }).
 				OnTextKey(func(k ui.TextKey) bool {
 					if k.Key == ui.KeyEnter && k.Mods == 0 {
 						enterIntercepted++
@@ -335,18 +385,17 @@ func TestTextAreaBorderlessTransparentNoMaskAutoGrowScrollAndHooks(t *testing.T)
 				OnPaste(func(text string) bool {
 					pasted = append(pasted, text)
 					return true
+				}).
+				TextRanges(func() []ui.TextRange {
+					if !showRanges.Get() {
+						return nil
+					}
+					return []ui.TextRange{{Start: 0, End: 5, Color: highlight, Weight: s.Semibold}}
 				})
-			if len(ranges) > 0 {
-				ed.TextRanges(ranges...)
-			}
-			composing = ed.Composing()
 		})
-	}, 360, 260)
+	}, testkit.WithSize(360, 260), testkit.WithMode(theme.AppearanceDark))
 
-	initial, ok := tt.Find("Prompt")
-	if !ok {
-		t.Fatal("borderless textarea not found")
-	}
+	initial := tt.MustFind("Prompt")
 	// Unfocused: transparent face and no border on all four corners.
 	img := tt.Image()
 	for _, pt := range [][2]int{
@@ -360,19 +409,17 @@ func TestTextAreaBorderlessTransparentNoMaskAutoGrowScrollAndHooks(t *testing.T)
 		}
 	}
 
-	if err := tt.Click("Prompt"); err != nil {
-		t.Fatal(err)
-	}
+	tt.MustClick("Prompt")
 	if !tt.Focused("Prompt") {
 		t.Fatal("borderless textarea did not take focus")
 	}
 
 	// Focused + Invalid: no border, no focus ring outside the box, and no Inset fill.
 	// (x == initial.X holds the blinking caret when Padding is 0.)
-	invalid = true
+	invalid.Set(true)
 	tt.Frame()
-	if info, ok := tt.Access("Prompt"); !ok || !info.Invalid || !info.Multiline {
-		t.Fatalf("borderless invalid semantics missing: %+v found=%v", info, ok)
+	if info := tt.MustAccessNamed("Prompt"); !info.Invalid || !info.Multiline {
+		t.Fatalf("borderless invalid semantics missing: %+v", info)
 	}
 	img = tt.Image()
 	for _, pt := range [][2]int{
@@ -391,28 +438,28 @@ func TestTextAreaBorderlessTransparentNoMaskAutoGrowScrollAndHooks(t *testing.T)
 	// Native OnTextKey, Shift+Enter newline, OnChange, OnPaste, Composing all work directly.
 	tt.Type("hello")
 	tt.Key(0, ui.KeyEnter)
-	if enterIntercepted != 1 || value != "hello" {
-		t.Fatalf("OnTextKey failed: intercepted=%d value=%q", enterIntercepted, value)
+	if enterIntercepted != 1 || value.Peek() != "hello" {
+		t.Fatalf("OnTextKey failed: intercepted=%d value=%q", enterIntercepted, value.Peek())
 	}
 	tt.Key(ui.Shift, ui.KeyEnter)
 	tt.Type("world")
-	if value != "hello\nworld" || len(changes) == 0 {
-		t.Fatalf("Shift+Enter or OnChange failed: value=%q changes=%q", value, changes)
+	if value.Peek() != "hello\nworld" || len(changes) == 0 {
+		t.Fatalf("Shift+Enter or OnChange failed: value=%q changes=%q", value.Peek(), changes)
 	}
 	tt.SetClipboard("pasted-snippet")
 	tt.Key(ui.Ctrl, ui.KeyV)
-	if len(pasted) != 1 || pasted[0] != "pasted-snippet" || value != "hello\nworld" {
-		t.Fatalf("OnPaste interception failed: pasted=%q value=%q", pasted, value)
+	if len(pasted) != 1 || pasted[0] != "pasted-snippet" || value.Peek() != "hello\nworld" {
+		t.Fatalf("OnPaste interception failed: pasted=%q value=%q", pasted, value.Peek())
 	}
 	tt.Compose("ni", 2)
-	if !composing {
+	if !ed.Composing() {
 		t.Fatal("Composing() did not report active IME composition on borderless editor")
 	}
 	tt.Compose("", 0)
 
 	// TextRanges highlight renders directly on the borderless editor.
 	beforeRange := append([]byte(nil), tt.Image().Pix...)
-	ranges = []ui.TextRange{{Start: 0, End: 5, Color: highlight, Weight: 600}}
+	showRanges.Set(true)
 	tt.Frame()
 	img = tt.Image()
 	if string(beforeRange) == string(img.Pix) {
@@ -431,26 +478,27 @@ func TestTextAreaBorderlessTransparentNoMaskAutoGrowScrollAndHooks(t *testing.T)
 	if !foundHighlight {
 		t.Fatal("TextRanges color did not tint glyphs in borderless mode")
 	}
-	ranges = nil
+	showRanges.Set(false)
+	tt.Frame()
 
 	// Visual wrapping, auto-grow up to MaxLines, internal scroll, and no Inset scroll mask.
-	value = strings.Repeat("wrapped borderless content line ", 6)
+	value.Set(strings.Repeat("wrapped borderless content line ", 6))
 	tt.Frame()
-	wrapped, _ := tt.Find("Prompt")
+	wrapped := tt.MustFind("Prompt")
 	if wrapped.H <= initial.H {
 		t.Fatalf("borderless editor did not auto-grow: initial=%v wrapped=%v", initial, wrapped)
 	}
-	value = strings.Repeat("line\n", 16)
+	value.Set(strings.Repeat("line\n", 16))
 	tt.Frame()
-	capped, _ := tt.Find("Prompt")
-	if scroll.MaxY <= 0 {
-		t.Fatalf("borderless editor did not enable internal scroll at cap: bounds=%v scroll=%+v", capped, scroll)
+	capped := tt.MustFind("Prompt")
+	if lines.Peek().Height() <= capped.H {
+		t.Fatalf("borderless editor did not enable internal scroll at cap: bounds=%v contentH=%v", capped, lines.Peek().Height())
 	}
-	tt.Scroll(capped.X+capped.W/2, capped.Y+capped.H/2, 0, 48)
-	if scroll.Y <= 0 {
+	tt.Scroll(ui.Point{X: capped.X + capped.W/2, Y: capped.Y + capped.H/2}, 0, 48)
+	if lines.Peek().ScrollY <= 0 {
 		t.Fatal("wheel did not scroll borderless editor")
 	}
-	inset := theme.TokensFor(theme.Theme(true)).Surface.Inset
+	inset := tt.Tokens().Peek().Surface.Inset
 	insetRGBA := color.RGBA{R: inset.R, G: inset.G, B: inset.B, A: 255}
 	img = tt.Image()
 	for x := int(capped.X) + 12; x < int(capped.X+capped.W)-12; x++ {
@@ -461,51 +509,55 @@ func TestTextAreaBorderlessTransparentNoMaskAutoGrowScrollAndHooks(t *testing.T)
 }
 
 func TestTextAreaFillHeightFillsContainerAndScrollsInternally(t *testing.T) {
-	value := "short"
-	var scroll ui.ScrollState
-	bounded := true
+	value := ui.NewSignal("short")
+	bounded := ui.NewSignal(true)
+	var lines ui.Reader[ui.TextLines]
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		col := ui.Column(c).Width(320)
-		if bounded {
-			col.Height(320)
-		}
+	tt := testkit.New(t, func() {
+		col := ui.Column().Style(
+			s.Width(320),
+			s.Dynamic(func() s.Attr {
+				if bounded.Get() {
+					return s.Height(320)
+				}
+				return s.Attr{}
+			}),
+		)
 		col.Children(func() {
-			ui.Box(c).Height(40).Shrink(0)
-			c.Key("expanded")
-			textarea.TextArea(c, &value, textarea.Options{
+			ui.Box().Style(s.Height(40), s.NoShrink(true))
+			ta := textarea.TextArea(value, textarea.Options{
 				Label:      "Expanded",
 				MinLines:   2,
 				MaxLines:   4,
 				Borderless: true,
 				FillHeight: true,
-			}).TrackScroll(&scroll)
-			ui.Box(c).Height(44).Shrink(0)
+			})
+			lines = ta.TrackLines()
+			ui.Box().Style(s.Height(44), s.NoShrink(true))
 		})
-	}, 360, 400)
+	}, testkit.WithSize(360, 400), testkit.WithMode(theme.AppearanceLight))
 
 	const wantFilledH = float32(320 - 40 - 44)
-	shortBox, ok := tt.Find("Expanded")
-	if !ok || shortBox.H != wantFilledH {
+	shortBox := tt.MustFind("Expanded")
+	if shortBox.H != wantFilledH {
 		t.Fatalf("FillHeight short draft bounds = %+v, want H=%v", shortBox, wantFilledH)
 	}
 
-	value = strings.Repeat("expanded draft line\n", 40)
+	value.Set(strings.Repeat("expanded draft line\n", 40))
 	tt.Frame()
-	longBox, _ := tt.Find("Expanded")
-	if longBox.H != wantFilledH || scroll.MaxY <= 0 {
-		t.Fatalf("FillHeight long draft did not stay bounded and scroll: bounds=%+v scroll=%+v", longBox, scroll)
+	longBox := tt.MustFind("Expanded")
+	if longBox.H != wantFilledH || lines.Peek().Height() <= longBox.H {
+		t.Fatalf("FillHeight long draft did not stay bounded and scroll: bounds=%+v contentH=%v", longBox, lines.Peek().Height())
 	}
-	tt.Scroll(longBox.X+longBox.W/2, longBox.Y+longBox.H/2, 0, 120)
-	if scroll.Y <= 0 {
+	tt.Scroll(ui.Point{X: longBox.X + longBox.W/2, Y: longBox.Y + longBox.H/2}, 0, 120)
+	if lines.Peek().ScrollY <= 0 {
 		t.Fatal("FillHeight editor did not scroll via wheel")
 	}
 
 	// Unbounded parent falls back cleanly to MinLines/MaxLines without collapsing to zero.
-	bounded = false
+	bounded.Set(false)
 	tt.Frame()
-	fallback, _ := tt.Find("Expanded")
+	fallback := tt.MustFind("Expanded")
 	if fallback.H <= 0 || fallback.H >= wantFilledH {
 		t.Fatalf("unbounded FillHeight fallback bounds = %+v, want positive bounded line height < %v", fallback, wantFilledH)
 	}
@@ -524,44 +576,40 @@ func TestTextAreaStandaloneInvalidBorderUsesDangerColor(t *testing.T) {
 			name += "-hc"
 		}
 		t.Run(name, func(t *testing.T) {
-			app := theme.NewAppearance(ao)
-			tok := app.Tokens()
-			value := "draft"
-			refVal := "draft"
-			invalid := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				ui.Column(c).Width(300).Padding(16).Gap(12).Background(tok.Surface.Canvas).Children(func() {
-					c.Key("ref")
-					input.Input(c, &refVal, input.Options{
+			value := ui.NewSignal("draft")
+			refVal := ui.NewSignal("draft")
+			invalid := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(300),
+					s.Padding(16),
+					s.Gap(12),
+					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
+				).Children(func() {
+					input.Input(refVal, input.Options{
 						Label:   "Reference",
 						Invalid: true,
 					})
-					c.Key("notes")
-					textarea.TextArea(c, &value, textarea.Options{
-						Label:   "Notes",
-						Invalid: invalid,
+					textarea.TextArea(value, textarea.Options{
+						Label:       "Notes",
+						InvalidFunc: invalid.Get,
 					})
 				})
-			}, 340, 260)
+			}, testkit.WithSize(340, 260), testkit.WithAppearanceOptions(ao))
 
-			refBox, ok := tt.Find("Reference")
-			if !ok {
-				t.Fatal("reference invalid input not found")
-			}
-			box, ok := tt.Find("Notes")
-			if !ok {
-				t.Fatal("standalone textarea not found")
-			}
+			tok := tt.Tokens().Peek()
+			refBox := tt.MustFind("Reference")
+			box := tt.MustFind("Notes")
 			wantMark := color.RGBA{R: tok.Status.Danger.Mark.R, G: tok.Status.Danger.Mark.G, B: tok.Status.Danger.Mark.B, A: tok.Status.Danger.Mark.A}
 			borderX, borderY := int(box.X+box.W/2), int(box.Y)
 			if got := tt.Image().RGBAAt(borderX, borderY); got == wantMark {
 				t.Fatalf("valid textarea unexpectedly painted danger mark border %v", got)
 			}
 
-			invalid = true
+			invalid.Set(true)
 			tt.Frame()
-			info, _ := tt.Access("Notes")
+			info := tt.MustAccessNamed("Notes")
 			if !info.Invalid {
 				t.Fatal("invalid semantics missing")
 			}
@@ -589,29 +637,29 @@ func TestTextAreaExplicitAndInheritedDisabledUseSharedDisabledFace(t *testing.T)
 			name += "-hc"
 		}
 		t.Run(name, func(t *testing.T) {
-			app := theme.NewAppearance(ao)
-			tok := app.Tokens()
-			explicitVal, inheritedVal, refVal := "", "", ""
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				ui.Column(c).Width(300).Padding(16).Gap(12).Background(tok.Surface.Canvas).Children(func() {
-					c.Key("ref-disabled")
-					input.Input(c, &refVal, input.Options{Label: "Disabled Input", Disabled: true})
-					c.Key("explicit-disabled")
-					textarea.TextArea(c, &explicitVal, textarea.Options{Label: "Explicit Disabled", Disabled: true, Invalid: true})
-					ui.Column(c).FillWidth().Disabled(true).DimDisabled(false).Children(func() {
-						c.Key("inherited-disabled")
-						textarea.TextArea(c, &inheritedVal, textarea.Options{Label: "Inherited Disabled", Invalid: true})
+			explicitVal := ui.NewSignal("")
+			inheritedVal := ui.NewSignal("")
+			refVal := ui.NewSignal("")
+			tt := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(300),
+					s.Padding(16),
+					s.Gap(12),
+					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
+				).Children(func() {
+					input.Input(refVal, input.Options{Label: "Disabled Input", Disabled: true})
+					textarea.TextArea(explicitVal, textarea.Options{Label: "Explicit Disabled", Disabled: true, Invalid: true})
+					ui.Column().Style(s.Width(s.Fill)).Disabled(true).DimDisabled(false).Children(func() {
+						textarea.TextArea(inheritedVal, textarea.Options{Label: "Inherited Disabled", Invalid: true})
 					})
 				})
-			}, 340, 380)
+			}, testkit.WithSize(340, 380), testkit.WithAppearanceOptions(ao))
 
-			refBox, okRef := tt.Find("Disabled Input")
-			expBox, okExp := tt.Find("Explicit Disabled")
-			inhBox, okInh := tt.Find("Inherited Disabled")
-			if !okRef || !okExp || !okInh {
-				t.Fatalf("missing controls: ref=%t exp=%t inh=%t", okRef, okExp, okInh)
-			}
+			tok := tt.Tokens().Peek()
+			refBox := tt.MustFind("Disabled Input")
+			expBox := tt.MustFind("Explicit Disabled")
+			inhBox := tt.MustFind("Inherited Disabled")
 
 			img := tt.Image()
 			wantSurface := color.RGBA{R: tok.Disabled.Surface.R, G: tok.Disabled.Surface.G, B: tok.Disabled.Surface.B, A: tok.Disabled.Surface.A}
@@ -646,63 +694,46 @@ func TestTextAreaExplicitAndInheritedDisabledUseSharedDisabledFace(t *testing.T)
 }
 
 func TestTextAreaControlSmallScrollMaskAndBorderlessFillHeight(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tok := app.Tokens()
-	smallScrollVal := strings.Repeat("Compact multiline line with ascenders and descenders\n", 15)
-	singleSmall := "one"
-	singleMed := "one"
-	borderlessVal := "x"
-	fillVal := "y"
-	var smallScroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
-			c.Key("med-1")
-			textarea.TextArea(c, &singleMed, textarea.Options{Label: "MediumOne", MinLines: 1, MaxLines: 1})
-			c.Key("small-1")
-			textarea.TextArea(c, &singleSmall, textarea.Options{Label: "SmallOne", Size: theme.ControlSmall, MinLines: 1, MaxLines: 1})
-			c.Key("small-scroll")
-			textarea.TextArea(c, &smallScrollVal, textarea.Options{Label: "SmallScroll", Size: theme.ControlSmall, MinLines: 2, MaxLines: 3}).TrackScroll(&smallScroll)
-			c.Key("borderless-small")
-			textarea.TextArea(c, &borderlessVal, textarea.Options{Label: "BorderlessSmall", Size: theme.ControlSmall, Borderless: true, MinLines: 1, MaxLines: 1})
-			ui.Column(c).Height(22).Children(func() {
-				c.Key("fill-small")
-				textarea.TextArea(c, &fillVal, textarea.Options{Label: "FillSmall", Size: theme.ControlSmall, FillHeight: true, MinLines: 1, MaxLines: 1})
+	smallScrollVal := ui.NewSignal(strings.Repeat("Compact multiline line with ascenders and descenders\n", 15))
+	singleSmall := ui.NewSignal("one")
+	singleMed := ui.NewSignal("one")
+	borderlessVal := ui.NewSignal("x")
+	fillVal := ui.NewSignal("y")
+	var smallLines ui.Reader[ui.TextLines]
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
+			textarea.TextArea(singleMed, textarea.Options{Label: "MediumOne", MinLines: 1, MaxLines: 1})
+			textarea.TextArea(singleSmall, textarea.Options{Label: "SmallOne", Size: theme.ControlSmall, MinLines: 1, MaxLines: 1})
+			ta := textarea.TextArea(smallScrollVal, textarea.Options{Label: "SmallScroll", Size: theme.ControlSmall, MinLines: 2, MaxLines: 3})
+			smallLines = ta.TrackLines()
+			textarea.TextArea(borderlessVal, textarea.Options{Label: "BorderlessSmall", Size: theme.ControlSmall, Borderless: true, MinLines: 1, MaxLines: 1})
+			ui.Column().Style(s.Height(22)).Children(func() {
+				textarea.TextArea(fillVal, textarea.Options{Label: "FillSmall", Size: theme.ControlSmall, FillHeight: true, MinLines: 1, MaxLines: 1})
 			})
 		})
-	}, 320, 340)
+	}, testkit.WithSize(320, 340), testkit.WithMode(theme.AppearanceLight))
 
-	medBox, ok1 := tt.Find("MediumOne")
-	smallBox, ok2 := tt.Find("SmallOne")
-	if !ok1 || !ok2 {
-		t.Fatalf("missing Medium/Small textareas: med=%v small=%v", ok1, ok2)
-	}
+	tok := tt.Tokens().Peek()
+	medBox := tt.MustFind("MediumOne")
+	smallBox := tt.MustFind("SmallOne")
 	if smallBox.H < theme.ControlHeightSmall-0.5 || smallBox.H >= medBox.H {
 		t.Fatalf("ControlSmall 1-line height = %.1f, want >= %.0f and < Medium (%.1f)", smallBox.H, theme.ControlHeightSmall, medBox.H)
 	}
 
-	borderlessBox, ok := tt.Find("BorderlessSmall")
-	if !ok {
-		t.Fatal("missing BorderlessSmall")
-	}
+	borderlessBox := tt.MustFind("BorderlessSmall")
 	if borderlessBox.H >= theme.ControlHeightSmall {
 		t.Fatalf("Borderless+ControlSmall was forced to button height: got %.1f", borderlessBox.H)
 	}
 
-	fillBox, ok := tt.Find("FillSmall")
-	if !ok {
-		t.Fatal("missing FillSmall")
-	}
+	fillBox := tt.MustFind("FillSmall")
 	if fillBox.H > 22.5 {
 		t.Fatalf("FillHeight+ControlSmall was forced above parent 22px height: got %.1f", fillBox.H)
 	}
 
-	scrollBox, ok := tt.Find("SmallScroll")
-	if !ok {
-		t.Fatal("missing SmallScroll")
-	}
-	tt.Scroll(scrollBox.X+40, scrollBox.Y+20, 0, 32)
-	if smallScroll.Y <= 0 {
+	scrollBox := tt.MustFind("SmallScroll")
+	tt.Scroll(ui.Point{X: scrollBox.X + 40, Y: scrollBox.Y + 20}, 0, 32)
+	if smallLines.Peek().ScrollY <= 0 {
 		t.Fatal("SmallScroll did not scroll internally")
 	}
 	img := tt.Image()

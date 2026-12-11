@@ -3,6 +3,7 @@ package slider
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -10,9 +11,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// ReasoningLevel describes one discrete stop along a ReasoningSlider.
-// Set Ultra on peak-tier stops (such as "ultra" or "max") to enable the
-// blue-violet gradient track, ambient glow, and drifting particles.
+// ReasoningLevel describes one discrete stop along a ReasoningSlider or
+// BasicReasoningSlider. Set Ultra on peak-tier stops (such as "ultra" or "max")
+// to enable the blue-violet gradient track, ambient glow, and drifting
+// particles on ReasoningSlider.
 type ReasoningLevel struct {
 	ID         string
 	Label      string
@@ -37,24 +39,27 @@ const (
 // Speed (or the legacy Fast boolean) is independent of the selected effort
 // level: enabling Fast or Ultrafast animates the filled track without altering
 // the selected stop. When Speed is ReasoningSpeedStandard and Fast is true,
-// ReasoningSlider treats the effective speed as ReasoningSpeedFast.
+// ReasoningSlider treats the effective speed as ReasoningSpeedFast. Reactive
+// *Func fields take precedence over their static counterparts.
 type ReasoningSliderOptions struct {
-	Label        string
-	Fast         bool
-	Speed        ReasoningSpeed
-	Disabled     bool
-	ReduceMotion bool
-	OnChange     func(id string)
-}
-
-func (o ReasoningSliderOptions) effectiveSpeed() ReasoningSpeed {
-	return ReasoningSpeed(slidercore.EffectiveReasoningSpeed(int(o.Speed), o.Fast))
+	Label            string
+	LabelFunc        func() string
+	Fast             bool
+	FastFunc         func() bool
+	Speed            ReasoningSpeed
+	SpeedFunc        func() ReasoningSpeed
+	Disabled         bool
+	DisabledFunc     func() bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
+	OnChange         func(id string)
+	// SelectedFunc optionally returns the live selection signal across owner swaps.
+	SelectedFunc func() *ui.Signal[string]
 }
 
 // Unified vertical geometry contract shared by every reasoning bar
-// (BasicReasoningSlider, ReasoningSlider, and any custom ExecutionPanel
-// level renderer). Keeping these exact dimensions prevents vertical layout
-// jumps when switching models inside ExecutionPanel.
+// (BasicReasoningSlider and ReasoningSlider). Keeping these exact dimensions
+// prevents vertical layout jumps when switching models.
 const (
 	ReasoningBarControlHeight float32 = 36
 	ReasoningBarTrackHeight   float32 = 24
@@ -70,103 +75,240 @@ var (
 )
 
 // ReasoningSlider selects one discrete reasoning effort stop from levels using
-// native SliderBase input, keyboard navigation (ArrowLeft/ArrowRight/Home/End),
-// and accessibility semantics. Keep selected non-nil on host state and key the
-// slider before calling. When len(levels) == 0, it renders nothing and returns
-// a zero ui.Element. Unknown or empty *selected values render unfilled until
-// the user picks a stop.
-func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o ReasoningSliderOptions) ui.Element {
-	if selected == nil {
-		panic("mila: ReasoningSlider requires a non-nil selected pointer")
-	}
-	// Consume the caller's key even with no stops so it cannot become
-	// the identity of the next sibling.
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(ReasoningBarGap)
-	if len(levels) == 0 {
-		root.Hidden(true)
+// RoleSlider input, keyboard navigation (ArrowLeft/ArrowRight/Home/End), and
+// accessibility semantics. When levels is statically empty it renders nothing
+// and returns a zero ui.Element; dynamic catalogs hide cleanly when empty
+// without disturbing sibling identity or focus. Unknown or empty selections
+// render unfilled until the user picks a stop.
+func ReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string], levels V, o ReasoningSliderOptions) ui.Element {
+	c := ui.Current()
+	readLevels, levelsDyn, initLevels := listSource[ReasoningLevel](levels)
+	if !levelsDyn && len(initLevels) == 0 {
 		return ui.Element{}
 	}
 
-	selection := bindReasoningSelection(selected, levels, o.OnChange)
-	hasSelection := selection.index >= 0
-	isUltra := hasSelection && levels[selection.index].Ultra
+	readSelSig, selSigDyn, selFallback := resolveStringSignal(selected, o.SelectedFunc)
+	readDis, _ := optBool(o.Disabled, o.DisabledFunc)
+	readFast, _ := optBool(o.Fast, o.FastFunc)
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	pace := motion.PaceOf(motion.CadenceAmbient)
+
+	readSpeed := func() ReasoningSpeed {
+		sp := o.Speed
+		if o.SpeedFunc != nil {
+			sp = o.SpeedFunc()
+		}
+		return ReasoningSpeed(slidercore.EffectiveReasoningSpeed(int(sp), readFast()))
+	}
+	speedMemo := ui.NewMemo(readSpeed)
+
+	root := ui.Column().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Gap(ReasoningBarGap),
+	)
+	if levelsDyn {
+		root.Hidden(func() bool { return len(readLevels()) == 0 })
+	}
 
 	var control ui.Element
-	stream := ui.Local(root, "reasoning-stream", func() reasoningStreamState {
-		return reasoningStreamState{}
-	})
+	stream := &reasoningStreamState{}
+
 	root.Children(func() {
-		e := selection.track(c, root, o.Label, o.Disabled, slidercore.ReasoningInset)
+		initSel := ui.Untrack(readSelSig).Peek()
+		initIdx := findReasoningIndex(initLevels, initSel)
+		initHasSel := initIdx >= 0
+		initUltra := initHasSel && initLevels[initIdx].Ultra
+		initSpeed := ui.Untrack(speedMemo.Get)
+		initHasSpeed := initSpeed != ReasoningSpeedStandard
+		initUltrafast := initSpeed == ReasoningSpeedUltrafast
+
+		initFrac := slidercore.ReasoningSelectionFraction(initIdx, len(initLevels))
+		initUltraVal := float32(0)
+		if initUltra {
+			initUltraVal = 1
+		}
+		initUltrafastVal := float32(0)
+		if initUltrafast {
+			initUltrafastVal = 1
+		}
+		initParticleVal := float32(0)
+		if initHasSel && (initUltra || initHasSpeed) {
+			initParticleVal = 1
+		}
+
+		fracAnim := ui.NewAnimated(initFrac, reasoningSlideAnim)
+		thumbAnim := ui.NewAnimated(slidercore.ReasoningThumbRest, reasoningThumbAnim)
+		ultraAnim := ui.NewAnimated(initUltraVal, reasoningFadeAnim)
+		ultrafastAnim := ui.NewAnimated(initUltrafastVal, reasoningFadeAnim)
+		particleAnim := ui.NewAnimated(initParticleVal, reasoningFadeAnim)
+
+		paintCount := len(initLevels)
+		paintHasSel := initHasSel
+		paintIsUltra := initUltra
+		paintSpeed := initSpeed
+
+		e, probe, rtlReader, draggingSig, selectID := mountReasoningTrack(
+			c, readSelSig, selSigDyn, selFallback, readLevels, levelsDyn,
+			o.Label, o.LabelFunc, o.Disabled, o.DisabledFunc, readDis,
+			slidercore.ReasoningInset, o.OnChange, reasoningTrackHooks{
+				shouldPostDisabled: func(bool) bool {
+					return !ui.Untrack(fracAnim.Settled) ||
+						!ui.Untrack(thumbAnim.Settled) ||
+						!ui.Untrack(ultraAnim.Settled) ||
+						!ui.Untrack(ultrafastAnim.Settled) ||
+						!ui.Untrack(particleAnim.Settled)
+				},
+			},
+		)
 		control = e
 
-		watch := paintutil.BindDisabledWatch(c, e)
-		disabled := e.IsDisabled() || stream.disabled
-		reduceMotion := motion.Reduced(c, o.ReduceMotion)
-		reduced := reduceMotion || disabled
-		still := reduced || c.WindowHidden() || !c.WindowActive()
-		snap := still || !e.InView()
-		focused := e.FocusVisible() && !disabled
-		btn, held := e.PressedButton()
-		dragging := held && btn == 0 && !disabled
+		inView := e.InView(ui.InViewOptions{})
+		winActive := c.WindowActive()
+		winHidden := c.WindowHidden()
+		pacer := newAmbientPacer(c, e)
+		paintutil.RepaintOnWindowState(e)
 
-		speed := o.effectiveSpeed()
-		isUltrafast := speed == ReasoningSpeedUltrafast
-		hasSpeed := speed != ReasoningSpeedStandard
-
-		targetFrac := selection.fraction()
-		targetThumb := slidercore.ReasoningThumbRest
-		if dragging {
-			targetThumb = slidercore.ReasoningThumbDrag
-		}
-		targetUltra := float32(0)
-		if isUltra {
-			targetUltra = 1
-		}
-		targetUltrafast := float32(0)
-		if isUltrafast {
-			targetUltrafast = 1
-		}
-		targetParticles := float32(0)
-		if hasSelection && (isUltra || hasSpeed) && !disabled {
-			targetParticles = 1
-		}
-
-		anim := func(key string, target float32, spec ui.Animation) float32 {
-			if snap {
-				return e.Jump(key, target)
+		// Pure-paint repaint trigger for animated visual channels.
+		ui.Watch(func() [5]float32 {
+			return [5]float32{
+				fracAnim.Get(),
+				thumbAnim.Get(),
+				ultraAnim.Get(),
+				ultrafastAnim.Get(),
+				particleAnim.Get(),
 			}
-			return e.AnimateTo(key, target, spec)
-		}
-		frac := anim("reasoning-frac", targetFrac, reasoningSlideAnim)
-		thumbSize := anim("reasoning-thumb", targetThumb, reasoningThumbAnim)
-		ultraBlend := anim("reasoning-ultra", targetUltra, reasoningFadeAnim)
-		ultrafastBlend := anim("reasoning-ultrafast", targetUltrafast, reasoningFadeAnim)
-		particleAlpha := anim("reasoning-particles", targetParticles, reasoningFadeAnim)
+		}, func(_, _ [5]float32) {
+			e.Repaint()
+		})
 
-		tok := theme.TokensOf(c)
-		rtl := c.Direction() == ui.RightToLeft
-		if !hasSpeed || !hasSelection || snap {
-			stream.core.Stop()
+		type visualSnap struct {
+			count        int
+			hasSel       bool
+			isUltra      bool
+			speed        ReasoningSpeed
+			frac         float32
+			dragging     bool
+			disabled     bool
+			reduced      bool
+			inView       bool
+			windowHidden bool
+			windowActive bool
+			focusVis     bool
+			tok          *theme.Tokens
 		}
-		var pace motion.FramePace
-		if !still && hasSelection && (isUltra || hasSpeed) {
-			pace = motion.PaceOf(c, motion.CadenceAmbient)
-		}
-		nStops := len(levels)
-		style := resolveReasoningTrackStyle(tok)
+		ui.Watch(func() visualSnap {
+			curLevels := readLevels()
+			curSel := readSelSig().Get()
+			idx := findReasoningIndex(curLevels, curSel)
+			hasSel := idx >= 0
+			isUltra := hasSel && idx < len(curLevels) && curLevels[idx].Ultra
+			sp := speedMemo.Get()
+			dis := readDis() || probe.PaintDisabled() || probe.DisabledNow()
+			return visualSnap{
+				count:        len(curLevels),
+				hasSel:       hasSel,
+				isUltra:      isUltra,
+				speed:        sp,
+				frac:         slidercore.ReasoningSelectionFraction(idx, len(curLevels)),
+				dragging:     draggingSig.Get() && !dis,
+				disabled:     dis,
+				reduced:      reduced.Get(),
+				inView:       inView.Get(),
+				windowHidden: winHidden.Get(),
+				windowActive: winActive.Get(),
+				focusVis:     e.FocusVisible(),
+				tok:          probe.Tokens(),
+			}
+		}, func(vs, _ visualSnap) {
+			paintCount = vs.count
+			paintHasSel = vs.hasSel
+			paintIsUltra = vs.isUltra
+			paintSpeed = vs.speed
+
+			isUltrafast := vs.speed == ReasoningSpeedUltrafast
+			hasSpeed := vs.speed != ReasoningSpeedStandard
+			still := vs.reduced || vs.disabled || vs.windowHidden || !vs.windowActive
+			snap := still || !vs.inView
+
+			targetThumb := slidercore.ReasoningThumbRest
+			if vs.dragging {
+				targetThumb = slidercore.ReasoningThumbDrag
+			}
+			targetUltra := float32(0)
+			if vs.isUltra {
+				targetUltra = 1
+			}
+			targetUltrafast := float32(0)
+			if isUltrafast {
+				targetUltrafast = 1
+			}
+			targetParticles := float32(0)
+			if vs.hasSel && (vs.isUltra || hasSpeed) {
+				targetParticles = 1
+			}
+
+			drive := func(a *ui.Animated, target float32, spec ui.Animation) {
+				if snap {
+					if a.Peek() != target || !ui.Untrack(a.Settled) {
+						a.Jump(target)
+					}
+					return
+				}
+				if a.Target() != target {
+					a.Animate(target, spec)
+				}
+			}
+			drive(fracAnim, vs.frac, reasoningSlideAnim)
+			drive(thumbAnim, targetThumb, reasoningThumbAnim)
+			drive(ultraAnim, targetUltra, reasoningFadeAnim)
+			drive(ultrafastAnim, targetUltrafast, reasoningFadeAnim)
+			drive(particleAnim, targetParticles, reasoningFadeAnim)
+
+			if (!hasSpeed && !vs.isUltra) || !vs.hasSel || snap {
+				stream.core.Stop()
+				pacer.stop()
+			}
+			if !vs.windowHidden && vs.inView {
+				e.Repaint()
+			}
+		})
 
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
-			paintDisabled, _ := watch.Sample(c, &stream.disabled)
-			if c.WindowHidden() || !paintutil.VisibleOverlap(r, p.Visible()) {
+			if winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
 				stream.core.Stop()
+				pacer.stop()
 				return
 			}
+			levelCount := paintCount
+			if levelCount == 0 {
+				stream.core.Stop()
+				pacer.stop()
+				return
+			}
+			hasSelection := paintHasSel
+			isUltra := paintIsUltra
+			hasSpeed := paintSpeed != ReasoningSpeedStandard
+
+			paintDisabled := ui.Untrack(readDis) || p.Disabled()
+			reduceMotion := reduced.Peek()
+			tok := probe.ForPainter(p)
+			style := resolveReasoningTrackStyle(tok, p.Theme())
+			rtl := rtlReader.Peek()
+
+			frac := fracAnim.Peek()
+			thumbSize := thumbAnim.Peek()
+			ultraBlend := ultraAnim.Peek()
+			ultrafastBlend := ultrafastAnim.Peek()
+			particleAlpha := particleAnim.Peek()
+
 			trackFill, tickOnFill, thumb := style.blue.Fill, style.blue.OnFill, style.blue.OnFill
 			tickFade := 1 - particleAlpha
 			if paintDisabled {
 				trackFill, tickOnFill, thumb = style.disabledIcon, style.disabledSurface, style.disabledSurface
 				tickFade = 1
 			}
+
 			geom := slidercore.ComputeReasoningTrack(
 				toCoreRect(r),
 				ReasoningBarTrackHeight,
@@ -180,9 +322,10 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 
 			// 1. Recessed 24-DIP capsule track.
 			p.Fill(trackRect, style.trackSurface, trackRadius)
-			p.Stroke(trackRect, style.trackRim, trackRadius, 1)
+			p.Border(trackRect, style.trackRim, 1, trackRadius)
 
 			// 2. Filled track clipped cleanly inside the 24-DIP capsule.
+			scheduledNext := false
 			if hasSelection {
 				fillRect := fromCoreRect(geom.FillRect)
 				if !geom.HasFill {
@@ -195,7 +338,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 								return
 							}
 							effects := !reduceMotion && !paintDisabled
-							active := effects && c.WindowActive()
+							active := effects && winActive.Peek()
 							if active && (ultraBlend > 0.01 || particleAlpha > 0.01) {
 								stream.core.Advance(p.Now(), hasSpeed && particleAlpha > 0.01, ultrafastBlend)
 							} else {
@@ -231,7 +374,8 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 
 							if particleAlpha > 0.01 && effects {
 								if active && (isUltra || hasSpeed) {
-									motion.RequestFrame(p, pace)
+									scheduledNext = true
+									pacer.request(p, pace.Peek())
 								}
 								stream.paintParticles(p, trackRect, fillRect, hasSpeed, rtl, particleAlpha, ultrafastBlend, style.blue.OnFill)
 							}
@@ -239,11 +383,14 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 					})
 				}
 			}
+			if !scheduledNext {
+				pacer.stop()
+			}
 
 			// 3. 4-DIP stop ticks sharing the exact 16-DIP inset range.
-			stream.ticks = slidercore.AppendReasoningTicks(stream.ticks[:0], geom, nStops, slidercore.ReasoningTickSize, frac, rtl, hasSelection)
+			stream.ticks = slidercore.AppendReasoningTicks(stream.ticks[:0], geom, levelCount, slidercore.ReasoningTickSize, frac, rtl, hasSelection)
 			for _, tk := range stream.ticks {
-				var tickColor ui.Color
+				var tickColor s.Color
 				if tk.Covered {
 					if tickFade <= 0.02 {
 						continue
@@ -260,7 +407,8 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 				p.Fill(fromCoreRect(tk.Rect), tickColor, tk.Radius)
 			}
 
-			// 4. White circular thumb (28 DIP resting -> 32 DIP pressed/dragging).
+			// 4. Circular thumb (28 DIP resting -> 32 DIP pressed/dragging).
+			focused := ui.Untrack(e.FocusVisible) && !paintDisabled && winActive.Peek()
 			if hasSelection {
 				half := thumbSize / 2
 				thumbRect := ui.Rect{
@@ -271,58 +419,76 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 				}
 				style.shadow.Paint(p, thumbRect, half)
 				p.Fill(thumbRect, thumb, half)
-				p.Stroke(thumbRect, style.controlBorder, half, 0.75)
+				p.Border(thumbRect, style.controlBorder, 0.75, half)
 
-				if focused && !paintDisabled {
+				if focused {
 					paintSliderFocus(p, thumbRect, half, style.focus)
 				}
-			} else if focused && !paintDisabled {
+			} else if focused {
 				paintSliderFocus(p, trackRect, trackRadius, style.focus)
 			}
 		})
 
 		// 5. Adaptive clickable stop labels / compact active readout below the track.
-		renderReasoningLabels(c, root, reasoningLabelStyle{
-			key:         "reasoning-slider-labels",
+		mountReasoningLabels(c, e, probe, reasoningLabelStyle{
 			inset:       slidercore.ReasoningInset,
 			edgePull:    12,
 			ultraAccent: true,
-		}, selection, e.LayoutBounds().W, disabled, tok)
+		}, readSelSig, readLevels, readDis, selectID)
 	})
 	return control
 }
 
 type reasoningTrackStyle struct {
-	trackSurface    ui.Color
-	trackRim        ui.Color
-	controlBorder   ui.Color
-	disabledIcon    ui.Color
-	disabledSurface ui.Color
+	trackSurface    s.Color
+	trackRim        s.Color
+	controlBorder   s.Color
+	disabledIcon    s.Color
+	disabledSurface s.Color
 	teal            theme.Tone
 	blue            theme.Tone
 	indigo          theme.Tone
 	purple          theme.Tone
-	tealStop        ui.Color
-	indigoStop      ui.Color
-	purpleStop      ui.Color
+	tealStop        s.Color
+	indigoStop      s.Color
+	purpleStop      s.Color
 	shadow          theme.ShadowSpec
 	focus           theme.FocusTokens
 }
 
-func resolveReasoningTrackStyle(tok theme.Tokens) reasoningTrackStyle {
-	trackRim := tok.ControlInsetBorder()
-	teal, blue := tok.Accent.Teal, tok.Accent.Blue
-	indigo, purple := tok.Accent.Indigo, tok.Accent.Purple
+func resolveTone(native *ui.Theme, t theme.Tone) theme.Tone {
+	t.Fill = resolveColor(native, t.Fill)
+	t.OnFill = resolveColor(native, t.OnFill)
+	t.Mark = resolveColor(native, t.Mark)
+	t.Text = resolveColor(native, t.Text)
+	t.Border = resolveColor(native, t.Border)
+	t.Surface = resolveColor(native, t.Surface)
+	return t
+}
+
+func resolveReasoningTrackStyle(tok *theme.Tokens, native *ui.Theme) reasoningTrackStyle {
+	if tok == nil {
+		tok = theme.TokensPtrFor(native)
+	}
+	res := func(c s.Color) s.Color { return resolveColor(native, c) }
+	trackRim := res(tok.ControlInsetBorder())
+	teal := resolveTone(native, tok.Accent.Teal)
+	blue := resolveTone(native, tok.Accent.Blue)
+	indigo := resolveTone(native, tok.Accent.Indigo)
+	purple := resolveTone(native, tok.Accent.Purple)
 	tealStop, indigoStop, purpleStop := teal.Fill, indigo.Fill, purple.Fill
 	if tok.Mode != theme.AppearanceLight {
 		tealStop, indigoStop, purpleStop = teal.Mark, indigo.Mark, purple.Mark
 	}
+	focus := tok.Focus
+	focus.Ring = res(focus.Ring)
+	focus.Halo = res(focus.Halo)
 	return reasoningTrackStyle{
-		trackSurface:    tok.Surface.Inset,
+		trackSurface:    res(tok.Surface.Inset),
 		trackRim:        trackRim,
-		controlBorder:   tok.Border.Control,
-		disabledIcon:    tok.Disabled.Icon,
-		disabledSurface: tok.Disabled.Surface,
+		controlBorder:   res(tok.Border.Control),
+		disabledIcon:    res(tok.Disabled.Icon),
+		disabledSurface: res(tok.Disabled.Surface),
 		teal:            teal,
 		blue:            blue,
 		indigo:          indigo,
@@ -331,6 +497,6 @@ func resolveReasoningTrackStyle(tok theme.Tokens) reasoningTrackStyle {
 		indigoStop:      indigoStop,
 		purpleStop:      purpleStop,
 		shadow:          tok.Shadow.Subtle,
-		focus:           tok.Focus,
+		focus:           focus,
 	}
 }

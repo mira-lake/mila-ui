@@ -4,12 +4,14 @@ import (
 	"math"
 	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // EditorFont applies the native editor font defaults when unset.
-func EditorFont(font ui.Font) ui.Font {
+func EditorFont(font editor.Font) editor.Font {
 	if font.Family == "" {
 		font.Family = theme.DefaultMonoFont
 	}
@@ -19,8 +21,31 @@ func EditorFont(font ui.Font) ui.Font {
 	return font
 }
 
+func editorFontAttr(font editor.Font) s.Attr {
+	font = EditorFont(font)
+	var attrs [5]s.Attr
+	n := 0
+	attrs[n] = s.Font(font.Family)
+	n++
+	attrs[n] = s.FontSize(font.Size)
+	n++
+	if font.Weight > 0 {
+		attrs[n] = s.FontWeight(s.Weight(font.Weight))
+		n++
+	}
+	if font.Italic {
+		attrs[n] = s.Italic(true)
+		n++
+	}
+	if font.Features != "" {
+		attrs[n] = s.FontFeatures(font.Features)
+		n++
+	}
+	return s.Of(attrs[:n]...)
+}
+
 // LineHeight returns the pixel-snapped row height matching the native editor layout.
-func LineHeight(font ui.Font, lineHeight, scale float32) float32 {
+func LineHeight(font editor.Font, lineHeight, scale float32) float32 {
 	font = EditorFont(font)
 	if !(lineHeight > 0) {
 		lineHeight = 1.5
@@ -57,41 +82,66 @@ func GutterNumberRight(paneX, gutterW, charWidth float32) float32 {
 
 // MeasureCharSize measures the monospace digit advance and single-line height
 // used by native editor gutters with normalized editor font parameters.
-func MeasureCharSize(p *ui.Painter, font ui.Font) (width, height float32) {
-	font = EditorFont(font)
-	return p.MeasureText(0, ui.Span{Text: "0", Font: font.Family, Size: font.Size, Weight: font.Weight, Italic: font.Italic})
+func MeasureCharSize(p *ui.Painter, font editor.Font) (width, height float32) {
+	if p == nil {
+		return 0, 0
+	}
+	l := p.ShapeText("0", editorFontAttr(font), 0)
+	if l == nil {
+		return 0, 0
+	}
+	return l.Width, l.Height
 }
 
 // MeasureCharWidth measures the monospace digit advance used by native editor gutters.
-func MeasureCharWidth(p *ui.Painter, font ui.Font) float32 {
+func MeasureCharWidth(p *ui.Painter, font editor.Font) float32 {
 	w, _ := MeasureCharSize(p, font)
 	return w
 }
 
 // PaintGutterNumber paints a single 1-based line number aligned with the native gutter.
-func PaintGutterNumber(p *ui.Painter, paneX, gutterW, charWidth, rowY, rowH float32, font ui.Font, lineNumber int, ink ui.Color) {
-	if lineNumber <= 0 || !(gutterW > 0) || !(rowH > 0) {
+func PaintGutterNumber(p *ui.Painter, paneX, gutterW, charWidth, rowY, rowH float32, font editor.Font, lineNumber int, ink s.Color) {
+	if p == nil || lineNumber <= 0 || !(gutterW > 0) || !(rowH > 0) {
 		return
 	}
-	font = EditorFont(font)
-	span := ui.Span{Text: strconv.Itoa(lineNumber), Font: font.Family, Size: font.Size, Weight: font.Weight, Italic: font.Italic, Color: ink}
-	w, h := p.MeasureText(0, span)
-	x := GutterNumberRight(paneX, gutterW, charWidth) - w
-	y := rowY + (rowH-h)/2
-	p.RichText(x, y, 0, span)
+	l := p.ShapeText(strconv.Itoa(lineNumber), editorFontAttr(font), 0)
+	if l == nil {
+		return
+	}
+	x := GutterNumberRight(paneX, gutterW, charWidth) - l.Width
+	y := rowY + (rowH-l.Height)/2
+	p.Text(l, x, y, resolveColor(p.Theme(), ink))
 }
 
-// IsDarkBackground reports whether bg uses the native diff editor's dark tint curve.
-func IsDarkBackground(bg ui.Color) bool {
-	return 0.2126*float64(bg.R)+0.7152*float64(bg.G)+0.0722*float64(bg.B) < 128
+func extendedRGB(c s.Color) (r, g, b float64) {
+	if wr, wg, wb, ok := c.Wide(); ok {
+		return float64(wr), float64(wg), float64(wb)
+	}
+	return float64(c.R) / 255, float64(c.G) / 255, float64(c.B) / 255
+}
+
+// IsDarkBackground reports whether concrete color bg uses the native diff
+// editor's dark tint curve. Resolve symbolic theme colors (style.Palette or
+// style.LightDark) first via t.Resolve or IsDarkBackgroundInTheme.
+func IsDarkBackground(bg s.Color) bool {
+	r, g, b := extendedRGB(bg)
+	return 0.2126*r+0.7152*g+0.0722*b < 128.0/255.0
+}
+
+// IsDarkBackgroundInTheme resolves bg against t before reporting whether it
+// uses the native diff editor's dark tint curve.
+func IsDarkBackgroundInTheme(t *ui.Theme, bg s.Color) bool {
+	return IsDarkBackground(resolveColor(t, bg))
 }
 
 // SolveDiffGutterTint computes the translucent tint in ink's own hue that lifts
 // the native diff gutter fill to match the adjacent code row fill without
-// altering ink-colored line numbers or gutter change bars.
-func SolveDiffGutterTint(bg, ink ui.Color, dark bool) ui.Color {
+// altering ink-colored line numbers or gutter change bars. Projection operates
+// in extended sRGB matching style.Color.Over. Resolve symbolic theme colors
+// first via t.Resolve or SolveDiffGutterTintInTheme.
+func SolveDiffGutterTint(bg, ink s.Color, dark bool) s.Color {
 	if bg.A == 0 || ink.A == 0 {
-		return ui.Color{}
+		return s.Color{}
 	}
 	lineT, gutterT := float32(0.12), float32(0.09)
 	if dark {
@@ -99,19 +149,26 @@ func SolveDiffGutterTint(bg, ink ui.Color, dark bool) ui.Color {
 	}
 	lineCol := bg.MixOklab(ink, lineT)
 	gutterCol := bg.MixOklab(ink, gutterT)
-	dr := float64(ink.R) - float64(gutterCol.R)
-	dg := float64(ink.G) - float64(gutterCol.G)
-	db := float64(ink.B) - float64(gutterCol.B)
+	lr, lg, lb := extendedRGB(lineCol)
+	gr, gg, gb := extendedRGB(gutterCol)
+	ir, ig, ib := extendedRGB(ink)
+	dr := ir - gr
+	dg := ig - gg
+	db := ib - gb
 	den := dr*dr + dg*dg + db*db
 	if den <= 0 {
-		return ui.Color{}
+		return s.Color{}
 	}
-	num := (float64(lineCol.R)-float64(gutterCol.R))*dr +
-		(float64(lineCol.G)-float64(gutterCol.G))*dg +
-		(float64(lineCol.B)-float64(gutterCol.B))*db
+	num := (lr-gr)*dr + (lg-gg)*dg + (lb-gb)*db
 	alpha := float32(max(0.0, min(1.0, num/den)))
 	if alpha <= 0 {
-		return ui.Color{}
+		return s.Color{}
 	}
 	return ink.Alpha(alpha)
+}
+
+// SolveDiffGutterTintInTheme resolves symbolic bg and ink colors against t
+// before computing the diff gutter tint.
+func SolveDiffGutterTintInTheme(t *ui.Theme, bg, ink s.Color, dark bool) s.Color {
+	return SolveDiffGutterTint(resolveColor(t, bg), resolveColor(t, ink), dark)
 }

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
 
@@ -23,62 +24,55 @@ func TestSliderInputBatchedComposition(t *testing.T) {
 		{name: "ordinary Enter before marked Enter", keys: []ui.Key{ui.KeyEnter}, plainBefore: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var tt *ui.Tester
-			var batch, beforeKey func()
-			var listen bool
+			var beforeKey func()
+			listen := ui.NewSignal(false)
 			escapes := 0
-			value, changes := 50.0, 0
-			tt = ui.NewTester(func(c *ui.Context) {
-				if f := batch; f != nil {
-					batch = nil
-					f()
-				}
-				parent := ui.Column(c)
-				if listen {
-					parent.OnShortcut(0, ui.KeyEscape, func() { escapes++ })
-				}
+			value := ui.NewSignal(50.0)
+			changes := 0
+
+			h := testkit.New(t, func() {
+				parent := ui.Column()
 				parent.ObserveInput(func(ev ui.InputEvent) {
 					if f := beforeKey; f != nil && ev.Kind == ui.InputKeyDown {
 						beforeKey = nil
 						f()
 					}
 				}).Children(func() {
-					slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
+					ui.Show(listen, func() {
+						ui.Shortcut(0, ui.KeyEscape, func() { escapes++ })
+					})
+					slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
 						Options:    slider.Options{OnChange: func() { changes++ }},
 						InputLabel: "Exact level",
 					})
 				})
-			}, 340, 120)
-			if err := tt.Click("Exact level"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Key(ui.Ctrl, ui.KeyA)
-			tt.Type("07")
+			}, testkit.WithSize(340, 120))
+
+			h.MustClick("Exact level")
+			h.Key(ui.Ctrl, ui.KeyA)
+			h.Type("07")
 			if tc.startsMarked {
-				tt.Compose("5", 1)
+				h.Compose("5", 1)
 			}
-			batch = func() {
-				if tc.plainBefore {
-					tt.Key(0, ui.KeyEnter)
-				}
-				// Deliver composition after the platform key filter and before
-				// the field handles the key. All edits use the same built view.
-				if !tc.startsMarked {
-					beforeKey = func() { tt.Compose("5", 1) }
-					tt.Key(0, tc.keys[0])
-				}
-				tt.Compose("", 0)
-				if len(tc.keys) > 1 {
-					tt.Key(0, tc.keys[1])
-				}
-				if tc.plainAfter {
-					tt.Key(0, ui.KeyEnter)
-				}
-				// A newly mounted shortcut receives unhandled keys from this batch.
-				// A previously registered shortcut would precede the editor's OnTextKey.
-				listen = true
+			listen.Set(true)
+			h.Frame()
+
+			if tc.plainBefore {
+				h.Key(0, ui.KeyEnter)
 			}
-			tt.Frame()
+			if !tc.startsMarked {
+				beforeKey = func() { h.Compose("5", 1) }
+				h.Key(0, tc.keys[0])
+			}
+			h.Compose("", 0)
+			if len(tc.keys) > 1 {
+				h.Key(0, tc.keys[1])
+			}
+			if tc.plainAfter {
+				h.Key(0, ui.KeyEnter)
+			}
+			h.Frame()
+
 			if beforeKey != nil {
 				t.Fatal("the editor did not receive the batched key")
 			}
@@ -86,14 +80,14 @@ func TestSliderInputBatchedComposition(t *testing.T) {
 				t.Fatalf("outer shortcut received %d Escapes, want %d", escapes, tc.wantEscapes)
 			}
 			if !tc.plainBefore && !tc.plainAfter {
-				field := sliderAccess(t, tt, ui.RoleTextField, "Exact level")
-				if value != 50 || changes != 0 || field.Invalid || !field.Focused || field.Value != "07" {
-					t.Fatalf("marked key finished the draft: value=%g changes=%d field=%+v", value, changes, field)
+				field := sliderAccess(t, h, ui.RoleTextField, "Exact level")
+				if value.Peek() != 50 || changes != 0 || field.Invalid || !field.Focused || field.Value != "07" {
+					t.Fatalf("marked key finished the draft: value=%g changes=%d field=%+v", value.Peek(), changes, field)
 				}
-				tt.Key(0, ui.KeyEnter)
+				h.Key(0, ui.KeyEnter)
 			}
-			if value != 7 || changes != 1 || sliderAccess(t, tt, ui.RoleTextField, "Exact level").Value != "7" {
-				t.Fatalf("ordinary Enter: value=%g changes=%d, want 7 and one change", value, changes)
+			if value.Peek() != 7 || changes != 1 || sliderAccess(t, h, ui.RoleTextField, "Exact level").Value != "7" {
+				t.Fatalf("ordinary Enter: value=%g changes=%d, want 7 and one change", value.Peek(), changes)
 			}
 		})
 	}

@@ -5,51 +5,96 @@ import (
 	"time"
 
 	_ "github.com/egoist/mygo/locales/zh-Hans"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func newChromeTester(t testing.TB, w, h float32, mode theme.AppearanceMode, view func()) *ui.Tester {
+	t.Helper()
+	ui.TakeTurn(t)
+	modeSig := ui.NewSignal(mode)
+	tt := ui.NewTester(func() {
+		theme.Adopt(modeSig)
+		view()
+	}, w, h)
+	t.Cleanup(func() {
+		if u := tt.Untracked(); len(u) != 0 {
+			t.Errorf("untracked reads: %v", u)
+		}
+		if ow := tt.OwnedWrites(); len(ow) != 0 {
+			t.Errorf("owned writes: %v", ow)
+		}
+		if se := tt.StaticEffects(); len(se) != 0 {
+			t.Errorf("static effects: %v", se)
+		}
+		if sw := tt.StoreWrites(); len(sw) != 0 {
+			t.Errorf("store writes: %v", sw)
+		}
+		tt.Close()
+	})
+	return tt
+}
+
+func mustClick(t testing.TB, tt *ui.Tester, label string) {
+	t.Helper()
+	if err := tt.Click(label); err != nil {
+		t.Fatalf("Click(%q): %v", label, err)
+	}
+}
+
+func mustAccessByRole(t testing.TB, tt *ui.Tester, role ui.AccessRole, name string) ui.AccessInfo {
+	t.Helper()
+	info, ok := tt.AccessByRole(role, name)
+	if !ok {
+		t.Fatalf("AccessByRole(%v, %q) not found; texts=%q", role, name, tt.Texts())
+	}
+	return info
+}
 
 func TestPanelInputAvailability(t *testing.T) {
 	for _, condition := range []string{"disabled", "hidden parent", "hidden window", "unmounted"} {
 		t.Run(condition, func(t *testing.T) {
-			var value string
-			var unavailable bool
+			value := ui.NewSignal("")
+			unavailable := ui.NewSignal(false)
 			var submits, closes int
-			tt := ui.NewTester(func(c *ui.Context) {
-				if unavailable && condition == "unmounted" {
-					return
-				}
-				ui.Column(c).Disabled(unavailable && condition == "disabled").
-					Hidden(unavailable && condition == "hidden parent").Children(func() {
-					in := ui.TextInputBase(c, &value).Label("Query")
-					bindPanelInput(c, in, func(in ui.Element) ui.Element {
-						if in.Submitted() {
-							submits++
-						}
-						return in
-					}, func() { closes++ })
+			tt := newChromeTester(t, 240, 80, theme.AppearanceLight, func() {
+				show := func() bool { return !(unavailable.Get() && condition == "unmounted") }
+				ui.Show(show, func() {
+					hub := overlay.NewInputHub()
+					col := ui.Column().
+						Disabled(func() bool { return unavailable.Get() && condition == "disabled" }).
+						Hidden(func() bool { return unavailable.Get() && condition == "hidden parent" })
+					col.Children(func() {
+						hub.Wrap(func() {
+							in := ui.TextInputBase(value)
+							in.Element.Label("Query")
+							bindPanelInput(in, hub, func(f *ui.TextInputElement) *ui.TextInputElement {
+								return f.OnSubmit(func() { submits++ })
+							}, func() { closes++ })
+						})
+					})
 				})
-			}, 240, 80)
-			focus := func() {
-				t.Helper()
-				if err := tt.Click("Query"); err != nil {
-					t.Fatal(err)
-				}
-			}
-			focus()
+			})
+
+			mustClick(t, tt, "Query")
 			tt.Key(0, ui.KeyEnter)
-			unavailable = true
+			unavailable.Set(true)
 			tt.SetWindowHidden(condition == "hidden window")
 			tt.Frame()
 			tt.Key(0, ui.KeyEnter)
 			tt.Key(0, ui.KeyEscape)
-			unavailable = false
+			unavailable.Set(false)
 			tt.SetWindowHidden(false)
 			tt.Frame()
-			focus()
+			mustClick(t, tt, "Query")
 			tt.Key(0, ui.KeyEscape)
-			if submits != 1 || closes != 1 || value != "" {
-				t.Fatalf("empty field after %s: submits=%d closes=%d value=%q", condition, submits, closes, value)
+			if submits != 1 || closes != 1 || value.Peek() != "" {
+				t.Fatalf("empty field after %s: submits=%d closes=%d value=%q", condition, submits, closes, value.Peek())
 			}
 		})
 	}
@@ -61,18 +106,20 @@ func TestReaderLinePanelLayout(t *testing.T) {
 		{"zh-Hans", "转到行", "跳转到行", "第 1 行，共 3 行，第 1 列"},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
-			bounds := func(render func(*ui.Context, ui.Element, *editor.GoToLineBar), field string) [3]ui.Rect {
+			bounds := func(render func(ui.Element, *editor.GoToLineBar), field string) [3]ui.Rect {
 				t.Helper()
-				s := editor.State{Buffer: editor.NewBuffer("one\ntwo\nthree"), ReadOnly: true, RenderGoToLine: render}
-				tt := ui.NewTester(func(c *ui.Context) { editor.View(c, &s).Fill() }, 720, 320)
+				st := editor.State{Buffer: editor.NewBuffer("one\ntwo\nthree"), ReadOnly: true, RenderGoToLine: render}
+				tt := newChromeTester(t, 720, 320, theme.AppearanceLight, func() {
+					editor.View(&st).Style(s.Size(s.Fill))
+				})
 				tt.SetLocale(tc.locale)
-				s.Run(editor.GoToLine)
+				st.Run(editor.GoToLine)
 				tt.Frame()
-				panel, p := tt.AccessByRole(ui.RoleDialog, tc.panel)
-				input, i := tt.AccessByRole(ui.RoleTextField, field)
+				panel := mustAccessByRole(t, tt, ui.RoleDialog, tc.panel)
+				input := mustAccessByRole(t, tt, ui.RoleTextField, field)
 				status, ok := tt.Find(tc.status)
-				if !p || !i || !input.Focused || !ok {
-					t.Fatalf("missing panel, focused field or cursor position: %v", tt.Texts())
+				if !input.Focused || !ok {
+					t.Fatalf("missing focused field or cursor position: focused=%t statusOk=%t texts=%q", input.Focused, ok, tt.Texts())
 				}
 				return [3]ui.Rect{panel.Bounds, input.Bounds, status}
 			}
@@ -85,39 +132,37 @@ func TestReaderLinePanelLayout(t *testing.T) {
 }
 
 func TestReplacementFieldFillsPanel(t *testing.T) {
-	s := editor.State{Buffer: editor.NewBuffer("sample"), RenderFindBar: FindBar}
-	tt := ui.NewTester(func(c *ui.Context) { editor.View(c, &s).Fill() }, 720, 320)
+	st := editor.State{Buffer: editor.NewBuffer("sample"), RenderFindBar: FindBar}
+	tt := newChromeTester(t, 720, 320, theme.AppearanceLight, func() {
+		editor.View(&st).Style(s.Size(s.Fill))
+	})
 	tt.SetLocale("en")
-	s.Run(editor.FindReplace)
+	st.Run(editor.FindReplace)
 	tt.Frame()
-	input, i := tt.AccessByRole(ui.RoleTextField, "Replacement text")
-	query, q := tt.AccessByRole(ui.RoleTextField, "Find text")
-	close, x := tt.AccessByRole(ui.RoleButton, "Close find")
-	if !i || !q || !x || input.Bounds.X != query.Bounds.X || input.Bounds.X+input.Bounds.W != close.Bounds.X+close.Bounds.W {
-		t.Fatalf("replacement %v must span the query row from %v to %v", input.Bounds, query.Bounds, close.Bounds)
+	input := mustAccessByRole(t, tt, ui.RoleTextField, "Replacement text")
+	query := mustAccessByRole(t, tt, ui.RoleTextField, "Find text")
+	closeBtn := mustAccessByRole(t, tt, ui.RoleButton, "Close find")
+	if input.Bounds.X != query.Bounds.X || input.Bounds.X+input.Bounds.W != closeBtn.Bounds.X+closeBtn.Bounds.W {
+		t.Fatalf("replacement %v must span the query row from %v to %v", input.Bounds, query.Bounds, closeBtn.Bounds)
 	}
 }
 
 func BenchmarkFindBarFrame(b *testing.B) {
-	s := editor.State{Buffer: editor.NewBuffer("needle needle"), RenderFindBar: FindBar}
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		editor.View(c, &s).Fill()
-	}, 720, 320)
+	st := editor.State{Buffer: editor.NewBuffer("needle needle"), RenderFindBar: FindBar}
+	tt := newChromeTester(b, 720, 320, theme.AppearanceLight, func() {
+		editor.View(&st).Style(s.Size(s.Fill))
+	})
 	tt.SetLocale("en")
-	s.Run(editor.Find)
+	st.Run(editor.Find)
 	tt.Frame()
 	tt.Type("needle")
 	if !tt.HasText("1 of 2") {
 		b.Fatal(tt.Texts())
 	}
-	builds = 0
 	b.ReportAllocs()
 	for b.Loop() {
 		tt.Frame()
 	}
-	b.ReportMetric(float64(builds)/float64(b.N), "builds/op")
 }
 
 func TestFindBarStatusAndTooltip(t *testing.T) {
@@ -126,27 +171,38 @@ func TestFindBarStatusAndTooltip(t *testing.T) {
 		{"zh-Hans", "第 1 项，共 2 项", "第 2 项，共 2 项", "没有结果"},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
-			s := editor.State{Buffer: editor.NewBuffer("needle needle"), RenderFindBar: FindBar}
-			tt := ui.NewTester(func(c *ui.Context) { editor.View(c, &s).Fill() }, 720, 320)
+			st := editor.State{Buffer: editor.NewBuffer("needle needle"), RenderFindBar: FindBar}
+			tt := newChromeTester(t, 720, 320, theme.AppearanceLight, func() {
+				editor.View(&st).Style(s.Size(s.Fill))
+			})
 			tt.SetLocale(tc.locale)
-			s.Run(editor.Find)
+			st.Run(editor.Find)
 			tt.Frame()
 			check := func(want string) {
 				t.Helper()
-				status, ok := tt.AccessByRole(ui.RoleStatus, want)
-				if !ok || status.Description != want {
+				status := mustAccessByRole(t, tt, ui.RoleStatus, want)
+				if status.Description != want {
 					t.Fatalf("want status and tooltip %q, got %+v; texts %q", want, status, tt.Texts())
 				}
 				r := status.Bounds
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				tt.Advance(time.Second)
-				if _, ok := tt.AccessByRole(ui.RoleTooltip, want); !ok {
+				if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
 					t.Fatalf("missing visible tooltip %q; texts %q", want, tt.Texts())
+				}
+				seen := 0
+				for _, txt := range tt.Texts() {
+					if txt == want {
+						seen++
+					}
+				}
+				if seen < 2 {
+					t.Fatalf("tooltip text %q not rendered alongside status; texts %q", want, tt.Texts())
 				}
 			}
 			tt.Type("needle")
 			check(tc.first)
-			s.Run(editor.FindNext)
+			st.Run(editor.FindNext)
 			tt.Frame()
 			check(tc.next)
 			tt.Type("x")
@@ -157,13 +213,13 @@ func TestFindBarStatusAndTooltip(t *testing.T) {
 
 func TestHiddenPanelEscapeFromButton(t *testing.T) {
 	var closes, outer int
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).OnShortcut(0, ui.KeyEscape, func() { outer++ }).Children(func() {
-			bar := ui.Row(c)
-			bindVisiblePanelFocus(c, bar, func() { closes++ })
-			bar.Children(func() { ui.ButtonBase(c).Label("Next").AutoFocus() })
+	tt := newChromeTester(t, 240, 80, theme.AppearanceLight, func() {
+		ui.Column().OnShortcut(0, ui.KeyEscape, func() { outer++ }).Children(func() {
+			bar := ui.Row()
+			bindVisiblePanelFocus(bar, func() { closes++ })
+			bar.Children(func() { ui.ButtonBase().Label("Next").AutoFocus() })
 		})
-	}, 240, 80)
+	})
 	if !tt.Focused("Next") {
 		t.Fatal("panel button did not take focus")
 	}
@@ -183,7 +239,7 @@ func TestOverlayFindBarLogicalEndPlacementAndChainedRTL(t *testing.T) {
 	cases := []struct {
 		name       string
 		chainedRTL bool
-		winW       int
+		winW       float32
 	}{
 		{"LTR-wide", false, 720},
 		{"LTR-narrow", false, 280},
@@ -192,33 +248,36 @@ func TestOverlayFindBarLogicalEndPlacementAndChainedRTL(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var hostW float32
-			s := editor.State{
+			var hostSize ui.Reader[ui.Size]
+			st := editor.State{
 				Buffer: editor.NewBuffer("needle needle\nsecond line\n"),
-				RenderFindBar: func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
-					OverlayFindBar(c, bar, f, hostW)
-				},
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(0, 16).Children(func() {
-					host := editor.View(c, &s).Fill()
-					hostW = host.Bounds().W
+			tt := newChromeTester(t, tc.winW, 320, theme.AppearanceLight, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(0, 16)).Children(func() {
+					st.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
+						widthReader := ui.NewMemo(func() float32 {
+							if hostSize == nil {
+								return 0
+							}
+							return hostSize.Get().Width
+						})
+						OverlayFindBar(bar, f, widthReader)
+					}
+					host := editor.View(&st).Style(s.Size(s.Fill))
+					hostSize = host.Size()
 					if tc.chainedRTL {
 						host.Direction(ui.RightToLeft)
 					}
 				})
-			}, tc.winW, 320)
+			})
 			tt.SetLocale("en")
-			s.Run(editor.Find)
+			st.Run(editor.Find)
 			tt.Frame()
 			tt.Frame()
 
-			panel, ok := tt.AccessByRole(ui.RoleToolbar, "Find")
-			if !ok {
-				t.Fatal("missing Find toolbar")
-			}
+			panel := mustAccessByRole(t, tt, ui.RoleGroup, "Find")
 			hostLeft := float32(16)
-			hostRight := float32(tc.winW - 16)
+			hostRight := tc.winW - 16
 			if panel.Bounds.X < hostLeft || panel.Bounds.X+panel.Bounds.W > hostRight {
 				t.Fatalf("%s: panel escaped host [%.1f, %.1f]: %+v", tc.name, hostLeft, hostRight, panel.Bounds)
 			}
@@ -243,3 +302,524 @@ func TestOverlayFindBarLogicalEndPlacementAndChainedRTL(t *testing.T) {
 		})
 	}
 }
+
+func TestViewWithPanelsBindAndReopenLifecycle(t *testing.T) {
+	st := editor.State{
+		Buffer:         editor.NewBuffer("alpha beta alpha\ngamma"),
+		RenderFindBar:  FindBar,
+		RenderGoToLine: GoToLine,
+	}
+	var parts *PanelParts
+	tt := newChromeTester(t, 720, 360, theme.AppearanceDark, func() {
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			var findBtn, replaceBtn, lineBtn ui.Element
+			ui.Row().Style(s.Gap(4), s.Padding(4)).Children(func() {
+				findBtn = QuietTool("OpenFind", icons.Search())
+				replaceBtn = QuietTool("OpenReplace", icons.Replace())
+				lineBtn = QuietTool("OpenLine", icons.ArrowRight())
+			})
+			var view ui.Element
+			view, parts = ViewWithPanels(&st)
+			view.Style(s.Grow(1), s.Width(s.Fill))
+			parts.Bind(&st, findBtn, replaceBtn, lineBtn)
+		})
+	})
+	tt.SetLocale("en")
+
+	if parts.FindOpen().Peek() || parts.Replacing().Peek() || parts.GoToLineOpen().Peek() {
+		t.Fatal("panels should start closed")
+	}
+	if b := parts.PanelBounds(); b.H != 0 {
+		t.Fatalf("closed PanelBounds = %+v, want zero", b)
+	}
+
+	// Open find via bound toolbar button.
+	mustClick(t, tt, "OpenFind")
+	tt.Frame()
+	if !parts.FindOpen().Peek() || parts.Replacing().Peek() || parts.GoToLineOpen().Peek() {
+		t.Fatalf("after OpenFind: find=%v rep=%v line=%v", parts.FindOpen().Peek(), parts.Replacing().Peek(), parts.GoToLineOpen().Peek())
+	}
+	if b := parts.PanelBounds(); b.H <= 0 {
+		t.Fatalf("open Find PanelBounds = %+v, want positive height", b)
+	}
+	if info := mustAccessByRole(t, tt, ui.RoleButton, "OpenFind"); !info.Checked || !info.Expanded {
+		t.Fatalf("OpenFind button not synced: %+v", info)
+	}
+
+	// Toggle replace via find bar button -> moves focus to replacement field.
+	mustClick(t, tt, "Find and replace")
+	tt.Frame()
+	if !parts.Replacing().Peek() {
+		t.Fatal("Replacing() did not become true")
+	}
+	if !tt.Focused("Replacement text") {
+		t.Fatal("expanding replacement did not focus replacement field")
+	}
+
+	// Switch to GoToLine via bound toolbar button (closes Find).
+	mustClick(t, tt, "OpenLine")
+	tt.Frame()
+	if parts.FindOpen().Peek() || !parts.GoToLineOpen().Peek() {
+		t.Fatalf("after OpenLine: find=%v line=%v", parts.FindOpen().Peek(), parts.GoToLineOpen().Peek())
+	}
+
+	// Close GoToLine via Escape, then reopen Find cleanly without duplicate fields.
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if parts.GoToLineOpen().Peek() || parts.PanelBounds().H != 0 {
+		t.Fatalf("after Escape: line=%v bounds=%+v", parts.GoToLineOpen().Peek(), parts.PanelBounds())
+	}
+	mustClick(t, tt, "OpenFind")
+	tt.Frame()
+	if !parts.FindOpen().Peek() {
+		t.Fatal("Find did not reopen cleanly")
+	}
+	mustClick(t, tt, "OpenFind")
+	tt.Frame()
+	if parts.FindOpen().Peek() {
+		t.Fatal("clicking OpenFind while open did not close Find")
+	}
+}
+
+func TestCopyToolAndCopyBufferToolReceiptsAndRetirement(t *testing.T) {
+	buf := editor.NewBuffer("first line\nsecond line")
+	version := ui.NewSignal(buf.Version())
+	var copyStatus ui.Reader[clipboard.Status]
+	var bufStatus ui.Reader[clipboard.Status]
+
+	tt := newChromeTester(t, 320, 80, theme.AppearanceLight, func() {
+		ui.Row().Style(s.Gap(8), s.Padding(8)).Children(func() {
+			_, copyStatus = CopyTool[uint64](nil, func() string { return "plain-snippet" }, "codeBlockCopy", "codeBlockCopied", " (Go)")
+			_, bufStatus = CopyBufferTool(func() *editor.Buffer { return buf }, version, "codeEditorCopy", "codeEditorCopied")
+		})
+	})
+	tt.SetLocale("en")
+
+	mustClick(t, tt, "Copy original source (Go)")
+	if copyStatus.Peek() != clipboard.Succeeded || tt.Clipboard() != "plain-snippet" {
+		t.Fatalf("CopyTool failed: status=%v clip=%q", copyStatus.Peek(), tt.Clipboard())
+	}
+	mustAccessByRole(t, tt, ui.RoleButton, "Original source copied (Go)")
+
+	mustClick(t, tt, "Copy edited text")
+	if bufStatus.Peek() != clipboard.Succeeded || tt.Clipboard() != "first line\nsecond line" {
+		t.Fatalf("CopyBufferTool failed: status=%v clip=%q", bufStatus.Peek(), tt.Clipboard())
+	}
+
+	// Editing the buffer & advancing source retires the receipt immediately.
+	buf.Set("updated")
+	version.Set(buf.Version())
+	tt.Frame()
+	if bufStatus.Peek() != clipboard.Idle {
+		t.Fatalf("CopyBufferTool receipt did not retire on source change: %v", bufStatus.Peek())
+	}
+}
+
+func TestFindBarTabNavigationAndIMEPredictSuppression(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("alpha alpha"), RenderFindBar: FindBar}
+	tt := newChromeTester(t, 720, 320, theme.AppearanceLight, func() {
+		editor.View(&st).Style(s.Size(s.Fill))
+	})
+	tt.SetLocale("en")
+	st.Run(editor.FindReplace)
+	tt.Frame()
+	if !tt.Focused("Find text") {
+		t.Fatal("query field not initially focused")
+	}
+
+	// IME composition suppresses Tab and Escape while preedit is active.
+	tt.Compose("al", 2)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused("Find text") {
+		t.Fatal("IME composition did not suppress Tab/Escape")
+	}
+	tt.Compose("", 0)
+
+	// Non-composing Tab moves to Replacement text; Shift+Tab moves back to Find text.
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Replacement text") {
+		t.Fatal("Tab did not move focus from Find text to Replacement text")
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Find text") {
+		t.Fatal("Shift+Tab did not move focus back to Find text")
+	}
+}
+
+func TestCopyToolTypedNilAndStyleActiveToolAcrossModes(t *testing.T) {
+	var typedNil *ui.Signal[uint64]
+	active := ui.NewSignal(true)
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		t.Run(string(mode), func(t *testing.T) {
+			tt := newChromeTester(t, 260, 80, mode, func() {
+				ui.Row().Style(s.Gap(8), s.Padding(8)).Children(func() {
+					_, _ = CopyTool[uint64](typedNil, nil, "codeBlockCopy", "codeBlockCopied", "")
+					btn := QuietTool("Toggle", icons.Search())
+					StyleActiveToolWhen(btn, active, .12)
+				})
+			})
+			tt.SetLocale("en")
+			mustClick(t, tt, "Copy original source")
+			active.Set(false)
+			tt.Frame()
+			active.Set(true)
+			tt.Frame()
+		})
+	}
+}
+
+func TestCopyToolPendingDoesNotClearCallerDisabled(t *testing.T) {
+	calls := 0
+	var copyBtn ui.Element
+	var status ui.Reader[clipboard.Status]
+
+	tt := newChromeTester(t, 260, 80, theme.AppearanceLight, func() {
+		ui.Row().Style(s.Padding(8)).Children(func() {
+			copyBtn, status = CopyTool[uint64](nil, func() string {
+				calls++
+				return "secret"
+			}, "codeBlockCopy", "codeBlockCopied", "")
+			// Lock caller Disabled(true) right when status enters Pending,
+			// before the async clipboard receipt settles to Succeeded.
+			ui.Watch(status.Get, func(next, _ clipboard.Status) {
+				if next == clipboard.Pending {
+					copyBtn.Disabled(true)
+				}
+			})
+		})
+	})
+	tt.SetLocale("en")
+	mustClick(t, tt, "Copy original source")
+	tt.Frame()
+
+	if status.Peek() != clipboard.Succeeded || calls != 1 {
+		t.Fatalf("first copy failed: status=%v calls=%d", status.Peek(), calls)
+	}
+	info, ok := tt.AccessByRole(ui.RoleButton, "Original source copied")
+	if !ok || !info.Disabled {
+		t.Fatalf("caller Disabled(true) applied during Pending was cleared on Succeeded: ok=%t info=%+v", ok, info)
+	}
+	// Clicking again while caller-locked must not evaluate payload or copy.
+	tt.ClickAt(info.Bounds.Center())
+	tt.Frame()
+	if calls != 1 {
+		t.Fatalf("caller-disabled copy button still executed payload: calls=%d", calls)
+	}
+
+	// Unlocking caller Disabled restores copy activation.
+	copyBtn.Disabled(false)
+	tt.Frame()
+	info2, ok := tt.AccessByRole(ui.RoleButton, "Original source copied")
+	if !ok || info2.Disabled {
+		t.Fatalf("copy button stayed disabled after caller unlocked: ok=%t info=%+v", ok, info2)
+	}
+	tt.ClickAt(info2.Bounds.Center())
+	tt.Frame()
+	if calls != 2 {
+		t.Fatalf("unlocked copy button did not execute payload: calls=%d, want 2", calls)
+	}
+}
+
+func TestCopyToolZeroFrameAncestorDisableBlocksCopy(t *testing.T) {
+	parentDisabled := ui.NewSignal(false)
+	payload := "initial"
+	evals := 0
+
+	tt := newChromeTester(t, 260, 80, theme.AppearanceLight, func() {
+		ui.Row().Disabled(parentDisabled).Style(s.Padding(8)).Children(func() {
+			_, _ = CopyTool[uint64](nil, func() string {
+				evals++
+				return payload
+			}, "codeBlockCopy", "codeBlockCopied", "")
+		})
+	})
+	tt.SetLocale("en")
+	tt.SetClipboard("previous")
+
+	r, ok := tt.Find("Copy original source")
+	if !ok {
+		t.Fatal("copy button not found")
+	}
+	center := r.Center()
+
+	// Press copy button, then disable ancestor and mutate payload WITHOUT an
+	// intervening Frame before releasing at the same position.
+	tt.PressButton(center, 0, 1)
+	parentDisabled.Set(true)
+	payload = "should-not-leak"
+	tt.ReleaseButton(center, 0)
+	tt.Frame()
+
+	if evals != 0 {
+		t.Fatalf("zero-frame ancestor disable still evaluated copy payload %d time(s)", evals)
+	}
+	if got := tt.Clipboard(); got != "previous" {
+		t.Fatalf("zero-frame ancestor disable wrote %q to clipboard, want %q", got, "previous")
+	}
+}
+
+func TestThemeProbeReverseSampleCancelsInFlightPost(t *testing.T) {
+	lightTok := theme.Resolve(theme.AppearanceLight, false)
+	darkTok := theme.Resolve(theme.AppearanceDark, false)
+
+	var queued []func()
+	p := &themeProbe{
+		baseTokens:    ui.NewSignal(lightTok),
+		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, sameThemePtr).OwnedWrite(),
+		alive:         true,
+		postFn: func(fn func()) {
+			queued = append(queued, fn)
+		},
+	}
+
+	p.sample(darkTok.Native)
+	if len(queued) != 1 {
+		t.Fatalf("first B sample queued %d posts, want 1", len(queued))
+	}
+	p.sample(darkTok.Native)
+	if len(queued) != 1 {
+		t.Fatalf("duplicate B sample queued %d posts, want 1", len(queued))
+	}
+	p.sample(lightTok.Native)
+	if len(queued) != 1 {
+		t.Fatalf("reverse A sample unexpectedly queued extra post: %d", len(queued))
+	}
+	for _, fn := range queued {
+		fn()
+	}
+	if p.overrideTheme.Peek() != nil {
+		t.Fatalf("stale B theme committed after A->B->A reverse sample: %v", p.overrideTheme.Peek())
+	}
+}
+
+func TestViewWithPanelsRemountBoundedDepthAndHostRenderer(t *testing.T) {
+	st := editor.State{Buffer: editor.NewBuffer("alpha\nbeta\ngamma\n")}
+	origCalls := 0
+	origFind := func(bar ui.Element, f *editor.FindBar) {
+		origCalls++
+		FindBar(bar, f)
+	}
+	st.RenderFindBar = origFind
+
+	gen := ui.NewSignal(0)
+	show := ui.NewSignal(true)
+	var latestParts *PanelParts
+
+	tt := newChromeTester(t, 640, 260, theme.AppearanceLight, func() {
+		ui.Show(show, func() {
+			ui.For(func() []int { return []int{gen.Get()} }, func(v int) int { return v }, func(_ int) {
+				el, parts := ViewWithPanels(&st)
+				el.Style(s.Size(s.Fill))
+				latestParts = parts
+			})
+		})
+	})
+	tt.SetLocale("en")
+
+	// Remount the same editor.State 100 times; dispatcher depth must stay O(1)
+	// and old PanelParts must be unreferenced.
+	for i := 1; i <= 100; i++ {
+		gen.Set(i)
+		tt.Frame()
+	}
+	st.Run(editor.Find)
+	tt.Frame()
+	if origCalls != 1 {
+		t.Fatalf("after 100 remounts of same State, origFind ran %d times, want 1", origCalls)
+	}
+	if !latestParts.FindOpen().Peek() {
+		t.Fatal("latest PanelParts did not observe FindOpen after 100 remounts")
+	}
+
+	// Host installing a new renderer after mount must survive unmount untouched.
+	hostCalls := 0
+	newHostFind := func(bar ui.Element, f *editor.FindBar) {
+		hostCalls++
+		FindBar(bar, f)
+	}
+	st.RenderFindBar = newHostFind
+	show.Set(false)
+	tt.Frame()
+	if funcPtr(st.RenderFindBar) != funcPtr(newHostFind) {
+		t.Fatal("unmount clobbered newly installed host RenderFindBar")
+	}
+	panelDispatchMu.Lock()
+	_, lingering := panelDispatchers[&st]
+	panelDispatchMu.Unlock()
+	if lingering {
+		t.Fatal("panelDispatchers retained entry after unmount")
+	}
+
+	// Remounting after host replaced RenderFindBar wraps the new host renderer.
+	show.Set(true)
+	tt.Frame()
+	st.Run(editor.Find)
+	tt.Frame()
+	if hostCalls != 1 {
+		t.Fatalf("new host RenderFindBar ran %d times after remount, want 1", hostCalls)
+	}
+	_ = hostCalls
+}
+
+func TestStyleActiveToolWhenOnLeafElements(t *testing.T) {
+	active := ui.NewSignal(false)
+	tt := newChromeTester(t, 360, 120, theme.AppearanceLight, func() {
+		ui.Row().Style(s.Padding(8), s.Gap(8)).Children(func() {
+			btn := QuietTool("Btn", icons.Search())
+			StyleActiveToolWhen(btn, active, .12)
+
+			txt := ui.Text("LeafText")
+			StyleActiveToolWhen(txt, active, .12)
+
+			lnk := ui.Link("LeafLink", "https://example.com")
+			StyleActiveToolWhen(lnk, active, .12)
+		})
+	})
+
+	active.Set(true)
+	tt.Frame()
+	active.Set(false)
+	tt.Frame()
+	active.Set(true)
+	tt.Frame()
+}
+
+func TestGoToLinePanelsUpdateLineCountLiveWhileOpen(t *testing.T) {
+	t.Run("editor-go-to-line", func(t *testing.T) {
+		st := editor.State{
+			Buffer:         editor.NewBuffer("l1\nl2\nl3"),
+			RenderGoToLine: GoToLine,
+		}
+		tt := newChromeTester(t, 640, 260, theme.AppearanceLight, func() {
+			editor.View(&st).Style(s.Size(s.Fill))
+		})
+		tt.SetLocale("en")
+		st.Run(editor.GoToLine)
+		tt.Frame()
+		if !tt.HasText("3 lines") {
+			t.Fatalf("expected initial 3 lines hint, got texts %v", tt.Texts())
+		}
+
+		// Grow the buffer from 3 lines to 30 lines while GoToLine remains open.
+		var lines string
+		for i := 1; i <= 30; i++ {
+			if i > 1 {
+				lines += "\n"
+			}
+			lines += "line"
+		}
+		st.Buffer.Set(lines)
+		tt.Frame()
+		if !tt.HasText("30 lines") {
+			t.Fatalf("GoToLine hint did not update live to 30 lines: %v", tt.Texts())
+		}
+
+		// Jump to the new final line (30).
+		tt.Type("30")
+		tt.Key(0, ui.KeyEnter)
+		if got := st.Buffer.Pos(st.Cursor()).Line + 1; got != 30 {
+			t.Fatalf("GoToLine jumped to line %d, want 30", got)
+		}
+	})
+
+	t.Run("reader-go-to-line", func(t *testing.T) {
+		st := editor.State{
+			Buffer:         editor.NewBuffer("l1\nl2\nl3"),
+			RenderGoToLine: ReaderGoToLine,
+		}
+		tt := newChromeTester(t, 640, 260, theme.AppearanceLight, func() {
+			editor.View(&st).Style(s.Size(s.Fill))
+		})
+		tt.SetLocale("en")
+		st.Run(editor.GoToLine)
+		tt.Frame()
+		info, ok := tt.AccessByRole(ui.RoleTextField, "Go to line")
+		if !ok || info.Placeholder != "Line 1 to 3, then :column" {
+			t.Fatalf("expected initial 1-3 placeholder, got ok=%t placeholder=%q", ok, info.Placeholder)
+		}
+
+		var lines string
+		for i := 1; i <= 30; i++ {
+			if i > 1 {
+				lines += "\n"
+			}
+			lines += "line"
+		}
+		st.Buffer.Set(lines)
+		tt.Frame()
+		info2, ok := tt.AccessByRole(ui.RoleTextField, "Go to line")
+		if !ok || info2.Placeholder != "Line 1 to 30, then :column" {
+			t.Fatalf("ReaderGoToLine placeholder did not update live to 1-30: ok=%t placeholder=%q", ok, info2.Placeholder)
+		}
+		tt.Type("30")
+		tt.Key(0, ui.KeyEnter)
+		if got := st.Buffer.Pos(st.Cursor()).Line + 1; got != 30 {
+			t.Fatalf("ReaderGoToLine jumped to line %d, want 30", got)
+		}
+	})
+}
+
+func TestOverlayFindBarCapsToViewportWidthInLTRAndRTL(t *testing.T) {
+	cases := []struct {
+		name      string
+		winW      float32
+		hostW     *float32
+		wantMaxW  float32
+		wantZeroW bool
+	}{
+		{"host-wider-than-viewport", 220, ptrF32(600), 220, false},
+		{"nil-host-width", 220, nil, 220, false},
+		{"negative-host-width", 220, ptrF32(-50), 220, false},
+		{"narrower-than-margins", 220, ptrF32(10), 10, true},
+	}
+	for _, rtl := range []bool{false, true} {
+		dirName := "LTR"
+		if rtl {
+			dirName = "RTL"
+		}
+		for _, tc := range cases {
+			t.Run(dirName+"/"+tc.name, func(t *testing.T) {
+				var widthReader ui.Reader[float32]
+				if tc.hostW != nil {
+					widthReader = ui.NewSignal(*tc.hostW)
+				}
+				var barEl ui.Element
+				st := editor.State{
+					Buffer: editor.NewBuffer("alpha beta gamma\n"),
+					RenderFindBar: func(bar ui.Element, f *editor.FindBar) {
+						barEl = bar
+						OverlayFindBar(bar, f, widthReader)
+					},
+				}
+				tt := newChromeTester(t, tc.winW, 200, theme.AppearanceLight, func() {
+					dir := ui.LeftToRight
+					if rtl {
+						dir = ui.RightToLeft
+					}
+					ui.Box().Direction(dir).Style(s.Size(s.Fill)).Children(func() {
+						editor.View(&st).Style(s.Size(s.Fill))
+					})
+				})
+				tt.SetLocale("en")
+				st.Run(editor.Find)
+				tt.Frame()
+				b := barEl.Bounds()
+				if tc.wantZeroW {
+					if b.W > 1 {
+						t.Fatalf("narrow hostWidth expected ~0 panel width, got %+v", b)
+					}
+					return
+				}
+				if b.W <= 0 || b.W > tc.wantMaxW {
+					t.Fatalf("OverlayFindBar width %+v exceeded viewport cap %v", b, tc.wantMaxW)
+				}
+				if b.X < -0.5 || b.X+b.W > tc.winW+0.5 {
+					t.Fatalf("OverlayFindBar bounds %+v overflowed window width %v", b, tc.winW)
+				}
+			})
+		}
+	}
+}
+
+func ptrF32(v float32) *float32 { return &v }

@@ -1,6 +1,7 @@
 package slider
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -12,75 +13,94 @@ var precisionThumbAnim = ui.Animation{
 }
 
 type precisionPalette struct {
-	trackBg      ui.Color
-	trackBorder  ui.Color
-	fill         ui.Color
-	thumbCore    ui.Color
-	thumbRing    ui.Color
-	tickEmpty    ui.Color
-	tickFilled   ui.Color
-	bubbleBg     ui.Color
-	bubbleFg     ui.Color
+	trackBg      s.Color
+	trackBorder  s.Color
+	fill         s.Color
+	thumbCore    s.Color
+	thumbRing    s.Color
+	tickEmpty    s.Color
+	tickFilled   s.Color
+	bubbleBg     s.Color
+	bubbleFg     s.Color
 	focus        theme.FocusTokens
 	highContrast bool
 }
 
-func resolvePrecisionPalette(tok theme.Tokens, disabled bool) precisionPalette {
+func resolvePrecisionPalette(tok *theme.Tokens, native *ui.Theme, disabled bool) precisionPalette {
+	if tok == nil {
+		tok = theme.TokensPtrFor(native)
+	}
+	res := func(c s.Color) s.Color { return resolveColor(native, c) }
+	canvas := res(tok.Surface.Canvas)
+	overlayBg := res(tok.Surface.Overlay)
+	primary := res(tok.Text.Primary)
+	secondary := res(tok.Text.Secondary)
+	muted := res(tok.Text.Muted)
+	borderCtrl := res(tok.Border.Control)
+	borderSubtle := res(tok.Border.Subtle)
+	progTrack := res(tok.Progress.Track)
+	disIcon := res(tok.Disabled.Icon)
+	disBorder := res(tok.Disabled.Border)
+
+	focus := tok.Focus
+	focus.Ring = res(focus.Ring)
+	focus.Halo = res(focus.Halo)
+
 	pal := precisionPalette{
-		bubbleBg:     tok.Text.Primary,
-		focus:        tok.Focus,
+		bubbleBg:     primary,
+		focus:        focus,
 		highContrast: tok.HighContrast,
 	}
 	if tok.Mode == theme.AppearanceLight {
-		pal.bubbleFg = tok.Surface.Overlay
-		pal.thumbCore = tok.Surface.Overlay
+		pal.bubbleFg = overlayBg
+		pal.thumbCore = overlayBg
 	} else {
-		pal.bubbleFg = tok.Surface.Canvas
-		pal.thumbCore = tok.Surface.Canvas
+		pal.bubbleFg = canvas
+		pal.thumbCore = canvas
 	}
 
 	if disabled {
-		pal.fill = tok.Disabled.Icon
-		pal.thumbRing = tok.Disabled.Icon
-		pal.thumbCore = tok.Surface.Canvas
-		pal.trackBg = tok.Surface.Canvas.Mix(tok.Disabled.Icon, .28)
+		pal.fill = disIcon
+		pal.thumbRing = disIcon
+		pal.thumbCore = canvas
+		pal.trackBg = canvas.Mix(disIcon, .28)
 		if tok.Traits.StrongBorders {
-			pal.trackBorder = tok.Disabled.Border
+			pal.trackBorder = disBorder
 		}
-		pal.tickEmpty = tok.Disabled.Border
-		pal.tickFilled = tok.Disabled.Icon
+		pal.tickEmpty = disBorder
+		pal.tickFilled = disIcon
 		return pal
 	}
 
-	pal.fill = tok.Text.Primary
-	pal.thumbRing = tok.Text.Primary
+	pal.fill = primary
+	pal.thumbRing = primary
 	switch {
 	case tok.Traits.StrokeElevation:
-		pal.trackBg = tok.Progress.Track
-		pal.trackBorder = tok.Border.Subtle
+		pal.trackBg = progTrack
+		pal.trackBorder = borderSubtle
 		if tok.HighContrast {
-			pal.trackBorder = tok.Border.Control
+			pal.trackBorder = borderCtrl
 		}
 	case tok.Mode == theme.AppearanceDark:
-		pal.trackBg = tok.Progress.Track
+		pal.trackBg = progTrack
 		if tok.HighContrast {
-			pal.trackBorder = tok.Border.Control
+			pal.trackBorder = borderCtrl
 		}
 	default:
 		if tok.HighContrast {
-			pal.trackBg = tok.Progress.Track
-			pal.trackBorder = tok.Border.Control
+			pal.trackBg = progTrack
+			pal.trackBorder = borderCtrl
 		} else {
-			pal.trackBg = tok.Progress.Track.Mix(tok.Border.Control, .18)
+			pal.trackBg = progTrack.Mix(borderCtrl, .18)
 		}
 	}
 
 	if tok.HighContrast {
-		pal.tickEmpty = tok.Text.Secondary
-		pal.tickFilled = tok.Text.Primary
+		pal.tickEmpty = secondary
+		pal.tickFilled = primary
 	} else {
-		pal.tickEmpty = tok.Border.Control
-		pal.tickFilled = tok.Text.Muted
+		pal.tickEmpty = borderCtrl
+		pal.tickFilled = muted
 	}
 	return pal
 }
@@ -93,7 +113,7 @@ func paintPrecisionTrack(p *ui.Painter, r ui.Rect, inset, cy float32, pal precis
 	trackRect := fromCoreRect(geom.TrackRect)
 	p.Fill(trackRect, pal.trackBg, geom.TrackRadius)
 	if pal.trackBorder.A != 0 {
-		p.Stroke(trackRect, pal.trackBorder, geom.TrackRadius, theme.BorderWidthBase)
+		p.Border(trackRect, pal.trackBorder, theme.BorderWidthBase, geom.TrackRadius)
 	}
 	if geom.HasFill {
 		p.Fill(fromCoreRect(geom.FillRect), pal.fill, geom.TrackRadius)
@@ -117,19 +137,12 @@ func paintPrecisionThumb(p *ui.Painter, cx, cy, hover, active float32, focused b
 		pal.highContrast, focused, pal.focus.Halo.A != 0,
 	)
 	if geom.HasHalo {
-		p.Stroke(fromCoreRect(geom.HaloRect), pal.focus.Halo, geom.HaloRadius, theme.BorderWidthStrong)
+		p.Border(fromCoreRect(geom.HaloRect), pal.focus.Halo, theme.BorderWidthStrong, geom.HaloRadius)
 	}
 	outerRect := fromCoreRect(geom.OuterRect)
 	p.Fill(fromCoreRect(geom.InnerRect), pal.thumbCore, geom.InnerR)
-	p.Stroke(outerRect, pal.thumbRing, geom.OuterR, geom.RingW)
+	p.Border(outerRect, pal.thumbRing, geom.RingW, geom.OuterR)
 	if focused {
 		paintSliderFocus(p, outerRect, geom.OuterR, pal.focus)
 	}
-}
-
-func animatePrecisionLevel(el ui.Element, key string, target float32, snap bool) float32 {
-	if snap {
-		return el.Jump(key, target)
-	}
-	return el.AnimateTo(key, target, precisionThumbAnim)
 }

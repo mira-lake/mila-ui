@@ -1,5 +1,3 @@
-//go:build mila_enhanced
-
 package slider_test
 
 import (
@@ -10,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,17 +24,19 @@ func TestRangeSliderSeparatesOverlappingThumbs(t *testing.T) {
 			{0, 15},
 		} {
 			t.Run(fmt.Sprintf("rtl=%t/%g/%+g", direction == ui.RightToLeft, tc.start, tc.delta), func(t *testing.T) {
-				low, high := tc.start, tc.start
+				low := ui.NewSignal(tc.start)
+				high := ui.NewSignal(tc.start)
 				var changes [][2]float64
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(false))
-					slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{
-						Label: "Budget", Step: 5, OnChange: func() { changes = append(changes, [2]float64{low, high}) },
+				h := testkit.New(t, func() {
+					slider.RangeSlider(low, high, 0, 100, slider.Options{
+						Label:    "Budget",
+						Step:     5,
+						OnChange: func() { changes = append(changes, [2]float64{low.Peek(), high.Peek()}) },
 					})
-				}, 300, 100)
-				tt.SetDirection(direction)
-				minimum := sliderAccess(t, tt, ui.RoleSlider, "Budget minimum")
-				group := sliderAccess(t, tt, ui.RoleGroup, "Budget")
+				}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
+				h.SetDirection(direction)
+				minimum := sliderAccess(t, h, ui.RoleSlider, "Budget minimum")
+				group := sliderAccess(t, h, ui.RoleGroup, "Budget")
 				x, y := minimum.Bounds.X+minimum.Bounds.W/2, minimum.Bounds.Y+minimum.Bounds.H/2
 				scale := (group.Bounds.W - minimum.Bounds.W) / 100
 				if direction == ui.RightToLeft {
@@ -52,57 +53,57 @@ func TestRangeSliderSeparatesOverlappingThumbs(t *testing.T) {
 				}
 				check := func(label string, want [2]float64, wantChanges ...[2]float64) {
 					t.Helper()
-					if got := [2]float64{low, high}; got != want || !slices.Equal(changes, wantChanges) {
+					if got := [2]float64{low.Peek(), high.Peek()}; got != want || !slices.Equal(changes, wantChanges) {
 						t.Fatalf("%s: got pair %v, callbacks %v; want pair %v, callbacks %v", label, got, changes, want, wantChanges)
 					}
 				}
 
 				collapsed := [2]float64{tc.start, tc.start}
-				tt.Press(x, y)
+				pressXY(h, x, y)
 				check("press", collapsed)
-				tt.Move(x, y+3)
-				tt.Move(point(-tc.delta/15), y)
+				moveXY(h, x, y+3)
+				moveXY(h, point(-tc.delta/15), y)
 				check("vertical and sub-step movements", collapsed)
 				if tc.start == 0 || tc.start == 100 {
-					tt.Move(point(-tc.delta), y)
+					moveXY(h, point(-tc.delta), y)
 					check("outward movement at bound", collapsed)
 				}
-				tt.Move(point(tc.delta+math.Copysign(1, tc.delta)), y)
+				moveXY(h, point(tc.delta+math.Copysign(1, tc.delta)), y)
 				check("first effective movement", first, first)
-				if a := sliderAccess(t, tt, ui.RoleSlider, selected); !a.Focused {
+				if a := sliderAccess(t, h, ui.RoleSlider, selected); !a.Focused {
 					t.Fatalf("drag did not focus %q: %+v", selected, a)
 				}
-				tt.Move(point(tc.delta), y)
+				moveXY(h, point(tc.delta), y)
 				check("same step", first, first)
 				// Cross the original position. The selected thumb must clamp at
 				// equality and stay selected while the pointer is outside the row.
-				tt.Move(point(-tc.delta), y+80)
+				moveXY(h, point(-tc.delta), y+80)
 				check("reversal", collapsed, first, collapsed)
-				tt.Move(point(-tc.delta), y)
+				moveXY(h, point(-tc.delta), y)
 				check("continued reversal", collapsed, first, collapsed)
-				tt.Release(point(tc.delta/3), y)
-				tt.Frame()
+				releaseXY(h, point(tc.delta/3), y)
+				h.Frame()
 				check("release", final, first, collapsed, final)
 
 				for i, name := range []string{"Budget minimum", "Budget maximum"} {
-					a := sliderAccess(t, tt, ui.RoleSlider, name)
+					a := sliderAccess(t, h, ui.RoleSlider, name)
 					if !a.Focusable || a.Focused != (name == selected) || a.Now != final[i] || a.Step != 5 || a.Min != 0 || a.Max != 100 {
 						t.Fatalf("endpoint %q: %+v", name, a)
 					}
 				}
-				tt.Key(nextTab, ui.KeyTab)
+				h.Key(nextTab, ui.KeyTab)
 				other := "Budget minimum"
 				if tc.delta < 0 {
 					other = "Budget maximum"
 				}
-				if a := sliderAccess(t, tt, ui.RoleSlider, other); !a.Focused {
+				if a := sliderAccess(t, h, ui.RoleSlider, other); !a.Focused {
 					t.Fatalf("Tab did not reach %q: %+v", other, a)
 				}
 				if tc.delta < 0 {
-					tt.Key(0, ui.KeyHome)
+					h.Key(0, ui.KeyHome)
 					check("Home on high endpoint", [2]float64{final[0], final[0]}, first, collapsed, final, [2]float64{final[0], final[0]})
 				} else {
-					tt.Key(0, ui.KeyEnd)
+					h.Key(0, ui.KeyEnd)
 					check("End on low endpoint", [2]float64{final[1], final[1]}, first, collapsed, final, [2]float64{final[1], final[1]})
 				}
 			})
@@ -111,44 +112,48 @@ func TestRangeSliderSeparatesOverlappingThumbs(t *testing.T) {
 }
 
 func TestRangeSliderOverlapContinuousGrab(t *testing.T) {
-	low, high, changes := 20.0, 20.0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{
-			Label: "Budget", OnChange: func() { changes++ },
+	low := ui.NewSignal(20.0)
+	high := ui.NewSignal(20.0)
+	changes := 0
+	h := testkit.New(t, func() {
+		slider.RangeSlider(low, high, 0, 100, slider.Options{
+			Label:    "Budget",
+			OnChange: func() { changes++ },
 		})
-	}, 300, 100)
-	a := sliderAccess(t, tt, ui.RoleSlider, "Budget maximum")
+	}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
+	a := sliderAccess(t, h, ui.RoleSlider, "Budget maximum")
 	x, y := a.Bounds.X+a.Bounds.W*.75, a.Bounds.Y+a.Bounds.H/2
-	tt.Press(x, y)
-	tt.Move(x, y+3)
-	if low != 20 || high != 20 || changes != 0 {
-		t.Fatalf("off-center grab changed range: %g–%g, %d callbacks", low, high, changes)
+	pressXY(h, x, y)
+	moveXY(h, x, y+3)
+	if low.Peek() != 20 || high.Peek() != 20 || changes != 0 {
+		t.Fatalf("off-center grab changed range: %g–%g, %d callbacks", low.Peek(), high.Peek(), changes)
 	}
-	if a := sliderAccess(t, tt, ui.RoleSlider, "Budget maximum"); !a.Focused {
+	if a := sliderAccess(t, h, ui.RoleSlider, "Budget maximum"); !a.Focused {
 		t.Fatal("press did not retain native pointer focus while awaiting movement")
 	}
-	tt.Move(x-1, y)
-	if low >= 20 || high != 20 || changes != 1 {
-		t.Fatalf("first leftward move did not select low thumb: %g–%g, %d callbacks", low, high, changes)
+	moveXY(h, x-1, y)
+	if low.Peek() >= 20 || high.Peek() != 20 || changes != 1 {
+		t.Fatalf("first leftward move did not select low thumb: %g–%g, %d callbacks", low.Peek(), high.Peek(), changes)
 	}
-	tt.CancelPress()
-	low, high = 45, 85
-	tt.Frame()
-	tt.Move(x+5, y)
-	tt.Advance(time.Second)
-	if low != 45 || high != 85 || changes != 1 || tt.FramePending() {
+	h.CancelPress()
+	low.Set(45)
+	high.Set(85)
+	h.Frame()
+	moveXY(h, x+5, y)
+	h.Advance(time.Second)
+	if low.Peek() != 45 || high.Peek() != 85 || changes != 1 || framePending(h) {
 		t.Fatalf("canceled capture interfered with host values or settling: %g–%g, callbacks=%d, pending=%t",
-			low, high, changes, tt.FramePending())
+			low.Peek(), high.Peek(), changes, framePending(h))
 	}
-	if !sliderAccess(t, tt, ui.RoleSlider, "Budget minimum").Focused {
+	if !sliderAccess(t, h, ui.RoleSlider, "Budget minimum").Focused {
 		t.Fatal("cancel or external value update moved the selected thumb's focus")
 	}
-	low, high = 20, 20
-	tt.Frame()
-	tt.Press(x, y)
-	tt.Release(x+1, y)
-	if low != 20 || high <= 20 || changes != 2 {
-		t.Fatalf("new gesture did not select high on release: %g–%g, %d callbacks", low, high, changes)
+	low.Set(20)
+	high.Set(20)
+	h.Frame()
+	pressXY(h, x, y)
+	releaseXY(h, x+1, y)
+	if low.Peek() != 20 || high.Peek() <= 20 || changes != 2 {
+		t.Fatalf("new gesture did not select high on release: %g–%g, %d callbacks", low.Peek(), high.Peek(), changes)
 	}
 }

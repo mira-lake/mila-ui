@@ -3,26 +3,24 @@ package slider
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
-type basicReasoningPixelKey struct{}
-
 // basicReasoningPixelField binds slidercore.BasicPixelField to MyGo painting,
 // visibility culling, and ambient frame pacing.
 type basicReasoningPixelField struct {
 	core      slidercore.BasicPixelField
-	baseInk   ui.Color
-	litInk    ui.Color
+	baseInk   s.Color
+	litInk    s.Color
 	intensity float32
 	maxAlpha  float32
-	disabled  bool // Sampled from the completed track.
 }
 
-func basicPixelPalette(light, flatResting bool, secondary, primary, disabledInk ui.Color, disabled bool) (baseInk, litInk ui.Color, intensity, maxAlpha float32) {
+func basicPixelPalette(light, flatResting bool, secondary, primary, disabledInk s.Color, disabled bool) (baseInk, litInk s.Color, intensity, maxAlpha float32) {
 	if disabled {
 		return disabledInk, disabledInk, 0.45, 0.18
 	}
@@ -36,17 +34,14 @@ func basicPixelPalette(light, flatResting bool, secondary, primary, disabledInk 
 	}
 }
 
-// prepare updates host-owned state during element build so repainting only
-// touches local field state.
 func (f *basicReasoningPixelField) prepare(
 	now time.Time,
-	el ui.Element,
 	hasSelection, atMax, still, rtl bool,
+	over bool,
+	px, py float32,
 ) {
-	var px, py float32
-	var over bool
-	if hasSelection && !still && atMax {
-		px, py, over = el.PointerPosition()
+	if !hasSelection || still || !atMax {
+		over, px, py = false, 0, 0
 	}
 	f.core.Prepare(now, hasSelection, atMax, still, rtl, over, px, py, slidercore.BasicPixelPrepareOptions{})
 }
@@ -57,18 +52,21 @@ func (f *basicReasoningPixelField) shouldPaint() bool {
 
 // paint advances and renders the neutral pixel field inside trackRect, clipped
 // to fillRect (caller already clips to trackRect with trackRadius).
-func (f *basicReasoningPixelField) paint(p *ui.Painter, trackRect, fillRect ui.Rect, controlTopY float32, paused bool, pace motion.FramePace) {
+func (f *basicReasoningPixelField) paint(p *ui.Painter, pacer *ambientPacer, trackRect, fillRect ui.Rect, controlTopY float32, paused bool, pace motion.FramePace) {
 	coreTrack, coreFill := toCoreRect(trackRect), toCoreRect(fillRect)
 	if !slidercore.ValidPixelRects(coreTrack, coreFill) {
+		pacer.stop()
 		return
 	}
 	now := p.Now()
 	if !f.core.AdvanceExitFade(now) {
+		pacer.stop()
 		return
 	}
 	// Cull against the actual filled region so exposing only the unfilled track
 	// cannot keep a fading or hidden pixel field scheduling frames.
 	if !paintutil.VisibleOverlap(fillRect, p.Visible()) {
+		pacer.stop()
 		return
 	}
 	res := f.core.Step(now, coreTrack, coreFill, controlTopY, paused)
@@ -76,7 +74,9 @@ func (f *basicReasoningPixelField) paint(p *ui.Painter, trackRect, fillRect ui.R
 		f.draw(p, trackRect, fillRect, res.Fade, res.LitFade)
 	}
 	if res.RequestFrame {
-		motion.RequestFrame(p, pace)
+		pacer.request(p, pace)
+	} else {
+		pacer.stop()
 	}
 }
 

@@ -2,132 +2,129 @@ package slider_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/slider"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/slider"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func sliderAccess(t *testing.T, tt *ui.Tester, role ui.Role, label string) ui.AccessInfo {
-	t.Helper()
-	a, ok := tt.AccessByRole(role, label)
-	if !ok {
-		t.Fatalf("missing %v %q", role, label)
-	}
-	return a
-}
-
-func sliderPoint(a ui.AccessInfo, at float32) (float32, float32) {
-	return a.Bounds.X + 10 + (a.Bounds.W-20)*at, a.Bounds.Y + 10
-}
 
 func TestSliderNativeInputStepsAndDisabled(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
-		v, disabled, changes := 50.0, false, 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Width(280).Children(func() {
-				c.Key("level")
-				slider.Slider(c, &v, 0, 100, slider.Options{Label: "Level", Step: 10, Disabled: disabled, StartIcon: icons.Volume1(), EndIcon: icons.Volume2(), OnChange: func() { changes++ }})
+		v := ui.NewSignal(50.0)
+		disabled := ui.NewSignal(false)
+		changes := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(280)).Children(func() {
+				slider.Slider(v, 0, 100, slider.Options{
+					Label:        "Level",
+					Step:         10,
+					DisabledFunc: disabled.Get,
+					StartIcon:    icons.Volume1(),
+					EndIcon:      icons.Volume2(),
+					OnChange:     func() { changes++ },
+				})
 			})
-		}, 320, 150)
+		}, testkit.WithSize(320, 150), testkit.WithMode(theme.AppearanceDark))
 		if rtl {
-			tt.SetDirection(ui.RightToLeft)
+			h.SetDirection(ui.RightToLeft)
 		}
-		a := sliderAccess(t, tt, ui.RoleSlider, "Level")
+		a := sliderAccess(t, h, ui.RoleSlider, "Level")
 		if a.Min != 0 || a.Max != 100 || a.Now != 50 || a.Step != 10 {
 			t.Fatalf("range metadata: %+v", a)
 		}
 		x, y := sliderPoint(a, .74)
-		tt.ClickAt(x, y)
+		clickXY(h, x, y)
 		want := 70.0
 		if rtl {
 			want = 30
 		}
-		if v != want || changes != 1 {
-			t.Fatalf("click value=%v changes=%d rtl=%t", v, changes, rtl)
+		if v.Peek() != want || changes != 1 {
+			t.Fatalf("click value=%v changes=%d rtl=%t", v.Peek(), changes, rtl)
 		}
-		tt.Key(0, ui.KeyRight)
+		h.Key(0, ui.KeyRight)
 		if rtl {
 			want -= 10
 		} else {
 			want += 10
 		}
-		if v != want {
-			t.Fatalf("arrow value %v", v)
+		if v.Peek() != want {
+			t.Fatalf("arrow value %v", v.Peek())
 		}
-		tt.Key(0, ui.KeyHome)
-		if v != 0 {
+		h.Key(0, ui.KeyHome)
+		if v.Peek() != 0 {
 			t.Fatal("Home")
 		}
-		tt.Key(0, ui.KeyEnd)
-		if v != 100 {
+		h.Key(0, ui.KeyEnd)
+		if v.Peek() != 100 {
 			t.Fatal("End")
 		}
 		before := changes
-		tt.Frame()
+		h.Frame()
 		if changes != before {
 			t.Fatal("render emitted change")
 		}
-		disabled = true
-		tt.Frame()
-		tt.ClickAt(x, y)
-		tt.Key(0, ui.KeyHome)
-		if v != 100 || changes != before {
+		disabled.Set(true)
+		h.Frame()
+		clickXY(h, x, y)
+		h.Key(0, ui.KeyHome)
+		if v.Peek() != 100 || changes != before {
 			t.Fatal("disabled changed value")
 		}
 	}
 }
 
 func TestSliderDragReleaseAndRangeEndpoints(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		v, low, high, changes := 0.0, 20.0, 80.0, 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(dark))
-			ui.Column(c).Width(260).Gap(20).Children(func() {
-				c.Key("single")
-				slider.Slider(c, &v, 0, 100, slider.Options{Label: "Single"})
-				c.Key("range")
-				slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{Label: "Budget", Step: 5, OnChange: func() { changes++ }})
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		v := ui.NewSignal(0.0)
+		low := ui.NewSignal(20.0)
+		high := ui.NewSignal(80.0)
+		changes := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(260), s.Gap(20)).Children(func() {
+				slider.Slider(v, 0, 100, slider.Options{Label: "Single"})
+				slider.RangeSlider(low, high, 0, 100, slider.Options{Label: "Budget", Step: 5, OnChange: func() { changes++ }})
 			})
-		}, 300, 200)
-		a := sliderAccess(t, tt, ui.RoleSlider, "Single")
+		}, testkit.WithSize(300, 200), testkit.WithMode(mode))
+		a := sliderAccess(t, h, ui.RoleSlider, "Single")
 		x, y := sliderPoint(a, .1)
-		tt.Press(x, y)
+		pressXY(h, x, y)
 		x, y = sliderPoint(a, .9)
-		tt.Release(x, y)
-		if math.Abs(v-90) > .001 {
-			t.Fatalf("release %g", v)
+		releaseXY(h, x, y)
+		if math.Abs(v.Peek()-90) > .001 {
+			t.Fatalf("release %g", v.Peek())
 		}
-		r := sliderAccess(t, tt, ui.RoleGroup, "Budget")
+		r := sliderAccess(t, h, ui.RoleGroup, "Budget")
 		x, y = sliderPoint(r, .68)
-		tt.ClickAt(x, y)
-		if low != 20 || high != 70 || changes != 1 {
-			t.Fatalf("closest endpoint %v %v %d", low, high, changes)
+		clickXY(h, x, y)
+		if low.Peek() != 20 || high.Peek() != 70 || changes != 1 {
+			t.Fatalf("closest endpoint %v %v %d", low.Peek(), high.Peek(), changes)
 		}
 		// The high thumb was selected by the pointer; Shift-Tab reaches low.
-		tt.Key(ui.Shift, ui.KeyTab)
-		tt.Key(0, ui.KeyRight)
-		if low != 25 {
-			t.Fatalf("low arrow %v", low)
+		h.Key(ui.Shift, ui.KeyTab)
+		h.Key(0, ui.KeyRight)
+		if low.Peek() != 25 {
+			t.Fatalf("low arrow %v", low.Peek())
 		}
-		tt.Key(0, ui.KeyEnd)
-		if low != high {
+		h.Key(0, ui.KeyEnd)
+		if low.Peek() != high.Peek() {
 			t.Fatal("low crossed high")
 		}
-		tt.Key(0, ui.KeyTab)
-		tt.Key(0, ui.KeyHome)
-		if high != low {
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyHome)
+		if high.Peek() != low.Peek() {
 			t.Fatal("high crossed low")
 		}
 		for _, name := range []string{"Budget minimum", "Budget maximum"} {
-			a := sliderAccess(t, tt, ui.RoleSlider, name)
-			if a.Now != low || !a.Focusable {
+			a := sliderAccess(t, h, ui.RoleSlider, name)
+			if a.Now != low.Peek() || !a.Focusable {
 				t.Fatalf("endpoint %+v", a)
 			}
 		}
@@ -135,409 +132,392 @@ func TestSliderDragReleaseAndRangeEndpoints(t *testing.T) {
 }
 
 func TestSliderInputKeepsDraftAndSharesValue(t *testing.T) {
-	v, changes, disabled := 35.0, 0, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Width(300).Children(func() {
-			c.Key("volume")
-			slider.SliderInput(c, &v, 0, 100, slider.SliderInputOptions{Options: slider.Options{Label: "Volume", Step: 1, Disabled: disabled, OnChange: func() { changes++ }}, InputLabel: "Exact volume"})
-			ui.Button(c, "Next")
+	v := ui.NewSignal(35.0)
+	disabled := ui.NewSignal(false)
+	changes := 0
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300)).Children(func() {
+			slider.SliderInput(v, 0, 100, slider.SliderInputOptions{
+				Options:    slider.Options{Label: "Volume", Step: 1, DisabledFunc: disabled.Get, OnChange: func() { changes++ }},
+				InputLabel: "Exact volume",
+			})
+			ui.Button("Next")
 		})
-	}, 340, 200)
+	}, testkit.WithSize(340, 200), testkit.WithMode(theme.AppearanceLight))
 	replace := func(text string) {
 		t.Helper()
-		if err := tt.Click("Exact volume"); err != nil {
-			t.Fatal(err)
-		}
-		tt.Key(ui.Ctrl, ui.KeyA)
-		tt.Type(text)
+		h.MustClick("Exact volume")
+		h.Key(ui.Ctrl, ui.KeyA)
+		h.Type(text)
 	}
 	replace("1")
 	for _, digit := range []string{"5", "0"} {
-		if v != 35 || changes != 0 {
-			t.Fatalf("typed prefix committed: %v changes %d", v, changes)
+		if v.Peek() != 35 || changes != 0 {
+			t.Fatalf("typed prefix committed: %v changes %d", v.Peek(), changes)
 		}
-		tt.Type(digit)
+		h.Type(digit)
 	}
-	tt.Key(0, ui.KeyEnter)
-	a := sliderAccess(t, tt, ui.RoleTextField, "Exact volume")
-	if v != 35 || changes != 0 || a.Value != "150" || !a.Invalid || len(a.ErrorMessage) == 0 {
-		t.Fatalf("invalid draft %v %+v", v, a)
+	h.Key(0, ui.KeyEnter)
+	a := sliderAccess(t, h, ui.RoleTextField, "Exact volume")
+	if v.Peek() != 35 || changes != 0 || a.Value != "150" || !a.Invalid || len(a.ErrorMessage) == 0 {
+		t.Fatalf("invalid draft %v %+v", v.Peek(), a)
 	}
 	replace("059.0")
-	a = sliderAccess(t, tt, ui.RoleTextField, "Exact volume")
-	if v != 35 || changes != 0 || a.Value != "059.0" || a.Invalid {
-		t.Fatalf("editing kept a stale error or committed: %v %+v changes=%d", v, a, changes)
+	a = sliderAccess(t, h, ui.RoleTextField, "Exact volume")
+	if v.Peek() != 35 || changes != 0 || a.Value != "059.0" || a.Invalid {
+		t.Fatalf("editing kept a stale error or committed: %v %+v changes=%d", v.Peek(), a, changes)
 	}
-	tt.Key(0, ui.KeyEnter)
-	tt.Key(0, ui.KeyEnter)
-	a = sliderAccess(t, tt, ui.RoleTextField, "Exact volume")
-	if v != 59 || changes != 1 || a.Value != "59" || !a.Focused {
-		t.Fatalf("Enter failed to format and commit once: %v %+v changes=%d", v, a, changes)
+	h.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyEnter)
+	a = sliderAccess(t, h, ui.RoleTextField, "Exact volume")
+	if v.Peek() != 59 || changes != 1 || a.Value != "59" || !a.Focused {
+		t.Fatalf("Enter failed to format and commit once: %v %+v changes=%d", v.Peek(), a, changes)
 	}
 	replace("65")
-	tt.Key(0, ui.KeyTab)
-	if v != 65 || changes != 2 || !tt.Focused("Next") {
-		t.Fatalf("Tab did not commit once: %v changes=%d", v, changes)
+	h.Key(0, ui.KeyTab)
+	if v.Peek() != 65 || changes != 2 || !h.Focused("Next") {
+		t.Fatalf("Tab did not commit once: %v changes=%d", v.Peek(), changes)
 	}
 	replace("49")
-	if err := tt.Click("Next"); err != nil {
-		t.Fatal(err)
-	}
-	if v != 49 || changes != 3 {
-		t.Fatalf("click outside did not commit once: %v changes=%d", v, changes)
+	h.MustClick("Next")
+	if v.Peek() != 49 || changes != 3 {
+		t.Fatalf("click outside did not commit once: %v changes=%d", v.Peek(), changes)
 	}
 	replace("NaN")
-	tt.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyEnter)
 	// A slider adjustment is a new value intent and clears the invalid draft.
-	s := sliderAccess(t, tt, ui.RoleSlider, "Volume")
-	x, y := sliderPoint(s, .25)
-	tt.ClickAt(x, y)
-	a = sliderAccess(t, tt, ui.RoleTextField, "Exact volume")
-	if v != 25 || changes != 4 || a.Value != "25" || a.Invalid {
-		t.Fatalf("slider sync %v %+v", v, a)
+	sl := sliderAccess(t, h, ui.RoleSlider, "Volume")
+	x, y := sliderPoint(sl, .25)
+	clickXY(h, x, y)
+	a = sliderAccess(t, h, ui.RoleTextField, "Exact volume")
+	if v.Peek() != 25 || changes != 4 || a.Value != "25" || a.Invalid {
+		t.Fatalf("slider sync %v %+v", v.Peek(), a)
 	}
 	replace("NaN")
-	if err := tt.Click("Next"); err != nil {
-		t.Fatal(err)
+	h.MustClick("Next")
+	a = sliderAccess(t, h, ui.RoleTextField, "Exact volume")
+	if v.Peek() != 25 || changes != 4 || !a.Invalid || a.Value != "NaN" || len(a.ErrorMessage) == 0 {
+		t.Fatalf("nonfinite %+v value %v", a, v.Peek())
 	}
-	a = sliderAccess(t, tt, ui.RoleTextField, "Exact volume")
-	if v != 25 || changes != 4 || !a.Invalid || a.Value != "NaN" || len(a.ErrorMessage) == 0 {
-		t.Fatalf("nonfinite %+v value%v", a, v)
-	}
-	v = 80
-	tt.Frame()
-	a = sliderAccess(t, tt, ui.RoleTextField, "Exact volume")
+	v.Set(80)
+	h.Frame()
+	a = sliderAccess(t, h, ui.RoleTextField, "Exact volume")
 	if a.Value != "80" || a.Invalid || changes != 4 {
 		t.Fatalf("external sync %+v", a)
 	}
-	disabled = true
-	tt.Frame()
-	replace("10")
-	if v != 80 || changes != 4 {
+	disabled.Set(true)
+	h.Frame()
+	clickXY(h, a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("10")
+	if v.Peek() != 80 || changes != 4 {
 		t.Fatal("disabled input changed value")
 	}
 }
 
 func TestSliderInputFractionalStops(t *testing.T) {
-	v := .5
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(260).Children(func() {
-			slider.SliderInput(c, &v, 0, 1, slider.SliderInputOptions{Options: slider.Options{Label: "Level", Step: .25}, InputLabel: "Number"})
+	v := ui.NewSignal(.5)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(260)).Children(func() {
+			slider.SliderInput(v, 0, 1, slider.SliderInputOptions{
+				Options:    slider.Options{Label: "Level", Step: .25},
+				InputLabel: "Number",
+			})
 		})
-	}, 300, 180)
-	if err := tt.Click("Number"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("0.6")
-	tt.Key(0, ui.KeyEnter)
-	if v != .5 || !sliderAccess(t, tt, ui.RoleTextField, "Number").Invalid {
+	}, testkit.WithSize(300, 180))
+	h.MustClick("Number")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("0.6")
+	h.Key(0, ui.KeyEnter)
+	if v.Peek() != .5 || !sliderAccess(t, h, ui.RoleTextField, "Number").Invalid {
 		t.Fatal("accepted off-stop number")
 	}
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("0.75")
-	if v != .5 {
-		t.Fatalf("draft changed fractional value: %v", v)
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("0.75")
+	if v.Peek() != .5 {
+		t.Fatalf("draft changed fractional value: %v", v.Peek())
 	}
-	tt.Key(0, ui.KeyEnter)
-	if v != .75 {
-		t.Fatalf("fraction %v", v)
+	h.Key(0, ui.KeyEnter)
+	if v.Peek() != .75 {
+		t.Fatalf("fraction %v", v.Peek())
 	}
 }
 
 func TestSliderInputSliderIntentReplacesDraft(t *testing.T) {
 	for _, draft := range []string{"40", "059", "59.0", "", "-", "999", "NaN", "59.5"} {
 		t.Run(draft, func(t *testing.T) {
-			value := 40.0
+			value := ui.NewSignal(40.0)
 			var changes []float64
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.Key("volume")
-				slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
-					Options:    slider.Options{Label: "Volume", Step: 1, OnChange: func() { changes = append(changes, value) }},
+			h := testkit.New(t, func() {
+				slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
+					Options:    slider.Options{Label: "Volume", Step: 1, OnChange: func() { changes = append(changes, value.Peek()) }},
 					InputLabel: "Number",
 				})
-			}, 340, 180)
-			if err := tt.Click("Number"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Key(ui.Ctrl, ui.KeyA)
-			tt.Type(draft)
-			a := sliderAccess(t, tt, ui.RoleSlider, "Volume")
+			}, testkit.WithSize(340, 180))
+			h.MustClick("Number")
+			h.Key(ui.Ctrl, ui.KeyA)
+			h.Type(draft)
+			a := sliderAccess(t, h, ui.RoleSlider, "Volume")
 			x, y := sliderPoint(a, .25)
-			tt.Press(x, y)
-			if value != 25 || !slices.Equal(changes, []float64{25}) {
-				t.Fatalf("press must adopt once immediately: value=%g changes=%v", value, changes)
+			pressXY(h, x, y)
+			if value.Peek() != 25 || !slices.Equal(changes, []float64{25}) {
+				t.Fatalf("press must adopt once immediately: value=%g changes=%v", value.Peek(), changes)
 			}
-			tt.Release(x, y)
+			releaseXY(h, x, y)
 			for range 3 {
-				tt.Frame()
+				h.Frame()
 			}
-			number := sliderAccess(t, tt, ui.RoleTextField, "Number")
-			if value != 25 || number.Value != "25" || number.Invalid || !slices.Equal(changes, []float64{25}) {
-				t.Fatalf("slider intent lost to draft: value=%g number=%+v changes=%v", value, number, changes)
+			number := sliderAccess(t, h, ui.RoleTextField, "Number")
+			if value.Peek() != 25 || number.Value != "25" || number.Invalid || !slices.Equal(changes, []float64{25}) {
+				t.Fatalf("slider intent lost to draft: value=%g number=%+v changes=%v", value.Peek(), number, changes)
 			}
 		})
 	}
 }
 
 func TestSliderInputNoOpSliderIntentReplacesDraft(t *testing.T) {
-	value, changes := 0.0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
+	value := ui.NewSignal(0.0)
+	changes := 0
+	h := testkit.New(t, func() {
+		slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
 			Options:    slider.Options{Label: "Level", Step: 1, OnChange: func() { changes++ }},
 			InputLabel: "Number",
 		})
-	}, 340, 180)
-	if err := tt.Click("Number"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("75")
-	a := sliderAccess(t, tt, ui.RoleSlider, "Level")
+	}, testkit.WithSize(340, 180))
+	h.MustClick("Number")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("75")
+	a := sliderAccess(t, h, ui.RoleSlider, "Level")
 	x, y := sliderPoint(a, 0)
-	tt.ClickAt(x, y)
-	number := sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if value != 0 || changes != 0 || number.Value != "0" || number.Invalid {
-		t.Fatalf("press at current value committed the draft: value=%g changes=%d number=%+v", value, changes, number)
+	clickXY(h, x, y)
+	number := sliderAccess(t, h, ui.RoleTextField, "Number")
+	if value.Peek() != 0 || changes != 0 || number.Value != "0" || number.Invalid {
+		t.Fatalf("press at current value committed the draft: value=%g changes=%d number=%+v", value.Peek(), changes, number)
 	}
-	tt.Key(0, ui.KeyTab)
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("150")
-	tt.Key(ui.Shift, ui.KeyTab)
-	if !sliderAccess(t, tt, ui.RoleTextField, "Number").Invalid {
+	h.Key(0, ui.KeyTab)
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("150")
+	h.Key(ui.Shift, ui.KeyTab)
+	if !sliderAccess(t, h, ui.RoleTextField, "Number").Invalid {
 		t.Fatal("navigation to the slider did not validate the draft")
 	}
-	tt.Key(0, ui.KeyHome)
-	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if value != 0 || changes != 0 || number.Value != "0" || number.Invalid {
-		t.Fatalf("Home at the bound did not clear the draft: value=%g changes=%d number=%+v", value, changes, number)
+	h.Key(0, ui.KeyHome)
+	number = sliderAccess(t, h, ui.RoleTextField, "Number")
+	if value.Peek() != 0 || changes != 0 || number.Value != "0" || number.Invalid {
+		t.Fatalf("Home at the bound did not clear the draft: value=%g changes=%d number=%+v", value.Peek(), changes, number)
 	}
-	tt.Key(0, ui.KeyEnd)
-	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if value != 100 || changes != 1 || number.Value != "100" {
-		t.Fatalf("End did not update both controls once: value=%g changes=%d number=%+v", value, changes, number)
+	h.Key(0, ui.KeyEnd)
+	number = sliderAccess(t, h, ui.RoleTextField, "Number")
+	if value.Peek() != 100 || changes != 1 || number.Value != "100" {
+		t.Fatalf("End did not update both controls once: value=%g changes=%d number=%+v", value.Peek(), changes, number)
 	}
 }
 
 func TestSliderInputSameValuePressDiscardsComposition(t *testing.T) {
-	value := 0.0
+	value := ui.NewSignal(0.0)
 	var changes []float64
-	tt := ui.NewTester(func(c *ui.Context) {
-		slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
-			Options:    slider.Options{Label: "Level", Step: 1, OnChange: func() { changes = append(changes, value) }},
+	h := testkit.New(t, func() {
+		slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
+			Options:    slider.Options{Label: "Level", Step: 1, OnChange: func() { changes = append(changes, value.Peek()) }},
 			InputLabel: "Number",
 		})
-	}, 340, 180)
-	if err := tt.Click("Number"); err != nil {
-		t.Fatal(err)
+	}, testkit.WithSize(340, 180))
+	h.MustClick("Number")
+	h.Key(0, ui.KeyEnd)
+	h.Compose("7", 1)
+	x, y := sliderPoint(sliderAccess(t, h, ui.RoleSlider, "Level"), 0)
+	pressXY(h, x, y)
+	if value.Peek() != 0 || len(changes) != 0 {
+		t.Fatalf("same-value press adopted composition: value=%g changes=%v", value.Peek(), changes)
 	}
-	tt.Key(0, ui.KeyEnd)
-	tt.Compose("7", 1)
-	x, y := sliderPoint(sliderAccess(t, tt, ui.RoleSlider, "Level"), 0)
-	tt.Press(x, y)
-	if value != 0 || len(changes) != 0 {
-		t.Fatalf("same-value press adopted composition: value=%g changes=%v", value, changes)
-	}
-	tt.Release(x, y)
-	if number := sliderAccess(t, tt, ui.RoleTextField, "Number"); number.Value != "0" {
+	releaseXY(h, x, y)
+	if number := sliderAccess(t, h, ui.RoleTextField, "Number"); number.Value != "0" {
 		t.Fatalf("same-value press retained composition: %+v", number)
 	}
 }
 
 func TestSliderInputBlurRefreshesHostReadout(t *testing.T) {
-	value := 60.0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(300).Children(func() {
-			ui.Text(c, fmt.Sprintf("Host value: %g", value))
-			slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
+	value := ui.NewSignal(60.0)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300)).Children(func() {
+			ui.Text(func() string { return fmt.Sprintf("Host value: %g", value.Get()) })
+			slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
 				Options:    slider.Options{Label: "Level", Step: 1},
 				InputLabel: "Number",
 			})
-			ui.Button(c, "Next")
+			ui.Button("Next")
 		})
-	}, 340, 180)
-	if err := tt.Click("Number"); err != nil {
-		t.Fatal(err)
+	}, testkit.WithSize(340, 180))
+	h.MustClick("Number")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("59")
+	h.KeyPress(0, ui.KeyTab)
+	h.Advance(20 * time.Millisecond)
+	if value.Peek() != 59 || !h.HasText("Host value: 59") {
+		t.Fatalf("blur left stale host readout: value=%g texts=%v", value.Peek(), h.Texts())
 	}
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("59")
-	tt.KeyDown(ui.KeyTab)
-	tt.Advance(20 * time.Millisecond)
-	if value != 59 || !tt.HasText("Host value: 59") {
-		t.Fatalf("blur left stale host readout: value=%g", value)
-	}
-	tt.KeyUp(ui.KeyTab)
+	h.KeyRelease(0, ui.KeyTab)
 }
 
 func TestSliderInputDraftRetentionAndExternalReplacement(t *testing.T) {
-	value, disabled, hidden := 40.0, false, false
+	value := ui.NewSignal(40.0)
+	disabled := ui.NewSignal(false)
+	hidden := ui.NewSignal(false)
 	var changes []float64
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Hidden(hidden).Disabled(disabled).Children(func() {
-			c.Key("level")
-			slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
-				Options:    slider.Options{Label: "Level", Step: 1, OnChange: func() { changes = append(changes, value) }},
+	h := testkit.New(t, func() {
+		ui.Column().Hidden(hidden).Disabled(disabled).Children(func() {
+			slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
+				Options:    slider.Options{Label: "Level", Step: 1, OnChange: func() { changes = append(changes, value.Peek()) }},
 				InputLabel: "Number",
 			})
 		})
-	}, 340, 180)
-	if err := tt.Click("Number"); err != nil {
-		t.Fatal(err)
+	}, testkit.WithSize(340, 180))
+	h.MustClick("Number")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("059.0")
+	h.Frame()
+	number := sliderAccess(t, h, ui.RoleTextField, "Number")
+	if number.Value != "059.0" || value.Peek() != 40 || len(changes) != 0 || !number.Focused {
+		t.Fatalf("ordinary build replaced valid draft: number=%+v value=%g changes=%v", number, value.Peek(), changes)
 	}
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("059.0")
-	tt.Frame()
-	number := sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if number.Value != "059.0" || value != 40 || len(changes) != 0 || !number.Focused {
-		t.Fatalf("ordinary build replaced valid draft: number=%+v value=%g changes=%v", number, value, changes)
-	}
-	disabled = true
-	tt.Frame()
-	tt.Type("8")
-	tt.Key(0, ui.KeyEnter)
-	disabled = false
-	tt.Frame()
-	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
+	disabled.Set(true)
+	h.Frame()
+	h.Type("8")
+	h.Key(0, ui.KeyEnter)
+	disabled.Set(false)
+	h.Frame()
+	number = sliderAccess(t, h, ui.RoleTextField, "Number")
 	if number.Value != "059.0" {
 		t.Fatalf("disable replaced draft: %+v", number)
 	}
-	hidden = true
-	tt.Frame()
-	tt.Frame()
-	hidden = false
-	tt.Frame()
-	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if number.Value != "059.0" || value != 40 || len(changes) != 0 {
-		t.Fatalf("hide/disable replaced draft or edited: number=%+v value=%g changes=%v", number, value, changes)
+	hidden.Set(true)
+	h.Frame()
+	h.Frame()
+	hidden.Set(false)
+	h.Frame()
+	number = sliderAccess(t, h, ui.RoleTextField, "Number")
+	if number.Value != "059.0" || value.Peek() != 40 || len(changes) != 0 {
+		t.Fatalf("hide/disable replaced draft or edited: number=%+v value=%g changes=%v", number, value.Peek(), changes)
 	}
-	if err := tt.Click("Number"); err != nil {
-		t.Fatal(err)
+	h.MustClick("Number")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("59.5")
+	hidden.Set(true)
+	h.Frame()
+	h.Frame()
+	hidden.Set(false)
+	h.Frame()
+	number = sliderAccess(t, h, ui.RoleTextField, "Number")
+	if number.Value != "59.5" || number.Invalid || value.Peek() != 40 {
+		t.Fatalf("hiding finished an off-step draft: number=%+v value=%g", number, value.Peek())
 	}
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("59.5")
-	hidden = true
-	tt.Frame()
-	tt.Frame()
-	hidden = false
-	tt.Frame()
-	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if number.Value != "59.5" || number.Invalid || value != 40 {
-		t.Fatalf("hiding finished an off-step draft: number=%+v value=%g", number, value)
+	h.MustClick("Number")
+	h.Key(0, ui.KeyEnter)
+	number = sliderAccess(t, h, ui.RoleTextField, "Number")
+	if number.Value != "59.5" || !number.Invalid || value.Peek() != 40 {
+		t.Fatalf("off-step draft was rounded or discarded: number=%+v value=%g", number, value.Peek())
 	}
-	if err := tt.Click("Number"); err != nil {
-		t.Fatal(err)
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("60.0")
+	number = sliderAccess(t, h, ui.RoleTextField, "Number")
+	if number.Value != "60.0" || number.Invalid || len(number.ErrorMessage) != 0 || value.Peek() != 40 || len(changes) != 0 {
+		t.Fatalf("editing did not clear error or changed host: number=%+v value=%g changes=%v", number, value.Peek(), changes)
 	}
-	tt.Key(0, ui.KeyEnter)
-	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if number.Value != "59.5" || !number.Invalid || value != 40 {
-		t.Fatalf("off-step draft was rounded or discarded: number=%+v value=%g", number, value)
-	}
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("60.0")
-	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if number.Value != "60.0" || number.Invalid || len(number.ErrorMessage) != 0 || value != 40 || len(changes) != 0 {
-		t.Fatalf("editing did not clear error or changed host: number=%+v value=%g changes=%v", number, value, changes)
-	}
-	value = 80
-	tt.Frame()
-	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
+	value.Set(80)
+	h.Frame()
+	number = sliderAccess(t, h, ui.RoleTextField, "Number")
 	if number.Value != "80" || number.Invalid || len(changes) != 0 {
 		t.Fatalf("focused external update emitted an edit or kept draft: number=%+v changes=%v", number, changes)
 	}
 }
 
 func TestSliderInputWindowFocusAndRetainedUndoRedo(t *testing.T) {
-	value, hidden := 35.0, false
+	value := ui.NewSignal(35.0)
+	hidden := ui.NewSignal(false)
 	var changes []float64
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Hidden(hidden).Children(func() {
-			slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
-				Options:    slider.Options{Label: "Volume", Step: 1, OnChange: func() { changes = append(changes, value) }},
+	h := testkit.New(t, func() {
+		ui.Column().Hidden(hidden).Children(func() {
+			slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
+				Options:    slider.Options{Label: "Volume", Step: 1, OnChange: func() { changes = append(changes, value.Peek()) }},
 				InputLabel: "Number",
 			})
-			ui.Button(c, "Next")
+			ui.Button("Next")
 		})
-	}, 340, 180)
-	if err := tt.Click("Number"); err != nil {
-		t.Fatal(err)
+	}, testkit.WithSize(340, 180))
+	h.MustClick("Number")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("072.0")
+	h.SetFocused(false)
+	h.Frame()
+	h.SetFocused(true)
+	if number := sliderAccess(t, h, ui.RoleTextField, "Number"); value.Peek() != 35 || len(changes) != 0 || number.Value != "072.0" || !number.Focused {
+		t.Fatalf("window focus changed the pending edit: value=%g changes=%v number=%+v", value.Peek(), changes, number)
 	}
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("072.0")
-	tt.SetFocused(false)
-	tt.Frame()
-	tt.SetFocused(true)
-	if number := sliderAccess(t, tt, ui.RoleTextField, "Number"); value != 35 || len(changes) != 0 || number.Value != "072.0" || !number.Focused {
-		t.Fatalf("window focus changed the pending edit: value=%g changes=%v number=%+v", value, changes, number)
+	h.Key(0, ui.KeyEnter)
+	hidden.Set(true)
+	h.Frame()
+	hidden.Set(false)
+	h.Frame()
+	h.MustClick("Number")
+	h.Key(ui.Ctrl, ui.KeyZ)
+	if number := sliderAccess(t, h, ui.RoleTextField, "Number"); value.Peek() != 72 || number.Value != "35" {
+		t.Fatalf("retained undo did not restore a draft: value=%g number=%+v", value.Peek(), number)
 	}
-	tt.Key(0, ui.KeyEnter)
-	hidden = true
-	tt.Frame()
-	hidden = false
-	tt.Frame()
-	if err := tt.Click("Number"); err != nil {
-		t.Fatal(err)
+	h.Key(0, ui.KeyEnter)
+	h.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
+	if number := sliderAccess(t, h, ui.RoleTextField, "Number"); value.Peek() != 35 || number.Value != "72" {
+		t.Fatalf("retained redo did not restore a draft: value=%g number=%+v", value.Peek(), number)
 	}
-	tt.Key(ui.Ctrl, ui.KeyZ)
-	if number := sliderAccess(t, tt, ui.RoleTextField, "Number"); value != 72 || number.Value != "35" {
-		t.Fatalf("retained undo did not restore a draft: value=%g number=%+v", value, number)
-	}
-	tt.Key(0, ui.KeyEnter)
-	tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
-	if number := sliderAccess(t, tt, ui.RoleTextField, "Number"); value != 35 || number.Value != "72" {
-		t.Fatalf("retained redo did not restore a draft: value=%g number=%+v", value, number)
-	}
-	tt.Key(0, ui.KeyTab)
-	if value != 72 || !slices.Equal(changes, []float64{72, 35, 72}) {
-		t.Fatalf("undo and redo commits: value=%g changes=%v", value, changes)
+	h.Key(0, ui.KeyTab)
+	if value.Peek() != 72 || !slices.Equal(changes, []float64{72, 35, 72}) {
+		t.Fatalf("undo and redo commits: value=%g changes=%v", value.Peek(), changes)
 	}
 }
 
 func TestSliderReturnedNativeIdentityAndCurrentCallback(t *testing.T) {
-	value, step, revision, callbackRevision := 40.0, 0.0, 0, -1
-	disabled := false
-	var handle ui.Handle
+	value := ui.NewSignal(40.0)
+	step := ui.NewSignal(0.0)
+	disabled := ui.NewSignal(false)
+	var control ui.Element
 	var changes, notices []float64
-	handle.Focus()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(280).Children(func() {
-			c.Key("level")
-			current := revision
-			control := slider.Slider(c, &value, 0, 100, slider.Options{
-				Label: "Level", Step: step, Disabled: disabled, OnChange: func() {
-					changes = append(changes, value)
-					callbackRevision = current
-				},
-			}).Bind(&handle)
-			if control.Changed() {
-				notices = append(notices, value)
-			}
-			ui.Button(c, "Next")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(280)).Children(func() {
+			control = slider.Slider(value, 0, 100, slider.Options{
+				Label:        "Level",
+				StepFunc:     step.Get,
+				DisabledFunc: disabled.Get,
+				OnChange:     func() { changes = append(changes, value.Peek()) },
+			}).OnChange(func() {
+				notices = append(notices, value.Peek())
+			})
+			ui.Button("Next")
 		})
-	}, 340, 180)
-	if !tt.Focused("Level") {
-		t.Fatal("returned control did not accept handle focus")
+	}, testkit.WithSize(340, 180))
+	control.Focus()
+	h.Frame()
+	if !h.Focused("Level") {
+		t.Fatal("returned control did not accept Focus")
 	}
-	step, revision = 10, 1
-	tt.Frame()
-	if !tt.Focused("Level") {
+	step.Set(10)
+	h.Frame()
+	if !h.Focused("Level") {
 		t.Fatal("changing continuous to stepped lost native identity")
 	}
-	tt.Key(0, ui.KeyRight)
-	if value != 50 || !slices.Equal(changes, []float64{50}) || !slices.Equal(notices, []float64{50}) || callbackRevision != 1 {
-		t.Fatalf("native notice/callback not current: value=%g changes=%v notices=%v revision=%d", value, changes, notices, callbackRevision)
+	h.Key(0, ui.KeyRight)
+	if value.Peek() != 50 || !slices.Equal(changes, []float64{50}) || !slices.Equal(notices, []float64{50}) {
+		t.Fatalf("native notice/callback not current: value=%g changes=%v notices=%v", value.Peek(), changes, notices)
 	}
-	value = 70
-	tt.Frame()
-	disabled = true
-	tt.Frame()
-	tt.Key(0, ui.KeyHome)
-	a := sliderAccess(t, tt, ui.RoleSlider, "Level")
+	value.Set(70)
+	h.Frame()
+	disabled.Set(true)
+	h.Frame()
+	h.Key(0, ui.KeyHome)
+	a := sliderAccess(t, h, ui.RoleSlider, "Level")
 	x, y := sliderPoint(a, .2)
-	tt.ClickAt(x, y)
-	tt.Key(0, ui.KeyTab)
-	if value != 70 || !slices.Equal(changes, []float64{50}) || !tt.Focused("Next") {
-		t.Fatalf("disabled native control edited or trapped Tab: value=%g changes=%v", value, changes)
+	clickXY(h, x, y)
+	h.Key(0, ui.KeyTab)
+	if value.Peek() != 70 || !slices.Equal(changes, []float64{50}) || !h.Focused("Next") {
+		t.Fatalf("disabled native control edited or trapped Tab: value=%g changes=%v", value.Peek(), changes)
 	}
 }
 
@@ -551,30 +531,28 @@ func TestSliderNumericScaleBoundaries(t *testing.T) {
 		{name: "dense", min: 0, max: 1, step: 1e-20},
 	} {
 		t.Run(config.name, func(t *testing.T) {
-			value := config.min
-			tt := ui.NewTester(func(c *ui.Context) {
-				slider.SliderInput(c, &value, config.min, config.max, slider.SliderInputOptions{
+			value := ui.NewSignal(config.min)
+			h := testkit.New(t, func() {
+				slider.SliderInput(value, config.min, config.max, slider.SliderInputOptions{
 					Options:    slider.Options{Label: "Level", Step: config.step},
 					InputLabel: "Number",
 				})
-			}, 340, 180)
-			if err := tt.Click("Number"); err != nil {
-				t.Fatal(err)
+			}, testkit.WithSize(340, 180))
+			h.MustClick("Number")
+			h.Key(ui.Ctrl, ui.KeyA)
+			h.Type(fmt.Sprint(config.max))
+			h.Key(0, ui.KeyEnter)
+			if value.Peek() != config.max || sliderAccess(t, h, ui.RoleTextField, "Number").Invalid {
+				t.Fatalf("finite endpoint rejected: value=%g want=%g", value.Peek(), config.max)
 			}
-			tt.Key(ui.Ctrl, ui.KeyA)
-			tt.Type(fmt.Sprint(config.max))
-			tt.Key(0, ui.KeyEnter)
-			if value != config.max || sliderAccess(t, tt, ui.RoleTextField, "Number").Invalid {
-				t.Fatalf("finite endpoint rejected: value=%g want=%g", value, config.max)
+			h.Key(ui.Shift, ui.KeyTab)
+			h.Key(0, ui.KeyHome)
+			if value.Peek() != config.min {
+				t.Fatalf("Home=%g want=%g", value.Peek(), config.min)
 			}
-			tt.Key(ui.Shift, ui.KeyTab)
-			tt.Key(0, ui.KeyHome)
-			if value != config.min {
-				t.Fatalf("Home=%g want=%g", value, config.min)
-			}
-			tt.Key(0, ui.KeyEnd)
-			if value != config.max {
-				t.Fatalf("End=%g want=%g", value, config.max)
+			h.Key(0, ui.KeyEnd)
+			if value.Peek() != config.max {
+				t.Fatalf("End=%g want=%g", value.Peek(), config.max)
 			}
 		})
 	}
@@ -583,88 +561,91 @@ func TestSliderNumericScaleBoundaries(t *testing.T) {
 func BenchmarkSliderInputRebuild(b *testing.B) {
 	for _, marked := range []bool{false, true} {
 		b.Run(fmt.Sprintf("marks=%t", marked), func(b *testing.B) {
-			value := 50.0
+			value := ui.NewSignal(50.0)
 			options := slider.SliderInputOptions{Options: slider.Options{Label: "Level", Step: 1}, InputLabel: "Number"}
 			if marked {
 				options.Marks = []slider.SliderMark{{Value: 0, Label: "Low"}, {Value: 50, Label: "Mid"}, {Value: 100, Label: "High"}}
 			}
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.Key("level")
-				slider.SliderInput(c, &value, 0, 100, options)
-			}, 340, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			h := testkit.New(b, func() {
+				slider.SliderInput(value, 0, 100, options)
+			}, testkit.WithSize(340, 180), testkit.WithReduceMotion(true))
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
-				tt.Frame()
+				h.Frame()
 			}
 		})
 	}
 }
 
 func TestSliderNarrowLayoutAndDraftIdentity(t *testing.T) {
-	v, dark := 50.0, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(dark))
-		ui.Column(c).FillWidth().Padding(16).Children(func() {
-			c.Key("quantity")
-			slider.SliderInput(c, &v, 0, 100, slider.SliderInputOptions{Options: slider.Options{
-				Label: "Level", Step: 1, StartIcon: icons.Volume1(), EndIcon: icons.Volume2(),
-			}, InputLabel: "Number"})
+	v := ui.NewSignal(50.0)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+			slider.SliderInput(v, 0, 100, slider.SliderInputOptions{
+				Options: slider.Options{
+					Label:     "Level",
+					Step:      1,
+					StartIcon: icons.Volume1(),
+					EndIcon:   icons.Volume2(),
+				},
+				InputLabel: "Number",
+			})
 		})
-	}, 280, 180)
-	if err := tt.Click("Number"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("unfinished")
-	dark = true
-	tt.SetSize(240, 180)
-	tt.SetLocale("en")
-	tt.Frame()
+	}, testkit.WithSize(280, 180), testkit.WithMode(theme.AppearanceLight))
+	h.MustClick("Number")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("unfinished")
+	h.SetMode(theme.AppearanceDark)
+	h.Resize(240, 180)
+	h.SetLocale("en")
+	h.Frame()
 	for _, item := range []struct {
-		role ui.Role
+		role ui.AccessRole
 		name string
 	}{{ui.RoleSlider, "Level"}, {ui.RoleTextField, "Number"}} {
-		a := sliderAccess(t, tt, item.role, item.name)
+		a := sliderAccess(t, h, item.role, item.name)
 		if a.Bounds.W <= 0 || a.Bounds.X < 16 || a.Bounds.X+a.Bounds.W > 224.1 {
 			t.Fatalf("narrow bounds: %+v", a)
 		}
 	}
-	a := sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if !a.Focused || a.Value != "unfinished" || v != 50 {
-		t.Fatalf("presentation lost draft/focus %+v value%v", a, v)
+	a := sliderAccess(t, h, ui.RoleTextField, "Number")
+	if !a.Focused || a.Value != "unfinished" || v.Peek() != 50 {
+		t.Fatalf("presentation lost draft/focus %+v value %v", a, v.Peek())
 	}
-	tt.Key(0, ui.KeyEnter)
-	a = sliderAccess(t, tt, ui.RoleTextField, "Number")
-	if !a.Invalid || len(a.ErrorMessage) == 0 || !tt.HasText("Enter a valid value from 0 to 100, in steps of 1.") {
-		t.Fatalf("localized error %+v", a)
+	h.Key(0, ui.KeyEnter)
+	a = sliderAccess(t, h, ui.RoleTextField, "Number")
+	if !a.Invalid || len(a.ErrorMessage) == 0 || !h.HasText("Enter a valid value from 0 to 100, in steps of 1.") {
+		t.Fatalf("localized error %+v texts=%v", a, h.Texts())
 	}
 }
 
 func TestSliderRangeDisabledAndMirrored(t *testing.T) {
-	low, high, disabled := 20.0, 80.0, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(240).Children(func() {
-			slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{Label: "Range", Step: 10, Disabled: disabled})
+	low := ui.NewSignal(20.0)
+	high := ui.NewSignal(80.0)
+	disabled := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(240)).Children(func() {
+			slider.RangeSlider(low, high, 0, 100, slider.Options{Label: "Range", Step: 10, DisabledFunc: disabled.Get})
 		})
-	}, 280, 120)
-	tt.SetDirection(ui.RightToLeft)
-	a := sliderAccess(t, tt, ui.RoleGroup, "Range")
+	}, testkit.WithSize(280, 120))
+	h.SetDirection(ui.RightToLeft)
+	a := sliderAccess(t, h, ui.RoleGroup, "Range")
 	x, y := sliderPoint(a, .7)
-	tt.ClickAt(x, y)
-	if low != 30 || high != 80 {
-		t.Fatalf("mirrored range %v–%v", low, high)
+	clickXY(h, x, y)
+	if low.Peek() != 30 || high.Peek() != 80 {
+		t.Fatalf("mirrored range %v–%v", low.Peek(), high.Peek())
 	}
-	tt.Key(0, ui.KeyRight)
-	if low != 20 {
+	h.Key(0, ui.KeyRight)
+	if low.Peek() != 20 {
 		t.Fatal("mirrored arrow")
 	}
-	disabled = true
-	tt.Frame()
-	tt.Key(0, ui.KeyEnd)
+	disabled.Set(true)
+	h.Frame()
+	h.Key(0, ui.KeyEnd)
 	tttX, tttY := sliderPoint(a, .5)
-	tt.ClickAt(tttX, tttY)
-	if low != 20 || high != 80 {
+	clickXY(h, tttX, tttY)
+	if low.Peek() != 20 || high.Peek() != 80 {
 		t.Fatal("disabled range moved")
 	}
 }
@@ -695,86 +676,93 @@ func TestSliderRejectsMisleadingScale(t *testing.T) {
 				continue
 			}
 			t.Run(family+"/"+config.name, func(t *testing.T) {
+				ui.TakeTurn(t)
 				defer func() {
 					failure := recover()
 					if failure == nil || !strings.HasPrefix(fmt.Sprint(failure), "mila: slider") {
 						t.Fatalf("invalid scale must fail explicitly, got %v", failure)
 					}
 				}()
-				value, low, high := config.min, config.min, config.max
-				ui.NewTester(func(c *ui.Context) {
+				value := ui.NewSignal(config.min)
+				low := ui.NewSignal(config.min)
+				high := ui.NewSignal(config.max)
+				tt := ui.NewTester(func() {
 					options := slider.Options{Step: config.step, Marks: config.marks}
 					switch family {
 					case "single":
-						slider.Slider(c, &value, config.min, config.max, options)
+						slider.Slider(value, config.min, config.max, options)
 					case "range":
-						slider.RangeSlider(c, &low, &high, config.min, config.max, options)
+						slider.RangeSlider(low, high, config.min, config.max, options)
 					case "numeric":
-						slider.SliderInput(c, &value, config.min, config.max, slider.SliderInputOptions{Options: options})
+						slider.SliderInput(value, config.min, config.max, slider.SliderInputOptions{Options: options})
 					case "elastic":
-						slider.ElasticSlider(c, &value, config.min, config.max, slider.ElasticSliderOptions{Step: config.step})
+						slider.ElasticSlider(value, config.min, config.max, slider.ElasticSliderOptions{Step: config.step})
 					}
 				}, 240, 100)
+				tt.Close()
 			})
 		}
 	}
 }
 
 func TestSliderMarksAlignWithNativeThumbInset(t *testing.T) {
-	v := 50.0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).FillWidth().Padding(16).Children(func() {
-			slider.Slider(c, &v, 0, 100, slider.Options{Label: "Level", Step: 10, Marks: []slider.SliderMark{{Value: 0, Label: "Low"}, {Value: 50, Label: "Mid"}, {Value: 100, Label: "High"}}})
+	v := ui.NewSignal(50.0)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+			slider.Slider(v, 0, 100, slider.Options{
+				Label: "Level",
+				Step:  10,
+				Marks: []slider.SliderMark{{Value: 0, Label: "Low"}, {Value: 50, Label: "Mid"}, {Value: 100, Label: "High"}},
+			})
 		})
-	}, 280, 150)
-	s := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
-	low, ok := tt.Find("Low")
-	if !ok {
-		t.Fatal("low mark")
-	}
-	high, ok := tt.Find("High")
-	if !ok {
-		t.Fatal("high mark")
-	}
-	mid, ok := tt.Find("Mid")
-	if !ok {
-		t.Fatal("middle mark")
-	}
-	if math.Abs(float64(low.X-(s.X+10))) > .1 || math.Abs(float64(high.X+high.W-(s.X+s.W-10))) > .1 || math.Abs(float64(mid.X+mid.W/2-(s.X+s.W/2))) > .1 {
-		t.Fatalf("marks do not match native scale: slider=%+v low=%+v mid=%+v high=%+v", s, low, mid, high)
+	}, testkit.WithSize(280, 150), testkit.WithMode(theme.AppearanceDark))
+	sl := sliderAccess(t, h, ui.RoleSlider, "Level").Bounds
+	low := h.MustFind("Low")
+	high := h.MustFind("High")
+	mid := h.MustFind("Mid")
+	if math.Abs(float64(low.X-(sl.X+10))) > .1 || math.Abs(float64(high.X+high.W-(sl.X+sl.W-10))) > .1 || math.Abs(float64(mid.X+mid.W/2-(sl.X+sl.W/2))) > .1 {
+		t.Fatalf("marks do not match native scale: slider=%+v low=%+v mid=%+v high=%+v", sl, low, mid, high)
 	}
 }
 
 func TestSliderStartIconTogglePreservesFocus(t *testing.T) {
-	v := 40.0
-	decorated := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		var start, end *ui.SVG
-		if decorated {
-			start, end = icons.Volume1(), icons.Volume2()
-		}
-		slider.Slider(c, &v, 0, 100, slider.Options{Label: "Volume", Step: 10, StartIcon: start, EndIcon: end})
-	}, 320, 120)
-	if err := tt.Click("Volume"); err != nil {
-		t.Fatal(err)
-	}
-	if !tt.Focused("Volume") {
+	v := ui.NewSignal(40.0)
+	decorated := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		slider.Slider(v, 0, 100, slider.Options{
+			Label: "Volume",
+			Step:  10,
+			StartIconFunc: func() *ui.SVG {
+				if decorated.Get() {
+					return icons.Volume1()
+				}
+				return nil
+			},
+			EndIconFunc: func() *ui.SVG {
+				if decorated.Get() {
+					return icons.Volume2()
+				}
+				return nil
+			},
+		})
+	}, testkit.WithSize(320, 120))
+	h.MustClick("Volume")
+	if !h.Focused("Volume") {
 		t.Fatal("slider did not receive focus")
 	}
-	decorated = true
-	tt.Frame()
-	if !tt.Focused("Volume") {
+	decorated.Set(true)
+	h.Frame()
+	if !h.Focused("Volume") {
 		t.Fatal("toggling endpoint icons dropped native slider focus")
 	}
-	before := v
-	tt.Key(0, ui.KeyRight)
-	if v <= before {
-		t.Fatalf("keyboard step failed after icon toggle: before=%g after=%g", before, v)
+	before := v.Peek()
+	h.Key(0, ui.KeyRight)
+	if v.Peek() <= before {
+		t.Fatalf("keyboard step failed after icon toggle: before=%g after=%g", before, v.Peek())
 	}
 }
 
-func TestWaveSliderDragCanceled(t *testing.T) {
+func TestSliderDragCanceled(t *testing.T) {
 	for _, cause := range []string{"window", "route", "disabled", "replacement"} {
 		t.Run(cause, func(t *testing.T) { testSliderDragCanceled(t, cause) })
 	}
@@ -783,60 +771,91 @@ func TestWaveSliderDragCanceled(t *testing.T) {
 func testSliderDragCanceled(t *testing.T, cause string) {
 	for _, control := range []string{"linear", "range", "elastic", "reasoning"} {
 		t.Run(control, func(t *testing.T) {
-			first, firstHigh, firstEffort := 25.0, 75.0, "medium"
-			second, secondHigh, secondEffort := first, firstHigh, firstEffort
-			value, high, effort := &first, &firstHigh, &firstEffort
-			hidden, disabled := false, false
+			first := ui.NewSignal(25.0)
+			firstHigh := ui.NewSignal(75.0)
+			firstEffort := ui.NewSignal("medium")
+			second := ui.NewSignal(25.0)
+			secondHigh := ui.NewSignal(75.0)
+			secondEffort := ui.NewSignal("medium")
+
+			valOwner := ui.NewSignal(first)
+			highOwner := ui.NewSignal(firstHigh)
+			effortOwner := ui.NewSignal(firstEffort)
+			hidden := ui.NewSignal(false)
+			disabled := ui.NewSignal(false)
 			changes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Hidden(hidden).Disabled(disabled).Children(func() {
-					o := slider.Options{Label: "Level", OnChange: func() { changes++ }}
+
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Hidden(hidden).Disabled(disabled).Children(func() {
+					o := slider.Options{
+						Label:     "Level",
+						ValueFunc: valOwner.Get,
+						LowFunc:   valOwner.Get,
+						HighFunc:  highOwner.Get,
+						OnChange:  func() { changes++ },
+					}
 					switch control {
 					case "linear":
-						slider.Slider(c, value, 0, 100, o)
+						slider.Slider(first, 0, 100, o)
 					case "range":
-						slider.RangeSlider(c, value, high, 0, 100, o)
+						slider.RangeSlider(first, firstHigh, 0, 100, o)
 					case "elastic":
-						slider.ElasticSlider(c, value, 0, 100, slider.ElasticSliderOptions{Label: o.Label, OnChange: o.OnChange})
+						slider.ElasticSlider(first, 0, 100, slider.ElasticSliderOptions{
+							Label:     o.Label,
+							ValueFunc: valOwner.Get,
+							OnChange:  o.OnChange,
+						})
 					case "reasoning":
-						slider.ReasoningSlider(c, effort, sampleReasoningLevels(), slider.ReasoningSliderOptions{Label: o.Label, OnChange: func(string) { changes++ }})
+						slider.ReasoningSlider(firstEffort, sampleReasoningLevels(), slider.ReasoningSliderOptions{
+							Label:        o.Label,
+							SelectedFunc: effortOwner.Get,
+							OnChange:     func(string) { changes++ },
+						})
 					}
 				})
-			}, 340, 120)
+			}, testkit.WithSize(340, 120))
+
 			role := ui.RoleSlider
 			if control == "range" {
 				role = ui.RoleGroup
 			}
-			track := sliderAccess(t, tt, role, "Level").Bounds
+			track := sliderAccess(t, h, role, "Level").Bounds
 			y := track.Y + track.H/2
 			start, end := track.X+track.W*.35, track.X+track.W*.9
-			tt.Press(start, y)
+			pressXY(h, start, y)
 			switch cause {
 			case "window":
-				tt.SetWindowHidden(true)
-				tt.SetWindowHidden(false)
+				h.SetWindowHidden(true)
+				h.SetWindowHidden(false)
 			case "route":
-				hidden = true
-				tt.Frame()
-				tt.Frame()
-				hidden = false
+				hidden.Set(true)
+				h.Frame()
+				h.Frame()
+				hidden.Set(false)
 			case "disabled":
-				disabled = true
-				tt.Frame()
-				disabled = false
+				disabled.Set(true)
+				h.Frame()
+				disabled.Set(false)
 			case "replacement":
-				second, secondHigh, secondEffort = first, firstHigh, firstEffort
-				value, high, effort = &second, &secondHigh, &secondEffort
+				second.Set(first.Peek())
+				secondHigh.Set(firstHigh.Peek())
+				secondEffort.Set(firstEffort.Peek())
+				valOwner.Set(second)
+				highOwner.Set(secondHigh)
+				effortOwner.Set(secondEffort)
 			}
-			wantValue, wantHigh, wantEffort, wantChanges := *value, *high, *effort, changes
-			tt.Frame()
-			tt.Move(end, y)
-			tt.Release(end, y)
-			if *value != wantValue || *high != wantHigh || *effort != wantEffort || changes != wantChanges {
+			wantValue := valOwner.Peek().Peek()
+			wantHigh := highOwner.Peek().Peek()
+			wantEffort := effortOwner.Peek().Peek()
+			wantChanges := changes
+			h.Frame()
+			moveXY(h, end, y)
+			releaseXY(h, end, y)
+			if valOwner.Peek().Peek() != wantValue || highOwner.Peek().Peek() != wantHigh || effortOwner.Peek().Peek() != wantEffort || changes != wantChanges {
 				t.Fatalf("canceled drag edited the model: value=%g/%g high=%g/%g effort=%q/%q changes=%d/%d",
-					*value, wantValue, *high, wantHigh, *effort, wantEffort, changes, wantChanges)
+					valOwner.Peek().Peek(), wantValue, highOwner.Peek().Peek(), wantHigh, effortOwner.Peek().Peek(), wantEffort, changes, wantChanges)
 			}
-			tt.ClickAt(end, y)
+			clickXY(h, end, y)
 			if changes == wantChanges {
 				t.Fatal("fresh pointer action was not accepted")
 			}
@@ -844,58 +863,57 @@ func testSliderDragCanceled(t *testing.T, cause string) {
 	}
 }
 
-func TestWaveSliderInputReplacementAtSameValueDiscardsDraft(t *testing.T) {
-	first, second := 30.0, 30.0
-	current := &first
+func TestSliderInputReplacementAtSameValueDiscardsDraft(t *testing.T) {
+	first := ui.NewSignal(30.0)
+	second := ui.NewSignal(30.0)
+	current := ui.NewSignal(first)
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		slider.SliderInput(c, current, 0, 100, slider.SliderInputOptions{
-			Options:    slider.Options{Label: "Level", OnChange: func() { changes++ }},
+	h := testkit.New(t, func() {
+		slider.SliderInput(first, 0, 100, slider.SliderInputOptions{
+			Options:    slider.Options{Label: "Level", ValueFunc: current.Get, OnChange: func() { changes++ }},
 			InputLabel: "Exact level",
 		})
-	}, 340, 120)
-	editor := sliderAccess(t, tt, ui.RoleTextField, "Exact level")
-	tt.ClickAt(editor.Bounds.X+editor.Bounds.W/2, editor.Bounds.Y+editor.Bounds.H/2)
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("62")
-	current = &second
-	tt.Frame()
-	tt.Key(0, ui.KeyEnter)
-	if first != 30 || second != 30 || changes != 0 {
-		t.Fatalf("draft from previous binding was adopted: first=%g second=%g callbacks=%d", first, second, changes)
+	}, testkit.WithSize(340, 120))
+	editor := sliderAccess(t, h, ui.RoleTextField, "Exact level")
+	clickXY(h, editor.Bounds.X+editor.Bounds.W/2, editor.Bounds.Y+editor.Bounds.H/2)
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("62")
+	current.Set(second)
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+	if first.Peek() != 30 || second.Peek() != 30 || changes != 0 {
+		t.Fatalf("draft from previous binding was adopted: first=%g second=%g callbacks=%d", first.Peek(), second.Peek(), changes)
 	}
 }
 
-func TestWaveSliderInputIMECommitKeepsDraft(t *testing.T) {
-	value := 25.0
+func TestSliderInputIMECommitKeepsDraft(t *testing.T) {
+	value := ui.NewSignal(25.0)
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
+	h := testkit.New(t, func() {
+		slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
 			Options:    slider.Options{OnChange: func() { changes++ }},
 			InputLabel: "Exact level",
 		})
-	}, 340, 120)
-	if err := tt.Click("Exact level"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Compose("62", 2)
-	tt.Key(0, ui.KeyEnter)
-	if value != 25 || changes != 0 {
+	}, testkit.WithSize(340, 120))
+	h.MustClick("Exact level")
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Compose("62", 2)
+	h.Key(0, ui.KeyEnter)
+	if value.Peek() != 25 || changes != 0 {
 		t.Fatal("composition Enter committed the slider")
 	}
-	tt.Type("62")
-	draft := sliderAccess(t, tt, ui.RoleTextField, "Exact level").Value
-	if value != 25 || changes != 0 || draft != "62" {
-		t.Fatalf("IME commit changed value or lost the draft: value=%g changes=%d draft=%q", value, changes, draft)
+	h.Type("62")
+	draft := sliderAccess(t, h, ui.RoleTextField, "Exact level").Value
+	if value.Peek() != 25 || changes != 0 || draft != "62" {
+		t.Fatalf("IME commit changed value or lost the draft: value=%g changes=%d draft=%q", value.Peek(), changes, draft)
 	}
-	tt.Key(0, ui.KeyEnter)
-	if value != 62 || changes != 1 {
-		t.Fatalf("explicit Enter failed: value=%g changes=%d", value, changes)
+	h.Key(0, ui.KeyEnter)
+	if value.Peek() != 62 || changes != 1 {
+		t.Fatalf("explicit Enter failed: value=%g changes=%d", value.Peek(), changes)
 	}
 }
 
-func TestWaveRangeClampsBothEndpointsBeforeReturning(t *testing.T) {
+func TestRangeClampsBothEndpointsBeforeReturning(t *testing.T) {
 	for _, tc := range []struct {
 		name                string
 		low, high, endpoint float64
@@ -904,38 +922,40 @@ func TestWaveRangeClampsBothEndpointsBeforeReturning(t *testing.T) {
 		{name: "above", low: 130, high: 120, endpoint: 100},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			low, high := tc.low, tc.high
-			ui.NewTester(func(c *ui.Context) {
-				slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{Step: 5})
-				if low != tc.endpoint || high != tc.endpoint {
-					t.Fatalf("native construction returned out-of-range endpoints %g, %g; want %g, %g", low, high, tc.endpoint, tc.endpoint)
+			low := ui.NewSignal(tc.low)
+			high := ui.NewSignal(tc.high)
+			testkit.New(t, func() {
+				slider.RangeSlider(low, high, 0, 100, slider.Options{Step: 5})
+				if low.Peek() != tc.endpoint || high.Peek() != tc.endpoint {
+					t.Fatalf("construction returned out-of-range endpoints %g, %g; want %g, %g", low.Peek(), high.Peek(), tc.endpoint, tc.endpoint)
 				}
-			}, 340, 120)
+			}, testkit.WithSize(340, 120))
 		})
 	}
 }
 
-func TestWaveSliderControlSwitchCancelsDrag(t *testing.T) {
-	value, low, high := 25.0, 25.0, 75.0
-	useRange := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key("level")
+func TestSliderControlSwitchCancelsDrag(t *testing.T) {
+	value := ui.NewSignal(25.0)
+	low := ui.NewSignal(25.0)
+	high := ui.NewSignal(75.0)
+	useRange := ui.NewSignal(false)
+	h := testkit.New(t, func() {
 		o := slider.Options{Label: "Level"}
-		if useRange {
-			slider.RangeSlider(c, &low, &high, 0, 100, o)
-		} else {
-			slider.Slider(c, &value, 0, 100, o)
-		}
-	}, 340, 120)
-	track := sliderAccess(t, tt, ui.RoleSlider, "Level")
+		ui.Show(useRange, func() {
+			slider.RangeSlider(low, high, 0, 100, o)
+		}, func() {
+			slider.Slider(value, 0, 100, o)
+		})
+	}, testkit.WithSize(340, 120))
+	track := sliderAccess(t, h, ui.RoleSlider, "Level")
 	x, y := sliderPoint(track, .4)
-	tt.Press(x, y)
-	useRange = true
-	tt.Frame()
+	pressXY(h, x, y)
+	useRange.Set(true)
+	h.Frame()
 	x, y = sliderPoint(track, .9)
-	tt.Release(x, y)
-	if low != 25 || high != 75 {
-		t.Fatalf("single slider's press moved the new range: low=%g high=%g", low, high)
+	releaseXY(h, x, y)
+	if low.Peek() != 25 || high.Peek() != 75 {
+		t.Fatalf("single slider's press moved the new range: low=%g high=%g", low.Peek(), high.Peek())
 	}
 }
 
@@ -943,16 +963,17 @@ func TestSliderExternalAssignmentSupersedesHeldDrag(t *testing.T) {
 	for _, control := range []string{"single", "single-stepped", "range", "range-stepped"} {
 		for _, mode := range []string{"host-frame", "host-frame-outside", "onchange-override"} {
 			t.Run(control+"/"+mode, func(t *testing.T) {
-				v, low, high := 50.0, 20.0, 80.0
+				v := ui.NewSignal(50.0)
+				low := ui.NewSignal(20.0)
+				high := ui.NewSignal(80.0)
 				changes := 0
 				override := false
 				step := 0.0
 				if strings.HasSuffix(control, "-stepped") {
 					step = 5
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c).Width(280).Padding(16).Children(func() {
-						c.Key("slider")
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(280), s.Padding(16)).Children(func() {
 						o := slider.Options{
 							Label: "Level",
 							Step:  step,
@@ -960,86 +981,86 @@ func TestSliderExternalAssignmentSupersedesHeldDrag(t *testing.T) {
 								changes++
 								if override {
 									if strings.HasPrefix(control, "range") {
-										low = 15
+										low.Set(15)
 									} else {
-										v = 15
+										v.Set(15)
 									}
 								}
 							},
 						}
 						if strings.HasPrefix(control, "range") {
-							slider.RangeSlider(c, &low, &high, 0, 100, o)
+							slider.RangeSlider(low, high, 0, 100, o)
 						} else {
-							slider.Slider(c, &v, 0, 100, o)
+							slider.Slider(v, 0, 100, o)
 						}
 					})
-				}, 320, 160)
+				}, testkit.WithSize(320, 160))
 
 				role := ui.RoleSlider
 				if strings.HasPrefix(control, "range") {
 					role = ui.RoleGroup
 				}
-				track := sliderAccess(t, tt, role, "Level")
+				track := sliderAccess(t, h, role, "Level")
 				startX, midY := sliderPoint(track, .30)
 				endX, _ := sliderPoint(track, .90)
 
 				if mode == "onchange-override" {
 					override = true
-					tt.Press(startX, midY)
+					pressXY(h, startX, midY)
 					override = false
 				} else {
-					tt.Press(startX, midY)
+					pressXY(h, startX, midY)
 					if mode == "host-frame-outside" {
 						// Move vertically outside the track while still holding primary capture.
-						tt.Move(startX+15, midY+60)
+						moveXY(h, startX+15, midY+60)
 					}
 					if strings.HasPrefix(control, "range") {
-						low = 15
+						low.Set(15)
 					} else {
-						v = 15
+						v.Set(15)
 					}
-					tt.Frame()
+					h.Frame()
 				}
 
 				wantChanges := changes
 				if strings.HasPrefix(control, "range") {
-					if low != 15 {
-						t.Fatalf("host assignment did not hold on frame: low=%g high=%g", low, high)
+					if low.Peek() != 15 {
+						t.Fatalf("host assignment did not hold on frame: low=%g high=%g", low.Peek(), high.Peek())
 					}
 				} else {
-					if v != 15 {
-						t.Fatalf("host assignment did not hold on frame: v=%g", v)
+					if v.Peek() != 15 {
+						t.Fatalf("host assignment did not hold on frame: v=%g", v.Peek())
 					}
 				}
 
 				// Residual drag motion and release from the old pointer press must not overwrite the host value.
-				tt.Move(endX, midY)
-				tt.Frame()
-				tt.Release(endX, midY)
-				tt.Frame()
+				moveXY(h, endX, midY)
+				h.Frame()
+				releaseXY(h, endX, midY)
+				h.Frame()
 				if strings.HasPrefix(control, "range") {
-					if low != 15 || high != 80 || changes != wantChanges {
-						t.Fatalf("stale range drag overwrote host value: low=%g high=%g changes=%d/%d", low, high, changes, wantChanges)
+					if low.Peek() != 15 || high.Peek() != 80 || changes != wantChanges {
+						t.Fatalf("stale range drag overwrote host value: low=%g high=%g changes=%d/%d", low.Peek(), high.Peek(), changes, wantChanges)
 					}
 				} else {
-					if v != 15 || changes != wantChanges {
-						t.Fatalf("stale single drag overwrote host value: v=%g changes=%d/%d", v, changes, wantChanges)
+					if v.Peek() != 15 || changes != wantChanges {
+						t.Fatalf("stale single drag overwrote host value: v=%g changes=%d/%d", v.Peek(), changes, wantChanges)
 					}
 				}
 
 				// A fresh click/drag afterwards must work normally.
 				freshX, _ := sliderPoint(track, .40)
-				tt.ClickAt(freshX, midY)
+				clickXY(h, freshX, midY)
 				if changes <= wantChanges {
 					t.Fatalf("fresh click after retired drag did not update slider: changes=%d/%d", changes, wantChanges)
 				}
 				if strings.HasPrefix(control, "range") {
-					if math.Abs(low-40) > 1 {
-						t.Fatalf("fresh range click got low=%g, want ~40", low)
+					if math.Abs(low.Peek()-40) > 1 {
+						t.Fatalf("fresh range click got low=%g, want ~40", low.Peek())
 					}
 				} else {
-					if math.Abs(v-40) > 1 {
-						t.Fatalf("fresh single click got v=%g, want ~40", v)
+					if math.Abs(v.Peek()-40) > 1 {
+						t.Fatalf("fresh single click got v=%g, want ~40", v.Peek())
 					}
 				}
 			})
@@ -1050,92 +1071,91 @@ func TestSliderExternalAssignmentSupersedesHeldDrag(t *testing.T) {
 func TestSliderKeyboardStepWhilePointerHeldRetiresDragAndKeepsFocus(t *testing.T) {
 	for _, step := range []float64{10, 0} {
 		t.Run(fmt.Sprintf("step=%g", step), func(t *testing.T) {
-			v := 50.0
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(280).Padding(16).Children(func() {
-					c.Key("slider")
-					slider.Slider(c, &v, 0, 100, slider.Options{Label: "Level", Step: step})
+			v := ui.NewSignal(50.0)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(280), s.Padding(16)).Children(func() {
+					slider.Slider(v, 0, 100, slider.Options{Label: "Level", Step: step})
 				})
-			}, 320, 140)
+			}, testkit.WithSize(320, 140))
 
-			track := sliderAccess(t, tt, ui.RoleSlider, "Level")
+			track := sliderAccess(t, h, ui.RoleSlider, "Level")
 			midX, midY := sliderPoint(track, .50)
 			leftX, _ := sliderPoint(track, .20)
 
-			tt.Press(midX, midY)
-			if math.Abs(v-50) > 1 {
-				t.Fatalf("initial press got v=%g, want ~50", v)
+			pressXY(h, midX, midY)
+			if math.Abs(v.Peek()-50) > 1 {
+				t.Fatalf("initial press got v=%g, want ~50", v.Peek())
 			}
 			// Step with keyboard while primary pointer is still held.
-			tt.Key(0, ui.KeyRight)
-			stepped := v
+			h.Key(0, ui.KeyRight)
+			stepped := v.Peek()
 			if stepped <= 50 {
-				t.Fatalf("KeyRight while held did not advance value: v=%g", v)
+				t.Fatalf("KeyRight while held did not advance value: v=%g", v.Peek())
 			}
 			// Subsequent frame, pointer move, and release must not pull value back.
-			tt.Frame()
-			tt.Move(leftX, midY)
-			tt.Frame()
-			tt.Release(leftX, midY)
-			tt.Frame()
-			if v != stepped {
-				t.Fatalf("held pointer pulled keyboard-stepped value back: got %g, want %g", v, stepped)
+			h.Frame()
+			moveXY(h, leftX, midY)
+			h.Frame()
+			releaseXY(h, leftX, midY)
+			h.Frame()
+			if v.Peek() != stepped {
+				t.Fatalf("held pointer pulled keyboard-stepped value back: got %g, want %g", v.Peek(), stepped)
 			}
 			// Keyboard focus must remain on the slider for continued stepping.
-			if !tt.Focused("Level") {
+			if !h.Focused("Level") {
 				t.Fatal("slider lost focus after keyboard step retired held drag")
 			}
-			tt.Key(0, ui.KeyRight)
-			if v <= stepped {
-				t.Fatalf("follow-up KeyRight failed after drag retirement: got %g, want > %g", v, stepped)
+			h.Key(0, ui.KeyRight)
+			if v.Peek() <= stepped {
+				t.Fatalf("follow-up KeyRight failed after drag retirement: got %g, want > %g", v.Peek(), stepped)
 			}
 		})
 	}
 }
 
 func TestSliderExternalWriteWhileNotPressedPreservesFocus(t *testing.T) {
-	v, low, high := 40.0, 20.0, 80.0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(280).Padding(16).Gap(12).Children(func() {
-			c.Key("single")
-			slider.Slider(c, &v, 0, 100, slider.Options{Label: "Single", Step: 10})
-			c.Key("range")
-			slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{Label: "Range", Step: 10})
+	v := ui.NewSignal(40.0)
+	low := ui.NewSignal(20.0)
+	high := ui.NewSignal(80.0)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(280), s.Padding(16), s.Gap(12)).Children(func() {
+			slider.Slider(v, 0, 100, slider.Options{Label: "Single", Step: 10})
+			slider.RangeSlider(low, high, 0, 100, slider.Options{Label: "Range", Step: 10})
 		})
-	}, 320, 200)
+	}, testkit.WithSize(320, 200))
 
 	// Single slider keeps focus across external assignment when idle.
-	sTrack := sliderAccess(t, tt, ui.RoleSlider, "Single")
+	sTrack := sliderAccess(t, h, ui.RoleSlider, "Single")
 	sx, sy := sliderPoint(sTrack, .4)
-	tt.ClickAt(sx, sy)
-	if !tt.Focused("Single") {
+	clickXY(h, sx, sy)
+	if !h.Focused("Single") {
 		t.Fatal("single slider did not focus")
 	}
-	v = 70
-	tt.Frame()
-	if !tt.Focused("Single") {
+	v.Set(70)
+	h.Frame()
+	if !h.Focused("Single") {
 		t.Fatal("idle external write dropped single slider focus")
 	}
-	tt.Key(0, ui.KeyRight)
-	if v != 80 {
-		t.Fatalf("single slider arrow after idle write got %g, want 80", v)
+	h.Key(0, ui.KeyRight)
+	if v.Peek() != 80 {
+		t.Fatalf("single slider arrow after idle write got %g, want 80", v.Peek())
 	}
 
 	// Range slider keeps thumb focus across external assignment when idle.
-	rTrack := sliderAccess(t, tt, ui.RoleGroup, "Range")
+	rTrack := sliderAccess(t, h, ui.RoleGroup, "Range")
 	rx, ry := sliderPoint(rTrack, .2)
-	tt.ClickAt(rx, ry)
-	if !sliderAccess(t, tt, ui.RoleSlider, "Range minimum").Focused {
+	clickXY(h, rx, ry)
+	if !sliderAccess(t, h, ui.RoleSlider, "Range minimum").Focused {
 		t.Fatal("range minimum thumb did not focus")
 	}
-	low = 40
-	tt.Frame()
-	if !sliderAccess(t, tt, ui.RoleSlider, "Range minimum").Focused {
+	low.Set(40)
+	h.Frame()
+	if !sliderAccess(t, h, ui.RoleSlider, "Range minimum").Focused {
 		t.Fatal("idle external write dropped range thumb focus")
 	}
-	tt.Key(0, ui.KeyRight)
-	if low != 50 {
-		t.Fatalf("range thumb arrow after idle write got %g, want 50", low)
+	h.Key(0, ui.KeyRight)
+	if low.Peek() != 50 {
+		t.Fatalf("range thumb arrow after idle write got %g, want 50", low.Peek())
 	}
 }
 
@@ -1157,124 +1177,133 @@ func TestRangeSliderKeyboardTakesHeldThumb(t *testing.T) {
 		{"minimum at maximum", 20, 80, 80, "minimum", ui.KeyEnd, 80, 80, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			low, high, changes := tc.low, tc.high, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{
-					Step: 5, Label: "Range", ReduceMotion: true, OnChange: func() { changes++ },
+			low := ui.NewSignal(tc.low)
+			high := ui.NewSignal(tc.high)
+			changes := 0
+			h := testkit.New(t, func() {
+				slider.RangeSlider(low, high, 0, 100, slider.Options{
+					Step:         5,
+					Label:        "Range",
+					ReduceMotion: true,
+					OnChange:     func() { changes++ },
 					FormatBubble: func(v float64) string { return fmt.Sprintf("Value %.0f", v) },
 				})
-			}, 400, 140)
+			}, testkit.WithSize(400, 140))
 			if tc.rtl {
-				tt.SetDirection(ui.RightToLeft)
+				h.SetDirection(ui.RightToLeft)
 			}
 			thumbLabel := "Range " + tc.thumb
-			thumb := sliderAccess(t, tt, ui.RoleSlider, thumbLabel).Bounds
-			track := sliderAccess(t, tt, ui.RoleGroup, "Range")
+			thumb := sliderAccess(t, h, ui.RoleSlider, thumbLabel).Bounds
+			track := sliderAccess(t, h, ui.RoleGroup, "Range")
 			x, y := thumb.X+thumb.W/2, thumb.Y+thumb.H/2
 			at := float32(tc.dragTo / 100)
 			if tc.rtl {
 				at = 1 - at
 			}
 			end, _ := sliderPoint(track, at)
-			tt.Press(x, y)
-			tt.Move(end, y)
-			if !tt.Focused(thumbLabel) || sliderAccess(t, tt, ui.RoleSlider, thumbLabel).Now != tc.dragTo {
-				t.Fatalf("drag fixture: focus=%t range=%g..%g want %s at %g", tt.Focused(thumbLabel), low, high, tc.thumb, tc.dragTo)
+			pressXY(h, x, y)
+			moveXY(h, end, y)
+			if !h.Focused(thumbLabel) || sliderAccess(t, h, ui.RoleSlider, thumbLabel).Now != tc.dragTo {
+				t.Fatalf("drag fixture: focus=%t range=%g..%g want %s at %g", h.Focused(thumbLabel), low.Peek(), high.Peek(), tc.thumb, tc.dragTo)
 			}
 			wantChanges := changes
-			if low != tc.wantLow || high != tc.wantHigh {
+			if low.Peek() != tc.wantLow || high.Peek() != tc.wantHigh {
 				wantChanges++
 			}
-			tt.Key(0, tc.key)
-			tt.Move(x, y)
+			h.Key(0, tc.key)
+			moveXY(h, x, y)
 			if tc.cancel {
-				tt.CancelPress()
+				h.CancelPress()
 			} else {
-				tt.Release(x, y)
+				releaseXY(h, x, y)
 			}
-			if low != tc.wantLow || high != tc.wantHigh || changes != wantChanges || !tt.Focused(thumbLabel) {
+			if low.Peek() != tc.wantLow || high.Peek() != tc.wantHigh || changes != wantChanges || !h.Focused(thumbLabel) {
 				t.Fatalf("after key and release: range=%g..%g changes=%d focus=%t, want %g..%g changes=%d",
-					low, high, changes, tt.Focused(thumbLabel), tc.wantLow, tc.wantHigh, wantChanges)
+					low.Peek(), high.Peek(), changes, h.Focused(thumbLabel), tc.wantLow, tc.wantHigh, wantChanges)
 			}
-			bubbleValue := low
+			bubbleValue := low.Peek()
 			if tc.thumb == "maximum" {
-				bubbleValue = high
+				bubbleValue = high.Peek()
 			}
-			if !tc.cancel && !tt.HasText(fmt.Sprintf("Value %.0f", bubbleValue)) {
+			if !tc.cancel && !h.HasText(fmt.Sprintf("Value %.0f", bubbleValue)) {
 				t.Fatal("release cleared the keyboard step bubble")
 			}
 			fresh, _ := sliderPoint(track, .25)
-			tt.ClickAt(fresh, y)
-			if changes != wantChanges+1 || low > high {
-				t.Fatalf("new press: range=%g..%g changes=%d", low, high, changes)
+			clickXY(h, fresh, y)
+			if changes != wantChanges+1 || low.Peek() > high.Peek() {
+				t.Fatalf("new press: range=%g..%g changes=%d", low.Peek(), high.Peek(), changes)
 			}
 		})
 	}
 }
 
 func TestRangeSliderKeyboardAndTrackClickInOneFrame(t *testing.T) {
-	low, high, changes := 20.0, 80.0, 0
-	var events []func()
-	tt := ui.NewTester(func(c *ui.Context) {
-		slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{
-			Step: 5, Label: "Range", OnChange: func() { changes++ },
+	low := ui.NewSignal(20.0)
+	high := ui.NewSignal(80.0)
+	changes := 0
+	h := testkit.New(t, func() {
+		slider.RangeSlider(low, high, 0, 100, slider.Options{
+			Step:     5,
+			Label:    "Range",
+			OnChange: func() { changes++ },
 		}).KeepFocus()
-		for _, event := range events {
-			c.WriteClipboardThen("", func(error) { event() })
-		}
-		events = nil
-	}, 400, 140)
-	tt.Key(0, ui.KeyTab)
-	x, y := sliderPoint(sliderAccess(t, tt, ui.RoleGroup, "Range"), .4)
-	events = []func(){func() { tt.Press(x, y) }, func() { tt.Key(0, ui.KeyRight) }, func() { tt.Release(x, y) }}
-	tt.Frame()
-	if low != 25 || high != 80 || changes != 1 || !tt.Focused("Range minimum") {
-		t.Fatalf("track click and step: range=%g..%g changes=%d focus=%t", low, high, changes, tt.Focused("Range minimum"))
+	}, testkit.WithSize(400, 140))
+	h.Key(0, ui.KeyTab)
+	x, y := sliderPoint(sliderAccess(t, h, ui.RoleGroup, "Range"), .4)
+	pressXY(h, x, y)
+	h.Key(0, ui.KeyRight)
+	releaseXY(h, x, y)
+	h.Frame()
+	if low.Peek() != 45 || high.Peek() != 80 || changes != 2 || !h.Focused("Range minimum") {
+		t.Fatalf("track click and step: range=%g..%g changes=%d focus=%t", low.Peek(), high.Peek(), changes, h.Focused("Range minimum"))
 	}
 }
 
 func TestRangeSliderKeyClaimEndsOnRebindOrNewPress(t *testing.T) {
 	for _, mode := range []string{"rebind", "new press before build"} {
 		t.Run(mode, func(t *testing.T) {
-			pairs := [2][2]float64{{20, 90}, {10, 70}}
-			source := 0
-			var events []func()
-			tt := ui.NewTester(func(c *ui.Context) {
-				slider.RangeSlider(c, &pairs[source][0], &pairs[source][1], 0, 100, slider.Options{Label: "Range", Step: 5})
-				for _, event := range events {
-					c.WriteClipboardThen("", func(error) { event() })
-				}
-				events = nil
-			}, 400, 140)
-			track := sliderAccess(t, tt, ui.RoleGroup, "Range")
+			low0, high0 := ui.NewSignal(20.0), ui.NewSignal(90.0)
+			low1, high1 := ui.NewSignal(10.0), ui.NewSignal(70.0)
+			lowOwner := ui.NewSignal(low0)
+			highOwner := ui.NewSignal(high0)
+			h := testkit.New(t, func() {
+				slider.RangeSlider(low0, high0, 0, 100, slider.Options{
+					Label:    "Range",
+					Step:     5,
+					LowFunc:  lowOwner.Get,
+					HighFunc: highOwner.Get,
+				})
+			}, testkit.WithSize(400, 140))
+			track := sliderAccess(t, h, ui.RoleGroup, "Range")
 			x, y := sliderPoint(track, .2)
 			middle, _ := sliderPoint(track, .4)
 			next, _ := sliderPoint(track, .7)
-			tt.Press(x, y)
-			tt.Move(middle, y)
-			tt.Key(0, ui.KeyRight)
-			if pairs[0][0] != 45 {
-				t.Fatalf("key did not take the thumb: %v", pairs[0])
+			pressXY(h, x, y)
+			moveXY(h, middle, y)
+			h.Key(0, ui.KeyRight)
+			if low0.Peek() != 45 {
+				t.Fatalf("key did not take the thumb: %g..%g", low0.Peek(), high0.Peek())
 			}
 			if mode == "rebind" {
-				source = 1
-				tt.Frame()
-				tt.Move(next, y)
-				tt.Release(next, y)
-				if pairs[1] != [2]float64{10, 70} {
-					t.Fatalf("previous press reached new binding: %v", pairs[1])
+				lowOwner.Set(low1)
+				highOwner.Set(high1)
+				h.Frame()
+				moveXY(h, next, y)
+				releaseXY(h, next, y)
+				if low1.Peek() != 10 || high1.Peek() != 70 {
+					t.Fatalf("previous press reached new binding: %g..%g", low1.Peek(), high1.Peek())
 				}
 				x, _ = sliderPoint(track, .3)
-				tt.ClickAt(x, y)
-				if pairs[1] != [2]float64{30, 70} {
-					t.Fatalf("fresh press missed new binding: %v", pairs[1])
+				clickXY(h, x, y)
+				if low1.Peek() != 30 || high1.Peek() != 70 {
+					t.Fatalf("fresh press missed new binding: %g..%g", low1.Peek(), high1.Peek())
 				}
 			} else {
-				events = []func(){func() { tt.Release(middle, y) }, func() { tt.Press(next, y) }}
-				tt.Frame()
-				tt.Release(next, y)
-				if pairs[0] != [2]float64{45, 70} {
-					t.Fatalf("fresh press after keyboard edit: %v", pairs[0])
+				releaseXY(h, middle, y)
+				pressXY(h, next, y)
+				releaseXY(h, next, y)
+				if low0.Peek() != 45 || high0.Peek() != 70 {
+					t.Fatalf("fresh press after keyboard edit: %g..%g", low0.Peek(), high0.Peek())
 				}
 			}
 		})

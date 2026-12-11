@@ -3,6 +3,7 @@ package slider
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -11,12 +12,18 @@ import (
 )
 
 // BasicReasoningSliderOptions configures the neutral discrete reasoning effort
-// bar used by models without a custom level renderer.
+// bar used by models without a custom level renderer. Reactive *Func fields
+// take precedence over their static counterparts.
 type BasicReasoningSliderOptions struct {
-	Label        string
-	Disabled     bool
-	ReduceMotion bool
-	OnChange     func(id string)
+	Label            string
+	LabelFunc        func() string
+	Disabled         bool
+	DisabledFunc     func() bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
+	OnChange         func(id string)
+	// SelectedFunc optionally returns the live selection signal across owner swaps.
+	SelectedFunc func() *ui.Signal[string]
 }
 
 var (
@@ -32,102 +39,209 @@ type basicReasoningPaintScratch struct {
 }
 
 // BasicReasoningSlider selects one discrete reasoning effort stop from levels
-// using native SliderBase input, keyboard navigation (ArrowLeft/ArrowRight/
-// Home/End), and accessibility semantics. It renders a neutral rounded track,
-// a flush tonal progress fill, subtle circular tick dots at each model-supplied
-// stop, and a prominent narrow vertical handle. When maxed out at the final
-// stop of a multi-stop scale, a neutral monochrome pixel field runs an
-// accelerating directional pulse stream inside the filled track (frozen to a
-// still snapshot when motion is reduced, disabled, or the window is inactive).
-// Dragging tracks the pointer continuously and snaps onto the nearest stop on
-// release; clicks and keyboard input step along the exact same stops. Keep
-// selected non-nil on host state and key the slider before calling. When
-// len(levels) == 0, it renders nothing and returns a zero ui.Element. Unknown
-// or empty *selected values render unfilled until the user picks a stop.
-func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o BasicReasoningSliderOptions) ui.Element {
-	if selected == nil {
-		panic("mila: BasicReasoningSlider requires a non-nil selected pointer")
-	}
-	// Consume the caller's key even with no stops so it cannot leak onto the
-	// following sibling.
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(ReasoningBarGap)
-	if len(levels) == 0 {
-		root.Hidden(true)
+// using RoleSlider input, keyboard navigation (ArrowLeft/ArrowRight/Home/End),
+// and accessibility semantics. It renders a neutral rounded track, a flush
+// tonal progress fill, circular tick dots at each stop, and a vertical pill
+// handle. When maxed out at the final stop of a multi-stop scale, a neutral
+// monochrome pixel field runs an accelerating directional pulse stream inside
+// the filled track. When levels is statically empty it renders nothing and
+// returns a zero ui.Element; dynamic catalogs hide cleanly when empty.
+func BasicReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string], levels V, o BasicReasoningSliderOptions) ui.Element {
+	c := ui.Current()
+	readLevels, levelsDyn, initLevels := listSource[ReasoningLevel](levels)
+	if !levelsDyn && len(initLevels) == 0 {
 		return ui.Element{}
 	}
 
-	selection := bindReasoningSelection(selected, levels, o.OnChange)
-	hasSelection := selection.index >= 0
+	readSelSig, selSigDyn, selFallback := resolveStringSignal(selected, o.SelectedFunc)
+	readDis, _ := optBool(o.Disabled, o.DisabledFunc)
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	pace := motion.PaceOf(motion.CadenceAmbient)
+
+	root := ui.Column().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Gap(ReasoningBarGap),
+	)
+	if levelsDyn {
+		root.Hidden(func() bool { return len(readLevels()) == 0 })
+	}
 
 	var control ui.Element
-	paintScratch := ui.Local(root, "basic-reasoning-ticks", func() basicReasoningPaintScratch {
-		return basicReasoningPaintScratch{}
-	})
+	paintScratch := &basicReasoningPaintScratch{}
+	pixels := &basicReasoningPixelField{}
+
+	var (
+		dragFracActive bool
+		dragRawFrac    float32
+		hoverOver      bool
+		hoverX, hoverY float32
+	)
+
 	root.Children(func() {
-		e := selection.track(c, root, o.Label, o.Disabled, slidercore.BasicReasoningTrackInset)
+		initSel := ui.Untrack(readSelSig).Peek()
+		initIdx := findReasoningIndex(initLevels, initSel)
+		initFrac := slidercore.ReasoningSelectionFraction(initIdx, len(initLevels))
+		paintCount := len(initLevels)
+		paintHasSel := initIdx >= 0
+		paintAtMax := paintHasSel && len(initLevels) > 1 && initIdx == len(initLevels)-1
+
+		fracAnim := ui.NewAnimated(initFrac, basicReasoningGlideAnim)
+		handleAnim := ui.NewAnimated(slidercore.BasicReasoningHandleRest, basicReasoningHandleAnim)
+
+		var e ui.Element
+		var probe *paintStateProbe
+		var rtlReader ui.Reader[bool]
+		var draggingSig *ui.Signal[bool]
+		var selectID func(string)
+
+		e, probe, rtlReader, draggingSig, selectID = mountReasoningTrack(
+			c, readSelSig, selSigDyn, selFallback, readLevels, levelsDyn,
+			o.Label, o.LabelFunc, o.Disabled, o.DisabledFunc, readDis,
+			slidercore.BasicReasoningTrackInset, o.OnChange,
+			reasoningTrackHooks{
+				onDragChange: func(dragging bool, localX, width float32) {
+					if dragging && paintCount > 1 && width > 2*slidercore.BasicReasoningTrackInset {
+						dragFracActive = true
+						dragRawFrac = slidercore.BasicReasoningDragFraction(localX, width, slidercore.BasicReasoningTrackInset, rtlReader.Peek())
+						fracAnim.Jump(dragRawFrac)
+					} else {
+						dragFracActive = false
+					}
+					if e.Valid() {
+						e.Repaint()
+					}
+				},
+				onHoverMove: func(over bool, x, y float32) {
+					hoverOver, hoverX, hoverY = over, x, y
+					if pixels.shouldPaint() && e.Valid() {
+						dis := ui.Untrack(readDis) || probe.DisabledNow()
+						still := reduced.Peek() || dis || c.WindowHidden().Peek() || !c.WindowActive().Peek()
+						pixels.prepare(c.Now(), paintHasSel, paintAtMax, still, rtlReader.Peek(), hoverOver, hoverX, hoverY)
+						e.Repaint()
+					}
+				},
+				shouldPostDisabled: func(bool) bool {
+					return !ui.Untrack(fracAnim.Settled) || !ui.Untrack(handleAnim.Settled)
+				},
+			},
+		)
 		control = e
 
-		pixels := ui.Local(e, basicReasoningPixelKey{}, func() basicReasoningPixelField {
-			return basicReasoningPixelField{}
+		inView := e.InView(ui.InViewOptions{})
+		winActive := c.WindowActive()
+		winHidden := c.WindowHidden()
+		pacer := newAmbientPacer(c, e)
+		paintutil.RepaintOnWindowState(e)
+
+		// Pure-paint repaint trigger for glide and handle height animations.
+		ui.Watch(func() [2]float32 {
+			return [2]float32{fracAnim.Get(), handleAnim.Get()}
+		}, func(_, _ [2]float32) {
+			e.Repaint()
 		})
-		watch := paintutil.BindDisabledWatch(c, e)
-		disabled := e.IsDisabled() || pixels.disabled
-		reduced := motion.Reduced(c, o.ReduceMotion) || disabled
-		still := reduced || c.WindowHidden() || !c.WindowActive()
-		snap := still || !e.InView()
-		focused := e.FocusVisible() && !disabled
-		btn, held := e.PressedButton()
-		dragging := held && btn == 0 && !disabled
-		rtl := c.Direction() == ui.RightToLeft
 
-		targetFrac := selection.fraction()
-
-		layoutW := e.LayoutBounds().W
-		px, _, _ := e.PointerPosition()
-		var frac float32
-		if dragging && len(levels) > 1 && layoutW > 2*slidercore.BasicReasoningTrackInset {
-			raw := slidercore.BasicReasoningDragFraction(px, layoutW, slidercore.BasicReasoningTrackInset, rtl)
-			frac = e.Jump("basic-reasoning-frac", raw)
-		} else if snap {
-			frac = e.Jump("basic-reasoning-frac", targetFrac)
-		} else {
-			frac = e.AnimateTo("basic-reasoning-frac", targetFrac, basicReasoningGlideAnim)
+		type basicSnap struct {
+			count        int
+			hasSel       bool
+			atMax        bool
+			frac         float32
+			dragging     bool
+			disabled     bool
+			reduced      bool
+			inView       bool
+			windowHidden bool
+			windowActive bool
+			rtl          bool
+			focusVis     bool
+			tok          *theme.Tokens
 		}
-		frac = max(float32(0), min(float32(1), frac))
+		ui.Watch(func() basicSnap {
+			curLevels := readLevels()
+			curSel := readSelSig().Get()
+			idx := findReasoningIndex(curLevels, curSel)
+			hasSel := idx >= 0
+			atMax := hasSel && len(curLevels) > 1 && idx == len(curLevels)-1
+			dis := readDis() || probe.PaintDisabled() || probe.DisabledNow()
+			return basicSnap{
+				count:        len(curLevels),
+				hasSel:       hasSel,
+				atMax:        atMax,
+				frac:         slidercore.ReasoningSelectionFraction(idx, len(curLevels)),
+				dragging:     draggingSig.Get() && !dis,
+				disabled:     dis,
+				reduced:      reduced.Get(),
+				inView:       inView.Get(),
+				windowHidden: winHidden.Get(),
+				windowActive: winActive.Get(),
+				rtl:          rtlReader.Get(),
+				focusVis:     e.FocusVisible(),
+				tok:          probe.Tokens(),
+			}
+		}, func(vs, _ basicSnap) {
+			paintCount = vs.count
+			paintHasSel = vs.hasSel
+			paintAtMax = vs.atMax
 
-		targetHandleH := slidercore.BasicReasoningHandleRest
-		if dragging && !snap {
-			targetHandleH = slidercore.BasicReasoningHandleDrag
-		}
-		var handleH float32
-		if snap {
-			handleH = e.Jump("basic-reasoning-handle-h", slidercore.BasicReasoningHandleRest)
-		} else {
-			handleH = e.AnimateTo("basic-reasoning-handle-h", targetHandleH, basicReasoningHandleAnim)
-		}
+			still := vs.reduced || vs.disabled || vs.windowHidden || !vs.windowActive
+			snap := still || !vs.inView
 
-		tok := theme.TokensOf(c)
-		nStops := len(levels)
+			if vs.dragging && dragFracActive {
+				if fracAnim.Peek() != dragRawFrac || !ui.Untrack(fracAnim.Settled) {
+					fracAnim.Jump(dragRawFrac)
+				}
+			} else if snap {
+				if fracAnim.Peek() != vs.frac || !ui.Untrack(fracAnim.Settled) {
+					fracAnim.Jump(vs.frac)
+				}
+			} else if fracAnim.Target() != vs.frac {
+				fracAnim.Animate(vs.frac, basicReasoningGlideAnim)
+			}
 
-		atMax := hasSelection && len(levels) > 1 && selection.index == len(levels)-1
-		pixels.prepare(c.Now(), e, hasSelection, atMax, still, rtl)
-		var pixelPace motion.FramePace
-		if !still && pixels.shouldPaint() {
-			pixelPace = motion.PaceOf(c, motion.CadenceAmbient)
-		}
+			targetHandleH := slidercore.BasicReasoningHandleRest
+			if vs.dragging && !snap {
+				targetHandleH = slidercore.BasicReasoningHandleDrag
+			}
+			if snap {
+				if handleAnim.Peek() != slidercore.BasicReasoningHandleRest || !ui.Untrack(handleAnim.Settled) {
+					handleAnim.Jump(slidercore.BasicReasoningHandleRest)
+				}
+			} else if handleAnim.Target() != targetHandleH {
+				handleAnim.Animate(targetHandleH, basicReasoningHandleAnim)
+			}
 
-		baseStyle := resolveBasicReasoningStyle(tok, false)
-		disabledStyle := resolveBasicReasoningStyle(tok, true)
-		trackRadius := min(tok.Radius.Panel, ReasoningBarTrackHeight/2)
+			pixels.prepare(c.Now(), vs.hasSel, vs.atMax, snap, vs.rtl, hoverOver, hoverX, hoverY)
+			if snap {
+				pacer.stop()
+			}
+			if !vs.windowHidden && vs.inView {
+				e.Repaint()
+			}
+		})
+
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
-			paintDisabled, _ := watch.Sample(c, &pixels.disabled)
-			if c.WindowHidden() || !paintutil.VisibleOverlap(r, p.Visible()) {
+			if winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
+				pacer.stop()
 				return
 			}
-			style := baseStyle
-			if paintDisabled {
-				style = disabledStyle
+			levelCount := paintCount
+			if levelCount == 0 {
+				pacer.stop()
+				return
 			}
+			hasSelection := paintHasSel
+			paintDisabled := ui.Untrack(readDis) || p.Disabled()
+			tok := probe.ForPainter(p)
+			style := resolveBasicReasoningStyle(tok, p.Theme(), paintDisabled)
+			trackRadius := min(tok.Radius.Panel, ReasoningBarTrackHeight/2)
+			rtl := rtlReader.Peek()
+
+			frac := max(float32(0), min(float32(1), fracAnim.Peek()))
+			handleH := handleAnim.Peek()
+			if paintDisabled {
+				handleH = slidercore.BasicReasoningHandleRest
+			}
+
 			geom := slidercore.ComputeReasoningTrack(
 				toCoreRect(r),
 				ReasoningBarTrackHeight,
@@ -143,24 +257,34 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 
 			// 2. Flush tonal progress fill + maxed-out neutral pixel-field effect,
 			//    both clipped cleanly inside the rounded track.
+			atMax := paintAtMax
+			paintStill := reduced.Peek() || paintDisabled || winHidden.Peek() || !winActive.Peek()
+			pixels.prepare(p.Now(), hasSelection, atMax, paintStill, rtl, hoverOver, hoverX, hoverY)
+			pixelPainted := false
 			if hasSelection && geom.HasFill {
 				fillRect := fromCoreRect(geom.FillRect)
 				p.Clip(trackRect, trackRadius, func() {
 					fillRadius := min(trackRadius, fillRect.W/2)
 					p.Fill(fillRect, style.fillColor, fillRadius)
 					if pixels.shouldPaint() {
-						pixels.baseInk, pixels.litInk, pixels.intensity, pixels.maxAlpha = basicPixelPalette(style.light, style.flatResting, style.secondary, style.primary, style.disabledIcon, paintDisabled)
-						pixels.paint(p, trackRect, fillRect, r.Y, paintDisabled || !c.WindowActive(), pixelPace)
+						pixelPainted = true
+						pixels.baseInk, pixels.litInk, pixels.intensity, pixels.maxAlpha = basicPixelPalette(
+							style.light, style.flatResting, style.secondary, style.primary, style.disabledIcon, paintDisabled,
+						)
+						paused := paintDisabled || reduced.Peek() || !winActive.Peek()
+						pixels.paint(p, pacer, trackRect, fillRect, r.Y, paused, pace.Peek())
 					}
 				})
 			}
+			if !pixelPainted {
+				pacer.stop()
+			}
 
 			// 3. Theme-aware outer rim drawn over the flush fill.
-			p.Stroke(trackRect, style.trackRim, trackRadius, theme.BorderWidthBase)
+			p.Border(trackRect, style.trackRim, theme.BorderWidthBase, trackRadius)
 
-			// 4. Circular stop ticks along the exact inset stop centers, using
-			//    distinct filled/unfilled tokens so dots remain legible even in HC.
-			paintScratch.ticks = slidercore.AppendReasoningTicks(paintScratch.ticks[:0], geom, nStops, slidercore.BasicReasoningTickSize, frac, rtl, hasSelection)
+			// 4. Circular stop ticks along the exact inset stop centers.
+			paintScratch.ticks = slidercore.AppendReasoningTicks(paintScratch.ticks[:0], geom, levelCount, slidercore.BasicReasoningTickSize, frac, rtl, hasSelection)
 			for _, tk := range paintScratch.ticks {
 				dotColor := style.tickUnfilled
 				if tk.InFill {
@@ -169,65 +293,71 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 				p.Fill(fromCoreRect(tk.Rect), dotColor, tk.Radius)
 			}
 
-			// 5. Prominent narrow vertical pill handle (4 DIP wide, 15->19 DIP tall inside the 24 DIP track).
+			// 5. Prominent narrow vertical pill handle (4 DIP wide, 15->19 DIP tall).
 			if hasSelection {
 				handleRect := fromCoreRect(slidercore.BasicReasoningHandleRect(geom, slidercore.BasicReasoningHandleWidth, handleH))
 				p.Fill(handleRect, style.handleColor, slidercore.BasicReasoningHandleWidth/2)
 			}
 
 			// 6. Keyboard focus outline around the rounded track.
-			if focused && !paintDisabled {
+			if ui.Untrack(e.FocusVisible) && !paintDisabled && winActive.Peek() {
 				paintSliderFocus(p, trackRect, trackRadius, style.focus)
 			}
 		})
 
 		// 7. Adaptive stop labels / compact active readout below the track.
-		renderReasoningLabels(c, root, reasoningLabelStyle{
-			key:      "basic-reasoning-labels",
+		mountReasoningLabels(c, e, probe, reasoningLabelStyle{
 			inset:    slidercore.BasicReasoningTrackInset,
 			edgePull: slidercore.BasicReasoningEdgePull,
-		}, selection, layoutW, disabled, tok)
+		}, readSelSig, readLevels, readDis, selectID)
 	})
 	return control
 }
 
 type basicReasoningStyle struct {
-	trackSurface ui.Color
-	trackRim     ui.Color
-	fillColor    ui.Color
-	handleColor  ui.Color
-	tickUnfilled ui.Color
-	tickFilled   ui.Color
-	disabledIcon ui.Color
-	secondary    ui.Color
-	primary      ui.Color
+	trackSurface s.Color
+	trackRim     s.Color
+	fillColor    s.Color
+	handleColor  s.Color
+	tickUnfilled s.Color
+	tickFilled   s.Color
+	disabledIcon s.Color
+	secondary    s.Color
+	primary      s.Color
 	focus        theme.FocusTokens
 	light        bool
 	flatResting  bool
 }
 
-func resolveBasicReasoningStyle(tok theme.Tokens, disabled bool) basicReasoningStyle {
-	s := basicReasoningStyle{
-		trackSurface: tok.Surface.Inset,
-		trackRim:     tok.Border.Control,
-		fillColor:    tok.Status.Neutral.SurfacePressed,
-		handleColor:  tok.Text.Primary,
-		tickUnfilled: tok.Border.Control,
-		tickFilled:   tok.Text.Muted,
-		disabledIcon: tok.Disabled.Icon,
-		secondary:    tok.Text.Secondary,
-		primary:      tok.Text.Primary,
-		focus:        tok.Focus,
+func resolveBasicReasoningStyle(tok *theme.Tokens, native *ui.Theme, disabled bool) basicReasoningStyle {
+	if tok == nil {
+		tok = theme.TokensPtrFor(native)
+	}
+	res := func(c s.Color) s.Color { return resolveColor(native, c) }
+	focus := tok.Focus
+	focus.Ring = res(focus.Ring)
+	focus.Halo = res(focus.Halo)
+	st := basicReasoningStyle{
+		trackSurface: res(tok.Surface.Inset),
+		trackRim:     res(tok.Border.Control),
+		fillColor:    res(tok.Status.Neutral.SurfacePressed),
+		handleColor:  res(tok.Text.Primary),
+		tickUnfilled: res(tok.Border.Control),
+		tickFilled:   res(tok.Text.Muted),
+		disabledIcon: res(tok.Disabled.Icon),
+		secondary:    res(tok.Text.Secondary),
+		primary:      res(tok.Text.Primary),
+		focus:        focus,
 		light:        tok.Mode == theme.AppearanceLight,
 		flatResting:  tok.Traits.FlatRestingSurfaces,
 	}
 	if tok.HighContrast {
-		s.tickUnfilled, s.tickFilled = tok.Text.Secondary, tok.Text.Primary
+		st.tickUnfilled, st.tickFilled = res(tok.Text.Secondary), res(tok.Text.Primary)
 	}
 	if disabled {
-		s.trackSurface, s.trackRim = tok.Disabled.Surface, tok.Disabled.Border
-		s.fillColor, s.handleColor = tok.Disabled.Border, tok.Disabled.Icon
-		s.tickUnfilled, s.tickFilled = tok.Disabled.Border, tok.Disabled.Icon
+		st.trackSurface, st.trackRim = res(tok.Disabled.Surface), res(tok.Disabled.Border)
+		st.fillColor, st.handleColor = res(tok.Disabled.Border), res(tok.Disabled.Icon)
+		st.tickUnfilled, st.tickFilled = res(tok.Disabled.Border), res(tok.Disabled.Icon)
 	}
-	return s
+	return st
 }

@@ -4,43 +4,16 @@ import (
 	"bytes"
 	"fmt"
 	"image"
-	"image/color"
 	"math"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func colorClose(a, b color.RGBA, tol int) bool {
-	diff := func(x, y uint8) int {
-		d := int(x) - int(y)
-		if d < 0 {
-			return -d
-		}
-		return d
-	}
-	return diff(a.R, b.R) <= tol && diff(a.G, b.G) <= tol && diff(a.B, b.B) <= tol
-}
-
-func uiColorRGBA(c ui.Color) color.RGBA {
-	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
-}
-
-func countMatchingPixels(img *image.RGBA, rect image.Rectangle, want color.RGBA, tol int) int {
-	b := img.Bounds().Intersect(rect)
-	count := 0
-	for y := b.Min.Y; y < b.Max.Y; y++ {
-		for x := b.Min.X; x < b.Max.X; x++ {
-			if colorClose(img.RGBAAt(x, y), want, tol) {
-				count++
-			}
-		}
-	}
-	return count
-}
 
 func TestSliderPrecisionThemesAndHollowThumb(t *testing.T) {
 	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
@@ -49,28 +22,30 @@ func TestSliderPrecisionThemesAndHollowThumb(t *testing.T) {
 			for _, disabled := range []bool{false, true} {
 				name := fmt.Sprintf("%s/hc=%t/disabled=%t", mode, hc, disabled)
 				t.Run(name, func(t *testing.T) {
-					v := 50.0
-					app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-					tok := app.Tokens()
-					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(app.Theme)
-						ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(24).Children(func() {
-							c.Key("precision")
-							slider.Slider(c, &v, 0, 100, slider.Options{
+					v := ui.NewSignal(50.0)
+					opts := theme.AppearanceOptions{Mode: mode, HighContrast: hc}
+					tok := theme.NewAppearance(opts).Tokens()
+					h := testkit.New(t, func() {
+						ui.Column().Style(
+							s.Width(s.Fill), s.Height(s.Fill),
+							s.Background(tok.Surface.Canvas),
+							s.Padding(24),
+						).Children(func() {
+							slider.Slider(v, 0, 100, slider.Options{
 								Label:    "Level",
 								Disabled: disabled,
 							})
 						})
-					}, 320, 140)
-					if tt.HasText("50") {
+					}, testkit.WithSize(320, 140), testkit.WithAppearanceOptions(opts))
+					if h.HasText("50") {
 						t.Fatal("bubble should stay hidden at rest")
 					}
-					if tt.FramePending() {
+					if framePending(h) {
 						t.Fatal("resting precision slider left frames pending")
 					}
 
-					a := sliderAccess(t, tt, ui.RoleSlider, "Level")
-					img := tt.Image()
+					a := sliderAccess(t, h, ui.RoleSlider, "Level")
+					img := h.Image()
 					thumbX := int(math.Round(float64(a.Bounds.X + a.Bounds.W/2)))
 					cy := int(math.Round(float64(a.Bounds.Y + 10)))
 
@@ -92,7 +67,7 @@ func TestSliderPrecisionThemesAndHollowThumb(t *testing.T) {
 						t.Fatalf("thumb outer ring at (%d,%d) = %v, want ~%v", thumbX, cy-7, gotRing, wantRing)
 					}
 
-					// Filled track left of thumb is monochrome (no blue accent wash) and matches fill ink.
+					// Filled track left of thumb is monochrome and matches fill ink.
 					filledPx := img.RGBAAt(thumbX-40, cy)
 					if !colorClose(filledPx, wantRing, 12) {
 						t.Fatalf("filled rail at (%d,%d) = %v, want ~%v", thumbX-40, cy, filledPx, wantRing)
@@ -108,11 +83,11 @@ func TestSliderPrecisionThemesAndHollowThumb(t *testing.T) {
 					}
 
 					if disabled {
-						tt.Press(float32(thumbX), float32(cy))
-						if tt.HasText("50") || tt.FramePending() {
-							t.Fatalf("disabled slider showed bubble or started motion: text=%t pending=%t", tt.HasText("50"), tt.FramePending())
+						pressXY(h, float32(thumbX), float32(cy))
+						if h.HasText("50") || framePending(h) {
+							t.Fatalf("disabled slider showed bubble or started motion: text=%t pending=%t", h.HasText("50"), framePending(h))
 						}
-						tt.Release(float32(thumbX), float32(cy))
+						releaseXY(h, float32(thumbX), float32(cy))
 					}
 				})
 			}
@@ -120,126 +95,114 @@ func TestSliderPrecisionThemesAndHollowThumb(t *testing.T) {
 	}
 }
 
-func absDiff(a, b uint8) int {
-	if a > b {
-		return int(a - b)
-	}
-	return int(b - a)
-}
-
 func TestSliderBubbleLifecycleFormattingAndHideBubble(t *testing.T) {
 	t.Run("custom-format-and-retract", func(t *testing.T) {
-		v := 60.0
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Fill().Padding(48, 24).Children(func() {
-				c.Key("vol")
-				slider.Slider(c, &v, 0, 100, slider.Options{
+		v := ui.NewSignal(60.0)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(48, 24)).Children(func() {
+				slider.Slider(v, 0, 100, slider.Options{
 					Label:        "Volume",
 					Step:         5,
 					FormatBubble: func(val float64) string { return fmt.Sprintf("%.0f%%", val) },
 				})
 			})
-		}, 340, 160)
-		if tt.HasText("60%") {
+		}, testkit.WithSize(340, 160), testkit.WithMode(theme.AppearanceDark))
+		if h.HasText("60%") {
 			t.Fatal("bubble visible before interaction")
 		}
-		a := sliderAccess(t, tt, ui.RoleSlider, "Volume")
+		a := sliderAccess(t, h, ui.RoleSlider, "Volume")
 		x, y := sliderPoint(a, 0.6)
-		tt.Press(x, y)
-		tt.Advance(250 * time.Millisecond)
-		if !tt.HasText("60%") {
+		pressXY(h, x, y)
+		h.Advance(250 * time.Millisecond)
+		if !h.HasText("60%") {
 			t.Fatal("bubble did not appear with custom FormatBubble on press")
 		}
 		x2, _ := sliderPoint(a, 0.75)
-		tt.Move(x2, y)
-		tt.Advance(50 * time.Millisecond)
-		if !tt.HasText("75%") {
-			t.Fatalf("bubble did not update while dragging: v=%g", v)
+		moveXY(h, x2, y)
+		h.Advance(50 * time.Millisecond)
+		if !h.HasText("75%") {
+			t.Fatalf("bubble did not update while dragging: v=%g", v.Peek())
 		}
-		tt.Release(x2, y)
-		tt.Advance(time.Second)
-		if tt.HasText("75%") || tt.FramePending() {
-			t.Fatalf("bubble did not retract cleanly to idle: text=%t pending=%t", tt.HasText("75%"), tt.FramePending())
+		releaseXY(h, x2, y)
+		h.Advance(time.Second)
+		if h.HasText("75%") || framePending(h) {
+			t.Fatalf("bubble did not retract cleanly to idle: text=%t pending=%t", h.HasText("75%"), framePending(h))
 		}
 	})
 
 	t.Run("fractional-step-auto-format", func(t *testing.T) {
-		v := 0.5
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(48, 24).Children(func() {
-				c.Key("gain")
-				slider.Slider(c, &v, 0, 1, slider.Options{
+		v := ui.NewSignal(0.5)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(48, 24)).Children(func() {
+				slider.Slider(v, 0, 1, slider.Options{
 					Label:        "Gain",
 					Step:         0.25,
 					ReduceMotion: true,
 				})
 			})
-		}, 320, 160)
-		a := sliderAccess(t, tt, ui.RoleSlider, "Gain")
+		}, testkit.WithSize(320, 160))
+		a := sliderAccess(t, h, ui.RoleSlider, "Gain")
 		x, y := sliderPoint(a, 0.5)
-		tt.Press(x, y)
-		if !tt.HasText("0.50") {
-			t.Fatalf("expected auto-formatted 0.50 bubble, got texts %v", tt.Texts())
+		pressXY(h, x, y)
+		if !h.HasText("0.50") {
+			t.Fatalf("expected auto-formatted 0.50 bubble, got texts %v", h.Texts())
 		}
-		tt.Release(x, y)
-		if tt.HasText("0.50") || tt.FramePending() {
-			t.Fatalf("reduced-motion bubble did not close immediately: texts=%v pending=%t", tt.Texts(), tt.FramePending())
+		releaseXY(h, x, y)
+		if h.HasText("0.50") || framePending(h) {
+			t.Fatalf("reduced-motion bubble did not close immediately: texts=%v pending=%t", h.Texts(), framePending(h))
 		}
 	})
 
 	t.Run("hide-bubble", func(t *testing.T) {
-		v := 40.0
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(48, 24).Children(func() {
-				c.Key("quiet")
-				slider.Slider(c, &v, 0, 100, slider.Options{
+		v := ui.NewSignal(40.0)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(48, 24)).Children(func() {
+				slider.Slider(v, 0, 100, slider.Options{
 					Label:        "Quiet",
 					Step:         10,
 					HideBubble:   true,
 					FormatBubble: func(val float64) string { return fmt.Sprintf("%.0f%%", val) },
 				})
 			})
-		}, 320, 160)
-		a := sliderAccess(t, tt, ui.RoleSlider, "Quiet")
+		}, testkit.WithSize(320, 160))
+		a := sliderAccess(t, h, ui.RoleSlider, "Quiet")
 		x, y := sliderPoint(a, 0.7)
-		tt.Press(x, y)
-		tt.Advance(200 * time.Millisecond)
-		if v != 70 || tt.HasText("70%") {
-			t.Fatalf("HideBubble failed: v=%g hasText=%t", v, tt.HasText("70%"))
+		pressXY(h, x, y)
+		h.Advance(200 * time.Millisecond)
+		if v.Peek() != 70 || h.HasText("70%") {
+			t.Fatalf("HideBubble failed: v=%g hasText=%t", v.Peek(), h.HasText("70%"))
 		}
-		tt.Release(x, y)
-		tt.Key(0, ui.KeyRight)
-		if v != 80 || tt.HasText("80%") {
-			t.Fatalf("HideBubble showed bubble on keyboard step: v=%g hasText=%t", v, tt.HasText("80%"))
+		releaseXY(h, x, y)
+		h.Key(0, ui.KeyRight)
+		if v.Peek() != 80 || h.HasText("80%") {
+			t.Fatalf("HideBubble showed bubble on keyboard step: v=%g hasText=%t", v.Peek(), h.HasText("80%"))
 		}
 	})
 
 	t.Run("custom-formatter-external-unit-updates-at-same-value", func(t *testing.T) {
-		v := 50.0
-		unit := "%"
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(48, 24).Children(func() {
-				c.Key("unit")
-				slider.Slider(c, &v, 0, 100, slider.Options{
+		v := ui.NewSignal(50.0)
+		unit := ui.NewSignal("%")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(48, 24)).Children(func() {
+				slider.Slider(v, 0, 100, slider.Options{
 					Label:        "Unit",
 					ReduceMotion: true,
-					FormatBubble: func(val float64) string { return fmt.Sprintf("%.0f%s", val, unit) },
+					FormatBubble: func(val float64) string { return fmt.Sprintf("%.0f%s", val, unit.Get()) },
 				})
 			})
-		}, 320, 160)
-		a := sliderAccess(t, tt, ui.RoleSlider, "Unit")
+		}, testkit.WithSize(320, 160))
+		a := sliderAccess(t, h, ui.RoleSlider, "Unit")
 		x, y := sliderPoint(a, 0.5)
-		tt.Press(x, y)
-		if !tt.HasText("50%") {
-			t.Fatalf("expected initial 50%% bubble, got %v", tt.Texts())
+		pressXY(h, x, y)
+		if !h.HasText("50%") {
+			t.Fatalf("expected initial 50%% bubble, got %v", h.Texts())
 		}
-		unit = " dB"
-		tt.Frame()
-		if !tt.HasText("50 dB") {
-			t.Fatalf("external unit update with unchanged value did not refresh bubble: %v", tt.Texts())
+		unit.Set(" dB")
+		h.Frame()
+		if !h.HasText("50 dB") {
+			t.Fatalf("external unit update with unchanged value did not refresh bubble: %v", h.Texts())
 		}
-		tt.Release(x, y)
+		releaseXY(h, x, y)
 	})
 }
 
@@ -299,24 +262,23 @@ func TestSliderBubbleFormattingDistinguishesAdjacentSteps(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			v := tc.start
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(48, 24).Children(func() {
-					c.Key("scale")
-					slider.Slider(c, &v, tc.min, tc.max, slider.Options{
+			v := ui.NewSignal(tc.start)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(48, 24)).Children(func() {
+					slider.Slider(v, tc.min, tc.max, slider.Options{
 						Label:        "Scale",
 						Step:         tc.step,
 						ReduceMotion: true,
 					})
 				})
-			}, 360, 160)
-			tt.Key(0, ui.KeyTab)
-			if !tt.HasText(tc.wantFirst) {
-				t.Fatalf("first stop bubble = %v, want %q", tt.Texts(), tc.wantFirst)
+			}, testkit.WithSize(360, 160))
+			h.Key(0, ui.KeyTab)
+			if !h.HasText(tc.wantFirst) {
+				t.Fatalf("first stop bubble = %v, want %q", h.Texts(), tc.wantFirst)
 			}
-			tt.Key(0, ui.KeyRight)
-			if !tt.HasText(tc.wantSecond) {
-				t.Fatalf("second stop bubble = %v, want %q (v=%g)", tt.Texts(), tc.wantSecond, v)
+			h.Key(0, ui.KeyRight)
+			if !h.HasText(tc.wantSecond) {
+				t.Fatalf("second stop bubble = %v, want %q (v=%g)", h.Texts(), tc.wantSecond, v.Peek())
 			}
 			if tc.wantFirst == tc.wantSecond {
 				t.Fatal("test case expects distinct adjacent labels")
@@ -326,123 +288,118 @@ func TestSliderBubbleFormattingDistinguishesAdjacentSteps(t *testing.T) {
 }
 
 func TestSliderBubbleKeyboardActivationAndZeroIdleFrames(t *testing.T) {
-	v := 40.0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(48, 24).Gap(16).Children(func() {
-			c.Key("level")
-			slider.Slider(c, &v, 0, 100, slider.Options{
+	v := ui.NewSignal(40.0)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(48, 24), s.Gap(16)).Children(func() {
+			slider.Slider(v, 0, 100, slider.Options{
 				Label:        "Level",
 				Step:         10,
 				FormatBubble: func(val float64) string { return fmt.Sprintf("B:%0.f", val) },
 			})
-			ui.Button(c, "Next")
+			ui.Button("Next")
 		})
-	}, 340, 200)
+	}, testkit.WithSize(340, 200), testkit.WithMode(theme.AppearanceDark))
 
 	// Tab keyboard focus shows the bubble and settles to 0 idle frames.
-	tt.Key(0, ui.KeyTab)
-	tt.Advance(time.Second)
-	if !tt.HasText("B:40") || tt.FramePending() {
-		t.Fatalf("keyboard focus bubble did not show or settle: text=%t pending=%t", tt.HasText("B:40"), tt.FramePending())
+	h.Key(0, ui.KeyTab)
+	h.Advance(time.Second)
+	if !h.HasText("B:40") || framePending(h) {
+		t.Fatalf("keyboard focus bubble did not show or settle: text=%t pending=%t", h.HasText("B:40"), framePending(h))
 	}
-	tt.Key(0, ui.KeyRight)
-	if v != 50 || !tt.HasText("B:50") {
-		t.Fatalf("arrow key did not update focused bubble: v=%g text=%t", v, tt.HasText("B:50"))
+	h.Key(0, ui.KeyRight)
+	if v.Peek() != 50 || !h.HasText("B:50") {
+		t.Fatalf("arrow key did not update focused bubble: v=%g text=%t", v.Peek(), h.HasText("B:50"))
 	}
 	// Tabbing away closes the bubble cleanly.
-	tt.Key(0, ui.KeyTab)
-	tt.Advance(time.Second)
-	if tt.HasText("B:50") || tt.FramePending() {
-		t.Fatalf("blur did not retract bubble to idle: text=%t pending=%t", tt.HasText("B:50"), tt.FramePending())
+	h.Key(0, ui.KeyTab)
+	h.Advance(time.Second)
+	if h.HasText("B:50") || framePending(h) {
+		t.Fatalf("blur did not retract bubble to idle: text=%t pending=%t", h.HasText("B:50"), framePending(h))
 	}
 
 	// Pointer click + release, then arrow key nudge shows a temporary bubble and settles.
-	a := sliderAccess(t, tt, ui.RoleSlider, "Level")
+	a := sliderAccess(t, h, ui.RoleSlider, "Level")
 	x, y := sliderPoint(a, 0.5)
-	tt.ClickAt(x, y)
-	tt.Advance(time.Second)
-	if tt.HasText("B:50") || tt.FramePending() {
-		t.Fatalf("click release left bubble open: text=%t pending=%t", tt.HasText("B:50"), tt.FramePending())
+	clickXY(h, x, y)
+	h.Advance(time.Second)
+	if h.HasText("B:50") || framePending(h) {
+		t.Fatalf("click release left bubble open: text=%t pending=%t", h.HasText("B:50"), framePending(h))
 	}
-	tt.Key(0, ui.KeyRight)
-	tt.Advance(120 * time.Millisecond)
-	if v != 60 || !tt.HasText("B:60") {
-		t.Fatalf("arrow nudge after pointer focus did not show bubble: v=%g texts=%v", v, tt.Texts())
+	h.Key(0, ui.KeyRight)
+	h.Advance(120 * time.Millisecond)
+	if v.Peek() != 60 || !h.HasText("B:60") {
+		t.Fatalf("arrow nudge after pointer focus did not show bubble: v=%g texts=%v", v.Peek(), h.Texts())
 	}
-	tt.Advance(2 * time.Second)
-	if tt.HasText("B:60") || tt.FramePending() {
-		t.Fatalf("keyboard nudge bubble did not expire cleanly: text=%t pending=%t", tt.HasText("B:60"), tt.FramePending())
+	h.Advance(2 * time.Second)
+	if h.HasText("B:60") || framePending(h) {
+		t.Fatalf("keyboard nudge bubble did not expire cleanly: text=%t pending=%t", h.HasText("B:60"), framePending(h))
 	}
 }
 
 func TestSliderBubbleUnclippedInClippedCardAndTopFlip(t *testing.T) {
 	t.Run("escapes-clipped-card", func(t *testing.T) {
-		v := 50.0
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-		tok := app.Tokens()
-		var cardHandle ui.Handle
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
-			ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
+		v := ui.NewSignal(50.0)
+		tok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens()
+		h := testkit.New(t, func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
 				// Compact card with explicit Clip positioned well below the top of the window.
-				ui.Column(c).Absolute().Left(24).Top(80).Width(272).Padding(6).Radius(8).
-					Background(tok.Surface.Base).Clip().Bind(&cardHandle).Children(func() {
-					c.Key("card-slider")
-					slider.Slider(c, &v, 0, 100, slider.Options{
+				ui.Column().Style(
+					s.Position(s.Absolute),
+					s.Left(24), s.Top(80), s.Width(272), s.Padding(6), s.Radius(8),
+					s.Background(tok.Surface.Base), s.Overflow(s.Clip),
+				).Children(func() {
+					slider.Slider(v, 0, 100, slider.Options{
 						Label:        "Card Level",
 						ReduceMotion: true,
 					})
 				})
 			})
-		}, 320, 180)
+		}, testkit.WithSize(320, 180), testkit.WithMode(theme.AppearanceDark))
 
-		a := sliderAccess(t, tt, ui.RoleSlider, "Card Level")
+		a := sliderAccess(t, h, ui.RoleSlider, "Card Level")
 		x, y := sliderPoint(a, 0.5)
-		tt.Press(x, y)
-		if !tt.HasText("50") {
+		pressXY(h, x, y)
+		if !h.HasText("50") {
 			t.Fatal("bubble text missing inside clipped card")
 		}
 		// Bubble fill (tok.Text.Primary) must paint ABOVE the clipped card's top edge (y < 80).
 		aboveCard := image.Rect(int(x)-24, 44, int(x)+24, 79)
-		hits := countMatchingPixels(tt.Image(), aboveCard, uiColorRGBA(tok.Text.Primary), 12)
+		hits := countMatchingPixels(h.Image(), aboveCard, uiColorRGBA(tok.Text.Primary), 12)
 		if hits < 60 {
 			t.Fatalf("bubble appears clipped by parent card: only %d inverse pixels above y=80", hits)
 		}
-		tt.Release(x, y)
+		releaseXY(h, x, y)
 	})
 
 	t.Run("flips-below-near-top-edge", func(t *testing.T) {
-		v := 50.0
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-		tok := app.Tokens()
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(app.Theme)
-			ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(4, 24, 24, 24).Children(func() {
-				c.Key("top-slider")
-				slider.Slider(c, &v, 0, 100, slider.Options{
+		v := ui.NewSignal(50.0)
+		tok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens()
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(4, 24, 24, 24)).Children(func() {
+				slider.Slider(v, 0, 100, slider.Options{
 					Label:        "Top Level",
 					ReduceMotion: true,
 				})
 			})
-		}, 320, 140)
+		}, testkit.WithSize(320, 140), testkit.WithMode(theme.AppearanceDark))
 
-		a := sliderAccess(t, tt, ui.RoleSlider, "Top Level")
+		a := sliderAccess(t, h, ui.RoleSlider, "Top Level")
 		x, y := sliderPoint(a, 0.5)
-		tt.Press(x, y)
+		pressXY(h, x, y)
 		belowThumb := image.Rect(int(x)-24, int(a.Bounds.Y+a.Bounds.H), int(x)+24, int(a.Bounds.Y+a.Bounds.H)+40)
-		hits := countMatchingPixels(tt.Image(), belowThumb, uiColorRGBA(tok.Text.Primary), 12)
+		hits := countMatchingPixels(h.Image(), belowThumb, uiColorRGBA(tok.Text.Primary), 12)
 		if hits < 60 {
 			t.Fatalf("top-edge bubble did not flip below thumb: only %d inverse pixels in %v", hits, belowThumb)
 		}
-		tt.Release(x, y)
+		releaseXY(h, x, y)
 	})
 }
 
 func TestSliderBubbleVelocityTiltAndReduceMotion(t *testing.T) {
-	captureBubbleRegion := func(tt *ui.Tester, a ui.AccessInfo, frac float32) []byte {
+	darkTok := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens()
+	captureBubbleRegion := func(h *testkit.Harness, a ui.AccessInfo, frac float32) []byte {
 		x, y := sliderPoint(a, frac)
-		img := tt.Image()
+		img := h.Image()
 		r := image.Rect(int(x)-32, int(y)-52, int(x)+32, int(y)-8).Intersect(img.Bounds())
 		out := make([]byte, 0, r.Dx()*r.Dy()*4)
 		for py := r.Min.Y; py < r.Max.Y; py++ {
@@ -452,11 +409,10 @@ func TestSliderBubbleVelocityTiltAndReduceMotion(t *testing.T) {
 		return out
 	}
 
-	bubbleTopCentroidX := func(tt *ui.Tester, a ui.AccessInfo, frac float32) (cx float64, cy float64, ok bool) {
+	bubbleTopCentroidX := func(h *testkit.Harness, a ui.AccessInfo, frac float32) (cx float64, cy float64, ok bool) {
 		x, y := sliderPoint(a, frac)
-		img := tt.Image()
-		tok := theme.TokensFor(theme.Theme(true))
-		want := uiColorRGBA(tok.Text.Primary)
+		img := h.Image()
+		want := uiColorRGBA(darkTok.Text.Primary)
 		// Inspect the upper portion of the bubble above the thumb (pivot sits ~16 DIP above thumb center).
 		r := image.Rect(int(x)-44, int(y)-52, int(x)+44, int(y)-32).Intersect(img.Bounds())
 		var sumX, sumY float64
@@ -477,65 +433,60 @@ func TestSliderBubbleVelocityTiltAndReduceMotion(t *testing.T) {
 	}
 
 	// Capture upright references at 20% and 80% under ReduceMotion.
-	refVal := 80.0
-	refTT := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Background(theme.TokensFor(c.Theme()).Surface.Canvas).Padding(56, 24).Children(func() {
-			c.Key("tilt")
-			slider.Slider(c, &refVal, 0, 100, slider.Options{Label: "Tilt", ReduceMotion: true})
+	refVal := ui.NewSignal(80.0)
+	refH := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(darkTok.Surface.Canvas), s.Padding(56, 24)).Children(func() {
+			slider.Slider(refVal, 0, 100, slider.Options{Label: "Tilt", ReduceMotion: true})
 		})
-	}, 360, 180)
-	refA := sliderAccess(t, refTT, ui.RoleSlider, "Tilt")
+	}, testkit.WithSize(360, 180), testkit.WithMode(theme.AppearanceDark))
+	refA := sliderAccess(t, refH, ui.RoleSlider, "Tilt")
 	rx80, ry := sliderPoint(refA, 0.8)
-	refTT.Press(rx80, ry)
-	if refTT.FramePending() {
+	pressXY(refH, rx80, ry)
+	if framePending(refH) {
 		t.Fatal("instance ReduceMotion left frames pending on press")
 	}
-	uprightRef := captureBubbleRegion(refTT, refA, 0.8)
-	upright80X, upright80Y, ok := bubbleTopCentroidX(refTT, refA, 0.8)
+	uprightRef := captureBubbleRegion(refH, refA, 0.8)
+	upright80X, upright80Y, ok := bubbleTopCentroidX(refH, refA, 0.8)
 	if !ok {
 		t.Fatal("failed to locate upright 80% bubble pixels")
 	}
-	refTT.Release(rx80, ry)
+	releaseXY(refH, rx80, ry)
 
-	refVal = 20.0
-	refTT.Frame()
+	refVal.Set(20.0)
+	refH.Frame()
 	rx20, _ := sliderPoint(refA, 0.2)
-	refTT.Press(rx20, ry)
-	upright20X, upright20Y, ok := bubbleTopCentroidX(refTT, refA, 0.2)
+	pressXY(refH, rx20, ry)
+	upright20X, upright20Y, ok := bubbleTopCentroidX(refH, refA, 0.2)
 	if !ok {
 		t.Fatal("failed to locate upright 20% bubble pixels")
 	}
-	refTT.Release(rx20, ry)
+	releaseXY(refH, rx20, ry)
 
 	// Perform a rapid horizontal drag left->right (20% -> 80%): top of bubble must tilt LEFT (negative Rotate).
-	v := 20.0
-	reduced := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Background(theme.TokensFor(c.Theme()).Surface.Canvas).Padding(56, 24).Children(func() {
-			c.Key("tilt")
-			slider.Slider(c, &v, 0, 100, slider.Options{Label: "Tilt", ReduceMotion: reduced})
+	v := ui.NewSignal(20.0)
+	reduced := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(darkTok.Surface.Canvas), s.Padding(56, 24)).Children(func() {
+			slider.Slider(v, 0, 100, slider.Options{Label: "Tilt", ReduceMotionFunc: reduced.Get})
 		})
-	}, 360, 180)
-	a := sliderAccess(t, tt, ui.RoleSlider, "Tilt")
+	}, testkit.WithSize(360, 180), testkit.WithMode(theme.AppearanceDark))
+	a := sliderAccess(t, h, ui.RoleSlider, "Tilt")
 	xStart, y := sliderPoint(a, 0.2)
 	xEnd, _ := sliderPoint(a, 0.8)
 	pivotY := float64(y) - 16 // thumb top (y-9) minus 7 DIP bubble gap
 
-	tt.Press(xStart, y)
-	tt.Advance(240 * time.Millisecond)
+	pressXY(h, xStart, y)
+	h.Advance(240 * time.Millisecond)
 	for _, frac := range []float32{0.25, 0.35, 0.45, 0.55, 0.65, 0.73, 0.80} {
 		fx, _ := sliderPoint(a, frac)
-		tt.Move(fx, y)
-		tt.Advance(17 * time.Millisecond)
+		moveXY(h, fx, y)
 	}
-	tt.Advance(17 * time.Millisecond)
-	tilted := captureBubbleRegion(tt, a, 0.8)
+	h.Advance(17 * time.Millisecond)
+	tilted := captureBubbleRegion(h, a, 0.8)
 	if bytes.Equal(tilted, uprightRef) {
 		t.Fatal("fast horizontal drag did not visibly tilt the bubble")
 	}
-	rightDragX, _, ok := bubbleTopCentroidX(tt, a, 0.8)
+	rightDragX, _, ok := bubbleTopCentroidX(h, a, 0.8)
 	if !ok || rightDragX >= upright80X-2.0 {
 		t.Fatalf("rightward drag must tilt top of bubble left: got topX=%.2f, upright=%.2f (ok=%t)", rightDragX, upright80X, ok)
 	}
@@ -549,12 +500,11 @@ func TestSliderBubbleVelocityTiltAndReduceMotion(t *testing.T) {
 	sawRightTilt := false
 	for _, frac := range []float32{0.73, 0.65, 0.55, 0.45, 0.35, 0.25, 0.20} {
 		fx, _ := sliderPoint(a, frac)
-		tt.Move(fx, y)
-		tt.Advance(17 * time.Millisecond)
+		moveXY(h, fx, y)
 	}
 	for range 12 {
-		tt.Advance(17 * time.Millisecond)
-		leftDragX, _, ok := bubbleTopCentroidX(tt, a, 0.2)
+		h.Frame()
+		leftDragX, _, ok := bubbleTopCentroidX(h, a, 0.2)
 		if !ok {
 			continue
 		}
@@ -574,125 +524,125 @@ func TestSliderBubbleVelocityTiltAndReduceMotion(t *testing.T) {
 	}
 
 	// Move back to 80%, stop, and hold still: pendulum settles back upright with 0 idle frames.
-	tt.Move(xEnd, y)
-	tt.Advance(time.Second)
-	settled := captureBubbleRegion(tt, a, 0.8)
+	moveXY(h, xEnd, y)
+	h.Advance(time.Second)
+	settled := captureBubbleRegion(h, a, 0.8)
 	if !bytes.Equal(settled, uprightRef) {
 		t.Fatal("holding still after fast drag did not settle the bubble upright")
 	}
-	if tt.FramePending() {
+	if framePending(h) {
 		t.Fatal("settled held bubble kept requesting frames")
 	}
 
 	// Enabling ReduceMotion mid-drag snaps immediately without overshoot or pending frames.
-	tt.Move(xStart, y)
-	tt.Advance(16 * time.Millisecond)
-	tt.Move(xEnd, y)
-	reduced = true
-	tt.Frame()
-	if tt.FramePending() {
+	moveXY(h, xStart, y)
+	h.Advance(16 * time.Millisecond)
+	moveXY(h, xEnd, y)
+	reduced.Set(true)
+	h.Frame()
+	if framePending(h) {
 		t.Fatal("enabling ReduceMotion mid-drag left frames pending")
 	}
-	if !bytes.Equal(captureBubbleRegion(tt, a, 0.8), uprightRef) {
+	if !bytes.Equal(captureBubbleRegion(h, a, 0.8), uprightRef) {
 		t.Fatal("enabling ReduceMotion mid-drag did not snap bubble upright")
 	}
-	tt.Release(xEnd, y)
+	releaseXY(h, xEnd, y)
 
 	// System Preferences.ReduceMotion also produces upright instant bubble and zero idle frames.
-	reduced = false
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Press(xStart, y)
-	tt.Advance(16 * time.Millisecond)
-	tt.Move(xEnd, y)
-	if tt.FramePending() || !bytes.Equal(captureBubbleRegion(tt, a, 0.8), uprightRef) {
-		t.Fatalf("system ReduceMotion failed: pending=%t", tt.FramePending())
+	reduced.Set(false)
+	h.SetPreferences(ui.Preferences{ReduceMotion: true})
+	pressXY(h, xStart, y)
+	h.Advance(16 * time.Millisecond)
+	moveXY(h, xEnd, y)
+	if framePending(h) || !bytes.Equal(captureBubbleRegion(h, a, 0.8), uprightRef) {
+		t.Fatalf("system ReduceMotion failed: pending=%t", framePending(h))
 	}
-	tt.Release(xEnd, y)
-	if tt.FramePending() {
+	releaseXY(h, xEnd, y)
+	if framePending(h) {
 		t.Fatal("system ReduceMotion left frames pending after release")
 	}
 
 	// Inactive window suppresses active bubble and leaves zero pending frames.
-	tt.SetPreferences(ui.Preferences{})
-	tt.Press(xEnd, y)
-	tt.Advance(200 * time.Millisecond)
-	tt.SetWindowActive(false)
-	tt.Frame()
-	if tt.HasText("80") || tt.FramePending() {
-		t.Fatalf("inactive window kept bubble or frames running: text=%t pending=%t", tt.HasText("80"), tt.FramePending())
+	h.SetPreferences(ui.Preferences{})
+	pressXY(h, xEnd, y)
+	h.Advance(200 * time.Millisecond)
+	h.SetWindowActive(false)
+	h.Frame()
+	if h.HasText("80") || framePending(h) {
+		t.Fatalf("inactive window kept bubble or frames running: text=%t pending=%t", h.HasText("80"), framePending(h))
 	}
 }
 
 func TestRangeSliderSingleActiveEndpointBubbleAndOutsideRelease(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		t.Run(fmt.Sprintf("rtl=%t", rtl), func(t *testing.T) {
-			low, high := 20.0, 80.0
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Fill().Padding(52, 24).Children(func() {
-					c.Key("budget")
-					slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{
+			low := ui.NewSignal(20.0)
+			high := ui.NewSignal(80.0)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(52, 24)).Children(func() {
+					slider.RangeSlider(low, high, 0, 100, slider.Options{
 						Label:        "Budget",
 						Step:         5,
 						FormatBubble: func(val float64) string { return fmt.Sprintf("R:%0.f", val) },
 					})
 				})
-			}, 360, 200)
+			}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceDark))
 			if rtl {
-				tt.SetDirection(ui.RightToLeft)
+				h.SetDirection(ui.RightToLeft)
 			}
-			if tt.HasText("R:20") || tt.HasText("R:80") || tt.FramePending() {
+			if h.HasText("R:20") || h.HasText("R:80") || framePending(h) {
 				t.Fatal("range slider showed bubble or pending frames at rest")
 			}
 
-			minThumb := sliderAccess(t, tt, ui.RoleSlider, "Budget minimum")
-			maxThumb := sliderAccess(t, tt, ui.RoleSlider, "Budget maximum")
+			minThumb := sliderAccess(t, h, ui.RoleSlider, "Budget minimum")
+			maxThumb := sliderAccess(t, h, ui.RoleSlider, "Budget maximum")
 
 			// Drag low thumb vertically outside the slider row and release outside.
 			lx, ly := minThumb.Bounds.X+minThumb.Bounds.W/2, minThumb.Bounds.Y+minThumb.Bounds.H/2
-			tt.Press(lx, ly)
-			tt.Advance(200 * time.Millisecond)
-			if !tt.HasText("R:20") || tt.HasText("R:80") {
-				t.Fatalf("low drag must show only low bubble: texts=%v", tt.Texts())
+			pressXY(h, lx, ly)
+			h.Advance(200 * time.Millisecond)
+			if !h.HasText("R:20") || h.HasText("R:80") {
+				t.Fatalf("low drag must show only low bubble: texts=%v", h.Texts())
 			}
-			tt.Move(lx, ly+70)
-			tt.Release(lx, ly+70)
-			tt.Advance(time.Second)
-			if tt.HasText("R:20") || tt.FramePending() {
-				t.Fatalf("release outside range slider left bubble stuck: texts=%v pending=%t", tt.Texts(), tt.FramePending())
+			moveXY(h, lx, ly+70)
+			releaseXY(h, lx, ly+70)
+			h.Advance(time.Second)
+			if h.HasText("R:20") || framePending(h) {
+				t.Fatalf("release outside range slider left bubble stuck: texts=%v pending=%t", h.Texts(), framePending(h))
 			}
 
 			// Drag high thumb shows only high bubble.
 			hx, hy := maxThumb.Bounds.X+maxThumb.Bounds.W/2, maxThumb.Bounds.Y+maxThumb.Bounds.H/2
-			tt.Press(hx, hy)
-			tt.Advance(200 * time.Millisecond)
-			if !tt.HasText("R:80") || tt.HasText("R:20") {
-				t.Fatalf("high drag must show only high bubble: texts=%v", tt.Texts())
+			pressXY(h, hx, hy)
+			h.Advance(200 * time.Millisecond)
+			if !h.HasText("R:80") || h.HasText("R:20") {
+				t.Fatalf("high drag must show only high bubble: texts=%v", h.Texts())
 			}
-			tt.Release(hx, hy)
-			tt.Advance(time.Second)
-			if tt.HasText("R:80") || tt.FramePending() {
-				t.Fatalf("high release left bubble or frames pending: texts=%v pending=%t", tt.Texts(), tt.FramePending())
+			releaseXY(h, hx, hy)
+			h.Advance(time.Second)
+			if h.HasText("R:80") || framePending(h) {
+				t.Fatalf("high release left bubble or frames pending: texts=%v pending=%t", h.Texts(), framePending(h))
 			}
 
 			// Keyboard Shift+Tab switches from maximum thumb to minimum thumb, showing only active endpoint.
-			tt.Key(ui.Shift, ui.KeyTab)
-			tt.Advance(250 * time.Millisecond)
-			if !tt.HasText("R:20") || tt.HasText("R:80") {
-				t.Fatalf("Shift+Tab to minimum did not switch active bubble: texts=%v", tt.Texts())
+			h.Key(ui.Shift, ui.KeyTab)
+			h.Advance(250 * time.Millisecond)
+			if !h.HasText("R:20") || h.HasText("R:80") {
+				t.Fatalf("Shift+Tab to minimum did not switch active bubble: texts=%v", h.Texts())
 			}
-			tt.Key(0, ui.KeyTab)
-			tt.Advance(250 * time.Millisecond)
-			if !tt.HasText("R:80") || tt.HasText("R:20") {
-				t.Fatalf("Tab to maximum did not switch active bubble: texts=%v", tt.Texts())
+			h.Key(0, ui.KeyTab)
+			h.Advance(250 * time.Millisecond)
+			if !h.HasText("R:80") || h.HasText("R:20") {
+				t.Fatalf("Tab to maximum did not switch active bubble: texts=%v", h.Texts())
 			}
 
 			// Equal overlapping bounds still show only a single bubble.
-			low, high = 50, 50
-			tt.Frame()
-			tt.Advance(250 * time.Millisecond)
+			low.Set(50)
+			high.Set(50)
+			h.Frame()
+			h.Advance(250 * time.Millisecond)
 			count := 0
-			for _, txt := range tt.Texts() {
+			for _, txt := range h.Texts() {
 				if txt == "R:50" {
 					count++
 				}
@@ -707,62 +657,64 @@ func TestRangeSliderSingleActiveEndpointBubbleAndOutsideRelease(t *testing.T) {
 func TestSliderBubbleCanceledOnDisableHideAndRebind(t *testing.T) {
 	for _, cause := range []string{"disabled-opt", "disabled-ancestor", "late-disabled", "hidden-route", "window-hidden", "rebind"} {
 		t.Run(cause, func(t *testing.T) {
-			first, second := 50.0, 50.0
-			ptr := &first
-			optDisabled, ancestorDisabled, lateDisabled, hidden := false, false, false, false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(52, 24).Disabled(ancestorDisabled).Hidden(hidden).Children(func() {
-					c.Key("cancel-bubble")
-					ctrl := slider.Slider(c, ptr, 0, 100, slider.Options{
+			first := ui.NewSignal(50.0)
+			second := ui.NewSignal(50.0)
+			owner := ui.NewSignal(first)
+			optDisabled := ui.NewSignal(false)
+			ancestorDisabled := ui.NewSignal(false)
+			lateDisabled := ui.NewSignal(false)
+			hidden := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(52, 24)).Disabled(ancestorDisabled).Hidden(hidden).Children(func() {
+					ctrl := slider.Slider(first, 0, 100, slider.Options{
 						Label:        "Cancelable",
-						Disabled:     optDisabled,
+						DisabledFunc: optDisabled.Get,
+						ValueFunc:    owner.Get,
 						FormatBubble: func(v float64) string { return fmt.Sprintf("C:%0.f", v) },
 					})
-					if lateDisabled {
-						ctrl.Disabled(true)
+					if cause == "late-disabled" {
+						ctrl.Disabled(lateDisabled)
 					}
 				})
-			}, 320, 160)
+			}, testkit.WithSize(320, 160))
 
-			a := sliderAccess(t, tt, ui.RoleSlider, "Cancelable")
+			a := sliderAccess(t, h, ui.RoleSlider, "Cancelable")
 			x, y := sliderPoint(a, 0.5)
-			tt.Press(x, y)
-			tt.Advance(200 * time.Millisecond)
-			if !tt.HasText("C:50") {
+			pressXY(h, x, y)
+			h.Advance(200 * time.Millisecond)
+			if !h.HasText("C:50") {
 				t.Fatal("bubble did not open before cancellation")
 			}
 
 			switch cause {
 			case "disabled-opt":
-				optDisabled = true
+				optDisabled.Set(true)
 			case "disabled-ancestor":
-				ancestorDisabled = true
+				ancestorDisabled.Set(true)
 			case "late-disabled":
-				lateDisabled = true
+				lateDisabled.Set(true)
 			case "hidden-route":
-				hidden = true
+				hidden.Set(true)
 			case "window-hidden":
-				tt.SetWindowHidden(true)
+				h.SetWindowHidden(true)
 			case "rebind":
-				ptr = &second
+				owner.Set(second)
 			}
-			tt.Frame()
-			tt.Frame()
-			tt.Advance(500 * time.Millisecond)
-			if tt.HasText("C:50") || tt.FramePending() {
-				t.Fatalf("cause %s did not cancel bubble cleanly: texts=%v pending=%t", cause, tt.Texts(), tt.FramePending())
+			h.Frame()
+			h.Frame()
+			h.Advance(500 * time.Millisecond)
+			if h.HasText("C:50") || framePending(h) {
+				t.Fatalf("cause %s did not cancel bubble cleanly: texts=%v pending=%t", cause, h.Texts(), framePending(h))
 			}
 		})
 	}
 }
 
 func TestSliderInputShowsBubbleOnDrag(t *testing.T) {
-	v := 45.0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(52, 24).Children(func() {
-			c.Key("sync-input")
-			slider.SliderInput(c, &v, 0, 100, slider.SliderInputOptions{
+	v := ui.NewSignal(45.0)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(52, 24)).Children(func() {
+			slider.SliderInput(v, 0, 100, slider.SliderInputOptions{
 				Options: slider.Options{
 					Label:        "Volume",
 					Step:         1,
@@ -771,21 +723,21 @@ func TestSliderInputShowsBubbleOnDrag(t *testing.T) {
 				InputLabel: "Exact volume",
 			})
 		})
-	}, 360, 180)
-	if tt.HasText("S:45") {
+	}, testkit.WithSize(360, 180), testkit.WithMode(theme.AppearanceDark))
+	if h.HasText("S:45") {
 		t.Fatal("SliderInput bubble visible at rest")
 	}
-	a := sliderAccess(t, tt, ui.RoleSlider, "Volume")
+	a := sliderAccess(t, h, ui.RoleSlider, "Volume")
 	x, y := sliderPoint(a, 0.75)
-	tt.Press(x, y)
-	tt.Advance(200 * time.Millisecond)
-	if v != 75 || !tt.HasText("S:75") {
-		t.Fatalf("SliderInput drag did not show bubble or sync value: v=%g texts=%v", v, tt.Texts())
+	pressXY(h, x, y)
+	h.Advance(200 * time.Millisecond)
+	if v.Peek() != 75 || !h.HasText("S:75") {
+		t.Fatalf("SliderInput drag did not show bubble or sync value: v=%g texts=%v", v.Peek(), h.Texts())
 	}
-	tt.Release(x, y)
-	tt.Advance(time.Second)
-	if tt.HasText("S:75") || tt.FramePending() {
-		t.Fatalf("SliderInput bubble did not settle on release: texts=%v pending=%t", tt.Texts(), tt.FramePending())
+	releaseXY(h, x, y)
+	h.Advance(time.Second)
+	if h.HasText("S:75") || framePending(h) {
+		t.Fatalf("SliderInput bubble did not settle on release: texts=%v pending=%t", h.Texts(), framePending(h))
 	}
 }
 
@@ -794,53 +746,50 @@ func TestRangeSliderTrackPressOutsideReleaseAndAdjacentClick(t *testing.T) {
 		for _, releaseOutOfWindow := range []bool{false, true} {
 			name := fmt.Sprintf("hideBubble=%t/outOfWindow=%t", hideBubble, releaseOutOfWindow)
 			t.Run(name, func(t *testing.T) {
-				low, high := 20.0, 80.0
+				low := ui.NewSignal(20.0)
+				high := ui.NewSignal(80.0)
 				clicks := 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(true))
-					ui.Column(c).Fill().Padding(52, 24).Gap(28).Children(func() {
-						c.Key("budget")
-						slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(52, 24), s.Gap(28)).Children(func() {
+						slider.RangeSlider(low, high, 0, 100, slider.Options{
 							Label:        "Budget",
 							Step:         5,
 							HideBubble:   hideBubble,
 							FormatBubble: func(val float64) string { return fmt.Sprintf("B:%.0f", val) },
 						})
-						if ui.Button(c, "After").Clicked() {
-							clicks++
-						}
+						ui.Button("After").OnClick(func() { clicks++ })
 					})
-				}, 360, 220)
+				}, testkit.WithSize(360, 220), testkit.WithMode(theme.AppearanceDark))
 
-				group := sliderAccess(t, tt, ui.RoleGroup, "Budget")
-				btn := sliderAccess(t, tt, ui.RoleButton, "After")
+				group := sliderAccess(t, h, ui.RoleGroup, "Budget")
+				btn := sliderAccess(t, h, ui.RoleButton, "After")
 				bx, by := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
 
 				// Press on the empty track between the two thumbs (at 35% -> moves low).
 				tx, ty := sliderPoint(group, 0.35)
-				tt.Press(tx, ty)
-				tt.Advance(200 * time.Millisecond)
-				if !hideBubble && !tt.HasText("B:35") {
-					t.Fatalf("track press did not show active bubble: low=%g texts=%v", low, tt.Texts())
+				pressXY(h, tx, ty)
+				h.Advance(200 * time.Millisecond)
+				if !hideBubble && !h.HasText("B:35") {
+					t.Fatalf("track press did not show active bubble: low=%g texts=%v", low.Peek(), h.Texts())
 				}
 
 				// Drag vertically outside the slider row (or outside the window) and release.
 				if releaseOutOfWindow {
-					tt.Move(tx, 260)
-					tt.Release(tx, 260)
+					moveXY(h, tx, 260)
+					releaseXY(h, tx, 260)
 				} else {
-					tt.Move(bx, by)
-					tt.Release(bx, by)
+					moveXY(h, bx, by)
+					releaseXY(h, bx, by)
 				}
-				tt.Advance(time.Second)
-				if tt.HasText("B:35") || tt.FramePending() {
-					t.Fatalf("bubble stayed stuck after track-press outside release: texts=%v pending=%t", tt.Texts(), tt.FramePending())
+				h.Advance(time.Second)
+				if h.HasText("B:35") || framePending(h) {
+					t.Fatalf("bubble stayed stuck after track-press outside release: texts=%v pending=%t", h.Texts(), framePending(h))
 				}
 
 				// Immediately click the adjacent button without any prior buttonless move;
 				// the very first click must land on the button (no stale overlay catcher).
-				tt.Press(bx, by)
-				tt.Release(bx, by)
+				pressXY(h, bx, by)
+				releaseXY(h, bx, by)
 				if clicks != 1 {
 					t.Fatalf("first click on adjacent button after range release was swallowed: clicks=%d", clicks)
 				}
@@ -850,45 +799,44 @@ func TestRangeSliderTrackPressOutsideReleaseAndAdjacentClick(t *testing.T) {
 }
 
 func TestRangeSliderHostWriteDoesNotStealFocusOrBubble(t *testing.T) {
-	low, high := 20.0, 80.0
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true})
-	tok := app.Tokens()
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(app.Theme)
-		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(52, 24).Children(func() {
-			c.Key("budget")
-			slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{
+	low := ui.NewSignal(20.0)
+	high := ui.NewSignal(80.0)
+	opts := theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true}
+	tok := theme.NewAppearance(opts).Tokens()
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(52, 24)).Children(func() {
+			slider.RangeSlider(low, high, 0, 100, slider.Options{
 				Label:        "Budget",
 				Step:         5,
 				ReduceMotion: true,
 				FormatBubble: func(val float64) string { return fmt.Sprintf("F:%.0f", val) },
 			})
 		})
-	}, 360, 200)
+	}, testkit.WithSize(360, 200), testkit.WithAppearanceOptions(opts))
 
 	// Tab focuses the minimum thumb and shows its focus ring + bubble.
-	tt.Key(0, ui.KeyTab)
-	if !sliderAccess(t, tt, ui.RoleSlider, "Budget minimum").Focused {
+	h.Key(0, ui.KeyTab)
+	if !sliderAccess(t, h, ui.RoleSlider, "Budget minimum").Focused {
 		t.Fatal("Tab did not focus minimum thumb")
 	}
-	if !tt.HasText("F:20") || tt.HasText("F:80") {
-		t.Fatalf("expected only minimum bubble F:20, got %v", tt.Texts())
+	if !h.HasText("F:20") || h.HasText("F:80") {
+		t.Fatalf("expected only minimum bubble F:20, got %v", h.Texts())
 	}
 
 	// Host externally mutates high while minimum has keyboard focus.
-	high = 65
-	tt.Frame()
+	high.Set(65)
+	h.Frame()
 
 	// Bubble, accessibility focus, and painted HC focus ring must all remain on minimum.
-	if !tt.HasText("F:20") || tt.HasText("F:65") {
-		t.Fatalf("external host write to high hijacked bubble: %v", tt.Texts())
+	if !h.HasText("F:20") || h.HasText("F:65") {
+		t.Fatalf("external host write to high hijacked bubble: %v", h.Texts())
 	}
-	minThumb := sliderAccess(t, tt, ui.RoleSlider, "Budget minimum")
-	maxThumb := sliderAccess(t, tt, ui.RoleSlider, "Budget maximum")
+	minThumb := sliderAccess(t, h, ui.RoleSlider, "Budget minimum")
+	maxThumb := sliderAccess(t, h, ui.RoleSlider, "Budget maximum")
 	if !minThumb.Focused || maxThumb.Focused {
 		t.Fatalf("external host write moved focus: min=%t max=%t", minThumb.Focused, maxThumb.Focused)
 	}
-	img := tt.Image()
+	img := h.Image()
 	ringRect := func(a ui.AccessInfo) image.Rectangle {
 		cx := int(math.Round(float64(a.Bounds.X + a.Bounds.W/2)))
 		cy := int(math.Round(float64(a.Bounds.Y + 10)))
@@ -902,59 +850,58 @@ func TestRangeSliderHostWriteDoesNotStealFocusOrBubble(t *testing.T) {
 	}
 
 	// Next arrow key must still move minimum (low), not maximum (high).
-	tt.Key(0, ui.KeyRight)
-	if low != 25 || high != 65 {
-		t.Fatalf("KeyRight after external high write edited wrong endpoint: low=%g high=%g", low, high)
+	h.Key(0, ui.KeyRight)
+	if low.Peek() != 25 || high.Peek() != 65 {
+		t.Fatalf("KeyRight after external high write edited wrong endpoint: low=%g high=%g", low.Peek(), high.Peek())
 	}
-	if !tt.HasText("F:25") || tt.HasText("F:65") {
-		t.Fatalf("bubble after KeyRight did not track minimum: %v", tt.Texts())
+	if !h.HasText("F:25") || h.HasText("F:65") {
+		t.Fatalf("bubble after KeyRight did not track minimum: %v", h.Texts())
 	}
 }
 
 func TestRangeSliderReduceMotionZeroPendingFramesOnPressAndRelease(t *testing.T) {
 	for _, target := range []string{"knob", "track"} {
 		t.Run(target, func(t *testing.T) {
-			low, high := 20.0, 80.0
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Fill().Padding(52, 24).Children(func() {
-					c.Key("budget")
-					slider.RangeSlider(c, &low, &high, 0, 100, slider.Options{
+			low := ui.NewSignal(20.0)
+			high := ui.NewSignal(80.0)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(52, 24)).Children(func() {
+					slider.RangeSlider(low, high, 0, 100, slider.Options{
 						Label:        "Budget",
 						Step:         5,
 						ReduceMotion: true,
 						FormatBubble: func(val float64) string { return fmt.Sprintf("RM:%.0f", val) },
 					})
 				})
-			}, 360, 200)
-			if tt.FramePending() {
+			}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceDark))
+			if framePending(h) {
 				t.Fatal("resting reduced-motion range slider left frames pending")
 			}
 
 			var x, y float32
 			if target == "knob" {
-				minThumb := sliderAccess(t, tt, ui.RoleSlider, "Budget minimum")
+				minThumb := sliderAccess(t, h, ui.RoleSlider, "Budget minimum")
 				x, y = minThumb.Bounds.X+minThumb.Bounds.W/2, minThumb.Bounds.Y+minThumb.Bounds.H/2
 			} else {
-				group := sliderAccess(t, tt, ui.RoleGroup, "Budget")
+				group := sliderAccess(t, h, ui.RoleGroup, "Budget")
 				x, y = sliderPoint(group, 0.35)
 			}
 
-			tt.Press(x, y)
-			if tt.FramePending() {
+			pressXY(h, x, y)
+			if framePending(h) {
 				t.Fatalf("reduced-motion range slider requested frames immediately on %s press", target)
 			}
-			wantLabel := fmt.Sprintf("RM:%.0f", low)
-			if !tt.HasText(wantLabel) {
-				t.Fatalf("reduced-motion range slider did not show bubble immediately on %s press: %v", target, tt.Texts())
+			wantLabel := fmt.Sprintf("RM:%.0f", low.Peek())
+			if !h.HasText(wantLabel) {
+				t.Fatalf("reduced-motion range slider did not show bubble immediately on %s press: %v", target, h.Texts())
 			}
 
-			tt.Release(x, y)
-			if tt.FramePending() {
+			releaseXY(h, x, y)
+			if framePending(h) {
 				t.Fatalf("reduced-motion range slider requested frames immediately on %s release", target)
 			}
-			if tt.HasText(wantLabel) {
-				t.Fatalf("reduced-motion range slider did not close bubble immediately on %s release: %v", target, tt.Texts())
+			if h.HasText(wantLabel) {
+				t.Fatalf("reduced-motion range slider did not close bubble immediately on %s release: %v", target, h.Texts())
 			}
 		})
 	}
@@ -962,117 +909,116 @@ func TestRangeSliderReduceMotionZeroPendingFramesOnPressAndRelease(t *testing.T)
 
 func TestSliderBubbleRebindZeroLayoutDoesNotFlashAndPreservesFadeOut(t *testing.T) {
 	t.Run("same-owner-fade-out-preserved", func(t *testing.T) {
-		v := 80.0
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Fill().Padding(52, 24).Children(func() {
-				c.Key("fade")
-				slider.Slider(c, &v, 0, 100, slider.Options{
+		v := ui.NewSignal(80.0)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(52, 24)).Children(func() {
+				slider.Slider(v, 0, 100, slider.Options{
 					Label:        "Fade",
 					FormatBubble: func(val float64) string { return fmt.Sprintf("F:%.0f", val) },
 				})
 			})
-		}, 340, 180)
-		a := sliderAccess(t, tt, ui.RoleSlider, "Fade")
+		}, testkit.WithSize(340, 180), testkit.WithMode(theme.AppearanceDark))
+		a := sliderAccess(t, h, ui.RoleSlider, "Fade")
 		x, y := sliderPoint(a, 0.8)
-		tt.Press(x, y)
-		tt.Advance(240 * time.Millisecond)
-		if !tt.HasText("F:80") {
-			t.Fatalf("bubble did not open: %v", tt.Texts())
+		pressXY(h, x, y)
+		h.Advance(240 * time.Millisecond)
+		if !h.HasText("F:80") {
+			t.Fatalf("bubble did not open: %v", h.Texts())
 		}
-		tt.Release(x, y)
-		tt.Advance(16 * time.Millisecond)
-		if !tt.HasText("F:80") || !tt.FramePending() {
-			t.Fatalf("same-owner release skipped exit fade-out: texts=%v pending=%t", tt.Texts(), tt.FramePending())
+		releaseXY(h, x, y)
+		h.Advance(16 * time.Millisecond)
+		if !h.HasText("F:80") || !framePending(h) {
+			t.Fatalf("same-owner release skipped exit fade-out: texts=%v pending=%t", h.Texts(), framePending(h))
 		}
-		tt.Advance(time.Second)
-		if tt.HasText("F:80") || tt.FramePending() {
-			t.Fatalf("same-owner exit fade-out did not settle: texts=%v pending=%t", tt.Texts(), tt.FramePending())
+		h.Advance(time.Second)
+		if h.HasText("F:80") || framePending(h) {
+			t.Fatalf("same-owner exit fade-out did not settle: texts=%v pending=%t", h.Texts(), framePending(h))
 		}
 	})
 
 	t.Run("single-rebind-zero-layout-no-flash", func(t *testing.T) {
-		first, second := 80.0, 20.0
-		ptr := &first
-		boxW := float32(280)
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Fill().Padding(52, 24).Children(func() {
-				ui.Box(c).Width(boxW).Children(func() {
-					c.Key("rebind-single")
-					slider.Slider(c, ptr, 0, 100, slider.Options{
+		first := ui.NewSignal(80.0)
+		second := ui.NewSignal(20.0)
+		owner := ui.NewSignal(first)
+		boxW := ui.NewSignal(float32(280))
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(52, 24)).Children(func() {
+				ui.Box().Style(s.Dynamic(func() s.Attr { return s.Width(boxW.Get()) })).Children(func() {
+					slider.Slider(first, 0, 100, slider.Options{
 						Label:        "Volume",
 						ReduceMotion: true,
+						ValueFunc:    owner.Get,
 						FormatBubble: func(val float64) string { return fmt.Sprintf("V:%.0f", val) },
 					})
 				})
 			})
-		}, 360, 180)
+		}, testkit.WithSize(360, 180), testkit.WithMode(theme.AppearanceDark))
 
 		// Establish a valid anchor and label on the first binding.
-		tt.Key(0, ui.KeyTab)
-		if !tt.HasText("V:80") {
-			t.Fatalf("initial focused bubble missing: %v", tt.Texts())
+		h.Key(0, ui.KeyTab)
+		if !h.HasText("V:80") {
+			t.Fatalf("initial focused bubble missing: %v", h.Texts())
 		}
 
 		// Rebind to second while collapsing layout width to zero, then activate via keyboard.
-		ptr = &second
-		boxW = 0
-		tt.Frame()
-		tt.Key(0, ui.KeyTab)
-		if tt.HasText("V:80") || tt.HasText("V:20") {
-			t.Fatalf("zero-layout rebind flashed stale or unanchored bubble: %v", tt.Texts())
+		owner.Set(second)
+		boxW.Set(0)
+		h.Frame()
+		h.Key(0, ui.KeyTab)
+		if h.HasText("V:80") || h.HasText("V:20") {
+			t.Fatalf("zero-layout rebind flashed stale or unanchored bubble: %v", h.Texts())
 		}
 
 		// Restore geometry: bubble now opens cleanly with the new owner's value.
-		boxW = 280
-		tt.Frame()
-		tt.Frame()
-		if !tt.HasText("V:20") || tt.HasText("V:80") {
-			t.Fatalf("restored geometry did not show new owner bubble: %v", tt.Texts())
+		boxW.Set(280)
+		h.Frame()
+		h.Frame()
+		if !h.HasText("V:20") || h.HasText("V:80") {
+			t.Fatalf("restored geometry did not show new owner bubble: %v", h.Texts())
 		}
 	})
 
 	t.Run("range-rebind-zero-layout-resets-thumb-and-anchor", func(t *testing.T) {
-		low1, high1 := 10.0, 90.0
-		low2, high2 := 30.0, 70.0
-		loPtr, hiPtr := &low1, &high1
-		boxW := float32(280)
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Fill().Padding(52, 24).Children(func() {
-				ui.Box(c).Width(boxW).Children(func() {
-					c.Key("rebind-range")
-					slider.RangeSlider(c, loPtr, hiPtr, 0, 100, slider.Options{
+		low1, high1 := ui.NewSignal(10.0), ui.NewSignal(90.0)
+		low2, high2 := ui.NewSignal(30.0), ui.NewSignal(70.0)
+		loOwner, hiOwner := ui.NewSignal(low1), ui.NewSignal(high1)
+		boxW := ui.NewSignal(float32(280))
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(52, 24)).Children(func() {
+				ui.Box().Style(s.Dynamic(func() s.Attr { return s.Width(boxW.Get()) })).Children(func() {
+					slider.RangeSlider(low1, high1, 0, 100, slider.Options{
 						Label:        "Range",
 						ReduceMotion: true,
+						LowFunc:      loOwner.Get,
+						HighFunc:     hiOwner.Get,
 						FormatBubble: func(val float64) string { return fmt.Sprintf("R:%.0f", val) },
 					})
 				})
 			})
-		}, 360, 180)
+		}, testkit.WithSize(360, 180), testkit.WithMode(theme.AppearanceDark))
 
 		// Focus the maximum thumb so lastThumbIdx becomes 1 with anchor at R:90.
-		tt.Key(0, ui.KeyTab)
-		tt.Key(0, ui.KeyTab)
-		if !tt.HasText("R:90") {
-			t.Fatalf("maximum thumb bubble missing: %v", tt.Texts())
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyTab)
+		if !h.HasText("R:90") {
+			t.Fatalf("maximum thumb bubble missing: %v", h.Texts())
 		}
 
 		// Rebind under zero layout and activate; old label/thumb must not flash.
-		loPtr, hiPtr = &low2, &high2
-		boxW = 0
-		tt.Frame()
-		tt.Key(0, ui.KeyTab)
-		if tt.HasText("R:90") || tt.HasText("R:70") || tt.HasText("R:30") {
-			t.Fatalf("zero-layout range rebind flashed bubble: %v", tt.Texts())
+		loOwner.Set(low2)
+		hiOwner.Set(high2)
+		boxW.Set(0)
+		h.Frame()
+		h.Key(0, ui.KeyTab)
+		if h.HasText("R:90") || h.HasText("R:70") || h.HasText("R:30") {
+			t.Fatalf("zero-layout range rebind flashed bubble: %v", h.Texts())
 		}
 
-		boxW = 280
-		tt.Frame()
-		tt.Frame()
-		if !tt.HasText("R:30") || tt.HasText("R:90") {
-			t.Fatalf("restored range slider did not show minimum thumb bubble: %v", tt.Texts())
+		boxW.Set(280)
+		h.Frame()
+		h.Frame()
+		if !h.HasText("R:30") || h.HasText("R:90") {
+			t.Fatalf("restored range slider did not show minimum thumb bubble: %v", h.Texts())
 		}
 	})
 }

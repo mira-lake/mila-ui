@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,14 +27,12 @@ func TestBasicReasoningSliderClickLabelsAndKeyboardLTRAndRTL(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		t.Run(fmt.Sprintf("rtl=%v", rtl), func(t *testing.T) {
 			levels := sampleBasicReasoningLevels()
-			selected := "medium"
+			selected := ui.NewSignal("medium")
 			var changed []string
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Width(288).Padding(16).Children(func() {
-					c.Key("basic-reasoning")
-					slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(288), s.Padding(16)).Children(func() {
+					slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
 						Label:        "Reasoning effort",
 						ReduceMotion: true,
 						OnChange: func(id string) {
@@ -40,48 +40,48 @@ func TestBasicReasoningSliderClickLabelsAndKeyboardLTRAndRTL(t *testing.T) {
 						},
 					})
 				})
-			}, 340, 140)
+			}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceLight))
 			if rtl {
-				tt.SetDirection(ui.RightToLeft)
+				h.SetDirection(ui.RightToLeft)
 			}
-			tt.Frame()
+			h.Frame()
 
-			a := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort")
+			a := sliderAccess(t, h, ui.RoleSlider, "Reasoning effort")
 			if a.Min != 0 || a.Max != 3 || a.Now != 1 || a.Step != 1 {
 				t.Fatalf("rtl=%v unexpected slider range: %+v", rtl, a)
 			}
 
 			// Click the "Extra High" stop label button directly.
-			xhighBtn := sliderAccess(t, tt, ui.RoleButton, "Extra High")
-			tt.ClickAt(xhighBtn.Bounds.X+xhighBtn.Bounds.W/2, xhighBtn.Bounds.Y+xhighBtn.Bounds.H/2)
-			tt.Frame()
-			if selected != "xhigh" {
-				t.Fatalf("rtl=%v clicking Extra High label: got %q want xhigh", rtl, selected)
+			xhighBtn := sliderAccess(t, h, ui.RoleButton, "Extra High")
+			clickXY(h, xhighBtn.Bounds.X+xhighBtn.Bounds.W/2, xhighBtn.Bounds.Y+xhighBtn.Bounds.H/2)
+			h.Frame()
+			if selected.Peek() != "xhigh" {
+				t.Fatalf("rtl=%v clicking Extra High label: got %q want xhigh", rtl, selected.Peek())
 			}
 
 			// Focus slider track and step via keyboard.
-			tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
-			tt.Frame()
-			tt.Key(0, ui.KeyHome)
-			tt.Frame()
-			if selected != "low" {
-				t.Fatalf("rtl=%v Home key: got %q want low", rtl, selected)
+			clickXY(h, a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+			h.Frame()
+			h.Key(0, ui.KeyHome)
+			h.Frame()
+			if selected.Peek() != "low" {
+				t.Fatalf("rtl=%v Home key: got %q want low", rtl, selected.Peek())
 			}
 
-			tt.Key(0, ui.KeyRight)
-			tt.Frame()
+			h.Key(0, ui.KeyRight)
+			h.Frame()
 			wantAfterRight := "medium"
 			if rtl {
 				wantAfterRight = "low"
 			}
-			if selected != wantAfterRight {
-				t.Fatalf("rtl=%v ArrowRight: got %q want %q", rtl, selected, wantAfterRight)
+			if selected.Peek() != wantAfterRight {
+				t.Fatalf("rtl=%v ArrowRight: got %q want %q", rtl, selected.Peek(), wantAfterRight)
 			}
 
-			tt.Key(0, ui.KeyEnd)
-			tt.Frame()
-			if selected != "xhigh" {
-				t.Fatalf("rtl=%v End key: got %q want xhigh", rtl, selected)
+			h.Key(0, ui.KeyEnd)
+			h.Frame()
+			if selected.Peek() != "xhigh" {
+				t.Fatalf("rtl=%v End key: got %q want xhigh", rtl, selected.Peek())
 			}
 
 			if !slices.Contains(changed, "xhigh") || !slices.Contains(changed, "low") {
@@ -95,14 +95,12 @@ func TestBasicReasoningSliderDragCaptureAndReduceMotion(t *testing.T) {
 	for _, reduceMotion := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reduceMotion=%v", reduceMotion), func(t *testing.T) {
 			levels := sampleBasicReasoningLevels()
-			selected := "low"
+			selected := ui.NewSignal("low")
 			var changes []string
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Width(288).Padding(16).Children(func() {
-					c.Key("basic-drag")
-					slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(288), s.Padding(16)).Children(func() {
+					slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
 						Label:        "Reasoning effort",
 						ReduceMotion: reduceMotion,
 						OnChange: func(id string) {
@@ -110,10 +108,10 @@ func TestBasicReasoningSliderDragCaptureAndReduceMotion(t *testing.T) {
 						},
 					})
 				})
-			}, 340, 140)
-			tt.Frame()
+			}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceDark))
+			h.Frame()
 
-			track := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort")
+			track := sliderAccess(t, h, ui.RoleSlider, "Reasoning effort")
 			r := track.Bounds
 			stopX := func(i int) float32 {
 				return r.X + 10 + (r.W-20)*float32(i)/float32(len(levels)-1)
@@ -121,47 +119,47 @@ func TestBasicReasoningSliderDragCaptureAndReduceMotion(t *testing.T) {
 			midY := r.Y + r.H/2
 			outsideY := r.Y - 12
 
-			tt.Press(stopX(0), midY)
-			tt.Frame()
+			pressXY(h, stopX(0), midY)
+			h.Frame()
 
 			wantOrder := []string{"medium", "high", "xhigh"}
 			for i, want := range wantOrder {
-				tt.Move(stopX(i+1), outsideY)
-				tt.Frame()
-				if selected != want {
-					t.Fatalf("drag outside track to stop %d: got %q want %q", i+1, selected, want)
+				moveXY(h, stopX(i+1), outsideY)
+				h.Frame()
+				if selected.Peek() != want {
+					t.Fatalf("drag outside track to stop %d: got %q want %q", i+1, selected.Peek(), want)
 				}
 			}
 
 			// Drag midway between high and xhigh, then release to snap to nearest stop.
-			tt.Move((stopX(2)+stopX(3))*0.5-6, outsideY)
-			tt.Frame()
-			if selected != "high" {
-				t.Fatalf("mid-drag snap check: got %q want high", selected)
+			moveXY(h, (stopX(2)+stopX(3))*0.5-6, outsideY)
+			h.Frame()
+			if selected.Peek() != "high" {
+				t.Fatalf("mid-drag snap check: got %q want high", selected.Peek())
 			}
-			tt.Release((stopX(2)+stopX(3))*0.5-6, outsideY)
-			tt.Frame()
+			releaseXY(h, (stopX(2)+stopX(3))*0.5-6, outsideY)
+			h.Frame()
 
 			// Moving pointer after release must not alter selection.
-			tt.Move(stopX(0), midY)
-			tt.Frame()
-			if selected != "high" {
-				t.Fatalf("move after release mutated selection: got %q want high", selected)
+			moveXY(h, stopX(0), midY)
+			h.Frame()
+			if selected.Peek() != "high" {
+				t.Fatalf("move after release mutated selection: got %q want high", selected.Peek())
 			}
 
 			if reduceMotion {
-				tt.Frame()
-				if tt.FramePending() {
+				h.Frame()
+				if framePending(h) {
 					t.Fatalf("expected zero pending animation frames under ReduceMotion=true")
 				}
 			} else {
-				// Let release snap spring settle within 1 second.
-				for i := 0; i < 60 && tt.FramePending(); i++ {
-					tt.Advance(20 * time.Millisecond)
-					tt.Frame()
+				// Let release snap glide settle within 1 second.
+				for i := 0; i < 60 && framePending(h); i++ {
+					h.Advance(20 * time.Millisecond)
+					h.Frame()
 				}
-				if tt.FramePending() {
-					t.Fatalf("expected release spring to settle cleanly")
+				if framePending(h) {
+					t.Fatalf("expected release glide to settle cleanly")
 				}
 			}
 		})
@@ -171,21 +169,19 @@ func TestBasicReasoningSliderDragCaptureAndReduceMotion(t *testing.T) {
 func TestBasicReasoningSliderAdaptiveReadoutAndNarrowDensity(t *testing.T) {
 	t.Run("standard_wide_shows_non_overlapping_labels", func(t *testing.T) {
 		levels := sampleBasicReasoningLevels()
-		selected := "high"
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Width(300).Padding(8).Children(func() {
-				c.Key("basic-wide")
-				slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+		selected := ui.NewSignal("high")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(300), s.Padding(8)).Children(func() {
+				slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
 					Label: "Reasoning effort",
 				})
 			})
-		}, 340, 120)
-		tt.Frame()
+		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
+		h.Frame()
 
 		var prevRight float32 = -1
 		for _, lvl := range levels {
-			btn := sliderAccess(t, tt, ui.RoleButton, lvl.Label)
+			btn := sliderAccess(t, h, ui.RoleButton, lvl.Label)
 			if prevRight > 0 && btn.Bounds.X < prevRight-0.5 {
 				t.Fatalf("stop %q overlaps previous stop: prevRight=%.1f curr=%+v", lvl.ID, prevRight, btn.Bounds)
 			}
@@ -201,38 +197,35 @@ func TestBasicReasoningSliderAdaptiveReadoutAndNarrowDensity(t *testing.T) {
 			{ID: "extended", Label: "Extended Reasoning"},
 			{ID: "max", Label: "Maximum Budget"},
 		}
-		selected := "extended"
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Width(220).Padding(8).Children(func() {
-				c.Key("basic-long")
-				slider.BasicReasoningSlider(c, &selected, longLevels, slider.BasicReasoningSliderOptions{
+		selected := ui.NewSignal("extended")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(220), s.Padding(8)).Children(func() {
+				slider.BasicReasoningSlider(selected, longLevels, slider.BasicReasoningSliderOptions{
 					Label:        "Reasoning effort",
 					ReduceMotion: true,
 				})
 			})
-		}, 260, 120)
-		tt.Frame()
+		}, testkit.WithSize(260, 120), testkit.WithMode(theme.AppearanceDark))
+		h.Frame()
 
-		// Compact readout shows the full active label and stop fraction instead of crowded buttons.
-		if !tt.HasText("Extended Reasoning") {
+		if !h.HasText("Extended Reasoning") {
 			t.Fatalf("expected compact readout to show full active label Extended Reasoning")
 		}
-		if !tt.HasText("4 / 5") {
+		if !h.HasText("4 / 5") {
 			t.Fatalf("expected compact readout to show fraction 4 / 5")
 		}
-		if _, ok := tt.AccessByRole(ui.RoleButton, "Deep Thinking"); ok {
+		if _, ok := h.AccessByRole(ui.RoleButton, "Deep Thinking"); ok {
 			t.Fatalf("expected crowded long labels to collapse into compact readout")
 		}
 
 		// Keyboard still navigates every stop identically.
-		track := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort")
-		tt.ClickAt(track.Bounds.X+track.Bounds.W/2, track.Bounds.Y+track.Bounds.H/2)
-		tt.Frame()
-		tt.Key(0, ui.KeyEnd)
-		tt.Frame()
-		if selected != "max" || !tt.HasText("Maximum Budget") || !tt.HasText("5 / 5") {
-			t.Fatalf("keyboard End in compact readout mode failed: selected=%q", selected)
+		track := sliderAccess(t, h, ui.RoleSlider, "Reasoning effort")
+		clickXY(h, track.Bounds.X+track.Bounds.W/2, track.Bounds.Y+track.Bounds.H/2)
+		h.Frame()
+		h.Key(0, ui.KeyEnd)
+		h.Frame()
+		if selected.Peek() != "max" || !h.HasText("Maximum Budget") || !h.HasText("5 / 5") {
+			t.Fatalf("keyboard End in compact readout mode failed: selected=%q", selected.Peek())
 		}
 	})
 
@@ -246,23 +239,21 @@ func TestBasicReasoningSliderAdaptiveReadoutAndNarrowDensity(t *testing.T) {
 			{ID: "xhigh", Label: "Extra High", ShortLabel: "xhigh"},
 			{ID: "max", Label: "Max", ShortLabel: "max"},
 		}
-		selected := "high"
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Width(200).Padding(8).Children(func() {
-				c.Key("basic-dense")
-				slider.BasicReasoningSlider(c, &selected, dense, slider.BasicReasoningSliderOptions{
+		selected := ui.NewSignal("high")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(200), s.Padding(8)).Children(func() {
+				slider.BasicReasoningSlider(selected, dense, slider.BasicReasoningSliderOptions{
 					Label:        "Reasoning effort",
 					ReduceMotion: true,
 				})
 			})
-		}, 240, 120)
-		tt.Frame()
+		}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceLight))
+		h.Frame()
 
-		if !tt.HasText("High") || !tt.HasText("5 / 7") {
+		if !h.HasText("High") || !h.HasText("5 / 7") {
 			t.Fatalf("expected dense narrow slider readout High + 5 / 7")
 		}
-		track := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort")
+		track := sliderAccess(t, h, ui.RoleSlider, "Reasoning effort")
 		if track.Max != 6 || track.Now != 4 {
 			t.Fatalf("unexpected 7-stop slider metadata: %+v", track)
 		}
@@ -271,84 +262,77 @@ func TestBasicReasoningSliderAdaptiveReadoutAndNarrowDensity(t *testing.T) {
 
 func TestBasicReasoningSliderEdgeCasesAndIsolation(t *testing.T) {
 	// Empty levels slice returns zero ui.Element cleanly.
-	emptySel := "low"
-	emptyTT := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		c.Key("empty-basic")
-		el := slider.BasicReasoningSlider(c, &emptySel, nil, slider.BasicReasoningSliderOptions{Label: "Empty"})
-		if el.ID() != 0 {
+	emptySel := ui.NewSignal("low")
+	emptyH := testkit.New(t, func() {
+		el := slider.BasicReasoningSlider(emptySel, []slider.ReasoningLevel(nil), slider.BasicReasoningSliderOptions{Label: "Empty"})
+		if el.Valid() {
 			t.Fatalf("expected zero ui.Element for empty levels")
 		}
-	}, 240, 100)
-	emptyTT.Frame()
+	}, testkit.WithSize(240, 100), testkit.WithMode(theme.AppearanceLight))
+	emptyH.Frame()
 
 	// Single stop renders without panic, keeps valid selection, and does not
 	// falsely trigger maxed-out pixel-field animation.
 	singleLevels := []slider.ReasoningLevel{{ID: "auto", Label: "Auto"}}
-	singleSel := "auto"
-	singleTT := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Width(240).Padding(8).Children(func() {
-			c.Key("single-basic")
-			slider.BasicReasoningSlider(c, &singleSel, singleLevels, slider.BasicReasoningSliderOptions{Label: "Single"})
+	singleSel := ui.NewSignal("auto")
+	singleH := testkit.New(t, func() {
+		ui.Column().Style(s.Width(240), s.Padding(8)).Children(func() {
+			slider.BasicReasoningSlider(singleSel, singleLevels, slider.BasicReasoningSliderOptions{Label: "Single"})
 		})
-	}, 280, 120)
-	singleTT.Frame()
-	if singleSel != "auto" {
-		t.Fatalf("single stop mutated selection: %q", singleSel)
+	}, testkit.WithSize(280, 120), testkit.WithMode(theme.AppearanceDark))
+	singleH.Frame()
+	if singleSel.Peek() != "auto" {
+		t.Fatalf("single stop mutated selection: %q", singleSel.Peek())
 	}
-	for i := 0; i < 30 && singleTT.FramePending(); i++ {
-		singleTT.Advance(20 * time.Millisecond)
-		singleTT.Frame()
+	for i := 0; i < 30 && framePending(singleH); i++ {
+		singleH.Advance(20 * time.Millisecond)
+		singleH.Frame()
 	}
-	if singleTT.FramePending() {
+	if framePending(singleH) {
 		t.Fatalf("single-stop BasicReasoningSlider must settle without continuous animation")
 	}
 
 	// Unknown/empty selection + disabled gating + sibling isolation.
 	levels := sampleBasicReasoningLevels()
-	selA := ""
-	selB := "high"
-	disabled := true
+	selA := ui.NewSignal("")
+	selB := ui.NewSignal("high")
+	disabled := ui.NewSignal(true)
 	changes := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Width(300).Gap(12).Children(func() {
-			c.Key("basic-a")
-			slider.BasicReasoningSlider(c, &selA, levels, slider.BasicReasoningSliderOptions{
-				Label:    "Basic A",
-				Disabled: disabled,
-				OnChange: func(string) { changes++ },
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300), s.Gap(12)).Children(func() {
+			slider.BasicReasoningSlider(selA, levels, slider.BasicReasoningSliderOptions{
+				Label:        "Basic A",
+				DisabledFunc: disabled.Get,
+				OnChange:     func(string) { changes++ },
 			})
-			c.Key("basic-b")
-			slider.BasicReasoningSlider(c, &selB, levels, slider.BasicReasoningSliderOptions{
+			slider.BasicReasoningSlider(selB, levels, slider.BasicReasoningSliderOptions{
 				Label: "Basic B",
 			})
 		})
-	}, 340, 220)
-	tt.Frame()
+	}, testkit.WithSize(340, 220), testkit.WithMode(theme.AppearanceLight))
+	h.Frame()
 
-	if selA != "" {
-		t.Fatalf("expected empty initial selection to stay empty, got %q", selA)
+	if selA.Peek() != "" {
+		t.Fatalf("expected empty initial selection to stay empty, got %q", selA.Peek())
 	}
-	highBtn := sliderAccess(t, tt, ui.RoleButton, "High")
-	tt.ClickAt(highBtn.Bounds.X+highBtn.Bounds.W/2, highBtn.Bounds.Y+highBtn.Bounds.H/2)
-	tt.Frame()
-	if selA != "" || changes != 0 {
-		t.Fatalf("disabled BasicReasoningSlider mutated selection=%q changes=%d", selA, changes)
+	highBtn := sliderAccess(t, h, ui.RoleButton, "High")
+	clickXY(h, highBtn.Bounds.X+highBtn.Bounds.W/2, highBtn.Bounds.Y+highBtn.Bounds.H/2)
+	h.Frame()
+	if selA.Peek() != "" || changes != 0 {
+		t.Fatalf("disabled BasicReasoningSlider mutated selection=%q changes=%d", selA.Peek(), changes)
 	}
 
-	disabled = false
-	tt.Frame()
-	slA := sliderAccess(t, tt, ui.RoleSlider, "Basic A")
-	tt.ClickAt(slA.Bounds.X+slA.Bounds.W-10, slA.Bounds.Y+slA.Bounds.H/2)
-	tt.Frame()
-	if selA != "xhigh" || changes != 1 {
-		t.Fatalf("re-enabled Basic A click: got selA=%q changes=%d want xhigh/1", selA, changes)
+	disabled.Set(false)
+	h.Frame()
+	slA := sliderAccess(t, h, ui.RoleSlider, "Basic A")
+	clickXY(h, slA.Bounds.X+slA.Bounds.W-10, slA.Bounds.Y+slA.Bounds.H/2)
+	h.Frame()
+	if selA.Peek() != "xhigh" || changes != 1 {
+		t.Fatalf("re-enabled Basic A click: got selA=%q changes=%d want xhigh/1", selA.Peek(), changes)
 	}
-	if selB != "high" {
-		t.Fatalf("Basic A mutated sibling Basic B: %q", selB)
+	if selB.Peek() != "high" {
+		t.Fatalf("Basic A mutated sibling Basic B: %q", selB.Peek())
 	}
 }
 
@@ -358,40 +342,37 @@ func TestBasicReasoningSliderNeutralPaletteAcrossAppearances(t *testing.T) {
 		name string
 		mode theme.AppearanceMode
 	}{
-		{name: "MoonLight", mode: theme.AppearanceLight},
-		{name: "MoonDark", mode: theme.AppearanceDark},
-		{name: "OLEDBlack", mode: theme.AppearanceBlack},
+		{name: "Light", mode: theme.AppearanceLight},
+		{name: "Dark", mode: theme.AppearanceDark},
+		{name: "Black", mode: theme.AppearanceBlack},
 	}
 
 	for _, tc := range appearances {
 		for _, sel := range []string{"high", "xhigh"} {
 			t.Run(tc.name+"_"+sel, func(t *testing.T) {
-				selected := sel
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}).Theme)
-					ui.Column(c).Width(288).Padding(16).Children(func() {
-						c.Key("basic-neutral")
-						slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+				selected := ui.NewSignal(sel)
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(288), s.Padding(16)).Children(func() {
+						slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
 							Label: "Reasoning effort",
 						})
 					})
-				}, 340, 120)
-				tt.Frame()
+				}, testkit.WithSize(340, 120), testkit.WithMode(tc.mode))
+				h.Frame()
 				if sel == "xhigh" {
-					// Advance into the active accelerating pixel wave to inspect lit cells too.
 					for range 12 {
-						tt.Advance(35 * time.Millisecond)
-						tt.Frame()
+						h.Advance(35 * time.Millisecond)
+						h.Frame()
 					}
 				}
 
-				track := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort")
-				img := tt.Image()
+				track := sliderAccess(t, h, ui.RoleSlider, "Reasoning effort")
+				img := h.Image()
 				if img == nil {
 					t.Fatal("expected non-nil software screenshot")
 				}
 
-				// Verify pixels inside the painted track stay strictly neutral (no Codex blue/violet tint).
+				// Verify pixels inside the painted track stay strictly neutral.
 				var maxChroma int
 				x0 := int(track.Bounds.X) + 4
 				x1 := int(track.Bounds.X+track.Bounds.W) - 4
@@ -407,8 +388,6 @@ func TestBasicReasoningSliderNeutralPaletteAcrossAppearances(t *testing.T) {
 						}
 					}
 				}
-				// Theme neutral grays have slight cool/warm undertone (<= 24 channel spread),
-				// whereas Codex blue (#0285ff) has > 240 spread.
 				if maxChroma > 36 {
 					t.Fatalf("%s (%s): expected neutral track palette, observed chromatic channel spread %d", tc.name, sel, maxChroma)
 				}
@@ -421,59 +400,56 @@ func TestBasicReasoningSliderMaxedPixelFieldLifecycle(t *testing.T) {
 	levels := sampleBasicReasoningLevels()
 
 	t.Run("animates_at_max_and_sleeps_cleanly_below_max", func(t *testing.T) {
-		selected := "high"
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Width(300).Padding(16).Children(func() {
-				c.Key("basic-pixel-life")
-				slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+		selected := ui.NewSignal("high")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(300), s.Padding(16)).Children(func() {
+				slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
 					Label: "Reasoning effort",
 				})
 			})
-		}, 340, 120)
-		tt.Frame()
-		for i := 0; i < 30 && tt.FramePending(); i++ {
-			tt.Advance(20 * time.Millisecond)
-			tt.Frame()
+		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
+		h.Frame()
+		for i := 0; i < 30 && framePending(h); i++ {
+			h.Advance(20 * time.Millisecond)
+			h.Frame()
 		}
-		if tt.FramePending() {
+		if framePending(h) {
 			t.Fatalf("expected non-max BasicReasoningSlider to stay idle")
 		}
 
 		// Reach max -> entry surge + sustained accelerating stream must animate.
-		selected = "xhigh"
-		tt.Frame()
-		if !tt.FramePending() {
+		selected.Set("xhigh")
+		h.Frame()
+		if !framePending(h) {
 			t.Fatalf("expected maxed BasicReasoningSlider to schedule pixel-field frames")
 		}
 
-		// Let entry surge pass and verify pixels visibly evolve across frames.
-		track := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort")
+		track := sliderAccess(t, h, ui.RoleSlider, "Reasoning effort")
 		for range 8 {
-			tt.Advance(40 * time.Millisecond)
-			tt.Frame()
+			h.Advance(40 * time.Millisecond)
+			h.Frame()
 		}
-		snapA := captureTrackSample(tt, track.Bounds)
+		snapA := captureTrackSample(h, track.Bounds)
 		for range 12 {
-			tt.Advance(40 * time.Millisecond)
-			tt.Frame()
+			h.Advance(40 * time.Millisecond)
+			h.Frame()
 		}
-		snapB := captureTrackSample(tt, track.Bounds)
+		snapB := captureTrackSample(h, track.Bounds)
 		if slices.Equal(snapA, snapB) {
 			t.Fatalf("expected maxed pixel field to animate across timestamps")
 		}
-		if !tt.FramePending() {
+		if !framePending(h) {
 			t.Fatalf("expected maxed pixel field to stay alive while parked at max")
 		}
 
 		// Drop back below max -> fade out cleanly and stop requesting frames.
-		selected = "high"
-		tt.Frame()
-		for i := 0; i < 40 && tt.FramePending(); i++ {
-			tt.Advance(25 * time.Millisecond)
-			tt.Frame()
+		selected.Set("high")
+		h.Frame()
+		for i := 0; i < 40 && framePending(h); i++ {
+			h.Advance(25 * time.Millisecond)
+			h.Frame()
 		}
-		if tt.FramePending() {
+		if framePending(h) {
 			t.Fatalf("expected pixel field to fade out and go idle after leaving max")
 		}
 	})
@@ -488,21 +464,19 @@ func TestBasicReasoningSliderMaxedPixelFieldLifecycle(t *testing.T) {
 			{name: "disabled", disabled: true},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				selected := "xhigh"
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(true))
-					ui.Column(c).Width(300).Padding(16).Children(func() {
-						c.Key("basic-pixel-still")
-						slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+				selected := ui.NewSignal("xhigh")
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(300), s.Padding(16)).Children(func() {
+						slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
 							Label:        "Reasoning effort",
 							ReduceMotion: tc.reduce,
 							Disabled:     tc.disabled,
 						})
 					})
-				}, 340, 120)
-				tt.Frame()
-				tt.Frame()
-				if tt.FramePending() {
+				}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
+				h.Frame()
+				h.Frame()
+				if framePending(h) {
 					t.Fatalf("%s: expected zero pending frames when still at max", tc.name)
 				}
 			})
@@ -510,33 +484,31 @@ func TestBasicReasoningSliderMaxedPixelFieldLifecycle(t *testing.T) {
 	})
 
 	t.Run("rtl_maxed_animates_cleanly", func(t *testing.T) {
-		selected := "xhigh"
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Width(300).Padding(16).Children(func() {
-				c.Key("basic-pixel-rtl")
-				slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+		selected := ui.NewSignal("xhigh")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(300), s.Padding(16)).Children(func() {
+				slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
 					Label: "Reasoning effort",
 				})
 			})
-		}, 340, 120)
-		tt.SetDirection(ui.RightToLeft)
-		tt.Frame()
-		if !tt.FramePending() {
+		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
+		h.SetDirection(ui.RightToLeft)
+		h.Frame()
+		if !framePending(h) {
 			t.Fatalf("expected RTL maxed slider to animate pixel field")
 		}
 		for range 10 {
-			tt.Advance(35 * time.Millisecond)
-			tt.Frame()
+			h.Advance(35 * time.Millisecond)
+			h.Frame()
 		}
-		if !tt.FramePending() {
+		if !framePending(h) {
 			t.Fatalf("expected RTL maxed slider to keep animating while parked at max")
 		}
 	})
 }
 
-func captureTrackSample(tt *ui.Tester, bounds ui.Rect) []uint8 {
-	img := tt.Image()
+func captureTrackSample(h *testkit.Harness, bounds ui.Rect) []uint8 {
+	img := h.Image()
 	if img == nil {
 		return nil
 	}
@@ -554,49 +526,46 @@ func captureTrackSample(tt *ui.Tester, bounds ui.Rect) []uint8 {
 	return out
 }
 
-func TestBasicAndCodexReasoningSlidersShareExactHeightContract(t *testing.T) {
+func TestBasicAndCapsuleReasoningSlidersShareExactHeightContract(t *testing.T) {
 	levels := sampleBasicReasoningLevels()
-	selBasic := "high"
-	selCodex := "high"
+	selBasic := ui.NewSignal("high")
+	selCapsule := ui.NewSignal("high")
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Row(c).Width(640).Padding(16).Gap(20).Children(func() {
-			ui.Column(c).Width(280).Children(func() {
-				c.Key("basic-height-check")
-				slider.BasicReasoningSlider(c, &selBasic, levels, slider.BasicReasoningSliderOptions{
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Width(640), s.Padding(16), s.Gap(20)).Children(func() {
+			ui.Column().Style(s.Width(280)).Children(func() {
+				slider.BasicReasoningSlider(selBasic, levels, slider.BasicReasoningSliderOptions{
 					Label:        "Basic Bar",
 					ReduceMotion: true,
 				})
-				ui.ButtonBase(c).Size(100, 20).Label("After Basic")
+				ui.ButtonBase().Style(s.Width(100), s.Height(20)).Label("After Basic")
 			})
-			ui.Column(c).Width(280).Children(func() {
-				c.Key("codex-height-check")
-				slider.ReasoningSlider(c, &selCodex, levels, slider.ReasoningSliderOptions{
-					Label:        "Codex Bar",
+			ui.Column().Style(s.Width(280)).Children(func() {
+				slider.ReasoningSlider(selCapsule, levels, slider.ReasoningSliderOptions{
+					Label:        "Capsule Bar",
 					ReduceMotion: true,
 				})
-				ui.ButtonBase(c).Size(100, 20).Label("After Codex")
+				ui.ButtonBase().Style(s.Width(100), s.Height(20)).Label("After Capsule")
 			})
 		})
-	}, 660, 140)
-	tt.Frame()
+	}, testkit.WithSize(660, 140), testkit.WithMode(theme.AppearanceDark))
+	h.Frame()
 
-	basicSl := sliderAccess(t, tt, ui.RoleSlider, "Basic Bar")
-	codexSl := sliderAccess(t, tt, ui.RoleSlider, "Codex Bar")
-	if basicSl.Bounds.H != slider.ReasoningBarControlHeight || codexSl.Bounds.H != slider.ReasoningBarControlHeight {
-		t.Fatalf("control heights diverged from contract %.0f: basic=%.1f codex=%.1f",
-			slider.ReasoningBarControlHeight, basicSl.Bounds.H, codexSl.Bounds.H)
+	basicSl := sliderAccess(t, h, ui.RoleSlider, "Basic Bar")
+	capsuleSl := sliderAccess(t, h, ui.RoleSlider, "Capsule Bar")
+	if basicSl.Bounds.H != slider.ReasoningBarControlHeight || capsuleSl.Bounds.H != slider.ReasoningBarControlHeight {
+		t.Fatalf("control heights diverged from contract %.0f: basic=%.1f capsule=%.1f",
+			slider.ReasoningBarControlHeight, basicSl.Bounds.H, capsuleSl.Bounds.H)
 	}
-	if basicSl.Bounds.Y != codexSl.Bounds.Y {
-		t.Fatalf("slider top Y diverged: basic=%.1f codex=%.1f", basicSl.Bounds.Y, codexSl.Bounds.Y)
+	if basicSl.Bounds.Y != capsuleSl.Bounds.Y {
+		t.Fatalf("slider top Y diverged: basic=%.1f capsule=%.1f", basicSl.Bounds.Y, capsuleSl.Bounds.Y)
 	}
 
-	afterBasic := sliderAccess(t, tt, ui.RoleButton, "After Basic")
-	afterCodex := sliderAccess(t, tt, ui.RoleButton, "After Codex")
-	if afterBasic.Bounds.Y != afterCodex.Bounds.Y {
-		t.Fatalf("total reasoning bar height diverged: afterBasic.Y=%.1f afterCodex.Y=%.1f",
-			afterBasic.Bounds.Y, afterCodex.Bounds.Y)
+	afterBasic := sliderAccess(t, h, ui.RoleButton, "After Basic")
+	afterCapsule := sliderAccess(t, h, ui.RoleButton, "After Capsule")
+	if afterBasic.Bounds.Y != afterCapsule.Bounds.Y {
+		t.Fatalf("total reasoning bar height diverged: afterBasic.Y=%.1f afterCapsule.Y=%.1f",
+			afterBasic.Bounds.Y, afterCapsule.Bounds.Y)
 	}
 	wantBottom := basicSl.Bounds.Y + slider.ReasoningBarTotalHeight
 	if afterBasic.Bounds.Y != wantBottom {
@@ -607,21 +576,19 @@ func TestBasicAndCodexReasoningSlidersShareExactHeightContract(t *testing.T) {
 
 func TestBasicReasoningSliderFullStopFillsFlushToTrackEdges(t *testing.T) {
 	levels := sampleBasicReasoningLevels()
-	selected := "xhigh"
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Width(300).Padding(16).Children(func() {
-			c.Key("basic-flush")
-			slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+	selected := ui.NewSignal("xhigh")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300), s.Padding(16)).Children(func() {
+			slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
 				Label:        "Flush Check",
 				ReduceMotion: true,
 			})
 		})
-	}, 340, 120)
-	tt.Frame()
+	}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
+	h.Frame()
 
-	track := sliderAccess(t, tt, ui.RoleSlider, "Flush Check")
-	img := tt.Image()
+	track := sliderAccess(t, h, ui.RoleSlider, "Flush Check")
+	img := h.Image()
 	midY := int(track.Bounds.Y + track.Bounds.H/2)
 	midPx := img.RGBAAt(int(track.Bounds.X+track.Bounds.W/2), midY)
 	leftInner := img.RGBAAt(int(track.Bounds.X)+2, midY)
@@ -635,25 +602,23 @@ func TestBasicReasoningSliderFastFlickDoesNotOvershootTrack(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		t.Run(fmt.Sprintf("rtl=%v", rtl), func(t *testing.T) {
 			levels := sampleBasicReasoningLevels()
-			selected := "low"
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Width(360).Padding(40).Children(func() {
-					c.Key("basic-flick")
-					slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+			selected := ui.NewSignal("low")
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(360), s.Padding(40)).Children(func() {
+					slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
 						Label: "Flick Check",
 					})
 				})
-			}, 440, 140)
+			}, testkit.WithSize(440, 140), testkit.WithMode(theme.AppearanceDark))
 			if rtl {
-				tt.SetDirection(ui.RightToLeft)
+				h.SetDirection(ui.RightToLeft)
 			}
-			tt.Frame()
+			h.Frame()
 
-			track := sliderAccess(t, tt, ui.RoleSlider, "Flick Check")
+			track := sliderAccess(t, h, ui.RoleSlider, "Flick Check")
 			r := track.Bounds
 			midY := r.Y + r.H/2
-			img0 := tt.Image()
+			img0 := h.Image()
 			bgLeft := img0.RGBAAt(int(r.X)-10, int(midY))
 			bgRight := img0.RGBAAt(int(r.X+r.W)+10, int(midY))
 
@@ -663,20 +628,18 @@ func TestBasicReasoningSliderFastFlickDoesNotOvershootTrack(t *testing.T) {
 				startX = r.X + 0.80*r.W
 				endX = r.X + 0.04*r.W
 			}
-			tt.Press(startX, midY)
-			tt.Frame()
-			tt.Advance(16 * time.Millisecond)
-			tt.Move(endX, midY)
-			tt.Frame()
-			tt.Release(endX, midY)
-			tt.Frame()
+			pressXY(h, startX, midY)
+			h.Frame()
+			h.Advance(16 * time.Millisecond)
+			moveXY(h, endX, midY)
+			h.Frame()
+			releaseXY(h, endX, midY)
+			h.Frame()
 
-			// Step frame-by-frame across the snap animation; handle must never
-			// paint outside the track bounds on either side.
 			for step := range 24 {
-				tt.Advance(10 * time.Millisecond)
-				tt.Frame()
-				img := tt.Image()
+				h.Advance(10 * time.Millisecond)
+				h.Frame()
+				img := h.Image()
 				for dx := 2; dx <= 28; dx += 2 {
 					if px := img.RGBAAt(int(r.X)-dx, int(midY)); px != bgLeft {
 						t.Fatalf("rtl=%v step=%d: handle overshot left of track by %dpx: got %v want %v", rtl, step, dx, px, bgLeft)
@@ -691,14 +654,12 @@ func TestBasicReasoningSliderFastFlickDoesNotOvershootTrack(t *testing.T) {
 }
 
 func TestBasicReasoningSliderLevelSwapEndsStaleDragCapture(t *testing.T) {
-	levels := sampleBasicReasoningLevels()
-	selected := "low"
+	levels := ui.NewSignalFunc(sampleBasicReasoningLevels(), slices.Equal)
+	selected := ui.NewSignal("low")
 	var changes []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Width(288).Padding(16).Children(func() {
-			c.Key("basic-level-swap")
-			slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(288), s.Padding(16)).Children(func() {
+			slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
 				Label:        "Reasoning effort",
 				ReduceMotion: true,
 				OnChange: func(id string) {
@@ -706,53 +667,53 @@ func TestBasicReasoningSliderLevelSwapEndsStaleDragCapture(t *testing.T) {
 				},
 			})
 		})
-	}, 340, 140)
-	tt.Frame()
+	}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceDark))
+	h.Frame()
 
-	track := sliderAccess(t, tt, ui.RoleSlider, "Reasoning effort")
+	track := sliderAccess(t, h, ui.RoleSlider, "Reasoning effort")
 	r := track.Bounds
 	midY := r.Y + r.H/2
 	rightX := r.X + r.W - 10
 
 	// Start dragging at the right end.
-	tt.Press(rightX, midY)
-	tt.Frame()
-	if selected != "xhigh" {
-		t.Fatalf("press right end: got %q want xhigh", selected)
+	pressXY(h, rightX, midY)
+	h.Frame()
+	if selected.Peek() != "xhigh" {
+		t.Fatalf("press right end: got %q want xhigh", selected.Peek())
 	}
 
 	// Updating only labels keeps active capture alive.
-	levels = []slider.ReasoningLevel{
+	levels.Set([]slider.ReasoningLevel{
 		{ID: "low", Label: "Low Renamed", ShortLabel: "lo"},
 		{ID: "medium", Label: "Medium Renamed", ShortLabel: "md"},
 		{ID: "high", Label: "High Renamed", ShortLabel: "hi"},
 		{ID: "xhigh", Label: "Extra High Renamed", ShortLabel: "xh"},
+	})
+	h.Frame()
+	moveXY(h, r.X+10, midY)
+	h.Frame()
+	if selected.Peek() != "low" {
+		t.Fatalf("label-only update should preserve active drag capture: got %q want low", selected.Peek())
 	}
-	tt.Frame()
-	tt.Move(r.X+10, midY)
-	tt.Frame()
-	if selected != "low" {
-		t.Fatalf("label-only update should preserve active drag capture: got %q want low", selected)
-	}
-	tt.Move(rightX, midY)
-	tt.Frame()
+	moveXY(h, rightX, midY)
+	h.Frame()
 
 	// Swapping the ordered stop IDs must retire the old capture so residual
 	// pointer moves cannot overwrite the new model's initial stop.
 	changes = nil
-	levels = []slider.ReasoningLevel{
+	levels.Set([]slider.ReasoningLevel{
 		{ID: "fast", Label: "Fast"},
 		{ID: "balanced", Label: "Balanced"},
 		{ID: "deep", Label: "Deep"},
-	}
-	selected = "fast"
-	tt.Frame()
-	tt.Move(rightX-2, midY)
-	tt.Frame()
-	tt.Release(rightX-2, midY)
-	tt.Frame()
-	if selected != "fast" || len(changes) != 0 {
-		t.Fatalf("stale drag capture mutated swapped levels: selected=%q changes=%v", selected, changes)
+	})
+	selected.Set("fast")
+	h.Frame()
+	moveXY(h, rightX-2, midY)
+	h.Frame()
+	releaseXY(h, rightX-2, midY)
+	h.Frame()
+	if selected.Peek() != "fast" || len(changes) != 0 {
+		t.Fatalf("stale drag capture mutated swapped levels: selected=%q changes=%v", selected.Peek(), changes)
 	}
 }
 
@@ -763,27 +724,23 @@ func TestBasicReasoningSliderNarrowTwoStopCollapsesInsteadOfOverlappingClicks(t 
 	}
 	for _, rtl := range []bool{false, true} {
 		t.Run(fmt.Sprintf("rtl=%v", rtl), func(t *testing.T) {
-			selected := "a"
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Width(44).Padding(0).Children(func() {
-					c.Key("basic-tiny-2stop")
-					slider.BasicReasoningSlider(c, &selected, twoStops, slider.BasicReasoningSliderOptions{
+			selected := ui.NewSignal("a")
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(44), s.Padding(0)).Children(func() {
+					slider.BasicReasoningSlider(selected, twoStops, slider.BasicReasoningSliderOptions{
 						Label:        "Tiny",
 						ReduceMotion: true,
 					})
 				})
-			}, 120, 120)
+			}, testkit.WithSize(120, 120), testkit.WithMode(theme.AppearanceDark))
 			if rtl {
-				tt.SetDirection(ui.RightToLeft)
+				h.SetDirection(ui.RightToLeft)
 			}
-			tt.Frame()
-			// Because two 28-DIP button slots cannot fit side-by-side inside a
-			// 44-DIP track without overlapping, it must collapse to compact readout.
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Alpha"); ok {
+			h.Frame()
+			if _, ok := h.AccessByRole(ui.RoleButton, "Alpha"); ok {
 				t.Fatalf("rtl=%v expected overlapping 28-DIP stop buttons to collapse into compact readout", rtl)
 			}
-			if !tt.HasText("1 / 2") {
+			if !h.HasText("1 / 2") {
 				t.Fatalf("rtl=%v expected compact step readout 1 / 2", rtl)
 			}
 		})
@@ -792,81 +749,77 @@ func TestBasicReasoningSliderNarrowTwoStopCollapsesInsteadOfOverlappingClicks(t 
 
 func TestBasicReasoningSliderClearSelectionAndWindowTransitions(t *testing.T) {
 	levels := sampleBasicReasoningLevels()
-	selected := "xhigh"
-	reduce := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Width(300).Padding(16).Children(func() {
-			c.Key("basic-pixel-transitions")
-			slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
-				Label:        "Reasoning effort",
-				ReduceMotion: reduce,
+	selected := ui.NewSignal("xhigh")
+	reduce := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300), s.Padding(16)).Children(func() {
+			slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
+				Label:            "Reasoning effort",
+				ReduceMotionFunc: reduce.Get,
 			})
 		})
-	}, 340, 120)
-	tt.Frame()
-	if !tt.FramePending() {
+	}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
+	h.Frame()
+	if !framePending(h) {
 		t.Fatalf("expected active pixel stream on maxed slider")
 	}
 
 	// 1. Window inactive pauses frames; active resumes.
-	tt.SetWindowActive(false)
-	tt.Frame()
-	if tt.FramePending() {
+	h.SetWindowActive(false)
+	h.Frame()
+	if framePending(h) {
 		t.Fatalf("expected zero pending frames when window is inactive")
 	}
-	tt.SetWindowActive(true)
-	tt.Frame()
-	if !tt.FramePending() {
+	h.SetWindowActive(true)
+	h.Frame()
+	if !framePending(h) {
 		t.Fatalf("expected pixel stream to resume when window becomes active again")
 	}
 
 	// 2. Window hidden pauses frames; visible resumes.
-	tt.SetWindowHidden(true)
-	tt.Frame()
-	if tt.FramePending() {
+	h.SetWindowHidden(true)
+	h.Frame()
+	if framePending(h) {
 		t.Fatalf("expected zero pending frames when window is hidden")
 	}
-	tt.SetWindowHidden(false)
-	tt.Frame()
-	if !tt.FramePending() {
+	h.SetWindowHidden(false)
+	h.Frame()
+	if !framePending(h) {
 		t.Fatalf("expected pixel stream to resume when window becomes visible again")
 	}
 
 	// 3. Runtime ReduceMotion toggle stops and resumes cleanly.
-	reduce = true
-	tt.Frame()
-	if tt.FramePending() {
+	reduce.Set(true)
+	h.Frame()
+	if framePending(h) {
 		t.Fatalf("expected zero pending frames after enabling ReduceMotion at runtime")
 	}
-	reduce = false
-	tt.Frame()
-	if !tt.FramePending() {
+	reduce.Set(false)
+	h.Frame()
+	if !framePending(h) {
 		t.Fatalf("expected pixel stream to resume after disabling ReduceMotion at runtime")
 	}
 
-	// 4. Clearing selection to "" after being maxed must drop residual pixel
-	//    state immediately so selecting a non-max stop later never flashes or
-	//    requests stale frames.
+	// 4. Clearing selection to "" after being maxed drops residual pixel state
+	//    immediately so selecting a non-max stop later never requests stale frames.
 	for range 6 {
-		tt.Advance(35 * time.Millisecond)
-		tt.Frame()
+		h.Advance(35 * time.Millisecond)
+		h.Frame()
 	}
-	selected = ""
-	tt.Frame()
-	tt.Advance(time.Second)
-	tt.Frame()
-	if tt.FramePending() {
+	selected.Set("")
+	h.Frame()
+	h.Advance(time.Second)
+	h.Frame()
+	if framePending(h) {
 		t.Fatalf("expected cleared selection to stay completely idle")
 	}
-	selected = "high"
-	tt.Frame()
-	// Allow only the glide animation (180ms) to settle, never residual pixel frames.
-	for i := 0; i < 15 && tt.FramePending(); i++ {
-		tt.Advance(20 * time.Millisecond)
-		tt.Frame()
+	selected.Set("high")
+	h.Frame()
+	for i := 0; i < 15 && framePending(h); i++ {
+		h.Advance(20 * time.Millisecond)
+		h.Frame()
 	}
-	if tt.FramePending() {
+	if framePending(h) {
 		t.Fatalf("expected high selection after empty reset to settle without stale pixel frames")
 	}
 }

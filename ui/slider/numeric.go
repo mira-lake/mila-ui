@@ -1,8 +1,9 @@
 package slider
 
 import (
-	"strconv"
+	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -12,137 +13,378 @@ import (
 )
 
 // SliderInputOptions adds a native text editor to the slider. InputLabel names
-// that distinct editing target. The editor is 80 DIP wide. This edits
+// that distinct editing target. The editor defaults to 80 DIP wide. This edits
 // ordinary floating-point quantities, not exact decimal money or protocol data.
 type SliderInputOptions struct {
 	Options
-	InputLabel string
+	InputLabel     string
+	InputLabelFunc func() string
+	InputWidth     float32
+	InputWidthFunc func() float32
 }
 
-type sliderInputState struct {
-	source       *float64
-	ownerGen     uint64
-	text         string
-	last         float64
-	focused      bool
-	dirty        bool
-	bad          bool
-	sliderIntent bool
-}
-
-// SliderInput shares one host value between a slider and a labelled native input.
-// Enter or leaving the editor applies and formats a valid numeric draft.
+// SliderInput shares one host value between a slider and a labelled native
+// input. Enter or leaving the editor applies and formats a valid numeric draft.
 // Invalid drafts stay editable with an associated error and leave the value
-// unchanged. Slider adjustments apply immediately and supersede the draft,
-// as does an external value change.
-// Hiding a retained composition preserves its draft without finishing the edit.
-// Key the composition to retain its local draft and native editing identity.
-func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputOptions) ui.Element {
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
-	state := ui.Local(root, "number-draft", func() sliderInputState {
-		return sliderInputState{source: value, ownerGen: 1, text: slidercore.FormatNumber(*value), last: *value}
+// unchanged. Slider adjustments apply immediately and supersede the draft, as
+// does an external value change. Hiding a retained composition preserves its
+// draft without finishing the edit.
+func SliderInput(value *ui.Signal[float64], minVal, maxVal float64, o SliderInputOptions) ui.Element {
+	c := ui.Current()
+	readMin, _ := optFloat64(minVal, o.MinFunc)
+	readMax, _ := optFloat64(maxVal, o.MaxFunc)
+	readStep, _ := optFloat64(o.Step, o.StepFunc)
+	readDis, _ := optBool(o.Disabled, o.DisabledFunc)
+	readInputWidth, _ := optFloat32(o.InputWidth, o.InputWidthFunc)
+
+	initMin := ui.Untrack(readMin)
+	readValSig, valSigDyn, valFallback := resolveFloatSignal(value, o.ValueFunc, initMin)
+	initVal := ui.Untrack(readValSig).Peek()
+
+	root := ui.Column().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Gap(theme.SpaceInline),
+	)
+
+	// Each host value owner gets a dedicated draft signal keyed by ownerGen so
+	// ordinary commits preserve native undo/redo history on Signal[string], while
+	// swapping ValueFunc or discarding active IME composition cleanly retires the
+	// old edit session and undo stack.
+	draftSig := ui.NewSignal(slidercore.FormatNumber(initVal)).OwnedWrite()
+	ownerGen := uint64(1)
+	ownerGensSig := ui.NewSignalFunc([]uint64{ownerGen}, slices.Equal).OwnedWrite()
+	badSig := ui.NewSignal(false).OwnedWrite()
+
+	var (
+		lastOwner         = ui.Untrack(readValSig)
+		lastSyncedVal     = initVal
+		dirty             bool
+		wasFocused        bool
+		sliderIntent      bool
+		userBlurIntent    bool
+		pendingBlurCommit bool
+		blurPostGen       uint64
+		alive             = true
+		replacingText     bool
+		editor            *ui.TextInputElement
+		sliderEl          ui.Element
+		preedit           *overlay.PreeditTracker
+		probe             *paintStateProbe
+		commit            func()
+	)
+	ui.OnCleanup(func() {
+		alive = false
+		blurPostGen++
 	})
-	rebound := state.source != value
-	if rebound || state.last != *value {
-		if rebound {
-			state.ownerGen++
-		}
-		state.source = value
-		state.replace(*value)
+
+	isDisabled := func() bool {
+		return ui.Untrack(readDis) || (probe != nil && probe.PeekPaintDisabled())
 	}
-	commit := func() {
-		if !state.dirty {
+
+	probe = attachPaintStateProbeWith(c, root, readDis, paintProbeOptions{
+		onDrawSample: func(_ *ui.Painter, dis bool) {
+			if !pendingBlurCommit {
+				return
+			}
+			pendingBlurCommit = false
+			if dis || ui.Untrack(readDis) || c.WindowHidden().Peek() || !c.WindowActive().Peek() ||
+				editor == nil || !editor.Valid() || editor.LayoutBounds().W <= 0 || ui.Untrack(editor.Focused) {
+				return
+			}
+			blurPostGen++
+			gen := blurPostGen
+			c.Post(func() {
+				if !alive || gen != blurPostGen || isDisabled() || c.WindowHidden().Peek() || !c.WindowActive().Peek() ||
+					editor == nil || !editor.Valid() || editor.LayoutBounds().W <= 0 || ui.Untrack(editor.Focused) {
+					return
+				}
+				commit()
+			})
+		},
+	})
+
+	replaceDraft := func(v float64, rotateOwner bool) {
+		formatted := slidercore.FormatNumber(v)
+		lastSyncedVal = v
+		dirty = false
+		badSig.Set(false)
+		replacingText = true
+		if rotateOwner {
+			nextSig := ui.NewSignal(formatted).OwnedWrite()
+			draftSig = nextSig
+			ownerGen++
+			ownerGensSig.Set([]uint64{ownerGen})
+		} else {
+			draftSig.Set(formatted)
+		}
+		replacingText = false
+	}
+
+	commit = func() {
+		if !dirty || isDisabled() {
 			return
 		}
-		v, valid := slidercore.ParseNumber(state.text, min, max, o.Step)
-		state.bad = !valid
+		lo, hi, st := ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)
+		v, valid := slidercore.ParseNumber(draftSig.Peek(), lo, hi, st)
+		badSig.Set(!valid)
 		if !valid {
 			return
 		}
-		changed := *value != v
-		*value = v
-		state.replace(v)
+		sig := ui.Untrack(readValSig)
+		changed := !slidercore.SameFloat(sig.Peek(), v)
+		replaceDraft(v, false)
 		if changed {
-			// The slider and host readouts may have built before the editor.
-			c.Invalidate()
+			sig.Set(v)
 			if o.OnChange != nil {
 				o.OnChange()
 			}
 		}
 	}
-	var editor ui.Element
+
 	root.Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
-			sliderAdjusted := false
-			c.Key("slider")
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				control := Slider(c, value, min, max, o.Options).ObserveInput(state.observeSlider)
-				// Clear the draft before building the editor, including when a
-				// press selects the current value or a key reaches a bound.
-				sliderAdjusted = control.Changed() || (state.sliderIntent && !control.IsDisabled())
-				if sliderAdjusted {
-					state.replace(*value)
+		ui.Row().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Align(s.Start),
+			s.Gap(theme.SpaceControl),
+		).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+				sliderOpts := o.Options
+				// Share the single normalized owner signal between the inner
+				// Slider and the numeric input even when value/ValueFunc is nil.
+				var innerStatic *ui.Signal[float64]
+				if valSigDyn {
+					sliderOpts.ValueFunc = readValSig
+				} else {
+					innerStatic = readValSig()
+					sliderOpts.ValueFunc = nil
 				}
-				state.sliderIntent = false
-			})
-			c.Key("number")
-			ui.Box(c).Width(80).Shrink(0).Children(func() {
-				c.Key("slider-num-" + strconv.FormatUint(state.ownerGen, 10))
-				input := inputpkg.Input(c, &state.text, inputpkg.Options{Label: o.InputLabel, Disabled: o.Disabled, Invalid: state.bad})
-				if rebound && state.focused && !input.IsDisabled() && !c.WindowHidden() {
-					input.Focus()
-				}
-				if input.Changed() {
-					if sliderAdjusted {
-						// Native blur may have published preedit text after the slider reset.
-						state.replace(*value)
-					} else {
-						state.dirty, state.bad = true, false
+				sliderEl = Slider(innerStatic, minVal, maxVal, sliderOpts)
+				// Observe slider press/key intent in capture phase BEFORE focus
+				// transfers from the text input so blur never commits a stale
+				// draft or IME composition onto the slider.
+				sliderEl.ObserveInput(func(ev ui.InputEvent) {
+					if isDisabled() {
+						return
 					}
+					if (ev.Kind == ui.InputPointerDown && ev.Button == 0) || isSliderStepKey(ev) {
+						sliderIntent = true
+						wasFocused = false
+						pendingBlurCommit = false
+						blurPostGen++
+						// Rotate the editor only when discarding active IME
+						// composition so ordinary slider adjustments do not
+						// discard unrelated state unnecessarily.
+						composing := preedit != nil && preedit.Marked()
+						replaceDraft(ui.Untrack(readValSig).Peek(), composing)
+					}
+				})
+				sliderEl.OnChange(func() {
+					sliderIntent = false
+					replaceDraft(ui.Untrack(readValSig).Peek(), false)
+				})
+			})
+
+			hub := overlay.NewInputHub()
+			inputBox := ui.Box().Style(
+				s.NoShrink(true),
+				s.Dynamic(func() s.Attr {
+					w := readInputWidth()
+					if w <= 0 {
+						w = 80
+					}
+					return s.Width(w)
+				}),
+			)
+			inputBox.ObserveInput(func(ev ui.InputEvent) {
+				hub.Dispatch(ev)
+				if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyTab {
+					userBlurIntent = true
 				}
-				preedit := overlay.TrackPreedit(input)
-				input.OnTextKey(func(k ui.TextKey) bool {
-					return (k.Key == ui.KeyEnter || (k.Key == ui.KeyEscape && k.Mods == 0)) && preedit.Composing(k)
-				}).OnSubmit(commit)
-				// FocusWithin also tracks the editor while its window has
-				// temporarily lost keyboard focus.
-				focused := input.FocusWithin()
-				// Hiding clears native focus and committed bounds, but is not
-				// an editing gesture: keep the draft and undo when it returns.
-				if state.focused && !focused && !input.IsDisabled() && !c.WindowHidden() && input.LayoutBounds().W > 0 {
-					commit()
-				}
-				state.focused = focused
-				input.Invalid(state.bad)
-				editor = input
+			})
+			inputBox.Children(func() {
+				ui.For(ownerGensSig, func(gen uint64) uint64 { return gen }, func(_ uint64) {
+					sig := draftSig
+					edOpts := inputpkg.Options{
+						Label:        o.InputLabel,
+						LabelFunc:    o.InputLabelFunc,
+						Disabled:     o.Disabled,
+						DisabledFunc: o.DisabledFunc,
+						InvalidFunc:  badSig.Get,
+					}
+					editor = inputpkg.Input(sig, edOpts)
+					// Watch the bound draft signal directly in addition to OnChange
+					// so Undo/Redo text restorations also mark the draft dirty.
+					draftWatchInit := false
+					ui.Watch(func() string {
+						return sig.Get()
+					}, func(_, _ string) {
+						if !draftWatchInit {
+							draftWatchInit = true
+							return
+						}
+						if replacingText {
+							return
+						}
+						if sliderIntent {
+							sliderIntent = false
+							replaceDraft(ui.Untrack(readValSig).Peek(), false)
+							return
+						}
+						dirty = true
+						badSig.Set(false)
+					})
+					editor.OnPressOutside(func() {
+						if pendingBlurCommit {
+							pendingBlurCommit = false
+							blurPostGen++
+							if !sliderIntent && !isDisabled() && c.WindowActive().Peek() && !c.WindowHidden().Peek() && editor.LayoutBounds().W > 0 {
+								commit()
+							}
+							return
+						}
+						if wasFocused {
+							userBlurIntent = true
+						}
+					})
+					editorInView := editor.InView(ui.InViewOptions{})
+					ui.Watch(func() bool {
+						return editorInView.Get()
+					}, func(visible, _ bool) {
+						if !visible {
+							pendingBlurCommit = false
+							blurPostGen++
+						}
+					})
+					editor.OnChange(func() {
+						if replacingText {
+							return
+						}
+						if sliderIntent {
+							// Blur-driven preedit flush after a slider press must
+							// not resurrect the discarded composition.
+							sliderIntent = false
+							replaceDraft(ui.Untrack(readValSig).Peek(), false)
+							return
+						}
+						dirty = true
+						badSig.Set(false)
+					})
+					editor.OnSubmit(func() {
+						if preedit != nil && preedit.Marked() {
+							return
+						}
+						commit()
+					})
+					preedit = overlay.TrackPreedit(editor, hub)
+					editor.OnTextKey(func(k ui.TextKey) bool {
+						return (k.Key == ui.KeyEnter || (k.Key == ui.KeyEscape && k.Mods == 0)) && preedit.Composing(k)
+					})
+					editor.OnKey(func(ev ui.KeyEvent) bool {
+						if ev.Key == ui.KeyEscape && ev.Mods == 0 && preedit.Marked() {
+							return true
+						}
+						return false
+					})
+					editor.OnFocus(func(in bool) {
+						if in {
+							sliderIntent = false
+							userBlurIntent = false
+							pendingBlurCommit = false
+							blurPostGen++
+							wasFocused = true
+							return
+						}
+						prevFocused := wasFocused
+						wasFocused = false
+						fromUser := userBlurIntent
+						userBlurIntent = false
+						if sliderIntent {
+							sliderIntent = false
+							pendingBlurCommit = false
+							blurPostGen++
+							replaceDraft(ui.Untrack(readValSig).Peek(), false)
+							return
+						}
+						// Window blur or hidden window never commits a pending edit.
+						if !prevFocused || !c.WindowActive().Peek() || c.WindowHidden().Peek() {
+							pendingBlurCommit = false
+							blurPostGen++
+							return
+						}
+						// Pointer clicks outside and Tab key navigation commit
+						// synchronously; non-input blurs (ancestor disable, hide, or
+						// programmatic Focus) wait for OnPressOutside or the next
+						// paint sample to confirm the editor remained enabled and visible.
+						if fromUser {
+							if !isDisabled() && editor.LayoutBounds().W > 0 {
+								commit()
+							}
+						} else if dirty && !isDisabled() {
+							pendingBlurCommit = true
+						}
+					})
+				})
 			})
 		})
-		if state.bad {
-			message := "sliderNumberInvalid"
-			if o.Step > 0 {
-				message = "sliderNumberStepInvalid"
+
+		ui.Show(badSig, func() {
+			errEl := ui.Text(func() string {
+				lo, hi, st := readMin(), readMax(), readStep()
+				key := "sliderNumberInvalid"
+				if st > 0 {
+					key = "sliderNumberStepInvalid"
+				}
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), key, map[string]any{
+					"min":  slidercore.FormatNumber(lo),
+					"max":  slidercore.FormatNumber(hi),
+					"step": slidercore.FormatNumber(st),
+				})
+			}).Style(
+				s.LineHeight(1.5),
+				s.Dynamic(func() s.Attr {
+					tok := probe.Tokens()
+					return s.Of(
+						s.FontSize(tok.Typography.Caption),
+						s.TextColor(tok.Status.Danger.Text),
+					)
+				}),
+			)
+			if editor != nil && editor.Valid() {
+				editor.Element.ErrorMessage(errEl)
 			}
-			tok := theme.TokensOf(c)
-			errorText := ui.Text(c, i18n.Text(c, message, map[string]any{
-				"min":  slidercore.FormatNumber(min),
-				"max":  slidercore.FormatNumber(max),
-				"step": slidercore.FormatNumber(o.Step),
-			})).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).LineHeight(1.5)
-			editor.ErrorMessage(errorText)
-		}
+		})
 	})
+
+	// Watch host value and owner swaps to synchronize the numeric draft cleanly.
+	type inputHostSnap struct {
+		sig    *ui.Signal[float64]
+		val    float64
+		minVal float64
+	}
+	ui.WatchFunc(func() inputHostSnap {
+		sig := readValSig()
+		return inputHostSnap{sig: sig, val: sig.Get(), minVal: readMin()}
+	}, func(next, _ inputHostSnap) {
+		rebound := valSigDyn && next.sig != lastOwner
+		if rebound {
+			lastOwner = next.sig
+			sliderIntent = false
+			if next.sig == valFallback {
+				valFallback.Set(next.minVal)
+				next.val = next.minVal
+			}
+			replaceDraft(next.val, true)
+			return
+		}
+		if !slidercore.SameFloat(next.val, lastSyncedVal) {
+			sliderIntent = false
+			replaceDraft(next.val, false)
+		}
+	}, func(a, b inputHostSnap) bool {
+		return a.sig == b.sig && slidercore.SameFloat(a.val, b.val) && slidercore.SameFloat(a.minVal, b.minVal)
+	})
+
 	return root
-}
-
-func (s *sliderInputState) observeSlider(e ui.InputEvent) {
-	if e.Kind == ui.InputPointerDown && e.Button == 0 {
-		s.sliderIntent = true
-	}
-	if isSliderStepKey(e) {
-		s.sliderIntent = true
-	}
-}
-
-func (s *sliderInputState) replace(v float64) {
-	s.text, s.last, s.dirty, s.bad = slidercore.FormatNumber(v), v, false, false
 }

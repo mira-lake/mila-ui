@@ -5,82 +5,72 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 )
 
-type elasticCommit struct {
+type elasticCommitState struct {
 	core     slidercore.ElasticCommit
-	value    *float64
+	sig      *ui.Signal[float64]
 	onCancel func()
-	services ui.Services
 }
 
-// Close discards an unfinished preview while preserving external value edits.
-func (s *elasticCommit) Close() error {
-	if s.value == nil {
+func (s *elasticCommitState) clear() {
+	s.core.Clear()
+	s.sig = nil
+	s.onCancel = nil
+}
+
+func (s *elasticCommitState) begin(sig *ui.Signal[float64], startVal float64, onCancel func()) {
+	s.core.Begin(startVal)
+	s.sig = sig
+	s.onCancel = onCancel
+}
+
+func (s *elasticCommitState) preview(v float64, onCancel func()) {
+	if s.sig == nil {
+		return
+	}
+	s.core.Preview(v)
+	s.onCancel = onCancel
+}
+
+func (s *elasticCommitState) updateCancel(sig *ui.Signal[float64], onCancel func()) {
+	if s.sig != nil && s.sig == sig {
+		s.onCancel = onCancel
+	}
+}
+
+func (s *elasticCommitState) release(curVal float64) bool {
+	if s.sig == nil {
+		return false
+	}
+	shouldCommit := s.core.Release(curVal)
+	s.sig = nil
+	s.onCancel = nil
+	return shouldCommit
+}
+
+// abortStored discards an unfinished preview using the cancel callback that
+// belonged to the dragged owner (used when the host swaps owners mid-drag).
+func (s *elasticCommitState) abortStored() (restored bool, restoredVal float64) {
+	return s.abortWith(s.onCancel)
+}
+
+// abortWith discards an unfinished preview while preserving newer external host
+// writes, invoking cancel when the bound signal is restored to its start value.
+func (s *elasticCommitState) abortWith(cancel func()) (restored bool, restoredVal float64) {
+	if s.sig == nil {
 		s.core.Clear()
 		s.onCancel = nil
-		return nil
+		return false, 0
 	}
-	cancel := s.onCancel
-	restore, changed := s.core.Abort(*s.value)
-	if changed {
-		*s.value = restore
-	}
-	s.value = nil
+	sig := s.sig
+	restore, changed := s.core.Abort(sig.Peek())
+	s.sig = nil
 	s.onCancel = nil
 	if changed {
-		s.services.Invalidate()
+		sig.Set(restore)
 		if cancel != nil {
 			cancel()
 		}
+		return true, restore
 	}
-	return nil
-}
-
-func bindElasticCommit(c *ui.Context, scope, control ui.Element, value *float64, pressed, cut bool, o ElasticSliderOptions) {
-	edit := ui.Local(scope, "elastic-commit", func() elasticCommit {
-		return elasticCommit{services: c.Services()}
-	})
-	if o.OnCommit == nil {
-		// The binding resumes live-only edits. Retire the pending commit so
-		// reinstalling a callback can only observe subsequent gestures.
-		edit.core.Clear()
-		edit.value = nil
-		edit.onCancel = nil
-		control.OnChange(o.OnChange)
-		return
-	}
-	if edit.value != nil && edit.value == value {
-		edit.onCancel = o.OnCancel
-	}
-	if cut || control.PressCanceled() || edit.value != nil && edit.value != value {
-		edit.Close()
-	}
-	if !pressed && edit.value != nil {
-		shouldCommit := edit.core.Release(*value)
-		edit.value = nil
-		edit.onCancel = nil
-		if shouldCommit {
-			// Deliver after bound input and view construction, like a native
-			// change action. The separate scope preserves the slider's notice.
-			scope.SetChanged().OnChange(o.OnCommit)
-		}
-	}
-	control.ObserveInput(func(ev ui.InputEvent) {
-		// The native binding can process the initial step before the
-		// next build. Record its starting value before that input.
-		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-			edit.core.Begin(*value)
-			edit.value, edit.onCancel = value, o.OnCancel
-		}
-	}).OnChange(func() {
-		if edit.value != nil {
-			edit.core.Preview(*value)
-			edit.onCancel = o.OnCancel
-		}
-		if o.OnChange != nil {
-			o.OnChange()
-		}
-		if !pressed && !cut {
-			o.OnCommit()
-		}
-	})
+	return false, 0
 }

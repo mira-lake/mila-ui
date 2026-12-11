@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
 
@@ -23,11 +25,11 @@ var animatedReasoningExamples = []reasoningExample{
 	{name: "Basic", level: "xhigh", basic: true},
 }
 
-func (ex reasoningExample) build(c *ui.Context, selected *string, levels []slider.ReasoningLevel, disabled bool) ui.Element {
+func (ex reasoningExample) build(selected *ui.Signal[string], levels []slider.ReasoningLevel, disabled bool) ui.Element {
 	if ex.basic {
-		return slider.BasicReasoningSlider(c, selected, levels, slider.BasicReasoningSliderOptions{Label: "Effort", Disabled: disabled})
+		return slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{Label: "Effort", Disabled: disabled})
 	}
-	return slider.ReasoningSlider(c, selected, levels, slider.ReasoningSliderOptions{Label: "Effort", Speed: ex.speed, Disabled: disabled})
+	return slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{Label: "Effort", Speed: ex.speed, Disabled: disabled})
 }
 
 func TestReasoningMotionAvailability(t *testing.T) {
@@ -35,87 +37,123 @@ func TestReasoningMotionAvailability(t *testing.T) {
 	for _, ex := range animatedReasoningExamples {
 		for _, cause := range []string{"hidden", "inactive", "clipped", "disabled ancestor", "late disabled track"} {
 			t.Run(ex.name+"/"+cause, func(t *testing.T) {
-				selected, levels := ex.level, sampleReasoningLevels()
-				var top float32
-				var disableParent, disableTrack bool
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Scroll(c).Width(240).Height(clipH).Scrollbars(false).Children(func() {
-						ui.Column(c).Absolute().Top(top).Width(240).Children(func() {
-							track := ex.build(c, &selected, levels, false)
-							if disableTrack {
-								track.Disabled(true)
+				selected := ui.NewSignal(ex.level)
+				levels := sampleReasoningLevels()
+				top := ui.NewSignal(float32(0))
+				disableParent := ui.NewSignal(false)
+				disableTrack := ui.NewSignal(false)
+				h := testkit.New(t, func() {
+					ui.ScrollView().Style(s.Width(240), s.Height(clipH)).Scrollbars(false).Children(func() {
+						ui.Column().Style(
+							s.Position(s.Absolute),
+							s.Width(240),
+							s.Dynamic(func() s.Attr { return s.Top(top.Get()) }),
+						).Disabled(disableParent).Children(func() {
+							track := ex.build(selected, levels, false)
+							if cause == "late disabled track" {
+								track.Disabled(disableTrack)
 							}
-						}).Disabled(disableParent)
+						})
 					})
-				}, 260, 150)
+				}, testkit.WithSize(260, 150))
 				pause := func(on bool) {
 					switch cause {
 					case "hidden":
-						tt.SetWindowHidden(on)
+						h.SetWindowHidden(on)
 					case "inactive":
-						tt.SetWindowActive(!on)
+						h.SetWindowActive(!on)
 					case "clipped":
-						top = 0
 						if on {
-							top = clipH + 2 // Within the native painter's culling margin.
+							top.Set(clipH + 2)
+						} else {
+							top.Set(0)
 						}
 					case "disabled ancestor":
-						disableParent = on
+						disableParent.Set(on)
 					case "late disabled track":
-						disableTrack = on
+						disableTrack.Set(on)
 					}
-					tt.Frame()
+					h.Frame()
 				}
-				if !tt.FramePending() {
+				if !framePending(h) {
 					t.Fatal("visible track did not start animating")
 				}
-				r := sliderAccess(t, tt, ui.RoleSlider, "Effort").Bounds
-				running := captureTrackSample(tt, r)
+				r := sliderAccess(t, h, ui.RoleSlider, "Effort").Bounds
+				running := captureTrackSample(h, r)
 				pause(true)
-				if tt.FramePending() {
+				if framePending(h) {
 					t.Fatal("paused track kept requesting frames")
 				}
 				if cause == "inactive" && !ex.basic {
-					if !bytes.Equal(running, captureTrackSample(tt, r)) {
+					if !bytes.Equal(running, captureTrackSample(h, r)) {
 						t.Fatal("losing focus changed the visible particle field")
 					}
-					tt.Advance(100 * time.Millisecond)
-					tt.Frame()
-					if !bytes.Equal(running, captureTrackSample(tt, r)) {
+					h.Advance(100 * time.Millisecond)
+					h.Frame()
+					if !bytes.Equal(running, captureTrackSample(h, r)) {
 						t.Fatal("inactive window advanced the particle field on repaint")
 					}
 				}
-				if disableParent || disableTrack {
-					ref := ui.NewTester(func(c *ui.Context) {
-						ex.build(c, &selected, levels, true)
-					}, 240, 90)
+				if disableParent.Peek() || disableTrack.Peek() {
+					refSel := ui.NewSignal(ex.level)
+					ref := testkit.New(t, func() {
+						ex.build(refSel, levels, true)
+					}, testkit.WithSize(240, 90))
 					refRect := sliderAccess(t, ref, ui.RoleSlider, "Effort").Bounds
-					if !bytes.Equal(captureTrackSample(tt, r), captureTrackSample(ref, refRect)) {
+					if !bytes.Equal(captureTrackSample(h, r), captureTrackSample(ref, refRect)) {
 						t.Fatal("late disabled track differs from a track mounted disabled")
 					}
 				}
 				// Changing the stop while paused must also settle its finite transitions.
-				selected = "low"
-				tt.Frame()
-				if tt.FramePending() {
+				selected.Set("low")
+				h.Frame()
+				if framePending(h) {
 					t.Fatal("changing the paused selection started an animation")
 				}
-				selected = ex.level
-				tt.Frame()
-				before := bytes.Clone(tt.Image().Pix)
-				tt.Advance(250 * time.Millisecond)
-				if tt.FramePending() || !bytes.Equal(before, tt.Image().Pix) {
+				selected.Set(ex.level)
+				h.Frame()
+				before := bytes.Clone(h.Image().Pix)
+				h.Advance(250 * time.Millisecond)
+				if framePending(h) || !bytes.Equal(before, h.Image().Pix) {
 					t.Fatal("paused selection changes left an animation running")
 				}
 				pause(false)
-				if !tt.FramePending() {
+				if !framePending(h) {
 					t.Fatal("restoring the track did not schedule its next frame")
 				}
-				tt.Advance(300 * time.Millisecond)
-				first := captureTrackSample(tt, r)
-				tt.Advance(120 * time.Millisecond)
-				if !tt.FramePending() || bytes.Equal(first, captureTrackSample(tt, r)) {
+				h.Advance(300 * time.Millisecond)
+				first := captureTrackSample(h, r)
+				h.Advance(120 * time.Millisecond)
+				if !framePending(h) || bytes.Equal(first, captureTrackSample(h, r)) {
 					t.Fatal("restored track did not resume painting motion")
+				}
+			})
+		}
+	}
+}
+
+func TestReasoningMotionExtremeClocks(t *testing.T) {
+	for _, ex := range animatedReasoningExamples {
+		for _, clock := range []struct {
+			name string
+			at   time.Time
+		}{
+			{"zero", time.Time{}},
+			{"before Unix epoch", time.Unix(-1, 0)},
+			{"Unix nanosecond rollover", time.Unix(0, 1<<63-1).Truncate(time.Second)},
+		} {
+			t.Run(ex.name+"/"+clock.name, func(t *testing.T) {
+				selected := ui.NewSignal(ex.level)
+				h := testkit.New(t, func() {
+					ex.build(selected, sampleReasoningLevels(), false)
+				}, testkit.WithSize(240, 90), testkit.WithNow(clock.at))
+				r := sliderAccess(t, h, ui.RoleSlider, "Effort").Bounds
+				for _, delta := range []time.Duration{160 * time.Millisecond, time.Second} {
+					before := captureTrackSample(h, r)
+					h.Advance(delta)
+					if !framePending(h) || bytes.Equal(before, captureTrackSample(h, r)) {
+						t.Fatalf("track stopped at %v", h.Now())
+					}
 				}
 			})
 		}

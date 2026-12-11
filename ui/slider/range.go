@@ -1,340 +1,844 @@
 package slider
 
 import (
+	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// RangeSlider edits ordered low/high values with two independently focusable
-// native slider thumbs inside a group, styled with a precision monochrome
-// track, hollow ring thumbs, and a single floating value bubble above the
-// active endpoint. The thumbs cannot cross; Tab selects the other endpoint.
-// Overlapping thumbs wait for the first effective drag step to pick the
-// minimum or maximum endpoint, including in RTL. Initialize finite in-range
-// values in the host; this is not a validator for external data. The returned
-// element is the range group, with its Changed notice.
-func RangeSlider(c *ui.Context, low, high *float64, minVal, maxVal float64, o Options) ui.Element {
-	checkSliderBounds(minVal, maxVal, o)
-	// Clamp and order both inputs before building so the first frame never
-	// exposes NaN, inverted, or out-of-range endpoints.
-	*low, *high = slidercore.NormalizeRange(*low, *high, minVal, maxVal)
+// RangeSlider sets two ordered caller-owned endpoints on one precision
+// monochrome track with twin hollow ring thumbs and a single active value
+// bubble. Keyboard Tab visits both endpoints as separate RoleSlider controls
+// inside a RoleGroup, and neither endpoint can cross the other. Overlapping
+// thumbs disambiguate cleanly on the first effective directional drag movement.
+func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Element {
+	c := ui.Current()
+	readMin, minDyn := optFloat64(minVal, o.MinFunc)
+	readMax, maxDyn := optFloat64(maxVal, o.MaxFunc)
+	readStep, stepDyn := optFloat64(o.Step, o.StepFunc)
+	readMarks, marksDyn := optMarks(o.Marks, o.MarksFunc)
+	readLabel, _ := optString(o.Label, o.LabelFunc)
+	readDis, _ := optBool(o.Disabled, o.DisabledFunc)
+	readHideBubble, _ := optBool(o.HideBubble, o.HideBubbleFunc)
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
 
-	var control ui.Element
-	sliderLayout(c, minVal, maxVal, o, func(track ui.Element) {
-		state, rotated := keySliderRangeControl(c, track, low, high, o.Disabled)
-		kw := c.Theme().Space(5)
-		inset := c.Theme().Space(2.5)
-		cyOffset := inset
-		ticks := slidercore.TickCount(minVal, maxVal, o.Step)
-		height := c.Theme().Space(5)
-		if ticks > 0 {
-			height = c.Theme().Space(7)
+	initMin, initMax, initStep := ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)
+	initMarks := ui.Untrack(readMarks)
+	checkSliderBoundsValues(initMin, initMax, initStep, initMarks)
+
+	readLowSig, lowSigDyn, lowFallback := resolveFloatSignal(low, o.LowFunc, initMin)
+	readHighSig, highSigDyn, highFallback := resolveFloatSignal(high, o.HighFunc, initMax)
+
+	readFormat := func() func(float64) string {
+		if o.FormatBubbleFunc != nil {
+			return o.FormatBubbleFunc()
 		}
-		keyStep, _ := slidercore.StepSizes(minVal, maxVal, o.Step)
+		return o.FormatBubble
+	}
 
-		control = ui.Box(c).
-			Height(height).
-			PaddingX(inset).
-			FillWidth().
-			MinWidth(0).
-			Shrink(1).
+	var group ui.Element
+	sliderLayout(c, readMin, readMax, minDyn || maxDyn, readMarks, marksDyn, o, func(track ui.Element) {
+		// Apply component-managed Disabled on the enclosing track wrapper so
+		// dynamic DisabledFunc updates never clear caller-chained group.Disabled(true).
+		applyConditionalDisabled(track, o.Disabled, o.DisabledFunc)
+
+		group = ui.Box().
 			Role(ui.RoleGroup).
-			Label(o.Label).
-			Disabled(o.Disabled).
-			DimDisabled(false).
-			OnChange(o.OnChange)
+			DimDisabled(false)
 
-		drag := ui.Local(control, "range-drag", func() slidercore.RangeDrag { return slidercore.RangeDrag{} })
-		bs := ui.Local(track, "range-bubble", func() sliderBubbleState { return sliderBubbleState{} })
-		watch := paintutil.BindDisabledWatch(c, control)
-
-		rtl := c.Direction() == ui.RightToLeft
-		disabled := control.IsDisabled() || state.cut || bs.paintDisabled
-		if rotated || disabled {
-			drag.Reset()
+		bindLabel(group, o.Label, o.LabelFunc)
+		if o.OnChange != nil {
+			group.OnChange(o.OnChange)
 		}
 
-		input := stepRangeSliderInput(c, control, track, low, high, minVal, maxVal, kw, inset, keyStep, o, drag, disabled, rtl)
-		state.hasPair, state.lastLow, state.lastHigh = true, *low, *high
-		state.pressed = input.pressed && !disabled && !state.cut
-
-		visible := control.InView() && !c.WindowHidden()
-		hasFocus := input.focused0 || input.focused1
-		focusVisible := input.focus0 || input.focus1
-		bf := bs.resolveFrame(c, o, disabled, visible, rotated, input.pressed, focusVisible, hasFocus, input.keyStepFired, input.keyStepAt)
-
-		activeThumb := slidercore.RangeActiveThumb(bs.core.LastThumbIdx(), input.pressed, drag.Knob(), input.focused0, input.focused1)
-
-		tok := theme.TokensOf(c)
-		pal := resolvePrecisionPalette(tok, disabled)
-		f0 := slidercore.VisualFraction(*low, minVal, maxVal, rtl)
-		f1 := slidercore.VisualFraction(*high, minVal, maxVal, rtl)
-		paintRangeSlider(c, track, control, watch, bs, tok, pal, input, activeThumb, ticks, inset, cyOffset, f0, f1, disabled, bf.Still || rotated)
-
-		layout := control.LayoutBounds()
-		x0Local := slidercore.ThumbCenterX(0, layout.W, inset, f0)
-		x1Local := slidercore.ThumbCenterX(0, layout.W, inset, f1)
-		activeVal, activeLocalX := *high, x1Local
-		if activeThumb == 0 {
-			activeVal, activeLocalX = *low, x0Local
-		}
-		renderSliderBubble(c, track, control, bs, bubbleRenderParams{
-			value:    activeVal,
-			minVal:   minVal,
-			maxVal:   maxVal,
-			step:     o.Step,
-			thumbIdx: activeThumb,
-			localX:   activeLocalX,
-			cy:       cyOffset,
-			active:   bf.BubbleActive,
-			dragging: input.pressed,
-			still:    bf.Still,
-			hardCut:  bf.HardCut,
-			palette:  pal,
-			format:   o.FormatBubble,
+		probe := attachPaintStateProbe(c, group, readDis, nil)
+		rtlReader := watchElementRTL(c, group, func(bool) {
+			group.Repaint()
 		})
-	})
-	return control
-}
+		inView := group.InView(ui.InViewOptions{})
+		groupSize := group.Size()
+		winActive := c.WindowActive()
+		winHidden := c.WindowHidden()
+		winSize := c.Size()
+		paintutil.RepaintOnWindowState(group)
 
-type rangeSliderInputState struct {
-	hover0, hover1     bool
-	focus0, focus1     bool
-	focused0, focused1 bool
-	pressed            bool
-	keyStepFired       bool
-	keyStepAt          time.Time
-}
-
-func stepRangeSliderInput(
-	c *ui.Context,
-	control, track ui.Element,
-	low, high *float64,
-	minVal, maxVal float64,
-	kw, inset float32,
-	keyStep float64,
-	o Options,
-	drag *slidercore.RangeDrag,
-	disabled, rtl bool,
-) rangeSliderInputState {
-	var out rangeSliderInputState
-	control.Children(func() {
-		var knobs [2]ui.Element
+		var hoverAnim, activeAnim [2]*ui.Animated
 		for k := range 2 {
-			knobs[k] = ui.Box(c.Key(k)).
-				Absolute().
-				Top(0).
-				Bottom(0).
-				Width(kw).
-				Focusable().
-				FocusRing(false).
-				Role(ui.RoleSlider).
-				Label(slidercore.RangeKnobLabel(o.Label, k)).
-				Step(keyStep)
+			hoverAnim[k] = ui.NewAnimated(0, precisionThumbAnim)
+			activeAnim[k] = ui.NewAnimated(0, precisionThumbAnim)
+		}
+		ui.Watch(func() [4]float32 {
+			return [4]float32{
+				hoverAnim[0].Get(), activeAnim[0].Get(),
+				hoverAnim[1].Get(), activeAnim[1].Get(),
+			}
+		}, func(_, _ [4]float32) {
+			group.Repaint()
+		})
+
+		pressedSig := ui.NewSignal(false).OwnedWrite()
+		dragKnobSig := ui.NewSignal(-1).OwnedWrite()
+		pointerFocusedKnob := ui.NewSignal(-1).OwnedWrite()
+		var hoveredSig [2]*ui.Signal[bool]
+		hoveredSig[0] = ui.NewSignal(false).OwnedWrite()
+		hoveredSig[1] = ui.NewSignal(false).OwnedWrite()
+		keyStepRevSig := ui.NewSignal(uint64(0)).OwnedWrite()
+		rebindRevSig := ui.NewSignal(uint64(0)).OwnedWrite()
+
+		var (
+			drag                slidercore.RangeDrag
+			activeDrag          bool
+			dragHit             int
+			pressLocalX         float32
+			dragLowOwner        *ui.Signal[float64]
+			dragHighOwner       *ui.Signal[float64]
+			dragMin             float64
+			dragMax             float64
+			dragStep            float64
+			hasLastOwnPair      bool
+			lastOwnLow          float64
+			lastOwnHigh         float64
+			lastLowOwner        = ui.Untrack(readLowSig)
+			lastHighOwner       = ui.Untrack(readHighSig)
+			seenInView          bool
+			pendingKeyStep      bool
+			keyStepAt           time.Time
+			pendingRotated      bool
+			knobs               [2]ui.Element
+			focusingFromPointer bool
+			watchInitialized    bool
+			normPostGen         uint64
+			alive               = true
+		)
+		ui.OnCleanup(func() {
+			alive = false
+			normPostGen++
+		})
+
+		isDisabled := func() bool {
+			return ui.Untrack(readDis) || probe.PeekPaintDisabled()
 		}
 
-		// Always register drag/click flags so native pointer capture
-		// attaches on the first press of either knob or the track.
-		trackDX, _, trackDrag := control.Dragged()
-		k0DX, _, k0Drag := knobs[0].Dragged()
-		k1DX, _, k1Drag := knobs[1].Dragged()
-		trackClick := control.Clicked()
-		k0Click := knobs[0].Clicked()
-		k1Click := knobs[1].Clicked()
+		curScale := func() (float64, float64, float64) {
+			return ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)
+		}
 
-		if !disabled && !c.WindowHidden() && c.WindowActive() {
-			back, forth := ui.KeyLeft, ui.KeyRight
-			if rtl {
-				back, forth = ui.KeyRight, ui.KeyLeft
+		curInset := func() float32 {
+			return nativeThemeSpace(probe.PeekTokens(), 2.5)
+		}
+
+		retireDrag := func() {
+			if activeDrag || drag.Knob() >= 0 || drag.KeyClaimed() {
+				activeDrag = false
+				dragLowOwner = nil
+				dragHighOwner = nil
+				drag.Reset()
+				pressedSig.Set(false)
+				dragKnobSig.Set(-1)
 			}
-			for k := range 2 {
-				knob := knobs[k]
-				var action slidercore.KeyAction
-				fired := true
-				switch {
-				case knob.Shortcut(0, back), knob.Shortcut(0, ui.KeyDown):
-					action = slidercore.KeyStepBack
-				case knob.Shortcut(0, forth), knob.Shortcut(0, ui.KeyUp):
-					action = slidercore.KeyStepForward
-				case knob.Shortcut(0, ui.KeyPageDown):
-					action = slidercore.KeyPageBack
-				case knob.Shortcut(0, ui.KeyPageUp):
-					action = slidercore.KeyPageForward
-				case knob.Shortcut(0, ui.KeyHome):
-					action = slidercore.KeyHome
-				case knob.Shortcut(0, ui.KeyEnd):
-					action = slidercore.KeyEnd
-				default:
-					fired = false
-				}
-				if fired {
-					nextLow, nextHigh, changed := slidercore.RangeApplyKey(*low, *high, minVal, maxVal, o.Step, k, action)
-					if changed {
-						*low, *high = nextLow, nextHigh
-						control.SetChanged()
+		}
+
+		applyPair := func(loSig, hiSig *ui.Signal[float64], nextLow, nextHigh float64) bool {
+			if loSig == nil || hiSig == nil {
+				return false
+			}
+			curLow, curHigh := loSig.Peek(), hiSig.Peek()
+			lowChanged := !slidercore.SameFloat(curLow, nextLow)
+			highChanged := !slidercore.SameFloat(curHigh, nextHigh)
+			if !lowChanged && !highChanged {
+				return false
+			}
+			lastOwnLow, lastOwnHigh = nextLow, nextHigh
+			hasLastOwnPair = true
+			if lowChanged {
+				loSig.Set(nextLow)
+			}
+			if highChanged {
+				hiSig.Set(nextHigh)
+			}
+			group.SetChanged()
+			return true
+		}
+
+		focusThumb := func(k int) {
+			if k < 0 || k > 1 || isDisabled() {
+				return
+			}
+			if knobs[k].Valid() && !ui.Untrack(knobs[k].Focused) {
+				focusingFromPointer = true
+				pointerFocusedKnob.Set(k)
+				knobs[k].Focus()
+				focusingFromPointer = false
+			}
+		}
+
+		handlePointer := func(hit int, ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				if ev.Button != 0 {
+					if activeDrag {
+						retireDrag()
 					}
-					out.keyStepFired, out.keyStepAt = true, c.Now()
+					return
 				}
-			}
-
-			hit := -1
-			dragDX := trackDX
-			switch {
-			case k1Drag:
-				hit, dragDX = 1, k1DX
-			case k0Drag:
-				hit, dragDX = 0, k0DX
-			}
-			rawPressed := trackDrag || hit >= 0
-			if rawPressed && out.keyStepFired {
-				drag.MarkKeyClaimed()
-			}
-			out.pressed = rawPressed && !drag.KeyClaimed()
-
-			layoutW := control.LayoutBounds().W
-			if out.pressed {
-				px := rangePointerLocalX(control, knobs, hit)
+				if isDisabled() {
+					return
+				}
+				loSig, hiSig := ui.Untrack(readLowSig), ui.Untrack(readHighSig)
+				lo, hi, st := curScale()
+				drag.Reset()
+				activeDrag = true
+				dragHit = hit
+				dragLowOwner = loSig
+				dragHighOwner = hiSig
+				dragMin, dragMax, dragStep = lo, hi, st
+				lx, _, _ := pointerLocalPos(group, ev)
+				pressLocalX = lx
+				w := group.LayoutBounds().W
 				res := drag.Update(slidercore.RangeDragInput{
 					Hit:    hit,
-					LocalX: px,
-					DragDX: dragDX,
-					Width:  layoutW,
-					Inset:  inset,
-					RTL:    rtl,
-					Low:    *low,
-					High:   *high,
-					MinVal: minVal,
-					MaxVal: maxVal,
-					Step:   o.Step,
+					LocalX: lx,
+					DragDX: 0,
+					Width:  w,
+					Inset:  curInset(),
+					RTL:    rtlReader.Peek(),
+					Low:    loSig.Peek(),
+					High:   hiSig.Peek(),
+					MinVal: lo,
+					MaxVal: hi,
+					Step:   st,
 				})
-				if res.Changed {
-					*low, *high = res.Low, res.High
-					control.SetChanged()
+				pressedSig.Set(true)
+				dragKnobSig.Set(res.ActiveKnob)
+				if res.Applied {
+					focusThumb(res.ActiveKnob)
+					if res.Changed {
+						applyPair(loSig, hiSig, res.Low, res.High)
+					}
+				} else if hit >= 0 {
+					// Overlapping grab awaits first effective directional move;
+					// retain pointer focus on the pressed knob without editing.
+					focusThumb(hit)
 				}
-				knobs[res.ActiveKnob].Focus(ui.FocusOptions{PreventScroll: true})
-			} else if !rawPressed {
-				if drag.Knob() < 0 && !drag.KeyClaimed() && !out.keyStepFired {
-					switch {
-					case trackClick:
-						px, _, _ := control.PointerPosition()
-						res := slidercore.ClickTrack(px, layoutW, inset, rtl, *low, *high, minVal, maxVal, o.Step)
-						if res.Changed {
-							*low, *high = res.Low, res.High
-							control.SetChanged()
-						}
-						knobs[res.ActiveKnob].Focus(ui.FocusOptions{PreventScroll: true})
-					case k1Click:
-						knobs[1].Focus(ui.FocusOptions{PreventScroll: true})
-					case k0Click:
-						knobs[0].Focus(ui.FocusOptions{PreventScroll: true})
+				group.Repaint()
+			case ui.PointerMove:
+				if !activeDrag || drag.KeyClaimed() || ev.Button != 0 {
+					return
+				}
+				if isDisabled() {
+					retireDrag()
+					return
+				}
+				loSig, hiSig := ui.Untrack(readLowSig), ui.Untrack(readHighSig)
+				lo, hi, st := curScale()
+				if loSig != dragLowOwner || hiSig != dragHighOwner || !sameScale(lo, hi, st, dragMin, dragMax, dragStep) {
+					retireDrag()
+					pendingRotated = true
+					rebindRevSig.Set(rebindRevSig.Peek() + 1)
+					return
+				}
+				lx, _, _ := pointerLocalPos(group, ev)
+				res := drag.Update(slidercore.RangeDragInput{
+					Hit:    dragHit,
+					LocalX: lx,
+					DragDX: lx - pressLocalX,
+					Width:  group.LayoutBounds().W,
+					Inset:  curInset(),
+					RTL:    rtlReader.Peek(),
+					Low:    loSig.Peek(),
+					High:   hiSig.Peek(),
+					MinVal: lo,
+					MaxVal: hi,
+					Step:   st,
+				})
+				dragKnobSig.Set(res.ActiveKnob)
+				if res.Applied {
+					focusThumb(res.ActiveKnob)
+					if res.Changed {
+						applyPair(loSig, hiSig, res.Low, res.High)
 					}
 				}
-				drag.Reset()
+				group.Repaint()
+			case ui.PointerRelease:
+				if !activeDrag || ev.Button != 0 {
+					retireDrag()
+					return
+				}
+				loSig, hiSig := ui.Untrack(readLowSig), ui.Untrack(readHighSig)
+				lo, hi, st := curScale()
+				if !drag.KeyClaimed() && !isDisabled() && loSig == dragLowOwner && hiSig == dragHighOwner && sameScale(lo, hi, st, dragMin, dragMax, dragStep) {
+					lx, _, _ := pointerLocalPos(group, ev)
+					res := drag.Update(slidercore.RangeDragInput{
+						Hit:    dragHit,
+						LocalX: lx,
+						DragDX: lx - pressLocalX,
+						Width:  group.LayoutBounds().W,
+						Inset:  curInset(),
+						RTL:    rtlReader.Peek(),
+						Low:    loSig.Peek(),
+						High:   hiSig.Peek(),
+						MinVal: lo,
+						MaxVal: hi,
+						Step:   st,
+					})
+					if res.Applied {
+						focusThumb(res.ActiveKnob)
+						if res.Changed {
+							applyPair(loSig, hiSig, res.Low, res.High)
+						}
+					}
+				} else if loSig != dragLowOwner || hiSig != dragHighOwner || !sameScale(lo, hi, st, dragMin, dragMax, dragStep) {
+					pendingRotated = true
+					rebindRevSig.Set(rebindRevSig.Peek() + 1)
+				}
+				retireDrag()
+				group.Repaint()
+			case ui.PointerCancel:
+				retireDrag()
+				group.Repaint()
 			}
-		} else {
-			drag.Reset()
 		}
 
-		// Position knobs and update accessibility ranges from final values.
-		for k, v := range [2]*float64{low, high} {
-			frac := slidercore.Fraction(*v, minVal, maxVal)
-			knobs[k].Range(minVal, maxVal, *v).StartPercent(frac * 100).MarginStart(-frac * kw)
-		}
+		// Style: width/height reacts to theme spacing and ticks.
+		group.Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Shrink(1),
+			s.Dynamic(func() s.Attr {
+				tok := probe.Tokens()
+				lo, hi, st := readMin(), readMax(), readStep()
+				ticks := slidercore.TickCount(lo, hi, st)
+				height := nativeThemeSpace(tok, 5)
+				if ticks > 0 {
+					height = nativeThemeSpace(tok, 7)
+				}
+				return s.Height(height)
+			}),
+		)
 
-		winActive := c.WindowActive()
-		visible := control.InView() && !c.WindowHidden()
-		out.hover0 = knobs[0].Hovered() && !disabled && !out.pressed && winActive
-		out.hover1 = knobs[1].Hovered() && !disabled && !out.pressed && winActive
-		out.focus0 = knobs[0].FocusVisible() && !disabled && visible && winActive
-		out.focus1 = knobs[1].FocusVisible() && !disabled && visible && winActive
-		out.focused0 = knobs[0].Focused() && !disabled && visible && winActive
-		out.focused1 = knobs[1].Focused() && !disabled && visible && winActive
-	})
-
-	if drag.KeyClaimed() {
-		// A release and the next press can both arrive before another build.
-		track.ObserveInput(func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-				drag.Reset()
+		group.OnPressOutside(func() {
+			if activeDrag {
+				retireDrag()
 			}
 		})
-	}
-	return out
-}
 
-func paintRangeSlider(
-	c *ui.Context,
-	track, control ui.Element,
-	watch paintutil.DisabledWatch,
-	bs *sliderBubbleState,
-	tok theme.Tokens,
-	pal precisionPalette,
-	input rangeSliderInputState,
-	activeThumb, ticks int,
-	inset, cyOffset, f0, f1 float32,
-	disabled, still bool,
-) {
-	hover0Target, hover1Target := float32(0), float32(0)
-	if input.hover0 || (input.pressed && activeThumb == 0) {
-		hover0Target = 1
-	}
-	if input.hover1 || (input.pressed && activeThumb == 1) {
-		hover1Target = 1
-	}
-	active0Target, active1Target := float32(0), float32(0)
-	if (input.pressed && activeThumb == 0) || input.focus0 {
-		active0Target = 1
-	}
-	if (input.pressed && activeThumb == 1) || input.focus1 {
-		active1Target = 1
-	}
-	h0Level := animatePrecisionLevel(track, "range-hover-0", hover0Target, still)
-	h1Level := animatePrecisionLevel(track, "range-hover-1", hover1Target, still)
-	a0Level := animatePrecisionLevel(track, "range-active-0", active0Target, still)
-	a1Level := animatePrecisionLevel(track, "range-active-1", active1Target, still)
+		group.OnPointer(func(ev ui.PointerEvent) {
+			// Detect whether KeepFocus was attached on group or ancestor:
+			// if an existing focus owner stayed outside group during track press,
+			// we still avoid stealing focus only when group.KeepFocus is used?
+			// Note: KeepFocus on group already prevents pointerDown from moving
+			// focus; only call focusThumb when another thumb or focus target
+			// wasn't deliberately held by KeepFocus.
+			handlePointer(-1, ev)
+		})
 
-	disabledPal := resolvePrecisionPalette(tok, true)
-	lowOnTop := slidercore.RangeLowOnTop(activeThumb, input.pressed, input.focused0, input.hover0)
-	control.Draw(func(p *ui.Painter, r ui.Rect) {
-		paintDisabled, _ := watch.Sample(c, &bs.paintDisabled)
-		if c.WindowHidden() || !paintutil.VisibleOverlap(r, p.Visible()) {
-			return
+		// Detect KeepFocus semantics: if user clicks track while a thumb is already
+		// focused and KeepFocus was set on group, observe via Track focus.
+		group.Children(func() {
+			rail := ui.Box().
+				PassThrough(true).
+				Style(
+					s.Position(s.Absolute),
+					s.InsetStart(0),
+					s.Top(0),
+					s.Dynamic(func() s.Attr {
+						tok := probe.Tokens()
+						knobW := nativeThemeSpace(tok, 5)
+						return s.Of(s.InsetEnd(knobW), s.Height(knobW))
+					}),
+				)
+			rail.Children(func() {
+				for k := range 2 {
+					idx := k
+					knob := ui.Box().
+						Focusable().
+						Role(ui.RoleSlider).
+						Orientation(ui.Horizontal).
+						FocusRing(false).
+						DimDisabled(false)
+
+					knob.Label(func() string {
+						return slidercore.RangeKnobLabel(readLabel(), idx)
+					})
+
+					knob.Style(
+						s.Position(s.Absolute),
+						s.Top(0),
+						s.Dynamic(func() s.Attr {
+							tok := probe.Tokens()
+							knobW := nativeThemeSpace(tok, 5)
+							lo, hi := readMin(), readMax()
+							var val float64
+							if idx == 0 {
+								val = readLowSig().Get()
+							} else {
+								val = readHighSig().Get()
+							}
+							frac := slidercore.Fraction(val, lo, hi)
+							return s.Of(
+								s.Width(knobW),
+								s.Height(knobW),
+								s.InsetStart(s.Percent(frac*100)),
+							)
+						}),
+					)
+
+					knob.OnHover(func(in bool) {
+						hoveredSig[idx].Set(in)
+					})
+					knob.OnFocus(func(in bool) {
+						if in {
+							if !focusingFromPointer && pointerFocusedKnob.Peek() == idx {
+								pointerFocusedKnob.Set(-1)
+							}
+						} else {
+							if pointerFocusedKnob.Peek() == idx {
+								pointerFocusedKnob.Set(-1)
+							}
+							if activeDrag && !focusingFromPointer {
+								retireDrag()
+							}
+						}
+						group.Repaint()
+					})
+					knob.OnPointer(func(ev ui.PointerEvent) {
+						handlePointer(idx, ev)
+					})
+					knob.OnKey(func(ev ui.KeyEvent) bool {
+						if ev.Mods != 0 || isDisabled() {
+							return false
+						}
+						action, ok := sliderKeyAction(ev.Key, rtlReader.Peek())
+						if !ok {
+							return false
+						}
+						if pointerFocusedKnob.Peek() == idx {
+							pointerFocusedKnob.Set(-1)
+						}
+						if activeDrag {
+							// Keyboard takes ownership of the held thumb and
+							// retires residual pointer moves/release until next press.
+							drag.MarkKeyClaimed()
+							pressedSig.Set(false)
+							dragKnobSig.Set(-1)
+						}
+						pendingKeyStep = true
+						keyStepAt = c.Now()
+						keyStepRevSig.Set(keyStepRevSig.Peek() + 1)
+
+						loSig, hiSig := ui.Untrack(readLowSig), ui.Untrack(readHighSig)
+						lo, hi, st := curScale()
+						newLow, newHigh, changed := slidercore.RangeApplyKey(
+							loSig.Peek(), hiSig.Peek(), lo, hi, st, idx, action,
+						)
+						if changed {
+							applyPair(loSig, hiSig, newLow, newHigh)
+						}
+						group.Repaint()
+						return true
+					})
+
+					knobs[idx] = knob
+				}
+			})
+		})
+
+		// Watch range values, clamp finite out-of-range endpoints, sync access,
+		// detect owner swaps and external host writes during drag.
+		type rangeAccessSnap struct {
+			loSig  *ui.Signal[float64]
+			hiSig  *ui.Signal[float64]
+			low    float64
+			high   float64
+			minVal float64
+			maxVal float64
+			step   float64
 		}
-		drawPal := pal
-		dh0, dh1 := h0Level, h1Level
-		da0, da1 := a0Level, a1Level
-		df0, df1 := input.focus0, input.focus1
-		if paintDisabled && !disabled {
-			drawPal = disabledPal
-			dh0, dh1, da0, da1 = 0, 0, 0, 0
-			df0, df1 = false, false
+		ui.WatchFunc(func() rangeAccessSnap {
+			loSig := readLowSig()
+			hiSig := readHighSig()
+			lo, hi, st := readMin(), readMax(), readStep()
+			if minDyn || maxDyn || stepDyn || marksDyn {
+				checkSliderBoundsValues(lo, hi, st, readMarks())
+			}
+			return rangeAccessSnap{
+				loSig:  loSig,
+				hiSig:  hiSig,
+				low:    loSig.Get(),
+				high:   hiSig.Get(),
+				minVal: lo,
+				maxVal: hi,
+				step:   st,
+			}
+		}, func(next, _ rangeAccessSnap) {
+			rebound := (lowSigDyn || highSigDyn) && (next.loSig != lastLowOwner || next.hiSig != lastHighOwner)
+			if rebound {
+				if next.loSig != lastLowOwner && next.loSig == lowFallback {
+					lowFallback.Set(next.minVal)
+					next.low = next.minVal
+				}
+				if next.hiSig != lastHighOwner && next.hiSig == highFallback {
+					highFallback.Set(next.maxVal)
+					next.high = next.maxVal
+				}
+				lastLowOwner, lastHighOwner = next.loSig, next.hiSig
+				hasLastOwnPair = false
+				retireDrag()
+				pendingRotated = true
+				rebindRevSig.Set(rebindRevSig.Peek() + 1)
+			} else if activeDrag && !sameScale(next.minVal, next.maxVal, next.step, dragMin, dragMax, dragStep) {
+				retireDrag()
+				pendingRotated = true
+				rebindRevSig.Set(rebindRevSig.Peek() + 1)
+			}
+
+			// Clamp finite out-of-range or inverted endpoints at mount so initial
+			// construction never exposes out-of-range values. After mount, defer
+			// cross-endpoint inversion clamping to c.Post so sequential host writes
+			// (low.Set(45); high.Set(85)) do not clobber each other mid-update.
+			curLow, curHigh := next.low, next.high
+			if !math.IsNaN(curLow) && !math.IsNaN(curHigh) {
+				clampedLow, clampedHigh := slidercore.NormalizeRange(curLow, curHigh, next.minVal, next.maxVal)
+				if !watchInitialized {
+					if !slidercore.SameFloat(clampedLow, curLow) {
+						curLow = clampedLow
+						next.loSig.Set(clampedLow)
+					}
+					if !slidercore.SameFloat(clampedHigh, curHigh) {
+						curHigh = clampedHigh
+						next.hiSig.Set(clampedHigh)
+					}
+				} else if !slidercore.SameFloat(clampedLow, curLow) || !slidercore.SameFloat(clampedHigh, curHigh) {
+					normPostGen++
+					gen := normPostGen
+					c.Post(func() {
+						if !alive || gen != normPostGen {
+							return
+						}
+						ls, hs := ui.Untrack(readLowSig), ui.Untrack(readHighSig)
+						lo, hi, _ := curScale()
+						lv, hv := ls.Peek(), hs.Peek()
+						if math.IsNaN(lv) || math.IsNaN(hv) {
+							return
+						}
+						nl, nh := slidercore.NormalizeRange(lv, hv, lo, hi)
+						if !slidercore.SameFloat(nl, lv) {
+							ls.Set(nl)
+						}
+						if !slidercore.SameFloat(nh, hv) {
+							hs.Set(nh)
+						}
+					})
+				} else {
+					normPostGen++
+				}
+			}
+			watchInitialized = true
+
+			if !rebound && activeDrag && hasLastOwnPair &&
+				(!slidercore.SameFloat(curLow, lastOwnLow) || !slidercore.SameFloat(curHigh, lastOwnHigh)) {
+				// External host write while dragging supersedes the held drag.
+				retireDrag()
+			}
+			lastOwnLow, lastOwnHigh = curLow, curHigh
+			hasLastOwnPair = true
+
+			normLow, normHigh := slidercore.NormalizeRange(curLow, curHigh, next.minVal, next.maxVal)
+			accStep := accessStepFor(next.minVal, next.maxVal, next.step)
+			if knobs[0].Valid() {
+				knobs[0].Range(next.minVal, next.maxVal, normLow)
+				knobs[0].Step(accStep)
+			}
+			if knobs[1].Valid() {
+				knobs[1].Range(next.minVal, next.maxVal, normHigh)
+				knobs[1].Step(accStep)
+			}
+			group.Repaint()
+		}, func(a, b rangeAccessSnap) bool {
+			return a.loSig == b.loSig && a.hiSig == b.hiSig &&
+				slidercore.SameFloat(a.low, b.low) &&
+				slidercore.SameFloat(a.high, b.high) &&
+				slidercore.SameFloat(a.minVal, b.minVal) &&
+				slidercore.SameFloat(a.maxVal, b.maxVal) &&
+				slidercore.SameFloat(a.step, b.step)
+		})
+
+		// Watch interruptions (disable, hidden, offscreen) to retire active drag.
+		interruptInit := false
+		ui.Watch(func() [3]bool {
+			dis := readDis() || probe.PaintDisabled()
+			iv := inView.Get()
+			wh := winHidden.Get()
+			return [3]bool{dis, iv, wh}
+		}, func(st, prev [3]bool) {
+			dis, iv, wh := st[0], st[1], st[2]
+			if iv {
+				seenInView = true
+			}
+			cut := dis || wh || (seenInView && !iv)
+			if cut {
+				retireDrag()
+			}
+			if interruptInit && dis != prev[0] && iv && !wh {
+				group.Repaint()
+			}
+			interruptInit = true
+		})
+
+		bubble := newSliderBubbleController(c, group, probe)
+
+		// Watch thumb animations and single active endpoint floating bubble.
+		type rangeVisualSnap struct {
+			loSig        *ui.Signal[float64]
+			hiSig        *ui.Signal[float64]
+			low          float64
+			high         float64
+			minVal       float64
+			maxVal       float64
+			step         float64
+			label        string
+			activeThumb  int
+			disabled     bool
+			visible      bool
+			windowActive bool
+			reduced      bool
+			hideBubble   bool
+			pressed      bool
+			dragKnob     int
+			hovered      [2]bool
+			focused      [2]bool
+			focusVisible [2]bool
+			rtl          bool
+			size         ui.Size
+			winSize      ui.Size
+			tok          *theme.Tokens
+			keyStepRev   uint64
+			keyStepTick  uint64
+			rebindRev    uint64
 		}
-		cy := r.Y + cyOffset
-		x0 := slidercore.ThumbCenterX(r.X, r.W, inset, f0)
-		x1 := slidercore.ThumbCenterX(r.X, r.W, inset, f1)
-		paintPrecisionTrack(p, r, inset, cy, drawPal, ticks, x0, x1)
-		if lowOnTop {
-			paintPrecisionThumb(p, x1, cy, dh1, da1, df1, drawPal)
-			paintPrecisionThumb(p, x0, cy, dh0, da0, df0, drawPal)
-		} else {
-			paintPrecisionThumb(p, x0, cy, dh0, da0, df0, drawPal)
-			paintPrecisionThumb(p, x1, cy, dh1, da1, df1, drawPal)
-		}
+		visualInit := false
+		ui.WatchFunc(func() rangeVisualSnap {
+			loSig := readLowSig()
+			hiSig := readHighSig()
+			lowVal, highVal := loSig.Get(), hiSig.Get()
+			lo, hi, st := readMin(), readMax(), readStep()
+			dis := readDis() || probe.PaintDisabled()
+			iv := inView.Get()
+			wh := winHidden.Get()
+			wa := winActive.Get()
+			red := reduced.Get()
+			hide := readHideBubble()
+			pressed := pressedSig.Get() && !dis && iv && !wh && wa
+			dk := dragKnobSig.Get()
+			hov := [2]bool{
+				hoveredSig[0].Get() && !dis && wa,
+				hoveredSig[1].Get() && !dis && wa,
+			}
+			foc := [2]bool{
+				knobs[0].Focused() && !dis && wa,
+				knobs[1].Focused() && !dis && wa,
+			}
+			pfk := pointerFocusedKnob.Get()
+			fvis := [2]bool{
+				knobs[0].FocusVisible() && pfk != 0 && !dis && wa,
+				knobs[1].FocusVisible() && pfk != 1 && !dis && wa,
+			}
+			rtl := rtlReader.Get()
+			sz := groupSize.Get()
+			ws := winSize.Get()
+			tok := probe.Tokens()
+			ksRev := keyStepRevSig.Get()
+			ksTick := bubble.keyStepTickSig.Get()
+			rbRev := rebindRevSig.Get()
+
+			activeThumb := slidercore.RangeActiveThumb(bubble.core.LastThumbIdx(), pressed, dk, foc[0], foc[1])
+			normLow, normHigh := slidercore.NormalizeRange(lowVal, highVal, lo, hi)
+			activeVal := normLow
+			if activeThumb == 1 {
+				activeVal = normHigh
+			}
+			var label string
+			if !hide && !dis {
+				formatFn := readFormat()
+				label = slidercore.FormatBubbleValue(activeVal, lo, hi, st, formatFn)
+			}
+			return rangeVisualSnap{
+				loSig:        loSig,
+				hiSig:        hiSig,
+				low:          normLow,
+				high:         normHigh,
+				minVal:       lo,
+				maxVal:       hi,
+				step:         st,
+				label:        label,
+				activeThumb:  activeThumb,
+				disabled:     dis,
+				visible:      iv && !wh,
+				windowActive: wa,
+				reduced:      red,
+				hideBubble:   hide,
+				pressed:      pressed,
+				dragKnob:     dk,
+				hovered:      hov,
+				focused:      foc,
+				focusVisible: fvis,
+				rtl:          rtl,
+				size:         sz,
+				winSize:      ws,
+				tok:          tok,
+				keyStepRev:   ksRev,
+				keyStepTick:  ksTick,
+				rebindRev:    rbRev,
+			}
+		}, func(vs, prev rangeVisualSnap) {
+			ksFired := pendingKeyStep
+			ksAt := keyStepAt
+			pendingKeyStep = false
+
+			rotated := pendingRotated
+			pendingRotated = false
+
+			inset := nativeThemeSpace(vs.tok, 2.5)
+			cyOffset := inset
+			activeVal := vs.low
+			if vs.activeThumb == 1 {
+				activeVal = vs.high
+			}
+			visFrac := slidercore.VisualFraction(activeVal, vs.minVal, vs.maxVal, vs.rtl)
+			localX := slidercore.ThumbCenterX(0, vs.size.Width, inset, visFrac)
+			pal := resolvePrecisionPalette(vs.tok, vs.tok.Native, vs.disabled)
+
+			anyFocusVis := vs.focusVisible[0] || vs.focusVisible[1]
+			anyFocus := vs.focused[0] || vs.focused[1]
+
+			bf := bubble.update(bubbleUpdateInput{
+				now:          c.Now(),
+				hideBubble:   vs.hideBubble,
+				reduced:      vs.reduced,
+				disabled:     vs.disabled,
+				visible:      vs.visible,
+				windowActive: vs.windowActive,
+				rotated:      rotated,
+				pressed:      vs.pressed,
+				focusVisible: anyFocusVis,
+				hasFocus:     anyFocus,
+				keyStepFired: ksFired,
+				keyStepAt:    ksAt,
+				value:        activeVal,
+				minVal:       vs.minVal,
+				maxVal:       vs.maxVal,
+				step:         vs.step,
+				thumbIdx:     vs.activeThumb,
+				localX:       localX,
+				cy:           cyOffset,
+				label:        vs.label,
+				tok:          vs.tok,
+				pal:          pal,
+			})
+
+			for k := range 2 {
+				kPressed := vs.pressed && vs.activeThumb == k
+				hoverTarget := float32(0)
+				if vs.hovered[k] || kPressed {
+					hoverTarget = 1
+				}
+				activeTarget := float32(0)
+				if kPressed || vs.focusVisible[k] {
+					activeTarget = 1
+				}
+				if bf.Still || rotated {
+					if hoverAnim[k].Peek() != hoverTarget || !ui.Untrack(hoverAnim[k].Settled) {
+						hoverAnim[k].Jump(hoverTarget)
+					}
+					if activeAnim[k].Peek() != activeTarget || !ui.Untrack(activeAnim[k].Settled) {
+						activeAnim[k].Jump(activeTarget)
+					}
+				} else {
+					if hoverAnim[k].Target() != hoverTarget {
+						hoverAnim[k].Animate(hoverTarget, precisionThumbAnim)
+					}
+					if activeAnim[k].Target() != activeTarget {
+						activeAnim[k].Animate(activeTarget, precisionThumbAnim)
+					}
+				}
+			}
+			needRepaint := visualInit && (!slidercore.SameFloat(vs.low, prev.low) ||
+				!slidercore.SameFloat(vs.high, prev.high) ||
+				!slidercore.SameFloat(vs.minVal, prev.minVal) ||
+				!slidercore.SameFloat(vs.maxVal, prev.maxVal) ||
+				!slidercore.SameFloat(vs.step, prev.step) ||
+				vs.disabled != prev.disabled ||
+				vs.windowActive != prev.windowActive ||
+				vs.pressed != prev.pressed ||
+				vs.dragKnob != prev.dragKnob ||
+				vs.hovered != prev.hovered ||
+				vs.focused != prev.focused ||
+				vs.focusVisible != prev.focusVisible ||
+				vs.rtl != prev.rtl ||
+				vs.tok != prev.tok ||
+				rotated)
+			visualInit = true
+			if needRepaint && vs.visible {
+				group.Repaint()
+			}
+		}, nil)
+
+		group.Draw(func(p *ui.Painter, r ui.Rect) {
+			if winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
+				return
+			}
+			drawDis := ui.Untrack(readDis) || p.Disabled()
+			tok := probe.ForPainter(p)
+			pal := resolvePrecisionPalette(tok, p.Theme(), drawDis)
+			lo, hi, st := curScale()
+			loVal := ui.Untrack(readLowSig).Peek()
+			hiVal := ui.Untrack(readHighSig).Peek()
+			normLow, normHigh := slidercore.NormalizeRange(loVal, hiVal, lo, hi)
+			rtl := rtlReader.Peek()
+			ticks := slidercore.TickCount(lo, hi, st)
+			inset := nativeThemeSpace(tok, 2.5)
+			cy := r.Y + inset
+
+			x0 := slidercore.ThumbCenterX(r.X, r.W, inset, slidercore.VisualFraction(normLow, lo, hi, rtl))
+			x1 := slidercore.ThumbCenterX(r.X, r.W, inset, slidercore.VisualFraction(normHigh, lo, hi, rtl))
+			paintPrecisionTrack(p, r, inset, cy, pal, ticks, x0, x1)
+
+			wa := winActive.Peek()
+			pfk := pointerFocusedKnob.Peek()
+			fvis := [2]bool{
+				ui.Untrack(knobs[0].FocusVisible) && pfk != 0 && !drawDis && wa,
+				ui.Untrack(knobs[1].FocusVisible) && pfk != 1 && !drawDis && wa,
+			}
+			foc := [2]bool{
+				ui.Untrack(knobs[0].Focused) && !drawDis && wa,
+				ui.Untrack(knobs[1].Focused) && !drawDis && wa,
+			}
+			pressed := pressedSig.Peek() && !drawDis && wa
+			dk := dragKnobSig.Peek()
+			activeThumb := slidercore.RangeActiveThumb(bubble.core.LastThumbIdx(), pressed, dk, foc[0], foc[1])
+			lowOnTop := slidercore.RangeLowOnTop(activeThumb, pressed, foc[0], hoveredSig[0].Peek() && !drawDis && wa)
+
+			drawThumb := func(k int, cx float32) {
+				h, a := hoverAnim[k].Peek(), activeAnim[k].Peek()
+				f := fvis[k]
+				if drawDis {
+					h, a, f = 0, 0, false
+				}
+				paintPrecisionThumb(p, cx, cy, h, a, f, pal)
+			}
+			if lowOnTop {
+				drawThumb(1, x1)
+				drawThumb(0, x0)
+			} else {
+				drawThumb(0, x0)
+				drawThumb(1, x1)
+			}
+		})
 	})
-}
-
-func rangePointerLocalX(control ui.Element, knobs [2]ui.Element, hit int) float32 {
-	if hit >= 0 {
-		kx, ky, _ := knobs[hit].PointerPosition()
-		wx, wy := knobs[hit].LocalToWindow(kx, ky)
-		if cx, _, ok := control.WindowToLocal(wx, wy); ok {
-			return cx
-		}
-	}
-	cx, _, _ := control.PointerPosition()
-	return cx
+	return group
 }

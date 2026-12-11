@@ -1,6 +1,7 @@
 package codechrome
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -12,37 +13,84 @@ import (
 // enclosing editor. Tab skips the surface and Escape returns through the
 // native panel's close action.
 func BindPanelFocus(bar ui.Element, close func()) {
-	bar.TabStop(false).OnShortcut(0, ui.KeyEscape, close)
+	if !bar.Valid() {
+		return
+	}
+	bar.TabStop(false)
+	if close != nil {
+		bar.OnShortcut(0, ui.KeyEscape, close)
+	}
 }
 
-func bindVisiblePanelFocus(c *ui.Context, bar ui.Element, close func()) {
+func bindVisiblePanelFocus(bar ui.Element, close func()) {
+	c := ui.Current()
+	winHidden := c.WindowHidden()
 	BindPanelFocus(bar, func() {
-		if !c.WindowHidden() {
+		if !winHidden.Peek() && close != nil {
 			close()
 		}
 	})
 }
 
-func panelField(c *ui.Context, value *string, label string) ui.Element {
-	return input.StyleInput(c, ui.TextInputBase(c, value)).Height(28).FontSize(theme.TokensOf(c).Typography.Label).
-		Padding(0, 6).MinWidth(0).Background(c.Theme().Background).Label(i18n.Text(c, label, nil))
+func panelField(value *ui.Signal[string], labelKey string) *ui.TextInputElement {
+	c := ui.Current()
+	in := input.StyleInput(ui.TextInputBase(value))
+	probe := attachThemeProbe(c, in.Element)
+	tokens := probe.Tokens()
+	in.Element.Style(
+		s.Height(28),
+		s.Padding(0, 6),
+		s.MinWidth(0),
+		s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			if tok == nil {
+				tok = theme.TokensPtrFor(nil)
+			}
+			bg := tok.Surface.Canvas
+			if tok.Native != nil {
+				bg = tok.Native.Background
+			}
+			return s.Of(
+				s.FontSize(tok.Typography.Label),
+				s.Background(bg),
+			)
+		}),
+	).Label(func() string {
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
+	})
+	return in
 }
 
-// Bind before the native part reads Submitted and claims its Escape shortcut.
-func bindPanelInput(c *ui.Context, field ui.Element, bind func(ui.Element) ui.Element, close func()) *overlay.PreeditTracker {
-	p := overlay.TrackPreedit(field)
+// bindPanelInput tracks IME preedit, suppresses panel actions while hidden or
+// composing, routes Escape to close, and invokes bind to attach native editor
+// submit behavior onto field.
+func bindPanelInput(
+	field *ui.TextInputElement,
+	hub *overlay.InputHub,
+	bind func(*ui.TextInputElement) *ui.TextInputElement,
+	close func(),
+) *overlay.PreeditTracker {
+	c := ui.Current()
+	winHidden := c.WindowHidden()
+	p := overlay.TrackPreedit(field, hub)
 	field.OnTextKey(func(k ui.TextKey) bool {
+		if winHidden.Peek() {
+			return true
+		}
 		switch k.Key {
 		case ui.KeyEnter, ui.KeyEscape, ui.KeyTab:
 			return p.Composing(k)
 		}
 		return false
 	})
-	escape := p.Shortcut(field, 0, ui.KeyEscape)
-	if !c.WindowHidden() && !field.IsDisabled() {
-		if escape {
-			close()
-		}
+	if close != nil {
+		p.OnShortcut(field.Element, 0, ui.KeyEscape, func() {
+			if !winHidden.Peek() {
+				close()
+			}
+		})
+	}
+	if bind != nil {
 		bind(field)
 	}
 	return p
