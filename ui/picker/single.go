@@ -340,15 +340,7 @@ func selectNative(
 				closePopup(false)
 			})
 
-			selectAction(
-				func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectOpen", nil) },
-				func() *ui.SVG { return selectDiscloseIcon(openSig.Get()) },
-				func() bool { return !writable || ro.readDisabled() },
-				ro.readVariant,
-				tokens,
-				probe,
-				togglePopup,
-			).TabStop(false)
+			mountSelectDisclosure(ro, openSig, writable, tokens, probe, togglePopup)
 		})
 
 		maxHeightMemo := selectPopupMaxHeightMemo(frame, ro, anchorLayout, winSize)
@@ -604,7 +596,7 @@ func selectNative(
 											isHighlighted,
 											func() bool { return rowsSnapMemo.Get().reserveIcon },
 											func() pickercore.Query { return pickercore.Query{} },
-											tokens,
+											optionVisuals{Reader: tokens},
 											probe,
 											nil,
 											nil,

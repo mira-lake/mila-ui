@@ -150,7 +150,7 @@ func selectPlacementToUI(p SelectPlacement) ui.Placement {
 // FlushLeading removes the leading trigger inset when Variant is SelectMinimal.
 // MissingLabels retains host-known names of out-of-catalog IDs. Loading/Error
 // suppress candidates without changing existing selections.
-// ReduceMotion disables loading indicator motion in addition to system settings.
+// ReduceMotion disables picker motion in addition to system settings.
 // Optional *Func fields override their static counterparts reactively when non-nil.
 type SelectOptions struct {
 	Variant               SelectVariant
@@ -467,16 +467,9 @@ func selectFieldMount(
 	return outer
 }
 
-func selectDiscloseIcon(open bool) *ui.SVG {
-	if open {
-		return icons.ChevronUp()
-	}
-	return icons.ChevronDown()
-}
-
 func selectAction(
 	label func() string,
-	glyph func() *ui.SVG,
+	icon func() ui.Element,
 	disabled func() bool,
 	readVariant func() SelectVariant,
 	tokens ui.Reader[*theme.Tokens],
@@ -523,7 +516,7 @@ func selectAction(
 	}))
 
 	btn.Children(func() {
-		ui.Icon(glyph).
+		icon().
 			Style(s.Dynamic(func() s.Attr {
 				iconSz := float32(14)
 				if readVariant() == SelectMinimal {
@@ -562,11 +555,13 @@ func mountSelectClear(
 	ui.Show(showClear, func() {
 		action := selectAction(
 			func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectClear", nil) },
-			func() *ui.SVG {
-				if ro.readVariant() == SelectMinimal {
-					return icons.X()
-				}
-				return icons.CircleX()
+			func() ui.Element {
+				return ui.Icon(func() *ui.SVG {
+					if ro.readVariant() == SelectMinimal {
+						return icons.X()
+					}
+					return icons.CircleX()
+				})
 			},
 			func() bool { return !writable || ro.readDisabled() || ro.readLoading() },
 			ro.readVariant,
@@ -845,10 +840,11 @@ func styleSelectOptionRow(
 	readHighlighted func() bool,
 	readReserveIcon func() bool,
 	readQuery func() pickercore.Query,
-	tokens ui.Reader[*theme.Tokens],
+	visuals optionVisuals,
 	probe *disabledProbe,
 	prefix, suffix func(),
 ) *pressReleaseGuard {
+	tokens := visuals.Reader
 	item.Label(func() string { return readChoice().Label }).
 		Description(func() string {
 			ch := readChoice()
@@ -920,41 +916,7 @@ func styleSelectOptionRow(
 			prefix()
 		}
 		if multi {
-			mark := ui.Box().AccessHidden(true).DimDisabled(false)
-			mark.Style(s.Dynamic(func() s.Attr {
-				tok := *tokens.Get()
-				ch := readChoice()
-				sel := readSelected()
-				hl := readHighlighted() && !ch.Disabled
-				border := tok.Border.Control
-				bg := s.Transparent
-				if sel {
-					border = tok.Selection.Border
-					bg, _ = tok.CheckFill()
-				} else if hl {
-					border = tok.Border.Strong
-				}
-				return s.Of(
-					s.Size(16, 16),
-					s.NoShrink(true),
-					s.Radius(tok.Radius.Small),
-					s.BorderWidth(theme.BorderWidthBase),
-					s.BorderColor(border),
-					s.Background(bg),
-					s.Align(s.Center),
-					s.Justify(s.Center),
-				)
-			}))
-			mark.Children(func() {
-				ui.Show(readSelected, func() {
-					ui.Icon(icons.Check()).
-						Style(s.Dynamic(func() s.Attr {
-							_, ink := tokens.Get().CheckFill()
-							return s.Of(s.Size(12, 12), s.TextColor(ink))
-						})).
-						AccessHidden(true)
-				})
-			})
+			mountSelectionMark(visuals, readSelected, readHighlighted, func() bool { return readChoice().Disabled })
 		}
 
 		iconKind := ui.NewMemo(func() int {

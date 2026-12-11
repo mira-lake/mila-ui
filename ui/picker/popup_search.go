@@ -6,7 +6,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -26,7 +25,7 @@ type popupSearchCtrl struct {
 	ro           *resolvedSelectOpts
 	probe        *disabledProbe
 	disReader    ui.Reader[bool]
-	tokens       ui.Reader[*theme.Tokens]
+	tokens       optionVisuals
 	dirReader    ui.Reader[ui.Direction]
 	frame        ui.Element
 	pressedIn    bool
@@ -250,12 +249,12 @@ func selectPopupSearch(
 			}
 		})
 		st.probe = probe
-		st.tokens = tokens
 		st.dirReader = watchElementDirection(c, frame)
 		st.disReader = boolReaderFunc{
 			get:  func() bool { return !writable || ro.readDisabled() || probe.Get() },
 			peek: func() bool { return !writable || ui.Untrack(ro.readDisabled) || probe.Peek() },
 		}
+		st.tokens = newOptionVisuals(tokens, ro, st.disReader, snapMemo, st.multi)
 		st.anchorLay = overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), st.disReader)
 		st.maxHeight = selectPopupMaxHeightMemo(frame, ro, st.anchorLay, st.winSize)
 
@@ -556,15 +555,7 @@ func selectPopupSearch(
 				st.closePopup(true)
 			})
 
-			selectAction(
-				func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectOpen", nil) },
-				func() *ui.SVG { return selectDiscloseIcon(st.openSig.Get()) },
-				func() bool { return !writable || ro.readDisabled() },
-				ro.readVariant,
-				tokens,
-				probe,
-				func() { st.togglePopup() },
-			).TabStop(false)
+			mountSelectDisclosure(ro, st.openSig, writable, tokens, probe, st.togglePopup)
 		})
 
 		if ro.placeDyn {

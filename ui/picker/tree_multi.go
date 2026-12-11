@@ -219,6 +219,7 @@ func mountMultiTreeRow(
 	popupSnapMemo *ui.Memo[*treePopupSnap],
 	countsMemo *ui.Memo[[]pickercore.TreeCounts],
 	branchCheckboxMemo *ui.Memo[bool],
+	reduced ui.Reader[bool],
 	readRaw func() []TreeSelectNode,
 	tokens ui.Reader[*theme.Tokens],
 	probe *disabledProbe,
@@ -362,7 +363,7 @@ func mountMultiTreeRow(
 				return res
 			},
 			func() pickercore.Query { return pickercore.Query{} },
-			tokens,
+			optionVisuals{Reader: tokens},
 			probe,
 			func() {
 				showCheck := ui.NewMemo(func() bool {
@@ -433,10 +434,11 @@ func mountMultiTreeRow(
 					switch kind {
 					case 1:
 						cb := checkbox.CheckboxState(checkSig, checkbox.Options{
-							LabelFunc:    func() string { nd, _, _, _ := readNode(); return nd.Label },
-							HideLabel:    true,
-							DisabledFunc: func() bool { return blocked },
-							ColorFunc:    func() s.Color { return tokens.Get().Selection.Mark },
+							LabelFunc:        func() string { nd, _, _, _ := readNode(); return nd.Label },
+							HideLabel:        true,
+							ReduceMotionFunc: reduced.Get,
+							DisabledFunc:     func() bool { return blocked },
+							ColorFunc:        func() s.Color { return tokens.Get().Selection.Mark },
 						})
 						cb.Style(s.Width(20), s.Height(s.Px(selectRowMinHeight))).TabStop(false)
 						if !blocked {

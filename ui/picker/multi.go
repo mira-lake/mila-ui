@@ -116,6 +116,7 @@ func selectCombo(
 			get:  func() bool { return !writable || ro.readDisabled() || probe.Get() },
 			peek: func() bool { return !writable || ui.Untrack(ro.readDisabled) || probe.Peek() },
 		}
+		visuals := newOptionVisuals(tokens, ro, disReader, snapMemo, multi)
 		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), disReader)
 		var available func() bool
 		composingSig := ui.NewSignal(false).OwnedWrite()
@@ -688,27 +689,19 @@ func selectCombo(
 				ps.releasePopup()
 			})
 
-			selectAction(
-				func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectOpen", nil) },
-				func() *ui.SVG { return selectDiscloseIcon(openSig.Get()) },
-				func() bool { return !writable || ro.readDisabled() },
-				ro.readVariant,
-				tokens,
-				probe,
-				func() {
-					if !alive || !writable || disReader.Peek() {
-						return
-					}
-					if openSig.Peek() {
-						closeAndDiscard()
-					} else {
-						openWith(false, 0)
-					}
-					if editor != nil && editor.input != nil && editor.input.Valid() {
-						editor.input.Focus()
-					}
-				},
-			).TabStop(false)
+			mountSelectDisclosure(ro, openSig, writable, tokens, probe, func() {
+				if !alive || !writable || disReader.Peek() {
+					return
+				}
+				if openSig.Peek() {
+					closeAndDiscard()
+				} else {
+					openWith(false, 0)
+				}
+				if editor != nil && editor.input != nil && editor.input.Valid() {
+					editor.input.Focus()
+				}
+			})
 		})
 
 		var pressedInFrame bool
@@ -933,7 +926,7 @@ func selectCombo(
 									readHighlighted,
 									func() bool { return filteredMemo.Get().reserveIcon },
 									func() pickercore.Query { return filteredMemo.Get().query },
-									tokens,
+									visuals,
 									probe,
 									nil,
 									nil,

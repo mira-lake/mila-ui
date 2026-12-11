@@ -36,7 +36,7 @@ type TreeSelectNode struct {
 // popup. MissingLabels supplies names for IDs temporarily absent from the tree data.
 // OnChange reports changed values from confirmation or explicit clear only.
 // Disabled, Loading and Error prevent confirmation without discarding the value.
-// ReduceMotion disables loading indicator motion in addition to system settings.
+// ReduceMotion disables picker motion in addition to system settings.
 // Optional *Func fields override their static counterparts reactively when non-nil.
 type TreeSelectOptions struct {
 	OnChange          func()
@@ -620,17 +620,7 @@ func mountTreeSelect(
 				closePopup(true)
 			})
 
-			selectAction(
-				func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectOpen", nil) },
-				func() *ui.SVG { return selectDiscloseIcon(openSig.Get()) },
-				func() bool { return !writable || ro.readDisabled() },
-				ro.readVariant,
-				tokens,
-				probe,
-				func() {
-					togglePopup()
-				},
-			).TabStop(false)
+			mountSelectDisclosure(ro, openSig, writable, tokens, probe, togglePopup)
 		})
 
 		ui.Show(openSig, func() {
@@ -929,7 +919,9 @@ func mountTreeSelect(
 
 					var countsMemo *ui.Memo[[]pickercore.TreeCounts]
 					var branchCheckboxMemo *ui.Memo[bool]
+					var reduceChecks ui.Reader[bool]
 					if multi {
+						reduceChecks = treeCheckReduced(ro.reduced, snapMemo, readCascade)
 						countsMemo = ui.NewMemoFunc(func() []pickercore.TreeCounts {
 							sn := popupSnapMemo.Get()
 							if sn == nil {
@@ -974,6 +966,7 @@ func mountTreeSelect(
 								popupSnapMemo,
 								countsMemo,
 								branchCheckboxMemo,
+								reduceChecks,
 								readRaw,
 								tokens,
 								probe,
@@ -1177,7 +1170,7 @@ func mountSingleTreeRow(
 			readHighlighted,
 			readReserveIcon,
 			func() pickercore.Query { return pickercore.Query{} },
-			tokens,
+			optionVisuals{Reader: tokens},
 			probe,
 			func() {
 				arrow := ui.Box().
