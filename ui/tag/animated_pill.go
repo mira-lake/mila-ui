@@ -8,35 +8,49 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func resolveSelectedPillColors(tok theme.Tokens, accent s.Color, item AnimatedItem, optTone Tone, optVariant Variant) tagFaceColors {
+func resolveSelectedPillColors(tok theme.Tokens, item AnimatedItem, optTone Tone, variant Variant) tagFaceColors {
 	custom := resolveColorSeed(tok, item.Color)
 	tone := item.Tone
 	if tone == TagNeutral && custom.A == 0 {
 		tone = optTone
 	}
-	if tone != TagNeutral || custom.A != 0 {
-		resolved := resolveTagTone(tok, accent, tone, custom)
-		return resolveTagColors(tok, resolved, tone, custom, optVariant, false)
+	resolved := resolveTagTone(tok, tok.AccentSeed(), tone, custom)
+	if tone == TagNeutral && custom.A == 0 {
+		resolved.Surface = tok.RestingSurface(tok.Surface.Raised)
+		resolved.Text = tok.Text.Primary
+		resolved.Border = tok.Border.Control
 	}
-	if optVariant == Solid {
-		return resolveTagColors(tok, resolveTagTone(tok, accent, TagProcessing, s.Color{}), TagProcessing, s.Color{}, Solid, false)
+	return resolveTagColors(tok, resolved, tone, custom, variant, false)
+}
+
+func animatedFace(tok theme.Tokens, item AnimatedItem, selected bool, tone Tone, variant Variant) (tagFaceColors, tagFaceColors) {
+	backdrop := tok.Surface.Canvas
+	colors := tagFaceColors{
+		bg: tok.Surface.Base, edge: tok.Border.Control, fg: tok.Text.Primary,
+		hoverBg: tok.Surface.Hover, pressBg: tok.Surface.Pressed,
 	}
-	if optVariant == Outline {
-		return tagFaceColors{
-			bg:      s.Transparent,
-			fg:      outlineTagInk(tok, tok.Selection.Text, tok.Selection.SurfaceHover, tok.Selection.SurfacePressed),
-			edge:    tok.Selection.Border,
-			hoverBg: tok.Selection.SurfaceHover,
-			pressBg: tok.Selection.SurfacePressed,
+	if selected {
+		backdrop = tok.RestingSurface(tok.Surface.Inset)
+		colors = resolveSelectedPillColors(tok, item, tone, variant)
+	} else if tok.Traits.StrokeElevation {
+		colors.bg, colors.edge = tok.Surface.Canvas, tok.Border.Base
+	}
+	disabled := disabledTagColors(tok, colors, variant)
+	if !selected {
+		disabled.fg = tok.Disabled.Text
+	}
+	// Keep the background opaque when faces cross during reflow.
+	if variant != Outline {
+		opaque := func(c s.Color) s.Color {
+			if c.A > 0 && c.A < 255 {
+				return theme.Composite(c, backdrop)
+			}
+			return c
 		}
+		colors.bg, colors.hoverBg, colors.pressBg = opaque(colors.bg), opaque(colors.hoverBg), opaque(colors.pressBg)
+		disabled.bg = opaque(disabled.bg)
 	}
-	return tagFaceColors{
-		bg:      tok.Selection.Surface,
-		fg:      tok.Selection.Text,
-		edge:    tok.Selection.Border,
-		hoverBg: tok.Selection.SurfaceHover,
-		pressBg: tok.Selection.SurfacePressed,
-	}
+	return colors, disabled
 }
 
 func animatedPillText(readLabel func() string, tokens ui.Reader[*theme.Tokens]) ui.Element {
@@ -57,279 +71,200 @@ func animatedPillText(readLabel func() string, tokens ui.Reader[*theme.Tokens]) 
 		AccessHidden(true)
 }
 
-func renderAnimatedSelectedPill(
-	rt *animatedTagsRuntime,
-	id string,
-	readItem func() AnimatedItem,
-) (ui.Element, func() bool) {
-	itemDisabled := ui.NewMemo(func() bool {
-		return rt.readDisabled() || readItem().Disabled
+type animatedPalette struct {
+	colors, disabled tagFaceColors
+	tone             Tone
+	variant          Variant
+}
+
+func animatedPillStyle(tok *theme.Tokens, it animatedAction, face animatedPalette, reduced bool) s.Attr {
+	colors, dc := face.colors, face.disabled
+	transition := animatedItemTransition
+	if it.selected && it.item.Color.Themed() {
+		transition = animatedSeedTransition
+	}
+	padStart := animatedTagPadX
+	if it.item.Icon != nil {
+		padStart = animatedTagIconPad
+	}
+	hoverEdge, pressEdge := colors.edge, colors.edge
+	if !it.selected {
+		hoverEdge, pressEdge = tok.Border.Strong, tok.Border.Strong
+		if tok.Traits.StrokeElevation {
+			pressEdge = tok.Text.Primary
+		}
+	}
+	scale := float32(1)
+	if !reduced {
+		scale = .975
+	}
+	return s.Of(
+		s.MinWidth(0),
+		s.MaxWidth(s.Percent(100)),
+		s.MinHeight(animatedTagHeight),
+		s.Padding(0, animatedTagRemovePad, 0, padStart),
+		s.Gap(animatedTagGap),
+		s.Align(s.Center),
+		s.Radius(tok.Radius.Control),
+		s.Cursor(s.CursorPointer),
+		s.Background(colors.bg),
+		s.TextColor(colors.fg),
+		s.BorderWidth(theme.BorderWidthBase),
+		s.BorderColor(colors.edge),
+		s.Hover(s.Background(colors.hoverBg), s.BorderColor(hoverEdge)),
+		s.Pressed(s.Background(colors.pressBg), s.BorderColor(pressEdge), s.Scale(scale)),
+		s.Disabled(
+			s.Cursor(s.CursorDefault),
+			s.Background(dc.bg),
+			s.TextColor(dc.fg),
+			s.BorderColor(dc.edge),
+			s.Scale(1),
+		),
+		animatedMotionAttr(reduced, transition, animatedEnterAttr, animatedExitAttr),
+	)
+}
+
+func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
+	last := rt.part.Peek().byID[id].animatedAction
+	entry := ui.NewMemo(func() animatedAction {
+		if current, ok := rt.part.Get().byID[id]; ok {
+			last = current.animatedAction
+		}
+		return last
 	})
+	selected := func() bool { return entry.Get().selected }
+	disabled := ui.NewMemo(func() bool { return rt.readDisabled() || entry.Get().item.Disabled })
 	hovered := ui.NewSignal(false)
 	pressed := ui.NewSignal(false)
-
 	actionLabel := func() string {
-		return i18n.TextFor(i18n.ResolveLocaleIn(rt.c), "animatedTagRemove", map[string]any{"label": readItem().Label})
+		key := "animatedTagAdd"
+		if selected() {
+			key = "animatedTagRemove"
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(rt.c), key, map[string]any{"label": entry.Get().item.Label})
 	}
 
-	// The full pill surface owns activation as its contents morph.
-	btn := ui.ButtonBase().
-		Label(actionLabel).
-		Disabled(itemDisabled).
-		DimDisabled(false)
-	rt.focus.selected.Bind(id, btn)
-	guard := attachReleaseGuard(btn, func() bool {
-		return itemDisabled.Peek() || rt.probe.DisabledPeek()
+	btn := ui.ButtonBase().Label(actionLabel).Disabled(disabled).DimDisabled(false)
+	rt.buttons[id] = btn
+	ui.OnCleanup(func() { delete(rt.buttons, id) })
+	bindAnimatedAction(rt, btn, entry.Get, func(pointer bool) { rt.transfer(id, pointer) })
+	btn.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 || (k.Key != ui.KeyDelete && k.Key != ui.KeyBackspace) {
+			return false
+		}
+		ui.Flush()
+		if !btn.Valid() || !entry.Peek().selected {
+			return false
+		}
+		if !k.Repeat {
+			rt.transfer(id, false)
+		}
+		return true
 	})
-
 	btn.OnHover(func(in bool) { hovered.Set(in) })
 	btn.OnPress(func(down bool) { pressed.Set(down) })
-
-	initTok := rt.tokens.Peek()
-	initTok.ConfigureFocusRing(btn, false)
 	ui.Watch(rt.tokens.Get, func(next, _ *theme.Tokens) {
 		if btn.Valid() && next != nil {
 			next.ConfigureFocusRing(btn, false)
 		}
 	})
 
-	compositeOverTray := func(col, trayBackdrop s.Color, variant Variant) s.Color {
-		if variant != Outline && col.A > 0 && col.A < 255 {
-			// Composite translucent tint fills over the tray surface so sliding
-			// pills remain opaque and never bleed text during multi-line reflow.
-			return theme.Composite(col, trayBackdrop)
+	palette := ui.NewMemo(func() animatedPalette {
+		var tone Tone
+		var variant Variant
+		if selected() {
+			tone, variant = rt.readTone(), rt.readVariant()
 		}
-		return col
-	}
-
+		colors, dc := animatedFace(*rt.tokens.Get(), entry.Get().item, selected(), tone, variant)
+		return animatedPalette{colors, dc, tone, variant}
+	})
 	btn.Style(s.Dynamic(func() s.Attr {
-		tok := *rt.tokens.Get()
-		it := readItem()
-		variant := rt.readVariant()
-		colors := resolveSelectedPillColors(tok, tok.AccentSeed(), it, rt.readTone(), variant)
-		trayBackdrop := tok.RestingSurface(tok.Surface.Inset)
-
-		restBg := compositeOverTray(colors.bg, trayBackdrop, variant)
-		hoverBg := compositeOverTray(colors.hoverBg, trayBackdrop, variant)
-		pressBg := compositeOverTray(colors.pressBg, trayBackdrop, variant)
-		dc := disabledTagColors(tok, colors, variant)
-
-		padStart := animatedTagPadX
-		if it.Icon != nil {
-			padStart = animatedTagIconPad
-		}
-		red := rt.readReduced()
-		pressAttr := s.Pressed(s.Background(pressBg))
-		if !red {
-			pressAttr = s.Pressed(s.Background(pressBg), s.Scale(0.975))
-		}
-
-		return s.Of(
-			s.MinWidth(0),
-			s.MaxWidth(s.Percent(100)),
-			s.MinHeight(animatedTagHeight),
-			s.Padding(0, animatedTagRemovePad, 0, padStart),
-			s.Gap(animatedTagGap),
-			s.Align(s.Center),
-			s.Radius(tok.Radius.Control),
-			s.Cursor(s.CursorPointer),
-			s.Background(restBg),
-			s.TextColor(colors.fg),
-			s.BorderWidth(theme.BorderWidthBase),
-			s.BorderColor(colors.edge),
-			s.Hover(s.Background(hoverBg)),
-			pressAttr,
-			s.Disabled(
-				s.Cursor(s.CursorDefault),
-				s.Background(dc.bg),
-				s.TextColor(dc.fg),
-				s.BorderColor(dc.edge),
-				s.Scale(1),
-			),
-			animatedMotionAttr(red, animatedItemTransition, animatedSelectedEnterAttr, animatedSelectedExitAttr),
-		)
+		return animatedPillStyle(rt.tokens.Get(), entry.Get(), palette.Get(), rt.readReduced())
 	}))
+	animateTransfer(btn, selected, rt.readReduced)
+	// A raw Themed scope can repaint before the scoped token binding
+	// catches up. Resolve a symbolic seed against this paint's palette.
+	btn.Draw(func(p *ui.Painter, r ui.Rect) {
+		it := entry.Peek()
+		if !it.selected || !it.item.Color.Themed() {
+			return
+		}
+		base := rt.tokens.Peek()
+		tok := resolvePaintTokens(base, p.Theme())
+		if tok == base {
+			return
+		}
+		face := palette.Peek()
+		colors, dc := animatedFace(*tok, it.item, true, face.tone, face.variant)
+		switch {
+		case p.Disabled():
+			colors = dc
+		case p.Pressed():
+			colors.bg = colors.pressBg
+		case p.Hovered():
+			colors.bg = colors.hoverBg
+		}
+		p.Fill(r, colors.bg, tok.Radius.Control)
+		p.Border(r, colors.edge, theme.BorderWidthBase, tok.Radius.Control)
+	})
 
+	markStyle := s.Dynamic(func() s.Attr {
+		tok := rt.tokens.Get()
+		colors := palette.Get().colors
+		bg, fg := s.Transparent, colors.fg
+		switch {
+		case disabled.Get():
+			fg = tok.Disabled.Icon
+		case !selected():
+			if !pressed.Get() && !hovered.Get() {
+				fg = tok.Text.Muted
+			}
+		case pressed.Get():
+			bg = colors.pressBg.Mix(colors.fg, .16)
+		case hovered.Get():
+			bg = colors.hoverBg.Mix(colors.fg, .12)
+		default:
+			backdrop := colors.bg
+			if backdrop.A == 0 {
+				backdrop = tok.RestingSurface(tok.Surface.Inset)
+			}
+			fg = colors.fg.Mix(backdrop, .24)
+		}
+		return s.Of(s.Background(bg), s.TextColor(fg),
+			s.Disabled(s.Background(s.Transparent), s.TextColor(tok.Disabled.Icon)))
+	})
 	btn.Children(func() {
-		hasIcon := ui.NewMemo(func() bool { return readItem().Icon != nil })
-		ui.Show(hasIcon, func() {
-			ui.Icon(func() *ui.SVG { return readItem().Icon }).
-				Style(s.Size(s.Px(animatedTagGlyphSize), s.Px(animatedTagGlyphSize)), s.NoShrink(true)).
+		ui.Show(func() bool { return entry.Get().item.Icon != nil }, func() {
+			ui.Icon(func() *ui.SVG { return entry.Get().item.Icon }).
+				Style(s.Size(s.Px(animatedTagGlyphSize), s.Px(animatedTagGlyphSize)), s.NoShrink(true), s.Dynamic(func() s.Attr {
+					if !selected() && !hovered.Get() && !pressed.Get() {
+						return s.Of(s.TextColor(rt.tokens.Get().Text.Muted), s.Disabled(s.TextColor(rt.tokens.Get().Disabled.Icon)))
+					}
+					return s.Attr{}
+				})).
 				AccessHidden(true)
 		})
-		animatedPillText(func() string { return readItem().Label }, rt.tokens)
+		animatedPillText(func() string { return entry.Get().item.Label }, rt.tokens)
 		ui.Row().
 			Style(
 				s.Size(s.Px(animatedTagBadgeSize), s.Px(animatedTagBadgeSize)),
-				s.NoShrink(true),
-				s.Align(s.Center),
-				s.Justify(s.Center),
-				s.Radius(theme.RadiusPill),
-				s.Dynamic(func() s.Attr {
-					tok := *rt.tokens.Get()
-					it := readItem()
-					variant := rt.readVariant()
-					colors := resolveSelectedPillColors(tok, tok.AccentSeed(), it, rt.readTone(), variant)
-					trayBackdrop := tok.RestingSurface(tok.Surface.Inset)
-
-					badgeBg := s.Transparent
-					badgeFg := colors.fg
-					switch {
-					case itemDisabled.Get():
-						badgeFg = tok.Disabled.Icon
-					case pressed.Get():
-						bg := compositeOverTray(colors.pressBg, trayBackdrop, variant)
-						badgeBg = bg.Mix(colors.fg, 0.16)
-					case hovered.Get():
-						bg := compositeOverTray(colors.hoverBg, trayBackdrop, variant)
-						badgeBg = bg.Mix(colors.fg, 0.12)
-					default:
-						bg := compositeOverTray(colors.bg, trayBackdrop, variant)
-						backdrop := bg
-						if backdrop.A == 0 {
-							backdrop = trayBackdrop
-						}
-						badgeFg = colors.fg.Mix(backdrop, 0.24)
-					}
-					return s.Of(
-						s.Background(badgeBg),
-						s.TextColor(badgeFg),
-						s.Disabled(s.Background(s.Transparent), s.TextColor(tok.Disabled.Icon)),
-					)
-				}),
+				s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+				s.Radius(theme.RadiusPill), markStyle,
 			).
 			AccessHidden(true).
 			DimDisabled(false).
 			Children(func() {
-				ui.Icon(icons.X()).
-					Style(s.Size(s.Px(animatedTagMicroIcon), s.Px(animatedTagMicroIcon))).
+				ui.Icon(func() *ui.SVG {
+					if selected() {
+						return icons.X()
+					}
+					return icons.Plus()
+				}).
+					Style(s.Size(s.Px(animatedTagMicroIcon), s.Px(animatedTagMicroIcon)),
+						s.Dynamic(func() s.Attr {
+							return animatedMarkMotion(rt.readReduced() || disabled.Get(), hovered.Get(), selected())
+						})).
 					AccessHidden(true)
 			})
 	})
-	return btn, func() bool {
-		return itemDisabled.Peek() || guard.consumeBlocked()
-	}
-}
-
-func renderAnimatedAvailablePill(
-	rt *animatedTagsRuntime,
-	id string,
-	readItem func() AnimatedItem,
-) (ui.Element, func() bool) {
-	itemDisabled := ui.NewMemo(func() bool {
-		return rt.readDisabled() || readItem().Disabled
-	})
-	hovered := ui.NewSignal(false)
-	pressed := ui.NewSignal(false)
-
-	actionLabel := func() string {
-		return i18n.TextFor(i18n.ResolveLocaleIn(rt.c), "animatedTagAdd", map[string]any{"label": readItem().Label})
-	}
-
-	// The full pill surface owns activation as its contents morph.
-	btn := ui.ButtonBase().
-		Label(actionLabel).
-		Disabled(itemDisabled).
-		DimDisabled(false)
-	rt.focus.available.Bind(id, btn)
-	guard := attachReleaseGuard(btn, func() bool {
-		return itemDisabled.Peek() || rt.probe.DisabledPeek()
-	})
-
-	btn.OnHover(func(in bool) { hovered.Set(in) })
-	btn.OnPress(func(down bool) { pressed.Set(down) })
-
-	initTok := rt.tokens.Peek()
-	initTok.ConfigureFocusRing(btn, false)
-	ui.Watch(rt.tokens.Get, func(next, _ *theme.Tokens) {
-		if btn.Valid() && next != nil {
-			next.ConfigureFocusRing(btn, false)
-		}
-	})
-
-	compositeOverCanvas := func(col, canvas s.Color) s.Color {
-		if col.A > 0 && col.A < 255 {
-			return theme.Composite(col, canvas)
-		}
-		return col
-	}
-
-	btn.Style(s.Dynamic(func() s.Attr {
-		tok := *rt.tokens.Get()
-		bg, edge, fg := tok.Surface.Base, tok.Border.Control, tok.Text.Primary
-		if tok.Traits.StrokeElevation {
-			bg, edge = tok.Surface.Canvas, tok.Border.Base
-		}
-		restBg := compositeOverCanvas(bg, tok.Surface.Canvas)
-		hoverBg := compositeOverCanvas(tok.Surface.Hover, tok.Surface.Canvas)
-		pressBg := compositeOverCanvas(tok.Surface.Pressed, tok.Surface.Canvas)
-		pressEdge := tok.Border.Strong
-		if tok.Traits.StrokeElevation {
-			pressEdge = tok.Text.Primary
-		}
-		disBg := compositeOverCanvas(tok.Disabled.Surface, tok.Surface.Canvas)
-
-		red := rt.readReduced()
-		pressAttr := s.Pressed(s.Background(pressBg), s.BorderColor(pressEdge))
-		if !red {
-			pressAttr = s.Pressed(s.Background(pressBg), s.BorderColor(pressEdge), s.Scale(0.975))
-		}
-
-		return s.Of(
-			s.MinWidth(0),
-			s.MaxWidth(s.Percent(100)),
-			s.MinHeight(animatedTagHeight),
-			s.Padding(0, animatedTagPadX, 0, animatedTagIconPad),
-			s.Gap(animatedTagGap),
-			s.Align(s.Center),
-			s.Radius(tok.Radius.Control),
-			s.Cursor(s.CursorPointer),
-			s.Background(restBg),
-			s.TextColor(fg),
-			s.BorderWidth(theme.BorderWidthBase),
-			s.BorderColor(edge),
-			s.Hover(s.Background(hoverBg), s.BorderColor(tok.Border.Strong)),
-			pressAttr,
-			s.Disabled(
-				s.Cursor(s.CursorDefault),
-				s.Background(disBg),
-				s.TextColor(tok.Disabled.Text),
-				s.BorderColor(tok.Disabled.Border),
-				s.Scale(1),
-			),
-			animatedMotionAttr(red, animatedItemTransition, animatedAvailEnterAttr, animatedAvailExitAttr),
-		)
-	}))
-
-	glyphColorAttr := s.Dynamic(func() s.Attr {
-		tok := *rt.tokens.Get()
-		col := tok.Text.Muted
-		if itemDisabled.Get() {
-			col = tok.Disabled.Icon
-		} else if pressed.Get() || hovered.Get() {
-			col = tok.Text.Primary
-		}
-		return s.Of(s.TextColor(col), s.Disabled(s.TextColor(tok.Disabled.Icon)))
-	})
-
-	btn.Children(func() {
-		hasIcon := ui.NewMemo(func() bool { return readItem().Icon != nil })
-		ui.Show(hasIcon, func() {
-			ui.Icon(func() *ui.SVG { return readItem().Icon }).
-				Style(s.Size(s.Px(animatedTagGlyphSize), s.Px(animatedTagGlyphSize)), s.NoShrink(true), glyphColorAttr).
-				AccessHidden(true)
-			animatedPillText(func() string { return readItem().Label }, rt.tokens)
-			ui.Icon(icons.Plus()).
-				Style(s.Size(s.Px(animatedTagMicroIcon), s.Px(animatedTagMicroIcon)), s.NoShrink(true), glyphColorAttr).
-				AccessHidden(true)
-		}, func() {
-			ui.Icon(icons.Plus()).
-				Style(s.Size(s.Px(animatedTagMicroIcon), s.Px(animatedTagMicroIcon)), s.NoShrink(true), glyphColorAttr).
-				AccessHidden(true)
-			animatedPillText(func() string { return readItem().Label }, rt.tokens)
-		})
-	})
-	return btn, func() bool {
-		return itemDisabled.Peek() || guard.consumeBlocked()
-	}
 }

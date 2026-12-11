@@ -3,139 +3,129 @@ package tag
 import (
 	"slices"
 
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/egoist/mygo/ui"
 )
 
-type animatedZone uint8
-
-const (
-	zoneNone animatedZone = iota
-	zoneSelected
-	zoneAvailable
-)
-
-type pendingTagFocus struct {
-	zone animatedZone
-	id   string
+type animatedAction struct {
+	item     AnimatedItem
+	selected bool
 }
 
-type animatedTagsFocus struct {
-	selected  handlepool.Slots[string]
-	available handlepool.Slots[string]
-	clear     handlepool.Slot
-}
-
-func (f *animatedTagsFocus) request(req pendingTagFocus) {
-	if req.zone == zoneNone || req.id == "" {
-		return
-	}
-	f.selected.CancelFocus()
-	f.available.CancelFocus()
-	if req.zone == zoneSelected {
-		f.selected.RequestFocus(req.id)
-		return
-	}
-	f.available.RequestFocus(req.id)
-}
-
-func (f *animatedTagsFocus) release() {
-	f.selected.Clear()
-	f.available.Clear()
-	f.clear.Release()
+type animatedEntry struct {
+	animatedAction
+	index int
 }
 
 type animatedPartition struct {
-	byID                 map[string]AnimatedItem
-	selectedSet          map[string]struct{}
-	selectedIndex        map[string]int
-	availableIndex       map[string]int
-	catalog              []AnimatedItem
-	selectedItems        []AnimatedItem
-	availableItems       []AnimatedItem
-	selectedIDs          []string
-	availableIDs         []string
+	byID map[string]animatedEntry
+	// The empty ID, reserved for the full-width Available heading, separates
+	// the two sequences in the same wrapping flow.
+	order                []string
+	selected             int
 	hasRemovableSelected bool
+	firstEnabled         string
 }
 
 func partitionAnimatedItems(items []AnimatedItem, selected []string) animatedPartition {
-	byID := make(map[string]AnimatedItem, len(items))
-	catalog := make([]AnimatedItem, 0, len(items))
+	p := animatedPartition{
+		byID:  make(map[string]animatedEntry, len(items)),
+		order: make([]string, 0, len(items)+1),
+	}
 	for _, it := range items {
 		if it.ID == "" {
 			continue
 		}
-		if _, dup := byID[it.ID]; dup {
+		if _, dup := p.byID[it.ID]; dup {
 			continue
 		}
-		byID[it.ID] = it
-		catalog = append(catalog, it)
+		p.byID[it.ID] = animatedEntry{animatedAction: animatedAction{item: it}}
+		if p.firstEnabled == "" && !it.Disabled {
+			p.firstEnabled = it.ID
+		}
 	}
-
-	selectedSet := make(map[string]struct{}, len(selected))
-	selectedIndex := make(map[string]int, len(selected))
-	selectedItems := make([]AnimatedItem, 0, len(selected))
-	selectedIDs := make([]string, 0, len(selected))
-	hasRemovable := false
 	for _, id := range selected {
-		if _, seen := selectedSet[id]; seen {
-			continue
+		if entry, ok := p.byID[id]; ok && !entry.selected {
+			entry.selected = true
+			entry.index = len(p.order)
+			p.byID[id] = entry
+			p.order = append(p.order, id)
+			p.hasRemovableSelected = p.hasRemovableSelected || !entry.item.Disabled
 		}
-		if it, ok := byID[id]; ok {
-			selectedSet[id] = struct{}{}
-			selectedIndex[id] = len(selectedItems)
-			selectedItems = append(selectedItems, it)
-			selectedIDs = append(selectedIDs, id)
-			if !it.Disabled {
-				hasRemovable = true
+	}
+	p.selected = len(p.order)
+	p.order = append(p.order, "")
+	for _, it := range items {
+		if entry, ok := p.byID[it.ID]; ok && !entry.selected && entry.index == 0 {
+			entry.index = len(p.order)
+			p.byID[it.ID] = entry
+			p.order = append(p.order, it.ID)
+		}
+	}
+	return p
+}
+
+func (p *animatedPartition) available() int { return len(p.byID) - p.selected }
+
+// Stay in the source zone while it has another enabled tag. Otherwise
+// follow the transferred tag to its destination.
+func (p *animatedPartition) neighbor(entry animatedEntry) string {
+	for _, step := range [...]int{1, -1} {
+		for i := entry.index + step; i >= 0 && i < len(p.order) && i != p.selected; i += step {
+			if id := p.order[i]; !p.byID[id].item.Disabled {
+				return id
 			}
 		}
 	}
-
-	availableCount := len(catalog) - len(selectedItems)
-	availableIndex := make(map[string]int, availableCount)
-	availableItems := make([]AnimatedItem, 0, availableCount)
-	availableIDs := make([]string, 0, availableCount)
-	for _, it := range catalog {
-		if _, ok := selectedSet[it.ID]; !ok {
-			availableIndex[it.ID] = len(availableItems)
-			availableItems = append(availableItems, it)
-			availableIDs = append(availableIDs, it.ID)
-		}
-	}
-
-	return animatedPartition{
-		byID:                 byID,
-		selectedSet:          selectedSet,
-		selectedIndex:        selectedIndex,
-		availableIndex:       availableIndex,
-		catalog:              catalog,
-		selectedItems:        selectedItems,
-		availableItems:       availableItems,
-		selectedIDs:          selectedIDs,
-		availableIDs:         availableIDs,
-		hasRemovableSelected: hasRemovable,
-	}
+	return entry.item.ID
 }
 
-func nextNeighborFocus(items []AnimatedItem, idx int, sameZone, fallbackZone animatedZone, id string) pendingTagFocus {
-	for i := idx + 1; i < len(items); i++ {
-		if !items[i].Disabled {
-			return pendingTagFocus{zone: sameZone, id: items[i].ID}
-		}
+func (rt *animatedTagsRuntime) transfer(id string, pointer bool) {
+	p := rt.part.Peek()
+	entry, ok := p.byID[id]
+	if !ok || entry.item.Disabled || rt.blocked() {
+		return
 	}
-	for i := idx - 1; i >= 0; i-- {
-		if !items[i].Disabled {
-			return pendingTagFocus{zone: sameZone, id: items[i].ID}
-		}
+	next := slices.Clone(rt.selected.Peek())
+	if entry.selected {
+		next = slices.DeleteFunc(next, func(x string) bool { return x == id })
+	} else {
+		next = append(next, id)
 	}
-	return pendingTagFocus{zone: fallbackZone, id: id}
+	// Keep the native pointer focus, including any focus the host kept
+	// elsewhere. Keyboard navigation continues in the source zone.
+	var focus string
+	if !pointer {
+		focus = p.neighbor(entry)
+	}
+	rt.change(next, focus)
 }
 
-func firstEnabledCatalogID(catalog []AnimatedItem, stillSelected []string) string {
-	for _, it := range catalog {
-		if !it.Disabled && !slices.Contains(stillSelected, it.ID) {
-			return it.ID
-		}
+func (rt *animatedTagsRuntime) change(next []string, focus string) {
+	rt.selected.Set(next)
+	if focus != "" {
+		rt.buttons[focus].Focus()
 	}
-	return ""
+	if rt.opts.OnChange == nil {
+		return
+	}
+	rt.opts.OnChange(slices.Clone(next))
+	if focus == "" || !rt.probe.alive || !rt.buttons[focus].Focused() {
+		return
+	}
+	p := rt.part.Peek()
+	if target, ok := p.byID[focus]; p.firstEnabled == "" || ok && !target.item.Disabled {
+		return
+	}
+
+	// The callback replaced or disabled our focused neighbor. Keep focus
+	// inside the stable container while For binds the new buttons. A host
+	// binding moving it elsewhere during the flush wins.
+	rt.body.Focus(ui.FocusOptions{PreventScroll: true})
+	ui.Flush()
+	if !rt.body.Focused() || rt.blocked() {
+		return
+	}
+	if btn := rt.buttons[rt.part.Peek().firstEnabled]; btn.Valid() {
+		btn.Focus()
+	}
 }
