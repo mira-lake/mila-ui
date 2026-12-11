@@ -3,6 +3,7 @@ package appearance
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -13,166 +14,172 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// SettingsPanel renders a complete, caller-owned three-section appearance and
-// display settings panel:
-//
-//  1. Theme, Color & Shape (embedding ThemePicker with HidePreview: true,
-//     curated & custom accent selector, global TintRow, corner radius,
-//     auto-locked floating panel material, and Contrast & Code Syntax).
-//  2. Zoom, Layout & Typography (window zoom, conversation reading width,
-//     reading font size ElasticSlider + Follow UI chip, UI/mono fonts, and
-//     Advanced Typography with BaseSize 12–16 and custom reading font stack).
-//  3. Motion & Interaction (animation FPS cap, reduce motion, background
-//     auto-throttle, and tooltip delay).
-//
-// When HidePreview is false, a single default-collapsed live workbench preview
-// bar sits above the sections inside settings.PinnedStage with Show/Hide and
-// (when bounded via ViewportHeight or FillHeight) Pin/Unpin controls.
-// A nil state uses element-local fallback state scoped to the mounted panel.
-func SettingsPanel(c *ui.Context, state *SettingsState, value SettingsValue, o SettingsOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	text := func(key string) string { return i18n.Text(c, key, nil) }
-
-	maxWidth := o.MaxWidth
-	if maxWidth == 0 {
-		maxWidth = 780
-	}
-
-	var st *SettingsState
-	page := settings.Page(c, settings.PageOptions{MaxWidth: maxWidth, Gap: 24}, func() {
-		anchor := ui.Column(c.Key("panel-root")).FillWidth().MinWidth(0).Gap(24)
-		if o.FillHeight {
-			anchor.FillHeight().MinHeight(0)
-		}
-		st = state
-		if st == nil {
-			st = ui.Local(anchor, "mila-appearance-settings-state", NewSettingsState)
-		}
-		st.ensureInit(tok.Action.Primary)
-
-		totalMod := TotalModifiedCount(value)
-		title := o.Title
-		if title == "" {
-			title = text("appearancePageTitle")
-		}
-		desc := o.Description
-		if desc == "" {
-			desc = text("appearancePageDesc")
-		}
-		microSize := tok.Typography.Micro
-		tintPct := int(math.Round(float64(tok.DefaultTint.Percent(theme.DefaultTintAmount))))
-		readingDIP := int(math.Round(float64(tok.Typography.ReadingSize)))
-		stageStatus := i18n.Text(c, "appearanceStageStatus", map[string]any{
-			"size": readingDIP,
-			"tint": tintPct,
-		})
-
-		anchor.Children(func() {
-			if !o.HideHeader {
-				settings.PageHeader(c.Key("appearance-head"), settings.PageHeaderOptions{
-					Title:       title,
-					Context:     ContextSummary(c, value),
-					Description: desc,
-					Actions: func() {
-						button.Button(c.Key("restore-defaults"), text("appearanceRestoreDefaults"), button.Options{
-							Icon: icons.RotateCcw(),
-							Style: button.Style{
-								Variant:      button.Quiet,
-								Size:         button.Small,
-								Disabled:     o.Disabled || totalMod == 0,
-								ReduceMotion: o.ReduceMotion,
-							},
-						}).OnClick(func() {
-							st.ResetDrafts()
-							resetAllDefaults(o)
-						})
-					},
-				}).Shrink(0)
-			}
-
-			renderBody := func() {
-				renderThemeSection(c, st, value, o)
-				renderLayoutSection(c, st, value, o)
-				renderMotionSection(c, st, value, o)
-			}
-
-			bounded := o.ViewportHeight > 0 || o.FillHeight
-			boundContainer := func(el ui.Element) ui.Element {
-				if o.FillHeight {
-					el.Basis(0).Grow(1).MinHeight(0)
-				} else if o.ViewportHeight > 0 {
-					el.Height(o.ViewportHeight).MinHeight(0)
-				}
-				return el
-			}
-
-			if o.HidePreview {
-				if bounded {
-					boundContainer(ui.Scroll(c.Key("appearance-sections-scroll")).TrackScroll(&st.PreviewScroll).
-						FillWidth().MinWidth(0).Padding(0, 2, 16).Gap(22)).Children(renderBody)
-					return
-				}
-				ui.Column(c.Key("appearance-sections")).FillWidth().MinWidth(0).Gap(22).Children(renderBody)
-				return
-			}
-
-			toggleLabel := text("appearanceStageExpand")
-			toggleIcon := icons.ChevronDown()
-			if st.PreviewExpanded {
-				toggleLabel = text("appearanceStageCollapse")
-				toggleIcon = icons.ChevronUp()
-			}
-			stageOpts := settings.PinnedStageOptions{
-				Title:  text("appearanceStageTitle"),
-				Status: stageStatus,
-				Scroll: &st.PreviewScroll,
-				Gap:    22,
-				HeaderExtra: func() {
-					button.Button(c.Key("stage-collapse"), toggleLabel, button.Options{
-						Icon: toggleIcon,
-						Style: button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Small,
-							ReduceMotion: true,
-						},
-					}).Height(22).Padding(0, 7).FontSize(microSize).OnClick(func() {
-						st.PreviewExpanded = !st.PreviewExpanded
-					})
-				},
-			}
-
-			if st.PreviewExpanded {
-				stageOpts.ViewportHeight = o.ViewportHeight
-				stageOpts.FillHeight = o.FillHeight
-				stage := settings.PinnedStage(c.Key("appearance-stage"), &st.PreviewPinned, stageOpts, func() {
-					renderLiveWorkbenchPreview(c, &st.Theme, value, o.AvailableWidth, o.ReduceMotion)
-				}, renderBody)
-				if o.FillHeight {
-					stage.Basis(0).Grow(1).MinHeight(0)
-				}
-				return
-			}
-
-			if bounded {
-				// Keep a single bounded scroll region when the preview is collapsed
-				// while PinnedStage itself remains in natural flow with Pin hidden.
-				boundContainer(ui.Scroll(c.Key("appearance-collapsed-scroll")).TrackScroll(&st.PreviewScroll).
-					FillWidth().MinWidth(0).Padding(0, 2, 16)).Children(func() {
-					settings.PinnedStage(c.Key("appearance-stage"), nil, stageOpts, nil, renderBody)
-				})
-				return
-			}
-
-			settings.PinnedStage(c.Key("appearance-stage"), nil, stageOpts, nil, renderBody)
-		})
-	})
-	if o.FillHeight {
-		page.FillHeight().MinHeight(0)
-	}
-	return page
+type panel struct {
+	controls
+	state   *SettingsState
+	value   ui.Reader[SettingsValue]
+	opts    SettingsOptions
+	preview *ui.Memo[SettingsValue]
+	tint    *ui.Signal[theme.Tint]
+	font    readingFont
+	rebound bool
 }
 
-func resetAllDefaults(o SettingsOptions) {
+// SettingsPanel renders theme, typography and motion settings with an
+// optional pinnable preview. The host owns value and applies edits from
+// the callbacks. A nil state uses mount-local state. A nil value disables
+// editing. Leave FillHeight and ViewportHeight unset in a scrolling host.
+func SettingsPanel(state *SettingsState, value ui.Reader[SettingsValue], o SettingsOptions) ui.Element {
+	fill := option(o.FillHeight, o.FillHeightFunc)
+	pageSize := s.Dynamic(func() s.Attr {
+		if fill() {
+			return s.Of(s.Height(s.Fill), s.MinHeight(0))
+		}
+		return s.Of(s.Height(s.Auto), s.MinHeight(s.Auto))
+	})
+	var previous *SettingsState
+	return settings.Page(settings.PageOptions{MaxWidth: o.MaxWidth, MaxWidthFunc: o.MaxWidthFunc, Gap: 24}, func() {
+		disabled := option(o.Disabled, o.DisabledFunc)
+		reduced := option(o.ReduceMotion, o.ReduceMotionFunc)
+		mount(state, o.StateFunc, value, o.ValueFunc, disabled, reduced, s.Of(pageSize, s.Gap(24)), func(u controls, st *SettingsState, v ui.Reader[SettingsValue]) {
+			st.init()
+			p := &panel{controls: u, state: st, value: v, opts: o, rebound: st == previous}
+			previous = st
+			p.initDrafts()
+			hideHeader := option(o.HideHeader, o.HideHeaderFunc)
+			ui.Show(func() bool { return !hideHeader() }, p.header)
+			p.stage()
+		})
+	}).Style(pageSize)
+}
+
+func (p *panel) header() {
+	o := p.opts
+	settings.PageHeader(settings.PageHeaderOptions{
+		TitleFunc:       p.title("appearancePageTitle", o.Title, o.TitleFunc),
+		ContextFunc:     func() string { return p.locale.Get().summary(p.value.Get()) },
+		DescriptionFunc: p.title("appearancePageDesc", o.Description, o.DescriptionFunc),
+		DisabledFunc:    p.disabled, ReduceMotionFunc: p.reduced,
+		Actions: func() {
+			disabled := func() bool { return p.disabled() || TotalModifiedCount(p.value.Get()) == 0 }
+			btn := button.Button(p.label("appearanceRestoreDefaults"), button.Options{
+				Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: disabled, ReduceMotionFunc: p.reduced},
+			})
+			btn.OnClick(p.action(btn, func() {
+				if TotalModifiedCount(p.value.Peek()) != 0 {
+					p.resetAll()
+				}
+			}))
+		},
+	}).Style(s.NoShrink(true))
+}
+
+func (p *panel) stage() {
+	o, st := p.opts, p.state
+	height := option(o.ViewportHeight, o.ViewportHeightFunc)
+	fill := option(o.FillHeight, o.FillHeightFunc)
+	hidden := option(o.HidePreview, o.HidePreviewFunc)
+	body := func() {
+		p.themeSection()
+		p.layoutSection()
+		p.motionSection()
+	}
+	preview := func() {
+		ui.Show(st.PreviewExpanded, func() {
+			p.workbench(&st.Theme, p.preview, option(o.AvailableWidth, o.AvailableWidthFunc))
+		})
+	}
+	c := ui.Current()
+	var refocus bool
+	stageOpts := settings.PinnedStageOptions{
+		TitleFunc: p.label("appearanceStageTitle"), StatusFunc: p.status,
+		Scroll: st.PreviewScroll, Gap: 22, DisabledFunc: p.disabled, ReduceMotionFunc: p.reduced,
+		HeaderExtra: func() {
+			label := func() string {
+				if st.PreviewExpanded.Get() {
+					return p.locale.Get().text("appearanceStageCollapse")
+				}
+				return p.locale.Get().text("appearanceStageExpand")
+			}
+			btn := button.Button(label, button.Options{
+				IconFunc: func() *ui.SVG {
+					if st.PreviewExpanded.Get() {
+						return icons.ChevronUp()
+					}
+					return icons.ChevronDown()
+				},
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true, DisabledFunc: p.disabled},
+			}).Style(s.Height(22), s.Padding(0, 7), microFont())
+			btn.OnClick(p.action(btn, func() {
+				refocus = (ui.Untrack(fill) || ui.Untrack(height) > 0) && ui.Untrack(btn.Focused)
+				st.PreviewExpanded.Set(!st.PreviewExpanded.Peek())
+			}))
+			if refocus {
+				c.Post(func() {
+					if btn.Valid() && refocus && p.enabled() {
+						refocus = false
+						btn.Focus()
+					}
+				})
+			}
+		},
+	}
+	// Unbounded panels rely on the host for scrolling. Bounded panels use
+	// one scroll region, owned by PinnedStage when expanded and by the
+	// panel's ScrollView when collapsed or hidden.
+	type layout struct{ hidden, bounded, expanded bool }
+	ui.DynamicOn(func() layout {
+		bounded := fill() || height() > 0
+		hide := hidden()
+		return layout{hide, bounded, bounded && !hide && st.PreviewExpanded.Get()}
+	}, func(l layout) {
+		if !l.bounded {
+			if l.hidden {
+				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(22)).Children(body)
+			} else {
+				settings.PinnedStage(nil, stageOpts, preview, body)
+			}
+			return
+		}
+		bounds := s.Dynamic(func() s.Attr {
+			if fill() {
+				return s.Of(s.Basis(0), s.Grow(1), s.MinHeight(0))
+			}
+			return s.Of(s.Basis(s.Auto), s.Grow(0), s.MinHeight(0), s.Height(height()))
+		})
+		if l.expanded {
+			opts := stageOpts
+			opts.ViewportHeightFunc, opts.FillHeightFunc = height, fill
+			settings.PinnedStage(st.PreviewPinned, opts, preview, body).Style(bounds)
+			return
+		}
+		ui.ScrollView().TrackScroll(st.PreviewScroll).Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 2, 16), s.Gap(22), bounds).Children(func() {
+			if l.hidden {
+				body()
+				return
+			}
+			settings.PinnedStage(nil, stageOpts, nil, body)
+		})
+	})
+}
+
+func (p *panel) status() string {
+	t := p.preview.Get().Theme
+	return i18n.TextFor(string(p.locale.Get()), "appearanceStageStatus", map[string]any{
+		"size": int(math.Round(readingSize(t))),
+		"tint": int(math.Round(float64(t.Tint.Percent(theme.DefaultTintAmount)))),
+	})
+}
+
+func microFont() s.Attr {
+	return theme.Style(func(t *theme.Tokens) s.Attr { return s.FontSize(t.Typography.Micro) })
+}
+
+// A callback may immediately switch to another profile. Never apply the
+// remaining parts of a reset to that profile.
+func (p *panel) resetAll() {
+	p.state.ResetDrafts()
+	o := p.opts
 	if o.OnResetAll != nil {
 		o.OnResetAll()
 		return
@@ -180,22 +187,22 @@ func resetAllDefaults(o SettingsOptions) {
 	if o.OnTintCommit != nil {
 		o.OnTintCommit(theme.Tint{})
 	}
-	if o.OnCodeStyleChange != nil {
+	if o.OnCodeStyleChange != nil && p.enabled() {
 		o.OnCodeStyleChange(codeblock.CodeStyleAuto)
 	}
-	if o.OnMotionChange != nil {
+	if o.OnMotionChange != nil && p.enabled() {
 		o.OnMotionChange(motion.Policy{})
 	}
-	if o.OnTooltipDelayChange != nil {
+	if o.OnTooltipDelayChange != nil && p.enabled() {
 		o.OnTooltipDelayChange(0)
 	}
-	if o.OnZoomChange != nil {
+	if o.OnZoomChange != nil && p.enabled() {
 		o.OnZoomChange(1)
 	}
-	if o.OnReadingWidthChange != nil {
+	if o.OnReadingWidthChange != nil && p.enabled() {
 		o.OnReadingWidthChange(ReadingWidthRegular)
 	}
-	if o.OnThemeChange != nil {
+	if o.OnThemeChange != nil && p.enabled() {
 		o.OnThemeChange(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	}
 }

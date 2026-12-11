@@ -5,52 +5,54 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func clickRole(t *testing.T, tt *ui.Tester, role ui.Role, name string) {
+func clickRole(t *testing.T, tt *testkit.Harness, role ui.AccessRole, name string) {
 	t.Helper()
 	node, ok := tt.AccessByRole(role, name)
 	if !ok {
 		t.Fatalf("missing control role=%v name=%q (texts=%v)", role, name, tt.Texts())
 	}
-	tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
 	tt.Frame()
 }
 
-func clickText(t *testing.T, tt *ui.Tester, text string) {
+func clickText(t *testing.T, tt *testkit.Harness, text string) {
 	t.Helper()
 	rect, ok := tt.Find(text)
 	if !ok {
 		t.Fatalf("missing text %q (texts=%v)", text, tt.Texts())
 	}
-	tt.ClickAt(rect.X+rect.W/2, rect.Y+rect.H/2)
+	tt.ClickAt(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 	tt.Frame()
 }
 
 func TestThemePickerModesPresetsOLEDAndPreview(t *testing.T) {
 	var state appearance.ThemePickerState
 	opts := theme.AppearanceOptions{Mode: theme.AppearanceDark}
-	app := theme.NewAppearance(opts)
+	model := ui.NewSignal(opts)
 	changes := 0
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Padding(16).Background(theme.TokensOf(c).Surface.Canvas).Children(func() {
-			appearance.ThemePicker(c.Key("picker"), &state, opts, appearance.ThemePickerOptions{
+	tt := testkit.New(t, func() {
+		theme.AdoptOptions(model)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
+			appearance.ThemePicker(&state, model, appearance.ThemePickerOptions{
 				ReduceMotion: true,
 				OnChange: func(next theme.AppearanceOptions) {
 					changes++
 					opts = next
-					app = theme.NewAppearance(opts)
+					model.Set(opts)
 				},
 			})
 		})
-	}, 840, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(840, 760), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -64,7 +66,7 @@ func TestThemePickerModesPresetsOLEDAndPreview(t *testing.T) {
 		t.Fatalf("missing OLED mode subtitle: %v", tt.Texts())
 	}
 	// Layer 3 preview starts collapsed.
-	if state.PreviewExpanded || tt.HasText("Inspect tokens") {
+	if state.PreviewExpanded.Peek() || tt.HasText("Inspect tokens") {
 		t.Fatal("Layer 3 live preview must start collapsed")
 	}
 
@@ -130,27 +132,27 @@ func TestThemePickerModesPresetsOLEDAndPreview(t *testing.T) {
 
 	// Expanding Layer 3 live preview reveals real workbench controls.
 	clickText(t, tt, "Live preview")
-	if !state.PreviewExpanded || !tt.HasText("Workspace") || !tt.HasText("Inspect tokens") {
-		t.Fatalf("expanding Layer 3 preview did not render workbench: expanded=%v texts=%v", state.PreviewExpanded, tt.Texts())
+	if !state.PreviewExpanded.Peek() || !tt.HasText("Workspace") || !tt.HasText("Inspect tokens") {
+		t.Fatalf("expanding Layer 3 preview did not render workbench: expanded=%v texts=%v", state.PreviewExpanded.Peek(), tt.Texts())
 	}
 
 	// Idle state must settle with zero pending frames.
 	tt.Advance(time.Second)
 	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("idle ThemePicker left FramePending true")
+	if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
+		t.Fatal("idle ThemePicker left pending frames or timers")
 	}
 }
 
 func TestThemePickerHidePreviewAndDisabled(t *testing.T) {
 	var state appearance.ThemePickerState
 	opts := theme.AppearanceOptions{Mode: theme.AppearanceLight}
-	app := theme.NewAppearance(opts)
+	model := ui.NewSignal(opts)
 	called := false
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		appearance.ThemePicker(c.Key("picker"), &state, opts, appearance.ThemePickerOptions{
+	tt := testkit.New(t, func() {
+		theme.AdoptOptions(model)
+		appearance.ThemePicker(&state, model, appearance.ThemePickerOptions{
 			HidePreview:  true,
 			Disabled:     true,
 			ReduceMotion: true,
@@ -159,7 +161,7 @@ func TestThemePickerHidePreviewAndDisabled(t *testing.T) {
 				opts = next
 			},
 		})
-	}, 760, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(760, 420), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -178,7 +180,7 @@ func TestThemePickerHidePreviewAndDisabled(t *testing.T) {
 	if !ok || !darkCard.Disabled {
 		t.Fatalf("Moon dark mode card must be disabled: ok=%v node=%+v", ok, darkCard)
 	}
-	tt.ClickAt(darkCard.Bounds.X+darkCard.Bounds.W/2, darkCard.Bounds.Y+darkCard.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: darkCard.Bounds.X + darkCard.Bounds.W/2, Y: darkCard.Bounds.Y + darkCard.Bounds.H/2})
 	tt.Frame()
 	if called || opts.Mode != theme.AppearanceLight {
 		t.Fatalf("disabled ThemePicker accepted input: called=%v mode=%v", called, opts.Mode)
@@ -192,7 +194,8 @@ func TestSettingsPanelCallbacksPreviewPinOLEDAndHelpers(t *testing.T) {
 		Zoom:         1,
 		ReadingWidth: appearance.ReadingWidthRegular,
 	}
-	app := theme.NewAppearance(val.Theme)
+	model := ui.NewSignal(val)
+	app := ui.NewSignal(val.Theme)
 
 	var (
 		tintPreviews   int
@@ -201,48 +204,55 @@ func TestSettingsPanelCallbacksPreviewPinOLEDAndHelpers(t *testing.T) {
 		defaultAccents []appearance.AccentChoice
 	)
 
-	build := func(bounded bool) *ui.Tester {
+	build := func(bounded bool) *testkit.Harness {
 		var vh float32
 		if bounded {
 			vh = 700
 		}
-		return ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			motion.Adopt(c, val.Motion)
-			defaultAccents = appearance.DefaultAccents(c)
-			ui.Column(c).Fill().Padding(16).Background(theme.TokensOf(c).Surface.Canvas).Children(func() {
-				appearance.SettingsPanel(c.Key("settings"), &state, val, appearance.SettingsOptions{
+		return testkit.New(t, func() {
+			theme.AdoptOptions(app)
+			motion.Adopt(func() motion.Policy { return model.Get().Motion })
+			ui.Effect(func() { defaultAccents = appearance.DefaultAccents() })
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
+				appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
 					ViewportHeight: vh,
 					ReduceMotion:   true,
 					OnThemeChange: func(next theme.AppearanceOptions) {
 						val.Theme = next
-						app = theme.NewAppearance(val.Theme)
+						model.Set(val)
+						app.Set(val.Theme)
 					},
 					OnTintPreview: func(ti theme.Tint) {
 						tintPreviews++
 						previewOpts := val.Theme
 						previewOpts.Tint = ti
-						app = theme.NewAppearance(previewOpts)
+						app.Set(previewOpts)
 					},
 					OnTintCommit: func(ti theme.Tint) {
 						tintCommits++
 						val.Theme.Tint = ti
-						app = theme.NewAppearance(val.Theme)
+						model.Set(val)
+						app.Set(val.Theme)
 					},
 					OnCodeStyleChange: func(s codeblock.CodeStyle) {
 						val.CodeStyle = s
+						model.Set(val)
 					},
 					OnZoomChange: func(z float32) {
 						val.Zoom = z
+						model.Set(val)
 					},
 					OnReadingWidthChange: func(rw appearance.ReadingWidth) {
 						val.ReadingWidth = rw
+						model.Set(val)
 					},
 					OnMotionChange: func(p motion.Policy) {
 						val.Motion = p
+						model.Set(val)
 					},
 					OnTooltipDelayChange: func(d time.Duration) {
 						val.TooltipDelay = d
+						model.Set(val)
 					},
 					OnResetAll: func() {
 						resetCalls++
@@ -251,33 +261,34 @@ func TestSettingsPanelCallbacksPreviewPinOLEDAndHelpers(t *testing.T) {
 							Zoom:         1,
 							ReadingWidth: appearance.ReadingWidthRegular,
 						}
-						app = theme.NewAppearance(val.Theme)
+						model.Set(val)
+						app.Set(val.Theme)
 					},
 				})
 			})
-		}, 920, 3200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}, testkit.WithSize(920, 3200), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	}
 
 	// 1. Bounded mode: preview starts collapsed, expands with Show, supports Unpin/Pin & Hide.
 	bounded := build(true)
 	bounded.SetLocale("en")
 	bounded.Frame()
-	if state.PreviewExpanded || bounded.HasText("Inspect tokens") {
+	if state.PreviewExpanded.Peek() || bounded.HasText("Inspect tokens") {
 		t.Fatal("SettingsPanel preview must start collapsed")
 	}
-	if !state.PreviewPinned {
+	if !state.PreviewPinned.Peek() {
 		t.Fatal("SettingsPanel preview should default pinned")
 	}
 	clickRole(t, bounded, ui.RoleButton, "Show")
-	if !state.PreviewExpanded || !bounded.HasText("Inspect tokens") || !bounded.HasText("Workspace") {
+	if !state.PreviewExpanded.Peek() || !bounded.HasText("Inspect tokens") || !bounded.HasText("Workspace") {
 		t.Fatal("Show did not expand live workbench preview")
 	}
 	clickRole(t, bounded, ui.RoleButton, "Unpin preview")
-	if state.PreviewPinned {
+	if state.PreviewPinned.Peek() {
 		t.Fatal("Unpin preview did not clear PreviewPinned")
 	}
 	clickRole(t, bounded, ui.RoleButton, "Hide")
-	if state.PreviewExpanded || bounded.HasText("Inspect tokens") {
+	if state.PreviewExpanded.Peek() || bounded.HasText("Inspect tokens") {
 		t.Fatal("Hide did not collapse live workbench preview")
 	}
 
@@ -287,7 +298,7 @@ func TestSettingsPanelCallbacksPreviewPinOLEDAndHelpers(t *testing.T) {
 	tt.Frame()
 
 	// All 3 disclosures start collapsed.
-	if state.ContrastOpen || state.AdvancedTypographyOpen || state.MotionAdvancedOpen {
+	if state.ContrastOpen.Peek() || state.AdvancedTypographyOpen.Peek() || state.MotionAdvancedOpen.Peek() {
 		t.Fatal("all three SettingsPanel disclosures must start collapsed")
 	}
 
@@ -319,14 +330,14 @@ func TestSettingsPanelCallbacksPreviewPinOLEDAndHelpers(t *testing.T) {
 	ty := tintSlider.Bounds.Y + tintSlider.Bounds.H/2
 	sx := tintSlider.Bounds.X + tintSlider.Bounds.W*0.4
 	dx := tintSlider.Bounds.X + tintSlider.Bounds.W*0.8
-	tt.Press(sx, ty)
-	tt.Move(dx, ty)
+	tt.Press(ui.Point{X: sx, Y: ty}, 0)
+	tt.MoveTo(ui.Point{X: dx, Y: ty})
 	tt.Frame()
 	if tintPreviews == 0 || tintCommits != 0 || val.Theme.Tint.IsSet() {
 		t.Fatalf("expected live tint preview without commit: previews=%d commits=%d tint=%+v",
 			tintPreviews, tintCommits, val.Theme.Tint)
 	}
-	tt.Release(dx, ty)
+	tt.Release(ui.Point{X: dx, Y: ty})
 	tt.Frame()
 	if tintCommits == 0 || !val.Theme.Tint.IsSet() {
 		t.Fatalf("releasing tint slider did not commit: commits=%d tint=%+v", tintCommits, val.Theme.Tint)
@@ -340,9 +351,9 @@ func TestSettingsPanelCallbacksPreviewPinOLEDAndHelpers(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Code syntax theme picker")
 	}
-	tt.ClickAt(codeGrp.Bounds.X+codeGrp.Bounds.W-14, codeGrp.Bounds.Y+codeGrp.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: codeGrp.Bounds.X + codeGrp.Bounds.W - 14, Y: codeGrp.Bounds.Y + codeGrp.Bounds.H/2})
 	tt.Frame()
-	clickRole(t, tt, ui.RoleOption, "Dracula")
+	clickRole(t, tt, ui.RoleListItem, "Dracula")
 	if val.CodeStyle != codeblock.CodeStyleDracula {
 		t.Fatalf("CodeStyle = %v, want Dracula", val.CodeStyle)
 	}
@@ -362,14 +373,14 @@ func TestSettingsPanelCallbacksPreviewPinOLEDAndHelpers(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Dedicated reading font picker")
 	}
-	tt.ClickAt(rfGrp.Bounds.X+rfGrp.Bounds.W-14, rfGrp.Bounds.Y+rfGrp.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: rfGrp.Bounds.X + rfGrp.Bounds.W - 14, Y: rfGrp.Bounds.Y + rfGrp.Bounds.H/2})
 	tt.Frame()
-	clickRole(t, tt, ui.RoleOption, "Custom font stack")
+	clickRole(t, tt, ui.RoleListItem, "Custom font stack")
 	field, ok := tt.AccessByRole(ui.RoleTextField, "Custom font stack")
 	if !ok {
 		t.Fatal("missing custom reading font input.Input")
 	}
-	tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: field.Bounds.X + field.Bounds.W/2, Y: field.Bounds.Y + field.Bounds.H/2})
 	tt.Type("Literata, serif")
 	tt.Frame()
 	if val.Theme.Typography.ReadingFont != "Literata, serif" {
@@ -410,8 +421,8 @@ func TestSettingsPanelCallbacksPreviewPinOLEDAndHelpers(t *testing.T) {
 
 	tt.Advance(time.Second)
 	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("idle SettingsPanel left FramePending true")
+	if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
+		t.Fatal("idle SettingsPanel left pending frames or timers")
 	}
 }
 
@@ -433,32 +444,34 @@ func TestSettingsPanelTintDragCancelDisableHideUnmountRestoresPreview(t *testing
 					Zoom:  1,
 				}
 				liveTint := initCase.tint
-				app := theme.NewAppearance(val.Theme)
-				mounted, disabled := true, false
+				model := ui.NewSignal(val)
+				app := ui.NewSignal(val.Theme)
+				mounted, disabled := ui.NewSignal(true), ui.NewSignal(false)
 				commits := 0
 
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					theme.Adopt(c, app)
-					if mounted {
-						appearance.SettingsPanel(c.Key("settings"), &state, val, appearance.SettingsOptions{
+				tt := testkit.New(t, func() {
+					theme.AdoptOptions(app)
+					ui.Show(mounted, func() {
+						appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
 							HidePreview:  true,
-							Disabled:     disabled,
+							DisabledFunc: disabled.Get,
 							ReduceMotion: true,
 							OnTintPreview: func(ti theme.Tint) {
 								liveTint = ti
 								p := val.Theme
 								p.Tint = ti
-								app = theme.NewAppearance(p)
+								app.Set(p)
 							},
 							OnTintCommit: func(ti theme.Tint) {
 								commits++
 								val.Theme.Tint = ti
 								liveTint = ti
-								app = theme.NewAppearance(val.Theme)
+								model.Set(val)
+								app.Set(val.Theme)
 							},
 						})
-					}
-				}, 900, 2600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+					})
+				}, testkit.WithSize(900, 2600), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 				tt.SetLocale("en")
 				tt.Frame()
 
@@ -471,8 +484,8 @@ func TestSettingsPanelTintDragCancelDisableHideUnmountRestoresPreview(t *testing
 				if initCase.tint.IsSet() {
 					startFrac = 0.25
 				}
-				tt.Press(tintSlider.Bounds.X+tintSlider.Bounds.W*startFrac, ty)
-				tt.Move(tintSlider.Bounds.X+tintSlider.Bounds.W*0.85, ty)
+				tt.Press(ui.Point{X: tintSlider.Bounds.X + tintSlider.Bounds.W*startFrac, Y: ty}, 0)
+				tt.MoveTo(ui.Point{X: tintSlider.Bounds.X + tintSlider.Bounds.W*0.85, Y: ty})
 				tt.Frame()
 				if liveTint == initCase.tint || commits != 0 {
 					t.Fatalf("drag did not update live preview: live=%+v init=%+v commits=%d", liveTint, initCase.tint, commits)
@@ -482,11 +495,11 @@ func TestSettingsPanelTintDragCancelDisableHideUnmountRestoresPreview(t *testing
 				case "cancel":
 					tt.CancelPress()
 				case "disable":
-					disabled = true
+					disabled.Set(true)
 				case "window-hide":
 					tt.SetWindowHidden(true)
 				case "unmount":
-					mounted = false
+					mounted.Set(false)
 				}
 				tt.Frame()
 				tt.Frame()
@@ -522,24 +535,26 @@ func TestSettingsPanelReadingSizeCancelHideUnmountRestoresAndResyncs(t *testing.
 					},
 					Zoom: 1,
 				}
-				app := theme.NewAppearance(val.Theme)
-				mounted, hidden := true, false
+				model := ui.NewSignal(val)
+				app := ui.NewSignal(val.Theme)
+				mounted, hidden := ui.NewSignal(true), ui.NewSignal(false)
 
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					theme.Adopt(c, app)
-					if mounted {
-						ui.Column(c).Hidden(hidden).Children(func() {
-							appearance.SettingsPanel(c.Key("settings"), &state, val, appearance.SettingsOptions{
+				tt := testkit.New(t, func() {
+					theme.AdoptOptions(app)
+					ui.Show(mounted, func() {
+						ui.Column().Hidden(hidden).Children(func() {
+							appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
 								HidePreview:  true,
 								ReduceMotion: true,
 								OnThemeChange: func(next theme.AppearanceOptions) {
 									val.Theme = next
-									app = theme.NewAppearance(val.Theme)
+									model.Set(val)
+									app.Set(val.Theme)
 								},
 							})
 						})
-					}
-				}, 900, 2600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+					})
+				}, testkit.WithSize(900, 2600), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 				tt.SetLocale("en")
 				tt.Frame()
 
@@ -548,8 +563,8 @@ func TestSettingsPanelReadingSizeCancelHideUnmountRestoresAndResyncs(t *testing.
 					t.Fatal("missing Reading font size slider")
 				}
 				y := rs.Bounds.Y + rs.Bounds.H/2
-				tt.Press(rs.Bounds.X+rs.Bounds.W*0.33, y)
-				tt.Move(rs.Bounds.X+rs.Bounds.W*0.85, y)
+				tt.Press(ui.Point{X: rs.Bounds.X + rs.Bounds.W*0.33, Y: y}, 0)
+				tt.MoveTo(ui.Point{X: rs.Bounds.X + rs.Bounds.W*0.85, Y: y})
 				if val.Theme.Typography.ReadingSize == start.opt {
 					t.Fatalf("drag did not preview new ReadingSize: got %.1f", val.Theme.Typography.ReadingSize)
 				}
@@ -558,11 +573,11 @@ func TestSettingsPanelReadingSizeCancelHideUnmountRestoresAndResyncs(t *testing.
 				case "cancel":
 					tt.CancelPress()
 				case "hide":
-					hidden = true
+					hidden.Set(true)
 				case "window-hide":
 					tt.SetWindowHidden(true)
 				case "unmount":
-					mounted = false
+					mounted.Set(false)
 				}
 				tt.Frame()
 				tt.Frame()
@@ -573,10 +588,11 @@ func TestSettingsPanelReadingSizeCancelHideUnmountRestoresAndResyncs(t *testing.
 				}
 
 				// Remount/show and verify subsequent external BaseSize & ReadingSize updates sync cleanly.
-				mounted, hidden = true, false
+				mounted.Set(true)
+				hidden.Set(false)
 				tt.SetWindowHidden(false)
 				tt.Frame()
-				tt.Release(rs.Bounds.X+rs.Bounds.W*0.85, y)
+				tt.Release(ui.Point{X: rs.Bounds.X + rs.Bounds.W*0.85, Y: y})
 				tt.Frame()
 				if val.Theme.Typography.ReadingSize != start.opt {
 					t.Fatalf("stale release overwrote restored ReadingSize: got %.1f want %.1f",
@@ -585,14 +601,16 @@ func TestSettingsPanelReadingSizeCancelHideUnmountRestoresAndResyncs(t *testing.
 
 				if start.opt == 0 {
 					val.Theme.Typography.BaseSize = 16
-					app = theme.NewAppearance(val.Theme)
+					model.Set(val)
+					app.Set(val.Theme)
 					tt.Frame()
 					if !tt.HasText("Follow UI (18 DIP)") {
 						t.Fatalf("external BaseSize update did not resync after %s: %v", cause, tt.Texts())
 					}
 				}
 				val.Theme.Typography.ReadingSize = 21
-				app = theme.NewAppearance(val.Theme)
+				model.Set(val)
+				app.Set(val.Theme)
 				tt.Frame()
 				if !tt.HasText("21 DIP") {
 					t.Fatalf("external ReadingSize update did not resync after %s: %v", cause, tt.Texts())
@@ -649,13 +667,14 @@ func TestSettingsPanelReadingSizeExternalThemeReplacementAbortsDrag(t *testing.T
 				Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark},
 				Zoom:  1,
 			}
-			app := theme.NewAppearance(val.Theme)
+			model := ui.NewSignal(val)
+			app := ui.NewSignal(val.Theme)
 			staleCallbacks := 0
 			watching := false
 
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				appearance.SettingsPanel(c.Key("settings"), &state, val, appearance.SettingsOptions{
+			tt := testkit.New(t, func() {
+				theme.AdoptOptions(app)
+				appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
 					HidePreview:  true,
 					ReduceMotion: true,
 					OnThemeChange: func(next theme.AppearanceOptions) {
@@ -663,10 +682,11 @@ func TestSettingsPanelReadingSizeExternalThemeReplacementAbortsDrag(t *testing.T
 							staleCallbacks++
 						}
 						val.Theme = next
-						app = theme.NewAppearance(val.Theme)
+						model.Set(val)
+						app.Set(val.Theme)
 					},
 				})
-			}, 900, 2600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(900, 2600), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 
@@ -675,8 +695,8 @@ func TestSettingsPanelReadingSizeExternalThemeReplacementAbortsDrag(t *testing.T
 				t.Fatal("missing Reading font size slider")
 			}
 			y := rs.Bounds.Y + rs.Bounds.H/2
-			tt.Press(rs.Bounds.X+rs.Bounds.W*0.33, y)
-			tt.Move(rs.Bounds.X+rs.Bounds.W*0.75, y)
+			tt.Press(ui.Point{X: rs.Bounds.X + rs.Bounds.W*0.33, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: rs.Bounds.X + rs.Bounds.W*0.75, Y: y})
 			tt.Frame()
 			if val.Theme.Typography.ReadingSize <= 16 {
 				t.Fatalf("expected active drag preview > 16, got %.1f", val.Theme.Typography.ReadingSize)
@@ -686,10 +706,11 @@ func TestSettingsPanelReadingSizeExternalThemeReplacementAbortsDrag(t *testing.T
 			want := tc.replace()
 			watching = true
 			val.Theme = want
-			app = theme.NewAppearance(want)
+			model.Set(val)
+			app.Set(want)
 			tt.Frame()
-			tt.Move(rs.Bounds.X+rs.Bounds.W*0.90, y)
-			tt.Release(rs.Bounds.X+rs.Bounds.W*0.90, y)
+			tt.MoveTo(ui.Point{X: rs.Bounds.X + rs.Bounds.W*0.90, Y: y})
+			tt.Release(ui.Point{X: rs.Bounds.X + rs.Bounds.W*0.90, Y: y})
 			tt.Frame()
 
 			if staleCallbacks != 0 {
@@ -728,18 +749,20 @@ func TestThemeModifiedCountCountsInactivePolarityPreset(t *testing.T) {
 		t.Fatalf("ThemeModifiedCount for OLED + both non-default presets = %d, want 3", got)
 	}
 
-	app := theme.NewAppearance(val.Theme)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		appearance.SettingsPanel(c.Key("settings"), &state, val, appearance.SettingsOptions{
+	model := ui.NewSignal(val)
+	app := ui.NewSignal(val.Theme)
+	tt := testkit.New(t, func() {
+		theme.AdoptOptions(app)
+		appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
 			HidePreview:  true,
 			ReduceMotion: true,
 			OnThemeChange: func(next theme.AppearanceOptions) {
 				val.Theme = next
-				app = theme.NewAppearance(val.Theme)
+				model.Set(val)
+				app.Set(val.Theme)
 			},
 		})
-	}, 900, 1800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(900, 1800), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -754,35 +777,37 @@ func TestThemeModifiedCountCountsInactivePolarityPreset(t *testing.T) {
 }
 
 func TestSettingsPanelAccentChoicesDeduplication(t *testing.T) {
-	c1 := ui.Hex("#2867A8")
-	c2 := ui.Hex("#2F7A52")
+	c1 := s.Hex("#2867a8")
+	c2 := s.Hex("#2f7a52")
 	state := appearance.NewSettingsState()
 	val := appearance.SettingsValue{
 		Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark},
 		Zoom:  1,
 	}
-	app := theme.NewAppearance(val.Theme)
+	model := ui.NewSignal(val)
+	app := ui.NewSignal(val.Theme)
 	custom := []appearance.AccentChoice{
-		{ID: "", Label: "Empty", Color: ui.Hex("#999999")},
-		{ID: "   ", Label: "Blank", Color: ui.Hex("#888888")},
+		{ID: "", Label: "Empty", Color: s.Hex("#999999")},
+		{ID: "   ", Label: "Blank", Color: s.Hex("#888888")},
 		{ID: "follow", Label: "Ocean", Color: c1},
-		{ID: "follow", Label: "DupID", Color: ui.Hex("#B83358")},
+		{ID: "follow", Label: "DupID", Color: s.Hex("#b83358")},
 		{ID: "ocean-copy", Label: "DupColor", Color: c1},
 		{ID: "forest", Label: "Forest", Color: c2},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		appearance.SettingsPanel(c.Key("settings"), &state, val, appearance.SettingsOptions{
+	tt := testkit.New(t, func() {
+		theme.AdoptOptions(app)
+		appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
 			HidePreview:  true,
 			ReduceMotion: true,
 			Accents:      custom,
 			OnThemeChange: func(next theme.AppearanceOptions) {
 				val.Theme = next
-				app = theme.NewAppearance(val.Theme)
+				model.Set(val)
+				app.Set(val.Theme)
 			},
 		})
-	}, 900, 1800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(900, 1800), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -817,15 +842,17 @@ func TestExportedLabelAndAccentHelpers(t *testing.T) {
 		accents              []appearance.AccentChoice
 		summary              string
 	)
-	tt := ui.NewTester(func(c *ui.Context) {
-		info := theme.PresetsFor(theme.AppearanceLight)[0]
-		lightMoon = appearance.PresetLabel(c, info)
-		lightDesc = appearance.PresetDescription(c, info)
-		accents = appearance.DefaultAccents(c)
-		summary = appearance.ContextSummary(c, appearance.SettingsValue{
-			Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark},
+	tt := testkit.New(t, func() {
+		ui.Effect(func() {
+			info := theme.PresetsFor(theme.AppearanceLight)[0]
+			lightMoon = appearance.PresetLabel(info)
+			lightDesc = appearance.PresetDescription(info)
+			accents = appearance.DefaultAccents()
+			summary = appearance.ContextSummary(appearance.SettingsValue{
+				Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark},
+			})
 		})
-	}, 200, 100)
+	}, testkit.WithSize(200, 100))
 	tt.SetLocale("en")
 	tt.Frame()
 	if lightMoon != "Warm Stone" || lightDesc == "" {
@@ -863,17 +890,18 @@ func TestSettingsPanelBoundedShortWindowScrollsCollapsedAndExpanded(t *testing.T
 				Zoom:         1,
 				ReadingWidth: appearance.ReadingWidthRegular,
 			}
-			app := theme.NewAppearance(val.Theme)
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(12).Background(theme.TokensOf(c).Surface.Canvas).Children(func() {
-					appearance.SettingsPanel(c.Key("settings"), &state, val, appearance.SettingsOptions{
+			model := ui.NewSignal(val)
+			app := ui.NewSignal(val.Theme)
+			tt := testkit.New(t, func() {
+				theme.AdoptOptions(app)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Background(s.Palette.Background)).Children(func() {
+					appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
 						ViewportHeight: tc.viewportH,
 						FillHeight:     tc.fillHeight,
 						ReduceMotion:   true,
 					})
 				})
-			}, 900, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(900, 520), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 
@@ -881,13 +909,20 @@ func TestSettingsPanelBoundedShortWindowScrollsCollapsedAndExpanded(t *testing.T
 			if _, ok := tt.AccessByRole(ui.RoleButton, "Show"); !ok {
 				t.Fatal("collapsed bounded SettingsPanel missing Show button")
 			}
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
-				t.Fatal("collapsed bounded SettingsPanel must hide Pin toggle")
+			const autoPin = "Preview scrolls in this window. Turn off automatic pinning"
+			assertNoPin := func() {
+				t.Helper()
+				for _, name := range []string{"Unpin preview", "Pin preview", autoPin} {
+					if _, ok := tt.AccessByRole(ui.RoleButton, name); ok {
+						t.Fatalf("collapsed bounded SettingsPanel shows %q", name)
+					}
+				}
 			}
+			assertNoPin()
 			scrollToBottom := func(phase string) {
 				t.Helper()
 				for range 20 {
-					tt.Wheel(450, 340, 0, 260)
+					tt.Wheel(ui.Point{X: 450, Y: 340}, 0, 260, false, 0)
 				}
 				tt.Frame()
 				last, ok := tt.Find("Background saving & hover rhythm")
@@ -896,36 +931,34 @@ func TestSettingsPanelBoundedShortWindowScrollsCollapsedAndExpanded(t *testing.T
 				}
 				if last.Y+last.H > 520 || last.Y < 0 {
 					t.Fatalf("%s: bottom setting unreachable inside 520 DIP window: bounds=%+v scrollY=%.1f",
-						phase, last, state.PreviewScroll.Y)
+						phase, last, state.PreviewScroll.Y())
 				}
-				if state.PreviewScroll.Y <= 0 {
-					t.Fatalf("%s: expected non-zero scroll offset, got %.1f", phase, state.PreviewScroll.Y)
+				if state.PreviewScroll.Y() <= 0 {
+					t.Fatalf("%s: expected non-zero scroll offset, got %.1f", phase, state.PreviewScroll.Y())
 				}
 			}
 			scrollToBottom("initial-collapsed")
 
 			// Scroll back to top, expand preview -> Pin appears and scrolling still reaches the last row.
-			state.PreviewScroll.Y = 0
+			state.PreviewScroll.ScrollTo(0, 0)
 			tt.Frame()
 			clickRole(t, tt, ui.RoleButton, "Show")
-			if !state.PreviewExpanded || !tt.HasText("Inspect tokens") {
+			if !state.PreviewExpanded.Peek() || !tt.HasText("Inspect tokens") {
 				t.Fatal("Show did not expand live preview in short window")
 			}
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); !ok {
-				t.Fatal("expanded bounded SettingsPanel missing Unpin preview toggle")
+			if pin := tt.MustAccessByRole(ui.RoleButton, autoPin); pin.Checked || !state.PreviewPinned.Peek() {
+				t.Fatalf("short panel must flow without changing the pin preference: %+v", pin)
 			}
 			scrollToBottom("expanded")
 
 			// Collapse preview again -> Pin disappears, Show returns, and bottom row remains scrollable.
-			state.PreviewScroll.Y = 0
+			state.PreviewScroll.ScrollTo(0, 0)
 			tt.Frame()
 			clickRole(t, tt, ui.RoleButton, "Hide")
-			if state.PreviewExpanded {
+			if state.PreviewExpanded.Peek() {
 				t.Fatal("Hide did not collapse preview")
 			}
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
-				t.Fatal("re-collapsed SettingsPanel must hide Pin toggle")
-			}
+			assertNoPin()
 			if _, ok := tt.AccessByRole(ui.RoleButton, "Show"); !ok {
 				t.Fatal("re-collapsed SettingsPanel missing Show button")
 			}

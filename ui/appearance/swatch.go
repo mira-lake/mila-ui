@@ -1,185 +1,147 @@
 package appearance
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type swatchCacheKey struct {
-	radius       theme.RadiusStyle
-	accent       ui.Color
-	highContrast bool
-}
-
-type presetSwatch struct {
-	canvas                ui.Color
-	base                  ui.Color
-	subtle                ui.Color
-	raised                ui.Color
-	borderSubtle          ui.Color
-	borderBase            ui.Color
-	borderHairline        ui.Color
-	selectionSurfaceHover ui.Color
-	selectionBorder       ui.Color
-	textPrimary           ui.Color
-	textMuted             ui.Color
-	actionPrimary         ui.Color
-	brandPrimary          ui.Color
-	statusInfoSurface     ui.Color
-	statusInfoBorder      ui.Color
-	cardRadius            float32
-	smallRadius           float32
-	microRadius           float32
-	strokeElevation       bool
-}
-
-// swatch computes and caches non-live candidate tokens without *ui.Context in
-// scope. Tint is deliberately excluded from swatchCacheKey so live tint drags
-// never invalidate mode or preset miniatures.
-func (s *ThemePickerState) swatch(opts theme.AppearanceOptions, mode theme.AppearanceMode, id theme.PresetID) presetSwatch {
-	mode = normalizeMode(mode)
-	key := swatchCacheKey{
-		radius:       opts.Radius,
-		accent:       opts.Accent,
-		highContrast: opts.HighContrast,
-	}
-	if !s.swatchCacheReady || s.swatchCacheKey != key || s.swatches == nil {
-		s.swatchCacheKey = key
-		s.swatchCacheReady = true
-		s.swatches = make(map[string]presetSwatch, 9)
-	}
-	cacheID := string(mode) + ":" + presetOptionID(id)
-	if sw, ok := s.swatches[cacheID]; ok {
-		return sw
-	}
-	candidate := theme.AppearanceOptions{
-		Mode:         mode,
-		Radius:       opts.Radius,
-		Accent:       opts.Accent,
-		HighContrast: opts.HighContrast,
-	}
-	switch mode {
-	case theme.AppearanceLight:
-		candidate.LightPreset = id
-	case theme.AppearanceDark:
-		candidate.DarkPreset = id
-	}
-	tok := theme.NewAppearance(candidate).Tokens()
-	sw := presetSwatch{
-		canvas:                tok.Surface.Canvas,
-		base:                  tok.Surface.Base,
-		subtle:                tok.Surface.Subtle,
-		raised:                tok.Surface.Raised,
-		borderSubtle:          tok.Border.Subtle,
-		borderBase:            tok.Border.Base,
-		borderHairline:        tok.Border.Hairline,
-		selectionSurfaceHover: tok.Selection.SurfaceHover,
-		selectionBorder:       tok.Selection.Border,
-		textPrimary:           tok.Text.Primary,
-		textMuted:             tok.Text.Muted,
-		actionPrimary:         tok.Action.Primary,
-		brandPrimary:          tok.Brand.Primary,
-		statusInfoSurface:     tok.Status.Info.Surface,
-		statusInfoBorder:      tok.Status.Info.Border,
-		cardRadius:            tok.Radius.Card,
-		smallRadius:           min(tok.Radius.Small, float32(4)),
-		microRadius:           tok.Radius.Micro,
-		strokeElevation:       tok.Traits.StrokeElevation,
-	}
-	s.swatches[cacheID] = sw
-	return sw
-}
-
-func renderModeMiniature(c *ui.Context, sw presetSwatch) {
-	ui.Row(c).FillWidth().Height(92).Radius(sw.cardRadius).Clip().
-		Border(theme.BorderWidthBase, sw.borderSubtle).Background(sw.canvas).Children(func() {
-		sidebar := ui.Column(c).WidthPercent(28).HeightPercent(100).Padding(8, 6).Gap(5).Background(sw.base)
-		if sw.strokeElevation {
-			sidebar.Border(theme.BorderWidthBase, sw.borderSubtle).BorderWidth(0, 1, 0, 0)
-		} else {
-			sidebar.Border(theme.BorderWidthBase, sw.borderHairline).BorderWidth(0, 1, 0, 0)
+// An empty option ID follows the mode's remembered preset. A tint drag
+// changes neither the candidate key nor the painted miniature.
+func candidateTokens(value ui.Reader[theme.AppearanceOptions], mode theme.AppearanceMode, optionID string) *ui.Memo[theme.AppearanceOptions] {
+	c := ui.Current()
+	return ui.NewMemo(func() theme.AppearanceOptions {
+		v := value.Get()
+		candidate := theme.AppearanceOptions{Mode: mode, Radius: v.Radius, Accent: v.Accent, HighContrast: v.HighContrast || c.Preferences().HighContrast}
+		id := activePresetID(v, mode)
+		if optionID != "" {
+			id = presetFromOptionID(optionID)
 		}
-		sidebar.Children(func() {
-			ui.Row(c).FillWidth().Gap(3).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(2, 8).Radius(theme.RadiusPill).Background(sw.brandPrimary).Shrink(0)
-				ui.Box(c).WidthPercent(64).Height(4).Radius(sw.microRadius).Background(sw.textMuted)
-			})
-			active := ui.Row(c).FillWidth().Height(11).Padding(0, 4).Radius(sw.smallRadius).AlignItems(ui.Center)
-			if sw.strokeElevation {
-				active.Border(theme.BorderWidthBase, sw.selectionBorder)
-			} else {
-				active.Background(sw.selectionSurfaceHover)
-			}
-			active.Children(func() {
-				ui.Box(c).WidthPercent(70).Height(3).Radius(theme.RadiusPill).Background(sw.textPrimary)
-			})
-			ui.Box(c).WidthPercent(74).Height(4).Radius(sw.microRadius).Background(sw.borderBase)
-			ui.Box(c).WidthPercent(56).Height(4).Radius(sw.microRadius).Background(sw.borderSubtle)
-		})
-
-		ui.Column(c).Grow(1).MinWidth(0).Padding(9, 10).Gap(6).Justify(ui.SpaceBetween).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(4).Children(func() {
-				ui.Box(c).WidthPercent(54).Height(5).Radius(sw.microRadius).Background(sw.textPrimary)
-				ui.Box(c).Size(18, 7).Radius(theme.RadiusPill).Background(sw.statusInfoSurface).
-					Border(theme.BorderWidthBase, sw.statusInfoBorder).Shrink(0)
-			})
-			ui.Column(c).FillWidth().Padding(6, 7).Gap(4).Radius(sw.smallRadius).
-				Background(sw.raised).Border(theme.BorderWidthBase, sw.borderHairline).Children(func() {
-				ui.Box(c).WidthPercent(86).Height(4).Radius(sw.microRadius).Background(sw.textMuted)
-				ui.Box(c).WidthPercent(62).Height(3).Radius(sw.microRadius).Background(sw.borderBase)
-			})
-			ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(30, 12).Radius(sw.smallRadius).Background(sw.actionPrimary)
-				ui.Box(c).Size(22, 12).Radius(sw.smallRadius).Background(sw.subtle).
-					Border(theme.BorderWidthBase, sw.borderSubtle)
-			})
-		})
+		switch mode {
+		case theme.AppearanceLight:
+			candidate.LightPreset = id
+		case theme.AppearanceDark:
+			candidate.DarkPreset = id
+		}
+		return candidate
 	})
 }
 
-func renderPresetSwatchTile(c *ui.Context, sw presetSwatch) {
-	ui.Box(c).FillWidth().Height(40).Radius(sw.smallRadius).Clip().
-		Background(sw.canvas).Border(theme.BorderWidthBase, sw.borderSubtle).
-		AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+func elementDirection(el ui.Element) *ui.Memo[ui.Direction] {
+	c := ui.Current()
+	return ui.NewMemo(func() ui.Direction {
+		d := c.Direction()
+		if el.Valid() {
+			el.Children(func() { d = ui.Untrack(c.Direction) })
+		}
+		return d
+	})
+}
+
+func illustration(height float32, candidate *ui.Memo[theme.AppearanceOptions], paint func(*ui.Painter, ui.Rect, *theme.Tokens, bool)) {
+	el := ui.Box().Style(s.Width(s.Fill), s.Height(height), s.Overflow(s.Clip)).AccessHidden(true)
+	dir := elementDirection(el)
+	ui.Watch(candidate.Get, func(_, _ theme.AppearanceOptions) { el.Repaint() })
+	ui.Watch(dir.Get, func(_, _ ui.Direction) { el.Repaint() })
+	var last theme.AppearanceOptions
+	var tokens *theme.Tokens
+	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}
+		opts := candidate.Peek()
+		opts.Accent = p.Theme().Resolve(opts.Accent)
+		if tokens == nil || opts != last {
+			last = opts
+			tokens = theme.ResolveOptions(opts, false)
+		}
+		paint(p, r, tokens, dir.Peek() == ui.RightToLeft)
+	})
+}
+
+// The miniature is a single noninteractive drawing. Mirror its internal
+// geometry as a unit so the sidebar stays on the reading-start edge.
+func renderModeMiniature(candidate *ui.Memo[theme.AppearanceOptions]) {
+	illustration(92, candidate, func(p *ui.Painter, r ui.Rect, t *theme.Tokens, rtl bool) {
+		radius := min(t.Radius.Small, 4)
+		micro := t.Radius.Micro
+		rect := func(x, y, w, h float32) ui.Rect {
+			if rtl {
+				x = r.W - x - w
+			}
+			return ui.Rect{X: r.X + x, Y: r.Y + y, W: max(0, w), H: h}
+		}
+		p.Fill(r, t.Surface.Canvas, t.Radius.Card)
+		side := r.W * 0.28
+		line := t.Border.Hairline
+		if t.Traits.StrokeElevation {
+			line = t.Border.Subtle
+		}
+		p.Clip(r, t.Radius.Card, func() {
+			p.Fill(rect(0, 0, side, r.H), t.Surface.Base, 0)
+			p.Fill(rect(side-1, 0, 1, r.H), line, 0)
+			w := max(0, side-13)
+			p.Fill(rect(6, 8, 2, 8), t.Brand.Primary, theme.RadiusPill)
+			p.Fill(rect(11, 10, w*.64, 4), t.Text.Muted, micro)
+			active := rect(6, 21, w, 11)
+			if t.Traits.StrokeElevation {
+				p.Border(active, t.Selection.Border, theme.BorderWidthBase, radius)
+			} else {
+				p.Fill(active, t.Selection.SurfaceHover, radius)
+			}
+			p.Fill(rect(10, 25, (w-8)*.7, 3), t.Text.Primary, theme.RadiusPill)
+			p.Fill(rect(6, 37, w*.74, 4), t.Border.Base, micro)
+			p.Fill(rect(6, 46, w*.56, 4), t.Border.Subtle, micro)
+
+			x := side + 10
+			w = max(0, r.W-x-10)
+			p.Fill(rect(x, 10, w*.54, 5), t.Text.Primary, micro)
+			pill := rect(x+w-18, 9, 18, 7)
+			p.Fill(pill, t.Status.Info.Surface, theme.RadiusPill)
+			p.Border(pill, t.Status.Info.Border, theme.BorderWidthBase, theme.RadiusPill)
+			card := rect(x, 32, w, 25)
+			p.Fill(card, t.Surface.Raised, radius)
+			p.Border(card, t.Border.Hairline, theme.BorderWidthBase, radius)
+			p.Fill(rect(x+7, 38, (w-14)*.86, 4), t.Text.Muted, micro)
+			p.Fill(rect(x+7, 46, (w-14)*.62, 3), t.Border.Base, micro)
+			p.Fill(rect(x, 71, 30, 12), t.Action.Primary, radius)
+			p.Fill(rect(x+35, 71, 22, 12), t.Surface.Subtle, radius)
+			p.Border(rect(x+35, 71, 22, 12), t.Border.Subtle, theme.BorderWidthBase, radius)
+		})
+		p.Border(r, t.Border.Subtle, theme.BorderWidthBase, t.Radius.Card)
+	})
+}
+
+func renderPresetSwatchTile(candidate *ui.Memo[theme.AppearanceOptions]) {
+	illustration(40, candidate, func(p *ui.Painter, r ui.Rect, t *theme.Tokens, rtl bool) {
+		rad := min(t.Radius.Small, 4)
+		p.Fill(r, t.Surface.Canvas, rad)
+		p.Border(r, t.Border.Subtle, theme.BorderWidthBase, rad)
+		x := func(offset, w float32) float32 {
+			if rtl {
+				return r.X + r.W - offset - w
+			}
+			return r.X + offset
+		}
 		cy := r.Y + r.H/2
-		// Paired tactile color orbs on the left: raised surface, primary action, brand accent dot.
-		cx1 := r.X + 18
-		cx2 := cx1 + 12
-		cx3 := cx2 + 10
-		cy3 := cy + 4
-
-		fillCircle(p, cx1, cy, 9, sw.raised)
-		strokeCircle(p, cx1, cy, 9, sw.borderBase, theme.BorderWidthBase)
-
-		fillCircle(p, cx2, cy, 10, sw.canvas)
-		fillCircle(p, cx2, cy, 9, sw.actionPrimary)
-
-		fillCircle(p, cx3, cy3, 6, sw.canvas)
-		fillCircle(p, cx3, cy3, 5, sw.brandPrimary)
-
-		// Subtle contrast bars on the right.
-		barX := max(cx3+12, r.X+r.W*0.50)
-		avail := r.X + r.W - 10 - barX
-		if avail >= 18 {
-			p.Fill(ui.Rect{X: barX, Y: cy - 5, W: avail * 0.84, H: 4}, sw.textPrimary, 2)
-			p.Fill(ui.Rect{X: barX, Y: cy + 2, W: avail * 0.56, H: 3}, sw.textMuted, 1.5)
+		fillCircle(p, x(18, 0), cy, 9, t.Surface.Raised)
+		strokeCircle(p, x(18, 0), cy, 9, t.Border.Base, theme.BorderWidthBase)
+		fillCircle(p, x(30, 0), cy, 10, t.Surface.Canvas)
+		fillCircle(p, x(30, 0), cy, 9, t.Action.Primary)
+		fillCircle(p, x(40, 0), cy+4, 6, t.Surface.Canvas)
+		fillCircle(p, x(40, 0), cy+4, 5, t.Brand.Primary)
+		bar := max(52, r.W*.5)
+		if avail := r.W - 10 - bar; avail >= 18 {
+			p.Fill(ui.Rect{X: x(bar, avail*.84), Y: cy - 5, W: avail * .84, H: 4}, t.Text.Primary, 2)
+			p.Fill(ui.Rect{X: x(bar, avail*.56), Y: cy + 2, W: avail * .56, H: 3}, t.Text.Muted, 1.5)
 		}
 	})
 }
 
-func fillCircle(p *ui.Painter, cx, cy, rad float32, color ui.Color) {
-	if rad <= 0 || color.A == 0 {
-		return
-	}
+func fillCircle(p *ui.Painter, cx, cy, rad float32, color s.Color) {
 	p.Fill(ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}, color, rad)
 }
 
-func strokeCircle(p *ui.Painter, cx, cy, rad float32, color ui.Color, width float32) {
-	if rad <= 0 || width <= 0 || color.A == 0 {
-		return
-	}
-	p.Stroke(ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}, color, rad, width)
+func strokeCircle(p *ui.Painter, cx, cy, rad float32, color s.Color, width float32) {
+	p.Border(ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}, color, width, rad)
 }

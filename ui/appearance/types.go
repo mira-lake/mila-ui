@@ -1,16 +1,13 @@
 package appearance
 
 import (
-	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
-	"github.com/mira-lake/mila-ui/ui/colorpicker"
-	uimarkdown "github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -32,7 +29,7 @@ const (
 type AccentChoice struct {
 	ID    string
 	Label string
-	Color ui.Color
+	Color s.Color
 }
 
 // FontChoice describes one selectable font family entry for UI or code pickers.
@@ -42,34 +39,49 @@ type FontChoice struct {
 	Family string
 }
 
-// ThemePickerState retains disclosure, live-preview sub-widget state, and the
-// candidate token swatch cache for one mounted ThemePicker. Zero value is ready
-// to use with PreviewExpanded set to false (collapsed by default). It owns no
-// background handles or timers and requires no Close call.
+// ThemePickerState retains the disclosures of one picker. Its zero value
+// starts collapsed. Retain one state per view and window.
 type ThemePickerState struct {
-	// PreviewExpanded controls whether the Layer 3 live workbench preview is open.
-	PreviewExpanded bool
+	PreviewExpanded *ui.Signal[bool]
 
-	previewToolExpanded bool
-	previewMarkdown     *uimarkdown.State
-	swatchCacheReady    bool
-	swatchCacheKey      swatchCacheKey
-	swatches            map[string]presetSwatch
+	toolExpanded *ui.Signal[bool]
 }
 
-// ThemePickerOptions configures the three-tier progressive-disclosure theme
-// selector. All labels default to localized Mila UI copy when left empty.
+func (st *ThemePickerState) init() {
+	if st.PreviewExpanded == nil {
+		st.PreviewExpanded = ui.NewSignal(false)
+	}
+	if st.toolExpanded == nil {
+		st.toolExpanded = ui.NewSignal(false)
+	}
+}
+
+// ThemePickerOptions configures the mode, preset and workbench tiers.
+// A non-nil Func overrides the corresponding static option. ValueFunc and
+// StateFunc select the active source and state by identity. Return stable
+// reader pointers (signals or memos) until changing sources.
 type ThemePickerOptions struct {
-	Label          string
-	PresetLabel    string
-	HidePreview    bool
-	AvailableWidth float32
-	CodeStyle      codeblock.CodeStyle
-	ReadingWidth   ReadingWidth
-	Motion         motion.Policy
-	Disabled       bool
-	ReduceMotion   bool
-	OnChange       func(theme.AppearanceOptions)
+	ValueFunc          func() ui.Reader[theme.AppearanceOptions]
+	StateFunc          func() *ThemePickerState
+	Label              string
+	LabelFunc          func() string
+	PresetLabel        string
+	PresetLabelFunc    func() string
+	HidePreview        bool
+	HidePreviewFunc    func() bool
+	AvailableWidth     float32
+	AvailableWidthFunc func() float32
+	CodeStyle          codeblock.CodeStyle
+	CodeStyleFunc      func() codeblock.CodeStyle
+	ReadingWidth       ReadingWidth
+	ReadingWidthFunc   func() ReadingWidth
+	Motion             motion.Policy
+	MotionFunc         func() motion.Policy
+	Disabled           bool
+	DisabledFunc       func() bool
+	ReduceMotion       bool
+	ReduceMotionFunc   func() bool
+	OnChange           func(theme.AppearanceOptions)
 }
 
 // SettingsValue holds the caller-owned committed snapshot rendered by
@@ -87,123 +99,100 @@ type SettingsValue struct {
 	TooltipDelay time.Duration
 }
 
-// SettingsState retains ephemeral disclosure, scroll, slider-edit, color-picker,
-// and custom-font draft state for one mounted SettingsPanel. Retain one value
-// per logical view and window. PreviewExpanded starts false (collapsed); on a
-// zero-initialized value, PreviewPinned initializes to true on first render.
-// Use NewSettingsState when pre-configuring PreviewPinned before the first build.
-// It owns no background handles or timers and requires no Close call.
+// SettingsState retains disclosure, scroll and draft state for one panel.
+// The zero value starts collapsed with pinning enabled. Use NewSettingsState
+// to set initial preferences before mounting. Keep one state per view and window.
 type SettingsState struct {
 	Theme                  ThemePickerState
-	PreviewExpanded        bool
-	PreviewPinned          bool
-	PreviewScroll          ui.ScrollState
-	ContrastOpen           bool
-	AdvancedTypographyOpen bool
-	MotionAdvancedOpen     bool
-	CustomAccent           ui.Color
+	PreviewExpanded        *ui.Signal[bool]
+	PreviewPinned          *ui.Signal[bool]
+	PreviewScroll          *ui.ScrollState
+	ContrastOpen           *ui.Signal[bool]
+	AdvancedTypographyOpen *ui.Signal[bool]
+	MotionAdvancedOpen     *ui.Signal[bool]
+	CustomAccent           *ui.Signal[s.Color]
 
-	initialized           bool
-	tintCommitted         theme.Tint
-	tintEdit              settings.SliderEdit
-	readingSizeEdit       settings.SliderEdit
-	readingSizeVal        float64
-	readingDragging       bool
-	readingSawPreview     bool
-	readingInit           bool
-	readingDragGen        uint64
-	readingDragBase       theme.AppearanceOptions
-	readingStartOpt       float32
-	readingLastPreview    float32
-	lastReadingBase       float32
-	lastReadingOpt        float32
-	accentPicker          colorpicker.State
-	readingFontSynced     bool
-	lastSharedReadingFont string
-	readingFontCustom     bool
-	customReadingFont     string
+	reset *ui.Signal[uint64]
 }
 
-// NewSettingsState returns an initialized SettingsState with the live preview
-// collapsed and pinned preference enabled so callers may adjust PreviewPinned
-// before the first render.
+// NewSettingsState initializes the panel with the preview collapsed and pinned.
 func NewSettingsState() SettingsState {
-	return SettingsState{
-		PreviewPinned: true,
-		initialized:   true,
+	var st SettingsState
+	st.init()
+	return st
+}
+
+func (st *SettingsState) init() {
+	st.Theme.init()
+	if st.PreviewExpanded == nil {
+		st.PreviewExpanded = ui.NewSignal(false)
+	}
+	if st.PreviewPinned == nil {
+		st.PreviewPinned = ui.NewSignal(true)
+	}
+	if st.PreviewScroll == nil {
+		st.PreviewScroll = ui.NewScrollState()
+	}
+	if st.ContrastOpen == nil {
+		st.ContrastOpen = ui.NewSignal(false)
+	}
+	if st.AdvancedTypographyOpen == nil {
+		st.AdvancedTypographyOpen = ui.NewSignal(false)
+	}
+	if st.MotionAdvancedOpen == nil {
+		st.MotionAdvancedOpen = ui.NewSignal(false)
+	}
+	if st.CustomAccent == nil {
+		st.CustomAccent = ui.NewSignal(curatedAccentSeeds[0].color)
+	}
+	if st.reset == nil {
+		st.reset = ui.NewSignal(uint64(0))
 	}
 }
 
-func (s *SettingsState) ensureInit(fallbackAccent ui.Color) {
-	if !s.initialized {
-		s.initialized = true
-		s.PreviewPinned = true
-	}
-	if s.CustomAccent.A == 0 {
-		if len(curatedAccentSeeds) > 0 {
-			s.CustomAccent = curatedAccentSeeds[0].color
-		} else {
-			s.CustomAccent = fallbackAccent
-		}
+// ResetDrafts retires in-progress edits without changing disclosure, scroll,
+// or committed values. Call it in the host's reset handler.
+func (st *SettingsState) ResetDrafts() {
+	if st != nil && st.reset != nil {
+		st.reset.Set(st.reset.Peek() + 1)
 	}
 }
 
-// ResetDrafts clears transient slider-drag and custom reading font draft fields
-// without discarding disclosure or scroll state. Call when host state resets
-// externally (for example after restoring all defaults).
-func (s *SettingsState) ResetDrafts() {
-	if s == nil {
-		return
-	}
-	abortReadingSizeDrag(s)
-	s.readingFontCustom = false
-	s.customReadingFont = ""
-	s.lastSharedReadingFont = ""
-	s.readingFontSynced = true
-}
-
-func (s *SettingsState) syncReadingFontState(shared string) string {
-	isFollow := shared == ""
-	isSerif := !isFollow && strings.EqualFold(fontStackLead(shared), "Georgia")
-	if !s.readingFontSynced || shared != s.lastSharedReadingFont {
-		s.readingFontSynced = true
-		s.lastSharedReadingFont = shared
-		if isFollow || isSerif {
-			s.readingFontCustom = false
-		} else {
-			s.readingFontCustom = true
-			s.customReadingFont = shared
-		}
-	}
-	switch {
-	case s.readingFontCustom:
-		return "custom"
-	case isFollow:
-		return "follow"
-	case isSerif:
-		return "serif"
-	default:
-		return "custom"
-	}
-}
-
-// SettingsOptions configures SettingsPanel presentation, optional font/accent
-// catalogs, and host change callbacks.
+// SettingsOptions configures the panel, catalogs and host change callbacks.
+// A non-nil Func overrides the corresponding static option. StateFunc and
+// ValueFunc select the state and source by identity. Return stable reader
+// pointers (signals or memos) until switching sources.
 type SettingsOptions struct {
+	ValueFunc            func() ui.Reader[SettingsValue]
+	StateFunc            func() *SettingsState
 	Title                string
+	TitleFunc            func() string
 	Description          string
+	DescriptionFunc      func() string
 	MaxWidth             float32
+	MaxWidthFunc         func() float32
 	ViewportHeight       float32
+	ViewportHeightFunc   func() float32
 	FillHeight           bool
+	FillHeightFunc       func() bool
 	AvailableWidth       float32
+	AvailableWidthFunc   func() float32
 	HidePreview          bool
+	HidePreviewFunc      func() bool
 	HideHeader           bool
+	HideHeaderFunc       func() bool
 	HostUIFont           string
+	HostUIFontFunc       func() string
 	Accents              []AccentChoice
+	AccentsFunc          func() []AccentChoice
 	UIFonts              []FontChoice
+	UIFontsFunc          func() []FontChoice
 	MonoFonts            []FontChoice
+	MonoFontsFunc        func() []FontChoice
 	Disabled             bool
+	DisabledFunc         func() bool
 	ReduceMotion         bool
+	ReduceMotionFunc     func() bool
 	OnThemeChange        func(theme.AppearanceOptions)
 	OnTintPreview        func(theme.Tint)
 	OnTintCommit         func(theme.Tint)
@@ -215,67 +204,79 @@ type SettingsOptions struct {
 	OnResetAll           func()
 }
 
-// PresetLabel returns the localized display name for info in the context's locale.
-func PresetLabel(c *ui.Context, info theme.PresetInfo) string {
+// PresetLabel returns the localized display name for info in the current window's locale.
+func PresetLabel(info theme.PresetInfo) string {
+	return messages(i18n.ResolveLocale()).presetLabel(info)
+}
+
+func (m messages) presetLabel(info theme.PresetInfo) string {
 	if info.Mode == theme.AppearanceBlack {
-		return i18n.Text(c, "appearancePresetOLED", nil)
+		return m.text("appearancePresetOLED")
 	}
 	switch info.ID {
 	case theme.PresetPaperSlate:
-		return i18n.Text(c, "appearancePresetPaperSlate", nil)
+		return m.text("appearancePresetPaperSlate")
 	case theme.PresetMistSlate:
-		return i18n.Text(c, "appearancePresetMistSlate", nil)
+		return m.text("appearancePresetMistSlate")
 	case theme.PresetPaperInk:
-		return i18n.Text(c, "appearancePresetPaperInk", nil)
+		return m.text("appearancePresetPaperInk")
 	case theme.PresetQuietNoir:
-		return i18n.Text(c, "appearancePresetQuietNoir", nil)
+		return m.text("appearancePresetQuietNoir")
 	case theme.PresetGraphiteEmber:
-		return i18n.Text(c, "appearancePresetGraphiteEmber", nil)
+		return m.text("appearancePresetGraphiteEmber")
 	case theme.PresetMidnightSlate:
-		return i18n.Text(c, "appearancePresetMidnightSlate", nil)
+		return m.text("appearancePresetMidnightSlate")
 	default:
 		if info.Mode == theme.AppearanceDark {
-			return i18n.Text(c, "appearancePresetMoonDark", nil)
+			return m.text("appearancePresetMoonDark")
 		}
-		return i18n.Text(c, "appearancePresetMoonLight", nil)
+		return m.text("appearancePresetMoonLight")
 	}
 }
 
 // PresetDescription returns the localized short description for info in the
 // context's locale.
-func PresetDescription(c *ui.Context, info theme.PresetInfo) string {
+func PresetDescription(info theme.PresetInfo) string {
+	return messages(i18n.ResolveLocale()).presetDescription(info)
+}
+
+func (m messages) presetDescription(info theme.PresetInfo) string {
 	if info.Mode == theme.AppearanceBlack {
-		return i18n.Text(c, "appearancePresetOLEDDesc", nil)
+		return m.text("appearancePresetOLEDDesc")
 	}
 	switch info.ID {
 	case theme.PresetPaperSlate:
-		return i18n.Text(c, "appearancePresetPaperSlateDesc", nil)
+		return m.text("appearancePresetPaperSlateDesc")
 	case theme.PresetMistSlate:
-		return i18n.Text(c, "appearancePresetMistSlateDesc", nil)
+		return m.text("appearancePresetMistSlateDesc")
 	case theme.PresetPaperInk:
-		return i18n.Text(c, "appearancePresetPaperInkDesc", nil)
+		return m.text("appearancePresetPaperInkDesc")
 	case theme.PresetQuietNoir:
-		return i18n.Text(c, "appearancePresetQuietNoirDesc", nil)
+		return m.text("appearancePresetQuietNoirDesc")
 	case theme.PresetGraphiteEmber:
-		return i18n.Text(c, "appearancePresetGraphiteEmberDesc", nil)
+		return m.text("appearancePresetGraphiteEmberDesc")
 	case theme.PresetMidnightSlate:
-		return i18n.Text(c, "appearancePresetMidnightSlateDesc", nil)
+		return m.text("appearancePresetMidnightSlateDesc")
 	default:
 		if info.Mode == theme.AppearanceDark {
-			return i18n.Text(c, "appearancePresetMoonDarkDesc", nil)
+			return m.text("appearancePresetMoonDarkDesc")
 		}
-		return i18n.Text(c, "appearancePresetMoonLightDesc", nil)
+		return m.text("appearancePresetMoonLightDesc")
 	}
 }
 
 // DefaultAccents returns the six curated accent choices with localized display
 // labels in display order.
-func DefaultAccents(c *ui.Context) []AccentChoice {
+func DefaultAccents() []AccentChoice {
+	return messages(i18n.ResolveLocale()).defaultAccents()
+}
+
+func (m messages) defaultAccents() []AccentChoice {
 	out := make([]AccentChoice, 0, len(curatedAccentSeeds))
 	for _, seed := range curatedAccentSeeds {
 		out = append(out, AccentChoice{
 			ID:    seed.id,
-			Label: i18n.Text(c, seed.labelKey, nil),
+			Label: m.text(seed.labelKey),
 			Color: seed.color,
 		})
 	}

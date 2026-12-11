@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -118,14 +117,18 @@ func TotalModifiedCount(v SettingsValue) int {
 
 // ContextSummary formats a concise single-line localized summary of v (mode,
 // active preset, corner radius, zoom percentage, reading width, and FPS/motion).
-func ContextSummary(c *ui.Context, v SettingsValue) string {
-	text := func(key string) string { return i18n.Text(c, key, nil) }
+func ContextSummary(v SettingsValue) string {
+	return messages(i18n.ResolveLocale()).summary(v)
+}
+
+func (m messages) summary(v SettingsValue) string {
+	text := m.text
 	parts := make([]string, 0, 6)
 	mode := normalizeMode(v.Theme.Mode)
-	parts = append(parts, modeLabel(c, mode))
+	parts = append(parts, m.modeLabel(mode))
 
 	if mode != theme.AppearanceBlack {
-		parts = append(parts, PresetLabel(c, resolvePresetInfo(mode, activePresetID(v.Theme, mode))))
+		parts = append(parts, m.presetLabel(resolvePresetInfo(mode, activePresetID(v.Theme, mode))))
 	}
 
 	switch v.Theme.Radius {
@@ -213,23 +216,23 @@ func presetFromOptionID(id string) theme.PresetID {
 	return theme.PresetID(id)
 }
 
-func modeLabel(c *ui.Context, mode theme.AppearanceMode) string {
+func (m messages) modeLabel(mode theme.AppearanceMode) string {
 	switch normalizeMode(mode) {
 	case theme.AppearanceBlack:
-		return i18n.Text(c, "appearanceModeBlack", nil)
+		return m.text("appearanceModeBlack")
 	case theme.AppearanceDark:
-		return i18n.Text(c, "appearanceModeDark", nil)
+		return m.text("appearanceModeDark")
 	default:
-		return i18n.Text(c, "appearanceModeLight", nil)
+		return m.text("appearanceModeLight")
 	}
 }
 
-func modeAndPresetSummary(c *ui.Context, opts theme.AppearanceOptions) string {
+func (m messages) modeAndPresetSummary(opts theme.AppearanceOptions) string {
 	mode := normalizeMode(opts.Mode)
 	if mode == theme.AppearanceBlack {
-		return modeLabel(c, mode)
+		return m.modeLabel(mode)
 	}
-	return modeLabel(c, mode) + " · " + PresetLabel(c, resolvePresetInfo(mode, activePresetID(opts, mode)))
+	return m.modeLabel(mode) + " · " + m.presetLabel(resolvePresetInfo(mode, activePresetID(opts, mode)))
 }
 
 func effectiveZoom(z float32) float32 {
