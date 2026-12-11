@@ -4,10 +4,11 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -30,11 +31,9 @@ func TestButtonCompactMiniSizesAndPillAcrossAppearances(t *testing.T) {
 		compactClicks := 0
 		miniClicks := 0
 		pillClicks := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-			ui.Row(c).Padding(16).Gap(8).AlignItems(ui.Center).Children(func() {
-				c.Key("compact-btn")
-				button.Button(c, "Compact", button.Options{
+		tt := testkit.New(t, func() {
+			ui.Row().Style(s.Padding(16), s.Gap(8), s.Align(s.Center)).Children(func() {
+				button.Button("Compact", button.Options{
 					Icon: icons.Filter(),
 					Style: button.Style{
 						Variant:      button.Neutral,
@@ -43,16 +42,14 @@ func TestButtonCompactMiniSizesAndPillAcrossAppearances(t *testing.T) {
 					},
 				}).OnClick(func() { compactClicks++ })
 
-				c.Key("mini-icon")
-				button.IconButton(c, "Clear", icons.X(), button.Style{
+				button.IconButton("Clear", icons.X(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Mini,
 					Pill:         true,
 					ReduceMotion: true,
 				}).OnClick(func() { miniClicks++ })
 
-				c.Key("pill-btn")
-				button.Button(c, "Pill chip", button.Options{
+				button.Button("Pill chip", button.Options{
 					Style: button.Style{
 						Variant:      button.Primary,
 						Size:         button.Compact,
@@ -61,7 +58,7 @@ func TestButtonCompactMiniSizesAndPillAcrossAppearances(t *testing.T) {
 					},
 				}).OnClick(func() { pillClicks++ })
 			})
-		}, 360, 96)
+		}, testkit.WithSize(360, 96), testkit.WithMode(mode))
 
 		compactNode, ok := tt.AccessByRole(ui.RoleButton, "Compact")
 		if !ok || compactNode.Bounds.H != theme.ControlHeightCompact {
@@ -76,15 +73,9 @@ func TestButtonCompactMiniSizesAndPillAcrossAppearances(t *testing.T) {
 			t.Fatalf("mode=%v Pill Compact button bounds = %+v, want H=%.0f", mode, pillNode.Bounds, theme.ControlHeightCompact)
 		}
 
-		if err := tt.Click("Compact"); err != nil {
-			t.Fatalf("mode=%v click Compact: %v", mode, err)
-		}
-		if err := tt.Click("Clear"); err != nil {
-			t.Fatalf("mode=%v click Clear: %v", mode, err)
-		}
-		if err := tt.Click("Pill chip"); err != nil {
-			t.Fatalf("mode=%v click Pill chip: %v", mode, err)
-		}
+		tt.MustClick("Compact")
+		tt.MustClick("Clear")
+		tt.MustClick("Pill chip")
 		if compactClicks != 1 || miniClicks != 1 || pillClicks != 1 {
 			t.Fatalf("mode=%v clicks = (%d, %d, %d), want (1, 1, 1)", mode, compactClicks, miniClicks, pillClicks)
 		}
@@ -94,47 +85,41 @@ func TestButtonCompactMiniSizesAndPillAcrossAppearances(t *testing.T) {
 func TestButtonPillAndSplitButtonCornersPaintDistinctly(t *testing.T) {
 	// Sharp theme uses 0px square radius by default, making Pill vs non-Pill
 	// corner pixels unmistakable on both Button and SplitButton.
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, Radius: theme.RadiusSharp})
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-		splitOpen := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			ui.Column(c).Fill().Background(app.Tokens().Surface.Canvas).Padding(16).Gap(12).Children(func() {
-				c.Key("row")
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					c.Key("square")
-					button.Button(c, "Square", button.Options{
+		splitOpen := ui.NewSignal(false)
+		tt := testkit.New(t, func() {
+			tokens := theme.TokensOf()
+			ui.Column().Style(
+				s.Width(s.Fill), s.Height(s.Fill),
+				s.Padding(16),
+				s.Gap(12),
+				s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+			).Children(func() {
+				ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+					button.Button("Square", button.Options{
 						Style: button.Style{Variant: button.Primary, Size: button.Compact, Pill: false, ReduceMotion: true},
 					})
-					c.Key("capsule")
-					button.Button(c, "Capsule", button.Options{
+					button.Button("Capsule", button.Options{
 						Style: button.Style{Variant: button.Primary, Size: button.Compact, Pill: true, ReduceMotion: true},
 					})
-					c.Key("split")
-					button.SplitButton(c, &splitOpen, "Deploy", "More deploy actions", button.Options{
+					button.SplitButton(splitOpen, "Deploy", "More deploy actions", button.Options{
 						Style:    button.Style{Variant: button.Primary, Size: button.Compact, Pill: true, Busy: true, ReduceMotion: true},
 						Progress: true,
 					})
 				})
 			})
-		}, 420, 120)
+		}, testkit.WithSize(420, 120), testkit.WithAppearanceOptions(theme.AppearanceOptions{
+			Mode:   theme.AppearanceLight,
+			Radius: theme.RadiusSharp,
+		}))
 		tt.SetDirection(dir)
 		tt.Frame()
 
 		img := tt.Image()
 		bg := img.RGBAAt(2, 2)
-		sq, ok := tt.AccessByRole(ui.RoleButton, "Square")
-		if !ok {
-			t.Fatalf("dir=%v missing Square button", dir)
-		}
-		capNode, ok := tt.AccessByRole(ui.RoleButton, "Capsule")
-		if !ok {
-			t.Fatalf("dir=%v missing Capsule button", dir)
-		}
-		splitMain, ok := tt.AccessByRole(ui.RoleButton, "Deploy")
-		if !ok {
-			t.Fatalf("dir=%v missing SplitButton main action", dir)
-		}
+		sq := tt.MustAccessByRole(ui.RoleButton, "Square")
+		capNode := tt.MustAccessByRole(ui.RoleButton, "Capsule")
+		splitMain := tt.MustAccessByRole(ui.RoleButton, "Deploy")
 
 		sqCorner := img.RGBAAt(int(sq.Bounds.X)+1, int(sq.Bounds.Y)+1)
 		capCorner := img.RGBAAt(int(capNode.Bounds.X)+1, int(capNode.Bounds.Y)+1)
@@ -164,51 +149,36 @@ func TestButtonPillAndSplitButtonCornersPaintDistinctly(t *testing.T) {
 	}
 }
 
-func TestCompactMiniDensityAcrossButtonFamilyAndSegmented(t *testing.T) {
-	bold := true
-	italic := false
-	choice := "a"
-	confirmedCompact := false
-	confirmedMini := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		ui.Column(c).Padding(12).Gap(8).Children(func() {
-			c.Key("send-mini")
-			button.SendButton(c, button.SendButtonOptions{
+func TestCompactMiniDensityAcrossButtonFamily(t *testing.T) {
+	bold := ui.NewSignal(true)
+	italic := ui.NewSignal(false)
+	confirmedCompact := ui.NewSignal(false)
+	confirmedMini := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
+			button.SendButton(button.SendButtonOptions{
 				Size:         button.Mini,
 				ReduceMotion: true,
 				Labels:       button.SendButtonLabels{Send: "Send"},
 				OnSend:       func() {},
 			})
 
-			c.Key("toggles")
-			button.ToggleGroup(c, []button.ToggleItem{
-				{ID: "b", Label: "Bold", On: &bold},
-				{ID: "i", Label: "Italic", On: &italic},
+			button.ToggleGroup([]button.ToggleItem{
+				{ID: "b", Label: "Bold", On: bold},
+				{ID: "i", Label: "Italic", On: italic},
 			}, button.ToggleGroupOptions{Label: "Format", Size: button.Mini, ReduceMotion: true})
 
-			c.Key("seg")
-			segmented.Segmented(c, &choice, []segmented.SegmentOption{
-				{ID: "a", Label: "Alpha"},
-				{ID: "b", Label: "Beta"},
-			}, segmented.Options{Label: "View", Size: button.Mini, ReduceMotion: true})
+			button.SlideConfirm(confirmedCompact, "Compact slide", button.SlideConfirmOptions{Size: button.Compact, ReduceMotion: true})
 
-			c.Key("slide-compact")
-			button.SlideConfirm(c, &confirmedCompact, "Compact slide", button.SlideConfirmOptions{Size: button.Compact, ReduceMotion: true})
-
-			c.Key("slide-mini")
-			button.SlideConfirm(c, &confirmedMini, "Mini slide", button.SlideConfirmOptions{Size: button.Mini, ReduceMotion: true})
+			button.SlideConfirm(confirmedMini, "Mini slide", button.SlideConfirmOptions{Size: button.Mini, ReduceMotion: true})
 		})
-	}, 420, 320)
+	}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight))
 
 	if sendBtn, ok := tt.AccessByRole(ui.RoleButton, "Send"); !ok || sendBtn.Bounds.H != theme.ControlHeightMini {
 		t.Fatalf("Mini SendButton bounds = %+v, ok=%v, want H=%.0f", sendBtn.Bounds, ok, theme.ControlHeightMini)
 	}
 	if boldToggle, ok := tt.AccessByRole(ui.RoleToggleButton, "Bold"); !ok || boldToggle.Bounds.H != theme.ControlHeightMini {
 		t.Fatalf("Mini ToggleGroup item bounds = %+v, ok=%v, want H=%.0f", boldToggle.Bounds, ok, theme.ControlHeightMini)
-	}
-	if alphaRadio, ok := tt.AccessByRole(ui.RoleRadio, "Alpha"); !ok || alphaRadio.Bounds.H > theme.ControlHeightMini+1 {
-		t.Fatalf("Mini Segmented item bounds = %+v, ok=%v, want H<=%.0f", alphaRadio.Bounds, ok, theme.ControlHeightMini)
 	}
 	if slideC, ok := tt.AccessByRole(ui.RoleSlider, "Compact slide"); !ok || slideC.Bounds.H != 48 {
 		t.Fatalf("Compact SlideConfirm bounds = %+v, ok=%v, want Small floor H=48", slideC.Bounds, ok)

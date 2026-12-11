@@ -6,12 +6,14 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func requireHoldFace(t *testing.T, tt *ui.Tester, label string, disabled bool) ui.Rect {
+func requireHoldFace(t *testing.T, tt *testkit.Harness, label string, disabled bool) ui.Rect {
 	t.Helper()
 	info, ok := tt.AccessByRole(ui.RoleButton, label)
 	if !ok || info.Disabled != disabled {
@@ -32,33 +34,36 @@ func TestHoldButtonBindingChangeRequiresFreshPress(t *testing.T) {
 	for _, input := range inputs {
 		for _, viaNil := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/viaNil=%t", input.name, viaNil), func(t *testing.T) {
-				var a, b bool
-				bound := &a
-				calls := make(map[*bool]int)
-				tt := ui.NewTester(func(c *ui.Context) {
-					owner := bound
-					button.HoldButton(c.Key("hold"), owner, "Hold", button.HoldButtonOptions{
+				a := ui.NewSignal(false)
+				b := ui.NewSignal(false)
+				bound := ui.NewSignal[*ui.Signal[bool]](a)
+				calls := make(map[*ui.Signal[bool]]int)
+				tt := testkit.New(t, func() {
+					button.HoldButton(nil, "Hold", button.HoldButtonOptions{
+						ConfirmedFunc:  bound.Get,
 						ConfirmedLabel: "Confirmed",
-						OnConfirm:      func() { calls[owner]++ },
+						OnConfirm: func() {
+							calls[bound.Peek()]++
+						},
 					})
-				}, 320, 120)
+				}, testkit.WithSize(320, 120))
 				r := requireHoldFace(t, tt, "Hold", false)
-				x, y := r.X+r.W/2, r.Y+r.H/2
-				down := func() { tt.Press(x, y) }
-				up := func() { tt.Release(x, y) }
+				pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+				down := func() { tt.Press(pt, 0) }
+				up := func() { tt.Release(pt) }
 				if input.key != ui.KeyUnknown {
 					tt.Key(0, ui.KeyTab)
-					down = func() { tt.KeyDown(input.key) }
-					up = func() { tt.KeyUp(input.key) }
+					down = func() { tt.KeyPress(0, input.key) }
+					up = func() { tt.KeyRelease(0, input.key) }
 				}
 				down()
 				tt.Advance(300 * time.Millisecond)
 				if viaNil {
-					bound = nil
+					bound.Set(nil)
 					tt.Frame()
 					requireHoldFace(t, tt, "Hold", true)
 				}
-				bound = &b
+				bound.Set(b)
 				tt.Frame()
 				requireHoldFace(t, tt, "Hold", false)
 				if !tt.Focused("Hold") {
@@ -71,30 +76,30 @@ func TestHoldButtonBindingChangeRequiresFreshPress(t *testing.T) {
 					tt.KeyRepeat(0, input.key)
 				}
 				tt.Advance(time.Second)
-				if a || b || len(calls) != 0 {
-					t.Fatalf("old press crossed binding: a=%t b=%t callbacks=%d", a, b, len(calls))
+				if a.Peek() || b.Peek() || len(calls) != 0 {
+					t.Fatalf("old press crossed binding: a=%t b=%t callbacks=%d", a.Peek(), b.Peek(), len(calls))
 				}
 				// A different action key also has to wait for the original release.
 				other := ui.KeySpace
 				if input.key == other {
 					other = ui.KeyEnter
 				}
-				tt.KeyDown(other)
+				tt.KeyPress(0, other)
 				tt.Advance(time.Second)
-				tt.KeyUp(other)
+				tt.KeyRelease(0, other)
 				up()
-				if a || b || len(calls) != 0 {
-					t.Fatalf("overlapping press confirmed: a=%t b=%t callbacks=%d", a, b, len(calls))
+				if a.Peek() || b.Peek() || len(calls) != 0 {
+					t.Fatalf("overlapping press confirmed: a=%t b=%t callbacks=%d", a.Peek(), b.Peek(), len(calls))
 				}
 				down()
-				tt.Advance(599 * time.Millisecond)
-				if b || len(calls) != 0 {
+				tt.Advance(580 * time.Millisecond)
+				if b.Peek() || len(calls) != 0 {
 					t.Fatal("fresh press inherited elapsed time")
 				}
-				tt.Advance(time.Millisecond)
+				tt.Advance(20 * time.Millisecond)
 				up()
-				if a || !b || calls[&b] != 1 || len(calls) != 1 {
-					t.Fatalf("fresh press: a=%t b=%t calls(a,b)=(%d,%d)", a, b, calls[&a], calls[&b])
+				if a.Peek() || !b.Peek() || calls[b] != 1 || len(calls) != 1 {
+					t.Fatalf("fresh press: a=%t b=%t calls(a,b)=(%d,%d)", a.Peek(), b.Peek(), calls[a], calls[b])
 				}
 				requireHoldFace(t, tt, "Confirmed", true)
 			})
@@ -103,35 +108,37 @@ func TestHoldButtonBindingChangeRequiresFreshPress(t *testing.T) {
 }
 
 func TestHoldButtonBindingChangeAfterReleaseWhileDisabled(t *testing.T) {
-	var a, b bool
-	done := true
-	bound := &a
+	a := ui.NewSignal(false)
+	b := ui.NewSignal(false)
+	done := ui.NewSignal(true)
+	bound := ui.NewSignal[*ui.Signal[bool]](a)
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		button.HoldButton(c.Key("hold"), bound, "Hold", button.HoldButtonOptions{
+	tt := testkit.New(t, func() {
+		button.HoldButton(nil, "Hold", button.HoldButtonOptions{
+			ConfirmedFunc:  bound.Get,
 			ConfirmedLabel: "Confirmed",
 			OnConfirm:      func() { calls++ },
 		})
-	}, 320, 120)
+	}, testkit.WithSize(320, 120))
 	r := requireHoldFace(t, tt, "Hold", false)
-	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
+	pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+	tt.Press(pt, 0)
 	tt.Advance(300 * time.Millisecond)
-	bound = nil
+	bound.Set(nil)
 	tt.Frame()
 	requireHoldFace(t, tt, "Hold", true)
-	tt.Release(x, y)
-	bound = &done
+	tt.Release(pt)
+	bound.Set(done)
 	tt.Frame()
 	requireHoldFace(t, tt, "Confirmed", true)
-	bound = &b
+	bound.Set(b)
 	tt.Frame()
 	requireHoldFace(t, tt, "Hold", false)
-	tt.Press(x, y)
+	tt.Press(pt, 0)
 	tt.Advance(600 * time.Millisecond)
-	tt.Release(x, y)
-	if a || !b || !done || calls != 1 {
-		t.Fatalf("fresh press after disabled release: a=%t b=%t done=%t calls=%d", a, b, done, calls)
+	tt.Release(pt)
+	if a.Peek() || !b.Peek() || !done.Peek() || calls != 1 {
+		t.Fatalf("fresh press after disabled release: a=%t b=%t done=%t calls=%d", a.Peek(), b.Peek(), done.Peek(), calls)
 	}
 	requireHoldFace(t, tt, "Confirmed", true)
 }
@@ -146,32 +153,38 @@ func TestHoldButtonBindingChangeClearsMotion(t *testing.T) {
 		{"confirm settle", 600 * time.Millisecond, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a, b := false, tc.done
-			bound := &a
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Fill().Padding(20).Background(c.Theme().Background).Children(func() {
-					button.HoldButton(c.Key("hold"), bound, "Hold", button.HoldButtonOptions{
+			a := ui.NewSignal(false)
+			b := ui.NewSignal(tc.done)
+			bound := ui.NewSignal[*ui.Signal[bool]](a)
+			tt := testkit.New(t, func() {
+				tokens := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Padding(20),
+					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+				).Children(func() {
+					button.HoldButton(nil, "Hold", button.HoldButtonOptions{
+						ConfirmedFunc:  bound.Get,
 						Style:          button.Style{Variant: button.Danger},
 						ConfirmedLabel: "Confirmed",
-					}).Width(160)
+					}).Style(s.Width(160))
 				})
-			}, 320, 120)
+			}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
 			r := requireHoldFace(t, tt, "Hold", false)
 			// Sample inside the wash, clear of the border, label and focus ring.
 			surface := func() color.RGBA {
 				return tt.Image().RGBAAt(int(r.X+12), int(r.Y+5))
 			}
 			tt.Key(0, ui.KeyTab)
-			tt.KeyDown(ui.KeySpace)
+			tt.KeyPress(0, ui.KeySpace)
 			tt.Advance(tc.held)
-			tt.KeyUp(ui.KeySpace)
+			tt.KeyRelease(0, ui.KeySpace)
 			tt.Advance(25 * time.Millisecond)
-			if a != tc.done {
-				t.Fatalf("original binding confirmed=%t, want %t", a, tc.done)
+			if a.Peek() != tc.done {
+				t.Fatalf("original binding confirmed=%t, want %t", a.Peek(), tc.done)
 			}
 			old := surface()
-			bound = &b
+			bound.Set(b)
 			tt.Frame()
 			first := surface()
 			tt.Advance(time.Second)
@@ -179,8 +192,8 @@ func TestHoldButtonBindingChangeClearsMotion(t *testing.T) {
 			if old == idle {
 				t.Fatal("expected a visible transition before changing bindings")
 			}
-			if first != idle || b != tc.done {
-				t.Fatalf("new binding: first=%v idle=%v confirmed=%t, want %t", first, idle, b, tc.done)
+			if first != idle || b.Peek() != tc.done {
+				t.Fatalf("new binding: first=%v idle=%v confirmed=%t, want %t", first, idle, b.Peek(), tc.done)
 			}
 		})
 	}

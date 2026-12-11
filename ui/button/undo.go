@@ -4,9 +4,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -16,6 +18,12 @@ import (
 const (
 	undoDrainBaseDuration  = 220 * time.Millisecond
 	undoDrainExtraDuration = 100 * time.Millisecond
+)
+
+var undoCanvasStyle = s.Of(
+	s.Position(s.Absolute),
+	s.Insets(0),
+	s.ZIndex(-1),
 )
 
 var undoTicketSequence atomic.Uint64
@@ -35,15 +43,27 @@ func allocateUndoTicket() uint64 {
 
 // UndoButtonOptions configures a delayed action with a reversible waiting window.
 // Duration defaults to 2.5 seconds; FeedbackDuration defaults to 600 milliseconds.
-// OnCommit receives a process-unique attempt ticket after the deadline build has
-// applied the host's availability. Report the result with
+// OnCommit receives a process-unique attempt ticket after the deadline passes
+// while the button remains mounted and enabled. Report the result with
 // UndoButtonState.Complete on the UI thread.
 type UndoButtonOptions struct {
-	Style                                            Style
-	Icon                                             *ui.SVG
-	Duration, FeedbackDuration                       time.Duration
-	UndoLabel, BusyLabel, SuccessLabel, FailureLabel string
-	OnCommit                                         func(ticket uint64)
+	Style                Style
+	Icon                 *ui.SVG
+	IconFunc             func() *ui.SVG
+	Duration             time.Duration
+	DurationFunc         func() time.Duration
+	FeedbackDuration     time.Duration
+	FeedbackDurationFunc func() time.Duration
+	UndoLabel            string
+	UndoLabelFunc        func() string
+	BusyLabel            string
+	BusyLabelFunc        func() string
+	SuccessLabel         string
+	SuccessLabelFunc     func() string
+	FailureLabel         string
+	FailureLabelFunc     func() string
+	StateFunc            func() *UndoButtonState
+	OnCommit             func(ticket uint64)
 }
 
 // UndoButtonPhase describes a waiting window or a caller-reported action result.
@@ -64,9 +84,9 @@ const (
 
 // UndoButtonState retains one button's state with its original object and window.
 // The zero value is ready. Do not copy an active state or share it between
-// controls. Methods run on the UI thread; publish asynchronous receipts through
-// Window.Update. Native removal resets feedback and invalidates outstanding
-// tickets. Host work and authoritative object changes remain caller-owned.
+// controls. Methods run on the UI thread. Native unmount resets feedback and
+// invalidates outstanding tickets. Host work and authoritative object changes
+// remain caller-owned.
 type UndoButtonState struct {
 	phase      UndoButtonPhase
 	ticket     uint64
@@ -74,256 +94,775 @@ type UndoButtonState struct {
 	duration   time.Duration
 	feedbackAt time.Time
 	settled    bool
+	phaseSig   *ui.Signal[UndoButtonPhase]
+	settledSig *ui.Signal[bool]
+	revSig     *ui.Signal[uint64]
 	mount      *undoButtonMount
 }
 
-// Phase returns the current phase. A nil state is idle.
-func (s *UndoButtonState) Phase() UndoButtonPhase {
-	if s == nil {
-		return UndoIdle
+func (st *UndoButtonState) ensureSignals() {
+	if st.phaseSig == nil {
+		st.phaseSig = ui.NewSignal(st.phase).OwnedWrite()
+		st.settledSig = ui.NewSignal(st.settled).OwnedWrite()
+		st.revSig = ui.NewSignal(uint64(0)).OwnedWrite()
 	}
-	return s.phase
 }
 
-// Settled reports that success feedback has finished. The host may now collapse
-// the original row, remove its object, or Reset a reusable standalone action.
-// It stays true until reset; success alone never removes host content.
-func (s *UndoButtonState) Settled() bool { return s != nil && s.settled }
+func (st *UndoButtonState) publish() {
+	if st.phaseSig == nil {
+		return
+	}
+	st.phaseSig.Set(st.phase)
+	st.settledSig.Set(st.settled)
+	st.revSig.Set(st.revSig.Peek() + 1)
+}
+
+// Phase returns the current phase reactively. A nil state is idle.
+func (st *UndoButtonState) Phase() UndoButtonPhase {
+	if st == nil {
+		return UndoIdle
+	}
+	st.ensureSignals()
+	return st.phaseSig.Get()
+}
+
+func (st *UndoButtonState) phasePeek() UndoButtonPhase {
+	if st == nil {
+		return UndoIdle
+	}
+	return st.phase
+}
+
+// Settled reports reactively that success feedback has finished. The host may
+// now collapse the original row, remove its object, or Reset a reusable
+// standalone action. It stays true until reset.
+func (st *UndoButtonState) Settled() bool {
+	if st == nil {
+		return false
+	}
+	st.ensureSignals()
+	return st.settledSig.Get()
+}
+
+func (st *UndoButtonState) settledPeek() bool {
+	return st != nil && st.settled
+}
 
 // Complete accepts only the current committing ticket. A nil error shows
 // success; an error shows retryable failure. Stale and duplicate receipts return
 // false. This updates presentation only; the host owns the actual result and
-// error details. Request a view update after calling outside an input action.
-func (s *UndoButtonState) Complete(ticket uint64, err error) bool {
-	if s == nil || s.phase != UndoCommitting || ticket == 0 || s.ticket != ticket {
+// error details.
+func (st *UndoButtonState) Complete(ticket uint64, err error) bool {
+	if st == nil || st.phase != UndoCommitting || ticket == 0 || st.ticket != ticket {
 		return false
 	}
-	s.phase = UndoSucceeded
+	st.phase = UndoSucceeded
 	if err != nil {
-		s.phase = UndoFailed
+		st.phase = UndoFailed
 	}
+	st.feedbackAt = time.Time{}
+	st.publish()
 	return true
 }
 
 // Reset immediately returns to idle and invalidates previous attempt tickets.
 // It does not cancel host I/O or reverse an already submitted action.
-func (s *UndoButtonState) Reset() {
-	if s == nil {
+func (st *UndoButtonState) Reset() {
+	if st == nil {
 		return
 	}
-	s.ticket = 0
-	s.phase, s.start, s.feedbackAt, s.settled = UndoIdle, time.Time{}, time.Time{}, false
-}
-
-type undoButtonMount struct {
-	state          *UndoButtonState
-	phase          UndoButtonPhase
-	deadlineQueued bool
-	drain          hold.RetractTracker
-	drainColor     ui.Color
+	st.ticket = 0
+	st.phase, st.start, st.duration, st.feedbackAt, st.settled = UndoIdle, time.Time{}, 0, time.Time{}, false
+	st.publish()
 }
 
 // Close detaches the mounted button and invalidates its outstanding ticket.
-// Call it on the UI thread when retiring the action. The state can be mounted again.
-func (s *UndoButtonState) Close() {
-	if s == nil || s.mount == nil {
+// Call it on the UI thread when retiring the action. The state can be mounted
+// again.
+func (st *UndoButtonState) Close() {
+	if st == nil {
 		return
 	}
-	s.Reset()
-	s.mount.state = nil
-	s.mount = nil
+	if st.mount != nil {
+		m := st.mount
+		st.mount = nil
+		if m.state == st {
+			m.state = nil
+			m.stopTimers()
+		}
+	}
+	st.Reset()
 }
 
-// Close invalidates presentation receipts when the native owner is removed.
-func (m *undoButtonMount) Close() error {
+type undoButtonMount struct {
+	state             *UndoButtonState
+	announcedPhase    UndoButtonPhase
+	drain             hold.RetractTracker
+	drainColor        s.Color
+	cancelDeadline    func()
+	cancelFeedback    func()
+	deadlineScheduled uint64
+}
+
+func (m *undoButtonMount) stopTimers() {
+	if m.cancelDeadline != nil {
+		m.cancelDeadline()
+		m.cancelDeadline = nil
+	}
+	if m.cancelFeedback != nil {
+		m.cancelFeedback()
+		m.cancelFeedback = nil
+	}
+	m.deadlineScheduled = 0
+}
+
+func (m *undoButtonMount) detach() {
+	m.stopTimers()
 	if m.state != nil && m.state.mount == m {
-		m.state.Close()
+		st := m.state
+		m.state = nil
+		st.mount = nil
+		st.Reset()
 	}
 	m.state = nil
-	m.deadlineQueued = false
-	return nil
+	m.drain.Clear()
 }
 
 // UndoButton renders a native action whose full face fills from bottom to top
-// during its undo window. Set c.Key first and retain state per object/window.
-// A click, Enter or Space starts the window; another activation cancels it.
-// Focused Escape also cancels. Hiding, leaving the viewport, window hiding,
-// disabling or changing Duration cancels a pending window. Hover and blur do
-// not pause it. Nil state or OnCommit disables the control.
+// during its undo window. A click, Enter or Space starts the window; another
+// activation cancels it. Focused Escape also cancels. Hiding, leaving the
+// viewport, window hiding, disabling or changing Duration cancels a pending
+// window. Hover and blur do not pause it. Nil state or OnCommit disables the
+// control.
 //
 // It shares Style and reserves the largest label width across phases.
 // Icon defaults to Timer; pending uses Undo2 and success uses Check. Reduced
 // motion retains the essential timed fill without feathered crest or press
 // movement. Use only OnCommit for the action, never the returned element's
-// OnClick or Clicked. The returned element supports this build's layout/focus
-// configuration.
-func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButtonOptions) ui.Element {
-	b := motionButtonBase(c, o.Style.Busy || state.Phase() == UndoCommitting).Role(ui.RoleButton)
-	m := ui.Local(b, "mila-undo", func() undoButtonMount { return undoButtonMount{} })
-	if m.state != state {
-		_ = m.Close()
-		m.state = state
-		m.drain.Clear()
-		if state != nil {
-			state.Reset()
-			state.mount = m
+// OnClick.
+func UndoButton[S ui.StringValue](state *UndoButtonState, label S, o UndoButtonOptions) ui.Element {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	readLabel, _, _ := stringSource(label)
+	sr := resolveStyleReaders(o.Style)
+	pace := motion.PaceOf(motion.CadenceInteractive)
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+
+	readState := func() *UndoButtonState {
+		if o.StateFunc != nil {
+			return o.StateFunc()
+		}
+		return state
+	}
+	peekState := func() *UndoButtonState { return ui.Untrack(readState) }
+
+	readDuration := func() time.Duration {
+		d := o.Duration
+		if o.DurationFunc != nil {
+			d = o.DurationFunc()
+		}
+		if d <= 0 {
+			d = 2500 * time.Millisecond
+		}
+		return d
+	}
+	readFeedback := func() time.Duration {
+		d := o.FeedbackDuration
+		if o.FeedbackDurationFunc != nil {
+			d = o.FeedbackDurationFunc()
+		}
+		if d <= 0 {
+			d = 600 * time.Millisecond
+		}
+		return d
+	}
+
+	readPhase := func() UndoButtonPhase {
+		st := readState()
+		if st == nil {
+			return UndoIdle
+		}
+		return st.Phase()
+	}
+	peekPhase := func() UndoButtonPhase {
+		return peekState().phasePeek()
+	}
+	readRev := func() uint64 {
+		st := readState()
+		if st == nil {
+			return 0
+		}
+		st.ensureSignals()
+		return st.revSig.Get()
+	}
+
+	readExplicitDis := func() bool {
+		return sr.disabled() || readState() == nil || o.OnCommit == nil
+	}
+	peekExplicitDis := func() bool {
+		return ui.Untrack(sr.disabled) || peekState() == nil || o.OnCommit == nil
+	}
+	readBusy := func() bool {
+		return sr.busy() || readPhase() == UndoCommitting
+	}
+	peekBusy := func() bool {
+		return ui.Untrack(sr.busy) || peekPhase() == UndoCommitting
+	}
+	readEffectiveDis := func() bool {
+		return readExplicitDis() || readPhase() == UndoSucceeded
+	}
+	peekEffectiveDis := func() bool {
+		return peekExplicitDis() || peekPhase() == UndoSucceeded
+	}
+
+	staticBusy := sr.busyStatic
+	b := motionButtonBase(ui.RoleButton, staticBusy)
+	b.Style(s.AlignSelf(s.Start))
+
+	alive := true
+	m := &undoButtonMount{}
+	if initSt := peekState(); initSt != nil {
+		initSt.ensureSignals()
+		if initSt.mount != nil && initSt.mount != m {
+			initSt.Close()
+		}
+		m.state = initSt
+		m.announcedPhase = initSt.phasePeek()
+		initSt.mount = m
+	}
+
+	hoveredSig := ui.NewSignal(false).OwnedWrite()
+	attachHoverProbe(b, hoveredSig.Set, nil)
+
+	var pressedDown bool
+	b.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				pressedDown = true
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			if ev.Kind == ui.PointerCancel || ev.Button == 0 {
+				pressedDown = false
+			}
+		}
+	})
+
+	effStyle := o.Style
+	effStyle.Disabled = false
+	effStyle.DisabledFunc = readEffectiveDis
+	effStyle.Busy = false
+	effStyle.BusyFunc = readBusy
+	if staticBusy {
+		effStyle.Busy = true
+		effStyle.BusyFunc = nil
+	}
+
+	styleButtonInternal(b, effStyle, styleInternalOpts{
+		applySize:        true,
+		skipReleaseGuard: true,
+		overrideFace: func(tok *theme.Tokens, variant Variant, selected, busy, reduced bool) (s.Attr, bool) {
+			phase := readPhase()
+			if phase == UndoSucceeded && !readExplicitDis() {
+				return s.Of(
+					s.Background(s.Transparent),
+					s.BorderWidth(theme.BorderWidthBase),
+					s.BorderColor(s.Transparent),
+					s.TextColor(tok.Status.Success.Text),
+					s.Hover(s.Background(s.Transparent), s.BorderColor(s.Transparent)),
+					s.Pressed(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.Scale(1)),
+					s.Disabled(
+						s.Background(s.Transparent),
+						s.BorderColor(s.Transparent),
+						s.TextColor(tok.Status.Success.Text),
+						s.Scale(1),
+					),
+				), true
+			}
+			if phase == UndoPending && o.Style.IconOnly && variant != Primary {
+				eStyle := o.Style
+				eStyle.Variant = variant
+				eStyle.Selected = selected
+				baseAttr := buildButtonFaceAttr(*tok, eStyle, variant, selected, busy, reduced, false, false)
+				if tok.Traits.FlatRestingSurfaces {
+					return s.Of(
+						baseAttr,
+						s.Background(tok.Surface.Canvas),
+						s.BorderColor(tok.Border.Subtle),
+						s.Hover(s.Background(tok.Surface.Canvas), s.BorderColor(tok.Action.GhostBorderHover)),
+					), true
+				}
+				return s.Of(
+					baseAttr,
+					s.Background(tok.Action.GhostPressed),
+					s.Hover(s.Background(tok.Action.GhostPressed)),
+				), true
+			}
+			return s.Attr{}, false
+		},
+	})
+
+	schedDis := boolReaderFunc{
+		get:  func() bool { return readEffectiveDis() || sr.busy() },
+		peek: func() bool { return peekEffectiveDis() || ui.Untrack(sr.busy) },
+	}
+	sched := mount.NewScheduler(b, mount.SchedulerOptions{Disabled: schedDis})
+
+	inView := b.InView(ui.InViewOptions{})
+	seenInView := inView.Peek()
+
+	var canvas ui.Element
+	repaintCanvas := func() {
+		if canvas.Valid() {
+			canvas.Repaint()
 		}
 	}
-	style := o.Style
-	style.Disabled = style.Disabled || state == nil || o.OnCommit == nil
-	duration := o.Duration
-	if duration <= 0 {
-		duration = 2500 * time.Millisecond
+
+	probe := attachDisabledProbe(b, true, peekEffectiveDis, func(dis bool) {
+		if !dis {
+			return
+		}
+		if st := peekState(); st != nil && st.phasePeek() == UndoPending {
+			m.stopTimers()
+			sched.CancelAll()
+			m.drain.Clear()
+			st.Reset()
+			repaintCanvas()
+		}
+	})
+	tokens = probe.Tokens()
+	releaseBlocked := attachSelfReleaseGuard(b, probe)
+
+	ui.OnCleanup(func() {
+		alive = false
+		sched.Close()
+		m.detach()
+	})
+
+	labelsMemo := ui.NewMemo(func() [5]string {
+		loc := i18n.ResolveLocaleIn(c)
+		lbl := readLabel()
+		undoLbl := o.UndoLabel
+		if o.UndoLabelFunc != nil {
+			undoLbl = o.UndoLabelFunc()
+		}
+		busyLbl := o.BusyLabel
+		if o.BusyLabelFunc != nil {
+			busyLbl = o.BusyLabelFunc()
+		}
+		okLbl := o.SuccessLabel
+		if o.SuccessLabelFunc != nil {
+			okLbl = o.SuccessLabelFunc()
+		}
+		failLbl := o.FailureLabel
+		if o.FailureLabelFunc != nil {
+			failLbl = o.FailureLabelFunc()
+		}
+		out := [5]string{lbl, undoLbl, busyLbl, okLbl, failLbl}
+		keys := [5]string{"", "undoAction", "undoBusy", "undoSuccess", "undoFailure"}
+		for i := 1; i < len(out); i++ {
+			if out[i] != "" {
+				continue
+			}
+			var args map[string]any
+			if i == 1 {
+				args = map[string]any{"action": lbl}
+			}
+			out[i] = i18n.TextFor(loc, keys[i], args)
+		}
+		return out
+	})
+
+	readShown := func() string {
+		p := readPhase()
+		if p < 0 || int(p) >= 5 {
+			p = UndoIdle
+		}
+		return labelsMemo.Get()[p]
 	}
-	feedback := o.FeedbackDuration
-	if feedback <= 0 {
-		feedback = 600 * time.Millisecond
+
+	readIcon := func() *ui.SVG {
+		switch readPhase() {
+		case UndoPending:
+			return icons.Undo2()
+		case UndoSucceeded:
+			return icons.Check()
+		case UndoFailed:
+			return icons.TriangleAlert()
+		default:
+			if o.IconFunc != nil {
+				if ic := o.IconFunc(); ic != nil {
+					return ic
+				}
+			}
+			if o.Icon != nil {
+				return o.Icon
+			}
+			return icons.Timer()
+		}
 	}
-	style.Busy = style.Busy || state.Phase() == UndoCommitting
-	style.Disabled = style.Disabled || state.Phase() == UndoSucceeded
-	styleMotionButton(c, b, style).AlignSelf(ui.Start)
-	availability := watchButton(c, b)
-	if state != nil {
-		if state.phase == UndoPending && (m.deadlineQueued || style.Busy || b.IsDisabled() || availability.disabled || !b.InView() || c.WindowHidden() || state.duration != duration) {
-			state.Reset()
+
+	b.Label(readShown).Tooltip(readShown).Description(func() string {
+		if readPhase() == UndoPending {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "undoHint", map[string]any{
+				"seconds": readDuration().Seconds(),
+			})
+		}
+		return ""
+	})
+
+	if !o.Style.IconOnly {
+		b.Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			padding, gap := sizeSpacing(o.Style.Size, tok)
+			fontSize := buttonFontSize(*tok, o.Style)
+			labels := labelsMemo.Get()
+			var width float32
+			for _, text := range labels {
+				width = max(width, measureButtonLabelWidth(c, tok, text, fontSize))
+			}
+			return s.MinWidth(width + o.Style.Size.IconSize() + gap + 2*padding + 2)
+		}))
+	}
+
+	renderContentInternal(b, readShown, true, ui.Untrack(readShown), Options{
+		Style:    effStyle,
+		IconFunc: readIcon,
+		Progress: true,
+	}, nil)
+
+	b.Children(func() {
+		canvas = ui.Box().
+			Style(undoCanvasStyle).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false)
+	})
+	paintutil.RepaintOnWindowState(canvas)
+
+	cancelPending := func(st *UndoButtonState, clearDrain bool) {
+		m.stopTimers()
+		sched.CancelAll()
+		if clearDrain {
 			m.drain.Clear()
 		}
-		if !style.Busy && b.Clicked() {
-			switch state.phase {
-			case UndoIdle, UndoFailed:
-				state.Reset()
-				m.deadlineQueued = false
-				availability.disabled = false
-				state.ticket = allocateUndoTicket()
-				state.phase, state.start, state.duration = UndoPending, c.Now(), duration
-			case UndoPending:
-				state.Reset()
-			}
+		if st != nil && st.phasePeek() == UndoPending {
+			st.Reset()
 		}
-		if state.phase == UndoPending {
-			if b.Shortcut(0, ui.KeyEscape) {
-				state.Reset()
-			} else if remaining := state.duration - c.Now().Sub(state.start); remaining > 0 {
-				c.After(remaining)
-			} else {
-				ticket := state.ticket
-				// Offer a ticket once. If the completed tree suppresses the
-				// action even its painter may be skipped. Reconcile on the
-				// following build so re-enabling cannot replay it.
-				m.deadlineQueued = true
-				c.After(0)
-				onButtonDeadline(c, b, func() {
-					if state.phase == UndoPending && state.ticket == ticket {
-						state.phase = UndoCommitting
-						o.OnCommit(ticket)
-					}
-				})
-			}
+		repaintCanvas()
+	}
+
+	b.OnShortcut(0, ui.KeyEscape, func() {
+		if st := peekState(); st != nil && st.phasePeek() == UndoPending {
+			cancelPending(st, false)
 		}
-		if state.phase == UndoSucceeded && !state.settled && b.InView() && !c.WindowHidden() {
-			if state.feedbackAt.IsZero() {
-				state.feedbackAt = c.Now().Add(feedback)
-			}
-			if remaining := state.feedbackAt.Sub(c.Now()); remaining > 0 {
-				c.After(remaining)
-			} else {
-				state.settled = true
-			}
+	})
+
+	b.OnClick(func() {
+		st := peekState()
+		if st == nil || peekBusy() || peekEffectiveDis() || probe.Peek() || releaseBlocked() {
+			return
 		}
-	}
-	phase := state.Phase()
-	labels := undoButtonLabels(c, label, o, phase)
-	shown := labels[phase]
-	icon := o.Icon
-	if icon == nil {
-		icon = icons.Timer()
-	}
-	switch phase {
-	case UndoPending:
-		icon = icons.Undo2()
-	case UndoSucceeded:
-		icon = icons.Check()
-	case UndoFailed:
-		icon = icons.TriangleAlert()
-	}
-	b.Label(shown).Tooltip(shown)
-	tok := theme.TokensOf(c)
-	if phase == UndoPending {
-		// Keep the whole reservoir legible after the pointer leaves an
-		// otherwise transparent icon action. No extra outline or layout slot.
-		if style.IconOnly && style.Variant != Primary && !b.Pressed() {
-			if tok.Traits.FlatRestingSurfaces {
-				b.Background(tok.Surface.Canvas)
-				if !b.Hovered() {
-					b.Border(theme.BorderWidthBase, tok.Border.Subtle)
+		switch st.phasePeek() {
+		case UndoIdle, UndoFailed:
+			dur := ui.Untrack(readDuration)
+			m.stopTimers()
+			sched.CancelAll()
+			st.Reset()
+			st.ticket = allocateUndoTicket()
+			st.phase = UndoPending
+			st.start = c.Now()
+			st.duration = dur
+			st.publish()
+		case UndoPending:
+			cancelPending(st, false)
+		}
+	})
+
+	scheduleDeadline := func(st *UndoButtonState) {
+		if st == nil || st.phasePeek() != UndoPending || m.deadlineScheduled == st.ticket {
+			return
+		}
+		m.stopTimers()
+		ticket := st.ticket
+		m.deadlineScheduled = ticket
+		remaining := st.duration - c.Now().Sub(st.start)
+		fire := func() {
+			m.cancelDeadline = nil
+			if !alive || peekState() != st || st.phasePeek() != UndoPending || st.ticket != ticket {
+				return
+			}
+			visOK := (!seenInView || inView.Peek()) && !winHidden.Peek()
+			if peekExplicitDis() || ui.Untrack(sr.busy) || probe.Peek() || !visOK || st.duration != ui.Untrack(readDuration) {
+				cancelPending(st, true)
+				return
+			}
+			if sched.Disabled() {
+				cancelPending(st, true)
+				return
+			}
+			// Offer the ticket once via Scheduler; if disabled right before
+			// dispatch, reset immediately so re-enabling cannot replay it.
+			committed := false
+			sched.Schedule(func() {
+				if !alive || peekState() != st || st.phasePeek() != UndoPending || st.ticket != ticket {
+					return
 				}
+				committed = true
+				st.phase = UndoCommitting
+				st.publish()
+				if o.OnCommit != nil {
+					o.OnCommit(ticket)
+				}
+			})
+			c.Post(func() {
+				if alive && !committed && peekState() == st && st.phasePeek() == UndoPending && st.ticket == ticket {
+					cancelPending(st, true)
+				}
+			})
+		}
+		if remaining <= 0 {
+			fire()
+			return
+		}
+		m.cancelDeadline = c.After(remaining, fire)
+	}
+
+	scheduleFeedback := func(st *UndoButtonState, fbDur time.Duration) {
+		if st == nil || st.phasePeek() != UndoSucceeded || st.settledPeek() {
+			return
+		}
+		if m.cancelFeedback != nil {
+			return
+		}
+		if st.feedbackAt.IsZero() {
+			st.feedbackAt = c.Now().Add(fbDur)
+		}
+		remaining := st.feedbackAt.Sub(c.Now())
+		finish := func() {
+			m.cancelFeedback = nil
+			if !alive || peekState() != st || st.phasePeek() != UndoSucceeded || st.settledPeek() {
+				return
+			}
+			st.settled = true
+			st.publish()
+		}
+		if remaining <= 0 {
+			finish()
+			return
+		}
+		m.cancelFeedback = c.After(remaining, finish)
+	}
+
+	type undoWatchSnap struct {
+		tok       *theme.Tokens
+		st        *UndoButtonState
+		phase     UndoButtonPhase
+		settled   bool
+		rev       uint64
+		duration  time.Duration
+		feedback  time.Duration
+		expDis    bool
+		busy      bool
+		probeDis  bool
+		inView    bool
+		winHidden bool
+		winActive bool
+		reduced   bool
+		hovered   bool
+		variant   Variant
+	}
+
+	ui.Watch(func() undoWatchSnap {
+		tok := tokens.Get()
+		st := readState()
+		return undoWatchSnap{
+			tok:       tok,
+			st:        st,
+			phase:     readPhase(),
+			settled:   st != nil && st.Settled(),
+			rev:       readRev(),
+			duration:  readDuration(),
+			feedback:  readFeedback(),
+			expDis:    readExplicitDis(),
+			busy:      sr.busy(),
+			probeDis:  probe.Get(),
+			inView:    inView.Get(),
+			winHidden: winHidden.Get(),
+			winActive: winActive.Get(),
+			reduced:   sr.reduced.Get(),
+			hovered:   hoveredSig.Get(),
+			variant:   sr.variant(),
+		}
+	}, func(next, prev undoWatchSnap) {
+		if !alive {
+			return
+		}
+		if next.tok != prev.tok && prev.tok != nil {
+			repaintCanvas()
+		}
+		if next.inView {
+			seenInView = true
+		}
+		if m.state != next.st {
+			m.detach()
+			sched.CancelAll()
+			if next.st != nil {
+				next.st.ensureSignals()
+				if next.st.mount != nil && next.st.mount != m {
+					next.st.Close()
+				}
+				next.st.Reset()
+				next.st.mount = m
+				m.state = next.st
+				m.announcedPhase = next.st.phasePeek()
+			}
+			repaintCanvas()
+			return
+		}
+
+		st := next.st
+		visOK := (!seenInView || next.inView) && !next.winHidden
+		if st != nil {
+			if next.phase == UndoPending {
+				if next.busy || next.expDis || next.probeDis || !visOK || st.duration != next.duration {
+					cancelPending(st, true)
+					return
+				}
+				scheduleDeadline(st)
 			} else {
-				b.Background(tok.Action.GhostPressed)
+				if m.cancelDeadline != nil {
+					m.cancelDeadline()
+					m.cancelDeadline = nil
+				}
+				m.deadlineScheduled = 0
+			}
+
+			if next.phase == UndoSucceeded && !next.settled && visOK {
+				scheduleFeedback(st, next.feedback)
+			} else if m.cancelFeedback != nil {
+				m.cancelFeedback()
+				m.cancelFeedback = nil
 			}
 		}
-		b.Description(i18n.Text(c, "undoHint", map[string]any{"seconds": duration.Seconds()}))
-	} else if phase == UndoSucceeded {
-		// Keep activation blocked (Disabled) while clearing the disabled face
-		// so the restrained success wash, hairline border and semantic ink
-		// paint cleanly on both icon-only and text UndoButtons.
-		b.DimDisabled(false).
-			Background(ui.Transparent).
-			Border(theme.BorderWidthBase, ui.Transparent).
-			TextColor(tok.Status.Success.Text)
-	}
-	if m.phase != phase {
-		c.Announce(shown)
-		m.phase = phase
-	}
-	if !style.IconOnly {
-		width := float32(0)
-		padding, gap := sizeSpacing(style.Size, c.Theme())
-		fontSize := buttonFontSize(tok, style)
-		for _, text := range labels {
-			width = max(width, buttonLabelWidth(c, text, fontSize))
+
+		if m.announcedPhase != next.phase {
+			shown := ui.Untrack(readShown)
+			if shown != "" {
+				c.Announce(shown)
+			}
+			m.announcedPhase = next.phase
 		}
-		b.MinWidth(width + style.Size.IconSize() + gap + 2*padding + 2)
-	}
-	RenderContent(c, b, shown, Options{Style: style, Icon: icon, Progress: true})
-	reduced := motion.Reduced(c, style.ReduceMotion)
-	switch phase {
-	case UndoPending:
-		m.drain.TrackActive(state.start, state.duration)
-		m.drainColor = undoFillColor(tok, style, phase, b.Pressed())
-		undoButtonFill(c, b, state, style, availability)
-	case UndoCommitting, UndoSucceeded:
-		m.drain.Clear()
-		undoButtonFill(c, b, state, style, availability)
-	case UndoIdle:
-		allow := !reduced && !style.Busy && !b.IsDisabled() && b.InView() && !c.WindowHidden() && c.WindowActive()
-		if m.drain.Sync(c.Now(), allow, false, undoDrainBaseDuration, undoDrainExtraDuration) {
-			undoButtonDrain(c, b, m, style, availability)
+
+		tok := tokens.Peek()
+		vStyle := o.Style
+		vStyle.Variant = next.variant
+		switch next.phase {
+		case UndoPending:
+			if st != nil {
+				m.drain.TrackActive(st.start, st.duration)
+				m.drainColor = undoFillColor(*tok, vStyle, next.phase, pressedDown)
+			}
+		case UndoCommitting, UndoSucceeded:
+			m.drain.Clear()
+		case UndoIdle:
+			allow := !next.reduced && !next.busy && !next.expDis && !next.probeDis && visOK && next.winActive
+			m.drain.Sync(c.Now(), allow, false, undoDrainBaseDuration, undoDrainExtraDuration)
+		default:
+			m.drain.Clear()
 		}
-	default:
-		m.drain.Clear()
-	}
+		repaintCanvas()
+	})
+
+	canvas.Draw(func(p *ui.Painter, bounds ui.Rect) {
+		if !paintutil.VisibleOverlap(bounds, p.Visible()) {
+			return
+		}
+		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		vStyle := o.Style
+		vStyle.Variant = ui.Untrack(sr.variant)
+		radius := buttonRadius(*tok, vStyle)
+		phase := peekPhase()
+		st := peekState()
+
+		switch phase {
+		case UndoPending, UndoCommitting, UndoSucceeded:
+			fraction := float32(1)
+			if phase == UndoPending {
+				if p.Disabled() || st == nil || st.duration <= 0 {
+					return
+				}
+				fraction = min(max(float32(p.Now().Sub(st.start))/float32(st.duration), 0), 1)
+			}
+			color := undoFillColor(*tok, vStyle, phase, pressedDown)
+			drawUndoReservoir(p, bounds, radius, fraction, color, !sr.reduced.Peek())
+			strokeBorder := s.Transparent
+			if tok.Traits.StrokeElevation {
+				strokeBorder = undoOLEDActiveBorder(*tok, vStyle, phase, hoveredSig.Peek() && !p.Disabled(), pressedDown && !p.Disabled())
+			} else if phase == UndoSucceeded {
+				strokeBorder = tok.Status.Success.Border
+			}
+			if strokeBorder.A > 0 {
+				p.Border(bounds, strokeBorder, theme.BorderWidthBase, radius)
+			}
+			if phase == UndoPending && fraction < 1 && !winHidden.Peek() && winActive.Peek() {
+				motion.RequestFrame(p, pace.Peek())
+			}
+
+		case UndoIdle:
+			drainStart, drainDur, drainFrom := m.drain.RetractTiming()
+			if drainStart.IsZero() || drainDur <= 0 {
+				return
+			}
+			if !paintutil.PaintActive(c, bounds, p.Visible()) || p.Disabled() || sr.reduced.Peek() {
+				return
+			}
+			t := min(max(float32(p.Now().Sub(drainStart))/float32(drainDur), 0), 1)
+			if t >= 1 {
+				m.drain.Clear()
+				return
+			}
+			fraction, fillFade, wellFade := hold.RetractSample(drainFrom, t)
+			hovered := hoveredSig.Peek() && !p.Disabled()
+			pressed := pressedDown && !p.Disabled()
+			fadeWellBg := s.Transparent
+			fadeWellBorder := s.Transparent
+			if vStyle.IconOnly && vStyle.Variant != Primary && !hovered && !pressed {
+				if tok.Traits.StrokeElevation {
+					fadeWellBorder = tok.Border.Subtle
+				} else {
+					fadeWellBg = tok.Action.GhostPressed
+				}
+			}
+			if fadeWellBg.A > 0 {
+				if well := theme.ScaleAlpha(resolveColor(p.Theme(), fadeWellBg), wellFade); well.A > 0 {
+					p.Clip(bounds, radius, func() {
+						p.Fill(bounds, well, 0)
+					})
+				}
+			}
+			drawUndoReservoir(p, bounds, radius, fraction, theme.ScaleAlpha(resolveColor(p.Theme(), m.drainColor), fillFade), true)
+			strokeBorder := s.Transparent
+			if tok.Traits.StrokeElevation && (hovered || pressed || (vStyle.Variant != Quiet && !vStyle.IconOnly)) {
+				strokeBorder = undoOLEDActiveBorder(*tok, vStyle, UndoIdle, hovered, pressed)
+			}
+			if strokeBorder.A > 0 {
+				p.Border(bounds, strokeBorder, theme.BorderWidthBase, radius)
+			} else if fadeWellBorder.A > 0 {
+				if wb := theme.ScaleAlpha(resolveColor(p.Theme(), fadeWellBorder), wellFade); wb.A > 0 {
+					p.Border(bounds, wb, theme.BorderWidthBase, radius)
+				}
+			}
+			motion.RequestFrame(p, pace.Peek())
+		}
+	})
+
 	return b
 }
 
-func undoButtonLabels(c *ui.Context, label string, o UndoButtonOptions, phase UndoButtonPhase) [5]string {
-	labels := [5]string{label, o.UndoLabel, o.BusyLabel, o.SuccessLabel, o.FailureLabel}
-	keys := [5]string{"", "undoAction", "undoBusy", "undoSuccess", "undoFailure"}
-	for i := 1; i < len(labels); i++ {
-		// Text buttons reserve every phase's width; square targets need only
-		// the current accessible name and tooltip.
-		if labels[i] != "" || (o.Style.IconOnly && UndoButtonPhase(i) != phase) {
-			continue
-		}
-		var args map[string]any
-		if i == 1 {
-			args = map[string]any{"action": label}
-		}
-		labels[i] = i18n.Text(c, keys[i], args)
-	}
-	return labels
-}
-
-func undoFillColor(tok theme.Tokens, style Style, phase UndoButtonPhase, pressed bool) ui.Color {
+func undoFillColor(tok theme.Tokens, style Style, phase UndoButtonPhase, pressed bool) s.Color {
 	color := tok.Selection.SurfacePressed
 	if tok.Traits.FlatRestingSurfaces {
 		color = tok.Border.Hairline
@@ -345,7 +884,8 @@ func undoFillColor(tok theme.Tokens, style Style, phase UndoButtonPhase, pressed
 	return color
 }
 
-func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, color ui.Color, feathered bool) {
+func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, color s.Color, feathered bool) {
+	color = resolveColor(p.Theme(), color)
 	if fraction <= 0 || bounds.W <= 0 || bounds.H <= 0 || color.A == 0 {
 		return
 	}
@@ -356,12 +896,6 @@ func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, 
 			return
 		}
 		if feathered {
-			// Render the entire liquid body and its 4-stop C1 smoothstep
-			// meniscus as ONE continuous translated gradient op. Both GPU and
-			// CPU renderers clamp t >= stops[3].At to color, eliminating both
-			// the 1px Porter-Duff seam on opaque OLED/Primary fills and
-			// unnecessary extra scene.Stops growth while keeping 28-36 DIP
-			// slow-rising motion completely stair-free.
 			feather := min(max(bounds.H*0.24, 5), 9)
 			totalH := bounds.H + feather
 			dy := totalH * (1 - f)
@@ -373,7 +907,7 @@ func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, 
 				stops[i] = ui.GradientStop{At: u * pStop, Color: theme.ScaleAlpha(color, hold.Smoothstep(u))}
 			}
 			stops[3] = ui.GradientStop{At: pStop, Color: color}
-			p.Transform(ui.Translation(0, dy), 0, 0, func() {
+			p.Transform(ui.Translation(0, dy), func() {
 				p.FillGradient(
 					ui.Rect{X: bounds.X, Y: bounds.Y - feather, W: bounds.W, H: totalH},
 					ui.LinearGradient{Angle: 180, Stops: stops[:]},
@@ -382,115 +916,20 @@ func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, 
 			})
 			return
 		}
-		// Reduced motion keeps a crisp flat subpixel-translated edge with no
-		// feathered meniscus.
 		dy := bounds.H * (1 - f)
-		p.Transform(ui.Translation(0, dy), 0, 0, func() {
+		p.Transform(ui.Translation(0, dy), func() {
 			p.Fill(bounds, color, 0)
 		})
 	})
 }
 
-func undoButtonFill(c *ui.Context, b ui.Element, s *UndoButtonState, style Style, availability *buttonAvailability) {
-	tok := theme.TokensOf(c)
-	color := undoFillColor(tok, style, s.phase, b.Pressed())
-	// MyGo draws Element.Border before Draw. In OLED Black the opaque reservoir
-	// and success fills would otherwise paint over the border, so re-stroke the
-	// active OLED boundary after the fill. In Light/Dark, UndoSucceeded also
-	// frames its restrained translucent wash with the semantic success border.
-	strokeBorder := ui.Transparent
-	if tok.Traits.StrokeElevation {
-		strokeBorder = undoOLEDActiveBorder(tok, style, s.phase, b.Hovered() && !b.IsDisabled(), b.Pressed() && !b.IsDisabled())
-	} else if s.phase == UndoSucceeded {
-		strokeBorder = tok.Status.Success.Border
-	}
-	start, duration, phase := s.start, s.duration, s.phase
-	radius, reduced := buttonRadius(tok, style), motion.Reduced(c, style.ReduceMotion)
-	var pace motion.FramePace
-	if phase == UndoPending {
-		pace = motion.PaceOf(c, motion.CadenceInteractive)
-	}
-	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
-		if !paintutil.VisibleOverlap(bounds, p.Visible()) {
-			return
-		}
-		fraction := float32(1)
-		if phase == UndoPending {
-			if availability.disabledAtPaint(c) {
-				return
-			}
-			fraction = min(max(float32(p.Now().Sub(start))/float32(duration), 0), 1)
-		}
-		drawUndoReservoir(p, bounds, radius, fraction, color, !reduced)
-		if strokeBorder.A > 0 {
-			p.Stroke(bounds, strokeBorder, radius, theme.BorderWidthBase)
-		}
-		if phase == UndoPending && fraction < 1 && !c.WindowHidden() && c.WindowActive() {
-			motion.RequestFrame(p, pace)
-		}
-	})
-}
-
-func undoButtonDrain(c *ui.Context, b ui.Element, m *undoButtonMount, style Style, availability *buttonAvailability) {
-	tok := theme.TokensOf(c)
-	radius := buttonRadius(tok, style)
-	pace := motion.PaceOf(c, motion.CadenceInteractive)
-	drainStart, drainDur, drainFrom := m.drain.RetractTiming()
-	baseColor := m.drainColor
-	hovered := b.Hovered() && !b.IsDisabled()
-	pressed := b.Pressed() && !b.IsDisabled()
-	// When an IconOnly Quiet undo button cancels while unhovered (e.g. Escape
-	// or moving pointer away right after clicking), fade its reservoir well
-	// out alongside the draining liquid instead of snapping the well off on
-	// frame 0.
-	fadeWellBg := ui.Transparent
-	fadeWellBorder := ui.Transparent
-	if style.IconOnly && style.Variant != Primary && !hovered && !pressed {
-		if tok.Traits.StrokeElevation {
-			fadeWellBorder = tok.Border.Subtle
-		} else {
-			fadeWellBg = tok.Action.GhostPressed
-		}
-	}
-	strokeBorder := ui.Transparent
-	if tok.Traits.StrokeElevation && (hovered || pressed || (style.Variant != Quiet && !style.IconOnly)) {
-		strokeBorder = undoOLEDActiveBorder(tok, style, UndoIdle, hovered, pressed)
-	}
-	b.Draw(func(p *ui.Painter, bounds ui.Rect) {
-		if !paintutil.PaintActive(c, bounds, p.Visible()) || availability.disabledAtPaint(c) {
-			return
-		}
-		t := min(max(float32(p.Now().Sub(drainStart))/float32(drainDur), 0), 1)
-		if t >= 1 {
-			return
-		}
-		fraction, fillFade, wellFade := hold.RetractSample(drainFrom, t)
-		if fadeWellBg.A > 0 {
-			if well := theme.ScaleAlpha(fadeWellBg, wellFade); well.A > 0 {
-				p.Clip(bounds, radius, func() {
-					p.Fill(bounds, well, 0)
-				})
-			}
-		}
-		drawUndoReservoir(p, bounds, radius, fraction, theme.ScaleAlpha(baseColor, fillFade), true)
-		if strokeBorder.A > 0 {
-			p.Stroke(bounds, strokeBorder, radius, theme.BorderWidthBase)
-		} else if fadeWellBorder.A > 0 {
-			if wb := theme.ScaleAlpha(fadeWellBorder, wellFade); wb.A > 0 {
-				p.Stroke(bounds, wb, radius, theme.BorderWidthBase)
-			}
-		}
-		motion.RequestFrame(p, pace)
-	})
-}
-
-func undoOLEDActiveBorder(tok theme.Tokens, style Style, phase UndoButtonPhase, hovered, pressed bool) ui.Color {
+func undoOLEDActiveBorder(tok theme.Tokens, style Style, phase UndoButtonPhase, hovered, pressed bool) s.Color {
 	if phase == UndoSucceeded {
 		return tok.Status.Success.Border
 	}
 	switch {
 	case style.Variant == Primary:
-		return ui.Transparent
+		return s.Transparent
 	case style.Variant == Danger:
 		return tok.Action.DangerBorder
 	case style.IconOnly || style.Variant == Quiet:

@@ -4,34 +4,39 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func motionPending(h *testkit.Harness) bool {
+	return h.FrameRequested() || h.Animating() || h.Timers() > 0
+}
+
 func TestNativeActionsAndIdentity(t *testing.T) {
-	var busy, disabled, reorder bool
+	busy := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
+	keys := ui.NewSignalFunc([]string{"first", "second"}, nil)
 	count := 0
-	view := func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		button.ActionGroup(c).Children(func() {
-			keys := []string{"first", "second"}
-			if reorder {
-				keys = []string{"second", "first"}
-			}
-			for _, key := range keys {
-				c.Key(key)
-				button.StyleButton(c, ui.Button(c, key), button.Style{Busy: busy && key == "first", Disabled: disabled && key == "first"}).OnClick(func() {
-					if key == "first" {
+	tt := testkit.New(t, func() {
+		button.ActionGroup().Children(func() {
+			ui.For(keys, func(k string) string { return k }, func(key string) {
+				isFirst := key == "first"
+				button.StyleButton(ui.Button(key), button.Style{
+					BusyFunc:     func() bool { return isFirst && busy.Get() },
+					DisabledFunc: func() bool { return isFirst && disabled.Get() },
+				}).OnClick(func() {
+					if isFirst {
 						count++
 					} else {
 						count += 10
 					}
 				})
-			}
+			})
 		})
-	}
-	tt := ui.NewTester(view, 400, 240)
+	}, testkit.WithSize(400, 240), testkit.WithMode(theme.AppearanceDark))
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("first") {
 		t.Fatal("Tab did not focus first")
@@ -41,7 +46,7 @@ func TestNativeActionsAndIdentity(t *testing.T) {
 	if count != 2 {
 		t.Fatalf("Enter/Space count=%d, want 2", count)
 	}
-	reorder = true
+	keys.Set([]string{"second", "first"})
 	tt.Frame()
 	if !tt.Focused("first") {
 		t.Fatal("keyed button lost focus after reorder")
@@ -54,14 +59,14 @@ func TestNativeActionsAndIdentity(t *testing.T) {
 	if !tt.Focused("first") {
 		t.Fatal("Shift Tab did not return")
 	}
-	before, _ := tt.Find("first")
-	busy = true
+	before := tt.MustFind("first")
+	busy.Set(true)
 	tt.Frame()
 	info, ok := tt.AccessByRole(ui.RoleButton, "first")
 	if !ok || !info.Busy || !info.Disabled {
 		t.Fatalf("busy accessibility=%+v found=%v", info, ok)
 	}
-	after, _ := tt.Find("first")
+	after := tt.MustFind("first")
 	if before.W != after.W || before.H != after.H {
 		t.Fatalf("busy resized button: %v -> %v", before, after)
 	}
@@ -70,18 +75,16 @@ func TestNativeActionsAndIdentity(t *testing.T) {
 	if count != 2 {
 		t.Fatalf("busy activated count=%d", count)
 	}
-	busy = false
-	disabled = true
+	busy.Set(false)
+	disabled.Set(true)
 	tt.Frame()
 	_ = tt.Click("first")
 	if count != 2 {
 		t.Fatal("disabled button activated")
 	}
-	disabled = false
+	disabled.Set(false)
 	tt.Frame()
-	if err := tt.Click("first"); err != nil {
-		t.Fatal(err)
-	}
+	tt.MustClick("first")
 	if count != 3 {
 		t.Fatalf("re-enabled action count=%d", count)
 	}
@@ -90,37 +93,38 @@ func TestNativeActionsAndIdentity(t *testing.T) {
 func TestStyleButtonPreservesNativeDisabled(t *testing.T) {
 	for _, busy := range []bool{false, true} {
 		t.Run(fmt.Sprintf("busy=%v", busy), func(t *testing.T) {
-			disabled := true
+			disabled := ui.NewSignal(true)
 			calls := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Padding(12).Background(c.Theme().Background).Children(func() {
-					b := ui.Button(c, "Action").Disabled(disabled)
-					button.StyleButton(c, b, button.Style{Variant: button.Primary, Busy: busy}).OnClick(func() { calls++ })
-					ui.Button(c, "Next")
+			tt := testkit.New(t, func() {
+				tokens := theme.TokensOf()
+				ui.Column().Style(
+					s.Padding(12),
+					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+				).Children(func() {
+					b := ui.Button("Action").Disabled(disabled)
+					button.StyleButton(b, button.Style{Variant: button.Primary, Busy: busy}).OnClick(func() { calls++ })
+					ui.Button("Next")
 				})
-			}, 300, 120)
-			info, ok := tt.AccessByRole(ui.RoleButton, "Action")
-			if !ok || !info.Disabled || info.Busy != busy {
-				t.Fatalf("native disabled/busy state lost: %+v, found=%v", info, ok)
+			}, testkit.WithSize(300, 120), testkit.WithMode(theme.AppearanceLight))
+			info := tt.MustAccessByRole(ui.RoleButton, "Action")
+			if !info.Disabled || info.Busy != busy {
+				t.Fatalf("native disabled/busy state lost: %+v", info)
 			}
 			x, y := int(info.Bounds.X)+8, int(info.Bounds.Y)+8
 			dimmed := tt.Image().RGBAAt(x, y)
-			tt.ClickAt(info.Bounds.X+30, info.Bounds.Y+18)
+			tt.ClickAt(ui.Point{X: info.Bounds.X + 30, Y: info.Bounds.Y + 18})
 			tt.Key(0, ui.KeyTab)
 			if calls != 0 || !tt.Focused("Next") {
 				t.Fatalf("disabled action took input: calls=%d, focused=%v", calls, tt.Focused("Action"))
 			}
-			tt.Move(0, 0)
-			disabled = false
+			tt.MoveTo(ui.Point{})
+			disabled.Set(false)
 			tt.Frame()
 			if tt.Image().RGBAAt(x, y) == dimmed {
 				t.Fatal("removing native disabled state did not restore face contrast")
 			}
 			if !busy {
-				if err := tt.Click("Action"); err != nil {
-					t.Fatal(err)
-				}
+				tt.MustClick("Action")
 				if calls != 1 {
 					t.Fatalf("enabled action fired %d times, want 1", calls)
 				}

@@ -3,29 +3,33 @@ package button
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type slideStateKey struct{}
-
 type slideState struct {
-	initialized   bool
-	lastConfirmed *bool
+	lastConfirmed *ui.Signal[bool]
 	lastTargetKey string
 
-	dragging     bool
-	dragProgress float32
-	grabOffset   float32
+	draggingSig     *ui.Signal[bool]
+	dragProgressSig *ui.Signal[float32]
+	grabOffset      float32
 
-	keyMode     bool
-	keyProgress float32
+	keyModeSig     *ui.Signal[bool]
+	keyProgressSig *ui.Signal[float32]
+	armedSig       *ui.Signal[bool]
 
-	pendingConfirm bool
-	snapToRest     bool
-	wasArmed       bool
-	wasWake        bool
-	wasActive      bool
-	wasDone        bool
+	visualAnim *ui.Animated
+	hoverAnim  *ui.Animated
+	armedAnim  *ui.Animated
+
+	snapToRest bool
+	wasArmed   bool
+	wasWake    bool
+	wasActive  bool
+	wasDone    bool
 
 	// Finite one-shot visual impulse timestamps (zero when idle).
 	detentStart  time.Time
@@ -33,21 +37,36 @@ type slideState struct {
 	nudgeStart   time.Time
 	sweepStart   time.Time
 
-	// Last committed geometry and rendered puck position for pointer hit-testing.
-	lastW              float32
-	lastH              float32
-	lastRTL            bool
-	lastVisualProgress float32
-	allowReturnGrab    bool
+	allowReturnGrab bool
+}
+
+func newSlideState(initSig *ui.Signal[bool], targetKey string, initDone bool, initPos float32) *slideState {
+	initArmed := float32(0)
+	if initPos >= 1 {
+		initArmed = 1
+	}
+	return &slideState{
+		lastConfirmed:   initSig,
+		lastTargetKey:   targetKey,
+		draggingSig:     ui.NewSignal(false).OwnedWrite(),
+		dragProgressSig: ui.NewSignal(float32(0)).OwnedWrite(),
+		keyModeSig:      ui.NewSignal(false).OwnedWrite(),
+		keyProgressSig:  ui.NewSignal(float32(0)).OwnedWrite(),
+		armedSig:        ui.NewSignal(false).OwnedWrite(),
+		visualAnim:      ui.NewAnimated(initPos, slideReturnSpring),
+		hoverAnim:       ui.NewAnimated(0, slideHoverSpring),
+		armedAnim:       ui.NewAnimated(initArmed, slideArmedSpring),
+		wasDone:         initDone,
+	}
 }
 
 func (st *slideState) cancelGesture() {
-	st.dragging = false
-	st.dragProgress = 0
+	st.draggingSig.Set(false)
+	st.dragProgressSig.Set(0)
 	st.grabOffset = 0
-	st.keyMode = false
-	st.keyProgress = 0
-	st.pendingConfirm = false
+	st.keyModeSig.Set(false)
+	st.keyProgressSig.Set(0)
+	st.armedSig.Set(false)
 	st.wasArmed = false
 	st.allowReturnGrab = false
 }
@@ -59,260 +78,343 @@ func (st *slideState) clearPulses() {
 	st.sweepStart = time.Time{}
 }
 
-func reconcileSlideIdentity(
-	track ui.Element,
-	st *slideState,
-	confirmed *bool,
-	targetKey string,
-	disabled, busy, initiallyDone, hidden bool,
-) bool {
-	targetSwitched := false
-	if !st.initialized {
-		st.initialized = true
-		st.lastConfirmed = confirmed
-		st.lastTargetKey = targetKey
-		st.wasDone = initiallyDone
-		initPos := float32(0)
-		if initiallyDone {
-			initPos = 1
-		}
-		track.Jump("mila-slide-pos", initPos)
-		st.lastVisualProgress = initPos
-	} else if st.lastConfirmed != confirmed || st.lastTargetKey != targetKey {
-		st.lastConfirmed = confirmed
-		st.lastTargetKey = targetKey
-		st.cancelGesture()
-		st.clearPulses()
-		targetSwitched = true
-	}
-
-	if disabled || busy || initiallyDone || hidden {
-		st.cancelGesture()
-		if disabled || hidden {
-			st.clearPulses()
-		}
-	}
-	if (st.dragging || st.keyMode) && !track.Focused() {
-		st.cancelGesture()
-	}
-	return targetSwitched
+type slideController struct {
+	c               *ui.Context
+	track           ui.Element
+	hoverProbe      ui.Element
+	st              *slideState
+	sched           *mount.Scheduler
+	o               SlideConfirmOptions
+	h               float32
+	tokens          ui.Reader[*theme.Tokens]
+	reduced         ui.Reader[bool]
+	rtlReader       ui.Reader[bool]
+	inView          ui.Reader[bool]
+	seenInView      *bool
+	winHidden       ui.Reader[bool]
+	winActive       ui.Reader[bool]
+	hoveredSig      *ui.Signal[bool]
+	probe           *disabledProbe
+	readSig         func() *ui.Signal[bool]
+	readVariant     func() SlideVariant
+	readThreshold   func() float32
+	readTargetKey   func() string
+	readExplicitDis func() bool
+	readDisabled    func() bool
+	peekDisabled    func() bool
+	readBusy        func() bool
+	readDone        func() bool
+	readUnavailable func() bool
+	repaint         func()
+	alive           *bool
 }
 
-func handleSlideKeyboard(
-	c *ui.Context,
-	track ui.Element,
-	st *slideState,
-	threshold float32,
-	rtl, unavailable, hidden, reduced bool,
-	now time.Time,
-) {
-	if unavailable || hidden {
+func (ctrl *slideController) isHiddenNow() bool {
+	if ctrl.winHidden.Peek() {
+		return true
+	}
+	return *ctrl.seenInView && !ctrl.inView.Peek()
+}
+
+func (ctrl *slideController) isReducedNow() bool {
+	return ctrl.reduced.Peek()
+}
+
+func (ctrl *slideController) isStillNow() bool {
+	return ctrl.isReducedNow() || ctrl.peekDisabled() || !ctrl.winActive.Peek() || ctrl.isHiddenNow()
+}
+
+func (ctrl *slideController) rawProgress() float32 {
+	if ctrl.readDone() || ctrl.readBusy() {
+		return 1
+	}
+	if ctrl.st.draggingSig.Get() {
+		return ctrl.st.dragProgressSig.Get()
+	}
+	if ctrl.st.keyModeSig.Get() {
+		return ctrl.st.keyProgressSig.Get()
+	}
+	return 0
+}
+
+func (ctrl *slideController) scheduleConfirm() {
+	capturedSig := ui.Untrack(ctrl.readSig)
+	capturedKey := ui.Untrack(ctrl.readTargetKey)
+	if capturedSig == nil || capturedSig.Peek() || ctrl.peekDisabled() || ui.Untrack(ctrl.readBusy) || ctrl.isHiddenNow() {
 		return
 	}
-	forwardKey, backKey := ui.KeyRight, ui.KeyLeft
-	if rtl {
-		forwardKey, backKey = ui.KeyLeft, ui.KeyRight
-	}
-	if track.Shortcut(0, forwardKey) && !c.ShortcutRepeated() && !st.dragging {
-		st.keyMode = true
-		st.keyProgress = min(1, st.keyProgress+slideKeyboardStep)
-	}
-	if track.Shortcut(0, backKey) && !c.ShortcutRepeated() && !st.dragging {
-		if st.keyProgress <= slideKeyboardStep {
-			st.keyProgress = 0
-			st.keyMode = false
-		} else {
-			st.keyProgress = max(0, st.keyProgress-slideKeyboardStep)
+	now := ctrl.c.Now()
+	reduced := ctrl.isReducedNow() || !ctrl.winActive.Peek()
+	ctrl.sched.Schedule(func() {
+		if !*ctrl.alive || ctrl.st.lastConfirmed != capturedSig || ctrl.st.lastTargetKey != capturedKey || capturedSig.Peek() {
+			return
 		}
-	}
-	if track.Shortcut(0, ui.KeyEnd) && !c.ShortcutRepeated() && !st.dragging {
-		st.keyMode = true
-		st.keyProgress = 1
-	}
-	if track.Shortcut(0, ui.KeyHome) && !c.ShortcutRepeated() && !st.dragging {
-		st.keyProgress = 0
-		st.keyMode = false
-	}
-	for _, commitKey := range [2]ui.Key{ui.KeyEnter, ui.KeySpace} {
-		if track.Shortcut(0, commitKey) && !c.ShortcutRepeated() && !st.dragging {
-			if st.keyMode && st.keyProgress >= threshold {
-				st.pendingConfirm = true
-				st.keyMode = false
-				st.keyProgress = 0
-			} else if !reduced {
-				st.nudgeStart = now
-			}
+		if ctrl.peekDisabled() || ui.Untrack(ctrl.readBusy) || ctrl.isHiddenNow() {
+			return
 		}
-	}
+		capturedSig.Set(true)
+		ctrl.st.cancelGesture()
+		if !reduced {
+			ctrl.st.confirmStart = now
+		}
+		if ctrl.o.OnConfirm != nil {
+			ctrl.o.OnConfirm()
+		}
+		if !capturedSig.Peek() {
+			ctrl.st.snapToRest = true
+			ctrl.st.clearPulses()
+			ctrl.st.visualAnim.Jump(0)
+			ctrl.st.armedAnim.Jump(0)
+			ctrl.st.hoverAnim.Jump(0)
+		}
+		ctrl.repaint()
+	})
 }
 
-func commitSlideConfirm(
-	c *ui.Context,
-	track ui.Element,
-	st *slideState,
-	confirmed *bool,
-	o SlideConfirmOptions,
-	disabled, hidden, reduced bool,
-	now time.Time,
-) bool {
-	if st.pendingConfirm {
-		st.pendingConfirm = false
-		if !disabled && !o.Busy && !hidden && confirmed != nil && !*confirmed {
-			onButtonDeadline(c, track, func() {
-				if st.lastConfirmed != confirmed || st.lastTargetKey != o.TargetKey || *confirmed {
+func (ctrl *slideController) attachInput() {
+	st := ctrl.st
+	track := ctrl.track
+
+	// Observe Escape via a passive inert child so Escape cancels an active drag
+	// or keyboard arming without blocking host Escape shortcuts or overwriting
+	// track.ObserveInput.
+	track.Children(func() {
+		ui.Box().
+			Style(s.Position(s.Absolute), s.Width(0), s.Height(0)).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			ObserveInput(func(ev ui.InputEvent) {
+				if !*ctrl.alive {
 					return
 				}
-				*confirmed = true
-				// Clear all gesture state before running OnConfirm so a host that
-				// synchronously resets *confirmed = false never inherits stale progress.
-				st.cancelGesture()
-				if !reduced {
-					st.confirmStart = now
-				}
-				if o.OnConfirm != nil {
-					o.OnConfirm()
-				}
-				if !*confirmed {
-					st.snapToRest = true
-					st.clearPulses()
+				if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape {
+					if st.draggingSig.Peek() || st.keyModeSig.Peek() || st.keyProgressSig.Peek() > 0 {
+						st.cancelGesture()
+						ctrl.repaint()
+					}
 				}
 			})
-		}
-	}
-
-	done := confirmed != nil && *confirmed
-	if done && !o.Busy {
-		track.Disabled(true)
-	}
-	if !done && st.wasDone {
-		// A later host reset clears the pulse and lets the handle spring home.
-		st.confirmStart = time.Time{}
-		st.cancelGesture()
-	}
-	st.wasDone = done
-	return done
-}
-
-func attachSlideInput(
-	c *ui.Context,
-	track ui.Element,
-	st *slideState,
-	h, threshold float32,
-	disabled, busy, done, unavailable, rtl, reduced bool,
-) {
-	lb := track.LayoutBounds()
-	if lb.W > 0 && lb.H > 0 {
-		st.lastW, st.lastH = lb.W, lb.H
-	}
-	st.lastRTL = rtl
-
-	// Observe Escape even when a host shortcut also listens for it.
-	services := c.Services()
-	track.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape {
-			if st.dragging || st.keyMode || st.keyProgress > 0 {
-				st.cancelGesture()
-				services.Invalidate()
-			}
-		}
 	})
 
-	// Native pointer capture and 1:1 horizontal thumb dragging.
-	track.HandleInput(func(ev ui.InputEvent) bool {
-		if disabled || busy || done {
+	// Keyboard stepping and confirmation.
+	track.OnKey(func(ev ui.KeyEvent) bool {
+		if !*ctrl.alive || ev.Mods != 0 {
 			return false
 		}
-		w, hh := st.lastW, st.lastH
-		if w <= 0 || hh <= 0 {
-			w, hh = slideDefaultWidth, h
+		if ev.Key == ui.KeyEscape {
+			if st.draggingSig.Peek() || st.keyModeSig.Peek() || st.keyProgressSig.Peek() > 0 {
+				st.cancelGesture()
+				ctrl.repaint()
+			}
+			// Always return false so host Escape shortcuts still receive Escape.
+			return false
 		}
-		pad, thumbW, _, span := slideThumbMetrics(w, hh)
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button != 0 || span <= 0 || st.dragging {
-				return false
-			}
-			// Hit-test against the visible puck during keyboard staging or an
-			// aborted-drag spring return; never treat a freshly reset/canceled
-			// docked puck as an instant grab-to-confirm target.
-			curP := float32(0)
-			if st.keyMode {
-				curP = st.keyProgress
-			} else if st.allowReturnGrab {
-				curP = min(max(st.lastVisualProgress, 0), 1)
-			}
-			tx := slideThumbX(0, w, pad, thumbW, span, curP, st.lastRTL)
-			const apron = float32(10)
-			hitLo, hitHi := tx-pad, tx+thumbW+apron
-			if st.lastRTL {
-				hitLo, hitHi = tx-apron, tx+thumbW+pad
-			}
-			if ev.X < hitLo || ev.X > hitHi {
-				if !reduced {
-					st.nudgeStart = ev.Time
-				}
+		if ui.Untrack(ctrl.readUnavailable) || ctrl.isHiddenNow() {
+			return false
+		}
+		if st.draggingSig.Peek() {
+			return false
+		}
+		rtl := ctrl.rtlReader.Peek()
+		forwardKey, backKey := ui.KeyRight, ui.KeyLeft
+		if rtl {
+			forwardKey, backKey = ui.KeyLeft, ui.KeyRight
+		}
+		switch ev.Key {
+		case forwardKey:
+			if ev.Repeat {
 				return true
 			}
-			st.dragging = true
-			st.allowReturnGrab = false
-			st.keyMode = false
-			st.keyProgress = 0
-			st.dragProgress = curP
-			st.grabOffset = ev.X - tx
-			st.nudgeStart = time.Time{}
+			st.keyModeSig.Set(true)
+			st.keyProgressSig.Set(min(1, st.keyProgressSig.Peek()+slideKeyboardStep))
 			return true
-
-		case ui.InputPointerMove:
-			if !st.dragging || span <= 0 {
-				return false
-			}
-			targetX := ev.X - st.grabOffset
-			var raw float32
-			if st.lastRTL {
-				homeX := w - pad - thumbW
-				raw = (homeX - targetX) / span
-			} else {
-				raw = (targetX - pad) / span
-			}
-			st.dragProgress = min(max(raw, 0), 1)
-			return true
-
-		case ui.InputPointerUp:
-			if !st.dragging {
-				return false
-			}
-			if ev.Canceled {
-				st.dragging = false
-				st.dragProgress = 0
-				st.grabOffset = 0
-				st.allowReturnGrab = false
+		case backKey:
+			if ev.Repeat {
 				return true
 			}
-			// Ignore non-primary button releases while keeping primary capture active.
-			if ev.Button != 0 {
-				return false
-			}
-			if st.dragProgress >= threshold {
-				st.pendingConfirm = true
-				st.allowReturnGrab = false
+			cur := st.keyProgressSig.Peek()
+			if cur <= slideKeyboardStep {
+				st.keyProgressSig.Set(0)
+				st.keyModeSig.Set(false)
 			} else {
-				st.allowReturnGrab = st.dragProgress > 0.02
+				st.keyProgressSig.Set(max(0, cur-slideKeyboardStep))
 			}
-			st.dragging = false
-			st.dragProgress = 0
-			st.grabOffset = 0
+			return true
+		case ui.KeyEnd:
+			if ev.Repeat {
+				return true
+			}
+			st.keyModeSig.Set(true)
+			st.keyProgressSig.Set(1)
+			return true
+		case ui.KeyHome:
+			if ev.Repeat {
+				return true
+			}
+			st.keyProgressSig.Set(0)
+			st.keyModeSig.Set(false)
+			return true
+		case ui.KeyEnter, ui.KeySpace:
+			if ev.Repeat {
+				return true
+			}
+			threshold := ui.Untrack(ctrl.readThreshold)
+			if st.keyModeSig.Peek() && st.keyProgressSig.Peek() >= threshold {
+				st.keyModeSig.Set(false)
+				st.keyProgressSig.Set(0)
+				ctrl.scheduleConfirm()
+			} else if !ctrl.isReducedNow() && !ctrl.isStillNow() {
+				st.nudgeStart = ctrl.c.Now()
+				ctrl.repaint()
+			}
 			return true
 		}
 		return false
 	})
 
-	if !unavailable {
-		if st.dragging {
-			track.Cursor(ui.CursorGrabbing)
-		} else {
-			track.Cursor(ui.CursorGrab)
+	// Native pointer capture and 1:1 horizontal thumb dragging using WindowToLocal
+	// so transformed ancestors preserve accurate thumb coordinates.
+	var hadFocusOnPress bool
+	applyDragAt := func(lx float32) {
+		if !st.draggingSig.Peek() {
+			return
 		}
-	} else {
-		track.Cursor(ui.CursorDefault)
+		if ui.Untrack(ctrl.readUnavailable) || ctrl.isHiddenNow() {
+			st.cancelGesture()
+			hadFocusOnPress = false
+			return
+		}
+		lb := track.LayoutBounds()
+		w, hh := lb.W, lb.H
+		if w <= 0 || hh <= 0 {
+			w, hh = slideDefaultWidth, ctrl.h
+		}
+		pad, thumbW, _, span := slideThumbMetrics(w, hh)
+		if span <= 0 {
+			return
+		}
+		rtl := ctrl.rtlReader.Peek()
+		targetX := lx - st.grabOffset
+		var raw float32
+		if rtl {
+			homeX := w - pad - thumbW
+			raw = (homeX - targetX) / span
+		} else {
+			raw = (targetX - pad) / span
+		}
+		st.dragProgressSig.Set(min(max(raw, 0), 1))
 	}
+	finishPrimaryRelease := func() {
+		if !st.draggingSig.Peek() {
+			return
+		}
+		lostFocus := hadFocusOnPress && !ui.Untrack(track.Focused)
+		hadFocusOnPress = false
+		prog := st.dragProgressSig.Peek()
+		threshold := ui.Untrack(ctrl.readThreshold)
+		if !lostFocus && !ctrl.peekDisabled() && !ui.Untrack(ctrl.readBusy) && prog >= threshold {
+			st.allowReturnGrab = false
+			st.draggingSig.Set(false)
+			st.dragProgressSig.Set(0)
+			st.grabOffset = 0
+			ctrl.scheduleConfirm()
+			return
+		}
+		st.allowReturnGrab = prog > 0.02
+		st.draggingSig.Set(false)
+		st.dragProgressSig.Set(0)
+		st.grabOffset = 0
+	}
+	track.OnPointer(func(ev ui.PointerEvent) {
+		if !*ctrl.alive {
+			return
+		}
+		if ev.Kind == ui.PointerCancel {
+			if st.draggingSig.Peek() {
+				st.draggingSig.Set(false)
+				st.dragProgressSig.Set(0)
+				st.grabOffset = 0
+				st.allowReturnGrab = false
+			}
+			hadFocusOnPress = false
+			return
+		}
+		if ui.Untrack(ctrl.readUnavailable) || ctrl.isHiddenNow() {
+			if st.draggingSig.Peek() {
+				st.cancelGesture()
+			}
+			hadFocusOnPress = false
+			return
+		}
+		lb := track.LayoutBounds()
+		w, hh := lb.W, lb.H
+		if w <= 0 || hh <= 0 {
+			w, hh = slideDefaultWidth, ctrl.h
+		}
+		pad, thumbW, _, span := slideThumbMetrics(w, hh)
+		rtl := ctrl.rtlReader.Peek()
+		lx, _, ok := track.WindowToLocal(ev.Window.X, ev.Window.Y)
+		if !ok {
+			lx = ev.X
+		}
+
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button != 0 || span <= 0 || st.draggingSig.Peek() {
+				return
+			}
+			hadFocusOnPress = ui.Untrack(track.Focused)
+			// Hit-test against the visible puck during keyboard staging or an
+			// aborted-drag spring return; never treat a freshly reset/canceled
+			// docked puck as an instant grab-to-confirm target.
+			curP := float32(0)
+			if st.keyModeSig.Peek() {
+				curP = st.keyProgressSig.Peek()
+			} else if st.allowReturnGrab {
+				curP = min(max(st.visualAnim.Peek(), 0), 1)
+			}
+			tx := slideThumbX(0, w, pad, thumbW, span, curP, rtl)
+			const apron = float32(10)
+			hitLo, hitHi := tx-pad, tx+thumbW+apron
+			if rtl {
+				hitLo, hitHi = tx-apron, tx+thumbW+pad
+			}
+			if lx < hitLo || lx > hitHi {
+				if !ctrl.isReducedNow() && !ctrl.isStillNow() {
+					st.nudgeStart = ctrl.c.Now()
+					ctrl.repaint()
+				}
+				return
+			}
+			st.draggingSig.Set(true)
+			st.allowReturnGrab = false
+			st.keyModeSig.Set(false)
+			st.keyProgressSig.Set(0)
+			st.dragProgressSig.Set(curP)
+			st.grabOffset = lx - tx
+			st.nudgeStart = time.Time{}
+
+		case ui.PointerMove:
+			applyDragAt(lx)
+
+		case ui.PointerRelease:
+			if !st.draggingSig.Peek() {
+				return
+			}
+			// Native pointer capture ends on any button release; cancel the
+			// active drag explicitly on non-primary release so an out-of-bounds
+			// primary release cannot leave a stale armed drag behind.
+			if ev.Button != 0 {
+				st.cancelGesture()
+				hadFocusOnPress = false
+				return
+			}
+			// Project release coordinates through WindowToLocal before settling
+			// so rapid drags that end without an intermediate move evaluate at
+			// the actual release position.
+			applyDragAt(lx)
+			finishPrimaryRelease()
+		}
+	})
 }

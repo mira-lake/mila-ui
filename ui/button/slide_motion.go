@@ -20,109 +20,189 @@ const (
 )
 
 var (
-	slideReturnSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSpring, Bounce: 0.16, Precision: 0.002}}
+	slideReturnSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSpring, Bounce: 0.16, Precision: 0.002, Velocity: -1e-4}}
 	slideDockSpring   = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationFast, Bounce: 0.08, Precision: 0.002}}
 	slideHoverSpring  = ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut}
 	slideArmedSpring  = ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut}
 )
 
-type slideMotionFrame struct {
-	rawProgress    float32
-	visualProgress float32
-	hoverBlend     float32
-	armedBlend     float32
-	armed          bool
+type slideMotionWatchSnap struct {
+	sig          *ui.Signal[bool]
+	targetKey    string
+	done         bool
+	busy         bool
+	disabled     bool
+	hidden       bool
+	winActive    bool
+	reduced      bool
+	dragging     bool
+	dragProgress float32
+	keyMode      bool
+	keyProgress  float32
+	threshold    float32
+	hovered      bool
+	focused      bool
+	focusVisible bool
+	visualRest   bool
 }
 
-func sampleSlideMotion(
-	track ui.Element,
-	st *slideState,
-	threshold float32,
-	disabled, busy, done, unavailable, hidden, reduced, targetSwitched bool,
-	now time.Time,
-) slideMotionFrame {
-	rawProgress := float32(0)
-	switch {
-	case done || busy:
-		rawProgress = 1
-	case st.dragging:
-		rawProgress = st.dragProgress
-	case st.keyMode:
-		rawProgress = st.keyProgress
-	}
-	armed := !done && !disabled && !busy && rawProgress >= threshold
+func (ctrl *slideController) attachMotionWatch() {
+	st := ctrl.st
+	track := ctrl.track
 
-	// Fire the crisp threshold detent micro-impulse when crossing into armed.
-	if armed && !st.wasArmed && !reduced && !hidden {
-		st.detentStart = now
-	}
-	st.wasArmed = armed
+	ui.Watch(func() slideMotionWatchSnap {
+		sig := ctrl.readSig()
+		done := sig != nil && sig.Get()
+		wh := ctrl.winHidden.Get()
+		iv := ctrl.inView.Get()
+		return slideMotionWatchSnap{
+			sig:          sig,
+			targetKey:    ctrl.readTargetKey(),
+			done:         done,
+			busy:         ctrl.readBusy(),
+			disabled:     ctrl.readDisabled(),
+			hidden:       wh || !iv,
+			winActive:    ctrl.winActive.Get(),
+			reduced:      ctrl.reduced.Get(),
+			dragging:     st.draggingSig.Get(),
+			dragProgress: st.dragProgressSig.Get(),
+			keyMode:      st.keyModeSig.Get(),
+			keyProgress:  st.keyProgressSig.Get(),
+			threshold:    ctrl.readThreshold(),
+			hovered:      ctrl.hoveredSig.Get(),
+			focused:      track.Focused(),
+			focusVisible: track.FocusVisible(),
+			visualRest:   st.visualAnim.Settled(),
+		}
+	}, func(next, _ slideMotionWatchSnap) {
+		if !*ctrl.alive {
+			return
+		}
+		if ctrl.inView.Peek() {
+			*ctrl.seenInView = true
+		}
 
-	// Trigger a single finite light-wave sweep on fresh hover or focus entry at
-	// rest, never immediately after releasing an aborted drag or keyboard step.
-	activeNow := st.dragging || st.keyMode || rawProgress > 0
-	wake := !unavailable && !hidden && !activeNow && (track.Hovered() || track.FocusVisible())
-	if wake && !st.wasWake && !st.wasActive && !reduced {
-		st.sweepStart = now
-	}
-	if !st.sweepStart.IsZero() && (!wake || activeNow || unavailable || hidden || reduced || now.Sub(st.sweepStart) >= slideSweepDuration) {
-		st.sweepStart = time.Time{}
-	}
-	st.wasWake = wake
-	st.wasActive = activeNow
+		now := ctrl.c.Now()
+		targetSwitched := false
+		if st.lastConfirmed != next.sig || st.lastTargetKey != next.targetKey {
+			st.lastConfirmed = next.sig
+			st.lastTargetKey = next.targetKey
+			st.cancelGesture()
+			st.clearPulses()
+			targetSwitched = true
+			next.dragging = false
+			next.dragProgress = 0
+			next.keyMode = false
+			next.keyProgress = 0
+		}
 
-	// Visual target applies subtle magnetic docking once past the threshold.
-	visualTarget := rawProgress
-	if armed || done || busy {
-		visualTarget = 1
-	}
+		if next.disabled || next.busy || next.done || next.hidden {
+			if next.dragging || next.keyMode || next.keyProgress > 0 {
+				st.cancelGesture()
+				next.dragging = false
+				next.dragProgress = 0
+				next.keyMode = false
+				next.keyProgress = 0
+			}
+			if next.disabled || next.hidden {
+				st.clearPulses()
+			}
+		}
+		if (next.dragging || next.keyMode) && !next.focused {
+			st.cancelGesture()
+			next.dragging = false
+			next.dragProgress = 0
+			next.keyMode = false
+			next.keyProgress = 0
+		}
 
-	var visualProgress float32
-	switch {
-	case targetSwitched || reduced || hidden:
-		visualProgress = track.Jump("mila-slide-pos", visualTarget)
-	case st.dragging && !armed:
-		// 1:1 zero-lag direct tracking while dragging below the detent.
-		visualProgress = track.Jump("mila-slide-pos", visualTarget)
-	case st.dragging && armed:
-		// Smooth magnetic pull into the destination cradle upon crossing threshold.
-		visualProgress = track.AnimateTo("mila-slide-pos", visualTarget, slideDockSpring)
-	case done || busy || st.keyMode:
-		visualProgress = track.AnimateTo("mila-slide-pos", visualTarget, slideDockSpring)
-	default:
-		// Elastic damped spring return when released early or reset by host.
-		visualProgress = track.AnimateTo("mila-slide-pos", 0, slideReturnSpring)
-	}
-	visualProgress = min(max(visualProgress, 0), 1)
-	st.lastVisualProgress = visualProgress
-	if !st.dragging && visualProgress <= 0.01 {
-		st.allowReturnGrab = false
-	}
+		if !next.done && st.wasDone {
+			// A later host reset clears the pulse and lets the handle spring home.
+			st.confirmStart = time.Time{}
+			st.cancelGesture()
+		}
+		st.wasDone = next.done
 
-	hoverTarget := float32(0)
-	if !unavailable && (track.Hovered() || track.FocusVisible() || st.dragging) {
-		hoverTarget = 1
-	}
-	armedTarget := float32(0)
-	if armed || done || busy {
-		armedTarget = 1
-	}
-	var hoverBlend, armedBlend float32
-	if reduced || hidden || targetSwitched {
-		hoverBlend = track.Jump("mila-slide-hover", hoverTarget)
-		armedBlend = track.Jump("mila-slide-armed", armedTarget)
-	} else {
-		hoverBlend = track.AnimateTo("mila-slide-hover", hoverTarget, slideHoverSpring)
-		armedBlend = track.AnimateTo("mila-slide-armed", armedTarget, slideArmedSpring)
-	}
+		unavailable := next.disabled || next.busy || next.done
+		still := next.reduced || next.disabled || !next.winActive
 
-	return slideMotionFrame{
-		rawProgress:    rawProgress,
-		visualProgress: visualProgress,
-		hoverBlend:     hoverBlend,
-		armedBlend:     armedBlend,
-		armed:          armed,
-	}
+		rawProgress := float32(0)
+		switch {
+		case next.done || next.busy:
+			rawProgress = 1
+		case next.dragging:
+			rawProgress = next.dragProgress
+		case next.keyMode:
+			rawProgress = next.keyProgress
+		}
+		armed := !next.done && !next.disabled && !next.busy && rawProgress >= next.threshold
+		st.armedSig.Set(armed)
+
+		if armed && !st.wasArmed && !still && !next.hidden {
+			st.detentStart = now
+		}
+		st.wasArmed = armed
+
+		activeNow := next.dragging || next.keyMode || rawProgress > 0
+		wake := !unavailable && !next.hidden && !activeNow && (next.hovered || next.focusVisible)
+		if wake && !st.wasWake && !st.wasActive && !still {
+			st.sweepStart = now
+		}
+		if !st.sweepStart.IsZero() && (!wake || activeNow || unavailable || next.hidden || still || now.Sub(st.sweepStart) >= slideSweepDuration) {
+			st.sweepStart = time.Time{}
+		}
+		st.wasWake = wake
+		st.wasActive = activeNow
+
+		visualTarget := rawProgress
+		if armed || next.done || next.busy {
+			visualTarget = 1
+		}
+
+		snap := targetSwitched || st.snapToRest
+		st.snapToRest = false
+
+		switch {
+		case snap || still || next.hidden:
+			st.visualAnim.Jump(visualTarget)
+		case next.dragging && !armed:
+			st.visualAnim.Jump(visualTarget)
+		case next.dragging && armed:
+			if st.visualAnim.Target() != visualTarget {
+				st.visualAnim.Animate(visualTarget, slideDockSpring)
+			}
+		case next.done || next.busy || next.keyMode:
+			if st.visualAnim.Target() != visualTarget {
+				st.visualAnim.Animate(visualTarget, slideDockSpring)
+			}
+		default:
+			if st.visualAnim.Target() != 0 || ui.Untrack(st.visualAnim.Settled) {
+				st.visualAnim.Animate(0, slideReturnSpring)
+			}
+		}
+
+		if !next.dragging && (ui.Untrack(st.visualAnim.Settled) || st.visualAnim.Peek() <= 0.01) {
+			st.allowReturnGrab = false
+		}
+
+		hoverTarget := float32(0)
+		if !unavailable && (next.hovered || next.focusVisible || next.dragging) {
+			hoverTarget = 1
+		}
+		armedTarget := float32(0)
+		if armed || next.done || next.busy {
+			armedTarget = 1
+		}
+
+		if still || next.hidden || snap {
+			st.hoverAnim.Jump(hoverTarget)
+			st.armedAnim.Jump(armedTarget)
+		} else {
+			st.hoverAnim.Animate(hoverTarget, slideHoverSpring)
+			st.armedAnim.Animate(armedTarget, slideArmedSpring)
+		}
+		ctrl.repaint()
+	})
 }
 
 func sampleSlideNudge(p *ui.Painter, pNow, nudgeStart time.Time, visualProgress float32, rtl, reduced bool, pace motion.FramePace) float32 {

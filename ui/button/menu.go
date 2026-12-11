@@ -1,88 +1,182 @@
 package button
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // MenuButton builds a styled native menu trigger. Fill its Popup with native
-// menu items, styled with StyleMenuPanel/StyleMenuItem. Native MyGo owns opening,
-// keys, positioning, dismissal and focus return. Parts expire after this build.
-func MenuButton(c *ui.Context, open *bool, label string, o Options) ui.MenuParts {
-	if o.Progress && o.Style.Busy {
-		*open = false
-		trigger := motionButtonBase(c, true).Role(ui.RoleMenuButton).HasPopup(ui.PopupMenu)
-		parts := ui.ContextMenuBase(c, trigger, open)
-		// Discard a secondary-button request delivered to the preceding tree.
-		*open = false
-		parts.Trigger.Expanded(false)
-		return styleMenuButton(c, parts, label, o, o.Style)
+// menu items. Native MyGo owns opening, keys, positioning, dismissal, and
+// focus return. Passing a nil open signal renders a safely disabled trigger.
+func MenuButton[S ui.StringValue](open *ui.Signal[bool], label S, o Options) *ui.MenuParts {
+	if open == nil {
+		open = ui.NewSignal(false)
+		o.Style.DisabledFunc = nil
+		o.Style.Disabled = true
 	}
-	return styleMenuButton(c, ui.MenuBase(c, open), label, o, o.Style)
+	sr := resolveStyleReaders(o.Style)
+	var parts *ui.MenuParts
+	if sr.busyStatic {
+		trigger := motionButtonBase(ui.RoleMenuButton, true).HasPopup(ui.PopupMenu).Expanded(false)
+		parts = ui.ContextMenuBase(trigger, open)
+	} else {
+		parts = ui.MenuBase(open)
+	}
+	return styleMenuButton(parts, open, label, o, o.Style, styleInternalOpts{
+		applySize:     true,
+		extraBusyKeys: []ui.Key{ui.KeyDown, ui.KeyUp},
+	})
 }
 
-// Content can be icon-only while its face belongs to a joined action.
-func styleMenuButton(c *ui.Context, p ui.MenuParts, label string, o Options, face Style) ui.MenuParts {
-	styleContentButton(c, p.Trigger, Options{Style: face, Progress: o.Progress}).Label(label)
-	if p.Open() && !p.Trigger.IsDisabled() {
-		applyActionFace(p.Trigger, theme.TokensOf(c), face, false, false, true)
+func styleMenuButton[S ui.StringValue](
+	p *ui.MenuParts,
+	open *ui.Signal[bool],
+	label S,
+	o Options,
+	face Style,
+	cfg styleInternalOpts,
+) *ui.MenuParts {
+	sr := resolveStyleReaders(face)
+	unavailable := boolReaderFunc{
+		get:  func() bool { return sr.disabled() || sr.busy() },
+		peek: func() bool { return ui.Untrack(sr.disabled) || ui.Untrack(sr.busy) },
 	}
+	probe := attachDisabledProbe(p.Trigger, false, sr.disabled, func(dis bool) {
+		if dis && open.Peek() {
+			open.Set(false)
+		}
+	})
+	releaseBlocked := attachSelfReleaseGuard(p.Trigger, probe)
+	p.Trigger.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerRelease && ev.Button == 0 && open.Peek() {
+			if unavailable.Peek() || probe.Peek() || releaseBlocked() {
+				open.Set(false)
+			}
+		}
+	})
+	ui.Show(open, func() {
+		overlay.WatchAnchorWith(p.Trigger, overlay.WatchAnchorOptions{
+			Open:     open,
+			Disabled: unavailable,
+		})
+	})
+	ui.Watch(func() [2]bool {
+		return [2]bool{open.Get(), unavailable.Get()}
+	}, func(next, _ [2]bool) {
+		if next[0] && next[1] {
+			open.Set(false)
+		}
+	})
+
+	cfg.forcePressed = open
+	cfg.skipReleaseGuard = true
 	if o.Style.IconOnly && !face.IconOnly {
-		p.Trigger.Width(o.Style.Size.Height()).Padding(0)
-		if p.Open() {
-			o.Icon = icons.ChevronUp()
+		cfg.applySize = false
+	}
+	styleButtonInternal(p.Trigger, face, cfg)
+	if o.Style.IconOnly && !face.IconOnly {
+		h := o.Style.Size.Height()
+		p.Trigger.Style(s.Width(h), s.Height(h), s.Padding(0), s.Gap(0))
+		if o.IconFunc == nil {
+			baseIcon := o.Icon
+			if baseIcon == nil {
+				baseIcon = icons.ChevronDown()
+			}
+			o.Icon = nil
+			o.IconFunc = func() *ui.SVG {
+				if open.Get() {
+					return icons.ChevronUp()
+				}
+				return baseIcon
+			}
 		}
 	}
-	if o.EndIcon == nil && !o.Style.IconOnly {
-		o.EndIcon = icons.ChevronDown()
-		if p.Open() {
-			o.EndIcon = icons.ChevronUp()
+	if !o.Style.IconOnly && o.EndIcon == nil && o.EndIconFunc == nil {
+		o.EndIconFunc = func() *ui.SVG {
+			if open.Get() {
+				return icons.ChevronUp()
+			}
+			return icons.ChevronDown()
 		}
 	}
-	RenderContent(c, p.Trigger, label, o)
+
+	readLabel, labelDyn, initLabel := stringSource(label)
+	bindTextLabel(p.Trigger, readLabel, labelDyn, initLabel)
+	renderContentInternal(p.Trigger, readLabel, labelDyn, initLabel, o, nil)
 	if o.Style.IconOnly {
-		p.Trigger.Tooltip(label)
+		bindTextTooltip(p.Trigger, readLabel, labelDyn, initLabel)
 	}
 	return p
 }
 
 // SplitButton joins a main action to a separate menu trigger. The main action
 // never opens the menu. menuLabel names the menu's purpose for icon-only use.
-// Keep open non-nil with the split's identity. When the split becomes disabled
-// or busy, its menu closes. The caller owns actions and menu outcomes.
-func SplitButton(c *ui.Context, open *bool, label, menuLabel string, o Options) (ui.Element, ui.MenuParts) {
+// When the split becomes disabled or busy (directly or through an ancestor),
+// its menu closes automatically. The caller owns actions and menu outcomes.
+func SplitButton[S1, S2 ui.StringValue](open *ui.Signal[bool], label S1, menuLabel S2, o Options) (ui.Element, *ui.MenuParts) {
+	if open == nil {
+		open = ui.NewSignal(false)
+		o.Style.DisabledFunc = nil
+		o.Style.Disabled = true
+	}
+	c := ui.Current()
+	row := ui.Row().Style(s.Gap(0), s.Align(s.Center), s.NoShrink(true))
+	rtlReader := watchElementRTL(c, row)
+
 	var action ui.Element
-	var menuParts ui.MenuParts
-	ui.Row(c).Gap(0).AlignItems(ui.Center).Shrink(0).Children(func() {
-		c.Key("main-action")
+	var menuParts *ui.MenuParts
+	row.Children(func() {
 		main := o
-		r := buttonRadius(theme.TokensOf(c), main.Style)
-		rtl := c.Direction() == ui.RightToLeft
-		actionRadii := [4]float32{r, 0, 0, r}
-		if rtl {
-			actionRadii = [4]float32{0, r, r, 0}
+		actionRadiiFn := func(tok *theme.Tokens) [4]float32 {
+			r := buttonRadius(*tok, main.Style)
+			if rtlReader.Peek() {
+				return [4]float32{0, r, r, 0}
+			}
+			return [4]float32{r, 0, 0, r}
 		}
-		action = buildButton(c, label, main, &actionRadii).Scale(1, 1) // Fix the seam without suppressing progress.
-		c.Key("menu-action")
-		menu := Options{Style: main.Style, Icon: icons.ChevronDown()}
-		menu.Style.IconOnly = true
-		parts := ui.MenuBase(c, open)
-		if *open && (action.IsDisabled() || main.Style.Busy) {
-			// MenuBase handles input against the previously built trigger.
-			// Apply this build's availability before Popup can dispatch a choice.
-			*open = false
-			parts.Trigger.Expanded(false)
-		}
-		menuParts = styleMenuButton(c, parts, menuLabel, menu, main.Style)
-		menuParts.Trigger.Scale(1, 1)
-		if rtl {
-			action.Radius(0, r, r, 0)
-			menuParts.Trigger.Radius(r, 0, 0, r).BorderWidth(1, 0, 1, 1)
+		action = buildButton(label, main, styleInternalOpts{
+			applySize:    true,
+			noPressScale: true,
+			radiusAttr: func(tok *theme.Tokens) s.Attr {
+				r := buttonRadius(*tok, main.Style)
+				if rtlReader.Get() {
+					return s.Radius(0, r, r, 0)
+				}
+				return s.Radius(r, 0, 0, r)
+			},
+		}, actionRadiiFn)
+
+		menuOpts := Options{Style: main.Style, Icon: icons.ChevronDown()}
+		menuOpts.Style.IconOnly = true
+		sr := resolveStyleReaders(main.Style)
+		var parts *ui.MenuParts
+		if sr.busyStatic {
+			trigger := motionButtonBase(ui.RoleMenuButton, true).HasPopup(ui.PopupMenu).Expanded(false)
+			parts = ui.ContextMenuBase(trigger, open)
 		} else {
-			action.Radius(r, 0, 0, r)
-			menuParts.Trigger.Radius(0, r, r, 0).BorderWidth(1, 1, 1, 0)
+			parts = ui.MenuBase(open)
 		}
+		menuParts = styleMenuButton(parts, open, menuLabel, menuOpts, main.Style, styleInternalOpts{
+			applySize:     true,
+			noPressScale:  true,
+			extraBusyKeys: []ui.Key{ui.KeyDown, ui.KeyUp},
+			radiusAttr: func(tok *theme.Tokens) s.Attr {
+				r := buttonRadius(*tok, main.Style)
+				if rtlReader.Get() {
+					return s.Radius(r, 0, 0, r)
+				}
+				return s.Radius(0, r, r, 0)
+			},
+			borderWidthAttr: func(*theme.Tokens) s.Attr {
+				if rtlReader.Get() {
+					return s.BorderWidth(theme.BorderWidthBase, 0, theme.BorderWidthBase, theme.BorderWidthBase)
+				}
+				return s.BorderWidth(theme.BorderWidthBase, theme.BorderWidthBase, theme.BorderWidthBase, 0)
+			},
+		})
 	})
 	return action, menuParts
 }

@@ -1,59 +1,145 @@
 package button
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func showExpandingTooltip(b ui.Element, labelWidth float32, selected bool) bool {
-	expanded := !b.IsDisabled() && (selected || b.Hovered() || b.Focused())
-	return !expanded || labelWidth > 200
-}
 
 // ExpandingIconButton is a native action which reveals its visible label on
 // hover, focus, or when Style.Selected is true (smoothly collapsing back to
 // icon-only when deselected). It executes on the first activation, including
-// touch, and keeps a meaningful accessible name while collapsed. Set c.Key first.
+// touch, and keeps a meaningful accessible name while collapsed.
 // Text is capped at 200 DIPs; the tooltip retains the complete label.
-func ExpandingIconButton(c *ui.Context, label string, icon *ui.SVG, style Style) ui.Element {
+func ExpandingIconButton[S ui.StringValue](label S, icon *ui.SVG, style Style) ui.Element {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	readLabel, labelDyn, initLabel := stringSource(label)
 	style.IconOnly = true
-	b := StyleButton(c, ui.ButtonBase(c), style).AlignSelf(ui.Start).Label(label)
-	fontSize := buttonFontSize(theme.TokensOf(c), style)
-	labelWidth := buttonLabelWidth(c, label, fontSize)
-	// Suppress the duplicate tooltip while the label is visibly expanded; keep
-	// it when collapsed, disabled, or truncated beyond the 200-DIP cap.
-	if showExpandingTooltip(b, labelWidth, style.Selected) {
-		b.Tooltip(label)
+	sr := resolveStyleReaders(style)
+
+	b := motionButtonBase(ui.RoleButton, sr.busyStatic)
+	styleButtonInternal(b, style, styleInternalOpts{applySize: true})
+	b.Style(s.AlignSelf(s.Start))
+	bindTextLabel(b, readLabel, labelDyn, initLabel)
+
+	probe := attachDisabledProbe(b, true, sr.disabled, nil)
+	tokens = probe.Tokens()
+	labelWidthMemo := ui.NewMemo(func() float32 {
+		tok := tokens.Get()
+		return measureButtonLabelWidth(c, tok, readLabel(), buttonFontSize(*tok, style))
+	})
+	unavailable := func() bool {
+		return sr.disabled() || sr.busy() || probe.Get()
 	}
-	expandingButtonContent(c, b, label, labelWidth, style, func() {
-		ui.Icon(c, icon).Size(style.Size.IconSize(), style.Size.IconSize()).AccessHidden(true)
+
+	mountExpandingButton(c, b, tokens, style, readLabel, labelWidthMemo.Get, labelWidthMemo.Get, unavailable, func() {
+		if icon != nil {
+			sz := style.Size.IconSize()
+			ui.Icon(icon).Style(s.Width(sz), s.Height(sz)).AccessHidden(true)
+		}
 	})
 	return b
 }
 
-func buttonLabelWidth(c *ui.Context, label string, fontSize float32) float32 {
-	w, _ := c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Size: fontSize, Weight: 500})
-	return w
-}
+func mountExpandingButton(
+	c *ui.Context,
+	b ui.Element,
+	tokens ui.Reader[*theme.Tokens],
+	style Style,
+	readShown func() string,
+	readShownWidth func() float32,
+	readReserveWidth func() float32,
+	readUnavailable func() bool,
+	icon func(),
+) {
+	sr := resolveStyleReaders(style)
+	winHidden := c.WindowHidden()
+	hovered := ui.NewSignal(false).OwnedWrite()
+	attachHoverProbe(b, hovered.Set, nil)
 
-func expandingButtonContent(c *ui.Context, b ui.Element, label string, labelWidth float32, style Style, icon func()) {
-	target := float32(0)
-	if !b.IsDisabled() && (style.Selected || b.Hovered() || b.Focused()) {
-		target = 1
+	expandedMemo := ui.NewMemo(func() bool {
+		if readUnavailable() {
+			return false
+		}
+		return sr.selected() || hovered.Get() || b.Focused()
+	})
+
+	// Suppress the duplicate tooltip while the label is visibly expanded; keep
+	// it when collapsed, disabled, or truncated beyond the 200-DIP cap.
+	b.Tooltip(func() string {
+		if !expandedMemo.Get() || readShownWidth() > 200 {
+			return readShown()
+		}
+		return ""
+	})
+
+	initAmount := float32(0)
+	if expandedMemo.Peek() {
+		initAmount = 1
 	}
-	amount := target
-	if !motion.Reduced(c, style.ReduceMotion) {
-		amount = b.AnimateTo("mila-expand-label", target, ui.Animation{Duration: theme.DurationNormal})
-	}
+	amount := ui.NewAnimated(initAmount, ui.Animation{Duration: theme.DurationNormal})
+
+	ui.Watch(func() [2]bool {
+		return [2]bool{expandedMemo.Get(), sr.reduced.Get() || winHidden.Get()}
+	}, func(next, _ [2]bool) {
+		target := float32(0)
+		if next[0] {
+			target = 1
+		}
+		if next[1] {
+			amount.Jump(target)
+		} else {
+			amount.Set(target)
+		}
+	})
+
+	h := style.Size.Height()
+	extraMemo := ui.NewMemo(func() [2]float32 {
+		tok := tokens.Get()
+		textW := min(readReserveWidth(), 200)
+		extra := textW + nativeThemeSpace(tok, 3)
+		return [2]float32{textW, extra}
+	})
+
 	// The fixed leading slot keeps the glyph still while the trailing label
-	// grows. Start anchoring also preserves this relationship in RTL layouts.
-	textWidth := min(labelWidth, 200)
-	extra := textWidth + c.Theme().Space(3)
-	b.Width(style.Size.Height() + extra*amount).Padding(0).Gap(0).Children(func() {
-		ui.Box(c).Size(style.Size.Height(), style.Size.Height()).Shrink(0).Center().AccessHidden(true).Children(icon)
-		ui.Row(c).Width(extra * amount).Shrink(0).ClipX().Opacity(amount).AlignItems(ui.Center).AccessHidden(true).Children(func() {
-			ui.Text(c, label).Width(textWidth).Shrink(0).SingleLine().Ellipsis("…")
+	// grows. Start anchoring preserves this relationship in RTL layouts.
+	b.Style(s.Dynamic(func() s.Attr {
+		extra := extraMemo.Get()[1]
+		return s.Of(
+			s.Width(h+extra*amount.Get()),
+			s.Padding(0),
+			s.Gap(0),
+		)
+	}))
+
+	b.Children(func() {
+		ui.Box().Style(
+			s.Width(h),
+			s.Height(h),
+			s.NoShrink(true),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+		).AccessHidden(true).Children(icon)
+
+		ui.Row().Style(
+			s.Dynamic(func() s.Attr {
+				extra := extraMemo.Get()[1]
+				return s.Width(extra * amount.Get())
+			}),
+			s.NoShrink(true),
+			s.Overflow(s.ClipX),
+			s.Align(s.Center),
+			ui.LiveOpacity(amount),
+		).AccessHidden(true).Children(func() {
+			ui.Text(readShown).Style(
+				s.Dynamic(func() s.Attr {
+					return s.Width(extraMemo.Get()[0])
+				}),
+				s.NoShrink(true),
+				s.SingleLine(true),
+				s.Ellipsis("…"),
+			)
 		})
 	})
 }

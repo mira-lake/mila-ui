@@ -2,13 +2,17 @@ package button_test
 
 import (
 	"bytes"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/theme"
+	"fmt"
 	"image"
 	"testing"
 	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func buttonInterior(img *image.RGBA, r ui.Rect) []byte {
@@ -44,66 +48,74 @@ func buttonInkBounds(img *image.RGBA, r ui.Rect) image.Rectangle {
 }
 
 func TestOutlineLoadingKeepsContentAndPaintsWithoutRebuild(t *testing.T) {
-	for _, dark := range []bool{false, true} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		for _, kind := range []string{"text", "icon-text", "icon"} {
-			busy, reduced, shown := false, false, true
-			builds, calls := 0, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Fill().Padding(20).Children(func() {
-					if !shown {
-						return
-					}
-					c.Key("action")
-					o := button.Options{Style: button.Style{Variant: button.Primary, Busy: busy, ReduceMotion: reduced}}
-					if kind != "text" {
-						o.Icon = icons.Download()
-					}
-					o.Style.IconOnly = kind == "icon"
-					button.LoadingButton(c, "Submit", o).AlignSelf(ui.Start).OnClick(func() { calls++ })
+			t.Run(fmt.Sprintf("%v/%s", mode, kind), func(t *testing.T) {
+				busy := ui.NewSignal(false)
+				reduced := ui.NewSignal(false)
+				shown := ui.NewSignal(true)
+				calls := 0
+				tt := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+						ui.Show(shown, func() {
+							o := button.Options{
+								Style: button.Style{
+									Variant:          button.Primary,
+									BusyFunc:         busy.Get,
+									ReduceMotionFunc: reduced.Get,
+									IconOnly:         kind == "icon",
+								},
+							}
+							if kind != "text" {
+								o.Icon = icons.Download()
+							}
+							button.LoadingButton("Submit", o).Style(s.AlignSelf(s.Start)).OnClick(func() { calls++ })
+						})
+					})
+				}, testkit.WithSize(400, 140), testkit.WithMode(mode))
+				before := tt.MustFind("Submit")
+				ink := buttonInkBounds(tt.Image(), before)
+				idleContent := buttonInterior(tt.Image(), before)
+				busy.Set(true)
+				tt.Frame()
+				after := tt.MustFind("Submit")
+				busyInk := buttonInkBounds(tt.Image(), after)
+				if before != after || ink.Empty() || busyInk.Empty() || absInt(ink.Min.X-busyInk.Min.X) > 1 || absInt(ink.Max.X-busyInk.Max.X) > 1 || absInt(ink.Min.Y-busyInk.Min.Y) > 1 || absInt(ink.Max.Y-busyInk.Max.Y) > 1 {
+					t.Fatalf("mode=%v kind=%s: loading changed content or geometry %v -> %v", mode, kind, before, after)
+				}
+				if !bytes.Equal(idleContent, buttonInterior(tt.Image(), after)) {
+					t.Fatalf("mode=%v kind=%s: busy dimmed the label or icon", mode, kind)
+				}
+				_ = tt.Click("Submit")
+				if calls != 0 {
+					t.Fatal("busy action activated")
+				}
+				tt.Advance(time.Second)
+				frame := bytes.Clone(tt.Image().Pix)
+				busyContent := buttonInterior(tt.Image(), after)
+				tt.AssertBudget("outline animation paint-only", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+					tt.Advance(time.Second)
 				})
-			}, 400, 140)
-			before, _ := tt.Find("Submit")
-			ink := buttonInkBounds(tt.Image(), before)
-			idleContent := buttonInterior(tt.Image(), before)
-			busy = true
-			tt.Frame()
-			after, _ := tt.Find("Submit")
-			busyInk := buttonInkBounds(tt.Image(), after)
-			if before != after || ink.Empty() || busyInk.Empty() || absInt(ink.Min.X-busyInk.Min.X) > 1 || absInt(ink.Max.X-busyInk.Max.X) > 1 || absInt(ink.Min.Y-busyInk.Min.Y) > 1 || absInt(ink.Max.Y-busyInk.Max.Y) > 1 {
-				t.Fatalf("dark=%v kind=%s: loading changed content or geometry %v -> %v", dark, kind, before, after)
-			}
-			if !bytes.Equal(idleContent, buttonInterior(tt.Image(), after)) {
-				t.Fatalf("dark=%v kind=%s: busy dimmed the label or icon", dark, kind)
-			}
-			_ = tt.Click("Submit")
-			if calls != 0 {
-				t.Fatal("busy action activated")
-			}
-			tt.Advance(time.Second)
-			frame := bytes.Clone(tt.Image().Pix)
-			busyContent := buttonInterior(tt.Image(), after)
-			beforeBuilds := builds
-			tt.Advance(time.Second)
-			if bytes.Equal(frame, tt.Image().Pix) || builds != beforeBuilds || !bytes.Equal(busyContent, buttonInterior(tt.Image(), after)) {
-				t.Fatal("outline must animate through paint without rebuilding")
-			}
-			reduced = true
-			tt.Frame()
-			tt.Advance(time.Second)
-			frame = bytes.Clone(tt.Image().Pix)
-			beforeBuilds = builds
-			tt.Advance(time.Second)
-			if !bytes.Equal(frame, tt.Image().Pix) || builds != beforeBuilds || tt.FramePending() {
-				t.Fatal("reduced motion did not settle")
-			}
-			shown = false
-			tt.Frame()
-			tt.Advance(time.Second)
-			if tt.FramePending() {
-				t.Fatal("hidden outline still animates")
-			}
+				if bytes.Equal(frame, tt.Image().Pix) || !bytes.Equal(busyContent, buttonInterior(tt.Image(), after)) {
+					t.Fatal("outline must animate through paint without altering interior content")
+				}
+				reduced.Set(true)
+				tt.Frame()
+				tt.Advance(time.Second)
+				frame = bytes.Clone(tt.Image().Pix)
+				tt.AssertBudget("outline reduced idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+					tt.Advance(time.Second)
+				})
+				if !bytes.Equal(frame, tt.Image().Pix) || motionPending(tt) {
+					t.Fatal("reduced motion did not settle")
+				}
+				shown.Set(false)
+				tt.Frame()
+				tt.Advance(time.Second)
+				if motionPending(tt) {
+					t.Fatal("hidden outline still animates")
+				}
+			})
 		}
 	}
 }

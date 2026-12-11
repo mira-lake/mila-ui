@@ -2,18 +2,21 @@ package button_test
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // pixelTextureRange samples a strip of face above the content. The field is
-// paint-only, so this also proves the texture exists without a layout child.
+// paint-only, so this also proves the texture exists without extra layout children.
 func pixelTextureRange(img *image.RGBA, r ui.Rect) int {
 	low, high := 255, 0
 	for y := int(r.Y) + 3; y < int(r.Y)+7; y++ {
@@ -28,163 +31,151 @@ func pixelTextureRange(img *image.RGBA, r ui.Rect) int {
 }
 
 func TestPixelButtonPaintsMotionWithoutRebuildingContent(t *testing.T) {
-	for name, motion := range map[string]button.PixelMotion{"ripple": button.PixelRipple, "thread": button.PixelThread, "diamond": button.PixelDiamond, "stars": button.PixelStars} {
-		for _, dark := range []bool{false, true} {
-			t.Run(name+"/"+map[bool]string{false: "light", true: "dark"}[dark], func(t *testing.T) {
-				busy, calls := false, 0
-				builds := 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					builds++
-					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).Fill().Padding(14).Children(func() {
-						c.Key("pixel")
-						button.PixelButton(c, "Compact context", button.PixelButtonOptions{
+	for name, motion := range map[string]button.PixelMotion{
+		"ripple":  button.PixelRipple,
+		"thread":  button.PixelThread,
+		"diamond": button.PixelDiamond,
+		"stars":   button.PixelStars,
+	} {
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+			t.Run(fmt.Sprintf("%s/%v", name, mode), func(t *testing.T) {
+				busy := ui.NewSignal(false)
+				calls := 0
+				tt := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14)).Children(func() {
+						button.PixelButton("Compact context", button.PixelButtonOptions{
 							Motion: motion,
-							Style:  button.Style{Size: button.Small, Busy: busy},
+							Style:  button.Style{Size: button.Small, BusyFunc: busy.Get},
 							Icon:   icons.Minimize2(),
-						}).MinWidth(112).OnClick(func() { calls++ })
+						}).Style(s.MinWidth(112)).OnClick(func() { calls++ })
 					})
-				}, 200, 100)
+				}, testkit.WithSize(200, 100), testkit.WithMode(mode))
 
-				info, ok := tt.AccessByRole(ui.RoleButton, "Compact context")
-				if !ok || info.Busy || info.Disabled {
-					t.Fatalf("idle button = %+v found=%v", info, ok)
+				info := tt.MustAccessByRole(ui.RoleButton, "Compact context")
+				if info.Busy || info.Disabled {
+					t.Fatalf("idle button = %+v", info)
 				}
 				bounds := info.Bounds
 				if spread := pixelTextureRange(tt.Image(), bounds); spread < 3 || spread > 26 {
 					t.Fatalf("rest texture spread = %d, want a quiet 3..26", spread)
 				}
-				if err := tt.Click("Compact context"); err != nil || calls != 1 {
-					t.Fatalf("click: err=%v calls=%d", err, calls)
+				tt.MustClick("Compact context")
+				if calls != 1 {
+					t.Fatalf("click calls = %d", calls)
 				}
 
 				r := bounds
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				tt.Advance(50 * time.Millisecond)
-				hoverBuilds := builds
 				hovered := bytes.Clone(tt.Image().Pix)
-				tt.Advance(250 * time.Millisecond)
-				if builds != hoverBuilds {
-					t.Fatal("hover rebuilt the view; the field must paint only")
-				}
+				tt.AssertBudget("pixel hover paint-only", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+					tt.Advance(250 * time.Millisecond)
+				})
 				if bytes.Equal(hovered, tt.Image().Pix) {
 					t.Fatal("hover did not paint the field")
 				}
 
-				tt.Press(r.X+r.W*.3, r.Y+r.H/2)
+				pt := ui.Point{X: r.X + r.W*.3, Y: r.Y + r.H/2}
+				tt.Press(pt, 0)
 				tt.Advance(50 * time.Millisecond)
 				pressed := bytes.Clone(tt.Image().Pix)
 				tt.Advance(120 * time.Millisecond)
 				if bytes.Equal(pressed, tt.Image().Pix) {
 					t.Fatal("press did not paint a ripple")
 				}
-				tt.Release(r.X+r.W*.3, r.Y+r.H/2)
+				tt.Release(pt)
 				tt.Advance(700 * time.Millisecond) // settle the shared press spring
 				if calls != 2 {
 					t.Fatalf("press release calls = %d", calls)
 				}
 
-				busy = true
+				busy.Set(true)
 				tt.Frame()
 				tt.Advance(50 * time.Millisecond)
-				info, ok = tt.AccessByRole(ui.RoleButton, "Compact context")
-				if !ok || !info.Busy || !info.Disabled || info.Bounds != bounds {
-					t.Fatalf("busy button = %+v found=%v", info, ok)
+				info = tt.MustAccessByRole(ui.RoleButton, "Compact context")
+				if !info.Busy || !info.Disabled || info.Bounds != bounds {
+					t.Fatalf("busy button = %+v", info)
 				}
-				busyBuilds := builds
 				busyFrame := bytes.Clone(tt.Image().Pix)
-				for range 3 {
-					tt.Advance(100 * time.Millisecond)
-				}
-				if builds != busyBuilds {
-					t.Fatal("busy rebuilt the view; the field must paint only")
-				}
+				tt.AssertBudget("pixel busy paint-only", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+					for range 3 {
+						tt.Advance(100 * time.Millisecond)
+					}
+				})
 				if bytes.Equal(busyFrame, tt.Image().Pix) {
 					t.Fatal("busy did not paint a fold")
 				}
-				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+				tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				if calls != 2 {
 					t.Fatalf("busy accepted activation: calls=%d", calls)
 				}
 
 				// A long busy window stays paint-only, and passes keep returning
-				// after the field has slept between them: no still gap reaches
-				// the longest random pause.
-				longBuilds := builds
+				// after the field has slept between them.
 				var woke bool
-				for i := range 80 {
-					frame := bytes.Clone(tt.Image().Pix)
-					tt.Advance(100 * time.Millisecond)
-					if i >= 45 && !bytes.Equal(frame, tt.Image().Pix) {
-						woke = true
+				tt.AssertBudget("pixel long busy paint-only", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+					for i := range 80 {
+						frame := bytes.Clone(tt.Image().Pix)
+						tt.Advance(100 * time.Millisecond)
+						if i >= 45 && !bytes.Equal(frame, tt.Image().Pix) {
+							woke = true
+						}
 					}
-				}
-				if builds != longBuilds {
-					t.Fatal("long busy window rebuilt the view")
-				}
+				})
 				if !woke {
 					t.Fatal("folds stopped returning after sleeping between passes")
 				}
 			})
 		}
 	}
-
 }
 
 func TestPixelButtonReducedMotionKeepsBusyStatic(t *testing.T) {
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(14).Children(func() {
-			c.Key("pixel")
-			button.PixelButton(c, "Compact context", button.PixelButtonOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14)).Children(func() {
+			button.PixelButton("Compact context", button.PixelButtonOptions{
 				Style: button.Style{Size: button.Medium, Busy: true, ReduceMotion: true},
 				Icon:  icons.Minimize2(),
 			}).OnClick(func() {})
 		})
-	}, 240, 120)
-	info, ok := tt.AccessByRole(ui.RoleButton, "Compact context")
-	if !ok || !info.Busy || !info.Disabled {
-		t.Fatalf("reduced busy button = %+v found=%v", info, ok)
+	}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceDark))
+	info := tt.MustAccessByRole(ui.RoleButton, "Compact context")
+	if !info.Busy || !info.Disabled {
+		t.Fatalf("reduced busy button = %+v", info)
 	}
 	if spread := pixelTextureRange(tt.Image(), info.Bounds); spread < 3 || spread > 26 {
 		t.Fatalf("reduced texture spread = %d, want a quiet 3..26", spread)
 	}
-	settled := builds
 	frame := bytes.Clone(tt.Image().Pix)
-	for range 5 {
-		tt.Advance(150 * time.Millisecond)
-	}
-	if builds != settled {
-		t.Fatal("reduced motion rebuilt the view")
-	}
-	if !bytes.Equal(frame, tt.Image().Pix) {
-		t.Fatal("reduced motion painted field movement")
+	tt.AssertBudget("pixel reduced static", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		for range 5 {
+			tt.Advance(150 * time.Millisecond)
+		}
+	})
+	if !bytes.Equal(frame, tt.Image().Pix) || motionPending(tt) {
+		t.Fatal("reduced motion painted field movement or kept frames pending")
 	}
 }
 
 func TestPixelButtonDisabledStaysStill(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(14).Children(func() {
-			c.Key("pixel")
-			button.PixelButton(c, "Compact context", button.PixelButtonOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14)).Children(func() {
+			button.PixelButton("Compact context", button.PixelButtonOptions{
 				Style: button.Style{Size: button.Small, Disabled: true},
 				Icon:  icons.Minimize2(),
 			}).OnClick(func() {})
 		})
-	}, 200, 100)
-	info, ok := tt.AccessByRole(ui.RoleButton, "Compact context")
-	if !ok || !info.Disabled || info.Busy {
-		t.Fatalf("disabled button = %+v found=%v", info, ok)
+	}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceLight))
+	info := tt.MustAccessByRole(ui.RoleButton, "Compact context")
+	if !info.Disabled || info.Busy {
+		t.Fatalf("disabled button = %+v", info)
 	}
 	frame := bytes.Clone(tt.Image().Pix)
-	tt.Move(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 	for range 3 {
 		tt.Advance(100 * time.Millisecond)
 	}
-	if !bytes.Equal(frame, tt.Image().Pix) {
+	if !bytes.Equal(frame, tt.Image().Pix) || motionPending(tt) {
 		t.Fatal("disabled button painted pointer movement")
 	}
 }
@@ -196,23 +187,26 @@ func TestPixelButtonDisablingStopsActiveField(t *testing.T) {
 			name = "ancestor"
 		}
 		t.Run(name, func(t *testing.T) {
-			disabled := false
+			disabled := ui.NewSignal(false)
 			calls := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(14).Disabled(inherited && disabled).Children(func() {
-					button.PixelButton(c, "Work", button.PixelButtonOptions{
-						Style: button.Style{Busy: true, Disabled: !inherited && disabled},
-					}).MinWidth(156).OnClick(func() { calls++ })
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14)).Disabled(func() bool { return inherited && disabled.Get() }).Children(func() {
+					button.PixelButton("Work", button.PixelButtonOptions{
+						Style: button.Style{
+							Busy:         true,
+							DisabledFunc: func() bool { return !inherited && disabled.Get() },
+						},
+					}).Style(s.MinWidth(156)).OnClick(func() { calls++ })
 				})
-			}, 200, 100)
+			}, testkit.WithSize(200, 100))
 			tt.Advance(time.Second) // disable during a running fold
-			disabled = true
+			disabled.Set(true)
 			tt.Frame()
-			info, ok := tt.AccessByRole(ui.RoleButton, "Work")
-			if !ok || !info.Disabled || !info.Busy {
-				t.Fatalf("disabled busy button = %+v found=%v", info, ok)
+			info := tt.MustAccessByRole(ui.RoleButton, "Work")
+			if !info.Disabled || !info.Busy {
+				t.Fatalf("disabled busy button = %+v", info)
 			}
-			tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 			tt.Key(0, ui.KeyTab)
 			tt.Key(0, ui.KeyEnter)
 			if calls != 0 || tt.Focused("Work") {
@@ -220,10 +214,10 @@ func TestPixelButtonDisablingStopsActiveField(t *testing.T) {
 			}
 			frame := bytes.Clone(tt.Image().Pix)
 			tt.Advance(500 * time.Millisecond)
-			if !bytes.Equal(frame, tt.Image().Pix) || tt.FramePending() {
-				t.Fatal("disabling a busy button left the field in motion")
+			if !bytes.Equal(frame, tt.Image().Pix) || motionPending(tt) {
+				t.Fatalf("disabling a busy button left the field in motion: frame=%t anim=%t timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 			}
-			disabled = false
+			disabled.Set(false)
 			tt.Frame()
 			frame = bytes.Clone(tt.Image().Pix)
 			tt.Advance(500 * time.Millisecond)
@@ -235,19 +229,18 @@ func TestPixelButtonDisablingStopsActiveField(t *testing.T) {
 }
 
 func TestPixelButtonFocusActivationAndUnmount(t *testing.T) {
-	mounted, busy := true, false
-	calls, builds := 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		ui.Column(c).Fill().Padding(14).Children(func() {
-			if mounted {
-				c.Key("pixel")
-				button.PixelButton(c, "Work", button.PixelButtonOptions{
-					Style: button.Style{Busy: busy},
-				}).MinWidth(156).OnClick(func() { calls++ })
-			}
+	mounted := ui.NewSignal(true)
+	busy := ui.NewSignal(false)
+	calls := 0
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14)).Children(func() {
+			ui.Show(mounted, func() {
+				button.PixelButton("Work", button.PixelButtonOptions{
+					Style: button.Style{BusyFunc: busy.Get},
+				}).Style(s.MinWidth(156)).OnClick(func() { calls++ })
+			})
 		})
-	}, 200, 100)
+	}, testkit.WithSize(200, 100))
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("Work") {
 		t.Fatal("Tab did not focus the pixel action")
@@ -261,18 +254,19 @@ func TestPixelButtonFocusActivationAndUnmount(t *testing.T) {
 			t.Fatalf("key %v: calls=%d focused=%v, want one activation with a visible ripple", key, calls, tt.Focused("Work"))
 		}
 	}
-	busy = true
+	busy.Set(true)
 	tt.Frame()
 	tt.Advance(time.Second)
-	mounted = false
+	mounted.Set(false)
 	tt.Frame()
-	before := builds
 	frame := bytes.Clone(tt.Image().Pix)
-	tt.Advance(6 * time.Second)
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Work"); ok || builds != before || tt.FramePending() || !bytes.Equal(frame, tt.Image().Pix) {
+	tt.AssertBudget("unmounted pixel idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		tt.Advance(6 * time.Second)
+	})
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Work"); ok || motionPending(tt) || !bytes.Equal(frame, tt.Image().Pix) {
 		t.Fatal("unmounted busy action retained input, build or paint work")
 	}
-	mounted = true
+	mounted.Set(true)
 	tt.Frame()
 	frame = bytes.Clone(tt.Image().Pix)
 	tt.Advance(500 * time.Millisecond)
@@ -280,9 +274,10 @@ func TestPixelButtonFocusActivationAndUnmount(t *testing.T) {
 		t.Fatalf("remounted busy action did not resume: %+v found=%v", info, ok)
 	}
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
 	frame = bytes.Clone(tt.Image().Pix)
 	tt.Advance(6 * time.Second)
-	if !bytes.Equal(frame, tt.Image().Pix) || tt.FramePending() {
+	if !bytes.Equal(frame, tt.Image().Pix) || motionPending(tt) {
 		t.Fatal("turning on system reduced motion left a pending field animation")
 	}
 }
@@ -293,13 +288,13 @@ func BenchmarkPixelButtonBusyPaint(b *testing.B) {
 		width float32
 	}{{"typical", 156}, {"clipped-wide", 32768}} {
 		b.Run(tc.name, func(b *testing.B) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Clip().Children(func() {
-					button.PixelButton(c, "Work", button.PixelButtonOptions{
+			tt := testkit.New(b, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
+					button.PixelButton("Work", button.PixelButtonOptions{
 						Style: button.Style{Busy: true},
-					}).Width(tc.width)
+					}).Style(s.Width(tc.width))
 				})
-			}, 240, 100)
+			}, testkit.WithSize(240, 100))
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
@@ -311,20 +306,16 @@ func BenchmarkPixelButtonBusyPaint(b *testing.B) {
 
 func TestPixelButtonSecondaryPressDoesNotSendRipple(t *testing.T) {
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(14).Children(func() {
-			button.PixelButton(c, "Work", button.PixelButtonOptions{}).Width(156).
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14)).Children(func() {
+			button.PixelButton("Work", button.PixelButtonOptions{}).Style(s.Width(156)).
 				OnClick(func() { calls++ })
 		})
-	}, 200, 100)
-	buttonInfo, ok := tt.AccessByRole(ui.RoleButton, "Work")
-	if !ok {
-		t.Fatal("pixel button is missing")
-	}
+	}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceDark))
+	buttonInfo := tt.MustAccessByRole(ui.RoleButton, "Work")
 	r := buttonInfo.Bounds
-	x, y := r.X+12, r.Y+r.H/2
-	tt.Move(x, y)
+	pt := ui.Point{X: r.X + 12, Y: r.Y + r.H/2}
+	tt.MoveTo(pt)
 	tt.Advance(3 * time.Second) // let the initial entry ripple fade
 	// The far side cannot be lit by the continuing local hover response.
 	farEdge := func() []byte {
@@ -334,41 +325,41 @@ func TestPixelButtonSecondaryPressDoesNotSendRipple(t *testing.T) {
 		return img.Pix[from:to]
 	}
 	still := bytes.Clone(farEdge())
-	tt.PressButton(1, x, y)
+	tt.PressButton(pt, 1, 1)
 	for range 6 {
 		tt.Advance(60 * time.Millisecond)
 		if !bytes.Equal(still, farEdge()) {
 			t.Fatal("secondary press sent a ripple across the face")
 		}
 	}
-	tt.ReleaseButton(1, x, y)
+	tt.ReleaseButton(pt, 1)
 	if calls != 0 || tt.Focused("Work") {
 		t.Fatalf("secondary press activated or focused the action: calls=%d focused=%v", calls, tt.Focused("Work"))
 	}
 }
 
 func TestPixelFieldsRestAtZeroWidth(t *testing.T) {
-	width := float32(100)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Padding(12).AlignItems(ui.Start).Children(func() {
-			target := ui.Box(c.Key("summary")).Size(width, 28)
-			button.SummaryField(c, target, true)
-			target = ui.Box(c.Key("retry")).Size(width, 28)
-			button.RetryFieldWithMotion(c, target, false)
+	width := ui.NewSignal[float32](100)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12), s.Align(s.Start)).Children(func() {
+			target := ui.Box().Style(s.Height(28), s.Dynamic(func() s.Attr { return s.Width(width.Get()) }))
+			button.SummaryField(target, true)
+			target = ui.Box().Style(s.Height(28), s.Dynamic(func() s.Attr { return s.Width(width.Get()) }))
+			button.RetryFieldWithMotion(target, false)
 		})
-	}, 200, 120)
-	if !tt.FramePending() {
+	}, testkit.WithSize(200, 120))
+	if !motionPending(tt) {
 		t.Fatal("visible pixel fields did not animate")
 	}
-	width = 0
+	width.Set(0)
 	tt.Frame()
 	tt.Advance(150 * time.Millisecond)
-	if tt.FramePending() {
-		t.Fatal("zero-width pixel fields scheduled a frame")
+	if motionPending(tt) {
+		t.Fatalf("zero-width pixel fields scheduled a frame: frame=%t anim=%t timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 	}
-	width = 100
+	width.Set(100)
 	tt.Frame()
-	if !tt.FramePending() {
+	if !motionPending(tt) {
 		t.Fatal("restored pixel fields did not animate")
 	}
 }

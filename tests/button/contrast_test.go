@@ -2,21 +2,23 @@ package button_test
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"testing"
+	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
-	"time"
 )
 
 func TestPrimaryButtonBoundaryAcrossPresets(t *testing.T) {
 	presets := slices.Concat(theme.PresetsFor(theme.AppearanceLight), theme.PresetsFor(theme.AppearanceDark), []theme.PresetInfo{{Mode: theme.AppearanceBlack, Name: "OLED"}})
 	for _, preset := range presets {
 		for _, highContrast := range []bool{false, true} {
-			for _, accent := range []ui.Color{ui.Transparent, ui.Hex("#d928bc")} {
+			for _, accent := range []s.Color{s.Transparent, s.Hex("#d928bc")} {
 				o := theme.AppearanceOptions{Mode: preset.Mode, LightPreset: preset.ID, DarkPreset: preset.ID, HighContrast: highContrast, Accent: accent}
 				a := theme.NewAppearance(o)
 				t.Run(fmt.Sprintf("%s/hc=%t/accent=%v", preset.Name, highContrast, accent), func(t *testing.T) {
@@ -28,7 +30,7 @@ func TestPrimaryButtonBoundaryAcrossPresets(t *testing.T) {
 					case theme.AppearanceBlack:
 						surround = tok.Surface.Canvas
 					}
-					checkPrimaryButtonBoundary(t, a, surround)
+					checkPrimaryButtonBoundary(t, o, surround)
 				})
 			}
 		}
@@ -38,36 +40,35 @@ func TestPrimaryButtonBoundaryAcrossPresets(t *testing.T) {
 func TestPrimaryButtonBoundaryOnGraphiteEmberOverlay(t *testing.T) {
 	for _, highContrast := range []bool{false, true} {
 		t.Run(fmt.Sprintf("hc=%t", highContrast), func(t *testing.T) {
-			a := theme.NewAppearance(theme.AppearanceOptions{
+			o := theme.AppearanceOptions{
 				Mode: theme.AppearanceDark, DarkPreset: theme.PresetGraphiteEmber, HighContrast: highContrast,
-			})
-			checkPrimaryButtonBoundary(t, a, a.Tokens().Surface.Overlay)
+			}
+			a := theme.NewAppearance(o)
+			checkPrimaryButtonBoundary(t, o, a.Tokens().Surface.Overlay)
 		})
 	}
 }
 
-func checkPrimaryButtonBoundary(t *testing.T, a *theme.Appearance, surround ui.Color) {
+func checkPrimaryButtonBoundary(t *testing.T, o theme.AppearanceOptions, surround s.Color) {
 	t.Helper()
-	tok := a.Tokens()
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(surround), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			button.Button("Save", button.Options{
+				Style: button.Style{Variant: button.Primary, ReduceMotion: true},
+			})
+		})
+	}, testkit.WithSize(110, 70), testkit.WithAppearanceOptions(o), testkit.WithHighContrast(o.HighContrast))
+	tok := tt.Tokens().Peek()
 	floor := theme.ContrastNonText
 	if tok.HighContrast {
 		floor = theme.ContrastNormalText
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, a)
-		ui.Box(c).Fill().Background(surround).Center().Children(func() {
-			button.Button(c, "Save", button.Options{Style: button.Style{Variant: button.Primary, ReduceMotion: true}})
-		})
-	}, 110, 70)
-	r, ok := tt.Find("Save")
-	if !ok {
-		t.Fatal("missing primary action")
-	}
-	x, y := r.X+r.W/2, r.Y+r.H/2
-	check := func(state string, fill ui.Color) {
+	r := tt.MustFind("Save")
+	pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+	check := func(state string, fill s.Color) {
 		t.Helper()
-		p := tt.Image().RGBAAt(int(x), int(r.Y))
-		edge := ui.RGB(p.R, p.G, p.B)
+		p := tt.Image().RGBAAt(int(pt.X), int(r.Y))
+		edge := s.RGB(p.R, p.G, p.B)
 		if ratio := theme.ContrastRatio(edge, surround); ratio < floor {
 			t.Errorf("%s edge contrast %.2f < %.2f", state, ratio, floor)
 		}
@@ -76,54 +77,57 @@ func checkPrimaryButtonBoundary(t *testing.T, a *theme.Appearance, surround ui.C
 		}
 	}
 	check("rest", tok.Action.Primary)
-	tt.Move(x, y)
+	tt.MoveTo(pt)
 	check("hovered", tok.Action.PrimaryHover)
-	tt.Press(x, y)
+	tt.Press(pt, 0)
 	check("pressed", tok.Action.PrimaryPressed)
+	tt.Release(pt)
 }
 
 func TestSlidePrimaryPuckAndWakeContrast(t *testing.T) {
 	presets := slices.Concat(theme.PresetsFor(theme.AppearanceLight), theme.PresetsFor(theme.AppearanceDark), []theme.PresetInfo{{Mode: theme.AppearanceBlack, Name: "OLED"}})
+	// A solid center samples the glyph ink without antialiasing thin strokes.
+	glyph := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M5 5H19V19H5Z"/></svg>`))
 	for _, preset := range presets {
 		for _, highContrast := range []bool{false, true} {
-			for _, accent := range []ui.Color{ui.Transparent, ui.Hex("#d928bc")} {
+			for _, accent := range []s.Color{s.Transparent, s.Hex("#d928bc")} {
 				o := theme.AppearanceOptions{Mode: preset.Mode, LightPreset: preset.ID, DarkPreset: preset.ID, HighContrast: highContrast, Accent: accent}
-				a := theme.NewAppearance(o)
 				t.Run(fmt.Sprintf("%s/hc=%t/accent=%v", preset.Name, highContrast, accent), func(t *testing.T) {
-					tok := a.Tokens()
-					// A solid center samples the glyph ink without antialiasing thin strokes.
-					glyph := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M5 5H19V19H5Z"/></svg>`))
-					var confirmed, busy bool
+					confirmed := ui.NewSignal(false)
+					busy := ui.NewSignal(false)
 					const label, ready, working = "Slide to confirm", "Ready", "Working"
-					tt := ui.NewTester(func(c *ui.Context) {
-						theme.Adopt(c, a)
-						ui.Box(c).Fill().Background(tok.Surface.Canvas).Center().Children(func() {
-							button.SlideConfirm(c, &confirmed, label, button.SlideConfirmOptions{
+					tt := testkit.New(t, func() {
+						tokens := theme.TokensOf()
+						ui.Box().Style(
+							s.Width(s.Fill), s.Height(s.Fill),
+							s.Align(s.Center),
+							s.Justify(s.Center),
+							s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+						).Children(func() {
+							button.SlideConfirm(confirmed, label, button.SlideConfirmOptions{
 								Variant: button.SlidePrimary, Icon: glyph, ArmedIcon: glyph, Threshold: .98,
-								ArmedLabel: ready, BusyLabel: working, Busy: busy,
+								ArmedLabel: ready, BusyLabel: working, BusyFunc: busy.Get,
 							})
 						})
-					}, 360, 100)
-					el, ok := tt.AccessByRole(ui.RoleSlider, label)
-					if !ok {
-						t.Fatal("missing slide control")
-					}
+					}, testkit.WithSize(360, 100), testkit.WithAppearanceOptions(o), testkit.WithHighContrast(highContrast))
+					tok := tt.Tokens().Peek()
+					el := tt.MustAccessByRole(ui.RoleSlider, label)
 					r := el.Bounds
 					y := int(r.Y + r.H/2)
 					const puckCenterInset = 33
-					checkPuck := func(blend float32, x float32) ui.Color {
+					checkPuck := func(blend float32, x float32) s.Color {
 						t.Helper()
 						img := tt.Image()
 						ink, face := img.RGBAAt(int(x), y), img.RGBAAt(int(x)-15, y)
-						color := ui.RGB(ink.R, ink.G, ink.B)
+						col := s.RGB(ink.R, ink.G, ink.B)
 						floor := theme.ContrastNonText
 						if highContrast {
 							floor = theme.ContrastNormalText
 						}
-						if ratio := theme.ContrastRatio(color, ui.RGB(face.R, face.G, face.B)); ratio < floor-.06 {
+						if ratio := theme.ContrastRatio(col, s.RGB(face.R, face.G, face.B)); ratio < floor-.06 {
 							t.Errorf("armed blend %.2f: glyph contrast %.2f < %.2f (%v / %v)", blend, ratio, floor, ink, face)
 						}
-						return color
+						return col
 					}
 					x := r.X + puckCenterInset
 					rest := checkPuck(0, x)
@@ -134,11 +138,11 @@ func TestSlidePrimaryPuckAndWakeContrast(t *testing.T) {
 						t.Errorf("custom magenta accent lost its hue: %v", rest)
 					}
 
-					tt.Press(x, float32(y))
+					tt.Press(ui.Point{X: x, Y: float32(y)}, 0)
 					// Traverse most of the track before the detent so the puck stays
 					// under the sample while its fill and glyph animate.
-					tt.Move(x+.975*(r.W-2*puckCenterInset), float32(y))
-					tt.Move(r.X+r.W-5, float32(y))
+					tt.MoveTo(ui.Point{X: x + .975*(r.W-2*puckCenterInset), Y: float32(y)})
+					tt.MoveTo(ui.Point{X: r.X + r.W - 5, Y: float32(y)})
 					var elapsed time.Duration
 					for _, blend := range []float32{0, .25, .35, .4, .5, .55, .75, 1} {
 						at := time.Duration(float64(theme.DurationFast) * (1 - math.Cbrt(1-float64(blend))))
@@ -150,14 +154,11 @@ func TestSlidePrimaryPuckAndWakeContrast(t *testing.T) {
 					tt.Advance(theme.DurationNormal)
 					checkLabel := func(text string) {
 						t.Helper()
-						b, ok := tt.Find(text)
-						if !ok {
-							t.Fatalf("missing wake label %q", text)
-						}
+						b := tt.MustFind(text)
 						img := tt.Image()
 						// Sample near the crest, clear of the end puck and lettering.
 						crest := img.RGBAAt(int(r.X+r.W)-68, int(r.Y)+13)
-						crestColor := ui.RGB(crest.R, crest.G, crest.B)
+						crestColor := s.RGB(crest.R, crest.G, crest.B)
 						if ratio := theme.ContrastRatio(tok.Action.OnPrimary, crestColor); ratio < theme.ContrastNormalText-.07 {
 							t.Errorf("wake label %q has %.2f contrast against the crest", text, ratio)
 						}
@@ -168,11 +169,11 @@ func TestSlidePrimaryPuckAndWakeContrast(t *testing.T) {
 							t.Errorf("custom magenta crest lost its hue: %v", crest)
 						}
 						best := 1.0
-						for x := int(b.X); x < int(b.X+b.W); x++ {
-							bg := img.RGBAAt(x, int(r.Y)+13)
-							for y := int(b.Y); y < int(b.Y+b.H); y++ {
-								p := img.RGBAAt(x, y)
-								best = max(best, theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), ui.RGB(bg.R, bg.G, bg.B)))
+						for sx := int(b.X); sx < int(b.X+b.W); sx++ {
+							bg := img.RGBAAt(sx, int(r.Y)+13)
+							for sy := int(b.Y); sy < int(b.Y+b.H); sy++ {
+								p := img.RGBAAt(sx, sy)
+								best = max(best, theme.ContrastRatio(s.RGB(p.R, p.G, p.B), s.RGB(bg.R, bg.G, bg.B)))
 							}
 						}
 						if best < theme.ContrastNormalText-.07 {
@@ -181,7 +182,7 @@ func TestSlidePrimaryPuckAndWakeContrast(t *testing.T) {
 					}
 					checkLabel(ready)
 					tt.CancelPress()
-					busy = true
+					busy.Set(true)
 					tt.Frame()
 					tt.Advance(theme.DurationNormal)
 					checkLabel(working)

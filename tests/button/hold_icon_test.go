@@ -4,20 +4,20 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestHoldButtonIconOnlySquareGeometryAndConfirm(t *testing.T) {
-	confirmed := false
+	confirmed := ui.NewSignal(false)
 	commits := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Row(c).Padding(16).Children(func() {
-			c.Key("hold-delete")
-			button.HoldButton(c, &confirmed, "长按删除", button.HoldButtonOptions{
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Padding(16)).Children(func() {
+			button.HoldButton(confirmed, "长按删除", button.HoldButtonOptions{
 				Icon:     icons.Trash2(),
 				Duration: 300 * time.Millisecond,
 				Style: button.Style{
@@ -29,32 +29,26 @@ func TestHoldButtonIconOnlySquareGeometryAndConfirm(t *testing.T) {
 				OnConfirm: func() { commits++ },
 			})
 		})
-	}, 200, 100)
+	}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceLight))
 
-	btn, ok := tt.AccessByRole(ui.RoleButton, "长按删除")
-	if !ok {
-		t.Fatal("missing IconOnly HoldButton")
-	}
+	btn := tt.MustAccessByRole(ui.RoleButton, "长按删除")
 	if btn.Bounds.W != theme.ControlHeightSmall || btn.Bounds.H != theme.ControlHeightSmall {
 		t.Fatalf("IconOnly HoldButton bounds = %.0fx%.0f, want 28x28", btn.Bounds.W, btn.Bounds.H)
 	}
 
 	// Quick click cancels without confirming.
-	if err := tt.Click("长按删除"); err != nil {
-		t.Fatalf("quick click: %v", err)
-	}
-	if confirmed || commits != 0 {
-		t.Fatalf("quick click must not confirm HoldButton: confirmed=%v commits=%d", confirmed, commits)
+	tt.MustClick("长按删除")
+	if confirmed.Peek() || commits != 0 {
+		t.Fatalf("quick click must not confirm HoldButton: confirmed=%v commits=%d", confirmed.Peek(), commits)
 	}
 
 	// Sustained hold past threshold confirms once.
-	cx := btn.Bounds.X + btn.Bounds.W/2
-	cy := btn.Bounds.Y + btn.Bounds.H/2
-	tt.Press(cx, cy)
+	pt := ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2}
+	tt.Press(pt, 0)
 	tt.Advance(350 * time.Millisecond)
-	tt.Release(cx, cy)
+	tt.Release(pt)
 	tt.Frame()
-	if !confirmed || commits != 1 {
-		t.Fatalf("sustained hold did not confirm: confirmed=%v commits=%d", confirmed, commits)
+	if !confirmed.Peek() || commits != 1 {
+		t.Fatalf("sustained hold did not confirm: confirmed=%v commits=%d", confirmed.Peek(), commits)
 	}
 }

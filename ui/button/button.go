@@ -1,8 +1,8 @@
 package button
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,18 +36,23 @@ const (
 	Mini Size = theme.ControlMini
 )
 
-func sizeSpacing(s Size, t *ui.Theme) (padding, gap float32) {
-	switch s {
+var buttonPressTransition = &ui.Transition{
+	Animation: ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationRelease, Bounce: 0.12}},
+	Pose:      true,
+}
+
+func sizeSpacing(sz Size, tok *theme.Tokens) (padding, gap float32) {
+	switch sz {
 	case Mini:
-		return t.Space(1.25), t.Space(0.75)
+		return nativeThemeSpace(tok, 1.25), nativeThemeSpace(tok, 0.75)
 	case Compact:
-		return t.Space(1.5), t.Space(1)
+		return nativeThemeSpace(tok, 1.5), nativeThemeSpace(tok, 1)
 	case Small:
-		return t.Space(2), t.Space(1)
+		return nativeThemeSpace(tok, 2), nativeThemeSpace(tok, 1)
 	case Large:
-		return t.Space(4), t.Space(2)
+		return nativeThemeSpace(tok, 4), nativeThemeSpace(tok, 2)
 	default:
-		return t.Space(3), t.Space(1.5)
+		return nativeThemeSpace(tok, 3), nativeThemeSpace(tok, 1.5)
 	}
 }
 
@@ -69,99 +74,270 @@ func buttonFontSize(tok theme.Tokens, o Style) float32 {
 }
 
 // Style configures a native button's face and availability.
-// Busy preserves the label and geometry, blocks activation and exposes the
-// accessibility busy state. Render progress text beside the button if needed.
+// Busy preserves the label and geometry, blocks activation, and exposes the
+// accessibility busy state without dimming an otherwise enabled button.
+// Optional *Func fields override their static counterparts reactively when non-nil.
 type Style struct {
-	Variant  Variant
-	Size     Size
-	IconOnly bool
+	Variant     Variant
+	VariantFunc func() Variant
+	Size        Size
+	IconOnly    bool
 	// Pill rounds the button corners to a full capsule (or circle when IconOnly).
 	Pill bool
 	// Selected marks a persistent destination or active-filter action.
-	// It sets native selected semantics and applies selection styling for
+	// It sets native checked semantics and applies selection styling for
 	// Neutral and Quiet variants while leaving Primary and Danger intact.
-	Selected bool
-	Disabled bool
-	Busy     bool
+	Selected     bool
+	SelectedFunc func() bool
+	Disabled     bool
+	DisabledFunc func() bool
+	Busy         bool
+	BusyFunc     func() bool
 	// ReduceMotion also disables press movement when the application requests it.
 	// System reduced motion is always respected.
-	ReduceMotion bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
+}
+
+type styleReaders struct {
+	variant    func() Variant
+	selected   func() bool
+	selStatic  bool
+	selDyn     bool
+	disabled   func() bool
+	disStatic  bool
+	disDyn     bool
+	busy       func() bool
+	busyStatic bool
+	busyDyn    bool
+	reduced    ui.Reader[bool]
+}
+
+func resolveStyleReaders(o Style) styleReaders {
+	r := styleReaders{
+		variant:  func() Variant { return o.Variant },
+		selected: constFalse,
+		disabled: constFalse,
+		busy:     constFalse,
+		reduced:  combineReduce(o.ReduceMotion, o.ReduceMotionFunc),
+	}
+	if o.VariantFunc != nil {
+		r.variant = o.VariantFunc
+	}
+	if o.SelectedFunc != nil {
+		r.selDyn = true
+		r.selected = o.SelectedFunc
+	} else if o.Selected {
+		r.selStatic = true
+		r.selected = constTrue
+	}
+	if o.DisabledFunc != nil {
+		r.disDyn = true
+		r.disabled = o.DisabledFunc
+	} else if o.Disabled {
+		r.disStatic = true
+		r.disabled = constTrue
+	}
+	if o.BusyFunc != nil {
+		r.busyDyn = true
+		r.busy = o.BusyFunc
+	} else if o.Busy {
+		r.busyStatic = true
+		r.busy = constTrue
+	}
+	return r
+}
+
+type styleInternalOpts struct {
+	applySize        bool
+	noPressScale     bool
+	skipDisabled     bool
+	skipBusyControl  bool
+	skipReleaseGuard bool
+	skipFocusRing    bool
+	externalElement  bool
+	extraBusyKeys    []ui.Key
+	forcePressed     ui.Reader[bool]
+	overrideFace     func(tok *theme.Tokens, v Variant, selected, busy, reduced bool) (s.Attr, bool)
+	radiusAttr       func(tok *theme.Tokens) s.Attr
+	borderWidthAttr  func(tok *theme.Tokens) s.Attr
 }
 
 // StyleButton styles an existing ui.Button or ui.ButtonBase and returns it.
-// ButtonBase supplies behavior only. Button also supplies a native face,
-// which StyleFace replaces for OLED neutral and quiet pointer feedback.
-// Set identity with c.Key before constructing the button. Configure its content,
-// then handle OnClick on the returned element (or query Clicked afterward).
-// IconOnly requires a meaningful Label and Tooltip supplied by the caller.
-// Busy disables the native target. Use LoadingButton for a moving busy outline.
-// Call once per build; never retain the element across build passes.
-func StyleButton(c *ui.Context, b ui.Element, o Style) ui.Element {
-	sizeButton(c, b, o)
-	return StyleFace(c, b, o)
+// Existing native disabled state is preserved when Style.Disabled and
+// Style.DisabledFunc are unset. IconOnly requires a meaningful Label and
+// Tooltip supplied by the caller.
+func StyleButton(b ui.Element, o Style) ui.Element {
+	return styleButtonInternal(b, o, styleInternalOpts{applySize: true, externalElement: true})
 }
 
-func sizeButton(c *ui.Context, b ui.Element, o Style) {
-	padding, gap := sizeSpacing(o.Size, c.Theme())
-	b.Height(o.Size.Height()).Padding(0, padding).Gap(gap)
-	if o.IconOnly {
-		b.Width(o.Size.Height()).Padding(0)
-	}
+// StyleFace applies button appearance and disabled/busy feedback to b without
+// imposing a fixed height. Existing native disabled state is preserved when
+// Style.Disabled and Style.DisabledFunc are unset.
+func StyleFace(b ui.Element, o Style) ui.Element {
+	return styleButtonInternal(b, o, styleInternalOpts{externalElement: true})
 }
 
-// StyleFace applies button appearance and disabled/busy feedback to this build's
-// element without imposing a fixed height. The caller supplies content, identity
-// and actions. Existing native disabled state is preserved. Busy disables the
-// native target. LoadingButton supplies a busy face with an animated outline.
-func StyleFace(c *ui.Context, b ui.Element, o Style) ui.Element {
-	unavailable := o.Disabled || b.IsDisabled()
-	if o.Disabled || o.Busy {
-		b.Disabled(true)
+func styleButtonInternal(b ui.Element, o Style, cfg styleInternalOpts) ui.Element {
+	if !b.Valid() {
+		return b
 	}
-	return styleActionFace(c, b, o, unavailable)
-}
+	sr := resolveStyleReaders(o)
 
-func styleMotionButton(c *ui.Context, b ui.Element, o Style) ui.Element {
-	sizeButton(c, b, o)
-	if o.Disabled {
-		b.Disabled(true)
-	}
-	styleActionFace(c, b, o, b.IsDisabled())
-	if o.Busy {
-		busyHitTarget(c, b)
-	}
-	return b
-}
-
-func styleActionFace(c *ui.Context, b ui.Element, o Style, unavailable bool) ui.Element {
-	tok := theme.TokensOf(c)
-	// Busy alone keeps the action readable. Preserve native dimming for
-	// callers that disable an otherwise available action after styling.
-	b.DimDisabled(!unavailable && !o.Busy).Busy(o.Busy).Shrink(0).
-		Radius(buttonRadius(tok, o)).FontSize(buttonFontSize(tok, o)).FontWeight(500)
-	if o.Selected {
-		b.Selected(true)
-	}
-	tok.ConfigureFocusRing(b, false)
-	enabled := !unavailable && !o.Busy
-	applyActionFace(b, tok, o, unavailable, enabled && b.Hovered(), enabled && b.Pressed())
-	if !motion.Reduced(c, o.ReduceMotion) {
-		target := float32(1)
-		anim := ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationRelease, Bounce: .12}}
-		if enabled && b.Pressed() {
-			target = .975
-			anim = ui.Animation{Duration: theme.DurationPress}
+	var suppressSig *ui.Signal[bool]
+	disOwned := !cfg.skipDisabled && (sr.disStatic || sr.disDyn)
+	if !cfg.skipDisabled {
+		if sr.disStatic {
+			b.Disabled(true)
+		} else if sr.disDyn {
+			if !cfg.skipReleaseGuard && sr.busyDyn {
+				suppressSig = ui.NewSignal(false).OwnedWrite()
+				disFn := sr.disabled
+				b.Disabled(func() bool { return disFn() || suppressSig.Get() })
+			} else {
+				b.Disabled(sr.disabled)
+			}
 		}
-		scale := b.AnimateTo("mila-press", target, anim)
-		b.Scale(scale, scale)
 	}
+
+	b.DimDisabled(false)
+
+	if !cfg.skipBusyControl {
+		attachBusyControl(b, sr.busy, sr.busyDyn, sr.busyStatic, cfg.externalElement, cfg.extraBusyKeys...)
+	}
+
+	if sr.selStatic {
+		b.Checked(true)
+	} else if sr.selDyn {
+		b.Checked(sr.selected)
+	}
+
+	ownDis := func() bool {
+		return sr.disabled() || (suppressSig != nil && suppressSig.Peek())
+	}
+	probe := attachDisabledProbe(b, false, ownDis, nil)
+	tokens := probe.Tokens()
+
+	if !cfg.skipFocusRing {
+		initTok := tokens.Peek()
+		initTok.ConfigureFocusRing(b, false)
+		ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
+			if b.Valid() && next != nil {
+				next.ConfigureFocusRing(b, false)
+			}
+		})
+	}
+
+	if !cfg.skipReleaseGuard && !sr.disStatic && sr.busyDyn {
+		attachBusyReleaseGuard(b, disOwned, suppressSig, sr.busy, probe)
+	}
+
+	forcePressed := cfg.forcePressed
+	hasForcePressed := !isNilReader(forcePressed)
+
+	b.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		variant := sr.variant()
+		selected := sr.selected()
+		busy := sr.busy()
+		reduced := sr.reduced.Get()
+		forcedPress := hasForcePressed && forcePressed.Get() && !busy
+
+		var sizeAttr s.Attr
+		if cfg.applySize {
+			if o.IconOnly {
+				sizeAttr = s.Of(s.Width(o.Size.Height()), s.Height(o.Size.Height()), s.Padding(0), s.Gap(0))
+			} else {
+				pad, gap := sizeSpacing(o.Size, tok)
+				sizeAttr = s.Of(s.Height(o.Size.Height()), s.Padding(0, pad), s.Gap(gap))
+			}
+		}
+
+		radiusAttr := s.Radius(buttonRadius(*tok, o))
+		if cfg.radiusAttr != nil {
+			radiusAttr = cfg.radiusAttr(tok)
+		}
+
+		var faceAttr s.Attr
+		if cfg.overrideFace != nil {
+			if ov, ok := cfg.overrideFace(tok, variant, selected, busy, reduced); ok {
+				faceAttr = ov
+			}
+		}
+		if faceAttr == (s.Attr{}) {
+			faceAttr = buildButtonFaceAttr(*tok, o, variant, selected, busy, reduced, cfg.noPressScale, forcedPress)
+		}
+
+		var borderWAttr s.Attr
+		if cfg.borderWidthAttr != nil {
+			borderWAttr = cfg.borderWidthAttr(tok)
+		}
+
+		return s.Of(
+			sizeAttr,
+			s.FontSize(buttonFontSize(*tok, o)),
+			s.FontWeight(s.Medium),
+			faceAttr,
+			radiusAttr,
+			borderWAttr,
+		)
+	}))
+
 	return b
+}
+
+func buildButtonFaceAttr(tok theme.Tokens, o Style, variant Variant, selected, busy, reduced, noPressScale, forcePressed bool) s.Attr {
+	eff := o
+	eff.Variant = variant
+	eff.Selected = selected
+
+	restBg, restInk, restEdge := resolveActionFace(tok, eff, false, false, forcePressed)
+	hoverBg, _, hoverEdge := resolveActionFace(tok, eff, false, true, forcePressed)
+	pressBg, _, pressEdge := resolveActionFace(tok, eff, false, false, true)
+	disBg, disInk, disEdge := resolveActionFace(tok, eff, true, false, false)
+
+	disabledState := s.Disabled(
+		s.Background(disBg),
+		s.BorderColor(disEdge),
+		s.TextColor(disInk),
+		s.Scale(1),
+	)
+
+	if busy {
+		return s.Of(
+			s.Background(restBg),
+			s.BorderWidth(theme.BorderWidthBase),
+			s.BorderColor(restEdge),
+			s.TextColor(restInk),
+			s.Hover(s.Background(restBg), s.BorderColor(restEdge)),
+			s.Pressed(s.Background(restBg), s.BorderColor(restEdge), s.Scale(1)),
+			disabledState,
+		)
+	}
+
+	pressAttr := s.Pressed(s.Background(pressBg), s.BorderColor(pressEdge))
+	var animAttr s.Attr
+	if !reduced && !noPressScale {
+		pressAttr = s.Pressed(s.Background(pressBg), s.BorderColor(pressEdge), s.Scale(0.975))
+		animAttr = ui.Animate(buttonPressTransition)
+	}
+
+	return s.Of(
+		s.Background(restBg),
+		s.BorderWidth(theme.BorderWidthBase),
+		s.BorderColor(restEdge),
+		s.TextColor(restInk),
+		s.Hover(s.Background(hoverBg), s.BorderColor(hoverEdge)),
+		pressAttr,
+		animAttr,
+		disabledState,
+	)
 }
 
 // resolveActionFace computes the semantic background, ink, and border tokens
 // for an action button state so StyleFace and hold-retract rendering share a
 // single source of truth across variants, OLED Black, and High Contrast.
-func resolveActionFace(tok theme.Tokens, o Style, unavailable, hovered, pressed bool) (bg, ink, edge ui.Color) {
+func resolveActionFace(tok theme.Tokens, o Style, unavailable, hovered, pressed bool) (bg, ink, edge s.Color) {
 	a := tok.Action
 	bg, ink, edge = a.Secondary, a.OnSecondary, tok.Border.Control
 	hover, press := a.SecondaryHover, a.SecondaryPressed
@@ -172,9 +348,9 @@ func resolveActionFace(tok theme.Tokens, o Style, unavailable, hovered, pressed 
 		hover, press = a.PrimaryHover, a.PrimaryPressed
 		hoverEdge, pressEdge = a.PrimaryBorderHover, a.PrimaryBorderPressed
 	case Quiet:
-		bg, ink, edge = ui.Transparent, a.OnGhost, ui.Transparent
+		bg, ink, edge = s.Transparent, a.OnGhost, s.Transparent
 		hover, press = a.GhostHover, a.GhostPressed
-		hoverEdge, pressEdge = ui.Transparent, ui.Transparent
+		hoverEdge, pressEdge = s.Transparent, s.Transparent
 		if tok.Traits.StrongBorders {
 			hoverEdge, pressEdge = a.GhostBorderHover, a.GhostBorderPressed
 		}
@@ -190,21 +366,21 @@ func resolveActionFace(tok theme.Tokens, o Style, unavailable, hovered, pressed 
 		if o.Variant == Neutral || tok.Traits.StrongBorders {
 			edge, hoverEdge, pressEdge = tok.Selection.Border, tok.Selection.Border, tok.Selection.Border
 		} else {
-			edge, hoverEdge, pressEdge = ui.Transparent, ui.Transparent, ui.Transparent
+			edge, hoverEdge, pressEdge = s.Transparent, s.Transparent, s.Transparent
 		}
 	} else {
 		if tok.Traits.FlatRestingSurfaces && o.Variant != Primary && o.Variant != Danger {
 			hover, press = tok.Surface.Canvas, tok.Surface.Canvas
 		}
 		if o.IconOnly && o.Variant != Primary {
-			bg, edge = ui.Transparent, ui.Transparent
+			bg, edge = s.Transparent, s.Transparent
 		}
 	}
 	switch {
 	case unavailable:
 		bg, ink, edge = tok.Disabled.Surface, tok.Disabled.Text, tok.Disabled.Border
 		if o.Variant == Quiet || o.IconOnly && o.Variant != Primary {
-			bg, edge = ui.Transparent, ui.Transparent
+			bg, edge = s.Transparent, s.Transparent
 		}
 		if o.IconOnly {
 			ink = tok.Disabled.Icon
@@ -217,21 +393,12 @@ func resolveActionFace(tok theme.Tokens, o Style, unavailable, hovered, pressed 
 	return bg, ink, edge
 }
 
-// applyActionFace is also used by open menu triggers, which keep the pressed face.
-func applyActionFace(b ui.Element, tok theme.Tokens, o Style, unavailable, hovered, pressed bool) {
-	bg, ink, edge := resolveActionFace(tok, o, unavailable, hovered, pressed)
-	b.Background(bg).TextColor(ink).Border(theme.BorderWidthBase, edge)
-	if tok.Traits.FlatRestingSurfaces && (hovered || pressed) && bg == tok.Surface.Canvas {
-		// MyGo's styled Button substitutes its hover/press color when the
-		// background matches its theme face. A flat gradient owns the fill
-		// independently of that substitution and keeps the native border.
-		b.Gradient(bg, bg, 0)
-	}
-}
-
 // ActionGroup aligns separate actions, wrapping them onto another row when
 // needed. Each button remains an ordinary Tab stop; this is not a roving toolbar.
-// Add children through Children and key repeated items before construction.
-func ActionGroup(c *ui.Context) ui.Element {
-	return ui.Row(c).Wrap().AlignItems(ui.Center).Gap(theme.SpaceInline)
+func ActionGroup() ui.Element {
+	return ui.Row().Style(
+		s.Wrap(true),
+		s.Align(s.Center),
+		s.Gap(theme.SpaceInline),
+	)
 }

@@ -7,112 +7,114 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func slideHandleCenter(r ui.Rect, rtl bool) (x, y float32) {
+func slideHandleCenter(r ui.Rect, rtl bool) ui.Point {
 	if rtl {
-		return r.X + r.W - 28, r.Y + r.H/2
+		return ui.Point{X: r.X + r.W - 28, Y: r.Y + r.H/2}
 	}
-	return r.X + 28, r.Y + r.H/2
+	return ui.Point{X: r.X + 28, Y: r.Y + r.H/2}
 }
 
 func TestSlideConfirmPointerDragThresholdRetreatAndConfirmOnce(t *testing.T) {
 	for _, pointer := range []ui.PointerType{ui.PointerMouse, ui.PointerTouch, ui.PointerPen} {
 		t.Run(fmt.Sprintf("pointer-%d", pointer), func(t *testing.T) {
-			confirmed, calls := false, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Padding(20).Children(func() {
-					c.Key("slide-delete")
-					button.SlideConfirm(c, &confirmed, "Slide to delete", button.SlideConfirmOptions{
+			confirmed := ui.NewSignal(false)
+			calls := 0
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(20)).Children(func() {
+					button.SlideConfirm(confirmed, "Slide to delete", button.SlideConfirmOptions{
 						Variant:        button.SlideDanger,
 						ArmedLabel:     "Release to delete",
 						ConfirmedLabel: "Deleted",
 						OnConfirm:      func() { calls++ },
 					})
 				})
-			}, 420, 140)
+			}, testkit.WithSize(420, 140), testkit.WithMode(theme.AppearanceDark))
 			tt.SetLocale("en")
+			tt.Frame()
 			tt.UsePointer(pointer, .5)
 
-			if tt.FramePending() {
+			if motionPending(tt) {
 				t.Fatal("SlideConfirm left frames pending at rest")
 			}
 
-			info, ok := tt.AccessByRole(ui.RoleSlider, "Slide to delete")
-			if !ok {
-				t.Fatal("missing SlideConfirm slider role")
-			}
+			info := tt.MustAccessByRole(ui.RoleSlider, "Slide to delete")
 			r := info.Bounds
-			hx, hy := slideHandleCenter(r, false)
+			h := slideHandleCenter(r, false)
 
 			// 1. Tapping the far destination end must NEVER confirm.
-			tt.ClickAt(r.X+r.W-20, hy)
+			tt.ClickAt(ui.Point{X: r.X + r.W - 20, Y: h.Y})
 			tt.Advance(400 * time.Millisecond)
-			if confirmed || calls != 0 {
+			if confirmed.Peek() || calls != 0 {
 				t.Fatal("clicking the destination end of the track confirmed")
 			}
 
 			// 2. Dragging halfway and releasing springs back without confirming.
-			tt.Press(hx, hy)
-			tt.Move(r.X+r.W*0.55, hy)
-			tt.Release(r.X+r.W*0.55, hy)
-			if confirmed || calls != 0 {
+			tt.Press(h, 0)
+			mid := ui.Point{X: r.X + r.W*0.55, Y: h.Y}
+			tt.MoveTo(mid)
+			tt.Release(mid)
+			if confirmed.Peek() || calls != 0 {
 				t.Fatal("releasing below threshold confirmed")
 			}
 			tt.Advance(600 * time.Millisecond)
-			if tt.FramePending() {
+			if motionPending(tt) {
 				t.Fatal("spring return did not settle to zero pending frames")
 			}
 
 			// 3. Dragging past threshold arms the control, but retreating before
 			// release disarms cleanly without confirming.
-			tt.Press(hx, hy)
-			tt.Move(r.X+r.W-16, hy)
+			end := ui.Point{X: r.X + r.W - 16, Y: h.Y}
+			tt.Press(h, 0)
+			tt.MoveTo(end)
 			if !tt.HasText("Release to delete") {
 				t.Fatal("crossing threshold did not show armed label")
 			}
-			tt.Move(r.X+r.W*0.45, hy)
-			tt.Release(r.X+r.W*0.45, hy)
-			if confirmed || calls != 0 {
+			back := ui.Point{X: r.X + r.W*0.45, Y: h.Y}
+			tt.MoveTo(back)
+			tt.Release(back)
+			if confirmed.Peek() || calls != 0 {
 				t.Fatal("retreating below threshold before release still confirmed")
 			}
 			tt.Advance(500 * time.Millisecond)
 
 			// 4. Dragging past threshold and releasing confirms exactly once.
-			tt.Press(hx, hy)
-			tt.Move(r.X+r.W-16, hy)
-			tt.Release(r.X+r.W-16, hy)
-			if !confirmed || calls != 1 {
-				t.Fatalf("threshold release confirmed=%v calls=%d, want true / 1", confirmed, calls)
+			tt.Press(h, 0)
+			tt.MoveTo(end)
+			tt.Release(end)
+			if !confirmed.Peek() || calls != 1 {
+				t.Fatalf("threshold release confirmed=%v calls=%d, want true / 1", confirmed.Peek(), calls)
 			}
-			doneInfo, ok := tt.AccessByRole(ui.RoleSlider, "Deleted")
-			if !ok || !doneInfo.Disabled {
-				t.Fatalf("confirmed SlideConfirm did not latch disabled: %+v ok=%v", doneInfo, ok)
+			doneInfo := tt.MustAccessByRole(ui.RoleSlider, "Deleted")
+			if !doneInfo.Disabled {
+				t.Fatalf("confirmed SlideConfirm did not latch disabled: %+v", doneInfo)
 			}
 
 			// 5. Re-dragging while confirmed cannot fire again, and it settles with zero frames.
-			tt.Press(hx, hy)
-			tt.Move(r.X+r.W-16, hy)
-			tt.Release(r.X+r.W-16, hy)
+			tt.Press(h, 0)
+			tt.MoveTo(end)
+			tt.Release(end)
 			tt.Advance(800 * time.Millisecond)
-			if calls != 1 || tt.FramePending() {
-				t.Fatalf("latched state re-fired or kept ticking: calls=%d pending=%v", calls, tt.FramePending())
+			if calls != 1 || motionPending(tt) {
+				t.Fatalf("latched state re-fired or kept ticking: calls=%d pending=%v", calls, motionPending(tt))
 			}
 
 			// 6. Explicit host reset rearms cleanly for another confirmation.
-			confirmed = false
+			confirmed.Set(false)
 			tt.Frame()
 			tt.Advance(500 * time.Millisecond)
-			tt.Press(hx, hy)
-			tt.Move(r.X+r.W-16, hy)
-			tt.Release(r.X+r.W-16, hy)
-			if !confirmed || calls != 2 {
-				t.Fatalf("host reset did not rearm: confirmed=%v calls=%d", confirmed, calls)
+			tt.Press(h, 0)
+			tt.MoveTo(end)
+			tt.Release(end)
+			if !confirmed.Peek() || calls != 2 {
+				t.Fatalf("host reset did not rearm: confirmed=%v calls=%d", confirmed.Peek(), calls)
 			}
 		})
 	}
@@ -127,44 +129,47 @@ func TestSlideConfirmCancellationMatrix(t *testing.T) {
 	}
 	for _, mode := range modes {
 		t.Run(mode, func(t *testing.T) {
-			confirmedA, confirmedB := false, false
-			activeConfirmed := &confirmedA
-			targetKey := "item-a"
-			disabled, ancDisabled, busy, hidden, removed := false, false, false, false, false
+			confirmedA := ui.NewSignal(false)
+			confirmedB := ui.NewSignal(false)
+			activeConfirmed := ui.NewSignal[*ui.Signal[bool]](confirmedA)
+			targetKey := ui.NewSignal("item-a")
+			disabled := ui.NewSignal(false)
+			ancDisabled := ui.NewSignal(false)
+			busy := ui.NewSignal(false)
+			hidden := ui.NewSignal(false)
+			removed := ui.NewSignal(false)
 			calls := 0
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Padding(20).Gap(12).Children(func() {
-					ui.Column(c).Disabled(ancDisabled).Hidden(hidden).Children(func() {
-						if removed {
-							return
-						}
-						c.Key("slide")
-						button.SlideConfirm(c, activeConfirmed, "Slide action", button.SlideConfirmOptions{
-							TargetKey: targetKey,
-							Disabled:  disabled,
-							Busy:      busy,
-							OnConfirm: func() { calls++ },
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(20), s.Gap(12)).Children(func() {
+					ui.Column().Disabled(ancDisabled).Hidden(hidden).Children(func() {
+						ui.Show(func() bool { return !removed.Get() }, func() {
+							button.SlideConfirm(nil, "Slide action", button.SlideConfirmOptions{
+								ConfirmedFunc: activeConfirmed.Get,
+								TargetKeyFunc: targetKey.Get,
+								DisabledFunc:  disabled.Get,
+								BusyFunc:      busy.Get,
+								OnConfirm:     func() { calls++ },
+							})
 						})
 					})
-					ui.Button(c, "Other")
+					ui.Button("Other")
 				})
-			}, 420, 180)
+			}, testkit.WithSize(420, 180))
 			tt.SetLocale("en")
+			tt.Frame()
 
-			info, ok := tt.AccessByRole(ui.RoleSlider, "Slide action")
-			if !ok {
-				t.Fatal("missing SlideConfirm")
-			}
+			info := tt.MustAccessByRole(ui.RoleSlider, "Slide action")
 			r := info.Bounds
-			hx, hy := slideHandleCenter(r, false)
+			h := slideHandleCenter(r, false)
+			end := ui.Point{X: r.X + r.W - 16, Y: h.Y}
 
 			if mode == "key-blur" || mode == "key-target-key" {
 				tt.Key(0, ui.KeyTab)
 				tt.Key(0, ui.KeyEnd)
 			} else {
-				tt.Press(hx, hy)
-				tt.Move(r.X+r.W-16, hy)
+				tt.Press(h, 0)
+				tt.MoveTo(end)
 			}
 
 			switch mode {
@@ -175,39 +180,43 @@ func TestSlideConfirmCancellationMatrix(t *testing.T) {
 			case "pointer-blur", "key-blur":
 				tt.Key(0, ui.KeyTab)
 			case "disabled":
-				disabled = true
+				disabled.Set(true)
 			case "ancestor-disabled":
-				ancDisabled = true
+				ancDisabled.Set(true)
 			case "busy":
-				busy = true
+				busy.Set(true)
 			case "hidden":
-				hidden = true
+				hidden.Set(true)
 			case "window-hidden":
 				tt.SetWindowHidden(true)
 			case "removed":
-				removed = true
+				removed.Set(true)
 			case "target-ptr":
-				activeConfirmed = &confirmedB
+				activeConfirmed.Set(confirmedB)
 			case "target-key", "key-target-key":
-				targetKey = "item-b"
+				targetKey.Set("item-b")
 			}
 			tt.Frame()
 
 			if mode == "key-blur" || mode == "key-target-key" {
 				tt.Key(0, ui.KeyEnter)
 			} else {
-				tt.Release(r.X+r.W-16, hy)
+				tt.Release(end)
 			}
 
-			if confirmedA || confirmedB || calls != 0 {
-				t.Fatalf("%s did not cancel confirmation: A=%v B=%v calls=%d", mode, confirmedA, confirmedB, calls)
+			if confirmedA.Peek() || confirmedB.Peek() || calls != 0 {
+				t.Fatalf("%s did not cancel confirmation: A=%v B=%v calls=%d", mode, confirmedA.Peek(), confirmedB.Peek(), calls)
 			}
 
-			disabled, ancDisabled, busy, hidden, removed = false, false, false, false, false
+			disabled.Set(false)
+			ancDisabled.Set(false)
+			busy.Set(false)
+			hidden.Set(false)
+			removed.Set(false)
 			tt.SetWindowHidden(false)
 			tt.Frame()
 			tt.Advance(800 * time.Millisecond)
-			if tt.FramePending() {
+			if motionPending(tt) {
 				t.Fatalf("%s left frames pending after settle", mode)
 			}
 		})
@@ -215,101 +224,100 @@ func TestSlideConfirmCancellationMatrix(t *testing.T) {
 }
 
 func TestSlideConfirmBusyHostOwnershipAndNoAutoReset(t *testing.T) {
-	confirmed, busy, calls := false, false, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Padding(20).Children(func() {
-			c.Key("slide-busy")
-			button.SlideConfirm(c, &confirmed, "Slide to purge", button.SlideConfirmOptions{
-				Busy:           busy,
+	confirmed := ui.NewSignal(false)
+	busy := ui.NewSignal(false)
+	calls := 0
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			button.SlideConfirm(confirmed, "Slide to purge", button.SlideConfirmOptions{
+				BusyFunc:       busy.Get,
 				BusyLabel:      "Purging…",
 				ConfirmedLabel: "Purged",
 				OnConfirm: func() {
 					calls++
-					busy = true
+					busy.Set(true)
 				},
 			})
 		})
-	}, 420, 140)
+	}, testkit.WithSize(420, 140), testkit.WithMode(theme.AppearanceDark))
 	tt.SetLocale("en")
+	tt.Frame()
 
-	info, _ := tt.AccessByRole(ui.RoleSlider, "Slide to purge")
-	hx, hy := slideHandleCenter(info.Bounds, false)
-	tt.Press(hx, hy)
-	tt.Move(info.Bounds.X+info.Bounds.W-16, hy)
-	tt.Release(info.Bounds.X+info.Bounds.W-16, hy)
+	info := tt.MustAccessByRole(ui.RoleSlider, "Slide to purge")
+	h := slideHandleCenter(info.Bounds, false)
+	end := ui.Point{X: info.Bounds.X + info.Bounds.W - 16, Y: h.Y}
+	tt.Press(h, 0)
+	tt.MoveTo(end)
+	tt.Release(end)
 
-	if !confirmed || !busy || calls != 1 {
-		t.Fatalf("post-confirm state confirmed=%v busy=%v calls=%d", confirmed, busy, calls)
+	if !confirmed.Peek() || !busy.Peek() || calls != 1 {
+		t.Fatalf("post-confirm state confirmed=%v busy=%v calls=%d", confirmed.Peek(), busy.Peek(), calls)
 	}
-	busyInfo, ok := tt.AccessByRole(ui.RoleSlider, "Purging…")
-	if !ok || !busyInfo.Busy || !busyInfo.Disabled {
-		t.Fatalf("expected busy disabled slider: %+v ok=%v", busyInfo, ok)
+	busyInfo := tt.MustAccessByRole(ui.RoleSlider, "Purging…")
+	if !busyInfo.Busy || !busyInfo.Disabled {
+		t.Fatalf("expected busy disabled slider: %+v", busyInfo)
 	}
 
 	// Advancing a long time must NEVER auto-clear Busy or confirmed.
 	tt.Advance(10 * time.Second)
-	if !confirmed || !busy || calls != 1 {
-		t.Fatalf("control mutated host state autonomously: confirmed=%v busy=%v calls=%d", confirmed, busy, calls)
+	if !confirmed.Peek() || !busy.Peek() || calls != 1 {
+		t.Fatalf("control mutated host state autonomously: confirmed=%v busy=%v calls=%d", confirmed.Peek(), busy.Peek(), calls)
 	}
 
 	// Host marks job done (still confirmed, never auto-resets).
-	busy = false
+	busy.Set(false)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleSlider, "Purged"); !ok {
-		t.Fatal("missing ConfirmedLabel after host cleared Busy")
-	}
+	tt.MustAccessByRole(ui.RoleSlider, "Purged")
 
 	// Host resets confirmed to allow another cycle.
-	confirmed = false
+	confirmed.Set(false)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleSlider, "Slide to purge"); !ok {
-		t.Fatal("host reset did not return to ready label")
-	}
+	tt.MustAccessByRole(ui.RoleSlider, "Slide to purge")
 
-	// Nil confirmed pointer renders safely disabled.
-	nilTester := ui.NewTester(func(c *ui.Context) {
-		button.SlideConfirm(c, nil, "Nil target", button.SlideConfirmOptions{})
-	}, 400, 100)
+	// Nil confirmed signal renders safely disabled.
+	nilTester := testkit.New(t, func() {
+		button.SlideConfirm(nil, "Nil target", button.SlideConfirmOptions{})
+	}, testkit.WithSize(400, 100))
 	if ni, ok := nilTester.AccessByRole(ui.RoleSlider, "Nil target"); !ok || !ni.Disabled {
 		t.Fatalf("nil confirmed did not disable SlideConfirm: %+v ok=%v", ni, ok)
 	}
 }
 
 func TestSlideConfirmKeyboardPathAndAutoRepeatBlocked(t *testing.T) {
-	confirmed, calls, hostEscapes := false, 0, 0
-	keyArmedLabel := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			c.OnShortcut(0, ui.KeyEscape, func() { hostEscapes++ })
-			c.Key("kbd-slide")
-			button.SlideConfirm(c, &confirmed, "Slide to deploy", button.SlideConfirmOptions{
-				Variant:       button.SlidePrimary,
-				Icon:          icons.Rocket(),
-				ArmedLabel:    "Release to deploy",
-				KeyArmedLabel: keyArmedLabel,
-				OnConfirm:     func() { calls++ },
+	confirmed := ui.NewSignal(false)
+	keyArmedLabel := ui.NewSignal("")
+	calls, hostEscapes := 0, 0
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20)).OnShortcut(0, ui.KeyEscape, func() { hostEscapes++ }).Children(func() {
+			button.SlideConfirm(confirmed, "Slide to deploy", button.SlideConfirmOptions{
+				Variant:           button.SlidePrimary,
+				Icon:              icons.Rocket(),
+				ArmedLabel:        "Release to deploy",
+				KeyArmedLabelFunc: keyArmedLabel.Get,
+				OnConfirm:         func() { calls++ },
 			})
 		})
-	}, 420, 140)
+	}, testkit.WithSize(420, 140))
 	tt.SetLocale("en")
+	tt.Frame()
 
 	// Pointer drag past threshold shows pointer ArmedLabel, not keyboard copy.
-	info, _ := tt.AccessByRole(ui.RoleSlider, "Slide to deploy")
-	hx, hy := slideHandleCenter(info.Bounds, false)
-	tt.Press(hx, hy)
-	tt.Move(info.Bounds.X+info.Bounds.W-16, hy)
+	info := tt.MustAccessByRole(ui.RoleSlider, "Slide to deploy")
+	h := slideHandleCenter(info.Bounds, false)
+	end := ui.Point{X: info.Bounds.X + info.Bounds.W - 16, Y: h.Y}
+	tt.Press(h, 0)
+	tt.MoveTo(end)
 	if !tt.HasText("Release to deploy") || tt.HasText("Press Enter or Space to confirm") {
 		t.Fatal("pointer armed state did not show ArmedLabel exclusively")
 	}
-	tt.Move(hx, hy)
-	tt.Release(hx, hy)
+	tt.MoveTo(h)
+	tt.Release(h)
 	tt.Advance(500 * time.Millisecond)
 
 	// Pressing Enter or Space at 0% must NEVER confirm.
 	tt.Key(0, ui.KeyEnter)
 	tt.Key(0, ui.KeySpace)
-	if confirmed || calls != 0 {
+	if confirmed.Peek() || calls != 0 {
 		t.Fatal("Enter/Space confirmed at 0% before arming")
 	}
 
@@ -320,7 +328,7 @@ func TestSlideConfirmKeyboardPathAndAutoRepeatBlocked(t *testing.T) {
 	tt.Key(0, ui.KeyLeft)  // back to 25%
 	tt.Key(0, ui.KeyRight) // 50%
 	tt.Key(0, ui.KeyRight) // 75%
-	if confirmed || calls != 0 {
+	if confirmed.Peek() || calls != 0 {
 		t.Fatal("arrow stepping confirmed before Enter/Space")
 	}
 
@@ -330,18 +338,18 @@ func TestSlideConfirmKeyboardPathAndAutoRepeatBlocked(t *testing.T) {
 		t.Fatalf("host Escape handler count = %d, want 1", hostEscapes)
 	}
 	tt.Key(0, ui.KeyEnter)
-	if confirmed || calls != 0 {
+	if confirmed.Peek() || calls != 0 {
 		t.Fatal("Enter confirmed after Escape canceled keyboard progress")
 	}
 
 	// Jump to armed detent with End -> shows keyboard prompt even when ArmedLabel is set.
 	tt.Key(0, ui.KeyEnd)
-	if confirmed || !tt.HasText("Press Enter or Space to confirm") || tt.HasText("Release to deploy") {
+	if confirmed.Peek() || !tt.HasText("Press Enter or Space to confirm") || tt.HasText("Release to deploy") {
 		t.Fatal("End showed pointer ArmedLabel or missed keyboard armed prompt")
 	}
 
 	// Explicit KeyArmedLabel overrides the keyboard prompt cleanly.
-	keyArmedLabel = "Hit Enter to launch"
+	keyArmedLabel.Set("Hit Enter to launch")
 	tt.Frame()
 	if !tt.HasText("Hit Enter to launch") {
 		t.Fatal("custom KeyArmedLabel did not override keyboard armed prompt")
@@ -349,13 +357,13 @@ func TestSlideConfirmKeyboardPathAndAutoRepeatBlocked(t *testing.T) {
 
 	// Repeated Enter must not commit.
 	tt.KeyRepeat(0, ui.KeyEnter)
-	if confirmed || calls != 0 {
+	if confirmed.Peek() || calls != 0 {
 		t.Fatal("repeated Enter confirmed")
 	}
 	// Explicit non-repeated Space commits once.
 	tt.Key(0, ui.KeySpace)
-	if !confirmed || calls != 1 {
-		t.Fatalf("Space commit confirmed=%v calls=%d, want true / 1", confirmed, calls)
+	if !confirmed.Peek() || calls != 1 {
+		t.Fatalf("Space commit confirmed=%v calls=%d, want true / 1", confirmed.Peek(), calls)
 	}
 	// Repeated Space cannot re-confirm.
 	tt.KeyRepeat(0, ui.KeySpace)
@@ -365,95 +373,109 @@ func TestSlideConfirmKeyboardPathAndAutoRepeatBlocked(t *testing.T) {
 }
 
 func TestSlideConfirmIgnoresSecondaryButtonReleaseDuringPrimaryDrag(t *testing.T) {
-	confirmed, calls := false, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Padding(20).Children(func() {
-			c.Key("slide-secondary")
-			button.SlideConfirm(c, &confirmed, "Slide to wipe", button.SlideConfirmOptions{
+	confirmed := ui.NewSignal(false)
+	calls := 0
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			button.SlideConfirm(confirmed, "Slide to wipe", button.SlideConfirmOptions{
 				ArmedLabel: "Release to wipe",
 				OnConfirm:  func() { calls++ },
 			})
 		})
-	}, 420, 140)
+	}, testkit.WithSize(420, 140), testkit.WithMode(theme.AppearanceDark))
 	tt.SetLocale("en")
+	tt.Frame()
 
-	info, ok := tt.AccessByRole(ui.RoleSlider, "Slide to wipe")
-	if !ok {
-		t.Fatal("missing SlideConfirm slider")
-	}
+	info := tt.MustAccessByRole(ui.RoleSlider, "Slide to wipe")
 	r := info.Bounds
-	hx, hy := slideHandleCenter(r, false)
-	endX := r.X + r.W - 16
+	h := slideHandleCenter(r, false)
+	end := ui.Point{X: r.X + r.W - 16, Y: h.Y}
 
-	// Hold secondary button while dragging primary button past threshold;
-	// releasing the secondary button must not confirm or drop primary capture.
 	for _, secondaryBtn := range []int{1, 2} {
-		confirmed, calls = false, 0
+		confirmed.Set(false)
+		calls = 0
 		tt.Frame()
 		tt.Advance(500 * time.Millisecond)
 
-		tt.PressButton(secondaryBtn, endX, hy)
-		tt.Press(hx, hy)
-		tt.Move(endX, hy)
+		tt.PressButton(end, secondaryBtn, 1)
+		tt.Press(h, 0)
+		tt.MoveTo(end)
 		if !tt.HasText("Release to wipe") {
 			t.Fatalf("btn=%d: primary drag past threshold did not arm", secondaryBtn)
 		}
-		tt.ReleaseButton(secondaryBtn, endX, hy)
-		if confirmed || calls != 0 {
-			t.Fatalf("btn=%d: secondary button release falsely confirmed: confirmed=%v calls=%d", secondaryBtn, confirmed, calls)
+		// Native single-button capture clears on secondary button release; the
+		// active drag must cancel cleanly rather than staying armed or firing.
+		tt.ReleaseButton(end, secondaryBtn)
+		if confirmed.Peek() || calls != 0 {
+			t.Fatalf("btn=%d: secondary button release falsely confirmed: confirmed=%v calls=%d", secondaryBtn, confirmed.Peek(), calls)
 		}
-		// Primary capture must stay intact: retreating disarms, advancing re-arms, primary release confirms once.
-		tt.Move(r.X+r.W*0.40, hy)
 		if tt.HasText("Release to wipe") {
-			t.Fatalf("btn=%d: primary drag capture was lost after secondary button release", secondaryBtn)
+			t.Fatalf("btn=%d: drag stayed armed after secondary button release ended capture", secondaryBtn)
 		}
-		tt.Move(endX, hy)
-		tt.Release(endX, hy)
-		if !confirmed || calls != 1 {
-			t.Fatalf("btn=%d: primary release after secondary release failed: confirmed=%v calls=%d", secondaryBtn, confirmed, calls)
+		// Release primary button outside the track, then move back and click
+		// near the destination end: progress must remain reset and OnConfirm 0.
+		outside := ui.Point{X: r.X + r.W + 24, Y: r.Y + r.H + 24}
+		tt.MoveTo(outside)
+		tt.Release(outside)
+		tt.MoveTo(end)
+		tt.ClickAt(end)
+		if confirmed.Peek() || calls != 0 {
+			t.Fatalf("btn=%d: stale drag survived outside primary release: confirmed=%v calls=%d", secondaryBtn, confirmed.Peek(), calls)
+		}
+		tt.Advance(500 * time.Millisecond)
+		if info := tt.MustAccessByRole(ui.RoleSlider, "Slide to wipe"); info.Now != 0 {
+			t.Fatalf("btn=%d: slider progress did not reset to 0 after cancel, got %v", secondaryBtn, info.Now)
+		}
+		// A fresh primary drag must confirm cleanly.
+		tt.Press(h, 0)
+		tt.MoveTo(end)
+		tt.Release(end)
+		if !confirmed.Peek() || calls != 1 {
+			t.Fatalf("btn=%d: fresh drag after canceled secondary-release gesture failed: confirmed=%v calls=%d", secondaryBtn, confirmed.Peek(), calls)
 		}
 	}
 }
 
 func TestSlideConfirmKeyboardCommitSyncResetClearsProgress(t *testing.T) {
-	confirmed, calls := false, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			c.Key("slide-sync-reset")
-			button.SlideConfirm(c, &confirmed, "Slide to rotate key", button.SlideConfirmOptions{
+	confirmed := ui.NewSignal(false)
+	calls := 0
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			button.SlideConfirm(confirmed, "Slide to rotate key", button.SlideConfirmOptions{
 				OnConfirm: func() {
 					calls++
-					// Synchronously reset confirmed inside OnConfirm (e.g. validation failure or retry).
-					confirmed = false
+					confirmed.Set(false)
 				},
 			})
 		})
-	}, 420, 140)
+	}, testkit.WithSize(420, 140))
 	tt.SetLocale("en")
+	tt.Frame()
 
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnd)
 	tt.Key(0, ui.KeyEnter)
-	if confirmed || calls != 1 {
-		t.Fatalf("initial sync-reset confirm failed: confirmed=%v calls=%d", confirmed, calls)
+	if confirmed.Peek() || calls != 1 {
+		t.Fatalf("initial sync-reset confirm failed: confirmed=%v calls=%d", confirmed.Peek(), calls)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("synchronous reset kept animation frames pending")
 	}
+	tt.Advance(50 * time.Millisecond)
+	if motionPending(tt) {
+		t.Fatal("synchronous reset retained a pacer timer")
+	}
 
-	// Single Right press must advance from 0% to 25% only; Enter MUST NOT confirm.
 	tt.Key(0, ui.KeyRight)
-	info, ok := tt.AccessByRole(ui.RoleSlider, "Slide to rotate key")
-	if !ok || info.Now != 25 {
-		t.Fatalf("after sync reset + 1 Right step, now=%v ok=%v, want 25", info.Now, ok)
+	info := tt.MustAccessByRole(ui.RoleSlider, "Slide to rotate key")
+	if info.Now != 25 {
+		t.Fatalf("after sync reset + 1 Right step, now=%v, want 25", info.Now)
 	}
 	tt.Key(0, ui.KeyEnter)
 	if calls != 1 {
 		t.Fatalf("stale keyProgress allowed single-step bypass: calls=%d, want 1", calls)
 	}
 
-	// Completing the remaining 3 steps reaches 100% and confirms cleanly on Enter.
 	tt.Key(0, ui.KeyRight) // 50%
 	tt.Key(0, ui.KeyRight) // 75%
 	tt.Key(0, ui.KeyRight) // 100%
@@ -464,137 +486,128 @@ func TestSlideConfirmKeyboardCommitSyncResetClearsProgress(t *testing.T) {
 }
 
 func TestSlideConfirmMidReturnRegrabCatchesVisiblePuck(t *testing.T) {
-	confirmed, calls := false, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Padding(20).Children(func() {
-			c.Key("slide-regrab")
-			button.SlideConfirm(c, &confirmed, "Slide to commit", button.SlideConfirmOptions{
+	confirmed := ui.NewSignal(false)
+	calls := 0
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			button.SlideConfirm(confirmed, "Slide to commit", button.SlideConfirmOptions{
 				ArmedLabel: "Release to commit",
 				OnConfirm:  func() { calls++ },
 			})
 		})
-	}, 420, 140)
+	}, testkit.WithSize(420, 140), testkit.WithMode(theme.AppearanceDark))
 	tt.SetLocale("en")
+	tt.Frame()
 
-	info, ok := tt.AccessByRole(ui.RoleSlider, "Slide to commit")
-	if !ok {
-		t.Fatal("missing SlideConfirm slider")
-	}
+	info := tt.MustAccessByRole(ui.RoleSlider, "Slide to commit")
 	r := info.Bounds
-	hx, hy := slideHandleCenter(r, false)
+	h := slideHandleCenter(r, false)
 
-	// Drag to ~74% (below 88% threshold) and release so the handle springs back.
-	midX := r.X + r.W*0.74
-	tt.Press(hx, hy)
-	tt.Move(midX, hy)
-	tt.Release(midX, hy)
-	if confirmed || !tt.FramePending() {
-		t.Fatalf("expected active return spring: confirmed=%v pending=%v", confirmed, tt.FramePending())
+	mid := ui.Point{X: r.X + r.W*0.74, Y: h.Y}
+	tt.Press(h, 0)
+	tt.MoveTo(mid)
+	tt.Release(mid)
+	if confirmed.Peek() || !motionPending(tt) {
+		t.Fatalf("expected active return spring: confirmed=%v pending=%v", confirmed.Peek(), motionPending(tt))
 	}
 
-	// Advance 40ms into the return animation: the visible puck is still far from
-	// home (~55-68% along the track), well outside the resting home hit box.
-	tt.Advance(40 * time.Millisecond)
-	catchX := r.X + r.W*0.60
-	tt.Press(catchX, hy)
-	tt.Move(r.X+r.W-16, hy)
+	tt.Advance(8 * time.Millisecond)
+	catch := ui.Point{X: r.X + r.W*0.60, Y: h.Y}
+	end := ui.Point{X: r.X + r.W - 16, Y: h.Y}
+	tt.Press(catch, 0)
+	tt.MoveTo(end)
 	if !tt.HasText("Release to commit") {
 		t.Fatal("pressing the visibly returning puck mid-flight did not re-grab it")
 	}
-	tt.Release(r.X+r.W-16, hy)
-	if !confirmed || calls != 1 {
-		t.Fatalf("mid-return re-grab did not confirm on release: confirmed=%v calls=%d", confirmed, calls)
+	tt.Release(end)
+	if !confirmed.Peek() || calls != 1 {
+		t.Fatalf("mid-return re-grab did not confirm on release: confirmed=%v calls=%d", confirmed.Peek(), calls)
 	}
 
-	// Host reset starts the puck returning from 100%; tapping the destination
-	// end immediately after reset must NOT accidentally re-confirm.
-	confirmed = false
+	confirmed.Set(false)
 	tt.Frame()
-	tt.ClickAt(r.X+r.W-20, hy)
-	if confirmed || calls != 1 {
-		t.Fatalf("tapping destination immediately after host reset re-confirmed: confirmed=%v calls=%d", confirmed, calls)
+	tt.ClickAt(ui.Point{X: r.X + r.W - 20, Y: h.Y})
+	if confirmed.Peek() || calls != 1 {
+		t.Fatalf("tapping destination immediately after host reset re-confirmed: confirmed=%v calls=%d", confirmed.Peek(), calls)
 	}
 }
 
 func TestSlideConfirmRTLReducedMotionNarrowAndThemes(t *testing.T) {
-	// RTL drag (right-to-left) and RTL keyboard (Left arrow advances).
-	confirmed, calls := false, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Padding(16).Width(200).Children(func() {
-			c.Key("rtl-slide")
-			button.SlideConfirm(c, &confirmed, "Slide RTL confirm", button.SlideConfirmOptions{
+	confirmed := ui.NewSignal(false)
+	calls := 0
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16), s.Width(200)).Children(func() {
+			button.SlideConfirm(confirmed, "Slide RTL confirm", button.SlideConfirmOptions{
 				Variant:      button.SlideNeutral,
 				ReduceMotion: true,
 				OnConfirm:    func() { calls++ },
 			})
 		})
-	}, 240, 120)
+	}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceDark))
 	tt.SetLocale("en")
 	tt.SetDirection(ui.RightToLeft)
+	tt.Frame()
 
-	info, ok := tt.AccessByRole(ui.RoleSlider, "Slide RTL confirm")
-	if !ok || info.Bounds.W > 200 {
-		t.Fatalf("narrow RTL SlideConfirm bounds invalid: %+v ok=%v", info.Bounds, ok)
+	info := tt.MustAccessByRole(ui.RoleSlider, "Slide RTL confirm")
+	if info.Bounds.W > 200 {
+		t.Fatalf("narrow RTL SlideConfirm bounds invalid: %+v", info.Bounds)
 	}
-	// Under ReduceMotion, dragging MUST remain completely functional.
-	hx, hy := slideHandleCenter(info.Bounds, true)
-	tt.Press(hx, hy)
-	// Moving left to destination end in RTL confirms on release.
-	tt.Move(info.Bounds.X+12, hy)
-	tt.Release(info.Bounds.X+12, hy)
-	if !confirmed || calls != 1 {
-		t.Fatalf("RTL ReducedMotion drag failed: confirmed=%v calls=%d", confirmed, calls)
+	h := slideHandleCenter(info.Bounds, true)
+	end := ui.Point{X: info.Bounds.X + 12, Y: h.Y}
+	tt.Press(h, 0)
+	tt.MoveTo(end)
+	tt.Release(end)
+	if !confirmed.Peek() || calls != 1 {
+		t.Fatalf("RTL ReducedMotion drag failed: confirmed=%v calls=%d", confirmed.Peek(), calls)
 	}
-	if tt.FramePending() {
+	if motionPending(tt) {
 		t.Fatal("ReducedMotion left frames pending after confirm")
 	}
 
-	// Reset and verify RTL keyboard (KeyLeft steps forward 4 times -> Enter confirms).
-	confirmed = false
+	confirmed.Set(false)
 	tt.Frame()
 	tt.Key(0, ui.KeyTab)
 	for range 4 {
 		tt.Key(0, ui.KeyLeft)
 	}
 	tt.Key(0, ui.KeyEnter)
-	if !confirmed || calls != 2 {
-		t.Fatalf("RTL keyboard Left*4 + Enter failed: confirmed=%v calls=%d", confirmed, calls)
+	if !confirmed.Peek() || calls != 2 {
+		t.Fatalf("RTL keyboard Left*4 + Enter failed: confirmed=%v calls=%d", confirmed.Peek(), calls)
 	}
 
-	// Verify Light, Dark, OLED Pure Black variants, heights, and ReducedMotion static Busy.
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, variant := range []button.SlideVariant{button.SlideDanger, button.SlidePrimary, button.SlideNeutral} {
 			t.Run(fmt.Sprintf("%v/%v", mode, variant), func(t *testing.T) {
-				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-				c1, c2 := false, true
-				busy := true
-				vt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(a.Theme)
-					ui.Column(c).Fill().Padding(16).Gap(10).Background(a.Theme.Background).Children(func() {
-						c.Key("idle")
-						button.SlideConfirm(c, &c1, "Ready", button.SlideConfirmOptions{
+				c1 := ui.NewSignal(false)
+				c2 := ui.NewSignal(true)
+				vt := testkit.New(t, func() {
+					tokens := theme.TokensOf()
+					ui.Column().Style(
+						s.Width(s.Fill), s.Height(s.Fill),
+						s.Padding(16),
+						s.Gap(10),
+						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+					).Children(func() {
+						button.SlideConfirm(c1, "Ready", button.SlideConfirmOptions{
 							Variant: variant,
 							Size:    button.Large,
 						})
-						c.Key("busy")
-						button.SlideConfirm(c, &c2, "Done", button.SlideConfirmOptions{
+						button.SlideConfirm(c2, "Done", button.SlideConfirmOptions{
 							Variant:      variant,
 							Size:         button.Small,
-							Busy:         busy,
+							Busy:         true,
 							ReduceMotion: true,
 						})
 					})
-				}, 400, 180)
+				}, testkit.WithSize(400, 180), testkit.WithMode(mode))
 				vt.SetLocale("en")
+				vt.Frame()
 
-				idleInfo, ok := vt.AccessByRole(ui.RoleSlider, "Ready")
-				if !ok || math.Abs(float64(idleInfo.Bounds.H-64)) > 1 {
+				idleInfo := vt.MustAccessByRole(ui.RoleSlider, "Ready")
+				if math.Abs(float64(idleInfo.Bounds.H-64)) > 1 {
 					t.Fatalf("Large SlideConfirm height=%v, want 64", idleInfo.Bounds.H)
 				}
 				if mode == theme.AppearanceBlack {
-					// Interior of resting OLED track stays pure #000000 (between any etched rail stripes).
 					hasPureBlack := false
 					ySample := int(idleInfo.Bounds.Y + 8)
 					xStart := int(idleInfo.Bounds.X + idleInfo.Bounds.W*0.60)
@@ -606,10 +619,9 @@ func TestSlideConfirmRTLReducedMotionNarrowAndThemes(t *testing.T) {
 						}
 					}
 					if !hasPureBlack {
-						t.Fatalf("OLED resting track interior missing pure #000000 canvas fill")
+						t.Fatal("OLED resting track interior missing pure #000000 canvas fill")
 					}
 				}
-				// ReducedMotion Busy must render statically across time.
 				snap0 := bytes.Clone(vt.Image().Pix)
 				vt.Advance(300 * time.Millisecond)
 				if !bytes.Equal(snap0, vt.Image().Pix) {
@@ -621,34 +633,34 @@ func TestSlideConfirmRTLReducedMotionNarrowAndThemes(t *testing.T) {
 }
 
 func TestSlideConfirmChecksParentOnRelease(t *testing.T) {
-	var confirmed, disabled bool
+	confirmed := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		parent := ui.Column(c)
+	tt := testkit.New(t, func() {
+		parent := ui.Column().Disabled(disabled)
 		parent.Children(func() {
-			button.SlideConfirm(c, &confirmed, "Confirm", button.SlideConfirmOptions{ReduceMotion: true, OnConfirm: func() { calls++ }})
+			button.SlideConfirm(confirmed, "Confirm", button.SlideConfirmOptions{
+				ReduceMotion: true,
+				OnConfirm:    func() { calls++ },
+			})
 		})
-		parent.Disabled(disabled)
-	}, 420, 140)
-	row, ok := tt.AccessByRole(ui.RoleSlider, "Confirm")
-	if !ok {
-		t.Fatal("missing slider")
-	}
-	x, y := slideHandleCenter(row.Bounds, false)
-	end := row.Bounds.X + row.Bounds.W - 16
-	tt.Press(x, y)
-	tt.Move(end, y)
-	disabled = true
-	tt.Release(end, y)
-	disabled = false
+	}, testkit.WithSize(420, 140))
+	row := tt.MustAccessByRole(ui.RoleSlider, "Confirm")
+	h := slideHandleCenter(row.Bounds, false)
+	end := ui.Point{X: row.Bounds.X + row.Bounds.W - 16, Y: h.Y}
+	tt.Press(h, 0)
+	tt.MoveTo(end)
+	disabled.Set(true)
+	tt.Release(end)
+	disabled.Set(false)
 	tt.Frame()
-	if confirmed || calls != 0 {
-		t.Fatalf("disabled release confirmed=%v calls=%d", confirmed, calls)
+	if confirmed.Peek() || calls != 0 {
+		t.Fatalf("disabled release confirmed=%v calls=%d", confirmed.Peek(), calls)
 	}
-	tt.Press(x, y)
-	tt.Move(end, y)
-	tt.Release(end, y)
-	if !confirmed || calls != 1 {
-		t.Fatalf("fresh release confirmed=%v calls=%d", confirmed, calls)
+	tt.Press(h, 0)
+	tt.MoveTo(end)
+	tt.Release(end)
+	if !confirmed.Peek() || calls != 1 {
+		t.Fatalf("fresh release confirmed=%v calls=%d", confirmed.Peek(), calls)
 	}
 }

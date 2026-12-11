@@ -4,44 +4,93 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// buttonProgress is paint-only: the original label and icon keep their geometry.
-func buttonProgress(c *ui.Context, button ui.Element, style Style) {
-	r := buttonRadius(theme.TokensOf(c), style)
-	buttonProgressRadii(c, button, style, [4]float32{r, r, r, r})
-}
+var progressCanvasStyle = s.Of(
+	s.Position(s.Absolute),
+	s.Insets(-theme.BorderWidthBase),
+	s.ZIndex(50),
+)
 
-func buttonProgressRadii(c *ui.Context, button ui.Element, style Style, radii [4]float32) {
-	tok := theme.TokensOf(c)
-	color := tok.Action.InlineText
-	switch style.Variant {
-	case Primary:
-		color = tok.Action.OnPrimary
-	case Danger:
-		color = tok.Action.DangerText
+// attachButtonProgress paints a busy outline sweep on an internal child canvas
+// without touching button's Draw or DrawOver slots or changing layout geometry.
+func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens) [4]float32) {
+	if !b.Valid() {
+		return
 	}
-	disabledColor := tok.Disabled.Icon
-	reduced := motion.Reduced(c, style.ReduceMotion)
-	var pace motion.FramePace
-	if !reduced && !style.Disabled {
-		pace = motion.PaceOf(c, motion.CadenceAmbient)
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	sr := resolveStyleReaders(style)
+	pace := motion.PaceOf(motion.CadenceAmbient)
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+
+	var canvas ui.Element
+	b.Children(func() {
+		canvas = ui.Box().
+			Style(progressCanvasStyle).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false)
+		if sr.busyDyn {
+			canvas.Hidden(func() bool { return !sr.busy() })
+		}
+	})
+
+	paintutil.RepaintOnWindowState(canvas)
+	type progressWatchSnap struct {
+		tok     *theme.Tokens
+		busy    bool
+		variant Variant
+		reduced bool
 	}
-	availability := watchButton(c, button)
-	button.DrawOver(func(p *ui.Painter, bounds ui.Rect) {
+	initWatch := false
+	ui.Watch(func() progressWatchSnap {
+		return progressWatchSnap{
+			tok:     tokens.Get(),
+			busy:    sr.busy(),
+			variant: sr.variant(),
+			reduced: sr.reduced.Get(),
+		}
+	}, func(_, _ progressWatchSnap) {
+		if initWatch && canvas.Valid() {
+			canvas.Repaint()
+		}
+		initWatch = true
+	})
+
+	canvas.Draw(func(p *ui.Painter, bounds ui.Rect) {
 		const stroke = float32(1.5)
-		if !paintutil.VisibleOverlap(bounds, p.Visible()) {
+		if !ui.Untrack(sr.busy) || !paintutil.VisibleOverlap(bounds, p.Visible()) {
 			return
 		}
-		if availability.disabledAtPaint(c) || style.Disabled {
-			strokeOutlineRadii(p, bounds, radii, stroke, disabledColor)
+		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		var radii [4]float32
+		if radiiFn != nil {
+			radii = radiiFn(tok)
+		} else {
+			r := buttonRadius(*tok, style)
+			radii = [4]float32{r, r, r, r}
+		}
+		if p.Disabled() || ui.Untrack(sr.disabled) {
+			strokeOutlineRadii(p, bounds, radii, stroke, tok.Disabled.Icon)
 			return
 		}
-		if reduced || c.WindowHidden() || !c.WindowActive() {
+		color := tok.Action.InlineText
+		switch ui.Untrack(sr.variant) {
+		case Primary:
+			color = tok.Action.OnPrimary
+		case Danger:
+			color = tok.Action.DangerText
+		}
+		color = resolveColor(p.Theme(), color)
+		if sr.reduced.Peek() || winHidden.Peek() || !winActive.Peek() {
 			strokeDashedOutlineRadii(p, bounds, radii, stroke, color)
 			return
 		}
@@ -68,11 +117,11 @@ func buttonProgressRadii(c *ui.Context, button ui.Element, style Style, radii [4
 			p.StrokePolyline(points[:], stroke, color.Alpha(float32(fraction*fraction)))
 			previous = next
 		}
-		motion.RequestFrame(p, pace)
+		motion.RequestFrame(p, pace.Peek())
 	})
 }
 
-func strokeDashedOutlineRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, stroke float32, color ui.Color) {
+func strokeDashedOutlineRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, stroke float32, color s.Color) {
 	if radii[0] == radii[1] && radii[1] == radii[2] && radii[2] == radii[3] {
 		p.StrokeDashed(bounds, color, radii[0], stroke)
 		return
@@ -110,17 +159,17 @@ func clampedProgressRadii(r ui.Rect, radii [4]float32, inset float32) [4]float64
 		out[i] = max(float64(raw-inset), 0)
 	}
 	scale := 1.0
-	if s := out[0] + out[1]; s > w && s > 0 {
-		scale = min(scale, w/s)
+	if sum := out[0] + out[1]; sum > w && sum > 0 {
+		scale = min(scale, w/sum)
 	}
-	if s := out[3] + out[2]; s > w && s > 0 {
-		scale = min(scale, w/s)
+	if sum := out[3] + out[2]; sum > w && sum > 0 {
+		scale = min(scale, w/sum)
 	}
-	if s := out[0] + out[3]; s > h && s > 0 {
-		scale = min(scale, h/s)
+	if sum := out[0] + out[3]; sum > h && sum > 0 {
+		scale = min(scale, h/sum)
 	}
-	if s := out[1] + out[2]; s > h && s > 0 {
-		scale = min(scale, h/s)
+	if sum := out[1] + out[2]; sum > h && sum > 0 {
+		scale = min(scale, h/sum)
 	}
 	if scale < 1 {
 		for i := range out {
@@ -130,9 +179,9 @@ func clampedProgressRadii(r ui.Rect, radii [4]float32, inset float32) [4]float64
 	return out
 }
 
-func strokeOutlineRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, stroke float32, color ui.Color) {
+func strokeOutlineRadii(p *ui.Painter, bounds ui.Rect, radii [4]float32, stroke float32, color s.Color) {
 	if radii[0] == radii[1] && radii[1] == radii[2] && radii[2] == radii[3] {
-		p.Stroke(bounds, color, radii[0], stroke)
+		p.Border(bounds, color, stroke, radii[0])
 		return
 	}
 	inset := stroke / 2

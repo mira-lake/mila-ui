@@ -5,27 +5,25 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestExpandingIconButtonSuppressesDuplicateTooltipWhenExpanded(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Row(c).Fill().Padding(24).Gap(16).AlignItems(ui.Start).Children(func() {
-			button.ExpandingIconButton(c, "Archive", icons.Archive(), button.Style{Variant: button.Neutral})
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16), s.Align(s.Start)).Children(func() {
+			button.ExpandingIconButton("Archive", icons.Archive(), button.Style{Variant: button.Neutral})
 		})
-	}, 360, 160)
+	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight))
 	tt.Frame()
 
-	btn, ok := tt.AccessByRole(ui.RoleButton, "Archive")
-	if !ok {
-		t.Fatal("missing expanding icon button")
-	}
+	btn := tt.MustAccessByRole(ui.RoleButton, "Archive")
 	// Hover the button and advance past standard tooltip delay; tooltip must stay suppressed while expanded.
-	tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	tt.Advance(800 * time.Millisecond)
 	if _, hasTip := tt.AccessByRole(ui.RoleTooltip, ""); hasTip {
 		t.Fatal("expanded icon button unexpectedly showed duplicate tooltip over its visible label")
@@ -33,23 +31,18 @@ func TestExpandingIconButtonSuppressesDuplicateTooltipWhenExpanded(t *testing.T)
 }
 
 func TestCopyButtonExpandLabelSuppressesDuplicateTooltipWhenExpanded(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Row(c).Fill().Padding(24).Gap(16).AlignItems(ui.Start).Children(func() {
-			c.Key("copy-expand")
-			button.CopyButton(c, "Copy reply", "hello", button.CopyButtonOptions{
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16), s.Align(s.Start)).Children(func() {
+			button.CopyButton("Copy reply", "hello", button.CopyButtonOptions{
 				Style:       button.Style{Size: button.Small, Variant: button.Quiet},
 				ExpandLabel: true,
 			})
 		})
-	}, 360, 160)
+	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight))
 	tt.Frame()
 
-	btn, ok := tt.AccessByRole(ui.RoleButton, "Copy reply")
-	if !ok {
-		t.Fatal("missing expanding copy button")
-	}
-	tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	btn := tt.MustAccessByRole(ui.RoleButton, "Copy reply")
+	tt.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	tt.Advance(800 * time.Millisecond)
 	if _, hasTip := tt.AccessByRole(ui.RoleTooltip, ""); hasTip {
 		t.Fatal("expanding copy button unexpectedly showed duplicate tooltip over its visible label")
@@ -57,23 +50,19 @@ func TestCopyButtonExpandLabelSuppressesDuplicateTooltipWhenExpanded(t *testing.
 }
 
 func TestToggleButtonOLEDActiveUsesBlackSurfaceAndCrispBorder(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := app.Tokens()
-	active, inactive := true, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Row(c).Fill().Padding(24).Gap(16).AlignItems(ui.Start).Children(func() {
-			button.ToggleButton(c, &active, "Pinned", button.Options{})
-			button.ToggleButton(c, &inactive, "Muted", button.Options{})
+	active := ui.NewSignal(true)
+	inactive := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16), s.Align(s.Start)).Children(func() {
+			button.ToggleButton(active, "Pinned", button.Options{})
+			button.ToggleButton(inactive, "Muted", button.Options{})
 		})
-	}, 360, 120)
+	}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceBlack))
+	tok := tt.Tokens().Peek()
 	tt.Frame()
 	img := tt.Image()
 
-	btnOn, ok := tt.AccessByRole(ui.RoleToggleButton, "Pinned")
-	if !ok {
-		t.Fatal("missing active toggle button")
-	}
+	btnOn := tt.MustAccessByRole(ui.RoleToggleButton, "Pinned")
 	wantBlack := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
 	wantWhite := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
 
@@ -86,33 +75,27 @@ func TestToggleButtonOLEDActiveUsesBlackSurfaceAndCrispBorder(t *testing.T) {
 }
 
 func TestToggleGroupOLEDSelectedUsesBorderedCapsuleWithoutBottomBar(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := app.Tokens()
-	bold, italic, underline := true, true, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Row(c).Fill().Padding(24).AlignItems(ui.Start).Children(func() {
-			button.ToggleGroup(c, []button.ToggleItem{
-				{ID: "b", Label: "Bold", On: &bold},
-				{ID: "i", Label: "Italic", On: &italic},
-				{ID: "u", Label: "Underline", On: &underline},
+	bold := ui.NewSignal(true)
+	italic := ui.NewSignal(true)
+	underline := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Align(s.Start)).Children(func() {
+			button.ToggleGroup([]button.ToggleItem{
+				{ID: "b", Label: "Bold", On: bold},
+				{ID: "i", Label: "Italic", On: italic},
+				{ID: "u", Label: "Underline", On: underline},
 			}, button.ToggleGroupOptions{
 				Label:        "Formatting",
 				ReduceMotion: true,
 			})
 		})
-	}, 420, 120)
+	}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceBlack))
+	tok := tt.Tokens().Peek()
 	tt.Frame()
 	img := tt.Image()
 
-	bBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "Bold")
-	if !ok {
-		t.Fatal("missing Bold toggle item")
-	}
-	iBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "Italic")
-	if !ok {
-		t.Fatal("missing Italic toggle item")
-	}
+	bBtn := tt.MustAccessByRole(ui.RoleToggleButton, "Bold")
+	iBtn := tt.MustAccessByRole(ui.RoleToggleButton, "Italic")
 
 	wantWhite := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
 	wantBlack := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
@@ -139,34 +122,32 @@ func TestToggleGroupOLEDSelectedUsesBorderedCapsuleWithoutBottomBar(t *testing.T
 }
 
 func TestExpandingIconButtonSelectedStaysExpanded(t *testing.T) {
-	selected := true
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Row(c).Fill().Padding(24).Gap(16).AlignItems(ui.Start).Children(func() {
-			c.Key("tab-files")
-			button.ExpandingIconButton(c, "Files", icons.FolderOpen(), button.Style{
+	selected := ui.NewSignal(true)
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16), s.Align(s.Start)).Children(func() {
+			button.ExpandingIconButton("Files", icons.FolderOpen(), button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Compact,
-				Selected:     selected,
+				SelectedFunc: selected.Get,
 				ReduceMotion: true,
 			})
 		})
-	}, 360, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.Frame()
 
-	expandedBtn, ok := tt.AccessByRole(ui.RoleButton, "Files")
-	if !ok || !expandedBtn.Checked {
-		t.Fatalf("expected checked selected ExpandingIconButton: ok=%v checked=%v", ok, expandedBtn.Checked)
+	expandedBtn := tt.MustAccessByRole(ui.RoleButton, "Files")
+	if !expandedBtn.Checked {
+		t.Fatalf("expected checked selected ExpandingIconButton: checked=%v", expandedBtn.Checked)
 	}
 	if expandedBtn.Bounds.W <= button.Compact.Height() {
 		t.Fatalf("selected ExpandingIconButton did not stay expanded: width=%.1f height=%.1f", expandedBtn.Bounds.W, button.Compact.Height())
 	}
 
-	selected = false
+	selected.Set(false)
 	tt.Frame()
-	collapsedBtn, ok := tt.AccessByRole(ui.RoleButton, "Files")
-	if !ok || collapsedBtn.Checked {
-		t.Fatalf("expected unchecked ExpandingIconButton after deselection: ok=%v checked=%v", ok, collapsedBtn.Checked)
+	collapsedBtn := tt.MustAccessByRole(ui.RoleButton, "Files")
+	if collapsedBtn.Checked {
+		t.Fatalf("expected unchecked ExpandingIconButton after deselection: checked=%v", collapsedBtn.Checked)
 	}
 	if collapsedBtn.Bounds.W >= expandedBtn.Bounds.W {
 		t.Fatalf("deselected ExpandingIconButton did not collapse: collapsed=%.1f expanded=%.1f", collapsedBtn.Bounds.W, expandedBtn.Bounds.W)

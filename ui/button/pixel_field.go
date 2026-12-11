@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
@@ -22,8 +23,6 @@ const (
 	pixelMaxCols    = 512
 	pixelMaxRows    = 16
 )
-
-type pixelFieldKey struct{}
 
 type pixelCell struct {
 	x, y  float32
@@ -44,9 +43,10 @@ type pixelField struct {
 	cells   []pixelCell
 	w, h    float32
 	radius  float32
-	base    ui.Color
-	lit     ui.Color
+	base    s.Color
+	lit     s.Color
 
+	inited         bool
 	last           time.Time
 	hovering       bool
 	px, py         float32
@@ -54,19 +54,38 @@ type pixelField struct {
 	busy           bool
 	still          bool
 
-	ripples    []pixelRipple
-	foldActive bool
-	foldStart  time.Time
-	foldEnd    time.Time
-	foldNext   time.Time
+	ripples       []pixelRipple
+	foldActive    bool
+	foldStart     time.Time
+	foldEnd       time.Time
+	foldNext      time.Time
+	sleepAt       time.Time
+	cancelSleep   func()
+	scheduleSleep func(time.Duration)
 }
 
-// prepare records input and host state during a build so repainting only needs
-// local field state.
-func (f *pixelField) prepare(now time.Time, b ui.Element, busy, still bool) {
+func (f *pixelField) cancelSleepTimer() {
+	if f.cancelSleep != nil {
+		f.cancelSleep()
+		f.cancelSleep = nil
+	}
+	f.sleepAt = time.Time{}
+}
+
+// syncState reconciles busy and stillness transitions without touching layout.
+func (f *pixelField) syncState(now time.Time, busy, still bool) {
+	if !f.inited {
+		f.inited = true
+		f.busy, f.still = busy, still
+		if busy && !still {
+			f.foldNext = now
+		}
+		return
+	}
 	wasBusy, wasStill := f.busy, f.still
 	f.busy, f.still = busy, still
 	if still {
+		f.cancelSleepTimer()
 		if !wasStill {
 			f.hovering, f.pointerPressed, f.foldActive = false, false, false
 			f.ripples = f.ripples[:0]
@@ -75,6 +94,9 @@ func (f *pixelField) prepare(now time.Time, b ui.Element, busy, still bool) {
 			}
 		}
 		return
+	}
+	if !busy {
+		f.cancelSleepTimer()
 	}
 	if busy && (!wasBusy || wasStill) {
 		f.foldActive = false
@@ -96,23 +118,7 @@ func (f *pixelField) prepare(now time.Time, b ui.Element, busy, still bool) {
 	}
 	if busy {
 		f.hovering, f.pointerPressed = false, false
-		return
 	}
-	x, y, over := b.PointerPosition()
-	if over && !f.hovering {
-		f.addRipple(now, x, y, .55)
-	}
-	f.hovering, f.px, f.py = over, x, y
-	mouseButton, pressed := b.PressedButton()
-	primary := pressed && mouseButton == 0
-	if primary && !f.pointerPressed && b.PressedInside() {
-		f.addRipple(now, x, y, 1)
-	}
-	if b.Clicked() && !primary && !f.pointerPressed {
-		// Keyboard activation has no pointer origin; center the receipt.
-		f.addRipple(now, f.w/2, f.h/2, 1)
-	}
-	f.pointerPressed = primary
 }
 
 func (f *pixelField) addRipple(now time.Time, x, y, strength float32) {
@@ -132,6 +138,7 @@ func (f *pixelField) paint(p *ui.Painter, r ui.Rect, disabled bool, pace motion.
 	}
 	now := p.Now()
 	if f.still || disabled {
+		f.cancelSleepTimer()
 		f.last = now
 		f.draw(p, r)
 		return
@@ -156,15 +163,23 @@ func (f *pixelField) paint(p *ui.Painter, r ui.Rect, disabled bool, pace motion.
 	f.animate(now, norm)
 	f.draw(p, r)
 	// A busy field with nothing left to fade sleeps until its next pass, so a
-	// minutes-long host action paints nothing between passes.
+	// minutes-long host action paints nothing between passes. Use a cancelable
+	// wakeup handle so stopping, hiding, disabling, or unmounting cancels it
+	// immediately instead of leaving an uncancelable RepaintAfter timer behind.
 	if f.sleeping() {
 		if delay := f.foldNext.Sub(now); delay > 0 {
-			p.After(delay)
+			if f.scheduleSleep != nil {
+				if f.cancelSleep == nil || f.foldNext.Before(f.sleepAt) {
+					f.scheduleSleep(delay)
+				}
+			}
 			return
 		}
+		f.cancelSleepTimer()
 		motion.RequestFrame(p, pace)
 		return
 	}
+	f.cancelSleepTimer()
 	if f.awake() {
 		motion.RequestFrame(p, pace)
 	}

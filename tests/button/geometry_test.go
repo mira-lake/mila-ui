@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -14,17 +16,16 @@ import (
 func TestButtonSizeChangesSpacingWithoutChangingTextScale(t *testing.T) {
 	var textWidths, iconWidths []float32
 	for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Padding(20).Gap(12).AlignItems(ui.Start).Children(func() {
-				button.Button(c, "Save", button.Options{Style: button.Style{Size: size}})
-				button.Button(c, "Add", button.Options{Style: button.Style{Size: size}, Icon: icons.Plus()})
-				button.IconButton(c, "Copy", icons.Copy(), button.Style{Size: size})
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(20), s.Gap(12), s.Align(s.Start)).Children(func() {
+				button.Button("Save", button.Options{Style: button.Style{Size: size}})
+				button.Button("Add", button.Options{Style: button.Style{Size: size}, Icon: icons.Plus()})
+				button.IconButton("Copy", icons.Copy(), button.Style{Size: size})
 			})
-		}, 400, 240)
-		text, _ := tt.Find("Save")
-		icon, _ := tt.Find("Add")
-		square, _ := tt.Find("Copy")
+		}, testkit.WithSize(400, 240), testkit.WithMode(theme.AppearanceLight))
+		text := tt.MustFind("Save")
+		icon := tt.MustFind("Add")
+		square := tt.MustFind("Copy")
 		if text.H != size.Height() || square.W != size.Height() || square.H != size.Height() {
 			t.Fatal("size presets lost their height or square icon target")
 		}
@@ -42,99 +43,95 @@ func TestButtonSizeChangesSpacingWithoutChangingTextScale(t *testing.T) {
 
 func TestModeButtonStableWidthAcrossSizePresets(t *testing.T) {
 	for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
-		second := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).AlignItems(ui.Start).Children(func() {
-				button.ModeButton(c, &second, button.ButtonMode{Label: "Plan", Icon: icons.Eye()}, button.ButtonMode{Label: "Build changes", Icon: icons.Wrench()}, button.Style{Size: size, ReduceMotion: true})
+		second := ui.NewSignal(false)
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Align(s.Start)).Children(func() {
+				button.ModeButton(second,
+					button.ButtonMode{Label: "Plan", Icon: icons.Eye()},
+					button.ButtonMode{Label: "Build changes", Icon: icons.Wrench()},
+					button.Style{Size: size, ReduceMotion: true},
+				)
 			})
-		}, 400, 120)
-		before, _ := tt.Find("Plan，切换到Build changes")
-		if err := tt.Click("Plan，切换到Build changes"); err != nil {
-			t.Fatal(err)
-		}
+		}, testkit.WithSize(400, 120), testkit.WithMode(theme.AppearanceLight))
+		before := tt.MustFind("Plan，切换到Build changes")
+		tt.MustClick("Plan，切换到Build changes")
 		after, ok := tt.Find("Build changes，切换到Plan")
-		if !ok || before != after || !second {
+		if !ok || before != after || !second.Peek() {
 			t.Fatalf("mode resized at size %v: %v -> %v", size, before, after)
 		}
 	}
 }
 
 func TestMenuTriggerKeepsExpandedFeedbackAfterPointerLeaves(t *testing.T) {
-	open := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Padding(20).Children(func() {
-			menu := button.MenuButton(c, &open, "Actions", button.Options{Style: button.Style{ReduceMotion: true}})
+	open := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		tokens := theme.TokensOf()
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			menu := button.MenuButton(open, "Actions", button.Options{Style: button.Style{ReduceMotion: true}})
 			menu.Popup(func(panel ui.Element) {
-				panel.Width(120).Background(c.Theme().Surface)
-				menu.Item().Label("Open").Children(func() { ui.Text(c, "Open") })
+				panel.Style(s.Width(120), s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Raised) }))
+				menu.Item().Label("Open").Children(func() { ui.Text("Open") })
 			})
 		})
-	}, 400, 240)
-	r, _ := tt.Find("Actions")
+	}, testkit.WithSize(400, 240), testkit.WithMode(theme.AppearanceLight))
+	r := tt.MustFind("Actions")
 	idle := tt.Image().RGBAAt(int(r.X+5), int(r.Y+r.H/2))
-	if err := tt.Click("Actions"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Move(380, 220)
+	tt.MustClick("Actions")
+	tt.MoveTo(ui.Point{X: 380, Y: 220})
 	tt.Advance(time.Second)
-	info, _ := tt.AccessByRole(ui.RoleMenuButton, "Actions")
-	if !open || !info.Expanded || tt.Image().RGBAAt(int(r.X+5), int(r.Y+r.H/2)) == idle {
+	info := tt.MustAccessByRole(ui.RoleMenuButton, "Actions")
+	if !open.Peek() || !info.Expanded || tt.Image().RGBAAt(int(r.X+5), int(r.Y+r.H/2)) == idle {
 		t.Fatal("expanded trigger lost its visible or native open state")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if open || tt.Image().RGBAAt(int(r.X+5), int(r.Y+r.H/2)) != idle {
+	if open.Peek() || tt.Image().RGBAAt(int(r.X+5), int(r.Y+r.H/2)) != idle {
 		t.Fatal("dismissed trigger did not restore its idle face")
 	}
 }
 
 func TestButtonRenderContentTruncatesWhenConstrainedWithoutShrinkingNaturalWidth(t *testing.T) {
 	const longLabel = "feature/very-long-git-branch-name-for-composer-footer"
-	bg := ui.Hex("#11161d")
-	bgRGBA := bg
-	openNatural, openMax, openShrink := false, false, false
+	bg := s.Hex("#11161d")
+	openNatural := ui.NewSignal(false)
+	openMax := ui.NewSignal(false)
+	openShrink := ui.NewSignal(false)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Padding(16).Gap(12).Background(bg).AlignItems(ui.Start).Children(func() {
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16), s.Gap(12), s.Background(bg), s.Align(s.Start)).Children(func() {
 			// Unconstrained row keeps natural full width.
-			ui.Row(c).Gap(8).Children(func() {
-				c.Key("natural")
-				button.MenuButton(c, &openNatural, longLabel, button.Options{
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				button.MenuButton(openNatural, longLabel, button.Options{
 					Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
 					Icon:  icons.FolderGit(),
 				})
 			})
 			// Explicit MaxWidth clamps trigger while keeping leading icon and trailing chevron intact.
-			ui.Row(c).Gap(8).Children(func() {
-				c.Key("maxed")
-				p := button.MenuButton(c, &openMax, longLabel, button.Options{
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				p := button.MenuButton(openMax, longLabel, button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
 					Icon:  icons.FolderGit(),
 				})
-				p.Trigger.MaxWidth(140).Label("Maxed trigger")
+				p.Trigger.Style(s.MaxWidth(140)).Label("Maxed trigger")
 			})
 			// Narrow row with Shrink(1) + MinWidth(0) shares space with a fixed sibling without overflowing.
-			ui.Row(c).Width(200).Gap(8).Children(func() {
-				c.Key("shrunk")
-				p := button.MenuButton(c, &openShrink, longLabel, button.Options{
+			ui.Row().Style(s.Width(200), s.Gap(8)).Children(func() {
+				p := button.MenuButton(openShrink, longLabel, button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
 					Icon:  icons.FolderGit(),
 				})
-				p.Trigger.MinWidth(0).Shrink(1).Label("Shrunk trigger")
-				ui.Box(c).Width(80).Height(28).Shrink(0).Label("Fixed sibling")
+				p.Trigger.Style(s.MinWidth(0), s.Shrink(1)).Label("Shrunk trigger")
+				ui.Box().Style(s.Width(80), s.Height(28), s.NoShrink(true)).Label("Fixed sibling")
 			})
 		})
-	}, 600, 200)
+	}, testkit.WithSize(600, 200), testkit.WithMode(theme.AppearanceDark))
 
-	natural, ok := tt.Find(longLabel)
-	if !ok || natural.W <= 220 {
-		t.Fatalf("unconstrained MenuButton lost its natural width: bounds=%+v found=%v", natural, ok)
+	natural := tt.MustFind(longLabel)
+	if natural.W <= 220 {
+		t.Fatalf("unconstrained MenuButton lost its natural width: bounds=%+v", natural)
 	}
 
-	maxed, ok := tt.Find("Maxed trigger")
-	if !ok || maxed.W != 140 {
+	maxed := tt.MustFind("Maxed trigger")
+	if maxed.W != 140 {
 		t.Fatalf("MaxWidth trigger bounds = %+v, want W=140", maxed)
 	}
 
@@ -143,14 +140,14 @@ func TestButtonRenderContentTruncatesWhenConstrainedWithoutShrinkingNaturalWidth
 	for y := int(maxed.Y); y < int(maxed.Y+maxed.H); y++ {
 		for x := int(maxed.X+maxed.W) + 2; x < int(maxed.X+maxed.W)+40; x++ {
 			got := img.RGBAAt(x, y)
-			if got.R != bgRGBA.R || got.G != bgRGBA.G || got.B != bgRGBA.B {
-				t.Fatalf("constrained button painted past its right edge at (%d,%d): got %v, want background %v", x, y, got, bgRGBA)
+			if got.R != bg.R || got.G != bg.G || got.B != bg.B {
+				t.Fatalf("constrained button painted past its right edge at (%d,%d): got %v, want background %v", x, y, got, bg)
 			}
 		}
 	}
 
 	// Verify the trailing chevron still renders inside the right end of the constrained button.
-	surface := theme.Theme(true).Surface
+	surface := tt.Tokens().Peek().Action.Secondary
 	chevronInk := false
 	for y := int(maxed.Y) + 6; y < int(maxed.Y+maxed.H)-6 && !chevronInk; y++ {
 		for x := int(maxed.X+maxed.W) - 22; x < int(maxed.X+maxed.W)-6; x++ {
@@ -165,11 +162,8 @@ func TestButtonRenderContentTruncatesWhenConstrainedWithoutShrinkingNaturalWidth
 		t.Fatal("trailing chevron disappeared inside MaxWidth button")
 	}
 
-	shrunk, ok := tt.Find("Shrunk trigger")
-	sibling, okSib := tt.Find("Fixed sibling")
-	if !ok || !okSib {
-		t.Fatalf("shrunk trigger or sibling missing: trigger=%v sibling=%v", ok, okSib)
-	}
+	shrunk := tt.MustFind("Shrunk trigger")
+	sibling := tt.MustFind("Fixed sibling")
 	if shrunk.W > 112 || sibling.W != 80 || shrunk.X+shrunk.W > sibling.X {
 		t.Fatalf("shrunk trigger overflowed narrow row: shrunk=%+v sibling=%+v", shrunk, sibling)
 	}

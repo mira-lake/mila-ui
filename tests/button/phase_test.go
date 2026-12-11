@@ -2,37 +2,37 @@ package button_test
 
 import (
 	"bytes"
-	"syscall/js"
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestButtonPhaseAcrossEpoch(t *testing.T) {
 	for _, kind := range []string{"outline", "summary glyph"} {
-		for name, at := range map[string]time.Time{"pre-epoch": time.Unix(-1, 0), "zero": {}} {
+		for name, at := range map[string]time.Time{"pre-epoch": time.Unix(-1, 0), "epoch": time.Unix(0, 0)} {
 			t.Run(kind+"/"+name, func(t *testing.T) {
-				view := func(c *ui.Context) {
-					c.SetTheme(theme.Theme(true))
+				view := func() {
 					style := button.Style{IconOnly: true, Busy: true}
 					if kind == "outline" {
-						button.LoadingButton(c, "Load", button.Options{Style: style})
+						button.LoadingButton("Load", button.Options{Style: style})
 					} else {
-						button.PixelButton(c, "Load", button.PixelButtonOptions{Style: style, SummaryGlyph: true})
+						button.PixelButton("Load", button.PixelButtonOptions{Style: style, SummaryGlyph: true})
 					}
 				}
 				// 546 seconds is an integer number of both 2.1s and 2.6s cycles.
 				positive := time.Unix(1092+at.Unix()%546, 0)
-				before := buttonTesterAt(t, view, at)
-				after := buttonTesterAt(t, view, positive)
-				ink := theme.TokensFor(theme.Theme(true)).Text.Primary
-				sample := func(tt *ui.Tester) []byte {
+				before := testkit.New(t, view, testkit.WithSize(44, 44), testkit.WithMode(theme.AppearanceDark), testkit.WithNow(at))
+				after := testkit.New(t, view, testkit.WithSize(44, 44), testkit.WithMode(theme.AppearanceDark), testkit.WithNow(positive))
+				before.SetScale(3)
+				after.SetScale(3)
+				ink := before.Tokens().Peek().Text.Primary
+				sample := func(tt *testkit.Harness) []byte {
 					img := tt.Image()
 					if kind == "outline" {
-						return img.Pix
+						return bytes.Clone(img.Pix)
 					}
 					// Only the solid glyph ink can reach this color. The random
 					// pixel field beneath it remains translucent.
@@ -49,7 +49,7 @@ func TestButtonPhaseAcrossEpoch(t *testing.T) {
 				var initial []byte
 				var moved bool
 				for _, delta := range []time.Duration{0, 350 * time.Millisecond, 700 * time.Millisecond, 700 * time.Millisecond} {
-					for _, tt := range []*ui.Tester{before, after} {
+					for _, tt := range []*testkit.Harness{before, after} {
 						tt.Advance(delta)
 						tt.Frame()
 					}
@@ -69,20 +69,4 @@ func TestButtonPhaseAcrossEpoch(t *testing.T) {
 			})
 		}
 	}
-}
-
-func buttonTesterAt(t *testing.T, view func(*ui.Context), at time.Time) *ui.Tester {
-	t.Helper()
-	// Tester takes the host date at construction and owns its clock thereafter.
-	date := js.Global().Get("Date")
-	proto := date.Get("prototype")
-	getTime := proto.Get("getTime")
-	proto.Set("getTime", getTime.Call("bind", date.New(at.UnixMilli())))
-	defer proto.Set("getTime", getTime)
-	tt := ui.NewTester(view, 44, 44)
-	if !tt.Now().Equal(at) {
-		t.Fatalf("tester clock = %v, want %v", tt.Now(), at)
-	}
-	tt.SetScale(3)
-	return tt
 }

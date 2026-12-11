@@ -11,26 +11,61 @@ import (
 )
 
 // RetryField paints a continuous neutral pixel wave on an existing control.
-// Attach it while a retry is pending. It preserves input and layout, and holds
-// still when motion is reduced or the window is inactive.
-func RetryField(c *ui.Context, target ui.Element) {
-	RetryFieldWithMotion(c, target, false)
+// Attach it while a retry is pending. On container targets it mounts an
+// internal passive child canvas preserving host Draw, input, and layout; on
+// leaf ui.Text targets (which cannot host children) it falls back to
+// target.Draw directly while keeping text content intact. It holds still when
+// motion is reduced or the window is inactive.
+func RetryField(target ui.Element) {
+	RetryFieldWithMotion(target, false)
 }
 
-// RetryFieldWithMotion paints the same field as RetryField and also honors an instance-level reduced-motion preference.
-func RetryFieldWithMotion(c *ui.Context, target ui.Element, reduceMotion bool) {
-	const lap = 4 * time.Second
-	f := ui.Local(target, "retry-field", func() pixelField { return pixelField{} })
-	tok := theme.TokensOf(c)
-	f.base = tok.Text.Tertiary
-	f.lit, f.radius = f.base, tok.Radius.Control
-	still := motion.Reduced(c, reduceMotion) || c.WindowHidden() || !c.WindowActive()
-	var pace motion.FramePace
-	if !still {
-		pace = motion.PaceOf(c, motion.CadenceAmbient).Cap(24)
+// RetryFieldWithMotion paints the same field as RetryField and also honors an
+// instance-level reduced-motion preference.
+func RetryFieldWithMotion[R ui.BoolValue](target ui.Element, reduceMotion R) {
+	if !target.Valid() {
+		return
 	}
-	availability := watchButton(c, target)
-	target.Draw(func(p *ui.Painter, r ui.Rect) {
+	const lap = 4 * time.Second
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	readRed, redDyn, initRed := boolSource(reduceMotion)
+	var reduced ui.Reader[bool]
+	if redDyn {
+		reduced = motion.Reduced(readRed)
+	} else {
+		reduced = motion.Reduced(initRed)
+	}
+	pace := motion.PaceOf(motion.CadenceAmbient)
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+	f := &pixelField{}
+
+	canvas, attachedChild := tryMountPassiveCanvas(target, pixelCanvasStyle)
+	paintTarget := canvas
+	if !attachedChild {
+		paintTarget = target
+	}
+	paintutil.RepaintOnWindowState(paintTarget)
+
+	type retryWatchSnap struct {
+		tok     *theme.Tokens
+		reduced bool
+	}
+	initWatch := false
+	ui.Watch(func() retryWatchSnap {
+		return retryWatchSnap{
+			tok:     tokens.Get(),
+			reduced: reduced.Get(),
+		}
+	}, func(_, _ retryWatchSnap) {
+		if initWatch && paintTarget.Valid() {
+			paintTarget.Repaint()
+		}
+		initWatch = true
+	})
+
+	paintTarget.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
@@ -38,7 +73,11 @@ func RetryFieldWithMotion(c *ui.Context, target ui.Element, reduceMotion bool) {
 		if f.w <= 0 || len(f.cells) == 0 {
 			return
 		}
-		moving := !still && !availability.disabledAtPaint(c)
+		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		f.base = resolveColor(p.Theme(), tok.Text.Tertiary)
+		f.lit = f.base
+		f.radius = tok.Radius.Control
+		moving := !reduced.Peek() && !winHidden.Peek() && winActive.Peek() && !p.Disabled()
 		phase := float32(.35)
 		if moving {
 			phase = float32(paintutil.CyclePhase(p.Now(), lap))
@@ -54,7 +93,7 @@ func RetryFieldWithMotion(c *ui.Context, target ui.Element, reduceMotion bool) {
 		}
 		f.draw(p, r)
 		if moving {
-			motion.RequestFrame(p, pace)
+			motion.RequestFrame(p, pace.Peek().Cap(24))
 		}
 	})
 }

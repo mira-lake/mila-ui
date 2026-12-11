@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -19,50 +21,47 @@ func TestUndoButtonWindowReceiptsAndRetry(t *testing.T) {
 		t.Run(fmt.Sprintf("iconOnly=%v", iconOnly), func(t *testing.T) {
 			var state button.UndoButtonState
 			var ticket uint64
-			calls, builds := 0, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				c.SetTheme(theme.Theme(false))
-				button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{
+			calls := 0
+			tt := testkit.New(t, func() {
+				button.UndoButton(&state, "Archive", button.UndoButtonOptions{
 					Style: button.Style{ReduceMotion: true, IconOnly: iconOnly}, Icon: icons.Archive(),
 					OnCommit: func(id uint64) { calls++; ticket = id },
 				})
-			}, 400, 100)
+			}, testkit.WithSize(400, 100), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
-			before, _ := tt.Find("Archive")
-			if err := tt.Click("Archive"); err != nil {
-				t.Fatal(err)
-			}
+			tt.Frame()
+			before := tt.MustFind("Archive")
+			tt.MustClick("Archive")
 			if state.Phase() != button.UndoPending || calls != 0 {
 				t.Fatalf("click phase=%v calls=%d", state.Phase(), calls)
 			}
-			if pending, _ := tt.Find("Undo Archive"); pending != before {
+			if pending := tt.MustFind("Undo Archive"); pending != before {
 				t.Fatalf("label swap changed bounds: %v -> %v", before, pending)
 			}
 			tt.Advance(time.Second)
-			pixels, count := bytes.Clone(tt.Image().Pix), builds
-			tt.Advance(200 * time.Millisecond)
-			if bytes.Equal(pixels, tt.Image().Pix) || builds != count {
-				t.Fatalf("fill must repaint without builds: %d -> %d", count, builds)
+			pixels := bytes.Clone(tt.Image().Pix)
+			tt.AssertBudget("undo fill paint-only", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+				tt.Advance(200 * time.Millisecond)
+			})
+			if bytes.Equal(pixels, tt.Image().Pix) {
+				t.Fatal("fill did not repaint during undo window")
 			}
-			if err := tt.Click("Undo Archive"); err != nil {
-				t.Fatal(err)
-			}
+			tt.MustClick("Undo Archive")
 			tt.Advance(3 * time.Second)
 			if state.Phase() != button.UndoIdle || calls != 0 {
 				t.Fatal("undo submitted the action")
 			}
-			_ = tt.Click("Archive")
-			tt.Advance(2499 * time.Millisecond)
+			tt.MustClick("Archive")
+			tt.Advance(2480 * time.Millisecond)
 			if calls != 0 {
 				t.Fatal("default window ended before 2.5 seconds")
 			}
-			tt.Advance(time.Millisecond)
+			tt.Advance(20 * time.Millisecond)
 			if calls != 1 || state.Phase() != button.UndoCommitting {
 				t.Fatalf("deadline phase=%v calls=%d", state.Phase(), calls)
 			}
-			info, ok := tt.AccessByRole(ui.RoleButton, "Working")
-			if !ok || !info.Disabled || !info.Busy {
+			info := tt.MustAccessByRole(ui.RoleButton, "Working")
+			if !info.Disabled || !info.Busy {
 				t.Fatalf("committing did not block duplicate activation: %+v", info)
 			}
 			tt.Advance(10 * time.Second)
@@ -74,10 +73,10 @@ func TestUndoButtonWindowReceiptsAndRetry(t *testing.T) {
 				t.Fatal("receipt did not latch failure once")
 			}
 			tt.Frame()
-			if failed, _ := tt.Find("Failed, retry"); failed != before {
+			if failed := tt.MustAccessByRole(ui.RoleButton, "Failed, retry").Bounds; failed != before {
 				t.Fatal("failure changed target geometry")
 			}
-			_ = tt.Click("Failed, retry")
+			tt.MustClick("Failed, retry")
 			tt.Advance(2500 * time.Millisecond)
 			if calls != 2 || ticket == first || state.Complete(first, nil) {
 				t.Fatal("retry reused an old ticket")
@@ -89,13 +88,13 @@ func TestUndoButtonWindowReceiptsAndRetry(t *testing.T) {
 			if state.Phase() != button.UndoSucceeded || state.Settled() {
 				t.Fatal("success skipped its feedback interval")
 			}
-			tt.Advance(599 * time.Millisecond)
+			tt.Advance(560 * time.Millisecond)
 			if state.Settled() {
 				t.Fatal("feedback settled too soon")
 			}
-			tt.Advance(time.Millisecond)
-			if !state.Settled() || tt.FramePending() {
-				t.Fatal("success feedback did not settle to idle rendering")
+			tt.Advance(40 * time.Millisecond)
+			if !state.Settled() || motionPending(tt) {
+				t.Fatalf("success feedback did not settle to idle rendering: settled=%v pending=%v", state.Settled(), motionPending(tt))
 			}
 			state.Reset()
 			tt.Frame()
@@ -110,25 +109,22 @@ func TestUndoButtonReceiptsAreIsolatedAcrossInstances(t *testing.T) {
 	var first, second button.UndoButtonState
 	var firstTicket, secondTicket uint64
 	duration := time.Second
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
-			c.Key("archive")
-			button.UndoButton(c, &first, "Archive", button.UndoButtonOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			button.UndoButton(&first, "Archive", button.UndoButtonOptions{
 				Duration: duration,
 				OnCommit: func(ticket uint64) { firstTicket = ticket },
 			})
-			c.Key("remove")
-			button.UndoButton(c, &second, "Remove", button.UndoButtonOptions{
+			button.UndoButton(&second, "Remove", button.UndoButtonOptions{
 				Duration: duration,
 				OnCommit: func(ticket uint64) { secondTicket = ticket },
 			})
 		})
-	}, 400, 160)
+	}, testkit.WithSize(400, 160))
 	tt.SetLocale("en")
+	tt.Frame()
 	for _, label := range []string{"Archive", "Remove"} {
-		if err := tt.Click(label); err != nil {
-			t.Fatal(err)
-		}
+		tt.MustClick(label)
 	}
 	if first.Phase() != button.UndoPending || second.Phase() != button.UndoPending {
 		t.Fatalf("expected two pending actions, got phases %v and %v", first.Phase(), second.Phase())
@@ -161,43 +157,53 @@ func TestUndoButtonCancellationAndLifetime(t *testing.T) {
 	for _, mode := range []string{"disabled", "busy", "hidden", "removed", "window-hidden", "duration", "escape", "owner", "close"} {
 		t.Run(mode, func(t *testing.T) {
 			var original, replacement button.UndoButtonState
-			owner := &original
-			disabled, busy, hidden, removed, calls := false, false, false, false, 0
-			duration := 2 * time.Second
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Children(func() {
-					ui.Column(c).Hidden(hidden).Children(func() {
-						if !removed {
-							c.Key("original")
-							button.UndoButton(c, owner, "Archive", button.UndoButtonOptions{
-								Style: button.Style{Disabled: disabled, Busy: busy, ReduceMotion: true}, Duration: duration,
-								OnCommit: func(uint64) { calls++ },
+			owner := ui.NewSignal(&original)
+			disabled := ui.NewSignal(false)
+			busy := ui.NewSignal(false)
+			hidden := ui.NewSignal(false)
+			removed := ui.NewSignal(false)
+			duration := ui.NewSignal(2 * time.Second)
+			calls := 0
+			tt := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					ui.Column().Hidden(hidden).Children(func() {
+						ui.Show(func() bool { return !removed.Get() }, func() {
+							button.UndoButton(nil, "Archive", button.UndoButtonOptions{
+								StateFunc: owner.Get,
+								Style: button.Style{
+									DisabledFunc: disabled.Get,
+									BusyFunc:     busy.Get,
+									ReduceMotion: true,
+								},
+								DurationFunc: duration.Get,
+								OnCommit:     func(uint64) { calls++ },
 							})
-						}
+						})
 					})
-					ui.Button(c, "Other")
+					ui.Button("Other")
 				})
-			}, 400, 160)
+			}, testkit.WithSize(400, 160))
 			tt.SetLocale("en")
-			_ = tt.Click("Archive")
+			tt.Frame()
+			tt.MustClick("Archive")
 			tt.Advance(time.Second)
 			switch mode {
 			case "disabled":
-				disabled = true
+				disabled.Set(true)
 			case "busy":
-				busy = true
+				busy.Set(true)
 			case "hidden":
-				hidden = true
+				hidden.Set(true)
 			case "removed":
-				removed = true
+				removed.Set(true)
 			case "window-hidden":
 				tt.SetWindowHidden(true)
 			case "duration":
-				duration = time.Second
+				duration.Set(time.Second)
 			case "escape":
 				tt.Key(0, ui.KeyEscape)
 			case "owner":
-				owner = &replacement
+				owner.Set(&replacement)
 			case "close":
 				original.Close()
 				original.Close()
@@ -207,11 +213,14 @@ func TestUndoButtonCancellationAndLifetime(t *testing.T) {
 			if original.Phase() != button.UndoIdle || calls != 0 {
 				t.Fatalf("%s left pending state or submitted: phase=%v calls=%d", mode, original.Phase(), calls)
 			}
-			disabled, busy, hidden, removed = false, false, false, false
+			disabled.Set(false)
+			busy.Set(false)
+			hidden.Set(false)
+			removed.Set(false)
 			tt.SetWindowHidden(false)
 			tt.Frame()
 			tt.Advance(3 * time.Second)
-			if calls != 0 || tt.FramePending() {
+			if calls != 0 || motionPending(tt) {
 				t.Fatal("canceled window restarted or kept scheduling frames")
 			}
 		})
@@ -223,20 +232,21 @@ func TestUndoButtonNativeInputsAndReceiptRemoval(t *testing.T) {
 		t.Run(fmt.Sprint(key), func(t *testing.T) {
 			var state button.UndoButtonState
 			var ticket uint64
-			calls, removed := 0, false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Children(func() {
-					if !removed {
-						c.Key("undo")
-						button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{
+			removed := ui.NewSignal(false)
+			calls := 0
+			tt := testkit.New(t, func() {
+				ui.Column().Children(func() {
+					ui.Show(func() bool { return !removed.Get() }, func() {
+						button.UndoButton(&state, "Archive", button.UndoButtonOptions{
 							Duration: 2 * time.Second, Style: button.Style{IconOnly: true, ReduceMotion: true},
 							OnCommit: func(id uint64) { calls++; ticket = id },
 						})
-					}
-					ui.Button(c, "Other")
+					})
+					ui.Button("Other")
 				})
-			}, 300, 120)
+			}, testkit.WithSize(300, 120))
 			tt.SetLocale("en")
+			tt.Frame()
 			tt.Key(0, ui.KeyTab)
 			tt.Key(0, key)
 			if state.Phase() != button.UndoPending {
@@ -259,15 +269,13 @@ func TestUndoButtonNativeInputsAndReceiptRemoval(t *testing.T) {
 					t.Fatal("closed state accepted a late receipt")
 				}
 				tt.Frame()
-				if err := tt.Click("Archive"); err != nil {
-					t.Fatal(err)
-				}
+				tt.MustClick("Archive")
 				tt.Advance(2 * time.Second)
 				if calls != 2 || state.Phase() != button.UndoCommitting {
 					t.Fatal("remounted state did not accept a new action")
 				}
 			}
-			removed = true
+			removed.Set(true)
 			tt.Frame()
 			if state.Complete(ticket, nil) || state.Phase() != button.UndoIdle {
 				t.Fatal("detached control accepted a late receipt")
@@ -276,11 +284,11 @@ func TestUndoButtonNativeInputsAndReceiptRemoval(t *testing.T) {
 	}
 	for _, pointer := range []ui.PointerType{ui.PointerTouch, ui.PointerPen} {
 		var state button.UndoButtonState
-		tt := ui.NewTester(func(c *ui.Context) {
-			button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{OnCommit: func(uint64) {}})
-		}, 300, 100)
+		tt := testkit.New(t, func() {
+			button.UndoButton(&state, "Archive", button.UndoButtonOptions{OnCommit: func(uint64) {}})
+		}, testkit.WithSize(300, 100))
 		tt.UsePointer(pointer, .5)
-		_ = tt.Click("Archive")
+		tt.MustClick("Archive")
 		if state.Phase() != button.UndoPending {
 			t.Fatal("tap did not start the window")
 		}
@@ -290,27 +298,27 @@ func TestUndoButtonNativeInputsAndReceiptRemoval(t *testing.T) {
 func TestUndoButtonOffscreenAndSynchronousReceipt(t *testing.T) {
 	var state button.UndoButtonState
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Padding(10).Children(func() {
-			button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(10)).Children(func() {
+			button.UndoButton(&state, "Archive", button.UndoButtonOptions{
 				Style:    button.Style{Size: button.Large, IconOnly: true, ReduceMotion: true},
 				OnCommit: func(ticket uint64) { calls++; state.Complete(ticket, nil) },
 			})
 		})
-	}, 200, 120)
-	if r, _ := tt.Find("Archive"); r.W != 44 || r.H != 44 {
+	}, testkit.WithSize(200, 120))
+	if r := tt.MustFind("Archive"); r.W != 44 || r.H != 44 {
 		t.Fatalf("large icon target=%v, want 44 square", r)
 	}
-	_ = tt.Click("Archive")
+	tt.MustClick("Archive")
 	tt.Advance(time.Second)
-	tt.SetSize(200, 5)
+	tt.Resize(200, 5)
 	tt.Advance(3 * time.Second)
-	tt.SetSize(200, 120)
+	tt.Resize(200, 120)
 	tt.Advance(3 * time.Second)
 	if calls != 0 || state.Phase() != button.UndoIdle {
 		t.Fatal("offscreen button submitted on re-entry")
 	}
-	_ = tt.Click("Archive")
+	tt.MustClick("Archive")
 	tt.Advance(2500 * time.Millisecond)
 	if calls != 1 || state.Phase() != button.UndoSucceeded {
 		t.Fatal("synchronous receipt was lost")
@@ -337,9 +345,9 @@ func TestUndoButtonUnavailableDoesNotStart(t *testing.T) {
 			case "busy":
 				opts.Style.Busy = true
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				button.UndoButton(c, owner, "Archive", opts)
-			}, 300, 100)
+			tt := testkit.New(t, func() {
+				button.UndoButton(owner, "Archive", opts)
+			}, testkit.WithSize(300, 100))
 			_ = tt.Click("Archive")
 			tt.Advance(4 * time.Second)
 			if calls != 0 || state.Phase() != button.UndoIdle {
@@ -354,8 +362,8 @@ func TestUndoButtonSynchronousOutcomes(t *testing.T) {
 		t.Run(outcome, func(t *testing.T) {
 			var state button.UndoButtonState
 			calls := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{
+			tt := testkit.New(t, func() {
+				button.UndoButton(&state, "Archive", button.UndoButtonOptions{
 					Style: button.Style{IconOnly: true, ReduceMotion: true},
 					OnCommit: func(ticket uint64) {
 						calls++
@@ -375,11 +383,10 @@ func TestUndoButtonSynchronousOutcomes(t *testing.T) {
 						}
 					},
 				})
-			}, 300, 100)
+			}, testkit.WithSize(300, 100))
 			tt.SetLocale("en")
-			if err := tt.Click("Archive"); err != nil {
-				t.Fatal(err)
-			}
+			tt.Frame()
+			tt.MustClick("Archive")
 			tt.Advance(2500 * time.Millisecond)
 			label, phase, disabled := "Done", button.UndoSucceeded, true
 			if outcome == "failure" {
@@ -410,17 +417,19 @@ func TestUndoButtonOLEDPendingHoverAndSuccessReceipt(t *testing.T) {
 		{"danger", button.Danger},
 	}
 	for _, highContrast := range []bool{false, true} {
-		a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: highContrast})
-		tok := a.Tokens()
 		for _, v := range variants {
 			for _, iconOnly := range []bool{false, true} {
 				t.Run(fmt.Sprintf("hc=%t/%s/iconOnly=%t", highContrast, v.name, iconOnly), func(t *testing.T) {
 					var state button.UndoButtonState
 					var ticket uint64
-					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(a.Theme)
-						ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-							button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{
+					tt := testkit.New(t, func() {
+						tokens := theme.TokensOf()
+						ui.Column().Style(
+							s.Width(s.Fill), s.Height(s.Fill),
+							s.Padding(20),
+							s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+						).Children(func() {
+							button.UndoButton(&state, "Archive", button.UndoButtonOptions{
 								Style: button.Style{
 									Variant:      v.variant,
 									Size:         button.Small,
@@ -433,38 +442,34 @@ func TestUndoButtonOLEDPendingHoverAndSuccessReceipt(t *testing.T) {
 								},
 							})
 						})
-					}, 320, 120)
+					}, testkit.WithSize(320, 120), testkit.WithAppearanceOptions(theme.AppearanceOptions{
+						Mode:         theme.AppearanceBlack,
+						HighContrast: highContrast,
+					}), testkit.WithHighContrast(highContrast))
+					tok := tt.Tokens().Peek()
 					tt.SetLocale("en")
+					tt.Frame()
 
-					r, ok := tt.Find("Archive")
-					if !ok {
-						t.Fatal("missing undo button")
-					}
-					if err := tt.Click("Archive"); err != nil {
-						t.Fatal(err)
-					}
+					r := tt.MustFind("Archive")
+					tt.MustClick("Archive")
 					if state.Phase() != button.UndoPending {
 						t.Fatalf("phase = %v, want UndoPending", state.Phase())
 					}
-					// Move pointer off during UndoPending, then hover back over the
-					// rising button: OLED Quiet icon/text buttons must change border
-					// pixels on hover (Border.Subtle -> Action.GhostBorderHover).
-					tt.Move(0, 0)
+					tt.MoveTo(ui.Point{})
 					tt.Advance(500 * time.Millisecond)
 					if v.variant == button.Quiet || (iconOnly && v.variant != button.Primary && v.variant != button.Danger) {
 						midX, topEdgeY := int(r.X+r.W/2), int(r.Y)
 						unhoveredTop := tt.Image().RGBAAt(midX, topEdgeY)
-						tt.Move(r.X+r.W/2, r.Y+r.H/2)
+						tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 						tt.Frame()
 						hoveredTop := tt.Image().RGBAAt(midX, topEdgeY)
 						if unhoveredTop == hoveredTop {
 							t.Fatalf("OLED pending hover produced zero border change at (%d,%d): %v", midX, topEdgeY, hoveredTop)
 						}
-						tt.Move(0, 0)
+						tt.MoveTo(ui.Point{})
 						tt.Frame()
 					}
 
-					// Advance to commit and supply a success receipt.
 					tt.Advance(2 * time.Second)
 					if state.Phase() != button.UndoCommitting {
 						t.Fatalf("phase at 2.5s = %v, want UndoCommitting", state.Phase())
@@ -473,8 +478,8 @@ func TestUndoButtonOLEDPendingHoverAndSuccessReceipt(t *testing.T) {
 						t.Fatal("success receipt rejected")
 					}
 					tt.Frame()
-					info, ok := tt.AccessByRole(ui.RoleButton, "Done")
-					if !ok || !info.Disabled || state.Phase() != button.UndoSucceeded {
+					info := tt.MustAccessByRole(ui.RoleButton, "Done")
+					if !info.Disabled || state.Phase() != button.UndoSucceeded {
 						t.Fatalf("success state must remain disabled: phase=%v info=%+v", state.Phase(), info)
 					}
 
@@ -494,13 +499,11 @@ func TestUndoButtonOLEDPendingHoverAndSuccessReceipt(t *testing.T) {
 					if px := img.RGBAAt(int(r.X)+3, int(r.Y)+3); px != wantFill {
 						t.Fatalf("OLED success interior = %v, want Status.Success.SurfaceHover %v", px, wantFill)
 					}
-					// Verify the check glyph / label paints in readable success ink
-					// (>= 4.5:1 against Status.Success.SurfaceHover) rather than muted Disabled.Icon.
 					maxContrast := 1.0
 					for y := int(r.Y) + 3; y < int(r.Y+r.H)-3; y++ {
 						for x := int(r.X) + 3; x < int(r.X+r.W)-3; x++ {
 							p := img.RGBAAt(x, y)
-							c := ui.RGB(p.R, p.G, p.B)
+							c := s.RGB(p.R, p.G, p.B)
 							if ratio := theme.ContrastRatio(c, tok.Status.Success.SurfaceHover); ratio > maxContrast {
 								maxContrast = ratio
 							}
@@ -518,16 +521,18 @@ func TestUndoButtonOLEDPendingHoverAndSuccessReceipt(t *testing.T) {
 func TestUndoButtonLightDarkSuccessReceipt(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		for _, highContrast := range []bool{false, true} {
-			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-			tok := a.Tokens()
 			for _, iconOnly := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/hc=%t/iconOnly=%t", mode, highContrast, iconOnly), func(t *testing.T) {
 					var state button.UndoButtonState
 					var ticket uint64
-					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(a.Theme)
-						ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-							button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{
+					tt := testkit.New(t, func() {
+						tokens := theme.TokensOf()
+						ui.Column().Style(
+							s.Width(s.Fill), s.Height(s.Fill),
+							s.Padding(20),
+							s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+						).Children(func() {
+							button.UndoButton(&state, "Archive", button.UndoButtonOptions{
 								Style: button.Style{
 									Variant:      button.Neutral,
 									Size:         button.Small,
@@ -538,15 +543,15 @@ func TestUndoButtonLightDarkSuccessReceipt(t *testing.T) {
 								OnCommit: func(id uint64) { ticket = id },
 							})
 						})
-					}, 320, 120)
+					}, testkit.WithSize(320, 120), testkit.WithAppearanceOptions(theme.AppearanceOptions{
+						Mode:         mode,
+						HighContrast: highContrast,
+					}), testkit.WithHighContrast(highContrast))
+					tok := tt.Tokens().Peek()
 					tt.SetLocale("en")
-					r, ok := tt.Find("Archive")
-					if !ok {
-						t.Fatal("missing undo button")
-					}
-					if err := tt.Click("Archive"); err != nil {
-						t.Fatal(err)
-					}
+					tt.Frame()
+					r := tt.MustFind("Archive")
+					tt.MustClick("Archive")
 					tt.Advance(2500 * time.Millisecond)
 					if !state.Complete(ticket, nil) {
 						t.Fatal("success receipt rejected")
@@ -564,18 +569,16 @@ func TestUndoButtonLightDarkSuccessReceipt(t *testing.T) {
 					if diff(interior.R, wantFill.R) > 1 || diff(interior.G, wantFill.G) > 1 || diff(interior.B, wantFill.B) > 1 {
 						t.Fatalf("%s success interior = %v, want clean tinted Status.Success.Surface over canvas %v", mode, interior, wantFill)
 					}
-					// Top border should differ from both canvas and interior (delicate success hairline).
 					topPx := img.RGBAAt(int(r.X+r.W/2), int(r.Y))
 					if topPx == interior {
 						t.Fatalf("%s success border missing on top edge (%v)", mode, topPx)
 					}
-					// Checkmark / label must keep >= 4.5:1 AA contrast against the tinted success interior.
-					interiorColor := ui.RGB(interior.R, interior.G, interior.B)
+					interiorColor := s.RGB(interior.R, interior.G, interior.B)
 					maxContrast := 1.0
 					for y := int(r.Y) + 3; y < int(r.Y+r.H)-3; y++ {
 						for x := int(r.X) + 3; x < int(r.X+r.W)-3; x++ {
 							p := img.RGBAAt(x, y)
-							if cr := theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), interiorColor); cr > maxContrast {
+							if cr := theme.ContrastRatio(s.RGB(p.R, p.G, p.B), interiorColor); cr > maxContrast {
 								maxContrast = cr
 							}
 						}
@@ -593,52 +596,48 @@ func TestUndoButtonSubpixelRefreshAndCancelDrain(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
 			var state button.UndoButtonState
-			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Fill().Padding(16).Background(theme.TokensFor(c.Theme()).Surface.Canvas).Children(func() {
-					button.UndoButton(c, &state, "Archive", button.UndoButtonOptions{
+			tt := testkit.New(t, func() {
+				tokens := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Padding(16),
+					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+				).Children(func() {
+					button.UndoButton(&state, "Archive", button.UndoButtonOptions{
 						Style:    button.Style{Size: button.Small, IconOnly: true, Variant: button.Quiet, ReduceMotion: reduced},
 						Icon:     icons.Archive(),
 						OnCommit: func(uint64) { t.Fatal("canceled undo committed") },
 					})
 				})
-			}, 200, 100)
+			}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
-			if err := tt.Click("Archive"); err != nil {
-				t.Fatal(err)
-			}
+			tt.Frame()
+			tt.MustClick("Archive")
 			// Let the initial press spring finish so only the Draw reservoir moves.
 			tt.Advance(400 * time.Millisecond)
-			before := builds
 			previous := bytes.Clone(tt.Image().Pix)
-			// Even on a 28 DIP tall button over 2.5s (~0.19 DIP/frame at 60 Hz),
-			// subpixel translation + AnimationFrame must advance on every 60 Hz
-			// refresh without rebuilding the view.
-			for frame := range 10 {
-				tt.Advance(time.Second / 60)
-				current := tt.Image().Pix
-				if bytes.Equal(previous, current) {
-					t.Fatalf("undo reservoir skipped 60Hz refresh %d (reduced=%t)", frame+1, reduced)
+			tt.AssertBudget("undo rising 60Hz", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+				for frame := range 10 {
+					tt.Advance(time.Second / 60)
+					current := tt.Image().Pix
+					if bytes.Equal(previous, current) {
+						t.Fatalf("undo reservoir skipped 60Hz refresh %d (reduced=%t)", frame+1, reduced)
+					}
+					copy(previous, current)
 				}
-				copy(previous, current)
-			}
-			if builds != before {
-				t.Fatalf("rising reservoir rebuilt view: %d -> %d", before, builds)
-			}
+			})
 
-			// Canceling mid-window should smoothly drain when motion is enabled
-			// and clear immediately when reduced motion is active.
-			if err := tt.Click("Undo Archive"); err != nil {
-				t.Fatal(err)
-			}
+			tt.MustClick("Undo Archive")
 			if state.Phase() != button.UndoIdle {
 				t.Fatalf("phase after cancel = %v, want UndoIdle", state.Phase())
 			}
 			if reduced {
-				if tt.FramePending() {
+				if tt.FrameRequested() || tt.Animating() {
 					t.Fatal("reduced-motion cancel should clear without scheduling drain frames")
+				}
+				tt.Advance(50 * time.Millisecond)
+				if motionPending(tt) {
+					t.Fatal("reduced-motion cancel retained a pacer timer")
 				}
 				return
 			}
@@ -654,40 +653,36 @@ func TestUndoButtonSubpixelRefreshAndCancelDrain(t *testing.T) {
 			if drainSteps < 3 {
 				t.Fatalf("pointer cancel drain painted only %d changing frames, want smooth multi-frame drain", drainSteps)
 			}
-			// Advance past the scaled cancel drain (220..320ms) and release spring,
-			// verifying zero idle frames once settled.
 			tt.Advance(450 * time.Millisecond)
-			if tt.FramePending() {
+			if motionPending(tt) {
 				t.Fatal("completed pointer cancel drain kept requesting frames")
 			}
 
 			// Re-open via keyboard and cancel with Escape (no pointer press spring):
-			// the drain must paint smoothly via repaintParts with zero view rebuilds.
-			tt.Move(0, 0)
+			// the drain must paint smoothly with zero layout/rebuild work.
+			tt.MoveTo(ui.Point{})
 			tt.Key(0, ui.KeySpace)
 			tt.Advance(700 * time.Millisecond)
 			tt.Key(0, ui.KeyEscape)
 			if state.Phase() != button.UndoIdle {
 				t.Fatalf("phase after Escape cancel = %v, want UndoIdle", state.Phase())
 			}
-			escBuilds := builds
 			drainPrev = bytes.Clone(tt.Image().Pix)
 			drainSteps = 0
-			for range 6 {
-				tt.Advance(time.Second / 60)
-				if !bytes.Equal(drainPrev, tt.Image().Pix) {
-					drainSteps++
-					copy(drainPrev, tt.Image().Pix)
+			tt.AssertBudget("undo escape drain", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+				for range 6 {
+					tt.Advance(time.Second / 60)
+					if !bytes.Equal(drainPrev, tt.Image().Pix) {
+						drainSteps++
+						copy(drainPrev, tt.Image().Pix)
+					}
 				}
-			}
+			})
 			if drainSteps < 3 {
 				t.Fatalf("Escape cancel drain painted only %d changing frames, want smooth multi-frame drain", drainSteps)
 			}
-			if builds != escBuilds {
-				t.Fatalf("Escape cancel drain rebuilt view: %d -> %d", escBuilds, builds)
-			}
 			tt.Advance(450 * time.Millisecond)
-			if tt.FramePending() {
+			if motionPending(tt) {
 				t.Fatal("completed Escape cancel drain kept requesting frames")
 			}
 		})

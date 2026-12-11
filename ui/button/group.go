@@ -1,10 +1,11 @@
 package button
 
 import (
+	"fmt"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -22,14 +23,34 @@ const (
 	toggleSplitDur      = 120 * time.Millisecond
 )
 
+var (
+	toggleItemBaseStyle = s.Of(
+		s.Direction(s.Horizontal),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.NoShrink(true),
+	)
+	toggleFillStyle = s.Of(
+		s.Position(s.Absolute),
+		s.Insets(0),
+		s.ZIndex(-1),
+	)
+	toggleRingOverlayStyle = s.Of(
+		s.Position(s.Absolute),
+		s.Insets(0),
+		s.ZIndex(2),
+	)
+)
+
 // ToggleItem describes one independent on/off member of a ToggleGroup.
 // IDs must be nonempty and unique within the group; Label is required,
-// including for icon-only items. On points to caller-owned boolean state;
-// a nil On pointer leaves the item unchecked and unavailable.
+// including for icon-only items. On holds caller-owned boolean state (pass a
+// writable *ui.Signal[bool] to allow toggling, or a read-only ui.Reader[bool]
+// or nil to leave the item read-only/unavailable).
 type ToggleItem struct {
 	ID, Label, Description string
 	Icon                   *ui.SVG
-	On                     *bool
+	On                     ui.Reader[bool]
 	Disabled               bool
 }
 
@@ -38,285 +59,581 @@ type ToggleItem struct {
 // as the accessible name. OnChange runs once after native input flips an item's
 // caller-owned On value; rendering and external updates never invoke it.
 type ToggleGroupOptions struct {
-	Label        string
-	Size         Size
-	IconOnly     bool
-	Disabled     bool
-	ReduceMotion bool
-	OnChange     func(id string, on bool)
+	Label            string
+	LabelFunc        func() string
+	Size             Size
+	IconOnly         bool
+	Disabled         bool
+	DisabledFunc     func() bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
+	OnChange         func(id string, on bool)
+}
+
+type toggleIndexedItem struct {
+	item   ToggleItem
+	prevID string
+	prevOn ui.Reader[bool]
+	nextID string
+	nextOn ui.Reader[bool]
+	nextOk bool
+}
+
+type toggleGroupIndex struct {
+	keys  []string
+	byKey map[string]toggleIndexedItem
+}
+
+func toggleItemWritable(r ui.Reader[bool]) bool {
+	sig, ok := r.(*ui.Signal[bool])
+	return ok && sig != nil
+}
+
+func buildToggleGroupIndex(items []ToggleItem) *toggleGroupIndex {
+	keys := make([]string, len(items))
+	byKey := make(map[string]toggleIndexedItem, len(items))
+	seen := make(map[string]int, len(items))
+	for i, it := range items {
+		k := it.ID
+		if k == "" {
+			k = fmt.Sprintf("__mila-tg-empty-%d", i)
+		}
+		if cnt := seen[k]; cnt > 0 {
+			k = fmt.Sprintf("%s#%d", k, cnt)
+		}
+		seen[it.ID]++
+		keys[i] = k
+	}
+	for i, it := range items {
+		entry := toggleIndexedItem{item: it}
+		if i > 0 {
+			entry.prevID = keys[i-1]
+			entry.prevOn = items[i-1].On
+		}
+		if i+1 < len(items) {
+			entry.nextID = keys[i+1]
+			entry.nextOn = items[i+1].On
+			entry.nextOk = !items[i+1].Disabled && toggleItemWritable(items[i+1].On)
+		}
+		byKey[keys[i]] = entry
+	}
+	return &toggleGroupIndex{keys: keys, byKey: byKey}
+}
+
+func readToggleReader(r ui.Reader[bool]) bool {
+	if isNilReader(r) {
+		return false
+	}
+	return r.Get()
+}
+
+func peekToggleReader(r ui.Reader[bool]) bool {
+	if isNilReader(r) {
+		return false
+	}
+	return r.Peek()
 }
 
 // ToggleGroup builds a single-row bordered multiple-selection toggle strip.
-// Each enabled item binds directly to its caller-owned On pointer through native
-// ToggleBase semantics, allowing zero or multiple active items simultaneously
-// without double-inverting in OnClick. Adjacent active items bridge their gap
-// and square inner corners into one continuous fill via paint-driven motion,
-// splitting cleanly when separated without rebuilding surrounding views. The
-// strip is a single Tab stop, entering at the last focused enabled item, the
-// first enabled active item, or the first enabled item, in that order. Left/Right
-// and Home/End move focus without toggling. Space, Enter, or Click toggles.
-// Set c.Key before calling. For exclusive single choice, use segmented.Segmented.
-func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	innerRadius := buttonRadius(tok, Style{Size: o.Size})
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	rtl := c.Direction() == ui.RightToLeft
+// Each enabled item binds to its caller-owned On signal through native toggle
+// semantics, allowing zero or multiple active items simultaneously. Adjacent
+// active items bridge their gap and square inner corners into one continuous
+// fill via paint-driven motion, splitting cleanly when separated without
+// layout passes. The strip is a single Tab stop using native FocusGroup
+// navigation: entering at the last focused enabled item, the first enabled
+// active item, or the first enabled item, in that order. Left/Right (mirrored
+// in RTL) and Home/End move focus without toggling; Space, Enter, or Click
+// toggles.
+func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.Element {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	pace := motion.PaceOf(motion.CadenceInteractive)
+	readItems, itemsDyn, initItems := listSource[ToggleItem](items)
+
+	readGroupDis := constFalse
+	if o.DisabledFunc != nil {
+		readGroupDis = o.DisabledFunc
+	} else if o.Disabled {
+		readGroupDis = constTrue
+	}
+
+	group := ui.Row().
+		Role(ui.RoleGroup).
+		Orientation(ui.Horizontal).
+		FocusGroup(ui.Horizontal).
+		DimDisabled(false)
+
+	if o.LabelFunc != nil {
+		group.Label(o.LabelFunc)
+	} else {
+		group.Label(o.Label)
+	}
+	if o.DisabledFunc != nil {
+		group.Disabled(o.DisabledFunc)
+	} else if o.Disabled {
+		group.Disabled(true)
+	}
+
+	groupProbe := attachDisabledProbe(group, true, readGroupDis, nil)
+	tokens = groupProbe.Tokens()
+	rtlReader := watchElementRTL(c, group)
+
+	group.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		innerRadius := buttonRadius(*tok, Style{Size: o.Size})
+		return s.Of(
+			s.AlignSelf(s.Start),
+			s.MinWidth(0),
+			s.MaxWidth(s.Percent(100)),
+			s.Padding(toggleGroupPad),
+			s.Gap(toggleGroupGap),
+			s.Radius(theme.OuterRadius(innerRadius, toggleGroupPad)),
+			s.Background(tok.Surface.Inset),
+			s.BorderWidth(theme.BorderWidthBase),
+			s.BorderColor(tok.Border.Control),
+			s.Disabled(
+				s.Background(tok.Disabled.Surface),
+				s.BorderColor(tok.Disabled.Border),
+			),
+		)
+	}))
 
 	itemHeight := o.Size.Height()
 	iconSize := o.Size.IconSize()
 	if !o.IconOnly && iconSize > 18 {
 		iconSize = 18
 	}
-	padX, contentGap, fontSize := toggleGroupMetrics(tok, o.Size)
 
-	strokeElevation := tok.Traits.StrokeElevation
-	trackBg, trackEdge := tok.Surface.Inset, tok.Border.Control
-
-	// Configure the native track before building its members so its
-	// disabled state and retained focus are available during input.
-	group := ui.ToggleGroup(c, func() {}).
-		Role(ui.RoleGroup).
-		Label(o.Label).
-		FocusGroup(ui.Horizontal).
-		Orientation(ui.Horizontal).
-		AlignSelf(ui.Start).
-		MinWidth(0).
-		MaxWidthPercent(100).
-		Padding(toggleGroupPad).
-		Gap(toggleGroupGap).
-		Radius(theme.OuterRadius(innerRadius, toggleGroupPad)).
-		Disabled(o.Disabled).
-		DimDisabled(false)
-
-	groupDisabled := o.Disabled || group.IsDisabled()
-	if groupDisabled {
-		trackBg, trackEdge = tok.Disabled.Surface, tok.Disabled.Border
+	var indexMemo *ui.Memo[*toggleGroupIndex]
+	var staticIndex *toggleGroupIndex
+	if itemsDyn {
+		indexMemo = ui.NewMemo(func() *toggleGroupIndex {
+			return buildToggleGroupIndex(readItems())
+		})
+	} else {
+		staticIndex = buildToggleGroupIndex(initItems)
 	}
-	group.Background(trackBg).Border(theme.BorderWidthBase, trackEdge)
+	lookupEntry := func(key string) toggleIndexedItem {
+		if indexMemo != nil {
+			return indexMemo.Get().byKey[key]
+		}
+		return staticIndex.byKey[key]
+	}
+	peekEntry := func(key string) toggleIndexedItem {
+		if indexMemo != nil {
+			return indexMemo.Peek().byKey[key]
+		}
+		return staticIndex.byKey[key]
+	}
 
-	lastFocused := ui.Local(group, "mila-tg-focus", func() string { return "" })
-	group.Children(func() {
-		var first, firstActive, focused ui.Element
-		for i, item := range items {
-			disabled := groupDisabled || item.Disabled || item.On == nil
-			on := toggleItemActive(item)
-			tgt := toggleFaceTarget{on: on, rtl: rtl, radius: innerRadius}
-			if i > 0 {
-				prev := items[i-1]
-				tgt.prevID, tgt.prevOn = prev.ID, toggleItemActive(prev)
-			}
-			if i+1 < len(items) {
-				next := items[i+1]
-				tgt.nextID, tgt.nextOn = next.ID, toggleItemActive(next)
-				tgt.overlapNext = tgt.nextOn && (groupDisabled || !next.Disabled)
-			}
+	renderItem := func(key string) {
+		initEntry := peekEntry(key)
+		readEntry := func() toggleIndexedItem { return lookupEntry(key) }
 
-			c.Key(item.ID)
-			btn := choiceinput.Toggle(c, item.On, disabled).Disabled(disabled).
-				Label(item.Label).
-				Description(item.Description).
-				DimDisabled(false).
-				Shrink(0).
-				MinWidth(itemHeight).
-				Height(itemHeight).
-				Padding(0, padX).
-				Radius(innerRadius).
-				Background(ui.Transparent).
-				BorderWidth(0).
-				NoShadow().
-				Center().
-				FontSize(fontSize).
-				FontWeight(500).
-				FocusRing(false)
+		readOn := func() bool {
+			return readToggleReader(readEntry().item.On)
+		}
+		readItemDisabled := func() bool {
+			it := readEntry().item
+			return readGroupDis() || it.Disabled || !toggleItemWritable(it.On)
+		}
+		peekItemDisabled := func() bool {
+			it := peekEntry(key).item
+			return ui.Untrack(readGroupDis) || it.Disabled || !toggleItemWritable(it.On)
+		}
 
+		btn := ui.Row().
+			BaseStyle(toggleItemBaseStyle).
+			Focusable().
+			Role(ui.RoleToggleButton).
+			Group().
+			DimDisabled(false).
+			FocusRing(false)
+
+		btn.Checked(readOn)
+		btn.Disabled(readItemDisabled)
+
+		if itemsDyn {
+			btn.Label(func() string { return readEntry().item.Label }).
+				Description(func() string { return readEntry().item.Description })
 			if o.IconOnly {
-				btn.Tooltip(item.Label)
-				if item.Icon != nil {
-					btn.Width(itemHeight).Padding(0)
-				}
+				btn.Tooltip(func() string { return readEntry().item.Label })
 			}
-			activeFill := theme.Composite(tok.Selection.Surface, tok.Surface.Base)
-			activeEdge := tok.Selection.Border
+		} else {
+			btn.Label(initEntry.item.Label).
+				Description(initEntry.item.Description)
+			if o.IconOnly {
+				btn.Tooltip(initEntry.item.Label)
+			}
+		}
+
+		itemProbe := attachDisabledProbe(btn, true, func() bool {
+			return peekItemDisabled() || groupProbe.Peek()
+		}, nil)
+		releaseBlocked := attachSelfReleaseGuard(btn, itemProbe)
+
+		btn.OnClick(func() {
+			if peekItemDisabled() || itemProbe.Peek() || groupProbe.Peek() || releaseBlocked() {
+				return
+			}
+			it := peekEntry(key).item
+			sig, ok := it.On.(*ui.Signal[bool])
+			if !ok || sig == nil {
+				return
+			}
+			next := !sig.Peek()
+			sig.Set(next)
+			btn.SetChanged()
+			if o.OnChange != nil {
+				o.OnChange(it.ID, next)
+			}
+		})
+
+		hoveredSig := ui.NewSignal(false).OwnedWrite()
+		attachHoverProbe(btn, hoveredSig.Set, nil)
+
+		btn.Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			it := readEntry().item
+			on := readToggleReader(it.On)
+			innerRadius := buttonRadius(*tok, Style{Size: o.Size})
+			padX, _, fontSize := toggleGroupMetrics(*tok, o.Size)
+			strokeElevation := tok.Traits.StrokeElevation
 			light := tok.Mode == theme.AppearanceLight
-			if strokeElevation {
-				activeFill = tok.Surface.Canvas
-				activeEdge = tok.Text.Primary
-			} else if light {
-				// Separate active items cleanly from the warm inset track and
-				// keep hover on inactive items visually distinct from active.
-				mix := float32(.24)
-				if tok.HighContrast {
-					mix = .30
-				}
-				activeFill = tok.Action.SecondaryPressed.Mix(tok.Selection.Mark, mix)
-			}
+			trackBg := tok.Surface.Inset
+
+			activeFill := toggleGroupActiveFill(*tok, tok.Native)
 			ink := tok.Text.Muted
-			enabled := !btn.IsDisabled()
-			switch {
-			case !enabled:
-				ink, activeFill, activeEdge = tok.Disabled.Text, tok.Disabled.Border, tok.Disabled.Border
-				if strokeElevation {
-					activeFill, activeEdge = tok.Disabled.Surface, tok.Disabled.Icon
-				}
-			case on:
+			if on {
 				ink = tok.Text.Primary
-				if light && !tok.HighContrast && theme.ContrastRatio(tok.Action.InlineHover, activeFill) >= theme.ContrastNormalText {
+				if light && !tok.HighContrast && theme.ContrastRatio(resolveColor(tok.Native, tok.Action.InlineHover), activeFill) >= theme.ContrastNormalText {
 					ink = tok.Action.InlineHover
 				}
 			}
-			btn.TextColor(ink)
-			focusVisible := enabled && btn.FocusVisible()
-			oledHoverBorder := false
-			if enabled {
-				btn.TabStop(false)
-				if !first.Valid() {
-					first = btn
-				}
-				if on && !firstActive.Valid() {
-					firstActive = btn
-				}
-				if btn.Focused() {
-					*lastFocused = item.ID
-				}
-				if *lastFocused == item.ID {
-					focused = btn
-				}
-				btn.Cursor(ui.CursorPointer)
-				if (btn.Hovered() || focusVisible) && !on {
-					btn.TextColor(tok.Text.Primary)
-				}
-				if !on && btn.Hovered() {
-					if strokeElevation {
-						oledHoverBorder = true
-					} else if light {
-						hoverBg := tok.Surface.Canvas
-						if hoverBg == trackBg {
-							hoverBg = tok.Surface.Raised
-						}
-						btn.Background(hoverBg)
-					} else {
-						btn.Background(tok.Action.GhostHover)
+
+			var hoverAttr, focusVisAttr s.Attr
+			if !on {
+				if strokeElevation {
+					hoverAttr = s.Hover(s.TextColor(tok.Text.Primary))
+				} else if light {
+					hoverBg := tok.Surface.Canvas
+					if hoverBg == trackBg {
+						hoverBg = tok.Surface.Raised
 					}
+					hoverAttr = s.Hover(s.Background(hoverBg), s.TextColor(tok.Text.Primary))
+				} else {
+					hoverAttr = s.Hover(s.Background(tok.Action.GhostHover), s.TextColor(tok.Text.Primary))
 				}
-			}
-			if o.OnChange != nil && enabled {
-				id := item.ID
-				ptr := item.On
-				btn.OnChange(func() {
-					o.OnChange(id, *ptr)
-				})
+				focusVisAttr = s.FocusVisible(s.TextColor(tok.Text.Primary))
+			} else {
+				hoverAttr = s.Hover(s.Background(s.Transparent))
 			}
 
-			if oledHoverBorder || focusVisible {
+			sizeAttr := s.Of(s.MinWidth(itemHeight), s.Height(itemHeight), s.Padding(0, padX))
+			if o.IconOnly && it.Icon != nil {
+				sizeAttr = s.Of(s.Width(itemHeight), s.Height(itemHeight), s.Padding(0))
+			}
+
+			return s.Of(
+				sizeAttr,
+				s.NoShrink(true),
+				s.Radius(innerRadius),
+				s.Background(s.Transparent),
+				s.BorderWidth(0),
+				s.Shadow(s.BoxShadow{}),
+				s.FontSize(fontSize),
+				s.FontWeight(s.Medium),
+				s.TextColor(ink),
+				s.Cursor(s.CursorPointer),
+				hoverAttr,
+				focusVisAttr,
+				s.Disabled(
+					s.Background(s.Transparent),
+					s.TextColor(tok.Disabled.Text),
+					s.Cursor(s.CursorDefault),
+				),
+			)
+		}))
+
+		inView := btn.InView(ui.InViewOptions{})
+		faceMotion := &toggleFaceMotion{}
+
+		computeTarget := func(trackDeps bool) toggleFaceTarget {
+			var entry toggleIndexedItem
+			var tok *theme.Tokens
+			var rtl, gDis, on, prevOn, nextOn bool
+			if trackDeps {
+				entry = readEntry()
+				tok = tokens.Get()
+				rtl = rtlReader.Get()
+				gDis = readGroupDis() || groupProbe.Get()
+				on = readToggleReader(entry.item.On)
+				prevOn = readToggleReader(entry.prevOn)
+				nextOn = readToggleReader(entry.nextOn)
+			} else {
+				entry = peekEntry(key)
+				tok = tokens.Peek()
+				rtl = rtlReader.Peek()
+				gDis = ui.Untrack(readGroupDis) || groupProbe.Peek()
+				on = peekToggleReader(entry.item.On)
+				prevOn = peekToggleReader(entry.prevOn)
+				nextOn = peekToggleReader(entry.nextOn)
+			}
+			return toggleFaceTarget{
+				prevID:      entry.prevID,
+				nextID:      entry.nextID,
+				on:          on,
+				prevOn:      prevOn,
+				nextOn:      nextOn,
+				overlapNext: nextOn && (gDis || entry.nextOk),
+				rtl:         rtl,
+				radius:      buttonRadius(*tok, Style{Size: o.Size}),
+			}
+		}
+
+		faceMotion.next = computeTarget(false)
+
+		var fill, ringOverlay ui.Element
+		btn.Children(func() {
+			fill = ui.Box().
+				Style(toggleFillStyle).
+				PassThrough(true).
+				IgnoreInput(true).
+				AccessHidden(true).
+				DimDisabled(false)
+
+			paintutil.RepaintOnWindowState(fill)
+
+			fill.Draw(func(p *ui.Painter, r ui.Rect) {
+				if !paintutil.VisibleOverlap(r, p.Visible()) {
+					return
+				}
+				tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+				native := p.Theme()
+				if native == nil {
+					native = tok.Native
+				}
+				tgt := faceMotion.next
+				tgt.radius = buttonRadius(*tok, Style{Size: o.Size})
+				itemDis := p.Disabled() || peekItemDisabled() || ui.Untrack(readGroupDis) || groupProbe.Peek()
+				settle := reduced.Peek() || !inView.Peek() || itemDis || faceMotion.needSettle
+				faceMotion.needSettle = false
+				now := p.Now()
+				faceMotion.sync(now, tgt, settle)
+				moving := faceMotion.advance(now)
+				if faceMotion.curOpacity > .001 {
+					box, radii := faceMotion.geometry(r)
+					joinLeft := faceMotion.target.on && ((faceMotion.target.prevOn && !faceMotion.target.rtl) || (faceMotion.target.nextOn && faceMotion.target.rtl))
+					joinRight := faceMotion.target.on && ((faceMotion.target.nextOn && !faceMotion.target.rtl) || (faceMotion.target.prevOn && faceMotion.target.rtl))
+
+					strokeElevation := tok.Traits.StrokeElevation
+					trackBg := resolveColor(native, tok.Surface.Inset)
+					if p.Disabled() && (ui.Untrack(readGroupDis) || groupProbe.Peek()) {
+						trackBg = resolveColor(native, tok.Disabled.Surface)
+					}
+					activeFill := toggleGroupActiveFill(*tok, native)
+					activeEdge := resolveColor(native, tok.Selection.Border)
+					if strokeElevation {
+						activeEdge = resolveColor(native, tok.Text.Primary)
+					}
+					if p.Disabled() {
+						activeFill, activeEdge = resolveColor(native, tok.Disabled.Border), resolveColor(native, tok.Disabled.Border)
+						if strokeElevation {
+							activeFill, activeEdge = resolveColor(native, tok.Disabled.Surface), resolveColor(native, tok.Disabled.Icon)
+						}
+					}
+					paintToggleCapsule(p, box, radii, trackBg, activeFill, activeEdge, faceMotion.curOpacity, joinLeft, joinRight)
+				}
+				if moving && !itemDis && paintutil.PaintActive(c, r, p.Visible()) {
+					motion.RequestFrame(p, pace.Peek())
+				}
+			})
+
+			content := ui.Row().Style(
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					_, contentGap, _ := toggleGroupMetrics(*tok, o.Size)
+					it := readEntry().item
+					var pressAttr s.Attr
+					if !reduced.Get() && !readItemDisabled() && !itemProbe.Get() {
+						pressScale := float32(.965)
+						if o.IconOnly && it.Icon != nil {
+							pressScale = .93
+						}
+						pressAttr = s.GroupPressed(s.Scale(pressScale))
+					}
+					return s.Of(
+						s.ZIndex(1),
+						s.Gap(contentGap),
+						s.Align(s.Center),
+						s.Justify(s.Center),
+						pressAttr,
+					)
+				}),
+			).AccessHidden(true)
+
+			content.Children(func() {
+				if itemsDyn {
+					ui.Icon(func() *ui.SVG { return readEntry().item.Icon }).
+						Style(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true)).
+						AccessHidden(true).
+						Hidden(func() bool { return readEntry().item.Icon == nil })
+					ui.Text(func() string { return readEntry().item.Label }).
+						Style(s.SingleLine(true)).
+						AccessHidden(true).
+						Hidden(func() bool { return o.IconOnly && readEntry().item.Icon != nil })
+				} else {
+					if initEntry.item.Icon != nil {
+						ui.Icon(initEntry.item.Icon).
+							Style(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true)).
+							AccessHidden(true)
+					}
+					if !o.IconOnly || initEntry.item.Icon == nil {
+						ui.Text(initEntry.item.Label).Style(s.SingleLine(true)).AccessHidden(true)
+					}
+				}
+			})
+
+			ringOverlay = ui.Box().
+				Style(toggleRingOverlayStyle).
+				PassThrough(true).
+				IgnoreInput(true).
+				AccessHidden(true).
+				DimDisabled(false)
+
+			ringOverlay.Draw(func(p *ui.Painter, r ui.Rect) {
+				if p.Disabled() || !paintutil.VisibleOverlap(r, p.Visible()) {
+					return
+				}
+				tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+				tgt := faceMotion.next
+				on := tgt.on
+				focusVisible := ui.Untrack(btn.FocusVisible)
+				oledHoverBorder := tok.Traits.StrokeElevation && !on && hoveredSig.Peek()
+				if !oledHoverBorder && !focusVisible {
+					return
+				}
+				innerRadius := buttonRadius(*tok, Style{Size: o.Size})
+				if oledHoverBorder {
+					p.Border(r, tok.Action.GhostBorderHover, theme.BorderWidthBase, innerRadius)
+				}
+				if !focusVisible {
+					return
+				}
 				joinedRun := on && (tgt.prevOn || tgt.nextOn)
-				focusColor := tok.Focus.Ring
-				if on && !strokeElevation && theme.ContrastRatio(focusColor, activeFill) < theme.ContrastNonText &&
-					theme.ContrastRatio(tok.Text.Primary, activeFill) >= theme.ContrastNonText {
-					focusColor = tok.Text.Primary
+				native := p.Theme()
+				if native == nil {
+					native = tok.Native
+				}
+				activeFill := toggleGroupActiveFill(*tok, native)
+				focusColor := resolveColor(native, tok.Focus.Ring)
+				textPrimary := resolveColor(native, tok.Text.Primary)
+				if on && !tok.Traits.StrokeElevation && theme.ContrastRatio(focusColor, activeFill) < theme.ContrastNonText &&
+					theme.ContrastRatio(textPrimary, activeFill) >= theme.ContrastNonText {
+					focusColor = textPrimary
 				}
 				focusWidth := tok.Focus.Width
 				if focusWidth <= 0 {
 					focusWidth = theme.BorderWidthStrong
 				}
+				if joinedRun && !tok.Traits.StrokeElevation {
+					barW := max(float32(12), min(r.W-12, 24))
+					p.Fill(ui.Rect{
+						X: r.X + (r.W-barW)/2,
+						Y: r.Y + r.H - 3.5,
+						W: barW,
+						H: focusWidth,
+					}, focusColor, 1)
+					return
+				}
 				ringRadius := theme.NestedRadius(innerRadius, 1)
-				hoverBorder := tok.Action.GhostBorderHover
-				btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					if oledHoverBorder {
-						p.Stroke(r, hoverBorder, innerRadius, theme.BorderWidthBase)
-					}
-					if !focusVisible {
-						return
-					}
-					if joinedRun && !strokeElevation {
-						barW := max(float32(12), min(r.W-12, 24))
-						p.Fill(ui.Rect{
-							X: r.X + (r.W-barW)/2,
-							Y: r.Y + r.H - 3.5,
-							W: barW,
-							H: focusWidth,
-						}, focusColor, 1)
-						return
-					}
-					p.Stroke(ui.Rect{
-						X: r.X + 1.5,
-						Y: r.Y + 1.5,
-						W: max(float32(0), r.W-3),
-						H: max(float32(0), r.H-3),
-					}, focusColor, ringRadius, focusWidth)
-				})
-			}
-
-			pressed := enabled && btn.Pressed()
-			settle := reduced || !btn.InView()
-
-			btn.Children(func() {
-				c.Key("fill")
-				fill := ui.Box(c).Absolute().Top(0).Bottom(0).Start(0).End(0).
-					ZIndex(-1).
-					AccessHidden(true).
-					HitTest(toggleGroupNoHitTest)
-
-				faceMotion := ui.Local(fill, "mila-tg-face", func() toggleFaceMotion {
-					return toggleFaceMotion{}
-				})
-				faceMotion.next = tgt
-				var pace motion.FramePace
-				if !settle && (faceMotion.moving || (faceMotion.inited && faceMotion.target != tgt)) {
-					pace = motion.PaceOf(c, motion.CadenceInteractive)
-				}
-
-				fill.Draw(func(p *ui.Painter, r ui.Rect) {
-					if !paintutil.VisibleOverlap(r, p.Visible()) {
-						return
-					}
-					now := p.Now()
-					// Only a painted target can start motion. Discarded input
-					// passes and hidden builds do not advance the face.
-					faceMotion.sync(now, faceMotion.next, settle)
-					moving := faceMotion.advance(now)
-					if faceMotion.curOpacity > .001 {
-						box, radii := faceMotion.geometry(r)
-						joinLeft := faceMotion.target.on && ((faceMotion.target.prevOn && !faceMotion.target.rtl) || (faceMotion.target.nextOn && faceMotion.target.rtl))
-						joinRight := faceMotion.target.on && ((faceMotion.target.nextOn && !faceMotion.target.rtl) || (faceMotion.target.prevOn && faceMotion.target.rtl))
-						paintToggleCapsule(p, box, radii, trackBg, activeFill, activeEdge, faceMotion.curOpacity, joinLeft, joinRight)
-					}
-					if moving && paintutil.PaintActive(c, r, p.Visible()) {
-						motion.RequestFrame(p, pace)
-					}
-				})
-
-				c.Key("content")
-				content := ui.Row(c).ZIndex(1).Gap(contentGap).Center().AccessHidden(true)
-				if pressed && !reduced {
-					pressScale := float32(.965)
-					if o.IconOnly && item.Icon != nil {
-						pressScale = .93
-					}
-					content.Scale(pressScale, pressScale)
-				}
-				content.Children(func() {
-					if item.Icon != nil {
-						ui.Icon(c, item.Icon).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
-					}
-					if !o.IconOnly || item.Icon == nil {
-						ui.Text(c, item.Label).SingleLine()
-					}
-				})
+				p.Border(ui.Rect{
+					X: r.X + 1.5,
+					Y: r.Y + 1.5,
+					W: max(float32(0), r.W-3),
+					H: max(float32(0), r.H-3),
+				}, focusColor, focusWidth, ringRadius)
 			})
+		})
+
+		type itemWatchSnap struct {
+			tok        *theme.Tokens
+			tgt        toggleFaceTarget
+			reduced    bool
+			inView     bool
+			hovered    bool
+			focusVis   bool
+			disabled   bool
+			groupDis   bool
+			strokeElev bool
 		}
-		// The native group keeps arrow navigation over all its enabled
-		// members. Give it one Tab entry, including the active fallback
-		// that MyGo otherwise reserves for radios and tabs.
-		switch {
-		case focused.Valid():
-			focused.TabStop(true)
-		case firstActive.Valid():
-			firstActive.TabStop(true)
-		case first.Valid():
-			first.TabStop(true)
+		watchInit := false
+		ui.Watch(func() itemWatchSnap {
+			tok := tokens.Get()
+			return itemWatchSnap{
+				tok:        tok,
+				tgt:        computeTarget(true),
+				reduced:    reduced.Get(),
+				inView:     inView.Get(),
+				hovered:    hoveredSig.Get(),
+				focusVis:   btn.FocusVisible(),
+				disabled:   readItemDisabled() || itemProbe.Get(),
+				groupDis:   readGroupDis() || groupProbe.Get(),
+				strokeElev: tok.Traits.StrokeElevation,
+			}
+		}, func(next, prev itemWatchSnap) {
+			faceMotion.next = next.tgt
+			if !watchInit {
+				watchInit = true
+				return
+			}
+			if !next.inView || next.disabled || next.groupDis {
+				faceMotion.needSettle = true
+				faceMotion.moving = false
+			}
+			inViewNeedsRepaint := next.inView != prev.inView && (faceMotion.moving || faceMotion.needSettle || (faceMotion.inited && next.tgt != faceMotion.target))
+			if fill.Valid() && (next.tok != prev.tok || next.tgt != prev.tgt || next.reduced != prev.reduced || inViewNeedsRepaint || next.disabled != prev.disabled || next.groupDis != prev.groupDis || next.strokeElev != prev.strokeElev) {
+				fill.Repaint()
+			}
+			if ringOverlay.Valid() && (next.tok != prev.tok || next.hovered != prev.hovered || next.focusVis != prev.focusVis || next.tgt != prev.tgt || next.disabled != prev.disabled || next.strokeElev != prev.strokeElev) {
+				ringOverlay.Repaint()
+			}
+		})
+	}
+
+	group.Children(func() {
+		if itemsDyn {
+			ui.For(func() []string { return indexMemo.Get().keys }, func(key string) string { return key }, func(key string) {
+				renderItem(key)
+			})
+		} else {
+			for _, key := range staticIndex.keys {
+				renderItem(key)
+			}
 		}
 	})
+
 	return group
+}
+
+func toggleGroupActiveFill(tok theme.Tokens, native *ui.Theme) s.Color {
+	if native == nil {
+		native = tok.Native
+	}
+	if tok.Traits.StrokeElevation {
+		return resolveColor(native, tok.Surface.Canvas)
+	}
+	if tok.Mode == theme.AppearanceLight {
+		// Separate active items cleanly from the warm inset track and
+		// keep hover on inactive items visually distinct from active.
+		mix := float32(.24)
+		if tok.HighContrast {
+			mix = .30
+		}
+		return resolveColor(native, tok.Action.SecondaryPressed).Mix(resolveColor(native, tok.Selection.Mark), mix)
+	}
+	return theme.Composite(resolveColor(native, tok.Selection.Surface), resolveColor(native, tok.Surface.Base))
 }
 
 type toggleFaceTarget struct {
@@ -328,11 +645,12 @@ type toggleFaceTarget struct {
 }
 
 type toggleFaceMotion struct {
-	inited  bool
-	moving  bool
-	target  toggleFaceTarget
-	next    toggleFaceTarget
-	startAt time.Time
+	inited     bool
+	moving     bool
+	needSettle bool
+	target     toggleFaceTarget
+	next       toggleFaceTarget
+	startAt    time.Time
 
 	fromOpacity, curOpacity, toOpacity float32
 	fromScaleX, curScaleX, toScaleX    float32
@@ -524,10 +842,6 @@ func toggleAbs(x float32) float32 {
 	return x
 }
 
-func toggleItemActive(item ToggleItem) bool {
-	return item.On != nil && *item.On
-}
-
 func toggleGroupMetrics(tok theme.Tokens, size Size) (padX, gap, fontSize float32) {
 	switch size {
 	case Mini:
@@ -543,7 +857,7 @@ func toggleGroupMetrics(tok theme.Tokens, size Size) (padX, gap, fontSize float3
 	}
 }
 
-func paintToggleCapsule(p *ui.Painter, box ui.Rect, radii [4]float32, trackBg, fill, edge ui.Color, opacity float32, joinLeft, joinRight bool) {
+func paintToggleCapsule(p *ui.Painter, box ui.Rect, radii [4]float32, trackBg, fill, edge s.Color, opacity float32, joinLeft, joinRight bool) {
 	if box.W <= 0 || box.H <= 0 {
 		return
 	}
@@ -574,5 +888,3 @@ func paintToggleCapsule(p *ui.Painter, box ui.Rect, radii [4]float32, trackBg, f
 	interior := trackBg.Mix(fill, opacity)
 	p.FillRadii(inner, innerRadii, interior)
 }
-
-func toggleGroupNoHitTest(float32, float32, ui.Rect) bool { return false }

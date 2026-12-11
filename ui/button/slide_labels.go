@@ -3,138 +3,209 @@ package button
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func resolveSlideLabels(c *ui.Context, o SlideConfirmOptions, keyMode bool) (armedLabel, confirmedLabel, busyLabel string) {
+func resolveSlideLabels(loc string, o SlideConfirmOptions, keyMode bool) (armedLabel, confirmedLabel, busyLabel string) {
 	if keyMode {
-		armedLabel = o.KeyArmedLabel
+		if o.KeyArmedLabelFunc != nil {
+			armedLabel = o.KeyArmedLabelFunc()
+		} else {
+			armedLabel = o.KeyArmedLabel
+		}
 		if armedLabel == "" {
-			armedLabel = i18n.Text(c, "slideConfirmKeyArmed", nil)
+			armedLabel = i18n.TextFor(loc, "slideConfirmKeyArmed", nil)
 		}
 	} else {
-		armedLabel = o.ArmedLabel
+		if o.ArmedLabelFunc != nil {
+			armedLabel = o.ArmedLabelFunc()
+		} else {
+			armedLabel = o.ArmedLabel
+		}
 		if armedLabel == "" {
-			armedLabel = i18n.Text(c, "slideConfirmArmed", nil)
+			armedLabel = i18n.TextFor(loc, "slideConfirmArmed", nil)
 		}
 	}
-	confirmedLabel = o.ConfirmedLabel
-	if confirmedLabel == "" {
-		confirmedLabel = i18n.Text(c, "slideConfirmConfirmed", nil)
+	if o.ConfirmedLabelFunc != nil {
+		confirmedLabel = o.ConfirmedLabelFunc()
+	} else {
+		confirmedLabel = o.ConfirmedLabel
 	}
-	busyLabel = o.BusyLabel
+	if confirmedLabel == "" {
+		confirmedLabel = i18n.TextFor(loc, "slideConfirmConfirmed", nil)
+	}
+	if o.BusyLabelFunc != nil {
+		busyLabel = o.BusyLabelFunc()
+	} else {
+		busyLabel = o.BusyLabel
+	}
 	if busyLabel == "" {
-		busyLabel = i18n.Text(c, "slideConfirmBusy", nil)
+		busyLabel = i18n.TextFor(loc, "slideConfirmBusy", nil)
 	}
 	return armedLabel, confirmedLabel, busyLabel
 }
 
-func configureSlideAccessAndLabels(
-	c *ui.Context,
-	track ui.Element,
-	tok theme.Tokens,
-	pal slidePalette,
-	label string,
-	o SlideConfirmOptions,
-	frame slideMotionFrame,
-	h float32,
-	rtl, done, reduced, keyMode bool,
-) {
-	armedLabel, confirmedLabel, busyLabel := resolveSlideLabels(c, o, keyMode)
+func configureSlideAccessAndLabels(ctrl *slideController, readLabel func() string) {
+	c := ctrl.c
+	o := ctrl.o
+	track := ctrl.track
+	st := ctrl.st
 
-	accessLabel := label
-	if o.Busy {
-		accessLabel = busyLabel
-	} else if done {
-		accessLabel = confirmedLabel
+	labelsMemo := ui.NewMemo(func() [3]string {
+		loc := i18n.ResolveLocaleIn(c)
+		a, cf, b := resolveSlideLabels(loc, o, st.keyModeSig.Get())
+		return [3]string{a, cf, b}
+	})
+
+	accessLabel := func() string {
+		lbls := labelsMemo.Get()
+		if ctrl.readBusy() {
+			return lbls[2]
+		}
+		if ctrl.readDone() {
+			return lbls[1]
+		}
+		return readLabel()
 	}
-	pct := math.Round(float64(frame.rawProgress) * 100)
-	track.Role(ui.RoleSlider).
-		Range(0, 100, pct).
-		Step(float64(slideKeyboardStep * 100)).
+
+	track.Range(0, 100, func() float64 {
+		return math.Round(float64(ctrl.rawProgress()) * 100)
+	}).Step(float64(slideKeyboardStep * 100)).
 		Label(accessLabel).
-		Description(i18n.Text(c, "slideConfirmHint", nil))
+		Description(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "slideConfirmHint", nil)
+		})
 
 	// Text corridor padding keeps resting text optically centered between the
 	// home puck and destination lock receiver, and active/confirmed text cleanly
 	// centered in the filled wake without colliding with the docked puck.
-	_, nominalThumbW, _, _ := slideThumbMetrics(slideDefaultWidth, h)
+	_, nominalThumbW, _, _ := slideThumbMetrics(slideDefaultWidth, ctrl.h)
 	corridorPad := slideTrackPad + nominalThumbW + 12
 	restEndPad := float32(46)
 	activeStartPad := float32(18)
 
-	restAlpha := float32(1)
-	restShift := float32(0)
-	if done || o.Busy {
-		restAlpha = 0
-	} else if reduced {
-		if frame.armed {
-			restAlpha = 0
+	restAlpha := func() float32 {
+		if ctrl.readDone() || ctrl.readBusy() {
+			return 0
 		}
-	} else {
-		fade := min(max((frame.visualProgress-0.02)/0.22, 0), 1)
-		restAlpha = 1 - fade*fade*(3-2*fade)
+		if ctrl.reduced.Get() {
+			if st.armedSig.Get() {
+				return 0
+			}
+			return 1
+		}
+		fade := min(max((st.visualAnim.Get()-0.02)/0.22, 0), 1)
+		return 1 - fade*fade*(3-2*fade)
+	}
+
+	restPose := func() s.Transform {
+		if ctrl.readDone() || ctrl.readBusy() || ctrl.reduced.Get() {
+			return s.Transform{}
+		}
+		fade := min(max((st.visualAnim.Get()-0.02)/0.22, 0), 1)
+		if fade == 0 {
+			return s.Transform{}
+		}
 		dir := float32(1)
-		if rtl {
+		if ctrl.rtlReader.Get() {
 			dir = -1
 		}
-		restShift = dir * fade * 8
+		return s.Transform{X: dir * fade * 8}
 	}
 
-	activeText := armedLabel
-	if o.Busy {
-		activeText = busyLabel
-	} else if done {
-		activeText = confirmedLabel
-	}
-	activeAlpha := float32(0)
-	if o.Busy || done {
-		activeAlpha = 1
-	} else if frame.armed {
-		if reduced {
-			activeAlpha = 1
-		} else {
-			// Reveal armed label once the puck has cleared the active text corridor.
-			clearT := min(max((frame.visualProgress-0.78)/0.18, 0), 1)
-			activeAlpha = max(frame.armedBlend*clearT, 0.01)
+	activeAlpha := func() float32 {
+		if ctrl.readBusy() || ctrl.readDone() {
+			return 1
 		}
+		if !st.armedSig.Get() {
+			return 0
+		}
+		if ctrl.reduced.Get() {
+			return 1
+		}
+		clearT := min(max((st.visualAnim.Get()-0.78)/0.18, 0), 1)
+		return max(st.armedAnim.Get()*clearT, 0.01)
 	}
 
-	fontSize := tok.Typography.Body
-	if o.Size == Small || o.Size == Compact || o.Size == Mini {
-		fontSize = tok.Typography.Label
+	activeText := func() string {
+		lbls := labelsMemo.Get()
+		if ctrl.readBusy() {
+			return lbls[2]
+		}
+		if ctrl.readDone() {
+			return lbls[1]
+		}
+		return lbls[0]
+	}
+
+	readFontSize := func() float32 {
+		tok := ctrl.tokens.Get()
+		if o.Size == Small || o.Size == Compact || o.Size == Mini {
+			return tok.Typography.Label
+		}
+		return tok.Typography.Body
+	}
+
+	readPalette := func() slidePalette {
+		tok := ctrl.tokens.Get()
+		dis := ctrl.readDisabled()
+		done := ctrl.readDone() && !ctrl.readBusy()
+		return resolveSlidePalette(*tok, tok.Native, ctrl.readVariant(), dis, done)
 	}
 
 	track.Children(func() {
-		ui.Grid(c).Columns(1).Fill().MinWidth(0).
-			PassThrough().IgnoreInput(true).Unselectable().AccessHidden(true).
-			Children(func() {
-				restRow := ui.Row(c).ColumnStart(1).RowStart(1).Fill().MinWidth(0).
-					PaddingStart(corridorPad).PaddingEnd(restEndPad).
-					AlignItems(ui.Center).Justify(ui.Center).
-					Opacity(restAlpha)
-				if restShift != 0 {
-					restRow.Translate(restShift, 0)
-				}
-				restRow.Children(func() {
-					ui.Text(c, label).FontSize(fontSize).FontWeight(600).
-						TextColor(pal.restText).MinWidth(0).SingleLine().Ellipsis("…").
-						AccessHidden(true)
-				})
-
-				if activeAlpha > 0.005 {
-					ui.Row(c).ColumnStart(1).RowStart(1).Fill().MinWidth(0).
-						PaddingStart(activeStartPad).PaddingEnd(corridorPad).
-						AlignItems(ui.Center).Justify(ui.Center).
-						Opacity(activeAlpha).
-						Children(func() {
-							ui.Text(c, activeText).FontSize(fontSize).FontWeight(600).
-								TextColor(pal.activeText).MinWidth(0).SingleLine().Ellipsis("…").
-								AccessHidden(true)
-						})
-				}
+		ui.Box().Style(
+			s.Position(s.Absolute),
+			s.Insets(0),
+			s.ZIndex(0),
+			s.MinWidth(0),
+		).PassThrough(true).IgnoreInput(true).Unselectable().AccessHidden(true).Children(func() {
+			ui.Row().Style(
+				s.Position(s.Absolute),
+				s.Insets(0),
+				s.MinWidth(0),
+				s.PaddingStart(corridorPad),
+				s.PaddingEnd(restEndPad),
+				s.Align(s.Center),
+				s.Justify(s.Center),
+				ui.LiveOpacity(restAlpha),
+				ui.LivePose(restPose),
+			).Hidden(func() bool {
+				return ctrl.readDone() || ctrl.readBusy()
+			}).Children(func() {
+				ui.Text(readLabel).Style(
+					s.FontSize(readFontSize),
+					s.FontWeight(s.Semibold),
+					s.TextColor(func() s.Color { return readPalette().restText }),
+					s.MinWidth(0),
+					s.SingleLine(true),
+					s.Ellipsis("…"),
+				).AccessHidden(true)
 			})
+
+			ui.Row().Style(
+				s.Position(s.Absolute),
+				s.Insets(0),
+				s.MinWidth(0),
+				s.PaddingStart(activeStartPad),
+				s.PaddingEnd(corridorPad),
+				s.Align(s.Center),
+				s.Justify(s.Center),
+				ui.LiveOpacity(activeAlpha),
+			).Hidden(func() bool {
+				return !ctrl.readBusy() && !ctrl.readDone() && !st.armedSig.Get()
+			}).Children(func() {
+				ui.Text(activeText).Style(
+					s.FontSize(readFontSize),
+					s.FontWeight(s.Semibold),
+					s.TextColor(func() s.Color { return readPalette().activeText }),
+					s.MinWidth(0),
+					s.SingleLine(true),
+					s.Ellipsis("…"),
+				).AccessHidden(true)
+			})
+		})
 	})
 }

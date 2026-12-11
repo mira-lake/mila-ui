@@ -3,7 +3,9 @@ package button_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -11,32 +13,39 @@ import (
 
 func TestButtonCustomContentPreservesLabelAndClick(t *testing.T) {
 	clicks := 0
-	busy := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		tok := theme.TokensOf(c)
-		button.Button(c.Key("custom-trigger"), "Toggle viewer.go", button.Options{
+	busy := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		tokens := theme.TokensOf()
+		button.Button("Toggle viewer.go", button.Options{
 			Style: button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Compact,
-				Busy:         busy,
+				BusyFunc:     busy.Get,
 				ReduceMotion: true,
 			},
 			Icon:     icons.File(), // replaced when Content is non-nil
 			Progress: true,
 			Content: func() {
-				ui.Icon(c, icons.ChevronDown()).Size(12, 12).AccessHidden(true)
-				ui.Text(c, "viewer.go").FontSize(tok.Typography.Caption).FontWeight(500).SingleLine()
-				ui.Text(c, "ui/diffviewer").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
+				ui.Icon(icons.ChevronDown()).Style(s.Width(12), s.Height(12)).AccessHidden(true)
+				ui.Text("viewer.go").Style(
+					s.SingleLine(true),
+					s.FontWeight(500),
+					s.Dynamic(func() s.Attr { return s.FontSize(tokens.Get().Typography.Caption) }),
+				)
+				ui.Text("ui/diffviewer").Style(
+					s.SingleLine(true),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+					}),
+				)
 			},
 		}).OnClick(func() {
 			clicks++
 		})
-	}, 320, 80)
+	}, testkit.WithSize(320, 80), testkit.WithMode(theme.AppearanceLight))
 
-	btn, ok := tt.AccessByRole(ui.RoleButton, "Toggle viewer.go")
-	if !ok {
-		t.Fatal("expected accessible button label to match caller label")
-	}
+	btn := tt.MustAccessByRole(ui.RoleButton, "Toggle viewer.go")
 	if !tt.HasText("viewer.go") || !tt.HasText("ui/diffviewer") {
 		t.Fatalf("expected custom content children rendered, got texts: %v", tt.Texts())
 	}
@@ -45,14 +54,14 @@ func TestButtonCustomContentPreservesLabelAndClick(t *testing.T) {
 			t.Fatalf("default text child should not render when Options.Content is provided: %+v", a)
 		}
 	}
-	tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	tt.Frame()
 	if clicks != 1 {
 		t.Fatalf("clicks = %d, want 1", clicks)
 	}
 
 	// Busy + Progress keeps custom content and paints outline cleanly.
-	busy = true
+	busy.Set(true)
 	tt.Frame()
 	_ = tt.Image()
 	if !tt.HasText("viewer.go") {

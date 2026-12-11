@@ -5,18 +5,20 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // A distant timer lets the observer count retained paints without waking the
-// window during a sample. FramePending alone does not report Painter.After.
-func observeButtonPaints(c *ui.Context, count *int) {
-	ui.Box(c).Absolute().Size(1, 1).Draw(func(p *ui.Painter, _ ui.Rect) {
+// window during a sample. FrameRequested alone does not report Painter.RepaintAfter.
+func observeButtonPaints(count *int) {
+	ui.Box().Style(s.Position(s.Absolute), s.Width(1), s.Height(1)).Draw(func(p *ui.Painter, _ ui.Rect) {
 		*count++
-		p.After(time.Hour)
+		p.RepaintAfter(time.Hour)
 	})
 }
 
@@ -24,63 +26,66 @@ func TestButtonMotionStopsAndResumes(t *testing.T) {
 	for _, kind := range []string{"loading", "icon", "progress", "toggle", "mode", "menu", "pixel", "summary glyph", "summary field", "retry field", "slide", "send", "undo committing"} {
 		t.Run(kind, func(t *testing.T) {
 			const clipW = 160
-			var explicit, ancestor, lateParent, chained, confirmed bool
-			var selected, open bool
-			var offset float32
+			explicit := ui.NewSignal(false)
+			ancestor := ui.NewSignal(false)
+			lateParent := ui.NewSignal(false)
+			chained := ui.NewSignal(false)
+			confirmed := ui.NewSignal(false)
+			selected := ui.NewSignal(false)
+			open := ui.NewSignal(false)
+			offset := ui.NewSignal[float32](0)
 			var undo button.UndoButtonState
 			paints := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.ScrollHorizontal(c).Size(clipW, 64).Scrollbars(false).Children(func() {
-					parent := ui.Box(c).Absolute().Left(offset).Size(clipW, 64).Disabled(ancestor)
+			tt := testkit.New(t, func() {
+				ui.Box().Style(s.Width(clipW), s.Height(64), s.Overflow(s.ScrollX)).Scrollbars(false).Children(func() {
+					parent := ui.Box().Style(
+						s.Position(s.Absolute),
+						s.Width(clipW),
+						s.Height(64),
+						s.Dynamic(func() s.Attr { return s.Left(offset.Get()) }),
+					).Disabled(func() bool { return ancestor.Get() || lateParent.Get() })
 					parent.Children(func() {
-						style := button.Style{Busy: true, Disabled: explicit}
+						style := button.Style{Busy: true, DisabledFunc: explicit.Get}
 						var b ui.Element
 						switch kind {
 						case "loading":
-							b = button.LoadingButton(c, "Load", button.Options{Style: style})
+							b = button.LoadingButton("Load", button.Options{Style: style})
 						case "icon":
-							b = button.IconButton(c, "Load", icons.Download(), style)
+							b = button.IconButton("Load", icons.Download(), style)
 						case "progress":
-							b = button.Button(c, "Load", button.Options{Style: style, Progress: true})
+							b = button.Button("Load", button.Options{Style: style, Progress: true})
 						case "toggle":
-							b = button.ToggleButton(c, &selected, "Load", button.Options{Style: style, Progress: true})
+							b = button.ToggleButton(selected, "Load", button.Options{Style: style, Progress: true})
 						case "mode":
-							b = button.ModeButton(c, &selected, button.ButtonMode{Label: "Load", Icon: icons.Download()}, button.ButtonMode{Label: "Save"}, style)
+							b = button.ModeButton(selected, button.ButtonMode{Label: "Load", Icon: icons.Download()}, button.ButtonMode{Label: "Save"}, style)
 						case "menu":
-							b = button.MenuButton(c, &open, "Load", button.Options{Style: style, Progress: true}).Trigger
+							b = button.MenuButton(open, "Load", button.Options{Style: style, Progress: true}).Trigger
 						case "pixel", "summary glyph":
-							b = button.PixelButton(c, "Load", button.PixelButtonOptions{Style: style, SummaryGlyph: kind == "summary glyph"})
+							b = button.PixelButton("Load", button.PixelButtonOptions{Style: style, SummaryGlyph: kind == "summary glyph"})
 						case "summary field", "retry field":
-							b = ui.Button(c, "Load").Disabled(explicit)
+							b = ui.Button("Load").Disabled(explicit)
 							if kind == "summary field" {
-								button.SummaryField(c, b, true)
+								button.SummaryField(b, true)
 							} else {
-								button.RetryField(c, b)
+								button.RetryField(b)
 							}
 						case "slide":
-							b = button.SlideConfirm(c, &confirmed, "Load", button.SlideConfirmOptions{Busy: true, Disabled: explicit})
+							b = button.SlideConfirm(confirmed, "Load", button.SlideConfirmOptions{Busy: true, DisabledFunc: explicit.Get})
 						case "send":
-							b = button.SendButton(c, button.SendButtonOptions{Status: button.SendSubmitting, Disabled: explicit})
+							b = button.SendButton(button.SendButtonOptions{Status: button.SendSubmitting, DisabledFunc: explicit.Get})
 						case "undo committing":
-							b = button.UndoButton(c, &undo, "Archive", button.UndoButtonOptions{
-								Duration: time.Millisecond, Style: button.Style{Disabled: explicit}, OnCommit: func(uint64) {},
+							b = button.UndoButton(&undo, "Archive", button.UndoButtonOptions{
+								Duration: time.Millisecond, Style: button.Style{DisabledFunc: explicit.Get}, OnCommit: func(uint64) {},
 							})
 						}
-						if chained {
-							b.Disabled(true)
-						}
+						b.Disabled(func() bool { return explicit.Get() || chained.Get() })
 					})
-					if lateParent {
-						parent.Disabled(true)
-					}
 				})
-				observeButtonPaints(c, &paints)
-			}, clipW+64, 80)
+				observeButtonPaints(&paints)
+			}, testkit.WithSize(clipW+64, 80))
 			if kind == "undo committing" {
-				if err := tt.Click("Archive"); err != nil {
-					t.Fatal(err)
-				}
-				tt.Move(clipW+48, 72)
+				tt.MustClick("Archive")
+				tt.MoveTo(ui.Point{X: clipW + 48, Y: 72})
 			}
 			tt.Advance(time.Second)
 			moving := func(t *testing.T) {
@@ -103,23 +108,28 @@ func TestButtonMotionStopsAndResumes(t *testing.T) {
 					case "hidden":
 						tt.SetWindowHidden(true)
 					case "clip margin":
-						offset = clipW + 2
+						offset.Set(clipW + 2)
 					case "explicit":
-						explicit = true
+						explicit.Set(true)
 					case "ancestor":
-						ancestor = true
+						ancestor.Set(true)
 					case "late parent":
-						lateParent = true
+						lateParent.Set(true)
 					case "chained":
-						chained = true
+						chained.Set(true)
 					}
+					tt.Frame()
 					tt.Frame()
 					count := paints
 					tt.Advance(4 * time.Second)
-					if tt.FramePending() || paints != count {
-						t.Errorf("paused: pending=%t extra paints=%d", tt.FramePending(), paints-count)
+					if tt.FrameRequested() || paints != count {
+						t.Errorf("paused: frameRequested=%t extra paints=%d", tt.FrameRequested(), paints-count)
 					}
-					offset, explicit, ancestor, lateParent, chained = 0, false, false, false, false
+					offset.Set(0)
+					explicit.Set(false)
+					ancestor.Set(false)
+					lateParent.Set(false)
+					chained.Set(false)
 					tt.SetWindowActive(true)
 					tt.SetWindowHidden(false)
 					tt.Frame()
@@ -131,29 +141,30 @@ func TestButtonMotionStopsAndResumes(t *testing.T) {
 }
 
 func TestSlideBusyOrbitalClippedWithinTrack(t *testing.T) {
-	var confirmed bool
-	var left float32
-	paints := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.ScrollHorizontal(c).Size(180, 64).Scrollbars(false).Children(func() {
-			button.SlideConfirm(c, &confirmed, "Confirm", button.SlideConfirmOptions{Busy: true}).
-				Absolute().Left(left).Width(160)
+	confirmed := ui.NewSignal(false)
+	left := ui.NewSignal[float32](0)
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Width(180), s.Height(64), s.Overflow(s.ScrollX)).Scrollbars(false).Children(func() {
+			button.SlideConfirm(confirmed, "Confirm", button.SlideConfirmOptions{Busy: true}).
+				Style(s.Position(s.Absolute), s.Width(160), s.Dynamic(func() s.Attr { return s.Left(left.Get()) }))
 		})
-		observeButtonPaints(c, &paints)
-	}, 240, 80)
+	}, testkit.WithSize(240, 80))
 	tt.Advance(time.Second)
-	left = 100
+	left.Set(100)
 	tt.Frame()
-	count := paints
+	tt.Advance(50 * time.Millisecond)
+	painted := tt.Stats().Painted
+	clippedSnap := bytes.Clone(tt.Image().Pix)
 	tt.Advance(time.Second)
-	if tt.FramePending() || paints != count {
-		t.Fatalf("clipped orbital: pending=%t extra paints=%d", tt.FramePending(), paints-count)
+	if tt.FrameRequested() || tt.Timers() > 0 || tt.Stats().Painted != painted || !bytes.Equal(clippedSnap, tt.Image().Pix) {
+		t.Fatalf("clipped orbital: frameRequested=%t timers=%d extra paints=%d", tt.FrameRequested(), tt.Timers(), tt.Stats().Painted-painted)
 	}
-	left = 0
+	left.Set(0)
 	tt.Frame()
-	count = paints
+	painted = tt.Stats().Painted
+	visibleSnap := bytes.Clone(tt.Image().Pix)
 	tt.Advance(time.Second)
-	if paints == count {
+	if tt.Stats().Painted == painted || bytes.Equal(visibleSnap, tt.Image().Pix) {
 		t.Fatal("visible orbital did not resume")
 	}
 }
@@ -161,26 +172,23 @@ func TestSlideBusyOrbitalClippedWithinTrack(t *testing.T) {
 func TestLoadingOutlineUsesDisabledInk(t *testing.T) {
 	for _, source := range []string{"explicit", "ancestor", "chained"} {
 		t.Run(source, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				parent := ui.Box(c).Padding(4).DimDisabled(false)
+			tt := testkit.New(t, func() {
+				parent := ui.Box().Style(s.Padding(4)).DimDisabled(false)
+				if source == "ancestor" {
+					parent.Disabled(true)
+				}
 				parent.Children(func() {
 					o := button.Style{Variant: button.Primary, Busy: true, ReduceMotion: true, Disabled: source == "explicit"}
-					b := button.LoadingButton(c, "Load", button.Options{Style: o}).DimDisabled(false)
+					b := button.LoadingButton("Load", button.Options{Style: o}).DimDisabled(false)
 					if source == "chained" {
 						b.Disabled(true)
 					}
 				})
-				if source == "ancestor" {
-					parent.Disabled(true)
-				}
-			}, 150, 60)
+			}, testkit.WithSize(150, 60), testkit.WithMode(theme.AppearanceDark))
 			tt.SetScale(3)
-			r, ok := tt.Find("Load")
-			if !ok {
-				t.Fatal("missing button")
-			}
-			ink := theme.TokensFor(theme.Theme(true)).Disabled.Icon
+			tt.Frame()
+			r := tt.MustFind("Load")
+			ink := tt.Tokens().Peek().Disabled.Icon
 			pixel := tt.Image().RGBAAt(int((r.X+r.W/2)*3), int(r.Y*3)+1)
 			if pixel.R != ink.R || pixel.G != ink.G || pixel.B != ink.B {
 				t.Fatalf("disabled outline pixel = %v, want %v", pixel, ink)

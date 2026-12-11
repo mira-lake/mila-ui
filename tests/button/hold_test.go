@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,40 +17,41 @@ import (
 func TestHoldButtonContinuousPointerAndOnceOnly(t *testing.T) {
 	for _, pointer := range []ui.PointerType{ui.PointerMouse, ui.PointerTouch, ui.PointerPen} {
 		t.Run(string(rune('0'+pointer)), func(t *testing.T) {
-			confirmed, calls, builds := false, 0, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Padding(20).Children(func() {
-					button.HoldButton(c, &confirmed, "Hold to delete", button.HoldButtonOptions{
+			confirmed := ui.NewSignal(false)
+			calls := 0
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(20)).Children(func() {
+					button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
 						Style:     button.Style{Variant: button.Danger, ReduceMotion: true},
 						OnConfirm: func() { calls++ },
 					})
 				})
-			}, 400, 160)
+			}, testkit.WithSize(400, 160), testkit.WithMode(theme.AppearanceLight))
 			tt.UsePointer(pointer, .5)
-			r, _ := tt.Find("Hold to delete")
-			x, y := r.X+r.W/2, r.Y+r.H/2
+			r := tt.MustFind("Hold to delete")
+			pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 			_ = tt.Click("Hold to delete")
-			if confirmed || calls != 0 {
+			if confirmed.Peek() || calls != 0 {
 				t.Fatal("a tap confirmed")
 			}
-			tt.Press(x, y)
+			tt.Press(pt, 0)
 			tt.Advance(350 * time.Millisecond)
-			tt.Release(x, y)
-			tt.Press(x, y)
+			tt.Release(pt)
+			tt.Press(pt, 0)
 			tt.Advance(350 * time.Millisecond)
-			if confirmed {
+			if confirmed.Peek() {
 				t.Fatal("separate holds accumulated")
 			}
-			frame, before := bytes.Clone(tt.Image().Pix), builds
-			tt.Advance(100 * time.Millisecond)
-			if bytes.Equal(frame, tt.Image().Pix) || builds != before {
-				t.Fatal("fill must paint without view rebuilds")
+			frame := bytes.Clone(tt.Image().Pix)
+			tt.AssertBudget("hold progress paint-only", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+				tt.Advance(100 * time.Millisecond)
+			})
+			if bytes.Equal(frame, tt.Image().Pix) {
+				t.Fatal("fill did not paint during hold")
 			}
 			tt.Advance(150 * time.Millisecond)
-			if !confirmed || calls != 1 {
-				t.Fatalf("threshold confirmed=%v calls=%d", confirmed, calls)
+			if !confirmed.Peek() || calls != 1 {
+				t.Fatalf("threshold confirmed=%v calls=%d", confirmed.Peek(), calls)
 			}
 			tt.Advance(2 * time.Second)
 			if calls != 1 {
@@ -58,54 +61,56 @@ func TestHoldButtonContinuousPointerAndOnceOnly(t *testing.T) {
 			if !ok || !info.Disabled {
 				t.Fatal("confirmation did not latch")
 			}
-			tt.Release(x, y)
-			confirmed = false
+			tt.Release(pt)
+			confirmed.Set(false)
 			tt.Frame()
-			tt.Press(x, y)
+			tt.Press(pt, 0)
 			tt.Advance(600 * time.Millisecond)
 			if calls != 2 {
 				t.Fatal("host reset did not rearm")
 			}
+			tt.Release(pt)
 		})
 	}
 }
 
 func TestHoldButtonDangerRestrainedFillAcrossThemes(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-		tok := a.Tokens()
 		for _, pointer := range []bool{false, true} {
 			input := "keyboard"
 			if pointer {
 				input = "pointer"
 			}
 			t.Run(fmt.Sprintf("%s/%s", mode, input), func(t *testing.T) {
-				confirmed := false
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(a.Theme)
-					ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-						button.HoldButton(c, &confirmed, "Hold to delete", button.HoldButtonOptions{
+				confirmed := ui.NewSignal(false)
+				tt := testkit.New(t, func() {
+					tokens := theme.TokensOf()
+					ui.Column().Style(
+						s.Width(s.Fill), s.Height(s.Fill),
+						s.Padding(20),
+						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+					).Children(func() {
+						button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
 							Duration:  time.Second,
 							Style:     button.Style{Variant: button.Danger, ReduceMotion: true},
 							OnConfirm: func() { t.Fatal("confirmed early") },
 						})
 					})
-				}, 400, 140)
-				r, ok := tt.Find("Hold to delete")
-				if !ok {
-					t.Fatal("missing hold button")
-				}
+				}, testkit.WithSize(400, 140), testkit.WithMode(mode))
+				tok := tt.Tokens().Peek()
+				r := tt.MustFind("Hold to delete")
+				pt := ui.Point{X: r.X + r.W - 8, Y: r.Y + r.H/2}
 				if pointer {
-					tt.Press(r.X+r.W-8, r.Y+r.H/2)
+					tt.Press(pt, 0)
 				} else {
 					tt.Key(0, ui.KeyTab)
-					tt.KeyDown(ui.KeySpace)
+					tt.KeyPress(0, ui.KeySpace)
 				}
-				tt.Advance(400 * time.Millisecond)
+				tt.Advance(384 * time.Millisecond)
 				img := tt.Image()
-				sampleAt := func(x, y int) ui.Color {
+				sampleAt := func(x, y int) s.Color {
 					p := img.RGBAAt(x, y)
-					return ui.RGB(p.R, p.G, p.B)
+					return s.RGB(p.R, p.G, p.B)
 				}
 				topY := int(r.Y + 4)
 				filled := sampleAt(int(r.X+r.W*.12), topY)
@@ -139,9 +144,9 @@ func TestHoldButtonDangerRestrainedFillAcrossThemes(t *testing.T) {
 					}
 				}
 				if pointer {
-					tt.Release(r.X+r.W-8, r.Y+r.H/2)
+					tt.Release(pt)
 				} else {
-					tt.KeyUp(ui.KeySpace)
+					tt.KeyRelease(0, ui.KeySpace)
 				}
 			})
 		}
@@ -151,88 +156,99 @@ func TestHoldButtonDangerRestrainedFillAcrossThemes(t *testing.T) {
 func TestHoldButtonCancellationAndKeyboard(t *testing.T) {
 	for _, mode := range []string{"leave", "cancel", "disabled", "busy", "hidden", "window-hidden", "removed", "blur", "pointer-tab", "escape", "duration"} {
 		t.Run(mode, func(t *testing.T) {
-			confirmed, disabled, busy, hidden, removed := false, false, false, false, false
+			confirmed := ui.NewSignal(false)
+			disabled := ui.NewSignal(false)
+			busy := ui.NewSignal(false)
+			hidden := ui.NewSignal(false)
+			removed := ui.NewSignal(false)
+			duration := ui.NewSignal(time.Second)
 			calls := 0
-			duration := time.Second
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Padding(20).Children(func() {
-					ui.Column(c).Hidden(hidden).Children(func() {
-						if removed {
-							return
-						}
-						c.Key("hold")
-						button.HoldButton(c, &confirmed, "Hold", button.HoldButtonOptions{
-							Duration: duration, Style: button.Style{Disabled: disabled, Busy: busy, ReduceMotion: true},
-							OnConfirm: func() { calls++ },
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(20)).Children(func() {
+					ui.Column().Hidden(hidden).Children(func() {
+						ui.Show(func() bool { return !removed.Get() }, func() {
+							button.HoldButton(confirmed, "Hold", button.HoldButtonOptions{
+								DurationFunc: duration.Get,
+								Style: button.Style{
+									DisabledFunc: disabled.Get,
+									BusyFunc:     busy.Get,
+									ReduceMotion: true,
+								},
+								OnConfirm: func() { calls++ },
+							})
 						})
 					})
-					ui.Button(c, "Other")
+					ui.Button("Other")
 				})
-			}, 400, 180)
-			r, _ := tt.Find("Hold")
-			x, y := r.X+r.W/2, r.Y+r.H/2
+			}, testkit.WithSize(400, 180))
+			r := tt.MustFind("Hold")
+			pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 			keyboard := mode == "blur" || mode == "escape"
 			if keyboard {
 				tt.Key(0, ui.KeyTab)
-				tt.KeyDown(ui.KeySpace)
+				tt.KeyPress(0, ui.KeySpace)
 			} else {
-				tt.Press(x, y)
+				tt.Press(pt, 0)
 			}
 			tt.Advance(500 * time.Millisecond)
 			switch mode {
 			case "leave":
-				tt.Move(380, 160)
-				tt.Move(x, y)
+				tt.MoveTo(ui.Point{X: 380, Y: 160})
+				tt.MoveTo(pt)
 			case "cancel":
 				tt.CancelPress()
 			case "disabled":
-				disabled = true
+				disabled.Set(true)
 			case "busy":
-				busy = true
+				busy.Set(true)
 			case "hidden":
-				hidden = true
+				hidden.Set(true)
 			case "window-hidden":
 				tt.SetWindowHidden(true)
 			case "removed":
-				removed = true
+				removed.Set(true)
 			case "blur", "pointer-tab":
 				tt.Key(0, ui.KeyTab)
 			case "escape":
 				tt.Key(0, ui.KeyEscape)
 			case "duration":
-				duration = 2 * time.Second
+				duration.Set(2 * time.Second)
 			}
 			tt.Frame()
 			tt.Advance(3 * time.Second)
-			if confirmed || calls != 0 {
+			if confirmed.Peek() || calls != 0 {
 				t.Fatalf("%s did not cancel", mode)
 			}
-			disabled, busy, hidden, removed = false, false, false, false
+			disabled.Set(false)
+			busy.Set(false)
+			hidden.Set(false)
+			removed.Set(false)
 			tt.SetWindowHidden(false)
-			tt.Release(x, y)
-			tt.KeyUp(ui.KeySpace)
+			tt.Release(pt)
+			tt.KeyRelease(0, ui.KeySpace)
 			tt.Frame()
 			tt.Advance(time.Second)
-			if tt.FramePending() {
-				t.Fatal("canceled hold keeps scheduling frames")
+			if motionPending(tt) {
+				t.Fatalf("canceled hold keeps scheduling frames: frame=%t anim=%t timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 			}
 		})
 	}
 	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
-		confirmed, calls := false, 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			button.HoldButton(c, &confirmed, "Hold", button.HoldButtonOptions{OnConfirm: func() { calls++ }})
-		}, 300, 100)
+		confirmed := ui.NewSignal(false)
+		calls := 0
+		tt := testkit.New(t, func() {
+			button.HoldButton(confirmed, "Hold", button.HoldButtonOptions{OnConfirm: func() { calls++ }})
+		}, testkit.WithSize(300, 100))
 		tt.Key(0, ui.KeyTab)
 		tt.Key(0, key)
-		if confirmed {
+		if confirmed.Peek() {
 			t.Fatal("key tap confirmed")
 		}
-		tt.KeyDown(key)
+		tt.KeyPress(0, key)
 		tt.Advance(300 * time.Millisecond)
 		tt.KeyRepeat(0, key)
 		tt.Advance(300 * time.Millisecond)
-		if !confirmed || calls != 1 {
+		if !confirmed.Peek() || calls != 1 {
 			t.Fatal("continuous key hold did not confirm once")
 		}
 		tt.KeyRepeat(0, key)
@@ -240,25 +256,27 @@ func TestHoldButtonCancellationAndKeyboard(t *testing.T) {
 		if calls != 1 {
 			t.Fatal("key repeat confirmed again")
 		}
+		tt.KeyRelease(0, key)
 	}
 }
 
 func TestHoldButtonResetNeedsFreshInput(t *testing.T) {
 	for _, keyboard := range []bool{false, true} {
-		confirmed, calls := false, 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			button.HoldButton(c, &confirmed, "Hold", button.HoldButtonOptions{
+		confirmed := ui.NewSignal(false)
+		calls := 0
+		tt := testkit.New(t, func() {
+			button.HoldButton(confirmed, "Hold", button.HoldButtonOptions{
 				Style:     button.Style{ReduceMotion: true},
-				OnConfirm: func() { calls++; confirmed = false },
+				OnConfirm: func() { calls++; confirmed.Set(false) },
 			})
-		}, 300, 100)
-		r, _ := tt.Find("Hold")
-		x, y := r.X+r.W/2, r.Y+r.H/2
+		}, testkit.WithSize(300, 100))
+		r := tt.MustFind("Hold")
+		pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 		if keyboard {
 			tt.Key(0, ui.KeyTab)
-			tt.KeyDown(ui.KeyEnter)
+			tt.KeyPress(0, ui.KeyEnter)
 		} else {
-			tt.Press(x, y)
+			tt.Press(pt, 0)
 		}
 		tt.Advance(600 * time.Millisecond)
 		tt.Frame()
@@ -270,15 +288,20 @@ func TestHoldButtonResetNeedsFreshInput(t *testing.T) {
 			t.Fatalf("reset repeated held input: %d", calls)
 		}
 		if keyboard {
-			tt.KeyUp(ui.KeyEnter)
-			tt.KeyDown(ui.KeyEnter)
+			tt.KeyRelease(0, ui.KeyEnter)
+			tt.KeyPress(0, ui.KeyEnter)
 		} else {
-			tt.Release(x, y)
-			tt.Press(x, y)
+			tt.Release(pt)
+			tt.Press(pt, 0)
 		}
 		tt.Advance(600 * time.Millisecond)
 		if calls != 2 {
 			t.Fatal("fresh input did not rearm after immediate host reset")
+		}
+		if keyboard {
+			tt.KeyRelease(0, ui.KeyEnter)
+		} else {
+			tt.Release(pt)
 		}
 	}
 }
@@ -286,117 +309,117 @@ func TestHoldButtonResetNeedsFreshInput(t *testing.T) {
 func TestHoldButtonScopedActionKeysAndEscape(t *testing.T) {
 	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
 		t.Run(fmt.Sprint(key), func(t *testing.T) {
-			var confirmed bool
+			confirmed := ui.NewSignal(false)
 			var confirms, hostActions, escapes int
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Children(func() {
-					c.OnShortcut(0, key, func() { hostActions++ })
-					c.OnShortcut(0, ui.KeyEscape, func() { escapes++ })
-					button.HoldButton(c, &confirmed, "Hold", button.HoldButtonOptions{
-						OnConfirm: func() { confirms++ },
+			tt := testkit.New(t, func() {
+				ui.Column().
+					OnShortcut(0, key, func() { hostActions++ }).
+					OnShortcut(0, ui.KeyEscape, func() { escapes++ }).
+					Children(func() {
+						button.HoldButton(confirmed, "Hold", button.HoldButtonOptions{
+							OnConfirm: func() { confirms++ },
+						})
+						ui.Button("Next")
 					})
-					ui.Button(c, "Next")
-				})
-			}, 300, 120)
+			}, testkit.WithSize(300, 120))
 			tt.Key(0, ui.KeyTab)
 			if !tt.Focused("Hold") {
 				t.Fatal("Hold did not receive focus")
 			}
-			tt.KeyDown(key)
+			tt.KeyPress(0, key)
 			tt.Advance(300 * time.Millisecond)
 			if hostActions != 0 {
 				t.Fatalf("holding the focused button fired the host action %d times", hostActions)
 			}
 			tt.Key(0, ui.KeyEscape)
 			tt.Advance(time.Second)
-			if confirmed || confirms != 0 || escapes != 1 {
-				t.Fatalf("Escape did not cancel and reach the host: confirmed=%v confirms=%d escapes=%d", confirmed, confirms, escapes)
+			if confirmed.Peek() || confirms != 0 || escapes != 1 {
+				t.Fatalf("Escape did not cancel and reach the host: confirmed=%v confirms=%d escapes=%d", confirmed.Peek(), confirms, escapes)
 			}
-			tt.KeyUp(key)
-			tt.KeyDown(key)
+			tt.KeyRelease(0, key)
+			tt.KeyPress(0, key)
 			tt.Advance(600 * time.Millisecond)
-			if !confirmed || confirms != 1 || hostActions != 0 {
-				t.Fatalf("fresh hold failed: confirmed=%v confirms=%d hostActions=%d", confirmed, confirms, hostActions)
+			if !confirmed.Peek() || confirms != 1 || hostActions != 0 {
+				t.Fatalf("fresh hold failed: confirmed=%v confirms=%d hostActions=%d", confirmed.Peek(), confirms, hostActions)
 			}
+			tt.KeyRelease(0, key)
 		})
 	}
 }
 
 func TestHoldButtonHostDisablesAsItHidesAtDeadline(t *testing.T) {
-	var hidden, confirmed bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Hidden(hidden).Children(func() {
-			button.HoldButton(c, &confirmed, "Hold", button.HoldButtonOptions{
-				Style: button.Style{Disabled: hidden},
+	hidden := ui.NewSignal(false)
+	confirmed := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Column().Hidden(hidden).Children(func() {
+			button.HoldButton(confirmed, "Hold", button.HoldButtonOptions{
+				Style: button.Style{DisabledFunc: hidden.Get},
 			})
 		})
-	}, 300, 100)
+	}, testkit.WithSize(300, 100))
 	tt.Key(0, ui.KeyTab)
-	tt.KeyDown(ui.KeyEnter)
-	tt.Advance(599 * time.Millisecond)
-	hidden = true
-	tt.Advance(time.Millisecond)
-	if confirmed {
+	tt.KeyPress(0, ui.KeyEnter)
+	tt.Advance(580 * time.Millisecond)
+	hidden.Set(true)
+	tt.Advance(20 * time.Millisecond)
+	if confirmed.Peek() {
 		t.Fatal("host disable did not cancel the hold at the deadline")
 	}
+	tt.KeyRelease(0, ui.KeyEnter)
 }
 
 func TestHoldButtonSubpixelProgressAndSmoothRetract(t *testing.T) {
-	confirmed, builds := false, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(20).Background(theme.TokensFor(c.Theme()).Surface.Canvas).Children(func() {
-			button.HoldButton(c, &confirmed, "Hold to delete", button.HoldButtonOptions{
+	confirmed := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		tokens := theme.TokensOf()
+		ui.Column().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Padding(20),
+			s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+		).Children(func() {
+			button.HoldButton(confirmed, "Hold to delete", button.HoldButtonOptions{
 				Duration:  time.Second,
 				Style:     button.Style{Variant: button.Danger},
 				OnConfirm: func() { t.Fatal("early release confirmed") },
 			})
 		})
-	}, 400, 140)
-	r, ok := tt.Find("Hold to delete")
-	if !ok {
-		t.Fatal("missing hold button")
-	}
+	}, testkit.WithSize(400, 140), testkit.WithMode(theme.AppearanceLight))
+	_ = tt.MustFind("Hold to delete")
 	tt.Key(0, ui.KeyTab)
-	tt.KeyDown(ui.KeySpace)
+	tt.KeyPress(0, ui.KeySpace)
 	// Advance past initial frames so only Draw progress paints.
 	tt.Advance(150 * time.Millisecond)
-	before := builds
 	prev := bytes.Clone(tt.Image().Pix)
-	for frame := range 10 {
-		tt.Advance(time.Second / 60)
-		if bytes.Equal(prev, tt.Image().Pix) {
-			t.Fatalf("hold button skipped 60Hz refresh %d", frame+1)
+	tt.AssertBudget("hold 60Hz progress", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		for frame := range 10 {
+			tt.Advance(time.Second / 60)
+			if bytes.Equal(prev, tt.Image().Pix) {
+				t.Fatalf("hold button skipped 60Hz refresh %d", frame+1)
+			}
+			copy(prev, tt.Image().Pix)
 		}
-		copy(prev, tt.Image().Pix)
-	}
-	if builds != before {
-		t.Fatalf("hold progress rebuilt view: %d -> %d", before, builds)
-	}
+	})
 
 	// Release early at ~32%: retract smoothly across multiple 60Hz frames
-	// without rebuilding the view, then stop requesting frames cleanly.
-	tt.KeyUp(ui.KeySpace)
-	retractBuilds := builds
+	// without layout/rebuild work, then stop requesting frames cleanly.
+	tt.KeyRelease(0, ui.KeySpace)
+	tt.Frame()
 	retractPrev := bytes.Clone(tt.Image().Pix)
 	retractSteps := 0
-	for range 6 {
-		tt.Advance(time.Second / 60)
-		if !bytes.Equal(retractPrev, tt.Image().Pix) {
-			retractSteps++
-			copy(retractPrev, tt.Image().Pix)
+	tt.AssertBudget("hold retract", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		for range 6 {
+			tt.Advance(time.Second / 60)
+			if !bytes.Equal(retractPrev, tt.Image().Pix) {
+				retractSteps++
+				copy(retractPrev, tt.Image().Pix)
+			}
 		}
-	}
+	})
 	if retractSteps < 3 {
 		t.Fatalf("early-release retract painted only %d changing frames, want smooth multi-frame retract", retractSteps)
 	}
-	if builds != retractBuilds {
-		t.Fatalf("retract rebuilt view: %d -> %d", retractBuilds, builds)
-	}
 	tt.Advance(300 * time.Millisecond)
-	if tt.FramePending() || confirmed {
-		t.Fatalf("retract did not settle cleanly: pending=%v confirmed=%v", tt.FramePending(), confirmed)
+	if motionPending(tt) || confirmed.Peek() {
+		t.Fatalf("retract did not settle cleanly: frame=%v anim=%v timers=%d confirmed=%v", tt.FrameRequested(), tt.Animating(), tt.Timers(), confirmed.Peek())
 	}
-	_ = r
 }

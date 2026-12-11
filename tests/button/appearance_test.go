@@ -5,7 +5,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -14,16 +16,19 @@ func TestPrimaryButtonTextContrastAcrossPointerStates(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/highContrast=%t", mode, highContrast), func(t *testing.T) {
-				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				tok := a.Tokens()
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(a.Theme)
-					ui.Column(c).Fill().Padding(20).Children(func() {
-						button.Button(c, "Save", button.Options{Style: button.Style{Variant: button.Primary, ReduceMotion: true}})
+				tt := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+						button.Button("Save", button.Options{
+							Style: button.Style{Variant: button.Primary, ReduceMotion: true},
+						})
 					})
-				}, 240, 100)
-				r, _ := tt.Find("Save")
-				check := func(state string, want ui.Color) {
+				}, testkit.WithSize(240, 100), testkit.WithAppearanceOptions(theme.AppearanceOptions{
+					Mode:         mode,
+					HighContrast: highContrast,
+				}), testkit.WithHighContrast(highContrast))
+				tok := tt.Tokens().Peek()
+				r := tt.MustFind("Save")
+				check := func(state string, want s.Color) {
 					t.Helper()
 					bg := tt.Image().RGBAAt(int(r.X+8), int(r.Y+8))
 					if bg != buttonPixel(want) {
@@ -34,11 +39,12 @@ func TestPrimaryButtonTextContrastAcrossPointerStates(t *testing.T) {
 					}
 				}
 				check("idle", tok.Action.Primary)
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+				tt.MoveTo(pt)
 				check("hover", tok.Action.PrimaryHover)
-				tt.Press(r.X+r.W/2, r.Y+r.H/2)
+				tt.Press(pt, 0)
 				check("pressed", tok.Action.PrimaryPressed)
-				tt.Release(r.X+r.W/2, r.Y+r.H/2)
+				tt.Release(pt)
 			})
 		}
 	}
@@ -48,17 +54,25 @@ func TestOLEDButtonPointerEdgesStaySeparateFromFocus(t *testing.T) {
 	for _, highContrast := range []bool{false, true} {
 		for _, variant := range []button.Variant{button.Neutral, button.Quiet} {
 			t.Run(fmt.Sprintf("highContrast=%t/variant=%d", highContrast, variant), func(t *testing.T) {
-				a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: highContrast})
-				tok := a.Tokens()
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(a.Theme)
-					ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-						button.Button(c, "Continue", button.Options{Style: button.Style{Variant: variant, ReduceMotion: true}})
+				tt := testkit.New(t, func() {
+					tokens := theme.TokensOf()
+					ui.Column().Style(
+						s.Width(s.Fill), s.Height(s.Fill),
+						s.Padding(20),
+						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+					).Children(func() {
+						button.Button("Continue", button.Options{
+							Style: button.Style{Variant: variant, ReduceMotion: true},
+						})
 					})
-				}, 240, 100)
-				r, _ := tt.Find("Continue")
+				}, testkit.WithSize(240, 100), testkit.WithAppearanceOptions(theme.AppearanceOptions{
+					Mode:         theme.AppearanceBlack,
+					HighContrast: highContrast,
+				}), testkit.WithHighContrast(highContrast))
+				tok := tt.Tokens().Peek()
+				r := tt.MustFind("Continue")
 				x := r.X + r.W/2
-				checkFace := func(wantEdge ui.Color) {
+				checkFace := func(wantEdge s.Color) {
 					t.Helper()
 					img := tt.Image()
 					if edge := img.RGBAAt(int(x), int(r.Y)); edge != buttonPixel(wantEdge) {
@@ -88,11 +102,12 @@ func TestOLEDButtonPointerEdgesStaySeparateFromFocus(t *testing.T) {
 					t.Fatalf("outer focus ring pixels = %d, want %g", matchingRingPixels, tok.Focus.Width)
 				}
 				checkFace(rest)
-				tt.Move(x, r.Y+r.H/2)
+				pt := ui.Point{X: x, Y: r.Y + r.H/2}
+				tt.MoveTo(pt)
 				checkFace(hover)
-				tt.Press(x, r.Y+r.H/2)
+				tt.Press(pt, 0)
 				checkFace(press)
-				tt.Release(x, r.Y+r.H/2)
+				tt.Release(pt)
 			})
 		}
 	}
@@ -102,34 +117,34 @@ func TestOLEDFaceOwnsNativeButtonPointerPaint(t *testing.T) {
 	for _, styled := range []bool{false, true} {
 		for _, variant := range []button.Variant{button.Neutral, button.Quiet} {
 			t.Run(fmt.Sprintf("styled=%t/variant=%d", styled, variant), func(t *testing.T) {
-				a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-				tok := a.Tokens()
 				clicks := 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(a.Theme)
-					ui.Column(c).Fill().Padding(20).Background(tok.Surface.Pressed).Children(func() {
+				tt := testkit.New(t, func() {
+					tokens := theme.TokensOf()
+					ui.Column().Style(
+						s.Width(s.Fill), s.Height(s.Fill),
+						s.Padding(20),
+						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Pressed) }),
+					).Children(func() {
 						var b ui.Element
 						if styled {
-							b = ui.Button(c, "Continue")
+							b = ui.Button("Continue")
 						} else {
-							b = ui.ButtonBase(c).Children(func() { ui.Text(c, "Continue") })
+							b = ui.ButtonBase().Children(func() { ui.Text("Continue") })
 						}
-						button.StyleButton(c, b, button.Style{Variant: variant, ReduceMotion: true}).
+						button.StyleButton(b, button.Style{Variant: variant, ReduceMotion: true}).
 							Label("Action").OnClick(func() { clicks++ })
 					})
-				}, 240, 100)
-				r, ok := tt.Find("Action")
-				if !ok {
-					t.Fatal("missing styled button")
-				}
-				x, y := r.X+r.W/2, r.Y+r.H/2
-				check := func(state string, edge ui.Color) {
+				}, testkit.WithSize(240, 100), testkit.WithMode(theme.AppearanceBlack))
+				tok := tt.Tokens().Peek()
+				r := tt.MustFind("Action")
+				pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+				check := func(state string, edge s.Color) {
 					t.Helper()
 					img := tt.Image()
-					if got := img.RGBAAt(int(x), int(r.Y)); got != buttonPixel(edge) {
+					if got := img.RGBAAt(int(pt.X), int(r.Y)); got != buttonPixel(edge) {
 						t.Errorf("%s border = %v, want %v", state, got, edge)
 					}
-					if got := img.RGBAAt(int(x), int(r.Y)+2); got != (color.RGBA{A: 255}) {
+					if got := img.RGBAAt(int(pt.X), int(r.Y)+2); got != (color.RGBA{A: 255}) {
 						t.Errorf("%s face = %v, want opaque black", state, got)
 					}
 				}
@@ -137,11 +152,11 @@ func TestOLEDFaceOwnsNativeButtonPointerPaint(t *testing.T) {
 				if variant == button.Quiet {
 					hover, pressed = tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
 				}
-				tt.Move(x, y)
+				tt.MoveTo(pt)
 				check("hover", hover)
-				tt.Press(x, y)
+				tt.Press(pt, 0)
 				check("press", pressed)
-				tt.Release(x, y)
+				tt.Release(pt)
 				if clicks != 1 {
 					t.Errorf("click count = %d, want 1", clicks)
 				}
@@ -150,79 +165,91 @@ func TestOLEDFaceOwnsNativeButtonPointerPaint(t *testing.T) {
 	}
 }
 
-func buttonPixel(c ui.Color) color.RGBA {
+func buttonPixel(c s.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }
 
 func TestSelectedToggleKeepsPointerFeedbackAndDisabledAppearance(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		t.Run(fmt.Sprint(dark), func(t *testing.T) {
-			on, disabled := true, false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Fill().Padding(20).Children(func() {
-					button.ToggleButton(c, &on, "Fast", button.Options{Style: button.Style{Disabled: disabled, ReduceMotion: true}})
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			on := ui.NewSignal(true)
+			disabled := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+					button.ToggleButton(on, "Fast", button.Options{
+						Style: button.Style{DisabledFunc: disabled.Get, ReduceMotion: true},
+					})
 				})
-			}, 240, 100)
-			r, _ := tt.Find("Fast")
+			}, testkit.WithSize(240, 100), testkit.WithMode(mode))
+			r := tt.MustFind("Fast")
 			face := func() color.RGBA { return tt.Image().RGBAAt(int(r.X+8), int(r.Y+8)) }
 			idle := face()
-			x, y := r.X+r.W/2, r.Y+r.H/2
-			tt.Move(x, y)
+			pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+			tt.MoveTo(pt)
 			hover := face()
-			tt.Press(x, y)
+			tt.Press(pt, 0)
 			pressed := face()
 			if idle == hover || hover == pressed || idle == pressed {
 				t.Fatalf("selected feedback missing: idle=%v hover=%v pressed=%v", idle, hover, pressed)
 			}
-			tt.Move(200, 80)
-			tt.Release(200, 80)
-			if !on {
+			outside := ui.Point{X: 200, Y: 80}
+			tt.MoveTo(outside)
+			tt.Release(outside)
+			if !on.Peek() {
 				t.Fatal("cancelled press changed selection")
 			}
-			disabled = true
+			disabled.Set(true)
 			tt.Frame()
 			unavailable := face()
-			tt.Move(x, y)
-			tt.Press(x, y)
-			if face() != unavailable || !on {
+			tt.MoveTo(pt)
+			tt.Press(pt, 0)
+			if face() != unavailable || !on.Peek() {
 				t.Fatal("disabled selected toggle responded to the pointer")
 			}
-			tt.Release(x, y)
+			tt.Release(pt)
 		})
 	}
 }
 
 func TestBusyFaceHonorsExplicitAndInheritedDisable(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		t.Run(fmt.Sprint(dark), func(t *testing.T) {
-			busy, disabled, parentDisabled := false, false, false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Fill().Padding(20).Disabled(parentDisabled).Children(func() {
-					button.Button(c, "Save", button.Options{Style: button.Style{Variant: button.Primary, Busy: busy, Disabled: disabled, ReduceMotion: true}})
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			busy := ui.NewSignal(false)
+			disabled := ui.NewSignal(false)
+			parentDisabled := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Disabled(parentDisabled).Children(func() {
+					button.Button("Save", button.Options{
+						Style: button.Style{
+							Variant:      button.Primary,
+							BusyFunc:     busy.Get,
+							DisabledFunc: disabled.Get,
+							ReduceMotion: true,
+						},
+					})
 				})
-			}, 240, 100)
-			r, _ := tt.Find("Save")
+			}, testkit.WithSize(240, 100), testkit.WithMode(mode))
+			r := tt.MustFind("Save")
 			face := func() color.RGBA { return tt.Image().RGBAAt(int(r.X+8), int(r.Y+8)) }
 			idle := face()
-			busy = true
+			busy.Set(true)
 			tt.Frame()
 			if face() != idle {
 				t.Fatal("busy dimmed an available action")
 			}
-			disabled = true
+			disabled.Set(true)
 			tt.Frame()
 			if face() == idle {
 				t.Fatal("explicitly disabled busy action did not dim")
 			}
-			disabled, parentDisabled = false, true
+			disabled.Set(false)
+			parentDisabled.Set(true)
 			tt.Frame()
 			if face() == idle {
 				t.Fatal("busy action ignored its disabled parent")
 			}
 			inherited := face()
-			busy = false
+			busy.Set(false)
 			tt.Frame()
 			if face() != inherited {
 				t.Fatal("busy applied extra dimming inside a disabled parent")
@@ -232,7 +259,6 @@ func TestBusyFaceHonorsExplicitAndInheritedDisable(t *testing.T) {
 }
 
 func TestPrimaryButtonBorderMatchesPrecomputedTokensAndSizeAlias(t *testing.T) {
-	// Verify button.Size aliases theme.ControlSize seamlessly.
 	var sz theme.ControlSize = button.Small
 	if sz != theme.ControlSmall || button.Medium != theme.ControlMedium || button.Large != theme.ControlLarge || button.Compact != theme.ControlCompact || button.Mini != theme.ControlMini {
 		t.Fatal("button.Size constants diverged from theme.ControlSize")
@@ -240,36 +266,40 @@ func TestPrimaryButtonBorderMatchesPrecomputedTokensAndSizeAlias(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
-				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := app.Tokens()
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, app)
-					ui.Box(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-						button.Button(c, "Primary", button.Options{
+				tt := testkit.New(t, func() {
+					tokens := theme.TokensOf()
+					ui.Box().Style(
+						s.Width(s.Fill), s.Height(s.Fill),
+						s.Padding(20),
+						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+					).Children(func() {
+						button.Button("Primary", button.Options{
 							Style: button.Style{Variant: button.Primary, Size: sz, ReduceMotion: true},
 						})
 					})
-				}, 200, 100)
-				r, ok := tt.Find("Primary")
-				if !ok {
-					t.Fatal("missing primary button")
-				}
+				}, testkit.WithSize(200, 100), testkit.WithAppearanceOptions(theme.AppearanceOptions{
+					Mode:         mode,
+					HighContrast: hc,
+				}), testkit.WithHighContrast(hc))
+				tok := tt.Tokens().Peek()
+				r := tt.MustFind("Primary")
 				topMid := func() color.RGBA {
 					return tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y))
 				}
-				toRGBA := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: 255} }
+				toRGBA := func(c s.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: 255} }
 				if got, want := topMid(), toRGBA(tok.Action.PrimaryBorder); got != want {
 					t.Fatalf("rest primary border = %v, want %v", got, want)
 				}
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+				tt.MoveTo(pt)
 				if got, want := topMid(), toRGBA(tok.Action.PrimaryBorderHover); got != want {
 					t.Fatalf("hover primary border = %v, want %v", got, want)
 				}
-				tt.Press(r.X+r.W/2, r.Y+r.H/2)
+				tt.Press(pt, 0)
 				if got, want := topMid(), toRGBA(tok.Action.PrimaryBorderPressed); got != want {
 					t.Fatalf("pressed primary border = %v, want %v", got, want)
 				}
-				tt.Release(0, 0)
+				tt.Release(ui.Point{})
 			})
 		}
 	}
