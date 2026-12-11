@@ -1,9 +1,8 @@
 package choiceface
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -15,25 +14,21 @@ const (
 	switchTravelLevitateThreshold float32 = 0.15
 )
 
-type switchThumbKey struct{}
-type switchLevitateKey struct{}
-type switchStopKey struct{}
-
 // SwitchColors holds the resolved palette for a switch frame at normalized progress pos.
 type SwitchColors struct {
-	Track           ui.Color
-	Thumb           ui.Color
-	Edge            ui.Color
-	ContentInk      ui.Color
-	ThumbContentInk ui.Color
+	Track           s.Color
+	Thumb           s.Color
+	Edge            s.Color
+	ContentInk      s.Color
+	ThumbContentInk s.Color
 	// ThumbRim paints a crisp 1-DIP border on the thumb while lifted proud of the track
 	// so it reads clearly against light or OLED pure-black canvases.
-	ThumbRim ui.Color
+	ThumbRim s.Color
 	// ThumbShadow elevates the lifted thumb on Light/Dark appearances (transparent on OLED).
 	ThumbShadow theme.ShadowSpec
 	// PressGlow paints a subtle 1-DIP perimeter highlight on the track while pressed or dragged.
 	// Leave transparent for OLED pure black, Busy and Disabled states.
-	PressGlow ui.Color
+	PressGlow s.Color
 }
 
 // SwitchTrackOptions configures a shared decorative, access-hidden switch track
@@ -41,149 +36,398 @@ type SwitchColors struct {
 type SwitchTrackOptions struct {
 	Width, Height float32
 	ThumbSize     float32
-	On            bool
-	Pressed       bool
-	Dragging      bool
-	DragPos       float32
-	Busy          bool
-	Disabled      bool
-	ReduceMotion  bool
+
+	On                 bool
+	OnReader           ui.Reader[bool]
+	Pressed            bool
+	PressedReader      ui.Reader[bool]
+	Dragging           bool
+	DraggingReader     ui.Reader[bool]
+	DragPos            float32
+	DragPosReader      ui.Reader[float32]
+	Busy               bool
+	BusyReader         ui.Reader[bool]
+	Disabled           bool
+	DisabledReader     ui.Reader[bool]
+	ReduceMotion       bool
+	ReduceMotionReader ui.Reader[bool]
 
 	// Colors resolves the track, thumb, border, content ink and optional press glow
-	// for the clamped normalized travel progress pos in [0, 1].
-	Colors func(pos float32) SwitchColors
+	// for the clamped normalized travel progress pos in [0, 1] and effective disabled state.
+	Colors func(pos float32, disabled bool) SwitchColors
 	// TrackContent optionally builds decorative text or icons beside the thumb.
-	TrackContent func(c *ui.Context, ink ui.Color)
+	// ink updates reactively as the thumb travels or the theme changes.
+	TrackContent func(ink ui.Reader[s.Color])
 	// ThumbContent optionally builds a decorative icon or busy indicator inside the thumb.
-	ThumbContent func(c *ui.Context, ink ui.Color)
+	// ink updates reactively as the thumb travels or the theme changes.
+	ThumbContent func(ink ui.Reader[s.Color])
+}
+
+type switchEnv struct {
+	on       bool
+	dragging bool
+	dragPos  float32
+	busy     bool
+	disabled bool
+	reduced  bool
+	hidden   bool
+	active   bool
+	inView   bool
+}
+
+type switchLevitateGoal struct {
+	snap   bool
+	target float32
+}
+
+type switchPaintSnap struct {
+	pos      float32
+	swell    float32
+	colors   SwitchColors
+	disabled bool
+	busy     bool
+	rtl      bool
 }
 
 // SwitchTrack renders a shared pill switch track and thumb with underdamped spring
 // travel, press swell, directional pill stretch and live drag tracking. Callers keep
-// ownership of native input, focus and accessibility on owner.
-func SwitchTrack(c *ui.Context, owner ui.Element, o SwitchTrackOptions) ui.Element {
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	disabledNow := o.Disabled || (!o.Busy && owner.IsDisabled())
-	lateDisabled := ui.Local(owner, switchStopKey{}, func() bool { return false })
-	if disabledNow {
-		*lateDisabled = false
-	}
-	disabled := disabledNow || *lateDisabled
-	snap := shouldSnapMotion(c, owner, disabled, reduced)
+// ownership of native input, focus and accessibility on owner. All spring travel,
+// stretch and levitation run strictly in the paint pass with zero layout churn.
+func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
+	c := ui.Current()
+	hidden := c.WindowHidden()
+	active := c.WindowActive()
+	reduced := reduceReader(o.ReduceMotion, o.ReduceMotionReader)
+	paintDisabled := ui.NewSignal(false)
+	rtlSig := ui.NewSignal(false)
 
-	target := float32(0)
-	if o.On {
-		target = 1
-	}
+	track := ui.Box().
+		Style(s.Width(o.Width), s.Height(o.Height), s.NoShrink(true)).
+		AccessHidden(true)
 
-	var pos float32
-	switch {
-	case snap:
-		if o.Dragging && !disabled && !o.Busy && !c.WindowHidden() && c.WindowActive() && owner.InView() {
-			pos = owner.Jump(switchThumbKey{}, clamp01(o.DragPos))
-		} else {
-			pos = owner.Jump(switchThumbKey{}, target)
+	inViewTarget := owner
+	if !inViewTarget.Valid() {
+		inViewTarget = track
+	}
+	inView := inViewTarget.InView(ui.InViewOptions{})
+
+	effectiveDisabled := ui.NewMemo(func() bool {
+		dis := readBool(o.Disabled, o.DisabledReader)
+		busy := readBool(o.Busy, o.BusyReader)
+		pDis := paintDisabled.Get()
+		return dis || (!busy && pDis)
+	})
+
+	initPos := ui.Untrack(func() float32 {
+		if readBool(o.On, o.OnReader) {
+			return 1
 		}
-	case o.Dragging && !o.Busy:
-		pos = owner.AnimateTo(switchThumbKey{}, clamp01(o.DragPos), SwitchDragFollowSpring)
-	case o.Busy:
-		pos = owner.AnimateTo(switchThumbKey{}, target, FillEnterSpring)
-	default:
-		pos = owner.AnimateTo(switchThumbKey{}, target, SwitchThumbSpring)
-	}
+		return 0
+	})
+	posAnim := ui.NewAnimated(initPos, SwitchThumbSpring)
+	swellAnim := ui.NewAnimated(0, SwitchLandSpring)
 
-	// Levitate while pressed, dragging, or actively flying across the track so even
-	// fast clicks and Space toggles visibly pop the thumb proud before landing.
-	distToTarget := pos - target
-	if distToTarget < 0 {
-		distToTarget = -distToTarget
-	}
-	traveling := !o.Busy && !disabled && !o.Dragging && distToTarget > switchTravelLevitateThreshold
-	levitateTarget := float32(0)
-	if ((o.Pressed || o.Dragging) && !disabled && !o.Busy) || traveling {
-		levitateTarget = 1
-	}
+	initialized := false
+	ui.Watch(func() switchEnv {
+		hid := hidden.Get()
+		act := active.Get()
+		red := reduced.Get()
+		iv := inView.Get()
+		dis := effectiveDisabled.Get()
+		on := readBool(o.On, o.OnReader)
+		drg := readBool(o.Dragging, o.DraggingReader)
+		dpos := clamp01(readFloat32(o.DragPos, o.DragPosReader))
+		busy := readBool(o.Busy, o.BusyReader)
+		return switchEnv{
+			on:       on,
+			dragging: drg,
+			dragPos:  dpos,
+			busy:     busy,
+			disabled: dis,
+			reduced:  red,
+			hidden:   hid,
+			active:   act,
+			inView:   iv,
+		}
+	}, func(next, prev switchEnv) {
+		target := float32(0)
+		if next.on {
+			target = 1
+		}
+		snap := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
+		if !initialized {
+			initialized = true
+			if next.dragging && !next.disabled && !next.busy && !next.hidden && next.active && next.inView {
+				snapAnimated(posAnim, next.dragPos)
+			} else {
+				snapAnimated(posAnim, target)
+			}
+			return
+		}
+		switch {
+		case snap:
+			if next.dragging && !next.disabled && !next.busy && !next.hidden && next.active && next.inView {
+				snapAnimated(posAnim, next.dragPos)
+			} else {
+				snapAnimated(posAnim, target)
+			}
+		case next.dragging && !next.busy:
+			posAnim.Animate(next.dragPos, SwitchDragFollowSpring)
+		case next.busy:
+			if posAnim.Target() != target || (prev.dragging || !prev.busy) && !ui.Untrack(posAnim.Settled) || posAnim.Peek() != target && ui.Untrack(posAnim.Settled) {
+				posAnim.Animate(target, FillEnterSpring)
+			}
+		default:
+			if posAnim.Target() != target || (prev.dragging || prev.busy) && !ui.Untrack(posAnim.Settled) || posAnim.Peek() != target && ui.Untrack(posAnim.Settled) {
+				posAnim.Animate(target, SwitchThumbSpring)
+			}
+		}
+	})
 
-	var swell float32
-	swellSnap := snap || o.Busy
-	if swellSnap {
-		swell = owner.Jump(switchLevitateKey{}, 0)
-	} else if levitateTarget > 0 {
-		swell = owner.AnimateTo(switchLevitateKey{}, 1, SwitchLevitateSpring)
-	} else {
-		swell = owner.AnimateTo(switchLevitateKey{}, 0, SwitchLandSpring)
-	}
-	swellMoving := swell != levitateTarget
+	ui.Watch(func() switchLevitateGoal {
+		hid := hidden.Get()
+		act := active.Get()
+		red := reduced.Get()
+		iv := inView.Get()
+		dis := effectiveDisabled.Get()
+		busy := readBool(o.Busy, o.BusyReader)
+		prs := readBool(o.Pressed, o.PressedReader)
+		drg := readBool(o.Dragging, o.DraggingReader)
+		on := readBool(o.On, o.OnReader)
+		settled := posAnim.Settled()
 
-	colorPos := clamp01(pos)
-	colors := o.Colors(colorPos)
-	trackRadius := o.Height / 2
+		if red || dis || busy || hid || !act || !iv {
+			return switchLevitateGoal{snap: true}
+		}
+		if prs || drg {
+			return switchLevitateGoal{target: 1}
+		}
+		if !settled {
+			target := float32(0)
+			if on {
+				target = 1
+			}
+			d := posAnim.Get() - target
+			if d < 0 {
+				d = -d
+			}
+			if d > switchTravelLevitateThreshold {
+				return switchLevitateGoal{target: 1}
+			}
+		}
+		return switchLevitateGoal{target: 0}
+	}, func(goal, _ switchLevitateGoal) {
+		if goal.snap {
+			snapAnimated(swellAnim, 0)
+			return
+		}
+		if goal.target > 0 {
+			swellAnim.Animate(1, SwitchLevitateSpring)
+		} else if swellAnim.Peek() != 0 || !ui.Untrack(swellAnim.Settled) || swellAnim.Velocity() != 0 {
+			swellAnim.Animate(0, SwitchLandSpring)
+		}
+	})
+
+	colorsMemo := ui.NewMemo(func() SwitchColors {
+		pos := clamp01(posAnim.Get())
+		dis := effectiveDisabled.Get()
+		if o.Colors == nil {
+			return SwitchColors{}
+		}
+		return o.Colors(pos, dis)
+	})
 
 	inset := (o.Height - o.ThumbSize) / 2
 	travel := max(float32(0), o.Width-o.ThumbSize-2*inset)
-	visualPos := max(-switchMaxPosOvershoot, min(1+switchMaxPosOvershoot, pos))
 
-	extraW := min(travel*switchMaxStretchTravel, o.ThumbSize*switchThumbStretchRatio*max(float32(0), swell))
-	extraH := max(-o.ThumbSize*0.08, min(o.ThumbSize*0.42, o.ThumbSize*switchThumbSwellRatio*swell))
-	thumbW := o.ThumbSize + extraW
-	thumbH := o.ThumbSize + extraH
-	thumbStart := inset + visualPos*travel - colorPos*extraW
-	thumbTop := inset - extraH/2
+	alive := true
+	ui.OnCleanup(func() { alive = false })
 
-	dragGoal := target
-	if o.Dragging && !o.Busy {
-		dragGoal = clamp01(o.DragPos)
-	}
-	animating := swellMoving || pos != dragGoal
-
-	track := ui.Box(c).Size(o.Width, o.Height).Shrink(0).Radius(trackRadius).Background(colors.Track).AccessHidden(true)
-
-	glow := colors.PressGlow
-	if disabled || o.Busy {
-		glow = ui.Transparent
-	}
-	if colors.Edge.A != 0 || (glow.A != 0 && swell > 0.02) {
-		edge := colors.Edge
-		track.Draw(func(p *ui.Painter, r ui.Rect) {
-			if glow.A != 0 && swell > 0.02 {
-				glowAlpha := min(float32(1), swell) * pressGlowMaxAlpha
-				glowRect := ui.Rect{X: r.X - 1, Y: r.Y - 1, W: r.W + 2, H: r.H + 2}
-				p.Stroke(glowRect, glow.Alpha(glowAlpha), trackRadius+1, theme.BorderWidthBase)
-			}
-			if edge.A != 0 {
-				// Paint the perimeter without changing the thumb's positioning box.
-				p.Stroke(r, edge, trackRadius, theme.BorderWidthBase)
-			}
-		})
-	}
-	if (animating || *lateDisabled) && !disabledNow && !owner.IsDisabled() {
-		watch := paintutil.BindDisabledWatch(c, track)
-		track.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-			watch.Sample(c, lateDisabled)
-		})
-	}
+	var snapState switchPaintSnap
+	var trackFace, thumbFace ui.Element
 
 	track.Children(func() {
+		trackFace = ui.Box().
+			Style(s.Position(s.Absolute), s.Insets(0)).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false)
+		trackFace.Draw(func(p *ui.Painter, r ui.Rect) {
+			if alive {
+				if d := p.Disabled(); d != paintDisabled.Peek() {
+					c.Post(func() {
+						if alive {
+							paintDisabled.Set(d)
+						}
+					})
+				}
+			}
+			paintSwitchTrackFace(p, r, o.Height/2, snapState)
+		})
+
 		if o.TrackContent != nil {
-			o.TrackContent(c, colors.ContentInk)
+			contentInk := ui.NewMemo(func() s.Color { return colorsMemo.Get().ContentInk })
+			o.TrackContent(contentInk)
 		}
-		thumb := ui.Box(c).Absolute().Start(thumbStart).Top(thumbTop).
-			Size(thumbW, thumbH).Radius(thumbH / 2).
-			Background(colors.Thumb).Center()
-		if !disabled && !o.Busy && swell > 0.02 {
-			lift := min(float32(1), swell)
-			if colors.ThumbRim.A != 0 {
-				thumb.Border(theme.BorderWidthBase, colors.ThumbRim.Alpha(lift))
-			}
-			if colors.ThumbShadow.Color.A != 0 {
-				sh := colors.ThumbShadow
-				sh.Color = sh.Color.Alpha(lift)
-				sh.Apply(thumb)
-			}
-		}
+
+		thumbFace = ui.Box().
+			Style(s.Position(s.Absolute), s.Insets(0)).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false)
+		thumbFace.Draw(func(p *ui.Painter, r ui.Rect) {
+			paintSwitchThumbFace(p, r, o.ThumbSize, inset, travel, snapState)
+		})
+
 		if o.ThumbContent != nil {
-			thumb.Children(func() { o.ThumbContent(c, colors.ThumbContentInk) })
+			thumbInk := ui.NewMemo(func() s.Color { return colorsMemo.Get().ThumbContentInk })
+			ui.Box().
+				Style(
+					s.Position(s.Absolute),
+					s.Top(inset),
+					s.InsetStart(inset),
+					s.Width(o.ThumbSize),
+					s.Height(o.ThumbSize),
+					s.Align(s.Center),
+					s.Justify(s.Center),
+					ui.LivePose(func() s.Transform {
+						pos := posAnim.Get()
+						sw := swellAnim.Get()
+						rtl := rtlSig.Get()
+						dx := switchThumbContentOffset(pos, sw, o.ThumbSize, travel, rtl)
+						if dx == 0 {
+							return s.Transform{}
+						}
+						return s.Transform{X: dx}
+					}),
+				).
+				PassThrough(true).
+				IgnoreInput(true).
+				AccessHidden(true).
+				Children(func() { o.ThumbContent(thumbInk) })
 		}
 	})
+
+	// Track effective subtree direction so explicit Direction overrides stay
+	// honored across live window direction switches.
+	dirInit := false
+	ui.Watch(func() ui.Direction {
+		dir := c.Direction()
+		if track.Valid() {
+			track.Children(func() {
+				dir = ui.Untrack(c.Direction)
+			})
+		}
+		return dir
+	}, func(next, _ ui.Direction) {
+		rtlSig.Set(next == ui.RightToLeft)
+		if dirInit {
+			thumbFace.Repaint()
+		}
+		dirInit = true
+	})
+
+	paintInit := false
+	ui.Watch(func() switchPaintSnap {
+		return switchPaintSnap{
+			pos:      posAnim.Get(),
+			swell:    swellAnim.Get(),
+			colors:   colorsMemo.Get(),
+			disabled: effectiveDisabled.Get(),
+			busy:     readBool(o.Busy, o.BusyReader),
+			rtl:      rtlSig.Get(),
+		}
+	}, func(next, _ switchPaintSnap) {
+		snapState = next
+		if paintInit {
+			trackFace.Repaint()
+			thumbFace.Repaint()
+		}
+		paintInit = true
+	})
+
 	return track
+}
+
+func switchThumbGeometry(pos, swell, thumbSize, travel, inset float32) (start, top, w, h float32) {
+	colorPos := clamp01(pos)
+	visualPos := max(-switchMaxPosOvershoot, min(1+switchMaxPosOvershoot, pos))
+	extraW := min(travel*switchMaxStretchTravel, thumbSize*switchThumbStretchRatio*max(float32(0), swell))
+	extraH := max(-thumbSize*0.08, min(thumbSize*0.42, thumbSize*switchThumbSwellRatio*swell))
+	w = thumbSize + extraW
+	h = thumbSize + extraH
+	start = inset + visualPos*travel - colorPos*extraW
+	top = inset - extraH/2
+	return start, top, w, h
+}
+
+func switchThumbContentOffset(pos, swell, thumbSize, travel float32, rtl bool) float32 {
+	colorPos := clamp01(pos)
+	visualPos := max(-switchMaxPosOvershoot, min(1+switchMaxPosOvershoot, pos))
+	extraW := min(travel*switchMaxStretchTravel, thumbSize*switchThumbStretchRatio*max(float32(0), swell))
+	dx := visualPos*travel + (0.5-colorPos)*extraW
+	if rtl {
+		return -dx
+	}
+	return dx
+}
+
+func paintSwitchTrackFace(p *ui.Painter, r ui.Rect, trackRadius float32, st switchPaintSnap) {
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	trackColor := resolveColor(p, st.colors.Track)
+	edge := resolveColor(p, st.colors.Edge)
+	glow := resolveColor(p, st.colors.PressGlow)
+	if st.disabled || st.busy {
+		glow = s.Transparent
+	}
+	if glow.A != 0 && st.swell > 0.02 {
+		glowAlpha := min(float32(1), st.swell) * pressGlowMaxAlpha
+		glowRect := ui.Rect{X: r.X - 1, Y: r.Y - 1, W: r.W + 2, H: r.H + 2}
+		p.Border(glowRect, glow.Alpha(glowAlpha), theme.BorderWidthBase, trackRadius+1)
+	}
+	if trackColor.A != 0 {
+		p.Fill(r, trackColor, trackRadius)
+	}
+	if edge.A != 0 {
+		p.Border(r, edge, theme.BorderWidthBase, trackRadius)
+	}
+}
+
+func paintSwitchThumbFace(p *ui.Painter, r ui.Rect, thumbSize, inset, travel float32, st switchPaintSnap) {
+	if r.W <= 0 || r.H <= 0 || thumbSize <= 0 {
+		return
+	}
+	thumbStart, thumbTop, thumbW, thumbH := switchThumbGeometry(st.pos, st.swell, thumbSize, travel, inset)
+	thumbX := r.X + thumbStart
+	if st.rtl {
+		thumbX = r.X + r.W - thumbStart - thumbW
+	}
+	thumbRect := ui.Rect{
+		X: thumbX,
+		Y: r.Y + thumbTop,
+		W: thumbW,
+		H: thumbH,
+	}
+	thumbRadius := thumbH / 2
+	if !st.disabled && !st.busy && st.swell > 0.02 {
+		lift := min(float32(1), st.swell)
+		if sh := st.colors.ThumbShadow; sh.Color.A != 0 {
+			sh.Color = resolveColor(p, sh.Color).Alpha(lift)
+			sh.Paint(p, thumbRect, thumbRadius)
+		}
+	}
+	thumbColor := resolveColor(p, st.colors.Thumb)
+	if thumbColor.A != 0 {
+		p.Fill(thumbRect, thumbColor, thumbRadius)
+	}
+	if !st.disabled && !st.busy && st.swell > 0.02 {
+		lift := min(float32(1), st.swell)
+		if rim := resolveColor(p, st.colors.ThumbRim); rim.A != 0 {
+			p.Border(thumbRect, rim.Alpha(lift), theme.BorderWidthBase, thumbRadius)
+		}
+	}
 }

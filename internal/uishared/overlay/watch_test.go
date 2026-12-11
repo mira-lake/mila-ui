@@ -1,200 +1,560 @@
 package overlay
 
 import (
+	"runtime"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
 func TestWatchAnchorRetiresWhenUnavailable(t *testing.T) {
-	for _, cause := range []string{"direct", "ancestor", "late-ancestor", "late-action", "hidden", "initially-hidden", "window"} {
+	for _, cause := range []string{"direct", "ancestor", "late-action", "hidden", "initially-hidden", "window"} {
 		t.Run(cause, func(t *testing.T) {
-			open, unavailable := true, cause == "initially-hidden"
-			builds, discards, denied := 0, 0, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				route := ui.Column(c).
-					Hidden(unavailable && (cause == "hidden" || cause == "initially-hidden")).
-					Disabled(unavailable && cause == "ancestor")
-				var guard func() bool
-				route.Children(func() {
-					anchor := ui.Box(c).Size(40, 20).Disabled(unavailable && cause == "direct")
-					guard = WatchAnchor(c, anchor, &open, func() {
-						discards++
-						if open {
-							t.Error("discard callback saw an open overlay")
-						}
-					})
-				})
-				if cause == "late-ancestor" || cause == "late-action" {
+			ui.TakeTurn(t)
+			open := ui.NewSignal(true)
+			unavailable := ui.NewSignal(cause == "initially-hidden")
+			discards := 0
+			var guard func() bool
+			callerDrawCalls := 0
+
+			tt := ui.NewTester(func() {
+				route := ui.Column()
+				if cause == "hidden" || cause == "initially-hidden" {
+					route.Hidden(unavailable)
+				}
+				if cause == "ancestor" || cause == "late-action" {
 					route.Disabled(unavailable)
 				}
-				if cause == "late-action" && unavailable && guard != nil {
-					if guard() || guard() {
-						t.Error("action guard admitted an action after a late disable")
+				route.Children(func() {
+					anchor := ui.Box().Style(s.Width(40), s.Height(20)).Draw(func(_ *ui.Painter, _ ui.Rect) {
+						callerDrawCalls++
+					})
+					if cause == "direct" {
+						anchor.Disabled(unavailable)
 					}
-					denied++
-				}
+					var disReader ui.Reader[bool]
+					if cause == "late-action" {
+						disReader = unavailable
+					}
+					guard = WatchAnchorWith(anchor, WatchAnchorOptions{
+						Open:     open,
+						Disabled: disReader,
+						Discard: func() {
+							discards++
+							if open.Peek() {
+								t.Error("discard callback saw an open overlay")
+							}
+						},
+					})
+				})
 			}, 160, 100)
-			if cause != "initially-hidden" && (!open || discards != 0) {
-				t.Fatalf("visible anchor retired during mount: open=%t, discards=%d", open, discards)
+			t.Cleanup(func() {
+				assertClean(t, tt)
+				tt.Close()
+			})
+
+			if cause == "initially-hidden" {
+				// One frame settles the initial-mount check loop.
+				tt.Frame()
+			} else {
+				if !open.Peek() || discards != 0 {
+					t.Fatalf("visible anchor retired during mount: open=%t, discards=%d", open.Peek(), discards)
+				}
+				if callerDrawCalls == 0 {
+					t.Fatal("WatchAnchor clobbered caller's Draw on anchor")
+				}
 			}
-			unavailable = true
+
 			switch cause {
 			case "window":
 				tt.SetWindowHidden(true)
 				tt.Frame()
 			case "initially-hidden":
-				// NewTester settles the paint probe's follow-up build.
+				// Already retired above.
+			case "late-action":
+				// Synchronous guard check before any frame runs blocks the stale action.
+				unavailable.Set(true)
+				if guard() || guard() {
+					t.Error("action guard admitted an action after synchronous disable")
+				}
+				if open.Peek() || discards != 1 {
+					t.Fatalf("synchronous guard retirement: open=%t discards=%d, want false and 1", open.Peek(), discards)
+				}
+				// Settle the disabled route repaint and probe sync before asserting idle frame state.
+				tt.Frame()
+				tt.Frame()
 			default:
+				unavailable.Set(true)
+				tt.Frame()
 				tt.Frame()
 			}
-			if open || discards != 1 {
-				t.Fatalf("unavailable anchor: open=%t, discards=%d, want false and one discard", open, discards)
+
+			if open.Peek() || discards != 1 {
+				t.Fatalf("unavailable anchor: open=%t, discards=%d, want false and one discard", open.Peek(), discards)
 			}
-			if cause == "late-action" && denied != 1 {
-				t.Fatalf("deferred action guard checks = %d, want 1", denied)
-			}
-			idle := builds
-			if tt.FramePending() {
-				t.Fatal("anchor retirement left a frame pending")
+			if tt.FrameRequested() || tt.Timers() != 0 {
+				t.Fatalf("anchor retirement left pending work: frameReq=%t timers=%d", tt.FrameRequested(), tt.Timers())
 			}
 			tt.Advance(time.Second)
-			if builds != idle {
-				t.Fatalf("anchor retirement caused %d idle builds", builds-idle)
+			if discards != 1 || tt.FrameRequested() {
+				t.Fatalf("anchor retirement caused idle work: discards=%d frameReq=%t", discards, tt.FrameRequested())
 			}
 
-			open, unavailable = true, false
+			// Restoring availability allows reopening cleanly.
+			unavailable.Set(false)
 			if cause == "window" {
 				tt.SetWindowHidden(false)
 			}
 			tt.Frame()
-			if !open || discards != 1 {
-				t.Fatalf("reopened anchor: open=%t, discards=%d", open, discards)
+			tt.Frame()
+			open.Set(true)
+			tt.Frame()
+			tt.Frame()
+			if !open.Peek() || discards != 1 {
+				t.Fatalf("reopened anchor: open=%t, discards=%d", open.Peek(), discards)
 			}
 		})
 	}
 }
 
-func TestWatchAnchorOptionalArguments(t *testing.T) {
-	for _, name := range []string{"caller manages open", "local open flag"} {
-		t.Run(name, func(t *testing.T) {
-			open, hidden := true, false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Box(c).Hidden(hidden).Children(func() {
-					anchor := ui.Box(c).Size(40, 20)
-					if open {
-						var flag *bool
-						if name == "local open flag" {
-							local := open
-							flag = &local
-						}
-						WatchAnchor(c, anchor, flag, func() { open = false })
-					}
-				})
-			}, 160, 100)
-			if !open {
-				t.Fatal("initial visible anchor retired")
-			}
-			hidden = true
-			tt.Frame()
-			if open || tt.FramePending() {
-				t.Fatalf("hidden anchor: open=%t, redraw pending=%t", open, tt.FramePending())
-			}
-		})
-	}
+func TestWatchAnchorOptionalArgumentsAndInvalidAnchor(t *testing.T) {
+	t.Run("nil open inside Show", func(t *testing.T) {
+		ui.TakeTurn(t)
+		open := ui.NewSignal(true)
+		hidden := ui.NewSignal(false)
 
-	t.Run("no discard callback", func(t *testing.T) {
-		open := true
-		ui.NewTester(func(c *ui.Context) {
-			WatchAnchor(c, ui.Box(c).Disabled(true), &open, nil)
+		tt := ui.NewTester(func() {
+			ui.Box().Hidden(hidden).Children(func() {
+				anchor := ui.Box().Style(s.Width(40), s.Height(20))
+				ui.Show(open, func() {
+					WatchAnchor(anchor, nil, func() { open.Set(false) })
+				})
+			})
 		}, 160, 100)
-		if open {
+		t.Cleanup(func() {
+			assertClean(t, tt)
+			tt.Close()
+		})
+
+		if !open.Peek() {
+			t.Fatal("initial visible anchor retired")
+		}
+		hidden.Set(true)
+		tt.Frame()
+		if open.Peek() {
+			t.Fatal("hidden anchor left overlay open")
+		}
+		// One frame settles the unmounted ui.Show subtree.
+		tt.Frame()
+		if open.Peek() || tt.FrameRequested() {
+			t.Fatalf("hidden anchor: open=%t, frameReq=%t", open.Peek(), tt.FrameRequested())
+		}
+	})
+
+	t.Run("no discard callback on disabled anchor", func(t *testing.T) {
+		ui.TakeTurn(t)
+		open := ui.NewSignal(true)
+		tt := ui.NewTester(func() {
+			anchor := ui.Box().Style(s.Width(40), s.Height(20)).Disabled(true)
+			WatchAnchor(anchor, open, nil)
+		}, 160, 100)
+		t.Cleanup(func() {
+			assertClean(t, tt)
+			tt.Close()
+		})
+		tt.Frame()
+		if open.Peek() {
 			t.Fatal("disabled anchor left the overlay open")
+		}
+	})
+
+	t.Run("invalid anchor retires without owned writes", func(t *testing.T) {
+		ui.TakeTurn(t)
+		open := ui.NewSignal(true)
+		discards := 0
+		tt := ui.NewTester(func() {
+			guard := WatchAnchor(ui.Element{}, open, func() { discards++ })
+			if guard() {
+				t.Error("invalid anchor guard returned true")
+			}
+		}, 80, 80)
+		t.Cleanup(func() {
+			assertClean(t, tt)
+			tt.Close()
+		})
+		if open.Peek() || discards != 1 {
+			t.Fatalf("invalid anchor: open=%t discards=%d", open.Peek(), discards)
 		}
 	})
 }
 
 func TestWatchAnchorOwnerReplacement(t *testing.T) {
 	type owner struct {
-		open     bool
+		open     *ui.Signal[bool]
 		discards int
 	}
 	for _, visibility := range []string{"visible", "hidden"} {
 		t.Run(visibility, func(t *testing.T) {
-			old, next := &owner{open: true}, &owner{open: true}
-			current := old
-			replace := false
+			ui.TakeTurn(t)
+			old := &owner{open: ui.NewSignal(true)}
+			next := &owner{open: ui.NewSignal(true)}
+			current := ui.NewSignal(old)
+			hidden := ui.NewSignal(false)
 			installed := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				o := current
-				hidden := replace || (o == next && visibility == "hidden")
-				ui.Column(c).Hidden(hidden).Children(func() {
-					anchor := ui.Box(c).Size(40, 20)
-					mount.Bind(c, anchor, "owner", o, func(previous *owner) { previous.open = false })
-					guard := WatchAnchor(c, anchor, &o.open, func() { o.discards++ })
-					if o == next && guard != nil {
-						installed = true
-					}
+
+			tt := ui.NewTester(func() {
+				ui.Column().Hidden(hidden).Children(func() {
+					anchor := ui.Box().Style(s.Width(40), s.Height(20))
+					mount.BindReader(current, func(previous *owner) {
+						previous.open.Set(false)
+					})
+					ui.DynamicOn(current.Get, func(o *owner) {
+						guard := WatchAnchor(anchor, o.open, func() { o.discards++ })
+						if o == next && guard != nil {
+							installed = true
+						}
+					})
 				})
-				if replace {
-					// Paint still observes the old owner. The next build rebinds the anchor.
-					current, replace = next, false
-				}
 			}, 160, 100)
-			replace = true
+			t.Cleanup(func() {
+				assertClean(t, tt)
+				tt.Close()
+			})
+
+			if visibility == "hidden" {
+				hidden.Set(true)
+			}
+			current.Set(next)
+			tt.Frame()
 			tt.Frame()
 			wantDiscards := 0
 			if visibility == "hidden" {
 				wantDiscards = 1
 			}
-			if old.open || old.discards != 0 || !installed || next.open != (visibility == "visible") ||
-				next.discards != wantDiscards || tt.FramePending() {
-				t.Fatalf("old=%+v, next=%+v, installed=%t, frame pending=%t", old, next, installed, tt.FramePending())
+			if old.open.Peek() || old.discards != 0 || !installed ||
+				next.open.Peek() != (visibility == "visible") ||
+				next.discards != wantDiscards || tt.FrameRequested() {
+				t.Fatalf("old=(open=%t discards=%d) next=(open=%t discards=%d) installed=%t frameReq=%t",
+					old.open.Peek(), old.discards, next.open.Peek(), next.discards, installed, tt.FrameRequested())
 			}
 		})
 	}
 }
 
-func TestWatchAnchorLayoutSnapshotsBoundsByValue(t *testing.T) {
-	var lastBounds ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		anchor := ui.Box(c).Size(60, 24)
-		lastBounds = anchor.Bounds()
-		WatchAnchorLayout(c, anchor, anchor, &lastBounds)
-		// Mutate caller's variable later in the same build; DrawOver must compare
-		// against the snapshotted rect rather than looping on the mutated pointer.
-		lastBounds = ui.Rect{}
+func TestWatchAnchorLayoutStableBoundsRecoveryAndTypedNil(t *testing.T) {
+	ui.TakeTurn(t)
+	mounted := ui.NewSignal(true)
+	disabled := ui.NewSignal(false)
+	sourceSig := ui.NewSignal(ui.Element{})
+	var layout *AnchorLayout
+	var winCtx *ui.Context
+	var nilSrc *ui.Signal[ui.Element]
+
+	tt := ui.NewTester(func() {
+		winCtx = ui.Current()
+		// Typed-nil reader must never panic.
+		nilLayout := WatchAnchorLayoutReader(nilSrc)
+		if nilLayout.Ready().Peek() || nilLayout.Bounds().Peek() != (ui.Rect{}) {
+			t.Error("typed-nil WatchAnchorLayoutReader unexpectedly ready")
+		}
+
+		ui.Column().Style(s.Padding(10)).Children(func() {
+			ui.Show(mounted, func() {
+				el := ui.Box().Key("source").Style(s.Width(60), s.Height(24)).Disabled(disabled)
+				ui.Watch(func() bool { return mounted.Get() }, func(on, _ bool) {
+					if on {
+						sourceSig.Set(el)
+					}
+				})
+				ui.OnCleanup(func() {
+					if sourceSig.Peek() == el {
+						sourceSig.Set(ui.Element{})
+					}
+				})
+			})
+			layout = WatchAnchorLayoutReader(sourceSig)
+		})
 	}, 200, 100)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
 	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("WatchAnchorLayout kept invalidating after caller mutated bounds pointer")
+	if !layout.Ready().Peek() {
+		t.Fatal("initial source was unavailable")
+	}
+	wantBounds := ui.Rect{X: 10, Y: 10, W: 60, H: 24}
+	if got := layout.Bounds().Peek(); got != wantBounds {
+		t.Fatalf("initial bounds = %v, want %v", got, wantBounds)
+	}
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("settled WatchAnchorLayout left pending work: frameReq=%t timers=%d",
+			tt.FrameRequested(), tt.Timers())
+	}
+
+	// Disabling source turns Ready false; re-enabling restores Ready true.
+	disabled.Set(true)
+	tt.Frame()
+	tt.Frame()
+	if layout.Ready().Peek() {
+		t.Fatal("disabled source stayed ready")
+	}
+	disabled.Set(false)
+	tt.Frame()
+	tt.Frame()
+	if !layout.Ready().Peek() {
+		t.Fatal("re-enabled source did not recover ready")
+	}
+
+	// Disappearing and reappearing source updates Ready and cleans up probes.
+	mounted.Set(false)
+	tt.Frame()
+	tt.Frame()
+	if layout.Ready().Peek() {
+		t.Fatal("watch stayed ready after source disappeared")
+	}
+	if got := probeCountFor(winCtx); got != 0 {
+		t.Fatalf("probeCountFor(winCtx) after source unmount = %d, want 0", got)
+	}
+	// Closed windows from earlier tests must not be pinned by global probe tables.
+	for range 8 {
+		runtime.GC()
+		if probeWindowCount() == 0 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if got := probeWindowCount(); got != 0 {
+		t.Fatalf("probeWindowCount after GC = %d, want 0 (closed window pinned)", got)
+	}
+
+	mounted.Set(true)
+	tt.Frame()
+	tt.Frame()
+	if !layout.Ready().Peek() || tt.FrameRequested() {
+		t.Fatalf("restored source: ready=%t frameReq=%t", layout.Ready().Peek(), tt.FrameRequested())
 	}
 }
 
-func TestWatchAnchorLayoutRecoversAfterSourceDisappears(t *testing.T) {
-	mounted, ready := true, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		owner := ui.Box(c).Key("owner")
-		var source ui.Element
-		if mounted {
-			source = ui.Box(c).Key("source").Size(40, 20)
+func TestWindowScopedWatchAnchorAndLayoutRetireWhenShowRemovesAnchor(t *testing.T) {
+	t.Run("AnchorSlot observer outlives Show without manual guard", func(t *testing.T) {
+		ui.TakeTurn(t)
+		mounted := ui.NewSignal(true)
+		open := ui.NewSignal(true)
+		discards := 0
+		slot := NewAnchorSlot()
+		var layout *AnchorLayout
+
+		tt := ui.NewTester(func() {
+			// Window-scoped observers mounted BEFORE Show (outliving the Show branch).
+			WatchAnchorWith(ui.Element{}, WatchAnchorOptions{
+				Source:  slot,
+				Open:    open,
+				Discard: func() { discards++ },
+			})
+			layout = WatchAnchorLayoutReader(slot)
+
+			ui.Column().Style(s.Padding(8)).Children(func() {
+				ui.Show(mounted, func() {
+					btn := ui.Button("Anchor").Style(s.Width(64), s.Height(24))
+					slot.Bind(btn)
+				})
+			})
+		}, 200, 100)
+		t.Cleanup(func() {
+			assertClean(t, tt)
+			tt.Close()
+		})
+
+		tt.Frame()
+		if !open.Peek() || discards != 0 || !layout.Ready().Peek() || layout.Bounds().Peek().W != 64 {
+			t.Fatalf("mounted state: open=%v discards=%d ready=%v bounds=%v",
+				open.Peek(), discards, layout.Ready().Peek(), layout.Bounds().Peek())
 		}
-		ready = WatchAnchorLayout(c, owner, source, nil)
-	}, 160, 100)
-	if !ready {
-		t.Fatal("initial source was unavailable")
+
+		// Removing the anchor via Show must fire discard and clear Ready/Bounds
+		// automatically with NO manual guard() call and NO open mutation.
+		mounted.Set(false)
+		tt.Frame()
+		if open.Peek() || discards != 1 || layout.Ready().Peek() || layout.Bounds().Peek() != (ui.Rect{}) {
+			t.Fatalf("after Show unmount: open=%v discards=%d ready=%v bounds=%v",
+				open.Peek(), discards, layout.Ready().Peek(), layout.Bounds().Peek())
+		}
+		if tt.FrameRequested() || tt.Timers() != 0 {
+			t.Fatalf("after unmount left pending work: frameReq=%v timers=%d", tt.FrameRequested(), tt.Timers())
+		}
+	})
+
+	t.Run("fixed element with BindAnchorLifecycle retires without manual guard", func(t *testing.T) {
+		ui.TakeTurn(t)
+		mounted := ui.NewSignal(true)
+		open := ui.NewSignal(true)
+		discards := 0
+		var fixedAnchor ui.Element
+		var layout *AnchorLayout
+
+		tt := ui.NewTester(func() {
+			ui.Column().Style(s.Padding(6)).Children(func() {
+				ui.Show(mounted, func() {
+					fixedAnchor = BindAnchorLifecycle(ui.Button("Fixed").Style(s.Width(50), s.Height(22)))
+				})
+			})
+			// Window-scoped observers watching the fixed ui.Element directly.
+			WatchAnchor(fixedAnchor, open, func() { discards++ })
+			layout = WatchAnchorLayout(fixedAnchor)
+		}, 200, 100)
+		t.Cleanup(func() {
+			assertClean(t, tt)
+			tt.Close()
+		})
+
+		tt.Frame()
+		if !open.Peek() || discards != 0 || !layout.Ready().Peek() {
+			t.Fatalf("initial fixed state: open=%v discards=%d ready=%v", open.Peek(), discards, layout.Ready().Peek())
+		}
+
+		mounted.Set(false)
+		tt.Frame()
+		if open.Peek() || discards != 1 || layout.Ready().Peek() || layout.Bounds().Peek() != (ui.Rect{}) {
+			t.Fatalf("after fixed anchor Show unmount: open=%v discards=%d ready=%v bounds=%v",
+				open.Peek(), discards, layout.Ready().Peek(), layout.Bounds().Peek())
+		}
+	})
+}
+
+func TestWatchAnchorAndLayoutLeafAnchorFailClosedAndSameEventDisable(t *testing.T) {
+	t.Run("disabled leaf anchor fails closed without Disabled reader", func(t *testing.T) {
+		ui.TakeTurn(t)
+		disabled := ui.NewSignal(true)
+		openNoReader := ui.NewSignal(true)
+		openWithReader := ui.NewSignal(true)
+		discardsNoReader, discardsWithReader := 0, 0
+		var guardNoReader, guardWithReader func() bool
+		var layoutNoReader, layoutWithReader *AnchorLayout
+
+		tt := ui.NewTester(func() {
+			ui.Column().Disabled(disabled).Children(func() {
+				leaf := ui.Text("Leaf")
+				guardNoReader = WatchAnchor(leaf, openNoReader, func() { discardsNoReader++ })
+				guardWithReader = WatchAnchorWith(leaf, WatchAnchorOptions{
+					Open:     openWithReader,
+					Disabled: disabled,
+					Discard:  func() { discardsWithReader++ },
+				})
+				layoutNoReader = WatchAnchorLayout(leaf)
+				layoutWithReader = WatchAnchorLayoutWith(ui.NewSignal(leaf), disabled)
+			})
+		}, 160, 80)
+		t.Cleanup(func() {
+			assertClean(t, tt)
+			tt.Close()
+		})
+
+		tt.Frame()
+		if openNoReader.Peek() || discardsNoReader != 1 || guardNoReader() || layoutNoReader.Ready().Peek() {
+			t.Fatalf("leaf without Disabled reader must fail closed: open=%v discards=%d ready=%v",
+				openNoReader.Peek(), discardsNoReader, layoutNoReader.Ready().Peek())
+		}
+		if openWithReader.Peek() || discardsWithReader != 1 || guardWithReader() || layoutWithReader.Ready().Peek() {
+			t.Fatalf("disabled leaf with Disabled reader stayed open: open=%v discards=%d ready=%v",
+				openWithReader.Peek(), discardsWithReader, layoutWithReader.Ready().Peek())
+		}
+
+		// Enabling allows leaf with Disabled reader to reopen cleanly while leaf without reader stays fail-closed.
+		disabled.Set(false)
+		tt.Frame()
+		openNoReader.Set(true)
+		openWithReader.Set(true)
+		tt.Frame()
+		if openNoReader.Peek() || layoutNoReader.Ready().Peek() {
+			t.Fatalf("enabled leaf without Disabled reader must still fail closed: open=%v ready=%v",
+				openNoReader.Peek(), layoutNoReader.Ready().Peek())
+		}
+		if !openWithReader.Peek() || !guardWithReader() || !layoutWithReader.Ready().Peek() {
+			t.Fatalf("enabled leaf with Disabled reader failed to open: open=%v ready=%v",
+				openWithReader.Peek(), layoutWithReader.Ready().Peek())
+		}
+	})
+
+	t.Run("same-event ancestor disable blocks guard synchronously", func(t *testing.T) {
+		ui.TakeTurn(t)
+		ancestorDisabled := ui.NewSignal(false)
+		open := ui.NewSignal(true)
+		discards := 0
+		var guard func() bool
+
+		tt := ui.NewTester(func() {
+			ui.Column().Disabled(ancestorDisabled).Children(func() {
+				anchor := ui.Button("Target").Style(s.Width(60), s.Height(24))
+				guard = WatchAnchorWith(anchor, WatchAnchorOptions{
+					Open:     open,
+					Disabled: ancestorDisabled,
+					Discard:  func() { discards++ },
+				})
+			})
+		}, 160, 80)
+		t.Cleanup(func() {
+			assertClean(t, tt)
+			tt.Close()
+		})
+
+		if !guard() || !open.Peek() {
+			t.Fatal("enabled anchor guard rejected")
+		}
+		// Disable ancestor and immediately invoke guard BEFORE any paint frame runs.
+		ancestorDisabled.Set(true)
+		if guard() || open.Peek() || discards != 1 {
+			t.Fatalf("same-event ancestor disable did not block guard synchronously: open=%v discards=%d",
+				open.Peek(), discards)
+		}
+	})
+}
+
+func TestGlobalWinTablesReleaseUnclosedWindowOnGC(t *testing.T) {
+	ui.TakeTurn(t)
+	// Build a window with active subscriptions (probes, keyHubs, lifecycles,
+	// submenus) and drop the reference WITHOUT unmounting anything or calling
+	// Close(). Global weak-valued winTables must not pin *ui.Context.
+	func() {
+		open := ui.NewSignal(true)
+		text := ui.NewSignal("")
+		tt := ui.NewTester(func() {
+			hub := NewInputHub()
+			scope := ui.Column().Style(s.Width(160), s.Height(60))
+			scope.Children(func() {
+				var in *ui.TextInputElement
+				hub.Wrap(func() {
+					in = ui.TextInputBase(text)
+					in.AutoFocus().Style(s.Width(120), s.Height(24))
+				})
+				anchor := BindAnchorLifecycle(ui.Button("Anchor").Style(s.Width(60), s.Height(24)))
+				_ = SubmenuSourceFor[string](anchor)
+				WatchAnchor(anchor, open, func() {})
+				WatchAnchorLayout(anchor)
+				tr := TrackPreedit(in, hub)
+				tr.OnShortcut(scope, 0, ui.KeyEscape, func() {})
+			})
+		}, 180, 80)
+		assertClean(t, tt)
+		if winTableCount() == 0 {
+			t.Fatal("expected active winTables entry while window is reachable")
+		}
+		// Intentionally omit tt.Close() and unmount to verify GC fallback directly.
+		_ = tt
+	}()
+
+	for range 12 {
+		runtime.GC()
+		if winTableCount() == 0 {
+			break
+		}
+		time.Sleep(time.Millisecond)
 	}
-	mounted = false
-	tt.Frame()
-	if ready {
-		t.Fatal("watch stayed ready after its source disappeared")
-	}
-	mounted = true
-	tt.Frame()
-	if !ready || tt.FramePending() {
-		t.Fatalf("restored source: ready=%t, redraw pending=%t", ready, tt.FramePending())
+	if got := winTableCount(); got != 0 {
+		t.Fatalf("winTableCount after dropping unclosed window and GC = %d, want 0 (strong reference cycle)", got)
 	}
 }

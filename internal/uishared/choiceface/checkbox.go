@@ -1,9 +1,8 @@
 package choiceface
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -16,170 +15,355 @@ const (
 	pressGlowMaxAlpha      float32 = 0.22
 )
 
-type fillChannelKey struct{}
-type checkChannelKey struct{}
-type minusChannelKey struct{}
-type checkboxDisabledKey struct{}
+// CheckboxColors holds the resolved palette for a checkbox face.
+type CheckboxColors struct {
+	UncheckedFill   s.Color
+	UncheckedBorder s.Color
+	// HoverBorder replaces UncheckedBorder on hover or press when non-transparent.
+	HoverBorder   s.Color
+	CheckedFill   s.Color
+	CheckedBorder s.Color
+	MarkInk       s.Color
+	// PressGlow paints a subtle outer perimeter highlight while swelling.
+	// Leave transparent for OLED pure black and disabled states.
+	PressGlow s.Color
+	// UncheckedPressGlow optionally overrides PressGlow while unchecked.
+	UncheckedPressGlow s.Color
+}
 
 // CheckboxBoxOptions configures a decorative, access-hidden checkbox face driven
 // by the caller's native choice element.
 type CheckboxBoxOptions struct {
 	// Size is the resting square side length in DIPs (defaults to 18).
-	Size         float32
-	Radius       float32
-	State        ui.CheckState
-	Pressed      bool
-	Hovered      bool
-	Disabled     bool
-	Invalid      bool
-	ReduceMotion bool
+	Size float32
+	// Radius is the resting corner radius in DIPs.
+	Radius float32
+	// RadiusFunc optionally overrides Radius reactively (for example following theme tokens).
+	RadiusFunc func() float32
 
-	UncheckedFill   ui.Color
-	UncheckedBorder ui.Color
+	State              ui.CheckState
+	StateReader        ui.Reader[ui.CheckState]
+	Pressed            bool
+	PressedReader      ui.Reader[bool]
+	Hovered            bool
+	HoveredReader      ui.Reader[bool]
+	Disabled           bool
+	DisabledReader     ui.Reader[bool]
+	Invalid            bool
+	InvalidReader      ui.Reader[bool]
+	ReduceMotion       bool
+	ReduceMotionReader ui.Reader[bool]
+
+	UncheckedFill   s.Color
+	UncheckedBorder s.Color
 	// HoverBorder replaces UncheckedBorder on hover or press when non-transparent.
-	HoverBorder   ui.Color
-	CheckedFill   ui.Color
-	CheckedBorder ui.Color
-	MarkInk       ui.Color
+	HoverBorder   s.Color
+	CheckedFill   s.Color
+	CheckedBorder s.Color
+	MarkInk       s.Color
 	// PressGlow paints a subtle outer perimeter highlight while swelling.
 	// Leave transparent for OLED pure black and disabled states.
-	PressGlow ui.Color
+	PressGlow s.Color
 	// UncheckedPressGlow optionally overrides PressGlow while unchecked.
-	UncheckedPressGlow ui.Color
+	UncheckedPressGlow s.Color
+
+	// Colors optionally resolves colors reactively inside a tracked scope so
+	// theme, disabled, and invalid changes repaint live. When non-nil, it
+	// supersedes the static color fields above.
+	Colors func(disabled bool) CheckboxColors
+}
+
+type checkboxEnv struct {
+	state    ui.CheckState
+	disabled bool
+	reduced  bool
+	hidden   bool
+	active   bool
+	inView   bool
+}
+
+type checkboxPaintSnap struct {
+	swell    float32
+	fill     float32
+	check    float32
+	minus    float32
+	radius   float32
+	hovered  bool
+	pressed  bool
+	disabled bool
+	invalid  bool
+	colors   CheckboxColors
+}
+
+func checkTargets(st ui.CheckState) (fill, check, minus float32) {
+	switch st {
+	case ui.CheckOn:
+		return 1, 1, 0
+	case ui.CheckMixed:
+		return 1, 0, 1
+	default:
+		return 0, 0, 0
+	}
 }
 
 // CheckboxBox renders a shared square checkbox mark with underdamped press swell
 // and reversible vector checkmark / mixed-bar stroke animation. Layout dimensions
-// never change during swell; outward expansion stays strictly in the paint pass.
-func CheckboxBox(c *ui.Context, owner ui.Element, o CheckboxBoxOptions) ui.Element {
+// never change during swell or stroke animation; all spring motion stays strictly
+// in the paint pass.
+func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 	size := o.Size
 	if size <= 0 {
 		size = defaultCheckboxSize
 	}
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	disabledNow := o.Disabled || owner.IsDisabled()
-	lateDisabled := ui.Local(owner, checkboxDisabledKey{}, func() bool { return false })
-	if disabledNow {
-		*lateDisabled = false
+	c := ui.Current()
+	hidden := c.WindowHidden()
+	active := c.WindowActive()
+	reduced := reduceReader(o.ReduceMotion, o.ReduceMotionReader)
+	paintDisabled := ui.NewSignal(false)
+
+	mark := ui.Box().
+		Style(s.Width(size), s.Height(size), s.NoShrink(true)).
+		AccessHidden(true)
+
+	inViewTarget := owner
+	if !inViewTarget.Valid() {
+		inViewTarget = mark
 	}
-	disabled := disabledNow || *lateDisabled
-	snap := shouldSnapMotion(c, owner, disabled, reduced)
+	inView := inViewTarget.InView(ui.InViewOptions{})
 
-	swell, swellMoving := PressSwell(c, owner, o.Pressed && !disabled, snap, uint8(o.State))
-
-	fillTarget := float32(0)
-	checkTarget := float32(0)
-	minusTarget := float32(0)
-	switch o.State {
-	case ui.CheckOn:
-		fillTarget, checkTarget = 1, 1
-	case ui.CheckMixed:
-		fillTarget, minusTarget = 1, 1
+	var tokenReader ui.Reader[uint8]
+	if !isNilReader(o.StateReader) {
+		tokenReader = ui.NewMemo(func() uint8 { return uint8(o.StateReader.Get()) })
 	}
+	swell := newPressSwell(inViewTarget, PressSwellOptions{
+		Pressed:            o.Pressed,
+		PressedReader:      o.PressedReader,
+		Token:              uint8(o.State),
+		TokenReader:        tokenReader,
+		Disabled:           o.Disabled,
+		DisabledReader:     o.DisabledReader,
+		ReduceMotion:       o.ReduceMotion,
+		ReduceMotionReader: o.ReduceMotionReader,
+	}, paintDisabled)
 
-	var fillProg, checkProg, minusProg float32
-	if snap {
-		fillProg = owner.Jump(fillChannelKey{}, fillTarget)
-		checkProg = owner.Jump(checkChannelKey{}, checkTarget)
-		minusProg = owner.Jump(minusChannelKey{}, minusTarget)
-	} else {
-		fillAnim := FillExitSpring
-		if fillTarget > 0 {
-			fillAnim = FillEnterSpring
+	initState := ui.Untrack(func() ui.CheckState { return readCheckState(o.State, o.StateReader) })
+	initFill, initCheck, initMinus := checkTargets(initState)
+	fillAnim := ui.NewAnimated(initFill, FillEnterSpring)
+	checkAnim := ui.NewAnimated(initCheck, MarkStrokeEnterSpring)
+	minusAnim := ui.NewAnimated(initMinus, MarkStrokeEnterSpring)
+
+	initialized := false
+	ui.Watch(func() checkboxEnv {
+		hid := hidden.Get()
+		act := active.Get()
+		red := reduced.Get()
+		iv := inView.Get()
+		pDis := paintDisabled.Get()
+		dis := readBool(o.Disabled, o.DisabledReader) || pDis
+		st := readCheckState(o.State, o.StateReader)
+		return checkboxEnv{
+			state:    st,
+			disabled: dis,
+			reduced:  red,
+			hidden:   hid,
+			active:   act,
+			inView:   iv,
 		}
-		checkAnim := MarkStrokeExitSpring
-		if checkTarget > 0 {
-			checkAnim = MarkStrokeEnterSpring
+	}, func(next, _ checkboxEnv) {
+		fillTarget, checkTarget, minusTarget := checkTargets(next.state)
+		snap := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
+		if !initialized {
+			initialized = true
+			snapAnimated(fillAnim, fillTarget)
+			snapAnimated(checkAnim, checkTarget)
+			snapAnimated(minusAnim, minusTarget)
+			return
 		}
-		minusAnim := MarkStrokeExitSpring
-		if minusTarget > 0 {
-			minusAnim = MarkStrokeEnterSpring
+		if snap {
+			snapAnimated(fillAnim, fillTarget)
+			snapAnimated(checkAnim, checkTarget)
+			snapAnimated(minusAnim, minusTarget)
+			return
 		}
-		fillProg = owner.AnimateTo(fillChannelKey{}, fillTarget, fillAnim)
-		checkProg = owner.AnimateTo(checkChannelKey{}, checkTarget, checkAnim)
-		minusProg = owner.AnimateTo(minusChannelKey{}, minusTarget, minusAnim)
+		if fillAnim.Target() != fillTarget || fillAnim.Peek() != fillTarget {
+			anim := FillExitSpring
+			if fillTarget > 0 {
+				anim = FillEnterSpring
+			}
+			fillAnim.Animate(fillTarget, anim)
+		}
+		if checkAnim.Target() != checkTarget || checkAnim.Peek() != checkTarget {
+			anim := MarkStrokeExitSpring
+			if checkTarget > 0 {
+				anim = MarkStrokeEnterSpring
+			}
+			checkAnim.Animate(checkTarget, anim)
+		}
+		if minusAnim.Target() != minusTarget || minusAnim.Peek() != minusTarget {
+			anim := MarkStrokeExitSpring
+			if minusTarget > 0 {
+				anim = MarkStrokeEnterSpring
+			}
+			minusAnim.Animate(minusTarget, anim)
+		}
+	})
+
+	staticColors := CheckboxColors{
+		UncheckedFill:      o.UncheckedFill,
+		UncheckedBorder:    o.UncheckedBorder,
+		HoverBorder:        o.HoverBorder,
+		CheckedFill:        o.CheckedFill,
+		CheckedBorder:      o.CheckedBorder,
+		MarkInk:            o.MarkInk,
+		PressGlow:          o.PressGlow,
+		UncheckedPressGlow: o.UncheckedPressGlow,
 	}
 
-	animating := swellMoving || fillProg != fillTarget || checkProg != checkTarget || minusProg != minusTarget
+	alive := true
+	ui.OnCleanup(func() { alive = false })
 
-	fp := clamp01(fillProg)
-	restBorder := o.UncheckedBorder
-	if !disabled && !o.Invalid && (o.Hovered || o.Pressed) && o.HoverBorder.A != 0 {
-		restBorder = o.HoverBorder
+	var snapState checkboxPaintSnap
+	var face ui.Element
+	mark.Children(func() {
+		face = ui.Box().
+			Style(s.Position(s.Absolute), s.Insets(0)).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false)
+		face.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if alive {
+				if d := p.Disabled(); d != paintDisabled.Peek() {
+					c.Post(func() {
+						if alive {
+							paintDisabled.Set(d)
+						}
+					})
+				}
+			}
+			paintCheckboxFace(p, r, size, snapState)
+		})
+	})
+
+	paintInit := false
+	ui.Watch(func() checkboxPaintSnap {
+		sw := swell.Get()
+		fp := fillAnim.Get()
+		cp := checkAnim.Get()
+		mp := minusAnim.Get()
+		pDis := paintDisabled.Get()
+		dis := readBool(o.Disabled, o.DisabledReader) || pDis
+		hov := readBool(o.Hovered, o.HoveredReader)
+		prs := readBool(o.Pressed, o.PressedReader)
+		inv := readBool(o.Invalid, o.InvalidReader)
+		rad := o.Radius
+		if o.RadiusFunc != nil {
+			rad = o.RadiusFunc()
+		}
+		cols := staticColors
+		if o.Colors != nil {
+			cols = o.Colors(dis)
+		}
+		return checkboxPaintSnap{
+			swell:    sw,
+			fill:     fp,
+			check:    cp,
+			minus:    mp,
+			radius:   rad,
+			hovered:  hov,
+			pressed:  prs,
+			disabled: dis,
+			invalid:  inv,
+			colors:   cols,
+		}
+	}, func(next, _ checkboxPaintSnap) {
+		snapState = next
+		if paintInit {
+			face.Repaint()
+		}
+		paintInit = true
+	})
+
+	return mark
+}
+
+func paintCheckboxFace(p *ui.Painter, r ui.Rect, size float32, st checkboxPaintSnap) {
+	if r.W <= 0 || r.H <= 0 {
+		return
 	}
-	fillColor := o.UncheckedFill.Mix(o.CheckedFill, fp)
-	var edgeColor ui.Color
-	if o.CheckedBorder.A != 0 {
-		edgeColor = restBorder.Mix(o.CheckedBorder, fp)
+	fp := clamp01(st.fill)
+	uncheckedFill := resolveColor(p, st.colors.UncheckedFill)
+	checkedFill := resolveColor(p, st.colors.CheckedFill)
+	uncheckedBorder := resolveColor(p, st.colors.UncheckedBorder)
+	hoverBorder := resolveColor(p, st.colors.HoverBorder)
+	checkedBorder := resolveColor(p, st.colors.CheckedBorder)
+	markInk := resolveColor(p, st.colors.MarkInk)
+	pressGlow := resolveColor(p, st.colors.PressGlow)
+	uncheckedPressGlow := resolveColor(p, st.colors.UncheckedPressGlow)
+
+	restBorder := uncheckedBorder
+	if !st.disabled && !st.invalid && (st.hovered || st.pressed) && hoverBorder.A != 0 {
+		restBorder = hoverBorder
+	}
+	fillColor := uncheckedFill.Mix(checkedFill, fp)
+	var edgeColor s.Color
+	if checkedBorder.A != 0 {
+		edgeColor = restBorder.Mix(checkedBorder, fp)
 	} else {
 		edgeColor = restBorder.Alpha(1 - fp)
 	}
 
-	glowColor := o.PressGlow
-	if o.UncheckedPressGlow.A != 0 {
-		glowColor = o.UncheckedPressGlow.Mix(o.PressGlow, fp)
+	glowColor := pressGlow
+	if uncheckedPressGlow.A != 0 {
+		glowColor = uncheckedPressGlow.Mix(pressGlow, fp)
 	} else if fp < 1 {
-		glowColor = o.PressGlow.Alpha(fp)
+		glowColor = pressGlow.Alpha(fp)
 	}
-	if disabled {
-		glowColor = ui.Transparent
+	if st.disabled {
+		glowColor = s.Transparent
 	}
 
 	maxExpand := size * checkboxExpandFraction
-	expand := swell * maxExpand
+	expand := st.swell * maxExpand
 	minExpand := -size * 0.04
 	if expand < minExpand {
 		expand = minExpand
 	} else if expand > maxExpand*1.25 {
 		expand = maxExpand * 1.25
 	}
-	radius := max(float32(0), o.Radius+expand*0.45)
+	radius := max(float32(0), st.radius+expand*0.45)
 
-	mark := ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true)
-	var watch paintutil.DisabledWatch
-	watchDisabled := (animating || *lateDisabled) && !disabledNow
-	if watchDisabled {
-		watch = paintutil.BindDisabledWatch(c, mark)
+	box := ui.Rect{
+		X: r.X - expand,
+		Y: r.Y - expand,
+		W: r.W + 2*expand,
+		H: r.H + 2*expand,
 	}
-
-	markInk := o.MarkInk
-	mark.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if watchDisabled {
-			watch.Sample(c, lateDisabled)
+	if glowColor.A != 0 && st.swell > 0.02 {
+		glowAlpha := min(float32(1), st.swell) * pressGlowMaxAlpha
+		glowRect := ui.Rect{
+			X: box.X - 1,
+			Y: box.Y - 1,
+			W: box.W + 2,
+			H: box.H + 2,
 		}
-		box := ui.Rect{
-			X: r.X - expand,
-			Y: r.Y - expand,
-			W: r.W + 2*expand,
-			H: r.H + 2*expand,
-		}
-		if glowColor.A != 0 && swell > 0.02 {
-			glowAlpha := min(float32(1), swell) * pressGlowMaxAlpha
-			glowRect := ui.Rect{
-				X: box.X - 1,
-				Y: box.Y - 1,
-				W: box.W + 2,
-				H: box.H + 2,
-			}
-			p.Stroke(glowRect, glowColor.Alpha(glowAlpha), radius+1, theme.BorderWidthBase)
-		}
-		p.Fill(box, fillColor, radius)
-		if edgeColor.A != 0 {
-			p.Stroke(box, edgeColor, radius, theme.BorderWidthBase)
-		}
-		if checkProg > strokeMinVisible {
-			ink := markStrokeInk(markInk, fp, checkProg)
-			PaintCheckmark(p, box, checkProg, ink)
-		}
-		if minusProg > strokeMinVisible {
-			ink := markStrokeInk(markInk, fp, minusProg)
-			PaintMinus(p, box, minusProg, ink)
-		}
-	})
-	return mark
+		p.Border(glowRect, glowColor.Alpha(glowAlpha), theme.BorderWidthBase, radius+1)
+	}
+	p.Fill(box, fillColor, radius)
+	if edgeColor.A != 0 {
+		p.Border(box, edgeColor, theme.BorderWidthBase, radius)
+	}
+	if st.check > strokeMinVisible {
+		ink := markStrokeInk(markInk, fp, st.check)
+		PaintCheckmark(p, box, st.check, ink)
+	}
+	if st.minus > strokeMinVisible {
+		ink := markStrokeInk(markInk, fp, st.minus)
+		PaintMinus(p, box, st.minus, ink)
+	}
 }
 
-func markStrokeInk(ink ui.Color, fillProg, strokeProg float32) ui.Color {
+func markStrokeInk(ink s.Color, fillProg, strokeProg float32) s.Color {
 	alpha := float32(1)
 	if strokeProg < strokeFadeWindow {
 		alpha = strokeProg / strokeFadeWindow
@@ -196,7 +380,11 @@ func markStrokeInk(ink ui.Color, fillProg, strokeProg float32) ui.Color {
 
 // PaintCheckmark strokes a proportional two-segment checkmark inside box for
 // progress in (0, 1], tracing smoothly from left-mid through the vertex to top-right.
-func PaintCheckmark(p *ui.Painter, box ui.Rect, progress float32, ink ui.Color) {
+func PaintCheckmark(p *ui.Painter, box ui.Rect, progress float32, ink s.Color) {
+	if p == nil {
+		return
+	}
+	ink = resolveColor(p, ink)
 	t := clamp01(progress)
 	if t <= strokeMinVisible || ink.A == 0 || box.W <= 0 || box.H <= 0 {
 		return
@@ -224,7 +412,11 @@ func PaintCheckmark(p *ui.Painter, box ui.Rect, progress float32, ink ui.Color) 
 
 // PaintMinus strokes a centered horizontal mixed-state bar expanding symmetrically
 // outward from the box center for progress in (0, 1].
-func PaintMinus(p *ui.Painter, box ui.Rect, progress float32, ink ui.Color) {
+func PaintMinus(p *ui.Painter, box ui.Rect, progress float32, ink s.Color) {
+	if p == nil {
+		return
+	}
+	ink = resolveColor(p, ink)
 	t := clamp01(progress)
 	if t <= strokeMinVisible || ink.A == 0 || box.W <= 0 || box.H <= 0 {
 		return

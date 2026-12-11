@@ -4,84 +4,96 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 func TestLeaveGraceLifecycleAndScheduling(t *testing.T) {
-	var grace LeaveGrace
-	held := true
-	open := true
+	ui.TakeTurn(t)
+	held := ui.NewSignal(true)
+	open := ui.NewSignal(true)
 	delay := HoverPanelCloseDelay
+	var grace *LeaveGrace
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		if !open {
-			return
-		}
-		if held {
-			grace.Reset()
-			return
-		}
-		if !grace.Hold(c, c.Now(), delay) {
-			open = false
-		}
+	tt := ui.NewTester(func() {
+		grace = NewLeaveGrace()
+		ui.Watch(func() [2]bool {
+			return [2]bool{open.Get(), held.Get()}
+		}, func(st, _ [2]bool) {
+			if !st[0] {
+				grace.Reset()
+				return
+			}
+			if st[1] {
+				grace.Reset()
+				return
+			}
+			grace.Start(delay, func() { open.Set(false) })
+		})
 	}, 200, 120)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
 
-	if grace.Active() || !open {
-		t.Fatalf("expected inactive grace while held: active=%v open=%v", grace.Active(), open)
+	if grace.Active() || !open.Peek() || tt.Timers() != 0 {
+		t.Fatalf("expected inactive grace while held: active=%v open=%v timers=%d",
+			grace.Active(), open.Peek(), tt.Timers())
 	}
 
 	// Leaving starts the grace countdown and keeps open until the deadline.
-	held = false
+	held.Set(false)
 	tt.Frame()
-	if !open || !grace.Active() {
-		t.Fatalf("expected active grace on leave: active=%v open=%v", grace.Active(), open)
+	if !open.Peek() || !grace.Active() || tt.Timers() == 0 {
+		t.Fatalf("expected active grace on leave: active=%v open=%v timers=%d",
+			grace.Active(), open.Peek(), tt.Timers())
 	}
 
-	tt.Advance(delay - 10*time.Millisecond)
-	if !open || !grace.Active() {
-		t.Fatalf("expired before delay: active=%v open=%v", grace.Active(), open)
+	tt.Advance(delay - 50*time.Millisecond)
+	if !open.Peek() || !grace.Active() {
+		t.Fatalf("expired before delay: active=%v open=%v", grace.Active(), open.Peek())
 	}
 
-	// Returning before expiry resets the countdown cleanly.
-	held = true
+	// Returning before expiry cancels the timer cleanly.
+	held.Set(true)
 	tt.Frame()
-	if !open || grace.Active() {
-		t.Fatalf("reentry did not reset grace: active=%v open=%v", grace.Active(), open)
+	if !open.Peek() || grace.Active() || tt.Timers() != 0 || tt.FrameRequested() {
+		t.Fatalf("reentry did not reset grace cleanly: active=%v open=%v timers=%d frameReq=%v",
+			grace.Active(), open.Peek(), tt.Timers(), tt.FrameRequested())
 	}
 	tt.Advance(delay * 2)
-	if !open || tt.FramePending() {
-		t.Fatalf("reentered state unexpectedly closed or kept frames pending: open=%v pending=%v", open, tt.FramePending())
+	if !open.Peek() || tt.Timers() != 0 || tt.FrameRequested() {
+		t.Fatalf("reentered state unexpectedly closed or left timers: open=%v timers=%d frameReq=%v",
+			open.Peek(), tt.Timers(), tt.FrameRequested())
 	}
 
-	// Leaving for the full duration closes on deadline and stops scheduling frames.
-	held = false
-	tt.Frame()
-	tt.Advance(delay - time.Millisecond)
-	if !open {
-		t.Fatal("closed 1ms early")
+	// Leaving for the full duration closes on deadline and leaves zero timers/frames.
+	held.Set(false)
+	tt.Advance(delay - 20*time.Millisecond)
+	if !open.Peek() {
+		t.Fatal("closed early")
 	}
-	tt.Advance(2 * time.Millisecond)
-	if open || grace.Active() {
-		t.Fatalf("did not close cleanly at deadline: active=%v open=%v", grace.Active(), open)
-	}
-	if tt.FramePending() {
-		t.Fatal("settled close left a frame pending")
+	tt.Advance(30 * time.Millisecond)
+	if open.Peek() || grace.Active() || tt.Timers() != 0 || tt.FrameRequested() {
+		t.Fatalf("did not close cleanly at deadline: active=%v open=%v timers=%d frameReq=%v",
+			grace.Active(), open.Peek(), tt.Timers(), tt.FrameRequested())
 	}
 }
 
 func TestLeaveGraceZeroAndNegativeDelay(t *testing.T) {
 	now := time.Unix(100, 0)
 	var g LeaveGrace
-	if g.Hold(nil, now, 0) || g.Active() {
+	if g.Hold(now, 0) || g.Active() {
 		t.Fatal("zero delay should expire immediately")
 	}
-	if g.Hold(nil, now, -10*time.Millisecond) || g.Active() {
+	if g.Hold(now, -10*time.Millisecond) || g.Active() {
 		t.Fatal("negative delay should expire immediately")
 	}
 	if g.Expired(now, HoverPreviewCloseDelay) {
 		t.Fatal("inactive grace reported expired")
 	}
-	if !g.Hold(nil, now, HoverPreviewCloseDelay) {
+	if !g.Hold(now, HoverPreviewCloseDelay) {
 		t.Fatal("positive delay should hold")
 	}
 	if g.Expired(now.Add(HoverPreviewCloseDelay-time.Millisecond), HoverPreviewCloseDelay) {
@@ -115,149 +127,313 @@ func TestUnifiedTimingHierarchy(t *testing.T) {
 }
 
 func TestHoverDwellLifecycleAndScheduling(t *testing.T) {
-	var dwell HoverDwell
-	hovered := false
-	open := false
-	builds := 0
+	ui.TakeTurn(t)
+	hovered := ui.NewSignal(false)
+	open := ui.NewSignal(false)
+	var dwell *HoverDwell
+	fires := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		if open {
-			return
-		}
-		if !hovered {
-			dwell.Reset()
-			return
-		}
-		if dwell.Ready(c, c.Now(), HoverOpenDelay) {
-			open = true
-		}
-	}, 200, 120)
-
-	if dwell.Active() || open {
-		t.Fatalf("expected idle dwell: active=%v open=%v", dwell.Active(), open)
-	}
-
-	// Hovering arms dwell and waits for HoverOpenDelay.
-	hovered = true
-	tt.Frame()
-	if open || !dwell.Active() {
-		t.Fatalf("expected armed dwell on hover: active=%v open=%v", dwell.Active(), open)
-	}
-	tt.Advance(HoverOpenDelay - 10*time.Millisecond)
-	if open || !dwell.Active() {
-		t.Fatalf("opened early before HoverOpenDelay: active=%v open=%v", dwell.Active(), open)
-	}
-
-	// Leaving cancels the dwell and produces zero spurious wakeups past the old deadline.
-	hovered = false
-	tt.Frame()
-	if open || dwell.Active() || tt.FramePending() {
-		t.Fatalf("leave did not reset dwell cleanly: active=%v open=%v pending=%v", dwell.Active(), open, tt.FramePending())
-	}
-	afterLeave := builds
-	tt.Advance(HoverOpenDelay + 50*time.Millisecond)
-	if builds != afterLeave || open || dwell.Active() || tt.FramePending() {
-		t.Fatalf("cancelled dwell fired spurious wakeups: builds %d -> %d open=%v active=%v pending=%v",
-			afterLeave, builds, open, dwell.Active(), tt.FramePending())
-	}
-
-	// Re-entering and waiting the full HoverOpenDelay opens cleanly with zero pending frames.
-	hovered = true
-	tt.Frame()
-	tt.Advance(HoverOpenDelay - time.Millisecond)
-	if open {
-		t.Fatal("opened 1ms early")
-	}
-	tt.Advance(2 * time.Millisecond)
-	if !open || dwell.Active() || tt.FramePending() {
-		t.Fatalf("did not open cleanly at deadline: active=%v open=%v pending=%v", dwell.Active(), open, tt.FramePending())
-	}
-}
-
-func TestHoverDwellReadyOnCancelsOnSameBuildRouteHide(t *testing.T) {
-	var dwell HoverDwell
-	hovered := false
-	hidden := false
-	opened := 0
-
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Hidden(hidden).Children(func() {
-			anchor := ui.Button(c, "Anchor")
-			if !hovered {
+	tt := ui.NewTester(func() {
+		// Interactive hover dwell must NOT collapse to 0ms under ReduceMotion.
+		motion.Adopt(motion.Policy{ReduceMotion: true})
+		dwell = NewHoverDwell()
+		ui.Watch(func() [2]bool {
+			return [2]bool{open.Get(), hovered.Get()}
+		}, func(st, _ [2]bool) {
+			if st[0] {
+				return
+			}
+			if !st[1] {
 				dwell.Reset()
 				return
 			}
-			if dwell.ReadyOn(c, anchor, HoverOpenDelay) {
-				opened++
-			}
+			dwell.Start(HoverOpenDelay, func() {
+				fires++
+				open.Set(true)
+			})
 		})
-	}, 240, 120)
+	}, 200, 120)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
 
-	hovered = true
-	tt.Frame()
-	tt.Advance(HoverOpenDelay - 10*time.Millisecond)
-	if opened != 0 {
-		t.Fatalf("opened early: %d", opened)
+	if dwell.Active() || open.Peek() || tt.Timers() != 0 {
+		t.Fatalf("expected idle dwell: active=%v open=%v timers=%d", dwell.Active(), open.Peek(), tt.Timers())
 	}
-	// Hide the route before the deadline matures; ConfirmAnchor must cancel silently.
-	hidden = true
+
+	// Hovering arms dwell and waits for HoverOpenDelay even with ReduceMotion active.
+	hovered.Set(true)
+	tt.Frame()
+	if open.Peek() || !dwell.Active() || tt.Timers() == 0 {
+		t.Fatalf("expected armed dwell on hover: active=%v open=%v timers=%d", dwell.Active(), open.Peek(), tt.Timers())
+	}
+	tt.Advance(HoverOpenDelay - 50*time.Millisecond)
+	if open.Peek() || !dwell.Active() {
+		t.Fatalf("opened early before HoverOpenDelay: active=%v open=%v", dwell.Active(), open.Peek())
+	}
+
+	// Leaving cancels the dwell and produces zero spurious wakeups past the old deadline.
+	hovered.Set(false)
+	tt.Frame()
+	if open.Peek() || dwell.Active() || tt.Timers() != 0 || tt.FrameRequested() {
+		t.Fatalf("leave did not reset dwell cleanly: active=%v open=%v timers=%d frameReq=%v",
+			dwell.Active(), open.Peek(), tt.Timers(), tt.FrameRequested())
+	}
+	tt.Advance(HoverOpenDelay + 50*time.Millisecond)
+	if fires != 0 || open.Peek() || dwell.Active() || tt.Timers() != 0 {
+		t.Fatalf("canceled dwell fired spurious wakeup: fires=%d open=%v active=%v timers=%d",
+			fires, open.Peek(), dwell.Active(), tt.Timers())
+	}
+
+	// Re-entering and waiting the full HoverOpenDelay opens cleanly with zero pending timers/frames.
+	hovered.Set(true)
+	tt.Advance(HoverOpenDelay - 20*time.Millisecond)
+	if open.Peek() {
+		t.Fatal("opened early")
+	}
 	tt.Advance(30 * time.Millisecond)
-	if opened != 0 || dwell.Active() || tt.FramePending() {
-		t.Fatalf("same-build route hide still committed open: opened=%d active=%v pending=%v",
-			opened, dwell.Active(), tt.FramePending())
-	}
-
-	// Restoring visibility allows a fresh dwell to confirm and open cleanly.
-	hidden = false
-	hovered = false
-	tt.Frame()
-	hovered = true
-	tt.Frame()
-	tt.Advance(HoverOpenDelay + time.Millisecond)
-	if opened != 1 || dwell.Active() {
-		t.Fatalf("visible anchor did not confirm and open: opened=%d active=%v", opened, dwell.Active())
+	if !open.Peek() || dwell.Active() || tt.Timers() != 0 || tt.FrameRequested() {
+		t.Fatalf("did not open cleanly at deadline: active=%v open=%v timers=%d frameReq=%v",
+			dwell.Active(), open.Peek(), tt.Timers(), tt.FrameRequested())
 	}
 }
 
-func TestHoverDwellReadyOnOpensOnTimeDuringConcurrentAnimation(t *testing.T) {
+func TestHoverDwellStartOnCancelsImmediatelyBeforeDeadline(t *testing.T) {
+	for _, cause := range []string{"hidden", "disabled-paint", "disabled-sync", "unmounted"} {
+		t.Run(cause, func(t *testing.T) {
+			ui.TakeTurn(t)
+			hovered := ui.NewSignal(false)
+			unavailable := ui.NewSignal(false)
+			mounted := ui.NewSignal(true)
+			var dwell *HoverDwell
+			var anchor ui.Element
+			var winCtx *ui.Context
+			opened := 0
+
+			tt := ui.NewTester(func() {
+				winCtx = ui.Current()
+				dwell = NewHoverDwell()
+				route := ui.Column()
+				if cause == "hidden" {
+					route.Hidden(unavailable)
+				}
+				if cause == "disabled-paint" || cause == "disabled-sync" {
+					route.Disabled(unavailable)
+				}
+				route.Children(func() {
+					ui.Show(mounted, func() {
+						anchor = BindAnchorLifecycle(ui.Button("Anchor"))
+					})
+				})
+				var opts HoverDwellOptions
+				if cause == "disabled-sync" {
+					opts.Disabled = unavailable
+				}
+				ui.Watch(hovered.Get, func(in, _ bool) {
+					if !in {
+						dwell.Reset()
+						return
+					}
+					dwell.StartOnWith(anchor, HoverOpenDelay, opts, func() { opened++ })
+				})
+			}, 240, 120)
+			t.Cleanup(func() {
+				assertClean(t, tt)
+				tt.Close()
+			})
+
+			hovered.Set(true)
+			tt.Frame()
+			if tt.Timers() == 0 {
+				t.Fatal("expected active dwell timer before deadline")
+			}
+
+			// Trigger hide/disable/unmount WELL BEFORE HoverOpenDelay expires (16ms << 160ms).
+			if cause == "unmounted" {
+				mounted.Set(false)
+			} else {
+				unavailable.Set(true)
+			}
+			tt.Frame()
+			tt.Frame()
+			// Assert timer is ALREADY canceled BEFORE the 160ms deadline arrives!
+			if tt.Timers() != 0 || dwell.Active() || opened != 0 {
+				t.Fatalf("%s did not cancel dwell timer before deadline: timers=%d active=%v opened=%d",
+					cause, tt.Timers(), dwell.Active(), opened)
+			}
+			if got := probeCountFor(winCtx); got != 0 {
+				t.Fatalf("%s left dangling probe count=%d, want 0", cause, got)
+			}
+
+			// Advancing past the old deadline must produce zero openings.
+			tt.Advance(HoverOpenDelay + 40*time.Millisecond)
+			if opened != 0 || tt.Timers() != 0 || tt.FrameRequested() {
+				t.Fatalf("%s opened after cancellation: opened=%d timers=%d frameReq=%v",
+					cause, opened, tt.Timers(), tt.FrameRequested())
+			}
+
+			// Restoring availability allows a fresh dwell to confirm and open cleanly.
+			if cause == "unmounted" {
+				mounted.Set(true)
+			} else {
+				unavailable.Set(false)
+			}
+			hovered.Set(false)
+			tt.Frame()
+			tt.Frame()
+			hovered.Set(true)
+			tt.Advance(HoverOpenDelay + 40*time.Millisecond)
+			if opened != 1 || dwell.Active() || tt.Timers() != 0 {
+				t.Fatalf("%s restored anchor did not open: opened=%d active=%v timers=%d",
+					cause, opened, dwell.Active(), tt.Timers())
+			}
+		})
+	}
+}
+
+func TestHoverDwellConfirmAnchorSurvivesDelayedPaintBeyondOneMillisecond(t *testing.T) {
+	ui.TakeTurn(t)
+	var dwell *HoverDwell
+	var anchor ui.Element
+	var winCtx *ui.Context
+	opened := 0
+	earlyTimerFired := false
+
+	tt := ui.NewTester(func() {
+		winCtx = ui.Current()
+		dwell = NewHoverDwell()
+		anchor = ui.Button("Anchor").Style(s.Width(80), s.Height(28))
+	}, 200, 100)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	// Schedule ConfirmAnchor alongside a 2ms timer (reproducing a 60Hz refresh
+	// where >1ms elapses BEFORE the next display frame paints).
+	var otherFired time.Time
+	winCtx.Post(func() {
+		dwell.ConfirmAnchor(anchor, func() { opened++ })
+		// ConfirmAnchor must NOT arm a 1ms wall-clock timeout timer.
+		if tt.Timers() != 0 {
+			t.Errorf("ConfirmAnchor scheduled %d wall-clock timers, want 0", tt.Timers())
+		}
+		winCtx.After(2*time.Millisecond, func() {
+			earlyTimerFired = true
+			otherFired = winCtx.Now()
+		})
+	})
+
+	// Advance 10ms so the 2ms timer fires well before a 16ms 60Hz paint interval.
+	tt.Advance(10 * time.Millisecond)
+	_ = otherFired
+	if !earlyTimerFired {
+		t.Fatal("expected 2ms timer to fire before confirmation finished")
+	}
+	// Run one frame to drain posted onReady after the paint confirmation.
+	tt.Frame()
+	if opened != 1 || dwell.Active() || tt.Timers() != 0 {
+		t.Fatalf("visible anchor was falsely suppressed by delayed paint: opened=%d active=%v timers=%d",
+			opened, dwell.Active(), tt.Timers())
+	}
+}
+
+func TestHoverDwellLeafAnchorFailsClosedWithoutDisabledReader(t *testing.T) {
+	ui.TakeTurn(t)
+	disabled := ui.NewSignal(true)
+	trigger := ui.NewSignal(0)
+	var dwellNoReader, dwellWithReader *HoverDwell
+	var leaf ui.Element
+	openedNoReader, openedWithReader := 0, 0
+
+	tt := ui.NewTester(func() {
+		dwellNoReader = NewHoverDwell()
+		dwellWithReader = NewHoverDwell()
+		ui.Column().Disabled(disabled).Children(func() {
+			leaf = ui.Text("LeafLabel")
+		})
+		ui.Watch(trigger.Get, func(n, _ int) {
+			if n == 0 {
+				return
+			}
+			dwellNoReader.Reset()
+			dwellWithReader.Reset()
+			dwellNoReader.StartOn(leaf, HoverOpenDelay, func() { openedNoReader++ })
+			dwellWithReader.StartOnWith(leaf, HoverOpenDelay, HoverDwellOptions{
+				Disabled: disabled,
+			}, func() { openedWithReader++ })
+		})
+	}, 200, 80)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	// While ancestor is disabled: BOTH must fail closed (never open on disabled leaf).
+	trigger.Set(1)
+	tt.Advance(HoverOpenDelay + 40*time.Millisecond)
+	if openedNoReader != 0 || openedWithReader != 0 {
+		t.Fatalf("disabled leaf opened preview: noReader=%d withReader=%d", openedNoReader, openedWithReader)
+	}
+
+	// Even when enabled, a leaf anchor WITHOUT a Disabled reader still fails closed
+	// so it can never silently bypass ancestor disabled checks; WITH a Disabled reader it opens.
+	disabled.Set(false)
+	tt.Frame()
+	trigger.Set(2)
+	tt.Advance(HoverOpenDelay + 40*time.Millisecond)
+	if openedNoReader != 0 {
+		t.Fatalf("leaf anchor without Disabled reader bypassed fail-closed guard: opened=%d", openedNoReader)
+	}
+	if openedWithReader != 1 {
+		t.Fatalf("enabled leaf anchor with Disabled reader did not open: opened=%d", openedWithReader)
+	}
+}
+
+func TestHoverDwellStartOnOpensOnTimeDuringConcurrentAnimation(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		paintRep bool
 	}{
-		{name: "view-animation", paintRep: false},
+		{name: "frame-loop-animation", paintRep: false},
 		{name: "paint-animation", paintRep: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var dwell HoverDwell
-			hovered := false
+			ui.TakeTurn(t)
+			hovered := ui.NewSignal(false)
+			var dwell *HoverDwell
 			opened := 0
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Children(func() {
+			tt := ui.NewTester(func() {
+				dwell = NewHoverDwell()
+				ui.Column().Children(func() {
 					if tc.paintRep {
-						ui.Box(c).Size(16, 16).Draw(func(p *ui.Painter, _ ui.Rect) {
+						ui.Box().Style(s.Width(16), s.Height(16)).Draw(func(p *ui.Painter, _ ui.Rect) {
 							p.AnimationFrame()
 						})
 					} else {
-						c.AnimationFrame()
+						ui.OnFrame(func(ui.Frame) bool { return true })
 					}
-					anchor := ui.Button(c, "Anchor")
-					if !hovered {
-						dwell.Reset()
-						return
-					}
-					if dwell.ReadyOn(c, anchor, HoverOpenDelay) {
-						opened++
-					}
+					anchor := ui.Button("Anchor")
+					ui.Watch(hovered.Get, func(in, _ bool) {
+						if !in {
+							dwell.Reset()
+							return
+						}
+						dwell.StartOn(anchor, HoverOpenDelay, func() { opened++ })
+					})
 				})
 			}, 240, 120)
+			t.Cleanup(func() {
+				assertClean(t, tt)
+				tt.Close()
+			})
 
-			hovered = true
-			tt.Frame()
-			tt.Advance(HoverOpenDelay + time.Millisecond)
+			hovered.Set(true)
+			tt.Advance(HoverOpenDelay + 2*time.Millisecond)
 			if opened != 1 || dwell.Active() {
-				t.Fatalf("confirm delayed past HoverOpenDelay+1ms during concurrent %s: opened=%d active=%v",
+				t.Fatalf("confirm delayed during concurrent %s: opened=%d active=%v",
 					tc.name, opened, dwell.Active())
 			}
 		})
@@ -267,92 +443,321 @@ func TestHoverDwellReadyOnOpensOnTimeDuringConcurrentAnimation(t *testing.T) {
 func TestHoverDwellZeroAndNegativeDelay(t *testing.T) {
 	now := time.Unix(200, 0)
 	var d HoverDwell
-	if !d.Ready(nil, now, 0) || d.Active() {
+	if !d.Ready(now, 0) || d.Active() {
 		t.Fatal("zero delay should be ready immediately")
 	}
-	if !d.Ready(nil, now, -5*time.Millisecond) || d.Active() {
+	if !d.Ready(now, -5*time.Millisecond) || d.Active() {
 		t.Fatal("negative delay should be ready immediately")
 	}
-	if d.Ready(nil, now, HoverOpenDelay) || !d.Active() {
+	if d.Ready(now, HoverOpenDelay) || !d.Active() {
 		t.Fatal("positive delay should wait and remain active")
 	}
-	if !d.Ready(nil, now.Add(HoverOpenDelay), HoverOpenDelay) || d.Active() {
+	if !d.Ready(now.Add(HoverOpenDelay), HoverOpenDelay) || d.Active() {
 		t.Fatal("should become ready and inactive at deadline")
 	}
 }
 
-func TestApplyActionRevealHoverFocusDisabledAndReducedMotion(t *testing.T) {
-	disabled := false
-	reduced := false
-	ignoreWhenHidden := false
-	visible := false
+func TestHoverHubAndActionRevealCoexistWithNativeOnHoverInBothOrders(t *testing.T) {
+	for _, order := range []string{"native-first", "shared-first"} {
+		t.Run(order, func(t *testing.T) {
+			ui.TakeTurn(t)
+			var nativeLog []bool
+			var visible ui.Reader[bool]
+
+			tt := ui.NewTester(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+					hover := NewHoverHub()
+					hover.Wrap(func() {
+						row := ui.Row().Style(s.Width(200), s.Height(32), s.Align(s.Center))
+						if order == "native-first" {
+							row.OnHover(func(in bool) { nativeLog = append(nativeLog, in) })
+						}
+						row.Children(func() {
+							ui.Text("Row").Style(s.Grow(1))
+							actions := ui.Row().Style(s.NoShrink(true))
+							actions.Children(func() {
+								ui.Button("Act")
+							})
+							visible = ApplyActionReveal(row, actions, ActionRevealOptions{
+								HoverHub: hover,
+							})
+						})
+						if order == "shared-first" {
+							row.OnHover(func(in bool) { nativeLog = append(nativeLog, in) })
+						}
+					})
+				})
+			}, 260, 120)
+			t.Cleanup(func() {
+				assertClean(t, tt)
+				tt.Close()
+			})
+
+			btn, ok := tt.AccessByRole(ui.RoleButton, "Act")
+			if !ok {
+				t.Fatal("missing Act button")
+			}
+			center := ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2}
+			tt.MoveTo(center)
+			if !visible.Peek() || len(nativeLog) != 1 || !nativeLog[0] {
+				t.Fatalf("%s enter: visible=%v nativeLog=%v", order, visible.Peek(), nativeLog)
+			}
+			tt.MoveTo(ui.Point{X: 250, Y: 110})
+			if visible.Peek() || len(nativeLog) != 2 || nativeLog[1] {
+				t.Fatalf("%s leave: visible=%v nativeLog=%v", order, visible.Peek(), nativeLog)
+			}
+		})
+	}
+}
+
+func TestApplyActionRevealHoverFocusDisabledReducedMotionAndCoexistence(t *testing.T) {
+	ui.TakeTurn(t)
+	disabled := ui.NewSignal(false)
+	reduced := ui.NewSignal(false)
+	mounted := ui.NewSignal(true)
+	var visible, visibleSecond ui.Reader[bool]
+	var winCtx *ui.Context
 	calls := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			ui.Button(c, "Before")
-			row := ui.Row(c).Width(220).Height(32).Padding(0, 8).AlignItems(ui.Center).Disabled(disabled)
-			row.Children(func() {
-				ui.Text(c, "Item").Grow(1)
-				actions := ui.Row(c).Shrink(0)
-				actions.Children(func() {
-					ui.Button(c, "Inspect").OnClick(func() { calls++ })
+	tt := ui.NewTester(func() {
+		winCtx = ui.Current()
+		ui.Show(mounted, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+				ui.Button("Before")
+				hover := NewHoverHub()
+				hover.Wrap(func() {
+					row := ui.Row().Style(
+						s.Width(220), s.Height(32), s.Padding(0, 8), s.Align(s.Center),
+					).Disabled(disabled)
+					row.Children(func() {
+						ui.Text("Item").Style(s.Grow(1))
+						actions := ui.Row().Style(s.NoShrink(true))
+						actions.Children(func() {
+							ui.Button("Inspect").OnClick(func() { calls++ })
+						})
+						visible = ApplyActionReveal(row, actions, ActionRevealOptions{
+							HoverHub:           hover,
+							ReduceMotionReader: reduced,
+						})
+						// A second action slot sharing the same host coexists cleanly via HoverHub.
+						extra := ui.Row().Style(s.NoShrink(true))
+						extra.Children(func() {
+							ui.Box().Style(s.Width(12), s.Height(12))
+						})
+						visibleSecond = ApplyActionReveal(row, extra, ActionRevealOptions{
+							HoverHub:              hover,
+							IgnoreInputWhenHidden: true,
+							ReduceMotionReader:    reduced,
+						})
+					})
 				})
-				visible = ApplyActionReveal(c, row, actions, ActionRevealOptions{
-					IgnoreInputWhenHidden: ignoreWhenHidden,
-					ReduceMotion:          reduced,
-				})
+				ui.Button("After")
 			})
-			ui.Button(c, "After")
 		})
 	}, 320, 160)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
 
-	if visible || tt.FramePending() {
-		t.Fatalf("resting action should start hidden without pending frames: visible=%v pending=%v", visible, tt.FramePending())
+	if visible.Peek() || visibleSecond.Peek() || tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("resting action should start hidden without pending frames: v1=%v v2=%v anim=%v frameReq=%v",
+			visible.Peek(), visibleSecond.Peek(), tt.Animating(), tt.FrameRequested())
+	}
+
+	// Direct unhovered pointer press on concealed action hits the pointer shield, not Inspect.
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Inspect")
+	if !ok {
+		t.Fatal("missing Inspect button")
+	}
+	center := ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2}
+	tt.Press(center, 0)
+	tt.Release(center)
+	if calls != 0 {
+		t.Fatalf("concealed action fired on direct unhovered press: calls=%d", calls)
+	}
+	// Move pointer away and let the reveal settle back to concealed before Tab testing.
+	tt.MoveTo(ui.Point{X: 300, Y: 150})
+	tt.Advance(ActionRevealDuration + 30*time.Millisecond)
+	if visible.Peek() || tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("pointer leave did not return actions to resting hidden state: visible=%v anim=%v frameReq=%v",
+			visible.Peek(), tt.Animating(), tt.FrameRequested())
 	}
 
 	// Keyboard Tab reaches resting action directly when IgnoreInputWhenHidden is false.
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Inspect") || !visible {
-		t.Fatalf("Tab did not focus and reveal action: focused=%v visible=%v", tt.Focused("Inspect"), visible)
+	if !tt.Focused("Inspect") || !visible.Peek() {
+		t.Fatalf("Tab did not focus and reveal action: focused=%v visible=%v", tt.Focused("Inspect"), visible.Peek())
 	}
 	tt.Key(0, ui.KeyEnter)
 	if calls != 1 {
 		t.Fatalf("focused revealed action did not activate: calls=%d", calls)
 	}
-	tt.Advance(ActionRevealDuration + 20*time.Millisecond)
-	if tt.FramePending() {
+	beforeFade := tt.Stats()
+	tt.Advance(ActionRevealDuration + 30*time.Millisecond)
+	afterFade := tt.Stats()
+	if got := afterFade.Made - beforeFade.Made; got != 0 {
+		t.Errorf("action reveal opacity fade made %d nodes, want 0", got)
+	}
+	if got := afterFade.Measured - beforeFade.Measured; got != 0 {
+		t.Errorf("action reveal opacity fade measured %d nodes, want 0", got)
+	}
+	if tt.Animating() || tt.FrameRequested() {
 		t.Fatal("revealed action fade did not settle")
 	}
 
 	// Tabbing away hides again and settles under ReduceMotion immediately.
-	reduced = true
+	reduced.Set(true)
 	tt.Key(0, ui.KeyTab)
-	if visible || tt.FramePending() {
-		t.Fatalf("ReduceMotion did not snap hidden immediately: visible=%v pending=%v", visible, tt.FramePending())
+	if visible.Peek() || tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("ReduceMotion did not snap hidden immediately: visible=%v anim=%v frameReq=%v",
+			visible.Peek(), tt.Animating(), tt.FrameRequested())
 	}
 
 	// Disabled ancestor suppresses hover reveal cleanly.
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
-	btn, _ := tt.AccessByRole(ui.RoleButton, "Inspect")
-	tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
-	if visible || tt.FramePending() {
-		t.Fatalf("disabled host revealed actions on hover: visible=%v pending=%v", visible, tt.FramePending())
+	tt.Frame()
+	tt.MoveTo(center)
+	if visible.Peek() || visibleSecond.Peek() || tt.Animating() {
+		t.Fatalf("disabled host revealed actions on hover: v1=%v v2=%v anim=%v",
+			visible.Peek(), visibleSecond.Peek(), tt.Animating())
 	}
 
-	// WindowHidden snaps an in-flight fade immediately.
-	disabled, reduced = false, false
-	tt.Move(300, 150)
+	// Hover reveals BOTH coexisting slots on enabled host, click activates Inspect,
+	// and WindowHidden snaps fade immediately.
+	disabled.Set(false)
+	reduced.Set(false)
+	tt.MoveTo(ui.Point{X: 300, Y: 150})
 	tt.Frame()
-	tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
-	if !visible {
-		t.Fatal("hover did not reveal enabled action")
+	tt.Frame()
+	tt.MoveTo(center)
+	if !visible.Peek() || !visibleSecond.Peek() {
+		t.Fatalf("hover did not reveal both coexisting action slots: v1=%v v2=%v",
+			visible.Peek(), visibleSecond.Peek())
+	}
+	if err := tt.Click("Inspect"); err != nil {
+		t.Fatalf("hovered revealed action rejected click: %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("hovered revealed action click count = %d, want 2", calls)
 	}
 	tt.SetWindowHidden(true)
-	if tt.FramePending() {
-		t.Fatal("WindowHidden left reveal fade pending")
+	tt.Frame()
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("WindowHidden left reveal fade pending: anim=%v frameReq=%v", tt.Animating(), tt.FrameRequested())
+	}
+
+	// Unmounting cleans up all probes immediately.
+	mounted.Set(false)
+	tt.Frame()
+	if got := probeCountFor(winCtx); got != 0 {
+		t.Fatalf("probeCountFor after unmount = %d, want 0", got)
+	}
+}
+
+func TestApplyActionRevealOffscreenSnapsWithoutAnimation(t *testing.T) {
+	ui.TakeTurn(t)
+	revealed := ui.NewSignal(false)
+	var visible ui.Reader[bool]
+
+	tt := ui.NewTester(func() {
+		ui.ScrollView().Style(s.Width(200), s.Height(80)).Children(func() {
+			// Push the row well below the 80-DIP viewport so actions are offscreen.
+			ui.Box().Style(s.Width(180), s.Height(400))
+			row := ui.Row().Style(s.Width(180), s.Height(32))
+			row.Children(func() {
+				ui.Text("Offscreen").Style(s.Grow(1))
+				actions := ui.Row().Style(s.NoShrink(true))
+				actions.Children(func() {
+					ui.Button("HiddenAct")
+				})
+				visible = ApplyActionReveal(row, actions, ActionRevealOptions{
+					RevealedReader: revealed,
+				})
+			})
+		})
+	}, 200, 80)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	// Toggling RevealedReader while offscreen must snap with zero ongoing animation.
+	revealed.Set(true)
+	tt.Frame()
+	if !visible.Peek() {
+		t.Fatal("offscreen revealed signal did not become true")
+	}
+	if tt.Animating() {
+		t.Fatal("offscreen ApplyActionReveal started opacity animation instead of snapping")
+	}
+	revealed.Set(false)
+	tt.Frame()
+	if visible.Peek() || tt.Animating() {
+		t.Fatalf("offscreen hide left visible=%v anim=%v", visible.Peek(), tt.Animating())
+	}
+}
+
+func TestProbeCleanupAcrossStaggeredHostAndSubscriptionTeardown(t *testing.T) {
+	ui.TakeTurn(t)
+	showHost := ui.NewSignal(true)
+	showSub := ui.NewSignal(true)
+	armDwell := ui.NewSignal(false)
+	var winCtx *ui.Context
+
+	tt := ui.NewTester(func() {
+		winCtx = ui.Current()
+		ui.Show(showHost, func() {
+			host := ui.Row().Style(s.Width(160), s.Height(32))
+			host.Children(func() {
+				ui.Text("Host")
+				ui.Show(showSub, func() {
+					dwell := NewHoverDwell()
+					actions := ui.Row()
+					actions.Children(func() { ui.Button("Do") })
+					ApplyActionReveal(host, actions, ActionRevealOptions{})
+					WatchAnchor(host, ui.NewSignal(true), nil)
+					ui.Watch(armDwell.Get, func(on, _ bool) {
+						if on {
+							dwell.StartOn(host, HoverOpenDelay, func() {})
+						} else {
+							dwell.Reset()
+						}
+					})
+				})
+			})
+		})
+	}, 200, 80)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	for cycle := range 5 {
+		showHost.Set(true)
+		showSub.Set(true)
+		tt.Frame()
+		// Arm dwell then Reset early; subscription unmounts frames BEFORE host.
+		armDwell.Set(true)
+		tt.Frame()
+		armDwell.Set(false)
+		tt.Frame()
+		showSub.Set(false)
+		tt.Frame()
+		if got := probeCountFor(winCtx); got != 0 {
+			t.Fatalf("cycle %d: probeCountFor after sub unmount (host still live) = %d, want 0", cycle, got)
+		}
+		// Stagger host removal 3 frames later.
+		tt.Frame()
+		tt.Frame()
+		tt.Frame()
+		showHost.Set(false)
+		tt.Frame()
+		if got := probeCountFor(winCtx); got != 0 {
+			t.Fatalf("cycle %d: probeCountFor after staggered host unmount = %d, want 0", cycle, got)
+		}
 	}
 }
 
@@ -361,13 +766,24 @@ func TestHoverDelayScalesAndClampsTheNativeWait(t *testing.T) {
 		{0, 160 * time.Millisecond}, {-1, 80 * time.Millisecond}, {time.Millisecond, 80 * time.Millisecond},
 		{300 * time.Millisecond, 80 * time.Millisecond}, {900 * time.Millisecond, 240 * time.Millisecond}, {time.Hour, 320 * time.Millisecond},
 	} {
-		ui.NewTester(func(c *ui.Context) {
-			th := *c.Theme()
+		if got := HoverDelayFor(test.native, HoverOpenDelay, 80*time.Millisecond); got != test.want {
+			t.Errorf("HoverDelayFor(%s) = %s, want %s", test.native, got, test.want)
+		}
+		ui.TakeTurn(t)
+		var got time.Duration
+		tt := ui.NewTester(func() {
+			c := ui.Current()
+			th := *ui.Untrack(c.Theme)
 			th.TooltipDelay = test.native
 			c.SetTheme(&th)
-			if got := HoverDelay(c, HoverOpenDelay, 80*time.Millisecond); got != test.want {
-				t.Errorf("native delay %s: got %s, want %s", test.native, got, test.want)
-			}
-		}, 4, 4)
+			got = ui.Untrack(func() time.Duration {
+				return HoverDelay(HoverOpenDelay, 80*time.Millisecond)
+			})
+		}, 16, 16)
+		assertClean(t, tt)
+		tt.Close()
+		if got != test.want {
+			t.Errorf("HoverDelay native=%s: got %s, want %s", test.native, got, test.want)
+		}
 	}
 }

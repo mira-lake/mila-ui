@@ -4,44 +4,86 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestApplySearchRowFocus(t *testing.T) {
+func assertClean(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	if got := tt.Untracked(); len(got) > 0 {
+		t.Errorf("untracked signal reads: %v", got)
+	}
+	if got := tt.OwnedWrites(); len(got) > 0 {
+		t.Errorf("owned signal writes: %v", got)
+	}
+	if got := tt.StaticEffects(); len(got) > 0 {
+		t.Errorf("static effects: %v", got)
+	}
+	if got := tt.StoreWrites(); len(got) > 0 {
+		t.Errorf("store writes: %v", got)
+	}
+}
+
+func TestApplySearchRowFocusAndNonClobberingDrawOver(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			tok := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Tokens()
-			var query string
-			var rowBounds, inputBounds ui.Rect
-			var inputRef, rowRef ui.Handle
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(16).Gap(16).Background(tok.Surface.Canvas).Children(func() {
-					row := ui.Row(c).Size(120, 32).Border(theme.BorderWidthBase, tok.Border.Control).Bind(&rowRef)
-					row.Children(func() {
-						ui.TextInputBase(c, &query).Bind(&inputRef).Fill().FocusRing(false).Label("Search")
+			ui.TakeTurn(t)
+			modeSig := ui.NewSignal(mode)
+			query := ui.NewSignal("")
+			var rowEl, inputEl ui.Element
+			var tok *theme.Tokens
+			callerDrawOverCalls := 0
+
+			tt := ui.NewTester(func() {
+				tokReader := theme.Adopt(modeSig)
+				tok = tokReader.Peek()
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Padding(16), s.Gap(16),
+					s.Background(func() s.Color { return tokReader.Get().Surface.Canvas }),
+				).Children(func() {
+					rowEl = SearchRow(32, 6).Style(
+						s.Width(120),
+						s.BorderWidth(theme.BorderWidthBase),
+						s.BorderColor(func() s.Color { return tokReader.Get().Border.Control }),
+					).DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+						callerDrawOverCalls++
 					})
-					ApplySearchRowFocus(tok, row, tok.Radius.Control)
-					ui.ButtonBase(c).Size(120, 24).Label("Results").FocusRing(false)
+					rowEl.Children(func() {
+						in := ui.TextInputBase(query)
+						in.Label("Search").Style(s.Width(s.Fill), s.Height(s.Fill)).FocusRing(false)
+						inputEl = in.Element
+					})
+					ApplySearchRowFocus(rowEl, 0)
+					ui.ButtonBase().Style(s.Width(120), s.Height(24)).Label("Results").FocusRing(false)
 				})
-				rowBounds = rowRef.Bounds(c)
-				inputBounds = inputRef.Bounds(c)
 			}, 170, 120)
-			tt.Frame()
+			t.Cleanup(func() {
+				assertClean(t, tt)
+				tt.Close()
+			})
+
 			unfocused := tt.Image()
-			wantRow, wantInput := rowBounds, inputBounds
+			wantRow, wantInput := rowEl.Bounds(), inputEl.Bounds()
+			if callerDrawOverCalls == 0 {
+				t.Fatal("ApplySearchRowFocus clobbered caller's DrawOver on row")
+			}
+
 			if err := tt.Click("Search"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Type("query")
-			if query != "query" || rowBounds != wantRow || inputBounds != wantInput {
-				t.Fatalf("search focus changed text entry or layout: query=%q row=%v input=%v", query, rowBounds, inputBounds)
+			if query.Peek() != "query" || rowEl.Bounds() != wantRow || inputEl.Bounds() != wantInput {
+				t.Fatalf("search focus changed text entry or layout: query=%q row=%v input=%v",
+					query.Peek(), rowEl.Bounds(), inputEl.Bounds())
 			}
 			focused := tt.Image()
 			if err := tt.Click("Results"); err != nil {
 				t.Fatal(err)
 			}
 			blurred := tt.Image()
+
 			// The focus cue paints at the top edge (OLED) or immediately outside
 			// it. Input text and the second control never reach this rectangle.
 			x := int(wantRow.X + wantRow.W/2)
@@ -54,7 +96,93 @@ func TestApplySearchRowFocus(t *testing.T) {
 			if focused.RGBAAt(x, y) == blurred.RGBAAt(x, y) || unfocused.RGBAAt(x, y) != blurred.RGBAAt(x, y) {
 				t.Fatalf("row edge did not acquire and clear its focus cue at (%d, %d)", x, y)
 			}
+
+			// Live theme switch Light -> Black OLED updates focus cue style without remounting.
+			if mode == theme.AppearanceLight {
+				if err := tt.Click("Search"); err != nil {
+					t.Fatal(err)
+				}
+				modeSig.Set(theme.AppearanceBlack)
+				tt.Frame()
+				oledY := int(wantRow.Y) + 1
+				if tt.Image().RGBAAt(x, oledY) == unfocused.RGBAAt(x, oledY) {
+					t.Fatal("live switch to OLED Black did not paint inner stroke focus cue")
+				}
+			}
 		})
+	}
+}
+
+func TestApplySearchRowFocusDynamicNativeThemedSiblingSubtrees(t *testing.T) {
+	ui.TakeTurn(t)
+	tokA := theme.Resolve(theme.AppearanceLight, false)
+	nativeA := *ui.LightTheme()
+	nativeA.Focus = s.RGB(220, 30, 30)
+	nativeA.FocusRingWidth = 2
+	nativeA.FocusRingOffset = 1
+	nativeB := *ui.LightTheme()
+	nativeB.Focus = s.RGB(20, 120, 235)
+	nativeB.FocusRingWidth = 2
+	nativeB.FocusRingOffset = 1
+	nativeSig := ui.NewSignal(&nativeA)
+	qA := ui.NewSignal("")
+	qB := ui.NewSignal("")
+	var rowA, rowB ui.Element
+
+	tt := ui.NewTester(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(24)).Children(func() {
+			// Sibling A: explicit theme.WithTokens override.
+			theme.WithTokens(ui.NewSignal(tokA), func() {
+				ui.Box().Style(s.Padding(12), s.Background(tokA.Surface.Canvas)).Children(func() {
+					rowA = SearchRow(32, 4).Style(s.Width(100))
+					rowA.Children(func() {
+						in := ui.TextInputBase(qA)
+						in.Label("SearchA").Style(s.Width(s.Fill), s.Height(s.Fill)).FocusRing(false)
+					})
+					ApplySearchRowFocus(rowA, 0)
+				})
+			})
+			// Sibling B: dynamic raw native ui.Themed(signal) subtree.
+			ui.Themed(nativeSig).Style(s.Padding(12)).Children(func() {
+				rowB = SearchRow(32, 4).Style(s.Width(100))
+				rowB.Children(func() {
+					in := ui.TextInputBase(qB)
+					in.Label("SearchB").Style(s.Width(s.Fill), s.Height(s.Fill)).FocusRing(false)
+				})
+				ApplySearchRowFocus(rowB, 0)
+			})
+		})
+	}, 320, 100)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	// Focus SearchA: explicit WithTokens cue uses tokA.Focus.Ring.
+	if err := tt.Click("SearchA"); err != nil {
+		t.Fatal(err)
+	}
+	bA := rowA.Bounds()
+	pxA := tt.Image().RGBAAt(int(bA.X+bA.W/2), int(bA.Y-tokA.Focus.Offset-1))
+	if pxA.R == 220 && pxA.G == 30 && pxA.B == 30 {
+		t.Fatalf("WithTokens sibling unexpectedly took raw native focus color: %v", pxA)
+	}
+
+	// Focus SearchB and flip nativeSig while SearchB stays focused.
+	if err := tt.Click("SearchB"); err != nil {
+		t.Fatal(err)
+	}
+	bB := rowB.Bounds()
+	ringX, ringY := int(bB.X+bB.W/2), int(bB.Y-nativeA.FocusRingOffset-1)
+	redRing := tt.Image().RGBAAt(ringX, ringY)
+	if redRing.R < 180 || redRing.B > 80 {
+		t.Fatalf("native Themed initial focus cue = %v, want red-dominant", redRing)
+	}
+	nativeSig.Set(&nativeB)
+	tt.Frame()
+	blueRing := tt.Image().RGBAAt(ringX, ringY)
+	if blueRing.B < 180 || blueRing.R > 80 {
+		t.Fatalf("native Themed toggled focus cue = %v, want blue-dominant (stale cached token)", blueRing)
 	}
 }
 
@@ -73,311 +201,566 @@ func TestPointerMoved(t *testing.T) {
 	}
 }
 
-type trackedInputTest struct {
-	*ui.Tester
-	batch, beforeKey func()
-	marks            []bool
-	submits, escapes int
-	tabs             int
-	trackTab         bool
-	skipEscape       bool
-	text             string
+func TestInputHubCoexistsWithNativeObserveInputInBothOrders(t *testing.T) {
+	for _, order := range []string{"native-first", "shared-first"} {
+		t.Run(order, func(t *testing.T) {
+			ui.TakeTurn(t)
+			text := ui.NewSignal("")
+			var nativeEvents []ui.InputKind
+			var sharedMarks []bool
+			var sharedExtra int
+			var unsubExtra func()
+
+			tt := ui.NewTester(func() {
+				frame := ui.Row().Style(s.Width(240), s.Height(60))
+				if order == "native-first" {
+					frame.ObserveInput(func(ev ui.InputEvent) {
+						nativeEvents = append(nativeEvents, ev.Kind)
+					})
+				}
+				frame.Children(func() {
+					hub := NewInputHub()
+					var field *ui.TextInputElement
+					hub.Wrap(func() {
+						field = ui.TextInputBase(text)
+						field.AutoFocus().Style(s.Width(200), s.Height(28))
+					})
+					TrackPreeditOn(field, hub, func(ev ui.InputEvent, marked bool) {
+						if ev.Kind == ui.InputKeyDown {
+							sharedMarks = append(sharedMarks, marked)
+						}
+					})
+					unsubExtra = hub.Observe(func(ev ui.InputEvent) {
+						if ev.Kind == ui.InputText {
+							sharedExtra++
+						}
+					})
+				})
+				if order == "shared-first" {
+					frame.ObserveInput(func(ev ui.InputEvent) {
+						nativeEvents = append(nativeEvents, ev.Kind)
+					})
+				}
+			}, 240, 80)
+			t.Cleanup(func() {
+				assertClean(t, tt)
+				tt.Close()
+			})
+
+			tt.Compose("ni", 2)
+			tt.Key(ui.Ctrl, ui.KeyEnter)
+			tt.Type("你")
+			tt.Key(ui.Ctrl, ui.KeyEnter)
+			if !slices.Equal(sharedMarks, []bool{true, false}) {
+				t.Fatalf("%s: sharedMarks=%v, want [true false]", order, sharedMarks)
+			}
+			if sharedExtra != 1 {
+				t.Fatalf("%s: sharedExtra=%d, want 1", order, sharedExtra)
+			}
+			if !slices.Contains(nativeEvents, ui.InputCompose) || !slices.Contains(nativeEvents, ui.InputText) {
+				t.Fatalf("%s: native ObserveInput was clobbered: events=%v", order, nativeEvents)
+			}
+
+			// Unregistering a shared observer must leave native ObserveInput intact.
+			unsubExtra()
+			nativeEvents = nil
+			tt.Type("!")
+			if sharedExtra != 1 || !slices.Equal(nativeEvents, []ui.InputKind{ui.InputText}) {
+				t.Fatalf("%s: after shared unregister: sharedExtra=%d native=%v", order, sharedExtra, nativeEvents)
+			}
+		})
+	}
 }
 
-func newTrackedInputTest() *trackedInputTest {
-	f := &trackedInputTest{}
-	f.Tester = ui.NewTester(func(c *ui.Context) {
-		if batch := f.batch; batch != nil {
-			f.batch = nil
-			batch()
+func TestHubReentrantUnregisterAndRegisterOrder(t *testing.T) {
+	t.Run("InputHub", func(t *testing.T) {
+		ui.TakeTurn(t)
+		hub := NewInputHub()
+		var order []string
+		var unsubB func()
+		tt := ui.NewTester(func() {
+			hub.Observe(func(ev ui.InputEvent) {
+				order = append(order, "A")
+				if unsubB != nil {
+					unsubB()
+					unsubB = nil
+					hub.Observe(func(ui.InputEvent) { order = append(order, "C") })
+				}
+			})
+			unsubB = hub.Observe(func(ui.InputEvent) { order = append(order, "B") })
+		}, 40, 40)
+		t.Cleanup(func() {
+			assertClean(t, tt)
+			tt.Close()
+		})
+
+		hub.Dispatch(ui.InputEvent{Kind: ui.InputText})
+		if !slices.Equal(order, []string{"A"}) {
+			t.Fatalf("InputHub first dispatch = %v, want [A] (B skipped immediately, C deferred)", order)
 		}
-		ui.Column(c).ObserveInput(func(ev ui.InputEvent) {
-			if fn := f.beforeKey; ev.Kind == ui.InputKeyDown && fn != nil {
-				f.beforeKey = nil
+		order = nil
+		hub.Dispatch(ui.InputEvent{Kind: ui.InputText})
+		if !slices.Equal(order, []string{"A", "C"}) {
+			t.Fatalf("InputHub second dispatch = %v, want [A C]", order)
+		}
+	})
+
+	t.Run("HoverHub", func(t *testing.T) {
+		ui.TakeTurn(t)
+		hub := NewHoverHub()
+		var order []string
+		var unsubB func()
+		tt := ui.NewTester(func() {
+			hub.Subscribe(func(bool) {
+				order = append(order, "A")
+				if unsubB != nil {
+					unsubB()
+					unsubB = nil
+					hub.Subscribe(func(bool) { order = append(order, "C") })
+				}
+			})
+			_, unsubB = hub.Subscribe(func(bool) { order = append(order, "B") })
+		}, 40, 40)
+		t.Cleanup(func() {
+			assertClean(t, tt)
+			tt.Close()
+		})
+
+		hub.Dispatch(true)
+		if !slices.Equal(order, []string{"A"}) {
+			t.Fatalf("HoverHub first dispatch = %v, want [A]", order)
+		}
+		order = nil
+		hub.Dispatch(false)
+		if !slices.Equal(order, []string{"A", "C"}) {
+			t.Fatalf("HoverHub second dispatch = %v, want [A C]", order)
+		}
+	})
+
+	t.Run("anchorProbe", func(t *testing.T) {
+		ui.TakeTurn(t)
+		var probe *anchorProbe
+		var winCtx *ui.Context
+		var order []string
+		var unsubA, unsubB, unsubC func()
+		tt := ui.NewTester(func() {
+			winCtx = ui.Current()
+			host := ui.Box().Style(s.Width(40), s.Height(20))
+			probe = ensureAnchorProbe(winCtx, host)
+		}, 80, 40)
+		t.Cleanup(func() {
+			if unsubA != nil {
+				unsubA()
+			}
+			if unsubB != nil {
+				unsubB()
+			}
+			if unsubC != nil {
+				unsubC()
+			}
+			assertClean(t, tt)
+			tt.Close()
+		})
+
+		unsubA = probe.listen(winCtx, func(bool) {
+			order = append(order, "A")
+			if unsubB != nil {
+				unsubB()
+				unsubB = nil
+				unsubC = probe.listen(winCtx, func(bool) { order = append(order, "C") })
+			}
+		})
+		unsubB = probe.listen(winCtx, func(bool) { order = append(order, "B") })
+
+		probe.notify(false)
+		if !slices.Equal(order, []string{"A"}) {
+			t.Fatalf("anchorProbe first notify = %v, want [A]", order)
+		}
+		order = nil
+		probe.notify(false)
+		if !slices.Equal(order, []string{"A", "C"}) {
+			t.Fatalf("anchorProbe second notify = %v, want [A C]", order)
+		}
+	})
+
+	t.Run("scopeKeyHub", func(t *testing.T) {
+		ui.TakeTurn(t)
+		var order []string
+		var unsubB func()
+		var winCtx *ui.Context
+		var scope ui.Element
+		tt := ui.NewTester(func() {
+			winCtx = ui.Current()
+			scope = ui.Button("Scope").AutoFocus().Style(s.Width(80), s.Height(28))
+			// Register B first, then A (LIFO dispatch runs A before B).
+			unsubB = registerScopeKey(winCtx, scope, func(ui.KeyEvent) bool {
+				order = append(order, "B")
+				return false
+			})
+			registerScopeKey(winCtx, scope, func(ui.KeyEvent) bool {
+				order = append(order, "A")
+				if unsubB != nil {
+					unsubB()
+					unsubB = nil
+					registerScopeKey(winCtx, scope, func(ui.KeyEvent) bool {
+						order = append(order, "C")
+						return false
+					})
+				}
+				return false
+			})
+		}, 120, 60)
+		t.Cleanup(func() {
+			assertClean(t, tt)
+			tt.Close()
+		})
+
+		tt.Key(0, ui.KeyDown)
+		if !slices.Equal(order, []string{"A"}) {
+			t.Fatalf("scopeKeyHub first key = %v, want [A]", order)
+		}
+		order = nil
+		tt.Key(0, ui.KeyDown)
+		if !slices.Equal(order, []string{"C", "A"}) {
+			t.Fatalf("scopeKeyHub second key = %v, want [C A] (LIFO with newly added C)", order)
+		}
+	})
+}
+
+func TestOnShortcutReusesSingleScopeHandlerWithoutAccumulation(t *testing.T) {
+	ui.TakeTurn(t)
+	showSearch := ui.NewSignal(false)
+	text := ui.NewSignal("")
+	var winCtx *ui.Context
+	var scope ui.Element
+	nativeKeys := 0
+	shortcutHits := 0
+
+	tt := ui.NewTester(func() {
+		winCtx = ui.Current()
+		scope = ui.Column().Style(s.Width(240), s.Height(80))
+		scope.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyF2 {
+				nativeKeys++
+				return true
+			}
+			return false
+		})
+		scope.Children(func() {
+			ui.Button("Host").AutoFocus()
+			ui.Show(showSearch, func() {
+				hub := NewInputHub()
+				var field *ui.TextInputElement
+				hub.Wrap(func() {
+					field = ui.TextInputBase(text)
+					field.AutoFocus().Style(s.Width(180), s.Height(28))
+				})
+				tr := TrackPreedit(field, hub)
+				tr.OnShortcut(scope, 0, ui.KeyEscape, func() { shortcutHits++ })
+			})
+		})
+	}, 260, 100)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	for i := range 20 {
+		showSearch.Set(true)
+		tt.Frame()
+		if got := scopeKeyEntryCount(winCtx, scope); got != 1 {
+			t.Fatalf("cycle %d mounted: scopeKeyEntryCount = %d, want 1", i, got)
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Key(0, ui.KeyF2)
+		showSearch.Set(false)
+		tt.Frame()
+		if got := scopeKeyEntryCount(winCtx, scope); got != 0 {
+			t.Fatalf("cycle %d unmounted: scopeKeyEntryCount = %d, want 0", i, got)
+		}
+	}
+	if shortcutHits != 20 || nativeKeys != 20 {
+		t.Fatalf("after 20 cycles: shortcutHits=%d nativeKeys=%d, want 20,20", shortcutHits, nativeKeys)
+	}
+}
+
+func TestTrackPreeditShortcutsComposingAndRetire(t *testing.T) {
+	ui.TakeTurn(t)
+	text := ui.NewSignal("")
+	var escapes, tabs, submits int
+	var cancelEscape func()
+	var tracker *PreeditTracker
+	var beforeKey func()
+
+	tt := ui.NewTester(func() {
+		outer := ui.Column().Style(s.Width(240), s.Height(80))
+		outer.ObserveInput(func(ev ui.InputEvent) {
+			if fn := beforeKey; ev.Kind == ui.InputKeyDown && fn != nil {
+				beforeKey = nil
 				fn()
 			}
-		}).Children(func() {
-			in := ui.TextInputBase(c, &f.text).AutoFocus()
-			keys := TrackPreedit(in)
-			if !f.skipEscape && keys.Shortcut(in, 0, ui.KeyEscape) {
-				f.escapes++
-			}
-			if f.trackTab && keys.Shortcut(in, 0, ui.KeyTab) {
-				f.tabs++
-			}
-			in.OnTextKey(func(k ui.TextKey) bool {
-				marked := keys.Composing(k)
-				f.marks = append(f.marks, marked)
-				return marked
-			}).OnSubmit(func() { f.submits++ })
+		})
+		outer.Children(func() {
+			hub := NewInputHub()
+			var in *ui.TextInputElement
+			hub.Wrap(func() {
+				in = ui.TextInputBase(text)
+				in.AutoFocus().Style(s.Width(200), s.Height(28))
+			})
+			tracker = TrackPreedit(in, hub)
+			cancelEscape = tracker.OnShortcut(in.Element, 0, ui.KeyEscape, func() { escapes++ })
+			tracker.OnShortcut(in.Element, 0, ui.KeyTab, func() { tabs++ })
+			in.OnSubmit(func() { submits++ })
 		})
 	}, 240, 80)
-	return f
-}
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
 
-func (f *trackedInputTest) betweenBuilds(fn func()) {
-	f.batch = fn
-	f.Frame()
-}
+	// While composing, Escape and Tab shortcuts are suppressed without firing.
+	tt.Compose("ni", 2)
+	if !tracker.Marked() || !tracker.MarkedReader().Peek() {
+		t.Fatal("tracker did not report active composition")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(0, ui.KeyTab)
+	if escapes != 0 || tabs != 0 {
+		t.Fatalf("shortcuts fired during composition: escapes=%d tabs=%d", escapes, tabs)
+	}
 
-func TestTrackPreeditTextKeys(t *testing.T) {
-	for _, k := range []ui.Key{ui.KeyEnter, ui.KeyEscape, ui.KeyTab, ui.KeyUp, ui.KeyDown} {
-		f := newTrackedInputTest()
-		f.Compose("ni", 2)
-		f.Key(ui.Ctrl, k)
-		f.betweenBuilds(func() {
-			f.Compose("", 0)
-			f.Key(ui.Ctrl, k)
-			f.Compose("ni", 2)
-			f.Key(ui.Ctrl, k)
-			f.Type("你")
-			f.Key(ui.Ctrl, k)
-		})
-		if !slices.Equal(f.marks, []bool{true, false, true, false}) || f.text != "你" {
-			t.Errorf("key %v: marks=%v text=%q", k, f.marks, f.text)
-		}
+	// Composition arriving in an outer observer immediately before Escape is also suppressed.
+	tt.Compose("", 0)
+	beforeKey = func() { tt.Compose("ni", 2) }
+	tt.Key(0, ui.KeyEscape)
+	if escapes != 0 {
+		t.Fatalf("Escape fired during same-event composition: escapes=%d", escapes)
+	}
+
+	// Committing text clears composition; ordinary Escape, Tab, and Enter then work.
+	tt.Type("你")
+	if tracker.Marked() || text.Peek() != "你" {
+		t.Fatalf("commit left marked=%v text=%q", tracker.Marked(), text.Peek())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if escapes != 1 || tabs != 1 || submits != 1 {
+		t.Fatalf("ordinary keys after commit: escapes=%d tabs=%d submits=%d, want 1,1,1", escapes, tabs, submits)
+	}
+
+	// Native edit command on non-empty text clears composition state cleanly.
+	tt.Compose("hao", 3)
+	tt.Command("selectAll")
+	if tracker.Marked() {
+		t.Fatal("native selectAll command did not clear composition mark")
+	}
+
+	// Canceling Escape shortcut stops claiming it.
+	cancelEscape()
+	tt.Key(0, ui.KeyEscape)
+	if escapes != 1 {
+		t.Fatalf("canceled Escape shortcut still fired: escapes=%d", escapes)
 	}
 }
 
-func TestTrackPreeditRawNavigation(t *testing.T) {
-	for _, key := range []ui.Key{ui.KeyTab, ui.KeyUp, ui.KeyDown} {
-		f := newTrackedInputTest()
-		f.betweenBuilds(func() {
-			f.beforeKey = func() { f.Compose("ni", 2) }
-			f.Key(0, key)
-			f.Compose("", 0)
-			f.Key(0, key)
-		})
-		if !slices.Equal(f.marks, []bool{true, false}) {
-			t.Errorf("raw key %v: marks=%v", key, f.marks)
-		}
-	}
-}
+func TestTrackPreeditCoalescedSubmitAndRoutedEscapeSequence(t *testing.T) {
+	ui.TakeTurn(t)
+	text := ui.NewSignal("")
+	var beforeKey func()
+	var marks []bool
+	var submits, escapes int
 
-func TestTrackPreeditCoalescedSubmit(t *testing.T) {
-	for _, ordinaryFirst := range []bool{false, true} {
-		f := newTrackedInputTest()
-		f.betweenBuilds(func() {
-			if ordinaryFirst {
-				f.Key(0, ui.KeyEnter)
+	tt := ui.NewTester(func() {
+		outer := ui.Column().Style(s.Width(240), s.Height(80))
+		outer.ObserveInput(func(ev ui.InputEvent) {
+			if fn := beforeKey; ev.Kind == ui.InputKeyDown && fn != nil {
+				beforeKey = nil
+				fn()
 			}
-			// Start a composition after Tester's platform filter and before
-			// the focused editor sees the unmodified key.
-			f.beforeKey = func() { f.Compose("wen", 3) }
-			f.Key(0, ui.KeyEnter)
-			f.Key(ui.Ctrl, ui.KeyUp)
-			f.Type("文")
-			if !ordinaryFirst {
-				f.Key(0, ui.KeyEnter)
-			}
 		})
-		if f.submits != 1 || f.text != "文" {
-			t.Errorf("ordinary first=%t: submits=%d text=%q", ordinaryFirst, f.submits, f.text)
+		outer.Children(func() {
+			hub := NewInputHub()
+			var in *ui.TextInputElement
+			hub.Wrap(func() {
+				in = ui.TextInputBase(text)
+				in.AutoFocus().Style(s.Width(200), s.Height(28))
+			})
+			tr := TrackPreedit(in, hub)
+			tr.OnShortcut(in.Element, 0, ui.KeyEscape, func() { escapes++ })
+			in.OnTextKey(func(k ui.TextKey) bool {
+				marked := tr.Composing(k)
+				marks = append(marks, marked)
+				return marked
+			})
+			in.OnSubmit(func() { submits++ })
+		})
+	}, 240, 80)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	// Same-event composition + Enter must suppress submit.
+	beforeKey = func() { tt.Compose("ni", 2) }
+	tt.Key(0, ui.KeyEnter)
+	if submits != 0 {
+		t.Fatalf("Enter during same-event composition submitted: submits=%d", submits)
+	}
+	// Canceling composition and navigating must not trigger a delayed submit.
+	tt.Compose("", 0)
+	tt.Key(0, ui.KeyDown)
+	if submits != 0 {
+		t.Fatalf("navigation after cancel submitted: submits=%d", submits)
+	}
+	// Ordinary Enter now submits.
+	tt.Key(0, ui.KeyEnter)
+	if submits != 1 {
+		t.Fatalf("ordinary Enter after cancel did not submit: submits=%d", submits)
+	}
+
+	// Routed Escape: suppressed while composing, unmodified Escape after commit
+	// fires once, and Shift+Escape does not match unmodified Escape.
+	beforeKey = func() { tt.Compose("ni", 2) }
+	tt.Key(0, ui.KeyEscape)
+	tt.Type("你")
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(ui.Shift, ui.KeyEscape)
+	if escapes != 1 || text.Peek() != "你" {
+		t.Fatalf("routed Escape sequence: escapes=%d text=%q marks=%v", escapes, text.Peek(), marks)
+	}
+}
+
+func TestTrackPreeditOnFrameCoexistsWithFieldObserverAndTypedNil(t *testing.T) {
+	ui.TakeTurn(t)
+	value := ui.NewSignal("seed")
+	var seen, fieldSaw []bool
+	var nilInput *ui.TextInputElement
+
+	tt := ui.NewTester(func() {
+		// Typed-nil and zero TextField must never panic.
+		nilTracker := TrackPreedit(nilInput, nil)
+		if nilTracker.Marked() || nilTracker.MarkedReader().Peek() {
+			t.Error("nil tracker unexpectedly marked")
 		}
-	}
-	f := newTrackedInputTest()
-	f.betweenBuilds(func() {
-		f.beforeKey = func() { f.Compose("ni", 2) }
-		f.Key(0, ui.KeyEnter)
-		f.Compose("", 0)
-		f.Key(0, ui.KeyDown)
+		nilSrc := TrackEditSourceOn(nilInput, nil, nil)
+		if nilSrc.ConsumeDirectChar() {
+			t.Error("nil edit source unexpectedly reported direct char")
+		}
+
+		frame := ui.Row().Style(s.Width(240), s.Height(60))
+		frame.Children(func() {
+			hub := NewInputHub()
+			var field *ui.TextInputElement
+			hub.Wrap(func() {
+				field = ui.TextInputBase(value)
+				field.AutoFocus().Style(s.Width(200), s.Height(28))
+			})
+			TrackPreeditOn(field, hub, func(ev ui.InputEvent, marked bool) {
+				if ev.Kind == ui.InputKeyDown {
+					seen = append(seen, marked)
+				}
+			})
+			hub.Observe(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputKeyDown {
+					fieldSaw = append(fieldSaw, true)
+				}
+			})
+		})
+	}, 240, 80)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
 	})
-	if f.submits != 0 {
-		t.Fatal("a navigation key after cancellation submitted the earlier candidate")
+
+	tt.Compose("ni", 2)
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	// Native selectAll on non-empty text cancels composition without committing preedit.
+	tt.Command("selectAll")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if want := []bool{true, false}; !slices.Equal(seen, want) || len(fieldSaw) != 2 || value.Peek() != "seed" {
+		t.Fatalf("surface marks=%v fieldSaw=%v text=%q", seen, fieldSaw, value.Peek())
 	}
-	f.Key(0, ui.KeyEnter)
-	if f.submits != 1 {
-		t.Fatal("ordinary Enter after cancellation did not submit")
+	// Committing composition via Type updates value and keeps both observers active.
+	tt.Compose("ni", 2)
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	tt.Type("你")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if want := []bool{true, false, true, false}; !slices.Equal(seen, want) || len(fieldSaw) != 4 || value.Peek() != "你" {
+		t.Fatalf("after commit: marks=%v fieldSaw=%v text=%q", seen, fieldSaw, value.Peek())
 	}
 }
 
-func TestTrackPreeditRoutedEscapeOrder(t *testing.T) {
-	f := newTrackedInputTest()
-	f.betweenBuilds(func() {
-		f.beforeKey = func() { f.Compose("ni", 2) }
-		f.Key(0, ui.KeyEscape)
-		f.Type("你")
-		f.Key(ui.Shift, ui.KeyEscape)
-		f.Key(0, ui.KeyEscape)
-	})
-	if f.escapes != 1 || f.text != "你" || !slices.Equal(f.marks, []bool{false}) {
-		t.Fatalf("escapes=%d text=%q text-key marks=%v", f.escapes, f.text, f.marks)
-	}
-}
-
-func TestTrackPreeditShortcutOrder(t *testing.T) {
-	f := newTrackedInputTest()
-	f.trackTab = true
-	f.Frame()
-	f.betweenBuilds(func() {
-		f.Key(0, ui.KeyTab)
-		f.beforeKey = func() { f.Compose("ni", 2) }
-		f.Key(0, ui.KeyEscape)
-		f.Type("你")
-		f.Key(0, ui.KeyEscape)
-	})
-	if f.tabs != 1 || f.escapes != 1 {
-		t.Fatalf("ordinary Tab and Escape fired %d and %d times", f.tabs, f.escapes)
-	}
-}
-
-func TestTrackPreeditRetiredShortcut(t *testing.T) {
-	f := newTrackedInputTest()
-	f.trackTab = true
-	f.Frame()
-	f.betweenBuilds(func() {
-		f.Key(0, ui.KeyTab)
-		f.Key(0, ui.KeyEscape)
-		f.skipEscape = true
-	})
-	f.Frame()
-	f.skipEscape = false
-	f.Frame()
-	f.betweenBuilds(func() {
-		f.beforeKey = func() { f.Compose("ni", 2) }
-		f.Key(0, ui.KeyEscape)
-		f.Compose("", 0)
-	})
-	if f.tabs != 1 || f.escapes != 0 {
-		t.Fatalf("retired shortcut escaped into the new composition: tabs=%d escapes=%d", f.tabs, f.escapes)
-	}
-	f.Key(0, ui.KeyEscape)
-	if f.escapes != 1 {
-		t.Fatal("the next ordinary Escape was suppressed")
-	}
-}
-
-func TestTrackPreeditNativeEditCommand(t *testing.T) {
-	f := newTrackedInputTest()
-	f.betweenBuilds(func() {
-		f.Compose("ni", 2)
-		f.Command("selectAll")
-		f.Key(ui.Ctrl, ui.KeyUp)
-	})
-	if f.text != "ni" || !slices.Equal(f.marks, []bool{false}) {
-		t.Fatalf("edit command left text=%q, marks=%v", f.text, f.marks)
-	}
-}
-
-func TestPreedit(t *testing.T) {
-	var draft string
-	active := false
+func TestPreeditAndTextKeyComposingState(t *testing.T) {
+	ui.TakeTurn(t)
+	draft := ui.NewSignal("")
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.TextInputBase(c, &draft).AutoFocus().OnTextKey(func(chord ui.TextKey) bool {
+	var gotStates []struct{ marked, live bool }
+	snapshot := false
+
+	tt := ui.NewTester(func() {
+		in := ui.TextInputBase(draft)
+		in.AutoFocus().Style(s.Width(200), s.Height(28))
+		in.OnTextKey(func(chord ui.TextKey) bool {
 			calls++
-			// Use a live editor event for each key shape. Tester routes
-			// unmodified keys to the input method while a candidate is active.
+			marked, live := TextKeyComposingState(chord, snapshot)
+			gotStates = append(gotStates, struct{ marked, live bool }{marked, live})
+
 			enter := chord
 			enter.Mods = 0
 			escape := enter
 			escape.Key = ui.KeyEscape
 			shiftEscape := escape
 			shiftEscape.Mods = ui.Shift
-			_, live := any(chord).(interface{ Composing() bool })
-			for _, snapshot := range []Preedit{false, true} {
-				want := bool(snapshot)
-				if live {
-					want = active
-				}
-				pending := snapshot.Enter(enter)
+			for _, snap := range []Preedit{false, true} {
+				want := bool(snap)
+				pending := snap.Enter(enter)
 				if TakePreeditSubmit(&pending) != want || TakePreeditSubmit(&pending) {
-					t.Errorf("active=%t snapshot=%t: Enter suppression should be %t, then false", active, snapshot, want)
+					t.Errorf("snapshot=%t: Enter suppression should be %t, then false", snap, want)
 				}
-				if got := snapshot.Enter(chord); got != want {
-					t.Errorf("active=%t snapshot=%t: Ctrl+Enter = %t, want %t", active, snapshot, got, want)
+				if got := snap.Enter(chord); got != want {
+					t.Errorf("snapshot=%t: Ctrl+Enter = %t, want %t", snap, got, want)
 				}
-				if got := snapshot.Escape(escape); got != want {
-					t.Errorf("active=%t snapshot=%t: Escape = %t, want %t", active, snapshot, got, want)
+				if got := snap.Escape(escape); got != want {
+					t.Errorf("snapshot=%t: Escape = %t, want %t", snap, got, want)
 				}
-				if snapshot.Escape(enter) || snapshot.Escape(shiftEscape) || snapshot.Enter(escape) {
+				if snap.Escape(enter) || snap.Escape(shiftEscape) || snap.Enter(escape) {
 					t.Error("preedit matched a different key or modified Escape")
 				}
 			}
 			return true
 		})
 	}, 240, 80)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
 	tt.Key(ui.Ctrl, ui.KeyEnter)
-	active = true
-	tt.Compose("ni", 2)
+	snapshot = true
 	tt.Key(ui.Ctrl, ui.KeyEnter)
 	if calls != 2 {
 		t.Fatalf("received %d text keys, want 2", calls)
 	}
-}
-
-func TestTrackPreeditOnFrame(t *testing.T) {
-	var value string
-	var seen, keys []bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		frame := ui.Row(c)
-		frame.Children(func() {
-			field := ui.TextInputBase(c, &value).AutoFocus()
-			tracker := TrackPreeditOn(field, frame, func(ev ui.InputEvent, marked bool) {
-				if ev.Kind == ui.InputKeyDown {
-					seen = append(seen, marked)
-				}
-			})
-			field.ObserveInput(func(ui.InputEvent) {}).OnTextKey(func(k ui.TextKey) bool {
-				keys = append(keys, tracker.Composing(k))
-				return true
-			})
-		})
-	}, 240, 80)
-	tt.Compose("ni", 2)
-	tt.Key(ui.Ctrl, ui.KeyEnter)
-	tt.Command("selectAll")
-	tt.Key(ui.Ctrl, ui.KeyEnter)
-	if want := []bool{true, false}; !slices.Equal(seen, want) || !slices.Equal(keys, want) || value != "ni" {
-		t.Fatalf("surface marks=%v key marks=%v text=%q", seen, keys, value)
+	if len(gotStates) != 2 || gotStates[0].marked || !gotStates[1].marked {
+		t.Fatalf("unexpected TextKeyComposingState sequence: %+v", gotStates)
 	}
-}
-
-func TestPendingShortcutReadsBothQueues(t *testing.T) {
-	p := PreeditTracker{
-		pressed: []preeditPress{{preeditChord{ui.Shift, ui.KeyUp}, true}},
-		waiting: []preeditPress{{preeditChord{0, ui.KeyDown}, false}},
-	}
-	for range 2 {
-		if !p.PendingShortcut(ui.Shift, ui.KeyUp) || !p.PendingShortcut(0, ui.KeyDown) ||
-			p.PendingShortcut(0, ui.KeyUp) || p.PendingShortcut(ui.Ctrl, ui.KeyDown) {
-			t.Fatal("pending shortcut lookup changed or mismatched a chord")
-		}
-	}
-}
-
-func TestTextKeyComposingState(t *testing.T) {
-	var text string
-	type state struct{ marked, live bool }
-	var got []state
-	var snapshot bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.TextInputBase(c, &text).AutoFocus().OnTextKey(func(k ui.TextKey) bool {
-			marked, live := TextKeyComposingState(k, snapshot)
-			got = append(got, state{marked, live})
-			return true
-		})
-	}, 240, 80)
-	tt.Compose("ni", 2)
-	tt.Key(ui.Ctrl, ui.KeyUp)
-	snapshot = true
-	tt.Compose("", 0)
-	tt.Key(ui.Ctrl, ui.KeyUp)
-	_, live := any(ui.TextKey{}).(interface{ Composing() bool })
-	want := []state{{live, live}, {!live, live}}
-	if !slices.Equal(got, want) {
-		t.Fatalf("states = %v, want %v", got, want)
+	if TakePreeditSubmit(nil) {
+		t.Fatal("TakePreeditSubmit(nil) should return false")
 	}
 }
 
 func TestTrackEditSourceOn(t *testing.T) {
-	var text string
+	ui.TakeTurn(t)
+	text := ui.NewSignal("")
 	var observed, changes []bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		wrap := ui.Row(c)
-		wrap.Children(func() {
-			field := ui.TextInputBase(c, &text).AutoFocus()
-			src := TrackEditSourceOn(field, wrap, func(ev ui.InputEvent, _, direct bool) {
+
+	tt := ui.NewTester(func() {
+		hub := NewInputHub()
+		hub.Wrap(func() {
+			field := ui.TextInputBase(text)
+			field.AutoFocus().Style(s.Width(200), s.Height(28))
+			src := TrackEditSourceOn(field, hub, func(ev ui.InputEvent, _, direct bool) {
 				if ev.Kind == ui.InputText {
 					observed = append(observed, direct)
 				}
@@ -387,6 +770,10 @@ func TestTrackEditSourceOn(t *testing.T) {
 			})
 		})
 	}, 240, 80)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
 
 	tt.Type("/")
 	tt.Type("ab")
@@ -404,7 +791,7 @@ func TestTrackEditSourceOn(t *testing.T) {
 		t.Errorf("text sources %v, want %v", observed, want)
 	}
 	if want := []bool{true, false, false, false, false, false, true}; !slices.Equal(changes, want) {
-		t.Errorf("change sources %v, want %v (text %q)", changes, want, text)
+		t.Errorf("change sources %v, want %v (text %q)", changes, want, text.Peek())
 	}
 }
 
@@ -418,52 +805,48 @@ func TestEditSourceAfterCompositionEnd(t *testing.T) {
 		{"disabled", true}, {"remount", true}, {"native mark", true},
 	} {
 		t.Run(tc.boundary, func(t *testing.T) {
-			var text string
+			ui.TakeTurn(t)
+			text := ui.NewSignal("")
+			mounted := ui.NewSignal(true)
+			disabled := ui.NewSignal(false)
 			var observed, changes []bool
-			var batch func()
-			var unmounted, disabled, skipObserver bool
-			tt := ui.NewTester(func(c *ui.Context) {
-				if fn := batch; fn != nil {
-					batch = nil
-					fn()
-				}
-				if unmounted {
-					return
-				}
-				field := ui.TextInputBase(c, &text).Label("Path").Disabled(disabled)
-				if !disabled {
-					field.Focus()
-				}
-				src := TrackEditSourceOn(field, field, func(ev ui.InputEvent, _, direct bool) {
-					if ev.Kind == ui.InputText {
-						observed = append(observed, direct)
-					}
+			var hubWrap ui.Element
+
+			tt := ui.NewTester(func() {
+				ui.Show(mounted, func() {
+					hub := NewInputHub()
+					var field *ui.TextInputElement
+					hubWrap = hub.Wrap(func() {
+						field = ui.TextInputBase(text)
+						field.Label("Path").AutoFocus().Style(s.Width(200), s.Height(28)).Disabled(disabled)
+					})
+					src := TrackEditSourceOn(field, hub, func(ev ui.InputEvent, _, direct bool) {
+						if ev.Kind == ui.InputText {
+							observed = append(observed, direct)
+						}
+					})
+					field.OnChange(func() { changes = append(changes, src.ConsumeDirectChar()) })
 				})
-				if skipObserver {
-					field.ObserveInput(nil)
-				}
-				field.OnChange(func() { changes = append(changes, src.ConsumeDirectChar()) })
 			}, 240, 80)
+			t.Cleanup(func() {
+				assertClean(t, tt)
+				tt.Close()
+			})
+
 			end := func() {
 				tt.Compose("a", 1)
 				tt.Compose("", 0)
 			}
-			batch = func() {
-				if tc.boundary == "intervening change" {
-					tt.Type("x")
-				}
-				end()
-				if tc.boundary == "same batch" {
-					tt.Type("/")
+			if tc.boundary == "intervening change" {
+				tt.Type("x")
+				if len(changes) != 1 || !changes[0] {
+					t.Fatalf("expected one direct change before composition end, got %v", changes)
 				}
 			}
-			tt.Frame()
+			end()
 			switch tc.boundary {
-			case "intervening change":
-				// OnChange for the earlier edit runs after the mark has ended.
-				if len(changes) != 1 {
-					t.Fatalf("expected one change before the commit, got %v", changes)
-				}
+			case "same batch":
+				tt.Type("/")
 			case "duplicate end":
 				tt.Compose("", 0)
 			case "pointer":
@@ -475,25 +858,41 @@ func TestEditSourceAfterCompositionEnd(t *testing.T) {
 			case "command":
 				tt.Command("copy")
 			case "focus":
-				tt.SetFocused(false)
-				tt.SetFocused(true)
+				tt.SetWindowActive(false)
+				tt.SetWindowActive(true)
+				tt.Key(0, ui.KeyEscape)
+				if err := tt.Focus("Path"); err != nil {
+					t.Fatal(err)
+				}
 			case "disabled":
-				disabled = true
+				disabled.Set(true)
 				tt.Frame()
-				disabled = false
 				tt.Frame()
+				disabled.Set(false)
+				tt.Frame()
+				if err := tt.Focus("Path"); err != nil {
+					t.Fatal(err)
+				}
 			case "remount":
-				unmounted = true
+				mounted.Set(false)
 				tt.Frame()
-				unmounted = false
+				mounted.Set(true)
 				tt.Frame()
+				if err := tt.Focus("Path"); err != nil {
+					t.Fatal(err)
+				}
 			case "native mark":
-				// A new native mark can arrive while another observer owns the surface.
-				skipObserver = true
-				tt.Frame()
+				// Even if surface observation temporarily stops while a new native
+				// composition starts and ends, Watch on Composing() clears endedCompose.
+				hubWrap.ObserveInput(nil)
 				end()
-				skipObserver = false
+				mounted.Set(false)
 				tt.Frame()
+				mounted.Set(true)
+				tt.Frame()
+				if err := tt.Focus("Path"); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if tc.boundary != "same batch" {
 				observed, changes = nil, nil

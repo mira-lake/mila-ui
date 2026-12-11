@@ -1,18 +1,69 @@
-// Package overlay gives window overlays stable instance and lifetime boundaries.
+// Package overlay gives window overlays stable instance, input, timing, and
+// anchor lifetime boundaries.
 package overlay
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // AnchorKey scopes an overlay to the element it belongs to. Use a dedicated
 // key type when an element can own multiple overlays.
 type AnchorKey uint64
 
-// Owner builds a non-animated overlay layer. Add animated panels as children so
-// native exit copies can only survive while this layer is still built.
-func Owner(c *ui.Context, key any) ui.Element {
+// Owner builds a non-animated, pass-through window overlay layer scoped to the
+// active reactive owner. It preserves the caller subtree's effective layout
+// direction (including explicit Direction overrides on an ancestor) and keeps
+// it synchronized with later window or ancestor direction updates. An optional
+// build callback runs inside the overlay layer's own reactive root so
+// overlay-scoped bindings and exit transitions remain isolated from the
+// caller's tree.
+func Owner(key any, build ...func(layer ui.Element)) ui.Element {
+	if len(build) > 1 {
+		panic("overlay: Owner takes at most one build callback")
+	}
+	c := ui.Current()
+	sourceDir := ui.Untrack(c.Direction)
+	var sourceMarker ui.Element
+	func() {
+		defer func() { _ = recover() }()
+		sourceMarker = ui.Box().
+			Style(s.Position(s.Absolute), s.Width(0), s.Height(0)).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			Hidden(true)
+	}()
+
 	var layer ui.Element
-	ui.Overlay(c, func() {
-		layer = ui.Box(c.Key(key)).Absolute().Fill().PassThrough()
+	ui.Overlay(func() {
+		layer = ui.Box().
+			Style(s.Position(s.Absolute), s.Insets(0)).
+			PassThrough(true).
+			Direction(sourceDir)
+		if key != nil {
+			layer.Key(key)
+		}
+		if sourceMarker.Valid() {
+			ui.Watch(func() ui.Direction {
+				dir := c.Direction()
+				if sourceMarker.Valid() {
+					sourceMarker.Children(func() {
+						dir = ui.Untrack(c.Direction)
+					})
+				}
+				return dir
+			}, func(next, _ ui.Direction) {
+				if layer.Valid() {
+					layer.Direction(next)
+				}
+			})
+		}
+		if len(build) == 1 && build[0] != nil {
+			layer.Children(func() {
+				build[0](layer)
+			})
+		}
 	})
 	return layer
 }

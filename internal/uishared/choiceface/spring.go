@@ -1,7 +1,11 @@
 package choiceface
 
 import (
+	"reflect"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -74,70 +78,276 @@ const (
 	popApexThreshold  float32 = 0.70
 )
 
-type pressSwellKey struct{}
-type swellChannelKey struct{}
-
-type pressSwellState struct {
-	initialized bool
-	lastToken   uint8
-	lastSwell   float32
-	popRising   bool
+// PressSwellOptions configures a mounted press-swell spring controller.
+type PressSwellOptions struct {
+	// Pressed reports whether the host control is currently pressed.
+	Pressed bool
+	// PressedReader optionally overrides Pressed reactively.
+	PressedReader ui.Reader[bool]
+	// Token identifies the control's discrete choice state (for example
+	// uint8(checkState)). Changing Token while unpressed triggers a brief
+	// tactile pop impulse.
+	Token uint8
+	// TokenReader optionally overrides Token reactively.
+	TokenReader ui.Reader[uint8]
+	// Disabled reports whether the host control is explicitly disabled.
+	Disabled bool
+	// DisabledReader optionally overrides Disabled reactively.
+	DisabledReader ui.Reader[bool]
+	// ReduceMotion disables spring motion locally in addition to window and
+	// system ReduceMotion preferences.
+	ReduceMotion bool
+	// ReduceMotionReader optionally overrides ReduceMotion reactively.
+	ReduceMotionReader ui.Reader[bool]
 }
 
-// PressSwell tracks a choice control's tactile outward expansion in [0, ~1.1]
-// with underdamped spring response on pointer press/release and a brief pop
-// impulse on keyboard or rapid click state transitions.
-func PressSwell(c *ui.Context, owner ui.Element, pressed, snap bool, token uint8) (swell float32, animating bool) {
-	st := ui.Local(owner, pressSwellKey{}, func() pressSwellState { return pressSwellState{} })
-	if !st.initialized || snap {
-		st.initialized = true
-		st.lastToken = token
-		st.lastSwell = 0
-		st.popRising = false
-		owner.Jump(swellChannelKey{}, 0)
-		return 0, false
+// PressSwell mounts a tactile outward-expansion spring controller scoped to
+// the active reactive owner and returns its *ui.Animated value in [0, ~1.1].
+// It responds to pointer press/release with underdamped spring motion and fires
+// a brief pop impulse on keyboard or rapid-click token transitions. Offscreen,
+// hidden, inactive, disabled, and reduced-motion states snap immediately to 0
+// with zero idle frames. Container owners automatically sample ancestor
+// Disabled state via an inert child probe; leaf owners that cannot host child
+// elements (such as ui.Text) should supply DisabledReader.
+func PressSwell(owner ui.Element, o PressSwellOptions) *ui.Animated {
+	paintDisabled := ui.NewSignal(false)
+	if owner.Valid() {
+		mountDisabledProbe(owner, paintDisabled)
+	}
+	return newPressSwell(owner, o, paintDisabled)
+}
+
+type swellEnv struct {
+	pressed  bool
+	token    uint8
+	disabled bool
+	reduced  bool
+	hidden   bool
+	active   bool
+	inView   bool
+}
+
+func newPressSwell(inViewTarget ui.Element, o PressSwellOptions, paintDisabled *ui.Signal[bool]) *ui.Animated {
+	c := ui.Current()
+	hidden := c.WindowHidden()
+	active := c.WindowActive()
+	reduced := reduceReader(o.ReduceMotion, o.ReduceMotionReader)
+	var inView ui.Reader[bool]
+	if inViewTarget.Valid() {
+		inView = inViewTarget.InView(ui.InViewOptions{})
 	}
 
-	stateChanged := token != st.lastToken
-	st.lastToken = token
+	val := ui.NewAnimated(0, ReleaseSwellSpring)
+	popRising := ui.NewSignal(false)
+	initialized := false
+	var lastToken uint8
 
-	if pressed {
-		st.popRising = false
-		swell = owner.AnimateTo(swellChannelKey{}, 1, PressSwellSpring)
-		st.lastSwell = swell
-		return swell, swell != 1
-	}
-
-	if stateChanged && st.lastSwell < popTriggerCeiling {
-		st.popRising = true
-	}
-	if st.popRising {
-		swell = owner.AnimateTo(swellChannelKey{}, 1, PressSwellSpring)
-		if swell >= popApexThreshold {
-			st.popRising = false
-			// Retarget immediately while preserving upward velocity so the
-			// box coasts over a smooth apex and settles back to rest.
-			swell = owner.AnimateTo(swellChannelKey{}, 0, ReleaseSwellSpring)
+	ui.Watch(func() swellEnv {
+		// Read all reactive sources unconditionally so Watch never becomes static
+		// even when ReduceMotion or Disabled is a constant true.
+		hid := hidden.Get()
+		act := active.Get()
+		red := reduced.Get()
+		iv := true
+		if inView != nil {
+			iv = inView.Get()
 		}
-		st.lastSwell = swell
-		return swell, true
-	}
+		pDis := false
+		if paintDisabled != nil {
+			pDis = paintDisabled.Get()
+		}
+		dis := readBool(o.Disabled, o.DisabledReader) || pDis
+		prs := readBool(o.Pressed, o.PressedReader)
+		tok := readUint8(o.Token, o.TokenReader)
+		return swellEnv{
+			pressed:  prs,
+			token:    tok,
+			disabled: dis,
+			reduced:  red,
+			hidden:   hid,
+			active:   act,
+			inView:   iv,
+		}
+	}, func(next, _ swellEnv) {
+		snap := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
+		if !initialized {
+			initialized = true
+			lastToken = next.token
+			if snap || !next.pressed {
+				popRising.Set(false)
+				snapAnimated(val, 0)
+				return
+			}
+		}
+		if snap {
+			lastToken = next.token
+			popRising.Set(false)
+			snapAnimated(val, 0)
+			return
+		}
 
-	if st.lastSwell == 0 && owner.Velocity(swellChannelKey{}) == 0 {
-		owner.Jump(swellChannelKey{}, 0)
-		return 0, false
-	}
-	swell = owner.AnimateTo(swellChannelKey{}, 0, ReleaseSwellSpring)
-	st.lastSwell = swell
-	return swell, swell != 0
+		stateChanged := next.token != lastToken
+		lastToken = next.token
+
+		if next.pressed {
+			popRising.Set(false)
+			val.Animate(1, PressSwellSpring)
+			return
+		}
+
+		if stateChanged && val.Peek() < popTriggerCeiling {
+			popRising.Set(true)
+			val.Animate(1, PressSwellSpring)
+			return
+		}
+		if popRising.Peek() {
+			return
+		}
+		if val.Peek() == 0 && ui.Untrack(val.Settled) && val.Velocity() == 0 {
+			return
+		}
+		val.Animate(0, ReleaseSwellSpring)
+	})
+
+	ui.Watch(func() bool {
+		if !popRising.Get() {
+			return false
+		}
+		return val.Get() >= popApexThreshold
+	}, func(reached, _ bool) {
+		if !reached || !popRising.Peek() {
+			return
+		}
+		popRising.Set(false)
+		// Retarget immediately while preserving upward velocity so the face
+		// coasts over a smooth apex and settles back to rest.
+		val.Animate(0, ReleaseSwellSpring)
+	})
+
+	return val
 }
 
-func shouldSnapMotion(c *ui.Context, owner ui.Element, disabled, reduced bool) bool {
-	return reduced || disabled || c.WindowHidden() || !c.WindowActive() || !owner.InView()
+func snapAnimated(x *ui.Animated, v float32) {
+	if x == nil {
+		return
+	}
+	if x.Peek() != v || !ui.Untrack(x.Settled) || x.Velocity() != 0 {
+		x.Jump(v)
+		x.Stop()
+	}
+}
+
+func mountDisabledProbe(host ui.Element, out *ui.Signal[bool]) {
+	if !host.Valid() || out == nil {
+		return
+	}
+	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	defer func() {
+		// Leaf elements such as Text cannot host child nodes; skip silently.
+		_ = recover()
+	}()
+	host.Children(func() {
+		ui.Box().
+			Style(
+				s.Position(s.Absolute),
+				s.Insets(0),
+				s.MinWidth(1),
+				s.MinHeight(1),
+			).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false).
+			Draw(func(p *ui.Painter, _ ui.Rect) {
+				if !alive {
+					return
+				}
+				d := p.Disabled()
+				if d == out.Peek() {
+					return
+				}
+				c.Post(func() {
+					if alive {
+						out.Set(d)
+					}
+				})
+			})
+	})
+}
+
+func reduceReader(static bool, r ui.Reader[bool]) ui.Reader[bool] {
+	if static {
+		return motion.Reduced(true)
+	}
+	if !isNilReader(r) {
+		return motion.Reduced(r.Get)
+	}
+	return motion.Reduced(false)
+}
+
+func isNilReader[T any](r ui.Reader[T]) bool {
+	if r == nil {
+		return true
+	}
+	switch x := any(r).(type) {
+	case *ui.Signal[T]:
+		return x == nil
+	case *ui.Memo[T]:
+		return x == nil
+	case *ui.Async[T]:
+		return x == nil
+	}
+	v := reflect.ValueOf(r)
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
+		return v.IsNil()
+	default:
+		return false
+	}
+}
+
+func readBool(fallback bool, r ui.Reader[bool]) bool {
+	if !isNilReader(r) {
+		return r.Get()
+	}
+	return fallback
+}
+
+func readUint8(fallback uint8, r ui.Reader[uint8]) uint8 {
+	if !isNilReader(r) {
+		return r.Get()
+	}
+	return fallback
+}
+
+func readFloat32(fallback float32, r ui.Reader[float32]) float32 {
+	if !isNilReader(r) {
+		return r.Get()
+	}
+	return fallback
+}
+
+func readCheckState(fallback ui.CheckState, r ui.Reader[ui.CheckState]) ui.CheckState {
+	if !isNilReader(r) {
+		return r.Get()
+	}
+	return fallback
+}
+
+func resolveColor(p *ui.Painter, c s.Color) s.Color {
+	if !c.Themed() || p == nil {
+		return c
+	}
+	if th := p.Theme(); th != nil {
+		return th.Resolve(c)
+	}
+	return c
 }
 
 func clamp01(v float32) float32 {
-	if v < 0 {
+	if !(v > 0) {
 		return 0
 	}
 	if v > 1 {

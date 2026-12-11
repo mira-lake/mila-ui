@@ -3,32 +3,64 @@ package choiceface
 import (
 	"bytes"
 	"image/color"
+	"math"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestCheckboxBoxPressSwellAndReleaseSettle(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tok := app.Tokens()
-	state := ui.CheckOff
-	pressed := false
-	var lastSwell float32
-	var moving bool
+func assertClean(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	if got := tt.Untracked(); len(got) > 0 {
+		t.Errorf("untracked signal reads: %v", got)
+	}
+	if got := tt.OwnedWrites(); len(got) > 0 {
+		t.Errorf("owned signal writes: %v", got)
+	}
+	if got := tt.StaticEffects(); len(got) > 0 {
+		t.Errorf("static effects: %v", got)
+	}
+	if got := tt.StoreWrites(); len(got) > 0 {
+		t.Errorf("store writes: %v", got)
+	}
+}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Box(c).Fill().Background(tok.Surface.Canvas).Center().Children(func() {
-			owner := ui.Row(c.Key("host")).Size(28, 36).Center()
+func assertPurePaintFrames(t *testing.T, before, after ui.Stats, label string) {
+	t.Helper()
+	if got := after.Made - before.Made; got != 0 {
+		t.Errorf("%s: Made = %d, want 0", label, got)
+	}
+	if got := after.Measured - before.Measured; got != 0 {
+		t.Errorf("%s: Measured = %d, want 0", label, got)
+	}
+}
+
+func TestCheckboxBoxPressSwellAndReleaseSettle(t *testing.T) {
+	ui.TakeTurn(t)
+	mode := ui.NewSignal(theme.AppearanceLight)
+	state := ui.NewSignal(ui.CheckOff)
+	pressed := ui.NewSignal(false)
+	var swellVal *ui.Animated
+
+	tt := ui.NewTester(func() {
+		tokReader := theme.Adopt(mode)
+		ui.Box().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Background(func() s.Color { return tokReader.Get().Surface.Canvas }),
+		).Children(func() {
+			owner := ui.Row().Key("host").Style(s.Width(28), s.Height(36), s.Align(s.Center), s.Justify(s.Center))
 			owner.Children(func() {
-				CheckboxBox(c, owner, CheckboxBoxOptions{
+				tok := tokReader.Peek()
+				CheckboxBox(owner, CheckboxBoxOptions{
 					Size:               18,
 					Radius:             tok.Radius.Small,
-					State:              state,
-					Pressed:            pressed,
+					StateReader:        state,
+					PressedReader:      pressed,
 					UncheckedFill:      tok.Surface.Inset,
 					UncheckedBorder:    tok.Border.Control,
 					HoverBorder:        tok.Border.Strong,
@@ -37,36 +69,49 @@ func TestCheckboxBoxPressSwellAndReleaseSettle(t *testing.T) {
 					PressGlow:          tok.Action.Primary,
 					UncheckedPressGlow: tok.Border.Strong,
 				})
-				st := ui.Local(owner, pressSwellKey{}, func() pressSwellState { return pressSwellState{} })
-				lastSwell = st.lastSwell
-				moving = st.popRising || lastSwell != 0
+				swellVal = PressSwell(owner, PressSwellOptions{
+					PressedReader: pressed,
+					TokenReader:   ui.NewMemo(func() uint8 { return uint8(state.Get()) }),
+				})
 			})
 		})
 	}, 80, 80)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
 
 	restImg := bytes.Clone(tt.Image().Pix)
-	if lastSwell != 0 || moving {
-		t.Fatalf("initial mount should rest cleanly: swell=%v moving=%v", lastSwell, moving)
+	if swellVal.Peek() != 0 || tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("initial mount should rest cleanly: swell=%v anim=%v frameReq=%v",
+			swellVal.Peek(), tt.Animating(), tt.FrameRequested())
 	}
 
-	// Press should swell outward visibly beyond rest.
-	pressed = true
+	// Press should swell outward visibly beyond rest with zero layout churn.
+	beforePress := tt.Stats()
+	pressed.Set(true)
 	tt.Frame()
 	tt.Advance(90 * time.Millisecond)
-	if lastSwell <= 0.6 {
-		t.Fatalf("pressed swell at 90ms = %v, want > 0.6", lastSwell)
+	afterPress := tt.Stats()
+	assertPurePaintFrames(t, beforePress, afterPress, "checkbox press swell")
+	if swellVal.Peek() <= 0.6 {
+		t.Fatalf("pressed swell at 90ms = %v, want > 0.6", swellVal.Peek())
 	}
 	pressedImg := bytes.Clone(tt.Image().Pix)
 	if bytes.Equal(restImg, pressedImg) {
 		t.Fatal("pressed swell produced no visible pixel expansion")
 	}
 
-	// Release should return smoothly to rest.
-	pressed = false
+	// Release should return smoothly to rest with zero idle frames.
+	beforeRelease := tt.Stats()
+	pressed.Set(false)
 	tt.Frame()
-	tt.Advance(600 * time.Millisecond)
-	if lastSwell != 0 {
-		t.Fatalf("swell after release settle = %v, want 0", lastSwell)
+	tt.Advance(700 * time.Millisecond)
+	afterRelease := tt.Stats()
+	assertPurePaintFrames(t, beforeRelease, afterRelease, "checkbox release settle")
+	if swellVal.Peek() != 0 || tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("swell after release settle = %v (anim=%v frameReq=%v), want 0 and idle",
+			swellVal.Peek(), tt.Animating(), tt.FrameRequested())
 	}
 	if !bytes.Equal(restImg, tt.Image().Pix) {
 		t.Fatal("settled box pixels differ from initial rest state")
@@ -74,85 +119,116 @@ func TestCheckboxBoxPressSwellAndReleaseSettle(t *testing.T) {
 }
 
 func TestCheckboxBoxQuickStateChangeTriggersPopAndReversibleStroke(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tok := app.Tokens()
-	state := ui.CheckOff
+	ui.TakeTurn(t)
+	mode := ui.NewSignal(theme.AppearanceDark)
+	state := ui.NewSignal(ui.CheckOff)
+	var swellVal *ui.Animated
 	var maxSwell float32
-	var lastSwell float32
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Box(c).Fill().Background(tok.Surface.Canvas).Center().Children(func() {
-			owner := ui.Row(c.Key("host")).Size(28, 36).Center()
+	tt := ui.NewTester(func() {
+		tokReader := theme.Adopt(mode)
+		ui.Box().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Background(func() s.Color { return tokReader.Get().Surface.Canvas }),
+		).Children(func() {
+			owner := ui.Row().Key("host").Style(s.Width(28), s.Height(36), s.Align(s.Center), s.Justify(s.Center))
 			owner.Children(func() {
-				CheckboxBox(c, owner, CheckboxBoxOptions{
+				tok := tokReader.Peek()
+				CheckboxBox(owner, CheckboxBoxOptions{
 					Size:            18,
 					Radius:          tok.Radius.Small,
-					State:           state,
+					StateReader:     state,
 					UncheckedFill:   tok.Surface.Inset,
 					UncheckedBorder: tok.Border.Control,
 					CheckedFill:     tok.Action.Primary,
 					MarkInk:         tok.Action.OnPrimary,
 				})
-				st := ui.Local(owner, pressSwellKey{}, func() pressSwellState { return pressSwellState{} })
-				lastSwell = st.lastSwell
-				if lastSwell > maxSwell {
-					maxSwell = lastSwell
-				}
+				swellVal = PressSwell(owner, PressSwellOptions{
+					TokenReader: ui.NewMemo(func() uint8 { return uint8(state.Get()) }),
+				})
+				ui.Watch(swellVal.Get, func(v, _ float32) {
+					if v > maxSwell {
+						maxSwell = v
+					}
+				})
 			})
 		})
 	}, 80, 80)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
 
 	offImg := bytes.Clone(tt.Image().Pix)
 
 	// Toggle Off -> On without pointer hold (simulates keyboard Space / fast click).
-	state = ui.CheckOn
+	beforeToggle := tt.Stats()
+	state.Set(ui.CheckOn)
 	tt.Frame()
 	tt.Advance(70 * time.Millisecond)
 	midInImg := bytes.Clone(tt.Image().Pix)
 	if maxSwell <= 0.45 {
 		t.Fatalf("quick state change pop maxSwell = %v, want > 0.45", maxSwell)
 	}
-	tt.Advance(600 * time.Millisecond)
+	tt.Advance(700 * time.Millisecond)
+	afterToggle := tt.Stats()
+	assertPurePaintFrames(t, beforeToggle, afterToggle, "checkbox Off->On")
 	onImg := bytes.Clone(tt.Image().Pix)
-	if lastSwell != 0 {
-		t.Fatalf("swell after pop settle = %v, want 0", lastSwell)
+	if swellVal.Peek() != 0 || tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("swell after pop settle = %v (anim=%v), want 0 and settled", swellVal.Peek(), tt.Animating())
 	}
 	if bytes.Equal(midInImg, offImg) || bytes.Equal(midInImg, onImg) {
 		t.Fatal("mid check-in frame should show intermediate stroke/fill motion")
 	}
 
-	// Toggle On -> Off should retract smoothly through an intermediate frame.
-	state = ui.CheckOff
+	// Toggle On -> Mixed should paint the mixed minus bar cleanly.
+	state.Set(ui.CheckMixed)
+	tt.Advance(700 * time.Millisecond)
+	mixedImg := bytes.Clone(tt.Image().Pix)
+	if bytes.Equal(mixedImg, onImg) || bytes.Equal(mixedImg, offImg) {
+		t.Fatal("mixed state should render distinct bar from checked and unchecked")
+	}
+
+	// Toggle Mixed -> Off should retract smoothly through an intermediate frame.
+	beforeOff := tt.Stats()
+	state.Set(ui.CheckOff)
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
 	midOutImg := bytes.Clone(tt.Image().Pix)
-	if bytes.Equal(midOutImg, onImg) || bytes.Equal(midOutImg, offImg) {
-		t.Fatal("mid check-out frame should show retracting checkmark/fill motion")
+	if bytes.Equal(midOutImg, mixedImg) || bytes.Equal(midOutImg, offImg) {
+		t.Fatal("mid check-out frame should show retracting bar/fill motion")
 	}
-	tt.Advance(600 * time.Millisecond)
+	tt.Advance(700 * time.Millisecond)
+	assertPurePaintFrames(t, beforeOff, tt.Stats(), "checkbox Mixed->Off")
 	if !bytes.Equal(tt.Image().Pix, offImg) {
 		t.Fatal("settled unchecked pixels did not match initial off state")
 	}
 }
 
-func TestCheckboxBoxReduceMotionAndOLEDSnap(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := app.Tokens()
-	state := ui.CheckOff
-	pressed := false
+func TestCheckboxBoxReduceMotionSnap(t *testing.T) {
+	ui.TakeTurn(t)
+	mode := ui.NewSignal(theme.AppearanceBlack)
+	state := ui.NewSignal(ui.CheckOff)
+	pressed := ui.NewSignal(false)
+	var tok *theme.Tokens
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		motion.Adopt(c, motion.Policy{ReduceMotion: true})
-		ui.Box(c).Fill().Background(tok.Surface.Canvas).Center().Children(func() {
-			owner := ui.Row(c.Key("host")).Size(28, 36).Center()
+	tt := ui.NewTester(func() {
+		tokReader := theme.Adopt(mode)
+		tok = tokReader.Peek()
+		motion.Adopt(motion.Policy{ReduceMotion: true})
+		ui.Box().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Background(func() s.Color { return tokReader.Get().Surface.Canvas }),
+		).Children(func() {
+			owner := ui.Row().Key("host").Style(s.Width(28), s.Height(36), s.Align(s.Center), s.Justify(s.Center))
 			owner.Children(func() {
-				CheckboxBox(c, owner, CheckboxBoxOptions{
+				CheckboxBox(owner, CheckboxBoxOptions{
 					Size:            18,
 					Radius:          tok.Radius.Small,
-					State:           state,
-					Pressed:         pressed,
+					StateReader:     state,
+					PressedReader:   pressed,
 					UncheckedFill:   tok.Surface.Inset,
 					UncheckedBorder: tok.Border.Control,
 					CheckedFill:     tok.Text.Primary,
@@ -161,10 +237,18 @@ func TestCheckboxBoxReduceMotionAndOLEDSnap(t *testing.T) {
 			})
 		})
 	}, 80, 80)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
 
-	pressed = true
-	state = ui.CheckOn
+	pressed.Set(true)
+	state.Set(ui.CheckOn)
 	tt.Frame()
+
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("reduced-motion toggle should settle immediately: anim=%v frameReq=%v", tt.Animating(), tt.FrameRequested())
+	}
 
 	// Under ReduceMotion, box snaps immediately to settled size and fill without expansion.
 	img := tt.Image()
@@ -177,5 +261,436 @@ func TestCheckboxBoxReduceMotionAndOLEDSnap(t *testing.T) {
 	// One DIP outside the resting 18x18 box must remain pure canvas black (no press swell / glow).
 	if got := img.RGBAAt(29, 40); got != wantBlack {
 		t.Fatalf("reduced-motion outside pixel = %v, want pure black %v", got, wantBlack)
+	}
+}
+
+func TestCheckboxBoxOLEDWithoutReduceMotion(t *testing.T) {
+	ui.TakeTurn(t)
+	mode := ui.NewSignal(theme.AppearanceBlack)
+	state := ui.NewSignal(ui.CheckOn)
+	pressed := ui.NewSignal(false)
+	var tok *theme.Tokens
+
+	tt := ui.NewTester(func() {
+		tokReader := theme.Adopt(mode)
+		tok = tokReader.Peek()
+		ui.Box().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Background(func() s.Color { return tokReader.Get().Surface.Canvas }),
+		).Children(func() {
+			owner := ui.Row().Key("host").Style(s.Width(28), s.Height(36), s.Align(s.Center), s.Justify(s.Center))
+			owner.Children(func() {
+				// OLED omits PressGlow/UncheckedPressGlow (transparent) while retaining spring swell.
+				CheckboxBox(owner, CheckboxBoxOptions{
+					Size:            18,
+					Radius:          tok.Radius.Small,
+					StateReader:     state,
+					PressedReader:   pressed,
+					UncheckedFill:   tok.Surface.Inset,
+					UncheckedBorder: tok.Border.Control,
+					CheckedFill:     tok.Text.Primary,
+					MarkInk:         tok.Surface.Canvas,
+				})
+			})
+		})
+	}, 80, 80)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	resting := bytes.Clone(tt.Image().Pix)
+	before := tt.Stats()
+	pressed.Set(true)
+	tt.Frame()
+	if !tt.Animating() {
+		t.Fatal("OLED without ReduceMotion should still animate press swell")
+	}
+	tt.Advance(140 * time.Millisecond)
+	swelled := tt.Image()
+	if bytes.Equal(swelled.Pix, resting) {
+		t.Fatal("OLED press swell produced no visible expansion")
+	}
+	// Outer glow halo beyond the swelled 18px box must remain pure OLED black (#000000).
+	wantBlack := color.RGBA{R: 0, G: 0, B: 0, A: 255}
+	if got := swelled.RGBAAt(27, 40); got != wantBlack {
+		t.Fatalf("OLED perimeter outside swell = %v, want pure black %v", got, wantBlack)
+	}
+	pressed.Set(false)
+	tt.Advance(700 * time.Millisecond)
+	assertPurePaintFrames(t, before, tt.Stats(), "OLED checkbox press/release")
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("OLED swell did not settle: anim=%v frameReq=%v", tt.Animating(), tt.FrameRequested())
+	}
+	if !bytes.Equal(tt.Image().Pix, resting) {
+		t.Fatal("OLED checkbox did not return to exact resting pixels after release")
+	}
+}
+
+func TestCheckboxBoxLiveThemeAncestorDisabledAndNilReaders(t *testing.T) {
+	ui.TakeTurn(t)
+	mode := ui.NewSignal(theme.AppearanceLight)
+	state := ui.NewSignal(ui.CheckOn)
+	ancestorDisabled := ui.NewSignal(false)
+	var nilBool *ui.Signal[bool]
+	var nilState *ui.Signal[ui.CheckState]
+	var seenDisabled []bool
+
+	tt := ui.NewTester(func() {
+		tokReader := theme.Adopt(mode)
+		ui.Column().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Background(func() s.Color { return tokReader.Get().Surface.Canvas }),
+		).Disabled(ancestorDisabled).Children(func() {
+			// Verify typed-nil readers never panic and static ReduceMotion:true stays clean.
+			CheckboxBox(ui.Element{}, CheckboxBoxOptions{
+				Size:               18,
+				Radius:             4,
+				StateReader:        nilState,
+				PressedReader:      nilBool,
+				HoveredReader:      nilBool,
+				DisabledReader:     nilBool,
+				InvalidReader:      nilBool,
+				ReduceMotion:       true,
+				ReduceMotionReader: nilBool,
+				UncheckedFill:      s.Palette.Surface,
+				CheckedFill:        s.Palette.Accent,
+				UncheckedBorder:    s.Palette.Border,
+				MarkInk:            s.Palette.AccentText,
+			})
+			owner := ui.Row().Key("live").Style(s.Width(28), s.Height(28), s.Align(s.Center), s.Justify(s.Center))
+			owner.Children(func() {
+				CheckboxBox(owner, CheckboxBoxOptions{
+					Size:        18,
+					StateReader: state,
+					RadiusFunc:  func() float32 { return tokReader.Get().Radius.Small },
+					Colors: func(disabled bool) CheckboxColors {
+						tok := tokReader.Get()
+						seenDisabled = append(seenDisabled, disabled)
+						if disabled {
+							return CheckboxColors{
+								UncheckedFill:   tok.Disabled.Surface,
+								UncheckedBorder: tok.Disabled.Border,
+								CheckedFill:     tok.Disabled.Surface,
+								CheckedBorder:   tok.Disabled.Border,
+								MarkInk:         tok.Disabled.Icon,
+							}
+						}
+						return CheckboxColors{
+							UncheckedFill:   tok.Surface.Inset,
+							UncheckedBorder: tok.Border.Control,
+							CheckedFill:     tok.Action.Primary,
+							MarkInk:         tok.Action.OnPrimary,
+						}
+					},
+				})
+			})
+		})
+	}, 100, 100)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	lightImg := bytes.Clone(tt.Image().Pix)
+	mode.Set(theme.AppearanceBlack)
+	tt.Frame()
+	oledImg := bytes.Clone(tt.Image().Pix)
+	if bytes.Equal(lightImg, oledImg) {
+		t.Fatal("live theme switch Light -> Black did not repaint CheckboxBox")
+	}
+
+	// Start animation, then disable an ancestor container mid-flight: must snap and report disabled.
+	state.Set(ui.CheckOff)
+	tt.Frame()
+	ancestorDisabled.Set(true)
+	tt.Frame()
+	tt.Frame()
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("ancestor disable left animation running: anim=%v frameReq=%v", tt.Animating(), tt.FrameRequested())
+	}
+	if len(seenDisabled) == 0 || !seenDisabled[len(seenDisabled)-1] {
+		t.Fatalf("Colors callback did not receive ancestor disabled=true: %v", seenDisabled)
+	}
+
+	// WindowHidden snaps an active transition with zero idle frames.
+	ancestorDisabled.Set(false)
+	tt.Frame()
+	tt.Frame()
+	state.Set(ui.CheckOn)
+	tt.Frame()
+	tt.SetWindowHidden(true)
+	tt.Frame()
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("WindowHidden left animation pending: anim=%v frameReq=%v", tt.Animating(), tt.FrameRequested())
+	}
+}
+
+func TestSwitchTrackTravelDragRTLAndZeroLayout(t *testing.T) {
+	ui.TakeTurn(t)
+	mode := ui.NewSignal(theme.AppearanceLight)
+	on := ui.NewSignal(false)
+	pressed := ui.NewSignal(false)
+	dragging := ui.NewSignal(false)
+	dragPos := ui.NewSignal(float32(0))
+	busy := ui.NewSignal(false)
+	reduce := ui.NewSignal(false)
+	mounted := ui.NewSignal(true)
+	var trackEl ui.Element
+
+	tt := ui.NewTester(func() {
+		tokReader := theme.Adopt(mode)
+		ui.Box().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Background(func() s.Color { return tokReader.Get().Surface.Canvas }),
+		).Children(func() {
+			ui.Show(mounted, func() {
+				owner := ui.Row().Key("sw-host").Style(s.Align(s.Center), s.Justify(s.Center))
+				owner.Children(func() {
+					trackEl = SwitchTrack(owner, SwitchTrackOptions{
+						Width:              44,
+						Height:             24,
+						ThumbSize:          18,
+						OnReader:           on,
+						PressedReader:      pressed,
+						DraggingReader:     dragging,
+						DragPosReader:      dragPos,
+						BusyReader:         busy,
+						ReduceMotionReader: reduce,
+						Colors: func(pos float32, disabled bool) SwitchColors {
+							tok := tokReader.Get()
+							if disabled {
+								return SwitchColors{
+									Track:           tok.Disabled.Surface,
+									Thumb:           tok.Disabled.Icon,
+									Edge:            tok.Disabled.Border,
+									ContentInk:      tok.Disabled.Text,
+									ThumbContentInk: tok.Disabled.Surface,
+								}
+							}
+							return SwitchColors{
+								Track:           tok.Surface.Inset.Mix(tok.Action.Primary, pos),
+								Thumb:           tok.Action.OnPrimary,
+								Edge:            tok.Border.Control.Alpha(1 - pos),
+								ContentInk:      tok.Text.Secondary,
+								ThumbContentInk: tok.Action.Primary,
+								ThumbRim:        tok.Border.Control,
+								ThumbShadow:     tok.Shadow.Subtle,
+								PressGlow:       tok.Action.Primary,
+							}
+						},
+						TrackContent: func(ink ui.Reader[s.Color]) {
+							ui.Box().Style(s.Width(4), s.Height(4), s.Background(ink.Get))
+						},
+						ThumbContent: func(ink ui.Reader[s.Color]) {
+							ui.Box().Style(s.Width(6), s.Height(6), s.Background(ink.Get))
+						},
+					})
+				})
+			})
+		})
+	}, 100, 80)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	offImg := bytes.Clone(tt.Image().Pix)
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("resting switch should be idle: anim=%v frameReq=%v", tt.Animating(), tt.FrameRequested())
+	}
+
+	// Toggle Off -> On: must animate purely in paint pass (Made == 0, Measured == 0).
+	beforeToggle := tt.Stats()
+	on.Set(true)
+	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
+	midImg := bytes.Clone(tt.Image().Pix)
+	tt.Advance(700 * time.Millisecond)
+	afterToggle := tt.Stats()
+	assertPurePaintFrames(t, beforeToggle, afterToggle, "switch Off->On")
+	onImg := bytes.Clone(tt.Image().Pix)
+
+	if bytes.Equal(offImg, onImg) {
+		t.Fatal("switch Off->On produced identical pixels")
+	}
+	if bytes.Equal(midImg, offImg) || bytes.Equal(midImg, onImg) {
+		t.Fatal("switch mid-travel frame should differ from both rest endpoints")
+	}
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("switch did not settle idle: anim=%v frameReq=%v", tt.Animating(), tt.FrameRequested())
+	}
+
+	// Non-finite DragPos must clamp safely without panicking.
+	dragging.Set(true)
+	dragPos.Set(float32(math.NaN()))
+	tt.Frame()
+	dragPos.Set(float32(math.Inf(1)))
+	tt.Frame()
+
+	// Under ReduceMotion, live dragging still jumps thumb immediately to DragPos.
+	reduce.Set(true)
+	dragPos.Set(0.5)
+	tt.Frame()
+	dragMidImg := bytes.Clone(tt.Image().Pix)
+	if bytes.Equal(dragMidImg, onImg) || bytes.Equal(dragMidImg, offImg) {
+		t.Fatal("reduced-motion drag at 0.5 did not move thumb to midpoint")
+	}
+	dragging.Set(false)
+	tt.Frame()
+	if !bytes.Equal(tt.Image().Pix, onImg) {
+		t.Fatal("releasing reduced-motion drag did not return thumb to settled On state")
+	}
+
+	// RTL window toggle flips the thumb to the mirrored side.
+	tt.SetDirection(ui.RightToLeft)
+	tt.Frame()
+	rtlImg := bytes.Clone(tt.Image().Pix)
+	if bytes.Equal(rtlImg, onImg) {
+		t.Fatal("RTL window switch did not mirror thumb position")
+	}
+	tt.SetDirection(ui.LeftToRight)
+	tt.Frame()
+
+	// Busy state with owner disabled still paints active colors (not disabled).
+	busy.Set(true)
+	tt.Frame()
+	if !trackEl.Valid() {
+		t.Fatal("track element unexpectedly invalid")
+	}
+
+	// Unmounting mid-animation stops all frame loops cleanly.
+	reduce.Set(false)
+	busy.Set(false)
+	on.Set(false)
+	tt.Frame()
+	mounted.Set(false)
+	tt.Frame()
+	if tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("unmounting switch mid-animation left frames active: anim=%v frameReq=%v", tt.Animating(), tt.FrameRequested())
+	}
+}
+
+func TestSwitchTrackDirectionFixedSubtreeVsInherited(t *testing.T) {
+	ui.TakeTurn(t)
+	on := ui.NewSignal(true)
+	var fixedBox, inheritedBox ui.Element
+
+	buildSwitch := func(host ui.Element) {
+		SwitchTrack(host, SwitchTrackOptions{
+			Width:        44,
+			Height:       24,
+			ThumbSize:    18,
+			OnReader:     on,
+			ReduceMotion: true,
+			Colors: func(pos float32, _ bool) SwitchColors {
+				return SwitchColors{
+					Track: s.RGB(20, 20, 20),
+					Thumb: s.RGB(240, 240, 240),
+				}
+			},
+		})
+	}
+
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8), s.Gap(12), s.Background(s.RGB(0, 0, 0))).Children(func() {
+			fixedBox = ui.Row().Direction(ui.LeftToRight).Style(s.Width(44), s.Height(24))
+			fixedBox.Children(func() { buildSwitch(fixedBox) })
+			inheritedBox = ui.Row().Style(s.Width(44), s.Height(24))
+			inheritedBox.Children(func() { buildSwitch(inheritedBox) })
+		})
+	}, 80, 80)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	bright := color.RGBA{R: 240, G: 240, B: 240, A: 255}
+	sample := func(r ui.Rect, right bool) color.RGBA {
+		x := int(r.X + 12)
+		if right {
+			x = int(r.X + r.W - 12)
+		}
+		return tt.Image().RGBAAt(x, int(r.Y+r.H/2))
+	}
+
+	if sample(fixedBox.Bounds(), true) != bright || sample(inheritedBox.Bounds(), true) != bright {
+		t.Fatal("initial LTR switches should place On thumb on the right")
+	}
+
+	tt.SetDirection(ui.RightToLeft)
+	tt.Frame()
+
+	// Fixed LTR subtree stays on the right; inherited subtree flips to the left.
+	if sample(fixedBox.Bounds(), true) != bright {
+		t.Fatal("fixed LTR subtree flipped under window RTL")
+	}
+	if sample(inheritedBox.Bounds(), false) != bright {
+		t.Fatal("inherited subtree did not flip On thumb to the left under window RTL")
+	}
+}
+
+func TestSwitchTrackBusyIgnoresOwnerDisabledAndPressSwellWindowInactiveSnaps(t *testing.T) {
+	ui.TakeTurn(t)
+	busy := ui.NewSignal(true)
+	ownerDis := ui.NewSignal(true)
+	pressed := ui.NewSignal(false)
+	var seenDis bool
+	var swell *ui.Animated
+
+	tt := ui.NewTester(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+			swOwner := ui.Row().Disabled(ownerDis)
+			swOwner.Children(func() {
+				SwitchTrack(swOwner, SwitchTrackOptions{
+					Width:      44,
+					Height:     24,
+					ThumbSize:  18,
+					On:         true,
+					BusyReader: busy,
+					Colors: func(_ float32, disabled bool) SwitchColors {
+						seenDis = disabled
+						return SwitchColors{
+							Track: s.RGB(30, 120, 220),
+							Thumb: s.RGB(255, 255, 255),
+						}
+					},
+				})
+			})
+			swellOwner := ui.Box().Style(s.Width(24), s.Height(24))
+			swell = PressSwell(swellOwner, PressSwellOptions{PressedReader: pressed})
+		})
+	}, 120, 60)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	tt.Frame()
+	if seenDis {
+		t.Fatal("busy switch with disabled owner should not paint disabled colors")
+	}
+	busy.Set(false)
+	tt.Frame()
+	tt.Frame()
+	if !seenDis {
+		t.Fatal("clearing busy on a disabled owner did not switch to disabled colors")
+	}
+
+	// WindowActive(false) mid-swell snaps immediately with zero idle frames.
+	pressed.Set(true)
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+	if swell.Peek() <= 0 {
+		t.Fatalf("expected active swell before window deactivation, got %v", swell.Peek())
+	}
+	tt.SetWindowActive(false)
+	tt.Frame()
+	if swell.Peek() != 0 || tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("inactive window did not snap swell: swell=%v anim=%v frameReq=%v",
+			swell.Peek(), tt.Animating(), tt.FrameRequested())
 	}
 }
