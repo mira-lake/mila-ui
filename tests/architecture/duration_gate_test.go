@@ -145,7 +145,7 @@ var rawMillisBudgets = map[string]millisBudget{
 	"ui/button/undo.go undoDrainBaseDuration":                                {1, domainTiming},
 	"ui/button/undo.go undoDrainExtraDuration":                               {1, domainTiming},
 	"ui/calendar/reel_gesture.go (reelDrum).scroll":                          {1, physicsWindow},
-	"ui/calendar/reel_keys.go (*reelColumnState).appendTypeahead":            {1, interactionDelay},
+	"ui/calendar/reel_keys.go (reelDrum).typeText":                           {1, interactionDelay},
 	"ui/card/tool_call.go ToolCall":                                          {1, transitionTiming},
 	"ui/card/tool_call_activity.go toolCallActivity":                         {1, ambientPeriod},
 	"ui/card/tool_call_activity.go toolCallRecapBeam":                        {1, ambientPeriod},

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 )
 
 // DateReelLayout selects date-and-time or time-only drums.
@@ -87,35 +88,13 @@ type DateReelOptions struct {
 	OnCancel func()
 }
 
-const (
-	maxReelColumns        = 6
-	maxReelDateSearchDays = 732
-)
-
 // DateReelState retains uncommitted draft and per-column motion state for one
 // DateReel instance. Give each instance its own state and stable Context key.
 type DateReelState struct {
-	initialized     bool
-	observed        time.Time
-	draft           time.Time
-	dragOriginDraft time.Time
-	announced       string
-	pendingSpeak    bool
-	keyCommits      []reelKeyCommit
-	focusCol        int
-	requestFocus    bool
-	cols            [maxReelColumns]reelColumnState
-	handles         [maxReelColumns]ui.Handle
-	metrics         reelMetricsCache
-	lastColCount    int
-	lastColKinds    [maxReelColumns]reelColKind
-	lastLayout      DateReelLayout
-	lastTwentyFour  bool
-	lastYMDOrder    bool
-	lastStep        int
-	lastTodayNum    int
-	lastMinDayNum   int
-	lastMaxDayNum   int
+	core       calendarcore.ReelState
+	keyCommits []reelKeyCommit
+	handles    [calendarcore.MaxReelColumns]ui.Handle
+	metrics    reelMetricsCache
 }
 
 // Draft returns the current uncommitted date-time candidate, or zero before
@@ -124,7 +103,7 @@ func (s *DateReelState) Draft() time.Time {
 	if s == nil {
 		return time.Time{}
 	}
-	return s.draft
+	return s.core.Draft
 }
 
 // DateReel renders an inline cylindrical date-and-time or time-only wheel card. Turning any

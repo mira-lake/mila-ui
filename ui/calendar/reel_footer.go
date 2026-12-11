@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -13,9 +14,22 @@ func (v *reelCard) footer(c *ui.Context, contentW float32, compact bool, tone th
 	o := v.options
 	inPopover := v.popupAction != nil
 	hasPresets := len(o.Presets) > 0
-	dirty := v.binding != nil && !v.binding.IsZero() && !sameWallMoment(v.state.draft, snapMomentToStep(*v.binding, v.minuteStep))
-	showReset := o.ShowCancel || !inPopover && (o.OnCancel != nil || dirty && !o.ReadOnly)
-	stretch := compact && o.Layout != DateReelTime
+	var bindingVal time.Time
+	if v.binding != nil {
+		bindingVal = *v.binding
+	}
+	_, showReset, stretch := calendarcore.ReelFooterFlags(
+		v.state.core.Draft,
+		bindingVal,
+		v.binding != nil,
+		inPopover,
+		o.ShowCancel,
+		o.OnCancel != nil,
+		o.ReadOnly,
+		compact,
+		v.domain.Layout,
+		v.domain.MinuteStep,
+	)
 	switch {
 	case hasPresets && (compact || !v.footerFits(c, contentW, showReset)):
 		ui.Column(c).FillWidth().Gap(10).Children(func() {
@@ -42,12 +56,13 @@ func (v *reelCard) footerFits(c *ui.Context, width float32, showReset bool) bool
 		w, _ := c.MeasureText(0, ui.Span{Text: txt, Size: size, Weight: 500})
 		return float32(math.Ceil(float64(w)))
 	}
-	actionsSingleW := max(88, measureBtnText(v.confirmText, tok.Typography.Body)+28)
+	confirmW := measureBtnText(v.confirmText, tok.Typography.Body)
+	var cancelW float32
 	if showReset {
-		actionsSingleW += 8 + measureBtnText(v.cancelText, tok.Typography.Body) + 24
+		cancelW = measureBtnText(v.cancelText, tok.Typography.Body)
 	}
 	presets := v.options.Presets
-	remaining := width - actionsSingleW - 16 - 26*float32(len(presets)) - 6*float32(max(0, len(presets)-1))
+	remaining := calendarcore.ReelFooterRemainingWidth(width, confirmW, cancelW, showReset, len(presets))
 	for _, preset := range presets {
 		if remaining < 0 {
 			return false
@@ -58,13 +73,7 @@ func (v *reelCard) footerFits(c *ui.Context, width float32, showReset bool) bool
 }
 
 func (v *reelCard) presetTarget(preset DateReelPreset) time.Time {
-	target := preset.Time.In(v.now.Location())
-	if v.layout == DateReelTime {
-		// Time-only presets supply wall-clock components in the draft's location.
-		draft := v.state.draft
-		target = time.Date(draft.Year(), draft.Month(), draft.Day(), preset.Time.Hour(), preset.Time.Minute(), 0, 0, draft.Location())
-	}
-	return snapMomentToStep(target, v.minuteStep)
+	return calendarcore.ReelPresetTarget(preset.Time, v.now, v.state.core.Draft, v.domain.Layout, v.domain.MinuteStep)
 }
 
 func (v *reelCard) presets(c *ui.Context, singleLine bool, tone theme.Tone, tok *theme.Tokens) {
@@ -88,9 +97,9 @@ func (v *reelCard) presets(c *ui.Context, singleLine bool, tone theme.Tone, tok 
 			c.Key(seen.key(p.ID, idx))
 
 			target := v.presetTarget(p)
-			allowed := v.allowed(target)
+			allowed := v.domain.Allowed(target)
 
-			active := sameWallMoment(s.draft, target)
+			active := calendarcore.SameWallMoment(s.core.Draft, target)
 			chip := button.Button(c, p.Label, button.Options{
 				Style: button.Style{
 					Variant:  button.Neutral,
@@ -116,10 +125,8 @@ func (v *reelCard) presets(c *ui.Context, singleLine bool, tone theme.Tone, tok 
 				if o.Disabled || o.ReadOnly || !allowed {
 					return
 				}
-				s.retireInput()
-				s.draft = target
-				s.pendingSpeak = true
-				s.syncColumns(v.reelDomain, v.reduced)
+				s.keyCommits = nil
+				s.core.ApplyPreset(target, v.domain, v.reduced)
 			})
 		}
 	})
@@ -161,14 +168,14 @@ func (v *reelCard) actions(c *ui.Context, showReset, fillRow, stretchConfirm boo
 		} else {
 			confirmBtn.MinWidth(88)
 		}
-		confirmBtn.OnClick(func() { v.commit(c, v.state.draft) })
+		confirmBtn.OnClick(func() { v.commit(c, v.state.core.Draft) })
 		// HandleInput receives keys between builds. Apply each captured draft
 		// once the button and the popup anchor can check the completed tree.
 		if keys := v.state.keyCommits; len(keys) != 0 {
 			v.state.keyCommits = nil
 			confirmBtn.SetChanged().OnChange(func() {
 				for _, key := range keys {
-					if key.binding == v.binding && v.allowed(key.draft) {
+					if key.binding == v.binding && v.domain.Allowed(key.draft) {
 						v.commit(c, key.draft)
 					}
 				}

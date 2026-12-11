@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -121,7 +122,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 			}
 			anchor.OnClick(func() {
 				if !s.Open {
-					s.reel.requestFocus = true
+					s.reel.core.RequestFocus = true
 				}
 				s.Open = !s.Open
 			})
@@ -155,30 +156,21 @@ func (s *DateReelFieldState) popup(c *ui.Context, root, anchor ui.Element, value
 	anchor.Expanded(true)
 	if !s.wasOpen {
 		// The card seeds the new draft and validates the cached column layout.
-		s.reel = DateReelState{handles: s.reel.handles, metrics: s.reel.metrics, requestFocus: s.reel.requestFocus}
+		s.reel = DateReelState{
+			handles: s.reel.handles,
+			metrics: s.reel.metrics,
+			core:    calendarcore.ReelState{RequestFocus: s.reel.core.RequestFocus},
+		}
 		s.wasOpen = true
 	}
 	ui.PopoverBase(c.Key(datePopupKey(root, "reel-popup-", anchor.ID(), s)), anchor, &s.Open, func(panel ui.Element) {
 		vw, vh := c.Size()
-		targetW := float32(480)
-		if o.Layout == DateReelTime {
-			targetW = 320
-		}
-		if o.Layout == DateReelCalendar {
-			targetW = 520
-		}
-		panelW := max(260, min(targetW, vw-24))
-		edge := min(float32(12), max(0, min(vw, vh)/4))
+		panelW, edge, room := calendarcore.PickerPopoverMetrics(calendarcore.ReelLayout(o.Layout), vw, vh, toCoreRect(anchor.Bounds()))
 		tok := theme.TokensOf(c)
 		tok.ApplyFloating(panel).Column().MinWidth(0).AttachEdgeMargin(edge).Margin(6, 0, 0, 0).
 			Padding(0).Width(panelW).Label(groupLabel)
 		if tok.Mode == theme.AppearanceDark {
 			panel.BorderColor(tok.Border.Control)
-		}
-		r := anchor.Bounds()
-		room := max(r.Y, vh-r.Y-r.H) - 24
-		if room < 180 {
-			room = max(160, vh-24)
 		}
 		innerOpts := o.DateReelOptions
 		innerOpts.ShowCancel = true

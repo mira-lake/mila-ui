@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"math"
 	"time"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -65,7 +65,7 @@ func dateDisplay(c *ui.Context, d time.Time, mode CalendarMode) string {
 	}
 	switch mode {
 	case CalendarQuarter:
-		return fmt.Sprintf("%d Q%d", d.Year(), (int(d.Month())-1)/3+1)
+		return fmt.Sprintf("%d Q%d", d.Year(), calendarcore.QuarterNumber(d))
 	case CalendarMonth:
 		return i18n.FormatDate(c.Locale(), d, i18n.DateOptions{Skeleton: "yMMMM"})
 	case CalendarYear:
@@ -83,10 +83,8 @@ func DatePicker(c *ui.Context, s *DateFieldState, value *time.Time, o DatePicker
 	if s == nil || value == nil {
 		return ui.Element{}
 	}
-	if o.Mode == CalendarMultiple || o.Mode == CalendarRange {
-		o.Mode = CalendarDay
-	}
-	v := CalendarValue{DateRange: dateUnit(*value, o.Mode, calendarFirst(c, o.WeekStartsOn))}
+	o.Mode = CalendarMode(calendarcore.NormalizePickerMode(calendarcore.Mode(o.Mode)))
+	v := CalendarValue{DateRange: fromCoreRange(calendarcore.DateUnit(*value, calendarcore.Mode(o.Mode), calendarFirst(c, o.WeekStartsOn)))}
 	if value.IsZero() {
 		v = CalendarValue{}
 	}
@@ -113,7 +111,7 @@ func DateRangePicker(c *ui.Context, s *DateFieldState, value *DateRange, o DateR
 		Mode: CalendarRange, Confirm: true,
 	}
 	return dateField(c, s, CalendarValue{DateRange: *value}, opts, o.Presets, o.Months, func(v CalendarValue) {
-		*value = DateRange{civil(v.Start), civil(v.End)}
+		*value = DateRange{calendarcore.Civil(v.Start), calendarcore.Civil(v.End)}
 		if o.OnChange != nil {
 			o.OnChange(*value)
 		}
@@ -197,27 +195,22 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 		_ = overlay.WatchAnchorLayout(c, root, anchor, &anchorRect)
 		ui.PopoverBase(c.Key(datePopupKey(root, "calendar-popup-", anchor.ID(), s)), anchor, &s.Open, func(panel ui.Element) {
 			w, h := c.Size()
-			edge := min(float32(12), max(0, min(w, h)/4))
 			const gap = float32(6)
-			width := calendarMonthWidth + 2*theme.SpaceGroup + 8
-			if months == 2 && w >= 700 && !s.calendar.zoom && o.Mode < CalendarMonth {
-				width = 2*calendarMonthWidth + theme.SpaceSection + 2*theme.SpaceGroup + 8
-			}
-			panelW := min(width, max(0, w-2*edge))
-			wideFooter := o.Confirm && panelW >= 420
-			padH := min(theme.SpaceGroup, max(0, (panelW-2-32)/2))
-			innerW := max(1, panelW-2-2*padH)
+			metrics := calendarLayoutMetrics()
+			mode := calendarcore.Mode(o.Mode)
+			edge, panelW, padH, innerW, wideFooter := calendarcore.DatePopoverPanelMetrics(w, h, months, mode, s.calendar.nav.Zoom, o.Confirm, metrics)
 			presetsH := float32(0)
 			if len(presets) > 0 {
 				if s.presetsHeight > 0 {
 					presetsH = s.presetsHeight
 				} else {
-					presetsH = estimateDatePresetsHeight(presets, innerW)
+					presetsH = calendarcore.EstimateDatePresetsHeight(len(presets), func(i int) string { return presets[i].Label }, innerW, metrics)
 				}
 			}
-			naturalH := datePopoverNaturalHeight(o, presetsH, wideFooter, s.calendar.zoom)
-			openAbove, room := chooseDatePopoverPlacement(h, anchorRect, edge, gap, naturalH)
-			padV := min(theme.SpaceControl, max(0, (room-2-32)/2))
+			naturalH := calendarcore.DatePopoverNaturalHeight(o.Confirm, mode, presetsH, wideFooter, s.calendar.nav.Zoom, metrics)
+			above, below := overlay.VerticalRoom(h, anchorRect, edge, gap)
+			openAbove, room := calendarcore.ChooseDatePopoverPlacement(h, toCoreRect(anchorRect), above, below, edge, naturalH)
+			padV := calendarcore.DatePopoverVerticalPadding(room, metrics)
 			tok := theme.TokensOf(c)
 			tok.ApplyFloating(panel).Column().MinWidth(0).AttachEdgeMargin(edge).
 				Width(panelW).MaxHeight(room).Padding(padV, padH).Gap(theme.SpaceTight).Label(o.Label)
@@ -229,9 +222,7 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			stickyBg := theme.WithAlpha8(tok.Surface.Overlay, 255)
 			services := c.Services()
 			if len(presets) > 0 {
-				avail := max(0, room-2-2*padV-datePopoverFooterHeight(o, wideFooter))
-				presetsCap := min(datePresetsMaxHeight, max(theme.ControlHeightSmall, avail/3))
-				presetsCap = min(presetsCap, max(0, avail-theme.SpaceTight))
+				presetsCap := calendarcore.DatePopoverPresetsCap(room, padV, o.Confirm, mode, wideFooter, metrics)
 				presetsScroll := ui.Scroll(c.Key("presets-scroll")).FillWidth().MinWidth(0).MinHeight(0).MaxHeight(presetsCap).Shrink(0).Clip()
 				if presetsH > presetsCap {
 					presetsScroll.KeepScrollbars(true)
@@ -241,8 +232,8 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 					presetsRow.DrawOver(func(_ *ui.Painter, r ui.Rect) {
 						if r.H > 0 && math.Abs(float64(r.H-s.presetsHeight)) > 0.5 {
 							s.presetsHeight = r.H
-							nextNaturalH := datePopoverNaturalHeight(o, r.H, wideFooter, s.calendar.zoom)
-							nextAbove, nextRoom := chooseDatePopoverPlacement(h, anchorRect, edge, gap, nextNaturalH)
+							nextNaturalH := calendarcore.DatePopoverNaturalHeight(o.Confirm, mode, r.H, wideFooter, s.calendar.nav.Zoom, metrics)
+							nextAbove, nextRoom := calendarcore.ChooseDatePopoverPlacement(h, toCoreRect(anchorRect), above, below, edge, nextNaturalH)
 							if nextAbove != openAbove || nextRoom != room {
 								services.Invalidate()
 							}
@@ -338,59 +329,4 @@ func attachInlineClearButton(c *ui.Context, radius, clearInset float32, label st
 		Attach(ui.AnchorEnd, ui.AnchorEnd).
 		End(clearInset).
 		OnClick(onClick)
-}
-
-const datePresetsMaxHeight float32 = 120
-
-func datePopoverFooterHeight(o DatePickerOptions, wideFooter bool) float32 {
-	if !o.Confirm {
-		return 0
-	}
-	h := theme.SpaceTight + 1 + theme.SpaceTight + theme.ControlHeightMedium
-	if o.Mode == CalendarRange && !wideFooter {
-		h += 20 + theme.SpaceTight
-	}
-	return h
-}
-
-func estimateDatePresetsHeight(presets []DateRangePreset, innerW float32) float32 {
-	if len(presets) == 0 {
-		return 0
-	}
-	rows := 1
-	rowW := float32(0)
-	for _, p := range presets {
-		itemW := max(float32(36), 16+float32(utf8.RuneCountInString(p.Label))*7.5)
-		if rowW > 0 && rowW+theme.SpaceMicro+itemW > innerW {
-			rows++
-			rowW = itemW
-		} else if rowW > 0 {
-			rowW += theme.SpaceMicro + itemW
-		} else {
-			rowW = itemW
-		}
-	}
-	return float32(rows)*theme.ControlHeightSmall + float32(rows-1)*theme.SpaceMicro
-}
-
-func datePopoverNaturalHeight(o DatePickerOptions, presetsH float32, wideFooter, zoom bool) float32 {
-	h := float32(2 + 2*theme.SpaceControl)
-	if presetsH > 0 {
-		h += min(presetsH, datePresetsMaxHeight) + theme.SpaceTight
-	}
-	h += calendarContentHeight(o.Mode, zoom)
-	h += datePopoverFooterHeight(o, wideFooter)
-	return h
-}
-
-func chooseDatePopoverPlacement(vh float32, anchor ui.Rect, edge, gap, naturalH float32) (openAbove bool, room float32) {
-	fallback := max(0, vh-2*edge)
-	if anchor.W <= 0 && anchor.H <= 0 {
-		return false, fallback
-	}
-	above, below := overlay.VerticalRoom(vh, anchor, edge, gap)
-	if below >= naturalH || below >= above {
-		return false, min(fallback, below)
-	}
-	return true, min(fallback, above)
 }

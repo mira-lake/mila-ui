@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	sharedi18n "github.com/mira-lake/mila-ui/internal/uishared/i18n"
 )
 
@@ -26,142 +27,24 @@ func reelText(c *ui.Context, key string, args map[string]any) string {
 	return sharedi18n.Text(c, "calendarReel"+key, args)
 }
 
-func normalizeMinuteStep(step int) int {
-	switch {
-	case step == 0:
-		return 5
-	case step <= 1:
-		return 1
-	case step <= 5:
-		return 5
-	case step <= 10:
-		return 10
-	case step <= 15:
-		return 15
-	case step <= 20:
-		return 20
-	default:
-		return 30
-	}
-}
-
 func resolveTwentyFourHour(c *ui.Context, clock DateReelClock) bool {
-	switch clock {
-	case DateReelClock12:
-		return false
-	case DateReelClock24:
-		return true
-	default:
-		switch c.Region().HourCycle {
-		case 12:
-			return false
-		case 24:
-			return true
-		}
+	coreClock := calendarcore.ReelClock(clock)
+	hourCycle := c.Region().HourCycle
+	sampleHas15 := false
+	if coreClock == calendarcore.ReelClockAuto && hourCycle != 12 && hourCycle != 24 {
 		sample := time.Date(2026, time.January, 1, 15, 0, 0, 0, time.UTC)
 		formatted := i18n.FormatDate(reelLocale(c), sample, i18n.DateOptions{Skeleton: "jm"})
-		return strings.Contains(formatted, "15")
+		sampleHas15 = strings.Contains(formatted, "15")
 	}
+	return calendarcore.ResolveTwentyFourHour(coreClock, hourCycle, sampleHas15)
 }
 
 func reelReferenceNow(c *ui.Context, value, today time.Time) time.Time {
-	ref := today
-	if ref.IsZero() {
-		ref = c.Now()
+	var clockNow time.Time
+	if today.IsZero() {
+		clockNow = c.Now()
 	}
-	if !value.IsZero() {
-		return ref.In(value.Location())
-	}
-	return ref
-}
-
-func sameWallMoment(a, b time.Time) bool {
-	if a.IsZero() || b.IsZero() {
-		return a.IsZero() && b.IsZero()
-	}
-	return a.Year() == b.Year() &&
-		a.Month() == b.Month() &&
-		a.Day() == b.Day() &&
-		a.Hour() == b.Hour() &&
-		a.Minute() == b.Minute() &&
-		a.Second() == b.Second() &&
-		a.Nanosecond() == b.Nanosecond() &&
-		a.Location().String() == b.Location().String() &&
-		a.Equal(b)
-}
-
-func snapMomentToStep(t time.Time, step int) time.Time {
-	totalMin := t.Hour()*60 + t.Minute()
-	snapped := nearestMinuteSlot(totalMin, step, 24*60/step) * step
-	return time.Date(t.Year(), t.Month(), t.Day(), snapped/60, snapped%60, 0, 0, t.Location())
-}
-
-func nearestMinuteSlot(minutes, step, count int) int {
-	return min(count-1, (minutes+step/2)/step)
-}
-
-func reelBounds(today time.Time, layout DateReelLayout, cons DateConstraints) (minDay, maxDay time.Time) {
-	loc := today.Location()
-	base := civil(today)
-	if layout == DateReelCalendar {
-		minDay = civilDate(base.Year()-100, time.January, 1, loc)
-		maxDay = civilDate(base.Year()+10, time.December, 31, loc)
-	} else {
-		minDay = addCivilDays(base, -30)
-		maxDay = civilDate(base.Year()+1, base.Month(), base.Day(), loc)
-	}
-	if !cons.Min.IsZero() {
-		minDay = civilDate(cons.Min.Year(), cons.Min.Month(), cons.Min.Day(), loc)
-	}
-	if !cons.Max.IsZero() {
-		maxDay = civilDate(cons.Max.Year(), cons.Max.Month(), cons.Max.Day(), loc)
-	}
-	if dateNumber(maxDay) < dateNumber(minDay) {
-		// Supply a renderable drum even for an empty explicit interval.
-		// dayAllowed still checks the original constraints before adoption.
-		if cons.Min.IsZero() {
-			minDay = maxDay
-		} else {
-			maxDay = minDay
-		}
-	}
-	return minDay, maxDay
-}
-
-func dayAllowed(d time.Time, minDay, maxDay time.Time, cons DateConstraints) bool {
-	dn := dateNumber(d)
-	if dn < dateNumber(minDay) || dn > dateNumber(maxDay) {
-		return false
-	}
-	return cons.allows(civil(d))
-}
-
-func clampMomentToValidDay(candidate, minDay, maxDay time.Time, cons DateConstraints) (time.Time, bool) {
-	loc := candidate.Location()
-	hr, mn := candidate.Hour(), candidate.Minute()
-	d := civil(candidate)
-	if dateNumber(d) < dateNumber(minDay) {
-		d = minDay
-	}
-	if dateNumber(d) > dateNumber(maxDay) {
-		d = maxDay
-	}
-	if dayAllowed(d, minDay, maxDay, cons) {
-		return time.Date(d.Year(), d.Month(), d.Day(), hr, mn, 0, 0, loc), true
-	}
-	// Search outward symmetrically within bounded window for nearest allowed civil day.
-	totalSpan := min(dateDays(minDay, maxDay), maxReelDateSearchDays)
-	for offset := 1; offset <= totalSpan; offset++ {
-		fwd := addCivilDays(d, offset)
-		if dateNumber(fwd) <= dateNumber(maxDay) && dayAllowed(fwd, minDay, maxDay, cons) {
-			return time.Date(fwd.Year(), fwd.Month(), fwd.Day(), hr, mn, 0, 0, loc), true
-		}
-		back := addCivilDays(d, -offset)
-		if dateNumber(back) >= dateNumber(minDay) && dayAllowed(back, minDay, maxDay, cons) {
-			return time.Date(back.Year(), back.Month(), back.Day(), hr, mn, 0, 0, loc), true
-		}
-	}
-	return time.Date(d.Year(), d.Month(), d.Day(), hr, mn, 0, 0, loc), false
+	return calendarcore.ReelReferenceNow(value, today, clockNow)
 }
 
 func formatReelTime(c *ui.Context, t time.Time, twentyFour bool) string {
@@ -175,16 +58,10 @@ func formatReelTime(c *ui.Context, t time.Time, twentyFour bool) string {
 }
 
 func formatRelativeDayWord(locale string, target, today time.Time) (string, bool) {
-	diff := dateDays(today, target) - 1
-	if diff >= -1 && diff <= 1 {
+	if diff, ok := calendarcore.RelativeDayOffset(target, today); ok {
 		word := i18n.FormatRelativeTime(locale, float64(diff), i18n.RelativeDay, i18n.RelativeTimeOptions{Auto: true})
 		if word != "" {
-			r := []rune(word)
-			if r[0] >= 'a' && r[0] <= 'z' {
-				r[0] -= 'a' - 'A'
-				word = string(r)
-			}
-			return word, true
+			return calendarcore.CapitalizeASCIIFirst(word), true
 		}
 	}
 	return "", false
@@ -194,11 +71,7 @@ func formatReelHeadline(c *ui.Context, t, today time.Time, twentyFour bool) stri
 	locale := reelLocale(c)
 	dayPart, ok := formatRelativeDayWord(locale, t, today)
 	if !ok {
-		skel := "MMMEd"
-		if t.Year() != today.Year() {
-			skel = "yMMMEd"
-		}
-		dayPart = formatReelDate(locale, t, skel)
+		dayPart = formatReelDate(locale, t, calendarcore.ReelHeadlineSkeleton(t, today))
 	}
 	timePart := formatReelTime(c, t, twentyFour)
 	return reelText(c, "At", map[string]any{"day": dayPart, "time": timePart})

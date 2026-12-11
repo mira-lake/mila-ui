@@ -1,27 +1,14 @@
 package calendar
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type calendarCellRole uint8
-
-const (
-	cellNormal calendarCellRole = iota
-	cellSelectedSingle
-	cellRangeStart
-	cellRangeEnd
-	cellRangeMiddle
-	cellPreviewMiddle
-	cellPreviewEnd
-)
-
 type calendarCellConfig struct {
-	role         calendarCellRole
+	role         calendarcore.CellRole
 	previewStart bool
 	today        bool
 	outside      bool
@@ -30,72 +17,6 @@ type calendarCellConfig struct {
 	keyNav       bool
 	col          int
 	rtl          bool
-}
-
-func resolveCalendarCellRole(v CalendarValue, day time.Time, selected, confirmedSpan, previewSpan bool, previewRange DateRange, previewEnd time.Time) (calendarCellRole, bool) {
-	if confirmedSpan {
-		switch {
-		case sameDate(day, v.Start):
-			return cellRangeStart, false
-		case sameDate(day, v.End):
-			return cellRangeEnd, false
-		case dateNumber(day) > dateNumber(v.Start) && dateNumber(day) < dateNumber(v.End):
-			return cellRangeMiddle, false
-		}
-	}
-	if previewSpan {
-		switch {
-		case sameDate(day, v.Start):
-			if sameDate(day, previewRange.Start) {
-				return cellRangeStart, false
-			}
-			return cellRangeEnd, false
-		case sameDate(day, previewEnd):
-			return cellPreviewEnd, sameDate(day, previewRange.Start)
-		case dateNumber(day) > dateNumber(previewRange.Start) && dateNumber(day) < dateNumber(previewRange.End):
-			return cellPreviewMiddle, false
-		}
-	}
-	if selected {
-		return cellSelectedSingle, false
-	}
-	return cellNormal, false
-}
-
-func calendarCellRadii(base float32, role calendarCellRole, previewStart bool, col int, rtl bool) [4]float32 {
-	roundAll := [4]float32{base, base, base, base}
-	roundLeft := [4]float32{base, 0, 0, base}
-	roundRight := [4]float32{0, base, base, 0}
-	if rtl {
-		roundLeft, roundRight = roundRight, roundLeft
-	}
-	switch role {
-	case cellRangeStart:
-		if col == 6 {
-			return roundAll
-		}
-		return roundLeft
-	case cellRangeEnd:
-		if col == 0 {
-			return roundAll
-		}
-		return roundRight
-	case cellPreviewEnd:
-		if previewStart {
-			if col == 6 {
-				return roundAll
-			}
-			return roundLeft
-		}
-		if col == 0 {
-			return roundAll
-		}
-		return roundRight
-	case cellRangeMiddle, cellPreviewMiddle:
-		return [4]float32{0, 0, 0, 0}
-	default:
-		return roundAll
-	}
 }
 
 type calendarFocusRingStyle struct {
@@ -142,12 +63,10 @@ func paintCalendarTodayDot(p *ui.Painter, r ui.Rect, dotColor ui.Color) {
 }
 
 func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calendarCellConfig) ui.Element {
-	accessSelected := cfg.role == cellSelectedSingle || cfg.role == cellRangeStart || cfg.role == cellRangeEnd || cfg.role == cellRangeMiddle
-	baseRadius := tok.Radius.Control
-	radii := calendarCellRadii(baseRadius, cfg.role, cfg.previewStart, cfg.col, cfg.rtl)
+	radii := calendarcore.CellRadii(tok.Radius.Control, cfg.role, cfg.previewStart, cfg.col, cfg.rtl)
 	b := ui.ButtonBase(c).Size(calendarDayCellWidth, calendarDayCellHeight).MinWidth(0).Shrink(1).Padding(0).Center().
 		Radius(radii[0], radii[1], radii[2], radii[3]).
-		Label(label).AccessSelected(accessSelected).Disabled(cfg.disabled).ReadOnly(cfg.readOnly).
+		Label(label).AccessSelected(cfg.role.AccessSelected()).Disabled(cfg.disabled).ReadOnly(cfg.readOnly).
 		FocusRing(false)
 
 	hovered := !cfg.readOnly && !cfg.keyNav && b.Hovered()
@@ -164,10 +83,10 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 			todayDot = tok.Disabled.Icon
 		}
 		switch cfg.role {
-		case cellSelectedSingle, cellRangeStart, cellRangeEnd, cellPreviewEnd:
+		case calendarcore.CellSelectedSingle, calendarcore.CellRangeStart, calendarcore.CellRangeEnd, calendarcore.CellPreviewEnd:
 			bg = tok.Selection.Surface
 			b.Border(1, tok.Disabled.Border)
-		case cellRangeMiddle, cellPreviewMiddle:
+		case calendarcore.CellRangeMiddle, calendarcore.CellPreviewMiddle:
 			bg = tok.Selection.Surface
 			if tok.HighContrast {
 				b.BorderColor(tok.Selection.Border).BorderWidth(1, 0, 1, 0)
@@ -175,7 +94,7 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 				b.BorderColor(tok.Border.Subtle).BorderWidth(1, 0, 1, 0)
 			}
 		}
-	case cfg.role == cellSelectedSingle || cfg.role == cellRangeStart || cfg.role == cellRangeEnd:
+	case cfg.role == calendarcore.CellSelectedSingle || cfg.role == calendarcore.CellRangeStart || cfg.role == calendarcore.CellRangeEnd:
 		solid = true
 		weight = 600
 		fg = tok.Action.OnPrimary
@@ -190,7 +109,7 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 		if cfg.today {
 			todayDot = tok.Action.OnPrimary
 		}
-	case cfg.role == cellRangeMiddle:
+	case cfg.role == calendarcore.CellRangeMiddle:
 		bg = calendarSelectionFace(tok, hovered, pressed)
 		fg = tok.Selection.Text
 		if tok.HighContrast {
@@ -198,7 +117,7 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 		} else if tok.Traits.StrokeElevation {
 			b.BorderColor(tok.Border.Subtle).BorderWidth(1, 0, 1, 0)
 		}
-	case cfg.role == cellPreviewMiddle:
+	case cfg.role == calendarcore.CellPreviewMiddle:
 		bg = tok.Selection.Surface
 		if cfg.outside {
 			fg = tok.Text.Tertiary
@@ -206,7 +125,7 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 		if tok.HighContrast {
 			b.BorderColor(tok.Border.Subtle).BorderWidth(1, 0, 1, 0)
 		}
-	case cfg.role == cellPreviewEnd:
+	case cfg.role == calendarcore.CellPreviewEnd:
 		bg = tok.Selection.SurfaceHover
 		if pressed {
 			bg = tok.Selection.SurfacePressed
@@ -231,7 +150,7 @@ func calendarCell(c *ui.Context, tok theme.Tokens, text, label string, cfg calen
 
 	if cfg.today && !b.IsDisabled() {
 		switch cfg.role {
-		case cellRangeMiddle, cellPreviewMiddle, cellPreviewEnd:
+		case calendarcore.CellRangeMiddle, calendarcore.CellPreviewMiddle, calendarcore.CellPreviewEnd:
 			overlay := theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas))
 			backdrop := theme.Composite(bg, overlay)
 			fg = paintutil.FitInk(tok.Action.InlineText, backdrop, theme.ContrastNormalText, tok.Selection.Text)

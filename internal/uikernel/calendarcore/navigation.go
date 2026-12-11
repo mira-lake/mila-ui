@@ -1,0 +1,451 @@
+package calendarcore
+
+import "time"
+
+// MaxNavSearchDays bounds directional disabled-day skipping during keyboard
+// navigation and focus recovery.
+const MaxNavSearchDays = 366
+
+// CalendarNav retains engine-independent navigation, focus, and pointer-anchor
+// state for one calendar view.
+type CalendarNav struct {
+	UnitCursor        int
+	UnitFocus         bool
+	Month, Cursor     time.Time
+	ObservedDay       int
+	ObservedLocation  *time.Location
+	Mode              Mode
+	Zoom              bool
+	Focus             bool
+	KeyNav            bool
+	PointerAnchorOK   bool
+	PointerAnchorX    float32
+	PointerAnchorY    float32
+	PointerAnchorIn   bool
+	PointerRootBounds Rect
+}
+
+// EnterKeyNav activates keyboard navigation mode and clears the pointer anchor.
+func (n *CalendarNav) EnterKeyNav() {
+	n.KeyNav = true
+	n.PointerAnchorOK = false
+}
+
+// ClearTransient resets keyboard-navigation and pointer-anchor transient state.
+func (n *CalendarNav) ClearTransient() {
+	n.KeyNav = false
+	n.PointerAnchorOK = false
+}
+
+// SetCursor updates the active day cursor.
+func (n *CalendarNav) SetCursor(day time.Time) {
+	n.Cursor = day
+}
+
+// ApplyVisibleCursor adopts a visibility-clamped cursor and preserves day
+// focus when a day cell was already focused.
+func (n *CalendarNav) ApplyVisibleCursor(next time.Time, moved bool, hasFocusedDay func() bool) {
+	if !moved {
+		return
+	}
+	n.Cursor = next
+	if !n.Focus && hasFocusedDay != nil && hasFocusedDay() {
+		n.Focus = true
+	}
+}
+
+// ConsumeDayFocus consumes a pending day-grid focus request.
+func (n *CalendarNav) ConsumeDayFocus() bool {
+	if !n.Focus {
+		return false
+	}
+	n.Focus = false
+	return true
+}
+
+// EnterUnitView transfers any pending day-grid focus request to the unit grid.
+func (n *CalendarNav) EnterUnitView() {
+	if n.Focus {
+		n.UnitFocus = true
+		n.Focus = false
+	}
+}
+
+// ApplyClampedUnitCursor clamps UnitCursor onto an enabled unit cell and arms
+// UnitFocus if the stop shifted while a unit cell held focus.
+func (n *CalendarNav) ApplyClampedUnitCursor(count int, enabled *[MaxUnitCells]bool, hasFocusedUnit func() bool) {
+	next, shifted := ClampUnitCursor(n.UnitCursor, count, enabled)
+	n.UnitCursor = next
+	if shifted && !n.UnitFocus && hasFocusedUnit != nil && hasFocusedUnit() {
+		n.UnitFocus = true
+	}
+}
+
+// FocusUnit moves the unit-grid cursor to index, schedules focus, and enters
+// keyboard navigation mode.
+func (n *CalendarNav) FocusUnit(index int) {
+	n.UnitCursor = index
+	n.UnitFocus = true
+	n.EnterKeyNav()
+}
+
+// SelectUnit updates the roving unit cursor after pointer or click activation.
+func (n *CalendarNav) SelectUnit(index int) {
+	n.UnitCursor = index
+}
+
+// ConsumeUnitFocus consumes a pending unit-grid focus request matching index.
+func (n *CalendarNav) ConsumeUnitFocus(index int) bool {
+	if !n.UnitFocus || index != n.UnitCursor {
+		return false
+	}
+	n.UnitFocus = false
+	return true
+}
+
+// Sync aligns the browsed month, cursor, and location with caller value v,
+// fallback seed day, and active mode while preserving browsed dates across
+// location-only changes.
+func (n *CalendarNav) Sync(v Value, seed time.Time, mode Mode) {
+	day := DateNumber(v.Start)
+	d := v.Start
+	if d.IsZero() {
+		d = seed
+	}
+	loc := d.Location()
+	if n.ObservedLocation == nil || n.ObservedDay != day || n.Mode != mode {
+		if n.Mode != mode {
+			n.ClearTransient()
+		}
+		n.ObservedDay = day
+		n.Cursor = Civil(d)
+		n.Month = MonthStart(d)
+		n.Mode = mode
+		n.Zoom = false
+		n.UnitCursor = UnitIndex(d, mode)
+	} else if loc != n.ObservedLocation {
+		n.Month = CivilIn(n.Month, loc)
+		n.Cursor = CivilIn(n.Cursor, loc)
+	}
+	n.ObservedLocation = loc
+}
+
+// ResetForDraft initializes navigation for a freshly opened date picker draft.
+func (n *CalendarNav) ResetForDraft(v Value, today time.Time, mode Mode) {
+	n.ObservedLocation = nil
+	n.ClearTransient()
+	n.Sync(v, today, mode)
+	n.UnitFocus = false
+	n.Focus = true
+}
+
+// DismissDraft clears focus and transient state when a date picker closes.
+func (n *CalendarNav) DismissDraft() {
+	n.UnitFocus = false
+	n.Focus = false
+	n.ClearTransient()
+}
+
+// RecoverFocusCursor moves Cursor (and Month) to the nearest forward allowed
+// day within MaxNavSearchDays when Focus is pending on a disallowed day.
+func (n *CalendarNav) RecoverFocusCursor(mode Mode, val Value, cons Constraints, first time.Weekday) bool {
+	if !n.Focus || AllowsDay(mode, val, cons, first, n.Cursor) {
+		return false
+	}
+	var startSerial, maxDelta int64
+	hasRangeUpper := false
+	if mode == ModeRange && !val.Start.IsZero() && val.End.IsZero() {
+		start := Civil(val.Start)
+		if !cons.Allows(start) {
+			return false
+		}
+		if cons.MaxDays > 0 || cons.DisabledDate != nil {
+			maxSpan := MaxPredicateRangeDays
+			if cons.MaxDays > 0 && (cons.DisabledDate == nil || cons.MaxDays < maxSpan) {
+				maxSpan = cons.MaxDays
+			}
+			startSerial = CivilSerial(start)
+			maxDelta = int64(maxSpan - 1)
+			hasRangeUpper = true
+		}
+	}
+	d := n.Cursor
+	if !cons.Min.IsZero() && DateNumber(d) < DateNumber(cons.Min) {
+		d = Civil(cons.Min)
+	}
+	if !cons.Max.IsZero() && DateNumber(d) > DateNumber(cons.Max) {
+		d = Civil(cons.Max)
+	}
+	if target, found, handled := FindRangeStep(mode, val, cons, d, 1, MaxNavSearchDays); handled {
+		if found {
+			n.Cursor = target
+			n.Month = MonthStart(target)
+			return true
+		}
+		return false
+	}
+	for range MaxNavSearchDays {
+		if hasRangeUpper {
+			ds := CivilSerial(d)
+			if ds > startSerial && ds-startSerial > maxDelta {
+				break
+			}
+		}
+		if AllowsDay(mode, val, cons, first, d) {
+			n.Cursor = d
+			n.Month = MonthStart(d)
+			return true
+		}
+		d = AddCivilDays(d, 1)
+	}
+	return false
+}
+
+// TrackPointer updates or exits keyboard navigation mode when the pointer moves
+// noticeably or enters the root bounds at the origin.
+func (n *CalendarNav) TrackPointer(wx, wy float32, over bool, rootBounds Rect) {
+	if !n.KeyNav {
+		return
+	}
+	if !n.PointerAnchorOK {
+		n.PointerAnchorX, n.PointerAnchorY = wx, wy
+		n.PointerAnchorIn = over
+		n.PointerRootBounds = rootBounds
+		n.PointerAnchorOK = true
+		return
+	}
+	dx := wx - n.PointerAnchorX
+	dy := wy - n.PointerAnchorY
+	moved := dx > 0.25 || dx < -0.25 || dy > 0.25 || dy < -0.25
+	enteredAtOrigin := !n.PointerAnchorIn && over && wx == 0 && wy == 0 && rootBounds == n.PointerRootBounds
+	if moved || enteredAtOrigin {
+		n.ClearTransient()
+		return
+	}
+	n.PointerAnchorIn = over
+	n.PointerRootBounds = rootBounds
+}
+
+// DayNavKey identifies a calendar day-grid keyboard navigation command.
+type DayNavKey uint8
+
+const (
+	// NavLeft moves one visual column to the left.
+	NavLeft DayNavKey = iota
+	// NavRight moves one visual column to the right.
+	NavRight
+	// NavUp moves one week backward.
+	NavUp
+	// NavDown moves one week forward.
+	NavDown
+	// NavHome moves to the first day of the current week.
+	NavHome
+	// NavEnd moves to the last day of the current week.
+	NavEnd
+	// NavPageUp moves one month backward.
+	NavPageUp
+	// NavPageDown moves one month forward.
+	NavPageDown
+	// NavYearUp moves one year backward.
+	NavYearUp
+	// NavYearDown moves one year forward.
+	NavYearDown
+)
+
+// DayKeyTarget computes the raw target civil day for a navigation key before
+// disabled-day skipping.
+func DayKeyTarget(day time.Time, key DayNavKey, first time.Weekday, rtl bool) time.Time {
+	right := 1
+	if rtl {
+		right = -1
+	}
+	switch key {
+	case NavLeft:
+		return AddCivilDays(day, -right)
+	case NavRight:
+		return AddCivilDays(day, right)
+	case NavUp:
+		return AddCivilDays(day, -7)
+	case NavDown:
+		return AddCivilDays(day, 7)
+	case NavHome:
+		return AddCivilDays(day, -WeekOffset(day, first))
+	case NavEnd:
+		return AddCivilDays(day, 6-WeekOffset(day, first))
+	case NavPageUp:
+		return ShiftMonth(day, -1)
+	case NavPageDown:
+		return ShiftMonth(day, 1)
+	case NavYearUp:
+		return ShiftMonth(day, -12)
+	case NavYearDown:
+		return ShiftMonth(day, 12)
+	default:
+		return day
+	}
+}
+
+// MoveDay resolves the nearest allowed day from target in the direction of
+// travel from origin (bounded to MaxNavSearchDays). It returns ok=false when
+// no allowed day exists in that window.
+func MoveDay(origin, target time.Time, mode Mode, val Value, cons Constraints, first time.Weekday) (time.Time, bool) {
+	direction := 1
+	if DateNumber(target) < DateNumber(origin) {
+		direction = -1
+	}
+	d := target
+	if resolved, found, handled := FindRangeStep(mode, val, cons, d, direction, MaxNavSearchDays); handled {
+		if !found {
+			return time.Time{}, false
+		}
+		return Civil(resolved), true
+	}
+	for tries := 0; !AllowsDay(mode, val, cons, first, d); tries++ {
+		if tries >= MaxNavSearchDays {
+			return time.Time{}, false
+		}
+		d = AddCivilDays(d, direction)
+	}
+	return Civil(d), true
+}
+
+// StepDayKey applies a day-grid keyboard command from day to n, skipping
+// disabled days in the direction of travel.
+func (n *CalendarNav) StepDayKey(day time.Time, key DayNavKey, first time.Weekday, rtl bool, mode Mode, val Value, cons Constraints) bool {
+	target := DayKeyTarget(day, key, first, rtl)
+	next, ok := MoveDay(day, target, mode, val, cons, first)
+	if !ok {
+		return false
+	}
+	n.Cursor = next
+	n.Month = MonthStart(next)
+	n.Focus = true
+	n.EnterKeyNav()
+	return true
+}
+
+// CanStepPage reports whether stepping the visible calendar page by delta
+// stays within Min/Max bounds.
+func CanStepPage(month time.Time, mode Mode, zoom bool, cons Constraints, months, delta int) bool {
+	if delta < 0 && !cons.Min.IsZero() {
+		minDate := Civil(cons.Min)
+		switch {
+		case mode == ModeYear:
+			return YearGridStart(month.Year())-1 >= minDate.Year()
+		case mode >= ModeMonth || zoom:
+			return month.Year()-1 >= minDate.Year()
+		default:
+			prev := ShiftMonth(month, -1)
+			return MonthIndex(prev) >= MonthIndex(minDate)
+		}
+	}
+	if delta > 0 && !cons.Max.IsZero() {
+		maxDate := Civil(cons.Max)
+		switch {
+		case mode == ModeYear:
+			return YearGridStart(month.Year())+12 <= maxDate.Year()
+		case mode >= ModeMonth || zoom:
+			return month.Year()+1 <= maxDate.Year()
+		default:
+			nextEnd := ShiftMonth(month, months)
+			return MonthIndex(nextEnd) <= MonthIndex(maxDate)
+		}
+	}
+	return true
+}
+
+// PageMonthDelta converts a page step delta (-1 or +1) into a month offset
+// matching the active view granularity.
+func PageMonthDelta(mode Mode, zoom bool, delta int) int {
+	if mode == ModeYear {
+		return delta * 144
+	}
+	if mode >= ModeMonth || zoom {
+		return delta * 12
+	}
+	return delta
+}
+
+// StepPage advances Month and Cursor by one header page step when permitted.
+func (n *CalendarNav) StepPage(mode Mode, cons Constraints, months, delta int) bool {
+	if !CanStepPage(n.Month, mode, n.Zoom, cons, months, delta) {
+		return false
+	}
+	shift := PageMonthDelta(mode, n.Zoom, delta)
+	n.Cursor = ShiftMonth(n.Cursor, shift)
+	n.Month = ShiftMonth(n.Month, shift)
+	return true
+}
+
+// StepUnitPage advances Month by a year (or 12 years in ModeYear) from a unit
+// grid keyboard shortcut when permitted.
+func (n *CalendarNav) StepUnitPage(mode Mode, cons Constraints, delta int) bool {
+	if !CanStepPage(n.Month, mode, n.Zoom, cons, 1, delta) {
+		return false
+	}
+	years := delta
+	if mode == ModeYear {
+		years *= 12
+	}
+	n.Month = ShiftMonth(n.Month, 12*years)
+	n.UnitFocus = true
+	n.EnterKeyNav()
+	return true
+}
+
+// ToggleZoom toggles month-zoom view anchored at month.
+func (n *CalendarNav) ToggleZoom(month time.Time) {
+	n.Zoom = !n.Zoom
+	if n.Zoom {
+		n.Month = month
+		if !SameDate(MonthStart(n.Cursor), month) {
+			n.Cursor = month
+		}
+		n.UnitCursor = int(month.Month()) - 1
+		n.UnitFocus = true
+	}
+}
+
+// SelectZoomMonth exits zoom mode onto month day d and schedules day focus.
+func (n *CalendarNav) SelectZoomMonth(unitIdx int, d time.Time) {
+	n.UnitCursor = unitIdx
+	n.Month = d
+	n.Cursor = d
+	n.Zoom = false
+	n.Focus = true
+}
+
+// CurrentActionSpec computes the message key suffix, navigation-only flag, and
+// disabled state for the header's current-day/unit action.
+func CurrentActionSpec(mode Mode, zoom bool, month, today time.Time, months int, cons Constraints, first time.Weekday, disabled, readOnly bool) (key string, navigate, actionDisabled bool) {
+	key = "Today"
+	switch mode {
+	case ModeWeek:
+		key = "ThisWeek"
+	case ModeMonth:
+		key = "ThisMonth"
+	case ModeQuarter:
+		key = "ThisQuarter"
+	case ModeYear:
+		key = "ThisYear"
+	case ModeMultiple, ModeRange:
+		key = "BackToToday"
+	}
+	navigate = mode == ModeMultiple || mode == ModeRange
+	actionDisabled = disabled
+	if navigate {
+		actionDisabled = actionDisabled || !zoom && DateNumber(today) >= DateNumber(month) && DateNumber(today) < DateNumber(ShiftMonth(month, months))
+	} else {
+		actionDisabled = actionDisabled || readOnly || !cons.AllowsRange(DateUnit(today, mode, first))
+	}
+	return key, navigate, actionDisabled
+}
+
+// JumpToToday moves navigation state to today and resets zoom mode.
+func (n *CalendarNav) JumpToToday(today time.Time, mode Mode, val Value, cons Constraints, first time.Weekday) {
+	n.Cursor = today
+	n.Month = MonthStart(today)
+	n.Zoom = false
+	n.Focus = AllowsDay(mode, val, cons, first, today)
+	n.UnitCursor = UnitIndex(today, mode)
+}

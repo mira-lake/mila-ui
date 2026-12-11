@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -14,7 +15,7 @@ import (
 )
 
 type localReelHandles struct {
-	handles *[maxReelColumns]ui.Handle
+	handles *[calendarcore.MaxReelColumns]ui.Handle
 	pool    *handlepool.Pool
 }
 
@@ -39,7 +40,7 @@ func (r *localReelHandles) Close() error {
 }
 
 type reelCard struct {
-	reelDomain
+	domain      calendarcore.ReelDomain
 	state       *DateReelState
 	binding     *time.Time
 	options     DateReelOptions
@@ -86,7 +87,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, binding *time.Time, o DateRee
 	}
 	now := reelReferenceNow(c, value, o.Today)
 	card := reelCard{
-		reelDomain:  newReelDomain(c, now, o),
+		domain:      newReelDomain(c, now, o),
 		state:       s,
 		binding:     binding,
 		options:     o,
@@ -94,9 +95,9 @@ func dateReelCard(c *ui.Context, s *DateReelState, binding *time.Time, o DateRee
 		popupAction: popupAction,
 		reduced:     motion.Reduced(c, o.ReduceMotion) || unavailable,
 	}
-	valid := s.update(c, value, now, card.reelDomain, unavailable, o.ReadOnly, card.reduced)
+	valid := s.update(c, value, now, card.domain, unavailable, o.ReadOnly, card.reduced)
 	if o.Disabled || inactive {
-		s.requestFocus = false
+		s.core.RequestFocus = false
 	}
 	card.canConfirm = valid && !o.ReadOnly && !o.Disabled
 	card.labels(c)
@@ -109,28 +110,7 @@ func (v *reelCard) render(c *ui.Context, root ui.Element, width, fixedWidth floa
 	tok := theme.TokensOf(c)
 
 	vw, vh := c.Size()
-	cardMaxW := float32(520)
-	if o.Layout == DateReelTime {
-		cardMaxW = 320
-	}
-	if fixedWidth > 0 {
-		cardMaxW = fixedWidth
-	}
-	estW := min(cardMaxW, max(1, vw-24))
-	if width > 0 {
-		estW = min(cardMaxW, width)
-	}
-
-	compact := estW < 440
-	shortViewport := vh > 0 && vh < 480
-
-	pad := float32(20)
-	if compact {
-		pad = 14
-	}
-	if shortViewport {
-		pad = min(pad, 12)
-	}
+	cardMaxW, estW, pad, compact, shortViewport := calendarcore.CardLayoutMetrics(v.domain.Layout, vw, vh, width, fixedWidth)
 
 	groupLabel := o.Label
 	if groupLabel == "" {
@@ -175,16 +155,16 @@ func (v *reelCard) render(c *ui.Context, root ui.Element, width, fixedWidth floa
 }
 
 func (v *reelCard) summary(c *ui.Context, moment time.Time) string {
-	if v.layout == DateReelTime {
-		return formatReelTime(c, moment, v.twentyFour)
+	if v.domain.Layout == calendarcore.ReelTime {
+		return formatReelTime(c, moment, v.domain.TwentyFour)
 	}
-	return formatReelHeadline(c, moment, v.today, v.twentyFour)
+	return formatReelHeadline(c, moment, v.domain.Today, v.domain.TwentyFour)
 }
 
 func (v *reelCard) labels(c *ui.Context) {
-	v.headline = v.summary(c, v.state.draft)
-	if v.layout != DateReelTime {
-		v.detail = formatReelDetail(c, v.state.draft)
+	v.headline = v.summary(c, v.state.core.Draft)
+	if v.domain.Layout != calendarcore.ReelTime {
+		v.detail = formatReelDetail(c, v.state.core.Draft)
 	}
 	v.confirmText = v.options.ConfirmLabel
 	if v.confirmText == "" {
@@ -204,7 +184,7 @@ type reelKeyCommit struct {
 func (v *reelCard) queueConfirm() {
 	if v.canConfirm {
 		s := v.state
-		s.keyCommits = append(s.keyCommits, reelKeyCommit{binding: v.binding, draft: s.draft})
+		s.keyCommits = append(s.keyCommits, reelKeyCommit{binding: v.binding, draft: s.core.Draft})
 	}
 }
 
@@ -213,16 +193,11 @@ func (v *reelCard) commit(c *ui.Context, confirmed time.Time) {
 		return
 	}
 	s := v.state
-	s.retireInput()
-	s.announced = ""
-	if sameWallMoment(s.draft, confirmed) {
-		s.pendingSpeak = false
-	}
-	s.syncColumns(v.reelDomain, true)
+	s.keyCommits = nil
+	s.core.Commit(confirmed, v.domain)
 	if v.binding != nil {
 		*v.binding = confirmed
 	}
-	s.observed = confirmed
 	c.Announce(fmt.Sprintf("%s — %s", v.confirmText, v.summary(c, confirmed)))
 	if v.options.OnConfirm != nil {
 		v.options.OnConfirm(confirmed)
@@ -233,31 +208,18 @@ func (v *reelCard) reset() {
 	if v.options.Disabled || v.popupAction != nil && !v.popupAction() {
 		return
 	}
-	s := v.state
-	s.halt()
 	var value time.Time
 	if v.binding != nil {
 		value = *v.binding
 	}
-	s.seedFrom(value, v.now, v.reelDomain)
-	s.syncColumns(v.reelDomain, v.reduced)
+	v.state.reset(value, v.now, v.domain, v.reduced)
 	if v.options.OnCancel != nil {
 		v.options.OnCancel()
 	}
 }
 
 func (v *reelCard) announce(c *ui.Context) {
-	s := v.state
-	if !s.pendingSpeak {
-		return
-	}
-	s.pendingSpeak = false
-	spoken := v.headline
-	if v.detail != "" {
-		spoken += ", " + v.detail
-	}
-	if spoken != s.announced {
-		s.announced = spoken
+	if spoken, ok := v.state.core.ConsumeAnnouncement(v.headline, v.detail); ok {
 		c.Announce(spoken)
 	}
 }

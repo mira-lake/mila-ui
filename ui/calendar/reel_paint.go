@@ -1,14 +1,10 @@
 package calendar
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-// Adjacent slots subtend twenty degrees at the cylinder axis.
-const reelPitchRad = math.Pi / 9
 
 func drawReelLens(stage ui.Element, rowH float32, tok *theme.Tokens) {
 	shadow := tok.Shadow.Subtle
@@ -46,7 +42,7 @@ type reelPaintSlot struct {
 }
 
 type reelDrumPaint struct {
-	slots                [11]reelPaintSlot
+	slots                [calendarcore.MaxProjectedReelSlots]reelPaintSlot
 	count                int
 	rowH, fontSize       float32
 	align                ui.Align
@@ -60,7 +56,7 @@ type reelDrumPaint struct {
 }
 
 func (d reelDrum) paint(c *ui.Context, elem ui.Element, tok *theme.Tokens) {
-	paint := reelDrumPaint{rowH: d.rowH, fontSize: d.fontSize, align: d.spec.align, padL: d.spec.padL, padR: d.spec.padR,
+	paint := reelDrumPaint{rowH: d.rowH, fontSize: d.fontSize, align: reelAlignToUI(d.spec.Align), padL: d.spec.PadL, padR: d.spec.PadR,
 		base: tok.Text.Secondary, lens: tok.Text.Primary, disabled: tok.Disabled.Text}
 	if d.options.Disabled {
 		paint.base, paint.lens = paint.disabled, paint.disabled
@@ -83,47 +79,26 @@ func (d reelDrum) paint(c *ui.Context, elem ui.Element, tok *theme.Tokens) {
 			paint.align = ui.Start
 		}
 	}
-	shown := d.col.shown
-
-	centerSlot := int(math.Floor(float64(shown) + 0.5))
-
-	for k := -5; k <= 5; k++ {
-		slot := centerSlot + k
-		var entryIdx int
-		if d.spec.cyclic {
-			entryIdx = modFloor(slot, d.spec.count)
-		} else {
-			if slot < 0 || slot >= d.spec.count {
-				continue
-			}
-			entryIdx = slot
-		}
-		delta := float32(slot) - shown
-		theta := float64(delta) * reelPitchRad
-		if math.Abs(theta) >= math.Pi/2-0.02 {
-			continue
-		}
-		txt, dimmed := d.entry(c, entryIdx)
+	var projected [calendarcore.MaxProjectedReelSlots]calendarcore.ReelProjectedSlot
+	n := calendarcore.ProjectReelSlots(d.col.Shown, d.radius, d.spec, &projected)
+	for i := range n {
+		ps := projected[i]
+		txt, dimmed := d.entry(c, ps.EntryIdx)
 		if txt == "" {
 			continue
 		}
-		sinT, cosT := math.Sin(theta), math.Cos(theta)
-		persp := float32(4.0 / (5.0 - cosT))
-		yOff := d.radius * float32(sinT)
-		scaleX := persp
-		scaleY := persp * float32(cosT)
-		alpha := float32(math.Pow(cosT, 1.5))
+		alpha := ps.Alpha
 		if dimmed {
 			alpha *= 0.34
 		}
 		paint.slots[paint.count] = reelPaintSlot{
 			text:   txt,
-			yOff:   yOff,
-			scaleX: scaleX,
-			scaleY: scaleY,
+			yOff:   ps.YOff,
+			scaleX: ps.ScaleX,
+			scaleY: ps.ScaleY,
 			alpha:  alpha,
 			dimmed: dimmed,
-			inLens: math.Abs(float64(delta)) < 1.18,
+			inLens: ps.InLens,
 		}
 		paint.count++
 	}

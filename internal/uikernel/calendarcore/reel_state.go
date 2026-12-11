@@ -1,0 +1,573 @@
+package calendarcore
+
+import (
+	"math"
+	"time"
+	"unicode"
+)
+
+// ReelDragThreshold is the pointer travel in DIPs required to enter drag mode.
+const ReelDragThreshold float32 = 2.5
+
+const (
+	reelTypeaheadLimit    = 6
+	reelWheelStepRatio    = float32(0.62)
+	reelMaxWheelSteps     = 100000
+	reelMaxFlingVelocity  = float32(48)
+	reelFlingProjectMinV  = 1.2
+	reelFlingMaxTravel    = float32(24)
+	reelFlingVelThreshold = 0.5
+	reelSettleEpsilon     = 0.002
+)
+
+// ReelColumnState retains continuous wheel position, drag state, wheel
+// accumulation, and typeahead buffer for a single reel drum.
+type ReelColumnState struct {
+	Target           float32
+	Shown            float32
+	FlingVel         float32
+	UseFlingVel      bool
+	ForceJump        bool
+	Dragging         bool
+	DragMoved        bool
+	PressY           float32
+	DragAccum        float32
+	DragRaw          float32
+	DragOriginTarget float32
+	WheelAcc         float32
+	WheelAt          time.Time
+	TypeBuf          []rune
+	TypeAt           time.Time
+}
+
+// ClearTypeahead empties the column's pending typeahead runes without
+// discarding backing storage.
+func (c *ReelColumnState) ClearTypeahead() {
+	c.TypeBuf = c.TypeBuf[:0]
+}
+
+// AppendTypeahead appends folded letter and digit runes from text to TypeBuf,
+// resetting the buffer when more than window has elapsed since the previous
+// accepted input.
+func (c *ReelColumnState) AppendTypeahead(text string, at time.Time, window time.Duration) bool {
+	if at.Sub(c.TypeAt) > window {
+		c.ClearTypeahead()
+	}
+	accepted := false
+	for _, r := range text {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			continue
+		}
+		if len(c.TypeBuf) == reelTypeaheadLimit {
+			copy(c.TypeBuf, c.TypeBuf[1:])
+			c.TypeBuf = c.TypeBuf[:reelTypeaheadLimit-1]
+		}
+		c.TypeBuf = append(c.TypeBuf, FoldReelRune(r))
+		accepted = true
+	}
+	if accepted {
+		c.TypeAt = at
+	}
+	return accepted
+}
+
+// RetireInput stops active gesture, fling, wheel, and typeahead tracking
+// without jumping the rendered position.
+func (c *ReelColumnState) RetireInput() {
+	c.FlingVel = 0
+	c.UseFlingVel = false
+	c.Dragging = false
+	c.DragMoved = false
+	c.DragAccum = 0
+	c.WheelAcc = 0
+	c.ClearTypeahead()
+}
+
+// Halt retires active input and snaps Shown immediately to Target.
+func (c *ReelColumnState) Halt() {
+	c.RetireInput()
+	c.Shown = c.Target
+	c.ForceJump = true
+}
+
+// UpdateDrag advances a pointer drag by dy DIPs and reports the rounded raw
+// slot to preview once drag travel crosses ReelDragThreshold.
+func (c *ReelColumnState) UpdateDrag(dy, rowH float32) (rawSlot int, apply bool) {
+	if dy == 0 || !isFinite32(dy) || !isFinite32(rowH) || rowH <= 0 {
+		return 0, false
+	}
+	c.DragAccum += float32(math.Abs(float64(dy)))
+	c.DragMoved = c.DragMoved || c.DragAccum > ReelDragThreshold
+	c.DragRaw -= dy / rowH
+	if !isFinite32(c.DragRaw) {
+		c.DragRaw = c.Target
+		return 0, false
+	}
+	if c.DragMoved {
+		return int(math.Round(float64(c.DragRaw))), true
+	}
+	return 0, false
+}
+
+// ComputeFlingTarget computes the snapped release slot and optional spring
+// launch velocity when a drag finishes. project maps (position, velocity) to a
+// projected resting position; nil falls back to no inertial throw.
+func (c *ReelColumnState) ComputeFlingTarget(vy, rowH float32, ended, reduced bool, project func(pos, vel float32) float32) int {
+	target := c.DragRaw
+	if !isFinite32(target) {
+		target = c.Target
+	}
+	if ended && !reduced && isFinite32(vy) && isFinite32(rowH) && rowH > 0 {
+		v := max(-reelMaxFlingVelocity, min(reelMaxFlingVelocity, -vy/rowH))
+		if math.Abs(float64(v)) > reelFlingProjectMinV && project != nil {
+			projected := project(target, v)
+			if isFinite32(projected) {
+				target = max(target-reelFlingMaxTravel, min(target+reelFlingMaxTravel, projected))
+			}
+		}
+		c.FlingVel = v
+		c.UseFlingVel = math.Abs(float64(v)) > reelFlingVelThreshold
+	}
+	if !isFinite32(target) {
+		return 0
+	}
+	return int(math.Round(float64(target)))
+}
+
+// ShouldTapRelease reports whether a pointer release qualifies as a tap rather
+// than a drag.
+func (c *ReelColumnState) ShouldTapRelease(y float32) bool {
+	if !isFinite32(y) || !isFinite32(c.PressY) {
+		return false
+	}
+	return !c.DragMoved && math.Abs(float64(y-c.PressY)) <= float64(ReelDragThreshold)
+}
+
+// AccumulateWheel processes a discrete or precise vertical scroll delta,
+// returning the number of discrete drum steps to apply and whether the event
+// was consumed.
+func (c *ReelColumnState) AccumulateWheel(dy float32, precise, readOnly bool, at time.Time, window time.Duration, rowH float32) (steps int, consumed bool) {
+	if dy == 0 || !isFinite32(dy) {
+		return 0, false
+	}
+	if readOnly {
+		return 0, true
+	}
+	if !precise {
+		c.WheelAcc = 0
+		if dy > 0 {
+			return 1, true
+		}
+		return -1, true
+	}
+	if at.Sub(c.WheelAt) > window || (c.WheelAcc != 0 && (dy > 0) != (c.WheelAcc > 0)) {
+		c.WheelAcc = 0
+	}
+	c.WheelAt = at
+	c.WheelAcc += dy
+	if !isFinite32(c.WheelAcc) {
+		c.WheelAcc = 0
+		return 0, true
+	}
+	if !isFinite32(rowH) || rowH <= 0 {
+		return 0, true
+	}
+	threshold := rowH * reelWheelStepRatio
+	q := float64(c.WheelAcc) / float64(threshold)
+	if q > reelMaxWheelSteps {
+		q = reelMaxWheelSteps
+	} else if q < -reelMaxWheelSteps {
+		q = -reelMaxWheelSteps
+	}
+	steps = int(q)
+	if steps != 0 {
+		c.WheelAcc -= float32(steps) * threshold
+		if !isFinite32(c.WheelAcc) {
+			c.WheelAcc = 0
+		}
+	}
+	return steps, true
+}
+
+// CanonicalCyclicTarget returns the canonicalized cyclic slot target in
+// [0, count-1] once a cyclic drum settles within reelSettleEpsilon.
+func CanonicalCyclicTarget(shown, target float32, count int, cyclic, settled bool) (canon float32, snapped bool) {
+	if !cyclic || !settled || count <= 0 || !isFinite32(shown) || !isFinite32(target) {
+		return target, false
+	}
+	if math.Abs(float64(shown-target)) >= reelSettleEpsilon {
+		return target, false
+	}
+	canon = float32(ModFloor(int(math.Round(float64(target))), count))
+	if target != canon {
+		return canon, true
+	}
+	return target, false
+}
+
+// IsReelColumnMoving reports whether a drum is actively dragged or animating
+// toward Target.
+func IsReelColumnMoving(dragging, settled bool, shown, target float32) bool {
+	return dragging || (!settled && math.Abs(float64(shown-target)) >= reelSettleEpsilon)
+}
+
+// ReelState retains engine-independent draft, column targets, focus index,
+// layout cache metadata, and announcement state for one DateReel.
+type ReelState struct {
+	Initialized     bool
+	Observed        time.Time
+	Draft           time.Time
+	DragOriginDraft time.Time
+	Announced       string
+	PendingSpeak    bool
+	FocusCol        int
+	RequestFocus    bool
+	Cols            [MaxReelColumns]ReelColumnState
+	LastColCount    int
+	LastColKinds    [MaxReelColumns]ReelColKind
+	LastLayout      ReelLayout
+	LastTwentyFour  bool
+	LastYMDOrder    bool
+	LastStep        int
+	LastTodayNum    int
+	LastMinDayNum   int
+	LastMaxDayNum   int
+}
+
+// SeedFrom initializes Draft from value (or now when value is zero), snapped
+// to minuteStep and resolved against p.
+func (s *ReelState) SeedFrom(value, now time.Time, p ReelDomain) {
+	if value.IsZero() {
+		value = now
+	}
+	s.Draft, _ = p.Resolve(SnapMomentToStep(value, p.MinuteStep))
+}
+
+// Update reconciles s with caller value, current domain p, and availability
+// flags. When a layout or bounds reconfiguration occurs, focusedCol (if
+// non-nil) is invoked once before rebinding to capture the focused drum index.
+// It reports whether Draft is valid under p, whether Draft was reseeded from
+// value, and whether a layout/bounds transition occurred.
+func (s *ReelState) Update(value, now time.Time, p ReelDomain, unavailable, readOnly, reduced bool, focusedCol func() int) (valid, reseeded, layoutChanged bool) {
+	if unavailable || readOnly {
+		s.AbortDrag(p)
+	}
+	boundsChanged := s.LastMinDayNum != DateNumber(p.MinDay) ||
+		s.LastMaxDayNum != DateNumber(p.MaxDay) ||
+		s.LastTodayNum != DateNumber(p.Today)
+	if !s.Initialized || !SameWallMoment(s.Observed, value) {
+		reseeded = true
+		s.RetireInput()
+		s.SeedFrom(value, now, p)
+		s.Observed = value
+		s.SyncColumns(p, !s.Initialized || reduced)
+		s.Initialized = true
+	} else if s.LastLayout != p.Layout || s.LastTwentyFour != p.TwentyFour || s.LastYMDOrder != p.YMDOrder || s.LastStep != p.MinuteStep || boundsChanged {
+		layoutChanged = true
+		if focusedCol != nil {
+			if fc := focusedCol(); fc >= 0 && fc < s.LastColCount {
+				s.FocusCol = fc
+				s.RequestFocus = true
+			}
+		}
+		if !s.AbortDrag(p) {
+			s.Draft, _ = p.Resolve(SnapMomentToStep(s.Draft, p.MinuteStep))
+			s.SyncColumns(p, reduced || boundsChanged)
+		}
+	}
+	if unavailable {
+		s.Halt()
+	}
+	if p.Allowed(s.Draft) {
+		return true, reseeded, layoutChanged
+	}
+	next, ok := p.Resolve(s.Draft)
+	if !SameWallMoment(s.Draft, next) {
+		s.Draft = next
+		s.SyncColumns(p, reduced)
+	}
+	return ok, reseeded, layoutChanged
+}
+
+// SyncColumns aligns column targets and focus index with Draft and domain p,
+// remapping focus across layout, clock, or locale drum-order changes.
+func (s *ReelState) SyncColumns(p ReelDomain, direct bool) {
+	kinds, n := p.Columns()
+
+	shapeChanged := s.LastColCount != n ||
+		s.LastLayout != p.Layout ||
+		s.LastTwentyFour != p.TwentyFour ||
+		s.LastYMDOrder != p.YMDOrder ||
+		s.LastStep != p.MinuteStep
+	if shapeChanged {
+		remapped := false
+		if s.LastColCount > 0 && s.FocusCol >= 0 && s.FocusCol < s.LastColCount {
+			prevKind := s.LastColKinds[s.FocusCol]
+			for i := 0; i < n; i++ {
+				if kinds[i].Kind == prevKind {
+					s.FocusCol = i
+					remapped = true
+					break
+				}
+			}
+		}
+		if !remapped {
+			oldDateCols := ReelDateColumnCount(s.LastLayout)
+			newDateCols := ReelDateColumnCount(p.Layout)
+			if s.FocusCol >= oldDateCols {
+				s.FocusCol = newDateCols + s.FocusCol - oldDateCols
+			} else if p.Layout != s.LastLayout {
+				s.FocusCol = 0
+			}
+		}
+		for i := range s.Cols {
+			s.Cols[i].Halt()
+		}
+	}
+
+	s.LastColCount = n
+	for i := 0; i < n; i++ {
+		s.LastColKinds[i] = kinds[i].Kind
+	}
+	s.LastLayout = p.Layout
+	s.LastTwentyFour = p.TwentyFour
+	s.LastYMDOrder = p.YMDOrder
+	s.LastStep = p.MinuteStep
+	s.LastTodayNum = DateNumber(p.Today)
+	s.LastMinDayNum = DateNumber(p.MinDay)
+	s.LastMaxDayNum = DateNumber(p.MaxDay)
+	if shapeChanged {
+		direct = true
+		if s.FocusCol >= n {
+			s.FocusCol = max(0, n-1)
+		}
+		if s.FocusCol < 0 {
+			s.FocusCol = 0
+		}
+	}
+
+	for i := 0; i < n; i++ {
+		col := &s.Cols[i]
+		info := kinds[i]
+		want := p.IndexFor(s.Draft, info.Kind)
+		want = max(0, min(info.Count-1, want))
+		if direct {
+			col.Target = float32(want)
+			col.Shown = float32(want)
+			col.ForceJump = true
+			col.FlingVel = 0
+			col.UseFlingVel = false
+			col.Dragging = false
+			continue
+		}
+		col.Target = float32(NearestReelSlot(col.Target, want, info))
+	}
+}
+
+// BeginDrag snapshots Draft and all column targets before starting a drag on
+// colIdx at pointer position y.
+func (s *ReelState) BeginDrag(colIdx int, y float32, p ReelDomain) {
+	if colIdx < 0 || colIdx >= MaxReelColumns {
+		return
+	}
+	s.AbortDrag(p)
+	// A month or year drag can clamp the day drum as well.
+	s.DragOriginDraft = s.Draft
+	for i := range s.Cols {
+		s.Cols[i].DragOriginTarget = s.Cols[i].Target
+	}
+	col := &s.Cols[colIdx]
+	col.Dragging = true
+	col.PressY = y
+	col.DragMoved = false
+	col.DragAccum = 0
+	col.DragRaw = col.Shown
+	col.WheelAcc = 0
+}
+
+// RestoreDrag rolls back an active drag to its saved origin snapshot.
+func (s *ReelState) RestoreDrag() bool {
+	for i := range s.Cols {
+		if !s.Cols[i].Dragging {
+			continue
+		}
+		s.Cols[i].RetireInput()
+		for j := range s.Cols {
+			s.Cols[j].Target = s.Cols[j].DragOriginTarget
+		}
+		s.Draft = s.DragOriginDraft
+		s.PendingSpeak = false
+		return true
+	}
+	return false
+}
+
+// AbortDrag restores an active drag and snaps columns back to the resolved
+// origin draft.
+func (s *ReelState) AbortDrag(p ReelDomain) bool {
+	if !s.RestoreDrag() {
+		return false
+	}
+	s.Draft, _ = p.Resolve(SnapMomentToStep(s.Draft, p.MinuteStep))
+	s.SyncColumns(p, true)
+	return true
+}
+
+// InputAnchor returns the continuous slot reference for discrete edits on
+// colIdx, anchoring on Shown when the column is actively dragged.
+func (s *ReelState) InputAnchor(colIdx int, p ReelDomain, sp ReelColSpec) float32 {
+	if colIdx < 0 || colIdx >= MaxReelColumns {
+		return 0
+	}
+	col := &s.Cols[colIdx]
+	if col.Dragging {
+		return float32(NearestReelSlot(col.Shown, p.IndexFor(s.Draft, sp.Kind), sp))
+	}
+	return col.Target
+}
+
+// ApplySlot applies rawSlot to column colIdx, resolves constraints, reconciles
+// any concurrent drag takeover when snapActive is true, and retargets sibling
+// columns on their nearest turns.
+func (s *ReelState) ApplySlot(colIdx int, specs []ReelColSpec, rawSlot int, snapActive bool, p ReelDomain) {
+	if colIdx < 0 || colIdx >= len(specs) || colIdx >= MaxReelColumns {
+		return
+	}
+	sp := specs[colIdx]
+	col := &s.Cols[colIdx]
+	candidate, clampedRaw := p.CandidateForSlot(s.Draft, sp, rawSlot)
+	resolved, _ := p.Resolve(candidate)
+	changed := !SameWallMoment(s.Draft, resolved)
+	if snapActive {
+		for i := range specs {
+			if i >= MaxReelColumns {
+				break
+			}
+			active := &s.Cols[i]
+			if !active.Dragging {
+				continue
+			}
+			if !changed {
+				return
+			}
+			// A discrete edit takes over the preview on its displayed turn.
+			active.Target = active.Shown
+			active.Dragging, active.DragMoved, active.UseFlingVel = false, false, false
+			break
+		}
+		col.Target = float32(clampedRaw)
+	}
+	s.Draft = resolved
+	if changed {
+		s.PendingSpeak = true
+	}
+
+	// Keep cyclic targets on the nearest turn when constraints move a column.
+	for i, other := range specs {
+		if i >= MaxReelColumns {
+			break
+		}
+		if i == colIdx && !snapActive {
+			continue
+		}
+		want := p.IndexFor(s.Draft, other.Kind)
+		s.Cols[i].Target = float32(NearestReelSlot(s.Cols[i].Target, want, other))
+	}
+}
+
+// StepColumn clears typeahead and steps column colIdx by delta, skipping
+// blocked civil days in the requested direction when DisabledDate is set.
+func (s *ReelState) StepColumn(colIdx int, specs []ReelColSpec, delta int, p ReelDomain) {
+	if colIdx < 0 || colIdx >= len(specs) || colIdx >= MaxReelColumns {
+		return
+	}
+	sp := specs[colIdx]
+	s.Cols[colIdx].ClearTypeahead()
+	anchor := s.InputAnchor(colIdx, p, sp)
+	if !isFinite32(anchor) {
+		anchor = 0
+	}
+	current := int(math.Round(float64(anchor)))
+	slot, ok := p.StepSlot(s.Draft, sp, current, delta)
+	if !ok {
+		return
+	}
+	s.ApplySlot(colIdx, specs, slot, true, p)
+}
+
+// ApplyPreset adopts a preset target into Draft and synchronizes all drums.
+func (s *ReelState) ApplyPreset(target time.Time, p ReelDomain, reduced bool) {
+	s.RetireInput()
+	s.Draft = target
+	s.PendingSpeak = true
+	s.SyncColumns(p, reduced)
+}
+
+// Commit updates Observed and retires input when confirmed is committed.
+func (s *ReelState) Commit(confirmed time.Time, p ReelDomain) {
+	s.RetireInput()
+	s.Announced = ""
+	if SameWallMoment(s.Draft, confirmed) {
+		s.PendingSpeak = false
+	}
+	s.SyncColumns(p, true)
+	s.Observed = confirmed
+}
+
+// Reset discards the uncommitted draft, reseeds from value/now, and syncs drums.
+func (s *ReelState) Reset(value, now time.Time, p ReelDomain, reduced bool) {
+	s.Halt()
+	s.SeedFrom(value, now, p)
+	s.SyncColumns(p, reduced)
+}
+
+// RetireInput clears active gesture, fling, wheel, and typeahead state across
+// all drums.
+func (s *ReelState) RetireInput() {
+	for i := range s.Cols {
+		s.Cols[i].RetireInput()
+	}
+}
+
+// Halt rolls back any active drag, snaps all drums to their targets, and clears
+// pending speech.
+func (s *ReelState) Halt() {
+	s.RestoreDrag()
+	for i := range s.Cols {
+		s.Cols[i].Halt()
+	}
+	s.PendingSpeak = false
+}
+
+// Detach halts all motion and clears pending focus restoration.
+func (s *ReelState) Detach() {
+	s.Halt()
+	s.RequestFocus = false
+}
+
+// ConsumeAnnouncement returns the next spoken live-region string when
+// PendingSpeak is armed and the composed text differs from Announced.
+func (s *ReelState) ConsumeAnnouncement(headline, detail string) (spoken string, ok bool) {
+	if !s.PendingSpeak {
+		return "", false
+	}
+	s.PendingSpeak = false
+	spoken = headline
+	if detail != "" {
+		spoken += ", " + detail
+	}
+	if spoken == s.Announced {
+		return "", false
+	}
+	s.Announced = spoken
+	return spoken, true
+}
+
+// ReelFooterFlags computes dirty state, reset button visibility, and confirm
+// button stretch behavior for a DateReel footer.
+func ReelFooterFlags(draft, binding time.Time, hasBinding, inPopover, showCancel, hasOnCancel, readOnly, compact bool, layout ReelLayout, minuteStep int) (dirty, showReset, stretch bool) {
+	dirty = hasBinding && !binding.IsZero() && !SameWallMoment(draft, SnapMomentToStep(binding, minuteStep))
+	showReset = showCancel || !inPopover && (hasOnCancel || dirty && !readOnly)
+	stretch = compact && layout != ReelTime
+	return dirty, showReset, stretch
+}

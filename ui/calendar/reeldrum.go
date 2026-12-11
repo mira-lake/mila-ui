@@ -1,9 +1,8 @@
 package calendar
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -11,7 +10,7 @@ type reelStage struct {
 	*reelCard
 	focusInk                                            ui.Color
 	unavailable                                         bool
-	specs                                               []reelColSpec
+	specs                                               []calendarcore.ReelColSpec
 	rowH, height, radius, fontSize, dateTimeGap, colonW float32
 	rtl                                                 bool
 }
@@ -19,22 +18,13 @@ type reelStage struct {
 type reelDrum struct {
 	*reelStage
 	index int
-	spec  reelColSpec
-	col   *reelColumnState
+	spec  calendarcore.ReelColSpec
+	col   *calendarcore.ReelColumnState
 }
 
 func (p *reelStage) render(c *ui.Context, availableWidth float32, compact, shortViewport bool, tok *theme.Tokens) (moving bool) {
-	p.rowH, p.fontSize = 42, 20
-	rows := float32(5.6)
-	if compact {
-		p.rowH, p.fontSize = 36, 17
-	}
-	if shortViewport {
-		p.rowH, p.fontSize, rows = 34, 16, 4.6
-	}
-	p.height = float32(math.Round(float64(p.rowH * rows)))
-	p.radius = p.rowH / float32(math.Sin(reelPitchRad))
-	p.specs, p.fontSize, p.dateTimeGap, p.colonW = p.state.metrics.measureColumns(c, p.reelDomain, availableWidth, p.fontSize)
+	p.rowH, p.fontSize, p.height, p.radius = calendarcore.StageMetrics(compact, shortViewport)
+	p.specs, p.fontSize, p.dateTimeGap, p.colonW = p.state.metrics.measureColumns(c, p.domain, availableWidth, p.fontSize)
 	p.rtl = c.Direction() == ui.RightToLeft
 
 	stage := ui.Box(c).FillWidth().Height(p.height).Clip()
@@ -42,15 +32,15 @@ func (p *reelStage) render(c *ui.Context, availableWidth float32, compact, short
 	stage.Children(func() {
 		ui.Row(c.Key("reels")).Fill().Justify(ui.Center).AlignItems(ui.Center).Gap(0).Children(func() {
 			for i, spec := range p.specs {
-				if spec.kind == reelColHour && i > 0 && p.dateTimeGap > 0 {
+				if spec.Kind == calendarcore.ReelColHour && i > 0 && p.dateTimeGap > 0 {
 					c.Key("date-time-gap")
 					ui.Box(c).Size(p.dateTimeGap, p.rowH).Shrink(0).AccessHidden(true)
 				}
-				d := reelDrum{reelStage: p, index: i, spec: spec, col: &p.state.cols[i]}
-				if d.build(c.Key(spec.key), tok) {
+				d := reelDrum{reelStage: p, index: i, spec: spec, col: &p.state.core.Cols[i]}
+				if d.build(c.Key(spec.Key), tok) {
 					moving = true
 				}
-				if spec.kind == reelColHour && i+1 < len(p.specs) && p.specs[i+1].kind == reelColMinute && p.colonW > 0 {
+				if spec.Kind == calendarcore.ReelColHour && i+1 < len(p.specs) && p.specs[i+1].Kind == calendarcore.ReelColMinute && p.colonW > 0 {
 					c.Key("time-colon")
 					colonColor := tok.Text.Primary
 					if p.options.Disabled {
@@ -69,21 +59,21 @@ func (p *reelStage) render(c *ui.Context, availableWidth float32, compact, short
 func (d reelDrum) build(c *ui.Context, tok *theme.Tokens) bool {
 	styleTokens := theme.TokensOf(c)
 	s, sp := d.state, d.spec
-	idx := d.indexFor(s.draft, sp.kind)
+	idx := d.domain.IndexFor(s.core.Draft, sp.Kind)
 	value, _ := d.entry(c, idx)
-	lo, hi := columnBoundsRange(sp, s.draft)
-	e := ui.Box(c).Size(sp.width, d.height).Shrink(0).
+	lo, hi := calendarcore.ColumnBoundsRange(sp, s.core.Draft)
+	e := ui.Box(c).Size(sp.Width, d.height).Shrink(0).
 		Radius(styleTokens.Radius.Control).Focusable().FocusRing(false).
-		Role(ui.RoleStepper).Label(sp.label).Value(value).
+		Role(ui.RoleStepper).Label(sp.Label).Value(value).
 		Range(float64(lo), float64(hi), float64(idx)).Step(1).
 		Disabled(d.options.Disabled).ReadOnly(d.options.ReadOnly).Bind(&s.handles[d.index])
 
 	if !d.unavailable && !d.options.ReadOnly {
 		e.Cursor(ui.CursorPointer)
 	}
-	if s.requestFocus && s.focusCol == d.index && !d.unavailable {
+	if s.core.RequestFocus && s.core.FocusCol == d.index && !d.unavailable {
 		s.handles[d.index].Focus(c)
-		s.requestFocus = false
+		s.core.RequestFocus = false
 	}
 	d.trackDrag(e)
 	d.bindInput(c, e)
