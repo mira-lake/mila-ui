@@ -2,8 +2,8 @@ package picker
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -26,11 +26,13 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 		// Native keyboard confirmation can read candidates from the previous frame.
 		// Validate that choice against the current host data before publishing it.
 		candidate := *selected
+		ps := ui.Local(frame, "single-scratch", func() pickerScratch { return pickerScratch{} })
+		catalog := ps.bind(choices)
 		var sel ui.SelectParts[string]
 		frame.Children(func() {
 			c.Key("trigger")
 			sel = ui.SelectBase(c, &candidate)
-			label, glyph := selectLabel(c, *selected, choices, o)
+			label, glyph := selectLabel(*selected, choices, catalog, nil, o)
 			height, insetStart, insetEnd, gap, iconSize := button.Medium.Height()-2, float32(12), float32(12), float32(6), float32(16)
 			if o.Variant == SelectMinimal {
 				height, insetStart, insetEnd, gap, iconSize = 24, 8, 6, 6, 14
@@ -42,17 +44,12 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 			sel.Trigger.MinWidth(0).Grow(1).Height(height).Padding(0).PaddingStart(insetStart).PaddingEnd(insetEnd).Gap(gap).Label(o.Label).Value(label).Tooltip(label).
 				Disabled(o.Disabled).Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
 				OnChange(func() {
-					if candidate == "" || candidate == *selected || selectUnavailable(c, frame) || !frame.InView() || o.Loading || o.Error != "" {
+					if selectUnavailable(c, frame) || !frame.InView() || o.Loading || o.Error != "" {
 						return
 					}
-					for _, choice := range choices {
-						if choice.ID == candidate {
-							if !choice.Disabled {
-								*selected = candidate
-								selectChanged(o)
-							}
-							return
-						}
+					if next, changed := pickercore.ValidateSingleChoice(catalog, *selected, candidate); changed {
+						*selected = next
+						selectChanged(o)
 					}
 				}).Children(func() {
 				if glyph != nil {
@@ -80,26 +77,26 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 				if selectStatus(c, o) {
 					return
 				}
-				unique := uniqueChoices(choices, selectOptionID)
-				reserveIcon := hasAnySelectIcon(unique)
-				group, count := "", 0
-				for _, choice := range unique {
-					if choice.Group != group {
-						group = choice.Group
-						if group != "" {
-							selectHeading(c, group)
-						}
+				unique := pickercore.UniqueIndices(catalog, &ps.scratch)
+				reserveIcon := hasAnySelectIcon(choices, unique)
+				var groups pickercore.GroupTracker
+				for _, optIdx := range unique {
+					choice := &choices[optIdx]
+					if heading, ok := groups.Heading(choice.Group); ok {
+						selectHeading(c, heading)
 					}
 					c.Key(pickerSafeKey("", choice.ID))
 					item := sel.Item(choice.ID)
-					selectOptionFace(c, item, choice, *selected == choice.ID, false, o.Variant == SelectMinimal, reserveIcon, searchmatch.Query{})
-					count++
+					selectOptionFace(c, item, choice, *selected == choice.ID, false, o.Variant == SelectMinimal, reserveIcon, pickercore.Query{})
 				}
-				if count == 0 {
+				if len(unique) == 0 {
 					ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(theme.TokensOf(c).Text.Muted)
 				}
 			})
 		})
+		if !sel.Open() {
+			ps.releasePopup()
+		}
 		selectFrameState(c, frame, o, sel.Open())
 	})
 }

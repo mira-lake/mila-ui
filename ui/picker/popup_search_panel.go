@@ -4,9 +4,9 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -14,8 +14,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchState, choices []SelectOption, ids []string, multiple *[]string, query *string, o SelectOptions, available func() bool, confirm func(SelectOption), closePopup func(bool)) ui.Element {
+type popupSearchRowEnv struct {
+	confirmID func(string)
+}
+
+func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchState, choices []SelectOption, rawCatalog, openCatalog pickercore.OptionCatalog, unique []int, ids []string, multiple *[]string, query *string, o SelectOptions, available func() bool, confirmID func(string), closePopup func(bool)) ui.Element {
 	multi := multiple != nil
+	rowEnv := &popupSearchRowEnv{confirmID: confirmID}
 	var panel ui.Element
 	w, h := c.Size()
 	r := frame.Bounds()
@@ -32,56 +37,34 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 		listRoom := max(float32(1), room-popupSearchHeaderHeight)
 		_, _, hasPtr := panel.PointerPosition()
 		wx, wy, inWindow := c.Root().PointerPosition()
-		ptrMoved := hasPtr && inWindow && st.hasPointer && overlay.PointerMoved(wx, wy, st.pointer[0], st.pointer[1], 1e-3)
-		if inWindow {
-			st.pointer, st.hasPointer = [2]float32{wx, wy}, true
-		}
+		ptrMoved := st.core.TrackPointer(hasPtr, inWindow, wx, wy)
 		var escape bool
 		panel.Children(func() {
-			searchInput := renderPopupSearchHeader(c, st, query, choices, o, available)
+			searchInput := renderPopupSearchHeader(c, st, query, rawCatalog, unique, o, available)
 
-			matchQuery := searchmatch.Compile(*query, searchmatch.ModeSubstring)
-			filtered := choices
-			if !matchQuery.Empty() {
-				filtered = nil
-				for _, choice := range choices {
-					if matchOptionQuery(choice, matchQuery) {
-						filtered = append(filtered, choice)
-					}
-				}
-			}
-			if *query != st.lastQuery {
-				st.lastQuery = *query
-				st.activeID = popupSearchFirstEnabledID(filtered)
-				st.scrollToHL = true
-			}
-			hlIdx := popupSearchIndexByID(filtered, st.activeID)
-			if hlIdx < 0 {
-				st.activeID = ""
-			}
+			coreQuery := st.scratch.queryCache.Compile(*query)
+			filtered := pickercore.FilterOptions(rawCatalog, unique, coreQuery, &st.scratch.scratch)
+			hlIdx := st.core.SyncFilter(rawCatalog, filtered, *query)
 
 			keys := overlay.TrackPreedit(searchInput)
 			searchInput.OnTextKey(func(k ui.TextKey) bool {
 				return k.Key == ui.KeyEnter && keys.Composing(k)
 			})
 			escape = keys.Shortcut(searchInput, 0, ui.KeyEscape)
-			step := 0
+			var navAction pickercore.NavAction
+			navTriggered := false
 			if keys.Shortcut(searchInput, 0, ui.KeyDown) {
-				step = 1
+				navAction, navTriggered = pickercore.NavNext, true
 			}
 			if keys.Shortcut(searchInput, 0, ui.KeyUp) {
-				step = -1
+				navAction, navTriggered = pickercore.NavPrev, true
 			}
-			if step != 0 && !o.Loading && o.Error == "" {
-				if next := popupSearchStep(filtered, hlIdx, step); next >= 0 {
-					hlIdx = next
-					st.activeID = filtered[next].ID
-					st.scrollToHL = true
-				}
+			if navTriggered && !o.Loading && o.Error == "" {
+				hlIdx = st.core.Step(rawCatalog, filtered, hlIdx, navAction, 1)
 			}
-			if hlIdx >= 0 {
-				choice := filtered[hlIdx]
-				searchInput.OnSubmit(func() { confirm(choice) })
+			if hlIdx >= 0 && hlIdx < len(filtered) {
+				hlID := choices[filtered[hlIdx]].ID
+				searchInput.OnSubmit(func() { rowEnv.confirmID(hlID) })
 			}
 
 			c.Key("options")
@@ -89,42 +72,37 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 				if selectStatus(c, o) {
 					return
 				}
-				renderUnavailableSelectedChips(c, panel, ids, multiple, choices, o, func() bool {
-					return st.open && available() && !o.Loading && o.Error == ""
+				renderUnavailableSelectedChips(c, panel, ids, multiple, openCatalog, o, &st.scratch.scratch, func() bool {
+					return st.core.IsOpen() && available() && !o.Loading && o.Error == ""
 				}, func() {
 					st.input.Focus(c)
 				})
-				selectedSet := populateSelectedSet(panel, ids)
-				if selectedSet != nil {
-					defer clear(selectedSet)
-				}
-				reserveIcon := hasAnySelectIcon(choices)
-				group := ""
-				for i, choice := range filtered {
-					if choice.Group != group {
-						group = choice.Group
-						if group != "" {
-							selectHeading(c, group)
-						}
+				selectedLookup := pickercore.NewSelectedLookup(ids, &st.scratch.scratch)
+				defer selectedLookup.Release()
+				reserveIcon := hasAnySelectIcon(choices, unique)
+				scrollToHL := st.core.ScrollToHighlight()
+				var groups pickercore.GroupTracker
+				for _, optIdx := range filtered {
+					choice := &choices[optIdx]
+					if heading, ok := groups.Heading(choice.Group); ok {
+						selectHeading(c, heading)
 					}
 					c.Key(pickerSafeKey("", choice.ID))
 					item := ui.Row(c).Role(ui.RoleOption).KeepFocus()
 					if !choice.Disabled {
-						choiceCopy := choice
-						item.OnClick(func() { confirm(choiceCopy) })
-						if ptrMoved && item.Hovered() && st.activeID != choice.ID {
-							st.activeID = choice.ID
-							hlIdx = i
+						choiceID := choice.ID
+						item.OnClick(func() { rowEnv.confirmID(choiceID) })
+						if ptrMoved && item.Hovered() && st.core.Hover(choiceID) {
 							c.Invalidate()
 						}
 					}
-					isHL := !choice.Disabled && i == hlIdx
-					selected := isSelectedID(ids, selectedSet, choice.ID)
+					isHL := !choice.Disabled && choice.ID == st.core.ActiveID()
+					selected := selectedLookup.Contains(choice.ID)
 					item.AccessSelected(selected)
-					selectOptionFaceState(c, item, choice, selected, multi, o.Variant == SelectMinimal, isHL, reserveIcon, matchQuery, nil, nil)
+					selectOptionFaceState(c, item, choice, selected, multi, o.Variant == SelectMinimal, isHL, reserveIcon, coreQuery, nil, nil)
 					if isHL {
 						searchInput.ActiveDescendant(item)
-						if st.scrollToHL {
+						if scrollToHL {
 							item.ScrollIntoView()
 						}
 					}
@@ -133,9 +111,9 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 					ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(theme.TokensOf(c).Text.Muted)
 				}
 			})
-			st.scrollToHL = false
+			st.core.ClearScrollToHighlight()
 		})
-		if st.open {
+		if st.core.IsOpen() {
 			if panel.OverlayShortcut(0, ui.KeyEscape) || escape {
 				closePopup(available())
 			} else if panel.PressedOutside() && frame.PressedOutside() {
@@ -146,7 +124,7 @@ func renderPopupSearchPanel(c *ui.Context, frame ui.Element, st *popupSearchStat
 	return panel
 }
 
-func renderPopupSearchHeader(c *ui.Context, st *popupSearchState, query *string, choices []SelectOption, o SelectOptions, available func() bool) ui.Element {
+func renderPopupSearchHeader(c *ui.Context, st *popupSearchState, query *string, catalog pickercore.OptionCatalog, unique []int, o SelectOptions, available func() bool) ui.Element {
 	var searchInput ui.Element
 	placeholder := o.SearchPlaceholder
 	if placeholder == "" {
@@ -172,12 +150,12 @@ func renderPopupSearchHeader(c *ui.Context, st *popupSearchState, query *string,
 				Disabled:     o.Disabled,
 				ReduceMotion: o.ReduceMotion,
 			}).TabStop(false).KeepFocus().OnClick(func() {
-				if !st.open || !available() {
+				if !st.core.IsOpen() || !available() {
 					return
 				}
 				*query = ""
-				st.lastQuery = ""
-				st.activeID = popupSearchFirstEnabledID(choices)
+				st.scratch.queryCache.Clear()
+				st.core.ResetAfterClearQuery(catalog, unique)
 			})
 		}
 	})

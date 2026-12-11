@@ -2,17 +2,15 @@ package picker
 
 import (
 	"math"
-	"slices"
 	"strconv"
-	"strings"
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -32,18 +30,30 @@ func pickerSafeKey(prefix, raw string) string {
 	return keyutil.SafeKey(prefix, raw)
 }
 
-func hasAnySelectIcon(choices []SelectOption) bool {
-	for i := range choices {
-		if choices[i].Icon != nil {
-			return true
-		}
-	}
-	return false
+type selectOptionCatalog []SelectOption
+
+// OptionCount returns the number of options in the slice.
+func (c selectOptionCatalog) OptionCount() int { return len(c) }
+
+// OptionAt returns the pure option metadata at index i.
+func (c selectOptionCatalog) OptionAt(i int) pickercore.Option {
+	return selectOptionToCore(&c[i])
 }
 
-func hasAnyTreeIcon(nodes []TreeSelectNode) bool {
-	for i := range nodes {
-		if nodes[i].Icon != nil || hasAnyTreeIcon(nodes[i].Children) {
+func selectOptionToCore(choice *SelectOption) pickercore.Option {
+	return pickercore.Option{
+		ID:          choice.ID,
+		Label:       choice.Label,
+		Group:       choice.Group,
+		Description: choice.Description,
+		Meta:        choice.Meta,
+		Disabled:    choice.Disabled,
+	}
+}
+
+func hasAnySelectIcon(choices []SelectOption, indices []int) bool {
+	for _, idx := range indices {
+		if choices[idx].Icon != nil {
 			return true
 		}
 	}
@@ -98,6 +108,21 @@ const (
 	SelectAboveEnd = surface.PlacementAboveEnd
 )
 
+func selectPlacementToCore(p SelectPlacement) pickercore.Placement {
+	switch p {
+	case SelectBelowStart:
+		return pickercore.PlacementBelowStart
+	case SelectBelowEnd:
+		return pickercore.PlacementBelowEnd
+	case SelectAboveStart:
+		return pickercore.PlacementAboveStart
+	case SelectAboveEnd:
+		return pickercore.PlacementAboveEnd
+	default:
+		return pickercore.PlacementAuto
+	}
+}
+
 // SelectOptions styles both single and multiple choice fields. Query enables
 // search when non-nil; retain it outside rendering. With PopupSearch false,
 // Query uses a native inline ComboboxBase editor; with PopupSearch true, the
@@ -134,94 +159,75 @@ type MultiSelectOptions struct {
 	Removable bool
 }
 
-func firstSelectOption(id string, choices []SelectOption) *SelectOption {
-	for i := range choices {
-		if choices[i].ID == id {
-			return &choices[i]
-		}
-	}
-	return nil
-}
-
 type selectValueLabel struct {
 	text string
 	icon *ui.SVG
 }
 
-func optionLabel(id string, choice *SelectOption, missing map[string]string) selectValueLabel {
-	if choice != nil {
-		return selectValueLabel{text: choice.Label, icon: choice.Icon}
-	}
-	if label := missing[id]; label != "" {
-		return selectValueLabel{text: label}
-	}
-	return selectValueLabel{text: id}
+// pickerScratch owns bounded per-instance scratch storage and query cache for
+// flat pickers. Popup-only buffers and query tables are released via
+// releasePopup when the popup closes, and all storage is released on unmount.
+type pickerScratch struct {
+	scratch    pickercore.IndexScratch
+	catalog    selectOptionCatalog
+	indexed    pickercore.IndexedCatalog
+	queryCache pickercore.QueryCache
 }
 
-func selectLabel(_ *ui.Context, id string, choices []SelectOption, o SelectOptions) (string, *ui.SVG) {
-	label := optionLabel(id, firstSelectOption(id, choices), o.MissingLabels)
-	return label.text, label.icon
+func (s *pickerScratch) bind(choices []SelectOption) pickercore.OptionCatalog {
+	s.catalog = choices
+	return &s.catalog
 }
 
-// Index only the requested IDs. Keep the first catalog match and stop
-// reading the catalog once every requested ID is accounted for.
-func indexSelectedOptions(matches map[string]*SelectOption, ids []string, choices []SelectOption) {
-	for _, id := range ids {
-		matches[id] = nil
+func (s *pickerScratch) bindIndexed(raw pickercore.OptionCatalog, indices []int) pickercore.OptionCatalog {
+	s.indexed = pickercore.IndexedCatalog{Catalog: raw, Indices: indices}
+	return &s.indexed
+}
+
+func (s *pickerScratch) releasePopup() {
+	s.scratch.ReleasePopup()
+	s.queryCache.Clear()
+	s.indexed = pickercore.IndexedCatalog{}
+}
+
+// Close releases all retained scratch buffers and slice references when MyGo
+// retires the field.
+func (s *pickerScratch) Close() error {
+	s.scratch.Reset()
+	s.queryCache.Clear()
+	s.catalog = nil
+	s.indexed = pickercore.IndexedCatalog{}
+	return nil
+}
+
+func selectLabel(id string, choices []SelectOption, catalog pickercore.OptionCatalog, indexMap []int, o SelectOptions) (string, *ui.SVG) {
+	idx := pickercore.FirstOptionIndex(catalog, id)
+	if idx >= 0 {
+		if indexMap != nil {
+			idx = indexMap[idx]
+		}
+		return choices[idx].Label, choices[idx].Icon
 	}
-	remaining := len(matches)
-	for i := range choices {
-		id := choices[i].ID
-		if first, wanted := matches[id]; wanted && first == nil {
-			matches[id] = &choices[i]
-			remaining--
-			if remaining == 0 {
-				break
+	return pickercore.ResolveLabel(id, false, "", o.MissingLabels), nil
+}
+
+func selectSummary(ids []string, choices []SelectOption, catalog pickercore.OptionCatalog, indexMap []int, missing map[string]string, removable bool, scratch *pickercore.IndexScratch) (selectValueLabel, []pickercore.SummaryItem) {
+	text, singleIdx, items := pickercore.ResolveSummary(catalog, ids, missing, removable, scratch)
+	if indexMap != nil {
+		if singleIdx >= 0 {
+			singleIdx = indexMap[singleIdx]
+		}
+		for i := range items {
+			if items[i].Index >= 0 {
+				items[i].Index = indexMap[items[i].Index]
 			}
 		}
 	}
-}
-
-func selectSummary(frame ui.Element, ids []string, choices []SelectOption, missing map[string]string, removable bool) (selectValueLabel, []selectValueLabel) {
-	if len(ids) == 1 && !removable {
-		return optionLabel(ids[0], firstSelectOption(ids[0], choices), missing), nil
+	var icon *ui.SVG
+	if singleIdx >= 0 {
+		icon = choices[singleIdx].Icon
 	}
-
-	var matches map[string]*SelectOption
-	// A few direct comparisons cost less than setting up a map.
-	if len(ids) > 8 && len(choices) > 8 {
-		const maxReusableIDs = 256
-		if len(ids) <= maxReusableIDs {
-			// The field reuses empty map storage. Never retain host IDs or
-			// options between builds, or a large selection's peak capacity.
-			matches = *ui.Local(frame, "selected-label-index", func() map[string]*SelectOption {
-				return make(map[string]*SelectOption, len(ids))
-			})
-			defer clear(matches)
-		} else {
-			matches = make(map[string]*SelectOption, len(ids))
-		}
-		indexSelectedOptions(matches, ids, choices)
-	}
-	var tags []selectValueLabel
-	if removable {
-		tags = make([]selectValueLabel, len(ids))
-	}
-	names := make([]string, 0, len(ids))
-	for i, id := range ids {
-		var choice *SelectOption
-		if matches == nil {
-			choice = firstSelectOption(id, choices)
-		} else {
-			choice = matches[id]
-		}
-		label := optionLabel(id, choice, missing)
-		names = append(names, label.text)
-		if removable {
-			tags[i] = label
-		}
-	}
-	return selectValueLabel{text: strings.Join(names, ", ")}, tags
+	return selectValueLabel{text: text, icon: icon}, items
 }
 
 // selectField wraps the select frame in a flex-safe row so SelectMinimal stays
@@ -300,33 +306,6 @@ func (d *selectDraft) Close() error {
 	return nil
 }
 
-// uniqueChoices keeps the first occurrence of each addressable ID. A slice
-// with valid IDs keeps its backing array.
-func uniqueChoices[T any](choices []T, idOf func(T) string) []T {
-	seen := make(map[string]bool)
-	var unique []T
-	for i, choice := range choices {
-		id := idOf(choice)
-		if id == "" || seen[id] {
-			if unique == nil {
-				unique = make([]T, 0, len(choices)-1)
-				unique = append(unique, choices[:i]...)
-			}
-			continue
-		}
-		seen[id] = true
-		if unique != nil {
-			unique = append(unique, choice)
-		}
-	}
-	if unique != nil {
-		return unique
-	}
-	return choices
-}
-
-func selectOptionID(choice SelectOption) string { return choice.ID }
-
 func selectDiscloseIcon(open bool) *ui.SVG {
 	if open {
 		return icons.ChevronUp()
@@ -391,6 +370,7 @@ func selectPlaceholder(c *ui.Context, o SelectOptions) string {
 	}
 	return i18n.Text(c, "selectPlaceholder", nil)
 }
+
 func selectAction(c *ui.Context, label string, glyph *ui.SVG, disabled bool, variant SelectVariant) ui.Element {
 	action := button.IconButton(c, label, glyph, button.Style{Variant: button.Quiet, Size: button.Small, Disabled: disabled, ReduceMotion: true}).
 		Size(28, 28).Padding(0).BorderWidth(0).KeepFocus()
@@ -466,51 +446,19 @@ func selectPopupAnchors(p SelectPlacement) (at, self ui.Anchor, marginTop, margi
 }
 
 func selectPopupRoom(h float32, r ui.Rect, o SelectOptions) float32 {
-	pad := selectPopupPaddingFor(o)
-	chrome := 2 * (pad + selectPopupBorder)
 	limit := float32(selectPopupMaxHeight)
 	if o.PopupMaxHeight > 0 {
 		limit = o.PopupMaxHeight
 	}
-	maxPanel := max(float32(0), h-2*selectPopupEdge)
-	var panelAvail float32
-	if r.W <= 0 && r.H <= 0 {
-		panelAvail = maxPanel
-	} else {
-		up, down := overlay.VerticalRoom(h, r, selectPopupEdge, selectPopupGap)
-		switch o.Placement {
-		case SelectAboveStart, SelectAboveEnd:
-			if up >= 80 || up >= down {
-				panelAvail = up
-			} else {
-				panelAvail = down
-			}
-		case SelectBelowStart, SelectBelowEnd:
-			if down >= 80 || down >= up {
-				panelAvail = down
-			} else {
-				panelAvail = up
-			}
-		default:
-			panelAvail = max(up, down)
-		}
-		panelAvail = min(maxPanel, panelAvail)
-	}
-	return max(float32(1), min(limit, max(float32(0), panelAvail-chrome)))
+	return pickercore.PopupRoom(h, r.Y, r.W, r.H, selectPopupPaddingFor(o), selectPopupBorder, selectPopupEdge, selectPopupGap, limit, selectPlacementToCore(o.Placement))
 }
 
 func selectPopupStyle(c *ui.Context, panel, frame ui.Element, o SelectOptions, width float32) {
-	avail := max(float32(80), width-2*selectPopupEdge)
-	var panelWidth float32
-	if o.PopupWidth > 0 {
-		panelWidth = min(o.PopupWidth, avail)
-	} else {
-		minimum := float32(160)
-		if o.Variant == SelectMinimal {
-			minimum = 280
-		}
-		panelWidth = min(max(minimum, frame.Bounds().W), avail)
+	minimum := float32(160)
+	if o.Variant == SelectMinimal {
+		minimum = 280
 	}
+	panelWidth := pickercore.PopupWidth(width, frame.Bounds().W, o.PopupWidth, minimum, selectPopupEdge)
 	at, self, mTop, mBottom := selectPopupAnchors(o.Placement)
 	pad := selectPopupPaddingFor(o)
 	theme.TokensOf(c).ApplyFloating(panel).MinWidth(0).Width(panelWidth).
@@ -534,6 +482,7 @@ func selectPopupViewport(c *ui.Context, panel, frame ui.Element, o SelectOptions
 	selectPopupStyle(c, panel, frame, o, width)
 	ui.Scroll(c).FillWidth().MaxHeight(maxHeight).Children(body)
 }
+
 func selectStatus(c *ui.Context, o SelectOptions) bool {
 	if o.Loading {
 		tok := theme.TokensOf(c)
@@ -563,50 +512,87 @@ func selectStatus(c *ui.Context, o SelectOptions) bool {
 // description or meta text using case-insensitive substring matching. An empty
 // or whitespace-only needle matches every option, including disabled ones.
 func MatchOption(choice SelectOption, needle string) bool {
-	return matchOptionQuery(choice, searchmatch.Compile(needle, searchmatch.ModeSubstring))
-}
-
-func matchOptionQuery(choice SelectOption, q searchmatch.Query) bool {
-	if q.Empty() {
-		return true
-	}
-	text := choice.ID + " " + choice.Label + " " + choice.Group + " " + choice.Description
-	if choice.Meta != "" {
-		text += " " + choice.Meta
-	}
-	return q.MatchAll(text)
+	return pickercore.CompileQuery(needle).MatchOption(selectOptionToCore(&choice))
 }
 
 func selectHeading(c *ui.Context, group string) {
 	ui.Text(c, group).Padding(8, 12, 4).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(theme.TokensOf(c).Text.Muted).Role(ui.RoleHeading)
 }
 
-func selectOptionFace(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal, reserveIcon bool, query searchmatch.Query) {
+// pickerMatchText renders text using a single pre-compiled pickercore.Query for
+// inline match highlighting so filtering and highlighting share one matcher.
+func pickerMatchText(c *ui.Context, tok theme.Tokens, text string, q pickercore.Query, size float32, color, matchColor ui.Color, weightOnly, wrap bool, lineHeight float32) ui.Element {
+	var el ui.Element
+	if q.Empty() || text == "" {
+		el = ui.Text(c, text).FontSize(size).FontWeight(400).TextColor(color)
+	} else {
+		var spanBuf [8]pickercore.HighlightSpan
+		segments := q.HighlightSpans(text, spanBuf[:0])
+		hasMatch := false
+		for _, seg := range segments {
+			if seg.Matched {
+				hasMatch = true
+				break
+			}
+		}
+		if !hasMatch {
+			el = ui.Text(c, text).FontSize(size).FontWeight(400).TextColor(color)
+		} else {
+			var uiSpanBuf [8]ui.Span
+			spans := uiSpanBuf[:0]
+			if len(segments) > len(uiSpanBuf) {
+				spans = make([]ui.Span, 0, len(segments))
+			}
+			var matchBg ui.Color
+			if !weightOnly {
+				matchBg = tok.Selection.Surface
+			}
+			for _, seg := range segments {
+				sp := ui.Span{
+					Text:   text[seg.Start:seg.End],
+					Size:   size,
+					Weight: 400,
+					Color:  color,
+				}
+				if seg.Matched {
+					sp.Weight = 600
+					sp.Color = matchColor
+					if matchBg.A != 0 {
+						sp.Background = matchBg
+						sp.Radius = tok.Radius.Micro
+					}
+				}
+				spans = append(spans, sp)
+			}
+			el = ui.RichText(c, spans...)
+		}
+	}
+	el.MinWidth(0)
+	if lineHeight > 0 {
+		el.LineHeight(lineHeight)
+	}
+	if !wrap {
+		el.SingleLine().Ellipsis("…")
+	}
+	return el
+}
+
+func selectOptionFace(c *ui.Context, item ui.Element, choice *SelectOption, selected, multi, minimal, reserveIcon bool, query pickercore.Query) {
 	selectOptionFaceState(c, item, choice, selected, multi, minimal, item.Highlighted(), reserveIcon, query, nil, nil)
 }
 
-func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, selected, multi, minimal, highlighted, reserveIcon bool, query searchmatch.Query, prefix, suffix func()) {
+func selectOptionFaceState(c *ui.Context, item ui.Element, choice *SelectOption, selected, multi, minimal, highlighted, reserveIcon bool, query pickercore.Query, prefix, suffix func()) {
 	tok := theme.TokensOf(c)
 	padX, radius := float32(12), tok.Radius.Control
 	if minimal {
 		padX, radius = 10, tok.Radius.Control
 	}
-	desc := choice.Description
-	if choice.Meta != "" {
-		if desc == "" {
-			desc = choice.Meta
-		} else {
-			desc += " · " + choice.Meta
-		}
-	}
+	desc := pickercore.FormatDescription(choice.Description, choice.Meta)
 	item.Label(choice.Label).Description(desc).Padding(8, padX).MinHeight(selectRowMinHeight).MinWidth(0).FillWidth().Gap(theme.SpaceControl).Radius(radius).
 		AlignItems(ui.Center).Checked(selected).Disabled(choice.Disabled)
 	fill := styleSelectRow(tok, item, selected, highlighted && !choice.Disabled, choice.Disabled, radius)
 	supporting := selectRowSupportingInk(tok, fill)
-	hlStyle := searchmatch.HighlightDefault
-	if selected || highlighted || choice.Disabled {
-		hlStyle = searchmatch.HighlightWeightOnly
-	}
+	weightOnly := selected || highlighted || choice.Disabled
 	item.Children(func() {
 		if prefix != nil {
 			prefix()
@@ -632,36 +618,13 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 			ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			searchmatch.TextWithQuery(c, choice.Label, query, searchmatch.Options{
-				Mode:       searchmatch.ModeSubstring,
-				Size:       tok.Typography.Body,
-				Color:      tok.Text.Primary,
-				MatchColor: tok.Text.Primary,
-				Style:      hlStyle,
-				Wrap:       true,
-				LineHeight: 1.5,
-			}).AccessHidden(true)
+			pickerMatchText(c, tok, choice.Label, query, tok.Typography.Body, tok.Text.Primary, tok.Text.Primary, weightOnly, true, 1.5).AccessHidden(true)
 			if choice.Description != "" {
-				searchmatch.TextWithQuery(c, choice.Description, query, searchmatch.Options{
-					Mode:       searchmatch.ModeSubstring,
-					Size:       tok.Typography.Caption,
-					Color:      supporting,
-					MatchColor: tok.Text.Primary,
-					Style:      hlStyle,
-					Wrap:       true,
-					LineHeight: 1.5,
-				}).AccessHidden(true)
+				pickerMatchText(c, tok, choice.Description, query, tok.Typography.Caption, supporting, tok.Text.Primary, weightOnly, true, 1.5).AccessHidden(true)
 			}
 		})
 		if choice.Meta != "" {
-			searchmatch.TextWithQuery(c, choice.Meta, query, searchmatch.Options{
-				Mode:       searchmatch.ModeSubstring,
-				Size:       tok.Typography.Caption,
-				Color:      supporting,
-				MatchColor: tok.Text.Primary,
-				Style:      hlStyle,
-				Wrap:       false,
-			}).MaxWidthPercent(35).Shrink(0).AccessHidden(true)
+			pickerMatchText(c, tok, choice.Meta, query, tok.Typography.Caption, supporting, tok.Text.Primary, weightOnly, false, 0).MaxWidthPercent(35).Shrink(0).AccessHidden(true)
 		}
 		if suffix != nil {
 			suffix()
@@ -671,18 +634,11 @@ func selectOptionFaceState(c *ui.Context, item ui.Element, choice SelectOption, 
 		}
 	})
 }
+
 func selectRowSupportingInk(tok theme.Tokens, fill ui.Color) ui.Color {
 	host := theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas))
 	bg := theme.Composite(fill, host)
 	return paintutil.FitInk(tok.Text.Secondary, bg, theme.ContrastNormalText, tok.Selection.Text)
-}
-
-func selectToggle(ids *[]string, id string) {
-	if i := slices.Index(*ids, id); i >= 0 {
-		*ids = slices.Delete(*ids, i, i+1)
-	} else {
-		*ids = append(*ids, id)
-	}
 }
 
 func selectChanged(o SelectOptions) {

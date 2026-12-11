@@ -1,12 +1,11 @@
 package picker
 
 import (
-	"slices"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -44,165 +43,21 @@ func TreeMultiSelect(c *ui.Context, selected *[]string, state *TreeSelectState, 
 	return treeSelect(c, &first, selected, state, nodes, o.TreeSelectOptions, o.Cascade)
 }
 
-func treeMultiTargets(dst []string, n TreeSelectNode, cascade bool) []string {
-	if n.Disabled {
-		return dst
-	}
-	if !cascade || len(n.Children) == 0 {
-		if n.Selectable {
-			return append(dst, n.ID)
-		}
-		return dst
-	}
-	for _, child := range n.Children {
-		dst = treeMultiTargets(dst, child, true)
-	}
-	return dst
-}
-
-type treeTargetCounts struct {
-	total, checked int
-	descSelected   int
-	selfSelected   bool
-}
-
-func (counts treeTargetCounts) state() ui.CheckState {
-	if counts.checked == 0 {
-		return ui.CheckOff
-	}
-	if counts.checked == counts.total {
+func treeCheckStateToUI(state pickercore.CheckState) ui.CheckState {
+	switch state {
+	case pickercore.CheckOn:
 		return ui.CheckOn
-	}
-	return ui.CheckMixed
-}
-
-// treeMultiCounts aggregates selectable targets for each row (cascade leaves
-// or independent selectable nodes) and counts selected descendants strictly
-// below each branch in a single traversal.
-func treeMultiCounts(nodes []TreeSelectNode, selected []string, cascade bool) map[string]treeTargetCounts {
-	var selection map[string]bool
-	if len(selected) > 0 {
-		selection = make(map[string]bool, len(selected))
-		for _, id := range selected {
-			selection[id] = true
-		}
-	}
-	counts := make(map[string]treeTargetCounts)
-	var visit func(TreeSelectNode, bool) treeTargetCounts
-	visit = func(n TreeSelectNode, disabled bool) treeTargetCounts {
-		blocked := disabled || n.Disabled
-		var count treeTargetCounts
-		count.selfSelected = selection[n.ID]
-		if !blocked {
-			if cascade {
-				if n.Selectable && len(n.Children) == 0 {
-					count.total = 1
-					if count.selfSelected {
-						count.checked = 1
-					}
-				}
-			} else if n.Selectable {
-				count.total = 1
-				if count.selfSelected {
-					count.checked = 1
-				}
-			}
-		}
-		for _, child := range n.Children {
-			childCounts := visit(child, blocked)
-			if cascade && !blocked {
-				count.total += childCounts.total
-				count.checked += childCounts.checked
-			}
-			count.descSelected += childCounts.descSelected
-			if childCounts.selfSelected {
-				count.descSelected++
-			}
-		}
-		counts[n.ID] = count
-		return count
-	}
-	for _, n := range nodes {
-		visit(n, false)
-	}
-	return counts
-}
-
-func treeMultiToggle(selected *[]string, nodes []TreeSelectNode, id string, cascade bool, changed func()) {
-	var walk func([]TreeSelectNode, bool)
-	walk = func(nodes []TreeSelectNode, disabled bool) {
-		for _, n := range nodes {
-			blocked := disabled || n.Disabled
-			if n.ID == id {
-				if blocked {
-					return
-				}
-				targets := treeMultiTargets(nil, n, cascade)
-				if len(targets) == 0 {
-					return
-				}
-				*selected = toggleTreeTargets(*selected, targets)
-				if changed != nil {
-					changed()
-				}
-				return
-			}
-			walk(n.Children, blocked)
-		}
-	}
-	walk(nodes, false)
-}
-
-func toggleTreeTargets(selected, targets []string) []string {
-	if len(targets) == 1 {
-		if i := slices.Index(selected, targets[0]); i >= 0 {
-			return slices.Delete(selected, i, i+1)
-		}
-		return append(selected, targets[0])
-	}
-	selectedSet := make(map[string]struct{}, len(selected))
-	for _, id := range selected {
-		selectedSet[id] = struct{}{}
-	}
-	initial := len(selected)
-	for _, target := range targets {
-		if _, ok := selectedSet[target]; !ok {
-			selected = append(selected, target)
-			selectedSet[target] = struct{}{}
-		}
-	}
-	if len(selected) != initial {
-		return selected
-	}
-	remove := make(map[string]struct{}, len(targets))
-	for _, target := range targets {
-		remove[target] = struct{}{}
-	}
-	return slices.DeleteFunc(selected, func(id string) bool { _, ok := remove[id]; return ok })
-}
-
-func treeMultiRemove(selected *[]string, id string, changed func()) {
-	if i := slices.Index(*selected, id); i >= 0 {
-		*selected = slices.Delete(*selected, i, i+1)
-		if changed != nil {
-			changed()
-		}
+	case pickercore.CheckMixed:
+		return ui.CheckMixed
+	default:
+		return ui.CheckOff
 	}
 }
 
 func treeMultiPopupBody(c *ui.Context, selected *[]string, firstLabel string, otherLabels map[string]string, o TreeSelectOptions, room float32, available func() bool, onRemoved func(), treeBody func()) {
 	const regionGap = 6
-	const separator = 2*regionGap + theme.BorderWidthBase
 	count := len(*selected)
-	maxTagHeight := float32(0)
-	fitsBoth := false
-	if count > 0 {
-		maxTagHeight = treeMultiTagHeight(2)
-		if count == 1 || maxTagHeight+separator+selectRowMinHeight > room {
-			maxTagHeight = treeMultiTagHeight(1)
-		}
-		fitsBoth = maxTagHeight+separator+selectRowMinHeight <= room
-	}
+	maxTagHeight, fitsBoth := pickercore.TreeMultiPopupBudget(count, room, selectRowMinHeight, treeMultiChipHeight, treeMultiTagGap, treeMultiTagPad, regionGap, theme.BorderWidthBase)
 	col := ui.Column(c).FillWidth().MinWidth(0).Gap(regionGap)
 	if count > 0 && fitsBoth {
 		// Constrain the shared column to room so single-pass flex layout gives
@@ -230,16 +85,36 @@ func treeMultiPopupBody(c *ui.Context, selected *[]string, firstLabel string, ot
 	})
 }
 
-func treeMultiTagHeight(rows int) float32 {
-	// Size to complete compact chips and their vertical spacing; clipping halfway
-	// through a wrapped row makes the following tree appear to paint over chips.
-	if rows <= 0 {
-		return 0
+type treeMultiTagEnv struct {
+	selected  *[]string
+	onChange  func()
+	available func() bool
+	onRemoved func()
+}
+
+func (e *treeMultiTagEnv) remove(id string) {
+	if e.available == nil || !e.available() {
+		return
 	}
-	return float32(rows*treeMultiChipHeight + (rows-1)*treeMultiTagGap + 2*treeMultiTagPad)
+	if updated, removed := pickercore.RemoveID(*e.selected, id); removed {
+		*e.selected = updated
+		if e.onChange != nil {
+			e.onChange()
+		}
+	}
+	if e.onRemoved != nil {
+		e.onRemoved()
+	}
 }
 
 func treeMultiTags(c *ui.Context, selected *[]string, firstLabel string, otherLabels map[string]string, o TreeSelectOptions, maxHeight float32, available func() bool, onRemoved func()) ui.Element {
+	env := &treeMultiTagEnv{
+		selected:  selected,
+		onChange:  o.OnChange,
+		available: available,
+		onRemoved: onRemoved,
+	}
+	disabled := o.Disabled || o.Loading || o.Error != ""
 	c.Key("selected-tags")
 	scroll := ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(maxHeight).Shrink(0)
 	scroll.Children(func() {
@@ -250,19 +125,13 @@ func treeMultiTags(c *ui.Context, selected *[]string, firstLabel string, otherLa
 				if i > 0 {
 					label = otherLabels[id]
 				}
+				tagID := id
 				chip := tag.Tag(c, label, tag.Options{
 					Borderless:   true,
-					Disabled:     o.Disabled || o.Loading || o.Error != "",
+					Disabled:     disabled,
 					ReduceMotion: o.ReduceMotion,
 					CloseLabel:   i18n.Text(c, "selectRemove", map[string]any{"label": label}),
-					OnClose: func() {
-						if available() {
-							treeMultiRemove(selected, id, o.OnChange)
-							if onRemoved != nil {
-								onRemoved()
-							}
-						}
-					},
+					OnClose:      func() { env.remove(tagID) },
 				}).Height(treeMultiChipHeight).Tooltip(label)
 				styleSelectChip(c, chip)
 			}
@@ -282,45 +151,71 @@ func treeMultiCollapsedCountText(c *ui.Context, count int) string {
 	})
 }
 
-func treeMultiHasBranchCheckbox(nodes []TreeSelectNode, counts map[string]treeTargetCounts, disabled bool) bool {
-	for _, n := range nodes {
-		blocked := disabled || n.Disabled
-		if len(n.Children) > 0 {
-			if counts[n.ID].total > 0 || blocked {
-				return true
-			}
-			if treeMultiHasBranchCheckbox(n.Children, counts, blocked) {
-				return true
-			}
-		}
-	}
-	return false
+type treeMultiRowsEnv struct {
+	tok            theme.Tokens
+	nodes          []TreeSelectNode
+	state          *TreeSelectState
+	snap           *pickercore.TreeIndex
+	icons          []*ui.SVG
+	counts         []pickercore.TreeCounts
+	reserveIcon    bool
+	branchCheckbox bool
+	available      func() bool
+	confirm        func(string)
+	focus          func(*ui.Handle)
 }
 
-func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *TreeSelectState, counts map[string]treeTargetCounts, disabled, reserveIcon, branchCheckbox bool, depth int, confirm func(string)) {
-	tok := theme.TokensOf(c)
-	for _, n := range nodes {
-		ns := s.node(n.ID)
-		blocked := disabled || n.Disabled
+func (e *treeMultiRowsEnv) toggleExpand(id string) {
+	toggleTreeNodeExpand(e.nodes, e.state, id, e.available, e.focus)
+}
+
+func (e *treeMultiRowsEnv) clickCheckbox(id string) {
+	if e.available != nil && !e.available() {
+		return
+	}
+	info := pickercore.LookupLiveTreeNode(e.nodes, id, inspectTreeSelectNode)
+	if !info.Found || info.Blocked {
+		return
+	}
+	e.confirm(id)
+	if e.focus != nil {
+		e.focus(&e.state.node(id).handle)
+	}
+}
+
+func (e *treeMultiRowsEnv) clickRow(id string) {
+	if e.available != nil && !e.available() {
+		return
+	}
+	info := pickercore.LookupLiveTreeNode(e.nodes, id, inspectTreeSelectNode)
+	if !info.Found || info.Blocked {
+		return
+	}
+	e.confirm(id)
+}
+
+func (e *treeMultiRowsEnv) renderSiblings(c *ui.Context, tree ui.TreeParts, firstIdx int) {
+	tok := e.tok
+	for flatIdx := firstIdx; flatIdx >= 0; flatIdx = e.snap.Nodes[flatIdx].NextSibling {
+		n := &e.snap.Nodes[flatIdx]
+		ns := e.state.node(n.ID)
 		var open *bool
-		if len(n.Children) > 0 {
+		if n.HasChildren {
 			open = &ns.open
 		}
-		c.Key(pickerSafeKey("", n.ID))
-		row, children := treeRowShell(c, tree, ns, open, blocked, depth)
-		count := counts[n.ID]
-		check := count.state()
-		if blocked && count.selfSelected {
-			check = ui.CheckOn
-		}
+		nodeID := n.ID
+		c.Key(pickerSafeKey("", nodeID))
+		row, children := treeRowShell(c, tree, ns, open, n.Blocked, n.Depth)
+		count := e.counts[flatIdx]
+		check := treeCheckStateToUI(count.EffectiveState(n.Blocked))
 		// Categories remain keyboard navigation stops, but a row with no
 		// selection action must not advertise a pointer action with a full fill.
-		highlighted := !blocked && (row.FocusVisible() || count.total > 0 && row.Hovered())
+		highlighted := !n.Blocked && (row.FocusVisible() || count.Total > 0 && row.Hovered())
 		foldedCount := 0
-		if open != nil && !*open && count.descSelected > 0 {
-			foldedCount = count.descSelected
+		if open != nil && !*open && count.DescSelected > 0 {
+			foldedCount = count.DescSelected
 		}
-		choice := SelectOption{ID: n.ID, Label: n.Label, Description: n.Description, Icon: n.Icon, Disabled: blocked}
+		choice := SelectOption{ID: nodeID, Label: n.Label, Description: n.Description, Icon: e.icons[flatIdx], Disabled: n.Blocked}
 		var suffix func()
 		if foldedCount > 0 {
 			suffix = func() {
@@ -332,7 +227,7 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 				badge.Children(func() {
 					dotColor := tok.Selection.Mark
 					textColor := tok.Text.Secondary
-					if blocked {
+					if n.Blocked {
 						dotColor = tok.Disabled.Icon
 						textColor = tok.Disabled.Text
 					}
@@ -341,13 +236,13 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 				})
 			}
 		}
-		showCheck := count.total > 0 || blocked
-		selectOptionFaceState(c, row, choice, false, false, false, highlighted, reserveIcon, searchmatch.Query{}, func() {
-			if open != nil || branchCheckbox || !showCheck {
+		showCheck := count.Total > 0 || n.Blocked
+		selectOptionFaceState(c, row, &choice, false, false, false, highlighted, e.reserveIcon, pickercore.Query{}, func() {
+			if open != nil || e.branchCheckbox || !showCheck {
 				arrow := ui.Box(c).Size(20, 20).Shrink(0).Center().AccessHidden(true)
 				if open != nil {
-					arrow.OnClick(func() { *open = !*open; ns.handle.Focus(c) })
-					if !blocked && arrow.Hovered() {
+					arrow.OnClick(func() { e.toggleExpand(nodeID) })
+					if !n.Blocked && arrow.Hovered() {
 						arrow.Background(tok.Surface.Hover).Radius(tok.Radius.Small)
 					}
 					glyph := icons.ChevronRight()
@@ -362,13 +257,10 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 			}
 			if showCheck {
 				value := check
-				checkbox.CheckboxState(c, &value, checkbox.Options{Label: n.Label, HideLabel: true, Disabled: blocked, Color: tok.Selection.Mark}).Size(20, selectRowMinHeight).TabStop(false).OnClick(func() {
-					if !blocked {
-						confirm(n.ID)
-						ns.handle.Focus(c)
-					}
+				checkbox.CheckboxState(c, &value, checkbox.Options{Label: n.Label, HideLabel: true, Disabled: n.Blocked, Color: tok.Selection.Mark}).Size(20, selectRowMinHeight).TabStop(false).OnClick(func() {
+					e.clickCheckbox(nodeID)
 				})
-			} else if branchCheckbox {
+			} else if e.branchCheckbox {
 				ui.Box(c).Size(20, 20).Shrink(0).AccessHidden(true)
 			}
 		}, suffix)
@@ -383,16 +275,12 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 		if check == ui.CheckMixed {
 			row.Mixed()
 		}
-		row.PaddingStart(12 + min(treeMaxIndent, treeIndent*float32(depth)))
-		row.OnClick(func() {
-			if !blocked {
-				if count.total > 0 {
-					confirm(n.ID)
-				}
-			}
-		})
+		row.PaddingStart(pickercore.TreeRowIndent(n.Depth, 12, treeIndent, treeMaxIndent))
+		row.OnClick(func() { e.clickRow(nodeID) })
 		children(func() {
-			treeMultiRows(c, tree, n.Children, s, counts, blocked, reserveIcon, branchCheckbox, depth+1, confirm)
+			if n.FirstChild >= 0 {
+				e.renderSiblings(c, tree, n.FirstChild)
+			}
 		})
 	}
 }
