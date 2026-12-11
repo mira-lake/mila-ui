@@ -18,9 +18,10 @@ func spinnerScheduled(h *testkit.Harness) bool {
 	return h.Animating() || h.FrameRequested() || h.Timers() > 0
 }
 
-func drainSpinnerPacer(h *testkit.Harness) {
-	if h.Timers() > 0 {
-		h.Advance(110 * time.Millisecond)
+func assertSpinnerStopped(t *testing.T, h *testkit.Harness) {
+	t.Helper()
+	if spinnerScheduled(h) {
+		t.Fatalf("expected immediate stop: timers=%d animating=%t requested=%t", h.Timers(), h.Animating(), h.FrameRequested())
 	}
 }
 
@@ -83,7 +84,7 @@ func TestSpinnerPaintMotionBudgetAndWindowRest(t *testing.T) {
 				{"hidden", func() { h.SetWindowHidden(true) }},
 			} {
 				pause.apply()
-				drainSpinnerPacer(h)
+				assertSpinnerStopped(t, h)
 				still := bytes.Clone(h.Image().Pix)
 				h.Advance(time.Second)
 				if spinnerScheduled(h) || !bytes.Equal(still, h.Image().Pix) {
@@ -178,7 +179,7 @@ func TestSpinnerClippingHidingAndRemount(t *testing.T) {
 			h.Frame()
 			wantMotion := phase.mounted && !phase.hidden && phase.left < 40
 			if !wantMotion {
-				drainSpinnerPacer(h)
+				assertSpinnerStopped(t, h)
 			}
 			still := bytes.Clone(h.Image().Pix)
 			h.AssertBudget("phase advance", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
@@ -216,7 +217,7 @@ func TestSpinnerReactiveTrackColorLabelAndRedundantSemantics(t *testing.T) {
 		t.Fatal("decorative status still announced a second loading indicator")
 	}
 	h.SetWindowActive(false)
-	drainSpinnerPacer(h)
+	assertSpinnerStopped(t, h)
 
 	first := bytes.Clone(h.Image().Pix)
 	hideTrack.Set(true)
@@ -264,7 +265,7 @@ func TestSpinnerTrackUsesAppearanceBorderAndLiveSwitch(t *testing.T) {
 				}, testkit.WithSize(72, 72), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: hc}))
 
 				h.SetWindowActive(false)
-				drainSpinnerPacer(h)
+				assertSpinnerStopped(t, h)
 
 				node := h.MustAccessByRole(ui.RoleProgress, "Loading")
 				b := node.Bounds
@@ -307,7 +308,7 @@ func TestSpinnerTrackUsesAppearanceBorderAndLiveSwitch(t *testing.T) {
 	}, testkit.WithSize(140, 72), testkit.WithMode(theme.AppearanceLight))
 
 	h.SetWindowActive(false)
-	drainSpinnerPacer(h)
+	assertSpinnerStopped(t, h)
 	rootNode := h.MustAccessByRole(ui.RoleProgress, "Root")
 	scopedNode := h.MustAccessByRole(ui.RoleProgress, "Scoped")
 	rx, ry := int(rootNode.Bounds.X+rootNode.Bounds.W)-5, int(rootNode.Bounds.Y+rootNode.Bounds.H/2)

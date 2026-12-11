@@ -4,6 +4,7 @@ package clipboard
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -46,6 +47,9 @@ type Options[T comparable] struct {
 	// element. Bind combines it with Pending so in-flight writes disable
 	// activation without overwriting caller disabled state.
 	Disabled ui.Reader[bool]
+	// Busy optionally reports external work that blocks activation and
+	// keeps the busy indicator active across clipboard receipts.
+	Busy func() bool
 	// Allow is an optional guard evaluated on activation before reading text.
 	Allow func() bool
 	// OnCopied is invoked once after the platform confirms a write succeeded
@@ -55,7 +59,7 @@ type Options[T comparable] struct {
 
 // Bind wires click and Enter activation on b to platform clipboard writes and
 // returns a reactive Status reader. It evaluates text only on activation, marks
-// b Busy and Disabled while a write is pending, retires stale receipts on
+// b busy and blocks activation while a write is pending, retires stale receipts on
 // Source change or unmount, and cancels feedback timers cleanly on cleanup.
 func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Reader[Status] {
 	c := ui.Current()
@@ -63,7 +67,6 @@ func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Re
 
 	var attempt uint64
 	var unmounted bool
-	var restoreFocusPending bool
 	var cancelTimer func()
 
 	cancelPendingTimer := func() {
@@ -75,7 +78,6 @@ func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Re
 
 	retire := func() {
 		attempt++
-		restoreFocusPending = false
 		cancelPendingTimer()
 		status.Set(Idle)
 	}
@@ -96,18 +98,21 @@ func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Re
 		cancelPendingTimer()
 	})
 
-	start := func() {
-		if unmounted || status.Peek() == Pending {
-			return
-		}
-		if opts.Disabled != nil && opts.Disabled.Peek() {
+	busy := func() bool {
+		return status.Get() == Pending || (opts.Busy != nil && opts.Busy())
+	}
+	blocked := func() bool {
+		return busy() || (opts.Disabled != nil && opts.Disabled.Get())
+	}
+	start := func(requireFocus bool) {
+		ui.Flush()
+		if unmounted || !b.Valid() || ui.Untrack(blocked) || (requireFocus && !b.Focused()) {
 			return
 		}
 		if opts.Allow != nil && !opts.Allow() {
 			return
 		}
 		cancelPendingTimer()
-		restoreFocusPending = b.Focused()
 		attempt++
 		myAttempt := attempt
 		var val string
@@ -150,19 +155,30 @@ func Bind[T comparable](b ui.Element, text func() string, opts Options[T]) ui.Re
 		})
 	}
 
-	b.OnClick(start).OnShortcut(0, ui.KeyEnter, start)
-	b.Busy(func() bool { return status.Get() == Pending })
-	b.Disabled(func() bool {
-		return status.Get() == Pending || (opts.Disabled != nil && opts.Disabled.Get())
-	})
-	// Register after b.Disabled so Disabled clears before focus is restored
-	// when a keyboard-activated copy finishes.
-	ui.Watch(status.Get, func(next, prev Status) {
-		if prev == Pending && next != Pending && restoreFocusPending {
-			restoreFocusPending = false
-			if !unmounted && !(opts.Disabled != nil && opts.Disabled.Peek()) {
-				b.Focus()
+	b.OnClick(func() { start(false) }).OnShortcut(0, ui.KeyEnter, func() { start(true) })
+	// Keep the caller's native Disabled flag entirely independent. The
+	// shield takes pointer hits so a blocked press cannot reach a parent.
+	b.Busy(busy).AccessDisabled(blocked)
+	b.Children(func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(100), s.Dynamic(func() s.Attr {
+			if busy() {
+				return s.Cursor(s.CursorProgress)
 			}
+			return s.Cursor(s.CursorDefault)
+		})).
+			Disabled(true).AccessHidden(true).Hidden(func() bool { return !blocked() })
+	})
+	// Keep focus for consecutive copies. A receipt cannot tell
+	// whether another control has taken focus, so it never requests it.
+	ui.Watch(func() bool {
+		if !b.Focused() {
+			return false
+		}
+		return (opts.Disabled != nil && opts.Disabled.Get()) || (opts.Busy != nil && opts.Busy())
+	}, func(blur, _ bool) {
+		if blur && b.Valid() && b.Focused() {
+			b.IgnoreInput(true)
+			b.IgnoreInput(false)
 		}
 	})
 	return status

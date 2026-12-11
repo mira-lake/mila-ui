@@ -454,3 +454,149 @@ func TestMenuCommandsStayLeadingAndPreserveHints(t *testing.T) {
 		t.Fatal("shortcut lost")
 	}
 }
+
+func TestDropdownEntryRequiresMatchingPrimaryPress(t *testing.T) {
+	for _, target := range []string{"Run", "Pinned"} {
+		t.Run(target, func(t *testing.T) {
+			open, checked := ui.NewSignal(false), ui.NewSignal(false)
+			var actions []string
+			h := testkit.New(t, func() {
+				menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{
+					{ID: "other", Label: "Other"},
+					{ID: "Run", Label: "Run"},
+					{ID: "Pinned", Label: "Pinned", Checked: checked, KeepOpen: true},
+				}}}, menu.Options{Label: "Actions", OnAction: func(id string) { actions = append(actions, id) }})
+			}, testkit.WithSize(480, 360))
+			h.MustClick("Actions")
+			a, b := h.MustFind("Other").Center(), h.MustFind(target).Center()
+			for _, button := range []int{1, 2} {
+				for _, start := range []ui.Point{a, b} {
+					h.PressButton(start, 0, 1)
+					h.PressButton(b, button, 1)
+					h.ReleaseButton(b, 0)
+					h.ReleaseButton(b, button)
+					if !open.Peek() || len(actions) != 0 || checked.Peek() {
+						t.Fatalf("button %d at %v: open=%v actions=%v checked=%v", button, start, open.Peek(), actions, checked.Peek())
+					}
+				}
+			}
+			h.ClickAt(b)
+			if len(actions) != 1 || actions[0] != target || open.Peek() != (target == "Pinned") || checked.Peek() != open.Peek() {
+				t.Fatalf("primary click: open=%v actions=%v checked=%v", open.Peek(), actions, checked.Peek())
+			}
+		})
+	}
+}
+
+func TestDropdownTriggerDragSelectsEntry(t *testing.T) {
+	open := ui.NewSignal(false)
+	var actions []string
+	h := testkit.New(t, func() {
+		menu.DropdownMenu(open, menuChoices(), menu.Options{
+			Label: "Actions", OnAction: func(id string) { actions = append(actions, id) },
+		})
+	}, testkit.WithSize(480, 360))
+	h.Press(h.MustFind("Actions").Center(), 0)
+	h.Release(h.MustFind("Open").Center())
+	if open.Peek() || len(actions) != 1 || actions[0] != "open" {
+		t.Fatalf("trigger drag: open=%v actions=%v", open.Peek(), actions)
+	}
+}
+
+// The tester takes a whole batch of posts before rendering. Queue the next
+// input first so it runs after the unmatched release but before that
+// release's posted work. Only send one input in this pre-render callback.
+func releaseWithNextInput(h *testkit.Harness, post func(func()), button int, next func(ui.Point)) {
+	a, b := h.MustFind("Other").Center(), h.MustFind("Run").Center()
+	h.PressButton(a, 0, 1)
+	h.PressButton(b, button, 1)
+	post(func() { next(b) })
+	h.ReleaseButton(b, 0)
+	h.ReleaseButton(b, button)
+}
+
+func TestDropdownImmediateInputAfterCaptureTransfer(t *testing.T) {
+	for _, kind := range []string{"ordinary", "keep open", "submenu"} {
+		for _, input := range []string{"enter", "space", "click"} {
+			t.Run(kind+"/"+input, func(t *testing.T) {
+				open, checked := ui.NewSignal(true), ui.NewSignal(false)
+				entry := menu.Entry{ID: "run", Label: "Run"}
+				if kind == "keep open" {
+					entry.Checked, entry.KeepOpen = checked, true
+				}
+				groups := []menu.MenuGroup{{Items: []menu.Entry{{ID: "other", Label: "Other"}, entry}}}
+				if kind == "submenu" {
+					groups = []menu.MenuGroup{{Items: []menu.Entry{{ID: "more", Label: "More", Children: groups}}}}
+				}
+				var actions []string
+				var post func(func())
+				h := testkit.New(t, func() {
+					post = ui.Current().Post
+					menu.DropdownMenu(open, groups, menu.Options{
+						Label: "Actions", OnAction: func(id string) { actions = append(actions, id) },
+					})
+				}, testkit.WithSize(760, 360), testkit.WithReduceMotion(true))
+				if kind == "submenu" {
+					h.MustClick("More")
+				}
+				releaseWithNextInput(h, post, 1, func(b ui.Point) {
+					if !open.Peek() || checked.Peek() || len(actions) != 0 {
+						t.Fatalf("unmatched release: open=%t checked=%t actions=%v", open.Peek(), checked.Peek(), actions)
+					}
+					switch input {
+					case "enter":
+						h.Key(0, ui.KeyEnter)
+					case "space":
+						h.Key(0, ui.KeySpace)
+					case "click":
+						h.ClickAt(b)
+					}
+				})
+				if len(actions) != 1 || actions[0] != "run" || open.Peek() != entry.KeepOpen || checked.Peek() != entry.KeepOpen {
+					t.Fatalf("next input: open=%t checked=%t actions=%v", open.Peek(), checked.Peek(), actions)
+				}
+			})
+		}
+	}
+}
+
+func TestDropdownRemountAroundPostedRestore(t *testing.T) {
+	version := ui.NewSignal(0)
+	var trigger ui.Element
+	var post func(func())
+	var actions []int
+	h := testkit.New(t, func() {
+		post = ui.Current().Post
+		ui.Dynamic(func() {
+			owner := version.Get()
+			trigger = menu.DropdownMenu(ui.NewSignal(true), []menu.MenuGroup{{Items: []menu.Entry{
+				{ID: "other", Label: "Other"},
+				{ID: "run", Label: "Run", KeepOpen: true},
+			}}}, menu.Options{Label: "Actions", OnAction: func(id string) {
+				if id != "run" {
+					t.Errorf("unexpected action %q", id)
+				}
+				actions = append(actions, owner)
+			}})
+		})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
+	for i, when := range []string{"before", "after", "before"} {
+		old := trigger
+		remount := func() { version.Set(i + 1) }
+		releaseWithNextInput(h, post, 2, func(ui.Point) {
+			if when == "before" {
+				remount()
+			} else {
+				// The next batch runs after the old restore in this batch.
+				post(remount)
+			}
+		})
+		if old.Valid() || !trigger.Valid() || len(actions) != i {
+			t.Fatalf("remount %d %s restore: old=%t new=%t actions=%v", i, when, old.Valid(), trigger.Valid(), actions)
+		}
+		h.MustClick("Run")
+		if len(actions) != i+1 || actions[i] != i+1 {
+			t.Fatalf("remount %d %s restore: actions=%v", i, when, actions)
+		}
+	}
+}

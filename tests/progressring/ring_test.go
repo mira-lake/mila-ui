@@ -21,17 +21,13 @@ func ringScheduled(h *testkit.Harness) bool {
 	return h.Animating() || h.FrameRequested() || h.Timers() > 0
 }
 
-func drainRingPacer(h *testkit.Harness) {
-	if h.Timers() > 0 {
-		h.Advance(40 * time.Millisecond)
-	}
-}
-
 func assertRingSettled(t *testing.T, h *testkit.Harness) {
 	t.Helper()
-	drainRingPacer(h)
+	if ringScheduled(h) {
+		t.Fatalf("expected immediate stop: timers=%d animating=%t requested=%t", h.Timers(), h.Animating(), h.FrameRequested())
+	}
 	snap := bytes.Clone(h.Image().Pix)
-	h.AssertBudget("progressring idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+	h.AssertBudget("progressring idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero, Painted: testkit.Zero}, func() {
 		h.Advance(time.Second)
 	})
 	if ringScheduled(h) || !bytes.Equal(snap, h.Image().Pix) {
@@ -957,7 +953,6 @@ func TestProgressRingUnrelatedUpdatesDoNotRestartActiveInterpolation(t *testing.
 		h.Frame()
 	}
 	// Total elapsed > 200ms (> 180ms segmentDuration); must already be settled!
-	drainRingPacer(h)
 	if ringScheduled(h) {
 		t.Fatal("unrelated color/locale updates restarted active interpolation past its original deadline")
 	}
@@ -1032,4 +1027,88 @@ func BenchmarkProgressRingPaint(b *testing.B) {
 			}
 		})
 	}
+}
+
+func TestProgressRingCenterFollowsPaintTheme(t *testing.T) {
+	mount := func(scope *ui.Signal[*ui.Theme]) *testkit.Harness {
+		return testkit.New(t, func() {
+			ui.Themed(scope).Style(s.Width(64), s.Height(64)).Children(func() {
+				progressring.Ring(progressring.Options{Size: 64, Center: "8", Total: 1, ReduceMotion: true})
+			})
+		}, testkit.WithSize(64, 64))
+	}
+	light := ui.LightTheme()
+	scope := ui.NewSignal(light)
+	h := mount(scope)
+	for _, native := range []*ui.Theme{ui.DarkTheme(), theme.Resolve(theme.AppearanceBlack, false).Native, light} {
+		ref := mount(ui.NewSignal(native))
+		scope.Set(native)
+		h.Frame()
+		if h.Timers() != 0 || h.Animating() {
+			t.Fatal("theme change started an idle animation")
+		}
+		// Apply the scoped ink posted by the painter.
+		h.Frame()
+		got, want := h.Image(), ref.Image()
+		for y := 20; y < 44; y++ {
+			for x := 22; x < 42; x++ {
+				if got.RGBAAt(x, y) != want.RGBAAt(x, y) {
+					t.Fatalf("center at (%d, %d) = %v, want %v from a fresh mount", x, y, got.RGBAAt(x, y), want.RGBAAt(x, y))
+				}
+			}
+		}
+		assertRingSettled(t, h)
+	}
+}
+
+type paintSamples struct {
+	ui.Reader[*theme.Tokens]
+	samples []*theme.Tokens
+}
+
+func (p *paintSamples) Peek() *theme.Tokens {
+	if len(p.samples) == 0 {
+		return p.Reader.Peek()
+	}
+	next := p.samples[0]
+	p.samples = p.samples[1:]
+	return next
+}
+
+func TestProgressRingCenterUsesLastPaintSample(t *testing.T) {
+	// Distinguish the scoped primary text from the native theme's ink.
+	base := *theme.Resolve(theme.AppearanceLight, false)
+	base.Text.Primary = base.Accent.Rose.Mark
+	source := &paintSamples{Reader: ui.NewSignal(&base)}
+	ink := ui.NewSignal(base.Progress.Complete)
+	h := testkit.New(t, func() {
+		theme.WithTokens(source, func() {
+			progressring.Ring(progressring.Options{
+				Size: 64, Center: "8", Total: 1, ColorFunc: ink.Get,
+			}).Drag("ring")
+		})
+	}, testkit.WithSize(180, 80))
+	before := bytes.Clone(h.Image().Pix)
+	h.PressButton(ui.Point{X: 8, Y: 8}, 0, 1)
+	// A drag paints the source and its copy before either can run a Post.
+	// The first sample requires native ink, the second restores the scope.
+	source.samples = []*theme.Tokens{theme.Resolve(theme.AppearanceDark, false), &base}
+	ink.Set(base.Progress.Active)
+	to := ui.Point{X: 100, Y: 8}
+	h.MoveTo(to)
+	if len(source.samples) != 0 || !h.FrameRequested() {
+		t.Fatalf("expected two paint samples and a pending post, remaining=%d requested=%t", len(source.samples), h.FrameRequested())
+	}
+	img := h.Image()
+	for y := 20; y < 44; y++ {
+		start := y*img.Stride + 22*4
+		if !bytes.Equal(before[start:start+20*4], img.Pix[start:start+20*4]) {
+			t.Fatal("the source center changed during paint")
+		}
+	}
+	h.ReleaseButton(to, 0)
+	if !bytes.Equal(before, h.Image().Pix) {
+		t.Fatal("an intermediate theme replaced the final scoped center ink")
+	}
+	assertRingSettled(t, h)
 }

@@ -793,6 +793,7 @@ func buildPopupInternal(
 
 			bindLabelOpt(panel, readLabel, labelDyn)
 			hover.observePanel(panel)
+			var press entryPress
 
 			// Sticky header identity or title/detail header.
 			hasHeaderIdentity := ui.NewMemo(func() bool { return readHeaderID() != nil })
@@ -1101,7 +1102,7 @@ func buildPopupInternal(
 							if sl.keepOpen {
 								item.KeepOpen()
 							}
-							pressedSig := trackItemPressed(item)
+							pressedSig := ui.NewSignal(false).OwnedWrite()
 
 							renderSnap := ui.NewMemoFunc(func() entryRenderSnap {
 								d := curData.Get()
@@ -1118,6 +1119,7 @@ func buildPopupInternal(
 
 							menuEntryContent(c, item, renderSnap, levelTokens, dirReader, pressedSig, reduced, nil)
 
+							click := func() {}
 							if sl.kind == menucore.KindSubmenu && subParts != nil {
 								if root {
 									ui.Watch(func() bool { return item.Focused() && !isDisabled.Get() }, func(on, _ bool) {
@@ -1233,7 +1235,7 @@ func buildPopupInternal(
 									)
 								}, ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 2, EdgeMargin: 12})
 							} else {
-								item.OnClick(func() {
+								click = func() {
 									if env.anchorAvail != nil && !env.anchorAvail() {
 										if env.onAnchorRetired != nil {
 											env.onAnchorRetired()
@@ -1245,8 +1247,9 @@ func buildPopupInternal(
 									}
 									d := curData.Peek()
 									env.dispatchEntry(d.path)
-								})
+								}
 							}
+							press.bind(item, pressedSig, click)
 						})
 					})
 				})

@@ -74,7 +74,13 @@ func (e *editor) copyActions() {
 				}
 			})
 			slot.Children(func() {
-				button.CopyButton(e.message("Copy"), e.content, button.CopyButtonOptions{Style: button.Style{Variant: button.Neutral, Size: button.Small, DisabledFunc: func() bool { return blocked() || orphan.Get() }, ReduceMotion: true}}).Tooltip(hint)
+				button.CopyButton(e.message("Copy"), e.content, button.CopyButtonOptions{
+					RetainFocus: true,
+					Style: button.Style{
+						Variant: button.Neutral, Size: button.Small, ReduceMotion: true,
+						DisabledFunc: func() bool { return blocked() || orphan.Get() },
+					},
+				}).Tooltip(hint)
 			})
 		})
 	})

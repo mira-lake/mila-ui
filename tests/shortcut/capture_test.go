@@ -417,3 +417,62 @@ func TestRecorderModifierPreviewReconcilesDroppedKeyup(t *testing.T) {
 		t.Fatalf("runtime modifier drop did not clear stale Ctrl bit: texts=%q", h.Texts())
 	}
 }
+
+func TestRecorderRequiresMatchingPrimaryPress(t *testing.T) {
+	initial := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+	value := ui.NewSignal(initial)
+	var state shortcut.RecorderState
+	changes := 0
+	h := testkit.New(t, func() {
+		shortcut.Recorder(value, &state, shortcut.RecorderOptions{
+			Label: "Open", Platform: shortcut.PlatformStandard, Clearable: true, ReduceMotion: true,
+			OnChange: func(shortcut.ChangeDetail) { changes++ },
+		})
+	}, testkit.WithSize(480, 160))
+	h.SetLocale("en")
+	trigger, clear := h.MustFind("Open: Control + P").Center(), h.MustFind("Clear shortcut").Center()
+	for _, button := range []int{1, 2} {
+		for _, pair := range [][2]ui.Point{{trigger, clear}, {clear, trigger}, {clear, clear}} {
+			a, b := pair[0], pair[1]
+			h.PressButton(a, 0, 1)
+			h.PressButton(b, button, 1)
+			h.ReleaseButton(b, 0)
+			h.ReleaseButton(b, button)
+			if state.Recording() || changes != 0 || value.Peek() != initial {
+				t.Fatalf("button %d at %v: recording=%v changes=%d value=%v", button, b, state.Recording(), changes, value.Peek())
+			}
+		}
+	}
+	h.ClickAt(clear)
+	if changes != 1 || value.Peek() != (shortcut.Chord{}) {
+		t.Fatalf("clear: changes=%d value=%v", changes, value.Peek())
+	}
+}
+
+func TestRecorderKeepFocusChecksAncestorOnRelease(t *testing.T) {
+	initial := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+	value := ui.NewSignal(initial)
+	disabled := ui.NewSignal(false)
+	var state shortcut.RecorderState
+	h := testkit.New(t, func() {
+		ui.Column().KeepFocus().Disabled(disabled).Children(func() {
+			shortcut.Recorder(value, &state, shortcut.RecorderOptions{
+				Label: "Open", Platform: shortcut.PlatformStandard, Clearable: true, ReduceMotion: true,
+			})
+		})
+	}, testkit.WithSize(480, 160))
+	h.SetLocale("en")
+	clear := h.MustFind("Clear shortcut").Center()
+	h.Press(clear, 0)
+	disabled.Set(true)
+	h.Release(clear)
+	if value.Peek() != initial {
+		t.Fatalf("disabled release changed shortcut to %v", value.Peek())
+	}
+	disabled.Set(false)
+	h.Frame()
+	h.ClickAt(clear)
+	if value.Peek() != (shortcut.Chord{}) {
+		t.Fatalf("clear failed after enabling: %v", value.Peek())
+	}
+}

@@ -21,6 +21,9 @@ var (
 		s.Insets(0),
 		s.ZIndex(10),
 	)
+	disabledProbeStyle = s.Of(
+		s.Position(s.Absolute), s.Size(0, 0), s.Disabled(s.Skew(45, 45)),
+	)
 	passiveProbeStyle = s.Of(
 		s.Position(s.Absolute),
 		s.Insets(0),
@@ -192,10 +195,11 @@ func tryMountPassiveCanvas(target ui.Element, styleAttr s.Attr) (canvas ui.Eleme
 	return canvas, canvas.Valid()
 }
 
-// hostProbe tracks painted ancestor-disabled state and dynamic native
-// ui.Themed(signal) overrides on a host element through one passive child
-// canvas without touching host Draw or DrawOver slots.
+// hostProbe samples disabled state and subtree themes without occupying
+// the host's Draw or DrawOver slots. Overlay owners also need a synchronous
+// disabled check because input can arrive before the next paint.
 type hostProbe struct {
+	sentinel      ui.Element
 	disabled      bool
 	disSig        *ui.Signal[bool]
 	baseTokens    ui.Reader[*theme.Tokens]
@@ -211,7 +215,8 @@ func attachHostProbe(host ui.Element, trackDisabled bool) *hostProbe {
 		alive:         true,
 	}
 	if trackDisabled {
-		p.disSig = ui.NewSignal(false)
+		p.sentinel, _ = tryMountPassiveCanvas(host, disabledProbeStyle)
+		p.disSig = ui.NewSignal(p.SyncDisabled()).OwnedWrite()
 	}
 	if !host.Valid() {
 		return p
@@ -221,44 +226,38 @@ func attachHostProbe(host ui.Element, trackDisabled bool) *hostProbe {
 	if !ok {
 		return p
 	}
+	var pending bool
+	var nextTheme *ui.Theme
 	probeBox.Draw(func(painter *ui.Painter, _ ui.Rect) {
 		if !p.alive {
 			return
 		}
-		var nt *ui.Theme
-		if probeBox.Valid() {
-			probeBox.Children(func() {
-				nt = ui.Untrack(c.Theme)
-			})
-		}
-		baseTok := p.baseTokens.Peek()
-		if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-			if prev := p.overrideTheme.Peek(); prev == nil || *prev != *nt {
-				cp := *nt
-				c.Post(func() {
-					if p.alive {
-						p.overrideTheme.Set(&cp)
-					}
-				})
-			}
-		} else if p.overrideTheme.Peek() != nil {
-			c.Post(func() {
-				if p.alive {
-					p.overrideTheme.Set(nil)
-				}
-			})
-		}
-		if trackDisabled {
-			d := painter.Disabled()
-			if d != p.disabled {
-				p.disabled = d
-				c.Post(func() {
-					if p.alive {
-						p.disSig.Set(d)
-					}
-				})
+		base, native := p.baseTokens.Peek(), painter.Theme()
+		current := p.overrideTheme.Peek()
+		nextTheme = nil
+		if native != nil && (base == nil || base.Native == nil || *native != *base.Native) {
+			if current != nil && *current == *native {
+				nextTheme = current
+			} else {
+				cp := *native
+				nextTheme = &cp
 			}
 		}
+		p.disabled = painter.Disabled()
+		if pending || (nextTheme == current && (!trackDisabled || p.disabled == p.disSig.Peek())) {
+			return
+		}
+		pending = true
+		c.Post(func() {
+			pending = false
+			if !p.alive {
+				return
+			}
+			p.overrideTheme.Set(nextTheme)
+			if trackDisabled {
+				p.disSig.Set(p.disabled)
+			}
+		})
 	})
 	return p
 }
@@ -315,128 +314,61 @@ func snapAnimated(x *ui.Animated, v float32) {
 	}
 }
 
-var releaseObserverStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Insets(0),
-	s.ZIndex(100),
-)
-
-type releaseGuard struct {
-	obsMounted     bool
-	releaseFromPtr bool
-	enabledRelease bool
-	fallbackBlock  bool
+// A disabled ancestor makes the passive child's transform singular even
+// before painting. Reading it leaves the current keyboard focus untouched.
+func disabledNow(sentinel ui.Element, fallback func() bool) bool {
+	if sentinel.Valid() {
+		_, _, ok := sentinel.WindowToLocal(0, 0)
+		return !ok
+	}
+	return fallback != nil && fallback()
 }
 
-// attachReleaseGuard verifies synchronously at pointer release that neither el
-// nor any ancestor is disabled (including under KeepFocus and without false
-// positives on legitimate programmatic focus shifts), scoping any veto strictly
-// to the single pointer-release cycle without touching el.Disabled or clobbering
-// el.ObserveInput.
+func (p *hostProbe) SyncDisabled() bool {
+	return disabledNow(p.sentinel, p.DisabledPeek)
+}
+
+type releaseGuard struct {
+	blocked bool
+}
+
+// Capture can move to another button without canceling the original press.
+// Only veto the corresponding pointer click, leaving keyboard activation and
+// legitimate programmatic focus changes independent.
 func attachReleaseGuard(el ui.Element, knownDisabled func() bool) *releaseGuard {
 	g := &releaseGuard{}
 	if !el.Valid() {
 		return g
 	}
 	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	func() {
-		defer func() { _ = recover() }()
-		el.Children(func() {
-			ui.Box().
-				Style(releaseObserverStyle).
-				AccessHidden(true).
-				DimDisabled(false).
-				ObserveInput(func(ev ui.InputEvent) {
-					if !alive {
-						return
-					}
-					switch ev.Kind {
-					case ui.InputPointerDown:
-						if ev.Button == 0 {
-							g.releaseFromPtr = false
-							g.enabledRelease = false
-							g.fallbackBlock = false
-						}
-					case ui.InputPointerUp:
-						if ev.Button == 0 && !ev.Canceled {
-							g.enabledRelease = true
-						}
-					}
-				})
-			g.obsMounted = true
-		})
-	}()
-
-	var pointerPressed bool
+	sentinel, _ := tryMountPassiveCanvas(el, disabledProbeStyle)
+	var primaryDown bool
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			if ev.Button == 0 {
-				pointerPressed = true
-				g.releaseFromPtr = false
-				g.enabledRelease = false
-				g.fallbackBlock = false
-			}
+			primaryDown = ev.Button == 0
+			g.blocked = false
 		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
+			g.blocked = ev.Button == 0 && (!primaryDown || disabledNow(sentinel, knownDisabled))
+			primaryDown = false
+			if g.blocked {
+				c.Post(func() { g.blocked = false })
 			}
-			wasPressed := pointerPressed
-			pointerPressed = false
-			r := el.LayoutBounds()
-			inBounds := ev.X >= 0 && ev.Y >= 0 && ev.X <= r.W && ev.Y <= r.H
-			if !wasPressed || !inBounds {
-				g.releaseFromPtr = false
-				g.enabledRelease = false
-				g.fallbackBlock = false
-				return
-			}
-			if g.obsMounted {
-				g.releaseFromPtr = true
-			} else if knownDisabled != nil && knownDisabled() {
-				g.fallbackBlock = true
-			}
-			c.Post(func() {
-				if alive {
-					g.releaseFromPtr = false
-					g.enabledRelease = false
-					g.fallbackBlock = false
-				}
-			})
 		case ui.PointerCancel:
-			pointerPressed = false
-			g.releaseFromPtr = false
-			g.enabledRelease = false
-			g.fallbackBlock = false
+			primaryDown, g.blocked = false, false
 		}
 	})
 	el.OnKey(func(ui.KeyEvent) bool {
-		g.releaseFromPtr = false
-		g.enabledRelease = false
-		g.fallbackBlock = false
+		g.blocked = false
 		return false
 	})
 	return g
 }
 
 func (g *releaseGuard) consumeBlocked() bool {
-	if g == nil {
-		return false
-	}
-	if g.releaseFromPtr {
-		ok := g.enabledRelease
-		g.releaseFromPtr = false
-		g.enabledRelease = false
-		return !ok
-	}
-	if g.fallbackBlock {
-		g.fallbackBlock = false
-		return true
-	}
-	return false
+	blocked := g.blocked
+	g.blocked = false
+	return blocked
 }
 
 type combinedDisabledReader struct {
@@ -452,6 +384,6 @@ func (r combinedDisabledReader) Get() bool {
 
 func (r combinedDisabledReader) Peek() bool {
 	syncDis := r.readSync != nil && ui.Untrack(r.readSync)
-	probeDis := r.probe != nil && r.probe.DisabledPeek()
+	probeDis := r.probe != nil && r.probe.SyncDisabled()
 	return syncDis || probeDis
 }

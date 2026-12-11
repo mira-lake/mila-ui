@@ -54,20 +54,34 @@ type Options struct {
 	Ref *ui.Element
 }
 
-type seamState struct {
-	activeWidth  *ui.Signal[float32]
-	dragging     bool
-	dragChanged  bool
-	dragCanceled bool
-	armed        bool
-	startSaved   float32
-	startShown   float32
-	startWinX    float32
-	lastWinX     float32
-	raw          float32
-	seenInView   bool
-	disabled     bool
-	unmounted    bool
+type seamDrag struct {
+	width        *ui.Signal[float32]
+	saved, shown float32
+	start        ui.Point
+	lastDelta    float32
+	preview      float32
+	changed      bool
+}
+
+// Only a preview still owned by this drag can be committed or restored.
+func (d seamDrag) ownsWidth() bool {
+	want := d.saved
+	if d.changed {
+		want = d.preview
+	}
+	got := d.width.Peek()
+	return got == want || math.IsNaN(float64(got)) && math.IsNaN(float64(want))
+}
+
+// The rail moves with the preview. Map both points through the same current
+// transform so moving the rail does not feed back into the drag distance.
+func (d seamDrag) delta(rail ui.Element, at ui.Point) (float32, bool) {
+	x0, _, ok := rail.WindowToLocal(d.start.X, d.start.Y)
+	if !ok {
+		return 0, false
+	}
+	x, _, ok := rail.WindowToLocal(at.X, at.Y)
+	return x - x0, ok
 }
 
 type seamWatchSnapshot struct {
@@ -172,7 +186,7 @@ func Render(opts Options) ui.Reader[bool] {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	hidden := c.WindowHidden()
-	armedSig := ui.NewSignal(false)
+	armedSig := ui.NewSignal(false).OwnedWrite()
 
 	readSpec := opts.Read
 	if readSpec == nil {
@@ -180,10 +194,9 @@ func Render(opts Options) ui.Reader[bool] {
 	}
 	specMemo := ui.NewMemoFunc(readSpec, nil)
 
-	st := &seamState{}
-	var rtl bool
+	var drag seamDrag
+	var rtl, focusVis, seenInView, unmounted bool
 	var handle ui.Element
-	var focusVis bool
 
 	effectiveSign := func(sp Spec) float32 {
 		sign := sp.Sign
@@ -193,20 +206,21 @@ func Render(opts Options) ui.Reader[bool] {
 		return sign
 	}
 
-	rollback := func() {
-		wasDragging := st.dragging
-		prevWidth := st.activeWidth
-		startSaved := st.startSaved
-		st.dragging = false
-		st.dragChanged = false
-		st.armed = false
-		st.activeWidth = nil
-		armedSig.Set(false)
-		if wasDragging && prevWidth != nil {
-			prevWidth.Set(startSaved)
+	endDrag := func() {
+		if drag.width == nil {
+			return
 		}
+		drag = seamDrag{}
+		armedSig.Set(false)
 		if handle.Valid() {
 			handle.Repaint()
+		}
+	}
+	rollback := func() {
+		d := drag
+		endDrag()
+		if d.changed && d.ownsWidth() {
+			d.width.Set(d.saved)
 		}
 	}
 
@@ -286,177 +300,156 @@ func Render(opts Options) ui.Reader[bool] {
 			}).
 			FocusRing(false)
 
+		// Capture can outlive an ancestor becoming disabled, even before paint.
+		sentinel := ui.Box().Style(s.Position(s.Absolute), s.Size(0, 0),
+			s.Disabled(s.Skew(45, 45))).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		available := func(sp Spec) bool {
+			if unmounted || hidden.Peek() || !sp.Visible || sp.Width == nil {
+				return false
+			}
+			_, _, ok := sentinel.WindowToLocal(0, 0)
+			return ok
+		}
+		handle.OnFocus(func(focused bool) {
+			if !focused {
+				rollback()
+			}
+		})
+		handle.OnPressOutside(rollback)
+
 		handle.OnKey(func(ev ui.KeyEvent) bool {
-			if ev.Mods != 0 || st.disabled || st.unmounted || hidden.Peek() {
+			if ev.Mods != 0 || unmounted {
 				return false
 			}
 			sp := specMemo.Peek()
-			if !sp.Visible || sp.Width == nil {
+			if !available(sp) {
+				rollback()
 				return false
 			}
-			if ev.Key == ui.KeyEscape && st.dragging {
+			if drag.width != nil && sp.Width != drag.width {
 				rollback()
-				st.dragCanceled = true
+			}
+			if ev.Key == ui.KeyEscape && drag.width != nil {
+				rollback()
 				return true
 			}
-			sign := effectiveSign(sp)
-			keyStep := c.Theme().Space(2.5)
+			var next float32
 			switch ev.Key {
-			case ui.KeyLeft:
-				next := clampFloat32(sp.Shown-sign*keyStep, sp.DragMin, sp.DragMax)
-				if commitResizeWidth(sp.Width, sp.Shown, next, sp.DragMin, sp.DragMax) && sp.OnCommit != nil {
-					sp.OnCommit(sp.Width.Peek())
+			case ui.KeyLeft, ui.KeyRight:
+				var step float32
+				handle.Children(func() { step = ui.Untrack(c.Theme).Space(2.5) })
+				if ev.Key == ui.KeyLeft {
+					step = -step
 				}
-				return true
-			case ui.KeyRight:
-				next := clampFloat32(sp.Shown+sign*keyStep, sp.DragMin, sp.DragMax)
-				if commitResizeWidth(sp.Width, sp.Shown, next, sp.DragMin, sp.DragMax) && sp.OnCommit != nil {
-					sp.OnCommit(sp.Width.Peek())
-				}
-				return true
+				next = clampFloat32(sp.Shown+effectiveSign(sp)*step, sp.DragMin, sp.DragMax)
 			case ui.KeyHome:
-				if commitResizeWidth(sp.Width, sp.Shown, sp.DragMin, sp.DragMin, sp.DragMax) && sp.OnCommit != nil {
-					sp.OnCommit(sp.Width.Peek())
-				}
-				return true
+				next = sp.DragMin
 			case ui.KeyEnd:
-				if commitResizeWidth(sp.Width, sp.Shown, sp.DragMax, sp.DragMin, sp.DragMax) && sp.OnCommit != nil {
-					sp.OnCommit(sp.Width.Peek())
-				}
-				return true
+				next = sp.DragMax
 			case ui.KeyEnter:
+				endDrag()
 				applyReset(sp)
 				return true
+			default:
+				return false
 			}
-			return false
+			endDrag()
+			if commitResizeWidth(sp.Width, sp.Shown, next, sp.DragMin, sp.DragMax) && sp.OnCommit != nil {
+				sp.OnCommit(sp.Width.Peek())
+			}
+			return true
 		})
 
 		handle.OnPointer(func(ev ui.PointerEvent) {
-			if st.unmounted {
+			if unmounted {
 				return
 			}
 			switch ev.Kind {
 			case ui.PointerPress:
-				if ev.Button != 0 || st.disabled || hidden.Peek() {
+				rollback()
+				if ev.Button != 0 {
 					return
 				}
 				sp := specMemo.Peek()
-				if !sp.Visible || sp.Width == nil {
+				if !available(sp) {
 					return
 				}
 				if ev.Clicks == 2 {
-					rollback()
-					st.dragCanceled = false
 					applyReset(sp)
 					return
 				}
-				st.dragCanceled = false
-				st.dragging = true
-				st.dragChanged = false
-				st.armed = false
-				st.activeWidth = sp.Width
-				st.startSaved = sp.Width.Peek()
-				st.startShown = sp.Shown
-				st.startWinX = ev.Window.X
-				st.lastWinX = ev.Window.X
-				st.raw = sp.Shown
-				armedSig.Set(false)
+				drag = seamDrag{width: sp.Width, saved: sp.Width.Peek(), shown: sp.Shown, start: ev.Window}
 				handle.Repaint()
-			case ui.PointerMove:
-				if !st.dragging || st.dragCanceled || st.disabled || hidden.Peek() {
-					return
-				}
-				sp := specMemo.Peek()
-				if !sp.Visible || sp.Width == nil || sp.Width != st.activeWidth {
-					rollback()
-					st.dragCanceled = true
-					return
-				}
-				if ev.Window.X != st.lastWinX {
-					st.lastWinX = ev.Window.X
-					sign := effectiveSign(sp)
-					st.raw = st.startShown + sign*(ev.Window.X-st.startWinX)
-					next := clampFloat32(st.raw, sp.DragMin, sp.DragMax)
-					if commitResizeWidth(sp.Width, sp.Shown, next, sp.DragMin, sp.DragMax) {
-						st.dragChanged = true
-					}
-					nextArmed := sp.DragCollapse && sp.OnCollapse != nil &&
-						collapseArmedForDrag(st.raw, st.startShown, sp.CollapseThreshold)
-					if st.armed != nextArmed {
-						st.armed = nextArmed
-						armedSig.Set(nextArmed)
-						handle.Repaint()
-					}
-				}
-			case ui.PointerRelease:
-				if st.dragCanceled {
-					st.dragCanceled = false
-					return
-				}
-				if !st.dragging {
-					return
-				}
-				sp := specMemo.Peek()
-				if st.disabled || hidden.Peek() || !sp.Visible || sp.Width == nil || sp.Width != st.activeWidth {
-					rollback()
-					return
-				}
-				wasDragging := st.dragging
-				dragChanged := st.dragChanged
-				shouldCollapse := st.armed && sp.DragCollapse && sp.OnCollapse != nil
-				restore := st.startSaved
-				startShown := st.startShown
-				widthSig := st.activeWidth
-				st.dragging = false
-				st.dragChanged = false
-				st.armed = false
-				st.activeWidth = nil
-				armedSig.Set(false)
-				handle.Repaint()
-				if shouldCollapse {
-					widthSig.Set(restore)
-					sp.OnCollapse()
-				} else if wasDragging && dragChanged {
-					effectiveStart := restore
-					if sanitizePositive(effectiveStart) == 0 {
-						effectiveStart = startShown
-					}
-					if widthSig.Peek() == effectiveStart {
-						widthSig.Set(restore)
-					} else if sp.OnCommit != nil {
-						sp.OnCommit(widthSig.Peek())
-					}
-				}
 			case ui.PointerCancel:
 				rollback()
-				st.dragCanceled = false
+			case ui.PointerMove, ui.PointerRelease:
+				if drag.width == nil {
+					return
+				}
+				sp := specMemo.Peek()
+				if ev.Button != 0 || !available(sp) || sp.Width != drag.width || !drag.ownsWidth() {
+					rollback()
+					return
+				}
+				if ev.Kind == ui.PointerMove {
+					dx, ok := drag.delta(rail, ev.Window)
+					if !ok {
+						rollback()
+						return
+					}
+					if dx == drag.lastDelta {
+						return
+					}
+					drag.lastDelta = dx
+					raw := drag.shown + effectiveSign(sp)*dx
+					next := clampFloat32(raw, sp.DragMin, sp.DragMax)
+					if commitResizeWidth(sp.Width, sp.Shown, next, sp.DragMin, sp.DragMax) {
+						drag.changed = true
+						drag.preview = next
+					}
+					armed := sp.DragCollapse && sp.OnCollapse != nil &&
+						collapseArmedForDrag(raw, drag.shown, sp.CollapseThreshold)
+					if armed != armedSig.Peek() {
+						armedSig.Set(armed)
+						handle.Repaint()
+					}
+					return
+				}
+				if armedSig.Peek() && sp.DragCollapse && sp.OnCollapse != nil {
+					rollback()
+					sp.OnCollapse()
+					return
+				}
+				d := drag
+				endDrag()
+				if d.changed {
+					effectiveStart := d.saved
+					if sanitizePositive(effectiveStart) == 0 {
+						effectiveStart = d.shown
+					}
+					if d.preview == effectiveStart {
+						d.width.Set(d.saved)
+					} else if sp.OnCommit != nil {
+						sp.OnCommit(d.preview)
+					}
+				}
 			}
 		})
 
+		var cancelPending bool
 		handle.Draw(func(p *ui.Painter, r ui.Rect) {
 			if r.W <= 0 || r.H <= 0 {
 				return
 			}
 			disabled := p.Disabled()
-			if disabled {
-				st.disabled = true
-				if st.dragging {
-					prevWidth := st.activeWidth
-					startSaved := st.startSaved
-					st.dragging = false
-					st.dragChanged = false
-					st.armed = false
-					st.dragCanceled = true
-					st.activeWidth = nil
-					c.Post(func() {
-						armedSig.Set(false)
-						if prevWidth != nil {
-							prevWidth.Set(startSaved)
-						}
-					})
-				}
-			} else {
-				st.disabled = false
+			if disabled && drag.width != nil && !cancelPending {
+				cancelPending = true
+				c.Post(func() {
+					cancelPending = false
+					if !unmounted && drag.width != nil && !available(specMemo.Peek()) {
+						rollback()
+					}
+				})
 			}
 
 			sp := specMemo.Peek()
@@ -464,8 +457,8 @@ func Render(opts Options) ui.Reader[bool] {
 				return
 			}
 			tok := tokens.Peek()
-			if tok == nil {
-				tok = theme.Resolve(theme.AppearanceLight, false)
+			if native := p.Theme(); tok == nil || tok.Native == nil || native != nil && *native != *tok.Native {
+				tok = theme.TokensPtrFor(native)
 			}
 			cx := r.X + (r.W-1)/2
 			hairlineCol := SeamColor(*tok)
@@ -475,16 +468,19 @@ func Render(opts Options) ui.Reader[bool] {
 			}
 
 			accentCol := sp.HoverColor
+			if accentCol.Themed() {
+				accentCol = p.Theme().Resolve(accentCol)
+			}
 			if accentCol.A == 0 {
 				accentCol = HoverColor(*tok)
 			}
 			lineW := float32(1)
 			col := hairlineCol
 			switch {
-			case st.armed:
+			case armedSig.Peek():
 				col = tok.Status.Warning.Fill
 				lineW = seamDragHighlightW
-			case st.dragging:
+			case drag.width != nil:
 				col = accentCol
 				lineW = seamDragHighlightW
 			case p.Hovered():
@@ -542,12 +538,11 @@ func Render(opts Options) ui.Reader[bool] {
 		}
 	}, func(next, _ seamWatchSnapshot) {
 		if next.inView {
-			st.seenInView = true
+			seenInView = true
 		}
-		lostView := st.seenInView && !next.inView
-		if st.dragging && (!next.visible || next.width == nil || next.width != st.activeWidth || next.hidden || lostView) {
+		lostView := seenInView && !next.inView
+		if drag.width != nil && (!next.visible || next.width != drag.width || next.hidden || lostView) {
 			rollback()
-			st.dragCanceled = true
 		}
 		if watchInit && handle.Valid() {
 			handle.Repaint()
@@ -556,7 +551,7 @@ func Render(opts Options) ui.Reader[bool] {
 	})
 
 	ui.OnCleanup(func() {
-		st.unmounted = true
+		unmounted = true
 		rollback()
 	})
 

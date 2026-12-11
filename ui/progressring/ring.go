@@ -371,21 +371,17 @@ func Ring(o Options) ui.Element {
 	}
 
 	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
-	effectiveTextColor := func() s.Color {
-		if nt := overrideTheme.Get(); nt != nil {
-			return theme.TokensPtrFor(nt).Text.Primary
-		}
-		return tokens.Get().Text.Primary
-	}
-
 	hasCenter := diameter >= 22 && (o.Center != "" || o.CenterFunc != nil)
-	var inView ui.Reader[bool]
+	var center centerTheme
+	inView := box.InView(ui.InViewOptions{})
 	if hasCenter {
-		inView = box.InView(ui.InViewOptions{})
+		center.override = ui.NewSignal(s.Color{})
+		center.post = c.Post
 	}
+	ui.OnCleanup(func() {
+		alive = false
+		center.post = nil
+	})
 
 	var canvas ui.Element
 	box.Children(func() {
@@ -435,7 +431,7 @@ func Ring(o Options) ui.Element {
 			numOpts := motion.NumericOptions{
 				Animation: &centerAnimation,
 				ReduceMotionFunc: func() bool {
-					return reduced.Get() || !inView.Get() || !winActive.Get() || winHidden.Get()
+					return !inView.Get() || !winActive.Get() || winHidden.Get() || reduced.Get()
 				},
 			}
 			var num ui.Element
@@ -455,13 +451,57 @@ func Ring(o Options) ui.Element {
 			num.Style(
 				s.FontSize(fontSize),
 				s.FontWeight(s.Semibold),
-				s.TextColor(effectiveTextColor),
+				s.TextColor(func() s.Color {
+					if ink := center.override.Get(); ink.IsSet() {
+						return ink
+					}
+					return tokens.Get().Text.Primary
+				}),
 				s.SingleLine(true),
 			).AccessHidden(true)
 		}
 	})
 
 	paintutil.RepaintOnWindowState(canvas)
+
+	// A clipped or hidden canvas may not receive Draw at all.
+	var cancelFrame func()
+	var pendingFPS float32
+	stopFrame := func() {
+		if cancelFrame != nil {
+			cancelFrame()
+			cancelFrame = nil
+		}
+	}
+	ui.OnCleanup(stopFrame)
+	ui.Watch(func() bool {
+		return inView.Get() && winActive.Get() && !winHidden.Get()
+	}, func(visible, _ bool) {
+		if !visible {
+			stopFrame()
+		}
+	})
+	repaint := func() {
+		cancelFrame = nil
+		if alive && canvas.Valid() {
+			canvas.Repaint()
+		}
+	}
+	requestFrame := func(p *ui.Painter, pace motion.FramePace) {
+		fps := pace.EffectiveFPS(p.Accelerated())
+		if cancelFrame != nil && pendingFPS == fps {
+			return
+		}
+		stopFrame()
+		if fps <= 0 {
+			p.AnimationFrame()
+			return
+		}
+		pendingFPS = fps
+		// Keep extreme rates in range before converting to nanoseconds.
+		delay := time.Duration(min(float64(1<<62), float64(time.Second)/float64(fps)))
+		cancelFrame = c.After(max(time.Millisecond, delay), repaint)
+	}
 
 	type ringSnapshot struct {
 		total       int
@@ -559,7 +599,8 @@ func Ring(o Options) ui.Element {
 		st.disabled = disabled
 
 		clip := p.Visible()
-		if !paintutil.VisibleOverlap(r, clip) {
+		if !alive || !paintutil.VisibleOverlap(r, clip) {
+			stopFrame()
 			return
 		}
 
@@ -567,6 +608,7 @@ func Ring(o Options) ui.Element {
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
 		radius := (side - stroke) / 2
 		if radius <= 0 {
+			stopFrame()
 			return
 		}
 
@@ -605,21 +647,10 @@ func Ring(o Options) ui.Element {
 		nt := p.Theme()
 		tok := resolvePaintTokens(baseTok, nt)
 		if hasCenter {
-			if tok != baseTok && nt != nil {
-				if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
-					cp := *nt
-					c.Post(func() {
-						if alive {
-							overrideTheme.Set(&cp)
-						}
-					})
-				}
-			} else if overrideTheme.Peek() != nil {
-				c.Post(func() {
-					if alive {
-						overrideTheme.Set(nil)
-					}
-				})
+			if tok != baseTok {
+				center.sample(tok.Text.Primary)
+			} else {
+				center.sample(s.Color{})
 			}
 		}
 
@@ -660,10 +691,12 @@ func Ring(o Options) ui.Element {
 
 		if !isReduced && paintActive && (transitioning || breathing) {
 			if transitioning {
-				motion.RequestFrame(p, interactivePace.Peek())
+				requestFrame(p, interactivePace.Peek())
 			} else {
-				motion.RequestFrame(p, ambientPace.Peek())
+				requestFrame(p, ambientPace.Peek())
 			}
+		} else {
+			stopFrame()
 		}
 
 		arcColor := func(level float32) s.Color {

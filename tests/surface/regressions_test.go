@@ -667,3 +667,105 @@ func TestPanelHeaderButtonsBlockPreFrameAncestorDisableRelease(t *testing.T) {
 		})
 	}
 }
+
+func TestPanelHeaderRequiresMatchingPrimaryPress(t *testing.T) {
+	actions := 0
+	h := testkit.New(t, func() {
+		surface.PanelHeader(surface.PanelHeaderOptions{
+			Title: "Details", OnExpand: func() { actions++ }, OnClose: func() { actions++ },
+		})
+	}, testkit.WithSize(420, 180))
+	h.SetLocale("en")
+	a, b := h.MustFind("Expand panel").Center(), h.MustFind("Close panel").Center()
+	for _, button := range []int{1, 2} {
+		for _, start := range []ui.Point{a, b} {
+			h.PressButton(start, 0, 1)
+			h.PressButton(b, button, 1)
+			h.ReleaseButton(b, 0)
+			h.ReleaseButton(b, button)
+			if actions != 0 {
+				t.Fatalf("button %d at %v fired %d actions", button, start, actions)
+			}
+		}
+	}
+	h.ClickAt(b)
+	if actions != 1 {
+		t.Fatalf("primary click: %d actions", actions)
+	}
+}
+
+func TestDialogAncestorDisabledAtDismissal(t *testing.T) {
+	for _, action := range []string{"close", "escape"} {
+		t.Run(action, func(t *testing.T) {
+			open, disabled := ui.NewSignal(true), ui.NewSignal(false)
+			dismisses := 0
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill)).Disabled(disabled).Children(func() {
+					surface.Dialog(open, surface.DialogOptions{
+						Title: "Details", OnDismiss: func() { dismisses++ },
+					}, func() { ui.Button("Inside").AutoFocus() }, nil, nil)
+				})
+			}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			closeAt := h.MustFind("Close dialog").Center()
+			if action == "close" {
+				h.Press(closeAt, 0)
+			}
+			disabled.Set(true)
+			if action == "close" {
+				h.Release(closeAt)
+			} else {
+				h.Key(0, ui.KeyEscape)
+			}
+			h.Frame()
+			if !open.Peek() || dismisses != 0 || h.HasText("Inside") {
+				t.Fatalf("disabled: open=%v dismisses=%d visible=%v", open.Peek(), dismisses, h.HasText("Inside"))
+			}
+			disabled.Set(false)
+			h.Frame()
+			h.Frame()
+			if !h.Focused("Inside") {
+				t.Fatal("dialog did not resume")
+			}
+			if action == "close" {
+				h.MustClick("Close dialog")
+			} else {
+				h.Key(0, ui.KeyEscape)
+			}
+			if open.Peek() || dismisses != 1 {
+				t.Fatalf("enabled: open=%v dismisses=%d", open.Peek(), dismisses)
+			}
+		})
+	}
+}
+
+func TestDialogChecksOwnerBeforeChildHandlesEscape(t *testing.T) {
+	open, disabled := ui.NewSignal(true), ui.NewSignal(false)
+	dismisses := 0
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill)).Disabled(disabled).Children(func() {
+			surface.Dialog(open, surface.DialogOptions{
+				Title: "Details", OnDismiss: func() { dismisses++ },
+			}, func() {
+				ui.Button("Inside").AutoFocus().OnKey(func(k ui.KeyEvent) bool {
+					if k.Key == ui.KeyEscape {
+						disabled.Set(false)
+					}
+					return false
+				})
+			}, nil, nil)
+		})
+	}, testkit.WithSize(640, 480))
+	disabled.Set(true)
+	h.Key(0, ui.KeyEscape)
+	if !open.Peek() || dismisses != 0 {
+		t.Fatalf("disabled at capture: open=%v dismisses=%d", open.Peek(), dismisses)
+	}
+	disabled.Set(false)
+	h.Frame()
+	h.Frame()
+	h.Key(0, ui.KeyEscape)
+	if open.Peek() || dismisses != 1 {
+		t.Fatalf("enabled: open=%v dismisses=%d", open.Peek(), dismisses)
+	}
+}

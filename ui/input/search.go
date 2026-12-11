@@ -44,7 +44,8 @@ type SearchOptions struct {
 	ReduceMotionFunc       func() bool
 	MaxLength              int
 	MaxLengthFunc          func() int
-	// ValueFunc optionally swaps the bound *ui.Signal[string] reactively while mounted.
+	// ValueFunc selects the text signal as in [Options]. A source
+	// notification in the same batch discards a TextKey.SetText rewrite.
 	ValueFunc func() *ui.Signal[string]
 	// OnClear runs after the inline clear control or Escape resets a non-empty query.
 	OnClear func()

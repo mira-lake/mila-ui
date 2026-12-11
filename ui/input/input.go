@@ -58,7 +58,10 @@ type Options struct {
 	// It never reads a stored credential or changes the current text.
 	Reveal     *ui.Signal[bool]
 	RevealFunc func() *ui.Signal[bool]
-	// ValueFunc optionally swaps the bound *ui.Signal[string] reactively while mounted.
+	// ValueFunc selects the text signal while mounted. Returning nil uses
+	// a local draft. A source notification in the same batch as a
+	// TextKey.SetText rewrite discards that rewrite, even if the signal
+	// is unchanged. An upstream memo can suppress equal notifications.
 	ValueFunc     func() *ui.Signal[string]
 	MaxLength     int
 	MaxLengthFunc func() int
@@ -194,20 +197,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	fallback := ui.NewSignal("")
-	var readOrigValue func() *ui.Signal[string]
-	if o.ValueFunc != nil {
-		m := ui.NewMemo(o.ValueFunc)
-		readOrigValue = m.Get
-	} else {
-		readOrigValue = func() *ui.Signal[string] { return value }
-	}
-	readValue := func() *ui.Signal[string] {
-		if sig := readOrigValue(); sig != nil {
-			return sig
-		}
-		return fallback
-	}
+	readValue, source := editorValueReaders(value, o.ValueFunc)
 
 	var readReveal func() *ui.Signal[bool]
 	if o.RevealFunc != nil {
@@ -496,10 +486,10 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 	buildEditor := func() *ui.TextInputElement {
 		var ed *ui.TextInputElement
 		mountIn := func() {
-			if o.ValueFunc != nil {
+			if source != nil {
 				ownerBox := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center)).DimDisabled(false)
 				ownerBox.Children(func() {
-					ed = bindSwappableEditor(fallback, readOrigValue, readValue, ownerBox, ownerGenSig, &alive)
+					ed = bindSwappableEditor(source, ownerBox, ownerGenSig, &alive)
 				})
 			} else {
 				ed = ui.TextInputBase(ui.Untrack(readValue))

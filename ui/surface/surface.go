@@ -289,13 +289,19 @@ func ownedDialog(
 		}
 	}
 
+	var disabledAtInput bool
 	requestDismiss := func() {
 		if !alive {
 			return
 		}
-		if disReader.Peek() {
-			// Temporary hide when host is disabled: preserve host open and fire 0 OnDismiss.
-			setPresent(false)
+		if disabled := disReader.Peek(); disabled || disabledAtInput {
+			// A descendant may have re-enabled the owner during this event.
+			// Refuse that dismissal and reconcile with the live owner.
+			if disabled && probe.SyncDisabled() {
+				// Publish the suspension even if the owner recovers before paint.
+				probe.disSig.Set(true)
+			}
+			setPresent(open.Peek() && !disabled)
 			return
 		}
 		if !open.Peek() {
@@ -332,6 +338,16 @@ func ownedDialog(
 	})
 
 	ui.DialogBase(present, func(back, panel ui.Element) {
+		disabledAtInput = false
+		back.ObserveInput(func(ev ui.InputEvent) {
+			switch ev.Kind {
+			case ui.InputKeyDown, ui.InputKeyUp, ui.InputPointerDown, ui.InputPointerUp:
+				disabledAtInput = disReader.Peek()
+				if disabledAtInput {
+					c.Post(func() { disabledAtInput = false })
+				}
+			}
+		})
 		back.Direction(dirReader.Peek())
 		ui.Watch(dirReader.Get, func(next, _ ui.Direction) {
 			if back.Valid() {

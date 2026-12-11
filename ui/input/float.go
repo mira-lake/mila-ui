@@ -104,7 +104,8 @@ type FloatOptions struct {
 	// It affects presentation only and never alters the bound string.
 	Reveal     *ui.Signal[bool]
 	RevealFunc func() *ui.Signal[bool]
-	// ValueFunc optionally swaps the bound *ui.Signal[string] reactively while mounted.
+	// ValueFunc selects the text signal as in [Options]. A source
+	// notification in the same batch discards a TextKey.SetText rewrite.
 	ValueFunc        func() *ui.Signal[string]
 	MaxLength        int
 	MaxLengthFunc    func() int
@@ -147,20 +148,7 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	fallback := ui.NewSignal("")
-	var readOrigValue func() *ui.Signal[string]
-	if o.ValueFunc != nil {
-		m := ui.NewMemo(o.ValueFunc)
-		readOrigValue = m.Get
-	} else {
-		readOrigValue = func() *ui.Signal[string] { return value }
-	}
-	readValue := func() *ui.Signal[string] {
-		if sig := readOrigValue(); sig != nil {
-			return sig
-		}
-		return fallback
-	}
+	readValue, source := editorValueReaders(value, o.ValueFunc)
 
 	var readReveal func() *ui.Signal[bool]
 	if o.RevealFunc != nil {
@@ -672,10 +660,10 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 
 		buildEditor := func() *ui.TextInputElement {
 			var ed *ui.TextInputElement
-			if o.ValueFunc != nil {
+			if source != nil {
 				ownerBox := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
 				ownerBox.Children(func() {
-					ed = bindSwappableEditor(fallback, readOrigValue, readValue, ownerBox, ownerGenSig, &alive)
+					ed = bindSwappableEditor(source, ownerBox, ownerGenSig, &alive)
 				})
 			} else {
 				ed = ui.TextInputBase(ui.Untrack(readValue))
@@ -1049,7 +1037,7 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 		motionInit := false
 		lastFloatTarget := initFloat
 		lastFocusTarget := float32(0)
-		lastOwner := ui.Untrack(readOrigValue)
+		lastOwner := ui.Untrack(readValue)
 		ui.Watch(func() floatMotionTarget {
 			tf := float32(0)
 			if floatingMemo.Get() {
@@ -1059,7 +1047,7 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 			if focusedMemo.Get() {
 				tfoc = 1
 			}
-			orig := readOrigValue()
+			orig := readValue()
 			inst := reduceReader.Get() || winHidden.Get() || !winActive.Get() ||
 				!inView.Get() || disabledMemo.Get()
 			return floatMotionTarget{

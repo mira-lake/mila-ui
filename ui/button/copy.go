@@ -18,6 +18,9 @@ type CopyButtonOptions struct {
 	Style            Style
 	FeedbackDuration time.Duration
 	ExpandLabel      bool
+	// RetainFocus keeps pointer focus on the button while copying. A
+	// clipboard receipt never requests focus back from another control.
+	RetainFocus bool
 	// OnCopied optionally runs once after the platform confirms a write succeeded.
 	OnCopied func(string)
 }
@@ -28,24 +31,14 @@ type CopyButtonOptions struct {
 // receipt. The returned element is for layout and focus, not OnClick.
 func CopyButton[S1, S2 ui.StringValue](label S1, content S2, o CopyButtonOptions) ui.Element {
 	c := ui.Current()
-	tokens := theme.TokensOf()
 	readLabel, labelDyn, initLabel := stringSource(label)
 	readContent, contentDyn, _ := stringSource(content)
 	style := o.Style
 	sr := resolveStyleReaders(style)
 
 	b := ui.ButtonBase()
-	styleButtonInternal(b, style, styleInternalOpts{
-		applySize:        true,
-		skipDisabled:     true,
-		skipBusyControl:  true,
-		skipReleaseGuard: true,
-	})
-	b.Style(s.AlignSelf(s.Start))
-	bindTextLabel(b, readLabel, labelDyn, initLabel)
-
-	probe := attachDisabledProbe(b, true, sr.disabled, nil)
-	tokens = probe.Tokens()
+	probe := attachDisabledProbe(b, o.ExpandLabel, nil, nil)
+	tokens := probe.Tokens()
 	releaseBlocked := attachSelfReleaseGuard(b, probe)
 
 	duration := o.FeedbackDuration
@@ -66,30 +59,67 @@ func CopyButton[S1, S2 ui.StringValue](label S1, content S2, o CopyButtonOptions
 			// Normalize func() string through a Memo so constant-returning
 			// closures do not trigger StaticEffects inside clipboard.Bind's
 			// Watch while reactive closures still retire receipts live.
-			srcReader = ui.NewMemo(readContent)
+			srcReader = ui.NewMemoFunc(readContent, nil)
 		}
 	}
 
+	// Invalidate on dependency changes even when a handler restores
+	// the original value before reactive effects run.
+	if srcReader != nil {
+		ui.WatchFunc(srcReader.Get, func(_, _ string) { probe.pressEpoch++ }, nil)
+	}
+
 	var disReader ui.Reader[bool]
-	if sr.disStatic || sr.disDyn || sr.busyStatic || sr.busyDyn {
-		disReader = boolReaderFunc{
-			get:  func() bool { return sr.disabled() || sr.busy() },
-			peek: func() bool { return ui.Untrack(sr.disabled) || ui.Untrack(sr.busy) },
-		}
+	if sr.disStatic || sr.disDyn {
+		disReader = ui.NewMemoFunc(sr.disabled, nil)
+		sr.disabled = disReader.Get
+	}
+	if sr.busyDyn {
+		sr.busy = ui.NewMemoFunc(sr.busy, nil).Get
+	}
+	locked := func() bool { return sr.disabled() || sr.busy() }
+	if sr.disDyn || sr.busyDyn {
+		ui.WatchFunc(locked, func(_, _ bool) { probe.pressEpoch++ }, nil)
 	}
 
 	status := clipboard.Bind(b, func() string { return ui.Untrack(readContent) }, clipboard.Options[string]{
 		Source:   srcReader,
 		Duration: duration,
 		Disabled: disReader,
+		Busy:     sr.busy,
 		Allow: func() bool {
-			return !probe.Peek() && !releaseBlocked()
+			return !releaseBlocked()
 		},
 		OnCopied: o.OnCopied,
 	})
-	if sr.busyStatic || sr.busyDyn {
-		b.Busy(func() bool { return status.Get() == clipboard.Pending || sr.busy() })
-	}
+	// Dismiss transient pointer focus unless the host keeps it for a retry.
+	ui.Watch(status.Get, func(next, _ clipboard.Status) {
+		if next == clipboard.Pending {
+			probe.pressEpoch++
+			if !o.RetainFocus && b.Focused() && !b.FocusVisible() {
+				blurElement(b)
+			}
+		}
+	})
+
+	unavailable := ui.NewMemo(func() bool { return status.Get() == clipboard.Pending || locked() })
+	styleButtonInternal(b, style, styleInternalOpts{
+		applySize:        true,
+		skipDisabled:     true,
+		skipBusyControl:  true,
+		skipReleaseGuard: true,
+		overrideFace: func(tok *theme.Tokens, variant Variant, _, _, _ bool) (s.Attr, bool) {
+			if !unavailable.Get() {
+				return s.Attr{}, false
+			}
+			eff := style
+			eff.Variant = variant
+			bg, ink, edge := resolveActionFace(*tok, eff, true, false, false)
+			return s.Of(s.Background(bg), s.TextColor(ink), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(edge), s.Scale(1)), true
+		},
+	})
+	b.Style(s.AlignSelf(s.Start))
+	bindTextLabel(b, readLabel, labelDyn, initLabel)
 
 	shownMemo := ui.NewMemo(func() string {
 		loc := i18n.ResolveLocaleIn(c)
@@ -127,10 +157,8 @@ func CopyButton[S1, S2 ui.StringValue](label S1, content S2, o CopyButtonOptions
 			}
 		}
 		maxWidth := func() float32 { return widthsMemo.Get()[3] }
-		unavailable := func() bool {
-			return status.Get() == clipboard.Pending || sr.disabled() || sr.busy() || probe.Get()
-		}
-		mountExpandingButton(c, b, tokens, style, shownMemo.Get, shownWidth, maxWidth, unavailable, func() {
+		disabled := func() bool { return unavailable.Get() || probe.Get() }
+		mountExpandingButton(c, b, tokens, style, shownMemo.Get, shownWidth, maxWidth, disabled, func() {
 			copyButtonIcon(status, style, sr.reduced)
 		})
 	} else {

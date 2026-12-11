@@ -356,109 +356,126 @@ func checkFocusedEnabled(focused ui.Element, probe *disabledProbe) bool {
 	return focused.Valid() && ui.Untrack(focused.Focused)
 }
 
-// bindSwappableEditor mounts one stable *ui.TextInputElement backed by a
-// ui.TextBuffer synchronized to readOrigValue. Caller-attached Disabled,
-// OnChange, OnSubmit, OnTextKey, LabelledBy, and Ref bindings remain attached
-// to the returned element across ValueFunc owner swaps. Switching owners blurs
-// the editor via ownerBox.IgnoreInput (leaving caller-owned ed.Disabled intact)
-// and resets the buffer unconditionally so prior undo/redo history and IME
-// composition can never leak into the new owner signal.
+// Each publication of the selector or its current text gets a distinct
+// snapshot, even when the final signal and text are unchanged. Only the
+// signal determines whether to reset the editor's selection and focus.
+type editorSource struct {
+	sig   *ui.Signal[string]
+	val   string
+	local bool
+}
+
+func editorValueReaders(value *ui.Signal[string], read func() *ui.Signal[string]) (func() *ui.Signal[string], *ui.Memo[*editorSource]) {
+	if read == nil {
+		if value == nil {
+			value = ui.NewSignal("")
+		}
+		return func() *ui.Signal[string] { return value }, nil
+	}
+
+	fallback := ui.NewSignal("")
+	// Keep the selector independent of typing and forward equal results
+	// when one of its dependencies publishes.
+	selected := ui.NewMemoFunc(read, nil)
+	source := ui.NewMemo(func() *editorSource {
+		sig := selected.Get()
+		if sig == nil {
+			sig = fallback
+		}
+		return &editorSource{sig: sig, val: sig.Get(), local: sig == fallback}
+	})
+	// The editor and its surrounding controls observe the same snapshot.
+	return func() *ui.Signal[string] { return source.Get().sig }, source
+}
+
+// bindSwappableEditor keeps the native editor and caller bindings mounted
+// across source changes. Replacing the buffer clears native undo history.
 func bindSwappableEditor(
-	fallback *ui.Signal[string],
-	readOrigValue func() *ui.Signal[string],
-	readValue func() *ui.Signal[string],
+	source *ui.Memo[*editorSource],
 	ownerBox ui.Element,
 	ownerGenSig *ui.Signal[uint64],
 	alive *bool,
 ) *ui.TextInputElement {
-	curOwner := ui.Untrack(readOrigValue)
-	initSig := fallback
-	if curOwner != nil {
-		initSig = curOwner
-	}
-	buf := ui.NewTextBuffer(initSig.Peek())
+	initial := ui.Untrack(source.Get)
+	curSig := initial.sig
+	buf := ui.NewTextBuffer(initial.val)
 	lastBufVer := buf.Version()
 	ed := ui.TextInputBufferBase(buf)
 
-	// Register our sync OnChange FIRST so user edits (typing, paste, cut, undo,
-	// redo, ReplaceText) update the active external signal before any caller
-	// OnChange attached to the returned editor runs.
-	ed.Element.OnChange(func() {
-		if !*alive {
-			return
-		}
+	replace := func(text string) {
+		buf.Set(text)
 		lastBufVer = buf.Version()
-		sig := ui.Untrack(readValue)
-		if sig == nil {
-			return
+	}
+	publish := func(ver uint64) {
+		lastBufVer = ver
+		if txt := buf.String(); txt != curSig.Peek() {
+			curSig.Set(txt)
 		}
-		txt := buf.String()
-		if sig.Peek() != txt {
-			sig.Set(txt)
-		}
-	})
+	}
 
-	// Mirror TextKey.SetText writes (which mutate buf directly without OnChange)
-	// back to the active external signal.
-	ui.Watch(buf.Edits, func(ver, _ uint64) {
+	// Native changes identify their owner synchronously, before caller
+	// OnChange handlers run. A same-signal notification is harmless here.
+	ed.Element.OnChange(func() {
+		ver := buf.Version()
 		if !*alive || ver == lastBufVer {
 			return
 		}
-		lastBufVer = ver
-		sig := ui.Untrack(readValue)
-		if sig == nil {
+		if ui.Untrack(source.Get).sig != curSig {
+			replace(curSig.Peek())
 			return
 		}
-		txt := buf.String()
-		if sig.Peek() != txt {
-			sig.Set(txt)
-		}
+		publish(ver)
 	})
 
-	type valSyncSnap struct {
-		orig *ui.Signal[string]
-		val  string
+	// TextKey.SetText writes the buffer without OnChange. Observe the
+	// publication and buffer version together so a change of source cannot
+	// be acknowledged ahead of an edit from the very same batch.
+	type snapshot struct {
+		src *editorSource
+		ver uint64
 	}
-	syncInit := false
-	ui.Watch(func() valSyncSnap {
-		orig := readOrigValue()
-		sig := fallback
-		if orig != nil {
-			sig = orig
-		}
-		return valSyncSnap{orig: orig, val: sig.Get()}
-	}, func(next, _ valSyncSnap) {
-		if !*alive {
+	ui.Watch(func() snapshot {
+		return snapshot{src: source.Get(), ver: buf.Edits()}
+	}, func(next, prev snapshot) {
+		if !*alive || prev.src == nil {
 			return
 		}
-		if !syncInit {
-			syncInit = true
-			return
-		}
-		if next.orig != curOwner {
-			curOwner = next.orig
-			if next.orig == nil {
-				fallback.Set("")
-				next.val = ""
-			}
-			// Blur the stable editor without touching caller-owned ed.Disabled.
+		if next.src.sig != curSig {
+			// Blur first: SetTextSelection commits a live composition. Keep
+			// the old binding during any reentrant focus-loss callbacks.
 			if ownerBox.Valid() && ed.Valid() && ui.Untrack(ed.Element.Focused) {
 				ownerBox.IgnoreInput(true)
 				ownerBox.IgnoreInput(false)
 			}
-			// Always replace buffer content so buf.version advances and native
-			// textEdit clears undo/redo history and active IME composition even
-			// when the new owner happens to hold the same string as the old one.
-			buf.Set(next.val)
-			lastBufVer = buf.Version()
+			curSig = next.src.sig
+			val := next.src.val
+			if next.src.local {
+				curSig.Set("")
+				val = ""
+			}
+			// Advance the version even when both owners have the same text.
+			replace(val)
+			if ed.Valid() && !ed.Composing() {
+				ed.SetTextSelection(0, 0)
+			}
 			if ownerGenSig != nil {
 				ownerGenSig.Set(ownerGenSig.Peek() + 1)
 			}
 			return
 		}
-		if buf.String() != next.val {
-			buf.Set(next.val)
-			lastBufVer = buf.Version()
+		if next.ver != lastBufVer && next.src == prev.src {
+			publish(next.ver)
+			return
+		}
+		if next.ver == prev.ver && next.src.val == prev.src.val {
+			return
+		}
+		// A simultaneous source notification makes the delayed edit's
+		// owner ambiguous. Keep the selected signal's accepted text.
+		if buf.String() != next.src.val {
+			replace(next.src.val)
+		} else {
+			lastBufVer = next.ver
 		}
 	})
 

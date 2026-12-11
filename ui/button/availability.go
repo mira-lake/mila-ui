@@ -62,6 +62,8 @@ func blurElement(el ui.Element) {
 // passive child canvas without touching host Draw or DrawOver slots.
 type disabledProbe struct {
 	disabled      bool
+	pressEpoch    uint64
+	sentinel      ui.Element
 	disSig        *ui.Signal[bool]
 	baseTokens    ui.Reader[*theme.Tokens]
 	overrideTheme *ui.Signal[*ui.Theme]
@@ -86,6 +88,42 @@ func attachDisabledProbe(host ui.Element, withSignal bool, ownDisabled func() bo
 	if !ok {
 		return p
 	}
+	var notified bool
+	notify := func() {
+		if p.disSig != nil {
+			p.disSig.Set(p.disabled)
+		}
+		if onChange != nil && notified != p.disabled {
+			notified = p.disabled
+			onChange(notified)
+		}
+	}
+	inherited := func(dis bool) bool {
+		return dis && (ownDisabled == nil || !ui.Untrack(ownDisabled))
+	}
+	if withSignal || onChange != nil {
+		// Size changes notify after layout and paint but before the next
+		// input event. Retire pending actions and menus in this frame.
+		size := p.mountSentinel(host).Size()
+		ui.Watch(size.Get, func(sz, _ ui.Size) {
+			if p.alive {
+				p.disabled = inherited(sz.Width > 0)
+				notify()
+			}
+		})
+	}
+
+	var queued bool
+	var latestTheme *ui.Theme
+	// Repeated paints before the post runs, including a change back to
+	// the original state, replace the pending sample.
+	publish := func() {
+		queued = false
+		if p.alive {
+			p.overrideTheme.Set(latestTheme)
+			notify()
+		}
+	}
 	probeBox.Draw(func(painter *ui.Painter, _ ui.Rect) {
 		if !p.alive {
 			return
@@ -100,36 +138,39 @@ func attachDisabledProbe(host ui.Element, withSignal bool, ownDisabled func() bo
 			})
 		}
 		baseTok := p.baseTokens.Peek()
-		if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-			if prev := p.overrideTheme.Peek(); prev == nil || *prev != *nt {
-				cp := *nt
-				c.Post(func() {
-					if p.alive {
-						p.overrideTheme.Set(&cp)
-					}
-				})
-			}
-		} else if p.overrideTheme.Peek() != nil {
-			c.Post(func() {
-				if p.alive {
-					p.overrideTheme.Set(nil)
-				}
-			})
+		if nt == nil || (baseTok != nil && baseTok.Native != nil && *nt == *baseTok.Native) {
+			latestTheme = nil
+		} else if old := p.overrideTheme.Peek(); old != nil && *old == *nt {
+			latestTheme = old
+		} else if latestTheme == nil || *latestTheme != *nt {
+			cp := *nt
+			latestTheme = &cp
 		}
 
-		d := painter.Disabled() && (ownDisabled == nil || !ui.Untrack(ownDisabled))
-		if d == p.disabled {
-			return
+		d := inherited(painter.Disabled())
+		if d && !p.disabled {
+			p.pressEpoch++
 		}
 		p.disabled = d
-		if p.disSig != nil {
-			p.disSig.Set(d)
-		}
-		if onChange != nil {
-			onChange(d)
+		if !queued && (latestTheme != p.overrideTheme.Peek() ||
+			(p.disSig != nil && p.disSig.Peek() != d) || (onChange != nil && notified != d)) {
+			queued = true
+			c.Post(publish)
 		}
 	})
 	return p
+}
+
+// The disabled pose is singular even before the next layout. The width
+// change also wakes after-frame observers without affecting host geometry.
+func (p *disabledProbe) mountSentinel(host ui.Element) ui.Element {
+	if !p.sentinel.Valid() {
+		p.sentinel, _ = tryMountPassiveCanvas(host, s.Of(
+			s.Position(s.Absolute), s.Size(0),
+			s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
+		))
+	}
+	return p.sentinel
 }
 
 func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
@@ -290,44 +331,74 @@ func attachBusyReleaseGuard(b ui.Element, disOwned bool, suppressSig *ui.Signal[
 	})
 }
 
-// attachSelfReleaseGuard tracks whether an ancestor disabled el between
-// PointerPress and PointerRelease for controls that handle their own clicks
-// without touching el.Disabled.
+// attachSelfReleaseGuard rejects a primary release without a matching
+// press on this control. A secondary press can transfer capture before
+// the primary button comes up, including between sibling controls.
 func attachSelfReleaseGuard(el ui.Element, probe *disabledProbe) func() bool {
 	if !el.Valid() {
 		return constFalse
 	}
 	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	var pointerPressed, hadFocus, blocked bool
+	sentinel := probe.mountSentinel(el)
+	var pressed, awaitingUp, hadFocus, blocked bool
+	var epoch, spaceEpoch uint64
+	reject := func() {
+		blocked = true
+		// A release outside the target may have no corresponding click.
+		c.Post(func() { blocked = false })
+	}
+	el.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			awaitingUp = ev.Button == 0
+		case ui.InputPointerUp:
+			if ev.Button == 0 {
+				awaitingUp = false
+			}
+		case ui.InputKeyDown:
+			blocked = false
+			if ev.Key == ui.KeySpace && !ev.Repeat {
+				spaceEpoch = probe.pressEpoch
+			}
+		case ui.InputKeyUp:
+			if ev.Key == ui.KeySpace && spaceEpoch != probe.pressEpoch {
+				reject()
+			}
+		}
+	})
+	// Native disable clears the pressed state immediately. A normal
+	// release has already passed through the capture phase at this point.
+	el.OnPress(func(down bool) {
+		if !down && awaitingUp {
+			pressed = false
+		}
+	})
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			if ev.Button == 0 {
-				pointerPressed = true
-				hadFocus = ui.Untrack(el.Focused)
-				blocked = false
-			}
+			pressed = ev.Button == 0
+			hadFocus = pressed && ui.Untrack(el.Focused)
+			epoch = probe.pressEpoch
+			blocked = false
 		case ui.PointerRelease:
 			if ev.Button != 0 {
 				return
 			}
-			if pointerPressed && ((hadFocus && !ui.Untrack(el.Focused)) || (probe != nil && probe.disabled)) {
-				blocked = true
-				c.Post(func() {
-					if alive {
-						blocked = false
-					}
-				})
+			ui.Flush()
+			if !pressed || epoch != probe.pressEpoch || (hadFocus && !ui.Untrack(el.Focused)) {
+				reject()
 			}
-			pointerPressed = false
-			hadFocus = false
+			pressed, awaitingUp = false, false
 		case ui.PointerCancel:
-			pointerPressed = false
-			hadFocus = false
-			blocked = false
+			pressed, awaitingUp, blocked = false, false, false
 		}
 	})
-	return func() bool { return blocked }
+	return func() bool {
+		if blocked {
+			blocked = false
+			return true
+		}
+		_, _, ok := sentinel.WindowToLocal(0, 0)
+		return !probe.alive || !ok
+	}
 }

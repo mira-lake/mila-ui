@@ -27,7 +27,8 @@ func TestBindActivationAndReceipt(t *testing.T) {
 	parentDisabled := ui.NewSignal(false)
 	duration := time.Second
 
-	tt := ui.NewTester(func() {
+	var tt *ui.Tester
+	tt = ui.NewTester(func() {
 		ui.Column().Disabled(parentDisabled).Children(func() {
 			b := ui.Button("Copy")
 			status = Bind(b, func() string {
@@ -40,7 +41,8 @@ func TestBindActivationAndReceipt(t *testing.T) {
 			ui.Watch(status.Get, func(next, _ Status) {
 				if next == Pending {
 					sawPending = true
-					sawDisabledWhilePending = true
+					info, ok := tt.AccessByRole(ui.RoleButton, "Copy")
+					sawDisabledWhilePending = ok && info.Disabled && info.Busy
 				}
 			})
 		})
@@ -257,5 +259,125 @@ func TestBindNotifyReceiptAndStaleRetirement(t *testing.T) {
 				t.Fatalf("stale attempt after %s: retired=%v copied=%v, want 0 notifications", retireMode, retired, copied)
 			}
 		})
+	}
+}
+
+func TestBindPendingPreservesCallerDisable(t *testing.T) {
+	ui.TakeTurn(t)
+	for _, outcome := range []string{"success", "failure", "retired"} {
+		t.Run(outcome, func(t *testing.T) {
+			source := ui.NewSignal("first")
+			var b ui.Element
+			var status ui.Reader[Status]
+			locked := false
+			var copied []string
+			tt := ui.NewTester(func() {
+				b = ui.Button("Copy")
+				status = Bind(b, source.Peek, Options[string]{
+					Source: source, Duration: time.Second,
+					OnCopied: func(s string) { copied = append(copied, s) },
+				})
+				ui.Watch(status.Get, func(next, _ Status) {
+					if next == Pending && !locked {
+						locked = true
+						b.Disabled(true)
+						if outcome == "retired" {
+							source.Set("second")
+						}
+					}
+				})
+			}, 180, 80)
+			defer tt.Close()
+			want := Succeeded
+			switch outcome {
+			case "failure":
+				tt.FailClipboard(errors.New("refused"))
+				want = Failed
+			case "retired":
+				want = Idle
+			}
+			if err := tt.Focus("Copy"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyEnter)
+			if !locked || status.Peek() != want || (want == Succeeded && len(copied) != 1) || (want != Succeeded && len(copied) != 0) {
+				t.Fatalf("locked=%t status=%v want %v, copied=%v", locked, status.Peek(), want, copied)
+			}
+			tt.FailClipboard(nil)
+			tt.SetClipboard("untouched")
+			_ = tt.Click("Copy")
+			info, ok := tt.AccessByRole(ui.RoleButton, "Copy")
+			if !ok || !info.Disabled || tt.Focused("Copy") || tt.Clipboard() != "untouched" {
+				t.Fatalf("caller lock lost: disabled=%t focus=%t clipboard=%q", info.Disabled, tt.Focused("Copy"), tt.Clipboard())
+			}
+			b.Disabled(false)
+			if err := tt.Focus("Copy"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyEnter)
+			if !tt.Focused("Copy") || tt.Clipboard() != source.Peek() || status.Peek() != Succeeded {
+				t.Fatalf("retry failed: focus=%t clipboard=%q status=%v", tt.Focused("Copy"), tt.Clipboard(), status.Peek())
+			}
+			source.Set("other")
+			if tt.Timers() != 0 || status.Peek() != Idle {
+				t.Fatalf("retirement: timers=%d status=%v", tt.Timers(), status.Peek())
+			}
+			if len(tt.Untracked())+len(tt.OwnedWrites())+len(tt.StaticEffects())+len(tt.StoreWrites()) != 0 {
+				t.Fatalf("reactivity issues: %v %v %v %v", tt.Untracked(), tt.OwnedWrites(), tt.StaticEffects(), tt.StoreWrites())
+			}
+		})
+	}
+}
+
+func TestBindLeavesNewFocusOwnerAlone(t *testing.T) {
+	for _, when := range []string{"pending", "copied"} {
+		for _, kind := range []string{"button", "read-only", "selectable"} {
+			t.Run(when+"/"+kind, func(t *testing.T) {
+				ui.TakeTurn(t)
+				var other ui.Element
+				var status ui.Reader[Status]
+				var transferred bool
+				move := func() {
+					other.Focus()
+					transferred = other.Focused()
+				}
+				tt := ui.NewTester(func() {
+					ui.Column().Children(func() {
+						switch kind {
+						case "button":
+							other = ui.Button("Next")
+						case "read-only":
+							other = ui.TextInput(ui.NewSignal("draft")).ReadOnly(true).Element
+						case "selectable":
+							other = ui.Text("Select this").Selectable()
+						}
+						status = Bind(ui.Button("Copy"), func() string { return "text" }, Options[int]{
+							Duration: time.Second,
+							OnCopied: func(string) {
+								if when == "copied" {
+									move()
+								}
+							},
+						})
+						ui.Watch(status.Get, func(s, _ Status) {
+							if when == "pending" && s == Pending {
+								move()
+							}
+						})
+					})
+				}, 240, 120)
+				defer tt.Close()
+				if err := tt.Focus("Copy"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Key(0, ui.KeyEnter)
+				if !transferred || !other.Focused() || status.Peek() != Succeeded {
+					t.Fatalf("target received focus=%t, kept=%t, copy focused=%t, receipt=%v", transferred, other.Focused(), tt.Focused("Copy"), status.Peek())
+				}
+				if len(tt.Untracked())+len(tt.OwnedWrites())+len(tt.StaticEffects())+len(tt.StoreWrites()) != 0 {
+					t.Fatalf("reactivity issues: %v %v %v %v", tt.Untracked(), tt.OwnedWrites(), tt.StaticEffects(), tt.StoreWrites())
+				}
+			})
+		}
 	}
 }

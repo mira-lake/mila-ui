@@ -115,34 +115,43 @@ func Spinner(o Options) ui.Element {
 
 	alive := true
 	var (
-		stepCancel func()
-		stepAt     time.Time
-		canvas     ui.Element
+		stepCancel  func()
+		stepFPS     float32
+		stepReduced bool
+		canvas      ui.Element
 	)
 	cancelStep := func() {
 		if stepCancel != nil {
 			stepCancel()
 			stepCancel = nil
-			stepAt = time.Time{}
 		}
 	}
-	scheduleStep := func(now time.Time, delay time.Duration) {
-		if delay <= 0 {
-			delay = spinnerpaint.ArcReducedStep
+	repaint := func() {
+		stepCancel = nil
+		if alive && canvas.Valid() {
+			canvas.Repaint()
 		}
-		at := now.Add(delay)
-		if stepCancel != nil && !at.Before(stepAt) {
+	}
+	scheduleStep := func(p *ui.Painter, isReduced bool) {
+		fps := pace.Peek().EffectiveFPS(p.Accelerated())
+		if stepCancel != nil && stepFPS == fps && stepReduced == isReduced {
 			return
 		}
 		cancelStep()
-		stepAt = at
-		stepCancel = c.After(delay, func() {
-			stepCancel = nil
-			stepAt = time.Time{}
-			if alive && canvas.Valid() {
-				canvas.Repaint()
-			}
-		})
+		stepFPS, stepReduced = fps, isReduced
+		const step = spinnerpaint.ArcReducedStep
+		if isReduced && (fps <= 0 || float64(fps) >= 1/step.Seconds()) {
+			now := p.Now()
+			stepCancel = c.After(now.Truncate(step).Add(step).Sub(now), repaint)
+			return
+		}
+		if fps <= 0 {
+			p.AnimationFrame()
+			return
+		}
+		// Keep extreme rates in range before converting to nanoseconds.
+		delay := time.Duration(min(float64(1<<62), float64(time.Second)/float64(fps)))
+		stepCancel = c.After(max(time.Millisecond, delay), repaint)
 	}
 
 	ui.OnCleanup(func() {
@@ -154,6 +163,15 @@ func Spinner(o Options) ui.Element {
 		canvas = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).AccessHidden(true)
 	})
 	paintutil.RepaintOnWindowState(canvas)
+	// A clipped or hidden canvas may not receive Draw at all.
+	inView := canvas.InView(ui.InViewOptions{})
+	ui.Watch(func() bool {
+		return inView.Get() && c.WindowActive().Get() && !c.WindowHidden().Get()
+	}, func(visible, _ bool) {
+		if !visible {
+			cancelStep()
+		}
+	})
 
 	curColor := o.Color
 	curHideTrack := o.HideTrack
@@ -196,27 +214,10 @@ func Spinner(o Options) ui.Element {
 		}
 		head := -math.Pi / 2
 		isReduced := reduced.Peek() || p.ReduceMotion()
-		if !disabled && paintutil.PaintActive(c, r, p.Visible()) {
-			now := p.Now()
-			curPace := pace.Peek()
-			if isReduced {
-				const step = spinnerpaint.ArcReducedStep
-				// Other animations can repaint this window before the next step.
-				// Keep the same phase until the next discrete step boundary.
-				sample := now.Truncate(step)
-				delay := sample.Add(step).Sub(now)
-				if fps := curPace.EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/step.Seconds() {
-					if paced := float64(time.Second) / float64(fps); paced < 1<<63 {
-						delay = time.Duration(paced)
-					}
-				}
-				scheduleStep(now, delay)
-				now = sample
-			} else {
-				cancelStep()
-				motion.RequestFrame(p, curPace)
-			}
-			head = spinnerpaint.ArcHead(now, isReduced)
+		if alive && !disabled && paintutil.PaintActive(c, r, p.Visible()) {
+			scheduleStep(p, isReduced)
+			// ArcHead holds the reduced phase even when a faster peer repaints.
+			head = spinnerpaint.ArcHead(p.Now(), isReduced)
 		} else {
 			cancelStep()
 		}

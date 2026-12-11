@@ -713,3 +713,58 @@ func (g *kbRevealGuard) watchItem(item ui.Element) {
 		}
 	})
 }
+
+// entryPress shares the current press across the menu and its submenus.
+// A competing press can transfer capture without canceling the old row.
+type entryPress struct {
+	active *ui.Signal[bool]
+}
+
+func (p *entryPress) bind(item ui.Element, pressed *ui.Signal[bool], click func()) {
+	c := ui.Current()
+	ui.OnCleanup(func() {
+		if p.active == pressed {
+			p.active = nil
+		}
+	})
+	suspended := false
+	restore := func() {
+		if suspended && item.Valid() {
+			suspended = false
+			item.OnClick(click)
+		}
+	}
+	item.OnClick(click)
+	// The next input may arrive before a posted restoration runs.
+	item.OnKey(func(ui.KeyEvent) bool {
+		restore()
+		return false
+	})
+	item.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			restore()
+			if p.active != nil {
+				p.active.Set(false)
+				p.active = nil
+			}
+			if ev.Button == 0 {
+				p.active = pressed
+				pressed.Set(true)
+			}
+		case ui.PointerCancel, ui.PointerRelease:
+			matched := p.active == pressed
+			if matched {
+				p.active = nil
+				pressed.Set(false)
+			}
+			if ev.Kind == ui.PointerRelease && ev.Button == 0 && !matched {
+				// Native selection closes the popup before running OnClick.
+				// Remove the click for this release so neither step runs.
+				suspended = true
+				item.OnClick(nil)
+				c.Post(restore)
+			}
+		}
+	})
+}

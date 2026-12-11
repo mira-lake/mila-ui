@@ -18,15 +18,10 @@ func TestOrbitPaintAvailability(t *testing.T) {
 			left := ui.NewSignal(float32(0))
 			top := ui.NewSignal(float32(0))
 			const clipW, clipH = 160, 64
-			paints := 0
 
 			h := testkit.New(t, func() {
-				// Participate in paint-only frames without waking the window
-				// during the observation interval.
-				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).DrawOver(func(p *ui.Painter, _ ui.Rect) {
-					paints++
-					p.RepaintAfter(time.Hour)
-				}).Children(func() {
+				motion.Adopt(motion.Policy{MaxFPS: 5})
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					scroll := ui.ScrollView().Style(s.Width(clipW), s.Height(clipH)).Scrollbars(false).Children(func() {
 						el := spinner.Spinner(spinner.Options{ReduceMotion: kind == "reduced"}).Style(
 							s.Position(s.Absolute),
@@ -49,27 +44,37 @@ func TestOrbitPaintAvailability(t *testing.T) {
 					h.SetWindowActive(false)
 				case "hidden":
 					h.SetWindowHidden(true)
-				case "past right":
-					left.Set(clipW + 2)
-				case "past bottom":
-					top.Set(clipH + 2)
+				default:
+					if reason == "past right" {
+						left.Set(clipW + 2)
+					} else if reason == "past bottom" {
+						top.Set(clipH + 2)
+					}
+					h.Frame()
 				}
-				h.Frame()
-				drainSpinnerPacer(h)
-				before := paints
+				assertSpinnerStopped(t, h)
+				before := h.Stats().Painted
 				h.Advance(250 * time.Millisecond)
-				if paints != before || h.FrameRequested() || h.Animating() {
-					t.Fatalf("%s: %d further paints, animating=%t requested=%t", reason, paints-before, h.Animating(), h.FrameRequested())
+				if h.Stats().Painted != before || h.FrameRequested() || h.Animating() {
+					t.Fatalf("%s: %d further paints, animating=%t requested=%t", reason, h.Stats().Painted-before, h.Animating(), h.FrameRequested())
 				}
 				paused.Set("")
 				left.Set(0)
 				top.Set(0)
-				h.SetWindowActive(true)
-				h.SetWindowHidden(false)
-				h.Frame()
-				before = paints
+				switch reason {
+				case "inactive":
+					h.SetWindowActive(true)
+				case "hidden":
+					h.SetWindowHidden(false)
+				default:
+					h.Frame()
+				}
+				if h.Timers() != 1 {
+					t.Fatalf("%s: got %d timers after resume, want one", reason, h.Timers())
+				}
+				before = h.Stats().Painted
 				h.Advance(250 * time.Millisecond)
-				if paints == before {
+				if h.Stats().Painted == before {
 					t.Fatalf("%s: visible indicator did not resume", reason)
 				}
 			}
@@ -142,4 +147,39 @@ func TestSpinnerInstantDisableCancelsTimersWithoutDrain(t *testing.T) {
 				ancestor, h.Timers(), h.Animating(), h.FrameRequested())
 		}
 	}
+}
+
+func TestSpinnerPaceChangesReplacePendingWakeup(t *testing.T) {
+	policy := ui.NewSignal(motion.Policy{MaxFPS: 2})
+	mounted := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		motion.Adopt(policy)
+		ui.Show(mounted, func() {
+			spinner.Spinner(spinner.Options{})
+		})
+	}, testkit.WithSize(80, 80))
+	checkTimer := func(want time.Duration) {
+		t.Helper()
+		if got, ok := h.NextTimer(); !ok || got != want || h.Timers() != 1 || h.FrameRequested() || h.Animating() {
+			t.Fatalf("got %d timers, next in %v, requested=%t, animating=%t, want one in %v",
+				h.Timers(), got, h.FrameRequested(), h.Animating(), want)
+		}
+	}
+	checkTimer(time.Second / 2)
+	policy.Set(motion.Policy{MaxFPS: 60})
+	h.Frame()
+	checkTimer(time.Second / 60)
+	policy.Set(motion.Policy{MaxFPS: 60, ReduceMotion: true})
+	h.Frame()
+	const step = 100 * time.Millisecond
+	checkTimer(h.Now().Truncate(step).Add(step).Sub(h.Now()))
+	policy.Set(motion.Policy{MaxFPS: 2, ReduceMotion: true})
+	h.Frame()
+	checkTimer(time.Second / 2)
+	mounted.Set(false)
+	h.Frame()
+	assertSpinnerStopped(t, h)
+	mounted.Set(true)
+	h.Frame()
+	checkTimer(time.Second / 2)
 }
