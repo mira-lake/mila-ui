@@ -9,13 +9,32 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+type listingKind uint8
+
+const (
+	completionList listingKind = iota
+	draftList
+	browserList
+)
+
 func renderDirectoryViewport(h *binding, compact bool, popupAvailable func() bool) {
+	kind := draftList
+	if compact {
+		kind = completionList
+	}
+	renderListing(h, kind, popupAvailable)
+}
+
+func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
+	compact := kind == completionList
 	c, state := h.c, h.state
-	rowH, pad, side := entryRowHeight, float32(6), float32(8)
+	rowH, gap, pad, side := entryRowHeight, entryRowGap, float32(6), float32(8)
 	if compact {
 		rowH, pad, side = compactRowHeight, 4, 6
+	} else if kind == browserList {
+		rowH, gap, side = 36, 0, 6
 	}
-	container := ui.ScrollView().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(pad, side, 6, side), s.Gap(entryRowGap)).TrackScroll(h.list).Role(ui.RoleListBox).Label(func() string { return h.view.Get().sess.parts.Dir })
+	container := ui.ScrollView().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(pad, side, 6, side), s.Gap(gap)).TrackScroll(h.list).Role(ui.RoleListBox).Label(func() string { return h.view.Get().sess.parts.Dir })
 	if compact {
 		container.Style(s.Width(s.Fill), s.Grow(0), s.Shrink(1))
 	}
@@ -28,15 +47,15 @@ func renderDirectoryViewport(h *binding, compact bool, popupAvailable func() boo
 		// Keep the native press target mounted across selection-only changes so
 		// the system click count survives the first click.
 		type window struct {
-			status           *view
-			first            *rankedItem
-			tok              *theme.Tokens
-			disabled, reduce bool
-			tint             theme.Tint
-			dir              ui.Direction
-			start, end       int
+			status                    *view
+			first                     *rankedItem
+			tok                       *theme.Tokens
+			disabled, reduce, pending bool
+			tint                      theme.Tint
+			dir                       ui.Direction
+			start, end                int
 		}
-		pitch := rowH + entryRowGap
+		pitch := rowH + gap
 		ui.DynamicOn(func() window {
 			v := h.view.Get()
 			sess := &v.sess
@@ -49,10 +68,10 @@ func renderDirectoryViewport(h *binding, compact bool, popupAvailable func() boo
 				}
 				extra := float32(0)
 				if state.create.Open && !compact {
-					extra = createInputHeight + 2*createRowPadding + entryRowGap + 2
+					extra = createInputHeight + 2*createRowPadding + gap + 2
 				}
 				inner := max(1, height-pad-6)
-				y := min(h.list.Y(), max(0, extra+float32(end)*pitch-entryRowGap-inner))
+				y := min(h.list.Y(), max(0, extra+float32(end)*pitch-gap-inner))
 				if state.scrollToActive && sess.activeIdx >= 0 {
 					top := extra + float32(sess.activeIdx)*pitch
 					y = min(top, max(y, top+rowH-inner))
@@ -65,7 +84,7 @@ func renderDirectoryViewport(h *binding, compact bool, popupAvailable func() boo
 			if len(sess.items) == 0 {
 				return window{status: v}
 			}
-			return window{first: &sess.items[0], tok: v.tok, disabled: v.Disabled, reduce: v.reduced, tint: v.IconTint, dir: c.Direction(), start: start, end: end}
+			return window{pending: kind == browserList && state.create.Pending, first: &sess.items[0], tok: v.tok, disabled: v.Disabled, reduce: v.reduced, tint: v.IconTint, dir: c.Direction(), start: start, end: end}
 		}, func(w window) {
 			v, start, end := h.view.Peek(), w.start, w.end
 			o, tok, sess := v.Options, *v.tok, &v.sess
@@ -73,15 +92,20 @@ func renderDirectoryViewport(h *binding, compact bool, popupAvailable func() boo
 				return
 			}
 			acts := directoryRowActions(state, o, sess, compact, popupAvailable, h.focus)
+			if kind == browserList {
+				acts.available = func() bool {
+					return !state.create.Pending && state.dir.Status == pathcore.LoadReady && pathcore.EqualPath(state.currentDir, sess.parts.Dir, sess.style)
+				}
+			}
 			if start > 0 {
-				ui.Box().Style(s.Height(float32(start)*pitch-entryRowGap), s.Shrink(0)).AccessHidden(true)
+				ui.Box().Style(s.Height(float32(start)*pitch-gap), s.Shrink(0)).AccessHidden(true)
 			}
 			palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
 			for i := start; i < end; i++ {
-				renderEntryRow(c, state, o, tok, palette, sess.items[i], i, compact, acts)
+				renderEntryRow(v, palette, i, kind, rowH, acts)
 			}
 			if rem := len(sess.items) - end; rem > 0 {
-				ui.Box().Style(s.Height(float32(rem)*pitch-entryRowGap), s.Shrink(0)).AccessHidden(true)
+				ui.Box().Style(s.Height(float32(rem)*pitch-gap), s.Shrink(0)).AccessHidden(true)
 			}
 		})
 	})

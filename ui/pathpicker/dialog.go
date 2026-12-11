@@ -21,14 +21,19 @@ func PathPickerDialog(open *ui.Signal[bool], state *State, o DialogOptions) ui.E
 	host.Children(func() {
 		ui.DynamicOn(key.Get, func(id owner) {
 			if id.open != nil && id.state != nil {
-				mountDialog(g, id, current, o)
+				mountPickerDialog(g, id, current, o, renderBrowserSurface)
 			}
 		})
 	})
 	return host
 }
 
+// PathInput owns its draft and keeps its completion-style presentation.
 func mountDialog(g *gate, id owner, current func() owner, o DialogOptions) {
+	mountPickerDialog(g, id, current, o, renderInputDialog)
+}
+
+func mountPickerDialog(g *gate, id owner, current func() owner, o DialogOptions, content func(*binding, func())) {
 	c := g.c
 	shown := ui.NewSignal(false)
 	available := func() bool { return current() == id && !g.blocked() && !source(o.Disabled, o.DisabledFunc) }
@@ -96,6 +101,6 @@ func mountDialog(g *gate, id owner, current func() owner, o DialogOptions) {
 				id.open.Set(false)
 			}
 		})
-		panel.Children(func() { renderBrowserSurface(h, dismiss) })
+		panel.Children(func() { content(h, dismiss) })
 	})
 }

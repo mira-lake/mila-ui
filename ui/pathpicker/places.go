@@ -24,43 +24,35 @@ func resolvedShortcuts(c *ui.Context, o Options) []Place {
 	return nil
 }
 
-func renderPlacesRail(
-	c *ui.Context,
-	state *State,
-	o Options,
-	tok theme.Tokens,
-	sess *pickerSession,
-	highContrast bool,
-) {
+func renderPlacesRail(h *binding, v *view, kind listingKind) {
+	c, o, tok := h.c, v.Options, *v.tok
 	shortcuts := resolvedShortcuts(c, o)
 
-	ui.ScrollView().Style(s.Width(placesRailWidth), s.Shrink(0), s.Height(s.Fill), s.MinHeight(0)).
-		TrackScroll(o.host.places).Style(s.BorderWidth(s.Pad(0, theme.BorderWidthBase, 0, 0).Logical()), s.BorderColor(dividerColor(tok, highContrast)), s.Padding(8, 8), s.Gap(8)).Children(func() {
+	rail := ui.ScrollView().Style(s.Width(placesRailWidth), s.Shrink(0), s.Height(s.Fill), s.MinHeight(0)).
+		TrackScroll(o.host.places).Style(s.BorderWidth(s.Pad(0, theme.BorderWidthBase, 0, 0).Logical()), s.BorderColor(dividerColor(tok, v.high)), s.Padding(8, 8), s.Gap(8))
+	if kind == browserList {
+		rail.Style(s.Width(s.Percent(24)), s.MaxWidth(182), s.MinWidth(0), s.Padding(4, 6), s.Gap(3))
+	}
+	rail.Children(func() {
 		if len(shortcuts) > 0 {
-			renderPlacesSection(c, state, o, tok, sess, i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerSectionQuick", nil), shortcuts, icons.Home())
+			renderPlacesSection(v, kind, i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerSectionQuick", nil), shortcuts, icons.Home(), tok.Text.Primary)
 		}
 		if len(o.Favorites) > 0 {
-			renderPlacesSection(c, state, o, tok, sess, i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerSectionFavorites", nil), o.Favorites, icons.Star())
+			renderPlacesSection(v, kind, i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerSectionFavorites", nil), o.Favorites, icons.Star(), tok.Accent.Amber.Text)
 		}
 		if len(o.Recent) > 0 {
-			renderPlacesSection(c, state, o, tok, sess, i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerSectionRecent", nil), o.Recent, icons.Clock())
+			renderPlacesSection(v, kind, i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerSectionRecent", nil), o.Recent, icons.Clock(), tok.Text.Secondary)
 		}
 	})
 }
 
-func renderPlacesSection(
-	c *ui.Context,
-	state *State,
-	o Options,
-	tok theme.Tokens,
-	sess *pickerSession,
-
-	title string,
-	places []Place,
-	defaultIcon *ui.SVG,
-) {
+func renderPlacesSection(v *view, kind listingKind, title string, places []Place, defaultIcon *ui.SVG, ink s.Color) {
+	o, tok, sess := v.Options, v.tok, &v.sess
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
-		ui.Text(title).Style(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.TextColor(tok.Text.Muted), s.Padding(2, 8, 2, 8), s.SingleLine(true))
+		heading := ui.Text(title).Style(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.TextColor(tok.Text.Muted), s.Padding(2, 8, 2, 8), s.SingleLine(true))
+		if kind == browserList {
+			heading.Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.Padding(2, 8))
+		}
 		for _, p := range places {
 			place := p
 			label := place.Label
@@ -76,8 +68,15 @@ func renderPlacesSection(
 			btn := button.Button(label, button.Options{Icon: glyph, Style: button.Style{
 				Variant: button.Quiet, Size: button.Small, Selected: active, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion,
 			}}).AccessSelected(active).Tooltip(place.Path).KeepFocus().TabStop(false).Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.Start), s.FontSize(tok.Typography.Caption))
+			if kind == browserList {
+				color := ink
+				if active {
+					color = tok.Accent.Blue.Text
+				}
+				btn.Style(s.Gap(8), s.FontSize(tok.Typography.Label), s.TextColor(color), s.Overflow(s.Clip))
+			}
 			o.host.click(btn, func() {
-				state.navigateTo(place.Path, sess.style, true, false, o.OnLoadDirectory)
+				o.host.state.navigateTo(place.Path, sess.style, true, false, o.OnLoadDirectory)
 				o.host.focus()
 			})
 		}

@@ -23,25 +23,21 @@ type rowActions struct {
 	available  func() bool
 }
 
-func renderEntryRow(
-	c *ui.Context,
-	state *State,
-	o Options,
-	tok theme.Tokens,
-	iconPalette icons.FileTypePalette,
-	item rankedItem,
-	index int,
-	compact bool,
-	act rowActions,
-) {
+func renderEntryRow(v *view, iconPalette icons.FileTypePalette, index int, kind listingKind, rowH float32, act rowActions) {
+	o, tok := v.Options, *v.tok
+	c, state := o.host.c, o.host.state
+	item := v.sess.items[index]
 	entry := item.Entry
 	active := ui.NewMemo(func() bool { return o.host.view.Get().sess.activeIdx == index })
 	disabled := o.Disabled || !item.Selectable
-	rowH := entryRowHeight
-	if compact {
-		rowH = compactRowHeight
+	browser := kind == browserList
+	if browser && state.create.Pending {
+		disabled = true
 	}
 	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(rowH), s.Shrink(0), s.Padding(3, 8, 3, 10), s.Align(s.Center), s.Gap(6)).KeepFocus()
+	if browser {
+		row.Style(s.Padding(1, 4, 1, 10), s.Gap(2))
+	}
 	hover := ui.NewSignal(false)
 	pressed := ui.NewSignal(false)
 	row.OnHover(func(in bool) {
@@ -49,7 +45,7 @@ func renderEntryRow(
 		if !in {
 			pressed.Set(false)
 		}
-		if compact && in && !disabled && !active.Peek() && state.lastHoverPath != entry.Path && o.host.allowed() {
+		if kind == completionList && in && !disabled && !active.Peek() && state.lastHoverPath != entry.Path && o.host.allowed() {
 			state.lastHoverPath = entry.Path
 			state.activeRowPath = entry.Path
 			state.activeRowManual = true
@@ -65,7 +61,11 @@ func renderEntryRow(
 	})
 	row.Children(func() {
 		// One hit target selects the entry across its name and metadata.
-		mainBtn := button.Button(entry.Name, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, Disabled: disabled, ReduceMotion: o.ReduceMotion}, Content: func() {
+		mainBtn := button.Button(entry.Name, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet, Disabled: disabled, ReduceMotion: browser || o.ReduceMotion}, Content: func() {
+			if browser {
+				renderBrowserEntry(o, tok, iconPalette, item, active, disabled)
+				return
+			}
 			ui.DynamicOn(active.Get, func(isActive bool) {
 				// Context rows are non-selectable, so disabled covers both disabled
 				// and context rows and keeps their icons at 0% neutral monochrome.
@@ -79,7 +79,7 @@ func renderEntryRow(
 					iconPalette.DrawFile(entry.Name, 15, iconTint)
 				}
 
-				renderHighlightedName(c, tok, entry.Name, item.Spans, isActive, disabled)
+				renderHighlightedName(tok, entry.Name, item.Spans, isActive, disabled)
 
 				if entry.IsDir && (entry.GitRepo || entry.GitBranch != "") {
 					renderGitBadge(c, tok, entry.GitBranch, isActive)
@@ -97,25 +97,30 @@ func renderEntryRow(
 		// The whole row supplies hover and press feedback. The embedded
 		// button only carries the native hit target and click count.
 		mainBtn.Style(s.Hover(s.Background(s.Transparent)), s.Pressed(s.Background(s.Transparent), s.Scale(1)))
-		o.host.activation(mainBtn, pressed, func(clicks int) {
-			if disabled {
-				return
-			}
-			if act.available != nil && !act.available() {
-				return
-			}
-			if clicks == 2 {
-				if entry.IsDir {
-					act.onDrill(item)
-				} else if o.Mode == ModeFile {
-					act.onConfirm(item)
+		if browser {
+			mainBtn.Style(s.Gap(9), s.PaddingEnd(6))
+			bindBrowserRow(o.host, mainBtn, pressed, item, act, disabled)
+		} else {
+			o.host.activation(mainBtn, pressed, func(clicks int) {
+				if disabled {
+					return
 				}
-				return
-			}
-			if act.onSelect != nil {
-				act.onSelect(item)
-			}
-		})
+				if act.available != nil && !act.available() {
+					return
+				}
+				if clicks == 2 {
+					if entry.IsDir {
+						act.onDrill(item)
+					} else if o.Mode == ModeFile {
+						act.onConfirm(item)
+					}
+					return
+				}
+				if act.onSelect != nil {
+					act.onSelect(item)
+				}
+			})
+		}
 
 		// Compact tabular file size in file-selection mode.
 		if !entry.IsDir && o.Mode == ModeFile && (entry.Size > 0 || entry.SizeKnown) {
@@ -124,8 +129,13 @@ func renderEntryRow(
 			}
 		}
 
-		// Restrained favorite star toggle on directories: visible at rest when
-		// starred, otherwise revealed only on row hover or active highlight.
+		if browser {
+			if entry.IsDir && !disabled {
+				renderBrowserActions(v, item, active, hover, act)
+			}
+			return
+		}
+
 		if entry.IsDir && o.OnToggleFavorite != nil && !o.Disabled {
 			ui.Show(func() bool { return hover.Get() || item.Favorite || active.Get() }, func() {
 				renderFavoriteButton(o, c, entry.Name, item.Favorite, o.ReduceMotion, func() {
@@ -139,7 +149,6 @@ func renderEntryRow(
 			})
 		}
 
-		// Inline Tab▸ drill-in button on directory rows.
 		if entry.IsDir && !disabled && act.onDrill != nil {
 			ui.DynamicOn(active.Get, func(isActive bool) {
 				renderDrillButton(o, c, isActive, o.ReduceMotion, func() {
@@ -154,13 +163,12 @@ func renderEntryRow(
 }
 
 func renderHighlightedName(
-	c *ui.Context,
 	tok theme.Tokens,
 	name string,
 	spans []pathcore.MatchSpan,
 	active bool,
 	muted bool,
-) {
+) ui.Element {
 	baseColor := tok.Text.Primary
 	baseWeight := s.Weight(500)
 	if muted {
@@ -171,8 +179,7 @@ func renderHighlightedName(
 	}
 
 	if len(spans) == 0 {
-		ui.Text(name).Style(s.FontSize(tok.Typography.Label), s.FontWeight(baseWeight), s.TextColor(baseColor), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).AccessHidden(true)
-		return
+		return ui.Text(name).Style(s.FontSize(tok.Typography.Label), s.FontWeight(baseWeight), s.TextColor(baseColor), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).AccessHidden(true)
 	}
 
 	if !utf8.ValidString(name) {
@@ -220,7 +227,7 @@ func renderHighlightedName(
 			Style: s.Of(s.TextColor(baseColor), s.FontWeight(s.Weight(baseWeight))),
 		})
 	}
-	ui.Spans(rich).Style(s.FontSize(tok.Typography.Label), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).AccessHidden(true)
+	return ui.Spans(rich).Style(s.FontSize(tok.Typography.Label), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…")).AccessHidden(true)
 }
 
 func renderGitBadge(c *ui.Context, tok theme.Tokens, branch string, emphasized bool) {
@@ -245,7 +252,7 @@ func renderGitBadge(c *ui.Context, tok theme.Tokens, branch string, emphasized b
 	})
 }
 
-func renderFavoriteButton(o Options, c *ui.Context, name string, favorited, reduced bool, onClick func()) {
+func renderFavoriteButton(o Options, c *ui.Context, name string, favorited, reduced bool, onClick func()) ui.Element {
 	labelKey := "pathPickerAddFavorite"
 	if favorited {
 		labelKey = "pathPickerRemoveFavorite"
@@ -255,6 +262,7 @@ func renderFavoriteButton(o Options, c *ui.Context, name string, favorited, redu
 		Variant: button.Quiet, Size: button.Compact, Selected: favorited, ReduceMotion: reduced,
 	}).AccessSelected(favorited).Tooltip(label).KeepFocus().TabStop(false)
 	o.host.click(btn, onClick)
+	return btn
 }
 
 func renderDrillButton(o Options, c *ui.Context, isActive, reduced bool, onClick func()) {

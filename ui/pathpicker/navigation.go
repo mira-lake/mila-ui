@@ -1,6 +1,7 @@
 package pathpicker
 
 import (
+	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -10,13 +11,18 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderOmnibar(h *binding, autoFocus bool) {
+func renderOmnibar(h *binding, autoFocus bool, kind listingKind, nav ui.Reader[*view]) {
 	c, state := h.c, h.state
-	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
-		ui.DynamicOn(h.view.Get, func(v *view) {
+	bar := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6))
+	if kind == browserList {
+		bar.Style(s.Grow(1), s.Gap(8))
+	}
+	bar.Children(func() {
+		ui.DynamicOn(nav.Get, func(v *view) {
 			o, sess, reduced := v.Options, &v.sess, v.reduced
 			parentPath, canGoUp := pathcore.Parent(sess.parts.Dir, sess.style)
 			hasHome := o.HomePath != "" && !pathcore.EqualPath(sess.parts.Dir, o.HomePath, sess.style)
@@ -57,6 +63,9 @@ func renderOmnibar(h *binding, autoFocus bool) {
 				tok, sess := v.tok, &v.sess
 				leadIcon := icons.FolderOpen()
 				leadColor := tok.Text.Muted
+				if kind == browserList {
+					leadIcon = icons.Terminal()
+				}
 				if sess.target.WillCreate {
 					leadIcon = icons.FolderPlus()
 					leadColor = tok.Status.Info.Mark
@@ -70,7 +79,7 @@ func renderOmnibar(h *binding, autoFocus bool) {
 				ui.Icon(leadIcon).Style(s.Width(15), s.Height(15), s.TextColor(leadColor), s.Shrink(0)).AccessHidden(true)
 			})
 			h.mountEditor(autoFocus)
-			ui.DynamicOn(h.view.Get, func(v *view) {
+			ui.DynamicOn(nav.Get, func(v *view) {
 				o, sess, reduced := v.Options, &v.sess, v.reduced
 				// Clear only the query tail. Escape belongs to the enclosing picker.
 				if sess.parts.Query != "" && !o.Disabled {
@@ -93,21 +102,16 @@ func renderOmnibar(h *binding, autoFocus bool) {
 	})
 }
 
-func renderBreadcrumbAndTools(
-	c *ui.Context,
-	state *State,
-	o Options,
-	tok theme.Tokens,
-	sess *pickerSession,
-	reduced bool,
-	showTrailingHelp bool,
-) {
+func renderBreadcrumbBar(h *binding, v *view, kind listingKind) {
+	c, state, o, tok, sess, reduced := h.c, h.state, v.Options, *v.tok, &v.sess, v.reduced
 	// A full prefix for every segment can cost quadratic space on long
 	// paths. Resolve only the visible tail above the normal depth limit.
 	segs := visibleBreadcrumbs(sess.parts.Dir, o.HomePath, sess.style)
-	autoRevealed := !state.showHidden && pathcore.ShouldRevealHidden(false, sess.parts.Query)
-
-	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Padding(4, 0, 2, 0)).Children(func() {
+	bar := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Padding(4, 0, 2, 0))
+	if kind == browserList {
+		bar.Style(s.Height(40), s.Shrink(0), s.Padding(0, 10, 0, 6), s.BorderWidth(0, 0, theme.BorderWidthBase, 0), s.BorderColor(dividerColor(tok, v.high)))
+	}
+	bar.Children(func() {
 		// Horizontal scrollable interactive breadcrumb trail.
 
 		sc := ui.ScrollView().Style(s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0)).Scrollbars(false).TrackScroll(o.host.crumbs)
@@ -146,8 +150,14 @@ func renderBreadcrumbAndTools(
 					btn := button.Button(segCopy.Label, button.Options{Icon: glyph, Style: button.Style{
 						Variant: button.Quiet, Size: button.Compact, Disabled: o.Disabled || isLast, ReduceMotion: reduced,
 					}}).Tooltip(segCopy.Path).KeepFocus().TabStop(false)
+					if kind == browserList {
+						btn.Style(s.Padding(0, 6), s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Muted))
+					}
 					if isLast {
 						btn.Current(ui.CurrentPage).Style(s.TextColor(tok.Text.Primary), s.FontWeight(600))
+						if kind == browserList && !o.Disabled {
+							btn.Style(s.Disabled(s.TextColor(tok.Text.Primary)))
+						}
 					}
 					if !isLast {
 						o.host.click(btn, func() {
@@ -159,52 +169,88 @@ func renderBreadcrumbAndTools(
 			})
 		})
 
-		// Trailing compact tool pills: Dotfiles toggle, New Folder, Refresh.
-		ui.Row().Style(s.Shrink(0), s.Align(s.Center), s.Gap(4)).Children(func() {
-			// Dotfiles visibility toggle.
+		if kind == draftList {
+			renderDirectoryTools(h, v, kind, false)
+		} else if state.dir.Status == pathcore.LoadReady {
+			ui.DynamicOn(h.view.Get, func(current *view) { renderDirectorySummary(h, current) })
+		}
+	})
+}
 
-			hBtn := renderDotfilesToggle(c, state, tok, autoRevealed, reduced, o.Disabled, false)
-			o.host.click(hBtn, func() {
-				state.showHidden = !state.showHidden
-			})
-
-			// Explicit "New Folder" button (present under CreateExplicit and CreateAuto;
-			// omitted completely under CreateForbidden).
-			if o.CreatePolicy != CreateForbidden {
-				canNew := !o.Disabled && state.dir.Status == pathcore.LoadReady && o.OnCreateDirectory != nil
-
-				label := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNewFolder", nil)
-				nfBtn := button.Button(label, button.Options{Icon: icons.FolderPlus(), Style: button.Style{
-					Variant: button.Quiet, Size: button.Compact, Selected: state.create.Open, Disabled: !canNew, ReduceMotion: reduced,
-				}}).Tooltip(label).KeepFocus().TabStop(false)
-				o.host.click(nfBtn, func() {
-					if state.create.Open {
-						state.CancelCreateFolder()
-						o.host.focus()
-					} else {
-						state.BeginCreateFolder("")
-					}
-				})
+func renderDirectorySummary(h *binding, v *view) {
+	tok, sess := v.tok, &v.sess
+	if folder := sess.activeFolder(); folder != "" {
+		name := sess.items[sess.activeIdx].Entry.Name
+		label := i18n.TextFor(i18n.ResolveLocaleIn(h.c), "pathPickerOpenFolder", nil)
+		btn := button.Button(label+" "+name, button.Options{
+			Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: v.Disabled || h.state.create.Pending, ReduceMotion: v.reduced},
+			Content: func() {
+				arrow := icons.CornerDownRight()
+				if ui.Untrack(h.c.Direction) == ui.RightToLeft {
+					arrow = icons.CornerDownLeft()
+				}
+				ui.Icon(arrow).Style(s.Size(14), s.Shrink(0), s.TextColor(tok.Accent.Blue.Text)).AccessHidden(true)
+				ui.Text(name).Style(s.FontSize(tok.Typography.Label), s.FontWeight(500), s.TextColor(tok.Accent.Blue.Text), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
+				shortcut.Kbd("Tab", shortcut.KbdOptions{Size: shortcut.CapSmall})
+			},
+		}).Style(s.MaxWidth(s.Percent(50)), s.MinWidth(0), s.Padding(0, 6), s.Gap(6)).Tooltip(folder).KeepFocus().TabStop(false)
+		h.click(btn, func() {
+			if h.state.create.Pending || h.state.activeRowPath != folder {
+				return
 			}
-
-			// Refresh button when host provides a loader.
-			if o.OnLoadDirectory != nil {
-				refresh := button.IconButton(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRefresh", nil), icons.RefreshCw(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Small,
-					Disabled:     o.Disabled || state.dir.Status == pathcore.LoadLoading,
-					ReduceMotion: reduced,
-				}).Style(s.Width(24), s.Height(24)).Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRefresh", nil))
-				o.host.click(refresh, func() {
-					state.requestDirectory(sess.parts.Dir, sess.style, state.showHidden, true, o.OnLoadDirectory)
-				})
-			}
-
-			// Fallback help button placement when Browser omits the title row.
-			if showTrailingHelp {
-				renderPathPickerHelpTip(c, state, o, reduced, 24)
-			}
+			h.state.navigateTo(folder, sess.style, true, false, v.OnLoadDirectory)
+			h.focus()
 		})
+		return
+	}
+	ui.Text(strconv.Itoa(len(sess.items))).Style(s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.Shrink(0))
+}
+
+func renderDirectoryTools(h *binding, v *view, kind listingKind, narrow bool) {
+	c, state, o, tok, sess, reduced := h.c, h.state, v.Options, *v.tok, &v.sess, v.reduced
+	autoRevealed := !state.showHidden && pathcore.ShouldRevealHidden(false, sess.parts.Query)
+	ui.Row().Style(s.Shrink(0), s.Align(s.Center), s.Gap(4)).Children(func() {
+		// Dotfiles visibility toggle.
+
+		hBtn := renderDotfilesToggle(c, state, tok, autoRevealed, reduced, o.Disabled, false)
+		o.host.click(hBtn, func() {
+			state.showHidden = !state.showHidden
+		})
+
+		// Explicit "New Folder" button (present under CreateExplicit and CreateAuto;
+		// omitted completely under CreateForbidden).
+		if o.CreatePolicy != CreateForbidden {
+			canNew := !o.Disabled && state.dir.Status == pathcore.LoadReady && o.OnCreateDirectory != nil
+
+			label := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerNewFolder", nil)
+			style := button.Style{Variant: button.Quiet, Size: button.Compact, Selected: state.create.Open, Disabled: !canNew, ReduceMotion: reduced}
+			if kind == browserList {
+				style.Variant, style.Size, style.IconOnly = button.Neutral, button.Small, narrow
+			}
+			nfBtn := button.Button(label, button.Options{Icon: icons.FolderPlus(), Style: style}).Tooltip(label).KeepFocus().TabStop(false)
+			o.host.click(nfBtn, func() {
+				if state.create.Open {
+					state.CancelCreateFolder()
+					o.host.focus()
+				} else {
+					state.BeginCreateFolder("")
+				}
+			})
+		}
+
+		// Refresh button when host provides a loader.
+		if o.OnLoadDirectory != nil {
+			refresh := button.IconButton(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRefresh", nil), icons.RefreshCw(), button.Style{
+				Variant:      button.Quiet,
+				Size:         button.Small,
+				Disabled:     o.Disabled || state.dir.Status == pathcore.LoadLoading,
+				ReduceMotion: reduced,
+			}).Style(s.Width(24), s.Height(24)).Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerRefresh", nil))
+			o.host.click(refresh, func() {
+				state.requestDirectory(sess.parts.Dir, sess.style, state.showHidden, true, o.OnLoadDirectory)
+			})
+		}
+
 	})
 }
 

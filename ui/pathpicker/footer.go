@@ -8,26 +8,28 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderFooterBar(
-	c *ui.Context,
-	state *State,
-	o Options,
-	tok theme.Tokens,
-	sess *pickerSession,
-	inDialog bool,
-	reduced bool,
-	highContrast bool,
-	onDismiss func(),
-) {
+func renderFooterBar(h *binding, v *view, onDismiss func(), kind listingKind) {
+	c, state, o, tok, sess := h.c, h.state, v.Options, *v.tok, &v.sess
+	inDialog, reduced, highContrast := onDismiss != nil, v.reduced, v.high
+	browser := kind == browserList
 	footerBg := neutralFace(tok, tok.Surface.Subtle)
-	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Background(footerBg), s.BorderWidth(1, 0, 0, 0), s.BorderColor(dividerColor(tok, highContrast)), s.Padding(10, 14), s.Gap(8)).Children(func() {
+	foot := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Background(footerBg), s.BorderWidth(1, 0, 0, 0), s.BorderColor(dividerColor(tok, highContrast)), s.Padding(10, 14), s.Gap(8))
+	if browser {
+		foot.Style(s.Padding(12, 16))
+	}
+	foot.Children(func() {
 		// Resolved target readout on the left + Cancel & Primary CTA on the right.
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
-			ui.Column().Style(s.Grow(1), s.MinWidth(140), s.Gap(2)).Children(func() {
+			targetPath := sess.target.Path
+			if targetPath == "" {
+				targetPath = sess.parts.FullTarget
+			}
+			readout := func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 					label := i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerTargetLabel", nil)
 					ink := tok.Text.Muted
@@ -47,16 +49,28 @@ func renderFooterBar(
 					}
 				})
 
-				targetPath := sess.target.Path
-				if targetPath == "" {
-					targetPath = sess.parts.FullTarget
+				if browser {
+					descriptions.PathValue(targetPath, descriptions.PathValueOptions{Compact: true})
+					return
 				}
 				pathInk := tok.Text.Primary
 				if !sess.target.CanConfirm {
 					pathInk = tok.Text.Muted
 				}
 				ui.Text(targetPath).Style(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(pathInk), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
-			})
+			}
+			if browser {
+				ui.Row().Style(s.Grow(1), s.MinWidth(140), s.Gap(10), s.Align(s.Center)).Children(func() {
+					if !sess.target.IsDir && o.Mode == ModeFile {
+						icons.DrawFileType(targetPath, 20, o.IconTint)
+					} else {
+						icons.DrawFolder(true, 20, o.IconTint)
+					}
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(readout)
+				})
+			} else {
+				ui.Column().Style(s.Grow(1), s.MinWidth(140), s.Gap(2)).Children(readout)
+			}
 
 			ui.Row().Style(s.Shrink(0), s.Align(s.Center), s.Gap(8)).Children(func() {
 				if inDialog || o.OnCancel != nil {
@@ -79,13 +93,18 @@ func renderFooterBar(
 
 				confirmLabel := resolveConfirmButtonLabel(c, o, sess.target)
 
-				glyph := icons.Check()
-				if sess.target.WillCreate {
-					glyph = icons.FolderPlus()
-				}
-				confirmBtn := button.Button(confirmLabel, button.Options{Icon: glyph, Style: button.Style{
+				confirm := button.Options{Icon: icons.Check(), Style: button.Style{
 					Variant: button.Primary, Size: button.Small, Disabled: o.Disabled || !sess.target.CanConfirm, ReduceMotion: reduced,
-				}}).Style(s.Padding(0, 12))
+				}}
+				if sess.target.WillCreate {
+					confirm.Icon = icons.FolderPlus()
+				} else if browser {
+					confirm.Icon, confirm.EndIcon = nil, icons.CornerDownLeft()
+					if ui.Untrack(c.Direction) == ui.RightToLeft {
+						confirm.EndIcon = icons.CornerDownRight()
+					}
+				}
+				confirmBtn := button.Button(confirmLabel, confirm).Style(s.Padding(0, 12))
 				if sess.target.WillCreate || tok.Traits.FlatRestingSurfaces {
 					face := func(hover, press bool) s.Attr {
 						fill, ink, edge := confirmCTAFace(tok, sess.target.WillCreate, o.Disabled || !sess.target.CanConfirm, hover, press)
