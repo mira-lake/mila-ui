@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -22,24 +24,23 @@ func TestMenuInlineSwitchThumbCenteredAndOLEDContrast(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 				tok := app.Tokens()
-				open := true
-				offVal := false
-				onVal := true
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, app)
-					ui.Column(c).Fill().Padding(16).Children(func() {
-						menu.DropdownMenu(c, &open, []menu.MenuGroup{{
+				open := ui.NewSignal(true)
+				offVal := ui.NewSignal(false)
+				onVal := ui.NewSignal(true)
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+						menu.DropdownMenu(open, []menu.MenuGroup{{
 							ID: "switches",
 							Items: []menu.Entry{
-								{ID: "off", Label: "Quiet mode", Checked: &offVal, Control: menu.MenuControlSwitch},
-								{ID: "on", Label: "Live sync", Checked: &onVal, Control: menu.MenuControlSwitch},
+								{ID: "off", Label: "Quiet mode", Checked: offVal, Control: menu.MenuControlSwitch},
+								{ID: "on", Label: "Live sync", Checked: onVal, Control: menu.MenuControlSwitch},
 							},
 						}}, menu.Options{
 							Label: "Settings",
 						})
 					})
-				}, 420, 320)
-				tt.SetPreferences(ui.Preferences{ReduceMotion: reduceMotion})
+				}, testkit.WithSize(420, 320), testkit.WithMode(mode), testkit.WithReduceMotion(reduceMotion))
+				tt := h.Tester
 				tt.Frame()
 				if !reduceMotion {
 					// Toggle both switches back and forth and let the transition settle.
@@ -55,7 +56,7 @@ func TestMenuInlineSwitchThumbCenteredAndOLEDContrast(t *testing.T) {
 					if err := tt.Click("Live sync"); err != nil {
 						t.Fatal(err)
 					}
-					tt.Move(400, 300)
+					tt.MoveTo(ui.Point{X: 400, Y: 300})
 					tt.Advance(600 * time.Millisecond)
 				}
 				img := tt.Image()
@@ -153,16 +154,15 @@ func TestActionMenuCollapsesEmptyLeadingIconGutter(t *testing.T) {
 			{ID: "pin", Label: "Pin item"},
 			{ID: "rename", Label: "Rename item"},
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			if withIcon {
-				actions[0].Icon = func() { ui.Icon(c, icons.Pin()).Size(16, 16) }
-			}
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Fill().Padding(20).Children(func() {
-				row := ui.Row(c).Focusable().Label("Target")
+		if withIcon {
+			actions[0].Icon = func() { ui.Icon(icons.Pin()).Style(s.Size(16, 16)) }
+		}
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+				row := ui.Row().TabStop(true).Label("Target")
 				row.Children(func() {
-					ui.Text(c, "Target")
-					menu.ActionMenu(c, &st, menu.ActionMenuOptions{
+					ui.Text("Target")
+					menu.ActionMenu(&st, menu.ActionMenuOptions{
 						ObjectID:     "item-1",
 						Title:        "Target",
 						TriggerLabel: "Actions",
@@ -170,7 +170,8 @@ func TestActionMenuCollapsesEmptyLeadingIconGutter(t *testing.T) {
 					}, row)
 				})
 			})
-		}, 420, 360)
+		}, testkit.WithSize(420, 360), testkit.WithMode(theme.AppearanceDark))
+		tt := h.Tester
 		if err := tt.Click("Actions"); err != nil {
 			t.Fatal(err)
 		}

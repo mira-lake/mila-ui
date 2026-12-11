@@ -3,6 +3,7 @@ package status
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,9 +16,16 @@ type barSegmentKey struct {
 type barColorMotion struct {
 	initialized bool
 	keys        []barSegmentKey
-	from        []ui.Color
-	to          []ui.Color
+	from        []s.Color
+	to          []s.Color
 	started     time.Time
+}
+
+func (m *barColorMotion) snap() {
+	if len(m.from) == len(m.to) {
+		copy(m.from, m.to)
+	}
+	m.started = time.Time{}
 }
 
 func (m *barColorMotion) progress(now time.Time, reduced bool) float32 {
@@ -34,7 +42,7 @@ func (m *barColorMotion) progress(now time.Time, reduced bool) float32 {
 	return ui.EaseOut(float32(elapsed) / float32(theme.DurationNormal))
 }
 
-func (m *barColorMotion) adopt(segments []BarSegment, targets []ui.Color, now time.Time, reduced bool) {
+func (m *barColorMotion) adopt(segments []BarSegment, targets []s.Color, now time.Time, reduced bool) {
 	n := len(segments)
 	if n == 0 {
 		m.keys = m.keys[:0]
@@ -74,14 +82,14 @@ func (m *barColorMotion) adopt(segments []BarSegment, targets []ui.Color, now ti
 	}
 
 	prevProgress := m.progress(now, false)
-	prevByKey := make(map[barSegmentKey]ui.Color, len(m.keys))
+	prevByKey := make(map[barSegmentKey]s.Color, len(m.keys))
 	for i, k := range m.keys {
 		prevByKey[k] = m.from[i].Mix(m.to[i], prevProgress)
 	}
 
 	newKeys := fillSegmentKeys(make([]barSegmentKey, 0, n), segments)
-	newFrom := make([]ui.Color, n)
-	newTo := make([]ui.Color, n)
+	newFrom := make([]s.Color, n)
+	newTo := make([]s.Color, n)
 	changed := false
 	for i, k := range newKeys {
 		target := targets[i]
@@ -116,9 +124,9 @@ func fillSegmentKeys(dst []barSegmentKey, segments []BarSegment) []barSegmentKey
 	return dst
 }
 
-func (m *barColorMotion) colorAt(i int, p float32) ui.Color {
+func (m *barColorMotion) colorAt(i int, p float32) s.Color {
 	if i < 0 || i >= len(m.to) {
-		return ui.Color{}
+		return s.Color{}
 	}
 	if p >= 1 || i >= len(m.from) {
 		return m.to[i]
@@ -132,6 +140,14 @@ type barFilterMotion struct {
 	from         float32
 	to           float32
 	started      time.Time
+}
+
+func (f *barFilterMotion) snap() {
+	f.from = f.to
+	f.started = time.Time{}
+	if !f.active {
+		f.lastFilterID = ""
+	}
 }
 
 func (f *barFilterMotion) set(filterID BarStatusID, now time.Time, reduced bool) float32 {

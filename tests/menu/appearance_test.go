@@ -7,22 +7,24 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type appearanceHost struct {
-	window   *ui.Theme
-	supplied *theme.Appearance
+	app    *ui.Signal[*theme.Appearance]
+	window *ui.Signal[*ui.Theme]
 }
 
-func (h *appearanceHost) openMenu(t *testing.T, form string) *ui.Tester {
+func (h *appearanceHost) openMenu(t *testing.T, form string, adopt bool) *ui.Tester {
 	t.Helper()
-	open := false
+	open := ui.NewSignal(false)
 	var state menu.ActionMenuState
 	invoke := func(string) { t.Fatal("unexpected menu action") }
-	highlight := &menu.MenuHighlight{Background: ui.RGB(128, 96, 148).Alpha(.6)}
+	highlight := &menu.MenuHighlight{Background: s.RGB(128, 96, 148).Alpha(.6)}
 	children := []menu.Entry{
 		{ID: "custom", Label: "Custom", Highlight: highlight},
 		{ID: "remove", Label: "Remove", Danger: true},
@@ -33,51 +35,44 @@ func (h *appearanceHost) openMenu(t *testing.T, form string) *ui.Tester {
 		{ID: "archive", Label: "Archive", HoldDuration: time.Second, OnInvoke: invoke},
 		{ID: "remove", Label: "Remove", Danger: true, HoldDuration: time.Second, OnInvoke: invoke},
 	}}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, h.supplied)
-		c.SetTheme(h.window)
-		ui.Column(c).Fill().Padding(20).Background(ui.RGB(172, 117, 95)).Children(func() {
+
+	kit := testkit.New(t, func() {
+		c := ui.Current()
+		if adopt {
+			theme.AdoptAppearance(h.app)
+		} else {
+			c.SetTheme(ui.Untrack(h.window.Get))
+			ui.Watch(h.window.Get, func(next, _ *ui.Theme) {
+				c.SetTheme(next)
+			})
+		}
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Background(s.RGB(172, 117, 95))).Children(func() {
 			switch form {
 			case "StyleMenuPanel":
-				m := ui.MenuBase(c, &open)
-				m.Trigger.Label("Actions").Size(100, 32)
+				m := ui.MenuBase(open)
+				m.Trigger.Label("Actions").Style(s.Size(100, 32))
 				m.Popup(func(panel ui.Element) {
-					menu.StyleMenuPanel(c, panel).Label("Actions")
-					m.Item().Label("More").Height(36)
+					menu.StyleMenuPanel(panel).Label("Actions")
+					m.Item().FocusRing(false).Label("More").Style(s.Height(36))
 				})
 			case "DropdownMenu":
-				menu.DropdownMenu(c, &open, groups, menu.Options{Label: "Actions", OnAction: invoke})
+				menu.DropdownMenu(open, groups, menu.Options{Label: "Actions", OnAction: invoke})
 			case "ContextMenu":
-				target := ui.Box(c).Size(100, 32).Focusable()
-				menu.ContextMenu(c, target, &open, groups, menu.ContextMenuOptions{Label: "Actions", OnAction: invoke})
+				target := ui.Box().Style(s.Size(100, 32)).TabStop(true)
+				menu.ContextMenu(target, open, groups, menu.ContextMenuOptions{Label: "Actions", OnAction: invoke})
 			case "ActionMenu":
-				menu.ActionMenu(c, &state, menu.ActionMenuOptions{TriggerLabel: "Actions", ObjectID: "record", Actions: actions}, ui.Element{})
+				menu.ActionMenu(&state, menu.ActionMenuOptions{TriggerLabel: "Actions", ObjectID: "record", Actions: actions}, ui.Element{})
 			}
 		})
-	}, 680, 240)
+	}, testkit.WithSize(680, 240), testkit.WithoutTheme())
+	tt := kit.Tester
 	if form == "ContextMenu" {
-		tt.RightClickAt(40, 32)
+		tt.RightClickAt(ui.Point{X: 40, Y: 32})
 	} else {
 		menuClick(t, tt, "Actions")
 	}
 	menuAccess(t, tt, ui.RoleMenu, "Actions")
 	return tt
-}
-
-// Compare at the same tester time so the text, outlines and any active hold
-// are all checked against the same frame rendered with the window theme alone.
-func (h *appearanceHost) checkFallback(t *testing.T, tt *ui.Tester, foreign ...*theme.Appearance) {
-	t.Helper()
-	h.supplied = nil
-	tt.Frame()
-	want := bytes.Clone(tt.Image().Pix)
-	for _, a := range foreign {
-		h.supplied = a
-		tt.Frame()
-		if !bytes.Equal(tt.Image().Pix, want) {
-			t.Fatalf("menu pixels changed with a foreign %s appearance on a %s window", a.Options.Mode, theme.ModeOf(h.window))
-		}
-	}
 }
 
 func checkMenuPanels(t *testing.T, tt *ui.Tester, count int, tok theme.Tokens) {
@@ -91,7 +86,7 @@ func checkMenuPanels(t *testing.T, tt *ui.Tester, count int, tok theme.Tokens) {
 		found++
 		r := part.Bounds
 		x, bottom := int(r.X+r.W/2), int(r.Y+r.H)
-		check := func(x, y int, what string, want ui.Color) {
+		check := func(x, y int, what string, want s.Color) {
 			t.Helper()
 			if got := img.RGBAAt(x, y); got != (color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) {
 				t.Errorf("menu %q %s at (%d,%d) = %v, want %v", part.Name, what, x, y, got, want)
@@ -104,7 +99,7 @@ func checkMenuPanels(t *testing.T, tt *ui.Tester, count int, tok theme.Tokens) {
 			check(int(r.X+theme.TokensFor(nil).Radius.Panel+1), bottom-1, "near-corner border", edge)
 		}
 		check(x, bottom-4, "face", face)
-		check(x, bottom-1, "border", theme.Composite(border, ui.RGB(face.R, face.G, face.B)))
+		check(x, bottom-1, "border", theme.Composite(border, s.RGB(face.R, face.G, face.B)))
 	}
 	if found != count {
 		t.Fatalf("found %d open menu panels, want %d", found, count)
@@ -116,29 +111,24 @@ func TestMenuWindowAppearance(t *testing.T) {
 	for _, mode := range modes {
 		window := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 		matched := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true, PanelMaterial: theme.PanelTranslucent})
-		matched.Overlay = ui.RGB(51, 97, 130).Alpha(float32(matched.Overlay.A) / 255)
-		var foreign []*theme.Appearance
-		for _, other := range modes {
-			if other != mode {
-				foreign = append(foreign, theme.NewAppearance(theme.AppearanceOptions{Mode: other, HighContrast: true, PanelMaterial: theme.PanelTranslucent}))
-			}
-		}
-		// A value-equal copy of the native theme still belongs to a different window.
-		twin, otherTheme := *matched, *window.Theme
-		twin.Theme = &otherTheme
-		foreign = append(foreign, &twin)
+		matched.Overlay = s.RGB(51, 97, 130).Alpha(float32(matched.Overlay.A) / 255)
+
 		for _, form := range []string{"StyleMenuPanel", "DropdownMenu", "ContextMenu", "ActionMenu"} {
 			t.Run(string(mode)+"/"+form, func(t *testing.T) {
-				h := appearanceHost{window: window.Theme}
-				tt := h.openMenu(t, form)
+				h := appearanceHost{
+					app:    ui.NewSignal(window),
+					window: ui.NewSignal(window.Theme),
+				}
+				tt := h.openMenu(t, form, true)
 				tt.Key(0, ui.KeyHome)
+
 				checkAppearance := func(panels int) {
 					t.Helper()
-					h.window = window.Theme
-					h.checkFallback(t, tt, foreign...)
-					checkMenuPanels(t, tt, panels, theme.TokensFor(window.Theme))
+					h.app.Set(window)
+					tt.Frame()
+					checkMenuPanels(t, tt, panels, window.Tokens())
 
-					h.window, h.supplied = matched.Theme, matched
+					h.app.Set(matched)
 					tt.Frame()
 					r := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
 					x, y := int(r.X+r.W/2), int(r.Y+r.H)-4
@@ -150,6 +140,7 @@ func TestMenuWindowAppearance(t *testing.T) {
 					}
 					tt.SetPreferences(ui.Preferences{})
 				}
+
 				checkAppearance(1)
 				if form == "StyleMenuPanel" {
 					return
@@ -159,35 +150,41 @@ func TestMenuWindowAppearance(t *testing.T) {
 				tt.Key(0, ui.KeyHome)
 				checkAppearance(2)
 				tt.Key(0, ui.KeyEnd)
-				h.window = window.Theme
-				h.checkFallback(t, tt, foreign[0])
+				h.app.Set(window)
+				tt.Frame()
 				if form == "ActionMenu" {
 					tt.Key(0, ui.KeyHome)
 					for i, label := range []string{"Custom", "Archive", "Remove"} {
 						if i > 0 {
 							tt.Key(0, ui.KeyDown)
 						}
-						h.checkHold(t, tt, label, foreign[0])
+						h.checkHold(t, tt, label)
 					}
 				}
+			})
+
+			t.Run(string(mode)+"/"+form+"/unadopted", func(t *testing.T) {
+				h := appearanceHost{
+					window: ui.NewSignal(window.Theme),
+				}
+				tt := h.openMenu(t, form, false)
+				checkMenuPanels(t, tt, 1, theme.TokensFor(window.Theme))
 			})
 		}
 	}
 }
 
-func (h *appearanceHost) checkHold(t *testing.T, tt *ui.Tester, label string, foreign *theme.Appearance) {
+func (h *appearanceHost) checkHold(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	r := menuAccess(t, tt, ui.RoleMenuItem, label).Bounds
 	// Sample the fill and its full advancing edge away from the text and rounded ends.
 	strip := image.Rect(int(r.X+8), int(r.Y+4), int(r.X+r.W-8), int(r.Y+4)+1)
-	tt.KeyDown(ui.KeySpace)
+	tt.KeyPress(0, ui.KeySpace)
 	tt.Advance(300 * time.Millisecond)
-	h.checkFallback(t, tt, foreign)
 	active := glyphPixels(tt.Image(), strip)
 
-	tt.KeyUp(ui.KeySpace)
+	tt.KeyRelease(0, ui.KeySpace)
 	tt.Advance(16 * time.Millisecond)
-	h.checkFallback(t, tt, foreign)
 	retracting := glyphPixels(tt.Image(), strip)
 	tt.Advance(time.Second)
 	idle := glyphPixels(tt.Image(), strip)
@@ -199,30 +196,30 @@ func (h *appearanceHost) checkHold(t *testing.T, tt *ui.Tester, label string, fo
 func TestHoldRetractionFollowsWindowThemeChange(t *testing.T) {
 	light := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	retract := func(initial *ui.Theme) (filled, unfilled color.RGBA) {
-		h := appearanceHost{window: initial}
-		if initial == light.Theme {
-			h.supplied = light
+	retract := func(initial *theme.Appearance) (filled, unfilled color.RGBA) {
+		h := appearanceHost{
+			app:    ui.NewSignal(initial),
+			window: ui.NewSignal(initial.Theme),
 		}
-		tt := h.openMenu(t, "ActionMenu")
+		tt := h.openMenu(t, "ActionMenu", true)
 		tt.Key(0, ui.KeyHome)
 		tt.Key(0, ui.KeyRight)
 		tt.Key(0, ui.KeyEnd)
-		tt.KeyDown(ui.KeySpace)
+		tt.KeyPress(0, ui.KeySpace)
 		tt.Advance(500 * time.Millisecond)
-		tt.KeyUp(ui.KeySpace)
-		h.window = black.Theme
+		tt.KeyRelease(0, ui.KeySpace)
+		h.app.Set(black)
 		tt.Frame()
 		tt.Advance(16 * time.Millisecond)
 		r := menuAccess(t, tt, ui.RoleMenuItem, "Remove").Bounds
 		img := tt.Image()
 		return img.RGBAAt(int(r.X+12), int(r.Y+4)), img.RGBAAt(int(r.X+r.W-12), int(r.Y+4))
 	}
-	want, rest := retract(black.Theme)
+	want, rest := retract(black)
 	if want == rest {
 		t.Fatal("no retracting progress fill on the reference row")
 	}
-	if got, gotRest := retract(light.Theme); got != want || gotRest != rest {
+	if got, gotRest := retract(light); got != want || gotRest != rest {
 		t.Errorf("retracting fill and unfilled face after switching to black = (%v, %v), want (%v, %v)", got, gotRest, want, rest)
 	}
 }

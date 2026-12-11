@@ -3,39 +3,45 @@ package menu_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
 )
 
 func TestMissingBindingRendersNoControl(t *testing.T) {
-	ui.NewTester(func(c *ui.Context) {
-		if menu.DropdownMenu(c, nil, nil, menu.Options{}).Valid() {
+	testkit.New(t, func() {
+		if menu.DropdownMenu(nil, []menu.MenuGroup(nil), menu.Options{}).Valid() {
 			t.Error("unexpected control for missing binding")
 		}
-		if menu.ActionMenu(c, nil, menu.ActionMenuOptions{}, ui.Element{}).Valid() {
+		if menu.ActionMenu(nil, menu.ActionMenuOptions{}, ui.Element{}).Valid() {
 			t.Error("unexpected control for missing binding")
 		}
-		menu.ContextMenu(c, ui.Box(c), nil, nil, menu.ContextMenuOptions{})
-	}, 200, 120)
+		menu.ContextMenu(ui.Box(), nil, []menu.MenuGroup(nil), menu.ContextMenuOptions{})
+	}, testkit.WithSize(200, 120))
 }
 
 func TestRemovingBindingRemovesLayoutSlot(t *testing.T) {
-	open := false
-	binding := &open
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Gap(10).Children(func() {
-			ui.Text(c, "Before")
-			menu.DropdownMenu(c.Key("menu"), binding, nil, menu.Options{Label: "Commands"})
-			ui.Text(c, "After")
+	open := ui.NewSignal(false)
+	binding := ui.NewSignal(open)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Gap(10)).Children(func() {
+			ui.Text("Before")
+			menu.DropdownMenu(nil, []menu.MenuGroup(nil), menu.Options{
+				Label:    "Commands",
+				OpenFunc: binding.Get,
+			})
+			ui.Text("After")
 		})
-	}, 320, 200)
+	}, testkit.WithSize(320, 200))
+	tt := h.Tester
 	if _, ok := tt.AccessByRole(ui.RoleMenuButton, "Commands"); !ok {
 		t.Fatal("bound control is missing")
 	}
-	open = true
-	binding = nil
+	open.Set(true)
+	binding.Set(nil)
 	tt.Frame()
-	if open {
+	if open.Peek() {
 		t.Error("removing binding did not retire open state")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleMenuButton, "Commands"); ok {

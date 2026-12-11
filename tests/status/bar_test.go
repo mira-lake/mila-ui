@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,15 +26,21 @@ func sampleBarSegments() []status.BarSegment {
 
 func TestBarDefaultStatusesAndCounts(t *testing.T) {
 	var zhList, enList []status.BarStatus
-	tt := ui.NewTester(func(c *ui.Context) {
-		zhList = status.DefaultBarStatuses(c)
-	}, 400, 120)
+	tt := testkit.New(t, func() {
+		c := ui.Current()
+		ui.Effect(func() {
+			zhList = status.DefaultBarStatusesIn(c)
+		})
+	}, testkit.WithSize(400, 120))
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 
-	ttEn := ui.NewTester(func(c *ui.Context) {
-		enList = status.DefaultBarStatuses(c)
-	}, 400, 120)
+	ttEn := testkit.New(t, func() {
+		c := ui.Current()
+		ui.Effect(func() {
+			enList = status.DefaultBarStatusesIn(c)
+		})
+	}, testkit.WithSize(400, 120))
 	ttEn.SetLocale("en")
 	ttEn.Frame()
 
@@ -71,18 +79,14 @@ func TestBarEmptyInvalidHeightAndAppearances(t *testing.T) {
 	heights := []float32{0, -10, float32(math.NaN()), float32(math.Inf(1)), 4, 180}
 
 	for _, mode := range modes {
-		app := theme.NewAppearance(mode)
 		for _, h := range heights {
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).FillWidth().Padding(12).Gap(8).Children(func() {
-					c.Key("empty")
-					status.Bar(c, status.BarOptions{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
+					status.Bar(status.BarOptions{
 						Height:     h,
 						ShowLegend: true,
-					})
-					c.Key("filled")
-					status.Bar(c, status.BarOptions{
+					}).Key("empty")
+					status.Bar(status.BarOptions{
 						Label:      "Gateway",
 						Segments:   sampleBarSegments(),
 						StartLabel: "50m ago",
@@ -90,9 +94,9 @@ func TestBarEmptyInvalidHeightAndAppearances(t *testing.T) {
 						Height:     h,
 						ShowLegend: true,
 						ShowCounts: true,
-					})
+					}).Key("filled")
 				})
-			}, 480, 240)
+			}, testkit.WithSize(480, 240), testkit.WithAppearanceOptions(mode))
 			tt.SetLocale("en")
 			tt.Frame()
 			if !tt.HasText("No status history") {
@@ -107,19 +111,18 @@ func TestBarEmptyInvalidHeightAndAppearances(t *testing.T) {
 
 func TestBarHoverAndKeyboardInspection(t *testing.T) {
 	segs := sampleBarSegments()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(24).Children(func() {
-			c.Key("svc")
-			status.Bar(c, status.BarOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(24)).Children(func() {
+			status.Bar(status.BarOptions{
 				Label:      "API Gateway",
 				Segments:   segs,
 				StartLabel: "10:00",
 				EndLabel:   "10:40",
-			})
+			}).Key("svc")
 		})
-	}, 520, 220)
+	}, testkit.WithSize(520, 220))
 	tt.SetLocale("en")
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 
 	// First settled mount with pointer outside plot must neither show a
@@ -127,8 +130,8 @@ func TestBarHoverAndKeyboardInspection(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatalf("unexpected tooltip on initial mount with pointer outside plot; texts=%v", tt.Texts())
 	}
-	if tt.FramePending() {
-		t.Fatal("initial mount with pointer outside plot should not schedule delayed frames")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("initial mount with pointer outside plot should not schedule delayed frames (req=%t timers=%d)", tt.FrameRequested(), tt.Timers())
 	}
 
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "API Gateway")
@@ -136,10 +139,9 @@ func TestBarHoverAndKeyboardInspection(t *testing.T) {
 		t.Fatalf("status bar plot not found; texts=%v", tt.Texts())
 	}
 	b := plot.Bounds
-	// Hover over the third segment ("10:20", Outage, "Upstream timeout").
 	midX := b.X + b.W*0.5
 	midY := b.Y + b.H*0.5
-	tt.Move(midX, midY)
+	tt.MoveTo(ui.Point{X: midX, Y: midY})
 	tt.Frame()
 
 	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
@@ -150,7 +152,7 @@ func TestBarHoverAndKeyboardInspection(t *testing.T) {
 	}
 
 	// Move pointer away and advance past leave-grace + exit duration.
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
@@ -162,8 +164,6 @@ func TestBarHoverAndKeyboardInspection(t *testing.T) {
 	}
 
 	// Tab to focus plot and inspect with keyboard navigation.
-	// Segment p5 has a unique description ("Telemetry gap") that does not
-	// appear in the permanent endpoint labels.
 	tt.Key(0, ui.KeyTab)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
@@ -203,33 +203,31 @@ func TestBarHoverAndKeyboardInspection(t *testing.T) {
 
 func TestBarLegendPinningAndSharedInspection(t *testing.T) {
 	var insp1, insp2 status.BarInspection
-	barInsp := &insp1
+	barInspSig := ui.NewSignal(&insp1)
+	showBarSig := ui.NewSignal(true)
 	segs := sampleBarSegments()
-	showBar := true
 	counts := status.CountBarSegments(segs, nil)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(16).Gap(100).Children(func() {
-			c.Key("shared-legend")
-			status.BarLegend(c, status.BarLegendOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(100)).Children(func() {
+			status.BarLegend(status.BarLegendOptions{
 				Counts:       counts,
 				ShowCounts:   true,
 				Inspection:   &insp1,
 				ReduceMotion: true,
+			}).Key("shared-legend")
+			ui.Show(showBarSig, func() {
+				status.Bar(status.BarOptions{
+					Label:          "Worker",
+					Segments:       segs,
+					InspectionFunc: barInspSig.Get,
+					ReduceMotion:   true,
+				}).Key("bar-1")
 			})
-			if showBar {
-				c.Key("bar-1")
-				status.Bar(c, status.BarOptions{
-					Label:        "Worker",
-					Segments:     segs,
-					Inspection:   barInsp,
-					ReduceMotion: true,
-				})
-			}
 		})
-	}, 560, 320)
+	}, testkit.WithSize(560, 320))
 	tt.SetLocale("en")
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 
 	legendPill, ok := tt.AccessByRole(ui.RoleToggleButton, "Outage 1")
@@ -250,27 +248,21 @@ func TestBarLegendPinningAndSharedInspection(t *testing.T) {
 		return out
 	}
 
-	if err := tt.Click("Outage 1"); err != nil {
-		t.Fatalf("click Outage 1 legend pill: %v", err)
-	}
+	tt.MustClick("Outage 1")
 	tt.Frame()
 	if insp1.Pinned() != status.BarOutage || insp1.ActiveStatus() != status.BarOutage {
 		t.Fatalf("expected pinned Outage, got pinned=%q active=%q", insp1.Pinned(), insp1.ActiveStatus())
 	}
 
 	// Clicking again unpins.
-	if err := tt.Click("Outage 1"); err != nil {
-		t.Fatalf("second click Outage 1: %v", err)
-	}
+	tt.MustClick("Outage 1")
 	tt.Frame()
 	if insp1.Pinned() != "" {
 		t.Fatalf("expected second click to clear pin, got %q", insp1.Pinned())
 	}
 
 	// Re-pin then clear with Escape.
-	if err := tt.Click("Outage 1"); err != nil {
-		t.Fatalf("re-pin Outage 1: %v", err)
-	}
+	tt.MustClick("Outage 1")
 	tt.Frame()
 	if insp1.Pinned() != status.BarOutage {
 		t.Fatal("expected re-pin to succeed")
@@ -282,7 +274,7 @@ func TestBarLegendPinningAndSharedInspection(t *testing.T) {
 	}
 
 	// Capture idle Outage pill pixels while pointer is outside both controls.
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 	tt.Frame()
 	idlePillPix := captureRegion(legendPill.Bounds)
@@ -293,7 +285,7 @@ func TestBarLegendPinningAndSharedInspection(t *testing.T) {
 		t.Fatal("expected Worker plot")
 	}
 	b := plot.Bounds
-	tt.Move(b.X+b.W*0.5, b.Y+b.H*0.5)
+	tt.MoveTo(ui.Point{X: b.X + b.W*0.5, Y: b.Y + b.H*0.5})
 	tt.Frame()
 	tt.Frame()
 	hoveredPillPix := captureRegion(legendPill.Bounds)
@@ -301,9 +293,8 @@ func TestBarLegendPinningAndSharedInspection(t *testing.T) {
 		t.Fatal("expected hovering Outage bar segment to visibly highlight the Outage legend pill")
 	}
 
-	// Swap the bar's Inspection pointer while hovered: old inspection must release owner
-	// and restore the legend pill to its idle appearance.
-	barInsp = &insp2
+	// Swap the bar's Inspection pointer while hovered: old inspection must release owner.
+	barInspSig.Set(&insp2)
 	tt.Frame()
 	tt.Frame()
 	afterSwapPix := captureRegion(legendPill.Bounds)
@@ -312,13 +303,13 @@ func TestBarLegendPinningAndSharedInspection(t *testing.T) {
 	}
 
 	// Switch back to insp1, re-hover, then unmount bar: legend highlight must clear.
-	barInsp = &insp1
+	barInspSig.Set(&insp1)
 	tt.Frame()
 	tt.Frame()
 	if bytes.Equal(idlePillPix, captureRegion(legendPill.Bounds)) {
 		t.Fatal("expected bar hover to re-highlight legend after reconnecting insp1")
 	}
-	showBar = false
+	showBarSig.Set(false)
 	tt.Frame()
 	tt.Frame()
 	afterUnmountPix := captureRegion(legendPill.Bounds)
@@ -328,31 +319,30 @@ func TestBarLegendPinningAndSharedInspection(t *testing.T) {
 }
 
 func TestBarInPlaceUpdatesIdleZeroFramesHiddenAndDisabledSafety(t *testing.T) {
-	segs := sampleBarSegments()
-	disabled := false
-	hidden := false
-	reduce := false
+	segsSig := ui.NewSignalFunc(sampleBarSegments(), nil)
+	disabledSig := ui.NewSignal(false)
+	hiddenSig := ui.NewSignal(false)
+	reduceSig := ui.NewSignal(false)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(16).Disabled(disabled).Hidden(hidden).Children(func() {
-			c.Key("live")
-			status.Bar(c, status.BarOptions{
-				Label:        "Scheduler",
-				Segments:     segs,
-				ReduceMotion: reduce,
-			})
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Disabled(disabledSig).Hidden(hiddenSig).Children(func() {
+			status.Bar(status.BarOptions{
+				Label:            "Scheduler",
+				SegmentsFunc:     segsSig.Get,
+				ReduceMotionFunc: reduceSig.Get,
+			}).Key("live")
 		})
-	}, 480, 180)
+	}, testkit.WithSize(480, 180))
 	tt.SetLocale("en")
 	tt.Frame()
 
 	// Settled initial render must schedule zero idle animation frames.
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("settled initial bar should not schedule idle frames")
 	}
 	idlePix := bytes.Clone(tt.Image().Pix)
 	tt.Advance(300 * time.Millisecond)
-	if tt.FramePending() || !bytes.Equal(idlePix, tt.Image().Pix) {
+	if tt.FrameRequested() || tt.Timers() != 0 || !bytes.Equal(idlePix, tt.Image().Pix) {
 		t.Fatal("idle bar changed pixels or scheduled frames without input")
 	}
 
@@ -362,36 +352,38 @@ func TestBarInPlaceUpdatesIdleZeroFramesHiddenAndDisabledSafety(t *testing.T) {
 		t.Fatal("expected Scheduler plot")
 	}
 	b := plot.Bounds
-	tt.Move(b.X+b.W*0.5, b.Y+b.H*0.5)
+	tt.MoveTo(ui.Point{X: b.X + b.W*0.5, Y: b.Y + b.H*0.5})
 	tt.Frame()
 	if !tt.HasText("Upstream timeout") {
 		t.Fatal("expected tooltip before disabling ancestor")
 	}
 
-	disabled = true
+	disabledSig.Set(true)
+	tt.Frame()
 	tt.Frame()
 	if tt.HasText("Upstream timeout") {
 		t.Fatal("tooltip must close when ancestor is disabled")
 	}
 
-	disabled = false
-	hidden = true
+	disabledSig.Set(false)
+	hiddenSig.Set(true)
 	tt.Frame()
 	if tt.HasText("Upstream timeout") {
 		t.Fatal("tooltip must remain closed while hidden")
 	}
 
 	// Live update status of stable ID p1 and verify smooth in-place settlement to idle.
-	hidden = false
-	tt.Move(2, 2)
-	segs = append([]status.BarSegment(nil), segs...)
-	segs[0].Status = status.BarOutage
-	segs[0].Description = "Recovered check failed"
+	hiddenSig.Set(false)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	nextSegs := append([]status.BarSegment(nil), segsSig.Peek()...)
+	nextSegs[0].Status = status.BarOutage
+	nextSegs[0].Description = "Recovered check failed"
+	segsSig.Set(nextSegs)
 	tt.Frame()
-	tt.Advance(300 * time.Millisecond)
+	tt.Advance(350 * time.Millisecond)
 	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("live color transition should settle to zero idle frames")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("live color transition should settle to zero idle frames (req=%t timers=%d)", tt.FrameRequested(), tt.Timers())
 	}
 
 	// Focus first segment via keyboard and verify updated description.
@@ -403,24 +395,22 @@ func TestBarInPlaceUpdatesIdleZeroFramesHiddenAndDisabledSafety(t *testing.T) {
 		t.Fatalf("expected updated description after live status change; texts=%v", tt.Texts())
 	}
 
-	// Custom status seed color and foreign appearance must fall back cleanly.
-	reduce = true
-	customTT := ui.NewTester(func(c *ui.Context) {
-		status.Bar(c, status.BarOptions{
+	// Custom status seed color and unrecognized fallback must render cleanly.
+	customTT := testkit.New(t, func() {
+		status.Bar(status.BarOptions{
 			Label: "Canary",
 			Statuses: []status.BarStatus{
-				{ID: "canary", Label: "Canary", Color: ui.Hex("#7c3aed"), Severity: 15},
+				{ID: "canary", Label: "Canary", Color: s.Hex("#7c3aed"), Severity: 15},
 			},
 			Segments: []status.BarSegment{
 				{ID: "c1", Label: "Now", Status: "canary"},
 				{ID: "c2", Label: "Prev", Status: "missing-status"},
 			},
-			ShowLegend: true,
-			ShowCounts: true,
-
-			ReduceMotion: reduce,
+			ShowLegend:   true,
+			ShowCounts:   true,
+			ReduceMotion: true,
 		})
-	}, 420, 180)
+	}, testkit.WithSize(420, 180))
 	customTT.SetLocale("en")
 	customTT.Frame()
 	if !strings.Contains(strings.Join(customTT.Texts(), " "), "Canary") {
@@ -451,20 +441,20 @@ func TestBarDenseGeometryLTRAndRTL(t *testing.T) {
 		{"RTL", ui.RightToLeft},
 	} {
 		t.Run(dir.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Padding(24).Children(func() {
-					ui.Box(c).Width(100).Children(func() {
-						status.Bar(c, status.BarOptions{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(24)).Children(func() {
+					ui.Box().Style(s.Width(100)).Children(func() {
+						status.Bar(status.BarOptions{
 							Label:        "Dense",
 							Segments:     segs,
 							ReduceMotion: true,
 						})
 					})
 				})
-			}, 360, 200)
+			}, testkit.WithSize(360, 200))
 			tt.SetLocale("en")
 			tt.SetDirection(dir.val)
-			tt.Move(2, 2)
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
 			tt.Frame()
 
 			plot, ok := tt.AccessByRole(ui.RoleGroup, "Dense")
@@ -477,7 +467,7 @@ func TestBarDenseGeometryLTRAndRTL(t *testing.T) {
 			}
 
 			// Hover left edge inside plot bounds (each of 200 slots is 0.5 DIP wide).
-			tt.Move(b.X+0.1, b.Y+b.H*0.5)
+			tt.MoveTo(ui.Point{X: b.X + 0.1, Y: b.Y + b.H*0.5})
 			tt.Frame()
 			wantLeft := "First dense segment"
 			wantRight := "Last dense segment"
@@ -489,14 +479,16 @@ func TestBarDenseGeometryLTRAndRTL(t *testing.T) {
 			}
 
 			// Hover right edge inside plot bounds.
-			tt.Move(b.X+b.W-0.1, b.Y+b.H*0.5)
+			tt.MoveTo(ui.Point{X: b.X + b.W - 0.1, Y: b.Y + b.H*0.5})
 			tt.Frame()
 			if !tt.HasText(wantRight) {
 				t.Fatalf("%s right edge expected %q; texts=%v", dir.name, wantRight, tt.Texts())
 			}
 
 			// Keyboard End key must inspect the final segment with tooltip inside viewport.
-			tt.Move(2, 2)
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
+			tt.Frame()
+			tt.Advance(150 * time.Millisecond)
 			tt.Frame()
 			tt.Key(0, ui.KeyTab)
 			tt.Frame()
@@ -519,40 +511,36 @@ func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
 	counts := status.CountBarSegments(segs, nil)
 	hostEscapes := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(16).Gap(8).Children(func() {
-			c.OnShortcut(0, ui.KeyEscape, func() {
-				hostEscapes++
-			})
-			c.Key("legend")
-			status.BarLegend(c, status.BarLegendOptions{
+	tt := testkit.New(t, func() {
+		col := ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8))
+		col.OnShortcut(0, ui.KeyEscape, func() {
+			hostEscapes++
+		})
+		col.Children(func() {
+			status.BarLegend(status.BarLegendOptions{
 				Counts:       counts,
 				ShowCounts:   true,
 				Inspection:   &insp,
 				ReduceMotion: true,
-			})
-			c.Key("bar")
-			status.Bar(c, status.BarOptions{
+			}).Key("legend")
+			status.Bar(status.BarOptions{
 				Label:        "Layered",
 				Segments:     segs,
 				Inspection:   &insp,
 				ReduceMotion: true,
-			})
+			}).Key("bar")
 		})
-	}, 520, 220)
+	}, testkit.WithSize(520, 220))
 	tt.SetLocale("en")
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 
 	// Pin Outage, then move focus to the bar plot (opening its period tooltip).
-	if err := tt.Click("Outage 1"); err != nil {
-		t.Fatalf("click Outage 1: %v", err)
-	}
+	tt.MustClick("Outage 1")
 	tt.Frame()
 	if insp.Pinned() != status.BarOutage {
 		t.Fatalf("expected pinned Outage, got %q", insp.Pinned())
 	}
-	// Tab forward until the bar plot itself is focused and shows its tooltip.
 	for i := 0; i < 8; i++ {
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
@@ -590,30 +578,24 @@ func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
 
 	// Sibling legends must not steal each other's Escape.
 	var inspA, inspB status.BarInspection
-	sibTT := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(16).Gap(8).Children(func() {
-			c.Key("group-a")
-			status.BarLegend(c, status.BarLegendOptions{
+	sibTT := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+			status.BarLegend(status.BarLegendOptions{
 				Statuses:     []status.BarStatus{{ID: "a-err", Label: "Alpha Err", Tone: status.BarToneDanger}},
 				Inspection:   &inspA,
 				ReduceMotion: true,
-			})
-			c.Key("group-b")
-			status.BarLegend(c, status.BarLegendOptions{
+			}).Key("group-a")
+			status.BarLegend(status.BarLegendOptions{
 				Statuses:     []status.BarStatus{{ID: "b-err", Label: "Beta Err", Tone: status.BarToneDanger}},
 				Inspection:   &inspB,
 				ReduceMotion: true,
-			})
+			}).Key("group-b")
 		})
-	}, 420, 160)
+	}, testkit.WithSize(420, 160))
 	sibTT.SetLocale("en")
 	sibTT.Frame()
-	if err := sibTT.Click("Beta Err"); err != nil {
-		t.Fatalf("click Beta Err: %v", err)
-	}
-	if err := sibTT.Click("Alpha Err"); err != nil {
-		t.Fatalf("click Alpha Err: %v", err)
-	}
+	sibTT.MustClick("Beta Err")
+	sibTT.MustClick("Alpha Err")
 	sibTT.Frame()
 	sibTT.Key(0, ui.KeyEscape)
 	sibTT.Frame()
@@ -630,37 +612,33 @@ func TestBarWindowInactiveAndMixedDictionariesAndEmptyRecovery(t *testing.T) {
 	var insp status.BarInspection
 	segs := sampleBarSegments()
 	counts := status.CountBarSegments(segs, nil)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(16).Gap(10).Children(func() {
-			c.Key("legend")
-			status.BarLegend(c, status.BarLegendOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
+			status.BarLegend(status.BarLegendOptions{
 				Counts:       counts,
 				ShowCounts:   true,
 				Inspection:   &insp,
 				ReduceMotion: true,
-			})
-			c.Key("bar")
-			status.Bar(c, status.BarOptions{
+			}).Key("legend")
+			status.Bar(status.BarOptions{
 				Label:        "ActiveCheck",
 				Segments:     segs,
 				Inspection:   &insp,
 				ReduceMotion: true,
-			})
+			}).Key("bar")
 		})
-	}, 520, 220)
+	}, testkit.WithSize(520, 220))
 	tt.SetLocale("en")
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 
-	if err := tt.Click("Outage 1"); err != nil {
-		t.Fatalf("click Outage 1: %v", err)
-	}
+	tt.MustClick("Outage 1")
 	tt.Frame()
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "ActiveCheck")
 	if !ok {
 		t.Fatal("expected ActiveCheck plot")
 	}
-	tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, plot.Bounds.Y+plot.Bounds.H*0.5)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.5, Y: plot.Bounds.Y + plot.Bounds.H*0.5})
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
 		t.Fatal("expected tooltip while window is active")
@@ -681,28 +659,26 @@ func TestBarWindowInactiveAndMixedDictionariesAndEmptyRecovery(t *testing.T) {
 	// status pinned on a shared BarLegend, in either build order.
 	customStatuses := []status.BarStatus{
 		{ID: status.BarOperational, Label: "Operational", Tone: status.BarToneSuccess, Severity: 0},
-		{ID: "canary", Label: "Canary", Color: ui.Hex("#7c3aed"), Severity: 25},
+		{ID: "canary", Label: "Canary", Color: s.Hex("#7c3aed"), Severity: 25},
 	}
 	for _, legendFirst := range []bool{true, false} {
 		var shared status.BarInspection
-		mixTT := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).FillWidth().Padding(16).Gap(8).Children(func() {
+		mixTT := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
 				renderLegend := func() {
-					c.Key("mix-legend")
-					status.BarLegend(c, status.BarLegendOptions{
+					status.BarLegend(status.BarLegendOptions{
 						Statuses:     customStatuses,
 						Inspection:   &shared,
 						ReduceMotion: true,
-					})
+					}).Key("mix-legend")
 				}
 				renderBar := func() {
-					c.Key("mix-bar")
-					status.Bar(c, status.BarOptions{
+					status.Bar(status.BarOptions{
 						Label:        "DefaultDictBar",
 						Segments:     segs,
 						Inspection:   &shared,
 						ReduceMotion: true,
-					})
+					}).Key("mix-bar")
 				}
 				if legendFirst {
 					renderLegend()
@@ -712,12 +688,10 @@ func TestBarWindowInactiveAndMixedDictionariesAndEmptyRecovery(t *testing.T) {
 					renderLegend()
 				}
 			})
-		}, 480, 200)
+		}, testkit.WithSize(480, 200))
 		mixTT.SetLocale("en")
 		mixTT.Frame()
-		if err := mixTT.Click("Canary"); err != nil {
-			t.Fatalf("legendFirst=%v click Canary: %v", legendFirst, err)
-		}
+		mixTT.MustClick("Canary")
 		mixTT.Frame()
 		mixTT.Frame()
 		if shared.Pinned() != "canary" {
@@ -728,59 +702,56 @@ func TestBarWindowInactiveAndMixedDictionariesAndEmptyRecovery(t *testing.T) {
 	// 3. Late-disabled ancestor + simultaneous clear to empty segments + re-enable
 	// must recover the built-in legend to enabled state.
 	var recoveryInsp status.BarInspection
-	ancDisabled := true
-	curSegs := segs
-	recTT := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(16).Disabled(ancDisabled).Children(func() {
-			c.Key("rec-bar")
-			status.Bar(c, status.BarOptions{
+	ancDisabledSig := ui.NewSignal(true)
+	curSegsSig := ui.NewSignalFunc(segs, nil)
+	recTT := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Disabled(ancDisabledSig).Children(func() {
+			status.Bar(status.BarOptions{
 				Label:        "Recoverable",
-				Segments:     curSegs,
+				SegmentsFunc: curSegsSig.Get,
 				ShowLegend:   true,
 				Inspection:   &recoveryInsp,
 				ReduceMotion: true,
-			})
+			}).Key("rec-bar")
 		})
-	}, 520, 200)
+	}, testkit.WithSize(520, 200))
 	recTT.SetLocale("en")
 	recTT.Frame()
 	recTT.Frame()
 
-	ancDisabled = false
-	curSegs = nil
+	ancDisabledSig.Set(false)
+	curSegsSig.Set(nil)
 	recTT.Frame()
 	recTT.Frame()
-	if err := recTT.Click("Outage"); err != nil {
-		t.Fatalf("expected built-in legend on empty bar to recover after ancestor re-enabled: %v", err)
-	}
+	recTT.MustClick("Outage")
 	recTT.Frame()
 	if recoveryInsp.Pinned() != status.BarOutage {
 		t.Fatalf("expected recovered empty-bar legend to accept pin, got %q", recoveryInsp.Pinned())
 	}
 
 	// 4. ReduceMotion keeps tooltips inspectable while scheduling zero animation frames.
-	rmTT := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(16).Children(func() {
-			status.Bar(c, status.BarOptions{
+	rmTT := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+			status.Bar(status.BarOptions{
 				Label:        "ReducedBar",
 				Segments:     segs,
 				ReduceMotion: true,
 			})
 		})
-	}, 480, 180)
+	}, testkit.WithSize(480, 180))
 	rmTT.SetLocale("en")
-	rmTT.Move(2, 2)
+	rmTT.MoveTo(ui.Point{X: 2, Y: 2})
 	rmTT.Frame()
 	rmPlot, ok := rmTT.AccessByRole(ui.RoleGroup, "ReducedBar")
 	if !ok {
 		t.Fatal("expected ReducedBar plot")
 	}
-	rmTT.Move(rmPlot.Bounds.X+rmPlot.Bounds.W*0.5, rmPlot.Bounds.Y+rmPlot.Bounds.H*0.5)
+	rmTT.MoveTo(ui.Point{X: rmPlot.Bounds.X + rmPlot.Bounds.W*0.5, Y: rmPlot.Bounds.Y + rmPlot.Bounds.H*0.5})
 	rmTT.Frame()
 	if _, ok := rmTT.AccessByRole(ui.RoleTooltip, ""); !ok || !rmTT.HasText("Upstream timeout") {
 		t.Fatalf("ReduceMotion must still display period tooltip; ok=%v texts=%v", ok, rmTT.Texts())
 	}
-	if rmTT.FramePending() {
+	if rmTT.FrameRequested() || rmTT.Timers() != 0 {
 		t.Fatal("ReduceMotion tooltip must not schedule animation frames")
 	}
 }
@@ -798,28 +769,26 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 		{ID: "r2-2", Label: "10:20", Status: status.BarOperational, Description: "Row2 Slot2"},
 		{ID: "r2-3", Label: "10:30", Status: status.BarOperational, Description: "Row2 EndSlot"},
 	}
-	showRow2 := true
+	showRow2Sig := ui.NewSignal(true)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(24).Gap(20).Children(func() {
-			c.Key("row-1")
-			status.Bar(c, status.BarOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(20)).Children(func() {
+			status.Bar(status.BarOptions{
 				Label:        "Row One",
 				Segments:     row1Segs,
 				ReduceMotion: true,
-			})
-			if showRow2 {
-				c.Key("row-2")
-				status.Bar(c, status.BarOptions{
+			}).Key("row-1")
+			ui.Show(showRow2Sig, func() {
+				status.Bar(status.BarOptions{
 					Label:        "Row Two",
 					Segments:     row2Segs,
 					ReduceMotion: true,
-				})
-			}
+				}).Key("row-2")
+			})
 		})
-	}, 520, 260)
+	}, testkit.WithSize(520, 260))
 	tt.SetLocale("en")
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 
 	plot1, ok := tt.AccessByRole(ui.RoleGroup, "Row One")
@@ -831,7 +800,7 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 		t.Fatal("expected Row Two plot")
 	}
 
-	tooltips := func(tester *ui.Tester) []string {
+	tooltips := func(tester *testkit.Harness) []string {
 		var out []string
 		for _, node := range tester.AccessAll() {
 			if node.Role == ui.RoleTooltip {
@@ -845,31 +814,30 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 	// and moving the pointer off Row One must not leave a sticky tooltip behind.
 	slot1X := plot1.Bounds.X + plot1.Bounds.W*0.375
 	slot1Y := plot1.Bounds.Y + plot1.Bounds.H*0.5
-	tt.ClickAt(slot1X, slot1Y)
+	tt.ClickAt(ui.Point{X: slot1X, Y: slot1Y})
 	tt.Frame()
 	if tips := tooltips(tt); len(tips) != 1 || !strings.Contains(tips[0], "Row1 Slot1") || strings.Contains(tips[0], "Row1 EndSlot") {
 		t.Fatalf("pointer click on slot 1 must show only slot 1 tooltip; tips=%v", tips)
 	}
 
-	// 2. Single-frame handoff A -> B (within leave-grace window, single Frame):
-	// Row One's tooltip must yield on the very first handoff frame with zero overlap.
+	// 2. Single-frame handoff A -> B (within leave-grace window, single Frame).
 	row2Slot1X := plot2.Bounds.X + plot2.Bounds.W*0.375
 	row2Slot1Y := plot2.Bounds.Y + plot2.Bounds.H*0.5
-	tt.Move(row2Slot1X, row2Slot1Y)
+	tt.MoveTo(ui.Point{X: row2Slot1X, Y: row2Slot1Y})
 	tt.Frame()
 	if tips := tooltips(tt); len(tips) != 1 || !strings.Contains(tips[0], "Row2 Slot1") {
 		t.Fatalf("A->B first handoff frame must mount only Row Two tooltip; tips=%v", tips)
 	}
 
-	// Single-frame reverse handoff B -> A (single Frame): Row Two yields immediately.
-	tt.Move(slot1X, slot1Y)
+	// Single-frame reverse handoff B -> A (single Frame).
+	tt.MoveTo(ui.Point{X: slot1X, Y: slot1Y})
 	tt.Frame()
 	if tips := tooltips(tt); len(tips) != 1 || !strings.Contains(tips[0], "Row1 Slot1") {
 		t.Fatalf("B->A first handoff frame must mount only Row One tooltip; tips=%v", tips)
 	}
 
 	// Moving pointer to empty area after a click leaves zero tooltips once grace elapses.
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
@@ -878,9 +846,9 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 	}
 
 	// 3. Pressing Right arrow after clicking Row One slot 1 continues smoothly to slot 2.
-	tt.ClickAt(slot1X, slot1Y)
+	tt.ClickAt(ui.Point{X: slot1X, Y: slot1Y})
 	tt.Frame()
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
@@ -890,30 +858,26 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 		t.Fatalf("expected Right arrow after clicking slot 1 to inspect slot 2; tips=%v", tips)
 	}
 
-	// 4. Tab focus on Row One -> move pointer onto a different slot on the SAME bar:
-	// pointer hover must override keyboard tooltip, then arrow key resumes keyboard mode.
-	tt.Move(2, 2)
-	tt.Frame()
-	tabTT := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(24).Gap(20).Children(func() {
-			c.Key("tab-row-1")
-			status.Bar(c, status.BarOptions{
+	// 4. Tab focus on Row One -> move pointer onto a different slot on the SAME bar.
+	showTabRow2Sig := ui.NewSignal(true)
+	tabTT := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(20)).Children(func() {
+			status.Bar(status.BarOptions{
 				Label:        "Tab Row One",
 				Segments:     row1Segs,
 				ReduceMotion: true,
-			})
-			if showRow2 {
-				c.Key("tab-row-2")
-				status.Bar(c, status.BarOptions{
+			}).Key("tab-row-1")
+			ui.Show(showTabRow2Sig, func() {
+				status.Bar(status.BarOptions{
 					Label:        "Tab Row Two",
 					Segments:     row2Segs,
 					ReduceMotion: true,
-				})
-			}
+				}).Key("tab-row-2")
+			})
 		})
-	}, 520, 260)
+	}, testkit.WithSize(520, 260))
 	tabTT.SetLocale("en")
-	tabTT.Move(2, 2)
+	tabTT.MoveTo(ui.Point{X: 2, Y: 2})
 	tabTT.Frame()
 	tPlot1, _ := tabTT.AccessByRole(ui.RoleGroup, "Tab Row One")
 	tPlot2, _ := tabTT.AccessByRole(ui.RoleGroup, "Tab Row Two")
@@ -923,39 +887,37 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 	if tips := tooltips(tabTT); len(tips) != 1 || !strings.Contains(tips[0], "Row1 EndSlot") {
 		t.Fatalf("expected Tab to inspect Row1 EndSlot; tips=%v", tips)
 	}
-	// Sweep mouse onto slot 0 of the same focused bar.
-	tabTT.Move(tPlot1.Bounds.X+tPlot1.Bounds.W*0.125, tPlot1.Bounds.Y+tPlot1.Bounds.H*0.5)
+	tabTT.MoveTo(ui.Point{X: tPlot1.Bounds.X + tPlot1.Bounds.W*0.125, Y: tPlot1.Bounds.Y + tPlot1.Bounds.H*0.5})
 	tabTT.Frame()
 	if tips := tooltips(tabTT); len(tips) != 1 || !strings.Contains(tips[0], "Row1 Slot0") {
 		t.Fatalf("hovering another slot on a Tab-focused bar must switch tooltip to hovered slot; tips=%v", tips)
 	}
-	// Pressing Left arrow resumes keyboard navigation from keyboard cursor (3 -> 2).
 	tabTT.Key(0, ui.KeyLeft)
 	tabTT.Frame()
 	if tips := tooltips(tabTT); len(tips) != 1 || !strings.Contains(tips[0], "Row1 Slot2") {
 		t.Fatalf("expected Left arrow to resume keyboard inspection at Row1 Slot2; tips=%v", tips)
 	}
 
-	// 5. Hovering Row Two while Row One holds keyboard focus suppresses Row One on the
-	// first frame; exiting Row Two past leave-grace recovers Row One under ReduceMotion.
-	tabTT.Move(tPlot2.Bounds.X+tPlot2.Bounds.W*0.375, tPlot2.Bounds.Y+tPlot2.Bounds.H*0.5)
+	// 5. Hovering Row Two while Row One holds keyboard focus suppresses Row One on the first frame.
+	tabTT.MoveTo(ui.Point{X: tPlot2.Bounds.X + tPlot2.Bounds.W*0.375, Y: tPlot2.Bounds.Y + tPlot2.Bounds.H*0.5})
 	tabTT.Frame()
 	if tips := tooltips(tabTT); len(tips) != 1 || !strings.Contains(tips[0], "Row2 Slot1") {
 		t.Fatalf("first frame hovering Row Two should show only Row Two tooltip; tips=%v", tips)
 	}
-	tabTT.Move(2, 2)
+	tabTT.MoveTo(ui.Point{X: 2, Y: 2})
 	tabTT.Advance(250 * time.Millisecond)
+	tabTT.Frame()
 	if tips := tooltips(tabTT); len(tips) != 1 || !strings.Contains(tips[0], "Row1 Slot2") {
 		t.Fatalf("after Row Two leave-grace elapses under ReduceMotion, Row One keyboard tooltip must recover; tips=%v", tips)
 	}
 
 	// Re-hover Row Two and unmount it: Row One keyboard tooltip must recover cleanly.
-	tabTT.Move(tPlot2.Bounds.X+tPlot2.Bounds.W*0.375, tPlot2.Bounds.Y+tPlot2.Bounds.H*0.5)
+	tabTT.MoveTo(ui.Point{X: tPlot2.Bounds.X + tPlot2.Bounds.W*0.375, Y: tPlot2.Bounds.Y + tPlot2.Bounds.H*0.5})
 	tabTT.Frame()
 	if tips := tooltips(tabTT); len(tips) != 1 || !strings.Contains(tips[0], "Row2 Slot1") {
 		t.Fatalf("expected Row Two tooltip before unmount; tips=%v", tips)
 	}
-	showRow2 = false
+	showTabRow2Sig.Set(false)
 	tabTT.Frame()
 	if tips := tooltips(tabTT); len(tips) != 1 || !strings.Contains(tips[0], "Row1 Slot2") {
 		t.Fatalf("unmounting hovered Row Two must restore Row One keyboard tooltip; tips=%v", tips)
@@ -964,9 +926,9 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 	// 6. BarStyleStrip vs BarStyleBlock with ShowLegend=false must render distinct plot heights and pixels.
 	segs := sampleBarSegments()
 	measurePlot := func(st status.BarStyle) (float32, []byte) {
-		stTT := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).FillWidth().Padding(16).Children(func() {
-				status.Bar(c, status.BarOptions{
+		stTT := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+				status.Bar(status.BarOptions{
 					Label:        "Styled",
 					Segments:     segs,
 					Style:        st,
@@ -974,9 +936,9 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 					ReduceMotion: true,
 				})
 			})
-		}, 480, 120)
+		}, testkit.WithSize(480, 120))
 		stTT.SetLocale("en")
-		stTT.Move(2, 2)
+		stTT.MoveTo(ui.Point{X: 2, Y: 2})
 		stTT.Frame()
 		node, ok := stTT.AccessByRole(ui.RoleGroup, "Styled")
 		if !ok {

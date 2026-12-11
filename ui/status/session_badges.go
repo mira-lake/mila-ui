@@ -3,6 +3,7 @@ package status
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -33,17 +34,30 @@ const (
 // Profile supplies the shell short name when Kind is RuntimeShell and falls
 // back to "Shell" when empty. Label optionally replaces the accessible name
 // and tooltip. Tint follows the scoped appearance by default.
+// Reactive *Func overrides take precedence over their static counterparts.
 type SessionRuntimeOptions struct {
-	Kind    SessionRuntimeKind
-	Profile string
-	Label   string
-	Tint    theme.Tint
+	Kind        SessionRuntimeKind
+	KindFunc    func() SessionRuntimeKind
+	Profile     string
+	ProfileFunc func() string
+	Label       string
+	LabelFunc   func() string
+	Tint        theme.Tint
+	TintFunc    func() theme.Tint
 }
 
 // SessionRuntimeText returns the universal English short label for kind and
 // optional shell profile. Empty or unrecognized kinds return an empty string.
 func SessionRuntimeText(kind SessionRuntimeKind, profile string) string {
 	return statuscore.RuntimeText(string(kind), profile)
+}
+
+func optRuntimeKind(static SessionRuntimeKind, fn func() SessionRuntimeKind) (read func() SessionRuntimeKind, dynamic bool, initial SessionRuntimeKind) {
+	if fn != nil {
+		m := ui.NewMemo(fn)
+		return m.Get, true, m.Peek()
+	}
+	return func() SessionRuntimeKind { return static }, false, static
 }
 
 func sessionRuntimeTone(tok theme.Tokens, kind SessionRuntimeKind) theme.Tone {
@@ -59,31 +73,99 @@ func sessionRuntimeTone(tok theme.Tokens, kind SessionRuntimeKind) theme.Tone {
 	}
 }
 
-func styleSessionMicroBadge(box ui.Element, tok theme.Tokens, tone theme.Tone) {
-	box.Radius(tok.Radius.Control).Background(tone.Surface).Border(theme.BorderWidthBase, tone.Border)
+func microBadgeAttr(tok theme.Tokens, tone theme.Tone) s.Attr {
+	return s.Of(
+		s.Radius(tok.Radius.Control),
+		s.Background(tone.Surface),
+		s.BorderWidth(theme.BorderWidthBase),
+		s.BorderColor(tone.Border),
+	)
 }
 
 // SessionRuntimeTag renders a uniform 18-DIP compact badge identifying the
-// host-supplied session runtime kind. Empty or unrecognized kinds return a zero
-// ui.Element with no layout footprint.
-func SessionRuntimeTag(c *ui.Context, o SessionRuntimeOptions) ui.Element {
-	text := SessionRuntimeText(o.Kind, o.Profile)
-	if text == "" {
+// host-supplied session runtime kind. Empty or unrecognized static kinds return
+// a zero ui.Element with no layout footprint.
+func SessionRuntimeTag(o SessionRuntimeOptions) ui.Element {
+	c := ui.Current()
+	readKind, kindDyn, initKind := optRuntimeKind(o.Kind, o.KindFunc)
+	readProfile, profileDyn, initProfile := optString(o.Profile, o.ProfileFunc)
+	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
+	readTint, tintDyn, initTint := optTint(o.Tint, o.TintFunc)
+
+	if !kindDyn && SessionRuntimeText(initKind, initProfile) == "" {
 		return ui.Element{}
 	}
-	tok := theme.TokensOf(c)
-	tone := tok.TintTone(sessionRuntimeTone(tok, o.Kind), o.Tint)
-	label := o.Label
-	if label == "" {
-		label = i18n.Text(c, "sessionRuntimeAccessible", map[string]any{"kind": text})
+
+	curKind := func() SessionRuntimeKind {
+		if kindDyn {
+			return readKind()
+		}
+		return initKind
 	}
-	el := tag.Tag(c, text, tag.Options{
-		Size:  tag.TagMicro,
-		Color: tone.Mark,
-	}).Height(18).MaxWidth(72).
-		Padding(0, theme.SpaceInline).Justify(ui.Center).
-		Role(ui.RoleGroup).Label(label).Tooltip(label)
-	styleSessionMicroBadge(el, tok, tone)
+	curProfile := func() string {
+		if profileDyn {
+			return readProfile()
+		}
+		return initProfile
+	}
+	curLabel := func() string {
+		if labelDyn {
+			return readLabel()
+		}
+		return initLabel
+	}
+	curTint := func() theme.Tint {
+		if tintDyn {
+			return readTint()
+		}
+		return initTint
+	}
+
+	textMemo := ui.NewMemo(func() string {
+		return SessionRuntimeText(curKind(), curProfile())
+	})
+	labelMemo := ui.NewMemo(func() string {
+		if lbl := curLabel(); lbl != "" {
+			return lbl
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "sessionRuntimeAccessible", map[string]any{"kind": textMemo.Get()})
+	})
+
+	baseTokens := theme.TokensOf()
+	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
+	tokens := scopedTokensReader{base: baseTokens, override: overrideTheme}
+	tagOpts := tag.Options{
+		Size: tag.TagMicro,
+		ColorFunc: func() s.Color {
+			tok := *tokens.Get()
+			tone := tok.TintTone(sessionRuntimeTone(tok, curKind()), curTint())
+			return tone.Mark
+		},
+	}
+
+	var el ui.Element
+	if kindDyn || profileDyn {
+		el = tag.Tag(textMemo, tagOpts)
+	} else {
+		el = tag.Tag(SessionRuntimeText(initKind, initProfile), tagOpts)
+	}
+	attachHostProbeWith(el, overrideTheme)
+
+	el.Style(
+		s.Height(18),
+		s.MaxWidth(72),
+		s.Padding(0, theme.SpaceInline),
+		s.Justify(s.Center),
+		s.Dynamic(func() s.Attr {
+			tok := *tokens.Get()
+			tone := tok.TintTone(sessionRuntimeTone(tok, curKind()), curTint())
+			return microBadgeAttr(tok, tone)
+		}),
+	).Role(ui.RoleGroup).Label(labelMemo).Tooltip(labelMemo)
+
+	if kindDyn {
+		el.Hidden(func() bool { return textMemo.Get() == "" })
+	}
 	return el
 }
 
@@ -99,118 +181,332 @@ const (
 )
 
 // SessionWorkerBadgeOptions configures a compact worker count badge.
-// Non-positive counts render a zero ui.Element with no layout footprint.
+// Non-positive static counts render a zero ui.Element with no layout footprint.
 // Max caps displayed counts above the threshold (default 99, shown as "99+");
 // accessible labels always report the exact Count. Label optionally replaces
 // the localized accessible name and tooltip. Tint follows the scoped appearance by default.
+// Reactive *Func overrides take precedence over their static counterparts.
 type SessionWorkerBadgeOptions struct {
-	Count int
-	Tone  SessionWorkerBadgeTone
-	Max   int
-	Label string
-	Tint  theme.Tint
+	Count     int
+	CountFunc func() int
+	Tone      SessionWorkerBadgeTone
+	ToneFunc  func() SessionWorkerBadgeTone
+	Max       int
+	MaxFunc   func() int
+	Label     string
+	LabelFunc func() string
+	Tint      theme.Tint
+	TintFunc  func() theme.Tint
 }
 
-func renderSessionCountDot(c *ui.Context, dotColor ui.Color) {
-	ui.Box(c).Size(6, 6).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+func optWorkerTone(static SessionWorkerBadgeTone, fn func() SessionWorkerBadgeTone) (read func() SessionWorkerBadgeTone, dynamic bool, initial SessionWorkerBadgeTone) {
+	if fn != nil {
+		m := ui.NewMemo(fn)
+		return m.Get, true, m.Peek()
+	}
+	return func() SessionWorkerBadgeTone { return static }, false, static
+}
+
+func renderSessionCountDot(tokens ui.Reader[*theme.Tokens], readColor func() s.Color) {
+	dot := ui.Box().Style(s.Size(6, 6), s.NoShrink(true)).AccessHidden(true)
+	initEff := false
+	ui.Effect(func() {
+		_ = tokens.Get()
+		_ = readColor()
+		if initEff && dot.Valid() {
+			dot.Repaint()
+		}
+		initEff = true
+	})
+	dot.Draw(func(p *ui.Painter, r ui.Rect) {
+		col := resolveColor(p.Theme(), ui.Untrack(readColor))
 		box := ui.Rect{X: r.X + (r.W-5)/2, Y: r.Y + (r.H-5)/2, W: 5, H: 5}
-		p.Fill(box, dotColor, 2.5)
+		p.Fill(box, col, 2.5)
 	})
 }
 
 // SessionWorkerBadge renders a dual-tone compact worker count badge.
 // SessionWorkerActive (the default) uses a purple mark and active count;
 // SessionWorkerFamily uses a neutral network glyph and cumulative family total.
-// Counts less than or equal to zero return a zero ui.Element.
-func SessionWorkerBadge(c *ui.Context, o SessionWorkerBadgeOptions) ui.Element {
-	if o.Count <= 0 {
+// Static counts less than or equal to zero return a zero ui.Element.
+func SessionWorkerBadge(o SessionWorkerBadgeOptions) ui.Element {
+	c := ui.Current()
+	readCount, countDyn, initCount := optInt(o.Count, o.CountFunc)
+	readTone, toneDyn, initTone := optWorkerTone(o.Tone, o.ToneFunc)
+	readMax, maxDyn, initMax := optInt(o.Max, o.MaxFunc)
+	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
+	readTint, tintDyn, initTint := optTint(o.Tint, o.TintFunc)
+
+	if !countDyn && initCount <= 0 {
 		return ui.Element{}
 	}
-	tok := theme.TokensOf(c)
-	var glyph *ui.SVG
-	tone := tok.Status.Neutral
-	labelKey := "sessionWorkersActive"
-	if o.Tone == SessionWorkerFamily {
-		labelKey = "sessionWorkersFamily"
-		glyph = icons.Network()
-	} else {
-		tone = tok.TintTone(tok.Accent.Purple, o.Tint)
+
+	curCount := func() int {
+		if countDyn {
+			return readCount()
+		}
+		return initCount
 	}
-	return renderSessionCountBadge(c, tok, o.Count, o.Max, o.Label, labelKey, tone, glyph)
+	curTone := func() SessionWorkerBadgeTone {
+		if toneDyn {
+			return readTone()
+		}
+		return initTone
+	}
+	curMax := func() int {
+		if maxDyn {
+			return readMax()
+		}
+		return initMax
+	}
+	curLabel := func() string {
+		if labelDyn {
+			return readLabel()
+		}
+		return initLabel
+	}
+	curTint := func() theme.Tint {
+		if tintDyn {
+			return readTint()
+		}
+		return initTint
+	}
+
+	if !toneDyn {
+		var glyph *ui.SVG
+		labelKey := "sessionWorkersActive"
+		if initTone == SessionWorkerFamily {
+			labelKey = "sessionWorkersFamily"
+			glyph = icons.Network()
+		}
+		toneFn := func(tok theme.Tokens) theme.Tone {
+			if initTone == SessionWorkerFamily {
+				return tok.Status.Neutral
+			}
+			return tok.TintTone(tok.Accent.Purple, curTint())
+		}
+		return renderSessionCountBadge(c, curCount, countDyn, curMax, curLabel, labelKey, toneFn, glyph)
+	}
+
+	// Dynamic tone switches between dot-based Active and icon-based Family badges.
+	host := ui.Row().Style(s.NoShrink(true))
+	if countDyn {
+		host.Hidden(func() bool { return curCount() <= 0 })
+	}
+	host.Children(func() {
+		ui.DynamicOn(curTone, func(wt SessionWorkerBadgeTone) {
+			var glyph *ui.SVG
+			labelKey := "sessionWorkersActive"
+			if wt == SessionWorkerFamily {
+				labelKey = "sessionWorkersFamily"
+				glyph = icons.Network()
+			}
+			toneFn := func(tok theme.Tokens) theme.Tone {
+				if wt == SessionWorkerFamily {
+					return tok.Status.Neutral
+				}
+				return tok.TintTone(tok.Accent.Purple, curTint())
+			}
+			renderSessionCountBadge(c, curCount, false, curMax, curLabel, labelKey, toneFn, glyph)
+		})
+	})
+	return host
 }
 
-func renderSessionCountBadge(c *ui.Context, tok theme.Tokens, count, maxCount int, label, labelKey string, tone theme.Tone, glyph *ui.SVG) ui.Element {
-	if label == "" {
-		label = i18n.Text(c, labelKey, map[string]any{"count": count})
-	}
-	if glyph != nil {
-		limit := maxCount
-		if limit <= 0 {
-			limit = badge.BadgeDefaultMax
+func renderSessionCountBadge(
+	c *ui.Context,
+	curCount func() int,
+	hideOnNonPositive bool,
+	curMax func() int,
+	curLabel func() string,
+	labelKey string,
+	toneFn func(theme.Tokens) theme.Tone,
+	glyph *ui.SVG,
+) ui.Element {
+	labelMemo := ui.NewMemo(func() string {
+		if lbl := curLabel(); lbl != "" {
+			return lbl
 		}
-		el := badge.Badge(c, badge.Options{
-			Count:  count,
-			Max:    limit,
-			Icon:   glyph,
-			Subtle: true,
-			Tone:   badge.BadgeNeutral,
-			Label:  label,
-		}).Role(ui.RoleGroup).Tooltip(label)
-		styleSessionMicroBadge(el, tok, tone)
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, map[string]any{"count": curCount()})
+	})
+
+	if glyph != nil {
+		badgeMemo := ui.NewMemoFunc(func() badge.Options {
+			limit := curMax()
+			if limit <= 0 {
+				limit = badge.BadgeDefaultMax
+			}
+			return badge.Options{
+				Count:  curCount(),
+				Max:    limit,
+				Icon:   glyph,
+				Subtle: true,
+				Tone:   badge.BadgeNeutral,
+				Label:  labelMemo.Get(),
+			}
+		}, nil)
+		el := badge.Badge(badgeMemo).Role(ui.RoleGroup).Tooltip(labelMemo)
+
+		probe := attachHostProbe(el, false, nil, nil)
+		tokens := probe.Tokens()
+		el.Style(s.Dynamic(func() s.Attr {
+			tok := *tokens.Get()
+			return microBadgeAttr(tok, toneFn(tok))
+		}))
+		if hideOnNonPositive {
+			el.Hidden(func() bool { return curCount() <= 0 })
+		}
 		return el
 	}
-	display := statuscore.BadgeCount(count, maxCount)
-	el := ui.Row(c).MinHeight(18).Shrink(0).Padding(0, theme.SpaceMicro).Gap(theme.SpaceMicro).
-		AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleGroup).Label(label).Tooltip(label)
-	styleSessionMicroBadge(el, tok, tone)
-	el.Children(func() {
-		renderSessionCountDot(c, tone.Mark)
-		ui.Text(c, display).FontSize(tok.Typography.Micro).FontWeight(600).TextColor(tone.Text).
-			SingleLine().AccessHidden(true)
+
+	el := ui.Row().Style(
+		s.MinHeight(18),
+		s.NoShrink(true),
+		s.Padding(0, theme.SpaceMicro),
+		s.Gap(theme.SpaceMicro),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+	).Role(ui.RoleGroup).Label(labelMemo).Tooltip(labelMemo)
+
+	probe := attachHostProbe(el, false, nil, nil)
+	tokens := probe.Tokens()
+
+	el.Style(s.Dynamic(func() s.Attr {
+		tok := *tokens.Get()
+		return microBadgeAttr(tok, toneFn(tok))
+	}))
+
+	displayMemo := ui.NewMemo(func() string {
+		return statuscore.BadgeCount(curCount(), curMax())
 	})
+	el.Children(func() {
+		renderSessionCountDot(tokens, func() s.Color {
+			tok := *tokens.Get()
+			return toneFn(tok).Mark
+		})
+		ui.Text(displayMemo).Style(
+			s.FontWeight(s.Semibold),
+			s.SingleLine(true),
+			s.Dynamic(func() s.Attr {
+				tok := *tokens.Get()
+				tone := toneFn(tok)
+				return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tone.Text))
+			}),
+		).AccessHidden(true)
+	})
+	if hideOnNonPositive {
+		el.Hidden(func() bool { return curCount() <= 0 })
+	}
 	return el
 }
 
 // SessionRunningBadgeOptions configures a compact blue running-session count
-// badge used on collapsed worktree or group rows. Non-positive counts return a
-// zero ui.Element with no layout footprint. Tint follows the scoped appearance by default.
+// badge used on collapsed worktree or group rows. Non-positive static counts
+// return a zero ui.Element with no layout footprint. Tint follows the scoped
+// appearance by default.
+// Reactive *Func overrides take precedence over their static counterparts.
 type SessionRunningBadgeOptions struct {
-	Count int
-	Max   int
-	Label string
-	Tint  theme.Tint
+	Count     int
+	CountFunc func() int
+	Max       int
+	MaxFunc   func() int
+	Label     string
+	LabelFunc func() string
+	Tint      theme.Tint
+	TintFunc  func() theme.Tint
 }
 
 // SessionRunningBadge renders an 18-DIP blue running-session count badge.
-// Counts less than or equal to zero return a zero ui.Element.
-func SessionRunningBadge(c *ui.Context, o SessionRunningBadgeOptions) ui.Element {
-	if o.Count <= 0 {
+// Static counts less than or equal to zero return a zero ui.Element.
+func SessionRunningBadge(o SessionRunningBadgeOptions) ui.Element {
+	c := ui.Current()
+	readCount, countDyn, initCount := optInt(o.Count, o.CountFunc)
+	readMax, maxDyn, initMax := optInt(o.Max, o.MaxFunc)
+	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
+	readTint, tintDyn, initTint := optTint(o.Tint, o.TintFunc)
+
+	if !countDyn && initCount <= 0 {
 		return ui.Element{}
 	}
-	tok := theme.TokensOf(c)
-	tone := tok.TintTone(tok.Status.Info, o.Tint)
-	return renderSessionCountBadge(c, tok, o.Count, o.Max, o.Label, "sessionRunningCount", tone, nil)
+
+	curCount := func() int {
+		if countDyn {
+			return readCount()
+		}
+		return initCount
+	}
+	curMax := func() int {
+		if maxDyn {
+			return readMax()
+		}
+		return initMax
+	}
+	curLabel := func() string {
+		if labelDyn {
+			return readLabel()
+		}
+		return initLabel
+	}
+	curTint := func() theme.Tint {
+		if tintDyn {
+			return readTint()
+		}
+		return initTint
+	}
+
+	return renderSessionCountBadge(c, curCount, countDyn, curMax, curLabel, "sessionRunningCount", func(tok theme.Tokens) theme.Tone {
+		return tok.TintTone(tok.Status.Info, curTint())
+	}, nil)
 }
 
 // SessionShellBadgeOptions configures a compact neutral active-shell count
 // badge used on worktree rows when short-lived system shells are running.
-// Non-positive counts return a zero ui.Element with no layout footprint.
+// Non-positive static counts return a zero ui.Element with no layout footprint.
+// Reactive *Func overrides take precedence over their static counterparts.
 type SessionShellBadgeOptions struct {
-	Count int
-	Max   int
-	Label string
+	Count     int
+	CountFunc func() int
+	Max       int
+	MaxFunc   func() int
+	Label     string
+	LabelFunc func() string
 }
 
 // SessionShellBadge renders an 18-DIP neutral terminal-icon count badge for
-// active short-lived shells. Counts less than or equal to zero return a zero
-// ui.Element.
-func SessionShellBadge(c *ui.Context, o SessionShellBadgeOptions) ui.Element {
-	if o.Count <= 0 {
+// active short-lived shells. Static counts less than or equal to zero return
+// a zero ui.Element.
+func SessionShellBadge(o SessionShellBadgeOptions) ui.Element {
+	c := ui.Current()
+	readCount, countDyn, initCount := optInt(o.Count, o.CountFunc)
+	readMax, maxDyn, initMax := optInt(o.Max, o.MaxFunc)
+	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
+
+	if !countDyn && initCount <= 0 {
 		return ui.Element{}
 	}
-	tok := theme.TokensOf(c)
-	tone := tok.Status.Neutral
-	return renderSessionCountBadge(c, tok, o.Count, o.Max, o.Label, "sessionShellCount", tone, icons.Terminal())
+
+	curCount := func() int {
+		if countDyn {
+			return readCount()
+		}
+		return initCount
+	}
+	curMax := func() int {
+		if maxDyn {
+			return readMax()
+		}
+		return initMax
+	}
+	curLabel := func() string {
+		if labelDyn {
+			return readLabel()
+		}
+		return initLabel
+	}
+
+	return renderSessionCountBadge(c, curCount, countDyn, curMax, curLabel, "sessionShellCount", func(tok theme.Tokens) theme.Tone {
+		return tok.Status.Neutral
+	}, icons.Terminal())
 }
 
 // SessionWorktreeOptions configures the compact icon-only worktree membership
@@ -218,30 +514,60 @@ func SessionShellBadge(c *ui.Context, o SessionShellBadgeOptions) ui.Element {
 // Branch optionally appears in the localized accessible name and tooltip
 // without adding visible text. Label optionally replaces the full accessible
 // name and tooltip.
+// Reactive *Func overrides take precedence over their static counterparts.
 type SessionWorktreeOptions struct {
-	Branch string
-	Label  string
+	Branch     string
+	BranchFunc func() string
+	Label      string
+	LabelFunc  func() string
 }
 
 // SessionWorktreeBadge renders an 18-by-18 DIP icon-only micro-badge indicating
 // that a session belongs to a standalone worktree.
-func SessionWorktreeBadge(c *ui.Context, o SessionWorktreeOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	tone := tok.Status.Neutral
-	label := o.Label
-	if label == "" {
-		if branch := strings.TrimSpace(o.Branch); branch != "" {
-			label = i18n.Text(c, "sessionWorktreeBranch", map[string]any{"branch": branch})
-		} else {
-			label = i18n.Text(c, "sessionWorktree", nil)
+func SessionWorktreeBadge(o SessionWorktreeOptions) ui.Element {
+	c := ui.Current()
+	readBranch, branchDyn, initBranch := optString(o.Branch, o.BranchFunc)
+	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
+
+	curBranch := func() string {
+		if branchDyn {
+			return readBranch()
 		}
+		return initBranch
 	}
-	el := badge.Badge(c, badge.Options{
-		Icon:   icons.GitBranch(),
-		Subtle: true,
-		Tone:   badge.BadgeNeutral,
-		Label:  label,
-	}).Role(ui.RoleGroup)
-	styleSessionMicroBadge(el, tok, tone)
+	curLabel := func() string {
+		if labelDyn {
+			return readLabel()
+		}
+		return initLabel
+	}
+
+	labelMemo := ui.NewMemo(func() string {
+		if lbl := curLabel(); lbl != "" {
+			return lbl
+		}
+		if branch := strings.TrimSpace(curBranch()); branch != "" {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "sessionWorktreeBranch", map[string]any{"branch": branch})
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "sessionWorktree", nil)
+	})
+
+	badgeMemo := ui.NewMemoFunc(func() badge.Options {
+		return badge.Options{
+			Icon:   icons.GitBranch(),
+			Subtle: true,
+			Tone:   badge.BadgeNeutral,
+			Label:  labelMemo.Get(),
+		}
+	}, nil)
+	el := badge.Badge(badgeMemo).Role(ui.RoleGroup)
+
+	probe := attachHostProbe(el, false, nil, nil)
+	tokens := probe.Tokens()
+
+	el.Style(s.Dynamic(func() s.Attr {
+		tok := *tokens.Get()
+		return microBadgeAttr(tok, tok.Status.Neutral)
+	}))
 	return el
 }

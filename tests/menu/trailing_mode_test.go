@@ -4,7 +4,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -12,11 +14,16 @@ import (
 
 func TestTrailingIconModesAtRestAndHighlight(t *testing.T) {
 	countTrailInk := func(mode menu.TrailingIconMode, highlight bool) int {
-		open := true
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-			ui.Box(c).Fill().Padding(20).Background(theme.TokensOf(c).Surface.Canvas).Children(func() {
-				menu.DropdownMenu(c, &open, []menu.MenuGroup{{
+		open := ui.NewSignal(true)
+		h := testkit.New(t, func() {
+			tokens := theme.TokensOf()
+			ui.Box().Style(
+				s.Width(s.Fill),
+				s.Height(s.Fill),
+				s.Padding(20),
+				s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+			).Children(func() {
+				menu.DropdownMenu(open, []menu.MenuGroup{{
 					ID: "g",
 					Items: []menu.Entry{{
 						ID:           "export",
@@ -31,7 +38,8 @@ func TestTrailingIconModesAtRestAndHighlight(t *testing.T) {
 					OnAction:         func(string) {},
 				})
 			})
-		}, 320, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}, testkit.WithSize(320, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt := h.Tester
 		tt.Frame()
 		tt.Frame()
 		item, ok := tt.AccessByRole(ui.RoleMenuItem, "Export")
@@ -39,7 +47,7 @@ func TestTrailingIconModesAtRestAndHighlight(t *testing.T) {
 			t.Fatalf("missing Export menu item for mode %v", mode)
 		}
 		if highlight {
-			tt.Move(item.Bounds.X+item.Bounds.W/2, item.Bounds.Y+item.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: item.Bounds.X + item.Bounds.W/2, Y: item.Bounds.Y + item.Bounds.H/2})
 			tt.Frame()
 		}
 		img := tt.Image()

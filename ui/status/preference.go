@@ -85,7 +85,7 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 		}
 	}
 	if f.State == Unsaved {
-		f.Detail = i18n.Text(nil, "preferenceEarlierReceipt", nil)
+		f.Detail = i18n.TextFor("", "preferenceEarlierReceipt", nil)
 		if detail != "" {
 			f.Detail += " · " + detail
 		}
@@ -95,13 +95,20 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 	return receipt.Current
 }
 
-// ReceiptDetail returns the current receipt detail for display. Built-in
-// receipt context follows the window locale and host text remains verbatim.
-func (f *PreferenceField[T]) ReceiptDetail(c *ui.Context) string {
+// ReceiptDetail returns the current receipt detail for display using the active
+// window's locale (or the library default locale when called outside a window).
+// Built-in receipt context follows the window locale and host text remains verbatim.
+func (f *PreferenceField[T]) ReceiptDetail() string {
+	return f.ReceiptDetailIn(currentContextOrNil())
+}
+
+// ReceiptDetailIn returns the current receipt detail for display using the
+// locale from c (or the library default locale when c is nil).
+func (f *PreferenceField[T]) ReceiptDetailIn(c *ui.Context) string {
 	if f.earlierReceipt == nil || f.Detail != f.earlierReceipt.original {
 		return f.Detail
 	}
-	message := i18n.Text(c, "preferenceEarlierReceipt", nil)
+	message := i18n.TextFor(i18n.ResolveLocaleIn(c), "preferenceEarlierReceipt", nil)
 	if detail := f.earlierReceipt.detail; detail != "" {
 		message += " · " + detail
 	}

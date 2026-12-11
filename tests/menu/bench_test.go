@@ -4,9 +4,10 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func BenchmarkDropdownMenuClosedVsOpen(b *testing.B) {
@@ -32,18 +33,17 @@ func BenchmarkDropdownMenuClosedVsOpen(b *testing.B) {
 			{name: "open", open: true},
 		} {
 			b.Run(tc.name, func(b *testing.B) {
-				open := tc.open
-				app := theme.NewAppearance(theme.AppearanceOptions{})
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, app)
-					ui.Column(c).Fill().Padding(20).Children(func() {
-						menu.DropdownMenu(c.Key("bench-menu"), &open, groups, menu.Options{
+				open := ui.NewSignal(tc.open)
+				h := testkit.New(b, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+						menu.DropdownMenu(open, groups, menu.Options{
 							Label:        "Actions",
 							ReduceMotion: true,
 							OnAction:     func(string) {},
 						})
 					})
-				}, 560, 520)
+				}, testkit.WithSize(560, 520))
+				tt := h.Tester
 				tt.Frame()
 				b.ReportAllocs()
 				b.ResetTimer()

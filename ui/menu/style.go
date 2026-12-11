@@ -1,23 +1,12 @@
 package menu
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-var uiColorOps = menucore.ColorOps[ui.Color]{
-	Alpha:         func(c ui.Color) uint8 { return c.A },
-	Mix:           ui.Color.Mix,
-	Composite:     theme.Composite,
-	Luminance:     theme.RelativeLuminance,
-	ContrastRatio: theme.ContrastRatio,
-	ContrastPole:  theme.ContrastPole,
-	FitInk:        paintutil.FitInk,
-	Transparent:   ui.Transparent,
-}
 
 func toCoreRect(r ui.Rect) menucore.Rect {
 	return menucore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
@@ -64,44 +53,6 @@ func toCoreTrailingMode(m TrailingIconMode) menucore.TrailingIconMode {
 	}
 }
 
-func toCoreAnchor(a ui.Anchor) menucore.Anchor {
-	switch a {
-	case ui.AnchorBottomStart:
-		return menucore.AnchorBottomStart
-	case ui.AnchorBottomEnd:
-		return menucore.AnchorBottomEnd
-	case ui.AnchorTopStart:
-		return menucore.AnchorTopStart
-	case ui.AnchorTopEnd:
-		return menucore.AnchorTopEnd
-	case ui.AnchorStart:
-		return menucore.AnchorStart
-	case ui.AnchorEnd:
-		return menucore.AnchorEnd
-	default:
-		return menucore.AnchorNone
-	}
-}
-
-func fromCoreAnchor(a menucore.Anchor) ui.Anchor {
-	switch a {
-	case menucore.AnchorBottomStart:
-		return ui.AnchorBottomStart
-	case menucore.AnchorBottomEnd:
-		return ui.AnchorBottomEnd
-	case menucore.AnchorTopStart:
-		return ui.AnchorTopStart
-	case menucore.AnchorTopEnd:
-		return ui.AnchorTopEnd
-	case menucore.AnchorStart:
-		return ui.AnchorStart
-	case menucore.AnchorEnd:
-		return ui.AnchorEnd
-	default:
-		return ui.AnchorTopStart
-	}
-}
-
 func toCoreNavKey(k ui.Key) menucore.NavKey {
 	switch k {
 	case ui.KeyUp:
@@ -132,8 +83,33 @@ func toCoreNavKey(k ui.Key) menucore.NavKey {
 	}
 }
 
-func itemStylePalette(tok *theme.Tokens) menucore.ItemStylePalette[ui.Color] {
-	return menucore.ItemStylePalette[ui.Color]{
+func toUIPlacement(p Placement, rtl bool, offset, edgeMargin float32) ui.Placement {
+	switch p {
+	case MenuBelowEnd:
+		return ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: offset, EdgeMargin: edgeMargin}
+	case MenuAboveStart:
+		return ui.Placement{Side: ui.SideTop, Align: s.Start, Offset: offset, EdgeMargin: edgeMargin}
+	case MenuAboveEnd:
+		return ui.Placement{Side: ui.SideTop, Align: s.End, Offset: offset, EdgeMargin: edgeMargin}
+	case MenuAfter:
+		side := ui.SideRight
+		if rtl {
+			side = ui.SideLeft
+		}
+		return ui.Placement{Side: side, Align: s.Start, Offset: offset, EdgeMargin: edgeMargin}
+	case MenuBefore:
+		side := ui.SideLeft
+		if rtl {
+			side = ui.SideRight
+		}
+		return ui.Placement{Side: side, Align: s.Start, Offset: offset, EdgeMargin: edgeMargin}
+	default:
+		return ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: offset, EdgeMargin: edgeMargin}
+	}
+}
+
+func itemStylePalette(tok *theme.Tokens) menucore.ItemStylePalette[s.Color] {
+	return menucore.ItemStylePalette[s.Color]{
 		SurfaceCanvas:      tok.Surface.Canvas,
 		SurfaceOverlay:     tok.Surface.Overlay,
 		SurfaceHover:       tok.Surface.Hover,
@@ -152,8 +128,8 @@ func itemStylePalette(tok *theme.Tokens) menucore.ItemStylePalette[ui.Color] {
 	}
 }
 
-func entryVisualPalette(tok *theme.Tokens) menucore.EntryVisualPalette[ui.Color] {
-	return menucore.EntryVisualPalette[ui.Color]{
+func entryVisualPalette(tok *theme.Tokens) menucore.EntryVisualPalette[s.Color] {
+	return menucore.EntryVisualPalette[s.Color]{
 		ItemStylePalette:         itemStylePalette(tok),
 		TextSecondary:            tok.Text.Secondary,
 		ActionDangerText:         tok.Action.DangerText,
@@ -169,95 +145,199 @@ func entryVisualPalette(tok *theme.Tokens) menucore.EntryVisualPalette[ui.Color]
 	}
 }
 
-func applyMenuMargins(panel ui.Element, m menucore.Margins) {
-	panel.Margin(0)
-	if m.Top != 0 || m.Right != 0 || m.Bottom != 0 || m.Left != 0 {
-		panel.Margin(m.Top, m.Right, m.Bottom, m.Left)
-	}
-	if m.Start != 0 {
-		panel.MarginStart(m.Start)
-	}
-	if m.End != 0 {
-		panel.MarginEnd(m.End)
-	}
-}
-
 // StyleMenuPanel styles a native MenuBase or ContextMenuBase panel. In narrow
 // windows each level uses at most half the available width, leaving room for a
 // submenu on either side. Short menus fit content with a 120 DIP minimum and a
-// 280 DIP cap. Call AttachTo before StyleMenuPanel when requesting an explicit
-// side so the attachment gap follows the requested anchors across native flips.
-// MyGo owns positioning, scrolling, keys and focus.
-func StyleMenuPanel(c *ui.Context, panel ui.Element) ui.Element {
-	tok := theme.TokensOf(c)
-	return stylePanel(c, panel, &tok)
+// 280 DIP cap. MyGo owns positioning, scrolling, keys, and focus.
+func StyleMenuPanel(panel ui.Element) ui.Element {
+	if !panel.Valid() {
+		return panel
+	}
+	c := ui.Current()
+	probe := attachHostProbe(panel, false, nil)
+	tokens := probe.Tokens()
+	return stylePanel(c, panel, tokens)
 }
 
-func stylePanel(c *ui.Context, panel ui.Element, tok *theme.Tokens) ui.Element {
-	w, _ := c.Size()
-	minW, maxW := menucore.StylePanelWidthLimits(w)
-	at, self := panel.AttachedAnchors()
-	mem := ui.Local(panel, "menu-panel-anchors", func() menucore.AnchorMemory { return menucore.AnchorMemory{} })
-	resolvedAt, resolvedSelf := mem.Resolve(toCoreAnchor(at), toCoreAnchor(self))
-	applyMenuMargins(panel, menucore.PanelGap(resolvedAt, resolvedSelf))
-	tok.ApplyFloating(panel)
-	panel.MinWidth(minW).MaxWidth(maxW).Padding(6)
-	panel.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-		if panel.Valid() {
-			pAt, pSelf := panel.AttachedAnchors()
-			mem.RecordPlaced(toCoreAnchor(pAt), toCoreAnchor(pSelf))
-		}
+func stylePanel(c *ui.Context, panel ui.Element, tokens ui.Reader[*theme.Tokens]) ui.Element {
+	panel.FocusRing(false)
+	sizeReader := c.Size()
+	panel.MaterialFunc(func() ui.Material {
+		return tokens.Get().FloatingMaterial()
 	})
+	panel.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		minW, maxW := menucore.StylePanelWidthLimits(sizeReader.Get().Width)
+		return s.Of(
+			tok.FloatingStyle(),
+			s.MinWidth(minW),
+			s.MaxWidth(maxW),
+			s.Padding(6),
+			s.Overflow(s.Scroll),
+		)
+	}))
 	return panel
 }
 
-// StyleMenuItem styles an item created by native menu parts. Label supplies its
-// accessible name and typeahead text even when visible content is truncated.
-func StyleMenuItem(c *ui.Context, item ui.Element) ui.Element {
-	tok := theme.TokensOf(c)
-	p := itemStylePalette(&tok)
-	styleMenuItem(item, &p, tok.Radius.Control, false)
+// StyleMenuItem styles an item created by native menu parts without altering
+// caller-owned Disabled state. Label supplies its accessible name and typeahead
+// text even when visible content is truncated.
+func StyleMenuItem(item ui.Element) ui.Element {
+	if !item.Valid() {
+		return item
+	}
+	probe := attachHostProbe(item, true, nil)
+	tokens := probe.Tokens()
+	pressedSig := trackItemPressed(item)
+	styleMenuItemReactive(item, tokens, probe.Disabled(), pressedSig, nil, nil)
 	return item
 }
 
-func styleMenuItem(item ui.Element, p *menucore.ItemStylePalette[ui.Color], radius float32, selected bool) menucore.ItemStyleResult[ui.Color] {
-	item.Padding(8, 10).Radius(radius).MinWidth(0)
-	disabled := item.IsDisabled()
-	res := menucore.ResolveItemStyle(&uiColorOps, p, selected, item.Highlighted(), item.Pressed(), disabled)
-	item.Background(res.Fill)
-	if res.DrawStroke {
-		edge := res.StrokeEdge
-		item.DrawOver(func(pt *ui.Painter, r ui.Rect) { pt.Stroke(r, edge, radius, 1) })
+func trackItemPressed(item ui.Element) *ui.Signal[bool] {
+	pressedSig := ui.NewSignal(false).OwnedWrite()
+	if !item.Valid() {
+		return pressedSig
 	}
-	if res.ClearBorder {
-		item.Border(0, ui.Transparent)
-	}
-	if disabled {
-		item.DimDisabled(false).TextColor(res.TextColor)
-	} else {
-		item.TextColor(res.TextColor)
-	}
-	return res
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	item.ObserveInput(func(ev ui.InputEvent) {
+		if !alive {
+			return
+		}
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button == 0 {
+				pressedSig.Set(true)
+			}
+		case ui.InputPointerUp:
+			if ev.Canceled || ev.Button == 0 {
+				pressedSig.Set(false)
+			}
+		}
+	})
+	return pressedSig
 }
 
-func styleBlackMenuTrigger(c *ui.Context, trigger ui.Element, variant button.Variant, open bool) {
-	tok := theme.TokensOf(c)
-	isNeutralOrQuiet := variant == button.Neutral || variant == button.Quiet
-	activeOrFocus := open || trigger.Pressed() || trigger.FocusVisible()
-	border, applyBorder, clearFace := menucore.ResolveOLEDTriggerBorder(
-		tok.Traits.StrokeElevation,
-		isNeutralOrQuiet,
-		trigger.IsDisabled(),
-		activeOrFocus,
-		trigger.Hovered(),
-		tok.Focus.Ring,
-		tok.Border.Strong,
-	)
-	if !clearFace {
+func styleMenuItemReactive(
+	item ui.Element,
+	tokens ui.Reader[*theme.Tokens],
+	disabled ui.Reader[bool],
+	pressed ui.Reader[bool],
+	selected ui.Reader[bool],
+	extraStyle func(tok *theme.Tokens, res menucore.ItemStyleResult[s.Color]) s.Attr,
+) {
+	item.DimDisabled(false)
+	item.FocusRing(false)
+	var strokeOverlay ui.Element
+	_ = tryMountChild(item, func() {
+		strokeOverlay = ui.Box().
+			Style(s.Position(s.Absolute), s.Insets(0)).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false)
+	})
+
+	type itemDrawSnap struct {
+		drawStroke bool
+		edge       s.Color
+		radius     float32
+	}
+	var drawSnap itemDrawSnap
+
+	if strokeOverlay.Valid() {
+		strokeOverlay.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			if !drawSnap.drawStroke || r.W <= 0 || r.H <= 0 {
+				return
+			}
+			edge := resolveColorWithTheme(pt.Theme(), tokens.Peek(), drawSnap.edge)
+			pt.Border(r, edge, theme.BorderWidthBase, drawSnap.radius)
+		})
+	}
+
+	item.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		pal := itemStylePalette(tok)
+		dis := readBoolReader(disabled)
+		sel := readBoolReader(selected) && !dis
+		hi := item.Focused() && !dis
+		pr := readBoolReader(pressed) && !dis
+		res := menucore.ResolveItemStyle(&uiColorOps, &pal, sel, hi, pr, dis)
+
+		nextSnap := itemDrawSnap{drawStroke: res.DrawStroke, edge: res.StrokeEdge, radius: tok.Radius.Control}
+		if nextSnap != drawSnap {
+			drawSnap = nextSnap
+			if strokeOverlay.Valid() {
+				strokeOverlay.Repaint()
+			}
+		}
+
+		attrs := []s.Attr{
+			s.Padding(8, 10),
+			s.Radius(tok.Radius.Control),
+			s.MinWidth(0),
+			s.Background(res.Fill),
+			s.TextColor(res.TextColor),
+		}
+		if res.ClearBorder {
+			attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent))
+		}
+		if extraStyle != nil {
+			if ex := extraStyle(tok, res); ex != (s.Attr{}) {
+				attrs = append(attrs, ex)
+			}
+		}
+		return s.Of(attrs...)
+	}))
+}
+
+func styleBlackMenuTrigger(trigger ui.Element, tokens ui.Reader[*theme.Tokens], readVariant func() button.Variant, open ui.Reader[bool], disabled ui.Reader[bool]) {
+	if !trigger.Valid() {
 		return
 	}
-	trigger.Background(ui.Transparent).FocusRing(false)
-	if applyBorder {
-		trigger.BorderColor(border)
-	}
+	pressedSig := trackItemPressed(trigger)
+	hoveredSig := ui.NewSignal(false).OwnedWrite()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	trigger.OnHover(func(in bool) {
+		if alive {
+			hoveredSig.Set(in)
+		}
+	})
+
+	ui.Watch(func() bool {
+		tok := tokens.Get()
+		v := readVariant()
+		return tok.Traits.StrokeElevation && (v == button.Neutral || v == button.Quiet)
+	}, func(oled, prev bool) {
+		if trigger.Valid() && oled {
+			trigger.FocusRing(false)
+		} else if trigger.Valid() && prev && !oled {
+			trigger.FocusRing(true)
+		}
+	})
+
+	trigger.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		v := readVariant()
+		isNeutralOrQuiet := v == button.Neutral || v == button.Quiet
+		dis := readBoolReader(disabled)
+		activeOrFocus := readBoolReader(open) || pressedSig.Get() || trigger.FocusVisible()
+		border, applyBorder, clearFace := menucore.ResolveOLEDTriggerBorder(
+			tok.Traits.StrokeElevation,
+			isNeutralOrQuiet,
+			dis,
+			activeOrFocus,
+			hoveredSig.Get(),
+			tok.Focus.Ring,
+			tok.Border.Strong,
+		)
+		if !clearFace {
+			return s.Attr{}
+		}
+		if applyBorder {
+			return s.Of(s.Background(s.Transparent), s.BorderColor(border))
+		}
+		return s.Background(s.Transparent)
+	}))
 }

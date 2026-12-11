@@ -1,6 +1,7 @@
 package menu
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -26,94 +27,238 @@ type MenuFooterAction struct {
 	Disabled  bool
 }
 
-type footerFrameEnv struct {
-	actions []MenuFooterAction
-	invoke  func(string)
+type footerSlot struct {
+	widgetKey string
+	key       menucore.IdentityKey
 }
 
-func (e *footerFrameEnv) dispatch(key menucore.IdentityKey) {
-	idx := menucore.FindOccurrenceIndex(len(e.actions), key, func(i int) string { return e.actions[i].ID })
-	if idx < 0 {
-		return
-	}
-	live := &e.actions[idx]
-	if !menucore.CanDispatchFooterAction(live.Disabled, e.invoke != nil) {
-		return
-	}
-	e.invoke(live.ID)
-}
-
-func menuAvatar(c *ui.Context, avatar badge.PresenceAvatarOptions, size float32, disabled bool, cutout ui.Color) {
-	avatar.Size = size
-	avatar.Decorative = true
-	avatar.Disabled = avatar.Disabled || disabled
-	avatar.CutoutColor = cutout
-	badge.PresenceAvatar(c, avatar)
-}
-
-func menuIdentityContent(c *ui.Context, tok *theme.Tokens, identity MenuIdentity, size float32) {
-	avatar := identity.Avatar
-	if avatar.Name == "" {
-		avatar.Name = identity.Name
-	}
-	menuAvatar(c, avatar, size, false, tok.Surface.Overlay)
-	ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-		ui.Text(c, identity.Name).FontSize(tok.Typography.Body).FontWeight(600).SingleLine().MinWidth(0)
-		if identity.Detail != "" {
-			ui.Text(c, identity.Detail).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().MinWidth(0)
+func menuAvatar(
+	readAvatar func() badge.PresenceAvatarOptions,
+	size float32,
+	disabled ui.Reader[bool],
+	cutout ui.Reader[s.Color],
+) {
+	badge.PresenceAvatar(func() badge.PresenceAvatarOptions {
+		av := readAvatar()
+		av.Size = size
+		av.Decorative = true
+		av.Disabled = av.Disabled || readBoolReader(disabled)
+		if cutout != nil {
+			av.CutoutColor = cutout.Get()
 		}
+		return av
 	})
 }
 
-func styleIdentityTrigger(c *ui.Context, trigger ui.Element, identity MenuIdentity, o Options, open bool) {
-	tok := theme.TokensOf(c)
-	face := o.Trigger.Style
+func menuIdentityContent(
+	tokens ui.Reader[*theme.Tokens],
+	readIdentity func() MenuIdentity,
+	size float32,
+	disabled ui.Reader[bool],
+) {
+	cutout := ui.NewMemo(func() s.Color { return tokens.Get().Surface.Overlay })
+	menuAvatar(func() badge.PresenceAvatarOptions {
+		id := readIdentity()
+		av := id.Avatar
+		if av.Name == "" {
+			av.Name = id.Name
+		}
+		return av
+	}, size, disabled, cutout)
+
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+		ui.Text(func() string { return readIdentity().Name }).Style(
+			s.FontWeight(s.Semibold),
+			s.SingleLine(true),
+			s.MinWidth(0),
+			s.Dynamic(func() s.Attr {
+				return s.FontSize(tokens.Get().Typography.Body)
+			}),
+		)
+		hasDetail := ui.NewMemo(func() bool { return readIdentity().Detail != "" })
+		ui.Show(hasDetail, func() {
+			ui.Text(func() string { return readIdentity().Detail }).Style(
+				s.SingleLine(true),
+				s.MinWidth(0),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+				}),
+			)
+		})
+	})
+}
+
+func styleIdentityTrigger(
+	trigger ui.Element,
+	tokens ui.Reader[*theme.Tokens],
+	readIdentity func() MenuIdentity,
+	readLabel func() string,
+	labelDyn bool,
+	face button.Style,
+	open ui.Reader[bool],
+	disabled ui.Reader[bool],
+) {
 	face.Variant, face.IconOnly = button.Neutral, false
-	button.StyleButton(c, trigger, face).Label(o.Label).Description(identity.Name+" · "+identity.Detail).
-		Height(56).MaxWidth(280).MinWidth(0).Padding(8, 10).Gap(10).Radius(tok.Radius.Panel)
-	if open && !trigger.IsDisabled() {
-		trigger.Background(tok.Surface.Hover)
-	}
-	styleBlackMenuTrigger(c, trigger, face.Variant, open)
+	button.StyleButton(trigger, face)
+	bindLabelOpt(trigger, readLabel, labelDyn)
+	trigger.Description(func() string {
+		id := readIdentity()
+		if id.Detail == "" {
+			return id.Name
+		}
+		return id.Name + " · " + id.Detail
+	})
+	trigger.Style(
+		s.Height(56),
+		s.MaxWidth(280),
+		s.MinWidth(0),
+		s.Padding(8, 10),
+		s.Gap(10),
+		s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			attrs := []s.Attr{s.Radius(tok.Radius.Panel)}
+			if readBoolReader(open) && !readBoolReader(disabled) && !tok.Traits.StrokeElevation {
+				attrs = append(attrs, s.Background(tok.Surface.Hover))
+			}
+			return s.Of(attrs...)
+		}),
+	)
+	styleBlackMenuTrigger(trigger, tokens, func() button.Variant { return button.Neutral }, open, disabled)
 	trigger.Children(func() {
-		menuIdentityContent(c, &tok, identity, 32)
-		chevron := icons.ChevronsUpDown()
-		ui.Icon(c, chevron).Size(14, 14).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
+		menuIdentityContent(tokens, readIdentity, 32, disabled)
+		ui.Icon(icons.ChevronsUpDown()).Style(
+			s.Width(14),
+			s.Height(14),
+			s.NoShrink(true),
+			s.Dynamic(func() s.Attr {
+				return s.TextColor(tokens.Get().Text.Muted)
+			}),
+		).AccessHidden(true)
 	})
 }
 
-func menuFooter(c *ui.Context, tok *theme.Tokens, parts ui.MenuParts, actions []MenuFooterAction, invoke func(string)) {
-	if len(actions) == 0 {
-		return
-	}
-	stylePal := itemStylePalette(tok)
-	env := &footerFrameEnv{actions: actions, invoke: invoke}
-	var tracker menucore.OccurrenceTracker
-	defer tracker.Reset()
-	ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() {
-		menuSeparator(c)
-		ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(4).Gap(8).Children(func() {
-			for _, action := range actions {
-				actionKey := tracker.Next(action.ID)
-				c.Key(menucore.EncodeWidgetKey(actionKey))
-				item := parts.Item().Label(action.Label).Disabled(!menucore.CanDispatchFooterAction(action.Disabled, invoke != nil))
-				style := styleMenuItem(item, &stylePal, tok.Radius.Control, false)
-				item.Grow(1).MinHeight(34).Justify(ui.Center).Gap(6).
-					Border(1, tok.Border.Control).FontSize(tok.Typography.Caption).FontWeight(500)
-				item.Children(func() {
-					if action.Icon != nil {
-						disabled := item.IsDisabled()
-						highlighted := item.Highlighted() && !disabled
-						ink := menucore.ResolveFooterIconInk(&uiColorOps, &stylePal, style.Cutout, highlighted, disabled)
-						menuGlyph(c, action.Icon, 14, ink, highlighted)
-					}
-					ui.Text(c, action.Label).SingleLine().MinWidth(0)
-				})
-				if menucore.CanDispatchFooterAction(action.Disabled, invoke != nil) {
-					key := actionKey
-					item.OnClick(func() { env.dispatch(key) })
+func menuFooter(
+	tokens ui.Reader[*theme.Tokens],
+	parts *ui.MenuParts,
+	readFooter func() []MenuFooterAction,
+	onAction func(string),
+	anchorAvail func() bool,
+	onAnchorRetired func(),
+) {
+	hasFooter := ui.NewMemo(func() bool { return len(readFooter()) > 0 })
+	ui.Show(hasFooter, func() {
+		slots := ui.NewMemoFunc(func() []footerSlot {
+			actions := readFooter()
+			var tracker menucore.OccurrenceTracker
+			defer tracker.Reset()
+			out := make([]footerSlot, len(actions))
+			for i := range actions {
+				k := tracker.Next(actions[i].ID)
+				out[i] = footerSlot{
+					widgetKey: menucore.EncodeWidgetKey(k),
+					key:       k,
 				}
 			}
+			return out
+		}, nil)
+
+		type footerActionSnap struct {
+			action MenuFooterAction
+			ok     bool
+		}
+
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).Children(func() {
+			menuSeparator()
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Padding(4), s.Gap(8)).Children(func() {
+				ui.For(slots, func(sl footerSlot) string { return sl.widgetKey }, func(sl footerSlot) {
+					key := sl.key
+					curAction := ui.NewMemoFunc(func() footerActionSnap {
+						actions := readFooter()
+						idx := menucore.FindOccurrenceIndex(len(actions), key, func(i int) string { return actions[i].ID })
+						if idx < 0 {
+							return footerActionSnap{}
+						}
+						return footerActionSnap{action: actions[idx], ok: true}
+					}, nil)
+
+					disMemo := ui.NewMemo(func() bool {
+						st := curAction.Get()
+						return !st.ok || !menucore.CanDispatchFooterAction(st.action.Disabled, onAction != nil)
+					})
+
+					item := parts.Item().
+						Label(func() string {
+							return curAction.Get().action.Label
+						}).
+						Disabled(disMemo)
+
+					pressedSig := trackItemPressed(item)
+					styleMenuItemReactive(item, tokens, disMemo, pressedSig, nil, func(tok *theme.Tokens, _ menucore.ItemStyleResult[s.Color]) s.Attr {
+						return s.Of(
+							s.Grow(1),
+							s.MinHeight(34),
+							s.Justify(s.Center),
+							s.Gap(6),
+							s.BorderWidth(theme.BorderWidthBase),
+							s.BorderColor(tok.Border.Control),
+							s.FontSize(tok.Typography.Caption),
+							s.FontWeight(s.Medium),
+						)
+					})
+
+					item.Children(func() {
+						hasIcon := ui.NewMemo(func() bool {
+							st := curAction.Get()
+							return st.ok && st.action.Icon != nil
+						})
+						ui.Show(hasIcon, func() {
+							iconReader := ui.NewMemo(func() *ui.SVG {
+								return curAction.Get().action.Icon
+							})
+							hiReader := ui.NewMemo(func() bool {
+								return item.Focused() && !disMemo.Get()
+							})
+							inkReader := ui.NewMemo(func() s.Color {
+								tok := tokens.Get()
+								pal := itemStylePalette(tok)
+								dis := disMemo.Get()
+								hi := hiReader.Get()
+								pr := pressedSig.Get() && !dis
+								st := menucore.ResolveItemStyle(&uiColorOps, &pal, false, hi, pr, dis)
+								return menucore.ResolveFooterIconInk(&uiColorOps, &pal, st.Cutout, hi, dis)
+							})
+							menuGlyph(iconReader, 14, inkReader, hiReader, tokens)
+						})
+						ui.Text(func() string {
+							return curAction.Get().action.Label
+						}).Style(s.SingleLine(true), s.MinWidth(0))
+						keepFocusWhileDisabled(disMemo)
+					})
+
+					item.OnClick(func() {
+						if onAction == nil {
+							return
+						}
+						if anchorAvail != nil && !anchorAvail() {
+							if onAnchorRetired != nil {
+								onAnchorRetired()
+							}
+							return
+						}
+						actions := ui.Untrack(readFooter)
+						idx := menucore.FindOccurrenceIndex(len(actions), key, func(i int) string { return actions[i].ID })
+						if idx < 0 {
+							return
+						}
+						live := &actions[idx]
+						if !menucore.CanDispatchFooterAction(live.Disabled, true) {
+							return
+						}
+						onAction(live.ID)
+					})
+				})
+			})
 		})
 	})
 }

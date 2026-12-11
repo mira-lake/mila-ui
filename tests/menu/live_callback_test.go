@@ -5,27 +5,29 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
 func TestDropdownMenuDeferredActivationValidatesLiveEntries(t *testing.T) {
 	for _, trigger := range []string{"click", "enter"} {
 		for _, mutation := range []string{"swap", "delete", "disable", "to-submenu"} {
 			t.Run(trigger+"/"+mutation, func(t *testing.T) {
-				open := false
-				alphaChecked, betaChecked := false, false
+				open := ui.NewSignal(false)
+				alphaChecked, betaChecked := ui.NewSignal(false), ui.NewSignal(false)
 				var actions []string
 				groups := []menu.MenuGroup{{
 					ID: "ops",
 					Items: []menu.Entry{
-						{ID: "alpha", Label: "Alpha", Checked: &alphaChecked, KeepOpen: true},
-						{ID: "beta", Label: "Beta", Checked: &betaChecked, KeepOpen: true},
+						{ID: "alpha", Label: "Alpha", Checked: alphaChecked, KeepOpen: true},
+						{ID: "beta", Label: "Beta", Checked: betaChecked, KeepOpen: true},
 					},
 				}}
-				mutateNow := false
 				mutate := func() {
 					switch mutation {
 					case "swap":
@@ -38,43 +40,39 @@ func TestDropdownMenuDeferredActivationValidatesLiveEntries(t *testing.T) {
 						groups[0].Items[0].Children = []menu.MenuGroup{{ID: "sub", Items: []menu.Entry{{ID: "leaf", Label: "Leaf"}}}}
 					}
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(false))
-					ui.Column(c).Fill().Padding(20).Children(func() {
-						menu.DropdownMenu(c, &open, groups, menu.Options{
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+						menu.DropdownMenu(open, groups, menu.Options{
 							Label:        "Actions",
 							ReduceMotion: true,
 							OnAction:     func(id string) { actions = append(actions, id) },
 						})
 					})
-					if mutateNow {
-						mutateNow = false
-						mutate()
-					}
-				}, 420, 320)
+				}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight))
+				tt := h.Tester
 
 				menuClick(t, tt, "Actions")
 				row := menuAccess(t, tt, ui.RoleMenuItemCheckBox, "Alpha").Bounds
-				x, y := row.X+row.W/2, row.Y+row.H/2
+				pt := ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2}
 
 				if trigger == "click" {
-					tt.Press(x, y)
-					mutateNow = true
-					tt.Release(x, y)
+					tt.Press(pt, 0)
+					mutate()
+					tt.Release(pt)
 				} else {
 					tt.Key(0, ui.KeyHome)
-					mutateNow = true
+					mutate()
 					tt.Key(0, ui.KeyEnter)
 				}
 
 				switch mutation {
 				case "swap":
-					if !alphaChecked || betaChecked || !slices.Equal(actions, []string{"alpha"}) {
-						t.Fatalf("swap activated wrong entry: alpha=%v beta=%v actions=%v", alphaChecked, betaChecked, actions)
+					if !alphaChecked.Peek() || betaChecked.Peek() || !slices.Equal(actions, []string{"alpha"}) {
+						t.Fatalf("swap activated wrong entry: alpha=%v beta=%v actions=%v", alphaChecked.Peek(), betaChecked.Peek(), actions)
 					}
 				case "delete", "disable", "to-submenu":
-					if alphaChecked || betaChecked || len(actions) != 0 {
-						t.Fatalf("%s invoked stale entry: alpha=%v beta=%v actions=%v", mutation, alphaChecked, betaChecked, actions)
+					if alphaChecked.Peek() || betaChecked.Peek() || len(actions) != 0 {
+						t.Fatalf("%s invoked stale entry: alpha=%v beta=%v actions=%v", mutation, alphaChecked.Peek(), betaChecked.Peek(), actions)
 					}
 				}
 			})
@@ -83,34 +81,34 @@ func TestDropdownMenuDeferredActivationValidatesLiveEntries(t *testing.T) {
 }
 
 func TestDropdownMenuDuplicateAndEmptyIDsStayDistinct(t *testing.T) {
-	open := false
-	c1, c2, c3, c4 := false, false, false, false
+	open := ui.NewSignal(false)
+	c1, c2, c3, c4 := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	var calls []string
 	groups := []menu.MenuGroup{{
 		ID: "",
 		Items: []menu.Entry{
-			{ID: "", Label: "Blank One", Checked: &c1, KeepOpen: true},
-			{ID: "", Label: "Blank Two", Checked: &c2, KeepOpen: true},
-			{ID: "dup", Label: "Dup One", Checked: &c3, KeepOpen: true},
-			{ID: "dup", Label: "Dup Two", Checked: &c4, KeepOpen: true},
+			{ID: "", Label: "Blank One", Checked: c1, KeepOpen: true},
+			{ID: "", Label: "Blank Two", Checked: c2, KeepOpen: true},
+			{ID: "dup", Label: "Dup One", Checked: c3, KeepOpen: true},
+			{ID: "dup", Label: "Dup Two", Checked: c4, KeepOpen: true},
 		},
 	}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			menu.DropdownMenu(c, &open, groups, menu.Options{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			menu.DropdownMenu(open, groups, menu.Options{
 				Label:        "Items",
 				ReduceMotion: true,
 				OnAction:     func(id string) { calls = append(calls, id) },
 			})
 		})
-	}, 420, 320)
+	}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 
 	menuClick(t, tt, "Items")
 	menuClick(t, tt, "Blank Two")
 	menuClick(t, tt, "Dup Two")
-	if c1 || !c2 || c3 || !c4 {
-		t.Fatalf("duplicate/empty ID clicks hit wrong occurrences: c1=%v c2=%v c3=%v c4=%v", c1, c2, c3, c4)
+	if c1.Peek() || !c2.Peek() || c3.Peek() || !c4.Peek() {
+		t.Fatalf("duplicate/empty ID clicks hit wrong occurrences: c1=%v c2=%v c3=%v c4=%v", c1.Peek(), c2.Peek(), c3.Peek(), c4.Peek())
 	}
 	if !slices.Equal(calls, []string{"", "dup"}) {
 		t.Fatalf("calls = %v, want [\"\" \"dup\"]", calls)
@@ -120,8 +118,8 @@ func TestDropdownMenuDuplicateAndEmptyIDsStayDistinct(t *testing.T) {
 func TestDropdownMenuPromotedSearchLeafValidatesLiveAncestors(t *testing.T) {
 	for _, mutation := range []string{"swap-leaf", "disable-ancestor", "disable-leaf"} {
 		t.Run(mutation, func(t *testing.T) {
-			open := true
-			coreFlag, extraFlag := true, true
+			open := ui.NewSignal(true)
+			coreFlag, extraFlag := ui.NewSignal(true), ui.NewSignal(true)
 			var actions []string
 			groups := []menu.MenuGroup{{
 				ID: "root",
@@ -137,59 +135,54 @@ func TestDropdownMenuPromotedSearchLeafValidatesLiveAncestors(t *testing.T) {
 							Children: []menu.MenuGroup{{
 								ID: "ws-opts",
 								Items: []menu.Entry{
-									{ID: "ws-core", Label: "core-sdk", Checked: &coreFlag, Control: menu.MenuControlCheckbox},
-									{ID: "ws-extra", Label: "core-extra", Checked: &extraFlag, Control: menu.MenuControlCheckbox},
+									{ID: "ws-core", Label: "core-sdk", Checked: coreFlag, Control: menu.MenuControlCheckbox},
+									{ID: "ws-extra", Label: "core-extra", Checked: extraFlag, Control: menu.MenuControlCheckbox},
 								},
 							}},
 						}},
 					}},
 				}},
 			}}
-			mutateNow := false
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Box(c).Fill().Padding(16).Children(func() {
-					menu.DropdownMenu(c, &open, groups, menu.Options{
+			h := testkit.New(t, func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					menu.DropdownMenu(open, groups, menu.Options{
 						Label:        "Options",
 						Width:        260,
 						ReduceMotion: true,
 						OnAction:     func(id string) { actions = append(actions, id) },
 					})
 				})
-				if mutateNow {
-					mutateNow = false
-					ws := &groups[0].Items[0].Children[0].Items[0]
-					switch mutation {
-					case "swap-leaf":
-						items := ws.Children[0].Items
-						items[0], items[1] = items[1], items[0]
-					case "disable-ancestor":
-						ws.Disabled = true
-					case "disable-leaf":
-						ws.Children[0].Items[0].Disabled = true
-					}
-				}
-			}, 720, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+			tt := h.Tester
 			tt.Frame()
 
 			filterRow := menuAccess(t, tt, ui.RoleMenuItem, "Filter").Bounds
-			tt.Move(filterRow.X+filterRow.W/2, filterRow.Y+filterRow.H/2)
+			tt.MoveTo(ui.Point{X: filterRow.X + filterRow.W/2, Y: filterRow.Y + filterRow.H/2})
 			tt.Advance(250 * time.Millisecond)
 			tt.Type("core")
 
 			coreRow := menuAccess(t, tt, ui.RoleMenuItemCheckBox, "core-sdk").Bounds
-			x, y := coreRow.X+coreRow.W/2, coreRow.Y+coreRow.H/2
-			tt.Press(x, y)
-			mutateNow = true
-			tt.Release(x, y)
+			pt := ui.Point{X: coreRow.X + coreRow.W/2, Y: coreRow.Y + coreRow.H/2}
+			tt.Press(pt, 0)
+			ws := &groups[0].Items[0].Children[0].Items[0]
+			switch mutation {
+			case "swap-leaf":
+				items := ws.Children[0].Items
+				items[0], items[1] = items[1], items[0]
+			case "disable-ancestor":
+				ws.Disabled = true
+			case "disable-leaf":
+				ws.Children[0].Items[0].Disabled = true
+			}
+			tt.Release(pt)
 
 			if mutation == "swap-leaf" {
-				if coreFlag || !extraFlag || !slices.Equal(actions, []string{"ws-core"}) {
-					t.Fatalf("swap-leaf mutated wrong checkbox: core=%v extra=%v actions=%v", coreFlag, extraFlag, actions)
+				if coreFlag.Peek() || !extraFlag.Peek() || !slices.Equal(actions, []string{"ws-core"}) {
+					t.Fatalf("swap-leaf mutated wrong checkbox: core=%v extra=%v actions=%v", coreFlag.Peek(), extraFlag.Peek(), actions)
 				}
 			} else {
-				if !coreFlag || !extraFlag || len(actions) != 0 {
-					t.Fatalf("%s allowed stale promoted leaf toggle: core=%v extra=%v actions=%v", mutation, coreFlag, extraFlag, actions)
+				if !coreFlag.Peek() || !extraFlag.Peek() || len(actions) != 0 {
+					t.Fatalf("%s allowed stale promoted leaf toggle: core=%v extra=%v actions=%v", mutation, coreFlag.Peek(), extraFlag.Peek(), actions)
 				}
 			}
 		})
@@ -197,7 +190,7 @@ func TestDropdownMenuPromotedSearchLeafValidatesLiveAncestors(t *testing.T) {
 }
 
 func TestDropdownMenuGroupHeaderAndFooterValidateLiveState(t *testing.T) {
-	open := false
+	open := ui.NewSignal(false)
 	groupCalls := 0
 	var footerCalls []string
 	groups := []menu.MenuGroup{{
@@ -211,11 +204,9 @@ func TestDropdownMenuGroupHeaderAndFooterValidateLiveState(t *testing.T) {
 		{ID: "first", Label: "First"},
 		{ID: "second", Label: "Second"},
 	}
-	mutateGroup, mutateFooter := false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Box(c).Fill().Padding(16).Children(func() {
-			menu.DropdownMenu(c, &open, groups, menu.Options{
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			menu.DropdownMenu(open, groups, menu.Options{
 				Label:        "Options",
 				Width:        260,
 				ReduceMotion: true,
@@ -223,29 +214,24 @@ func TestDropdownMenuGroupHeaderAndFooterValidateLiveState(t *testing.T) {
 				OnAction:     func(id string) { footerCalls = append(footerCalls, id) },
 			})
 		})
-		if mutateGroup {
-			mutateGroup = false
-			groups[0].OnAction = nil
-		}
-		if mutateFooter {
-			mutateFooter = false
-			footer[0].Disabled = true
-		}
-	}, 420, 320)
+	}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
 
 	menuClick(t, tt, "Options")
 	reset := menuAccess(t, tt, ui.RoleMenuItem, "Reset").Bounds
-	tt.Press(reset.X+reset.W/2, reset.Y+reset.H/2)
-	mutateGroup = true
-	tt.Release(reset.X+reset.W/2, reset.Y+reset.H/2)
+	resetPt := ui.Point{X: reset.X + reset.W/2, Y: reset.Y + reset.H/2}
+	tt.Press(resetPt, 0)
+	groups[0].OnAction = nil
+	tt.Release(resetPt)
 	if groupCalls != 0 {
 		t.Fatalf("cleared group header action still fired (%d times)", groupCalls)
 	}
 
 	first := menuAccess(t, tt, ui.RoleMenuItem, "First").Bounds
-	tt.Press(first.X+first.W/2, first.Y+first.H/2)
-	mutateFooter = true
-	tt.Release(first.X+first.W/2, first.Y+first.H/2)
+	firstPt := ui.Point{X: first.X + first.W/2, Y: first.Y + first.H/2}
+	tt.Press(firstPt, 0)
+	footer[0].Disabled = true
+	tt.Release(firstPt)
 	if len(footerCalls) != 0 {
 		t.Fatalf("disabled footer action still fired: %v", footerCalls)
 	}
@@ -255,7 +241,7 @@ func TestDropdownMenuSubmenuLeafAndHeaderValidateLiveAncestors(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		target   string
-		role     ui.Role
+		role     ui.AccessRole
 		mutation string
 	}{
 		{"leaf/disable-parent", "Sub Leaf", ui.RoleMenuItemCheckBox, "disable-parent"},
@@ -265,8 +251,8 @@ func TestDropdownMenuSubmenuLeafAndHeaderValidateLiveAncestors(t *testing.T) {
 		{"group-header/replace-parent-children", "Sub Reset", ui.RoleMenuItem, "replace-children"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			open := true
-			leafChecked := false
+			open := ui.NewSignal(true)
+			leafChecked := ui.NewSignal(false)
 			headerCalls := 0
 			var actions []string
 			groups := []menu.MenuGroup{{
@@ -280,56 +266,74 @@ func TestDropdownMenuSubmenuLeafAndHeaderValidateLiveAncestors(t *testing.T) {
 						ActionLabel: "Sub Reset",
 						OnAction:    func() { headerCalls++ },
 						Items: []menu.Entry{
-							{ID: "sub-leaf", Label: "Sub Leaf", Checked: &leafChecked, Control: menu.MenuControlCheckbox},
+							{ID: "sub-leaf", Label: "Sub Leaf", Checked: leafChecked, Control: menu.MenuControlCheckbox},
 						},
 					}},
 				}},
 			}}
-			mutateNow := false
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Box(c).Fill().Padding(16).Children(func() {
-					menu.DropdownMenu(c, &open, groups, menu.Options{
+			h := testkit.New(t, func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					menu.DropdownMenu(open, groups, menu.Options{
 						Label:        "Options",
 						Width:        240,
 						ReduceMotion: true,
 						OnAction:     func(id string) { actions = append(actions, id) },
 					})
 				})
-				if mutateNow {
-					mutateNow = false
-					parent := &groups[0].Items[0]
-					switch tc.mutation {
-					case "disable-parent":
-						parent.Disabled = true
-					case "replace-children":
-						// Parent keeps its ID while its Children slice is replaced.
-						parent.Children = []menu.MenuGroup{{
-							ID:    "replacement-group",
-							Items: []menu.Entry{{ID: "replacement", Label: "Replacement"}},
-						}}
-					case "clear-children":
-						parent.Children = nil
-					}
-				}
-			}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(720, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			tt := h.Tester
 			tt.Frame()
 
 			parentRow := menuAccess(t, tt, ui.RoleMenuItem, "Parent").Bounds
-			tt.Move(parentRow.X+parentRow.W/2, parentRow.Y+parentRow.H/2)
+			tt.MoveTo(ui.Point{X: parentRow.X + parentRow.W/2, Y: parentRow.Y + parentRow.H/2})
 			tt.Advance(250 * time.Millisecond)
 
 			targetBounds := menuAccess(t, tt, tc.role, tc.target).Bounds
-			x, y := targetBounds.X+targetBounds.W/2, targetBounds.Y+targetBounds.H/2
-			tt.Press(x, y)
-			mutateNow = true
-			tt.Release(x, y)
+			pt := ui.Point{X: targetBounds.X + targetBounds.W/2, Y: targetBounds.Y + targetBounds.H/2}
+			tt.Press(pt, 0)
+			parent := &groups[0].Items[0]
+			switch tc.mutation {
+			case "disable-parent":
+				parent.Disabled = true
+			case "replace-children":
+				// Parent keeps its ID while its Children slice is replaced.
+				parent.Children = []menu.MenuGroup{{
+					ID:    "replacement-group",
+					Items: []menu.Entry{{ID: "replacement", Label: "Replacement"}},
+				}}
+			case "clear-children":
+				parent.Children = nil
+			}
+			tt.Release(pt)
 
-			if leafChecked || headerCalls != 0 || len(actions) != 0 {
-				t.Fatalf("%s bypassed parent validation: leafChecked=%v headerCalls=%d actions=%v", tc.name, leafChecked, headerCalls, actions)
+			if leafChecked.Peek() || headerCalls != 0 || len(actions) != 0 {
+				t.Fatalf("%s bypassed parent validation: leafChecked=%v headerCalls=%d actions=%v", tc.name, leafChecked.Peek(), headerCalls, actions)
 			}
 		})
 	}
+}
+
+// projectLevel builds a projected SubmenuSource mirroring host callers that
+// lazily supply submenu groups while keeping Children intact for live validation.
+func projectLevel(groups []menu.MenuGroup) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup]) {
+	projected := make([]menu.MenuGroup, len(groups))
+	for gi := range groups {
+		projected[gi] = groups[gi]
+		projected[gi].Items = make([]menu.Entry, len(groups[gi].Items))
+		copy(projected[gi].Items, groups[gi].Items)
+	}
+	var src overlay.SubmenuSource[menu.MenuGroup]
+	src = func(group, row int) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup]) {
+		if group < 0 || group >= len(groups) || row < 0 || row >= len(groups[group].Items) {
+			return nil, nil
+		}
+		sub := groups[group].Items[row].Children
+		if len(sub) == 0 {
+			return nil, nil
+		}
+		return projectLevel(sub)
+	}
+	return projected, src
 }
 
 func TestProjectedSubmenuSearchGrandchildValidatesIntermediateAncestors(t *testing.T) {
@@ -342,7 +346,8 @@ func TestProjectedSubmenuSearchGrandchildValidatesIntermediateAncestors(t *testi
 		"replace-region-children",
 	} {
 		t.Run(mutation, func(t *testing.T) {
-			regionChecked := false
+			open := ui.NewSignal(false)
+			regionChecked := ui.NewSignal(false)
 			var actions []string
 			children := []menu.MenuGroup{{
 				ID: "root",
@@ -363,7 +368,7 @@ func TestProjectedSubmenuSearchGrandchildValidatesIntermediateAncestors(t *testi
 									Children: []menu.MenuGroup{{
 										ID: "zones",
 										Items: []menu.Entry{
-											{ID: "us-west-2", Label: "us-west-2", Checked: &regionChecked, Control: menu.MenuControlCheckbox},
+											{ID: "us-west-2", Label: "us-west-2", Checked: regionChecked, Control: menu.MenuControlCheckbox},
 										},
 									}},
 								}},
@@ -372,61 +377,60 @@ func TestProjectedSubmenuSearchGrandchildValidatesIntermediateAncestors(t *testi
 					}},
 				}},
 			}}
-			mutateNow := false
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					toolbar.Toolbar(c, nil, []toolbar.Group{{
-						Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}},
-					}}, toolbar.Options{
-						Width:        260,
-						ReduceMotion: true,
-						OnAction:     func(id string) { actions = append(actions, id) },
+
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					m := button.MenuButton(open, "View", button.Options{Style: button.Style{ReduceMotion: true}})
+					_, src := projectLevel(children)
+					overlay.WithSubmenuSource(m.Trigger, src, func() {
+						menu.BuildPopup(m, children, menu.Options{
+							Label:        "View",
+							Width:        260,
+							ReduceMotion: true,
+							OnAction:     func(id string) { actions = append(actions, id) },
+						}, true)
 					})
 				})
-				if mutateNow {
-					mutateNow = false
-					filter := &children[0].Items[0]
-					cloud := &filter.Children[0].Items[0]
-					region := &cloud.Children[0].Items[0]
-					switch mutation {
-					case "disable-root-filter":
-						filter.Disabled = true
-					case "disable-cloud":
-						cloud.Disabled = true
-					case "disable-region":
-						region.Disabled = true
-					case "clear-region-children":
-						region.Children = nil
-					case "replace-region-children":
-						region.Children = []menu.MenuGroup{{
-							ID:    "other-zones",
-							Items: []menu.Entry{{ID: "eu-north-1", Label: "eu-north-1"}},
-						}}
-					}
-				}
-			}, 720, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			tt := h.Tester
 
 			menuClick(t, tt, "View")
 			filterRow := menuAccess(t, tt, ui.RoleMenuItem, "Filter").Bounds
-			tt.Move(filterRow.X+filterRow.W/2, filterRow.Y+filterRow.H/2)
+			tt.MoveTo(ui.Point{X: filterRow.X + filterRow.W/2, Y: filterRow.Y + filterRow.H/2})
 			tt.Advance(250 * time.Millisecond)
 			tt.Type("us-west")
 
 			leafBounds := menuAccess(t, tt, ui.RoleMenuItemCheckBox, "us-west-2").Bounds
-			x, y := leafBounds.X+leafBounds.W/2, leafBounds.Y+leafBounds.H/2
-			tt.Press(x, y)
+			pt := ui.Point{X: leafBounds.X + leafBounds.W/2, Y: leafBounds.Y + leafBounds.H/2}
+			tt.Press(pt, 0)
 			if mutation != "none" {
-				mutateNow = true
+				filter := &children[0].Items[0]
+				cloud := &filter.Children[0].Items[0]
+				region := &cloud.Children[0].Items[0]
+				switch mutation {
+				case "disable-root-filter":
+					filter.Disabled = true
+				case "disable-cloud":
+					cloud.Disabled = true
+				case "disable-region":
+					region.Disabled = true
+				case "clear-region-children":
+					region.Children = nil
+				case "replace-region-children":
+					region.Children = []menu.MenuGroup{{
+						ID:    "other-zones",
+						Items: []menu.Entry{{ID: "eu-north-1", Label: "eu-north-1"}},
+					}}
+				}
 			}
-			tt.Release(x, y)
+			tt.Release(pt)
 
 			if mutation == "none" {
-				if !regionChecked || !slices.Equal(actions, []string{"us-west-2"}) {
-					t.Fatalf("unmutated projected grandchild did not dispatch: checked=%v actions=%v", regionChecked, actions)
+				if !regionChecked.Peek() || !slices.Equal(actions, []string{"us-west-2"}) {
+					t.Fatalf("unmutated projected grandchild did not dispatch: checked=%v actions=%v", regionChecked.Peek(), actions)
 				}
-			} else if regionChecked || len(actions) != 0 {
-				t.Fatalf("%s bypassed intermediate ancestor check on projected grandchild: checked=%v actions=%v", mutation, regionChecked, actions)
+			} else if regionChecked.Peek() || len(actions) != 0 {
+				t.Fatalf("%s bypassed intermediate ancestor check on projected grandchild: checked=%v actions=%v", mutation, regionChecked.Peek(), actions)
 			}
 		})
 	}
@@ -441,40 +445,35 @@ func TestActionMenuDeferredClickAndHoldValidateLiveActions(t *testing.T) {
 				{ID: "rename", Label: "Rename", Section: 0, OnInvoke: func(obj string) { calls = append(calls, "rename:"+obj) }},
 				{ID: "pin", Label: "Pin", Section: 0, OnInvoke: func(obj string) { calls = append(calls, "pin:"+obj) }},
 			}
-			mutateNow := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+			h := testkit.New(t, func() {
+				menu.ActionMenu(&state, menu.ActionMenuOptions{
 					ObjectID:     "row-7",
 					TriggerLabel: "Actions",
 					ReduceMotion: true,
 					Actions:      actions,
 				}, ui.Element{})
-				if mutateNow {
-					mutateNow = false
-					switch mutation {
-					case "swap":
-						actions[0], actions[1] = actions[1], actions[0]
-					case "delete":
-						actions[0] = menu.ActionItem{ID: "other", Label: "Other", Section: 0, OnInvoke: func(obj string) { calls = append(calls, "other:"+obj) }}
-					case "disable":
-						actions[0].Disabled = true
-					case "nil-callback":
-						actions[0].OnInvoke = nil
-					case "to-hold":
-						actions[0].HoldDuration = time.Second
-					case "out-of-section":
-						actions[0].Section = 4
-					}
-				}
-			}, 420, 300)
+			}, testkit.WithSize(420, 300), testkit.WithMode(theme.AppearanceLight))
+			tt := h.Tester
 
 			menuClick(t, tt, "Actions")
 			row := menuAccess(t, tt, ui.RoleMenuItem, "Rename").Bounds
-			x, y := row.X+row.W/2, row.Y+row.H/2
-			tt.Press(x, y)
-			mutateNow = true
-			tt.Release(x, y)
+			pt := ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2}
+			tt.Press(pt, 0)
+			switch mutation {
+			case "swap":
+				actions[0], actions[1] = actions[1], actions[0]
+			case "delete":
+				actions[0] = menu.ActionItem{ID: "other", Label: "Other", Section: 0, OnInvoke: func(obj string) { calls = append(calls, "other:"+obj) }}
+			case "disable":
+				actions[0].Disabled = true
+			case "nil-callback":
+				actions[0].OnInvoke = nil
+			case "to-hold":
+				actions[0].HoldDuration = time.Second
+			case "out-of-section":
+				actions[0].Section = 4
+			}
+			tt.Release(pt)
 
 			if mutation == "swap" {
 				if !slices.Equal(calls, []string{"rename:row-7"}) {
@@ -489,28 +488,30 @@ func TestActionMenuDeferredClickAndHoldValidateLiveActions(t *testing.T) {
 	t.Run("hold/swap-preserves-identity-and-disable-blocks", func(t *testing.T) {
 		var state menu.ActionMenuState
 		var calls []string
-		actions := []menu.ActionItem{
+		actions := ui.NewSignalFunc([]menu.ActionItem{
 			{ID: "purge", Label: "Purge", Danger: true, HoldDuration: 500 * time.Millisecond, OnInvoke: func(obj string) { calls = append(calls, "purge:"+obj) }},
 			{ID: "keep", Label: "Keep", HoldDuration: 500 * time.Millisecond, OnInvoke: func(obj string) { calls = append(calls, "keep:"+obj) }},
-		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+		}, nil)
+		h := testkit.New(t, func() {
+			menu.ActionMenu(&state, menu.ActionMenuOptions{
 				ObjectID:     "row-9",
 				TriggerLabel: "Actions",
 				ReduceMotion: true,
-				Actions:      actions,
+				ActionsFunc:  actions.Get,
 			}, ui.Element{})
-		}, 420, 300)
+		}, testkit.WithSize(420, 300), testkit.WithMode(theme.AppearanceLight))
+		tt := h.Tester
 
 		menuClick(t, tt, "Actions")
 		tt.Key(0, ui.KeyHome)
-		tt.KeyDown(ui.KeySpace)
+		tt.KeyPress(0, ui.KeySpace)
 		tt.Advance(250 * time.Millisecond)
 		// Swap items mid-hold: stable key keeps gesture attached to "purge", not index 0.
-		actions[0], actions[1] = actions[1], actions[0]
+		swapped := slices.Clone(actions.Peek())
+		swapped[0], swapped[1] = swapped[1], swapped[0]
+		actions.Set(swapped)
 		tt.Advance(300 * time.Millisecond)
-		tt.KeyUp(ui.KeySpace)
+		tt.KeyRelease(0, ui.KeySpace)
 		if !slices.Equal(calls, []string{"purge:row-9"}) {
 			t.Fatalf("mid-hold swap invoked wrong action: %v", calls)
 		}
@@ -519,11 +520,13 @@ func TestActionMenuDeferredClickAndHoldValidateLiveActions(t *testing.T) {
 		calls = nil
 		menuClick(t, tt, "Actions")
 		tt.Key(0, ui.KeyHome) // highlights "keep" now at index 0
-		tt.KeyDown(ui.KeySpace)
+		tt.KeyPress(0, ui.KeySpace)
 		tt.Advance(250 * time.Millisecond)
-		actions[0].Disabled = true
+		dis := slices.Clone(actions.Peek())
+		dis[0].Disabled = true
+		actions.Set(dis)
 		tt.Advance(350 * time.Millisecond)
-		tt.KeyUp(ui.KeySpace)
+		tt.KeyRelease(0, ui.KeySpace)
 		if len(calls) != 0 {
 			t.Fatalf("disabled hold item still fired: %v", calls)
 		}

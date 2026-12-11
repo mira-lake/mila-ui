@@ -1,46 +1,60 @@
 package menu_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/menu"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"slices"
 	"testing"
 	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestActionMenuConfirmationAndIdentity(t *testing.T) {
-	var states = [2]menu.ActionMenuState{}
-	ids := []string{"a", "b"}
-	current := "a"
+	states := [2]*menu.ActionMenuState{menu.NewActionMenuState(), menu.NewActionMenuState()}
+	ids := ui.NewSignalFunc([]string{"a", "b"}, nil)
+	current := ui.NewSignal("a")
 	calls := []string{}
-	outcome := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Children(func() {
-			ui.TextInput(c, &current).Label("outside input")
-			for _, id := range ids {
+	outcome := ui.NewSignal("")
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.TextInput(current).Label("outside input")
+			ui.For(ids, func(id string) string { return id }, func(id string) {
 				idx := 0
 				if id == "b" {
 					idx = 1
 				}
-				c.Key(id)
-				row := ui.Row(c).Focusable().Label("row " + id)
+				row := ui.Row().TabStop(true).Label("row " + id)
 				row.Children(func() {
-					ui.Text(c, "Same title")
-					menu.ActionMenu(c, &states[idx], menu.ActionMenuOptions{ObjectID: id, Title: "Same title", TriggerLabel: "menu " + id, CancelLabel: "Cancel", Outcome: outcome, Actions: []menu.ActionItem{
-						{ID: "pin", Label: "Pin", OnInvoke: func(target string) { calls = append(calls, "pin:"+target) }},
-						{ID: "nested", Label: "Tools", Section: 1, Children: []menu.ActionItem{{ID: "copy", Label: "Copy", OnInvoke: func(target string) { calls = append(calls, "copy:"+target) }}}},
-						{ID: "disabled", Label: "Unavailable", Disabled: true, Reason: "No executor", Section: 1},
-						{ID: "archive", Label: "Archive", ConfirmLabel: "Confirm archive", Section: 2, OnInvoke: func(target string) { calls = append(calls, "archive:"+target); outcome = "Failed; original retained" }},
-					}}, row)
+					ui.Text("Same title")
+					menu.ActionMenu(states[idx], menu.ActionMenuOptions{
+						ObjectID:     id,
+						Title:        "Same title",
+						TriggerLabel: "menu " + id,
+						CancelLabel:  "Cancel",
+						OutcomeFunc:  outcome.Get,
+						Actions: []menu.ActionItem{
+							{ID: "pin", Label: "Pin", OnInvoke: func(target string) { calls = append(calls, "pin:"+target) }},
+							{ID: "nested", Label: "Tools", Section: 1, Children: []menu.ActionItem{{ID: "copy", Label: "Copy", OnInvoke: func(target string) { calls = append(calls, "copy:"+target) }}}},
+							{ID: "disabled", Label: "Unavailable", Disabled: true, Reason: "No executor", Section: 1},
+							{ID: "archive", Label: "Archive", ConfirmLabel: "Confirm archive", Section: 2, OnInvoke: func(target string) {
+								calls = append(calls, "archive:"+target)
+								outcome.Set("Failed; original retained")
+							}},
+						},
+					}, row)
 				})
-			}
+			})
 		})
-	}, 390, 844)
-	click := func(s string) {
+	}, testkit.WithSize(390, 844), testkit.WithMode(theme.AppearanceDark))
+	tt := h.Tester
+
+	click := func(name string) {
 		t.Helper()
-		if err := tt.Click(s); err != nil {
+		if err := tt.Click(name); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -54,11 +68,13 @@ func TestActionMenuConfirmationAndIdentity(t *testing.T) {
 		t.Fatal("cancel sent intent")
 	}
 	click("Archive")
-	slices.Reverse(ids)
+	rev := slices.Clone(ids.Peek())
+	slices.Reverse(rev)
+	ids.Set(rev)
 	tt.Frame()
 	click("Confirm archive")
-	if !slices.Equal(calls, []string{"archive:b"}) || current != "a" || !tt.HasText(outcome) {
-		t.Fatalf("wrong target/receipt: %v current=%s", calls, current)
+	if !slices.Equal(calls, []string{"archive:b"}) || current.Peek() != "a" || !tt.HasText(outcome.Peek()) {
+		t.Fatalf("wrong target/receipt: %v current=%s", calls, current.Peek())
 	}
 	_ = tt.Click("Archive")
 	tt.Frame()
@@ -75,7 +91,7 @@ func TestActionMenuConfirmationAndIdentity(t *testing.T) {
 		t.Fatal("submenu missing")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if tt.HasText("Copy") || !states[1].Open {
+	if tt.HasText("Copy") || !states[1].IsOpen() {
 		t.Fatal("Esc closed wrong level")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -88,12 +104,12 @@ func TestActionMenuConfirmationAndIdentity(t *testing.T) {
 	}
 	click("menu b")
 	click("outside input")
-	if states[1].Open || !tt.Focused("outside input") {
+	if states[1].IsOpen() || !tt.Focused("outside input") {
 		t.Fatal("outside close stole focus")
 	}
 	click("menu b")
 	click("menu b")
-	if states[1].Open {
+	if states[1].IsOpen() {
 		t.Fatal("repress did not close")
 	}
 }
@@ -103,33 +119,34 @@ func TestActionMenuConfirmationIgnoresRepeatedActivation(t *testing.T) {
 		t.Run(device, func(t *testing.T) {
 			var state menu.ActionMenuState
 			calls := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+			h := testkit.New(t, func() {
+				menu.ActionMenu(&state, menu.ActionMenuOptions{
 					ObjectID: "original", TriggerLabel: "Actions", CancelLabel: "Cancel",
 					Actions: []menu.ActionItem{{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", OnInvoke: func(string) { calls++ }}},
 				}, ui.Element{})
-			}, 500, 320)
+			}, testkit.WithSize(500, 320))
+			tt := h.Tester
 			menuClick(t, tt, "Actions")
 			r := menuAccess(t, tt, ui.RoleMenuItem, "Delete").Bounds
-			x, y := r.X+r.W/2, r.Y+r.H/2
+			pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 			if device == "pointer" {
-				tt.ClickAt(x, y)
-				tt.Advance(50 * time.Millisecond)
-				tt.ClickAt(x, y)
-				tt.Advance(50 * time.Millisecond)
-				tt.ClickAt(x, y)
+				tt.ClickCount(pt, 1)
+				tt.Advance(34 * time.Millisecond)
+				tt.ClickCount(pt, 2)
+				tt.Advance(34 * time.Millisecond)
+				tt.ClickCount(pt, 3)
 			} else {
 				tt.Key(0, ui.KeyHome)
-				tt.KeyDown(ui.KeyEnter)
+				tt.KeyPress(0, ui.KeyEnter)
 				tt.KeyRepeat(0, ui.KeyEnter)
-				tt.KeyUp(ui.KeyEnter)
+				tt.KeyRelease(0, ui.KeyEnter)
 			}
 			if calls != 0 || state.ArmedID() != "delete" {
 				t.Fatalf("a repeated activation confirmed the action: calls=%d armed=%q", calls, state.ArmedID())
 			}
 			if device == "pointer" {
 				tt.Advance(time.Second)
-				tt.ClickAt(x, y)
+				tt.ClickAt(pt)
 			} else {
 				tt.Key(0, ui.KeyEnter)
 			}
@@ -144,13 +161,14 @@ func TestActionMenuOutOfRangeSectionsDoNotInflateCommandLayout(t *testing.T) {
 	measure := func(actions []menu.ActionItem) (panelW, itemX float32) {
 		t.Helper()
 		var state menu.ActionMenuState
-		tt := ui.NewTester(func(c *ui.Context) {
-			menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+		h := testkit.New(t, func() {
+			menu.ActionMenu(&state, menu.ActionMenuOptions{
 				ObjectID:     "obj",
 				TriggerLabel: "Actions",
 				Actions:      actions,
 			}, ui.Element{})
-		}, 900, 320)
+		}, testkit.WithSize(900, 320))
+		tt := h.Tester
 		menuClick(t, tt, "Actions")
 		item := menuAccess(t, tt, ui.RoleMenuItem, "Run")
 		panel := menuAccess(t, tt, ui.RoleMenu, "Actions")

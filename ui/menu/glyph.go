@@ -1,24 +1,73 @@
 package menu
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // menuGlyph keeps the sharp stroke above a small, decorative halo. Only the
-// highlighted native row mounts the blurred copy in light and dark. No animation
-// schedules frames.
-func menuGlyph(c *ui.Context, icon *ui.SVG, size float32, ink ui.Color, highlighted bool) {
-	tok := theme.TokensOf(c)
-	opacity, drawHalo := menucore.ResolveGlyphHaloOpacity(highlighted, tok.Traits.SuppressShadows, tok.Mode == theme.AppearanceDark)
-	ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Children(func() {
-		if drawHalo {
-			c.Key("halo")
-			ui.Icon(c, icon).Absolute().Top(0).Start(0).Size(size, size).
-				TextColor(ink).Blur(1.6).Opacity(opacity).AccessHidden(true)
+// highlighted native row mounts the blurred copy in light and dark. No
+// animation schedules frames.
+func menuGlyph(
+	icon ui.Reader[*ui.SVG],
+	size float32,
+	ink ui.Reader[s.Color],
+	highlighted ui.Reader[bool],
+	tokens ui.Reader[*theme.Tokens],
+) {
+	showHalo := ui.NewMemo(func() bool {
+		if icon.Get() == nil {
+			return false
 		}
-		c.Key("stroke")
-		ui.Icon(c, icon).Size(size, size).TextColor(ink).AccessHidden(true)
+		tok := tokens.Get()
+		_, draw := menucore.ResolveGlyphHaloOpacity(
+			readBoolReader(highlighted),
+			tok.Traits.SuppressShadows,
+			tok.Mode == theme.AppearanceDark,
+		)
+		return draw
+	})
+
+	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true).Children(func() {
+		ui.Show(showHalo, func() {
+			ui.Dynamic(func() {
+				svg := icon.Get()
+				if svg == nil {
+					return
+				}
+				ui.Icon(svg).Style(
+					s.Position(s.Absolute),
+					s.Top(0),
+					s.InsetStart(0),
+					s.Width(size),
+					s.Height(size),
+					s.Blur(1.6),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						op, _ := menucore.ResolveGlyphHaloOpacity(
+							readBoolReader(highlighted),
+							tok.Traits.SuppressShadows,
+							tok.Mode == theme.AppearanceDark,
+						)
+						return s.Of(s.TextColor(ink.Get()), s.Opacity(op))
+					}),
+				).AccessHidden(true)
+			})
+		})
+		ui.Dynamic(func() {
+			svg := icon.Get()
+			if svg == nil {
+				return
+			}
+			ui.Icon(svg).Style(
+				s.Width(size),
+				s.Height(size),
+				s.Dynamic(func() s.Attr {
+					return s.TextColor(ink.Get())
+				}),
+			).AccessHidden(true)
+		})
 	})
 }

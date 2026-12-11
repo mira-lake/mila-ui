@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -16,21 +18,23 @@ func TestMenuThumbContrastDuringTravel(t *testing.T) {
 	presets := slices.Concat(theme.PresetsFor(theme.AppearanceLight), theme.PresetsFor(theme.AppearanceDark), []theme.PresetInfo{{Mode: theme.AppearanceBlack, Name: "OLED"}})
 	for _, preset := range presets {
 		for _, highContrast := range []bool{false, true} {
-			for _, accent := range []ui.Color{ui.Transparent, ui.Hex("#d928bc")} {
+			for _, accent := range []s.Color{s.Transparent, s.Hex("#d928bc")} {
 				o := theme.AppearanceOptions{Mode: preset.Mode, LightPreset: preset.ID, DarkPreset: preset.ID, HighContrast: highContrast, Accent: accent}
 				a := theme.NewAppearance(o)
 				t.Run(fmt.Sprintf("%s/hc=%t/accent=%v", preset.Name, highContrast, accent), func(t *testing.T) {
 					tok := a.Tokens()
-					on := false
+					on := ui.NewSignal(false)
 					const label = "Setting"
 					const thumbDiameter = 13
-					open := false
-					tt := ui.NewTester(func(c *ui.Context) {
-						theme.Adopt(c, a)
-						ui.Box(c).Fill().Background(tok.Surface.Canvas).Padding(15).Children(func() {
-							menu.DropdownMenu(c, &open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "setting", Label: label, Checked: &on, Control: menu.MenuControlSwitch}}}}, menu.Options{Label: "Options"})
+					open := ui.NewSignal(false)
+					var ctx *ui.Context
+					h := testkit.New(t, func() {
+						ctx = ui.Current()
+						ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(15)).Children(func() {
+							menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "setting", Label: label, Checked: on, Control: menu.MenuControlSwitch}}}}, menu.Options{Label: "Options"})
 						})
-					}, 360, 190)
+					}, testkit.WithSize(360, 190), testkit.WithAppearanceOptions(o))
+					tt := h.Tester
 					menuClick(t, tt, "Options")
 					tt.Advance(time.Second)
 					row := menuAccess(t, tt, ui.RoleMenuItemCheckBox, label).Bounds
@@ -57,33 +61,35 @@ func TestMenuThumbContrastDuringTravel(t *testing.T) {
 						if delta(under.R, want.R)+delta(under.G, want.G)+delta(under.B, want.B) > 5 {
 							t.Errorf("travel %.2f: sampled track %v, want %v", pos, under, want)
 						}
-						ratio := theme.ContrastRatio(ui.RGB(thumb.R, thumb.G, thumb.B), ui.RGB(under.R, under.G, under.B))
+						ratio := theme.ContrastRatio(s.RGB(thumb.R, thumb.G, thumb.B), s.RGB(under.R, under.G, under.B))
 						if ratio < theme.ContrastNonText-.04 {
 							t.Errorf("travel %.2f: thumb contrast %.2f (thumb %v, track %v)", pos, ratio, thumb, under)
 						}
 					}
 					check(0)
-					on = true
+					start := ctx.Now()
+					on.Set(true)
 					tt.Frame()
 					spring := ui.SpringOptions{Duration: theme.DurationSpring, Bounce: 0.44, Precision: 0.003}
-					var elapsed time.Duration
 					var seenBelowMid, seenAboveMid bool
-					for _, at := range []time.Duration{
-						20 * time.Millisecond,
-						40 * time.Millisecond,
-						60 * time.Millisecond,
-						75 * time.Millisecond,
-						85 * time.Millisecond,
-						95 * time.Millisecond,
-						110 * time.Millisecond,
-						140 * time.Millisecond,
+					for _, step := range []time.Duration{
+						0,
+						16 * time.Millisecond,
+						16 * time.Millisecond,
+						16 * time.Millisecond,
+						16 * time.Millisecond,
+						16 * time.Millisecond,
+						16 * time.Millisecond,
+						32 * time.Millisecond,
+						48 * time.Millisecond,
+						80 * time.Millisecond,
 						180 * time.Millisecond,
-						260 * time.Millisecond,
-						450 * time.Millisecond,
 					} {
-						tt.Advance(at - elapsed)
-						tt.Frame()
-						pos := float32(spring.Progress(at))
+						if step > 0 {
+							tt.Advance(step - 16*time.Millisecond)
+						}
+						elapsed := ctx.Now().Sub(start)
+						pos := float32(spring.Progress(elapsed))
 						if pos >= 0.35 && pos < 0.5 {
 							seenBelowMid = true
 						}
@@ -91,7 +97,6 @@ func TestMenuThumbContrastDuringTravel(t *testing.T) {
 							seenAboveMid = true
 						}
 						check(pos)
-						elapsed = at
 					}
 					if !seenBelowMid || !seenAboveMid {
 						t.Fatalf("midpoint coverage incomplete: below=%v above=%v", seenBelowMid, seenAboveMid)
@@ -109,7 +114,7 @@ func TestSelectedMenuRowSupportingInkReadsOnItsWash(t *testing.T) {
 			o := theme.AppearanceOptions{Mode: preset.Mode, LightPreset: preset.ID, DarkPreset: preset.ID, HighContrast: highContrast}
 			a := theme.NewAppearance(o)
 			t.Run(fmt.Sprintf("%s/hc=%t", preset.Name, highContrast), func(t *testing.T) {
-				checkSelectedMenuRowSupportingInk(t, a, a.Tokens().Surface.Canvas)
+				checkSelectedMenuRowSupportingInk(t, o, a, a.Tokens().Surface.Canvas)
 			})
 		}
 	}
@@ -118,41 +123,43 @@ func TestSelectedMenuRowSupportingInkReadsOnItsWash(t *testing.T) {
 func TestTranslucentSelectedMenuRowSupportingInk(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		t.Run(string(mode), func(t *testing.T) {
-			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent})
-			host := ui.RGB(255, 255, 255)
+			o := theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent}
+			a := theme.NewAppearance(o)
+			host := s.RGB(255, 255, 255)
 			if mode == theme.AppearanceLight {
-				host = ui.RGB(0, 0, 0)
+				host = s.RGB(0, 0, 0)
 			}
-			checkSelectedMenuRowSupportingInk(t, a, host)
+			checkSelectedMenuRowSupportingInk(t, o, a, host)
 		})
 	}
 }
 
-func checkSelectedMenuRowSupportingInk(t *testing.T, a *theme.Appearance, host ui.Color) {
+func checkSelectedMenuRowSupportingInk(t *testing.T, o theme.AppearanceOptions, a *theme.Appearance, host s.Color) {
 	t.Helper()
 	tok := a.Tokens()
-	overlay := theme.Composite(tok.Surface.Overlay, host)
-	open, selected := false, true
+	ov := theme.Composite(tok.Surface.Overlay, host)
+	open := ui.NewSignal(false)
+	selected := ui.NewSignal(true)
 	const description, value, shortcut = "MMMWWW", "0088WW", "Ctrl+M"
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, a)
-		ui.Box(c).Fill().Background(host).Padding(20).Children(func() {
-			menu.DropdownMenu(c, &open, []menu.MenuGroup{{Items: []menu.Entry{
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(20)).Children(func() {
+			menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{
 				{ID: "other", Label: "Other"},
-				{ID: "selected", Label: "Selected", Selected: &selected, Description: description, Value: value,
+				{ID: "selected", Label: "Selected", Selected: selected, Description: description, Value: value,
 					Shortcut: &menu.MenuShortcut{Hint: shortcut}, KeepOpen: true},
 			}}}, menu.Options{Label: "Options", Width: 300, OnAction: func(string) {}})
 		})
-	}, 800, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(800, 340), testkit.WithAppearanceOptions(o), testkit.WithReduceMotion(true))
+	tt := h.Tester
 	menuClick(t, tt, "Options")
 	tt.Advance(time.Second)
 	row := menuAccess(t, tt, ui.RoleMenuItemRadio, "Selected")
 	if row.Disabled || !row.Checked {
 		t.Fatalf("expected an enabled selected row, got %+v", row)
 	}
-	check := func(state string, wash ui.Color) {
+	check := func(state string, wash s.Color) {
 		t.Helper()
-		bg := theme.Composite(wash, overlay)
+		bg := theme.Composite(wash, ov)
 		if tok.Mode == theme.AppearanceBlack {
 			bg = tok.Surface.Canvas
 		}
@@ -166,7 +173,7 @@ func checkSelectedMenuRowSupportingInk(t *testing.T, a *theme.Appearance, host u
 			for y := int(b.Y); y < int(b.Y+b.H); y++ {
 				for x := int(b.X); x < int(b.X+b.W); x++ {
 					p := img.RGBAAt(x, y)
-					highest = max(highest, theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), bg))
+					highest = max(highest, theme.ContrastRatio(s.RGB(p.R, p.G, p.B), bg))
 				}
 			}
 			if highest < theme.ContrastNormalText {
@@ -175,11 +182,12 @@ func checkSelectedMenuRowSupportingInk(t *testing.T, a *theme.Appearance, host u
 		}
 	}
 	check("selected", tok.Selection.Surface)
-	x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
-	tt.Move(x, y)
+	pt := ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2}
+	tt.MoveTo(pt)
 	check("highlighted", tok.Selection.SurfaceHover)
-	tt.Press(x, y)
+	tt.Press(pt, 0)
 	check("pressed", tok.Selection.SurfacePressed)
+	tt.Release(pt)
 }
 
 func TestDisabledMenuItemReasonContrastOnDarkAndOLED(t *testing.T) {
@@ -194,19 +202,19 @@ func TestDisabledMenuItemReasonContrastOnDarkAndOLED(t *testing.T) {
 			app := theme.NewAppearance(o)
 			tok := app.Tokens()
 			bg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
-			open := false
+			open := ui.NewSignal(false)
 			const enabledLabel = "MMMEnabled"
 			const disabledLabel = "MMMDisabled"
 			const disabledReason = "MMMRequiredAlways"
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Box(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
-					menu.DropdownMenu(c, &open, []menu.MenuGroup{{Items: []menu.Entry{
+			h := testkit.New(t, func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
+					menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{
 						{ID: "enabled", Label: enabledLabel},
 						{ID: "disabled", Label: disabledLabel, Description: disabledReason, Disabled: true},
 					}}}, menu.Options{Label: "Columns", Width: 280, OnAction: func(string) {}})
 				})
-			}, 760, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(760, 320), testkit.WithAppearanceOptions(o), testkit.WithReduceMotion(true))
+			tt := h.Tester
 			menuClick(t, tt, "Columns")
 			tt.Advance(time.Second)
 			img := tt.Image()
@@ -220,7 +228,7 @@ func TestDisabledMenuItemReasonContrastOnDarkAndOLED(t *testing.T) {
 				for y := int(b.Y); y < int(b.Y+b.H); y++ {
 					for x := int(b.X); x < int(b.X+b.W); x++ {
 						px := img.RGBAAt(x, y)
-						best = max(best, theme.ContrastRatio(ui.RGB(px.R, px.G, px.B), bg))
+						best = max(best, theme.ContrastRatio(s.RGB(px.R, px.G, px.B), bg))
 					}
 				}
 				return best
@@ -247,13 +255,12 @@ func TestStyleMenuItemAndDisabledFooterContrastOnDarkAndOLED(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tok := app.Tokens()
 			bg := theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)
-			open := false
+			open := ui.NewSignal(false)
 			const footerTextLabel = "MMMLocked"
 			const footerIconLabel = " "
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Box(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
-					menu.DropdownMenu(c, &open, []menu.MenuGroup{{Items: []menu.Entry{
+			h := testkit.New(t, func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
+					menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{
 						{ID: "open", Label: "Open"},
 					}}}, menu.Options{
 						Label:    "Actions",
@@ -265,7 +272,8 @@ func TestStyleMenuItemAndDisabledFooterContrastOnDarkAndOLED(t *testing.T) {
 						},
 					})
 				})
-			}, 720, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(720, 320), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+			tt := h.Tester
 			menuClick(t, tt, "Actions")
 			tt.Advance(time.Second)
 
@@ -281,7 +289,7 @@ func TestStyleMenuItemAndDisabledFooterContrastOnDarkAndOLED(t *testing.T) {
 				for y := int(b.Y + 4); y < int(b.Y+b.H-4); y++ {
 					for x := int(b.X + 4); x < int(b.X+b.W-4); x++ {
 						px := img.RGBAAt(x, y)
-						best = max(best, theme.ContrastRatio(ui.RGB(px.R, px.G, px.B), bg))
+						best = max(best, theme.ContrastRatio(s.RGB(px.R, px.G, px.B), bg))
 					}
 				}
 				return best
@@ -294,22 +302,22 @@ func TestStyleMenuItemAndDisabledFooterContrastOnDarkAndOLED(t *testing.T) {
 			}
 
 			// Exercise the public menu.StyleMenuItem entrypoint directly on a disabled native menu item.
-			openDirect := false
+			openDirect := ui.NewSignal(false)
 			const directLabel = "MMMDirectDisabled"
-			ttDirect := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Box(c).Fill().Background(tok.Surface.Canvas).Padding(20).Children(func() {
-					m := ui.MenuBase(c, &openDirect)
-					m.Trigger.Label("DirectTrigger").Children(func() { ui.Text(c, "DirectTrigger") })
+			hDirect := testkit.New(t, func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
+					m := ui.MenuBase(openDirect)
+					m.Trigger.Label("DirectTrigger").Children(func() { ui.Text("DirectTrigger") })
 					m.Popup(func(panel ui.Element) {
-						menu.StyleMenuPanel(c, panel).AttachTo(m.Trigger, ui.AnchorBottomStart, ui.AnchorTopStart)
+						menu.StyleMenuPanel(panel)
 						item := m.Item().Label(directLabel).Disabled(true)
-						menu.StyleMenuItem(c, item).Children(func() {
-							ui.Text(c, directLabel)
+						menu.StyleMenuItem(item).Children(func() {
+							ui.Text(directLabel)
 						})
 					})
 				})
-			}, 720, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(720, 320), testkit.WithMode(mode), testkit.WithReduceMotion(true))
+			ttDirect := hDirect.Tester
 			menuClick(t, ttDirect, "DirectTrigger")
 			ttDirect.Advance(time.Second)
 			directBox, ok := ttDirect.Find(directLabel)
@@ -321,7 +329,7 @@ func TestStyleMenuItemAndDisabledFooterContrastOnDarkAndOLED(t *testing.T) {
 			for y := int(directBox.Y); y < int(directBox.Y+directBox.H); y++ {
 				for x := int(directBox.X); x < int(directBox.X+directBox.W); x++ {
 					px := imgDirect.RGBAAt(x, y)
-					directPeak = max(directPeak, theme.ContrastRatio(ui.RGB(px.R, px.G, px.B), bg))
+					directPeak = max(directPeak, theme.ContrastRatio(s.RGB(px.R, px.G, px.B), bg))
 				}
 			}
 			if directPeak < theme.ContrastNonText-.1 {

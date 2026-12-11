@@ -7,14 +7,16 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func menuColorDist(a color.RGBA, b ui.Color) int {
+func menuColorDist(a color.RGBA, b s.Color) int {
 	abs := func(v int) int {
 		if v < 0 {
 			return -v
@@ -29,21 +31,21 @@ func TestMenuInlineControlsUseSharedSpringMotionAndRespectReduceMotion(t *testin
 		t.Run(fmt.Sprint(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tok := app.Tokens()
-			open := true
-			swOn := false
-			cbOn := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					menu.DropdownMenu(c, &open, []menu.MenuGroup{{
+			open := ui.NewSignal(true)
+			swOn := ui.NewSignal(false)
+			cbOn := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					menu.DropdownMenu(open, []menu.MenuGroup{{
 						ID: "controls",
 						Items: []menu.Entry{
-							{ID: "sw", Label: "Compact view", Checked: &swOn, Control: menu.MenuControlSwitch},
-							{ID: "cb", Label: "Include draft", Checked: &cbOn, Control: menu.MenuControlCheckbox},
+							{ID: "sw", Label: "Compact view", Checked: swOn, Control: menu.MenuControlSwitch},
+							{ID: "cb", Label: "Include draft", Checked: cbOn, Control: menu.MenuControlCheckbox},
 						},
 					}}, menu.Options{Label: "View"})
 				})
-			}, 360, 260)
+			}, testkit.WithSize(360, 260), testkit.WithMode(mode))
+			tt := h.Tester
 			tt.Frame()
 
 			swBounds := menuAccess(t, tt, ui.RoleMenuItemCheckBox, "Compact view").Bounds
@@ -51,8 +53,8 @@ func TestMenuInlineControlsUseSharedSpringMotionAndRespectReduceMotion(t *testin
 			restImg := bytes.Clone(tt.Image().Pix)
 
 			// Click inline switch: animates smoothly across mid-flight and settles with zero pending frames.
-			tt.ClickAt(swBounds.X+swBounds.W/2, swBounds.Y+swBounds.H/2)
-			if !swOn {
+			tt.ClickAt(ui.Point{X: swBounds.X + swBounds.W/2, Y: swBounds.Y + swBounds.H/2})
+			if !swOn.Peek() {
 				t.Fatal("menu inline switch click did not toggle")
 			}
 			tt.Advance(60 * time.Millisecond)
@@ -62,20 +64,20 @@ func TestMenuInlineControlsUseSharedSpringMotionAndRespectReduceMotion(t *testin
 			if bytes.Equal(midSw, restImg) || bytes.Equal(midSw, afterSw) {
 				t.Fatalf("mode %s menu inline switch did not animate through mid-flight", mode)
 			}
-			if tt.FramePending() {
+			if tt.FrameRequested() || tt.Animating() {
 				t.Fatalf("mode %s menu inline switch did not settle cleanly", mode)
 			}
 
 			// Click inline checkbox: verify checkmark stroke traces progressively inside the 16x16 box.
-			tt.ClickAt(cbBounds.X+cbBounds.W/2, cbBounds.Y+cbBounds.H/2)
-			if !cbOn {
+			tt.ClickAt(ui.Point{X: cbBounds.X + cbBounds.W/2, Y: cbBounds.Y + cbBounds.H/2})
+			if !cbOn.Peek() {
 				t.Fatal("menu inline checkbox click did not toggle")
 			}
 			tt.Advance(35 * time.Millisecond)
 			earlyCbImg := tt.Image()
 			tt.Advance(time.Second)
 			settledCbImg := tt.Image()
-			if tt.FramePending() {
+			if tt.FrameRequested() || tt.Animating() {
 				t.Fatalf("mode %s menu inline checkbox did not settle cleanly", mode)
 			}
 			// Inline 16x16 box sits in the 16x16 leading slot after 10 DIP horizontal item padding.
@@ -112,10 +114,10 @@ func TestMenuInlineControlsUseSharedSpringMotionAndRespectReduceMotion(t *testin
 
 			// ReduceMotion snaps both inline controls immediately with zero pending frames.
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-			tt.ClickAt(swBounds.X+swBounds.W/2, swBounds.Y+swBounds.H/2)
-			tt.ClickAt(cbBounds.X+cbBounds.W/2, cbBounds.Y+cbBounds.H/2)
-			if swOn || cbOn || tt.FramePending() {
-				t.Fatalf("mode %s reduced motion left sw=%v cb=%v pending=%v", mode, swOn, cbOn, tt.FramePending())
+			tt.ClickAt(ui.Point{X: swBounds.X + swBounds.W/2, Y: swBounds.Y + swBounds.H/2})
+			tt.ClickAt(ui.Point{X: cbBounds.X + cbBounds.W/2, Y: cbBounds.Y + cbBounds.H/2})
+			if swOn.Peek() || cbOn.Peek() || tt.FrameRequested() || tt.Animating() {
+				t.Fatalf("mode %s reduced motion left sw=%v cb=%v frame=%v anim=%v", mode, swOn.Peek(), cbOn.Peek(), tt.FrameRequested(), tt.Animating())
 			}
 		})
 	}
@@ -123,38 +125,38 @@ func TestMenuInlineControlsUseSharedSpringMotionAndRespectReduceMotion(t *testin
 
 func TestDropdownMenuOptionsReduceMotionPropagatesToTriggerAndInlineControls(t *testing.T) {
 	t.Run("trigger-motion-propagation", func(t *testing.T) {
-		open := false
-		reduceMotion := false
-		angle := float32(0)
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				c.Key("menu")
-				menu.DropdownMenu(c, &open, []menu.MenuGroup{{
+		open := ui.NewSignal(false)
+		reduceMotion := ui.NewSignal(false)
+		angle := ui.NewSignal[float32](0)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				menu.DropdownMenu(open, []menu.MenuGroup{{
 					ID:    "actions",
 					Items: []menu.Entry{{ID: "run", Label: "Run"}},
 				}}, menu.Options{
-					Label:        "Actions",
-					Trigger:      button.Options{Icon: icons.ChevronDown(), IconAngle: angle},
-					ReduceMotion: reduceMotion,
+					Label:            "Actions",
+					Trigger:          button.Options{Icon: icons.ChevronDown(), IconAngleFunc: angle.Get},
+					ReduceMotionFunc: reduceMotion.Get,
 				})
 			})
-		}, 240, 120)
+		}, testkit.WithSize(240, 120))
+		tt := h.Tester
 		tt.Frame()
 
 		// With menu.Options.ReduceMotion=false, trigger icon rotation animates.
-		angle = 180
+		angle.Set(180)
 		tt.Frame()
-		if !tt.FramePending() {
+		if !tt.FrameRequested() && !tt.Animating() {
 			t.Fatal("expected trigger button motion when menu.Options.ReduceMotion=false")
 		}
 		tt.Advance(time.Second)
 
 		// With menu.Options.ReduceMotion=true (and OS ReduceMotion still false),
 		// Trigger.Style.ReduceMotion inherits true and snaps immediately.
-		reduceMotion = true
-		angle = 0
+		reduceMotion.Set(true)
+		angle.Set(0)
 		tt.Frame()
-		if tt.FramePending() {
+		if tt.FrameRequested() || tt.Animating() {
 			t.Fatal("menu.Options.ReduceMotion=true did not propagate to trigger button motion")
 		}
 	})
@@ -167,46 +169,46 @@ func TestDropdownMenuOptionsReduceMotionPropagatesToTriggerAndInlineControls(t *
 		{name: "identity-trigger", identity: &menu.MenuIdentity{Name: "Workspace", Detail: "Active"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			open := true
-			swOn := false
-			cbOn := false
-			reduceMotion := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					c.Key("menu")
-					menu.DropdownMenu(c, &open, []menu.MenuGroup{{
+			open := ui.NewSignal(true)
+			swOn := ui.NewSignal(false)
+			cbOn := ui.NewSignal(false)
+			reduceMotion := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					menu.DropdownMenu(open, []menu.MenuGroup{{
 						ID: "controls",
 						Items: []menu.Entry{
-							{ID: "sw", Label: "Compact view", Checked: &swOn, Control: menu.MenuControlSwitch},
-							{ID: "cb", Label: "Include draft", Checked: &cbOn, Control: menu.MenuControlCheckbox},
+							{ID: "sw", Label: "Compact view", Checked: swOn, Control: menu.MenuControlSwitch},
+							{ID: "cb", Label: "Include draft", Checked: cbOn, Control: menu.MenuControlCheckbox},
 						},
 					}}, menu.Options{
-						Label:           "View",
-						TriggerIdentity: tc.identity,
-						ReduceMotion:    reduceMotion,
+						Label:            "View",
+						TriggerIdentity:  tc.identity,
+						ReduceMotionFunc: reduceMotion.Get,
 					})
 				})
-			}, 360, 260)
+			}, testkit.WithSize(360, 260))
+			tt := h.Tester
 			tt.Frame()
 
 			swBounds := menuAccess(t, tt, ui.RoleMenuItemCheckBox, "Compact view").Bounds
 			cbBounds := menuAccess(t, tt, ui.RoleMenuItemCheckBox, "Include draft").Bounds
 
 			// With Options.ReduceMotion false, toggling inline controls animates.
-			tt.ClickAt(swBounds.X+swBounds.W/2, swBounds.Y+swBounds.H/2)
-			if !swOn || !tt.FramePending() {
-				t.Fatalf("%s: expected inline switch animation when Options.ReduceMotion=false (sw=%v pending=%v)", tc.name, swOn, tt.FramePending())
+			tt.ClickAt(ui.Point{X: swBounds.X + swBounds.W/2, Y: swBounds.Y + swBounds.H/2})
+			if !swOn.Peek() || (!tt.FrameRequested() && !tt.Animating()) {
+				t.Fatalf("%s: expected inline switch animation when Options.ReduceMotion=false (sw=%v frame=%v anim=%v)", tc.name, swOn.Peek(), tt.FrameRequested(), tt.Animating())
 			}
 			tt.Advance(time.Second)
 
 			// With Options.ReduceMotion true (and OS ReduceMotion still false),
 			// both inline controls snap immediately with zero pending frames.
-			reduceMotion = true
+			reduceMotion.Set(true)
 			tt.Frame()
-			tt.ClickAt(swBounds.X+swBounds.W/2, swBounds.Y+swBounds.H/2)
-			tt.ClickAt(cbBounds.X+cbBounds.W/2, cbBounds.Y+cbBounds.H/2)
-			if swOn || !cbOn || tt.FramePending() {
-				t.Fatalf("%s: Options.ReduceMotion=true left sw=%v cb=%v pending=%v", tc.name, swOn, cbOn, tt.FramePending())
+			tt.ClickAt(ui.Point{X: swBounds.X + swBounds.W/2, Y: swBounds.Y + swBounds.H/2})
+			tt.ClickAt(ui.Point{X: cbBounds.X + cbBounds.W/2, Y: cbBounds.Y + cbBounds.H/2})
+			if swOn.Peek() || !cbOn.Peek() || tt.FrameRequested() || tt.Animating() {
+				t.Fatalf("%s: Options.ReduceMotion=true left sw=%v cb=%v frame=%v anim=%v", tc.name, swOn.Peek(), cbOn.Peek(), tt.FrameRequested(), tt.Animating())
 			}
 		})
 	}

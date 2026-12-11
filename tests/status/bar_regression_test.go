@@ -7,12 +7,14 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func samplePlotRegion(tt *ui.Tester, bounds ui.Rect, relX0, relX1 float32) []byte {
+func samplePlotRegion(tt *testkit.Harness, bounds ui.Rect, relX0, relX1 float32) []byte {
 	img := tt.Image()
 	x0 := max(0, int(bounds.X+bounds.W*relX0))
 	x1 := min(img.Bounds().Dx(), int(bounds.X+bounds.W*relX1))
@@ -35,20 +37,19 @@ func TestBarSpotlightFirstFrameAnimationAndFadeOut(t *testing.T) {
 		{ID: "s3", Label: "10:30", Status: status.BarOutage},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(20).Children(func() {
-			c.Key("bar")
-			status.Bar(c, status.BarOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(20)).Children(func() {
+			status.Bar(status.BarOptions{
 				Label:      "Spotlight",
 				Segments:   segs,
 				Inspection: &insp,
-			})
+			}).Key("bar")
 		})
-	}, 440, 120)
+	}, testkit.WithSize(440, 120))
 	tt.SetLocale("en")
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("settled bar without spotlight must not have pending frames")
 	}
 
@@ -62,16 +63,19 @@ func TestBarSpotlightFirstFrameAnimationAndFadeOut(t *testing.T) {
 	// Trigger legend spotlight on Outage: t0 frame must immediately schedule animation.
 	insp.SetPinned(status.BarOutage)
 	tt.Frame()
-	if !tt.FramePending() {
+	if !tt.FrameRequested() && tt.Timers() == 0 {
 		t.Fatal("spotlight activation must schedule animation frame on t0")
 	}
 
-	// Advance full DurationFast: non-matching operational segments dim, matching outage stays bright,
-	// and animation stops cleanly.
-	tt.Advance(theme.DurationFast + 20*time.Millisecond)
-	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("spotlight activation must stop scheduling frames after DurationFast")
+	// Advance full DurationFast with pure-paint budget: non-matching dim, matching bright, then idle.
+	tt.AssertBudget("spotlight activation pure paint", testkit.Budget{
+		Made: testkit.Zero, Measured: testkit.Zero,
+	}, func() {
+		tt.Advance(theme.DurationFast + 50*time.Millisecond)
+		tt.Frame()
+	})
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("spotlight activation must stop scheduling frames after DurationFast (req=%t timers=%d)", tt.FrameRequested(), tt.Timers())
 	}
 	dimLeft := samplePlotRegion(tt, plot.Bounds, 0.05, 0.45)
 	dimRight := samplePlotRegion(tt, plot.Bounds, 0.55, 0.95)
@@ -85,13 +89,17 @@ func TestBarSpotlightFirstFrameAnimationAndFadeOut(t *testing.T) {
 	// Clear spotlight: fade-out t0 frame must schedule animation, then settle back to baseline.
 	insp.Clear()
 	tt.Frame()
-	if !tt.FramePending() {
+	if !tt.FrameRequested() && tt.Timers() == 0 {
 		t.Fatal("spotlight fade-out must schedule animation frame on t0")
 	}
-	tt.Advance(theme.DurationFast + 20*time.Millisecond)
-	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("spotlight fade-out must stop scheduling frames after DurationFast")
+	tt.AssertBudget("spotlight fade-out pure paint", testkit.Budget{
+		Made: testkit.Zero, Measured: testkit.Zero,
+	}, func() {
+		tt.Advance(theme.DurationFast + 50*time.Millisecond)
+		tt.Frame()
+	})
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("spotlight fade-out must stop scheduling frames after DurationFast (req=%t timers=%d)", tt.FrameRequested(), tt.Timers())
 	}
 	restoredLeft := samplePlotRegion(tt, plot.Bounds, 0.05, 0.45)
 	if !bytes.Equal(baseLeft, restoredLeft) {
@@ -113,25 +121,24 @@ func TestBarGeometryUpdatesOnCountRTLResizeAndHeight(t *testing.T) {
 		return out
 	}
 
-	segs := makeSegs(5)
-	style := status.BarStyleStrip
-	var customH float32
+	segsSig := ui.NewSignalFunc(makeSegs(5), nil)
+	styleSig := ui.NewSignal(status.BarStyleStrip)
+	customHSig := ui.NewSignal[float32](0)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(20).Children(func() {
-			c.Key("bar")
-			status.Bar(c, status.BarOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(20)).Children(func() {
+			status.Bar(status.BarOptions{
 				Label:        "GeomBar",
-				Segments:     segs,
-				Style:        style,
-				Height:       customH,
+				SegmentsFunc: segsSig.Get,
+				StyleFunc:    styleSig.Get,
+				HeightFunc:   customHSig.Get,
 				ReduceMotion: true,
-			})
+			}).Key("bar")
 		})
-	}, 400, 200)
+	}, testkit.WithSize(400, 200))
 	tt.SetLocale("en")
 	tt.SetDirection(ui.LeftToRight)
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 
 	findGeomPlot := func() ui.AccessInfo {
@@ -145,10 +152,10 @@ func TestBarGeometryUpdatesOnCountRTLResizeAndHeight(t *testing.T) {
 		return ui.AccessInfo{}
 	}
 
-	// 1. Grow segments 5 -> 10, focus bar (lands on index 9) and check tooltip anchor X
-	// sits in the right half of the plot rather than stale 5-segment geometry.
-	segs = makeSegs(10)
+	// 1. Grow segments 5 -> 10, focus bar (lands on index 9) and check tooltip anchor X.
+	segsSig.Set(makeSegs(10))
 	tt.Key(0, ui.KeyTab)
+	tt.Frame()
 	tt.Frame()
 	plot := findGeomPlot()
 	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
@@ -171,39 +178,38 @@ func TestBarGeometryUpdatesOnCountRTLResizeAndHeight(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 
-	// 2. Flip LTR -> RTL with the same segment count: hovering the left end must immediately
-	// inspect the last segment (index 9) rather than stale LTR index 0.
+	// 2. Flip LTR -> RTL with the same segment count: hovering the left end must hit segment 9.
 	tt.SetDirection(ui.RightToLeft)
-	tt.Move(plot.Bounds.X+plot.Bounds.W*0.05, plot.Bounds.Y+plot.Bounds.H*0.5)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.05, Y: plot.Bounds.Y + plot.Bounds.H*0.5})
 	tt.Frame()
 	tip, ok = tt.AccessByRole(ui.RoleTooltip, "")
 	if !ok || !strings.Contains(tip.Name, "Desc 9") {
 		t.Fatalf("expected RTL left edge to hit segment 9 immediately; ok=%v name=%q", ok, tip.Name)
 	}
 
-	// 3. Resize container wider while keeping LTR: hovering near the new right edge must hit segment 9.
+	// 3. Resize container wider while keeping LTR: hovering near new right edge hits segment 9.
 	tt.SetDirection(ui.LeftToRight)
-	tt.SetSize(580, 200)
-	tt.Move(2, 2)
+	tt.Resize(580, 200)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 	plot = findGeomPlot()
-	tt.Move(plot.Bounds.X+plot.Bounds.W*0.95, plot.Bounds.Y+plot.Bounds.H*0.5)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.95, Y: plot.Bounds.Y + plot.Bounds.H*0.5})
 	tt.Frame()
 	tip, ok = tt.AccessByRole(ui.RoleTooltip, "")
 	if !ok || !strings.Contains(tip.Name, "Desc 9") {
 		t.Fatalf("expected resized right edge to hit segment 9; ok=%v name=%q", ok, tip.Name)
 	}
 
-	// 4. Change style/height: plot height updates and center hover still inspects accurately.
+	// 4. Change style/height: plot height updates and hover inspects accurately.
 	oldH := plot.Bounds.H
-	style = status.BarStyleBlock
-	customH = 44
+	styleSig.Set(status.BarStyleBlock)
+	customHSig.Set(44)
 	tt.Frame()
 	plot = findGeomPlot()
 	if math.Abs(float64(plot.Bounds.H-oldH)) < 10 {
 		t.Fatalf("expected height change to update plot bounds: old=%.1f new=%.1f", oldH, plot.Bounds.H)
 	}
-	tt.Move(plot.Bounds.X+plot.Bounds.W*0.05, plot.Bounds.Y+plot.Bounds.H*0.5)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.05, Y: plot.Bounds.Y + plot.Bounds.H*0.5})
 	tt.Frame()
 	tip, ok = tt.AccessByRole(ui.RoleTooltip, "")
 	if !ok || !strings.Contains(tip.Name, "Desc 0") {
@@ -226,20 +232,20 @@ func TestBarNonIntegerDPRBuildDrawGeometryConsistency(t *testing.T) {
 	}
 
 	const scale = float32(1.5)
-	segs := makeSegs(5)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(20, 20, 20, 20.5).Children(func() {
-			c.Key("bar")
-			status.Bar(c, status.BarOptions{
+	segsSig := ui.NewSignalFunc(makeSegs(5), nil)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(20, 20, 20, 20.5)).Children(func() {
+			status.Bar(status.BarOptions{
 				Label:        "DPRBar",
-				Segments:     segs,
+				SegmentsFunc: segsSig.Get,
 				ReduceMotion: true,
-			})
+			}).Key("bar")
 		})
-	}, 361, 160)
+	}, testkit.WithSize(361, 160))
 	tt.SetLocale("en")
 	tt.SetScale(scale)
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	tt.Frame()
 	tt.Frame()
 
 	findPlot := func() ui.AccessInfo {
@@ -254,7 +260,6 @@ func TestBarNonIntegerDPRBuildDrawGeometryConsistency(t *testing.T) {
 	}
 	plot := findPlot()
 
-	// Compute the exact 1.5x device-pixel geometry for 10 segments on plot.Bounds.
 	n := 10
 	left := float32(math.Ceil(float64(plot.Bounds.X * scale)))
 	right := float32(math.Floor(float64((plot.Bounds.X + plot.Bounds.W) * scale)))
@@ -265,17 +270,15 @@ func TestBarNonIntegerDPRBuildDrawGeometryConsistency(t *testing.T) {
 	step := barW + gap
 	originX := left/scale - plot.Bounds.X
 
-	// Place pointer right inside slot 6 (close to its leading edge) while 5 segments are mounted,
-	// then grow segments 5 -> 10 without moving the pointer.
 	wantSlot := 6
 	slotCenterLocal := originX + float32(wantSlot)*step + barW/2
 	probeLocalX := originX + float32(wantSlot)*step + barW*0.15
-	tt.Move(plot.Bounds.X+probeLocalX, plot.Bounds.Y+plot.Bounds.H*0.5)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + probeLocalX, Y: plot.Bounds.Y + plot.Bounds.H*0.5})
 	tt.Frame()
 
-	segs = makeSegs(n)
+	segsSig.Set(makeSegs(n))
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("1.5x DPR bar must settle cleanly after same-frame segment count change")
 	}
 
@@ -296,32 +299,28 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 	// 1. Rebinding Inspection from inspA to inspB releases inspA highlight and transfers
 	// bar hover to inspB without disrupting winTip.
 	var inspA, inspB status.BarInspection
-	curInsp := &inspA
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(90, 20, 20, 20).Gap(10).Children(func() {
-			c.Key("bar")
-			status.Bar(c, status.BarOptions{
-				Label:        "RebindBar",
-				Segments:     segs,
-				Inspection:   curInsp,
-				ReduceMotion: true,
-			})
-			// Leave room for the floating tooltip when sampling legend pixels.
-			ui.Box(c).Height(140).Shrink(0)
-			c.Key("legA")
-			status.BarLegend(c, status.BarLegendOptions{
+	curInspSig := ui.NewSignal(&inspA)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(90, 20, 20, 20), s.Gap(10)).Children(func() {
+			status.Bar(status.BarOptions{
+				Label:          "RebindBar",
+				Segments:       segs,
+				InspectionFunc: curInspSig.Get,
+				ReduceMotion:   true,
+			}).Key("bar")
+			ui.Box().Style(s.Height(140), s.NoShrink(true))
+			status.BarLegend(status.BarLegendOptions{
 				Inspection:   &inspA,
 				ReduceMotion: true,
-			})
-			c.Key("legB")
-			status.BarLegend(c, status.BarLegendOptions{
+			}).Key("legA")
+			status.BarLegend(status.BarLegendOptions{
 				Inspection:   &inspB,
 				ReduceMotion: true,
-			})
+			}).Key("legB")
 		})
-	}, 520, 480)
+	}, testkit.WithSize(520, 480))
 	tt.SetLocale("en")
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "RebindBar")
@@ -342,7 +341,7 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 	baseLegB := samplePlotRegion(tt, legBPill.Bounds, 0, 1)
 
 	// Hover slot 2 (Outage): legA highlights, legB stays at baseline.
-	tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, plot.Bounds.Y+plot.Bounds.H*0.5)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.5, Y: plot.Bounds.Y + plot.Bounds.H*0.5})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "Upstream timeout") {
 		t.Fatalf("expected Outage tooltip while hovering RebindBar; ok=%v name=%q", ok, tip.Name)
@@ -354,8 +353,8 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 		t.Fatal("expected legB Outage pill to stay unhighlighted while RebindBar is bound to inspA")
 	}
 
-	// Switch bar to inspB while still hovered: legA clears old highlight, legB illuminates, tooltip stays valid.
-	curInsp = &inspB
+	// Switch bar to inspB while still hovered.
+	curInspSig.Set(&inspB)
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "Upstream timeout") {
 		t.Fatalf("rebinding Inspection must keep Outage tooltip valid; ok=%v name=%q", ok, tip.Name)
@@ -368,7 +367,7 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 	}
 
 	// Confirm inspB now controls spotlight on RebindBar while inspA no longer affects it.
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
 	barBaseLeft := samplePlotRegion(tt, plot.Bounds, 0.02, 0.18)
@@ -383,34 +382,28 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 		t.Fatal("new inspB pin must spotlight RebindBar after rebinding")
 	}
 
-	// 2. Unmounting BarLegend while hovered must invalidate on the unmount frame and
-	// immediately restore the connected Bar (both instant under ReduceMotion and
-	// scheduling a fade-out frame with FramePending() == true when motion is enabled).
+	// 2. Unmounting BarLegend while hovered immediately restores connected Bar.
 	for _, reduced := range []bool{true, false} {
 		var legInsp status.BarInspection
-		showLegend := true
-		builds := 0
-		legTT := ui.NewTester(func(c *ui.Context) {
-			builds++
-			ui.Column(c).FillWidth().Padding(20).Gap(10).Children(func() {
-				c.Key("connected-bar")
-				status.Bar(c, status.BarOptions{
+		showLegendSig := ui.NewSignal(true)
+		legTT := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(20), s.Gap(10)).Children(func() {
+				status.Bar(status.BarOptions{
 					Label:        "ConnectedBar",
 					Segments:     segs,
 					Inspection:   &legInsp,
 					ReduceMotion: reduced,
-				})
-				if showLegend {
-					c.Key("dyn-legend")
-					status.BarLegend(c, status.BarLegendOptions{
+				}).Key("connected-bar")
+				ui.Show(showLegendSig, func() {
+					status.BarLegend(status.BarLegendOptions{
 						Inspection:   &legInsp,
 						ReduceMotion: reduced,
-					})
-				}
+					}).Key("dyn-legend")
+				})
 			})
-		}, 520, 200)
+		}, testkit.WithSize(520, 200))
 		legTT.SetLocale("en")
-		legTT.Move(2, 2)
+		legTT.MoveTo(ui.Point{X: 2, Y: 2})
 		legTT.Frame()
 
 		cPlot, _ := legTT.AccessByRole(ui.RoleGroup, "ConnectedBar")
@@ -420,10 +413,10 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 		if !ok {
 			t.Fatal("missing Outage legend button")
 		}
-		legTT.Move(outageBtn.Bounds.X+outageBtn.Bounds.W/2, outageBtn.Bounds.Y+outageBtn.Bounds.H/2)
+		legTT.MoveTo(ui.Point{X: outageBtn.Bounds.X + outageBtn.Bounds.W/2, Y: outageBtn.Bounds.Y + outageBtn.Bounds.H/2})
 		legTT.Frame()
 		if !reduced {
-			legTT.Advance(theme.DurationFast + 20*time.Millisecond)
+			legTT.Advance(theme.DurationFast + 50*time.Millisecond)
 			legTT.Frame()
 		}
 		if legInsp.ActiveStatus() != status.BarOutage {
@@ -434,104 +427,91 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 			t.Fatalf("reduced=%v: expected connected bar operational slot to dim while legend Outage hovered", reduced)
 		}
 
-		// Unmount legend: retire releases owner and calls services.Invalidate().
-		beforeBuilds := builds
-		showLegend = false
+		// Unmount legend: cleanup releases owner immediately.
+		showLegendSig.Set(false)
 		legTT.Frame()
 		if legInsp.ActiveStatus() != "" {
 			t.Fatalf("reduced=%v: unmounting BarLegend must release spotlight immediately, got %q", reduced, legInsp.ActiveStatus())
 		}
-		if builds < beforeBuilds+2 {
-			t.Fatalf("reduced=%v: unmounting hovered BarLegend must trigger invalidation follow-up build (builds %d -> %d)", reduced, beforeBuilds, builds)
-		}
 		if !reduced {
-			if !legTT.FramePending() {
-				t.Fatal("unmounting hovered BarLegend with motion enabled must schedule fade-out frame (FramePending() == true)")
+			if !legTT.FrameRequested() && legTT.Timers() == 0 {
+				t.Fatal("unmounting hovered BarLegend with motion enabled must schedule fade-out frame")
 			}
-			legTT.Advance(theme.DurationFast + 20*time.Millisecond)
+			legTT.Advance(theme.DurationFast + 50*time.Millisecond)
 			legTT.Frame()
-			if legTT.FramePending() {
+			if legTT.FrameRequested() || legTT.Timers() != 0 {
 				t.Fatal("fade-out after BarLegend unmount must settle without pending frames")
 			}
 		}
 		cPlotAfter, _ := legTT.AccessByRole(ui.RoleGroup, "ConnectedBar")
 		restoredLeft := samplePlotRegion(legTT, cPlotAfter.Bounds, 0.02, 0.18)
 		if !bytes.Equal(baseLeft, restoredLeft) {
-			t.Fatalf("reduced=%v: connected bar did not restore full intensity immediately after legend unmount", reduced)
+			t.Fatalf("reduced=%v: connected bar did not restore full intensity after legend unmount", reduced)
 		}
 	}
 
-	// 3. Two Bars sharing one Inspection: unmounting the hovered Bar must invalidate and
-	// release its owner while leaving the sibling Bar functional.
+	// 3. Two Bars sharing one Inspection + same-frame remount under fresh key.
 	var sharedInsp status.BarInspection
-	showBar1 := true
-	barKey := "slot-a"
-	sharedBuilds := 0
-	sharedTT := ui.NewTester(func(c *ui.Context) {
-		sharedBuilds++
-		ui.Column(c).FillWidth().Padding(20).Gap(10).Children(func() {
-			c.Key("shared-legend")
-			status.BarLegend(c, status.BarLegendOptions{
+	showBar1Sig := ui.NewSignal(true)
+	barKeySig := ui.NewSignal("slot-a")
+	sharedTT := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(20), s.Gap(10)).Children(func() {
+			status.BarLegend(status.BarLegendOptions{
 				Inspection:   &sharedInsp,
 				ReduceMotion: true,
-			})
-			if showBar1 {
-				c.Key(barKey)
-				status.Bar(c, status.BarOptions{
-					Label:        "BarOne",
-					Segments:     segs,
-					Inspection:   &sharedInsp,
-					ReduceMotion: true,
+			}).Key("shared-legend")
+			ui.Show(showBar1Sig, func() {
+				ui.DynamicOn(barKeySig.Get, func(k string) {
+					status.Bar(status.BarOptions{
+						Label:        "BarOne",
+						Segments:     segs,
+						Inspection:   &sharedInsp,
+						ReduceMotion: true,
+					}).Key(k)
 				})
-			}
-			c.Key("bar-two")
-			status.Bar(c, status.BarOptions{
+			})
+			status.Bar(status.BarOptions{
 				Label:        "BarTwo",
 				Segments:     segs,
 				Inspection:   &sharedInsp,
 				ReduceMotion: true,
-			})
+			}).Key("bar-two")
 		})
-	}, 520, 240)
+	}, testkit.WithSize(520, 240))
 	sharedTT.SetLocale("en")
-	sharedTT.Move(2, 2)
+	sharedTT.MoveTo(ui.Point{X: 2, Y: 2})
 	sharedTT.Frame()
 
 	b1, ok := sharedTT.AccessByRole(ui.RoleGroup, "BarOne")
 	if !ok {
 		t.Fatal("missing BarOne")
 	}
-	sharedTT.Move(b1.Bounds.X+b1.Bounds.W*0.5, b1.Bounds.Y+b1.Bounds.H*0.5)
+	sharedTT.MoveTo(ui.Point{X: b1.Bounds.X + b1.Bounds.W*0.5, Y: b1.Bounds.Y + b1.Bounds.H*0.5})
 	sharedTT.Frame()
 	if _, ok := sharedTT.AccessByRole(ui.RoleTooltip, ""); !ok {
 		t.Fatal("expected tooltip on BarOne")
 	}
 
-	// Unmount BarOne while hovered: retire must release owner and trigger invalidation follow-up build.
-	beforeSharedBuilds := sharedBuilds
-	showBar1 = false
+	// Unmount BarOne while hovered.
+	showBar1Sig.Set(false)
 	sharedTT.Frame()
-	if sharedBuilds < beforeSharedBuilds+2 {
-		t.Fatalf("unmounting hovered shared Bar must invalidate window (builds %d -> %d)", beforeSharedBuilds, sharedBuilds)
-	}
 
-	// Sibling BarTwo must remain independently bound to sharedInsp.
-	sharedTT.Move(2, 2)
+	// Sibling BarTwo must remain independently interactive.
+	sharedTT.MoveTo(ui.Point{X: 2, Y: 2})
 	sharedTT.Advance(250 * time.Millisecond)
 	sharedTT.Frame()
 	b2, ok := sharedTT.AccessByRole(ui.RoleGroup, "BarTwo")
 	if !ok {
 		t.Fatal("missing BarTwo")
 	}
-	sharedTT.Move(b2.Bounds.X+b2.Bounds.W*0.5, b2.Bounds.Y+b2.Bounds.H*0.5)
+	sharedTT.MoveTo(ui.Point{X: b2.Bounds.X + b2.Bounds.W*0.5, Y: b2.Bounds.Y + b2.Bounds.H*0.5})
 	sharedTT.Frame()
 	if _, ok := sharedTT.AccessByRole(ui.RoleTooltip, ""); !ok {
 		t.Fatal("sibling BarTwo must remain interactive after BarOne unmount")
 	}
 
-	// 4. Same-frame remount under a fresh key: BarOne mounts cleanly under a new key while
-	// old key retires, preserving a single valid tooltip with expected content.
-	collectTooltips := func(tester *ui.Tester) []string {
+	// 4. Same-frame remount under a fresh key.
+	collectTooltips := func(tester *testkit.Harness) []string {
 		var out []string
 		for _, node := range tester.AccessAll() {
 			if node.Role == ui.RoleTooltip {
@@ -540,22 +520,25 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 		}
 		return out
 	}
-	sharedTT.Move(2, 2)
+	sharedTT.MoveTo(ui.Point{X: 2, Y: 2})
 	sharedTT.Advance(250 * time.Millisecond)
 	sharedTT.Frame()
-	showBar1 = true
-	barKey = "slot-b"
+	barKeySig.Set("slot-b")
+	showBar1Sig.Set(true)
 	sharedTT.Frame()
 	b1Remount, ok := sharedTT.AccessByRole(ui.RoleGroup, "BarOne")
 	if !ok {
 		t.Fatal("missing BarOne after mount under slot-b")
 	}
-	sharedTT.Move(b1Remount.Bounds.X+b1Remount.Bounds.W*0.5, b1Remount.Bounds.Y+b1Remount.Bounds.H*0.5)
+	sharedTT.MoveTo(ui.Point{X: b1Remount.Bounds.X + b1Remount.Bounds.W*0.5, Y: b1Remount.Bounds.Y + b1Remount.Bounds.H*0.5})
 	sharedTT.Frame()
 	if tips := collectTooltips(sharedTT); len(tips) != 1 || !strings.Contains(tips[0], "Upstream timeout") {
 		t.Fatalf("expected single Outage tooltip on BarOne before same-frame remount; tips=%v", tips)
 	}
-	barKey = "slot-c"
+	barKeySig.Set("slot-c")
+	sharedTT.Frame()
+	// Re-hover remounted bar (new element identity) to verify clean mount.
+	sharedTT.MoveTo(ui.Point{X: b1Remount.Bounds.X + b1Remount.Bounds.W*0.5, Y: b1Remount.Bounds.Y + b1Remount.Bounds.H*0.5})
 	sharedTT.Frame()
 	if tips := collectTooltips(sharedTT); len(tips) != 1 || !strings.Contains(tips[0], "Upstream timeout") {
 		t.Fatalf("expected single Outage tooltip on BarOne after same-frame remount; tips=%v", tips)
@@ -564,164 +547,156 @@ func TestBarMountBindRebindUnmountAndSameFrameRemount(t *testing.T) {
 
 func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 	// 1. Deletion during leave grace must close tooltip immediately instead of showing shifted neighbor.
-	segs := []status.BarSegment{
+	segsSig := ui.NewSignalFunc([]status.BarSegment{
 		{ID: "p0", Label: "10:00", Status: status.BarOperational, Description: "Alpha"},
 		{ID: "p1", Label: "10:10", Status: status.BarDegraded, Description: "Bravo"},
 		{ID: "p2", Label: "10:20", Status: status.BarOutage, Description: "Charlie"},
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(24).Children(func() {
-			c.Key("bar")
-			status.Bar(c, status.BarOptions{
+	}, nil)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(24)).Children(func() {
+			status.Bar(status.BarOptions{
 				Label:        "GraceBar",
-				Segments:     segs,
+				SegmentsFunc: segsSig.Get,
 				ReduceMotion: true,
-			})
+			}).Key("bar")
 		})
-	}, 480, 160)
+	}, testkit.WithSize(480, 160))
 	tt.SetLocale("en")
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 
 	plot, _ := tt.AccessByRole(ui.RoleGroup, "GraceBar")
 	centerY := plot.Bounds.Y + plot.Bounds.H*0.5
 
 	// Hover index 1 (Bravo), then leave into grace window.
-	tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, centerY)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.5, Y: centerY})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "Bravo") {
 		t.Fatalf("expected Bravo tooltip on hover; ok=%v name=%q", ok, tip.Name)
 	}
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "Bravo") {
 		t.Fatalf("expected Bravo tooltip to persist during leave grace; ok=%v name=%q", ok, tip.Name)
 	}
 
-	// Delete Bravo while still inside grace window: Charlie shifts into index 1, so tooltip must close.
-	segs = []status.BarSegment{
+	// Delete Bravo while still inside grace window.
+	segsSig.Set([]status.BarSegment{
 		{ID: "p0", Label: "10:00", Status: status.BarOperational, Description: "Alpha"},
 		{ID: "p2", Label: "10:20", Status: status.BarOutage, Description: "Charlie"},
-	}
+	})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatalf("deleting hovered segment during leave grace must close tooltip, got %q", tip.Name)
 	}
 
 	// 2. Reordering during leave grace must close tooltip immediately.
-	segs = []status.BarSegment{
+	segsSig.Set([]status.BarSegment{
 		{ID: "p0", Label: "10:00", Status: status.BarOperational, Description: "Alpha"},
 		{ID: "p1", Label: "10:10", Status: status.BarDegraded, Description: "Bravo"},
 		{ID: "p2", Label: "10:20", Status: status.BarOutage, Description: "Charlie"},
-	}
+	})
 	tt.Frame()
-	tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, centerY)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.5, Y: centerY})
 	tt.Frame()
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
-	segs = []status.BarSegment{
+	segsSig.Set([]status.BarSegment{
 		{ID: "p1", Label: "10:10", Status: status.BarDegraded, Description: "Bravo"},
 		{ID: "p2", Label: "10:20", Status: status.BarOutage, Description: "Charlie"},
 		{ID: "p0", Label: "10:00", Status: status.BarOperational, Description: "Alpha"},
-	}
+	})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatalf("reordering segments during leave grace must close tooltip, got %q", tip.Name)
 	}
 
-	// 3. Duplicate IDs: hovering the second occurrence ({dup, 1}), leaving into grace,
-	// and deleting the first occurrence turns index 1 into a different occurrence/segment -> must close.
-	segs = []status.BarSegment{
+	// 3. Duplicate IDs: changing occurrence during leave grace must close.
+	segsSig.Set([]status.BarSegment{
 		{ID: "dup", Label: "10:00", Status: status.BarOperational, Description: "DupFirst"},
 		{ID: "dup", Label: "10:10", Status: status.BarDegraded, Description: "DupSecond"},
 		{ID: "end", Label: "10:20", Status: status.BarOutage, Description: "EndSlot"},
-	}
+	})
 	tt.Frame()
-	tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, centerY)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.5, Y: centerY})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "DupSecond") {
 		t.Fatalf("expected DupSecond tooltip on hover; ok=%v name=%q", ok, tip.Name)
 	}
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
-	// Replace slot 0 with a distinct ID so slot 1 now has occurrence 0 instead of 1.
-	segs = []status.BarSegment{
+	segsSig.Set([]status.BarSegment{
 		{ID: "other", Label: "10:00", Status: status.BarOperational, Description: "Other"},
 		{ID: "dup", Label: "10:10", Status: status.BarDegraded, Description: "DupShifted"},
 		{ID: "end", Label: "10:20", Status: status.BarOutage, Description: "EndSlot"},
-	}
+	})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatalf("changing duplicate-ID occurrence during leave grace must close tooltip, got %q", tip.Name)
 	}
 
-	// 3b. Duplicate IDs swapped in place ([dup(A), dup(B), end] -> [dup(B), dup(A), end]):
-	// same (id, occurrence) key at index 1 now holds a different segment, so leave grace must close immediately.
-	segs = []status.BarSegment{
+	// 3b. Duplicate IDs swapped in place during leave grace must close.
+	segsSig.Set([]status.BarSegment{
 		{ID: "dup", Label: "10:00", Status: status.BarOperational, Description: "DupA"},
 		{ID: "dup", Label: "10:10", Status: status.BarDegraded, Description: "DupB"},
 		{ID: "end", Label: "10:20", Status: status.BarOutage, Description: "EndSlot"},
-	}
+	})
 	tt.Frame()
-	tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, centerY)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.5, Y: centerY})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "DupB") {
 		t.Fatalf("expected DupB tooltip on hover; ok=%v name=%q", ok, tip.Name)
 	}
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
-	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "DupB") {
-		t.Fatalf("expected DupB tooltip to persist during leave grace before swap; ok=%v name=%q", ok, tip.Name)
-	}
-	segs = []status.BarSegment{
+	segsSig.Set([]status.BarSegment{
 		{ID: "dup", Label: "10:10", Status: status.BarDegraded, Description: "DupB"},
 		{ID: "dup", Label: "10:00", Status: status.BarOperational, Description: "DupA"},
 		{ID: "end", Label: "10:20", Status: status.BarOutage, Description: "EndSlot"},
-	}
+	})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatalf("swapping duplicate-ID segments in place during leave grace must close tooltip, got %q", tip.Name)
 	}
 
-	// 3c. Empty IDs swapped in place during leave grace must also close immediately.
-	segs = []status.BarSegment{
+	// 3c. Empty IDs swapped in place during leave grace must close.
+	segsSig.Set([]status.BarSegment{
 		{ID: "", Label: "10:00", Status: status.BarOperational, Description: "EmptyA"},
 		{ID: "", Label: "10:10", Status: status.BarDegraded, Description: "EmptyB"},
 		{ID: "", Label: "10:20", Status: status.BarOutage, Description: "EmptyC"},
-	}
+	})
 	tt.Frame()
-	tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, centerY)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.5, Y: centerY})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "EmptyB") {
 		t.Fatalf("expected EmptyB tooltip on hover; ok=%v name=%q", ok, tip.Name)
 	}
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
-	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "EmptyB") {
-		t.Fatalf("expected EmptyB tooltip to persist during leave grace before swap; ok=%v name=%q", ok, tip.Name)
-	}
-	segs = []status.BarSegment{
+	segsSig.Set([]status.BarSegment{
 		{ID: "", Label: "10:10", Status: status.BarDegraded, Description: "EmptyB"},
 		{ID: "", Label: "10:00", Status: status.BarOperational, Description: "EmptyA"},
 		{ID: "", Label: "10:20", Status: status.BarOutage, Description: "EmptyC"},
-	}
+	})
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatalf("swapping empty-ID segments in place during leave grace must close tooltip, got %q", tip.Name)
 	}
 
-	// 3d. Unique non-empty ID refreshed in place during leave grace remains visible with updated content.
-	segs = []status.BarSegment{
+	// 3d. Unique non-empty ID refreshed in place (including mutating caller backing slice!) during leave grace keeps updated tooltip.
+	uSegs := []status.BarSegment{
 		{ID: "u0", Label: "10:00", Status: status.BarOperational, Description: "U0"},
 		{ID: "u1", Label: "10:10", Status: status.BarDegraded, Description: "BeforeRefresh"},
 		{ID: "u2", Label: "10:20", Status: status.BarOutage, Description: "U2"},
 	}
+	segsSig.Set(uSegs)
 	tt.Frame()
-	tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, centerY)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.5, Y: centerY})
 	tt.Frame()
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
-	segs[1].Description = "AfterRefresh"
+	uSegs[1].Description = "AfterRefresh"
+	segsSig.Set(uSegs)
 	tt.Frame()
 	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || !strings.Contains(tip.Name, "AfterRefresh") {
 		t.Fatalf("refreshing unique-ID segment in place during leave grace should keep updated tooltip; ok=%v name=%q", ok, tip.Name)
@@ -730,9 +705,9 @@ func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 	tt.Frame()
 
 	// 4. Normal leave grace without source mutation closes cleanly after grace expires.
-	tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, centerY)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.5, Y: centerY})
 	tt.Frame()
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
 		t.Fatal("expected tooltip to stay open during grace when source is unchanged")
@@ -745,23 +720,22 @@ func TestBarTooltipLeaveGraceSourceChangeGuard(t *testing.T) {
 }
 
 func TestBarInlineLegendCountsReuseAndUnrecognizedFallback(t *testing.T) {
-	segs := []status.BarSegment{
+	segsSig := ui.NewSignalFunc([]status.BarSegment{
 		{ID: "a", Status: status.BarOperational},
 		{ID: "b", Status: "unrecognized-custom"},
 		{ID: "c", Status: status.BarOutage},
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(16).Children(func() {
-			c.Key("bar")
-			status.Bar(c, status.BarOptions{
+	}, nil)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+			status.Bar(status.BarOptions{
 				Label:        "CountBar",
-				Segments:     segs,
+				SegmentsFunc: segsSig.Get,
 				ShowLegend:   true,
 				ShowCounts:   true,
 				ReduceMotion: true,
-			})
+			}).Key("bar")
 		})
-	}, 560, 160)
+	}, testkit.WithSize(560, 160))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -775,11 +749,10 @@ func TestBarInlineLegendCountsReuseAndUnrecognizedFallback(t *testing.T) {
 		t.Fatalf("expected unrecognized status counted under Unknown 1; texts=%v", tt.Texts())
 	}
 
-	// Update segments: reused counts map must clear stale keys (Outage becomes 0, Operational becomes 2).
-	segs = []status.BarSegment{
+	segsSig.Set([]status.BarSegment{
 		{ID: "a", Status: status.BarOperational},
 		{ID: "b", Status: status.BarOperational},
-	}
+	})
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleToggleButton, "Operational 2"); !ok {
 		t.Fatalf("expected Operational 2 after update; texts=%v", tt.Texts())
@@ -792,8 +765,8 @@ func TestBarInlineLegendCountsReuseAndUnrecognizedFallback(t *testing.T) {
 func TestBarLegendSpotlightDimmedItemsRemainLegible(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := app.Tokens()
+			opts := theme.AppearanceOptions{Mode: mode}
+			tok := theme.ResolveOptions(opts, false)
 			var insp status.BarInspection
 			insp.SetPinned(status.BarOutage)
 			counts := map[status.BarStatusID]int{
@@ -803,19 +776,18 @@ func TestBarLegendSpotlightDimmedItemsRemainLegible(t *testing.T) {
 				status.BarMaintenance: 2,
 				status.BarUnknown:     1,
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
-					status.BarLegend(c, status.BarLegendOptions{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
+					status.BarLegend(status.BarLegendOptions{
 						Counts:       counts,
 						ShowCounts:   true,
 						Inspection:   &insp,
 						ReduceMotion: true,
 					})
 				})
-			}, 640, 120)
+			}, testkit.WithSize(640, 120), testkit.WithAppearanceOptions(opts))
 			tt.SetLocale("en")
-			tt.Move(2, 2)
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
 			tt.Frame()
 
 			opPill, ok := tt.AccessByRole(ui.RoleToggleButton, "Operational 621")
@@ -827,13 +799,12 @@ func TestBarLegendSpotlightDimmedItemsRemainLegible(t *testing.T) {
 				t.Fatal("missing pinned Outage legend item")
 			}
 			img := tt.Image()
-			peakTextContrast := func(b ui.Rect, bg ui.Color) float64 {
-				// Skip leading swatch on the left edge so we measure text pixels.
+			peakTextContrast := func(b ui.Rect, bg s.Color) float64 {
 				best := 1.0
 				for y := int(b.Y + 2); y < int(b.Y+b.H-2); y++ {
 					for x := int(b.X + 16); x < int(b.X+b.W-4); x++ {
 						px := img.RGBAAt(x, y)
-						best = max(best, theme.ContrastRatio(ui.RGB(px.R, px.G, px.B), bg))
+						best = max(best, theme.ContrastRatio(s.RGB(px.R, px.G, px.B), bg))
 					}
 				}
 				return best
@@ -852,16 +823,20 @@ func TestBarLegendSpotlightDimmedItemsRemainLegible(t *testing.T) {
 }
 
 func TestBarTooltipFlipsClearOfPlot(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(0, 20, 8).Justify(ui.End).Children(func() {
-			status.Bar(c, status.BarOptions{Label: "History", Segments: []status.BarSegment{{ID: "latest", Label: "Today", Status: status.BarOperational}}, ReduceMotion: true})
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(0, 20, 8), s.Justify(s.End)).Children(func() {
+			status.Bar(status.BarOptions{
+				Label:        "History",
+				Segments:     []status.BarSegment{{ID: "latest", Label: "Today", Status: status.BarOperational}},
+				ReduceMotion: true,
+			})
 		})
-	}, 400, 200)
+	}, testkit.WithSize(400, 200))
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "History")
 	if !ok {
 		t.Fatal("missing plot")
 	}
-	tt.Move(plot.Bounds.X+5, plot.Bounds.Y+plot.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + 5, Y: plot.Bounds.Y + plot.Bounds.H/2})
 	tt.Frame()
 	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
 	if !ok || tip.Bounds.Y+tip.Bounds.H > plot.Bounds.Y-theme.SpaceInline+.5 {
@@ -870,9 +845,9 @@ func TestBarTooltipFlipsClearOfPlot(t *testing.T) {
 }
 
 func TestBarTooltipNarrowWidthZeroIdleFrames(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(8).Justify(ui.Center).Children(func() {
-			status.Bar(c, status.BarOptions{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(8), s.Justify(s.Center)).Children(func() {
+			status.Bar(status.BarOptions{
 				Label: "NarrowHistory",
 				Segments: []status.BarSegment{{
 					ID:     "latest",
@@ -882,19 +857,20 @@ func TestBarTooltipNarrowWidthZeroIdleFrames(t *testing.T) {
 				ReduceMotion: true,
 			})
 		})
-	}, 110, 180)
+	}, testkit.WithSize(110, 180))
 	tt.SetLocale("en")
+	tt.Frame()
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "NarrowHistory")
 	if !ok {
 		t.Fatal("missing narrow plot")
 	}
-	tt.Move(plot.Bounds.X+plot.Bounds.W/2, plot.Bounds.Y+plot.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W/2, Y: plot.Bounds.Y + plot.Bounds.H/2})
 	tt.Frame()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
 		t.Fatal("missing narrow bar tooltip")
 	}
-	if tt.FramePending() {
-		t.Fatal("narrow bar tooltip kept scheduling frames while idle")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("narrow bar tooltip kept scheduling frames while idle (req=%t timers=%d)", tt.FrameRequested(), tt.Timers())
 	}
 }

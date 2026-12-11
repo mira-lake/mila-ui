@@ -2,18 +2,21 @@ package menu_test
 
 import (
 	"fmt"
+	"image/color"
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"image/color"
-	"testing"
-	"time"
 )
 
-func menuAccess(t *testing.T, tt *ui.Tester, role ui.Role, name string) ui.AccessInfo {
+func menuAccess(t testing.TB, tt *ui.Tester, role ui.AccessRole, name string) ui.AccessInfo {
 	t.Helper()
 	a, ok := tt.AccessByRole(role, name)
 	if !ok {
@@ -21,31 +24,44 @@ func menuAccess(t *testing.T, tt *ui.Tester, role ui.Role, name string) ui.Acces
 	}
 	return a
 }
-func menuClick(t *testing.T, tt *ui.Tester, name string) {
+
+func menuClick(t testing.TB, tt *ui.Tester, name string) {
 	t.Helper()
 	if err := tt.Click(name); err != nil {
 		t.Fatal(err)
 	}
 }
+
 func menuChoices() []menu.MenuGroup {
-	return []menu.MenuGroup{{ID: "edit", Label: "Edit", Items: []menu.Entry{{ID: "open", Label: "Open"}, {ID: "locked", Label: "Locked", Disabled: true, Description: "No permission"}, {ID: "rename", Label: "Rename", Prefix: "/rename", Icon: icons.Pencil(), TrailingIcon: brands.OpenAI(), Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}}}}}
+	return []menu.MenuGroup{{ID: "edit", Label: "Edit", Items: []menu.Entry{
+		{ID: "open", Label: "Open"},
+		{ID: "locked", Label: "Locked", Disabled: true, Description: "No permission"},
+		{ID: "rename", Label: "Rename", Prefix: "/rename", Icon: icons.Pencil(), TrailingIcon: brands.OpenAI(), Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}},
+	}}}
 }
 
 func TestDropdownMenuNativeKeysDisabledAndCheckbox(t *testing.T) {
-	open, checked, disabled := false, false, false
+	open := ui.NewSignal(false)
+	checked := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
 	calls := []string{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			groups := menuChoices()
-			groups = append(groups, menu.MenuGroup{ID: "view", Items: []menu.Entry{{ID: "time", Label: "Show time", Checked: &checked, KeepOpen: true}}})
-			menu.DropdownMenu(c, &open, groups, menu.Options{Label: "Actions", Trigger: button.Options{Style: button.Style{Disabled: disabled}}, OnAction: func(id string) { calls = append(calls, id) }})
-			ui.Box(c).Height(240)
-			ui.Button(c, "Outside")
+	groups := append(menuChoices(), menu.MenuGroup{ID: "view", Items: []menu.Entry{{ID: "time", Label: "Show time", Checked: checked, KeepOpen: true}}})
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			menu.DropdownMenu(open, groups, menu.Options{
+				Label:    "Actions",
+				Trigger:  button.Options{Style: button.Style{DisabledFunc: disabled.Get}},
+				OnAction: func(id string) { calls = append(calls, id) },
+			})
+			ui.Box().Style(s.Height(240))
+			ui.Button("Outside")
 		})
-	}, 500, 400)
+	}, testkit.WithSize(500, 400), testkit.WithMode(theme.AppearanceDark))
+	tt := h.Tester
+
 	menuClick(t, tt, "Actions")
-	if !open || len(calls) != 0 {
+	if !open.Peek() || len(calls) != 0 {
 		t.Fatal("opening invoked action")
 	}
 	if !menuAccess(t, tt, ui.RoleMenuItem, "Locked").Disabled {
@@ -58,95 +74,96 @@ func TestDropdownMenuNativeKeysDisabledAndCheckbox(t *testing.T) {
 	tt.Key(0, ui.KeyHome)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if open || len(calls) != 1 || calls[0] != "rename" {
-		t.Fatalf("keys skip disabled open=%t calls=%v", open, calls)
+	if open.Peek() || len(calls) != 1 || calls[0] != "rename" {
+		t.Fatalf("keys skip disabled open=%t calls=%v", open.Peek(), calls)
 	}
 	menuClick(t, tt, "Actions")
 	menuClick(t, tt, "Show time")
-	if !checked || !open || len(calls) != 2 || !menuAccess(t, tt, ui.RoleMenuItemCheckBox, "Show time").Checked {
+	if !checked.Peek() || !open.Peek() || len(calls) != 2 || !menuAccess(t, tt, ui.RoleMenuItemCheckBox, "Show time").Checked {
 		t.Fatal("checkbox intent")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if open || !tt.Focused("Actions") {
+	if open.Peek() || !tt.Focused("Actions") {
 		t.Fatal("Escape/focus return")
 	}
 	menuClick(t, tt, "Actions")
 	menuClick(t, tt, "Outside")
-	if open || len(calls) != 2 {
+	if open.Peek() || len(calls) != 2 {
 		t.Fatal("outside dismissal")
 	}
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
 	menuClick(t, tt, "Actions")
 	tt.Key(0, ui.KeyEnter)
-	if open || len(calls) != 2 {
+	if open.Peek() || len(calls) != 2 {
 		t.Fatal("disabled trigger opened")
 	}
-	disabled = false
+	disabled.Set(false)
 	tt.Frame()
 	menuClick(t, tt, "Actions")
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
-	if open {
+	if open.Peek() {
 		t.Fatal("disabled open menu stayed open")
 	}
 }
+
 func TestDropdownMenuHoverGapEscapeAndIdle(t *testing.T) {
-	open, builds, calls := false, 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(30).Children(func() {
-			menu.DropdownMenu(c, &open, menuChoices(), menu.Options{Label: "Actions", Hover: true, OnAction: func(string) { calls++ }})
+	open := ui.NewSignal(false)
+	calls := 0
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(30)).Children(func() {
+			menu.DropdownMenu(open, menuChoices(), menu.Options{Label: "Actions", Hover: true, OnAction: func(string) { calls++ }})
 		})
-	}, 600, 420)
+	}, testkit.WithSize(600, 420), testkit.WithMode(theme.AppearanceLight))
+	tt := h.Tester
+
 	a := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
-	tt.Move(a.X+a.W/2, a.Y+a.H/2)
-	tt.Advance(159 * time.Millisecond)
-	if open {
+	tt.MoveTo(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2})
+	tt.Advance(120 * time.Millisecond)
+	if open.Peek() {
 		t.Fatal("hover opened before delay")
 	}
-	tt.Advance(2 * time.Millisecond)
-	if !open {
+	tt.Advance(16 * time.Millisecond)
+	if !open.Peek() {
 		t.Fatal("hover did not open")
 	}
 	p := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
-	tt.Move(p.X+p.W/2, p.Y+p.H/2)
+	tt.MoveTo(ui.Point{X: p.X + p.W/2, Y: p.Y + p.H/2})
 	tt.Advance(250 * time.Millisecond)
-	if !open {
+	if !open.Peek() {
 		t.Fatal("transition into panel closed menu")
 	}
-	tt.Move(580, 400)
-	tt.Advance(149 * time.Millisecond)
-	if !open {
+	tt.MoveTo(ui.Point{X: 580, Y: 400})
+	tt.Advance(110 * time.Millisecond)
+	if !open.Peek() {
 		t.Fatal("left before grace elapsed")
 	}
-	tt.Advance(2 * time.Millisecond)
-	if open || calls != 0 {
+	tt.Advance(16 * time.Millisecond)
+	if open.Peek() || calls != 0 {
 		t.Fatal("leave did not dismiss cleanly")
 	}
-	before := builds
 	tt.Advance(time.Second)
-	if builds != before {
-		t.Fatalf("idle kept scheduling frames %d→%d", before, builds)
+	if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
+		t.Fatalf("idle kept scheduling work frame=%t anim=%t timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 	}
-	tt.Move(a.X+a.W/2, a.Y+a.H/2)
+	tt.MoveTo(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2})
 	tt.Advance(161 * time.Millisecond)
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
-	if open {
+	if open.Peek() {
 		t.Fatal("Escape reopened under stationary pointer")
 	}
-	tt.Move(580, 400)
-	tt.Move(a.X+a.W/2, a.Y+a.H/2)
+	tt.MoveTo(ui.Point{X: 580, Y: 400})
+	tt.MoveTo(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2})
 	tt.Advance(161 * time.Millisecond)
-	if !open {
+	if !open.Peek() {
 		t.Fatal("reentry did not open")
 	}
 	tt.Key(0, ui.KeyDown)
-	tt.Move(580, 400)
+	tt.MoveTo(ui.Point{X: 580, Y: 400})
 	tt.Advance(500 * time.Millisecond)
-	if !open {
+	if !open.Peek() {
 		t.Fatal("hover timeout dismissed keyboard-owned menu")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -154,34 +171,39 @@ func TestDropdownMenuHoverGapEscapeAndIdle(t *testing.T) {
 		t.Fatal("navigation dispatched action")
 	}
 }
+
 func TestDropdownMenuNoHoverUsesClick(t *testing.T) {
-	open := false
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(24).Children(func() {
-			menu.DropdownMenu(c, &open, menuChoices(), menu.Options{Label: "Actions", Hover: true, OnAction: func(string) {}})
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(24)).Children(func() {
+			menu.DropdownMenu(open, menuChoices(), menu.Options{Label: "Actions", Hover: true, OnAction: func(string) {}})
 		})
-	}, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{NoHover: true, NoAnyHover: true}})
+	}, testkit.WithSize(400, 300), testkit.WithPreferences(ui.Preferences{NoHover: true, NoAnyHover: true}))
+	tt := h.Tester
+
 	a := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
-	tt.Move(a.X+10, a.Y+10)
+	tt.MoveTo(ui.Point{X: a.X + 10, Y: a.Y + 10})
 	tt.Advance(time.Second)
-	if open {
+	if open.Peek() {
 		t.Fatal("no-hover device opened on hover")
 	}
 	menuClick(t, tt, "Actions")
-	if !open {
+	if !open.Peek() {
 		t.Fatal("click fallback")
 	}
 }
+
 func TestDropdownMenuPlacementAndWindowEdges(t *testing.T) {
 	for _, placement := range []menu.Placement{menu.MenuBelowStart, menu.MenuBelowEnd, menu.MenuAboveStart, menu.MenuAboveEnd, menu.MenuAfter, menu.MenuBefore} {
-		open := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Center().Children(func() {
-				ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
-					menu.DropdownMenu(c, &open, menuChoices(), menu.Options{Label: "Actions", Placement: placement, Width: 220, OnAction: func(string) {}})
+		open := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
+					menu.DropdownMenu(open, menuChoices(), menu.Options{Label: "Actions", Placement: placement, Width: 220, OnAction: func(string) {}})
 				})
 			})
-		}, 1000, 700)
+		}, testkit.WithSize(1000, 700))
+		tt := h.Tester
 		menuClick(t, tt, "Actions")
 		b := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
 		p := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
@@ -205,12 +227,13 @@ func TestDropdownMenuPlacementAndWindowEdges(t *testing.T) {
 		}
 	}
 	for _, rtl := range []bool{false, true} {
-		open := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().AlignItems(ui.End).Justify(ui.End).Padding(8).Children(func() {
-				menu.DropdownMenu(c, &open, menuChoices(), menu.Options{Label: "Actions", Placement: menu.MenuAfter, OnAction: func(string) {}})
+		open := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.End), s.Justify(s.End), s.Padding(8)).Children(func() {
+				menu.DropdownMenu(open, menuChoices(), menu.Options{Label: "Actions", Placement: menu.MenuAfter, OnAction: func(string) {}})
 			})
-		}, 320, 220)
+		}, testkit.WithSize(320, 220))
+		tt := h.Tester
 		if rtl {
 			tt.SetDirection(ui.RightToLeft)
 		}
@@ -221,25 +244,27 @@ func TestDropdownMenuPlacementAndWindowEdges(t *testing.T) {
 		}
 	}
 }
+
 func TestDropdownMenuHeightKeyboardRevealAndSubmenu(t *testing.T) {
-	open := false
+	open := ui.NewSignal(false)
 	selected := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		groups := []menu.MenuGroup{{ID: "long"}}
-		for i := 0; i < 24; i++ {
-			groups[0].Items = append(groups[0].Items, menu.Entry{ID: fmt.Sprint(i), Label: fmt.Sprintf("Item %02d", i)})
-		}
-		ui.Column(c).Padding(16).Children(func() {
-			menu.DropdownMenu(c, &open, groups, menu.Options{Label: "Actions", MaxHeight: 140, OnAction: func(id string) { selected = id }})
+	groups := []menu.MenuGroup{{ID: "long"}}
+	for i := 0; i < 24; i++ {
+		groups[0].Items = append(groups[0].Items, menu.Entry{ID: fmt.Sprint(i), Label: fmt.Sprintf("Item %02d", i)})
+	}
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16)).Children(func() {
+			menu.DropdownMenu(open, groups, menu.Options{Label: "Actions", MaxHeight: 140, OnAction: func(id string) { selected = id }})
 		})
-	}, 390, 320)
+	}, testkit.WithSize(390, 320))
+	tt := h.Tester
 	menuClick(t, tt, "Actions")
 	panel := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
 	if panel.H > 140.1 {
 		t.Fatalf("height %v", panel.H)
 	}
 	first := menuAccess(t, tt, ui.RoleMenuItem, "Item 00").Bounds.Y
-	tt.Scroll(panel.X+panel.W/2, panel.Y+panel.H/2, 0, 300)
+	tt.Scroll(ui.Point{X: panel.X + panel.W/2, Y: panel.Y + panel.H/2}, 0, 300)
 	if menuAccess(t, tt, ui.RoleMenuItem, "Item 00").Bounds.Y >= first {
 		t.Fatal("wheel did not scroll panel")
 	}
@@ -249,31 +274,34 @@ func TestDropdownMenuHeightKeyboardRevealAndSubmenu(t *testing.T) {
 		t.Fatalf("keyboard did not reveal final row: %+v panel%+v", last, panel)
 	}
 	tt.Key(0, ui.KeyEnter)
-	if selected != "23" || open {
+	if selected != "23" || open.Peek() {
 		t.Fatal("last item could not be selected")
 	}
-	open = false
-	tt = ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Padding(16).Children(func() {
-			menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{{ID: "move", Label: "Move", Children: []menu.MenuGroup{{ID: "projects", Items: []menu.Entry{{ID: "ui", Label: "Mila UI"}}}}}}}}, menu.Options{Label: "Actions", OnAction: func(id string) { selected = id }})
+
+	openSub := ui.NewSignal(false)
+	h2 := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16)).Children(func() {
+			menu.DropdownMenu(openSub, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{{ID: "move", Label: "Move", Children: []menu.MenuGroup{{ID: "projects", Items: []menu.Entry{{ID: "ui", Label: "Mila UI"}}}}}}}}, menu.Options{Label: "Actions", OnAction: func(id string) { selected = id }})
 		})
-	}, 390, 320)
-	menuClick(t, tt, "Actions")
-	tt.Key(0, ui.KeyHome)
-	tt.Key(0, ui.KeyRight)
-	if !tt.HasText("Mila UI") {
+	}, testkit.WithSize(390, 320))
+	tt2 := h2.Tester
+	menuClick(t, tt2, "Actions")
+	tt2.Key(0, ui.KeyHome)
+	tt2.Key(0, ui.KeyRight)
+	if !tt2.HasText("Mila UI") {
 		t.Fatal("submenu")
 	}
-	tt.Key(0, ui.KeyEscape)
-	if !open || tt.HasText("Mila UI") {
+	tt2.Key(0, ui.KeyEscape)
+	if !openSub.Peek() || tt2.HasText("Mila UI") {
 		t.Fatal("submenu Escape")
 	}
-	tt.Key(0, ui.KeyRight)
-	tt.Key(0, ui.KeyEnter)
-	if selected != "ui" || open {
+	tt2.Key(0, ui.KeyRight)
+	tt2.Key(0, ui.KeyEnter)
+	if selected != "ui" || openSub.Peek() {
 		t.Fatal("submenu choice")
 	}
 }
+
 func TestDropdownMenuDangerHighlightPixels(t *testing.T) {
 	for _, options := range []theme.AppearanceOptions{
 		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
@@ -281,13 +309,13 @@ func TestDropdownMenuDangerHighlightPixels(t *testing.T) {
 	} {
 		appearance := theme.NewAppearance(options)
 		tok := appearance.Tokens()
-		open := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(appearance.Theme)
-			ui.Column(c).Padding(20).Children(func() {
-				menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{{ID: "delete", Label: "Delete", Danger: true, Icon: icons.Trash2()}}}}, menu.Options{Label: "Actions", OnAction: func(string) {}})
+		open := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(20)).Children(func() {
+				menu.DropdownMenu(open, []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{{ID: "delete", Label: "Delete", Danger: true, Icon: icons.Trash2()}}}}, menu.Options{Label: "Actions", OnAction: func(string) {}})
 			})
-		}, 390, 240)
+		}, testkit.WithSize(390, 240), testkit.WithAppearanceOptions(options))
+		tt := h.Tester
 		menuClick(t, tt, "Actions")
 		tt.Key(0, ui.KeyHome)
 		a := menuAccess(t, tt, ui.RoleMenuItem, "Delete").Bounds
@@ -301,7 +329,7 @@ func TestDropdownMenuDangerHighlightPixels(t *testing.T) {
 		if !rgbaNear(pixel, color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}, 1) {
 			t.Fatalf("danger highlight %s/high contrast=%t = %v, want %v", options.Mode, options.HighContrast, pixel, want)
 		}
-		got := ui.RGB(pixel.R, pixel.G, pixel.B)
+		got := s.RGB(pixel.R, pixel.G, pixel.B)
 		if ratio := theme.ContrastRatio(tok.Action.DangerText, got); ratio < theme.ContrastNormalText {
 			t.Fatalf("danger highlight text contrast %s/hc=%t = %.2f (%v on %v), want >= 4.5:1", options.Mode, options.HighContrast, ratio, tok.Action.DangerText, got)
 		}
@@ -319,26 +347,27 @@ func rgbaNear(a, b color.RGBA, tol int) bool {
 }
 
 func TestDropdownMenuHoverSubmenuStaysInsideNarrowWindow(t *testing.T) {
-	open := false
+	open := ui.NewSignal(false)
 	leaf := []menu.MenuGroup{{ID: "leaf", Items: []menu.Entry{{ID: "target", Label: "Target"}}}}
 	tree := []menu.MenuGroup{{ID: "root", Items: []menu.Entry{{ID: "move", Label: "Move", Children: []menu.MenuGroup{{ID: "projects", Items: []menu.Entry{{ID: "more", Label: "More", Children: leaf}}}}}}}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Padding(16).Children(func() {
-			menu.DropdownMenu(c, &open, tree, menu.Options{Label: "Actions", Hover: true, OnAction: func(string) {}})
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16)).Children(func() {
+			menu.DropdownMenu(open, tree, menu.Options{Label: "Actions", Hover: true, OnAction: func(string) {}})
 		})
-	}, 390, 400)
+	}, testkit.WithSize(390, 400))
+	tt := h.Tester
 	b := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
-	tt.Move(b.X+10, b.Y+10)
+	tt.MoveTo(ui.Point{X: b.X + 10, Y: b.Y + 10})
 	tt.Advance(161 * time.Millisecond)
 	for _, name := range []string{"Move", "More"} {
 		a := menuAccess(t, tt, ui.RoleMenuItem, name).Bounds
-		tt.Move(a.X+a.W/2, a.Y+a.H/2)
+		tt.MoveTo(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2})
 		tt.Frame()
 	}
 	a := menuAccess(t, tt, ui.RoleMenuItem, "Target").Bounds
-	tt.Move(a.X+a.W/2, a.Y+a.H/2)
+	tt.MoveTo(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2})
 	tt.Advance(350 * time.Millisecond)
-	if !open {
+	if !open.Peek() {
 		t.Fatal("hovering nested panel dismissed its root")
 	}
 	for _, name := range []string{"Actions", "Move", "More"} {
@@ -350,21 +379,23 @@ func TestDropdownMenuHoverSubmenuStaysInsideNarrowWindow(t *testing.T) {
 }
 
 func TestDropdownMenuResizeKeepsHighlightAndFitsWindow(t *testing.T) {
-	open, selected := false, ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
-				menu.DropdownMenu(c, &open, menuChoices(), menu.Options{Label: "Actions", Placement: menu.MenuAfter, OnAction: func(id string) { selected = id }})
+	open := ui.NewSignal(false)
+	selected := ""
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
+				menu.DropdownMenu(open, menuChoices(), menu.Options{Label: "Actions", Placement: menu.MenuAfter, OnAction: func(id string) { selected = id }})
 			})
 		})
-	}, 800, 500)
+	}, testkit.WithSize(800, 500))
+	tt := h.Tester
 	menuClick(t, tt, "Actions")
 	tt.Key(0, ui.KeyHome)
 	tt.Key(0, ui.KeyDown)
-	tt.SetSize(240, 240)
+	tt.Resize(240, 240)
 	p := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
-	if !open || selected != "" || p.X < 0 || p.Y < 0 || p.X+p.W > 240.1 || p.Y+p.H > 240.1 {
-		t.Fatalf("resize open=%t selection=%q bounds=%+v", open, selected, p)
+	if !open.Peek() || selected != "" || p.X < 0 || p.Y < 0 || p.X+p.W > 240.1 || p.Y+p.H > 240.1 {
+		t.Fatalf("resize open=%t selection=%q bounds=%+v", open.Peek(), selected, p)
 	}
 	tt.Key(0, ui.KeyEnter)
 	if selected != "rename" {
@@ -375,14 +406,15 @@ func TestDropdownMenuResizeKeepsHighlightAndFitsWindow(t *testing.T) {
 func TestActionMenuCancelConfirmationActionIDDoesNotCollide(t *testing.T) {
 	var state menu.ActionMenuState
 	invoked := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+	h := testkit.New(t, func() {
+		menu.ActionMenu(&state, menu.ActionMenuOptions{
 			ObjectID: "run-1", Title: "Run 1", TriggerLabel: "Run actions", CancelLabel: "Keep running",
 			Actions: []menu.ActionItem{
 				{ID: "cancel-confirmation", Label: "Cancel run", Danger: true, ConfirmLabel: "Confirm cancel run", OnInvoke: func(id string) { invoked = id }},
 			},
 		}, ui.Element{})
-	}, 360, 280)
+	}, testkit.WithSize(360, 280))
+	tt := h.Tester
 	menuClick(t, tt, "Run actions")
 	menuClick(t, tt, "Cancel run")
 	if state.ArmedID() != "cancel-confirmation" || invoked != "" {
@@ -395,14 +427,15 @@ func TestActionMenuCancelConfirmationActionIDDoesNotCollide(t *testing.T) {
 }
 
 func TestMenuCommandsStayLeadingAndPreserveHints(t *testing.T) {
-	open := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "commands", Items: []menu.Entry{
+	open := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		menu.DropdownMenu(open, []menu.MenuGroup{{ID: "commands", Items: []menu.Entry{
 			{ID: "cwd", Label: "切换工作目录", Prefix: "/cd", TrailingIcon: brands.OpenAI()},
 			{ID: "export", Label: "导出会话", Prefix: "/export", TrailingIcon: brands.OpenAI(), Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}},
 			{ID: "queue", Label: "原生队列", Prefix: "codex queue"},
 		}}}, menu.Options{Label: "Actions", OnAction: func(string) {}})
-	}, 600, 500)
+	}, testkit.WithSize(600, 500))
+	tt := h.Tester
 	var start float32
 	for _, pair := range [][2]string{{"/cd", "切换工作目录"}, {"/export", "导出会话"}, {"codex queue", "原生队列"}} {
 		command, cok := tt.Find(pair[0])

@@ -4,27 +4,30 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/menu"
 )
 
 func TestShortMenuFitsContentAndKeepsGapAfterFlip(t *testing.T) {
 	for _, bottom := range []bool{false, true} {
-		open := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			parent := ui.Column(c).Fill().Padding(20).AlignItems(ui.Start)
+		open := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			attrs := []s.Attr{s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Align(s.Start)}
 			if bottom {
-				parent.Justify(ui.End)
+				attrs = append(attrs, s.Justify(s.End))
 			}
-			parent.Children(func() {
-				m := button.MenuButton(c, &open, "Actions", button.Options{})
+			ui.Column().Style(attrs...).Children(func() {
+				m := button.MenuButton(open, "Actions", button.Options{})
 				m.Popup(func(panel ui.Element) {
-					menu.StyleMenuPanel(c, panel).Label("Short")
-					menu.StyleMenuItem(c, m.Item()).Label("Open").Children(func() { ui.Text(c, "Open") })
+					menu.StyleMenuPanel(panel).Label("Short")
+					menu.StyleMenuItem(m.Item()).Label("Open").Children(func() { ui.Text("Open") })
 				})
 			})
-		}, 600, 300)
+		}, testkit.WithSize(600, 300))
+		tt := h.Tester
 		menuClick(t, tt, "Actions")
 		for frame := 0; frame < 4; frame++ {
 			tt.Frame()
@@ -43,8 +46,8 @@ func TestShortMenuFitsContentAndKeepsGapAfterFlip(t *testing.T) {
 
 func TestDropdownMenuKeepsExplicitAndRichWidths(t *testing.T) {
 	for _, variant := range []string{"short", "rich", "explicit"} {
-		open := false
-		tt := ui.NewTester(func(c *ui.Context) {
+		open := ui.NewSignal(false)
+		h := testkit.New(t, func() {
 			groups := []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{{ID: "open", Label: "Open"}}}}
 			o := menu.Options{Label: "Actions", OnAction: func(string) {}}
 			if variant == "rich" {
@@ -52,8 +55,9 @@ func TestDropdownMenuKeepsExplicitAndRichWidths(t *testing.T) {
 			} else if variant == "explicit" {
 				o.Width = 240
 			}
-			ui.Column(c).Padding(20).Children(func() { menu.DropdownMenu(c, &open, groups, o) })
-		}, 600, 300)
+			ui.Column().Style(s.Padding(20)).Children(func() { menu.DropdownMenu(open, groups, o) })
+		}, testkit.WithSize(600, 300))
+		tt := h.Tester
 		menuClick(t, tt, "Actions")
 		width := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds.W
 		if (variant == "short" && (width < 120 || width > 200)) || (variant == "rich" && width != 280) || (variant == "explicit" && width != 240) {
@@ -63,13 +67,14 @@ func TestDropdownMenuKeepsExplicitAndRichWidths(t *testing.T) {
 }
 
 func TestDropdownMenuNaNDimensionsUseDefaults(t *testing.T) {
-	open := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{{ID: "copy", Label: "Copy"}}}},
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			menu.DropdownMenu(open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{{ID: "copy", Label: "Copy"}}}},
 				menu.Options{Label: "Actions", Placement: menu.MenuAfter, Width: float32(math.NaN()), MaxHeight: float32(math.NaN()), OnAction: func(string) {}})
 		})
-	}, 640, 340)
+	}, testkit.WithSize(640, 340))
+	tt := h.Tester
 	menuClick(t, tt, "Actions")
 	trigger := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
 	popup := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds

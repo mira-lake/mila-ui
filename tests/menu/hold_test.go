@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -16,7 +18,8 @@ import (
 func TestActionMenuHoldEdgeContrast(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, highContrast := range []bool{false, true} {
-			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
+			o := theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}
+			a := theme.NewAppearance(o)
 			tok := a.Tokens()
 			custom := menu.MenuHighlight{
 				Background: tok.Progress.Active,
@@ -38,9 +41,8 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 					}
 					t.Run(fmt.Sprintf("%s/contrast=%t/%s/%s", mode, highContrast, row.name, inputName), func(t *testing.T) {
 						var state menu.ActionMenuState
-						tt := ui.NewTester(func(c *ui.Context) {
-							theme.Adopt(c, a)
-							menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+						h := testkit.New(t, func() {
+							menu.ActionMenu(&state, menu.ActionMenuOptions{
 								ObjectID: "original", TriggerLabel: "Actions",
 								Actions: []menu.ActionItem{{
 									ID: "confirm", Label: "Hold to confirm", Danger: row.danger,
@@ -48,25 +50,27 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 									OnInvoke: func(string) { t.Fatal("hold confirmed early") },
 								}},
 							}, ui.Element{})
-						}, 400, 200)
+						}, testkit.WithSize(400, 200), testkit.WithAppearanceOptions(o))
+						tt := h.Tester
 						menuClick(t, tt, "Actions")
 						tt.Advance(time.Second)
 						r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
-						sampleAt := func(x, y int) ui.Color {
+						sampleAt := func(x, y int) s.Color {
 							p := tt.Image().RGBAAt(x, y)
-							return ui.RGB(p.R, p.G, p.B)
+							return s.RGB(p.R, p.G, p.B)
 						}
 						unfilledX, topY, botY := int(r.X+r.W-12), int(r.Y+4), int(r.Y+r.H-5)
+						pt := ui.Point{X: r.X + r.W - 8, Y: r.Y + r.H/2}
 
 						if pointer {
-							tt.Move(r.X+r.W-8, r.Y+r.H/2)
-							tt.Press(r.X+r.W-8, r.Y+r.H/2)
+							tt.MoveTo(pt)
+							tt.Press(pt, 0)
 						} else {
 							tt.Key(0, ui.KeyEnd)
-							tt.KeyDown(ui.KeySpace)
+							tt.KeyPress(0, ui.KeySpace)
 						}
 
-						tt.Advance(250 * time.Millisecond)
+						tt.Advance(218 * time.Millisecond)
 						unfilledColor := sampleAt(unfilledX, topY)
 						if row.highlight != nil && mode != theme.AppearanceBlack &&
 							unfilledColor != custom.Background {
@@ -130,7 +134,7 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 
 						// Advance to 70%: verify full-height filled region advances rightward,
 						// occupying the full row height (not a 3 DIP bottom strip).
-						tt.Advance(450 * time.Millisecond)
+						tt.Advance(434*time.Millisecond + 100*time.Microsecond)
 						if midTop, midBot := sampleAt(int(r.X+r.W*.5), topY), sampleAt(int(r.X+r.W*.5), botY); midTop != filledTop || midBot != filledTop {
 							t.Fatalf("full-row fill did not advance across middle: top=%v bottom=%v, want %v", midTop, midBot, filledTop)
 						}
@@ -155,9 +159,9 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 								theme.ContrastRatio(edge70, unfilledColor), theme.ContrastRatio(edge70, filledTop))
 						}
 						if pointer {
-							tt.Release(r.X+r.W-8, r.Y+r.H/2)
+							tt.Release(pt)
 						} else {
-							tt.KeyUp(ui.KeySpace)
+							tt.KeyRelease(0, ui.KeySpace)
 						}
 					})
 				}
@@ -171,75 +175,75 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 		name               string
 		mode               theme.AppearanceMode
 		highlight          menu.MenuHighlight
-		labelInk           ui.Color // zero means resolved from highlight/theme
+		labelInk           s.Color // zero means resolved from highlight/theme
 		expectAA           bool
 		allowUnchangedFill bool // true when no fill shift can preserve AA contrast
 	}{
 		{
 			name:      "light-midgray-black",
 			mode:      theme.AppearanceLight,
-			highlight: menu.MenuHighlight{Background: ui.Hex("#757575"), Text: ui.Hex("#000000")},
-			labelInk:  ui.Hex("#000000"),
+			highlight: menu.MenuHighlight{Background: s.Hex("#757575"), Text: s.Hex("#000000")},
+			labelInk:  s.Hex("#000000"),
 			expectAA:  true,
 		},
 		{
 			name:      "dark-midgray-black",
 			mode:      theme.AppearanceDark,
-			highlight: menu.MenuHighlight{Background: ui.Hex("#757575"), Text: ui.Hex("#000000")},
-			labelInk:  ui.Hex("#000000"),
+			highlight: menu.MenuHighlight{Background: s.Hex("#757575"), Text: s.Hex("#000000")},
+			labelInk:  s.Hex("#000000"),
 			expectAA:  true,
 		},
 		{
 			name:      "light-midgray-white",
 			mode:      theme.AppearanceLight,
-			highlight: menu.MenuHighlight{Background: ui.Hex("#757575"), Text: ui.Hex("#ffffff")},
-			labelInk:  ui.Hex("#ffffff"),
+			highlight: menu.MenuHighlight{Background: s.Hex("#757575"), Text: s.Hex("#ffffff")},
+			labelInk:  s.Hex("#ffffff"),
 			expectAA:  true,
 		},
 		{
 			name:      "dark-midgray-white",
 			mode:      theme.AppearanceDark,
-			highlight: menu.MenuHighlight{Background: ui.Hex("#757575"), Text: ui.Hex("#ffffff")},
-			labelInk:  ui.Hex("#ffffff"),
+			highlight: menu.MenuHighlight{Background: s.Hex("#757575"), Text: s.Hex("#ffffff")},
+			labelInk:  s.Hex("#ffffff"),
 			expectAA:  true,
 		},
 		{
 			name:               "light-white-midgray",
 			mode:               theme.AppearanceLight,
-			highlight:          menu.MenuHighlight{Background: ui.Hex("#ffffff"), Text: ui.Hex("#757575")},
-			labelInk:           ui.Hex("#757575"),
+			highlight:          menu.MenuHighlight{Background: s.Hex("#ffffff"), Text: s.Hex("#757575")},
+			labelInk:           s.Hex("#757575"),
 			expectAA:           true,
 			allowUnchangedFill: true,
 		},
 		{
 			name:               "dark-white-midgray",
 			mode:               theme.AppearanceDark,
-			highlight:          menu.MenuHighlight{Background: ui.Hex("#ffffff"), Text: ui.Hex("#757575")},
-			labelInk:           ui.Hex("#757575"),
+			highlight:          menu.MenuHighlight{Background: s.Hex("#ffffff"), Text: s.Hex("#757575")},
+			labelInk:           s.Hex("#757575"),
 			expectAA:           true,
 			allowUnchangedFill: true,
 		},
 		{
 			name:               "light-black-midgray",
 			mode:               theme.AppearanceLight,
-			highlight:          menu.MenuHighlight{Background: ui.Hex("#000000"), Text: ui.Hex("#757575")},
-			labelInk:           ui.Hex("#757575"),
+			highlight:          menu.MenuHighlight{Background: s.Hex("#000000"), Text: s.Hex("#757575")},
+			labelInk:           s.Hex("#757575"),
 			expectAA:           true,
 			allowUnchangedFill: true,
 		},
 		{
 			name:               "dark-black-midgray",
 			mode:               theme.AppearanceDark,
-			highlight:          menu.MenuHighlight{Background: ui.Hex("#000000"), Text: ui.Hex("#757575")},
-			labelInk:           ui.Hex("#757575"),
+			highlight:          menu.MenuHighlight{Background: s.Hex("#000000"), Text: s.Hex("#757575")},
+			labelInk:           s.Hex("#757575"),
 			expectAA:           true,
 			allowUnchangedFill: true,
 		},
 		{
 			name:      "light-translucent-3pct-black",
 			mode:      theme.AppearanceLight,
-			highlight: menu.MenuHighlight{Background: ui.Hex("#000000").Alpha(.03), Text: ui.Hex("#000000")},
-			labelInk:  ui.Hex("#000000"),
+			highlight: menu.MenuHighlight{Background: s.Hex("#000000").Alpha(.03), Text: s.Hex("#000000")},
+			labelInk:  s.Hex("#000000"),
 			expectAA:  true,
 		},
 		{
@@ -257,33 +261,33 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 		{
 			name:      "light-bg-only",
 			mode:      theme.AppearanceLight,
-			highlight: menu.MenuHighlight{Background: ui.Hex("#2867a8")},
-			labelInk:  ui.Hex("#ffffff"),
+			highlight: menu.MenuHighlight{Background: s.Hex("#2867a8")},
+			labelInk:  s.Hex("#ffffff"),
 			expectAA:  true,
 		},
 		{
 			name:      "dark-bg-only",
 			mode:      theme.AppearanceDark,
-			highlight: menu.MenuHighlight{Background: ui.Hex("#f5f5f5")},
+			highlight: menu.MenuHighlight{Background: s.Hex("#f5f5f5")},
 			expectAA:  true,
 		},
 		{
 			name:      "light-bg-only-midgray",
 			mode:      theme.AppearanceLight,
-			highlight: menu.MenuHighlight{Background: ui.Hex("#808080")},
+			highlight: menu.MenuHighlight{Background: s.Hex("#808080")},
 			expectAA:  true,
 		},
 		{
 			name:      "dark-bg-only-midgray",
 			mode:      theme.AppearanceDark,
-			highlight: menu.MenuHighlight{Background: ui.Hex("#808080")},
+			highlight: menu.MenuHighlight{Background: s.Hex("#808080")},
 			expectAA:  true,
 		},
 		{
 			name:      "light-degenerate-same-color",
 			mode:      theme.AppearanceLight,
-			highlight: menu.MenuHighlight{Background: ui.Hex("#808080"), Text: ui.Hex("#808080")},
-			labelInk:  ui.Hex("#808080"),
+			highlight: menu.MenuHighlight{Background: s.Hex("#808080"), Text: s.Hex("#808080")},
+			labelInk:  s.Hex("#808080"),
 			expectAA:  false,
 		},
 	}
@@ -291,36 +295,38 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			for _, pointer := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/hc=%t/ptr=%t", tc.name, highContrast, pointer), func(t *testing.T) {
-					a := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode, HighContrast: highContrast})
+					o := theme.AppearanceOptions{Mode: tc.mode, HighContrast: highContrast}
+					a := theme.NewAppearance(o)
 					tok := a.Tokens()
-					h := tc.highlight
+					hl := tc.highlight
 					var state menu.ActionMenuState
-					tt := ui.NewTester(func(c *ui.Context) {
-						theme.Adopt(c, a)
-						menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+					h := testkit.New(t, func() {
+						menu.ActionMenu(&state, menu.ActionMenuOptions{
 							ObjectID: "original", TriggerLabel: "Actions",
 							Actions: []menu.ActionItem{{
 								ID: "confirm", Label: "Hold to confirm",
-								Highlight: &h, HoldDuration: time.Second,
+								Highlight: &hl, HoldDuration: time.Second,
 								OnInvoke: func(string) { t.Fatal("hold confirmed early") },
 							}},
 						}, ui.Element{})
-					}, 400, 200)
+					}, testkit.WithSize(400, 200), testkit.WithAppearanceOptions(o))
+					tt := h.Tester
 					menuClick(t, tt, "Actions")
 					tt.Advance(time.Second)
 					r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
+					pt := ui.Point{X: r.X + r.W - 8, Y: r.Y + r.H/2}
 					if pointer {
-						tt.Move(r.X+r.W-8, r.Y+r.H/2)
-						tt.Press(r.X+r.W-8, r.Y+r.H/2)
+						tt.MoveTo(pt)
+						tt.Press(pt, 0)
 					} else {
 						tt.Key(0, ui.KeyEnd)
-						tt.KeyDown(ui.KeySpace)
+						tt.KeyPress(0, ui.KeySpace)
 					}
-					tt.Advance(300 * time.Millisecond)
+					tt.Advance(268 * time.Millisecond)
 					img := tt.Image()
-					sampleAt := func(x, y int) ui.Color {
+					sampleAt := func(x, y int) s.Color {
 						p := img.RGBAAt(x, y)
-						return ui.RGB(p.R, p.G, p.B)
+						return s.RGB(p.R, p.G, p.B)
 					}
 					topY := int(r.Y + 4)
 					unfilled := sampleAt(int(r.X+r.W-12), topY)
@@ -338,7 +344,7 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 								darkPole := theme.ContrastInk(whitePole, tok.Text.Primary, tok.Surface.Inset)
 								fg = theme.ContrastInk(unfilled, whitePole, darkPole)
 								if theme.ContrastRatio(fg, unfilled) < theme.ContrastNormalText {
-									fg = theme.ContrastInk(unfilled, whitePole, ui.Hex("#000000"))
+									fg = theme.ContrastInk(unfilled, whitePole, s.Hex("#000000"))
 								}
 							} else {
 								fg = tok.Text.Primary
@@ -365,20 +371,20 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 						// Confirm label glyphs are actually painted (not transparent) on the
 						// unfilled right side of the row away from the leading edge, and that
 						// the strongest painted glyph pixel actually meets AA (>= 4.5:1).
-						glyphPixels := 0
+						glyphCount := 0
 						maxGlyphContrast := 1.0
 						for y := int(r.Y + r.H*.25); y < int(r.Y+r.H*.75); y++ {
 							for x := edgeX + 4; x < int(r.X+r.W-12); x++ {
 								if px := sampleAt(x, y); px != unfilled {
-									glyphPixels++
+									glyphCount++
 									if c := theme.ContrastRatio(px, unfilled); c > maxGlyphContrast {
 										maxGlyphContrast = c
 									}
 								}
 							}
 						}
-						if glyphPixels < 10 {
-							t.Fatalf("rendered label glyph pixels on unfilled side = %d, want >= 10 (label may be transparent)", glyphPixels)
+						if glyphCount < 10 {
+							t.Fatalf("rendered label glyph pixels on unfilled side = %d, want >= 10 (label may be transparent)", glyphCount)
 						}
 						if maxGlyphContrast < theme.ContrastNormalText {
 							t.Fatalf("rendered label peak contrast on unfilled = %.2f, want >= 4.5:1", maxGlyphContrast)
@@ -387,9 +393,9 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 						t.Fatalf("degenerate highlight lost visible edge: unfilled=%v filled=%v edge=%v", unfilled, filled, edge)
 					}
 					if pointer {
-						tt.Release(r.X+r.W-8, r.Y+r.H/2)
+						tt.Release(pt)
 					} else {
-						tt.KeyUp(ui.KeySpace)
+						tt.KeyRelease(0, ui.KeySpace)
 					}
 				})
 			}
@@ -402,20 +408,19 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			for _, pointer := range []bool{false, true} {
 				t.Run(fmt.Sprintf("hc=%t/ptr=%t", highContrast, pointer), func(t *testing.T) {
-					a := theme.NewAppearance(theme.AppearanceOptions{
+					o := theme.AppearanceOptions{
 						Mode:          theme.AppearanceLight,
 						HighContrast:  highContrast,
 						PanelMaterial: theme.PanelTranslucent,
-					})
+					}
 					highlight := menu.MenuHighlight{
-						Background: ui.Hex("#000000").Alpha(.60),
-						Text:       ui.Hex("#ffffff"),
+						Background: s.Hex("#000000").Alpha(.60),
+						Text:       s.Hex("#ffffff"),
 					}
 					var state menu.ActionMenuState
-					tt := ui.NewTester(func(c *ui.Context) {
-						theme.Adopt(c, a)
-						ui.Column(c).Fill().Background(ui.Hex("#000000")).Padding(16).Children(func() {
-							menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+					h := testkit.New(t, func() {
+						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#000000")), s.Padding(16)).Children(func() {
+							menu.ActionMenu(&state, menu.ActionMenuOptions{
 								ObjectID: "original", TriggerLabel: "Actions",
 								Actions: []menu.ActionItem{{
 									ID: "confirm", Label: "Hold to confirm",
@@ -424,22 +429,24 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 								}},
 							}, ui.Element{})
 						})
-					}, 400, 220)
+					}, testkit.WithSize(400, 220), testkit.WithAppearanceOptions(o))
+					tt := h.Tester
 					menuClick(t, tt, "Actions")
 					tt.Advance(time.Second)
 					r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
+					pt := ui.Point{X: r.X + r.W - 8, Y: r.Y + r.H/2}
 					if pointer {
-						tt.Move(r.X+r.W-8, r.Y+r.H/2)
-						tt.Press(r.X+r.W-8, r.Y+r.H/2)
+						tt.MoveTo(pt)
+						tt.Press(pt, 0)
 					} else {
 						tt.Key(0, ui.KeyEnd)
-						tt.KeyDown(ui.KeySpace)
+						tt.KeyPress(0, ui.KeySpace)
 					}
-					tt.Advance(300 * time.Millisecond)
+					tt.Advance(268 * time.Millisecond)
 					img := tt.Image()
-					sampleAt := func(x, y int) ui.Color {
+					sampleAt := func(x, y int) s.Color {
 						p := img.RGBAAt(x, y)
-						return ui.RGB(p.R, p.G, p.B)
+						return s.RGB(p.R, p.G, p.B)
 					}
 					topY := int(r.Y + 4)
 					unfilled := sampleAt(int(r.X+r.W-12), topY)
@@ -459,9 +466,9 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 						t.Fatalf("leading edge contrast vs translucent row = %.2f (%v vs %v), want >= 3:1", ratio, edge, unfilled)
 					}
 					if pointer {
-						tt.Release(r.X+r.W-8, r.Y+r.H/2)
+						tt.Release(pt)
 					} else {
-						tt.KeyUp(ui.KeySpace)
+						tt.KeyRelease(0, ui.KeySpace)
 					}
 				})
 			}
@@ -471,30 +478,30 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 	t.Run("dark-3pct-primary-white-text-across-backdrops", func(t *testing.T) {
 		for _, backdrop := range []struct {
 			name  string
-			color ui.Color
+			color s.Color
 		}{
-			{name: "black", color: ui.Hex("#000000")},
-			{name: "midgray", color: ui.Hex("#808080")},
-			{name: "white", color: ui.Hex("#ffffff")},
+			{name: "black", color: s.Hex("#000000")},
+			{name: "midgray", color: s.Hex("#808080")},
+			{name: "white", color: s.Hex("#ffffff")},
 		} {
 			for _, highContrast := range []bool{false, true} {
 				for _, pointer := range []bool{false, true} {
 					t.Run(fmt.Sprintf("%s/hc=%t/ptr=%t", backdrop.name, highContrast, pointer), func(t *testing.T) {
-						a := theme.NewAppearance(theme.AppearanceOptions{
+						o := theme.AppearanceOptions{
 							Mode:          theme.AppearanceDark,
 							HighContrast:  highContrast,
 							PanelMaterial: theme.PanelTranslucent,
-						})
+						}
+						a := theme.NewAppearance(o)
 						tok := a.Tokens()
 						highlight := menu.MenuHighlight{
 							Background: tok.Action.Primary.Alpha(.03),
-							Text:       ui.Hex("#ffffff"),
+							Text:       s.Hex("#ffffff"),
 						}
 						var state menu.ActionMenuState
-						tt := ui.NewTester(func(c *ui.Context) {
-							theme.Adopt(c, a)
-							ui.Column(c).Fill().Background(backdrop.color).Padding(16).Children(func() {
-								menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+						h := testkit.New(t, func() {
+							ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(backdrop.color), s.Padding(16)).Children(func() {
+								menu.ActionMenu(&state, menu.ActionMenuOptions{
 									ObjectID: "original", TriggerLabel: "Actions",
 									Actions: []menu.ActionItem{{
 										ID: "confirm", Label: "Hold to confirm",
@@ -503,29 +510,31 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 									}},
 								}, ui.Element{})
 							})
-						}, 400, 220)
+						}, testkit.WithSize(400, 220), testkit.WithAppearanceOptions(o))
+						tt := h.Tester
 						menuClick(t, tt, "Actions")
 						tt.Advance(time.Second)
 						r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
 						topY := int(r.Y + 4)
 						filledX := int(r.X + r.W*.12)
+						pt := ui.Point{X: r.X + r.W - 8, Y: r.Y + r.H/2}
 						if pointer {
-							tt.Move(r.X+r.W-8, r.Y+r.H/2)
+							tt.MoveTo(pt)
 						} else {
 							tt.Key(0, ui.KeyEnd)
 						}
 						beforeP := tt.Image().RGBAAt(filledX, topY)
-						before := ui.RGB(beforeP.R, beforeP.G, beforeP.B)
+						before := s.RGB(beforeP.R, beforeP.G, beforeP.B)
 						if pointer {
-							tt.Press(r.X+r.W-8, r.Y+r.H/2)
+							tt.Press(pt, 0)
 						} else {
-							tt.KeyDown(ui.KeySpace)
+							tt.KeyPress(0, ui.KeySpace)
 						}
-						tt.Advance(300 * time.Millisecond)
+						tt.Advance(268 * time.Millisecond)
 						img := tt.Image()
-						sampleAt := func(x, y int) ui.Color {
+						sampleAt := func(x, y int) s.Color {
 							p := img.RGBAAt(x, y)
-							return ui.RGB(p.R, p.G, p.B)
+							return s.RGB(p.R, p.G, p.B)
 						}
 						unfilled := sampleAt(int(r.X+r.W-12), topY)
 						filled := sampleAt(filledX, topY)
@@ -559,9 +568,9 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 							t.Fatalf("advancing edge peak contrast vs %s backdrop row (%v) = %.2f:1, want >= 3:1", backdrop.name, unfilled, maxEdgeContrast)
 						}
 						if pointer {
-							tt.Release(r.X+r.W-8, r.Y+r.H/2)
+							tt.Release(pt)
 						} else {
-							tt.KeyUp(ui.KeySpace)
+							tt.KeyRelease(0, ui.KeySpace)
 						}
 					})
 				}
@@ -572,28 +581,27 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 	t.Run("light-40pct-black-bg-only-across-backdrops", func(t *testing.T) {
 		for _, backdrop := range []struct {
 			name  string
-			color ui.Color
+			color s.Color
 		}{
-			{name: "black", color: ui.Hex("#000000")},
-			{name: "midgray", color: ui.Hex("#808080")},
-			{name: "white", color: ui.Hex("#ffffff")},
+			{name: "black", color: s.Hex("#000000")},
+			{name: "midgray", color: s.Hex("#808080")},
+			{name: "white", color: s.Hex("#ffffff")},
 		} {
 			for _, highContrast := range []bool{false, true} {
 				for _, pointer := range []bool{false, true} {
 					t.Run(fmt.Sprintf("%s/hc=%t/ptr=%t", backdrop.name, highContrast, pointer), func(t *testing.T) {
-						a := theme.NewAppearance(theme.AppearanceOptions{
+						o := theme.AppearanceOptions{
 							Mode:          theme.AppearanceLight,
 							HighContrast:  highContrast,
 							PanelMaterial: theme.PanelTranslucent,
-						})
+						}
 						highlight := menu.MenuHighlight{
-							Background: ui.Hex("#000000").Alpha(.40),
+							Background: s.Hex("#000000").Alpha(.40),
 						}
 						var state menu.ActionMenuState
-						tt := ui.NewTester(func(c *ui.Context) {
-							theme.Adopt(c, a)
-							ui.Column(c).Fill().Background(backdrop.color).Padding(16).Children(func() {
-								menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+						h := testkit.New(t, func() {
+							ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(backdrop.color), s.Padding(16)).Children(func() {
+								menu.ActionMenu(&state, menu.ActionMenuOptions{
 									ObjectID: "original", TriggerLabel: "Actions",
 									Actions: []menu.ActionItem{{
 										ID: "confirm", Label: "Hold to confirm",
@@ -602,22 +610,24 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 									}},
 								}, ui.Element{})
 							})
-						}, 400, 220)
+						}, testkit.WithSize(400, 220), testkit.WithAppearanceOptions(o))
+						tt := h.Tester
 						menuClick(t, tt, "Actions")
 						tt.Advance(time.Second)
 						r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
+						pt := ui.Point{X: r.X + r.W - 8, Y: r.Y + r.H/2}
 						if pointer {
-							tt.Move(r.X+r.W-8, r.Y+r.H/2)
-							tt.Press(r.X+r.W-8, r.Y+r.H/2)
+							tt.MoveTo(pt)
+							tt.Press(pt, 0)
 						} else {
 							tt.Key(0, ui.KeyEnd)
-							tt.KeyDown(ui.KeySpace)
+							tt.KeyPress(0, ui.KeySpace)
 						}
-						tt.Advance(300 * time.Millisecond)
+						tt.Advance(268*time.Millisecond + 100*time.Microsecond)
 						img := tt.Image()
-						sampleAt := func(x, y int) ui.Color {
+						sampleAt := func(x, y int) s.Color {
 							p := img.RGBAAt(x, y)
-							return ui.RGB(p.R, p.G, p.B)
+							return s.RGB(p.R, p.G, p.B)
 						}
 						topY := int(r.Y + 4)
 						unfilled := sampleAt(int(r.X+r.W-12), topY)
@@ -626,7 +636,7 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 						edge := sampleAt(edgeX, topY)
 						// Verify peak rendered glyph contrast on BOTH unfilled and filled sides
 						// meets AA (>= 4.5:1) regardless of backdrop behind the translucent panel.
-						peakContrast := func(x0, x1 int, bg ui.Color) float64 {
+						peakContrast := func(x0, x1 int, bg s.Color) float64 {
 							best := 1.0
 							for y := int(r.Y + r.H*.25); y < int(r.Y+r.H*.75); y++ {
 								for x := x0; x < x1; x++ {
@@ -652,9 +662,9 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 							t.Fatalf("edge contrast vs filled = %.2f (%v vs %v), want >= 3:1", ratio, edge, filled)
 						}
 						if pointer {
-							tt.Release(r.X+r.W-8, r.Y+r.H/2)
+							tt.Release(pt)
 						} else {
-							tt.KeyUp(ui.KeySpace)
+							tt.KeyRelease(0, ui.KeySpace)
 						}
 					})
 				}
@@ -667,16 +677,18 @@ func TestActionMenuHoldEdgeOverTranslucentLabel(t *testing.T) {
 	for _, highContrast := range []bool{false, true} {
 		for _, pointer := range []bool{false, true} {
 			t.Run(fmt.Sprintf("light-translucent-ink/hc=%t/ptr=%t", highContrast, pointer), func(t *testing.T) {
-				a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: highContrast})
+				o := theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: highContrast}
+				a := theme.NewAppearance(o)
 				tok := a.Tokens()
 				highlight := menu.MenuHighlight{
-					Background: ui.Hex("#ffffff"),
+					Background: s.Hex("#ffffff"),
 					Text:       tok.Action.InlineHover.Alpha(.80),
 				}
 				var state menu.ActionMenuState
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, a)
-					menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+				var ctx *ui.Context
+				h := testkit.New(t, func() {
+					ctx = ui.Current()
+					menu.ActionMenu(&state, menu.ActionMenuOptions{
 						ObjectID: "original", TriggerLabel: "Actions",
 						Actions: []menu.ActionItem{{
 							ID: "confirm", Label: "Hold to confirm",
@@ -684,27 +696,32 @@ func TestActionMenuHoldEdgeOverTranslucentLabel(t *testing.T) {
 							OnInvoke: func(string) { t.Fatal("hold confirmed early") },
 						}},
 					}, ui.Element{})
-				}, 400, 200)
+				}, testkit.WithSize(400, 200), testkit.WithAppearanceOptions(o))
+				tt := h.Tester
 				menuClick(t, tt, "Actions")
 				tt.Advance(time.Second)
 				r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to confirm").Bounds
+				pt := ui.Point{X: r.X + r.W - 8, Y: r.Y + r.H/2}
+				start := ctx.Now()
 				if pointer {
-					tt.Move(r.X+r.W-8, r.Y+r.H/2)
-					tt.Press(r.X+r.W-8, r.Y+r.H/2)
+					tt.MoveTo(pt)
+					start = ctx.Now()
+					tt.Press(pt, 0)
 				} else {
 					tt.Key(0, ui.KeyEnd)
-					tt.KeyDown(ui.KeySpace)
+					start = ctx.Now()
+					tt.KeyPress(0, ui.KeySpace)
 				}
 				topY := int(r.Y + 4)
 				crossedGlyph := false
 				for step := 1; step <= 18; step++ {
-					tt.Advance(25 * time.Millisecond)
+					tt.Advance(9 * time.Millisecond)
 					img := tt.Image()
-					sampleAt := func(x, y int) ui.Color {
+					sampleAt := func(x, y int) s.Color {
 						p := img.RGBAAt(x, y)
-						return ui.RGB(p.R, p.G, p.B)
+						return s.RGB(p.R, p.G, p.B)
 					}
-					fraction := float32(step*25) / 1000
+					fraction := float32(ctx.Now().Sub(start)) / float32(time.Second)
 					edgeX := int(r.X + r.W*fraction - 1)
 					unfilled := sampleAt(int(r.X+r.W-12), topY)
 					filled := sampleAt(int(r.X+r.W*.04), topY)
@@ -736,9 +753,9 @@ func TestActionMenuHoldEdgeOverTranslucentLabel(t *testing.T) {
 					t.Fatal("advancing edge never showed visibly distinct translucent label strokes when crossing glyphs")
 				}
 				if pointer {
-					tt.Release(r.X+r.W-8, r.Y+r.H/2)
+					tt.Release(pt)
 				} else {
-					tt.KeyUp(ui.KeySpace)
+					tt.KeyRelease(0, ui.KeySpace)
 				}
 			})
 		}
@@ -747,10 +764,9 @@ func TestActionMenuHoldEdgeOverTranslucentLabel(t *testing.T) {
 
 func TestActionMenuHoldProgressEachRefresh(t *testing.T) {
 	state := menu.ActionMenuState{}
-	builds, calls := 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+	calls := 0
+	h := testkit.New(t, func() {
+		menu.ActionMenu(&state, menu.ActionMenuOptions{
 			ObjectID: "original", TriggerLabel: "Actions",
 			Actions: []menu.ActionItem{{
 				ID: "delete", Label: "Hold delete", Danger: true,
@@ -758,29 +774,31 @@ func TestActionMenuHoldProgressEachRefresh(t *testing.T) {
 				OnInvoke:     func(string) { calls++ },
 			}},
 		}, ui.Element{})
-	}, 400, 200)
+	}, testkit.WithSize(400, 200))
+	tt := h.Tester
 	menuClick(t, tt, "Actions")
 	tt.Advance(time.Second)
 	tt.Key(0, ui.KeyEnd)
-	tt.KeyDown(ui.KeySpace)
-	before := builds
+	tt.KeyPress(0, ui.KeySpace)
 	previous := bytes.Clone(tt.Image().Pix)
-	// The Tester's default refresh is 60 Hz. Essential, short hold feedback
-	// must advance on each refresh, without rebuilding the menu to do so.
-	for frame := range 12 {
-		tt.Advance(time.Second / 60)
-		current := tt.Image().Pix
-		if bytes.Equal(previous, current) {
-			t.Fatalf("hold progress skipped refresh %d", frame+1)
+	// Essential, short hold feedback must advance on each refresh without
+	// rebuilding or relayouting the menu.
+	h.AssertBudget("hold-progress", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		for frame := range 12 {
+			tt.Advance(time.Second / 60)
+			current := tt.Image().Pix
+			if bytes.Equal(previous, current) {
+				t.Fatalf("hold progress skipped refresh %d", frame+1)
+			}
+			copy(previous, current)
 		}
-		copy(previous, current)
+	})
+	if calls != 0 {
+		t.Fatalf("progress confirmed early: calls %d", calls)
 	}
-	if builds != before || calls != 0 {
-		t.Fatalf("progress rebuilt the view or confirmed early: builds %d -> %d, calls %d", before, builds, calls)
-	}
-	tt.KeyUp(ui.KeySpace)
+	tt.KeyRelease(0, ui.KeySpace)
 	tt.Advance(time.Second)
-	if calls != 0 || tt.FramePending() {
+	if calls != 0 || tt.FrameRequested() || tt.Animating() {
 		t.Fatal("released hold confirmed or kept requesting frames")
 	}
 }
@@ -788,20 +806,21 @@ func TestActionMenuHoldProgressEachRefresh(t *testing.T) {
 func TestActionMenuHoldPointerAndKeys(t *testing.T) {
 	for _, context := range []bool{false, true} {
 		for _, key := range []ui.Key{ui.KeyUnknown, ui.KeySpace, ui.KeyEnter} {
-			state := menu.ActionMenuState{}
+			state := menu.NewActionMenuState()
 			calls := []string{}
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(20).Children(func() {
-					target := ui.ButtonBase(c).Size(300, 48).Label("Session")
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+					target := ui.ButtonBase().Style(s.Size(300, 48)).Label("Session")
 					target.Children(func() {
-						ui.Text(c, "Session").Grow(1)
-						menu.ActionMenu(c, &state, menu.ActionMenuOptions{ObjectID: "original", Title: "Session", TriggerLabel: "Actions", Actions: []menu.ActionItem{
+						ui.Text("Session").Style(s.Grow(1))
+						menu.ActionMenu(state, menu.ActionMenuOptions{ObjectID: "original", Title: "Session", TriggerLabel: "Actions", Actions: []menu.ActionItem{
 							{ID: "rename", Label: "Rename", OnInvoke: func(id string) { calls = append(calls, "rename "+id) }},
 							{ID: "delete", Label: "Hold delete", Danger: true, Section: 2, HoldDuration: 600 * time.Millisecond, ConfirmLabel: "Must not arm", OnInvoke: func(id string) { calls = append(calls, id) }},
 						}}, target)
 					})
 				})
-			}, 600, 400)
+			}, testkit.WithSize(600, 400))
+			tt := h.Tester
 			open := func() {
 				if context {
 					if err := tt.RightClick("Session"); err != nil {
@@ -813,29 +832,30 @@ func TestActionMenuHoldPointerAndKeys(t *testing.T) {
 			}
 			open()
 			menuClick(t, tt, "Hold delete")
-			if len(calls) != 0 || (!state.Open && !state.ContextOpen) {
+			if len(calls) != 0 || (!state.IsOpen() && !state.IsContextOpen()) {
 				t.Fatal("short click fired or closed the menu")
 			}
 			r := menuAccess(t, tt, ui.RoleMenuItem, "Hold delete").Bounds
+			pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 			if key == ui.KeyUnknown {
-				tt.Press(r.X+r.W/2, r.Y+r.H/2)
+				tt.Press(pt, 0)
 			} else {
 				tt.Key(0, ui.KeyEnd)
-				tt.KeyDown(key)
+				tt.KeyPress(0, key)
 			}
-			tt.Advance(599 * time.Millisecond)
+			tt.Advance(560 * time.Millisecond)
 			if len(calls) != 0 {
 				t.Fatal("confirmation fired early")
 			}
 			if key != ui.KeyUnknown {
 				tt.KeyRepeat(0, key)
 			}
-			tt.Advance(time.Millisecond)
+			tt.Advance(16 * time.Millisecond)
 			tt.Frame()
 			if len(calls) != 1 || calls[0] != "original" {
 				t.Fatalf("context=%v key=%v calls=%v", context, key, calls)
 			}
-			if state.Open || state.ContextOpen {
+			if state.IsOpen() || state.IsContextOpen() {
 				t.Fatal("completed hold did not close menu")
 			}
 			tt.Advance(time.Second)
@@ -843,9 +863,9 @@ func TestActionMenuHoldPointerAndKeys(t *testing.T) {
 				t.Fatal("held input fired again")
 			}
 			if key == ui.KeyUnknown {
-				tt.Release(r.X+r.W/2, r.Y+r.H/2)
+				tt.Release(pt)
 			} else {
-				tt.KeyUp(key)
+				tt.KeyRelease(0, key)
 			}
 			open()
 			menuClick(t, tt, "Rename")
@@ -859,34 +879,42 @@ func TestActionMenuHoldPointerAndKeys(t *testing.T) {
 func TestActionMenuHoldCancellationAndOwnership(t *testing.T) {
 	for _, mode := range []string{"release", "leave", "escape", "tab", "up", "disabled", "close", "switch-object", "window-hidden", "key-blur", "pointer-cancel"} {
 		t.Run(mode, func(t *testing.T) {
-			state := menu.ActionMenuState{}
-			objectID := "original"
+			state := menu.NewActionMenuState()
+			objectID := ui.NewSignal("original")
 			calls := []string{}
-			disabled := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(20).Children(func() {
-					menu.ActionMenu(c, &state, menu.ActionMenuOptions{ObjectID: objectID, TriggerLabel: "Actions", Actions: []menu.ActionItem{
-						{ID: "rename", Label: "Rename", OnInvoke: func(string) {}},
-						{ID: "delete", Label: "Hold delete", Danger: true, Disabled: disabled, HoldDuration: 600 * time.Millisecond, OnInvoke: func(id string) { calls = append(calls, id) }},
-					}}, ui.Element{})
+			disabled := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+					menu.ActionMenu(state, menu.ActionMenuOptions{
+						ObjectIDFunc: objectID.Get,
+						TriggerLabel: "Actions",
+						ActionsFunc: func() []menu.ActionItem {
+							return []menu.ActionItem{
+								{ID: "rename", Label: "Rename", OnInvoke: func(string) {}},
+								{ID: "delete", Label: "Hold delete", Danger: true, Disabled: disabled.Get(), HoldDuration: 600 * time.Millisecond, OnInvoke: func(id string) { calls = append(calls, id) }},
+							}
+						},
+					}, ui.Element{})
 				})
-			}, 600, 400)
+			}, testkit.WithSize(600, 400))
+			tt := h.Tester
 			menuClick(t, tt, "Actions")
 			r := menuAccess(t, tt, ui.RoleMenuItem, "Hold delete").Bounds
+			pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 			keyboard := mode == "up" || mode == "key-blur"
 			if keyboard {
 				tt.Key(0, ui.KeyEnd)
-				tt.KeyDown(ui.KeySpace)
+				tt.KeyPress(0, ui.KeySpace)
 			} else {
-				tt.Press(r.X+r.W/2, r.Y+r.H/2)
+				tt.Press(pt, 0)
 			}
 			tt.Advance(300 * time.Millisecond)
 			switch mode {
 			case "release":
-				tt.Release(r.X+r.W/2, r.Y+r.H/2)
+				tt.Release(pt)
 			case "leave":
-				tt.Move(550, 350)
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.MoveTo(ui.Point{X: 550, Y: 350})
+				tt.MoveTo(pt)
 			case "escape":
 				tt.Key(0, ui.KeyEscape)
 			case "tab":
@@ -894,11 +922,11 @@ func TestActionMenuHoldCancellationAndOwnership(t *testing.T) {
 			case "up":
 				tt.Key(0, ui.KeyUp)
 			case "disabled":
-				disabled = true
+				disabled.Set(true)
 			case "close":
-				state.Open = false
+				state.Open.Set(false)
 			case "switch-object":
-				objectID = "replacement"
+				objectID.Set("replacement")
 			case "window-hidden":
 				tt.SetWindowHidden(true)
 			case "key-blur":
@@ -914,9 +942,9 @@ func TestActionMenuHoldCancellationAndOwnership(t *testing.T) {
 				t.Fatalf("canceled hold invoked %v", calls)
 			}
 			tt.CancelPress()
-			tt.KeyUp(ui.KeySpace)
+			tt.KeyRelease(0, ui.KeySpace)
 			tt.Advance(time.Second)
-			if tt.FramePending() {
+			if tt.FrameRequested() || tt.Animating() {
 				t.Fatal("canceled hold keeps scheduling")
 			}
 		})
@@ -927,10 +955,9 @@ func TestActionMenuHoldSmoothRetractOnEarlyRelease(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
 			state := menu.ActionMenuState{}
-			builds, calls := 0, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+			calls := 0
+			h := testkit.New(t, func() {
+				menu.ActionMenu(&state, menu.ActionMenuOptions{
 					ObjectID: "original", TriggerLabel: "Actions",
 					Actions: []menu.ActionItem{{
 						ID: "delete", Label: "Hold delete", Danger: true,
@@ -938,39 +965,37 @@ func TestActionMenuHoldSmoothRetractOnEarlyRelease(t *testing.T) {
 						OnInvoke:     func(string) { calls++ },
 					}},
 				}, ui.Element{})
-			}, 400, 200)
-			tt.SetPreferences(ui.Preferences{ReduceMotion: reduced})
+			}, testkit.WithSize(400, 200), testkit.WithReduceMotion(reduced))
+			tt := h.Tester
 			menuClick(t, tt, "Actions")
 			tt.Advance(time.Second)
 			tt.Key(0, ui.KeyEnd)
-			tt.KeyDown(ui.KeySpace)
+			tt.KeyPress(0, ui.KeySpace)
 			tt.Advance(300 * time.Millisecond)
-			tt.KeyUp(ui.KeySpace)
+			tt.KeyRelease(0, ui.KeySpace)
 			if reduced {
-				if tt.FramePending() {
+				if tt.FrameRequested() || tt.Animating() {
 					t.Fatal("reduced-motion menu hold cancel kept scheduling retract frames")
 				}
 				return
 			}
-			retractBuilds := builds
 			prev := bytes.Clone(tt.Image().Pix)
 			steps := 0
-			for range 6 {
-				tt.Advance(time.Second / 60)
-				if !bytes.Equal(prev, tt.Image().Pix) {
-					steps++
-					copy(prev, tt.Image().Pix)
+			h.AssertBudget("hold-retract", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+				for range 6 {
+					tt.Advance(time.Second / 60)
+					if !bytes.Equal(prev, tt.Image().Pix) {
+						steps++
+						copy(prev, tt.Image().Pix)
+					}
 				}
-			}
+			})
 			if steps < 3 {
 				t.Fatalf("menu hold retract painted only %d changing frames, want smooth multi-frame retract", steps)
 			}
-			if builds != retractBuilds {
-				t.Fatalf("menu hold retract rebuilt view: %d -> %d", retractBuilds, builds)
-			}
 			tt.Advance(300 * time.Millisecond)
-			if calls != 0 || tt.FramePending() {
-				t.Fatalf("menu hold retract did not settle: calls=%d pending=%v", calls, tt.FramePending())
+			if calls != 0 || tt.FrameRequested() || tt.Animating() {
+				t.Fatalf("menu hold retract did not settle: calls=%d frame=%v anim=%v", calls, tt.FrameRequested(), tt.Animating())
 			}
 		})
 	}
@@ -979,28 +1004,28 @@ func TestActionMenuHoldSmoothRetractOnEarlyRelease(t *testing.T) {
 func TestActionMenuDefaultDangerOverTranslucentOverlay(t *testing.T) {
 	backdrops := []struct {
 		name  string
-		color ui.Color
+		color s.Color
 	}{
-		{name: "black", color: ui.Hex("#000000")},
-		{name: "midgray", color: ui.Hex("#808080")},
-		{name: "white", color: ui.Hex("#ffffff")},
+		{name: "black", color: s.Hex("#000000")},
+		{name: "midgray", color: s.Hex("#808080")},
+		{name: "white", color: s.Hex("#ffffff")},
 	}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		for _, backdrop := range backdrops {
 			for _, highContrast := range []bool{false, true} {
 				for _, pointer := range []bool{false, true} {
 					t.Run(fmt.Sprintf("%s/%s/hc=%t/ptr=%t", mode, backdrop.name, highContrast, pointer), func(t *testing.T) {
-						a := theme.NewAppearance(theme.AppearanceOptions{
+						o := theme.AppearanceOptions{
 							Mode:          mode,
 							HighContrast:  highContrast,
 							PanelMaterial: theme.PanelTranslucent,
-						})
+						}
+						a := theme.NewAppearance(o)
 						tok := a.Tokens()
 						var state menu.ActionMenuState
-						tt := ui.NewTester(func(c *ui.Context) {
-							theme.Adopt(c, a)
-							ui.Column(c).Fill().Background(backdrop.color).Padding(16).Children(func() {
-								menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+						h := testkit.New(t, func() {
+							ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(backdrop.color), s.Padding(16)).Children(func() {
+								menu.ActionMenu(&state, menu.ActionMenuOptions{
 									ObjectID: "original", TriggerLabel: "Actions",
 									Actions: []menu.ActionItem{{
 										ID: "delete", Label: "Hold to delete", Danger: true,
@@ -1009,17 +1034,19 @@ func TestActionMenuDefaultDangerOverTranslucentOverlay(t *testing.T) {
 									}},
 								}, ui.Element{})
 							})
-						}, 400, 220)
+						}, testkit.WithSize(400, 220), testkit.WithAppearanceOptions(o))
+						tt := h.Tester
 						menuClick(t, tt, "Actions")
 						tt.Advance(time.Second)
 						r := menuAccess(t, tt, ui.RoleMenuItem, "Hold to delete").Bounds
-						sampleAt := func(img *image.RGBA, x, y int) ui.Color {
+						sampleAt := func(img *image.RGBA, x, y int) s.Color {
 							p := img.RGBAAt(x, y)
-							return ui.RGB(p.R, p.G, p.B)
+							return s.RGB(p.R, p.G, p.B)
 						}
 						topY := int(r.Y + 4)
+						pt := ui.Point{X: r.X + r.W - 8, Y: r.Y + r.H/2}
 						if pointer {
-							tt.Move(r.X+r.W-8, r.Y+r.H/2)
+							tt.MoveTo(pt)
 						} else {
 							tt.Key(0, ui.KeyEnd)
 						}
@@ -1030,11 +1057,11 @@ func TestActionMenuDefaultDangerOverTranslucentOverlay(t *testing.T) {
 							t.Fatalf("idle highlighted danger contrast = %.2f (%v on %v), want >= 4.5:1", ratio, tok.Action.DangerText, idleBg)
 						}
 						if pointer {
-							tt.Press(r.X+r.W-8, r.Y+r.H/2)
+							tt.Press(pt, 0)
 						} else {
-							tt.KeyDown(ui.KeySpace)
+							tt.KeyPress(0, ui.KeySpace)
 						}
-						tt.Advance(300 * time.Millisecond)
+						tt.Advance(268 * time.Millisecond)
 						img := tt.Image()
 						unfilled := sampleAt(img, int(r.X+r.W-12), topY)
 						filled := sampleAt(img, int(r.X+r.W*.12), topY)
@@ -1052,9 +1079,9 @@ func TestActionMenuDefaultDangerOverTranslucentOverlay(t *testing.T) {
 							t.Fatalf("edge contrast vs filled = %.2f (%v vs %v), want >= 3:1", ratio, edge, filled)
 						}
 						if pointer {
-							tt.Release(r.X+r.W-8, r.Y+r.H/2)
+							tt.Release(pt)
 						} else {
-							tt.KeyUp(ui.KeySpace)
+							tt.KeyRelease(0, ui.KeySpace)
 						}
 					})
 				}

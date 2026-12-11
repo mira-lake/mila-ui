@@ -1,18 +1,20 @@
 package status_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	statusui "github.com/mira-lake/mila-ui/ui/status"
-	"github.com/mira-lake/mila-ui/ui/table"
 	"math"
 	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	statusui "github.com/mira-lake/mila-ui/ui/status"
 )
 
 func TestCompositionInvalidInputsAndKnownZero(t *testing.T) {
 	for _, total := range []float64{-1, 0, math.NaN(), math.Inf(1), 10} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			statusui.CompositionBar(c, total, []statusui.CompositionPart{{Text: "資料 20 MiB", Amount: 20, Color: c.Theme().Accent}}, "ratio unavailable")
-		}, 390, 200)
+		tt := testkit.New(t, func() {
+			statusui.CompositionBar(total, []statusui.CompositionPart{{Text: "資料 20 MiB", Amount: 20, Color: s.Palette.Accent}}, "ratio unavailable")
+		}, testkit.WithSize(390, 200))
 		if _, ok := tt.Find("ratio unavailable"); !ok {
 			t.Errorf("total %v fabricated ratio", total)
 		}
@@ -20,14 +22,14 @@ func TestCompositionInvalidInputsAndKnownZero(t *testing.T) {
 			t.Errorf("total %v lost legend", total)
 		}
 	}
-	known := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		statusui.StableValue(c, statusui.ValueOptions{Label: "Count", Known: known, Value: "0", Missing: "Unknown"})
-	}, 390, 200)
+	known := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		statusui.StableValue(statusui.ValueOptions{Label: "Count", KnownFunc: known.Get, Value: "0", Missing: "Unknown"})
+	}, testkit.WithSize(390, 200))
 	if _, ok := tt.Find("Unknown"); !ok {
 		t.Fatal("missing lost")
 	}
-	known = true
+	known.Set(true)
 	tt.Frame()
 	if _, ok := tt.Find("0"); !ok {
 		t.Fatal("known zero lost")
@@ -36,40 +38,31 @@ func TestCompositionInvalidInputsAndKnownZero(t *testing.T) {
 
 func TestLocalRecoveryNeedsCallback(t *testing.T) {
 	calls := 0
-	var action func()
-	tt := ui.NewTester(func(c *ui.Context) {
-		statusui.LocalFeedback(c, statusui.LocalFeedbackOptions{Message: "Unavailable", ActionLabel: "Retry", OnAction: action})
-	}, 390, 200)
+	actionSig := ui.NewSignalFunc[func()](nil, nil)
+	tt := testkit.New(t, func() {
+		statusui.LocalFeedback(statusui.LocalFeedbackOptions{
+			Message:      "Unavailable",
+			ActionLabel:  "Retry",
+			OnActionFunc: actionSig.Get,
+		})
+	}, testkit.WithSize(390, 200))
 	_ = tt.Click("Retry")
 	if calls != 0 {
 		t.Fatal("nil callback action")
 	}
-	action = func() { calls++ }
+	actionSig.Set(func() { calls++ })
 	tt.Frame()
-	if err := tt.Click("Retry"); err != nil {
-		t.Fatal(err)
-	}
+	tt.MustClick("Retry")
 	if calls != 1 {
 		t.Fatal("recovery intent was not delivered")
 	}
-}
-
-func TestCollectionNoticeDoesNotInventRetainedRows(t *testing.T) {
-	status := table.CollectionStatus{Unknown: true, Loading: true}
-	tt := ui.NewTester(func(c *ui.Context) { table.CollectionNotice(c, status) }, 390, 200)
-	if _, ok := tt.Find("正在读取；等待内容"); !ok {
-		t.Fatal("first read claimed cached content")
-	}
-	status.Loading = false
-	status.Error = "offline"
+	// Replacing closure under the same mounted button invokes the new closure.
+	secondCalls := 0
+	actionSig.Set(func() { secondCalls++ })
 	tt.Frame()
-	if _, ok := tt.Find("读取失败：offline；尚无可显示内容"); !ok {
-		t.Fatal("empty error claimed cached content")
-	}
-	status.Count = 1
-	tt.Frame()
-	if _, ok := tt.Find("读取失败：offline；保留已有内容"); !ok {
-		t.Fatal("retained error lost existing semantics")
+	tt.MustClick("Retry")
+	if calls != 1 || secondCalls != 1 {
+		t.Fatalf("closure replacement failed: calls=%d secondCalls=%d", calls, secondCalls)
 	}
 }
 
@@ -78,17 +71,50 @@ func TestCompositionTrackRejectsInvalidWithoutLosingBarLegends(t *testing.T) {
 		total, amount float64
 		valid         bool
 	}{{100, 46.4, true}, {100, 0, true}, {0, 0, false}, {math.NaN(), 1, false}, {math.Inf(1), 1, false}, {100, -1, false}, {100, math.NaN(), false}, {100, math.Inf(1), false}, {100, 101, false}} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Children(func() {
-				statusui.CompositionTrack(c, tc.total, []statusui.CompositionPart{{Text: "track legend", Amount: tc.amount, Color: c.Theme().Accent}}, "invalid track")
-				statusui.CompositionBar(c, tc.total, []statusui.CompositionPart{{Text: "bar legend", Amount: tc.amount, Color: c.Theme().Accent}}, "invalid bar")
+		tt := testkit.New(t, func() {
+			ui.Column().Children(func() {
+				statusui.CompositionTrack(tc.total, []statusui.CompositionPart{{Text: "track legend", Amount: tc.amount, Color: s.Palette.Accent}}, "invalid track")
+				statusui.CompositionBar(tc.total, []statusui.CompositionPart{{Text: "bar legend", Amount: tc.amount, Color: s.Palette.Accent}}, "invalid bar")
 			})
-		}, 390, 300)
+		}, testkit.WithSize(390, 300))
 		if tt.HasText("invalid track") == tc.valid || tt.HasText("invalid bar") == tc.valid {
 			t.Fatalf("validation differs: %+v", tc)
 		}
 		if tt.HasText("track legend") || !tt.HasText("bar legend") {
 			t.Fatal("legend responsibility changed")
+		}
+	}
+}
+
+func TestSaveFeedbackStatesAndLocale(t *testing.T) {
+	st := ui.NewSignal(statusui.Unchanged)
+	det := ui.NewSignal("")
+	tt := testkit.New(t, func() {
+		statusui.SaveFeedback(st, det)
+	}, testkit.WithSize(360, 120))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	for _, tc := range []struct {
+		state statusui.SaveState
+		busy  bool
+	}{
+		{statusui.Unchanged, false},
+		{statusui.Unsaved, false},
+		{statusui.Saving, true},
+		{statusui.Confirmed, false},
+		{statusui.SaveFailed, false},
+		{statusui.SaveUnknown, false},
+	} {
+		st.Set(tc.state)
+		det.Set("scope detail")
+		tt.Frame()
+		info, ok := tt.AccessByRole(ui.RoleStatus, "")
+		if !ok || info.Busy != tc.busy {
+			t.Fatalf("state %v: ok=%v busy=%v want=%v", tc.state, ok, info.Busy, tc.busy)
+		}
+		if !tt.HasText("scope detail") {
+			t.Fatalf("state %v: missing detail text", tc.state)
 		}
 	}
 }

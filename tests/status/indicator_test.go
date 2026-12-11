@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	statusui "github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -16,75 +18,91 @@ import (
 
 func TestStatePresentationMethods(t *testing.T) {
 	for _, locale := range []string{"en", "zh-Hans"} {
-		var check bool
-		tt := ui.NewTester(func(c *ui.Context) {
-			if !check {
-				return
-			}
-			tok := theme.TokensFor(c.Theme())
-			for _, tc := range []struct {
-				state  statusui.State
-				en, zh string
-				glyph  *ui.SVG
-				color  ui.Color
-			}{
-				{statusui.StatusUnknown, "Status unknown", "状态未知", icons.Minus(), tok.Status.Neutral.Mark},
-				{statusui.StatusPending, "Pending", "等待中", icons.Clock(), tok.Status.Neutral.Mark},
-				{statusui.StatusRunning, "In progress", "处理中", icons.LoaderCircle(), tok.Action.InlineText},
-				{statusui.StatusDone, "Completed", "已完成", icons.Check(), tok.Status.Success.Mark},
-				{statusui.StatusFailed, "Failed", "失败", icons.X(), tok.Status.Danger.Mark},
-				{255, "Status unknown", "状态未知", icons.Minus(), tok.Status.Neutral.Mark},
-			} {
-				want := tc.en
-				if locale == "zh-Hans" {
-					want = tc.zh
+		var checked bool
+		rev := ui.NewSignal(0)
+		tt := testkit.New(t, func() {
+			c := ui.Current()
+			tokens := theme.TokensOf()
+			ui.Effect(func() {
+				_ = rev.Get()
+				loc := c.Locale()
+				if loc == "" {
+					return
 				}
-				if tc.state.Text(c) != want || tc.state.Glyph() != tc.glyph || tc.state.Color(c) != tc.color {
-					t.Errorf("state %d (%s): got %q, glyph %p, color %v; want %q, %p, %v", tc.state, locale, tc.state.Text(c), tc.state.Glyph(), tc.state.Color(c), want, tc.glyph, tc.color)
+				tok := tokens.Get()
+				for _, tc := range []struct {
+					state  statusui.State
+					en, zh string
+					glyph  *ui.SVG
+					color  s.Color
+				}{
+					{statusui.StatusUnknown, "Status unknown", "状态未知", icons.Minus(), tok.Status.Neutral.Mark},
+					{statusui.StatusPending, "Pending", "等待中", icons.Clock(), tok.Status.Neutral.Mark},
+					{statusui.StatusRunning, "In progress", "处理中", icons.LoaderCircle(), tok.Action.InlineText},
+					{statusui.StatusDone, "Completed", "已完成", icons.Check(), tok.Status.Success.Mark},
+					{statusui.StatusFailed, "Failed", "失败", icons.X(), tok.Status.Danger.Mark},
+					{255, "Status unknown", "状态未知", icons.Minus(), tok.Status.Neutral.Mark},
+				} {
+					want := tc.en
+					if locale == "zh-Hans" {
+						want = tc.zh
+					}
+					if tc.state.TextIn(c) != want || tc.state.Glyph() != tc.glyph || tc.state.ColorForTokens(*tok) != tc.color || tc.state.Color() != tc.color {
+						t.Errorf("state %d (%s): got %q, glyph %p, color %v; want %q, %p, %v",
+							tc.state, locale, tc.state.TextIn(c), tc.state.Glyph(), tc.state.ColorForTokens(*tok), want, tc.glyph, tc.color)
+					}
 				}
-			}
-		}, 300, 100)
+				checked = true
+			})
+		}, testkit.WithSize(300, 100))
 		tt.SetLocale(locale)
-		check = true
+		rev.Set(1)
 		tt.Frame()
+		if !checked {
+			t.Fatalf("locale %s check did not run", locale)
+		}
 	}
 }
 
 func TestStatusIndicatorNamesShapesAndNoninteractiveSemantics(t *testing.T) {
 	for _, locale := range []string{"zh-Hans", "en"} {
-		for _, dark := range []bool{false, true} {
-			state := statusui.StatusUnknown
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Width(220).Children(func() {
-					ui.Button(c, "Before")
-					c.Key("rename")
-					statusui.StatusIndicator(c, statusui.StatusIndicatorOptions{State: state, Label: "Rename", ReduceMotion: true})
-					ui.Button(c, "After")
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+			stateSig := ui.NewSignal(statusui.StatusUnknown)
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(220)).Children(func() {
+					ui.Button("Before")
+					statusui.StatusIndicator(statusui.StatusIndicatorOptions{
+						StateFunc:    stateSig.Get,
+						Label:        "Rename",
+						ReduceMotion: true,
+					}).Key("rename")
+					ui.Button("After")
 				})
-			}, 390, 400)
+			}, testkit.WithSize(390, 400), testkit.WithMode(mode))
 			tt.SetLocale(locale)
-			states := []statusui.State{statusui.StatusUnknown, statusui.StatusPending, statusui.StatusRunning, statusui.StatusDone, statusui.StatusFailed, 255}
+			tt.Frame()
+
+			allStates := []statusui.State{statusui.StatusUnknown, statusui.StatusPending, statusui.StatusRunning, statusui.StatusDone, statusui.StatusFailed, 255}
 			labels := []string{"状态未知", "等待中", "处理中", "已完成", "失败", "状态未知"}
 			if locale == "en" {
 				labels = []string{"Status unknown", "Pending", "In progress", "Completed", "Failed", "Status unknown"}
 			}
 			var original ui.Rect
-			for i, next := range states {
-				state = next
+			for i, next := range allStates {
+				stateSig.Set(next)
 				tt.Frame()
 				name := "Rename，" + labels[i]
 				if locale == "en" {
 					name = "Rename, " + labels[i]
 				}
-				status, ok := tt.AccessByRole(ui.RoleStatus, name)
-				if !ok || status.Focusable || status.Checked || status.Busy || status.Bounds.W <= 0 || status.Bounds.H < 24 {
-					t.Fatalf("status lost noninteractive semantics: %s %+v", name, status)
+				st, ok := tt.AccessByRole(ui.RoleStatus, name)
+				if !ok || st.Focusable || st.Checked || st.Busy || st.Bounds.W <= 0 || st.Bounds.H < 24 {
+					t.Fatalf("status lost noninteractive semantics: %s %+v", name, st)
 				}
 				if i == 0 {
-					original = status.Bounds
-				} else if status.Bounds != original {
-					t.Fatalf("state changed the label/marker slot: %v -> %v", original, status.Bounds)
+					original = st.Bounds
+				} else if st.Bounds != original {
+					t.Fatalf("state changed the label/marker slot: %v -> %v", original, st.Bounds)
 				}
 			}
 			tt.Key(0, ui.KeyTab)
@@ -100,114 +118,120 @@ func TestStatusIndicatorNamesShapesAndNoninteractiveSemantics(t *testing.T) {
 }
 
 func TestStatusIndicatorCompletionWhileHiddenSettlesBeforeShowing(t *testing.T) {
-	state := statusui.StatusRunning
-	hidden := false
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		ui.Column(c).Hidden(hidden).Children(func() {
-			c.Key("operation")
-			statusui.StatusIndicator(c, statusui.StatusIndicatorOptions{State: state})
+	stateSig := ui.NewSignal(statusui.StatusRunning)
+	hiddenSig := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Column().Hidden(hiddenSig).Children(func() {
+			statusui.StatusIndicator(statusui.StatusIndicatorOptions{StateFunc: stateSig.Get}).Key("operation")
 		})
-	}, 300, 100)
+	}, testkit.WithSize(300, 100))
 
-	hidden = true
+	hiddenSig.Set(true)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
 		t.Fatal("hidden status is still exposed")
 	}
-	state = statusui.StatusDone
+	stateSig.Set(statusui.StatusDone)
 	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("hidden completion scheduled view rebuilds")
+	if tt.FrameRequested() || tt.Animating() {
+		t.Fatal("hidden completion scheduled reveal frames")
 	}
 
-	hidden = false
+	hiddenSig.Set(false)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleStatus, "已完成"); !ok || tt.FramePending() {
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "已完成"); !ok || tt.FrameRequested() || tt.Animating() {
 		t.Fatal("showing a completed status did not settle immediately")
 	}
 	completed := bytes.Clone(tt.Image().Pix)
-	before := builds
-	tt.Advance(200 * time.Millisecond)
-	if builds != before || !bytes.Equal(completed, tt.Image().Pix) {
-		t.Fatal("showing a completed status requested more rendering")
+	tt.AssertBudget("settled hidden completion stays idle", testkit.Budget{
+		Made: testkit.Zero, Measured: testkit.Zero, Painted: testkit.Zero,
+	}, func() {
+		tt.Advance(200 * time.Millisecond)
+	})
+	if !bytes.Equal(completed, tt.Image().Pix) {
+		t.Fatal("showing a completed status altered pixels without input")
 	}
 }
 
 func TestStatusIndicatorMotionNeverCompletesTheHostTask(t *testing.T) {
-	state := statusui.StatusRunning
-	mounted := true
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		if mounted {
-			c.Key("operation")
-			statusui.StatusIndicator(c, statusui.StatusIndicatorOptions{State: state})
-		}
-	}, 300, 100)
+	stateSig := ui.NewSignal(statusui.StatusRunning)
+	mountedSig := ui.NewSignal(true)
+	tt := testkit.New(t, func() {
+		ui.Show(mountedSig, func() {
+			statusui.StatusIndicator(statusui.StatusIndicatorOptions{StateFunc: stateSig.Get}).Key("operation")
+		})
+	}, testkit.WithSize(300, 100))
 	if _, ok := tt.AccessByRole(ui.RoleProgress, ""); ok {
 		t.Fatal("decorative spinner announced a second status")
 	}
 	before := bytes.Clone(tt.Image().Pix)
-	beforeBuilds := builds
-	tt.Advance(100 * time.Millisecond)
-	if bytes.Equal(before, tt.Image().Pix) || builds != beforeBuilds {
-		t.Fatal("running indicator did not animate through paint alone")
+	tt.AssertBudget("running indicator animates through paint alone", testkit.Budget{
+		Made: testkit.Zero, Measured: testkit.Zero,
+	}, func() {
+		tt.Advance(100 * time.Millisecond)
+	})
+	if bytes.Equal(before, tt.Image().Pix) {
+		t.Fatal("running indicator did not animate")
 	}
 	tt.Advance(5 * time.Second)
-	if state != statusui.StatusRunning || !tt.HasText("处理中") {
+	if stateSig.Peek() != statusui.StatusRunning || !tt.HasText("处理中") {
 		t.Fatal("elapsed animation time completed a task")
 	}
-	state = statusui.StatusDone
+	stateSig.Set(statusui.StatusDone)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleStatus, "已完成"); !ok {
 		t.Fatal("completion semantics waited for the animation")
 	}
 	entering := append([]byte(nil), tt.Image().Pix...)
-	tt.Advance(300 * time.Millisecond)
+	tt.AssertBudget("done reveal animates through paint alone", testkit.Budget{
+		Made: testkit.Zero, Measured: testkit.Zero,
+	}, func() {
+		tt.Advance(300 * time.Millisecond)
+	})
 	if bytes.Equal(entering, tt.Image().Pix) {
 		t.Fatal("completion transition did not reveal the check")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("completed status kept requesting animation frames")
 	}
 	completed := bytes.Clone(tt.Image().Pix)
-	state = statusui.StatusFailed
+	stateSig.Set(statusui.StatusFailed)
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
-	if !tt.HasText("失败") || state != statusui.StatusFailed || tt.FramePending() {
+	if !tt.HasText("失败") || stateSig.Peek() != statusui.StatusFailed || tt.FrameRequested() || tt.Animating() {
 		t.Fatal("terminal failure changed or kept a spinner active")
 	}
-	mounted = false
+	mountedSig.Set(false)
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
-	state = statusui.StatusDone
-	mounted = true
+	stateSig.Set(statusui.StatusDone)
+	mountedSig.Set(true)
 	tt.Frame()
-	if tt.FramePending() || !bytes.Equal(completed, tt.Image().Pix) {
+	if tt.FrameRequested() || tt.Animating() || !bytes.Equal(completed, tt.Image().Pix) {
 		t.Fatal("remounting an already completed task replayed the reveal")
 	}
 }
 
 func TestStatusIndicatorReducedMotionAndWrapping(t *testing.T) {
 	for _, system := range []bool{false, true} {
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Column(c).Width(140).Children(func() {
-				statusui.StatusIndicator(c, statusui.StatusIndicatorOptions{
-					State: statusui.StatusRunning, Label: strings.Repeat("较长的任务名称", 5), ReduceMotion: !system,
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Width(140)).Children(func() {
+				statusui.StatusIndicator(statusui.StatusIndicatorOptions{
+					State:        statusui.StatusRunning,
+					Label:        strings.Repeat("较长的任务名称", 5),
+					ReduceMotion: !system,
 				})
 			})
-		}, 160, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: system}})
+		}, testkit.WithSize(160, 400), testkit.WithReduceMotion(system))
 		tt.Advance(300 * time.Millisecond)
 		before := append([]byte(nil), tt.Image().Pix...)
 		tt.Advance(time.Second)
-		if !bytes.Equal(before, tt.Image().Pix) || tt.FramePending() {
+		if !bytes.Equal(before, tt.Image().Pix) || tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
 			t.Fatal("reduced motion kept the running marker animated")
 		}
-		status, ok := tt.AccessByRole(ui.RoleStatus, strings.Repeat("较长的任务名称", 5)+"，处理中")
-		if !ok || status.Bounds.H <= 24 || status.Bounds.X+status.Bounds.W > 160 {
-			t.Fatalf("long task label did not wrap within its parent: %+v", status)
+		st, ok := tt.AccessByRole(ui.RoleStatus, strings.Repeat("较长的任务名称", 5)+"，处理中")
+		if !ok || st.Bounds.H <= 24 || st.Bounds.X+st.Bounds.W > 160 {
+			t.Fatalf("long task label did not wrap within its parent: %+v", st)
 		}
 	}
 }
@@ -222,11 +246,11 @@ func TestStatusSymbolHonorsReducedMotion(t *testing.T) {
 		{name: "system", system: true},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				marker := ui.Box(c).Size(24, 24).Center()
-				glyph, color := statusui.StatusRunning.Glyph(), statusui.StatusRunning.Color(c)
-				statusui.Symbol(c, marker, statusui.StatusRunning, glyph, "", color, 16, mode.local)
-			}, 100, 60, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.system}})
+			tt := testkit.New(t, func() {
+				marker := ui.Box().Style(s.Size(24, 24), s.Align(s.Center), s.Justify(s.Center))
+				glyph, col := statusui.StatusRunning.Glyph(), statusui.StatusRunning.Color()
+				statusui.Symbol(marker, statusui.StatusRunning, glyph, "", col, 16, mode.local)
+			}, testkit.WithSize(100, 60), testkit.WithReduceMotion(mode.system))
 			first := bytes.Clone(tt.Image().Pix)
 			tt.Advance(250 * time.Millisecond)
 			if moved := !bytes.Equal(first, tt.Image().Pix); moved != (!mode.local && !mode.system) {
@@ -237,44 +261,42 @@ func TestStatusSymbolHonorsReducedMotion(t *testing.T) {
 }
 
 func BenchmarkStatusIndicatorHiddenCompletion(b *testing.B) {
-	state := statusui.StatusRunning
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		ui.Column(c).Hidden(true).Children(func() {
-			statusui.StatusIndicator(c, statusui.StatusIndicatorOptions{State: state})
+	stateSig := ui.NewSignal(statusui.StatusRunning)
+	tt := testkit.New(b, func() {
+		ui.Column().Hidden(true).Children(func() {
+			statusui.StatusIndicator(statusui.StatusIndicatorOptions{StateFunc: stateSig.Get})
 		})
-	}, 300, 100)
+	}, testkit.WithSize(300, 100))
 	b.ReportAllocs()
-	builds = 0
 	for b.Loop() {
-		state = statusui.StatusRunning
+		stateSig.Set(statusui.StatusRunning)
 		tt.Frame()
-		state = statusui.StatusDone
+		stateSig.Set(statusui.StatusDone)
 		tt.Frame()
 		tt.Advance(200 * time.Millisecond)
 	}
-	b.ReportMetric(float64(builds)/float64(b.N), "builds/op")
 }
 
 func TestStatusIndicatorSemanticMarkerAcrossAppearances(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/high-contrast=%t", mode, hc), func(t *testing.T) {
-				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := appearance.Tokens()
-				var mark ui.Color
+				opts := theme.AppearanceOptions{Mode: mode, HighContrast: hc}
+				tok := theme.ResolveOptions(opts, false)
+				var mark s.Color
 				backdrop := tok.Surface.Canvas
 				if mode == theme.AppearanceBlack {
 					backdrop = tok.Surface.Pressed
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(appearance.Theme)
-					mark = statusui.StatusFailed.Color(c)
-					ui.Row(c).Fill().Padding(8).Gap(4).Background(backdrop).Children(func() {
-						statusui.StatusIndicator(c, statusui.StatusIndicatorOptions{State: statusui.StatusFailed, ReduceMotion: true}).Label("Failure")
+				tt := testkit.New(t, func() {
+					mark = statusui.StatusFailed.Color()
+					ui.Row().Style(s.Size(s.Fill), s.Padding(8), s.Gap(4), s.Background(backdrop)).Children(func() {
+						statusui.StatusIndicator(statusui.StatusIndicatorOptions{
+							State:        statusui.StatusFailed,
+							ReduceMotion: true,
+						}).Label("Failure")
 					})
-				}, 160, 54)
+				}, testkit.WithSize(160, 54), testkit.WithAppearanceOptions(opts))
 				node, ok := tt.AccessByRole(ui.RoleStatus, "Failure")
 				if !ok {
 					t.Fatal("missing failed status")
@@ -286,7 +308,7 @@ func TestStatusIndicatorSemanticMarkerAcrossAppearances(t *testing.T) {
 				if mark != tok.Status.Danger.Mark {
 					t.Errorf("danger ink = %v, want %v", mark, tok.Status.Danger.Mark)
 				}
-				if ratio := theme.ContrastRatio(mark, ui.RGB(bg.R, bg.G, bg.B)); ratio < theme.ContrastNonText {
+				if ratio := theme.ContrastRatio(mark, s.RGB(bg.R, bg.G, bg.B)); ratio < theme.ContrastNonText {
 					t.Errorf("danger mark contrast = %.2f", ratio)
 				}
 			})

@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -85,15 +86,24 @@ const (
 // primary status wording while preserving unread and paused suffixes in the
 // accessible name and tooltip. Neither motion nor viewing changes execution or
 // acknowledges unread replies.
+// Reactive *Func overrides take precedence over their static counterparts.
 type SessionStatusOptions struct {
-	Tone             SessionTone
-	Unread           bool
-	QueuePaused      bool
-	ReservePauseSlot bool
-	Semantics        SessionDotSemantics
-	Saturation       SessionDotSaturation
-	Label            string
-	ReduceMotion     bool
+	Tone                 SessionTone
+	ToneFunc             func() SessionTone
+	Unread               bool
+	UnreadFunc           func() bool
+	QueuePaused          bool
+	QueuePausedFunc      func() bool
+	ReservePauseSlot     bool
+	ReservePauseSlotFunc func() bool
+	Semantics            SessionDotSemantics
+	SemanticsFunc        func() SessionDotSemantics
+	Saturation           SessionDotSaturation
+	SaturationFunc       func() SessionDotSaturation
+	Label                string
+	LabelFunc            func() string
+	ReduceMotion         bool
+	ReduceMotionFunc     func() bool
 }
 
 // SessionHasUnread reports unread content from either the independent unread
@@ -106,9 +116,16 @@ func sessionEffectiveTone(tone SessionTone, unread bool) SessionTone {
 	return SessionTone(statuscore.Tone(tone).Effective(unread))
 }
 
-// SessionStatusText returns the localized meaning of a primary session tone.
+// SessionStatusText returns the localized meaning of a primary session tone
+// using the active window's locale (or the library default outside a window).
 // Waiting can coexist with execution; Agents requires known running subtasks.
-func SessionStatusText(c *ui.Context, tone SessionTone) string {
+func SessionStatusText(tone SessionTone) string {
+	return SessionStatusTextIn(currentContextOrNil(), tone)
+}
+
+// SessionStatusTextIn returns the localized meaning of a primary session tone
+// using c's locale (or the library default when c is nil).
+func SessionStatusTextIn(c *ui.Context, tone SessionTone) string {
 	key := "sessionUnknown"
 	switch sessionEffectiveTone(tone, false) {
 	case SessionIdle:
@@ -130,27 +147,107 @@ func SessionStatusText(c *ui.Context, tone SessionTone) string {
 	case SessionError:
 		key = "sessionError"
 	}
-	return i18n.Text(c, key, nil)
+	return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
 }
 
 // SessionProgramTag identifies the actual program, independently of its status.
 // Green means unread replies; only a host-confirmed read clears unread.
-func SessionProgramTag(c *ui.Context, program string, unread bool) ui.Element {
-	tok := theme.TokensOf(c)
-	tone := tok.Status.Neutral
-	label := program
-	if unread {
-		tone = tok.TintTone(tok.Accent.Green, theme.Tint{})
-		label = i18n.Text(c, "sessionProgramUnread", map[string]any{"program": program})
+func SessionProgramTag[S ui.StringValue, B ui.BoolValue](program S, unread B) ui.Element {
+	c := ui.Current()
+	readProg, progDyn, initProg := stringSource(program)
+	readUnread, unreadDyn, initUnread := boolSource(unread)
+
+	curProg := func() string {
+		if progDyn {
+			return readProg()
+		}
+		return initProg
 	}
-	return ui.Row(c).MinHeight(18).MinWidth(0).MaxWidth(80).Padding(0, theme.SpaceMicro).Radius(tok.Radius.Control).
-		AlignItems(ui.Center).Justify(ui.Center).Background(tone.Surface).Role(ui.RoleGroup).Label(label).Tooltip(label).
-		Children(func() {
-			ui.Text(c, program).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tone.Text).SingleLine().Ellipsis("…").AccessHidden(true)
-		})
+	curUnread := func() bool {
+		if unreadDyn {
+			return readUnread()
+		}
+		return initUnread
+	}
+
+	labelMemo := ui.NewMemo(func() string {
+		p := curProg()
+		if curUnread() {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "sessionProgramUnread", map[string]any{"program": p})
+		}
+		return p
+	})
+
+	row := ui.Row().Style(
+		s.MinHeight(18),
+		s.MinWidth(0),
+		s.MaxWidth(80),
+		s.Padding(0, theme.SpaceMicro),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+	).Role(ui.RoleGroup).Label(labelMemo).Tooltip(labelMemo)
+
+	probe := attachHostProbe(row, false, nil, nil)
+	tokens := probe.Tokens()
+
+	toneFor := func(tok *theme.Tokens) theme.Tone {
+		if curUnread() {
+			return tok.TintTone(tok.Accent.Green, theme.Tint{})
+		}
+		return tok.Status.Neutral
+	}
+
+	row.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		tone := toneFor(tok)
+		return s.Of(s.Radius(tok.Radius.Control), s.Background(tone.Surface))
+	}))
+
+	row.Children(func() {
+		txtStyle := s.Of(
+			s.FontWeight(s.Medium),
+			s.SingleLine(true),
+			s.Ellipsis("…"),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				tone := toneFor(tok)
+				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tone.Text))
+			}),
+		)
+		if progDyn {
+			ui.Text(curProg).Style(txtStyle).AccessHidden(true)
+		} else {
+			ui.Text(initProg).Style(txtStyle).AccessHidden(true)
+		}
+	})
+	return row
 }
 
 const sessionPulsePeriod = 2200 * time.Millisecond
+
+func optSessionTone(static SessionTone, fn func() SessionTone) (read func() SessionTone, dynamic bool, initial SessionTone) {
+	if fn != nil {
+		m := ui.NewMemo(fn)
+		return m.Get, true, m.Peek()
+	}
+	return func() SessionTone { return static }, false, static
+}
+
+func optSessionSemantics(static SessionDotSemantics, fn func() SessionDotSemantics) (read func() SessionDotSemantics, dynamic bool, initial SessionDotSemantics) {
+	if fn != nil {
+		m := ui.NewMemo(fn)
+		return m.Get, true, m.Peek()
+	}
+	return func() SessionDotSemantics { return static }, false, static
+}
+
+func optSessionSaturation(static SessionDotSaturation, fn func() SessionDotSaturation) (read func() SessionDotSaturation, dynamic bool, initial SessionDotSaturation) {
+	if fn != nil {
+		m := ui.NewMemo(fn)
+		return m.Get, true, m.Peek()
+	}
+	return func() SessionDotSaturation { return static }, false, static
+}
 
 // SessionStatusDot presents the primary conversation status in a
 // stable 12-by-14 DIP slot (or 28-by-14 DIP when QueuePaused or
@@ -160,45 +257,147 @@ const sessionPulsePeriod = 2200 * time.Millisecond
 // windows, offscreen, while disabled, or under reduced motion. Hibernated uses
 // a dashed circle, confirmed released/not-started uses a complete hollow circle,
 // and unknown/reconnecting uses a neutral spinning arc (static when paused).
-func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
-	tone := sessionEffectiveTone(o.Tone, o.Unread)
-	label := o.Label
-	if label == "" {
-		label = SessionStatusText(c, tone)
+func SessionStatusDot(o SessionStatusOptions) ui.Element {
+	c := ui.Current()
+	readTone, toneDyn, initTone := optSessionTone(o.Tone, o.ToneFunc)
+	readUnread, unreadDyn, initUnread := optBool(o.Unread, o.UnreadFunc)
+	readPaused, pausedDyn, initPaused := optBool(o.QueuePaused, o.QueuePausedFunc)
+	readReserve, reserveDyn, initReserve := optBool(o.ReservePauseSlot, o.ReservePauseSlotFunc)
+	readSem, semDyn, initSem := optSessionSemantics(o.Semantics, o.SemanticsFunc)
+	readSat, satDyn, initSat := optSessionSaturation(o.Saturation, o.SaturationFunc)
+	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	pace := motion.PaceOf(motion.CadenceAmbient)
+
+	curTone := func() SessionTone {
+		if toneDyn {
+			return readTone()
+		}
+		return initTone
 	}
-	// The default SessionUnread text already names unread replies.
-	if SessionHasUnread(o.Tone, o.Unread) && (o.Label != "" || tone != SessionUnread) {
-		label = i18n.Text(c, "sessionWithUnread", map[string]any{"status": label})
+	curUnread := func() bool {
+		if unreadDyn {
+			return readUnread()
+		}
+		return initUnread
 	}
-	if o.QueuePaused {
-		label = i18n.Text(c, "sessionWithQueuePaused", map[string]any{"status": label})
+	curPaused := func() bool {
+		if pausedDyn {
+			return readPaused()
+		}
+		return initPaused
 	}
-	tok := theme.TokensOf(c)
-	style := statuscore.Tone(tone).Dot(o.Semantics == SessionDotFocused, statuscore.Saturation(o.Saturation))
-	tone = SessionTone(style.Tone)
-	color, pauseColor := sessionDotColors(tok, style)
-	rtl := c.Direction() == ui.RightToLeft
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	slotW := float32(12)
-	if o.QueuePaused || o.ReservePauseSlot {
-		slotW = 28
+	curReserve := func() bool {
+		if reserveDyn {
+			return readReserve()
+		}
+		return initReserve
 	}
-	dot := ui.Box(c).Size(slotW, 14).Shrink(0).Role(ui.RoleStatus).Label(label).Tooltip(label)
-	moving := !reduced && !style.Quiet && !dot.IsDisabled() && (tone == SessionRunning || tone == SessionUnknown)
-	var watch paintutil.DisabledWatch
-	var pace motion.FramePace
-	if moving {
-		watch = paintutil.BindDisabledWatch(c, dot)
-		pace = motion.PaceOf(c, motion.CadenceAmbient)
+	curSem := func() SessionDotSemantics {
+		if semDyn {
+			return readSem()
+		}
+		return initSem
 	}
-	subtle, control, primary := tok.Border.Subtle, tok.Border.Control, tok.Text.Primary
-	if tok.Mode != theme.AppearanceLight {
-		subtle, control = tok.Text.Tertiary, tok.Text.Secondary
+	curSat := func() SessionDotSaturation {
+		if satDyn {
+			return readSat()
+		}
+		return initSat
 	}
-	dot.Draw(func(p *ui.Painter, r ui.Rect) {
+	curLabel := func() string {
+		if labelDyn {
+			return readLabel()
+		}
+		return initLabel
+	}
+
+	labelMemo := ui.NewMemo(func() string {
+		rawTone := curTone()
+		unread := curUnread()
+		paused := curPaused()
+		effTone := sessionEffectiveTone(rawTone, unread)
+		custom := curLabel()
+		label := custom
+		if label == "" {
+			label = SessionStatusTextIn(c, effTone)
+		}
+		// The default SessionUnread text already names unread replies.
+		if SessionHasUnread(rawTone, unread) && (custom != "" || effTone != SessionUnread) {
+			label = i18n.TextFor(i18n.ResolveLocaleIn(c), "sessionWithUnread", map[string]any{"status": label})
+		}
+		if paused {
+			label = i18n.TextFor(i18n.ResolveLocaleIn(c), "sessionWithQueuePaused", map[string]any{"status": label})
+		}
+		return label
+	})
+
+	dot := ui.Box().Style(s.NoShrink(true)).Role(ui.RoleStatus).Label(labelMemo).Tooltip(labelMemo)
+	if pausedDyn || reserveDyn {
+		dot.Style(s.Dynamic(func() s.Attr {
+			w := float32(12)
+			if curPaused() || curReserve() {
+				w = 28
+			}
+			return s.Of(s.Width(w), s.Height(14))
+		}))
+	} else {
+		w := float32(12)
+		if initPaused || initReserve {
+			w = 28
+		}
+		dot.Style(s.Width(w), s.Height(14))
+	}
+
+	probe := attachHostProbe(dot, false, nil, nil)
+	tokens := probe.Tokens()
+	rtlReader := watchElementRTL(c, dot)
+
+	var canvas ui.Element
+	dot.Children(func() {
+		canvas = ui.Box().Style(fullCanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+	})
+	paintutil.RepaintOnWindowState(canvas)
+
+	initEff := false
+	ui.Effect(func() {
+		_ = curTone()
+		_ = curUnread()
+		_ = curPaused()
+		_ = curSem()
+		_ = curSat()
+		_ = tokens.Get()
+		_ = reduced.Get()
+		_ = pace.Get()
+		_ = rtlReader.Get()
+		if initEff && canvas.Valid() {
+			canvas.Repaint()
+		}
+		initEff = true
+	})
+
+	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+		rawTone := ui.Untrack(curTone)
+		unread := ui.Untrack(curUnread)
+		paused := ui.Untrack(curPaused)
+		sem := ui.Untrack(curSem)
+		sat := ui.Untrack(curSat)
+		rtl := rtlReader.Peek()
+		tok := *resolvePaintTokens(tokens.Peek(), p.Theme())
+
+		effTone := sessionEffectiveTone(rawTone, unread)
+		st := statuscore.Tone(effTone).Dot(sem == SessionDotFocused, statuscore.Saturation(sat))
+		tone := SessionTone(st.Tone)
+		color, pauseColor := sessionDotColors(tok, st)
+
+		subtle, control, primary := tok.Border.Subtle, tok.Border.Control, tok.Text.Primary
+		if tok.Mode != theme.AppearanceLight {
+			subtle, control = tok.Text.Tertiary, tok.Text.Secondary
+		}
+
 		cx := r.X + r.W/2
 		cy := r.Y + r.H/2
-		if o.QueuePaused {
+		if paused {
 			const barW, barH, barRadius float32 = 1.6, 8, 0.8
 			barY := cy - barH/2
 			bar1X, bar2X := r.X+2.0, r.X+5.6
@@ -208,10 +407,10 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			p.Fill(ui.Rect{X: bar1X, Y: barY, W: barW, H: barH}, pauseColor, barRadius)
 			p.Fill(ui.Rect{X: bar2X, Y: barY, W: barW, H: barH}, pauseColor, barRadius)
 		}
-		if style.Quiet {
+		if st.Quiet {
 			quietBox := ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}
 			if tone == SessionOffline {
-				p.Stroke(quietBox, subtle, 2.5, 1)
+				p.Border(quietBox, subtle, 1, 2.5)
 				return
 			}
 			p.Fill(quietBox, subtle, 2.5)
@@ -223,9 +422,11 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			return
 		}
 		if tone == SessionOffline {
-			p.Stroke(box, color, 3.5, 1)
+			p.Border(box, color, 1, 3.5)
 			return
 		}
+		isReduced := reduced.Peek() || p.ReduceMotion()
+		moving := !isReduced && !st.Quiet && !p.Disabled() && (tone == SessionRunning || tone == SessionUnknown)
 		var animRect ui.Rect
 		animate := false
 		if moving {
@@ -237,19 +438,20 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			if !paintutil.VisibleOverlap(animRect, p.Visible()) {
 				return
 			}
-			animate = paintutil.PaintActive(c, animRect, p.Visible()) && !watch.Disabled(c)
+			animate = paintutil.PaintActive(c, animRect, p.Visible())
 		}
+		curPace := pace.Peek()
 		if tone == SessionUnknown {
 			head := -math.Pi / 4
 			if animate {
 				head = spinnerpaint.ArcHead(p.Now(), false)
-				motion.RequestFrame(p, pace)
+				motion.RequestFrame(p, curPace)
 			}
-			spinnerpaint.PaintArc(p, ui.Rect{X: cx - 5, Y: cy - 5, W: 10, H: 10}, color, ui.Color{}, head)
+			spinnerpaint.PaintArc(p, ui.Rect{X: cx - 5, Y: cy - 5, W: 10, H: 10}, color, s.Color{}, head)
 			return
 		}
 		ink := color
-		if style.Monochrome {
+		if st.Monochrome {
 			if !animate {
 				paintMonochromeSessionDot(p, control, primary, tone, cx, cy, box, color)
 				return
@@ -257,7 +459,7 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 			ink = primary
 		}
 		if animate {
-			paintSessionPulse(p, box, animRect, ink, pace)
+			paintSessionPulse(p, box, animRect, ink, curPace)
 			return
 		}
 		p.Fill(box, ink, 3.5)
@@ -265,7 +467,7 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 	return dot
 }
 
-func paintSessionPulse(p *ui.Painter, box, halo ui.Rect, color ui.Color, pace motion.FramePace) {
+func paintSessionPulse(p *ui.Painter, box, halo ui.Rect, color s.Color, pace motion.FramePace) {
 	wave := paintutil.CosinePulse(p.Now(), sessionPulsePeriod)
 	p.Fill(halo, color.Alpha(.05+.13*wave), 5.5)
 	p.Fill(box, color.Alpha(.72+.28*wave), 3.5)
@@ -275,13 +477,13 @@ func paintSessionPulse(p *ui.Painter, box, halo ui.Rect, color ui.Color, pace mo
 // paintMonochromeSessionDot distinguishes every non-hollow/non-arc tone through
 // shape, contrast, and motion so monochrome and reduced-motion states remain
 // visually separable without color cues.
-func paintMonochromeSessionDot(p *ui.Painter, control, primary ui.Color, tone SessionTone, cx, cy float32, box ui.Rect, color ui.Color) {
+func paintMonochromeSessionDot(p *ui.Painter, control, primary s.Color, tone SessionTone, cx, cy float32, box ui.Rect, color s.Color) {
 	switch tone {
 	case SessionError:
 		p.Fill(box, primary, 1.5)
 	case SessionWaiting:
 		ring := ui.Rect{X: cx - 4, Y: cy - 4, W: 8, H: 8}
-		p.Stroke(ring, primary, 4, 2)
+		p.Border(ring, primary, 2, 4)
 	case SessionAgents:
 		p.Fill(ui.Rect{X: cx - 4.25, Y: cy - 1.75, W: 3.5, H: 3.5}, color, 1.75)
 		p.Fill(ui.Rect{X: cx + 0.75, Y: cy - 1.75, W: 3.5, H: 3.5}, color, 1.75)
@@ -292,16 +494,16 @@ func paintMonochromeSessionDot(p *ui.Painter, control, primary ui.Color, tone Se
 	case SessionRunning:
 		// Under monochrome + reduced motion, draw a crisp outer halo ring around
 		// the active core so Running stays distinct from Unread.
-		p.Stroke(ui.Rect{X: cx - 4.5, Y: cy - 4.5, W: 9, H: 9}, control, 4.5, 1)
+		p.Border(ui.Rect{X: cx - 4.5, Y: cy - 4.5, W: 9, H: 9}, control, 1, 4.5)
 		p.Fill(ui.Rect{X: cx - 2.5, Y: cy - 2.5, W: 5, H: 5}, primary, 2.5)
 	default:
 		p.Fill(box, color, 3.5)
 	}
 }
 
-func sessionDotColors(tok theme.Tokens, style statuscore.Dot) (dotColor, pauseColor ui.Color) {
+func sessionDotColors(tok theme.Tokens, st statuscore.Dot) (dotColor, pauseColor s.Color) {
 	base := tok.Status.Neutral.Mark
-	switch SessionTone(style.Tone) {
+	switch SessionTone(st.Tone) {
 	case SessionIdle:
 		base = tok.Border.Control
 	case SessionRunning:
@@ -315,21 +517,21 @@ func sessionDotColors(tok theme.Tokens, style statuscore.Dot) (dotColor, pauseCo
 	case SessionError:
 		base = tok.Status.Danger.Mark
 	}
-	if !style.Chromatic && tok.Mode != theme.AppearanceLight {
+	if !st.Chromatic && tok.Mode != theme.AppearanceLight {
 		base = tok.Text.Tertiary
 	}
 	pause := tok.Status.Warning.Mark
-	if style.Monochrome {
-		if style.Chromatic {
+	if st.Monochrome {
+		if st.Chromatic {
 			base = tok.Text.Secondary
 		}
 		pause = tok.Text.Secondary
 	} else {
-		if style.MarkMix < 1 {
-			base = tok.Status.Neutral.Mark.Mix(base, style.MarkMix)
+		if st.MarkMix < 1 {
+			base = tok.Status.Neutral.Mark.Mix(base, st.MarkMix)
 		}
-		if style.PauseMix < 1 {
-			pause = tok.Status.Neutral.Mark.Mix(pause, style.PauseMix)
+		if st.PauseMix < 1 {
+			pause = tok.Status.Neutral.Mark.Mix(pause, st.PauseMix)
 		}
 	}
 	return base, pause
@@ -337,29 +539,29 @@ func sessionDotColors(tok theme.Tokens, style statuscore.Dot) (dotColor, pauseCo
 
 // SessionUnreadColorForTokens returns the unread indicator dot color from
 // resolved theme tokens.
-func SessionUnreadColorForTokens(tok theme.Tokens) ui.Color { return tok.Accent.Green.Mark }
+func SessionUnreadColorForTokens(tok theme.Tokens) s.Color { return tok.Accent.Green.Mark }
 
 // SessionUnreadColor returns the theme-resolved unread indicator dot color.
-func SessionUnreadColor(t *ui.Theme) ui.Color {
-	return SessionUnreadColorForTokens(theme.TokensFor(t))
+func SessionUnreadColor(t *ui.Theme) s.Color {
+	return SessionUnreadColorForTokens(*theme.TokensPtrFor(t))
 }
 
 // SessionUnreadInkForTokens returns the unread indicator ink from resolved
 // theme tokens, tuned to the supplied dot saturation mode so leading unread
 // accents match [SessionStatusDot].
-func SessionUnreadInkForTokens(tok theme.Tokens, sat SessionDotSaturation) ui.Color {
-	style := statuscore.Unread.Dot(false, statuscore.Saturation(sat))
-	if style.Monochrome {
+func SessionUnreadInkForTokens(tok theme.Tokens, sat SessionDotSaturation) s.Color {
+	st := statuscore.Unread.Dot(false, statuscore.Saturation(sat))
+	if st.Monochrome {
 		return tok.Text.Primary
 	}
-	if style.MarkMix < 1 {
-		return tok.Status.Neutral.Mark.Mix(tok.Accent.Green.Mark, style.MarkMix)
+	if st.MarkMix < 1 {
+		return tok.Status.Neutral.Mark.Mix(tok.Accent.Green.Mark, st.MarkMix)
 	}
 	return tok.Accent.Green.Mark
 }
 
 // SessionUnreadInk returns the unread indicator ink tuned to the supplied dot
 // saturation mode so leading unread accents match [SessionStatusDot].
-func SessionUnreadInk(t *ui.Theme, sat SessionDotSaturation) ui.Color {
-	return SessionUnreadInkForTokens(theme.TokensFor(t), sat)
+func SessionUnreadInk(t *ui.Theme, sat SessionDotSaturation) s.Color {
+	return SessionUnreadInkForTokens(*theme.TokensPtrFor(t), sat)
 }

@@ -4,26 +4,29 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestInlineDescriptionKeepsCompactGeometryAndAccessibleCopy(t *testing.T) {
-	for _, width := range []int{240, 480} {
-		for _, dark := range []bool{false, true} {
-			open, last := false, ""
+	for _, width := range []float32{240, 480} {
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+			open := ui.NewSignal(false)
+			last := ""
 			description := strings.Repeat("Manage complex tasks 管理复杂的任务 ", 12)
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Padding(12).Children(func() {
-					menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "tools", Items: []menu.Entry{
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(12)).Children(func() {
+					menu.DropdownMenu(open, []menu.MenuGroup{{ID: "tools", Items: []menu.Entry{
 						{ID: "files", Label: "Files"},
 						{ID: "goal", Label: "Goal", Description: "Set a goal", InlineDescription: true, Disabled: true},
 						{ID: "plan", Label: "Plan mode", Description: description, InlineDescription: true},
 					}}}, menu.Options{Label: "Add", Width: 360, OnAction: func(id string) { last = id }})
 				})
-			}, width, 400)
+			}, testkit.WithSize(width, 400), testkit.WithMode(mode))
+			tt := h.Tester
 			menuClick(t, tt, "Add")
 			plain := menuAccess(t, tt, ui.RoleMenuItem, "Files")
 			plan := menuAccess(t, tt, ui.RoleMenuItem, "Plan mode")
@@ -33,7 +36,7 @@ func TestInlineDescriptionKeepsCompactGeometryAndAccessibleCopy(t *testing.T) {
 			tt.Key(0, ui.KeyHome)
 			tt.Key(0, ui.KeyDown)
 			tt.Key(0, ui.KeyEnter)
-			if last != "plan" || open || !tt.Focused("Add") {
+			if last != "plan" || open.Peek() || !tt.Focused("Add") {
 				t.Fatal("inline description changed navigation, dispatch or focus return")
 			}
 		}

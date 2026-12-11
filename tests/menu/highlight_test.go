@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -16,17 +18,18 @@ import (
 func TestOLEDMenuKeepsSelectionMarkSeparateFromPointing(t *testing.T) {
 	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, PanelMaterial: theme.PanelTranslucent})
 	bright := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens().Surface.Canvas
-	open, selected := false, true
+	open := ui.NewSignal(false)
+	selected := ui.NewSignal(true)
 	actions := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, a)
-		ui.Column(c).Fill().Padding(20).Background(bright).Children(func() {
-			menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{
-				{ID: "current", Label: "Current", Selected: &selected},
-				{ID: "remove", Label: "Remove", Danger: true, Highlight: &menu.MenuHighlight{Background: ui.RGB(255, 0, 0), Text: ui.RGB(0, 255, 0)}},
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Background(bright)).Children(func() {
+			menu.DropdownMenu(open, []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{
+				{ID: "current", Label: "Current", Selected: selected},
+				{ID: "remove", Label: "Remove", Danger: true, Highlight: &menu.MenuHighlight{Background: s.RGB(255, 0, 0), Text: s.RGB(0, 255, 0)}},
 			}}}, menu.Options{Label: "Actions", OnAction: func(string) { actions++ }})
 		})
-	}, 500, 360)
+	}, testkit.WithSize(500, 360), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceBlack, PanelMaterial: theme.PanelTranslucent}))
+	tt := h.Tester
 	menuClick(t, tt, "Actions")
 	panel := menuAccess(t, tt, ui.RoleMenu, "Actions").Bounds
 	if got := tt.Image().RGBAAt(int(panel.X+panel.W/2), int(panel.Y+3)); got != (color.RGBA{A: 255}) {
@@ -61,26 +64,27 @@ func TestOLEDMenuKeepsSelectionMarkSeparateFromPointing(t *testing.T) {
 		}
 	}
 	checkFaces(remove, current.Bounds)
-	tt.Move(current.Bounds.X+current.Bounds.W/2, current.Bounds.Y+current.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: current.Bounds.X + current.Bounds.W/2, Y: current.Bounds.Y + current.Bounds.H/2})
 	checkFaces(current.Bounds, remove)
-	if actions != 0 || !selected || !open {
+	if actions != 0 || !selected.Peek() || !open.Peek() {
 		t.Fatal("pointing changed menu or selection state")
 	}
 }
 
 func TestMenuGlyphPointerAndKeyboardShareHighlightAndSettle(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		open, calls, builds := false, 0, 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			builds++
-			c.SetTheme(theme.Theme(dark))
-			ui.Column(c).Fill().Padding(20).Children(func() {
-				menu.DropdownMenu(c, &open, []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		dark := mode == theme.AppearanceDark
+		open := ui.NewSignal(false)
+		calls := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+				menu.DropdownMenu(open, []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{
 					{ID: "new", Label: "New", Icon: icons.Plus()},
 					{ID: "locked", Label: "Locked", Icon: icons.Plus(), Disabled: true},
 				}}}, menu.Options{Label: "Actions", OnAction: func(string) { calls++ }})
 			})
-		}, 500, 360)
+		}, testkit.WithSize(500, 360), testkit.WithMode(mode))
+		tt := h.Tester
 		menuClick(t, tt, "Actions")
 		row := menuAccess(t, tt, ui.RoleMenuItem, "New").Bounds
 		// Compare only the decorative icon, away from native row focus outlines.
@@ -89,7 +93,7 @@ func TestMenuGlyphPointerAndKeyboardShareHighlightAndSettle(t *testing.T) {
 		locked := menuAccess(t, tt, ui.RoleMenuItem, "Locked").Bounds
 		lockedRegion := region.Add(image.Pt(int(locked.X-row.X), int(locked.Y-row.Y)))
 		lockedIdle := glyphPixels(tt.Image(), lockedRegion)
-		tt.Move(row.X+row.W/2, row.Y+row.H/2)
+		tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 		pointer := glyphPixels(tt.Image(), region)
 		if bytes.Equal(idle, pointer) {
 			t.Fatal("hover left the glyph unchanged")
@@ -100,7 +104,7 @@ func TestMenuGlyphPointerAndKeyboardShareHighlightAndSettle(t *testing.T) {
 		if glyphInkDistance(pointer, ink)*4 >= glyphInkDistance(idle, ink)*3 {
 			t.Fatal("highlighted icon did not approach the primary foreground")
 		}
-		tt.Move(locked.X+locked.W/2, locked.Y+locked.H/2)
+		tt.MoveTo(ui.Point{X: locked.X + locked.W/2, Y: locked.Y + locked.H/2})
 		if !bytes.Equal(lockedIdle, glyphPixels(tt.Image(), lockedRegion)) {
 			t.Fatal("disabled glyph acquired a hover treatment")
 		}
@@ -109,30 +113,28 @@ func TestMenuGlyphPointerAndKeyboardShareHighlightAndSettle(t *testing.T) {
 		if !bytes.Equal(pointer, keyboard) {
 			t.Fatal("pointer and keyboard glyph highlights differ")
 		}
-		before := builds
 		tt.Advance(time.Second)
-		if builds != before || calls != 0 {
+		if tt.FrameRequested() || tt.Animating() || calls != 0 {
 			t.Fatal("static glow scheduled frames or dispatched an action")
 		}
 		tt.Key(0, ui.KeyEnter)
-		if open || calls != 1 || !tt.Focused("Actions") {
+		if open.Peek() || calls != 1 || !tt.Focused("Actions") {
 			t.Fatal("glow altered native dispatch or focus")
 		}
 	}
 }
 
 func TestActionMenuLeadingIconHighlightAndLegacyPrecedence(t *testing.T) {
-	for _, dark := range []bool{false, true} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		state := menu.ActionMenuState{}
 		legacyCalls, actions := 0, 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(dark))
-			ui.Column(c).Padding(20).Children(func() {
-				menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(20)).Children(func() {
+				menu.ActionMenu(&state, menu.ActionMenuOptions{
 					ObjectID: "original", TriggerLabel: "Actions",
 					Actions: []menu.ActionItem{{
 						ID: "new", Label: "New", LeadingIcon: icons.Plus(),
-						Icon: func() { legacyCalls++; ui.Icon(c, icons.Square()) },
+						Icon: func() { legacyCalls++; ui.Icon(icons.Square()) },
 						OnInvoke: func(id string) {
 							if id != "original" {
 								t.Fatal("icon changed action ownership")
@@ -142,27 +144,28 @@ func TestActionMenuLeadingIconHighlightAndLegacyPrecedence(t *testing.T) {
 					}},
 				}, ui.Element{})
 			})
-		}, 500, 360)
+		}, testkit.WithSize(500, 360), testkit.WithMode(mode))
+		tt := h.Tester
 		menuClick(t, tt, "Actions")
 		row := menuAccess(t, tt, ui.RoleMenuItem, "New").Bounds
 		region := image.Rect(int(row.X+10), int(row.Y+row.H/2-8), int(row.X+26), int(row.Y+row.H/2+8))
 		idle := glyphPixels(tt.Image(), region)
-		tt.Move(row.X+row.W/2, row.Y+row.H/2)
+		tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 		pointer := glyphPixels(tt.Image(), region)
 		if bytes.Equal(idle, pointer) || legacyCalls != 0 {
 			t.Fatal("typed icon did not highlight or also invoked legacy content")
 		}
-		tt.Move(450, 300)
+		tt.MoveTo(ui.Point{X: 450, Y: 300})
 		tt.Key(0, ui.KeyHome)
 		if !bytes.Equal(pointer, glyphPixels(tt.Image(), region)) {
 			t.Fatal("typed action icon has different pointer and keyboard highlights")
 		}
 		tt.Advance(time.Second)
-		if tt.FramePending() || actions != 0 {
+		if tt.FrameRequested() || tt.Animating() || actions != 0 {
 			t.Fatal("static action glyph keeps scheduling or dispatched on highlight")
 		}
 		tt.Key(0, ui.KeyEnter)
-		if state.Open || actions != 1 || !tt.Focused("Actions") {
+		if state.IsOpen() || actions != 1 || !tt.Focused("Actions") {
 			t.Fatal("typed icon changed activation or focus return")
 		}
 	}
@@ -179,7 +182,7 @@ func glyphPixels(img *image.RGBA, r image.Rectangle) []byte {
 	return pixels
 }
 
-func glyphInkDistance(pixels []byte, ink ui.Color) int {
+func glyphInkDistance(pixels []byte, ink s.Color) int {
 	best := 3 * 255
 	for i := 0; i < len(pixels); i += 4 {
 		distance := 0
@@ -196,20 +199,24 @@ func glyphInkDistance(pixels []byte, ink ui.Color) int {
 }
 
 func TestDropdownMenuUsesLeadingSlotOnlyForDecoratedPanels(t *testing.T) {
-	open, decorated, checked := true, false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			first := menu.Entry{ID: "toggle", Label: "Show time", KeepOpen: true}
-			if decorated {
-				first.Checked = &checked
-			}
-			menu.DropdownMenu(c, &open, []menu.MenuGroup{
-				{ID: "view", Items: []menu.Entry{first}},
-				{ID: "edit", Items: []menu.Entry{{ID: "rename", Label: "Rename"}}},
+	open := ui.NewSignal(true)
+	decorated := ui.NewSignal(false)
+	checked := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			menu.DropdownMenu(open, func() []menu.MenuGroup {
+				first := menu.Entry{ID: "toggle", Label: "Show time", KeepOpen: true}
+				if decorated.Get() {
+					first.Checked = checked
+				}
+				return []menu.MenuGroup{
+					{ID: "view", Items: []menu.Entry{first}},
+					{ID: "edit", Items: []menu.Entry{{ID: "rename", Label: "Rename"}}},
+				}
 			}, menu.Options{Label: "Actions", OnAction: func(string) {}})
 		})
-	}, 390, 260)
+	}, testkit.WithSize(390, 260), testkit.WithMode(theme.AppearanceDark))
+	tt := h.Tester
 	leadingRegion := func(row ui.Rect) image.Rectangle {
 		return image.Rect(int(row.X+10), int(row.Y+row.H/2-8), int(row.X+26), int(row.Y+row.H/2+8))
 	}
@@ -219,7 +226,7 @@ func TestDropdownMenuUsesLeadingSlotOnlyForDecoratedPanels(t *testing.T) {
 		t.Error("text-only panel keeps a blank leading slot")
 	}
 
-	decorated = true
+	decorated.Set(true)
 	tt.Frame()
 	rename = menuAccess(t, tt, ui.RoleMenuItem, "Rename").Bounds
 	if d := glyphInkDistance(glyphPixels(tt.Image(), leadingRegion(rename)), ink); d <= 125 {
@@ -231,7 +238,7 @@ func TestDropdownMenuUsesLeadingSlotOnlyForDecoratedPanels(t *testing.T) {
 		t.Errorf("unchecked item has no visible affordance: ink distance %d", d)
 	}
 	menuClick(t, tt, "Show time")
-	if !checked || !open {
+	if !checked.Peek() || !open.Peek() {
 		t.Fatal("check affordance changed native toggle or keep-open semantics")
 	}
 }
