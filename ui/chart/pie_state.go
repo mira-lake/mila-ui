@@ -1,7 +1,7 @@
 package chart
 
 import (
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 )
 
@@ -10,7 +10,7 @@ import (
 type PieChartItem struct {
 	ID, Label string
 	Value     float64
-	Color     ui.Color
+	Color     style.Color
 }
 
 // PieChartSnapshot contains the categories in clockwise order from twelve o'clock.
@@ -19,8 +19,9 @@ type PieChartSnapshot struct{ Items []PieChartItem }
 // PieChartState holds one detached snapshot and local reading/visibility state.
 // Keep a separate zero value per chart/window; update it on the UI thread.
 type PieChartState struct {
+	updates    changes
 	core       chartcore.PieState
-	itemColors []ui.Color
+	itemColors []style.Color
 }
 
 func (s *PieChartState) sameSnapshot(items []PieChartItem) bool {
@@ -64,11 +65,12 @@ func (s *PieChartState) Replace(data PieChartSnapshot) error {
 		return err
 	}
 	if changed {
-		colors := make([]ui.Color, len(data.Items))
+		colors := make([]style.Color, len(data.Items))
 		for i, item := range data.Items {
 			colors[i] = item.Color
 		}
 		s.itemColors = colors
+		notify(s.updates.data)
 	}
 	return nil
 }
@@ -80,13 +82,23 @@ func (s *PieChartState) InspectedID() string { return s.core.InspectedID() }
 // Inspect reads a visible category without selecting a host filter.
 // An empty ID clears reading. Zero and unknown values remain readable.
 func (s *PieChartState) Inspect(id string) bool {
-	return s.core.Inspect(id)
+	before := s.inspectionID()
+	ok := s.core.Inspect(id)
+	if before != s.inspectionID() {
+		notify(s.updates.cursor)
+	}
+	return ok
 }
 
 // SetItemVisible sets whether the pie includes the category with the given ID.
 // Hiding the inspected category clears inspection. It returns whether the ID exists.
 func (s *PieChartState) SetItemVisible(id string, visible bool) bool {
-	return s.core.SetItemVisible(id, visible)
+	before := s.ItemVisible(id)
+	ok := s.core.SetItemVisible(id, visible)
+	if ok && before != visible {
+		notify(s.updates.data)
+	}
+	return ok
 }
 
 // ItemVisible reports whether id names a category included in the current

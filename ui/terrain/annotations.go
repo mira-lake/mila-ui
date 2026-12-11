@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -32,11 +33,31 @@ func (m *terrainMotion) annotationCell(unavailable bool) int {
 	return m.Fly
 }
 
-func layoutTerrainAnnotations(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions, scene *terrainSceneCache, cell int) terrainAnnotations {
-	tok := theme.TokensOf(c)
+// The camera moves every frame. Text measurements change only with
+// the labels, available width, current cell or typography.
+type terrainAnnotationCache struct {
+	tokens   *theme.Tokens
+	revision uint64
+	width    float32
+	metrics  terraincore.AnnotationMetrics
+	text     terrainAnnotations
+}
+
+func (cache *terrainAnnotationCache) layout(tok *theme.Tokens, s *ActivityTerrainState, o ActivityTerrainOptions, scene *terrainSceneCache, cell int) terrainAnnotations {
+	if cache.tokens != tok || cache.revision != s.dataRevision || cache.width != scene.Width || cache.text.Cell != cell {
+		cache.tokens, cache.revision, cache.width = tok, s.dataRevision, scene.Width
+		cache.text, cache.metrics = measureTerrainAnnotations(tok, s, o, scene.Width, cell)
+	}
+	a := cache.text
+	layout := terraincore.LayoutAnnotations(scene.Projection, &scene.heights, cache.metrics, cell)
+	return placeAnnotations(a, layout)
+}
+
+func measureTerrainAnnotations(tok *theme.Tokens, s *ActivityTerrainState, o ActivityTerrainOptions, width float32, cell int) (terrainAnnotations, terraincore.AnnotationMetrics) {
 	a := terrainAnnotations{Cell: cell}
 	measure := func(text string, weight int, width float32) (float32, float32) {
-		return c.MeasureText(width, ui.Span{Text: text, Font: tok.Typography.UIFont, Size: tok.Typography.Caption, Weight: weight})
+		l := ui.ShapeText(text, style.Of(style.Font(tok.Typography.UIFont), style.FontSize(tok.Typography.Caption), style.FontWeight(style.Weight(weight))), width)
+		return l.Width, l.Height
 	}
 	var metrics terraincore.AnnotationMetrics
 	if cell >= 0 {
@@ -46,7 +67,7 @@ func layoutTerrainAnnotations(c *ui.Context, s *ActivityTerrainState, o Activity
 		metrics.Hour = terraincore.Size{W: max(56, float32(math.Ceil(float64(hw)))+18), H: float32(math.Ceil(float64(hh))) + 6}
 		a.label = terrainHourLabel(s, cell, o)
 		w, _ := measure(a.label, 500, 0)
-		w = min(max(1, scene.Projection.Width-16), min(240, max(80, float32(math.Ceil(float64(w)))+22)))
+		w = min(max(1, width-16), min(240, max(80, float32(math.Ceil(float64(w)))+22)))
 		_, h := measure(a.label, 500, max(1, w-22))
 		_, line := measure("M", 500, 0)
 		metrics.Readout = terraincore.Size{W: w, H: min(h, 2*line) + 16}
@@ -68,12 +89,15 @@ func layoutTerrainAnnotations(c *ui.Context, s *ActivityTerrainState, o Activity
 		if cell >= 0 && hour == cell%24 {
 			continue
 		}
-		label := terrainHourTick(hour, scene.Projection.Width)
+		label := terrainHourTick(hour, width)
 		a.Hours[i].Text = label
 		w, h := measure(label, 400, 0)
 		metrics.Hours[i] = terraincore.Size{W: w, H: h}
 	}
-	layout := terraincore.LayoutAnnotations(scene.Projection, &scene.heights, metrics, cell)
+	return a, metrics
+}
+
+func placeAnnotations(a terrainAnnotations, layout terraincore.AnnotationLayout) terrainAnnotations {
 	a.Day, a.Hour, a.Readout = ui.Rect(layout.Day), ui.Rect(layout.Hour), ui.Rect(layout.Readout)
 	for i, box := range layout.Days {
 		a.Days[i].Box = ui.Rect(box)

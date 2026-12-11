@@ -10,7 +10,9 @@ import (
 	"unsafe"
 	"weak"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -28,8 +30,8 @@ func TestBarChartDetachedAtomicSnapshotsAndRankIdentity(t *testing.T) {
 	data.Categories[0].ID = "changed"
 	data.Series[0].Values[0] = 999
 	data.Targets[0].Value = 999
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &s, chart.BarChartOptions{Label: "Usage plot", ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{Label: "Usage plot", ReduceMotion: true})
 	}, 640, 450)
 	if s.SelectedID() != "a" || !hasReadoutPair(tt, "Usage", "10") || !hasReadoutPair(tt, "Goal", "12") {
 		t.Fatal("snapshot aliases host data", tt.Texts())
@@ -60,25 +62,25 @@ func TestBarChartNativeHorizontalKeysAndStatusFocus(t *testing.T) {
 	if err := s.Replace(barData()); err != nil {
 		t.Fatal(err)
 	}
-	loading := false
-	failure := ""
-	disabled := false
+	loading := ui.NewSignal(false)
+	failure := ui.NewSignal("")
+	disabled := ui.NewSignal(false)
 	activated := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &s, chart.BarChartOptions{Label: "Ranking", Horizontal: true, ReduceMotion: true, Loading: loading, Error: failure, Disabled: disabled, OnActivate: func(id string) { activated = id }})
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{Label: "Ranking", Horizontal: true, ReduceMotion: true, LoadingFunc: loading.Get, ErrorFunc: failure.Get, DisabledFunc: disabled.Get, OnActivate: func(id string) { activated = id }})
 	}, 640, 450)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Ranking")
 	if !ok {
 		t.Fatal("native plot missing")
 	}
 	r := plot.Bounds
-	tt.ClickAt(r.X+r.W*.6, r.Y+8)
+	tt.ClickAt(ui.Point{X: r.X + r.W*.6, Y: r.Y + 8})
 	tt.Key(0, ui.KeyEnd)
 	if s.SelectedID() != "c" || !hasReadoutPair(tt, "Usage", "缺测") {
 		t.Fatal("End did not read missing last category", s.SelectedID(), tt.Texts())
 	}
-	loading = true
-	failure = "Refresh failed"
+	loading.Set(true)
+	failure.Set("Refresh failed")
 	tt.Frame()
 	tt.Key(0, ui.KeyUp)
 	if s.SelectedID() != "b" || !hasReadoutPair(tt, "Usage", "0") {
@@ -92,7 +94,7 @@ func TestBarChartNativeHorizontalKeysAndStatusFocus(t *testing.T) {
 	if s.SelectedID() != "" {
 		t.Fatal("Escape did not clear")
 	}
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
 	tt.Key(0, ui.KeyHome)
 	if s.SelectedID() != "" {
@@ -111,9 +113,9 @@ func TestBarChartCategoryTicksFollowOrientationAndSnapshot(t *testing.T) {
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	horizontal := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &s, chart.BarChartOptions{Horizontal: horizontal, ReduceMotion: true})
+	horizontal := ui.NewSignal(false)
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{HorizontalFunc: horizontal.Get, ReduceMotion: true})
 	}, 800, 400)
 	check := func(label string, visible bool) {
 		t.Helper()
@@ -126,12 +128,12 @@ func TestBarChartCategoryTicksFollowOrientationAndSnapshot(t *testing.T) {
 	check("Category 6", true)
 
 	// Narrow vertical layout reduces bottom tick density automatically to prevent overlap.
-	tt.SetSize(240, 400)
+	tt.Resize(float32(240), float32(400))
 	tt.Frame()
 	check("Category 1", true)
 	check("Category 2", false)
 
-	horizontal = true
+	horizontal.Set(true)
 	tt.Frame()
 	check("Category 2", true)
 	data.Categories[0].Label = "New first category"
@@ -143,11 +145,11 @@ func TestBarChartCategoryTicksFollowOrientationAndSnapshot(t *testing.T) {
 	check("New first category", true)
 	check("Category 2", true)
 
-	horizontal = false
+	horizontal.Set(false)
 	tt.Frame()
 	check("New first category", true)
 	check("Category 2", false)
-	tt.SetSize(800, 400)
+	tt.Resize(float32(800), float32(400))
 	tt.Frame()
 	check("Category 2", true)
 	check("Category 6", true)
@@ -165,8 +167,8 @@ func TestBarChartWideWeekdaysAndCompactDecimalTicks(t *testing.T) {
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &s, chart.BarChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{
 			Label:        "Weekly usage",
 			Range:        &chart.LineChartRange{Min: 0, Max: 2},
 			HideLegend:   true,
@@ -193,7 +195,7 @@ func TestBarChartWideWeekdaysAndCompactDecimalTicks(t *testing.T) {
 	}
 
 	// Narrow viewport automatically reduces category label density.
-	tt.SetSize(180, 400)
+	tt.Resize(float32(180), float32(400))
 	tt.Frame()
 	shown := 0
 	for _, day := range days {
@@ -232,21 +234,21 @@ func TestBarChartDisabledAndHorizontalWidthAdaptation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	colW := float32(220)
-	disabled := true
-	horizontal := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(colW).Children(func() {
-			chart.BarChart(c, &s, chart.BarChartOptions{
-				Horizontal:   horizontal,
-				Disabled:     disabled,
-				HideLegend:   true,
-				ReduceMotion: true,
+	colW := ui.NewSignal(float32(220))
+	disabled := ui.NewSignal(true)
+	horizontal := ui.NewSignal(false)
+	tt := newPlotTester(t, func() {
+		ui.Column().Style(style.Width(colW)).Children(func() {
+			chart.BarChart(&s, chart.BarChartOptions{
+				HorizontalFunc: horizontal.Get,
+				DisabledFunc:   disabled.Get,
+				HideLegend:     true,
+				ReduceMotion:   true,
 			})
 		})
 	}, 800, 420)
 	tt.Frame()
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("disabled narrow bar chart did not settle")
 	}
 	if _, ok := tt.Find("Category 2"); ok {
@@ -254,21 +256,21 @@ func TestBarChartDisabledAndHorizontalWidthAdaptation(t *testing.T) {
 	}
 
 	// Expanding while disabled restores full category labels cleanly.
-	colW = 760
+	colW.Set(760)
 	tt.Frame()
 	tt.Frame()
-	if _, ok := tt.Find("Category 2"); !ok || tt.FramePending() {
-		t.Fatalf("disabled wide vertical bar chart did not restore ticks or settle: pending=%v texts=%v", tt.FramePending(), tt.Texts())
+	if _, ok := tt.Find("Category 2"); !ok || pending(tt) {
+		t.Fatalf("disabled wide vertical bar chart did not restore ticks or settle: pending=%v texts=%v", pending(tt), tt.Texts())
 	}
 
 	// Switching from wide vertical to narrow horizontal observes horizontal plot width
 	// (accounting for the left category rail) instead of reusing vertical's plotW.
-	disabled = false
-	horizontal = true
-	colW = 240
+	disabled.Set(false)
+	horizontal.Set(true)
+	colW.Set(240)
 	tt.Frame()
 	tt.Frame()
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("narrow horizontal bar chart did not settle")
 	}
 	// Verify bottom numeric ticks stay non-overlapping inside the narrow horizontal plot.
@@ -294,8 +296,8 @@ func TestBarChartNormalizedMissingAndLegend(t *testing.T) {
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &s, chart.BarChartOptions{Label: "Shares", Mode: chart.BarNormalized, ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{Label: "Shares", Mode: chart.BarNormalized, ReduceMotion: true})
 	}, 640, 450)
 	for range 3 {
 		tt.Key(0, ui.KeyTab)
@@ -324,11 +326,11 @@ func TestBarChartTransitionsSettleAndActivationCanReplaceData(t *testing.T) {
 		t.Fatal(err)
 	}
 	builds := 0
-	reduced := false
+	reduced := ui.NewSignal(false)
 	activated := ""
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newPlotTester(t, func() {
 		builds++
-		chart.BarChart(c, &s, chart.BarChartOptions{ReduceMotion: reduced, OnActivate: func(id string) {
+		chart.BarChart(&s, chart.BarChartOptions{ReduceMotionFunc: reduced.Get, OnActivate: func(id string) {
 			activated = id
 			if err := s.Replace(chart.BarChartSnapshot{}); err != nil {
 				t.Fatal(err)
@@ -338,7 +340,7 @@ func TestBarChartTransitionsSettleAndActivationCanReplaceData(t *testing.T) {
 	tt.Advance(time.Second)
 	before := builds
 	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
+	if builds != before || pending(tt) {
 		t.Fatal("idle chart keeps rebuilding")
 	}
 	data := barData()
@@ -348,10 +350,10 @@ func TestBarChartTransitionsSettleAndActivationCanReplaceData(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Advance(70 * time.Millisecond)
-	reduced = true
+	reduced.Set(true)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("reduced transition did not settle")
 	}
 	tt.Key(0, ui.KeyTab)
@@ -383,7 +385,7 @@ func TestBarChartReducedMotionSnapsBarsAndTargets(t *testing.T) {
 			{"target", "Goal: 12", "Goal: 30", func(data *chart.BarChartSnapshot, palette *ui.Theme) {
 				data.Targets[0].Value = 30
 				// Native transitions can still animate colors under the system preference.
-				palette.Warning = ui.RGB(255, 0, 255)
+				palette.Warning = style.RGB(255, 0, 255)
 			}},
 		} {
 			t.Run(mode.name+"/"+mark.name, func(t *testing.T) {
@@ -393,14 +395,17 @@ func TestBarChartReducedMotionSnapsBarsAndTargets(t *testing.T) {
 					t.Fatal(err)
 				}
 				palette := ui.LightTheme()
-				tt := ui.NewTesterWith(func(c *ui.Context) {
+				tt := testkit.New(t, func() {
+					c := ui.Current()
 					c.SetTheme(palette)
-					chart.BarChart(c, &state, chart.BarChartOptions{
+					chart.BarChart(&state, chart.BarChartOptions{
 						HideLegend: true, ReduceMotion: mode.option,
 						Range:         &chart.LineChartRange{Min: -50, Max: 50},
-						NegativeColor: ui.RGB(255, 0, 255),
+						NegativeColor: style.RGB(255, 0, 255),
 					})
-				}, 640, 450, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.preference}})
+				}, testkit.WithSize(640, 450), testkit.WithoutTheme(), testkit.WithReduceMotion(mode.preference)).Tester
+				tt.Frame()
+				tt.Frame()
 				before, ok := tt.Find(mark.before)
 				if !ok || before.H <= 0 {
 					t.Fatalf("initial %s mark missing: %v", mark.name, before)
@@ -411,7 +416,7 @@ func TestBarChartReducedMotionSnapsBarsAndTargets(t *testing.T) {
 				}
 				tt.Frame()
 				snap := mode.option || mode.preference
-				if pending, want := tt.FramePending(), !snap; pending != want {
+				if pending, want := pending(tt), !snap; pending != want {
 					t.Errorf("pending animation frame = %v, want %v", pending, want)
 				}
 				after, ok := tt.Find(mark.after)
@@ -445,14 +450,14 @@ func TestBarChartNegativeReadoutSwatchMatchesNegativeColor(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	negColor := ui.RGB(232, 108, 146)
+	negColor := style.RGB(232, 108, 146)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	tok := app.Tokens()
 	posColor := tok.Chart.Series[0]
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			chart.BarChart(c, &state, chart.BarChartOptions{
+	tt := newPlotTester(t, func() {
+		theme.AdoptAppearance(app)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() {
+			chart.BarChart(&state, chart.BarChartOptions{
 				Label:         "Daily Delta",
 				NegativeColor: negColor,
 				ReduceMotion:  true,
@@ -461,13 +466,13 @@ func TestBarChartNegativeReadoutSwatchMatchesNegativeColor(t *testing.T) {
 	}, 640, 360)
 	tt.Frame()
 
-	colorMatches := func(a, b ui.Color) bool {
+	colorMatches := func(a, b style.Color) bool {
 		dr := int(a.R) - int(b.R)
 		dg := int(a.G) - int(b.G)
 		db := int(a.B) - int(b.B)
 		return dr >= -12 && dr <= 12 && dg >= -12 && dg <= 12 && db >= -12 && db <= 12
 	}
-	hasSwatchColor := func(want ui.Color) bool {
+	hasSwatchColor := func(want style.Color) bool {
 		// Locate the readout value text and scan the swatch area immediately to the left of the series label on the same row.
 		labelBox, ok := tt.Find("-9")
 		if !ok {
@@ -485,7 +490,7 @@ func TestBarChartNegativeReadoutSwatchMatchesNegativeColor(t *testing.T) {
 		for y := y0; y < y1; y++ {
 			for x := x0; x < x1; x++ {
 				px := img.RGBAAt(x, y)
-				if colorMatches(ui.RGB(px.R, px.G, px.B), want) {
+				if colorMatches(style.RGB(px.R, px.G, px.B), want) {
 					return true
 				}
 			}
@@ -498,7 +503,7 @@ func TestBarChartNegativeReadoutSwatchMatchesNegativeColor(t *testing.T) {
 	if !ok {
 		t.Fatal("missing negative bar mark")
 	}
-	tt.Move(negBar.X+negBar.W/2, negBar.Y+negBar.H/2)
+	tt.MoveTo(ui.Point{X: negBar.X + negBar.W/2, Y: negBar.Y + negBar.H/2})
 	tt.Frame()
 	if !hasSwatchColor(negColor) {
 		t.Fatalf("negative bar readout swatch did not use NegativeColor %v", negColor)
@@ -512,7 +517,7 @@ func TestBarChartNegativeReadoutSwatchMatchesNegativeColor(t *testing.T) {
 	if !ok {
 		t.Fatal("missing positive bar mark")
 	}
-	tt.Move(posBar.X+posBar.W/2, posBar.Y+posBar.H/2)
+	tt.MoveTo(ui.Point{X: posBar.X + posBar.W/2, Y: posBar.Y + posBar.H/2})
 	tt.Frame()
 	if !hasSwatchColor(posColor) {
 		t.Fatalf("positive bar readout swatch did not use positive series color %v", posColor)
@@ -543,7 +548,7 @@ func benchmarkBarChart(b *testing.B, mode chart.BarChartMode) {
 	if err := s.Replace(data); err != nil {
 		b.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { chart.BarChart(c, &s, chart.BarChartOptions{Mode: mode, ReduceMotion: true}) }, 800, 400)
+	tt := newPlotTester(b, func() { chart.BarChart(&s, chart.BarChartOptions{Mode: mode, ReduceMotion: true}) }, 800, 400)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
@@ -603,8 +608,8 @@ func TestBarChartLazyCacheSparseHiddenCustomFormatAndClear(t *testing.T) {
 				return fmt.Sprintf("custom=%.0f", v)
 			},
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			chart.BarChart(c, &s, opts)
+		tt := newPlotTester(t, func() {
+			chart.BarChart(&s, opts)
 		}, 720, 360)
 		tt.Frame()
 
@@ -649,8 +654,8 @@ func TestBarChartLazyCacheSparseHiddenCustomFormatAndClear(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			chart.BarChart(c, &s, chart.BarChartOptions{Mode: chart.BarStacked, ReduceMotion: true})
+		tt := newPlotTester(t, func() {
+			chart.BarChart(&s, chart.BarChartOptions{Mode: chart.BarStacked, ReduceMotion: true})
 		}, 600, 320)
 		tt.Frame()
 

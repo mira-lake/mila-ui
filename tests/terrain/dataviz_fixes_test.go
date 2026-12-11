@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -12,8 +13,8 @@ import (
 
 func TestActivityTerrainUsesSharedSegmentedControl(t *testing.T) {
 	s := terrainFixture(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{
+	tt := newPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{
 			Label:        "Activity",
 			Unit:         "sessions",
 			ReduceMotion: true,
@@ -64,8 +65,8 @@ func TestActivityTerrainWeekdayBadgeDoesNotTruncateAndFocusStaysClear(t *testing
 	if err := s.Replace(days, hours); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, &s, terrain.ActivityTerrainOptions{
+	tt := newPlotTester(t, func() {
+		terrain.ActivityTerrain(&s, terrain.ActivityTerrainOptions{
 			Label:        "Activity",
 			Unit:         "次",
 			Height:       320,
@@ -135,10 +136,10 @@ func TestActivityTerrainDarkAndOLEDLevel0LegendSwatchHasBorder(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
 			tok := app.Tokens()
 			s := terrainFixture(t)
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
-					terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{
+			tt := newPlotTester(t, func() {
+				theme.AdoptAppearance(app)
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas), style.Padding(16)).Children(func() {
+					terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{
 						Label:        "Activity",
 						Height:       260,
 						ReduceMotion: true,
@@ -165,7 +166,7 @@ func TestActivityTerrainDarkAndOLEDLevel0LegendSwatchHasBorder(t *testing.T) {
 			for y := y0; y <= y1; y++ {
 				for x := x0; x <= x1; x++ {
 					px := img.RGBAAt(x, y)
-					c := ui.RGB(px.R, px.G, px.B)
+					c := style.RGB(px.R, px.G, px.B)
 					if c != canvas && c != bg && theme.RelativeLuminance(c) > theme.RelativeLuminance(bg)+0.015 {
 						distinctPixels++
 					}

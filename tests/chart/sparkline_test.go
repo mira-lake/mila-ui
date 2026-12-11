@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -58,9 +59,10 @@ func TestSparklineSnapshotsAreDetachedAndAtomic(t *testing.T) {
 		}
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newPlotTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		chart.Sparkline(c, &s, chart.SparklineOptions{
+		chart.Sparkline(&s, chart.SparklineOptions{
 			Label:        "Throughput",
 			Unit:         "tok/s",
 			ShowValue:    true,
@@ -86,9 +88,10 @@ func TestSparklineSnapshotsAreDetachedAndAtomic(t *testing.T) {
 	if err := s.Replace(chart.SparklineSnapshot{}); err != nil || s.SelectedID() != "" {
 		t.Fatal("empty snapshot did not clear state")
 	}
-	emptyTT := ui.NewTester(func(c *ui.Context) {
+	emptyTT := newPlotTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		chart.Sparkline(c, &s, chart.SparklineOptions{
+		chart.Sparkline(&s, chart.SparklineOptions{
 			Label:        "Throughput",
 			Change:       "+18.4%",
 			Unit:         "tok/s",
@@ -127,12 +130,13 @@ func TestSparklineDataBoundariesAndSinglePointNoFakeTrend(t *testing.T) {
 			}
 			opts := tc.opts
 			opts.ReduceMotion = true
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newPlotTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(theme.Theme(true))
-				chart.Sparkline(c, &s, opts)
-			}, tc.w, tc.h)
+				chart.Sparkline(&s, opts)
+			}, float32(tc.w), float32(tc.h))
 			_ = tt.Image()
-			if tt.FramePending() {
+			if pending(tt) {
 				t.Fatal("settled boundary case left pending animation frame")
 			}
 		})
@@ -145,14 +149,14 @@ func TestSparklineDataBoundariesAndSinglePointNoFakeTrend(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	accent := ui.Hex("#3b82f6")
-	bg := ui.Hex("#111318")
-	tt := ui.NewTester(func(c *ui.Context) {
+	accent := style.Hex("#3b82f6")
+	bg := style.Hex("#111318")
+	tt := newPlotTester(t, func() {
 		th := theme.Theme(true)
 		th.Background = bg
-		c.SetTheme(th)
-		ui.Box(c).Fill().Background(bg).Children(func() {
-			chart.Sparkline(c, &single, chart.SparklineOptions{
+		ui.Current().SetTheme(th)
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(bg)).Children(func() {
+			chart.Sparkline(&single, chart.SparklineOptions{
 				Inline:       true,
 				Static:       true,
 				ReduceMotion: true,
@@ -181,7 +185,7 @@ func TestSparklineDataBoundariesAndSinglePointNoFakeTrend(t *testing.T) {
 	}
 }
 
-func colorDiff(c color.RGBA, target ui.Color) int {
+func colorDiff(c color.RGBA, target style.Color) int {
 	abs := func(v int) int {
 		if v < 0 {
 			return -v
@@ -197,10 +201,11 @@ func TestSparklinePointerTouchKeyboardBlurAndActivation(t *testing.T) {
 		t.Fatal(err)
 	}
 	var inspected, activated []string
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newPlotTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(16).Gap(12).Children(func() {
-			chart.Sparkline(c, &s, chart.SparklineOptions{
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16), style.Gap(12)).Children(func() {
+			chart.Sparkline(&s, chart.SparklineOptions{
 				Label:        "Generation speed",
 				Change:       "+12%",
 				Unit:         "tok/s",
@@ -211,7 +216,7 @@ func TestSparklinePointerTouchKeyboardBlurAndActivation(t *testing.T) {
 				OnInspect:    func(id string) { inspected = append(inspected, id) },
 				OnActivate:   func(id string) { activated = append(activated, id) },
 			})
-			ui.Button(c, "Next control")
+			ui.Button("Next control")
 		})
 	}, 360, 200)
 
@@ -226,19 +231,19 @@ func TestSparklinePointerTouchKeyboardBlurAndActivation(t *testing.T) {
 	r := plot.Bounds
 
 	// Hover near left edge -> inspects p0 (true zero, never missing) synchronously.
-	tt.Move(r.X+4, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + 4, Y: r.Y + r.H/2})
 	if s.SelectedID() != "p0" || !tt.HasText("0 tok/s") || !tt.HasText("10:00") || len(activated) != 0 {
 		t.Fatalf("hover p0 failed: id=%q texts=%v", s.SelectedID(), tt.Texts())
 	}
 
 	// Hover second slot -> inspects p1 (missing NaN, never zero).
-	tt.Move(r.X+r.W*0.36, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W*0.36, Y: r.Y + r.H/2})
 	if s.SelectedID() != "p1" || (!tt.HasText("缺测") && !tt.HasText("Missing")) || !tt.HasText("10:05") {
 		t.Fatalf("hover missing sample p1 failed: id=%q texts=%v", s.SelectedID(), tt.Texts())
 	}
 
 	// Mouse leave returns to current value and clears inspection.
-	tt.Move(4, 4)
+	tt.MoveTo(ui.Point{X: 4, Y: 4})
 	if s.SelectedID() != "" || !tt.HasText("54 tok/s") || !tt.HasText("+12%") {
 		t.Fatalf("mouse leave did not restore resting headline: id=%q texts=%v", s.SelectedID(), tt.Texts())
 	}
@@ -279,7 +284,7 @@ func TestSparklinePointerTouchKeyboardBlurAndActivation(t *testing.T) {
 
 	// Touch press/drag scrubs; CancelPress (scroll takeover) clears without activating.
 	tt.UsePointer(ui.PointerTouch, 0.5)
-	tt.Press(r.X+r.W*0.68, r.Y+r.H/2)
+	tt.Press(ui.Point{X: r.X + r.W*0.68, Y: r.Y + r.H/2}, 0)
 	if s.SelectedID() != "p2" {
 		t.Fatalf("touch press expected p2, got %q", s.SelectedID())
 	}
@@ -289,8 +294,8 @@ func TestSparklinePointerTouchKeyboardBlurAndActivation(t *testing.T) {
 	}
 
 	// Clean touch tap fires OnActivate and returns readout to resting current value.
-	tt.Press(r.X+r.W*0.95, r.Y+r.H/2)
-	tt.Release(r.X+r.W*0.95, r.Y+r.H/2)
+	tt.Press(ui.Point{X: r.X + r.W*0.95, Y: r.Y + r.H/2}, 0)
+	tt.Release(ui.Point{X: r.X + r.W*0.95, Y: r.Y + r.H/2})
 	if s.SelectedID() != "" || len(activated) != 2 || activated[1] != "p3" {
 		t.Fatalf("touch tap activation mismatch: selected=%q activated=%v", s.SelectedID(), activated)
 	}
@@ -307,12 +312,13 @@ func TestSparklineVerticalScrollAndDenseStaticTableCost(t *testing.T) {
 	}
 
 	// 1a. Pure Static sparkline rows ignore pointer scrubbing and start zero hover animations.
-	pureStaticTester := ui.NewTester(func(c *ui.Context) {
+	pureStaticTester := newPlotTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Gap(4).Padding(8).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(4), style.Padding(8)).Children(func() {
 			for i := range 12 {
-				c.Key(fmt.Sprintf("static-only-%d", i))
-				chart.Sparkline(c, &states[i], chart.SparklineOptions{
+
+				chart.Sparkline(&states[i], chart.SparklineOptions{
 					Label:     fmt.Sprintf("Static %02d", i),
 					Inline:    true,
 					Static:    true,
@@ -323,25 +329,26 @@ func TestSparklineVerticalScrollAndDenseStaticTableCost(t *testing.T) {
 		})
 	}, 360, 360)
 	pureStaticTester.Advance(time.Second)
-	pureStaticTester.Move(30, 20)
-	pureStaticTester.Move(60, 56)
-	pureStaticTester.Move(90, 92)
+	pureStaticTester.MoveTo(ui.Point{X: 30, Y: 20})
+	pureStaticTester.MoveTo(ui.Point{X: 60, Y: 56})
+	pureStaticTester.MoveTo(ui.Point{X: 90, Y: 92})
 	for i := range 12 {
 		if states[i].SelectedID() != "" {
 			t.Fatalf("Static sparkline %d accepted hover inspection: %q", i, states[i].SelectedID())
 		}
 	}
-	if pureStaticTester.FramePending() {
+	if pending(pureStaticTester) {
 		t.Fatal("hovering Static sparklines requested animation frames")
 	}
 
 	// 1b. Tab skips all Static sparklines and lands directly on the next real control.
-	tabTester := ui.NewTester(func(c *ui.Context) {
+	tabTester := newPlotTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Gap(4).Padding(8).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(4), style.Padding(8)).Children(func() {
 			for i := range 8 {
-				c.Key(fmt.Sprintf("static-row-%d", i))
-				chart.Sparkline(c, &states[i], chart.SparklineOptions{
+
+				chart.Sparkline(&states[i], chart.SparklineOptions{
 					Label:        fmt.Sprintf("Static %02d", i),
 					Inline:       true,
 					Static:       true,
@@ -350,7 +357,7 @@ func TestSparklineVerticalScrollAndDenseStaticTableCost(t *testing.T) {
 					ReduceMotion: true,
 				})
 			}
-			ui.Button(c, "Footer action")
+			ui.Button("Footer action")
 		})
 	}, 360, 320)
 	tabTester.Key(0, ui.KeyTab)
@@ -359,15 +366,16 @@ func TestSparklineVerticalScrollAndDenseStaticTableCost(t *testing.T) {
 	}
 
 	// 2. Inside a scrollable container, both interactive and static sparklines pass vertical wheel scroll through cleanly.
-	var scroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
+	scroll := ui.NewScrollState()
+	tt := newPlotTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Scroll(c).TrackScroll(&scroll).Fill().Gap(6).Padding(8).Children(func() {
+		ui.ScrollView().TrackScroll(scroll).Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6), style.Padding(8)).Children(func() {
 			for i := range rowCount {
-				c.Key(fmt.Sprintf("row-%d", i))
-				ui.Row(c).FillWidth().Height(32).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, fmt.Sprintf("Metric %02d", i))
-					chart.Sparkline(c, &states[i], chart.SparklineOptions{
+
+				ui.Row().Style(style.Width(style.Fill), style.Height(32), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
+					ui.Textf("Metric %02d", i)
+					chart.Sparkline(&states[i], chart.SparklineOptions{
 						Label:        fmt.Sprintf("Row %02d", i),
 						Inline:       true,
 						Static:       i%2 == 0,
@@ -380,17 +388,17 @@ func TestSparklineVerticalScrollAndDenseStaticTableCost(t *testing.T) {
 		})
 	}, 360, 220)
 
-	scroll.Y = 0
+	scroll.ScrollTo(0, 0)
 	tt.Frame()
-	tt.Scroll(280, 80, 0, 120)
-	if scroll.Y <= 0 {
-		t.Fatalf("sparkline hijacked vertical touchpad scroll: scroll.Y=%v", scroll.Y)
+	tt.Scroll(ui.Point{X: 280, Y: 80}, 0, 120)
+	if scroll.Y() <= 0 {
+		t.Fatalf("sparkline hijacked vertical touchpad scroll: scroll.Y()=%v", scroll.Y())
 	}
-	prevY := scroll.Y
-	tt.Wheel(280, 110, 0, 120)
+	prevY := scroll.Y()
+	tt.Wheel(ui.Point{X: 280, Y: 110}, 0, 120, false, 0)
 	tt.Advance(300 * time.Millisecond)
-	if scroll.Y <= prevY {
-		t.Fatalf("sparkline hijacked vertical wheel scroll: prev=%v cur=%v", prevY, scroll.Y)
+	if scroll.Y() <= prevY {
+		t.Fatalf("sparkline hijacked vertical wheel scroll: prev=%v cur=%v", prevY, scroll.Y())
 	}
 }
 
@@ -410,35 +418,35 @@ func TestSparklineRapidUpdatesMotionContinuityAndIdle(t *testing.T) {
 	}
 
 	builds := 0
-	reduced := false
-	bg := ui.Hex("#101216")
-	ink := ui.Hex("#22c55e")
-	tt := ui.NewTester(func(c *ui.Context) {
+	reduced := ui.NewSignal(false)
+	bg := style.Hex("#101216")
+	ink := style.Hex("#22c55e")
+	tt := newPlotTester(t, func() {
 		builds++
 		th := theme.Theme(true)
 		th.Background = bg
-		c.SetTheme(th)
-		ui.Box(c).Fill().Background(bg).Children(func() {
-			chart.Sparkline(c, &s, chart.SparklineOptions{
-				Inline:       true,
-				Static:       true,
-				Width:        200,
-				Height:       80,
-				Color:        ink,
-				Range:        &chart.LineChartRange{Min: 0, Max: 100},
-				ReduceMotion: reduced,
+		ui.Current().SetTheme(th)
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(bg)).Children(func() {
+			chart.Sparkline(&s, chart.SparklineOptions{
+				Inline:           true,
+				Static:           true,
+				Width:            200,
+				Height:           80,
+				Color:            ink,
+				Range:            &chart.LineChartRange{Min: 0, Max: 100},
+				ReduceMotionFunc: reduced.Get,
 			})
 		})
 	}, 200, 80)
 
 	// Settle initial entrance completely.
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("sparkline failed to settle after entrance")
 	}
 	beforeIdle := builds
 	tt.Advance(2 * time.Second)
-	if builds != beforeIdle || tt.FramePending() {
+	if builds != beforeIdle || pending(tt) {
 		t.Fatal("idle sparkline kept rebuilding or requesting frames")
 	}
 
@@ -505,9 +513,9 @@ func TestSparklineRapidUpdatesMotionContinuityAndIdle(t *testing.T) {
 	}
 
 	// ReduceMotion settles immediately without lingering frames.
-	reduced = true
+	reduced.Set(true)
 	tt.Frame()
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("ReduceMotion left pending animation frame")
 	}
 }
@@ -525,13 +533,14 @@ func TestSparklineBareSiblingIdentityAndNilStateIsolation(t *testing.T) {
 		}
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newPlotTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Gap(6).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6)).Children(func() {
 			// Two bare inline static sparklines under one parent.
 			for i := range states {
-				c.Key(i)
-				chart.Sparkline(c, &states[i], chart.SparklineOptions{
+
+				chart.Sparkline(&states[i], chart.SparklineOptions{
 					Inline:       true,
 					Static:       true,
 					ReduceMotion: true,
@@ -539,8 +548,8 @@ func TestSparklineBareSiblingIdentityAndNilStateIsolation(t *testing.T) {
 			}
 			// Two bare interactive block sparklines (no header) under the same parent.
 			for i := range states {
-				c.Key(fmt.Sprintf("bare-block-%d", i))
-				chart.Sparkline(c, &states[i], chart.SparklineOptions{
+
+				chart.Sparkline(&states[i], chart.SparklineOptions{
 					Label:        "",
 					Width:        160,
 					Height:       32,
@@ -548,9 +557,9 @@ func TestSparklineBareSiblingIdentityAndNilStateIsolation(t *testing.T) {
 				})
 			}
 			// Two nil-state sparklines under the same parent.
-			for i := range 2 {
-				c.Key(fmt.Sprintf("nil-%d", i))
-				chart.Sparkline(c, nil, chart.SparklineOptions{
+			for range 2 {
+
+				chart.Sparkline(nil, chart.SparklineOptions{
 					Inline:       true,
 					ReduceMotion: true,
 				})
@@ -559,7 +568,7 @@ func TestSparklineBareSiblingIdentityAndNilStateIsolation(t *testing.T) {
 	}, 240, 220)
 
 	// Hovering the first interactive bare block must not select the second state.
-	tt.Move(20, 74)
+	tt.MoveTo(ui.Point{X: 20, Y: 74})
 	if states[0].SelectedID() == "" || states[1].SelectedID() != "" {
 		t.Fatalf("bare sibling sparklines shared state: s0=%q s1=%q", states[0].SelectedID(), states[1].SelectedID())
 	}
@@ -576,18 +585,20 @@ func TestSparklineModeSwitchClearsInspectionAndMatchesAccessibility(t *testing.T
 		t.Fatal(err)
 	}
 
-	staticMode := false
-	disabledMode := false
+	staticMode := ui.NewSignal(false)
+	disabledMode := ui.NewSignal(false)
 	var events []string
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newPlotTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		chart.Sparkline(c, &s, chart.SparklineOptions{
-			Label:        "metric",
-			Static:       staticMode,
-			Disabled:     disabledMode,
-			ShowValue:    true,
-			ReduceMotion: true,
-			OnInspect:    func(id string) { events = append(events, id) },
+		ui.DynamicOn(staticMode.Get, func(static bool) {
+			chart.Sparkline(&s, chart.SparklineOptions{
+				Label: "metric", Static: static,
+				DisabledFunc: disabledMode.Get,
+				ShowValue:    true,
+				ReduceMotion: true,
+				OnInspect:    func(id string) { events = append(events, id) },
+			})
 		})
 	}, 300, 100)
 
@@ -598,7 +609,7 @@ func TestSparklineModeSwitchClearsInspectionAndMatchesAccessibility(t *testing.T
 	}
 
 	// Switching to Static clears active inspection and aligns visual text with RoleImage summary.
-	staticMode = true
+	staticMode.Set(true)
 	tt.Frame()
 	imgNode, ok := tt.AccessByRole(ui.RoleImage, "metric: 20")
 	if !ok || s.SelectedID() != "" || tt.HasText("old") || !tt.HasText("20") {
@@ -609,7 +620,7 @@ func TestSparklineModeSwitchClearsInspectionAndMatchesAccessibility(t *testing.T
 	}
 
 	// Returning to interactive mode works cleanly, and switching Disabled also clears inspection.
-	staticMode = false
+	staticMode.Set(false)
 	tt.Frame()
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyHome)
@@ -617,7 +628,7 @@ func TestSparklineModeSwitchClearsInspectionAndMatchesAccessibility(t *testing.T
 		t.Fatalf("failed to re-inspect after leaving Static: %q", s.SelectedID())
 	}
 
-	disabledMode = true
+	disabledMode.Set(true)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleImage, "metric: 20"); !ok || s.SelectedID() != "" || tt.HasText("old") {
 		t.Fatalf("Disabled switch left stale inspection: selected=%q texts=%v", s.SelectedID(), tt.Texts())
@@ -632,9 +643,10 @@ func TestSparklineHeaderAccessibilityOrderMatchesVisualOrder(t *testing.T) {
 	if err := s.Replace(sparklineSample()); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newPlotTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		chart.Sparkline(c, &s, chart.SparklineOptions{
+		chart.Sparkline(&s, chart.SparklineOptions{
 			Label:        "Throughput",
 			Unit:         "tok/s",
 			ShowValue:    true,
@@ -642,7 +654,7 @@ func TestSparklineHeaderAccessibilityOrderMatchesVisualOrder(t *testing.T) {
 		})
 	}, 300, 110)
 
-	first, okFirst := tt.Access("Throughput")
+	first, okFirst := tt.AccessNamed("Throughput")
 	plot, okPlot := tt.AccessByRole(ui.RoleGroup, "Throughput")
 	if !okFirst || !okPlot {
 		t.Fatalf("missing accessibility nodes: first=%t plot=%t", okFirst, okPlot)
@@ -656,7 +668,7 @@ func TestSparklineHeaderAccessibilityOrderMatchesVisualOrder(t *testing.T) {
 	}
 
 	// Pointer scrub still updates the header on the exact same frame.
-	tt.Move(plot.Bounds.X+4, plot.Bounds.Y+plot.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: plot.Bounds.X + 4, Y: plot.Bounds.Y + plot.Bounds.H/2})
 	if !tt.HasText("0 tok/s") || !tt.HasText("10:00") {
 		t.Fatalf("header failed same-frame update during hover: %v", tt.Texts())
 	}
@@ -670,15 +682,15 @@ func TestSparklineDivergingBarCrossZeroAndBaselineMotion(t *testing.T) {
 	if err := s.Replace(snap(-50)); err != nil {
 		t.Fatal(err)
 	}
-	bg := ui.Hex("#101216")
-	posInk := ui.Hex("#00ff00")
-	negInk := ui.Hex("#ff3355")
-	tt := ui.NewTester(func(c *ui.Context) {
+	bg := style.Hex("#101216")
+	posInk := style.Hex("#00ff00")
+	negInk := style.Hex("#ff3355")
+	tt := newPlotTester(t, func() {
 		th := theme.Theme(true)
 		th.Background = bg
-		c.SetTheme(th)
-		ui.Box(c).Fill().Background(bg).Children(func() {
-			chart.Sparkline(c, &s, chart.SparklineOptions{
+		ui.Current().SetTheme(th)
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(bg)).Children(func() {
+			chart.Sparkline(&s, chart.SparklineOptions{
 				Inline:        true,
 				Static:        true,
 				Kind:          chart.SparklineBar,
@@ -734,8 +746,8 @@ func TestSparklineDivergingBarCrossZeroAndBaselineMotion(t *testing.T) {
 }
 
 func TestSparklineDisjointWindowMorphPreservesSilhouetteAndGaps(t *testing.T) {
-	bg := ui.Hex("#101216")
-	ink := ui.Hex("#00ff00")
+	bg := style.Hex("#101216")
+	ink := style.Hex("#00ff00")
 
 	t.Run("three-to-two-peak-and-single-point", func(t *testing.T) {
 		var s chart.SparklineState
@@ -748,12 +760,12 @@ func TestSparklineDisjointWindowMorphPreservesSilhouetteAndGaps(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := newPlotTester(t, func() {
 			th := theme.Theme(true)
 			th.Background = bg
-			c.SetTheme(th)
-			ui.Box(c).Fill().Background(bg).Children(func() {
-				chart.Sparkline(c, &s, chart.SparklineOptions{
+			ui.Current().SetTheme(th)
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(bg)).Children(func() {
+				chart.Sparkline(&s, chart.SparklineOptions{
 					Inline: true,
 					Static: true,
 					Width:  200,
@@ -818,7 +830,7 @@ func TestSparklineDisjointWindowMorphPreservesSilhouetteAndGaps(t *testing.T) {
 			t.Fatalf("3->1 morph lost curve silhouette on frame 0: before=%d frame0=%d", beforeSingle, f0Single)
 		}
 		tt.Advance(time.Second)
-		if tt.FramePending() {
+		if pending(tt) {
 			t.Fatal("3->1 morph left pending frame after settling")
 		}
 	})
@@ -832,12 +844,12 @@ func TestSparklineDisjointWindowMorphPreservesSilhouetteAndGaps(t *testing.T) {
 				{ID: "s1", Value: 100},
 			},
 		})
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := newPlotTester(t, func() {
 			th := theme.Theme(true)
 			th.Background = bg
-			c.SetTheme(th)
-			ui.Box(c).Fill().Background(bg).Children(func() {
-				chart.Sparkline(c, &s, chart.SparklineOptions{
+			ui.Current().SetTheme(th)
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(bg)).Children(func() {
+				chart.Sparkline(&s, chart.SparklineOptions{
 					Inline: true,
 					Static: true,
 					Curve:  curveMode,
@@ -934,11 +946,11 @@ func BenchmarkSparklineTable24(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
+	tt := newPlotTester(b, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			for i := range n {
-				c.Key(i)
-				chart.Sparkline(c, &states[i], chart.SparklineOptions{
+
+				chart.Sparkline(&states[i], chart.SparklineOptions{
 					Inline:       true,
 					Static:       true,
 					ShowValue:    true,
@@ -972,8 +984,8 @@ func BenchmarkSparklineScrubRedraw(b *testing.B) {
 	if err := s.Replace(sparklineSample()); err != nil {
 		b.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.Sparkline(c, &s, chart.SparklineOptions{
+	tt := newPlotTester(b, func() {
+		chart.Sparkline(&s, chart.SparklineOptions{
 			Label:        "Throughput",
 			Area:         true,
 			ShowValue:    true,
@@ -984,7 +996,7 @@ func BenchmarkSparklineScrubRedraw(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := range b.N {
-		tt.Move(float32(20+(i%240)), 80)
+		tt.MoveTo(ui.Point{X: float32(20 + (i % 240)), Y: 80})
 	}
 }
 

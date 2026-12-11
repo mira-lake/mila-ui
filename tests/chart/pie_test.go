@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
 )
@@ -24,7 +25,7 @@ func TestPieChartAtomicDetachedSnapshotAndIdentity(t *testing.T) {
 	s.Inspect("a")
 	data.Items[0].Value = 999
 	data.Items[0].ID = "changed"
-	tt := ui.NewTester(func(c *ui.Context) { chart.PieChart(c, &s, chart.PieChartOptions{ReduceMotion: true}) }, 500, 480)
+	tt := newPlotTester(t, func() { chart.PieChart(&s, chart.PieChartOptions{ReduceMotion: true}) }, 500, 480)
 	if !hasReadoutPair(tt, "Alpha", "10") || !tt.HasText("25.0%") {
 		t.Fatal("snapshot aliases host data", tt.Texts())
 	}
@@ -60,8 +61,8 @@ func TestPieChartMissingZeroAndVisibilityAreDistinct(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Inspect("a")
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.PieChart(c, &s, chart.PieChartOptions{Donut: true, ShowTotal: true, ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		chart.PieChart(&s, chart.PieChartOptions{Donut: true, ShowTotal: true, ReduceMotion: true})
 	}, 500, 480)
 	if !tt.HasText("比例未知") || tt.HasText("100.0%") {
 		t.Fatal("unknown category became zero", tt.Texts())
@@ -101,11 +102,11 @@ func TestPieChartSubnormalValuesKeepDrawableShares(t *testing.T) {
 	if err := s.Replace(chart.PieChartSnapshot{Items: []chart.PieChartItem{{ID: "a", Label: "A", Value: math.SmallestNonzeroFloat64}, {ID: "b", Label: "B", Value: math.SmallestNonzeroFloat64}}}); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { chart.PieChart(c, &s, chart.PieChartOptions{Label: "Tiny", ReduceMotion: true}) }, 500, 480)
+	tt := newPlotTester(t, func() { chart.PieChart(&s, chart.PieChartOptions{Label: "Tiny", ReduceMotion: true}) }, 500, 480)
 	plot, _ := tt.AccessByRole(ui.RoleGroup, "Tiny")
 	r := plot.Bounds
 	outer := min(r.W, r.H)/2 - 8
-	tt.ClickAt(r.X+r.W/2-outer*.6, r.Y+r.H/2+outer*.3)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2 - outer*.6, Y: r.Y + r.H/2 + outer*.3})
 	if s.InspectedID() != "b" || !tt.HasText("50.0%") {
 		t.Fatal("native pie reciprocal overflowed a subnormal total", s.InspectedID(), tt.Texts())
 	}
@@ -116,45 +117,48 @@ func TestPieChartNativeReadingActivationAndHoleHit(t *testing.T) {
 	if err := s.Replace(pieData()); err != nil {
 		t.Fatal(err)
 	}
-	loading, disabled := false, false
-	failure, selected := "", ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.PieChart(c, &s, chart.PieChartOptions{Label: "Composition", Donut: true, ReduceMotion: true, Disabled: disabled, Loading: loading, Error: failure, SelectedID: selected, OnActivate: func(id string) { selected = id }})
+	loading := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
+	failure := ui.NewSignal("")
+	selected := ui.NewSignal("")
+	tt := newPlotTester(t, func() {
+		chart.PieChart(&s, chart.PieChartOptions{Label: "Composition", Donut: true, ReduceMotion: true, DisabledFunc: disabled.Get, LoadingFunc: loading.Get, ErrorFunc: failure.Get, SelectedIDFunc: selected.Get, OnActivate: func(id string) { selected.Set(id) }})
 	}, 500, 480)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
 	if !ok {
 		t.Fatal("native reading group absent")
 	}
 	r := plot.Bounds
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-	if s.InspectedID() != "" || selected != "" {
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	if s.InspectedID() != "" || selected.Peek() != "" {
 		t.Fatal("hole activated a category")
 	}
 	tt.Key(0, ui.KeyHome)
-	if s.InspectedID() != "a" || selected != "" {
+	if s.InspectedID() != "a" || selected.Peek() != "" {
 		t.Fatal("reading applied a filter")
 	}
-	loading, failure = true, "Refresh failed"
+	loading.Set(true)
+	failure.Set("Refresh failed")
 	tt.Frame()
 	tt.Key(0, ui.KeyRight)
-	if s.InspectedID() != "b" || selected != "" {
+	if s.InspectedID() != "b" || selected.Peek() != "" {
 		t.Fatal("status insertion lost focus or pointer stole reading", s.InspectedID())
 	}
 	tt.Key(0, ui.KeyEnter)
-	if selected != "b" {
+	if selected.Peek() != "b" {
 		t.Fatal("activation lost original ID", selected)
 	}
 	plot, _ = tt.AccessByRole(ui.RoleGroup, "Composition")
 	r = plot.Bounds
-	selected = ""
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-	if selected != "" || s.InspectedID() != "" {
+	selected.Set("")
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	if selected.Peek() != "" || s.InspectedID() != "" {
 		t.Fatal("click in hole reused keyboard category")
 	}
 	// Native SliceAt identifies the angular band; Sector.Contains excludes its gap.
 	outer := min(r.W, r.H)/2 - 8
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2-outer*.85)
-	if selected != "" || s.InspectedID() != "" {
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2 - outer*.85})
+	if selected.Peek() != "" || s.InspectedID() != "" {
 		t.Fatal("slice padding is an invisible hit target")
 	}
 	tt.Key(0, ui.KeyEnd)
@@ -162,7 +166,7 @@ func TestPieChartNativeReadingActivationAndHoleHit(t *testing.T) {
 		t.Fatal("zero category cannot be read")
 	}
 	tt.Key(0, ui.KeyEscape)
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
 	tt.Key(0, ui.KeyHome)
 	if s.InspectedID() != "" {
@@ -181,11 +185,11 @@ func TestPieChartPointerUsesPaintedSectorRadius(t *testing.T) {
 				t.Fatal(err)
 			}
 			var activations []string
-			selected := ""
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.PieChart(c, &s, chart.PieChartOptions{
+			selected := ui.NewSignal("")
+			tt := newPlotTester(t, func() {
+				chart.PieChart(&s, chart.PieChartOptions{
 					Label: "Composition", HideLegend: true, Donut: tc.donut, ReduceMotion: true,
-					SelectedID: selected, OnActivate: func(id string) { activations = append(activations, id) },
+					SelectedIDFunc: selected.Get, OnActivate: func(id string) { activations = append(activations, id) },
 				})
 			}, 500, 480)
 			plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
@@ -195,11 +199,11 @@ func TestPieChartPointerUsesPaintedSectorRadius(t *testing.T) {
 			r := plot.Bounds
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
 			outer := min(r.W, r.H)/2 - 10
-			alpha := func(radius float32) (float32, float32) {
-				return cx + radius/math.Sqrt2, cy - radius/math.Sqrt2
+			alpha := func(radius float32) ui.Point {
+				return ui.Point{X: cx + radius/math.Sqrt2, Y: cy - radius/math.Sqrt2}
 			}
-			beta := func(radius float32) (float32, float32) {
-				return cx - radius/math.Sqrt2, cy + radius/math.Sqrt2
+			beta := func(radius float32) ui.Point {
+				return ui.Point{X: cx - radius/math.Sqrt2, Y: cy + radius/math.Sqrt2}
 			}
 			check := func(step, inspected string, want ...string) {
 				t.Helper()
@@ -208,22 +212,22 @@ func TestPieChartPointerUsesPaintedSectorRadius(t *testing.T) {
 				}
 			}
 
-			tt.Move(alpha(outer + 3))
+			tt.MoveTo(alpha(outer + 3))
 			check("hover over unpainted rim", "")
 			tt.ClickAt(alpha(outer + 3))
 			check("click unpainted rim", "")
-			tt.Move(alpha(outer - 3))
+			tt.MoveTo(alpha(outer - 3))
 			check("enter filled sector", "a")
-			tt.Move(alpha(outer + 3))
+			tt.MoveTo(alpha(outer + 3))
 			check("hover over lifted rim", "a")
 			tt.ClickAt(alpha(outer + 3))
 			check("click lifted rim", "a", "a")
-			tt.Move(beta(outer + 3))
+			tt.MoveTo(beta(outer + 3))
 			check("move from highlight to unpainted neighbor", "", "a")
 			tt.ClickAt(beta(outer + 3))
 			check("click unpainted neighbor", "", "a")
 
-			selected = "b"
+			selected.Set("b")
 			tt.Frame()
 			tt.ClickAt(beta(outer + 3))
 			check("click selected rim", "b", "a", "b")
@@ -231,15 +235,15 @@ func TestPieChartPointerUsesPaintedSectorRadius(t *testing.T) {
 			check("keyboard takes over stationary pointer", "a", "a", "b")
 			tt.ClickAt(beta(outer + 3))
 			check("selected rim remains clickable under keyboard highlight", "b", "a", "b", "b")
-			tt.Move(cx, r.Y-1)
+			tt.MoveTo(ui.Point{X: cx, Y: r.Y - 1})
 			check("exit plot", "", "a", "b", "b")
-			tt.Move(alpha(outer - 3))
+			tt.MoveTo(alpha(outer - 3))
 			check("reenter plot", "a", "a", "b", "b")
 			if tc.donut {
 				tt.ClickAt(alpha(outer*.63 - 2))
 				check("lift keeps inner hole", "", "a", "b", "b")
-				tt.Move(alpha(outer - 3))
-				tt.ClickAt(cx, cy-outer*.85)
+				tt.MoveTo(alpha(outer - 3))
+				tt.ClickAt(ui.Point{X: cx, Y: cy - outer*.85})
 				check("lift keeps gap between wedges", "", "a", "b", "b")
 			}
 		})
@@ -252,8 +256,8 @@ func TestPieChartDescriptionRemainsVisible(t *testing.T) {
 		t.Fatal(err)
 	}
 	const description = "Use the arrows to read a category."
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.PieChart(c, &s, chart.PieChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.PieChart(&s, chart.PieChartOptions{
 			Label: "Composition", Description: description, HideReadout: true, ReduceMotion: true,
 		})
 	}, 500, 480)
@@ -271,10 +275,11 @@ func TestPieChartMotionSettlesAndActivationMayReplaceSnapshot(t *testing.T) {
 	if err := s.Replace(pieData()); err != nil {
 		t.Fatal(err)
 	}
-	builds, reduced, activated := 0, false, ""
-	tt := ui.NewTester(func(c *ui.Context) {
+	builds, activated := 0, ""
+	reduced := ui.NewSignal(false)
+	tt := newPlotTester(t, func() {
 		builds++
-		chart.PieChart(c, &s, chart.PieChartOptions{Label: "Composition", HideLegend: true, ReduceMotion: reduced, OnActivate: func(id string) {
+		chart.PieChart(&s, chart.PieChartOptions{Label: "Composition", HideLegend: true, ReduceMotionFunc: reduced.Get, OnActivate: func(id string) {
 			activated = id
 			if err := s.Replace(chart.PieChartSnapshot{}); err != nil {
 				t.Fatal(err)
@@ -284,7 +289,7 @@ func TestPieChartMotionSettlesAndActivationMayReplaceSnapshot(t *testing.T) {
 	tt.Advance(time.Second)
 	before := builds
 	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
+	if builds != before || pending(tt) {
 		t.Fatal("finite entrance keeps rebuilding")
 	}
 	for n := range 2 {
@@ -296,10 +301,10 @@ func TestPieChartMotionSettlesAndActivationMayReplaceSnapshot(t *testing.T) {
 		tt.Frame()
 		tt.Advance(60 * time.Millisecond)
 	}
-	reduced = true
+	reduced.Set(true)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("reduced transition did not settle")
 	}
 	tt.Key(0, ui.KeyTab)
@@ -314,13 +319,13 @@ func TestPieChartMotionSettlesAndActivationMayReplaceSnapshot(t *testing.T) {
 func TestPieChartClickDuringMotionUsesLastPaintedAngles(t *testing.T) {
 	var s chart.PieChartState
 	data := pieData()
-	data.Items[0].Color = ui.RGB(231, 30, 47)
+	data.Items[0].Color = style.RGB(231, 30, 47)
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
 	var activated string
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.PieChart(c, &s, chart.PieChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.PieChart(&s, chart.PieChartOptions{
 			Label: "Composition", HideLegend: true, Donut: true,
 			OnActivate: func(id string) { activated = id },
 		})
@@ -335,24 +340,24 @@ func TestPieChartClickDuringMotionUsesLastPaintedAngles(t *testing.T) {
 	radius := (min(r.W, r.H)/2 - 10) * .8
 	angle := 53 * math.Pi / 180
 	x, y := cx+radius*float32(math.Sin(angle)), cy-radius*float32(math.Cos(angle))
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	data.Items[0].Value = 1
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	// Stop between refreshes, as the moving boundary is about to cross the pointer.
-	tt.Advance(60 * time.Millisecond)
+	tt.Advance(34 * time.Millisecond)
 	pixel := tt.Image().RGBAAt(int(x), int(y))
 	if pixel.R != 231 || pixel.G != 30 || pixel.B != 47 {
 		t.Fatalf("fixture needs Alpha painted at release, got %v", pixel)
 	}
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	if activated != "a" {
 		t.Fatalf("while Alpha was still painted, release activated %q", activated)
 	}
 	tt.Advance(time.Second)
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	if activated != "b" {
 		t.Fatalf("settled sector activated %q, want b", activated)
 	}
@@ -364,8 +369,8 @@ func TestPieChartKeyboardAndPointerActivateTheirOwnCategory(t *testing.T) {
 		t.Fatal(err)
 	}
 	var activations []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.PieChart(c, &s, chart.PieChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.PieChart(&s, chart.PieChartOptions{
 			Label: "Composition", HideLegend: true, Donut: true, ReduceMotion: true,
 			OnActivate: func(id string) { activations = append(activations, id) },
 		})
@@ -377,7 +382,7 @@ func TestPieChartKeyboardAndPointerActivateTheirOwnCategory(t *testing.T) {
 	r := plot.Bounds
 	outer := min(r.W, r.H)/2 - 8
 	x, y := r.X+r.W/2+outer*.60, r.Y+r.H/2-outer*.60 // Alpha, clockwise from twelve.
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	if !slices.Equal(activations, []string{"a"}) {
 		t.Fatalf("first sector click activated %v, want [a]", activations)
 	}
@@ -395,16 +400,16 @@ func TestPieChartKeyboardAndPointerActivateTheirOwnCategory(t *testing.T) {
 		t.Errorf("Enter used the stationary pointer: inspection %q, activated %q, want z", s.InspectedID(), got)
 	}
 	count := len(activations)
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	if !slices.Equal(activations[count:], []string{"a"}) || s.InspectedID() != "a" {
 		t.Errorf("fresh pointer click did not retake inspection: inspection %q, new activations %v", s.InspectedID(), activations[count:])
 	}
 	tt.Key(0, ui.KeyEnd)
-	tt.Move(x, r.Y-1)
+	tt.MoveTo(ui.Point{X: x, Y: r.Y - 1})
 	if s.InspectedID() != "z" {
 		t.Fatalf("leaving the plot cleared keyboard inspection: %q", s.InspectedID())
 	}
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	if s.InspectedID() != "a" {
 		t.Errorf("reentering at the same point did not restore hover inspection: %q", s.InspectedID())
 	}
@@ -419,28 +424,36 @@ func TestPieChartReplacingStateAtTheSameKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := &first
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key("composition")
-		chart.PieChart(c, state, chart.PieChartOptions{Label: "Composition", HideLegend: true, ReduceMotion: true})
+	owner := ui.NewSignal(state)
+	tt := newPlotTester(t, func() {
+		ui.DynamicOn(owner.Get, func(s *chart.PieChartState) {
+			chart.PieChart(s, chart.PieChartOptions{Label: "Composition", HideLegend: true, ReduceMotion: true})
+		})
 	}, 500, 480)
 	state = &second
+	owner.Set(state)
+	tt.Frame()
 	tt.Frame()
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
 	if !ok {
 		t.Fatal("missing replacement plot")
 	}
 	r := plot.Bounds
-	tt.ClickAt(r.X+r.W/2+40, r.Y+r.H/2+40)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2 + 40, Y: r.Y + r.H/2 + 40})
 	if state.InspectedID() != "new" || !tt.HasText("100.0%") {
 		t.Fatal("replacement geometry does not match replacement snapshot", state.InspectedID(), tt.Texts())
 	}
 	state = &empty
+	owner.Set(state)
+	tt.Frame()
 	tt.Frame()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleGroup, "Composition"); ok {
 		t.Fatal("empty snapshot retained a native plot")
 	}
 	state = &second
+	owner.Set(state)
+	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("100.0%") || second.InspectedID() != "new" {
 		t.Fatal("remount discarded the caller-retained inspection", tt.Texts())
@@ -477,8 +490,8 @@ func TestPieChartVisibilitySnapsAnActiveValueTransition(t *testing.T) {
 	if err := s.Replace(pieData()); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.PieChart(c, &s, chart.PieChartOptions{HideLegend: true, HideReadout: true})
+	tt := newPlotTester(t, func() {
+		chart.PieChart(&s, chart.PieChartOptions{HideLegend: true, HideReadout: true})
 	}, 500, 480)
 	tt.Advance(time.Second)
 	data := pieData()
@@ -487,7 +500,7 @@ func TestPieChartVisibilitySnapsAnActiveValueTransition(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.FramePending() {
+	if !pending(tt) {
 		t.Fatal("value change did not animate")
 	}
 	tt.Advance(60 * time.Millisecond)
@@ -504,27 +517,31 @@ func TestPieChartVisibilitySnapsAnActiveValueTransition(t *testing.T) {
 	// Zero has no path, but a change in visibility must still snap the plot.
 	s.SetItemVisible("z", false)
 	tt.Frame()
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("visibility change restarted a transition instead of snapping")
 	}
 }
 
 func TestPieChartPathsFollowPlotBoundsAndDonutHole(t *testing.T) {
 	var s chart.PieChartState
-	ink := ui.RGB(231, 30, 47)
+	ink := style.RGB(231, 30, 47)
 	if err := s.Replace(chart.PieChartSnapshot{Items: []chart.PieChartItem{{ID: "a", Value: 1, Color: ink}}}); err != nil {
 		t.Fatal(err)
 	}
-	loading, donut := false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.PieChart(c, &s, chart.PieChartOptions{Label: "Composition", HideLegend: true, ReduceMotion: true, Loading: loading, Donut: donut})
+	loading := ui.NewSignal(false)
+	donut := ui.NewSignal(false)
+	tt := newPlotTester(t, func() {
+		ui.DynamicOn(donut.Get, func(round bool) {
+			chart.PieChart(&s, chart.PieChartOptions{Label: "Composition", HideLegend: true, ReduceMotion: true, LoadingFunc: loading.Get, Donut: round})
+		})
 	}, 400, 480)
 	for _, step := range []struct {
 		width          int
 		loading, donut bool
 	}{{400, false, false}, {580, true, false}, {580, true, true}, {580, true, false}} {
-		loading, donut = step.loading, step.donut
-		tt.SetSize(step.width, 480)
+		loading.Set(step.loading)
+		donut.Set(step.donut)
+		tt.Resize(float32(step.width), float32(480))
 		tt.Frame()
 		plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
 		if !ok {
@@ -538,8 +555,8 @@ func TestPieChartPathsFollowPlotBoundsAndDonutHole(t *testing.T) {
 			pixel := img.RGBAAt(int(x), int(cy))
 			return pixel.R == 231 && pixel.G == 30 && pixel.B == 47
 		}
-		if !isInk(cx+outer*.8) || isInk(cx+outer*.2) == donut {
-			t.Errorf("width=%d loading=%t donut=%t: stale painted sector at %v", step.width, loading, donut, r)
+		if !isInk(cx+outer*.8) || isInk(cx+outer*.2) == step.donut {
+			t.Errorf("width=%d loading=%t donut=%t: stale painted sector at %v", step.width, step.loading, step.donut, r)
 		}
 	}
 }
@@ -548,27 +565,27 @@ func TestPieChartDonutCenterFollowsSelectionAndInspection(t *testing.T) {
 	var s chart.PieChartState
 	if err := s.Replace(chart.PieChartSnapshot{Items: []chart.PieChartItem{
 		{ID: "sol", Label: "Sol", Value: 42},
-		{ID: "astra", Label: "Astra", Value: 28},
+		{ID: "orion", Label: "Orion", Value: 28},
 		{ID: "terra", Label: "Terra", Value: 18},
 		{ID: "luna", Label: "Luna", Value: 12},
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	selected := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.PieChart(c, &s, chart.PieChartOptions{
-			Label:        "Model share",
-			Unit:         "kToken",
-			Donut:        true,
-			ShowTotal:    true,
-			CenterLabel:  "Visible total",
-			SelectedID:   selected,
-			ReduceMotion: true,
+	selected := ui.NewSignal("")
+	tt := newPlotTester(t, func() {
+		chart.PieChart(&s, chart.PieChartOptions{
+			Label:          "Model share",
+			Unit:           "kToken",
+			Donut:          true,
+			ShowTotal:      true,
+			CenterLabel:    "Visible total",
+			SelectedIDFunc: selected.Get,
+			ReduceMotion:   true,
 			OnActivate: func(id string) {
-				if selected == id {
-					selected = ""
+				if selected.Peek() == id {
+					selected.Set("")
 				} else {
-					selected = id
+					selected.Set(id)
 				}
 			},
 		})
@@ -581,7 +598,7 @@ func TestPieChartDonutCenterFollowsSelectionAndInspection(t *testing.T) {
 	}
 
 	// Host selection without active inspection updates center, readout strip, and accessible value.
-	selected = "sol"
+	selected.Set("sol")
 	tt.Frame()
 	if tt.HasText("Visible total") || !tt.HasText("42") || !tt.HasText("kToken · 42.0%") {
 		t.Fatalf("selected donut center did not switch to Sol: %v", tt.Texts())
@@ -595,7 +612,7 @@ func TestPieChartDonutCenterFollowsSelectionAndInspection(t *testing.T) {
 	}
 
 	// Inspecting another category temporarily takes precedence over SelectedID.
-	s.Inspect("astra")
+	s.Inspect("orion")
 	tt.Frame()
 	if !tt.HasText("28") || !tt.HasText("kToken · 28.0%") {
 		t.Fatalf("inspected category did not override selected center: %v", tt.Texts())
@@ -620,14 +637,14 @@ func TestPieChartDonutCenterFollowsSelectionAndInspection(t *testing.T) {
 	if !tt.HasText("kToken · 42.0%") {
 		t.Fatalf("restoring selected category did not restore center reading: %v", tt.Texts())
 	}
-	selected = ""
+	selected.Set("")
 	tt.Frame()
 	if !tt.HasText("Visible total") || !tt.HasText("100") {
 		t.Fatalf("deselecting did not restore visible total: %v", tt.Texts())
 	}
 
 	// Hiding every category shows missing total cleanly; empty snapshot clears cleanly.
-	for _, id := range []string{"sol", "astra", "terra", "luna"} {
+	for _, id := range []string{"sol", "orion", "terra", "luna"} {
 		s.SetItemVisible(id, false)
 	}
 	tt.Frame()
@@ -658,8 +675,8 @@ func pieBenchmarkState(b *testing.B) *chart.PieChartState {
 
 func BenchmarkPieChartEightCategories(b *testing.B) {
 	s := pieBenchmarkState(b)
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.PieChart(c, s, chart.PieChartOptions{Donut: true, ShowTotal: true, ReduceMotion: true})
+	tt := newPlotTester(b, func() {
+		chart.PieChart(s, chart.PieChartOptions{Donut: true, ShowTotal: true, ReduceMotion: true})
 	}, 640, 480)
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -670,8 +687,8 @@ func BenchmarkPieChartEightCategories(b *testing.B) {
 
 func BenchmarkPieChartEightCategoriesPointer(b *testing.B) {
 	s := pieBenchmarkState(b)
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.PieChart(c, s, chart.PieChartOptions{Label: "Composition", Donut: true, ShowTotal: true, ReduceMotion: true})
+	tt := newPlotTester(b, func() {
+		chart.PieChart(s, chart.PieChartOptions{Label: "Composition", Donut: true, ShowTotal: true, ReduceMotion: true})
 	}, 640, 480)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
 	if !ok {
@@ -689,14 +706,14 @@ func BenchmarkPieChartEightCategoriesPointer(b *testing.B) {
 		{"Outside", "", cx + 130, cy - 80},
 	} {
 		b.Run(sample.name, func(b *testing.B) {
-			tt.Move(sample.x, sample.y)
+			tt.MoveTo(ui.Point{X: sample.x, Y: sample.y})
 			if s.InspectedID() != sample.id {
 				b.Fatalf("unexpected inspection at probe point: %q", s.InspectedID())
 			}
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := range b.N {
-				tt.Move(sample.x+float32((i+1)%2), sample.y)
+				tt.MoveTo(ui.Point{X: sample.x + float32((i+1)%2), Y: sample.y})
 			}
 		})
 	}

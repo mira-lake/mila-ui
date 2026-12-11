@@ -2,13 +2,15 @@ package chart_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/chart"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func hasReadoutPair(tt *ui.Tester, label, value string) bool {
@@ -49,8 +51,8 @@ func TestLineChartSnapshotsAreDetachedAndAtomic(t *testing.T) {
 		}
 	}
 	s.SetSeriesVisible("s", true)
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.LineChart(c, &s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		chart.LineChart(&s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true})
 	}, 600, 400)
 	if !hasReadoutPair(tt, "Output", "42") || tt.HasText("999") {
 		t.Fatal("snapshot aliases host values", tt.Texts())
@@ -71,10 +73,11 @@ func TestLineChartNativeInspectionActivationAndVisibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	var activated, inspected []string
-	disabled := false
-	tt := ui.NewTester(func(c *ui.Context) {
+	disabled := ui.NewSignal(false)
+	tt := newPlotTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		chart.LineChart(c, &s, chart.LineChartOptions{Label: "Trend", Disabled: disabled, ReduceMotion: true, OnInspect: func(id string) { inspected = append(inspected, id) }, OnActivate: func(id string) { activated = append(activated, id) }})
+		chart.LineChart(&s, chart.LineChartOptions{Label: "Trend", DisabledFunc: disabled.Get, ReduceMotion: true, OnInspect: func(id string) { inspected = append(inspected, id) }, OnActivate: func(id string) { activated = append(activated, id) }})
 	}, 640, 450)
 	tt.Key(0, ui.KeyTab) // native legend
 	tt.Key(0, ui.KeySpace)
@@ -102,7 +105,7 @@ func TestLineChartNativeInspectionActivationAndVisibility(t *testing.T) {
 	if s.SelectedID() != "" || len(inspected) == 0 || inspected[len(inspected)-1] != "" {
 		t.Fatal("Escape did not clear inspection", inspected)
 	}
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
 	tt.Key(0, ui.KeyHome)
 	tt.Key(0, ui.KeyEnter)
@@ -116,17 +119,17 @@ func TestLineChartFiniteMotionAndStates(t *testing.T) {
 		t.Fatal(err)
 	}
 	builds := 0
-	reduced := false
-	loading := false
-	failure := ""
-	tt := ui.NewTester(func(c *ui.Context) {
+	reduced := ui.NewSignal(false)
+	loading := ui.NewSignal(false)
+	failure := ui.NewSignal("")
+	tt := newPlotTester(t, func() {
 		builds++
-		chart.LineChart(c, &s, chart.LineChartOptions{ReduceMotion: reduced, Loading: loading, Error: failure})
+		chart.LineChart(&s, chart.LineChartOptions{ReduceMotionFunc: reduced.Get, LoadingFunc: loading.Get, ErrorFunc: failure.Get})
 	}, 600, 400)
 	tt.Advance(time.Second)
 	before := builds
 	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
+	if builds != before || pending(tt) {
 		t.Fatal("settled plot kept rebuilding")
 	}
 	next := lineData()
@@ -136,21 +139,21 @@ func TestLineChartFiniteMotionAndStates(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Advance(90 * time.Millisecond)
-	reduced = true
+	reduced.Set(true)
 	tt.Frame()
 	tt.Advance(time.Second)
 	before = builds
 	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
+	if builds != before || pending(tt) {
 		t.Fatal("reduced motion kept frames alive")
 	}
-	reduced = false
+	reduced.Set(false)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	if err := s.Replace(next); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("system reduced motion requested another frame")
 	}
 	tt.SetPreferences(ui.Preferences{})
@@ -163,14 +166,14 @@ func TestLineChartFiniteMotionAndStates(t *testing.T) {
 	tt.Advance(time.Second)
 	tt.SetWindowHidden(false)
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("hidden update kept frames alive after the window returned")
 	}
-	loading = true
-	failure = "Host refresh failed"
+	loading.Set(true)
+	failure.Set("Host refresh failed")
 	s.Inspect("b")
 	tt.Frame()
-	if !tt.HasText(failure) || !hasReadoutPair(tt, "Output", "70") {
+	if !tt.HasText(failure.Peek()) || !hasReadoutPair(tt, "Output", "70") {
 		t.Fatal("refresh states cleared accepted observations")
 	}
 }
@@ -185,7 +188,7 @@ func BenchmarkLineChart36(b *testing.B) {
 	if err := s.Replace(data); err != nil {
 		b.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { chart.LineChart(c, &s, chart.LineChartOptions{ReduceMotion: true}) }, 800, 400)
+	tt := newPlotTester(b, func() { chart.LineChart(&s, chart.LineChartOptions{ReduceMotion: true}) }, 800, 400)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
@@ -198,18 +201,18 @@ func TestLineChartRefreshKeepsPlotFocusAndOriginalSelection(t *testing.T) {
 	if err := s.Replace(lineData()); err != nil {
 		t.Fatal(err)
 	}
-	loading := false
-	failure := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.LineChart(c, &s, chart.LineChartOptions{Label: "Refresh trend", HideLegend: true, Loading: loading, Error: failure, ReduceMotion: true})
+	loading := ui.NewSignal(false)
+	failure := ui.NewSignal("")
+	tt := newPlotTester(t, func() {
+		chart.LineChart(&s, chart.LineChartOptions{Label: "Refresh trend", HideLegend: true, LoadingFunc: loading.Get, ErrorFunc: failure.Get, ReduceMotion: true})
 	}, 640, 450)
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnd)
 	if s.SelectedID() != "c" {
 		t.Fatal("plot did not receive native focus")
 	}
-	loading = true
-	failure = "Refresh failed"
+	loading.Set(true)
+	failure.Set("Refresh failed")
 	tt.Frame()
 	tt.Key(0, ui.KeyLeft)
 	if s.SelectedID() != "b" {
@@ -227,8 +230,8 @@ func TestLineChartOriginalActivationCanReplaceHostData(t *testing.T) {
 		t.Fatal(err)
 	}
 	fired := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.LineChart(c, &s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true, OnActivate: func(id string) {
+	tt := newPlotTester(t, func() {
+		chart.LineChart(&s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true, OnActivate: func(id string) {
 			fired = id
 			if err := s.Replace(chart.LineChartSnapshot{Points: []chart.LineChartPoint{{ID: "replacement", X: 0}}, Series: []chart.LineChartSeries{{ID: "next", Values: []float64{8}}}}); err != nil {
 				t.Fatal(err)
@@ -254,11 +257,11 @@ func TestLineChartAxesKeepWindowEndpoints(t *testing.T) {
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.LineChart(c, &s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		chart.LineChart(&s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true})
 	}, 390, 400)
 	if !tt.HasText("sample-0") || !tt.HasText("sample-35") {
-		t.Fatal("axis hid an actual window endpoint")
+		t.Fatal("axis hid an actual window endpoint", tt.Texts())
 	}
 }
 
@@ -279,8 +282,8 @@ func TestLineChartRegularAxisEqualIntervalsAndCompactTicks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.LineChart(c, &s, chart.LineChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.LineChart(&s, chart.LineChartOptions{
 			Label:        "Hourly latency",
 			Range:        &chart.LineChartRange{Min: 0, Max: 2},
 			HideLegend:   true,
@@ -326,7 +329,7 @@ func TestLineChartRegularAxisEqualIntervalsAndCompactTicks(t *testing.T) {
 	}
 
 	// Narrowing increases stride cleanly while preserving equal spacing.
-	tt.SetSize(240, 400)
+	tt.Resize(float32(240), float32(400))
 	tt.Frame()
 	narrowStep := checkEqualIntervals("narrow")
 	if narrowStep < wideStep {
@@ -376,26 +379,26 @@ func TestLineChartActivateReplaceGrowthAndResizeNoPanic(t *testing.T) {
 				large.Series[0].Values[i] = float64(i * 5)
 			}
 
-			colW := float32(720)
+			colW := ui.NewSignal(float32(720))
 			activated := ""
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(colW).Children(func() {
+			tt := newPlotTester(t, func() {
+				ui.Column().Style(style.Width(colW)).Children(func() {
 					o := chart.LineChartOptions{
 						Label:        "Growth",
 						HideLegend:   true,
 						ReduceMotion: true,
 						OnActivate: func(id string) {
 							activated = id
-							colW = 240
+							colW.Set(240)
 							if err := s.Replace(large); err != nil {
 								t.Fatal(err)
 							}
 						},
 					}
 					if area {
-						chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: o})
+						chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: o})
 					} else {
-						chart.LineChart(c, &s, o)
+						chart.LineChart(&s, o)
 					}
 				})
 			}, 800, 420)
@@ -428,8 +431,8 @@ func TestLineChartSmallStepIrregularAndUltraNarrowSingleTick(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.LineChart(c, &irregular, chart.LineChartOptions{HideLegend: true, ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		chart.LineChart(&irregular, chart.LineChartOptions{HideLegend: true, ReduceMotion: true})
 	}, 420, 320)
 	if !tt.HasText("TinyStart") || !tt.HasText("TinyEnd") || tt.HasText("TinyMid") {
 		t.Fatalf("tiny-step irregular axis misclassified intermediate colliding tick: %v", tt.Texts())
@@ -465,9 +468,9 @@ func TestLineChartSmallStepIrregularAndUltraNarrowSingleTick(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			narrow := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(110).Children(func() {
-					chart.LineChart(c, &s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true})
+			narrow := newPlotTester(t, func() {
+				ui.Column().Style(style.Width(110)).Children(func() {
+					chart.LineChart(&s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true})
 				})
 			}, 400, 320)
 			narrow.Frame()
@@ -497,10 +500,10 @@ func TestLineChartDisabledAdaptsPlotWidthAndSettles(t *testing.T) {
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	colW := float32(210)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(colW).Children(func() {
-			chart.LineChart(c, &s, chart.LineChartOptions{
+	colW := ui.NewSignal(float32(210))
+	tt := newPlotTester(t, func() {
+		ui.Column().Style(style.Width(colW)).Children(func() {
+			chart.LineChart(&s, chart.LineChartOptions{
 				HideLegend:   true,
 				Disabled:     true,
 				ReduceMotion: true,
@@ -508,7 +511,7 @@ func TestLineChartDisabledAdaptsPlotWidthAndSettles(t *testing.T) {
 		})
 	}, 800, 400)
 	tt.Frame()
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("disabled line chart did not settle after initial narrow width sync")
 	}
 	countTicks := func() int {
@@ -521,11 +524,11 @@ func TestLineChartDisabledAdaptsPlotWidthAndSettles(t *testing.T) {
 		return n
 	}
 	narrowCount := countTicks()
-	colW = 760
+	colW.Set(760)
 	tt.Frame()
 	tt.Frame()
 	wideCount := countTicks()
-	if wideCount <= narrowCount || tt.FramePending() {
-		t.Fatalf("disabled line chart did not adapt ticks to container width: narrow=%d wide=%d pending=%v", narrowCount, wideCount, tt.FramePending())
+	if wideCount <= narrowCount || pending(tt) {
+		t.Fatalf("disabled line chart did not adapt ticks to container width: narrow=%d wide=%d pending=%v", narrowCount, wideCount, pending(tt))
 	}
 }

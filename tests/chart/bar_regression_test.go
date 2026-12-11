@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nativechart "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
@@ -37,8 +38,8 @@ func TestBarChartNormalizedExtremeReadingsAndMarks(t *testing.T) {
 			}
 			state.Inspect("a")
 			format := func(v float64) string { return fmt.Sprintf("%.3g", v) }
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.BarChart(c, &state, chart.BarChartOptions{
+			tt := newPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{
 					Label: "Shares", Mode: chart.BarNormalized, ReduceMotion: true, FormatValue: format,
 				})
 			}, 640, 450)
@@ -52,7 +53,7 @@ func TestBarChartNormalizedExtremeReadingsAndMarks(t *testing.T) {
 				if want := original + " · " + tc.shareTexts[k]; !hasReadoutPair(tt, label, want) {
 					t.Errorf("normalized reading missing %q %q: %v", label, want, tt.Texts())
 				}
-				mark, ok := tt.Access("First, " + label + ": " + original)
+				mark, ok := tt.AccessNamed("First, " + label + ": " + original)
 				wantHeight := tc.shares[k] * plot.Bounds.H
 				if !ok || !(math.Abs(float64(mark.Bounds.H-wantHeight)) <= 1 &&
 					math.Abs(float64(mark.Bounds.Y+mark.Bounds.H-bottom)) <= 1) {
@@ -75,10 +76,10 @@ func TestBarChartSubnormalAutomaticDomain(t *testing.T) {
 				t.Fatal(err)
 			}
 			format := func(v float64) string { return fmt.Sprintf("%.3g", v) }
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.BarChart(c, &state, chart.BarChartOptions{Label: "Tiny", ReduceMotion: true, FormatValue: format})
+			tt := newPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{Label: "Tiny", ReduceMotion: true, FormatValue: format})
 			}, 640, 450)
-			mark, ok := tt.Access("First, Value: " + format(value))
+			mark, ok := tt.AccessNamed("First, Value: " + format(value))
 			if !ok || !(mark.Bounds.H > 10 && mark.Bounds.H <= 250) {
 				t.Fatalf("supported nonzero value lost its bar: %+v, present=%t", mark.Bounds, ok)
 			}
@@ -105,8 +106,8 @@ func TestBarChartRejectsUnsupportedSignedStackBounds(t *testing.T) {
 	if err := state.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{
 			Label: "Signed", Mode: chart.BarStacked, HideLegend: true, ReduceMotion: true,
 			FormatValue: func(v float64) string { return fmt.Sprintf("%.3g", v) },
 		})
@@ -132,17 +133,17 @@ func TestBarChartIncompleteStackKeepsCompleteCategories(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{
 			Mode: chart.BarStacked, ReduceMotion: true, FormatValue: func(v float64) string { return fmt.Sprintf("%.3g", v) },
 		})
 	}, 640, 450)
 	for _, name := range []string{"Complete, Input: 1", "Complete, Output: 2", "Complete, Other: 3"} {
-		if mark, ok := tt.Access(name); !ok || mark.Bounds.H <= 0 {
+		if mark, ok := tt.AccessNamed(name); !ok || mark.Bounds.H <= 0 {
 			t.Errorf("complete category lost its mark %q: %+v", name, mark.Bounds)
 		}
 	}
-	if _, ok := tt.Access(fmt.Sprintf("Missing, Input: %.3g", large)); ok {
+	if _, ok := tt.AccessNamed(fmt.Sprintf("Missing, Input: %.3g", large)); ok {
 		t.Fatal("incomplete category rendered a partial stack")
 	}
 }
@@ -159,10 +160,10 @@ func TestBarChartPointerAndKeyboardOwnership(t *testing.T) {
 				}
 				var left, top float32
 				var activations []string
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c).FillWidth().Padding(top, 0, 0, left).Children(func() {
-						c.Key("chart")
-						chart.BarChart(c, &state, chart.BarChartOptions{
+				tt := newPlotTester(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(top, 0, 0, left)).Children(func() {
+
+						chart.BarChart(&state, chart.BarChartOptions{
 							Label: "Ownership", Horizontal: horizontal, HideLegend: true, ReduceMotion: true,
 							OnActivate: func(id string) { activations = append(activations, id) },
 						})
@@ -173,7 +174,7 @@ func TestBarChartPointerAndKeyboardOwnership(t *testing.T) {
 					t.Fatal("plot missing")
 				}
 				x, y := plot.Bounds.X+plot.Bounds.W*.2, plot.Bounds.Y+plot.Bounds.H*.2
-				tt.ClickAt(x, y)
+				tt.ClickAt(ui.Point{X: x, Y: y})
 				tt.Key(0, ui.KeyEnd)
 				if state.SelectedID() != "c" {
 					t.Fatal("End did not take ownership", state.SelectedID())
@@ -187,7 +188,7 @@ func TestBarChartPointerAndKeyboardOwnership(t *testing.T) {
 					}
 				case "click":
 					activations = nil
-					tt.ClickAt(x, y)
+					tt.ClickAt(ui.Point{X: x, Y: y})
 					if len(activations) != 1 || activations[0] != "a" {
 						t.Fatalf("click did not activate the pointer's original category once: %v", activations)
 					}
@@ -220,8 +221,8 @@ func TestBarChartAllHiddenDoesNotInventStackTotal(t *testing.T) {
 			}
 			state.Inspect("a")
 			state.SetSeriesVisible("s", false)
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.BarChart(c, &state, chart.BarChartOptions{Label: "Hidden", Mode: mode, ReduceMotion: true})
+			tt := newPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{Label: "Hidden", Mode: mode, ReduceMotion: true})
 			}, 640, 450)
 			if hasReadoutPair(tt, "合计", "0") {
 				t.Fatal("no visible observations were reported as a measured zero total")
@@ -264,8 +265,8 @@ func TestBarChartInvalidRefreshRetainsObservationsTargetsAndVisibility(t *testin
 			}
 			state.Inspect("a")
 			state.SetSeriesVisible("hidden", false)
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.BarChart(c, &state, chart.BarChartOptions{Label: "Refresh", ReduceMotion: true})
+			tt := newPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{Label: "Refresh", ReduceMotion: true})
 			}, 640, 450)
 			data.Categories[0].Label = "Replacement"
 			data.Series[0].Values[0] = 99
@@ -293,15 +294,15 @@ func TestBarChartMissingGroupedSlotAndVisibility(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{Label: "Slots", ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{Label: "Slots", ReduceMotion: true})
 	}, 640, 450)
 	plot, _ := tt.AccessByRole(ui.RoleGroup, "Slots")
 	band := nativechart.NewBand("First", "Second").Padding(.3, .18).Band(0)
 	for _, hide := range []bool{false, true, false} {
 		state.SetSeriesVisible("a", !hide)
 		tt.Frame()
-		mark, ok := tt.Access("First, Output: 20")
+		mark, ok := tt.AccessNamed("First, Output: 20")
 		fraction := (band.Lo + band.Hi) / 2
 		if !hide {
 			fraction = band.Lo + (band.Hi-band.Lo)*.75
@@ -326,8 +327,8 @@ func TestBarChartNormalizedVisibilityRangeAndTargetExclusion(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.Inspect("a")
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{
 			Label: "Normalized", Mode: chart.BarNormalized, ReduceMotion: true,
 			Range: &chart.LineChartRange{Min: 100, Max: 200},
 		})
@@ -367,8 +368,8 @@ func TestBarChartInspectCallbackCanRemoveSnapshot(t *testing.T) {
 				t.Fatal(err)
 			}
 			var inspected []string
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.BarChart(c, &state, chart.BarChartOptions{
+			tt := newPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{
 					Label: "Lifetime", Horizontal: horizontal, HideLegend: true, ReduceMotion: true,
 					OnInspect: func(id string) {
 						inspected = append(inspected, id)
@@ -407,8 +408,8 @@ func TestBarChartOriginalIDsThroughReorderAndRemoval(t *testing.T) {
 	state.Inspect("a")
 	state.SetSeriesVisible("hidden", false)
 	var activated []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{
 			Label: "Identity", HideLegend: true, ReduceMotion: true,
 			OnActivate: func(id string) { activated = append(activated, id) },
 		})
@@ -465,17 +466,17 @@ func TestBarChartSignedStacksAndVisibleTargetDomain(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.Inspect("a")
-	var domain *chart.LineChartRange
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{
-			Label: "Signed", Mode: chart.BarStacked, ReduceMotion: true, Range: domain,
+	domain := ui.NewSignal[*chart.LineChartRange](nil)
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{
+			Label: "Signed", Mode: chart.BarStacked, ReduceMotion: true, RangeFunc: domain.Get,
 		})
 	}, 640, 450)
-	p, pok := tt.Access("First, Positive: 10")
-	p2, p2ok := tt.Access("First, Positive two: 8")
-	n, nok := tt.Access("First, Negative: -3")
-	n2, n2ok := tt.Access("First, Negative two: -2")
-	goal, gok := tt.Access("Goal: 40")
+	p, pok := tt.AccessNamed("First, Positive: 10")
+	p2, p2ok := tt.AccessNamed("First, Positive two: 8")
+	n, nok := tt.AccessNamed("First, Negative: -3")
+	n2, n2ok := tt.AccessNamed("First, Negative two: -2")
+	goal, gok := tt.AccessNamed("Goal: 40")
 	if !pok || !p2ok || !nok || !n2ok || !gok || !hasReadoutPair(tt, "合计", "13") {
 		t.Fatal("signed components or known target missing", tt.Texts())
 	}
@@ -487,9 +488,9 @@ func TestBarChartSignedStacksAndVisibleTargetDomain(t *testing.T) {
 	if !hasReadoutPair(tt, "合计", "5") {
 		t.Fatal("hidden component stayed in signed total", tt.Texts())
 	}
-	domain = &chart.LineChartRange{Min: -10, Max: 20}
+	domain.Set(&chart.LineChartRange{Min: -10, Max: 20})
 	tt.Frame()
-	if _, ok := tt.Access("Goal: 40"); ok {
+	if _, ok := tt.AccessNamed("Goal: 40"); ok {
 		t.Fatal("out-of-range target was drawn inside explicit domain")
 	}
 	if !hasReadoutPair(tt, "Goal", "40") {
@@ -503,8 +504,8 @@ func TestBarChartActivationUsesEnterNotSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	var activated []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{
 			HideLegend: true, ReduceMotion: true,
 			OnActivate: func(id string) { activated = append(activated, id) },
 		})
@@ -531,9 +532,9 @@ func TestBarChartScaledPlotUsesLocalCategoryAxis(t *testing.T) {
 			}
 			var activated string
 			scale := float32(.5)
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).FillWidth().Scale(scale, scale).Children(func() {
-					chart.BarChart(c, &state, chart.BarChartOptions{
+			tt := newPlotTester(t, func() {
+				ui.Column().Style(s.Width(s.Fill)).Style(s.Scale(scale)).Children(func() {
+					chart.BarChart(&state, chart.BarChartOptions{
 						Label: "Scaled usage", Horizontal: horizontal, HideLegend: true, ReduceMotion: true,
 						OnActivate: func(id string) { activated = id },
 					})
@@ -544,7 +545,7 @@ func TestBarChartScaledPlotUsesLocalCategoryAxis(t *testing.T) {
 				t.Fatal("plot missing")
 			}
 			r := plot.Bounds
-			tt.ClickAt(r.X+r.W*.28, r.Y+r.H*.28)
+			tt.ClickAt(ui.Point{X: r.X + r.W*.28, Y: r.Y + r.H*.28})
 			if state.SelectedID() != "a" || activated != "a" {
 				t.Errorf("first band selected %q and activated %q", state.SelectedID(), activated)
 			}
@@ -567,8 +568,8 @@ func TestBarChartHeldPointerYieldsToKeyboard(t *testing.T) {
 		t.Fatal(err)
 	}
 	var activated string
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{
 			Label: "Usage", HideLegend: true, ReduceMotion: true,
 			OnActivate: func(id string) { activated = id },
 		})
@@ -578,7 +579,7 @@ func TestBarChartHeldPointerYieldsToKeyboard(t *testing.T) {
 		t.Fatal("plot missing")
 	}
 	x, y := plot.Bounds.X+10, plot.Bounds.Y+30
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	if state.SelectedID() != "a" {
 		t.Fatal("first press did not inspect the first category", state.SelectedID())
 	}
@@ -587,16 +588,16 @@ func TestBarChartHeldPointerYieldsToKeyboard(t *testing.T) {
 	if state.SelectedID() != "c" {
 		t.Errorf("held press replaced keyboard inspection with %q", state.SelectedID())
 	}
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	if activated != "a" {
 		t.Errorf("pointer release activated %q instead of its category", activated)
 	}
 	tt.Key(0, ui.KeyEnd)
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	if state.SelectedID() != "a" {
 		t.Errorf("fresh press did not retake inspection: %q", state.SelectedID())
 	}
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 }
 
 func TestBarChartEscapeYieldsAfterClearingInspection(t *testing.T) {
@@ -605,9 +606,9 @@ func TestBarChartEscapeYieldsAfterClearingInspection(t *testing.T) {
 		t.Fatal(err)
 	}
 	escapes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.OnWindowShortcut(0, ui.KeyEscape, func() { escapes++ })
-		chart.BarChart(c, &state, chart.BarChartOptions{HideLegend: true, ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() { escapes++ })
+		chart.BarChart(&state, chart.BarChartOptions{HideLegend: true, ReduceMotion: true})
 	}, 640, 450)
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyHome)
@@ -636,14 +637,16 @@ func TestBarChartRebindKeepsIncomingStateUnderSameKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	second.Inspect("b")
-	state := &first
+	state := ui.NewSignal(&first)
 	var top float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(top, 0, 0, 0).Children(func() {
-			c.Key("usage")
-			chart.BarChart(c, state, chart.BarChartOptions{
-				Label: "Usage", HideLegend: true, ReduceMotion: true,
-				Range: &chart.LineChartRange{Min: 0, Max: 15},
+	tt := newPlotTester(t, func() {
+		ui.DynamicOn(state.Get, func(state *chart.BarChartState) {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(top, 0, 0, 0)).Children(func() {
+
+				chart.BarChart(state, chart.BarChartOptions{
+					Label: "Usage", HideLegend: true, ReduceMotion: true,
+					Range: &chart.LineChartRange{Min: 0, Max: 15},
+				})
 			})
 		})
 	}, 640, 500)
@@ -651,14 +654,15 @@ func TestBarChartRebindKeepsIncomingStateUnderSameKey(t *testing.T) {
 	if !ok {
 		t.Fatal("plot missing")
 	}
-	tt.ClickAt(plot.Bounds.X+10, plot.Bounds.Y+10)
+	tt.ClickAt(ui.Point{X: plot.Bounds.X + 10, Y: plot.Bounds.Y + 10})
 	if first.SelectedID() != "a" {
 		t.Fatal("first chart did not track the pointer")
 	}
-	state, top = &second, 70
+	top = 70
+	state.Set(&second)
 	tt.Frame()
 	tt.Frame()
-	mark, ok := tt.Access("Second, Usage: 5")
+	mark, ok := tt.AccessNamed("Second, Usage: 5")
 	if second.SelectedID() != "b" || !ok || mark.Bounds.H < 10 || !hasReadoutPair(tt, "New goal", "12") {
 		t.Errorf("same key reused prior inspection or geometry: selected %q, mark %+v, labels %v", second.SelectedID(), mark.Bounds, tt.Texts())
 	}
@@ -676,8 +680,8 @@ func TestBarChartNormalizedIgnoresOriginalUnitRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.Inspect("a")
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{
 			Mode: chart.BarNormalized, ReduceMotion: true,
 			Range: &chart.LineChartRange{Min: 40, Max: 30},
 		})
@@ -697,11 +701,11 @@ func TestBarChartExtremeDefaultTicksKeepPlotUsable(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.BarChart(c, &state, chart.BarChartOptions{Label: "Usage", HideLegend: true, ReduceMotion: true})
+			tt := newPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{Label: "Usage", HideLegend: true, ReduceMotion: true})
 			}, 640, 450)
 			plot, plotOK := tt.AccessByRole(ui.RoleGroup, "Usage")
-			mark, markOK := tt.Access(fmt.Sprintf("First, Usage: %g", value))
+			mark, markOK := tt.AccessNamed(fmt.Sprintf("First, Usage: %g", value))
 			if !plotOK || plot.Bounds.W < 100 || !markOK || mark.Bounds.H < 10 {
 				t.Fatalf("supported value squeezed the plot or erased the bar: %+v, %+v", plot.Bounds, mark.Bounds)
 			}
@@ -714,16 +718,17 @@ func TestBarChartOLEDSeriesColor(t *testing.T) {
 	var state chart.BarChartState
 	if err := state.Replace(chart.BarChartSnapshot{
 		Categories: []chart.BarChartCategory{{ID: "day", Label: "Day"}},
-		Series:     []chart.BarChartSeries{{ID: "auto", Label: "Default", Values: []float64{20}}, {ID: "host", Label: "Custom", Color: ui.Hex("#bb6633"), Values: []float64{18}}},
+		Series:     []chart.BarChartSeries{{ID: "auto", Label: "Default", Values: []float64{20}}, {ID: "host", Label: "Custom", Color: s.Hex("#bb6633"), Values: []float64{18}}},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newPlotTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(a.Theme)
-		chart.BarChart(c, &state, chart.BarChartOptions{ReduceMotion: true, FormatValue: func(v float64) string { return fmt.Sprint(v) }})
+		chart.BarChart(&state, chart.BarChartOptions{ReduceMotion: true, FormatValue: func(v float64) string { return fmt.Sprint(v) }})
 	}, 640, 420)
 	for _, label := range []string{"Day, Default: 20", "Day, Custom: 18"} {
-		mark, ok := tt.Access(label)
+		mark, ok := tt.AccessNamed(label)
 		if !ok {
 			t.Fatalf("missing observation %s", label)
 		}
@@ -751,12 +756,12 @@ func TestBarChartReadoutClearsSelectedBand(t *testing.T) {
 			if err := state.Replace(data); err != nil {
 				t.Fatal(err)
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.BarChart(c, &state, chart.BarChartOptions{
+			tt := newPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{
 					Label: "Plot", Horizontal: viewport.horizontal, HideLegend: true, ReduceMotion: true,
 					Range: &chart.LineChartRange{Min: 0, Max: 100},
 				})
-			}, viewport.width, 500)
+			}, float32(viewport.width), 500)
 			tt.SetLocale("en")
 			tt.Key(0, ui.KeyTab)
 			tt.Key(0, ui.KeyHome)
@@ -768,7 +773,7 @@ func TestBarChartReadoutClearsSelectedBand(t *testing.T) {
 			check := func(width int, docked bool) {
 				t.Helper()
 				plot, plotOK := tt.AccessByRole(ui.RoleGroup, "Plot")
-				mark, markOK := tt.Access("Second, Usage: 100")
+				mark, markOK := tt.AccessNamed("Second, Usage: 100")
 				row, rowOK := tt.Find("Usage")
 				if state.SelectedID() != "b" || !plotOK || !markOK || !rowOK || row.W <= 0 {
 					t.Fatalf("missing selected mark or readout: selection=%q, plot=%+v, mark=%+v, row=%+v", state.SelectedID(), plot.Bounds, mark.Bounds, row)
@@ -783,9 +788,13 @@ func TestBarChartReadoutClearsSelectedBand(t *testing.T) {
 			}
 			check(viewport.width, viewport.width == 165)
 			if viewport.width == 480 {
-				tt.SetSize(165, 500)
+				tt.Resize(float32(165), float32(500))
+				tt.Frame()
+				tt.Frame()
 				check(165, true)
-				tt.SetSize(480, 500)
+				tt.Resize(float32(480), float32(500))
+				tt.Frame()
+				tt.Frame()
 				check(480, false)
 			}
 		})
@@ -814,12 +823,12 @@ func TestBarChartStackCapsFollowVisibleSeriesOrder(t *testing.T) {
 				if err := state.Replace(data); err != nil {
 					t.Fatal(err)
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					chart.BarChart(c, &state, chart.BarChartOptions{Mode: mode, Horizontal: horizontal, ReduceMotion: true})
+				tt := newPlotTester(t, func() {
+					chart.BarChart(&state, chart.BarChartOptions{Mode: mode, Horizontal: horizontal, ReduceMotion: true})
 				}, 640, 450)
 				check := func(label string, rounded [4]bool) {
 					t.Helper()
-					mark, ok := tt.Access(label)
+					mark, ok := tt.AccessNamed(label)
 					r := mark.Bounds
 					if !ok || r.W < 8 || r.H < 8 {
 						t.Fatalf("missing bar %q: %+v", label, r)
@@ -845,7 +854,7 @@ func TestBarChartStackCapsFollowVisibleSeriesOrder(t *testing.T) {
 					check("Full, Inner negative: -8", square)
 					check("Full, Outer negative: -13", negative)
 				}
-				if _, ok := tt.Access("Gap, Last: 18"); ok {
+				if _, ok := tt.AccessNamed("Gap, Last: 18"); ok {
 					t.Error("stack gap acquired a mark")
 				}
 				state.SetSeriesVisible("last", false)
@@ -878,8 +887,8 @@ func TestBarChartShowsKeyboardHelp(t *testing.T) {
 		if err := state.Replace(data); err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			chart.BarChart(c, &state, chart.BarChartOptions{Mode: chart.BarNormalized, Horizontal: horizontal})
+		tt := newPlotTester(t, func() {
+			chart.BarChart(&state, chart.BarChartOptions{Mode: chart.BarNormalized, Horizontal: horizontal})
 		}, 390, 450)
 		tt.SetLocale("en")
 		help := "Hover to inspect; Tab then arrows, Home/End; Esc clears"

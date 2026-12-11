@@ -1,30 +1,30 @@
 package chart
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // buildBarReadoutModel constructs the unmeasured row model (shared between
 // assistive readings and visual rendering) without performing text layout.
 func buildBarReadoutModel(
-	c *ui.Context,
-	state *BarChartState,
+	state *BarChartState, t theme.Tokens, loc chartcore.TrendLocale,
 	orderCache *chartcore.BarReadoutOrderCache,
 	g *chartcore.AreaGeometry,
 	index int,
 	format func(float64) string,
 	o BarChartOptions,
 	target chartcore.ReadoutRowMetrics,
-	targetColor ui.Color,
+	targetColor style.Color,
 	hasTarget bool,
 	reverseStack bool,
 ) chartReadout {
 	s := &state.core.Trend
-	t := theme.TokensOf(c)
-	loc := trendLocale(c)
+
 	title := s.Points()[index].Label
 	sharesEligible := chartcore.BarReadoutSharesEligible(s, g, index, chartcore.BarMode(o.Mode), o.ShowShares)
 	seriesList := s.Series()
@@ -32,7 +32,7 @@ func buildBarReadoutModel(
 	orderedIdx := orderCache.SeriesIndices(state, &state.core, g, index, o.SortReadoutByValue, reverseStack)
 	capRows := len(orderedIdx) + 2
 	metrics := make([]chartcore.ReadoutRowMetrics, 0, capRows)
-	colors := make([]ui.Color, 0, capRows)
+	colors := make([]style.Color, 0, capRows)
 	for _, k := range orderedIdx {
 		series := seriesList[k]
 		val := series.Values[index]
@@ -57,7 +57,7 @@ func buildBarReadoutModel(
 			AccessibleValue: totAcc,
 			Total:           true,
 		})
-		colors = append(colors, ui.Color{})
+		colors = append(colors, style.Color{})
 	}
 	if hasTarget {
 		if target.AccessibleValue == "" {
@@ -74,36 +74,70 @@ func buildBarReadoutModel(
 	}
 }
 
-func barSeriesColor(s *chartcore.TrendState, explicit []ui.Color, t theme.Tokens, seriesIdx int, value float64, negativeColor ui.Color) ui.Color {
+func barSeriesColor(s *chartcore.TrendState, explicit []style.Color, t theme.Tokens, seriesIdx int, value float64, negativeColor style.Color) style.Color {
 	color := seriesColorAt(s, explicit, t, seriesIdx)
-	if value < 0 && negativeColor != (ui.Color{}) {
+	if value < 0 && negativeColor != (style.Color{}) {
 		return negativeColor
 	}
 	return color
 }
 
-func barFloatingReadout(c *ui.Context, area ui.Element, layoutState *chartcore.BarReadoutLayoutState, band chartcore.Span, horizontal bool, readout chartReadout, barTops []chartcore.BarFootprint) bool {
-	plot := area.LayoutBounds()
-	winW, _ := c.Size()
-	layoutState.Active = true
-	layoutState.UsedW = plot.W
-	layoutState.UsedH = plot.H
-	typography := theme.TokensOf(c).Typography
-	placement := chartcore.PlaceBarFloatingReadout(
-		coreRect(plot),
-		winW,
-		band,
-		horizontal,
-		readout.preferredWidth,
-		func(w float32) float32 { return readout.heightForWidth(w, typography) },
-		barTops,
-	)
-	if !placement.Fits {
-		return false
-	}
-	c.Key("shared-readout")
-	chart.Anchor(c, placement.X, placement.Y, uiAlign(placement.HAlign), uiAlign(placement.VAlign), func() {
-		readout.render(c, ui.Column(c).Width(placement.Width))
-	}).IgnoreInput(true).ZIndex(10)
-	return true
+type barReading struct {
+	panel chartReadout
+	at    chartcore.BarFloatingPlacement
+}
+
+func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barMarks], data *ui.Memo[*barModel], pointer *ui.Signal[barPointerState], settled *ui.Signal[bool], o BarChartOptions, format func(float64) string) *ui.Memo[*barReading] {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	loc := trendLocale()
+	targetLabel := i18n.Text("barTarget", nil)
+	var cache chartcore.BarReadoutOrderCache
+	reading := ui.NewMemo(func() *barReading {
+		state.updates.cursor.Get()
+		d := data.Get()
+		s := &state.core.Trend
+		i := s.SelectedIndex()
+		if i < 0 || d.status != "" {
+			cache.Clear()
+			return nil
+		}
+		t := tokens.Get()
+		state.targetLabels.Get()
+		var targetRow chartcore.ReadoutRowMetrics
+		target, has := state.core.Target(s.Points()[i].ID)
+		if has {
+			targetRow = chartcore.ReadoutRowMetrics{Label: barTargetLabel(target, targetLabel), Value: format(target.Value)}
+		}
+		panel := buildBarReadoutModel(state, *t, loc, &cache, d.geometry, i, format, o, targetRow, t.Chart.Threshold, has, !d.horizontal && d.geometry.Mode != chartcore.AreaOverlay)
+		marks := model.Get()
+		size := area.Size().Get()
+		if ptr := pointer.Get(); ptr.owned && settled.Get() && size.Width > 0 && size.Height > 0 {
+			cat, val := chartcore.BarPointerCoords(ptr.x, ptr.y, size.Width, size.Height, d.horizontal)
+			for _, key := range marks.keys {
+				v := marks.byKey[key]
+				if v.index == i && !v.zero && !v.target && chartcore.HitTestBarMark(cat, val, v.category, v.numeric, v.hairline) {
+					panel.applyEmphasis(s.Series()[v.series].ID)
+				}
+			}
+		}
+		minW := float32(readoutMinWidth)
+		if panel.compact {
+			minW = readoutCompactMinWidth
+		}
+		panel.measure(minW, *t)
+		at := chartcore.PlaceBarFloatingReadout(chartcore.Rect{W: size.Width, H: size.Height}, c.Size().Get().Width, state.core.Categories.Band.Band(i), d.horizontal, panel.preferredWidth, func(w float32) float32 { return panel.heightForWidth(w, t.Typography) }, marks.tops)
+		return &barReading{panel: panel, at: at}
+	})
+	ui.Dynamic(func() {
+		r := reading.Get()
+		if r == nil || !r.at.Fits {
+			return
+		}
+		a := r.at
+		chart.Anchor(a.X, a.Y, uiAlign(a.HAlign), uiAlign(a.VAlign), func() {
+			r.panel.render(ui.Column().Style(style.Width(a.Width)))
+		}).IgnoreInput(true).Style(style.ZIndex(10))
+	})
+	return reading
 }

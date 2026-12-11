@@ -1,10 +1,11 @@
 package terrain
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
 	"github.com/mira-lake/mila-ui/internal/uishared/terrainnative"
-	"time"
 )
 
 // Box face construction, projection, grid ordering and hit testing for the activity terrain.
@@ -28,16 +29,16 @@ type terrainSceneCache struct {
 	Projection              terrainProjection
 	heights                 [168]float32
 	Faces                   []terrainFace
-	floor                   ui.Transform
-	rows                    [7]ui.Transform
-	planes                  []ui.Transform
+	floor                   ui.Matrix
+	rows                    [7]ui.Matrix
+	planes                  []ui.Matrix
 }
 
 // One bounded derived scene is shared by picking and painting. A settled hover
 // never projects/sorts the grid again; a moving frame computes it only once.
 func (m *terrainMotion) scene(width, height float32, now time.Time, reduced bool) *terrainSceneCache {
 	c := &m.render
-	settled := reduced || now.Sub(m.Started) >= terrainWaveDuration
+	settled := reduced || now.Sub(m.Started) >= terrainRiseDuration
 	if c.valid && c.reduced == reduced && c.Camera == m.Camera && c.Width == width && c.Height == height && ((settled && c.settled) || c.At.Equal(now)) {
 		return c
 	}
@@ -68,9 +69,9 @@ func terrainFloorPoints(p terrainProjection, near, far float64) [4]terrainPoint 
 	return [4]terrainPoint{p.Point(terrainVec{X: -12, Y: 0, Z: near}), p.Point(terrainVec{X: 12, Y: 0, Z: near}), p.Point(terrainVec{X: 12, Y: 0, Z: far}), p.Point(terrainVec{X: -12, Y: 0, Z: far})}
 }
 
-const terrainWaveDuration = 800 * time.Millisecond
+const terrainRiseDuration = 800 * time.Millisecond
 
-func terrainWave(now, started time.Time, cell int, reduced bool) float32 {
+func terrainRise(now, started time.Time, cell int, reduced bool) float32 {
 	if reduced {
 		return 1
 	}

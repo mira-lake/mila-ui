@@ -12,94 +12,206 @@ type plotInspection interface {
 }
 
 func (s *LineChartState) inspectionID() string { return s.SelectedID() }
-func (s *BarChartState) inspectionID() string  { return s.SelectedID() }
-func (s *PieChartState) inspectionID() string  { return s.InspectedID() }
+
+func (s *BarChartState) inspectionID() string { return s.SelectedID() }
+
+func (s *PieChartState) inspectionID() string { return s.InspectedID() }
+
 func (s *SparklineState) inspectionID() string { return s.SelectedID() }
 
-// plotPointer tracks window-space movement while hit testing in local units.
-// Remember the pointer's ID so hiding the plot preserves keyboard and host inspection.
-type plotPointer struct {
-	core   chartcore.PlotPointer
-	retire func(plotInspection)
+type plotEvent struct {
+	x, y, w, h                                                       float32
+	over, moved, held, press, click, touch, cancel, blur, off, enter bool
+	key                                                              chartcore.KeyAction
 }
 
-func bindPlotPointer(c *ui.Context, area ui.Element, ptr *chartcore.PlotPointer, retire *func(plotInspection), owner plotInspection) (rebound bool, x, y float32, over, moved bool, bounds ui.Rect) {
-	if *retire == nil {
-		*retire = func(retired plotInspection) {
-			if ptr.Retire(retired, retired.inspectionID()) {
-				retired.Inspect("")
+type plotInput struct {
+	owner             plotInspection
+	pointer           *chartcore.PlotPointer
+	updates           *changes
+	disabled          func() bool
+	inspect, activate func(string)
+	reading           func() string
+	navigation        func(ui.Key) chartcore.KeyAction
+	spark             bool
+	step              func(plotEvent) (string, bool)
+}
+
+func horizontalKeys(k ui.Key) chartcore.KeyAction {
+	switch k {
+	case ui.KeyRight:
+		return chartcore.KeyNext
+	case ui.KeyLeft:
+		return chartcore.KeyPrev
+	}
+	return chartcore.KeyNone
+}
+
+func (in plotInput) bind(area ui.Element) {
+	c := ui.Current()
+	shown := area.InView(ui.InViewOptions{})
+	ptr := in.pointer
+	ptr.Rebind(in.owner)
+	binding := mount.Bind(in.owner, func(old plotInspection) {
+		if ptr.Retire(old, old.inspectionID()) {
+			old.Inspect("")
+		}
+	})
+	var held bool
+	var last plotEvent
+	available := func() bool {
+		return area.Valid() && binding.Owner() == in.owner && shown.Peek() && !c.WindowHidden().Peek() && c.WindowActive().Peek() && !ui.Untrack(in.disabled)
+	}
+	dispatch := func(ev plotEvent) {
+		if binding.Owner() != in.owner {
+			return
+		}
+		before := in.owner.inspectionID()
+		id, announce := in.step(ev)
+		revision := in.updates.data.Peek()
+		after := in.owner.inspectionID()
+		if before != after {
+			notify(in.updates.cursor)
+			if announce && after != "" {
+				c.Announce(in.reading())
+			}
+			if in.inspect != nil {
+				in.inspect(after)
 			}
 		}
-	}
-	mount.Bind(c, area, "chart-inspection-owner", owner, *retire)
-	rebound = ptr.Rebind(owner)
-	x, y, over = area.PointerPosition()
-	wx, wy := area.LocalToWindow(x, y)
-	bounds = area.LayoutBounds()
-	moved = ptr.UpdatePosition(wx, wy, bounds.W, bounds.H)
-	return rebound, x, y, over, moved, bounds
-}
-
-func plotInteractive(c *ui.Context, area ui.Element) bool {
-	return !c.WindowHidden() && !area.IsDisabled() && area.InView()
-}
-
-// areaSelect uses native focus, shortcuts and nearest-X lookup. Unlike the
-// SDK selector's relative-X tracking, layout movement is not pointer input,
-// and a fresh press takes ownership back from keyboard inspection.
-func areaSelect(c *ui.Context, area ui.Element, s *LineChartState, xs []float32, describe func(int) string, selectClick, activatable bool) string {
-	area.Focusable()
-	st := ui.Local(area, "mila.area.inspection", func() plotPointer { return plotPointer{} })
-	_, x, _, over, moved, bounds := bindPlotPointer(c, area, &st.core, &st.retire, s)
-	_, _, held := area.PressedPointer()
-	interactive := plotInteractive(c, area)
-	var key chartcore.KeyAction
-	if interactive {
-		switch {
-		case area.Shortcut(0, ui.KeyRight):
-			key = chartcore.KeyNext
-		case area.Shortcut(0, ui.KeyLeft):
-			key = chartcore.KeyPrev
-		case area.Shortcut(0, ui.KeyHome):
-			key = chartcore.KeyHome
-		case area.Shortcut(0, ui.KeyEnd):
-			key = chartcore.KeyEnd
-		case s.core.SelectedIndex() >= 0 && area.Shortcut(0, ui.KeyEscape):
-			key = chartcore.KeyEscape
+		if id != "" && in.activate != nil && available() && in.updates.data.Peek() == revision {
+			in.activate(id)
 		}
-		// A generic focusable element otherwise translates Space to Clicked.
-		area.Shortcut(0, ui.KeySpace)
 	}
-	points := s.core.Points()
-	res := chartcore.StepTrendSelection(&st.core, s.core.SelectedIndex(), xs, func(i int) string {
-		return points[i].ID
-	}, chartcore.TrendSelectInput{
-		Interactive:   interactive,
-		Over:          over,
-		Moved:         moved,
-		Held:          held,
-		Pressed:       area.Pressed(),
-		PressedInside: area.PressedInside(),
-		Clicked:       area.Clicked(),
-		LocalX:        x,
-		Width:         bounds.W,
-		Key:           key,
-		SelectClick:   selectClick,
-		Activatable:   activatable,
+	cancel := func(off, blur bool) {
+		held = false
+		last = plotEvent{}
+		dispatch(plotEvent{off: off, blur: blur, cancel: true})
+		ptr.Held, ptr.Canceled = false, false
+	}
+	ui.Watch(func() bool {
+		return c.WindowHidden().Get() || !c.WindowActive().Get() || in.disabled() || !shown.Get()
+	}, func(off, prev bool) {
+		if off && (prev != off && area.LayoutBounds().W > 0 || ui.Untrack(in.disabled)) {
+			cancel(true, false)
+		}
 	})
-	s.core.SetSelectedIndex(res.Selected)
-	if res.Selected >= 0 && res.Selected < len(xs) {
-		text := describe(res.Selected)
-		area.Value(text)
-		if res.Announce {
-			c.Announce(text)
+	area.Focusable().Value(in.reading)
+	area.OnPressOutside(func() {
+		if held {
+			cancel(false, false)
 		}
+	})
+	area.OnFocus(func(focus bool) {
+		if !focus && (held || in.spark) {
+			cancel(!available(), true)
+		}
+	})
+	area.OnHover(func(over bool) {
+		if !over && !held && last.over {
+			last = plotEvent{}
+			ptr.Known = false
+			dispatch(last)
+		}
+	})
+	move := func(wx, wy float32, press, release, touch bool) {
+		x, y, ok := area.WindowToLocal(wx, wy)
+		if !ok || !available() {
+			if held {
+				cancel(true, false)
+			}
+			return
+		}
+		b := area.LayoutBounds()
+		over := x >= 0 && y >= 0 && x < b.W && y < b.H
+		moved := ptr.UpdatePosition(wx, wy, b.W, b.H)
+		if !press && !release && !moved {
+			return
+		}
+		last = plotEvent{x: x, y: y, w: b.W, h: b.H, over: over}
+		ev := last
+		ev.held, ev.press, ev.touch, ev.click, ev.moved = held, press, touch, release && over, moved
+		dispatch(ev)
 	}
-	if res.Activated != "" {
-		return res.Activated
+	area.OnPointerMove(func(x, y float32) {
+		if !held {
+			wx, wy := area.LocalToWindow(x, y)
+			move(wx, wy, false, false, false)
+		}
+	})
+	area.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Button != 0 || ev.Kind == ui.PointerCancel {
+			if held {
+				cancel(false, false)
+			}
+			return
+		}
+		switch ev.Kind {
+		case ui.PointerPress:
+			if !available() {
+				return
+			}
+			held = true
+		case ui.PointerMove:
+			if !held {
+				return
+			}
+		case ui.PointerRelease:
+			if !held {
+				return
+			}
+			held = false
+		}
+		move(ev.Window.X, ev.Window.Y, ev.Kind == ui.PointerPress, ev.Kind == ui.PointerRelease, ev.Pointer == ui.PointerTouch)
+	})
+	area.OnKey(func(key ui.KeyEvent) bool {
+		if key.Mods != 0 || !available() || !area.Focused() {
+			return false
+		}
+		ev := last
+		ev.held = held
+		switch key.Key {
+		case ui.KeyHome:
+			ev.key = chartcore.KeyHome
+		case ui.KeyEnd:
+			ev.key = chartcore.KeyEnd
+		case ui.KeyEscape:
+			if in.owner.inspectionID() == "" {
+				return false
+			}
+			ev.key = chartcore.KeyEscape
+		case ui.KeySpace, ui.KeyEnter:
+			if key.Key == ui.KeySpace && !in.spark {
+				return true
+			}
+			if in.activate == nil {
+				return false
+			}
+			ev.enter = true
+		default:
+			ev.key = in.navigation(key.Key)
+			if ev.key == chartcore.KeyNone {
+				return false
+			}
+		}
+		dispatch(ev)
+		return true
+	})
+}
+
+func trendInput(area ui.Element, s *LineChartState, o LineChartOptions, disabled func() bool, line bool, reading func() string) {
+	var ptr chartcore.PlotPointer
+	in := plotInput{owner: s, updates: &s.updates, pointer: &ptr, disabled: disabled, inspect: o.OnInspect, activate: o.OnActivate, reading: reading, navigation: horizontalKeys}
+	in.step = func(e plotEvent) (string, bool) {
+		if e.enter {
+			return s.SelectedID(), false
+		}
+		xs, _ := s.core.XPositions()
+		res := chartcore.StepTrendSelection(&ptr, s.core.SelectedIndex(), xs, func(i int) string { return s.core.Points()[i].ID }, chartcore.TrendSelectInput{
+			Interactive: !e.off, Over: e.over, Moved: e.moved, Held: e.held, Pressed: e.press, PressedInside: e.over, Clicked: e.click, LocalX: e.x, Width: e.w, Key: e.key, SelectClick: line, Activatable: o.OnActivate != nil,
+		})
+		s.core.SetSelectedIndex(res.Selected)
+		return res.Activated, res.Announce
 	}
-	if interactive && activatable && s.SelectedID() != "" && area.Shortcut(0, ui.KeyEnter) {
-		return s.SelectedID()
-	}
-	return ""
+	in.bind(area)
 }

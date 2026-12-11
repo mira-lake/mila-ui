@@ -13,7 +13,8 @@ const pieActiveLift = float32(5)
 // Only the current angle transition is retained. Reordered topology snaps;
 // ordinary value updates resume from the angles currently being painted.
 type pieChartPaint struct {
-	core chartcore.PieMotionState
+	core  chartcore.PieMotionState
+	empty pieSectorPath
 
 	paths        []pieSectorPaths
 	pathGeometry *chartcore.PieGeometry
@@ -23,6 +24,7 @@ type pieChartPaint struct {
 }
 
 type pieSectorPaths struct {
+	liftedValid           bool
 	angle                 chartcore.Slice
 	base, lifted, painted pieSectorPath
 }
@@ -32,16 +34,15 @@ type pieSectorPath struct {
 	bounds ui.Rect
 }
 
-func pieSector(r ui.Rect, innerRatio, lift float32, angle chartcore.Slice) *ui.Path {
+func (s *pieSectorPath) reset(r ui.Rect, innerRatio, lift float32, angle chartcore.Slice) {
+	if s.path == nil {
+		s.path = &ui.Path{}
+	} else {
+		s.path.Reset()
+	}
 	outer := chartcore.PieOuterRadius(coreRect(r))
-	p := &ui.Path{}
-	chartcore.BuildSectorPath(uiPathSink{p}, r.X+r.W/2, r.Y+r.H/2, outer*innerRatio, outer+lift, angle)
-	return p
-}
-
-func boundedPieSector(r ui.Rect, innerRatio, lift float32, angle chartcore.Slice) pieSectorPath {
-	p := pieSector(r, innerRatio, lift, angle)
-	return pieSectorPath{path: p, bounds: p.Bounds()}
+	chartcore.BuildSectorPath(uiPathSink{s.path}, r.X+r.W/2, r.Y+r.H/2, outer*innerRatio, outer+lift, angle)
+	s.bounds = s.path.Bounds()
 }
 
 func (s pieSectorPath) contains(x, y float32) bool {
@@ -55,8 +56,9 @@ func (s pieSectorPath) contains(x, y float32) bool {
 func (s *pieSectorPaths) paintPath(r ui.Rect, innerRatio float32, lift bool) *ui.Path {
 	s.painted = s.base
 	if lift {
-		if s.lifted.path == nil {
-			s.lifted = boundedPieSector(r, innerRatio, pieActiveLift, s.angle)
+		if !s.liftedValid {
+			s.lifted.reset(r, innerRatio, pieActiveLift, s.angle)
+			s.liftedValid = true
 		}
 		s.painted = s.lifted
 	}
@@ -85,7 +87,9 @@ func (m *pieChartPaint) sectorPaths(q float64, r ui.Rect, innerRatio float32) []
 		m.paths = make([]pieSectorPaths, len(angles))
 	}
 	for i, angle := range angles {
-		m.paths[i] = pieSectorPaths{angle: angle, base: boundedPieSector(r, innerRatio, 0, angle)}
+		entry := &m.paths[i]
+		entry.angle, entry.liftedValid = angle, false
+		entry.base.reset(r, innerRatio, 0, angle)
 	}
 	m.pathGeometry, m.pathRect, m.pathRatio, m.pathProgress = m.core.Geometry, r, innerRatio, q
 	return m.paths

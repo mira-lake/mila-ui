@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 )
@@ -27,8 +28,8 @@ func TestActivityTerrainReorderedWeekAtOverflowBoundary(t *testing.T) {
 		t.Fatalf("initial total %g, revision %d", summary.Total, s.Revision)
 	}
 	var calls []terrain.TerrainHour
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, &s, terrain.ActivityTerrainOptions{ShowSummary: true, ReduceMotion: true,
+	tt := newPlotTester(t, func() {
+		terrain.ActivityTerrain(&s, terrain.ActivityTerrainOptions{ShowSummary: true, ReduceMotion: true,
 			OnSelect: func(h terrain.TerrainHour) { calls = append(calls, h) }})
 	}, 1000, 700)
 	if err := tt.Click(selected.Label); err != nil {
@@ -66,9 +67,17 @@ func TestActivityTerrainReplacementUsesCurrentHourAndCallbackAfterHide(t *testin
 	oldCalls := 0
 	var selected []terrain.TerrainHour
 	o := terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ReduceMotion: true, OnSelect: func(terrain.TerrainHour) { oldCalls++ }}
-	hidden := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Hidden(hidden).Children(func() { terrain.ActivityTerrain(c, s, o) })
+	hidden := ui.NewSignal(false)
+	tt := newPlotTester(t, func() {
+		ui.Column().Hidden(hidden).Children(func() {
+			opts := o
+			opts.OnSelect = func(h terrain.TerrainHour) {
+				if o.OnSelect != nil {
+					o.OnSelect(h)
+				}
+			}
+			terrain.ActivityTerrain(s, opts)
+		})
 	}, 800, 600)
 	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
 		tt.Key(0, ui.KeyTab)
@@ -81,7 +90,7 @@ func TestActivityTerrainReplacementUsesCurrentHourAndCallbackAfterHide(t *testin
 	if oldCalls != 1 || s.Selected != "hour-0" {
 		t.Fatalf("initial activation: calls=%d selected=%q", oldCalls, s.Selected)
 	}
-	hidden = true
+	hidden.Set(true)
 	tt.Frame()
 	hour := terrain.TerrainHour{ID: "hour-0", Day: 6, Hour: 23, Value: 123.125, Label: "Moved hour"}
 	if err := s.Replace(s.Days, []terrain.TerrainHour{hour}); err != nil {
@@ -93,7 +102,7 @@ func TestActivityTerrainReplacementUsesCurrentHourAndCallbackAfterHide(t *testin
 	if oldCalls != 1 || len(selected) != 0 || s.Selected != hour.ID {
 		t.Fatal("hidden stage dispatched a callback or lost retained original-ID selection")
 	}
-	hidden = false
+	hidden.Set(false)
 	tt.Frame()
 	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
 		tt.Key(0, ui.KeyTab)
@@ -116,8 +125,8 @@ func TestActivityTerrainRejectedEditKeepsAdoptedHour(t *testing.T) {
 	before, _ := s.Hour(0, 16)
 	summary, revision := s.Summary(), s.Revision
 	var delivered terrain.TerrainHour
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Unit: "sessions", ShowSummary: true, ReduceMotion: true,
+	tt := newPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Unit: "sessions", ShowSummary: true, ReduceMotion: true,
 			OnSelect: func(h terrain.TerrainHour) { delivered = h }})
 	}, 1000, 700)
 	tt.Frame()
@@ -138,7 +147,10 @@ func TestActivityTerrainRejectedEditKeepsAdoptedHour(t *testing.T) {
 func TestActivityTerrainSceneInvalidationMatchesFreshGeometry(t *testing.T) {
 	s := terrainFixture(t)
 	o := terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true}
-	tt := ui.NewTester(func(c *ui.Context) { terrain.ActivityTerrain(c, s, o) }, 800, 600)
+	version := ui.NewSignal("")
+	o.HeightFunc = func() float32 { version.Get(); return o.Height }
+	o.ColorFunc = func() style.Color { version.Get(); return o.Color }
+	tt := newPlotTester(t, func() { terrain.ActivityTerrain(s, o) }, 800, 600)
 	tt.Frame()
 	_ = tt.Image()
 	for _, change := range []struct {
@@ -151,18 +163,19 @@ func TestActivityTerrainSceneInvalidationMatchesFreshGeometry(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"top-camera", 800, 600, func() { s.TopView = true }},
+		{"top-camera", 800, 600, func() { s.SetTopView(true) }},
 		{"viewport", 390, 600, func() {}},
 		{"stage-height", 390, 650, func() { o.Height = 320 }},
-		{"paint-options", 390, 650, func() { o.Color = ui.RGB(30, 100, 170) }},
-		{"perspective-camera", 390, 650, func() { s.TopView = false }},
+		{"paint-options", 390, 650, func() { o.Color = style.RGB(30, 100, 170) }},
+		{"perspective-camera", 390, 650, func() { s.SetTopView(false) }},
 	} {
 		t.Run(change.name, func(t *testing.T) {
 			change.apply()
-			tt.SetSize(change.width, change.height)
+			version.Set(change.name)
+			tt.Resize(float32(change.width), float32(change.height))
 			tt.Frame()
 			got := tt.Image()
-			fresh := ui.NewTester(func(c *ui.Context) { terrain.ActivityTerrain(c, s, o) }, change.width, change.height)
+			fresh := newPlotTester(t, func() { terrain.ActivityTerrain(s, o) }, float32(change.width), float32(change.height))
 			fresh.Frame()
 			want := fresh.Image()
 			if got.Rect != want.Rect || !bytes.Equal(got.Pix, want.Pix) {
@@ -181,16 +194,19 @@ func TestActivityTerrainSameRevisionStateSwapUsesCurrentScene(t *testing.T) {
 	if first.Revision != second.Revision {
 		t.Fatal("fixture must have matching revisions")
 	}
-	bound := first
-	view := func(c *ui.Context) {
-		terrain.ActivityTerrain(c, bound, terrain.ActivityTerrainOptions{ReduceMotion: true})
+	bound := ui.NewSignal(first)
+	view := func() {
+		ui.DynamicOn(bound.Get, func(owner *terrain.ActivityTerrainState) {
+			terrain.ActivityTerrain(owner, terrain.ActivityTerrainOptions{ReduceMotion: true})
+		})
 	}
-	tt := ui.NewTester(view, 760, 580)
+	tt := newPlotTester(t, view, 760, 580)
 	tt.Frame()
 	before := bytes.Clone(tt.Image().Pix)
-	bound = &second
+	bound.Set(&second)
 	tt.Frame()
-	fresh := ui.NewTester(view, 760, 580)
+	tt.Frame()
+	fresh := newPlotTester(t, view, 760, 580)
 	fresh.Frame()
 	if bytes.Equal(before, tt.Image().Pix) || !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
 		t.Fatal("terrain reused scene heights from the previously bound snapshot")
@@ -202,8 +218,11 @@ func TestActivityTerrainFlightBelongsToAdoptedWeekAndOwner(t *testing.T) {
 	for _, change := range []string{"day-label", "hour-label", "value", "owner"} {
 		t.Run(change, func(t *testing.T) {
 			s := terrainFixture(t)
-			tt := ui.NewTester(func(c *ui.Context) {
-				terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Unit: "sessions", ShowSummary: true, ReduceMotion: true})
+			owner := ui.NewSignal(s)
+			tt := newPlotTester(t, func() {
+				ui.DynamicOn(owner.Get, func(s *terrain.ActivityTerrainState) {
+					terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Unit: "sessions", ShowSummary: true, ReduceMotion: true})
+				})
 			}, 1000, 700)
 			if err := tt.Click(peak); err != nil {
 				t.Fatal(err)
@@ -224,6 +243,8 @@ func TestActivityTerrainFlightBelongsToAdoptedWeekAndOwner(t *testing.T) {
 			case "owner":
 				next := *s
 				s = &next
+				owner.Set(s)
+				tt.Frame()
 			}
 			if change != "owner" {
 				replaceWeek(t, s, s.Hours[:])

@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
@@ -20,232 +21,339 @@ type LineChartRange struct{ Min, Max float64 }
 type LineChartThreshold struct {
 	Label string
 	Value float64
-	Color ui.Color
+	Color style.Color
 }
 
 // LineChartOptions configures chart presentation and caller callbacks.
 type LineChartOptions struct {
-	Label, Description, Unit string
-	Height                   float32 // plot height; default 240 DIPs
-	Curve                    chart.Curve
-	Range                    *LineChartRange
-	Thresholds               []LineChartThreshold
-	ShowPoints, HideLegend   bool
-	Disabled, ReduceMotion   bool
-	Loading                  bool
-	Error                    string // supplied by the host; existing data stays visible
-	FormatValue              func(float64) string
-	OnInspect                func(pointID string)
-	OnActivate               func(pointID string) // click / Enter, distinct from inspection
+	HeightFunc     func() float32
+	CurveFunc      func() chart.Curve
+	ShowPointsFunc func() bool
+	RangeFunc      func() *LineChartRange
+	// Reactive fields override the corresponding static options.
+	DisabledFunc, ReduceMotionFunc, LoadingFunc func() bool
+	ErrorFunc                                   func() string
+	Label, Description, Unit                    string
+	Height                                      float32 // plot height; default 240 DIPs
+	Curve                                       chart.Curve
+	Range                                       *LineChartRange
+	Thresholds                                  []LineChartThreshold
+	ThresholdsFunc                              func() []LineChartThreshold
+	ShowPoints, HideLegend                      bool
+	Disabled, ReduceMotion                      bool
+	Loading                                     bool
+	Error                                       string // supplied by the host; existing data stays visible
+	FormatValue                                 func(float64) string
+	OnInspect                                   func(pointID string)
+	OnActivate                                  func(pointID string) // click / Enter, distinct from inspection
 }
 
 // LineChart composes MyGo axes, line paths, plot inspection and legend buttons. The
 // caller retains state; the component performs no I/O or periodic data sampling.
-func LineChart(c *ui.Context, s *LineChartState, o LineChartOptions) ui.Element {
+func LineChart(s *LineChartState, o LineChartOptions) ui.Element {
 	if s == nil {
 		panic("chart: LineChart requires a non-nil *LineChartState")
 	}
-	return trendChart(c, s, o, nil)
+	return trendChart(s, o, nil)
 }
 
 const trendReadoutInset = 4
 
-func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOptions *AreaChartOptions) ui.Element {
-	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
+func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOptions) ui.Element {
+	c := ui.Current()
 	s.core.EnsureReady()
-	if !chartcore.FinitePositive(o.Height) {
-		o.Height = 240
+	s.updates.init()
+	height := func() float32 {
+		h := source(o.Height, o.HeightFunc)()
+		if !chartcore.FinitePositive(h) {
+			return 240
+		}
+		return h
 	}
 	format := o.FormatValue
 	if format == nil {
 		format = chartcore.FormatValue
 	}
-	t := theme.TokensOf(c)
-	before := s.SelectedID()
-	activated := ""
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled)
-	axisFit := ui.Local(root, "line-axis-fit", func() plotAxisFit { return plotAxisFit{} })
-	thScratch := ui.Local(root, "line-thresholds", func() thresholdScratch { return thresholdScratch{} })
-	root.Children(func() {
-		points := s.core.Points()
-		seriesList := s.core.Series()
-		hasData := len(points) > 0 && len(seriesList) > 0
-		highlighted := ""
-		reduced := motion.Reduced(c, o.ReduceMotion)
-		if hasData {
-			highlighted = chartHeader(c, &s.core, s.seriesColors, o.Label, o.Unit, o.HideLegend, o.Disabled, reduced)
-		} else if o.Label != "" || o.Unit != "" {
-			chartHeader(c, &s.core, s.seriesColors, o.Label, o.Unit, true, o.Disabled, reduced)
+	disabled := source(o.Disabled, o.DisabledFunc)
+	reduced := motion.Reduced(source(o.ReduceMotion, o.ReduceMotionFunc))
+	tokens := theme.TokensOf()
+	help := i18n.Text("lineInspectHelp", nil)
+	rules := source(o.Thresholds, o.ThresholdsFunc)
+	domain := source(o.Range, o.RangeFunc)
+	return chartRoot(disabled, func() {
+		highlight := (header{state: &s.core, updates: &s.updates, colors: func() []style.Color { return s.seriesColors }, label: o.Label, unit: o.Unit, hide: o.HideLegend, disabled: disabled, reduced: reduced.Get, change: s.SetSeriesVisible}).build()
+		type model struct {
+			status, footer string
+			marks          bool
+			y              chartcore.Linear
+			ticks          []chartcore.Tick
+			geometry       *chartcore.AreaGeometry
 		}
-		chartStatus(c, t, o.Loading, o.Error)
-		rng, hasRange := coreRange(o.Range)
-		if !chartcore.ValidRange(rng, hasRange) {
-			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(t.Typography.Caption).TextColor(t.Status.Danger.Text)
-			return
-		}
-		if !hasData {
-			axisFit.reset()
-			chartEmpty(c, t, o.Height, o.Loading, o.Error)
-			return
-		}
-		thVals := thScratch.fillValues(o.Thresholds)
-		var y chartcore.Linear
-		var ticks []chartcore.Tick
-		var areaGeometry *chartcore.AreaGeometry
-		if areaOptions == nil {
-			y, ticks = s.core.LineScale(rng, hasRange, thVals, o.FormatValue)
-		} else {
-			areaGeometry = s.core.AreaGeometry(chartcore.AreaMode(areaOptions.Mode))
-			if !areaGeometry.Valid {
-				ui.Text(c, i18n.Text(c, "areaInvalidData", nil)).FontSize(t.Typography.Caption).TextColor(t.Status.Danger.Text).Height(o.Height)
-				return
+		var scratch thresholdScratch
+		data := ui.NewMemo(func() *model {
+			s.updates.data.Get()
+			var mode AreaChartMode
+			if areaOptions != nil {
+				mode = source(areaOptions.Mode, areaOptions.ModeFunc)()
 			}
-			y, ticks = areaGeometry.Scale(chartcore.AreaMode(areaOptions.Mode), rng, hasRange, thVals, o.FormatValue)
-		}
-		xs, xRegular := s.core.XPositions()
-		plotW := axisFit.estimatedWidth(c, root, false)
-		xTicks, xUITicks, xWidths, xMaxW := axisFit.fitTrendX(c, s, s.core.PointsRev(), points, xs, xRegular, plotW)
-		footer, hasMarks := s.core.FooterStatus(areaOptions != nil && areaOptions.Mode == AreaNormalized)
-		axisFontSize, axisColor := t.Typography.Micro, t.Chart.Axis
-		label := func(_ chart.Side, tick chart.Tick) {
-			ui.Text(c, tick.Label).NoWrap().FontSize(axisFontSize).TextColor(axisColor).FontFeatures("tnum")
-		}
-		if o.Description == "" && !o.Disabled {
-			o.Description = i18n.Text(c, "lineInspectHelp", nil)
-		}
-		thresholds := thScratch.filter(o.Thresholds, y, format, t)
-		var thresholdsBelow bool
-		showKeys := false
-		c.Key("plot")
-		chart.Plot(c, chart.Axes{Left: axisFit.cachedUITicks(ticks), Bottom: xUITicks, Label: label}, func(area ui.Element) {
-			area.Key("line-plot").Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled)
-			describe := func(i int) string {
-				if areaGeometry != nil {
-					return chartcore.FormatCompositionReading(&s.core, areaGeometry, i, format, o.Unit, trendLocale(c))
+			var limits *LineChartRange
+			if mode != AreaNormalized {
+				limits = domain()
+			}
+			r, has := coreRange(limits)
+			if !chartcore.ValidRange(r, has) {
+				return &model{status: "lineInvalidRange"}
+			}
+			if len(s.core.Points()) == 0 || len(s.core.Series()) == 0 {
+				return &model{status: "empty"}
+			}
+			d := new(model)
+			values := scratch.fillValues(rules())
+			if areaOptions == nil {
+				d.y, d.ticks = s.core.LineScale(r, has, values, o.FormatValue)
+			} else {
+				mode := chartcore.AreaMode(mode)
+				d.geometry = s.core.AreaGeometry(mode)
+				if !d.geometry.Valid {
+					return &model{status: "areaInvalidData"}
 				}
-				return chartcore.FormatLineReading(&s.core, i, format, o.Unit, i18n.Text(c, "lineMissing", nil))
+				d.y, d.ticks = d.geometry.Scale(mode, r, has, values, o.FormatValue)
 			}
-			activated = areaSelect(c, area, s, xs, describe, areaGeometry == nil, o.OnActivate != nil)
-			showKeys = !area.IsDisabled() && area.FocusVisible()
-			paint := ui.Local(area, "mila.line.paint", func() lineChartPaint { return lineChartPaint{} })
-			guard, still := bindPlotMotion(c, area)
-			plotReduced := motion.Reduced(c, o.ReduceMotion) || still || !hasMarks
-			paint.prepare(c.Now(), s, xs, y, plotReduced, areaGeometry)
-			selected := s.core.SelectedIndex()
-			for k, series := range seriesList {
-				paint.core.Series[k].Hidden = s.core.SeriesHidden(series.ID)
-				vis := &paint.visuals[k]
-				vis.color = s.lineColor(t, k)
-				if areaOptions != nil || selected >= 0 {
-					vis.tone = chartDataTone(t, vis.color)
+			d.footer, d.marks = s.core.FooterStatus(mode == AreaNormalized)
+			return d
+		})
+		plotBody(height, source(o.Loading, o.LoadingFunc), source(o.Error, o.ErrorFunc), func() string { return data.Get().status }, func() {
+			fit := plotAxisFit{ctx: c, tokens: tokens}
+			var area ui.Element
+			var paint lineChartPaint
+			var start motionStart
+			type badges struct {
+				labels []trendThreshold
+				strip  float32
+				below  bool
+			}
+			var placement *ui.Memo[*badges]
+			axes := chart.Axes{Gap: 8, Label: axisLabel(nil), Ticks: func(side chart.Side) []chart.Tick {
+				d := data.Get()
+				if side == chart.Left {
+					return fit.cachedUITicks(d.ticks)
 				}
-			}
-			services := c.Services()
-			winW, _ := c.Size()
-			baselineColor, gridColor := t.Chart.Baseline, t.Chart.Grid
-			cursorColor, canvasColor := t.Chart.Cursor, t.Surface.Canvas
-			black := t.Traits.FlatRestingSurfaces
-			drawZero := y.Lo <= 0 && y.Hi >= 0
-			zeroAt := float32(0)
-			if drawZero {
-				zeroAt = y.At(0)
-			}
-			area.Draw(func(p *ui.Painter, r ui.Rect) {
-				if !guard.active(c, r, p.Visible()) {
-					paint.core.StopMotion()
-					if !paintutil.VisibleOverlap(uiRect(chartcore.LineMarkerBounds(coreRect(r))), p.Visible()) {
+				if side != chart.Bottom || d.status != "" {
+					return nil
+				}
+				xs, regular := s.core.XPositions()
+				w := area.Size().Get().Width
+				if w <= 0 {
+					w = c.Size().Get().Width
+				}
+				_, ticks, _, _ := fit.fitTrendX(s, s.core.PointsRev(), s.core.Points(), xs, regular, w)
+				return ticks
+			}}
+			chart.Plot(axes, func(el ui.Element) {
+				area = el.Role(ui.RoleGroup).Label(o.Label).Description(func() string {
+					if o.Description == "" && !disabled() {
+						return help
+					}
+					return o.Description
+				})
+				guard := bindPlotMotion(area, disabled, reduced, paint.core.StopMotion)
+				loc := trendLocale()
+				reading := func() string {
+					s.updates.cursor.Get()
+					d := data.Get()
+					i := s.core.SelectedIndex()
+					if d.status != "" || i < 0 {
+						return ""
+					}
+					if d.geometry != nil {
+						return chartcore.FormatCompositionReading(&s.core, d.geometry, i, format, o.Unit, loc)
+					}
+					return chartcore.FormatLineReading(&s.core, i, format, o.Unit, loc.Missing)
+				}
+				trendInput(area, s, o, disabled, areaOptions == nil, reading)
+				ui.Effect(func() {
+					d := data.Get()
+					if d.status != "" {
 						return
 					}
-				}
-				if !c.WindowHidden() && paintutil.VisibleOverlap(r, p.Visible()) &&
-					axisFit.observePlotWidth(r, winW, false, xTicks, func(w float32) []chartcore.Tick {
-						return chartcore.SelectTrendXTicks(points, xs, xWidths, xMaxW, xRegular, w)
-					}) {
-					services.Invalidate()
-				}
-				drawAxisGridH(p, r, ticks, baselineColor, gridColor)
-				var crosshairThresholds []trendThreshold
-				if selected >= 0 && !thresholdsBelow && len(thresholds) > 0 {
-					crosshairThresholds = thresholds
-				}
-				p.Clip(r, 0, func() {
-					if drawZero && areaOptions == nil && y.Lo < 0 && y.Hi > 0 {
-						zy := chart.Y(r, zeroAt)
-						p.Line(r.X, zy, r.X+r.W, zy, 1, baselineColor)
+					if guard.paused {
+						guard.settle()
 					}
-					for _, threshold := range thresholds {
-						yy := chart.Y(r, y.At(threshold.value))
-						drawDashedHLine(p, r.X, r.X+r.W, yy, 1.25, 5, 4, threshold.rule)
+					xs, _ := s.core.XPositions()
+					before := paint.core.Started
+					paint.prepare(start.sample(c.Now()), s, xs, d.y, guard.still() || !d.marks, d.geometry)
+					start.prepare(before, paint.core.Started)
+					for k, v := range s.core.Series() {
+						paint.core.Series[k].Hidden = s.core.SeriesHidden(v.ID)
 					}
-					paint.draw(p, interactivePace, r, o, areaOptions, highlighted, selected, cursorColor, canvasColor, baselineColor, black, drawZero, zeroAt, crosshairThresholds)
+					if !d.marks {
+						guard.clear()
+					}
+					area.Repaint()
 				})
-				paint.drawMarkers(p, r, o, highlighted, selected, canvasColor, black)
-			})
-			strip, below := placeThresholds(c, thScratch, thresholds, y, t)
-			thresholdsBelow = below
-			if selected >= 0 && selected < len(points) {
-				reverseStack := areaGeometry != nil && areaGeometry.Mode != chartcore.AreaOverlay
-				readout := newChartReadout(c, s, areaGeometry, selected, format, reverseStack)
-				plotBounds := area.LayoutBounds()
-				c.Key("shared-readout")
-				if plotBounds.W > 0 && plotBounds.H > 0 {
-					avail := chartcore.Rect{
-						X: trendReadoutInset,
-						Y: trendReadoutInset,
-						W: max(0, plotBounds.W-2*trendReadoutInset-strip),
-						H: max(0, plotBounds.H-2*trendReadoutInset),
+				appearance := o
+				var fill AreaChartOptions
+				if areaOptions != nil {
+					fill = *areaOptions
+				}
+				ui.Effect(func() {
+					s.updates.cursor.Get()
+					highlight()
+					tokens.Get()
+					appearance.Curve = source(o.Curve, o.CurveFunc)()
+					appearance.ShowPoints = source(o.ShowPoints, o.ShowPointsFunc)()
+					if areaOptions != nil {
+						fill.Gradient = source(areaOptions.Gradient, areaOptions.GradientFunc)()
+						fill.Mode = source(areaOptions.Mode, areaOptions.ModeFunc)()
 					}
-					panelW := min(readout.preferredWidth, avail.W)
-					panelH := min(readout.heightForWidth(panelW, t.Typography), avail.H)
-					anchorX := xs[selected] * plotBounds.W
-					paint.anchors, paint.curvePoints = chartcore.CollectTrendReadoutPoints(
-						paint.anchors, paint.curvePoints, &s.core, areaGeometry, xs, y, selected, plotBounds.W, plotBounds.H,
-					)
-					pos := chartcore.PlaceTrendReadout(avail, panelW, panelH, anchorX, paint.anchors, paint.curvePoints)
-					layer := ui.Box(c).Absolute().Fill().Clip().ZIndex(2)
-					layer.Children(func() {
-						panel := ui.Scroll(c).Absolute().Left(pos.X).Top(pos.Y).Width(pos.W).MaxHeight(avail.H).MinWidth(0)
-						readout.render(c, panel)
+					area.Repaint()
+				})
+				if len(o.Thresholds) > 0 || o.ThresholdsFunc != nil {
+					placement = ui.NewMemo(func() *badges {
+						d := data.Get()
+						if d.status != "" {
+							return &badges{}
+						}
+						t := *tokens.Get()
+						labels := scratch.filter(rules(), d.y, format, t)
+						strip, below := scratch.layout(labels, d.y, t, area.Size().Get())
+						return &badges{labels, strip, below}
 					})
-				} else {
-					// Fallback before the plot has measured layout bounds.
-					x := xs[selected]
-					layer := ui.Row(c).Absolute().Fill().Clip().Padding(trendReadoutInset, trendReadoutInset+strip, trendReadoutInset, trendReadoutInset).ZIndex(2).AlignItems(ui.Start)
-					fromRight := x >= .5
-					if fromRight != (c.Direction() == ui.RightToLeft) {
-						layer.Reverse()
-					}
-					if fromRight {
-						x = 1 - x
-					}
-					layer.Children(func() {
-						ui.Box(c).WidthPercent(100 * (x + .028)).MinWidth(0).Shrink(1)
-						panel := ui.Scroll(c).Width(readout.preferredWidth).MaxWidthPercent(100).MinWidth(0).MaxHeightPercent(100).Shrink(0)
-						readout.render(c, panel)
+					ui.Dynamic(func() {
+						a := placement.Get()
+						t := *tokens.Get()
+						if !a.below {
+							for _, b := range a.labels {
+								b.badge(t).Style(style.Position(style.Absolute), style.Right(thresholdInset), style.Top(b.top), style.NoWrap(true), style.ZIndex(1))
+							}
+						}
+						area.Repaint()
 					})
 				}
+				area.Draw(func(p *ui.Painter, r ui.Rect) {
+					d := data.Peek()
+					if d.status != "" || !paintutil.VisibleOverlap(uiRect(chartcore.LineMarkerBounds(coreRect(r))), p.Visible()) {
+						return
+					}
+					t := *theme.TokensPtrFor(p.Theme())
+					selected := s.core.SelectedIndex()
+					highlighted := ui.Untrack(highlight)
+					q := float32(1)
+					if guard.active(p, r) {
+						start.align(&paint.core.Started, p.Now())
+						q = paint.core.Progress(p.Now(), lineMotionDuration)
+					}
+					for k := range paint.visuals {
+						vis := &paint.visuals[k]
+						vis.color = p.Theme().Resolve(s.lineColor(t, k))
+						if areaOptions != nil || selected >= 0 {
+							vis.tone = chartDataTone(t, vis.color)
+						}
+					}
+					y := d.y
+					drawZero := y.Lo <= 0 && y.Hi >= 0
+					var zeroAt float32
+					if drawZero {
+						zeroAt = y.At(0)
+					}
+					drawAxisGridH(p, r, d.ticks, t.Chart.Baseline, t.Chart.Grid)
+					var thresholds, avoid []trendThreshold
+					below := false
+					if placement != nil {
+						a := placement.Peek()
+						thresholds, below = a.labels, a.below
+					}
+					if selected >= 0 && !below {
+						avoid = thresholds
+					}
+					p.Clip(r, 0, func() {
+						if areaOptions == nil && y.Lo < 0 && y.Hi > 0 {
+							zy := chart.Y(r, zeroAt)
+							p.Line(r.X, zy, r.X+r.W, zy, 1, t.Chart.Baseline)
+						}
+						for _, b := range thresholds {
+							drawDashedHLine(p, r.X, r.X+r.W, chart.Y(r, y.At(b.value)), 1.25, 5, 4, p.Theme().Resolve(b.rule))
+						}
+						var opts *AreaChartOptions
+						if areaOptions != nil {
+							opts = &fill
+						}
+						paint.draw(p, q, r, appearance, opts, highlighted, selected, t.Chart.Cursor, t.Surface.Canvas, t.Chart.Baseline, t.Traits.FlatRestingSurfaces, drawZero, zeroAt, avoid)
+					})
+					paint.drawMarkers(p, q, r, appearance, highlighted, selected, t.Surface.Canvas, t.Traits.FlatRestingSurfaces)
+					if q < 1 {
+						guard.next(p)
+					}
+				})
+				ui.Dynamic(func() {
+					s.updates.cursor.Get()
+					d := data.Get()
+					selected := s.core.SelectedIndex()
+					if selected < 0 || d.status != "" {
+						return
+					}
+					areaGeometry, y := d.geometry, d.y
+					xs, _ := s.core.XPositions()
+					t := tokens.Get()
+					reverseStack := areaGeometry != nil && areaGeometry.Mode != chartcore.AreaOverlay
+					readout := newChartReadout(s, areaGeometry, selected, format, reverseStack)
+					size := area.Size().Get()
+					plotBounds := ui.Rect{W: size.Width, H: size.Height}
+
+					if plotBounds.W > 0 && plotBounds.H > 0 {
+						strip := float32(0)
+						if placement != nil {
+							strip = placement.Get().strip
+						}
+						avail := chartcore.Rect{
+							X: trendReadoutInset,
+							Y: trendReadoutInset,
+							W: max(0, plotBounds.W-2*trendReadoutInset-strip),
+							H: max(0, plotBounds.H-2*trendReadoutInset),
+						}
+						panelW := min(readout.preferredWidth, avail.W)
+						panelH := min(readout.heightForWidth(panelW, t.Typography), avail.H)
+						anchorX := xs[selected] * plotBounds.W
+						paint.anchors, paint.curvePoints = chartcore.CollectTrendReadoutPoints(
+							paint.anchors, paint.curvePoints, &s.core, areaGeometry, xs, y, selected, plotBounds.W, plotBounds.H,
+						)
+						pos := chartcore.PlaceTrendReadout(avail, panelW, panelH, anchorX, paint.anchors, paint.curvePoints)
+						layer := ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip), style.ZIndex(2))
+						layer.Children(func() {
+							panel := ui.ScrollView().Style(style.Position(style.Absolute), style.Left(pos.X), style.Top(pos.Y), style.Width(pos.W), style.MaxHeight(avail.H), style.MinWidth(0))
+							readout.render(panel)
+							panel.Style(style.Overflow(style.Scroll))
+						})
+					}
+				})
+			}).Style(style.Height(height), style.Width(style.Fill), style.MinWidth(0), style.Padding(8, 14, 6, 4))
+			if placement != nil {
+				ui.Dynamic(func() {
+					a := placement.Get()
+					below, thresholds := a.below, a.labels
+					t := *tokens.Get()
+					if below {
+						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Start), style.Gap(thresholdGap)).Children(func() {
+							for _, b := range thresholds {
+								b.badge(t).Style(style.MaxWidth(style.Percent(100)), style.MinWidth(0))
+							}
+						})
+					}
+				})
 			}
-		}).Height(o.Height).FillWidth().MinWidth(0).Padding(8, 14, 6, 4).GapX(10).GapY(8)
-		if thresholdsBelow {
-			ui.Row(c.Key("threshold-key")).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Start).Gap(thresholdGap).Children(func() {
-				for _, b := range thresholds {
-					b.badge(c, t).MaxWidthPercent(100).MinWidth(0)
+			ui.Dynamic(func() {
+				d := data.Get()
+				showKeys := !disabled() && area.FocusVisible()
+				if d.status != "" || d.marks && !showKeys {
+					return
 				}
+				message := i18n.Text(d.footer, nil)
+				if showKeys && d.footer != "lineInspectHelp" {
+					message += " " + i18n.Text("lineInspectHelp", nil)
+				}
+				t := tokens.Get()
+				ui.Text(message).Style(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary), style.AlignSelf(style.Center))
 			})
-		}
-		if !hasMarks || showKeys {
-			message := i18n.Text(c, footer, nil)
-			if showKeys && footer != "lineInspectHelp" {
-				message += " " + i18n.Text(c, "lineInspectHelp", nil)
-			}
-			ui.Text(c, message).FontSize(t.Typography.Caption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
-		}
+		})
 	})
-	if before != s.SelectedID() && o.OnInspect != nil {
-		o.OnInspect(s.SelectedID())
-	}
-	if activated != "" {
-		o.OnActivate(activated)
-	}
-	return root
 }

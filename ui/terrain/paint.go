@@ -1,0 +1,160 @@
+package terrain
+
+import (
+	"fmt"
+
+	mygostyle "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/terrainnative"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func terrainStyle(tok *theme.Tokens, accent mygostyle.Color) terrainPaintStyle {
+	if !accent.IsSet() || accent.A == 0 {
+		accent = tok.Status.Neutral.Mark
+	}
+	return terrainPaintStyle{
+		light:    tok.Mode == theme.AppearanceLight,
+		accent:   accent,
+		floor:    tok.Surface.Subtle,
+		shadow:   tok.Shadow.Subtle.Color,
+		hover:    tok.Selection.SurfaceHover,
+		baseEdge: tok.Border.Base,
+		subtle:   tok.Border.Subtle,
+		strong:   tok.Border.Strong,
+		control:  tok.Border.Control,
+		mark:     tok.Selection.Mark,
+		outline:  tok.Text.Primary,
+		focus:    tok.Focus.Ring,
+		tick:     tok.Text.Tertiary,
+		caption:  tok.Typography.Caption,
+	}
+}
+
+type terrainPaintStyle struct {
+	light                             bool
+	accent, floor, shadow, hover      mygostyle.Color
+	baseEdge, subtle, strong, control mygostyle.Color
+	mark, outline, focus, tick        mygostyle.Color
+	caption                           float32
+}
+
+func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, m *terrainMotion, annotations terrainAnnotations, reduced, unavailable bool, style terrainPaintStyle) {
+	font := p.Theme().Font
+	scene := m.scene(r.W, r.H, p.Now(), reduced || unavailable)
+	if p.Accelerated() {
+		scene.prepareNative()
+	}
+	projection := scene.Projection
+	activeDay, activeHour := -1, -1
+	if annotations.Cell >= 0 {
+		activeDay, activeHour = annotations.Cell/24, annotations.Cell%24
+	}
+	base, accent := style.floor, style.accent
+	p.Transform(ui.Translation(r.X, r.Y), func() {
+		if p.Accelerated() {
+			p.Transform(scene.floor.Then(ui.Translation(0, 4)), func() { p.Fill(terrainLocalRect, style.shadow, 0) })
+			p.Transform(scene.floor, func() { p.Fill(terrainLocalRect, base, 0) })
+			if activeDay >= 0 {
+				p.Transform(scene.rows[activeDay], func() { p.Fill(terrainLocalRect, style.hover, 0) })
+				column := terrainnative.Plane(terrainnative.View(projection), 4, float32(activeHour)-12, 0, -3.5, 1, 7)
+				p.Transform(column, func() { p.Fill(terrainLocalRect, style.hover, 0) })
+			}
+		} else {
+			// MyGo's software scan converter is faster for flat polygons than
+			// inverse-mapping every rectangle pixel. Keep the same geometry.
+			floor := terrainFloorPoints(projection, -3.5, 3.5)
+			setTerrainPath(&m.scratchPath, floor, 0, 4)
+			p.FillPath(&m.scratchPath, style.shadow)
+			setTerrainPath(&m.scratchPath, floor, 0, 0)
+			p.FillPath(&m.scratchPath, base)
+			if activeDay >= 0 {
+				row := terrainFloorPoints(projection, float64(activeDay)-3.5, float64(activeDay)-2.5)
+				setTerrainPath(&m.scratchPath, row, 0, 0)
+				p.FillPath(&m.scratchPath, style.hover)
+				x := float64(activeHour) - 12
+				column := [4]terrainPoint{projection.Point(terrainVec{X: x, Y: 0, Z: -3.5}), projection.Point(terrainVec{X: x + 1, Y: 0, Z: -3.5}), projection.Point(terrainVec{X: x + 1, Y: 0, Z: 3.5}), projection.Point(terrainVec{X: x, Y: 0, Z: 3.5})}
+				setTerrainPath(&m.scratchPath, column, 0, 0)
+				p.FillPath(&m.scratchPath, style.hover)
+			}
+		}
+		light := style.light
+		for faceIndex, face := range scene.Faces {
+			hour := s.adopted.hours[face.Cell]
+			value := float32(0)
+			if s.summary.Peak.Value > 0 {
+				value = float32(hour.Value / s.summary.Peak.Value)
+			}
+			var fill mygostyle.Color
+			if light {
+				// Light mode keeps low-value facets separated from the pale floor
+				// and shades side faces darker toward Border.Strong instead of
+				// washing them lighter toward Surface.Subtle.
+				fill = base.Mix(accent, .24+value*.76)
+				if value == 0 {
+					fill = style.baseEdge
+				}
+				fill = fill.Mix(style.strong, (1-face.Shade)*.22)
+			} else {
+				fill = base.Mix(accent, .16+value*.84)
+				if value == 0 {
+					fill = style.subtle
+				}
+				fill = fill.Mix(base, (1-face.Shade)*.2)
+			}
+			selected := hour.ID != "" && s.Selected == hour.ID
+			if face.Cell/24 == activeDay || face.Cell%24 == activeHour {
+				// Hue distinguishes interaction from the neutral value scale.
+				fill = fill.Mix(style.mark, .28)
+			}
+			if selected {
+				fill = fill.Mix(style.mark, .25)
+			}
+			if unavailable {
+				fill = base.Mix(fill, .4)
+			}
+			if p.Accelerated() {
+				p.Transform(scene.planes[faceIndex], func() {
+					p.Fill(terrainLocalRect, fill, 0)
+				})
+			} else {
+				setTerrainPath(&m.scratchPath, face.Points, 0, 0)
+				p.FillPath(&m.scratchPath, fill)
+			}
+			if face.Top {
+				if (annotations.Cell == face.Cell || selected) && !unavailable {
+					setTerrainPath(&m.scratchPath, face.Points, 0, 0)
+					outline := style.outline
+					if selected || m.keyboard {
+						outline = style.focus
+					}
+					p.StrokePath(&m.scratchPath, 1.4, outline)
+				}
+				if hour.ID == "" {
+					m.scratchPath.Reset()
+					m.scratchPath.MoveTo(face.Points[0].X, face.Points[0].Y)
+					m.scratchPath.LineTo(face.Points[2].X, face.Points[2].Y)
+					slashWidth, slashColor := float32(.7), style.control
+					if light {
+						slashWidth, slashColor = 1, style.strong
+					}
+					p.StrokePath(&m.scratchPath, slashWidth, slashColor)
+				}
+			}
+		}
+	})
+	for _, ticks := range [][]terrainTick{annotations.Days[:], annotations.Hours[:]} {
+		for _, tick := range ticks {
+			if tick.Text != "" {
+				p.Text(p.ShapeText(tick.Text, mygostyle.Of(mygostyle.Font(font), mygostyle.FontSize(style.caption)), 0), r.X+tick.Box.X, r.Y+tick.Box.Y, style.tick)
+			}
+		}
+	}
+}
+
+func terrainHourTick(hour int, width float32) string {
+	if width >= 560 {
+		return fmt.Sprintf("%02d:00", hour)
+	}
+	return fmt.Sprintf("%02d", hour)
+}

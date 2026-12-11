@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	native "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
@@ -28,9 +29,9 @@ func TestAreaChartOLEDGradientVisibilityWithoutQuadraticFade(t *testing.T) {
 		t.Fatal(err)
 	}
 	blackApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, blackApp)
-		chart.AreaChart(c, &s, chart.AreaChartOptions{
+	tt := newPlotTester(t, func() {
+		theme.AdoptAppearance(blackApp)
+		chart.AreaChart(&s, chart.AreaChartOptions{
 			LineChartOptions: chart.LineChartOptions{
 				Label:        "OLED Area",
 				Height:       240,
@@ -76,7 +77,7 @@ func TestAreaChartSignedZeroBaselineIsSolid(t *testing.T) {
 		},
 		Series: []chart.AreaChartSeries{
 			{ID: "s0", Label: "Sol", Values: []float64{-25, -18, -22, -15}},
-			{ID: "s1", Label: "Astra", Values: []float64{30, 35, 28, 32}},
+			{ID: "s1", Label: "Orion", Values: []float64{30, 35, 28, 32}},
 		},
 	}); err != nil {
 		t.Fatal(err)
@@ -84,9 +85,9 @@ func TestAreaChartSignedZeroBaselineIsSolid(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	tok := app.Tokens()
 	baseCol := tok.Chart.Baseline
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		chart.AreaChart(c, &s, chart.AreaChartOptions{
+	tt := newPlotTester(t, func() {
+		theme.AdoptAppearance(app)
+		chart.AreaChart(&s, chart.AreaChartOptions{
 			LineChartOptions: chart.LineChartOptions{
 				Label:        "Signed Stack",
 				Height:       240,
@@ -142,9 +143,9 @@ func TestLineChartTinyPositiveDomainDoesNotTreatNonZeroAsZeroBaseline(t *testing
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tok := app.Tokens()
 	baseCol := tok.Chart.Baseline
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		chart.LineChart(c, &s, chart.LineChartOptions{
+	tt := newPlotTester(t, func() {
+		theme.AdoptAppearance(app)
+		chart.LineChart(&s, chart.LineChartOptions{
 			Label:        "Tiny Positive",
 			Height:       240,
 			Range:        &chart.LineChartRange{Min: 1e-13, Max: 5e-13},
@@ -182,13 +183,13 @@ func TestAreaChartNormalizedAccessibilityUnitOrder(t *testing.T) {
 		},
 		Series: []chart.AreaChartSeries{
 			{ID: "sol", Label: "Sol", Values: []float64{30, math.NaN()}},
-			{ID: "astra", Label: "Astra", Values: []float64{70, 40}},
+			{ID: "orion", Label: "Orion", Values: []float64{70, 40}},
 		},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.AreaChart(c, &s, chart.AreaChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.AreaChart(&s, chart.AreaChartOptions{
 			LineChartOptions: chart.LineChartOptions{
 				Label:        "Share",
 				Unit:         "kToken",
@@ -205,7 +206,7 @@ func TestAreaChartNormalizedAccessibilityUnitOrder(t *testing.T) {
 	if !ok {
 		t.Fatal("missing plot")
 	}
-	if !strings.Contains(plot.Value, "Sol: 30.0 kToken · 30.0%") || !strings.Contains(plot.Value, "Astra: 70.0 kToken · 70.0%") || !strings.Contains(plot.Value, "Total: 100.0 kToken") {
+	if !strings.Contains(plot.Value, "Sol: 30.0 kToken · 30.0%") || !strings.Contains(plot.Value, "Orion: 70.0 kToken · 70.0%") || !strings.Contains(plot.Value, "Total: 100.0 kToken") {
 		t.Fatalf("normalized accessibility text has wrong unit order or precision: %q", plot.Value)
 	}
 	if strings.Contains(plot.Value, "% kToken") {
@@ -237,9 +238,9 @@ func TestLineChartCrosshairGapsAroundThresholdPill(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tok := app.Tokens()
 	cursorCol := tok.Chart.Cursor
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		chart.LineChart(c, &s, chart.LineChartOptions{
+	tt := newPlotTester(t, func() {
+		theme.AdoptAppearance(app)
+		chart.LineChart(&s, chart.LineChartOptions{
 			Label:        "Threshold",
 			Height:       240,
 			Range:        &chart.LineChartRange{Min: 0, Max: 100},
@@ -284,15 +285,15 @@ func TestLineChartOLEDDimmedSeriesRemainsDiscernible(t *testing.T) {
 		},
 		Series: []chart.LineChartSeries{
 			{ID: "s0", Label: "Sol", Values: []float64{80, 80, 80}},
-			{ID: "s1", Label: "Astra", Values: []float64{30, 30, 30}},
+			{ID: "s1", Label: "Orion", Values: []float64{30, 30, 30}},
 		},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	blackApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, blackApp)
-		chart.LineChart(c, &s, chart.LineChartOptions{
+	tt := newPlotTester(t, func() {
+		theme.AdoptAppearance(blackApp)
+		chart.LineChart(&s, chart.LineChartOptions{
 			Label:        "Multi OLED",
 			Height:       240,
 			Range:        &chart.LineChartRange{Min: 0, Max: 100},
@@ -304,22 +305,22 @@ func TestLineChartOLEDDimmedSeriesRemainsDiscernible(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Sol legend toggle")
 	}
-	// Hover Sol legend so Astra becomes dimmed.
-	tt.Move(solBtn.Bounds.X+solBtn.Bounds.W/2, solBtn.Bounds.Y+solBtn.Bounds.H/2)
+	// Hover Sol legend so Orion becomes dimmed.
+	tt.MoveTo(ui.Point{X: solBtn.Bounds.X + solBtn.Bounds.W/2, Y: solBtn.Bounds.Y + solBtn.Bounds.H/2})
 	plot, _ := tt.AccessByRole(ui.RoleGroup, "Multi OLED")
 	img := tt.Image()
-	astraY := int(math.Round(float64(plot.Bounds.Y + plot.Bounds.H*0.7)))
+	orionY := int(math.Round(float64(plot.Bounds.Y + plot.Bounds.H*0.7)))
 	midX := int(plot.Bounds.X + plot.Bounds.W*0.5)
 	maxSum := 0
 	for dy := -3; dy <= 3; dy++ {
-		px := img.RGBAAt(midX, astraY+dy)
+		px := img.RGBAAt(midX, orionY+dy)
 		if sum := int(px.R) + int(px.G) + int(px.B); sum > maxSum {
 			maxSum = sum
 		}
 	}
 	// Old 0.75 mix against #000000 yielded sum ~104; brightened 0.48 mix yields sum > 180.
 	if maxSum < 150 {
-		t.Fatalf("dimmed OLED series line is too dark at (%d,%d): max RGB sum=%d, want >= 150", midX, astraY, maxSum)
+		t.Fatalf("dimmed OLED series line is too dark at (%d,%d): max RGB sum=%d, want >= 150", midX, orionY, maxSum)
 	}
 }
 
@@ -327,13 +328,13 @@ func TestPieChartLegendHoverSynchronizesCenterAndReadout(t *testing.T) {
 	var s chart.PieChartState
 	if err := s.Replace(chart.PieChartSnapshot{Items: []chart.PieChartItem{
 		{ID: "sol", Label: "Sol", Value: 42},
-		{ID: "astra", Label: "Astra", Value: 28},
+		{ID: "orion", Label: "Orion", Value: 28},
 		{ID: "terra", Label: "Terra", Value: 30},
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.PieChart(c, &s, chart.PieChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.PieChart(&s, chart.PieChartOptions{
 			Label:        "Model share",
 			Unit:         "kToken",
 			Donut:        true,
@@ -346,23 +347,23 @@ func TestPieChartLegendHoverSynchronizesCenterAndReadout(t *testing.T) {
 	if !tt.HasText("Visible total") || !tt.HasText("100") {
 		t.Fatalf("expected resting total readout: %v", tt.Texts())
 	}
-	astraBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "Astra")
+	orionBtn, ok := tt.AccessByRole(ui.RoleToggleButton, "Orion")
 	if !ok {
-		t.Fatal("missing Astra legend button")
+		t.Fatal("missing Orion legend button")
 	}
-	tt.Move(astraBtn.Bounds.X+astraBtn.Bounds.W/2, astraBtn.Bounds.Y+astraBtn.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: orionBtn.Bounds.X + orionBtn.Bounds.W/2, Y: orionBtn.Bounds.Y + orionBtn.Bounds.H/2})
 	if !tt.HasText("28") || !tt.HasText("kToken · 28.0%") {
-		t.Fatalf("hovering Astra legend did not update donut center readout: %v", tt.Texts())
+		t.Fatalf("hovering Orion legend did not update donut center readout: %v", tt.Texts())
 	}
-	if !hasReadoutPair(tt, "Astra", "28 kToken") {
-		t.Fatalf("hovering Astra legend did not update bottom readout strip: %v", tt.Texts())
+	if !hasReadoutPair(tt, "Orion", "28 kToken") {
+		t.Fatalf("hovering Orion legend did not update bottom readout strip: %v", tt.Texts())
 	}
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Model share")
-	if !ok || !strings.Contains(plot.Value, "Astra") || !strings.Contains(plot.Value, "28.0%") {
-		t.Fatalf("hovering Astra legend did not update accessible value: %+v", plot)
+	if !ok || !strings.Contains(plot.Value, "Orion") || !strings.Contains(plot.Value, "28.0%") {
+		t.Fatalf("hovering Orion legend did not update accessible value: %+v", plot)
 	}
 	// Leaving legend restores resting total.
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	if !tt.HasText("Visible total") || !tt.HasText("100") {
 		t.Fatalf("leaving legend did not restore total readout: %v", tt.Texts())
 	}
@@ -375,15 +376,15 @@ func TestSparklineDeltaColorDecoupledAndOLEDBarContrast(t *testing.T) {
 		_ = negState.Replace(chart.SparklineSnapshot{Points: []chart.SparklinePoint{{ID: "0", Value: 60}, {ID: "1", Value: 50}}})
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		tok := app.Tokens()
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Gap(16).Children(func() {
+		tt := newPlotTester(t, func() {
+			theme.AdoptAppearance(app)
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas), style.Padding(16), style.Gap(16)).Children(func() {
 				// Accent line with positive delta must use Success.Text, not blue/gray.
-				chart.Sparkline(c.Key("pos"), &posState, chart.SparklineOptions{
+				chart.Sparkline(&posState, chart.SparklineOptions{
 					Label: "Cache", Change: "+12.5%", Tone: chart.SparklineAccent, ReduceMotion: true,
 				})
 				// Warning line with negative delta must use Danger.Text, not warning amber.
-				chart.Sparkline(c.Key("neg"), &negState, chart.SparklineOptions{
+				chart.Sparkline(&negState, chart.SparklineOptions{
 					Label: "Latency", Change: "-14.0%", Tone: chart.SparklineWarning, ReduceMotion: true,
 				})
 			})
@@ -395,7 +396,7 @@ func TestSparklineDeltaColorDecoupledAndOLEDBarContrast(t *testing.T) {
 			t.Fatalf("missing delta texts: pos=%v neg=%v", okPos, okNeg)
 		}
 		img := tt.Image()
-		hasColorNear := func(r ui.Rect, want ui.Color) bool {
+		hasColorNear := func(r ui.Rect, want style.Color) bool {
 			for y := int(r.Y); y <= int(r.Y+r.H); y++ {
 				for x := int(r.X); x <= int(r.X+r.W); x++ {
 					px := img.RGBAAt(x, y)
@@ -423,10 +424,10 @@ func TestSparklineDeltaColorDecoupledAndOLEDBarContrast(t *testing.T) {
 		}})
 		blackApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 		tok := blackApp.Tokens()
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, blackApp)
-			ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(16).Children(func() {
-				chart.Sparkline(c, &s, chart.SparklineOptions{
+		tt := newPlotTester(t, func() {
+			theme.AdoptAppearance(blackApp)
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas), style.Padding(16)).Children(func() {
+				chart.Sparkline(&s, chart.SparklineOptions{
 					Label: "Daily", Kind: chart.SparklineBar, Tone: chart.SparklineAccent, Height: 60, ReduceMotion: true,
 				})
 			})
@@ -443,7 +444,7 @@ func TestSparklineDeltaColorDecoupledAndOLEDBarContrast(t *testing.T) {
 		bar0X := int(plot.Bounds.X + plot.Bounds.W/6)
 		barMidY := int(plot.Bounds.Y + plot.Bounds.H*0.55)
 		px := img.RGBAAt(bar0X, barMidY)
-		lum := theme.RelativeLuminance(ui.RGB(px.R, px.G, px.B))
+		lum := theme.RelativeLuminance(style.RGB(px.R, px.G, px.B))
 		if lum < 0.08 {
 			t.Fatalf("OLED unselected sparkline bar too dim at (%d,%d): px=%v lum=%.3f", bar0X, barMidY, px, lum)
 		}
@@ -467,8 +468,8 @@ func TestChartFloatingReadoutAvoidsHoveredAnchorAndStaysInBounds(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			chart.LineChart(c, &s, chart.LineChartOptions{
+		tt := newPlotTester(t, func() {
+			chart.LineChart(&s, chart.LineChartOptions{
 				Label:        "Peak Line",
 				Height:       240,
 				Range:        &chart.LineChartRange{Min: 0, Max: 100},
@@ -524,8 +525,8 @@ func TestChartFloatingReadoutAvoidsHoveredAnchorAndStaysInBounds(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			chart.LineChart(c, &s, chart.LineChartOptions{
+		tt := newPlotTester(t, func() {
+			chart.LineChart(&s, chart.LineChartOptions{
 				Label:        "Flip Line",
 				Height:       240,
 				Range:        &chart.LineChartRange{Min: 0, Max: 100},
@@ -567,8 +568,8 @@ func TestChartFloatingReadoutAvoidsHoveredAnchorAndStaysInBounds(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			chart.BarChart(c, &s, chart.BarChartOptions{
+		tt := newPlotTester(t, func() {
+			chart.BarChart(&s, chart.BarChartOptions{
 				Label:        "Bars",
 				Height:       240,
 				Range:        &chart.LineChartRange{Min: 0, Max: 100},

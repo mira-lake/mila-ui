@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
@@ -66,8 +67,10 @@ type barMarkCoord struct {
 // BarChartState retains a detached category snapshot and local inspection.
 // Keep one zero-initialized state per chart/window and update on the UI thread.
 type BarChartState struct {
+	updates       changes
+	targetLabels  *ui.Signal[uint64]
 	core          chartcore.BarState
-	seriesColors  []ui.Color
+	seriesColors  []style.Color
 	uiCatRev      uint64
 	uiCatLeft     []chart.Tick
 	uiCatBottom   []chart.Tick
@@ -182,18 +185,31 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 	for i, t := range data.Targets {
 		targets[i] = chartcore.BarTarget{CategoryID: t.CategoryID, Label: t.Label, Value: t.Value}
 	}
+	// A spelling change in a target only changes labels and readings.
+	labelsOnly := len(targets) == len(s.core.Targets)
+	for i, t := range targets {
+		if !labelsOnly || t.CategoryID != s.core.Targets[i].CategoryID || !chartcore.SameValue(t.Value, s.core.Targets[i].Value) {
+			labelsOnly = false
+			break
+		}
+	}
 	prevTrendRev := s.core.Trend.Revision()
 	changed, err := s.core.Replace(cats, series, targets, !sameColors)
 	if err != nil {
 		return err
 	}
 	if changed && s.core.Trend.Revision() != prevTrendRev {
-		colors := make([]ui.Color, len(data.Series))
+		colors := make([]style.Color, len(data.Series))
 		for i, ser := range data.Series {
 			colors[i] = ser.Color
 		}
 		s.seriesColors = colors
 		s.syncBarCacheRevision()
+	}
+	if changed && labelsOnly && s.core.Trend.Revision() == prevTrendRev {
+		notify(s.targetLabels)
+	} else if changed {
+		notify(s.updates.data)
 	}
 	return nil
 }
@@ -214,7 +230,12 @@ func (s *BarChartState) Inspect(id string) bool {
 	if s == nil {
 		return false
 	}
-	return s.core.Trend.Inspect(id)
+	before := s.inspectionID()
+	ok := s.core.Trend.Inspect(id)
+	if before != s.inspectionID() {
+		notify(s.updates.cursor)
+	}
+	return ok
 }
 
 // SetSeriesVisible shows or hides a series by its original ID. It returns
@@ -223,7 +244,12 @@ func (s *BarChartState) SetSeriesVisible(id string, visible bool) bool {
 	if s == nil {
 		return false
 	}
-	return s.core.Trend.SetSeriesVisible(id, visible)
+	before := s.SeriesVisible(id)
+	ok := s.core.Trend.SetSeriesVisible(id, visible)
+	if ok && before != visible {
+		notify(s.updates.data)
+	}
+	return ok
 }
 
 // SeriesVisible reports whether id names a series in the current snapshot
@@ -238,15 +264,19 @@ func (s *BarChartState) SeriesVisible(id string) bool {
 // SeriesColor returns the base display color BarChart resolves for id under t,
 // honoring explicit series colors and stable automatic palette assignments.
 // Hover dimming, selection attenuation and NegativeColor overrides apply on top
-// of this base color during rendering. Returns zero ui.Color if id is absent.
-func (s *BarChartState) SeriesColor(t *ui.Theme, id string) ui.Color {
+// of this base color during rendering. Returns zero style.Color if id is absent.
+func (s *BarChartState) SeriesColor(t *ui.Theme, id string) style.Color {
 	if s == nil {
-		return ui.Color{}
+		return style.Color{}
 	}
 	i, ok := s.core.SeriesIndexOf(id)
 	if !ok {
-		return ui.Color{}
+		return style.Color{}
 	}
 	tok := theme.TokensFor(t)
-	return seriesColorAt(&s.core.Trend, s.seriesColors, tok, i)
+	color := seriesColorAt(&s.core.Trend, s.seriesColors, tok, i)
+	if t != nil {
+		return t.Resolve(color)
+	}
+	return color
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
 )
@@ -22,8 +23,8 @@ func TestSparklineSnapshotUpdatesInspectedReading(t *testing.T) {
 		}
 	}
 	replace()
-	view := ui.NewTester(func(c *ui.Context) {
-		chart.Sparkline(c, &state, chart.SparklineOptions{
+	view := newPlotTester(t, func() {
+		chart.Sparkline(&state, chart.SparklineOptions{
 			Label: "Trend", Inline: true, ReduceMotion: true,
 			FormatValue: func(v float64) string { return fmt.Sprintf("%+.1f", v) },
 		})
@@ -63,8 +64,8 @@ func TestLineChartSnapshotUpdatesInspectionAndMarks(t *testing.T) {
 	}
 	replace()
 	state.Inspect("a")
-	view := ui.NewTester(func(c *ui.Context) {
-		chart.LineChart(c, &state, chart.LineChartOptions{
+	view := newPlotTester(t, func() {
+		chart.LineChart(&state, chart.LineChartOptions{
 			Label: "Trend", HideLegend: true, ReduceMotion: true,
 			FormatValue: func(v float64) string { return fmt.Sprintf("%+.1f", v) },
 		})
@@ -92,7 +93,7 @@ func TestLineChartSnapshotUpdatesInspectionAndMarks(t *testing.T) {
 		name string
 		edit func()
 	}{
-		{"color", func() { data.Series[0].Color = ui.RGB(210, 30, 50) }},
+		{"color", func() { data.Series[0].Color = s.RGB(210, 30, 50) }},
 		{"x", func() { data.Points[1].X = 12 }},
 		{"gap", func() { data.Series[0].Values[2] = 30 }},
 	} {

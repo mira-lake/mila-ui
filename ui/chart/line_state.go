@@ -1,7 +1,7 @@
 package chart
 
 import (
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -18,7 +18,7 @@ type LineChartPoint struct {
 type LineChartSeries struct {
 	ID, Label string
 	Values    []float64
-	Color     ui.Color
+	Color     style.Color
 }
 
 // LineChartSnapshot pairs strictly increasing X positions with series measured
@@ -33,11 +33,12 @@ type LineChartSnapshot struct {
 // inspection and legend visibility do not modify the host's data.
 // Use the zero value and update it on the UI thread.
 type LineChartState struct {
+	updates      changes
 	core         chartcore.TrendState
-	seriesColors []ui.Color
+	seriesColors []style.Color
 }
 
-func sameSeriesColors(series []LineChartSeries, cached []ui.Color) bool {
+func sameSeriesColors(series []LineChartSeries, cached []style.Color) bool {
 	if len(series) != len(cached) {
 		return false
 	}
@@ -86,16 +87,17 @@ func (s *LineChartState) Replace(data LineChartSnapshot) error {
 		return err
 	}
 	if changed {
-		colors := make([]ui.Color, len(data.Series))
+		colors := make([]style.Color, len(data.Series))
 		for i, ser := range data.Series {
 			colors[i] = ser.Color
 		}
 		s.seriesColors = colors
+		notify(s.updates.data)
 	}
 	return nil
 }
 
-func (s *LineChartState) lineColor(t theme.Tokens, seriesIdx int) ui.Color {
+func (s *LineChartState) lineColor(t theme.Tokens, seriesIdx int) style.Color {
 	return seriesColorAt(&s.core, s.seriesColors, t, seriesIdx)
 }
 
@@ -107,12 +109,22 @@ func (s *LineChartState) SelectedID() string {
 
 // Inspect selects an original point for reading. An empty ID clears inspection.
 func (s *LineChartState) Inspect(id string) bool {
-	return s.core.Inspect(id)
+	before := s.inspectionID()
+	ok := s.core.Inspect(id)
+	if before != s.inspectionID() {
+		notify(s.updates.cursor)
+	}
+	return ok
 }
 
 // SetSeriesVisible changes only this chart's presentation, by original ID.
 func (s *LineChartState) SetSeriesVisible(id string, visible bool) bool {
-	return s.core.SetSeriesVisible(id, visible)
+	before := s.SeriesVisible(id)
+	ok := s.core.SetSeriesVisible(id, visible)
+	if ok && before != visible {
+		notify(s.updates.data)
+	}
+	return ok
 }
 
 // SeriesVisible reports whether id names a series in the current snapshot

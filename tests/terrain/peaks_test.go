@@ -52,8 +52,8 @@ func TestActivityTerrainRankedHours(t *testing.T) {
 			}
 			var s terrain.ActivityTerrainState
 			var delivered []terrain.TerrainHour
-			tt := ui.NewTester(func(c *ui.Context) {
-				terrain.ActivityTerrain(c, &s, terrain.ActivityTerrainOptions{ShowSummary: true, ReduceMotion: true, Height: 150,
+			tt := newPlotTester(t, func() {
+				terrain.ActivityTerrain(&s, terrain.ActivityTerrainOptions{ShowSummary: true, ReduceMotion: true, Height: 150,
 					OnSelect: func(h terrain.TerrainHour) { delivered = append(delivered, h) }})
 			}, 1000, 540)
 			if _, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台"); ok {
@@ -98,7 +98,7 @@ func TestActivityTerrainRankedHours(t *testing.T) {
 					t.Fatalf("rank %d named %q, want %q", i+1, row.Name, top[i].Label)
 				}
 				r := row.Bounds
-				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+				tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			}
 			if !slices.Equal(delivered, top) {
 				t.Fatalf("peak clicks delivered %+v, want %+v", delivered, top)

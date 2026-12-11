@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -19,13 +20,14 @@ func TestHorizontalBarTicksFollowDomainAtFixedWidth(t *testing.T) {
 		t.Fatal(err)
 	}
 	domain := chart.LineChartRange{Min: 0, Max: 100}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &s, chart.BarChartOptions{
-			Label: "Values", Horizontal: true, Range: &domain, HideLegend: true, ReduceMotion: true,
+	limits := ui.NewSignal(&domain)
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{
+			Label: "Values", Horizontal: true, RangeFunc: limits.Get, HideLegend: true, ReduceMotion: true,
 		})
 	}, 640, 360)
 	for _, d := range []chart.LineChartRange{domain, {Min: -10, Max: 110}, {Min: -20, Max: 120}} {
-		domain = d
+		limits.Set(&d)
 		tt.Frame()
 		plot, ok := tt.AccessByRole(ui.RoleGroup, "Values")
 		tick, found := tt.Find("0")
@@ -41,8 +43,8 @@ func TestDisabledBarExposesProgrammaticInspection(t *testing.T) {
 	if err := s.Replace(barData()); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &s, chart.BarChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{
 			Label: "Values", HideLegend: true, Disabled: true, ReduceMotion: true,
 		})
 	}, 480, 360)
@@ -71,9 +73,10 @@ func TestLineChartReadoutSurface(t *testing.T) {
 			if err := s.Replace(lineData()); err != nil {
 				t.Fatal(err)
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newPlotTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(a.Theme)
-				chart.LineChart(c, &s, chart.LineChartOptions{Label: "Trend", HideLegend: true, ReduceMotion: true})
+				chart.LineChart(&s, chart.LineChartOptions{Label: "Trend", HideLegend: true, ReduceMotion: true})
 			}, 480, 320)
 			tt.Key(0, ui.KeyTab)
 			tt.Key(0, ui.KeyHome)
@@ -126,9 +129,10 @@ func TestLineChartReadoutFitsLocalizedSeries(t *testing.T) {
 				t.Fatal(err)
 			}
 			var textWidth float32
-			tt := ui.NewTester(func(c *ui.Context) {
-				textWidth, _ = c.MeasureText(0, ui.Span{Text: tc.label, Size: theme.TokensOf(c).Typography.Caption})
-				chart.LineChart(c, &s, chart.LineChartOptions{
+			tt := newPlotTester(t, func() {
+				c := ui.Current()
+				textWidth = c.ShapeText(tc.label, style.FontSize(theme.TokensOf().Peek().Typography.Caption), 0).Width
+				chart.LineChart(&s, chart.LineChartOptions{
 					Label: "Trend", HideLegend: true, ReduceMotion: true,
 					FormatValue: func(float64) string { return reading },
 				})
@@ -144,7 +148,8 @@ func TestLineChartReadoutFitsLocalizedSeries(t *testing.T) {
 			if !ok || value.Y != label.Y || (value.X < label.X) != (tc.direction == ui.RightToLeft) {
 				t.Fatalf("value %+v and label %+v are out of reading order", value, label)
 			}
-			tt.SetSize(150, 320)
+			tt.Resize(float32(150), float32(320))
+			tt.Frame()
 			plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
 			if !ok || !strings.Contains(plot.Value, tc.label) {
 				t.Fatalf("narrow plot lost the selected series: %+v", plot)
@@ -172,9 +177,9 @@ func TestAreaChartConstrainedReadoutAndFocus(t *testing.T) {
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Background(ui.Hex("#683565")).Children(func() {
-			chart.AreaChart(c, &s, chart.AreaChartOptions{Mode: chart.AreaNormalized, LineChartOptions: chart.LineChartOptions{
+	tt := newPlotTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#683565"))).Children(func() {
+			chart.AreaChart(&s, chart.AreaChartOptions{Mode: chart.AreaNormalized, LineChartOptions: chart.LineChartOptions{
 				Label: "Usage", Description: "Daily usage", Height: 148,
 				HideLegend: true, ReduceMotion: true,
 				OnActivate: func(id string) { activated = id },
@@ -220,12 +225,12 @@ func TestAreaChartConstrainedReadoutAndFocus(t *testing.T) {
 		}
 	}
 	x, y := r.X+r.W*.24, r.Y+r.H*.5
-	tt.Scroll(x, y, 0, 1000)
+	tt.Scroll(ui.Point{X: x, Y: y}, 0, 1000)
 	total, ok := tt.Find("447")
 	if !ok || total.H <= 0 || total.Y < r.Y || total.Y+total.H > r.Y+r.H+1 {
 		t.Fatalf("scrolling the panel did not reveal its total: %+v in %+v", total, r)
 	}
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	if activated != "a" {
 		t.Fatalf("click through readout activated %q", activated)
 	}
@@ -245,15 +250,15 @@ func TestLineChartPointerReadsThroughFloatingPanel(t *testing.T) {
 		t.Fatal(err)
 	}
 	var activated string
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.LineChart(c, &s, chart.LineChartOptions{Label: "Trend", HideLegend: true, ReduceMotion: true, OnActivate: func(id string) { activated = id }})
+	tt := newPlotTester(t, func() {
+		chart.LineChart(&s, chart.LineChartOptions{Label: "Trend", HideLegend: true, ReduceMotion: true, OnActivate: func(id string) { activated = id }})
 	}, 400, 320)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
 	if !ok || !strings.Contains(plot.Description, "Home") {
 		t.Fatalf("plot lacks its default inspection hint: %q", plot.Description)
 	}
 	r := plot.Bounds
-	tt.Move(r.X+2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + 2, Y: r.Y + r.H/2})
 	v, ok := tt.Find("Output")
 	if !ok || s.SelectedID() != "a" {
 		t.Fatal("first point did not open its readout", v, s.SelectedID())
@@ -264,7 +269,7 @@ func TestLineChartPointerReadsThroughFloatingPanel(t *testing.T) {
 	if !ok || x < v.X || x > value.X+value.W {
 		t.Fatalf("pointer x %g must cross the readout row from %+v to %+v", x, v, value)
 	}
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	if s.SelectedID() != "b" {
 		t.Fatalf("moving through the readout at (%g,%g) kept %q", x, y, s.SelectedID())
 	}
@@ -274,11 +279,11 @@ func TestLineChartPointerReadsThroughFloatingPanel(t *testing.T) {
 		t.Fatalf("click x %g must fall inside the moved readout row from %+v to %+v", x, v, value)
 	}
 	y = value.Y + value.H/2
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	if activated != "b" {
 		t.Fatalf("click over the readout activated %q", activated)
 	}
-	tt.Move(r.X+r.W-2, y)
+	tt.MoveTo(ui.Point{X: r.X + r.W - 2, Y: y})
 	if s.SelectedID() != "c" {
 		t.Fatalf("leaving the readout selected %q", s.SelectedID())
 	}

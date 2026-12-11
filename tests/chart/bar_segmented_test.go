@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
 )
@@ -38,8 +39,8 @@ func TestBarChartSegmentedStackGeometryGapsAndMinBlockFloor(t *testing.T) {
 			if err := state.Replace(segmentedTokenSnapshot()); err != nil {
 				t.Fatal(err)
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.BarChart(c, &state, chart.BarChartOptions{
+			tt := newPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{
 					Label:         "Daily",
 					Height:        220,
 					Mode:          chart.BarStacked,
@@ -55,9 +56,9 @@ func TestBarChartSegmentedStackGeometryGapsAndMinBlockFloor(t *testing.T) {
 			tt.Frame()
 
 			// Wed has Alpha=500, Beta=2, Gamma=0.2: tiny nonzero blocks must keep visible thickness (>= 2.5 DIP) with clean gaps.
-			aMark, aOK := tt.Access("Wed, Alpha: 500")
-			bMark, bOK := tt.Access("Wed, Beta: 2")
-			gMark, gOK := tt.Access("Wed, Gamma: 0.2")
+			aMark, aOK := tt.AccessNamed("Wed, Alpha: 500")
+			bMark, bOK := tt.AccessNamed("Wed, Beta: 2")
+			gMark, gOK := tt.AccessNamed("Wed, Gamma: 0.2")
 			if !aOK || !bOK || !gOK {
 				t.Fatalf("missing segmented marks: alpha=%v beta=%v gamma=%v", aOK, bOK, gOK)
 			}
@@ -84,15 +85,15 @@ func TestBarChartSegmentedStackGeometryGapsAndMinBlockFloor(t *testing.T) {
 			}
 
 			// Tue is a complete all-zero day: emits one neutral baseline slot and no individual series marks.
-			if zMark, ok := tt.Access("Tue: 0"); !ok || zMark.Bounds.W <= 0 || zMark.Bounds.H <= 0 {
+			if zMark, ok := tt.AccessNamed("Tue: 0"); !ok || zMark.Bounds.W <= 0 || zMark.Bounds.H <= 0 {
 				t.Fatalf("complete zero day missing baseline slot: ok=%v bounds=%+v", ok, zMark.Bounds)
 			}
-			if _, ok := tt.Access("Tue, Alpha: 0"); ok {
+			if _, ok := tt.AccessNamed("Tue, Alpha: 0"); ok {
 				t.Fatal("complete zero day should not emit per-series marks in segmented mode")
 			}
 
 			// Fri has NaN in Gamma: missing breaks the stack and must not fabricate a zero slot.
-			if _, ok := tt.Access("Fri: 0"); ok {
+			if _, ok := tt.AccessNamed("Fri: 0"); ok {
 				t.Fatal("incomplete stack with NaN must not emit a zero-day slot")
 			}
 
@@ -129,8 +130,8 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 			}); err != nil {
 				t.Fatal(err)
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.BarChart(c, &state, chart.BarChartOptions{
+			tt := newPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{
 					Label:        "Norm",
 					Height:       200,
 					Mode:         chart.BarNormalized,
@@ -145,8 +146,8 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 			if !ok {
 				t.Fatal("missing plot")
 			}
-			m1, ok1 := tt.Access(fmt.Sprintf("Day A, One: %g", mag))
-			m2, ok2 := tt.Access(fmt.Sprintf("Day A, Two: %g", mag))
+			m1, ok1 := tt.AccessNamed(fmt.Sprintf("Day A, One: %g", mag))
+			m2, ok2 := tt.AccessNamed(fmt.Sprintf("Day A, Two: %g", mag))
 			if !ok1 || !ok2 {
 				t.Fatalf("missing normalized segmented marks for %g: ok1=%v ok2=%v", mag, ok1, ok2)
 			}
@@ -170,8 +171,8 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 				}); err != nil {
 					t.Fatal(err)
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					chart.BarChart(c, &state, chart.BarChartOptions{
+				tt := newPlotTester(t, func() {
+					chart.BarChart(&state, chart.BarChartOptions{
 						Label:        "HugeTiny",
 						Height:       200,
 						Mode:         mode,
@@ -182,8 +183,8 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 				}, 400, 320)
 				tt.Frame()
 				tt.Frame()
-				m1, ok1 := tt.Access(fmt.Sprintf("Day A, First: %g", order[0]))
-				m2, ok2 := tt.Access(fmt.Sprintf("Day A, Second: %g", order[1]))
+				m1, ok1 := tt.AccessNamed(fmt.Sprintf("Day A, First: %g", order[0]))
+				m2, ok2 := tt.AccessNamed(fmt.Sprintf("Day A, Second: %g", order[1]))
 				if !ok1 || !ok2 || m1.Bounds.H < 2.5 || m2.Bounds.H < 2.5 {
 					t.Fatalf("tiny nonzero segment lost on float64 precision collapse: ok1=%v m1=%+v ok2=%v m2=%+v", ok1, m1.Bounds, ok2, m2.Bounds)
 				}
@@ -204,8 +205,8 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 			t.Fatal(err)
 		}
 		rng := chart.LineChartRange{Min: 0, Max: 10}
-		tt := ui.NewTester(func(c *ui.Context) {
-			chart.BarChart(c, &state, chart.BarChartOptions{
+		tt := newPlotTester(t, func() {
+			chart.BarChart(&state, chart.BarChartOptions{
 				Label:        "Clipped",
 				Height:       200,
 				Mode:         chart.BarStacked,
@@ -218,8 +219,8 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 		tt.Frame()
 		tt.Frame()
 		plot, ok := tt.AccessByRole(ui.RoleGroup, "Clipped")
-		m1, ok1 := tt.Access("Day A, Visible: 10")
-		_, ok2 := tt.Access("Day A, Clipped: 90")
+		m1, ok1 := tt.AccessNamed("Day A, Visible: 10")
+		_, ok2 := tt.AccessNamed("Day A, Clipped: 90")
 		if !ok || !ok1 || ok2 {
 			t.Fatalf("outer clipped segment should be excluded: plot=%v ok1=%v ok2=%v", ok, ok1, ok2)
 		}
@@ -246,8 +247,8 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 				t.Fatal(err)
 			}
 			rng := tc.rng
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.BarChart(c, &state, chart.BarChartOptions{
+			tt := newPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{
 					Label:        "OutOfRange",
 					Height:       200,
 					Mode:         chart.BarStacked,
@@ -259,7 +260,7 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 			}, 400, 320)
 			tt.Frame()
 			tt.Frame()
-			if _, ok := tt.Access("Day A: 0"); ok {
+			if _, ok := tt.AccessNamed("Day A: 0"); ok {
 				t.Fatalf("%s falsely emitted a zero-day slot", tc.name)
 			}
 		})
@@ -277,8 +278,8 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 		}); err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			chart.BarChart(c, &state, chart.BarChartOptions{
+		tt := newPlotTester(t, func() {
+			chart.BarChart(&state, chart.BarChartOptions{
 				Label:        "Signed",
 				Height:       200,
 				Mode:         chart.BarStacked,
@@ -289,13 +290,13 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 		}, 400, 320)
 		tt.Frame()
 		tt.Frame()
-		if _, ok := tt.Access("Day A, In: 10"); !ok {
+		if _, ok := tt.AccessNamed("Day A, In: 10"); !ok {
 			t.Fatal("missing positive segmented mark")
 		}
-		if _, ok := tt.Access("Day A, Out: -10"); !ok {
+		if _, ok := tt.AccessNamed("Day A, Out: -10"); !ok {
 			t.Fatal("missing negative segmented mark")
 		}
-		if _, ok := tt.Access("Day A: 0"); ok {
+		if _, ok := tt.AccessNamed("Day A: 0"); ok {
 			t.Fatal("cancelling signed stack must not emit a zero-day slot")
 		}
 	})
@@ -312,8 +313,8 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 		}); err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			chart.BarChart(c, &state, chart.BarChartOptions{
+		tt := newPlotTester(t, func() {
+			chart.BarChart(&state, chart.BarChartOptions{
 				Label:        "Grouped",
 				Height:       200,
 				Mode:         chart.BarGrouped,
@@ -324,8 +325,8 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 		}, 400, 320)
 		tt.Frame()
 		tt.Frame()
-		m1, ok1 := tt.Access("Day A, One: 20")
-		m2, ok2 := tt.Access("Day A, Two: 40")
+		m1, ok1 := tt.AccessNamed("Day A, One: 20")
+		m2, ok2 := tt.AccessNamed("Day A, Two: 40")
 		if !ok1 || !ok2 || m2.Bounds.X <= m1.Bounds.X {
 			t.Fatalf("grouped mode should keep side-by-side bars: ok1=%v m1=%+v ok2=%v m2=%+v", ok1, m1.Bounds, ok2, m2.Bounds)
 		}
@@ -337,8 +338,8 @@ func TestBarChartUnifiedReadoutSortingSharesAndAccessibleSync(t *testing.T) {
 	if err := state.Replace(segmentedTokenSnapshot()); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{
 			Label:              "Spend",
 			Unit:               "tok",
 			Height:             240,
@@ -448,9 +449,9 @@ func TestBarChartShortPlotReadoutDocksWithoutSpill(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.Inspect("a")
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			chart.BarChart(c, &state, chart.BarChartOptions{
+	tt := newPlotTester(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			chart.BarChart(&state, chart.BarChartOptions{
 				Label:              "ShortPlot",
 				Height:             80,
 				Mode:               chart.BarStacked,
@@ -461,7 +462,7 @@ func TestBarChartShortPlotReadoutDocksWithoutSpill(t *testing.T) {
 				HideHelp:           true,
 				ReduceMotion:       true,
 			})
-			ui.Text(c, "Below sibling")
+			ui.Text("Below sibling")
 		})
 	}, 460, 420)
 	tt.SetLocale("en")
@@ -499,8 +500,8 @@ func TestBarChartHorizontalAndVerticalPointerSegmentHitTestAndSettleRecovery(t *
 			}); err != nil {
 				t.Fatal(err)
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.BarChart(c, &state, chart.BarChartOptions{
+			tt := newPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{
 					Label:              "Hit",
 					Height:             240,
 					Mode:               chart.BarStacked,
@@ -515,16 +516,16 @@ func TestBarChartHorizontalAndVerticalPointerSegmentHitTestAndSettleRecovery(t *
 			tt.Frame()
 			tt.Frame()
 
-			highMark, ok := tt.Access("First, High: 50")
+			highMark, ok := tt.AccessNamed("First, High: 50")
 			if !ok {
 				t.Fatal("missing First, High mark")
 			}
-			lowMark, ok := tt.Access("First, Low: 50")
+			lowMark, ok := tt.AccessNamed("First, Low: 50")
 			if !ok {
 				t.Fatal("missing First, Low mark")
 			}
 			hx, hy := highMark.Bounds.X+highMark.Bounds.W/2, highMark.Bounds.Y+highMark.Bounds.H/2
-			tt.Move(hx, hy)
+			tt.MoveTo(ui.Point{X: hx, Y: hy})
 			tt.Frame()
 			if state.SelectedID() != "first" {
 				t.Fatalf("pointer over First/High selected %q, want first (horizontal=%t)", state.SelectedID(), horiz)
@@ -568,7 +569,7 @@ func TestBarChartHorizontalAndVerticalPointerSegmentHitTestAndSettleRecovery(t *
 			}
 
 			// Move pointer within the SAME category onto "Low" segment; emphasis must follow to Low.
-			tt.Move(lowMark.Bounds.X+lowMark.Bounds.W/2, lowMark.Bounds.Y+lowMark.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: lowMark.Bounds.X + lowMark.Bounds.W/2, Y: lowMark.Bounds.Y + lowMark.Bounds.H/2})
 			tt.Frame()
 			imgLow := tt.Image()
 			highLbl, _ = tt.Find("High")
@@ -580,7 +581,7 @@ func TestBarChartHorizontalAndVerticalPointerSegmentHitTestAndSettleRecovery(t *
 			}
 
 			// Verify moving pointer out clears pointer-owned selection.
-			tt.Move(2, 2)
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
 			tt.Frame()
 			if state.SelectedID() != "" {
 				t.Fatalf("leaving plot did not clear selection: %q", state.SelectedID())
@@ -591,7 +592,7 @@ func TestBarChartHorizontalAndVerticalPointerSegmentHitTestAndSettleRecovery(t *
 
 func TestBarChartSeriesColorAndVisibilityCallback(t *testing.T) {
 	var state chart.BarChartState
-	custom := ui.RGB(200, 80, 40)
+	custom := s.RGB(200, 80, 40)
 	if err := state.Replace(chart.BarChartSnapshot{
 		Categories: []chart.BarChartCategory{{ID: "d1", Label: "Mon"}},
 		Series: []chart.BarChartSeries{
@@ -602,17 +603,18 @@ func TestBarChartSeriesColorAndVisibilityCallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	var events []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		if got := state.SeriesColor(c.Theme(), "custom"); got != custom {
+	tt := newPlotTester(t, func() {
+		c := ui.Current()
+		if got := state.SeriesColor(ui.Untrack(c.Theme), "custom"); got != custom {
 			t.Errorf("SeriesColor(custom) = %v, want %v", got, custom)
 		}
-		if got := state.SeriesColor(c.Theme(), "auto"); got == (ui.Color{}) {
+		if got := state.SeriesColor(ui.Untrack(c.Theme), "auto"); got == (s.Color{}) {
 			t.Error("SeriesColor(auto) returned zero color")
 		}
-		if got := state.SeriesColor(c.Theme(), "unknown"); got != (ui.Color{}) {
+		if got := state.SeriesColor(ui.Untrack(c.Theme), "unknown"); got != (s.Color{}) {
 			t.Errorf("SeriesColor(unknown) = %v, want zero", got)
 		}
-		chart.BarChart(c, &state, chart.BarChartOptions{
+		chart.BarChart(&state, chart.BarChartOptions{
 			Label:              "Vis",
 			Height:             180,
 			Mode:               chart.BarStacked,
@@ -622,11 +624,11 @@ func TestBarChartSeriesColorAndVisibilityCallback(t *testing.T) {
 	}, 520, 340)
 	tt.Advance(50 * time.Millisecond)
 
-	toggle, ok := tt.Access("Auto")
+	toggle, ok := tt.AccessNamed("Auto")
 	if !ok {
 		t.Fatal("missing built-in legend toggle for Auto")
 	}
-	tt.ClickAt(toggle.Bounds.X+toggle.Bounds.W/2, toggle.Bounds.Y+toggle.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: toggle.Bounds.X + toggle.Bounds.W/2, Y: toggle.Bounds.Y + toggle.Bounds.H/2})
 	tt.Frame()
 	if state.SeriesVisible("auto") {
 		t.Fatal("clicking legend toggle did not hide series")
@@ -644,19 +646,19 @@ func TestBarChartHideLabelAndCardSizedCenterColumnFloats(t *testing.T) {
 			{ID: "d4", Label: "Thu"}, {ID: "d5", Label: "Fri"}, {ID: "d6", Label: "Sat"}, {ID: "d7", Label: "Sun"},
 		},
 		Series: []chart.BarChartSeries{
-			{ID: "s1", Label: "Antigravity", Values: []float64{92, 108, 116, 148, 124, 78, 68}},
-			{ID: "s2", Label: "Codex", Values: []float64{72, 84, 94, 118, 92, 56, 48}},
-			{ID: "s3", Label: "Claude Code", Values: []float64{46, 58, 64, 76, 62, 38, 28}},
-			{ID: "s4", Label: "Grok", Values: []float64{28, 34, 30, 42, 36, 22, 16}},
+			{ID: "s1", Label: "Engineering", Values: []float64{92, 108, 116, 148, 124, 78, 68}},
+			{ID: "s2", Label: "Sales", Values: []float64{72, 84, 94, 118, 92, 56, 48}},
+			{ID: "s3", Label: "Operations", Values: []float64{46, 58, 64, 76, 62, 38, 28}},
+			{ID: "s4", Label: "Labs", Values: []float64{28, 34, 30, 42, 36, 22, 16}},
 			{ID: "s5", Label: "Other", Values: []float64{6, 10, 12, 4, 8, 6, 4}},
 		},
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(468).Padding(20).Gap(12).Children(func() {
-			chart.BarChart(c, &state, chart.BarChartOptions{
+	tt := newPlotTester(t, func() {
+		ui.Column().Style(s.Width(468), s.Padding(20), s.Gap(12)).Children(func() {
+			chart.BarChart(&state, chart.BarChartOptions{
 				Label:              "Hidden Plot Title",
 				Unit:               "tok",
 				Height:             224,
@@ -670,7 +672,7 @@ func TestBarChartHideLabelAndCardSizedCenterColumnFloats(t *testing.T) {
 				SortReadoutByValue: true,
 				ReduceMotion:       true,
 			})
-			ui.Text(c, "BelowPlotAnchor")
+			ui.Text("BelowPlotAnchor")
 		})
 	}, 520, 480)
 	tt.Frame()
@@ -679,7 +681,7 @@ func TestBarChartHideLabelAndCardSizedCenterColumnFloats(t *testing.T) {
 	// HideLabel omits the visible heading row (so the plot starts right at the top
 	// container padding with no header height above it) while keeping the plot's
 	// accessible label and unit intact.
-	plot, ok := tt.Access("Hidden Plot Title")
+	plot, ok := tt.AccessNamed("Hidden Plot Title")
 	if !ok {
 		t.Fatal("HideLabel=true dropped plot accessible label")
 	}
@@ -696,11 +698,11 @@ func TestBarChartHideLabelAndCardSizedCenterColumnFloats(t *testing.T) {
 
 	// Hover the center column (Thu): the compact readout must float inside the plot
 	// without docking and shifting controls below the chart.
-	thuCodex, ok := tt.Access("Thu, Codex: 118")
+	thuSales, ok := tt.AccessNamed("Thu, Sales: 118")
 	if !ok {
-		t.Fatal("missing Thu Codex mark")
+		t.Fatal("missing Thu Sales mark")
 	}
-	tt.Move(thuCodex.Bounds.X+thuCodex.Bounds.W/2, thuCodex.Bounds.Y+thuCodex.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: thuSales.Bounds.X + thuSales.Bounds.W/2, Y: thuSales.Bounds.Y + thuSales.Bounds.H/2})
 	tt.Frame()
 	tt.Frame()
 
@@ -711,7 +713,7 @@ func TestBarChartHideLabelAndCardSizedCenterColumnFloats(t *testing.T) {
 	if math.Abs(float64(anchorAfter.Y-anchorBefore.Y)) > 0.5 {
 		t.Fatalf("center-column hover shifted below-plot content from y=%.1f to y=%.1f (readout docked unexpectedly)", anchorBefore.Y, anchorAfter.Y)
 	}
-	plotAfter, ok := tt.Access("Hidden Plot Title")
+	plotAfter, ok := tt.AccessNamed("Hidden Plot Title")
 	if !ok || !strings.Contains(plotAfter.Value, "tok") {
 		t.Fatalf("HideLabel=true lost Unit in accessible readout: %q", plotAfter.Value)
 	}
@@ -738,8 +740,8 @@ func TestBarChartSegmentedTinyMultiSegmentFloorBothOrientations(t *testing.T) {
 				t.Fatal(err)
 			}
 			rng := chart.LineChartRange{Min: 0, Max: 1000}
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.BarChart(c, &state, chart.BarChartOptions{
+			tt := newPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{
 					Label:         "TinyStack",
 					Height:        220,
 					Mode:          chart.BarStacked,
@@ -755,7 +757,7 @@ func TestBarChartSegmentedTinyMultiSegmentFloorBothOrientations(t *testing.T) {
 			tt.Frame()
 			tt.Frame()
 			for _, label := range []string{"Mon, Alpha: 1", "Mon, Beta: 1"} {
-				m, ok := tt.Access(label)
+				m, ok := tt.AccessNamed(label)
 				if !ok {
 					t.Fatalf("missing tiny segment %q", label)
 				}
@@ -786,10 +788,10 @@ func TestBarChartReadoutReflowsOnParentWidthChangeWithFixedWindow(t *testing.T) 
 	}
 	state.Inspect("b")
 
-	parentW := float32(600)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(parentW).Children(func() {
-			chart.BarChart(c, &state, chart.BarChartOptions{
+	parentW := ui.NewSignal(float32(600))
+	tt := newPlotTester(t, func() {
+		ui.Column().Style(s.Width(parentW)).Children(func() {
+			chart.BarChart(&state, chart.BarChartOptions{
 				Label:              "ReflowPlot",
 				Height:             220,
 				Mode:               chart.BarStacked,
@@ -802,7 +804,7 @@ func TestBarChartReadoutReflowsOnParentWidthChangeWithFixedWindow(t *testing.T) 
 				SortReadoutByValue: true,
 				ReduceMotion:       true,
 			})
-			ui.Text(c, "BelowReflow")
+			ui.Text("BelowReflow")
 		})
 	}, 1000, 600)
 	tt.Frame()
@@ -810,7 +812,7 @@ func TestBarChartReadoutReflowsOnParentWidthChangeWithFixedWindow(t *testing.T) 
 	wideAnchor, _ := tt.Find("BelowReflow")
 
 	// Shrink parent container inside the exact same fixed window size; readout must dock cleanly inside parentW.
-	parentW = 240
+	parentW.Set(240)
 	tt.Frame()
 	tt.Frame()
 	narrowAnchor, _ := tt.Find("BelowReflow")
@@ -818,12 +820,12 @@ func TestBarChartReadoutReflowsOnParentWidthChangeWithFixedWindow(t *testing.T) 
 		t.Fatalf("shrinking parent container from 600 to 240 did not dock readout: wideY=%.1f narrowY=%.1f", wideAnchor.Y, narrowAnchor.Y)
 	}
 	row, ok := tt.Find("Primary Source")
-	if !ok || row.X+row.W > parentW+1 {
-		t.Fatalf("docked readout overflowed shrunk parent width %.0f: ok=%v row=%+v", parentW, ok, row)
+	if !ok || row.X+row.W > parentW.Peek()+1 {
+		t.Fatalf("docked readout overflowed shrunk parent width %.0f: ok=%v row=%+v", parentW.Peek(), ok, row)
 	}
 
 	// Widen parent container back to 600 inside the same fixed window; readout must float again.
-	parentW = 600
+	parentW.Set(600)
 	tt.Frame()
 	tt.Frame()
 	restoredAnchor, _ := tt.Find("BelowReflow")
@@ -849,19 +851,19 @@ func TestBarChartRangeAndOrientationChangeWaitForSettleBeforeSegmentEmphasis(t *
 	}); err != nil {
 		t.Fatal(err)
 	}
-	rng := chart.LineChartRange{Min: 0, Max: 100}
-	horiz := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{
+	rng := ui.NewSignal(&chart.LineChartRange{Min: 0, Max: 100})
+	horiz := ui.NewSignal(false)
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{
 			Label:              "RangeMotion",
 			Height:             240,
 			Mode:               chart.BarStacked,
-			Horizontal:         horiz,
+			HorizontalFunc:     horiz.Get,
 			Segmented:          true,
 			HideValueAxis:      true,
 			HideLegend:         true,
 			HideHelp:           true,
-			Range:              &rng,
+			RangeFunc:          rng.Get,
 			ShowShares:         true,
 			SortReadoutByValue: true,
 		})
@@ -869,13 +871,13 @@ func TestBarChartRangeAndOrientationChangeWaitForSettleBeforeSegmentEmphasis(t *
 	tt.Advance(400 * time.Millisecond)
 
 	// Place pointer inside the Low segment ([0, 40] on [0, 100], around y fraction 0.35 from bottom).
-	lowMark, ok := tt.Access("First, Low: 40")
+	lowMark, ok := tt.AccessNamed("First, Low: 40")
 	if !ok {
 		t.Fatal("missing First Low mark")
 	}
 	px := lowMark.Bounds.X + lowMark.Bounds.W/2
 	py := lowMark.Bounds.Y + lowMark.Bounds.H*0.2
-	tt.Move(px, py)
+	tt.MoveTo(ui.Point{X: px, Y: py})
 	tt.Frame()
 	tt.Frame()
 
@@ -889,7 +891,7 @@ func TestBarChartRangeAndOrientationChangeWaitForSettleBeforeSegmentEmphasis(t *
 	// Change Range on the SAME snapshot ([0, 100] -> [0, 200]): at the stationary pointer
 	// (0.35 of plot height), the destination geometry puts High there, NOT Low.
 	// Immediately mid-transition, emphasis must suppress instead of prematurely jumping to High.
-	rng = chart.LineChartRange{Min: 0, Max: 200}
+	rng.Set(&chart.LineChartRange{Min: 0, Max: 200})
 	tt.Frame()
 	lowLbl, _ = tt.Find("Low")
 	highLbl, _ = tt.Find("High")
@@ -908,7 +910,7 @@ func TestBarChartRangeAndOrientationChangeWaitForSettleBeforeSegmentEmphasis(t *
 	}
 
 	// Flip orientation on the same snapshot: emphasis must suppress mid-transition as well.
-	horiz = true
+	horiz.Set(true)
 	tt.Frame()
 	if state.SelectedID() != "" {
 		lowLbl, okL := tt.Find("Low")
@@ -936,28 +938,28 @@ func TestBarChartPressCaptureCanceledOnCategoryOrOrientationChange(t *testing.T)
 		t.Fatal(err)
 	}
 	var activated []string
-	horiz := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{
-			Label:        "PressCancel",
-			Height:       200,
-			Mode:         chart.BarStacked,
-			Horizontal:   horiz,
-			Segmented:    true,
-			ReduceMotion: true,
-			OnActivate:   func(id string) { activated = append(activated, id) },
+	horiz := ui.NewSignal(false)
+	tt := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{
+			Label:          "PressCancel",
+			Height:         200,
+			Mode:           chart.BarStacked,
+			HorizontalFunc: horiz.Get,
+			Segmented:      true,
+			ReduceMotion:   true,
+			OnActivate:     func(id string) { activated = append(activated, id) },
 		})
 	}, 480, 300)
 	tt.Frame()
 
-	monMark, ok := tt.Access("Mon, S: 40")
+	monMark, ok := tt.AccessNamed("Mon, S: 40")
 	if !ok {
 		t.Fatal("missing Mon mark")
 	}
 	px, py := monMark.Bounds.X+monMark.Bounds.W/2, monMark.Bounds.Y+monMark.Bounds.H/2
 
 	// Press down on Mon, then swap categories before release: release must NOT activate the new category at px.
-	tt.Press(px, py)
+	tt.Press(ui.Point{X: px, Y: py}, 0)
 	tt.Frame()
 	if err := state.Replace(chart.BarChartSnapshot{
 		Categories: []chart.BarChartCategory{
@@ -973,19 +975,19 @@ func TestBarChartPressCaptureCanceledOnCategoryOrOrientationChange(t *testing.T)
 		t.Fatal(err)
 	}
 	tt.Frame()
-	tt.Release(px, py)
+	tt.Release(ui.Point{X: px, Y: py})
 	tt.Frame()
 	if len(activated) != 0 {
 		t.Fatalf("release after category set change unexpectedly activated %v", activated)
 	}
 
 	// Same-layout value refresh while held must still allow click activation.
-	w1Mark, ok := tt.Access("W1, S: 30")
+	w1Mark, ok := tt.AccessNamed("W1, S: 30")
 	if !ok {
 		t.Fatal("missing W1 mark")
 	}
 	px, py = w1Mark.Bounds.X+w1Mark.Bounds.W/2, w1Mark.Bounds.Y+w1Mark.Bounds.H/2
-	tt.Press(px, py)
+	tt.Press(ui.Point{X: px, Y: py}, 0)
 	tt.Frame()
 	if err := state.Replace(chart.BarChartSnapshot{
 		Categories: []chart.BarChartCategory{
@@ -1001,18 +1003,18 @@ func TestBarChartPressCaptureCanceledOnCategoryOrOrientationChange(t *testing.T)
 		t.Fatal(err)
 	}
 	tt.Frame()
-	tt.Release(px, py)
+	tt.Release(ui.Point{X: px, Y: py})
 	tt.Frame()
 	if len(activated) != 1 || activated[0] != "w1" {
 		t.Fatalf("same-layout value refresh broke click activation: got %v, want [w1]", activated)
 	}
 
 	// Orientation flip while held must also cancel activation.
-	tt.Press(px, py)
+	tt.Press(ui.Point{X: px, Y: py}, 0)
 	tt.Frame()
-	horiz = true
+	horiz.Set(true)
 	tt.Frame()
-	tt.Release(px, py)
+	tt.Release(ui.Point{X: px, Y: py})
 	tt.Frame()
 	if len(activated) != 1 {
 		t.Fatalf("release after orientation flip unexpectedly activated %v", activated)

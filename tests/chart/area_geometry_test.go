@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
 )
 
@@ -126,8 +125,8 @@ func TestAreaGeometrySnapshotsCannotMutateChart(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.AreaChart(c, &state, chart.AreaChartOptions{
+			tt := newPlotTester(t, func() {
+				chart.AreaChart(&state, chart.AreaChartOptions{
 					LineChartOptions: chart.LineChartOptions{Label: "Usage", ReduceMotion: true}, Mode: mode,
 				})
 			}, 640, 450)

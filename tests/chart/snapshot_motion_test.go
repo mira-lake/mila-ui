@@ -23,7 +23,7 @@ func checkRepeatedSnapshot(t *testing.T, window func(float64) (*ui.Tester, func(
 	repeat(20)
 	control.Frame()
 	polled.Frame()
-	if !bytes.Equal(control.Image().Pix, polled.Image().Pix) || control.FramePending() != polled.FramePending() {
+	if !bytes.Equal(control.Image().Pix, polled.Image().Pix) || pending(control) != pending(polled) {
 		t.Fatal("polling changed the entrance")
 	}
 	control.Advance(time.Second)
@@ -32,7 +32,7 @@ func checkRepeatedSnapshot(t *testing.T, window func(float64) (*ui.Tester, func(
 	control.Frame()
 	polled.Frame()
 	initial := slices.Clone(control.Image().Pix)
-	if control.FramePending() || polled.FramePending() || !bytes.Equal(initial, polled.Image().Pix) {
+	if pending(control) || pending(polled) || !bytes.Equal(initial, polled.Image().Pix) {
 		t.Fatal("repeating a settled snapshot changed the image or requested another frame")
 	}
 
@@ -48,13 +48,13 @@ func checkRepeatedSnapshot(t *testing.T, window func(float64) (*ui.Tester, func(
 		repeat(target)
 		control.Frame()
 		polled.Frame()
-		if !bytes.Equal(control.Image().Pix, polled.Image().Pix) || control.FramePending() != polled.FramePending() {
+		if !bytes.Equal(control.Image().Pix, polled.Image().Pix) || pending(control) != pending(polled) {
 			t.Fatalf("polling changed the transition at %v", time.Duration(sample)*interval)
 		}
 	}
 	fresh, _ := window(target)
 	fresh.Advance(time.Second)
-	if polled.FramePending() || bytes.Equal(initial, fresh.Image().Pix) || !bytes.Equal(polled.Image().Pix, fresh.Image().Pix) {
+	if pending(polled) || bytes.Equal(initial, fresh.Image().Pix) || !bytes.Equal(polled.Image().Pix, fresh.Image().Pix) {
 		t.Fatal("polling did not settle on the new target")
 	}
 
@@ -64,7 +64,7 @@ func checkRepeatedSnapshot(t *testing.T, window func(float64) (*ui.Tester, func(
 	polled.SetPreferences(ui.Preferences{ReduceMotion: true})
 	repeat(20)
 	polled.Frame()
-	if polled.FramePending() || !bytes.Equal(polled.Image().Pix, initial) {
+	if pending(polled) || !bytes.Equal(polled.Image().Pix, initial) {
 		t.Fatal("system reduced motion did not settle on the current snapshot")
 	}
 }
@@ -80,7 +80,7 @@ func checkInterpolatedSnapshots(t *testing.T, window func(float64) (*ui.Tester, 
 	view.Advance(80 * time.Millisecond)
 	view.Frame()
 	pose := slices.Clone(view.Image().Pix)
-	if !view.FramePending() || bytes.Equal(pose, initial) {
+	if !pending(view) || bytes.Equal(pose, initial) {
 		t.Fatal("the changed value did not animate")
 	}
 	update(40)
@@ -91,7 +91,7 @@ func checkInterpolatedSnapshots(t *testing.T, window func(float64) (*ui.Tester, 
 	view.Advance(time.Second)
 	fresh, _ := window(40)
 	fresh.Advance(time.Second)
-	if view.FramePending() || !bytes.Equal(view.Image().Pix, fresh.Image().Pix) {
+	if pending(view) || !bytes.Equal(view.Image().Pix, fresh.Image().Pix) {
 		t.Fatal("interrupted transition did not reach the new target")
 	}
 }
@@ -113,8 +113,8 @@ func TestSparklineRepeatedSnapshotMotion(t *testing.T) {
 						}
 					}
 					update(initial)
-					view := ui.NewTester(func(c *ui.Context) {
-						chart.Sparkline(c, &state, chart.SparklineOptions{
+					view := newPlotTester(t, func() {
+						chart.Sparkline(&state, chart.SparklineOptions{
 							Inline: true, Static: true, Kind: kind, Range: &chart.LineChartRange{Min: 0, Max: 100},
 						})
 					}, 88, 24)
@@ -141,12 +141,12 @@ func TestTrendRepeatedSnapshotMotion(t *testing.T) {
 						}
 					}
 					update(initial)
-					view := ui.NewTester(func(c *ui.Context) {
+					view := newPlotTester(t, func() {
 						opts := chart.LineChartOptions{Height: 140, HideLegend: true, Range: &chart.LineChartRange{Min: 0, Max: 100}}
 						if kind == "line" {
-							chart.LineChart(c, &state, opts)
+							chart.LineChart(&state, opts)
 						} else {
-							chart.AreaChart(c, &state, chart.AreaChartOptions{LineChartOptions: opts})
+							chart.AreaChart(&state, chart.AreaChartOptions{LineChartOptions: opts})
 						}
 					}, 320, 200)
 					return view, update
@@ -177,8 +177,8 @@ func TestBarChartRepeatedSnapshotMotion(t *testing.T) {
 				if !state.Inspect("a") || !state.SetSeriesVisible("other", false) {
 					t.Fatal("could not configure the inspected category and hidden series")
 				}
-				view := ui.NewTester(func(c *ui.Context) {
-					chart.BarChart(c, &state, chart.BarChartOptions{Height: 180, HideLegend: true, Range: &chart.LineChartRange{Min: 0, Max: 100}})
+				view := newPlotTester(t, func() {
+					chart.BarChart(&state, chart.BarChartOptions{Height: 180, HideLegend: true, Range: &chart.LineChartRange{Min: 0, Max: 100}})
 					if state.SelectedID() != "a" || state.SeriesVisible("other") {
 						t.Fatal("refresh lost inspection or legend visibility")
 					}
@@ -204,8 +204,8 @@ func TestPieChartRepeatedSnapshotMotion(t *testing.T) {
 		if !state.Inspect("a") || !state.SetItemVisible("z", false) {
 			t.Fatal("could not configure the inspected and hidden categories")
 		}
-		view := ui.NewTester(func(c *ui.Context) {
-			chart.PieChart(c, &state, chart.PieChartOptions{Height: 180, HideLegend: true})
+		view := newPlotTester(t, func() {
+			chart.PieChart(&state, chart.PieChartOptions{Height: 180, HideLegend: true})
 			if state.InspectedID() != "a" || state.ItemVisible("z") {
 				t.Fatal("refresh lost inspection or legend visibility")
 			}

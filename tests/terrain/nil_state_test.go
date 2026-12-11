@@ -20,8 +20,8 @@ func TestActivityTerrainNilStateSafeNoOp(t *testing.T) {
 	}
 
 	var el ui.Element
-	tt := ui.NewTester(func(c *ui.Context) {
-		el = terrain.ActivityTerrain(c, nil, terrain.ActivityTerrainOptions{Label: "Activity"})
+	tt := newPlotTester(t, func() {
+		el = terrain.ActivityTerrain(nil, terrain.ActivityTerrainOptions{Label: "Activity"})
 	}, 320, 200)
 	tt.Frame()
 	if el.Valid() {

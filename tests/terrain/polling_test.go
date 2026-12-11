@@ -38,7 +38,15 @@ func TestActivityTerrainRepeatRetainsFlight(t *testing.T) {
 			var calls, current []terrain.TerrainHour
 			o := terrain.ActivityTerrainOptions{Unit: "sessions", Height: 160, ShowSummary: true, ReduceMotion: true,
 				OnSelect: func(h terrain.TerrainHour) { calls = append(calls, h) }}
-			tt := ui.NewTester(func(c *ui.Context) { terrain.ActivityTerrain(c, s, o) }, 1000, 540)
+			tt := newPlotTester(t, func() {
+				opts := o
+				opts.OnSelect = func(h terrain.TerrainHour) {
+					if o.OnSelect != nil {
+						o.OnSelect(h)
+					}
+				}
+				terrain.ActivityTerrain(s, opts)
+			}, 1000, 540)
 			tt.Frame()
 			want := hours[16]
 			activate := func() {
@@ -47,7 +55,7 @@ func TestActivityTerrainRepeatRetainsFlight(t *testing.T) {
 					t.Fatal("missing peak")
 				}
 				r := row.Bounds
-				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+				tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			}
 			if entry == "stage" {
 				want = hours[0]
@@ -96,7 +104,18 @@ func TestActivityTerrainHostChoicesDuringPolling(t *testing.T) {
 	s := terrainFixture(t)
 	hours := slices.Clone(s.Hours[:])
 	o := terrain.ActivityTerrainOptions{ShowSummary: true, ReduceMotion: true, Unit: "sessions"}
-	tt := ui.NewTester(func(c *ui.Context) { terrain.ActivityTerrain(c, s, o) }, 1000, 680)
+	config := ui.NewSignal(false)
+	tt := newPlotTester(t, func() {
+		ui.DynamicOn(config.Get, func(bool) {
+			opts := o
+			opts.OnSelect = func(h terrain.TerrainHour) {
+				if o.OnSelect != nil {
+					o.OnSelect(h)
+				}
+			}
+			terrain.ActivityTerrain(s, opts)
+		})
+	}, 1000, 680)
 	focusTerrainStage(t, tt)
 	tt.Key(0, ui.KeyHome)
 	tt.Key(0, ui.KeyEnter)
@@ -120,16 +139,18 @@ func TestActivityTerrainHostChoicesDuringPolling(t *testing.T) {
 	o.ShowSummary, o.Height, o.Unit = false, 180, "units"
 	o.FormatValue = func(x float64) string { return fmt.Sprintf("%.1f", x) }
 	replaceWeek(t, s, hours)
+	config.Set(true)
+	tt.Frame()
 	tt.Frame()
 	stage, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
-	top, _ := tt.Access("俯视")
+	top, _ := tt.AccessNamed("俯视")
 	if _, ok := tt.AccessByRole(ui.RoleStatus, "Mon 07:00 · 7.0 units"); !ok || stage.Bounds.H != 180 || !top.Checked && !top.Selected {
 		t.Fatalf("host changes did not reach the stage, height=%v, top=%+v", stage.Bounds.H, top)
 	}
 	if _, ok := tt.AccessByRole(ui.RoleToggleButton, "Mon 16:00 · 16.0 units"); ok {
 		t.Fatal("hidden summary still has peak actions")
 	}
-	s.Selected = ""
+	s.SetSelected("")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	if s.Selected != "" {
@@ -143,19 +164,19 @@ type terrainFrame struct {
 }
 
 func sampleTerrain(tt *ui.Tester) terrainFrame {
-	return terrainFrame{image: sha256.Sum256(tt.Image().Pix), pending: tt.FramePending()}
+	return terrainFrame{image: sha256.Sum256(tt.Image().Pix), pending: pending(tt)}
 }
 
 func TestActivityTerrainPollDuringHeightTransition(t *testing.T) {
 	run := func(poll bool) []terrainFrame {
 		s := terrainFixture(t)
 		hours := slices.Clone(s.Hours[:])
-		reduced := true
-		tt := ui.NewTester(func(c *ui.Context) {
-			terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Height: 200, ReduceMotion: reduced})
+		reduced := ui.NewSignal(true)
+		tt := newPlotTester(t, func() {
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Height: 200, ReduceMotionFunc: reduced.Get})
 		}, 420, 330)
 		tt.Advance(time.Second)
-		reduced = false
+		reduced.Set(false)
 		hours[16].Value, hours[0].Value = 0, 16
 		replaceWeek(t, s, hours)
 		tt.Frame()
@@ -188,15 +209,15 @@ func TestActivityTerrainPollDuringPointerGesture(t *testing.T) {
 				s.TopView = true
 				hours := slices.Clone(s.Hours[:])
 				var calls []terrain.TerrainHour
-				tt := ui.NewTester(func(c *ui.Context) {
-					terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Height: 240, ReduceMotion: true,
+				tt := newPlotTester(t, func() {
+					terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Height: 240, ReduceMotion: true,
 						OnSelect: func(h terrain.TerrainHour) { calls = append(calls, h) }})
 				}, 560, 400)
 				tt.Frame()
 				stage, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
 				r := stage.Bounds
 				x, y := r.X+r.W/2+(r.W-72)/48, r.Y+r.H/2
-				tt.Press(x, y)
+				tt.Press(ui.Point{X: x, Y: y}, 0)
 				var frames []terrainFrame
 				for range 3 {
 					if poll {
@@ -206,11 +227,11 @@ func TestActivityTerrainPollDuringPointerGesture(t *testing.T) {
 					tt.Frame()
 					if drag {
 						x += 18
-						tt.Move(x, y)
+						tt.MoveTo(ui.Point{X: x, Y: y})
 					}
 					frames = append(frames, sampleTerrain(tt))
 				}
-				tt.Release(x, y)
+				tt.Release(ui.Point{X: x, Y: y})
 				return append(frames, sampleTerrain(tt)), calls
 			}
 			want, selected := run(false)

@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
 )
@@ -22,15 +23,17 @@ func TestSparklineSameRevisionStateSwapUsesCurrentGeometry(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		bound := &first
-		view := func(c *ui.Context) {
-			chart.Sparkline(c, bound, chart.SparklineOptions{Kind: kind, Range: &chart.LineChartRange{Min: 0, Max: 10}, Static: true, ReduceMotion: true})
+		bound := ui.NewSignal(&first)
+		view := func() {
+			ui.DynamicOn(bound.Get, func(bound *chart.SparklineState) {
+				chart.Sparkline(bound, chart.SparklineOptions{Kind: kind, Range: &chart.LineChartRange{Min: 0, Max: 10}, Static: true, ReduceMotion: true})
+			})
 		}
-		tt := ui.NewTester(view, 180, 80)
+		tt := newPlotTester(t, view, 180, 80)
 		before := bytes.Clone(tt.Image().Pix)
-		bound = &second
+		bound.Set(&second)
 		tt.Frame()
-		fresh := ui.NewTester(view, 180, 80)
+		fresh := newPlotTester(t, view, 180, 80)
 		if bytes.Equal(before, tt.Image().Pix) || !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
 			t.Errorf("sparkline kind %d did not paint the newly bound snapshot", kind)
 		}
@@ -45,9 +48,9 @@ func TestSparklineExplicitRangeClipsAtProportionalCrossing(t *testing.T) {
 		}}); err != nil {
 			t.Fatal(err)
 		}
-		ink := ui.RGB(230, 25, 85)
-		tt := ui.NewTester(func(c *ui.Context) {
-			chart.Sparkline(c, &state, chart.SparklineOptions{
+		ink := s.RGB(230, 25, 85)
+		tt := newPlotTester(t, func() {
+			chart.Sparkline(&state, chart.SparklineOptions{
 				Inline: true, Width: 200, Height: 40, Static: true, ReduceMotion: true,
 				Color: ink, Curve: chart.SparklineLinear, Range: &chart.LineChartRange{Min: 0, Max: 1},
 			})
@@ -76,9 +79,9 @@ func TestSparklineExplicitRangeClipsAtProportionalCrossing(t *testing.T) {
 func TestSparklineBarExplicitRangeSkipsDisjointIntervals(t *testing.T) {
 	for _, bounds := range []chart.LineChartRange{{Min: 10, Max: 20}, {Min: -20, Max: -10}} {
 		var state chart.SparklineState
-		ink := ui.RGB(230, 25, 85)
-		view := func(c *ui.Context) {
-			chart.Sparkline(c, &state, chart.SparklineOptions{
+		ink := s.RGB(230, 25, 85)
+		view := func() {
+			chart.Sparkline(&state, chart.SparklineOptions{
 				Kind: chart.SparklineBar, Inline: true, Width: 200, Height: 40, Static: true, ReduceMotion: true,
 				Color: ink, Range: &bounds,
 			})
@@ -88,7 +91,7 @@ func TestSparklineBarExplicitRangeSkipsDisjointIntervals(t *testing.T) {
 		}}); err != nil {
 			t.Fatal(err)
 		}
-		img := ui.NewTester(view, 200, 40).Image()
+		img := newPlotTester(t, view, 200, 40).Image()
 	pixels:
 		for y := range 40 {
 			for x := range 200 {
@@ -107,9 +110,9 @@ func TestSparklineScaledPointerUsesPlotLocalCoordinates(t *testing.T) {
 	if err := state.Replace(sparklineSample()); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Scale(.5, .5).Children(func() {
-			chart.Sparkline(c, &state, chart.SparklineOptions{Label: "Trend", Width: 240, ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Style(s.Scale(.5)).Children(func() {
+			chart.Sparkline(&state, chart.SparklineOptions{Label: "Trend", Width: 240, ReduceMotion: true})
 		})
 	}, 340, 200)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
@@ -117,7 +120,7 @@ func TestSparklineScaledPointerUsesPlotLocalCoordinates(t *testing.T) {
 		t.Fatal("sparkline plot missing")
 	}
 	r := plot.Bounds
-	tt.Move(r.X+r.W*.36, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W*.36, Y: r.Y + r.H/2})
 	if got := state.SelectedID(); got != "p1" {
 		t.Fatalf("scaled plot inspected %q, want p1", got)
 	}
@@ -126,21 +129,21 @@ func TestSparklineScaledPointerUsesPlotLocalCoordinates(t *testing.T) {
 func TestSparklineEmptySnapshotsAreImmediatelyIdle(t *testing.T) {
 	for _, kind := range []chart.SparklineKind{chart.SparklineLine, chart.SparklineBar} {
 		var state chart.SparklineState
-		view := func(c *ui.Context) {
-			chart.Sparkline(c, &state, chart.SparklineOptions{Kind: kind, Static: true})
+		view := func() {
+			chart.Sparkline(&state, chart.SparklineOptions{Kind: kind, Static: true})
 		}
-		if tt := ui.NewTester(view, 180, 70); tt.FramePending() {
+		if tt := newPlotTester(t, view, 180, 70); pending(tt) {
 			t.Errorf("empty kind %d requested an entrance frame", kind)
 		}
 		if err := state.Replace(sparklineSample()); err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(view, 180, 70)
+		tt := newPlotTester(t, view, 180, 70)
 		if err := state.Replace(chart.SparklineSnapshot{}); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if tt.FramePending() {
+		if pending(tt) {
 			t.Errorf("cleared kind %d kept its animation running", kind)
 		}
 	}
@@ -165,18 +168,18 @@ func TestChartsWindowHideClearsPointerInspection(t *testing.T) {
 			}
 			var activations int
 			activate := func(string) { activations++ }
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newPlotTester(t, func() {
 				switch kind {
 				case "line":
-					chart.LineChart(c, &trend, chart.LineChartOptions{Label: "Plot", ReduceMotion: true, HideLegend: true, OnActivate: activate})
+					chart.LineChart(&trend, chart.LineChartOptions{Label: "Plot", ReduceMotion: true, HideLegend: true, OnActivate: activate})
 				case "area":
-					chart.AreaChart(c, &trend, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{Label: "Plot", ReduceMotion: true, HideLegend: true, OnActivate: activate}})
+					chart.AreaChart(&trend, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{Label: "Plot", ReduceMotion: true, HideLegend: true, OnActivate: activate}})
 				case "bar":
-					chart.BarChart(c, &bar, chart.BarChartOptions{Label: "Plot", ReduceMotion: true, HideLegend: true, OnActivate: activate})
+					chart.BarChart(&bar, chart.BarChartOptions{Label: "Plot", ReduceMotion: true, HideLegend: true, OnActivate: activate})
 				case "pie":
-					chart.PieChart(c, &pie, chart.PieChartOptions{Label: "Plot", ReduceMotion: true, HideLegend: true, OnActivate: activate})
+					chart.PieChart(&pie, chart.PieChartOptions{Label: "Plot", ReduceMotion: true, HideLegend: true, OnActivate: activate})
 				case "sparkline":
-					chart.Sparkline(c, &spark, chart.SparklineOptions{Label: "Plot", ReduceMotion: true, OnActivate: activate})
+					chart.Sparkline(&spark, chart.SparklineOptions{Label: "Plot", ReduceMotion: true, OnActivate: activate})
 				}
 			}, 460, 380)
 			selected := map[string]func() string{"line": trend.SelectedID, "area": trend.SelectedID, "bar": bar.SelectedID, "pie": pie.InspectedID, "sparkline": spark.SelectedID}[kind]
@@ -184,7 +187,7 @@ func TestChartsWindowHideClearsPointerInspection(t *testing.T) {
 			if !ok {
 				t.Fatal("plot missing")
 			}
-			tt.Move(p.Bounds.X+p.Bounds.W*.55, p.Bounds.Y+p.Bounds.H*.5)
+			tt.MoveTo(ui.Point{X: p.Bounds.X + p.Bounds.W*.55, Y: p.Bounds.Y + p.Bounds.H*.5})
 			if selected() == "" {
 				t.Fatal("pointer did not inspect a sample")
 			}
@@ -197,18 +200,18 @@ func TestChartsWindowHideClearsPointerInspection(t *testing.T) {
 				t.Errorf("stationary pointer restored inspection %q on show", id)
 			}
 			x, y := p.Bounds.X+p.Bounds.W*.6, p.Bounds.Y+p.Bounds.H*.5
-			tt.Move(x, y)
+			tt.MoveTo(ui.Point{X: x, Y: y})
 			if selected() == "" {
 				t.Error("pointer inspection did not resume on fresh movement")
 			}
-			tt.Press(x, y)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
 			tt.SetWindowHidden(true)
 			tt.SetWindowHidden(false)
-			tt.Release(x, y)
+			tt.Release(ui.Point{X: x, Y: y})
 			if activations != 0 {
 				t.Errorf("release from before hide activated %d times", activations)
 			}
-			tt.ClickAt(x, y)
+			tt.ClickAt(ui.Point{X: x, Y: y})
 			if activations != 1 {
 				t.Errorf("fresh click left %d activations, want 1", activations)
 			}
@@ -225,25 +228,27 @@ func TestLineChartRetiringPlotClearsOnlyPointerInspection(t *testing.T) {
 			}
 		}
 		next.Inspect("c")
-		bound, mounted := &previous, true
-		tt := ui.NewTester(func(c *ui.Context) {
-			if mounted {
-				chart.LineChart(c, bound, chart.LineChartOptions{Label: "Trend", HideLegend: true, ReduceMotion: true})
-			}
+		bound := ui.NewSignal(&previous)
+		tt := newPlotTester(t, func() {
+			ui.DynamicOn(bound.Get, func(bound *chart.LineChartState) {
+				if bound != nil {
+					chart.LineChart(bound, chart.LineChartOptions{Label: "Trend", HideLegend: true, ReduceMotion: true})
+				}
+			})
 		}, 460, 380)
 		plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
 		if !ok {
 			t.Fatal("plot missing")
 		}
 		r := plot.Bounds
-		tt.Move(r.X+r.W*.3, r.Y+r.H*.5)
+		tt.MoveTo(ui.Point{X: r.X + r.W*.3, Y: r.Y + r.H*.5})
 		if previous.SelectedID() == "" {
 			t.Fatal("pointer did not inspect the previous chart")
 		}
 		if rebind {
-			bound = &next
+			bound.Set(&next)
 		} else {
-			mounted = false
+			bound.Set(nil)
 		}
 		tt.Frame()
 		tt.Frame()

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
 )
@@ -26,12 +27,13 @@ func TestChartNonFiniteDimensionsFallbackCleanly(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, bad := range badVals {
-			var bounds ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				bounds = chart.LineChart(c, &s, chart.LineChartOptions{Height: bad, ReduceMotion: true}).Bounds()
+			var element ui.Element
+			tt := newPlotTester(t, func() {
+				element = chart.LineChart(&s, chart.LineChartOptions{Height: bad, ReduceMotion: true})
 			}, 480, 360)
 			tt.Frame()
 			_ = tt.Image()
+			bounds := element.Bounds()
 			if !finitePositiveRect(bounds) || bounds.H < 100 {
 				t.Fatalf("LineChart Height=%v produced invalid bounds %+v", bad, bounds)
 			}
@@ -47,12 +49,13 @@ func TestChartNonFiniteDimensionsFallbackCleanly(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, bad := range badVals {
-			var bounds ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				bounds = chart.AreaChart(c, &s, chart.AreaChartOptions{Height: bad, ReduceMotion: true}).Bounds()
+			var element ui.Element
+			tt := newPlotTester(t, func() {
+				element = chart.AreaChart(&s, chart.AreaChartOptions{Height: bad, ReduceMotion: true})
 			}, 480, 360)
 			tt.Frame()
 			_ = tt.Image()
+			bounds := element.Bounds()
 			if !finitePositiveRect(bounds) || bounds.H < 100 {
 				t.Fatalf("AreaChart Height=%v produced invalid bounds %+v", bad, bounds)
 			}
@@ -65,12 +68,13 @@ func TestChartNonFiniteDimensionsFallbackCleanly(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, bad := range badVals {
-			var bounds ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				bounds = chart.BarChart(c, &s, chart.BarChartOptions{Height: bad, ReduceMotion: true}).Bounds()
+			var element ui.Element
+			tt := newPlotTester(t, func() {
+				element = chart.BarChart(&s, chart.BarChartOptions{Height: bad, ReduceMotion: true})
 			}, 480, 360)
 			tt.Frame()
 			_ = tt.Image()
+			bounds := element.Bounds()
 			if !finitePositiveRect(bounds) || bounds.H < 100 {
 				t.Fatalf("BarChart Height=%v produced invalid bounds %+v", bad, bounds)
 			}
@@ -83,12 +87,13 @@ func TestChartNonFiniteDimensionsFallbackCleanly(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, bad := range badVals {
-			var bounds ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				bounds = chart.PieChart(c, &s, chart.PieChartOptions{Height: bad, ReduceMotion: true}).Bounds()
+			var element ui.Element
+			tt := newPlotTester(t, func() {
+				element = chart.PieChart(&s, chart.PieChartOptions{Height: bad, ReduceMotion: true})
 			}, 480, 360)
 			tt.Frame()
 			_ = tt.Image()
+			bounds := element.Bounds()
 			if !finitePositiveRect(bounds) || bounds.H < 100 {
 				t.Fatalf("PieChart Height=%v produced invalid bounds %+v", bad, bounds)
 			}
@@ -102,9 +107,9 @@ func TestChartNonFiniteDimensionsFallbackCleanly(t *testing.T) {
 		}
 		for _, inline := range []bool{false, true} {
 			for _, bad := range badVals {
-				var bounds ui.Rect
-				tt := ui.NewTester(func(c *ui.Context) {
-					bounds = chart.Sparkline(c, &s, chart.SparklineOptions{
+				var element ui.Element
+				tt := newPlotTester(t, func() {
+					element = chart.Sparkline(&s, chart.SparklineOptions{
 						Label:        "Throughput",
 						Unit:         "tok/s",
 						ShowValue:    true,
@@ -113,10 +118,11 @@ func TestChartNonFiniteDimensionsFallbackCleanly(t *testing.T) {
 						Height:       bad,
 						ReadoutWidth: bad,
 						ReduceMotion: true,
-					}).Bounds()
+					})
 				}, 420, 200)
 				tt.Frame()
 				_ = tt.Image()
+				bounds := element.Bounds()
 				if !finitePositiveRect(bounds) {
 					t.Fatalf("Sparkline inline=%t bad=%v produced invalid bounds %+v", inline, bad, bounds)
 				}
@@ -126,7 +132,7 @@ func TestChartNonFiniteDimensionsFallbackCleanly(t *testing.T) {
 }
 
 type motionFixture struct {
-	build  func(*ui.Context, bool) ui.Element
+	build  func(func() bool) ui.Element
 	revise func(float64) error
 }
 
@@ -136,9 +142,9 @@ func chartMotionFixture(kind string) motionFixture {
 	case "Sparkline", "SparklineInline":
 		var state chart.SparklineState
 		data := sparklineSample()
-		return motionFixture{func(c *ui.Context, disabled bool) ui.Element {
-			return chart.Sparkline(c, &state, chart.SparklineOptions{
-				Label: "Plot", ShowValue: true, Inline: kind == "SparklineInline", Height: 48, Range: domain, Disabled: disabled,
+		return motionFixture{func(disabled func() bool) ui.Element {
+			return chart.Sparkline(&state, chart.SparklineOptions{
+				Label: "Plot", ShowValue: true, Inline: kind == "SparklineInline", Height: 48, Range: domain, DisabledFunc: disabled,
 			})
 		}, func(v float64) error {
 			data.Points[3].Value = v
@@ -147,8 +153,8 @@ func chartMotionFixture(kind string) motionFixture {
 	case "PieChart":
 		var state chart.PieChartState
 		data := pieData()
-		return motionFixture{func(c *ui.Context, disabled bool) ui.Element {
-			return chart.PieChart(c, &state, chart.PieChartOptions{Label: "Plot", HideLegend: true, Height: 100, Disabled: disabled})
+		return motionFixture{func(disabled func() bool) ui.Element {
+			return chart.PieChart(&state, chart.PieChartOptions{Label: "Plot", HideLegend: true, Height: 100, DisabledFunc: disabled})
 		}, func(v float64) error {
 			data.Items[0].Value = v
 			return state.Replace(data)
@@ -160,8 +166,8 @@ func chartMotionFixture(kind string) motionFixture {
 		if kind == "BarTarget" {
 			value = &data.Targets[0].Value
 		}
-		return motionFixture{func(c *ui.Context, disabled bool) ui.Element {
-			return chart.BarChart(c, &state, chart.BarChartOptions{Label: "Plot", HideLegend: true, Height: 120, Range: domain, Disabled: disabled})
+		return motionFixture{func(disabled func() bool) ui.Element {
+			return chart.BarChart(&state, chart.BarChartOptions{Label: "Plot", HideLegend: true, Height: 120, Range: domain, DisabledFunc: disabled})
 		}, func(v float64) error {
 			*value = v
 			return state.Replace(data)
@@ -169,12 +175,12 @@ func chartMotionFixture(kind string) motionFixture {
 	default:
 		var state chart.LineChartState
 		data := lineData()
-		return motionFixture{func(c *ui.Context, disabled bool) ui.Element {
-			o := chart.LineChartOptions{Label: "Plot", HideLegend: true, Height: 120, Range: domain, Disabled: disabled}
+		return motionFixture{func(disabled func() bool) ui.Element {
+			o := chart.LineChartOptions{Label: "Plot", HideLegend: true, Height: 120, Range: domain, DisabledFunc: disabled}
 			if kind == "AreaChart" {
-				return chart.AreaChart(c, &state, chart.AreaChartOptions{LineChartOptions: o})
+				return chart.AreaChart(&state, chart.AreaChartOptions{LineChartOptions: o})
 			}
-			return chart.LineChart(c, &state, o)
+			return chart.LineChart(&state, o)
 		}, func(v float64) error {
 			data.Series[0].Values[1] = v
 			return state.Replace(data)
@@ -194,21 +200,23 @@ func TestChartMotionAvailability(t *testing.T) {
 					}
 				}
 				revise(20)
-				var scroll ui.ScrollState
-				var paused bool
+				scroll := ui.NewScrollState()
+				paused := ui.NewSignal(false)
 				builds := 0
-				view := ui.NewTester(func(c *ui.Context) {
+				view := newPlotTester(t, func() {
 					builds++
-					ui.Scroll(c).Width(340).Height(178).Scrollbars(false).TrackScroll(&scroll).Children(func() {
+					ui.ScrollView().Style(style.Width(340), style.Height(178)).Scrollbars(false).TrackScroll(scroll).Children(func() {
 						if pause == "layout-clip" {
-							spacer := ui.Box(c).Height(0)
-							if paused {
-								spacer.Height(179)
-							}
+							ui.Box().Style(style.Height(func() float32 {
+								if paused.Get() {
+									return 179
+								}
+								return 0
+							}))
 						}
-						parent := ui.Column(c).FillWidth().Hidden(paused && pause == "hidden-route").Disabled(paused && pause == "ancestor")
+						parent := ui.Column().Style(style.Width(style.Fill)).Hidden(func() bool { return paused.Get() && pause == "hidden-route" }).Disabled(func() bool { return paused.Get() && pause == "ancestor" })
 						parent.Children(func() {
-							element := plot.build(c, paused && pause == "option")
+							element := plot.build(func() bool { return paused.Get() && pause == "option" })
 							if pause == "chained" {
 								element.Disabled(paused)
 							}
@@ -216,10 +224,10 @@ func TestChartMotionAvailability(t *testing.T) {
 						if pause == "late-ancestor" {
 							parent.Disabled(paused)
 						}
-						ui.Box(c).Height(400)
+						ui.Box().Style(style.Height(400))
 					})
 				}, 360, 200)
-				if kind != "BarChart" && kind != "BarTarget" && !view.FramePending() {
+				if kind != "BarChart" && kind != "BarTarget" && !pending(view) {
 					t.Fatal("newly mounted visible plot skipped its entrance")
 				}
 				view.Advance(time.Second)
@@ -228,47 +236,48 @@ func TestChartMotionAvailability(t *testing.T) {
 					t.Fatal("missing visible plot")
 				}
 				setPaused := func(on bool) {
-					paused = on
+					paused.Set(on)
 					switch pause {
 					case "inactive":
 						view.SetWindowActive(!on)
 					case "minimized":
 						view.SetWindowHidden(on)
 					case "clip-margin":
-						scroll.Y = 0
+						scroll.ScrollTo(0, 0)
 						if on {
-							scroll.Y = bounds.Bounds.Y + bounds.Bounds.H + 1
+							scroll.ScrollTo(0, bounds.Bounds.Y+bounds.Bounds.H+1)
 						}
 					case "offscreen":
-						scroll.Y = 0
+						scroll.ScrollTo(0, 0)
 						if on {
-							scroll.Y = scroll.MaxY
+							scroll.ScrollTo(0, scroll.MaxY())
 						}
 					}
+					view.Frame()
 					view.Frame()
 				}
 				revise(85)
 				view.Frame()
 				view.Advance(32 * time.Millisecond)
-				if !view.FramePending() {
+				if !pending(view) {
 					t.Fatal("visible revision did not start a transition")
 				}
 				setPaused(true)
-				if view.FramePending() {
+				if pending(view) {
 					t.Fatal("in-flight transition requested another frame while paused")
 				}
 				revise(48)
 				view.Frame()
-				if view.FramePending() {
+				if pending(view) {
 					t.Fatal("revision while paused requested a frame")
 				}
 				before := builds
 				view.Advance(48 * time.Millisecond)
-				if before != builds || view.FramePending() {
+				if before != builds || pending(view) {
 					t.Fatal("paused plot scheduled more work")
 				}
 				setPaused(false)
-				if view.FramePending() {
+				if pending(view) {
 					t.Fatal("restoring the plot replayed a paused transition")
 				}
 				restored := bytes.Clone(view.Image().Pix)
@@ -277,11 +286,11 @@ func TestChartMotionAvailability(t *testing.T) {
 				start := bytes.Clone(view.Image().Pix)
 				view.Advance(64 * time.Millisecond)
 				mid := bytes.Clone(view.Image().Pix)
-				if !view.FramePending() || bytes.Equal(start, mid) {
+				if !pending(view) || bytes.Equal(start, mid) {
 					t.Fatal("new data did not move the restored plot")
 				}
 				view.Advance(time.Second)
-				if view.FramePending() || bytes.Equal(mid, view.Image().Pix) {
+				if pending(view) || bytes.Equal(mid, view.Image().Pix) {
 					t.Fatal("restored transition did not finish at its target")
 				}
 				revise(48)
@@ -300,14 +309,14 @@ func TestChartEnabledWithNewRevision(t *testing.T) {
 		for _, gate := range []string{"option", "ancestor", "late-ancestor", "chained"} {
 			t.Run(kind+"/"+gate, func(t *testing.T) {
 				plot := chartMotionFixture(kind)
-				disabled := true
+				disabled := ui.NewSignal(true)
 				if err := plot.revise(20); err != nil {
 					t.Fatal(err)
 				}
-				view := ui.NewTester(func(c *ui.Context) {
-					parent := ui.Column(c).FillWidth().Disabled(disabled && gate == "ancestor")
+				view := newPlotTester(t, func() {
+					parent := ui.Column().Style(style.Width(style.Fill)).Disabled(func() bool { return disabled.Get() && gate == "ancestor" })
 					parent.Children(func() {
-						e := plot.build(c, disabled && gate == "option")
+						e := plot.build(func() bool { return disabled.Get() && gate == "option" })
 						if gate == "chained" {
 							e.Disabled(disabled)
 						}
@@ -317,21 +326,21 @@ func TestChartEnabledWithNewRevision(t *testing.T) {
 					}
 				}, 360, 200)
 				view.Advance(time.Second)
-				if view.FramePending() {
+				if pending(view) {
 					t.Fatal("disabled plot did not settle")
 				}
-				disabled = false
+				disabled.Set(false)
 				if err := plot.revise(85); err != nil {
 					t.Fatal(err)
 				}
 				view.Frame()
 				start := bytes.Clone(view.Image().Pix)
 				view.Advance(64 * time.Millisecond)
-				if !view.FramePending() || bytes.Equal(start, view.Image().Pix) {
+				if !pending(view) || bytes.Equal(start, view.Image().Pix) {
 					t.Fatal("enabling the plot skipped the new transition")
 				}
 				view.Advance(time.Second)
-				if view.FramePending() {
+				if pending(view) {
 					t.Fatal("transition after enabling the plot did not settle")
 				}
 			})
@@ -341,7 +350,7 @@ func TestChartEnabledWithNewRevision(t *testing.T) {
 
 func TestSparklineClippedNumericReadout(t *testing.T) {
 	var state chart.SparklineState
-	var scroll ui.ScrollState
+	scroll := ui.NewScrollState()
 	data := sparklineSample()
 	update := func(value float64) {
 		t.Helper()
@@ -351,11 +360,11 @@ func TestSparklineClippedNumericReadout(t *testing.T) {
 		}
 	}
 	update(20)
-	view := ui.NewTester(func(c *ui.Context) {
-		ui.ScrollHorizontal(c).Width(230).Height(60).Scrollbars(false).TrackScroll(&scroll).Children(func() {
-			ui.Row(c).Children(func() {
-				chart.Sparkline(c, &state, chart.SparklineOptions{Inline: true, ShowValue: true, Static: true, Change: "Change"})
-				ui.Box(c).Width(400)
+	view := newPlotTester(t, func() {
+		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(230), style.Height(60)).Scrollbars(false).TrackScroll(scroll).Children(func() {
+			ui.Row().Children(func() {
+				chart.Sparkline(&state, chart.SparklineOptions{Inline: true, ShowValue: true, Static: true, Change: "Change"})
+				ui.Box().Style(style.Width(400))
 			})
 		})
 	}, 240, 70)
@@ -363,18 +372,19 @@ func TestSparklineClippedNumericReadout(t *testing.T) {
 	update(80)
 	view.Frame()
 	number, ok := view.Find("80")
-	if !ok || !view.FramePending() {
+	if !ok || !pending(view) {
 		t.Fatal("missing rolling number")
 	}
 	// Leave the secondary text on screen and only the primary number in
 	// the native paint margin. The plot is farther to the left.
-	scroll.X = number.X + number.W + 1
+	scroll.ScrollTo(number.X+number.W+1, 0)
+	view.Frame()
 	view.Frame()
 	aside, ok := view.Find("Change")
 	if !ok || aside.X < 0 || aside.X >= 230 {
 		t.Fatalf("secondary reading is outside the viewport: %+v", aside)
 	}
-	if view.FramePending() {
+	if pending(view) {
 		t.Fatal("clipped number kept rolling beside its visible secondary text")
 	}
 }
@@ -390,20 +400,21 @@ func TestSparklineRestoredNumericReadout(t *testing.T) {
 		}
 	}
 	update(20)
-	hidden := false
-	view := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Hidden(hidden).Children(func() {
-			chart.Sparkline(c, &state, chart.SparklineOptions{Inline: true, Static: true, ShowValue: true})
+	hidden := ui.NewSignal(false)
+	view := newPlotTester(t, func() {
+		ui.Row().Hidden(hidden).Children(func() {
+			chart.Sparkline(&state, chart.SparklineOptions{Inline: true, Static: true, ShowValue: true})
 		})
 	}, 240, 70)
 	view.Advance(time.Second)
-	hidden = true
+	hidden.Set(true)
 	update(48)
 	view.Frame()
-	hidden = false
+	hidden.Set(false)
+	view.Frame()
 	view.Frame()
 	number, ok := view.Find("48")
-	if !ok || view.FramePending() {
+	if !ok || pending(view) {
 		t.Fatal("restored value did not settle")
 	}
 	digits := func() []byte {

@@ -1,14 +1,15 @@
 package chart
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func chartReadoutDivider(c *ui.Context) {
-	divider.Divider(c, divider.Options{Hairline: true, Decorative: true})
+func chartReadoutDivider() {
+	divider.Divider(divider.Options{Hairline: true, Decorative: true})
 }
 
 const (
@@ -25,31 +26,31 @@ const (
 	readoutTitleSize       = 11.5
 )
 
-func renderReadoutRow(c *ui.Context, row chartcore.ReadoutRowMetrics, color ui.Color, t theme.Tokens, st chartcore.ReadoutStyleMetrics, padRow bool) {
-	container := ui.Row(c).FillWidth().MinWidth(0).Wrap().GapX(st.RowGap).AlignItems(ui.Center)
+func renderReadoutRow(row chartcore.ReadoutRowMetrics, color style.Color, t theme.Tokens, st chartcore.ReadoutStyleMetrics, padRow bool) {
+	container := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.GapX(st.RowGap), style.Align(style.Center))
 	if padRow {
-		container.Padding(st.EmphPadY, st.EmphPadX).Radius(t.Radius.Small)
+		container.Style(style.Padding(st.EmphPadY, st.EmphPadX), style.Radius(t.Radius.Small))
 	}
 	if row.Emphasized {
 		bg := t.Surface.Hover
 		if t.Traits.FlatRestingSurfaces {
 			bg = t.Selection.Surface
 		}
-		container.Background(bg)
+		container.Style(style.Background(bg))
 	}
 	container.Children(func() {
-		ui.Row(c).Grow(1).MinWidth(0).MaxWidthPercent(100).Gap(st.RowGap).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.Gap(st.RowGap), style.Align(style.Center)).Children(func() {
 			if !row.Total {
-				ui.Box(c).Size(st.DotSize, st.DotSize).Shrink(0).Radius(st.DotSize / 2.0).Background(color)
+				ui.Box().Style(style.Width(st.DotSize), style.Height(st.DotSize), style.NoShrink(true), style.Radius(st.DotSize/2.0), style.Background(color))
 			}
-			lbl := ui.Text(c, row.Label).FontSize(st.FontSize).SingleLine().MinWidth(0)
+			lbl := ui.Text(row.Label).Style(style.FontSize(st.FontSize), style.SingleLine(true), style.MinWidth(0))
 			if row.Total || row.Emphasized {
-				lbl.FontWeight(600).TextColor(t.Text.Primary)
+				lbl.Style(style.FontWeight(600), style.TextColor(t.Text.Primary))
 			} else {
-				lbl.TextColor(t.Text.Secondary)
+				lbl.Style(style.TextColor(t.Text.Secondary))
 			}
 		})
-		ui.Text(c, row.Value).FontSize(st.FontSize).FontWeight(600).TextColor(t.Text.Primary).FontFeatures("tnum").SingleLine().MinWidth(0).MaxWidthPercent(100)
+		ui.Text(row.Value).Style(style.FontSize(st.FontSize), style.FontWeight(600), style.TextColor(t.Text.Primary), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0), style.MaxWidth(style.Percent(100)))
 	})
 }
 
@@ -57,7 +58,7 @@ type chartReadout struct {
 	title          string
 	titleHeight    float32
 	metrics        []chartcore.ReadoutRowMetrics
-	colors         []ui.Color
+	colors         []style.Color
 	preferredWidth float32
 	hasEmphasis    bool
 	compact        bool
@@ -107,26 +108,28 @@ func (r chartReadout) style(typography theme.TypographyTokens) chartcore.Readout
 
 // measure populates per-row text widths and line heights using the active
 // readout typography so visual layout and dock-height checks share one source.
-func (r *chartReadout) measure(c *ui.Context, minWidth float32) {
-	tok := theme.TokensOf(c)
+func (r *chartReadout) measure(minWidth float32, tok theme.Tokens) {
 	st := r.style(tok.Typography)
 	family := tok.Typography.UIFont
-	lang := c.Locale()
-	titleFont := ui.Font{Family: family, Size: st.TitleSize, Weight: 600, Lang: lang}
-	labelFont := ui.Font{Family: family, Size: st.FontSize, Lang: lang}
-	boldLabelFont := ui.Font{Family: family, Size: st.FontSize, Weight: 600, Lang: lang}
-	valueFont := ui.Font{Family: family, Size: st.FontSize, Weight: 600, Features: "tnum", Lang: lang}
-
+	font := style.Font(family)
+	titleFont := style.Of(font, style.FontSize(st.TitleSize), style.FontWeight(600))
+	labelFont := style.Of(font, style.FontSize(st.FontSize))
+	boldLabelFont := style.Of(labelFont, style.FontWeight(600))
+	valueFont := style.Of(boldLabelFont, style.FontFeatures("tnum"))
+	measure := func(text string, st style.Attr) (float32, float32) {
+		l := ui.ShapeText(text, st, 0)
+		return l.Width, l.Height
+	}
 	var titleW float32
-	titleW, r.titleHeight = ui.ShapeText(r.title, titleFont, 0).Size()
+	titleW, r.titleHeight = measure(r.title, titleFont)
 	for i := range r.metrics {
 		row := &r.metrics[i]
 		lf := labelFont
 		if row.Total || row.Emphasized {
 			lf = boldLabelFont
 		}
-		row.LabelWidth, row.LabelHeight = ui.ShapeText(row.Label, lf, 0).Size()
-		row.ValueWidth, row.ValueHeight = ui.ShapeText(row.Value, valueFont, 0).Size()
+		row.LabelWidth, row.LabelHeight = measure(row.Label, lf)
+		row.ValueWidth, row.ValueHeight = measure(row.Value, valueFont)
 	}
 	r.preferredWidth = chartcore.ReadoutPreferredWidth(titleW, r.metrics, st, r.hasEmphasis, minWidth)
 }
@@ -138,16 +141,16 @@ func (r chartReadout) heightForWidth(width float32, typography theme.TypographyT
 	return chartcore.ReadoutHeightForWidth(r.titleHeight, r.metrics, width, st, r.hasEmphasis)
 }
 
-func newChartReadout(c *ui.Context, s *LineChartState, geometry *chartcore.AreaGeometry, index int, format func(float64) string, reverseStack bool) chartReadout {
-	t := theme.TokensOf(c)
-	loc := trendLocale(c)
+func newChartReadout(s *LineChartState, geometry *chartcore.AreaGeometry, index int, format func(float64) string, reverseStack bool) chartReadout {
+	t := *theme.TokensOf().Get()
+	loc := trendLocale()
 	points := s.core.Points()
 	seriesList := s.core.Series()
 	title := points[index].Label
 	orderedIdx := s.core.AppendOrderedSeriesIndices(make([]int, 0, len(seriesList)), index, reverseStack)
 	capRows := len(orderedIdx) + 1
 	metrics := make([]chartcore.ReadoutRowMetrics, 0, capRows)
-	colors := make([]ui.Color, 0, capRows)
+	colors := make([]style.Color, 0, capRows)
 	for _, k := range orderedIdx {
 		series := seriesList[k]
 		value := chartcore.FormatSeriesValue(series.Values[index], geometry, index, format, loc)
@@ -160,36 +163,28 @@ func newChartReadout(c *ui.Context, s *LineChartState, geometry *chartcore.AreaG
 			Value: chartcore.FormatStackTotal(geometry, index, format, loc),
 			Total: true,
 		})
-		colors = append(colors, ui.Color{})
+		colors = append(colors, style.Color{})
 	}
 	r := chartReadout{title: title, metrics: metrics, colors: colors}
-	r.measure(c, readoutMinWidth)
+	r.measure(readoutMinWidth, t)
 	return r
 }
 
-func (r chartReadout) render(c *ui.Context, panel ui.Element) {
-	t := theme.TokensOf(c)
-	t.ApplyFloating(panel)
-	if !t.Traits.SuppressShadows {
-		// Keep the chart's existing shadow around the clipped readout.
-		t.Shadow.Floating.Apply(panel)
-	}
+func (r chartReadout) render(panel ui.Element) {
+	t := *theme.TokensOf().Get()
 	st := r.style(t.Typography)
-	panel.Clip().
-		Padding(st.PadY, st.PadX).
-		Gap(st.Gap).
-		Children(func() {
-			ui.Text(c, r.title).FontSize(st.TitleSize).FontWeight(600).TextColor(t.Text.Primary).SingleLine()
-			chartReadoutDivider(c)
-			for i, row := range r.metrics {
-				if row.Total && i > 0 {
-					chartReadoutDivider(c)
-				}
-				var color ui.Color
-				if i < len(r.colors) {
-					color = r.colors[i]
-				}
-				renderReadoutRow(c, row, color, t, st, r.hasEmphasis)
+	panel.Style(t.FloatingStyle(), style.Overflow(style.Clip), style.Padding(st.PadY, st.PadX), style.Gap(st.Gap)).Children(func() {
+		ui.Text(r.title).Style(style.FontSize(st.TitleSize), style.FontWeight(600), style.TextColor(t.Text.Primary), style.SingleLine(true))
+		chartReadoutDivider()
+		for i, row := range r.metrics {
+			if row.Total && i > 0 {
+				chartReadoutDivider()
 			}
-		})
+			var color style.Color
+			if i < len(r.colors) {
+				color = r.colors[i]
+			}
+			renderReadoutRow(row, color, t, st, r.hasEmphasis)
+		}
+	})
 }

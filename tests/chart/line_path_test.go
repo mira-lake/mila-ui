@@ -29,9 +29,17 @@ func TestLineChartSettledPathMatchesFreshPlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := chart.LineChartOptions{HideLegend: true, ReduceMotion: true, Curve: native.CurveMonotone}
-	tt := ui.NewTester(func(c *ui.Context) { chart.LineChart(c, &s, o) }, 640, 400)
+	config := ui.NewSignal(0)
+	live := o
+	live.CurveFunc = func() native.Curve { config.Get(); return o.Curve }
+	live.HeightFunc = func() float32 { config.Get(); return o.Height }
+	live.ReduceMotionFunc = func() bool { config.Get(); return o.ReduceMotion }
+	live.RangeFunc = func() *chart.LineChartRange { config.Get(); return o.Range }
+	live.ShowPointsFunc = func() bool { config.Get(); return o.ShowPoints }
+	tt := newPlotTester(t, func() { chart.LineChart(&s, live) }, 640, 400)
 	check := func() {
 		t.Helper()
+		tt.Frame()
 		tt.Frame()
 		var reference chart.LineChartState
 		if err := reference.Replace(d); err != nil {
@@ -41,17 +49,20 @@ func TestLineChartSettledPathMatchesFreshPlot(t *testing.T) {
 		reference.Inspect(s.SelectedID())
 		freshOptions := o
 		freshOptions.ReduceMotion = true
-		fresh := ui.NewTester(func(c *ui.Context) { chart.LineChart(c, &reference, freshOptions) }, 640, 400)
+		fresh := newPlotTester(t, func() { chart.LineChart(&reference, freshOptions) }, 640, 400)
 		if !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
 			t.Fatal("retained path differs from fresh plot")
 		}
 	}
 	check()
 	o.Curve = native.CurveStepAfter
+	config.Set(config.Peek() + 1)
 	check()
 	o.Height = 160
+	config.Set(config.Peek() + 1)
 	check()
 	o.Range = &chart.LineChartRange{Min: 0, Max: 100}
+	config.Set(config.Peek() + 1)
 	check()
 	s.SetSeriesVisible("s", false)
 	check()
@@ -62,6 +73,7 @@ func TestLineChartSettledPathMatchesFreshPlot(t *testing.T) {
 	d.Series[0].Values[8] = 70
 	d.Series[0].Values[9] = math.NaN()
 	o.Range = nil
+	config.Set(config.Peek() + 1)
 	if err := s.Replace(d); err != nil {
 		t.Fatal(err)
 	}
@@ -70,10 +82,13 @@ func TestLineChartSettledPathMatchesFreshPlot(t *testing.T) {
 	s.Inspect(d.Points[6].ID)
 	check()
 	o.ShowPoints = true
+	config.Set(config.Peek() + 1)
 	check()
 	o.ShowPoints = false
+	config.Set(config.Peek() + 1)
 	check()
 	o.ReduceMotion = false
+	config.Set(config.Peek() + 1)
 	d.Series[0].Values[3] = 65
 	if err := s.Replace(d); err != nil {
 		t.Fatal(err)
@@ -90,7 +105,7 @@ func TestLineChartSettledPathMatchesFreshPlot(t *testing.T) {
 	_ = tt.Image()
 	tt.Advance(time.Second)
 	check()
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("settled path kept animation scheduled")
 	}
 }
@@ -102,8 +117,8 @@ func BenchmarkLineChartSettledMonotone(b *testing.B) {
 			if err := s.Replace(linePathData(n)); err != nil {
 				b.Fatal(err)
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.LineChart(c, &s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true, Curve: native.CurveMonotone})
+			tt := newPlotTester(b, func() {
+				chart.LineChart(&s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true, Curve: native.CurveMonotone})
 			}, 800, 400)
 			tt.Frame()
 			_ = tt.Image()
@@ -123,8 +138,8 @@ func TestLineChartSettledCurveAllocationBudget(t *testing.T) {
 		if err := s.Replace(linePathData(1024)); err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			chart.LineChart(c, &s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true, Curve: curve})
+		tt := newPlotTester(t, func() {
+			chart.LineChart(&s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true, Curve: curve})
 		}, 800, 400)
 		return testing.AllocsPerRun(20, func() { tt.Frame(); _ = tt.Image() })
 	}

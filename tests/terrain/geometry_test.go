@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 )
@@ -16,8 +17,8 @@ func TestTerrainTopViewPicksEveryOriginalHour(t *testing.T) {
 	s := terrainFixture(t)
 	s.TopView = true
 	selected := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ReduceMotion: true, OnSelect: func(h terrain.TerrainHour) { selected = h.ID }})
+	tt := newPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ReduceMotion: true, OnSelect: func(h terrain.TerrainHour) { selected = h.ID }})
 	}, 800, 600)
 	tt.Frame()
 	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -28,14 +29,14 @@ func TestTerrainTopViewPicksEveryOriginalHour(t *testing.T) {
 	for cell := range 168 {
 		x := stage.Bounds.X + stage.Bounds.W/2 + (float32(cell%24)-11.5)*fit
 		y := stage.Bounds.Y + stage.Bounds.H/2 + (float32(cell/24)-3)*fit
-		tt.Move(x, y)
+		tt.MoveTo(ui.Point{X: x, Y: y})
 		h, _ := s.Hour(cell/24, cell%24)
 		label := fmt.Sprintf("%s %02d:00 · %g sessions", s.Days[cell/24], cell%24, h.Value)
 		if _, ok := tt.AccessByRole(ui.RoleStatus, label); !ok {
 			t.Fatalf("painted cap %d did not identify its original hour", cell)
 		}
-		tt.Press(x, y)
-		tt.Release(x, y)
+		tt.Press(ui.Point{X: x, Y: y}, 0)
+		tt.Release(ui.Point{X: x, Y: y})
 		if selected != h.ID || s.Selected != h.ID {
 			t.Fatalf("coordinate %d selected %q", cell, selected)
 		}
@@ -48,8 +49,8 @@ func TestTerrainClickDuringZoomKeepsTheVisibleHour(t *testing.T) {
 	s := terrainFixture(t)
 	s.TopView = true
 	var selected terrain.TerrainHour
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{
+	tt := newPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{
 			Label: "Activity", Unit: "sessions", OnSelect: func(h terrain.TerrainHour) { selected = h },
 		})
 	}, 800, 600)
@@ -68,14 +69,14 @@ func TestTerrainClickDuringZoomKeepsTheVisibleHour(t *testing.T) {
 	fit := (stage.Bounds.W - 72) / 24
 	x := stage.Bounds.X + stage.Bounds.W/2 - 9.5*fit
 	y := stage.Bounds.Y + stage.Bounds.H/2
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	want, _ := s.Hour(3, 2)
 	label := fmt.Sprintf("Thu 02:00 · %g sessions", want.Value)
 	if _, ok := tt.AccessByRole(ui.RoleStatus, label); !ok {
 		t.Fatalf("pointer did not identify %q before the press", label)
 	}
-	tt.Press(x, y)
-	tt.Release(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.Release(ui.Point{X: x, Y: y})
 	if selected != want || s.Selected != want.ID {
 		t.Fatalf("click selected %+v, want visible hour %+v", selected, want)
 	}
@@ -83,15 +84,15 @@ func TestTerrainClickDuringZoomKeepsTheVisibleHour(t *testing.T) {
 
 func TestTerrainDragFollowsGrabOncePerInput(t *testing.T) {
 	s := terrainFixture(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
 	}, 800, 600)
 	tt.Frame()
 	stage, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
 	x, y := stage.Bounds.X+300, stage.Bounds.Y+200
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	before := bytes.Clone(tt.Image().Pix)
-	tt.Move(x+100, y+20)
+	tt.MoveTo(ui.Point{X: x + 100, Y: y + 20})
 	held := bytes.Clone(tt.Image().Pix)
 	if bytes.Equal(before, held) {
 		t.Fatal("grab did not change the displayed camera")
@@ -102,7 +103,7 @@ func TestTerrainDragFollowsGrabOncePerInput(t *testing.T) {
 	if !bytes.Equal(held, tt.Image().Pix) {
 		t.Fatal("extra builds reapplied the held drag")
 	}
-	tt.Release(x+100, y+20)
+	tt.Release(ui.Point{X: x + 100, Y: y + 20})
 	released := bytes.Clone(tt.Image().Pix)
 	for range 5 {
 		tt.Frame()
@@ -110,13 +111,13 @@ func TestTerrainDragFollowsGrabOncePerInput(t *testing.T) {
 	if !bytes.Equal(released, tt.Image().Pix) {
 		t.Fatal("release velocity was applied repeatedly")
 	}
-	tt.Press(x, y)
-	tt.Move(x+50, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 50, Y: y})
 	tt.CancelPress()
 	tt.Frame()
 	canceled := bytes.Clone(tt.Image().Pix)
 	tt.Advance(time.Second)
-	if !bytes.Equal(canceled, tt.Image().Pix) || tt.FramePending() {
+	if !bytes.Equal(canceled, tt.Image().Pix) || pending(tt) {
 		t.Fatal("canceled grab kept dragging or flung the camera")
 	}
 }
@@ -125,8 +126,8 @@ func TestTerrainWindowHideCancelsOrbitAndActivation(t *testing.T) {
 	s := terrainFixture(t)
 	s.TopView = true
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{ReduceMotion: true, OnSelect: func(terrain.TerrainHour) { calls++ }})
+	tt := newPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{ReduceMotion: true, OnSelect: func(terrain.TerrainHour) { calls++ }})
 	}, 800, 600)
 	tt.Frame()
 	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -135,17 +136,17 @@ func TestTerrainWindowHideCancelsOrbitAndActivation(t *testing.T) {
 	}
 	r := stage.Bounds
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.SetWindowHidden(true)
 	tt.SetWindowHidden(false)
-	tt.Move(x+12, y+4)
-	tt.Release(x+12, y+4)
+	tt.MoveTo(ui.Point{X: x + 12, Y: y + 4})
+	tt.Release(ui.Point{X: x + 12, Y: y + 4})
 	if !s.TopView || calls != 0 || s.Selected != "" {
 		t.Fatalf("stale grab survived window hide: top=%v, activations=%d, selected=%q", s.TopView, calls, s.Selected)
 	}
-	tt.Press(x, y)
-	tt.Move(x+20, y+10)
-	tt.Release(x+20, y+10)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 20, Y: y + 10})
+	tt.Release(ui.Point{X: x + 20, Y: y + 10})
 	if s.TopView {
 		t.Fatal("fresh press could not orbit")
 	}
@@ -155,9 +156,9 @@ func TestTerrainScaledPointerPicksPaintedHour(t *testing.T) {
 	s := terrainFixture(t)
 	s.TopView = true
 	var selected terrain.TerrainHour
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Scale(.5, .5).Children(func() {
-			terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{ReduceMotion: true, OnSelect: func(h terrain.TerrainHour) { selected = h }})
+	tt := newPlotTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill)).Style(style.Scale(.5)).Children(func() {
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{ReduceMotion: true, OnSelect: func(h terrain.TerrainHour) { selected = h }})
 		})
 	}, 800, 600)
 	tt.Frame()
@@ -170,22 +171,22 @@ func TestTerrainScaledPointerPicksPaintedHour(t *testing.T) {
 	x, y := r.X+r.W/2-9.5*fit, r.Y+r.H/2
 	if want, _ := s.Hour(3, 2); want.ID == "" {
 		t.Fatal("fixture has no expected hour")
-	} else if tt.ClickAt(x, y); selected.ID != want.ID {
+	} else if tt.ClickAt(ui.Point{X: x, Y: y}); selected.ID != want.ID {
 		t.Fatalf("scaled stage clicked %q, want %q", selected.ID, want.ID)
 	}
 }
 
 func TestTerrainSceneCacheInvalidatesPresentationInputs(t *testing.T) {
 	s := terrainFixture(t)
-	reduced := false
-	width := 800
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(float32(width)).Children(func() {
-			terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: reduced})
+	reduced := ui.NewSignal(false)
+	width := ui.NewSignal(float32(800))
+	tt := newPlotTester(t, func() {
+		ui.Box().Style(style.Width(width)).Children(func() {
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotionFunc: reduced.Get})
 		})
 	}, 800, 600)
 	wave := bytes.Clone(tt.Image().Pix)
-	reduced = true
+	reduced.Set(true)
 	tt.Frame()
 	settled := bytes.Clone(tt.Image().Pix)
 	if bytes.Equal(wave, settled) {
@@ -206,7 +207,7 @@ func TestTerrainSceneCacheInvalidatesPresentationInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := bytes.Clone(tt.Image().Pix)
-	width = 390
+	width.Set(390)
 	tt.Frame()
 	if bytes.Equal(old, tt.Image().Pix) {
 		t.Fatal("snapshot/size change reused stale geometry")

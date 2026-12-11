@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
 )
@@ -46,8 +47,8 @@ func TestBarChartTargetUpdatesByCategory(t *testing.T) {
 		}
 	}
 	replace()
-	view := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{Label: "Usage", Mode: chart.BarStacked, ReduceMotion: true})
+	view := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{Label: "Usage", Mode: chart.BarStacked, ReduceMotion: true})
 	}, 480, 360)
 	check := func(id, want string, present bool) {
 		t.Helper()
@@ -114,8 +115,8 @@ func TestBarChartSnapshotUpdatesReadingAndColor(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.Inspect("b")
-	view := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{HideLegend: true, ReduceMotion: true})
+	view := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{HideLegend: true, ReduceMotion: true})
 	}, 480, 360)
 	update := func() {
 		t.Helper()
@@ -135,7 +136,7 @@ func TestBarChartSnapshotUpdatesReadingAndColor(t *testing.T) {
 		t.Fatal("stale series label", view.Texts())
 	}
 	before := slices.Clone(view.Image().Pix)
-	data.Series[0].Color = ui.RGB(215, 44, 62)
+	data.Series[0].Color = s.RGB(215, 44, 62)
 	update()
 	if bytes.Equal(before, view.Image().Pix) {
 		t.Fatal("changed series color did not repaint")
@@ -159,8 +160,8 @@ func TestPieChartSnapshotUpdatesReadingAndColor(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.Inspect("z")
-	view := ui.NewTester(func(c *ui.Context) {
-		chart.PieChart(c, &state, chart.PieChartOptions{HideLegend: true, ReduceMotion: true})
+	view := newPlotTester(t, func() {
+		chart.PieChart(&state, chart.PieChartOptions{HideLegend: true, ReduceMotion: true})
 	}, 360, 320)
 	update := func() {
 		t.Helper()
@@ -180,7 +181,7 @@ func TestPieChartSnapshotUpdatesReadingAndColor(t *testing.T) {
 		t.Fatal("stale item label", view.Texts())
 	}
 	before := slices.Clone(view.Image().Pix)
-	data.Items[0].Color = ui.RGB(215, 44, 62)
+	data.Items[0].Color = s.RGB(215, 44, 62)
 	update()
 	if bytes.Equal(before, view.Image().Pix) {
 		t.Fatal("changed item color did not repaint the sector")
@@ -198,7 +199,7 @@ func TestPieChartPollAfterLegendHidesInspection(t *testing.T) {
 	if err := state.Replace(data); err != nil || !state.Inspect("a") {
 		t.Fatal("could not inspect the first item", err)
 	}
-	view := ui.NewTester(func(c *ui.Context) {
+	view := newPlotTester(t, func() {
 		if err := state.Replace(data); err != nil {
 			t.Fatal(err)
 		}
@@ -206,10 +207,13 @@ func TestPieChartPollAfterLegendHidesInspection(t *testing.T) {
 		if id := state.InspectedID(); id != "" && !state.ItemVisible(id) {
 			t.Fatalf("Replace retained inspection of hidden item %q", id)
 		}
-		chart.PieChart(c, &state, chart.PieChartOptions{ReduceMotion: true})
+		chart.PieChart(&state, chart.PieChartOptions{ReduceMotion: true})
 	}, 400, 340)
 	if err := view.Click("Alpha"); err != nil || state.ItemVisible("a") {
 		t.Fatal("legend did not hide Alpha", err)
+	}
+	if err := state.Replace(data); err != nil || state.InspectedID() != "" || state.ItemVisible("a") {
+		t.Fatal("poll restored a hidden item", err)
 	}
 }
 
@@ -227,8 +231,8 @@ func TestBarChartTargetOnlyRepaintAllocations(t *testing.T) {
 		}
 	}
 	update()
-	view := ui.NewTester(func(c *ui.Context) {
-		chart.BarChart(c, &state, chart.BarChartOptions{HideLegend: true, Mode: chart.BarStacked, ReduceMotion: true})
+	view := newPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{HideLegend: true, Mode: chart.BarStacked, ReduceMotion: true})
 	}, 320, 320)
 	before := slices.Clone(view.Image().Pix)
 	updateAllocs := testing.AllocsPerRun(20, update)
@@ -269,8 +273,8 @@ func TestChartRepeatedSnapshotAllocations(t *testing.T) {
 		if err := state.Replace(data); err != nil {
 			t.Fatal(err)
 		}
-		view := ui.NewTester(func(c *ui.Context) {
-			chart.BarChart(c, &state, chart.BarChartOptions{Mode: chart.BarStacked, HideLegend: true, ReduceMotion: true})
+		view := newPlotTester(t, func() {
+			chart.BarChart(&state, chart.BarChartOptions{Mode: chart.BarStacked, HideLegend: true, ReduceMotion: true})
 		}, 320, 320)
 		check(t, func() error { return state.Replace(data) }, view)
 	})
@@ -286,8 +290,8 @@ func TestChartRepeatedSnapshotAllocations(t *testing.T) {
 		}
 		state.SetItemVisible("z", false)
 		state.Inspect("a")
-		view := ui.NewTester(func(c *ui.Context) {
-			chart.PieChart(c, &state, chart.PieChartOptions{Donut: true, HideLegend: true, ReduceMotion: true})
+		view := newPlotTester(t, func() {
+			chart.PieChart(&state, chart.PieChartOptions{Donut: true, HideLegend: true, ReduceMotion: true})
 		}, 320, 320)
 		check(t, func() error { return state.Replace(data) }, view)
 	})

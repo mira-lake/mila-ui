@@ -20,15 +20,15 @@ func TestBarChartRefitsAxisWhenFontSizeChanges(t *testing.T) {
 	}
 	small := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 12}})
 	large := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 16}})
-	newChart := func(app **theme.Appearance) *ui.Tester {
+	newChart := func(app *ui.Signal[*theme.Appearance]) *ui.Tester {
 		t.Helper()
 		var state chart.BarChartState
 		if err := state.Replace(data); err != nil {
 			t.Fatal(err)
 		}
-		return ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, *app)
-			chart.BarChart(c, &state, chart.BarChartOptions{HideLegend: true, ReduceMotion: true})
+		return newPlotTester(t, func() {
+			theme.AdoptAppearance(app)
+			chart.BarChart(&state, chart.BarChartOptions{HideLegend: true, ReduceMotion: true})
 		}, 350, 240)
 	}
 	visible := func(tester *ui.Tester) []string {
@@ -40,21 +40,22 @@ func TestBarChartRefitsAxisWhenFontSizeChanges(t *testing.T) {
 		}
 		return labels
 	}
-	app := small
-	warm := newChart(&app)
-	cold := newChart(&large)
+	app := ui.NewSignal(small)
+	warm := newChart(app)
+	cold := newChart(ui.NewSignal(large))
 	// Find a narrow axis where the two sizes land on opposite sides of a fit
 	// threshold. The exact threshold can vary with the platform font.
 	for _, width := range []int{350, 370, 390, 410, 430, 450} {
 		for _, tester := range []*ui.Tester{warm, cold} {
-			tester.SetSize(width, 240)
+			tester.Resize(float32(width), float32(240))
 			tester.Frame()
 		}
 		before, want := visible(warm), visible(cold)
 		if reflect.DeepEqual(before, want) {
 			continue
 		}
-		app = large
+		app.Set(large)
+		warm.Frame()
 		warm.Frame()
 		if after := visible(warm); !reflect.DeepEqual(after, want) {
 			t.Fatalf("visible labels after resizing text = %v, want %v (previous %v)", after, want, before)

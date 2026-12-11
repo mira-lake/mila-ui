@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	native "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
@@ -16,7 +17,7 @@ import (
 func clippedAreaPlot(t *testing.T, values []float64, curve native.Curve, domain chart.LineChartRange) (*image.RGBA, ui.Rect) {
 	t.Helper()
 	opts := chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{Curve: curve, Range: &domain}}
-	tt, _, r := rangeArea(t, opts, chart.AreaChartSeries{ID: "red", Color: ui.RGB(240, 20, 20), Values: values})
+	tt, _, r := rangeArea(t, opts, chart.AreaChartSeries{ID: "red", Color: s.RGB(240, 20, 20), Values: values})
 	return tt.Image(), r
 }
 
@@ -31,7 +32,7 @@ func rangeArea(t *testing.T, opts chart.AreaChartOptions, series ...chart.AreaCh
 		t.Fatal(err)
 	}
 	opts.Label, opts.HideLegend, opts.ReduceMotion = "Range", true, true
-	tt := ui.NewTester(func(c *ui.Context) { chart.AreaChart(c, &state, opts) }, 640, 400)
+	tt := newPlotTester(t, func() { chart.AreaChart(&state, opts) }, 640, 400)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Range")
 	if !ok {
 		t.Fatal("missing plot")
@@ -159,8 +160,8 @@ func TestAreaChartRangeClipSignedStackAndGap(t *testing.T) {
 			opts := chart.AreaChartOptions{Mode: chart.AreaStacked, LineChartOptions: chart.LineChartOptions{
 				Range: &domain, FormatValue: func(v float64) string { return fmt.Sprint(v) },
 			}}
-			inner := chart.AreaChartSeries{ID: "inner", Label: "Inner", Color: ui.RGB(20, 20, 240), Values: []float64{sign * .5, sign * 1e307, math.NaN(), sign * .5, sign * .5}}
-			outer := chart.AreaChartSeries{ID: "outer", Label: "Outer", Color: ui.RGB(240, 20, 20), Values: []float64{sign * .5, sign * 1e307, sign, sign * 1.5, sign * 1.5}}
+			inner := chart.AreaChartSeries{ID: "inner", Label: "Inner", Color: s.RGB(20, 20, 240), Values: []float64{sign * .5, sign * 1e307, math.NaN(), sign * .5, sign * .5}}
+			outer := chart.AreaChartSeries{ID: "outer", Label: "Outer", Color: s.RGB(240, 20, 20), Values: []float64{sign * .5, sign * 1e307, sign, sign * 1.5, sign * 1.5}}
 			tt, state, r := rangeArea(t, opts, inner, outer)
 			img := tt.Image()
 			for _, sample := range []struct {
@@ -201,7 +202,7 @@ func TestAreaChartRangeClipGradient(t *testing.T) {
 		t.Run(fmt.Sprint(sign), func(t *testing.T) {
 			opts := chart.AreaChartOptions{Gradient: true, LineChartOptions: chart.LineChartOptions{Range: &chart.LineChartRange{Min: -1, Max: 1}}}
 			draw := func(v float64) (*image.RGBA, ui.Rect) {
-				tt, _, r := rangeArea(t, opts, chart.AreaChartSeries{ID: "red", Color: ui.RGB(240, 20, 20), Values: []float64{v, v}})
+				tt, _, r := rangeArea(t, opts, chart.AreaChartSeries{ID: "red", Color: s.RGB(240, 20, 20), Values: []float64{v, v}})
 				return tt.Image(), r
 			}
 			ordinary, r := draw(sign * 1000)
@@ -229,24 +230,27 @@ func TestAreaChartRangeClipMotionAfterLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := chart.LineChartOptions{Range: &chart.LineChartRange{Min: -1, Max: 2}, HideLegend: true}
-	asArea := false
-	view := func(c *ui.Context) {
-		c.Key("trend")
-		if asArea {
-			chart.AreaChart(c, &state, chart.AreaChartOptions{LineChartOptions: opts})
-		} else {
-			chart.LineChart(c, &state, opts)
-		}
+	asArea := ui.NewSignal(false)
+	limits := ui.NewSignal(opts.Range)
+	opts.RangeFunc = limits.Get
+	view := func() {
+		ui.DynamicOn(asArea.Get, func(area bool) {
+			if area {
+				chart.AreaChart(&state, chart.AreaChartOptions{LineChartOptions: opts})
+			} else {
+				chart.LineChart(&state, opts)
+			}
+		})
 	}
-	tt := ui.NewTester(view, 640, 400)
+	tt := newPlotTester(t, view, 640, 400)
 	tt.Advance(time.Second)
-	asArea = true
+	asArea.Set(true)
 	tt.Frame()
 	tt.Advance(70 * time.Millisecond)
 	_ = tt.Image()
 	// Interrupt the Area transition with a different range and source,
 	// then check the final cached paths against a fresh reduced-motion plot.
-	opts.Range = &chart.LineChartRange{Min: -2, Max: 1}
+	limits.Set(&chart.LineChartRange{Min: -2, Max: 1})
 	data.Series[0].Values[0] = -.5
 	if err := state.Replace(data); err != nil {
 		t.Fatal(err)
@@ -255,8 +259,8 @@ func TestAreaChartRangeClipMotionAfterLine(t *testing.T) {
 	tt.Advance(time.Second)
 	got := tt.Image()
 	opts.ReduceMotion = true
-	fresh := ui.NewTester(view, 640, 400).Image()
-	if !bytes.Equal(got.Pix, fresh.Pix) || tt.FramePending() {
+	fresh := newPlotTester(t, view, 640, 400).Image()
+	if !bytes.Equal(got.Pix, fresh.Pix) || pending(tt) {
 		t.Error("settled Area geometry differs from a fresh chart or keeps animating")
 	}
 }

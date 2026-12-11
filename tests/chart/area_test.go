@@ -2,13 +2,14 @@ package chart_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/chart"
-	chartui "github.com/mira-lake/mila-ui/ui/chart"
 	"math"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/chart"
+	chartui "github.com/mira-lake/mila-ui/ui/chart"
 )
 
 func TestAreaChartNativeSharesAndLegend(t *testing.T) {
@@ -17,8 +18,8 @@ func TestAreaChartNativeSharesAndLegend(t *testing.T) {
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chartui.AreaChart(c, &s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{Label: "Composition", ReduceMotion: true}, Mode: chartui.AreaNormalized})
+	tt := newPlotTester(t, func() {
+		chartui.AreaChart(&s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{Label: "Composition", ReduceMotion: true}, Mode: chartui.AreaNormalized})
 	}, 640, 450)
 	for range 3 {
 		tt.Key(0, ui.KeyTab)
@@ -55,7 +56,7 @@ func TestAreaChartInvalidCompositionCanRecover(t *testing.T) {
 	if err := s.Replace(chartui.AreaChartSnapshot{Points: []chartui.AreaChartPoint{{ID: "day", X: 0}}, Series: []chartui.AreaChartSeries{{ID: "bad", Label: "Negative", Values: []float64{-2}}, {ID: "good", Label: "Positive", Values: []float64{4}}}}); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { chartui.AreaChart(c, &s, chartui.AreaChartOptions{Mode: chartui.AreaNormalized}) }, 640, 450)
+	tt := newPlotTester(t, func() { chartui.AreaChart(&s, chartui.AreaChartOptions{Mode: chartui.AreaNormalized}) }, 640, 450)
 	if !tt.HasText("百分比组成须为非负值") {
 		t.Fatal("negative composition not rejected")
 	}
@@ -74,17 +75,17 @@ func TestAreaChartMotionSettlesAndPreservesActivation(t *testing.T) {
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	reduced := false
+	reduced := ui.NewSignal(false)
 	builds := 0
 	activated := ""
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newPlotTester(t, func() {
 		builds++
-		chartui.AreaChart(c, &s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{Curve: chart.CurveMonotone, ReduceMotion: reduced, OnActivate: func(id string) { activated = id }}, Gradient: true})
+		chartui.AreaChart(&s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{Curve: chart.CurveMonotone, ReduceMotionFunc: reduced.Get, OnActivate: func(id string) { activated = id }}, Gradient: true})
 	}, 640, 450)
 	tt.Advance(time.Second)
 	before := builds
 	tt.Advance(time.Second)
-	if tt.FramePending() || builds != before {
+	if pending(tt) || builds != before {
 		t.Fatal("settled area keeps rebuilding")
 	}
 	data.Series[0].Values[0] = 30
@@ -93,10 +94,10 @@ func TestAreaChartMotionSettlesAndPreservesActivation(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
-	reduced = true
+	reduced.Set(true)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("reduced motion did not settle")
 	}
 	tt.Key(0, ui.KeyTab)
@@ -120,8 +121,8 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 		if err := s.Replace(data); err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			chartui.AreaChart(c, &s, chartui.AreaChartOptions{
+		tt := newPlotTester(t, func() {
+			chartui.AreaChart(&s, chartui.AreaChartOptions{
 				LineChartOptions: chartui.LineChartOptions{
 					Label:        "Default ticks",
 					HideLegend:   true,
@@ -161,8 +162,8 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 				}); err != nil {
 					t.Fatal(err)
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					chartui.AreaChart(c, &s, chartui.AreaChartOptions{
+				tt := newPlotTester(t, func() {
+					chartui.AreaChart(&s, chartui.AreaChartOptions{
 						LineChartOptions: chartui.LineChartOptions{
 							Label:        "Custom format",
 							HideLegend:   true,
@@ -195,7 +196,7 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 				Points: []chartui.AreaChartPoint{{ID: "0", Label: "11/01", X: 0}, {ID: "1", Label: "11/02", X: 1}},
 				Series: []chartui.AreaChartSeries{
 					{ID: "luna", Label: "Luna", Values: []float64{30, 40}},
-					{ID: "astra", Label: "Astra", Values: []float64{40, 50}},
+					{ID: "orion", Label: "Orion", Values: []float64{40, 50}},
 					{ID: "terra", Label: "Terra", Values: []float64{50, 60}},
 				},
 			}
@@ -203,8 +204,8 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 				t.Fatal(err)
 			}
 			s.Inspect("0")
-			tt := ui.NewTester(func(c *ui.Context) {
-				chartui.AreaChart(c, &s, chartui.AreaChartOptions{
+			tt := newPlotTester(t, func() {
+				chartui.AreaChart(&s, chartui.AreaChartOptions{
 					LineChartOptions: chartui.LineChartOptions{
 						Label:        "Stacked",
 						HideLegend:   true,
@@ -214,13 +215,13 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 				})
 			}, 640, 360)
 			terra, okT := tt.Find("Terra")
-			astra, okA := tt.Find("Astra")
+			orion, okA := tt.Find("Orion")
 			luna, okL := tt.Find("Luna")
 			if !okT || !okA || !okL {
 				t.Fatalf("missing stacked readout labels: %v", tt.Texts())
 			}
-			if !(terra.Y < astra.Y && astra.Y < luna.Y) {
-				t.Fatalf("stacked readout not top-to-bottom (Terra < Astra < Luna): terra=%+v astra=%+v luna=%+v", terra, astra, luna)
+			if !(terra.Y < orion.Y && orion.Y < luna.Y) {
+				t.Fatalf("stacked readout not top-to-bottom (Terra < Orion < Luna): terra=%+v orion=%+v luna=%+v", terra, orion, luna)
 			}
 		})
 	}
@@ -267,8 +268,8 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 					s.SetSeriesVisible(tc.hide, false)
 				}
 				s.Inspect("0")
-				tt := ui.NewTester(func(c *ui.Context) {
-					chartui.AreaChart(c, &s, chartui.AreaChartOptions{
+				tt := newPlotTester(t, func() {
+					chartui.AreaChart(&s, chartui.AreaChartOptions{
 						LineChartOptions: chartui.LineChartOptions{Label: "Signed", HideLegend: true, ReduceMotion: true},
 						Mode:             chartui.AreaStacked,
 					})
@@ -297,26 +298,26 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 			Categories: []chartui.BarChartCategory{{ID: "c0", Label: "C0"}, {ID: "c1", Label: "C1"}},
 			Series: []chartui.BarChartSeries{
 				{ID: "luna", Label: "Luna", Values: []float64{10, 20}},
-				{ID: "astra", Label: "Astra", Values: []float64{20, 30}},
+				{ID: "orion", Label: "Orion", Values: []float64{20, 30}},
 				{ID: "terra", Label: "Terra", Values: []float64{30, 40}},
 			},
 		}); err != nil {
 			t.Fatal(err)
 		}
 		s.Inspect("c0")
-		tt := ui.NewTester(func(c *ui.Context) {
-			chartui.BarChart(c, &s, chartui.BarChartOptions{
+		tt := newPlotTester(t, func() {
+			chartui.BarChart(&s, chartui.BarChartOptions{
 				Label: "Horiz", Mode: chartui.BarStacked, Horizontal: true, HideLegend: true, ReduceMotion: true,
 			})
 		}, 640, 360)
 		luna, okL := tt.Find("Luna")
-		astra, okA := tt.Find("Astra")
+		orion, okA := tt.Find("Orion")
 		terra, okT := tt.Find("Terra")
 		if !okL || !okA || !okT {
 			t.Fatalf("missing horizontal bar readout labels: %v", tt.Texts())
 		}
-		if !(luna.Y < astra.Y && astra.Y < terra.Y) {
-			t.Fatalf("horizontal bar readout reordered unexpectedly: luna=%+v astra=%+v terra=%+v", luna, astra, terra)
+		if !(luna.Y < orion.Y && orion.Y < terra.Y) {
+			t.Fatalf("horizontal bar readout reordered unexpectedly: luna=%+v orion=%+v terra=%+v", luna, orion, terra)
 		}
 	})
 }
@@ -333,8 +334,8 @@ func BenchmarkAreaChart36(b *testing.B) {
 	if err := s.Replace(data); err != nil {
 		b.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chartui.AreaChart(c, &s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{ReduceMotion: true, Curve: chart.CurveMonotone}, Mode: chartui.AreaStacked})
+	tt := newPlotTester(b, func() {
+		chartui.AreaChart(&s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{ReduceMotion: true, Curve: chart.CurveMonotone}, Mode: chartui.AreaStacked})
 	}, 800, 400)
 	b.ReportAllocs()
 	b.ResetTimer()

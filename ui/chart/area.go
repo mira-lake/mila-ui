@@ -47,21 +47,20 @@ const (
 // visible values. Hiding a series removes it from the stack and denominator.
 type AreaChartOptions struct {
 	LineChartOptions
-	Mode     AreaChartMode
-	Gradient bool
+	ModeFunc     func() AreaChartMode
+	GradientFunc func() bool
+	Mode         AreaChartMode
+	Gradient     bool
 }
 
 // AreaChart fills between a zero baseline or stacked boundaries. Missing data
 // in any visible component breaks the whole stack at that point, rather than
 // silently treating an unknown component as zero.
-func AreaChart(c *ui.Context, s *AreaChartState, o AreaChartOptions) ui.Element {
+func AreaChart(s *AreaChartState, o AreaChartOptions) ui.Element {
 	if s == nil {
 		panic("chart: AreaChart requires a non-nil *AreaChartState")
 	}
-	if o.Mode == AreaNormalized {
-		o.Range = nil
-	}
-	return trendChart(c, s, o.LineChartOptions, &o)
+	return trendChart(s, o.LineChartOptions, &o)
 }
 
 // AreaGeometry is a detached snapshot of computed series bounds for inspection

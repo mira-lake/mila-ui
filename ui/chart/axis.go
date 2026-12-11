@@ -1,8 +1,10 @@
 package chart
 
 import (
+	"math"
 	"slices"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
@@ -45,14 +47,14 @@ func coreCurve(k chart.Curve) chartcore.Curve {
 	}
 }
 
-func uiAlign(a chartcore.Align) ui.Align {
+func uiAlign(a chartcore.Align) style.Alignment {
 	switch a {
 	case chartcore.AlignCenter:
-		return ui.Center
+		return style.Center
 	case chartcore.AlignEnd:
-		return ui.End
+		return style.End
 	default:
-		return ui.Start
+		return style.Start
 	}
 }
 
@@ -67,33 +69,22 @@ func toUITicks(src []chartcore.Tick) []chart.Tick {
 	return out
 }
 
-func trendLocale(c *ui.Context) chartcore.TrendLocale {
+func trendLocale() chartcore.TrendLocale {
 	return chartcore.TrendLocale{
-		Missing:      i18n.Text(c, "lineMissing", nil),
-		ShareUnknown: i18n.Text(c, "areaShareUnknown", nil),
-		Total:        i18n.Text(c, "areaTotal", nil),
+		Missing:      i18n.Text("lineMissing", nil),
+		ShareUnknown: i18n.Text("areaShareUnknown", nil),
+		Total:        i18n.Text("areaTotal", nil),
 	}
 }
 
 type plotAxisFit struct {
+	ctx         *ui.Context
+	tokens      ui.Reader[*theme.Tokens]
 	core        chartcore.AxisFitState
 	uiFittedGen uint64
 	uiFitted    []chart.Tick
 	leftSrc     []chartcore.Tick
 	uiLeft      []chart.Tick
-}
-
-func (f *plotAxisFit) reset() {
-	f.core.Reset()
-	f.uiFittedGen = f.core.FittedGen
-	f.uiFitted = nil
-	f.leftSrc = nil
-	f.uiLeft = nil
-}
-
-func (f *plotAxisFit) estimatedWidth(c *ui.Context, root ui.Element, horizontal bool) float32 {
-	winW, _ := c.Size()
-	return f.core.EstimatedWidth(winW, root.LayoutBounds().W, horizontal)
 }
 
 func (f *plotAxisFit) syncUIFitted(fitted []chartcore.Tick) []chart.Tick {
@@ -116,8 +107,9 @@ func (f *plotAxisFit) cachedUITicks(src []chartcore.Tick) []chart.Tick {
 	return f.uiLeft
 }
 
-func axisMeasureKey(c *ui.Context, owner any, labelRev uint64, horizontal bool) chartcore.AxisMeasureKey {
-	tok := theme.TokensOf(c)
+func (f *plotAxisFit) axisMeasureKey(owner any, labelRev uint64, horizontal bool) chartcore.AxisMeasureKey {
+	c := f.ctx
+	tok := f.tokens.Get()
 	return chartcore.AxisMeasureKey{
 		Owner:    owner,
 		LabelRev: labelRev,
@@ -131,25 +123,19 @@ func axisMeasureKey(c *ui.Context, owner any, labelRev uint64, horizontal bool) 
 	}
 }
 
-func axisMeasureFunc(c *ui.Context, font chartcore.FontKey, needed bool) func(string) float32 {
+func axisMeasureFunc(font chartcore.FontKey, needed bool) func(string) float32 {
 	if !needed {
 		return nil
 	}
 	return func(label string) float32 {
-		w, _ := c.MeasureText(0, ui.Span{
-			Text:     label,
-			Font:     font.Family,
-			Size:     font.Size,
-			Features: font.Features,
-			Lang:     font.Lang,
-		})
-		return w
+		return ui.ShapeText(label, style.Of(style.Font(font.Family), style.FontSize(font.Size), style.FontFeatures(font.Features)), 0).Width
+
 	}
 }
 
-func (f *plotAxisFit) fitCategories(c *ui.Context, owner any, labelRev uint64, ticks []chartcore.Tick, allUI []chart.Tick, plotW float32) ([]chartcore.Tick, []chart.Tick, []float32) {
-	key := axisMeasureKey(c, owner, labelRev, false)
-	fitted, widths := f.core.FitCategories(key, ticks, plotW, axisMeasureFunc(c, key.Font, f.core.NeedsCategoriesMeasure(key, len(ticks))))
+func (f *plotAxisFit) fitCategories(owner any, labelRev uint64, ticks []chartcore.Tick, allUI []chart.Tick, plotW float32) ([]chartcore.Tick, []chart.Tick, []float32) {
+	key := f.axisMeasureKey(owner, labelRev, false)
+	fitted, widths := f.core.FitCategories(key, ticks, plotW, axisMeasureFunc(key.Font, f.core.NeedsCategoriesMeasure(key, len(ticks))))
 	if len(allUI) == len(fitted) && len(fitted) == len(ticks) {
 		f.uiFitted = allUI
 		f.uiFittedGen = f.core.FittedGen
@@ -158,30 +144,26 @@ func (f *plotAxisFit) fitCategories(c *ui.Context, owner any, labelRev uint64, t
 	return fitted, f.syncUIFitted(fitted), widths
 }
 
-func (f *plotAxisFit) fitNumericBottom(c *ui.Context, owner any, ticks []chartcore.Tick, plotW float32) ([]chartcore.Tick, []chart.Tick, []float32) {
-	key := axisMeasureKey(c, owner, 0, true)
-	fitted, widths := f.core.FitNumericBottom(key, ticks, plotW, axisMeasureFunc(c, key.Font, f.core.NeedsNumericBottomMeasure(key, ticks)))
+func (f *plotAxisFit) fitNumericBottom(owner any, ticks []chartcore.Tick, plotW float32) ([]chartcore.Tick, []chart.Tick, []float32) {
+	key := f.axisMeasureKey(owner, 0, true)
+	fitted, widths := f.core.FitNumericBottom(key, ticks, plotW, axisMeasureFunc(key.Font, f.core.NeedsNumericBottomMeasure(key, ticks)))
 	return fitted, f.syncUIFitted(fitted), widths
 }
 
-func (f *plotAxisFit) fitTrendX(c *ui.Context, owner any, labelRev uint64, points []chartcore.TrendPoint, xs []float32, regular bool, plotW float32) ([]chartcore.Tick, []chart.Tick, []float32, float32) {
-	key := axisMeasureKey(c, owner, labelRev, false)
-	fitted, widths, maxW := f.core.FitTrendX(key, points, xs, regular, plotW, axisMeasureFunc(c, key.Font, f.core.NeedsTrendXMeasure(key, len(points))))
+func (f *plotAxisFit) fitTrendX(owner any, labelRev uint64, points []chartcore.TrendPoint, xs []float32, regular bool, plotW float32) ([]chartcore.Tick, []chart.Tick, []float32, float32) {
+	key := f.axisMeasureKey(owner, labelRev, false)
+	fitted, widths, maxW := f.core.FitTrendX(key, points, xs, regular, plotW, axisMeasureFunc(key.Font, f.core.NeedsTrendXMeasure(key, len(points))))
 	return fitted, f.syncUIFitted(fitted), widths, maxW
 }
 
-func (f *plotAxisFit) observePlotWidth(r ui.Rect, winW float32, horizontal bool, rendered []chartcore.Tick, next func(float32) []chartcore.Tick) bool {
-	return f.core.ObservePlotWidth(coreRect(r), winW, horizontal, rendered, next)
-}
-
 // chartPaletteColor returns a perceptually balanced, theme-aware series color.
-func chartPaletteColor(t theme.Tokens, slot int) ui.Color {
+func chartPaletteColor(t theme.Tokens, slot int) style.Color {
 	palette := t.Chart.Series
 	return palette[chartcore.PaletteIndex(slot, len(palette))]
 }
 
-func seriesColorAt(s *chartcore.TrendState, explicit []ui.Color, t theme.Tokens, idx int) ui.Color {
-	if idx >= 0 && idx < len(explicit) && explicit[idx] != (ui.Color{}) {
+func seriesColorAt(s *chartcore.TrendState, explicit []style.Color, t theme.Tokens, idx int) style.Color {
+	if idx >= 0 && idx < len(explicit) && explicit[idx] != (style.Color{}) {
 		return explicit[idx]
 	}
 	series := s.Series()
@@ -191,7 +173,7 @@ func seriesColorAt(s *chartcore.TrendState, explicit []ui.Color, t theme.Tokens,
 	return chartPaletteColor(t, 0)
 }
 
-func chartDataTone(t theme.Tokens, color ui.Color) theme.Tone {
+func chartDataTone(t theme.Tokens, color style.Color) theme.Tone {
 	// Plot fills share the grid and may overlap. The dark tone keeps those
 	// data washes translucent over the OLED canvas.
 	if t.Traits.FlatRestingSurfaces {
@@ -200,143 +182,191 @@ func chartDataTone(t theme.Tokens, color ui.Color) theme.Tone {
 	return t.ToneFromSeed(color)
 }
 
-// chartHeader renders a unified single-row header with title + inline unit on the
-// left and dot-swatch legend toggles on the right, wrapping cleanly on narrow widths.
-func chartHeader(c *ui.Context, s *chartcore.TrendState, colors []ui.Color, label, unit string, hideLegend, disabled, reduceMotion bool) string {
-	return chartHeaderWithTarget(c, s, colors, label, unit, hideLegend, disabled, reduceMotion, "", nil)
+type header struct {
+	state             *chartcore.TrendState
+	updates           *changes
+	colors            func() []style.Color
+	label, unit       string
+	hide              bool
+	disabled, reduced func() bool
+	target            func() string
+	change            func(string, bool) bool
+	onChange          func(string, bool)
 }
 
-func chartHeaderWithTarget(c *ui.Context, s *chartcore.TrendState, colors []ui.Color, label, unit string, hideLegend, disabled, reduceMotion bool, targetLabel string, onVisibility func(string, bool)) string {
-	hasTitle := label != "" || unit != ""
-	hasLegend := !hideLegend && (len(s.Series()) > 0 || targetLabel != "")
-	if !hasTitle && !hasLegend {
-		return ""
-	}
-	t := theme.TokensOf(c)
-	var highlighted string
-	c.Key("header")
-	ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).GapX(12).GapY(6).Children(func() {
-		if hasTitle {
-			ui.Row(c).AlignItems(ui.Baseline).Gap(6).Children(func() {
-				if label != "" {
-					ui.Text(c, label).FontSize(t.Typography.Body).FontWeight(600).TextColor(t.Text.Primary)
-				}
-				if unit != "" {
-					ui.Text(c, unit).FontSize(t.Typography.Caption - 0.5).FontWeight(500).TextColor(t.Text.Tertiary)
-				}
-			})
-		}
-		if hasLegend {
-			highlighted = chartLegendWithCallback(c, s, colors, disabled, reduceMotion, targetLabel, onVisibility)
-		}
-	})
-	return highlighted
-}
-
-func chartLegendWithCallback(c *ui.Context, s *chartcore.TrendState, colors []ui.Color, disabled, reduceMotion bool, targetLabel string, onVisibility func(string, bool)) string {
-	t := theme.TokensOf(c)
-	borderControl := t.Border.Control
-	captionSize := t.Typography.Caption
-	textPrimary := t.Text.Primary
-	textMuted := t.Text.Muted
-	var hoveredID, focusedID string
-	c.Key("legend")
-	ui.Row(c).Wrap().GapX(4).GapY(4).AlignItems(ui.Center).Children(func() {
-		for i, series := range s.Series() {
-			visible := !s.SeriesHidden(series.ID)
-			c.Key(series.ID)
-			color := seriesColorAt(s, colors, t, i)
-			toggle := button.ToggleButton(c, &visible, series.Label, button.Options{
-				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					Disabled:     disabled,
-					ReduceMotion: reduceMotion,
-				},
-				Content: func() {
-					dot := ui.Box(c).Width(8).Height(8).Radius(theme.RadiusPill)
-					if visible {
-						dot.Background(color)
-					} else {
-						dot.Border(1.5, borderControl)
+func (h header) build() func() string {
+	tokens := theme.TokensOf()
+	hover, focus := ui.NewSignal(""), ui.NewSignal("")
+	hasLegend := func() bool { h.updates.data.Get(); return !h.hide && len(h.state.Series()) > 0 }
+	ui.Show(func() bool { return hasLegend() || h.label != "" || h.unit != "" }, func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Center), style.GapX(12), style.GapY(6)).Children(func() {
+			if h.label != "" || h.unit != "" {
+				ui.Row().Style(style.Align(style.Baseline), style.Gap(6)).Children(func() {
+					if h.label != "" {
+						ui.Text(h.label).Style(style.FontWeight(600), style.Dynamic(func() style.Attr {
+							t := tokens.Get()
+							return style.Of(style.FontSize(t.Typography.Body), style.TextColor(t.Text.Primary))
+						}))
 					}
-					txt := ui.Text(c, series.Label).FontSize(captionSize).FontWeight(500).NoWrap()
-					if visible {
-						txt.TextColor(textPrimary)
-					} else {
-						txt.TextColor(textMuted).Strikethrough()
+					if h.unit != "" {
+						ui.Text(h.unit).Style(style.FontWeight(500), style.Dynamic(func() style.Attr {
+							t := tokens.Get()
+							return style.Of(style.FontSize(t.Typography.Caption-.5), style.TextColor(t.Text.Tertiary))
+						}))
 					}
-				},
-			}).Tooltip(i18n.Text(c, "lineLegendHelp", nil)).
-				Padding(3, 8).
-				Radius(t.Radius.Control).
-				Gap(6)
-			if visible {
-				// Legend items rest quietly when visible; active state is shown by the swatch.
-				bg, edge := ui.Transparent, ui.Transparent
-				if !disabled && !toggle.IsDisabled() {
-					switch {
-					case toggle.Pressed():
-						bg = t.Action.GhostPressed
-						if t.Traits.StrongBorders {
-							edge = t.Action.GhostBorderPressed
-						}
-					case toggle.Hovered():
-						bg = t.Action.GhostHover
-						if t.Traits.StrongBorders {
-							edge = t.Action.GhostBorderHover
-						}
-					}
-					if t.Traits.FlatRestingSurfaces && (toggle.Hovered() || toggle.Pressed()) {
-						bg = t.Surface.Canvas
-					}
-				}
-				toggle.Background(bg).Border(theme.BorderWidthBase, edge)
+				})
 			}
-			if !disabled && !toggle.IsDisabled() {
-				if toggle.Hovered() && hoveredID == "" {
-					hoveredID = series.ID
-				} else if toggle.FocusVisible() && focusedID == "" {
-					focusedID = series.ID
-				}
-			}
-			seriesID := series.ID
-			toggle.OnClick(func() {
-				before := s.SeriesVisible(seriesID)
-				if s.SetSeriesVisible(seriesID, visible) {
-					after := s.SeriesVisible(seriesID)
-					if onVisibility != nil && before != after {
-						onVisibility(seriesID, after)
+			ui.Show(hasLegend, func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(4), style.Align(style.Center)).Children(func() {
+					type entry struct {
+						id, label string
+						index     int
 					}
-				}
+					ui.For(func() []entry {
+						h.updates.data.Get()
+						items := make([]entry, len(h.state.Series()))
+						for i, v := range h.state.Series() {
+							items[i] = entry{v.ID, v.Label, i}
+						}
+						return items
+					}, func(v entry) string { return v.id }, func(item entry) {
+						id := item.id
+						on := ui.NewSignal(h.state.SeriesVisible(id)).OwnedWrite()
+						ui.Watch(func() bool { h.updates.data.Get(); return h.state.SeriesVisible(id) }, func(v, _ bool) { on.Set(v) })
+						toggle := button.ToggleButton(on, item.label, button.Options{
+							Style: button.Style{Variant: button.Quiet, Size: button.Compact, DisabledFunc: h.disabled, ReduceMotionFunc: h.reduced},
+							Content: func() {
+								ui.Box().Style(style.Width(8), style.Height(8), style.Radius(theme.RadiusPill), style.Dynamic(func() style.Attr {
+									t := tokens.Get()
+									h.updates.data.Get()
+									if on.Get() {
+										return style.Background(seriesColorAt(h.state, h.colors(), *t, item.index))
+									}
+									return style.Of(style.BorderWidth(1.5), style.BorderColor(t.Border.Control))
+								}))
+								ui.Text(item.label).Style(style.FontWeight(500), style.NoWrap(true), style.Dynamic(func() style.Attr {
+									t := tokens.Get()
+									color := t.Text.Primary
+									if !on.Get() {
+										color = t.Text.Muted
+									}
+									return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(color), style.Strikethrough(!on.Get()))
+								}))
+							},
+						}).Tooltip(i18n.Text("lineLegendHelp", nil)).Style(style.Padding(3, 8), style.Gap(6), style.Dynamic(func() style.Attr {
+							t := tokens.Get()
+							if !on.Get() {
+								return style.Radius(t.Radius.Control)
+							}
+							over, press := t.Action.GhostHover, t.Action.GhostPressed
+							oe, pe := style.Transparent, style.Transparent
+							if t.Traits.StrongBorders {
+								oe, pe = t.Action.GhostBorderHover, t.Action.GhostBorderPressed
+							}
+							if t.Traits.FlatRestingSurfaces {
+								over, press = t.Surface.Canvas, t.Surface.Canvas
+							}
+							return style.Of(style.Radius(t.Radius.Control), style.Background(style.Transparent), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(style.Transparent), style.Hover(style.Background(over), style.BorderColor(oe)), style.Pressed(style.Background(press), style.BorderColor(pe)))
+						}))
+						set := func(sig *ui.Signal[string], yes bool) {
+							if yes {
+								sig.Set(id)
+							} else if sig.Peek() == id {
+								sig.Set("")
+							}
+						}
+						toggle.OnHover(func(v bool) { set(hover, v) })
+						ui.Watch(toggle.FocusVisible, func(v, _ bool) { set(focus, v) })
+						ui.OnCleanup(func() { set(hover, false); set(focus, false) })
+						toggle.OnChange(func() {
+							v := on.Peek()
+							if !toggle.Valid() || h.disabled() || h.state.SeriesVisible(id) == v {
+								return
+							}
+							if h.change(id, v) && h.onChange != nil {
+								h.onChange(id, v)
+							}
+						})
+					})
+					if h.target != nil {
+						ui.Dynamic(func() {
+							h.updates.data.Get()
+							label := h.target()
+							if label == "" {
+								return
+							}
+							t := tokens.Get()
+							ui.Row().Style(style.Padding(3, 8), style.Gap(6), style.Align(style.Center)).Children(func() {
+								ui.Box().Style(style.Width(12), style.Height(2), style.Radius(theme.RadiusPill), style.Background(t.Chart.Threshold))
+								ui.Text(label).Style(style.FontSize(t.Typography.Caption), style.FontWeight(500), style.TextColor(t.Text.Secondary), style.NoWrap(true))
+							})
+						})
+					}
+				})
 			})
-		}
-		if targetLabel != "" {
-			ui.Row(c.Key("target-legend")).Padding(3, 8).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Width(12).Height(2).Radius(theme.RadiusPill).Background(t.Chart.Threshold)
-				ui.Text(c, targetLabel).FontSize(t.Typography.Caption).FontWeight(500).TextColor(t.Text.Secondary).NoWrap()
-			})
-		}
+		})
 	})
-	if hoveredID != "" {
-		return hoveredID
+	return func() string {
+		if h.disabled() {
+			return ""
+		}
+		if v := hover.Get(); v != "" {
+			return v
+		}
+		return focus.Get()
 	}
-	return focusedID
 }
 
-func drawDashedHLine(p *ui.Painter, x0, x1, y, width, dash, gap float32, c ui.Color) {
+func axisLabel(horizontal func() bool) func(chart.Side, chart.Tick) {
+	tokens := theme.TokensOf()
+	return func(side chart.Side, tick chart.Tick) {
+		ui.Text(tick.Label).Style(style.NoWrap(true), style.FontFeatures("tnum"), style.Dynamic(func() style.Attr {
+			t := tokens.Get()
+			base := style.Of(style.FontSize(t.Typography.Micro), style.TextColor(t.Chart.Axis))
+			if side == chart.Left && horizontal != nil && horizontal() {
+				return style.Of(base, style.MaxWidth(88), style.SingleLine(true))
+			}
+			return base
+		}))
+	}
+}
+
+// Clip before dashing. A plot can be much wider than the viewport and
+// the number of path segments must stay bounded even at very large scales.
+func dashSpan(lo, hi, edge, span, period float32) (float32, float32, bool) {
+	if !chartcore.FinitePositive(hi-lo) || !chartcore.FinitePositive(span) || !chartcore.FinitePositive(period) {
+		return 0, 0, false
+	}
+	if lo < edge-period {
+		lo = edge - float32(math.Mod(float64(edge)-float64(lo), float64(period)))
+	}
+	hi = min(hi, edge+span+period, lo+period*16384)
+	return lo, hi, chartcore.FinitePositive(hi - lo)
+}
+
+func drawDashedHLine(p *ui.Painter, x0, x1, y, width, dash, gap float32, c style.Color) {
+	v := p.Visible()
+	x0, x1, ok := dashSpan(x0, x1, v.X, v.W, dash+gap)
+	if !ok {
+		return
+	}
 	var path ui.Path
 	path.MoveTo(x0, y).LineTo(x1, y).Cap(ui.ButtCap).Dash(0, dash, gap)
 	p.StrokePath(&path, width, c)
 }
 
-func drawDashedVLine(p *ui.Painter, x, y0, y1, width, dash, gap float32, c ui.Color) {
+func drawDashedVLine(p *ui.Painter, x, y0, y1, width, dash, gap float32, c style.Color) {
+	v := p.Visible()
+	y0, y1, ok := dashSpan(y0, y1, v.Y, v.H, dash+gap)
+	if !ok {
+		return
+	}
 	var path ui.Path
 	path.MoveTo(x, y0).LineTo(x, y1).Cap(ui.ButtCap).Dash(0, dash, gap)
 	p.StrokePath(&path, width, c)
 }
 
-func drawAxisGridH(p *ui.Painter, r ui.Rect, ticks []chartcore.Tick, baseline, grid ui.Color) {
+func drawAxisGridH(p *ui.Painter, r ui.Rect, ticks []chartcore.Tick, baseline, grid style.Color) {
 	for _, tick := range ticks {
 		y := chart.Y(r, tick.At)
 		if tick.At <= 0.001 || tick.Value == 0 {
@@ -347,7 +377,7 @@ func drawAxisGridH(p *ui.Painter, r ui.Rect, ticks []chartcore.Tick, baseline, g
 	}
 }
 
-func drawAxisGridV(p *ui.Painter, r ui.Rect, ticks []chartcore.Tick, baseline, grid ui.Color) {
+func drawAxisGridV(p *ui.Painter, r ui.Rect, ticks []chartcore.Tick, baseline, grid style.Color) {
 	for _, tick := range ticks {
 		x := chart.X(r, tick.At)
 		if tick.At <= 0.001 || tick.Value == 0 {

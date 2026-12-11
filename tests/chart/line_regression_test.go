@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	native "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
@@ -26,28 +27,38 @@ func TestLineChartSameKeyFollowsBoundState(t *testing.T) {
 	first.Inspect("1")
 
 	bound := &first
+	owner := ui.NewSignal(bound)
 	options := chart.LineChartOptions{
 		Label: "Trend", HideLegend: true, ReduceMotion: true, Curve: native.CurveMonotone,
 		Range: &chart.LineChartRange{Min: 0, Max: 100},
 	}
-	view := func(c *ui.Context) { c.Key("same-plot"); chart.LineChart(c, bound, options) }
-	tt := ui.NewTester(view, 640, 450)
+	view := func() {
+		ui.DynamicOn(owner.Get, func(state *chart.LineChartState) { chart.LineChart(state, options) })
+	}
+	tt := newPlotTester(t, view, 640, 450)
 	bound = &second
+	owner.Set(bound)
 	tt.Frame()
-	fresh := ui.NewTester(view, 640, 450)
+	tt.Frame()
+	fresh := newPlotTester(t, view, 640, 450)
 	if bound.SelectedID() != "" || !bound.SeriesVisible("s") || !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
 		t.Fatal("settled plot kept the previous state's geometry or presentation")
 	}
 
 	bound = &first
+	owner.Set(bound)
+	tt.Frame()
 	tt.Frame()
 	options.ReduceMotion = false
 	bound = &second
+	owner.Set(bound)
+	tt.Frame()
 	tt.Frame()
 	tt.Advance(time.Second)
 	options.ReduceMotion = true
+	fresh = newPlotTester(t, view, 640, 450)
 	fresh.Frame()
-	if !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) || tt.FramePending() {
+	if !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) || pending(tt) {
 		t.Fatal("animated rebind did not settle on the current state")
 	}
 }
@@ -59,14 +70,14 @@ func TestLineChartScaledPointerAndKeyboardOwnership(t *testing.T) {
 	}
 	var activated []string
 	escapes := 0
-	wide := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.OnWindowShortcut(0, ui.KeyEscape, func() { escapes++ })
-		ui.Column(c).FillWidth().Scale(.5, .5).Children(func() {
-			chart.LineChart(c, &s, chart.LineChartOptions{
+	wide := ui.NewSignal(false)
+	tt := newPlotTester(t, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() { escapes++ })
+		ui.Column().Style(style.Width(style.Fill)).Style(style.Scale(.5)).Children(func() {
+			chart.LineChart(&s, chart.LineChartOptions{
 				Label: "Trend", HideLegend: true, ReduceMotion: true,
 				FormatValue: func(v float64) string {
-					if wide {
+					if wide.Get() {
 						return "long axis label"
 					}
 					return "reading"
@@ -81,31 +92,31 @@ func TestLineChartScaledPointerAndKeyboardOwnership(t *testing.T) {
 	}
 	r := plot.Bounds
 	x, y := r.X+.12*r.W, r.Y+.65*r.H
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	if s.SelectedID() != "a" || !reflect.DeepEqual(activated, []string{"a"}) {
 		t.Fatalf("scaled pointer chose %q and activated %v", s.SelectedID(), activated)
 	}
-	tt.Move(r.X+.22*r.W, y)
+	tt.MoveTo(ui.Point{X: r.X + .22*r.W, Y: y})
 	if s.SelectedID() != "b" {
 		t.Fatalf("irregular X spacing selected %q, want b", s.SelectedID())
 	}
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Key(0, ui.KeyEnd)
 	tt.Frame()
 	if s.SelectedID() != "c" {
 		t.Fatal("held pointer retook keyboard inspection")
 	}
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	tt.Key(0, ui.KeySpace)
 	if len(activated) != 2 {
 		t.Fatalf("Space activated the plot: %v", activated)
 	}
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	if s.SelectedID() != "a" || activated[len(activated)-1] != "a" {
 		t.Fatalf("fresh press did not retake inspection: %q, %v", s.SelectedID(), activated)
 	}
 	tt.Key(0, ui.KeyEnd)
-	wide = true
+	wide.Set(true)
 	tt.Frame()
 	tt.Frame()
 	if s.SelectedID() != "c" {
@@ -135,7 +146,7 @@ func TestLineChartTinyDomainsKeepAxisAndMarks(t *testing.T) {
 			var s chart.LineChartState
 			data := lineData()
 			data.Series[0].Values = []float64{-1e-310, 0, 1e-310}
-			data.Series[0].Color = ui.RGB(239, 1, 213)
+			data.Series[0].Color = style.RGB(239, 1, 213)
 			if err := s.Replace(data); err != nil {
 				t.Fatal(err)
 			}
@@ -148,7 +159,7 @@ func TestLineChartTinyDomainsKeepAxisAndMarks(t *testing.T) {
 				labels = append(labels, v)
 				return "tick"
 			}
-			tt := ui.NewTester(func(c *ui.Context) { chart.LineChart(c, &s, o) }, 640, 450)
+			tt := newPlotTester(t, func() { chart.LineChart(&s, o) }, 640, 450)
 			if len(labels) < 2 || !(labels[0] < 0 && labels[1] > 0) {
 				t.Fatalf("tiny domain lost endpoint ticks: %v", labels)
 			}
@@ -186,10 +197,10 @@ func TestLineChartUnpaintedDataSettles(t *testing.T) {
 			}
 			s.SetSeriesVisible("s", missing)
 			s.Inspect("b")
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.LineChart(c, &s, chart.LineChartOptions{HideLegend: true})
+			tt := newPlotTester(t, func() {
+				chart.LineChart(&s, chart.LineChartOptions{HideLegend: true})
 			}, 640, 450)
-			if tt.FramePending() || s.SelectedID() != "b" {
+			if pending(tt) || s.SelectedID() != "b" {
 				t.Fatal("unpainted observations requested a motion frame or lost inspection")
 			}
 			known := lineData()
@@ -199,7 +210,7 @@ func TestLineChartUnpaintedDataSettles(t *testing.T) {
 			s.SetSeriesVisible("s", true)
 			tt.Frame()
 			tt.Advance(time.Second)
-			if tt.FramePending() || !hasReadoutPair(tt, "Output", "42") {
+			if pending(tt) || !hasReadoutPair(tt, "Output", "42") {
 				t.Fatal("restored geometry did not settle or lost its readout", tt.Texts())
 			}
 		})
@@ -215,12 +226,12 @@ func TestTrendExtremeDefaultLabelsLeaveRoomForPlot(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, area := range []bool{false, true} {
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newPlotTester(t, func() {
 				o := chart.LineChartOptions{Label: "Trend", HideLegend: true, ReduceMotion: true}
 				if area {
-					chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: o})
+					chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: o})
 				} else {
-					chart.LineChart(c, &s, o)
+					chart.LineChart(&s, o)
 				}
 			}, 390, 450)
 			plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
@@ -242,8 +253,8 @@ func TestLineChartSettledMotionUsesExactTarget(t *testing.T) {
 		HideLegend: true,
 		Range:      &chart.LineChartRange{Min: 0, Max: 100},
 	}
-	view := func(c *ui.Context) { chart.LineChart(c, &s, o) }
-	tt := ui.NewTester(view, 640, 450)
+	view := func() { chart.LineChart(&s, o) }
+	tt := newPlotTester(t, view, 640, 450)
 	tt.Advance(time.Second)
 	if err := s.Replace(lineData()); err != nil {
 		t.Fatal(err)
@@ -252,8 +263,8 @@ func TestLineChartSettledMotionUsesExactTarget(t *testing.T) {
 	tt.Advance(time.Second)
 
 	o.ReduceMotion = true
-	fresh := ui.NewTester(view, 640, 450)
-	if tt.FramePending() || !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
+	fresh := newPlotTester(t, view, 640, 450)
+	if pending(tt) || !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
 		t.Fatal("settled motion did not reach the visible target after an out-of-range value")
 	}
 }
@@ -264,8 +275,8 @@ func TestLineChartThresholdOutsideExplicitRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	domain := chart.LineChartRange{Min: 0, Max: 1}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.LineChart(c, &s, chart.LineChartOptions{Range: &domain, ReduceMotion: true, HideLegend: true, Thresholds: []chart.LineChartThreshold{
+	tt := newPlotTester(t, func() {
+		chart.LineChart(&s, chart.LineChartOptions{Range: &domain, ReduceMotion: true, HideLegend: true, Thresholds: []chart.LineChartThreshold{
 			{Label: "Boundary", Value: 1},
 			{Label: "Above", Value: math.Nextafter(1, 2)},
 		}})

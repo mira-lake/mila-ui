@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	native "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
@@ -34,8 +35,8 @@ func BenchmarkAreaChartSettled(b *testing.B) {
 					if err := s.Replace(areaPathData(n)); err != nil {
 						b.Fatal(err)
 					}
-					tt := ui.NewTester(func(c *ui.Context) {
-						chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{ReduceMotion: true, HideLegend: true, Curve: native.CurveMonotone}, Mode: chart.AreaStacked})
+					tt := newPlotTester(b, func() {
+						chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{ReduceMotion: true, HideLegend: true, Curve: native.CurveMonotone}, Mode: chart.AreaStacked})
 					}, 800, 400)
 					tt.Frame()
 					_ = tt.Image()
@@ -68,13 +69,27 @@ func TestAreaChartSettledPathsMatchFreshPlot(t *testing.T) {
 		}
 	}
 	replace()
-	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); chart.AreaChart(c, &s, o) }, 800, 400)
+	config := ui.NewSignal(0)
+	live := o
+	live.CurveFunc = func() native.Curve { config.Get(); return o.Curve }
+	live.HeightFunc = func() float32 { config.Get(); return o.Height }
+	live.ReduceMotionFunc = func() bool { config.Get(); return o.ReduceMotion }
+	live.RangeFunc = func() *chart.LineChartRange { config.Get(); return o.Range }
+	live.ShowPointsFunc = func() bool { config.Get(); return o.ShowPoints }
+	live.ModeFunc = func() chart.AreaChartMode { config.Get(); return o.Mode }
+	live.GradientFunc = func() bool { config.Get(); return o.Gradient }
+	tt := newPlotTester(t, func() {
+		c := ui.Current()
+		ui.Effect(func() { config.Get(); c.SetTheme(theme.Theme(dark)) })
+		chart.AreaChart(&s, live)
+	}, 800, 400)
 	check := func(label string) {
 		t.Helper()
 		tt.Frame()
+		tt.Frame()
 		reference := o
 		reference.ReduceMotion = true
-		fresh := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); chart.AreaChart(c, &s, reference) }, 800, 400)
+		fresh := newPlotTester(t, func() { c := ui.Current(); c.SetTheme(theme.Theme(dark)); chart.AreaChart(&s, reference) }, 800, 400)
 		fresh.Frame()
 		actual := tt.Image().Pix
 		expected := fresh.Image().Pix
@@ -100,32 +115,40 @@ func TestAreaChartSettledPathsMatchFreshPlot(t *testing.T) {
 	}
 	check("gap overlay")
 	o.Curve = native.CurveStepAfter
+	config.Set(config.Peek() + 1)
 	check("curve")
 	o.Height = 180
+	config.Set(config.Peek() + 1)
 	check("rect")
 	o.Range = &chart.LineChartRange{Min: -100, Max: 200}
+	config.Set(config.Peek() + 1)
 	check("domain")
 	o.Mode = chart.AreaStacked
+	config.Set(config.Peek() + 1)
 	check("stack")
 	s.SetSeriesVisible("b", false)
 	check("hide missing layer")
 	s.SetSeriesVisible("b", true)
 	check("show layer")
 	o.Mode = chart.AreaNormalized
+	config.Set(config.Peek() + 1)
 	check("normalize")
 	s.Inspect("12")
 	check("selection")
 	o.Gradient = true
+	config.Set(config.Peek() + 1)
 	check("gradient")
 	dark = true
+	config.Set(config.Peek() + 1)
 	check("theme")
-	d.Series[0].Color = ui.RGB(180, 40, 90)
+	d.Series[0].Color = style.RGB(180, 40, 90)
 	replace()
 	check("color revision")
 	d.Series[1].Values[8] = 25
 	replace()
 	check("fill gap")
 	o.Mode = chart.AreaStacked
+	config.Set(config.Peek() + 1)
 	d.Series[1].Values[9] = -20
 	replace()
 	check("signed")
@@ -133,6 +156,7 @@ func TestAreaChartSettledPathsMatchFreshPlot(t *testing.T) {
 	replace()
 	check("reorder")
 	o.ReduceMotion = false
+	config.Set(config.Peek() + 1)
 	d.Series[0].Values[4] = 90
 	replace()
 	tt.Frame()
@@ -150,9 +174,10 @@ func TestAreaChartSettledPathsMatchFreshPlot(t *testing.T) {
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
 	o.ReduceMotion = true
+	config.Set(config.Peek() + 1)
 	check("reduced settle")
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("settled area keeps scheduling animation")
 	}
 	d = areaPathData(2)
@@ -170,24 +195,27 @@ func TestAreaChartSettledPathsFollowHostState(t *testing.T) {
 	if err := second.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	current := &first
-	view := func(c *ui.Context) {
-		chart.AreaChart(c, current, chart.AreaChartOptions{
-			Mode: chart.AreaNormalized,
-			LineChartOptions: chart.LineChartOptions{
-				HideLegend: true, ReduceMotion: true, Curve: native.CurveMonotone,
-			},
+	current := ui.NewSignal(&first)
+	view := func() {
+		ui.DynamicOn(current.Get, func(current *chart.AreaChartState) {
+			chart.AreaChart(current, chart.AreaChartOptions{
+				Mode: chart.AreaNormalized,
+				LineChartOptions: chart.LineChartOptions{
+					HideLegend: true, ReduceMotion: true, Curve: native.CurveMonotone,
+				},
+			})
 		})
 	}
-	tt := ui.NewTester(view, 640, 450)
+	tt := newPlotTester(t, view, 640, 450)
 	before := tt.Image()
-	current = &second
+	current.Set(&second)
+	tt.Frame()
 	tt.Frame()
 	got := tt.Image()
 	if bytes.Equal(got.Pix, before.Pix) {
 		t.Fatal("replacing the host state painted the previous state's paths")
 	}
-	if want := ui.NewTester(view, 640, 450).Image(); !bytes.Equal(got.Pix, want.Pix) {
+	if want := newPlotTester(t, view, 640, 450).Image(); !bytes.Equal(got.Pix, want.Pix) {
 		t.Fatal("rebinding a chart did not paint the new state's geometry")
 	}
 }
@@ -201,8 +229,8 @@ func TestAreaChartSettledPathsAllocationBudget(t *testing.T) {
 		if err := s.Replace(areaPathData(1024)); err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{HideLegend: true, ReduceMotion: true, Curve: curve}, Mode: chart.AreaStacked})
+		tt := newPlotTester(t, func() {
+			chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{HideLegend: true, ReduceMotion: true, Curve: curve}, Mode: chart.AreaStacked})
 		}, 800, 400)
 		return testing.AllocsPerRun(20, func() { tt.Frame() })
 	}
@@ -221,8 +249,8 @@ func TestAreaChartSettledHighlightRemainsLive(t *testing.T) {
 	if err := s.Replace(d); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{ReduceMotion: true, Curve: native.CurveMonotone}, Mode: chart.AreaStacked, Gradient: true})
+	tt := newPlotTester(t, func() {
+		chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{ReduceMotion: true, Curve: native.CurveMonotone}, Mode: chart.AreaStacked, Gradient: true})
 	}, 800, 400)
 	tt.Frame()
 	before := sha256.Sum256(tt.Image().Pix)
@@ -230,12 +258,12 @@ func TestAreaChartSettledHighlightRemainsLive(t *testing.T) {
 	if !ok {
 		t.Fatal("legend missing")
 	}
-	tt.Move(legend.X+legend.W/2, legend.Y+legend.H/2)
+	tt.MoveTo(ui.Point{X: legend.X + legend.W/2, Y: legend.Y + legend.H/2})
 	highlighted := sha256.Sum256(tt.Image().Pix)
 	if before == highlighted {
 		t.Fatal("settled fill did not react to legend hover")
 	}
-	tt.Move(-10, -10)
+	tt.MoveTo(ui.Point{X: -10, Y: -10})
 	tt.Frame()
 	after := sha256.Sum256(tt.Image().Pix)
 	if before != after {

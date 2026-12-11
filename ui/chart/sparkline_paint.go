@@ -3,21 +3,21 @@ package chart
 import (
 	"math"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 type sparklinePaintColors struct {
-	grid, baseline, cursor, axis, canvas, hover ui.Color
+	grid, baseline, cursor, axis, canvas, hover style.Color
 	black                                       bool
 }
 
-func (m *sparklinePaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o SparklineOptions, curve chartcore.Curve, primary, negColor, lineWash ui.Color, selected int, hasDiverging bool, reduced bool, colors sparklinePaintColors) {
+func (m *sparklinePaint) draw(p *ui.Painter, guard *plotMotion, r ui.Rect, o SparklineOptions, curve chartcore.Curve, primary, negColor, lineWash style.Color, selected int, hasDiverging bool, reduced bool, colors sparklinePaintColors) {
 	if reduced {
-		m.core.StopMotion()
+
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
@@ -30,6 +30,9 @@ func (m *sparklinePaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o
 	dq := chartcore.EaseOutCubic(m.core.Started, now, sparklineMotionDuration)
 	cq := chartcore.EaseOutCubic(m.core.CursorStarted, now, sparklineCursorDuration)
 
+	if reduced {
+		dq, cq = 1, 1
+	}
 	p.Clip(r, 0, func() {
 		if o.Kind == SparklineBar {
 			m.drawBars(p, r, o, primary, negColor, selected, dq, colors)
@@ -39,12 +42,18 @@ func (m *sparklinePaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o
 	})
 
 	if dq < 1 || cq < 1 {
-		motion.RequestFrame(p, pace)
+		guard.next(p)
 	}
 }
 
-func sparklineDashedLine(p *ui.Painter, x0, x1, y float32, c ui.Color) {
-	for x := x0; x < x1; x += 7 {
+func sparklineDashedLine(p *ui.Painter, x0, x1, y float32, c style.Color) {
+	v := p.Visible()
+	x0, x1, ok := dashSpan(x0, x1, v.X, v.W, 7)
+	if !ok {
+		return
+	}
+	for i := 0; i < min(16384, int(math.Ceil(float64(x1-x0)/7))); i++ {
+		x := x0 + float32(i)*7
 		p.Line(x, y, min(x+3.5, x1), y, 1, c)
 	}
 }
@@ -79,7 +88,7 @@ func sparklineSamplePaths(s chartcore.SparklineSamples, path *ui.Path, plot ui.R
 	return fill, [2]float32{0, 1}
 }
 
-func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, curve chartcore.Curve, color, lineWash ui.Color, selected int, hasDiverging bool, dq, cq float32, colors sparklinePaintColors) {
+func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, curve chartcore.Curve, color, lineWash style.Color, selected int, hasDiverging bool, dq, cq float32, colors sparklinePaintColors) {
 	plot := uiRect(chartcore.SparklinePlotRect(coreRect(r), chartcore.SparklineLine, o.Inline))
 	if len(m.core.To) == 0 {
 		y := r.Y + r.H - 0.5
@@ -294,7 +303,7 @@ func (m *sparklinePaint) drawLine(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 	}
 }
 
-func (m *sparklinePaint) drawBars(p *ui.Painter, r ui.Rect, o SparklineOptions, primary, negColor ui.Color, selected int, dq float32, colors sparklinePaintColors) {
+func (m *sparklinePaint) drawBars(p *ui.Painter, r ui.Rect, o SparklineOptions, primary, negColor style.Color, selected int, dq float32, colors sparklinePaintColors) {
 	plot := chartcore.SparklinePlotRect(coreRect(r), chartcore.SparklineBar, o.Inline)
 	if plot.W <= 0 || plot.H <= 0 {
 		return
@@ -319,7 +328,7 @@ func (m *sparklinePaint) drawBars(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 	}
 	for _, mark := range layout.Marks {
 		barColor := primary
-		if mark.Negative && negColor != (ui.Color{}) {
+		if mark.Negative && negColor != (style.Color{}) {
 			barColor = negColor
 		}
 		if mark.Dimmed {
@@ -329,13 +338,13 @@ func (m *sparklinePaint) drawBars(p *ui.Painter, r ui.Rect, o SparklineOptions, 
 	}
 }
 
-func drawRestingDot(p *ui.Painter, x, y, d float32, color, bg ui.Color) {
+func drawRestingDot(p *ui.Painter, x, y, d float32, color, bg style.Color) {
 	ring := d + 2.6
 	p.Fill(ui.Rect{X: x - ring/2, Y: y - ring/2, W: ring, H: ring}, bg, ring/2)
 	p.Fill(ui.Rect{X: x - d/2, Y: y - d/2, W: d, H: d}, color, d/2)
 }
 
-func drawActiveDot(p *ui.Painter, x, y, d float32, color, haloColor, bg ui.Color) {
+func drawActiveDot(p *ui.Painter, x, y, d float32, color, haloColor, bg style.Color) {
 	halo := d + 8.6
 	ring := d + 3.8
 	p.Fill(ui.Rect{X: x - halo/2, Y: y - halo/2, W: halo, H: halo}, haloColor, halo/2)
@@ -343,7 +352,7 @@ func drawActiveDot(p *ui.Painter, x, y, d float32, color, haloColor, bg ui.Color
 	p.Fill(ui.Rect{X: x - d/2, Y: y - d/2, W: d, H: d}, color, d/2)
 }
 
-func drawHollowDot(p *ui.Painter, x, y, d float32, stroke, bg ui.Color) {
+func drawHollowDot(p *ui.Painter, x, y, d float32, stroke, bg style.Color) {
 	p.Fill(ui.Rect{X: x - d/2, Y: y - d/2, W: d, H: d}, stroke, d/2)
 	inner := max(1.5, d-2.4)
 	p.Fill(ui.Rect{X: x - inner/2, Y: y - inner/2, W: inner, H: inner}, bg, inner/2)

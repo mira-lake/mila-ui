@@ -2,30 +2,31 @@ package terrain_test
 
 import (
 	"fmt"
+	"image"
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"image"
 )
 
 func TestTerrainInteractionUsesSelectionWashAndInverseEdges(t *testing.T) {
 	presets := slices.Concat(theme.PresetsFor(theme.AppearanceLight), theme.PresetsFor(theme.AppearanceDark), []theme.PresetInfo{{Mode: theme.AppearanceBlack, Name: "OLED"}})
 	for _, preset := range presets {
 		for _, highContrast := range []bool{false, true} {
-			for _, accent := range []ui.Color{ui.Transparent, ui.Hex("#d928bc")} {
+			for _, accent := range []style.Color{style.Transparent, style.Hex("#d928bc")} {
 				o := theme.AppearanceOptions{Mode: preset.Mode, LightPreset: preset.ID, DarkPreset: preset.ID, HighContrast: highContrast, Accent: accent}
 				a := theme.NewAppearance(o)
 				t.Run(fmt.Sprintf("%s/hc=%t/accent=%v", preset.Name, highContrast, accent), func(t *testing.T) {
 					tok := a.Tokens()
 					s := terrainFixture(t)
 					s.TopView = true
-					tt := ui.NewTester(func(c *ui.Context) {
-						theme.Adopt(c, a)
-						ui.Column(c).Fill().Background(tok.Surface.Canvas).Children(func() {
-							terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", Height: 280, ReduceMotion: true})
+					tt := newPlotTester(t, func() {
+						theme.AdoptAppearance(a)
+						ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas)).Children(func() {
+							terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", Height: 280, ReduceMotion: true})
 						})
 					}, 640, 370)
 					stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -49,11 +50,11 @@ func TestTerrainInteractionUsesSelectionWashAndInverseEdges(t *testing.T) {
 					before := countWash(tt.Image())
 					b := stage.Bounds
 					fit := min((b.W-72)/24, (b.H-54)/7)
-					tt.Move(b.X+b.W/2-11.5*fit, b.Y+b.H/2-3*fit)
+					tt.MoveTo(ui.Point{X: b.X + b.W/2 - 11.5*fit, Y: b.Y + b.H/2 - 3*fit})
 					if after := countWash(tt.Image()); after <= before {
 						t.Errorf("pointer hover did not paint the selection wash: %d -> %d pixels", before, after)
 					}
-					tt.Move(2, 355)
+					tt.MoveTo(ui.Point{X: 2, Y: 355})
 					for attempts := 0; attempts < 8 && !tt.Focused("活动地形舞台"); attempts++ {
 						tt.Key(0, ui.KeyTab)
 					}
@@ -111,10 +112,10 @@ func TestTerrainLightLowValueAndMissingSlashContrast(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.TopView = true
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Background(tok.Surface.Canvas).Children(func() {
-			terrain.ActivityTerrain(c, &s, terrain.ActivityTerrainOptions{
+	tt := newPlotTester(t, func() {
+		theme.AdoptAppearance(app)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas)).Children(func() {
+			terrain.ActivityTerrain(&s, terrain.ActivityTerrainOptions{
 				Label:        "Activity",
 				Unit:         "events",
 				Height:       320,
@@ -122,7 +123,7 @@ func TestTerrainLightLowValueAndMissingSlashContrast(t *testing.T) {
 			})
 		})
 	}, 680, 420)
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 
 	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -148,7 +149,7 @@ func TestTerrainLightLowValueAndMissingSlashContrast(t *testing.T) {
 		for y := int(cy - half); y <= int(cy+half); y++ {
 			for x := int(cx - half); x <= int(cx+half); x++ {
 				px := img.RGBAAt(x, y)
-				lum := theme.RelativeLuminance(ui.RGB(px.R, px.G, px.B))
+				lum := theme.RelativeLuminance(style.RGB(px.R, px.G, px.B))
 				if lum < minLum {
 					minLum = lum
 				}
@@ -178,13 +179,13 @@ func TestTerrainLightLowValueAndMissingSlashContrast(t *testing.T) {
 	if absDiff(gotLow.R, wantLow.R) > 3 || absDiff(gotLow.G, wantLow.G) > 3 || absDiff(gotLow.B, wantLow.B) > 3 {
 		t.Fatalf("low-value cell (5,18) center pixel = %v, want %v (floor=%v, old=%v)", gotLow, wantLow, tok.Surface.Subtle, oldLow)
 	}
-	if theme.RelativeLuminance(ui.RGB(gotLow.R, gotLow.G, gotLow.B)) >= theme.RelativeLuminance(oldLow) {
+	if theme.RelativeLuminance(style.RGB(gotLow.R, gotLow.G, gotLow.B)) >= theme.RelativeLuminance(oldLow) {
 		t.Fatalf("low-value cell (5,18) pixel %v was not deepened beyond pre-fix ramp %v", gotLow, oldLow)
 	}
 
 	// 3. In perspective view, verify shaded side facets of low-value columns darken
 	// below the top face (toward Border.Strong) instead of washing lighter toward floor.
-	s.TopView = false
+	s.SetTopView(false)
 	tt.Frame()
 	perspImg := tt.Image()
 	topLum := theme.RelativeLuminance(wantLow)
@@ -193,7 +194,7 @@ func TestTerrainLightLowValueAndMissingSlashContrast(t *testing.T) {
 	for y := int(b.Y + b.H*0.52); y < int(b.Y+b.H*0.78); y++ {
 		for x := int(b.X + b.W*0.30); x < int(b.X+b.W*0.44); x++ {
 			px := perspImg.RGBAAt(x, y)
-			c := ui.RGB(px.R, px.G, px.B)
+			c := style.RGB(px.R, px.G, px.B)
 			if c == tok.Surface.Canvas || c == tok.Surface.Subtle {
 				continue
 			}

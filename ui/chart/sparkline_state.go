@@ -19,7 +19,8 @@ type SparklineSnapshot struct {
 // sparkline instance in one window. Use the zero value on the UI thread;
 // inspection and rendering never mutate caller slices.
 type SparklineState struct {
-	core chartcore.SparklineState
+	updates changes
+	core    chartcore.SparklineState
 }
 
 func (s *SparklineState) samePoints(points []SparklinePoint) bool {
@@ -47,7 +48,10 @@ func (s *SparklineState) Replace(data SparklineSnapshot) error {
 	for i, p := range data.Points {
 		pts[i] = chartcore.SparklinePoint{ID: p.ID, Label: p.Label, Value: p.Value}
 	}
-	_, err := s.core.Replace(pts)
+	changed, err := s.core.Replace(pts)
+	if changed {
+		notify(s.updates.data)
+	}
 	return err
 }
 
@@ -66,5 +70,10 @@ func (s *SparklineState) Inspect(id string) bool {
 	if s == nil {
 		return false
 	}
-	return s.core.Inspect(id)
+	before := s.inspectionID()
+	ok := s.core.Inspect(id)
+	if before != s.inspectionID() {
+		notify(s.updates.cursor)
+	}
+	return ok
 }

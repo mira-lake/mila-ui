@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -13,7 +14,7 @@ func TestPieChartDonutDarkHasNoBlackOutline(t *testing.T) {
 	var s chart.PieChartState
 	if err := s.Replace(chart.PieChartSnapshot{Items: []chart.PieChartItem{
 		{ID: "a", Label: "Sol", Value: 42},
-		{ID: "b", Label: "Astra", Value: 28},
+		{ID: "b", Label: "Orion", Value: 28},
 		{ID: "c", Label: "Terra", Value: 18},
 		{ID: "d", Label: "Luna", Value: 12},
 	}}); err != nil {
@@ -21,10 +22,11 @@ func TestPieChartDonutDarkHasNoBlackOutline(t *testing.T) {
 	}
 	darkTheme := theme.Theme(true)
 	tok := theme.TokensFor(darkTheme)
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newPlotTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(darkTheme)
-		ui.Column(c).Fill().Background(tok.Surface.Base).Padding(16).Children(func() {
-			chart.PieChart(c, &s, chart.PieChartOptions{
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Base), style.Padding(16)).Children(func() {
+			chart.PieChart(&s, chart.PieChartOptions{
 				Label:        "Composition",
 				Donut:        true,
 				Height:       260,
@@ -74,9 +76,10 @@ func TestBarChartTargetLinePixelSnappedAndLegendPresent(t *testing.T) {
 	darkTheme := theme.Theme(true)
 	tok := theme.TokensFor(darkTheme)
 	threshRGBA := color.RGBA{R: tok.Chart.Threshold.R, G: tok.Chart.Threshold.G, B: tok.Chart.Threshold.B, A: 255}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newPlotTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(darkTheme)
-		chart.BarChart(c, &s, chart.BarChartOptions{
+		chart.BarChart(&s, chart.BarChartOptions{
 			Label:        "Quarterly Output",
 			Height:       243,
 			ReduceMotion: true,
@@ -132,9 +135,10 @@ func TestAreaChartOverlayOLEDGraduallyFadesToTransparent(t *testing.T) {
 		t.Fatal(err)
 	}
 	blackApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newPlotTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(blackApp.Theme)
-		chart.AreaChart(c, &s, chart.AreaChartOptions{
+		chart.AreaChart(&s, chart.AreaChartOptions{
 			LineChartOptions: chart.LineChartOptions{
 				Label:        "OLED Overlay",
 				Height:       240,

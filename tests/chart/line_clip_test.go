@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	native "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
@@ -15,7 +16,7 @@ import (
 
 func lineClipData(values []float64) chart.LineChartSnapshot {
 	data := chart.LineChartSnapshot{Series: []chart.LineChartSeries{
-		{ID: "signal", Label: "Signal", Color: ui.RGB(240, 20, 20), Values: values},
+		{ID: "signal", Label: "Signal", Color: s.RGB(240, 20, 20), Values: values},
 	}}
 	for i := range values {
 		data.Points = append(data.Points, chart.LineChartPoint{ID: fmt.Sprint(i), X: float64(i)})
@@ -29,8 +30,8 @@ func lineClipPlot(t *testing.T, values []float64, curve native.Curve, domain cha
 	if err := state.Replace(lineClipData(values)); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.LineChart(c, &state, chart.LineChartOptions{Label: "Range", Range: &domain, Curve: curve, HideLegend: true, ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		chart.LineChart(&state, chart.LineChartOptions{Label: "Range", Range: &domain, Curve: curve, HideLegend: true, ReduceMotion: true})
 	}, 640, 400)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Range")
 	if !ok {
@@ -110,7 +111,9 @@ func TestLineChartRangeClipGapsMarkersAndInput(t *testing.T) {
 	var inspected, activated string
 	opts := chart.LineChartOptions{Label: "Range", Range: &chart.LineChartRange{Min: -1, Max: 1}, HideLegend: true, ReduceMotion: true,
 		OnInspect: func(id string) { inspected = id }, OnActivate: func(id string) { activated = id }}
-	tt := ui.NewTester(func(c *ui.Context) { chart.LineChart(c, &state, opts) }, 640, 400)
+	markers := ui.NewSignal(false)
+	opts.ShowPointsFunc = markers.Get
+	tt := newPlotTester(t, func() { chart.LineChart(&state, opts) }, 640, 400)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Range")
 	if !ok {
 		t.Fatal("plot missing")
@@ -133,7 +136,7 @@ func TestLineChartRangeClipGapsMarkersAndInput(t *testing.T) {
 			t.Fatalf("off-screen line filled the plot at y=%d", yy)
 		}
 	}
-	opts.ShowPoints = true
+	markers.Set(true)
 	tt.Frame()
 	marked := tt.Image()
 	different := false
@@ -145,7 +148,7 @@ func TestLineChartRangeClipGapsMarkersAndInput(t *testing.T) {
 	if !different {
 		t.Error("ShowPoints did not mark the in-range connected sample")
 	}
-	tt.ClickAt(float32(x(0)), r.Y+r.H*.6)
+	tt.ClickAt(ui.Point{X: float32(x(0)), Y: r.Y + r.H*.6})
 	plot, ok = tt.AccessByRole(ui.RoleGroup, "Range")
 	if !ok || inspected != "0" || activated != "0" || state.SelectedID() != "0" || !strings.Contains(plot.Value, "-2e+307") {
 		t.Fatalf("inspect=%q activate=%q selection=%q reading=%q", inspected, activated, state.SelectedID(), plot.Value)
@@ -168,8 +171,8 @@ func TestLineChartRangeClipInterruptedMotion(t *testing.T) {
 	}
 	replace(-a, 3*a)
 	opts := chart.LineChartOptions{Label: "Range", Range: &chart.LineChartRange{Min: -1, Max: 1}, HideLegend: true}
-	view := func(c *ui.Context) { chart.LineChart(c, &state, opts) }
-	tt := ui.NewTester(view, 640, 400)
+	view := func() { chart.LineChart(&state, opts) }
+	tt := newPlotTester(t, view, 640, 400)
 	tt.Advance(time.Second)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Range")
 	if !ok {
@@ -185,10 +188,8 @@ func TestLineChartRangeClipInterruptedMotion(t *testing.T) {
 	}
 	replace(-3*a, a)
 	tt.Frame()
-	tt.Advance(70 * time.Millisecond)
-	// Advance runs the refreshes due by 70 ms. Paint at the exact clock
-	// time at which the next snapshot will interrupt this transition.
-	tt.Frame()
+	// Advance includes one 16 ms refresh. Interrupt at exactly 70 ms.
+	tt.Advance(54 * time.Millisecond)
 	mid := crossing()
 	const wantMid = .25 + .5*(1-.75*.75*.75)
 	if math.Abs(mid-wantMid) > .005 {
@@ -200,7 +201,7 @@ func TestLineChartRangeClipInterruptedMotion(t *testing.T) {
 		t.Errorf("interruption jumped from %g to %g", mid, got)
 	}
 	tt.Advance(time.Second)
-	if got := crossing(); math.Abs(got-2./3) > .005 || tt.FramePending() {
-		t.Errorf("unsettled crossing %g, frame pending %t", got, tt.FramePending())
+	if got := crossing(); math.Abs(got-2./3) > .005 || pending(tt) {
+		t.Errorf("unsettled crossing %g, frame pending %t", got, pending(tt))
 	}
 }

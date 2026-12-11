@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -29,17 +30,17 @@ func terrainFixture(t testing.TB) *terrain.ActivityTerrainState {
 // renders the resulting polygons. This includes the interactive paint path.
 func BenchmarkActivityTerrainOrbitRender(b *testing.B) {
 	s := terrainFixture(b)
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+	tt := newPlotTester(b, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
 	}, 800, 600)
 	tt.Frame()
 	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
 	x, y := area.Bounds.X+200, area.Bounds.Y+200
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := range b.N {
-		tt.Move(x+float32(i%80), y)
+		tt.MoveTo(ui.Point{X: x + float32(i%80), Y: y})
 		_ = tt.Image()
 	}
 }
@@ -92,7 +93,11 @@ func TestActivityTerrainNativeKeyboardViewAndOriginalHour(t *testing.T) {
 	s := terrainFixture(t)
 	var selected terrain.TerrainHour
 	o := terrain.ActivityTerrainOptions{Label: "Weekly activity", Unit: "sessions", ShowSummary: true, ReduceMotion: true, OnSelect: func(h terrain.TerrainHour) { selected = h }}
-	tt := ui.NewTester(func(c *ui.Context) { terrain.ActivityTerrain(c, s, o) }, 800, 900)
+	statusKey := ui.NewSignal("")
+	o.DisabledFunc = func() bool { statusKey.Get(); return o.Disabled }
+	o.ErrorFunc = func() string { statusKey.Get(); return o.Error }
+	o.LoadingFunc = func() bool { statusKey.Get(); return o.Loading }
+	tt := newPlotTester(t, func() { terrain.ActivityTerrain(s, o) }, 800, 900)
 	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
 		tt.Key(0, ui.KeyTab)
 	}
@@ -131,6 +136,7 @@ func TestActivityTerrainNativeKeyboardViewAndOriginalHour(t *testing.T) {
 		if status == "error" {
 			o.Error = "Could not refresh"
 		}
+		statusKey.Set(status)
 		tt.Frame()
 		selected = terrain.TerrainHour{}
 		_ = tt.Click("活动地形舞台")
@@ -141,14 +147,14 @@ func TestActivityTerrainNativeKeyboardViewAndOriginalHour(t *testing.T) {
 	}
 }
 
-func TestActivityTerrainPaintWaveAndCameraSettle(t *testing.T) {
+func TestActivityTerrainPaintRiseAndCameraSettle(t *testing.T) {
 	s := terrainFixture(t)
 	builds := 0
-	reduced, hidden := false, false
-	tt := ui.NewTester(func(c *ui.Context) {
+	reduced, hidden := ui.NewSignal(false), ui.NewSignal(false)
+	tt := newPlotTester(t, func() {
 		builds++
-		ui.Column(c).Hidden(hidden).Children(func() {
-			terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: reduced})
+		ui.Column().Hidden(hidden).Children(func() {
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotionFunc: reduced.Get})
 		})
 	}, 800, 500)
 	tt.Frame()
@@ -162,31 +168,31 @@ func TestActivityTerrainPaintWaveAndCameraSettle(t *testing.T) {
 	tt.Advance(2 * time.Second)
 	before = builds
 	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
+	if builds != before || pending(tt) {
 		t.Fatal("idle terrain did not settle")
 	}
 	_ = tt.Click("放大地形")
 	tt.Advance(3 * time.Second)
 	before = builds
 	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
+	if builds != before || pending(tt) {
 		t.Fatal("camera spring did not settle")
 	}
-	reduced = true
+	reduced.Set(true)
 	tt.Frame()
 	_ = tt.Click("俯视")
 	tt.Advance(time.Second)
 	before = builds
 	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
+	if builds != before || pending(tt) {
 		t.Fatal("reduced camera kept rebuilding")
 	}
-	hidden = true
+	hidden.Set(true)
 	tt.Frame()
 	_ = tt.Image()
 	before = builds
 	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
+	if builds != before || pending(tt) {
 		t.Fatal("hidden terrain rebuilt")
 	}
 }
@@ -194,8 +200,8 @@ func TestActivityTerrainPaintWaveAndCameraSettle(t *testing.T) {
 func TestActivityTerrainStationaryHoverDoesNotStealKeyboard(t *testing.T) {
 	s := terrainFixture(t)
 	s.TopView = true
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ReduceMotion: true})
 	}, 800, 600)
 	tt.Frame()
 	area, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -204,7 +210,7 @@ func TestActivityTerrainStationaryHoverDoesNotStealKeyboard(t *testing.T) {
 	}
 	fit := (area.Bounds.W - 72) / 24
 	x, y := area.Bounds.X+area.Bounds.W/2-11.5*fit, area.Bounds.Y+area.Bounds.H/2-3*fit
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	if _, ok := tt.AccessByRole(ui.RoleStatus, "Mon 00:00 · 0 sessions"); !ok {
 		t.Fatal("hover did not identify original hour")
 	}
@@ -218,7 +224,7 @@ func TestActivityTerrainStationaryHoverDoesNotStealKeyboard(t *testing.T) {
 	if s.Selected != "" {
 		t.Fatal("browsing adopted selection")
 	}
-	tt.Move(x+1, y)
+	tt.MoveTo(ui.Point{X: x + 1, Y: y})
 	if _, ok := tt.AccessByRole(ui.RoleStatus, "Mon 00:00 · 0 sessions"); !ok {
 		t.Fatal("real pointer movement did not recover hover")
 	}
@@ -236,8 +242,8 @@ func TestActivityTerrainHoverEmphasizesCrossWithoutSelecting(t *testing.T) {
 	}
 	s.TopView = true
 	beforeData := s.Summary()
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
 	}, 800, 600)
 	tt.Frame()
 	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -245,7 +251,7 @@ func TestActivityTerrainHoverEmphasizesCrossWithoutSelecting(t *testing.T) {
 	x := area.Bounds.X + area.Bounds.W/2 - 11.5*fit
 	y := area.Bounds.Y + area.Bounds.H/2
 	before := tt.Image()
-	tt.Move(x+2*fit, y)
+	tt.MoveTo(ui.Point{X: x + 2*fit, Y: y})
 	after := tt.Image()
 	for hour := range 24 {
 		px := int(x + float32(hour)*fit)
@@ -278,7 +284,7 @@ func TestActivityTerrainHoverEmphasizesCrossWithoutSelecting(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleText, "02:00"); !ok {
 		t.Fatal("non-tick active hour pill is missing")
 	}
-	tt.Move(x+5*fit, y+fit)
+	tt.MoveTo(ui.Point{X: x + 5*fit, Y: y + fit})
 	moved := tt.Image()
 	if moved.At(int(x+2*fit), int(y+3*fit)) != before.At(int(x+2*fit), int(y+3*fit)) {
 		t.Fatal("old hour column stayed highlighted after a real pointer move")
@@ -295,8 +301,8 @@ func TestActivityTerrainCanceledDragAndUnknownActivation(t *testing.T) {
 	}
 	s.TopView = true
 	selected := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, &s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true, OnSelect: func(h terrain.TerrainHour) { selected++ }})
+	tt := newPlotTester(t, func() {
+		terrain.ActivityTerrain(&s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true, OnSelect: func(h terrain.TerrainHour) { selected++ }})
 	}, 800, 600)
 	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
 		tt.Key(0, ui.KeyTab)
@@ -315,10 +321,10 @@ func TestActivityTerrainCanceledDragAndUnknownActivation(t *testing.T) {
 	_ = tt.Click("俯视")
 	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
 	x, y := area.Bounds.X+area.Bounds.W/2, area.Bounds.Y+area.Bounds.H/2
-	tt.Press(x, y)
-	tt.Move(x+60, y+20)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 60, Y: y + 20})
 	tt.CancelPress()
-	tt.Release(x+60, y+20)
+	tt.Release(ui.Point{X: x + 60, Y: y + 20})
 	if selected != 1 || s.Selected != "" {
 		t.Fatal("canceled drag activated a cell")
 	}
@@ -329,25 +335,25 @@ func TestActivityTerrainCanceledDragAndUnknownActivation(t *testing.T) {
 
 func TestActivityTerrainPreciseVerticalScrollBelongsToPage(t *testing.T) {
 	s := terrainFixture(t)
-	var page ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Fill().TrackScroll(&page).Children(func() {
-			terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
-			ui.Box(c).Height(800).Shrink(0)
+	page := ui.NewScrollState()
+	tt := newPlotTester(t, func() {
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).TrackScroll(page).Children(func() {
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+			ui.Box().Style(style.Height(800), style.NoShrink(true))
 		})
 	}, 800, 400)
 	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
-	tt.Scroll(area.Bounds.X+100, area.Bounds.Y+100, 0, 90)
+	tt.Scroll(ui.Point{X: area.Bounds.X + 100, Y: area.Bounds.Y + 100}, 0, 90)
 	tt.Advance(time.Second)
-	if page.Y <= 0 {
+	if page.Y() <= 0 {
 		t.Fatal("terrain consumed precise vertical page scrolling")
 	}
 }
 
 func TestActivityTerrainEscapeFromPeakButtonReturnsThenClears(t *testing.T) {
 	s := terrainFixture(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ShowSummary: true, ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ShowSummary: true, ReduceMotion: true})
 	}, 960, 900)
 	tt.Frame()
 	if err := tt.Click("Mon 16:00 · 16 sessions"); err != nil {
@@ -369,16 +375,16 @@ func TestActivityTerrainEscapeFromPeakButtonReturnsThenClears(t *testing.T) {
 func TestActivityTerrainFlyReadoutStaysWithOriginalHourAfterPointerLeaves(t *testing.T) {
 	s := terrainFixture(t)
 	s.TopView = true
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ReduceMotion: true})
 	}, 800, 600)
 	tt.Frame()
 	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
 	fit := (area.Bounds.W - 72) / 24
 	x, y := area.Bounds.X+area.Bounds.W/2-8.5*fit, area.Bounds.Y+area.Bounds.H/2
-	tt.Press(x, y)
-	tt.Release(x, y)
-	tt.Move(790, 590)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.Release(ui.Point{X: x, Y: y})
+	tt.MoveTo(ui.Point{X: 790, Y: 590})
 	for range 3 {
 		tt.Frame()
 	}
@@ -409,8 +415,8 @@ func TestActivityTerrainEnterReturnsFromPinnedHourAfterPointerLeaves(t *testing.
 	s := terrainFixture(t)
 	s.TopView = true
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{
+	tt := newPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{
 			Label: "Activity", Unit: "sessions", ReduceMotion: true,
 			OnSelect: func(terrain.TerrainHour) { calls++ },
 		})
@@ -421,8 +427,8 @@ func TestActivityTerrainEnterReturnsFromPinnedHourAfterPointerLeaves(t *testing.
 		t.Fatal("missing native stage")
 	}
 	fit := (stage.Bounds.W - 72) / 24
-	tt.ClickAt(stage.Bounds.X+stage.Bounds.W/2-8.5*fit, stage.Bounds.Y+stage.Bounds.H/2)
-	tt.Move(790, 590)
+	tt.ClickAt(ui.Point{X: stage.Bounds.X + stage.Bounds.W/2 - 8.5*fit, Y: stage.Bounds.Y + stage.Bounds.H/2})
+	tt.MoveTo(ui.Point{X: 790, Y: 590})
 	if _, ok := tt.AccessByRole(ui.RoleStatus, "Thu 03:00 · 7 sessions"); !ok || s.Selected != "hour-75" || calls != 1 {
 		t.Fatalf("expected the pinned hour, got %q with %d callbacks", s.Selected, calls)
 	}
@@ -436,17 +442,17 @@ func TestActivityTerrainEnterReturnsFromPinnedHourAfterPointerLeaves(t *testing.
 
 func TestActivityTerrainStageUsesNativeKeyboardFocusRing(t *testing.T) {
 	s := terrainFixture(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Background(c.Theme().Background).Children(func() {
-			terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Background(style.Palette.Background)).Children(func() {
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
 		})
 	}, 800, 600)
 	tt.Frame()
 	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
 	before := tt.Image()
 	x, y := area.Bounds.X+2, area.Bounds.Y+100
-	tt.Press(x, y)
-	tt.Release(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.Release(ui.Point{X: x, Y: y})
 	clicked := tt.Image()
 	px, py := int(area.Bounds.X+1), int(area.Bounds.Y+area.Bounds.H/2)
 	if clicked.At(px, py) != before.At(px, py) {
@@ -472,9 +478,9 @@ func TestActivityTerrainStageUsesNativeKeyboardFocusRing(t *testing.T) {
 
 func TestActivityTerrainFlyPaintStaysInsideStage(t *testing.T) {
 	s := terrainFixture(t)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-			terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+	tt := newPlotTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background)).Children(func() {
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
 		})
 	}, 800, 650)
 	tt.Frame()
@@ -495,12 +501,12 @@ func TestActivityTerrainFlyPaintStaysInsideStage(t *testing.T) {
 	}
 }
 
-func TestActivityTerrainReadoutFollowsFiniteHeightWave(t *testing.T) {
+func TestActivityTerrainReadoutFollowsFiniteHeightRise(t *testing.T) {
 	s := terrainFixture(t)
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newPlotTester(t, func() {
 		builds++
-		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions"})
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions"})
 	}, 800, 600)
 	tt.Frame()
 	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
@@ -522,29 +528,29 @@ func TestActivityTerrainReadoutFollowsFiniteHeightWave(t *testing.T) {
 	tt.Advance(2 * time.Second)
 	count := builds
 	tt.Advance(time.Second)
-	if builds != count || tt.FramePending() {
+	if builds != count || pending(tt) {
 		t.Fatal("readout wave did not stop")
 	}
 }
 
-func TestActivityTerrainHiddenHoveredWaveStopsRequestingBuilds(t *testing.T) {
+func TestActivityTerrainHiddenHoveredRiseStopsRequestingBuilds(t *testing.T) {
 	s := terrainFixture(t)
 	s.TopView = true
-	hidden, builds := false, 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	hidden, builds := ui.NewSignal(false), 0
+	tt := newPlotTester(t, func() {
 		builds++
-		ui.Column(c).Hidden(hidden).Children(func() { terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity"}) })
+		ui.Column().Hidden(hidden).Children(func() { terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity"}) })
 	}, 800, 600)
 	tt.Frame()
 	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
 	fit := (area.Bounds.W - 72) / 24
-	tt.Move(area.Bounds.X+area.Bounds.W/2-11.5*fit, area.Bounds.Y+area.Bounds.H/2-3*fit)
-	hidden = true
+	tt.MoveTo(ui.Point{X: area.Bounds.X + area.Bounds.W/2 - 11.5*fit, Y: area.Bounds.Y + area.Bounds.H/2 - 3*fit})
+	hidden.Set(true)
 	tt.Frame()
 	before := builds
 	tt.Advance(200 * time.Millisecond)
 	// InView reads committed visibility, so one final commit may settle it.
-	if builds > before+1 || tt.FramePending() {
+	if builds > before+1 || pending(tt) {
 		t.Fatal("hidden hovered wave kept rebuilding")
 	}
 }
@@ -558,9 +564,10 @@ func TestActivityTerrainPaletteAcrossAppearances(t *testing.T) {
 			a := theme.NewAppearance(opts)
 			tok := a.Tokens()
 			s := terrainFixture(t)
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newPlotTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(a.Theme)
-				terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+				terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
 			}, 800, 600)
 			stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
 			if !ok {

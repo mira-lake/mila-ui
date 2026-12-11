@@ -3,6 +3,8 @@ package terrain
 import (
 	"fmt"
 	"math"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // TerrainHour is one known hour of a host-defined seven-day reporting period.
@@ -39,6 +41,8 @@ type ActivityTerrainState struct {
 	// can also be used to prepare the next Replace input.
 	adopted      terrainWeek
 	dataRevision uint64
+	updates      *ui.Signal[terrainVersion]
+	owner        *ActivityTerrainState
 }
 
 type terrainWeek struct {
@@ -115,6 +119,7 @@ func (s *ActivityTerrainState) Replace(days [7]string, hours []TerrainHour) erro
 		s.Selected = ""
 	}
 	s.Revision++
+	s.publish()
 	return nil
 }
 
@@ -154,3 +159,25 @@ func (s *ActivityTerrainState) Hour(day, hour int) (TerrainHour, bool) {
 	h := s.adopted.hours[i]
 	return h, h.ID != ""
 }
+
+type terrainVersion struct {
+	revision uint64
+	selected string
+	top      bool
+}
+
+func (s *ActivityTerrainState) version() terrainVersion {
+	return terrainVersion{s.dataRevision, s.Selected, s.TopView}
+}
+
+func (s *ActivityTerrainState) publish() {
+	if s.owner == s && s.updates != nil {
+		s.updates.Set(s.version())
+	}
+}
+
+// SetSelected sets the original hour to inspect. Use an empty ID to clear it.
+func (s *ActivityTerrainState) SetSelected(id string) { s.Selected = id; s.publish() }
+
+// SetTopView switches the mounted terrain between its two camera presets.
+func (s *ActivityTerrainState) SetTopView(top bool) { s.TopView = top; s.publish() }

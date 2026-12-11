@@ -3,17 +3,17 @@ package chart
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const lineMotionDuration = 280 * time.Millisecond
 
 type linePaintVisual struct {
-	color ui.Color
+	color style.Color
 	tone  theme.Tone
 	fill  *ui.Path
 	path  ui.Path
@@ -37,8 +37,7 @@ func (m *lineChartPaint) prepare(now time.Time, s *LineChartState, xs []float32,
 	m.visuals = chartcore.ResizeSlice(m.visuals, len(m.core.Series))
 }
 
-func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, cursorColor, canvasColor, baselineColor ui.Color, black bool, drawZero bool, zeroAt float32, crosshairThresholds []trendThreshold) {
-	q := m.core.Progress(p.Now(), lineMotionDuration)
+func (m *lineChartPaint) draw(p *ui.Painter, q float32, r ui.Rect, o LineChartOptions, area *AreaChartOptions, highlight string, selected int, cursorColor, canvasColor, baselineColor style.Color, black bool, drawZero bool, zeroAt float32, crosshairThresholds []trendThreshold) {
 	curve := coreCurve(o.Curve)
 	cr := coreRect(r)
 	paint := func() {
@@ -61,7 +60,11 @@ func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o
 				}
 			} else {
 				if area != nil {
-					vis.fill = &ui.Path{}
+					if vis.fill == nil {
+						vis.fill = &ui.Path{}
+					} else {
+						vis.fill.Reset()
+					}
 					chartcore.BuildAreaPath(uiPathSink{vis.fill}, cr, v.Xs, v.Lows, v.Ys, curve)
 					v.GradientTop, v.GradientBottom = 0, 1
 				} else {
@@ -103,7 +106,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o
 					if dimmed {
 						from = vis.tone.Surface
 					}
-					to := ui.Transparent
+					to := style.Transparent
 					if v.GradientTop != 0 || v.GradientBottom != 1 {
 						from, to = from.MixOklab(to, v.GradientTop), from.MixOklab(to, v.GradientBottom)
 					}
@@ -118,7 +121,7 @@ func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o
 						from, to = vis.tone.SurfacePressed, vis.tone.SurfaceHover
 					}
 					if dimmed {
-						from, to = vis.tone.Surface, ui.Transparent
+						from, to = vis.tone.Surface, style.Transparent
 					}
 					if v.GradientTop != 0 || v.GradientBottom != 1 {
 						from, to = from.MixOklab(to, v.GradientTop), from.MixOklab(to, v.GradientBottom)
@@ -174,12 +177,9 @@ func (m *lineChartPaint) draw(p *ui.Painter, pace motion.FramePace, r ui.Rect, o
 	} else {
 		paint()
 	}
-	if q < 1 {
-		motion.RequestFrame(p, pace)
-	}
 }
 
-func (m *lineChartPaint) drawDashedVLineAvoiding(p *ui.Painter, x float32, r ui.Rect, width, dash, gap float32, c ui.Color, thresholds []trendThreshold) {
+func (m *lineChartPaint) drawDashedVLineAvoiding(p *ui.Painter, x float32, r ui.Rect, width, dash, gap float32, c style.Color, thresholds []trendThreshold) {
 	if len(thresholds) == 0 {
 		drawDashedVLine(p, x, r.Y, r.Y+r.H, width, dash, gap, c)
 		return
@@ -197,8 +197,7 @@ func (m *lineChartPaint) drawDashedVLineAvoiding(p *ui.Painter, x float32, r ui.
 	}
 }
 
-func (m *lineChartPaint) drawMarkers(p *ui.Painter, r ui.Rect, o LineChartOptions, highlight string, selected int, canvasColor ui.Color, black bool) {
-	q := m.core.Progress(p.Now(), lineMotionDuration)
+func (m *lineChartPaint) drawMarkers(p *ui.Painter, q float32, r ui.Rect, o LineChartOptions, highlight string, selected int, canvasColor style.Color, black bool) {
 	clip := uiRect(chartcore.LineMarkerBounds(coreRect(r)))
 	if m.core.Enter && q < 1 {
 		clip.W -= r.W * (1 - q)

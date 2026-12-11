@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nativechart "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
@@ -36,8 +37,8 @@ func TestAreaChartNormalizedExtremeGeometryAndReading(t *testing.T) {
 				t.Errorf("normalized boundaries must be finite halves: %+v", g)
 			}
 			s.Inspect("p")
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.AreaChart(c, &s, chart.AreaChartOptions{
+			tt := newPlotTester(t, func() {
+				chart.AreaChart(&s, chart.AreaChartOptions{
 					LineChartOptions: chart.LineChartOptions{Label: "Usage", ReduceMotion: true}, Mode: chart.AreaNormalized,
 				})
 			}, 640, 450)
@@ -102,8 +103,8 @@ func TestAreaChartAllHiddenTotalIsUnknown(t *testing.T) {
 			if s.Geometry(mode).Complete[0] {
 				t.Error("no visible observations became a measured total")
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.AreaChart(c, &s, chart.AreaChartOptions{
+			tt := newPlotTester(t, func() {
+				chart.AreaChart(&s, chart.AreaChartOptions{
 					LineChartOptions: chart.LineChartOptions{ReduceMotion: true}, Mode: mode,
 				})
 			}, 640, 450)
@@ -121,8 +122,8 @@ func TestAreaChartSubnormalAutomaticScale(t *testing.T) {
 			if err := s.Replace(areaPair(value)); err != nil {
 				t.Fatal(err)
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				chart.AreaChart(c, &s, chart.AreaChartOptions{
+			tt := newPlotTester(t, func() {
+				chart.AreaChart(&s, chart.AreaChartOptions{
 					LineChartOptions: chart.LineChartOptions{ReduceMotion: true, FormatValue: func(float64) string { return "value" }},
 				})
 			}, 640, 450)
@@ -161,8 +162,8 @@ func TestAreaChartNormalizedIgnoresRange(t *testing.T) {
 	}
 	var domain *chart.LineChartRange
 	var formatted []float64
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.AreaChart(c, &s, chart.AreaChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.AreaChart(&s, chart.AreaChartOptions{
 			Mode: chart.AreaNormalized,
 			LineChartOptions: chart.LineChartOptions{
 				Label: "Usage", Range: domain, ReduceMotion: true,
@@ -191,8 +192,8 @@ func TestAreaChartHeldPointerDoesNotRetakeInspection(t *testing.T) {
 	if err := s.Replace(areaPair(1)); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
 			Label: "Usage", HideLegend: true, ReduceMotion: true,
 		}})
 	}, 640, 450)
@@ -201,7 +202,7 @@ func TestAreaChartHeldPointerDoesNotRetakeInspection(t *testing.T) {
 		t.Fatal("plot missing")
 	}
 	x, y := plot.Bounds.X+10, plot.Bounds.Y+plot.Bounds.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	if s.SelectedID() != "p" {
 		t.Fatal("press did not inspect the first point")
 	}
@@ -210,12 +211,12 @@ func TestAreaChartHeldPointerDoesNotRetakeInspection(t *testing.T) {
 	if s.SelectedID() != "q" {
 		t.Fatalf("held pointer retook keyboard inspection: %q", s.SelectedID())
 	}
-	tt.Release(x, y)
-	tt.Press(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	if s.SelectedID() != "p" {
 		t.Fatalf("fresh press did not retake inspection: %q", s.SelectedID())
 	}
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 }
 
 func TestAreaChartScaledPlotInspectsLocalX(t *testing.T) {
@@ -224,9 +225,9 @@ func TestAreaChartScaledPlotInspectsLocalX(t *testing.T) {
 		t.Fatal(err)
 	}
 	var activated string
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Scale(.5, .5).Children(func() {
-			chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
+	tt := newPlotTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill)).Style(style.Scale(.5)).Children(func() {
+			chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
 				Label: "Usage", HideLegend: true, ReduceMotion: true,
 				OnActivate: func(id string) { activated = id },
 			}})
@@ -237,7 +238,7 @@ func TestAreaChartScaledPlotInspectsLocalX(t *testing.T) {
 		t.Fatal("plot missing")
 	}
 	r := plot.Bounds
-	tt.ClickAt(r.X+r.W*.35, r.Y+r.H*.5)
+	tt.ClickAt(ui.Point{X: r.X + r.W*.35, Y: r.Y + r.H*.5})
 	if s.SelectedID() != "p" || activated != "p" {
 		t.Fatalf("press in the left half selected %q and activated %q", s.SelectedID(), activated)
 	}
@@ -249,8 +250,8 @@ func TestAreaChartPointerPressRetakesInspection(t *testing.T) {
 		t.Fatal(err)
 	}
 	var activated []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
 			Label: "Usage", HideLegend: true, ReduceMotion: true,
 			OnActivate: func(id string) { activated = append(activated, id) },
 		}})
@@ -260,9 +261,9 @@ func TestAreaChartPointerPressRetakesInspection(t *testing.T) {
 		t.Fatal("plot missing")
 	}
 	x, y := plot.Bounds.X+10, plot.Bounds.Y+plot.Bounds.H/2
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	tt.Key(0, ui.KeyEnd)
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	if len(activated) != 2 || activated[1] != "p" {
 		t.Fatalf("stationary pointer press activated keyboard point: %v", activated)
 	}
@@ -275,8 +276,8 @@ func TestAreaChartSpaceDoesNotActivate(t *testing.T) {
 	}
 	s.Inspect("p")
 	var activated []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
+	tt := newPlotTester(t, func() {
+		chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
 			HideLegend: true, ReduceMotion: true,
 			OnActivate: func(id string) { activated = append(activated, id) },
 		}})
@@ -299,9 +300,9 @@ func TestAreaChartEscapeYieldsAfterClearingInspection(t *testing.T) {
 		t.Fatal(err)
 	}
 	escapes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.OnWindowShortcut(0, ui.KeyEscape, func() { escapes++ })
-		chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
+	tt := newPlotTester(t, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() { escapes++ })
+		chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
 			HideLegend: true, ReduceMotion: true,
 		}})
 	}, 640, 450)
@@ -325,12 +326,13 @@ func TestAreaChartLayoutMovementKeepsKeyboardInspection(t *testing.T) {
 	if err := s.Replace(areaPair(1)); err != nil {
 		t.Fatal(err)
 	}
-	wide, loading := false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
-			Label: "Usage", HideLegend: true, ReduceMotion: true, Loading: loading,
+	wide := ui.NewSignal(false)
+	loading := ui.NewSignal(false)
+	tt := newPlotTester(t, func() {
+		chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
+			Label: "Usage", HideLegend: true, ReduceMotion: true, LoadingFunc: loading.Get,
 			FormatValue: func(v float64) string {
-				if wide {
+				if wide.Get() {
 					return fmt.Sprintf("long axis reading %.1f", v)
 				}
 				return fmt.Sprint(v)
@@ -341,9 +343,10 @@ func TestAreaChartLayoutMovementKeepsKeyboardInspection(t *testing.T) {
 	if !ok {
 		t.Fatal("plot missing")
 	}
-	tt.ClickAt(plot.Bounds.X+plot.Bounds.W*.4, plot.Bounds.Y+plot.Bounds.H*.6)
+	tt.ClickAt(ui.Point{X: plot.Bounds.X + plot.Bounds.W*.4, Y: plot.Bounds.Y + plot.Bounds.H*.6})
 	tt.Key(0, ui.KeyEnd)
-	wide, loading = true, true
+	wide.Set(true)
+	loading.Set(true)
 	tt.Frame()
 	tt.Frame() // native pointer coordinates now use the committed moved plot
 	if s.SelectedID() != "q" {
@@ -358,7 +361,7 @@ func TestAreaChartLayoutMovementKeepsKeyboardInspection(t *testing.T) {
 func TestAreaChartSnapshotRefreshAndCacheOwnership(t *testing.T) {
 	var s chart.AreaChartState
 	data := areaPair(2)
-	data.Series[1].Color = ui.RGB(220, 50, 40)
+	data.Series[1].Color = style.RGB(220, 50, 40)
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
@@ -378,15 +381,22 @@ func TestAreaChartSnapshotRefreshAndCacheOwnership(t *testing.T) {
 			t.Fatal("rejected refresh changed accepted observations/presentation/cache")
 		}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.AreaChart(c, &s, chart.AreaChartOptions{
-			LineChartOptions: chart.LineChartOptions{Loading: true, Error: "Refresh failed", ReduceMotion: true},
-			Mode:             chart.AreaStacked,
+	mounted := ui.NewSignal(true)
+	tt := newPlotTester(t, func() {
+		ui.Show(mounted.Get, func() {
+			chart.AreaChart(&s, chart.AreaChartOptions{
+				LineChartOptions: chart.LineChartOptions{Loading: true, Error: "Refresh failed", ReduceMotion: true},
+				Mode:             chart.AreaStacked,
+			})
 		})
 	}, 640, 450)
 	if !hasReadoutPair(tt, "B", "2") || tt.HasText("900") || !tt.HasText("Refresh failed") {
 		t.Fatal("refresh facts replaced accepted readings", tt.Texts())
 	}
+	// Detach the consumer before inspecting invalidation. A live plot
+	// immediately materializes the replacement geometry.
+	mounted.Set(false)
+	tt.Frame()
 	next := areaPair(3)
 	next.Points[0], next.Points[1] = next.Points[1], next.Points[0]
 	next.Points[0].X, next.Points[1].X = 0, 1
@@ -407,8 +417,8 @@ func TestAreaChartSnapshotRefreshAndCacheOwnership(t *testing.T) {
 	if err := s.Replace(areaPair(4)); err != nil {
 		t.Fatal(err)
 	}
-	callback := ui.NewTester(func(c *ui.Context) {
-		chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
+	callback := newPlotTester(t, func() {
+		chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
 			HideLegend: true, ReduceMotion: true,
 			OnInspect: func(id string) {
 				if id != "" {
@@ -433,13 +443,15 @@ func TestAreaChartInterruptedMotionAndHiddenSettling(t *testing.T) {
 	if err := s.Replace(areaPair(1)); err != nil {
 		t.Fatal(err)
 	}
-	mode, gradient, reduced := chart.AreaOverlay, false, false
+	mode, gradient := chart.AreaOverlay, false
+	reduced := ui.NewSignal(false)
+	change := ui.NewSignal(false)
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newPlotTester(t, func() {
 		builds++
-		chart.AreaChart(c, &s, chart.AreaChartOptions{
-			LineChartOptions: chart.LineChartOptions{ReduceMotion: reduced, Curve: nativechart.CurveMonotone},
-			Mode:             mode, Gradient: gradient,
+		chart.AreaChart(&s, chart.AreaChartOptions{
+			LineChartOptions: chart.LineChartOptions{ReduceMotionFunc: reduced.Get, Curve: nativechart.CurveMonotone},
+			ModeFunc:         func() chart.AreaChartMode { change.Get(); return mode }, GradientFunc: func() bool { change.Get(); return gradient },
 		})
 	}, 640, 450)
 	tt.Advance(70 * time.Millisecond)
@@ -449,6 +461,7 @@ func TestAreaChartInterruptedMotionAndHiddenSettling(t *testing.T) {
 	tt.Frame()
 	tt.Advance(40 * time.Millisecond)
 	mode, gradient = chart.AreaStacked, true
+	change.Set(true)
 	s.SetSeriesVisible("a", false)
 	tt.Frame()
 	tt.SetWindowHidden(true)
@@ -457,14 +470,14 @@ func TestAreaChartInterruptedMotionAndHiddenSettling(t *testing.T) {
 	tt.Advance(time.Second)
 	before := builds
 	tt.Advance(time.Second)
-	if tt.FramePending() || builds != before {
+	if pending(tt) || builds != before {
 		t.Fatal("hidden/interrupted geometry never settled")
 	}
-	reduced = true
+	reduced.Set(true)
 	tt.Frame()
 	settled := tt.Image()
-	control := ui.NewTester(func(c *ui.Context) {
-		chart.AreaChart(c, &s, chart.AreaChartOptions{
+	control := newPlotTester(t, func() {
+		chart.AreaChart(&s, chart.AreaChartOptions{
 			LineChartOptions: chart.LineChartOptions{ReduceMotion: true, Curve: nativechart.CurveMonotone},
 			Mode:             mode, Gradient: gradient,
 		})
@@ -476,10 +489,10 @@ func TestAreaChartInterruptedMotionAndHiddenSettling(t *testing.T) {
 	if err := s.Replace(areaPair(2)); err != nil {
 		t.Fatal(err)
 	}
-	reduced = false
+	reduced.Set(false)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if pending(tt) {
 		t.Fatal("system reduced motion did not settle")
 	}
 }
@@ -491,8 +504,8 @@ func TestAreaChartReorderKeepsSeriesColor(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.SetSeriesVisible("a", false)
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{ReduceMotion: true, HideLegend: true}})
+	tt := newPlotTester(t, func() {
+		chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{ReduceMotion: true, HideLegend: true}})
 	}, 640, 450)
 	before := tt.Image()
 	data.Series[0], data.Series[1] = data.Series[1], data.Series[0]
@@ -510,14 +523,15 @@ func TestAreaChartDisabledAndCurrentActivation(t *testing.T) {
 	if err := s.Replace(areaPair(2)); err != nil {
 		t.Fatal(err)
 	}
-	disabled, generation := true, 0
+	disabled := ui.NewSignal(true)
+	generation := 0
 	called := -1
-	tt := ui.NewTester(func(c *ui.Context) {
-		current := generation
-		chart.AreaChart(c, &s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
-			Label: "Usage", Disabled: disabled, ReduceMotion: true,
+	tt := newPlotTester(t, func() {
+
+		chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{
+			Label: "Usage", DisabledFunc: disabled.Get, ReduceMotion: true,
 			OnActivate: func(id string) {
-				called = current
+				called = generation
 				if id != "q" {
 					t.Errorf("activation lost original ID: %q", id)
 				}
@@ -539,11 +553,12 @@ func TestAreaChartDisabledAndCurrentActivation(t *testing.T) {
 	if !ok || !plot.Disabled || !strings.Contains(plot.Value, "Next, A: 2") {
 		t.Fatalf("disabled plot lost its selected reading: %+v", plot)
 	}
-	tt.ClickAt(plot.Bounds.X+8, plot.Bounds.Y+20)
+	tt.ClickAt(ui.Point{X: plot.Bounds.X + 8, Y: plot.Bounds.Y + 20})
 	if called != -1 || !s.SeriesVisible("a") || s.SelectedID() != "q" {
 		t.Fatal("disabled chart accepted plot/legend input")
 	}
-	disabled, generation = false, 1
+	disabled.Set(false)
+	generation = 1
 	tt.Frame()
 	for range 3 {
 		tt.Key(0, ui.KeyTab)
@@ -569,8 +584,8 @@ func BenchmarkAreaChartCaptured(b *testing.B) {
 	if err := s.Replace(data); err != nil {
 		b.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		chart.AreaChart(c, &s, chart.AreaChartOptions{
+	tt := newPlotTester(b, func() {
+		chart.AreaChart(&s, chart.AreaChartOptions{
 			LineChartOptions: chart.LineChartOptions{ReduceMotion: true, HideLegend: true, Curve: nativechart.CurveMonotone},
 			Mode:             chart.AreaStacked,
 		})
@@ -590,8 +605,8 @@ func TestAreaChartSettlesInsideExplicitRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{HideLegend: true, Range: &chart.LineChartRange{Min: 0, Max: 100}}, Mode: chart.AreaStacked}
-	view := func(c *ui.Context) { chart.AreaChart(c, &s, o) }
-	tt := ui.NewTester(view, 640, 450)
+	view := func() { chart.AreaChart(&s, o) }
+	tt := newPlotTester(t, view, 640, 450)
 	tt.Advance(time.Second)
 	if err := s.Replace(areaPair(25)); err != nil {
 		t.Fatal(err)
@@ -599,7 +614,7 @@ func TestAreaChartSettlesInsideExplicitRange(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	o.ReduceMotion = true
-	fresh := ui.NewTester(view, 640, 450)
+	fresh := newPlotTester(t, view, 640, 450)
 	if !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
 		t.Fatal("settled stack differs from the current snapshot after off-scale values")
 	}

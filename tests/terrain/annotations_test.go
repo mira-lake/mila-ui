@@ -16,15 +16,17 @@ func rectOverlap(a, b ui.Rect) bool {
 // rather than by exposing layout buffers through the public component API.
 func TestTerrainAnnotationsStayInsideAndAvoidTheirActiveCap(t *testing.T) {
 	var s *terrain.ActivityTerrainState
-	cameraID := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		if s != nil {
-			c.Key(cameraID)
-			terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", Height: 280, ReduceMotion: true})
-		}
+	cameraID := ui.NewSignal(0)
+	tt := newPlotTester(t, func() {
+		ui.DynamicOn(cameraID.Get, func(int) {
+			if s != nil {
+
+				terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", Height: 280, ReduceMotion: true})
+			}
+		})
 	}, 300, 440)
 	for _, width := range []int{300, 390, 800} {
-		tt.SetSize(width, 440)
+		tt.Resize(float32(width), float32(440))
 		for _, camera := range []struct {
 			name                 string
 			top                  bool
@@ -39,7 +41,8 @@ func TestTerrainAnnotationsStayInsideAndAvoidTheirActiveCap(t *testing.T) {
 		} {
 			s = terrainFixture(t)
 			s.TopView = camera.top
-			cameraID++
+			cameraID.Set(cameraID.Peek() + 1)
+			tt.Frame()
 			tt.Frame()
 			stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
 			if !ok {
