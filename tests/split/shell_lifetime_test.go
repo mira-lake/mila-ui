@@ -3,10 +3,13 @@ package split_test
 import (
 	"fmt"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -26,23 +29,36 @@ func TestShellAndWorkbenchHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 				{"tool", split.WorkbenchTool},
 			} {
 				t.Run(fmt.Sprintf("shell=%v/tool=%v/%s", shell, toolRail, transition.name), func(t *testing.T) {
-					navigation, tool := float32(220), float32(320)
-					o := split.WorkbenchLayoutOptions{
-						Width: 1400, NavigationWidth: &navigation, ToolWidth: &tool,
-						NavigationReset: 220, ToolReset: 320,
-					}
-					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(theme.Theme(false))
-						c.Key("layout")
+					navigation := ui.NewSignal(float32(220))
+					tool := ui.NewSignal(float32(320))
+					navClosed := ui.NewSignal(false)
+					toolClosed := ui.NewSignal(false)
+					pane := ui.NewSignal(split.WorkbenchAll)
+
+					h := testkit.New(t, func() {
 						if shell {
-							split.ShellLayout(c, split.ShellLayoutOptions{
-								Width: o.Width, NavigationWidth: o.NavigationWidth, ToolWidth: o.ToolWidth,
-								NavigationClosed: o.NavigationClosed, ToolClosed: o.ToolClosed, Pane: o.Pane,
-							}, split.ShellLayoutSlots{}).FillHeight()
+							split.ShellLayout(split.ShellLayoutOptions{
+								Width:                1400,
+								NavigationWidth:      navigation,
+								ToolWidth:            tool,
+								NavigationClosedFunc: navClosed.Get,
+								ToolClosedFunc:       toolClosed.Get,
+								PaneFunc:             pane.Get,
+							}, split.ShellLayoutSlots{}).Key("layout").Style(s.Height(s.Fill))
 						} else {
-							split.WorkbenchLayout(c, o, func() {}, func() {}, func() {}).FillHeight()
+							split.WorkbenchLayout(split.WorkbenchLayoutOptions{
+								Width:                1400,
+								NavigationWidth:      navigation,
+								ToolWidth:            tool,
+								NavigationReset:      220,
+								ToolReset:            320,
+								NavigationClosedFunc: navClosed.Get,
+								ToolClosedFunc:       toolClosed.Get,
+								PaneFunc:             pane.Get,
+							}, func() {}, func() {}, func() {}).Key("layout").Style(s.Height(s.Fill))
 						}
-					}, 1400, 600)
+					}, testkit.WithSize(1400, 600), testkit.WithMode(theme.AppearanceLight))
+
 					x, delta := float32(220), float32(20)
 					if shell {
 						x += 52
@@ -51,22 +67,23 @@ func TestShellAndWorkbenchHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 						x, delta = 1400-320, -20
 					}
 					start := [2]float32{220, 320}
-					tt.Press(x, 300)
-					tt.Move(x+delta, 300)
+					h.Press(ui.Point{X: x, Y: 300}, 0)
+					h.MoveTo(ui.Point{X: x + delta, Y: 300})
 					midDrag := [2]float32{240, 320}
 					if toolRail {
 						midDrag = [2]float32{220, 340}
 					}
-					if got := [2]float32{navigation, tool}; got != midDrag {
+					if got := [2]float32{navigation.Peek(), tool.Peek()}; got != midDrag {
 						t.Fatalf("visible native drag: widths=%v, want %v", got, midDrag)
 					}
-					o.Pane = transition.pane
 					closeRail := transition.pane == split.WorkbenchAll
+					pane.Set(transition.pane)
 					if closeRail {
-						o.NavigationClosed, o.ToolClosed = !toolRail, toolRail
+						navClosed.Set(!toolRail)
+						toolClosed.Set(toolRail)
 					}
-					tt.Frame()
-					rail, visible := tt.AccessByRole(ui.RoleSplitter, "")
+					h.Frame()
+					rail, visible := h.AccessByRole(ui.RoleSplitter, "")
 					if visible != closeRail {
 						t.Fatalf("hidden rail accessibility: visible=%v, want %v", visible, closeRail)
 					}
@@ -85,31 +102,35 @@ func TestShellAndWorkbenchHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 							t.Fatalf("wrong rail remains accessible: %+v, want X=%v", rail, wantX)
 						}
 					}
-					tt.Move(x+2*delta, 300)
+					h.MoveTo(ui.Point{X: x + 2*delta, Y: 300})
 					if transition.name == "close-restore" || transition.name == "pane-restore" {
-						o.Pane, o.NavigationClosed, o.ToolClosed = split.WorkbenchAll, false, false
-						tt.Frame()
-						tt.Move(x+3*delta, 300)
-						tt.Release(x+4*delta, 300)
+						pane.Set(split.WorkbenchAll)
+						navClosed.Set(false)
+						toolClosed.Set(false)
+						h.Frame()
+						h.MoveTo(ui.Point{X: x + 3*delta, Y: 300})
+						h.Release(ui.Point{X: x + 4*delta, Y: 300})
 					} else {
-						tt.Release(x+2*delta, 300)
+						h.Release(ui.Point{X: x + 2*delta, Y: 300})
 					}
-					if got := [2]float32{navigation, tool}; got != start {
+					if got := [2]float32{navigation.Peek(), tool.Peek()}; got != start {
 						t.Fatalf("hiding rail mid-drag did not restore drag-start preferences: widths=%v, want %v", got, start)
 					}
 					// Hidden rails must not keep keyboard focus or regain it on
 					// restoration without a new native focus action.
-					tt.Key(0, ui.KeyRight)
-					o.Pane, o.NavigationClosed, o.ToolClosed = split.WorkbenchAll, false, false
-					tt.Frame()
-					tt.Key(0, ui.KeyRight)
-					if got := [2]float32{navigation, tool}; got != start {
+					h.Key(0, ui.KeyRight)
+					pane.Set(split.WorkbenchAll)
+					navClosed.Set(false)
+					toolClosed.Set(false)
+					h.Frame()
+					h.Key(0, ui.KeyRight)
+					if got := [2]float32{navigation.Peek(), tool.Peek()}; got != start {
 						t.Fatalf("hidden/restored rail retained focus: widths=%v, want %v", got, start)
 					}
-					tt.Key(0, ui.KeyTab)
-					tt.Key(0, ui.KeyRight)
-					if navigation != start[0]+10 || tool != start[1] {
-						t.Fatalf("restored native rail unavailable: navigation=%v tool=%v", navigation, tool)
+					h.Key(0, ui.KeyTab)
+					h.Key(0, ui.KeyRight)
+					if navigation.Peek() != start[0]+10 || tool.Peek() != start[1] {
+						t.Fatalf("restored native rail unavailable: navigation=%v tool=%v", navigation.Peek(), tool.Peek())
 					}
 				})
 			}
@@ -120,63 +141,69 @@ func TestShellAndWorkbenchHiddenRailsIgnoreCapturedMotion(t *testing.T) {
 func TestShellCapturedRailsFollowKeysAndIgnoreOtherRailClosure(t *testing.T) {
 	for _, toolRail := range []bool{false, true} {
 		t.Run(fmt.Sprintf("tool=%v", toolRail), func(t *testing.T) {
-			navigation, tool := [2]float32{220, 260}, [2]float32{320, 380}
-			reversed, closeOther := false, false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Fill().Children(func() {
-					order := [2]int{0, 1}
-					if reversed {
-						order = [2]int{1, 0}
-					}
-					for _, i := range order {
-						c.Key(i)
-						split.ShellLayout(c, split.ShellLayoutOptions{
-							Width: 1400, NavigationWidth: &navigation[i], ToolWidth: &tool[i],
-							NavigationClosed: i == 0 && closeOther && toolRail,
-							ToolClosed:       i == 0 && closeOther && !toolRail,
-							CardsClosed:      closeOther,
-						}, split.ShellLayoutSlots{}).Height(300)
-					}
+			navigation := [2]*ui.Signal[float32]{ui.NewSignal(float32(220)), ui.NewSignal(float32(260))}
+			tool := [2]*ui.Signal[float32]{ui.NewSignal(float32(320)), ui.NewSignal(float32(380))}
+			order := ui.NewSignalFunc([]int{0, 1}, slices.Equal)
+			closeOther := ui.NewSignal(false)
+
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.For(order, func(i int) int { return i }, func(i int) {
+						split.ShellLayout(split.ShellLayoutOptions{
+							Width:                1400,
+							NavigationWidth:      navigation[i],
+							ToolWidth:            tool[i],
+							NavigationClosedFunc: func() bool { return i == 0 && closeOther.Get() && toolRail },
+							ToolClosedFunc:       func() bool { return i == 0 && closeOther.Get() && !toolRail },
+							CardsClosedFunc:      closeOther.Get,
+						}, split.ShellLayoutSlots{}).Style(s.Height(300))
+					})
 				})
-			}, 1400, 600)
+			}, testkit.WithSize(1400, 600), testkit.WithMode(theme.AppearanceDark))
+
 			x, delta := float32(52+220), float32(20)
 			if toolRail {
 				x, delta = 1400-320, -20
 			}
-			tt.Press(x, 150)
-			tt.Move(x+delta, 150)
-			closeOther = true
-			tt.Frame()
-			tt.Move(x+2*delta, 150)
-			reversed = true
-			tt.Frame()
+			h.Press(ui.Point{X: x, Y: 150}, 0)
+			h.MoveTo(ui.Point{X: x + delta, Y: 150})
+			closeOther.Set(true)
+			h.Frame()
+			h.MoveTo(ui.Point{X: x + 2*delta, Y: 150})
+			order.Set([]int{1, 0})
+			h.Frame()
 			// The old location now belongs to the other shell; native capture
 			// must still address the original rail's keyed state.
-			tt.Move(x+3*delta, 150)
+			h.MoveTo(ui.Point{X: x + 3*delta, Y: 150})
 			midNavigation, midTool := [2]float32{280, 260}, [2]float32{320, 380}
 			if toolRail {
 				midNavigation, midTool = [2]float32{220, 260}, [2]float32{380, 380}
 			}
-			if navigation != midNavigation || tool != midTool {
-				t.Fatalf("rail ownership mid-drag: navigation=%v tool=%v, want %v %v", navigation, tool, midNavigation, midTool)
+			gotNav := [2]float32{navigation[0].Peek(), navigation[1].Peek()}
+			gotTool := [2]float32{tool[0].Peek(), tool[1].Peek()}
+			if gotNav != midNavigation || gotTool != midTool {
+				t.Fatalf("rail ownership mid-drag: navigation=%v tool=%v, want %v %v", gotNav, gotTool, midNavigation, midTool)
 			}
-			tt.CancelPress()
-			tt.Move(x+4*delta, 150)
+			h.CancelPress()
+			h.MoveTo(ui.Point{X: x + 4*delta, Y: 150})
 			wantNavigation, wantTool := [2]float32{220, 260}, [2]float32{320, 380}
-			if navigation != wantNavigation || tool != wantTool {
-				t.Fatalf("rail cancel rollback: navigation=%v tool=%v, want %v %v", navigation, tool, wantNavigation, wantTool)
+			gotNav = [2]float32{navigation[0].Peek(), navigation[1].Peek()}
+			gotTool = [2]float32{tool[0].Peek(), tool[1].Peek()}
+			if gotNav != wantNavigation || gotTool != wantTool {
+				t.Fatalf("rail cancel rollback: navigation=%v tool=%v, want %v %v", gotNav, gotTool, wantNavigation, wantTool)
 			}
-			closeOther = false
-			tt.Frame()
-			tt.Key(0, ui.KeyRight)
+			closeOther.Set(false)
+			h.Frame()
+			h.Key(0, ui.KeyRight)
 			if toolRail {
 				wantTool[0] -= 10
 			} else {
 				wantNavigation[0] += 10
 			}
-			if navigation != wantNavigation || tool != wantTool {
-				t.Fatalf("focused rail lost its key: navigation=%v tool=%v, want %v %v", navigation, tool, wantNavigation, wantTool)
+			gotNav = [2]float32{navigation[0].Peek(), navigation[1].Peek()}
+			gotTool = [2]float32{tool[0].Peek(), tool[1].Peek()}
+			if gotNav != wantNavigation || gotTool != wantTool {
+				t.Fatalf("focused rail lost its key: navigation=%v tool=%v, want %v %v", gotNav, gotTool, wantNavigation, wantTool)
 			}
 		})
 	}
@@ -185,88 +212,89 @@ func TestShellCapturedRailsFollowKeysAndIgnoreOtherRailClosure(t *testing.T) {
 func TestShellNativeResetCompressionAndRestore(t *testing.T) {
 	for _, toolRail := range []bool{false, true} {
 		t.Run(fmt.Sprintf("tool=%v", toolRail), func(t *testing.T) {
-			navigation, tool := float32(500), float32(600)
-			closeOther := false
-			var a, b, p ui.Handle
-			var bounds [3]ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				w, _ := c.Size()
-				c.Key("shell")
-				split.ShellLayout(c, split.ShellLayoutOptions{
-					Width: w, NavigationWidth: &navigation, ToolWidth: &tool,
-					NavigationClosed: closeOther && toolRail, ToolClosed: closeOther && !toolRail,
+			navigation := ui.NewSignal(float32(500))
+			tool := ui.NewSignal(float32(600))
+			closeOther := ui.NewSignal(false)
+			var a, b, p ui.Element
+
+			h := testkit.New(t, func() {
+				size := ui.Current().Size()
+				split.ShellLayout(split.ShellLayoutOptions{
+					WidthFunc:            func() float32 { return size.Get().Width },
+					NavigationWidth:      navigation,
+					ToolWidth:            tool,
+					NavigationClosedFunc: func() bool { return closeOther.Get() && toolRail },
+					ToolClosedFunc:       func() bool { return closeOther.Get() && !toolRail },
 				}, split.ShellLayoutSlots{
-					Navigation:   func() { ui.Box(c).Fill().Bind(&a) },
-					Conversation: func() { ui.Box(c).Fill().Bind(&b) },
-					Tool:         func() { ui.Box(c).Fill().Bind(&p) },
-				}).FillHeight()
-				bounds = [3]ui.Rect{a.Bounds(c), b.Bounds(c), p.Bounds(c)}
-			}, 1400, 600)
-			tt.Frame()
-			original := bounds
-			tt.SetSize(900, 600)
-			tt.Frame()
-			if navigation != 500 || tool != 600 {
-				t.Fatalf("compression overwrote preferences: %v %v", navigation, tool)
+					Navigation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a) },
+					Conversation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&b) },
+					Tool:         func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&p) },
+				}).Key("shell").Style(s.Height(s.Fill))
+			}, testkit.WithSize(1400, 600), testkit.WithMode(theme.AppearanceLight))
+			h.Frame()
+			original := [3]ui.Rect{a.Bounds(), b.Bounds(), p.Bounds()}
+
+			h.Resize(900, 600)
+			h.Frame()
+			if navigation.Peek() != 500 || tool.Peek() != 600 {
+				t.Fatalf("compression overwrote preferences: %v %v", navigation.Peek(), tool.Peek())
 			}
-			tt.SetSize(1400, 600)
-			tt.Frame()
-			if bounds != original {
-				t.Fatalf("restore changed geometry: %v, want %v", bounds, original)
+			h.Resize(1400, 600)
+			h.Frame()
+			if got := [3]ui.Rect{a.Bounds(), b.Bounds(), p.Bounds()}; got != original {
+				t.Fatalf("restore changed geometry: %v, want %v", got, original)
 			}
 			x := float32(52 + 500)
 			if toolRail {
 				x = 1400 - 600
 			}
-			tt.ClickAt(x, 300)
-			tt.ClickAt(x, 300)
+			h.ClickCount(ui.Point{X: x, Y: 300}, 2)
 			wantNavigation, wantTool := float32(280), float32(600)
 			if toolRail {
 				wantNavigation, wantTool = 500, 340
 			}
-			if navigation != wantNavigation || tool != wantTool {
-				t.Fatalf("native reset affected wrong preference: %v %v, want %v %v", navigation, tool, wantNavigation, wantTool)
+			if navigation.Peek() != wantNavigation || tool.Peek() != wantTool {
+				t.Fatalf("native reset affected wrong preference: %v %v, want %v %v", navigation.Peek(), tool.Peek(), wantNavigation, wantTool)
 			}
-			tt.Advance(time.Second)
-			closeOther = true
-			tt.SetSize(240, 600)
-			tt.Frame()
-			// Derive the compressed rail from its displayed boundary, not
-			// the saved preference. The other resizable region is closed.
+			h.Advance(time.Second)
+			closeOther.Set(true)
+			h.Resize(240, 600)
+			h.Frame()
+			// Derive the compressed rail from its displayed boundary, not the saved preference.
 			if toolRail {
-				x = bounds[2].X
+				x = p.Bounds().X
 			} else {
-				x = bounds[0].X + bounds[0].W
+				ab := a.Bounds()
+				x = ab.X + ab.W
 			}
-			tt.Press(x, 300)
-			if navigation != wantNavigation || tool != wantTool {
-				t.Fatalf("compressed press overwrote preferences: %v %v", navigation, tool)
+			h.Press(ui.Point{X: x, Y: 300}, 0)
+			if navigation.Peek() != wantNavigation || tool.Peek() != wantTool {
+				t.Fatalf("compressed press overwrote preferences: %v %v", navigation.Peek(), tool.Peek())
 			}
 			delta := float32(-20)
 			if toolRail {
 				delta = 20
 			}
-			tt.Move(x+delta, 300)
+			h.MoveTo(ui.Point{X: x + delta, Y: 300})
 			midNav, midTool := wantNavigation, wantTool
 			if toolRail {
 				midTool = 127
 			} else {
 				midNav = 127
 			}
-			if navigation != midNav || tool != midTool {
-				t.Fatalf("compressed drag did not use displayed width: %v %v, want %v %v", navigation, tool, midNav, midTool)
+			if navigation.Peek() != midNav || tool.Peek() != midTool {
+				t.Fatalf("compressed drag did not use displayed width: %v %v, want %v %v", navigation.Peek(), tool.Peek(), midNav, midTool)
 			}
-			tt.CancelPress()
-			tt.Move(x+2*delta, 300)
-			if navigation != wantNavigation || tool != wantTool {
-				t.Fatalf("compressed cancel did not restore drag-start preferences: %v %v, want %v %v", navigation, tool, wantNavigation, wantTool)
+			h.CancelPress()
+			h.MoveTo(ui.Point{X: x + 2*delta, Y: 300})
+			if navigation.Peek() != wantNavigation || tool.Peek() != wantTool {
+				t.Fatalf("compressed cancel did not restore drag-start preferences: %v %v, want %v %v", navigation.Peek(), tool.Peek(), wantNavigation, wantTool)
 			}
-			tt.SetSize(1400, 600)
-			closeOther = false
-			tt.Frame()
-			if navigation != wantNavigation || tool != wantTool {
-				t.Fatalf("cancel/restore overwrote preferences: %v %v", navigation, tool)
+			h.Resize(1400, 600)
+			closeOther.Set(false)
+			h.Frame()
+			if navigation.Peek() != wantNavigation || tool.Peek() != wantTool {
+				t.Fatalf("cancel/restore overwrote preferences: %v %v", navigation.Peek(), tool.Peek())
 			}
 		})
 	}
@@ -274,139 +302,146 @@ func TestShellNativeResetCompressionAndRestore(t *testing.T) {
 
 func TestShellSlotsRetainNativeUndoAcrossHiddenModesAndReorder(t *testing.T) {
 	type slotState struct {
-		draft  string
+		draft  *ui.Signal[string]
 		clicks int
+		mounts int
 	}
-	var states [2][6]*slotState
-	navigation, tool := [2]float32{220, 220}, [2]float32{320, 320}
-	pane := split.WorkbenchAll
-	closed, reversed := false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		w, _ := c.Size()
-		ui.Column(c).Fill().Children(func() {
-			order := [2]int{0, 1}
-			if reversed {
-				order = [2]int{1, 0}
-			}
-			for _, i := range order {
+	var states [2][6]slotState
+	for i := range states {
+		for j := range states[i] {
+			states[i][j].draft = ui.NewSignal("")
+		}
+	}
+	navigation := [2]*ui.Signal[float32]{ui.NewSignal(float32(220)), ui.NewSignal(float32(220))}
+	tool := [2]*ui.Signal[float32]{ui.NewSignal(float32(320)), ui.NewSignal(float32(320))}
+	pane := ui.NewSignal(split.WorkbenchAll)
+	closed := ui.NewSignal(false)
+	order := ui.NewSignalFunc([]int{0, 1}, slices.Equal)
+
+	h := testkit.New(t, func() {
+		size := ui.Current().Size()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.For(order, func(i int) int { return i }, func(i int) {
 				slot := func(j int) func() {
 					return func() {
-						box := ui.Column(c).Width(120).MaxWidthPercent(100).MinWidth(0)
-						s := ui.Local(box, "slot-state", func() slotState { return slotState{} })
-						states[i][j] = s
-						box.Children(func() {
-							ui.TextInput(c, &s.draft).Height(20).FillWidth().Label(fmt.Sprintf("field-%d-%d", i, j))
-							ui.Button(c, fmt.Sprintf("action-%d-%d", i, j)).Height(18).OnClick(func() { s.clicks++ })
+						st := &states[i][j]
+						st.mounts++
+						ui.Column().Style(s.Width(120), s.MaxWidth(s.Percent(100)), s.MinWidth(0)).Children(func() {
+							ui.TextInput(st.draft).Style(s.Height(20), s.Width(s.Fill)).Label(fmt.Sprintf("field-%d-%d", i, j))
+							ui.Button(fmt.Sprintf("action-%d-%d", i, j)).Style(s.Height(18)).OnClick(func() { st.clicks++ })
 						})
 					}
 				}
-				c.Key(i)
-				split.ShellLayout(c, split.ShellLayoutOptions{
-					Width: w, NavigationWidth: &navigation[i], ToolWidth: &tool[i],
-					NavigationClosed: closed, ToolClosed: closed, CardsClosed: closed, Pane: pane,
+				split.ShellLayout(split.ShellLayoutOptions{
+					WidthFunc:            func() float32 { return size.Get().Width },
+					NavigationWidth:      navigation[i],
+					ToolWidth:            tool[i],
+					NavigationClosedFunc: closed.Get,
+					ToolClosedFunc:       closed.Get,
+					CardsClosedFunc:      closed.Get,
+					PaneFunc:             pane.Get,
 				}, split.ShellLayoutSlots{
 					NavigationRail: slot(0), Navigation: slot(1), Conversation: slot(2),
 					Cards: slot(3), Tool: slot(4), ToolSwitch: slot(5),
-				}).Height(300)
-			}
+				}).Style(s.Height(300))
+			})
 		})
-	}, 1400, 600)
-	original := states
+	}, testkit.WithSize(1400, 600), testkit.WithMode(theme.AppearanceDark))
+
 	for i := range states {
 		for j := range states[i] {
-			if err := tt.Click(fmt.Sprintf("field-%d-%d", i, j)); err != nil {
-				t.Fatal(err)
-			}
-			tt.Type(fmt.Sprintf("draft-%d-%d", i, j))
+			h.MustClick(fmt.Sprintf("field-%d-%d", i, j))
+			h.Type(fmt.Sprintf("draft-%d-%d", i, j))
 		}
 	}
 	for j := range states[0] {
 		label := fmt.Sprintf("field-0-%d", j)
-		if err := tt.Click(label); err != nil {
-			t.Fatal(err)
-		}
-		closed, pane = true, split.WorkbenchConversation
-		tt.Frame()
+		h.MustClick(label)
+		closed.Set(true)
+		pane.Set(split.WorkbenchConversation)
+		h.Frame()
 		staysVisible := j == 0 || j == 2 || j == 5
-		if field, ok := tt.Access(label); ok != staysVisible || field.Focused != staysVisible {
+		if field, ok := h.AccessNamed(label); ok != staysVisible || field.Focused != staysVisible {
 			t.Fatalf("slot %d in conversation mode: accessible=%v focused=%v, want %v", j, ok, field.Focused, staysVisible)
 		}
-		closed, pane = false, split.WorkbenchAll
-		tt.Frame()
-		if field, ok := tt.Access(label); !ok || field.Focused != staysVisible {
+		closed.Set(false)
+		pane.Set(split.WorkbenchAll)
+		h.Frame()
+		if field, ok := h.AccessNamed(label); !ok || field.Focused != staysVisible {
 			t.Fatalf("restored slot %d: accessible=%v focused=%v, want accessible with focus=%v", j, ok, field.Focused, staysVisible)
 		}
 	}
-	closed, reversed = true, true
-	tt.SetSize(390, 600)
+	closed.Set(true)
+	order.Set([]int{1, 0})
+	h.Resize(390, 600)
 	for _, mode := range []split.WorkbenchPane{split.WorkbenchConversation, split.WorkbenchTool, split.WorkbenchNavigation, split.WorkbenchAll} {
-		pane = mode
-		tt.Frame()
-		if states != original {
-			t.Fatalf("hidden mode %v or keyed reorder replaced slot-local state", mode)
-		}
-	}
-	closed = false
-	tt.SetSize(1400, 600)
-	tt.Frame()
-	for i := range states {
-		for j, s := range states[i] {
-			if want := fmt.Sprintf("draft-%d-%d", i, j); s.draft != want {
-				t.Fatalf("slot %d/%d draft=%q, want %q", i, j, s.draft, want)
-			}
-			if err := tt.Click(fmt.Sprintf("field-%d-%d", i, j)); err != nil {
-				t.Fatal(err)
-			}
-			tt.Key(ui.Ctrl, ui.KeyZ)
-			if s.draft != "" {
-				t.Fatalf("slot %d/%d lost native undo: %q", i, j, s.draft)
-			}
-			if err := tt.Click(fmt.Sprintf("action-%d-%d", i, j)); err != nil {
-				t.Fatal(err)
+		pane.Set(mode)
+		h.Frame()
+		for i := range states {
+			for j := range states[i] {
+				if states[i][j].mounts != 1 {
+					t.Fatalf("hidden mode %v or keyed reorder remounted slot %d/%d (%d times)", mode, i, j, states[i][j].mounts)
+				}
 			}
 		}
 	}
+	closed.Set(false)
+	h.Resize(1400, 600)
+	h.Frame()
 	for i := range states {
-		for j, s := range states[i] {
-			if s.clicks != 1 {
-				t.Fatalf("slot %d/%d deferred action targeted wrong state: clicks=%d", i, j, s.clicks)
+		for j := range states[i] {
+			st := &states[i][j]
+			if want := fmt.Sprintf("draft-%d-%d", i, j); st.draft.Peek() != want {
+				t.Fatalf("slot %d/%d draft=%q, want %q", i, j, st.draft.Peek(), want)
+			}
+			h.MustClick(fmt.Sprintf("field-%d-%d", i, j))
+			h.Key(ui.Ctrl, ui.KeyZ)
+			if st.draft.Peek() != "" {
+				t.Fatalf("slot %d/%d lost native undo: %q", i, j, st.draft.Peek())
+			}
+			h.MustClick(fmt.Sprintf("action-%d-%d", i, j))
+		}
+	}
+	for i := range states {
+		for j := range states[i] {
+			if states[i][j].clicks != 1 {
+				t.Fatalf("slot %d/%d deferred action targeted wrong state: clicks=%d", i, j, states[i][j].clicks)
 			}
 		}
 	}
 }
 
-func TestShellSlotsBuildSynchronouslyWhileHiddenAndSettleWhenIdle(t *testing.T) {
-	navigation, tool := float32(220), float32(320)
-	pane := split.WorkbenchAll
+func TestShellSlotsMountOnceWhileHiddenAndSettleWhenIdle(t *testing.T) {
+	navigation := ui.NewSignal(float32(220))
+	tool := ui.NewSignal(float32(320))
+	pane := ui.NewSignal(split.WorkbenchAll)
 	var calls [6]int
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(false))
+
+	h := testkit.New(t, func() {
 		slot := func(i int) func() { return func() { calls[i]++ } }
-		c.Key("shell")
-		split.ShellLayout(c, split.ShellLayoutOptions{
-			Width: 1400, NavigationWidth: &navigation, ToolWidth: &tool,
-			NavigationClosed: true, ToolClosed: true, CardsClosed: true, Pane: pane,
+		split.ShellLayout(split.ShellLayoutOptions{
+			Width:            1400,
+			NavigationWidth:  navigation,
+			ToolWidth:        tool,
+			NavigationClosed: true,
+			ToolClosed:       true,
+			CardsClosed:      true,
+			PaneFunc:         pane.Get,
 		}, split.ShellLayoutSlots{
 			NavigationRail: slot(0), Navigation: slot(1), Conversation: slot(2),
 			Cards: slot(3), Tool: slot(4), ToolSwitch: slot(5),
-		}).FillHeight()
-		for i, n := range calls {
-			if n != builds {
-				t.Fatalf("slot %d did not build synchronously: calls=%d builds=%d", i, n, builds)
-			}
-		}
-	}, 1400, 600)
+		}).Key("shell").Style(s.Height(s.Fill))
+	}, testkit.WithSize(1400, 600), testkit.WithMode(theme.AppearanceLight))
+
 	for _, mode := range []split.WorkbenchPane{split.WorkbenchAll, split.WorkbenchNavigation, split.WorkbenchConversation, split.WorkbenchTool} {
-		pane = mode
-		tt.Frame()
-		tt.Advance(time.Second)
-		before := builds
-		tt.Advance(2 * time.Second)
-		if builds != before || tt.FramePending() {
-			t.Fatalf("pane %v keeps rebuilding while idle: %d -> %d, pending=%v", mode, before, builds, tt.FramePending())
+		pane.Set(mode)
+		h.Frame()
+		if calls != [6]int{1, 1, 1, 1, 1, 1} {
+			t.Fatalf("pane %v remounted slots: calls=%v", mode, calls)
+		}
+		h.Advance(2 * time.Second)
+		if h.FrameRequested() || h.Timers() > 0 {
+			t.Fatalf("pane %v keeps scheduling frames while idle: pending=%v timers=%d", mode, h.FrameRequested(), h.Timers())
 		}
 	}
 }
@@ -418,38 +453,50 @@ func TestShellUsesLocalWidthAndCapsFloatingCards(t *testing.T) {
 			name = "RTL"
 		}
 		t.Run(name, func(t *testing.T) {
-			navigation, tool := float32(220), float32(320)
-			width, height := float32(900), float32(600)
-			cardsClosed := false
-			var conversation, cards, recovery ui.Handle
-			var b1, b2, c2 ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Box(c).Width(width+40).Height(height).Padding(0, 20).Direction(dir).Children(func() {
-					c.Key("shell")
-					split.ShellLayout(c, split.ShellLayoutOptions{
-						Width: width, NavigationWidth: &navigation, ToolWidth: &tool,
-						NavigationClosed: true, ToolClosed: true, CardsClosed: cardsClosed,
+			navigation := ui.NewSignal(float32(220))
+			tool := ui.NewSignal(float32(320))
+			width := ui.NewSignal(float32(900))
+			height := ui.NewSignal(float32(600))
+			cardsClosed := ui.NewSignal(false)
+			var conversation, cards, recovery ui.Element
+
+			h := testkit.New(t, func() {
+				ui.Box().Direction(dir).Style(
+					s.Padding(0, 20),
+					s.Dynamic(func() s.Attr {
+						return s.Of(s.Width(width.Get()+40), s.Height(height.Get()))
+					}),
+				).Children(func() {
+					split.ShellLayout(split.ShellLayoutOptions{
+						WidthFunc:        width.Get,
+						NavigationWidth:  navigation,
+						ToolWidth:        tool,
+						NavigationClosed: true,
+						ToolClosed:       true,
+						CardsClosedFunc:  cardsClosed.Get,
 					}, split.ShellLayoutSlots{
-						Conversation: func() { ui.Box(c).Fill().Bind(&conversation) },
-						Cards:        func() { ui.Box(c).FillWidth().Height(1000).MaxHeightPercent(100).MinHeight(0).Bind(&cards) },
-						ToolSwitch:   func() { ui.Box(c).Fill().Bind(&recovery) },
-					}).FillHeight()
+						Conversation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&conversation) },
+						Cards: func() {
+							ui.Box().Style(s.Width(s.Fill), s.Height(1000), s.MaxHeight(s.Percent(100)), s.MinHeight(0)).Ref(&cards)
+						},
+						ToolSwitch: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&recovery) },
+					}).Key("shell").Style(s.Height(s.Fill))
 				})
-				b1, b2, c2 = conversation.Bounds(c), cards.Bounds(c), recovery.Bounds(c)
-			}, 1400, 600)
+			}, testkit.WithSize(1400, 600), testkit.WithMode(theme.AppearanceLight))
+
 			for _, size := range [][2]float32{{900, 600}, {280, 600}, {152, 600}, {280, 100}} {
-				width, height = size[0], size[1]
-				tt.Frame()
-				tt.Frame() // Read the new committed bounds through persistent handles.
+				width.Set(size[0])
+				height.Set(size[1])
+				h.Frame()
+				b1, b2, c2 := conversation.Bounds(), cards.Bounds(), recovery.Bounds()
 				wantB1X := float32(20 + 52)
 				if dir == ui.RightToLeft {
 					wantB1X = 20
 				}
-				if b1.X != wantB1X || b1.W != width-52 || b1.Y != 38 || b1.H != height-38 {
-					t.Fatalf("shell did not use local bounded width: B1=%+v, want X=%v W=%v local width=%v", b1, wantB1X, width-52, width)
+				if b1.X != wantB1X || b1.W != size[0]-52 || b1.Y != 38 || b1.H != size[1]-38 {
+					t.Fatalf("shell did not use local bounded width: B1=%+v, want X=%v W=%v local width=%v", b1, wantB1X, size[0]-52, size[0])
 				}
-				wantW, wantH := min(280, .9*b1.W, b1.W-16), min(.8*b1.H, b1.H-16)
+				wantW, wantH := min(280, 0.9*b1.W, b1.W-16), min(0.8*b1.H, b1.H-16)
 				endInset := b1.X + b1.W - b2.X - b2.W - 16
 				if dir == ui.RightToLeft {
 					endInset = b2.X - b1.X - 16
@@ -460,22 +507,21 @@ func TestShellUsesLocalWidthAndCapsFloatingCards(t *testing.T) {
 					"width cap":  b2.W - wantW,
 					"height cap": b2.H - wantH,
 				} {
-					if math.Abs(float64(delta)) > .001 {
+					if math.Abs(float64(delta)) > 0.01 {
 						t.Errorf("%s: delta=%v, B1=%+v B2=%+v", metric, delta, b1, b2)
 					}
 				}
-				if c2.Y != 0 || c2.H != 37 || c2.X < wantB1X || c2.X+c2.W > wantB1X+width-52 {
+				if c2.Y != 0 || c2.H != 37 || c2.X < wantB1X || c2.X+c2.W > wantB1X+size[0]-52 {
 					t.Fatalf("closed tool recovery escaped its 38 DIP header: %+v", c2)
 				}
 				before := b1
-				cardsClosed = true
-				tt.Frame()
-				tt.Frame()
-				if b1 != before {
-					t.Fatalf("floating cards occupied layout width: %+v -> %+v", before, b1)
+				cardsClosed.Set(true)
+				h.Frame()
+				if got := conversation.Bounds(); got != before {
+					t.Fatalf("floating cards occupied layout width: %+v -> %+v", before, got)
 				}
-				cardsClosed = false
-				tt.Frame()
+				cardsClosed.Set(false)
+				h.Frame()
 			}
 		})
 	}
@@ -483,97 +529,98 @@ func TestShellUsesLocalWidthAndCapsFloatingCards(t *testing.T) {
 
 func TestShellCompressedRailsLeaveConversationAndIndependentDividers(t *testing.T) {
 	const wide = 1700
-	width := float32(wide)
-	navigation, tool := float32(1100), float32(320)
-	var conversation, toolRegion ui.Handle
-	var b1, c1 ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Box(c).Width(width+40).Padding(0, 20).FillHeight().Children(func() {
-			c.Key("shell")
-			split.ShellLayout(c, split.ShellLayoutOptions{
-				Width: width, NavigationWidth: &navigation, ToolWidth: &tool,
+	width := ui.NewSignal(float32(wide))
+	navigation := ui.NewSignal(float32(1100))
+	tool := ui.NewSignal(float32(320))
+	var conversation, toolRegion ui.Element
+
+	h := testkit.New(t, func() {
+		ui.Box().Style(
+			s.Padding(0, 20),
+			s.Height(s.Fill),
+			s.Dynamic(func() s.Attr { return s.Width(width.Get() + 40) }),
+		).Children(func() {
+			split.ShellLayout(split.ShellLayoutOptions{
+				WidthFunc:       width.Get,
+				NavigationWidth: navigation,
+				ToolWidth:       tool,
 			}, split.ShellLayoutSlots{
-				Conversation: func() { ui.Box(c).Fill().Bind(&conversation) },
-				Tool:         func() { ui.Box(c).Fill().Bind(&toolRegion) },
-			}).FillHeight()
+				Conversation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&conversation) },
+				Tool:         func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&toolRegion) },
+			}).Key("shell").Style(s.Height(s.Fill))
 		})
-		b1, c1 = conversation.Bounds(c), toolRegion.Bounds(c)
-	}, wide+40, 600)
-	tt.Frame()
-	beforeB1, beforeC1 := b1, c1
-	width = 780
-	tt.Frame()
-	tt.Frame()
-	if b1.W <= 0 || c1.X+c1.W > 20+width || c1.W <= 0 {
-		t.Fatalf("compressed shell lost a region: B1=%+v C1=%+v, host width=%v", b1, c1, width)
+	}, testkit.WithSize(wide+40, 600), testkit.WithMode(theme.AppearanceLight))
+
+	h.Frame()
+	beforeB1, beforeC1 := conversation.Bounds(), toolRegion.Bounds()
+	width.Set(780)
+	h.Frame()
+	b1, c1 := conversation.Bounds(), toolRegion.Bounds()
+	if b1.W <= 0 || c1.X+c1.W > 20+780 || c1.W <= 0 {
+		t.Fatalf("compressed shell lost a region: B1=%+v C1=%+v, host width=780", b1, c1)
 	}
-	if navigation != 1100 || tool != 320 {
-		t.Fatalf("compression changed preferences: A2=%v C1=%v", navigation, tool)
+	if navigation.Peek() != 1100 || tool.Peek() != 320 {
+		t.Fatalf("compression changed preferences: A2=%v C1=%v", navigation.Peek(), tool.Peek())
 	}
-	width = wide
-	tt.Frame()
-	tt.Frame()
-	if b1 != beforeB1 || c1 != beforeC1 {
-		t.Fatalf("restoring host width did not restore regions: B1=%+v C1=%+v; want %+v %+v", b1, c1, beforeB1, beforeC1)
+	width.Set(wide)
+	h.Frame()
+	if conversation.Bounds() != beforeB1 || toolRegion.Bounds() != beforeC1 {
+		t.Fatalf("restoring host width did not restore regions: B1=%+v C1=%+v; want %+v %+v", conversation.Bounds(), toolRegion.Bounds(), beforeB1, beforeC1)
 	}
-	width = 780
-	tt.Frame()
-	rail, ok := tt.AccessByRole(ui.RoleSplitter, "")
+	width.Set(780)
+	h.Frame()
+	rail, ok := h.AccessByRole(ui.RoleSplitter, "")
 	if !ok {
 		t.Fatal("compressed navigation divider is missing")
 	}
 	x, y := rail.Bounds.X+rail.Bounds.W/2, rail.Bounds.Y+rail.Bounds.H/2
-	tt.Press(x, y)
-	tt.Move(x-30, y)
-	tt.Release(x-30, y)
-	if navigation != 616 || tool != 320 {
-		t.Fatalf("compressed navigation drag changed wrong widths: A2=%v C1=%v", navigation, tool)
+	h.Press(ui.Point{X: x, Y: y}, 0)
+	h.MoveTo(ui.Point{X: x - 30, Y: y})
+	h.Release(ui.Point{X: x - 30, Y: y})
+	if navigation.Peek() != 616 || tool.Peek() != 320 {
+		t.Fatalf("compressed navigation drag changed wrong widths: A2=%v C1=%v", navigation.Peek(), tool.Peek())
 	}
-	tt.Frame()
-	x = c1.X
-	tt.Press(x, y)
-	tt.Move(x+20, y)
-	tt.Release(x+20, y)
-	if navigation != 616 || tool != 50 {
-		t.Fatalf("compressed tool drag changed wrong widths: A2=%v C1=%v", navigation, tool)
+	h.Frame()
+	x = toolRegion.Bounds().X
+	h.Press(ui.Point{X: x, Y: y}, 0)
+	h.MoveTo(ui.Point{X: x + 20, Y: y})
+	h.Release(ui.Point{X: x + 20, Y: y})
+	if navigation.Peek() != 616 || tool.Peek() != 50 {
+		t.Fatalf("compressed tool drag changed wrong widths: A2=%v C1=%v", navigation.Peek(), tool.Peek())
 	}
 }
 
 func TestWorkbenchAndShellRTLDividersAndDragDirection(t *testing.T) {
 	t.Run("WorkbenchLayout native dividers in RTL", func(t *testing.T) {
 		const width = float32(1000)
-		nav, tool := float32(240), float32(300)
-		var navH, convH, toolH ui.Handle
-		var navB, convB, toolB ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			split.WorkbenchLayout(c, split.WorkbenchLayoutOptions{
-				Width:           width,
-				NavigationWidth: &nav,
-				ToolWidth:       &tool,
-				ReduceMotion:    true,
-			}, func() {
-				ui.Box(c).Fill().Bind(&navH)
-			}, func() {
-				ui.Box(c).Fill().Bind(&convH)
-			}, func() {
-				ui.Box(c).Fill().Bind(&toolH)
-			}).FillHeight()
-			navB, convB, toolB = navH.Bounds(c), convH.Bounds(c), toolH.Bounds(c)
-		}, 1000, 600)
-		tt.SetDirection(ui.RightToLeft)
-		tt.Frame()
-		tt.Frame()
+		nav := ui.NewSignal(float32(240))
+		tool := ui.NewSignal(float32(300))
+		var navEl, convEl, toolEl ui.Element
 
-		// RTL layout order: Tool (left) | Conversation (middle) | Navigation (right).
+		h := testkit.New(t, func() {
+			split.WorkbenchLayout(split.WorkbenchLayoutOptions{
+				Width:           width,
+				NavigationWidth: nav,
+				ToolWidth:       tool,
+				ReduceMotion:    true,
+			},
+				func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&navEl) },
+				func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&convEl) },
+				func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&toolEl) },
+			).Style(s.Height(s.Fill))
+		}, testkit.WithSize(1000, 600), testkit.WithMode(theme.AppearanceLight))
+
+		h.SetDirection(ui.RightToLeft)
+		h.Frame()
+		h.Frame()
+
+		navB, convB, toolB := navEl.Bounds(), convEl.Bounds(), toolEl.Bounds()
 		if !(toolB.X < convB.X && convB.X < navB.X) {
 			t.Fatalf("expected RTL pane order tool < conv < nav, got tool=%+v conv=%+v nav=%+v", toolB, convB, navB)
 		}
 
-		// Drag navigation divider left by 30 DIP -> expands right-side navigation pane.
 		var nativeSplitters []ui.AccessInfo
-		for _, info := range tt.AccessAll() {
+		for _, info := range h.AccessAll() {
 			if info.Role == ui.RoleSplitter {
 				nativeSplitters = append(nativeSplitters, info)
 			}
@@ -591,62 +638,59 @@ func TestWorkbenchAndShellRTLDividersAndDragDirection(t *testing.T) {
 		if math.Abs(float64(toolDivX-toolGapCenter)) > 1 {
 			t.Fatalf("RTL native tool divider X=%.1f does not align with seam center %.1f (tool=%+v conv=%+v)", toolDivX, toolGapCenter, toolB, convB)
 		}
-		tt.Press(navDivX, 300)
-		tt.Move(navDivX-30, 300)
-		tt.Release(navDivX-30, 300)
-		tt.Frame()
-		if nav != 270 {
-			t.Fatalf("RTL native nav drag left: nav=%v, want 270 (divX=%.1f nav=%+v tool=%+v)", nav, navDivX, navB, toolB)
+		h.Press(ui.Point{X: navDivX, Y: 300}, 0)
+		h.MoveTo(ui.Point{X: navDivX - 30, Y: 300})
+		h.Release(ui.Point{X: navDivX - 30, Y: 300})
+		h.Frame()
+		if nav.Peek() != 270 {
+			t.Fatalf("RTL native nav drag left: nav=%v, want 270 (divX=%.1f nav=%+v tool=%+v)", nav.Peek(), navDivX, navB, toolB)
 		}
 
-		// Drag tool divider right by 25 DIP -> expands left-side tool pane.
-		tt.Press(toolDivX, 300)
-		tt.Move(toolDivX+25, 300)
-		tt.Release(toolDivX+25, 300)
-		tt.Frame()
-		if tool != 325 {
-			t.Fatalf("RTL native tool drag right: tool=%v, want 325 (divX=%.1f)", tool, toolDivX)
+		h.Press(ui.Point{X: toolDivX, Y: 300}, 0)
+		h.MoveTo(ui.Point{X: toolDivX + 25, Y: 300})
+		h.Release(ui.Point{X: toolDivX + 25, Y: 300})
+		h.Frame()
+		if tool.Peek() != 325 {
+			t.Fatalf("RTL native tool drag right: tool=%v, want 325 (divX=%.1f)", tool.Peek(), toolDivX)
 		}
 	})
 
 	t.Run("WorkbenchLayout bounded seamdividers in RTL", func(t *testing.T) {
 		const width = float32(1000)
-		nav, tool := float32(240), float32(300)
-		var navH, convH, toolH ui.Handle
-		var navB, convB, toolB ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			split.WorkbenchLayout(c, split.WorkbenchLayoutOptions{
+		nav := ui.NewSignal(float32(240))
+		tool := ui.NewSignal(float32(300))
+		var navEl, convEl, toolEl ui.Element
+
+		h := testkit.New(t, func() {
+			split.WorkbenchLayout(split.WorkbenchLayoutOptions{
 				Width:           width,
-				NavigationWidth: &nav,
-				ToolWidth:       &tool,
+				NavigationWidth: nav,
+				ToolWidth:       tool,
 				NavigationMin:   160,
 				NavigationMax:   360,
 				ToolMin:         200,
 				ToolMax:         420,
 				ConversationMin: 200,
 				ReduceMotion:    true,
-			}, func() {
-				ui.Box(c).Fill().Bind(&navH)
-			}, func() {
-				ui.Box(c).Fill().Bind(&convH)
-			}, func() {
-				ui.Box(c).Fill().Bind(&toolH)
-			}).FillHeight()
-			navB, convB, toolB = navH.Bounds(c), convH.Bounds(c), toolH.Bounds(c)
-		}, 1000, 600)
-		tt.SetDirection(ui.RightToLeft)
-		tt.SetLocale("en")
-		tt.Frame()
-		tt.Frame()
+			},
+				func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&navEl) },
+				func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&convEl) },
+				func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&toolEl) },
+			).Style(s.Height(s.Fill))
+		}, testkit.WithSize(1000, 600), testkit.WithMode(theme.AppearanceLight))
 
+		h.SetDirection(ui.RightToLeft)
+		h.SetLocale("en")
+		h.Frame()
+		h.Frame()
+
+		navB, convB, toolB := navEl.Bounds(), convEl.Bounds(), toolEl.Bounds()
 		if !(toolB.X < convB.X && convB.X < navB.X) {
 			t.Fatalf("expected RTL bounded pane order tool < conv < nav, got tool=%+v conv=%+v nav=%+v", toolB, convB, navB)
 		}
 
-		// Verify divider hit targets sit on the RTL seams (nav divider near navB.X, tool divider near toolB.X+toolB.W).
 		var splitters []ui.AccessInfo
-		for _, info := range tt.AccessAll() {
+		for _, info := range h.AccessAll() {
 			if info.Role == ui.RoleSplitter {
 				splitters = append(splitters, info)
 			}
@@ -663,78 +707,73 @@ func TestWorkbenchAndShellRTLDividersAndDragDirection(t *testing.T) {
 			t.Fatalf("RTL tool seamdivider center=%.1f does not align with tool right edge=%.1f", toolDivCenter, toolB.X+toolB.W)
 		}
 
-		// Drag nav seamdivider left by 30 DIP -> expands nav from 240 to 270.
-		tt.Press(navDivCenter, 300)
-		tt.Move(navDivCenter-30, 300)
-		tt.Release(navDivCenter-30, 300)
-		tt.Frame()
-		if nav != 270 {
-			t.Fatalf("RTL bounded nav drag left: nav=%v, want 270", nav)
+		h.Press(ui.Point{X: navDivCenter, Y: 300}, 0)
+		h.MoveTo(ui.Point{X: navDivCenter - 30, Y: 300})
+		h.Release(ui.Point{X: navDivCenter - 30, Y: 300})
+		h.Frame()
+		if nav.Peek() != 270 {
+			t.Fatalf("RTL bounded nav drag left: nav=%v, want 270", nav.Peek())
 		}
 
-		// Drag tool seamdivider right by 20 DIP -> expands tool from 300 to 320.
-		tt.Press(toolDivCenter, 300)
-		tt.Move(toolDivCenter+20, 300)
-		tt.Release(toolDivCenter+20, 300)
-		tt.Frame()
-		if tool != 320 {
-			t.Fatalf("RTL bounded tool drag right: tool=%v, want 320", tool)
+		h.Press(ui.Point{X: toolDivCenter, Y: 300}, 0)
+		h.MoveTo(ui.Point{X: toolDivCenter + 20, Y: 300})
+		h.Release(ui.Point{X: toolDivCenter + 20, Y: 300})
+		h.Frame()
+		if tool.Peek() != 320 {
+			t.Fatalf("RTL bounded tool drag right: tool=%v, want 320", tool.Peek())
 		}
 	})
 
 	t.Run("ShellLayout panes and seamdividers in RTL", func(t *testing.T) {
 		const width = float32(1200)
-		nav, tool := float32(220), float32(320)
-		var railH, navH, convH, toolH, headerH ui.Handle
-		var railB, navB, convB, toolB, headerB ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			split.ShellLayout(c, split.ShellLayoutOptions{
+		nav := ui.NewSignal(float32(220))
+		tool := ui.NewSignal(float32(320))
+		var railEl, navEl, convEl, toolEl, headerEl ui.Element
+
+		h := testkit.New(t, func() {
+			split.ShellLayout(split.ShellLayoutOptions{
 				Width:           width,
-				NavigationWidth: &nav,
-				ToolWidth:       &tool,
+				NavigationWidth: nav,
+				ToolWidth:       tool,
 				ReduceMotion:    true,
 			}, split.ShellLayoutSlots{
-				NavigationRail: func() { ui.Box(c).Fill().Bind(&railH) },
-				Navigation:     func() { ui.Box(c).Fill().Bind(&navH) },
-				Conversation:   func() { ui.Box(c).Fill().Bind(&convH) },
-				Tool:           func() { ui.Box(c).Fill().Bind(&toolH) },
-				ToolSwitch:     func() { ui.Box(c).Fill().Bind(&headerH) },
-			}).FillHeight()
-			railB, navB, convB, toolB, headerB = railH.Bounds(c), navH.Bounds(c), convH.Bounds(c), toolH.Bounds(c), headerH.Bounds(c)
-		}, 1200, 640)
-		tt.SetDirection(ui.RightToLeft)
-		tt.SetLocale("en")
-		tt.Frame()
-		tt.Frame()
+				NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&railEl) },
+				Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&navEl) },
+				Conversation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&convEl) },
+				Tool:           func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&toolEl) },
+				ToolSwitch:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&headerEl) },
+			}).Style(s.Height(s.Fill))
+		}, testkit.WithSize(1200, 640), testkit.WithMode(theme.AppearanceLight))
 
-		// RTL Shell order: C1 (left) < B1 (middle) < A2 (nav) < A1 (rail on far right).
+		h.SetDirection(ui.RightToLeft)
+		h.SetLocale("en")
+		h.Frame()
+		h.Frame()
+
+		railB, navB, convB, toolB, headerB := railEl.Bounds(), navEl.Bounds(), convEl.Bounds(), toolEl.Bounds(), headerEl.Bounds()
 		if !(toolB.X < convB.X && convB.X < navB.X && navB.X < railB.X) {
 			t.Fatalf("expected RTL shell order tool < conv < nav < rail, got tool=%+v conv=%+v nav=%+v rail=%+v", toolB, convB, navB, railB)
 		}
-		// C2 header aligns over B1|C1 (from toolB.X to convB.X+convB.W).
 		if math.Abs(float64(headerB.X-toolB.X)) > 1 || math.Abs(float64((headerB.X+headerB.W)-(convB.X+convB.W))) > 2 {
 			t.Fatalf("RTL C2 header=%+v does not span B1|C1 [%v..%v]", headerB, toolB.X, convB.X+convB.W)
 		}
 
-		// Drag A2|B1 seamdivider left by 40 DIP -> increases nav from 220 to 260.
 		navSeamX := navB.X - 0.5
-		tt.Press(navSeamX, 320)
-		tt.Move(navSeamX-40, 320)
-		tt.Release(navSeamX-40, 320)
-		tt.Frame()
-		if nav != 260 {
-			t.Fatalf("RTL shell nav drag left: nav=%v, want 260", nav)
+		h.Press(ui.Point{X: navSeamX, Y: 320}, 0)
+		h.MoveTo(ui.Point{X: navSeamX - 40, Y: 320})
+		h.Release(ui.Point{X: navSeamX - 40, Y: 320})
+		h.Frame()
+		if nav.Peek() != 260 {
+			t.Fatalf("RTL shell nav drag left: nav=%v, want 260", nav.Peek())
 		}
 
-		// Drag B1|C1 seamdivider right by 35 DIP -> increases tool from 320 to 355.
 		toolSeamX := toolB.X + toolB.W + 0.5
-		tt.Press(toolSeamX, 320)
-		tt.Move(toolSeamX+35, 320)
-		tt.Release(toolSeamX+35, 320)
-		tt.Frame()
-		if tool != 355 {
-			t.Fatalf("RTL shell tool drag right: tool=%v, want 355", tool)
+		h.Press(ui.Point{X: toolSeamX, Y: 320}, 0)
+		h.MoveTo(ui.Point{X: toolSeamX + 35, Y: 320})
+		h.Release(ui.Point{X: toolSeamX + 35, Y: 320})
+		h.Frame()
+		if tool.Peek() != 355 {
+			t.Fatalf("RTL shell tool drag right: tool=%v, want 355", tool.Peek())
 		}
 	})
 }

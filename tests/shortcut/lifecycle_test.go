@@ -5,202 +5,201 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
 
 func TestRecorderCancelButtonKeepsTriggerFocus(t *testing.T) {
-	bound := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	bound := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK))
 	var state shortcut.RecorderState
-	tt := ui.NewTester(func(c *ui.Context) {
-		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+	h := testkit.New(t, func() {
+		shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
 			Label: "Palette", Platform: shortcut.PlatformStandard, ReduceMotion: true,
 		})
-	}, 480, 160)
-	tt.SetLocale("en")
+	}, testkit.WithSize(480, 160))
+	h.SetLocale("en")
 	state.Start()
-	tt.Frame()
-	if err := tt.Click("Cancel recording"); err != nil {
-		t.Fatal(err)
-	}
-	if state.Recording() || !tt.Focused("Palette: Control + K") {
-		t.Fatalf("cancel button left recording=%v, trigger focused=%v", state.Recording(), tt.Focused("Palette: Control + K"))
+	h.Frame()
+	h.MustClick("Cancel recording")
+	if state.Recording() || !h.Focused("Palette: Control + K") {
+		t.Fatalf("cancel button left recording=%v, trigger focused=%v", state.Recording(), h.Focused("Palette: Control + K"))
 	}
 }
 
 func TestRecorderConflictEscapeFromClearButton(t *testing.T) {
 	initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
-	bound := initial
+	bound := ui.NewSignal(initial)
 	conflicting := shortcut.NewChord(ui.Ctrl, ui.KeyP)
 	var state shortcut.RecorderState
 	escapeHits := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.OnWindowShortcut(0, ui.KeyEscape, func() { escapeHits++ })
-		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
-			Label: "Palette", Platform: shortcut.PlatformStandard, Clearable: true,
+	h := testkit.New(t, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() { escapeHits++ })
+		shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+			Label: "Palette", Platform: shortcut.PlatformStandard, Clearable: true, ReduceMotion: true,
 			Bindings: []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: conflicting}},
 		})
-	}, 480, 240)
-	tt.SetLocale("en")
+	}, testkit.WithSize(480, 240))
+	h.SetLocale("en")
 	state.Start()
-	tt.Frame()
-	tt.Key(conflicting.Modifiers, conflicting.Key)
+	h.Frame()
+	h.Key(conflicting.Modifiers, conflicting.Key)
 	if !state.HasConflict() {
 		t.Fatal("missing conflict")
 	}
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Clear shortcut") {
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Clear shortcut") {
 		t.Fatal("Tab did not move focus to the clear button")
 	}
-	tt.Key(0, ui.KeyEscape)
-	if state.HasConflict() || escapeHits != 0 || !bound.Equal(initial) || !tt.Focused("Palette: Control + K") {
+	h.Key(0, ui.KeyEscape)
+	if state.HasConflict() || escapeHits != 0 || !bound.Peek().Equal(initial) || !h.Focused("Palette: Control + K") {
 		t.Fatalf("Escape from clear button left conflict=%v, host hits=%d, bound=%v, trigger focused=%v",
-			state.HasConflict(), escapeHits, bound, tt.Focused("Palette: Control + K"))
+			state.HasConflict(), escapeHits, bound.Peek(), h.Focused("Palette: Control + K"))
 	}
 }
 
 func TestRecorderCaptureDoesNotResumeAfterVisibilityChanges(t *testing.T) {
 	for _, mode := range []string{"ancestor hidden", "window hidden", "window inactive", "unmounted", "disabled", "close"} {
 		t.Run(mode, func(t *testing.T) {
-			bound := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+			bound := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK))
 			var state shortcut.RecorderState
-			blocked := false
+			blocked := ui.NewSignal(false)
 			changes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Gap(8).Children(func() {
-					ui.Column(c).Hidden(blocked && mode == "ancestor hidden").Children(func() {
-						if !blocked || mode != "unmounted" {
-							c.Key("recorder")
-							shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
-								Label: "Palette", Platform: shortcut.PlatformStandard,
-								Disabled: blocked && mode == "disabled",
-								OnChange: func(shortcut.ChangeDetail) { changes++ },
-							})
-						}
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Gap(8)).Children(func() {
+					ui.Column().Hidden(func() bool { return blocked.Get() && mode == "ancestor hidden" }).Children(func() {
+						ui.Show(func() bool { return !blocked.Get() || mode != "unmounted" }, func() {
+							shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+								Label:        "Palette",
+								Platform:     shortcut.PlatformStandard,
+								DisabledFunc: func() bool { return blocked.Get() && mode == "disabled" },
+								OnChange:     func(shortcut.ChangeDetail) { changes++ },
+							}).Key("recorder")
+						})
 					})
-					button.Button(c, "Other", button.Options{})
+					button.Button("Other", button.Options{})
 				})
-			}, 480, 240)
-			tt.SetLocale("en")
+			}, testkit.WithSize(480, 240))
+			h.SetLocale("en")
 			state.Start()
-			tt.Frame()
+			h.Frame()
 			if !state.Recording() {
 				t.Fatal("recorder did not arm")
 			}
-			blocked = true
+			blocked.Set(true)
 			if mode == "close" {
 				state.Close()
 				state.Close()
 			}
 			switch mode {
 			case "window hidden":
-				tt.SetWindowHidden(true)
+				h.SetWindowHidden(true)
 			case "window inactive":
-				tt.SetWindowActive(false)
+				h.SetWindowActive(false)
 			default:
-				tt.Frame()
-				tt.Frame()
+				h.SettleFrames(2)
 			}
 			if state.Recording() {
 				t.Fatal("capture survived the visibility change")
 			}
-			blocked = false
+			blocked.Set(false)
 			switch mode {
 			case "window hidden":
-				tt.SetWindowHidden(false)
+				h.SetWindowHidden(false)
 			case "window inactive":
-				tt.Advance(time.Second)
-				if tt.FramePending() {
-					t.Fatal("inactive capture kept scheduling frames")
+				h.Advance(time.Second)
+				if h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+					t.Fatalf("inactive capture kept scheduling frames/timers: anim=%v req=%v timers=%d", h.Animating(), h.FrameRequested(), h.Timers())
 				}
-				tt.SetWindowActive(true)
+				h.SetWindowActive(true)
 			}
-			if err := tt.Click("Other"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
-			tt.Key(ui.Ctrl, ui.KeyP)
-			if state.Recording() || changes != 0 || !tt.Focused("Other") || !bound.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyK)) {
+			h.MustClick("Other")
+			h.Frame()
+			h.Key(ui.Ctrl, ui.KeyP)
+			if state.Recording() || changes != 0 || !h.Focused("Other") || !bound.Peek().Equal(shortcut.NewChord(ui.Ctrl, ui.KeyK)) {
 				t.Fatalf("capture leaked after restore: recording=%v, changes=%d, bound=%v, other focused=%v",
-					state.Recording(), changes, bound, tt.Focused("Other"))
+					state.Recording(), changes, bound.Peek(), h.Focused("Other"))
 			}
 		})
 	}
 }
 
 func TestRecorderPulsePaintsWithoutRebuildingAndStopsOnHide(t *testing.T) {
-	bound := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	bound := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK))
 	var state shortcut.RecorderState
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{})
-	}, 480, 160)
+	h := testkit.New(t, func() {
+		shortcut.Recorder(bound, &state, shortcut.RecorderOptions{})
+	}, testkit.WithSize(480, 160))
 	state.Start()
-	tt.Frame()
-	before := builds
-	pixels := slices.Clone(tt.Image().Pix)
-	tt.Advance(250 * time.Millisecond)
-	if builds != before || slices.Equal(pixels, tt.Image().Pix) {
-		t.Fatal("armed pulse must repaint without rebuilding")
+	h.Frame()
+	if h.Timers() == 0 {
+		t.Fatal("expected armed pulse timer")
+	}
+	pixels := slices.Clone(h.Image().Pix)
+	h.AssertBudget("recorder pulse repaint", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+	}, func() {
+		h.Advance(250 * time.Millisecond)
+	})
+	if slices.Equal(pixels, h.Image().Pix) {
+		t.Fatal("armed pulse did not repaint dot pixels")
 	}
 
-	tt.SetWindowHidden(true)
-	tt.Advance(time.Second)
-	before = builds
-	tt.Advance(time.Second)
-	if state.Recording() || builds != before || tt.FramePending() {
-		t.Fatal("hidden recorder kept capture or scheduled frames")
+	h.SetWindowHidden(true)
+	h.Advance(time.Second)
+	if state.Recording() || h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("hidden recorder kept capture or scheduled frames/timers: rec=%v anim=%v req=%v timers=%d",
+			state.Recording(), h.Animating(), h.FrameRequested(), h.Timers())
 	}
 }
 
-func TestRecorderAncestorDisableCancelsBeforeChildBuild(t *testing.T) {
-	var bound shortcut.Chord
+func TestRecorderAncestorDisableCancelsCapture(t *testing.T) {
+	bound := ui.NewSignal(shortcut.Chord{})
 	var state shortcut.RecorderState
-	disabled := false
-	recordingDuringBuild := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Disabled(disabled).Children(func() {
-			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{})
-			recordingDuringBuild = state.Recording()
+	disabled := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Disabled(disabled).Children(func() {
+			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{})
 		})
-	}, 480, 160)
+	}, testkit.WithSize(480, 160))
 	state.Start()
-	tt.Frame()
+	h.Frame()
 	if !state.Recording() {
 		t.Fatal("recorder did not arm")
 	}
-	disabled = true
-	tt.Frame()
-	if recordingDuringBuild || state.Recording() {
+	disabled.Set(true)
+	h.Frame()
+	if state.Recording() {
 		t.Fatal("disabled ancestor retained capture")
 	}
 }
 
 func TestDisabledStandaloneConflictBannerDiscardsCandidate(t *testing.T) {
-	bound := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	bound := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK))
 	candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
 	var state shortcut.RecorderState
-	disabled := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+	disabled := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
 			HideConflictBanner: true,
+			ReduceMotion:       true,
 			Bindings:           []shortcut.Binding{{ID: "preview", Chord: candidate}},
 		})
-		shortcut.ConflictBanner(c, &bound, &state, shortcut.RecorderOptions{Disabled: disabled})
-	}, 480, 240)
-	tt.SetLocale("en")
+		shortcut.ConflictBanner(bound, &state, shortcut.RecorderOptions{DisabledFunc: disabled.Get})
+	}, testkit.WithSize(480, 240))
+	h.SetLocale("en")
 	state.Start()
-	tt.Frame()
-	tt.Key(candidate.Modifiers, candidate.Key)
+	h.Frame()
+	h.Key(candidate.Modifiers, candidate.Key)
 	if !state.HasConflict() {
 		t.Fatal("missing conflict")
 	}
-	// The footer can have independent options from its recorder.
-	disabled = true
-	tt.Frame()
-	if state.HasConflict() || tt.HasText("Use anyway") || bound == candidate {
+	disabled.Set(true)
+	h.Frame()
+	if state.HasConflict() || h.HasText("Use anyway") || bound.Peek() == candidate {
 		t.Fatal("disabled conflict footer retained a confirmable candidate")
 	}
 }
@@ -216,24 +215,29 @@ func TestRecorderReservedNoticeFollowsOptions(t *testing.T) {
 		{"switch platform", ui.KeyF4, ui.Alt, shortcut.NoticeReservedSystem},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			var bound shortcut.Chord
+			bound := ui.NewSignal(shortcut.Chord{})
 			var state shortcut.RecorderState
-			o := shortcut.RecorderOptions{Platform: shortcut.PlatformStandard}
-			tt := ui.NewTester(func(c *ui.Context) {
-				shortcut.Recorder(c, &bound, &state, o)
-			}, 480, 160)
+			plat := ui.NewSignal(shortcut.PlatformStandard)
+			suppress := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+					PlatformFunc:                plat.Get,
+					SuppressReservedWarningFunc: suppress.Get,
+					ReduceMotion:                true,
+				})
+			}, testkit.WithSize(480, 160))
 			state.Start()
-			tt.Frame()
-			tt.Key(scenario.mods, scenario.key)
+			h.Frame()
+			h.Key(scenario.mods, scenario.key)
 			if state.Notice() != scenario.notice {
 				t.Fatalf("initial warning = %v, want %v", state.Notice(), scenario.notice)
 			}
 			if scenario.name == "suppress" {
-				o.SuppressReservedWarning = true
+				suppress.Set(true)
 			} else {
-				o.Platform = shortcut.PlatformMac
+				plat.Set(shortcut.PlatformMac)
 			}
-			tt.Frame()
+			h.Frame()
 			if state.Notice() != shortcut.NoticeNone {
 				t.Fatalf("warning persisted after updating options: %v", state.Notice())
 			}
@@ -245,163 +249,153 @@ func TestRecorderConflictDiscardedOnHiddenRouteAndBannerLifecycle(t *testing.T) 
 	for _, mode := range []string{"inline-hidden", "standalone-banner-hidden", "standalone-banner-unmount", "detached-banner-hidden", "detached-banner-unmount", "detached-banner-initially-hidden"} {
 		t.Run(mode, func(t *testing.T) {
 			initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
-			bound := initial
+			bound := ui.NewSignal(initial)
 			candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
 			var state shortcut.RecorderState
-			hideRoute := mode == "detached-banner-initially-hidden"
-			mountBanner := true
+			hideRoute := ui.NewSignal(mode == "detached-banner-initially-hidden")
+			mountBanner := ui.NewSignal(true)
 
-			if mode == "detached-banner-hidden" || mode == "detached-banner-unmount" || hideRoute {
-				// Populate a real conflict in state via a separate window, then mount only
-				// ConflictBanner in its own window with no Recorder present.
-				seedTT := ui.NewTester(func(c *ui.Context) {
-					c.Key("seed-recorder")
-					shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+			if mode == "detached-banner-hidden" || mode == "detached-banner-unmount" || mode == "detached-banner-initially-hidden" {
+				seedH := testkit.New(t, func() {
+					shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
 						Label:              "Palette",
 						Platform:           shortcut.PlatformStandard,
 						HideConflictBanner: true,
+						ReduceMotion:       true,
 						Bindings:           []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}},
-					})
-				}, 480, 160)
-				seedTT.SetLocale("en")
+					}).Key("seed-recorder")
+				}, testkit.WithSize(480, 160))
+				seedH.SetLocale("en")
 				state.Start()
-				seedTT.Frame()
-				seedTT.Key(candidate.Modifiers, candidate.Key)
+				seedH.Frame()
+				seedH.Key(candidate.Modifiers, candidate.Key)
 				if !state.HasConflict() {
 					t.Fatal("seed conflict did not enter pending state")
 				}
 
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c).Hidden(hideRoute).Children(func() {
-						if mountBanner {
-							c.Key("banner")
-							shortcut.ConflictBanner(c, &bound, &state, shortcut.RecorderOptions{
+				h := testkit.New(t, func() {
+					ui.Column().Hidden(hideRoute).Children(func() {
+						ui.Show(mountBanner.Get, func() {
+							shortcut.ConflictBanner(bound, &state, shortcut.RecorderOptions{
 								Label:    "Palette",
 								Platform: shortcut.PlatformStandard,
-							})
-						}
+							}).Key("banner")
+						})
 					})
-				}, 480, 200)
-				tt.SetLocale("en")
-				if !hideRoute && (!state.HasConflict() || !tt.HasText("Use anyway")) {
+				}, testkit.WithSize(480, 200))
+				h.SetLocale("en")
+				if mode != "detached-banner-initially-hidden" && (!state.HasConflict() || !h.HasText("Use anyway")) {
 					t.Fatalf("%s: detached ConflictBanner did not render conflict", mode)
 				}
 				if mode == "detached-banner-unmount" {
-					mountBanner = false
+					mountBanner.Set(false)
 				} else {
-					hideRoute = true
+					hideRoute.Set(true)
 				}
-				tt.Frame()
-				tt.Frame()
-				if state.HasConflict() || tt.FramePending() {
-					t.Fatalf("%s: detached conflict survived hide/unmount: conflict=%t pending=%t", mode, state.HasConflict(), tt.FramePending())
+				h.SettleFrames(2)
+				if state.HasConflict() || h.Animating() || h.FrameRequested() {
+					t.Fatalf("%s: detached conflict survived hide/unmount: conflict=%t anim=%t req=%t", mode, state.HasConflict(), h.Animating(), h.FrameRequested())
 				}
-				hideRoute, mountBanner = false, true
-				tt.Frame()
-				if state.HasConflict() || tt.HasText("Use anyway") || !bound.Equal(initial) {
+				hideRoute.Set(false)
+				mountBanner.Set(true)
+				h.Frame()
+				if state.HasConflict() || h.HasText("Use anyway") || !bound.Peek().Equal(initial) {
 					t.Fatalf("%s: detached conflict returned on restore", mode)
 				}
 				return
 			}
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Gap(8).Children(func() {
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Gap(8)).Children(func() {
 					if mode == "inline-hidden" {
-						ui.Column(c).Hidden(hideRoute).Children(func() {
-							c.Key("recorder")
-							shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
-								Label:    "Palette",
-								Platform: shortcut.PlatformStandard,
-								Bindings: []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}},
-							})
+						ui.Column().Hidden(hideRoute).Children(func() {
+							shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+								Label:        "Palette",
+								Platform:     shortcut.PlatformStandard,
+								ReduceMotion: true,
+								Bindings:     []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}},
+							}).Key("recorder")
 						})
 						return
 					}
-					c.Key("recorder")
-					shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+					shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
 						Label:              "Palette",
 						Platform:           shortcut.PlatformStandard,
 						HideConflictBanner: true,
+						ReduceMotion:       true,
 						Bindings:           []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}},
-					})
-					ui.Column(c).Hidden(hideRoute).Children(func() {
-						if mountBanner {
-							c.Key("banner")
-							shortcut.ConflictBanner(c, &bound, &state, shortcut.RecorderOptions{
+					}).Key("recorder")
+					ui.Column().Hidden(hideRoute).Children(func() {
+						ui.Show(mountBanner.Get, func() {
+							shortcut.ConflictBanner(bound, &state, shortcut.RecorderOptions{
 								Label:    "Palette",
 								Platform: shortcut.PlatformStandard,
-							})
-						}
+							}).Key("banner")
+						})
 					})
 				})
-			}, 480, 260)
-			tt.SetLocale("en")
+			}, testkit.WithSize(480, 260))
+			h.SetLocale("en")
 
 			state.Start()
-			tt.Frame()
-			tt.Key(candidate.Modifiers, candidate.Key)
-			if !state.HasConflict() || !tt.HasText("Use anyway") {
+			h.Frame()
+			h.Key(candidate.Modifiers, candidate.Key)
+			if !state.HasConflict() || !h.HasText("Use anyway") {
 				t.Fatalf("conflict did not enter pending state: hasConflict=%t", state.HasConflict())
 			}
 
 			if mode == "standalone-banner-unmount" {
-				mountBanner = false
+				mountBanner.Set(false)
 			} else {
-				hideRoute = true
+				hideRoute.Set(true)
 			}
-			tt.Frame()
-			tt.Frame()
+			h.SettleFrames(2)
 			if state.HasConflict() {
 				t.Fatalf("%s: pending conflict survived route hide/unmount", mode)
 			}
-			if tt.FramePending() {
+			if h.Animating() || h.FrameRequested() {
 				t.Fatalf("%s: hidden/unmounted conflict left frame pending", mode)
 			}
 
-			// Restoring visibility must not resurrect the discarded conflict.
-			hideRoute = false
-			mountBanner = true
-			tt.Frame()
-			if state.HasConflict() || tt.HasText("Use anyway") || !bound.Equal(initial) {
-				t.Fatalf("%s: conflict returned on restore: hasConflict=%t bound=%v", mode, state.HasConflict(), bound)
+			hideRoute.Set(false)
+			mountBanner.Set(true)
+			h.Frame()
+			if state.HasConflict() || h.HasText("Use anyway") || !bound.Peek().Equal(initial) {
+				t.Fatalf("%s: conflict returned on restore: hasConflict=%t bound=%v", mode, state.HasConflict(), bound.Peek())
 			}
 		})
 	}
 
-	// Normal resolution on a visible standalone ConflictBanner still works and returns trigger focus.
 	t.Run("standalone-banner-normal-resolution-keeps-focus", func(t *testing.T) {
 		initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
-		bound := initial
+		bound := ui.NewSignal(initial)
 		candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
 		var state shortcut.RecorderState
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Gap(8).Children(func() {
-				c.Key("recorder")
-				shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Gap(8)).Children(func() {
+				shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
 					Label:              "Palette",
 					Platform:           shortcut.PlatformStandard,
 					HideConflictBanner: true,
+					ReduceMotion:       true,
 					Bindings:           []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}},
-				})
-				c.Key("banner")
-				shortcut.ConflictBanner(c, &bound, &state, shortcut.RecorderOptions{
+				}).Key("recorder")
+				shortcut.ConflictBanner(bound, &state, shortcut.RecorderOptions{
 					Label:    "Palette",
 					Platform: shortcut.PlatformStandard,
-				})
+				}).Key("banner")
 			})
-		}, 480, 260)
-		tt.SetLocale("en")
+		}, testkit.WithSize(480, 260))
+		h.SetLocale("en")
 		state.Start()
-		tt.Frame()
-		tt.Key(candidate.Modifiers, candidate.Key)
+		h.Frame()
+		h.Key(candidate.Modifiers, candidate.Key)
 		if !state.HasConflict() {
 			t.Fatal("missing conflict")
 		}
-		if err := tt.Click("Use anyway"); err != nil {
-			t.Fatal(err)
-		}
-		if state.HasConflict() || !bound.Equal(candidate) || !tt.Focused("Palette: Control + P") {
-			t.Fatalf("Use anyway failed: conflict=%t bound=%v focused=%t", state.HasConflict(), bound, tt.Focused("Palette: Control + P"))
+		h.MustClick("Use anyway")
+		if state.HasConflict() || !bound.Peek().Equal(candidate) || !h.Focused("Palette: Control + P") {
+			t.Fatalf("Use anyway failed: conflict=%t bound=%v focused=%t", state.HasConflict(), bound.Peek(), h.Focused("Palette: Control + P"))
 		}
 	})
 }
@@ -410,54 +404,55 @@ func TestConflictFooterRequiresLiveRecordingOwner(t *testing.T) {
 	for _, retire := range []string{"unmount", "late disable", "hidden", "footer binding"} {
 		t.Run(retire, func(t *testing.T) {
 			original := shortcut.NewChord(ui.Ctrl, ui.KeyK)
-			bound, alternate := original, original
+			bound := ui.NewSignal(original)
+			alternate := ui.NewSignal(original)
 			candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
 			var state shortcut.RecorderState
 			defer state.Close()
-			var retired bool
+			retired := ui.NewSignal(false)
 			changes := 0
 			opts := shortcut.RecorderOptions{
 				HideConflictBanner: true,
+				ReduceMotion:       true,
 				Bindings:           []shortcut.Binding{{ID: "print", Chord: candidate}},
 				OnChange:           func(shortcut.ChangeDetail) { changes++ },
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(600).Children(func() {
-					if !(retired && retire == "unmount") {
-						shortcut.Recorder(c.Key("source"), &bound, &state, opts).
-							Disabled(retired && retire == "late disable").
-							Hidden(retired && retire == "hidden")
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(600)).Children(func() {
+					ui.Show(func() bool { return !(retired.Get() && retire == "unmount") }, func() {
+						shortcut.Recorder(bound, &state, opts).Key("source").
+							Disabled(func() bool { return retired.Get() && retire == "late disable" }).
+							Hidden(func() bool { return retired.Get() && retire == "hidden" })
+					})
+					footerOpts := opts
+					footerOpts.ValueFunc = func() *ui.Signal[shortcut.Chord] {
+						if retired.Get() && retire == "footer binding" {
+							return alternate
+						}
+						return bound
 					}
-					value := &bound
-					if retired && retire == "footer binding" {
-						value = &alternate
-					}
-					shortcut.ConflictBanner(c.Key("footer"), value, &state, opts)
+					shortcut.ConflictBanner(nil, &state, footerOpts).Key("footer")
 				})
-			}, 640, 280)
-			tt.SetLocale("en")
+			}, testkit.WithSize(640, 280))
+			h.SetLocale("en")
 			state.Start()
-			tt.Frame()
-			tt.Key(candidate.Modifiers, candidate.Key)
-			use, ok := tt.AccessByRole(ui.RoleButton, "Use anyway")
-			if !ok {
-				t.Fatal("missing confirmation")
-			}
-			x, y := use.Bounds.X+8, use.Bounds.Y+8
-			tt.Press(x, y)
-			retired = true
+			h.Frame()
+			h.Key(candidate.Modifiers, candidate.Key)
+			use := h.MustAccessByRole(ui.RoleButton, "Use anyway")
+			p := pt(use.Bounds.X+8, use.Bounds.Y+8)
+			h.Press(p, 0)
+			retired.Set(true)
 			if retire == "hidden" || retire == "late disable" {
-				tt.Frame()
-				tt.Frame()
+				h.SettleFrames(2)
 				if state.HasConflict() {
 					t.Fatal("unavailable recorder retained its confirmation")
 				}
 			}
-			tt.Release(x, y)
-			retired = false
-			tt.Frame()
-			if state.HasConflict() || tt.HasText("Use anyway") || changes != 0 || bound != original || alternate != original {
-				t.Fatalf("retired confirmation: pending=%t bound=%v alternate=%v changes=%d", state.HasConflict(), bound, alternate, changes)
+			h.Release(p)
+			retired.Set(false)
+			h.Frame()
+			if state.HasConflict() || h.HasText("Use anyway") || changes != 0 || bound.Peek() != original || alternate.Peek() != original {
+				t.Fatalf("retired confirmation: pending=%t bound=%v alternate=%v changes=%d", state.HasConflict(), bound.Peek(), alternate.Peek(), changes)
 			}
 		})
 	}
@@ -467,30 +462,34 @@ func TestConflictFooterTracksRecorderLookup(t *testing.T) {
 	for _, layout := range []string{"footer before recorder", "independent footer window"} {
 		t.Run(layout, func(t *testing.T) {
 			initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
-			bound, candidate := initial, shortcut.NewChord(ui.Ctrl, ui.KeyP)
-			current := &shortcut.Conflict{ID: "print", Label: "Print"}
+			bound := ui.NewSignal(initial)
+			candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+			current := ui.NewSignal(&shortcut.Conflict{ID: "print", Label: "Print"})
 			var state shortcut.RecorderState
 			defer state.Close()
 			var changes []shortcut.ChangeDetail
-			source := func(c *ui.Context) {
-				shortcut.Recorder(c.Key("recorder"), &bound, &state, shortcut.RecorderOptions{
-					BindingID: "open", HideConflictBanner: true,
-					ConflictFunc: func(shortcut.Chord, string, string) *shortcut.Conflict { return current },
-				})
+			source := func() {
+				shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+					BindingID:          "open",
+					HideConflictBanner: true,
+					ReduceMotion:       true,
+					ConflictFunc:       func(shortcut.Chord, string, string) *shortcut.Conflict { return current.Get() },
+				}).Key("recorder")
 			}
-			footer := func(c *ui.Context) {
-				shortcut.ConflictBanner(c.Key("footer"), &bound, &state, shortcut.RecorderOptions{
-					BindingID: "open", OnChange: func(d shortcut.ChangeDetail) { changes = append(changes, d) },
-				})
+			footer := func() {
+				shortcut.ConflictBanner(bound, &state, shortcut.RecorderOptions{
+					BindingID: "open",
+					OnChange:  func(d shortcut.ChangeDetail) { changes = append(changes, d) },
+				}).Key("footer")
 			}
-			src := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(600).Children(func() {
+			src := testkit.New(t, func() {
+				ui.Column().Style(s.Width(600)).Children(func() {
 					if layout == "footer before recorder" {
-						footer(c)
+						footer()
 					}
-					source(c)
+					source()
 				})
-			}, 640, 280)
+			}, testkit.WithSize(640, 280))
 			src.SetLocale("en")
 			record := func() {
 				state.Start()
@@ -500,31 +499,29 @@ func TestConflictFooterTracksRecorderLookup(t *testing.T) {
 			record()
 			display := src
 			if layout == "independent footer window" {
-				display = ui.NewTester(footer, 640, 280)
+				display = testkit.New(t, footer, testkit.WithSize(640, 280))
 				display.SetLocale("en")
 			}
 			if !display.HasText("Already used by Print") {
 				t.Fatal("original conflict was not shown")
 			}
 			preview := shortcut.Conflict{ID: "preview", Label: "Preview"}
-			current = &preview
+			current.Set(&preview)
 			display.Frame()
 			if !display.HasText("Already used by Preview") || display.HasText("Already used by Print") {
 				t.Fatalf("replacement conflict: %q", display.Texts())
 			}
-			current = nil
+			current.Set(nil)
 			display.Frame()
-			if state.HasConflict() || display.HasText("Use anyway") || bound != initial || len(changes) != 0 {
-				t.Fatalf("removed conflict: pending=%t texts=%q value=%v changes=%+v", state.HasConflict(), display.Texts(), bound, changes)
+			if state.HasConflict() || display.HasText("Use anyway") || bound.Peek() != initial || len(changes) != 0 {
+				t.Fatalf("removed conflict: pending=%t texts=%q value=%v changes=%+v", state.HasConflict(), display.Texts(), bound.Peek(), changes)
 			}
-			current = &preview
+			current.Set(&preview)
 			record()
 			display.Frame()
-			if err := display.Click("Use anyway"); err != nil {
-				t.Fatal(err)
-			}
-			if bound != candidate || len(changes) != 1 || changes[0].Conflict == nil || *changes[0].Conflict != preview {
-				t.Fatalf("footer confirmation: value=%v changes=%+v", bound, changes)
+			display.MustClick("Use anyway")
+			if bound.Peek() != candidate || len(changes) != 1 || changes[0].Conflict == nil || *changes[0].Conflict != preview {
+				t.Fatalf("footer confirmation: value=%v changes=%+v", bound.Peek(), changes)
 			}
 		})
 	}
@@ -534,32 +531,32 @@ func TestUnavailableRecorderRejectsStart(t *testing.T) {
 	for _, mode := range []string{"hidden on mount", "disabled after build", "inactive window"} {
 		t.Run(mode, func(t *testing.T) {
 			var state shortcut.RecorderState
-			var value shortcut.Chord
-			available := false
+			value := ui.NewSignal(shortcut.Chord{})
+			available := ui.NewSignal(false)
 			state.Start()
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Hidden(!available && mode == "hidden on mount").Children(func() {
-					shortcut.Recorder(c, &value, &state, shortcut.RecorderOptions{}).
-						Disabled(!available && mode == "disabled after build")
+			h := testkit.New(t, func() {
+				ui.Column().Hidden(func() bool { return !available.Get() && mode == "hidden on mount" }).Children(func() {
+					shortcut.Recorder(value, &state, shortcut.RecorderOptions{ReduceMotion: true}).
+						Disabled(func() bool { return !available.Get() && mode == "disabled after build" })
 				})
-			}, 480, 160)
+			}, testkit.WithSize(480, 160))
 			if mode == "inactive window" {
-				tt.SetWindowActive(false)
+				h.SetWindowActive(false)
 				state.Start()
 			}
-			tt.Frame()
-			tt.Key(ui.Ctrl, ui.KeyK)
-			if state.Recording() || !value.IsZero() {
-				t.Fatalf("unavailable recorder: recording=%v value=%v", state.Recording(), value)
+			h.Frame()
+			h.Key(ui.Ctrl, ui.KeyK)
+			if state.Recording() || !value.Peek().IsZero() {
+				t.Fatalf("unavailable recorder: recording=%v value=%v", state.Recording(), value.Peek())
 			}
-			available = true
-			tt.SetWindowActive(true)
-			tt.Frame()
+			available.Set(true)
+			h.SetWindowActive(true)
+			h.Frame()
 			state.Start()
-			tt.Frame()
-			tt.Key(ui.Ctrl, ui.KeyK)
-			if state.Recording() || value != shortcut.NewChord(ui.Ctrl, ui.KeyK) {
-				t.Fatalf("fresh capture: recording=%v value=%v", state.Recording(), value)
+			h.Frame()
+			h.Key(ui.Ctrl, ui.KeyK)
+			if state.Recording() || value.Peek() != shortcut.NewChord(ui.Ctrl, ui.KeyK) {
+				t.Fatalf("fresh capture: recording=%v value=%v", state.Recording(), value.Peek())
 			}
 		})
 	}
@@ -567,94 +564,178 @@ func TestUnavailableRecorderRejectsStart(t *testing.T) {
 
 func TestRecorderPulseRestsWhenLateDisabled(t *testing.T) {
 	var state shortcut.RecorderState
-	var bound shortcut.Chord
-	disabled := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{}).Disabled(disabled)
-	}, 480, 160)
+	bound := ui.NewSignal(shortcut.Chord{})
+	disabled := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		shortcut.Recorder(bound, &state, shortcut.RecorderOptions{}).Disabled(disabled)
+	}, testkit.WithSize(480, 160))
 	state.Start()
-	tt.Frame()
-	if !tt.FramePending() {
-		t.Fatal("expected armed pulse")
+	h.Frame()
+	if h.Timers() == 0 {
+		t.Fatal("expected armed pulse timer")
 	}
-	disabled = true
-	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("disabled recorder scheduled a pulse")
+	disabled.Set(true)
+	h.Frame()
+	if h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("disabled recorder scheduled a pulse: anim=%v req=%v timers=%d", h.Animating(), h.FrameRequested(), h.Timers())
 	}
 }
 
 func TestRecorderPulseRestsWhenDotClipped(t *testing.T) {
 	var state shortcut.RecorderState
-	var bound shortcut.Chord
-	width := float32(320)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Width(width).Height(100).Clip().Children(func() {
-			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{}).Width(320)
+	bound := ui.NewSignal(shortcut.Chord{})
+	width := ui.NewSignal[float32](320)
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(width), s.Height(100), s.Overflow(s.Clip)).Children(func() {
+			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{}).Style(s.Width(320))
 		})
-	}, 480, 160)
+	}, testkit.WithSize(480, 160))
 	state.Start()
-	tt.Frame()
-	width = 1
-	tt.Frame()
-	if !state.Recording() || tt.FramePending() {
-		t.Fatalf("clipped dot: recording=%t pending=%t", state.Recording(), tt.FramePending())
+	h.Frame()
+	width.Set(1)
+	h.SettleFrames(2)
+	if !state.Recording() || h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("clipped dot: recording=%t anim=%t req=%t timers=%d", state.Recording(), h.Animating(), h.FrameRequested(), h.Timers())
 	}
 }
 
 func TestRecorderDuplicateMountIsolatesHostValueAndCallback(t *testing.T) {
 	initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
-	bound := initial
+	bound := ui.NewSignal(initial)
 	var state shortcut.RecorderState
 	primaryChanges := 0
 	secondChanges := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Gap(8).Children(func() {
-			c.Key("first-mount")
-			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Gap(8)).Children(func() {
+			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
 				Label: "Primary", Platform: shortcut.PlatformStandard, Clearable: true, ReduceMotion: true,
 				OnChange: func(shortcut.ChangeDetail) { primaryChanges++ },
-			})
-			c.Key("second-mount")
-			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+			}).Key("first-mount")
+			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
 				Label: "Duplicate", Platform: shortcut.PlatformStandard, Clearable: true, ReduceMotion: true,
 				OnChange: func(shortcut.ChangeDetail) { secondChanges++ },
-			})
+			}).Key("second-mount")
 		})
-	}, 480, 240)
-	tt.SetLocale("en")
-	tt.Frame()
+	}, testkit.WithSize(480, 240))
+	h.SetLocale("en")
+	h.Frame()
 
-	// Locate the duplicate mount explicitly (never skip silently), confirm it is
-	// disabled, and verify clicking/pressing a chord does not mutate *Chord or OnChange.
-	dupBtn, ok := tt.AccessByRole(ui.RoleButton, "Duplicate: Control + K")
-	if !ok {
-		t.Fatal("missing duplicate recorder trigger")
-	}
+	dupBtn := h.MustAccessByRole(ui.RoleButton, "Duplicate: Control + K")
 	if !dupBtn.Disabled {
 		t.Fatal("expected duplicate mount trigger to be disabled")
 	}
-	tt.ClickAt(dupBtn.Bounds.X+dupBtn.Bounds.W/2, dupBtn.Bounds.Y+dupBtn.Bounds.H/2)
-	tt.Key(ui.Ctrl, ui.KeyP)
-	tt.Frame()
-	if !bound.Equal(initial) || primaryChanges != 0 || secondChanges != 0 {
-		t.Fatalf("duplicate mount mutated host binding: bound=%v primary=%d second=%d", bound, primaryChanges, secondChanges)
+	h.ClickAt(dupBtn.Bounds.Center())
+	h.Key(ui.Ctrl, ui.KeyP)
+	h.Frame()
+	if !bound.Peek().Equal(initial) || primaryChanges != 0 || secondChanges != 0 {
+		t.Fatalf("duplicate mount mutated host binding: bound=%v primary=%d second=%d", bound.Peek(), primaryChanges, secondChanges)
 	}
 
-	// Operate the primary recorder and confirm primary commits once while duplicate
-	// still fires zero callbacks.
-	primBtn, ok := tt.AccessByRole(ui.RoleButton, "Primary: Control + K")
-	if !ok {
-		t.Fatal("missing primary recorder trigger")
-	}
+	primBtn := h.MustAccessByRole(ui.RoleButton, "Primary: Control + K")
 	if primBtn.Disabled {
 		t.Fatal("expected primary mount trigger to stay enabled")
 	}
-	tt.ClickAt(primBtn.Bounds.X+primBtn.Bounds.W/2, primBtn.Bounds.Y+primBtn.Bounds.H/2)
-	tt.Key(ui.Ctrl, ui.KeyP)
-	tt.Frame()
+	h.ClickAt(primBtn.Bounds.Center())
+	h.Key(ui.Ctrl, ui.KeyP)
+	h.Frame()
 	want := shortcut.NewChord(ui.Ctrl, ui.KeyP)
-	if !bound.Equal(want) || primaryChanges != 1 || secondChanges != 0 {
-		t.Fatalf("primary commit after duplicate attempt: bound=%v (want %v) primary=%d second=%d", bound, want, primaryChanges, secondChanges)
+	if !bound.Peek().Equal(want) || primaryChanges != 1 || secondChanges != 0 {
+		t.Fatalf("primary commit after duplicate attempt: bound=%v (want %v) primary=%d second=%d", bound.Peek(), want, primaryChanges, secondChanges)
+	}
+}
+
+func TestPendingConflictClearedOnWindowDeactivationAndUnrelatedFocusLoss(t *testing.T) {
+	for _, footer := range []bool{false, true} {
+		name := "inline"
+		if footer {
+			name = "standalone"
+		}
+		t.Run(name, func(t *testing.T) {
+			initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+			candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+			bound := ui.NewSignal(initial)
+			var state shortcut.RecorderState
+			t.Cleanup(state.Close)
+			changes := 0
+
+			opts := shortcut.RecorderOptions{
+				BindingID:          "open",
+				Label:              "Open",
+				Platform:           shortcut.PlatformStandard,
+				HideConflictBanner: footer,
+				ReduceMotion:       true,
+				Bindings:           []shortcut.Binding{{ID: "print", Label: "Print", Chord: candidate}},
+				OnChange:           func(shortcut.ChangeDetail) { changes++ },
+			}
+
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(560), s.Gap(8)).Children(func() {
+					shortcut.Recorder(bound, &state, opts).Key("rec")
+					if footer {
+						shortcut.ConflictBanner(bound, &state, opts).Key("footer")
+					}
+					ui.ButtonBase().Key("unrelated").
+						Style(s.Size(140, 32)).
+						Label("Unrelated Control")
+				})
+			}, testkit.WithSize(600, 280))
+			h.SetLocale("en")
+
+			recordPending := func() {
+				state.Start()
+				h.Frame()
+				h.Key(candidate.Modifiers, candidate.Key)
+				h.Frame()
+				if !state.HasConflict() || !h.HasText("Use anyway") {
+					t.Fatalf("expected pending conflict, hasConflict=%t texts=%q", state.HasConflict(), h.Texts())
+				}
+			}
+
+			// 1. Window deactivation clears pending conflict and keeps it cleared on return.
+			recordPending()
+			h.SetWindowActive(false)
+			h.Frame()
+			if state.HasConflict() || h.HasText("Use anyway") || !bound.Peek().Equal(initial) || changes != 0 {
+				t.Fatalf("window deactivation retained pending conflict: has=%t bound=%v changes=%d", state.HasConflict(), bound.Peek(), changes)
+			}
+			h.SetWindowActive(true)
+			h.Frame()
+			if state.HasConflict() || h.HasText("Use anyway") {
+				t.Fatal("pending conflict returned after window reactivation")
+			}
+
+			// 2. Moving focus from recorder trigger to an unrelated control clears pending conflict.
+			recordPending()
+			h.MustClick("Unrelated Control")
+			h.Frame()
+			if state.HasConflict() || h.HasText("Use anyway") || !bound.Peek().Equal(initial) || changes != 0 {
+				t.Fatalf("unrelated focus retained pending conflict: has=%t bound=%v changes=%d", state.HasConflict(), bound.Peek(), changes)
+			}
+
+			// 3. Moving focus into legitimate Keep current / Use anyway preserves pending,
+			// and moving from the banner to an unrelated control clears it.
+			recordPending()
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Use anyway") || !state.HasConflict() {
+				t.Fatalf("focusing Use anyway did not preserve pending: focused=%t has=%t", h.Focused("Use anyway"), state.HasConflict())
+			}
+			h.MustClick("Unrelated Control")
+			h.Frame()
+			if state.HasConflict() || h.HasText("Use anyway") || !bound.Peek().Equal(initial) || changes != 0 {
+				t.Fatalf("leaving banner to unrelated control retained pending: has=%t bound=%v changes=%d", state.HasConflict(), bound.Peek(), changes)
+			}
+
+			// 4. Legitimate confirmation via keyboard focus on Use anyway commits cleanly.
+			recordPending()
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Use anyway") || !state.HasConflict() {
+				t.Fatalf("expected Use anyway focused with pending intact: focused=%t has=%t", h.Focused("Use anyway"), state.HasConflict())
+			}
+			h.Key(0, ui.KeySpace)
+			h.Frame()
+			if state.HasConflict() || !bound.Peek().Equal(candidate) || changes != 1 {
+				t.Fatalf("confirming focused banner failed: has=%t bound=%v changes=%d", state.HasConflict(), bound.Peek(), changes)
+			}
+		})
 	}
 }

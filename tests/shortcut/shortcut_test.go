@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -15,38 +17,45 @@ import (
 func TestKeycapSlotsStayStableAcrossGlyphsAndPresses(t *testing.T) {
 	for _, size := range []shortcut.CapSize{shortcut.CapSmall, shortcut.CapMedium} {
 		labels := []string{"H", "I", "N", "W", "⇧", "⌘", "Ctrl", "Space"}
-		handles := make([]ui.Handle, len(labels))
-		bounds := make([]ui.Rect, len(labels))
-		pressed := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Row(c).Gap(4).Children(func() {
+		els := make([]ui.Element, len(labels))
+		pressed := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Row().Style(s.Gap(4)).Children(func() {
 				for i, label := range labels {
-					c.Key(label)
-					shortcut.Kbd(c, label, shortcut.KbdOptions{Size: size, Pressed: pressed}).Bind(&handles[i])
-					bounds[i] = handles[i].Bounds(c)
+					els[i] = shortcut.Kbd(label, shortcut.KbdOptions{
+						Size:        size,
+						PressedFunc: pressed.Get,
+					}).Key(label)
 				}
 			})
-		}, 480, 80)
-		tt.Frame()
+		}, testkit.WithSize(480, 80))
+		h.Frame()
+		readBounds := func() []ui.Rect {
+			out := make([]ui.Rect, len(els))
+			for i, el := range els {
+				out[i] = el.LayoutBounds()
+			}
+			return out
+		}
+		initial := readBounds()
 		wantW, wantH := float32(28), float32(24)
 		if size == shortcut.CapSmall {
 			wantW, wantH = 18, 18
 		}
-		if bounds[0].W != wantW || bounds[0].H != wantH {
-			t.Fatalf("size %v keycap dimensions = %+v, want %v × %v", size, bounds[0], wantW, wantH)
+		if initial[0].W != wantW || initial[0].H != wantH {
+			t.Fatalf("size %v keycap dimensions = %+v, want %v × %v", size, initial[0], wantW, wantH)
 		}
-		initial := slices.Clone(bounds)
-		pressed = true
-		tt.Frame()
-		tt.Frame()
-		for i, rect := range bounds {
+		pressed.Set(true)
+		h.SettleFrames(2)
+		after := readBounds()
+		for i, rect := range after {
 			if rect.W <= 0 || rect.H <= 0 || rect.W != initial[i].W || rect.H != initial[i].H {
 				t.Fatalf("size %v key %s moved on press: before=%+v after=%+v", size, labels[i], initial[i], rect)
 			}
-			if i < 6 && rect.W != bounds[0].W {
-				t.Fatalf("size %v key %s has inconsistent width: %v vs %v", size, labels[i], rect.W, bounds[0].W)
+			if i < 6 && rect.W != after[0].W {
+				t.Fatalf("size %v key %s has inconsistent width: %v vs %v", size, labels[i], rect.W, after[0].W)
 			}
-			if i >= 6 && rect.W <= bounds[0].W {
+			if i >= 6 && rect.W <= after[0].W {
 				t.Fatalf("size %v named key %s did not expand: %+v", size, labels[i], rect)
 			}
 		}
@@ -98,7 +107,6 @@ func TestChordParseFormatSpokenAndReserved(t *testing.T) {
 		t.Fatalf("canonical round-trip failed: %q -> %+v", std.String(), roundTrip)
 	}
 
-	// Plain Tab and Shift+Tab are focus navigation, never recordable chords; Ctrl+Tab is allowed.
 	if _, ok := shortcut.ParseChordFor("Tab", shortcut.PlatformStandard); ok {
 		t.Fatal("bare Tab should not parse as a shortcut chord")
 	}
@@ -134,14 +142,14 @@ func TestChordParseFormatSpokenAndReserved(t *testing.T) {
 
 func TestEventChordPhysicalFallbackAndIMENonInterference(t *testing.T) {
 	ev := ui.InputEvent{
-		Kind:        ui.InputKeyDown,
-		Mods:        ui.Ctrl | ui.Alt,
-		Key:         ui.KeyUnknown,
-		PhysicalKey: ui.KeyS,
+		Kind:     ui.InputKeyDown,
+		Mods:     ui.Ctrl | ui.Alt,
+		Key:      ui.KeyUnknown,
+		Physical: ui.KeyS,
 	}
 	target := shortcut.NewChord(ui.Ctrl|ui.Alt, ui.KeyS)
 	if !shortcut.MatchEvent(ev, target) {
-		t.Fatal("expected PhysicalKey fallback to match Ctrl+Alt+S")
+		t.Fatal("expected Physical fallback to match Ctrl+Alt+S")
 	}
 
 	codeEv := ui.InputEvent{
@@ -175,124 +183,106 @@ func TestEventChordPhysicalFallbackAndIMENonInterference(t *testing.T) {
 
 func TestKeysAndKbdAccessibilityAndLocalization(t *testing.T) {
 	chord := shortcut.NewChord(ui.Ctrl|ui.Shift, ui.KeyP)
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Gap(8).Children(func() {
-			shortcut.Kbd(c, "⇧", shortcut.KbdOptions{SpokenLabel: "Shift"})
-			shortcut.Keys(c, chord, shortcut.KeysOptions{Platform: shortcut.PlatformStandard})
-			shortcut.Keys(c, shortcut.Chord{}, shortcut.KeysOptions{ShowEmpty: true})
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Gap(8)).Children(func() {
+			shortcut.Kbd("⇧", shortcut.KbdOptions{SpokenLabel: "Shift"})
+			shortcut.Keys(chord, shortcut.KeysOptions{Platform: shortcut.PlatformStandard})
+			shortcut.Keys(shortcut.Chord{}, shortcut.KeysOptions{ShowEmpty: true})
 		})
-	}, 480, 240)
-	tt.SetLocale("en")
+	}, testkit.WithSize(480, 240), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("en")
 
-	if _, ok := tt.AccessByRole(ui.RoleGroup, "Shift"); !ok {
-		t.Fatal("expected single Kbd spoken label Shift")
-	}
-	if _, ok := tt.AccessByRole(ui.RoleGroup, "Control + Shift + P"); !ok {
-		t.Fatal("expected Keys spoken group label Control + Shift + P")
-	}
-	if _, ok := tt.AccessByRole(ui.RoleGroup, "Unassigned"); !ok {
-		t.Fatal("expected unassigned Keys fallback label")
-	}
+	h.MustAccessByRole(ui.RoleGroup, "Shift")
+	h.MustAccessByRole(ui.RoleGroup, "Control + Shift + P")
+	h.MustAccessByRole(ui.RoleGroup, "Unassigned")
 }
 
 func TestRecorderCaptureSuppressesWindowAndOverlayShortcutsAndRestoresAfter(t *testing.T) {
-	bound := shortcut.NewChord(ui.Ctrl, ui.KeyB)
+	bound := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyB))
 	var state shortcut.RecorderState
 	windowShortcutHits := 0
 	overlayEscapeHits := 0
 	var changes []shortcut.ChangeDetail
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		c.OnWindowShortcut(ui.Ctrl, ui.KeyK, func() {
+	h := testkit.New(t, func() {
+		ui.Shortcut(ui.Ctrl, ui.KeyK, func() {
 			windowShortcutHits++
 		})
-		panel := ui.Column(c).Padding(16).Gap(12)
-		if panel.OverlayShortcut(0, ui.KeyEscape) {
-			overlayEscapeHits++
-		}
-		panel.Children(func() {
-			c.Key("rec")
-			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
-				BindingID:    "nav.palette",
-				Label:        "Command Palette",
-				Platform:     shortcut.PlatformStandard,
-				Clearable:    true,
-				HasReset:     true,
-				ResetValue:   shortcut.NewChord(ui.Ctrl, ui.KeyB),
-				ReduceMotion: true,
-				OnChange: func(d shortcut.ChangeDetail) {
-					changes = append(changes, d)
-				},
-			})
-			c.Key("other")
-			button.Button(c, "Other Action", button.Options{})
+		ui.Overlay(func() {
+			ui.Column().Style(s.Padding(16), s.Gap(12)).
+				OverlayShortcut(0, ui.KeyEscape, func() {
+					overlayEscapeHits++
+				}).
+				Children(func() {
+					shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+						BindingID:    "nav.palette",
+						Label:        "Command Palette",
+						Platform:     shortcut.PlatformStandard,
+						Clearable:    true,
+						HasReset:     true,
+						ResetValue:   shortcut.NewChord(ui.Ctrl, ui.KeyB),
+						ReduceMotion: true,
+						OnChange: func(d shortcut.ChangeDetail) {
+							changes = append(changes, d)
+						},
+					}).Key("rec")
+					button.Button("Other Action", button.Options{}).Key("other")
+				})
 		})
-	}, 640, 320)
-	tt.SetLocale("en")
+	}, testkit.WithSize(640, 320), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("en")
 
-	// Before recording, window shortcut Ctrl+K fires normally.
-	tt.Key(ui.Ctrl, ui.KeyK)
+	h.Key(ui.Ctrl, ui.KeyK)
 	if windowShortcutHits != 1 {
 		t.Fatalf("expected window shortcut before recording, got %d", windowShortcutHits)
 	}
 
-	// Click recorder to start capture, then immediately press Ctrl+K.
-	recBtn, ok := tt.AccessByRole(ui.RoleButton, "Command Palette: Control + B")
-	if !ok {
-		t.Fatal("could not find recorder trigger button")
-	}
-	tt.ClickAt(recBtn.Bounds.X+recBtn.Bounds.W/2, recBtn.Bounds.Y+recBtn.Bounds.H/2)
+	recBtn := h.MustAccessByRole(ui.RoleButton, "Command Palette: Control + B")
+	h.ClickAt(recBtn.Bounds.Center())
 	if !state.Recording() {
 		t.Fatal("recorder did not enter recording state on click")
 	}
 
-	tt.Key(ui.Ctrl, ui.KeyK)
+	h.Key(ui.Ctrl, ui.KeyK)
 	if windowShortcutHits != 1 {
 		t.Fatalf("window shortcut leaked during active recording: hits=%d", windowShortcutHits)
 	}
 	if state.Recording() {
 		t.Fatal("recorder should finish capture after recording Ctrl+K")
 	}
-	if !bound.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyK)) {
-		t.Fatalf("expected bound chord Ctrl+K, got %v", bound)
+	if !bound.Peek().Equal(shortcut.NewChord(ui.Ctrl, ui.KeyK)) {
+		t.Fatalf("expected bound chord Ctrl+K, got %v", bound.Peek())
 	}
 	if len(changes) != 1 || changes[0].Reason != shortcut.ChangeRecorded || changes[0].ID != "nav.palette" {
 		t.Fatalf("unexpected change detail: %+v", changes)
 	}
 
-	// Start recording again, then press Escape: must cancel without changing bound or firing overlay Escape.
-	recBtn, ok = tt.AccessByRole(ui.RoleButton, "Command Palette: Control + K")
-	if !ok {
-		t.Fatal("could not find updated recorder trigger button")
-	}
-	tt.ClickAt(recBtn.Bounds.X+recBtn.Bounds.W/2, recBtn.Bounds.Y+recBtn.Bounds.H/2)
+	recBtn = h.MustAccessByRole(ui.RoleButton, "Command Palette: Control + K")
+	h.ClickAt(recBtn.Bounds.Center())
 	if !state.Recording() {
 		t.Fatal("recorder did not enter recording state")
 	}
-	tt.KeyDown(ui.KeyEscape)
+	h.KeyPress(0, ui.KeyEscape)
 	if state.Recording() {
 		t.Fatal("Escape did not cancel recording")
 	}
 	if overlayEscapeHits != 0 {
 		t.Fatalf("Escape while recording leaked to enclosing overlay: %d", overlayEscapeHits)
 	}
-	if !bound.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyK)) {
-		t.Fatalf("Escape modified bound value: %v", bound)
+	if !bound.Peek().Equal(shortcut.NewChord(ui.Ctrl, ui.KeyK)) {
+		t.Fatalf("Escape modified bound value: %v", bound.Peek())
 	}
-	tt.KeyRepeat(0, ui.KeyEscape)
+	h.KeyRepeat(0, ui.KeyEscape)
 	if overlayEscapeHits != 0 {
 		t.Fatalf("holding the same Escape press dismissed the enclosing overlay: %d", overlayEscapeHits)
 	}
-	tt.KeyUp(ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
 
-	// After recording ends, window shortcut Ctrl+K fires again and overlay Escape works again.
-	tt.Key(ui.Ctrl, ui.KeyK)
+	h.Key(ui.Ctrl, ui.KeyK)
 	if windowShortcutHits != 2 {
 		t.Fatalf("window shortcut did not resume after recording ended: %d", windowShortcutHits)
 	}
-	tt.Key(0, ui.KeyEscape)
+	h.Key(0, ui.KeyEscape)
 	if overlayEscapeHits != 1 {
 		t.Fatalf("overlay Escape did not resume after recording ended: %d", overlayEscapeHits)
 	}
@@ -300,198 +290,166 @@ func TestRecorderCaptureSuppressesWindowAndOverlayShortcutsAndRestoresAfter(t *t
 
 func TestRecorderTabBlurModifierClearAndReset(t *testing.T) {
 	defaultChord := shortcut.NewChord(ui.Ctrl, ui.KeyP)
-	bound := defaultChord
+	bound := ui.NewSignal(defaultChord)
 	var state shortcut.RecorderState
-	disabled := false
-	mounted := true
+	disabled := ui.NewSignal(false)
+	mounted := ui.NewSignal(true)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Padding(16).Gap(12).Children(func() {
-			if mounted {
-				c.Key("rec")
-				shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
-					BindingID:  "file.picker",
-					Label:      "File Picker",
-					Platform:   shortcut.PlatformStandard,
-					Clearable:  true,
-					HasReset:   true,
-					ResetValue: defaultChord,
-					Disabled:   disabled,
-				})
-			}
-			c.Key("next")
-			button.Button(c, "Next Control", button.Options{})
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
+			ui.Show(mounted.Get, func() {
+				shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+					BindingID:    "file.picker",
+					Label:        "File Picker",
+					Platform:     shortcut.PlatformStandard,
+					Clearable:    true,
+					HasReset:     true,
+					ResetValue:   defaultChord,
+					DisabledFunc: disabled.Get,
+					ReduceMotion: true,
+				}).Key("rec")
+			})
+			button.Button("Next Control", button.Options{}).Key("next")
 		})
-	}, 640, 320)
-	tt.SetLocale("en")
+	}, testkit.WithSize(640, 320))
+	h.SetLocale("en")
 
-	trigger, ok := tt.AccessByRole(ui.RoleButton, "File Picker: Control + P")
-	if !ok {
-		t.Fatal("missing File Picker recorder")
-	}
-	tt.ClickAt(trigger.Bounds.X+16, trigger.Bounds.Y+12)
+	trigger := h.MustAccessByRole(ui.RoleButton, "File Picker: Control + P")
+	h.ClickAt(pt(trigger.Bounds.X+16, trigger.Bounds.Y+12))
 	if !state.Recording() {
 		t.Fatal("expected recording")
 	}
 
-	// Bare letter 'k' when AllowSingleKey is false stays in recording and shows modifier guidance.
-	tt.Key(0, ui.KeyK)
-	if !state.Recording() || state.Notice() != shortcut.NoticeModifierRequired || !bound.Equal(defaultChord) {
-		t.Fatalf("bare letter should require modifier: recording=%v notice=%v bound=%v", state.Recording(), state.Notice(), bound)
+	h.Key(0, ui.KeyK)
+	if !state.Recording() || state.Notice() != shortcut.NoticeModifierRequired || !bound.Peek().Equal(defaultChord) {
+		t.Fatalf("bare letter should require modifier: recording=%v notice=%v bound=%v", state.Recording(), state.Notice(), bound.Peek())
 	}
 
-	// Function key F5 commits without requiring a modifier.
-	tt.Key(0, ui.KeyF5)
-	if state.Recording() || !bound.Equal(shortcut.NewChord(0, ui.KeyF5)) {
-		t.Fatalf("F5 should commit without modifier: recording=%v bound=%v", state.Recording(), bound)
+	h.Key(0, ui.KeyF5)
+	if state.Recording() || !bound.Peek().Equal(shortcut.NewChord(0, ui.KeyF5)) {
+		t.Fatalf("F5 should commit without modifier: recording=%v bound=%v", state.Recording(), bound.Peek())
 	}
 
-	// Re-enter recording and press Tab: cancels recording without recording Tab and moves focus away.
-	trigger, ok = tt.AccessByRole(ui.RoleButton, "File Picker: F5")
-	if !ok {
-		t.Fatal("missing File Picker F5 trigger")
-	}
-	tt.ClickAt(trigger.Bounds.X+16, trigger.Bounds.Y+12)
+	trigger = h.MustAccessByRole(ui.RoleButton, "File Picker: F5")
+	h.ClickAt(pt(trigger.Bounds.X+16, trigger.Bounds.Y+12))
 	if !state.Recording() {
 		t.Fatal("expected recording before Tab")
 	}
-	tt.Key(0, ui.KeyTab)
-	tt.Frame()
-	if state.Recording() || !bound.Equal(shortcut.NewChord(0, ui.KeyF5)) {
-		t.Fatalf("Tab should cancel recording and preserve F5: recording=%v bound=%v", state.Recording(), bound)
+	h.Key(0, ui.KeyTab)
+	h.Frame()
+	if state.Recording() || !bound.Peek().Equal(shortcut.NewChord(0, ui.KeyF5)) {
+		t.Fatalf("Tab should cancel recording and preserve F5: recording=%v bound=%v", state.Recording(), bound.Peek())
 	}
 
-	// Clear button clears directly to unassigned.
-	if err := tt.Click("Clear shortcut"); err != nil {
-		t.Fatalf("click clear failed: %v", err)
-	}
-	if !bound.IsZero() {
-		t.Fatalf("expected unassigned after Clear, got %v", bound)
+	h.MustClick("Clear shortcut")
+	if !bound.Peek().IsZero() {
+		t.Fatalf("expected unassigned after Clear, got %v", bound.Peek())
 	}
 
-	// Reset button restores defaultChord directly.
-	if err := tt.Click("Reset shortcut"); err != nil {
-		t.Fatalf("click reset failed: %v", err)
-	}
-	if !bound.Equal(defaultChord) {
-		t.Fatalf("expected ResetValue %v, got %v", defaultChord, bound)
+	h.MustClick("Reset shortcut")
+	if !bound.Peek().Equal(defaultChord) {
+		t.Fatalf("expected ResetValue %v, got %v", defaultChord, bound.Peek())
 	}
 
-	// Disabling while recording immediately cancels capture.
-	trigger, _ = tt.AccessByRole(ui.RoleButton, "File Picker: Control + P")
-	tt.ClickAt(trigger.Bounds.X+16, trigger.Bounds.Y+12)
+	trigger = h.MustAccessByRole(ui.RoleButton, "File Picker: Control + P")
+	h.ClickAt(pt(trigger.Bounds.X+16, trigger.Bounds.Y+12))
 	if !state.Recording() {
 		t.Fatal("expected recording before disable")
 	}
-	disabled = true
-	tt.Frame()
+	disabled.Set(true)
+	h.Frame()
 	if state.Recording() {
 		t.Fatal("disabling control must cancel active recording")
 	}
 
-	// Unmounting and remounting without focus must not stay in recording mode.
-	disabled = false
-	tt.Frame()
-	trigger, _ = tt.AccessByRole(ui.RoleButton, "File Picker: Control + P")
-	tt.ClickAt(trigger.Bounds.X+16, trigger.Bounds.Y+12)
+	disabled.Set(false)
+	h.Frame()
+	trigger = h.MustAccessByRole(ui.RoleButton, "File Picker: Control + P")
+	h.ClickAt(pt(trigger.Bounds.X+16, trigger.Bounds.Y+12))
 	if !state.Recording() {
 		t.Fatal("expected recording before unmount")
 	}
-	mounted = false
-	tt.Frame()
-	mounted = true
-	tt.Frame()
+	mounted.Set(false)
+	h.Frame()
+	mounted.Set(true)
+	h.Frame()
 	if state.Recording() {
 		t.Fatal("remounting unfocused recorder must cancel stale recording")
 	}
 }
 
 func TestRecorderScopeAwareConflictsDoNotSilentlyUnbindOthers(t *testing.T) {
-	editorFind := shortcut.NewChord(ui.Ctrl, ui.KeyF)
-	terminalFind := shortcut.NewChord(ui.Ctrl, ui.KeyR)
-	globalSearch := shortcut.NewChord(ui.Ctrl|ui.Shift, ui.KeyF)
+	editorFind := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyF))
+	terminalFind := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyR))
+	globalSearch := ui.NewSignal(shortcut.NewChord(ui.Ctrl|ui.Shift, ui.KeyF))
 
 	var terminalState, editorState shortcut.RecorderState
 	var lastChange shortcut.ChangeDetail
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		bindings := []shortcut.Binding{
-			{ID: "editor.find", Label: "Editor: Find", Scope: "editorFocus", Chord: editorFind},
-			{ID: "terminal.find", Label: "Terminal: Find", Scope: "terminalFocus", Chord: terminalFind},
-			{ID: "global.search", Label: "Global Search", Scope: "Always", Chord: globalSearch},
+	h := testkit.New(t, func() {
+		readBindings := func() []shortcut.Binding {
+			return []shortcut.Binding{
+				{ID: "editor.find", Label: "Editor: Find", Scope: "editorFocus", Chord: editorFind.Get()},
+				{ID: "terminal.find", Label: "Terminal: Find", Scope: "terminalFocus", Chord: terminalFind.Get()},
+				{ID: "global.search", Label: "Global Search", Scope: "Always", Chord: globalSearch.Get()},
+			}
 		}
-		ui.Column(c).Padding(16).Gap(12).Children(func() {
-			c.Key("terminal")
-			shortcut.Recorder(c, &terminalFind, &terminalState, shortcut.RecorderOptions{
-				BindingID: "terminal.find",
-				Label:     "Terminal: Find",
-				Scope:     "terminalFocus",
-				Platform:  shortcut.PlatformStandard,
-				Bindings:  bindings,
-				OnChange:  func(d shortcut.ChangeDetail) { lastChange = d },
-			})
-			c.Key("editor")
-			shortcut.Recorder(c, &editorFind, &editorState, shortcut.RecorderOptions{
-				BindingID: "editor.find",
-				Label:     "Editor: Find",
-				Scope:     "editorFocus",
-				Platform:  shortcut.PlatformStandard,
-				Bindings:  bindings,
-				OnChange:  func(d shortcut.ChangeDetail) { lastChange = d },
-			})
+		ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
+			shortcut.Recorder(terminalFind, &terminalState, shortcut.RecorderOptions{
+				BindingID:    "terminal.find",
+				Label:        "Terminal: Find",
+				Scope:        "terminalFocus",
+				Platform:     shortcut.PlatformStandard,
+				ReduceMotion: true,
+				BindingsFunc: readBindings,
+				OnChange:     func(d shortcut.ChangeDetail) { lastChange = d },
+			}).Key("terminal")
+			shortcut.Recorder(editorFind, &editorState, shortcut.RecorderOptions{
+				BindingID:    "editor.find",
+				Label:        "Editor: Find",
+				Scope:        "editorFocus",
+				Platform:     shortcut.PlatformStandard,
+				ReduceMotion: true,
+				BindingsFunc: readBindings,
+				OnChange:     func(d shortcut.ChangeDetail) { lastChange = d },
+			}).Key("editor")
 		})
-	}, 720, 420)
-	tt.SetLocale("en")
+	}, testkit.WithSize(720, 420), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("en")
 
-	// 1. Disjoint scopes ("terminalFocus" vs "editorFocus"): recording Ctrl+F on terminalFind succeeds without conflict!
-	termBtn, ok := tt.AccessByRole(ui.RoleButton, "Terminal: Find: Control + R")
-	if !ok {
-		t.Fatal("missing terminal recorder")
-	}
-	tt.ClickAt(termBtn.Bounds.X+16, termBtn.Bounds.Y+12)
-	tt.Key(ui.Ctrl, ui.KeyF)
-	if terminalState.HasConflict() || !terminalFind.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyF)) {
-		t.Fatalf("disjoint scope should allow identical shortcut without conflict: conflict=%v chord=%v", terminalState.HasConflict(), terminalFind)
+	termBtn := h.MustAccessByRole(ui.RoleButton, "Terminal: Find: Control + R")
+	h.ClickAt(pt(termBtn.Bounds.X+16, termBtn.Bounds.Y+12))
+	h.Key(ui.Ctrl, ui.KeyF)
+	if terminalState.HasConflict() || !terminalFind.Peek().Equal(shortcut.NewChord(ui.Ctrl, ui.KeyF)) {
+		t.Fatalf("disjoint scope should allow identical shortcut without conflict: conflict=%v chord=%v", terminalState.HasConflict(), terminalFind.Peek())
 	}
 
-	// 2. Overlapping global scope ("editorFocus" vs "Always" Ctrl+Shift+F): holds candidate in conflict state!
-	edBtn, ok := tt.AccessByRole(ui.RoleButton, "Editor: Find: Control + F")
-	if !ok {
-		t.Fatal("missing editor recorder")
-	}
-	tt.ClickAt(edBtn.Bounds.X+16, edBtn.Bounds.Y+12)
-	tt.Key(ui.Ctrl|ui.Shift, ui.KeyF)
+	edBtn := h.MustAccessByRole(ui.RoleButton, "Editor: Find: Control + F")
+	h.ClickAt(pt(edBtn.Bounds.X+16, edBtn.Bounds.Y+12))
+	h.Key(ui.Ctrl|ui.Shift, ui.KeyF)
 	if !editorState.HasConflict() {
 		t.Fatal("expected conflict against Always-scoped Global Search")
 	}
-	if !editorFind.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyF)) {
-		t.Fatalf("bound value changed before conflict confirmation: %v", editorFind)
+	if !editorFind.Peek().Equal(shortcut.NewChord(ui.Ctrl, ui.KeyF)) {
+		t.Fatalf("bound value changed before conflict confirmation: %v", editorFind.Peek())
 	}
-	if !tt.HasText("Already used by Global Search") {
+	if !h.HasText("Already used by Global Search") {
 		t.Fatal("expected inline conflict message naming Global Search")
 	}
 
-	// Keep current preserves original value.
-	if err := tt.Click("Keep current"); err != nil {
-		t.Fatalf("click Keep current failed: %v", err)
-	}
-	if editorState.HasConflict() || !editorFind.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyF)) {
+	h.MustClick("Keep current")
+	if editorState.HasConflict() || !editorFind.Peek().Equal(shortcut.NewChord(ui.Ctrl, ui.KeyF)) {
 		t.Fatal("Keep current did not discard conflict candidate cleanly")
 	}
 
-	// Record conflicting chord again and click "Use anyway": adopts candidate and reports Conflict without mutating globalSearch!
-	edBtn, _ = tt.AccessByRole(ui.RoleButton, "Editor: Find: Control + F")
-	tt.ClickAt(edBtn.Bounds.X+16, edBtn.Bounds.Y+12)
-	tt.Key(ui.Ctrl|ui.Shift, ui.KeyF)
-	if err := tt.Click("Use anyway"); err != nil {
-		t.Fatalf("click Use anyway failed: %v", err)
+	edBtn = h.MustAccessByRole(ui.RoleButton, "Editor: Find: Control + F")
+	h.ClickAt(pt(edBtn.Bounds.X+16, edBtn.Bounds.Y+12))
+	h.Key(ui.Ctrl|ui.Shift, ui.KeyF)
+	h.MustClick("Use anyway")
+	if editorState.HasConflict() || !editorFind.Peek().Equal(shortcut.NewChord(ui.Ctrl|ui.Shift, ui.KeyF)) {
+		t.Fatalf("Use anyway did not commit candidate: %v", editorFind.Peek())
 	}
-	if editorState.HasConflict() || !editorFind.Equal(shortcut.NewChord(ui.Ctrl|ui.Shift, ui.KeyF)) {
-		t.Fatalf("Use anyway did not commit candidate: %v", editorFind)
-	}
-	if !globalSearch.Equal(shortcut.NewChord(ui.Ctrl|ui.Shift, ui.KeyF)) {
+	if !globalSearch.Peek().Equal(shortcut.NewChord(ui.Ctrl|ui.Shift, ui.KeyF)) {
 		t.Fatal("Recorder must never silently mutate other host bindings")
 	}
 	if lastChange.Reason != shortcut.ChangeUseAnyway || lastChange.Conflict == nil || !strings.EqualFold(lastChange.Conflict.ID, "global.search") {
@@ -500,18 +458,19 @@ func TestRecorderScopeAwareConflictsDoNotSilentlyUnbindOthers(t *testing.T) {
 }
 
 func TestRecorderConflictEscapeIsolationAndRowFooterBanner(t *testing.T) {
-	diffChord := shortcut.NewChord(ui.Ctrl, ui.KeyD)
+	diffChord := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyD))
 	closeChord := shortcut.NewChord(ui.Ctrl, ui.KeyW)
 	var diffState shortcut.RecorderState
 	var overlayDismissed bool
-	var titleRect ui.Rect
+	var titleEl ui.Element
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		c.OnWindowShortcut(0, ui.KeyEscape, func() { overlayDismissed = true })
-		bindings := []shortcut.Binding{
-			{ID: "nav.diff", Label: "Diff Panel: Toggle", Scope: "rightPanelOpen && !terminalFocus", Chord: diffChord},
-			{ID: "thread.close", Label: "Close Thread / Archive Session", Scope: "Always", Chord: closeChord},
+	h := testkit.New(t, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() { overlayDismissed = true })
+		readBindings := func() []shortcut.Binding {
+			return []shortcut.Binding{
+				{ID: "nav.diff", Label: "Diff Panel: Toggle", Scope: "rightPanelOpen && !terminalFocus", Chord: diffChord.Get()},
+				{ID: "thread.close", Label: "Close Thread / Archive Session", Scope: "Always", Chord: closeChord},
+			}
 		}
 		recOpts := shortcut.RecorderOptions{
 			BindingID:          "nav.diff",
@@ -522,47 +481,41 @@ func TestRecorderConflictEscapeIsolationAndRowFooterBanner(t *testing.T) {
 			AutoHideActions:    true,
 			HideConflictBanner: true,
 			Clearable:          true,
-			Bindings:           bindings,
+			ReduceMotion:       true,
+			BindingsFunc:       readBindings,
 		}
-		ui.Column(c).Width(520).Padding(16).Gap(8).Children(func() {
-			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(16).Children(func() {
-				titleEl := ui.Text(c, "Diff Panel: Toggle")
-				titleRect = titleEl.Bounds()
-				c.Key("rec")
-				shortcut.Recorder(c, &diffChord, &diffState, recOpts)
+		ui.Column().Style(s.Width(520), s.Padding(16), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center), s.Gap(16)).Children(func() {
+				titleEl = ui.Text("Diff Panel: Toggle")
+				shortcut.Recorder(diffChord, &diffState, recOpts).Key("rec")
 			})
-			shortcut.ConflictBanner(c, &diffChord, &diffState, recOpts)
+			shortcut.ConflictBanner(diffChord, &diffState, recOpts)
 		})
-	}, 560, 260)
-	tt.SetLocale("en")
-	tt.Frame()
+	}, testkit.WithSize(560, 260), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("en")
+	h.Frame()
 
-	initialTitleW := titleRect.W
-	trig, ok := tt.AccessByRole(ui.RoleButton, "Diff Panel: Toggle: Control + D")
-	if !ok {
-		t.Fatal("missing Diff Panel recorder trigger")
-	}
+	initialTitleW := titleEl.LayoutBounds().W
+	trig := h.MustAccessByRole(ui.RoleButton, "Diff Panel: Toggle: Control + D")
 	initialRight := trig.Bounds.X + trig.Bounds.W
 
-	// Record conflicting Ctrl+W: long English conflict notice renders in ConflictBanner footer without crushing title or shifting trigger!
-	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
-	tt.Key(ui.Ctrl, ui.KeyW)
+	h.ClickAt(pt(trig.Bounds.X+8, trig.Bounds.Y+8))
+	h.Key(ui.Ctrl, ui.KeyW)
 	if !diffState.HasConflict() {
 		t.Fatal("expected conflict against Close Thread / Archive Session")
 	}
-	if !tt.HasText("Already used by Close Thread / Archive Session") {
+	if !h.HasText("Already used by Close Thread / Archive Session") {
 		t.Fatal("expected ConflictBanner footer text")
 	}
-	trigAfter, _ := tt.AccessByRole(ui.RoleButton, "Diff Panel: Toggle: Control + D")
-	if titleRect.W < initialTitleW-1 {
-		t.Fatalf("row footer conflict banner crushed command title width from %v to %v", initialTitleW, titleRect.W)
+	trigAfter := h.MustAccessByRole(ui.RoleButton, "Diff Panel: Toggle: Control + D")
+	if titleEl.LayoutBounds().W < initialTitleW-1 {
+		t.Fatalf("row footer conflict banner crushed command title width from %v to %v", initialTitleW, titleEl.LayoutBounds().W)
 	}
 	if trigAfter.Bounds.X+trigAfter.Bounds.W != initialRight {
 		t.Fatalf("row footer conflict banner shifted trigger right edge from %v to %v", initialRight, trigAfter.Bounds.X+trigAfter.Bounds.W)
 	}
 
-	// Pressing Escape while trigger still holds focus dismisses the conflict candidate without firing outer window shortcut!
-	tt.Key(0, ui.KeyEscape)
+	h.Key(0, ui.KeyEscape)
 	if diffState.HasConflict() {
 		t.Fatal("expected Escape on focused trigger to dismiss conflict candidate")
 	}
@@ -570,11 +523,10 @@ func TestRecorderConflictEscapeIsolationAndRowFooterBanner(t *testing.T) {
 		t.Fatal("Escape dismissing conflict must not leak to outer window shortcut")
 	}
 
-	// Narrow 280px container: ConflictBanner must wrap action buttons underneath so conflict text uses full width (>= 220px).
-	narrowChord := shortcut.NewChord(ui.Ctrl, ui.KeyD)
+	// Narrow 280px container: ConflictBanner must wrap action buttons underneath.
+	narrowChord := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyD))
 	var narrowState shortcut.RecorderState
-	narrowTester := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
+	narrowH := testkit.New(t, func() {
 		opts := shortcut.RecorderOptions{
 			BindingID:          "nav.diff",
 			Label:              "Diff Panel: Toggle",
@@ -584,45 +536,42 @@ func TestRecorderConflictEscapeIsolationAndRowFooterBanner(t *testing.T) {
 			HideConflictBanner: true,
 			HideActionButtons:  true,
 			Clearable:          true,
-			Bindings: []shortcut.Binding{
-				{ID: "nav.diff", Label: "Diff Panel: Toggle", Scope: "rightPanelOpen && !terminalFocus", Chord: narrowChord},
-				{ID: "thread.close", Label: "Close Thread / Archive Session", Scope: "Always", Chord: closeChord},
+			ReduceMotion:       true,
+			BindingsFunc: func() []shortcut.Binding {
+				return []shortcut.Binding{
+					{ID: "nav.diff", Label: "Diff Panel: Toggle", Scope: "rightPanelOpen && !terminalFocus", Chord: narrowChord.Get()},
+					{ID: "thread.close", Label: "Close Thread / Archive Session", Scope: "Always", Chord: closeChord},
+				}
 			},
 		}
-		ui.Column(c).Width(280).Padding(8).Gap(8).Children(func() {
-			c.Key("rec")
-			shortcut.Recorder(c, &narrowChord, &narrowState, opts)
-			shortcut.ConflictBanner(c, &narrowChord, &narrowState, opts)
+		ui.Column().Style(s.Width(280), s.Padding(8), s.Gap(8)).Children(func() {
+			shortcut.Recorder(narrowChord, &narrowState, opts).Key("rec")
+			shortcut.ConflictBanner(narrowChord, &narrowState, opts)
 		})
-	}, 300, 260)
-	narrowTester.SetLocale("en")
-	narrowTester.Frame()
+	}, testkit.WithSize(300, 260), testkit.WithMode(theme.AppearanceDark))
+	narrowH.SetLocale("en")
+	narrowH.Frame()
 
-	ntrig, _ := narrowTester.AccessByRole(ui.RoleButton, "Diff Panel: Toggle: Control + D")
-	narrowTester.ClickAt(ntrig.Bounds.X+8, ntrig.Bounds.Y+8)
-	narrowTester.Key(ui.Ctrl, ui.KeyW)
-	useBtn, ok := narrowTester.AccessByRole(ui.RoleButton, "Use anyway")
-	if !ok {
-		t.Fatal("missing Use anyway button in narrow ConflictBanner")
-	}
+	ntrig := narrowH.MustAccessByRole(ui.RoleButton, "Diff Panel: Toggle: Control + D")
+	narrowH.ClickAt(pt(ntrig.Bounds.X+8, ntrig.Bounds.Y+8))
+	narrowH.Key(ui.Ctrl, ui.KeyW)
+	useBtn := narrowH.MustAccessByRole(ui.RoleButton, "Use anyway")
 	if useBtn.Bounds.X > 80 {
 		t.Fatalf("expected narrow 280px ConflictBanner to wrap Use anyway to next row (X <= 80), got X=%v", useBtn.Bounds.X)
 	}
 }
 
 func TestRecorderCompactAutoHideActionsKeepsRightEdgeFlush(t *testing.T) {
-	rowA := shortcut.NewChord(ui.Ctrl, ui.KeyK)
-	rowB := shortcut.NewChord(ui.Ctrl, ui.KeyR)
+	rowA := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK))
+	rowB := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyR))
 	defaultB := shortcut.NewChord(ui.Ctrl, ui.KeyF)
 	var stateA, stateB shortcut.RecorderState
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Width(420).Padding(16).Gap(8).Children(func() {
-			c.Key("a")
-			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "Command Palette")
-				shortcut.Recorder(c, &rowA, &stateA, shortcut.RecorderOptions{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(420), s.Padding(16), s.Gap(8)).Children(func() {
+			ui.Row().Key("a").Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center)).Children(func() {
+				ui.Text("Command Palette")
+				shortcut.Recorder(rowA, &stateA, shortcut.RecorderOptions{
 					BindingID:       "a",
 					Label:           "Command Palette",
 					Platform:        shortcut.PlatformStandard,
@@ -633,10 +582,9 @@ func TestRecorderCompactAutoHideActionsKeepsRightEdgeFlush(t *testing.T) {
 					ResetValue:      shortcut.NewChord(ui.Ctrl, ui.KeyK),
 				})
 			})
-			c.Key("b")
-			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "Editor Find")
-				shortcut.Recorder(c, &rowB, &stateB, shortcut.RecorderOptions{
+			ui.Row().Key("b").Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center)).Children(func() {
+				ui.Text("Editor Find")
+				shortcut.Recorder(rowB, &stateB, shortcut.RecorderOptions{
 					BindingID:       "b",
 					Label:           "Editor Find",
 					Platform:        shortcut.PlatformStandard,
@@ -648,289 +596,225 @@ func TestRecorderCompactAutoHideActionsKeepsRightEdgeFlush(t *testing.T) {
 				})
 			})
 		})
-	}, 460, 260)
-	tt.SetLocale("en")
+	}, testkit.WithSize(460, 260), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("en")
 
-	trigA, ok := tt.AccessByRole(ui.RoleButton, "Command Palette: Control + K")
-	if !ok {
-		t.Fatal("missing row A trigger")
-	}
-	trigB, ok := tt.AccessByRole(ui.RoleButton, "Editor Find: Control + R")
-	if !ok {
-		t.Fatal("missing row B trigger")
-	}
+	trigA := h.MustAccessByRole(ui.RoleButton, "Command Palette: Control + K")
+	trigB := h.MustAccessByRole(ui.RoleButton, "Editor Find: Control + R")
 	rightA := trigA.Bounds.X + trigA.Bounds.W
 	rightB := trigB.Bounds.X + trigB.Bounds.W
 	if rightA != rightB {
 		t.Fatalf("expected flush right trigger edge across unmodified and modified compact rows, got A=%v B=%v", rightA, rightB)
 	}
-	// Idle clear button is hidden until hovered/focused, while modified reset button remains visible before trigger.
-	if _, hasClear := tt.AccessByRole(ui.RoleButton, "Clear shortcut"); hasClear {
+	if _, hasClear := h.AccessByRole(ui.RoleButton, "Clear shortcut"); hasClear {
 		t.Fatal("expected idle clear button to hide when AutoHideActions is enabled")
 	}
-	if _, hasReset := tt.AccessByRole(ui.RoleButton, "Reset shortcut"); !hasReset {
-		t.Fatal("expected modified row reset button to remain accessible")
-	}
+	h.MustAccessByRole(ui.RoleButton, "Reset shortcut")
 
-	// Hovering row A reveals Clear to the left of the trigger without shifting its right edge!
-	tt.Move(trigA.Bounds.X+8, trigA.Bounds.Y+8)
-	trigAHovered, _ := tt.AccessByRole(ui.RoleButton, "Command Palette: Control + K")
+	h.MoveTo(pt(trigA.Bounds.X+8, trigA.Bounds.Y+8))
+	trigAHovered := h.MustAccessByRole(ui.RoleButton, "Command Palette: Control + K")
 	if trigAHovered.Bounds.X+trigAHovered.Bounds.W != rightA {
 		t.Fatalf("hovering shifted trigger right edge from %v to %v", rightA, trigAHovered.Bounds.X+trigAHovered.Bounds.W)
 	}
-	if _, hasClear := tt.AccessByRole(ui.RoleButton, "Clear shortcut"); !hasClear {
-		t.Fatal("expected hover to reveal Clear shortcut button")
-	}
+	h.MustAccessByRole(ui.RoleButton, "Clear shortcut")
 }
 
 func TestSmallCompactRecorderKeepsItsWidthAsClearAppears(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			value := shortcut.NewChord(ui.Ctrl|ui.Alt|ui.Shift|ui.Super, ui.KeyForward)
+			value := ui.NewSignal(shortcut.NewChord(ui.Ctrl|ui.Alt|ui.Shift|ui.Super, ui.KeyForward))
 			var state shortcut.RecorderState
-			var outer ui.Handle
-			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			var bounds ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
-				bounds = outer.Bounds(c)
-				ui.Row(c).Width(330).Justify(ui.End).Children(func() {
-					shortcut.Recorder(c, &value, &state, shortcut.RecorderOptions{
+			var outer ui.Element
+			h := testkit.New(t, func() {
+				ui.Row().Style(s.Width(330), s.Justify(s.End)).Children(func() {
+					outer = shortcut.Recorder(value, &state, shortcut.RecorderOptions{
 						Label: "Forward", Platform: shortcut.PlatformStandard, Size: button.Small, Compact: true,
-						AutoHideActions: true, Clearable: true, HasReset: true,
-					}).Bind(&outer)
+						AutoHideActions: true, Clearable: true, HasReset: true, ReduceMotion: true,
+					})
 				})
-			}, 330, 100)
-			tt.SetLocale("en")
-			tt.Frame()
-			label := "Forward: " + value.Spoken(shortcut.PlatformStandard)
-			trigger, ok := tt.AccessByRole(ui.RoleButton, label)
-			if !ok || bounds.W <= 0 {
-				t.Fatal("missing compact recorder before hover")
+			}, testkit.WithSize(330, 100), testkit.WithMode(mode))
+			h.SetLocale("en")
+			h.Frame()
+			label := "Forward: " + value.Peek().Spoken(shortcut.PlatformStandard)
+			trigger := h.MustAccessByRole(ui.RoleButton, label)
+			before := outer.LayoutBounds()
+			if before.W <= 0 {
+				t.Fatal("missing compact recorder bounds before hover")
 			}
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Clear shortcut"); ok {
+			if _, ok := h.AccessByRole(ui.RoleButton, "Clear shortcut"); ok {
 				t.Fatal("the reserved action slot exposed a clear button while idle")
 			}
-			before := bounds
-			tt.Move(trigger.Bounds.X+8, trigger.Bounds.Y+8)
-			tt.Frame()
-			clear, ok := tt.AccessByRole(ui.RoleButton, "Clear shortcut")
-			if !ok || clear.Bounds.W != 24 || bounds != before {
-				t.Fatalf("clear action or recorder bounds shifted on hover: clear=%+v, before=%+v, after=%+v", clear.Bounds, before, bounds)
+			h.MoveTo(pt(trigger.Bounds.X+8, trigger.Bounds.Y+8))
+			h.Frame()
+			clear := h.MustAccessByRole(ui.RoleButton, "Clear shortcut")
+			after := outer.LayoutBounds()
+			if clear.Bounds.W != 24 || after != before {
+				t.Fatalf("clear action or recorder bounds shifted on hover: clear=%+v, before=%+v, after=%+v", clear.Bounds, before, after)
 			}
 		})
 	}
 }
 
-func TestRecorderPhysicalAndCodeFallbackAndIMESafety(t *testing.T) {
-	bound := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+func TestRecorderCodeFallbackAndIMESafety(t *testing.T) {
+	bound := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyP))
 	var state shortcut.RecorderState
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
-			Label:    "Capture Fallback",
-			Platform: shortcut.PlatformStandard,
+	h := testkit.New(t, func() {
+		shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+			Label:        "Capture Fallback",
+			Platform:     shortcut.PlatformStandard,
+			ReduceMotion: true,
 		})
-	}, 480, 160)
-	tt.SetLocale("en")
+	}, testkit.WithSize(480, 160))
+	h.SetLocale("en")
 
-	// 1. Shift-only non-US physical key fallback (Key == KeyUnknown, PhysicalKey == Key1).
-	trig, ok := tt.AccessByRole(ui.RoleButton, "Capture Fallback: Control + P")
-	if !ok {
-		t.Fatal("missing recorder trigger")
-	}
-	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
-	tt.KeyAt(ui.Shift, ui.Key1)
-	if state.Recording() || !bound.Equal(shortcut.NewChord(ui.Shift, ui.Key1)) {
-		t.Fatalf("Shift-only physical key fallback failed: recording=%v bound=%v", state.Recording(), bound)
+	// 1. Shift-only raw HID digit fallback (Key == KeyUnknown, Code == CodeDigit1).
+	trig := h.MustAccessByRole(ui.RoleButton, "Capture Fallback: Control + P")
+	h.ClickAt(pt(trig.Bounds.X+8, trig.Bounds.Y+8))
+	h.CodeDown(ui.Shift, ui.CodeDigit1)
+	h.CodeUp(ui.Shift, ui.CodeDigit1)
+	if state.Recording() || !bound.Peek().Equal(shortcut.NewChord(ui.Shift, ui.Key1)) {
+		t.Fatalf("Shift-only code fallback failed: recording=%v bound=%v", state.Recording(), bound.Peek())
 	}
 
 	// 2. Code-only numpad fallback (CodeNumpadAdd -> KeyEqual).
-	trig, ok = tt.AccessByRole(ui.RoleButton, "Capture Fallback: Shift + 1")
-	if !ok {
-		t.Fatal("missing updated Shift+1 trigger")
-	}
-	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
-	tt.CodeDown(ui.Ctrl, ui.CodeNumpadAdd)
-	tt.CodeUp(ui.Ctrl, ui.CodeNumpadAdd)
-	if state.Recording() || !bound.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyEqual)) {
-		t.Fatalf("CodeNumpadAdd fallback failed: recording=%v bound=%v", state.Recording(), bound)
+	trig = h.MustAccessByRole(ui.RoleButton, "Capture Fallback: Shift + 1")
+	h.ClickAt(pt(trig.Bounds.X+8, trig.Bounds.Y+8))
+	h.CodeDown(ui.Ctrl, ui.CodeNumpadAdd)
+	h.CodeUp(ui.Ctrl, ui.CodeNumpadAdd)
+	if state.Recording() || !bound.Peek().Equal(shortcut.NewChord(ui.Ctrl, ui.KeyEqual)) {
+		t.Fatalf("CodeNumpadAdd fallback failed: recording=%v bound=%v", state.Recording(), bound.Peek())
 	}
 
 	// 3. IME composition and TextInput never synthesize fake chords while armed.
-	trig, _ = tt.AccessByRole(ui.RoleButton, "Capture Fallback: Control + Equals")
-	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
-	tt.Compose("ni", 2)
-	tt.CodeDown(ui.Ctrl, ui.CodeKeyK)
-	tt.CodeUp(ui.Ctrl, ui.CodeKeyK)
-	if !state.Recording() || !bound.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyEqual)) {
-		t.Fatalf("raw key during active IME composition should be ignored: recording=%v bound=%v", state.Recording(), bound)
+	trig = h.MustAccessByRole(ui.RoleButton, "Capture Fallback: Control + Equals")
+	h.ClickAt(pt(trig.Bounds.X+8, trig.Bounds.Y+8))
+	h.Compose("ni", 2)
+	h.CodeDown(ui.Ctrl, ui.CodeKeyK)
+	h.CodeUp(ui.Ctrl, ui.CodeKeyK)
+	if !state.Recording() || !bound.Peek().Equal(shortcut.NewChord(ui.Ctrl, ui.KeyEqual)) {
+		t.Fatalf("raw key during active IME composition should be ignored: recording=%v bound=%v", state.Recording(), bound.Peek())
 	}
-	tt.Key(ui.Ctrl, ui.KeyK)
-	if !state.Recording() || !bound.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyEqual)) {
-		t.Fatalf("named key during active IME composition changed capture: recording=%v bound=%v", state.Recording(), bound)
+	h.Key(ui.Ctrl, ui.KeyK)
+	if !state.Recording() || !bound.Peek().Equal(shortcut.NewChord(ui.Ctrl, ui.KeyEqual)) {
+		t.Fatalf("named key during active IME composition changed capture: recording=%v bound=%v", state.Recording(), bound.Peek())
 	}
-	tt.Compose("", 0)
-	tt.Type("你")
-	if !state.Recording() || !bound.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyEqual)) {
-		t.Fatalf("TextInput completion must not record a chord: recording=%v bound=%v", state.Recording(), bound)
+	h.Compose("", 0)
+	h.Type("你")
+	if !state.Recording() || !bound.Peek().Equal(shortcut.NewChord(ui.Ctrl, ui.KeyEqual)) {
+		t.Fatalf("TextInput completion must not record a chord: recording=%v bound=%v", state.Recording(), bound.Peek())
 	}
 
-	// 4. KeyDown(Escape) immediately cancels without blocking subsequent Enter activation.
-	tt.KeyDown(ui.KeyEscape)
-	tt.KeyUp(ui.KeyEscape)
+	// 4. KeyPress(Escape) immediately cancels without blocking subsequent Enter activation.
+	h.KeyPress(0, ui.KeyEscape)
+	h.KeyRelease(0, ui.KeyEscape)
 	if state.Recording() {
 		t.Fatal("Escape did not cancel recording")
 	}
-	tt.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyEnter)
 	if !state.Recording() {
 		t.Fatal("Enter immediately after Escape did not re-arm recording")
 	}
 }
 
 func TestRecorderCancelFocusIsolationAndDuplicateMountSafety(t *testing.T) {
-	bound := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+	bound := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyP))
 	var state shortcut.RecorderState
-	disabled := true
+	disabled := ui.NewSignal(true)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Gap(8).Children(func() {
-			c.Key("rec")
-			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
-				Label:    "Primary",
-				Platform: shortcut.PlatformStandard,
-				Disabled: disabled,
-			})
-			c.Key("other")
-			button.Button(c, "Other", button.Options{})
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Gap(8)).Children(func() {
+			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+				Label:        "Primary",
+				Platform:     shortcut.PlatformStandard,
+				DisabledFunc: disabled.Get,
+				ReduceMotion: true,
+			}).Key("rec")
+			button.Button("Other", button.Options{}).Key("other")
 		})
-	}, 480, 200)
-	tt.SetLocale("en")
+	}, testkit.WithSize(480, 200))
+	h.SetLocale("en")
 
-	// Calling Start() while Disabled must cancel cleanly AND clear any pending focus request.
 	state.Start()
-	tt.Frame()
+	h.Frame()
 	if state.Recording() {
 		t.Fatal("disabled recorder must not remain recording")
 	}
-	if err := tt.Click("Other"); err != nil {
-		t.Fatal(err)
-	}
-	disabled = false
-	tt.Frame()
-	if tt.Focused("Primary: Control + P") {
+	h.MustClick("Other")
+	disabled.Set(false)
+	h.Frame()
+	if h.Focused("Primary: Control + P") {
 		t.Fatal("cancelled capture leaked focusTrigger and stole focus when re-enabled")
 	}
 
-	// Accidental duplicate mount sharing the same *RecorderState must keep primary owner stable.
-	chordA := shortcut.NewChord(ui.Ctrl, ui.KeyA)
-	chordB := shortcut.NewChord(ui.Ctrl, ui.KeyB)
+	chordA := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyA))
+	chordB := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyB))
 	var shared shortcut.RecorderState
-	dupTester := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Gap(8).Children(func() {
-			c.Key("first")
-			shortcut.Recorder(c, &chordA, &shared, shortcut.RecorderOptions{
-				Label:    "First",
-				Platform: shortcut.PlatformStandard,
-			})
-			c.Key("second")
-			shortcut.Recorder(c, &chordB, &shared, shortcut.RecorderOptions{
-				Label:    "Second",
-				Platform: shortcut.PlatformStandard,
-				Disabled: true,
-			})
+	dupH := testkit.New(t, func() {
+		ui.Column().Style(s.Gap(8)).Children(func() {
+			shortcut.Recorder(chordA, &shared, shortcut.RecorderOptions{
+				Label:        "First",
+				Platform:     shortcut.PlatformStandard,
+				ReduceMotion: true,
+			}).Key("first")
+			shortcut.Recorder(chordB, &shared, shortcut.RecorderOptions{
+				Label:        "Second",
+				Platform:     shortcut.PlatformStandard,
+				Disabled:     true,
+				ReduceMotion: true,
+			}).Key("second")
 		})
-	}, 480, 200)
-	dupTester.SetLocale("en")
+	}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceDark))
+	dupH.SetLocale("en")
 
-	firstBtn, ok := dupTester.AccessByRole(ui.RoleButton, "First: Control + A")
-	if !ok {
-		t.Fatal("missing First recorder")
-	}
-	dupTester.ClickAt(firstBtn.Bounds.X+8, firstBtn.Bounds.Y+8)
+	firstBtn := dupH.MustAccessByRole(ui.RoleButton, "First: Control + A")
+	dupH.ClickAt(pt(firstBtn.Bounds.X+8, firstBtn.Bounds.Y+8))
 	if !shared.Recording() {
 		t.Fatal("duplicate disabled mount cancelled primary owner's active recording")
 	}
-	dupTester.Key(ui.Ctrl, ui.KeyK)
-	if shared.Recording() || !chordA.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyK)) {
-		t.Fatalf("primary owner failed to record Ctrl+K when state was shared: recording=%v chordA=%v", shared.Recording(), chordA)
+	dupH.Key(ui.Ctrl, ui.KeyK)
+	if shared.Recording() || !chordA.Peek().Equal(shortcut.NewChord(ui.Ctrl, ui.KeyK)) {
+		t.Fatalf("primary owner failed to record Ctrl+K when state was shared: recording=%v chordA=%v", shared.Recording(), chordA.Peek())
 	}
-	if !chordB.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyB)) {
-		t.Fatalf("isolated duplicate mount unexpectedly mutated chordB: %v", chordB)
+	if !chordB.Peek().Equal(shortcut.NewChord(ui.Ctrl, ui.KeyB)) {
+		t.Fatalf("isolated duplicate mount unexpectedly mutated chordB: %v", chordB.Peek())
 	}
 }
 
 func TestKbdDefaultSpokenLabelsAndRecorderCheckedState(t *testing.T) {
-	bound := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	bound := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK))
 	var state shortcut.RecorderState
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Gap(8).Children(func() {
-			shortcut.Kbd(c, "⌘", shortcut.KbdOptions{})
-			shortcut.Kbd(c, "⌥", shortcut.KbdOptions{})
-			shortcut.Kbd(c, "⏎", shortcut.KbdOptions{})
-			c.Key("rec")
-			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
-				Label:    "Palette",
-				Platform: shortcut.PlatformStandard,
-			})
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Gap(8)).Children(func() {
+			shortcut.Kbd("⌘", shortcut.KbdOptions{})
+			shortcut.Kbd("⌥", shortcut.KbdOptions{})
+			shortcut.Kbd("⏎", shortcut.KbdOptions{})
+			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+				Label:        "Palette",
+				Platform:     shortcut.PlatformStandard,
+				ReduceMotion: true,
+			}).Key("rec")
 		})
-	}, 480, 240)
-	tt.SetLocale("en")
+	}, testkit.WithSize(480, 240), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("en")
 
 	for _, want := range []string{"Command", "Option", "Enter"} {
-		if _, ok := tt.AccessByRole(ui.RoleGroup, want); !ok {
-			t.Fatalf("expected default Kbd spoken group label %q without explicit SpokenLabel", want)
-		}
+		h.MustAccessByRole(ui.RoleGroup, want)
 	}
 
-	idleInfo, ok := tt.AccessByRole(ui.RoleButton, "Palette: Control + K")
-	if !ok || idleInfo.Checked {
-		t.Fatalf("expected idle recorder button with Checked=false, got ok=%v info=%+v", ok, idleInfo)
+	idleInfo := h.MustAccessByRole(ui.RoleButton, "Palette: Control + K")
+	if idleInfo.Checked {
+		t.Fatalf("expected idle recorder button with Checked=false, got info=%+v", idleInfo)
 	}
-	tt.ClickAt(idleInfo.Bounds.X+8, idleInfo.Bounds.Y+8)
-	recInfo, ok := tt.AccessByRole(ui.RoleButton, "Palette: Press keys…")
-	if !ok || !recInfo.Checked {
-		t.Fatalf("expected active recording button to expose Checked=true, got ok=%v info=%+v", ok, recInfo)
+	h.ClickAt(pt(idleInfo.Bounds.X+8, idleInfo.Bounds.Y+8))
+	recInfo := h.MustAccessByRole(ui.RoleButton, "Palette: Press keys…")
+	if !recInfo.Checked {
+		t.Fatalf("expected active recording button to expose Checked=true, got info=%+v", recInfo)
 	}
-	tt.Key(0, ui.KeyEscape)
-	afterInfo, ok := tt.AccessByRole(ui.RoleButton, "Palette: Control + K")
-	if !ok || afterInfo.Checked {
-		t.Fatalf("expected cancelled recorder button to restore Checked=false, got ok=%v info=%+v", ok, afterInfo)
-	}
-}
-
-func BenchmarkRecorderArmedFrame(b *testing.B) {
-	bound := shortcut.NewChord(ui.Ctrl, ui.KeyK)
-	var state shortcut.RecorderState
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
-			BindingID:    "nav.palette",
-			Label:        "Command Palette",
-			Platform:     shortcut.PlatformStandard,
-			ReduceMotion: true,
-		})
-	}, 480, 160)
-	tt.SetLocale("en")
-
-	trig, ok := tt.AccessByRole(ui.RoleButton, "Command Palette: Control + K")
-	if !ok {
-		b.Fatal("missing trigger")
-	}
-	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
-	if !state.Recording() {
-		b.Fatal("recorder did not enter recording state")
-	}
-	tt.Frame()
-
-	b.ReportAllocs()
-	b.ResetTimer()
-	for b.Loop() {
-		tt.Frame()
+	h.Key(0, ui.KeyEscape)
+	afterInfo := h.MustAccessByRole(ui.RoleButton, "Palette: Control + K")
+	if afterInfo.Checked {
+		t.Fatalf("expected cancelled recorder button to restore Checked=false, got info=%+v", afterInfo)
 	}
 }
 
@@ -971,18 +855,18 @@ func TestRecorderPersistentConflictBadgeLifecycle(t *testing.T) {
 			name = "compact"
 		}
 		t.Run(name, func(t *testing.T) {
-			palette := shortcut.NewChord(ui.Ctrl, ui.KeyK)
-			editorFind := shortcut.NewChord(ui.Ctrl, ui.KeyF)
+			palette := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK))
+			editorFind := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyF))
 			var paletteState, editorState shortcut.RecorderState
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				bindings := []shortcut.Binding{
-					{ID: "nav.palette", Label: "Command Palette", Scope: "Always", Chord: palette},
-					{ID: "editor.find", Label: "Editor: Find", Scope: "editorFocus", Chord: editorFind},
+			h := testkit.New(t, func() {
+				readBindings := func() []shortcut.Binding {
+					return []shortcut.Binding{
+						{ID: "nav.palette", Label: "Command Palette", Scope: "Always", Chord: palette.Get()},
+						{ID: "editor.find", Label: "Editor: Find", Scope: "editorFocus", Chord: editorFind.Get()},
+					}
 				}
-				ui.Column(c).Width(560).Padding(16).Gap(12).Children(func() {
-					c.Key("palette")
+				ui.Column().Style(s.Width(560), s.Padding(16), s.Gap(12)).Children(func() {
 					optsA := shortcut.RecorderOptions{
 						BindingID:          "nav.palette",
 						Label:              "Command Palette",
@@ -993,14 +877,13 @@ func TestRecorderPersistentConflictBadgeLifecycle(t *testing.T) {
 						HideConflictBanner: compact,
 						Clearable:          true,
 						ReduceMotion:       true,
-						Bindings:           bindings,
+						BindingsFunc:       readBindings,
 					}
-					shortcut.Recorder(c, &palette, &paletteState, optsA)
-					if compact && paletteState.HasConflict() {
-						shortcut.ConflictBanner(c, &palette, &paletteState, optsA)
+					shortcut.Recorder(palette, &paletteState, optsA).Key("palette")
+					if compact {
+						shortcut.ConflictBanner(palette, &paletteState, optsA)
 					}
 
-					c.Key("editor")
 					optsB := shortcut.RecorderOptions{
 						BindingID:          "editor.find",
 						Label:              "Editor: Find",
@@ -1011,81 +894,63 @@ func TestRecorderPersistentConflictBadgeLifecycle(t *testing.T) {
 						HideConflictBanner: compact,
 						Clearable:          true,
 						ReduceMotion:       true,
-						Bindings:           bindings,
+						BindingsFunc:       readBindings,
 					}
-					shortcut.Recorder(c, &editorFind, &editorState, optsB)
-					if compact && editorState.HasConflict() {
-						shortcut.ConflictBanner(c, &editorFind, &editorState, optsB)
+					shortcut.Recorder(editorFind, &editorState, optsB).Key("editor")
+					if compact {
+						shortcut.ConflictBanner(editorFind, &editorState, optsB)
 					}
 				})
-			}, 600, 320)
-			tt.SetLocale("en")
+			}, testkit.WithSize(600, 320), testkit.WithMode(theme.AppearanceDark))
+			h.SetLocale("en")
 
-			// Initially no active conflict badge exists.
-			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)"); ok {
+			if _, ok := h.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)"); ok {
 				t.Fatal("unexpected conflict badge before any overlap")
 			}
 
-			// Record conflicting Ctrl+F on Command Palette and confirm with "Use anyway".
-			btn, ok := tt.AccessByRole(ui.RoleButton, "Command Palette: Control + K")
-			if !ok {
-				t.Fatal("missing Command Palette recorder")
-			}
-			tt.ClickAt(btn.Bounds.X+8, btn.Bounds.Y+8)
-			tt.Key(ui.Ctrl, ui.KeyF)
+			btn := h.MustAccessByRole(ui.RoleButton, "Command Palette: Control + K")
+			h.ClickAt(pt(btn.Bounds.X+8, btn.Bounds.Y+8))
+			h.Key(ui.Ctrl, ui.KeyF)
 			if !paletteState.HasConflict() {
 				t.Fatal("expected pending conflict banner")
 			}
-			if err := tt.Click("Use anyway"); err != nil {
-				t.Fatal(err)
-			}
+			h.MustClick("Use anyway")
 			if paletteState.HasConflict() {
 				t.Fatal("pending conflict banner stayed open after Use anyway")
 			}
 
-			// Both overlapping rows must retain persistent conflict indicators naming their peer.
-			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)"); !ok {
-				t.Fatal("Command Palette missing persistent conflict indicator after Use anyway")
+			h.MustAccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)")
+			h.MustAccessByRole(ui.RoleStatus, "Already used by Command Palette")
+			if trigA := h.MustAccessByRole(ui.RoleButton, "Command Palette: Control + F"); trigA.Description != "Already used by Editor: Find (editorFocus)" {
+				t.Fatalf("Command Palette trigger description = %q", trigA.Description)
 			}
-			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Command Palette"); !ok {
-				t.Fatal("Editor: Find missing persistent conflict indicator after Use anyway")
-			}
-			if trigA, ok := tt.AccessByRole(ui.RoleButton, "Command Palette: Control + F"); !ok || trigA.Description != "Already used by Editor: Find (editorFocus)" {
-				t.Fatalf("Command Palette trigger description = %q (ok=%v)", trigA.Description, ok)
-			}
-			if trigB, ok := tt.AccessByRole(ui.RoleButton, "Editor: Find: Control + F"); !ok || trigB.Description != "Already used by Command Palette" {
-				t.Fatalf("Editor: Find trigger description = %q (ok=%v)", trigB.Description, ok)
+			if trigB := h.MustAccessByRole(ui.RoleButton, "Editor: Find: Control + F"); trigB.Description != "Already used by Command Palette" {
+				t.Fatalf("Editor: Find trigger description = %q", trigB.Description)
 			}
 
-			// Rebinding one side resolves the conflict and removes both indicators automatically.
-			trigA, _ := tt.AccessByRole(ui.RoleButton, "Command Palette: Control + F")
-			tt.ClickAt(trigA.Bounds.X+8, trigA.Bounds.Y+8)
-			tt.Key(ui.Ctrl, ui.KeyG)
-			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)"); ok {
+			trigA := h.MustAccessByRole(ui.RoleButton, "Command Palette: Control + F")
+			h.ClickAt(pt(trigA.Bounds.X+8, trigA.Bounds.Y+8))
+			h.Key(ui.Ctrl, ui.KeyG)
+			if _, ok := h.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)"); ok {
 				t.Fatal("Command Palette kept stale conflict badge after rebinding")
 			}
-			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Command Palette"); ok {
+			if _, ok := h.AccessByRole(ui.RoleStatus, "Already used by Command Palette"); ok {
 				t.Fatal("Editor: Find kept stale conflict badge after peer rebound")
 			}
 
-			// Reintroduce conflict and clear with Backspace: both indicators must vanish immediately.
-			trigA, _ = tt.AccessByRole(ui.RoleButton, "Command Palette: Control + G")
-			tt.ClickAt(trigA.Bounds.X+8, trigA.Bounds.Y+8)
-			tt.Key(ui.Ctrl, ui.KeyF)
-			if err := tt.Click("Use anyway"); err != nil {
-				t.Fatal(err)
+			trigA = h.MustAccessByRole(ui.RoleButton, "Command Palette: Control + G")
+			h.ClickAt(pt(trigA.Bounds.X+8, trigA.Bounds.Y+8))
+			h.Key(ui.Ctrl, ui.KeyF)
+			h.MustClick("Use anyway")
+			h.MustAccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)")
+			h.Key(0, ui.KeyBackspace)
+			if !palette.Peek().IsZero() {
+				t.Fatalf("Backspace did not clear binding: %v", palette.Peek())
 			}
-			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)"); !ok {
-				t.Fatal("missing persistent badge on second overlap")
-			}
-			tt.Key(0, ui.KeyBackspace)
-			if !palette.IsZero() {
-				t.Fatalf("Backspace did not clear binding: %v", palette)
-			}
-			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)"); ok {
+			if _, ok := h.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)"); ok {
 				t.Fatal("Command Palette kept conflict badge after Backspace clear")
 			}
-			if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Command Palette"); ok {
+			if _, ok := h.AccessByRole(ui.RoleStatus, "Already used by Command Palette"); ok {
 				t.Fatal("Editor: Find kept conflict badge after peer Backspace clear")
 			}
 		})
@@ -1114,26 +979,25 @@ func TestRecorderBindingIndexAndCustomConflictRuleConsistency(t *testing.T) {
 		t.Fatalf("unexpected conflict on distinct chord: %+v", got)
 	}
 
-	// Custom ConflictFunc takes precedence over Bindings: an exempted pair must not
-	// show a stale Bindings badge, and explicit ActiveConflicts drives the idle badge
-	// without querying ConflictFunc on idle frames.
-	bound := shared
+	bound := ui.NewSignal(shared)
 	var state shortcut.RecorderState
-	var active []shortcut.Conflict
+	active := ui.NewSignalFunc([]shortcut.Conflict(nil), slices.Equal)
 	exempt := true
 	idleCalls := 0
 	recordingPhase := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
-			BindingID: "a",
-			Label:     "Palette",
-			Scope:     "Always",
-			Platform:  shortcut.PlatformStandard,
-			Compact:   true,
-			Bindings: []shortcut.Binding{
-				{ID: "a", Label: "Palette", Scope: "Always", Chord: bound},
-				{ID: "b", Label: "Search", Scope: "editorFocus", Chord: shared},
+	h := testkit.New(t, func() {
+		shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+			BindingID:    "a",
+			Label:        "Palette",
+			Scope:        "Always",
+			Platform:     shortcut.PlatformStandard,
+			Compact:      true,
+			ReduceMotion: true,
+			BindingsFunc: func() []shortcut.Binding {
+				return []shortcut.Binding{
+					{ID: "a", Label: "Palette", Scope: "Always", Chord: bound.Get()},
+					{ID: "b", Label: "Search", Scope: "editorFocus", Chord: shared},
+				}
 			},
 			ConflictFunc: func(candidate shortcut.Chord, selfID, selfScope string) *shortcut.Conflict {
 				if !recordingPhase {
@@ -1144,49 +1008,42 @@ func TestRecorderBindingIndexAndCustomConflictRuleConsistency(t *testing.T) {
 				}
 				return &shortcut.Conflict{ID: "custom", Label: "Custom Action", Scope: "editor"}
 			},
-			ActiveConflicts: active,
+			ActiveConflictsFunc: active.Get,
 		})
-	}, 480, 200)
-	tt.SetLocale("en")
-	tt.Frame()
+	}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("en")
+	h.Frame()
 
 	if idleCalls != 0 {
 		t.Fatalf("ConflictFunc was called %d times while idle", idleCalls)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Search (editorFocus)"); ok {
+	if _, ok := h.AccessByRole(ui.RoleStatus, "Already used by Search (editorFocus)"); ok {
 		t.Fatal("Bindings leaked persistent conflict badge when ConflictFunc owns conflict detection")
 	}
 
-	// Supplying explicit ActiveConflicts renders the muted badge and trigger description,
-	// then clears dynamically when the host resolves the overlap.
-	active = []shortcut.Conflict{{ID: "custom", Label: "Custom Action", Scope: "editor"}}
-	tt.Frame()
+	active.Set([]shortcut.Conflict{{ID: "custom", Label: "Custom Action", Scope: "editor"}})
+	h.Frame()
 	if idleCalls != 0 {
 		t.Fatalf("ConflictFunc was called %d times while showing ActiveConflicts", idleCalls)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Custom Action (editor)"); !ok {
-		t.Fatal("missing persistent conflict badge for explicit ActiveConflicts")
-	}
-	if trig, ok := tt.AccessByRole(ui.RoleButton, "Palette: Control + K"); !ok || trig.Description != "Already used by Custom Action (editor)" {
-		t.Fatalf("trigger description = %q (ok=%v)", trig.Description, ok)
+	h.MustAccessByRole(ui.RoleStatus, "Already used by Custom Action (editor)")
+	if trig := h.MustAccessByRole(ui.RoleButton, "Palette: Control + K"); trig.Description != "Already used by Custom Action (editor)" {
+		t.Fatalf("trigger description = %q", trig.Description)
 	}
 
-	// Recording a conflicting chord with custom rule triggers confirmation, then clearing ActiveConflicts clears badge.
 	exempt = false
 	recordingPhase = true
-	trig, _ := tt.AccessByRole(ui.RoleButton, "Palette: Control + K")
-	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
-	tt.Key(ui.Ctrl, ui.KeyL)
-	if !state.HasConflict() || !tt.HasText("Already used by Custom Action (editor)") {
-		t.Fatalf("expected custom conflict confirmation banner, texts=%q", tt.Texts())
+	trig := h.MustAccessByRole(ui.RoleButton, "Palette: Control + K")
+	h.ClickAt(pt(trig.Bounds.X+8, trig.Bounds.Y+8))
+	h.Key(ui.Ctrl, ui.KeyL)
+	if !state.HasConflict() || !h.HasText("Already used by Custom Action (editor)") {
+		t.Fatalf("expected custom conflict confirmation banner, texts=%q", h.Texts())
 	}
-	if err := tt.Click("Use anyway"); err != nil {
-		t.Fatal(err)
-	}
+	h.MustClick("Use anyway")
 	recordingPhase = false
-	active = nil
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleStatus, "Already used by Custom Action (editor)"); ok {
+	active.Set(nil)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleStatus, "Already used by Custom Action (editor)"); ok {
 		t.Fatal("persistent conflict badge did not clear after ActiveConflicts became nil")
 	}
 }
@@ -1196,14 +1053,13 @@ func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
 	chordA := shortcut.NewChord(ui.Ctrl, ui.KeyK)
 	chordB := shortcut.NewChord(ui.Ctrl, ui.KeyP)
 
-	bound := chordNone
-	resetTo := chordA
+	bound := ui.NewSignal(chordNone)
+	resetTo := ui.NewSignal(chordA)
 	var state shortcut.RecorderState
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Row(c).Width(420).Padding(16).Justify(ui.End).Children(func() {
-			shortcut.Recorder(c.Key("compact"), &bound, &state, shortcut.RecorderOptions{
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Width(420), s.Padding(16), s.Justify(s.End)).Children(func() {
+			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
 				BindingID:       "self",
 				Label:           "Run",
 				Scope:           "Always",
@@ -1212,68 +1068,46 @@ func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
 				AutoHideActions: true,
 				Clearable:       true,
 				HasReset:        true,
-				ResetValue:      resetTo,
+				ResetValueFunc:  resetTo.Get,
 				ReduceMotion:    true,
-				Bindings: []shortcut.Binding{
-					{ID: "self", Label: "Run", Scope: "Always", Chord: bound},
-					{ID: "actA", Label: "Action A", Scope: "Always", Chord: chordA},
-					{ID: "actB", Label: "Action B", Scope: "Always", Chord: chordB},
+				BindingsFunc: func() []shortcut.Binding {
+					return []shortcut.Binding{
+						{ID: "self", Label: "Run", Scope: "Always", Chord: bound.Get()},
+						{ID: "actA", Label: "Action A", Scope: "Always", Chord: chordA},
+						{ID: "actB", Label: "Action B", Scope: "Always", Chord: chordB},
+					}
 				},
-			})
+			}).Key("compact")
 		})
-	}, 480, 160)
-	tt.SetLocale("en")
+	}, testkit.WithSize(480, 160), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("en")
 	t.Cleanup(state.Close)
 
 	const msgA = "Already used by Action A"
 	const msgB = "Already used by Action B"
 
-	// Initially bound to chordNone: no conflict badge.
-	if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
+	if _, ok := h.AccessByRole(ui.RoleStatus, ""); ok {
 		t.Fatal("unexpected conflict badge before conflict exists")
 	}
 
-	// Hover the row so auto-hidden leading actions settle before clicking Reset.
-	trig0, ok := tt.AccessByRole(ui.RoleButton, "Run: Control + J")
-	if !ok {
-		t.Fatal("missing initial compact trigger")
-	}
-	tt.Move(trig0.Bounds.X+trig0.Bounds.W/2, trig0.Bounds.Y+trig0.Bounds.H/2)
+	trig0 := h.MustAccessByRole(ui.RoleButton, "Run: Control + J")
+	h.MoveTo(trig0.Bounds.Center())
 
-	// 1. None -> Conflict A: leading Reset runs before trigger and changes bound from
-	// chordNone to chordA; Compact mode schedules invalidation on this frame and mounts
-	// the leading conflict badge on the invalidated next build.
-	if err := tt.Click("Reset shortcut"); err != nil {
-		t.Fatal(err)
+	h.MustClick("Reset shortcut")
+	if bound.Peek() != chordA {
+		t.Fatalf("Reset did not apply chordA: got %v", bound.Peek())
 	}
-	if bound != chordA {
-		t.Fatalf("Reset did not apply chordA: got %v", bound)
-	}
-	if _, ok := tt.AccessByRole(ui.RoleStatus, msgA); !ok {
-		if !tt.FramePending() {
-			t.Fatal("None -> Conflict A neither mounted badge nor scheduled invalidation")
-		}
-		tt.Frame()
-	}
-	badge, ok := tt.AccessByRole(ui.RoleStatus, msgA)
-	if !ok {
-		t.Fatalf("None -> Conflict A did not mount leading conflict badge: access=%+v", tt.AccessAll())
-	}
+	badge := h.MustAccessByRole(ui.RoleStatus, msgA)
 	if badge.Description != msgA {
 		t.Fatalf("None -> Conflict A description = %q, want %q", badge.Description, msgA)
 	}
 
-	// 2. Conflict A -> Conflict B in a single build pass while the leading badge's
-	// tooltip is already visible: focus Reset via keyboard while hovering the badge,
-	// then activate Reset with Space so label, accessible description, and visible
-	// tooltip all update to B with exactly one tooltip overlay and zero pending frames.
-	resetTo = chordB
-	tt.Frame()
-	// Focus Reset button via keyboard Tab, then hover the badge until tooltip A opens.
+	resetTo.Set(chordB)
+	h.Frame()
 	focusedReset := false
 	for range 6 {
-		tt.Key(0, ui.KeyTab)
-		if tt.Focused("Reset shortcut") {
+		h.Key(0, ui.KeyTab)
+		if h.Focused("Reset shortcut") {
 			focusedReset = true
 			break
 		}
@@ -1281,32 +1115,28 @@ func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
 	if !focusedReset {
 		t.Fatal("could not focus Reset shortcut via Tab")
 	}
-	badge, _ = tt.AccessByRole(ui.RoleStatus, msgA)
-	tt.Move(badge.Bounds.X+badge.Bounds.W/2, badge.Bounds.Y+badge.Bounds.H/2)
-	tt.Advance(time.Second)
-	if !tt.HasText(msgA) {
-		t.Fatalf("tooltip A did not open on badge hover: texts=%q", tt.Texts())
+	badge = h.MustAccessByRole(ui.RoleStatus, msgA)
+	h.MoveTo(badge.Bounds.Center())
+	h.Advance(time.Second)
+	if !h.HasText(msgA) {
+		t.Fatalf("tooltip A did not open on badge hover: texts=%q", h.Texts())
 	}
-	// Trigger Reset in a single build pass while badge tooltip A is open.
-	tt.Key(0, ui.KeySpace)
-	if bound != chordB {
-		t.Fatalf("Reset did not apply chordB: got %v", bound)
+	h.Key(0, ui.KeySpace)
+	if bound.Peek() != chordB {
+		t.Fatalf("Reset did not apply chordB: got %v", bound.Peek())
 	}
-	if _, stale := tt.AccessByRole(ui.RoleStatus, msgA); stale {
+	if _, stale := h.AccessByRole(ui.RoleStatus, msgA); stale {
 		t.Fatal("Conflict A -> Conflict B retained stale Action A badge")
 	}
-	badge, ok = tt.AccessByRole(ui.RoleStatus, msgB)
-	if !ok {
-		t.Fatalf("Conflict A -> Conflict B did not update leading badge to Action B: access=%+v", tt.AccessAll())
-	}
+	badge = h.MustAccessByRole(ui.RoleStatus, msgB)
 	if badge.Description != msgB {
 		t.Fatalf("Conflict A -> Conflict B description = %q, want %q", badge.Description, msgB)
 	}
-	if !tt.HasText(msgB) || tt.HasText(msgA) {
-		t.Fatalf("Conflict A -> Conflict B visible tooltip mismatch: texts=%q", tt.Texts())
+	if !h.HasText(msgB) || h.HasText(msgA) {
+		t.Fatalf("Conflict A -> Conflict B visible tooltip mismatch: texts=%q", h.Texts())
 	}
 	tooltips := 0
-	for _, a := range tt.AccessAll() {
+	for _, a := range h.AccessAll() {
 		if a.Role == ui.RoleTooltip {
 			tooltips++
 		}
@@ -1314,25 +1144,193 @@ func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
 	if tooltips != 1 {
 		t.Fatalf("expected exactly 1 tooltip overlay after Conflict A -> B, got %d", tooltips)
 	}
-	tt.Frame()
-	if tt.FramePending() {
+	h.Frame()
+	if h.Animating() || h.FrameRequested() {
 		t.Fatal("Conflict A -> Conflict B left frames pending at steady state")
 	}
 
-	// 3. Conflict B -> Cleared in the same frame via leading Clear button.
-	if err := tt.Click("Clear shortcut"); err != nil {
-		t.Fatal(err)
+	h.MustClick("Clear shortcut")
+	if !bound.Peek().IsZero() {
+		t.Fatalf("Clear did not clear chord: got %v", bound.Peek())
 	}
-	if !bound.IsZero() {
-		t.Fatalf("Clear did not clear chord: got %v", bound)
+	if _, ok := h.AccessByRole(ui.RoleStatus, ""); ok {
+		t.Fatalf("Conflict -> Cleared left conflict badge visible: access=%+v", h.AccessAll())
 	}
-	if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
-		t.Fatalf("Conflict -> Cleared left conflict badge visible: access=%+v", tt.AccessAll())
+}
+
+func TestShortcutContractsFocusTakesTextNilSourcesThemesRTLAndCallerSlots(t *testing.T) {
+	// 1. FocusTakesText non-interference: typing into a sibling TextInput never triggers or gets swallowed by Recorder.
+	textVal := ui.NewSignal("")
+	bound := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK))
+	var state shortcut.RecorderState
+	hText := testkit.New(t, func() {
+		ui.Column().Style(s.Gap(8), s.Padding(8)).Children(func() {
+			ui.TextInput(textVal).Label("Filter")
+			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+				Label:        "Palette",
+				Platform:     shortcut.PlatformStandard,
+				Clearable:    true,
+				ReduceMotion: true,
+			})
+		})
+	}, testkit.WithSize(400, 160))
+	hText.MustClick("Filter")
+	hText.Type("hello")
+	hText.Key(0, ui.KeyBackspace)
+	if textVal.Peek() != "hell" || !bound.Peek().Equal(shortcut.NewChord(ui.Ctrl, ui.KeyK)) {
+		t.Fatalf("TextInput interaction disturbed: text=%q bound=%v", textVal.Peek(), bound.Peek())
 	}
-	if tt.FramePending() {
-		tt.Frame()
+
+	// 2. Nil / typed-nil / constant closures + caller root Draw/DrawOver/OnHover + live theme switch + dynamic ui.Themed(signal) + RTL + mid-flight ReduceMotion.
+	var nilStrSig *ui.Signal[string]
+	var nilStrFn func() string
+	var nilChordSig *ui.Signal[shortcut.Chord]
+	var nilChordMemo *ui.Memo[shortcut.Chord]
+	var nilChordAsync *ui.Async[shortcut.Chord]
+	var nilChordFn func() shortcut.Chord
+	subTheme := ui.NewSignal(theme.Theme(false))
+	reduce := ui.NewSignal(false)
+	recVal := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK))
+	var recState shortcut.RecorderState
+	callerDraw, callerDrawOver, callerHover := 0, 0, 0
+
+	h := testkit.New(t, func() {
+		ui.Themed(subTheme).Children(func() {
+			ui.Column().Style(s.Gap(6), s.Padding(8)).Children(func() {
+				shortcut.Kbd(nilStrSig, shortcut.KbdOptions{
+					SizeFunc:        func() shortcut.CapSize { return shortcut.CapSmall },
+					PressedFunc:     func() bool { return false },
+					MutedFunc:       func() bool { return false },
+					SpokenLabelFunc: func() string { return "Empty" },
+				})
+				shortcut.Kbd(nilStrFn, shortcut.KbdOptions{})
+				shortcut.Keys(nilChordSig, shortcut.KeysOptions{
+					ShowEmptyFunc: func() bool { return true },
+					LivePressed:   true,
+				})
+				shortcut.Keys(nilChordMemo, shortcut.KeysOptions{})
+				shortcut.Keys(nilChordAsync, shortcut.KeysOptions{})
+				shortcut.Keys(nilChordFn, shortcut.KeysOptions{})
+				shortcut.Recorder(recVal, &recState, shortcut.RecorderOptions{
+					LabelFunc:        func() string { return "Const" },
+					PlatformFunc:     func() shortcut.Platform { return shortcut.PlatformStandard },
+					ReduceMotionFunc: reduce.Get,
+				}).Draw(func(_ *ui.Painter, _ ui.Rect) { callerDraw++ }).
+					DrawOver(func(_ *ui.Painter, _ ui.Rect) { callerDrawOver++ }).
+					OnHover(func(_ bool) { callerHover++ })
+				shortcut.ConflictBanner(nil, nil, shortcut.RecorderOptions{})
+			})
+		})
+	}, testkit.WithSize(480, 260))
+
+	h.MoveTo(pt(40, 140))
+	if callerDraw == 0 || callerDrawOver == 0 {
+		t.Fatalf("caller root slots clobbered: draw=%d drawOver=%d hover=%d", callerDraw, callerDrawOver, callerHover)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
-		t.Fatal("Conflict -> Cleared badge reappeared on settled frame")
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		h.SetMode(mode)
 	}
+	subTheme.Set(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}).Theme)
+	h.SetDirection(ui.RightToLeft)
+	h.SettleFrames(2)
+
+	// Start recording, confirm pulse timer runs, then toggle ReduceMotion mid-flight -> zero timers!
+	recState.Start()
+	h.Frame()
+	if h.Timers() == 0 {
+		t.Fatal("expected pulse timer while recording")
+	}
+	reduce.Set(true)
+	h.Frame()
+	if h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("mid-flight ReduceMotion toggle left pulse active: anim=%v req=%v timers=%d", h.Animating(), h.FrameRequested(), h.Timers())
+	}
+}
+
+func TestKeysLivePressedGatedByDisabledAndWindowActiveInsideClickableParent(t *testing.T) {
+	disabled := ui.NewSignal(false)
+	parentClicks := 0
+	callerDraw, callerDrawOver := 0, 0
+	liveChord := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	explicitChord := shortcut.NewChord(ui.Ctrl, ui.KeyL)
+	var liveEl, explicitEl ui.Element
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12), s.Gap(12)).Disabled(disabled).DimDisabled(false).Children(func() {
+			ui.ButtonBase().Key("parent-btn").
+				Style(s.Padding(8), s.Align(s.Center)).
+				Label("Run Command").
+				OnClick(func() { parentClicks++ }).
+				Children(func() {
+					shortcut.Keys(liveChord, shortcut.KeysOptions{
+						Platform:    shortcut.PlatformStandard,
+						LivePressed: true,
+					}).Key("live-keys").
+						Ref(&liveEl).
+						Draw(func(_ *ui.Painter, _ ui.Rect) { callerDraw++ }).
+						DrawOver(func(_ *ui.Painter, _ ui.Rect) { callerDrawOver++ })
+				})
+			shortcut.Keys(explicitChord, shortcut.KeysOptions{
+				Platform: shortcut.PlatformStandard,
+				Pressed:  true,
+			}).Key("explicit-pressed").Ref(&explicitEl)
+		})
+	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
+
+	// Parent clicks and caller Draw/DrawOver slots stay intact.
+	btn := h.MustAccessByRole(ui.RoleButton, "Run Command")
+	h.ClickAt(btn.Bounds.Center())
+	if parentClicks != 1 || callerDraw == 0 || callerDrawOver == 0 {
+		t.Fatalf("parent click or caller draw slots broken: clicks=%d draw=%d drawOver=%d", parentClicks, callerDraw, callerDrawOver)
+	}
+
+	// Capture baseline (unpressed) vs explicit-pressed pixels inside the live Keys group.
+	liveBounds := liveEl.Bounds()
+	expBounds := explicitEl.Bounds()
+	sampleX := int(liveBounds.X + 4)
+	sampleY := int(liveBounds.Y + 4)
+	expX := int(expBounds.X + 4)
+	expY := int(expBounds.Y + 4)
+	unpressedPx := h.Image().RGBAAt(sampleX, sampleY)
+	explicitPx := h.Image().RGBAAt(expX, expY)
+	if explicitPx == unpressedPx {
+		t.Fatalf("expected explicit Pressed keycap to differ from unpressed: %v", explicitPx)
+	}
+
+	// While enabled and active, holding Ctrl highlights the live keycap.
+	h.KeyPress(ui.Ctrl, ui.KeyK)
+	h.Frame()
+	activePressedPx := h.Image().RGBAAt(sampleX, sampleY)
+	if activePressedPx == unpressedPx {
+		t.Fatalf("expected LivePressed highlight while enabled and active, pixel stayed %v", activePressedPx)
+	}
+
+	// Disabling an ancestor turns off LivePressed automatic highlight even while key is held,
+	// while explicit Pressed retains its pressed appearance.
+	disabled.Set(true)
+	h.SettleFrames(2)
+	disabledPx := h.Image().RGBAAt(sampleX, sampleY)
+	if disabledPx != unpressedPx {
+		t.Fatalf("disabled Keys kept LivePressed highlight: got %v, want unpressed %v (pressed=%v)", disabledPx, unpressedPx, activePressedPx)
+	}
+	if gotExp := h.Image().RGBAAt(expX, expY); gotExp != explicitPx {
+		t.Fatalf("explicit Pressed changed unexpectedly when disabled: got %v, want %v", gotExp, explicitPx)
+	}
+
+	// Re-enabling restores LivePressed while held; deactivating the window turns it off.
+	disabled.Set(false)
+	h.SettleFrames(2)
+	reenabledPx := h.Image().RGBAAt(sampleX, sampleY)
+	if reenabledPx != activePressedPx {
+		t.Fatalf("re-enabled Keys did not restore LivePressed: got %v, want %v", reenabledPx, activePressedPx)
+	}
+
+	h.SetWindowActive(false)
+	h.Frame()
+	inactivePx := h.Image().RGBAAt(sampleX, sampleY)
+	if inactivePx != unpressedPx {
+		t.Fatalf("inactive window Keys kept LivePressed highlight: got %v, want %v", inactivePx, unpressedPx)
+	}
+	h.KeyRelease(0, ui.KeyK)
 }

@@ -1,6 +1,7 @@
 package split
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -16,8 +17,12 @@ const defaultWindowCaptionIconSize float32 = 13
 type WindowControlsOptions struct {
 	// ButtonWidth overrides each caption button width in DIPs. Zero uses 46 DIP.
 	ButtonWidth float32
+	// ButtonWidthFunc optionally supplies a reactive caption button width.
+	ButtonWidthFunc func() float32
 	// Maximized switches the middle button between Maximize and Restore.
 	Maximized bool
+	// MaximizedFunc optionally supplies a reactive maximized state override.
+	MaximizedFunc func() bool
 	// MinimizeLabel, MaximizeLabel, RestoreLabel, and CloseLabel optionally
 	// override the localized default accessible names and tooltips.
 	MinimizeLabel string
@@ -29,75 +34,157 @@ type WindowControlsOptions struct {
 	OnMinimize       func()
 	OnToggleMaximize func()
 	OnClose          func()
+	// MinimizeDisabled, MaximizeDisabled, and CloseDisabled optionally disable
+	// individual caption buttons even when a callback is provided.
+	MinimizeDisabled     bool
+	MinimizeDisabledFunc func() bool
+	MaximizeDisabled     bool
+	MaximizeDisabledFunc func() bool
+	CloseDisabled        bool
+	CloseDisabledFunc    func() bool
 }
 
 // WindowControls renders desktop Minimize, Maximize/Restore, and Close caption
 // buttons stretched to fill the enclosing shell titlebar height.
-func WindowControls(c *ui.Context, o WindowControlsOptions) ui.Element {
-	btnW := splitcore.WindowCaptionWidth(o.ButtonWidth)
-	minLabel := o.MinimizeLabel
-	if minLabel == "" {
-		minLabel = i18n.Text(c, "windowControlMinimize", nil)
-	}
-	maxIcon := icons.Square()
-	maxLabel := o.MaximizeLabel
-	if o.Maximized {
-		maxIcon = icons.Copy()
-		maxLabel = o.RestoreLabel
-		if maxLabel == "" {
-			maxLabel = i18n.Text(c, "windowControlRestore", nil)
-		}
-	} else if maxLabel == "" {
-		maxLabel = i18n.Text(c, "windowControlMaximize", nil)
-	}
-	closeLabel := o.CloseLabel
-	if closeLabel == "" {
-		closeLabel = i18n.Text(c, "windowControlClose", nil)
-	}
+func WindowControls(o WindowControlsOptions) ui.Element {
+	c := ui.Current()
+	row := ui.Row().Style(
+		s.Shrink(0),
+		s.Height(s.Fill),
+		s.Align(s.Stretch),
+	)
+	probe := attachDisabledProbe(row, false, nil)
+	tokens := probe.tokens()
 
-	return ui.Row(c).Shrink(0).FillHeight().AlignItems(ui.Stretch).Children(func() {
-		renderWindowCaptionButton(c, "win-min", btnW, minLabel, icons.Minus(), false, o.OnMinimize)
-		renderWindowCaptionButton(c, "win-max", btnW, maxLabel, maxIcon, false, o.OnToggleMaximize)
-		renderWindowCaptionButton(c, "win-close", btnW, closeLabel, icons.X(), true, o.OnClose)
+	widthMemo := ui.NewMemo(func() float32 {
+		return splitcore.WindowCaptionWidth(readFloat32(o.ButtonWidth, o.ButtonWidthFunc))
+	})
+	maxMemo := ui.NewMemo(func() bool {
+		return readBool(o.Maximized, o.MaximizedFunc)
+	})
+
+	minLabelMemo := ui.NewMemo(func() string {
+		if o.MinimizeLabel != "" {
+			return o.MinimizeLabel
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowControlMinimize", nil)
+	})
+	maxLabelMemo := ui.NewMemo(func() string {
+		if maxMemo.Get() {
+			if o.RestoreLabel != "" {
+				return o.RestoreLabel
+			}
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowControlRestore", nil)
+		}
+		if o.MaximizeLabel != "" {
+			return o.MaximizeLabel
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowControlMaximize", nil)
+	})
+	closeLabelMemo := ui.NewMemo(func() string {
+		if o.CloseLabel != "" {
+			return o.CloseLabel
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowControlClose", nil)
+	})
+
+	minDisabled := ui.NewMemo(func() bool {
+		return readBool(o.MinimizeDisabled, o.MinimizeDisabledFunc) || o.OnMinimize == nil
+	})
+	maxDisabled := ui.NewMemo(func() bool {
+		return readBool(o.MaximizeDisabled, o.MaximizeDisabledFunc) || o.OnToggleMaximize == nil
+	})
+	closeDisabled := ui.NewMemo(func() bool {
+		return readBool(o.CloseDisabled, o.CloseDisabledFunc) || o.OnClose == nil
+	})
+
+	return row.Children(func() {
+		renderWindowCaptionButton("win-min", tokens, widthMemo, minLabelMemo, func() *ui.SVG { return icons.Minus() }, false, minDisabled, o.OnMinimize)
+		renderWindowCaptionButton("win-max", tokens, widthMemo, maxLabelMemo, func() *ui.SVG {
+			if maxMemo.Get() {
+				return icons.Copy()
+			}
+			return icons.Square()
+		}, false, maxDisabled, o.OnToggleMaximize)
+		renderWindowCaptionButton("win-close", tokens, widthMemo, closeLabelMemo, func() *ui.SVG { return icons.X() }, true, closeDisabled, o.OnClose)
 	})
 }
 
-func renderWindowCaptionButton(c *ui.Context, key string, width float32, label string, icon *ui.SVG, danger bool, onClick func()) {
-	tok := theme.TokensOf(c)
-	c.Key(key)
-	disabled := onClick == nil
-	btn := ui.ButtonBase(c).Width(width).FillHeight().Shrink(0).
-		Center().Label(label).Tooltip(label).
-		Disabled(disabled).DimDisabled(false)
-	unavailable := disabled || btn.IsDisabled()
-	tok.ConfigureFocusRing(btn, false)
+func renderWindowCaptionButton(
+	key string,
+	tokens scopedTokensReader,
+	width ui.Reader[float32],
+	label ui.Reader[string],
+	iconFn func() *ui.SVG,
+	danger bool,
+	disabled ui.Reader[bool],
+	onClick func(),
+) {
+	btn := ui.ButtonBase().
+		Key(key).
+		Style(
+			s.Height(s.Fill),
+			s.Shrink(0),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				if tok == nil {
+					tok = theme.TokensPtrFor(nil)
+				}
+				hoverBG := tok.Action.GhostHover
+				pressBG := tok.Action.GhostPressed
+				activeIcon := tok.Text.Primary
+				if danger {
+					hoverBG = tok.Status.Danger.Fill
+					pressBG = tok.Status.Danger.FillPressed
+					activeIcon = tok.Status.Danger.OnFill
+				}
+				return s.Of(
+					s.Width(width.Get()),
+					s.Cursor(s.CursorPointer),
+					s.Background(s.Transparent),
+					s.TextColor(tok.Text.Secondary),
+					s.Hover(s.Background(hoverBG), s.TextColor(activeIcon)),
+					s.Pressed(s.Background(pressBG), s.TextColor(activeIcon)),
+					s.Disabled(
+						s.Cursor(s.CursorDefault),
+						s.Background(s.Transparent),
+						s.TextColor(tok.Disabled.Icon),
+					),
+				)
+			}),
+		).
+		Label(label.Get).
+		Tooltip(label.Get).
+		Disabled(disabled.Get).
+		DimDisabled(false)
 
-	iconCol := tok.Text.Secondary
-	if unavailable {
-		iconCol = tok.Disabled.Icon
-	} else {
-		btn.Cursor(ui.CursorPointer)
-		hovered := btn.Hovered()
-		pressed := btn.Pressed()
-		switch {
-		case danger && pressed:
-			btn.Background(tok.Status.Danger.FillPressed)
-			iconCol = tok.Status.Danger.OnFill
-		case danger && hovered:
-			btn.Background(tok.Status.Danger.Fill)
-			iconCol = tok.Status.Danger.OnFill
-		case pressed:
-			btn.Background(tok.Action.GhostPressed)
-			iconCol = tok.Text.Primary
-		case hovered:
-			btn.Background(tok.Action.GhostHover)
-			iconCol = tok.Text.Primary
+	ui.Effect(func() {
+		tok := tokens.Get()
+		if tok == nil {
+			tok = theme.TokensPtrFor(nil)
 		}
-		btn.OnClick(onClick)
+		tok.ConfigureFocusRing(btn, false)
+	})
+
+	btnProbe := attachDisabledProbe(btn, false, nil)
+	guard := attachSelfReleaseGuard(btn, btnProbe)
+	if onClick != nil {
+		btn.OnClick(func() {
+			if disabled.Peek() || !guard.allowClick() {
+				return
+			}
+			onClick()
+		})
 	}
 
 	btn.Children(func() {
-		ui.Icon(c, icon).Size(defaultWindowCaptionIconSize, defaultWindowCaptionIconSize).
-			TextColor(iconCol).AccessHidden(true)
+		ui.Icon(iconFn).
+			Style(
+				s.Width(defaultWindowCaptionIconSize),
+				s.Height(defaultWindowCaptionIconSize),
+			).
+			AccessHidden(true)
 	})
 }

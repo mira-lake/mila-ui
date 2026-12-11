@@ -6,38 +6,41 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func pt(x, y float32) ui.Point { return ui.Point{X: x, Y: y} }
+
 func TestKeycapUsesSemanticSurfaceAndEdge(t *testing.T) {
-	pixel := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
+	pixel := func(c s.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/hc=%v", mode, hc), func(t *testing.T) {
-				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
-				tok := a.Tokens()
-				pressed := false
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(a.Theme)
-					ui.Row(c).Padding(12).Children(func() {
-						shortcut.Kbd(c, "Space", shortcut.KbdOptions{SpokenLabel: "Space key", Pressed: pressed})
+				pressed := ui.NewSignal(false)
+				h := testkit.New(t, func() {
+					ui.Row().Style(s.Padding(12)).Children(func() {
+						shortcut.Kbd("Space", shortcut.KbdOptions{
+							SpokenLabel: "Space key",
+							PressedFunc: pressed.Get,
+						})
 					})
-				}, 180, 80)
+				}, testkit.WithSize(180, 80), testkit.WithMode(mode), testkit.WithHighContrast(hc))
+
+				tok := h.Tokens().Peek()
 				for _, down := range []bool{false, true} {
-					pressed = down
-					tt.Frame()
-					key, ok := tt.AccessByRole(ui.RoleGroup, "Space key")
-					if !ok {
-						t.Fatal("missing keycap")
-					}
+					pressed.Set(down)
+					h.Frame()
+					key := h.MustAccessByRole(ui.RoleGroup, "Space key")
 					r := key.Bounds
 					bg, edge := tok.Surface.Inset, tok.Border.Control
 					if down {
 						bg, edge = theme.Composite(tok.Selection.SurfacePressed, tok.Surface.Canvas), tok.Selection.Border
 					}
-					img := tt.Image()
+					img := h.Image()
 					if got := img.RGBAAt(int(r.X+r.W/2), int(r.Y)); got != pixel(edge) {
 						t.Errorf("pressed=%v edge = %v, want %v", down, got, pixel(edge))
 					}
@@ -64,31 +67,33 @@ func TestRecorderFocusRingSurvivesStatusBorders(t *testing.T) {
 		for _, compact := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/compact=%t", mode, compact), func(t *testing.T) {
 				var state shortcut.RecorderState
-				chord := shortcut.NewChord(ui.Ctrl, ui.KeyA)
-				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(a.Theme)
-					ui.Column(c).Fill().Padding(20).Gap(12).Children(func() {
-						shortcut.Recorder(c, &chord, &state, shortcut.RecorderOptions{
-							BindingID: "edit", Label: "Edit", RecordingPrompt: "Capture", Compact: compact,
-							ReduceMotion: true, HideConflictBanner: true,
-							Bindings: []shortcut.Binding{{ID: "other", Label: "Other", Chord: shortcut.NewChord(ui.Ctrl, ui.KeyB)}},
+				chord := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyA))
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20), s.Gap(12)).Children(func() {
+						shortcut.Recorder(chord, &state, shortcut.RecorderOptions{
+							BindingID:          "edit",
+							Label:              "Edit",
+							RecordingPrompt:    "Capture",
+							Compact:            compact,
+							ReduceMotion:       true,
+							HideConflictBanner: true,
+							Bindings:           []shortcut.Binding{{ID: "other", Label: "Other", Chord: shortcut.NewChord(ui.Ctrl, ui.KeyB)}},
 						})
-						ui.Button(c, "Next")
+						ui.Button("Next")
 					})
-				}, 400, 180)
-				tt.SetLocale("en")
-				tt.Key(0, ui.KeyTab)
-				tt.Key(0, ui.KeyEnter)
+				}, testkit.WithSize(400, 180), testkit.WithMode(mode))
+				h.SetLocale("en")
+				h.Key(0, ui.KeyTab)
+				h.Key(0, ui.KeyEnter)
+				ink := h.Tokens().Peek().Focus.Ring
 				hasRing := func() bool {
-					for _, node := range tt.AccessAll() {
+					for _, node := range h.AccessAll() {
 						if node.Role != ui.RoleButton || !strings.HasPrefix(node.Name, "Edit:") {
 							continue
 						}
 						b := node.Bounds
-						ink := a.Tokens().Focus.Ring
 						x := int(b.X + b.W/2)
-						img := tt.Image()
+						img := h.Image()
 						for y := int(b.Y) - 9; y < int(b.Y); y++ {
 							got := img.RGBAAt(x, y)
 							if got.R == ink.R && got.G == ink.G && got.B == ink.B {
@@ -101,11 +106,11 @@ func TestRecorderFocusRingSurvivesStatusBorders(t *testing.T) {
 				if !state.Recording() || !hasRing() {
 					t.Error("focused recording has no outer focus ring")
 				}
-				tt.Key(ui.Ctrl, ui.KeyB)
+				h.Key(ui.Ctrl, ui.KeyB)
 				if !state.HasConflict() || !hasRing() {
 					t.Error("focused conflict has no outer focus ring")
 				}
-				tt.Key(0, ui.KeyTab)
+				h.Key(0, ui.KeyTab)
 				if hasRing() {
 					t.Error("unfocused trigger retained focus ring")
 				}

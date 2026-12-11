@@ -18,7 +18,7 @@ const (
 	SurfaceDrag Interaction = iota
 	// HandleOnly restricts pointer dragging to the divider rail and handle band
 	// so interactive controls inside the visible portions of before and after
-	// remain directly clickable, scrollable and focusable.
+	// remain directly clickable, scrollable, and focusable.
 	HandleOnly
 )
 
@@ -47,53 +47,67 @@ const (
 	After
 )
 
+// PaneSource is a static or reactive source of a Wipe Pane.
+type PaneSource interface {
+	Pane | func() Pane | *ui.Signal[Pane] | *ui.Memo[Pane] | *ui.Async[Pane]
+}
+
 // Options configures a horizontal Compare viewport. Its zero value enables
 // surface-wide dragging, flick-to-edge inertia, edge-peeking handles, square
-// corners and standard keyboard stepping.
+// corners, and standard keyboard stepping. Whenever a *Func field is non-nil,
+// it overrides its corresponding static field reactively.
 type Options struct {
 	// Label supplies the accessible name of the slider control. When empty, a
 	// localized default name is used.
 	Label string
+	// LabelFunc optionally supplies a reactive accessible name.
+	LabelFunc func() string
 	// BeforeLabel and AfterLabel optionally paint restrained corner badges on
 	// the leading and trailing top corners. Empty strings omit the badge.
 	// Badges dissolve automatically before the divider reaches them.
-	BeforeLabel string
-	AfterLabel  string
+	BeforeLabel     string
+	BeforeLabelFunc func() string
+	AfterLabel      string
+	AfterLabelFunc  func() string
 	// Interaction chooses between SurfaceDrag (default) and HandleOnly.
-	Interaction Interaction
+	Interaction     Interaction
+	InteractionFunc func() Interaction
 	// Edge selects how the divider rests at 0 and 1 (default EdgePeek).
-	Edge EdgeBehavior
+	Edge     EdgeBehavior
+	EdgeFunc func() EdgeBehavior
 	// Radius sets the viewport's outer corner radius in DIPs. Zero or negative
 	// values render flush square corners suitable for full-bleed workbench panes.
-	Radius float32
+	Radius     float32
+	RadiusFunc func() float32
 	// Step overrides the single-arrow keyboard increment in normalized [0, 1]
 	// units. Zero, negative, >1, or non-finite values default to 0.05 (5%).
 	// Coarse steps (Shift+arrow, PageUp/PageDown) use min(1.0, max(fine*3, 0.15)).
-	Step float64
+	Step     float64
+	StepFunc func() float64
 	// DisableFlick disables release-velocity flick-to-edge inertia so every
 	// pointer drag stops exactly where released.
-	DisableFlick bool
+	DisableFlick     bool
+	DisableFlickFunc func() bool
 	// Disabled suppresses pointer and keyboard interaction, cancels any
-	// uncommitted drag (restoring *position to the drag origin if not externally
+	// uncommitted drag (restoring position to the drag origin if not externally
 	// overwritten), and settles active motion immediately.
-	Disabled bool
+	Disabled     bool
+	DisabledFunc func() bool
 	// ReduceMotion suppresses spring glide and hover/press transitions for this
 	// instance, converging with the system ReduceMotion preference.
-	ReduceMotion bool
-	// OnChange runs when user interaction changes *position (or local state when
-	// position is nil). Pointer/gesture edits (drag updates past threshold,
-	// flicks, clicks, double-clicks, and PressCanceled reverts that actually
-	// change *position) commit at tree end so a late ancestor Disabled(true)
-	// vetoes them; keyboard shortcut edits write and fire OnChange immediately
-	// inside the shortcut callback. For flicks, OnChange compares the target
-	// edge against *position, while OnCommit compares the target edge against
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
+	// PositionFunc optionally supplies a reactive position signal override.
+	// Returning a different *ui.Signal[float64] retires any in-flight drag and
+	// jumps immediately to the new signal's value without gliding.
+	PositionFunc func() *ui.Signal[float64]
+	// OnChange runs when user interaction changes position (or local fallback
+	// state when position is nil). For flicks, OnChange compares the target
+	// edge against position, while OnCommit compares the target edge against
 	// the drag origin, so either callback may fire without the other.
 	OnChange func()
 	// OnCommit runs once when an edit finishes with a changed value (before any
-	// visual spring glide settles). Pointer/gesture commits (slow-drag release,
-	// flick, click, double-click) run at tree end and can be vetoed by a late
-	// ancestor Disabled(true); keyboard shortcut commits run immediately after
-	// OnChange inside the shortcut callback. Also runs when position is nil.
+	// visual spring glide settles). Also runs when position is nil.
 	OnCommit func()
 }
 
@@ -103,13 +117,16 @@ type Options struct {
 type WipeOptions struct {
 	// Radius sets the viewport's outer corner radius in DIPs. Zero renders flush
 	// square corners suitable for embedded workbench panes.
-	Radius float32
+	Radius     float32
+	RadiusFunc func() float32
 	// Duration overrides the sweep spring period. Zero or non-positive values
 	// default to theme.DurationRelease.
-	Duration time.Duration
+	Duration     time.Duration
+	DurationFunc func() time.Duration
 	// ReduceMotion skips the animated sweep and switches immediately,
 	// converging with the system ReduceMotion preference.
-	ReduceMotion bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
 }
 
 var (

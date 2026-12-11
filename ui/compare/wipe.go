@@ -1,11 +1,19 @@
 package compare
 
 import (
+	"time"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+var wipeSweepLayerStyle = s.Of(
+	s.Position(s.Absolute),
+	s.Insets(0),
+	s.ZIndex(1),
 )
 
 // Wipe switches between two stationary full-size viewports with a programmatic
@@ -14,69 +22,242 @@ import (
 // At rest (Before at 1 or After at 0), the active viewport is unclipped and
 // fully interactive while the inactive viewport is marked Invisible so it
 // retains layout and local state without painting or taking input. Changing
-// active sweeps a restrained hairline painted via DrawOver across the container
-// without blocking input, keeping each pane's exposed clipped region
-// interactive mid-sweep; toggling active mid-sweep reverses smoothly from the
-// current position. Initial mounts, hidden windows or routes, disabled
-// ancestors and ReduceMotion settle immediately without motion.
+// active sweeps a restrained hairline painted on a passive overlay child across
+// the container without blocking input or clobbering root Draw/DrawOver slots,
+// keeping each pane's exposed clipped region interactive mid-sweep; toggling
+// active mid-sweep reverses smoothly from the current position. Initial mounts,
+// hidden windows or routes, disabled ancestors, and ReduceMotion settle
+// immediately without motion.
 //
 // Both before and after may be nil. Because both viewport layers are absolutely
 // positioned, callers must size the returned root element explicitly with
-// Height, Size, Fill, or Grow.
-func Wipe(c *ui.Context, active Pane, o WipeOptions, before, after func()) ui.Element {
-	radius := comparecore.SanitizeRadius(o.Radius)
-	root := ui.Box(c).FillWidth().MinWidth(0).MinHeight(0).Clip()
-	if radius > 0 {
-		root.Radius(radius)
+// s.Height, s.Size, s.Fill, or s.Grow.
+func Wipe[V PaneSource](active V, o WipeOptions, before, after func()) ui.Element {
+	c := ui.Current()
+	readActive, initActive := paneSource(active)
+	readDuration := func() time.Duration {
+		if o.DurationFunc != nil {
+			return o.DurationFunc()
+		}
+		return o.Duration
 	}
 
-	st := ui.Local(root, "compare-wipe", func() comparecore.WipeState { return comparecore.WipeState{} })
-	plan := st.BeginFrame(comparecore.WipeFrameInput{
-		Active:      toCorePane(active),
-		Visible:     root.InView() && !c.WindowHidden(),
-		DisabledNow: root.IsDisabled(),
-		Reduced:     motion.Reduced(c, o.ReduceMotion) || c.Instant(),
-		Duration:    o.Duration,
+	root := ui.Box().Style(compareRootBase)
+	if o.RadiusFunc != nil {
+		root.Style(s.Radius(func() float32 {
+			return comparecore.SanitizeRadius(o.RadiusFunc())
+		}))
+	} else if r := comparecore.SanitizeRadius(o.Radius); r > 0 {
+		root.Style(s.Radius(r))
+	}
+
+	winHidden := c.WindowHidden()
+	inView := root.InView(ui.InViewOptions{})
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	rtl := watchElementRTL(c, root)
+
+	var core comparecore.WipeState
+	alive := true
+
+	initPlan := core.BeginFrame(comparecore.WipeFrameInput{
+		Active:      toCorePane(initActive),
+		Visible:     !winHidden.Peek(),
+		DisabledNow: false,
+		Reduced:     reduced.Peek() || c.Instant(),
+		Duration:    ui.Untrack(readDuration),
 		DefaultDur:  theme.DurationRelease,
 	})
+	initShown := core.FinishJump(initPlan.Target)
 
-	var shown float32
-	var drawSweep bool
-	switch plan.Action {
-	case comparecore.WipeJump:
-		shown = st.FinishJump(root.Jump("compare-wipe-pos", plan.Target))
-	case comparecore.WipeHoldDisabled:
-		shown = plan.Target
-	case comparecore.WipeAnimate:
-		if plan.PreJump {
-			root.Jump("compare-wipe-pos", plan.PreJumpValue)
-		}
-		anim := wipeSpring(plan.Duration, plan.Velocity)
-		rawShown := root.AnimateTo("compare-wipe-pos", plan.Target, anim)
-		shown, drawSweep = st.FinishAnimate(rawShown, plan.Target, root.Settled("compare-wipe-pos"))
-	}
+	wipeAnim := ui.NewAnimated(initShown, wipeSpring(theme.DurationRelease, 0))
+	settledSig := ui.NewSignal(true).OwnedWrite()
+	holdTargetSig := ui.NewSignal(initShown).OwnedWrite()
+	holdingSig := ui.NewSignal(false).OwnedWrite()
+	lastTarget := initPlan.Target
+	animating := false
 
-	rtl := c.Direction() == ui.RightToLeft
-
-	root.Children(func() {
-		renderDualViewport(c, shown, rtl, false, before, after)
+	ui.OnCleanup(func() {
+		alive = false
+		wipeAnim.Stop()
 	})
 
-	// Observe late ancestor Disabled(true) and paint the pure sweep hairline
-	// directly in DrawOver on root so resting Wipe mounts zero extra chrome nodes.
-	watch := paintutil.BindDisabledWatch(c, root)
-	var pal comparePalette
-	if drawSweep {
-		tok := theme.TokensOf(c)
-		pal = resolveComparePalette(&tok, false)
+	readShown := func() float32 {
+		if holdingSig.Get() {
+			return holdTargetSig.Get()
+		}
+		v := wipeAnim.Get()
+		if v <= 0 {
+			return 0
+		}
+		if v >= 1 {
+			return 1
+		}
+		return v
 	}
-	root.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		paintDisabled, changed := watch.Sample(c, &st.PaintDisabled)
-		st.ObservePaint(shown, paintDisabled, changed)
-		if !drawSweep || paintDisabled || c.WindowHidden() || !paintutil.VisibleOverlap(r, p.Visible()) {
+
+	var sweepBox ui.Element
+	var probe *disabledProbe
+	var reconcile func()
+
+	probe = attachDisabledProbe(root, func(paintDisabled bool, changed bool) {
+		if !alive {
 			return
 		}
-		paintWipeSweepLine(p, r, shown, rtl, pal)
+		curShown := wipeAnim.Peek()
+		if holdingSig.Peek() {
+			curShown = holdTargetSig.Peek()
+		}
+		core.PaintDisabled = paintDisabled
+		core.ObservePaint(curShown, paintDisabled, changed)
+	})
+	tokReader := probe.Tokens()
+
+	reconcile = func() {
+		if !alive {
+			return
+		}
+		visible := inView.Peek() && !winHidden.Peek()
+		plan := core.BeginFrame(comparecore.WipeFrameInput{
+			Active:      toCorePane(ui.Untrack(readActive)),
+			Visible:     visible,
+			DisabledNow: false,
+			Reduced:     reduced.Peek() || c.Instant(),
+			Duration:    ui.Untrack(readDuration),
+			DefaultDur:  theme.DurationRelease,
+		})
+		switch plan.Action {
+		case comparecore.WipeJump:
+			animating = false
+			lastTarget = plan.Target
+			holdingSig.Set(false)
+			if wipeAnim.Peek() != plan.Target || !ui.Untrack(wipeAnim.Settled) {
+				wipeAnim.Jump(plan.Target)
+				wipeAnim.Stop()
+			}
+			settledSig.Set(true)
+			core.FinishJump(wipeAnim.Peek())
+		case comparecore.WipeHoldDisabled:
+			animating = false
+			lastTarget = plan.Target
+			if !ui.Untrack(wipeAnim.Settled) {
+				wipeAnim.Stop()
+			}
+			settledSig.Set(true)
+			prevHold := holdTargetSig.Peek()
+			wasHolding := holdingSig.Peek()
+			holdTargetSig.Set(plan.Target)
+			holdingSig.Set(true)
+			if !wasHolding || prevHold != plan.Target {
+				probe.Repaint()
+			}
+		case comparecore.WipeAnimate:
+			holdingSig.Set(false)
+			if plan.PreJump {
+				wipeAnim.Jump(plan.PreJumpValue)
+				wipeAnim.Stop()
+			}
+			if !animating || lastTarget != plan.Target || plan.PreJump {
+				lastTarget = plan.Target
+				animating = true
+				wipeAnim.Animate(plan.Target, wipeSpring(plan.Duration, plan.Velocity))
+				settled := ui.Untrack(wipeAnim.Settled)
+				if settled {
+					animating = false
+				}
+				settledSig.Set(settled)
+			}
+			core.FinishAnimate(wipeAnim.Peek(), plan.Target, settledSig.Peek())
+		}
+	}
+
+	root.Children(func() {
+		renderDualViewport(readShown, rtl, nil, false, before, after)
+
+		sweepBox = ui.Box().Key("wipe-sweep").
+			Style(wipeSweepLayerStyle).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false).
+			Draw(func(p *ui.Painter, r ui.Rect) {
+				shown := wipeAnim.Peek()
+				if holdingSig.Peek() || settledSig.Peek() || shown <= 0 || shown >= 1 || p.Disabled() || winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
+					return
+				}
+				tok := resolvePaintTokens(tokReader.Peek(), p.Theme())
+				pal := resolveComparePalette(tok, false)
+				paintWipeSweepLine(p, r, shown, rtl.Peek(), pal)
+			})
+	})
+
+	ui.Watch(wipeAnim.Settled, func(settled, _ bool) {
+		if !alive {
+			return
+		}
+		if settled {
+			animating = false
+			core.FinishAnimate(wipeAnim.Peek(), lastTarget, true)
+		}
+		settledSig.Set(settled)
+	})
+
+	// Repaint sweep hairline on pure animation frames without structural work.
+	type sweepPaintSnap struct {
+		shown   float32
+		settled bool
+		holding bool
+		tok     *theme.Tokens
+		rtl     bool
+	}
+	sweepInit := false
+	ui.Watch(func() sweepPaintSnap {
+		return sweepPaintSnap{
+			shown:   wipeAnim.Get(),
+			settled: settledSig.Get(),
+			holding: holdingSig.Get(),
+			tok:     tokReader.Get(),
+			rtl:     rtl.Get(),
+		}
+	}, func(snap, _ sweepPaintSnap) {
+		if !alive {
+			return
+		}
+		if !sweepInit {
+			sweepInit = true
+			return
+		}
+		if !snap.holding {
+			core.FinishAnimate(snap.shown, lastTarget, snap.settled)
+		}
+		if sweepBox.Valid() {
+			sweepBox.Repaint()
+		}
+	})
+
+	type wipeSnap struct {
+		pane     Pane
+		visible  bool
+		probeDis bool
+		reduced  bool
+		duration time.Duration
+		settled  bool
+	}
+	watchInit := false
+	ui.Watch(func() wipeSnap {
+		return wipeSnap{
+			pane:     readActive(),
+			visible:  inView.Get() && !winHidden.Get(),
+			probeDis: probe.Get(),
+			reduced:  reduced.Get(),
+			duration: readDuration(),
+			settled:  settledSig.Get(),
+		}
+	}, func(_, _ wipeSnap) {
+		if !watchInit {
+			watchInit = true
+			return
+		}
+		reconcile()
 	})
 
 	return root

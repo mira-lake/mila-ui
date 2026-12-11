@@ -7,7 +7,9 @@ import (
 	"runtime"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -35,60 +37,58 @@ func TestResolveChromeStyle(t *testing.T) {
 }
 
 func TestTitleBarWindowsAlignmentAndInteractions(t *testing.T) {
-	var leadingHandle, centerHandle, trailingHandle, barHandle ui.Handle
-	var leadingBounds, centerBounds, trailingBounds, barBounds ui.Rect
+	var leadingEl, centerEl, trailingEl, barEl ui.Element
 	var leadingClicks, centerClicks, trailingClicks int
 	var minClicks, maxClicks, closeClicks, doubleClicks int
-	maximized := false
+	maximized := ui.NewSignal(false)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Children(func() {
-			c.Key("win-titlebar")
-			bar := split.TitleBar(c, split.TitleBarOptions{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			bar := split.TitleBar(split.TitleBarOptions{
 				Chrome: split.ChromeWindows,
 				Label:  "Window title bar",
 				Leading: func() {
-					ui.ButtonBase(c).Size(24, 24).Label("Toggle sidebar").Bind(&leadingHandle).
+					ui.ButtonBase().Style(s.Width(24), s.Height(24)).Label("Toggle sidebar").Ref(&leadingEl).
 						OnClick(func() { leadingClicks++ })
 				},
 				Center: func() {
-					ui.ButtonBase(c).Size(120, 22).Label("Command search").Bind(&centerHandle).
+					ui.ButtonBase().Style(s.Width(120), s.Height(22)).Label("Command search").Ref(&centerEl).
 						OnClick(func() { centerClicks++ })
 				},
 				Trailing: func() {
-					ui.ButtonBase(c).Size(24, 24).Label("Sync status").Bind(&trailingHandle).
+					ui.ButtonBase().Style(s.Width(24), s.Height(24)).Label("Sync status").Ref(&trailingEl).
 						OnClick(func() { trailingClicks++ })
 				},
 				WindowControls: &split.WindowControlsOptions{
-					Maximized:        maximized,
+					MaximizedFunc:    maximized.Get,
 					MinimizeLabel:    "Minimize",
 					MaximizeLabel:    "Maximize",
 					RestoreLabel:     "Restore",
 					CloseLabel:       "Close",
 					OnMinimize:       func() { minClicks++ },
-					OnToggleMaximize: func() { maxClicks++; maximized = !maximized },
+					OnToggleMaximize: func() { maxClicks++; maximized.Set(!maximized.Peek()) },
 					OnClose:          func() { closeClicks++ },
 				},
-			}).Bind(&barHandle)
-			if bar.WindowDoubleClicked() {
+			}).Key("win-titlebar").Ref(&barEl)
+			bar.OnWindowDoubleClick(func() {
 				doubleClicks++
-			}
-			ui.Box(c).Grow(1)
+			})
+			ui.Box().Style(s.Grow(1))
 		})
-		barBounds = barHandle.Bounds(c)
-		leadingBounds = leadingHandle.Bounds(c)
-		centerBounds = centerHandle.Bounds(c)
-		trailingBounds = trailingHandle.Bounds(c)
-	}, 900, 400)
-	tt.Frame()
+	}, testkit.WithSize(900, 400), testkit.WithMode(theme.AppearanceLight))
+	h.Frame()
+
+	barBounds := barEl.Bounds()
+	leadingBounds := leadingEl.Bounds()
+	centerBounds := centerEl.Bounds()
+	trailingBounds := trailingEl.Bounds()
 
 	// Default height is 34 DIP and full width is 900 DIP.
 	if barBounds.W != 900 || barBounds.H != 34 {
 		t.Fatalf("bar bounds = %+v, want W=900 H=34", barBounds)
 	}
 	// Accessible region landmark uses Label.
-	if _, ok := tt.AccessByRole(ui.RoleRegion, "Window title bar"); !ok {
+	if _, ok := h.AccessByRole(ui.RoleRegion, "Window title bar"); !ok {
 		t.Fatal("expected RoleRegion landmark with Label")
 	}
 	// Leading button is centered horizontally over the default 44-DIP rail (center X = 22).
@@ -108,17 +108,15 @@ func TestTitleBarWindowsAlignmentAndInteractions(t *testing.T) {
 
 	// All interactive slots and caption controls respond to clicks.
 	for _, label := range []string{"Toggle sidebar", "Command search", "Sync status", "Minimize", "Maximize", "Close"} {
-		if err := tt.Click(label); err != nil {
-			t.Fatalf("click %q: %v", label, err)
-		}
+		h.MustClick(label)
 	}
 	if leadingClicks != 1 || centerClicks != 1 || trailingClicks != 1 {
 		t.Fatalf("slot clicks leading=%d center=%d trailing=%d, want 1 each", leadingClicks, centerClicks, trailingClicks)
 	}
-	if minClicks != 1 || maxClicks != 1 || closeClicks != 1 || !maximized {
-		t.Fatalf("caption clicks min=%d max=%d close=%d maximized=%v", minClicks, maxClicks, closeClicks, maximized)
+	if minClicks != 1 || maxClicks != 1 || closeClicks != 1 || !maximized.Peek() {
+		t.Fatalf("caption clicks min=%d max=%d close=%d maximized=%v", minClicks, maxClicks, closeClicks, maximized.Peek())
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Restore"); !ok {
+	if _, ok := h.AccessByRole(ui.RoleButton, "Restore"); !ok {
 		t.Fatal("expected Restore caption button after maximizing")
 	}
 
@@ -127,37 +125,33 @@ func TestTitleBarWindowsAlignmentAndInteractions(t *testing.T) {
 	if openX >= centerBounds.X-4 && openX <= centerBounds.X+centerBounds.W+4 {
 		openX = 60
 	}
-	tt.ClickAt(openX, 17)
-	tt.Frame()
-	tt.ClickAt(openX, 17)
-	tt.Frame()
+	h.ClickCount(ui.Point{X: openX, Y: 17}, 2)
+	h.Frame()
 	if doubleClicks != 1 {
 		t.Fatalf("open title bar doubleClicks = %d, want 1", doubleClicks)
 	}
 }
 
 func TestTitleBarAlignsWithShellLayoutRail(t *testing.T) {
-	navW, toolW := float32(220), float32(300)
-	var leadingHandle, railHandle, barHandle ui.Handle
-	var leadingBounds, railBounds, barBounds ui.Rect
+	navW := ui.NewSignal(float32(220))
+	toolW := ui.NewSignal(float32(300))
+	var leadingEl, railEl, barEl ui.Element
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		w, _ := c.Size()
-		c.Key("shell")
-		split.ShellLayout(c, split.ShellLayoutOptions{
-			Width:           w,
+	h := testkit.New(t, func() {
+		size := ui.Current().Size()
+		split.ShellLayout(split.ShellLayoutOptions{
+			WidthFunc:       func() float32 { return size.Get().Width },
 			TitleBarHeight:  34,
 			RailWidth:       44,
-			NavigationWidth: &navW,
-			ToolWidth:       &toolW,
+			NavigationWidth: navW,
+			ToolWidth:       toolW,
 		}, split.ShellLayoutSlots{
 			TitleBar: func() {
-				split.TitleBar(c, split.TitleBarOptions{
+				split.TitleBar(split.TitleBarOptions{
 					Chrome:    split.ChromeWindows,
 					RailWidth: 44,
 					Leading: func() {
-						ui.ButtonBase(c).Size(24, 24).Label("Sidebar").Bind(&leadingHandle)
+						ui.ButtonBase().Style(s.Width(24), s.Height(24)).Label("Sidebar").Ref(&leadingEl)
 					},
 					WindowControls: &split.WindowControlsOptions{
 						MinimizeLabel: "Minimize",
@@ -165,19 +159,20 @@ func TestTitleBarAlignsWithShellLayoutRail(t *testing.T) {
 						CloseLabel:    "Close",
 						OnClose:       func() {},
 					},
-				}).Bind(&barHandle)
+				}).Ref(&barEl)
 			},
 			NavigationRail: func() {
-				ui.Column(c).Fill().AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(24, 24).Bind(&railHandle)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center)).Children(func() {
+					ui.Box().Style(s.Width(24), s.Height(24)).Ref(&railEl)
 				})
 			},
-		}).FillHeight()
-		barBounds = barHandle.Bounds(c)
-		leadingBounds = leadingHandle.Bounds(c)
-		railBounds = railHandle.Bounds(c)
-	}, 1000, 600)
-	tt.Frame()
+		}).Key("shell").Style(s.Height(s.Fill))
+	}, testkit.WithSize(1000, 600), testkit.WithMode(theme.AppearanceDark))
+	h.Frame()
+
+	barBounds := barEl.Bounds()
+	leadingBounds := leadingEl.Bounds()
+	railBounds := railEl.Bounds()
 
 	// Inside ShellLayout's 34-DIP bordered TitleBar slot, TitleBar fits the 33-DIP
 	// content height above the 1-DIP bottom seam without overflowing.
@@ -193,27 +188,22 @@ func TestTitleBarAlignsWithShellLayoutRail(t *testing.T) {
 }
 
 func TestTitleBarMacClearanceAndNoWindowControls(t *testing.T) {
-	var leadingHandle, centerHandle, trailingHandle ui.Handle
-	var leadingBounds, centerBounds, trailingBounds ui.Rect
-	showLeading := true
+	var leadingEl, centerEl, trailingEl ui.Element
+	showLeading := ui.NewSignal(true)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		var leadingFn func()
-		if showLeading {
-			leadingFn = func() {
-				ui.ButtonBase(c).Size(24, 24).Label("Toggle sidebar").Bind(&leadingHandle)
-			}
-		}
-		ui.Column(c).Fill().Children(func() {
-			split.TitleBar(c, split.TitleBarOptions{
-				Chrome:  split.ChromeMac,
-				Leading: leadingFn,
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			split.TitleBar(split.TitleBarOptions{
+				Chrome:          split.ChromeMac,
+				ShowLeadingFunc: showLeading.Get,
+				Leading: func() {
+					ui.ButtonBase().Style(s.Width(24), s.Height(24)).Label("Toggle sidebar").Ref(&leadingEl)
+				},
 				Center: func() {
-					ui.Box(c).Size(100, 20).Bind(&centerHandle)
+					ui.Box().Style(s.Width(100), s.Height(20)).Ref(&centerEl)
 				},
 				Trailing: func() {
-					ui.Box(c).Size(24, 20).Bind(&trailingHandle)
+					ui.Box().Style(s.Width(24), s.Height(20)).Ref(&trailingEl)
 				},
 				WindowControls: &split.WindowControlsOptions{
 					MinimizeLabel:    "Minimize",
@@ -225,14 +215,13 @@ func TestTitleBarMacClearanceAndNoWindowControls(t *testing.T) {
 				},
 			})
 		})
-		leadingBounds = leadingHandle.Bounds(c)
-		centerBounds = centerHandle.Bounds(c)
-		trailingBounds = trailingHandle.Bounds(c)
-	}, 800, 200)
+	}, testkit.WithSize(800, 200), testkit.WithMode(theme.AppearanceLight))
 
-	tt.SetTitleBar(ui.TitleBar{Height: 28, Left: 76, Right: 12})
-	tt.Frame()
+	h.SetTitleBar(ui.TitleBar{Height: 28, Left: 76, Right: 12})
+	h.Frame()
 
+	leadingBounds := leadingEl.Bounds()
+	trailingBounds := trailingEl.Bounds()
 	if leadingBounds.W <= 0 || leadingBounds.H <= 0 {
 		t.Fatalf("expected mac leading slot mounted with non-zero bounds, got %+v", leadingBounds)
 	}
@@ -248,16 +237,18 @@ func TestTitleBarMacClearanceAndNoWindowControls(t *testing.T) {
 	if trailingBounds.X+trailingBounds.W > 800-12 {
 		t.Fatalf("mac trailing bounds %+v did not clear Right=12", trailingBounds)
 	}
+
 	// Windows caption buttons are omitted on macOS even when WindowControls is non-nil.
 	for _, label := range []string{"Minimize", "Maximize", "Close"} {
-		if _, ok := tt.AccessByRole(ui.RoleButton, label); ok {
+		if _, ok := h.AccessByRole(ui.RoleButton, label); ok {
 			t.Fatalf("unexpected Windows caption button %q on ChromeMac", label)
 		}
 	}
 
 	// Without Leading, Center still stays strictly clear of macOS traffic lights.
-	showLeading = false
-	tt.Frame()
+	showLeading.Set(false)
+	h.Frame()
+	centerBounds := centerEl.Bounds()
 	if centerBounds.W <= 0 || centerBounds.H <= 0 {
 		t.Fatalf("expected mac center slot mounted with non-zero bounds, got %+v", centerBounds)
 	}
@@ -266,37 +257,35 @@ func TestTitleBarMacClearanceAndNoWindowControls(t *testing.T) {
 	}
 
 	// When Left==0 (e.g. macOS fullscreen), Leading centers in RailWidth (44 DIP).
-	showLeading = true
-	tt.SetTitleBar(ui.TitleBar{})
-	tt.Frame()
+	showLeading.Set(true)
+	h.SetTitleBar(ui.TitleBar{})
+	h.Frame()
+	leadingBounds = leadingEl.Bounds()
 	if centerX := leadingBounds.X + leadingBounds.W/2; math.Abs(float64(centerX-22)) > 0.5 {
 		t.Fatalf("mac fullscreen leading center X = %v, want 22", centerX)
 	}
 }
 
 func TestTitleBarWebZeroFootprintAndSafe(t *testing.T) {
-	var barHandle, siblingHandle ui.Handle
-	var barBounds, siblingBounds ui.Rect
+	var barEl, siblingEl ui.Element
 	leadingCalls, centerCalls, trailingCalls := 0, 0, 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Children(func() {
-			c.Key("web-titlebar")
-			split.TitleBar(c, split.TitleBarOptions{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			split.TitleBar(split.TitleBarOptions{
 				Chrome: split.ChromeWeb,
 				Label:  "Web title bar",
 				Leading: func() {
 					leadingCalls++
-					ui.ButtonBase(c).Size(24, 24).Label("Leading")
+					ui.ButtonBase().Style(s.Width(24), s.Height(24)).Label("Leading")
 				},
 				Center: func() {
 					centerCalls++
-					ui.Text(c, "Title")
+					ui.Text("Title")
 				},
 				Trailing: func() {
 					trailingCalls++
-					ui.ButtonBase(c).Size(24, 24).Label("Trailing")
+					ui.ButtonBase().Style(s.Width(24), s.Height(24)).Label("Trailing")
 				},
 				WindowControls: &split.WindowControlsOptions{
 					MinimizeLabel: "Minimize",
@@ -304,14 +293,14 @@ func TestTitleBarWebZeroFootprintAndSafe(t *testing.T) {
 					CloseLabel:    "Close",
 					OnClose:       func() {},
 				},
-			}).Bind(&barHandle)
-			ui.Box(c).FillWidth().Height(40).Bind(&siblingHandle)
+			}).Key("web-titlebar").Ref(&barEl)
+			ui.Box().Style(s.Width(s.Fill), s.Height(40)).Ref(&siblingEl)
 		})
-		barBounds = barHandle.Bounds(c)
-		siblingBounds = siblingHandle.Bounds(c)
-	}, 600, 200)
-	tt.Frame()
+	}, testkit.WithSize(600, 200), testkit.WithMode(theme.AppearanceLight))
+	h.Frame()
 
+	barBounds := barEl.Bounds()
+	siblingBounds := siblingEl.Bounds()
 	if barBounds.W != 0 || barBounds.H != 0 {
 		t.Fatalf("ChromeWeb bar bounds = %+v, want zero footprint", barBounds)
 	}
@@ -322,11 +311,11 @@ func TestTitleBarWebZeroFootprintAndSafe(t *testing.T) {
 		t.Fatalf("ChromeWeb invoked slot callbacks: leading=%d center=%d trailing=%d", leadingCalls, centerCalls, trailingCalls)
 	}
 	for _, label := range []string{"Minimize", "Maximize", "Close"} {
-		if _, ok := tt.AccessByRole(ui.RoleButton, label); ok {
+		if _, ok := h.AccessByRole(ui.RoleButton, label); ok {
 			t.Fatalf("ChromeWeb rendered Windows caption button %q", label)
 		}
 	}
-	if _, ok := tt.AccessByRole(ui.RoleRegion, "Web title bar"); ok {
+	if _, ok := h.AccessByRole(ui.RoleRegion, "Web title bar"); ok {
 		t.Fatal("ChromeWeb should not expose a title bar region landmark")
 	}
 }
@@ -338,16 +327,14 @@ func TestTitleBarAppearancesAndCustomBackground(t *testing.T) {
 		theme.AppearanceBlack,
 	} {
 		t.Run(fmt.Sprintf("default/%s", mode), func(t *testing.T) {
-			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := a.Tokens()
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(a.Theme)
-				ui.Column(c).Fill().Children(func() {
-					split.TitleBar(c, split.TitleBarOptions{Chrome: split.ChromeWindows})
+			tok := theme.Resolve(mode, false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					split.TitleBar(split.TitleBarOptions{Chrome: split.ChromeWindows})
 				})
-			}, 400, 80)
+			}, testkit.WithSize(400, 80), testkit.WithMode(mode))
 
-			var expected ui.Color
+			var expected s.Color
 			switch mode {
 			case theme.AppearanceBlack:
 				expected = tok.Surface.Canvas
@@ -357,8 +344,8 @@ func TestTitleBarAppearancesAndCustomBackground(t *testing.T) {
 				expected = tok.Surface.Subtle
 			}
 			composited := theme.Composite(expected, tok.Surface.Canvas)
-			want := color.RGBA{composited.R, composited.G, composited.B, 255}
-			got := tt.Image().RGBAAt(200, 17)
+			want := color.RGBA{R: composited.R, G: composited.G, B: composited.B, A: 255}
+			got := h.Image().RGBAAt(200, 17)
 			if max(absChannel(got.R, want.R), absChannel(got.G, want.G), absChannel(got.B, want.B)) > 1 || got.A != want.A {
 				t.Fatalf("mode %s title bar pixel = %v, want %v", mode, got, want)
 			}
@@ -366,41 +353,38 @@ func TestTitleBarAppearancesAndCustomBackground(t *testing.T) {
 	}
 
 	// Non-zero-alpha Background overrides default theme fill.
-	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	custom := a.Tokens().Surface.Raised
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(a.Theme)
-		ui.Column(c).Fill().Children(func() {
-			split.TitleBar(c, split.TitleBarOptions{
+	tok := theme.Resolve(theme.AppearanceDark, false)
+	custom := tok.Surface.Raised
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			split.TitleBar(split.TitleBarOptions{
 				Chrome:     split.ChromeWindows,
 				Background: custom,
 			})
 		})
-	}, 400, 80)
-	composited := theme.Composite(custom, a.Tokens().Surface.Canvas)
-	want := color.RGBA{composited.R, composited.G, composited.B, 255}
-	got := tt.Image().RGBAAt(200, 17)
+	}, testkit.WithSize(400, 80), testkit.WithMode(theme.AppearanceDark))
+	composited := theme.Composite(custom, tok.Surface.Canvas)
+	want := color.RGBA{R: composited.R, G: composited.G, B: composited.B, A: 255}
+	got := h.Image().RGBAAt(200, 17)
 	if max(absChannel(got.R, want.R), absChannel(got.G, want.G), absChannel(got.B, want.B)) > 1 || got.A != want.A {
 		t.Fatalf("custom background pixel = %v, want %v", got, want)
 	}
 }
 
 func TestTitleBarZeroValueAndNonFiniteInputs(t *testing.T) {
-	var barHandle, leadHandle ui.Handle
-	var barBounds, leadBounds ui.Rect
+	var barEl, leadEl ui.Element
 
 	// Zero-value TitleBarOptions renders cleanly without panicking across frames.
-	ttZero := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Children(func() {
-			split.TitleBar(c, split.TitleBarOptions{}).Bind(&barHandle)
+	hZero := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			split.TitleBar(split.TitleBarOptions{}).Ref(&barEl)
 		})
-		barBounds = barHandle.Bounds(c)
-	}, 640, 120)
+	}, testkit.WithSize(640, 120), testkit.WithMode(theme.AppearanceLight))
 	for range 3 {
-		ttZero.Frame()
+		hZero.Frame()
 	}
 	if split.ResolveChromeStyle(split.ChromeAuto) != split.ChromeWeb {
+		barBounds := barEl.Bounds()
 		if barBounds.W != 640 || barBounds.H != 34 {
 			t.Fatalf("zero-value bar bounds = %+v, want W=640 H=34", barBounds)
 		}
@@ -419,22 +403,21 @@ func TestTitleBarZeroValueAndNonFiniteInputs(t *testing.T) {
 		{"negative", -20, -10},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Fill().Children(func() {
-					split.TitleBar(c, split.TitleBarOptions{
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					split.TitleBar(split.TitleBarOptions{
 						Chrome:    split.ChromeWindows,
 						Height:    tc.height,
 						RailWidth: tc.railWidth,
 						Leading: func() {
-							ui.Box(c).Size(20, 20).Bind(&leadHandle)
+							ui.Box().Style(s.Width(20), s.Height(20)).Ref(&leadEl)
 						},
-					}).Bind(&barHandle)
+					}).Ref(&barEl)
 				})
-				barBounds = barHandle.Bounds(c)
-				leadBounds = leadHandle.Bounds(c)
-			}, 500, 100)
-			tt.Frame()
+			}, testkit.WithSize(500, 100), testkit.WithMode(theme.AppearanceDark))
+			h.Frame()
+			barBounds := barEl.Bounds()
+			leadBounds := leadEl.Bounds()
 			if barBounds.H != 34 {
 				t.Fatalf("%s height = %v, want 34", tc.name, barBounds.H)
 			}

@@ -1,9 +1,9 @@
 package split
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -43,95 +43,51 @@ func toCoreWorkbenchPane(p WorkbenchPane) splitcore.WorkbenchPane {
 // ReduceMotion disables animated A/C panel reveals in addition to the system preference.
 type WorkbenchLayoutOptions struct {
 	Width                        float32
-	NavigationWidth, ToolWidth   *float32
+	WidthFunc                    func() float32
+	NavigationWidth, ToolWidth   *ui.Signal[float32]
+	NavigationWidthFunc          func() *ui.Signal[float32]
+	ToolWidthFunc                func() *ui.Signal[float32]
 	NavigationReset, ToolReset   float32
+	NavigationResetFunc          func() float32
+	ToolResetFunc                func() float32
 	NavigationMin, NavigationMax float32
 	NavigationMaxRatio           float32
 	ToolMin, ToolMax             float32
 	ToolMaxRatio                 float32
 	ConversationMin              float32
 	DragCollapse                 bool
+	DragCollapseFunc             func() bool
 	NavigationCollapseThreshold  float32
 	ToolCollapseThreshold        float32
 	OnNavigationCollapse         func()
 	OnToolCollapse               func()
 	Pane                         WorkbenchPane
+	PaneFunc                     func() WorkbenchPane
 	NavigationClosed, ToolClosed bool
+	NavigationClosedFunc         func() bool
+	ToolClosedFunc               func() bool
 	ReduceMotion                 bool
+	ReduceMotionFunc             func() bool
 }
 
-type workbenchRevealKey struct{}
-
-type workbenchRevealState struct {
-	core        splitcore.RevealState
-	navReveal   motion.PanelRevealState
-	toolReveal  motion.PanelRevealState
-	lastNavPtr  *float32
-	lastToolPtr *float32
-	navArmed    bool
-	toolArmed   bool
+type workbenchSnapKey struct {
+	width      float32
+	pane       splitcore.WorkbenchPane
+	navID      any
+	toolID     any
+	navFitted  float32
+	toolFitted float32
 }
 
-type revealStepInput struct {
-	width        float32
-	pane         splitcore.WorkbenchPane
-	navPtr       *float32
-	toolPtr      *float32
-	navFitted    float32
-	toolFitted   float32
-	showA, showC bool
-	reduceMotion bool
-	forceSnap    bool
-	target       splitcore.WorkbenchAlloc
+type workbenchRevealCoord struct {
+	core     splitcore.RevealState
+	lastNav  any
+	lastTool any
+	hasStep  bool
+	lastStep splitcore.RevealStep
 }
 
-type revealStepOutput struct {
-	step      splitcore.RevealStep
-	navFrame  motion.PanelRevealFrame
-	toolFrame motion.PanelRevealFrame
-}
-
-func (st *workbenchRevealState) step(c *ui.Context, root ui.Element, in revealStepInput) revealStepOutput {
-	plan := st.core.Prepare(splitcore.RevealPrepareInput{
-		Width:              in.width,
-		Pane:               in.pane,
-		NavBindingChanged:  in.navPtr != st.lastNavPtr,
-		ToolBindingChanged: in.toolPtr != st.lastToolPtr,
-		NavFitted:          in.navFitted,
-		ToolFitted:         in.toolFitted,
-		ShowA:              in.showA,
-		ShowC:              in.showC,
-		ReduceMotion:       motion.Reduced(c, in.reduceMotion),
-		ForceSnap:          in.forceSnap,
-		Target:             in.target,
-	})
-	navFrame := st.navReveal.Step(c, root, "wb-nav-reveal", in.showA, motion.PanelRevealStepOptions{
-		Edge:         motion.PanelEdgeLeft,
-		Snap:         plan.GlobalSnap,
-		ReduceMotion: in.reduceMotion,
-	})
-	toolFrame := st.toolReveal.Step(c, root, "wb-tool-reveal", in.showC, motion.PanelRevealStepOptions{
-		Edge:         motion.PanelEdgeRight,
-		Snap:         plan.GlobalSnap,
-		ReduceMotion: in.reduceMotion,
-	})
-	step := st.core.Finish(plan, splitcore.RevealFinishInput{
-		NavActive:    navFrame.Active,
-		NavProgress:  navFrame.Progress,
-		ToolActive:   toolFrame.Active,
-		ToolProgress: toolFrame.Progress,
-	})
-	st.lastNavPtr = in.navPtr
-	st.lastToolPtr = in.toolPtr
-
-	return revealStepOutput{
-		step:      step,
-		navFrame:  navFrame,
-		toolFrame: toolFrame,
-	}
-}
-
-// WorkbenchLayout allocates stable A/B/C slots. Native Split owns divider input,
+// WorkbenchLayout allocates stable A/B/C slots. Native dividers own input,
 // focus, keyboard and reset when no custom bounds are specified; bounded layouts
 // enforce NavigationMin/Max, ToolMin/Max, ConversationMin, and optional
 // DragCollapse via flush-seam dividers. Toggling NavigationClosed or ToolClosed
@@ -139,225 +95,603 @@ func (st *workbenchRevealState) step(c *ui.Context, root ui.Element, in revealSt
 // motion while preserving pane identity, local state, drafts and native undo.
 // Container resizes, single-pane switches, active divider edits, keyboard rail
 // focus and ReduceMotion settle immediately. No routing, data, lifecycle or
-// execution is owned here. Key before construction and allocate height/Grow in
-// a bounded parent.
-func WorkbenchLayout(c *ui.Context, o WorkbenchLayoutOptions, navigation, conversation, tool func()) ui.Element {
-	viewportW, _ := c.Size()
-	minPane, gutter := dividerMetrics(c.Theme())
-	corePane := toCoreWorkbenchPane(o.Pane)
-	navSaved, hasNav := optionalFloat32(o.NavigationWidth)
-	toolSaved, hasTool := optionalFloat32(o.ToolWidth)
+// execution is owned here. Key before construction when reordering siblings and
+// give the returned element a bounded height/Grow.
+func WorkbenchLayout(o WorkbenchLayoutOptions, navigation, conversation, tool func()) ui.Element {
+	c := ui.Current()
+	sizeReader := c.Size()
+	reducedReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
 
-	plan := splitcore.PlanWorkbench(splitcore.WorkbenchInput{
-		Width:            o.Width,
-		ViewportWidth:    viewportW,
-		MinPane:          minPane,
-		Gutter:           gutter,
-		Pane:             corePane,
-		NavigationClosed: o.NavigationClosed,
-		ToolClosed:       o.ToolClosed,
-		NavSaved:         navSaved,
-		HasNavSaved:      hasNav,
-		ToolSaved:        toolSaved,
-		HasToolSaved:     hasTool,
-		Bounds: splitcore.WorkbenchBoundsInput{
-			NavigationMin:               o.NavigationMin,
-			NavigationMax:               o.NavigationMax,
-			NavigationMaxRatio:          o.NavigationMaxRatio,
-			ToolMin:                     o.ToolMin,
-			ToolMax:                     o.ToolMax,
-			ToolMaxRatio:                o.ToolMaxRatio,
-			ConversationMin:             o.ConversationMin,
-			DragCollapse:                o.DragCollapse,
-			NavigationCollapseThreshold: o.NavigationCollapseThreshold,
-			ToolCollapseThreshold:       o.ToolCollapseThreshold,
-		},
-	})
-
-	root := ui.Box(c).Width(plan.Width).MinWidth(0)
-	st := ui.Local(root, workbenchRevealKey{}, func() workbenchRevealState { return workbenchRevealState{} })
-	navRailHandle := handlepool.Local(c, root, "wb-nav-rail-focus")
-	toolRailHandle := handlepool.Local(c, root, "wb-tool-rail-focus")
-	railFocused := (plan.ShowA && navRailHandle.FocusWithin(c)) || (plan.ShowC && toolRailHandle.FocusWithin(c))
-
-	rev := st.step(c, root, revealStepInput{
-		width:        plan.Width,
-		pane:         corePane,
-		navPtr:       o.NavigationWidth,
-		toolPtr:      o.ToolWidth,
-		navFitted:    plan.NavFitted,
-		toolFitted:   plan.ToolFitted,
-		showA:        plan.ShowA,
-		showC:        plan.ShowC,
-		reduceMotion: o.ReduceMotion,
-		forceSnap:    railFocused,
-		target:       plan.Target,
-	})
-	cur, navFrame, toolFrame := rev.step.Cur, rev.navFrame, rev.toolFrame
-
-	tok := theme.TokensOf(c)
-	dividerColor := tok.Border.Base
-	if plan.Bounds.Custom {
-		dividerColor = shellSeamColor(tok)
+	readPane := func() WorkbenchPane {
+		if o.PaneFunc != nil {
+			return o.PaneFunc()
+		}
+		return o.Pane
 	}
-	warnTint := tok.Status.Warning.Surface
 
-	return root.Children(func() {
-		if navFrame.NeedsDisabledWatch() {
-			c.Key("wb-nav-disabled-watch")
-			probe := ui.Box(c).Absolute().Top(0).Left(0).Size(1, 1).PassThrough().IgnoreInput(true).AccessHidden(true)
-			st.navReveal.WatchDisabled(c, probe)
+	type wbLayoutFrame struct {
+		plan     splitcore.WorkbenchPlan
+		pane     WorkbenchPane
+		corePane splitcore.WorkbenchPane
+		navSig   *ui.Signal[float32]
+		toolSig  *ui.Signal[float32]
+		navVal   float32
+		toolVal  float32
+		navReset float32
+		toolRst  float32
+		minPane  float32
+		grip     float32
+		keyStep  float32
+	}
+
+	layoutMemo := ui.NewMemoFunc(func() wbLayoutFrame {
+		viewportW := sizeReader.Get().Width
+		minPane, gutter, grip, keyStep := dividerMetrics(c.Theme())
+		pane := readPane()
+		corePane := toCoreWorkbenchPane(pane)
+		navSig := readSignalFloat32(o.NavigationWidth, o.NavigationWidthFunc)
+		toolSig := readSignalFloat32(o.ToolWidth, o.ToolWidthFunc)
+		var navSaved, toolSaved float32
+		hasNav, hasTool := navSig != nil, toolSig != nil
+		if hasNav {
+			navSaved = navSig.Get()
 		}
-		if toolFrame.NeedsDisabledWatch() {
-			c.Key("wb-tool-disabled-watch")
-			probe := ui.Box(c).Absolute().Top(0).Left(0).Size(1, 1).PassThrough().IgnoreInput(true).AccessHidden(true)
-			st.toolReveal.WatchDisabled(c, probe)
+		if hasTool {
+			toolSaved = toolSig.Get()
 		}
-
-		if plan.Bounds.Custom {
-			st.navArmed, st.toolArmed = renderBoundedDividers(c, boundedDividersInput{
-				showA:          plan.ShowA,
-				showC:          plan.ShowC,
-				hideNavVisual:  rev.step.HideNavVisual,
-				hideToolVisual: rev.step.HideToolVisual,
-				cur:            cur,
-				bAlloc:         plan.Bounded,
-				bounds:         plan.Bounds,
-				navWidth:       o.NavigationWidth,
-				toolWidth:      o.ToolWidth,
-				navReset:       o.NavigationReset,
-				toolReset:      o.ToolReset,
-				toolTopInset:   0,
-				onNavCollapse:  o.OnNavigationCollapse,
-				onToolCollapse: o.OnToolCollapse,
-				navFocus:       navRailHandle,
-				toolFocus:      toolRailHandle,
-			})
-		} else {
-			st.navArmed = false
-			st.toolArmed = false
-			rtl := c.Direction() == ui.RightToLeft
-			c.Key("navigation-rail")
-			navigationRail := ui.Box(c).Absolute().Top(0).Bottom(0).Start(0).End(plan.ToolRoom).Bind(navRailHandle).Hidden(!plan.ShowA || !plan.Target.Draggable)
-			nativeDivider(c, navigationRail, "navigation-rail", rtl, plan.ShowA && plan.Target.Draggable, rev.step.HideNavVisual, o.NavigationWidth, o.NavigationReset, minPane, plan.Width-plan.ToolRoom, nil)
-
-			c.Key("tool-rail")
-			toolRail := ui.Box(c).Absolute().Top(0).Bottom(0).Start(plan.Left).End(0).Bind(toolRailHandle).Hidden(!plan.ShowC || !plan.Target.Draggable)
-			nativeDivider(c, toolRail, "tool-rail", !rtl, plan.ShowC && plan.Target.Draggable, rev.step.HideToolVisual, o.ToolWidth, o.ToolReset, minPane, plan.Width-plan.Left, nil)
-		}
-
-		c.Key("slots")
-		ui.Row(c).Fill().AlignItems(ui.Stretch).PassThrough().ZIndex(1).Children(func() {
-			renderWorkbenchSidePane(c, "A", o.Pane == WorkbenchNavigation, plan.All, cur.AW, rev.step.ABodyW, navFrame, true, st.navArmed, warnTint, navigation)
-			renderWorkbenchGap(c, "A-gap", plan.All, cur.AGap, rev.step.HideNavVisual, navFrame, dividerColor)
-
-			c.Key("B")
-			b := ui.Column(c).MinWidth(0).Clip().Hidden(o.Pane != WorkbenchAll && o.Pane != WorkbenchConversation)
-			if plan.All {
-				b.Width(max(0, cur.BW)).Shrink(0)
-			} else {
-				b.Grow(1)
-			}
-			b.Children(conversation)
-
-			renderWorkbenchGap(c, "C-gap", plan.All, cur.CGap, rev.step.HideToolVisual, toolFrame, dividerColor)
-			renderWorkbenchSidePane(c, "C", o.Pane == WorkbenchTool, plan.All, cur.CW, rev.step.CBodyW, toolFrame, false, st.toolArmed, warnTint, tool)
+		plan := splitcore.PlanWorkbench(splitcore.WorkbenchInput{
+			Width:            readFloat32(o.Width, o.WidthFunc),
+			ViewportWidth:    viewportW,
+			MinPane:          minPane,
+			Gutter:           gutter,
+			Pane:             corePane,
+			NavigationClosed: readBool(o.NavigationClosed, o.NavigationClosedFunc),
+			ToolClosed:       readBool(o.ToolClosed, o.ToolClosedFunc),
+			NavSaved:         navSaved,
+			HasNavSaved:      hasNav,
+			ToolSaved:        toolSaved,
+			HasToolSaved:     hasTool,
+			Bounds: splitcore.WorkbenchBoundsInput{
+				NavigationMin:               o.NavigationMin,
+				NavigationMax:               o.NavigationMax,
+				NavigationMaxRatio:          o.NavigationMaxRatio,
+				ToolMin:                     o.ToolMin,
+				ToolMax:                     o.ToolMax,
+				ToolMaxRatio:                o.ToolMaxRatio,
+				ConversationMin:             o.ConversationMin,
+				DragCollapse:                readBool(o.DragCollapse, o.DragCollapseFunc),
+				NavigationCollapseThreshold: o.NavigationCollapseThreshold,
+				ToolCollapseThreshold:       o.ToolCollapseThreshold,
+			},
 		})
+		return wbLayoutFrame{
+			plan:     plan,
+			pane:     pane,
+			corePane: corePane,
+			navSig:   navSig,
+			toolSig:  toolSig,
+			navVal:   navSaved,
+			toolVal:  toolSaved,
+			navReset: readFloat32(o.NavigationReset, o.NavigationResetFunc),
+			toolRst:  readFloat32(o.ToolReset, o.ToolResetFunc),
+			minPane:  minPane,
+			grip:     grip,
+			keyStep:  keyStep,
+		}
+	}, nil)
+
+	root := ui.Box().Style(
+		s.MinWidth(0),
+		s.Dynamic(func() s.Attr {
+			return s.Width(layoutMemo.Get().plan.Width)
+		}),
+	)
+	probe := attachDisabledProbe(root, false, nil)
+	tokens := probe.tokens()
+	rtlSig := watchElementRTL(c, root)
+
+	navOpenMemo := ui.NewMemo(func() bool { return layoutMemo.Get().plan.ShowA })
+	toolOpenMemo := ui.NewMemo(func() bool { return layoutMemo.Get().plan.ShowC })
+	customBoundsMemo := ui.NewMemo(func() bool { return layoutMemo.Get().plan.Bounds.Custom })
+
+	navRailSig := ui.NewSignal(ui.Element{}).OwnedWrite()
+	toolRailSig := ui.NewSignal(ui.Element{}).OwnedWrite()
+	navArmedSig := ui.NewSignal[*ui.Signal[bool]](nil).OwnedWrite()
+	toolArmedSig := ui.NewSignal[*ui.Signal[bool]](nil).OwnedWrite()
+
+	railFocusedMemo := ui.NewMemo(func() bool {
+		navEl := navRailSig.Get()
+		toolEl := toolRailSig.Get()
+		navF := navEl.Valid() && navEl.FocusWithin()
+		toolF := toolEl.Valid() && toolEl.FocusWithin()
+		p := layoutMemo.Get().plan
+		return (p.ShowA && navF) || (p.ShowC && toolF)
 	})
+
+	readRevealReduced := func() bool {
+		if o.ReduceMotionFunc != nil {
+			return o.ReduceMotionFunc() || railFocusedMemo.Get()
+		}
+		return o.ReduceMotion || railFocusedMemo.Get()
+	}
+
+	navReveal := motion.NewPanelReveal(root, navOpenMemo, motion.PanelRevealStepOptions{
+		Edge:             motion.PanelEdgeLeft,
+		ReduceMotionFunc: readRevealReduced,
+	})
+	toolReveal := motion.NewPanelReveal(root, toolOpenMemo, motion.PanelRevealStepOptions{
+		Edge:             motion.PanelEdgeRight,
+		ReduceMotionFunc: readRevealReduced,
+	})
+	navReveal.WatchDisabled(root)
+	toolReveal.WatchDisabled(root)
+
+	// Snap active reveals synchronously on structural changes (resize, pane switch,
+	// binding swap, or live divider edit) before child layout bindings sample them.
+	snapInit := false
+	ui.Watch(func() workbenchSnapKey {
+		lf := layoutMemo.Get()
+		var navID, toolID any
+		if lf.navSig != nil {
+			navID = lf.navSig
+		}
+		if lf.toolSig != nil {
+			toolID = lf.toolSig
+		}
+		return workbenchSnapKey{
+			width:      lf.plan.Width,
+			pane:       lf.corePane,
+			navID:      navID,
+			toolID:     toolID,
+			navFitted:  lf.plan.NavFitted,
+			toolFitted: lf.plan.ToolFitted,
+		}
+	}, func(_, _ workbenchSnapKey) {
+		if !snapInit {
+			snapInit = true
+			return
+		}
+		navReveal.Snap()
+		toolReveal.Snap()
+	})
+
+	coord := &workbenchRevealCoord{}
+	stepMemo := ui.NewMemo(func() splitcore.RevealStep {
+		lf := layoutMemo.Get()
+		navF := navReveal.Frame().Get()
+		toolF := toolReveal.Frame().Get()
+		if coord.hasStep && (navF.Open != lf.plan.ShowA || toolF.Open != lf.plan.ShowC) {
+			return coord.lastStep
+		}
+		var navID, toolID any
+		if lf.navSig != nil {
+			navID = lf.navSig
+		}
+		if lf.toolSig != nil {
+			toolID = lf.toolSig
+		}
+		plan := coord.core.Prepare(splitcore.RevealPrepareInput{
+			Width:              lf.plan.Width,
+			Pane:               lf.corePane,
+			NavBindingChanged:  navID != coord.lastNav,
+			ToolBindingChanged: toolID != coord.lastTool,
+			NavFitted:          lf.plan.NavFitted,
+			ToolFitted:         lf.plan.ToolFitted,
+			ShowA:              lf.plan.ShowA,
+			ShowC:              lf.plan.ShowC,
+			ReduceMotion:       reducedReader.Get(),
+			ForceSnap:          railFocusedMemo.Get(),
+			Target:             lf.plan.Target,
+		})
+		step := coord.core.Finish(plan, splitcore.RevealFinishInput{
+			NavActive:    navF.Active,
+			NavProgress:  navF.Progress,
+			ToolActive:   toolF.Active,
+			ToolProgress: toolF.Progress,
+		})
+		coord.lastNav = navID
+		coord.lastTool = toolID
+		coord.hasStep = true
+		coord.lastStep = step
+		return step
+	})
+
+	readNavArmed := func() bool {
+		if sig := navArmedSig.Get(); sig != nil {
+			return sig.Get()
+		}
+		return false
+	}
+	readToolArmed := func() bool {
+		if sig := toolArmedSig.Get(); sig != nil {
+			return sig.Get()
+		}
+		return false
+	}
+
+	root.Children(func() {
+		ui.DynamicOn(customBoundsMemo.Get, func(custom bool) {
+			if custom {
+				var navEl, toolEl ui.Element
+				na, ta := renderBoundedDividers(root, func() boundedDividersFrame {
+					lf := layoutMemo.Get()
+					step := stepMemo.Get()
+					return boundedDividersFrame{
+						showA:          lf.plan.ShowA,
+						showC:          lf.plan.ShowC,
+						hideNavVisual:  step.HideNavVisual,
+						hideToolVisual: step.HideToolVisual,
+						cur:            step.Cur,
+						bAlloc:         lf.plan.Bounded,
+						bounds:         lf.plan.Bounds,
+						navBinding:     signalWidthBinding(lf.navSig),
+						toolBinding:    signalWidthBinding(lf.toolSig),
+						navReset:       lf.navReset,
+						toolReset:      lf.toolRst,
+						toolTopInset:   0,
+						keyStep:        lf.keyStep,
+						onNavCollapse:  o.OnNavigationCollapse,
+						onToolCollapse: o.OnToolCollapse,
+					}
+				}, &navEl, &toolEl)
+				navRailSig.Set(navEl)
+				toolRailSig.Set(toolEl)
+				navArmedSig.Set(na)
+				toolArmedSig.Set(ta)
+				return
+			}
+
+			var navEl, toolEl ui.Element
+			navigationRail := ui.Box().
+				Key("navigation-rail").
+				Ref(&navEl).
+				Style(
+					s.Position(s.Absolute),
+					s.Top(0),
+					s.Bottom(0),
+					s.InsetStart(0),
+					s.Dynamic(func() s.Attr {
+						return s.InsetEnd(layoutMemo.Get().plan.ToolRoom)
+					}),
+				).
+				Hidden(func() bool {
+					p := layoutMemo.Get().plan
+					return !p.ShowA || !p.Target.Draggable
+				})
+			nativeDivider(navigationRail, "navigation-rail", func() nativeDividerSpec {
+				lf := layoutMemo.Get()
+				step := stepMemo.Get()
+				return nativeDividerSpec{
+					rtl:        rtlSig.Get(),
+					visible:    lf.plan.ShowA && lf.plan.Target.Draggable,
+					hideVisual: step.HideNavVisual,
+					widthSig:   lf.navSig,
+					saved:      lf.navVal,
+					reset:      lf.navReset,
+					minPane:    lf.minPane,
+					room:       lf.plan.Width - lf.plan.ToolRoom,
+					grip:       lf.grip,
+					keyStep:    lf.keyStep,
+				}
+			})
+
+			toolRail := ui.Box().
+				Key("tool-rail").
+				Ref(&toolEl).
+				Style(
+					s.Position(s.Absolute),
+					s.Top(0),
+					s.Bottom(0),
+					s.InsetEnd(0),
+					s.Dynamic(func() s.Attr {
+						return s.InsetStart(layoutMemo.Get().plan.Left)
+					}),
+				).
+				Hidden(func() bool {
+					p := layoutMemo.Get().plan
+					return !p.ShowC || !p.Target.Draggable
+				})
+			nativeDivider(toolRail, "tool-rail", func() nativeDividerSpec {
+				lf := layoutMemo.Get()
+				step := stepMemo.Get()
+				return nativeDividerSpec{
+					rtl:        !rtlSig.Get(),
+					visible:    lf.plan.ShowC && lf.plan.Target.Draggable,
+					hideVisual: step.HideToolVisual,
+					widthSig:   lf.toolSig,
+					saved:      lf.toolVal,
+					reset:      lf.toolRst,
+					minPane:    lf.minPane,
+					room:       lf.plan.Width - lf.plan.Left,
+					grip:       lf.grip,
+					keyStep:    lf.keyStep,
+				}
+			})
+			navRailSig.Set(navEl)
+			toolRailSig.Set(toolEl)
+			navArmedSig.Set(nil)
+			toolArmedSig.Set(nil)
+		})
+
+		ui.Row().
+			Key("slots").
+			Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.ZIndex(1)).
+			PassThrough(true).
+			Children(func() {
+				renderWorkbenchSidePane(
+					"A",
+					tokens,
+					navReveal,
+					true,
+					func() splitcore.SidePanePlan {
+						lf := layoutMemo.Get()
+						step := stepMemo.Get()
+						frame := navReveal.Frame().Get()
+						return splitcore.PlanSidePane(splitcore.SidePaneInput{
+							SinglePane:      lf.pane == WorkbenchNavigation,
+							All:             lf.plan.All,
+							FrameVisible:    frame.Visible,
+							FrameActive:     frame.Active,
+							NeedsLayerFlush: false,
+							SlotWidth:       step.Cur.AW,
+							BodyWidth:       step.ABodyW,
+							IsLeft:          true,
+							CollapseArmed:   readNavArmed(),
+						})
+					},
+					navigation,
+				)
+
+				renderWorkbenchGap(
+					"A-gap",
+					tokens,
+					customBoundsMemo.Get,
+					func() workbenchGapFrame {
+						lf := layoutMemo.Get()
+						step := stepMemo.Get()
+						return workbenchGapFrame{
+							all:     lf.plan.All,
+							width:   step.Cur.AGap,
+							sliding: step.HideNavVisual,
+							frame:   navReveal.Frame().Get(),
+						}
+					},
+				)
+
+				b := ui.Column().
+					Key("B").
+					Style(
+						s.MinWidth(0),
+						s.Overflow(s.Clip),
+						s.Dynamic(func() s.Attr {
+							lf := layoutMemo.Get()
+							if lf.plan.All {
+								return s.Of(s.Width(max(0, stepMemo.Get().Cur.BW)), s.Shrink(0))
+							}
+							return s.Grow(1)
+						}),
+					).
+					Hidden(func() bool {
+						pane := layoutMemo.Get().pane
+						return pane != WorkbenchAll && pane != WorkbenchConversation
+					})
+				if conversation != nil {
+					b.Children(conversation)
+				}
+
+				renderWorkbenchGap(
+					"C-gap",
+					tokens,
+					customBoundsMemo.Get,
+					func() workbenchGapFrame {
+						lf := layoutMemo.Get()
+						step := stepMemo.Get()
+						return workbenchGapFrame{
+							all:     lf.plan.All,
+							width:   step.Cur.CGap,
+							sliding: step.HideToolVisual,
+							frame:   toolReveal.Frame().Get(),
+						}
+					},
+				)
+
+				renderWorkbenchSidePane(
+					"C",
+					tokens,
+					toolReveal,
+					false,
+					func() splitcore.SidePanePlan {
+						lf := layoutMemo.Get()
+						step := stepMemo.Get()
+						frame := toolReveal.Frame().Get()
+						return splitcore.PlanSidePane(splitcore.SidePaneInput{
+							SinglePane:      lf.pane == WorkbenchTool,
+							All:             lf.plan.All,
+							FrameVisible:    frame.Visible,
+							FrameActive:     frame.Active,
+							NeedsLayerFlush: false,
+							SlotWidth:       step.Cur.CW,
+							BodyWidth:       step.CBodyW,
+							IsLeft:          false,
+							CollapseArmed:   readToolArmed(),
+						})
+					},
+					tool,
+				)
+			})
+	})
+
+	// Focusing either divider rail via keyboard snaps in-flight reveals immediately.
+	ui.Watch(railFocusedMemo.Get, func(focused, _ bool) {
+		if focused {
+			navReveal.Snap()
+			toolReveal.Snap()
+		}
+	})
+
+	return root
 }
 
-func renderWorkbenchGap(c *ui.Context, key string, all bool, gapWidth float32, sliding bool, frame motion.PanelRevealFrame, dividerColor ui.Color) {
-	c.Key(key)
-	visible := all && gapWidth > 0
-	gap := ui.Box(c).Width(gapWidth).Shrink(0).Hidden(!visible)
-	if !sliding {
-		gap.PassThrough()
-		return
-	}
-	if !visible {
-		return
-	}
-	col := dividerColor
-	if frame.Active && frame.Opacity < 1 {
-		col = dividerColor.Alpha(frame.Opacity)
-	}
+type workbenchGapFrame struct {
+	all     bool
+	width   float32
+	sliding bool
+	frame   motion.PanelRevealFrame
+}
+
+func renderWorkbenchGap(
+	key string,
+	tokens scopedTokensReader,
+	readUseShellSeam func() bool,
+	readGap func() workbenchGapFrame,
+) {
+	gapMemo := ui.NewMemo(readGap)
+	gap := ui.Box().
+		Key(key).
+		Style(
+			s.Shrink(0),
+			s.Dynamic(func() s.Attr {
+				return s.Width(gapMemo.Get().width)
+			}),
+		).
+		PassThrough(func() bool {
+			return !gapMemo.Get().sliding
+		}).
+		Hidden(func() bool {
+			g := gapMemo.Get()
+			return !(g.all && g.width > 0)
+		})
+
 	gap.Draw(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 0 || col.A == 0 {
+		g := gapMemo.Peek()
+		if !g.sliding || !(g.all && g.width > 0) || r.W <= 0 || r.H <= 0 {
+			return
+		}
+		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		baseCol := tok.Border.Base
+		if readUseShellSeam != nil && ui.Untrack(readUseShellSeam) {
+			baseCol = shellSeamColor(*tok)
+		}
+		col := resolveColor(p.Theme(), baseCol)
+		if g.frame.Active && g.frame.Opacity < 1 {
+			col = col.Alpha(g.frame.Opacity)
+		}
+		if col.A == 0 {
 			return
 		}
 		p.Fill(ui.Rect{X: r.X + (r.W-1)/2, Y: r.Y, W: 1, H: r.H}, col, 0)
 	})
+
+	type gapPaintKey struct {
+		sliding bool
+		opacity float32
+		tok     *theme.Tokens
+	}
+	initDone := false
+	ui.Watch(func() gapPaintKey {
+		g := gapMemo.Get()
+		return gapPaintKey{
+			sliding: g.sliding,
+			opacity: g.frame.Opacity,
+			tok:     tokens.Get(),
+		}
+	}, func(next, prev gapPaintKey) {
+		if initDone && (next.sliding || prev.sliding) && gap.Valid() {
+			gap.Repaint()
+		}
+		initDone = true
+	})
 }
 
-func renderWorkbenchSidePane(c *ui.Context, key string, singlePane, all bool, slotWidth, bodyWidth float32, frame motion.PanelRevealFrame, isLeft, collapseArmed bool, armedTint ui.Color, contentFn func()) {
-	c.Key(key)
-	plan := splitcore.PlanSidePane(splitcore.SidePaneInput{
-		SinglePane:      singlePane,
-		All:             all,
-		FrameVisible:    frame.Visible,
-		FrameActive:     frame.Active,
-		NeedsLayerFlush: frame.NeedsLayerFlush(),
-		SlotWidth:       slotWidth,
-		BodyWidth:       bodyWidth,
-		IsLeft:          isLeft,
-		CollapseArmed:   collapseArmed,
-	})
-	slot := ui.Box(c).MinWidth(0)
+func renderWorkbenchSidePane(
+	key string,
+	tokens scopedTokensReader,
+	ctrl *motion.PanelRevealController,
+	isLeft bool,
+	readPlan func() splitcore.SidePanePlan,
+	contentFn func(),
+) {
+	_ = isLeft
+	panePlanMemo := ui.NewMemo(readPlan)
 
-	switch plan.Mode {
-	case splitcore.SidePaneSingle:
-		slot.Grow(1).Clip()
-	case splitcore.SidePaneLayerFlush:
-		// Zero-width unclipped slot allows the 1x1 transparent layer to run
-		// MyGo's dropGroupLayer cleanup on this paint pass without allocating
-		// any flow space.
-		slot.Width(0).Shrink(0)
-	case splitcore.SidePaneHidden:
-		slot.Hidden(true).Clip()
-	case splitcore.SidePaneRevealing, splitcore.SidePaneSettled:
-		slot.Width(plan.SlotWidth).Shrink(0).Clip()
-	}
+	slot := ui.Box().
+		Key(key).
+		Style(
+			s.MinWidth(0),
+			s.Overflow(s.Clip),
+			s.Dynamic(func() s.Attr {
+				p := panePlanMemo.Get()
+				switch p.Mode {
+				case splitcore.SidePaneSingle:
+					return s.Grow(1)
+				case splitcore.SidePaneRevealing, splitcore.SidePaneSettled:
+					return s.Of(s.Width(p.SlotWidth), s.Shrink(0))
+				default:
+					return s.Of()
+				}
+			}),
+		).
+		Hidden(func() bool {
+			return panePlanMemo.Get().Mode == splitcore.SidePaneHidden
+		})
 
 	slot.Children(func() {
-		c.Key("layer")
-		layer := ui.Box(c).MinWidth(0).MinHeight(0)
-		switch plan.Mode {
-		case splitcore.SidePaneLayerFlush:
-			layer.Absolute().Top(0).Size(1, 1).PassThrough().IgnoreInput(true).Disabled(true).DimDisabled(false).AccessHidden(true)
-			if plan.AnchorEnd {
-				layer.End(0)
-			} else {
-				layer.Start(0)
-			}
-			layer.Draw(func(_ *ui.Painter, _ ui.Rect) {
-				frame.MarkLayerFlushed()
-			})
-		case splitcore.SidePaneRevealing:
-			layer.Absolute().Top(0).Bottom(0).Width(plan.BodyWidth)
-			if plan.AnchorEnd {
-				layer.End(0)
-			} else {
-				layer.Start(0)
-			}
-			frame.ApplyContent(layer)
-		default:
-			layer.Fill()
-		}
+		layer := ui.Box().
+			Key("layer").
+			Style(
+				s.MinWidth(0),
+				s.MinHeight(0),
+				s.Dynamic(func() s.Attr {
+					p := panePlanMemo.Get()
+					if p.Mode == splitcore.SidePaneRevealing {
+						anchor := s.InsetStart(0)
+						if p.AnchorEnd {
+							anchor = s.InsetEnd(0)
+						}
+						return s.Of(
+							s.Position(s.Absolute),
+							s.Top(0),
+							s.Bottom(0),
+							s.Width(p.BodyWidth),
+							anchor,
+						)
+					}
+					return s.Of(s.Width(s.Fill), s.Height(s.Fill))
+				}),
+			)
+		ctrl.ApplyContent(layer)
 
 		layer.Children(func() {
-			c.Key("content")
-			content := ui.Column(c).Fill().MinWidth(0).MinHeight(0)
-			if plan.HideContent {
-				content.Hidden(true)
-			}
-			if plan.ShowArmedTint {
-				content.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					if r.W > 0 && r.H > 0 {
-						p.Fill(r, armedTint, 0)
-					}
+			content := ui.Column().
+				Key("content").
+				Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).
+				Hidden(func() bool {
+					return panePlanMemo.Get().HideContent
 				})
+			if contentFn != nil {
+				content.Children(contentFn)
 			}
-			content.Children(contentFn)
+
+			ui.Box().
+				Key("armed-tint").
+				Style(
+					s.Position(s.Absolute),
+					s.Insets(0),
+					s.ZIndex(2),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						if tok == nil {
+							tok = theme.TokensPtrFor(nil)
+						}
+						return s.Background(tok.Status.Warning.Surface)
+					}),
+				).
+				PassThrough(true).
+				IgnoreInput(true).
+				AccessHidden(true).
+				Hidden(func() bool {
+					return !panePlanMemo.Get().ShowArmedTint
+				})
 		})
 	})
 }

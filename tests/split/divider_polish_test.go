@@ -4,7 +4,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -16,37 +18,37 @@ func TestShellDividersLocalizedLabelsAndUnifiedHoverColor(t *testing.T) {
 		locale    string
 		wantNav   string
 		wantTool  string
-		wantColor func(theme.Tokens) ui.Color
+		wantColor func(*theme.Tokens) s.Color
 	}{
-		{"light-en", theme.AppearanceLight, "en", "Navigation divider", "Tool divider", func(tok theme.Tokens) ui.Color { return tok.Action.Primary }},
-		{"dark-zh", theme.AppearanceDark, "zh-Hans", "导航分隔条", "工具分隔条", func(tok theme.Tokens) ui.Color { return tok.Action.Primary }},
-		{"oled-en", theme.AppearanceBlack, "en", "Navigation divider", "Tool divider", func(tok theme.Tokens) ui.Color { return tok.Border.Strong }},
+		{"light-en", theme.AppearanceLight, "en", "Navigation divider", "Tool divider", func(tok *theme.Tokens) s.Color { return tok.Action.Primary }},
+		{"dark-zh", theme.AppearanceDark, "zh-Hans", "导航分隔条", "工具分隔条", func(tok *theme.Tokens) s.Color { return tok.Action.Primary }},
+		{"oled-en", theme.AppearanceBlack, "en", "Navigation divider", "Tool divider", func(tok *theme.Tokens) s.Color { return tok.Border.Strong }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			navW, toolW := float32(220), float32(260)
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
-			tok := app.Tokens()
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				split.ShellLayout(c, split.ShellLayoutOptions{
+			navW := ui.NewSignal(float32(220))
+			toolW := ui.NewSignal(float32(260))
+			tok := theme.Resolve(tc.mode, false)
+			h := testkit.New(t, func() {
+				split.ShellLayout(split.ShellLayoutOptions{
 					Width:           1000,
-					NavigationWidth: &navW,
-					ToolWidth:       &toolW,
+					NavigationWidth: navW,
+					ToolWidth:       toolW,
 					NavigationMin:   120,
 					ConversationMin: 160,
 					ToolMin:         160,
 					ReduceMotion:    true,
 				}, split.ShellLayoutSlots{
-					Navigation:   func() { ui.Box(c).Fill().Background(tok.Surface.Canvas) },
-					Conversation: func() { ui.Box(c).Fill().Background(tok.Surface.Canvas) },
-					Tool:         func() { ui.Box(c).Fill().Background(tok.Surface.Canvas) },
-				}).FillHeight()
-			}, 1000, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			tt.SetLocale(tc.locale)
-			tt.Frame()
+					Navigation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)) },
+					Conversation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)) },
+					Tool:         func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)) },
+				}).Style(s.Height(s.Fill))
+			}, testkit.WithSize(1000, 320), testkit.WithMode(tc.mode), testkit.WithReduceMotion(true))
 
-			navDiv, okNav := tt.AccessByRole(ui.RoleSplitter, tc.wantNav)
-			toolDiv, okTool := tt.AccessByRole(ui.RoleSplitter, tc.wantTool)
+			h.SetLocale(tc.locale)
+			h.Frame()
+
+			navDiv, okNav := h.AccessByRole(ui.RoleSplitter, tc.wantNav)
+			toolDiv, okTool := h.AccessByRole(ui.RoleSplitter, tc.wantTool)
 			if !okNav || !okTool {
 				t.Fatalf("missing localized splitters: nav(%q)=%v tool(%q)=%v", tc.wantNav, okNav, tc.wantTool, okTool)
 			}
@@ -57,10 +59,13 @@ func TestShellDividersLocalizedLabelsAndUnifiedHoverColor(t *testing.T) {
 			// Hover navigation divider and confirm unified hover line color.
 			cx := navDiv.Bounds.X + navDiv.Bounds.W/2
 			cy := navDiv.Bounds.Y + navDiv.Bounds.H/2
-			tt.Move(cx, cy)
-			tt.Frame()
-			img := tt.Image()
+			h.MoveTo(ui.Point{X: cx, Y: cy})
+			h.Frame()
+			img := h.Image()
 			want := tc.wantColor(tok)
+			if tok.Native != nil && want.Themed() {
+				want = tok.Native.Resolve(want)
+			}
 			wantRGBA := color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}
 			found := false
 			for dx := -1; dx <= 1; dx++ {

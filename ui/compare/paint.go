@@ -1,20 +1,21 @@
 package compare
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type comparePalette struct {
-	lineCore   ui.Color
-	lineCase   ui.Color
-	handleFill ui.Color
-	handleEdge ui.Color
-	handleInk  ui.Color
-	peekFill   ui.Color
-	peekEdge   ui.Color
-	peekMark   ui.Color
+	lineCore   s.Color
+	lineCase   s.Color
+	handleFill s.Color
+	handleEdge s.Color
+	handleInk  s.Color
+	peekFill   s.Color
+	peekEdge   s.Color
+	peekMark   s.Color
 	focus      theme.FocusTokens
 }
 
@@ -114,20 +115,29 @@ func paintCompareDivider(p *ui.Painter, r ui.Rect, pal comparePalette, params di
 }
 
 func paintDividerLine(p *ui.Painter, line comparecore.DividerLineLayout, pal comparePalette) {
-	p.Fill(toUIRect(line.CaseRect), pal.lineCase.Alpha(line.Alpha), 0)
-	p.Fill(toUIRect(line.CoreRect), pal.lineCore.Alpha(line.Alpha), 0)
+	t := p.Theme()
+	lineCase := resolveColor(t, pal.lineCase)
+	lineCore := resolveColor(t, pal.lineCore)
+	p.Fill(toUIRect(line.CaseRect), lineCase.Alpha(line.Alpha), 0)
+	p.Fill(toUIRect(line.CoreRect), lineCore.Alpha(line.Alpha), 0)
 }
 
 func paintCenterHandle(p *ui.Painter, h comparecore.CenterHandleLayout, pal comparePalette, chevronPath *ui.Path) {
-	p.Fill(toUIRect(h.Collar), pal.lineCase.Alpha(h.Alpha), h.CollarRadius)
+	t := p.Theme()
+	lineCase := resolveColor(t, pal.lineCase)
+	handleFill := resolveColor(t, pal.handleFill)
+	handleEdge := resolveColor(t, pal.handleEdge)
+	handleInk := resolveColor(t, pal.handleInk)
 
-	edge := pal.handleEdge
+	p.Fill(toUIRect(h.Collar), lineCase.Alpha(h.Alpha), h.CollarRadius)
+
+	edge := handleEdge
 	if h.PressMix > 0.01 {
-		edge = edge.Mix(pal.handleInk, h.PressMix)
+		edge = edge.Mix(handleInk, h.PressMix)
 	}
 	box := toUIRect(h.Box)
-	p.Fill(box, pal.handleFill.Alpha(h.Alpha), h.Radius)
-	p.Stroke(box, edge.Alpha(h.Alpha), h.Radius, theme.BorderWidthBase)
+	p.Fill(box, handleFill.Alpha(h.Alpha), h.Radius)
+	p.Border(box, edge.Alpha(h.Alpha), theme.BorderWidthBase, h.Radius)
 
 	if chevronPath == nil {
 		chevronPath = &ui.Path{}
@@ -138,7 +148,7 @@ func paintCenterHandle(p *ui.Painter, h comparecore.CenterHandleLayout, pal comp
 		chevronPath.LineTo(chev[1].X, chev[1].Y)
 		chevronPath.LineTo(chev[2].X, chev[2].Y)
 	}
-	p.StrokePath(chevronPath, h.ChevronStroke, pal.handleInk.Alpha(h.Alpha))
+	p.StrokePath(chevronPath, h.ChevronStroke, handleInk.Alpha(h.Alpha))
 
 	if h.Focus.Visible {
 		paintFocusRing(p, h.Focus, pal.focus)
@@ -146,16 +156,23 @@ func paintCenterHandle(p *ui.Painter, h comparecore.CenterHandleLayout, pal comp
 }
 
 func paintEdgePeekTab(p *ui.Painter, tab comparecore.EdgePeekLayout, pal comparePalette) {
-	p.Fill(toUIRect(tab.Collar), pal.lineCase.Alpha(tab.Alpha), tab.CollarRadius)
+	t := p.Theme()
+	lineCase := resolveColor(t, pal.lineCase)
+	peekFill := resolveColor(t, pal.peekFill)
+	peekEdge := resolveColor(t, pal.peekEdge)
+	peekMark := resolveColor(t, pal.peekMark)
+	handleInk := resolveColor(t, pal.handleInk)
 
-	edge := pal.peekEdge
+	p.Fill(toUIRect(tab.Collar), lineCase.Alpha(tab.Alpha), tab.CollarRadius)
+
+	edge := peekEdge
 	if tab.EdgeMix > 0 {
-		edge = edge.Mix(pal.handleInk, tab.EdgeMix)
+		edge = edge.Mix(handleInk, tab.EdgeMix)
 	}
 	box := toUIRect(tab.Box)
-	p.Fill(box, pal.peekFill.Alpha(tab.Alpha), tab.Radius)
-	p.Stroke(box, edge.Alpha(tab.Alpha), tab.Radius, theme.BorderWidthBase)
-	p.Fill(toUIRect(tab.Bar), pal.peekMark.Alpha(tab.Alpha), tab.BarRadius)
+	p.Fill(box, peekFill.Alpha(tab.Alpha), tab.Radius)
+	p.Border(box, edge.Alpha(tab.Alpha), theme.BorderWidthBase, tab.Radius)
+	p.Fill(toUIRect(tab.Bar), peekMark.Alpha(tab.Alpha), tab.BarRadius)
 
 	if tab.Focus.Visible {
 		paintFocusRing(p, tab.Focus, pal.focus)
@@ -163,16 +180,17 @@ func paintEdgePeekTab(p *ui.Painter, tab comparecore.EdgePeekLayout, pal compare
 }
 
 func paintFocusRing(p *ui.Painter, ring comparecore.FocusRingLayout, focus theme.FocusTokens) {
-	ringColor := focus.Ring
-	haloColor := focus.Halo
+	t := p.Theme()
+	ringColor := resolveColor(t, focus.Ring)
+	haloColor := resolveColor(t, focus.Halo)
 	if ring.Alpha < 1 {
 		ringColor = ringColor.Alpha(ring.Alpha)
 		haloColor = haloColor.Alpha(ring.Alpha)
 	}
 	if ring.HasHalo {
-		p.Stroke(toUIRect(ring.Halo), haloColor, ring.HaloRadius, ring.HaloWidth)
+		p.Border(toUIRect(ring.Halo), haloColor, ring.HaloWidth, ring.HaloRadius)
 	}
-	p.Stroke(toUIRect(ring.Ring), ringColor, ring.RingRadius, ring.RingWidth)
+	p.Border(toUIRect(ring.Ring), ringColor, ring.RingWidth, ring.RingRadius)
 }
 
 func paintWipeSweepLine(p *ui.Painter, r ui.Rect, shown float32, rtl bool, pal comparePalette) {

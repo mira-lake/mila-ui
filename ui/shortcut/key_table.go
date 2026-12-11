@@ -161,7 +161,7 @@ func toCoreInputEvent(ev ui.InputEvent) shortcutcore.InputEvent {
 		Mods:        toCoreMods(ev.Mods),
 		UnknownMods: ev.Mods&^knownModifiers != 0,
 		Key:         toCoreKey(ev.Key),
-		PhysicalKey: toCoreKey(ev.PhysicalKey),
+		PhysicalKey: toCoreKey(ev.Physical),
 		Code:        shortcutcore.KeyCode(ev.Code),
 		Repeat:      ev.Repeat,
 		Text:        ev.Text,

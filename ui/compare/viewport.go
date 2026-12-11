@@ -1,36 +1,88 @@
 package compare
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+var (
+	viewportLayerStyle = s.Of(
+		s.Position(s.Absolute),
+		s.Insets(0),
+		s.MinWidth(0),
+		s.MinHeight(0),
+	)
+	labelsLayerStyle = s.Of(
+		s.Position(s.Absolute),
+		s.Insets(0),
+		s.ZIndex(1),
+	)
+	cornerPillBaseStyle = s.Of(
+		s.Position(s.Absolute),
+		s.Padding(4, 10),
+		s.BorderWidth(theme.BorderWidthBase),
+	)
+)
+
 // renderDualViewport mounts both full-size aligned viewports inside root.
-// Both callbacks always execute so host subtrees retain scroll and local state
+// Both callbacks mount once so host subtrees retain scroll and local state
 // across transitions; a fully occluded layer becomes Invisible (zero paint,
-// pointer, focus and assistive exposure) while preserving its layout room.
-// Complementary ClipInsetPercent resolves against the current frame's laid-out
-// width in both painting and hit-testing, preventing lag during resizes.
-func renderDualViewport(c *ui.Context, shown float32, rtl, ignoreContentInput bool, before, after func()) {
-	layout := comparecore.ComputeDualViewport(shown, rtl)
-	renderViewportLayer(c, "after", layout.After, ignoreContentInput, after)
-	renderViewportLayer(c, "before", layout.Before, ignoreContentInput, before)
+// pointer, focus, and assistive exposure) while preserving its layout room.
+// Complementary s.ClipInset percentages resolve against the current frame's
+// laid-out width purely at paint and hit-test time (Made == 0, Measured == 0).
+func renderDualViewport(
+	readShown func() float32,
+	rtl ui.Reader[bool],
+	readIgnoreInput func() bool,
+	staticIgnore bool,
+	before, after func(),
+) {
+	layoutMemo := ui.NewMemo(func() comparecore.DualViewportLayout {
+		return comparecore.ComputeDualViewport(readShown(), rtl.Get())
+	})
+	renderViewportLayer("after", func() comparecore.ViewportLayer { return layoutMemo.Get().After }, readIgnoreInput, staticIgnore, after)
+	renderViewportLayer("before", func() comparecore.ViewportLayer { return layoutMemo.Get().Before }, readIgnoreInput, staticIgnore, before)
 }
 
-func renderViewportLayer(c *ui.Context, key string, layer comparecore.ViewportLayer, ignoreContentInput bool, body func()) {
-	c.Key(key)
-	box := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).MinWidth(0).MinHeight(0)
-	if layer.Invisible {
-		box.Invisible()
-	} else {
-		if ignoreContentInput {
-			box.IgnoreInput(true)
-		}
-		if layer.Clipped {
+func renderViewportLayer(
+	key string,
+	readLayer func() comparecore.ViewportLayer,
+	readIgnoreInput func() bool,
+	staticIgnore bool,
+	body func(),
+) {
+	box := ui.Box().Key(key).Style(
+		viewportLayerStyle,
+		s.Invisible(func() bool {
+			return readLayer().Invisible
+		}),
+		s.ClipInset(func() s.Inset {
+			layer := readLayer()
+			if layer.Invisible || !layer.Clipped {
+				return s.Inset{}
+			}
 			in := layer.Insets
-			box.ClipInsetPercent(in.Top, in.Right, in.Bottom, in.Left, 0)
-		}
+			return s.Inset{
+				Top:     in.Top,
+				Right:   in.Right,
+				Bottom:  in.Bottom,
+				Left:    in.Left,
+				Percent: true,
+			}
+		}),
+	)
+	if readIgnoreInput != nil {
+		box.IgnoreInput(func() bool {
+			layer := readLayer()
+			if layer.Invisible {
+				return false
+			}
+			return readIgnoreInput()
+		})
+	} else if staticIgnore {
+		box.IgnoreInput(true)
 	}
 	box.Children(func() {
 		if body != nil {
@@ -39,56 +91,107 @@ func renderViewportLayer(c *ui.Context, key string, layer comparecore.ViewportLa
 	})
 }
 
-func renderCornerLabels(c *ui.Context, root ui.Element, shown, radius float32, rtl bool, beforeLabel, afterLabel string, tok *theme.Tokens) {
-	if beforeLabel == "" && afterLabel == "" {
+func renderCornerLabels(
+	rootSize ui.Reader[ui.Size],
+	readShown func() float32,
+	readRadius func() float32,
+	rtl ui.Reader[bool],
+	readBefore func() string,
+	beforeDyn bool,
+	readAfter func() string,
+	afterDyn bool,
+	tokReader ui.Reader[*theme.Tokens],
+) {
+	if !beforeDyn && !afterDyn && readBefore() == "" && readAfter() == "" {
 		return
 	}
-	w := root.LayoutBounds().W
-	pillRadius := tok.Radius.Control
-	if radius > 0 {
-		pillRadius = max(tok.Radius.Small, theme.NestedRadius(radius, comparecore.LabelInsetDIP))
-	}
-
-	c.Key("labels")
-	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).ZIndex(1).IgnoreInput(true).AccessHidden(true).Children(func() {
-		if beforeLabel != "" {
-			c.Key("before-label")
-			pill := cornerLabelPill(c, pillRadius, tok, beforeLabel)
-			if rtl {
-				pill.Top(comparecore.LabelInsetDIP).Right(comparecore.LabelInsetDIP)
-			} else {
-				pill.Top(comparecore.LabelInsetDIP).Left(comparecore.LabelInsetDIP)
+	ui.Box().Key("labels").
+		Style(labelsLayerStyle).
+		IgnoreInput(true).
+		AccessHidden(true).
+		Children(func() {
+			if beforeDyn {
+				ui.Show(func() bool { return readBefore() != "" }, func() {
+					mountCornerLabelPill("before-label", true, rootSize, readShown, readRadius, rtl, readBefore, true, tokReader)
+				})
+			} else if label := readBefore(); label != "" {
+				mountCornerLabelPill("before-label", true, rootSize, readShown, readRadius, rtl, func() string { return label }, false, tokReader)
 			}
-			pill.Opacity(comparecore.LabelVisibility(shown, w, pill.LayoutBounds().W, true, rtl))
-		}
-		if afterLabel != "" {
-			c.Key("after-label")
-			pill := cornerLabelPill(c, pillRadius, tok, afterLabel)
-			if rtl {
-				pill.Top(comparecore.LabelInsetDIP).Left(comparecore.LabelInsetDIP)
-			} else {
-				pill.Top(comparecore.LabelInsetDIP).Right(comparecore.LabelInsetDIP)
+			if afterDyn {
+				ui.Show(func() bool { return readAfter() != "" }, func() {
+					mountCornerLabelPill("after-label", false, rootSize, readShown, readRadius, rtl, readAfter, true, tokReader)
+				})
+			} else if label := readAfter(); label != "" {
+				mountCornerLabelPill("after-label", false, rootSize, readShown, readRadius, rtl, func() string { return label }, false, tokReader)
 			}
-			pill.Opacity(comparecore.LabelVisibility(shown, w, pill.LayoutBounds().W, false, rtl))
-		}
-	})
+		})
 }
 
-func cornerLabelPill(c *ui.Context, radius float32, tok *theme.Tokens, text string) ui.Element {
-	border := tok.Border.Floating
-	if tok.HighContrast {
-		border = tok.Border.Strong
+func mountCornerLabelPill(
+	key string,
+	leading bool,
+	rootSize ui.Reader[ui.Size],
+	readShown func() float32,
+	readRadius func() float32,
+	rtl ui.Reader[bool],
+	readText func() string,
+	textDyn bool,
+	tokReader ui.Reader[*theme.Tokens],
+) {
+	anchorAttr := s.Of(s.Top(comparecore.LabelInsetDIP), s.InsetEnd(comparecore.LabelInsetDIP))
+	if leading {
+		anchorAttr = s.Of(s.Top(comparecore.LabelInsetDIP), s.InsetStart(comparecore.LabelInsetDIP))
 	}
-	return ui.Box(c).Absolute().
-		Padding(4, 10).
-		Radius(radius).
-		Background(tok.Surface.Overlay).
-		Border(theme.BorderWidthBase, border).
-		Children(func() {
-			ui.Text(c, text).
-				FontSize(tok.Typography.Caption).
-				FontWeight(500).
-				TextColor(tok.Text.Primary).
-				SingleLine()
-		})
+
+	pill := ui.Box().Key(key).Style(
+		cornerPillBaseStyle,
+		anchorAttr,
+		s.Dynamic(func() s.Attr {
+			tok := tokReader.Get()
+			if tok == nil {
+				tok = theme.TokensPtrFor(nil)
+			}
+			radius := comparecore.SanitizeRadius(readRadius())
+			pillRadius := tok.Radius.Control
+			if radius > 0 {
+				pillRadius = max(tok.Radius.Small, theme.NestedRadius(radius, comparecore.LabelInsetDIP))
+			}
+			border := tok.Border.Floating
+			if tok.HighContrast {
+				border = tok.Border.Strong
+			}
+			return s.Of(
+				s.Radius(pillRadius),
+				s.Background(tok.Surface.Overlay),
+				s.BorderColor(border),
+			)
+		}),
+	)
+
+	pillSize := pill.Size()
+	pill.Style(ui.LiveOpacity(func() float32 {
+		return comparecore.LabelVisibility(readShown(), rootSize.Get().Width, pillSize.Get().Width, leading, rtl.Get())
+	}))
+
+	pill.Children(func() {
+		textStyle := s.Of(
+			s.FontWeight(s.Medium),
+			s.SingleLine(true),
+			s.Dynamic(func() s.Attr {
+				tok := tokReader.Get()
+				if tok == nil {
+					tok = theme.TokensPtrFor(nil)
+				}
+				return s.Of(
+					s.FontSize(tok.Typography.Caption),
+					s.TextColor(tok.Text.Primary),
+				)
+			}),
+		)
+		if textDyn {
+			ui.Text(readText).Style(textStyle)
+		} else {
+			ui.Text(readText()).Style(textStyle)
+		}
+	})
 }

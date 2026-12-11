@@ -3,57 +3,67 @@ package split_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestSplitResetBeyondCurrentRoom(t *testing.T) {
-	width := float32(180)
-	var side ui.Handle
-	var actual ui.Rect
+	width := ui.NewSignal(float32(180))
+	var side ui.Element
 	var paneDirection ui.Direction
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		w, _ := c.Size()
-		ui.Column(c).Width(w).Padding(0, 20).Direction(ui.RightToLeft).Children(func() {
-			split.SplitLayout(c, split.Options{Width: w - 40, SideWidth: &width, Reset: 760}, func() {
-				ui.Text(c, "main")
+
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		size := c.Size()
+		ui.Column().Direction(ui.RightToLeft).Style(
+			s.Padding(0, 20),
+			s.Dynamic(func() s.Attr { return s.Width(size.Get().Width) }),
+		).Children(func() {
+			split.SplitLayout(split.Options{
+				WidthFunc: func() float32 { return size.Get().Width - 40 },
+				SideWidth: width,
+				Reset:     760,
 			}, func() {
-				paneDirection = c.Direction()
-				ui.Box(c).Fill().Bind(&side)
-			}).Height(300)
+				ui.Text("main")
+			}, func() {
+				paneDirection = ui.Untrack(c.Direction)
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&side)
+			}).Style(s.Height(300))
 		})
-		actual = side.Bounds(c)
-	}, 440, 320)
+	}, testkit.WithSize(440, 320), testkit.WithMode(theme.AppearanceDark))
+
 	if paneDirection != ui.LeftToRight {
 		t.Fatalf("side content inherited the RTL host: direction=%v", paneDirection)
 	}
-	r, ok := tt.Find("Divider")
+	r, ok := h.Find("Divider")
 	if !ok {
 		t.Fatal("missing native divider")
 	}
 	// Actual double click on the native hit band, not a state assignment.
-	tt.ClickAt(r.X+2, 150)
-	tt.ClickAt(r.X+2, 150)
-	tt.Frame()
-	if width != 760 {
-		t.Fatalf("reset width %v", width)
+	h.ClickCount(ui.Point{X: r.X + 2, Y: 150}, 2)
+	h.Frame()
+	if width.Peek() != 760 {
+		t.Fatalf("reset width %v", width.Peek())
 	}
+	actual := side.Bounds()
 	if actual.X != 67.5 || actual.W != 352.5 {
 		t.Fatalf("constrained content bounds %+v", actual)
 	}
-	tt.SetSize(1040, 320)
-	tt.Frame()
-	if width != 760 || actual.X != 266.5 || actual.W != 753.5 {
-		t.Fatalf("restore width %v, visible %+v", width, actual)
+	h.Resize(1040, 320)
+	h.Frame()
+	actual = side.Bounds()
+	if width.Peek() != 760 || actual.X != 266.5 || actual.W != 753.5 {
+		t.Fatalf("restore width %v, visible %+v", width.Peek(), actual)
 	}
 	// Outer band, rather than only the one DIP visual line, takes drags.
-	r, _ = tt.Find("Divider")
-	tt.Press(r.X-2, 150)
-	tt.Move(r.X+28, 150)
-	tt.Release(r.X+28, 150)
-	if width != 730 {
-		t.Fatalf("outer hit-band drag width %v", width)
+	r, _ = h.Find("Divider")
+	h.Press(ui.Point{X: r.X - 2, Y: 150}, 0)
+	h.MoveTo(ui.Point{X: r.X + 28, Y: 150})
+	h.Release(ui.Point{X: r.X + 28, Y: 150})
+	if width.Peek() != 730 {
+		t.Fatalf("outer hit-band drag width %v", width.Peek())
 	}
 }

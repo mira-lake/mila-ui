@@ -1,6 +1,9 @@
 package shortcut
 
-import "github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
+)
 
 // Binding describes a caller-owned shortcut entry for scope-aware conflict checks.
 type Binding struct {
@@ -91,21 +94,72 @@ func fromCoreNotice(n shortcutcore.Notice) RecorderNotice {
 // Retain it in caller state across frames; the zero value is ready to use.
 // Each mounted Recorder requires its own RecorderState instance; do not copy an active
 // RecorderState by value or share one pointer across multiple mounted controls or windows.
+//
+// Recording, HasConflict, Candidate, Conflict, and Notice track internal state
+// reactively when read inside MyGo reactive scopes (memos, watches, ui.Show)
+// and may also be queried directly in handlers and tests.
 type RecorderState struct {
 	core      shortcutcore.Recorder
 	pendingUI *pendingConflictUI
 	mount     *recorderMount
+	rev       *ui.Signal[uint64]
+	modRev    *ui.Signal[uint64]
 }
 
 type recorderBinding struct {
-	value     *Chord
+	value     *ui.Signal[Chord]
 	state     *RecorderState
 	id, scope string
 }
 
 type recorderMount struct {
 	recorderBinding
-	gen uint64
+	gen   uint64
+	owner *recorderController
+}
+
+func (s *RecorderState) ensureRev() *ui.Signal[uint64] {
+	if s.rev == nil {
+		s.rev = ui.NewSignal[uint64](0).OwnedWrite()
+	}
+	return s.rev
+}
+
+func (s *RecorderState) ensureModRev() *ui.Signal[uint64] {
+	if s.modRev == nil {
+		s.modRev = ui.NewSignal[uint64](0).OwnedWrite()
+	}
+	return s.modRev
+}
+
+func (s *RecorderState) bump() {
+	if s == nil {
+		return
+	}
+	r := s.ensureRev()
+	r.Set(r.Peek() + 1)
+}
+
+func (s *RecorderState) bumpMods() {
+	if s == nil {
+		return
+	}
+	r := s.ensureModRev()
+	r.Set(r.Peek() + 1)
+}
+
+func (s *RecorderState) track() {
+	if s == nil {
+		return
+	}
+	_ = s.ensureRev().Get()
+}
+
+func (s *RecorderState) trackMods() {
+	if s == nil {
+		return
+	}
+	_ = s.ensureModRev().Get()
 }
 
 // Close cancels active capture when the native recorder owner is removed.
@@ -133,16 +187,25 @@ func (s *RecorderState) Close() {
 
 // Recording reports whether the recorder is actively listening for a shortcut chord.
 func (s *RecorderState) Recording() bool {
+	if s == nil {
+		return false
+	}
+	s.track()
+	return s.core.Recording()
+}
+
+func (s *RecorderState) recordingPeek() bool {
 	return s != nil && s.core.Recording()
 }
 
-// Start arms capture mode for the next build and requests focus on the recorder trigger.
+// Start arms capture mode and requests focus on the recorder trigger.
 func (s *RecorderState) Start() {
 	if s == nil {
 		return
 	}
 	s.pendingUI = nil
 	s.core.Start()
+	s.bump()
 }
 
 // Cancel ends active capture, clears any pending focus request, and discards any unconfirmed
@@ -153,6 +216,7 @@ func (s *RecorderState) Cancel() {
 	}
 	s.pendingUI = nil
 	s.core.Cancel()
+	s.bump()
 }
 
 func (s *RecorderState) cancelRestoreFocus() {
@@ -161,6 +225,7 @@ func (s *RecorderState) cancelRestoreFocus() {
 	}
 	s.pendingUI = nil
 	s.core.CancelRestoreFocus()
+	s.bump()
 }
 
 func (s *RecorderState) cancelWithEscape(restoreFocus bool) {
@@ -169,10 +234,19 @@ func (s *RecorderState) cancelWithEscape(restoreFocus bool) {
 	}
 	s.pendingUI = nil
 	s.core.CancelWithEscape(restoreFocus)
+	s.bump()
 }
 
 // HasConflict reports whether a recorded candidate is awaiting conflict confirmation.
 func (s *RecorderState) HasConflict() bool {
+	if s == nil {
+		return false
+	}
+	s.track()
+	return s.core.HasConflict()
+}
+
+func (s *RecorderState) hasConflictPeek() bool {
 	return s != nil && s.core.HasConflict()
 }
 
@@ -181,6 +255,7 @@ func (s *RecorderState) Candidate() Chord {
 	if s == nil {
 		return Chord{}
 	}
+	s.track()
 	p, ok := s.core.Pending()
 	if !ok {
 		return Chord{}
@@ -193,6 +268,7 @@ func (s *RecorderState) Conflict() (Conflict, bool) {
 	if s == nil {
 		return Conflict{}, false
 	}
+	s.track()
 	p, ok := s.core.Pending()
 	if !ok {
 		return Conflict{}, false
@@ -205,6 +281,14 @@ func (s *RecorderState) Notice() RecorderNotice {
 	if s == nil {
 		return NoticeNone
 	}
+	s.track()
+	return fromCoreNotice(s.core.Notice())
+}
+
+func (s *RecorderState) noticePeek() RecorderNotice {
+	if s == nil {
+		return NoticeNone
+	}
 	return fromCoreNotice(s.core.Notice())
 }
 
@@ -214,4 +298,5 @@ func (s *RecorderState) DismissNotice() {
 		return
 	}
 	s.core.DismissNotice()
+	s.bump()
 }

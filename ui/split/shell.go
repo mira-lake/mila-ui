@@ -1,9 +1,10 @@
 package split
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -26,15 +27,17 @@ type ShellLayoutPrefs struct {
 // keyboard step) or drag-collapse. When Prefs is nil, retain NavigationWidth
 // and ToolWidth on the window model (initialized to 280 and 340 DIPs).
 //
-// When ShellLayoutSlots.TitleBar is non-nil, a full-width top window bar
-// (TitleBarHeight, default 34 DIP) spans above A1, A2, B1, and C1 so desktop
-// window controls never collide with vertical pane seams on Windows, Linux, or
-// macOS. Leave TitleBar nil on web hosts so all four columns start at Top=0.
+// When ShellLayoutSlots.TitleBar is non-nil (and ShowTitleBarFunc is nil or
+// returns true), a full-width top window bar (TitleBarHeight, default 34 DIP)
+// spans above A1, A2, B1, and C1 so desktop window controls never collide with
+// vertical pane seams on Windows, Linux, or macOS. Leave TitleBar nil on web
+// hosts so all four columns start at Top=0.
 //
-// When ShellLayoutSlots.ToolSwitch is non-nil, a right-wing header strip
-// (HeaderHeight, default 38 DIP) spans above B1 and C1 while A1 (RailWidth,
-// default 52 DIP) and A2 (Navigation) span full body height. Leave ToolSwitch
-// nil when B1 and C1 render their own aligned header or tab bars.
+// When ShellLayoutSlots.ToolSwitch is non-nil (and ShowToolSwitchFunc is nil or
+// returns true), a right-wing header strip (HeaderHeight, default 38 DIP) spans
+// above B1 and C1 while A1 (RailWidth, default 52 DIP) and A2 (Navigation) span
+// full body height. Leave ToolSwitch nil when B1 and C1 render their own
+// aligned header or tab bars.
 //
 // Optional NavigationMin/Max/MaxRatio, ToolMin/Max/MaxRatio, and ConversationMin
 // constrain live divider dragging and narrow-window compression without mutating
@@ -45,36 +48,59 @@ type ShellLayoutPrefs struct {
 // ReduceMotion disables animated A2/C1 panel reveals in addition to the system preference.
 type ShellLayoutOptions struct {
 	Width                        float32
+	WidthFunc                    func() float32
 	TitleBarHeight               float32
+	TitleBarHeightFunc           func() float32
 	RailWidth                    float32
+	RailWidthFunc                func() float32
 	HeaderHeight                 float32
+	HeaderHeightFunc             func() float32
 	CardsMaxWidth                float32
+	CardsMaxWidthFunc            func() float32
 	CardsTopInset                float32
-	Prefs                        *ShellLayoutPrefs
+	CardsTopInsetFunc            func() float32
+	Prefs                        *ui.Signal[ShellLayoutPrefs]
+	PrefsFunc                    func() *ui.Signal[ShellLayoutPrefs]
 	OnPrefsChange                func(ShellLayoutPrefs)
-	NavigationWidth, ToolWidth   *float32
+	NavigationWidth, ToolWidth   *ui.Signal[float32]
+	NavigationWidthFunc          func() *ui.Signal[float32]
+	ToolWidthFunc                func() *ui.Signal[float32]
 	NavigationReset, ToolReset   float32
+	NavigationResetFunc          func() float32
+	ToolResetFunc                func() float32
 	NavigationMin, NavigationMax float32
 	NavigationMaxRatio           float32
 	ToolMin, ToolMax             float32
 	ToolMaxRatio                 float32
 	ConversationMin              float32
 	DragCollapse                 bool
+	DragCollapseFunc             func() bool
 	NavigationCollapseThreshold  float32
 	ToolCollapseThreshold        float32
 	OnNavigationCollapse         func()
 	OnToolCollapse               func()
 	NavigationClosed, ToolClosed bool
+	NavigationClosedFunc         func() bool
+	ToolClosedFunc               func() bool
 	CardsClosed                  bool
+	CardsClosedFunc              func() bool
 	Pane                         WorkbenchPane
+	PaneFunc                     func() WorkbenchPane
 	ReduceMotion                 bool
+	ReduceMotionFunc             func() bool
+	// ShowTitleBarFunc optionally toggles slots.TitleBar reactively while
+	// preserving all body slot identities, focus, and undo history.
+	ShowTitleBarFunc func() bool
+	// ShowToolSwitchFunc optionally toggles slots.ToolSwitch reactively while
+	// preserving all body slot identities, focus, and undo history.
+	ShowToolSwitchFunc func() bool
 }
 
 // ShellLayoutSlots supplies region callbacks without transferring application state
 // or routing to the layout. Nil slots are empty. Body slots (NavigationRail,
 // Navigation, Conversation, Cards, Tool) retain their keyed parents across
-// visibility and TitleBar toggles and build even when hidden; TitleBar and
-// ToolSwitch mount only while non-nil. Callbacks must not start external work.
+// visibility and TitleBar toggles and stay mounted while hidden; TitleBar and
+// ToolSwitch mount only while active. Callbacks must not start external work.
 type ShellLayoutSlots struct {
 	TitleBar       func() // Optional full-width top window/system bar above A1, A2, B1, and C1. Leave nil on web hosts.
 	NavigationRail func() // A1: fixed navigation rail beneath TitleBar (full height when TitleBar is nil).
@@ -89,279 +115,693 @@ type ShellLayoutSlots struct {
 // full-width TitleBar above a four-column body of fixed A1 rail, resizable A2
 // sidebar, flexible B1 workspace (with floating B2 cards), and resizable C1
 // tool pane, plus an optional right-wing C2 header strip.
-// Call after Context.Key and give the returned element a bounded height/Grow.
-// The layout owns no business content, routing, persistence or process lifetime.
-func ShellLayout(c *ui.Context, o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
-	viewportW, _ := c.Size()
-	minPane, _ := dividerMetrics(c.Theme())
-	navWidthPtr, toolWidthPtr := o.NavigationWidth, o.ToolWidth
-	navClosed, toolClosed := o.NavigationClosed, o.ToolClosed
-	if o.Prefs != nil {
-		navWidthPtr = &o.Prefs.NavigationWidth
-		toolWidthPtr = &o.Prefs.ToolWidth
-		navClosed = o.Prefs.NavigationClosed
-		toolClosed = o.Prefs.ToolClosed
+// Key before construction when reordering siblings and give the returned element
+// a bounded height/Grow. The layout owns no business content, routing,
+// persistence or process lifetime.
+func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
+	c := ui.Current()
+	sizeReader := c.Size()
+	reducedReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+
+	readPane := func() WorkbenchPane {
+		if o.PaneFunc != nil {
+			return o.PaneFunc()
+		}
+		return o.Pane
+	}
+	readHasTitleBar := func() bool {
+		if slots.TitleBar == nil {
+			return false
+		}
+		if o.ShowTitleBarFunc != nil {
+			return o.ShowTitleBarFunc()
+		}
+		return true
+	}
+	readHasHeader := func() bool {
+		if slots.ToolSwitch == nil {
+			return false
+		}
+		if o.ShowToolSwitchFunc != nil {
+			return o.ShowToolSwitchFunc()
+		}
+		return true
 	}
 
-	corePane := toCoreWorkbenchPane(o.Pane)
-	navSaved, hasNav := optionalFloat32(navWidthPtr)
-	toolSaved, hasTool := optionalFloat32(toolWidthPtr)
-	hasTitleBar := slots.TitleBar != nil
-	hasHeader := slots.ToolSwitch != nil
+	root := ui.Column().Style(
+		s.MinWidth(0),
+		s.MinHeight(0),
+		s.Overflow(s.Clip),
+	)
+	probe := attachDisabledProbe(root, false, nil)
+	tokens := probe.tokens()
+	rtlSig := watchElementRTL(c, root)
 
-	plan := splitcore.PlanShell(splitcore.ShellInput{
-		Width:           o.Width,
-		ViewportWidth:   viewportW,
-		TitleBarHeight:  o.TitleBarHeight,
-		RailWidth:       o.RailWidth,
-		HeaderHeight:    o.HeaderHeight,
-		CardsMaxWidth:   o.CardsMaxWidth,
-		CardsTopInset:   o.CardsTopInset,
-		NavigationReset: o.NavigationReset,
-		ToolReset:       o.ToolReset,
-		HasTitleBar:     hasTitleBar,
-		HasHeader:       hasHeader,
-		RTL:             c.Direction() == ui.RightToLeft,
-		HasPrefs:        o.Prefs != nil,
-		Pane:            corePane,
-		NavClosed:       navClosed,
-		ToolClosed:      toolClosed,
-		MinPane:         minPane,
-		NavSaved:        navSaved,
-		HasNavSaved:     hasNav,
-		ToolSaved:       toolSaved,
-		HasToolSaved:    hasTool,
-		Bounds: splitcore.WorkbenchBoundsInput{
-			NavigationMin:               o.NavigationMin,
-			NavigationMax:               o.NavigationMax,
-			NavigationMaxRatio:          o.NavigationMaxRatio,
-			ToolMin:                     o.ToolMin,
-			ToolMax:                     o.ToolMax,
-			ToolMaxRatio:                o.ToolMaxRatio,
-			ConversationMin:             o.ConversationMin,
-			DragCollapse:                o.DragCollapse,
-			NavigationCollapseThreshold: o.NavigationCollapseThreshold,
-			ToolCollapseThreshold:       o.ToolCollapseThreshold,
-		},
-	})
+	type shellLayoutFrame struct {
+		plan        splitcore.ShellPlan
+		pane        WorkbenchPane
+		corePane    splitcore.WorkbenchPane
+		prefsSig    *ui.Signal[ShellLayoutPrefs]
+		navBinding  widthBinding
+		toolBinding widthBinding
+		navClosed   bool
+		toolClosed  bool
+		cardsClosed bool
+		hasTitleBar bool
+		hasHeader   bool
+		keyStep     float32
+	}
 
-	notifyPrefs := func() {
+	layoutMemo := ui.NewMemoFunc(func() shellLayoutFrame {
+		viewportW := sizeReader.Get().Width
+		minPane, _, _, keyStep := dividerMetrics(c.Theme())
+		pane := readPane()
+		corePane := toCoreWorkbenchPane(pane)
+		prefsSig := readSignalPrefs(o.Prefs, o.PrefsFunc)
+
+		var navBinding, toolBinding widthBinding
+		var navSaved, toolSaved float32
+		var hasNav, hasTool bool
+		var navClosed, toolClosed bool
+
+		if prefsSig != nil {
+			p := prefsSig.Get()
+			navBinding = prefsNavWidthBinding(prefsSig)
+			toolBinding = prefsToolWidthBinding(prefsSig)
+			navSaved, hasNav = p.NavigationWidth, true
+			toolSaved, hasTool = p.ToolWidth, true
+			navClosed, toolClosed = p.NavigationClosed, p.ToolClosed
+		} else {
+			navSig := readSignalFloat32(o.NavigationWidth, o.NavigationWidthFunc)
+			toolSig := readSignalFloat32(o.ToolWidth, o.ToolWidthFunc)
+			navBinding = signalWidthBinding(navSig)
+			toolBinding = signalWidthBinding(toolSig)
+			if navSig != nil {
+				navSaved, hasNav = navSig.Get(), true
+			}
+			if toolSig != nil {
+				toolSaved, hasTool = toolSig.Get(), true
+			}
+			navClosed = readBool(o.NavigationClosed, o.NavigationClosedFunc)
+			toolClosed = readBool(o.ToolClosed, o.ToolClosedFunc)
+		}
+
+		hasTitleBar := readHasTitleBar()
+		hasHeader := readHasHeader()
+
+		plan := splitcore.PlanShell(splitcore.ShellInput{
+			Width:           readFloat32(o.Width, o.WidthFunc),
+			ViewportWidth:   viewportW,
+			TitleBarHeight:  readFloat32(o.TitleBarHeight, o.TitleBarHeightFunc),
+			RailWidth:       readFloat32(o.RailWidth, o.RailWidthFunc),
+			HeaderHeight:    readFloat32(o.HeaderHeight, o.HeaderHeightFunc),
+			CardsMaxWidth:   readFloat32(o.CardsMaxWidth, o.CardsMaxWidthFunc),
+			CardsTopInset:   readFloat32(o.CardsTopInset, o.CardsTopInsetFunc),
+			NavigationReset: readFloat32(o.NavigationReset, o.NavigationResetFunc),
+			ToolReset:       readFloat32(o.ToolReset, o.ToolResetFunc),
+			HasTitleBar:     hasTitleBar,
+			HasHeader:       hasHeader,
+			RTL:             rtlSig.Get(),
+			HasPrefs:        prefsSig != nil,
+			Pane:            corePane,
+			NavClosed:       navClosed,
+			ToolClosed:      toolClosed,
+			MinPane:         minPane,
+			NavSaved:        navSaved,
+			HasNavSaved:     hasNav,
+			ToolSaved:       toolSaved,
+			HasToolSaved:    hasTool,
+			Bounds: splitcore.WorkbenchBoundsInput{
+				NavigationMin:               o.NavigationMin,
+				NavigationMax:               o.NavigationMax,
+				NavigationMaxRatio:          o.NavigationMaxRatio,
+				ToolMin:                     o.ToolMin,
+				ToolMax:                     o.ToolMax,
+				ToolMaxRatio:                o.ToolMaxRatio,
+				ConversationMin:             o.ConversationMin,
+				DragCollapse:                readBool(o.DragCollapse, o.DragCollapseFunc),
+				NavigationCollapseThreshold: o.NavigationCollapseThreshold,
+				ToolCollapseThreshold:       o.ToolCollapseThreshold,
+			},
+		})
+		return shellLayoutFrame{
+			plan:        plan,
+			pane:        pane,
+			corePane:    corePane,
+			prefsSig:    prefsSig,
+			navBinding:  navBinding,
+			toolBinding: toolBinding,
+			navClosed:   navClosed,
+			toolClosed:  toolClosed,
+			cardsClosed: readBool(o.CardsClosed, o.CardsClosedFunc),
+			hasTitleBar: hasTitleBar,
+			hasHeader:   hasHeader,
+			keyStep:     keyStep,
+		}
+	}, nil)
+
+	root.Style(s.Dynamic(func() s.Attr {
+		return s.Width(layoutMemo.Get().plan.Width)
+	}))
+
+	notifyPrefs := func(overrideNavClosed, overrideToolClosed *bool) {
 		if o.OnPrefsChange == nil {
 			return
 		}
-		if o.Prefs != nil {
-			o.OnPrefsChange(*o.Prefs)
+		lf := layoutMemo.Peek()
+		if lf.prefsSig != nil {
+			o.OnPrefsChange(lf.prefsSig.Peek())
 			return
 		}
 		var snap ShellLayoutPrefs
-		if navWidthPtr != nil {
-			snap.NavigationWidth = *navWidthPtr
+		if lf.navBinding.valid() {
+			snap.NavigationWidth = lf.navBinding.peek()
 		}
-		if toolWidthPtr != nil {
-			snap.ToolWidth = *toolWidthPtr
+		if lf.toolBinding.valid() {
+			snap.ToolWidth = lf.toolBinding.peek()
 		}
-		snap.NavigationClosed = navClosed
-		snap.ToolClosed = toolClosed
+		snap.NavigationClosed = lf.navClosed
+		snap.ToolClosed = lf.toolClosed
+		if overrideNavClosed != nil {
+			snap.NavigationClosed = *overrideNavClosed
+		}
+		if overrideToolClosed != nil {
+			snap.ToolClosed = *overrideToolClosed
+		}
 		o.OnPrefsChange(snap)
 	}
-	var onNavCollapse func()
-	if o.Prefs != nil || o.OnNavigationCollapse != nil || o.OnPrefsChange != nil {
-		onNavCollapse = func() {
-			if !plan.ShowA || !plan.Bounded.Alloc.Draggable || !plan.Bounds.DragCollapse {
-				return
-			}
-			navClosed = true
-			if o.Prefs != nil {
-				o.Prefs.NavigationClosed = true
-			}
-			if o.OnNavigationCollapse != nil {
-				o.OnNavigationCollapse()
-			}
-			notifyPrefs()
+
+	onNavCollapse := func() {
+		lf := layoutMemo.Peek()
+		if !lf.plan.ShowA || !lf.plan.Bounded.Alloc.Draggable || !lf.plan.Bounds.DragCollapse {
+			return
 		}
+		if lf.prefsSig != nil {
+			p := lf.prefsSig.Peek()
+			p.NavigationClosed = true
+			lf.prefsSig.Set(p)
+		}
+		if o.OnNavigationCollapse != nil {
+			o.OnNavigationCollapse()
+		}
+		closed := true
+		notifyPrefs(&closed, nil)
 	}
-	var onToolCollapse func()
-	if o.Prefs != nil || o.OnToolCollapse != nil || o.OnPrefsChange != nil {
-		onToolCollapse = func() {
-			if !plan.ShowC || !plan.Bounded.Alloc.Draggable || !plan.Bounds.DragCollapse {
-				return
-			}
-			toolClosed = true
-			if o.Prefs != nil {
-				o.Prefs.ToolClosed = true
-			}
-			if o.OnToolCollapse != nil {
-				o.OnToolCollapse()
-			}
-			notifyPrefs()
+	onToolCollapse := func() {
+		lf := layoutMemo.Peek()
+		if !lf.plan.ShowC || !lf.plan.Bounded.Alloc.Draggable || !lf.plan.Bounds.DragCollapse {
+			return
 		}
+		if lf.prefsSig != nil {
+			p := lf.prefsSig.Peek()
+			p.ToolClosed = true
+			lf.prefsSig.Set(p)
+		}
+		if o.OnToolCollapse != nil {
+			o.OnToolCollapse()
+		}
+		closed := true
+		notifyPrefs(nil, &closed)
 	}
 	var onNavCommit, onToolCommit func(float32)
 	if o.OnPrefsChange != nil {
-		onNavCommit = func(float32) { notifyPrefs() }
-		onToolCommit = func(float32) { notifyPrefs() }
+		onNavCommit = func(float32) { notifyPrefs(nil, nil) }
+		onToolCommit = func(float32) { notifyPrefs(nil, nil) }
 	}
 
-	tok := theme.TokensOf(c)
-	edge := shellSeamColor(tok)
-	warnTint := tok.Status.Warning.Surface
+	hasTitleBarMemo := ui.NewMemo(func() bool { return layoutMemo.Get().hasTitleBar })
+	hasHeaderMemo := ui.NewMemo(func() bool { return layoutMemo.Get().hasHeader })
 
-	return ui.Column(c).Width(plan.Width).MinWidth(0).MinHeight(0).Clip().Children(func() {
-		if hasTitleBar {
-			c.Key("titlebar")
-			ui.Row(c).FillWidth().Height(plan.TitleBarHeight).Shrink(0).MinWidth(0).Clip().
-				AlignItems(ui.Stretch).
-				BorderWidth(0, 0, 1, 0).BorderColor(edge).Children(func() {
-				slots.TitleBar()
-			})
-		}
-
-		c.Key("shell-body")
-		ui.Row(c).FillWidth().Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-			c.Key("A1")
-			ui.Column(c).Width(plan.RailWidth).Shrink(0).MinWidth(0).Clip().
-				BorderWidth(0, plan.A1BorderRight, 0, plan.A1BorderLeft).BorderColor(edge).Children(func() {
-				if slots.NavigationRail != nil {
-					slots.NavigationRail()
-				}
-			})
-
-			c.Key("workspace")
-			wsRoot := ui.Box(c).Width(plan.WorkspaceWidth).Shrink(0).MinWidth(0).MinHeight(0)
-			st := ui.Local(wsRoot, workbenchRevealKey{}, func() workbenchRevealState { return workbenchRevealState{} })
-			navRailHandle := handlepool.Local(c, wsRoot, "rw-nav-rail-focus")
-			toolRailHandle := handlepool.Local(c, wsRoot, "rw-tool-rail-focus")
-			railFocused := (plan.ShowA && navRailHandle.FocusWithin(c)) || (plan.ShowC && toolRailHandle.FocusWithin(c))
-
-			rev := st.step(c, wsRoot, revealStepInput{
-				width:        plan.WorkspaceWidth,
-				pane:         corePane,
-				navPtr:       navWidthPtr,
-				toolPtr:      toolWidthPtr,
-				navFitted:    plan.Bounded.NavIndependentFitted,
-				toolFitted:   plan.Bounded.ToolIndependentFitted,
-				showA:        plan.ShowA,
-				showC:        plan.ShowC,
-				reduceMotion: o.ReduceMotion,
-				forceSnap:    railFocused,
-				target:       plan.Target,
-			})
-			cur, navFrame, toolFrame := rev.step.Cur, rev.navFrame, rev.toolFrame
-			place := splitcore.PlanShellPlacement(cur, plan.HeaderHeight, corePane)
-
-			wsRoot.Children(func() {
-				if navFrame.NeedsDisabledWatch() {
-					c.Key("rw-nav-disabled-watch")
-					probe := ui.Box(c).Absolute().Top(0).Left(0).Size(1, 1).PassThrough().IgnoreInput(true).AccessHidden(true)
-					st.navReveal.WatchDisabled(c, probe)
-				}
-				if toolFrame.NeedsDisabledWatch() {
-					c.Key("rw-tool-disabled-watch")
-					probe := ui.Box(c).Absolute().Top(0).Left(0).Size(1, 1).PassThrough().IgnoreInput(true).AccessHidden(true)
-					st.toolReveal.WatchDisabled(c, probe)
-				}
-
-				st.navArmed, st.toolArmed = renderBoundedDividers(c, boundedDividersInput{
-					showA:          plan.ShowA,
-					showC:          plan.ShowC,
-					hideNavVisual:  rev.step.HideNavVisual,
-					hideToolVisual: rev.step.HideToolVisual,
-					cur:            cur,
-					bAlloc:         plan.Bounded,
-					bounds:         plan.Bounds,
-					navWidth:       navWidthPtr,
-					toolWidth:      toolWidthPtr,
-					navReset:       plan.NavReset,
-					toolReset:      plan.ToolReset,
-					navDefault:     plan.NavDefault,
-					toolDefault:    plan.ToolDefault,
-					toolTopInset:   plan.HeaderHeight,
-					onNavCollapse:  onNavCollapse,
-					onToolCollapse: onToolCollapse,
-					onNavCommit:    onNavCommit,
-					onToolCommit:   onToolCommit,
-					navFocus:       navRailHandle,
-					toolFocus:      toolRailHandle,
-				})
-
-				// Optional C2 header strip stays reachable above B1|C1 in
-				// WorkbenchAll mode (or spanning workspace in single-pane modes).
-				if hasHeader {
-					c.Key("C2")
-					ui.Row(c).Absolute().Top(0).Start(place.C2Start).End(0).Height(plan.HeaderHeight).
-						MinWidth(0).Clip().ZIndex(2).AlignItems(ui.Center).
-						BorderWidth(0, 0, 1, 0).BorderColor(edge).Children(func() {
-						slots.ToolSwitch()
-					})
-				}
-
-				// A2 spans full body height (Top=0) in WorkbenchAll and drops
-				// beneath C2 (Top=headerHeight) in single-pane WorkbenchNavigation.
-				c.Key("nav-host")
-				navHost := ui.Row(c).Absolute().Top(place.NavTop).Bottom(0).Start(0).AlignItems(ui.Stretch).ZIndex(1)
-				if plan.All {
-					navHost.Width(place.NavHostWidth)
-				} else {
-					navHost.End(0).Hidden(place.HideNavHost)
-				}
-				navHost.Children(func() {
-					renderWorkbenchSidePane(c, "A", o.Pane == WorkbenchNavigation, plan.All, cur.AW, rev.step.ABodyW, navFrame, true, st.navArmed, warnTint, func() {
-						if slots.Navigation != nil {
-							slots.Navigation()
+	return root.Children(func() {
+		ui.Show(hasTitleBarMemo, func() {
+			ui.Row().
+				Key("titlebar").
+				Style(
+					s.Width(s.Fill),
+					s.Shrink(0),
+					s.MinWidth(0),
+					s.Overflow(s.Clip),
+					s.Align(s.Stretch),
+					s.BorderWidth(0, 0, 1, 0),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						if tok == nil {
+							tok = theme.TokensPtrFor(nil)
 						}
-					})
-					renderWorkbenchGap(c, "A-gap", plan.All, cur.AGap, rev.step.HideNavVisual, navFrame, edge)
-				})
-
-				// B1 (+B2 floating) and C1 sit beneath the optional header strip.
-				c.Key("BC")
-				ui.Row(c).Absolute().Top(place.BCTop).Bottom(0).Start(place.C2Start).End(0).
-					MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).ZIndex(1).
-					Hidden(place.HideBC).Children(func() {
-					c.Key("B")
-					b := ui.Column(c).MinWidth(0).Clip().Hidden(place.HideB)
-					if plan.All {
-						b.Width(place.BWidth).Shrink(0)
-					} else {
-						b.Grow(1)
+						return s.Of(
+							s.Height(layoutMemo.Get().plan.TitleBarHeight),
+							s.BorderColor(shellSeamColor(*tok)),
+						)
+					}),
+				).
+				Children(func() {
+					if slots.TitleBar != nil {
+						slots.TitleBar()
 					}
-					b.Children(func() {
-						renderShellConversation(c, o.CardsClosed, plan.CardsMaxWidth, plan.CardsTopInset, slots)
+				})
+		})
+
+		ui.Row().
+			Key("shell-body").
+			Style(
+				s.Width(s.Fill),
+				s.Grow(1),
+				s.MinWidth(0),
+				s.MinHeight(0),
+				s.Align(s.Stretch),
+			).
+			Children(func() {
+				a1 := ui.Column().
+					Key("A1").
+					Style(
+						s.Shrink(0),
+						s.MinWidth(0),
+						s.Overflow(s.Clip),
+						s.Dynamic(func() s.Attr {
+							p := layoutMemo.Get().plan
+							tok := tokens.Get()
+							if tok == nil {
+								tok = theme.TokensPtrFor(nil)
+							}
+							return s.Of(
+								s.Width(p.RailWidth),
+								s.BorderWidth(0, p.A1BorderRight, 0, p.A1BorderLeft),
+								s.BorderColor(shellSeamColor(*tok)),
+							)
+						}),
+					)
+				if slots.NavigationRail != nil {
+					a1.Children(slots.NavigationRail)
+				}
+
+				wsRoot := ui.Box().
+					Key("workspace").
+					Style(
+						s.Shrink(0),
+						s.MinWidth(0),
+						s.MinHeight(0),
+						s.Dynamic(func() s.Attr {
+							return s.Width(layoutMemo.Get().plan.WorkspaceWidth)
+						}),
+					)
+
+				navOpenMemo := ui.NewMemo(func() bool { return layoutMemo.Get().plan.ShowA })
+				toolOpenMemo := ui.NewMemo(func() bool { return layoutMemo.Get().plan.ShowC })
+
+				navRailSig := ui.NewSignal(ui.Element{}).OwnedWrite()
+				toolRailSig := ui.NewSignal(ui.Element{}).OwnedWrite()
+				railFocusedMemo := ui.NewMemo(func() bool {
+					navEl := navRailSig.Get()
+					toolEl := toolRailSig.Get()
+					navF := navEl.Valid() && navEl.FocusWithin()
+					toolF := toolEl.Valid() && toolEl.FocusWithin()
+					p := layoutMemo.Get().plan
+					return (p.ShowA && navF) || (p.ShowC && toolF)
+				})
+				readRevealReduced := func() bool {
+					if o.ReduceMotionFunc != nil {
+						return o.ReduceMotionFunc() || railFocusedMemo.Get()
+					}
+					return o.ReduceMotion || railFocusedMemo.Get()
+				}
+
+				navReveal := motion.NewPanelReveal(wsRoot, navOpenMemo, motion.PanelRevealStepOptions{
+					Edge:             motion.PanelEdgeLeft,
+					ReduceMotionFunc: readRevealReduced,
+				})
+				toolReveal := motion.NewPanelReveal(wsRoot, toolOpenMemo, motion.PanelRevealStepOptions{
+					Edge:             motion.PanelEdgeRight,
+					ReduceMotionFunc: readRevealReduced,
+				})
+				navReveal.WatchDisabled(wsRoot)
+				toolReveal.WatchDisabled(wsRoot)
+
+				snapInit := false
+				ui.Watch(func() workbenchSnapKey {
+					lf := layoutMemo.Get()
+					return workbenchSnapKey{
+						width:      lf.plan.WorkspaceWidth,
+						pane:       lf.corePane,
+						navID:      lf.navBinding.id,
+						toolID:     lf.toolBinding.id,
+						navFitted:  lf.plan.Bounded.NavIndependentFitted,
+						toolFitted: lf.plan.Bounded.ToolIndependentFitted,
+					}
+				}, func(_, _ workbenchSnapKey) {
+					if !snapInit {
+						snapInit = true
+						return
+					}
+					navReveal.Snap()
+					toolReveal.Snap()
+				})
+
+				coord := &workbenchRevealCoord{}
+				stepMemo := ui.NewMemo(func() splitcore.RevealStep {
+					lf := layoutMemo.Get()
+					navF := navReveal.Frame().Get()
+					toolF := toolReveal.Frame().Get()
+					if coord.hasStep && (navF.Open != lf.plan.ShowA || toolF.Open != lf.plan.ShowC) {
+						return coord.lastStep
+					}
+					plan := coord.core.Prepare(splitcore.RevealPrepareInput{
+						Width:              lf.plan.WorkspaceWidth,
+						Pane:               lf.corePane,
+						NavBindingChanged:  lf.navBinding.id != coord.lastNav,
+						ToolBindingChanged: lf.toolBinding.id != coord.lastTool,
+						NavFitted:          lf.plan.Bounded.NavIndependentFitted,
+						ToolFitted:         lf.plan.Bounded.ToolIndependentFitted,
+						ShowA:              lf.plan.ShowA,
+						ShowC:              lf.plan.ShowC,
+						ReduceMotion:       reducedReader.Get(),
+						ForceSnap:          railFocusedMemo.Get(),
+						Target:             lf.plan.Target,
+					})
+					step := coord.core.Finish(plan, splitcore.RevealFinishInput{
+						NavActive:    navF.Active,
+						NavProgress:  navF.Progress,
+						ToolActive:   toolF.Active,
+						ToolProgress: toolF.Progress,
+					})
+					coord.lastNav = lf.navBinding.id
+					coord.lastTool = lf.toolBinding.id
+					coord.hasStep = true
+					coord.lastStep = step
+					return step
+				})
+
+				placeMemo := ui.NewMemo(func() splitcore.ShellPlacement {
+					lf := layoutMemo.Get()
+					return splitcore.PlanShellPlacement(stepMemo.Get().Cur, lf.plan.HeaderHeight, lf.corePane)
+				})
+
+				wsRoot.Children(func() {
+					var navRailEl, toolRailEl ui.Element
+					navArmed, toolArmed := renderBoundedDividers(wsRoot, func() boundedDividersFrame {
+						lf := layoutMemo.Get()
+						step := stepMemo.Get()
+						var navCol, toolCol func()
+						if lf.prefsSig != nil || o.OnNavigationCollapse != nil || o.OnPrefsChange != nil {
+							navCol = onNavCollapse
+						}
+						if lf.prefsSig != nil || o.OnToolCollapse != nil || o.OnPrefsChange != nil {
+							toolCol = onToolCollapse
+						}
+						return boundedDividersFrame{
+							showA:          lf.plan.ShowA,
+							showC:          lf.plan.ShowC,
+							hideNavVisual:  step.HideNavVisual,
+							hideToolVisual: step.HideToolVisual,
+							cur:            step.Cur,
+							bAlloc:         lf.plan.Bounded,
+							bounds:         lf.plan.Bounds,
+							navBinding:     lf.navBinding,
+							toolBinding:    lf.toolBinding,
+							navReset:       lf.plan.NavReset,
+							toolReset:      lf.plan.ToolReset,
+							navDefault:     lf.plan.NavDefault,
+							toolDefault:    lf.plan.ToolDefault,
+							toolTopInset:   lf.plan.HeaderHeight,
+							keyStep:        lf.keyStep,
+							onNavCollapse:  navCol,
+							onToolCollapse: toolCol,
+							onNavCommit:    onNavCommit,
+							onToolCommit:   onToolCommit,
+						}
+					}, &navRailEl, &toolRailEl)
+					navRailSig.Set(navRailEl)
+					toolRailSig.Set(toolRailEl)
+
+					// Optional C2 header strip stays reachable above B1|C1 in
+					// WorkbenchAll mode (or spanning workspace in single-pane modes).
+					ui.Show(hasHeaderMemo, func() {
+						ui.Row().
+							Key("C2").
+							Style(
+								s.Position(s.Absolute),
+								s.Top(0),
+								s.InsetEnd(0),
+								s.MinWidth(0),
+								s.Overflow(s.Clip),
+								s.ZIndex(2),
+								s.Align(s.Center),
+								s.BorderWidth(0, 0, 1, 0),
+								s.Dynamic(func() s.Attr {
+									p := layoutMemo.Get().plan
+									pl := placeMemo.Get()
+									tok := tokens.Get()
+									if tok == nil {
+										tok = theme.TokensPtrFor(nil)
+									}
+									return s.Of(
+										s.InsetStart(pl.C2Start),
+										s.Height(p.HeaderHeight),
+										s.BorderColor(shellSeamColor(*tok)),
+									)
+								}),
+							).
+							Children(func() {
+								if slots.ToolSwitch != nil {
+									slots.ToolSwitch()
+								}
+							})
 					})
 
-					renderWorkbenchGap(c, "C-gap", plan.All, cur.CGap, rev.step.HideToolVisual, toolFrame, edge)
-					renderWorkbenchSidePane(c, "C", o.Pane == WorkbenchTool, plan.All, cur.CW, rev.step.CBodyW, toolFrame, false, st.toolArmed, warnTint, func() {
-						if slots.Tool != nil {
-							slots.Tool()
-						}
-					})
+					// A2 spans full body height (Top=0) in WorkbenchAll and drops
+					// beneath C2 (Top=headerHeight) in single-pane WorkbenchNavigation.
+					ui.Row().
+						Key("nav-host").
+						Style(
+							s.Position(s.Absolute),
+							s.Bottom(0),
+							s.InsetStart(0),
+							s.Align(s.Stretch),
+							s.ZIndex(1),
+							s.Dynamic(func() s.Attr {
+								lf := layoutMemo.Get()
+								pl := placeMemo.Get()
+								if lf.plan.All {
+									return s.Of(s.Top(pl.NavTop), s.Width(pl.NavHostWidth))
+								}
+								return s.Of(s.Top(pl.NavTop), s.InsetEnd(0))
+							}),
+						).
+						Hidden(func() bool {
+							lf := layoutMemo.Get()
+							return !lf.plan.All && placeMemo.Get().HideNavHost
+						}).
+						Children(func() {
+							renderWorkbenchSidePane(
+								"A",
+								tokens,
+								navReveal,
+								true,
+								func() splitcore.SidePanePlan {
+									lf := layoutMemo.Get()
+									step := stepMemo.Get()
+									frame := navReveal.Frame().Get()
+									return splitcore.PlanSidePane(splitcore.SidePaneInput{
+										SinglePane:      lf.pane == WorkbenchNavigation,
+										All:             lf.plan.All,
+										FrameVisible:    frame.Visible,
+										FrameActive:     frame.Active,
+										NeedsLayerFlush: false,
+										SlotWidth:       step.Cur.AW,
+										BodyWidth:       step.ABodyW,
+										IsLeft:          true,
+										CollapseArmed:   navArmed.Get(),
+									})
+								},
+								slots.Navigation,
+							)
+							renderWorkbenchGap(
+								"A-gap",
+								tokens,
+								func() bool { return true },
+								func() workbenchGapFrame {
+									lf := layoutMemo.Get()
+									step := stepMemo.Get()
+									return workbenchGapFrame{
+										all:     lf.plan.All,
+										width:   step.Cur.AGap,
+										sliding: step.HideNavVisual,
+										frame:   navReveal.Frame().Get(),
+									}
+								},
+							)
+						})
+
+					// B1 (+B2 floating) and C1 sit beneath the optional header strip.
+					ui.Row().
+						Key("BC").
+						Style(
+							s.Position(s.Absolute),
+							s.Bottom(0),
+							s.InsetEnd(0),
+							s.MinWidth(0),
+							s.MinHeight(0),
+							s.Align(s.Stretch),
+							s.ZIndex(1),
+							s.Dynamic(func() s.Attr {
+								pl := placeMemo.Get()
+								return s.Of(s.Top(pl.BCTop), s.InsetStart(pl.C2Start))
+							}),
+						).
+						Hidden(func() bool {
+							return placeMemo.Get().HideBC
+						}).
+						Children(func() {
+							ui.Column().
+								Key("B").
+								Style(
+									s.MinWidth(0),
+									s.Overflow(s.Clip),
+									s.Dynamic(func() s.Attr {
+										lf := layoutMemo.Get()
+										if lf.plan.All {
+											return s.Of(s.Width(placeMemo.Get().BWidth), s.Shrink(0))
+										}
+										return s.Grow(1)
+									}),
+								).
+								Hidden(func() bool {
+									return placeMemo.Get().HideB
+								}).
+								Children(func() {
+									renderShellConversation(
+										func() shellCardsFrame {
+											lf := layoutMemo.Get()
+											pl := placeMemo.Get()
+											bW := lf.plan.WorkspaceWidth
+											if lf.plan.All {
+												bW = pl.BWidth
+											}
+											return shellCardsFrame{
+												closed:   lf.cardsClosed,
+												maxWidth: lf.plan.CardsMaxWidth,
+												topInset: lf.plan.CardsTopInset,
+												bWidth:   bW,
+											}
+										},
+										slots,
+									)
+								})
+
+							renderWorkbenchGap(
+								"C-gap",
+								tokens,
+								func() bool { return true },
+								func() workbenchGapFrame {
+									lf := layoutMemo.Get()
+									step := stepMemo.Get()
+									return workbenchGapFrame{
+										all:     lf.plan.All,
+										width:   step.Cur.CGap,
+										sliding: step.HideToolVisual,
+										frame:   toolReveal.Frame().Get(),
+									}
+								},
+							)
+
+							renderWorkbenchSidePane(
+								"C",
+								tokens,
+								toolReveal,
+								false,
+								func() splitcore.SidePanePlan {
+									lf := layoutMemo.Get()
+									step := stepMemo.Get()
+									frame := toolReveal.Frame().Get()
+									return splitcore.PlanSidePane(splitcore.SidePaneInput{
+										SinglePane:      lf.pane == WorkbenchTool,
+										All:             lf.plan.All,
+										FrameVisible:    frame.Visible,
+										FrameActive:     frame.Active,
+										NeedsLayerFlush: false,
+										SlotWidth:       step.Cur.CW,
+										BodyWidth:       step.CBodyW,
+										IsLeft:          false,
+										CollapseArmed:   toolArmed.Get(),
+									})
+								},
+								slots.Tool,
+							)
+						})
+				})
+
+				ui.Watch(railFocusedMemo.Get, func(focused, _ bool) {
+					if focused {
+						navReveal.Snap()
+						toolReveal.Snap()
+					}
 				})
 			})
-		})
 	})
 }
 
-func renderShellConversation(c *ui.Context, cardsClosed bool, cardsMaxW, cardsTopInset float32, slots ShellLayoutSlots) {
-	c.Key("conversation-surface")
-	ui.Box(c).Fill().MinWidth(0).MinHeight(0).Clip().Children(func() {
-		c.Key("B1")
-		ui.Column(c).Fill().MinWidth(0).MinHeight(0).Children(func() {
+type shellCardsFrame struct {
+	closed   bool
+	maxWidth float32
+	topInset float32
+	bWidth   float32
+}
+
+func renderShellConversation(readCards func() shellCardsFrame, slots ShellLayoutSlots) {
+	cardsMemo := ui.NewMemo(readCards)
+	ui.Box().
+		Key("conversation-surface").
+		Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).
+		Children(func() {
+			b1 := ui.Column().
+				Key("B1").
+				Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
 			if slots.Conversation != nil {
-				slots.Conversation()
+				b1.Children(slots.Conversation)
 			}
+
+			// The floating host caps the usable height after the inset.
+			// Empty space around the cards still reaches B1.
+			ui.Box().
+				Key("cards-layer").
+				Style(
+					s.Position(s.Absolute),
+					s.Bottom(0),
+					s.Left(0),
+					s.Right(0),
+					s.MaxHeight(s.Percent(80)),
+					s.MinHeight(0),
+					s.ZIndex(2),
+					s.Dynamic(func() s.Attr {
+						return s.Top(cardsMemo.Get().topInset)
+					}),
+				).
+				PassThrough(true).
+				Hidden(func() bool {
+					return cardsMemo.Get().closed
+				}).
+				Children(func() {
+					b2 := ui.Column().
+						Key("B2").
+						Style(
+							s.Position(s.Absolute),
+							s.InsetStart(0),
+							s.InsetEnd(16),
+							s.MarginStart(s.AutoMargin),
+							s.MaxHeight(s.Percent(100)),
+							s.MinWidth(0),
+							s.MinHeight(0),
+							s.Dynamic(func() s.Attr {
+								cf := cardsMemo.Get()
+								effMaxW := cf.maxWidth
+								if pct := cf.bWidth * 0.9; pct >= 0 && pct < effMaxW {
+									effMaxW = pct
+								}
+								return s.MaxWidth(effMaxW)
+							}),
+						)
+					if slots.Cards != nil {
+						b2.Children(slots.Cards)
+					}
+				})
 		})
-		// The floating host caps the usable height after the inset.
-		// Empty space around the cards still reaches B1.
-		c.Key("cards-layer")
-		ui.Box(c).Absolute().Top(cardsTopInset).Bottom(0).Left(0).Right(0).
-			MaxHeightPercent(80).MinHeight(0).ZIndex(2).PassThrough().Hidden(cardsClosed).Children(func() {
-			c.Key("B2")
-			ui.Column(c).Absolute().Start(0).End(16).MarginStart(ui.Auto).
-				MaxWidth(cardsMaxW).MaxWidthPercent(90).MaxHeightPercent(100).MinWidth(0).MinHeight(0).Children(func() {
-				if slots.Cards != nil {
-					slots.Cards()
-				}
-			})
-		})
-	})
 }

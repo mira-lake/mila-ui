@@ -3,7 +3,9 @@ package shortcut_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
 
@@ -63,69 +65,63 @@ func TestLateDisabledRecorderAndConflictBannerBlockActions(t *testing.T) {
 	t.Run("late disabled recorder blocks clear and reset", func(t *testing.T) {
 		initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
 		reset := shortcut.NewChord(ui.Ctrl, ui.KeyB)
-		bound := initial
+		bound := ui.NewSignal(initial)
 		var state shortcut.RecorderState
-		lateDisable := false
+		lateDisable := ui.NewSignal(false)
 		changes := 0
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+		h := testkit.New(t, func() {
+			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
 				Label: "Palette", Platform: shortcut.PlatformStandard,
 				Clearable: true, HasReset: true, ResetValue: reset, ReduceMotion: true,
 				OnChange: func(shortcut.ChangeDetail) { changes++ },
 			}).Disabled(lateDisable)
-		}, 480, 160)
-		tt.SetLocale("en")
+		}, testkit.WithSize(480, 160))
+		h.SetLocale("en")
 
-		clearBtn, ok := tt.AccessByRole(ui.RoleButton, "Clear shortcut")
-		if !ok {
-			t.Fatal("missing Clear shortcut button")
-		}
-		x, y := clearBtn.Bounds.X+clearBtn.Bounds.W/2, clearBtn.Bounds.Y+clearBtn.Bounds.H/2
-		tt.Press(x, y)
-		lateDisable = true
-		tt.Release(x, y)
-		if bound != initial || changes != 0 {
-			t.Fatalf("late-disabled Clear fired: bound=%v changes=%d", bound, changes)
+		clearBtn := h.MustAccessByRole(ui.RoleButton, "Clear shortcut")
+		p := clearBtn.Bounds.Center()
+		h.Press(p, 0)
+		lateDisable.Set(true)
+		h.Release(p)
+		if bound.Peek() != initial || changes != 0 {
+			t.Fatalf("late-disabled Clear fired: bound=%v changes=%d", bound.Peek(), changes)
 		}
 	})
 
 	t.Run("late disabled standalone conflict banner blocks confirmation", func(t *testing.T) {
 		initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
 		candidate := shortcut.NewChord(ui.Ctrl, ui.KeyP)
-		bound := initial
+		bound := ui.NewSignal(initial)
 		var state shortcut.RecorderState
-		lateDisableBanner := false
+		lateDisableBanner := ui.NewSignal(false)
 		changes := 0
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(600).Children(func() {
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(600)).Children(func() {
 				opts := shortcut.RecorderOptions{
 					BindingID: "open", Label: "Open", Platform: shortcut.PlatformStandard,
 					HideConflictBanner: true, ReduceMotion: true,
 					Bindings: []shortcut.Binding{{ID: "print", Label: "Print", Chord: candidate}},
 					OnChange: func(shortcut.ChangeDetail) { changes++ },
 				}
-				shortcut.Recorder(c.Key("rec"), &bound, &state, opts)
-				shortcut.ConflictBanner(c.Key("banner"), &bound, &state, opts).Disabled(lateDisableBanner)
+				shortcut.Recorder(bound, &state, opts).Key("rec")
+				shortcut.ConflictBanner(bound, &state, opts).Key("banner").Disabled(lateDisableBanner)
 			})
-		}, 640, 260)
-		tt.SetLocale("en")
+		}, testkit.WithSize(640, 260))
+		h.SetLocale("en")
 		t.Cleanup(state.Close)
 
 		state.Start()
-		tt.Frame()
-		tt.Key(candidate.Modifiers, candidate.Key)
-		useBtn, ok := tt.AccessByRole(ui.RoleButton, "Use anyway")
-		if !ok {
-			t.Fatal("missing Use anyway button")
-		}
-		x, y := useBtn.Bounds.X+8, useBtn.Bounds.Y+8
-		tt.Press(x, y)
-		lateDisableBanner = true
-		tt.Release(x, y)
-		if bound != initial || changes != 0 {
-			t.Fatalf("late-disabled ConflictBanner committed: bound=%v changes=%d", bound, changes)
+		h.Frame()
+		h.Key(candidate.Modifiers, candidate.Key)
+		useBtn := h.MustAccessByRole(ui.RoleButton, "Use anyway")
+		p := pt(useBtn.Bounds.X+8, useBtn.Bounds.Y+8)
+		h.Press(p, 0)
+		lateDisableBanner.Set(true)
+		h.Release(p)
+		if bound.Peek() != initial || changes != 0 {
+			t.Fatalf("late-disabled ConflictBanner committed: bound=%v changes=%d", bound.Peek(), changes)
 		}
 	})
 }

@@ -43,6 +43,11 @@ type Chord struct {
 	Key       ui.Key
 }
 
+// ChordSource is a static or reactive source of a shortcut Chord.
+type ChordSource interface {
+	Chord | func() Chord | *ui.Signal[Chord] | *ui.Memo[Chord] | *ui.Async[Chord]
+}
+
 // NewChord returns a normalized Chord, clearing modifiers when key is unassigned or unrecordable.
 func NewChord(mods ui.Modifiers, key ui.Key) Chord {
 	return fromCoreChord(shortcutcore.NewChord(toCoreMods(mods), toCoreKey(key)))
@@ -155,7 +160,7 @@ var recordableChords = func() []Chord {
 }()
 
 // ResolveEventKey extracts the normalized non-modifier key from an InputKeyDown or InputKeyUp event,
-// falling back to PhysicalKey or Code when layout translation leaves Key unknown.
+// falling back to Physical or Code when layout translation leaves Key unknown.
 func ResolveEventKey(ev ui.InputEvent) ui.Key {
 	return fromCoreKey(shortcutcore.ResolveEventKey(toCoreInputEvent(ev)))
 }

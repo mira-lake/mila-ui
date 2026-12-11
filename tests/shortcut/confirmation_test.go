@@ -1,70 +1,103 @@
 package shortcut_test
 
 import (
+	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
 
 type conflictEditor struct {
-	state     shortcut.RecorderState
-	initial   shortcut.Chord
-	value     *shortcut.Chord
-	candidate shortcut.Chord
-	opts      shortcut.RecorderOptions
-	changes   []shortcut.ChangeDetail
-	afterView func()
-	ui        *ui.Tester
+	state       shortcut.RecorderState
+	initial     shortcut.Chord
+	value       *ui.Signal[*ui.Signal[shortcut.Chord]]
+	candidate   shortcut.Chord
+	bindingID   *ui.Signal[string]
+	scope       *ui.Signal[string]
+	hideBanner  *ui.Signal[bool]
+	bindings    *ui.Signal[[]shortcut.Binding]
+	conflictFn  func(shortcut.Chord, string, string) *shortcut.Conflict
+	useConflict bool
+	onChangeFn  func(shortcut.ChangeDetail)
+	changes     []shortcut.ChangeDetail
+	h           *testkit.Harness
 }
 
 func newConflictEditor(t *testing.T, footer bool) *conflictEditor {
 	t.Helper()
 	initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
-	e := &conflictEditor{initial: initial, value: &initial, candidate: shortcut.NewChord(ui.Ctrl, ui.KeyP)}
-	e.opts = shortcut.RecorderOptions{
-		BindingID: "open", Scope: "editor", Label: "Open", Platform: shortcut.PlatformStandard,
-		HideConflictBanner: footer, ReduceMotion: true,
-		Bindings: []shortcut.Binding{{ID: "print", Label: "Print", Chord: e.candidate}},
-		OnChange: func(d shortcut.ChangeDetail) { e.changes = append(e.changes, d) },
+	cand := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+	e := &conflictEditor{
+		initial:    initial,
+		value:      ui.NewSignal(ui.NewSignal(initial)),
+		candidate:  cand,
+		bindingID:  ui.NewSignal("open"),
+		scope:      ui.NewSignal("editor"),
+		hideBanner: ui.NewSignal(footer),
+		bindings: ui.NewSignalFunc([]shortcut.Binding{
+			{ID: "print", Label: "Print", Chord: cand},
+		}, slices.Equal),
 	}
-	e.ui = ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(600).Children(func() {
-			shortcut.Recorder(c.Key("recorder"), e.value, &e.state, e.opts)
-			if e.opts.HideConflictBanner {
-				shortcut.ConflictBanner(c.Key("footer"), e.value, &e.state, e.opts)
+	e.onChangeFn = func(d shortcut.ChangeDetail) { e.changes = append(e.changes, d) }
+
+	opts := shortcut.RecorderOptions{
+		ValueFunc:              e.value.Get,
+		BindingIDFunc:          e.bindingID.Get,
+		ScopeFunc:              e.scope.Get,
+		Label:                  "Open",
+		Platform:               shortcut.PlatformStandard,
+		HideConflictBannerFunc: e.hideBanner.Get,
+		ReduceMotion:           true,
+		BindingsFunc:           e.bindings.Get,
+		OnChange: func(d shortcut.ChangeDetail) {
+			if e.onChangeFn != nil {
+				e.onChangeFn(d)
 			}
-		})
-		if f := e.afterView; f != nil {
-			e.afterView = nil
-			f()
+		},
+	}
+	e.h = testkit.New(t, func() {
+		if e.useConflict {
+			opts.ConflictFunc = func(ch shortcut.Chord, id, scope string) *shortcut.Conflict {
+				if e.conflictFn != nil {
+					return e.conflictFn(ch, id, scope)
+				}
+				return nil
+			}
 		}
-	}, 640, 280)
-	e.ui.SetLocale("en")
+		ui.Column().Style(s.Width(600)).Children(func() {
+			shortcut.Recorder(nil, &e.state, opts).Key("recorder")
+			ui.Show(e.hideBanner.Get, func() {
+				shortcut.ConflictBanner(nil, &e.state, opts).Key("footer")
+			})
+		})
+	}, testkit.WithSize(640, 280))
+	e.h.SetLocale("en")
 	t.Cleanup(e.state.Close)
 	return e
 }
 
+func (e *conflictEditor) curChord() shortcut.Chord {
+	return e.value.Peek().Peek()
+}
+
 func (e *conflictEditor) record(t *testing.T) {
 	t.Helper()
-	if err := e.ui.Click("Open: " + e.value.Spoken(e.opts.Platform)); err != nil {
-		t.Fatal(err)
-	}
-	e.ui.Key(e.candidate.Modifiers, e.candidate.Key)
-	if !e.state.Candidate().Equal(e.candidate) || !e.ui.HasText("Already used by Print") || *e.value != e.initial {
-		t.Fatalf("after recording: candidate=%v value=%v texts=%q", e.state.Candidate(), *e.value, e.ui.Texts())
+	e.h.MustClick("Open: " + e.curChord().Spoken(shortcut.PlatformStandard))
+	e.h.Key(e.candidate.Modifiers, e.candidate.Key)
+	if !e.state.Candidate().Equal(e.candidate) || !e.h.HasText("Already used by Print") || e.curChord() != e.initial {
+		t.Fatalf("after recording: candidate=%v value=%v texts=%q", e.state.Candidate(), e.curChord(), e.h.Texts())
 	}
 }
 
-func (e *conflictEditor) pressUse(t *testing.T) (float32, float32) {
+func (e *conflictEditor) pressUse(t *testing.T) ui.Point {
 	t.Helper()
-	button, ok := e.ui.AccessByRole(ui.RoleButton, "Use anyway")
-	if !ok {
-		t.Fatal("missing confirmation button")
-	}
-	x, y := button.Bounds.X+8, button.Bounds.Y+8
-	e.ui.Press(x, y)
-	return x, y
+	btn := e.h.MustAccessByRole(ui.RoleButton, "Use anyway")
+	p := pt(btn.Bounds.X+8, btn.Bounds.Y+8)
+	e.h.Press(p, 0)
+	return p
 }
 
 func testConflictLayouts(t *testing.T, run func(*testing.T, bool)) {
@@ -79,27 +112,25 @@ func TestPendingConflictRetiresWithEditedBinding(t *testing.T) {
 			t.Run(change, func(t *testing.T) {
 				e := newConflictEditor(t, footer)
 				e.record(t)
-				original := e.value
+				original := e.value.Peek()
 				want := e.initial
-				x, y := e.pressUse(t)
+				p := e.pressUse(t)
 				switch change {
 				case "storage":
-					other := e.initial
-					e.value = &other
+					e.value.Set(ui.NewSignal(e.initial))
 				case "id":
-					e.opts.BindingID = "save"
+					e.bindingID.Set("save")
 				case "scope":
-					e.opts.Scope = "terminal"
+					e.scope.Set("terminal")
 				case "value":
 					want = shortcut.NewChord(ui.Ctrl, ui.KeyS)
-					*e.value = want
+					original.Set(want)
 				}
-				// The release builds the controls with the new binding before dispatching the click.
-				e.ui.Release(x, y)
-				if e.ui.HasText("Use anyway") || e.state.HasConflict() || len(e.changes) != 0 ||
-					*original != want || *e.value != want {
+				e.h.Release(p)
+				if e.h.HasText("Use anyway") || e.state.HasConflict() || len(e.changes) != 0 ||
+					original.Peek() != want || e.curChord() != want {
 					t.Fatalf("old confirmation survived: pending=%t original=%v current=%v changes=%+v",
-						e.state.HasConflict(), *original, *e.value, e.changes)
+						e.state.HasConflict(), original.Peek(), e.curChord(), e.changes)
 				}
 			})
 		}
@@ -110,52 +141,86 @@ func TestPendingConflictRequiresConfirmationOfDisplayedBinding(t *testing.T) {
 	testConflictLayouts(t, func(t *testing.T, footer bool) {
 		for _, detector := range []string{"bindings", "function"} {
 			t.Run(detector, func(t *testing.T) {
-				e := newConflictEditor(t, footer)
 				printCommand := shortcut.Conflict{ID: "print", Label: "Print"}
+				other := shortcut.Conflict{ID: "preview", Label: "Preview", Scope: "editor"}
+				curConfSig := ui.NewSignal(&printCommand)
+
+				initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+				cand := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+				var state shortcut.RecorderState
+				valSig := ui.NewSignal(ui.NewSignal(initial))
+				idSig := ui.NewSignal("open")
+				hideSig := ui.NewSignal(footer)
+				bindingsSig := ui.NewSignalFunc([]shortcut.Binding{{ID: "print", Label: "Print", Chord: cand}}, slices.Equal)
+				var changes []shortcut.ChangeDetail
+				onChangeFn := func(d shortcut.ChangeDetail) { changes = append(changes, d) }
+
+				opts := shortcut.RecorderOptions{
+					ValueFunc:              valSig.Get,
+					BindingIDFunc:          idSig.Get,
+					Scope:                  "editor",
+					Label:                  "Open",
+					Platform:               shortcut.PlatformStandard,
+					HideConflictBannerFunc: hideSig.Get,
+					ReduceMotion:           true,
+					BindingsFunc:           bindingsSig.Get,
+					OnChange:               func(d shortcut.ChangeDetail) { onChangeFn(d) },
+				}
 				if detector == "function" {
-					e.opts.ConflictFunc = func(ch shortcut.Chord, id, scope string) *shortcut.Conflict {
-						if ch != e.candidate || id != "open" || scope != "editor" {
+					opts.ConflictFunc = func(ch shortcut.Chord, id, scope string) *shortcut.Conflict {
+						if ch != cand || id != "open" || scope != "editor" {
 							t.Fatalf("conflict lookup for %v, %q, %q", ch, id, scope)
 						}
-						return &printCommand
+						return curConfSig.Get()
 					}
 				}
-				e.record(t)
-				x, y := e.pressUse(t)
-				other := shortcut.Conflict{ID: "preview", Label: "Preview", Scope: "editor"}
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(600)).Children(func() {
+						shortcut.Recorder(nil, &state, opts).Key("recorder")
+						ui.Show(hideSig.Get, func() {
+							shortcut.ConflictBanner(nil, &state, opts).Key("footer")
+						})
+					})
+				}, testkit.WithSize(640, 280))
+				h.SetLocale("en")
+				t.Cleanup(state.Close)
+
+				h.MustClick("Open: Control + K")
+				h.Key(cand.Modifiers, cand.Key)
+				btn := h.MustAccessByRole(ui.RoleButton, "Use anyway")
+				p := pt(btn.Bounds.X+8, btn.Bounds.Y+8)
+				h.Press(p, 0)
 				if detector == "function" {
-					e.opts.ConflictFunc = func(shortcut.Chord, string, string) *shortcut.Conflict { return &other }
+					curConfSig.Set(&other)
 				} else {
-					e.opts.Bindings[0] = shortcut.Binding{ID: other.ID, Label: other.Label, Scope: other.Scope, Chord: e.candidate}
+					bindingsSig.Set([]shortcut.Binding{{ID: other.ID, Label: other.Label, Scope: other.Scope, Chord: cand}})
 				}
 				// Release over the same button position before another explicit frame.
-				e.ui.Release(x, y)
-				got, ok := e.state.Conflict()
-				if !ok || got != other || e.ui.HasText("Already used by Print") || !e.ui.HasText("Already used by Preview (editor)") ||
-					*e.value != e.initial || len(e.changes) != 0 {
+				h.Release(p)
+				got, ok := state.Conflict()
+				if !ok || got != other || h.HasText("Already used by Print") || !h.HasText("Already used by Preview (editor)") ||
+					valSig.Peek().Peek() != initial || len(changes) != 0 {
 					t.Fatalf("replacement before confirmation: conflict=%+v value=%v changes=%+v texts=%q",
-						got, *e.value, e.changes, e.ui.Texts())
+						got, valSig.Peek().Peek(), changes, h.Texts())
 				}
-				original := e.value
-				nextValue := shortcut.Chord{Modifiers: ui.Alt} // Unassigned host value.
-				alternate := nextValue
+				original := valSig.Peek()
+				nextValue := shortcut.Chord{Modifiers: ui.Alt}
+				alternate := ui.NewSignal(nextValue)
 				var latest []shortcut.ChangeDetail
-				e.opts.OnChange = func(d shortcut.ChangeDetail) {
+				onChangeFn = func(d shortcut.ChangeDetail) {
 					latest = append(latest, d)
-					e.state.Close()
-					e.opts.BindingID = "save"
-					e.value = &alternate
+					state.Close()
+					idSig.Set("save")
+					valSig.Set(alternate)
 				}
-				if err := e.ui.Click("Use anyway"); err != nil {
-					t.Fatal(err)
-				}
-				if len(latest) != 1 || len(e.changes) != 0 || e.state.HasConflict() || *original != e.candidate ||
-					alternate != nextValue {
-					t.Fatalf("confirmed replacement: latest=%+v old=%+v recorded=%v alternate=%#v", latest, e.changes, *original, alternate)
+				h.MustClick("Use anyway")
+				if len(latest) != 1 || len(changes) != 0 || state.HasConflict() || original.Peek() != cand ||
+					alternate.Peek() != nextValue {
+					t.Fatalf("confirmed replacement: latest=%+v old=%+v recorded=%v alternate=%#v", latest, changes, original.Peek(), alternate.Peek())
 				}
 				d := latest[0]
 				if d.Reason != shortcut.ChangeUseAnyway || d.Conflict == nil || *d.Conflict != other ||
-					d.ID != "open" || d.Scope != "editor" || d.Previous != e.initial || d.Current != e.candidate {
+					d.ID != "open" || d.Scope != "editor" || d.Previous != initial || d.Current != cand {
 					t.Fatalf("change detail = %+v, conflict = %+v", d, d.Conflict)
 				}
 			})
@@ -169,39 +234,39 @@ func TestPendingConflictDisappears(t *testing.T) {
 			t.Run(action, func(t *testing.T) {
 				e := newConflictEditor(t, footer)
 				e.record(t)
-				remove := func() { e.opts.Bindings[0].Chord = shortcut.Chord{} }
+				remove := func() {
+					e.bindings.Set([]shortcut.Binding{{ID: "print", Label: "Print"}})
+				}
 				switch action {
 				case "redraw":
 					remove()
-					e.ui.Frame()
+					e.h.Frame()
 				case "use":
-					x, y := e.pressUse(t)
-					// The host removes the binding after building the UI for the release.
-					e.afterView = remove
-					e.ui.Release(x, y)
+					p := e.pressUse(t)
+					// Mutate the backing slice in place without triggering a frame refresh
+					// so ConfirmPending detects the vanished conflict at click time.
+					e.bindings.Peek()[0].Chord = shortcut.Chord{}
+					e.h.Release(p)
 				case "keep":
-					button, ok := e.ui.AccessByRole(ui.RoleButton, "Keep current")
-					if !ok {
-						t.Fatal("missing cancellation button")
-					}
-					x, y := button.Bounds.X+8, button.Bounds.Y+8
-					e.ui.Press(x, y)
-					e.afterView = remove
-					e.ui.Release(x, y)
+					btn := e.h.MustAccessByRole(ui.RoleButton, "Keep current")
+					p := pt(btn.Bounds.X+8, btn.Bounds.Y+8)
+					e.h.Press(p, 0)
+					e.bindings.Peek()[0].Chord = shortcut.Chord{}
+					e.h.Release(p)
 				case "escape":
-					e.afterView = remove
-					e.ui.Key(0, ui.KeyEscape)
+					e.bindings.Peek()[0].Chord = shortcut.Chord{}
+					e.h.Key(0, ui.KeyEscape)
 				}
-				if e.state.HasConflict() || e.ui.HasText("Already used by Print") {
-					t.Fatalf("removed binding is still shown: %q", e.ui.Texts())
+				if e.state.HasConflict() || e.h.HasText("Already used by Print") {
+					t.Fatalf("removed binding is still shown: %q", e.h.Texts())
 				}
 				if action == "use" {
-					if *e.value != e.candidate || len(e.changes) != 1 ||
+					if e.curChord() != e.candidate || len(e.changes) != 1 ||
 						e.changes[0].Reason != shortcut.ChangeRecorded || e.changes[0].Conflict != nil {
-						t.Fatalf("record without a conflict: value=%v changes=%+v", *e.value, e.changes)
+						t.Fatalf("record without a conflict: value=%v changes=%+v", e.curChord(), e.changes)
 					}
-				} else if *e.value != e.initial || len(e.changes) != 0 {
-					t.Fatalf("discard changed the binding: value=%v changes=%+v", *e.value, e.changes)
+				} else if e.curChord() != e.initial || len(e.changes) != 0 {
+					t.Fatalf("discard changed the binding: value=%v changes=%+v", e.curChord(), e.changes)
 				}
 			})
 		}
@@ -212,17 +277,17 @@ func TestConflictReplacementWhileConfirmButtonFocused(t *testing.T) {
 	testConflictLayouts(t, func(t *testing.T, footer bool) {
 		e := newConflictEditor(t, footer)
 		e.record(t)
-		e.ui.Key(0, ui.KeyTab)
-		if !e.ui.Focused("Use anyway") {
+		e.h.Key(0, ui.KeyTab)
+		if !e.h.Focused("Use anyway") {
 			t.Fatal("Tab did not focus confirmation")
 		}
-		e.opts.Bindings[0].Label = "Print document"
-		e.ui.Key(0, ui.KeyEnter)
-		if !e.state.HasConflict() || *e.value != e.initial || len(e.changes) != 0 || !e.ui.HasText("Already used by Print document") {
-			t.Fatalf("keyboard accepted a changed label: value=%v texts=%q", *e.value, e.ui.Texts())
+		e.bindings.Set([]shortcut.Binding{{ID: "print", Label: "Print document", Chord: e.candidate}})
+		e.h.Key(0, ui.KeyEnter)
+		if !e.state.HasConflict() || e.curChord() != e.initial || len(e.changes) != 0 || !e.h.HasText("Already used by Print document") {
+			t.Fatalf("keyboard accepted a changed label: value=%v texts=%q", e.curChord(), e.h.Texts())
 		}
-		e.ui.Key(0, ui.KeyEscape)
-		if e.state.HasConflict() || len(e.changes) != 0 || !e.ui.Focused("Open: Control + K") {
+		e.h.Key(0, ui.KeyEscape)
+		if e.state.HasConflict() || len(e.changes) != 0 || !e.h.Focused("Open: Control + K") {
 			t.Fatal("Escape did not cancel the replacement and return focus to the recorder")
 		}
 	})
@@ -232,47 +297,71 @@ func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 	testConflictLayouts(t, func(t *testing.T, footer bool) {
 		for _, change := range []string{"conflict", "value", "cancel", "restart during lookup"} {
 			t.Run(change, func(t *testing.T) {
-				e := newConflictEditor(t, footer)
+				initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+				cand := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+				var state shortcut.RecorderState
+				val := ui.NewSignal(initial)
 				other := shortcut.Conflict{ID: "print", Label: "Print"}
 				restart := false
-				e.opts.ConflictFunc = func(shortcut.Chord, string, string) *shortcut.Conflict {
-					if restart {
-						e.state.Start()
-					}
-					return &other
+				var changes []shortcut.ChangeDetail
+				opts := shortcut.RecorderOptions{
+					BindingID:          "open",
+					Scope:              "editor",
+					Label:              "Open",
+					Platform:           shortcut.PlatformStandard,
+					HideConflictBanner: footer,
+					ReduceMotion:       true,
+					ConflictFunc: func(shortcut.Chord, string, string) *shortcut.Conflict {
+						if restart {
+							state.Start()
+						}
+						cp := other
+						return &cp
+					},
+					OnChange: func(d shortcut.ChangeDetail) { changes = append(changes, d) },
 				}
-				e.record(t)
-				want := e.initial
-				x, y := e.pressUse(t)
-				e.afterView = func() {
-					switch change {
-					case "conflict":
-						other.ID = "print.selection"
-					case "value":
-						want = shortcut.NewChord(ui.Alt, ui.KeyS)
-						*e.value = want
-					case "cancel":
-						e.state.Cancel()
-					case "restart during lookup":
-						restart = true
-					}
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(600)).Children(func() {
+						shortcut.Recorder(val, &state, opts).Key("recorder")
+						if footer {
+							shortcut.ConflictBanner(val, &state, opts).Key("footer")
+						}
+					})
+				}, testkit.WithSize(640, 280))
+				h.SetLocale("en")
+				t.Cleanup(state.Close)
+
+				h.MustClick("Open: Control + K")
+				h.Key(cand.Modifiers, cand.Key)
+				want := initial
+				btn := h.MustAccessByRole(ui.RoleButton, "Use anyway")
+				p := pt(btn.Bounds.X+8, btn.Bounds.Y+8)
+				h.Press(p, 0)
+				switch change {
+				case "conflict":
+					other.ID = "print.selection"
+				case "value":
+					want = shortcut.NewChord(ui.Alt, ui.KeyS)
+					val.Set(want)
+				case "cancel":
+					state.Cancel()
+				case "restart during lookup":
+					restart = true
 				}
-				e.ui.Release(x, y)
-				if len(e.changes) != 0 || *e.value != want {
-					t.Fatalf("retired activation wrote %v, changes=%+v", *e.value, e.changes)
+				h.Release(p)
+				if len(changes) != 0 || val.Peek() != want {
+					t.Fatalf("retired activation wrote %v, changes=%+v", val.Peek(), changes)
 				}
-				if e.state.Recording() != restart {
-					t.Fatalf("recording after lookup = %t, want %t", e.state.Recording(), restart)
+				if state.Recording() != restart {
+					t.Fatalf("recording after lookup = %t, want %t", state.Recording(), restart)
 				}
-				got, pending := e.state.Conflict()
+				got, pending := state.Conflict()
 				if pending != (change == "conflict") || pending && got != other {
 					t.Fatalf("after release: pending=%v conflict=%+v", pending, got)
 				}
 				if pending {
-					if err := e.ui.Click("Keep current"); err != nil {
-						t.Fatal(err)
-					}
-					if e.state.HasConflict() || *e.value != e.initial || len(e.changes) != 0 || !e.ui.Focused("Open: Control + K") {
+					h.MustClick("Keep current")
+					if state.HasConflict() || val.Peek() != initial || len(changes) != 0 || !h.Focused("Open: Control + K") {
 						t.Fatal("Keep current did not discard the replacement and restore focus")
 					}
 				}
@@ -288,47 +377,24 @@ func TestNewRecordingRetiresPressedConfirmation(t *testing.T) {
 			t.Run(next.String(), func(t *testing.T) {
 				e := newConflictEditor(t, footer)
 				e.record(t)
-				x, y := e.pressUse(t)
+				p := e.pressUse(t)
 				e.state.Start()
-				e.ui.Frame()
-				e.opts.Bindings[0].Chord = next
-				e.ui.Key(next.Modifiers, next.Key)
-				e.ui.Release(x, y)
-				if e.state.Candidate() != next || len(e.changes) != 0 || *e.value != e.initial {
-					t.Fatalf("stale release on a new recording: candidate=%v changes=%+v value=%v", e.state.Candidate(), e.changes, *e.value)
+				e.h.Frame()
+				e.bindings.Set([]shortcut.Binding{{ID: "print", Label: "Print", Chord: next}})
+				e.h.Key(next.Modifiers, next.Key)
+				e.h.Release(p)
+				if e.state.Candidate() != next || len(e.changes) != 0 || e.curChord() != e.initial {
+					t.Fatalf("stale release on a new recording: candidate=%v changes=%+v value=%v", e.state.Candidate(), e.changes, e.curChord())
 				}
-				e.ui.Key(0, ui.KeyTab)
-				if !e.ui.Focused("Use anyway") {
+				e.h.Key(0, ui.KeyTab)
+				if !e.h.Focused("Use anyway") {
 					t.Fatal("new confirmation is unreachable by Tab")
 				}
-				e.ui.Key(0, ui.KeySpace)
-				if e.state.HasConflict() || *e.value != next || len(e.changes) != 1 || e.changes[0].Current != next {
-					t.Fatalf("Space did not confirm the new recording: changes=%+v value=%v", e.changes, *e.value)
+				e.h.Key(0, ui.KeySpace)
+				if e.state.HasConflict() || e.curChord() != next || len(e.changes) != 1 || e.changes[0].Current != next {
+					t.Fatalf("Space did not confirm the new recording: changes=%+v value=%v", e.changes, e.curChord())
 				}
 			})
-		}
-	})
-}
-
-func TestConflictConfirmationUsesLastSuppliedBinding(t *testing.T) {
-	testConflictLayouts(t, func(t *testing.T, footer bool) {
-		e := newConflictEditor(t, footer)
-		e.record(t)
-		recorded := e.value
-		other := shortcut.NewChord(ui.Ctrl, ui.KeyB)
-		x, y := e.pressUse(t)
-		e.afterView = func() {
-			// The next view will pass this selection to the controls.
-			e.value = &other
-			e.opts.BindingID, e.opts.Scope = "save", "terminal"
-		}
-		e.ui.Release(x, y)
-		if *recorded != e.candidate || other != shortcut.NewChord(ui.Ctrl, ui.KeyB) || len(e.changes) != 1 {
-			t.Fatalf("last supplied binding: recorded=%v other=%v changes=%+v", *recorded, other, e.changes)
-		}
-		d := e.changes[0]
-		if d.ID != "open" || d.Scope != "editor" || d.Reason != shortcut.ChangeUseAnyway || d.Conflict == nil || d.Conflict.ID != "print" {
-			t.Fatalf("change detail = %+v, conflict = %+v", d, d.Conflict)
 		}
 	})
 }
@@ -337,13 +403,144 @@ func TestPendingConflictFollowsBannerPlacement(t *testing.T) {
 	testConflictLayouts(t, func(t *testing.T, footer bool) {
 		e := newConflictEditor(t, footer)
 		e.record(t)
-		e.opts.HideConflictBanner = !footer
-		e.ui.Frame()
-		if err := e.ui.Click("Use anyway"); err != nil {
-			t.Fatal(err)
-		}
-		if *e.value != e.candidate || len(e.changes) != 1 || e.changes[0].Conflict == nil || e.changes[0].Conflict.ID != "print" {
-			t.Fatalf("changed banner placement: value=%v changes=%+v", *e.value, e.changes)
+		e.hideBanner.Set(!footer)
+		e.h.Frame()
+		e.h.MustClick("Use anyway")
+		if e.curChord() != e.candidate || len(e.changes) != 1 || e.changes[0].Conflict == nil || e.changes[0].Conflict.ID != "print" {
+			t.Fatalf("changed banner placement: value=%v changes=%+v", e.curChord(), e.changes)
 		}
 	})
+}
+
+func TestStandaloneConflictBannerSwappingBetweenTwoPendingStates(t *testing.T) {
+	initialA := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	initialB := shortcut.NewChord(ui.Ctrl, ui.KeyL)
+	candA := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+	candB := shortcut.NewChord(ui.Ctrl, ui.KeyF)
+
+	valA := ui.NewSignal(initialA)
+	valB := ui.NewSignal(initialB)
+	var stateA, stateB shortcut.RecorderState
+	t.Cleanup(stateA.Close)
+	t.Cleanup(stateB.Close)
+
+	var changesA, changesB []shortcut.ChangeDetail
+	selectB := ui.NewSignal(false)
+
+	winA := testkit.New(t, func() {
+		shortcut.Recorder(valA, &stateA, shortcut.RecorderOptions{
+			BindingID:          "act.a",
+			Label:              "Action A",
+			Platform:           shortcut.PlatformStandard,
+			HideConflictBanner: true,
+			ReduceMotion:       true,
+			Bindings:           []shortcut.Binding{{ID: "print", Label: "Print", Chord: candA}},
+			OnChange:           func(d shortcut.ChangeDetail) { changesA = append(changesA, d) },
+		}).Key("rec-a")
+	}, testkit.WithSize(420, 140))
+	winA.SetLocale("en")
+
+	winB := testkit.New(t, func() {
+		shortcut.Recorder(valB, &stateB, shortcut.RecorderOptions{
+			BindingID:          "act.b",
+			Label:              "Action B",
+			Platform:           shortcut.PlatformStandard,
+			HideConflictBanner: true,
+			ReduceMotion:       true,
+			Bindings:           []shortcut.Binding{{ID: "find", Label: "Find", Chord: candB}},
+			OnChange:           func(d shortcut.ChangeDetail) { changesB = append(changesB, d) },
+		}).Key("rec-b")
+	}, testkit.WithSize(420, 140))
+	winB.SetLocale("en")
+
+	footer := testkit.New(t, func() {
+		shortcut.ConflictBanner(nil, nil, shortcut.RecorderOptions{
+			ValueFunc: func() *ui.Signal[shortcut.Chord] {
+				if selectB.Get() {
+					return valB
+				}
+				return valA
+			},
+			StateFunc: func() *shortcut.RecorderState {
+				if selectB.Get() {
+					return &stateB
+				}
+				return &stateA
+			},
+			BindingIDFunc: func() string {
+				if selectB.Get() {
+					return "act.b"
+				}
+				return "act.a"
+			},
+			Platform:     shortcut.PlatformStandard,
+			ReduceMotion: true,
+		}).Key("shared-footer")
+	}, testkit.WithSize(560, 160))
+	footer.SetLocale("en")
+
+	recordBoth := func() {
+		stateA.Start()
+		winA.Frame()
+		winA.Key(candA.Modifiers, candA.Key)
+		stateB.Start()
+		winB.Frame()
+		winB.Key(candB.Modifiers, candB.Key)
+		footer.Frame()
+		if !stateA.HasConflict() || !stateB.HasConflict() {
+			t.Fatalf("expected both recorders pending: A=%t B=%t", stateA.HasConflict(), stateB.HasConflict())
+		}
+	}
+
+	// 1. Swap footer from A to B between press and release on Use anyway:
+	// stale press must write neither A nor B; subsequent click confirms strictly B.
+	recordBoth()
+	if !footer.HasText("Already used by Print") {
+		t.Fatalf("expected footer to show A conflict, texts=%q", footer.Texts())
+	}
+	useBtn := footer.MustAccessByRole(ui.RoleButton, "Use anyway")
+	p := pt(useBtn.Bounds.X+8, useBtn.Bounds.Y+8)
+	footer.Press(p, 0)
+	selectB.Set(true)
+	footer.Release(p)
+	footer.Frame()
+	if !valA.Peek().Equal(initialA) || len(changesA) != 0 {
+		t.Fatalf("stale release mutated A: valA=%v changesA=%+v", valA.Peek(), changesA)
+	}
+	if !valB.Peek().Equal(initialB) || len(changesB) != 0 {
+		t.Fatalf("stale release prematurely confirmed B: valB=%v changesB=%+v", valB.Peek(), changesB)
+	}
+	if !footer.HasText("Already used by Find") || footer.HasText("Already used by Print") {
+		t.Fatalf("footer did not switch to B conflict: texts=%q", footer.Texts())
+	}
+	footer.MustClick("Use anyway")
+	footer.Frame()
+	if !valA.Peek().Equal(initialA) || len(changesA) != 0 {
+		t.Fatalf("confirming B mutated A: valA=%v changesA=%+v", valA.Peek(), changesA)
+	}
+	if !valB.Peek().Equal(candB) || len(changesB) != 1 || changesB[0].ID != "act.b" {
+		t.Fatalf("confirming B failed: valB=%v changesB=%+v", valB.Peek(), changesB)
+	}
+
+	// 2. Clean swap from A to B while both are pending remounts banner cleanly to B.
+	valB.Set(initialB)
+	selectB.Set(false)
+	footer.Frame()
+	recordBoth()
+	if !footer.HasText("Already used by Print") {
+		t.Fatalf("expected A conflict before swap, texts=%q", footer.Texts())
+	}
+	selectB.Set(true)
+	footer.Frame()
+	if !footer.HasText("Already used by Find") || footer.HasText("Already used by Print") {
+		t.Fatalf("footer did not remount to B conflict: texts=%q", footer.Texts())
+	}
+	footer.MustClick("Use anyway")
+	footer.Frame()
+	if !valA.Peek().Equal(initialA) || len(changesA) != 0 {
+		t.Fatalf("second confirm mutated A: valA=%v changesA=%+v", valA.Peek(), changesA)
+	}
+	if !valB.Peek().Equal(candB) || len(changesB) != 2 {
+		t.Fatalf("second confirm did not update B: valB=%v changesB=%+v", valB.Peek(), changesB)
+	}
 }
