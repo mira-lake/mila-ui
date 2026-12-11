@@ -4,71 +4,73 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 )
 
 func TestBubbleEmptyAttachmentSlotTakesNoPreviewHeight(t *testing.T) {
-	visible, withAttachment := true, true
-	render := func(c *ui.Context, attachments func()) {
-		speechbubble.Bubble(c, speechbubble.Options{
+	hidden, withAttachment := ui.NewSignal(false), ui.NewSignal(true)
+	render := func(attachments func()) {
+		speechbubble.Bubble(speechbubble.Options{
 			Attachments: attachments,
 			Metadata:    "Turn 1",
 		})
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Hidden(!visible).Children(func() {
-			render(c, func() {
-				if withAttachment {
-					speechbubble.Attachment(c, speechbubble.AttachmentOptions{Name: "notes.pdf"})
-				}
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Hidden(hidden).Children(func() {
+			render(func() {
+				ui.Show(withAttachment, func() {
+					speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "notes.pdf"})
+				})
 			})
 		})
-	}, 360, 500)
+	}, testkit.WithSize(360, 500))
 	tt.Advance(time.Second)
-	withAttachment = false
+	withAttachment.Set(false)
 	tt.Frame()
 	tt.Advance(time.Second)
 	empty, ok := tt.Find("Turn 1")
-	control := ui.NewTester(func(c *ui.Context) { render(c, nil) }, 360, 500)
+	control := testkit.New(t, func() { render(nil) }, testkit.WithSize(360, 500))
 	want, _ := control.Find("Turn 1")
-	if !ok || empty.Y != want.Y || tt.FramePending() {
+	if !ok || empty.Y != want.Y || tt.FrameRequested() {
 		t.Fatalf("empty attachment slot kept preview height: footer y=%g, want %g", empty.Y, want.Y)
 	}
-	visible = false
+	hidden.Set(true)
 	tt.Frame()
-	withAttachment = true
+	withAttachment.Set(true)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleGroup, "notes.pdf"); ok {
 		t.Fatal("hidden message exposed the restored attachment")
 	}
-	visible = true
+	hidden.Set(false)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if _, ok := tt.AccessByRole(ui.RoleGroup, "notes.pdf"); !ok || tt.FramePending() {
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "notes.pdf"); !ok || tt.FrameRequested() {
 		t.Fatal("remounted message did not expose its restored attachment and settle")
 	}
 }
 
 func TestBubbleLargerBudgetRevealsActionsBeforeTheyBecomeReachable(t *testing.T) {
-	lines := 2
+	lines := ui.NewSignal(2)
 	opened := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		speechbubble.Bubble(c, speechbubble.Options{
-			PreviewLines: lines,
-			Metadata:     "Turn 2",
+	tt := testkit.New(t, func() {
+		speechbubble.Bubble(speechbubble.Options{
+			PreviewLinesFunc: lines.Get,
+			Metadata:         "Turn 2",
 			Attachments: func() {
-				ui.Column(c).Width(280).Gap(12).Children(func() {
+				ui.Column().Style(s.Width(280), s.Gap(12)).Children(func() {
 					for _, name := range []string{"first.pdf", "last.pdf"} {
-						c.Key(name)
-						speechbubble.Attachment(c, speechbubble.AttachmentOptions{
+
+						speechbubble.Attachment(speechbubble.AttachmentOptions{
 							Name: name, OnOpen: func() { opened = name },
 						})
 					}
 				})
 			},
 		})
-	}, 360, 500)
+	}, testkit.WithSize(360, 500))
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Show all"); !ok {
@@ -77,7 +79,7 @@ func TestBubbleLargerBudgetRevealsActionsBeforeTheyBecomeReachable(t *testing.T)
 	if _, ok := tt.AccessByRole(ui.RoleButton, "last.pdf"); ok {
 		t.Fatal("short preview exposed the last attachment")
 	}
-	lines = 12
+	lines.Set(12)
 	tt.Frame()
 	card, ok := tt.AccessByRole(ui.RoleButton, "last.pdf")
 	footer, _ := tt.Find("Turn 2")
@@ -88,7 +90,7 @@ func TestBubbleLargerBudgetRevealsActionsBeforeTheyBecomeReachable(t *testing.T)
 		t.Fatalf("newly revealed attachment did not activate: %q, %v", opened, err)
 	}
 	tt.Advance(time.Second)
-	if _, ok := tt.AccessByRole(ui.RoleButton, "last.pdf"); !ok || tt.FramePending() {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "last.pdf"); !ok || tt.FrameRequested() {
 		t.Fatal("the now-complete message did not restore its actions and settle")
 	}
 }

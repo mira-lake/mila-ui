@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,18 +19,18 @@ func TestAttachmentBoundsAndAccessibleFilename(t *testing.T) {
 		for _, width := range []int{220, 390} {
 			t.Run(fmt.Sprintf("%v/%d", dark, width), func(t *testing.T) {
 				calls := 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).Fill().Padding(12).Children(func() {
-						speechbubble.Bubble(c, speechbubble.Options{Content: func() {
-							ui.Column(c).Width(300).MaxWidthPercent(100).MinWidth(0).Children(func() {
-								speechbubble.Attachment(c, speechbubble.AttachmentOptions{
+				tt := testkit.New(t, func() {
+					ui.Current().SetTheme(theme.Theme(dark))
+					ui.Column().Style(s.Size(s.Fill), s.Padding(12)).Children(func() {
+						speechbubble.Bubble(speechbubble.Options{Content: func() {
+							ui.Column().Style(s.Width(300), s.MaxWidth(s.Percent(100)), s.MinWidth(0)).Children(func() {
+								speechbubble.Attachment(speechbubble.AttachmentOptions{
 									Name: name, Metadata: "1.8 MB", OnOpen: func() { calls++ },
 								})
 							})
 						}})
 					})
-				}, width, 250)
+				}, testkit.WithSize(float32(width), 250))
 				card, ok := tt.AccessByRole(ui.RoleButton, name)
 				if !ok || card.Bounds.W <= 0 || card.Bounds.X < 12 || card.Bounds.X+card.Bounds.W > float32(width-12)+1 {
 					t.Fatalf("full accessible filename or parent bounds lost: %+v", card)
@@ -46,27 +48,29 @@ func TestAttachmentBoundsAndAccessibleFilename(t *testing.T) {
 
 func TestAttachmentKeyboardDisabledAndAvailability(t *testing.T) {
 	calls := 0
-	ready, disabled := false, false
-	var handle ui.Handle
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			c.Key("attachment-occurrence")
-			meta := "Loading…"
-			if ready {
-				meta = "24 KB"
+	ready, disabled := ui.NewSignal(false), ui.NewSignal(false)
+	var handle ui.Element
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(12)).Children(func() {
+			meta := func() string {
+				if ready.Get() {
+					return "24 KB"
+				}
+				return "Loading…"
 			}
-			speechbubble.Attachment(c, speechbubble.AttachmentOptions{
-				Name: "trace.json", Metadata: meta, Disabled: disabled,
+
+			speechbubble.Attachment(speechbubble.AttachmentOptions{
+				Name: "trace.json", MetadataFunc: meta, DisabledFunc: disabled.Get,
 				OnOpen: func() { calls++ },
-			}).Bind(&handle)
-			speechbubble.Attachment(c, speechbubble.AttachmentOptions{Name: "archive.unknown", Metadata: "340 KB"})
+			}).Ref(&handle)
+			speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "archive.unknown", Metadata: "340 KB"})
 		})
-	}, 320, 240)
+	}, testkit.WithSize(320, 240))
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("trace.json") {
 		t.Fatal("attachment is not keyboard reachable")
 	}
-	ready = true
+	ready.Set(true)
 	tt.Frame()
 	if !tt.Focused("trace.json") || !tt.HasText("24 KB") {
 		t.Fatal("availability update lost focus or metadata")
@@ -76,7 +80,7 @@ func TestAttachmentKeyboardDisabledAndAvailability(t *testing.T) {
 	if calls != 1 {
 		t.Fatal("Enter did not open exactly once")
 	}
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
 	if err := tt.Click("trace.json"); err != nil {
 		t.Fatal(err)
@@ -92,16 +96,16 @@ func TestAttachmentKeyboardDisabledAndAvailability(t *testing.T) {
 
 func TestBlackBubbleAndAttachmentFaces(t *testing.T) {
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(appearance.Theme)
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			speechbubble.Bubble(c, speechbubble.Options{Content: func() {
-				ui.Column(c).Width(220).Children(func() {
-					speechbubble.Attachment(c, speechbubble.AttachmentOptions{Name: "trace.json", OnOpen: func() {}})
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(appearance.Theme)
+		ui.Column().Style(s.Size(s.Fill), s.Padding(12)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{Content: func() {
+				ui.Column().Style(s.Width(220)).Children(func() {
+					speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "trace.json", OnOpen: func() {}})
 				})
 			}})
 		})
-	}, 320, 160)
+	}, testkit.WithSize(320, 160))
 	card, ok := tt.AccessByRole(ui.RoleButton, "trace.json")
 	if !ok {
 		t.Fatal("missing attachment")
@@ -109,7 +113,7 @@ func TestBlackBubbleAndAttachmentFaces(t *testing.T) {
 	r := card.Bounds
 	for _, hover := range []bool{false, true} {
 		if hover {
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tt.Advance(time.Second)
 		}
 		img := tt.Image()

@@ -75,47 +75,71 @@ type Task struct {
 // render unless SetExpanded was called beforehand. Retain one State per window
 // or independent surface.
 type State struct {
-	Open         bool
-	Expanded     bool
-	FullHeight   bool
-	expandedInit bool
-	trigger      ui.Handle
-	scroll       ui.ScrollState
-	panelScroll  ui.ScrollState
+	open, expanded, fullHeight *ui.Signal[bool]
+	scroll, panelScroll        *ui.ScrollState
+}
+
+func (s *State) init() {
+	if s.open == nil {
+		s.open = ui.NewSignal(false).OwnedWrite()
+		s.expanded = ui.NewSignal(true)
+		s.fullHeight = ui.NewSignal(false)
+		s.scroll = ui.NewScrollState()
+		s.panelScroll = ui.NewScrollState()
+	}
+}
+
+// Open reports whether the popover is open. It tracks changes in a binding.
+func (s *State) Open() bool {
+	if s == nil {
+		return false
+	}
+	s.init()
+	return s.open.Get()
+}
+
+// SetOpen changes popover visibility.
+func (s *State) SetOpen(open bool) {
+	if s != nil {
+		s.init()
+		s.open.Set(open)
+	}
 }
 
 // Close dismisses the floating task monitor popover.
-func (s *State) Close() {
+func (s *State) Close() { s.SetOpen(false) }
+
+// Expanded reports panel disclosure, defaulting to true.
+func (s *State) Expanded() bool {
 	if s == nil {
-		return
+		return false
 	}
-	s.Open = false
+	s.init()
+	return s.expanded.Get()
 }
 
-// SetExpanded sets the collapsible panel disclosure state explicitly, overriding
-// the default expanded-on-first-render behavior of a zero-value State.
+// SetExpanded changes panel disclosure, preserving its height preference.
 func (s *State) SetExpanded(expanded bool) {
-	if s == nil {
-		return
+	if s != nil {
+		s.init()
+		s.expanded.Set(expanded)
 	}
-	s.expandedInit = true
-	s.Expanded = expanded
 }
 
-// SetFullHeight toggles whether an expanded Panel lifts the CompactMaxHeight
-// cap to show all tasks naturally, scrolling internally only when the list
-// exceeds the parent container's remaining height.
+// FullHeight reports whether the compact cap is lifted.
+func (s *State) FullHeight() bool {
+	if s == nil {
+		return false
+	}
+	s.init()
+	return s.fullHeight.Get()
+}
+
+// SetFullHeight lifts or restores the compact cap without changing disclosure.
 func (s *State) SetFullHeight(full bool) {
-	if s == nil {
-		return
-	}
-	s.FullHeight = full
-}
-
-func (s *State) ensureExpanded() {
-	if !s.expandedInit {
-		s.expandedInit = true
-		s.Expanded = true
+	if s != nil {
+		s.init()
+		s.fullHeight.Set(full)
 	}
 }
 
@@ -123,7 +147,22 @@ func (s *State) ensureExpanded() {
 // All task facts, ordering stability within status groups, and action execution
 // remain host-owned. CompactMaxHeight bounds the Panel task list in standard
 // expanded mode (defaulting to 212 DIPs, roughly six rows, when zero or non-finite).
+// Non-nil Func fields override their corresponding values. StateFunc replaces
+// the owner passed to Panel or Popover. Publish task changes through TasksFunc.
+// Action getters supply the current callback, including nil to revoke it.
 type Options struct {
+	StateFunc            func() *State
+	TitleFunc            func() string
+	TasksFunc            func() []Task
+	HideWhenEmptyFunc    func() bool
+	CompactMaxHeightFunc func() float32
+	ReduceMotionFunc     func() bool
+	OnOpenFunc           func() func(string)
+	OnStopFunc           func() func(string)
+	OnDismissFunc        func() func(string)
+	OnClearFinishedFunc  func() func()
+	OnExpandAllFunc      func() func()
+
 	Title            string
 	Tasks            []Task
 	HideWhenEmpty    bool
@@ -143,10 +182,6 @@ type taskCounts struct {
 	waiting  int
 	failed   int
 	finished int
-}
-
-func (counts taskCounts) canClear(opts Options) bool {
-	return counts.finished > 0 && opts.OnClearFinished != nil
 }
 
 func countTasks(tasks []Task) taskCounts {
@@ -306,54 +341,54 @@ func (target taskActionTarget) lookup(tasks []Task) (Task, bool) {
 	return found, matches == 1 && (!target.nonUnique || key.occurrence < 0)
 }
 
-func resolveTitle(c *ui.Context, o Options) string {
-	if o.Title != "" {
-		return o.Title
+func (m *monitor) resolveTitle(o Options) string {
+	if title := value(o.Title, o.TitleFunc); title != "" {
+		return title
 	}
-	return i18n.Text(c, "taskMonitorTitle", nil)
+	return i18n.TextFor(m.locale(), "taskMonitorTitle", nil)
 }
 
-func statusLabel(c *ui.Context, s TaskStatus) string {
+func (m *monitor) statusLabel(s TaskStatus) string {
 	switch s {
 	case TaskRunning:
-		return i18n.Text(c, "taskMonitorStatusRunning", nil)
+		return i18n.TextFor(m.locale(), "taskMonitorStatusRunning", nil)
 	case TaskWaiting:
-		return i18n.Text(c, "taskMonitorStatusWaiting", nil)
+		return i18n.TextFor(m.locale(), "taskMonitorStatusWaiting", nil)
 	case TaskCompleted:
-		return i18n.Text(c, "taskMonitorStatusCompleted", nil)
+		return i18n.TextFor(m.locale(), "taskMonitorStatusCompleted", nil)
 	case TaskFailed:
-		return i18n.Text(c, "taskMonitorStatusFailed", nil)
+		return i18n.TextFor(m.locale(), "taskMonitorStatusFailed", nil)
 	default:
-		return i18n.Text(c, "taskMonitorStatusCanceled", nil)
+		return i18n.TextFor(m.locale(), "taskMonitorStatusCanceled", nil)
 	}
 }
 
-func kindLabel(c *ui.Context, k TaskKind) string {
+func (m *monitor) kindLabel(k TaskKind) string {
 	switch k {
 	case TaskCommand:
-		return i18n.Text(c, "taskMonitorKindCommand", nil)
+		return i18n.TextFor(m.locale(), "taskMonitorKindCommand", nil)
 	case TaskBuild:
-		return i18n.Text(c, "taskMonitorKindBuild", nil)
+		return i18n.TextFor(m.locale(), "taskMonitorKindBuild", nil)
 	case TaskSchedule:
-		return i18n.Text(c, "taskMonitorKindSchedule", nil)
+		return i18n.TextFor(m.locale(), "taskMonitorKindSchedule", nil)
 	default:
-		return i18n.Text(c, "taskMonitorKindCommand", nil)
+		return i18n.TextFor(m.locale(), "taskMonitorKindCommand", nil)
 	}
 }
 
-func triggerDescription(c *ui.Context, counts taskCounts) string {
+func (m *monitor) triggerDescription(counts taskCounts) string {
 	switch {
 	case counts.total == 0:
-		return i18n.Text(c, "taskMonitorEmpty", nil)
+		return i18n.TextFor(m.locale(), "taskMonitorEmpty", nil)
 	case counts.running > 0 && counts.running < counts.total:
-		return i18n.Text(c, "taskMonitorRunningOfTotal", map[string]any{"running": counts.running, "total": counts.total})
+		return i18n.TextFor(m.locale(), "taskMonitorRunningOfTotal", map[string]any{"running": counts.running, "total": counts.total})
 	case counts.running > 0:
-		return i18n.Text(c, "taskMonitorRunningCount", map[string]any{"running": counts.running})
+		return i18n.TextFor(m.locale(), "taskMonitorRunningCount", map[string]any{"running": counts.running})
 	case counts.failed > 0:
-		return i18n.Text(c, "taskMonitorFailedCount", map[string]any{"failed": counts.failed})
+		return i18n.TextFor(m.locale(), "taskMonitorFailedCount", map[string]any{"failed": counts.failed})
 	case counts.waiting > 0:
-		return i18n.Text(c, "taskMonitorWaitingCount", map[string]any{"waiting": counts.waiting})
+		return i18n.TextFor(m.locale(), "taskMonitorWaitingCount", map[string]any{"waiting": counts.waiting})
 	default:
-		return i18n.Text(c, "taskMonitorTotalCount", map[string]any{"total": counts.total})
+		return i18n.TextFor(m.locale(), "taskMonitorTotalCount", map[string]any{"total": counts.total})
 	}
 }

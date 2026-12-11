@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -17,13 +19,14 @@ import (
 func TestBubblePlacementAndContentWidth(t *testing.T) {
 	for _, align := range []speechbubble.Alignment{speechbubble.End, speechbubble.Start, speechbubble.Center} {
 		t.Run(fmt.Sprint(align), func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(20).Children(func() {
-					speechbubble.Bubble(c, speechbubble.Options{Text: "A short message", Metadata: "Turn 73", Alignment: align})
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
+					speechbubble.Bubble(speechbubble.Options{Text: "A short message", Metadata: "Turn 73", Alignment: align})
 				})
-			}, 800, 400)
+			}, testkit.WithSize(800, 400))
+			tt.Frame()
 			text, ok := tt.Find("A short message")
-			if !ok || text.W >= 300 {
+			if !ok || text.W <= 0 || text.H <= 0 || text.W >= 300 {
 				t.Fatalf("short body should fit its content: %+v", text)
 			}
 			left, right := text.X-17, text.X+text.W+17
@@ -50,15 +53,20 @@ func TestBubbleLongTextFooterAndNarrowWidths(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, width := range []int{240, 360, 1000} {
 			t.Run(fmt.Sprintf("%v/%d", dark, width), func(t *testing.T) {
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).Fill().Padding(16).Children(func() {
-						speechbubble.Bubble(c, speechbubble.Options{Text: body, Metadata: "Turn 73", Actions: func() {
-							button.CopyButton(c, "Copy message", body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
+				tt := testkit.New(t, func() {
+					ui.Current().SetTheme(theme.Theme(dark))
+					ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+						speechbubble.Bubble(speechbubble.Options{Text: body, Metadata: "Turn 73", Actions: func() {
+							button.CopyButton("Copy message", body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 						}})
 					})
-				}, width, 1600)
-				text, found := tt.Find(body)
+				}, testkit.WithSize(float32(width), 1600))
+				visible, found := tt.AccessNamed(body)
+				text := visible.Bounds
+				full, okBody := tt.Find(body)
+				if !okBody || full.W != text.W || full.H < text.H {
+					t.Fatalf("full body %v, visible %v", full, text)
+				}
 				meta, _ := tt.Find("Turn 73")
 				action, ok := tt.Find("Copy message")
 				for _, r := range []ui.Rect{text, meta, action} {
@@ -86,25 +94,27 @@ func TestBubbleLongTextFooterAndNarrowWidths(t *testing.T) {
 func TestBubbleNativeSelectionAndCustomContent(t *testing.T) {
 	clicks := 0
 	text := "Original body"
-	custom := false
-	var action ui.Handle
-	var focused bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("message")
-			o := speechbubble.Options{Text: text, Metadata: "Turn 73", Actions: func() {
-				ui.Button(c, "Inspect message").Bind(&action).OnClick(func() { clicks++ })
+	custom := ui.NewSignal(false)
+	source := ui.NewSignal(text)
+	var action ui.Element
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			o := speechbubble.Options{TextFunc: source.Get, Metadata: "Turn 73", Actions: func() {
+				ui.Button("Inspect message").Ref(&action).OnClick(func() { clicks++ })
 			}}
-			if custom {
-				o.Content = func() { ui.Text(c, "Custom body"); ui.Button(c, "Body action").OnClick(func() { clicks++ }) }
+			o.ContentFunc = func() func() {
+				if !custom.Get() {
+					return nil
+				}
+				return func() { ui.Text("Custom body"); ui.Button("Body action").OnClick(func() { clicks++ }) }
 			}
-			speechbubble.Bubble(c, o)
+			speechbubble.Bubble(o)
 		})
-		focused = action.Focused(c)
-	}, 500, 400)
+	}, testkit.WithSize(500, 400))
 	r, _ := tt.Find(text)
 	for range 3 {
-		tt.ClickAt(r.X+10, r.Y+r.H/2)
+		tt.ClickAt(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
 	tt.Key(ui.Cmd, ui.KeyC)
@@ -115,13 +125,14 @@ func TestBubbleNativeSelectionAndCustomContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	text = "Updated body"
+	source.Set(text)
 	tt.Frame()
-	if !tt.HasText(text) || clicks != 1 || !focused {
+	if !tt.HasText(text) || clicks != 1 || !action.Focused() {
 		t.Fatal("body update lost footer focus or repeated an action")
 	}
-	custom = true
+	custom.Set(true)
 	tt.Frame()
-	if tt.HasText(text) || !tt.HasText("Custom body") || !focused {
+	if tt.HasText(text) || !tt.HasText("Custom body") || !action.Focused() {
 		t.Fatal("custom body failed to replace text or changed action identity")
 	}
 	tt.Key(0, ui.KeySpace)
@@ -135,21 +146,21 @@ func TestBubbleNativeSelectionAndCustomContent(t *testing.T) {
 		t.Fatal("custom body action did not activate")
 	}
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("static message continues requesting frames")
 	}
 }
 
 func TestBubbleWidthDefaultsAndFooterWrap(t *testing.T) {
 	for _, cap := range []float32{0, -1, float32(math.NaN()), float32(math.Inf(1)), 180} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				speechbubble.Bubble(c, speechbubble.Options{Text: "Hi", MaxWidth: cap, Metadata: strings.Repeat("Supporting metadata ", 8), Actions: func() {
-					ui.Button(c, "Inspect")
-					ui.Button(c, "Details")
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+				speechbubble.Bubble(speechbubble.Options{Text: "Hi", MaxWidth: cap, Metadata: strings.Repeat("Supporting metadata ", 8), Actions: func() {
+					ui.Button("Inspect")
+					ui.Button("Details")
 				}})
 			})
-		}, 240, 700)
+		}, testkit.WithSize(240, 700))
 		for _, label := range []string{"Hi", "Inspect", "Details"} {
 			r, ok := tt.Find(label)
 			if !ok || r.X < 16 || r.X+r.W > 224 {
@@ -161,18 +172,18 @@ func TestBubbleWidthDefaultsAndFooterWrap(t *testing.T) {
 
 func TestBubbleUnframedRetainsReadingAndFooter(t *testing.T) {
 	body := "Read directly on the conversation canvas."
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			speechbubble.Bubble(c, speechbubble.Options{
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
 				Text: body, Unframed: true, Alignment: speechbubble.Start,
 				Metadata: "Assistant · 10:43",
 				Actions: func() {
-					button.CopyButton(c, "Copy response", body, button.CopyButtonOptions{})
+					button.CopyButton("Copy response", body, button.CopyButtonOptions{})
 				},
 			})
 		})
-	}, 500, 300)
+	}, testkit.WithSize(500, 300))
 	text, ok := tt.Find(body)
 	if !ok || text.X != 16 || text.Y != 16 {
 		t.Fatalf("unframed response retained bubble padding: %+v", text)
@@ -192,12 +203,12 @@ func TestBubbleUnframedRetainsReadingAndFooter(t *testing.T) {
 func TestSenderCornerFollowsReadingDirection(t *testing.T) {
 	palette := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	for _, align := range []speechbubble.Alignment{speechbubble.Start, speechbubble.End, speechbubble.Center} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(palette.Theme)
-			ui.Column(c).Fill().Padding(12).Background(ui.RGB(255, 0, 255)).Children(func() {
-				speechbubble.Bubble(c, speechbubble.Options{Text: "Message", Alignment: align, PreviewLines: -1})
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(palette.Theme)
+			ui.Column().Style(s.Size(s.Fill), s.Padding(12), s.Background(s.RGB(255, 0, 255))).Children(func() {
+				speechbubble.Bubble(speechbubble.Options{Text: "Message", Alignment: align, PreviewLines: -1})
 			})
-		}, 360, 140)
+		}, testkit.WithSize(360, 140))
 		for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 			tt.SetDirection(dir)
 			img := tt.Image()
@@ -237,15 +248,14 @@ func TestBubbleQueuedPresentation(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(fmt.Sprint(mode), func(t *testing.T) {
 			palette := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(palette.Theme)
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					c.Key("queued-default")
-					speechbubble.Bubble(c, speechbubble.Options{Text: body, Queued: true})
-					c.Key("queued-custom")
-					speechbubble.Bubble(c, speechbubble.Options{Text: "Second queued", Queued: true, Metadata: "Waiting #2"})
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(palette.Theme)
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+					speechbubble.Bubble(speechbubble.Options{Text: body, Queued: true})
+
+					speechbubble.Bubble(speechbubble.Options{Text: "Second queued", Queued: true, Metadata: "Waiting #2"})
 				})
-			}, 520, 320)
+			}, testkit.WithSize(520, 320))
 			tt.SetLocale("en")
 			tt.Frame()
 
@@ -256,7 +266,7 @@ func TestBubbleQueuedPresentation(t *testing.T) {
 				t.Fatal("queued bubble did not preserve caller custom Metadata")
 			}
 			tt.Advance(time.Second)
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("static queued bubble kept requesting frames")
 			}
 		})
@@ -276,14 +286,14 @@ func TestUnframedBubbleFillsReadingColumn(t *testing.T) {
 		{"nonfinite cap", theme.ReadingWidthWide, float32(math.Inf(1)), "Short answer.", theme.ReadingWidthWide},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(test.width).Margin(16).Children(func() {
-					speechbubble.Bubble(c, speechbubble.Options{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(test.width), s.Margin(16)).Children(func() {
+					speechbubble.Bubble(speechbubble.Options{
 						Unframed: true, FullWidth: true, MaxWidth: test.cap, Alignment: speechbubble.Start,
-						PreviewLines: -1, Content: func() { ui.Text(c, test.text).FillWidth() },
+						PreviewLines: -1, Content: func() { ui.Text(test.text).Style(s.Width(s.Fill)) },
 					})
 				})
-			}, 1040, 280)
+			}, testkit.WithSize(1040, 280))
 			tt.Frame()
 			bounds, ok := tt.Find(test.text)
 			if !ok || bounds.X != 16 || bounds.W != test.wantWidth {

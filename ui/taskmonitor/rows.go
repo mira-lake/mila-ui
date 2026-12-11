@@ -1,0 +1,253 @@
+package taskmonitor
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/spinner"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+type taskAction string
+
+const (
+	openTask    taskAction = "open"
+	stopTask    taskAction = "stop"
+	dismissTask taskAction = "dismiss"
+)
+
+func (a taskAction) callback(task Task, opts Options) func(string) {
+	switch {
+	case a == openTask && task.CanOpen:
+		return value(opts.OnOpen, opts.OnOpenFunc)
+	case a == stopTask && task.CanStop && (task.Status == TaskRunning || task.Status == TaskWaiting):
+		return value(opts.OnStop, opts.OnStopFunc)
+	case a == dismissTask && task.CanDismiss && task.Status.isFinished():
+		return value(opts.OnDismiss, opts.OnDismissFunc)
+	}
+	return nil
+}
+
+func paintRowActionFade(p *ui.Painter, r ui.Rect, fadeW float32, fill s.Color, rtl bool) {
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	fw := min(fadeW, r.W)
+	const steps = 6
+	stepW := fw / float32(steps)
+	solidX, fadeStartX := r.X+fw, r.X
+	if rtl {
+		solidX, fadeStartX = r.X, r.X+r.W-fw
+	}
+	if r.W > fw {
+		p.Fill(ui.Rect{X: solidX, Y: r.Y, W: r.W - fw, H: r.H}, fill, 0)
+	}
+	for i := range steps {
+		step := i + 1
+		if rtl {
+			step = steps - i
+		}
+		ratio := float32(step) / float32(steps)
+		p.Fill(ui.Rect{X: fadeStartX + float32(i)*stepW, Y: r.Y, W: stepW + 0.5, H: r.H}, fill.Alpha(ratio), 0)
+	}
+}
+
+type rowData struct {
+	task   Task
+	target taskActionTarget
+}
+
+type taskList struct {
+	order []taskRowKey
+	rows  map[taskRowKey]rowData
+}
+
+func (m *monitor) list(pop bool, available func() bool) {
+	list := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2), s.NoShrink(true)).Role(ui.RoleList).Label(m.title.Get)
+	if pop {
+		list.Style(s.Padding(6, 8, 8, 8))
+	}
+	list.Children(func() {
+		data := ui.NewMemoFunc(func() taskList {
+			tasks := m.tasks.Get()
+			out := taskList{order: make([]taskRowKey, 0, len(tasks)), rows: make(map[taskRowKey]rowData, len(tasks))}
+			visitTaskRows(tasks, func(task Task, key taskRowKey, target taskActionTarget) {
+				out.order = append(out.order, key)
+				out.rows[key] = rowData{task, target}
+			})
+			return out
+		}, nil)
+		ui.Show(func() bool { return len(data.Get().order) == 0 }, func() {
+			ui.Text(func() string { return i18n.TextFor(m.locale(), "taskMonitorEmpty", nil) }).Style(s.Padding(12, 6), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) }))
+		})
+		ui.For(func() []taskRowKey { return data.Get().order }, func(k taskRowKey) taskRowKey { return k }, func(k taskRowKey) {
+			row := ui.NewMemo(func() rowData { return data.Get().rows[k] })
+			m.row(row, pop, available)
+		})
+	})
+}
+
+func (m *monitor) row(data ui.Reader[rowData], pop bool, available func() bool) {
+	task := func() Task { return data.Get().task }
+	label := func() string {
+		t := task()
+		return i18n.TextFor(m.locale(), "taskMonitorRowAccessible", map[string]any{"title": t.Title, "kind": m.kindLabel(t.Kind), "status": m.statusLabel(t.Status)})
+	}
+	summary := func() string { return task().Summary }
+	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.MinHeight(32), s.Padding(4, 8), s.Gap(6), s.Align(s.Center), m.transition()).Role(ui.RoleListItem).Label(label).Tooltip(summary)
+	row.Style(theme.Style(func(t *theme.Tokens) s.Attr {
+		bg := s.Transparent
+		if row.FocusWithin() {
+			bg = t.Surface.Hover
+		}
+		return s.Of(s.Radius(t.Radius.Control), s.Background(bg), s.Hover(s.Background(t.Surface.Hover)), s.Disabled(s.Background(s.Transparent)))
+	}))
+	hover := ui.NewSignal(false)
+	row.OnHover(hover.Set)
+	row.Children(func() {
+		ui.DynamicOn(func() TaskStatus { return task().Status }, m.mark)
+		kind := func() string { return m.kindLabel(task().Kind) }
+		ui.Box().Style(s.Size(16), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Role(ui.RoleImage).Label(kind).Tooltip(kind).Children(func() {
+			ui.Icon(func() *ui.SVG {
+				switch task().Kind {
+				case TaskBuild:
+					return icons.Hammer()
+				case TaskSchedule:
+					return icons.Clock()
+				}
+				return icons.Terminal()
+			}).Style(s.Size(12), theme.Style(func(t *theme.Tokens) s.Attr {
+				if task().Kind == TaskBuild {
+					return s.TextColor(t.Text.Secondary)
+				}
+				return s.TextColor(t.Text.Muted)
+			})).AccessHidden(true)
+		})
+		ui.Text(func() string { return task().Title }).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), theme.Style(func(t *theme.Tokens) s.Attr {
+			ink := t.Text.Muted
+			weight := s.Regular
+			switch task().Status {
+			case TaskFailed:
+				ink = t.Status.Danger.Text
+				weight = s.Medium
+			case TaskRunning, TaskWaiting:
+				ink = t.Text.Primary
+				weight = s.Medium
+			}
+			return s.Of(s.FontSize(t.Typography.Label), s.FontWeight(weight), s.TextColor(ink))
+		})).AccessHidden(true)
+		ui.Text(func() string { return task().Elapsed }).Hidden(func() bool { return task().Elapsed == "" }).Style(s.FontFeatures("tnum"), s.NoShrink(true), s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) })).AccessHidden(true)
+		ui.DynamicOn(func() taskActionTarget { return data.Get().target }, func(target taskActionTarget) {
+			if target.ambiguous {
+				return
+			}
+			enabled := func(a taskAction) bool { return a.callback(task(), m.Options) != nil }
+			ui.Show(func() bool { return enabled(openTask) || enabled(stopTask) || enabled(dismissTask) }, func() {
+				m.rowActions(row, hover, pop, target, task, enabled, available)
+			})
+		})
+	})
+}
+
+func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, target taskActionTarget, task func() Task, enabled func(taskAction) bool, available func() bool) {
+	const fadeW = 14
+	rtl := rightToLeft(row)
+	actions := ui.Row().Style(s.Position(s.Absolute), s.InsetEnd(0), s.Top(0), s.Bottom(0), s.Align(s.Center), s.Gap(2), s.PaddingStart(fadeW), s.PaddingEnd(4), theme.Style(func(t *theme.Tokens) s.Attr {
+		if rtl.Get() {
+			return s.Radius(t.Radius.Control, 0, 0, t.Radius.Control)
+		}
+		return s.Radius(0, t.Radius.Control, t.Radius.Control, 0)
+	}))
+	actions.Draw(func(p *ui.Painter, r ui.Rect) {
+		tok := theme.TokensPtrFor(p.Theme())
+		bg := tok.Surface.Subtle
+		if pop {
+			bg = tok.Surface.Overlay
+		} else if m.Flat {
+			bg = tok.Surface.Canvas
+		}
+		paintRowActionFade(p, r, fadeW, theme.Composite(tok.Surface.Hover, bg), rtl.Peek())
+	})
+	actions.Children(func() {
+		add := func(a taskAction, key string, icon *ui.SVG) {
+			ui.Show(func() bool { return enabled(a) }, func() {
+				b := button.IconButton(func() string { return i18n.TextFor(m.locale(), key, map[string]any{"title": task().Title}) }, icon, m.small()).Style(s.Size(22))
+				m.click(b, available, func() {
+					current, ok := target.lookup(value(m.Tasks, m.TasksFunc))
+					if ok {
+						if fn := a.callback(current, m.Options); fn != nil {
+							fn(current.ID)
+						}
+					}
+				})
+			})
+		}
+		add(openTask, "taskMonitorActionOpen", icons.ExternalLink())
+		add(stopTask, "taskMonitorActionStop", icons.Square())
+		add(dismissTask, "taskMonitorActionDismiss", icons.X())
+	})
+	overlay.ApplyActionReveal(row, actions, overlay.ActionRevealOptions{ReduceMotion: true, HoveredReader: hover})
+}
+
+func (m *monitor) spinner() {
+	spinner.Spinner(spinner.Options{Size: spinner.XSmall, ReduceMotionFunc: m.reduced.Get, ColorFunc: theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Info.Mark })}).AccessHidden(true)
+}
+
+func (m *monitor) mark(status TaskStatus) {
+	ui.Box().Style(s.Size(16), s.NoShrink(true), s.Radius(theme.RadiusPill), s.Align(s.Center), s.Justify(s.Center), theme.Style(func(t *theme.Tokens) s.Attr {
+		switch status {
+		case TaskRunning:
+			return s.Attr{}
+		case TaskWaiting:
+			return s.Background(t.Status.Warning.Surface)
+		case TaskFailed:
+			return s.Background(t.Status.Danger.Surface)
+		case TaskCompleted:
+			return s.Background(t.Status.Success.Surface)
+		default:
+			return s.Background(t.Surface.Subtle)
+		}
+	})).AccessHidden(true).Children(func() {
+		switch status {
+		case TaskRunning:
+			m.spinner()
+		case TaskWaiting:
+			statusDot(func(t *theme.Tokens) s.Color { return t.Status.Warning.Mark })
+		case TaskFailed:
+			ui.Icon(icons.X()).Style(s.Size(11), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Danger.Mark })))
+		case TaskCompleted:
+			ui.Icon(icons.Check()).Style(s.Size(11), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Success.Mark })))
+		default:
+			ui.Icon(icons.Slash()).Style(s.Size(10), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Neutral.Mark })))
+		}
+	})
+}
+
+func statusDot(color func(*theme.Tokens) s.Color) {
+	ui.Box().Style(s.Size(6), s.NoShrink(true), s.Radius(theme.RadiusPill), s.Background(theme.Color(color))).AccessHidden(true)
+}
+
+func (m *monitor) footer(pop bool, available func() bool) {
+	ui.Show(func() bool {
+		return m.counts.Get().finished > 0 && value(m.OnClearFinished, m.OnClearFinishedFunc) != nil
+	}, func() {
+		footer := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Gap(8))
+		if pop {
+			footer.Style(s.Padding(6, 10), s.BorderWidth(1, 0, 0, 0), s.BorderColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Border.Hairline })))
+		} else {
+			footer.Style(s.Padding(4, 2, 0, 2))
+		}
+		footer.Children(func() {
+			ui.Box().Style(s.Grow(1))
+			b := button.Button(func() string { return i18n.TextFor(m.locale(), "taskMonitorClearFinished", nil) }, button.Options{Style: m.small()}).Style(s.Height(24), s.MinHeight(24))
+			m.click(b, available, func() {
+				if fn := value(m.OnClearFinished, m.OnClearFinishedFunc); fn != nil && countTasks(value(m.Tasks, m.TasksFunc)).finished > 0 {
+					fn()
+				}
+			})
+		})
+	})
+}

@@ -1,16 +1,14 @@
 package speechbubble
 
 import (
-	"fmt"
-	"math"
 	"sort"
-	"strconv"
+
 	"strings"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -50,14 +48,12 @@ type InlineTag struct {
 
 const (
 	inlineChipHeight   float32 = 19
-	inlineChipAscent   float32 = 14
 	inlineChipDescent  float32 = 5
 	inlineChipIconSize float32 = 11
 	inlineChipPadLead  float32 = 5
 	inlineChipPadTrail float32 = 6
 	inlineChipIconGap  float32 = 4
 	inlineChipMarginX  float32 = 1.5
-	inlineObjectChar           = "\uFFFC"
 )
 
 type resolvedInlineTag struct {
@@ -78,95 +74,33 @@ type inlineTagKey struct {
 	occurrence int
 }
 
-func inlineTagElementKey(k inlineTagKey) string {
-	if k.explicit {
-		return keyutil.SafeKey("tag-e-"+strconv.Itoa(k.occurrence)+"-", k.id)
-	}
-	return keyutil.HashKey("tag-a-"+strconv.Itoa(int(k.kind))+"-"+strconv.Itoa(k.occurrence)+"-", k.raw, k.display)
-}
-
-type inlineChipMeasureKey struct {
-	label     string
-	maxWidthQ int
-	font      ui.Font
-}
-
 type inlineChipMeasured struct {
-	layout *ui.TextLayout
-	width  float32
-	height float32
-	gen    uint64
+	width, height float32
+	draw          func(*ui.Painter, float32, float32, s.Color)
 }
 
-type inlineChipMeasureCache struct {
-	gen     uint64
-	entries map[inlineChipMeasureKey]inlineChipMeasured
-}
-
-func (cache *inlineChipMeasureCache) beginBuild() {
-	if cache != nil {
-		cache.gen++
+func fitChipLabel(c *ui.Context, label string, maxLabelW float32, font s.Attr) inlineChipMeasured {
+	shape := func(text string) inlineChipMeasured {
+		l := c.ShapeText(text, font, 0)
+		return inlineChipMeasured{l.Width, l.Height, func(p *ui.Painter, x, y float32, ink s.Color) { p.Text(l, x, y, ink) }}
 	}
-}
-
-func (cache *inlineChipMeasureCache) prune() {
-	if cache == nil || len(cache.entries) == 0 {
-		return
-	}
-	for k, v := range cache.entries {
-		if v.gen != cache.gen {
-			delete(cache.entries, k)
-		}
-	}
-}
-
-func (cache *inlineChipMeasureCache) shape(label string, maxLabelW float32, font ui.Font) inlineChipMeasured {
-	q := int(math.Floor(float64(maxLabelW) * 2))
-	key := inlineChipMeasureKey{
-		label:     label,
-		maxWidthQ: q,
-		font:      font,
-	}
-	if cache != nil {
-		if cache.entries == nil {
-			cache.entries = make(map[inlineChipMeasureKey]inlineChipMeasured, 16)
-		} else if hit, ok := cache.entries[key]; ok {
-			hit.gen = cache.gen
-			cache.entries[key] = hit
-			return hit
-		}
-	}
-	res := fitChipLabel(label, maxLabelW, font)
-	if cache != nil {
-		res.gen = cache.gen
-		cache.entries[key] = res
-	}
-	return res
-}
-
-func fitChipLabel(label string, maxLabelW float32, font ui.Font) inlineChipMeasured {
 	clean := sanitizeSingleLine(label)
-	full := ui.ShapeText(clean, font, 0)
-	fw, fh := full.Size()
-	if maxLabelW <= 0 || fw <= maxLabelW {
-		return inlineChipMeasured{layout: full, width: fw, height: fh}
+	full := shape(clean)
+	if maxLabelW <= 0 || full.width <= maxLabelW {
+		return full
 	}
 	const ellipsis = "…"
-	ell := ui.ShapeText(ellipsis, font, 0)
-	ew, eh := ell.Size()
-	if maxLabelW <= ew {
-		return inlineChipMeasured{layout: ell, width: ew, height: eh}
+	best := shape(ellipsis)
+	if best.width >= maxLabelW {
+		return best
 	}
 	runes := []rune(clean)
 	lo, hi := 0, len(runes)
-	best := inlineChipMeasured{layout: ell, width: ew, height: eh}
 	for lo < hi {
 		mid := (lo + hi + 1) / 2
-		candidate := string(runes[:mid]) + ellipsis
-		layout := ui.ShapeText(candidate, font, 0)
-		w, h := layout.Size()
-		if w <= maxLabelW {
-			best = inlineChipMeasured{layout: layout, width: w, height: h}
+		candidate := shape(string(runes[:mid]) + ellipsis)
+		if candidate.width <= maxLabelW {
+			best = candidate
 			lo = mid
 		} else {
 			hi = mid - 1
@@ -250,10 +184,10 @@ func normalizeInlineTags(text string, tags []InlineTag) []resolvedInlineTag {
 }
 
 type inlineChipColors struct {
-	bg      ui.Color
-	border  ui.Color
-	text    ui.Color
-	iconInk ui.Color
+	bg      s.Color
+	border  s.Color
+	text    s.Color
+	iconInk s.Color
 }
 
 type inlineToneTable struct {
@@ -387,13 +321,13 @@ func resolveInlineChipColors(tok *theme.Tokens, tone theme.Tone, queued, interac
 }
 
 type inlineChipPaint struct {
-	runeIndex int
-	icon      *ui.SVG
-	measured  inlineChipMeasured
-	colors    inlineChipColors
-	showIcon  bool
-	padLead   float32
-	padTrail  float32
+	width float32
+
+	icon     *ui.SVG
+	measured inlineChipMeasured
+	colors   inlineChipColors
+	showIcon bool
+	padLead  float32
 }
 
 func selectedInlineText(parts []ui.SelectedText, objectTexts map[int]string) string {
@@ -433,7 +367,7 @@ func paintInlineChip(p *ui.Painter, item inlineChipPaint, r ui.Rect, rtl bool, r
 		return
 	}
 	p.Fill(pill, item.colors.bg, radius)
-	p.Stroke(pill, item.colors.border, radius, theme.BorderWidthBase)
+	p.Border(pill, item.colors.border, theme.BorderWidthBase, radius)
 
 	var iconX, textX float32
 	if item.showIcon && item.icon != nil {
@@ -455,163 +389,136 @@ func paintInlineChip(p *ui.Painter, item inlineChipPaint, r ui.Rect, rtl bool, r
 		textX = pill.X + max((pill.W-item.measured.width)/2, 0)
 	}
 	textY := pill.Y + (pill.H-item.measured.height)/2
-	p.TextLayout(item.measured.layout, textX, textY, item.colors.text)
+	item.measured.draw(p, textX, textY, item.colors.text)
 }
 
-func renderInlineTagText(c *ui.Context, o Options, tags []resolvedInlineTag, availWidth float32, allowInput *bool, tok *theme.Tokens) {
-	c.Key("inline-text")
-	container := ui.Column(c).MinWidth(0).Selectable()
-	cache := ui.Local(container, "chip-measure-cache", func() inlineChipMeasureCache {
-		return inlineChipMeasureCache{}
-	})
-	cache.beginBuild()
-	defer cache.prune()
+// The native rich paragraph owns wrapping, hit testing and text selection.
+// Copy restores the raw token only at actual object positions.
+type inlineRun struct {
+	before string
+	tag    resolvedInlineTag
+}
 
-	chipFont := ui.Font{
-		Family:     tok.Typography.UIFont,
-		Size:       tok.Typography.Caption,
-		Weight:     500,
-		LineHeight: 1,
-		Lang:       c.Locale(),
-	}
-	fullChromeW := inlineChipPadLead + inlineChipIconSize + inlineChipIconGap + inlineChipPadTrail
-	marginX := inlineChipMarginX
-	if availWidth > 0 && availWidth <= 2*marginX+12 {
-		marginX = 0
-	}
-	maxPillW := float32(0)
-	if availWidth > 0 {
-		maxPillW = max(availWidth-2*marginX, 1)
-	}
-	showIcon := true
-	padLead, padTrail := inlineChipPadLead, inlineChipPadTrail
-	chromeW := fullChromeW
-	maxLabelW := float32(0)
-	if maxPillW > 0 {
-		if maxPillW >= fullChromeW+10 {
-			maxLabelW = maxPillW - fullChromeW
-		} else {
-			// Very narrow container: omit leading icon and tighten padding so
-			// the truncated label or ellipsis stays visible inside the pill.
-			showIcon = false
-			padLead, padTrail = 2, 2
-			chromeW = padLead + padTrail
-			maxLabelW = max(maxPillW-chromeW, 1)
+type paragraph struct {
+	keys      []inlineTagKey
+	runs      map[inlineTagKey]inlineRun
+	tail      string
+	originals map[int]string
+}
+
+func (m *message) paragraph() paragraph {
+	text, tags := m.text.Get(), m.tags.Get()
+	p := paragraph{keys: make([]inlineTagKey, 0, len(tags)), runs: make(map[inlineTagKey]inlineRun, len(tags)), originals: make(map[int]string, len(tags))}
+	seen := make(map[inlineTagKey]int, len(tags))
+	cursor, offset := 0, 0
+	for _, tag := range tags {
+		k := inlineTagKey{explicit: tag.tag.ID != "", id: tag.tag.ID}
+		if !k.explicit {
+			k.kind, k.raw, k.display = tag.tag.Kind, tag.raw, tag.display
 		}
+		occurrence := seen[k]
+		seen[k]++
+		k.occurrence = occurrence
+		before := text[cursor:tag.tag.Start]
+		p.keys = append(p.keys, k)
+		p.runs[k] = inlineRun{before, tag}
+		offset += utf8.RuneCountInString(before)
+		p.originals[offset] = tag.raw
+		offset++
+		cursor = tag.tag.End
 	}
+	p.tail = text[cursor:]
+	return p
+}
 
-	paints := make([]inlineChipPaint, 0, len(tags))
-	objectTexts := make(map[int]string, len(tags))
-	usedKeys := make(map[inlineTagKey]int, len(tags))
-	tones := inlineToneTable{tok: tok, tint: o.InlineTagTint}
-	rtl := c.Direction() == ui.RightToLeft
-	windowHidden := c.WindowHidden()
-
-	container.Children(func() {
-		c.Key("para")
-		para := ui.RichText(c).MinWidth(0)
-		para.Children(func() {
-			cursor := 0
-			runeOffset := 0
-			for i, item := range tags {
-				if item.tag.Start > cursor {
-					plain := o.Text[cursor:item.tag.Start]
-					c.Key(fmt.Sprintf("seg-%d", i))
-					ui.Text(c, plain)
-					runeOffset += utf8.RuneCountInString(plain)
-				}
-
-				measured := cache.shape(item.display, maxLabelW, chipFont)
-				pillW := chromeW + measured.width
-				if maxPillW > 0 && pillW > maxPillW {
-					pillW = maxPillW
-				}
-				objW := pillW + 2*marginX
-
-				baseKey := inlineTagKey{
-					explicit: item.tag.ID != "",
-					id:       item.tag.ID,
-				}
-				if !baseKey.explicit {
-					baseKey.kind = item.tag.Kind
-					baseKey.raw = item.raw
-					baseKey.display = item.display
-				}
-				occ := usedKeys[baseKey]
-				usedKeys[baseKey] = occ + 1
-				tagKey := baseKey
-				tagKey.occurrence = occ
-
-				c.Key(inlineTagElementKey(tagKey))
-				chip := ui.RichText(c, ui.Span{
-					Text:          inlineObjectChar,
-					ObjectWidth:   objW,
-					ObjectHeight:  inlineChipAscent,
-					ObjectDescent: inlineChipDescent,
-				}).Label(item.display)
-				if item.tag.Detail != "" {
-					chip.Description(item.tag.Detail).Tooltip(item.tag.Detail)
-				}
-				hasAction := o.OnInlineTagClick != nil
-				visuallyDisabled := false
-				interactive := false
-				if hasAction {
-					inheritedDisabled := chip.IsDisabled()
-					visuallyDisabled = item.tag.Disabled || inheritedDisabled
-					if visuallyDisabled || windowHidden {
-						chip.Disabled(true)
-					} else {
-						interactive = true
-						chip.Role(ui.RoleButton).Focusable().Cursor(ui.CursorPointer)
-						tok.ConfigureFocusRing(chip, false)
-						captured := item.tag
-						onClick := o.OnInlineTagClick
-						chip.OnClick(func() {
-							if allowInput != nil && !*allowInput {
-								return
-							}
-							if onClick != nil {
-								onClick(captured)
+func (m *message) inline(cropped ui.Reader[bool]) {
+	data := ui.NewMemoFunc(m.paragraph, nil)
+	actions := ui.NewMemoFunc(func() func(InlineTag) { return value(m.OnInlineTagClick, m.OnInlineTagClickFunc) }, nil)
+	tones := ui.NewMemoFunc(func() *inlineToneTable {
+		return &inlineToneTable{tok: m.tokens.Get(), tint: value(m.InlineTagTint, m.InlineTagTintFunc)}
+	}, nil)
+	box := ui.Column().Style(s.MinWidth(0)).Selectable()
+	box.Children(func() {
+		ui.RichText(func() {
+			ui.For(func() []inlineTagKey { return data.Get().keys }, func(k inlineTagKey) inlineTagKey { return k }, func(k inlineTagKey) {
+				run := ui.NewMemo(func() inlineRun { return data.Get().runs[k] })
+				ui.Text(func() string { return run.Get().before })
+				tag := ui.NewMemo(func() resolvedInlineTag { return run.Get().tag })
+				ui.DynamicOn(func() bool { return actions.Get() != nil }, func(interactive bool) {
+					chip := ui.Row().Label(func() string { return tag.Get().display }).Tooltip(func() string { return tag.Get().tag.Detail }).DimDisabled(false)
+					if interactive {
+						chip.Role(ui.RoleButton).Focusable().Style(s.Cursor(s.CursorPointer)).Disabled(func() bool { return tag.Get().tag.Disabled })
+						ui.Watch(m.tokens.Get, func(tok, _ *theme.Tokens) {
+							if chip.Valid() {
+								tok.ConfigureFocusRing(chip, false)
 							}
 						})
+						bindClick(chip, func() bool {
+							return !cropped.Peek() && !tag.Peek().tag.Disabled && actions.Peek() != nil
+						}, func() { actions.Peek()(tag.Peek().tag) })
 					}
-				}
-
-				hovered, pressed, focused := false, false, false
-				if interactive {
-					hovered, pressed, focused = chip.Hovered(), chip.Pressed(), chip.Focused()
-				}
-				colors := resolveInlineChipColors(tok, tones.tone(item.tag.Kind), o.Queued, interactive, visuallyDisabled, hovered, pressed, focused)
-				paints = append(paints, inlineChipPaint{
-					runeIndex: runeOffset,
-					icon:      resolveInlineChipIcon(item.tag.Kind, item.display, item.tag.Detail),
-					measured:  measured,
-					colors:    colors,
-					showIcon:  showIcon,
-					padLead:   padLead,
-					padTrail:  padTrail,
+					layout := m.chipLayout(tag)
+					chip.Style(s.Width(func() float32 { return layout.Get().width }), s.Height(inlineChipHeight), s.BaselineShift(-inlineChipDescent), s.Overflow(s.Clip))
+					ui.Effect(func() {
+						_ = layout.Get()
+						_ = tones.Get()
+						_ = m.queued.Get()
+						_ = m.rtl.Get()
+						_ = chip.Focused()
+						chip.Repaint()
+					})
+					chip.Draw(func(p *ui.Painter, r ui.Rect) {
+						item := layout.Peek()
+						tt := tones.Peek()
+						t := tt.tok
+						if native := p.Theme(); native != nil && (t.Native == nil || *native != *t.Native) {
+							t = theme.TokensPtrFor(native)
+							tt = &inlineToneTable{tok: t, tint: tt.tint}
+						}
+						item.colors = resolveInlineChipColors(t, tt.tone(tag.Peek().tag.Kind), m.queued.Peek(), interactive, p.Disabled(), p.Hovered(), p.Pressed(), ui.Untrack(chip.Focused))
+						paintInlineChip(p, item, r, m.rtl.Peek(), t.Radius.Small)
+					})
 				})
-				objectTexts[runeOffset] = item.raw
-				runeOffset++
-				cursor = item.tag.End
-			}
-			if cursor < len(o.Text) {
-				c.Key("seg-tail")
-				ui.Text(c, o.Text[cursor:])
-			}
-		})
-
-		chipRadius := tok.Radius.Small
-		para.DrawObjects(func(p *ui.Painter, at int, r ui.Rect) {
-			idx := sort.Search(len(paints), func(i int) bool { return paints[i].runeIndex >= at })
-			if idx >= len(paints) || paints[idx].runeIndex != at {
-				return
-			}
-			paintInlineChip(p, paints[idx], r, rtl, chipRadius)
-		})
+			})
+			ui.Text(func() string { return data.Get().tail })
+		}).PreserveSpaces().Style(s.MinWidth(0))
 	})
-
-	container.CopyData(func(parts []ui.SelectedText) transfer.Data {
-		return transfer.TextData(selectedInlineText(parts, objectTexts))
+	box.CopyData(func(parts []ui.SelectedText) transfer.Data {
+		return transfer.TextData(selectedInlineText(parts, data.Peek().originals))
 	})
+}
+
+func (m *message) chipLayout(tag ui.Reader[resolvedInlineTag]) ui.Reader[inlineChipPaint] {
+	c := ui.Current()
+	return ui.NewMemoFunc(func() inlineChipPaint {
+		_ = c.Locale()
+		_ = c.Zoom()
+		t := m.tokens.Get()
+		item := tag.Get()
+		w := m.rowSize.Get().Width
+		if cap := m.width(); cap > 0 && (w <= 0 || cap < w) {
+			w = cap
+		}
+		if !m.Unframed && w > 0 {
+			w = max(1, w-34)
+		}
+		x := inlineChipPaint{icon: resolveInlineChipIcon(item.tag.Kind, item.display, item.tag.Detail), showIcon: true, padLead: inlineChipPadLead}
+		chrome := inlineChipPadLead + inlineChipPadTrail + inlineChipIconSize + inlineChipIconGap
+		maxLabel := float32(0)
+		if w > 0 {
+			if w < chrome+10+2*inlineChipMarginX {
+				x.showIcon = false
+				x.padLead = 2
+				chrome = 4
+			}
+			maxLabel = max(w-chrome-2*inlineChipMarginX, 1)
+		}
+		font := s.Of(s.Font(t.Typography.UIFont), s.FontSize(t.Typography.Caption), s.FontWeight(s.Medium), s.LineHeight(1))
+		x.measured = fitChipLabel(c, item.display, maxLabel, font)
+		x.width = chrome + x.measured.width + 2*inlineChipMarginX
+		if w > 0 {
+			x.width = min(x.width, w)
+		}
+		return x
+	}, nil)
 }

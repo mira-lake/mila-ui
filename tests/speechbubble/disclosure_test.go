@@ -7,35 +7,36 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestBubbleDefaultDisclosureFoldsAttachmentsAndKeepsOriginalCopy(t *testing.T) {
-	body := strings.Repeat("Keep this original line.\n", 9)
-	expanded := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("message")
-			speechbubble.Bubble(c, speechbubble.Options{
-				Text: body, Expanded: &expanded, Metadata: "Turn 8",
+	body := ui.NewSignal(strings.Repeat("Keep this original line.\n", 9))
+	expanded := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
+				TextFunc: body.Get, Expanded: expanded, Metadata: "Turn 8",
 				Attachments: func() {
-					speechbubble.Attachment(c, speechbubble.AttachmentOptions{Name: "notes.pdf", Metadata: "24 KB"})
+					speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "notes.pdf", Metadata: "24 KB"})
 				},
-				Actions: func() { button.CopyButton(c, "Copy original", body, button.CopyButtonOptions{}) },
+				Actions: func() { button.CopyButton("Copy original", body, button.CopyButtonOptions{}) },
 			})
 		})
-	}, 390, 900)
+	}, testkit.WithSize(390, 900))
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
 	before, ok := tt.Find("Turn 8")
 	_, attachmentVisible := tt.AccessByRole(ui.RoleGroup, "notes.pdf")
-	if !ok || !tt.HasText("Show all") || expanded || attachmentVisible {
+	if !ok || !tt.HasText("Show all") || expanded.Peek() || attachmentVisible {
 		t.Fatal("long message did not fold its attachment together with the body")
 	}
-	if err := tt.Click("Copy original"); err != nil || tt.Clipboard() != body {
+	if err := tt.Click("Copy original"); err != nil || tt.Clipboard() != body.Peek() {
 		t.Fatal("folded copy lost the original body", err)
 	}
 	if err := tt.Click("Show all"); err != nil {
@@ -44,12 +45,12 @@ func TestBubbleDefaultDisclosureFoldsAttachmentsAndKeepsOriginalCopy(t *testing.
 	tt.Advance(time.Second)
 	after, _ := tt.Find("Turn 8")
 	_, attachmentVisible = tt.AccessByRole(ui.RoleGroup, "notes.pdf")
-	if !expanded || !attachmentVisible || after.Y <= before.Y || !tt.HasText("Show less") {
+	if !expanded.Peek() || !attachmentVisible || after.Y <= before.Y || !tt.HasText("Show less") {
 		t.Fatal("disclosure did not reveal the complete body above the attachment")
 	}
-	body += "An appended line."
+	body.Set(body.Peek() + "An appended line.")
 	tt.Frame()
-	if !expanded || !tt.HasText("Show less") {
+	if !expanded.Peek() || !tt.HasText("Show less") {
 		t.Fatal("message update reset expansion")
 	}
 	if err := tt.Click("Show less"); err != nil {
@@ -57,28 +58,30 @@ func TestBubbleDefaultDisclosureFoldsAttachmentsAndKeepsOriginalCopy(t *testing.
 	}
 	tt.Advance(time.Second)
 	_, attachmentVisible = tt.AccessByRole(ui.RoleGroup, "notes.pdf")
-	if expanded || !tt.HasText("Turn 8") || attachmentVisible || tt.FramePending() {
+	if expanded.Peek() || !tt.HasText("Turn 8") || attachmentVisible || tt.FrameRequested() {
 		t.Fatal("collapse failed to hide the complete body or settle")
 	}
 }
 
 func TestBubbleDisclosureUsesMeasuredLinesAndRetainsKeyedLocalState(t *testing.T) {
-	order := []string{"long", "short"}
+	order := ui.NewSignalFunc([]string{"long", "short"}, nil)
 	text := strings.Repeat("长消息 English words retain their full value. ", 12)
-	width := float32(200)
-	lines := 2
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			for _, id := range order {
-				c.Key(id)
-				body := "Hi"
-				if id == "long" {
-					body = text
-				}
-				speechbubble.Bubble(c, speechbubble.Options{Text: body, MaxWidth: width, PreviewLines: lines})
-			}
+	width := ui.NewSignal(float32(200))
+	source := ui.NewSignal(text)
+	lines := ui.NewSignal(2)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			ui.For(order, func(id string) string { return id }, func(id string) {
+
+				speechbubble.Bubble(speechbubble.Options{TextFunc: func() string {
+					if id == "long" {
+						return source.Get()
+					}
+					return "Hi"
+				}, MaxWidthFunc: width.Get, PreviewLinesFunc: lines.Get})
+			})
 		})
-	}, 900, 1400)
+	}, testkit.WithSize(900, 1400))
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Read more"); !ok {
@@ -88,25 +91,26 @@ func TestBubbleDisclosureUsesMeasuredLinesAndRetainsKeyedLocalState(t *testing.T
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	order[0], order[1] = order[1], order[0]
+	order.Set([]string{"short", "long"})
 	tt.Frame()
 	tt.Advance(time.Second)
 	if !tt.HasText("Show less") || !tt.HasText("Hi") {
 		t.Fatal("keyed reorder lost local expansion")
 	}
-	text, width, lines = "A few words fit on one line at this width.", 800, 2
+	source.Set("A few words fit on one line at this width.")
+	width.Set(800)
 	tt.Frame()
 	tt.Advance(time.Second)
 	if tt.HasText("Read more") || tt.HasText("Show less") {
 		t.Fatal("short text acquired an unnecessary disclosure")
 	}
-	width = 160
+	width.Set(160)
 	tt.Frame()
 	tt.Advance(time.Second)
 	if !tt.HasText("Show less") {
 		t.Fatal("width change lost retained expansion intent")
 	}
-	lines = -1
+	lines.Set(-1)
 	tt.Frame()
 	tt.Advance(time.Second)
 	if tt.HasText("Read more") || tt.HasText("Show less") {
@@ -115,25 +119,25 @@ func TestBubbleDisclosureUsesMeasuredLinesAndRetainsKeyedLocalState(t *testing.T
 }
 
 func TestBubbleShortTextAndFilesShareOneInertPreview(t *testing.T) {
-	expanded, count, calls := false, 3, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			c.Key("message")
-			speechbubble.Bubble(c, speechbubble.Options{
-				Text: "Here are the files.", Expanded: &expanded,
-				AttachmentCount: count,
+	expanded, count, calls := ui.NewSignal(false), ui.NewSignal(3), 0
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
+				Text: "Here are the files.", Expanded: expanded,
+				AttachmentCountFunc: count.Get,
 				Attachments: func() {
-					for i := range count {
-						c.Key(i)
-						name := []string{"first.pdf", "second.pdf", "third.pdf"}[i]
-						speechbubble.Attachment(c, speechbubble.AttachmentOptions{
-							Name: name, OnOpen: func() { calls++ },
-						})
-					}
+					ui.DynamicOn(count.Get, func(n int) {
+						for i := range n {
+
+							name := []string{"first.pdf", "second.pdf", "third.pdf"}[i]
+							speechbubble.Attachment(speechbubble.AttachmentOptions{
+								Name: name, OnOpen: func() { calls++ }})
+						}
+					})
 				},
 			})
 		})
-	}, 360, 700)
+	}, testkit.WithSize(360, 700))
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
 	if !tt.HasText("Show all") {
@@ -143,7 +147,7 @@ func TestBubbleShortTextAndFilesShareOneInertPreview(t *testing.T) {
 		t.Fatal("cropped preview exposed an attachment action")
 	}
 	r, _ := tt.Find("first.pdf")
-	tt.ClickAt(r.X+r.W/2, r.Y+10)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + 10})
 	if calls != 0 {
 		t.Fatal("preview executed an attachment action before expansion")
 	}
@@ -157,43 +161,43 @@ func TestBubbleShortTextAndFilesShareOneInertPreview(t *testing.T) {
 		t.Fatal("opening animation exposed an attachment before the complete body was visible")
 	}
 	tt.Advance(time.Second)
-	if !expanded {
+	if !expanded.Peek() {
 		t.Fatal("one disclosure did not expand the complete message")
 	}
 	if err := tt.Click("third.pdf"); err != nil || calls != 1 {
 		t.Fatal("expanded attachment did not regain its action", err)
 	}
 	// A host collapse while a descendant has focus must leave focus reachable.
-	expanded = false
+	expanded.Set(false)
 	tt.Frame()
 	tt.Advance(time.Second)
 	if !tt.Focused("Show all") {
 		t.Fatal("collapse stranded focus inside the hidden content")
 	}
-	count = 1
+	count.Set(1)
 	tt.Frame()
 	tt.Advance(time.Second)
 	if tt.HasText("Show all") || tt.HasText("Show less") || tt.HasText("1 attachment") {
 		t.Fatal("a short message with one small attachment was unnecessarily folded")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "first.pdf"); !ok || tt.FramePending() {
+	if _, ok := tt.AccessByRole(ui.RoleButton, "first.pdf"); !ok || tt.FrameRequested() {
 		t.Fatal("short complete message did not restore its action or settle")
 	}
 }
 
 func TestBubbleCompleteContentCanOptOutFromInitialLayout(t *testing.T) {
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		speechbubble.Bubble(c, speechbubble.Options{
+	tt := testkit.New(t, func() {
+		speechbubble.Bubble(speechbubble.Options{
 			Text: "All files", PreviewLines: -1,
 			Attachments: func() {
 				for _, name := range []string{"first.pdf", "second.pdf", "third.pdf"} {
-					c.Key(name)
-					speechbubble.Attachment(c, speechbubble.AttachmentOptions{Name: name, OnOpen: func() { calls++ }})
+
+					speechbubble.Attachment(speechbubble.AttachmentOptions{Name: name, OnOpen: func() { calls++ }})
 				}
 			},
 		})
-	}, 360, 700)
+	}, testkit.WithSize(360, 700))
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
 	if tt.HasText("Show all") || tt.HasText("Show less") {
@@ -203,7 +207,7 @@ func TestBubbleCompleteContentCanOptOutFromInitialLayout(t *testing.T) {
 		t.Fatal("initial full layout hid or disabled an attachment", err)
 	}
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("complete message did not settle")
 	}
 }
@@ -218,19 +222,18 @@ func TestBubbleDisclosureOLEDStrokeWithoutLayoutShift(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%s/hc=%t", opts.Mode, opts.HighContrast), func(t *testing.T) {
 			app := theme.NewAppearance(opts)
-			expanded := false
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				ui.Column(c).Fill().Padding(16).Background(app.Tokens().Surface.Canvas).Children(func() {
-					c.Key("message")
-					speechbubble.Bubble(c, speechbubble.Options{
-						Text: body, Expanded: &expanded,
+			expanded := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(app.Theme)
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Background(app.Tokens().Surface.Canvas)).Children(func() {
+					speechbubble.Bubble(speechbubble.Options{
+						Text: body, Expanded: expanded,
 						Attachments: func() {
-							speechbubble.Attachment(c, speechbubble.AttachmentOptions{Name: "notes.pdf", Metadata: "24 KB"})
+							speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "notes.pdf", Metadata: "24 KB"})
 						},
 					})
 				})
-			}, 390, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithSize(390, 520), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Advance(time.Second)
 
@@ -251,7 +254,7 @@ func TestBubbleDisclosureOLEDStrokeWithoutLayoutShift(t *testing.T) {
 
 			restPix, restBounds := sample()
 			cx, cy := restBounds.X+restBounds.W/2, restBounds.Y+restBounds.H/2
-			tt.Move(cx, cy)
+			tt.MoveTo(ui.Point{X: cx, Y: cy})
 			hoverPix, hoverBounds := sample()
 			if hoverBounds != restBounds {
 				t.Fatalf("hover shifted disclosure bounds: %+v -> %+v", restBounds, hoverBounds)
@@ -259,7 +262,7 @@ func TestBubbleDisclosureOLEDStrokeWithoutLayoutShift(t *testing.T) {
 			if bytes.Equal(restPix, hoverPix) {
 				t.Fatal("hover produced no visual feedback on disclosure toggle")
 			}
-			tt.Press(cx, cy)
+			tt.Press(ui.Point{X: cx, Y: cy}, 0)
 			pressPix, pressBounds := sample()
 			if pressBounds != restBounds {
 				t.Fatalf("press shifted disclosure bounds: %+v -> %+v", restBounds, pressBounds)
@@ -267,8 +270,8 @@ func TestBubbleDisclosureOLEDStrokeWithoutLayoutShift(t *testing.T) {
 			if bytes.Equal(hoverPix, pressPix) {
 				t.Fatal("press produced no distinct visual feedback on disclosure toggle")
 			}
-			tt.Release(cx, cy)
-			if !expanded {
+			tt.Release(ui.Point{X: cx, Y: cy})
+			if !expanded.Peek() {
 				t.Fatal("releasing toggle did not expand message")
 			}
 		})
@@ -276,21 +279,20 @@ func TestBubbleDisclosureOLEDStrokeWithoutLayoutShift(t *testing.T) {
 }
 
 func TestDisclosureShapingCacheUpdatesAcrossLocaleAndAttachments(t *testing.T) {
-	expanded := false
-	attachmentCount := 0
+	expanded := ui.NewSignal(false)
+	attachmentCount := ui.NewSignal(0)
 	longText := strings.Repeat("Long message line to trigger speechbubble disclosure.\n", 14)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.DisableAnimations()
-		c.SetTheme(app.Theme)
-		speechbubble.Bubble(c.Key("bubble"), speechbubble.Options{
-			Expanded:        &expanded,
-			PreviewLines:    4,
-			AttachmentCount: attachmentCount,
-			Content:         func() { ui.Text(c, longText).MinWidth(0) },
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(app.Theme)
+		speechbubble.Bubble(speechbubble.Options{
+			Expanded:            expanded,
+			PreviewLines:        4,
+			AttachmentCountFunc: attachmentCount.Get,
+			Content:             func() { ui.Text(longText).Style(s.MinWidth(0)) },
 		})
-	}, 360, 420)
+	}, testkit.WithSize(360, 420), testkit.WithReduceMotion(true))
 
 	tt.SetLocale("en")
 	tt.Frame()
@@ -317,7 +319,7 @@ func TestDisclosureShapingCacheUpdatesAcrossLocaleAndAttachments(t *testing.T) {
 
 	// Switching back to English with attachments changes the toggle label and must re-measure cleanly.
 	tt.SetLocale("en")
-	attachmentCount = 2
+	attachmentCount.Set(2)
 	tt.Frame()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Show all"); !ok {

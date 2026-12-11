@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -32,15 +34,14 @@ func TestInlineTagsRenderFourKindsAndCopyFidelity(t *testing.T) {
 		makeTag(body, "[Paste #1]", "paste", speechbubble.TagAttachment, "42 lines snippet"),
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("msg")
-			speechbubble.Bubble(c, speechbubble.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
 				Text:       body,
 				InlineTags: tags,
 			})
 		})
-	}, 720, 400)
+	}, testkit.WithSize(720, 400))
 	tt.Frame()
 
 	for _, want := range []string{"/review", "$visual-review", "@ui/speechbubble/inlinetag.go", "@internal/gallery/", "[Image #1]", "[Paste #1]"} {
@@ -52,7 +53,7 @@ func TestInlineTagsRenderFourKindsAndCopyFidelity(t *testing.T) {
 
 	// Select all text inside the bubble and verify copy restores original text without U+FFFC.
 	firstTag, _ := tt.Find("/review")
-	tt.ClickAt(firstTag.X+firstTag.W+6, firstTag.Y+firstTag.H/2)
+	tt.ClickAt(ui.Point{X: firstTag.X + firstTag.W + 6, Y: firstTag.Y + firstTag.H/2})
 	tt.Command("selectAll")
 	tt.Command("copy")
 	if got := tt.Clipboard(); got != body {
@@ -62,12 +63,11 @@ func TestInlineTagsRenderFourKindsAndCopyFidelity(t *testing.T) {
 
 func TestInlineTagsZeroValuePlainTextFallback(t *testing.T) {
 	body := "Plain message without any inline tags."
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("plain")
-			speechbubble.Bubble(c, speechbubble.Options{Text: body})
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{Text: body})
 		})
-	}, 640, 300)
+	}, testkit.WithSize(640, 300))
 	tt.Frame()
 	if !tt.HasText(body) {
 		t.Fatalf("expected plain text %q, got %v", body, tt.Texts())
@@ -97,10 +97,9 @@ func TestInlineTagsInvalidOutOfRangeOverlappingUnsorted(t *testing.T) {
 		{ID: "overlap", Start: planStart + 1, End: planStart + len("/plan") + 2, Kind: speechbubble.TagSkill, Label: "OVERLAP"},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("edge")
-			speechbubble.Bubble(c, speechbubble.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
 				Text:       body,
 				InlineTags: tags,
 				OnInlineTagClick: func(tag speechbubble.InlineTag) {
@@ -108,7 +107,7 @@ func TestInlineTagsInvalidOutOfRangeOverlappingUnsorted(t *testing.T) {
 				},
 			})
 		})
-	}, 640, 300)
+	}, testkit.WithSize(640, 300))
 	tt.Frame()
 
 	if _, ok := tt.Find("OVERLAP"); ok {
@@ -141,23 +140,24 @@ func TestInlineTagsClickKeyboardDisabledAndReadOnly(t *testing.T) {
 	}
 
 	var clicked []speechbubble.InlineTag
-	readOnly := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("interactive")
-			var onClick func(speechbubble.InlineTag)
-			if !readOnly {
-				onClick = func(tag speechbubble.InlineTag) {
+	readOnly := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			onClick := func() func(speechbubble.InlineTag) {
+				if readOnly.Get() {
+					return nil
+				}
+				return func(tag speechbubble.InlineTag) {
 					clicked = append(clicked, tag)
 				}
 			}
-			speechbubble.Bubble(c, speechbubble.Options{
-				Text:             body,
-				InlineTags:       tags,
-				OnInlineTagClick: onClick,
+			speechbubble.Bubble(speechbubble.Options{
+				Text:                 body,
+				InlineTags:           tags,
+				OnInlineTagClickFunc: onClick,
 			})
 		})
-	}, 640, 300)
+	}, testkit.WithSize(640, 300))
 	tt.Frame()
 
 	// Clicking enabled tag fires callback.
@@ -170,7 +170,7 @@ func TestInlineTagsClickKeyboardDisabledAndReadOnly(t *testing.T) {
 
 	// Clicking disabled tag does not fire callback.
 	if r, ok := tt.Find("$skill"); ok {
-		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	}
 	if len(clicked) != 1 {
 		t.Fatalf("disabled tag should not fire callback: %+v", clicked)
@@ -188,10 +188,10 @@ func TestInlineTagsClickKeyboardDisabledAndReadOnly(t *testing.T) {
 	}
 
 	// Read-only mode (OnInlineTagClick == nil) ignores clicks and removes keyboard focusability.
-	readOnly = true
+	readOnly.Set(true)
 	tt.Frame()
 	if r, ok := tt.Find("/plan"); ok {
-		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	}
 	if len(clicked) != before+1 {
 		t.Fatalf("read-only tag should not fire callback")
@@ -204,35 +204,34 @@ func TestInlineTagsDisclosureCollapsedInertAndExpand(t *testing.T) {
 		makeTag(body, "/review", "cmd", speechbubble.TagCommand, "Review"),
 		makeTag(body, "@ui/speechbubble/inlinetag.go", "file", speechbubble.TagReference, "File"),
 	}
-	expanded := false
+	expanded := ui.NewSignal(false)
 	clicks := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("fold")
-			speechbubble.Bubble(c, speechbubble.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
 				Text:         body,
 				PreviewLines: 3,
-				Expanded:     &expanded,
+				Expanded:     expanded,
 				InlineTags:   tags,
 				OnInlineTagClick: func(speechbubble.InlineTag) {
 					clicks++
 				},
 			})
 		})
-	}, 520, 600)
+	}, testkit.WithSize(520, 600))
 	tt.Frame()
 	tt.Frame()
 
 	// Collapsed preview must keep inline tags inert.
 	if r, ok := tt.Find("/review"); ok {
-		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	}
 	if clicks != 0 {
 		t.Fatalf("collapsed inline tag fired %d clicks, want 0", clicks)
 	}
 
 	// Expand and verify inline tag becomes interactive after the disclosure transition settles.
-	expanded = true
+	expanded.Set(true)
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
@@ -251,15 +250,14 @@ func TestInlineTagsNarrow390NoOverflowAndLineHeight(t *testing.T) {
 		makeTag(body, longRef, "long-ref", speechbubble.TagReference, longRef),
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("narrow")
-			speechbubble.Bubble(c, speechbubble.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
 				Text:       body,
 				InlineTags: tags,
 			})
 		})
-	}, 390, 400)
+	}, testkit.WithSize(390, 400))
 	tt.Frame()
 	tt.Frame()
 
@@ -272,25 +270,23 @@ func TestInlineTagsNarrow390NoOverflowAndLineHeight(t *testing.T) {
 	}
 
 	// Verify single-line height with inline tag stays within body line height budget.
-	plainTT := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("plain-line")
-			speechbubble.Bubble(c, speechbubble.Options{Text: "Run command now"})
+	plainTT := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{Text: "Run command now"})
 		})
-	}, 640, 200)
+	}, testkit.WithSize(640, 200))
 	plainTT.Frame()
 	plainRect, _ := plainTT.Find("Run command now")
 
 	tagBody := "Run /plan now"
-	tagTT := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("tag-line")
-			speechbubble.Bubble(c, speechbubble.Options{
+	tagTT := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
 				Text:       tagBody,
 				InlineTags: []speechbubble.InlineTag{makeTag(tagBody, "/plan", "cmd", speechbubble.TagCommand, "")},
 			})
 		})
-	}, 640, 200)
+	}, testkit.WithSize(640, 200))
 	tagTT.Frame()
 	tagRect, ok := tagTT.Find("/plan")
 	if !ok {
@@ -322,15 +318,14 @@ func TestInlineTagsQueuedOLEDUnframedRTLAndHiddenWindow(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				col := ui.Column(c).Fill().Padding(16)
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(app.Theme)
+				col := ui.Column().Style(s.Size(s.Fill), s.Padding(16))
 				if tc.rtl {
 					col.Direction(ui.RightToLeft)
 				}
 				col.Children(func() {
-					c.Key(tc.name)
-					speechbubble.Bubble(c, speechbubble.Options{
+					speechbubble.Bubble(speechbubble.Options{
 						Text:             body,
 						Queued:           tc.queued,
 						Unframed:         tc.unframed,
@@ -338,7 +333,7 @@ func TestInlineTagsQueuedOLEDUnframedRTLAndHiddenWindow(t *testing.T) {
 						OnInlineTagClick: func(speechbubble.InlineTag) {},
 					})
 				})
-			}, 480, 320)
+			}, testkit.WithSize(480, 320))
 			tt.Frame()
 			if _, ok := tt.Find("/plan"); !ok {
 				t.Fatalf("tag /plan missing in mode %s", tc.name)
@@ -366,16 +361,15 @@ func TestInlineTagTintConcentrationLevels(t *testing.T) {
 		{"vivid-100", theme.TintPercent(100)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					c.Key(tc.name)
-					speechbubble.Bubble(c, speechbubble.Options{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+					speechbubble.Bubble(speechbubble.Options{
 						Text:          body,
 						InlineTags:    tags,
 						InlineTagTint: tc.tint,
 					})
 				})
-			}, 480, 240)
+			}, testkit.WithSize(480, 240))
 			tt.Frame()
 			if _, ok := tt.Find("/plan"); !ok {
 				t.Fatalf("tag /plan missing for tint %s", tc.name)
@@ -401,7 +395,7 @@ func TestInlineTagTintConcentrationLevels(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		dtok := theme.TokensFor(theme.Theme(dark))
 		backdrop := dtok.Surface.Raised
-		chroma := func(c ui.Color) int {
+		chroma := func(c s.Color) int {
 			comp := theme.Composite(c, backdrop)
 			hi := max(int(comp.R), max(int(comp.G), int(comp.B)))
 			lo := min(int(comp.R), min(int(comp.G), int(comp.B)))
@@ -426,10 +420,9 @@ func TestInlineTagsDuplicateAndAnonymousKeysNoPanic(t *testing.T) {
 		makeTag(body, "/e", "pos-0", speechbubble.TagReference, ""),
 	}
 	var clicked []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("keys")
-			speechbubble.Bubble(c, speechbubble.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
 				Text:       body,
 				InlineTags: tags,
 				OnInlineTagClick: func(tag speechbubble.InlineTag) {
@@ -437,7 +430,7 @@ func TestInlineTagsDuplicateAndAnonymousKeysNoPanic(t *testing.T) {
 				},
 			})
 		})
-	}, 640, 240)
+	}, testkit.WithSize(640, 240))
 	tt.Frame()
 	if err := tt.Click("/c"); err != nil {
 		t.Fatalf("click /c: %v", err)
@@ -456,32 +449,35 @@ func TestInlineTagsAnonymousReplacementCancelsPress(t *testing.T) {
 		{Start: strings.Index(body, "/foo"), End: strings.Index(body, "/foo") + len("/foo"), Kind: speechbubble.TagCommand},
 	}
 	var clicked []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("swap")
-			speechbubble.Bubble(c, speechbubble.Options{
-				Text:       body,
-				InlineTags: tags,
+	source := ui.NewSignal(body)
+	items := ui.NewSignalFunc(tags, nil)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
+				TextFunc:       source.Get,
+				InlineTagsFunc: items.Get,
 				OnInlineTagClick: func(tag speechbubble.InlineTag) {
 					clicked = append(clicked, body[tag.Start:tag.End])
 				},
 			})
 		})
-	}, 480, 200)
+	}, testkit.WithSize(480, 200))
 	tt.Frame()
 	r, ok := tt.Find("/foo")
 	if !ok {
 		t.Fatal("missing /foo")
 	}
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(cx, cy)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	// Replace anonymous /foo with /bar while pointer is held down.
 	body = "Run /bar now"
 	tags = []speechbubble.InlineTag{
 		{Start: strings.Index(body, "/bar"), End: strings.Index(body, "/bar") + len("/bar"), Kind: speechbubble.TagCommand},
 	}
+	source.Set(body)
+	items.Set(tags)
 	tt.Frame()
-	tt.Release(cx, cy)
+	tt.Release(ui.Point{X: cx, Y: cy})
 	if len(clicked) != 0 {
 		t.Fatalf("replacing anonymous tag mid-press should not activate replacement, got %v", clicked)
 	}
@@ -492,22 +488,21 @@ func TestInlineTagsPressThenCollapseOrHideSuppressesClick(t *testing.T) {
 	tags := []speechbubble.InlineTag{
 		makeTag(body, "/review", "cmd", speechbubble.TagCommand, "Review"),
 	}
-	expanded := true
+	expanded := ui.NewSignal(true)
 	clicks := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("collapse-press")
-			speechbubble.Bubble(c, speechbubble.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
 				Text:         body,
 				PreviewLines: 3,
-				Expanded:     &expanded,
+				Expanded:     expanded,
 				InlineTags:   tags,
 				OnInlineTagClick: func(speechbubble.InlineTag) {
 					clicks++
 				},
 			})
 		})
-	}, 520, 600)
+	}, testkit.WithSize(520, 600))
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
@@ -518,25 +513,25 @@ func TestInlineTagsPressThenCollapseOrHideSuppressesClick(t *testing.T) {
 	}
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	// Press while expanded, collapse before release -> must not fire.
-	tt.Press(cx, cy)
-	expanded = false
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
+	expanded.Set(false)
 	tt.Frame()
-	tt.Release(cx, cy)
+	tt.Release(ui.Point{X: cx, Y: cy})
 	if clicks != 0 {
 		t.Fatalf("press->collapse->release fired %d clicks, want 0", clicks)
 	}
 
 	// Re-expand, press, hide window before release -> must not fire.
-	expanded = true
+	expanded.Set(true)
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	r, _ = tt.Find("/review")
 	cx, cy = r.X+r.W/2, r.Y+r.H/2
-	tt.Press(cx, cy)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	tt.SetWindowHidden(true)
 	tt.Frame()
-	tt.Release(cx, cy)
+	tt.Release(ui.Point{X: cx, Y: cy})
 	if clicks != 0 {
 		t.Fatalf("press->hide->release fired %d clicks, want 0", clicks)
 	}
@@ -571,16 +566,15 @@ func TestInlineTagsManyChipsSub43WidthAndInheritedDisabled(t *testing.T) {
 			Kind:  speechbubble.InlineTagKind(i % 4),
 		})
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("many")
-			speechbubble.Bubble(c, speechbubble.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
 				Text:         b.String(),
 				PreviewLines: -1,
 				InlineTags:   tags,
 			})
 		})
-	}, 640, 800)
+	}, testkit.WithSize(640, 800))
 	tt.Frame()
 	tt.Frame()
 	if _, ok := tt.Find("ta0"); !ok {
@@ -591,10 +585,9 @@ func TestInlineTagsManyChipsSub43WidthAndInheritedDisabled(t *testing.T) {
 	body := "Run /very-long-command"
 	oneTag := []speechbubble.InlineTag{makeTag(body, "/very-long-command", "cmd", speechbubble.TagCommand, "")}
 	clicks := 0
-	narrowTT := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Disabled(true).Children(func() {
-			c.Key("sub43")
-			speechbubble.Bubble(c, speechbubble.Options{
+	narrowTT := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Disabled(true).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
 				Text:       body,
 				Unframed:   true,
 				MaxWidth:   25,
@@ -604,13 +597,13 @@ func TestInlineTagsManyChipsSub43WidthAndInheritedDisabled(t *testing.T) {
 				},
 			})
 		})
-	}, 25, 160)
+	}, testkit.WithSize(25, 160))
 	narrowTT.Frame()
 	if r, ok := narrowTT.Find("/very-long-command"); ok {
 		if r.W > 26 {
 			t.Fatalf("sub-43 chip width %v exceeded 25 DIP bubble", r.W)
 		}
-		narrowTT.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		narrowTT.ClickAt(r.Center())
 	}
 	if clicks != 0 {
 		t.Fatalf("disabled ancestor allowed %d clicks, want 0", clicks)
@@ -622,21 +615,20 @@ func TestInlineTagsCopyUnicodeAstralAndLiteralObjectChar(t *testing.T) {
 	tags := []speechbubble.InlineTag{
 		makeTag(body, "/plan", "cmd", speechbubble.TagCommand, ""),
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			c.Key("unicode-copy")
-			speechbubble.Bubble(c, speechbubble.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
 				Text:       body,
 				InlineTags: tags,
 			})
 		})
-	}, 640, 200)
+	}, testkit.WithSize(640, 200))
 	tt.Frame()
 	r, ok := tt.Find("/plan")
 	if !ok {
 		t.Fatal("missing /plan")
 	}
-	tt.ClickAt(r.X+r.W+4, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W + 4, Y: r.Y + r.H/2})
 	tt.Command("selectAll")
 	tt.Command("copy")
 	if got := tt.Clipboard(); got != body {

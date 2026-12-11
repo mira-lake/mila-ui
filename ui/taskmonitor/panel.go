@@ -2,302 +2,239 @@ package taskmonitor
 
 import (
 	"fmt"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const defaultPanelCompactMaxHeight float32 = 212
-
-type panelLocal struct {
-	lastOpenDetailH float32
-}
-
 func resolveCompactMaxHeight(h float32) float32 {
 	if h <= 0 || math.IsNaN(float64(h)) || math.IsInf(float64(h), 0) {
-		return defaultPanelCompactMaxHeight
+		return 212
 	}
 	return h
 }
 
-// Panel renders a three-stage collapsible background task list: collapsed
-// header, compact bounded scrollable list (default 212 DIPs, roughly six rows),
-// and full-height expansion that lifts the compact cap to show all tasks and
-// scrolls internally only when the list exceeds the parent container's height.
-// Set Flat to true for hairline sidebar stacks (such as an inspector pane) or
-// leave Flat false for a framed surface card. A zero-value State starts expanded
-// in compact mode; call State.SetExpanded(false) beforehand to start collapsed
-// or State.SetFullHeight(true) to start expanded without the compact cap.
-// Passing a nil state returns an empty element.
-func Panel(c *ui.Context, state *State, opts Options) ui.Element {
-	if state == nil {
+// Panel renders a framed card or Flat sidebar section. It starts expanded
+// with a compact scrolling list. Full height lifts that cap while respecting
+// the parent height. A nil state without StateFunc renders nothing.
+func Panel(state *State, o Options) ui.Element {
+	if state == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
-	state.ensureExpanded()
-
-	tok := theme.TokensOf(c)
-	title := resolveTitle(c, opts)
-	counts := countTasks(opts.Tasks)
-	reduced := motion.Reduced(c, opts.ReduceMotion)
-	divider := tok.Border.Subtle
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Clip().Role(ui.RoleGroup)
-	if opts.Flat {
-		root.Padding(6, 0).BorderWidth(0, 0, 1, 0).BorderColor(divider)
-	} else {
-		tok.ApplyPanel(root)
-		tok.Shadow.Subtle.Apply(root)
-	}
-
-	local := ui.Local(root, "panel-local", func() panelLocal { return panelLocal{} })
-	triggerHandle := handlepool.Local(c, root, "disclosure-handle")
-	actionsHandle := handlepool.Local(c, root, "actions-handle")
-	return root.Children(func() {
-		var progress float32
-		header := ui.Row(c.Key("header")).FillWidth().MinWidth(0).Shrink(0).Gap(0).AlignItems(ui.Center)
-		if opts.Flat {
-			header.Padding(0, 4).Gap(2)
+	m := newMonitor(state, o)
+	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Gap(0), s.Overflow(s.Clip), theme.Style(func(t *theme.Tokens) s.Attr {
+		if o.Flat {
+			return s.Of(s.Padding(6, 0), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Border.Subtle))
 		}
-		header.Children(func() {
-			parts := ui.CollapsibleBase(c.Key("disclosure"), &state.Expanded)
-			trigger := parts.Trigger
-			progress = parts.Progress()
-
-			height := float32(40)
-			if opts.Flat {
-				height = 32
+		return s.Of(t.PanelStyle(), t.Shadow.Subtle.Attr())
+	}), s.NoShrink(func() bool { return !m.owner.Get().FullHeight() })).Role(ui.RoleGroup).Hidden(func() bool { return m.owner.Get() == nil })
+	disabled := disabledProbe(root)
+	root.Children(func() {
+		ui.DynamicOn(m.owner.Get, func(st *State) {
+			if st == nil {
+				return
 			}
-			trigger.Bind(triggerHandle).Label(title).Cursor(ui.CursorPointer).
-				Grow(1).MinWidth(0).MinHeight(height).Padding(8, theme.SpaceControl).
-				Gap(theme.SpaceInline).AlignItems(ui.Center)
-			tok.ConfigureFocusRing(trigger, false)
-			if !opts.Flat {
-				trigger.FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
-			}
-			if !trigger.IsDisabled() && (trigger.Hovered() || trigger.Pressed()) {
-				tok.ApplyInteractive(trigger, false, trigger.Hovered(), trigger.Pressed()).BorderWidth(0).Radius(0)
-			}
-			if opts.Flat {
-				trigger.Padding(4, 8).Radius(tok.Radius.Control)
-				if state.Expanded {
-					trigger.PaddingEnd(6)
+			st.init()
+			current := func() bool { return m.owner.Peek() == st && !disabled() }
+			available := func() bool { return current() && st.expanded.Peek() }
+			var trigger ui.Element
+			ui.Watch(st.expanded.Get, func(open, prev bool) {
+				if !open && prev && current() && root.FocusWithin() {
+					trigger.Focus()
 				}
+			})
+			header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(0), s.Align(s.Center))
+			if o.Flat {
+				header.Style(s.Padding(0, 4), s.Gap(2))
 			}
-			if reduced {
-				trigger.Transition(ui.ElementTransition{Colors: true, Duration: -1})
-			} else {
-				trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: theme.DurationFast}})
-			}
-			trigger.Children(func() {
-				if opts.Flat {
-					renderPanelArrow(c.Key("leading-arrow"), progress, trigger, true, tok.Text)
-				} else if counts.running > 0 {
-					ui.Row(c.Key("leading")).Shrink(0).Center().MarginEnd(theme.SpaceInline).AccessHidden(true).Children(func() {
-						spinner.Spinner(c, spinner.Options{
-							Size:         spinner.XSmall,
-							Color:        tok.Status.Info.Mark,
-							ReduceMotion: reduced,
-						}).AccessHidden(true)
-					})
-				} else {
-					ui.Icon(c.Key("icon"), icons.Activity()).Size(theme.IconDefault, theme.IconDefault).
-						Shrink(0).TextColor(tok.Text.Tertiary).MarginEnd(theme.SpaceInline).AccessHidden(true)
-				}
-
-				ui.Column(c.Key("copy")).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-					if opts.Flat {
-						ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, title).FontSize(tok.Typography.Label).FontWeight(600).MinWidth(0).SingleLine().Ellipsis("…")
-							ui.Row(c.Key("summary")).MinWidth(0).MaxWidthPercent(35).Shrink(0).Gap(theme.SpaceMicro).
-								FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Children(func() {
-								renderPanelSummary(c, counts, reduced, true, tok)
-							})
-						})
-					} else {
-						ui.Text(c, title).FontSize(tok.Typography.Body).FontWeight(500).MinWidth(0).SingleLine().Ellipsis("…")
+			header.Children(func() {
+				trigger = ui.CollapsibleBase(st.expanded).Trigger.Label(m.title.Get)
+				m.click(trigger, current, func() { st.SetExpanded(!st.expanded.Peek()) })
+				m.header(trigger, st)
+				ui.Show(st.expanded, func() {
+					label := func() string {
+						if st.FullHeight() {
+							return i18n.TextFor(m.locale(), "taskMonitorFullHeightCollapse", nil)
+						}
+						return i18n.TextFor(m.locale(), "taskMonitorFullHeightExpand", nil)
 					}
-				})
-
-				if !opts.Flat {
-					ui.Row(c.Key("summary")).MinWidth(0).MaxWidthPercent(45).Shrink(1).Gap(theme.SpaceMicro).
-						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Children(func() {
-						renderPanelSummary(c, counts, reduced, false, tok)
-					})
-					renderPanelArrow(c.Key("arrow"), progress, trigger, false, tok.Text)
-				}
-			})
-
-			actions := ui.Row(c.Key("actions")).Bind(actionsHandle).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).
-				Hidden(!state.Expanded).Disabled(!state.Expanded).AccessHidden(!state.Expanded)
-			if opts.Flat {
-				actions.PaddingEnd(4)
-			} else {
-				actions.PaddingEnd(theme.SpaceInline)
-			}
-			actions.Children(func() {
-				if !state.Expanded {
-					return
-				}
-				icon := icons.Maximize2()
-				label := i18n.Text(c, "taskMonitorFullHeightExpand", nil)
-				if state.FullHeight {
-					icon = icons.Minimize2()
-					label = i18n.Text(c, "taskMonitorFullHeightCollapse", nil)
-				}
-				button.IconButton(c.Key("full-height"), label, icon, button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Small,
-					ReduceMotion: opts.ReduceMotion,
-				}).Size(24, 24).Tooltip(label).OnClick(func() {
-					state.FullHeight = !state.FullHeight
+					b := button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotionFunc: m.reduced.Get}, IconFunc: func() *ui.SVG {
+						if st.FullHeight() {
+							return icons.Minimize2()
+						}
+						return icons.Maximize2()
+					}}).Style(s.Size(24), s.MarginEnd(theme.SpaceInline))
+					if o.Flat {
+						b.Style(s.MarginEnd(4))
+					}
+					m.click(b, available, func() { st.SetFullHeight(!st.fullHeight.Peek()) })
 				})
 			})
+			m.details(st, available)
 		})
-
-		if state.Expanded {
-			c.OnShortcut(0, ui.KeyEscape, func() {
-				state.Expanded = false
-				triggerHandle.Focus(c)
-			})
+	})
+	root.OnKey(func(k ui.KeyEvent) bool {
+		if k.Key != ui.KeyEscape || k.Mods != 0 || disabled() {
+			return false
 		}
-
-		closed := !state.Expanded
-		collapsing := closed && progress > 0
-		fullyClosed := closed && progress == 0
-		constrained := state.FullHeight && (state.Expanded || collapsing)
-		if constrained {
-			// Expand naturally to show all tasks; shrink and scroll internally only
-			// when the list exceeds the parent container's remaining height.
-			root.Shrink(1).MinHeight(0)
-		} else {
-			root.Shrink(0)
+		st := m.owner.Peek()
+		if st == nil || !st.expanded.Peek() {
+			return false
 		}
+		st.SetExpanded(false)
+		return true
+	})
+	return root
+}
 
-		clip := ui.Column(c.Key("details")).FillWidth().MinWidth(0).Gap(0).ClipY().
-			Disabled(closed).DimDisabled(false).AccessHidden(closed).
-			Hidden(fullyClosed)
-		if constrained {
-			clip.Shrink(1).MinHeight(0)
-		} else {
-			clip.Shrink(0)
-		}
-		if closed && (clip.FocusWithin() || actionsHandle.FocusWithin(c)) {
-			triggerHandle.Focus(c)
-		}
-
-		rowBackdrop := tok.Surface.Subtle
-		if opts.Flat {
-			rowBackdrop = tok.Surface.Canvas
-		}
-
-		var inner ui.Element
-		clip.Children(func() {
-			inner = ui.Column(c).FillWidth().MinWidth(0).Gap(4)
-			if constrained {
-				inner.Shrink(1).MinHeight(0)
-			} else {
-				inner.Shrink(0)
+func (m *monitor) details(st *State, available func() bool) {
+	ui.Show(st.expanded, func() {
+		clip := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0), s.MinHeight(0), s.Overflow(s.ClipY), s.NoShrink(func() bool { return !st.FullHeight() }))
+		pose := s.Of(s.Collapse(true), s.Opacity(0))
+		tr := s.Of(ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: theme.DurationSlow, Ease: ui.EaseOut}}), s.Enter(pose), s.Exit(pose))
+		clip.Style(s.Dynamic(func() s.Attr {
+			if m.reduced.Get() {
+				return s.Attr{}
 			}
-			if opts.Flat {
-				inner.Padding(2, theme.SpaceControl, 8)
+			return tr
+		}))
+		clip.Children(func() {
+			inner := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.MinHeight(0), s.NoShrink(func() bool { return !st.FullHeight() }))
+			if m.Flat {
+				inner.Style(s.Padding(2, theme.SpaceControl, 8))
 			} else {
-				inner.Padding(theme.SpaceControl).Background(tok.Surface.Subtle)
-				inner.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, divider, 0)
-				})
+				inner.Style(s.Padding(theme.SpaceControl), s.Background(theme.Color(func(t *theme.Tokens) s.Color { return t.Surface.Subtle })))
+				inner.DrawOver(func(p *ui.Painter, r ui.Rect) { r.H = 1; p.Fill(r, theme.TokensPtrFor(p.Theme()).Border.Subtle, 0) })
 			}
 			inner.Children(func() {
-				available := func() bool { return state.Expanded }
-				scroll := ui.Scroll(c.Key("list-scroll")).FillWidth().MinWidth(0).MinHeight(0).
-					TrackScroll(&state.panelScroll).Scrollbars(true).Shrink(1)
-				if !state.FullHeight {
-					scroll.MaxHeight(resolveCompactMaxHeight(opts.CompactMaxHeight))
-				} else if collapsing && local.lastOpenDetailH > 0 {
-					scroll.MaxHeight(local.lastOpenDetailH)
-				}
-				scroll.Children(func() {
-					if fullyClosed {
-						return
+				ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1), s.Dynamic(func() s.Attr {
+					if st.FullHeight() {
+						return s.Attr{}
 					}
-					renderTaskList(c, opts, title, tok, rowBackdrop, available)
-				})
-				if !fullyClosed {
-					renderTaskFooter(c, opts, counts, false, tok, available)
-				}
+					return s.MaxHeight(resolveCompactMaxHeight(value(m.CompactMaxHeight, m.CompactMaxHeightFunc)))
+				})).TrackScroll(st.panelScroll).Scrollbars(true).Children(func() { m.list(false, available) })
+				m.footer(false, available)
 			})
 		})
-		if state.Expanded && progress >= 1 {
-			if h := clip.LayoutBounds().H; h > 0 {
-				local.lastOpenDetailH = h
-			}
-		}
-		if progress < 1 {
-			baseH := inner.LayoutBounds().H
-			if state.FullHeight && local.lastOpenDetailH > 0 {
-				baseH = min(baseH, local.lastOpenDetailH)
-			}
-			clip.Height(progress * baseH)
-		}
-		inner.Opacity(max(0, min(1, (progress-.2)/.8)))
 	})
 }
 
-func renderPanelArrow(c *ui.Context, progress float32, trigger ui.Element, flat bool, text theme.TextTokens) {
-	arrow, rotation := icons.ChevronRight(), 90*progress
-	if flat && c.Direction() == ui.RightToLeft {
-		arrow, rotation = icons.ChevronLeft(), -90*progress
-	}
-	draw := func() {
-		chevron := ui.Icon(c, arrow).Size(theme.IconSmall, theme.IconSmall).Shrink(0).
-			TextColor(text.Tertiary).Rotate(rotation).AccessHidden(true)
-		if flat {
-			chevron.Size(12, 12).TextColor(text.Muted)
-			if trigger.Hovered() || trigger.FocusVisible() {
-				chevron.TextColor(text.Secondary)
-			}
+func (m *monitor) header(trigger ui.Element, st *State) {
+	direction := rightToLeft(trigger)
+	trigger.Style(s.Cursor(s.CursorPointer), s.Grow(1), s.MinWidth(0), s.MinHeight(40), s.Padding(8, theme.SpaceControl), s.Gap(theme.SpaceInline), s.Align(s.Center), m.transition(), theme.Style(func(t *theme.Tokens) s.Attr {
+		return s.Of(s.Hover(s.Background(t.Surface.Hover)), s.Pressed(s.Background(t.Action.SecondaryPressed)))
+	}))
+	tokens := theme.TokensOf()
+	ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
+		if !trigger.Valid() {
+			return
 		}
+		tok.ConfigureFocusRing(trigger, false)
+		if !m.Flat {
+			// Keep the ring inside the clipped card as its width changes.
+			trigger.FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
+		}
+	})
+	if m.Flat {
+		trigger.Group().Style(s.MinHeight(32), s.Padding(4, 8), s.Radius(func() float32 { return tokens.Get().Radius.Control }), s.PaddingEnd(func() float32 {
+			if st.Expanded() {
+				return 6
+			}
+			return 8
+		}))
 	}
-	if flat {
-		ui.Box(c).Size(14, 14).Shrink(0).Center().AccessHidden(true).Children(draw)
-	} else {
-		draw()
+	arrow := func() {
+		rtl := func() bool { return m.Flat && direction.Get() }
+		icon := ui.Icon(func() *ui.SVG {
+			if rtl() {
+				return icons.ChevronLeft()
+			}
+			return icons.ChevronRight()
+		}).Style(s.Size(theme.IconSmall), s.NoShrink(true), s.Rotate(func() float32 {
+			if !st.Expanded() {
+				return 0
+			}
+			if rtl() {
+				return -90
+			}
+			return 90
+		}), theme.Style(func(t *theme.Tokens) s.Attr {
+			if m.Flat {
+				return s.Of(s.Size(12), s.TextColor(t.Text.Muted), s.GroupHover(s.TextColor(t.Text.Secondary)))
+			}
+			return s.TextColor(t.Text.Tertiary)
+		})).AccessHidden(true)
+		icon.Style(s.Dynamic(func() s.Attr {
+			if m.reduced.Get() {
+				return s.Attr{}
+			}
+			return ui.Animate(&ui.Transition{Pose: true, Animation: ui.Animation{Duration: theme.DurationSlow, Ease: ui.EaseOut}})
+		}))
 	}
+	trigger.Children(func() {
+		if m.Flat {
+			ui.Box().Style(s.Size(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(arrow)
+		} else {
+			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.MarginEnd(theme.SpaceInline)).AccessHidden(true).Children(func() {
+				ui.Show(func() bool { return m.counts.Get().running > 0 }, m.spinner, func() {
+					ui.Icon(icons.Activity()).Style(s.Size(theme.IconDefault), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Tertiary })))
+				})
+			})
+		}
+		ui.Text(m.title.Get).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), theme.Style(func(t *theme.Tokens) s.Attr {
+			if m.Flat {
+				return s.Of(s.FontSize(t.Typography.Label), s.FontWeight(s.Semibold))
+			}
+			return s.Of(s.Grow(1), s.FontSize(t.Typography.Body), s.FontWeight(s.Medium))
+		}))
+		m.summary()
+		if !m.Flat {
+			arrow()
+		}
+	})
 }
 
-func renderPanelSummary(c *ui.Context, counts taskCounts, reduced, showSpinner bool, tok theme.Tokens) {
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(5).Children(func() {
-		switch {
-		case counts.running > 0:
-			if showSpinner {
-				spinner.Spinner(c, spinner.Options{
-					Size:         spinner.XSmall,
-					Color:        tok.Status.Info.Mark,
-					ReduceMotion: reduced,
-				}).AccessHidden(true)
+func (m *monitor) summary() {
+	r := ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(45)), s.Align(s.Center), s.Gap(5))
+	if m.Flat {
+		r.Style(s.MaxWidth(s.Percent(35)), s.NoShrink(true))
+	}
+	r.Children(func() {
+		ui.DynamicOn(func() TaskStatus { status, _ := m.counts.Get().badge(); return status }, func(status TaskStatus) {
+			switch status {
+			case TaskRunning:
+				if m.Flat {
+					m.spinner()
+				}
+			case TaskFailed:
+				statusDot(func(t *theme.Tokens) s.Color { return t.Status.Danger.Mark })
+			case TaskWaiting:
+				statusDot(func(t *theme.Tokens) s.Color { return t.Status.Warning.Mark })
 			}
-			label := fmt.Sprint(counts.running)
-			if counts.running < counts.total {
-				label = fmt.Sprintf("%d/%d", counts.running, counts.total)
+		})
+		ui.Text(func() string {
+			n := m.counts.Get()
+			if n.running > 0 && n.running < n.total {
+				return fmt.Sprintf("%d/%d", n.running, n.total)
 			}
-			ui.Text(c, label).FontSize(tok.Typography.Caption).FontWeight(500).
-				FontFeatures("tnum").TextColor(tok.Text.Primary).SingleLine()
-		case counts.failed > 0:
-			statusDot(c, tok.Status.Danger.Mark)
-			ui.Text(c, fmt.Sprint(counts.total)).FontSize(tok.Typography.Caption).
-				FontFeatures("tnum").TextColor(tok.Status.Danger.Text).SingleLine()
-		case counts.waiting > 0:
-			statusDot(c, tok.Status.Warning.Mark)
-			ui.Text(c, fmt.Sprint(counts.total)).FontSize(tok.Typography.Caption).
-				FontFeatures("tnum").TextColor(tok.Status.Warning.Text).SingleLine()
-		default:
-			ui.Text(c, fmt.Sprint(counts.total)).FontSize(tok.Typography.Caption).
-				FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
-		}
+			return fmt.Sprint(n.total)
+		}).Style(s.FontFeatures("tnum"), s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
+			n := m.counts.Get()
+			ink := t.Text.Muted
+			if n.running > 0 {
+				return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Primary), s.FontWeight(s.Medium))
+			}
+			if n.failed > 0 {
+				ink = t.Status.Danger.Text
+			} else if n.waiting > 0 {
+				ink = t.Status.Warning.Text
+			}
+			return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(ink))
+		}))
 	})
 }

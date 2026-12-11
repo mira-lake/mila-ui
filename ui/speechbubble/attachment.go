@@ -5,7 +5,9 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -25,96 +27,169 @@ type AttachmentOptions struct {
 	Disabled       bool
 	Unavailable    bool
 	ReduceMotion   bool
+	// Func fields override their static values. ImageFunc supplies the
+	// current thumbnail. The host owns decoding and source lifetime.
+	NameFunc     func() string
+	MetadataFunc func() string
+	IconTintFunc func() theme.Tint
+	ImageFunc    func() ui.ImageSource
+	// OnOpenFunc can revoke or replace the opener without replacing the card.
+	OnOpenFunc       func() func()
+	DisabledFunc     func() bool
+	UnavailableFunc  func() bool
+	ReduceMotionFunc func() bool
 }
 
-// Attachment renders a compact attachment with a 40-DIP preview, filename and
-// supporting metadata. Place it inside Bubble.Attachments and key each occurrence
-// before calling. The card fills its parent width, truncates long filenames
-// visually while retaining their accessible name, and has no remove control.
-// Bind its returned build-scoped element to a host Handle when focus return or
-// an image viewer needs an activation origin. Loading, retries and file I/O
-// remain host-owned; they may update Metadata and OnOpen without changing keys.
-func Attachment(c *ui.Context, o AttachmentOptions) ui.Element {
-	tok := theme.TokensOf(c)
+func attachmentGlyph(name string, tok *theme.Tokens) (*ui.SVG, theme.Tone, string) {
+	glyph, tone, format := icons.File(), tok.Accent.Amber, ""
+	switch strings.ToLower(path.Ext(name)) {
+	case ".pdf":
+		glyph, tone, format = icons.FileText(), tok.Accent.Rose, "PDF"
+	case ".doc", ".docx", ".txt", ".md", ".rtf", ".odt":
+		glyph, tone = icons.FileText(), tok.Accent.Blue
+	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".heic":
+		glyph, tone = icons.FileImage(), tok.Accent.Purple
+	case ".json", ".csv", ".xls", ".xlsx":
+		glyph, tone = icons.FileCode(), tok.Accent.Green
+	case ".zip", ".tar", ".gz", ".7z":
+		glyph = icons.FileArchive()
+	}
+	return glyph, tone, format
+}
+
+// Attachment renders a sent file with a 40-DIP preview. Use the returned
+// element as the focus-return target. Give each occurrence its own ui.For
+// key. Loading, retries and opening the original remain host actions.
+func Attachment(o AttachmentOptions) ui.Element {
+	name := ui.NewMemo(func() string { return value(o.Name, o.NameFunc) })
+	meta := ui.NewMemo(func() string { return value(o.Metadata, o.MetadataFunc) })
+	open := func() func() { return value(o.OnOpen, o.OnOpenFunc) }
+	disabled := func() bool { return value(o.Disabled, o.DisabledFunc) || open() == nil }
+	reduced := motion.Reduced(func() bool { return value(o.ReduceMotion, o.ReduceMotionFunc) })
 	var card ui.Element
-	if o.OnOpen != nil {
-		card = ui.ButtonBase(c).Disabled(o.Disabled).DimDisabled(false).OnClick(o.OnOpen)
-	} else {
-		card = ui.Row(c).Role(ui.RoleGroup)
+	content := func() {
+		image := ui.NewMemoFunc(func() ui.ImageSource { return value(o.Image, o.ImageFunc) }, nil)
+		ui.Show(func() bool { return image.Get() != nil }, func() {
+			ui.Image(image.Get).Fit(ui.Cover).Style(s.Size(40), s.NoShrink(true), theme.Style(func(t *theme.Tokens) s.Attr { return s.Radius(t.Radius.Control) })).AccessHidden(true)
+		}, func() {
+			tok := theme.TokensOf()
+			ui.Column().Style(s.Size(40), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(2), theme.Style(func(t *theme.Tokens) s.Attr {
+				_, tone, _ := attachmentGlyph(name.Get(), t)
+				tone = t.TintTone(tone, value(o.IconTint, o.IconTintFunc))
+				return s.Of(s.Radius(t.Radius.Control), s.Background(tone.Surface), s.TextColor(tone.Text), s.Disabled(s.Background(t.Disabled.Surface), s.TextColor(t.Disabled.Icon)))
+			})).AccessHidden(true).Children(func() {
+				ui.Icon(func() *ui.SVG { g, _, _ := attachmentGlyph(name.Get(), tok.Get()); return g }).Style(s.Size(16))
+				format := func() string { _, _, f := attachmentGlyph(name.Get(), tok.Get()); return f }
+				ui.Text(format).Hidden(func() bool { return format() == "" }).Style(s.FontSize(8), s.FontWeight(s.Semibold), s.LineHeight(1))
+			})
+		})
+		ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Text(name.Get).Style(s.Width(s.Fill), s.MinWidth(0), s.SingleLine(true), s.FontWeight(s.Medium), s.LineHeight(1.4), theme.Style(func(t *theme.Tokens) s.Attr {
+				return s.Of(s.FontSize(t.Typography.Body), s.TextColor(t.Text.Primary), s.Disabled(s.TextColor(t.Disabled.Text)))
+			}))
+			ui.Text(meta.Get).Hidden(func() bool { return meta.Get() == "" }).Style(s.Width(s.Fill), s.MinWidth(0), s.SingleLine(true), s.LineHeight(1.5), theme.Style(func(t *theme.Tokens) s.Attr {
+				ink := t.Text.Muted
+				if value(o.Unavailable, o.UnavailableFunc) {
+					ink = t.Status.Danger.Text
+				}
+				return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(ink), s.Disabled(s.TextColor(t.Disabled.Text)))
+			}))
+		})
 	}
-	card.FillWidth().MinWidth(0).Height(66).Shrink(0).Padding(12).
-		Gap(12).AlignItems(ui.Center).Radius(tok.Radius.Card).Label(o.Name).Description(o.Metadata)
-	bg, border := tok.Surface.Subtle, tok.Border.Subtle
-	if o.OnOpen != nil {
-		tok.ConfigureFocusRing(card, false)
-		if o.Disabled {
-			bg, border = tok.Disabled.Surface, tok.Disabled.Border
-		} else {
-			card.Cursor(ui.CursorPointer)
-			border = tok.Border.Control
-			switch {
-			case card.Pressed():
-				bg, border = tok.Action.SecondaryPressed, tok.Action.SecondaryBorderPressed
-			case card.Hovered():
-				bg, border = tok.Action.SecondaryHover, tok.Action.SecondaryBorderHover
+	if o.OnOpen != nil || o.OnOpenFunc != nil {
+		build := func() {
+			card = button.Button(name.Get, button.Options{Style: button.Style{Variant: button.Quiet, ReduceMotionFunc: reduced.Get}, Content: content})
+			if o.OnOpenFunc != nil {
+				ui.Watch(func() bool { return open() != nil }, func(interactive, _ bool) {
+					if interactive {
+						card.Role(ui.RoleButton)
+					} else {
+						card.Role(ui.RoleGroup)
+					}
+				})
 			}
-		}
-	}
-	if tok.Traits.FlatRestingSurfaces {
-		bg = tok.Surface.Base
-	}
-	card.Background(bg).Border(1, border)
-	if tok.Mode == theme.AppearanceLight {
-		tok.Shadow.Subtle.Apply(card)
-	}
-	if !motion.Reduced(c, o.ReduceMotion) {
-		card.Transition(ui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
-	}
-	return card.Children(func() {
-		if o.Image != nil {
-			ui.Image(c, o.Image).Size(40, 40).Shrink(0).Fit(ui.Cover).Radius(tok.Radius.Control).AccessHidden(true)
-		} else {
-			glyph, tone, format := icons.File(), tok.Accent.Amber, ""
-			switch strings.ToLower(path.Ext(o.Name)) {
-			case ".pdf":
-				glyph, tone, format = icons.FileText(), tok.Accent.Rose, "PDF"
-			case ".doc", ".docx", ".txt", ".md", ".rtf", ".odt":
-				glyph, tone = icons.FileText(), tok.Accent.Blue
-			case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".heic":
-				glyph, tone = icons.FileImage(), tok.Accent.Purple
-			case ".json", ".csv", ".xls", ".xlsx":
-				glyph, tone = icons.FileCode(), tok.Accent.Green
-			case ".zip", ".tar", ".gz", ".7z":
-				glyph = icons.FileArchive()
-			}
-			tone = tok.TintTone(tone, o.IconTint)
-			ink := tone.Text
-			if o.Disabled || card.IsDisabled() {
-				tone.Surface = tok.Disabled.Surface
-				ink = tok.Disabled.Icon
-			}
-			ui.Column(c).Size(40, 40).Shrink(0).Radius(tok.Radius.Control).Center().Gap(2).
-				Background(tone.Surface).TextColor(ink).AccessHidden(true).Children(func() {
-				ui.Icon(c, glyph).Size(16, 16)
-				if format != "" {
-					ui.Text(c, format).FontSize(8).FontWeight(600).LineHeight(1)
+			bindClick(card, func() bool { return !ui.Untrack(disabled) }, func() {
+				if fn := open(); fn != nil {
+					fn()
 				}
 			})
 		}
-		ui.Column(c).Width(0).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			nameInk, metadataInk := tok.Text.Primary, tok.Text.Muted
-			if o.Unavailable {
-				metadataInk = tok.Status.Danger.Text
+		if o.Disabled || o.DisabledFunc != nil || o.OnOpenFunc != nil {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).Disabled(disabled).DimDisabled(false).Children(build)
+		} else {
+			build()
+		}
+	} else {
+		card = ui.Row().Role(ui.RoleGroup).Label(name.Get).Children(content)
+	}
+	tr := ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 140 * time.Millisecond}})
+	return card.Description(meta.Get).DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(66), s.NoShrink(true), s.Padding(12), s.Gap(12), s.Align(s.Center), s.BorderWidth(1), theme.Style(func(t *theme.Tokens) s.Attr {
+		bg, edge := t.Surface.Subtle, t.Border.Subtle
+		var shadow, states, transition s.Attr
+		if !reduced.Get() {
+			transition = tr
+		}
+		if t.Mode == theme.AppearanceLight {
+			shadow = t.Shadow.Subtle.Attr()
+		}
+		if open() != nil {
+			edge = t.Border.Control
+			hover, pressed, off := t.Action.SecondaryHover, t.Action.SecondaryPressed, t.Disabled.Surface
+			if t.Traits.FlatRestingSurfaces {
+				hover, pressed, off = t.Surface.Base, t.Surface.Base, t.Surface.Base
 			}
-			if card.IsDisabled() {
-				nameInk, metadataInk = tok.Disabled.Text, tok.Disabled.Text
+			states = s.Of(s.Hover(s.Background(hover), s.BorderColor(t.Action.SecondaryBorderHover)), s.Pressed(s.Background(pressed), s.BorderColor(t.Action.SecondaryBorderPressed)), s.Disabled(s.Background(off), s.BorderColor(t.Disabled.Border)))
+		}
+		if t.Traits.FlatRestingSurfaces {
+			bg = t.Surface.Base
+		}
+		return s.Of(s.Radius(t.Radius.Card), s.Background(bg), s.BorderColor(edge), shadow, states, transition)
+	}))
+}
+
+// bindClick rejects a release captured by a different button or delivered
+// after focus loss. Keyboard and accessibility activation need no press.
+func bindClick(el ui.Element, available func() bool, run func()) {
+	c := ui.Current()
+	hidden := c.WindowHidden()
+	var probe ui.Element
+	el.Children(func() {
+		probe = ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(1), s.Disabled(s.Skew(45, 45))).AccessHidden(true).IgnoreInput(true)
+	})
+	enabled := func() bool {
+		if !probe.Valid() || hidden.Peek() || !available() {
+			return false
+		}
+		_, _, ok := probe.WindowToLocal(0, 0)
+		return ok
+	}
+	var down, blocked bool
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			down = ev.Button == 0 && enabled()
+			blocked = false
+		case ui.PointerCancel:
+			down = false
+		case ui.PointerRelease:
+			if ev.Button == 0 {
+				blocked = !down || !enabled()
+				down = false
+				if blocked {
+					c.Post(func() { blocked = false })
+				}
 			}
-			ui.Text(c, o.Name).FillWidth().MinWidth(0).SingleLine().FontSize(tok.Typography.Body).
-				FontWeight(500).LineHeight(1.4).TextColor(nameInk)
-			if o.Metadata != "" {
-				ui.Text(c, o.Metadata).FillWidth().MinWidth(0).SingleLine().
-					FontSize(tok.Typography.Caption).LineHeight(1.5).TextColor(metadataInk)
-			}
-		})
+		}
+	})
+	el.OnFocus(func(in bool) {
+		if !in {
+			down = false
+		}
+	})
+	el.OnKey(func(ui.KeyEvent) bool { blocked = false; return false })
+	el.OnClick(func() {
+		if !blocked && enabled() {
+			run()
+		}
 	})
 }

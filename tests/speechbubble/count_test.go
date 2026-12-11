@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 )
 
@@ -16,19 +17,21 @@ func TestBubbleAttachmentCountFollowsDisclosureAndHostUpdates(t *testing.T) {
 		{"en", "Show all", "4 attachments", "1 attachment"},
 	} {
 		t.Run(locale.language, func(t *testing.T) {
-			count := 4
-			expanded := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				speechbubble.Bubble(c, speechbubble.Options{
-					Text: strings.Repeat("Message line.\n", 10), Expanded: &expanded,
-					AttachmentCount: count, Attachments: func() {
-						for i := range count {
-							c.Key(i)
-							speechbubble.Attachment(c, speechbubble.AttachmentOptions{Name: "notes.pdf"})
-						}
+			count := ui.NewSignal(4)
+			expanded := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				speechbubble.Bubble(speechbubble.Options{
+					Text: strings.Repeat("Message line.\n", 10), Expanded: expanded,
+					AttachmentCountFunc: count.Get, Attachments: func() {
+						ui.DynamicOn(count.Get, func(n int) {
+							for range n {
+
+								speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "notes.pdf"})
+							}
+						})
 					},
 				})
-			}, 260, 1000)
+			}, testkit.WithSize(260, 1000))
 			tt.SetLocale(locale.language)
 			tt.Advance(time.Second)
 			toggle, ok := tt.Find(locale.more)
@@ -44,17 +47,17 @@ func TestBubbleAttachmentCountFollowsDisclosureAndHostUpdates(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Advance(time.Second)
-			if !expanded || !tt.HasText(locale.four) || tt.FramePending() {
+			if !expanded.Peek() || !tt.HasText(locale.four) || tt.FrameRequested() {
 				t.Fatal("opening lost the count or failed to settle")
 			}
-			count = 1
+			count.Set(1)
 			tt.Frame()
 			tt.Advance(time.Second)
 			if !tt.HasText(locale.one) || tt.HasText(locale.four) {
 				t.Fatal("attachment count or plural did not follow the host")
 			}
 			for _, empty := range []int{0, -1} {
-				count = empty
+				count.Set(empty)
 				tt.Frame()
 				tt.Advance(time.Second)
 				if tt.HasText(locale.one) || tt.HasText(locale.four) {

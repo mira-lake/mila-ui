@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,25 +17,24 @@ func TestCompleteMessagePreviewFadesIntoItsOpaqueSurface(t *testing.T) {
 		for _, unframed := range []bool{false, true} {
 			t.Run(fmt.Sprintf("dark=%v/unframed=%v", dark, unframed), func(t *testing.T) {
 				palette := theme.Theme(dark)
-				red := ui.RGB(245, 30, 20)
-				var content ui.Handle
-				var bounds ui.Rect
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(palette)
-					ui.Column(c).Fill().Background(palette.Background).Children(func() {
-						speechbubble.Bubble(c, speechbubble.Options{MaxWidth: 240, Unframed: unframed, Content: func() {
-							ui.Box(c).Size(200, 350).Background(red).Bind(&content)
+				red := s.RGB(245, 30, 20)
+				var content ui.Element
+
+				tt := testkit.New(t, func() {
+					ui.Current().SetTheme(palette)
+					ui.Column().Style(s.Size(s.Fill), s.Background(palette.Background)).Children(func() {
+						speechbubble.Bubble(speechbubble.Options{MaxWidth: 240, Unframed: unframed, Content: func() {
+							ui.Box().Style(s.Size(200, 350), s.Background(red)).Ref(&content)
 						}})
 					})
-					bounds = content.Bounds(c)
-				}, 320, 500)
+				}, testkit.WithSize(320, 500))
 				tt.SetLocale("en")
 				tt.Advance(time.Second)
 				toggle, ok := tt.Find("Read more")
-				if !ok || bounds.W <= 0 {
+				if !ok || content.Bounds().W <= 0 {
 					t.Fatal("missing folded message")
 				}
-				x, y := int(bounds.X+bounds.W/2), int(toggle.Y-6)
+				x, y := int(content.Bounds().X+content.Bounds().W/2), int(toggle.Y-6)
 				pixel := tt.Image().RGBAAt(x, y)
 				surface := palette.Surface
 				if unframed {

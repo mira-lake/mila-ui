@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -43,11 +45,10 @@ func TestSpeechBubbleInlineTagAdversarialKeysDoNotCollide(t *testing.T) {
 	}
 
 	var clicked []string
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			c.Key("msg-1")
-			speechbubble.Bubble(c, speechbubble.Options{
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
 				Text:       text,
 				InlineTags: tags,
 				OnInlineTagClick: func(tag speechbubble.InlineTag) {
@@ -55,7 +56,7 @@ func TestSpeechBubbleInlineTagAdversarialKeysDoNotCollide(t *testing.T) {
 				},
 			})
 		})
-	}, 640, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(640, 200), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -72,7 +73,7 @@ func TestSpeechBubbleInlineTagAdversarialKeysDoNotCollide(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing inline tag button %q", want.label)
 		}
-		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	}
 	if len(clicked) != 4 || clicked[0] != "editor" || clicked[1] != dirtyID || clicked[2] != hashLookalike || clicked[3] != longID {
 		t.Fatalf("clicked IDs = %#v, want exact distinct IDs", clicked)
