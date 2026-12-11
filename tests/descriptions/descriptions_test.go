@@ -2,26 +2,34 @@ package descriptions_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/descriptions"
-	"github.com/mira-lake/mila-ui/ui/theme"
+	"image/color"
 	"math"
 	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestDescriptionsResponsivePairsAndFullWidth(t *testing.T) {
-	for _, width := range []int{280, 760} {
+	for _, width := range []float32{280, 760} {
 		modelValue := "Sol with a long caller-formatted model description that wraps across lines"
-		items := []descriptions.DescriptionItem{{ID: "a", Label: "Model", Value: modelValue}, {ID: "b", Label: "Region", Value: "US West"}, {ID: "c", Label: "Note", Value: "Full row", FullWidth: true}}
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				descriptions.Descriptions(c, descriptions.Options{Items: items, MinColumnWidth: 240})
+		items := []descriptions.DescriptionItem{
+			{ID: "a", Label: "Model", Value: modelValue},
+			{ID: "b", Label: "Region", Value: "US West"},
+			{ID: "c", Label: "Note", Value: "Full row", FullWidth: true},
+		}
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				descriptions.Descriptions(descriptions.Options{Items: items, MinColumnWidth: 240})
 			})
-		}, width, 600)
-		model, _ := tt.Find("Model")
-		region, _ := tt.Find("Region")
-		note, _ := tt.Find("Note")
+		}, testkit.WithSize(width, 600), testkit.WithMode(theme.AppearanceLight))
+
+		model := h.MustFind("Model")
+		region := h.MustFind("Region")
+		note := h.MustFind("Note")
 		if width == 280 && region.Y <= model.Y {
 			t.Fatal("narrow container did not wrap whole field pairs")
 		}
@@ -32,57 +40,58 @@ func TestDescriptionsResponsivePairsAndFullWidth(t *testing.T) {
 			t.Fatalf("full-width field did not start its own row: %v %v %v", model, region, note)
 		}
 		for _, text := range []string{modelValue, "US West", "Full row"} {
-			r, found := tt.Find(text)
-			if !found || r.X < 16 || r.X+r.W > float32(width-16)+1 {
-				t.Fatalf("%q escaped %d DIPs: %v", text, width, r)
+			r, found := h.Find(text)
+			if !found || r.X < 16 || r.X+r.W > width-16+1 {
+				t.Fatalf("%q escaped %.0f DIPs: %v", text, width, r)
 			}
 		}
 	}
 }
 
 func TestDescriptionsExactUpdatesAndNativeContentIdentity(t *testing.T) {
-	value := "85.7142857143 %"
+	valueSig := ui.NewSignal("85.7142857143 %")
 	clicks := 0
-	var rich ui.Handle
-	items := func(c *ui.Context) []descriptions.DescriptionItem {
-		return []descriptions.DescriptionItem{
-			{ID: "rate", Label: "Rate", Value: value},
-			{ID: "zero", Label: "Zero", Value: "0 Token"},
-			{ID: "unknown", Label: "Cost", Value: "Unknown"},
-			{ID: "empty", Label: "Empty", Value: ""},
-			{ID: "rich", Label: "Native slot", Content: func() { ui.Button(c, "Native action").Bind(&rich).OnClick(func() { clicks++ }) }},
-		}
-	}
-	var focused bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			descriptions.Descriptions(c, descriptions.Options{Label: "Readings", Compact: true, ValueEnd: true, Items: items(c)})
+	var rich ui.Element
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			descriptions.Descriptions(descriptions.Options{
+				Label:    "Readings",
+				Compact:  true,
+				ValueEnd: true,
+				Items: []descriptions.DescriptionItem{
+					{ID: "rate", Label: "Rate", ValueReader: valueSig},
+					{ID: "zero", Label: "Zero", Value: "0 Token"},
+					{ID: "unknown", Label: "Cost", Value: "Unknown"},
+					{ID: "empty", Label: "Empty", Value: ""},
+					{ID: "rich", Label: "Native slot", Content: func() {
+						ui.Button("Native action").Ref(&rich).OnClick(func() { clicks++ })
+					}},
+				},
+			})
 		})
-		focused = rich.Focused(c)
-	}, 320, 600)
-	for _, text := range []string{value, "0 Token", "Unknown", "Empty"} {
-		if !tt.HasText(text) {
+	}, testkit.WithSize(320, 600), testkit.WithMode(theme.AppearanceDark))
+
+	for _, text := range []string{valueSig.Peek(), "0 Token", "Unknown", "Empty"} {
+		if !h.HasText(text) {
 			t.Fatalf("lost %q", text)
 		}
 	}
-	word, _ := tt.Find("Unknown")
-	for range 3 {
-		tt.ClickAt(word.X+8, word.Y+word.H/2)
+	word := h.MustFind("Unknown")
+	pt := ui.Point{X: word.X + 8, Y: word.Y + word.H/2}
+	h.PressButton(pt, 0, 3)
+	h.ReleaseButton(pt, 0)
+	h.Key(ui.Cmd, ui.KeyC)
+	if h.Clipboard() != "Unknown" {
+		t.Fatalf("native text copy failed: %q", h.Clipboard())
 	}
-	tt.Key(ui.Cmd, ui.KeyC)
-	if tt.Clipboard() != "Unknown" {
-		t.Fatalf("native text copy failed: %q", tt.Clipboard())
-	}
-	if err := tt.Click("Native action"); err != nil {
-		t.Fatal(err)
-	}
-	value = "99.0000000001 %"
-	tt.Frame()
-	if !focused || !tt.HasText(value) || clicks != 1 {
+	h.MustClick("Native action")
+	valueSig.Set("99.0000000001 %")
+	h.Frame()
+	if !h.Focused("Native action") || !ui.Untrack(rich.Focused) || !h.HasText(valueSig.Peek()) || clicks != 1 {
 		t.Fatal("refresh lost current data or native content focus")
 	}
-	if n, ok := tt.AccessByRole(ui.RoleList, "Readings"); !ok || n.Bounds.W <= 0 {
+	if n := h.MustAccessByRole(ui.RoleList, "Readings"); n.Bounds.W <= 0 {
 		t.Fatal("missing native list semantics")
 	}
 }
@@ -92,16 +101,23 @@ func TestDescriptionsLongContentAndVerticalOrder(t *testing.T) {
 		for _, bordered := range []bool{false, true} {
 			t.Run(fmt.Sprintf("vertical=%v/bordered=%v", vertical, bordered), func(t *testing.T) {
 				path := "/workspace/project/a-very-long-unbroken-component-name/description-list"
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(false))
-					ui.Column(c).Fill().Padding(12).Children(func() {
-						descriptions.Descriptions(c, descriptions.Options{Vertical: vertical, Bordered: bordered, Items: []descriptions.DescriptionItem{{ID: "path", Label: "Workspace", Value: path, Detail: "Caller-provided location"}, {ID: "next", Label: "Next", Value: "Ready"}}})
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+						descriptions.Descriptions(descriptions.Options{
+							Vertical: vertical,
+							Bordered: bordered,
+							Items: []descriptions.DescriptionItem{
+								{ID: "path", Label: "Workspace", Value: path, Detail: "Caller-provided location"},
+								{ID: "next", Label: "Next", Value: "Ready"},
+							},
+						})
 					})
-				}, 280, 700)
-				labelText, _ := tt.AccessByRole(ui.RoleText, "Workspace")
+				}, testkit.WithSize(280, 700), testkit.WithMode(theme.AppearanceLight))
+
+				labelText := h.MustAccessByRole(ui.RoleText, "Workspace")
 				label := labelText.Bounds
-				value, ok := tt.Find(path)
-				next, _ := tt.Find("Next")
+				value, ok := h.Find(path)
+				next := h.MustFind("Next")
 				if !ok || value.H < 35 || value.X+value.W > 269 || next.Y < value.Y+value.H {
 					t.Fatalf("long content overlapped or escaped: %v %v", value, next)
 				}
@@ -114,4 +130,67 @@ func TestDescriptionsLongContentAndVerticalOrder(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestDescriptionsLiveThemeModeAndHighContrastSwitch(t *testing.T) {
+	var root ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			root = descriptions.Descriptions(descriptions.Options{
+				Label:      "Specs",
+				Bordered:   true,
+				LabelWidth: 110,
+				Items: []descriptions.DescriptionItem{
+					{ID: "model", Label: "Model", Value: "Sol"},
+					{ID: "region", Label: "Region", Value: "US West"},
+				},
+			})
+		})
+	}, testkit.WithSize(480, 200), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+
+	checkBorderAndDivider := func(opts theme.AppearanceOptions, expectOLEDColumnDivider bool) {
+		t.Helper()
+		h.SetAppearanceOptions(opts)
+		tok := theme.ResolveOptions(opts, false)
+		img := h.Image()
+		rb := root.Bounds()
+
+		midX := int(rb.X + rb.W/2)
+		topY := int(rb.Y)
+		wantEdge := tok.PanelBorder()
+		if tok.Traits.StrokeElevation {
+			wantEdge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
+		}
+		wantEdge = wantEdge.Over(tok.Surface.Base)
+		wantEdgeRGBA := color.RGBA{R: wantEdge.R, G: wantEdge.G, B: wantEdge.B, A: 255}
+		if got := img.RGBAAt(midX, topY); got != wantEdgeRGBA {
+			t.Fatalf("%+v: top border at (%d,%d) = %v, want %v", opts, midX, topY, got, wantEdgeRGBA)
+		}
+
+		labelRect := h.MustFind("Model")
+		valueRect := h.MustFind("Sol")
+		wantDiv := tok.Border.Subtle
+		if opts.HighContrast {
+			wantDiv = tok.Border.Base
+		}
+		wantDiv = wantDiv.Over(tok.Surface.Canvas)
+		wantDivRGBA := color.RGBA{R: wantDiv.R, G: wantDiv.G, B: wantDiv.B, A: 255}
+		midY := int(valueRect.Y + valueRect.H/2)
+		foundDivider := false
+		for x := int(labelRect.X + 90); x < int(valueRect.X); x++ {
+			if img.RGBAAt(x, midY) == wantDivRGBA {
+				foundDivider = true
+				break
+			}
+		}
+		if foundDivider != expectOLEDColumnDivider {
+			t.Fatalf("%+v: vertical OLED divider present=%v, want %v", opts, foundDivider, expectOLEDColumnDivider)
+		}
+	}
+
+	checkBorderAndDivider(theme.AppearanceOptions{Mode: theme.AppearanceLight}, false)
+	checkBorderAndDivider(theme.AppearanceOptions{Mode: theme.AppearanceDark}, false)
+	checkBorderAndDivider(theme.AppearanceOptions{Mode: theme.AppearanceBlack}, true)
+	checkBorderAndDivider(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: true}, true)
+	checkBorderAndDivider(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true}, false)
 }

@@ -6,7 +6,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func assertExactRuneRanges(t *testing.T, before, after string, segs []textdiff.Segment) {
@@ -142,19 +144,16 @@ func TestWhitespaceDiffRendersVisibleSymbols(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			textdiff.View(c, cmp, textdiff.Options{})
-		}, 400, 120)
-		if _, ok := tt.AccessByRole(ui.RoleDeletion, "·"); !ok {
-			t.Fatal("deleted space did not render visible · marker")
-		}
-		if _, ok := tt.AccessByRole(ui.RoleInsertion, "⏎\n"); !ok {
-			t.Fatal("inserted newline did not render visible ⏎ marker with line break")
-		}
-		if _, bad := tt.AccessByRole(ui.RoleDeletion, "Second"); bad {
+		h := testkit.New(t, func() {
+			textdiff.View(cmp, textdiff.Options{})
+		}, testkit.WithSize(400, 120), testkit.WithMode(theme.AppearanceLight))
+
+		h.MustAccessByRole(ui.RoleDeletion, "·")
+		h.MustAccessByRole(ui.RoleInsertion, "⏎\n")
+		if _, bad := h.AccessByRole(ui.RoleDeletion, "Second"); bad {
 			t.Fatal("unchanged word Second was marked deleted")
 		}
-		if _, bad := tt.AccessByRole(ui.RoleDeletion, "line"); bad {
+		if _, bad := h.AccessByRole(ui.RoleDeletion, "line"); bad {
 			t.Fatal("unchanged word line was marked deleted")
 		}
 	})
@@ -164,15 +163,12 @@ func TestWhitespaceDiffRendersVisibleSymbols(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			textdiff.View(c, cmp, textdiff.Options{})
-		}, 400, 120)
-		if _, ok := tt.AccessByRole(ui.RoleDeletion, "→"); !ok {
-			t.Fatal("deleted tab did not render visible → marker")
-		}
-		if _, ok := tt.AccessByRole(ui.RoleInsertion, "·"); !ok {
-			t.Fatal("inserted space did not render visible · marker")
-		}
+		h := testkit.New(t, func() {
+			textdiff.View(cmp, textdiff.Options{})
+		}, testkit.WithSize(400, 120), testkit.WithMode(theme.AppearanceLight))
+
+		h.MustAccessByRole(ui.RoleDeletion, "→")
+		h.MustAccessByRole(ui.RoleInsertion, "·")
 	})
 
 	t.Run("source displays stay verbatim without markers", func(t *testing.T) {
@@ -189,10 +185,10 @@ func TestWhitespaceDiffRendersVisibleSymbols(t *testing.T) {
 			{textdiff.OriginalOnly, before},
 			{textdiff.ReplacementOnly, after},
 		} {
-			tt := ui.NewTester(func(c *ui.Context) {
-				textdiff.View(c, cmp, textdiff.Options{Display: tc.mode})
-			}, 400, 160)
-			if !tt.HasText(tc.want) || tt.HasText("·") || tt.HasText("⏎") || tt.HasText("→") {
+			h := testkit.New(t, func() {
+				textdiff.View(cmp, textdiff.Options{Display: tc.mode})
+			}, testkit.WithSize(400, 160), testkit.WithMode(theme.AppearanceLight))
+			if !h.HasText(tc.want) || h.HasText("·") || h.HasText("⏎") || h.HasText("→") {
 				t.Fatalf("display %v leaked visible whitespace markers", tc.mode)
 			}
 		}
@@ -204,28 +200,24 @@ func TestWhitespaceDiffRendersVisibleSymbols(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			textdiff.View(c, cmp, textdiff.Options{})
-		}, 400, 240)
-		ins, ok := tt.AccessByRole(ui.RoleInsertion, "⏎\n⏎\n⏎\n")
-		if !ok {
-			t.Fatalf("consecutive inserted newlines did not render with insertion role; segments=%+v", cmp.Segments())
-		}
+		h := testkit.New(t, func() {
+			textdiff.View(cmp, textdiff.Options{})
+		}, testkit.WithSize(400, 240), testkit.WithMode(theme.AppearanceLight))
+
+		ins := h.MustAccessByRole(ui.RoleInsertion, "⏎\n⏎\n⏎\n")
 		// 3 inserted lines at default 14 DIP × 1.7 line height = 71.4 DIP.
 		if ins.Bounds.H < 65 {
 			t.Fatalf("consecutive inserted newlines did not span 3 lines: bounds=%+v", ins.Bounds)
 		}
 		wantCombined := "top\n⏎\n⏎\n⏎\nbottom"
-		full, ok := tt.Find(wantCombined)
-		if !ok || full.H <= ins.Bounds.H {
+		full := h.MustFind(wantCombined)
+		if full.H <= ins.Bounds.H {
 			t.Fatalf("combined text bounds %+v did not wrap around inserted newlines %+v", full, ins.Bounds)
 		}
-		if err := tt.Click(wantCombined); err != nil {
-			t.Fatal(err)
-		}
-		tt.Key(ui.Ctrl, ui.KeyA)
-		tt.Key(ui.Ctrl, ui.KeyC)
-		if got := tt.Clipboard(); got != wantCombined {
+		h.MustClick(wantCombined)
+		h.Key(ui.Cmd, ui.KeyA)
+		h.Key(ui.Cmd, ui.KeyC)
+		if got := h.Clipboard(); got != wantCombined {
 			t.Fatalf("copied combined text = %q, want %q", got, wantCombined)
 		}
 	})

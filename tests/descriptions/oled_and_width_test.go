@@ -6,7 +6,9 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -19,26 +21,27 @@ func TestDescriptionsNonFiniteWidthOptionsFallback(t *testing.T) {
 	badVals := []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1)), -40}
 	for _, bordered := range []bool{false, true} {
 		for _, bad := range badVals {
-			var rootBounds ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					rootBounds = descriptions.Descriptions(c, descriptions.Options{
+			var root ui.Element
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					root = descriptions.Descriptions(descriptions.Options{
 						Items:          items,
 						Bordered:       bordered,
 						LabelWidth:     bad,
 						MinColumnWidth: bad,
-					}).Bounds()
+					})
 				})
-			}, 420, 300)
-			tt.Frame()
-			_ = tt.Image()
+			}, testkit.WithSize(420, 300), testkit.WithMode(theme.AppearanceLight))
+
+			h.Frame()
+			_ = h.Image()
+			rootBounds := root.Bounds()
 			if math.IsNaN(float64(rootBounds.W)) || math.IsInf(float64(rootBounds.W), 0) || rootBounds.W <= 0 ||
 				math.IsNaN(float64(rootBounds.H)) || math.IsInf(float64(rootBounds.H), 0) || rootBounds.H <= 0 {
 				t.Fatalf("bordered=%t bad=%v invalid root bounds %+v", bordered, bad, rootBounds)
 			}
 			for _, label := range []string{"Model", "Sol", "Region", "US West"} {
-				r, ok := tt.Find(label)
+				r, ok := h.Find(label)
 				if !ok || math.IsNaN(float64(r.W)) || math.IsInf(float64(r.W), 0) || r.W <= 0 {
 					t.Fatalf("bordered=%t bad=%v lost text %q: ok=%v rect=%+v", bordered, bad, label, ok, r)
 				}
@@ -57,25 +60,25 @@ func TestDescriptionsBorderedOLEDFrame(t *testing.T) {
 	for _, hc := range []bool{false, true} {
 		for _, minCol := range []float32{0, 200} {
 			t.Run(fmt.Sprintf("hc=%t/minCol=%.0f", hc, minCol), func(t *testing.T) {
-				app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: hc})
-				tok := app.Tokens()
+				tok := theme.Resolve(theme.AppearanceBlack, hc)
 				edge := tok.OLEDFrameBorder(theme.OLEDFrameRest)
-				host := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens().Surface.Base
+				host := theme.Resolve(theme.AppearanceDark, false).Surface.Base
 
-				var rootBounds ui.Rect
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
-					ui.Column(c).Fill().Background(host).Padding(24).Children(func() {
-						rootBounds = descriptions.Descriptions(c, descriptions.Options{
+				var root ui.Element
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(24)).Children(func() {
+						root = descriptions.Descriptions(descriptions.Options{
 							Label:          "Details",
 							Items:          items,
 							Bordered:       true,
 							MinColumnWidth: minCol,
-						}).Bounds()
+						})
 					})
-				}, 520, 320)
-				tt.Frame()
-				img := tt.Image()
+				}, testkit.WithSize(520, 320), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: hc}))
+
+				h.Frame()
+				img := h.Image()
+				rootBounds := root.Bounds()
 
 				midX := int(rootBounds.X + rootBounds.W/2)
 				topY := int(rootBounds.Y)

@@ -1,10 +1,12 @@
 package descriptions
 
 import (
+	"reflect"
 	"sort"
 	"strings"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/go-text/typesetting/segmenter"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -12,63 +14,190 @@ import (
 
 // PathValueOptions controls the density and font family of a read-only path
 // display. Compact matches compact Descriptions typography; Mono switches to
-// the active theme's monospace font stack.
+// the active theme's monospace font stack. Optional CompactReader and
+// MonoReader update those flags reactively in place without remounting.
 type PathValueOptions struct {
-	Compact bool
-	Mono    bool
+	Compact       bool
+	Mono          bool
+	CompactReader ui.Reader[bool]
+	MonoReader    ui.Reader[bool]
+}
+
+type pathDrawState struct {
+	text   string
+	font   string
+	locale string
+	size   float32
+	zoom   float32
+	color  s.Color
+	rtl    bool
 }
 
 type pathFit struct {
-	text, font, locale, shown   string
-	size, width, shownW, shownH float32
+	text, font, locale, shown string
+	size, zoom, width         float32
+	shownW, shownH            float32
+	paint                     func(p *ui.Painter, x, y float32, color s.Color)
+}
+
+func bindPathStringValue[V ui.StringValue](v V) (read func() string, static string, reactive bool) {
+	switch x := any(v).(type) {
+	case string:
+		return func() string { return x }, x, false
+	case func() string:
+		if x == nil {
+			return func() string { return "" }, "", false
+		}
+		return x, "", true
+	case ui.Reader[string]:
+		if isNilReader(x) {
+			return func() string { return "" }, "", false
+		}
+		return x.Get, "", true
+	default:
+		str := reflect.ValueOf(v).String()
+		return func() string { return str }, str, false
+	}
+}
+
+func pathTextAttr(font string, size float32) s.Attr {
+	if font != "" {
+		return s.Of(s.Font(font), s.FontSize(size))
+	}
+	return s.FontSize(size)
 }
 
 // PathValue displays a single-line path with middle ellipsis, preferring the
 // final segment and, at very narrow widths, its ending. It accepts either path
 // separator without interpreting or accessing a filesystem. Text starts at
-// the container's reading edge. The full original value is its accessible
-// name and tooltip. This display is not selectable;
-// compose an existing CopyButton with the original value for explicit copying.
-// Key each instance before construction and retain no returned element.
-func PathValue(c *ui.Context, value string, o PathValueOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	size := tok.Typography.Body
-	if o.Compact {
-		size = tok.Typography.Label
-	}
-	box := ui.Box(c).FillWidth().MinWidth(0).Height(size * 1.5).Clip().Role(ui.RoleText).Label(value).Tooltip(value)
-	fit := ui.Local(box, "path-fit", func() pathFit { return pathFit{width: -1} })
-	font, color := tok.Typography.UIFont, tok.Text.Primary
-	if o.Mono {
-		font = tok.Typography.MonoFont
-	}
-	locale, rtl := c.Locale(), c.Direction() == ui.RightToLeft
-	return box.Draw(func(p *ui.Painter, r ui.Rect) {
-		span := ui.Span{Font: font, Size: size, Color: color}
-		measure := func(text string) float32 {
-			span.Text = text
-			w, _ := p.MeasureText(0, span)
-			return w
+// the container's reading edge and follows theme.TokensOf(), locale, and
+// layout direction reactively. The full original value is its accessible name
+// and tooltip. This display is not selectable; compose a copy control with the
+// original value for explicit copying.
+func PathValue[V ui.StringValue](value V, o PathValueOptions) ui.Element {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	readValue, staticValue, reactiveValue := bindPathStringValue(value)
+	hasCompactReader := !isNilReader(o.CompactReader)
+	hasMonoReader := !isNilReader(o.MonoReader)
+
+	isCompact := func() bool {
+		if hasCompactReader {
+			return o.CompactReader.Get()
 		}
-		if fit.text != value || fit.font != font || fit.locale != locale || fit.size != size || fit.width != r.W {
-			display := strings.Map(func(r rune) rune {
-				switch r {
+		return o.Compact
+	}
+	isMono := func() bool {
+		if hasMonoReader {
+			return o.MonoReader.Get()
+		}
+		return o.Mono
+	}
+
+	box := ui.Box().
+		Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Height(func() s.Length {
+				tok := tokens.Get()
+				size := tok.Typography.Body
+				if isCompact() {
+					size = tok.Typography.Label
+				}
+				return s.Px(size * 1.5)
+			}),
+			s.Overflow(s.Clip),
+		).
+		Role(ui.RoleText)
+	if reactiveValue {
+		box.Label(readValue).Tooltip(readValue)
+	} else {
+		box.Label(staticValue).Tooltip(staticValue)
+	}
+
+	var state pathDrawState
+	var watchInit bool
+	ui.Watch(func() pathDrawState {
+		tok := tokens.Get()
+		size := tok.Typography.Body
+		if isCompact() {
+			size = tok.Typography.Label
+		}
+		font := tok.Typography.UIFont
+		if isMono() {
+			font = tok.Typography.MonoFont
+		}
+		dir := c.Direction()
+		if box.Valid() {
+			box.Children(func() {
+				dir = ui.Untrack(c.Direction)
+			})
+		}
+		return pathDrawState{
+			text:   readValue(),
+			font:   font,
+			locale: c.Locale(),
+			size:   size,
+			zoom:   c.Zoom(),
+			color:  tok.Text.Primary,
+			rtl:    dir == ui.RightToLeft,
+		}
+	}, func(next, _ pathDrawState) {
+		state = next
+		if watchInit && box.Valid() {
+			box.Repaint()
+		}
+		watchInit = true
+	})
+
+	fit := pathFit{width: -1}
+	ui.OnCleanup(func() {
+		fit = pathFit{width: -1}
+	})
+
+	return box.Draw(func(p *ui.Painter, r ui.Rect) {
+		if fit.text != state.text || fit.font != state.font || fit.locale != state.locale ||
+			fit.size != state.size || fit.zoom != state.zoom || fit.width != r.W {
+			textAttr := pathTextAttr(state.font, state.size)
+			measure := func(text string) float32 {
+				if text == "" {
+					return 0
+				}
+				return p.ShapeText(text, textAttr, 0).Width
+			}
+			display := strings.Map(func(ch rune) rune {
+				switch ch {
 				case '\t', '\n', '\v', '\f', '\r', '\u0085', '\u2028', '\u2029':
 					return ' '
 				}
-				return r
-			}, value)
-			*fit = pathFit{text: value, font: font, locale: locale, size: size, width: r.W, shown: fitPath(display, r.W, measure)}
-			span.Text = fit.shown
-			fit.shownW, fit.shownH = p.MeasureText(0, span)
+				return ch
+			}, state.text)
+			shown := fitPath(display, r.W, measure)
+			fit = pathFit{
+				text:   state.text,
+				font:   state.font,
+				locale: state.locale,
+				shown:  shown,
+				size:   state.size,
+				zoom:   state.zoom,
+				width:  r.W,
+			}
+			if shown != "" {
+				layout := p.ShapeText(shown, textAttr, 0)
+				fit.shownW, fit.shownH = layout.Width, layout.Height
+				fit.paint = func(p *ui.Painter, x, y float32, col s.Color) {
+					p.Text(layout, x, y, col)
+				}
+			}
 		}
-		span.Text = fit.shown
-		width, height := fit.shownW, fit.shownH
+		if fit.paint == nil {
+			return
+		}
 		x := r.X
-		if rtl {
-			x += r.W - width
+		if state.rtl {
+			x += r.W - fit.shownW
 		}
-		p.RichText(x, r.Y+(r.H-height)/2, 0, span)
+		fit.paint(p, x, r.Y+(r.H-fit.shownH)/2, state.color)
 	})
 }
 

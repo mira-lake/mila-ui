@@ -7,49 +7,62 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/link"
-	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func testFolderSVG(t *testing.T) *ui.SVG {
+	t.Helper()
+	svg, err := ui.ParseSVG([]byte(`<svg viewBox="0 0 16 16"><path fill="currentColor" d="M2 3h5l2 2h5v8H2z"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svg
+}
+
 func TestCompactIconsAndSingleLineRetainReadingEdges(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		for _, width := range []int{280, 720} {
+	folderIcon := testFolderSVG(t)
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+		for _, width := range []float32{280, 720} {
 			for _, vertical := range []bool{false, true} {
 				for _, bordered := range []bool{false, true} {
-					t.Run(fmt.Sprintf("dark=%v/width=%d/vertical=%v/bordered=%v", dark, width, vertical, bordered), func(t *testing.T) {
+					t.Run(fmt.Sprintf("%s/width=%.0f/vertical=%v/bordered=%v", mode, width, vertical, bordered), func(t *testing.T) {
 						long := "长中文元信息名称与 English metadata containing a very long value"
-						tt := ui.NewTester(func(c *ui.Context) {
-							c.SetTheme(theme.Theme(dark))
-							ui.Column(c).Fill().Padding(12).Children(func() {
-								descriptions.Descriptions(c, descriptions.Options{Compact: true, Vertical: vertical, Bordered: bordered, Items: []descriptions.DescriptionItem{
-									{ID: "icon", Label: "图标", Icon: icons.Folder(), Value: long, SingleLine: true},
-									{ID: "plain", Label: "无图", Value: "Available", SingleLine: true},
-									{ID: "wrap", Label: "正文", Value: long + long},
-								}})
+						h := testkit.New(t, func() {
+							ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+								descriptions.Descriptions(descriptions.Options{
+									Compact:  true,
+									Vertical: vertical,
+									Bordered: bordered,
+									Items: []descriptions.DescriptionItem{
+										{ID: "icon", Label: "图标", Icon: folderIcon, Value: long, SingleLine: true},
+										{ID: "plain", Label: "无图", Value: "Available", SingleLine: true},
+										{ID: "wrap", Label: "正文", Value: long + long},
+									},
+								})
 							})
-						}, width, 700)
-						icon, _ := tt.AccessByRole(ui.RoleText, "图标")
-						plain, _ := tt.AccessByRole(ui.RoleText, "无图")
+						}, testkit.WithSize(width, 700), testkit.WithMode(mode))
+
+						icon := h.MustAccessByRole(ui.RoleText, "图标")
+						plain := h.MustAccessByRole(ui.RoleText, "无图")
 						if math.Abs(float64(icon.Bounds.X-plain.Bounds.X)) > .5 {
 							t.Fatal("icon-free label lost shared text edge")
 						}
-						value, ok := tt.AccessByRole(ui.RoleText, long)
-						wrap, _ := tt.Find(long + long)
-						if !ok || value.Bounds.H > 21 || value.Bounds.X+value.Bounds.W > float32(width-11) || wrap.H <= value.Bounds.H {
+						value := h.MustAccessByRole(ui.RoleText, long)
+						wrap := h.MustFind(long + long)
+						if value.Bounds.H > 21 || value.Bounds.X+value.Bounds.W > width-11 || wrap.H <= value.Bounds.H {
 							t.Fatalf("single-line/wrapping contract: single=%v prose=%v", value.Bounds, wrap)
 						}
 						for range 3 {
-							tt.ClickAt(value.Bounds.X+5, value.Bounds.Y+value.Bounds.H/2)
+							h.ClickAt(ui.Point{X: value.Bounds.X + 5, Y: value.Bounds.Y + value.Bounds.H/2})
 						}
-						tt.Key(ui.Cmd, ui.KeyA)
-						tt.Key(ui.Cmd, ui.KeyC)
-						if tt.Clipboard() != long {
-							t.Fatalf("copied display instead of original: %q", tt.Clipboard())
+						h.Key(ui.Cmd, ui.KeyA)
+						h.Key(ui.Cmd, ui.KeyC)
+						if h.Clipboard() != long {
+							t.Fatalf("copied display instead of original: %q", h.Clipboard())
 						}
 					})
 				}
@@ -65,32 +78,36 @@ func TestPathValuePaintsTailAndKeepsOriginalName(t *testing.T) {
 		{`C:\collections\observations\reference-index.md`, `…\reference-index.md`},
 		{"/资料/季节观测/参考目录.md", "…/参考目录.md"},
 	}
-	for _, test := range cases {
-		path, tail := test.path, test.tail
-		for _, dark := range []bool{false, true} {
+	for _, tc := range cases {
+		path, tail := tc.path, tc.tail
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+			tok := theme.Resolve(mode, false)
 			var width float32
-			view := func(expected bool) func(*ui.Context) {
-				return func(c *ui.Context) {
-					c.SetTheme(theme.Theme(dark))
-					width, _ = c.MeasureText(0, ui.Span{Text: tail, Font: c.Theme().Font, Size: 13})
-					ui.Column(c).Fill().Children(func() {
+			view := func(expected bool) func() {
+				return func() {
+					c := ui.Current()
+					textAttr := s.FontSize(tok.Typography.Label)
+					if tok.Typography.UIFont != "" {
+						textAttr = s.Of(s.Font(tok.Typography.UIFont), textAttr)
+					}
+					width = c.ShapeText(tail, textAttr, 0).Width
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 						if !expected {
-							descriptions.PathValue(c, path, descriptions.PathValueOptions{Compact: true}).Width(width)
+							descriptions.PathValue(path, descriptions.PathValueOptions{Compact: true}).Style(s.Width(width))
 						} else {
-							font, color := c.Theme().Font, c.Theme().Text
-							ui.Box(c).Width(width).Height(19.5).Draw(func(p *ui.Painter, r ui.Rect) {
-								span := ui.Span{Text: tail, Font: font, Size: 13, Color: color}
-								_, h := p.MeasureText(0, span)
-								p.RichText(r.X, r.Y+(r.H-h)/2, 0, span)
+							col := tok.Text.Primary
+							ui.Box().Style(s.Width(width), s.Height(tok.Typography.Label*1.5), s.Overflow(s.Clip)).Draw(func(p *ui.Painter, r ui.Rect) {
+								layout := p.ShapeText(tail, textAttr, 0)
+								p.Text(layout, r.X, r.Y+(r.H-layout.Height)/2, col)
 							})
 						}
 					})
 				}
 			}
-			actual, expected := ui.NewTester(view(false), 240, 50), ui.NewTester(view(true), 240, 50)
-			if _, ok := actual.AccessByRole(ui.RoleText, path); !ok {
-				t.Fatal("path lost original accessible name")
-			}
+			actual := testkit.New(t, view(false), testkit.WithSize(240, 50), testkit.WithMode(mode))
+			expected := testkit.New(t, view(true), testkit.WithSize(240, 50), testkit.WithMode(mode))
+			actual.MustAccessByRole(ui.RoleText, path)
+
 			var a, b bytes.Buffer
 			if err := png.Encode(&a, actual.Image()); err != nil {
 				t.Fatal(err)
@@ -99,87 +116,269 @@ func TestPathValuePaintsTailAndKeepsOriginalName(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !bytes.Equal(a.Bytes(), b.Bytes()) {
-				t.Fatalf("ending not preserved at suffix-sized width: %q", path)
+				t.Fatalf("%s: ending not preserved at suffix-sized width: %q", mode, path)
 			}
 		}
 	}
 }
 
-func TestRichValuesKeepIndependentNativeActionsThroughRebuilds(t *testing.T) {
-	path, selected := "/collections/field-notes/reference-index.md", "a"
+func TestRichValuesKeepIndependentNativeActionsThroughReordersAndRemounts(t *testing.T) {
+	pathSig := ui.NewSignal("/collections/field-notes/reference-index.md")
+	selectedSig := ui.NewSignal("Alpha")
+	visibleSig := ui.NewSignal(true)
 	changes := 0
-	reverse, visible := false, true
-	var copyHandle ui.Handle
-	focused := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Width(300).Children(func() {
-			if visible {
-				items := []descriptions.DescriptionItem{
-					{ID: "link", Label: "Object", Content: func() { link.Link(c, "Northstar", "https://example.com/northstar", link.Options{}) }},
-					{ID: "path", Label: "Path", SingleLine: true, Content: func() {
-						ui.Row(c).MinWidth(0).FillWidth().Children(func() {
-							descriptions.PathValue(c, path, descriptions.PathValueOptions{Compact: true}).Grow(1)
-							button.CopyButton(c, "Copy original", path, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Bind(&copyHandle).Shrink(0)
-						})
-					}},
-					{ID: "select", Label: "Channel", SingleLine: true, Content: func() {
-						picker.Select(c, &selected, []picker.SelectOption{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, picker.SelectOptions{Variant: picker.SelectMinimal, Label: "Choose channel", OnChange: func() { changes++ }})
-					}},
-				}
-				if reverse {
-					// Move the focused path slot as well as its siblings.
-					items[0], items[1], items[2] = items[2], items[0], items[1]
-				}
-				descriptions.Descriptions(c, descriptions.Options{Label: "Metadata", Compact: true, Items: items})
-			}
-		})
-		focused = copyHandle.Focused(c)
-	}, 320, 400)
-	if err := tt.Click("Path"); err != nil {
-		t.Fatal(err)
+	var copyEl ui.Element
+
+	makeItems := func() []descriptions.DescriptionItem {
+		return []descriptions.DescriptionItem{
+			{ID: "link", Label: "Object", Content: func() {
+				ui.Link("Northstar", "https://example.com/northstar")
+			}},
+			{ID: "path", Label: "Path", SingleLine: true, Content: func() {
+				ui.Row().Style(s.MinWidth(0), s.Width(s.Fill), s.Gap(4)).Children(func() {
+					descriptions.PathValue(pathSig, descriptions.PathValueOptions{Compact: true}).Style(s.Grow(1))
+					ui.Button("Copy original").Key("copy").Ref(&copyEl).Style(s.NoShrink(true)).OnClick(func() {
+						ui.Current().WriteClipboard(pathSig.Peek())
+					})
+				})
+			}},
+			{ID: "select", Label: "Channel", SingleLine: true, Content: func() {
+				ui.Select(selectedSig, []string{"Alpha", "Beta"}).Label("Choose channel").OnChange(func() { changes++ })
+			}},
+		}
 	}
-	if tt.Clipboard() != "" || changes != 0 || len(tt.OpenedURLs()) != 0 {
+	baseItems := makeItems()
+	itemsSig := ui.NewSignalFunc(baseItems, nil)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300)).Children(func() {
+			ui.Show(visibleSig, func() {
+				descriptions.Descriptions(descriptions.Options{
+					Label:       "Metadata",
+					Compact:     true,
+					ItemsReader: itemsSig,
+				})
+			})
+		})
+	}, testkit.WithSize(320, 400), testkit.WithMode(theme.AppearanceDark))
+
+	h.MustClick("Path")
+	if h.Clipboard() != "" || changes != 0 || len(h.OpenedURLs()) != 0 {
 		t.Fatal("read-only row invoked an action")
 	}
-	if err := tt.Click("Copy original"); err != nil {
-		t.Fatal(err)
-	}
-	if tt.Clipboard() != path || changes != 0 || len(tt.OpenedURLs()) != 0 {
+	h.MustClick("Copy original")
+	if h.Clipboard() != pathSig.Peek() || changes != 0 || len(h.OpenedURLs()) != 0 {
 		t.Fatal("copy action crossed control boundaries")
 	}
-	reverse = true
-	path = "/collections/updated/修订\u2028目录.md"
-	tt.Frame()
-	if !focused {
+
+	// Reorder items with stable IDs and update path reactively.
+	reordered := []descriptions.DescriptionItem{baseItems[2], baseItems[0], baseItems[1]}
+	itemsSig.Set(reordered)
+	updatedPath := "/collections/updated/修订\u2028目录.md"
+	pathSig.Set(updatedPath)
+	h.Frame()
+
+	if !h.Focused("Copy original") || !ui.Untrack(copyEl.Focused) {
 		t.Fatal("reordering stable item IDs lost action focus")
 	}
-	tt.Key(0, ui.KeyEnter)
-	if tt.Clipboard() != path {
-		t.Fatal("copy retained an old original after refresh")
+	h.Key(0, ui.KeyEnter)
+	if h.Clipboard() != updatedPath {
+		t.Fatalf("copy retained old original after refresh: got %q, want %q", h.Clipboard(), updatedPath)
 	}
-	if err := tt.Click("Northstar"); err != nil {
-		t.Fatal(err)
-	}
-	if len(tt.OpenedURLs()) != 1 || changes != 0 {
+
+	h.MustClick("Northstar")
+	if len(h.OpenedURLs()) != 1 || changes != 0 {
 		t.Fatal("link did not remain independent")
 	}
-	node, _ := tt.AccessByRole(ui.RolePopUpButton, "Choose channel")
-	tt.ClickAt(node.Bounds.X+10, node.Bounds.Y+node.Bounds.H/2)
-	tt.Key(0, ui.KeyDown)
-	tt.Key(0, ui.KeyEnter)
-	if selected != "b" || changes != 1 {
-		t.Fatal("embedded select lost native confirmation")
+
+	node := h.MustAccessByRole(ui.RolePopUpButton, "Choose channel")
+	h.ClickAt(ui.Point{X: node.Bounds.X + 10, Y: node.Bounds.Y + node.Bounds.H/2})
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	if selectedSig.Peek() != "Beta" || changes != 1 {
+		t.Fatalf("embedded select lost native confirmation: selected=%q changes=%d", selectedSig.Peek(), changes)
 	}
-	visible = false
-	for range 3 {
-		tt.Frame()
-	}
-	visible = true
-	for range 3 {
-		tt.Frame()
-	}
-	if selected != "b" || changes != 1 {
+
+	visibleSig.Set(false)
+	h.SettleFrames(3)
+	visibleSig.Set(true)
+	h.SettleFrames(3)
+	if selectedSig.Peek() != "Beta" || changes != 1 {
 		t.Fatal("remount changed host-owned data")
+	}
+}
+
+func TestReactiveRowSwitchesBetweenContentAndValueAndReplacesActions(t *testing.T) {
+	var log []string
+	var focusEl ui.Element
+
+	makeAction := func(label, tag string) func() {
+		return func() {
+			ui.Button(label).Ref(&focusEl).OnClick(func() {
+				log = append(log, tag)
+			})
+		}
+	}
+	renderCancel := func() {
+		ui.Button("Cancel").OnClick(func() {
+			log = append(log, "cancel")
+		})
+	}
+
+	itemsSig := ui.NewSignalFunc([]descriptions.DescriptionItem{
+		{ID: "job", Label: "Job", Content: makeAction("Retry", "retry-v1"), ContentKey: "v1"},
+		{ID: "note", Label: "Note", Value: "Initial"},
+	}, nil)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(320)).Children(func() {
+			descriptions.Descriptions(descriptions.Options{
+				Compact:     true,
+				ItemsReader: itemsSig,
+			})
+		})
+	}, testkit.WithSize(340, 260), testkit.WithMode(theme.AppearanceLight))
+
+	// Initial Content works and holds focus.
+	h.MustClick("Retry")
+	if len(log) != 1 || log[0] != "retry-v1" || !ui.Untrack(focusEl.Focused) {
+		t.Fatalf("initial Retry click: log=%v focused=%v", log, ui.Untrack(focusEl.Focused))
+	}
+
+	// Reordering with same closure factory & unchanged ContentKey preserves focus.
+	itemsSig.Set([]descriptions.DescriptionItem{
+		{ID: "note", Label: "Note", Value: "Reordered"},
+		{ID: "job", Label: "Job", Content: makeAction("Retry", "retry-v1"), ContentKey: "v1"},
+	})
+	h.Frame()
+	if !h.Focused("Retry") || !ui.Untrack(focusEl.Focused) {
+		t.Fatal("reordering with unchanged ContentKey lost focus on Content control")
+	}
+
+	// Same-ID Content replacement via bumped ContentKey replaces closure action.
+	itemsSig.Set([]descriptions.DescriptionItem{
+		{ID: "note", Label: "Note", Value: "Reordered"},
+		{ID: "job", Label: "Job", Content: makeAction("Retry now", "retry-v2"), ContentKey: "v2"},
+	})
+	h.Frame()
+	if _, ok := h.Find("Retry"); ok {
+		t.Fatal("old Content button remained after ContentKey update")
+	}
+	h.MustClick("Retry now")
+	if len(log) != 2 || log[1] != "retry-v2" {
+		t.Fatalf("updated ContentKey action log = %v, want [retry-v1 retry-v2]", log)
+	}
+
+	// Same-ID Content replacement via distinct function updates automatically without ContentKey.
+	itemsSig.Set([]descriptions.DescriptionItem{
+		{ID: "note", Label: "Note", Value: "Reordered"},
+		{ID: "job", Label: "Job", Content: renderCancel},
+	})
+	h.Frame()
+	if _, ok := h.Find("Retry now"); ok {
+		t.Fatal("previous Content button remained after swapping to distinct function")
+	}
+	h.MustClick("Cancel")
+	if len(log) != 3 || log[2] != "cancel" {
+		t.Fatalf("swapped function action log = %v, want [retry-v1 retry-v2 cancel]", log)
+	}
+
+	// Same-ID Content -> Value switches to plain read-only text and removes button.
+	itemsSig.Set([]descriptions.DescriptionItem{
+		{ID: "note", Label: "Note", Value: "Reordered"},
+		{ID: "job", Label: "Job", Value: "Completed"},
+	})
+	h.Frame()
+	if _, ok := h.Find("Cancel"); ok {
+		t.Fatal("Cancel button remained after switching row to plain Value")
+	}
+	if !h.HasText("Completed") {
+		t.Fatal("plain Value did not render after switching from Content")
+	}
+
+	// Same-ID Value -> Content mounts new control cleanly.
+	itemsSig.Set([]descriptions.DescriptionItem{
+		{ID: "note", Label: "Note", Value: "Reordered"},
+		{ID: "job", Label: "Job", Content: makeAction("Rerun", "rerun"), ContentKey: "v3"},
+	})
+	h.Frame()
+	if h.HasText("Completed") {
+		t.Fatal("stale plain Value remained after switching back to Content")
+	}
+	h.MustClick("Rerun")
+	if len(log) != 4 || log[3] != "rerun" {
+		t.Fatalf("Value -> Content action log = %v, want [retry-v1 retry-v2 cancel rerun]", log)
+	}
+}
+
+func TestDynamicIconReaderCollapsesIconColumnWhenAllNil(t *testing.T) {
+	folderIcon := testFolderSVG(t)
+
+	for _, reactiveList := range []bool{false, true} {
+		name := "static-items"
+		if reactiveList {
+			name = "items-reader"
+		}
+		t.Run(name, func(t *testing.T) {
+			// Reference list with no icons at all.
+			ref := testkit.New(t, func() {
+				ui.Column().Style(s.Width(300), s.Padding(12)).Children(func() {
+					descriptions.Descriptions(descriptions.Options{
+						Compact: true,
+						Items: []descriptions.DescriptionItem{
+							{ID: "a", Label: "First", Value: "One"},
+							{ID: "b", Label: "Second", Value: "Two"},
+						},
+					})
+				})
+			}, testkit.WithSize(320, 200), testkit.WithMode(theme.AppearanceLight))
+			noIconX := ref.MustAccessByRole(ui.RoleText, "First").Bounds.X
+
+			iconA := ui.NewSignal[*ui.SVG](nil)
+			iconB := ui.NewSignal[*ui.SVG](nil)
+			base := []descriptions.DescriptionItem{
+				{ID: "a", Label: "First", IconReader: iconA, Value: "One"},
+				{ID: "b", Label: "Second", IconReader: iconB, Value: "Two"},
+			}
+			itemsSig := ui.NewSignalFunc(base, nil)
+
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(300), s.Padding(12)).Children(func() {
+					opts := descriptions.Options{Compact: true}
+					if reactiveList {
+						opts.ItemsReader = itemsSig
+					} else {
+						opts.Items = base
+					}
+					descriptions.Descriptions(opts)
+				})
+			}, testkit.WithSize(320, 200), testkit.WithMode(theme.AppearanceLight))
+
+			// 1. Initial all-nil dynamic icons reserve zero icon column width or gap.
+			aX := h.MustAccessByRole(ui.RoleText, "First").Bounds.X
+			bX := h.MustAccessByRole(ui.RoleText, "Second").Bounds.X
+			if math.Abs(float64(aX-noIconX)) > 0.5 || math.Abs(float64(bX-noIconX)) > 0.5 {
+				t.Fatalf("all-nil dynamic icons reserved space: got X=(%.1f, %.1f), want %.1f", aX, bX, noIconX)
+			}
+
+			// 2. First icon appearing reserves aligned icon column + gap on all rows.
+			iconA.Set(folderIcon)
+			h.Frame()
+			aWithIcon := h.MustAccessByRole(ui.RoleText, "First").Bounds.X
+			bWithIcon := h.MustAccessByRole(ui.RoleText, "Second").Bounds.X
+			wantMinShift := float64(theme.IconSmall + theme.SpaceInline - 1)
+			if float64(aWithIcon-noIconX) < wantMinShift || math.Abs(float64(aWithIcon-bWithIcon)) > 0.5 {
+				t.Fatalf("appearing icon did not align shared column: got X=(%.1f, %.1f), noIconX=%.1f", aWithIcon, bWithIcon, noIconX)
+			}
+
+			// 3. Last icon disappearing collapses icon slot and gap back to noIconX.
+			iconA.Set(nil)
+			h.Frame()
+			aCollapsed := h.MustAccessByRole(ui.RoleText, "First").Bounds.X
+			bCollapsed := h.MustAccessByRole(ui.RoleText, "Second").Bounds.X
+			if math.Abs(float64(aCollapsed-noIconX)) > 0.5 || math.Abs(float64(bCollapsed-noIconX)) > 0.5 {
+				t.Fatalf("clearing last dynamic icon did not collapse column: got X=(%.1f, %.1f), want %.1f", aCollapsed, bCollapsed, noIconX)
+			}
+		})
 	}
 }

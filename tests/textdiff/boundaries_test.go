@@ -5,8 +5,11 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestWordBoundariesKeepSharedBreaksAndGraphemes(t *testing.T) {
@@ -31,23 +34,23 @@ func TestWordBoundariesKeepSharedBreaksAndGraphemes(t *testing.T) {
 			oldAt, newAt := 0, 0
 			shared := false
 			segments := cmp.Segments()
-			for _, s := range segments {
-				n := utf8.RuneCountInString(s.Text)
+			for _, seg := range segments {
+				n := utf8.RuneCountInString(seg.Text)
 				oldEnd, newEnd := oldAt, newAt
-				if s.Kind != textdiff.Inserted {
+				if seg.Kind != textdiff.Inserted {
 					oldEnd += n
 				}
-				if s.Kind != textdiff.Deleted {
+				if seg.Kind != textdiff.Deleted {
 					newEnd += n
 				}
-				if s.OldStart != oldAt || s.OldEnd != oldEnd || s.NewStart != newAt || s.NewEnd != newEnd {
-					t.Fatalf("invalid rune ranges at (%d, %d): %+v", oldAt, newAt, s)
+				if seg.OldStart != oldAt || seg.OldEnd != oldEnd || seg.NewStart != newAt || seg.NewEnd != newEnd {
+					t.Fatalf("invalid rune ranges at (%d, %d): %+v", oldAt, newAt, seg)
 				}
-				if (oldAt != oldEnd && string(old[oldAt:oldEnd]) != s.Text) ||
-					(newAt != newEnd && string(next[newAt:newEnd]) != s.Text) {
-					t.Fatalf("range does not reconstruct source: %+v", s)
+				if (oldAt != oldEnd && string(old[oldAt:oldEnd]) != seg.Text) ||
+					(newAt != newEnd && string(next[newAt:newEnd]) != seg.Text) {
+					t.Fatalf("range does not reconstruct source: %+v", seg)
 				}
-				shared = shared || s.Kind == textdiff.Unchanged && strings.Contains(s.Text, tc.shared)
+				shared = shared || seg.Kind == textdiff.Unchanged && strings.Contains(seg.Text, tc.shared)
 				oldAt, newAt = oldEnd, newEnd
 			}
 			if !shared || oldAt != len(old) || newAt != len(next) {
@@ -100,28 +103,69 @@ func TestSourceDisplayHasPlainTextFrameCost(t *testing.T) {
 		{textdiff.OriginalOnly, before},
 		{textdiff.ReplacementOnly, after},
 	} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			textdiff.View(c.Key("source"), cmp, textdiff.Options{Display: tc.mode, Description: "Source text"})
-		}, 480, 240)
-		plain := ui.NewTester(func(c *ui.Context) {
-			ui.Text(c.Key("source"), tc.want).FillWidth().MinWidth(0).FontSize(14).
-				LineHeight(1.7).Selectable().Description("Source text")
-		}, 480, 240)
+		h := testkit.New(t, func() {
+			textdiff.View(cmp, textdiff.Options{Display: tc.mode, Description: "Source text"}).Key("source")
+		}, testkit.WithSize(480, 240), testkit.WithMode(theme.AppearanceLight))
+
+		plain := testkit.New(t, func() {
+			ui.Text(tc.want).Key("source").Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.FontSize(14),
+				s.LineHeight(1.7),
+			).Selectable().Description("Source text")
+		}, testkit.WithSize(480, 240), testkit.WithMode(theme.AppearanceLight))
+
 		plainAllocs := testing.AllocsPerRun(20, plain.Frame)
-		if allocs := testing.AllocsPerRun(20, tt.Frame); allocs > plainAllocs+2 {
+		if allocs := testing.AllocsPerRun(20, h.Frame); allocs > plainAllocs+2 {
 			t.Errorf("display %v allocated %.1f objects per warm frame, plain text %.1f", tc.mode, allocs, plainAllocs)
 		}
-		info, ok := tt.Access(tc.want)
-		if !ok || info.Description != "Source text" {
-			t.Errorf("display %v lost its full accessible name or description", tc.mode)
+		info := h.MustAccessNamed(tc.want)
+		if info.Description != "Source text" {
+			t.Errorf("display %v lost its description: %+v", tc.mode, info)
 		}
-		if err := tt.Click(tc.want); err != nil {
-			t.Fatal(err)
-		}
-		tt.Key(ui.Ctrl, ui.KeyA)
-		tt.Key(ui.Ctrl, ui.KeyC)
-		if got := tt.Clipboard(); got != tc.want {
+		h.MustClick(tc.want)
+		h.Key(ui.Cmd, ui.KeyA)
+		h.Key(ui.Cmd, ui.KeyC)
+		if got := h.Clipboard(); got != tc.want {
 			t.Errorf("display %v copied %q, want %q", tc.mode, got, tc.want)
 		}
+	}
+}
+
+func BenchmarkViewDenseDiffResize(b *testing.B) {
+	var oldLines, newLines strings.Builder
+	for i := range 36 {
+		if i > 0 {
+			oldLines.WriteByte('\n')
+			newLines.WriteByte('\n')
+		}
+		oldLines.WriteString("alpha old0 beta old1 gamma old2 delta old3 epsilon old4 zeta old5")
+		newLines.WriteString("alpha new0 beta new1 gamma new2 delta new3 epsilon new4 zeta new5")
+	}
+	cmp, err := textdiff.Compare(oldLines.String(), newLines.String(), textdiff.Words)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if len(cmp.Segments()) < 200 {
+		b.Fatalf("expected dense multi-line diff fixture, got %d segments", len(cmp.Segments()))
+	}
+
+	widths := [...]float32{320, 440, 260, 520}
+	widthSig := ui.NewSignal(widths[0])
+	h := testkit.New(b, func() {
+		ui.Column().Style(
+			s.Width(func() s.Length { return s.Px(widthSig.Get()) }),
+		).Children(func() {
+			textdiff.View(cmp, textdiff.Options{})
+		})
+	}, testkit.WithSize(560, 800), testkit.WithMode(theme.AppearanceLight))
+	h.Frame()
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := range b.N {
+		widthSig.Set(widths[i%len(widths)])
+		h.Frame()
 	}
 }

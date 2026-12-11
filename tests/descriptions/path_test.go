@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -43,14 +45,14 @@ func TestPathValuePaintBoundaries(t *testing.T) {
 						size = 13
 					}
 					var width float32
-					ui.NewTester(func(c *ui.Context) {
-						th := theme.Theme(false)
+					_ = testkit.New(t, func() {
+						c := ui.Current()
+						attr := s.FontSize(size)
 						if font != "" {
-							th.Font = font
+							attr = s.Of(s.Font(font), attr)
 						}
-						c.SetTheme(th)
-						width, _ = c.MeasureText(0, ui.Span{Text: tc.expected, Font: th.Font, Size: size})
-					}, 260, 40)
+						width = c.ShapeText(tc.expected, attr, 0).Width
+					}, testkit.WithSize(260, 40), testkit.WithMode(theme.AppearanceLight))
 					assertPathPaint(t, tc.original, tc.expected, width, compact, font)
 				})
 			}
@@ -63,35 +65,40 @@ func TestPathValuePaintBoundaries(t *testing.T) {
 
 func assertPathPaint(t *testing.T, original, expected string, width float32, compact bool, font string) {
 	t.Helper()
-	view := func(reference bool) func(*ui.Context) {
-		return func(c *ui.Context) {
-			th := theme.Theme(false)
-			if font != "" {
-				th.Font = font
-			}
-			c.SetTheme(th)
-			size := float32(14)
-			if compact {
-				size = 13
-			}
-			ui.Column(c).Fill().Children(func() {
+	opts := theme.AppearanceOptions{Mode: theme.AppearanceLight}
+	if font != "" {
+		opts.Typography.UIFont = font
+	}
+	tok := theme.ResolveOptions(opts, false)
+	size := tok.Typography.Body
+	if compact {
+		size = tok.Typography.Label
+	}
+	textAttr := s.FontSize(size)
+	if tok.Typography.UIFont != "" {
+		textAttr = s.Of(s.Font(tok.Typography.UIFont), textAttr)
+	}
+	view := func(reference bool) func() {
+		return func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				if !reference {
-					descriptions.PathValue(c, original, descriptions.PathValueOptions{Compact: compact}).Width(width)
+					descriptions.PathValue(original, descriptions.PathValueOptions{Compact: compact}).Style(s.Width(width))
 					return
 				}
-				ui.Box(c).Width(width).Height(size * 1.5).Clip().Draw(func(p *ui.Painter, r ui.Rect) {
-					span := ui.Span{Text: expected, Font: th.Font, Size: size, Color: th.Text}
-					_, h := p.MeasureText(0, span)
-					p.RichText(r.X, r.Y+(r.H-h)/2, 0, span)
+				col := tok.Text.Primary
+				ui.Box().Style(s.Width(width), s.Height(size*1.5), s.Overflow(s.Clip)).Draw(func(p *ui.Painter, r ui.Rect) {
+					if expected == "" {
+						return
+					}
+					layout := p.ShapeText(expected, textAttr, 0)
+					p.Text(layout, r.X, r.Y+(r.H-layout.Height)/2, col)
 				})
 			})
 		}
 	}
-	actual := ui.NewTester(view(false), 260, 40)
-	reference := ui.NewTester(view(true), 260, 40)
-	if _, ok := actual.AccessByRole(ui.RoleText, original); !ok {
-		t.Fatal("lost original accessible name")
-	}
+	actual := testkit.New(t, view(false), testkit.WithSize(260, 40), testkit.WithAppearanceOptions(opts))
+	reference := testkit.New(t, view(true), testkit.WithSize(260, 40), testkit.WithAppearanceOptions(opts))
+	actual.MustAccessByRole(ui.RoleText, original)
 	if !bytes.Equal(actual.Image().Pix, reference.Image().Pix) {
 		t.Fatalf("path %q did not paint %q at width %g", original, expected, width)
 	}
@@ -105,26 +112,33 @@ func BenchmarkPathValuePaint(b *testing.B) {
 		for _, tail := range []string{"short", "long"} {
 			for _, mode := range []string{"warm", "resize", "change"} {
 				b.Run(fmt.Sprintf("length=%d/tail=%s/%s", length, tail, mode), func(b *testing.B) {
-					value := "/" + strings.Repeat("a", length-10) + "/notes.md"
+					ui.TakeTurn(b)
+					base := "/" + strings.Repeat("a", length-10) + "/notes.md"
 					if tail == "long" {
-						value = "/notes/" + strings.Repeat("a", length-10) + ".md"
+						base = "/notes/" + strings.Repeat("a", length-10) + ".md"
 					}
-					width := float32(220)
+					pathSig := ui.NewSignal(base)
+					widthSig := ui.NewSignal(float32(220))
 					painted := 0
-					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(theme.Theme(false))
-						descriptions.PathValue(c, value, descriptions.PathValueOptions{Compact: true}).Width(width).
+					var pathEl ui.Element
+					tt := ui.NewTester(func() {
+						theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+						pathEl = descriptions.PathValue(pathSig, descriptions.PathValueOptions{Compact: true}).
+							Style(s.Width(func() s.Length { return s.Px(widthSig.Get()) })).
 							DrawOver(func(*ui.Painter, ui.Rect) { painted++ })
 					}, 240, 30)
+					b.Cleanup(tt.Close)
 					b.ReportAllocs()
 					painted = 0
 					b.ResetTimer()
 					for i := 0; i < b.N; i++ {
 						switch mode {
+						case "warm":
+							pathEl.Repaint()
 						case "resize":
-							width = 210 + float32(i%2)*10
+							widthSig.Set(210 + float32(i%2)*10)
 						case "change":
-							value = value[:len(value)-1] + string(rune('a'+i%2))
+							pathSig.Set(base[:len(base)-1] + string(rune('a'+i%2)))
 						}
 						tt.Frame()
 					}

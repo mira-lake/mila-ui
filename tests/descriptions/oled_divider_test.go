@@ -4,7 +4,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,8 +17,7 @@ func TestDescriptionsBorderedOLEDVerticalLabelDivider(t *testing.T) {
 		{ID: "region", Label: "Region", Value: "US West"},
 	}
 	for _, hc := range []bool{false, true} {
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: hc})
-		tok := app.Tokens()
+		tok := theme.Resolve(theme.AppearanceBlack, hc)
 		wantDivider := tok.Border.Subtle
 		if hc {
 			wantDivider = tok.Border.Base
@@ -24,28 +25,22 @@ func TestDescriptionsBorderedOLEDVerticalLabelDivider(t *testing.T) {
 		wantDivRGBA := color.RGBA{R: wantDivider.R, G: wantDivider.G, B: wantDivider.B, A: 255}
 		wantBlack := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
 
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			ui.Column(c).Fill().Padding(20).Children(func() {
-				descriptions.Descriptions(c, descriptions.Options{
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+				descriptions.Descriptions(descriptions.Options{
 					Label:      "Specs",
 					Items:      items,
 					Bordered:   true,
 					LabelWidth: 110,
 				})
 			})
-		}, 480, 200)
-		tt.Frame()
-		img := tt.Image()
+		}, testkit.WithSize(480, 200), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: hc}))
 
-		labelRect, ok := tt.Find("Model")
-		if !ok {
-			t.Fatal("missing Model label")
-		}
-		valueRect, ok := tt.Find("Sol")
-		if !ok {
-			t.Fatal("missing Sol value")
-		}
+		h.Frame()
+		img := h.Image()
+
+		labelRect := h.MustFind("Model")
+		valueRect := h.MustFind("Sol")
 
 		// Label background stays pure OLED black (#000000).
 		if got := img.RGBAAt(int(labelRect.X+4), int(labelRect.Y+4)); got != wantBlack {
