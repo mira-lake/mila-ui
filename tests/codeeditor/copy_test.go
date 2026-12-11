@@ -7,15 +7,17 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 )
 
 func TestCodeEditorCopyFeedbackTracksBufferIdentity(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("first document")}
-	copyEnabled := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.Options{Controls: true, Copy: copyEnabled})
-	}, 480, 420)
+	copyEnabled := ui.NewSignal(true)
+	rev := ui.NewSignal(uint64(0))
+	tt := testkit.New(t, func() {
+		codeeditor.CodeEditor(&state, codeeditor.Options{RevisionFunc: rev.Get, Controls: true, CopyFunc: copyEnabled.Get})
+	}, testkit.WithSize(480, 420))
 	tt.SetClipboard("previous")
 	tt.FailClipboard(errors.New("write refused"))
 	if err := tt.Click("复制编辑内容"); err != nil {
@@ -33,6 +35,7 @@ func TestCodeEditorCopyFeedbackTracksBufferIdentity(t *testing.T) {
 	}
 	originalVersion := state.Buffer.Version()
 	state.Buffer = editor.NewBuffer("second document")
+	rev.Set(1)
 	if state.Buffer.Version() != originalVersion {
 		t.Fatal("fixture buffers must have the same version")
 	}
@@ -46,7 +49,11 @@ func TestCodeEditorCopyFeedbackTracksBufferIdentity(t *testing.T) {
 	if tt.Clipboard() != "second document" || !tt.HasText("已复制编辑内容") {
 		t.Fatal("copying the replacement buffer did not provide fresh confirmation")
 	}
-	tt.Advance(1999 * time.Millisecond)
+	// Both Click and Advance include one 16 ms frame.
+	tt.Advance((1999 - 2*16) * time.Millisecond)
+	if wait, ok := tt.NextTimer(); !ok || wait != time.Millisecond {
+		t.Fatalf("receipt deadline is %v away, want 1 ms", wait)
+	}
 	if !tt.HasText("已复制编辑内容") {
 		t.Fatal("copy confirmation expired before two seconds")
 	}
@@ -57,12 +64,12 @@ func TestCodeEditorCopyFeedbackTracksBufferIdentity(t *testing.T) {
 	if err := tt.Click("复制编辑内容"); err != nil {
 		t.Fatal(err)
 	}
-	copyEnabled = false
+	copyEnabled.Set(false)
 	tt.Frame()
 	if tt.HasText("已复制编辑内容") || tt.HasText("复制编辑内容") {
 		t.Fatal("disabling copy retained its action or confirmation")
 	}
-	copyEnabled = true
+	copyEnabled.Set(true)
 	tt.Frame()
 	if tt.HasText("已复制编辑内容") {
 		t.Fatal("re-enabling copy restored stale confirmation")
@@ -88,9 +95,10 @@ func TestCodeEditorCopyFeedbackTracksBufferIdentity(t *testing.T) {
 
 func TestCodeEditorCopyPressDoesNotCrossBufferSwap(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("original")}
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.Options{Controls: true, Copy: true})
-	}, 480, 420)
+	rev := ui.NewSignal(uint64(0))
+	tt := testkit.New(t, func() {
+		codeeditor.CodeEditor(&state, codeeditor.Options{RevisionFunc: rev.Get, Controls: true, Copy: true})
+	}, testkit.WithSize(480, 420))
 	const label = "复制编辑内容"
 	button, ok := tt.Find(label)
 	if !ok {
@@ -98,10 +106,11 @@ func TestCodeEditorCopyPressDoesNotCrossBufferSwap(t *testing.T) {
 	}
 	x, y := button.X+button.W/2, button.Y+button.H/2
 	tt.SetClipboard("previous")
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	state.Buffer = editor.NewBuffer("replacement")
+	rev.Set(1)
 	tt.Frame()
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	if got := tt.Clipboard(); got != "previous" {
 		t.Errorf("press on the original copy tool overwrote the clipboard with %q", got)
 	}

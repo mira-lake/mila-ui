@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 )
 
@@ -21,25 +22,29 @@ func modifiedOverrideBuffer(edited bool) *editor.Buffer {
 
 func TestCodeEditorModifiedOverrideControlsStatus(t *testing.T) {
 	state := editor.State{Buffer: modifiedOverrideBuffer(true)}
-	var override *bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.Options{Modified: override})
-	}, 480, 420)
+	override := ui.NewSignal[*bool](nil)
+	rev := ui.NewSignal(uint64(0))
+	tt := testkit.New(t, func() {
+		ui.DynamicOn(override.Get, func(flag *bool) {
+			codeeditor.CodeEditor(&state, codeeditor.Options{Modified: flag, RevisionFunc: rev.Get})
+		})
+	}, testkit.WithSize(480, 420))
 	if !tt.HasText("已修改") || tt.HasText("未修改") {
 		t.Fatal("native modified state was not preserved without an override")
 	}
 	authoritative := false
-	override = &authoritative
+	override.Set(&authoritative)
 	tt.Frame()
 	if !tt.HasText("未修改") || tt.HasText("已修改") {
 		t.Fatal("false authoritative override did not clear the modified status")
 	}
 	authoritative = true
+	rev.Set(1)
 	tt.Frame()
 	if !tt.HasText("已修改") || tt.HasText("未修改") {
 		t.Fatal("true authoritative override did not set the modified status")
 	}
-	override = nil
+	override.Set(nil)
 	tt.Frame()
 	if !tt.HasText("已修改") || tt.HasText("未修改") {
 		t.Fatal("removing the override did not restore native modified state")
@@ -61,9 +66,9 @@ func TestCodeEditorModifiedOverrideSkipsEditedBufferComparison(t *testing.T) {
 			if !state.Buffer.Modified() {
 				t.Fatal("fixture is not natively modified")
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				codeeditor.CodeEditor(c, &state, codeeditor.Options{Controls: true, Copy: true, Height: 260, Modified: tc.modified, HideStatus: tc.hideStatus})
-			}, 620, 400)
+			tt := testkit.New(t, func() {
+				codeeditor.CodeEditor(&state, codeeditor.Options{Controls: true, Copy: true, Height: 260, Modified: tc.modified, HideStatus: tc.hideStatus})
+			}, testkit.WithSize(620, 400))
 			tt.Frame()
 			const frames = 16
 			var before, after runtime.MemStats
@@ -89,9 +94,9 @@ func BenchmarkCodeEditorModifiedOverride(b *testing.B) {
 		b.Run(name, func(b *testing.B) {
 			state := editor.State{Buffer: modifiedOverrideBuffer(edited)}
 			authoritative := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				codeeditor.CodeEditor(c, &state, codeeditor.Options{Controls: true, Copy: true, Height: 260, Modified: &authoritative})
-			}, 620, 400)
+			tt := testkit.New(b, func() {
+				codeeditor.CodeEditor(&state, codeeditor.Options{Controls: true, Copy: true, Height: 260, Modified: &authoritative})
+			}, testkit.WithSize(620, 400))
 			tt.Frame()
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -112,9 +117,9 @@ func BenchmarkCodeEditorNativeModified(b *testing.B) {
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			state := editor.State{Buffer: modifiedOverrideBuffer(true)}
-			tt := ui.NewTester(func(c *ui.Context) {
-				codeeditor.CodeEditor(c, &state, codeeditor.Options{Controls: true, Copy: true, Height: 260, HideStatus: tc.hideStatus})
-			}, 620, 400)
+			tt := testkit.New(b, func() {
+				codeeditor.CodeEditor(&state, codeeditor.Options{Controls: true, Copy: true, Height: 260, HideStatus: tc.hideStatus})
+			}, testkit.WithSize(620, 400))
 			tt.Frame()
 			b.ReportAllocs()
 			b.ResetTimer()

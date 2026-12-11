@@ -6,20 +6,21 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 )
 
 func TestFindPanelWhitespace(t *testing.T) {
 	source := strings.Repeat("match this line\n", 16)
 	state := editor.State{Buffer: editor.NewBuffer(source)}
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "Source", Controls: true, Height: 420})
-	}, 700, 640)
+	tt := testkit.New(t, func() {
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: "Source", Controls: true, Height: 420})
+	}, testkit.WithSize(700, 640))
 	tt.SetLocale("en")
 	if err := tt.Click("Find and replace"); err != nil {
 		t.Fatal(err)
 	}
-	bounds := func(role ui.Role, name string) ui.Rect {
+	bounds := func(role ui.AccessRole, name string) ui.Rect {
 		t.Helper()
 		a, ok := tt.AccessByRole(role, name)
 		if !ok {
@@ -27,7 +28,7 @@ func TestFindPanelWhitespace(t *testing.T) {
 		}
 		return a.Bounds
 	}
-	panel := bounds(ui.RoleToolbar, "Find")
+	panel := bounds(ui.RoleGroup, "Find")
 	query := bounds(ui.RoleTextField, "Find text")
 	replace := bounds(ui.RoleTextField, "Replacement text")
 	action := bounds(ui.RoleButton, "Replace all")
@@ -43,22 +44,26 @@ func TestFindPanelWhitespace(t *testing.T) {
 		{"row gap", query.X + query.W/2, query.Y + query.H + 2},
 		{"action row", replace.X + replace.W - 8, action.Y + action.H/2},
 	} {
-		tt.ClickAt(outsideX, point.y)
+		tt.ClickAt(ui.Point{X: outsideX, Y: point.y})
 		tt.Key(0, ui.KeyHome)
 		before := state.Selection()
-		tt.ClickAt(point.x, point.y)
+		tt.ClickAt(ui.Point{X: point.x, Y: point.y})
 		tt.Key(0, ui.KeyEnd)
+		tt.Key(0, ui.KeyEnter)
 		tt.Type("marker")
 		if state.Focused() || state.Selection() != before || state.Buffer.String() != source {
 			t.Fatalf("%s sent input to the document: focused=%t selection=%v text=%q", point.name, state.Focused(), state.Selection(), state.Buffer.String())
 		}
 	}
 	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Find text") || state.Buffer.String() != source {
+		t.Fatalf("Tab failed to enter query cleanly: %q", state.Buffer.String())
+	}
 	tt.Type("match")
 	if n, _ := state.FindMatches(); n != 16 {
 		t.Fatalf("query after Tab found %d matches", n)
 	}
-	tt.ClickAt(outsideX, replace.Y+replace.H/2)
+	tt.ClickAt(ui.Point{X: outsideX, Y: replace.Y + replace.H/2})
 	tt.Type("outside")
 	if !strings.Contains(state.Buffer.String(), "outside") {
 		t.Fatal("click beside the open panel did not allow editing")
@@ -68,17 +73,17 @@ func TestFindPanelWhitespace(t *testing.T) {
 func TestGoToLinePanelWhitespace(t *testing.T) {
 	const source = "first line\nsecond line\n"
 	state := editor.State{Buffer: editor.NewBuffer(source)}
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "Source"})
-	}, 700, 480)
+	tt := testkit.New(t, func() {
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: "Source"})
+	}, testkit.WithSize(700, 480))
 	tt.SetLocale("en")
-	focusNativeCode(t, tt, "Source")
+	focusNativeCode(t, tt.Tester, "Source")
 	tt.Key(ui.Ctrl, ui.KeyG)
 	panel, ok := tt.AccessByRole(ui.RoleDialog, "Go to line")
 	if !ok {
 		t.Fatal("missing go-to-line panel")
 	}
-	tt.ClickAt(panel.Bounds.X+panel.Bounds.W+12, panel.Bounds.Y+panel.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: panel.Bounds.X + panel.Bounds.W + 12, Y: panel.Bounds.Y + panel.Bounds.H/2})
 	tt.Key(ui.Ctrl, ui.KeyEnd)
 	tt.Type("outside")
 	if got := state.Buffer.String(); got != source+"outside" {
@@ -86,7 +91,7 @@ func TestGoToLinePanelWhitespace(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyHome)
 	before := state.Selection()
-	tt.ClickAt(panel.Bounds.X+3, panel.Bounds.Y+panel.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: panel.Bounds.X + 3, Y: panel.Bounds.Y + panel.Bounds.H/2})
 	tt.Key(0, ui.KeyEnd)
 	tt.Type("marker")
 	if state.Focused() || state.Selection() != before || state.Buffer.String() != source+"outside" {
@@ -101,9 +106,9 @@ func TestGoToLinePanelWhitespace(t *testing.T) {
 func TestFindBarReplaceToggleFocusAndTabOrder(t *testing.T) {
 	const source = "alpha beta\nalpha gamma\n"
 	state := editor.State{Buffer: editor.NewBuffer(source)}
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "Source", Controls: true, Height: 360})
-	}, 700, 520)
+	tt := testkit.New(t, func() {
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: "Source", Controls: true, Height: 360})
+	}, testkit.WithSize(700, 520))
 	tt.SetLocale("en")
 	if err := tt.Click("Find in code"); err != nil {
 		t.Fatal(err)
@@ -115,7 +120,7 @@ func TestFindBarReplaceToggleFocusAndTabOrder(t *testing.T) {
 	tt.Type("alpha")
 	clickInlineReplaceToggle := func() {
 		t.Helper()
-		panel, ok := tt.AccessByRole(ui.RoleToolbar, "Find")
+		panel, ok := tt.AccessByRole(ui.RoleGroup, "Find")
 		if !ok {
 			t.Fatal("missing Find panel")
 		}
@@ -124,7 +129,7 @@ func TestFindBarReplaceToggleFocusAndTabOrder(t *testing.T) {
 				a.Bounds.X >= panel.Bounds.X && a.Bounds.Y >= panel.Bounds.Y &&
 				a.Bounds.X+a.Bounds.W <= panel.Bounds.X+panel.Bounds.W+1 &&
 				a.Bounds.Y+a.Bounds.H <= panel.Bounds.Y+panel.Bounds.H+1 {
-				tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
 				return
 			}
 		}

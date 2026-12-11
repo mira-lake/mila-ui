@@ -2,15 +2,18 @@ package codeeditor_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
-	"github.com/mira-lake/mila-ui/ui/codeblock"
-	"github.com/mira-lake/mila-ui/ui/codeeditor"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"strings"
 	"testing"
 	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func focusNativeCode(t *testing.T, tt *ui.Tester, label string) {
@@ -19,23 +22,27 @@ func focusNativeCode(t *testing.T, tt *ui.Tester, label string) {
 	if !ok {
 		t.Fatalf("missing native editor %q", label)
 	}
-	tt.Press(a.Bounds.X+80, a.Bounds.Y+12)
-	tt.Release(a.Bounds.X+80, a.Bounds.Y+12)
+	tt.Press(ui.Point{X: a.Bounds.X + 80, Y: a.Bounds.Y + 12}, 0)
+	tt.Release(ui.Point{X: a.Bounds.X + 80, Y: a.Bounds.Y + 12})
 }
+
 func TestCodeEditorDefaultAccessibleLabelFollowsLocale(t *testing.T) {
 	var s editor.State
-	var o codeeditor.Options
-	tt := ui.NewTester(func(c *ui.Context) { codeeditor.CodeEditor(c, &s, o) }, 550, 480)
+	label := ui.NewSignal("")
+	rev := ui.NewSignal(uint64(0))
+	o := codeeditor.Options{LabelFunc: label.Get, RevisionFunc: rev.Get}
+	tt := testkit.New(t, func() { codeeditor.CodeEditor(&s, o) }, testkit.WithSize(550, 480))
 	tt.SetLocale("en")
 	if _, ok := tt.AccessByRole(ui.RoleTextField, "Code editor"); !ok {
 		t.Fatalf("missing live English editor label: %v", tt.Texts())
 	}
 	s.Label = "Caller buffer"
+	rev.Set(1)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTextField, "Caller buffer"); !ok {
 		t.Fatal("default masked the native caller label")
 	}
-	o.Label = "Caller view"
+	label.Set("Caller view")
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTextField, "Caller view"); !ok || s.Label != "Caller buffer" {
 		t.Fatal("explicit view label should win without changing the native caller label")
@@ -44,26 +51,28 @@ func TestCodeEditorDefaultAccessibleLabelFollowsLocale(t *testing.T) {
 
 func TestCodeEditorEditingUndoPresentationAndUnicodePosition(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("original\n")}
-	style, mode := codeblock.CodeStyleMila, codeblock.CodeColorAuto
-	controls := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "sample", Style: style, ColorMode: mode, Controls: controls, Copy: true})
-	}, 480, 500)
+	style, mode := ui.NewSignal(codeblock.CodeStyleMila), ui.NewSignal(codeblock.CodeColorAuto)
+	controls := ui.NewSignal(true)
+	tt := testkit.New(t, func() {
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: "sample", StyleFunc: style.Get, ColorModeFunc: mode.Get, ControlsFunc: controls.Get, Copy: true})
+	}, testkit.WithSize(480, 500))
 	buffer := state.Buffer
-	focusNativeCode(t, tt, "sample")
+	focusNativeCode(t, tt.Tester, "sample")
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("你好a")
 	if state.Buffer.String() != "你好a" || !state.Buffer.CanUndo() {
 		t.Fatal("native editing did not retain Unicode and undo")
 	}
 	state.Select(6, 6)
+	state.Refresh()
 	tt.Frame()
 	if !tt.HasText("行 1 · 列 3") {
 		t.Fatal("cursor status did not use Unicode scalar columns")
 	}
 	selected := state.Selection()
-	style, mode, controls = codeblock.CodeStyleCatppuccin, codeblock.CodeColorDark, false
+	style.Set(codeblock.CodeStyleCatppuccin)
+	mode.Set(codeblock.CodeColorDark)
+	controls.Set(false)
 	tt.Frame()
 	if state.Buffer != buffer || state.Selection() != selected || !state.Buffer.CanUndo() {
 		t.Fatal("presentation recreated native editor state")
@@ -80,10 +89,10 @@ func TestCodeEditorEditingUndoPresentationAndUnicodePosition(t *testing.T) {
 
 func TestCodeEditorReadonlyAndNativeBufferCopy(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("中文  \r\nnext\r\n"), ReadOnly: true}
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "readonly", Controls: true, Copy: true})
-	}, 400, 460)
-	focusNativeCode(t, tt, "readonly")
+	tt := testkit.New(t, func() {
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: "readonly", Controls: true, Copy: true})
+	}, testkit.WithSize(400, 460))
+	focusNativeCode(t, tt.Tester, "readonly")
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("overwrite")
 	tt.Key(0, ui.KeyBackspace)
@@ -100,8 +109,9 @@ func TestCodeEditorReadonlyAndNativeBufferCopy(t *testing.T) {
 		t.Fatal("copy confirmation did not expire")
 	}
 	state.ReadOnly = false
+	state.Refresh()
 	tt.Frame()
-	focusNativeCode(t, tt, "readonly")
+	focusNativeCode(t, tt.Tester, "readonly")
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("editable")
 	if state.Buffer.String() != "editable" {
@@ -113,9 +123,9 @@ func TestCodeEditorFindReplaceAndGotoNarrow(t *testing.T) {
 	for _, width := range []int{280, 390, 720} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			state := editor.State{Buffer: editor.NewBuffer("cat dog cat\ncat\n")}
-			tt := ui.NewTester(func(c *ui.Context) {
-				codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "replace", Controls: true, Copy: true, Height: 260})
-			}, width, 420)
+			tt := testkit.New(t, func() {
+				codeeditor.CodeEditor(&state, codeeditor.Options{Title: "replace", Controls: true, Copy: true, Height: 260})
+			}, testkit.WithSize(float32(width), 420))
 			tt.Click("查找与替换")
 			tt.Type("cat")
 			if n, _ := state.FindMatches(); n != 3 {
@@ -154,9 +164,9 @@ func TestCodeEditorToolbarPanelsToggleAndTrackNativeClose(t *testing.T) {
 	} {
 		t.Run(panel.button, func(t *testing.T) {
 			state := editor.State{Buffer: editor.NewBuffer("alpha alpha\nsecond\n")}
-			tt := ui.NewTester(func(c *ui.Context) {
-				codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "toggle.go", Controls: true})
-			}, 390, 480)
+			tt := testkit.New(t, func() {
+				codeeditor.CodeEditor(&state, codeeditor.Options{Title: "toggle.go", Controls: true})
+			}, testkit.WithSize(390, 480))
 			click := func() {
 				t.Helper()
 				if err := tt.Click(panel.button); err != nil {
@@ -204,10 +214,10 @@ func TestCodeEditorToolbarPanelsToggleAndTrackNativeClose(t *testing.T) {
 
 func TestCodeEditorToolbarSwitchesPanelsAndPreservesEditing(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("alpha alpha\nsecond\n")}
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "switch.go", Controls: true})
-	}, 390, 480)
-	focusNativeCode(t, tt, "switch.go")
+	tt := testkit.New(t, func() {
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: "switch.go", Controls: true})
+	}, testkit.WithSize(390, 480))
+	focusNativeCode(t, tt.Tester, "switch.go")
 	tt.Key(ui.Ctrl, ui.KeyEnd)
 	tt.Type("draft")
 	tt.Key(ui.Ctrl, ui.KeyF)
@@ -245,6 +255,7 @@ func TestCodeEditorToolbarSwitchesPanelsAndPreservesEditing(t *testing.T) {
 		t.Fatal("wrap/line-number toggles did not return to their original state")
 	}
 	state.LineNumbers = editor.LineNumbersRelative
+	state.Refresh()
 	tt.Frame()
 	for range 2 {
 		tt.Click("显示行号")
@@ -257,13 +268,13 @@ func TestCodeEditorToolbarSwitchesPanelsAndPreservesEditing(t *testing.T) {
 func TestCodeEditorMultipleCaretsAndSharedUndo(t *testing.T) {
 	buffer := editor.NewBuffer("red red red")
 	left, right := editor.State{Buffer: buffer}, editor.State{Buffer: buffer, SoftWrap: true}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Children(func() {
-			codeeditor.CodeEditor(c.Key("left"), &left, codeeditor.Options{Title: "left", Height: 100, Controls: true})
-			codeeditor.CodeEditor(c.Key("right"), &right, codeeditor.Options{Title: "right", Height: 100, Controls: true})
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			codeeditor.CodeEditor(&left, codeeditor.Options{Title: "left", Height: 100, Controls: true})
+			codeeditor.CodeEditor(&right, codeeditor.Options{Title: "right", Height: 100, Controls: true})
 		})
-	}, 600, 520)
-	focusNativeCode(t, tt, "left")
+	}, testkit.WithSize(600, 520))
+	focusNativeCode(t, tt.Tester, "left")
 	left.Select(0, 3)
 	left.Run(editor.SelectAllMatches)
 	tt.Frame()
@@ -271,7 +282,7 @@ func TestCodeEditorMultipleCaretsAndSharedUndo(t *testing.T) {
 	if buffer.String() != "blue blue blue" || len(left.Selections()) != 3 {
 		t.Fatal("native multi-cursor edit failed")
 	}
-	focusNativeCode(t, tt, "right")
+	focusNativeCode(t, tt.Tester, "right")
 	tt.Key(ui.Ctrl, ui.KeyZ)
 	if left.Buffer != right.Buffer || buffer.String() != "red red red" || left.SoftWrap || !right.SoftWrap {
 		t.Fatal("shared buffer lost common undo or independent views")
@@ -283,36 +294,55 @@ func TestCodeEditorSaveIntentIsScopedAndHostGated(t *testing.T) {
 	left.Buffer.Set("left draft")
 	right.Buffer.Set("right draft")
 	calls := [2]int{}
-	blocked := false
+	blocked := ui.NewSignal(false)
 	hostModified := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Children(func() {
-			codeeditor.CodeEditor(c.Key("left"), &left, codeeditor.Options{Title: "left", Height: 100, Modified: &hostModified, SaveDisabled: blocked, OnSave: func() { calls[0]++ }})
-			codeeditor.CodeEditor(c.Key("right"), &right, codeeditor.Options{Title: "right", Height: 100, HideStatus: true, OnSave: func() { calls[1]++ }})
+	leftRevision, rightRevision := ui.NewSignal(uint64(0)), ui.NewSignal(uint64(0))
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			codeeditor.CodeEditor(&left, codeeditor.Options{Title: "left", Height: 100, Modified: &hostModified, RevisionFunc: leftRevision.Get, SaveDisabledFunc: blocked.Get, OnSave: func() { calls[0]++ }})
+			codeeditor.CodeEditor(&right, codeeditor.Options{Title: "right", Height: 100, HideStatus: true, RevisionFunc: rightRevision.Get, OnSave: func() { calls[1]++ }})
 		})
-	}, 600, 500)
-	focusNativeCode(t, tt, "left")
+	}, testkit.WithSize(600, 500))
+	tt.SetLocale("en")
+	focusNativeCode(t, tt.Tester, "left")
 	tt.Key(ui.Ctrl, ui.KeyS)
 	if calls != [2]int{1, 0} {
 		t.Fatalf("save escaped original editor scope: %v", calls)
 	}
-	blocked = true
+	blocked.Set(true)
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyS)
 	left.ReadOnly = true
-	blocked = false
+	left.Refresh()
+	leftRevision.Set(1)
+	blocked.Set(false)
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyS)
 	if calls != [2]int{1, 0} {
 		t.Fatal("blocked/read-only editor emitted save")
 	}
-	focusNativeCode(t, tt, "right")
+	focusNativeCode(t, tt.Tester, "right")
 	tt.Key(ui.Ctrl, ui.KeyS)
 	if calls != [2]int{1, 1} {
 		t.Fatal("second editor did not retain its own save intent with hidden status")
 	}
+	checkRightSave := func(disabled bool) {
+		t.Helper()
+		var buttons []bool
+		for _, a := range tt.AccessAll() {
+			if a.Role == ui.RoleButton && a.Name == "Save edited text" {
+				buttons = append(buttons, a.Disabled)
+			}
+		}
+		if len(buttons) != 2 || !buttons[0] || buttons[1] != disabled {
+			t.Fatalf("save button states %v, want left disabled and right disabled=%t", buttons, disabled)
+		}
+	}
+	checkRightSave(false)
 	right.Buffer.MarkSaved()
+	rightRevision.Set(1)
 	tt.Frame()
+	checkRightSave(true)
 	tt.Key(ui.Ctrl, ui.KeyS)
 	if calls != [2]int{1, 1} {
 		t.Fatal("save ignored the host's new native baseline")
@@ -321,20 +351,16 @@ func TestCodeEditorSaveIntentIsScopedAndHostGated(t *testing.T) {
 
 func TestCodeEditorPreservesHostRendererAndNativeHandle(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("host host")}
-	state.RenderFindBar = func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
-		bar.Children(func() { f.QueryInput(ui.TextInputBase(c, f.Query()).Label("host query").Width(150)) })
+	state.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
+		bar.Children(func() { f.QueryInput(ui.TextInputBase(f.Query())).Element.Label("host query").Style(s.Width(150)) })
 	}
-	var handle ui.Handle
-	focus := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.Options{Title: "host", Controls: true}).Bind(&handle)
-		if focus {
-			handle.Focus(c)
-		}
-	}, 400, 420)
-	focus = true
+	var handle ui.Element
+	tt := testkit.New(t, func() {
+		codeeditor.CodeEditor(&state, codeeditor.Options{Title: "host", Controls: true}).Ref(&handle)
+	}, testkit.WithSize(400, 420))
+	handle.Focus()
 	tt.Frame()
-	focus = false
+
 	tt.Type("x")
 	if !strings.Contains(state.Buffer.String(), "x") {
 		t.Fatal("returned handle did not address the native input")
@@ -358,9 +384,9 @@ func BenchmarkCodeEditorReading(b *testing.B) {
 	for _, lines := range []int{100, 10000} {
 		b.Run(fmt.Sprint(lines), func(b *testing.B) {
 			state := editor.State{Buffer: editor.NewBuffer(strings.Repeat("const value = 42; // source\n", lines))}
-			tt := ui.NewTester(func(c *ui.Context) {
-				codeeditor.CodeEditor(c, &state, codeeditor.Options{Controls: true, Copy: true, Height: 260})
-			}, 620, 400)
+			tt := testkit.New(b, func() {
+				codeeditor.CodeEditor(&state, codeeditor.Options{Controls: true, Copy: true, Height: 260})
+			}, testkit.WithSize(620, 400))
 			tt.Frame()
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -374,9 +400,9 @@ func BenchmarkCodeEditorReading(b *testing.B) {
 func TestCodeEditorNarrowToolbarKeepsCopyReachable(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		s := editor.State{Buffer: editor.NewBuffer("copy this")}
-		tt := ui.NewTester(func(c *ui.Context) {
-			codeeditor.CodeEditor(c, &s, codeeditor.Options{Controls: true, Copy: true, Height: 140})
-		}, 280, 330)
+		tt := testkit.New(t, func() {
+			codeeditor.CodeEditor(&s, codeeditor.Options{Controls: true, Copy: true, Height: 140})
+		}, testkit.WithSize(280, 330))
 		tt.SetLocale("en")
 		tt.SetDirection(direction)
 		tt.SetZoom(1.25)
@@ -392,10 +418,10 @@ func TestCodeEditorNarrowToolbarKeepsCopyReachable(t *testing.T) {
 func TestCodeEditorLineNumberPreferenceFollowsViewOwner(t *testing.T) {
 	first := editor.State{Buffer: editor.NewBuffer("first"), LineNumbers: editor.LineNumbersRelative}
 	second := editor.State{Buffer: editor.NewBuffer("second"), LineNumbers: editor.LineNumbersOff}
-	state := &first
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, state, codeeditor.Options{Controls: true})
-	}, 600, 450)
+	state := ui.NewSignal(&first)
+	tt := testkit.New(t, func() {
+		ui.DynamicOn(state.Get, func(owner *editor.State) { codeeditor.CodeEditor(owner, codeeditor.Options{Controls: true}) })
+	}, testkit.WithSize(600, 450))
 	tt.SetLocale("en")
 	if err := tt.Click("Line numbers"); err != nil {
 		t.Fatal(err)
@@ -403,7 +429,7 @@ func TestCodeEditorLineNumberPreferenceFollowsViewOwner(t *testing.T) {
 	if first.LineNumbers != editor.LineNumbersOff {
 		t.Fatal("line numbers did not turn off")
 	}
-	state = &second
+	state.Set(&second)
 	tt.Frame()
 	if err := tt.Click("Line numbers"); err != nil {
 		t.Fatal(err)
@@ -417,9 +443,9 @@ func TestCodeEditorInvalidHeightUsesDefaultViewport(t *testing.T) {
 	for _, height := range []float32{0, -1, float32(math.NaN()), float32(math.Inf(1))} {
 		t.Run(fmt.Sprint(height), func(t *testing.T) {
 			s := editor.State{Buffer: editor.NewBuffer("source")}
-			tt := ui.NewTester(func(c *ui.Context) {
-				codeeditor.CodeEditor(c, &s, codeeditor.Options{Label: "Source", Height: height})
-			}, 440, 480)
+			tt := testkit.New(t, func() {
+				codeeditor.CodeEditor(&s, codeeditor.Options{Label: "Source", Height: height})
+			}, testkit.WithSize(440, 480))
 			node, ok := tt.AccessByRole(ui.RoleTextField, "Source")
 			if !ok || node.Bounds.H != 320 {
 				t.Fatalf("invalid height produced viewport %+v", node.Bounds)
@@ -432,14 +458,15 @@ func TestCodeEditorRetainsDraftAndSearchAcrossVisibility(t *testing.T) {
 	buffer := editor.NewBuffer("alpha beta\nalpha gamma\n")
 	buffer.SetLanguage(editor.LanguageNamed("go"))
 	state := editor.State{Buffer: buffer}
-	hidden := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Hidden(hidden).Children(func() {
-			codeeditor.CodeEditor(c, &state, codeeditor.Options{Label: "Source", Controls: true})
+	hidden := ui.NewSignal(false)
+	rev := ui.NewSignal(uint64(0))
+	tt := testkit.New(t, func() {
+		ui.Column().Hidden(hidden).Children(func() {
+			codeeditor.CodeEditor(&state, codeeditor.Options{Label: "Source", Controls: true, RevisionFunc: rev.Get})
 		})
-	}, 520, 450)
+	}, testkit.WithSize(520, 450))
 	tt.SetLocale("en")
-	focusNativeCode(t, tt, "Source")
+	focusNativeCode(t, tt.Tester, "Source")
 	tt.Key(ui.Ctrl, ui.KeyEnd)
 	tt.Type("draft")
 	state.Find("alpha")
@@ -452,13 +479,13 @@ func TestCodeEditorRetainsDraftAndSearchAcrossVisibility(t *testing.T) {
 		if hideWindow {
 			tt.SetWindowHidden(true)
 		} else {
-			hidden = true
+			hidden.Set(true)
 			tt.Frame()
 		}
 		if state.Buffer != buffer || state.Selection() != selection || !buffer.CanUndo() {
 			t.Fatal("hiding the editor disturbed its native state")
 		}
-		hidden = false
+		hidden.Set(false)
 		tt.SetWindowHidden(false)
 		tt.Frame()
 		if _, ok := tt.Find("Find text"); !ok {
@@ -474,6 +501,7 @@ func TestCodeEditorRetainsDraftAndSearchAcrossVisibility(t *testing.T) {
 	state.Buffer = editor.NewBuffer("alpha one")
 	state.Buffer.SetLanguage(editor.LanguageNamed("python"))
 	state.ReadOnly = true
+	rev.Set(1)
 	tt.Frame()
 	if matches, _ := state.FindMatches(); matches != 1 || !tt.HasText("Python") || !buffer.CanUndo() {
 		t.Fatalf("source or language replacement returned stale state: matches=%d, texts=%v", matches, tt.Texts())
@@ -485,22 +513,27 @@ func TestCodeEditorRetainsDraftAndSearchAcrossVisibility(t *testing.T) {
 
 func TestEditorScopedFontLeavesCallerFontIntact(t *testing.T) {
 	state := editor.State{Buffer: editor.NewBuffer("one\ntwo")}
-	app := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{MonoFont: "Courier Prime"}})
-	var during ui.Font
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		codeeditor.CodeEditor(c, &state, codeeditor.Options{})
-		during = state.Font
-	}, 400, 260)
-	if during != (ui.Font{}) {
-		t.Fatalf("font after build = %+v", during)
+	opts := theme.AppearanceOptions{Typography: theme.TypographyOptions{MonoFont: "Courier Prime"}}
+	show := ui.NewSignal(true)
+
+	tt := testkit.New(t, func() {
+		ui.Show(show, func() { codeeditor.CodeEditor(&state, codeeditor.Options{}) })
+	}, testkit.WithSize(400, 260), testkit.WithAppearanceOptions(opts))
+	if state.Font.Family != tt.Tokens().Peek().Typography.MonoFont {
+		t.Fatalf("missing scoped font: %+v", state.Font)
+	}
+	show.Set(false)
+	tt.Frame()
+	if state.Font != (editor.Font{}) {
+		t.Fatalf("font after unmount = %+v", state.Font)
 	}
 	state.Buffer = editor.NewBuffer("new\nbuffer")
 	state.LineTop(1)
 	state.SetScrollY(0)
-	state.Font = ui.Font{Family: "Courier", Size: 15}
+	show.Set(true)
+	state.Font = editor.Font{Family: "Courier", Size: 15}
 	tt.Frame()
-	if during != state.Font || during.Family != "Courier" || during.Size != 15 {
+	if during := state.Font; during.Family != "Courier" || during.Size != 15 {
 		t.Fatalf("explicit font after buffer replacement = %+v", during)
 	}
 }
@@ -508,30 +541,28 @@ func TestEditorScopedFontLeavesCallerFontIntact(t *testing.T) {
 func TestCodeEditorFramelessOmitsOuterBorder(t *testing.T) {
 	const hostW, hostH = 420, 260
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+
 		var framedState, framelessState editor.State
 		framedState.Buffer = editor.NewBuffer("package main\n")
 		framelessState.Buffer = editor.NewBuffer("package main\n")
 
-		ttFramed := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			codeeditor.CodeEditor(c.Key("framed"), &framedState, codeeditor.Options{
+		ttFramed := testkit.New(t, func() {
+			codeeditor.CodeEditor(&framedState, codeeditor.Options{
 				Label:      "framed-ed",
 				Height:     200,
 				HideHeader: true,
 				HideStatus: true,
 			})
-		}, hostW, hostH)
-		ttFrameless := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			codeeditor.CodeEditor(c.Key("frameless"), &framelessState, codeeditor.Options{
+		}, testkit.WithSize(hostW, hostH), testkit.WithMode(mode))
+		ttFrameless := testkit.New(t, func() {
+			codeeditor.CodeEditor(&framelessState, codeeditor.Options{
 				Label:      "frameless-ed",
 				Height:     200,
 				HideHeader: true,
 				HideStatus: true,
 				Frameless:  true,
 			})
-		}, hostW, hostH)
+		}, testkit.WithSize(hostW, hostH), testkit.WithMode(mode))
 
 		framed, ok := ttFramed.AccessByRole(ui.RoleTextField, "framed-ed")
 		if !ok {
@@ -555,12 +586,14 @@ func TestCodeEditorFramelessOmitsOuterBorder(t *testing.T) {
 
 func TestCodeEditorRestoresInjectedRenderCallbacks(t *testing.T) {
 	s := editor.State{Buffer: editor.NewBuffer("hello\nworld\n")}
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &s, codeeditor.Options{Controls: true, Height: 180})
-	}, 520, 320)
+	show := ui.NewSignal(true)
+	tt := testkit.New(t, func() {
+		ui.Show(show, func() { codeeditor.CodeEditor(&s, codeeditor.Options{Controls: true, Height: 180}) })
+	}, testkit.WithSize(520, 320))
+	show.Set(false)
 	tt.Frame()
 	if s.RenderFindBar != nil || s.RenderGoToLine != nil {
-		t.Fatalf("normal return leaked injected callbacks: find=%v goto=%v",
+		t.Fatalf("unmount leaked injected callbacks: find=%v goto=%v",
 			s.RenderFindBar != nil, s.RenderGoToLine != nil)
 	}
 	if s.Theme == nil {
@@ -576,14 +609,14 @@ func TestCodeEditorRestoresInjectedRenderCallbacks(t *testing.T) {
 				recovered = true
 			}
 		}()
-		ui.NewTester(func(c *ui.Context) {
-			codeeditor.CodeEditor(c, &s2, codeeditor.Options{
+		testkit.New(t, func() {
+			codeeditor.CodeEditor(&s2, codeeditor.Options{
 				Height: 180,
 				Actions: func() {
 					panic("abort build")
 				},
 			})
-		}, 520, 320)
+		}, testkit.WithSize(520, 320))
 	}()
 	if !recovered {
 		t.Fatal("expected panic from Actions slot")
@@ -597,12 +630,12 @@ func TestCodeEditorRestoresInjectedRenderCallbacks(t *testing.T) {
 	s3 := editor.State{Buffer: editor.NewBuffer("hello\n")}
 	installed := false
 	customFindCalled := false
-	customFind := func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+	customFind := func(bar ui.Element, f *editor.FindBar) {
 		customFindCalled = true
-		bar.Children(func() { ui.Text(c, "host-dynamic-find") })
+		bar.Children(func() { ui.Text("host-dynamic-find") })
 	}
-	tt3 := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &s3, codeeditor.Options{
+	tt3 := testkit.New(t, func() {
+		codeeditor.CodeEditor(&s3, codeeditor.Options{
 			Height: 180,
 			Actions: func() {
 				if !installed {
@@ -611,7 +644,7 @@ func TestCodeEditorRestoresInjectedRenderCallbacks(t *testing.T) {
 				}
 			},
 		})
-	}, 520, 320)
+	}, testkit.WithSize(520, 320))
 	tt3.Frame()
 	if s3.RenderFindBar == nil {
 		t.Fatal("CodeEditor cleared RenderFindBar dynamically installed in Actions")

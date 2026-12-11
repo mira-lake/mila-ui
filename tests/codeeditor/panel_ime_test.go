@@ -3,15 +3,17 @@ package codeeditor_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 )
 
 type panelInputTest struct {
 	*ui.Tester
 	state        editor.State
-	batch        func()
+	ctx          *ui.Context
 	markOnKey    bool
 	mark         string
 	outerEscapes int
@@ -20,12 +22,9 @@ type panelInputTest struct {
 func newPanelInputTest(t *testing.T, source string) *panelInputTest {
 	t.Helper()
 	p := &panelInputTest{state: editor.State{Buffer: editor.NewBuffer(source)}, mark: "tihuan"}
-	p.Tester = ui.NewTester(func(c *ui.Context) {
-		if batch := p.batch; batch != nil {
-			p.batch = nil
-			batch()
-		}
-		ui.Column(c).Fill().OnShortcut(0, ui.KeyEscape, func() { p.outerEscapes++ }).
+	p.Tester = testkit.New(t, func() {
+		p.ctx = ui.Current()
+		ui.Column().Style(s.Size(s.Fill)).OnShortcut(0, ui.KeyEscape, func() { p.outerEscapes++ }).
 			ObserveInput(func(ev ui.InputEvent) {
 				// Mark during capture so Tester delivers the raw key to the mounted field.
 				if p.markOnKey && ev.Kind == ui.InputKeyDown {
@@ -33,15 +32,15 @@ func newPanelInputTest(t *testing.T, source string) *panelInputTest {
 					p.Compose(p.mark, len(p.mark))
 				}
 			}).Children(func() {
-			codeeditor.CodeEditor(c, &p.state, codeeditor.Options{Title: "Source", Controls: true})
+			codeeditor.CodeEditor(&p.state, codeeditor.Options{Title: "Source", Controls: true})
 		})
-	}, 700, 480)
+	}, testkit.WithSize(700, 480)).Tester
 	p.SetLocale("en")
 	return p
 }
 
 func (p *panelInputTest) betweenBuilds(batch func()) {
-	p.batch = batch
+	p.ctx.Post(batch)
 	p.Frame()
 }
 

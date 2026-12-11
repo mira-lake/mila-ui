@@ -5,22 +5,24 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
-func documentView(d *codeeditor.FileDocument) *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
-			ui.Text(c, d.ModeText(c))
-			ui.Text(c, d.ReadOnlyText(c))
-			ui.Text(c, d.LocationText(c))
-			status.SaveFeedback(c, d.Feedback, d.DetailText(c))
+func documentView(t *testing.T, d *codeeditor.FileDocument) *testkit.Harness {
+	return testkit.New(t, func() {
+		c := ui.Current()
+		ui.Column().Children(func() {
+			ui.Text(func() string { return d.ModeText(c.Locale()) })
+			ui.Text(func() string { return d.ReadOnlyText(c.Locale()) })
+			ui.Text(func() string { return d.LocationText(c.Locale()) })
+			status.SaveFeedback(func() status.SaveState { d.Revision(); return d.Feedback }, func() string { return d.DetailText(c.Locale()) })
 		})
-	}, 720, 300)
+	}, testkit.WithSize(720, 300))
 }
 
-func checkDocumentLabels(t *testing.T, view *ui.Tester, zh, en string) {
+func checkDocumentLabels(t *testing.T, view *testkit.Harness, zh, en string) {
 	t.Helper()
 	for _, pair := range []struct{ tag, label string }{{"zh-Hans", zh}, {"en", en}} {
 		view.SetLocale(pair.tag)
@@ -51,7 +53,7 @@ func TestDocumentReadOnlyMessages(t *testing.T) {
 			if !d.ApplyRead(d.BeginRead(), s) || d.Editable() {
 				t.Fatal("expected read-only snapshot")
 			}
-			checkDocumentLabels(t, documentView(d), tc.zh, tc.en)
+			checkDocumentLabels(t, documentView(t, d), tc.zh, tc.en)
 		})
 	}
 }
@@ -59,7 +61,7 @@ func TestDocumentReadOnlyMessages(t *testing.T) {
 func TestDocumentLocationMessages(t *testing.T) {
 	d := fileTestDocument("line")
 	defer d.Close()
-	view := documentView(d)
+	view := documentView(t, d)
 	l := codeeditor.FileLocation{Ref: d.Ref, Version: d.Disk.Version, ID: "mark", Line: 1, Column: 2}
 	if !d.Locate(l) {
 		t.Fatal("valid location rejected")
@@ -89,7 +91,7 @@ func TestDocumentHostMessageOverrides(t *testing.T) {
 	if d.Editable() {
 		t.Fatal("host read-only reason ignored")
 	}
-	view := documentView(d)
+	view := documentView(t, d)
 	checkDocumentLabels(t, view, d.ReadOnlyReason, d.ReadOnlyReason)
 	d.ReadOnlyReason = ""
 	d.Editor.Buffer.Set("draft")
@@ -99,5 +101,6 @@ func TestDocumentHostMessageOverrides(t *testing.T) {
 		t.Fatal("expected a conflict")
 	}
 	d.Detail = "Host conflict details"
+	d.Refresh()
 	checkDocumentLabels(t, view, d.Detail, d.Detail)
 }

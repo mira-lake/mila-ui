@@ -13,6 +13,11 @@ import (
 // GoToLine builds the shared line field and close button inside the current
 // render scope (such as editor.State.RenderGoToLine's ui.Show slot).
 func GoToLine(bar ui.Element, g *editor.GoToLineBar) {
+	PanelRenderer{}.GoToLine(bar, g)
+}
+
+// GoToLine renders the line panel with a document-bound close action.
+func (p PanelRenderer) GoToLine(bar ui.Element, g *editor.GoToLineBar) {
 	c := ui.Current()
 	if bar.Valid() {
 		bar.Style(
@@ -56,9 +61,9 @@ func GoToLine(bar ui.Element, g *editor.GoToLineBar) {
 				field := panelField(g.Text(), "codeEditorGoToLine")
 				field.Element.Style(s.Grow(1))
 				bindPanelInput(field, hub, g.Input, g.Close)
-				QuietTool(func() string {
+				p.action(QuietTool(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockCloseFind", nil)
-				}, icons.X()).OnClick(g.Close)
+				}, icons.X()), g.Close)
 			})
 			ui.Text(func() string {
 				_ = g.Range().Get()

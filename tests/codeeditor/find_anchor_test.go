@@ -4,26 +4,28 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 )
 
 func TestCodeEditorFindReplaceAnchorsTopRight(t *testing.T) {
 	source := strings.Repeat("let count = 1;\n", 14)
 	state := editor.State{Buffer: editor.NewBuffer(source)}
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.Options{
+	tt := testkit.New(t, func() {
+		codeeditor.CodeEditor(&state, codeeditor.Options{
 			Title:    "editor.ts",
 			Controls: true,
 			Height:   360,
 		})
-	}, 720, 520)
+	}, testkit.WithSize(720, 520))
 	tt.SetLocale("en")
 	if err := tt.Click("Find and replace"); err != nil {
 		t.Fatal(err)
 	}
-	panel, ok := tt.AccessByRole(ui.RoleToolbar, "Find")
+	panel, ok := tt.AccessByRole(ui.RoleGroup, "Find")
 	if !ok {
 		t.Fatal("missing Find toolbar")
 	}
@@ -40,7 +42,7 @@ func TestCodeEditorFindReplaceRTLAndNarrowHostStayInsideWithEndGutter(t *testing
 	cases := []struct {
 		name string
 		dir  ui.Direction
-		winW int
+		winW float32
 	}{
 		{"RTL-wide", ui.RightToLeft, 720},
 		{"RTL-narrow", ui.RightToLeft, 280},
@@ -49,15 +51,15 @@ func TestCodeEditorFindReplaceRTLAndNarrowHostStayInsideWithEndGutter(t *testing
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			state := editor.State{Buffer: editor.NewBuffer(source)}
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(0, 16).Children(func() {
-					codeeditor.CodeEditor(c, &state, codeeditor.Options{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(0, 16)).Children(func() {
+					codeeditor.CodeEditor(&state, codeeditor.Options{
 						Title:    "editor.ts",
 						Controls: true,
 						Height:   360,
 					})
 				})
-			}, tc.winW, 520)
+			}, testkit.WithSize(tc.winW, 520))
 			tt.SetLocale("en")
 			tt.SetDirection(tc.dir)
 			tt.Frame()
@@ -65,7 +67,7 @@ func TestCodeEditorFindReplaceRTLAndNarrowHostStayInsideWithEndGutter(t *testing
 				t.Fatal(err)
 			}
 			tt.Frame()
-			panel, ok := tt.AccessByRole(ui.RoleToolbar, "Find")
+			panel, ok := tt.AccessByRole(ui.RoleGroup, "Find")
 			if !ok {
 				t.Fatal("missing Find toolbar")
 			}
@@ -91,22 +93,22 @@ func TestCodeEditorFindReplaceRTLAndNarrowHostStayInsideWithEndGutter(t *testing
 func TestCodeEditorChainedRTLFlipsFindBarToLogicalEnd(t *testing.T) {
 	source := strings.Repeat("let count = 1;\n", 14)
 	state := editor.State{Buffer: editor.NewBuffer(source)}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(0, 16).Children(func() {
-			codeeditor.CodeEditor(c, &state, codeeditor.Options{
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(0, 16)).Children(func() {
+			codeeditor.CodeEditor(&state, codeeditor.Options{
 				Title:    "editor.ts",
 				Controls: true,
 				Height:   360,
 			}).Direction(ui.RightToLeft)
 		})
-	}, 720, 520)
+	}, testkit.WithSize(720, 520))
 	tt.SetLocale("en")
 	tt.Frame()
 	if err := tt.Click("Find in code"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	panel, ok := tt.AccessByRole(ui.RoleToolbar, "Find")
+	panel, ok := tt.AccessByRole(ui.RoleGroup, "Find")
 	if !ok {
 		t.Fatal("missing Find toolbar")
 	}

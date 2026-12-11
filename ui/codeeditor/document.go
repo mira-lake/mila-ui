@@ -91,6 +91,7 @@ type FileDocument struct {
 	read                                                       FileRead
 	saving                                                     FileSave
 	closed                                                     bool
+	revision                                                   *ui.Signal[uint64]
 }
 
 type documentKey string
@@ -121,11 +122,11 @@ type documentMessage struct {
 
 func (m *documentMessage) set(field *string, key documentKey, id string) {
 	*m = documentMessage{key: key, id: id}
-	m.original = m.format(nil)
+	m.original = m.format("")
 	*field = m.original
 }
 
-func (m documentMessage) format(c *ui.Context) string {
+func (m documentMessage) format(locale string) string {
 	if m.key == "" {
 		return ""
 	}
@@ -133,34 +134,38 @@ func (m documentMessage) format(c *ui.Context) string {
 	if m.key == docLocated {
 		args = map[string]any{"id": m.id}
 	}
-	return i18n.Text(c, string(m.key), args)
+	return i18n.TextFor(locale, string(m.key), args)
 }
 
-func (m documentMessage) display(c *ui.Context, field string) string {
+func (m documentMessage) display(locale, field string) string {
 	if m.key == "" || field != m.original {
 		return field
 	}
-	return m.format(c)
+	return m.format(locale)
 }
 
-// ModeText returns the mode label in the window locale, preserving host text.
-func (d *FileDocument) ModeText(c *ui.Context) string {
-	return d.modeMessage.display(c, d.Mode)
+// ModeText returns the mode label in the given locale, preserving host text.
+func (d *FileDocument) ModeText(locale string) string {
+	d.Revision()
+	return d.modeMessage.display(locale, d.Mode)
 }
 
-// ReadOnlyText returns the read-only reason in the window locale, preserving host text.
-func (d *FileDocument) ReadOnlyText(c *ui.Context) string {
-	return d.reasonMessage.display(c, d.ReadOnlyReason)
+// ReadOnlyText returns the read-only reason in the given locale, preserving host text.
+func (d *FileDocument) ReadOnlyText(locale string) string {
+	d.Revision()
+	return d.reasonMessage.display(locale, d.ReadOnlyReason)
 }
 
-// DetailText returns the read or save detail in the window locale, preserving host text.
-func (d *FileDocument) DetailText(c *ui.Context) string {
-	return d.detailMessage.display(c, d.Detail)
+// DetailText returns the read or save detail in the given locale, preserving host text.
+func (d *FileDocument) DetailText(locale string) string {
+	d.Revision()
+	return d.detailMessage.display(locale, d.Detail)
 }
 
-// LocationText returns the location feedback in the window locale, preserving host text.
-func (d *FileDocument) LocationText(c *ui.Context) string {
-	return d.locationMessage.display(c, d.LocationFeedback)
+// LocationText returns the location feedback in the given locale, preserving host text.
+func (d *FileDocument) LocationText(locale string) string {
+	d.Revision()
+	return d.locationMessage.display(locale, d.LocationFeedback)
 }
 
 // Request IDs distinguish different open instances of the same file reference.
@@ -170,11 +175,29 @@ var fileRequestID atomic.Uint64
 // options for ref. Retain the returned owner for this file/window; do not
 // recreate it while rendering or retarget its Ref to a different file.
 func NewFileDocument(ref filetree.FileRef) *FileDocument {
-	d := &FileDocument{Ref: ref, Disk: FileSnapshot{Ref: ref}, Markdown: markdownpkg.ReadingMarkdown(nil)}
+	d := &FileDocument{Ref: ref, Disk: FileSnapshot{Ref: ref}, Markdown: markdownpkg.ReadingMarkdown(), revision: ui.NewSignal(uint64(0))}
 	d.modeMessage.set(&d.Mode, docReading, "")
 	d.Editor = editor.State{Buffer: editor.NewBuffer(""), KeepScrollbars: true, NoScrollPastEnd: true}
 	d.Code = editor.State{Buffer: editor.NewBuffer(""), ReadOnly: true, KeepScrollbars: true, NoScrollPastEnd: true}
 	return d
+}
+
+// Revision tracks document changes in bindings, including read and save
+// receipts, discard, location and close. Use Editor.Version for text edits.
+// After directly changing public fields call Refresh on the UI thread.
+func (d *FileDocument) Revision() uint64 {
+	if d.revision == nil {
+		return 0
+	}
+	return d.revision.Get()
+}
+
+// Refresh publishes host changes to document fields. Pass Revision as
+// Options.RevisionFunc to update an editor bound to this document.
+func (d *FileDocument) Refresh() {
+	if d.revision != nil {
+		d.revision.Set(d.revision.Peek() + 1)
+	}
 }
 
 // BeginRead supersedes the previous read attempt and returns a token for the
@@ -194,6 +217,14 @@ func (d *FileDocument) CancelRead() { d.read = FileRead{} }
 // Dirty reports whether the current normalized editor text differs from the
 // last adopted or confirmed baseline. It does not inspect the filesystem.
 func (d *FileDocument) Dirty() bool {
+	d.Revision()
+	if d.Editor.Buffer != nil {
+		d.Editor.Version()
+	}
+	return d.dirtyNow()
+}
+
+func (d *FileDocument) dirtyNow() bool {
 	buffer := d.Editor.Buffer
 	if buffer == nil {
 		return false
@@ -216,6 +247,11 @@ func (d *FileDocument) Protected() bool {
 // without a read-only reason and the document is open. Editing can continue
 // during a save; BeginSave independently prevents duplicate or unresolved writes.
 func (d *FileDocument) Editable() bool {
+	d.Revision()
+	return d.editableNow()
+}
+
+func (d *FileDocument) editableNow() bool {
 	return d.Disk.State == FileComplete && d.reasonMessage.key == "" && d.ReadOnlyReason == "" && !d.closed
 }
 
@@ -276,6 +312,7 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 		return false
 	}
 	d.read = FileRead{}
+	defer d.Refresh()
 	if s.State == FileReadFailed {
 		d.ReadError = s.Detail
 		if d.Disk.State == FileWaiting {
@@ -284,7 +321,7 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 		return true
 	}
 	d.ReadError = ""
-	if d.Protected() {
+	if d.dirtyNow() || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown {
 		if s.Version == d.Disk.Version && s.Text == d.Disk.Text && s.State == d.Disk.State {
 			d.Disk = s
 			d.reasonMessage.set(&d.ReadOnlyReason, fileTextReason(s), "")
@@ -307,7 +344,7 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 // or an unresolved disk conflict. The host owns I/O; later typing stays local.
 // Submitted bytes preserve the adopted file's CRLF convention when present.
 func (d *FileDocument) BeginSave() (FileSave, bool) {
-	if !d.Editable() || !d.Dirty() || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown || d.Conflict != nil {
+	if !d.editableNow() || !d.dirtyNow() || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown || d.Conflict != nil {
 		return FileSave{}, false
 	}
 	text := d.Editor.Buffer.String()
@@ -317,6 +354,7 @@ func (d *FileDocument) BeginSave() (FileSave, bool) {
 	d.saving = FileSave{Ref: d.Ref, Version: d.Disk.Version, Request: fileRequestID.Add(1), Text: text}
 	d.Feedback = status.Saving
 	d.detailMessage.set(&d.Detail, "", "")
+	defer d.Refresh()
 	return d.saving, true
 }
 
@@ -334,6 +372,7 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 	if r.State == status.Confirmed && (r.Version == "" || r.Version == t.Version) {
 		return false
 	}
+	defer d.Refresh()
 	d.Feedback = r.State
 	d.detailMessage = documentMessage{}
 	d.Detail = r.Detail
@@ -359,7 +398,7 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 		d.dirtyBuffer = nil
 		d.baseline = fileLineEndings.Replace(t.Text)
 		d.Code.Buffer.Reset(t.Text)
-		if d.Dirty() {
+		if d.dirtyNow() {
 			d.Feedback = status.Unsaved
 		}
 	}
@@ -373,6 +412,7 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 // unknown and needs explicit host reconciliation. The boolean is false during
 // ordinary Saving; it is not a general in-flight indicator.
 func (d *FileDocument) PendingSave() (FileSave, bool) {
+	d.Revision()
 	return d.saving, d.saving.Request != 0 && d.Feedback == status.SaveUnknown
 }
 
@@ -388,6 +428,7 @@ func (d *FileDocument) Discard() bool {
 		s = *d.Conflict
 	}
 	d.adopt(s)
+	d.Refresh()
 	return true
 }
 
@@ -395,9 +436,13 @@ func (d *FileDocument) Discard() bool {
 // not cancel host I/O or resolve an unknown write. The host handles leave/save
 // guards before closing and releases this owner to reclaim retained buffers.
 func (d *FileDocument) Close() {
+	if d.closed {
+		return
+	}
 	d.closed = true
 	d.read = FileRead{}
 	d.saving = FileSave{}
+	d.Refresh()
 }
 
 // FileLocation uses one-based lines and Unicode scalar columns, not byte columns.
@@ -421,6 +466,7 @@ func (d *FileDocument) invalidateLocation() {
 // It rejects a closed document, mismatched file/version, incomplete content or
 // out-of-range one-based line/Unicode column, updating LocationFeedback.
 func (d *FileDocument) Locate(l FileLocation) bool {
+	defer d.Refresh()
 	if l.ID == "" || l.Ref != d.Ref || l.Version != d.Disk.Version || d.Disk.State != FileComplete || d.closed {
 		d.locationMessage.set(&d.LocationFeedback, docLocationInvalid, "")
 		return false
@@ -432,6 +478,7 @@ func (d *FileDocument) Locate(l FileLocation) bool {
 			return false
 		}
 		d.Code.GoTo(pos)
+		d.Code.Refresh()
 		d.modeMessage.set(&d.Mode, docSource, "")
 		d.lastLocation = l
 	}

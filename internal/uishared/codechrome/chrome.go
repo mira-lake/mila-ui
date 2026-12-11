@@ -272,13 +272,18 @@ func FindBar(bar ui.Element, f *editor.FindBar) {
 		)
 	}
 	panel := FindSurface(ui.Column()).Style(s.Width(s.Fill))
-	buildFindBar(panel, f)
+	PanelRenderer{}.buildFindBar(panel, f)
 }
 
 // OverlayFindBar builds the shared find controls anchored to the host's
 // top-end corner, clear of the vertical scrollbar gutter and capped to the
 // smaller of hostWidth (when positive) and the window width.
 func OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float32]) {
+	PanelRenderer{}.OverlayFindBar(bar, f, hostWidth)
+}
+
+// OverlayFindBar renders the anchored find panel with document-bound actions.
+func (p PanelRenderer) OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float32]) {
 	c := ui.Current()
 	winSize := c.Size()
 	var widthReader ui.Reader[float32]
@@ -336,10 +341,10 @@ func OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWidth ui.Reader[float
 			}),
 		)
 	}
-	buildFindBar(panel, f)
+	p.buildFindBar(panel, f)
 }
 
-func buildFindBar(panel ui.Element, f *editor.FindBar) {
+func (p PanelRenderer) buildFindBar(panel ui.Element, f *editor.FindBar) {
 	c := ui.Current()
 	winHidden := c.WindowHidden()
 	alive := true
@@ -366,14 +371,14 @@ func buildFindBar(panel ui.Element, f *editor.FindBar) {
 					}, icons.Replace())
 					replaceMode.Checked(f.Replacing()).Expanded(f.Replacing())
 					StyleActiveToolWhen(replaceMode, f.Replacing(), .12)
-					replaceMode.OnClick(func() {
+					p.action(replaceMode, func() {
 						rep := f.Replacing()
 						rep.Set(!rep.Peek())
 					})
 				}
-				QuietTool(func() string {
+				p.action(QuietTool(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockCloseFind", nil)
-				}, icons.X()).OnClick(f.Close)
+				}, icons.X()), f.Close)
 			})
 
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2), s.Align(s.Center)).Children(func() {
@@ -384,6 +389,10 @@ func buildFindBar(panel ui.Element, f *editor.FindBar) {
 					b := buttonpkg.StyleButton(ui.ToggleBase(on), quietIconStyle).
 						KeepFocus().Label(labelFn).Tooltip(labelFn)
 					StyleActiveToolWhen(b, on, .12)
+					p.action(b, func() {
+						on.Set(!on.Peek())
+						b.SetChanged()
+					})
 					b.Style(s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 						ui.Text(mark).Style(s.Dynamic(func() s.Attr {
 							tok := tokens.Get()
@@ -415,12 +424,12 @@ func buildFindBar(panel ui.Element, f *editor.FindBar) {
 						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(muted))
 					}),
 				)
-				QuietTool(func() string {
+				p.action(QuietTool(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockPrevious", nil)
-				}, icons.ArrowUp()).OnClick(f.Previous)
-				QuietTool(func() string {
+				}, icons.ArrowUp()), f.Previous)
+				p.action(QuietTool(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockNext", nil)
-				}, icons.ArrowDown()).OnClick(f.Next)
+				}, icons.ArrowDown()), f.Next)
 			})
 
 			ui.Show(f.Replacing(), func() {
@@ -448,16 +457,16 @@ func buildFindBar(panel ui.Element, f *editor.FindBar) {
 				}
 
 				ui.Row().Style(s.Gap(6)).Children(func() {
-					buttonpkg.Button(func() string {
+					p.action(buttonpkg.Button(func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeEditorReplaceOne", nil)
 					}, buttonpkg.Options{
 						Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Compact},
-					}).KeepFocus().OnClick(f.Replace)
-					buttonpkg.Button(func() string {
+					}).KeepFocus(), f.Replace)
+					p.action(buttonpkg.Button(func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeEditorReplaceAll", nil)
 					}, buttonpkg.Options{
 						Style: buttonpkg.Style{Variant: buttonpkg.Quiet, Size: buttonpkg.Compact},
-					}).KeepFocus().OnClick(f.ReplaceAll)
+					}).KeepFocus(), f.ReplaceAll)
 				})
 			})
 		}).Style(s.Direction(s.Vertical), s.Width(s.Fill), s.MinWidth(0), s.Gap(4))
